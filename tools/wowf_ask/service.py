@@ -884,7 +884,7 @@ SUMMARY_KEYS = ("qid", "n", "intent", "status", "cached", "conf", "t_recv", "t_d
 DETAIL_KEYS = SUMMARY_KEYS + ("question", "context", "report", "sources", "tools", "stages", "slots", "key_hash",
                               "turn", "history_turns", "entities", "rpc", "tier_runs", "link_conflict",
                               "progress_log", "steps", "facts", "grounding", "evidence_index", "stage_limits",
-                              "stall_events", "timing", "calls")
+                              "stall_events", "timing", "calls", "local_only", "plan")
 
 
 def _hb_view(rec: dict):
@@ -2170,6 +2170,10 @@ class AskService:
                     early = self._early.get(job.qid)
                 if rec is not None and isinstance(res.get("timing"), dict):
                     rec["timing"] = dict(res["timing"])
+                if rec is not None and res.get("local_only"):
+                    rec["local_only"] = True
+                if rec is not None and isinstance(res.get("plan"), dict):
+                    rec["plan"] = dict(res["plan"])
                 from_early = False
                 if early is not None and not res.get("ok"):   # 줄은 이미 나갔다: 그 답을 최종으로(오류로 덮지 않음)
                     res = {**early["res"], "meta": res.get("meta")}
@@ -2586,7 +2590,8 @@ class AskService:
         gear, bags = self._gear(pid)
         cls, lv = q.get("class"), q.get("level")
         chain = self.local.chain_names(q.get("faction")) if self.local is not None else []
-        return {"map_index": self._map_index(), "cur_map": (q.get("meta") or {}).get("mapid"), "gear": gear,
+        return {"map_index": self._map_index(), "cur_map": (q.get("meta") or {}).get("mapid"),
+                "cur_zone": (q.get("meta") or {}).get("zone") or None, "gear": gear,
                 "chain": chain,
                 "bags": bags,
                 "local_lookup": (lambda ph: self.local.lookup_phrases(ph, cls, lv)) if self.local is not None else None,
@@ -2975,6 +2980,9 @@ def main(argv=None) -> int:
                          "ids=한국어 제목이 없는 퀘스트 ID 를 직접 조회. 요청 파일 data/ask/collect/request.json 도 감시")
     ap.add_argument("--no-collect", action="store_true", help="제목 수집(CP/QT/QS, 요청 파일 감시) 끔")
     ap.add_argument("--no-prefetch", action="store_true", help="사전 병렬 조회(prefetch.py, 계약 23) 끔")
+    ap.add_argument("--local-first", action="store_true",
+                    help="로컬 우선 모드: 사전 조회(로컬 DB, 위키)만으로 충분한 질문(이름이 일치하고 조회가 모두 성공, 추천/공략/비교 질문 아님)은 "
+                         "깊은 답에서 웹 검색, 웹 문서 읽기, wowdb 도구를 빼서 느린 원격 호출을 만들지 않는다. 기본은 꺼짐")
     ap.add_argument("--fake-wowdb", action="store_true", help="--fake 에서도 실제 wowdb 이름 해석 사용")
     ap.add_argument("--max-seconds", type=float, default=None)
     ap.add_argument("--dashboard-port", type=int, default=8777)
@@ -2987,6 +2995,8 @@ def main(argv=None) -> int:
         a.timeout = a.hard_cap   # 계약 25: 깊은 답은 하드 상한만(단계별 멈춤은 러너 watchdog)
     if a.no_prefetch:
         claude_runner.PREFETCH_ENABLED = False
+    if a.local_first:
+        claude_runner.LOCAL_FIRST = True
     repo = Path(a.repo)
     store = SlotStore(_resolve(a.slots_root, repo) or repo / "dev" / "WowfAskSlots")
     if not store.root.is_dir():

@@ -331,7 +331,7 @@ def link_english(text: str, en_cands: dict) -> tuple[str, list]:
 
 def apply(res: dict, log_quests=(), entities: dict | None = None, limit: int = REFS_MAX,
           map_index: dict | None = None, cur_map=None, gear=(), bags=(), local_lookup=None, chain=(),
-          en_lookup=None) -> dict:
+          en_lookup=None, cur_zone=None) -> dict:
     """lines 에 엔티티 자동 링크(영어 이름, 철자 오류, 한글 이름), 토큰과 중복되는 이름·레벨·좌표 정리,
     지역(좌표) 지도 링크를 적용하고 refs(lines 등장 순, 최대 limit)와 entities_used 를 다시 만든다."""
     if not res.get("lines"):
@@ -394,6 +394,7 @@ def apply(res: dict, log_quests=(), entities: dict | None = None, limit: int = R
             for k, e in added:
                 used.setdefault(k, e)
         lines = new
+    lines = [strip_plain_coords(ln, cur_zone) for ln in lines]     # 남은 좌표 숫자 정리(위치는 토큰 툴팁으로)
     for ln in lines:  # 모델이 직접 쓴 지도 토큰도 refs 로
         for m in TOKEN_RE.finditer(ln):
             if m.group(1) == "m":
@@ -607,6 +608,58 @@ def _drop_known_coords(line: str, ents: dict) -> str:
     def sub(m):
         return "" if any(_same_xy(e, m.group(1), m.group(2)) for e in toks) else m.group(0)
     return _COORD_SENT.sub(sub, line).strip()
+
+
+# ---------------------------------------------------------------- 본문의 좌표 숫자 정리 (사용자 결정 2026-12-03)
+# 좌표는 문장에 쓰지 않는다. 위치는 지도 토큰({m:이름@x,y}, {g:ID}, {q:ID})이 마우스 올림 툴팁과 클릭 지도 표시로 보여 준다.
+# 앞의 link_maps 가 `지역명(x, y)` 를 토큰으로 바꾸고 남은 것만 여기서 정리한다. 게임 좌표는 소수점이 있으므로(예: 24.9, 49.0) 소수점이 있는 쌍만 좌표로 본다.
+_C1 = r"\d{1,3}(?:\.\d{1,2})?"
+_C_PAIR = r"(?P<x>" + _C1 + r")\s*,\s*(?P<y>" + _C1 + r")"
+# 괄호 속 좌표: `(24.9, 44.5)`, `(붉은마루 산맥 24.9, 44.5)`, `(지도 1433, 24.9, 44.5)`
+_PAREN_COORD = re.compile(r"[ \t]*\((?:[^()\d]{0,24}?[ \t])?(?:지도[ \t]*(?:ID[ \t]*)?\d{3,5}[ \t]*,[ \t]*)?" + _C_PAIR + r"[ \t]*\)")
+# 문장 속 좌표: `목표 핀 64.5, 55.8`, `좌표는 71.6, 75.8`
+_BARE_COORD = re.compile(r"(?P<lead>(?:목표[ \t]*)?(?:핀|좌표|위치)(?:은|는|이|가|도)?[ \t]*)" + _C_PAIR)
+# 지도 ID 군더더기: `, 지도 ID 1433`, `(1433번 지도)`
+_MAP_ID_TAIL = re.compile(r"[ \t]*[,(][ \t]*(?:지도[ \t]*(?:ID[ \t]*)?\d{3,5}|\d{3,5}[ \t]*번[ \t]*지도)[ \t]*\)?")
+
+
+def _has_decimal(x: str, y: str) -> bool:
+    return "." in x or "." in y
+
+
+def _in_range(x: str, y: str) -> bool:
+    try:
+        return 0 <= float(x) <= 100 and 0 <= float(y) <= 100
+    except ValueError:
+        return False
+
+
+def strip_plain_coords(line: str, cur_zone: str | None = None) -> str:
+    """본문에 남은 좌표 숫자를 없앤다. 괄호 속 좌표와 지도 ID 군더더기는 지우고, `핀 x, y` 처럼 문장에 쓴 좌표는 현재 지역 이름을 알면
+    `핀 {m:지역@x,y}` 토큰으로 바꾼다(모르면 그대로 둔다). 토큰({...})의 내용은 건드리지 않는다. 소수점이 없는 쌍은 좌표로 보지 않는다."""
+    if not isinstance(line, str) or not any(ch.isdigit() for ch in line):
+        return line
+    parts = re.split(r"(\{[^{}\n]{1,60}\})", line)       # 토큰은 그대로 두고 나머지 조각에만 적용
+    out = []
+    for p in parts:
+        if p.startswith("{") and p.endswith("}"):
+            out.append(p)
+            continue
+
+        def paren(m):
+            x, y = m.group("x"), m.group("y")
+            return "" if _has_decimal(x, y) and _in_range(x, y) else m.group(0)
+
+        def bare(m):
+            x, y = m.group("x"), m.group("y")
+            if not (_has_decimal(x, y) and _in_range(x, y)) or not cur_zone:
+                return m.group(0)
+            return m.group("lead") + "{m:" + cur_zone + "@" + _fmt(x) + "," + _fmt(y) + "}"
+        p = _PAREN_COORD.sub(paren, p)
+        p = _BARE_COORD.sub(bare, p)
+        p = _MAP_ID_TAIL.sub("", p)
+        out.append(p)
+    return re.sub(r"[ \t]{2,}", " ", "".join(out)).strip()
 
 
 def cleanup_line(line: str, ents: dict, conflicts: list | None = None) -> str:

@@ -340,9 +340,8 @@ function A.FormatRef(r)
   local s
   if ic then s = A.InlineIcon(r, ic)
   else s = GRAY .. "[" .. (A.KIND_LETTER[r.k] or "?") .. "]|r " end   -- 아이콘 자리 유지
-  if r.k == "m" then   -- [이름 (x, y)] 좌표 소수 1자리
-    local xy = (r.x and r.y) and (" (" .. string.format("%.1f", r.x) .. ", " .. string.format("%.1f", r.y) .. ")") or ""
-    return "|Hwfa:m:" .. r.id .. "|h" .. s .. COLOR.m .. "[" .. name .. xy .. "]|r|h"
+  if r.k == "m" then   -- [이름]만 보인다. 좌표는 마우스를 올리면 툴팁에, 클릭하면 지도에 표시한다(사용자 결정 2026-12-03)
+    return "|Hwfa:m:" .. r.id .. "|h" .. s .. COLOR.m .. "[" .. name .. "]|r|h"
   end
   -- 본문 링크(퀘스트 보기 등): |Hwfa:<k>:<id>|h ... |h 로 감싸 말풍선 프레임의 OnHyperlinkClick 으로 받는다.
   -- 이름은 칩과 같은 색의 [대괄호] 하이퍼링크 모양으로 plain text 가 남지 않게 한다.
@@ -353,8 +352,9 @@ function A.FormatRef(r)
   end
   s = "|Hwfa:" .. r.k .. ":" .. r.id .. "|h" .. s .. color .. "[" .. name .. "]|r|h"
   if r.k == "g" then
-    local where = A.RefPlace(r)
-    if where then s = s .. " " .. GRAY .. "(" .. where .. ")|r" end
+    -- NPC 위치(지역 x, y)는 본문에 쓰지 않는다: 툴팁(A.RefPlace)과 클릭 지도 표시로 본다(사용자 결정 2026-12-03).
+    -- RefPlace 는 좌표가 로컬 DB 에서 왔는지(출처 줄 '자료: QuestieDB' 근거)도 표시하므로 계산만 해 둔다.
+    A.RefPlace(r)
   elseif r.k == "i" and r.lv then s = s .. " " .. GRAY .. "(템렙 " .. r.lv .. ")|r"
   elseif r.lv then s = s .. " " .. GRAY .. "(Lv " .. r.lv .. ")|r" end
   return s
@@ -385,8 +385,7 @@ local function renderMapToken(refs, name, xs, ys)
     local ok, s = pcall(A.FormatRef, best)
     if ok then return s end
   end
-  local xy = (x and y) and (" (" .. string.format("%.1f", x) .. ", " .. string.format("%.1f", y) .. ")") or ""
-  return "|T" .. A.KIND_ICON.m .. ":16:16:0:0|t " .. COLOR.m .. "[" .. cleanName(name) .. xy .. "]|r"
+  return "|T" .. A.KIND_ICON.m .. ":16:16:0:0|t " .. COLOR.m .. "[" .. cleanName(name) .. "]|r"   -- 좌표는 본문에 쓰지 않는다(링크가 없으니 이름만)
 end
 
 function A.RenderTokens(text, refs)

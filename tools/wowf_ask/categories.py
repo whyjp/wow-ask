@@ -1,0 +1,192 @@
+"""질문 범주 분류와 범주별 하네스. 표준 라이브러리만 쓴다.
+
+질문-답변은 보통 범주별로 오간다. 질문이 어느 범주인지 분류하고(`classify`), 범주가 둘 이상이면 연관성을 보고 한 번에 답할지 쪼갤지 계획한다(`plan_for`).
+범주마다 프롬프트 모듈(하네스)을 따로 관리하고(`HARNESS`), 해당 범주의 모듈만 깊은 답 프롬프트에 붙인다(`harness_for`).
+
+- 분류는 키워드 점수로 한다(모델 호출 없음, 수 ms). 질문 전체와 절(문장, 접속어 단위)마다 분류한다.
+- 연관성은 두 범주가 `RELATED` 에 있거나 두 절이 같은 낱말(고유명사 후보)을 공유하면 있다고 본다. 연관 없는 절 묶음이 둘 이상이면 `split`,
+  아니면 `single`(합쳐 답한다). 지금은 계획과 범주별 하네스까지 쓰고, `split` 을 실제로 나눠 돌리는 것은 `Plan.groups` 를 보고 서비스가 정한다.
+- 프리셋(hunt, growth)은 범주 묶음이 정해져 있다.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+CATEGORIES = ("quest", "growth", "gear", "location", "profession", "reputation")
+LABEL = {"quest": "퀘스트", "growth": "성장(기술, 특성, 레벨업)", "gear": "장비와 아이템", "location": "위치와 지역(사냥터, 던전, 길찾기)",
+         "profession": "전문기술과 제작", "reputation": "평판과 진영", "general": "일반"}
+SHORT = {"quest": "퀘스트", "growth": "성장", "gear": "장비", "location": "위치", "profession": "전문기술", "reputation": "평판",
+         "general": "일반"}
+
+# 범주별 키워드(정규식 조각). 길고 구체적인 낱말일수록 점수가 높다. 한국어 조사는 붙어 있어도 되도록 접두 일치로 쓴다.
+_KEYS: dict[str, list[tuple[str, int]]] = {
+    "quest": [("퀘스트|퀘", 3), ("선행|후속|연계|체인|연퀘", 3), ("받을 수|받는|받아|보상|완료|수락|포기", 1), ("의뢰|임무", 2), ("현상 ?수배", 2),
+              ("일일|반복", 1)],
+    "growth": [("특성|트리|포인트", 3), ("(?<!전문)(?<!전문 )(?<!대장)(?<!응급)(?<!연금)(?<!재봉)(?<!채광)(?<!요리)(?<!낚시)(?<!가죽)(?<!약초)기술|주문|스킬|랭크|배우|배워|배울|습득", 2),
+               ("레벨업|렙업|다음 레벨|성장|키우|육성", 2), ("몇 레벨|레벨에|레벨이", 1), ("직업|전문화|딜|탱|힐", 1)],
+    "gear": [("장비|무기|방어구|갑옷|투구|장화|장갑|목걸이|반지|망토", 3), ("아이템|템|드랍|드롭|가방|보석|마부|인챈|세트", 2), ("경매|상인", 1)],
+    "location": [("어디|위치|좌표|지도|가는 ?길|찾아가|동선", 3), ("사냥터|던전|지하감옥|입구|공격대|지역|마을|도시|항구|(?<![가-힣])배(?![가-힣])|비행", 2), ("근처|주변|동쪽|서쪽|남쪽|북쪽", 1)],
+    "profession": [("전문 ?기술|제작|채광|약초|가죽|재봉|대장|연금|요리|낚시|응급|분해|광석", 3), ("레시피|도안|재료", 2)],
+    "reputation": [("평판|호감|우호|존경|숭배|진영 ?보상", 3), ("명성", 2)],
+}
+_KEY_RE = {c: [(re.compile(p), w) for p, w in lst] for c, lst in _KEYS.items()}
+
+# 범주 사이 연관성(순서 없음). 연관된 범주는 한 답에서 서로 근거가 되므로 쪼개지 않고 합쳐 답한다.
+RELATED = {frozenset(p) for p in (
+    ("quest", "location"),        # 퀘스트를 어디서 받고 어디서 하는가
+    ("quest", "gear"),            # 퀘스트 보상 아이템
+    ("quest", "reputation"),      # 평판을 주는 퀘스트
+    ("gear", "profession"),       # 제작과 재료
+    ("gear", "location"),         # 드롭과 상인 위치
+    ("location", "profession"),   # 채집 위치
+    ("location", "reputation"),   # 평판 진영의 위치
+)}
+# 성장(기술, 특성, 레벨업)은 위 어느 범주와도 근거로 얽히지 않는 것으로 본다. 성장 묶음이 필요한 프리셋만 PRESET 으로 합친다.
+# 프리셋 질문의 범주 묶음(한 번에 답한다)
+PRESET = {"hunt": ("location", "growth"), "growth": ("growth", "quest", "gear")}
+
+_SPLIT = re.compile(r"[?？!！\n]+|(?<=[.。])\s+|\s(?:그리고|그리고 나서|그런데|또한?|아 그리고|하나 더|그다음에?)\s")
+_WORD = re.compile(r"[가-힣]{2,}|[A-Za-z]{3,}")
+_STOP = {"어디", "어떻게", "얼마", "무엇", "무슨", "가장", "그리고", "그런데", "하는", "있는", "없는", "해야", "하면", "되나", "알려", "알려줘",
+         "알려주세요", "지금", "현재", "이번", "다음", "여기", "거기", "해줘", "해주세요", "있나요", "인가요", "될까", "좋아", "좋은", "정도",
+         "올리는", "올려", "하려면", "하는데", "찍어", "받아", "받는", "캐는", "얻는", "만들", "가는", "사는", "파는", "구하는", "방법", "어디서",
+         "어디에", "얼마나", "몇개", "몇번", "해야", "되는", "알고", "싶어", "싶은", "궁금", "관련", "대한", "에서", "에게", "그리고"}
+MAX_CLAUSES = 6
+
+
+def score(text: str) -> dict[str, int]:
+    """범주별 키워드 점수(0 은 뺀다)."""
+    s = str(text or "")
+    out: dict[str, int] = {}
+    for cat, lst in _KEY_RE.items():
+        n = sum(w * len(rx.findall(s)) for rx, w in lst)
+        if n:
+            out[cat] = n
+    return out
+
+
+def top_categories(text: str, min_score: int = 2, limit: int = 3) -> list[str]:
+    sc = score(text)
+    if sc.get("profession", 0) >= 3 and sc.get("growth", 0) <= 2:   # '채광 스킬' 같은 전문기술 숙련은 성장(직업 기술)이 아니다
+        sc.pop("growth", None)
+    ranked = sorted((c for c, n in sc.items() if n >= min_score), key=lambda c: -sc[c])
+    return ranked[:limit]
+
+
+def _words(text: str) -> set[str]:
+    return {w.casefold() for w in _WORD.findall(str(text or "")) if w not in _STOP}
+
+
+@dataclass
+class Plan:
+    mode: str = "single"                       # single(합쳐 답함) | split(연관 없는 묶음으로 나눌 수 있음)
+    categories: list = field(default_factory=list)
+    clauses: list = field(default_factory=list)   # [{"text", "cats"}]
+    groups: list = field(default_factory=list)    # [[범주...], ...] 같은 묶음은 한 답으로
+    reason: str = ""
+
+    def summary(self) -> dict:
+        return {"mode": self.mode, "categories": list(self.categories), "groups": [list(g) for g in self.groups], "reason": self.reason}
+
+    def label(self) -> str:
+        return "·".join(SHORT.get(c, c) for c in self.categories) or SHORT["general"]
+
+
+def _related(a: str, b: str) -> bool:
+    return a == b or frozenset((a, b)) in RELATED
+
+
+def plan_for(text: str, intent: str | None = None) -> Plan:
+    """질문의 범주와 답하는 방식. 프리셋은 정해진 묶음. 자유 질문은 절마다 분류하고, 연관 있는 절은 한 묶음으로 합친다.
+    묶음이 둘 이상이면 split. 분류가 안 되면 categories=[] (일반)."""
+    if intent in PRESET:
+        cats = list(PRESET[intent])
+        return Plan("single", cats, [], [cats], f"프리셋({intent})은 정해진 범주 묶음을 한 번에 답한다")
+    text = str(text or "")
+    parts = [p.strip() for p in _SPLIT.split(text) if p and p.strip()][:MAX_CLAUSES]
+    clauses = [{"text": p[:120], "cats": top_categories(p, min_score=2, limit=2)} for p in parts]
+    clauses = [c for c in clauses if c["cats"]] or []
+    whole = top_categories(text, min_score=2, limit=3)
+    if not clauses:
+        return Plan("single", whole, [], [whole] if whole else [], "분류할 키워드가 없거나 한 덩어리 질문")
+    # 절 묶기: 범주가 연관되거나 낱말(고유명사 후보)을 공유하면 같은 묶음
+    n = len(clauses)
+    parent = list(range(n))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    words = [_words(c["text"]) for c in clauses]
+    for i in range(n):
+        for j in range(i + 1, n):
+            rel = any(_related(a, b) for a in clauses[i]["cats"] for b in clauses[j]["cats"])
+            shared = bool(words[i] & words[j])
+            if rel or shared:
+                parent[find(j)] = find(i)
+    comp: dict[int, list] = {}
+    for i in range(n):
+        comp.setdefault(find(i), []).append(i)
+    groups = []
+    for idxs in comp.values():
+        g: list[str] = []
+        for i in idxs:
+            for c in clauses[i]["cats"]:
+                if c not in g:
+                    g.append(c)
+        groups.append(g)
+    cats = []
+    for g in groups:
+        for c in g:
+            if c not in cats:
+                cats.append(c)
+    if len(groups) > 1:
+        return Plan("split", cats, clauses, groups, f"서로 연관 없는 질문 {len(groups)}개: " + " / ".join("·".join(SHORT[c] for c in g) for g in groups))
+    return Plan("single", cats or whole, clauses, groups, "범주가 하나이거나 서로 연관돼 한 번에 답한다")
+
+
+# ---------------------------------------------------------------- 범주별 하네스(깊은 답 시스템 프롬프트에 붙는 모듈)
+QUEST_HARNESS = (
+    " [퀘스트 하네스] 퀘스트는 순서와 조건이 있는 관계다. 안내하기 전에 확인한다. "
+    "1) 선행: 전부 끝내야 하는 선행(requires_all)과 하나만 끝내면 되는 선행(requires_any)이 있다. available=false 이면 지금 받을 수 없다고 하고 blocked_by 를 먼저 끝내라고 한다. "
+    "같은 NPC가 주는 퀘스트라도 선행 순서가 다르며, 목록에 있다고 지금 다 받을 수 있는 것이 아니다. "
+    "2) 연계: 체인은 앞 퀘스트를 끝내야 다음이 열린다. 다음 퀘스트(next_quest)가 이미 진행 중이거나 완료됐으면 앞 퀘스트는 더 받을 수 없다. "
+    "3) 상태: 진행 중(in_log)인 퀘스트는 새로 받는 것처럼 쓰지 않고, 완료 가능(in_log_complete)이면 보고만 남았다고 쓴다. 이미 완료한 퀘스트는 다시 권하지 않는다. "
+    "4) 제한: 진영, 종족, 직업, 최소 레벨(min_level)이 맞아야 받을 수 있다. 퀘스트 레벨과 받을 수 있는 최소 레벨은 다르다. "
+    "5) 시작과 완료 NPC가 다를 수 있다. 시작 아이템이 필요한 퀘스트는 아이템을 얻어야 받는다. 보상은 선택형일 수 있다. "
+    "6) 안내 순서: 지금 받을 수 있는 것, 진행 중인 것, 선행이 필요한 것을 나눠 쓰고, 같은 지역은 동선이 짧게 묶는다. 확인하지 못한 선행은 지어내지 않는다. ")
+GROWTH_HARNESS = (
+    " [성장 하네스] 기술, 특성, 레벨업 질문은 플레이어 레벨과 직업, 현재 찍은 상태를 근거로 한다. 습득 레벨이 플레이어 레벨 이하인 것만 지금 배울 수 있다고 하고, "
+    "더 높은 것은 다음 목표로 쓴다. 랭크는 지금 쓸 수 있는 최고 랭크와 다음 랭크 습득 레벨을 같이 쓴다. 특성은 선행 관계와 남은 포인트로 가능한 선택지만 말하고 "
+    "추천 순위는 근거가 있을 때만 말한다. 클라이언트에 있어도 서버에서 열리지 않은 콘텐츠는 열렸는지 불확실하다고 밝힌다. ")
+GEAR_HARNESS = (
+    " [장비 하네스] 장비와 아이템은 아이템 레벨과 필요 레벨, 직업이 쓸 수 있는 종류인지, 어디서 얻는지(드롭, 상인, 퀘스트 보상, 제작)를 함께 쓴다. "
+    "플레이어가 입고 있는 장비와 비교할 때는 저장된 장비 정보를 근거로 한다. 확인하지 못한 능력치는 지어내지 않는다. ")
+LOCATION_HARNESS = (
+    " [위치 하네스] 위치 질문은 지역 이름과 {m:지역@x,y}, {g:ID} 같은 위치 토큰으로 답하고 좌표 숫자와 지도 ID는 문장에 쓰지 않는다. 좌표는 도구가 준 값만 토큰에 담고 추측하지 않는다. 지역 레벨대는 출처가 둘이면 둘 다 쓴다. "
+    "던전은 입구 위치와 레벨 범위를 구분하고, 이동은 비행 경로와 항구 같은 실제 수단을 근거로 한다. ")
+PROFESSION_HARNESS = (
+    " [전문기술 하네스] 전문기술과 제작은 필요한 숙련도, 재료, 배우는 곳(도안이나 훈련사)을 구분해 쓴다. 숙련도 구간(주황, 노랑, 초록, 회색)과 재료 수는 도구가 준 값만 쓴다. ")
+REPUTATION_HARNESS = (
+    " [평판 하네스] 평판은 진영 이름과 현재 단계, 다음 단계에 필요한 수치를 쓰고, 올리는 방법(퀘스트, 처치, 아이템 제출)을 구분한다. 반대 진영 전용 평판은 말하지 않는다. ")
+HARNESS = {"quest": QUEST_HARNESS, "growth": GROWTH_HARNESS, "gear": GEAR_HARNESS, "location": LOCATION_HARNESS,
+           "profession": PROFESSION_HARNESS, "reputation": REPUTATION_HARNESS}
+
+
+def harness_prompt(cats, mode: str = "single") -> str:
+    """범주에 해당하는 하네스 모듈만 이어 붙인다. 범주가 둘 이상이면 범주마다 '[소제목]' 단락으로 나눠 쓰라는 안내를 더한다. 범주가 없으면 빈 문자열."""
+    mods = [HARNESS[c] for c in cats if c in HARNESS]
+    if not mods:
+        return ""
+    head = f" 이 질문의 범주: {', '.join(LABEL[c] for c in cats if c in HARNESS)}."
+    if len([c for c in cats if c in HARNESS]) > 1:
+        head += " 범주마다 '[소제목] 요점' 단락으로 나눠 답하고, 서로 연관된 내용은 같은 단락에서 근거로 이어 쓴다."
+    return head + "".join(mods)
+
+
+def harness_for(q: dict) -> str:
+    """질문 dict 에서 하네스 문자열을 만든다(자유 질문과 프리셋 모두)."""
+    p = plan_for((q or {}).get("text", ""), (q or {}).get("intent"))
+    return harness_prompt(p.categories, p.mode)

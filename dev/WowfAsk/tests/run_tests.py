@@ -1238,8 +1238,9 @@ def sc_npc():
     h = frames(m, "HELLO")[0]["fields"]
     check("npc: HELLO caps=wp1;owm1;sq1;un1;ql1;db0 (데이터 애드온 없음)", h.get("caps") == "wp1;owm1;sq1;un1;ql1;db0" and "db_sha7" not in h, str(h.get("caps")))
     body = bot_body(m)
-    check("npc: 인라인 퀘스트 텍스처 + 주황 NPC 한글 이름 + (지역 x, y)",
-          "|Hwfa:g:246|h|TInterface\\GossipFrame\\GossipGossipIcon:16:16:0:0|t |cffffa64d[버니스 스톤필드 아줌마]|r|h |cff9d9d9d(엘윈 숲 34.5, 84.2)|r" in body, body)
+    check("npc: 인라인 퀘스트 텍스처 + 주황 NPC 한글 이름만(지역 x, y 는 본문에 없고 툴팁에)",
+          "|Hwfa:g:246|h|TInterface\\GossipFrame\\GossipGossipIcon:16:16:0:0|t |cffffa64d[버니스 스톤필드 아줌마]|r|h" in body
+          and "34.5" not in body and "84.2" not in body and "엘윈 숲" not in body, body)
     check("npc: 스캔 툴팁 unit 하이퍼링크", "unit:Creature-0-0-0-0-246-0" in [U(x) for x in m.mock.scanLinks.values()])
     payload = ";".join(f["payload"] for f in names_frames(m))
     check("npc: NAMES 에 g246 와 m1429", "g246=버니스 스톤필드 아줌마" in payload and "m1429=엘윈 숲" in payload, payload)
@@ -1292,7 +1293,8 @@ def sc_waypoint_fallback():
     common("wp_partial", m)
     m = npc_mock("npc_secret", lua='MOCK.S["npcname246"] = "secret"; MOCK.S["mapname1429"] = "secret"')
     body = bot_body(m)
-    check("npc_secret: 시크릿 NPC/지역 이름 -> 영어 n / zone", "Auntie Bernice Stonefield" in body and "Elwynn Forest 34.5, 84.2" in body, body)
+    check("npc_secret: 시크릿 NPC 이름 -> 영어 n(지역과 좌표는 본문에 없다)",
+          "Auntie Bernice Stonefield" in body and "34.5" not in body and "Elwynn Forest" not in body, body)
     check("npc_secret: NAMES 없음", not names_frames(m) or all("g246" not in f["payload"] and "m1429" not in f["payload"] for f in names_frames(m)))
     common("npc_secret", m)
 
@@ -2031,7 +2033,8 @@ def sc_localdb():
     check("localdb: 아이템 클라이언트 이름 없음 -> 로컬 한국어", "로컬 아이템" in body and "Local Item EN" not in body, body)
     check("localdb: NPC 스캔 툴팁 이름 없음 -> 로컬 한국어 + 지역(로컬 좌표가 없으면 없음)", "이름만 NPC" in body, body)
     check("localdb: 로컬 name_ko 가 nil 이면 영어 n(로컬이 영어를 만들지 않음)", "Nameless Npc" in body and "English Quest" in body)
-    check("localdb: refs 에 좌표 없는 NPC 는 로컬 n[id] 좌표로 위치 표기", "(엘윈 숲 10.0, 20.0)" in body, body)
+    check("localdb: refs 에 좌표 없는 NPC 는 로컬 n[id] 좌표를 쓰지만 본문에는 쓰지 않는다(툴팁에만)",
+          "10.0, 20.0" not in body and "엘윈 숲" not in body, body)
     bb = last_bubble(m, ("bot",))
     check("localdb: 말풍선 출처 줄 '자료: QuestieDB@08d2eaa'", "자료: QuestieDB@08d2eaa" in text(bb.meta), text(bb.meta))
     g501 = chip_of(m, "g", 501)
@@ -2490,9 +2493,11 @@ def sc_mappoint():
     ask_click(m, "hunt")
     wait_idle(m)
     body = bot_body(m)
-    check("mappoint: 본문 '|Hwfa:m:1|h<지도 아이콘> [이름 (x, y)]' 청록 링크",
-          "|Hwfa:m:1|h|TInterface\\Icons\\INV_Misc_Map_01:16:16:0:0|t |cff4fd8c8[골드샤이어 (42.1, 65.8)]|r|h" in body, body)
-    check("mappoint: refs 에 없는 m 토큰은 링크 없이 아이콘+색", "|cff4fd8c8[없는곳 (1.0, 2.0)]|r" in body and "wfa:m:3" not in body)
+    check("mappoint: 본문 '|Hwfa:m:1|h<지도 아이콘> [이름]' 청록 링크(좌표는 본문에 없고 툴팁에)",
+          "|Hwfa:m:1|h|TInterface\\Icons\\INV_Misc_Map_01:16:16:0:0|t |cff4fd8c8[골드샤이어]|r|h" in body
+          and "42.1" not in body and "65.8" not in body, body)
+    check("mappoint: refs 에 없는 m 토큰은 링크 없이 아이콘+색, 좌표 숫자 없음",
+          "|cff4fd8c8[없는곳]|r" in body and "wfa:m:3" not in body and "(1.0, 2.0)" not in body)
     msg = last_msg(m, ("bot",))
     check("mappoint: m refs id = refs 안 위치(1, 4)", msg.refs[1].id == 1 and msg.refs[4].id == 4 and U(msg.refs[4].k) == "m"
           and "|Hwfa:m:4|h" in body)

@@ -76,7 +76,7 @@ class MapTokenTest(unittest.TestCase):
         res = {"lines": ["모르는곳(10, 10)", "그늘숲(20.1, 30.2)", "{g:9} (엘윈 숲 49.6, 40.4)", "{m:엘윈 숲@1.0,2.0} 이미"],
                "refs": [dict(E["g:9"])], "entities_used": {"g:9": E["g:9"]}}
         out = al.apply(res, (), {}, map_index=IDX)
-        self.assertEqual(out["lines"], ["모르는곳(10, 10)", "그늘숲(20.1, 30.2)", "{g:9}", "{m:엘윈 숲@1.0,2.0} 이미"])
+        self.assertEqual(out["lines"], ["모르는곳(10, 10)", "그늘숲", "{g:9}", "{m:엘윈 숲@1.0,2.0} 이미"])
         self.assertIn("m:엘윈 숲@1.0,2.0", out["entities_used"])              # 모델이 쓴 지도 토큰도 refs
         out = al.apply({"lines": ["그늘숲(20.1, 30.2)"], "refs": []}, (), {}, map_index=IDX, cur_map=1431)
         self.assertEqual(out["lines"], ["{m:그늘숲@20.1,30.2}"])               # 현재 지도로 모호성 해소

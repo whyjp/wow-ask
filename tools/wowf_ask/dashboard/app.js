@@ -274,7 +274,6 @@
     if (!e) return out;
     if (num(e.lv) !== null) out.push(k === 'i' ? `템렙 ${e.lv}` : `Lv ${e.lv}`);
     if (k === 's' && num(e.rk) !== null) out.push(`랭크 ${e.rk}`);
-    if (k === 'g') { const loc = entLocation(e); if (loc) out.push(loc); }
     return out;
   }
   // NPC 위치: `지역 (x, y)`. 지역은 zone_ko 가 있으면 한글만, 없으면 영어 zone 만(병기 금지)
@@ -426,7 +425,8 @@
   // 대시보드 본문용 인라인 참조: [표지][아이콘] 이름 [값칩]
   function refInline(k, id, ents) {
     const e = lookup(ents, k, id);
-    return h('span', { class: `ref ref-${k}`, title: KIND[k] },
+    const loc = k === 'g' ? entLocation(e) : '';
+    return h('span', { class: `ref ref-${k}`, title: loc ? `${KIND[k]} · ${loc}` : KIND[k] },
       h('span', { class: 'ref-kind' }, KIND[k]),
       h('span', { class: 'ref-head' }, iconBox(e, k, 24), nameNode(e, k, id, 'ref-name')),
       entValues(e, k).map((v) => h('span', { class: 'ref-val' }, v)));
@@ -434,15 +434,16 @@
   // 제목·핵심 한 줄용: 아이콘 + 이름만 (값은 참조 목록과 title)
   function refCompact(k, id, ents) {
     const e = lookup(ents, k, id);
-    const tip = [KIND[k], ...entValues(e, k)].join(', ');
+    const tip = [KIND[k], ...entValues(e, k), ...(k === 'g' && entLocation(e) ? [entLocation(e)] : [])].join(', ');
     return h('span', { class: `ref ref-compact ref-${k}`, title: tip },
       h('span', { class: 'ref-head' }, iconBox(e, k, 22), nameNode(e, k, id, 'ref-name')));
   }
   // 인게임 상자용: 게임 말풍선처럼 [아이콘16] 색 이름 (Lv N)
   function refGame(k, id, ents) {
     const e = lookup(ents, k, id);
-    const vals = k === 'g' ? [entLocation(e, true)].filter(Boolean) : entValues(e, k);
-    return h('span', { class: `gref gref-${k}`, title: KIND[k] },
+    const vals = k === 'g' ? [] : entValues(e, k);       // NPC 위치는 본문에 쓰지 않는다: 툴팁(title)으로
+    const loc = k === 'g' ? entLocation(e) : '';
+    return h('span', { class: `gref gref-${k}`, title: loc ? `${KIND[k]} · ${loc}` : KIND[k] },
       h('span', { class: 'ref-head' }, iconBox(e, k, 16), h('span', { class: 'gref-name' }, entName(e, k, id))),
       vals.length ? h('span', { class: 'gref-val' }, ` (${vals.join(', ')})`) : null);
   }
@@ -462,11 +463,11 @@
   }
   function mapBadge(name, x, y, ents, game) {
     const mp = mapPoint(name, x, y, ents);
-    return h('span', { class: game ? 'mpt mpt-game' : 'mpt', title: `지도 지점${mp.map !== null ? ` (지도 ${mp.map})` : ''}` },
+    // 좌표는 본문에 쓰지 않는다: 이름만 보이고 마우스를 올리면 툴팁(좌표, 지도), 게임에서는 클릭하면 지도에 표시된다.
+    return h('span', { class: game ? 'mpt mpt-game' : 'mpt', title: `${mp.label} (${mp.xy})${mp.map !== null ? ` · 지도 ${mp.map}` : ''} · 게임에서 클릭하면 지도에 표시됩니다` },
       h('span', { class: 'mpt-pin', 'aria-hidden': 'true' }),
       h('span', { class: 'sr-only' }, '지도 지점: '),
-      h('span', { class: 'mpt-name' }, mp.label),
-      h('span', { class: 'mpt-xy' }, ` (${mp.xy})`));
+      h('span', { class: 'mpt-name' }, mp.label));
   }
   // 문자열 → 노드 배열. 토큰은 노드로, 나머지는 텍스트 노드로만 만든다.
   function rich(text, ents, mk) {
@@ -486,7 +487,7 @@
   // 노드를 못 쓰는 곳(표 셀 요약, title 등)용: 토큰을 이름으로
   function plain(text, ents) {
     return str(text).replace(TOKEN_RE, (_, k, id, mn, mx, my) => {
-      if (mn !== undefined) { const mp = mapPoint(mn, mx, my, ents); return `${mp.label} (${mp.xy})`; }
+      if (mn !== undefined) { return mapPoint(mn, mx, my, ents).label; }
       return entName(lookup(ents, k, id), k, id);
     });
   }
@@ -1016,6 +1017,16 @@
     if (first > 0.3) out.push({ id: 'gap:head', t0: 0, t1: first, text: `시작 전 대기 ${fmtDur(first)}`, cls: 'gap' });
     if (endSec - last > 0.3) out.push({ id: 'gap:tail', t0: last, t1: endSec, text: `후처리·전달 ${fmtDur(endSec - last)}`, cls: 'gap' });
     return out;
+  }
+  // 질문 범주와 답하는 방식: 연관된 범주는 한 번에 답하고, 연관 없는 묶음은 나눌 수 있다(백엔드 categories.py 의 계획)
+  const CAT_SHORT = { quest: '퀘스트', growth: '성장', gear: '장비', location: '위치', profession: '전문기술', reputation: '평판' };
+  function planChip(rec) {
+    const p = rec && rec.plan;
+    if (!p || !Array.isArray(p.categories) || !p.categories.length) return null;
+    const names = (cats) => cats.map((c) => CAT_SHORT[c] || c).join('·');
+    const split = p.mode === 'split' && Array.isArray(p.groups) && p.groups.length > 1;
+    const text = split ? `범주 ${p.groups.map(names).join(' / ')}` : `범주 ${names(p.categories)}`;
+    return chip(text, 'plain', `${str(p.reason)}${split ? ' (연관 없는 질문은 나눠 답할 수 있습니다)' : ''}`);
   }
   function pipelineFlow(rec) {
     const calls = arr(rec.calls).filter((c) => c && num(c.t0) !== null);
@@ -1619,6 +1630,8 @@
         confChip(rec.conf),
         rec.cached ? chip('저장된 답', 'cache', '이미 저장된 답을 다시 사용했습니다') : null,
         demotedChip(rec), deepMissChip(rec, false), stallChips(rec, false), heartbeatChip(rec),
+        planChip(rec),
+        rec.local_only ? chip('로컬만으로 답함', 'plain', '사전 조회가 충분해 웹과 wowdb 없이 로컬 자료로만 답했습니다') : null,
         num(rec.cost_usd) !== null ? chip(fmtUsd(rec.cost_usd), 'plain', '비용') : null,
         num(rec.ms) !== null ? chip(fmtMs(rec.ms), 'plain', '소요 시간') : null,
         where ? chip(where, 'plain') : null,
