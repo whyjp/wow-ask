@@ -1,0 +1,611 @@
+"""계약 19.6: wago.tools DB2 CSV(포에버 1.60.1.71139) → SQLite 표. 네트워크를 쓰지 않는다(캐시만 읽음).
+
+- 기대 열이 없으면 wago.read_csv 가 실패한다(값을 추측하지 않는다). 없는 값은 NULL.
+- 걸러내기 규칙(OLD/TEST 이름, 비포에버 행)은 FILTER_RULES 와 docs/14-local-db.md 11절. 모두 `[미검증]`.
+"""
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+from pathlib import Path
+
+import wago as W
+
+SRC = f"wago.tools DB2@{W.WAGO_BUILD.rsplit('.', 1)[-1]}"   # "wago.tools DB2@71139"
+BUILD_SHORT = W.WAGO_BUILD.rsplit(".", 1)[-1]
+
+# 개발용/폐기 행: 영어 이름 기준(대소문자 구분). [미검증] 규칙.
+OLD_TEST_RE = re.compile(r"\((?:OLD|TEST|NYI|DND|DNT|UNUSED|PH)\)|\[(?:DNT|DND|PH|UNUSED|NYI|TEST)\]"
+                         r"|\bDeprecated\b|\bDEPRECATED\b|\bzzOLD|\bTEST\b|\bOLD\b|\bDND\b|\bDNT\b|^zz?[A-Z]")
+FILTER_RULES = {
+    "old_test_name": "영어 이름이 OLD/TEST/NYI/DND/DNT/UNUSED/Deprecated 표기이거나 zz 접두",
+    "ability_no_spell_name": "SkillLineAbility 의 주문이 SpellName 에 없음",
+    "item_negative_expansion": "ItemSparse.ExpansionID < 0 (클래식 잔존 추정)",
+    "skill_line_test": "SkillLine 이름이 Test/DNT 표기(시험용 전문기술)",
+}
+# Forever 에서 플레이 가능한 종족: QuestieDB Forever raceKeys(고정 sha) 의 8종족 + Skyborne 95/96
+FOREVER_PLAYABLE_RACES = {1, 2, 3, 4, 5, 6, 7, 8, 95, 96}
+CLASS_LINE_CATEGORY = 7          # SkillLine.CategoryID: 직업 기술 계열
+RACIAL_CATEGORY = 9              # 부가 기술/종족 특성(이름에 '종족 특성')
+PROFESSION_LINES = {164, 165, 171, 197, 202, 333, 393, 182, 186, 185, 129, 356}
+EFFECT_CREATE_ITEM, EFFECT_LEARN_SPELL, EFFECT_ENCHANT_ITEM = 24, 36, 53
+
+# 테이블별 기대 열(없으면 실패)
+REQ = {
+    "SpellName": ["ID", "Name_lang"],
+    "Spell": ["ID", "NameSubtext_lang", "Description_lang", "AuraDescription_lang"],
+    "SpellMisc": ["SpellID", "SpellIconFileDataID", "ActiveIconFileDataID", "SchoolMask", "CastingTimeIndex",
+                  "RangeIndex", "DifficultyID"],
+    "SpellLevels": ["SpellID", "BaseLevel", "SpellLevel", "MaxLevel", "DifficultyID"],
+    "SkillLine": ["ID", "DisplayName_lang", "CategoryID", "ParentSkillLineID", "SpellIconFileID"],
+    "SkillLineAbility": ["ID", "SkillLine", "Spell", "MinSkillLineRank", "ClassMask", "SupercedesSpell",
+                         "AcquireMethod", "TrivialSkillLineRankHigh", "TrivialSkillLineRankLow", "RaceMasks_0",
+                         "RaceMasks_1"],
+    "SkillRaceClassInfo": ["SkillID", "ClassMask", "RaceMasks_0", "RaceMasks_1", "MinLevel"],
+    "Talent": ["ID", "TierID", "ColumnIndex", "TabID", "ClassID"] + [f"SpellRank_{i}" for i in range(9)]
+              + [f"PrereqTalent_{i}" for i in range(3)] + [f"PrereqRank_{i}" for i in range(3)],
+    "TalentTab": ["ID", "Name_lang", "ClassMask", "OrderIndex"],
+    "ChrSpecialization": ["ID", "Name_lang", "ClassID"],
+    "TraitNode": ["ID", "TraitTreeID", "PosX", "PosY", "Type"],
+    "TraitDefinition": ["ID", "SpellID", "OverridesSpellID"],
+    "SpellReagents": ["SpellID"] + [f"Reagent_{i}" for i in range(8)] + [f"ReagentCount_{i}" for i in range(8)],
+    "SpellEffect": ["SpellID", "Effect", "EffectItemType", "EffectBasePointsF", "EffectTriggerSpell",
+                    "EffectMiscValue_0", "EffectIndex", "DifficultyID"],
+    "ItemEffect": ["ID", "SpellID", "TriggerType"],
+    "ItemXItemEffect": ["ItemEffectID", "ItemID"],
+    "SpellItemEnchantment": ["ID", "Name_lang", "Effect_0", "Effect_1", "Effect_2", "EffectArg_0", "EffectArg_1",
+                             "EffectArg_2", "EffectPointsMin_0", "EffectPointsMin_1", "EffectPointsMin_2",
+                             "RequiredSkillID", "RequiredSkillRank", "MinLevel", "MaxLevel", "IconFileDataID"],
+    "Achievement": ["ID", "Title_lang", "Description_lang", "Reward_lang", "Faction", "Category", "Points",
+                    "IconFileID"],
+    "Achievement_Category": ["ID", "Name_lang", "Parent"],
+    "Faction": ["ID", "Name_lang", "Description_lang", "ReputationIndex", "ParentFactionID"],
+    "FactionTemplate": ["ID", "Faction", "FactionGroup", "FriendGroup", "EnemyGroup"],
+    "ChrRaces": ["ID", "ClientFileString", "Name_lang", "LoreDescription_lang", "FactionID", "PlayableRaceBit"],
+    "ChrClasses": ["ID", "Name_lang", "Filename", "Description_lang", "IconFileDataID"],
+    "LFGDungeons": ["ID", "Name_lang", "Description_lang", "TypeID", "Faction", "MapID", "ExpansionLevel"],
+    "DungeonEncounter": ["ID", "Name_lang", "MapID", "OrderIndex"],
+    "Map": ["ID", "MapName_lang", "InstanceType", "MaxPlayers", "AreaTableID"],
+    "AreaTable": ["ID", "AreaName_lang", "ContinentID", "ParentAreaID", "ExplorationLevel", "FactionGroupMask", "Flags_0"],
+    "UiMap": ["ID", "Name_lang", "ParentUiMapID", "Type"],
+    "ItemSparse": ["ID", "Display_lang", "Description_lang", "OverallQualityID", "ItemLevel", "RequiredLevel",
+                   "RequiredSkill", "RequiredSkillRank", "ExpansionID", "AllowableClass"],
+    "Item": ["ID", "IconFileDataID", "ClassID", "SubclassID"],
+}
+
+
+def _i(v):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        try:
+            f = float(v)
+            return int(f) if f.is_integer() else None
+        except (TypeError, ValueError):
+            return None
+
+
+def _f(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _s(v):
+    return v if isinstance(v, str) and v.strip() else None
+
+
+def race_mask64(lo, hi) -> int:
+    """RaceMasks_0/1(부호 있는 32비트 두 개) → 64비트 마스크. -1(모든 종족)과 0 은 0(제한 없음)으로."""
+    a, b = _i(lo) or 0, _i(hi) or 0
+    if a == -1 and b in (0, -1):
+        return 0
+    m = (a & 0xFFFFFFFF) | ((b & 0xFFFFFFFF) << 32)
+    return m - (1 << 64) if m >= (1 << 63) else m       # SQLite INTEGER(부호 있는 64비트)에 맞춤. 비트 검사는 그대로 동작
+
+
+def _nz(v):
+    """0 이나 빈 값은 NULL(DB2 의 '없음')."""
+    x = _i(v)
+    return x if x else None
+
+
+class Loader:
+    def __init__(self, raw_dir: Path, build: str = W.WAGO_BUILD):
+        self.raw_dir, self.build = Path(raw_dir), build
+        self._cache: dict = {}
+
+    def rows(self, table: str, locale: str = "enUS") -> list[dict]:
+        key = (table, locale)
+        if key not in self._cache:
+            self._cache[key] = W.read_csv(self.raw_dir, table, locale, REQ[table], self.build)
+        return self._cache[key]
+
+    def by_id(self, table: str, locale: str = "enUS", key: str = "ID") -> dict[int, dict]:
+        return {_i(r[key]): r for r in self.rows(table, locale) if _i(r[key]) is not None}
+
+    def names(self, table: str, col: str) -> tuple[dict[int, str], dict[int, str]]:
+        ko = {k: _s(r[col]) for k, r in self.by_id(table, "koKR").items()}
+        en = {k: _s(r[col]) for k, r in self.by_id(table, "enUS").items()}
+        return ko, en
+
+
+def _ko_or_null(ko: str | None, en: str | None) -> str | None:
+    """koKR 내보내기가 영어를 그대로 준 경우(번역 없음)는 한국어 이름이 아니다 → NULL."""
+    if ko is None or (en is not None and ko == en and not re.search(r"[가-힣]", ko)):
+        return None
+    return ko
+
+
+def transform(raw_dir: Path, build: str = W.WAGO_BUILD) -> dict:
+    L = Loader(raw_dir, build)
+    rep = {"filtered": {k: 0 for k in FILTER_RULES}, "rows": {}, "ko": {}}
+    out: dict[str, list[dict]] = {}
+
+    def old(en):
+        return bool(en and OLD_TEST_RE.search(en))
+
+    # ---- 주문
+    sn_ko, sn_en = L.names("SpellName", "Name_lang")
+    sp = L.by_id("Spell", "koKR")
+    misc = {}
+    for r in L.rows("SpellMisc"):
+        if _i(r["DifficultyID"]) in (0, None):
+            misc.setdefault(_i(r["SpellID"]), r)
+    lv = {}
+    for r in L.rows("SpellLevels"):
+        if _i(r["DifficultyID"]) in (0, None):
+            lv.setdefault(_i(r["SpellID"]), r)
+    spells, dropped_spells = [], set()
+    for sid, en in sn_en.items():
+        if old(en):
+            rep["filtered"]["old_test_name"] += 1
+            dropped_spells.add(sid)
+            continue
+        s, m, l_ = sp.get(sid, {}), misc.get(sid, {}), lv.get(sid, {})
+        spells.append({"id": sid, "name_ko": _ko_or_null(sn_ko.get(sid), en), "name_en": en,
+                       "rank_ko": _s(s.get("NameSubtext_lang")), "description_ko": _s(s.get("Description_lang")),
+                       "aura_description_ko": _s(s.get("AuraDescription_lang")),
+                       "icon_file_id": _nz(m.get("SpellIconFileDataID")),
+                       "active_icon_file_id": _nz(m.get("ActiveIconFileDataID")),
+                       "school_mask": _i(m.get("SchoolMask")), "cast_time_index": _i(m.get("CastingTimeIndex")),
+                       "range_index": _i(m.get("RangeIndex")), "base_level": _i(l_.get("BaseLevel")),
+                       "spell_level": _i(l_.get("SpellLevel")), "max_level": _i(l_.get("MaxLevel"))})
+    out["spells"] = spells
+    spell_ok = {s["id"]: s for s in spells}
+
+    # ---- 기술 계열과 직업/종족 마스크
+    sl_ko, sl_en = L.names("SkillLine", "DisplayName_lang")
+    sl = L.by_id("SkillLine")
+    srci: dict[int, dict] = {}
+    for r in L.rows("SkillRaceClassInfo"):
+        k = _i(r["SkillID"])
+        d = srci.setdefault(k, {"class_mask": 0, "race_mask": 0, "min_level": None})
+        d["class_mask"] |= _i(r["ClassMask"]) or 0
+        d["race_mask"] |= race_mask64(r["RaceMasks_0"], r["RaceMasks_1"])
+        ml = _i(r["MinLevel"])
+        if ml:
+            d["min_level"] = ml if d["min_level"] is None else min(d["min_level"], ml)
+    skill_lines, test_lines = [], set()
+    for k, r in sl.items():
+        en = sl_en.get(k)
+        if en and re.search(r"\bTest\b|\[DNT\]|\(DND\)|\bDND\b", en):
+            rep["filtered"]["skill_line_test"] += 1
+            test_lines.add(k)
+            continue
+        info = srci.get(k, {})
+        skill_lines.append({"id": k, "name_ko": _ko_or_null(sl_ko.get(k), en), "name_en": en,
+                            "category": _i(r["CategoryID"]), "parent_id": _nz(r["ParentSkillLineID"]),
+                            "icon_file_id": _nz(r["SpellIconFileID"]), "class_mask": info.get("class_mask") or None,
+                            "race_mask": info.get("race_mask") or None, "min_level": info.get("min_level")})
+    out["skill_lines"] = skill_lines
+    line = {s["id"]: s for s in skill_lines}
+
+    # ---- 직업/종족 기술(abilities)과 제작법(recipes)
+    talent_spells = {_i(r[f"SpellRank_{i}"]) for r in L.rows("Talent") for i in range(9) if _i(r[f"SpellRank_{i}"])}
+    abilities, recipe_sla = [], []
+    for r in L.rows("SkillLineAbility"):
+        sid, lk = _i(r["Spell"]), _i(r["SkillLine"])
+        if lk in test_lines:
+            continue
+        if sid in dropped_spells:
+            rep["filtered"]["old_test_name"] += 1
+            continue
+        if sid not in spell_ok:
+            rep["filtered"]["ability_no_spell_name"] += 1
+            continue
+        li = line.get(lk, {})
+        if lk in PROFESSION_LINES or li.get("category") == 11:
+            recipe_sla.append(r)
+            continue
+        if li.get("category") not in (CLASS_LINE_CATEGORY, RACIAL_CATEGORY):
+            continue                                                # 무기 숙련, 언어, 탈것 등은 제외
+        s = spell_ok[sid]
+        cm = _i(r["ClassMask"]) or 0
+        rm = race_mask64(r["RaceMasks_0"], r["RaceMasks_1"])
+        abilities.append({"id": _i(r["ID"]), "spell_id": sid, "name_ko": s["name_ko"], "name_en": s["name_en"],
+                          "rank_ko": s["rank_ko"], "learn_level": s["base_level"], "skill_line": lk,
+                          "skill_line_ko": li.get("name_ko"), "skill_line_en": li.get("name_en"),
+                          "category": li.get("category"),
+                          "class_mask": cm or li.get("class_mask") or None,
+                          "race_mask": rm or li.get("race_mask") or None,
+                          "acquire_method": _i(r["AcquireMethod"]), "supersedes_spell": _nz(r["SupercedesSpell"]),
+                          "icon_file_id": s["icon_file_id"], "is_talent": 1 if sid in talent_spells else 0})
+    out["abilities"] = abilities
+
+    # ---- 제작법
+    eff_by_spell: dict[int, list[dict]] = {}
+    for r in L.rows("SpellEffect"):
+        if _i(r["DifficultyID"]) in (0, None):
+            eff_by_spell.setdefault(_i(r["SpellID"]), []).append(r)
+    reag = {}
+    for r in L.rows("SpellReagents"):
+        pairs = [[_i(r[f"Reagent_{i}"]), _i(r[f"ReagentCount_{i}"])] for i in range(8) if _i(r[f"Reagent_{i}"])]
+        reag[_i(r["SpellID"])] = pairs
+    ie = L.by_id("ItemEffect")
+    learned_by: dict[int, list[int]] = {}           # 레시피 주문 → 그것을 가르치는 아이템(도안)
+    item_teach: dict[int, list[int]] = {}
+    for r in L.rows("ItemXItemEffect"):
+        e = ie.get(_i(r["ItemEffectID"]))
+        if e and _i(e["SpellID"]):
+            item_teach.setdefault(_i(e["SpellID"]), []).append(_i(r["ItemID"]))
+    for learn_spell, items in item_teach.items():
+        for ef in eff_by_spell.get(learn_spell, []):
+            if _i(ef["Effect"]) == EFFECT_LEARN_SPELL and _i(ef["EffectTriggerSpell"]):
+                learned_by.setdefault(_i(ef["EffectTriggerSpell"]), []).extend(items)
+        learned_by.setdefault(learn_spell, []).extend(items)        # 아이템이 직접 그 주문을 쓰는 경우
+    isp_en = L.by_id("ItemSparse", "enUS")
+    recipes = []
+    for r in recipe_sla:
+        sid, lk = _i(r["Spell"]), _i(r["SkillLine"])
+        s, li = spell_ok[sid], line.get(lk, {})
+        prod = next((ef for ef in eff_by_spell.get(sid, []) if _i(ef["Effect"]) == EFFECT_CREATE_ITEM
+                     and _i(ef["EffectItemType"])), None)
+        teach = sorted(set(learned_by.get(sid, [])))
+        req_rank = sorted({_i(isp_en[i]["RequiredSkillRank"]) for i in teach if i in isp_en
+                           and _i(isp_en[i]["RequiredSkillRank"])})
+        recipes.append({"spell_id": sid, "name_ko": s["name_ko"], "name_en": s["name_en"], "skill_line": lk,
+                        "profession_ko": li.get("name_ko"), "profession_en": li.get("name_en"),
+                        "min_skill_line_rank": _i(r["MinSkillLineRank"]),     # 습득 요구치가 아님(주의)
+                        "trivial_low": _i(r["TrivialSkillLineRankLow"]), "trivial_high": _i(r["TrivialSkillLineRankHigh"]),
+                        "acquire_method": _i(r["AcquireMethod"]),
+                        "product_item_id": _i(prod["EffectItemType"]) if prod else None,
+                        "product_count": _f(prod["EffectBasePointsF"]) if prod else None,
+                        "reagents": json.dumps(reag.get(sid, [])), "taught_by_items": json.dumps(teach),
+                        "learn_skill_rank": req_rank[0] if req_rank else None})
+    out["recipes"] = recipes
+
+    # ---- 특성(Talent/TalentTab 과 Trait 계열 원본)
+    tt_ko, tt_en = L.names("TalentTab", "Name_lang")
+    tabs = []
+    for k, r in L.by_id("TalentTab").items():
+        tabs.append({"id": k, "name_ko": _ko_or_null(tt_ko.get(k), tt_en.get(k)), "name_en": tt_en.get(k),
+                     "class_mask": _i(r["ClassMask"]), "order_index": _i(r["OrderIndex"])})
+    out["talent_tabs"] = tabs
+    tabm = {t["id"]: t for t in tabs}
+    talents = []
+    for r in L.rows("Talent"):
+        ranks = [_i(r[f"SpellRank_{i}"]) for i in range(9) if _i(r[f"SpellRank_{i}"])]
+        pre = [[_i(r[f"PrereqTalent_{i}"]), _i(r[f"PrereqRank_{i}"])] for i in range(3) if _i(r[f"PrereqTalent_{i}"])]
+        first = spell_ok.get(ranks[0]) if ranks else None
+        tab = tabm.get(_i(r["TabID"]), {})
+        talents.append({"id": _i(r["ID"]), "tab_id": _i(r["TabID"]), "tab_ko": tab.get("name_ko"),
+                        "tab_en": tab.get("name_en"), "class_mask": tab.get("class_mask"),
+                        "tier": _i(r["TierID"]), "column_index": _i(r["ColumnIndex"]),
+                        "ranks": json.dumps(ranks), "max_rank": len(ranks), "prereqs": json.dumps(pre),
+                        "name_ko": first and first["name_ko"], "name_en": first and first["name_en"],
+                        "icon_file_id": first and first["icon_file_id"]})
+    out["talents"] = talents
+    raw_traits = []
+    for t in ("TraitNode", "TraitDefinition"):
+        for r in L.rows(t):
+            raw_traits.append({"source_table": t, "id": _i(r["ID"]), "raw": json.dumps(r, ensure_ascii=False)})
+    for r in L.rows("ChrSpecialization", "koKR"):
+        raw_traits.append({"source_table": "ChrSpecialization", "id": _i(r["ID"]),
+                           "raw": json.dumps(r, ensure_ascii=False)})
+    out["traits_raw"] = raw_traits
+    td_spells = {_i(r["SpellID"]) for r in L.rows("TraitDefinition")}
+    tal_spells = {_i(x) for x in (s for t in talents for s in json.loads(t["ranks"])[:1])}
+    rep["talent_evidence"] = {
+        "talent_rows": len(talents), "talent_tabs": len(tabs),
+        "trait_trees": len({_i(r["TraitTreeID"]) for r in L.rows("TraitNode")}),
+        "trait_nodes": len(L.rows("TraitNode")), "trait_definitions": len(L.rows("TraitDefinition")),
+        "talent_rank1_in_traitdef": len(tal_spells & td_spells),
+        "chr_specializations": len(L.rows("ChrSpecialization", "koKR"))}
+
+    # ---- 마법부여
+    en_ko, en_en = L.names("SpellItemEnchantment", "Name_lang")
+    ench_src: dict[int, list[int]] = {}
+    for sid, effs in eff_by_spell.items():
+        for ef in effs:
+            if _i(ef["Effect"]) == EFFECT_ENCHANT_ITEM and _i(ef["EffectMiscValue_0"]) and sid in spell_ok:
+                ench_src.setdefault(_i(ef["EffectMiscValue_0"]), []).append(sid)
+    enchants = []
+    for k, r in L.by_id("SpellItemEnchantment").items():
+        en = en_en.get(k)
+        if old(en):
+            rep["filtered"]["old_test_name"] += 1
+            continue
+        effs = [[_i(r[f"Effect_{i}"]), _i(r[f"EffectArg_{i}"]), _i(r[f"EffectPointsMin_{i}"])]
+                for i in range(3) if _i(r[f"Effect_{i}"])]
+        enchants.append({"id": k, "name_ko": _ko_or_null(en_ko.get(k), en), "name_en": en, "effects": json.dumps(effs),
+                         "required_skill_id": _nz(r["RequiredSkillID"]), "required_skill_rank": _nz(r["RequiredSkillRank"]),
+                         "min_level": _nz(r["MinLevel"]), "max_level": _nz(r["MaxLevel"]),
+                         "icon_file_id": _nz(r["IconFileDataID"]), "source_spells": json.dumps(sorted(set(ench_src.get(k, []))))})
+    out["enchants"] = enchants
+
+    # ---- 업적
+    ac_ko, ac_en = L.names("Achievement_Category", "Name_lang")
+    cats = L.by_id("Achievement_Category")
+    a_ko = L.by_id("Achievement", "koKR")
+    ach = []
+    for k, r in L.by_id("Achievement").items():
+        en = _s(r["Title_lang"])
+        if old(en):
+            rep["filtered"]["old_test_name"] += 1
+            continue
+        ko, c = a_ko.get(k, {}), _i(r["Category"])
+        fac = _i(r["Faction"])
+        ach.append({"id": k, "title_ko": _ko_or_null(_s(ko.get("Title_lang")), en), "title_en": en,
+                    "description_ko": _s(ko.get("Description_lang")), "reward_ko": _s(ko.get("Reward_lang")),
+                    "faction": {0: "Horde", 1: "Alliance"}.get(fac, "both"), "category_id": c,
+                    "category_ko": ac_ko.get(c), "category_en": ac_en.get(c),
+                    "parent_category_id": _nz(cats.get(c, {}).get("Parent")) if c in cats else None,
+                    "points": _i(r["Points"]), "icon_file_id": _nz(r["IconFileID"])})
+    out["achievements"] = ach
+
+    # ---- 평판(진영)
+    f_ko = L.by_id("Faction", "koKR")
+    fac_en = L.by_id("Faction")
+
+    def side(fid, depth=0):
+        if fid in (469,):
+            return "Alliance"
+        if fid in (67,):
+            return "Horde"
+        p = _nz(fac_en.get(fid, {}).get("ParentFactionID"))
+        return side(p, depth + 1) if p and depth < 8 else None
+
+    factions = []
+    for k, r in fac_en.items():
+        en = _s(r["Name_lang"])
+        if old(en):
+            rep["filtered"]["old_test_name"] += 1
+            continue
+        ko = f_ko.get(k, {})
+        p = _nz(r["ParentFactionID"])
+        factions.append({"id": k, "name_ko": _ko_or_null(_s(ko.get("Name_lang")), en), "name_en": en,
+                         "description_ko": _s(ko.get("Description_lang")),
+                         "reputation_index": _i(r["ReputationIndex"]), "parent_id": p,
+                         "parent_ko": _s(f_ko.get(p, {}).get("Name_lang")) if p else None,
+                         "side": side(k)})
+    out["factions"] = factions
+    ftpl = L.by_id("FactionTemplate")
+    out["faction_templates"] = [{"id": k, "faction_id": _i(r["Faction"]), "faction_group": _i(r["FactionGroup"]),
+                                 "friend_group": _i(r["FriendGroup"]), "enemy_group": _i(r["EnemyGroup"])}
+                                for k, r in ftpl.items()]
+
+    # ---- 종족/직업
+    rc_ko = L.by_id("ChrRaces", "koKR")
+    races = []
+    for k, r in L.by_id("ChrRaces").items():
+        bit = _i(r["PlayableRaceBit"])
+        grp = _i(ftpl.get(_i(r["FactionID"]), {}).get("FactionGroup")) or 0
+        races.append({"id": k, "token": _s(r["ClientFileString"]), "name_ko": _s(rc_ko.get(k, {}).get("Name_lang")),
+                      "name_en": _s(r["Name_lang"]), "playable_bit": bit if bit is not None and bit >= 0 else None,
+                      "race_mask": (1 << bit) if bit is not None and bit >= 0 else None,
+                      "faction": "Alliance" if grp & 2 else ("Horde" if grp & 4 else None),
+                      "faction_template_id": _i(r["FactionID"]), "forever_playable": 1 if k in FOREVER_PLAYABLE_RACES else 0,
+                      "lore_ko": _s(rc_ko.get(k, {}).get("LoreDescription_lang"))})
+    out["races"] = races
+    cl_ko = L.by_id("ChrClasses", "koKR")
+    out["classes"] = [{"id": k, "token": _s(r["Filename"]), "name_ko": _s(cl_ko.get(k, {}).get("Name_lang")),
+                       "name_en": _s(r["Name_lang"]), "class_mask": 1 << (k - 1),
+                       "description_ko": _s(cl_ko.get(k, {}).get("Description_lang")),
+                       "icon_file_id": _nz(r["IconFileDataID"])} for k, r in L.by_id("ChrClasses").items()]
+
+    # ---- 던전
+    m_ko, m_en = L.names("Map", "MapName_lang")
+    maps = L.by_id("Map")
+    map_by_en = {v: k for k, v in m_en.items() if v and _i(maps[k]["InstanceType"]) in (1, 2)}
+    de_ko = L.by_id("DungeonEncounter", "koKR")
+    enc: dict[int, list[dict]] = {}
+    for k, r in L.by_id("DungeonEncounter").items():
+        enc.setdefault(_i(r["MapID"]), []).append({"id": k, "name_ko": _s(de_ko.get(k, {}).get("Name_lang")),
+                                                   "name_en": _s(r["Name_lang"]), "order": _i(r["OrderIndex"])})
+    lf_ko = L.by_id("LFGDungeons", "koKR")
+    dungeons = []
+    for k, r in L.by_id("LFGDungeons").items():
+        en = _s(r["Name_lang"])
+        mid = _nz(r["MapID"]) or map_by_en.get(en)
+        m = maps.get(mid, {})
+        dungeons.append({"id": k, "name_ko": _s(lf_ko.get(k, {}).get("Name_lang")), "name_en": en,
+                         "description_ko": _s(lf_ko.get(k, {}).get("Description_lang")), "type_id": _i(r["TypeID"]),
+                         "faction": {0: "Horde", 1: "Alliance"}.get(_i(r["Faction"]), "both"),
+                         "map_id": mid, "map_ko": m_ko.get(mid), "map_en": m_en.get(mid),
+                         "map_area_id": _nz(m.get("AreaTableID")),
+                         "instance_type": _i(m.get("InstanceType")), "max_players": _i(m.get("MaxPlayers")),
+                         "level_min": None, "level_max": None,
+                         "encounters": json.dumps(sorted(enc.get(mid, []), key=lambda e: e["order"] or 0),
+                                                  ensure_ascii=False)})
+    out["dungeons"] = dungeons
+
+    # ---- 지역
+    ar_ko, ar_en = L.names("AreaTable", "AreaName_lang")
+    areas = [{"kind": "area", "id": k, "name_ko": _ko_or_null(ar_ko.get(k), ar_en.get(k)), "name_en": ar_en.get(k),
+              "parent_id": _nz(r["ParentAreaID"]), "continent_id": _i(r["ContinentID"]),
+              "exploration_level": _i(r["ExplorationLevel"]), "faction_group_mask": _i(r["FactionGroupMask"]),
+              "flags": _i(r["Flags_0"])} for k, r in L.by_id("AreaTable").items()]
+    um_ko, um_en = L.names("UiMap", "Name_lang")
+    areas += [{"kind": "uimap", "id": k, "name_ko": _ko_or_null(um_ko.get(k), um_en.get(k)), "name_en": um_en.get(k),
+               "parent_id": _nz(r["ParentUiMapID"]), "continent_id": None, "exploration_level": None,
+               "faction_group_mask": None, "flags": None}
+              for k, r in L.by_id("UiMap").items()]
+    out["areas"] = areas
+
+    # ---- 아이템 확장(QuestieDB items 와 병합할 값)
+    it = L.by_id("Item")
+    is_ko = L.by_id("ItemSparse", "koKR")
+    items = []
+    for k, r in isp_en.items():
+        en = _s(r["Display_lang"])
+        if old(en):
+            rep["filtered"]["old_test_name"] += 1
+            continue
+        if (_i(r["ExpansionID"]) or 0) < 0:
+            rep["filtered"]["item_negative_expansion"] += 1
+            continue
+        items.append({"id": k, "name_ko": _ko_or_null(_s(is_ko.get(k, {}).get("Display_lang")), en), "name_en": en,
+                      "quality": _i(r["OverallQualityID"]), "icon_file_id": _nz(it.get(k, {}).get("IconFileDataID")),
+                      "item_level": _i(r["ItemLevel"]), "required_level": _i(r["RequiredLevel"]),
+                      "description_ko": _s(is_ko.get(k, {}).get("Description_lang"))})
+    # ItemSparse 에 없고 Item 에만 있는 ID: 아이콘만(이름·품질은 NULL, 추측하지 않음)
+    icon_only = [{"id": k, "icon_file_id": _nz(r["IconFileDataID"])} for k, r in it.items() if k not in isp_en]
+    out["items_wago"] = items
+    out["items_icon_only"] = icon_only
+    for k, v in out.items():
+        rep["rows"][k] = len(v)
+    for k, col in (("spells", "name_ko"), ("abilities", "name_ko"), ("recipes", "name_ko"), ("talents", "name_ko"),
+                   ("enchants", "name_ko"), ("achievements", "title_ko"), ("factions", "name_ko"),
+                   ("races", "name_ko"), ("classes", "name_ko"), ("dungeons", "name_ko"), ("areas", "name_ko"),
+                   ("items_wago", "name_ko")):
+        rep["ko"][k] = [sum(1 for r in out[k] if r.get(col)), len(out[k])]
+    return {"tables": out, "report": rep}
+
+
+# ---------------------------------------------------------------- SQLite 쓰기
+
+WAGO_SCHEMA = """
+DROP TABLE IF EXISTS spells; DROP TABLE IF EXISTS skill_lines; DROP TABLE IF EXISTS abilities;
+DROP TABLE IF EXISTS recipes; DROP TABLE IF EXISTS talent_tabs; DROP TABLE IF EXISTS talents;
+DROP TABLE IF EXISTS traits_raw; DROP TABLE IF EXISTS enchants; DROP TABLE IF EXISTS achievements;
+DROP TABLE IF EXISTS factions; DROP TABLE IF EXISTS faction_templates; DROP TABLE IF EXISTS races;
+DROP TABLE IF EXISTS classes; DROP TABLE IF EXISTS dungeons; DROP TABLE IF EXISTS areas;
+CREATE TABLE spells(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, rank_ko TEXT, description_ko TEXT,
+  aura_description_ko TEXT, icon_file_id INTEGER, active_icon_file_id INTEGER, school_mask INTEGER,
+  cast_time_index INTEGER, range_index INTEGER, base_level INTEGER, spell_level INTEGER, max_level INTEGER);
+CREATE TABLE skill_lines(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, category INTEGER, parent_id INTEGER,
+  icon_file_id INTEGER, class_mask INTEGER, race_mask INTEGER, min_level INTEGER);
+CREATE TABLE abilities(id INTEGER PRIMARY KEY, spell_id INTEGER, name_ko TEXT, name_en TEXT, rank_ko TEXT,
+  learn_level INTEGER, skill_line INTEGER, skill_line_ko TEXT, skill_line_en TEXT, category INTEGER,
+  class_mask INTEGER, race_mask INTEGER, acquire_method INTEGER, supersedes_spell INTEGER, icon_file_id INTEGER,
+  is_talent INTEGER);
+CREATE TABLE recipes(spell_id INTEGER, name_ko TEXT, name_en TEXT, skill_line INTEGER, profession_ko TEXT,
+  profession_en TEXT, min_skill_line_rank INTEGER, trivial_low INTEGER, trivial_high INTEGER, acquire_method INTEGER,
+  product_item_id INTEGER, product_count REAL, reagents TEXT, taught_by_items TEXT, learn_skill_rank INTEGER);
+CREATE TABLE talent_tabs(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, class_mask INTEGER, order_index INTEGER);
+CREATE TABLE talents(id INTEGER PRIMARY KEY, tab_id INTEGER, tab_ko TEXT, tab_en TEXT, class_mask INTEGER,
+  tier INTEGER, column_index INTEGER, ranks TEXT, max_rank INTEGER, prereqs TEXT, name_ko TEXT, name_en TEXT,
+  icon_file_id INTEGER);
+CREATE TABLE traits_raw(source_table TEXT, id INTEGER, raw TEXT);
+CREATE TABLE enchants(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, effects TEXT, required_skill_id INTEGER,
+  required_skill_rank INTEGER, min_level INTEGER, max_level INTEGER, icon_file_id INTEGER, source_spells TEXT);
+CREATE TABLE achievements(id INTEGER PRIMARY KEY, title_ko TEXT, title_en TEXT, description_ko TEXT, reward_ko TEXT,
+  faction TEXT, category_id INTEGER, category_ko TEXT, category_en TEXT, parent_category_id INTEGER, points INTEGER,
+  icon_file_id INTEGER);
+CREATE TABLE factions(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, description_ko TEXT,
+  reputation_index INTEGER, parent_id INTEGER, parent_ko TEXT, side TEXT);
+CREATE TABLE faction_templates(id INTEGER PRIMARY KEY, faction_id INTEGER, faction_group INTEGER,
+  friend_group INTEGER, enemy_group INTEGER);
+CREATE TABLE races(id INTEGER PRIMARY KEY, token TEXT, name_ko TEXT, name_en TEXT, playable_bit INTEGER,
+  race_mask INTEGER, faction TEXT, faction_template_id INTEGER, forever_playable INTEGER, lore_ko TEXT);
+CREATE TABLE classes(id INTEGER PRIMARY KEY, token TEXT, name_ko TEXT, name_en TEXT, class_mask INTEGER,
+  description_ko TEXT, icon_file_id INTEGER);
+CREATE TABLE dungeons(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, description_ko TEXT, type_id INTEGER,
+  faction TEXT, map_id INTEGER, map_ko TEXT, map_en TEXT, instance_type INTEGER, max_players INTEGER,
+  level_min INTEGER, level_max INTEGER, encounters TEXT, map_area_id INTEGER);
+CREATE TABLE areas(kind TEXT, id INTEGER, name_ko TEXT, name_en TEXT, parent_id INTEGER, continent_id INTEGER,
+  exploration_level INTEGER, faction_group_mask INTEGER, flags INTEGER, PRIMARY KEY(kind, id));
+CREATE INDEX spells_ko ON spells(name_ko); CREATE INDEX spells_en ON spells(name_en COLLATE NOCASE);
+CREATE INDEX abilities_name ON abilities(name_ko); CREATE INDEX abilities_spell ON abilities(spell_id);
+CREATE INDEX recipes_spell ON recipes(spell_id); CREATE INDEX recipes_line ON recipes(skill_line);
+"""
+TABLE_SOURCE = {"spells": "SpellName", "skill_lines": "SkillLine", "abilities": "SkillLineAbility",
+                "recipes": "SkillLineAbility", "talent_tabs": "TalentTab", "talents": "Talent",
+                "enchants": "SpellItemEnchantment", "achievements": "Achievement", "factions": "Faction",
+                "races": "ChrRaces", "classes": "ChrClasses", "dungeons": "LFGDungeons"}
+ENTITY_KIND = {"spells": "spell", "abilities": "ability", "talents": "talent", "enchants": "enchant",
+               "achievements": "achievement", "factions": "faction", "races": "race", "classes": "class",
+               "dungeons": "dungeon"}
+
+
+def write(db_path: Path, res: dict, lock_wago: dict) -> dict:
+    """기존 local.sqlite 에 wago 표를 (다시) 만들고 items 를 병합한다. QuestieDB 값은 보존(NULL 만 채움)."""
+    db_path = Path(db_path)
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(str(db_path))
+    sha = {(f["table"], f["locale"]): f["sha256"] for f in lock_wago.get("files", [])}
+    stats = {}
+    try:
+        con.executescript(WAGO_SCHEMA)
+        con.execute("CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT)")
+        con.execute("CREATE TABLE IF NOT EXISTS sources(entity_kind TEXT NOT NULL, entity_id INTEGER NOT NULL, "
+                    "source TEXT, sha TEXT, license TEXT, PRIMARY KEY(entity_kind, entity_id))")
+        con.execute("CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, quality INTEGER,"
+                    " icon_file_id INTEGER, item_level INTEGER, required_level INTEGER, class_id INTEGER,"
+                    " subclass_id INTEGER, start_quest INTEGER, npc_drops TEXT, object_drops TEXT, item_drops TEXT,"
+                    " vendors TEXT, quest_rewards TEXT, teaches_spell INTEGER)")
+        con.execute("DELETE FROM sources WHERE source LIKE 'wago:%' AND entity_kind != 'item'")
+        t = res["tables"]
+        for name in ("spells", "skill_lines", "abilities", "recipes", "talent_tabs", "talents", "traits_raw",
+                     "enchants", "achievements", "factions", "faction_templates", "races", "classes", "dungeons",
+                     "areas"):
+            rows = t[name]
+            if not rows:
+                continue
+            cols = list(rows[0].keys())
+            con.executemany(f"INSERT INTO {name}({','.join(cols)}) VALUES({','.join('?' * len(cols))})",
+                            [tuple(r[c] for c in cols) for r in rows])
+            kind = ENTITY_KIND.get(name)
+            if kind:
+                tb = TABLE_SOURCE[name]
+                h = (sha.get((tb, "koKR")) or sha.get((tb, "enUS")) or "")[:16]
+                con.executemany("INSERT OR REPLACE INTO sources VALUES(?,?,?,?,?)",
+                                [(kind, r["id"], f"wago:{tb}@{BUILD_SHORT}", h, W.WAGO_LICENSE) for r in rows])
+        # items 병합: 있으면 NULL 칸만 채우고 출처를 덧붙임, 없으면 새 행
+        have = {r[0] for r in con.execute("SELECT id FROM items")}
+        h = (sha.get(("ItemSparse", "koKR")) or "")[:16]
+        upd = ins = icon_upd = 0
+        for r in t["items_wago"]:
+            if r["id"] in have:
+                con.execute("UPDATE items SET quality=coalesce(quality,?), icon_file_id=coalesce(icon_file_id,?), "
+                            "item_level=coalesce(item_level,?), required_level=coalesce(required_level,?), "
+                            "name_ko=coalesce(name_ko,?) WHERE id=?",
+                            (r["quality"], r["icon_file_id"], r["item_level"], r["required_level"], r["name_ko"], r["id"]))
+                cur = con.execute("SELECT source FROM sources WHERE entity_kind='item' AND entity_id=?", (r["id"],)).fetchone()
+                tag = f"wago:ItemSparse@{BUILD_SHORT}"
+                if cur is None:
+                    con.execute("INSERT INTO sources VALUES('item',?,?,?,?)", (r["id"], tag, h, W.WAGO_LICENSE))
+                elif tag not in (cur[0] or ""):
+                    con.execute("UPDATE sources SET source=?, license=license || ' | ' || ? WHERE entity_kind='item' "
+                                "AND entity_id=?", (f"{cur[0]} + {tag}", W.WAGO_LICENSE, r["id"]))
+                upd += 1
+            else:
+                con.execute("INSERT INTO items(id, name_ko, name_en, quality, icon_file_id, item_level, required_level) "
+                            "VALUES(?,?,?,?,?,?,?)", (r["id"], r["name_ko"], r["name_en"], r["quality"],
+                                                      r["icon_file_id"], r["item_level"], r["required_level"]))
+                con.execute("INSERT OR REPLACE INTO sources VALUES('item',?,?,?,?)",
+                            (r["id"], f"wago:ItemSparse@{BUILD_SHORT}", h, W.WAGO_LICENSE))
+                ins += 1
+        for r in t["items_icon_only"]:
+            if r["icon_file_id"]:
+                c = con.execute("UPDATE items SET icon_file_id=coalesce(icon_file_id,?) WHERE id=?",
+                                (r["icon_file_id"], r["id"]))
+                icon_upd += c.rowcount
+        # 검색 색인(names_ko)에 새 아이템 이름 추가
+        con.execute("CREATE TABLE IF NOT EXISTS names_ko(kind TEXT NOT NULL, id INTEGER NOT NULL, name_ko TEXT, "
+                    "name_en TEXT, in_data INTEGER, PRIMARY KEY(kind, id))")
+        con.execute("INSERT OR IGNORE INTO names_ko SELECT 'item', id, name_ko, name_en, 1 FROM items")
+        con.execute("UPDATE names_ko SET name_ko=(SELECT name_ko FROM items WHERE items.id=names_ko.id) "
+                    "WHERE kind='item' AND name_ko IS NULL")
+        meta = {"wago_build": lock_wago.get("build"), "wago_product": lock_wago.get("product"),
+                "wago_acquired": lock_wago.get("acquired"), "wago_source": SRC,
+                "wago_report": json.dumps(res["report"], ensure_ascii=False)}
+        con.executemany("INSERT OR REPLACE INTO meta VALUES(?,?)", list(meta.items()))
+        con.commit()
+        stats = {"items_updated": upd, "items_inserted": ins, "items_icon_only_filled": icon_upd}
+    finally:
+        con.close()
+    return stats

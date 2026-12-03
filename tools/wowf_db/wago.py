@@ -1,0 +1,168 @@
+"""계약 19.6: wago.tools DB2 공개 CSV 내보내기(포에버 빌드 고정) 받기와 잠금.
+
+- CSV 경로만(`/db2/<Table>/csv?build=...&locale=...`). HTML(`/db2`) 은 요청하지 않는다.
+- 테이블·로케일당 1회, 순차, 요청 간격 >= 1.2초, UA `wowf-db/1.0 (personal use)`. 받은 파일은 캐시를 재사용한다.
+- 파일별 SHA-256 을 SOURCES.lock.json 의 `wago.files` 에 고정한다. 잠금과 다르면 실패한다.
+- 표준 라이브러리만 쓴다. 변환은 wago_transform.py.
+"""
+from __future__ import annotations
+
+import csv
+import hashlib
+import io
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+WAGO_BUILD = "1.60.1.71139"
+WAGO_PRODUCT = "wowf"
+WAGO_BASE = "https://wago.tools/db2/{table}/csv"
+USER_AGENT = "wowf-db/1.0 (personal use)"
+MIN_INTERVAL = 1.25
+WAGO_LICENSE = "Blizzard Entertainment game data via wago.tools DB2 export; no open-source license claimed"
+
+# (테이블, 로케일들). enUS 는 locale 파라미터 없이 요청(사이트 기본값).
+WAGO_TABLES: list[tuple[str, tuple[str, ...]]] = [
+    ("SpellName", ("koKR", "enUS")),
+    ("Spell", ("koKR",)),
+    ("SpellMisc", ("enUS",)),
+    ("SpellLevels", ("enUS",)),
+    ("SkillLine", ("koKR", "enUS")),
+    ("SkillLineAbility", ("enUS",)),
+    ("SkillRaceClassInfo", ("enUS",)),
+    ("Talent", ("enUS",)),
+    ("TalentTab", ("koKR", "enUS")),
+    ("ChrSpecialization", ("koKR",)),
+    ("TraitNode", ("enUS",)),
+    ("TraitDefinition", ("enUS",)),
+    ("SpellReagents", ("enUS",)),
+    ("SpellEffect", ("enUS",)),
+    ("ItemEffect", ("enUS",)),
+    ("ItemXItemEffect", ("enUS",)),
+    ("SpellItemEnchantment", ("koKR", "enUS")),
+    ("Achievement", ("koKR", "enUS")),
+    ("Achievement_Category", ("koKR", "enUS")),
+    ("Faction", ("koKR", "enUS")),
+    ("FactionTemplate", ("enUS",)),
+    ("ChrRaces", ("koKR", "enUS")),
+    ("ChrClasses", ("koKR", "enUS")),
+    ("LFGDungeons", ("koKR", "enUS")),
+    ("DungeonEncounter", ("koKR", "enUS")),
+    ("Map", ("koKR", "enUS")),
+    ("AreaTable", ("koKR", "enUS")),
+    ("UiMap", ("koKR", "enUS")),
+    ("ItemSparse", ("koKR", "enUS")),
+    ("Item", ("enUS",)),
+]
+
+
+class WagoError(RuntimeError):
+    pass
+
+
+def url_for(table: str, locale: str, build: str = WAGO_BUILD) -> str:
+    u = WAGO_BASE.format(table=table) + f"?build={build}"
+    return u + (f"&locale={locale}" if locale != "enUS" else "")
+
+
+def cache_path(raw_dir: Path, table: str, locale: str, build: str = WAGO_BUILD) -> Path:
+    return Path(raw_dir) / "wago" / build / f"{table}.{locale}.csv"
+
+
+def sha256(b: bytes) -> str:
+    return hashlib.sha256(b).hexdigest()
+
+
+class Fetcher:
+    """순차 HTTP GET. 요청 사이 최소 간격을 지킨다. 테스트는 fetch 함수를 주입한다."""
+
+    def __init__(self, interval: float = MIN_INTERVAL, sleep=time.sleep, clock=time.monotonic):
+        self.interval, self.sleep, self.clock = interval, sleep, clock
+        self.last = None
+        self.count = 0
+
+    def __call__(self, url: str) -> bytes:
+        if self.last is not None:
+            wait = self.interval - (self.clock() - self.last)
+            if wait > 0:
+                self.sleep(wait)
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "text/csv"})
+        try:
+            with urllib.request.urlopen(req, timeout=180) as r:
+                ctype = r.headers.get("Content-Type", "")
+                data = r.read()
+        except urllib.error.HTTPError as ex:
+            raise WagoError(f"{url}: HTTP {ex.code}") from None
+        except urllib.error.URLError as ex:
+            raise WagoError(f"{url}: {ex.reason}") from None
+        finally:
+            self.last = self.clock()
+            self.count += 1
+        if "text/csv" not in ctype:
+            raise WagoError(f"{url}: CSV 가 아님({ctype}): {data[:120]!r}")
+        return data
+
+
+def fetch_tables(lock_wago: dict, raw_dir: Path, update: bool = False, fetch=None, log=print,
+                 tables=WAGO_TABLES) -> dict:
+    """잠금(`lock_wago['files']`)에 맞춰 캐시를 채운다. 반환: 갱신된 lock_wago 와 통계.
+
+    - 캐시가 있고 잠금 sha256 과 같으면 요청하지 않는다.
+    - 캐시가 없으면 1회 받는다. 잠금에 기록이 있으면 sha256 이 같아야 하고(다르면 실패), 없으면 기록한다.
+    - update=True 면 잠금을 무시하고 모두 새로 받아 기록한다."""
+    fetch = fetch or Fetcher()
+    build = lock_wago.get("build", WAGO_BUILD)
+    files = {} if update else {(f["table"], f["locale"]): f for f in lock_wago.get("files", [])}
+    stats = {"requested": 0, "cached": 0, "bytes": 0}
+    out = []
+    for table, locales in tables:
+        for loc in locales:
+            p = cache_path(raw_dir, table, loc, build)
+            want = files.get((table, loc))
+            if p.is_file() and not update:
+                data = p.read_bytes()
+                if want and sha256(data) != want["sha256"]:
+                    raise WagoError(f"캐시 {p.name} 의 SHA-256 이 잠금과 다르다")
+                if want:
+                    stats["cached"] += 1
+                    stats["bytes"] += len(data)
+                    out.append(want)
+                    continue
+            else:
+                url = url_for(table, loc, build)
+                log(f"  wago 받기 {table} {loc}")
+                data = fetch(url)
+                stats["requested"] += 1
+                if want and sha256(data) != want["sha256"]:
+                    raise WagoError(f"{table} {loc}: 받은 파일 SHA-256 이 잠금과 다르다(서버 쪽 변경). --update 로만 갱신")
+                p.parent.mkdir(parents=True, exist_ok=True)
+                tmp = p.with_name(p.name + ".tmp")
+                tmp.write_bytes(data)
+                tmp.replace(p)
+            stats["bytes"] += len(data)
+            rows = max(0, data.count(b"\n") - 1)
+            out.append({"table": table, "locale": loc, "url": url_for(table, loc, build), "sha256": sha256(data),
+                        "size": len(data), "lines": rows})
+    new = dict(lock_wago)
+    new.update({"product": WAGO_PRODUCT, "build": build, "used": True, "files": out,
+                "user_agent": USER_AGENT, "min_interval_s": MIN_INTERVAL})
+    if update or "acquired" not in new:
+        new["acquired"] = time.strftime("%Y-%m-%d")
+    for k in ("reason", "build_listed", "csv_endpoint", "client_build"):
+        new.pop(k, None)
+    return {"lock": new, "stats": stats}
+
+
+def read_csv(raw_dir: Path, table: str, locale: str, required: list[str], build: str = WAGO_BUILD) -> list[dict]:
+    """CSV 를 dict 행으로. 기대 열이 하나라도 없으면 실패(값을 추측하지 않는다)."""
+    p = cache_path(raw_dir, table, locale, build)
+    if not p.is_file():
+        raise WagoError(f"{table} {locale} CSV 캐시가 없다. build --wago 로 받는다")
+    text = p.read_bytes().decode("utf-8-sig")
+    rd = csv.DictReader(io.StringIO(text, newline=""))
+    cols = rd.fieldnames or []
+    missing = [c for c in required if c not in cols]
+    if missing:
+        raise WagoError(f"{table}({locale}) 에 기대 열이 없다: {', '.join(missing)}")
+    return list(rd)

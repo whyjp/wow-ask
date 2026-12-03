@@ -1,0 +1,1182 @@
+"""계약 19 (v7.0): 애드온 자체 로컬 DB 생성기.
+
+    python -X utf8 tools/wowf_db/build.py build [--update] [--only sqlite|addon]
+    python -X utf8 tools/wowf_db/build.py check
+    python -X utf8 tools/wowf_db/build.py stats
+
+- 원천은 QuestieDB(github.com/Questie/QuestieDB) 한 저장소의 고정 커밋(`SOURCES.lock.json`)뿐이다.
+  라이선스 참고용으로 Questie/Questie 의 LICENSE.md 한 파일을 같이 고정한다(데이터 원천이 아님).
+- `--update` 일 때만 HEAD sha 로 잠금 파일을 갱신한다. 그 외에는 잠긴 sha 의 파일만 받는다.
+- 다운로드는 `gh api` 를 순차로 부른다. 받은 파일은 신뢰할 수 없는 데이터다: Lua 로 실행하지 않고
+  `api_catalog` 의 리터럴 파서(토큰화 + 값 파서)로 한 항목씩 읽는다.
+- 산출물: `data/db/local.sqlite`(백엔드), `dev/WowfAskData*/`(애드온 LoD 데이터). 표준 라이브러리만 쓴다.
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import hashlib
+import json
+import re
+import sqlite3
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO_ROOT = HERE.parent.parent
+ASK_DIR = REPO_ROOT / "tools" / "wowf_ask"
+for _p in (ASK_DIR, HERE):
+    if str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
+
+from api_catalog import LuaParseError, _Parser, git_blob_sha  # noqa: E402  (재사용, 수정 금지)
+import wago as W  # noqa: E402
+import wago_transform as WT  # noqa: E402
+import curated as CU  # noqa: E402
+
+LOCK_PATH = HERE / "SOURCES.lock.json"
+RAW_DIR = REPO_ROOT / "data" / "db" / "raw"
+DB_PATH = REPO_ROOT / "data" / "db" / "local.sqlite"
+DEV_DIR = REPO_ROOT / "dev"
+ADDON_BASE = "WowfAskData"
+DEFAULT_BUILD_INFO = Path(r"C:\World of Warcraft\.build.info")   # 읽기 전용
+INTERFACE = "16001"
+
+QDB_REPO = "Questie/QuestieDB"
+QUESTIE_REPO = "Questie/Questie"
+QDB_FILES = [
+    "LICENSE.md", "gpl-3.0.md", "PROVENANCE.md",
+    "data/Forever/foreverQuestDB.lua", "data/Forever/foreverNpcDB.lua",
+    "data/Forever/foreverItemDB.lua", "data/Forever/foreverObjectDB.lua", "data/Forever/conversion.json",
+    "l10n/Forever/lookupQuests/koKR.lua", "l10n/Forever/lookupNpcs/koKR.lua",
+    "l10n/Forever/lookupItems/koKR.lua", "l10n/Forever/lookupObjects/koKR.lua",
+    "l10n/Forever/lookupOverrides.lua",
+    "src/meta/questMeta.lua", "src/meta/npcMeta.lua", "src/meta/itemMeta.lua", "src/meta/objectMeta.lua",
+    "support/Forever/Zones/areaIdToUiMapId.lua",
+]
+QUESTIE_FILES = ["LICENSE.md"]
+
+KINDS = ("quest", "npc", "item", "object")
+DATA_FILE = {k: f"data/Forever/forever{k.capitalize()}DB.lua" for k in KINDS}
+META_FILE = {k: f"src/meta/{k}Meta.lua" for k in KINDS}
+L10N_FILE = {"quest": "l10n/Forever/lookupQuests/koKR.lua", "npc": "l10n/Forever/lookupNpcs/koKR.lua",
+             "item": "l10n/Forever/lookupItems/koKR.lua", "object": "l10n/Forever/lookupObjects/koKR.lua"}
+
+LICENSE_NOTE = ("QuestieDB: GPLv3 의도이나 Questie 에서 가져온 과거 기여분은 라이선스가 균일하지 않음"
+                "(LICENSE.md: when in doubt 'all rights reserved'). Questie 이름/로고 제외.")
+LICENSE_SHORT = "GPLv3 intent; mixed historic contributor licensing (see QuestieDB LICENSE.md)"
+
+# 애드온 데이터: 파일 하나(Lua 청크 하나)당 고유 상수 상한(Lua 5.1 한계 약 262k보다 충분히 작게)
+MAX_CONSTANTS_PER_FILE = 120_000
+MAX_ADDON_BYTES = 24 * 1024 * 1024
+KIND_CODE = {"npc": 1, "object": 2, "item": 3}
+
+
+class BuildError(RuntimeError):
+    pass
+
+
+# ---------------------------------------------------------------- 내려받기 (gh, 순차)
+
+def _gh(args: list[str], raw: bool = False) -> bytes:
+    cmd = ["gh", "api"] + (["-H", "Accept: application/vnd.github.raw"] if raw else []) + args
+    r = subprocess.run(cmd, capture_output=True, timeout=300)
+    if r.returncode != 0:
+        raise BuildError(f"gh api {' '.join(args)} 실패: {r.stderr.decode('utf-8', 'replace')[:300]}")
+    return r.stdout
+
+
+def _gh_json(path: str):
+    return json.loads(_gh([path]).decode("utf-8"))
+
+
+def _slug(repo: str) -> str:
+    return repo.replace("/", "_")
+
+
+def raw_path(repo: str, sha: str, path: str, raw_dir: Path = RAW_DIR) -> Path:
+    return Path(raw_dir) / _slug(repo) / sha / Path(*path.split("/"))
+
+
+def resolve_source(repo: str, ref: str, files: list[str], role: str, log=print) -> dict:
+    """ref 를 커밋 sha 로 고정하고 파일별 blob sha/크기를 tree 에서 얻는다(파일 내용은 받지 않음)."""
+    commit = _gh_json(f"repos/{repo}/commits/{ref}")
+    sha = commit["sha"]
+    tree = _gh_json(f"repos/{repo}/git/trees/{sha}?recursive=1")
+    if tree.get("truncated"):
+        log("경고: tree 응답이 잘렸다(truncated)")
+    by_path = {t["path"]: t for t in tree.get("tree", []) if t.get("type") == "blob"}
+    out = []
+    for p in files:
+        t = by_path.get(p)
+        if not t:
+            raise BuildError(f"{repo}@{sha[:7]} 에 {p} 가 없다")
+        out.append({"path": p, "blob_sha": t["sha"], "size": t["size"]})
+    return {"repo": repo, "ref": ref, "sha": sha, "commit_date": commit["commit"]["committer"]["date"],
+            "role": role, "files": out}
+
+
+def update_lock(lock_path: Path = LOCK_PATH, log=print) -> dict:
+    today = time.strftime("%Y-%m-%d")
+    q = resolve_source(QDB_REPO, "HEAD", QDB_FILES, "data", log)
+    l = resolve_source(QUESTIE_REPO, "HEAD", QUESTIE_FILES, "license-reference", log)
+    for s in (q, l):
+        s["acquired"] = today
+    old = load_lock(lock_path) if Path(lock_path).is_file() else {}
+    lock = {"schema": 1, "note": "build.py --update 로만 갱신한다. 빌드는 아래 sha 의 파일만 받는다.",
+            "sources": [q, l], "wago": old.get("wago", WAGO_DEFAULT)}
+    write_json(lock_path, lock)
+    return lock
+
+
+WAGO_DEFAULT = {
+    "checked": "2026-12-02", "product": "wowf", "client_build": "1.60.1.71139", "build_listed": True,
+    "csv_endpoint": "https://wago.tools/db2/<Table>/csv?build=<build>", "used": False,
+    "reason": "빌드는 목록에 있으나 이용 조건(terms)을 확인하지 못해 계약 19.1 에 따라 쓰지 않는다.",
+}
+
+
+def load_lock(lock_path: Path = LOCK_PATH) -> dict:
+    p = Path(lock_path)
+    if not p.is_file():
+        raise BuildError(f"{p} 가 없다. 처음 한 번은 `build --update` 로 sha 를 고정하라.")
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+def write_json(path: Path, obj) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+    tmp.replace(path)
+
+
+def fetch_sources(lock: dict, raw_dir: Path = RAW_DIR, log=print, fetch=None) -> dict:
+    """잠긴 sha 의 파일을 순차로 받는다(캐시에 같은 blob 이 있으면 건너뜀). 모든 파일의 blob sha 를 검증.
+
+    fetch(repo, sha, path) -> bytes 는 테스트용 주입점."""
+    fetch = fetch or (lambda repo, sha, path: _gh([f"repos/{repo}/contents/{path}?ref={sha}"], raw=True))
+    stats = {"downloaded": 0, "cached": 0, "bytes": 0, "files": 0}
+    for src in lock["sources"]:
+        for f in src["files"]:
+            p = raw_path(src["repo"], src["sha"], f["path"], raw_dir)
+            stats["files"] += 1
+            if p.is_file() and git_blob_sha(p.read_bytes()) == f["blob_sha"]:
+                stats["cached"] += 1
+                stats["bytes"] += p.stat().st_size
+                continue
+            data = fetch(src["repo"], src["sha"], f["path"])
+            if git_blob_sha(data) != f["blob_sha"]:
+                raise BuildError(f"{src['repo']}:{f['path']} blob sha 불일치(잠금 {f['blob_sha'][:10]})")
+            p.parent.mkdir(parents=True, exist_ok=True)
+            tmp = p.with_name(p.name + ".tmp")
+            tmp.write_bytes(data)
+            tmp.replace(p)
+            stats["downloaded"] += 1
+            stats["bytes"] += len(data)
+            log(f"  받음 {src['repo']}:{f['path']} ({len(data):,} B)")
+    return stats
+
+
+# ---------------------------------------------------------------- Lua 데이터 읽기 (실행하지 않음)
+
+_LONG_ASSIGN_RE = re.compile(r'([A-Za-z_][\w.]*(?:\["\w+"\])?)\s*=\s*(?:loadstring\(\s*)?\[(=*)\[')
+
+
+def long_strings(src: str) -> dict[str, str]:
+    """`이름 = [[...]]` / `이름 = loadstring([[...]])` 의 긴 문자열 본문을 {이름: 본문} 으로."""
+    out, pos = {}, 0
+    while True:
+        m = _LONG_ASSIGN_RE.search(src, pos)
+        if not m:
+            return out
+        close = "]" + m.group(2) + "]"
+        end = src.find(close, m.end())
+        if end < 0:
+            raise LuaParseError(f"닫히지 않은 긴 문자열: {m.group(1)}")
+        out[m.group(1)] = src[m.end():end]
+        pos = end + len(close)
+
+
+def _long_string(src: str, suffix: str) -> str:
+    for name, body in long_strings(src).items():
+        if name.endswith(suffix):
+            return body
+    raise LuaParseError(f"{suffix} 긴 문자열이 없다")
+
+
+_ENTRY_RE = re.compile(r"^\s*\[(\d+)\]\s*=\s*")
+
+
+def _has_nonliteral(v) -> bool:
+    if isinstance(v, dict):
+        if "$ref" in v or "$expr" in v:
+            return True
+        return any(_has_nonliteral(x) for x in v.values())
+    if isinstance(v, list):
+        return any(_has_nonliteral(x) for x in v)
+    return False
+
+
+def parse_value(text: str):
+    """리터럴 값 하나(뒤에 `,` 하나 허용). 이름 참조/식이 섞이면 거부."""
+    p = _Parser(text)
+    v = p.value()
+    t = p.peek()
+    if t[0] == "op" and t[1] in (",", ";"):
+        p.next()
+    if p.peek()[0] != "eof":
+        raise LuaParseError(f"값 뒤에 남은 토큰: {p.peek()[1]!r}")
+    if _has_nonliteral(v):
+        raise LuaParseError("리터럴이 아닌 값")
+    return v
+
+
+def parse_entries(body: str) -> tuple[dict[int, object], list[str]]:
+    """`return { [id] = 값, ... }` 본문을 줄 단위로 읽는다. 실패한 줄은 건너뛰고 목록으로 돌려준다."""
+    out, failed = {}, []
+    for ln, line in enumerate(body.splitlines(), 1):
+        s = line.strip()
+        if not s or s in ("return {", "}", "{") or s.startswith("--"):
+            continue
+        m = _ENTRY_RE.match(line)
+        if not m:
+            failed.append(f"{ln}: 형식 아님")
+            continue
+        try:
+            out[int(m.group(1))] = parse_value(line[m.end():])
+        except (LuaParseError, RecursionError, ValueError) as ex:
+            failed.append(f"{ln}: {str(ex)[:80]}")
+    return out, failed
+
+
+_KEY_RE = re.compile(r"\[\s*'(\w+)'\s*\]\s*=\s*(\d+)")
+
+
+def key_enum(src: str, block_re: str) -> dict[str, int]:
+    """`<block_re> = { ['name'] = 1, ... }` 블록에서 키 이름 → 위치.
+
+    머리말(첫 긴 문자열 앞)만 보고, 주석(`--['creatureStart'] = 1` 같은 하위 설명)을 먼저 지운다."""
+    src = re.sub(r"--[^\n]*", "", src.split("[[", 1)[0])
+    m = re.search(block_re + r"\s*=\s*\{", src)
+    if not m:
+        raise LuaParseError(f"키 블록 없음: {block_re}")
+    depth, i = 1, m.end()
+    while i < len(src) and depth:
+        c = src[i]
+        if c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+        i += 1
+    block = src[m.end():i - 1]
+    return {k: int(v) for k, v in _KEY_RE.findall(block)}
+
+
+def fields_for(kind: str, data_src: str, meta_src: str) -> dict[str, int]:
+    """데이터 파일 자체의 키 열거를 기준으로 쓰고, src/meta 와 같은 위치인지 확인한다."""
+    data_keys = key_enum(data_src, rf"QuestieDB\.{kind}Keys")
+    meta_keys = key_enum(meta_src, r"\bkeys")
+    for k, v in data_keys.items():
+        if meta_keys.get(k) != v:
+            raise BuildError(f"{kind}: 키 {k} 위치가 데이터({v})와 meta({meta_keys.get(k)})에서 다르다")
+    return data_keys
+
+
+def at(row, idx: int):
+    """1부터 세는 위치 값. 뒤쪽 nil 이 생략된 행도 안전하게."""
+    if isinstance(row, list) and 1 <= idx <= len(row):
+        return row[idx - 1]
+    if isinstance(row, dict):   # nil 구멍 때문에 키가 섞인 행(드묾)
+        if str(idx) in row:
+            return row[str(idx)]
+        arr = row.get("$array") or []
+        return arr[idx - 1] if 1 <= idx <= len(arr) else None
+    return None
+
+
+def _ids(v) -> list[int]:
+    if isinstance(v, list):
+        return [int(x) for x in v if isinstance(x, (int, float)) and not isinstance(x, bool)]
+    return []
+
+
+def _int(v):
+    return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def _str(v):
+    return v if isinstance(v, str) else None
+
+
+def parse_overrides(src: str, locale: str = "koKR") -> dict[int, str]:
+    m = re.search(rf"\b{locale}\s*=\s*\{{", src)
+    if not m:
+        return {}
+    p = _Parser(src[m.end() - 1:])
+    v = p.value()
+    if not isinstance(v, dict) or _has_nonliteral(v):
+        return {}
+    return {int(k): s for k, s in v.items() if k.isdigit() and isinstance(s, str)}
+
+
+# ---------------------------------------------------------------- 지역(AreaTable) → uiMapId
+
+_ZONE_LINE_RE = re.compile(r"^\s*\[(\d+)\]\s*=\s*(-?\d+)\s*,?\s*(?:--\s*(.*))?$")
+LEGACY_MARKERS = ("Referenced dungeon area", "Referenced synthetic dungeon alias")
+
+
+def parse_zone_map(src: str) -> dict[int, dict]:
+    """areaIdToUiMapId.lua 의 override 와 본 표를 합친다. 값: {ui, how, note}.
+
+    how: direct | ancestor(`X -> Y` 주석: 상위 지역 지도를 고른 것, 좌표 재투영 아님) | suppressed(0)
+         | legacy(던전 입구용 비표준 지도, 네이티브 아님) | synthetic(대륙/세계 합성 지역)"""
+    ls = long_strings(src)
+    main = next((b for n, b in ls.items() if n.endswith("areaIdToUiMapId")), "")
+    over = next((b for n, b in ls.items() if n.endswith("areaIdToUiMapIdOverride")), "")
+    out: dict[int, dict] = {}
+    for body, is_over in ((main, False), (over, True)):
+        for line in body.splitlines():
+            m = _ZONE_LINE_RE.match(line)
+            if not m:
+                continue
+            area, ui, note = int(m.group(1)), int(m.group(2)), (m.group(3) or "").strip()
+            if ui == 0:
+                how = "suppressed"
+            elif is_over and any(k in note for k in LEGACY_MARKERS):
+                how = "legacy"
+            elif is_over:
+                how = "synthetic"
+            elif "->" in note:
+                how = "ancestor"
+            else:
+                how = "direct"
+            out[area] = {"ui": ui, "how": how, "note": note}   # override 가 나중이므로 우선
+    return out
+
+
+def native_maps(conversion: dict) -> set[int]:
+    g = conversion.get("geometry") or {}
+    s = {int(t["ui_map_id"]) for t in g.get("transforms", []) if "ui_map_id" in t}
+    s |= {int(t["ui_map_id"]) for t in g.get("added_maps", []) if "ui_map_id" in t}
+    s |= {int(t["ui_map_id"]) for t in g.get("unsupported", []) if "ui_map_id" in t}
+    return s
+
+
+class ZoneResolver:
+    def __init__(self, zone_map: dict[int, dict], native: set[int]):
+        self.zone_map, self.native = zone_map, native
+
+    def resolve(self, area) -> tuple[int | None, str]:
+        """(ui_map_id 또는 None, 상태). 상태: ok | ancestor | unmapped | suppressed | legacy | non_native"""
+        a = _int(area)
+        if a is None or a <= 0:
+            return None, "unmapped"
+        z = self.zone_map.get(a)
+        if not z:
+            return None, "unmapped"
+        if z["how"] in ("suppressed", "legacy"):
+            return None, z["how"]
+        if self.native and z["ui"] not in self.native:
+            return None, "non_native"
+        return z["ui"], ("ancestor" if z["how"] == "ancestor" else "ok")
+
+
+# ---------------------------------------------------------------- 변환
+
+def _spawns(v) -> list[tuple[int, list]]:
+    """{[zone]={{x,y,phase?},...}} → [(zone, [[x,y],...])]"""
+    out = []
+    if isinstance(v, dict):
+        for k, pts in v.items():
+            if k == "$array" or not str(k).lstrip("-").isdigit():
+                continue
+            good = [p for p in (pts if isinstance(pts, list) else [])
+                    if isinstance(p, list) and len(p) >= 2 and all(isinstance(c, (int, float)) for c in p[:2])]
+            out.append((int(k), good))
+    return out
+
+
+def transform(raw: dict, log=print) -> dict:
+    """raw: {path: str(내용)} → 표 행들과 보고서. 네트워크/파일 접근 없음(테스트 대상)."""
+    report: dict = {"parse_failures": {}}
+    conv = json.loads(raw["data/Forever/conversion.json"]) if "data/Forever/conversion.json" in raw else {}
+    zr = ZoneResolver(parse_zone_map(raw.get("support/Forever/Zones/areaIdToUiMapId.lua", "")), native_maps(conv))
+    report["native_maps"] = len(zr.native)
+    data, fields, ko = {}, {}, {}
+    for k in KINDS:
+        src = raw[DATA_FILE[k]]
+        fields[k] = fields_for(k, src, raw[META_FILE[k]])
+        data[k], fail = parse_entries(_long_string(src, f"{k}Data"))
+        ko[k], fail_ko = parse_entries(_long_string(raw[L10N_FILE[k]], f'Lookup["koKR"]'))
+        if fail or fail_ko:
+            report["parse_failures"][k] = {"data": fail[:20], "data_count": len(fail),
+                                           "ko": fail_ko[:20], "ko_count": len(fail_ko)}
+    overrides = parse_overrides(raw.get("l10n/Forever/lookupOverrides.lua", ""))
+    for iid, name in overrides.items():
+        ko["item"][iid] = name
+    report["item_overrides_ko"] = len(overrides)
+
+    rows = {k: [] for k in KINDS}
+    locations, names = [], []
+    loc_stats: dict[str, int] = {}
+
+    def add_loc(kind, eid, area, pt, role="spawn"):
+        x = y = None
+        if pt is not None and not (pt[0] == -1 and pt[1] == -1):
+            x, y = round(float(pt[0]), 2), round(float(pt[1]), 2)
+        ui, st = zr.resolve(area)
+        if pt is not None and x is None:
+            st, ui = "instance", None                      # {-1,-1}: 인스턴스 안에 있다는 표시일 뿐 좌표 아님
+        loc_stats[st] = loc_stats.get(st, 0) + 1
+        locations.append((kind, eid, role, area, ui, x, y, None, st))
+
+    # 아이템 → 보상 퀘스트 역색인 (퀘스트 데이터에는 보상 아이템 필드가 없다)
+    fi = fields["item"]
+    quest_rewards: dict[int, list[int]] = {}
+    for iid, r in data["item"].items():
+        for qid in _ids(at(r, fi["questRewards"])):
+            quest_rewards.setdefault(qid, []).append(iid)
+
+    fq = fields["quest"]
+    for qid, r in sorted(data["quest"].items()):
+        kq = ko["quest"].get(qid)
+        name_ko = _str(at(kq, 1)) if isinstance(kq, list) else _str(kq)
+        obj_ko = at(kq, 2) if isinstance(kq, list) else None
+        sb, fb = at(r, fq["startedBy"]), at(r, fq["finishedBy"])
+        starters = {"npc": _ids(at(sb, 1)), "object": _ids(at(sb, 2)), "item": _ids(at(sb, 3))}
+        enders = {"npc": _ids(at(fb, 1)), "object": _ids(at(fb, 2))}
+        sk = next(((kk, v[0]) for kk, v in starters.items() if v), (None, None))
+        ek = next(((kk, v[0]) for kk, v in enders.items() if v), (None, None))
+        zone = _int(at(r, fq["zoneOrSort"]))
+        ui = zr.resolve(zone)[0] if zone and zone > 0 else None
+        trig = at(r, fq["triggerEnd"])
+        if isinstance(trig, list):
+            for area, pts in _spawns(at(trig, 2)):
+                for pt in pts or [None]:
+                    add_loc("quest", qid, area, pt, "trigger")
+        rows["quest"].append({
+            "id": qid, "name_ko": name_ko, "name_en": _str(at(r, fq["name"])),
+            "level": _int(at(r, fq["questLevel"])), "min_level": _int(at(r, fq["requiredLevel"])),
+            "max_level": _int(at(r, fq["requiredMaxLevel"])) if "requiredMaxLevel" in fq else None,
+            "race_mask": _int(at(r, fq["requiredRaces"])), "class_mask": _int(at(r, fq["requiredClasses"])),
+            "zone_id": zone, "ui_map_id": ui,
+            "starter_kind": sk[0], "starter_id": sk[1], "ender_kind": ek[0], "ender_id": ek[1],
+            "starters": json.dumps(starters), "enders": json.dumps(enders),
+            "objectives_ko": json.dumps(obj_ko, ensure_ascii=False) if isinstance(obj_ko, list) else None,
+            "objectives_en": json.dumps(at(r, fq["objectivesText"]), ensure_ascii=False)
+            if isinstance(at(r, fq["objectivesText"]), list) else None,
+            "pre_quest_group": json.dumps(_ids(at(r, fq["preQuestGroup"]))),
+            "pre_quest_single": json.dumps(_ids(at(r, fq["preQuestSingle"]))),
+            "next_quest": _int(at(r, fq["nextQuestInChain"])),
+            "source_item_id": _int(at(r, fq["sourceItemId"])),
+            "reward_items": json.dumps(sorted(quest_rewards.get(qid, []))),
+        })
+
+    fn = fields["npc"]
+    for nid, r in sorted(data["npc"].items()):
+        kn = ko["npc"].get(nid)
+        zone = _int(at(r, fn["zoneID"]))
+        for area, pts in _spawns(at(r, fn["spawns"])):
+            for pt in pts or [None]:
+                add_loc("npc", nid, area, pt)
+        rows["npc"].append({
+            "id": nid, "name_ko": _str(at(kn, 1)) if isinstance(kn, list) else _str(kn),
+            "name_en": _str(at(r, fn["name"])),
+            "subname_ko": _str(at(kn, 2)) if isinstance(kn, list) else None,
+            "subname_en": _str(at(r, fn["subName"])),
+            "level_min": _int(at(r, fn["minLevel"])), "level_max": _int(at(r, fn["maxLevel"])),
+            "rank": _int(at(r, fn["rank"])), "zone_id": zone, "ui_map_id": zr.resolve(zone)[0],
+            "friendly_to": _str(at(r, fn["friendlyToFaction"])), "npc_flags": _int(at(r, fn["npcFlags"])),
+            "quest_starts": json.dumps(_ids(at(r, fn["questStarts"]))),
+            "quest_ends": json.dumps(_ids(at(r, fn["questEnds"]))),
+        })
+
+    for iid, r in sorted(data["item"].items()):
+        rows["item"].append({
+            "id": iid, "name_ko": _str(ko["item"].get(iid)), "name_en": _str(at(r, fi["name"])),
+            "quality": None, "icon_file_id": None,     # QuestieDB 에 없음(wago 미사용)
+            "item_level": _int(at(r, fi["itemLevel"])), "required_level": _int(at(r, fi["requiredLevel"])),
+            "class_id": _int(at(r, fi["class"])), "subclass_id": _int(at(r, fi["subClass"])),
+            "start_quest": _int(at(r, fi["startQuest"])),
+            "npc_drops": json.dumps(_ids(at(r, fi["npcDrops"]))),
+            "object_drops": json.dumps(_ids(at(r, fi["objectDrops"]))),
+            "item_drops": json.dumps(_ids(at(r, fi["itemDrops"]))),
+            "vendors": json.dumps(_ids(at(r, fi["vendors"]))),
+            "quest_rewards": json.dumps(_ids(at(r, fi["questRewards"]))),
+            "teaches_spell": _int(at(r, fi["teachesSpell"])) if "teachesSpell" in fi else None,
+        })
+
+    fo = fields["object"]
+    for oid, r in sorted(data["object"].items()):
+        zone = _int(at(r, fo["zoneID"]))
+        for area, pts in _spawns(at(r, fo["spawns"])):
+            for pt in pts or [None]:
+                add_loc("object", oid, area, pt)
+        rows["object"].append({
+            "id": oid, "name_ko": _str(ko["object"].get(oid)), "name_en": _str(at(r, fo["name"])),
+            "zone_id": zone, "ui_map_id": zr.resolve(zone)[0],
+            "quest_starts": json.dumps(_ids(at(r, fo["questStarts"]))),
+            "quest_ends": json.dumps(_ids(at(r, fo["questEnds"]))),
+        })
+
+    # 이름 색인: 데이터 행 + 한국어 표에만 있는 ID(in_data=0, 엔티티 표에는 넣지 않음)
+    lookup_only = {}
+    for k in KINDS:
+        have = set()
+        for row in rows[k]:
+            have.add(row["id"])
+            names.append((k, row["id"], row["name_ko"], row["name_en"], 1))
+        extra = 0
+        for eid, v in ko[k].items():
+            if eid in have:
+                continue
+            nm = _str(at(v, 1)) if isinstance(v, list) else _str(v)
+            if nm:
+                names.append((k, eid, nm, None, 0))
+                extra += 1
+        lookup_only[k] = extra
+    report["lookup_only_ko"] = lookup_only
+    report["rows"] = {k: len(rows[k]) for k in KINDS}
+    report["ko_coverage"] = {k: (sum(1 for r in rows[k] if r["name_ko"]), len(rows[k])) for k in KINDS}
+    report["locations"] = len(locations)
+    report["location_status"] = dict(sorted(loc_stats.items()))
+    report["conversion_sha256_check"] = conversion_check(raw, conv)
+    return {"rows": rows, "locations": locations, "names": names, "report": report}
+
+
+def conversion_check(raw: dict, conv: dict) -> dict:
+    """conversion.json 이 기록한 출력 sha256 과 받은 데이터 파일이 같은지(좌표는 이미 변환된 결과)."""
+    out = {}
+    for path, info in (conv.get("files") or {}).items():
+        if path in raw and isinstance(info, dict) and info.get("output_sha256"):
+            got = hashlib.sha256(raw[path].encode("utf-8")).hexdigest()
+            out[path] = "match" if got == info["output_sha256"] else "differs"
+    return out
+
+
+# ---------------------------------------------------------------- SQLite
+
+SCHEMA = """
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE quests(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, level INTEGER, min_level INTEGER,
+  max_level INTEGER, race_mask INTEGER, class_mask INTEGER, zone_id INTEGER, ui_map_id INTEGER,
+  starter_kind TEXT, starter_id INTEGER, ender_kind TEXT, ender_id INTEGER, starters TEXT, enders TEXT,
+  objectives_ko TEXT, objectives_en TEXT, pre_quest_group TEXT, pre_quest_single TEXT, next_quest INTEGER,
+  source_item_id INTEGER, reward_items TEXT);
+CREATE TABLE npcs(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, subname_ko TEXT, subname_en TEXT,
+  level_min INTEGER, level_max INTEGER, rank INTEGER, zone_id INTEGER, ui_map_id INTEGER, friendly_to TEXT,
+  npc_flags INTEGER, quest_starts TEXT, quest_ends TEXT);
+CREATE TABLE items(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, quality INTEGER, icon_file_id INTEGER,
+  item_level INTEGER, required_level INTEGER, class_id INTEGER, subclass_id INTEGER, start_quest INTEGER,
+  npc_drops TEXT, object_drops TEXT, item_drops TEXT, vendors TEXT, quest_rewards TEXT, teaches_spell INTEGER);
+CREATE TABLE objects(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, zone_id INTEGER, ui_map_id INTEGER,
+  quest_starts TEXT, quest_ends TEXT);
+CREATE TABLE names_ko(kind TEXT NOT NULL, id INTEGER NOT NULL, name_ko TEXT, name_en TEXT, in_data INTEGER,
+  PRIMARY KEY(kind, id));
+CREATE TABLE locations(kind TEXT NOT NULL, id INTEGER NOT NULL, role TEXT, area_id INTEGER, ui_map_id INTEGER,
+  x REAL, y REAL, zone_name_ko TEXT, status TEXT);
+CREATE TABLE sources(entity_kind TEXT NOT NULL, entity_id INTEGER NOT NULL, source TEXT, sha TEXT, license TEXT,
+  PRIMARY KEY(entity_kind, entity_id));
+CREATE INDEX names_ko_ko ON names_ko(name_ko);
+CREATE INDEX names_ko_en ON names_ko(name_en COLLATE NOCASE);
+CREATE INDEX locations_kid ON locations(kind, id);
+"""
+TABLE_OF = {"quest": "quests", "npc": "npcs", "item": "items", "object": "objects"}
+
+
+def write_sqlite(t: dict, meta: dict, path: Path = DB_PATH) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    if tmp.exists():
+        tmp.unlink()
+    con = sqlite3.connect(str(tmp))
+    try:
+        con.executescript(SCHEMA)
+        sha = meta.get("source_sha", "")
+        for k in KINDS:
+            rs = t["rows"][k]
+            if not rs:
+                continue
+            cols = list(rs[0].keys())
+            con.executemany(f"INSERT INTO {TABLE_OF[k]}({','.join(cols)}) VALUES({','.join('?' * len(cols))})",
+                            [tuple(r[c] for c in cols) for r in rs])
+            src = f"{QDB_REPO}:{DATA_FILE[k]} + {L10N_FILE[k]}"
+            con.executemany("INSERT INTO sources VALUES(?,?,?,?,?)",
+                            [(k, r["id"], src, sha, LICENSE_SHORT) for r in rs])
+        con.executemany("INSERT INTO names_ko VALUES(?,?,?,?,?)", t["names"])
+        con.executemany("INSERT INTO locations VALUES(?,?,?,?,?,?,?,?,?)", t["locations"])
+        con.executemany("INSERT INTO meta VALUES(?,?)", [(k, str(v)) for k, v in meta.items()])
+        con.commit()
+    finally:
+        con.close()
+    try:
+        tmp.replace(path)
+    except PermissionError:
+        # Windows: 다른 프로세스(실행 중인 wowlocal MCP 등)가 파일을 열고 있으면 교체가 안 된다.
+        # SQLite 온라인 백업으로 기존 파일 내용을 통째로 바꾼다(읽는 쪽은 트랜잭션 단위로 새 내용을 본다).
+        src, dst = sqlite3.connect(str(tmp)), sqlite3.connect(str(path), timeout=30)
+        try:
+            src.backup(dst)
+        finally:
+            src.close()
+            dst.close()
+        tmp.unlink()
+
+
+# ---------------------------------------------------------------- 애드온 데이터
+
+def lua_str(s: str) -> str:
+    out = ['"']
+    for ch in s:
+        o = ord(ch)
+        if ch == '"':
+            out.append('\\"')
+        elif ch == "\\":
+            out.append("\\\\")
+        elif ch == "\n":
+            out.append("\\n")
+        elif o < 32 or o == 127:
+            out.append(f"\\{o:03d}")
+        else:
+            out.append(ch)
+    out.append('"')
+    return "".join(out)
+
+
+def lua_val(v) -> str:
+    if v is None:
+        return "nil"
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        return str(int(v)) if v.is_integer() else repr(round(v, 2))
+    if isinstance(v, str):
+        return lua_str(v)
+    raise TypeError(type(v))
+
+
+def lua_row(vals: list) -> str:
+    while vals and vals[-1] is None:     # 뒤쪽 nil 생략
+        vals = vals[:-1]
+    return "{" + ",".join(lua_val(v) for v in vals) + "}"
+
+
+# 애드온 필드 순서(문서 docs/14-local-db.md 와 함께 바꾼다)
+ADDON_FIELDS = {
+    "q": ["name_ko", "level", "min_level", "starter_kind", "starter_id", "ender_kind", "ender_id"],
+    "n": ["name_ko", "level_min", "level_max", "ui_map_id", "x", "y"],
+    "o": ["name_ko", "ui_map_id", "x", "y"],
+    "i": ["name_ko", "quality", "icon_file_id"],
+    "s": ["name_ko", "icon_file_id", "rank_ko", "learn_level"],
+}
+ADDON_KEYS = ("q", "n", "o", "i", "s")
+
+
+def best_points(locations) -> dict[tuple[str, int], tuple]:
+    """엔티티별 대표 좌표 1개: 상태 ok 를 ancestor 보다 먼저, 같은 상태면 원본 순서의 첫 점."""
+    best: dict[tuple[str, int], tuple] = {}
+    rank = {"ok": 0, "ancestor": 1}
+    for (kind, eid, role, _a, ui, x, y, _z, st) in locations:
+        if role != "spawn" or ui is None or x is None or st not in rank:
+            continue
+        cur = best.get((kind, eid))
+        if cur is None or rank[st] < cur[0]:
+            best[(kind, eid)] = (rank[st], ui, x, y)
+    return {k: v[1:] for k, v in best.items()}
+
+
+def _has_table(con, name: str) -> bool:
+    return con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone() is not None
+
+
+def addon_rows_db(db_path: Path = DB_PATH) -> dict[str, list[tuple[int, list]]]:
+    """애드온 행을 SQLite(QuestieDB 단계 + 있으면 wago 단계)에서 만든다."""
+    con = sqlite3.connect(f"file:{Path(db_path).resolve().as_posix()}?mode=ro", uri=True)
+    try:
+        pts = best_points(con.execute("SELECT kind, id, role, area_id, ui_map_id, x, y, zone_name_ko, status "
+                                      "FROM locations ORDER BY rowid"))
+        out: dict[str, list] = {k: [] for k in ADDON_KEYS}
+        for (qid, nk, lv, ml, sk, sid, ek, eid) in con.execute(
+                "SELECT id, name_ko, level, min_level, starter_kind, starter_id, ender_kind, ender_id FROM quests"):
+            out["q"].append((qid, [nk, lv, ml, KIND_CODE.get(sk), sid, KIND_CODE.get(ek), eid]))
+        for (nid, nk, lo, hi) in con.execute("SELECT id, name_ko, level_min, level_max FROM npcs"):
+            ui, x, y = pts.get(("npc", nid), (None, None, None))
+            if nk is not None or ui is not None:
+                out["n"].append((nid, [nk, lo, hi, ui, x, y]))
+        for (oid, nk) in con.execute("SELECT id, name_ko FROM objects"):
+            ui, x, y = pts.get(("object", oid), (None, None, None))
+            if nk is not None or ui is not None:
+                out["o"].append((oid, [nk, ui, x, y]))
+        for (iid, nk, q, ic) in con.execute("SELECT id, name_ko, quality, icon_file_id FROM items"):
+            if nk or ic:
+                out["i"].append((iid, [nk, q, ic]))
+        short = {"quest": "q", "npc": "n", "object": "o", "item": "i"}
+        have = {k: {e for e, _ in v} for k, v in out.items()}
+        for (kind, eid, nk) in con.execute(
+                "SELECT kind, id, name_ko FROM names_ko WHERE in_data=0 AND name_ko IS NOT NULL"):
+            k = short.get(kind)
+            if k and eid not in have[k]:          # 한국어 표에만 있는 ID: 이름만
+                out[k].append((eid, [nk]))
+        if _has_table(con, "spells"):             # wago: 직업/종족 기술과 특성 주문만(소형)
+            for (sid, nk, ic, rk, lv) in con.execute(
+                    "SELECT s.id, s.name_ko, s.icon_file_id, s.rank_ko, s.base_level FROM spells s WHERE s.id IN "
+                    "(SELECT spell_id FROM abilities UNION SELECT value FROM talents, json_each(talents.ranks))"):
+                out["s"].append((sid, [nk, ic, rk, lv]))
+    finally:
+        con.close()
+    for k in out:
+        out[k].sort(key=lambda e: e[0])
+    return out
+
+
+def _header(meta: dict) -> str:
+    return (f"-- 생성 파일(직접 수정 금지): tools/wowf_db/build.py\n"
+            f"-- 출처: QuestieDB https://github.com/{QDB_REPO} @ {meta['source_sha']} (취득 {meta['acquired']})\n"
+            f"-- 변경: 필드 선택, 한 줄 압축, 한국어 이름 병합, 지역 ID→uiMapId 대표 좌표. Licenses/CHANGES.txt 참고\n"
+            f"-- 라이선스: GPLv3 의도이나 과거 기여분 라이선스가 균일하지 않음. Licenses/THIRD_PARTY.txt 참고\n"
+            + (f"-- 출처2: Blizzard 게임 데이터, wago.tools DB2 공개 CSV(제품 wowf, 빌드 {meta['wago_build']}, "
+               f"취득 {meta['wago_acquired']}). 오픈소스 라이선스 주장 없음. Licenses/Blizzard-WagoDB2.txt\n"
+               if meta.get("wago_build") else ""))
+
+
+def addon_chunks(rows: dict, meta: dict) -> list[tuple[str, str]]:
+    """[(파일 이름, 내용)]. 파일 하나 = Lua 청크 하나, 고유 상수 수로 나눈다."""
+    files = []
+    for key in ADDON_KEYS:
+        part, consts, body = 1, set(), []
+
+        def flush():
+            nonlocal part, consts, body
+            if body:
+                txt = _header(meta) + "local _, T = ...\n" + f"T.{key}{part} = {{\n" + ",\n".join(body) + "\n}\n"
+                files.append((f"Data_{key}{part}.lua", txt))
+                part += 1
+            consts, body = set(), []
+
+        for eid, vals in rows.get(key, []):
+            new = {eid, *(v for v in vals if v is not None)}
+            if len(consts) + len(new - consts) > MAX_CONSTANTS_PER_FILE:
+                flush()
+            consts |= new
+            body.append(f"[{eid}]={lua_row(vals)}")
+        flush()
+    meta_txt = (_header(meta) + "local _, T = ...\nT.meta = {" +
+                ",".join(f"{k}={lua_val(meta[k])}" for k in
+                         ("source", "source_sha", "acquired", "license", "schema", "wago_build", "wago_acquired")
+                         if meta.get(k) is not None) + "}\n")
+    return [("Data_meta.lua", meta_txt)] + files
+
+
+LOADER = """-- WowfAskData 로더(정적, 커밋 대상). 데이터 파일(Data_*.lua)이 채운 애드온 표 T 를 전역 WowfAskData 에 합친다.
+-- 데이터 파일은 리터럴 표 하나씩만 담는다. 필드 순서는 docs/14-local-db.md 참고.
+local _, T = ...
+local D = WowfAskData or { q = {}, n = {}, o = {}, i = {}, s = {}, parts = {} }
+D.s = D.s or {}
+WowfAskData = D
+for name, part in pairs(T) do
+  local kind = type(part) == "table" and string.match(name, "^([qnois])%d+$")
+  if kind then
+    local dst = D[kind]
+    for id, row in pairs(part) do dst[id] = row end
+    T[name] = nil
+  end
+end
+if T.meta then D.parts[#D.parts + 1] = T.meta; D.meta = D.meta or T.meta end
+"""
+
+
+def toc_text(name: str, files: list[str], meta: dict) -> str:
+    lines = [f"## Interface: {INTERFACE}", f"## Title: {name}",
+             f"## Notes: 자료: QuestieDB@{meta['source_sha'][:7]} (GPLv3 의도, 과거 기여분 라이선스 불균일). Licenses/ 참고",
+             "## Author: wow-f (생성기 tools/wowf_db/build.py)", f"## Version: {meta['acquired']}",
+             "## LoadOnDemand: 1", ""]
+    return "\n".join(lines + files + ["Data.lua", ""])
+
+
+def write_addons(rows: dict, meta: dict, licenses: dict[str, str], dev_dir: Path = DEV_DIR) -> dict:
+    chunks = addon_chunks(rows, meta)
+    groups: list[list[tuple[str, str]]] = [[]]
+    size = 0
+    for name, txt in chunks:
+        b = len(txt.encode("utf-8"))
+        if groups[-1] and size + b > MAX_ADDON_BYTES:
+            groups.append([])
+            size = 0
+        groups[-1].append((name, txt))
+        size += b
+    dev_dir = Path(dev_dir)
+    # 이전 빌드의 남은 데이터 파일/분할 애드온 정리(생성 파일만)
+    for d in sorted(dev_dir.glob(ADDON_BASE + "*")):
+        if d.is_dir() and re.fullmatch(ADDON_BASE + r"\d*", d.name):
+            for f in d.glob("Data_*.lua"):
+                f.unlink()
+    out = {"addons": [], "bytes": 0}
+    for gi, group in enumerate(groups):
+        name = ADDON_BASE if gi == 0 else f"{ADDON_BASE}{gi + 1}"
+        d = dev_dir / name
+        d.mkdir(parents=True, exist_ok=True)
+        for fname, txt in group:
+            (d / fname).write_text(txt, encoding="utf-8", newline="\n")
+        (d / "Data.lua").write_text(LOADER, encoding="utf-8", newline="\n")
+        (d / f"{name}.toc").write_text(toc_text(name, [f for f, _ in group], meta), encoding="utf-8", newline="\n")
+        lic = d / "Licenses"
+        lic.mkdir(exist_ok=True)
+        for fname, txt in licenses.items():
+            (lic / fname).write_text(txt, encoding="utf-8", newline="\n")
+        b = sum(f.stat().st_size for f in d.rglob("*") if f.is_file())
+        out["addons"].append({"name": name, "files": len(group), "bytes": b})
+        out["bytes"] += b
+    for d in sorted(dev_dir.glob(ADDON_BASE + "*")):     # 줄어든 분할 애드온은 TOC/로더도 지움
+        m = re.fullmatch(ADDON_BASE + r"(\d+)", d.name)
+        if d.is_dir() and m and int(m.group(1)) > len(groups):
+            for f in ("Data.lua", f"{d.name}.toc"):
+                if (d / f).exists():
+                    (d / f).unlink()
+    return out
+
+
+# ---------------------------------------------------------------- 라이선스 문서
+
+def _quote_lines(text: str, starts: list[str]) -> list[str]:
+    out = []
+    for line in text.splitlines():
+        q = "> " + line.strip()
+        if any(line.startswith(s) for s in starts) and q not in out:
+            out.append(q)
+    return out
+
+
+def license_files(raw: dict, questie_license: str, lock: dict, wago: dict) -> dict[str, str]:
+    q = lock["sources"][0]
+    l = lock["sources"][1]
+    lic = raw["LICENSE.md"]
+    quoted = _quote_lines(lic, ["QuestieDB's initial data", "Because QuestieDB", "That being said",
+                                "Hence the Questie team", "This does NOT extend"])
+    prov = raw["PROVENANCE.md"]
+    prov_ref = re.search(r"\*\*\[`([0-9a-f]{40})`\]", prov)
+    files_tbl = "\n".join(f"  {f['path']}  blob {f['blob_sha'][:12]}  {f['size']:,} B" for f in q["files"])
+    third = f"""WowfAskData 제3자 데이터 고지 (THIRD_PARTY.txt)
+========================================================
+이 애드온의 데이터 파일(Data_*.lua)과 백엔드 data/db/local.sqlite 는 아래 원천에서 생성되었다.
+
+[1] QuestieDB  https://github.com/{q['repo']}
+    커밋: {q['sha']} ({q['commit_date']})
+    취득일: {q['acquired']}
+    쓰는 파일:
+{files_tbl}
+    라이선스: QuestieDB LICENSE.md (사본: QuestieDB-LICENSE.md). GPLv3 전문: GPL-3.0.md
+    단서(원문 인용):
+{chr(10).join('    ' + x for x in quoted)}
+    요약: QuestieDB 의 데이터/스키마는 Questie 에서 가져왔고, 그 부분은 Questie 의 라이선스(사본:
+    Questie-LICENSE.md, {l['repo']}@{l['sha'][:12]})를 따른다. 두 저장소 모두 과거 기여자 100여 명의
+    라이선스 동의를 다 받지 못해 "의심스러우면 all rights reserved" 로 보라고 적고 있으며, Questie 팀은
+    GPLv3 조건의 포크/복사를 용인하지만 모든 기여자를 대신해 약속할 수는 없다고 밝힌다.
+    따라서 이 데이터는 "GPLv3 로 확정된 데이터" 가 아니다. Questie 이름/로고는 쓰지 않는다.
+
+{wago_section(wago)}
+다른 원천은 쓰지 않는다(계약 docs/11-mvp-contract.md 19.1, 19.6).
+"""
+    changes = f"""변경 고지 (CHANGES.txt) - GPLv3 5(a) 취지의 수정 사실 고지
+========================================================
+날짜: {q['acquired']}  원본: {q['repo']}@{q['sha']}
+생성기: tools/wowf_db/build.py (wow-f 저장소)
+
+원본에 가한 변환:
+1. 필드 선택: 퀘스트(한국어 이름, 레벨, 최소 레벨, 시작/종료 주체 종류와 ID), NPC(한국어 이름, 레벨 범위,
+   대표 좌표), 오브젝트(한국어 이름, 대표 좌표), 아이템(한국어 이름)만 남겼다. 나머지 필드는 버렸다.
+2. 압축: 엔티티 하나를 한 줄 Lua 위치 표 `[id]={{...}}` 로 다시 썼다(뒤쪽 nil 생략, 좌표 소수 둘째 자리).
+3. 한국어 이름 병합: l10n/Forever/lookup*/koKR.lua 와 lookupOverrides.lua(koKR) 의 이름을 같은 행에 합쳤다.
+   한국어 이름이 없으면 비워 두었다(영어로 대체하지 않음).
+4. 좌표: 원본 spawn 의 지역(AreaTable) ID 를 support/Forever/Zones/areaIdToUiMapId.lua 로 uiMapId 로 바꾸고,
+   엔티티마다 대표 좌표 1개를 골랐다. 좌표 값 자체는 재투영하지 않았다(원본이 이미 Forever 변환본).
+5. 원본의 보정(src/corrections)은 적용하지 않았다.
+원본 Lua 는 실행하지 않고 리터럴 파서로 읽었다.
+{wago_changes(wago)}"""
+    prov_sum = f"""PROVENANCE 요약 (QuestieDB PROVENANCE.md @ {q['sha'][:12]})
+========================================================
+- QuestieDB 의 초기 데이터와 스키마는 Questie/Questie 에서 왔다. 마지막 이관 기준 커밋:
+  {prov_ref.group(1) if prov_ref else '(원문 참조)'} (PROVENANCE.md 기재).
+- 원문: "This is historical provenance, not a build input or a pin to advance."
+- data/<Expansion>/ 는 Questie 의 Database/<Expansion>/ 원시 엔티티 표, l10n/ 은 Questie 의
+  Localization/lookups/, support/ 는 Questie Database/ 의 지역 자료에서 왔다.
+- 참고(2026-12-02 조회): 위 이관 기준 커밋의 Questie 저장소 루트에는 라이선스 파일이 없었고,
+  LICENSE.md 는 2026-10-21 커밋 023895b("Added licensing information")에서 처음 추가되었다.
+  여기 사본은 {l['repo']}@{l['sha'][:12]} 의 것이다.
+"""
+    out = {"GPL-3.0.md": raw["gpl-3.0.md"], "QuestieDB-LICENSE.md": lic, "Questie-LICENSE.md": questie_license,
+           "PROVENANCE-summary.txt": prov_sum, "CHANGES.txt": changes, "THIRD_PARTY.txt": third}
+    if wago.get("used") and wago.get("files"):
+        out["Blizzard-WagoDB2.txt"] = blizzard_notice(wago)
+    return out
+
+
+def _wago_used(w: dict) -> bool:
+    return bool(w.get("used") and w.get("files"))
+
+
+def wago_section(w: dict) -> str:
+    if not _wago_used(w):
+        return (f"[2] wago.tools DB2 공개 내보내기: 사용하지 않음.\n    확인일 {w.get('checked')}, 제품 {w.get('product')}, "
+                f"빌드 {w.get('client_build')}.\n    사유: {w.get('reason')}\n")
+    tables = sorted({f['table'] for f in w['files']})
+    rows = "\n".join(f"  {f['table']}.{f['locale']}  sha256 {f['sha256'][:16]}  {f['size']:,} B" for f in w["files"])
+    return (f"[2] Blizzard 게임 데이터 / wago.tools DB2 공개 CSV 내보내기 (계약 19.6 예외)\n"
+            f"    제품 {w['product']}, 빌드 {w['build']}, 로케일 koKR/enUS, 취득일 {w['acquired']}\n"
+            f"    URL 형식: https://wago.tools/db2/<Table>/csv?build={w['build']}[&locale=koKR]\n"
+            f"    사용 테이블: {', '.join(tables)}\n{rows}\n"
+            "    게임의 이름·텍스트·데이터에 대한 권리는 Blizzard Entertainment 에 있다. wago.tools 의 웹 UI·코드는\n"
+            "    쓰지 않았고 공개 CSV 의 사실 값만 변환했다. 이 데이터에 오픈소스 라이선스가 부여됐다고 주장하지 않는다.\n"
+            "    클라이언트에 등록된 항목이라고 해서 현재 서버에서 개방되었거나 획득 가능하다는 뜻은 아니다.\n"
+            "    고지 전문: Blizzard-WagoDB2.txt\n")
+
+
+def wago_changes(w: dict) -> str:
+    if not _wago_used(w):
+        return ""
+    return (f"\n[wago.tools DB2, 빌드 {w['build']}, 취득 {w['acquired']}] 변환:\n"
+            "1. 필드 선택: 주문(이름, 랭크 표기, 설명 원문, 아이콘 fileID, 레벨), 직업/종족 기술, 특성(Talent/TalentTab,\n"
+            "   Trait 계열은 원본 행 그대로), 제작법(재료, 결과 아이템, 도안), 마법부여, 업적, 평판, 종족, 직업, 던전,\n"
+            "   지역 이름, 아이템 품질/아이콘/레벨만 남겼다. 설명의 $ 변수는 해석하지 않고 원문 그대로 둔다.\n"
+            "2. 걸러내기: OLD/TEST/DND 등 개발용 이름, 주문 이름이 없는 기술 행, ExpansionID<0 아이템, 시험용 전문기술.\n"
+            "3. 병합: QuestieDB 아이템 행은 값을 보존하고 비어 있는 칸(품질, 아이콘, 레벨, 한국어 이름)만 채웠다.\n"
+            "4. 애드온에는 직업/종족 기술과 특성 주문의 이름·아이콘·랭크·습득 레벨과 아이템 품질·아이콘만 싣는다.\n")
+
+
+def blizzard_notice(w: dict) -> str:
+    return (f"Blizzard Entertainment 게임 데이터. wago.tools DB2 공개 내보내기(빌드 {w['build']}, 취득일 {w['acquired']}).\n"
+            "오픈소스 라이선스를 주장하지 않으며 권리는 각 권리자에게 있다. 개인 사용 목적.\n\n"
+            f"- 제품: {w['product']} (World of Warcraft Forever 클라이언트 DB2)\n"
+            f"- 받은 방법: https://wago.tools/db2/<Table>/csv?build={w['build']}[&locale=koKR] (CSV 경로만, 순차, "
+            f"UA '{w.get('user_agent', '')}')\n"
+            "- 파일별 SHA-256: tools/wowf_db/SOURCES.lock.json 의 wago.files\n"
+            "- 사용 테이블: " + ", ".join(sorted({f['table'] for f in w['files']})) + "\n"
+            "- World of Warcraft 및 관련 이름은 Blizzard Entertainment, Inc. 의 상표 또는 등록 상표다.\n")
+
+
+# ---------------------------------------------------------------- 명령
+
+def read_client_build(path: Path = DEFAULT_BUILD_INFO) -> str:
+    """Battle.net .build.info(읽기 전용)에서 wowf 제품의 Version. 없으면 빈 문자열."""
+    try:
+        lines = Path(path).read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return ""
+    if not lines:
+        return ""
+    head = [h.split("!")[0] for h in lines[0].split("|")]
+    for line in lines[1:]:
+        row = dict(zip(head, line.split("|")))
+        if row.get("Product") == "wowf" and row.get("Version"):
+            return row["Version"]
+    return ""
+
+
+def load_raw(lock: dict, raw_dir: Path = RAW_DIR) -> tuple[dict, str]:
+    q, l = lock["sources"][0], lock["sources"][1]
+    raw = {f["path"]: raw_path(q["repo"], q["sha"], f["path"], raw_dir).read_bytes().decode("utf-8")
+           for f in q["files"]}
+    ql = raw_path(l["repo"], l["sha"], "LICENSE.md", raw_dir).read_bytes().decode("utf-8")
+    return raw, ql
+
+
+def _addon_meta(db_path: Path) -> dict:
+    con = sqlite3.connect(f"file:{Path(db_path).resolve().as_posix()}?mode=ro", uri=True)
+    try:
+        m = dict(con.execute("SELECT key, value FROM meta"))
+    finally:
+        con.close()
+    m["schema"] = int(m.get("schema", 1))
+    return m
+
+
+def apply_wago(lock: dict, raw_dir: Path, db_path: Path, update: bool = False, fetch=None, log=print,
+               network: bool = True) -> dict:
+    """wago 단계: 잠금에 맞춰 캐시를 채우고(network=False 면 캐시만) SQLite 에 표를 만든다."""
+    w = lock.get("wago") or {}
+    if not network:
+        missing = [f for f in w.get("files", []) if not W.cache_path(raw_dir, f["table"], f["locale"],
+                                                                     w.get("build", W.WAGO_BUILD)).is_file()]
+        if not w.get("files") or missing:
+            return {"skipped": "wago 캐시 없음(build --wago 로 받기)"}
+    t0 = time.time()
+    res = W.fetch_tables(w if w.get("files") else {"build": W.WAGO_BUILD}, raw_dir, update, fetch, log)
+    lock["wago"] = res["lock"]
+    t1 = time.time()
+    tr = WT.transform(raw_dir, res["lock"]["build"])
+    stats = WT.write(db_path, tr, res["lock"])
+    return {"fetch": res["stats"], "fetch_seconds": round(t1 - t0, 1), "report": tr["report"], "merge": stats,
+            "seconds": round(time.time() - t0, 1)}
+
+
+def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: Path = DB_PATH,
+              dev_dir: Path = DEV_DIR, lock_path: Path = LOCK_PATH, log=print, fetch=None,
+              wago: bool = False, wago_fetch=None, wiki_dir: Path = CU.WIKI_DIR, curated: bool = False) -> dict:
+    """build: QuestieDB 단계(+ wago 캐시가 잠금대로 있으면 오프라인으로 wago 재적용 + 위키 chain 재적용) → 애드온.
+    build --wago: wago 단계만(기존 SQLite 에 추가, 필요한 CSV 만 받음) → 애드온.
+    build --curated: 위키 chain 블록만 기존 SQLite 에 다시 적용(네트워크·애드온 없음).
+    build --only addon: 기존 SQLite 에서 애드온만 다시 만든다."""
+    t0 = time.time()
+    out: dict = {}
+    if curated:
+        out["curated"] = CU.apply(db_path, wiki_dir, log)
+        out["seconds"] = round(time.time() - t0, 1)
+        return out
+    if wago:
+        lock = load_lock(lock_path)
+        if not Path(db_path).is_file():
+            raise BuildError("local.sqlite 가 없다. 먼저 QuestieDB 단계(build)를 실행하라")
+        out["wago"] = apply_wago(lock, raw_dir, db_path, update, wago_fetch, log, network=True)
+        write_json(lock_path, lock)
+    elif only != "addon":
+        lock = update_lock(lock_path, log) if update else load_lock(lock_path)
+        fs = fetch_sources(lock, raw_dir, log, fetch)
+        t1 = time.time()
+        raw, _ql = load_raw(lock, raw_dir)
+        t = transform(raw, log)
+        q = lock["sources"][0]
+        conv = json.loads(raw.get("data/Forever/conversion.json", "{}"))
+        meta = {"source": "QuestieDB", "source_repo": q["repo"], "source_sha": q["sha"], "acquired": q["acquired"],
+                "license": LICENSE_SHORT, "schema": 1, "build": read_client_build(),
+                "data_target_build": (conv.get("geometry") or {}).get("target_build", ""),
+                "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
+        out.update({"fetch": fs, "fetch_seconds": round(t1 - t0, 1), "report": t["report"]})
+        write_sqlite(t, dict(meta, report=json.dumps(t["report"], ensure_ascii=False)), db_path)
+        out["wago"] = apply_wago(lock, raw_dir, db_path, False, None, log, network=False)
+        out["curated"] = CU.apply(db_path, wiki_dir, log)          # 마지막 단계: 위키 chain 블록(docs/14 13절)
+        out["sqlite_bytes"] = Path(db_path).stat().st_size
+    else:
+        lock = load_lock(lock_path)
+    if only != "sqlite":
+        if not Path(db_path).is_file():
+            raise BuildError("local.sqlite 가 없다. 먼저 build 를 실행하라")
+        fetch_sources(lock, raw_dir, log, fetch)                      # 라이선스 원문(대개 캐시)
+        raw, questie_lic = load_raw(lock, raw_dir)
+        w = lock.get("wago") or WAGO_DEFAULT
+        meta = _addon_meta(db_path)
+        lic = license_files(raw, questie_lic, lock, w)
+        out["addon"] = write_addons(addon_rows_db(db_path), meta, lic, dev_dir)
+    out["sqlite_bytes"] = Path(db_path).stat().st_size if Path(db_path).is_file() else None
+    out["seconds"] = round(time.time() - t0, 1)
+    return out
+
+
+def cmd_check(raw_dir: Path = RAW_DIR, db_path: Path = DB_PATH, dev_dir: Path = DEV_DIR,
+              lock_path: Path = LOCK_PATH) -> tuple[bool, list[str]]:
+    lock = load_lock(lock_path)
+    sha = lock["sources"][0]["sha"]
+    msgs, ok = [], True
+    for src in lock["sources"]:
+        for f in src["files"]:
+            p = raw_path(src["repo"], src["sha"], f["path"], raw_dir)
+            if not p.is_file() or git_blob_sha(p.read_bytes()) != f["blob_sha"]:
+                msgs.append(f"원본 캐시 없음/불일치: {src['repo']}:{f['path']}")
+                ok = False
+    w = lock.get("wago") or {}
+    meta: dict = {}
+    if Path(db_path).is_file():
+        con = sqlite3.connect(f"file:{Path(db_path).as_posix()}?mode=ro", uri=True)
+        try:
+            meta = dict(con.execute("SELECT key, value FROM meta").fetchall())
+        finally:
+            con.close()
+    if w.get("files"):                                              # wago: 캐시 SHA-256 과 SQLite 빌드
+        bad = [f"{f['table']}.{f['locale']}" for f in w["files"]
+               if not W.cache_path(raw_dir, f["table"], f["locale"], w["build"]).is_file()
+               or W.sha256(W.cache_path(raw_dir, f["table"], f["locale"], w["build"]).read_bytes()) != f["sha256"]]
+        if bad:
+            msgs.append(f"wago 캐시 없음/불일치: {', '.join(bad[:5])}{' …' if len(bad) > 5 else ''}")
+            ok = False
+        elif meta and meta.get("wago_build") != w["build"]:
+            msgs.append(f"SQLite wago_build {meta.get('wago_build')} != 잠금 {w['build']}")
+            ok = False
+        else:
+            msgs.append(f"wago 일치 ({w['build']}, {len(w['files'])}개 파일)")
+    if Path(db_path).is_file():
+        got = meta.get("source_sha")
+        if got != sha:
+            msgs.append(f"SQLite source_sha {got} != 잠금 {sha}")
+            ok = False
+        else:
+            msgs.append(f"SQLite 일치 ({sha[:7]})")
+        con = sqlite3.connect(f"file:{Path(db_path).as_posix()}?mode=ro", uri=True)
+        try:
+            cn = CU.counts(con)
+        finally:
+            con.close()
+        msgs.append(f"큐레이션 체인 {cn['chains']}개, 단계 {cn['chain_steps']}개")
+    else:
+        msgs.append("SQLite 없음")
+        ok = False
+    mp = Path(dev_dir) / ADDON_BASE / "Data_meta.lua"
+    if mp.is_file():
+        m = re.search(r'source_sha="([0-9a-f]{40})"', mp.read_text(encoding="utf-8"))
+        if not m or m.group(1) != sha:
+            msgs.append(f"애드온 source_sha {m.group(1) if m else '?'} != 잠금 {sha}")
+            ok = False
+        else:
+            msgs.append(f"애드온 일치 ({sha[:7]})")
+    else:
+        msgs.append("애드온 데이터 없음")
+        ok = False
+    return ok, msgs
+
+
+def cmd_stats(db_path: Path = DB_PATH, dev_dir: Path = DEV_DIR) -> dict:
+    con = sqlite3.connect(f"file:{Path(db_path).as_posix()}?mode=ro", uri=True)
+    try:
+        st = {"meta": {k: v for k, v in con.execute("SELECT key, value FROM meta") if k != "report"}}
+        for tb in ("quests", "npcs", "items", "objects", "names_ko", "locations", "sources"):
+            st[tb] = con.execute(f"SELECT COUNT(*) FROM {tb}").fetchone()[0]
+        for tb in ("quests", "npcs", "items", "objects"):
+            st[tb + "_ko"] = con.execute(f"SELECT COUNT(*) FROM {tb} WHERE name_ko IS NOT NULL").fetchone()[0]
+        st.update(CU.counts(con))
+        st["location_status"] = dict(con.execute("SELECT status, COUNT(*) FROM locations GROUP BY status"))
+        st["meta"].pop("wago_report", None)
+        for tb, col in (("spells", "name_ko"), ("abilities", "name_ko"), ("recipes", "name_ko"), ("talents", "name_ko"),
+                        ("enchants", "name_ko"), ("achievements", "title_ko"), ("factions", "name_ko"),
+                        ("races", "name_ko"), ("classes", "name_ko"), ("dungeons", "name_ko"), ("areas", "name_ko")):
+            if _has_table(con, tb):
+                st[tb] = [con.execute(f"SELECT COUNT({col}) FROM {tb}").fetchone()[0],
+                          con.execute(f"SELECT COUNT(*) FROM {tb}").fetchone()[0]]
+    finally:
+        con.close()
+    st["sqlite_bytes"] = Path(db_path).stat().st_size
+    st["addons"] = {d.name: sum(f.stat().st_size for f in d.rglob("*") if f.is_file())
+                    for d in sorted(Path(dev_dir).glob(ADDON_BASE + "*")) if d.is_dir()}
+    return st
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description="wowf 로컬 DB 생성기 (QuestieDB 고정 sha)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    b = sub.add_parser("build")
+    b.add_argument("--update", action="store_true", help="QuestieDB HEAD 로 잠금 sha 갱신")
+    b.add_argument("--only", choices=["sqlite", "addon"])
+    b.add_argument("--wago", action="store_true", help="wago.tools DB2 단계만 실행(계약 19.6). --update 와 함께면 CSV 를 다시 받음")
+    b.add_argument("--curated", action="store_true", help="wiki/ 의 chain 블록만 기존 SQLite 에 다시 적용")
+    sub.add_parser("check")
+    sub.add_parser("stats")
+    a = ap.parse_args(argv)
+    try:
+        if a.cmd == "build":
+            print(json.dumps(cmd_build(a.update, a.only, wago=a.wago, curated=a.curated), ensure_ascii=False, indent=1))
+        elif a.cmd == "check":
+            ok, msgs = cmd_check()
+            print("\n".join(msgs))
+            return 0 if ok else 1
+        else:
+            print(json.dumps(cmd_stats(), ensure_ascii=False, indent=1))
+    except (BuildError, W.WagoError) as ex:
+        print(f"오류: {ex}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

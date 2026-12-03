@@ -1,0 +1,94 @@
+WowfAskData 제3자 데이터 고지 (THIRD_PARTY.txt)
+========================================================
+이 애드온의 데이터 파일(Data_*.lua)과 백엔드 data/db/local.sqlite 는 아래 원천에서 생성되었다.
+
+[1] QuestieDB  https://github.com/Questie/QuestieDB
+    커밋: 08d2eaa6f4bc3db7cd5577dc3ecef91d5a4ecc29 (2026-12-02T07:58:09Z)
+    취득일: 2026-12-02
+    쓰는 파일:
+  LICENSE.md  blob 8464e61259cc  2,598 B
+  gpl-3.0.md  blob 496acdb2ae81  34,893 B
+  PROVENANCE.md  blob 93d1c806f138  4,198 B
+  data/Forever/foreverQuestDB.lua  blob f4ea75ca02ef  1,057,551 B
+  data/Forever/foreverNpcDB.lua  blob 7940d463751b  2,033,176 B
+  data/Forever/foreverItemDB.lua  blob 8cacee3220dd  2,181,706 B
+  data/Forever/foreverObjectDB.lua  blob 8d57a7f1d109  1,011,387 B
+  data/Forever/conversion.json  blob d4ada64003ff  56,775 B
+  l10n/Forever/lookupQuests/koKR.lua  blob 8bfad8ffeda4  693,782 B
+  l10n/Forever/lookupNpcs/koKR.lua  blob 152c1e244081  407,661 B
+  l10n/Forever/lookupItems/koKR.lua  blob 5fd184e8350d  851,390 B
+  l10n/Forever/lookupObjects/koKR.lua  blob 3c4069197cca  47,379 B
+  l10n/Forever/lookupOverrides.lua  blob 1321ad35e89f  1,298 B
+  src/meta/questMeta.lua  blob 15cfa9cdb516  6,982 B
+  src/meta/npcMeta.lua  blob 4132d22ddf58  3,656 B
+  src/meta/itemMeta.lua  blob 3ff1bb2598ca  3,407 B
+  src/meta/objectMeta.lua  blob 0363f8f31a39  2,399 B
+  support/Forever/Zones/areaIdToUiMapId.lua  blob 9e782fee2816  59,485 B
+    라이선스: QuestieDB LICENSE.md (사본: QuestieDB-LICENSE.md). GPLv3 전문: GPL-3.0.md
+    단서(원문 인용):
+    > QuestieDB's initial data, schema and corrections were imported from [Questie](https://github.com/Questie/Questie) (see `PROVENANCE.md`). That content and its later modifications are subject to [Questie's licensing](https://github.com/Questie/Questie/blob/master/LICENSE.md), which includes the contributions of over 100 historic Questie contributors.
+    > Because QuestieDB and the Questie content it was built from historically never had a proper license the situation is complicated and it is unlikely we will be able to gather consent from all the historic contributors for a specific license, so when in doubt consider QuestieDB content not covered above as "all rights reserved".
+    > That being said, the Questie team considers historic contributions made in the spirit of open source development, although of course we cannot make that statement on behalf of all individual former contributors.
+    > Hence the Questie team is alright with others forking the repository or copying code from it under the GPLv3 terms, but we can not promise all contributors are.
+    > This does NOT extend to the Questie name and logo! Please change them when you maintain a fork.
+    요약: QuestieDB 의 데이터/스키마는 Questie 에서 가져왔고, 그 부분은 Questie 의 라이선스(사본:
+    Questie-LICENSE.md, Questie/Questie@70646dc5e41b)를 따른다. 두 저장소 모두 과거 기여자 100여 명의
+    라이선스 동의를 다 받지 못해 "의심스러우면 all rights reserved" 로 보라고 적고 있으며, Questie 팀은
+    GPLv3 조건의 포크/복사를 용인하지만 모든 기여자를 대신해 약속할 수는 없다고 밝힌다.
+    따라서 이 데이터는 "GPLv3 로 확정된 데이터" 가 아니다. Questie 이름/로고는 쓰지 않는다.
+
+[2] Blizzard 게임 데이터 / wago.tools DB2 공개 CSV 내보내기 (계약 19.6 예외)
+    제품 wowf, 빌드 1.60.1.71139, 로케일 koKR/enUS, 취득일 2026-12-03
+    URL 형식: https://wago.tools/db2/<Table>/csv?build=1.60.1.71139[&locale=koKR]
+    사용 테이블: Achievement, Achievement_Category, AreaTable, ChrClasses, ChrRaces, ChrSpecialization, DungeonEncounter, Faction, FactionTemplate, Item, ItemEffect, ItemSparse, ItemXItemEffect, LFGDungeons, Map, SkillLine, SkillLineAbility, SkillRaceClassInfo, Spell, SpellEffect, SpellItemEnchantment, SpellLevels, SpellMisc, SpellName, SpellReagents, Talent, TalentTab, TraitDefinition, TraitNode, UiMap
+  SpellName.koKR  sha256 ba8095a0cb7598b8  929,616 B
+  SpellName.enUS  sha256 02128e7f52b8741d  851,618 B
+  Spell.koKR  sha256 435a2040e81fcae4  2,653,918 B
+  SpellMisc.enUS  sha256 f57f7cd3c95d829a  3,086,607 B
+  SpellLevels.enUS  sha256 f7a4ee0244a9363e  316,187 B
+  SkillLine.koKR  sha256 24fbf5b9fc919eeb  15,729 B
+  SkillLine.enUS  sha256 f3867d43ab42d1f5  14,266 B
+  SkillLineAbility.enUS  sha256 ecdc96fca011a722  407,585 B
+  SkillRaceClassInfo.enUS  sha256 18ea77eac96dcc3a  5,246 B
+  Talent.enUS  sha256 ef5518c5a3aaa745  31,447 B
+  TalentTab.koKR  sha256 8e7a3fb74c36d99b  1,483 B
+  TalentTab.enUS  sha256 9539a388c0e69738  1,555 B
+  ChrSpecialization.koKR  sha256 5894fe4c0efc0ba1  699 B
+  TraitNode.enUS  sha256 f7f37eead7e7641c  15,742 B
+  TraitDefinition.enUS  sha256 4c29bf0710067d94  15,176 B
+  SpellReagents.enUS  sha256 be6e987755f70973  291,447 B
+  SpellEffect.enUS  sha256 970158fb0ea34695  3,928,646 B
+  ItemEffect.enUS  sha256 91cb8d9389de3088  412,728 B
+  ItemXItemEffect.enUS  sha256 34545365043a710f  254,349 B
+  SpellItemEnchantment.koKR  sha256 57e2a056b32d779a  210,448 B
+  SpellItemEnchantment.enUS  sha256 730a40dfa2157209  206,006 B
+  Achievement.koKR  sha256 3e30d70c40baf96e  64,240 B
+  Achievement.enUS  sha256 e09cd2f75442aff9  62,820 B
+  Achievement_Category.koKR  sha256 588e2b8b9be50531  1,318 B
+  Achievement_Category.enUS  sha256 b0499710a4e9d2e2  1,270 B
+  Faction.koKR  sha256 ce4237491f000d4b  38,271 B
+  Faction.enUS  sha256 8d83f21f58cd2835  34,942 B
+  FactionTemplate.enUS  sha256 edeb93c741ec2f97  23,392 B
+  ChrRaces.koKR  sha256 1f6849506e5a0909  21,104 B
+  ChrRaces.enUS  sha256 8d61c45ec7d23535  18,653 B
+  ChrClasses.koKR  sha256 661bb453804719a9  6,114 B
+  ChrClasses.enUS  sha256 e08c2f00e1652ff6  5,164 B
+  LFGDungeons.koKR  sha256 817060303eb1afb8  7,484 B
+  LFGDungeons.enUS  sha256 5e41c3350d315d90  7,190 B
+  DungeonEncounter.koKR  sha256 6235ec2dd0ec1294  20,817 B
+  DungeonEncounter.enUS  sha256 8e0b39eacaef229c  19,410 B
+  Map.koKR  sha256 b568ef2dfebf21d0  13,212 B
+  Map.enUS  sha256 a4fa6474f5bba3dc  12,296 B
+  AreaTable.koKR  sha256 f5d8f0795b550aa5  155,907 B
+  AreaTable.enUS  sha256 9aac5960ef4b8f3c  152,398 B
+  UiMap.koKR  sha256 5e802c62cfb9dd45  3,275 B
+  UiMap.enUS  sha256 1f4aac70eaac015b  3,097 B
+  ItemSparse.koKR  sha256 73e43a54e1f2d4ba  5,512,415 B
+  ItemSparse.enUS  sha256 04ef3ef49aed8f98  5,367,694 B
+  Item.enUS  sha256 0f3a75bdd765a213  1,443,879 B
+    게임의 이름·텍스트·데이터에 대한 권리는 Blizzard Entertainment 에 있다. wago.tools 의 웹 UI·코드는
+    쓰지 않았고 공개 CSV 의 사실 값만 변환했다. 이 데이터에 오픈소스 라이선스가 부여됐다고 주장하지 않는다.
+    클라이언트에 등록된 항목이라고 해서 현재 서버에서 개방되었거나 획득 가능하다는 뜻은 아니다.
+    고지 전문: Blizzard-WagoDB2.txt
+
+다른 원천은 쓰지 않는다(계약 docs/11-mvp-contract.md 19.1, 19.6).

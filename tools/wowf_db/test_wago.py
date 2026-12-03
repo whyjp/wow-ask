@@ -1,0 +1,439 @@
+"""계약 19.6 wago 단계 테스트. 네트워크 없이 소형 CSV 표본으로 받기(주입)/잠금/열 검증/변환/병합/애드온을 확인한다.
+
+    python -X utf8 -m unittest discover -s tools/wowf_db -p "test_*.py"
+"""
+import csv
+import io
+import json
+import re
+import shutil
+import sqlite3
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import build as B  # noqa: E402
+import test_build as TB  # noqa: E402
+import wago as W  # noqa: E402
+import wago_transform as WT  # noqa: E402
+
+# 표본: (테이블, 로케일) → 행 목록. 열은 WT.REQ 의 기대 열(+ 필요 시 추가 열).
+SAMPLE = {
+    ("SpellName", "enUS"): [{"ID": 116, "Name_lang": "Frostbolt"}, {"ID": 205, "Name_lang": "Frostbolt"},
+                            {"ID": 3275, "Name_lang": "Linen Bandage"}, {"ID": 7928, "Name_lang": "Silk Bandage"},
+                            {"ID": 999, "Name_lang": "Heal Self (TEST)"}, {"ID": 11070, "Name_lang": "Improved Frostbolt"},
+                            {"ID": 20580, "Name_lang": "Shadowmeld"}, {"ID": 2605, "Name_lang": "Sharpen Blade"},
+                            {"ID": 3330, "Name_lang": "Learn Silk Bandage"}, {"ID": 100, "Name_lang": "Charge"}],
+    ("SpellName", "koKR"): [{"ID": 116, "Name_lang": "얼음 화살"}, {"ID": 205, "Name_lang": "얼음 화살"},
+                            {"ID": 3275, "Name_lang": "리넨 붕대"}, {"ID": 7928, "Name_lang": "Silk Bandage"},
+                            {"ID": 999, "Name_lang": "Heal Self (TEST)"}, {"ID": 11070, "Name_lang": "얼음 화살 연마"},
+                            {"ID": 20580, "Name_lang": "그림자 숨기"}, {"ID": 2605, "Name_lang": "무기 연마"},
+                            {"ID": 3330, "Name_lang": "비단 붕대 배우기"}, {"ID": 100, "Name_lang": "돌진"}],
+    ("Spell", "koKR"): [{"ID": 116, "NameSubtext_lang": "1 레벨", "Description_lang": "$s1의 냉기 피해", "AuraDescription_lang": ""},
+                        {"ID": 205, "NameSubtext_lang": "2 레벨", "Description_lang": "$s1의 냉기 피해", "AuraDescription_lang": ""}],
+    ("SpellMisc", "enUS"): [{"SpellID": 116, "SpellIconFileDataID": 135846, "ActiveIconFileDataID": 0, "SchoolMask": 16,
+                             "CastingTimeIndex": 16, "RangeIndex": 4, "DifficultyID": 0}],
+    ("SpellLevels", "enUS"): [{"SpellID": 116, "BaseLevel": 4, "SpellLevel": 4, "MaxLevel": 8, "DifficultyID": 0},
+                              {"SpellID": 205, "BaseLevel": 8, "SpellLevel": 8, "MaxLevel": 13, "DifficultyID": 0},
+                              {"SpellID": 100, "BaseLevel": 4, "SpellLevel": 4, "MaxLevel": 0, "DifficultyID": 0}],
+    ("SkillLine", "enUS"): [{"ID": 6, "DisplayName_lang": "Frost", "CategoryID": 7, "ParentSkillLineID": 0, "SpellIconFileID": 0},
+                            {"ID": 26, "DisplayName_lang": "Arms", "CategoryID": 7, "ParentSkillLineID": 0, "SpellIconFileID": 0},
+                            {"ID": 126, "DisplayName_lang": "Night Elf Racial", "CategoryID": 9, "ParentSkillLineID": 0, "SpellIconFileID": 0},
+                            {"ID": 129, "DisplayName_lang": "First Aid", "CategoryID": 9, "ParentSkillLineID": 0, "SpellIconFileID": 0},
+                            {"ID": 2933, "DisplayName_lang": "Test Profession [DNT]", "CategoryID": 11, "ParentSkillLineID": 0, "SpellIconFileID": 0}],
+    ("SkillLine", "koKR"): [{"ID": 6, "DisplayName_lang": "냉기", "CategoryID": 7, "ParentSkillLineID": 0, "SpellIconFileID": 0},
+                            {"ID": 26, "DisplayName_lang": "무기", "CategoryID": 7, "ParentSkillLineID": 0, "SpellIconFileID": 0},
+                            {"ID": 126, "DisplayName_lang": "나이트 엘프 종족 특성", "CategoryID": 9, "ParentSkillLineID": 0, "SpellIconFileID": 0},
+                            {"ID": 129, "DisplayName_lang": "응급치료", "CategoryID": 9, "ParentSkillLineID": 0, "SpellIconFileID": 0},
+                            {"ID": 2933, "DisplayName_lang": "Test Profession [DNT]", "CategoryID": 11, "ParentSkillLineID": 0, "SpellIconFileID": 0}],
+    ("SkillLineAbility", "enUS"): [
+        {"ID": 1, "SkillLine": 6, "Spell": 116, "MinSkillLineRank": 1, "ClassMask": 128, "SupercedesSpell": 0, "AcquireMethod": 0,
+         "TrivialSkillLineRankHigh": 0, "TrivialSkillLineRankLow": 0, "RaceMasks_0": -1, "RaceMasks_1": 0},
+        {"ID": 2, "SkillLine": 6, "Spell": 205, "MinSkillLineRank": 1, "ClassMask": 128, "SupercedesSpell": 116, "AcquireMethod": 0,
+         "TrivialSkillLineRankHigh": 0, "TrivialSkillLineRankLow": 0, "RaceMasks_0": -1, "RaceMasks_1": 0},
+        {"ID": 3, "SkillLine": 26, "Spell": 100, "MinSkillLineRank": 1, "ClassMask": 1, "SupercedesSpell": 0, "AcquireMethod": 0,
+         "TrivialSkillLineRankHigh": 0, "TrivialSkillLineRankLow": 0, "RaceMasks_0": 0, "RaceMasks_1": 0},
+        {"ID": 4, "SkillLine": 126, "Spell": 20580, "MinSkillLineRank": 1, "ClassMask": 0, "SupercedesSpell": 0, "AcquireMethod": 2,
+         "TrivialSkillLineRankHigh": 0, "TrivialSkillLineRankLow": 0, "RaceMasks_0": 8, "RaceMasks_1": 0},
+        {"ID": 5, "SkillLine": 129, "Spell": 3275, "MinSkillLineRank": 1, "ClassMask": 0, "SupercedesSpell": 0, "AcquireMethod": 1,
+         "TrivialSkillLineRankHigh": 60, "TrivialSkillLineRankLow": 30, "RaceMasks_0": 0, "RaceMasks_1": 0},
+        {"ID": 6, "SkillLine": 129, "Spell": 7928, "MinSkillLineRank": 1, "ClassMask": 0, "SupercedesSpell": 0, "AcquireMethod": 0,
+         "TrivialSkillLineRankHigh": 150, "TrivialSkillLineRankLow": 115, "RaceMasks_0": 0, "RaceMasks_1": 0},
+        {"ID": 7, "SkillLine": 6, "Spell": 999, "MinSkillLineRank": 1, "ClassMask": 128, "SupercedesSpell": 0, "AcquireMethod": 0,
+         "TrivialSkillLineRankHigh": 0, "TrivialSkillLineRankLow": 0, "RaceMasks_0": 0, "RaceMasks_1": 0},
+        {"ID": 8, "SkillLine": 6, "Spell": 55555, "MinSkillLineRank": 1, "ClassMask": 128, "SupercedesSpell": 0, "AcquireMethod": 0,
+         "TrivialSkillLineRankHigh": 0, "TrivialSkillLineRankLow": 0, "RaceMasks_0": 0, "RaceMasks_1": 0}],
+    ("Talent", "enUS"): [dict({"ID": 37, "TierID": 0, "ColumnIndex": 1, "TabID": 61, "ClassID": 0},
+                              **{f"SpellRank_{i}": (11070 if i == 0 else 0) for i in range(9)},
+                              **{f"PrereqTalent_{i}": 0 for i in range(3)}, **{f"PrereqRank_{i}": 0 for i in range(3)})],
+    ("TalentTab", "enUS"): [{"ID": 61, "Name_lang": "Frost", "ClassMask": 128, "OrderIndex": 2},
+                            {"ID": 161, "Name_lang": "Arms", "ClassMask": 1, "OrderIndex": 0}],
+    ("TalentTab", "koKR"): [{"ID": 61, "Name_lang": "냉기", "ClassMask": 128, "OrderIndex": 2},
+                            {"ID": 161, "Name_lang": "무기", "ClassMask": 1, "OrderIndex": 0}],
+    ("SpellReagents", "enUS"): [dict({"SpellID": 3275}, **{f"Reagent_{i}": (2589 if i == 0 else 0) for i in range(8)},
+                                     **{f"ReagentCount_{i}": (1 if i == 0 else 0) for i in range(8)})],
+    ("SpellEffect", "enUS"): [
+        {"SpellID": 3275, "Effect": 24, "EffectItemType": 1251, "EffectBasePointsF": 1, "EffectTriggerSpell": 0,
+         "EffectMiscValue_0": 0, "EffectIndex": 0, "DifficultyID": 0},
+        {"SpellID": 3330, "Effect": 36, "EffectItemType": 0, "EffectBasePointsF": 0, "EffectTriggerSpell": 7928,
+         "EffectMiscValue_0": 0, "EffectIndex": 0, "DifficultyID": 0},
+        {"SpellID": 2605, "Effect": 53, "EffectItemType": 0, "EffectBasePointsF": 0, "EffectTriggerSpell": 0,
+         "EffectMiscValue_0": 1, "EffectIndex": 0, "DifficultyID": 0}],
+    ("ItemEffect", "enUS"): [{"ID": 50, "SpellID": 3330, "TriggerType": 0}],
+    ("ItemXItemEffect", "enUS"): [{"ItemEffectID": 50, "ItemID": 6454}],
+    ("SpellItemEnchantment", "enUS"): [dict({"ID": 1, "Name_lang": "Rockbiter 3", "RequiredSkillID": 0, "RequiredSkillRank": 0,
+                                             "MinLevel": 0, "MaxLevel": 0, "IconFileDataID": 0},
+                                            **{f"Effect_{i}": (3 if i == 0 else 0) for i in range(3)},
+                                            **{f"EffectArg_{i}": 0 for i in range(3)},
+                                            **{f"EffectPointsMin_{i}": 0 for i in range(3)})],
+    ("SpellItemEnchantment", "koKR"): [dict({"ID": 1, "Name_lang": "대지의 무기 3", "RequiredSkillID": 0, "RequiredSkillRank": 0,
+                                             "MinLevel": 0, "MaxLevel": 0, "IconFileDataID": 0},
+                                            **{f"Effect_{i}": (3 if i == 0 else 0) for i in range(3)},
+                                            **{f"EffectArg_{i}": 0 for i in range(3)},
+                                            **{f"EffectPointsMin_{i}": 0 for i in range(3)})],
+    ("Achievement", "enUS"): [
+        {"ID": 49, "Title_lang": "Alterac Valley victories", "Description_lang": "", "Reward_lang": "", "Faction": -1,
+         "Category": 153, "Points": 0, "IconFileID": 1},
+        {"ID": 701, "Title_lang": "For the Alliance", "Description_lang": "", "Reward_lang": "", "Faction": 1,
+         "Category": 153, "Points": 10, "IconFileID": 1},
+        {"ID": 700, "Title_lang": "For the Horde", "Description_lang": "", "Reward_lang": "", "Faction": 0,
+         "Category": 153, "Points": 10, "IconFileID": 1}],
+    ("Achievement", "koKR"): [
+        {"ID": 49, "Title_lang": "알터랙 계곡 승리", "Description_lang": "승리", "Reward_lang": "", "Faction": -1,
+         "Category": 153, "Points": 0, "IconFileID": 1},
+        {"ID": 701, "Title_lang": "얼라이언스를 위하여", "Description_lang": "", "Reward_lang": "", "Faction": 1,
+         "Category": 153, "Points": 10, "IconFileID": 1},
+        {"ID": 700, "Title_lang": "호드를 위하여", "Description_lang": "", "Reward_lang": "", "Faction": 0,
+         "Category": 153, "Points": 10, "IconFileID": 1}],
+    ("Achievement_Category", "enUS"): [{"ID": 153, "Name_lang": "Battlegrounds", "Parent": 21}],
+    ("Achievement_Category", "koKR"): [{"ID": 153, "Name_lang": "전장", "Parent": 21}],
+    ("Faction", "enUS"): [
+        {"ID": 469, "Name_lang": "Alliance", "Description_lang": "", "ReputationIndex": -1, "ParentFactionID": 0},
+        {"ID": 67, "Name_lang": "Horde", "Description_lang": "", "ReputationIndex": -1, "ParentFactionID": 0},
+        {"ID": 72, "Name_lang": "Stormwind", "Description_lang": "", "ReputationIndex": 1, "ParentFactionID": 469},
+        {"ID": 76, "Name_lang": "Orgrimmar", "Description_lang": "", "ReputationIndex": 14, "ParentFactionID": 67}],
+    ("Faction", "koKR"): [
+        {"ID": 469, "Name_lang": "얼라이언스", "Description_lang": "", "ReputationIndex": -1, "ParentFactionID": 0},
+        {"ID": 67, "Name_lang": "호드", "Description_lang": "", "ReputationIndex": -1, "ParentFactionID": 0},
+        {"ID": 72, "Name_lang": "스톰윈드", "Description_lang": "인간의 도시", "ReputationIndex": 1, "ParentFactionID": 469},
+        {"ID": 76, "Name_lang": "오그리마", "Description_lang": "호드의 수도", "ReputationIndex": 14, "ParentFactionID": 67}],
+    ("FactionTemplate", "enUS"): [{"ID": 1, "Faction": 1, "FactionGroup": 3, "FriendGroup": 2, "EnemyGroup": 12},
+                                  {"ID": 2, "Faction": 2, "FactionGroup": 5, "FriendGroup": 4, "EnemyGroup": 10},
+                                  {"ID": 4, "Faction": 4, "FactionGroup": 3, "FriendGroup": 2, "EnemyGroup": 12},
+                                  {"ID": 3629, "Faction": 9, "FactionGroup": 3, "FriendGroup": 2, "EnemyGroup": 12},
+                                  {"ID": 3628, "Faction": 9, "FactionGroup": 5, "FriendGroup": 4, "EnemyGroup": 10}],
+    ("ChrRaces", "enUS"): [
+        {"ID": 1, "ClientFileString": "Human", "Name_lang": "Human", "LoreDescription_lang": "", "FactionID": 1, "PlayableRaceBit": 0},
+        {"ID": 2, "ClientFileString": "Orc", "Name_lang": "Orc", "LoreDescription_lang": "", "FactionID": 2, "PlayableRaceBit": 1},
+        {"ID": 4, "ClientFileString": "NightElf", "Name_lang": "Night Elf", "LoreDescription_lang": "", "FactionID": 4, "PlayableRaceBit": 3},
+        {"ID": 10, "ClientFileString": "BloodElf", "Name_lang": "Blood Elf", "LoreDescription_lang": "", "FactionID": 2, "PlayableRaceBit": 9},
+        {"ID": 95, "ClientFileString": "Skyborne", "Name_lang": "High Order Skyborne", "LoreDescription_lang": "", "FactionID": 3629, "PlayableRaceBit": 32},
+        {"ID": 96, "ClientFileString": "Skyborne", "Name_lang": "Windshaper Skyborne", "LoreDescription_lang": "", "FactionID": 3628, "PlayableRaceBit": 33}],
+    ("ChrRaces", "koKR"): [
+        {"ID": 1, "ClientFileString": "Human", "Name_lang": "인간", "LoreDescription_lang": "인간 설명", "FactionID": 1, "PlayableRaceBit": 0},
+        {"ID": 2, "ClientFileString": "Orc", "Name_lang": "오크", "LoreDescription_lang": "", "FactionID": 2, "PlayableRaceBit": 1},
+        {"ID": 4, "ClientFileString": "NightElf", "Name_lang": "나이트 엘프", "LoreDescription_lang": "", "FactionID": 4, "PlayableRaceBit": 3},
+        {"ID": 10, "ClientFileString": "BloodElf", "Name_lang": "블러드 엘프", "LoreDescription_lang": "", "FactionID": 2, "PlayableRaceBit": 9},
+        {"ID": 95, "ClientFileString": "Skyborne", "Name_lang": "고등 마법원 스카이본", "LoreDescription_lang": "", "FactionID": 3629, "PlayableRaceBit": 32},
+        {"ID": 96, "ClientFileString": "Skyborne", "Name_lang": "바람결 스카이본", "LoreDescription_lang": "", "FactionID": 3628, "PlayableRaceBit": 33}],
+    ("ChrClasses", "enUS"): [{"ID": 1, "Name_lang": "Warrior", "Filename": "WARRIOR", "Description_lang": "", "IconFileDataID": 1},
+                             {"ID": 8, "Name_lang": "Mage", "Filename": "MAGE", "Description_lang": "", "IconFileDataID": 1}],
+    ("ChrClasses", "koKR"): [{"ID": 1, "Name_lang": "전사", "Filename": "WARRIOR", "Description_lang": "", "IconFileDataID": 1},
+                             {"ID": 8, "Name_lang": "마법사", "Filename": "MAGE", "Description_lang": "", "IconFileDataID": 1}],
+    ("LFGDungeons", "enUS"): [{"ID": 5, "Name_lang": "Deadmines", "Description_lang": "", "TypeID": 0, "Faction": -1, "MapID": 0, "ExpansionLevel": 0},
+                              {"ID": 11, "Name_lang": "The Stockade", "Description_lang": "", "TypeID": 0, "Faction": 1, "MapID": 0, "ExpansionLevel": 0}],
+    ("LFGDungeons", "koKR"): [{"ID": 5, "Name_lang": "죽음의 폐광", "Description_lang": "", "TypeID": 0, "Faction": -1, "MapID": 0, "ExpansionLevel": 0},
+                              {"ID": 11, "Name_lang": "스톰윈드 지하감옥", "Description_lang": "", "TypeID": 0, "Faction": 1, "MapID": 0, "ExpansionLevel": 0}],
+    ("DungeonEncounter", "enUS"): [{"ID": 2741, "Name_lang": "Rhahk'Zor", "MapID": 36, "OrderIndex": 0}],
+    ("DungeonEncounter", "koKR"): [{"ID": 2741, "Name_lang": "라크조르", "MapID": 36, "OrderIndex": 0}],
+    ("Map", "enUS"): [{"ID": 36, "MapName_lang": "Deadmines", "InstanceType": 1, "MaxPlayers": 10, "AreaTableID": 1581}],
+    ("Map", "koKR"): [{"ID": 36, "MapName_lang": "죽음의 폐광", "InstanceType": 1, "MaxPlayers": 10, "AreaTableID": 1581}],
+    ("AreaTable", "enUS"): [{"ID": 12, "AreaName_lang": "Elwynn Forest", "ContinentID": 0, "ParentAreaID": 0, "ExplorationLevel": 1}],
+    ("AreaTable", "koKR"): [{"ID": 12, "AreaName_lang": "엘윈 숲", "ContinentID": 0, "ParentAreaID": 0, "ExplorationLevel": 1}],
+    ("UiMap", "enUS"): [{"ID": 1429, "Name_lang": "Elwynn Forest", "ParentUiMapID": 1415, "Type": 3}],
+    ("UiMap", "koKR"): [{"ID": 1429, "Name_lang": "엘윈 숲", "ParentUiMapID": 1415, "Type": 3}],
+    ("ItemSparse", "enUS"): [
+        {"ID": 2589, "Display_lang": "Linen Cloth", "Description_lang": "", "OverallQualityID": 1, "ItemLevel": 5,
+         "RequiredLevel": 0, "RequiredSkill": 0, "RequiredSkillRank": 0, "ExpansionID": 0, "AllowableClass": -1},
+        {"ID": 1251, "Display_lang": "Linen Bandage", "Description_lang": "", "OverallQualityID": 1, "ItemLevel": 5,
+         "RequiredLevel": 0, "RequiredSkill": 129, "RequiredSkillRank": 1, "ExpansionID": 0, "AllowableClass": -1},
+        {"ID": 6454, "Display_lang": "Manual: Silk Bandage", "Description_lang": "", "OverallQualityID": 1, "ItemLevel": 20,
+         "RequiredLevel": 0, "RequiredSkill": 129, "RequiredSkillRank": 80, "ExpansionID": 0, "AllowableClass": -1},
+        {"ID": 7777, "Display_lang": "Deprecated Old Belt", "Description_lang": "", "OverallQualityID": 0, "ItemLevel": 1,
+         "RequiredLevel": 0, "RequiredSkill": 0, "RequiredSkillRank": 0, "ExpansionID": 0, "AllowableClass": -1},
+        {"ID": 8888, "Display_lang": "Odd Thing", "Description_lang": "", "OverallQualityID": 2, "ItemLevel": 1,
+         "RequiredLevel": 0, "RequiredSkill": 0, "RequiredSkillRank": 0, "ExpansionID": -3, "AllowableClass": -1}],
+    ("ItemSparse", "koKR"): [
+        {"ID": 2589, "Display_lang": "리넨 옷감(wago)", "Description_lang": "", "OverallQualityID": 1, "ItemLevel": 5,
+         "RequiredLevel": 0, "RequiredSkill": 0, "RequiredSkillRank": 0, "ExpansionID": 0, "AllowableClass": -1},
+        {"ID": 1251, "Display_lang": "리넨 붕대", "Description_lang": "", "OverallQualityID": 1, "ItemLevel": 5,
+         "RequiredLevel": 0, "RequiredSkill": 129, "RequiredSkillRank": 1, "ExpansionID": 0, "AllowableClass": -1},
+        {"ID": 6454, "Display_lang": "Manual: Silk Bandage", "Description_lang": "", "OverallQualityID": 1, "ItemLevel": 20,
+         "RequiredLevel": 0, "RequiredSkill": 129, "RequiredSkillRank": 80, "ExpansionID": 0, "AllowableClass": -1}],
+    ("Item", "enUS"): [{"ID": 2589, "IconFileDataID": 132889, "ClassID": 7, "SubclassID": 5},
+                       {"ID": 1251, "IconFileDataID": 133688, "ClassID": 0, "SubclassID": 7},
+                       {"ID": 3825, "IconFileDataID": 134800, "ClassID": 0, "SubclassID": 2}],
+}
+
+
+def csv_bytes(table: str, locale: str) -> bytes:
+    cols = list(WT.REQ[table])
+    rows = SAMPLE.get((table, locale), [])
+    for r in rows:
+        for k in r:
+            if k not in cols:
+                cols.append(k)
+    buf = io.StringIO()
+    w = csv.DictWriter(buf, fieldnames=cols, lineterminator="\n")
+    w.writeheader()
+    for r in rows:
+        w.writerow({c: r.get(c, 0) for c in cols})
+    return buf.getvalue().encode("utf-8")
+
+
+def fake_wago(calls):
+    def fetch(url):
+        calls.append(url)
+        m = re.match(r"https://wago\.tools/db2/(\w+)/csv\?build=([\d.]+)(?:&locale=(\w+))?$", url)
+        assert m, url
+        return csv_bytes(m.group(1), m.group(3) or "enUS")
+    return fetch
+
+
+def make_wago_db(tmp: Path) -> Path:
+    """QuestieDB 표본 + wago 표본으로 완성된 SQLite 를 만든다(test_local_mcp 에서도 씀)."""
+    lock = tmp / "SOURCES.lock.json"
+    B.write_json(lock, TB.make_lock())
+    raw, db, dev = tmp / "raw", tmp / "local.sqlite", tmp / "dev"
+    B.cmd_build(False, "sqlite", raw, db, dev, lock, log=lambda *a: None, fetch=TB.fake_fetch([]))
+    B.cmd_build(False, None, raw, db, dev, lock, log=lambda *a: None, fetch=TB.fake_fetch([]), wago=True,
+                wago_fetch=fake_wago([]))
+    return db
+
+
+class TestFetch(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp(prefix="wowf_wago_"))
+
+    def tearDown(self):
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def test_url_csv_only(self):
+        self.assertEqual(W.url_for("SpellName", "koKR"),
+                         "https://wago.tools/db2/SpellName/csv?build=1.60.1.71139&locale=koKR")
+        self.assertEqual(W.url_for("Item", "enUS"), "https://wago.tools/db2/Item/csv?build=1.60.1.71139")
+        self.assertEqual(W.USER_AGENT, "wowf-db/1.0 (personal use)")
+        self.assertGreaterEqual(W.MIN_INTERVAL, 1.2)
+
+    def test_once_per_table_locale_and_cache(self):
+        calls = []
+        res = W.fetch_tables({"build": W.WAGO_BUILD}, self.dir, fetch=fake_wago(calls), log=lambda *a: None)
+        n = sum(len(l) for _, l in W.WAGO_TABLES)
+        self.assertEqual(len(calls), n)
+        self.assertEqual(len(set(calls)), n)                      # 테이블·로케일당 1회
+        self.assertTrue(all("/csv?" in u for u in calls))
+        self.assertEqual(len(res["lock"]["files"]), n)
+        calls2 = []
+        res2 = W.fetch_tables(res["lock"], self.dir, fetch=fake_wago(calls2), log=lambda *a: None)
+        self.assertEqual(calls2, [])                               # 캐시 재사용
+        self.assertEqual(res2["stats"]["cached"], n)
+
+    def test_sha_mismatch_fails(self):
+        res = W.fetch_tables({"build": W.WAGO_BUILD}, self.dir, fetch=fake_wago([]), log=lambda *a: None)
+        lock = res["lock"]
+        lock["files"][0]["sha256"] = "0" * 64
+        with self.assertRaises(W.WagoError):
+            W.fetch_tables(lock, self.dir, fetch=fake_wago([]), log=lambda *a: None)
+        W.cache_path(self.dir, lock["files"][0]["table"], lock["files"][0]["locale"]).unlink()
+        with self.assertRaises(W.WagoError):                        # 다시 받아도 잠금과 다르면 실패
+            W.fetch_tables(lock, self.dir, fetch=fake_wago([]), log=lambda *a: None)
+
+    def test_fetcher_interval_and_headers(self):
+        slept, now = [], [100.0]
+
+        class Resp:
+            headers = {"Content-Type": "text/csv; charset=UTF-8"}
+
+            def read(self):
+                return b"ID\n1\n"
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        seen = []
+
+        def fake_open(req, timeout):
+            seen.append(req.get_header("User-agent"))
+            return Resp()
+
+        f = W.Fetcher(sleep=lambda s: slept.append(s), clock=lambda: now[0])
+        with mock.patch("urllib.request.urlopen", fake_open):
+            f("https://wago.tools/db2/A/csv?build=1")
+            now[0] += 0.2
+            f("https://wago.tools/db2/B/csv?build=1")
+        self.assertEqual(seen, [W.USER_AGENT, W.USER_AGENT])
+        self.assertEqual(len(slept), 1)
+        self.assertAlmostEqual(slept[0], W.MIN_INTERVAL - 0.2, places=5)
+
+    def test_non_csv_rejected(self):
+        class Resp:
+            headers = {"Content-Type": "application/json"}
+
+            def read(self):
+                return b'{"errors":"Table not found."}'
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        with mock.patch("urllib.request.urlopen", lambda req, timeout: Resp()):
+            with self.assertRaises(W.WagoError):
+                W.Fetcher(sleep=lambda s: None)("https://wago.tools/db2/X/csv?build=1")
+
+
+class TestTransformWago(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = Path(tempfile.mkdtemp(prefix="wowf_wago_t_"))
+        W.fetch_tables({"build": W.WAGO_BUILD}, cls.dir, fetch=fake_wago([]), log=lambda *a: None)
+        cls.res = WT.transform(cls.dir)
+        cls.t = cls.res["tables"]
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def by(self, table, key="id"):
+        return {r[key]: r for r in self.t[table]}
+
+    def test_filters(self):
+        f = self.res["report"]["filtered"]
+        self.assertNotIn(999, self.by("spells"))                    # (TEST)
+        self.assertEqual(f["ability_no_spell_name"], 1)             # 55555
+        self.assertEqual(f["item_negative_expansion"], 1)           # 8888
+        self.assertEqual(f["skill_line_test"], 1)
+        self.assertNotIn(7777, self.by("items_wago"))               # Deprecated
+        self.assertGreaterEqual(f["old_test_name"], 3)
+
+    def test_spells_and_abilities(self):
+        s = self.by("spells")[116]
+        self.assertEqual((s["name_ko"], s["rank_ko"], s["icon_file_id"], s["base_level"]), ("얼음 화살", "1 레벨", 135846, 4))
+        self.assertEqual(s["description_ko"], "$s1의 냉기 피해")         # 변수 미해석 원문
+        self.assertIsNone(self.by("spells")[7928]["name_ko"])       # koKR 가 영어 그대로 → NULL
+        ab = {a["spell_id"]: a for a in self.t["abilities"]}
+        self.assertEqual((ab[205]["class_mask"], ab[205]["race_mask"], ab[205]["learn_level"]), (128, None, 8))
+        self.assertEqual(ab[20580]["race_mask"], 8)
+        self.assertNotIn(3275, ab)                                    # 제작법은 recipes 로
+
+    def test_recipes(self):
+        rc = {r["spell_id"]: r for r in self.t["recipes"]}
+        self.assertEqual(rc[3275]["product_item_id"], 1251)
+        self.assertEqual(json.loads(rc[3275]["reagents"]), [[2589, 1]])
+        self.assertEqual(json.loads(rc[7928]["taught_by_items"]), [6454])
+        self.assertEqual(rc[7928]["learn_skill_rank"], 80)           # 도안의 RequiredSkillRank
+        self.assertEqual(rc[7928]["min_skill_line_rank"], 1)
+
+    def test_other_tables(self):
+        self.assertEqual(self.by("talents")[37]["name_ko"], "얼음 화살 연마")
+        self.assertEqual(self.by("enchants")[1]["source_spells"], "[2605]")
+        self.assertEqual(self.by("achievements")[701]["faction"], "Alliance")
+        self.assertEqual(self.by("factions")[72]["side"], "Alliance")
+        self.assertEqual(self.by("factions")[76]["side"], "Horde")
+        rc = self.by("races")
+        self.assertEqual((rc[95]["race_mask"], rc[95]["faction"], rc[95]["forever_playable"]), (1 << 32, "Alliance", 1))
+        self.assertEqual((rc[96]["race_mask"], rc[96]["faction"]), (1 << 33, "Horde"))
+        self.assertEqual(rc[10]["forever_playable"], 0)
+        self.assertEqual(self.by("classes")[8]["class_mask"], 128)
+        d = self.by("dungeons")[5]
+        self.assertEqual((d["map_id"], d["map_ko"]), (36, "죽음의 폐광"))   # MapID 0 → 영어 이름으로 Map 연결
+        self.assertIsNone(d["level_min"])
+        self.assertEqual(json.loads(d["encounters"])[0]["name_ko"], "라크조르")
+
+    def test_race_mask64(self):
+        self.assertEqual(WT.race_mask64("-1", "0"), 0)
+        self.assertEqual(WT.race_mask64("8", "0"), 8)
+        self.assertEqual(WT.race_mask64("0", "1"), 1 << 32)
+        self.assertLess(WT.race_mask64("0", "-1"), 0)                # 2^63 이상은 부호 있는 64비트로
+
+    def test_missing_column_fails(self):
+        p = W.cache_path(self.dir, "Talent", "enUS")
+        old = p.read_bytes()
+        try:
+            p.write_bytes(old.replace(b"TabID", b"TabXX", 1))
+            with self.assertRaises(W.WagoError):
+                WT.transform(self.dir)
+        finally:
+            p.write_bytes(old)
+
+
+class TestMergeAndAddon(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = Path(tempfile.mkdtemp(prefix="wowf_wago_m_"))
+        cls.db = make_wago_db(cls.dir)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def test_items_merge_preserves_questie(self):
+        con = sqlite3.connect(self.db)
+        r = con.execute("SELECT name_ko, quality, icon_file_id, item_level FROM items WHERE id=2589").fetchone()
+        self.assertEqual(r, ("리넨 옷감", 1, 132889, 5))              # QuestieDB 한국어 이름 보존, 빈 칸만 채움
+        self.assertEqual(con.execute("SELECT name_ko, quality FROM items WHERE id=1251").fetchone(), ("리넨 붕대", 1))
+        self.assertEqual(con.execute("SELECT icon_file_id FROM items WHERE id=3825").fetchone()[0], 134800)
+        src = con.execute("SELECT source, license FROM sources WHERE entity_kind='item' AND entity_id=2589").fetchone()
+        self.assertIn("wago:ItemSparse@71139", src[0])
+        self.assertIn("QuestieDB", src[0])
+        meta = dict(con.execute("SELECT key, value FROM meta"))
+        self.assertEqual(meta["wago_build"], "1.60.1.71139")
+        self.assertIn("source_sha", meta)
+        con.close()
+
+    def test_addon_and_licenses(self):
+        d = self.dir / "dev" / "WowfAskData"
+        lic = (d / "Licenses" / "Blizzard-WagoDB2.txt").read_text(encoding="utf-8")
+        self.assertIn("Blizzard Entertainment 게임 데이터. wago.tools DB2 공개 내보내기(빌드 1.60.1.71139", lic)
+        self.assertIn("오픈소스 라이선스를 주장하지 않으며 권리는 각 권리자에게 있다. 개인 사용 목적.", lic)
+        third = (d / "Licenses" / "THIRD_PARTY.txt").read_text(encoding="utf-8")
+        self.assertIn("wago.tools DB2 공개 CSV", third)
+        self.assertIn("wago.tools DB2", (d / "Licenses" / "CHANGES.txt").read_text(encoding="utf-8"))
+        parsed = {}
+        for f in d.glob("Data_*.lua"):
+            text = f.read_text(encoding="utf-8")
+            if f.name == "Data_meta.lua":
+                self.assertIn('wago_build="1.60.1.71139"', text)
+                continue
+            self.assertIn("wago.tools", text)                         # 머리말 출처2
+            k, v = TB.parse_addon_file(text)
+            parsed[k] = v
+        self.assertEqual(parsed["s1"]["116"], ["얼음 화살", 135846, "1 레벨", 4])
+        self.assertIn("11070", parsed["s1"])                          # 특성 주문
+        self.assertEqual(parsed["i1"]["2589"], ["리넨 옷감", 1, 132889])
+        self.assertIn("Data.lua", (d / "WowfAskData.toc").read_text(encoding="utf-8"))
+        self.assertIn('"^([qnois])%d+$"', (d / "Data.lua").read_text(encoding="utf-8"))
+
+    def test_questie_rebuild_reapplies_wago_offline(self):
+        lock = self.dir / "SOURCES.lock.json"
+        calls = []
+        out = B.cmd_build(False, "sqlite", self.dir / "raw", self.db, self.dir / "dev", lock, log=lambda *a: None,
+                          fetch=TB.fake_fetch([]), wago_fetch=fake_wago(calls))
+        self.assertEqual(calls, [])
+        self.assertEqual(out["wago"]["fetch"]["requested"], 0)
+        con = sqlite3.connect(self.db)
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM spells").fetchone()[0], 9)
+        con.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

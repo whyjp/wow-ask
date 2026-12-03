@@ -1,0 +1,491 @@
+{
+  "schema": 1,
+  "note": "build.py --update 로만 갱신한다. 빌드는 아래 sha 의 파일만 받는다.",
+  "sources": [
+    {
+      "repo": "Questie/QuestieDB",
+      "ref": "HEAD",
+      "sha": "08d2eaa6f4bc3db7cd5577dc3ecef91d5a4ecc29",
+      "commit_date": "2026-12-02T07:58:09Z",
+      "role": "data",
+      "files": [
+        {
+          "path": "LICENSE.md",
+          "blob_sha": "8464e61259ccfbcff721b3a1d1c6727cffc26849",
+          "size": 2598
+        },
+        {
+          "path": "gpl-3.0.md",
+          "blob_sha": "496acdb2ae812f69b9ef60a610f505fbab35aca0",
+          "size": 34893
+        },
+        {
+          "path": "PROVENANCE.md",
+          "blob_sha": "93d1c806f138a2bac93e7eeb2b27ee72a5f04652",
+          "size": 4198
+        },
+        {
+          "path": "data/Forever/foreverQuestDB.lua",
+          "blob_sha": "f4ea75ca02efc2333fd02dd955f42b68f4ffb14a",
+          "size": 1057551
+        },
+        {
+          "path": "data/Forever/foreverNpcDB.lua",
+          "blob_sha": "7940d463751b2e0ecffed4f63a7f75c807140e1e",
+          "size": 2033176
+        },
+        {
+          "path": "data/Forever/foreverItemDB.lua",
+          "blob_sha": "8cacee3220dd7c370513ba80fed31801a5b44e41",
+          "size": 2181706
+        },
+        {
+          "path": "data/Forever/foreverObjectDB.lua",
+          "blob_sha": "8d57a7f1d10949d5e154e19622426855cc7aec2a",
+          "size": 1011387
+        },
+        {
+          "path": "data/Forever/conversion.json",
+          "blob_sha": "d4ada64003ffbcda61620f604cbe13424595a358",
+          "size": 56775
+        },
+        {
+          "path": "l10n/Forever/lookupQuests/koKR.lua",
+          "blob_sha": "8bfad8ffeda4bbcef6469ed13c0bc7d8734435f7",
+          "size": 693782
+        },
+        {
+          "path": "l10n/Forever/lookupNpcs/koKR.lua",
+          "blob_sha": "152c1e244081c0af1d5d5bacf9207687ea72d919",
+          "size": 407661
+        },
+        {
+          "path": "l10n/Forever/lookupItems/koKR.lua",
+          "blob_sha": "5fd184e8350d0940aa61bd1a1dabdcd3204c4295",
+          "size": 851390
+        },
+        {
+          "path": "l10n/Forever/lookupObjects/koKR.lua",
+          "blob_sha": "3c4069197ccabb40a92f0945165f85f7f9910d7d",
+          "size": 47379
+        },
+        {
+          "path": "l10n/Forever/lookupOverrides.lua",
+          "blob_sha": "1321ad35e89f07d26a0624dea6d016c7e11e1910",
+          "size": 1298
+        },
+        {
+          "path": "src/meta/questMeta.lua",
+          "blob_sha": "15cfa9cdb5167de9a16bcb47b43feec93dec5106",
+          "size": 6982
+        },
+        {
+          "path": "src/meta/npcMeta.lua",
+          "blob_sha": "4132d22ddf589e38396e372334be6a944a6c1d2d",
+          "size": 3656
+        },
+        {
+          "path": "src/meta/itemMeta.lua",
+          "blob_sha": "3ff1bb2598ca1e085aaee470e37e368e8792a5db",
+          "size": 3407
+        },
+        {
+          "path": "src/meta/objectMeta.lua",
+          "blob_sha": "0363f8f31a39f72f977325bd9ccdabc7624a3240",
+          "size": 2399
+        },
+        {
+          "path": "support/Forever/Zones/areaIdToUiMapId.lua",
+          "blob_sha": "9e782fee2816cd9f7979e3f260f629a4d068c0ee",
+          "size": 59485
+        }
+      ],
+      "acquired": "2026-12-02"
+    },
+    {
+      "repo": "Questie/Questie",
+      "ref": "HEAD",
+      "sha": "70646dc5e41be1fb594b686c2abd49333b77cb3a",
+      "commit_date": "2026-12-02T11:49:08Z",
+      "role": "license-reference",
+      "files": [
+        {
+          "path": "LICENSE.md",
+          "blob_sha": "806aefde22c4419000b07a9ea22455988865a7cc",
+          "size": 2317
+        }
+      ],
+      "acquired": "2026-12-02"
+    }
+  ],
+  "wago": {
+    "build": "1.60.1.71139",
+    "product": "wowf",
+    "used": true,
+    "files": [
+      {
+        "table": "SpellName",
+        "locale": "koKR",
+        "url": "https://wago.tools/db2/SpellName/csv?build=1.60.1.71139&locale=koKR",
+        "sha256": "ba8095a0cb7598b8f9c45c91a728b7cf717c68f85be6934eab8730b2b654993b",
+        "size": 929616,
+        "lines": 32511
+      },
+      {
+        "table": "SpellName",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/SpellName/csv?build=1.60.1.71139",
+        "sha256": "02128e7f52b8741d2bd144f273cad5e29da384636096087f567db8734a939934",
+        "size": 851618,
+        "lines": 32511
+      },
+      {
+        "table": "Spell",
+        "locale": "koKR",
+        "url": "https://wago.tools/db2/Spell/csv?build=1.60.1.71139&locale=koKR",
+        "sha256": "435a2040e81fcae4e18abafb792dbc18cf3bcef9f19f9804a4c265fc7acdb930",
+        "size": 2653918,
+        "lines": 38891
+      },
+      {
+        "table": "SpellMisc",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/SpellMisc/csv?build=1.60.1.71139",
+        "sha256": "f57f7cd3c95d829ae90fe450b8068545beece192a112693da4ce81ee29034690",
+        "size": 3086607,
+        "lines": 32489
+      },
+      {
+        "table": "SpellLevels",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/SpellLevels/csv?build=1.60.1.71139",
+        "sha256": "f7a4ee0244a9363e15a2aec0cc69525d7b1e75e11518df920608b285eedd4fc8",
+        "size": 316187,
+        "lines": 13085
+      },
+      {
+        "table": "SkillLine",
+        "locale": "koKR",
+        "url": "https://wago.tools/db2/SkillLine/csv?build=1.60.1.71139&locale=koKR",
+        "sha256": "24fbf5b9fc919eeb06efa3c4768906664d57e0063531be248b97e3b8bb4138f5",
+        "size": 15729,
+        "lines": 154
+      },
+      {
+        "table": "SkillLine",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/SkillLine/csv?build=1.60.1.71139",
+        "sha256": "f3867d43ab42d1f5278e6e5028d0151bc06e4ef8e5cbd790a20df6ee57aa654d",
+        "size": 14266,
+        "lines": 154
+      },
+      {
+        "table": "SkillLineAbility",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/SkillLineAbility/csv?build=1.60.1.71139",
+        "sha256": "ecdc96fca011a72281802b0a10e6e36dbcc9c072c2dfae93b5ceaa9f31aa74e7",
+        "size": 407585,
+        "lines": 7854
+      },
+      {
+        "table": "SkillRaceClassInfo",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/SkillRaceClassInfo/csv?build=1.60.1.71139",
+        "sha256": "18ea77eac96dcc3a0a7b4935670d25725b7a613476190b99ccb26c3015ffb33f",
+        "size": 5246,
+        "lines": 186
+      },
+      {
+        "table": "Talent",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/Talent/csv?build=1.60.1.71139",
+        "sha256": "ef5518c5a3aaa7458e074a7e41e87837f8a1c74da00938244019e2e8c0428b4a",
+        "size": 31447,
+        "lines": 432
+      },
+      {
+        "table": "TalentTab",
+        "locale": "koKR",
+        "url": "https://wago.tools/db2/TalentTab/csv?build=1.60.1.71139&locale=koKR",
+        "sha256": "8e7a3fb74c36d99b24f8e6a5adfe0ded777c6c6f4b31c35349f121e5bdced46e",
+        "size": 1483,
+        "lines": 27
+      },
+      {
+        "table": "TalentTab",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/TalentTab/csv?build=1.60.1.71139",
+        "sha256": "9539a388c0e697381f7574247488da528f2647099db4c39096bdb2a8695139b9",
+        "size": 1555,
+        "lines": 27
+      },
+      {
+        "table": "ChrSpecialization",
+        "locale": "koKR",
+        "url": "https://wago.tools/db2/ChrSpecialization/csv?build=1.60.1.71139&locale=koKR",
+        "sha256": "5894fe4c0efc0ba178170211af07cbdae22e438e4779215415a1441f4e8eb3cc",
+        "size": 699,
+        "lines": 10
+      },
+      {
+        "table": "TraitNode",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/TraitNode/csv?build=1.60.1.71139",
+        "sha256": "f7f37eead7e7641cdbecdb1c548276ae1e5c1776eb5ad0539b88770a78979d44",
+        "size": 15742,
+        "lines": 559
+      },
+      {
+        "table": "TraitDefinition",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/TraitDefinition/csv?build=1.60.1.71139",
+        "sha256": "4c29bf0710067d94d87051dfa216ac1dbc96b7651043ce171d787012d92daea7",
+        "size": 15176,
+        "lines": 665
+      },
+      {
+        "table": "SpellReagents",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/SpellReagents/csv?build=1.60.1.71139",
+        "sha256": "be6e987755f7097348eb072073ae3175b3d56016f43f90615a081d33d6affff6",
+        "size": 291447,
+        "lines": 3319
+      },
+      {
+        "table": "SpellEffect",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/SpellEffect/csv?build=1.60.1.71139",
+        "sha256": "970158fb0ea34695b1d59837a8a612d72b76592f941324372095e1566ea461f2",
+        "size": 3928646,
+        "lines": 43551
+      },
+      {
+        "table": "ItemEffect",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/ItemEffect/csv?build=1.60.1.71139",
+        "sha256": "91cb8d9389de3088660965501c1ca720050abd48655e3369efb55565dcee5b99",
+        "size": 412728,
+        "lines": 12696
+      },
+      {
+        "table": "ItemXItemEffect",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/ItemXItemEffect/csv?build=1.60.1.71139",
+        "sha256": "34545365043a710f0fc9a312fc547dec0162ac5b9ee97d5c58be1ff918bb7fd8",
+        "size": 254349,
+        "lines": 12682
+      },
+      {
+        "table": "SpellItemEnchantment",
+        "locale": "koKR",
+        "url": "https://wago.tools/db2/SpellItemEnchantment/csv?build=1.60.1.71139&locale=koKR",
+        "sha256": "57e2a056b32d779a3ecf276b2c902ed059531bd8173f125cb8658e56d5d4320e",
+        "size": 210448,
+        "lines": 2221
+      },
+      {
+        "table": "SpellItemEnchantment",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/SpellItemEnchantment/csv?build=1.60.1.71139",
+        "sha256": "730a40dfa21572097b8baae708dd3d2213b1ca0a0fbfaacdc31f7a945cea6ca9",
+        "size": 206006,
+        "lines": 2220
+      },
+      {
+        "table": "Achievement",
+        "locale": "koKR",
+        "url": "https://wago.tools/db2/Achievement/csv?build=1.60.1.71139&locale=koKR",
+        "sha256": "3e30d70c40baf96edd788f3e95319b2a2307f674708dbae1e911d25ecdc79785",
+        "size": 64240,
+        "lines": 493
+      },
+      {
+        "table": "Achievement",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/Achievement/csv?build=1.60.1.71139",
+        "sha256": "e09cd2f75442aff9780bfb4d2554f5024a50991af47528de5be08509083ffb15",
+        "size": 62820,
+        "lines": 493
+      },
+      {
+        "table": "Achievement_Category",
+        "locale": "koKR",
+        "url": "https://wago.tools/db2/Achievement_Category/csv?build=1.60.1.71139&locale=koKR",
+        "sha256": "588e2b8b9be505313d88dbbb486eaf06828555e982e70d78e02936308f12f666",
+        "size": 1318,
+        "lines": 56
+      },
+      {
+        "table": "Achievement_Category",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/Achievement_Category/csv?build=1.60.1.71139",
+        "sha256": "b0499710a4e9d2e2cacff416ccc1f3eebb04aaef58774b813c0b03993ddd7836",
+        "size": 1270,
+        "lines": 56
+      },
+      {
+        "table": "Faction",
+        "locale": "koKR",
+        "url": "https://wago.tools/db2/Faction/csv?build=1.60.1.71139&locale=koKR",
+        "sha256": "ce4237491f000d4b4e7036ac95e0499694ee0fc3a86720d589aa347fc14273b2",
+        "size": 38271,
+        "lines": 253
+      },
+      {
+        "table": "Faction",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/Faction/csv?build=1.60.1.71139",
+        "sha256": "8d83f21f58cd2835a49085d58fab481305220d1d26c5e99d148583a48a137d6c",
+        "size": 34942,
+        "lines": 253
+      },
+      {
+        "table": "FactionTemplate",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/FactionTemplate/csv?build=1.60.1.71139",
+        "sha256": "edeb93c741ec2f9796b513c91da9c5ac7f7db139e27e3d1c60a5ef1b215cbdba",
+        "size": 23392,
+        "lines": 454
+      },
+      {
+        "table": "ChrRaces",
+        "locale": "koKR",
+        "url": "https://wago.tools/db2/ChrRaces/csv?build=1.60.1.71139&locale=koKR",
+        "sha256": "1f6849506e5a09091cf6c0dd90fdd386f9aa296f5b492b892909a84f34e506ab",
+        "size": 21104,
+        "lines": 58
+      },
+      {
+        "table": "ChrRaces",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/ChrRaces/csv?build=1.60.1.71139",
+        "sha256": "8d61c45ec7d23535c3916642ae4b3a8341e38ac0cdca817144536b954488bd23",
+        "size": 18653,
+        "lines": 58
+      },
+      {
+        "table": "ChrClasses",
+        "locale": "koKR",
+        "url": "https://wago.tools/db2/ChrClasses/csv?build=1.60.1.71139&locale=koKR",
+        "sha256": "661bb453804719a99da48476354fd3bac9c6e68ac30df8d4e6a5939901a89796",
+        "size": 6114,
+        "lines": 9
+      },
+      {
+        "table": "ChrClasses",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/ChrClasses/csv?build=1.60.1.71139",
+        "sha256": "e08c2f00e1652ff6857734915d649a80d8a2a86419986f59dbe82ba3a6975597",
+        "size": 5164,
+        "lines": 9
+      },
+      {
+        "table": "LFGDungeons",
+        "locale": "koKR",
+        "url": "https://wago.tools/db2/LFGDungeons/csv?build=1.60.1.71139&locale=koKR",
+        "sha256": "817060303eb1afb8deda2405f81649a79253a8567f77e7cbb8f20ea489466c2f",
+        "size": 7484,
+        "lines": 76
+      },
+      {
+        "table": "LFGDungeons",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/LFGDungeons/csv?build=1.60.1.71139",
+        "sha256": "5e41c3350d315d90059d99fac3b109c7fdde5c912dce2c5580b45d47eabb4611",
+        "size": 7190,
+        "lines": 76
+      },
+      {
+        "table": "DungeonEncounter",
+        "locale": "koKR",
+        "url": "https://wago.tools/db2/DungeonEncounter/csv?build=1.60.1.71139&locale=koKR",
+        "sha256": "6235ec2dd0ec12941a002027d2dd3cca7391eeabf72a2c36f89af709cb913779",
+        "size": 20817,
+        "lines": 376
+      },
+      {
+        "table": "DungeonEncounter",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/DungeonEncounter/csv?build=1.60.1.71139",
+        "sha256": "8e0b39eacaef229c083dff18ad4926ccf8fd3babd586ac0a2300586bb00ad245",
+        "size": 19410,
+        "lines": 376
+      },
+      {
+        "table": "Map",
+        "locale": "koKR",
+        "url": "https://wago.tools/db2/Map/csv?build=1.60.1.71139&locale=koKR",
+        "sha256": "b568ef2dfebf21d0de00e6358b3674625acd6bcda9544aa84fbe84319d0f97fe",
+        "size": 13212,
+        "lines": 80
+      },
+      {
+        "table": "Map",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/Map/csv?build=1.60.1.71139",
+        "sha256": "a4fa6474f5bba3dc815f0e78943b3a907840b8f44bba605d4ff0680048994908",
+        "size": 12296,
+        "lines": 80
+      },
+      {
+        "table": "AreaTable",
+        "locale": "koKR",
+        "url": "https://wago.tools/db2/AreaTable/csv?build=1.60.1.71139&locale=koKR",
+        "sha256": "f5d8f0795b550aa5ea377992b826692f6a40ef0501bee5da127a3bc336adb02c",
+        "size": 155907,
+        "lines": 1404
+      },
+      {
+        "table": "AreaTable",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/AreaTable/csv?build=1.60.1.71139",
+        "sha256": "9aac5960ef4b8f3c01d9f46f399628ce7bb633ff865709d59fb59d9ce4cb43df",
+        "size": 152398,
+        "lines": 1404
+      },
+      {
+        "table": "UiMap",
+        "locale": "koKR",
+        "url": "https://wago.tools/db2/UiMap/csv?build=1.60.1.71139&locale=koKR",
+        "sha256": "5e802c62cfb9dd451696c84f66abce4bd942575e4c8bfdbd25597302168f57fa",
+        "size": 3275,
+        "lines": 60
+      },
+      {
+        "table": "UiMap",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/UiMap/csv?build=1.60.1.71139",
+        "sha256": "1f4aac70eaac015b1d2d0ea0faf6e3d7fb2cf7afdf45e5bb6772d9b80a72346b",
+        "size": 3097,
+        "lines": 60
+      },
+      {
+        "table": "ItemSparse",
+        "locale": "koKR",
+        "url": "https://wago.tools/db2/ItemSparse/csv?build=1.60.1.71139&locale=koKR",
+        "sha256": "73e43a54e1f2d4baeebfee52ead9cb1b2e049a13c38c66ad22c96d607ef6a624",
+        "size": 5512415,
+        "lines": 19406
+      },
+      {
+        "table": "ItemSparse",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/ItemSparse/csv?build=1.60.1.71139",
+        "sha256": "04ef3ef49aed8f98b0ffe357f980b08afd6e32b62ef592afe03e620ab95e6648",
+        "size": 5367694,
+        "lines": 19404
+      },
+      {
+        "table": "Item",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/Item/csv?build=1.60.1.71139",
+        "sha256": "0f3a75bdd765a2138181e771f68a93be8a0f5124468164c40615b1e664582744",
+        "size": 1443879,
+        "lines": 32011
+      }
+    ],
+    "user_agent": "wowf-db/1.0 (personal use)",
+    "min_interval_s": 1.25,
+    "acquired": "2026-12-03"
+  }
+}

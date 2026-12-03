@@ -1,0 +1,14 @@
+## Interface: 16001
+## Title: WowfAskData
+## Notes: 자료: QuestieDB@08d2eaa (GPLv3 의도, 과거 기여분 라이선스 불균일). Licenses/ 참고
+## Author: wow-f (생성기 tools/wowf_db/build.py)
+## Version: 2026-12-02
+## LoadOnDemand: 1
+
+Data_meta.lua
+Data_q1.lua
+Data_n1.lua
+Data_o1.lua
+Data_i1.lua
+Data_s1.lua
+Data.lua
