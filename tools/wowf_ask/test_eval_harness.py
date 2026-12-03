@@ -14,6 +14,7 @@ import eval_common as C  # noqa: E402
 import eval_report_html as H  # noqa: E402
 import eval_run as R  # noqa: E402
 import eval_score as SC  # noqa: E402
+import eval_speed as SP  # noqa: E402
 import eval_state as S  # noqa: E402
 
 SAMPLE = HERE / "bench" / "eval_capability.sample.json"
@@ -358,6 +359,101 @@ class InfraTest(unittest.TestCase):
         def broken(cmd, **kw):
             raise OSError("x")
         self.assertEqual(R.load_probe(run=broken)["claude_procs"], None)
+
+
+class SpeedTest(unittest.TestCase):
+    def test_remote_counts_and_avoidable(self):
+        r = row(calls=["prefetch.mcp__wowlocal__local_place", "WebSearch", "WebFetch", "mcp__wowdb__search",
+                       "mcp__wowgame__wow_call", "mcp__wowdb__get_entity"],
+                tool_events=[{"name": "WebSearch", "input": '{"query": "WoW Forever ' + "x" * 80 + '"}'},
+                             {"name": "mcp__wowdb__search", "input": '{"q": "Stonescale"}'}])
+        pm = SP.process_metrics(r, {"expected_gap": "data"}, True)
+        self.assertEqual((pm["remote_web"], pm["remote_wowdb"], pm["remote_total"], pm["game_rpc"]), (2, 2, 4, 1))
+        self.assertTrue(pm["avoidable_remote"])
+        self.assertFalse(pm["local_only"])
+        self.assertEqual(len(pm["remote_calls"]), 4)
+        self.assertLessEqual(max(len(c["input"]) for c in pm["remote_calls"]), 60)
+        self.assertEqual(pm["remote_calls"][1]["name"], "wowdb.search")
+        self.assertFalse(SP.process_metrics(r, {"expected_gap": "harness"}, True)["avoidable_remote"])
+        lo = SP.process_metrics(row(calls=["mcp__wowlocal__local_quest"]), {"expected_gap": "none"}, True)
+        self.assertTrue(lo["local_only"] and not lo["avoidable_remote"])
+
+    def test_schema_rejects_from_field_or_marks_and_cache_ratio(self):
+        self.assertEqual(SP.schema_rejects(row(marks=[{"name": "compose_start"}] * 3)), 2)
+        self.assertEqual(SP.schema_rejects(row(schema_rejects=1, marks=[{"name": "compose_start"}] * 3)), 1)
+        self.assertEqual(SP.cache_ratio({"cache_read_input_tokens": 80, "cache_creation_input_tokens": 10,
+                                         "input_tokens": 10}), 0.8)
+        self.assertIsNone(SP.cache_ratio(None))
+
+    def test_speed_score_and_no_reward_for_failed_answers(self):
+        fast = row(ms=10000, marks=[{"name": "compose_start", "ms": 5000}], turns=3)
+        pm = SP.process_metrics(fast, {}, True)
+        self.assertEqual(SP.speed_score(fast, pm, 1.0)[0], 100.0)
+        slow = row(ms=60000, marks=[{"name": "compose_start", "ms": 30000}] * 3, turns=9,
+                   calls=["WebSearch"] * 5)
+        sp, parts = SP.speed_score(slow, SP.process_metrics(slow, {}, True), 1.0)
+        self.assertLess(sp, 30)
+        self.assertEqual(SP.speed_score(fast, pm, 0.25)[0], 50.0)       # C 0.5 미만은 비례해 깎는다
+        self.assertEqual(SP.speed_score(row(ok=False), pm, 1.0)[0], 0.0)
+
+    def test_score_row_has_both_axes(self):
+        it = {"checks": [{"id": "a", "type": "scope", "desc": "d"}], "needs": [], "question": "q", "expected_gap": "none"}
+        s = SC.score_row(it, row(calls=["WebSearch"]), judge_fn=lambda p, m: {"ok": True, "verdicts": [
+            {"id": "a", "verdict": "pass", "reason": ""}]}, model="m", cache=None)
+        self.assertEqual(s["acc"], 100.0)
+        self.assertTrue(0 < s["speed"] < 100)
+        self.assertEqual((s["remote_total"], s["avoidable_remote"]), (1, True))
+        e = SC.score_row(it, row(ok=False, error="timeout", calls=["WebSearch"]), judge_fn=None, model="m", cache=None)
+        self.assertEqual((e["acc"], e["speed"], e["remote_total"]), (0.0, 0.0, 1))
+
+    def test_aggregate_axes_and_top_remote(self):
+        def sc(key, split, acc, speed, rem, avoid):
+            return {"key": key, "id": key, "rep": 0, "split": split, "category": "quest", "difficulty": 1, "total": acc,
+                    "parts": {"C": 1}, "acc": acc, "speed": speed, "remote_total": rem, "avoidable_remote": avoid,
+                    "local_only": rem == 0, "remote_calls": [{"name": "WebSearch", "input": "q"}] * rem}
+        ag = SC.aggregate(SC.per_question([sc("a", "dev", 80, 60, 3, True), sc("b", "dev", 60, 90, 0, False),
+                                           sc("c", "holdout", 70, 50, 1, False)]))
+        self.assertEqual((ag["dev_acc"], ag["dev_speed"], ag["holdout_acc"]), (70.0, 75.0, 70.0))
+        self.assertEqual((ag["avoidable_remote"], ag["local_only_ratio"]), (1, 0.333))
+        self.assertEqual([t["key"] for t in ag["top_remote"]], ["a", "c"])
+        self.assertIn("원격 호출 상위", SC.summary_table(ag))
+        md = SC.history_md([dict(SC.history_row({"tag": "x"}, ag, "s", 0, "h"), split="all")])
+        self.assertIn("| x | 70.0 | 70.0 | 70.0 |", md)
+
+    def test_adopt_rule_a_and_b(self):
+        ref = {"dev_acc": 70, "holdout_acc": 70, "dev_speed": 50, "holdout_speed": 50}
+        A = SC.adopt_decision
+        self.assertEqual(A(dict(ref, dev_acc=73.5, dev_speed=48), ref)[0], "채택")             # (A)
+        self.assertEqual(A(dict(ref, dev_acc=73.5, dev_speed=45), ref)[0], "보류")             # speed -5
+        self.assertEqual(A(dict(ref, dev_acc=74, holdout_acc=69), ref)[0], "보류")             # holdout acc 하락
+        self.assertEqual(A(dict(ref, dev_speed=56, dev_acc=69.5), ref)[0], "채택")             # (B)
+        self.assertEqual(A(dict(ref, dev_speed=56, dev_acc=68), ref)[0], "보류")               # acc -2
+        self.assertEqual(A(dict(ref, dev_speed=56, holdout_speed=49), ref)[0], "보류")         # holdout speed 하락
+        self.assertEqual(A(dict(ref, dev_acc=75, holdout_acc=None), ref)[0], "판정 대기")
+        old = SC.axes_of({"dev": 50, "holdout": 40})                                           # 옛 이력 줄
+        self.assertEqual((old["dev_acc"], old["dev_speed"]), (50, None))
+        self.assertEqual(A(SC.axes_of({"dev": 54, "holdout": 41}), old)[0], "채택")
+
+    def test_stream_tap_reads_usage_and_schema_rejects(self):
+        import io
+        lines = [json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "s1", "name": "StructuredOutput"}]}}),
+                 json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "s1", "is_error": True}]}}),
+                 json.dumps({"type": "result", "usage": {"input_tokens": 5, "cache_read_input_tokens": 90,
+                                                         "cache_creation_input_tokens": 5, "output_tokens": 40}})]
+
+        class FakeProc:
+            def __init__(self, *a, **kw):
+                self.stdout = io.StringIO("\n".join(lines) + "\n")
+                self.returncode = 0
+
+            def wait(self):
+                return 0
+        tap = R.StreamTap()
+        p = tap.popen(real=FakeProc)()
+        self.assertEqual(len(list(p.stdout)), 3)
+        self.assertEqual(p.wait(), 0)
+        self.assertEqual((tap.schema_rejects, tap.usage["cache_read_input_tokens"]), (1, 90))
+        self.assertEqual(SP.cache_ratio(tap.usage), 0.9)
 
 
 def row(**kw):
