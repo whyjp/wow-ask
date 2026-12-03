@@ -7,7 +7,7 @@
 - 데이터 원천은 QuestieDB(github.com/Questie/QuestieDB)의 고정 커밋(`SOURCES.lock.json`), wago.tools DB2, 그리고
   OpenMap(github.com/openmap-world/openmap, MIT)의 고정 커밋 파일 3개(지역 레벨대·던전 입구, `openmap.py`),
   wowsims/forever(github.com/wowsims/forever, MIT)의 고정 커밋 파일 4개(아이템 능력치·무기 피해, `wowsims.py`),
-  What's Training(github.com/fusionpit/WhatsTraining, MIT)의 고정 커밋 파일 11개(직업 교관 비용·레벨, `whatstraining.py`)다.
+  What's Training(github.com/fusionpit/WhatsTraining, MIT)의 고정 커밋 파일 23개(직업 교관 비용·레벨, 전문기술 숙련 단계·제조법 비용, `whatstraining.py`)다.
   라이선스 참고용으로 Questie/Questie 의 LICENSE.md 한 파일을 같이 고정한다(데이터 원천이 아님).
 - `--update` 일 때만 HEAD sha 로 잠금 파일을 갱신한다. 그 외에는 잠긴 sha 의 파일만 받는다.
 - 다운로드는 `gh api` 를 순차로 부른다. 받은 파일은 신뢰할 수 없는 데이터다: Lua 로 실행하지 않고
@@ -1245,11 +1245,15 @@ def training_source(lock: dict) -> dict | None:
 def pin_training(lock: dict, lock_path: Path, update: bool = False, log=print) -> dict:
     """잠금에 What's Training 항목이 없으면 WT_PIN 으로, update 이면 HEAD 로 고정한다(파일 내용은 받지 않음)."""
     cur = training_source(lock)
-    if cur and not update:
+    if cur and not update and [f["path"] for f in cur["files"]] == WTR.WT_FILES:
         return cur
-    src = resolve_source(WTR.WT_REPO, "HEAD" if update else WTR.WT_PIN, WTR.WT_FILES, "data", log)
+    # 파일 목록이 늘었으면(전문기술 파일 추가 등) 같은 고정 커밋에서 파일만 다시 고정한다
+    src = resolve_source(WTR.WT_REPO, "HEAD" if update else (cur["sha"] if cur else WTR.WT_PIN), WTR.WT_FILES, "data", log)
     src["acquired"] = time.strftime("%Y-%m-%d")
-    lock["sources"] = [s for s in lock["sources"] if s.get("repo") != WTR.WT_REPO] + [src]
+    if cur:                                          # 자리를 지켜 잠금 diff 를 줄인다
+        lock["sources"] = [src if s.get("repo") == WTR.WT_REPO else s for s in lock["sources"]]
+    else:
+        lock["sources"] = lock["sources"] + [src]
     write_json(lock_path, lock)
     return src
 
@@ -1334,7 +1338,7 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
     build --curated: 위키 chain 블록만 기존 SQLite 에 다시 적용(네트워크·애드온 없음).
     build --wowsims: wowsims/forever(MIT) 고정 sha 의 파일 4개를 받아 items 의 능력치·무기 피해만 다시 채운다(--update 면 HEAD 로 재고정).
       전체 build 와 build --wago 도 wago 다음에 캐시된 파일로 이 단계를 다시 한다(wago 가 items 를 다시 쓰므로).
-    build --training: What's Training(MIT) 고정 sha 의 파일 11개를 받아 trainer_spells/quest_spells 만 다시 만든다(--update 면 HEAD).
+    build --training: What's Training(MIT) 고정 sha 의 파일 23개를 받아 trainer_spells/quest_spells/profession_spells 만 다시 만든다(--update 면 HEAD).
     build --openmap: OpenMap 고정 sha 의 파일 3개를 받아 zone_levels/dungeon_entrances 만 다시 만든다(--update 면 HEAD 로 재고정).
       전체 build 와 build --wago 도 끝에서 캐시된 OpenMap 파일로 이 표를 다시 만든다(areas/dungeons 가 바뀌므로).
     build --titles: 한국어 퀘스트 제목 사이드카(data/db/collected/quest_titles_ko.json)만 기존 SQLite 에 병합(전체 build 도 끝에서 한다).
@@ -1375,7 +1379,7 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         lock = load_lock(lock_path)
         pin_training(lock, lock_path, update, log)
         lock = load_lock(lock_path)
-        out["fetch"] = fetch_sources(lock, raw_dir, log, fetch)         # 대부분 캐시. What's Training 11개
+        out["fetch"] = fetch_sources(lock, raw_dir, log, fetch)         # 대부분 캐시. What's Training 23개
         out["training"] = apply_training(lock, raw_dir, db_path, log)
         out["seconds"] = round(time.time() - t0, 1)
         return out
@@ -1523,6 +1527,15 @@ def cmd_check(raw_dir: Path = RAW_DIR, db_path: Path = DB_PATH, dev_dir: Path = 
                 ok = False
             else:
                 msgs.append(f"What's Training 일치 ({tr['sha'][:7]})")
+            if any(f["path"] in WTR.WT_RECIPE_FILES for f in tr["files"]):    # sha 가 같아도 예전 DB 는 전문기술 표가 없다
+                con = sqlite3.connect(f"file:{Path(db_path).as_posix()}?mode=ro", uri=True)
+                try:
+                    has_prof = _has_table(con, "profession_spells")
+                finally:
+                    con.close()
+                if not has_prof:
+                    msgs.append("SQLite 에 profession_spells 없음(build --training)")
+                    ok = False
     else:
         msgs.append("SQLite 없음")
         ok = False
@@ -1662,7 +1675,7 @@ def main(argv=None) -> int:
     b.add_argument("--game-root", help="게임 폴더(기본 WOWF_GAME_ROOT 또는 C:/World of Warcraft/_forever_)")
     b.add_argument("--titles", action="store_true", help="한국어 퀘스트 제목 사이드카(data/db/collected/quest_titles_ko.json)만 병합")
     b.add_argument("--foreverdb", action="store_true", help="forever-db(GPL-3.0) 릴리스로 드롭 확률·판매처·이동망·포에버 전용 행만 적용(--update: latest 로 재고정)")
-    b.add_argument("--training", action="store_true", help="What's Training(MIT) 포에버 교관 주문 비용·레벨만 받아 기존 SQLite 에 적용(--update: HEAD 로 재고정)")
+    b.add_argument("--training", action="store_true", help="What's Training(MIT) 포에버 교관 주문·전문기술 비용·레벨만 받아 기존 SQLite 에 적용(--update: HEAD 로 재고정)")
     b.add_argument("--wowsims", action="store_true", help="wowsims/forever(MIT) 아이템 능력치·무기 피해만 받아 기존 SQLite 에 적용(--update: HEAD 로 재고정)")
     b.add_argument("--openmap", action="store_true", help="OpenMap(MIT) 지역 레벨대·던전 입구만 받아 기존 SQLite 에 적용(--update: HEAD 로 재고정)")
     sub.add_parser("check")

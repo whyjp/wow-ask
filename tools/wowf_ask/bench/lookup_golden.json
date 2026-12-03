@@ -1524,6 +1524,93 @@
    ]
   },
   {
+   "id": "trainer-profession-ranks",
+   "trap": "전문기술 숙련 단계 비용(CQ-073): local_catalog trainer 연금술에 수습·전문가·장인 비용",
+   "tool": "local_catalog",
+   "args": {
+    "kind": "trainer",
+    "profession": "연금술"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human"
+   },
+   "expect": [
+    [
+     "hasall",
+     "training_ranks[].spell_id",
+     [
+      3101,
+      3464,
+      11611
+     ]
+    ],
+    [
+     "eq",
+     "training_ranks[0].cost_copper",
+     500
+    ],
+    [
+     "eq",
+     "training_ranks[2].cost_copper",
+     50000
+    ],
+    [
+     "eq",
+     "training_ranks[1].required_skill",
+     125
+    ]
+   ]
+  },
+  {
+   "id": "recipe-learn-trainer-cost",
+   "trap": "교관 제조법의 요구 숙련도·비용(CQ-045): 돌비늘 오일",
+   "tool": "local_recipe",
+   "args": {
+    "name": "돌비늘 오일"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human"
+   },
+   "expect": [
+    [
+     "has",
+     "learn.sources[]",
+     "trainer"
+    ],
+    [
+     "eq",
+     "learn.required_skill",
+     250
+    ],
+    [
+     "eq",
+     "learn.cost_copper",
+     15000
+    ]
+   ]
+  },
+  {
+   "id": "recipe-list-training-ranks",
+   "trap": "전문기술 목록에도 숙련 단계",
+   "tool": "local_recipe",
+   "args": {
+    "profession": "요리"
+   },
+   "expect": [
+    [
+     "hasall",
+     "training_ranks[].rank",
+     [
+      "Journeyman",
+      "Expert",
+      "Artisan"
+     ]
+    ]
+   ]
+  },
+  {
    "id": "enchant-weapon",
    "trap": "마법부여 이름 조회",
    "tool": "local_enchant",
