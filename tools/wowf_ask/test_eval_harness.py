@@ -247,7 +247,7 @@ class RunTest(unittest.TestCase):
         root = Path(tempfile.mkdtemp())
         try:
             rc = R.main(["--set", str(SAMPLE), "--ids", "SQ-002,SQ-006", "--tag", "t1", "--eval-root", str(root),
-                         "--note", "시험"], ask_fn=lambda q, **k: fake_result(lines=["{m:붉은마루 산맥@30.1,40.2} 근처입니다."],
+                         "--note", "시험", "--no-load-probe"], ask_fn=lambda q, **k: fake_result(lines=["{m:붉은마루 산맥@30.1,40.2} 근처입니다."],
                                                                            calls=("mcp__wowlocal__local_place",)))
             self.assertEqual(rc, 0)
             doc = json.loads((root / "t1" / "results.json").read_text(encoding="utf-8"))
@@ -260,6 +260,104 @@ class RunTest(unittest.TestCase):
             self.assertEqual((hist[0]["tag"], hist[0]["note"]), ("t1", "시험"))
         finally:
             shutil.rmtree(root, ignore_errors=True)
+
+
+def stalled_result(phase="model"):
+    return {"ok": False, "error": "stalled", "stalled": {"phase": phase, "waited_s": 25, "limit_s": 25},
+            "tool_events": [], "tool_counts": {}}
+
+
+class Seq:
+    """ask_fn: 정해진 결과를 차례로 돌려준다. on_event 로 마크를 흘린다(성공이면 first_output 도)."""
+
+    def __init__(self, results):
+        self.results, self.n = list(results), 0
+
+    def __call__(self, q, *, on_event, **kw):
+        r = self.results[min(self.n, len(self.results) - 1)]
+        self.n += 1
+        on_event({"type": "mark", "name": "spawn"})
+        if r.get("ok") or (r.get("stalled") or {}).get("phase") != "model":
+            on_event({"type": "mark", "name": "first_output"})
+        return r
+
+
+class InfraTest(unittest.TestCase):
+    def run_q(self, seq, retry=2, budget=None):
+        return R.run_question(item(), 0, ask_fn=seq, db=Path("x"), wiki_dir=None, model="m", timeout=1, res=FakeResolver(),
+                              retry_infra=retry, retry_sleep=0, budget=budget)
+
+    def test_classifier(self):
+        base = {"ok": False, "error": "stalled", "stalled": {"phase": "model"}, "marks": [{"name": "spawn"}], "cost_usd": None}
+        self.assertTrue(C.is_infra_error(base))
+        self.assertFalse(C.is_infra_error(dict(base, marks=[{"name": "spawn"}, {"name": "first_output"}])))
+        self.assertFalse(C.is_infra_error(dict(base, stalled={"phase": "tool"})))
+        self.assertFalse(C.is_infra_error(dict(base, cost_usd=0.01)))
+        self.assertFalse(C.is_infra_error(dict(base, error="timeout")))
+
+    def test_retry_then_success(self):
+        seq = Seq([stalled_result(), stalled_result(), fake_result(cost=0.01)])
+        r = self.run_q(seq)
+        self.assertEqual((r["ok"], r["infra_retries"], r["infra_error"], seq.n), (True, 2, False, 3))
+        self.assertEqual(r["cost_usd"], 0.01)
+
+    def test_retry_exhausted_marks_infra(self):
+        seq = Seq([stalled_result()])
+        r = self.run_q(seq, retry=2)
+        self.assertEqual((r["ok"], r["infra_retries"], r["infra_error"], seq.n), (False, 2, True, 3))
+
+    def test_tool_stall_is_not_retried(self):
+        seq = Seq([stalled_result("tool"), fake_result()])
+        r = self.run_q(seq)
+        self.assertEqual((r["ok"], r["infra_retries"], r["infra_error"], seq.n), (False, 0, False, 1))
+
+    def test_retry_respects_budget(self):
+        b = R.Budget(0.0)
+        r = self.run_q(Seq([stalled_result(), fake_result()]), budget=b)
+        self.assertEqual(r["infra_retries"], 0)
+
+    def test_scoring_excludes_infra_and_marks_invalid(self):
+        items = {f"k{i}": {"id": f"Q{i}", "question": "q", "needs": [], "checks": []} for i in range(10)}
+        rows = [dict(row(), key=f"k{i}", id=f"Q{i}") for i in range(8)]
+        rows += [dict(row(ok=False, error="stalled", stalled={"phase": "model"}, marks=[{"name": "spawn"}], cost_usd=None,
+                          infra_error=True), key=f"k{i}", id=f"Q{i}") for i in (8, 9)]
+        sc = SC.score_results({"items": items, "rows": rows}, judge_fn=lambda p, m: {"ok": True, "verdicts": []},
+                              judge_model="m", cache=None)
+        ag = sc["agg"]
+        self.assertEqual((ag["n"], ag["n_infra"], ag["invalid"]), (8, 2, True))     # 2/10 = 20% > 10%
+        self.assertEqual(ag["mean"], 100.0)                                         # 0점으로 넣지 않는다
+        self.assertEqual(sc["infra"], ["k8", "k9"])
+        self.assertIn("인프라 오류 제외 2문항, 평균은 n=8 기준", SC.infra_banner(ag))
+        rows[9] = dict(row(), key="k9", id="Q9")                                    # 1/10 = 10% 는 무효 아님
+        sc = SC.score_results({"items": items, "rows": rows}, judge_fn=lambda p, m: {"ok": True, "verdicts": []},
+                              judge_model="m", cache=None)
+        self.assertEqual((sc["agg"]["n_infra"], sc["agg"]["invalid"]), (1, False))
+
+    def test_old_results_without_flag_are_classified_at_scoring(self):
+        r = row(ok=False, error="stalled", stalled={"phase": "model"}, marks=[{"name": "spawn"}], cost_usd=None)
+        s = SC.score_row({"checks": [], "needs": []}, r, judge_fn=None, model="m", cache=None)
+        self.assertTrue(s["infra_error"] and s["skipped"])
+
+    def test_invalid_run_in_history_md_and_not_baseline(self):
+        rows = [{"tag": "bad", "split": "all", "invalid": True, "n_infra": 25, "mean": 38},
+                {"tag": "good", "split": "all", "mean": 72}]
+        self.assertEqual(SC.pick_baseline(rows)["tag"], "good")
+        self.assertIn("무효(환경 오류 다수, 제외 25)", SC.history_md(rows))
+
+    def test_load_probe_parses_and_warns(self):
+        class CP:
+            def __init__(self, out):
+                self.stdout = out
+
+        def fake(cmd, **kw):
+            return CP('"claude.exe","1","Console","1","10 K"\n' * 7) if cmd[0] == "tasklist" else CP("42\n")
+        ld = R.load_probe(run=fake)
+        self.assertEqual((ld["claude_procs"], ld["cpu_pct"], ld["warn"]), (7, 42, True))
+        self.assertIn("경고", R.load_line(ld))
+
+        def broken(cmd, **kw):
+            raise OSError("x")
+        self.assertEqual(R.load_probe(run=broken)["claude_procs"], None)
 
 
 def row(**kw):

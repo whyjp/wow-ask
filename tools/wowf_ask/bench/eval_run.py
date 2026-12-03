@@ -16,6 +16,7 @@ import datetime as dt
 import json
 import re
 import statistics
+import subprocess
 import sys
 import threading
 import time
@@ -64,9 +65,40 @@ def _ev_brief(e: dict) -> dict:
     return out
 
 
+RETRY_INFRA = 2
+RETRY_SLEEP_S = 7.0
+_RETRY_LOCK = threading.Lock()   # 인프라 오류 재시도는 한 번에 하나씩(같이 멈추기 쉬운 부하에서 직렬로)
+
+
 def run_question(item: dict, rep: int, *, ask_fn, db: Path, wiki_dir: Path | None, model: str, timeout: int,
-                 res: S.Resolver | None = None, lex=None) -> dict:
-    """문항 하나 × 반복 하나. 예외는 행의 error 로 남기고 계속한다."""
+                 res: S.Resolver | None = None, lex=None, retry_infra: int = RETRY_INFRA,
+                 retry_sleep: float = RETRY_SLEEP_S, budget: "Budget | None" = None, log=None) -> dict:
+    """문항 하나 × 반복 하나. 인프라 오류(eval_common.is_infra_error)면 쉬었다가 직렬로 다시 돌린다.
+    결과의 cost_usd 는 모든 시도의 합, infra_retries 는 재시도 횟수, 끝까지 인프라 오류면 infra_error=True."""
+    kw = dict(ask_fn=ask_fn, db=db, wiki_dir=wiki_dir, model=model, timeout=timeout, res=res, lex=lex)
+    row = _attempt(item, rep, **kw)
+    costs = [row.get("cost_usd")]
+    tries = 0
+    while C.is_infra_error(row) and tries < max(0, retry_infra):
+        if budget is not None and not budget.allow():
+            break
+        tries += 1
+        if log:
+            log(f"  인프라 오류 재시도 {item['id']}#{rep} ({tries}/{retry_infra}, {retry_sleep:.0f}초 뒤, 직렬)")
+        with _RETRY_LOCK:
+            time.sleep(max(0.0, retry_sleep))
+            row = _attempt(item, rep, **kw)
+        costs.append(row.get("cost_usd"))
+    paid = [c for c in costs if c is not None]
+    row["cost_usd"] = round(sum(paid), 6) if paid else None
+    row["infra_retries"] = tries
+    row["infra_error"] = C.is_infra_error(row)
+    return row
+
+
+def _attempt(item: dict, rep: int, *, ask_fn, db: Path, wiki_dir: Path | None, model: str, timeout: int,
+             res: S.Resolver | None = None, lex=None) -> dict:
+    """한 번 실행. 예외는 행의 error 로 남기고 계속한다."""
     row = {"key": item.get("key") or item["id"], "id": item["id"], "rep": rep, "split": item["split"], "category": item["category"],
            "difficulty": item["difficulty"]}
     try:
@@ -153,7 +185,8 @@ class Budget:
 
 
 def run_all(items: list, *, repeat: int, jobs: int, ask_fn, db: Path, wiki_dir: Path | None, model: str,
-            timeout: int, budget: Budget, lex=None, log=print) -> list:
+            timeout: int, budget: Budget, lex=None, log=print, retry_infra: int = RETRY_INFRA,
+            retry_sleep: float = RETRY_SLEEP_S) -> list:
     res = S.Resolver(db)
     work = [(it, k) for k in range(repeat) for it in items]
     rows, done = [], [0]
@@ -164,16 +197,52 @@ def run_all(items: list, *, repeat: int, jobs: int, ask_fn, db: Path, wiki_dir: 
         if not budget.allow():
             return {"key": it.get("key") or it["id"], "id": it["id"], "rep": k, "split": it["split"], "category": it["category"],
                     "difficulty": it["difficulty"], "ok": False, "skipped": True, "error": "budget"}
-        r = run_question(it, k, ask_fn=ask_fn, db=db, wiki_dir=wiki_dir, model=model, timeout=timeout, res=res, lex=lex)
+        r = run_question(it, k, ask_fn=ask_fn, db=db, wiki_dir=wiki_dir, model=model, timeout=timeout, res=res, lex=lex,
+                         retry_infra=retry_infra, retry_sleep=retry_sleep, budget=budget, log=log)
         budget.add(r.get("cost_usd"))
         with lock:
             done[0] += 1
             log(f"[{done[0]}/{len(work)}] {r['id']}#{k} ok={r.get('ok')} {(r.get('ms') or 0) / 1000:.1f}s "
-                f"${r.get('cost_usd') or 0:.4f} 누적 ${budget.spent:.4f} {r.get('error') or ''}")
+                f"${r.get('cost_usd') or 0:.4f} 누적 ${budget.spent:.4f} {r.get('error') or ''}"
+                + (f" 재시도 {r['infra_retries']}" if r.get("infra_retries") else "")
+                + (" [인프라 오류: 채점 제외]" if r.get("infra_error") else ""))
         return r
     with cf.ThreadPoolExecutor(max_workers=max(1, min(JOBS_MAX, jobs))) as ex:
         rows = list(ex.map(job, work))
     return rows
+
+
+LOAD_WARN_CLAUDE = 6
+LOAD_WARN_CPU = 85
+
+
+def load_probe(run=subprocess.run) -> dict:
+    """실행 전 부하: 떠 있는 claude 프로세스 수와 CPU 사용률(Windows: tasklist, PowerShell). 실패하면 None."""
+    out: dict = {"claude_procs": None, "cpu_pct": None}
+    try:
+        cp = run(["tasklist", "/FI", "IMAGENAME eq claude.exe", "/FO", "CSV", "/NH"], capture_output=True, text=True,
+                 timeout=15)
+        out["claude_procs"] = sum(1 for ln in (cp.stdout or "").splitlines() if ln.lower().startswith('"claude.exe"'))
+    except (OSError, subprocess.SubprocessError):
+        pass
+    try:
+        cp = run(["powershell", "-NoProfile", "-Command", "(Get-CimInstance Win32_Processor | Measure-Object "
+                  "-Property LoadPercentage -Average).Average"], capture_output=True, text=True, timeout=20)
+        v = (cp.stdout or "").strip()
+        out["cpu_pct"] = round(float(v)) if v else None
+    except (OSError, subprocess.SubprocessError, ValueError):
+        pass
+    n, cpu = out["claude_procs"], out["cpu_pct"]
+    out["warn"] = bool((n is not None and n >= LOAD_WARN_CLAUDE) or (cpu is not None and cpu >= LOAD_WARN_CPU))
+    return out
+
+
+def load_line(ld: dict) -> str:
+    s = f"부하: claude 프로세스 {ld.get('claude_procs', '?')}개, CPU {ld.get('cpu_pct', '?')}%"
+    if ld.get("warn"):
+        s += (f" — 경고: 부하가 높다(claude {LOAD_WARN_CLAUDE}개 이상 또는 CPU {LOAD_WARN_CPU}% 이상). "
+              "CLI 기동이 늦어 인프라 오류(모델 단계 멈춤)가 늘 수 있다. 실행은 계속한다")
+    return s
 
 
 def history_medians(root: Path) -> dict:
@@ -228,6 +297,9 @@ def main(argv=None, ask_fn=None) -> int:
     ap.add_argument("--dry-run", action="store_true", help="claude 를 부르지 않고 상태 준비와 비용·시간만 추정")
     ap.add_argument("--no-prefetch", action="store_true", help="사전 병렬 조회 끔(비교 실험용)")
     ap.add_argument("--score", action="store_true", help="끝나면 eval_score 로 채점하고 이력에 넣는다")
+    ap.add_argument("--retry-infra", type=int, default=RETRY_INFRA,
+                    help=f"인프라 오류(첫 출력 전 모델 단계 멈춤) 재시도 횟수(기본 {RETRY_INFRA}, 직렬로 {RETRY_SLEEP_S:.0f}초 쉬고)")
+    ap.add_argument("--no-load-probe", action="store_true", help="실행 전 부하 확인을 건너뛴다")
     a = ap.parse_args(argv)
     root = C.eval_root(a.eval_root)
     st = C.load_set(a.set)
@@ -273,23 +345,30 @@ def main(argv=None, ask_fn=None) -> int:
     timeout = a.timeout or service_hard_cap()
     lex = gr.Lexicon.from_sqlite(db)
     budget = Budget(a.budget_usd)
+    load = {} if a.no_load_probe else load_probe()
+    if load:
+        print(load_line(load))
     meta = {"tag": tag, "note": a.note, "started_utc": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
             "git": C.git_info(), "set": {"name": st["path"].name, "prefix": st["prefix"], "hash": st["hash"], "n_total": len(st["questions"])},
             "filter": {"ids": a.ids, "category": a.category, "split": a.split}, "repeat": repeat,
             "model": model, "jobs": min(JOBS_MAX, max(1, a.jobs)), "timeout_s": timeout, "prefetch": cr.PREFETCH_ENABLED,
-            "local_first": cr.LOCAL_FIRST, "budget_usd": a.budget_usd, "path": "claude_runner.ask(tier=deep) 직접"}
+            "local_first": cr.LOCAL_FIRST, "budget_usd": a.budget_usd, "path": "claude_runner.ask(tier=deep) 직접",
+            "retry_infra": a.retry_infra, "load": load}
     t0 = time.monotonic()
     rows = run_all(items, repeat=repeat, jobs=a.jobs, ask_fn=ask_fn or default_ask, db=db, wiki_dir=wiki_dir,
-                   model=model, timeout=timeout, budget=budget, lex=lex)
+                   model=model, timeout=timeout, budget=budget, lex=lex, retry_infra=a.retry_infra)
     meta.update(finished_utc=dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
                 wall_s=round(time.monotonic() - t0, 1), spent_usd=round(budget.spent, 4),
                 stopped=("budget" if budget.stopped else None),
                 n_ok=sum(1 for r in rows if r.get("ok")), n_err=sum(1 for r in rows if not r.get("ok") and not r.get("skipped")),
-                n_skipped=sum(1 for r in rows if r.get("skipped")))
+                n_skipped=sum(1 for r in rows if r.get("skipped")),
+                n_infra=sum(1 for r in rows if r.get("infra_error")),
+                infra_retries=sum(int(r.get("infra_retries") or 0) for r in rows))
     items_doc = {it["key"]: {k: it[k] for k in ("key", "id", "category", "difficulty", "question", "needs", "checks", "split",
                                                "expected_gap", "source", "profile_name")} for it in items}
     C.write_json(out, {"meta": meta, "items": items_doc, "rows": rows}, root)
-    print(f"결과: {out} (성공 {meta['n_ok']}, 오류 {meta['n_err']}, 건너뜀 {meta['n_skipped']}, ${meta['spent_usd']}, "
+    print(f"결과: {out} (성공 {meta['n_ok']}, 오류 {meta['n_err']}(인프라 {meta['n_infra']}, 재시도 {meta['infra_retries']}회), "
+          f"건너뜀 {meta['n_skipped']}, ${meta['spent_usd']}, "
           f"{meta['wall_s']}초)")
     if a.score:
         import eval_score

@@ -165,7 +165,8 @@ function card(k,v,d){const c=el('div',{class:'panel card'});c.append(el('div',{c
   card('최근 holdout'+(lastHold?' ('+lastHold.tag+')':''),lastHold?f1(lastHold.holdout):'-',dh),
   card('실행 수',String(runs.length)),card('문항 수',String(D.set.n)));
  const m=$('#meta');m.textContent=`세트 ${D.set.name} (${D.set.hash}) · 기준선 ${D.baseline||'없음'} · 최근 ${D.latest||'없음'}`+(last?` · 최근 변경: ${last.note||'-'}`:'')+` · 생성 ${D.generated_utc}`;
- if(last&&!last.comparable){$('#warn').textContent='최근 실행은 기준선과 세트 해시, 채점기 판 또는 심사 모델이 달라 직접 비교할 수 없다.'}})();
+ if(last&&last.invalid){$('#warn').textContent=`최근 실행 ${last.tag}는 무효(환경 오류 다수): 인프라 오류 제외 ${last.n_infra}문항, 평균은 n=${last.n} 기준.`}
+ else if(last&&!last.comparable){$('#warn').textContent='최근 실행은 기준선과 세트 해시, 채점기 판 또는 심사 모델이 달라 직접 비교할 수 없다.'}})();
 (function chart(){const box=$('#chart');if(!runs.length){box.append(el('p',{class:'mute'},'아직 실행 이력이 없다.'));return}
  const W=640,H=240,L=36,R=12,T=12,B=28,n=runs.length;const x=i=>n===1?(L+W-R)/2:L+i*(W-L-R)/(n-1),y=v=>T+(100-v)*(H-T-B)/100;
  const s=sv('svg',{viewBox:`0 0 ${W} ${H}`,role:'img','aria-label':'실행별 평균 점수'});
@@ -181,6 +182,7 @@ function tip(i){const r=runs[i],p=i>0?runs[i-1]:null,b=$('#tip');b.textContent='
  const dl=(k)=>p&&r[k]!=null&&p[k]!=null?` (${r[k]-p[k]>=0?'+':''}${(r[k]-p[k]).toFixed(1)})`:'';
  b.append(el('div',null,`#${i+1} ${r.tag} · ${String(r.utc||'').slice(0,16)} · 커밋 ${r.commit||'-'}${r.dirty?'*':''}${r.comparable?'':' · 기준선과 비교 불가'}`));
  b.append(el('div',null,`변경: ${r.note||'-'}`));
+ if(r.n_infra)b.append(el('div',{class:'warn'},`인프라 오류 제외 ${r.n_infra}문항, 평균은 n=${r.n} 기준`+(r.invalid?' · 무효(환경 오류 다수)':'')));
  b.append(el('div',{class:'small'},`전체 ${f1(r.mean)}${dl('mean')} · dev ${f1(r.dev)}${dl('dev')} · holdout ${f1(r.holdout)}${dl('holdout')} · n ${r.n} · 반복 sd ${f1(r.repeat_sd_mean)} · 답 $${r.answer_usd??'-'} · 심사 $${r.judge_usd??'-'} · ${r.wall_s??'-'}초`))}
 (function bars(){const box=$('#bars');if(!lastAll||!base){box.append(el('p',{class:'mute'},'실행 이력이 생기면 범주별 기준선과 최근을 비교한다.'));return}
  const cats=[...new Set([...Object.keys(base.by_category||{}),...Object.keys(lastAll.by_category||{})])].sort();

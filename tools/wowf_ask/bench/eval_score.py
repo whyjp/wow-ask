@@ -8,6 +8,7 @@
   총점 = (60·C + 15·G + 10·F + 10·L·C + 5·K·C) / (100 − G가 없으면 15) × 100
   C 검증 항목 통과율, G 근거 비율(grounding ratio, 판정 가능한 문장이 없으면 빼고 다시 정규화), F 형식 규칙 통과율,
   L 지연 구간 점수, K 비용 구간 점수. 지연·비용은 C를 곱한다(빨리 포기하는 답이 점수를 얻지 않게). 실패(오류, 시간 초과)는 0점.
+  단 인프라 오류(eval_common.is_infra_error: 첫 출력 전 모델 단계 멈춤)는 평균에서 빼고, 그 비율이 10%를 넘으면 실행을 무효로 표시한다.
 결정적 검사를 먼저 쓰고(도구 호출, needs, gate, 형식), 의미 판단이 필요한 검증 항목만 LLM 심사(claude -p, 도구 없음)에 맡긴다.
 """
 from __future__ import annotations
@@ -325,6 +326,9 @@ def score_row(item: dict, row: dict, *, judge_fn, model: str, cache: JudgeCache 
     """행 하나의 점수. spend(usd) 는 심사 비용 누적 콜백(상한을 넘으면 False 를 돌려 심사를 건너뛴다)."""
     out = {"key": rkey(row), "id": row["id"], "rep": row.get("rep", 0), "split": row.get("split"), "category": row.get("category"),
            "difficulty": row.get("difficulty")}
+    if row.get("infra_error") or C.is_infra_error(row):   # 환경 오류: 0점으로 넣지 않고 평균에서 뺀다
+        out.update(skipped=True, infra_error=True, error=row.get("error"), infra_retries=row.get("infra_retries"))
+        return out
     if row.get("skipped"):
         out.update(skipped=True, error=row.get("error"))
         return out
@@ -459,7 +463,8 @@ def history_row(results_meta: dict, agg: dict, judge_model: str, judge_cost: flo
             "holdout": agg["holdout"], "by_category": agg["by_category"], "by_difficulty": agg["by_difficulty"],
             "repeat_sd_mean": agg["repeat_sd_mean"], "answer_usd": results_meta.get("spent_usd"),
             "judge_usd": round(judge_cost, 4), "wall_s": results_meta.get("wall_s"),
-            "n_err": results_meta.get("n_err"), "n_skipped": results_meta.get("n_skipped")}
+            "n_err": results_meta.get("n_err"), "n_skipped": results_meta.get("n_skipped"),
+            "n_infra": agg.get("n_infra", 0), "invalid": bool(agg.get("invalid"))}
 
 
 def read_history(root: Path) -> list:
@@ -499,7 +504,8 @@ def pick_baseline(rows: list, tag: str | None = None) -> dict | None:
         for r in rows:
             if r.get("tag") == tag:
                 return r
-    return next((r for r in rows if is_full_run(r)), rows[0] if rows else None)
+    ok = [r for r in rows if not r.get("invalid")]
+    return next((r for r in ok if is_full_run(r)), ok[0] if ok else (rows[0] if rows else None))
 
 
 def history_md(rows: list) -> str:
@@ -511,6 +517,7 @@ def history_md(rows: list) -> str:
     out = ["# 역량 질문 평가 이력", "",
            "`tools/wowf_ask/bench/eval_score.py --history-md`가 평가 루트의 history.jsonl 에서 만든다. 손으로 고치지 않는다.",
            "점수는 0~100(문항 평균). 기준선은 필터 없는 첫 전체 실행이다(없으면 첫 행). 범위 열은 split 또는 --ids/--category 필터. 세트 해시나 채점기 판이 기준선과 다르면 비교 표시(≠)를 붙인다.", "",
+           "인프라 오류(첫 출력 전 모델 단계 멈춤)로 재시도 뒤에도 실패한 문항은 평균에서 빼고, 그 비율이 10%를 넘으면 무효로 표시한다(기준선으로 쓰지 않음).", "",
            "| tag | 날짜(UTC) | 커밋 | 변경 | 범위 | n | 전체 | dev | holdout | Δdev | Δholdout | 반복 sd | 답 $ | 심사 $ | 시간(초) | 비교 |",
            "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in rows:
@@ -519,6 +526,10 @@ def history_md(rows: list) -> str:
         comp = "" if base is None or (r.get("set_hash"), r.get("scorer"), r.get("judge_model")) == \
             (base.get("set_hash"), base.get("scorer"), base.get("judge_model")) else "≠"
         note = str(r.get("note") or "").replace("|", "/")[:80]
+        if r.get("invalid"):
+            note = f"**무효(환경 오류 다수, 제외 {r.get('n_infra')})** " + note
+        elif r.get("n_infra"):
+            note = f"(인프라 오류 제외 {r['n_infra']}) " + note
         out.append(f"| {r.get('tag')} | {str(r.get('utc') or '')[:16]} | {r.get('commit') or '-'}{'*' if r.get('dirty') else ''} "
                    f"| {note} | {'' if is_full_run(r) else (r.get('ids') or r.get('category') or r.get('split'))} | {r.get('n')} | {f(r.get('mean'))} | {f(r.get('dev'))} | {f(r.get('holdout'))} | "
                    f"{'' if dd is None else f'{dd:+.1f}'} | {'' if dh is None else f'{dh:+.1f}'} | {f(r.get('repeat_sd_mean'))} | "
@@ -550,7 +561,22 @@ def score_results(doc: dict, *, judge_fn, judge_model: str, cache: JudgeCache | 
     with cf.ThreadPoolExecutor(max_workers=max(1, min(3, jobs))) as ex:
         scored = list(ex.map(one, doc.get("rows") or []))
     pq = per_question(scored)
-    return {"rows": scored, "questions": pq, "agg": aggregate(pq), "judge_usd": round(spent[0], 5)}
+    infra = sorted({rkey(r) for r in scored if r.get("infra_error")} - set(pq))   # 모든 반복이 인프라 오류인 문항
+    ag = aggregate(pq)
+    total = len(pq) + len(infra)
+    ag.update(n_infra=len(infra), n_total=total,
+              infra_ratio=round(len(infra) / total, 3) if total else 0.0,
+              invalid=bool(total) and len(infra) / total > C.INFRA_INVALID_RATIO)
+    return {"rows": scored, "questions": pq, "infra": infra, "agg": ag, "judge_usd": round(spent[0], 5)}
+
+
+def infra_banner(ag: dict) -> str:
+    if not ag.get("n_infra"):
+        return ""
+    s = f"인프라 오류 제외 {ag['n_infra']}문항, 평균은 n={ag['n']} 기준"
+    if ag.get("invalid"):
+        s += f" — 무효(환경 오류 다수: {ag['infra_ratio'] * 100:.0f}% > {C.INFRA_INVALID_RATIO * 100:.0f}%)"
+    return s
 
 
 def consistency(a: dict, b: dict) -> dict:
@@ -602,6 +628,9 @@ def main(argv=None, judge_fn=None, lex=None) -> int:
             out["consistency"]["judge_usd"] = sc2["judge_usd"]
         C.write_json(root / a.tag / "scores.json", out, root)
         ag = sc["agg"]
+        if infra_banner(ag):
+            bar = "=" * 72
+            print(f"{bar}\n{infra_banner(ag)}\n{bar}")
         print(f"[{a.tag}] 전체 {ag['mean']} dev {ag['dev']} holdout {ag['holdout']} (n={ag['n']}, 심사 ${sc['judge_usd']})")
         print("범주: " + ", ".join(f"{k} {v}" for k, v in ag["by_category"].items()))
         if a.consistency:

@@ -42,10 +42,11 @@ COLUMNS = {
                   "expected_gap", "state", "n_checks"],
     "checks": ["key", "qid", "check_id", "type", "desc"],
     "runs": ["tag", "seq", "group", "utc", "commit", "dirty", "note", "scope", "full_run", "comparable", "n",
-             "mean", "dev", "holdout", "answer_usd", "judge_usd", "wall_s", "decision", "decision_reason"],
+             "mean", "dev", "holdout", "answer_usd", "judge_usd", "wall_s", "decision", "decision_reason",
+             "invalid", "n_infra"],
     "groups": ["key", "tag", "kind", "group", "mean"],
     "scores": ["key", "tag", "qid", "total", "sd", "n", *PARTS, "n_pass", "n_fail", "n_unclear", "failed_run",
-               "pass_ids", "fail_ids", "unclear_ids"],
+               "pass_ids", "fail_ids", "unclear_ids", "infra_error"],
     "check_results": ["key", "tag", "qid", "check_id", "verdict"],
 }
 
@@ -131,7 +132,7 @@ def score_tables(tag: str, sd: dict) -> tuple[list, list]:
     scores, verdicts = [], []
     rows_by_q: dict = {}
     for row in sd.get("rows") or []:
-        rows_by_q.setdefault(str(row.get("id")), []).append(row)
+        rows_by_q.setdefault(str(SC.rkey(row)), []).append(row)   # scores.json 의 questions 는 세트 접두 키(cap:CQ-001)
     for qid, q in (sd.get("questions") or {}).items():
         qid = str(qid)
         rs = [x for x in rows_by_q.get(qid, []) if not x.get("skipped")]
@@ -149,9 +150,13 @@ def score_tables(tag: str, sd: dict) -> tuple[list, list]:
                        "failed_run": bool(q.get("errors")),
                        "pass_ids": ",".join(i for i, v in vs if v == "pass"),
                        "fail_ids": ",".join(i for i, v in vs if v == "fail"),
-                       "unclear_ids": ",".join(i for i, v in vs if v == "unclear")})
+                       "unclear_ids": ",".join(i for i, v in vs if v == "unclear"), "infra_error": False})
         for cid, v in vs:
             verdicts.append({"key": f"{tag}|{qid}|{cid}", "tag": tag, "qid": qid, "check_id": cid, "verdict": v})
+    for qid in sd.get("infra") or []:   # 재시도 뒤에도 인프라 오류라 평균에서 뺀 문항(점수 없음)
+        scores.append({"key": f"{tag}|{qid}", "tag": tag, "qid": str(qid), "total": None, "sd": None, "n": 0,
+                       **{p: None for p in PARTS}, "n_pass": 0, "n_fail": 0, "n_unclear": 0, "failed_run": True,
+                       "pass_ids": "", "fail_ids": "", "unclear_ids": "", "infra_error": True})
     return scores, verdicts
 
 
@@ -170,7 +175,8 @@ def build(st: dict, root: Path) -> dict:
                      "holdout": _r(r.get("holdout")), "answer_usd": _r(r.get("answer_usd"), 4),
                      "judge_usd": _r(r.get("judge_usd"), 4),
                      "wall_s": None if r.get("wall_s") is None else int(round(float(r["wall_s"]))),
-                     "decision": dec[0], "decision_reason": dec[1]})
+                     "decision": dec[0], "decision_reason": dec[1],
+                     "invalid": bool(r.get("invalid")), "n_infra": int(r.get("n_infra") or 0)})
         for kind, field in (("category", "by_category"), ("difficulty", "by_difficulty")):
             for k, v in (r.get(field) or {}).items():
                 groups.append({"key": f"{tag}|{kind}|{k}", "tag": tag, "kind": kind, "group": str(k), "mean": _r(v)})
