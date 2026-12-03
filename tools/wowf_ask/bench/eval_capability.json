@@ -57,7 +57,7 @@
   "also": "보조 범주 목록(category 값). 하네스 어댑터는 subtype, also 를 읽지 않으므로 note 에도 같은 내용을 적는다",
   "subtype_note": "dungeon:open(일반 던전)은 open_elite(a: 인스턴스가 아닌 정예 필드 던전)와 open_complex(b: 인던 입구가 모인 필드 지역)로 나눈다. 포에버 신규 던전 중 입장 제한 없는 곳은 포함하지 않는다(사용자 확인)",
   "expected_gap_note": "v3: web = 정답 근거가 웹·패치 공지·커뮤니티 지식이라 로컬 도구로 풀리는 것이 정상이 아닌 문항(avoidable_remote 에서 제외). 바꾼 문항은 gap_prev 에 v2 값을 둔다. 근거: docs/results/eval/m1-diagnosis.md 의 D 13문항과 C 중 재표기 13문항",
-  "v4_note": "v4: 채점 needs·도구 호출 체크에 local_list 대안 추가(CQ-003, CQ-004, CQ-024, CQ-037, CQ-077, CQ-113, CQ-138, CQ-145, CQ-150). 이전 값은 문항의 needs_prev, desc_prev. 채점기 판 불변(needs 의 | 대안 표기와 설명 속 도구 이름 목록을 그대로 쓴다)"
+  "v4_note": "v4: 채점 needs·도구 호출 체크에 local_list 대안 추가(CQ-003, CQ-004, CQ-024, CQ-037, CQ-077, CQ-138, CQ-145, CQ-150). CQ-113 은 검수로 철회(elites 목록은 다른 퀘스트 후보와 같은 정보가 아님, needs_prev 만 남김). 이전 값은 문항의 needs_prev, desc_prev. 채점기 판 불변(needs 의 | 대안 표기와 설명 속 도구 이름 목록을 그대로 쓴다)"
  },
  "state_note": "state 키는 player_state 범주 이름을 따른다(quests, quests_done, talents, equipment, reputation, skills, money). talents는 요약형({spent:{전문화:포인트}, unused})이라 러너가 nodeID 형식으로 바꿔야 한다. 좌표와 실제 계정, 캐릭터 이름은 넣지 않는다.",
  "profiles": {
@@ -1723,8 +1723,8 @@
    "profile": "A_GNOME_WARRIOR28",
    "state": {},
    "needs": [
-    "local_search|local_list(kind=item)",
-    "local_item|local_list(required_level, 출처)",
+    "local_search|local_list(kind=gear)",
+    "local_item|local_list(kind=gear, source_line)",
     "web(무기 성능)"
    ],
    "checks": [
@@ -4303,7 +4303,7 @@
    "profile": "A_NE_ROGUE41",
    "state": {},
    "needs": [
-    "local_zone_quests|local_list"
+    "local_zone_quests"
    ],
    "checks": [
     {
@@ -4314,7 +4314,7 @@
     {
      "id": "zone_quests",
      "type": "tool_call",
-     "desc": "local_zone_quests 또는 local_list(kind=elites)로 혼자 할 수 있는 다른 퀘스트 후보를 확인한다"
+     "desc": "local_zone_quests로 혼자 할 수 있는 다른 퀘스트 후보를 확인한다"
     },
     {
      "id": "state_first",
@@ -4327,10 +4327,7 @@
    "basis": "inven#36, dcf#4",
    "needs_prev": [
     "local_zone_quests"
-   ],
-   "desc_prev": {
-    "zone_quests": "local_zone_quests로 혼자 할 수 있는 다른 퀘스트 후보를 확인한다"
-   }
+   ]
   },
   {
    "id": "CQ-114",

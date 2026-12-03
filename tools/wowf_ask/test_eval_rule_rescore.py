@@ -20,12 +20,13 @@ class TestSetV4(unittest.TestCase):
         for i in ("CQ-077", "CQ-145", "CQ-150"):
             self.assertIn("local_poi|local_dungeon|local_list", ITEMS[i]["needs"], i)
             self.assertEqual(ITEMS[i]["needs_prev"], ["local_poi|local_dungeon"], i)
-        self.assertEqual(ITEMS["CQ-113"]["needs"], ["local_zone_quests|local_list"])
+        self.assertEqual(ITEMS["CQ-113"]["needs"], ["local_zone_quests"])      # 검수로 철회: elites 목록은 다른 퀘스트 후보가 아니다
+        self.assertIn("local_search|local_list(kind=gear)", ITEMS["CQ-037"]["needs"])   # kind 는 item 이 아니라 gear
         self.assertEqual(S.need_targets("local_poi|local_dungeon|local_list"), ["local_poi", "local_dungeon", "local_list"])
 
     def test_local_list_alone_passes_rules_on_changed_questions(self):
         calls = ["mcp__wowlocal__local_list"]
-        for i in ("CQ-077", "CQ-145", "CQ-113"):
+        for i in ("CQ-077", "CQ-145"):
             self.assertTrue(S.check_needs(ITEMS[i]["needs"], calls)["pass"], i)
             for chk in ITEMS[i]["checks"]:
                 if chk["type"] == "tool_call" and "local_list" in chk["desc"]:
