@@ -1,0 +1,392 @@
+# 와스크 (WASK, WoW Ask)
+
+내부 이름(폴더 `WowfAsk`, SavedVariables `WowfAskDB`, 슬롯 애드온 `WowfAskSlotNNN`, 프로토콜 `WFA`)은 바꾸지 않았다(junction, 저장 데이터, 슬롯 호환). 화면·툴팁·안내·TOC 표기는 `와스크`다. 슬래시는 `/wask`, `/wfa`(별칭), `/wowfask`, `/와스크`(지원 클라이언트만).
+
+## v10.0 대화 스레드와 메모리 분리 (계약 24절, 26.2, 9.7) — 새 Lua 파일 없음
+- **스레드**: `tid` = 8자리 16진(무작위, pid 와 독립). 제목 ≤24자, 첫 질문에서 자동, 이름 바꾸기(항목 오른쪽 클릭 또는 더블클릭). 창 좌측에 **세로 대화 패널**(폭 160, `controls` 층)을 항상 보이고, 제목 줄의 `◀`/`▶` 로 접을 수 있다(`WowfAskDB.thrCollapsed` 에 저장, 접히면 대화 영역이 전체 폭, 읽지 않은 다른 대화가 있으면 토글에 주황 점). 패널 위 `새 채팅`(빈 대화면 `새 채팅입니다` 알림만), 항목은 **최근 사용 순**(안내 `최근 사용 순 N/10`) = 읽지 않음 점, 제목, 마지막 시각, `삭제`(한 번 더 눌러 확인), 활성 항목 강조, 창이 낮아 10개가 다 안 들어가면 휠로 넘김. 모든 대화 지우기는 `/wfa clearall`.
+- **고스트 모드**: 제목 줄 `고스트` 버튼(켜지면 `고스트 해제`로 바뀐다) 또는 `/wask ghost`(= `/wfa ghost`; 인자 `on`, `off`, `0.2~0.8`)로 본문을 반투명(기본 0.45)으로 하고 마우스를 통과시킨다. **제목 줄은 그대로**(알파 1, 마우스 켜짐, 제목 줄 자체가 `OnDragStart` 로 창을 옮긴다): 루트 프레임 알파는 건드리지 않고, 루트 배경 알파와 본문 최상위 프레임·글자의 알파만 낮춘다. 제목 줄과 그 하위를 뺀 모든 프레임의 `EnableMouse`/휠/하이퍼링크를 끄고(원래 값은 기억해 두었다가 복원, 고스트 중 새로 생긴 말풍선·칩도 `LayoutChat` 끝에서 같이 끈다) 입력줄 포커스를 푼다. 고스트 중 `기억`/`대화 지우기`는 무동작. 해제: 제목 줄 `고스트 해제`, `/wfa ghost`, 실행 아이콘 왼쪽 클릭(오른쪽 클릭은 토글), 창 닫기. 켠 상태는 저장하지 않고 알파만 `WowfAskDB.ghostAlpha`(0.2~0.8로 보정)에 둔다. 보호 프레임이 아니라 전투 중에도 동작한다. 키 바인딩은 `Bindings.xml` 없이는 불가해 생략.
+- **진행 질의 1개**(busy 규칙 그대로). 질의 중 다른 대화로 옮겨도 폴링·진행 말풍선·타이머는 계속되고 결과는 질의를 시작한 대화(`q.tid`)에 들어간다. 보고 있지 않은 대화에 답이 오면 그 대화에 읽지 않음 표시.
+- **화면**: 대화를 바꾸면 말풍선 영역을 다시 그린다. 다른 대화의 말풍선 프레임은 숨겨 두었다가 돌아올 때 다시 쓰고, 지워진 메시지 것만 버린다. 스크롤 위치는 대화별로 기억한다(맨 아래였으면 맨 아래).
+- **저장**: `WowfAskDB.global`(대화 설정 `sendTid`, `memory`, `schema=10`, `migratedChat`), `threads[tid] = {id, title, created, updated, unread, auto, tn, turns = {{q, lines, refs, conf, src, ts, qid, cut}} ≤10}`, `order`(최근 사용 순, LRU: 그 대화에서 질문하거나 대화를 열면 맨 앞), `activeTid`. 기존 설정 키(`includeMeta`, `state`, `size`, `pos2` …)와 `chars[pid]` 는 제자리 유지. 상수는 `Chat.lua` 한 곳. 상한: 스레드 `A.THREAD_MAX`=10개(최근 사용한 10개만 유지; 새 대화로 11개째가 되면 가장 오래 사용하지 않은 대화를 지우고 알림 한 줄 + `THREAD del`, 활성 대화와 진행 중 질의의 대화는 지우지 않는다), **화면 표시용** 턴 `A.THREAD_TURNS_SHOWN`=10개(영속 저장 턴 수, 사용자 지정이 없어 기존값; 11번째 질문이 생기면 가장 오래된 턴 삭제, 화면에서도. 모델로 보내는 이전 대화 4턴과 무관), 턴의 답 줄 합 3KB(넘으면 잘라 저장하고 끝에 `…`, `cut=true`), refs 8, 스레드 40KB, 전체 400KB. 시간 초과 폴백·중간 답·오류는 턴으로 저장하지 않는다. 복원된 답은 저장된 refs 만큼 링크, 없으면 평문.
+- **이전 형식 이전**: 처음 실행 때 `WowfAskDB.chat` 이 있으면 스레드 `이전 대화` 하나로 옮긴다(원본 `chat` 은 지우지 않고 한 버전 유지, `global.migratedChat`).
+- **대화 지우기** = 현재 대화만(툴팁에 명시): 그 대화의 질의가 진행 중이면 취소, 로컬 턴 비움, `RESET tid=<tid>`. **모든 대화 지우기**(`/wfa clearall`) = 모든 스레드만 지우고 설정·`chars` 는 그대로, 스레드마다 `THREAD del`.
+- **설정(기억 패널)**: `대화 기억`(기본 켜짐; 끄면 Q 에 `nomem=1`) + 안내 `켜면 같은 대화의 최근 4턴(질문과 답 요약)이 답변 생성을 위해 전송되고, 대화는 최근 사용한 10개만 이 PC에 최대 30일 저장됩니다. 원격 저장소로 올리지 않습니다.`, `대화 구분 전송`(기본 켜짐; 끄면 Q 에 tid/tn 을 넣지 않고 THREAD 를 보내지 않으며 RESET 은 빈 payload).
+- 이전 대화 본문은 Q 로 보내지 않는다. 서비스가 이 PC 의 스레드 메모리(L1)에서 최근 4턴을 조립한다(26.1~26.2). 애드온은 미리보기에 `이전 대화 N턴 포함`(대화 기억 켜짐, N = min(그 대화의 저장 턴 수, `A.HIST_SEND_MAX`=4)) 또는 `대화 기억 끔` 을 보인다.
+- 답 레코드(또는 answers 항목)에 선택 필드 `noted`(문자열 또는 문자열 목록)가 있으면 답 말풍선 아래 메타 줄에 `기억함: …`(120자). 없으면 아무것도 하지 않는다.
+- **프레임**(백엔드가 맞출 형식):
+  - `Q`: 기존 필드 뒤 `turn` 다음에 `tid=<8hex>`, `tn=<그 대화의 누적 질문 번호, 1부터>`, (대화 기억 끔) `nomem=1`. tid 가 없으면 백엔드는 `tid="default"`.
+  - `THREAD`: `op=new;tid=<8hex>` / `op=del;tid=<8hex>` / `op=ren;tid=<8hex>;title=<≤24자, 이스케이프>`. pump 없음, 미리보기 대상 아님. 첫 실행과 이전 때는 `new` 를 보내지 않는다(백엔드는 처음 보는 tid 의 Q 에서 스레드를 만든다).
+  - `RESET`: `tid=<8hex>`(대화 구분 전송 끔이면 빈 payload, 구버전과 같다).
+
+## v11.0 활동 기반 타임아웃 (계약 25.4) — 새 Lua 파일 없음
+- 고정 60초 GIVEUP 폐지. 우리 qid 레코드의 `status`, `hb`, `progress.n`, `steps`(개수·마지막), `facts` 개수, `answers` 개수, `el` 중 하나라도 이전에 읽은 값과 다르면 무활동 타이머 리셋. 질의 시작부터(또는 마지막 활동부터) **25초** 무활동이면: 답이 없으면 오류 말풍선 `백엔드 응답이 없습니다(서비스 확인 필요)` + `GIVEUP reason=idle`, 이미 답이 있으면 답을 두고 마침(`백엔드 응답이 없어 지금까지의 답으로 마쳤습니다`, `GIVEUP idle`). **절대 300초**에는 `GIVEUP timeout`. 취소는 언제나 가능.
+- 폴링: 2, 6, 10 … 58, 62초(4초 간격), 이후 70, 78 … 294초(8초 간격), 마지막 300초. 46회라 ask 윈도우(`A.WINDOW_MULTI` 48, 프리셋/캐시 단일 12) 안이다. 판정은 폴 시각에만 하므로 무활동 오류는 마지막 활동 + 25초 이후 첫 폴에 난다. RPC 모드는 2, 5, 8, 11, 14 다음 18, 22 …(1.5초 당김 유지). medianMs 는 기록만 하고 폴링에 쓰지 않는다.
+- 표시: 진행 말풍선은 0.4초마다 경과 초를 갱신한다(8초 간격 구간에도 1초 단위). 상태 줄은 `조회 중 N초 · <현재 단계 라벨>`. 레코드에 `stall` 이 있으면 `응답 대기 중 (wowdb 18초)`, 하트비트 없이 9초 이상 활동이 없으면 `백엔드 응답 대기…` 를 말풍선(주황)과 상태 줄에 보인다.
+- 최종 `ok` 에 `salvaged=true` 면 말풍선 머리 `수집된 자료로 정리한 답`(주황 계열, `일부 확인된 사실만` 과 다른 색). 저장은 일반 답과 같다.
+
+## quest_pois 지도 순회 (인게임 진단 [관찰]: NextWaypoint 계열 반환 없음, GetQuestsOnMap 만 값)
+- 순서: 현재 지도 + 상위 3단계 → 같은 대륙의 지역(`C_Map.GetMapChildrenInfo(대륙, Enum.UIMapType.Zone, true)`, 결과가 없으면 하위 지도를 직접 3단계까지) → 같은 세계의 다른 대륙과 그 지역. 최대 400개 지도. 퀘스트마다 가장 작은 지도(mapType 이 큰 쪽: 지역 > 대륙)에서 찾은 핀을 채택하고 그 지도 mapID 를 레코드에 넣는다(x,y 0~1 → 0~100). 핀을 못 찾은 퀘스트는 레코드에서 뺀다.
+- NextWaypoint(`wp`)/ForMap(`wpm`)은 값이 있을 때 먼저 쓰고, 없으면 순회 결과(`poi`). 6번째 칸 규칙 그대로.
+- 전체 순회는 접속 후(로그인 상태 밀기, 약 10초), 퀘스트 수락·포기·완료(3초 디바운스 뒤 재수집), want 요청 때만, 최소 10분 간격. 지도 이동과 퀘스트 로그 갱신은 현재 지도 사슬만 다시 본다. 순회 결과는 세션 캐시(questID → map, x, y, rank, 시각; SV 에 저장하지 않음). 다시 본 지도에서 핀이 사라진 퀘스트와 로그에서 빠진 퀘스트는 캐시에서 버린다. 상태 수집 코루틴 안에서 돌아 프레임당 6ms 예산과 전투 중 보류를 따른다.
+- `/wfa poi`: 기존 진단 + `순회(전체|현재 지도): 찾은 퀘스트 N/로그 M, 지도 K개, Xms`, `지도별 핀 상위: map:n, …`(5개). `/wfa poi all`: 강제 전체 순회를 시작하고 끝나면 요약을 출력(수집이 꺼져 있으면 보내지 않고 순회만).
+
+`docs/11-mvp-contract.md`(v1.1 자유 질문·메타, v1.2 적응형 폴링·슬롯 복구, v1.3 이 클라이언트에서 검증된 API 근거 포함)를 구현한 MVP 애드온이다. 현재 캐릭터 기준으로 "추천 사냥터", "다음 레벨 성장", 자유 질문을 백엔드(`tools/wowf_ask`)에 보내고, LoD 슬롯 애드온(`WowfAskSlotNNN`)으로 답을 받아 표시한다. PoC 애드온(WowfProbe)의 검증된 코드(C_Log 래퍼, pump, 이스케이프, 타이머 대체, mock)를 단순화해 옮겼으며, WowfProbe에 의존하지 않는다.
+
+## 외부로 나가는 정보 (사용자 고지)
+`claude -p`(Anthropic API)와 웹 검색으로 전달되는 정보:
+- 종족, 진영, 직업, 레벨
+- (선택) 지역과 좌표, 경험치, 미사용 특성 수, 파티 형태, 전문기술, 진행 중인 퀘스트 제목
+- 사용자가 쓴 질문
+
+캐릭터명, 서버명, 길드, 파티원 이름, 골드, 인벤토리, 채팅, 계정 정보는 읽지도 보내지도 않는다. `위치·상태 정보 포함`을 끄면 괄호 안의 선택 정보를 전혀 보내지 않는다. 창의 `전송:` 미리보기 줄이 실제 전송 내용과 같은 테이블에서 만들어진다.
+
+## 파일
+| 파일 | 역할 |
+|---|---|
+| `WowfAsk.toc` | Interface 16001, `SavedVariables: WowfAskDB`, 모든 파일 선언 |
+| `Core.lua` | 안전 접근, 시계, 이스케이프, `Emit`(WFA 프레임), `Pump`(14×3900), 타이머(C_Timer, 없으면 OnUpdate) |
+| `Meta.lua` | 질의 수집(`CollectQuery`), Q 필드 생성, 3500바이트 맞추기(`FitQuery`), 한국어 미리보기 |
+| `Query.lua` | 슬롯 API, 시작 시 슬롯 스캔, HELLO, 질의·적응형 폴링·GIVEUP, history/medianMs, reloadProbe |
+| `Chat.lua` | 대화 스레드(v10.0)와 메시지 모델(user/bot/pending/error), 스레드별 턴 10개 저장·복원, 이전 형식 이전 |
+| `Refs.lua` | 참조 토큰 `{s:ID}/{i:ID}/{q:ID}` 치환, 한글 이름 해석(비동기), NAMES 프레임, 이름 사전 |
+| `State.lua` | **v5.0 신규(TOC 추가 → 게임 재시작 필요)**. pid, 상태 카테고리 수집기, STATE 프레임, 이벤트 버전, 접속 밀기, want, 비행 경로 누적 |
+| `RpcDeny.lua` | **생성 파일**(`python -X utf8 tools/wowf_ask/gen_rpc_deny.py`, 입력 `data/ask/api/deny_extra.json`). R10 대체 거부 목록(`WowfAsk.RPC_DENY`). TOC에서 `Rpc.lua` 앞 → 게임 재시작 필요 |
+| `Rpc.lua` | **v6.0 신규(TOC 추가 → 게임 재시작 필요)**. 게임 API 프록시 실행기: 허용 규칙, `_G` 해석, 인자 검증, JSON 직렬화, RPC 프레임 |
+| `UI.lua` | 말풍선 채팅 창(헤더, 스크롤 대화, 추천 칩, 입력 줄, 옵션, 상태 줄, 크기 조절), 실행 아이콘 |
+| `Main.lua` | 이벤트, 슬래시 명령 |
+| `tests/` | lupa mock + 가짜 백엔드 + 시나리오 테스트 |
+
+## 사용
+- `/wowfask` 또는 `/wask`: 창 열기/닫기. 화면 오른쪽의 `WA` 버튼으로도 연다(드래그로 이동하며 위치는 SV에 저장된다).
+- `/wask hunt`, `/wask growth`: 프리셋 질의. `/wask cancel`: 조회 취소(GIVEUP cancel). `/wask status`: 상태 출력.
+- `/wask ghost`: 고스트 모드 토글(반투명 + 마우스 통과), `/wask ghost 0.3` 투명도 지정. 아래 `고스트 모드` 항목 참고.
+- 창 구성:
+  - 캐릭터 정보, 프리셋 버튼 2개, 질문 입력 칸(Enter 또는 `질문하기`), `위치·상태 정보 포함` 체크박스
+  - 전송 미리보기, 상태 줄, 결과 3줄, 출처·신뢰도·캐시 표시, `슬롯 남음 N/256`, `닫기`
+- 남은 슬롯이 8개 이하이면 상태 줄에 강조 표시가 붙는다. 0개이면 프리셋 버튼 대신 `리로드로 슬롯 복구` 버튼이 나온다. 이 버튼은 클릭할 때만 `ReloadUI()`를 부르고, 전투 중에는 비활성이다.
+
+## 전송 (계약 2~3절)
+- **프레임 형식**: `WFA|1|<sid>|<seq>|<kind>|<payload>`.
+  - `sid`는 로드마다 새로 만드는 8자 영숫자다.
+  - `seq`는 PUMP를 포함해 1부터 증가한다.
+- **pump**: `HELLO`와 `Q` 직후에만 보낸다. 14줄이며, 각 줄은 `WFA|1|<sid>|<seq>|PUMP|n=<i>;pad=xxx…` 형식이고 **payload(`n=…;pad=…`)가 정확히 3900바이트**다.
+- **보내는 프레임**:
+  - `HELLO`: 첫 `PLAYER_ENTERING_WORLD` 2초 뒤. 필드는 `build`, `slots=256`, `ver`, `slots_loaded`, `t_epoch`. 이전 세션 기록이 있으면 `reload_before`, `reload_after`를 더한다.
+  - `Q`: 기본 필드 `qid`(`<sid>-<n>`), `intent`, `race`, `faction`, `class`, `level`, `locale`, `slot`, `t_epoch`. 여기에 `text`(ask일 때)와 메타 필드가 붙는다.
+  - `GIVEUP`: `qid`, `reason`(`timeout`/`slots`/`cancel`).
+- **메타 필드**: zone, subzone, mapid, x, y, xp, talents, spec, group, combat, profs, quests. 값이 없거나 불확실하면 필드를 생략한다(빈 문자열도 보내지 않는다). 프레임이 3500바이트를 넘으면 quests, profs, text 순으로 줄인다.
+
+## 퀘스트 보기, 본문 링크, 스크롤바 — 새 Lua 파일 없음
+- **본문 링크**: 토큰을 `|Hwfa:<k>:<id>|h<아이콘> |cff..[이름]|r|h`로 바꿔 칩과 같은 색의 대괄호 하이퍼링크로 보인다(plain text 이름이 남지 않는다).
+  - 도우미 말풍선 프레임에 `EnableMouse` + `SetHyperlinksEnabled(true)`를 켜고 `OnHyperlinkClick`/`OnHyperlinkEnter`/`OnHyperlinkLeave`를 단다. 갓존슨이 이 빌드에서 같은 방식을 쓴다. FontString은 클릭을 받지 못한다.
+  - 왼쪽 클릭은 칩 클릭과 같은 동작이고, 마우스를 올리면 칩과 같은 툴팁이 뜬다. `wfa:`가 아니거나 형식이 틀린 링크와 오른쪽 클릭은 무시한다.
+- **칩**: 모든 refs가 refs 순서대로 칩을 가진다(퀘스트, NPC `지`, 아이템, 기술).
+- **퀘스트 보기**: 로그에 있는 퀘스트(`C_QuestLog.GetLogIndexForQuestID` 또는 `WowfAskDB.questIds`)를 클릭하면 `QuestMapFrame_OpenToQuestDetails(id)`(로그/지도 퀘스트 상세 열기, pcall) 다음 `C_SuperTrack.SetSuperTrackedQuestID(id)`를 부른다.
+  - 상태 줄 알림은 `퀘스트 보기: 이름`이다.
+  - 열기 함수가 없으면 추적만 하고(`퀘스트를 추적합니다`), 둘 다 없으면 안내만 띄운다.
+  - 비전투·사용자 클릭일 때만 동작한다. 블리자드 지도 함수를 애드온이 부르면 taint 위험이 있어 전투 중에는 부르지 않는다.
+  - caps `ql`은 `QuestMapFrame_OpenToQuestDetails`가 있는지다.
+- **퀘스트 목표 좌표**: refs의 q 항목에 `map/x/y/loc`가 있으면 `A.CopyRefs`가 함께 복사한다(16개 한도는 그대로).
+  - 칩은 하나뿐이다. 왼쪽 클릭은 퀘스트 보기이고, **오른쪽 클릭이나 Shift+왼쪽 클릭은 목표 위치 지도**다(NPC와 같은 경로: 웨이포인트 → OpenWorldMap → 좌표 출력, 전투 중 거부). 칩은 `RegisterForClicks("LeftButtonUp","RightButtonUp")`로 오른쪽 클릭을 받는다.
+  - 본문 링크의 오른쪽 클릭도 같다. 진행 중이 아닌 퀘스트에 좌표가 있으면 왼쪽 클릭도 지도다.
+  - 툴팁에 `목표 위치: <C_Map.GetMapInfo(map).name> (x, y) · 출처: 게임 클라이언트`(`loc=="game"`)를 붙인다. `loc=="local"`이면 `· 자료: QuestieDB@sha7`, `wowdb`이면 `· 출처: wowdb`다.
+- **종류별 아이콘·색(한 표)**: `A.KIND_ICON`(q 는 상태별이라 `A.QUEST_STATE_ICON` 이 대신한다, g `GossipFrame\GossipGossipIcon`, m `Icons\INV_Misc_Map_01`, 모두 갓존슨이 이 빌드에서 쓰는 경로)과 `A.KIND_COLOR`(기술 파랑, 아이템 품질 색, 퀘스트 노랑, NPC 주황, 지도 지점 청록)를 칩, 본문 링크, 툴팁 머리(아이콘 접두)가 함께 쓴다.
+  - 아이템과 기술은 고유 아이콘(클라이언트 API → refs `ic`)이다.
+  - 칩 `SetTexture`가 false를 돌려주면 물음표 아이콘으로 폴백한다. 글자 겹침은 없앴고, 아이콘을 아예 못 얻을 때만 종류 글자(퀘/인/지/템/기)를 쓴다.
+- **지도 지점 `{m:이름@x,y}`**: refs `{k="m", n, ko, map, x, y}`를 받으면 refs 안 위치(1~16)를 id로 삼는다. 본문은 `|Hwfa:m:<위치>|h<지도 아이콘> [이름 (x, y)]|h`(청록, 좌표 소수 1자리)이다.
+  - 이름은 한국어 로케일이면 `ko`, 아니면 `n`이다. refs에 같은 이름이 없으면 링크 없이 아이콘과 색만 붙인다.
+  - 클릭은 NPC와 같은 지도 경로(웨이포인트 → OpenWorldMap → 좌표 출력, 전투 중 거부)다.
+  - 툴팁은 `이름 (x, y)` / 지역 이름(`C_Map.GetMapInfo`) / `클릭: 지도에 표시`다.
+- **아이템**: refs의 `q`(품질), `slot`, `eq`, `bag`을 복사한다.
+  - 품질은 `C_Item.GetItemQualityByID`가 먼저이고 없으면 refs `q`다. 색은 `ITEM_QUALITY_COLORS`(hex 또는 r/g/b)를 쓰고, 없으면 내장 표를 쓴다. 본문 `[이름]`이 품질 색이다.
+  - 장비(`eq`)는 본문 아이콘 옆에 회색 `착용`, 칩 아래에 작은 `착용` 글자를 붙인다.
+  - 툴팁: 장비이고 `GetInventoryItemID("player", slot)`이 같으면 `SetInventoryItem("player", slot)` + `착용 중`이다. 다르면 `SetItemByID` 폴백이다. 가방 아이템은 `SetItemByID` + `가방에 있음`이다.
+  - Shift를 누르면 `GameTooltip_ShowCompareItem`이 있을 때 비교를 붙인다. 전투 중에도 툴팁은 허용한다.
+  - 미적재 아이템은 기존 `RequestLoadItemDataByID`·이벤트 경로로 갱신한다.
+  - `착용 중`은 툴팁 첫 줄이 아니라 마지막 줄에 붙는다(SetInventoryItem 뒤에는 머리를 바꿀 수 없음).
+- **진행 중 아닌 퀘스트**: 툴팁 제목에 `(진행 중 아님)`을 붙이고, 로컬 DB에 시작 NPC가 있으면 `시작: NPC (지역 x, y)`를 보인다. 클릭하면 그 NPC 위치로 지도 바로가기를 하고, 시작 정보가 없으면 안내만 띄운다. 서버 완료 플래그(`C_QuestLog.IsQuestFlaggedCompleted`)가 참이면 `(완료)`와 초록 `완료한 퀘스트` 줄, 칩 클릭 안내는 `완료한 퀘스트입니다: 이름`(퀘스트 로그에 있으면 그대로).
+- **NPC와 아이템**: NPC는 기존 지도 바로가기, 아이템과 기술은 툴팁(클릭 동작 없음)이다.
+- **스크롤바**: 대화 영역 오른쪽 안쪽에 8px 트랙(`WowfAskScrollTrack`)과 썸(`WowfAskScrollThumb`)을 둔다. 층은 `controls`(말풍선 위, 기억 패널·가림막 아래)이고, 말풍선은 오른쪽 `A.SB_RESERVE`(14px)를 비워 둔다.
+  - 내용이 보이는 영역보다 길 때만 표시한다. 썸 높이는 트랙 × 보이는 높이 ÷ 내용 높이(최소 24px)이고, 위치는 스크롤 비율이다.
+  - 썸 드래그(`GetCursorPosition` ÷ 유효 스케일), 트랙 클릭(썸 위/아래로 한 화면씩), 휠(트랙·썸에서도)을 지원한다.
+  - 말풍선 추가, 창 크기 변경, 스크롤 때마다 갱신한다. 자동 추적과 `↓ 새 답변`은 기존 규칙 그대로다.
+  - 블리자드 `UIPanelScrollFrameTemplate`(갓존슨이 사용)은 스크롤 프레임 자체를 템플릿으로 바꿔야 해서, 수동 스크롤과 층 규칙을 유지하려고 직접 만들었다.
+
+## v7.0 로컬 DB 사용 (계약 19.4) — WowfAsk 쪽 새 Lua 파일 없음
+- 데이터 애드온 `WowfAskData`(LoD, 별도 폴더, 생성기 `tools/wowf_db/build.py`, 스키마는 `docs/14-local-db.md` 5절)를 `C_AddOns.LoadAddOn`(없으면 `LoadAddOn`)으로 pcall 한 번만 로드한다. 분할(`WowfAskData2..9`)이 있으면 이어서 로드한다. 없거나 실패하면 조용히 기존 경로로 간다.
+- **로드 시점**: HELLO 직전(첫 PEW+2초)이다. HELLO `caps`에 `db1`/`db0`을 넣고, 성공하면 `db_sha7` 필드를 붙인다. 계약의 "로드 성공" 보고를 위해 이렇게 했으며, 그 결과 사용하지 않아도 접속 때 한 번 로드된다(약 1.7MB). 이미 로드됐으면 질의 때 다시 로드하지 않는다.
+- **이름 순서**: 한국어 로케일은 `refs.ko` → 이름 사전 → 클라이언트 API(스캔 툴팁, GetItemNameByID 등) → **로컬 `name_ko`** → `refs.n`(영어) 순이다. 영어 로케일은 로컬을 쓰지 않는다. 로컬의 `name_ko`가 nil이면 로컬에서 영어를 만들지 않는다. 로컬 이름은 NAMES로 보내지 않는다.
+- **NPC 좌표**: refs에 `map/x/y`가 없으면 로컬 `n[id]`의 `ui_map_id, x, y`(위치 인덱스 4~6, nil 허용)로 위치를 표기하고 웨이포인트를 찍는다.
+- **출처**: 로컬 표로 이름이나 좌표를 해석한 항목이 있으면, 말풍선 메타 아래 줄과 해당 칩 툴팁에 `자료: QuestieDB@<sha7>`를 표시한다.
+
+## v9.0 빠른 답 폐지, 진행 단계와 확인된 사실 (계약 22) — 새 Lua 파일 없음
+- `status="part"`인데 `answers`가 없거나 비어 있으면 **진행 말풍선**(조회 중 말풍선 자리)을 같은 말풍선 그대로 갱신한다. 새 말풍선은 추가하지 않는다.
+  - 첫 줄: `progress.label`(60자) + 점 애니메이션 + 경과 초. 상태 줄 알림에도 라벨을 띄운다.
+  - 끝난 단계(`steps`, 최근 6개): 텍스처 체크 `|TInterface\Buttons\UI-CheckBox-Check:14:14|t`(갓존슨이 이 빌드에서 인라인으로 쓰는 경로, 이모지 없음).
+  - 확인된 사실(`facts`, 최대 6개, 160자, **누적**: 한 번 나온 사실은 유지): 회색 `확인됨` + 토큰 해석된 사실 + `(자료: 로컬 DB|wowdb|게임|웹|저장된 내 정보|위키)`.
+  - `factrefs`는 진행 말풍선 아래 칩 줄과 사실 속 링크에 쓴다. 칩이 갱신될 때마다 다시 만든다. `취소` 링크는 칩 줄 아래에 둔다.
+  - 갱신 때 스크롤은 맨 아래에 있었을 때만 따라 내려간다(강제 스크롤 없음).
+  - 세부 출처 툴팁은 아직 없고 출처 종류만 표기한다.
+- answers가 없는 part도 part로 처리한다(4초 폴링, GIVEUP은 60초에서만). 진행만 있다가 60초가 되면 기존 시간 초과(오류 말풍선)다. 최종 `ok`가 오면 진행 말풍선을 같은 자리에서 답 말풍선으로 교체한다(라벨 없음).
+- `빠른 답` 라벨은 `tier=="fast"` 답이 실제로 올 때만 붙는다(예전 레코드, `--fast-answer`).
+- **시간 초과 폴백**(`status="ok"`, `err="deep_timeout"`): 일반 답처럼 표시하되 말풍선 머리에 주황 `일부 확인된 사실만`을 붙이고, `WowfAskDB.chat`에 저장하지 않는다(다음 질문 맥락 보호).
+- 구레코드 호환: `answers` 키가 없고 최상위 `lines`가 있을 때만 단일 답으로 본다.
+
+## v8.0 1Q-N답 (계약 20.2, 20.3) — 새 Lua 파일 없음
+- **레코드 처리**: 같은 qid의 `status="part"`이면 `answers` 누적 배열에서 아직 표시하지 않은 `n`을 순서대로 새 말풍선으로 추가한다. `ok`이면 남은 답을 추가하고 마친다.
+  - `answers`가 없는 레코드(구버전)는 최상위 `lines/refs`를 단일 답으로 처리한다.
+  - 중간 레코드를 건너뛰어도 최신 누적 레코드 하나로 모두 복원되고, `n`으로 중복 표시를 막는다. 다른 qid 레코드는 무시한다.
+  - `status="call"`(게임 API)은 별개 레코드로 기존대로 처리한다.
+- **폴링**: 첫 답 이후 `part` 상태에서는 4초 간격으로 폴링한다(슬롯 소모 절감, 질의 후 60초 한도, 마지막 폴은 정확히 60초). `part` 중에는 call 슬롯을 처리해도 1.5초 당김을 하지 않는다. 윈도우 크기는 가정하지 않고, empty이거나 다른 qid인 슬롯을 읽으면 다음 슬롯으로 계속 진행한다(백엔드 멀티 앤서 윈도우 20칸과 무관하게 동작).
+  - part 중에는 GIVEUP을 내지 않는다. 60초가 되면 답은 유지하고 진행 말풍선만 치운 뒤, 상태를 `자세한 답을 기다리다 시간이 지나 마쳤습니다`로 하고 `GIVEUP timeout` 1회를 보낸다.
+  - 답이 하나도 없으면 기존 시간 초과(오류 말풍선)로 처리한다.
+- **표시**:
+  - `tier=="fast"` 말풍선 머리에 작고 옅은 라벨 `빠른 답`을 붙이고, 그 뒤의 답에는 `자세히 확인한 결과`를 붙인다. 자세한 답 하나만 오면 라벨이 없다.
+  - 중간 답 뒤에는 진행 말풍선 `자세한 답 확인 중...`(기존 점 애니메이션, 경과 초)을 두고, 상태 줄 알림에도 `자세한 답 확인 중…`을 띄운다. 끝나면 둘 다 없앤다.
+  - 각 답의 칩, 툴팁, 토큰 해석, 한도는 그 답의 `refs`/`lines` 기준이다. NAMES 학습도 답 단위로 한다.
+- **저장/이력**: 뒤따른 답이 있는 중간 답에는 `superseded` 표시를 하고 `WowfAskDB.chat`에 저장하지 않는다(최종 답만). `history`(통계)는 질문당 1건이다. 라벨은 저장하지 않는다.
+- **윈도우 상수**(`Core.lua`): `A.WINDOW_SINGLE = 12`(프리셋/캐시 단일 답), `A.WINDOW_MULTI = 20`(ask 멀티 앤서, 백엔드 slot..slot+19, 256에서 잘림).
+  - 다음 질의의 시작 슬롯은 모든 질의(ask와 프리셋)에서 **실제로 읽은 가장 큰 슬롯 + 1**이다. 읽지 않은 윈도우 잔여 칸은 다음 질의가 재사용한다.
+  - 이렇게 해도 되는 근거: 질의가 끝나면(완료, 시간 초과, 취소, 오류) 백엔드는 그 윈도우에 더 쓰지 않는다(GIVEUP 시 프로세스를 종료하고, 최종 레코드 뒤에는 쓰기가 없다). 또 질의는 한 번에 하나뿐이라(`busy`) 동시 진행이 없으므로 +20 예약은 하지 않는다.
+  - 재사용 칸에 이전 질의의 레코드가 남아 있어도 qid가 다르면 무시하고 다음 칸으로 진행한다. 새 질의의 윈도우는 백엔드가 덮어쓴다.
+  - 질의당 소비는 읽은 폴 수(보통 2~3, 1Q-N답에서 자세한 답을 끝까지 기다리면 최대 약 12)다.
+  - 경고 기준 24는 최악의 멀티 앤서 질의 약 2회 분량이고, 보통 질의로는 약 8~12회 분량이다.
+- **슬롯 경고**: 중간 답 폴링으로 질문당 최대 약 15슬롯을 더 쓰므로 `A.SLOT_WARN`을 8에서 24(약 두 질문분)로 올렸다.
+
+## v6.0 게임 API 프록시 (계약 18.1, 18.2, 18.5)
+- **새 파일**: `Rpc.lua`를 TOC(`State.lua` 다음, `UI.lua` 앞)에 추가했다. **클라이언트를 재시작해야 로드된다.**
+- **슬롯 풀 256**: `A.SLOT_COUNT = 256`(`WowfAskSlot001..256`)이다. HELLO는 `slots=256`, 남은 슬롯 표시는 `N/256`이다. 소진·복구 문구는 그대로다.
+- **설정**: 기억 패널의 `게임 API 호출 허용`(`WowfAskDB.state.rpc`, 기본 꺼짐)이다. 켜면 Q에 `rpc=1`이 붙고, 미리보기에 `게임 API 호출 허용`이 나온다. 꺼져 있으면 call 슬롯을 받아도 모두 `ok=0;err=denied`로 답하고 실행하지 않는다.
+- **허용 규칙**: `A.RpcAllowed(api, args, n)`. `tools/wowf_ask/api_catalog.py`의 `is_allowed(full, entry=None, args)`를 같은 순서로 옮겼다.
+  - 검사 순서: 형식 → 금지 경로 → 이름 접두 → 차단 목록(전체 이름, 함수 이름 순) → Unit+Name → 인자(타입, 문자열 80자, 숫자 배열 20개, Unit 함수는 첫 인자가 player/pet, 다른 유닛·GUID 문자열 거부)
+  - reason 문자열까지 같고, 테스트가 64개 입력 표로 Python 기준 구현과 대조한다.
+  - 애드온에는 카탈로그가 없으므로 성공 reason은 `ok:uncataloged`다. 실패는 `arg_*`이면 `badargs`, 나머지는 `denied`로 응답한다.
+- **F 기준 구현 동기화(API_RULES.md)**:
+  - R4 차단 접두 확장분(C_PvP, C_RecentAllies, C_Commentator, C_PartyInfo, C_LFGInfo, C_ClubFinder, C_SocialQueue, C_Reporting, C_TTSSettings, C_VoiceChat, C_WowTokenPublic, C_StoreSecure)을 넣었다. 전체 이름과 함수 이름 양쪽에 목록 순서대로 비교하므로 `C_ClubFinder`는 `blocked:C_Club`, `C_SocialQueue`는 `blocked:C_Social`로 나온다.
+  - R9c: 문자열 전체가 다른 유닛 토큰일 때만 거부한다. GUID 접두 + `-` + 숫자, 끝의 `target`을 반복해 떼어 내는 처리, 단독 토큰, 토큰+숫자 1~2자리를 본다.
+  - R10 대체: 카탈로그가 없으므로 생성 상수 `RpcDeny.lua`(119개)를 이름으로 조회해 R7 자리에서 `guid_or_player`로 거부한다. 카탈로그를 다시 빌드하면 `gen_rpc_deny.py`를 다시 돌린다(`--check`로 최신인지 확인).
+  - args가 배열이 아니면 `arg_type:args_not_list`다.
+  - 테스트 `rpc_rules`는 `test_api_catalog.py`의 `CASES`·`BLOCK_EXAMPLES`와 자체 표, deny 목록 표본을 `is_allowed(entry=None)`와 reason 문자열까지 대조한다(deny 이름은 `guid_or_player` 기대).
+- **함수 해석**: `_G[ns]` 테이블 안의 함수 또는 `_G[name]` 함수만 쓴다. 점은 하나까지이고, `loadstring`·`RunScript`·`_G` 경로는 금지다.
+- **실행**:
+  - 슬롯 레코드 `status="call"`의 `calls`(최대 12개)를 실행한다. 인자 수는 `nargs`가 있으면 그것, 없으면 `#args`다.
+  - 반환값 목록을 JSON 배열로 보낸다. 중간 `nil`은 `null`이다.
+  - 직렬화: 깊이 4, 항목 300(넘으면 `trunc=1`), 순환은 `"<cycle>"`, 깊이 초과는 `"<depth>"`, 시크릿은 `"<secret>"`, 함수·유저데이터·스레드는 `"<function>"`이다.
+  - 결과는 6000바이트에서 잘라 `trunc=1`을 붙인다.
+  - 호출마다 pcall을 쓰고, 한 프레임 실행 시간이 8ms를 넘으면 남은 호출은 다음 프레임에 실행한다. 전투 중에는 `err=combat`을 돌려준다.
+  - 같은 호출 묶음(id 목록)은 여러 윈도우 슬롯에서 읽혀도 한 번만 실행한다.
+- **RPC 프레임**: 성공은 `pid;id;ok=1;ms;[trunc=1;]part=i/n;data`(조각 원문 2800바이트, 프레임 3500바이트 이하), 실패는 `pid;id;ok=0;err`이다. 묶음이 끝나면 pump 1회.
+- **RPC 모드 폴링**: 2, 5, 8, 11, 14초, 그 뒤는 적응형 시각 중 14초 이후다. call 슬롯을 처리하면 다음 폴을 1.5초 뒤로 당긴다(연속 3회까지). 폴링은 경과 시각 기준 스케줄로 바꿨다.
+- **표시**: 상태 줄 알림과 조회 중 말풍선에 `게임 API 호출 중 (N건)`을 보인다.
+- **미리보기(정책)**: Q로 보내는 `pid`와 `sv`도 `캐릭터 구분 해시 ab12cd34`, `상태 버전 N종`으로 미리보기에 표시한다.
+- **큰 카테고리 분할 수집**(로그·끊김 절감): STATE 묶음을 코루틴으로 실행한다.
+  - quests, quests_done, spells, bags 수집 루프와 레코드 직렬화·조각 나누기 루프에서 프레임당 6ms 예산을 넘으면 `coroutine.yield`로 다음 프레임(`C_Timer.After(0)`)에 이어 간다.
+  - 전투에 들어가면 멈추고 `PLAYER_REGEN_ENABLED`에서 재개한다.
+  - Lua 5.1은 pcall을 건너 yield할 수 없으므로, 코루틴 안에서는 수집기를 pcall 없이 부르고 에러는 `coroutine.resume`이 잡는다.
+
+## v5.0 플레이어 상태 기억 (계약 17절)
+- **새 파일**: `State.lua` 하나를 TOC(`Refs.lua` 다음, `UI.lua` 앞)에 추가했다. 새 Lua 파일이므로 **클라이언트를 재시작해야 로드된다**.
+- **pid**: `UnitGUID("player")`를 FNV-1a 32비트로 해시한 8자리 16진수다. GUID, 이름, 서버는 보내지 않는다. GUID를 읽을 수 없으면(시크릿) pid 필드를 생략한다. `HELLO`, `Q`, `STATE`에 pid가 붙는다.
+- **캐릭터별 저장**: `WowfAskDB.chars[pid] = { ver, sentAt, sentVer, taxi, recipes }`. 카테고리 켜짐 설정은 `WowfAskDB.state.enabled`에 둔다.
+- **STATE 프레임**: `pid;cat;v;t;part=i/n;data`. `data`는 레코드를 `~`, 필드를 `,`로 잇고, 값 안의 `~`·`,`·제어문자는 공백으로 바꾼다.
+  - 조각은 원문 2800바이트 이하이고, 이스케이프 후 프레임 전체가 3500바이트 이하다. 최대 40조각(넘는 레코드는 버림)이며, 레코드 경계에서 자른다.
+  - 체크가 꺼진 카테고리를 요청받으면 `pid;cat;off=1`로 응답한다.
+- **전송 규칙**:
+  - 대기열에서 묶음(최대 4개 카테고리)을 보내고, 묶음 뒤 pump 1회, 묶음 사이 2초를 둔다. 전투 중에는 보류하고 `PLAYER_REGEN_ENABLED`에서 재개한다.
+  - 접속 밀기: `HELLO` 8초 뒤 켜진 카테고리를 4개씩 한 묶음으로, 묶음당 pump 1회, 묶음 사이 2초로 보낸다(v6 지시로 로그 절감). `sentAt` 30분 이내이고 버전이 바뀌지 않았으면 생략한다.
+  - `want`: 슬롯 레코드의 want(최대 4개)를 0.5초 뒤 처리한다. 모르는 이름은 무시하고, 꺼진 카테고리는 off로 응답한다.
+- **버전(dirty)**: 이벤트가 오면 1초 디바운스 뒤 `ver[cat]`를 1 올린다. Q의 `sv`는 1단계에서 켜진 카테고리의 `cat:ver`를 쉼표로 이은 것(300바이트 이하)이다.
+- **레코드 필드**(백엔드 파서용):
+  | cat | 레코드 |
+  |---|---|
+  | quests | `id,lv,done,zone,title,obj` (헤더 제목이 zone, obj는 목표 텍스트를 `; `로 이어 120자) |
+  | quest_pois | `questID,mapID,x,y,text,src` — 로그 퀘스트별 목표 위치. **src(6번째 칸, 추가됨)**: `wp` = `GetNextWaypoint(questID)`, `wpm` = 그게 없을 때 `GetNextWaypointForMap(questID, 지도)`를 현재 지도와 상위 지도(`GetMapInfo().parentMapID`, 최대 3단계)에 차례로 시도해 처음 성공한 지도, `poi` = 둘 다 없을 때 `C_QuestLog.GetQuestsOnMap(현재 지도)`의 그 퀘스트 x,y(mapID는 현재 지도). 셋 다 없으면 레코드를 생략한다. 지도 이동(`ZONE_CHANGED_NEW_AREA`, `NEW_WMO_CHUNK`) 뒤 3초 디바운스로 다시 수집해 **내용이 바뀌었을 때만** 보낸다(전투 중 보류). 진단은 `/wfa poi`(또는 `/wask poi`). x·y 정수는 소수점 없이 직렬화된다(예 `30`). 아래는 공통 규칙: x·y는 0~100(소수 1자리)이고, API가 준 x·y가 **둘 다 0~1이면 비율로 보고 ×100**, 이미 0~100이면 그대로 쓴다. (0,0)·음수·100 초과·mapID 없음·시크릿은 레코드 자체를 생략한다. text는 `C_QuestLog.GetNextWaypointText`(없으면 빈 칸, 120자). 1단계(기본 켜짐), 패널 이름 `퀘스트 위치`, 버전 이벤트 `QUEST_LOG_UPDATE`·`QUEST_POI_UPDATE`·`QUEST_ACCEPTED`·`QUEST_TURNED_IN`·`QUEST_REMOVED`(1초 디바운스) |
+  | quests_done | `100-103` / `150` (범위 압축 한 칸) |
+  | taxi | `nodeID,name,map` (슬롯 API로만 확인된 이름은 nodeID 0) |
+  | skills | `name,rank,max,kind` (kind = prof / secondary / weapon / other) |
+  | spells | `spellID` (최대 3000) |
+  | talents | `t,<트리 이름>,<미사용 포인트>` 1개 + `n,<nodeID>,<rank>` 여러 개 |
+  | equipment | `slot,itemID,enchant,gems(공백 구분)` + `ilvl,<평균>,,` |
+  | stats | `name,value` (str, agi, sta, int, spi, ap, armor, hpmax, powmax) |
+  | reputation | `factionID,standing,value,max` (value와 max는 현재 단계 기준) |
+  | group | `n,<인원>` / `raid,<0/1>` / `class,<직업 토큰>` (이름 없음) |
+  | buffs | `spellID,b|d` |
+  | bags | `itemID,count` (2단계) |
+  | money | `<코퍼>` (2단계) |
+  | currency | `id,quantity,name` (2단계) |
+  | recipes | `recipeID` (TRADE_SKILL_SHOW에서 누적, 2단계) |
+  | instances | `name,difficulty,reset,locked` (2단계) |
+  | mounts | `mountID`, pets: `total,owned`, achievements: `points`, explored: `map,count`, bind: `name` (2단계) |
+- **수집 API**: 존재 확인, pcall, 시크릿 검사를 거친다. API가 없으면 그 카테고리는 조용히 생략한다(mock에서는 talents가 이렇게 생략된다).
+  - quests: `C_QuestLog.GetInfo`가 1순위이고, 없으면 `GetQuestLogTitle`. 목표는 `C_QuestLog.GetQuestObjectives`로 얻는다.
+  - spells: `C_SpellBook`이 1순위이고, 없으면 `GetSpellTabInfo` + `GetSpellBookItemInfo`.
+  - reputation: `GetFactionInfo`(14번째 반환이 factionID)를 쓴다.
+- **비행 경로**:
+  - `TAXIMAP_OPENED`에서 현재 맵과 `FlightMapFrame`/`TaxiFrame`의 `GetMapID`를 모은다.
+  - `C_TaxiMap.GetAllTaxiNodes(map)` 중 `state`가 `Enum.FlightPathState.Current`/`Reachable`인 노드를 저장한다.
+  - `NumTaxiNodes`/`TaxiNodeGetType`(CURRENT/REACHABLE)/`TaxiNodeName`으로 보강한다. 같은 이름이 있으면 그 ID를 쓰고, 없으면 `n:<이름>` 키로 저장한다.
+  - 저장본은 누적되며 접속할 때 전송한다.
+- **UI**: 헤더의 `기억` 버튼을 누르면 패널이 열린다.
+  - 카테고리 21개(1단계 11개는 켜짐, 2단계 10개는 꺼짐, 2단계 이름 옆에 `(선택)`)와 `마지막 전송`(방금 / N분 전)을 보여 준다.
+  - `지금 모두 보내기` 버튼은 전투 중 비활성이다.
+  - 안내 문구로 개인 저장 범위와 비행 경로 갱신 방법을 표시한다.
+
+## v4.0 답변 한도, NPC 위치, 지도 바로가기 (계약 16절)
+- **답변 한도**: 상수는 `A.MAX_LINES=16`, `A.MAX_LINE_CHARS=700`, `A.MAX_LINES_BYTES=8000`, `A.REF_MAX=16`이다.
+  - 슬롯을 로드할 때 `A.CleanLines`로 검증하고, 넘는 부분은 UTF-8 문자 경계에서 자른다.
+  - 말풍선 높이는 제한하지 않고 대화 영역 스크롤로 처리한다. 본문에는 `SetSpacing(3)`으로 줄 간격을 둔다.
+- **NPC 토큰 `{g:ID}`**:
+  - 이름은 숨은 스캔 툴팁(`CreateFrame("GameTooltip","WowfAskScanTip",nil,"GameTooltipTemplate")`)에 `unit:Creature-0-0-0-0-<id>-0`을 걸고 첫 줄을 읽는다. 단일 언어 규칙은 14.2와 같다.
+  - 인라인은 퀘스트 텍스처 + 주황 이름 + 회색 `(지역 x, y)`이다. 지역은 `C_Map.GetMapInfo(map).name`, 없으면 `refs.zone`을 쓴다.
+- **NPC 칩**:
+  - 퀘스트 텍스처에 `지`를 겹친다.
+  - 툴팁: 이름, `지역 x, y`, 그리고 `클릭하면 지도에 표시합니다` 또는 `이 클라이언트에서는 좌표만 표시합니다`
+  - 클릭은 비전투일 때만 동작한다. 1순위는 `UiMapPoint.CreateFromCoordinates` + `C_Map.SetUserWaypoint`, 이어서 `C_SuperTrack.SetSuperTrackedUserWaypoint(true)`(있으면)다. 2순위는 `OpenWorldMap(map)`이고 사용자가 클릭했을 때만 부른다. 둘 다 안 되면 좌표를 채팅창에 출력한다.
+  - 결과는 상태 줄 알림(`U.notice`)에 한 줄로 보인다.
+- **퀘스트 칩**: 현재 로그에 있는 퀘스트(`C_QuestLog.GetLogIndexForQuestID` 또는 `WowfAskDB.questIds`)이면 클릭할 때 `C_SuperTrack.SetSuperTrackedQuestID`를 부른다.
+- **NAMES**: `g<id>`(NPC)와 `m<map>`(지역, 영어 zone과 다를 때만)을 추가했다. koKR에서만 보낸다.
+- **HELLO `caps`**: `wp<0|1>;owm<0|1>;sq<0|1>;un<0|1>` 형식이며, payload 이스케이프 때문에 `;`는 `%3B`로 나간다. `wp`는 SetUserWaypoint와 UiMapPoint가 둘 다 있으면 1이다.
+
+## v3.1 아이콘 우선순위·단일 언어 (계약 14절)
+- **아이콘**: 클라이언트 API가 1순위다.
+  - 기술: `C_Spell.GetSpellTexture` → `GetSpellTexture` → `ic`
+  - 아이템: `C_Item.GetItemIconByID` → `GetItemIcon` → `C_Item.GetItemInfo`/`GetItemInfo`의 10번째 값 → `ic`. 아이콘이 없으면 `C_Item.RequestLoadItemDataByID`를 1회 부르고, `GET_ITEM_INFO_RECEIVED`와 `ITEM_DATA_LOAD_RESULT` 양쪽에서 말풍선과 칩을 다시 그린다.
+  - 퀘스트: 퀘스트 아이콘은 상태별: 로그에 없고 미완료(아직 안 받음) = 회색 `?`(`GossipFrame\IncompleteQuestIcon`), 로그에 있음(받음) = 노란 `!`(`AvailableQuestIcon`), 완료(`C_QuestLog.IsQuestFlaggedCompleted`) = 노란 `!`에 초록 틴트. 표는 `Refs.lua`의 `A.QUEST_STATE_ICON` 한 곳, 상태는 `A.QuestInLog`/`A.QuestDone`만 쓰고 다음 레이아웃에서 갱신된다.
+  - 텍스처는 숫자 파일 ID와 경로 문자열을 모두 받는다. 끝까지 못 얻으면 인라인은 회색 `[기]`/`[템]`/`[퀘]`, 칩은 텍스처를 숨기고 종류 글자를 보여 자리를 유지한다(물음표 아이콘은 쓰지 않는다).
+- **이름**: 한 언어로만 표기한다.
+  - `GetLocale()=="koKR"`이면 `ko` → 사전 → API → `n` 순서이고, 그 외 로케일은 API → `n`이다(ko와 사전은 무시).
+  - 툴팁의 영어 원제 줄을 없앴다. NAMES 학습은 koKR에서만 한다.
+- **장비 템렙**: `GetAverageItemLevel`이 없으면 `ilvl`을 생략한다.
+
+## v3.0 참조 토큰 (계약 13절)
+- **토큰 치환**: 말풍선 본문의 토큰을 `|T<ic>:16:16:0:0|t |cffRRGGBB이름|r |cff9d9d9d(Lv N)|r`로 바꾼다.
+  - 색: 기술 `71d5ff`, 아이템 `9de89d`(연초록), 퀘스트 `ffd100`
+  - 값 표기: 아이템은 `(템렙 N)`, 기술과 퀘스트는 `(Lv N)`
+  - 아이콘은 `ic`가 있으면 그것을 쓰고, 없으면 `C_Spell.GetSpellTexture` / `C_Item.GetItemIconByID`로 얻는다. 둘 다 없으면 아이콘 없이 이름만 쓴다.
+- **refs에 없는 토큰(방어)**: 클라이언트 API 이름만 시도하고, 그것도 없으면 지운다. 형식이 틀린 토큰(예: `{x:5}`)은 그대로 둔다.
+- **이름 우선순위**: `refs.ko` → `WowfAskDB.names["s116"]` → 클라이언트 API → `refs.n`.
+  - 기술: `C_Spell.GetSpellName`, 없으면 `GetSpellInfo`
+  - 아이템: `C_Item.GetItemNameByID`, 없으면 `GetItemInfo`. 결과가 nil이면 대기 표시를 하고 `GET_ITEM_INFO_RECEIVED`에서 다시 그린다.
+  - 퀘스트: `C_QuestLog.GetTitleForQuestID`가 nil이면 `RequestLoadQuestByID`를 id당 1회만 부르고 `QUEST_DATA_LOAD_RESULT`에서 다시 그린다.
+  - 모든 반환값은 시크릿 필터를 거친다. 이름에서 `|`와 제어문자를 지우고 30자로 자른다.
+- **참조 칩 줄**: 도우미 말풍선 아래에 24x24 아이콘 버튼을 둔다. 퀘스트 칩은 `Interface\GossipFrame\AvailableQuestIcon`이다.
+  - 툴팁: 기술은 `SetSpellByID`, 아이템은 `SetItemByID`(실패하면 `SetHyperlink("item:id")`)
+  - 퀘스트 툴팁: 한글 제목, `레벨 N (최소 레벨 M)`, 영어 원제
+- **NAMES 프레임**: 클라이언트 API로 새로 확인한 이름 중 `n`과 다른 것만 보낸다. `ko`나 사전에서 얻은 이름은 보내지 않는다.
+  - payload는 `s116=서리 화살;i2589=리넨 천` 형식으로 최대 8개이고, 보낸 뒤 pump한다. 체크박스와 무관하게 보낸다.
+  - 보낸 이름은 `WowfAskDB.names`(+`namesOrder`, 300개 상한, 오래된 것부터 삭제)에 저장해 다시 보내지 않는다.
+  - 답이 도착했을 때와 비동기 이름이 도착했을 때 보낸다. 대화 복원만으로는 보내지 않는다.
+- **대화 저장**: 토큰이 든 원문 `lines`와 `refs`를 저장하고, 복원할 때 다시 치환한다.
+- **한계**: 값 표기를 "작은 회색"으로 하라고 했지만, 인라인 FontString에서는 글자 크기를 바꿀 수 없어 회색 색상만 적용한다.
+
+## v1.4 / v2.0 (계약 11·12절)
+- **실행 아이콘**:
+  - 기본 위치는 화면 좌측(`LEFT`, x=12, y=120)이고 크기는 40x40이다. 마우스를 올리면 툴팁 `와스크 WoW Ask (/wask)`가 뜬다.
+  - 위치는 `WowfAskDB.pos2`에 저장한다. 옛 `pos`(우측)가 있으면 첫 실행에서 한 번만 기본 위치로 옮긴다(`posMigrated=true`, `pos` 삭제).
+- **창**:
+  - 기본 860x720이고, 하단 오른쪽 손잡이로 크기를 조절한다(최소 640x520, 최대 UIParent의 90%). 크기는 `WowfAskDB.size`에 저장한다.
+  - 글꼴은 본문 16, 제목 18, 보조 13이다. 이전 14보다 한 단계 키운 값이며, UI 스케일 0.70이면 실제로는 약 11px로 보인다.
+  - 모든 좌표는 창 크기에서 계산한다. 폭이 모자라면 칩을 줄바꿈한다.
+- **화면 구성(위에서 아래로)**:
+  - 헤더: 제목, `대화 지우기`, 닫기 X, 캐릭터·위치 줄
+  - 스크롤 대화 영역: 마우스 휠로 스크롤한다. 새 메시지가 오면 맨 아래로 자동 스크롤하고, 사용자가 위로 올려 둔 상태면 위치를 유지한 채 `↓ 새 답변` 버튼을 보인다.
+  - 추천 칩: `추천 사냥터`, `다음 레벨 성장`, 예시 칩 2개(누르면 ask로 전송). **4개 모두 항상 표시**한다(사용자 검수로 계약 12.1의 "대화가 비었을 때만"을 바꿨다). 폭이 모자라면 칩을 숨기지 않고 다음 줄로 넘기며, 늘어난 줄만큼 미리보기와 대화 영역을 위로 올린다.
+  - 입력 줄: EditBox, `전송`, 글자 수 `N/200`
+  - 옵션 줄: 체크박스와 `i`(미리보기 펼치기/접기, 기본 접힘)
+  - 상태 줄: `슬롯 남음`, 복구 버튼
+- **말풍선**:
+  - 사용자는 오른쪽 파랑, 도우미는 왼쪽 회색에 `WF` 아바타가 붙는다. 도우미 말풍선 아래에는 메타 줄(`신뢰도 높음 · 출처 · 캐시 · N초`)과, low일 때 노란 `근거가 약합니다`가 나온다.
+  - 조회 중 말풍선은 `생각하는 중` + 점 순환(0.4초) + 경과 초를 보이고 `취소` 링크가 있다.
+  - 오류 말풍선은 붉은 테두리이고 `다시 시도` 링크가 있다. 시간 초과와 취소도 오류 말풍선으로 남는다.
+  - 최대 폭은 대화 영역의 78%(아바타 제외)다. 높이는 `SetWordWrap` + `GetStringHeight`로 재고, 0이면 다음 프레임에 다시 잰다(최대 3회).
+  - 메모리에는 60개, SV에는 20개까지 둔다.
+- **전송 변경**:
+  - Q에 `turn`(sid 안 질문 순번)이 붙는다.
+  - `대화 지우기`(`/wask clear`)는 진행 중이면 먼저 취소하고, payload 없는 `RESET` 프레임을 pump 없이 보낸다.
+  - quests는 `id,lv,done,title` 항목을 `~`로 이은 형식이다(15개, 제목 30자, `,`·`~` 제거). 폴백 `GetQuestLogTitle`은 id가 없으면 0을 쓴다.
+  - `ilvl`과 `items`(착용 아이템 ID 쉼표 연결)를 보낸다.
+  - 3500바이트를 넘으면 items, quests 뒷부분, profs, text 순으로 줄인다.
+  - 미리보기에 `장비 템렙 N`, `착용 N부위`가 추가된다.
+
+## v1.3 API 우선순위와 시크릿 값 (계약 10절)
+- **시크릿 값 처리**: 모든 게임 API 호출은 `A.CallG`/`A.CallP`/`A.Call`을 거친다. 이 함수들은 pcall 결과에서 `issecretvalue(v)`가 참이거나 `canaccessvalue(v)`가 거짓인 반환값을 nil로 바꾼다(두 함수가 없으면 통과). 테이블 필드는 `A.Field`로 읽는다. 위젯 메서드 반환값(`GetText`, `GetChecked`, `GetPoint`)도 같은 필터를 거친다. 읽을 수 없는 값은 사용·연결·비교하기 전에 버리고 해당 필드를 생략한다. Q 기본 필드(race/faction/class/level/locale)도 마찬가지다.
+- **수집 API 우선순위**:
+  - talents: `C_ClassTalents.HasUnspentTalentPoints()`의 classPoints+specPoints. 이 API가 있으면 값을 읽을 수 없어도 폴백하지 않고 생략한다. API가 없을 때만 `GetUnspentTalentPoints`, `UnitCharacterPoints` 순으로 쓴다.
+  - spec: `C_SpecializationInfo.GetSpecialization()`으로 인덱스를 얻고 `GetSpecializationInfo(idx)`의 두 번째 값(이름)을 20자까지 쓴다.
+  - quests: `C_QuestLog.GetInfo(i)` 표가 1순위다. `GetQuestLogTitle`은 `GetInfo`가 없을 때만 쓴다. 개수는 `C_QuestLog.GetNumQuestLogEntries`, 없으면 전역 `GetNumQuestLogEntries`.
+  - profs: `GetProfessions` + `GetProfessionInfo`(name, _, rank)가 1순위이고, 스킬 라인 헤더 스캔은 폴백이다.
+  - subzone: `GetSubZoneText`, 없으면 `GetMinimapZoneText`.
+- **창 구성**:
+  - 창은 `BackdropTemplate`에 `Interface\Buttons\WHITE8X8` 단색 배경과 테두리를 쓴다. 제목 줄은 자식 BackdropTemplate 프레임이고, 닫기는 `UIPanelCloseButton`이다.
+  - 버튼은 `UIPanelButtonTemplate`, 입력 칸은 `InputBoxTemplate`, 체크박스는 `UICheckButtonTemplate`이다. `BasicFrameTemplateWithInset`은 쓰지 않는다.
+  - 템플릿이 없으면 템플릿 없는 위젯으로 폴백한다.
+
+## 슬롯 윈도우 / 적응형 폴링 (계약 4절 v1.2) — 폴링 시각과 종료 판정은 v11.0 절이 대체
+- 폴링 시각은 `2`초, 그다음 `max(10, 0.8*medianMs/1000)`초(60초 상한, 소수 1자리)이고, 이후 5초 간격으로 60초까지 시도한다. `medianMs`는 `history` 중 성공 건의 ms 중앙값이며, 없으면 28000이다.
+- 폴마다 `nextSlot` 슬롯 1개를 로드한다. `qid`가 일치하고 status가 ok/error이면 완료, 아니면 다음 시각에 다음 슬롯을 로드한다. 마지막 시각까지 실패하면 `GIVEUP timeout`과 "시간 초과"를 표시한다.
+- 질의 중 슬롯이 65에 도달하면 `GIVEUP slots`를 보내고 "슬롯이 소진되었습니다. /reload 후 다시 시도하세요"를 표시한다. 소진 상태에서는 질의를 보내지 않는다.
+- 시작할 때 256개 슬롯을 `IsAddOnLoaded`로 확인해 첫 미로드 슬롯을 `nextSlot`으로 정하고, 로드된 수를 `HELLO.slots_loaded`에 넣는다.
+- `WowfAskDB.reloadProbe = {before=<이 세션의 로드된 슬롯 수>, t}`를 슬롯을 로드할 때마다 갱신한다. 다음 시작 때 그 값과 현재 `slots_loaded`를 `reload_before`/`reload_after`로 보낸다. 리로드 뒤 로드 상태가 초기화되는지 측정하기 위해서다.
+
+## UI 층 순서
+모든 UI 프레임의 strata/level 기준은 `Core.lua`의 표 `A.Z` 한 곳에서 정한다. 프레임 level = 층 level + offset이다.
+
+| 층 (`A.Z` 키) | strata | level | 대상 |
+|---|---|---|---|
+| `launcher` | MEDIUM | 10 | 실행 아이콘 |
+| `window` | DIALOG | 10 | 메인 창 배경 (캐릭터 줄·미리보기·상태 글자는 이 프레임의 FontString) |
+| `chat` | DIALOG | 20 | 대화 스크롤(+0), 스크롤 내용(+1), 말풍선·아바타·참조 칩·`취소`/`다시 시도` 링크(+2), 그 하위(+3) |
+| `controls` | DIALOG | 30 | 입력, `전송`, 추천 칩, 위치·상태 체크박스, `i`, 대화 스크롤바(트랙 +0, 썸 +1), 좌측 대화 패널(+0)과 항목·`새 채팅`·이름 입력(+1) |
+| `float` | DIALOG | 40 | `↓ 새 답변` (대화 영역 위에 뜬다) |
+| `alert` | DIALOG | 42 | 슬롯 소진 복구 버튼 |
+| `grip` | DIALOG | 44 | 크기 조절 손잡이 |
+| `header` | DIALOG | 50 | 제목 줄(+0), 대화 패널 접기 토글·`기억`·`대화 지우기`·X(+1) |
+| `modal` | FULLSCREEN_DIALOG | 10 | 기억 패널 가림막 (반투명, 제목 줄 아래 창 전체, 마우스·휠 흡수) |
+| `overlay` | FULLSCREEN_DIALOG | 20 | 기억 패널(+0, 불투명)과 모든 자식(+1~) |
+| `tooltip` | TOOLTIP | - | GameTooltip (클라이언트 기본값, 애드온이 바꾸지 않는다) |
+
+규칙:
+- **새 프레임은 반드시 층을 거친다.** UI.lua에서는 `makeFrame(ftype, name, parent, templates, layer, offset)`/`makeButton(..., layer, offset)`으로 만든다. `layer`를 주면 그 층에 두고, 생략하면 부모 층의 offset+1을 물려받는다(말풍선·참조 칩·링크·패널 자식). 다른 경로로 만든 프레임은 생성 직후 `A.ApplyZ(frame, layer, offset)`을 호출한다. `SetFrameStrata`/`SetFrameLevel`을 직접 부르지 않는다.
+- `A.ApplyZ`는 층이 없는 하위 프레임(템플릿이 만든 것 포함)을 `GetChildren` 재귀로 부모 level+1에 맞춘다. 부모의 `SetFrameLevel`은 자식에게 전파되지 않으므로 이 재귀가 필요하다. 자기 층이 있는 자식은 건너뛴다.
+- `SetScrollChild`는 내용 프레임 level을 바꿀 수 있어서, 그 뒤에 `A.ApplyZ(U.content, "chat", 1)`로 다시 고정한다.
+- 창과 기억 패널이 열릴 때 `A.ReapplyZ()`가 등록된 모든 프레임에 같은 순서로 다시 적용한다.
+- 한 층의 최대 깊이(chat 층은 +3)는 같은 strata의 다음 층까지 간격(10)보다 작아야 한다. zorder 테스트가 이를 검사한다.
+- 기억 패널과 가림막은 strata를 FULLSCREEN_DIALOG로 한 단계 올렸다. 대화 영역의 level이 클라이언트 사정으로 바뀌어도 패널이 위에 남는다. 가림막은 제목 줄을 덮지 않아서 `기억` 재클릭과 X가 동작한다. 패널은 닫기 버튼, `기억` 재클릭, ESC(`UISpecialFrames`에 `WowfAskMemoryPanel` 등록)로 닫히고, 닫히면 가림막도 함께 숨는다.
+
+## SavedVariables `WowfAskDB`
+`pos`(런처 위치), `medianMs`, `history`(최근 20건 `{intent, ms, slotsUsed, ok}`), `last`(최근 결과 1건), `includeMeta`, `reloadProbe`, `lastError`. 질문 텍스트는 저장하지 않는다.
+
+## 가정 / 계약과 다른 점
+1. **PUMP 길이**: "payload 길이 합이 3900"을 줄마다 payload(`n=<i>;pad=…`)가 3900바이트인 것으로 해석했다.
+2. **폴링 종료 시점**: 마지막 폴 시각(예: medianMs 없음 → 57.4초)에 실패하면 바로 시간 초과로 처리한다. 60초까지 따로 기다리지 않는다.
+3. **슬롯 소진 시**: 질의 중 슬롯이 다 떨어지면 `GIVEUP reason=slots`를 보낸다(계약에 없는 reason 값).
+4. **취소 경로**: 계약 UI에 취소 버튼이 없어 `/wask cancel`로만 취소한다.
+5. **API 결손 시 Q 값**:
+   - race/class/faction/locale은 빈 문자열, level은 0으로 보낸다. 백엔드 검증에 실패하면 시간 초과로 끝난다.
+   - `C_Log` 또는 `LoadAddOn`이 없으면 질의 자체를 막고 안내 문구를 띄운다.
+6. **전문기술 수집**: 클래식 스킬 라인은 헤더 이름(`전문 기술`, `보조 기술`, `Professions`, `Secondary Skills`) 아래 항목만 모은다. 다른 로캘에서는 profs가 생략된다.
+7. **질문 텍스트 정리**: 제어문자는 `%c`가 아니라 명시 범위(`\0-\31`, `\127`)로 지운다. `%c`는 로캘에 따라 UTF-8 바이트를 지울 수 있다(mock에서 한글이 깨지는 것을 확인했다).
+8. **CR 처리**: 이스케이프 시 CR은 `%0A`로 보낸다(PoC와 같다).
+
+## 오프라인 테스트
+```
+<venv>\Scripts\python.exe -X utf8 dev\WowfAsk\tests\run_tests.py [--flush-bytes 49152] [--only <이름>] [--keep <dir>]
+```
+- `mock_wow.py`(lupa Lua 5.1) 개요:
+  - 가상 시계를 쓰고, `io/os/require/dofile/loadfile/package/debug`는 제거된 상태다.
+  - `C_Log`는 버퍼링 모델(`--flush-bytes`, 0이면 즉시 기록)이다.
+  - `LoadAddOn`은 슬롯 Data.lua를 처음 한 번만 실행한다.
+  - 위젯 메서드는 명시 목록만 있다. 목록에 없는 메서드에 접근하면 기록하고 테스트가 실패한다(템플릿이 없을 때의 `SetBackdrop`만 허용).
+  - 금지 API(`UnitName`, `SendChatMessage`, `GetMoney` 등)는 호출되면 기록한다.
+- `fake_backend.py`: 버퍼에서 내려온 줄만 본다. HELLO에서 256슬롯을 리셋하고, Q 뒤 지연 시간이 지나면 윈도우 12개에 응답을 쓴다. 지연·ok/error·cached·conf·무응답 모드를 지원한다.
+- 시나리오:
+  - syntax, hello
+  - hunt_growth(적응형 스케줄과 medianMs 반영, 이어쓰기)
+  - cache(2초 적중), timeout, error
+  - exhaust(GIVEUP slots, 복구 버튼, 전투 중 비활성, 클릭 시에만 ReloadUI)
+  - reload(새 sid, reload_before/after, 슬롯 상태가 리셋되는 모델과 유지되는 모델)
+  - combat, api_missing(템플릿·C_AddOns·C_Timer·메타 API 결손), ask(EditBox Enter, 200자, 미리보기=전송)
+  - meta_off, size(3500바이트 상한 줄이기), cancel
+  - fallback(모던 API가 없을 때 폴백 경로), secret(감춘 값을 버리고 필드 생략, 감춘 값을 연결·비교하면 mock이 에러를 낸다)
+  - widgets(BackdropTemplate, WHITE8X8, UIPanelCloseButton, 위젯 템플릿)
+  - zorder(UI 층 순서: 모든 프레임의 strata/level이 `A.Z`와 일치, 기억 패널 > 말풍선·대화 영역, 패널 자식 > 패널, 패널이 열린 동안 늦게 생긴 말풍선도 아래, 가림막의 마우스·휠 흡수와 덮는 범위, 닫기 3경로, 창 크기·UIParent 크기 무관). mock은 strata 상속, 생성 시 부모 level+1, 부모 level 비전파, `SetScrollChild`의 level 상승, 템플릿 하위 프레임(`MOCK.templateSub`)을 흉내 낸다.

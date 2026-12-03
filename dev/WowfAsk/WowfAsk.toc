@@ -1,0 +1,17 @@
+## Interface: 16001
+## Title: 와스크 (WoW Ask)
+## Notes: 와스크(WASK, WoW Ask) - 현재 캐릭터 기준 질문/추천, 여러 대화 (docs/11-mvp-contract.md)
+## Author: wow-f
+## Version: 1
+## SavedVariables: WowfAskDB
+
+Core.lua
+Meta.lua
+Query.lua
+Chat.lua
+Refs.lua
+State.lua
+RpcDeny.lua
+Rpc.lua
+UI.lua
+Main.lua

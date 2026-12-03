@@ -1,0 +1,3497 @@
+"""WowfAsk 오프라인 시나리오 테스트.
+
+사용: <venv-python> -X utf8 dev/WowfAsk/tests/run_tests.py [--flush-bytes 49152] [--only <이름>] [--keep <dir>]
+마지막 줄 "PASS n/m", 실패 시 종료 코드 1.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import sys
+import tempfile
+import traceback
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ADDON = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+
+import lupa.lua51 as lua51  # noqa: E402
+
+from fake_backend import Backend, init_slots, parse, slot_name  # noqa: E402
+from mock_wow import TEMPLATES, L, MockWoW, U  # noqa: E402
+
+RESULTS = []
+ARGS = None
+ROOT = None
+
+
+def check(name, cond, msg=""):
+    RESULTS.append((name, bool(cond)))
+    print(f"  [{'ok  ' if cond else 'FAIL'}] {name}" + (f"  -- {msg}" if msg and not cond else ""))
+    return bool(cond)
+
+
+def new_mock(name, backend=None, slots=True, **kw):
+    work = os.path.join(ROOT, name)
+    if os.path.isdir(work) and not kw.pop("keep_work", False):
+        shutil.rmtree(work)
+    os.makedirs(work, exist_ok=True)
+    kw.setdefault("flush_bytes", ARGS.flush_bytes)
+    m = MockWoW(ADDON, work, **kw)
+    if slots and not os.path.isdir(m.slots_dir):
+        init_slots(m.slots_dir)
+    if backend is not None:
+        backend.attach(m)
+    return m
+
+
+def frames(m, kind=None):
+    out = [f for f in (parse(ln) for ln in m.lines) if f]
+    return [f for f in out if kind is None or f["kind"] == kind]
+
+
+def A(m):
+    return m.g.WowfAsk
+
+
+def S(m):
+    return m.g.WowfAsk.state
+
+
+def text(fs):
+    return U(fs._text) if fs is not None and fs._text is not None else ""
+
+
+def ui(m, key):
+    return text(A(m).ui[key])
+
+
+def saved_chat(db, tid=None):
+    """v10.0: 활성(또는 지정) 스레드의 저장 턴을 예전 chat 목록 형식({1: {r,t}, 2: {r,lines,...}})으로 본다."""
+    tid = tid or db.get("activeTid")
+    th = (db.get("threads") or {}).get(tid) or {}
+    out, i = {}, 0
+    turns = th.get("turns") or {}
+    for k in sorted(turns):
+        t = turns[k]
+        i += 1
+        out[i] = {"r": "u", "t": t.get("q")}
+        if t.get("lines"):
+            i += 1
+            e = {"r": "b", "lines": t["lines"]}
+            for f in ("refs", "conf", "src"):
+                if t.get(f) is not None:
+                    e[f] = t[f]
+            out[i] = e
+    return out
+
+
+def last_msg(m, roles=("bot", "error")):
+    chat = A(m).chat
+    for i in range(len(chat), 0, -1):
+        if chat[i].role in roles:
+            return chat[i]
+    return None
+
+
+def last_bubble(m, roles=("bot", "error")):
+    msg = last_msg(m, roles)
+    return A(m).ui.bubbles[msg.id] if msg is not None else None
+
+
+def result_lines(m):
+    msg = last_msg(m)
+    if msg is None:
+        return ["", "", ""]
+    if msg.role == "bot":
+        ls = [U(msg.lines[i]) for i in (1, 2, 3) if msg.lines[i] is not None]
+    else:
+        ls = [U(msg.text)]
+    return (ls + ["", "", ""])[:3]
+
+
+def bubble_text(m, key):
+    b = last_bubble(m)
+    return text(b[key]) if b is not None and b[key] is not None else ""
+
+
+def common(tag, m):
+    check(f"{tag}: Lua 에러 없음", not m.lua_errors and not list(A(m).errors.values()),
+          "; ".join(m.lua_errors[:3]) + str(list(A(m).errors.values())[:3]))
+    forb = list(m.mock.forbidden.values())
+    check(f"{tag}: 금지 API 호출 없음(UnitName/SendChatMessage 등)", not forb, str(forb))
+    miss = [x for x in m.mock.missing.values() if ":SetBackdrop" not in x]
+    check(f"{tag}: 존재하지 않는 위젯 메서드 접근 없음", not miss, str(miss[:5]))
+    fr = frames(m)
+    sids = {f["sid"] for f in fr}
+    seqs = [f["seq"] for f in fr]
+    check(f"{tag}: seq 1부터 연속(PUMP 포함), sid 하나", len(sids) <= 1 and seqs == list(range(1, len(seqs) + 1)))
+    kinds = {f["kind"] for f in fr}
+    check(f"{tag}: 프레임 종류 HELLO/Q/GIVEUP/RESET/NAMES/STATE/RPC/THREAD/PUMP 뿐", kinds <= {"HELLO", "Q", "GIVEUP", "PUMP", "RESET", "NAMES", "STATE", "RPC", "THREAD"}, str(kinds))
+    # Q/HELLO 직후 PUMP 14줄, payload 3900 바이트. GIVEUP 뒤에는 pump 없음
+    ok = True
+    for i, f in enumerate(fr):
+        if f["kind"] in ("HELLO", "Q", "NAMES"):
+            nxt = fr[i + 1:i + 15]
+            ok = ok and len(nxt) == 14 and all(p["kind"] == "PUMP" and len(p["payload"].encode()) == 3900 for p in nxt)
+            ok = ok and [p["fields"]["n"] for p in nxt] == [str(n) for n in range(1, 15)]
+        if f["kind"] == "GIVEUP" and i + 1 < len(fr):
+            ok = ok and fr[i + 1]["kind"] != "PUMP"
+    check(f"{tag}: HELLO/Q/NAMES 직후 PUMP 14x3900, GIVEUP 뒤 pump 없음", ok)
+    for f in frames(m, "Q"):
+        ln = "WFA|1|" + f["sid"] + "|" + str(f["seq"]) + "|Q|" + f["payload"]
+        if len(ln.encode()) > 3500:
+            check(f"{tag}: Q 프레임 3500 바이트 이하", False, str(len(ln.encode())))
+            break
+
+
+def boot(m, sv=None):
+    m.boot(sv)
+    m.advance(2.5)
+
+
+def ask_click(m, which):
+    u = A(m).ui
+    b = u.chips[which] if which in ("hunt", "growth", "ex1", "ex2") else u[which]
+    b.Click(b)
+
+
+def wait_idle(m, sec=90):
+    return m.run_until(lambda mm: not S(mm).busy, sec)
+
+
+def sv_source(m):
+    db = m.to_py(m.g.WowfAskDB)
+
+    def ser(v):
+        if isinstance(v, dict):
+            return "{" + ",".join(f"[{k!r}]=" + ser(x) if isinstance(k, str) else f"[{int(k)}]=" + ser(x)
+                                  for k, x in v.items()) + "}"
+        if isinstance(v, bool):
+            return "true" if v else "false"
+        if isinstance(v, (int, float)):
+            return repr(v)
+        if v is None:
+            return "nil"
+        return '"' + str(v).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
+    return "WowfAskDB = " + ser(db).replace("['", '["').replace("']=", '"]=') + "\n"
+
+
+# ---------------------------------------------------------------------------- scenarios
+def sc_syntax():
+    print("[syntax] Lua 문법(lua51), TOC, BOM/UTF-8")
+    rt = lua51.LuaRuntime(encoding="latin-1")
+    ls = rt.eval("loadstring")
+    files = sorted(f for f in os.listdir(ADDON) if f.endswith(".lua"))
+    for fn in files:
+        raw = open(os.path.join(ADDON, fn), "rb").read()
+        res = ls(raw.decode("latin-1"), "@" + fn)
+        ok = (res[0] if isinstance(res, tuple) else res) is not None
+        check(f"syntax {fn}", ok, U(res[1]) if isinstance(res, tuple) and len(res) > 1 else "")
+        check(f"no BOM/utf-8 {fn}", not raw.startswith(b"\xef\xbb\xbf") and raw.decode("utf-8") is not None)
+    toc = open(os.path.join(ADDON, "WowfAsk.toc"), encoding="utf-8").read()
+    declared = [ln.strip() for ln in toc.splitlines() if ln.strip() and not ln.startswith("#")]
+    check("TOC: 모든 Lua 선언", sorted(declared) == files, f"{declared} vs {files}")
+    check("TOC: Interface 16001 + SavedVariables WowfAskDB", "## Interface: 16001" in toc and "## SavedVariables: WowfAskDB" in toc)
+    # Rpc.lua 는 차단 목록(문자열)을 담고 있으므로 정적 검사에서 제외(실행 중 호출 감시는 유지)
+    src = "".join(open(os.path.join(ADDON, f), encoding="utf-8").read() for f in files if f != "Rpc.lua")
+    bad = [n for n in ("UnitName", "GetRealmName", "GetGuildInfo", "SendChatMessage", "ChatFrame_OpenChat",
+                       "GetUnitName", "UnitFullName") if re.search(r"\b" + n + r"\b", src)]
+    check("소스에 금지 API 이름 없음", not bad, str(bad))
+    check("소스에 WowfProbe 의존 없음", "WowfProbe" not in src)
+
+
+def sc_hello():
+    print("[hello] PEW 2초 뒤 HELLO + pump, 백엔드가 버퍼 flush 뒤 보고 슬롯 리셋")
+    be = Backend()
+    m = new_mock("hello", be)
+    m.boot()
+    m.advance(1.5)
+    check("hello: 2초 전에는 HELLO 없음", not frames(m, "HELLO"))
+    m.advance(1.0)
+    h = frames(m, "HELLO")
+    check("hello: HELLO 1개", len(h) == 1)
+    f = h[0]["fields"] if h else {}
+    check("hello: 필드 build/slots=256/ver/slots_loaded=0/t_epoch",
+          f.get("build") == "99999" and f.get("slots") == "256" and f.get("ver") and f.get("slots_loaded") == "0" and f.get("t_epoch"),
+          str(f))
+    check("hello: 첫 실행엔 reload_before/after 없음", "reload_before" not in f)
+    check("hello: sid 8자 영숫자", h and re.fullmatch(r"[A-Za-z0-9]{8}", h[0]["sid"]))
+    check("hello: pump 로 버퍼가 flush 돼 백엔드가 HELLO 를 봄", be.resets == 1 and any(x[1]["kind"] == "HELLO" for x in be.seen))
+    check("hello: WA 런처 생성", A(m).ui.launcher is not None)
+    common("hello", m)
+
+
+def sc_hunt_growth():
+    print("[hunt_growth] 정상 질의 2건: 적응형 스케줄, 결과 표시, 슬롯 이어쓰기, history")
+    be = Backend(default={"delay": 20.0})
+    m = new_mock("hunt_growth", be)
+    boot(m)
+    m.slash("")
+    check("hunt_growth: /wask 로 창 열림", A(m).ui.frame._shown is True)
+    times = [float(x) for x in A(m).PollTimes().values()]
+    exp_times = [2.0 + 4 * i for i in range(16)] + [70.0 + 8 * i for i in range(29)] + [300.0]
+    check("hunt_growth: 폴링 시각(25.4) 2, 6 ... 58, 62, 70, 78 ... 294, 300 (46회 <= 윈도우 48)", times == exp_times and len(times) <= 48, str(times))
+    ask_click(m, "hunt")
+    q = frames(m, "Q")
+    check("hunt_growth: Q 1개, slot=1, intent=hunt", len(q) == 1 and q[0]["fields"]["slot"] == "1" and q[0]["fields"]["intent"] == "hunt")
+    qf = q[0]["fields"] if q else {}
+    check("hunt_growth: Q 기본 필드 영어 토큰", (qf.get("race"), qf.get("faction"), qf.get("class"), qf.get("level"), qf.get("locale"))
+          == ("Orc", "Horde", "WARRIOR", "12", "koKR"), str(qf))
+    check("hunt_growth: 프리셋도 메타 포함(zone/mapid/x/y/xp/talents/group/combat/profs/quests)",
+          qf.get("zone") == "듀로타" and qf.get("subzone") == "센진 마을" and qf.get("mapid") == "1411" and qf.get("x") == "41.2"
+          and qf.get("y") == "66.5" and qf.get("xp") == "30" and qf.get("talents") == "3" and qf.get("spec") == "분노"
+          and qf.get("group") == "solo" and qf.get("combat") == "0" and qf.get("profs") == "채광:80,대장기술:75"
+          and qf.get("quests") == "102,9,0,가시덩굴 골짜기 토벌~103,10,1,센진의 부탁; 100% = 확실|함 끝~104,8,0,멧돼지 사냥"
+          and qf.get("ilvl") == "31" and qf.get("items") == "7413,2589,6125,2493" and qf.get("turn") == "1", str(qf))
+    check("hunt_growth: 조회 중 버튼 비활성", A(m).ui.chips.hunt._enabled is False and A(m).ui.chips.growth._enabled is False)
+    m.advance(5)
+    pb = last_bubble(m, ("pending",))
+    check("hunt_growth: 조회 중 말풍선 '생각하는 중... N초'", pb is not None and re.match(r"생각하는 중\.{1,3}  \d+초", text(pb.body)) is not None,
+          text(pb.body) if pb is not None else "none")
+    wait_idle(m)
+    st = S(m)
+    check("hunt_growth: 완료, 2~18초(empty 5회, 무활동 25초 전) + 22초(ok) = 슬롯 6개", U(st.statusText) == "완료" and st.nextSlot == 7, f"{U(st.statusText)} {st.nextSlot}")
+    loads = [n for _, n in m.slot_loads]
+    check("hunt_growth: 로드 슬롯 001~006", loads == [slot_name(i) for i in range(1, 7)], str(loads))
+    rl = result_lines(m)
+    check("hunt_growth: 결과 3줄 표시(따옴표/역슬래시 복원)", rl[0].startswith("첫째 줄") and rl[1] == '둘째 줄: "따옴표" \\ 역슬래시' and rl[2] == "셋째 줄", str(rl))
+    check("hunt_growth: 출처·신뢰도 표시, 캐시 아님", "wowdb guide" in bubble_text(m, "meta") and "높음" in bubble_text(m, "meta") and "캐시" not in bubble_text(m, "meta"))
+    check("hunt_growth: 슬롯 남음 250/256", ui(m, "slots").startswith("슬롯 남음 250/256"), ui(m, "slots"))
+    db = m.to_py(m.g.WowfAskDB)
+    check("hunt_growth: history 1건 {intent,ms,slotsUsed,ok}, medianMs 갱신",
+          len(db["history"]) == 1 and db["history"][1]["slotsUsed"] == 6 and db["history"][1]["ok"] is True
+          and abs(db["medianMs"] - 22000) < 100, str(db.get("history")))
+    times2 = [float(x) for x in A(m).PollTimes().values()]
+    check("hunt_growth: 폴링 시각은 medianMs 와 무관(적응형 폐지, 25.4)", times2 == exp_times, str(times2[:4]))
+    ask_click(m, "growth")
+    q = frames(m, "Q")
+    check("hunt_growth: 두 번째 Q slot=7 (이어쓰기), qid -2", q[-1]["fields"]["slot"] == "7" and q[-1]["fields"]["qid"].endswith("-2"))
+    wait_idle(m)
+    check("hunt_growth: growth 완료 (2~18 empty, 22 ok) -> nextSlot 13", U(S(m).statusText) == "완료" and S(m).nextSlot == 13,
+          f"{U(S(m).statusText)} {S(m).nextSlot}")
+    db = m.to_py(m.g.WowfAskDB)
+    check("hunt_growth: history 2건, last 저장", len(db["history"]) == 2 and db["last"]["intent"] == "growth")
+    common("hunt_growth", m)
+
+
+def sc_cache():
+    print("[cache] 캐시 적중 응답(0.5초): 2초 시점 폴에서 완료, 슬롯 1개")
+    be = Backend(default={"delay": 0.5, "cached": True, "conf": "low"})
+    m = new_mock("cache", be)
+    boot(m)
+    m.slash("")
+    t0 = m.now_s
+    ask_click(m, "hunt")
+    wait_idle(m)
+    check("cache: 2초 폴에서 완료", U(S(m).statusText) == "완료" and S(m).nextSlot == 2 and m.now_s - t0 < 2.5)
+    check("cache: '캐시' 표시 + 신뢰도 낮음 + '근거가 약합니다'", "캐시" in bubble_text(m, "meta") and "낮음" in bubble_text(m, "meta") and bubble_text(m, "warn") == "근거가 약합니다")
+    common("cache", m)
+
+
+def sc_timeout():
+    print("[timeout] 응답 없음(하트비트 없음): 무활동 25초 뒤 첫 폴(26초)에 GIVEUP(idle), 백엔드 응답 없음 오류")
+    be = Backend(default={"none": True})
+    m = new_mock("timeout", be)
+    boot(m)
+    m.slash("")
+    tq = m.now_s - m.t0
+    ask_click(m, "hunt")
+    wait_idle(m, 120)
+    g = frames(m, "GIVEUP")
+    check("timeout: GIVEUP reason=idle, qid 일치, 26초", len(g) == 1 and g[0]["fields"]["reason"] == "idle"
+          and g[0]["fields"]["qid"] == frames(m, "Q")[0]["fields"]["qid"] and load_times(m, tq)[-1] == 26.0, str(load_times(m, tq)))
+    check("timeout: 상태/말풍선 '백엔드 응답이 없습니다(서비스 확인 필요)', 슬롯 7개(2..26)",
+          U(S(m).statusText) == "백엔드 응답이 없습니다(서비스 확인 필요)" and S(m).nextSlot == 8
+          and result_lines(m)[0] == "백엔드 응답이 없습니다(서비스 확인 필요)", f"{S(m).nextSlot} {result_lines(m)}")
+    check("timeout: 버튼 재활성", A(m).ui.chips.hunt._enabled is True)
+    db = m.to_py(m.g.WowfAskDB)
+    check("timeout: history ok=false, medianMs 변화 없음", db["history"][1]["ok"] is False and db.get("medianMs") is None)
+    common("timeout", m)
+
+
+def sc_error():
+    print("[error] 백엔드 error 응답: 한국어 오류 문구")
+    be = Backend(default={"delay": 1.0, "status": "error", "err": "budget"})
+    m = new_mock("error", be)
+    boot(m)
+    m.slash("")
+    ask_click(m, "growth")
+    wait_idle(m)
+    check("error: 상태 '오류: 비용 상한...'", U(S(m).statusText) == "오류: 비용 상한에 도달했습니다", U(S(m).statusText))
+    check("error: 결과 영역에 오류 문구", result_lines(m)[0] == "비용 상한에 도달했습니다")
+    common("error", m)
+
+
+def sc_exhaust():
+    print("[exhaust] 슬롯 1..60 이미 로드: 61부터, 소진 시 GIVEUP(slots) + 복구 버튼, 질의 차단")
+    pre = [slot_name(n) for n in range(1, 253)]
+    be = Backend(default={"none": True})
+    m = new_mock("exhaust", be, preloaded=pre)
+    boot(m)
+    h = frames(m, "HELLO")[0]["fields"]
+    check("exhaust: HELLO slots_loaded=252", h.get("slots_loaded") == "252")
+    m.slash("")
+    check("exhaust: nextSlot=253, 남은 4 강조", S(m).nextSlot == 253 and "슬롯 남음 4/256" in ui(m, "slots"), ui(m, "slots"))
+    ask_click(m, "hunt")
+    wait_idle(m)
+    g = frames(m, "GIVEUP")
+    check("exhaust: 253..256 소비 후 GIVEUP reason=slots", len(g) == 1 and g[0]["fields"]["reason"] == "slots" and S(m).nextSlot == 257)
+    check("exhaust: 소진 문구", U(S(m).statusText).startswith("슬롯이 소진되었습니다"))
+    check("exhaust: 복구 버튼 표시, 프리셋 숨김", A(m).ui.recover._shown is True and A(m).ui.chips.hunt._enabled is False)
+    nq = len(frames(m, "Q"))
+    r = A(m).Ask("hunt")
+    check("exhaust: 이후 질의는 보내지 않음", len(frames(m, "Q")) == nq and (r[1] if isinstance(r, tuple) else None) == "exhausted")
+    check("exhaust: 자동 리로드 없음", m.mock.reloads == 0)
+    m.mock.combat = True
+    m.mock.Fire("PLAYER_REGEN_DISABLED")
+    check("exhaust: 전투 중 복구 버튼 비활성", A(m).ui.recover._enabled is False)
+    ask_click(m, "recover")
+    check("exhaust: 전투 중 클릭해도 리로드 안 함", m.mock.reloads == 0)
+    m.mock.combat = False
+    m.mock.Fire("PLAYER_REGEN_ENABLED")
+    ask_click(m, "recover")
+    check("exhaust: 클릭 시에만 ReloadUI 1회", m.mock.reloads == 1)
+    db = m.to_py(m.g.WowfAskDB)
+    check("exhaust: reloadProbe.before=256", db["reloadProbe"]["before"] == 256)
+    common("exhaust", m)
+    # 64개 모두 로드된 상태로 시작
+    m2 = new_mock("exhaust_all", Backend(), preloaded=[slot_name(n) for n in range(1, 257)])
+    boot(m2)
+    m2.slash("")
+    check("exhaust_all: 시작부터 소진, slots_loaded=256, 복구 버튼", frames(m2, "HELLO")[0]["fields"]["slots_loaded"] == "256"
+          and U(S(m2).statusText).startswith("슬롯이 소진") and A(m2).ui.recover._shown is True)
+    common("exhaust_all", m2)
+
+
+def sc_reload():
+    print("[reload] SV 유지 재부팅: 새 sid HELLO, reload_before/after, 리셋 모델 vs 유지 모델")
+    be = Backend(default={"delay": 3.0})
+    m = new_mock("reload", be)
+    boot(m)
+    m.slash("")
+    ask_click(m, "hunt")
+    wait_idle(m)
+    A(m).ui.launcher.StartMoving(A(m).ui.launcher)
+    m.mock.dragTo = m.lua.table_from({1: "TOPLEFT", 2: 123, 3: -45})
+    A(m).ui.launcher._scripts.OnDragStop(A(m).ui.launcher)
+    sid1 = frames(m, "HELLO")[0]["sid"]
+    loaded1 = sorted(n for _, n in m.slot_loads)
+    sv = sv_source(m)
+    # (a) 리셋 모델: 리로드 뒤 슬롯 로드 상태 초기화
+    m2 = new_mock("reload", be, keep_work=True, slots=False)
+    m2.boot(sv)
+    m2.advance(2.5)
+    h = frames(m2, "HELLO")
+    hf = h[0]["fields"] if h else {}
+    check("reload(reset): 새 sid 로 HELLO", h and h[0]["sid"] != sid1)
+    check("reload(reset): reload_before=2, reload_after=0, slots_loaded=0",
+          (hf.get("reload_before"), hf.get("reload_after"), hf.get("slots_loaded")) == (str(len(loaded1)), "0", "0"), str(hf))
+    check("reload(reset): nextSlot=1, history/pos 유지", S(m2).nextSlot == 1 and len(m2.to_py(m2.g.WowfAskDB)["history"]) == 1
+          and m2.to_py(m2.g.WowfAskDB)["pos2"]["x"] == 123)
+    pt = A(m2).ui.launcher._point
+    check("reload(reset): 런처 위치 복원", pt is not None and pt[1] == "TOPLEFT" and pt[4] == 123 and pt[5] == -45)
+    check("reload(reset): 백엔드 HELLO 리셋 2회", be.resets == 2)
+    common("reload_reset", m2)
+    # (b) 유지 모델: 리로드 뒤에도 로드 상태 유지
+    m3 = new_mock("reload", Backend(), keep_work=True, slots=False, preloaded=loaded1)
+    m3.boot(sv)
+    m3.advance(2.5)
+    hf = frames(m3, "HELLO")[0]["fields"]
+    check("reload(keep): slots_loaded=2, reload_after=2, nextSlot=3",
+          hf.get("slots_loaded") == "2" and hf.get("reload_after") == "2" and S(m3).nextSlot == 3, str(hf))
+
+
+def sc_combat():
+    print("[combat] 전투 중: 창 열기·질의 허용, combat=1")
+    be = Backend(default={"delay": 3.0})
+    m = new_mock("combat", be, combat=True)
+    boot(m)
+    m.slash("")
+    ask_click(m, "hunt")
+    wait_idle(m)
+    q = frames(m, "Q")
+    check("combat: 창 열림 + Q 전송 + 완료", A(m).ui.frame._shown and q and U(S(m).statusText) == "완료")
+    check("combat: Q combat=1", q[0]["fields"].get("combat") == "1")
+    common("combat", m)
+
+
+def sc_api_missing():
+    print("[api_missing] C_AddOns/C_Timer/템플릿/메타 API 결손")
+    remove = ["C_AddOns", "C_Timer", "C_Map", "UnitXP", "GetNumSkillLines", "GetNumQuestLogEntries", "IsInGroup", "IsInRaid",
+              "GetRealZoneText", "UnitCharacterPoints", "STANDARD_TEXT_FONT", "UISpecialFrames", "C_ClassTalents",
+              "C_SpecializationInfo", "C_QuestLog", "GetProfessions", "issecretvalue", "canaccessvalue"]
+    be = Backend(default={"delay": 3.0})
+    work = os.path.join(ROOT, "api_missing")
+    shutil.rmtree(work, ignore_errors=True)
+    m = MockWoW(ADDON, work, flush_bytes=ARGS.flush_bytes, templates=[])
+    init_slots(m.slots_dir)
+    be.attach(m)
+    m.lua.execute("LoadAddOn = MOCK.loadAddOn; IsAddOnLoaded = function(n) return MOCK.loaded[n] == true end")
+    for r in remove:
+        m.g[r] = None
+    boot(m)
+    m.slash("")
+    check("api_missing: 템플릿 없이 창/버튼/입력/체크박스 생성", A(m).ui.frame is not None and A(m).ui.chips.hunt is not None
+          and A(m).ui.input is not None and A(m).ui.check is not None and A(m).ui.template is None)
+    ask_click(m, "hunt")
+    wait_idle(m)
+    q = frames(m, "Q")[0]["fields"]
+    check("api_missing: 전역 LoadAddOn + OnUpdate 타이머로 완료", U(S(m).statusText) == "완료", U(S(m).statusText))
+    check("api_missing: 없는 메타는 필드 생략(빈 값도 없음)",
+          all(k not in q for k in ("mapid", "x", "y", "xp", "talents", "spec", "group", "profs", "quests"))
+          and q.get("zone") == "듀로타" and all(v != "" for v in q.values()), str(q))
+    common("api_missing", m)
+    # 전송/로드 수단이 아예 없음
+    work2 = os.path.join(ROOT, "api_none")
+    shutil.rmtree(work2, ignore_errors=True)
+    m2 = MockWoW(ADDON, work2, flush_bytes=ARGS.flush_bytes)
+    for r in ("C_AddOns", "C_Log", "UnitRace", "UnitClass", "GetLocale", "GetBuildInfo"):
+        m2.g[r] = None
+    boot(m2)
+    m2.slash("")
+    r = A(m2).Ask("hunt")
+    check("api_none: 질의 불가 안내, 에러 없음", (r[1] if isinstance(r, tuple) else None) == "unavailable"
+          and "쓸 수 없습니다" in U(S(m2).statusText) and not m2.lua_errors)
+
+
+def sc_ask():
+    print("[ask] 자유 질문: EditBox Enter 전송, 200자, 채팅 미사용, 미리보기=전송")
+    be = Backend(default={"delay": 3.0})
+    m = new_mock("ask", be)
+    boot(m)
+    m.slash("")
+    ui_ = A(m).ui
+    check("ask: 입력 비면 전송 비활성", ui_.send._enabled is False)
+    ui_.info.Click(ui_.info)
+    q_text = "여기서 레벨 15까지 어디서; 사냥=좋을까 | 100%?"
+    ui_.input.SetText(ui_.input, L(q_text))
+    check("ask: 입력 있으면 활성 + 미리보기 '질문:' 줄", ui_.send._enabled is True and ui(m, "preview").endswith("\n질문: " + q_text), ui(m, "preview"))
+    pv = ui(m, "preview").split("\n")[0]
+    ui_.input._scripts.OnEnterPressed(ui_.input)
+    q = frames(m, "Q")
+    qf = q[0]["fields"] if q else {}
+    check("ask: Q intent=ask, text 원문 복원(이스케이프)", qf.get("intent") == "ask" and qf.get("text") == q_text, str(qf.get("text")))
+    check("ask: 전송 후 입력 비움", U(ui_.input._text) == "")
+    check("ask: 미리보기(전송 전) == 실제 전송 미리보기", pv == U(S(m).sentPreview), f"{pv} | {U(S(m).sentPreview)}")
+    check("ask: 미리보기 항목 = Q 필드 (퀘스트 3개, 전문기술 2개, 특성, 좌표)",
+          "퀘스트 3개" in pv and "전문기술 2개" in pv and "특성 분노" in pv and "장비 템렙 31" in pv and "(41.2, 66.5)" in pv and len(qf["quests"].split("~")) == 3)
+    wait_idle(m)
+    check("ask: 완료", U(S(m).statusText) == "완료")
+    long = "가" * 250
+    ui_.input.SetText(ui_.input, L(long))
+    ui_.send.Click(ui_.send)
+    qf = frames(m, "Q")[-1]["fields"]
+    check("ask: 250자 -> 200자로 잘림", qf.get("text") == "가" * 200)
+    wait_idle(m)
+    check("ask: SendChatMessage 미호출", "SendChatMessage" not in list(m.mock.forbidden.values()))
+    common("ask", m)
+
+
+def sc_meta_off():
+    print("[meta_off] 체크박스 끄기: 메타 전무, SV 저장")
+    be = Backend(default={"delay": 3.0})
+    m = new_mock("meta_off", be)
+    boot(m)
+    m.slash("")
+    check("meta_off: 기본 켜짐", A(m).ui.check._checked is True)
+    A(m).ui.check.Click(A(m).ui.check)
+    check("meta_off: SV includeMeta=false", m.to_py(m.g.WowfAskDB)["includeMeta"] is False)
+    A(m).ui.info.Click(A(m).ui.info)
+    check("meta_off: 미리보기 '위치·상태 정보 없음'", "위치·상태 정보 없음" in ui(m, "preview"), ui(m, "preview"))
+    ask_click(m, "hunt")
+    qf = frames(m, "Q")[0]["fields"]
+    meta_keys = {"zone", "subzone", "mapid", "x", "y", "xp", "talents", "spec", "group", "combat", "profs", "quests", "ilvl", "items"}
+    check("meta_off: Q 에 메타 필드 없음", not (meta_keys & set(qf)), str(set(qf)))
+    wait_idle(m)
+    common("meta_off", m)
+
+
+def sc_size():
+    print("[size] 프레임 크기 상한: quests -> profs 순으로 줄임")
+    be = Backend(default={"delay": 3.0})
+    m = new_mock("size", be)
+    m.lua.execute(L("MOCK.cquests = {} for i = 1, 12 do MOCK.cquests[i] = { string.rep('%;', 30) .. '퀘스트' .. i, false } end"))
+    boot(m)
+    big = A(m).QueryLine(A(m).CollectQuery("ask", L("가" * 200)), "XXXXXXXX-1", 1, 100)
+    check("size: 실제 최대 크기는 3500 이하(15퀘스트x30자 상한)", len(big.encode("latin-1")) <= 3500, str(len(big)))
+    m.lua.execute(L("WowfAsk.FRAME_MAX = 900"))
+    m.slash("")
+    ui_ = A(m).ui
+    ui_.input.SetText(ui_.input, L("나" * 100))
+    ui_.send.Click(ui_.send)
+    f = frames(m, "Q")[0]
+    ln = "WFA|1|" + f["sid"] + "|" + str(f["seq"]) + "|Q|" + f["payload"]
+    qf = f["fields"]
+    check("size: 상한 900 이하로 맞춤", len(ln.encode()) <= 900, str(len(ln.encode())))
+    check("size: items 먼저, 다음 quests 뒷부분이 줄고 profs 유지", "items" not in qf and ("quests" not in qf or len(qf["quests"].split("~")) < 12)
+          and "profs" in qf, str(qf.keys()))
+    check("size: 미리보기 퀘스트 수 == 전송 퀘스트 수",
+          (f"퀘스트 {len(qf['quests'].split('~'))}개" in U(S(m).sentPreview)) if "quests" in qf else ("퀘스트" not in U(S(m).sentPreview)))
+    wait_idle(m)
+    common("size", m)
+
+
+def sc_cancel():
+    print("[cancel] /wask cancel: GIVEUP reason=cancel")
+    m = new_mock("cancel", Backend(default={"none": True}))
+    boot(m)
+    m.slash("hunt")
+    m.advance(5)
+    m.slash("cancel")
+    g = frames(m, "GIVEUP")
+    check("cancel: GIVEUP cancel, 상태 '취소됨'", g and g[0]["fields"]["reason"] == "cancel" and U(S(m).statusText) == "취소됨")
+    m.advance(70)
+    check("cancel: 취소 뒤 폴링 중단", S(m).nextSlot == 2, str(S(m).nextSlot))
+    common("cancel", m)
+
+
+def sc_fallback():
+    print("[fallback] 모던 API 없음: UnitCharacterPoints / 스킬 라인 헤더 / GetQuestLogTitle / GetMinimapZoneText 폴백")
+    m = new_mock("fallback", Backend(default={"delay": 3.0}))
+    for r in ("C_ClassTalents", "C_SpecializationInfo", "GetProfessions", "GetSubZoneText"):
+        m.g[r] = None
+    m.lua.execute("C_QuestLog = { GetNumQuestLogEntries = function() return #MOCK.quests end }")   # GetInfo 없음
+    boot(m)
+    m.slash("")
+    ask_click(m, "hunt")
+    qf = frames(m, "Q")[0]["fields"]
+    check("fallback: talents=2(UnitCharacterPoints), spec 생략", qf.get("talents") == "2" and "spec" not in qf, str(qf))
+    check("fallback: profs 스킬 라인 헤더 필터", qf.get("profs") == "약초채집:45,연금술:30,요리:12", qf.get("profs", ""))
+    check("fallback: quests GetQuestLogTitle(헤더 제외)", qf.get("quests") == "0,10,0,[구] 공포의 서리늑대~0,10,0,[구] 멧돼지 사냥", qf.get("quests", ""))
+    check("fallback: subzone GetMinimapZoneText", qf.get("subzone") == "미니맵 지역")
+    wait_idle(m)
+    common("fallback", m)
+
+
+def sc_secret():
+    print("[secret] issecretvalue/canaccessvalue 로 감춘 값: 사용 전에 버리고 필드 생략, 에러 없음")
+    m = new_mock("secret", Backend(default={"delay": 3.0}))
+    for k, v in {"race": "secret", "level": "secret", "zone": "secret", "mapid": "secret", "xp": "noaccess",
+                 "build": "secret", "quest3": "secret", "specname": "noaccess", "classPts": "secret"}.items():
+        m.mock.S[k] = v
+    boot(m)
+    h = frames(m, "HELLO")[0]["fields"]
+    check("secret: HELLO build 비움(감춘 값 미사용)", h.get("build") == "", str(h))
+    m.slash("")
+    ask_click(m, "hunt")
+    qf = frames(m, "Q")[0]["fields"]
+    gone = ("race", "level", "zone", "mapid", "x", "y", "xp", "spec", "talents")
+    check("secret: 감춘 필드 생략(race/level/zone/mapid/x/y/xp/spec/talents)", all(k not in qf for k in gone), str(qf))
+    check("secret: 읽을 수 있는 필드는 유지(class/faction/subzone/profs)", qf.get("class") == "WARRIOR" and qf.get("faction") == "Horde"
+          and qf.get("subzone") == "센진 마을" and qf.get("profs") == "채광:80,대장기술:75")
+    check("secret: 감춘 퀘스트 제목만 빠짐", qf.get("quests") == "102,9,0,가시덩굴 골짜기 토벌~104,8,0,멧돼지 사냥", qf.get("quests", ""))
+    check("secret: 캐릭터 표시에 감춘 레벨 없음", "레벨" not in ui(m, "char") and "오크" in ui(m, "char"), ui(m, "char"))
+    check("secret: 미리보기 생성 오류 없음", "오류" not in U(S(m).sentPreview))
+    wait_idle(m)
+    check("secret: 완료", U(S(m).statusText) == "완료")
+    common("secret", m)
+
+
+def sc_widgets():
+    print("[widgets] 계약 10절 위젯: BackdropTemplate 창, WHITE8X8, UIPanelCloseButton, 템플릿 위젯")
+    m = new_mock("widgets", Backend())
+    boot(m)
+    m.slash("")
+    u = A(m).ui
+    bd = u.frame._backdrop
+    check("widgets: 창 BackdropTemplate + WHITE8X8", u.template == "BackdropTemplate" and bd is not None
+          and U(bd.bgFile) == "Interface\\Buttons\\WHITE8X8")
+    check("widgets: UIPanelCloseButton 닫기", u.closeX is not None and u.closeX._template == "UIPanelCloseButton")
+    u.closeX.Click(u.closeX)
+    check("widgets: X 로 닫힘", u.frame._shown is False)
+    check("widgets: 버튼/입력/체크박스 템플릿", u.chips.hunt._template == "UIPanelButtonTemplate" and u.input._template == "InputBoxTemplate"
+          and u.check._template == "UICheckButtonTemplate")
+    common("widgets", m)
+
+
+# ---------------------------------------------------------------------------- v1.4 / v2.0 UI
+def rect_of(m, w, H):
+    """f 기준 BOTTOMLEFT/TOPLEFT 앵커 위젯의 (x0, y0, x1, y1) (아래가 0)."""
+    p = w._point if w._point is not None else w._points
+    if p is None:
+        return None
+    pt, x, y = U(p[1]), p[4] or 0, p[5] or 0
+    ww = w._w or 0
+    hh = w._h or 20
+    if pt == "BOTTOMLEFT":
+        return (x, y, x + ww, y + hh)
+    if pt == "TOPLEFT":
+        return (x, H + y - hh, x + ww, H + y)
+    return None
+
+
+def overlap(a, b):
+    return a[0] < b[2] - 0.5 and b[0] < a[2] - 0.5 and a[1] < b[3] - 0.5 and b[1] < a[3] - 0.5
+
+
+def layout_check(tag, m):
+    u = A(m).ui
+    W, H = u.w, u.h
+    items = {}
+    for k in ("input", "send", "count", "check", "checkLabel", "info", "slots", "notice"):
+        if u[k] is not None:
+            items[k] = u[k]
+    if u.recover._shown:
+        items["recover"] = u.recover
+    if u.previewOpen:
+        items["preview"] = u.preview
+    for key in ("hunt", "growth", "ex1", "ex2"):
+        if u.chips[key]._shown:
+            items["chip_" + key] = u.chips[key]
+    rects = {k: rect_of(m, v, H) for k, v in items.items()}
+    sp = u.scroll._point
+    rects["chat"] = (sp[4], H + sp[5] - u.scroll._h, sp[4] + u.scroll._w, H + sp[5])
+    bad = []
+    keys = sorted(k for k in rects if rects[k] is not None)
+    for i, a in enumerate(keys):
+        r = rects[a]
+        if r[0] < 0 or r[2] > W + 0.5 or r[1] < 0 or r[3] > H - 30:
+            bad.append(f"{a} 밖 {r}")
+        for b in keys[i + 1:]:
+            if overlap(rects[a], rects[b]):
+                bad.append(f"{a}x{b}")
+    check(f"{tag}: 하단 컨트롤/대화 영역 겹침 없음, 창 안 ({int(W)}x{int(H)})", not bad, str(bad[:6]))
+    # 말풍선: 서로 겹치지 않고 대화 폭 안, 최대 폭 78%
+    lay = [u.layout[i] for i in range(1, len(u.layout) + 1)]
+    cw = u.chatW
+    bb = []
+    for i, a in enumerate(lay):
+        if a.x < 0 or a.x + a.w > cw + 0.5 or a.w > cw * 0.78 + 1 or a.h <= 0:
+            bb.append(f"bubble{a.id} 범위 {a.x},{a.w},{a.h}")
+        for b in lay[i + 1:]:
+            if a.y < b.y + b.h and b.y < a.y + a.h:
+                bb.append(f"{a.id}x{b.id}")
+    check(f"{tag}: 말풍선 {len(lay)}개 겹침 없음, 폭 ≤ 78%, 높이 > 0", not bb, str(bb[:5]))
+
+
+def sc_bubbles():
+    print("[bubbles] 말풍선: 사용자 오른쪽/도우미 왼쪽, 높이(GetStringHeight), 메타 줄, 레이아웃 겹침 없음")
+    m = new_mock("bubbles", Backend(default={"delay": 1.0, "lines": ["아주 긴 첫 줄 " * 12, "둘째 줄", "셋째 줄"]}))
+    boot(m)
+    m.slash("")
+    u = A(m).ui
+    check("bubbles: 기본 창 860x720, 글꼴 16", (u.w, u.h) == (860, 720) and u.title._size == 18 and u.input._size == 16)
+    check("bubbles: 빈 대화에서 예시 칩 표시", u.chips.ex1._shown is True and u.chips.ex2._shown is True)
+    ask_click(m, "hunt")
+    wait_idle(m)
+    chat = [A(m).chat[i] for i in range(1, len(A(m).chat) + 1)]
+    check("bubbles: 사용자(칩 이름) + 도우미 말풍선", [c.role for c in chat] == ["user", "bot"] and U(chat[0].text) == "추천 사냥터")
+    lay = {u.layout[i].role: u.layout[i] for i in range(1, len(u.layout) + 1)}
+    check("bubbles: 사용자 오른쪽 정렬, 도우미 왼쪽(아바타 옆)", abs(lay["user"].x + lay["user"].w - (u.chatW - A(m).SB_RESERVE - 8)) < 1 and lay["bot"].x == 8 + 26 + 6)
+    bb = u.bubbles[chat[1].id]
+    check("bubbles: 긴 답은 여러 줄 높이(GetStringHeight)", bb.bodyH > 3 * 20 and m.mock.heightCalls > 0, str(bb.bodyH))
+    check("bubbles: 아바타 'WF', 메타 줄", bb.avatar is not None and "신뢰도 높음" in text(bb.meta))
+    check("bubbles: 대화가 있어도 칩 4개 모두 표시", all(u.chips[k]._shown is True for k in ("hunt", "growth", "ex1", "ex2")))
+    layout_check("bubbles", m)
+    # 예시 칩은 ask 로 전송
+    ask_click(m, "growth")
+    wait_idle(m)
+    check("bubbles: turn 증가", frames(m, "Q")[-1]["fields"].get("turn") == "2")
+    A(m).ResetChat()
+    ask_click(m, "ex1")
+    q = frames(m, "Q")[-1]["fields"]
+    check("bubbles: 예시 칩 -> intent=ask, 칩 문장", q.get("intent") == "ask" and q.get("text") == "지금 위치에서 할 퀘스트")
+    wait_idle(m)
+    common("bubbles", m)
+
+
+def sc_lazy_height():
+    print("[lazy_height] GetStringHeight 가 처음 0 이면 다음 프레임 재측정")
+    m = new_mock("lazy_height", Backend(default={"delay": 1.0}))
+    boot(m)
+    m.slash("")
+    m.mock.lazyHeight = 50
+    ask_click(m, "hunt")
+    u = A(m).ui
+    check("lazy_height: 첫 배치는 추정 높이 + 재측정 예약", (u.remeasure or 0) >= 1)
+    m.mock.lazyHeight = 0
+    m.advance(0.2)
+    lay = [u.layout[i] for i in range(1, len(u.layout) + 1)]
+    check("lazy_height: 다음 프레임 재측정 후 높이 정상, 재측정 카운터 0", all(x.h > 0 for x in lay) and (u.remeasure or 0) == 0)
+    wait_idle(m)
+    common("lazy_height", m)
+
+
+def sc_scroll():
+    print("[scroll] 자동 스크롤, 위로 올려 두면 '↓ 새 답변' 버튼")
+    m = new_mock("scroll", Backend(default={"delay": 1.0, "lines": ["긴 답 " * 30, "둘째 줄 " * 20, "셋째"]}))
+    boot(m)
+    m.slash("")
+    u = A(m).ui
+    for _ in range(4):
+        ask_click(m, "hunt")
+        wait_idle(m)
+    check("scroll: 내용이 대화 영역보다 길어 스크롤 범위 생김", u.maxScroll > 0, str(u.maxScroll))
+    check("scroll: 새 메시지 후 맨 아래로 자동 스크롤", abs(u.scrollPos - u.maxScroll) < 1 and u.scroll._vscroll == u.scrollPos)
+    u.scroll._scripts.OnMouseWheel(u.scroll, 3)
+    check("scroll: 마우스 휠로 위로", u.scrollPos < u.maxScroll - 100)
+    ask_click(m, "hunt")
+    check("scroll: 위로 올려 둔 상태에서도 내가 보낸 말은 맨 아래로", abs(u.scrollPos - u.maxScroll) < 1)
+    wait_idle(m)
+    u.scroll._scripts.OnMouseWheel(u.scroll, 5)
+    A(m).Ask("hunt")
+    m.run_until(lambda mm: False, 0.1)
+    u.scroll._scripts.OnMouseWheel(u.scroll, 10)
+    pos = u.scrollPos
+    wait_idle(m)
+    check("scroll: 위로 올려 둔 상태면 위치 유지 + '↓ 새 답변' 표시", abs(u.scrollPos - pos) < 1 and u.newBtn._shown is True,
+          f"{pos} {u.scrollPos} {u.newBtn._shown}")
+    u.newBtn.Click(u.newBtn)
+    check("scroll: '↓ 새 답변' 클릭 -> 맨 아래, 버튼 숨김", abs(u.scrollPos - u.maxScroll) < 1 and u.newBtn._shown is False)
+    common("scroll", m)
+
+
+def sc_pending_cancel_retry():
+    print("[pending] 조회 중 말풍선(점 애니메이션/경과 초/취소), 오류 말풍선(다시 시도)")
+    m = new_mock("pending", Backend(default={"none": True}))
+    boot(m)
+    m.slash("")
+    u = A(m).ui
+    ask_click(m, "growth")
+    pb = last_bubble(m, ("pending",))
+    t1 = text(pb.body)
+    m.advance(0.45)
+    t2 = text(pb.body)
+    m.advance(3.0)
+    t3 = text(pb.body)
+    check("pending: 점 순환 + 경과 초", t1 != t2 and re.search(r"\d+초$", t3) is not None and "3초" in t3, f"{t1} | {t2} | {t3}")
+    check("pending: 취소 링크", pb.link is not None and U(pb.link.waLabel._text) == "취소")
+    pb.link.Click(pb.link)
+    g = frames(m, "GIVEUP")
+    eb = last_bubble(m, ("error",))
+    check("pending: 취소 -> GIVEUP cancel, 오류 말풍선 '취소했습니다'", g and g[-1]["fields"]["reason"] == "cancel"
+          and eb is not None and text(eb.body) == "취소했습니다")
+    check("pending: 오류 말풍선 붉은 테두리 + 다시 시도 링크", eb.frame._bdcolor is not None and U(eb.link.waLabel._text) == "다시 시도")
+    nq = len(frames(m, "Q"))
+    eb.link.Click(eb.link)
+    q = frames(m, "Q")
+    check("pending: 다시 시도 -> 같은 intent 재전송", len(q) == nq + 1 and q[-1]["fields"]["intent"] == "growth")
+    wait_idle(m, 120)
+    eb = last_bubble(m, ("error",))
+    check("pending: 무활동 -> 오류 말풍선(백엔드 응답 없음) + 다시 시도", text(eb.body) == "백엔드 응답이 없습니다(서비스 확인 필요)" and eb.link is not None)
+    layout_check("pending", m)
+    common("pending", m)
+
+
+def sc_reset_restore():
+    print("[reset_restore] 대화 지우기(RESET), 최근 20개 저장/복원")
+    be = Backend(default={"delay": 0.5})
+    m = new_mock("reset_restore", be)
+    boot(m)
+    m.slash("")
+    for i in range(12):
+        A(m).Ask("ask", L(f"질문 {i}"))
+        wait_idle(m)
+    db = m.to_py(m.g.WowfAskDB)
+    th = db["threads"][db["activeTid"]]
+    check("reset_restore: 질문 이력 10턴(24.2) -> 메모리 20개, SV 턴 10개", len(A(m).chat) == 20 and len(th["turns"]) == 10
+          and th["turns"][1]["q"] == "질문 2", str(len(A(m).chat)))
+    first = th["turns"][1]
+    check("reset_restore: 저장 턴은 질문/답 줄만(메타·이름 없음)",
+          set(k for e in th["turns"].values() for k in e) <= {"q", "lines", "refs", "conf", "src", "ts", "qid", "cut"}, str(first))
+    sv = sv_source(m)
+    m2 = new_mock("reset_restore", be, keep_work=True, slots=False)
+    m2.boot(sv)
+    m2.advance(2.5)
+    m2.slash("")
+    u2 = A(m2).ui
+    check("reset_restore: 리로드 뒤 20개 복원, 말풍선 생성", len(A(m2).chat) == 20 and len(u2.layout) == 20)
+    check("reset_restore: 복원 뒤 맨 아래", abs(u2.scrollPos - u2.maxScroll) < 1)
+    layout_check("reset_restore", m2)
+    nf = len(frames(m2))
+    tid0 = U(A(m2).activeTid)
+    u2.clear.Click(u2.clear)
+    fr = frames(m2)
+    check("reset_restore: 대화 지우기 -> RESET 프레임 1개(현재 대화 tid 만, pump 없음)",
+          len(fr) == nf + 1 and fr[-1]["kind"] == "RESET" and fr[-1]["payload"] == "tid=" + tid0, str(fr[-1]))
+    check("reset_restore: 메모리/SV 대화 비움, 칩 4개 표시", len(A(m2).chat) == 0 and len(saved_chat(m2.to_py(m2.g.WowfAskDB))) == 0
+          and u2.chips.ex1._shown is True and len(u2.layout) == 0)
+    common("reset_restore", m2)
+
+
+def sc_resize():
+    print("[resize] 하단 모서리 크기 조절: 최소 640x520, 최대 화면 90%, 크기 저장, 재배치")
+    m = new_mock("resize", Backend(default={"delay": 0.5}))
+    boot(m)
+    m.slash("")
+    u = A(m).ui
+    ask_click(m, "hunt")
+    wait_idle(m)
+    check("resize: 크기 조절 가능 + bounds", u.frame._resizable is True and u.frame._bounds[1] == 640 and u.frame._bounds[2] == 520
+          and u.frame._bounds[3] == int(2743 * 0.9))
+    u.grip._scripts.OnMouseDown(u.grip)
+    check("resize: 손잡이 -> StartSizing BOTTOMRIGHT", U(u.frame._sizing) == "BOTTOMRIGHT")
+    u.frame.SetSize(u.frame, 500, 400)
+    u.grip._scripts.OnMouseUp(u.grip)
+    check("resize: 최소 640x520 으로 고정", (u.w, u.h) == (640, 520) and (u.frame._w, u.frame._h) == (640, 520))
+    layout_check("resize(min)", m)
+    check("resize: 최소 폭에서 칩 4개 모두 표시, 2줄로 줄바꿈, 창 안", u.chipRows == 2
+          and all(u.chips[k]._shown is True and rect_of(m, u.chips[k], u.h)[2] <= u.w for k in ("hunt", "growth", "ex1", "ex2"))
+          and rect_of(m, u.chips.ex2, u.h)[1] < rect_of(m, u.chips.hunt, u.h)[1])
+    check("resize: 칩 줄이 늘어난 만큼 대화 영역 축소", abs(u.chatH - (520 - 64 - 142 - 34 - 6)) < 0.5, str(u.chatH))
+    check("resize: (이전 단언 유지) 칩이 창 폭 안", all(rect_of(m, u.chips[k], u.h)[2] <= u.w for k in ("hunt", "growth", "ex1", "ex2")
+                                               if u.chips[k]._shown))
+    u.frame.SetSize(u.frame, 5000, 5000)
+    check("resize: 최대 화면 90%", (u.w, u.h) == (int(2743 * 0.9), int(1543 * 0.9)))
+    u.frame.SetSize(u.frame, 1000, 800)
+    db = m.to_py(m.g.WowfAskDB)
+    check("resize: 크기 저장", db["size"] == {"w": 1000, "h": 800})
+    layout_check("resize(1000x800)", m)
+    u.info.Click(u.info)
+    layout_check("resize(미리보기 펼침)", m)
+    sv = sv_source(m)
+    m2 = new_mock("resize", Backend(), keep_work=True, slots=False)
+    m2.boot(sv)
+    m2.advance(2.5)
+    m2.slash("")
+    check("resize: 리로드 뒤 저장 크기 복원", (A(m2).ui.w, A(m2).ui.h) == (1000, 800))
+    common("resize", m)
+
+
+def sc_launcher():
+    print("[launcher] 실행 아이콘: 좌측 기본, 36x36 이상, 툴팁, 옛 우측 위치는 pos2 로 한 번만 이전")
+    m = new_mock("launcher", Backend())
+    m.lua.execute(L('WowfAskDB = { pos = { point = "RIGHT", relPoint = "RIGHT", x = -60, y = 0 } }'))
+    boot(m)
+    b = A(m).ui.launcher
+    db = m.to_py(m.g.WowfAskDB)
+    check("launcher: 옛 우측 위치 -> 좌측 기본으로 이전, pos 삭제", U(b._point[1]) == "LEFT" and b._point[4] == 12
+          and db.get("pos") is None and db["pos2"]["point"] == "LEFT" and db.get("posMigrated") is True)
+    check("launcher: 크기 36 이상", b._w >= 36 and b._h >= 36)
+    b._scripts.OnEnter(b)
+    check("launcher: 툴팁 '와스크 WoW Ask (/wask)'", U(m.g.GameTooltip._text) == "와스크 WoW Ask (/wask)" and m.g.GameTooltip._shown)
+    b._scripts.OnLeave(b)
+    b.StartMoving(b)
+    m.mock.dragTo = m.lua.table_from({1: "TOPLEFT", 2: 300, 3: -200})
+    b._scripts.OnDragStop(b)
+    sv = sv_source(m)
+    m2 = new_mock("launcher", Backend(), keep_work=True, slots=False)
+    m2.boot(sv)
+    m2.advance(2.5)
+    b2 = A(m2).ui.launcher
+    check("launcher: 사용자가 옮긴 위치는 다음 실행에서 유지(재이전 없음)", U(b2._point[1]) == "TOPLEFT" and b2._point[4] == 300)
+    b2._scripts.OnClick(b2)
+    check("launcher: 클릭 -> 창 열림", A(m2).ui.frame._shown is True)
+    common("launcher", m2)
+
+
+# ---------------------------------------------------------------------------- v3.0 참조 토큰
+REFS = [
+    {"k": "s", "id": 116, "n": "Frostbolt", "lv": 4, "ic": 135846, "rk": 1},
+    {"k": "q", "id": 7777, "n": "Stepping Stones", "lv": 24, "min": 14, "ko": "디딤돌"},
+    {"k": "i", "id": 2589, "n": "Linen Cloth", "lv": 5, "ic": 132889},
+    {"k": "q", "id": 8888, "n": "Forest Shadows", "lv": 20, "min": 15},
+]
+REF_LINES = ["새 기술: {s:116} 와 {s:999} 없음", "재료 {i:2589}, 퀘스트 {q:7777} / {q:8888}", "모르는 {x:5} 그대로"]
+
+
+def bot_body(m):
+    b = last_bubble(m, ("bot",))
+    return text(b.body) if b is not None else ""
+
+
+def names_frames(m):
+    return frames(m, "NAMES")
+
+
+def sc_refs():
+    print("[refs] 토큰 치환(아이콘·색·값), 이름 우선순위, 비동기 갱신, NAMES 프레임, 칩/툴팁")
+    m = new_mock("refs", Backend(default={"delay": 0.5, "lines": REF_LINES, "refs": REFS}))
+    boot(m)
+    m.slash("")
+    ask_click(m, "hunt")
+    m.run_until(lambda mm: not S(mm).busy, 30)
+    body = bot_body(m)
+    check("refs: 기술 -> 클라이언트 아이콘(ic 135846 대신 API 135916)+파랑 한글(API)+회색 Lv", "|Hwfa:s:116|h|T135916:16:16:0:0|t |cff71d5ff[서리 화살]|r|h |cff9d9d9d(Lv 4)|r" in body, body)
+    check("refs: 퀘스트 ko 우선(노랑, Lv)", "|cffffd100[디딤돌]|r|h |cff9d9d9d(Lv 24)|r" in body)
+    check("refs: 아이템/퀘스트 비동기 전에는 영어 폴백", "|T134589:16:16:0:0|t |cff9de89d[Linen Cloth]|r|h |cff9d9d9d(템렙 5)|r" in body
+          and "|cffffd100[Forest Shadows]|r|h" in body)
+    check("refs: refs 에 없는 {s:999} 는 지움, 잘못된 {x:5} 는 그대로", "{s:999}" not in body and "{x:5}" in body)
+    check("refs: 퀘스트 비동기 요청(RequestLoadQuestByID 1회)", list(m.mock.questRequests.values()) == [8888])
+    nf = names_frames(m)
+    check("refs: NAMES 1개 's116=서리 화살' (ko/영어 폴백은 제외) + pump",
+          len(nf) == 1 and nf[0]["payload"] == "s116=서리 화살", str([f["payload"] for f in nf]))
+    h1 = A(m).ui.layout[len(A(m).ui.layout)].h
+    m.advance(1.0)   # GET_ITEM_INFO_RECEIVED, QUEST_DATA_LOAD_RESULT
+    body = bot_body(m)
+    check("refs: 비동기 도착 후 한글로 다시 그림", "|cff9de89d[리넨 천]|r|h" in body and "|cffffd100[숲의 그림자]|r|h" in body, body)
+    nf = names_frames(m)
+    check("refs: 비동기 이름도 NAMES 로 (중복 없이)", len(nf) >= 2 and all("s116" not in f["payload"] for f in nf[1:])
+          and "i2589=리넨 천" in ";".join(f["payload"] for f in nf) and "q8888=숲의 그림자" in ";".join(f["payload"] for f in nf),
+          str([f["payload"] for f in nf]))
+    db = m.to_py(m.g.WowfAskDB)
+    check("refs: WowfAskDB.names 저장(ko 퀘스트 제외)", db["names"].get("s116") == "서리 화살" and db["names"].get("i2589") == "리넨 천"
+          and "q7777" not in db["names"])
+    h2 = A(m).ui.layout[len(A(m).ui.layout)].h
+    check("refs: 치환 뒤 말풍선 높이 재계산(양수)", h1 > 0 and h2 > 0)
+    # 같은 답 다시 -> 이름 사전에서 바로, NAMES 없음
+    n_before = len(names_frames(m))
+    ask_click(m, "growth")
+    m.run_until(lambda mm: not S(mm).busy, 30)
+    check("refs: 두 번째 답은 사전 이름 즉시 + NAMES 재전송 없음", "리넨 천" in bot_body(m) and len(names_frames(m)) == n_before)
+    # 칩 줄 + 툴팁
+    bb = last_bubble(m, ("bot",))
+    chips = [bb.chips[i] for i in range(1, len(bb.chips) + 1)]
+    check("refs: 참조 칩 4개(24x24), 퀘스트는 상태별 텍스처(아직 안 받음 = ?)", len(chips) == 4 and all(c._w == 24 for c in chips)
+          and U(chips[1].waTex._texture) == "Interface\\GossipFrame\\IncompleteQuestIcon" and chips[0].waTex._texture == 135916
+          and chips[2].waTex._texture == 134589)
+    tts = []
+    for c in chips:
+        c._scripts.OnEnter(c)
+        tts.append([U(x) for x in m.mock.tt.values()])
+        c._scripts.OnLeave(c)
+    check("refs: 툴팁 SetSpellByID / SetItemByID", tts[0] == ["spell:116"] and tts[2] == ["item:2589"], str(tts))
+    check("refs: 퀘스트 툴팁 한글 제목 + 레벨(최소), 영어 원제 줄 없음", tts[1] == ["text:" + QI + "디딤돌 (진행 중 아님)", "line:레벨 24 (최소 레벨 14)"],
+          str(tts[1]))
+    layout_check("refs", m)
+    # 저장/복원: 토큰 원문 + refs 저장, 복원 때 다시 치환
+    db = m.to_py(m.g.WowfAskDB)
+    last = saved_chat(db)[len(saved_chat(db))]
+    check("refs: 저장은 토큰 원문 + refs", "{s:116}" in last["lines"][1] and last["refs"][1]["id"] == 116)
+    sv = sv_source(m)
+    m2 = new_mock("refs", Backend(), keep_work=True, slots=False)
+    m2.boot(sv)
+    m2.advance(2.5)
+    m2.slash("")
+    body2 = bot_body(m2)
+    check("refs: 복원 뒤 다시 치환(사전 이름)", "서리 화살" in body2 and "리넨 천" in body2 and "{s:116}" not in body2, body2)
+    check("refs: 복원만으로 NAMES 를 보내지 않음", not names_frames(m2))
+    common("refs", m)
+    common("refs_restore", m2)
+
+
+def sc_refs_priority():
+    print("[refs_priority] ko > 사전 > API > 영어, 시크릿 이름은 버림")
+    m = new_mock("refs_priority", Backend(default={"delay": 0.5, "lines": ["{s:116} {s:120} {i:2589}"],
+                                                    "refs": [{"k": "s", "id": 116, "n": "Frostbolt", "ko": "KO이름"},
+                                                             {"k": "s", "id": 120, "n": "Cone of Cold"},
+                                                             {"k": "i", "id": 2589, "n": "Linen Cloth"}]}))
+    m.lua.execute(L('WowfAskDB = { names = { s120 = "사전 이름" }, namesOrder = { "s120" } }'))
+    m.mock.S["itemname2589"] = "secret"
+    boot(m)
+    m.slash("")
+    ask_click(m, "hunt")
+    m.run_until(lambda mm: not S(mm).busy, 30)
+    m.advance(1.0)
+    body = bot_body(m)
+    check("refs_priority: ko 가 API 보다 우선", "KO이름" in body and "서리 화살" not in body, body)
+    check("refs_priority: 사전이 API 보다 우선", "사전 이름" in body and "냉기 돌풍" not in body)
+    check("refs_priority: 시크릿 이름은 버리고 영어 폴백", "Linen Cloth" in body and "리넨 천" not in body)
+    check("refs_priority: 보낼 새 이름 없음 -> NAMES 없음", not names_frames(m), str([f["payload"] for f in names_frames(m)]))
+    common("refs_priority", m)
+
+
+def sc_names_cap():
+    print("[names_cap] NAMES 한 프레임 최대 8개, 사전 300개 상한(오래된 것부터 삭제)")
+    refs = [{"k": "s", "id": 1000 + i, "n": f"Spell{i}"} for i in range(8)]
+    m = new_mock("names_cap", Backend(default={"delay": 0.5, "lines": [" ".join("{s:%d}" % (1000 + i) for i in range(8))], "refs": refs}))
+    m.lua.execute(L("MOCK_PRE = true"))
+    pre = "{" + ",".join(f'"x{i}"' for i in range(300)) + "}"
+    m.lua.execute(L("WowfAskDB = { names = {}, namesOrder = " + pre + " } for _, k in ipairs(WowfAskDB.namesOrder) do WowfAskDB.names[k] = 'n' end"))
+    boot(m)
+    m.lua.execute(L("for i = 0, 7 do MOCK.spellKo[1000 + i] = '기술' .. i end"))
+    m.slash("")
+    ask_click(m, "hunt")
+    m.run_until(lambda mm: not S(mm).busy, 30)
+    nf = names_frames(m)
+    check("names_cap: NAMES 1개, 8개 항목", len(nf) == 1 and len(nf[0]["fields"]) == 8 and nf[0]["fields"]["s1000"] == "기술0")
+    db = m.to_py(m.g.WowfAskDB)
+    check("names_cap: 사전 300개 유지, 오래된 x0..x7 삭제", len(db["names"]) == 300 and "x0" not in db["names"] and "x8" in db["names"]
+          and "s1007" in db["names"])
+    common("names_cap", m)
+
+
+# ---------------------------------------------------------------------------- v3.1
+def sc_icon_priority():
+    print("[icon_priority] 아이콘: 클라이언트 API 1순위(전역 폴백, GetItemInfo 10번째), RequestLoadItemDataByID, 늦은 아이콘 재그리기")
+    refs = [{"k": "s", "id": 116, "n": "Frostbolt", "ic": 111},
+            {"k": "i", "id": 2589, "n": "Linen Cloth", "ic": 222},
+            {"k": "i", "id": 4306, "n": "Silk Cloth", "ic": 333}]
+    m = new_mock("icon_priority", Backend(default={"delay": 0.5, "lines": ["{s:116} {i:2589} {i:4306}"], "refs": refs}))
+    m.g.C_Spell.GetSpellTexture = None
+    m.lua.execute(L("function GetSpellTexture(id) return 'Interface\\\\Icons\\\\Spell_Frost_FrostBolt02' end"))
+    m.g.C_Item.GetItemIconByID = None
+    # 4306: 첫 조회에는 아이콘 없음 -> RequestLoadItemDataByID -> ITEM_DATA_LOAD_RESULT 뒤 GetItemInfo 10번째 값
+    m.lua.execute(L("function GetItemInfo(id) if id == 4306 and MOCK.itemLoaded[4306] ~= true then return nil end "
+                    "return 'x', nil, 1, 1, 1, 'a', 'b', 1, '', 9000 + id end"))
+    boot(m)
+    m.slash("")
+    ask_click(m, "hunt")
+    m.run_until(lambda mm: not S(mm).busy, 30)
+    body = bot_body(m)
+    check("icon_priority: 기술은 전역 GetSpellTexture 경로 문자열(ic 무시)", "|TInterface\\Icons\\Spell_Frost_FrostBolt02:16:16:0:0|t" in body and "|T111:" not in body, body)
+    check("icon_priority: 아이템은 GetItemInfo 10번째 값(ic 무시)", "|T11589:16:16:0:0|t" in body and "|T222:" not in body)
+    check("icon_priority: 늦은 아이콘은 ic 로 임시 표시 + 요청", "|T333:" in body and 4306 in list((m.mock.itemRequests or {}).values()))
+    bb = last_bubble(m, ("bot",))
+    m.advance(1.0)
+    body = bot_body(m)
+    check("icon_priority: ITEM_DATA_LOAD_RESULT 뒤 말풍선 아이콘 교체", "|T13306:16:16:0:0|t" in body and "|T333:" not in body, body)
+    bb = last_bubble(m, ("bot",))
+    check("icon_priority: 칩 아이콘도 교체", bb.chips[3].waTex._texture == 13306)
+    common("icon_priority", m)
+
+
+def sc_locale_en():
+    print("[locale_en] 영어 로케일: ko/사전 무시, API -> n, 병기 없음, NAMES 없음")
+    refs = [{"k": "s", "id": 116, "n": "Frostbolt"}, {"k": "q", "id": 7777, "n": "Stepping Stones", "ko": "디딤돌", "lv": 24},
+            {"k": "s", "id": 120, "n": "Cone of Cold"}]
+    m = new_mock("locale_en", Backend(default={"delay": 0.5, "lines": ["{s:116} {q:7777} {s:120}"], "refs": refs}))
+    m.lua.execute(L('MOCK.locale = "enUS"; MOCK.spellKo = { [116] = "Frost Bolt (client)" }; '
+                    'WowfAskDB = { names = { s120 = "사전 이름" }, namesOrder = { "s120" } }'))
+    boot(m)
+    m.slash("")
+    ask_click(m, "hunt")
+    m.run_until(lambda mm: not S(mm).busy, 30)
+    m.advance(1.0)
+    body = bot_body(m)
+    check("locale_en: 클라이언트 이름 우선", "Frost Bolt (client)" in body and "Frostbolt" not in body, body)
+    check("locale_en: ko/사전 무시 -> 영어 n", "Stepping Stones" in body and "디딤돌" not in body and "Cone of Cold" in body and "사전 이름" not in body)
+    check("locale_en: 한글 학습 NAMES 없음", not names_frames(m))
+    bb = last_bubble(m, ("bot",))
+    bb.chips[2]._scripts.OnEnter(bb.chips[2])
+    tt = [U(x) for x in m.mock.tt.values()]
+    check("locale_en: 퀘스트 툴팁 한 언어", tt == ["text:" + QI + "Stepping Stones (진행 중 아님)", "line:레벨 24"], str(tt))
+    common("locale_en", m)
+
+
+def sc_single_lang_ko():
+    print("[single_lang] koKR: 한글만(영어 병기 없음), 비동기 도착 시 영어 -> 한글 교체")
+    refs = [{"k": "i", "id": 2589, "n": "Linen Cloth"}, {"k": "s", "id": 116, "n": "Frostbolt"}]
+    m = new_mock("single_lang", Backend(default={"delay": 0.5, "lines": ["{i:2589} / {s:116}"], "refs": refs}))
+    boot(m)
+    m.slash("")
+    ask_click(m, "hunt")
+    m.run_until(lambda mm: not S(mm).busy, 30)
+    b1 = bot_body(m)
+    m.advance(1.0)
+    b2 = bot_body(m)
+    check("single_lang: 비동기 전 영어 하나", "Linen Cloth" in b1 and "리넨 천" not in b1)
+    check("single_lang: 비동기 후 한글만, 영어 원제 병기 없음", "리넨 천" in b2 and "Linen Cloth" not in b2 and "서리 화살" in b2 and "Frostbolt" not in b2, b2)
+    common("single_lang", m)
+
+
+def sc_icon_fallback():
+    print("[icon_fallback] 아이콘을 끝까지 못 얻으면 종류 글자(기/템) 자리 표시, 칩도 글자")
+    refs = [{"k": "s", "id": 116, "n": "Frostbolt"}, {"k": "i", "id": 5555, "n": "Mystery"}]
+    m = new_mock("icon_fallback", Backend(default={"delay": 0.5, "lines": ["{s:116} {i:5555}"], "refs": refs}))
+    m.g.C_Spell.GetSpellTexture = None
+    m.g.C_Item.GetItemIconByID = None
+    m.g.GetAverageItemLevel = None
+    boot(m)
+    m.slash("")
+    ask_click(m, "hunt")
+    qf = frames(m, "Q")[0]["fields"]
+    check("icon_fallback: GetAverageItemLevel 없으면 ilvl 생략(items 는 유지)", "ilvl" not in qf and "items" in qf)
+    m.run_until(lambda mm: not S(mm).busy, 30)
+    m.advance(1.0)
+    body = bot_body(m)
+    check("icon_fallback: 인라인 '[기]', '[템]' 자리 표시, 물음표 아이콘 없음", "[기]" in body and "[템]" in body and "QuestionMark" not in body, body)
+    bb = last_bubble(m, ("bot",))
+    c1, c2 = bb.chips[1], bb.chips[2]
+    check("icon_fallback: 칩은 텍스처 숨기고 글자 표시", text(c1.waLetter) == "기" and text(c2.waLetter) == "템"
+          and c1.waTex._shown is False)
+    common("icon_fallback", m)
+
+
+def sc_chips_always():
+    print("[chips_always] 복원된 대화가 있어도 칩 4개, 좁은 폭 줄바꿈 + 미리보기 펼침에서도 겹침 없음")
+    be = Backend(default={"delay": 0.5})
+    m = new_mock("chips_always", be)
+    boot(m)
+    m.slash("")
+    ask_click(m, "hunt")
+    wait_idle(m)
+    sv = sv_source(m)
+    m2 = new_mock("chips_always", be, keep_work=True, slots=False)
+    m2.boot(sv)
+    m2.advance(2.5)
+    m2.slash("")
+    u = A(m2).ui
+    check("chips_always: 복원 대화 2개 + 칩 4개 모두 표시(기본 폭 1줄)", len(A(m2).chat) == 2 and u.chipRows == 1
+          and all(u.chips[k]._shown is True for k in ("hunt", "growth", "ex1", "ex2")))
+    layout_check("chips_always(기본)", m2)
+    u.frame.SetSize(u.frame, 640, 520)
+    check("chips_always: 최소 폭 2줄", u.chipRows == 2)
+    u.info.Click(u.info)
+    layout_check("chips_always(최소+미리보기)", m2)
+    # Refresh 만으로 불필요한 Layout 이 일어나지 않음
+    m2.lua.execute(L("WA_LAYOUTS = 0; local f = WowfAsk.Layout; WowfAsk.Layout = function(...) WA_LAYOUTS = WA_LAYOUTS + 1; return f(...) end"))
+    for _ in range(5):
+        A(m2).Refresh()
+    check("chips_always: Refresh 가 Layout 을 부르지 않음", m2.g.WA_LAYOUTS == 0, str(m2.g.WA_LAYOUTS))
+    common("chips_always", m2)
+
+
+# ---------------------------------------------------------------------------- v4.0
+NPC_REFS = [
+    {"k": "g", "id": 246, "n": "Auntie Bernice Stonefield", "map": 1429, "x": 34.5, "y": 84.2, "zone": "Elwynn Forest"},
+    {"k": "q", "id": 103, "n": "Senjin Request", "lv": 10},
+    {"k": "q", "id": 7777, "n": "Stepping Stones", "lv": 24, "ko": "디딤돌"},
+]
+NPC_LINES = ["1. {g:246} 에게 가세요", "2. 진행 중 {q:103}", "3. 새 퀘스트 {q:7777}"]
+
+
+def chip_of(m, kind, rid):
+    bb = last_bubble(m, ("bot",))
+    for i in range(1, len(bb.chips) + 1):
+        c = bb.chips[i]
+        if c.waRef.k == kind and c.waRef.id == rid:
+            return c
+    return None
+
+
+def calls(m):
+    return [U(x) for x in m.mock.calls.values()]
+
+
+def npc_mock(name, remove=(), lua=None):
+    m = new_mock(name, Backend(default={"delay": 0.5, "lines": NPC_LINES, "refs": NPC_REFS}))
+    for r in remove:
+        parts = r.split(".")
+        if len(parts) == 1:
+            m.g[parts[0]] = None
+        else:
+            m.g[parts[0]][parts[1]] = None
+    if lua:
+        m.lua.execute(L(lua))
+    boot(m)
+    m.slash("")
+    ask_click(m, "hunt")
+    m.run_until(lambda mm: not S(mm).busy, 30)
+    return m
+
+
+def sc_npc():
+    print("[npc] NPC 참조 g: 현지화 이름(스캔 툴팁), 지역(GetMapInfo) 좌표, 칩/툴팁, 웨이포인트, 퀘스트 super track, NAMES g/m, caps")
+    m = npc_mock("npc")
+    h = frames(m, "HELLO")[0]["fields"]
+    check("npc: HELLO caps=wp1;owm1;sq1;un1;ql1;db0 (데이터 애드온 없음)", h.get("caps") == "wp1;owm1;sq1;un1;ql1;db0" and "db_sha7" not in h, str(h.get("caps")))
+    body = bot_body(m)
+    check("npc: 인라인 퀘스트 텍스처 + 주황 NPC 한글 이름 + (지역 x, y)",
+          "|Hwfa:g:246|h|TInterface\\GossipFrame\\GossipGossipIcon:16:16:0:0|t |cffffa64d[버니스 스톤필드 아줌마]|r|h |cff9d9d9d(엘윈 숲 34.5, 84.2)|r" in body, body)
+    check("npc: 스캔 툴팁 unit 하이퍼링크", "unit:Creature-0-0-0-0-246-0" in [U(x) for x in m.mock.scanLinks.values()])
+    payload = ";".join(f["payload"] for f in names_frames(m))
+    check("npc: NAMES 에 g246 와 m1429", "g246=버니스 스톤필드 아줌마" in payload and "m1429=엘윈 숲" in payload, payload)
+    check("npc: 지도 API 는 클릭 전 호출 없음(자동 월드맵 금지)", calls(m) == [])
+    g = chip_of(m, "g", 246)
+    check("npc: g 칩 = NPC(대화) 아이콘, 퀘스트 ! 와 다름, 글자 겹침 없음", g is not None and U(g.waTex._texture) == "Interface\\GossipFrame\\GossipGossipIcon" and text(g.waLetter) == "")
+    g._scripts.OnEnter(g)
+    tt = [U(x) for x in m.mock.tt.values()]
+    check("npc: 툴팁 이름 / 지역 (x, y) / 클릭 안내", tt == ["text:" + GI + "버니스 스톤필드 아줌마", "line:엘윈 숲 34.5, 84.2", "line:클릭하면 지도에 표시합니다"], str(tt))
+    g._scripts.OnClick(g)
+    c = calls(m)
+    check("npc: 클릭 -> UiMapPoint + SetUserWaypoint + SuperTrack", c[:2] == ["SetUserWaypoint:1429:0.345:0.842", "SuperTrackWaypoint:true"], str(c))
+    check("npc: 상태 줄 '지도에 표시했습니다'", ui(m, "notice") == "지도에 표시했습니다: 엘윈 숲 34.5, 84.2", ui(m, "notice"))
+    q = chip_of(m, "q", 103)
+    q._scripts.OnClick(q)
+    check("npc: 진행 중 퀘스트 칩 클릭 -> 퀘스트 보기(로그 열기 + 추적)", calls(m)[-2:] == ["OpenQuest:103", "SuperTrackQuest:103"] and ui(m, "notice").startswith("퀘스트 보기"), str(calls(m)[-2:]))
+    n = len(calls(m))
+    q2 = chip_of(m, "q", 7777)
+    q2._scripts.OnClick(q2)
+    check("npc: 로그에 없는 퀘스트는 툴팁만(호출 없음)", len(calls(m)) == n)
+    m.mock.combat = True
+    g._scripts.OnClick(g)
+    check("npc: 전투 중 거부 + 상태 줄", len(calls(m)) == n and ui(m, "notice") == "전투 중에는 사용할 수 없습니다")
+    m.mock.combat = False
+    layout_check("npc", m)
+    common("npc", m)
+
+
+def sc_waypoint_fallback():
+    print("[waypoint_fallback] 웨이포인트 API 없음 -> OpenWorldMap, 둘 다 없음 -> 좌표 출력, 일부 없음")
+    m = npc_mock("wp_owm", remove=("UiMapPoint",))
+    check("wp_owm: caps wp0", frames(m, "HELLO")[0]["fields"].get("caps") == "wp0;owm1;sq1;un1;ql1;db0")
+    g = chip_of(m, "g", 246)
+    g._scripts.OnClick(g)
+    check("wp_owm: 2순위 OpenWorldMap(사용자 클릭 때)", calls(m) == ["OpenWorldMap:1429"] and ui(m, "notice").startswith("지도를 열었습니다"))
+    common("wp_owm", m)
+    m = npc_mock("wp_none", remove=("UiMapPoint", "OpenWorldMap"))
+    g = chip_of(m, "g", 246)
+    g._scripts.OnEnter(g)
+    tt = [U(x) for x in m.mock.tt.values()]
+    check("wp_none: 툴팁 '좌표만 표시합니다' 안내", "line:이 클라이언트에서는 좌표만 표시합니다" in tt, str(tt))
+    g._scripts.OnClick(g)
+    check("wp_none: 좌표만 출력 + 상태 줄", calls(m) == [] and "엘윈 숲 34.5, 84.2" in m.chat[-1]
+          and ui(m, "notice") == "좌표만 표시합니다: 엘윈 숲 34.5, 84.2")
+    common("wp_none", m)
+    m = npc_mock("wp_partial", remove=("C_SuperTrack.SetSuperTrackedUserWaypoint",))
+    g = chip_of(m, "g", 246)
+    g._scripts.OnClick(g)
+    check("wp_partial: SuperTrack 없어도 웨이포인트는 설정", calls(m) == ["SetUserWaypoint:1429:0.345:0.842"] and ui(m, "notice").startswith("지도에 표시했습니다"))
+    common("wp_partial", m)
+    m = npc_mock("npc_secret", lua='MOCK.S["npcname246"] = "secret"; MOCK.S["mapname1429"] = "secret"')
+    body = bot_body(m)
+    check("npc_secret: 시크릿 NPC/지역 이름 -> 영어 n / zone", "Auntie Bernice Stonefield" in body and "Elwynn Forest 34.5, 84.2" in body, body)
+    check("npc_secret: NAMES 없음", not names_frames(m) or all("g246" not in f["payload"] and "m1429" not in f["payload"] for f in names_frames(m)))
+    common("npc_secret", m)
+
+
+def sc_long_answer():
+    print("[long_answer] 16줄/700자/8000바이트 검증, refs 16, 24KB 넘는 슬롯, 긴 말풍선 높이와 스크롤")
+    lines20 = [f"{i}. 항목 {i}: 이름, 레벨, 위치, 수치, 이유, 다음 행동을 한 줄로 설명합니다" for i in range(1, 21)]
+    refs20 = [{"k": "s", "id": 2000 + i, "n": f"Spell{i}"} for i in range(20)]
+    m = new_mock("long_answer", Backend(default={"delay": 0.5, "lines": lines20, "refs": refs20}))
+    boot(m)
+    m.slash("")
+    ask_click(m, "hunt")
+    m.run_until(lambda mm: not S(mm).busy, 30)
+    msg = last_msg(m, ("bot",))
+    check("long_answer: 20줄 -> 16줄", len(msg.lines) == 16 and U(msg.lines[16]).startswith("16."))
+    check("long_answer: refs 20 -> 16, 칩 16개", len(msg.refs) == 16 and len(last_bubble(m, ("bot",)).chips) == 16)
+    u = A(m).ui
+    lay = u.layout[len(u.layout)]
+    check("long_answer: 말풍선이 대화 영역보다 높아도 그대로(스크롤)", lay.h > u.chatH and u.maxScroll > 0 and abs(u.scrollPos - u.maxScroll) < 1,
+          f"{lay.h} {u.chatH}")
+    check("long_answer: 줄 간격(SetSpacing)", last_bubble(m, ("bot",)).body._spacing == 3)
+    layout_check("long_answer", m)
+    big = ["가" * 750 for _ in range(20)]
+    m2 = new_mock("long_bytes", Backend(default={"delay": 0.5, "lines": big}))
+    boot(m2)
+    m2.slash("")
+    ask_click(m2, "hunt")
+    m2.run_until(lambda mm: not S(mm).busy, 30)
+    size = os.path.getsize(os.path.join(m2.slots_dir, slot_name(2), "Data.lua"))
+    msg = last_msg(m2, ("bot",))
+    ls = [U(msg.lines[i]) for i in range(1, len(msg.lines) + 1)]
+    check("long_bytes: 24KB 넘는 슬롯도 로드(방어)", size > 24 * 1024 and U(S(m2).statusText) == "완료", str(size))
+    check("long_bytes: 줄당 700자, 합계 8000바이트 이하(UTF-8 경계)", len(ls[0]) == 700 and sum(len(x.encode()) for x in ls) <= 8000
+          and all(x == "가" * len(x) for x in ls), str([len(x) for x in ls]))
+    common("long_answer", m)
+    common("long_bytes", m2)
+
+
+# ---------------------------------------------------------------------------- v5.0 상태 기억
+def fnv1a(s: str) -> str:
+    h = 2166136261
+    for b in s.encode("utf-8"):
+        h ^= b
+        h = (h * 16777619) % (1 << 32)
+    return f"{h:08x}"
+
+
+TIER1 = ["quests", "quests_done", "taxi", "skills", "spells", "talents", "equipment", "stats", "reputation", "group", "buffs"]
+
+
+def state_frames(m, cat=None):
+    return [f for f in frames(m, "STATE") if cat is None or f["fields"].get("cat") == cat]
+
+
+def state_data(m, cat):
+    """마지막 버전의 조각을 모아 레코드 목록으로."""
+    fr = state_frames(m, cat)
+    if not fr:
+        return None
+    last_v = fr[-1]["fields"]["v"]
+    parts = {}
+    for f in fr:
+        if f["fields"]["v"] == last_v and "part" in f["fields"]:
+            i, n = f["fields"]["part"].split("/")
+            parts[int(i)] = f["fields"]["data"]
+    data = "~".join(parts[i] for i in sorted(parts))
+    return [r.split(",") for r in data.split("~")] if data else []
+
+
+def sc_state_push():
+    print("[state_push] pid(해시, GUID 비전송), HELLO 8초 뒤 카테고리당 2초 분산 전송 + 묶음 뒤 pump, 30분 재전송 억제")
+    m = new_mock("state_push", Backend(default={"delay": 0.5}))
+    boot(m)
+    pid = fnv1a("Player-4321-0A1B2C3D")
+    h = frames(m, "HELLO")[0]
+    check("state: HELLO pid = FNV-1a(GUID) 8자리", h["fields"].get("pid") == pid, str(h["fields"].get("pid")))
+    check("state: HELLO 직후에는 STATE 없음", not state_frames(m))
+    m.advance(8.5)
+    first = state_frames(m)
+    check("state: HELLO 8초 뒤 첫 카테고리", len(first) >= 1 and first[0]["fields"]["cat"] == "quests")
+    m.advance(40)
+    fr = frames(m)
+    cats = [f["fields"]["cat"] for f in fr if f["kind"] == "STATE"]
+    sent = list(dict.fromkeys(cats))
+    check("state: 1단계 중 가능한 카테고리만 전송(talents 불가 -> 생략, 2단계 없음)",
+          sent == ["quests", "quest_pois", "quests_done", "taxi", "skills", "spells", "equipment", "stats", "reputation", "group", "buffs"], str(sent))
+    # 묶음(카테고리 1개) 뒤 pump 14줄, 묶음 사이 2초
+    ok_pump, times = True, []
+    for i, f in enumerate(fr):
+        if f["kind"] == "STATE":
+            times.append(float(f["fields"]["t"]))
+            j = i + 1
+            while j < len(fr) and fr[j]["kind"] == "STATE" and fr[j]["fields"]["cat"] == f["fields"]["cat"]:
+                j += 1
+            if j < len(fr) and fr[j]["kind"] != "PUMP" and fr[j]["kind"] != "STATE":
+                ok_pump = False
+    check("state: 4개씩 묶음, 묶음당 pump 1회(HELLO 1 + 묶음 3)", ok_pump and sum(1 for f in fr if f["kind"] == "PUMP") == 14 * (1 + 3),
+          str(sum(1 for f in fr if f["kind"] == "PUMP")))
+    gaps = [f["kind"] for f in fr if f["kind"] in ("STATE", "PUMP")]
+    batches = [c for c in "".join("S" if k == "STATE" else "P" for k in gaps).split("P") if c]
+    check("state: 묶음 사이 STATE 가 연속(카테고리마다 pump 없음)", len(batches) == 3, str([len(b) for b in batches]))
+    q = state_data(m, "quests")
+    check("state: quests 레코드 id,lv,done,zone,title,obj (헤더 zone, ,/~ 공백 치환, 목표 요약)",
+          q[0] == ["102", "9", "0", "듀로타", "가시덩굴 골짜기 토벌", "멧돼지 0/8; 가죽  0/4"] and q[1][:4] == ["103", "10", "1", "듀로타"]
+          and q[1][4] == "센진의 부탁; 100% = 확실|함   끝", str(q[:2]))
+    check("state: quests_done 범위 압축", state_data(m, "quests_done") == [["100-103"], ["150"], ["200-201"]], str(state_data(m, "quests_done")))
+    eq = state_data(m, "equipment")
+    check("state: equipment 슬롯/아이템/인챈트/보석 + ilvl", ["16", "2493", "1897", "41"] in eq and ["ilvl", "31", "", ""] in eq, str(eq))
+    check("state: stats/reputation/spells/buffs/group", ["sta", "23"] in state_data(m, "stats") and ["76", "5", "1500", "6000"] in state_data(m, "reputation")
+          and ["6603"] in state_data(m, "spells") and ["2001", "d"] in state_data(m, "buffs") and ["n", "0"] in state_data(m, "group"),
+          str(state_data(m, "reputation")))
+    check("state: 2단계(bags/money) 기본 꺼짐, GetMoney 미호출", not state_frames(m, "bags") and "GetMoney" not in list(m.mock.forbidden.values()))
+    st = state_frames(m, "quests")[0]["fields"]
+    check("state: STATE 필드 pid,cat,v,t,part,data", list(st.keys()) == ["pid", "cat", "v", "t", "part", "data"] and st["pid"] == pid and st["part"] == "1/1")
+    check("state: 어떤 줄에도 GUID 없음", all("Player-4321" not in ln for ln in m.lines))
+    m.slash("")
+    ask_click(m, "hunt")
+    wait_idle(m)
+    qf = frames(m, "Q")[0]["fields"]
+    check("state: Q 에 pid, sv(1단계 버전 요약)", qf.get("pid") == pid and qf.get("sv", "").startswith("quests:0,quest_pois:0,quests_done:0,taxi:0") and len(qf["sv"]) <= 300, qf.get("sv"))
+    sv = sv_source(m)
+    m2 = new_mock("state_push", Backend(), keep_work=True, slots=False)
+    m2.boot(sv)
+    m2.advance(60)
+    check("state: 30분 안 재접속은 변경 없으면 재전송 안 함", not state_frames(m2), str([f["fields"]["cat"] for f in state_frames(m2)]))
+    common("state_push", m)
+
+
+def sc_state_split():
+    print("[state_split] 조각 2800바이트/프레임 3500바이트, 연속 part, 40조각 상한")
+    m = new_mock("state_split", Backend())
+    m.lua.execute(L("MOCK.cquests = {} for i = 1, 200 do MOCK.cquests[i] = { string.rep('긴 제목;=%', 6) .. i, false, 10, false } end "
+                    "C_QuestLog.GetQuestObjectives = function(id) return { { text = string.rep('목표 진행 ', 20) } } end"))
+    boot(m)
+    m.advance(9)
+    fr = state_frames(m, "quests")
+    n = int(fr[0]["fields"]["part"].split("/")[1]) if fr else 0
+    check("state_split: 여러 조각, part 1..n 연속", n > 1 and [f["fields"]["part"] for f in fr] == [f"{i}/{n}" for i in range(1, n + 1)], str(n))
+    lines = [ln for ln in m.lines if "|STATE|" in ln and "cat=quests" in ln]
+    check("state_split: 프레임 3500바이트 이하", all(len(ln.encode()) <= 3500 for ln in lines), str(max(len(ln.encode()) for ln in lines)))
+    check("state_split: 조각 원문 2800바이트 이하", all(len(f["fields"]["data"].encode()) <= 2800 for f in fr))
+    recs = state_data(m, "quests")
+    check("state_split: 조립하면 200건", len(recs) == 200 and all(len(r) == 6 for r in recs), str(len(recs)))
+    idx = [i for i, f in enumerate(frames(m)) if f["kind"] == "STATE" and f["fields"]["cat"] == "quests"]
+    check("state_split: 조각 사이에 pump 없음(묶음 끝에만)", all(frames(m)[i]["kind"] == "STATE" for i in range(idx[0], idx[-1] + 1)))
+    recs = m.lua.table_from({i + 1: L("x" * 100 + str(i)) for i in range(3000)})
+    chunks = A(m).StateChunks(recs, "WFA|1|XXXXXXXX|1|STATE|pid=00000000;cat=spells;v=1;t=1;part=40/40;data=")
+    ch = chunks[0] if isinstance(chunks, tuple) else chunks
+    cut = chunks[1] if isinstance(chunks, tuple) else None
+    check("state_split: 40조각 상한", len(ch) == 40 and cut is True)
+    common("state_split", m)
+
+
+def sc_state_combat_want():
+    print("[state_combat_want] 전투 중 보류 -> 비전투 재개, want 처리(0.5초 뒤), 꺼진 카테고리 off=1, 묶음 4개 + pump 1회")
+    be = Backend(default={"delay": 0.5, "want": ["quests", "money", "bogus", "stats"]})
+    m = new_mock("state_cw", be, combat=True)
+    boot(m)
+    m.advance(30)
+    check("state_cw: 전투 중에는 STATE 없음", not state_frames(m))
+    m.mock.combat = False
+    m.mock.Fire("PLAYER_REGEN_ENABLED")
+    m.advance(1)
+    check("state_cw: 비전투가 되면 전송 재개", len(state_frames(m)) >= 1)
+    m.advance(40)
+    n0 = len(state_frames(m))
+    m.slash("")
+    ask_click(m, "hunt")
+    wait_idle(m)
+    m.advance(0.3)
+    check("state_cw: want 는 0.5초 뒤 처리", len(state_frames(m)) == n0)
+    m.advance(0.5)
+    new = state_frames(m)[n0:]
+    cats = [(f["fields"]["cat"], f["fields"].get("off")) for f in new]
+    check("state_cw: want -> quests, money off=1, stats (bogus 무시)", cats == [("quests", None), ("money", "1"), ("stats", None)], str(cats))
+    off = [f for f in new if f["fields"].get("off")][0]
+    check("state_cw: off 응답 형식 pid,cat,off", list(off["fields"].keys()) == ["pid", "cat", "off"])
+    fr = frames(m)
+    last_state = max(i for i, f in enumerate(fr) if f["kind"] == "STATE")
+    check("state_cw: 묶음 끝 pump 1회(14줄)", [f["kind"] for f in fr[last_state + 1:last_state + 15]] == ["PUMP"] * 14
+          and fr[last_state - len(new) + 1]["kind"] == "STATE")
+    common("state_cw", m)
+
+
+def sc_state_taxi():
+    print("[state_taxi] TAXIMAP_OPENED 수집(C_TaxiMap state + 슬롯 API), 누적 저장, 재접속 시 전송, 버전 증가")
+    m = new_mock("state_taxi", Backend())
+    boot(m)
+    m.mock.Fire("TAXIMAP_OPENED")
+    db = m.to_py(m.g.WowfAskDB)
+    pid = fnv1a("Player-4321-0A1B2C3D")
+    taxi = db["chars"][pid]["taxi"]
+    keys = sorted(str(k) for k in taxi)
+    check("state_taxi: Current/Reachable 만 저장(23, 25), 슬롯 API 이름 보강(n:센진 마을 비행), 불가(77) 제외",
+          keys == sorted(["23", "25", "n:센진 마을 비행"]) and taxi[23]["map"] == 1411, str(keys))
+    m.advance(1.2)
+    check("state_taxi: 버전 1초 디바운스 후 증가", m.to_py(m.g.WowfAskDB)["chars"][pid]["ver"].get("taxi") == 1)
+    m.lua.execute(L('MOCK.taxiNodes[1411][3].state = 1'))
+    m.mock.Fire("TAXIMAP_OPENED")
+    m.advance(1.2)
+    taxi = m.to_py(m.g.WowfAskDB)["chars"][pid]["taxi"]
+    check("state_taxi: 누적(77 추가), 기존 유지", 77 in taxi and 23 in taxi and m.to_py(m.g.WowfAskDB)["chars"][pid]["ver"]["taxi"] == 2)
+    sv = sv_source(m)
+    m2 = new_mock("state_taxi", Backend(), keep_work=True, slots=False)
+    m2.boot(sv)
+    m2.advance(60)
+    data = state_data(m2, "taxi")
+    check("state_taxi: 재접속 시 저장본 전송 nodeID,name,map", data is not None and ["23", "오그리마", "1411"] in data
+          and ["0", "센진 마을 비행", "1411"] in data and len(data) == 4, str(data))
+    common("state_taxi", m2)
+
+
+def sc_state_dirty():
+    print("[state_dirty] 이벤트 dirty/버전(디바운스 1초), Q sv 반영, 시크릿/결손, 2단계 money 켬")
+    m = new_mock("state_dirty", Backend(default={"delay": 0.5}))
+    for r in ("UnitStat", "UnitAttackPower", "UnitArmor", "UnitHealthMax", "UnitPowerMax"):
+        m.g[r] = None
+    m.g.C_QuestLog.GetAllCompletedQuestIDs = None
+    m.lua.execute(L('MOCK.S["quest2"] = "secret"; function GetMoney() return 123456 end'))
+    boot(m)
+    for _ in range(3):
+        m.mock.Fire("QUEST_ACCEPTED", 1)
+    m.advance(0.5)
+    m.mock.Fire("QUEST_TURNED_IN", 1)
+    m.advance(1.5)
+    pid = fnv1a("Player-4321-0A1B2C3D")
+    ver = m.to_py(m.g.WowfAskDB)["chars"][pid]["ver"]
+    check("state_dirty: 1초 안 이벤트는 한 번만 증가", ver.get("quests") == 1 and ver.get("quests_done") == 1, str(ver))
+    m.slash("")
+    ask_click(m, "hunt")
+    qf = frames(m, "Q")[0]["fields"]
+    check("state_dirty: Q sv 에 새 버전", "quests:1" in qf["sv"] and "quests_done:1" in qf["sv"] and "money" not in qf["sv"], qf["sv"])
+    wait_idle(m)
+    m.advance(40)
+    sent = [f["fields"]["cat"] for f in state_frames(m)]
+    check("state_dirty: API 없는 카테고리(stats, quests_done) 조용히 생략", "stats" not in sent and "quests_done" not in sent, str(sent))
+    q = state_data(m, "quests")
+    check("state_dirty: 시크릿 퀘스트 제목 레코드 제외", all("가시덩굴" not in r[4] for r in q) and len(q) == 2, str(q))
+    A(m).StateSettings().enabled["money"] = True
+    A(m).HandleWant(m.lua.table_from({1: "money"}))
+    m.advance(1)
+    check("state_dirty: 2단계 money 켜면 전송", state_data(m, "money") == [["123456"]])
+    # GUID 시크릿 -> pid 없음
+    m2 = new_mock("state_noguid", Backend())
+    m2.lua.execute(L('MOCK.S["guid"] = "secret"'))
+    boot(m2)
+    check("state_noguid: GUID 시크릿이면 pid 필드 생략", "pid" not in frames(m2, "HELLO")[0]["fields"])
+    common("state_dirty", m)
+    common("state_noguid", m2)
+
+
+def sc_state_panel():
+    print("[state_panel] 기억 버튼/패널: 체크박스, 마지막 전송 시각, 지금 모두 보내기(비전투), 안내")
+    m = new_mock("state_panel", Backend())
+    boot(m)
+    m.slash("")
+    u = A(m).ui
+    u.memBtn.Click(u.memBtn)
+    check("state_panel: 패널 열림, 카테고리 22줄(1단계 12 + 2단계 10)", u.mem._shown is True and len(u.memRows) == 22)
+    rows = {U(r.cat.name): r for r in [u.memRows[i] for i in range(1, len(u.memRows) + 1)]}
+    check("state_panel: 1단계 켜짐, 2단계(money) 꺼짐", rows["quests"].check._checked is True and rows["money"].check._checked is False)
+    rows["quests"].check.Click(rows["quests"].check)
+    check("state_panel: 체크 끄면 설정 저장", m.to_py(m.g.WowfAskDB)["state"]["enabled"]["quests"] is False)
+    m.mock.combat = True
+    A(m).RefreshMemory()
+    check("state_panel: 전투 중 '지금 모두 보내기' 비활성", u.memSend._enabled is False)
+    m.mock.combat = False
+    A(m).RefreshMemory()
+    n0 = len(state_frames(m))
+    u.memSend.Click(u.memSend)
+    m.advance(10)
+    sent = {f["fields"]["cat"] for f in state_frames(m)[n0:]}
+    check("state_panel: 지금 모두 보내기 -> 켜진 카테고리만", "quests" not in sent and "stats" in sent, str(sent))
+    check("state_panel: 마지막 전송 시각 표시", text(rows["stats"].when) == "방금" and text(rows["money"].when) == "-")
+    check("state_panel: 패널이 창 안", u.memW <= u.w - 24 and u.memH <= u.h - 64)
+    common("state_panel", m)
+
+
+# ---------------------------------------------------------------------------- v6.0 게임 API 프록시
+RULE_VECTORS = [
+    ("C_Map.GetBestMapForUnit", ["player"]), ("UnitLevel", ["player"]), ("UnitLevel", ["target"]), ("UnitLevel", []),
+    ("UnitClass", ["pet"]), ("UnitClass", ["PLAYER"]), ("UnitName", ["player"]), ("UnitPVPName", ["player"]),
+    ("GetGuildInfo", ["player"]), ("C_FriendList.GetNumFriends", []), ("C_LFGList.GetSearchResultInfo", [1]),
+    ("C_LFGList.GetActivityInfo", [1]), ("loadstring", ["x"]), ("_G.GetTime", []), ("a.b.c", []), ("RunScript", ["x"]),
+    ("SetCVar", ["a", "b"]), ("GetTime", []), ("GetItemInfo", ["x" * 81]), ("GetItemInfo", ["x" * 80]),
+    ("GetItemInfo", ["가" * 80]), ("GetItemInfo", ["가" * 81]), ("GetItemInfo", [[1, 2, 3]]), ("GetItemInfo", [list(range(21))]),
+    ("GetItemInfo", [[1, True]]), ("GetItemInfo", [{"a": 1}]), ("GetItemInfo", [float("nan")]), ("GetItemInfo", [float("inf")]),
+    ("GetItemInfo", ["Player-1-ABC"]), ("GetItemInfo", ["Creature-0-1"]), ("GetItemInfo", ["partypet1"]),
+    ("GetItemInfo", ["playertarget"]), ("GetItemInfo", ["Mouseover"]), ("GetItemInfo", [None, 5]), ("GetItemInfo", [True, 2.5]),
+    ("C_QuestLog.RequestLoadQuestByID", [1]), ("C_QuestLog.RequestStuff", [1]), ("GetPlayerFacing", []),
+    ("Get Time", []), ("", []), ("C_Map.GetMapInfo", [1429]), ("C_Mail.HasInboxMoney", []), ("GetChatWindowInfo", [1]),
+    ("C_AuctionHouse.GetItemKeyInfo", []), ("UnitHealthMax", ["player", "target"]), ("IsInGroup", []), ("NumTaxiNodes", []),
+    ("CountItems", []), ("LookupThing", []), ("DoesSpellExist", [116]), ("FindSpellBookSlotBySpellID", [116]),
+    ("CanInspect", ["target"]), ("HasPetUI", []), ("C_Garrison.GetFollowers", ["focus"]), ("1abc", []), ("pcall", []),
+    ("C_Map.getmetatable", []), ("GetUnitName", ["player"]), ("UnitFullName", ["player"]),
+]
+
+
+QI = "|TInterface\\GossipFrame\\IncompleteQuestIcon:16:16:0:0|t "   # 로그에 없고 미완료(아직 안 받음) 퀘스트 머리 아이콘
+QI_DONE = "|TInterface\\GossipFrame\\AvailableQuestIcon:16:16:0:0:64:64:0:64:0:64:89:255:89|t "
+GI = "|TInterface\\GossipFrame\\GossipGossipIcon:16:16:0:0|t "
+
+
+def lua_arg(m, v):
+    if isinstance(v, list):
+        return m.lua.table_from({i + 1: lua_arg(m, x) for i, x in enumerate(v) if x is not None})
+    if isinstance(v, dict):
+        return m.lua.table_from(v)
+    if isinstance(v, str):
+        return L(v)
+    return v
+
+
+def sc_rpc_rules():
+    print("[rpc_rules] 허용 규칙 Lua 구현 == tools/wowf_ask/api_catalog.is_allowed (같은 입력 표)")
+    tools = os.path.join(os.path.dirname(os.path.dirname(ADDON)), "tools", "wowf_ask")
+    if not os.path.exists(os.path.join(tools, "api_catalog.py")):
+        print("  (api_catalog.py 없음: 건너뜀)")
+        return
+    sys.path.insert(0, tools)
+    try:
+        import api_catalog
+        import test_api_catalog as tac
+    finally:
+        sys.path.remove(tools)
+    import json
+    deny_path = os.path.join(os.path.dirname(os.path.dirname(ADDON)), "data", "ask", "api", "deny_extra.json")
+    m = new_mock("rpc_rules", Backend())
+    m.load_addon()
+    if os.path.exists(deny_path):
+        deny = set(json.load(open(deny_path, encoding="utf-8")))
+    else:    # 실행 데이터(data/)가 없는 새 환경: 저장소에 커밋된 생성물 RpcDeny.lua 상수가 기준이다
+        deny = set(m.to_py(m.g.WowfAsk.RPC_DENY))
+    # 벡터: 기준 구현 테스트(CASES, BLOCK_EXAMPLES) + 자체 표 + R10 목록 일부. 애드온은 카탈로그가 없으므로 entry=None 기준.
+    vectors = [(api, args) for api, _entry, args, _ok, _why in tac.CASES]
+    vectors += [(api, []) for api in tac.BLOCK_EXAMPLES.values()]
+    vectors += [(api, args) for api, args in RULE_VECTORS]
+    deny_sample = sorted(deny)[:: max(1, len(deny) // 12)]
+    vectors += [(api, []) for api in deny_sample] + [(api, ["target"]) for api in deny_sample[:3]]
+
+    def to_lua(v):
+        if v is None:
+            return None
+        if isinstance(v, list):
+            return lua_arg(m, v)
+        if isinstance(v, str):
+            return L(v)
+        return v
+
+    bad = []
+    n_deny = 0
+    for api, args in vectors:
+        py_ok, py_why = api_catalog.is_allowed(api, None, args)
+        exp = (py_ok, py_why)
+        if api in deny and (py_ok or py_why.startswith(("arg_", "other_unit"))):
+            exp = (False, "guid_or_player")   # 애드온은 R7 자리에서 deny 목록으로 거부
+            n_deny += 1
+        nargs = len(args) if isinstance(args, list) else 0
+        res = A(m).RpcAllowed(to_lua(api) if isinstance(api, str) else api, to_lua(args), nargs)
+        got = (bool(res[0]), U(res[1]))
+        if got != exp:
+            bad.append((api, str(args)[:30], exp, got))
+    check(f"rpc_rules: {len(vectors)}개 입력(CASES {len(tac.CASES)}, BLOCK {len(tac.BLOCK_EXAMPLES)} 포함)에서 허용 여부와 reason 일치",
+          not bad, str(bad[:4]))
+    check("rpc_rules: 확장 접두와 짧은 접두 우선(C_ClubFinder -> blocked:C_Club, C_SocialQueue -> blocked:C_Social)",
+          U(A(m).RpcAllowed(L("C_ClubFinder.GetX"), None, 0)[1]) == "blocked:C_Club"
+          and U(A(m).RpcAllowed(L("C_SocialQueue.GetAllGroups"), None, 0)[1]) == "blocked:C_Social"
+          and U(A(m).RpcAllowed(L("C_Foo.GetGuildX"), None, 0)[1]) == "blocked:GetGuild")
+    check("rpc_rules: RpcDeny.lua 상수 = deny_extra.json (guid_or_player 적용 확인)", len(deny) == 0 or (
+        n_deny >= len(deny_sample) and len(m.to_py(m.g.WowfAsk.RPC_DENY)) == len(deny)), f"{n_deny} {len(deny)}")
+    allowed = sum(1 for api, args in vectors if api_catalog.is_allowed(api, None, args)[0])
+    check("rpc_rules: 표에 허용·거부가 모두 있음", 5 < allowed < len(vectors) - 5, str(allowed))
+
+
+RPC_CALLS = [
+    {"id": "c1", "api": "C_Map.GetBestMapForUnit", "args": ["player"]},
+    {"id": "c2", "api": "UnitName", "args": ["player"]},
+    {"id": "c3", "api": "C_Nope.GetX", "args": []},
+    {"id": "c4", "api": "GetItemInfo", "args": ["x" * 90]},
+    {"id": "c5", "api": "C_Map.GetMapInfo", "args": [1429]},
+    {"id": "c6", "api": "GetSecretThing", "args": []},
+    {"id": "c7", "api": "GetErrorThing", "args": []},
+    {"id": "c8", "api": "GetBigThing", "args": []},
+]
+
+
+def rpc_result(be, cid):
+    fr = [f for f in be.rpc if f.get("id") == cid]
+    if not fr:
+        return None
+    if fr[0].get("ok") == "0":
+        return {"ok": False, "err": fr[0].get("err")}
+    parts = sorted(fr, key=lambda f: int(f["part"].split("/")[0]))
+    return {"ok": True, "data": "".join(f["data"] for f in parts), "trunc": fr[0].get("trunc") == "1", "n": len(parts),
+            "ms": fr[0].get("ms")}
+
+
+def rpc_mock(name, calls=RPC_CALLS, enabled=True, **kw):
+    be = Backend(default={"delay": 0.5, "calls": calls, **kw})
+    m = new_mock(name, be)
+    boot(m)
+    m.slash("")
+    if enabled:
+        A(m).StateSettings().rpc = True
+    return m, be
+
+
+def sc_rpc_exec():
+    print("[rpc_exec] call 슬롯 실행: 허용/차단/nofunc/badargs/시크릿/에러/큰 결과, RPC 프레임, pump, RPC 폴링, 상태 표시")
+    import json
+    m, be = rpc_mock("rpc_exec")
+    A(m).ui.info.Click(A(m).ui.info)
+    check("rpc_exec: 미리보기에 '게임 API 호출 허용'", "게임 API 호출 허용" in ui(m, "preview"))
+    t0 = m.now_s
+    ask_click(m, "hunt")
+    qf = frames(m, "Q")[0]["fields"]
+    check("rpc_exec: Q rpc=1, RPC 폴링 스케줄 2,5,8,11,14 + 18, 22 ...(25.4)", qf.get("rpc") == "1"
+          and [float(x) for x in A(m).state.lastSchedule.values()][:7] == [2, 5, 8, 11, 14, 18, 22], str(list(A(m).state.lastSchedule.values())[:7]))
+    m.advance(2.1)
+    pb = last_bubble(m, ("pending",))
+    check("rpc_exec: 조회 중 말풍선과 상태 줄 '게임 API 호출 중 (8건)'", "게임 API 호출 중 (8건)" in text(pb.body)
+          and ui(m, "notice") == "게임 API 호출 중 (8건)", text(pb.body))
+    wait_idle(m)
+    check("rpc_exec: 호출 처리 후 1.5초 뒤 재폴링으로 3.5초 근처에 완료", U(S(m).statusText) == "완료" and m.now_s - t0 < 4.0, str(m.now_s - t0))
+    r = {c["id"]: rpc_result(be, c["id"]) for c in RPC_CALLS}
+    check("rpc_exec: c1 허용 -> [1411]", r["c1"]["ok"] and r["c1"]["data"] == "[1411]", str(r["c1"]))
+    check("rpc_exec: c2 차단 -> denied, c3 -> nofunc, c4 -> badargs, c7 -> error",
+          (r["c2"]["err"], r["c3"]["err"], r["c4"]["err"], r["c7"]["err"]) == ("denied", "nofunc", "badargs", "error"))
+    d5 = json.loads(r["c5"]["data"])
+    check("rpc_exec: c5 테이블 -> JSON 객체", d5 == [{"mapID": 1429, "name": "엘윈 숲"}], r["c5"]["data"])
+    check("rpc_exec: c6 시크릿 -> \"<secret>\"", r["c6"]["data"] == '["<secret>"]')
+    c8 = r["c8"]
+    check("rpc_exec: c8 큰 결과 -> 300항목 제한 trunc=1, 6000바이트 이하, 여러 조각 가능",
+          c8["trunc"] and len(c8["data"].encode()) <= 6000, str((c8["trunc"], len(c8["data"]), c8["n"])))
+    check("rpc_exec: c8 순환/깊이/함수 표기", '"<cycle>"' in c8["data"] or '"<function>"' in c8["data"], c8["data"][:200])
+    fr = frames(m)
+    last_rpc = max(i for i, f in enumerate(fr) if f["kind"] == "RPC")
+    check("rpc_exec: RPC 묶음 끝 pump 1회", [f["kind"] for f in fr[last_rpc + 1:last_rpc + 15]] == ["PUMP"] * 14)
+    lines = [ln for ln in m.lines if "|RPC|" in ln]
+    check("rpc_exec: RPC 프레임 3500바이트 이하, 조각 원문 2800 이하", all(len(ln.encode()) <= 3500 for ln in lines)
+          and all(len(f["data"].encode()) <= 2800 for f in be.rpc if "data" in f))
+    check("rpc_exec: 성공 필드 pid,id,ok,ms,part,data", list(next(f for f in frames(m, "RPC") if f["fields"]["id"] == "c1")["fields"].keys())
+          == ["pid", "id", "ok", "ms", "part", "data"])
+    common("rpc_exec", m)
+
+
+PROBE_CALL = [{"id": "c1", "api": "GetProbeThing", "args": [7]}]
+
+
+def sc_rpc_guard():
+    print("[rpc_guard] 설정 꺼짐 -> 모두 denied(실행 안 함), 전투 중 -> combat, 같은 호출 묶음 중복 실행 없음, 8ms 프레임 분산")
+    m, be = rpc_mock("rpc_off", calls=PROBE_CALL, enabled=False)
+    ask_click(m, "hunt")
+    wait_idle(m)
+    check("rpc_off: Q 에 rpc 없음, call 은 denied 로만 응답, API 미실행", "rpc" not in frames(m, "Q")[0]["fields"]
+          and rpc_result(be, "c1") == {"ok": False, "err": "denied"} and m.mock.rpcHits == 0)
+    common("rpc_off", m)
+    m, be = rpc_mock("rpc_combat", calls=PROBE_CALL)
+    m.mock.combat = True
+    ask_click(m, "hunt")
+    wait_idle(m)
+    check("rpc_combat: 전투 중 err=combat", rpc_result(be, "c1") == {"ok": False, "err": "combat"} and m.mock.rpcHits == 0)
+    common("rpc_combat", m)
+    m, be = rpc_mock("rpc_dedupe", calls=PROBE_CALL, no_final=True)
+    tq = m.now_s - m.t0
+    ask_click(m, "hunt")
+    m.run_until(lambda mm: not S(mm).busy, 120)
+    n = len([f for f in be.rpc if f.get("id") == "c1"])
+    loads = len(m.slot_loads)
+    check("rpc_dedupe: 같은 call 레코드를 여러 슬롯에서 읽어도 1회만 실행", n == 1 and m.mock.rpcHits == 1 and loads > 3, f"{n} {loads}")
+    lt = [round(t - tq, 1) for t, _ in m.slot_loads]
+    check("rpc_dedupe: 호출 후 1.5초 재폴링 연속 3회, 이후 RPC 스케줄(8, 11, 14, 18 ...), 무활동 25초 -> 30초 종료",
+          lt == [2.0, 3.5, 5.0, 6.5, 8.0, 11.0, 14.0, 18.0, 22.0, 26.0, 30.0]
+          and U(S(m).statusText) == "백엔드 응답이 없습니다(서비스 확인 필요)", str(lt))
+    common("rpc_dedupe", m)
+    many = [{"id": f"k{i}", "api": "C_Map.GetBestMapForUnit", "args": ["player"]} for i in range(12)]
+    m, be = rpc_mock("rpc_frames", calls=many)
+    m.cpu_step = 3.0
+    ask_click(m, "hunt")
+    wait_idle(m)
+    check("rpc_frames: 8ms 넘으면 다음 프레임으로 분산", (A(m).rpcFrames or 0) >= 2 and len({f["id"] for f in be.rpc}) == 12,
+          str(A(m).rpcFrames))
+    common("rpc_frames", m)
+
+
+def sc_state_budget():
+    print("[state_budget] 큰 카테고리 프레임당 6ms 분할 수집, 전투 진입 시 멈춤 -> 재개, 미리보기 pid/sv")
+    m = new_mock("state_budget", Backend(default={"delay": 0.5}))
+    m.lua.execute(L("MOCK.spellIds = {} for i = 1, 600 do MOCK.spellIds[i] = 10000 + i end MOCK.spellTabs = { { 0, 300 }, { 300, 300 } }"))
+    boot(m)
+    m.cpu_step = 0.5
+    m.advance(8.05)
+    m.run_until(lambda mm: len(state_frames(mm)) > 0, 5)
+    f0 = A(m).stateFrames or 0
+    m.mock.combat = True
+    m.advance(5)
+    stalled = len(state_frames(m, "spells")) == 0
+    m.mock.combat = False
+    m.mock.Fire("PLAYER_REGEN_ENABLED")
+    m.advance(40)
+    sp = state_data(m, "spells")
+    check("state_budget: 여러 프레임으로 나눠 수집(코루틴)", (A(m).stateFrames or 0) > 5, str(A(m).stateFrames))
+    check("state_budget: 전투 중 멈춤 -> 비전투 재개 후 600개 완전", stalled and sp is not None and len(sp) == 600, str(len(sp or [])))
+    m.slash("")
+    A(m).ui.info.Click(A(m).ui.info)
+    pv = ui(m, "preview")
+    pid = fnv1a("Player-4321-0A1B2C3D")
+    check("preview: 캐릭터 구분 해시 + 상태 버전 N종", f"캐릭터 구분 해시 {pid}" in pv and "상태 버전 12종" in pv, pv)
+    common("state_budget", m)
+
+
+# ---------------------------------------------------------------------------- v8.0 1Q-N답
+def bot_msgs(m):
+    return [A(m).chat[i] for i in range(1, len(A(m).chat) + 1) if A(m).chat[i].role == "bot"]
+
+
+def multi_mock(name, parts, hb=None, **kw):
+    mode = {"parts": parts}
+    if hb:
+        mode["hb"] = hb   # 25.3 하트비트(3초)
+    m = new_mock(name, Backend(default=mode), **kw)
+    boot(m)
+    m.slash("")
+    return m
+
+
+def load_times(m, tq):
+    return [round(t - tq, 1) for t, _ in m.slot_loads]
+
+
+def sc_multi_fast_deep():
+    print("[multi_fast_deep] 빠른 답 -> 자세한 답: 3초 폴링, 라벨, 진행 말풍선/상태 줄, 저장은 최종만")
+    deep_refs = [{"k": "s", "id": 116, "n": "Frostbolt"}]
+    m = multi_mock("multi_fd", [
+        {"at": 3, "status": "part", "tier": "fast", "lines": ["빠른 답 첫 줄", "빠른 답 둘째 줄"]},
+        {"at": 40, "status": "ok", "tier": "deep", "lines": ["자세한 1 {s:116}", "자세한 2", "자세한 3"], "refs": deep_refs},
+    ], hb={"every": 3.0})
+    tq = m.now_s - m.t0
+    ask_click(m, "hunt")
+    m.run_until(lambda mm: len(bot_msgs(mm)) >= 1, 30)
+    bm = bot_msgs(m)
+    pend = [A(m).chat[i] for i in range(1, len(A(m).chat) + 1) if A(m).chat[i].role == "pending"]
+    check("multi_fd: 첫 답(빠른 답) 말풍선 + 라벨 '빠른 답'", len(bm) == 1 and U(bm[0].label) == "빠른 답"
+          and text(A(m).ui.bubbles[bm[0].id].label) == "빠른 답")
+    check("multi_fd: 진행 말풍선 '자세한 답 확인 중' + 상태 줄", len(pend) == 1 and pend[0].waitDeep is True
+          and text(A(m).ui.bubbles[pend[0].id].body).startswith("자세한 답 확인 중") and ui(m, "notice") == "자세한 답 확인 중…",
+          text(A(m).ui.bubbles[pend[0].id].body) if pend else "-")
+    check("multi_fd: 중간 답 중에는 조회 중 상태 유지(버튼 비활성)", S(m).busy is True and A(m).ui.chips.hunt._enabled is False)
+    wait_idle(m)
+    bm = bot_msgs(m)
+    check("multi_fd: 최종 답 두 번째 말풍선 + 라벨 '자세히 확인한 결과'", len(bm) == 2 and U(bm[1].label) == "자세히 확인한 결과"
+          and U(bm[1].lines[1]).startswith("자세한 1"))
+    check("multi_fd: 최종 답 칩/토큰은 그 답의 refs", len(A(m).ui.bubbles[bm[1].id].chips) == 1 and "서리 화살" in text(A(m).ui.bubbles[bm[1].id].body)
+          and A(m).ui.bubbles[bm[0].id].chips is None)
+    lt = load_times(m, tq)
+    check("multi_fd: 폴링 시각 2, 6 ... 4초 간격(하트비트로 무활동 없음) -> 42 에 최종", lt == [2.0 + 4 * i for i in range(11)], str(lt))
+    check("multi_fd: 진행 말풍선/상태 줄 제거, 완료", all(A(m).chat[i].role != "pending" for i in range(1, len(A(m).chat) + 1))
+          and ui(m, "notice") == "" and U(S(m).statusText) == "완료")
+    db = m.to_py(m.g.WowfAskDB)
+    saved = [saved_chat(db)[k] for k in sorted(saved_chat(db))]
+    check("multi_fd: 대화 저장은 질문 + 최종 답만", [e["r"] for e in saved] == ["u", "b"] and saved[1]["lines"][1].startswith("자세한 1"),
+          str([e["r"] for e in saved]))
+    check("multi_fd: GIVEUP 없음, history 1건", not frames(m, "GIVEUP") and len(db["history"]) == 1 and db["history"][1]["ok"] is True)
+    layout_check("multi_fd", m)
+    common("multi_fd", m)
+
+
+def sc_multi_variants():
+    print("[multi_variants] 자세한 답만(단일), 빠른 답만 + 60초, 중간 답 건너뛰기, 구레코드, 다른 qid 무시, 슬롯 경고")
+    m = multi_mock("multi_deep_only", [{"at": 10, "status": "ok", "tier": "deep", "lines": ["자세한 답만"]}])
+    ask_click(m, "hunt")
+    wait_idle(m)
+    bm = bot_msgs(m)
+    check("deep_only: 말풍선 1개, 라벨 없음", len(bm) == 1 and bm[0].label is None and U(S(m).statusText) == "완료")
+    common("multi_deep_only", m)
+
+    m = multi_mock("multi_fast_only", [{"at": 3, "status": "part", "tier": "fast", "lines": ["빠른 답만"]}])
+    tq = m.now_s - m.t0
+    ask_click(m, "hunt")
+    wait_idle(m, 120)
+    bm = bot_msgs(m)
+    g = frames(m, "GIVEUP")
+    lt = load_times(m, tq)
+    check("fast_only: 하트비트 없이 무활동 25초 -> 답 유지하고 마침, 오류 말풍선 없음", len(bm) == 1 and U(bm[0].label) == "빠른 답"
+          and all(A(m).chat[i].role in ("user", "bot") for i in range(1, len(A(m).chat) + 1))
+          and U(S(m).statusText) == "백엔드 응답이 없어 지금까지의 답으로 마쳤습니다", U(S(m).statusText))
+    check("fast_only: GIVEUP(idle) 1회, 마지막 활동(6초) + 25초 이후 첫 폴 34초", len(g) == 1 and g[0]["fields"]["reason"] == "idle"
+          and lt[-1] == 34.0, str(lt[-4:]))
+    check("fast_only: 4초 간격(2, 6 ... 34)", lt == [2.0 + 4 * i for i in range(9)], str(lt))
+    db = m.to_py(m.g.WowfAskDB)
+    check("fast_only: 최종이 된 빠른 답은 저장", [saved_chat(db)[k]["r"] for k in sorted(saved_chat(db))] == ["u", "b"])
+    common("multi_fast_only", m)
+
+    m = multi_mock("multi_skip", [
+        {"at": 3, "status": "part", "tier": "fast", "lines": ["n1 빠른"]},
+        {"at": 12, "status": "part", "tier": "deep", "lines": ["n2 중간"]},
+        {"at": 21, "status": "ok", "tier": "deep", "lines": ["n3 최종"]},
+    ])
+    ask_click(m, "hunt")
+    wait_idle(m)
+    bm = bot_msgs(m)
+    check("skip: 중간 레코드를 건너뛰어도 최종 누적 레코드 하나로 3개 모두 복원(순서/라벨)",
+          [U(b.lines[1]) for b in bm] == ["n1 빠른", "n2 중간", "n3 최종"]
+          and [b.label and U(b.label) for b in bm] == ["빠른 답", "자세히 확인한 결과", "자세히 확인한 결과"], str([U(b.lines[1]) for b in bm]))
+    check("skip: 중복 표시 없음(같은 레코드 재로드에도)", len(bm) == 3)
+    common("multi_skip", m)
+
+    m = multi_mock("multi_legacy", [{"at": 10, "status": "ok", "legacy": True, "lines": ["구레코드 답"]}])
+    ask_click(m, "hunt")
+    wait_idle(m)
+    bm = bot_msgs(m)
+    check("legacy: answers 없는 레코드는 단일 답", len(bm) == 1 and U(bm[0].lines[1]) == "구레코드 답" and bm[0].label is None)
+    common("multi_legacy", m)
+
+    m = multi_mock("multi_otherqid", [
+        {"at": 3, "status": "part", "tier": "fast", "lines": ["남의 답"], "qid": "ZZZZZZZZ-9"},
+        {"at": 25, "status": "ok", "tier": "deep", "lines": ["내 답"]},
+    ])
+    ask_click(m, "hunt")
+    wait_idle(m)
+    bm = bot_msgs(m)
+    check("otherqid: 다른 qid 의 part 는 무시", len(bm) == 1 and U(bm[0].lines[1]) == "내 답")
+    common("multi_otherqid", m)
+
+    m = new_mock("multi_warn", Backend(), preloaded=[slot_name(n) for n in range(1, 232)])
+    boot(m)
+    m.slash("")
+    w25 = ui(m, "slots")
+    m2 = new_mock("multi_warn2", Backend(), preloaded=[slot_name(n) for n in range(1, 233)])
+    boot(m2)
+    m2.slash("")
+    check("slot_warn: 남은 25 경고 없음, 24 부터 '(부족)'", w25 == "슬롯 남음 25/256" and ui(m2, "slots") == "슬롯 남음 24/256 (부족)",
+          f"{w25} | {ui(m2, 'slots')}")
+
+
+def sc_window():
+    print("[window] 윈도우 상수(12/20), 다음 질의는 읽은 최대 슬롯 + 1(잔여 칸 재사용), 이전 질의 레코드는 qid 로 무시, 256 경계")
+    import fake_backend as fbm
+    be = Backend(modes={}, default={"delay": 0.5})
+    m = new_mock("window", be)
+    boot(m)
+    m.slash("")
+    check("window: 상수 WINDOW_SINGLE=12, WINDOW_MULTI=48 (25.4, 백엔드 mock 과 같음)",
+          (A(m).WINDOW_SINGLE, A(m).WINDOW_MULTI) == (12, 48) == (fbm.WINDOW, fbm.WINDOW_MULTI))
+    A(m).Ask("ask", L("첫 질문"))
+    wait_idle(m)
+    check("window: ask 뒤 nextSlot = 읽은 최대 슬롯 + 1 (1슬롯 읽음 -> 2)", frames(m, "Q")[-1]["fields"]["slot"] == "1"
+          and S(m).nextSlot == 2 and len(m.slot_loads) == 1, f"{S(m).nextSlot}")
+    # 2..20 에는 첫 질문의 최종 레코드가 남아 있다(둘째 질의는 25초 뒤에야 새 윈도우를 쓴다)
+    q1 = frames(m, "Q")[-1]["fields"]["qid"]
+    be.default = {"delay": 25.0, "lines": ["둘째 답"]}
+    A(m).Ask("ask", L("둘째 질문"))
+    wait_idle(m)
+    q2 = frames(m, "Q")[-1]["fields"]
+    loads = [n for _, n in m.slot_loads]
+    bm = [A(m).chat[i] for i in range(1, len(A(m).chat) + 1) if A(m).chat[i].role == "bot"]
+    check("window: 둘째 질문은 잔여 칸 재사용(slot=2)", q2["slot"] == "2" and q2["qid"] != q1)
+    n2 = len(loads) - 1
+    check("window: 재사용 칸의 이전 질의 레코드(첫 답)를 qid 로 무시하고 새 답만 표시", U(bm[-1].lines[1]) == "둘째 답" and len(bm) == 2
+          and n2 >= 2 and loads[1:] == [slot_name(k) for k in range(2, 2 + n2)], str(loads))
+    check("window: 질의당 소비 = 읽은 폴 수, nextSlot = 읽은 최대 + 1", S(m).nextSlot == 2 + n2, f"{S(m).nextSlot} {n2}")
+    ask_click(m, "hunt")
+    check("window: 진행 중에는 다음 질의 불가(동시 진행 없음)", A(m).Ask("ask", L("겹침"))[1] == "busy")
+    wait_idle(m)
+    check("window: 남음 표시 = 256 - 읽은 수", ui(m, "slots") == f"슬롯 남음 {256 - len(m.slot_loads)}/256", ui(m, "slots"))
+    common("window", m)
+    # 경계: 끝에서 시작해도 읽은 칸만 소비, 256 을 넘지 않음
+    for start in (230, 236, 256):
+        mm = new_mock(f"window_{start}", Backend(default={"delay": 0.5}), preloaded=[slot_name(n) for n in range(1, start)])
+        boot(mm)
+        mm.slash("")
+        A(mm).Ask("ask", L("경계 질문"))
+        wait_idle(mm)
+        be_written = mm.on_line[0].__self__.written
+        loaded = [n for _, n in mm.slot_loads]
+        check(f"window_{start}: Q slot={start}, 읽은 칸만 소비(nextSlot={start + 1}), 256 넘지 않음",
+              frames(mm, "Q")[-1]["fields"]["slot"] == str(start) and S(mm).nextSlot == start + 1
+              and all(int(x[-3:]) <= 256 for x in loaded), f"{S(mm).nextSlot}")
+        check(f"window_{start}: 백엔드 20칸 윈도우도 256 에서 잘림", all(b <= 256 for _, b in be_written) and be_written != [], str(be_written))
+        left = 256 - start
+        check(f"window_{start}: 남음 {left}, 24 이하 경고 / 0 이면 복구", A(mm).SlotsLeft() == left
+              and (("(부족)" in ui(mm, "slots")) == (0 < left <= 24)) and ((A(mm).ui.recover._shown is True) == (left == 0)))
+        common(f"window_{start}", mm)
+
+# ---------------------------------------------------------------------------- v7.0 로컬 DB (19.4)
+LOCAL_SHA = "08d2eaa0123456789abcdef0123456789abcdef0"
+
+
+def write_local_db(m, with_sha=True):
+    """작은 WowfAskData 모의 표 (docs/14-local-db.md 5절 스키마, 뒤쪽 nil 생략 포함)."""
+    d = os.path.join(m.slots_dir, "WowfAskData")
+    os.makedirs(d, exist_ok=True)
+    src = (
+        "WowfAskData = {\n"
+        f"  meta = {{ source = 'QuestieDB', source_sha = '{LOCAL_SHA if with_sha else ''}', acquired = '2026-12-02', license = 'GPLv3', schema = 1 }},\n"
+        "  parts = {},\n"
+        "  q = { [7777] = { '디딤돌', 24, 14, 1, 246, 1, 246 }, [8000] = { nil, 12, 10 } },\n"
+        "  n = { [246] = { '버니스 스톤필드 아줌마', 5, 5, 1429, 34.5, 84.2 }, [500] = { '이름만 NPC' }, [501] = { nil, 1, 1, 1429, 10, 20 } },\n"
+        "  o = { [900] = { '수상한 상자', 1429, 50, 50 } },\n"
+        "  i = { [2589] = { '로컬 리넨 천' }, [7000] = { '로컬 아이템' } },\n"
+        "}\n")
+    with open(os.path.join(d, "Data.lua"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(src)
+
+
+def local_mock(name, refs, lines, db=True, **kw):
+    be = Backend(default={"delay": 0.5, "lines": lines, "refs": refs})
+    m = new_mock(name, be, **kw)
+    if db:
+        write_local_db(m)
+    boot(m)
+    m.slash("")
+    return m
+
+
+def sc_localdb():
+    print("[localdb] 로컬 DB(WowfAskData): HELLO caps, 이름/좌표 해석, 한국어 없음(영어 안 씀), 출처 줄/툴팁, 웨이포인트, 폴백")
+    m = new_mock("localdb_off", Backend())
+    write_local_db(m)
+    m.lua.execute(L("WowfAskData = nil"))
+    boot(m)
+    h = frames(m, "HELLO")[0]["fields"]
+    check("localdb: HELLO caps db1 + db_sha7", h.get("caps", "").endswith(";db1") and h.get("db_sha7") == LOCAL_SHA[:7], str(h))
+    check("localdb: 데이터 표 1회 로드(LoadAddOn WowfAskData)", [n for _, n in m.slot_loads].count("WowfAskData") == 1)
+
+    refs = [{"k": "g", "id": 501, "n": "Nameless Npc"},                 # 로컬: 한국어 이름 없음 -> 영어 n (로컬은 영어 대체 안 함)
+            {"k": "g", "id": 500, "n": "Name Only"},                    # 로컬 이름만, 좌표 없음
+            {"k": "q", "id": 8000, "n": "English Quest"},               # 로컬 행은 있으나 name_ko nil -> 영어 n
+            {"k": "i", "id": 7000, "n": "Local Item EN"},               # 클라이언트 이름 없음 -> 로컬 한국어
+            {"k": "g", "id": 9999, "n": "Unknown Npc", "map": 1429, "x": 1, "y": 2}]
+    m = local_mock("localdb", refs, ["{g:501} / {g:500} / {q:8000} / {i:7000} / {g:9999}"])
+    ask_click(m, "hunt")
+    wait_idle(m)
+    m.advance(1)
+    body = bot_body(m)
+    check("localdb: 아이템 클라이언트 이름 없음 -> 로컬 한국어", "로컬 아이템" in body and "Local Item EN" not in body, body)
+    check("localdb: NPC 스캔 툴팁 이름 없음 -> 로컬 한국어 + 지역(로컬 좌표가 없으면 없음)", "이름만 NPC" in body, body)
+    check("localdb: 로컬 name_ko 가 nil 이면 영어 n(로컬이 영어를 만들지 않음)", "Nameless Npc" in body and "English Quest" in body)
+    check("localdb: refs 에 좌표 없는 NPC 는 로컬 n[id] 좌표로 위치 표기", "(엘윈 숲 10.0, 20.0)" in body, body)
+    bb = last_bubble(m, ("bot",))
+    check("localdb: 말풍선 출처 줄 '자료: QuestieDB@08d2eaa'", "자료: QuestieDB@08d2eaa" in text(bb.meta), text(bb.meta))
+    g501 = chip_of(m, "g", 501)
+    g501._scripts.OnEnter(g501)
+    tt = [U(x) for x in m.mock.tt.values()]
+    check("localdb: NPC 툴팁에 로컬 좌표 + 출처", "line:엘윈 숲 10.0, 20.0" in tt and "line:자료: QuestieDB@08d2eaa" in tt, str(tt))
+    g501._scripts.OnClick(g501)
+    check("localdb: refs 좌표 없음 -> 로컬 좌표로 웨이포인트", calls(m)[:1] == ["SetUserWaypoint:1429:0.1:0.2"], str(calls(m)))
+    g9 = chip_of(m, "g", 9999)
+    g9._scripts.OnEnter(g9)
+    tt = [U(x) for x in m.mock.tt.values()]
+    check("localdb: 로컬에 없는 항목 툴팁에는 출처 줄 없음", not any("QuestieDB" in x for x in tt), str(tt))
+    payload = ";".join(f["payload"] for f in names_frames(m))
+    check("localdb: 로컬 이름은 NAMES 로 보내지 않음", "i7000" not in payload and "g500" not in payload, payload)
+    common("localdb", m)
+
+    # 우선순위: refs.ko / 클라이언트 이름이 로컬보다 앞
+    refs2 = [{"k": "q", "id": 7777, "n": "Stepping Stones", "ko": "디딤돌(백엔드)"}, {"k": "i", "id": 2589, "n": "Linen Cloth"},
+             {"k": "g", "id": 246, "n": "Auntie Bernice Stonefield"}]
+    m = local_mock("localdb_prio", refs2, ["{q:7777} {i:2589} {g:246}"])
+    ask_click(m, "hunt")
+    wait_idle(m)
+    b1 = bot_body(m)
+    m.advance(1)
+    b2 = bot_body(m)
+    check("localdb_prio: refs.ko 가 로컬보다 우선", "디딤돌(백엔드)" in b2)
+    check("localdb_prio: 아이템은 비동기 전 로컬 한국어, 클라이언트 이름 도착 뒤 클라이언트 이름", "로컬 리넨 천" in b1 and "리넨 천" in b2
+          and "로컬 리넨 천" not in b2, f"{b1} || {b2}")
+    check("localdb_prio: NPC 는 클라이언트(스캔 툴팁) 이름 우선", "버니스 스톤필드 아줌마" in b2)
+    common("localdb_prio", m)
+
+    # 영어 로케일: 로컬(한국어) 무시
+    m = new_mock("localdb_en", Backend(default={"delay": 0.5, "lines": ["{i:7000}"], "refs": [{"k": "i", "id": 7000, "n": "Local Item EN"}]}))
+    write_local_db(m)
+    m.lua.execute(L('MOCK.locale = "enUS"'))
+    boot(m)
+    m.slash("")
+    ask_click(m, "hunt")
+    wait_idle(m)
+    check("localdb_en: 영어 로케일은 로컬 한국어 이름을 쓰지 않음, 출처 줄 없음", "Local Item EN" in bot_body(m)
+          and "QuestieDB" not in text(last_bubble(m, ("bot",)).meta))
+    common("localdb_en", m)
+
+    # 데이터 애드온 없음: 조용히 기존 경로
+    m = local_mock("localdb_none", refs, ["{i:7000} {g:501}"], db=False)
+    ask_click(m, "hunt")
+    wait_idle(m)
+    check("localdb_none: 없으면 기존 경로(영어 n), caps db0, 출처 줄 없음", "Local Item EN" in bot_body(m)
+          and frames(m, "HELLO")[0]["fields"]["caps"].endswith(";db0") and "QuestieDB" not in text(last_bubble(m, ("bot",)).meta))
+    common("localdb_none", m)
+
+
+# ---------------------------------------------------------------------------- UI 층 순서 (Core.lua A.Z)
+def lua_list(t):
+    return [t[i] for i in range(1, len(t) + 1)] if t is not None else []
+
+
+def zkey(m, f):
+    return (m.mock.STRATA[f.GetFrameStrata(f)], f.GetFrameLevel(f))
+
+
+def z_owner(f):
+    """자신 또는 가장 가까운 조상의 층 태그 프레임 (없으면 None)."""
+    g = f
+    while g is not None:
+        if g.waZ is not None:
+            return g
+        g = g._parent
+    return None
+
+
+def z_frames(m):
+    return [f for f in lua_list(m.mock.frames) if z_owner(f) is not None]
+
+
+def z_table_errors(m):
+    """(a) 층 표와 일치: 태그 프레임 = 표 strata, 표 level+offset / 태그 없는 하위 = 부모 strata, 부모 level+1."""
+    Z = A(m).Z
+    bad = []
+    for f in z_frames(m):
+        st, lv = U(f.GetFrameStrata(f)), f.GetFrameLevel(f)
+        if f.waZ is not None:
+            z = Z[f.waZ.layer]
+            want = (U(z.strata), z.level + (f.waZ.offset or 0))
+        else:
+            p = f._parent
+            want = (U(p.GetFrameStrata(p)), p.GetFrameLevel(p) + 1)
+        if (st, lv) != want:
+            bad.append(f"{U(f.waZ.layer) if f.waZ is not None else 'child'}:{U(f._type)} {(st, lv)} != {want}")
+    # UI 루트(창, 실행 아이콘) 아래의 모든 프레임은 층 체계 안에 있어야 한다
+    for root in (m.g.WowfAskFrame, m.g.WowfAskLauncher):
+        stack = [root] if root is not None else []
+        while stack:
+            f = stack.pop()
+            if z_owner(f) is None:
+                bad.append(f"층 없음 {U(f._type)}")
+            stack.extend(lua_list(f._children))
+    # 층 사이 간격: 한 층(하위 포함)의 최대 level 이 같은 strata 의 다음 층 기준보다 낮다
+    layers = sorted(((U(Z[k].strata), Z[k].level, U(k)) for k in Z.keys() if Z[k].level is not None),
+                    key=lambda x: (m.mock.STRATA[L(x[0])], x[1]))
+    top = {}
+    for f in z_frames(m):
+        k = U(z_owner(f).waZ.layer)
+        top[k] = max(top.get(k, -1), f.GetFrameLevel(f))
+    for (s1, _, k1), (s2, l2, k2) in zip(layers, layers[1:]):
+        if s1 == s2 and top.get(k1, -1) >= l2:
+            bad.append(f"층 {k1} 최대 {top[k1]} >= {k2} 기준 {l2}")
+    return bad
+
+
+def z_subtree(f):
+    out, stack = [], [f]
+    while stack:
+        g = stack.pop()
+        out.append(g)
+        stack.extend(lua_list(g._children))
+    return out
+
+
+def z_order_errors(m):
+    """(b) 패널 > 대화 영역·모든 말풍선, 패널 자식 > 패널. 가림막은 대화/칩/입력 위, 패널 아래."""
+    u = A(m).ui
+    bad = []
+    pk, sk = zkey(m, u.mem), zkey(m, u.memShield)
+    below = [f for k in ("scroll", "newBtn", "input", "send", "check", "info", "recover", "grip") for f in z_subtree(u[k])]
+    below += [f for c in lua_list(u.chipOrder) for f in z_subtree(u.chips[c.key])]
+    below += z_subtree(u.frame)[:1]
+    for f in below:
+        if not zkey(m, f) < sk:
+            bad.append(f"가림막 {sk} <= {U(f._type)} {zkey(m, f)}")
+    if not sk < pk:
+        bad.append(f"패널 {pk} <= 가림막 {sk}")
+    for f in z_subtree(u.mem)[1:]:
+        if not zkey(m, f) > pk:
+            bad.append(f"패널 자식 {U(f._type)} {zkey(m, f)} <= 패널 {pk}")
+    nb = 0
+    for b in u.bubbles.values():
+        for k in ("frame", "avatar", "link"):
+            if b[k] is not None:
+                nb += 1
+                if not zkey(m, b[k]) < pk:
+                    bad.append(f"말풍선 {k} {zkey(m, b[k])} >= 패널 {pk}")
+        for c in lua_list(b.chips):
+            nb += 1
+            if not zkey(m, c) < pk:
+                bad.append(f"참조 칩 {zkey(m, c)} >= 패널 {pk}")
+    return bad, nb
+
+
+def z_snapshot(m):
+    """frame 종류별 (strata, level) 목록 — 생성 순서(패널을 언제 열었는지)와 무관하게 비교."""
+    return sorted((U(f._type), U(f.GetFrameStrata(f)), f.GetFrameLevel(f)) for f in z_frames(m))
+
+
+def zorder_mock(name, ui_w=None, ui_h=None):
+    m = new_mock(name, Backend(default={"delay": 0.5, "lines": REF_LINES, "refs": REFS}))
+    m.mock.templateSub = True   # 템플릿 하위 프레임 모델 켬 (재귀 적용 확인)
+    if ui_w:
+        m.g.UIParent._w, m.g.UIParent._h = ui_w, ui_h
+    boot(m)
+    m.slash("")
+    return m
+
+
+def esc(m):
+    """ESC = CloseSpecialWindows: UISpecialFrames 에 등록된 보이는 프레임을 닫는다."""
+    for n in lua_list(m.g.UISpecialFrames):
+        f = m.g[n]
+        if f is not None and f._shown:
+            f.Hide(f)
+
+
+def sc_zorder():
+    print("[zorder] UI 층 순서: 층 표 일치, 기억 패널/가림막이 말풍선 위, 늦게 생긴 말풍선, 해상도 무관")
+    m = zorder_mock("zorder")
+    u = A(m).ui
+    ask_click(m, "hunt")
+    wait_idle(m)
+    check("zorder: 말풍선 생성 후 층 표 일치(템플릿 하위 프레임 포함)", not z_table_errors(m), str(z_table_errors(m)[:5]))
+    check("zorder: 대화 내용은 SetScrollChild 뒤에도 chat+1",
+          u.content.GetFrameLevel(u.content) == A(m).Z.chat.level + 1)
+    u.memBtn.Click(u.memBtn)
+    check("zorder: 기억 버튼 -> 패널과 가림막 열림", u.mem._shown is True and u.memShield._shown is True)
+    bad, nb = z_order_errors(m)
+    check(f"zorder: 패널 > 말풍선 {nb}개/대화 영역, 패널 자식 > 패널, 가림막 사이", not bad and nb >= 3, str(bad[:5]))
+    check("zorder: 패널 불투명 배경", u.mem._bdcolor is not None and u.mem._bdcolor[4] == 1)
+    check("zorder: 체크박스 템플릿 하위 프레임까지 패널 위",
+          all(zkey(m, r.check._sub) > zkey(m, r.check) > zkey(m, u.mem) for r in lua_list(u.memRows)))
+    # (c) 패널이 열린 동안 늦게 생기는 말풍선(조회 중 + 취소 링크, 답 + 참조 칩)
+    A(m).Ask("hunt")
+    m.advance(0.1)
+    pend = last_bubble(m, ("pending",))
+    check("zorder: 패널 열린 동안 생긴 조회 중 말풍선/취소 링크도 패널 아래",
+          pend is not None and pend.link is not None and zkey(m, pend.link) < zkey(m, u.mem)
+          and not z_order_errors(m)[0], str(z_order_errors(m)[0][:3]))
+    wait_idle(m)
+    bad, nb2 = z_order_errors(m)
+    check("zorder: 늦게 생긴 답 말풍선/참조 칩까지 순서 유지, 층 표 일치",
+          not bad and nb2 > nb and not z_table_errors(m), str((bad + z_table_errors(m))[:5]))
+    # 클라이언트가 level 을 흐트러뜨려도 창/패널을 다시 열면 복구
+    u.scroll.SetFrameLevel(u.scroll, 900)
+    u.mem.Hide(u.mem)
+    u.memBtn.Click(u.memBtn)
+    check("zorder: 패널 다시 열면 흐트러진 level 복구(ReapplyZ)", not z_table_errors(m) and not z_order_errors(m)[0])
+    # (d) 가림막: 마우스/휠 흡수, 대화·칩·입력·상태 줄을 덮고, 제목 줄(기억/X)은 덮지 않음
+    sh = u.memShield
+    W, H = u.w, u.h
+    sr = rect_of(m, sh, H)
+    sp = u.scroll._point
+    rects = {"chat": (sp[4], H + sp[5] - u.scroll._h, sp[4] + u.scroll._w, H + sp[5])}
+    for k in ("input", "send", "check", "info", "recover", "newBtn"):
+        r = rect_of(m, u[k], H)
+        if r is not None:
+            rects[k] = r
+    for c in lua_list(u.chipOrder):
+        rects["chip_" + U(c.key)] = rect_of(m, u.chips[c.key], H)
+    rects["grip"] = (W - 18, 2, W - 2, 18)
+    out = [k for k, r in rects.items() if not (sr[0] <= r[0] and sr[1] <= r[1] and r[2] <= sr[2] and r[3] <= sr[3])]
+    check("zorder: 가림막이 마우스·휠을 받음(EnableMouse, EnableMouseWheel)",
+          sh._mouse is True and sh._wheel is True and sh._scripts.OnMouseWheel is not None)
+    check("zorder: 가림막이 대화 영역·칩·입력·상태 줄을 덮음", sr is not None and not out, f"{sr} {out}")
+    hdr = [u.memBtn, u.clear]
+    check("zorder: 제목 줄 버튼(기억, 대화 지우기)은 가림막 밖 + 패널보다 아래 strata 지만 겹치지 않음",
+          all(b._point[5] - (b._h or 22) >= -31 for b in hdr) and sr[3] <= H - 31)
+    pr = (W - 12 - u.memW, H - 64 - u.memH, W - 12, H - 64)
+    check("zorder: 패널은 가림막 안", sr[0] <= pr[0] and sr[1] <= pr[1] and pr[2] <= sr[2] and pr[3] <= sr[3], f"{pr} {sr}")
+    # 닫기 3경로: 닫기 버튼, 기억 재클릭, ESC -> 가림막도 함께 숨김
+    u.memClose.Click(u.memClose)
+    c1 = u.mem._shown is False and sh._shown is False
+    u.memBtn.Click(u.memBtn)
+    u.memBtn.Click(u.memBtn)
+    c2 = u.mem._shown is False and sh._shown is False
+    u.memBtn.Click(u.memBtn)
+    esc(m)
+    c3 = u.mem._shown is False and sh._shown is False
+    check("zorder: 닫기/기억 재클릭/ESC 로 닫히고 가림막도 사라짐", c1 and c2 and c3, f"{c1} {c2} {c3}")
+    # (e) 해상도/UI 스케일·창 크기 무관
+    u.memBtn.Click(u.memBtn)
+    base = z_snapshot(m)
+    snaps = {}
+    for w, h in ((A(m).MIN_W, A(m).MIN_H), (2400, 1380)):
+        u.frame.SetSize(u.frame, w, h)
+        A(m).Layout()
+        snaps[(w, h)] = z_snapshot(m)
+    check("zorder: 창 크기(최소/최대) 바꿔도 strata/level 동일", all(s == base for s in snaps.values()))
+    common("zorder", m)
+    for name, (w, h) in (("zorder_s1", (1280, 720)), ("zorder_s2", (6000, 3375))):   # UI 스케일 1.0 / 0.64(4K)
+        m2 = zorder_mock(name, w, h)
+        ask_click(m2, "hunt")
+        wait_idle(m2)
+        A(m2).Ask("hunt")
+        wait_idle(m2)
+        u2 = A(m2).ui
+        u2.memBtn.Click(u2.memBtn)
+        bad2, _ = z_order_errors(m2)
+        check(f"{name}: UIParent {w}x{h} 에서도 층 표 일치 + 패널 순서",
+              not z_table_errors(m2) and not bad2, str((z_table_errors(m2) + bad2)[:5]))
+        check(f"{name}: 기본 해상도와 frame 별 strata/level 동일", z_snapshot(m2) == base,
+              f"{len(z_snapshot(m2))} vs {len(base)}")
+
+
+# ---------------------------------------------------------------------------- 퀘스트 보기 / 본문 링크
+QV_REFS = [
+    {"k": "q", "id": 103, "n": "Senjin Request", "lv": 10},
+    {"k": "q", "id": 7777, "n": "Stepping Stones", "lv": 24},
+    {"k": "q", "id": 8888, "n": "Forest Shadows"},
+    {"k": "g", "id": 246, "n": "Auntie Bernice Stonefield", "map": 1429, "x": 34.5, "y": 84.2},
+    {"k": "i", "id": 2589, "n": "Linen Cloth"},
+    {"k": "s", "id": 116, "n": "Frostbolt"},
+]
+QV_LINES = ["1. {q:103} 진행", "2. {q:7777} 은 {g:246} 에게서", "3. {q:8888}", "재료 {i:2589}, 기술 {s:116}"]
+
+
+def bubble_frame(m):
+    return last_bubble(m, ("bot",)).frame
+
+
+def sc_quest_view():
+    print("[quest_view] 퀘스트 보기(로그 열기+추적)/진행 중 아님(시작 NPC 지도)/전투/API 폴백, 본문 하이퍼링크 클릭, 칩 개수·순서")
+    m = local_mock("quest_view", QV_REFS, QV_LINES)
+    h = frames(m, "HELLO")[0]["fields"]
+    check("quest_view: caps ql1", ";ql1;" in h.get("caps", ""), h.get("caps"))
+    ask_click(m, "hunt")
+    wait_idle(m)
+    m.advance(1)
+    body = bot_body(m)
+    check("quest_view: 모든 토큰이 [이름] 하이퍼링크(plain 없음)",
+          all(f"|Hwfa:{r['k']}:{r['id']}|h" in body for r in QV_REFS) and body.count("|h") == 2 * len(QV_REFS)
+          and "[버니스 스톤필드 아줌마]" in body and "[로컬 리넨 천]" not in body, body)
+    check("quest_view: 말풍선 프레임 하이퍼링크 활성", bubble_frame(m)._hyper is True)
+    bb = last_bubble(m, ("bot",))
+    chips = [bb.chips[i] for i in range(1, len(bb.chips) + 1)]
+    check("quest_view: 칩 개수 = refs 수, 순서 = refs 순서", [(U(c.waRef.k), c.waRef.id) for c in chips] == [(r["k"], r["id"]) for r in QV_REFS])
+    q103 = chip_of(m, "q", 103)
+    q103._scripts.OnEnter(q103)
+    tt = [U(x) for x in m.mock.tt.values()]
+    check("quest_view: 로그 퀘스트 툴팁 '클릭: 퀘스트 보기'", "line:클릭: 퀘스트 보기 (로그 열기 + 추적)" in tt and not tt[0].endswith("(진행 중 아님)"), str(tt))
+    n0 = len(calls(m))
+    fr = bubble_frame(m)
+    fr._scripts.OnHyperlinkClick(fr, "wfa:q:103", "[x]", "LeftButton")
+    check("quest_view: 본문 링크 클릭 -> 퀘스트 로그 열기 + 추적", calls(m)[n0:] == ["OpenQuest:103", "SuperTrackQuest:103"]
+          and ui(m, "notice").startswith("퀘스트 보기:"), str(calls(m)[n0:]))
+    n0 = len(calls(m))
+    fr._scripts.OnHyperlinkClick(fr, "wfa:q:103", "[x]", "RightButton")
+    check("quest_view: 오른쪽 클릭은 무시", len(calls(m)) == n0)
+    q103._scripts.OnClick(q103)
+    check("quest_view: 칩 클릭도 같은 동작", calls(m)[n0:] == ["OpenQuest:103", "SuperTrackQuest:103"])
+    q7 = chip_of(m, "q", 7777)
+    q7._scripts.OnEnter(q7)
+    tt = [U(x) for x in m.mock.tt.values()]
+    check("quest_view: 진행 중 아님 + 시작 NPC/좌표(로컬 DB) 툴팁", tt[0] == "text:" + QI + "디딤돌 (진행 중 아님)"
+          and "line:시작: 버니스 스톤필드 아줌마 (엘윈 숲 34.5, 84.2)" in tt and "line:클릭: 시작 위치를 지도에 표시" in tt, str(tt))
+    n0 = len(calls(m))
+    q7._scripts.OnClick(q7)
+    check("quest_view: 진행 중 아님 클릭 -> 시작 NPC 웨이포인트", calls(m)[n0:n0 + 1] == ["SetUserWaypoint:1429:0.345:0.842"], str(calls(m)[n0:]))
+    n0 = len(calls(m))
+    q8 = chip_of(m, "q", 8888)
+    q8._scripts.OnClick(q8)
+    check("quest_view: 시작 정보도 없으면 안내만", len(calls(m)) == n0 and ui(m, "notice").startswith("진행 중이 아닌 퀘스트입니다"))
+    # 아이콘 3상태(todo/active): 아직 안 받음 = 회색 ?, 받음(로그) = 노란 !
+    cq = chip_of(m, "q", 7777)
+    cl = chip_of(m, "q", 103)
+    check("quest_view: 아이콘 todo = ? (IncompleteQuestIcon, 틴트 없음)", U(cq.waTex._texture) == "Interface\\GossipFrame\\IncompleteQuestIcon"
+          and list(cq.waTex._vc.values()) == [1, 1, 1, 1])
+    check("quest_view: 아이콘 active(로그) = 노란 ! (AvailableQuestIcon, 틴트 없음)", U(cl.waTex._texture) == "Interface\\GossipFrame\\AvailableQuestIcon"
+          and list(cl.waTex._vc.values()) == [1, 1, 1, 1])
+    # 완료 플래그: 로그에 있으면 그대로, 없고 완료면 (완료) + 초록 줄, 둘 다 아니면 (진행 중 아님)
+    m.lua.execute(L("MOCK.flagged = { [7777] = true, [8888] = true, [103] = true }"))
+    q103._scripts.OnEnter(q103)
+    tt = [U(x) for x in m.mock.tt.values()]
+    check("quest_view: 로그에 있으면 완료 플래그가 있어도 표기 없음", not tt[0].endswith(")") and "line:완료한 퀘스트" not in tt, str(tt))
+    q7._scripts.OnEnter(q7)
+    tt = [U(x) for x in m.mock.tt.values()]
+    check("quest_view: 로그에 없고 완료 -> 제목 '(완료)' + '완료한 퀘스트' 줄", tt[0] == "text:" + QI_DONE + "디딤돌 (완료)" and "line:완료한 퀘스트" in tt
+          and "(진행 중 아님)" not in tt[0], str(tt))
+    q8._scripts.OnClick(q8)
+    check("quest_view: 완료 퀘스트 칩 클릭(시작 정보 없음) -> '완료한 퀘스트입니다: 이름'", ui(m, "notice").startswith("완료한 퀘스트입니다: "), ui(m, "notice"))
+    A(m).OnChatRefsChanged()
+    cq = chip_of(m, "q", 7777)
+    vc = list(cq.waTex._vc.values())
+    check("quest_view: 아이콘 done = 노란 ! + 초록 틴트(다음 레이아웃에서 갱신)", U(cq.waTex._texture) == "Interface\\GossipFrame\\AvailableQuestIcon"
+          and abs(vc[0] - 0.35) < 1e-6 and vc[1] == 1 and abs(vc[2] - 0.35) < 1e-6, str(vc))
+    check("quest_view: 본문 인라인도 완료 = 틴트 인자", "|TInterface\\GossipFrame\\AvailableQuestIcon:16:16:0:0:64:64:0:64:0:64:89:255:89|t" in bot_body(m), bot_body(m)[:300])
+    m.lua.execute(L("MOCK.flagged = nil"))
+    q7._scripts.OnEnter(q7)
+    tt = [U(x) for x in m.mock.tt.values()]
+    check("quest_view: 완료도 로그도 아니면 '(진행 중 아님)' 유지", tt[0] == "text:" + QI + "디딤돌 (진행 중 아님)" and "line:완료한 퀘스트" not in tt, str(tt))
+    fr._scripts.OnHyperlinkEnter(fr, "wfa:i:2589")
+    tt = [U(x) for x in m.mock.tt.values()]
+    n0 = len(calls(m))
+    fr._scripts.OnHyperlinkClick(fr, "wfa:i:2589", "[x]", "LeftButton")
+    check("quest_view: 본문 아이템 링크 -> 툴팁(SetItemByID), 클릭은 동작 없음", tt[:1] == ["item:2589"] and len(calls(m)) == n0, str(tt))
+    fr._scripts.OnHyperlinkClick(fr, "wfa:g:246", "[x]", "LeftButton")
+    check("quest_view: 본문 NPC 링크 클릭 -> 지도", calls(m)[-2:] == ["SetUserWaypoint:1429:0.345:0.842", "SuperTrackWaypoint:true"])
+    fr._scripts.OnHyperlinkClick(fr, "garrmission:1", "[x]", "LeftButton")
+    fr._scripts.OnHyperlinkClick(fr, "wfa:q:abc", "[x]", "LeftButton")
+    m.mock.combat = True
+    n0 = len(calls(m))
+    q103._scripts.OnClick(q103)
+    check("quest_view: 전투 중 거부", len(calls(m)) == n0 and ui(m, "notice") == "전투 중에는 사용할 수 없습니다")
+    m.mock.combat = False
+    layout_check("quest_view", m)
+    common("quest_view", m)
+    # API 폴백
+    m = local_mock("quest_view_noql", QV_REFS, QV_LINES)
+    m.g.QuestMapFrame_OpenToQuestDetails = None
+    ask_click(m, "hunt")
+    wait_idle(m)
+    q = chip_of(m, "q", 103)
+    q._scripts.OnClick(q)
+    check("quest_view_noql: 로그 열기 API 없음 -> SetSuperTrackedQuestID 폴백, caps ql0", calls(m)[-1:] == ["SuperTrackQuest:103"]
+          and ui(m, "notice").startswith("퀘스트를 추적합니다") and ";ql0;" in A(m).CapsString())
+    m.g.C_SuperTrack = None
+    q._scripts.OnClick(q)
+    check("quest_view_noql: 둘 다 없으면 안내", ui(m, "notice").startswith("이 클라이언트에서는 퀘스트를 열 수 없습니다"))
+    common("quest_view_noql", m)
+
+
+def sc_quest_target():
+    print("[quest_target] 퀘스트 목표 좌표(refs q map/x/y/loc): 한 칩에서 왼쪽=퀘스트 보기, 오른쪽/Shift=지도, 폴백, 툴팁, 16개 한도")
+    refs = [{"k": "q", "id": 103, "n": "Senjin Request", "lv": 10, "loc": "game", "map": 1429, "x": 43.7, "y": 61.2},
+            {"k": "q", "id": 79192, "n": "Far Quest", "ko": "디딤돌", "lv": 24, "loc": "game", "map": 1429, "x": 12.3, "y": 45.6},
+            {"k": "q", "id": 8888, "n": "Local Target", "loc": "local", "map": 1429, "x": 50, "y": 50}]
+    m = local_mock("quest_target", refs, ["{q:103} {q:79192} {q:8888}"])
+    ask_click(m, "hunt")
+    wait_idle(m)
+    msg = last_msg(m, ("bot",))
+    r1 = msg.refs[1]
+    check("quest_target: CopyRefs 가 q 의 map/x/y/loc 복사", (r1.map, r1.x, r1.y, U(r1.loc)) == (1429, 43.7, 61.2, "game"))
+    bb = last_bubble(m, ("bot",))
+    check("quest_target: 칩은 refs 당 하나(좌표가 있어도 늘지 않음), 좌·우 클릭 등록", len(bb.chips) == 3
+          and list(bb.chips[1]._clicks.values()) == ["LeftButtonUp", "RightButtonUp"])
+    q = chip_of(m, "q", 103)
+    q._scripts.OnEnter(q)
+    tt = [U(x) for x in m.mock.tt.values()]
+    check("quest_target: 툴팁 '목표 위치: 지역 (x, y) · 출처: 게임 클라이언트' + 안내",
+          "line:목표 위치: 엘윈 숲 (43.7, 61.2) · 출처: 게임 클라이언트" in tt and "line:클릭: 퀘스트 보기 (로그 열기 + 추적)" in tt
+          and "line:오른쪽 클릭 또는 Shift+클릭: 목표 위치를 지도에 표시" in tt, str(tt))
+    q8 = chip_of(m, "q", 8888)
+    q8._scripts.OnEnter(q8)
+    tt = [U(x) for x in m.mock.tt.values()]
+    check("quest_target: loc=local 이면 자료: QuestieDB@sha", "line:목표 위치: 엘윈 숲 (50.0, 50.0) · 자료: QuestieDB@08d2eaa" in tt, str(tt))
+    n0 = len(calls(m))
+    q._scripts.OnClick(q, "LeftButton")
+    check("quest_target: 왼쪽 = 퀘스트 보기", calls(m)[n0:] == ["OpenQuest:103", "SuperTrackQuest:103"])
+    n0 = len(calls(m))
+    q._scripts.OnClick(q, "RightButton")
+    check("quest_target: 오른쪽 = 목표 웨이포인트", calls(m)[n0:] == ["SetUserWaypoint:1429:0.437:0.612", "SuperTrackWaypoint:true"]
+          and ui(m, "notice") == "지도에 표시했습니다: 엘윈 숲 43.7, 61.2", str(calls(m)[n0:]))
+    n0 = len(calls(m))
+    m.mock.shift = True
+    q._scripts.OnClick(q, "LeftButton")
+    m.mock.shift = False
+    check("quest_target: Shift+왼쪽 = 지도", calls(m)[n0:n0 + 1] == ["SetUserWaypoint:1429:0.437:0.612"])
+    n0 = len(calls(m))
+    fr = bubble_frame(m)
+    fr._scripts.OnHyperlinkClick(fr, "wfa:q:103", "[x]", "RightButton")
+    check("quest_target: 본문 링크 오른쪽 클릭도 지도", calls(m)[n0:n0 + 1] == ["SetUserWaypoint:1429:0.437:0.612"])
+    n0 = len(calls(m))
+    q79 = chip_of(m, "q", 79192)
+    q79._scripts.OnClick(q79, "LeftButton")
+    check("quest_target: 진행 중 아님 + 목표 좌표 -> 왼쪽 클릭도 지도", calls(m)[n0:n0 + 1] == ["SetUserWaypoint:1429:0.123:0.456"])
+    m.mock.combat = True
+    n0 = len(calls(m))
+    q._scripts.OnClick(q, "RightButton")
+    check("quest_target: 전투 중 거부", len(calls(m)) == n0 and ui(m, "notice") == "전투 중에는 사용할 수 없습니다")
+    m.mock.combat = False
+    m.g.UiMapPoint = None
+    n0 = len(calls(m))
+    q._scripts.OnClick(q, "RightButton")
+    check("quest_target: 웨이포인트 없음 -> OpenWorldMap", calls(m)[n0:] == ["OpenWorldMap:1429"])
+    m.g.OpenWorldMap = None
+    n0 = len(calls(m))
+    q._scripts.OnClick(q, "RightButton")
+    check("quest_target: 둘 다 없음 -> 좌표 출력", len(calls(m)) == n0 and ui(m, "notice") == "좌표만 표시합니다: 엘윈 숲 43.7, 61.2"
+          and "엘윈 숲 43.7, 61.2" in m.chat[-1])
+    common("quest_target", m)
+    many = [{"k": "q", "id": 5000 + i, "n": f"Q{i}", "loc": "game", "map": 1429, "x": 10 + i, "y": 20} for i in range(20)]
+    m2 = local_mock("quest_target_16", many, [" ".join("{q:%d}" % (5000 + i) for i in range(20))])
+    ask_click(m2, "hunt")
+    wait_idle(m2)
+    msg = last_msg(m2, ("bot",))
+    check("quest_target_16: refs 16개 한도(좌표 포함), 칩 16", len(msg.refs) == 16 and msg.refs[16].x == 25
+          and len(last_bubble(m2, ("bot",)).chips) == 16)
+    common("quest_target_16", m2)
+
+
+def sc_mappoint():
+    print("[mappoint] 지도 지점 {m:이름@x,y}: 링크/아이콘/색, 클릭 지도 경로, 툴팁, 종류별 아이콘 구분, 16개 한도")
+    refs = [{"k": "m", "n": "Goldshire", "ko": "골드샤이어", "map": 1429, "x": 42.1, "y": 65.8},
+            {"k": "q", "id": 103, "n": "Senjin Request"},
+            {"k": "g", "id": 246, "n": "Auntie Bernice Stonefield", "map": 1429, "x": 34.5, "y": 84.2},
+            {"k": "m", "n": "NoMap", "x": 10, "y": 20},
+            {"k": "i", "id": 2589, "n": "Linen Cloth"}, {"k": "s", "id": 116, "n": "Frostbolt"}]
+    m = local_mock("mappoint", refs, ["{m:골드샤이어@42.1,65.8} 근처 {q:103} {g:246} / {m:NoMap@10,20} / {m:없는곳@1,2} {i:2589} {s:116}"])
+    ask_click(m, "hunt")
+    wait_idle(m)
+    body = bot_body(m)
+    check("mappoint: 본문 '|Hwfa:m:1|h<지도 아이콘> [이름 (x, y)]' 청록 링크",
+          "|Hwfa:m:1|h|TInterface\\Icons\\INV_Misc_Map_01:16:16:0:0|t |cff4fd8c8[골드샤이어 (42.1, 65.8)]|r|h" in body, body)
+    check("mappoint: refs 에 없는 m 토큰은 링크 없이 아이콘+색", "|cff4fd8c8[없는곳 (1.0, 2.0)]|r" in body and "wfa:m:3" not in body)
+    msg = last_msg(m, ("bot",))
+    check("mappoint: m refs id = refs 안 위치(1, 4)", msg.refs[1].id == 1 and msg.refs[4].id == 4 and U(msg.refs[4].k) == "m"
+          and "|Hwfa:m:4|h" in body)
+    bb = last_bubble(m, ("bot",))
+    tex = {U(bb.chips[i].waRef.k): U(bb.chips[i].waTex._texture) if bb.chips[i].waTex._texture is not None else None
+           for i in range(1, len(bb.chips) + 1)}
+    check("mappoint: 종류별 칩 아이콘이 서로 다름(q !, g 대화, m 지도, i/s 고유)", len(set(tex.values())) == len(tex)
+          and tex["m"] == "Interface\\Icons\\INV_Misc_Map_01" and tex["g"] == "Interface\\GossipFrame\\GossipGossipIcon"
+          and tex["q"] == "Interface\\GossipFrame\\AvailableQuestIcon", str(tex))
+    check("mappoint: 칩 수/순서 = refs", [U(bb.chips[i].waRef.k) for i in range(1, len(bb.chips) + 1)] == ["m", "q", "g", "m", "i", "s"])
+    c1 = bb.chips[1]
+    c1._scripts.OnEnter(c1)
+    tt = [U(x) for x in m.mock.tt.values()]
+    check("mappoint: 툴팁 머리 지도 아이콘 + '이름 (x, y)', 지역, '클릭: 지도에 표시'",
+          tt == ["text:|TInterface\\Icons\\INV_Misc_Map_01:16:16:0:0|t 골드샤이어 (42.1, 65.8)", "line:엘윈 숲", "line:클릭: 지도에 표시"], str(tt))
+    n0 = len(calls(m))
+    fr = bubble_frame(m)
+    fr._scripts.OnHyperlinkClick(fr, "wfa:m:1", "[x]", "LeftButton")
+    check("mappoint: 본문 링크 클릭 -> 웨이포인트", calls(m)[n0:] == ["SetUserWaypoint:1429:0.421:0.658", "SuperTrackWaypoint:true"], str(calls(m)[n0:]))
+    n0 = len(calls(m))
+    bb.chips[4]._scripts.OnClick(bb.chips[4], "LeftButton")
+    check("mappoint: 지도 ID 없는 지점 -> 좌표 출력 폴백", len(calls(m)) == n0 and ui(m, "notice").startswith("좌표만 표시합니다"))
+    m.g.UiMapPoint = None
+    n0 = len(calls(m))
+    c1._scripts.OnClick(c1, "LeftButton")
+    check("mappoint: 웨이포인트 없음 -> OpenWorldMap", calls(m)[n0:] == ["OpenWorldMap:1429"])
+    m.mock.combat = True
+    n0 = len(calls(m))
+    c1._scripts.OnClick(c1, "LeftButton")
+    check("mappoint: 전투 중 거부", len(calls(m)) == n0 and ui(m, "notice") == "전투 중에는 사용할 수 없습니다")
+    m.mock.combat = False
+    m.lua.execute(L('MOCK.missingTextures["Interface\\\\Icons\\\\INV_Misc_Map_01"] = true'))
+    A(m).UpdateRefChip(c1)
+    check("mappoint: 텍스처 누락(false) -> 폴백 아이콘", U(c1.waTex._texture) == "Interface\\Icons\\INV_Misc_QuestionMark")
+    common("mappoint", m)
+    many = [{"k": "m", "n": f"P{i}", "map": 1429, "x": i, "y": i} for i in range(1, 21)]
+    m2 = local_mock("mappoint_16", many, [" ".join("{m:P%d@%d,%d}" % (i, i, i) for i in range(1, 21))])
+    ask_click(m2, "hunt")
+    wait_idle(m2)
+    check("mappoint_16: m 도 refs 16개 한도", len(last_msg(m2, ("bot",)).refs) == 16 and "wfa:m:16" in bot_body(m2) and "wfa:m:17" not in bot_body(m2))
+    common("mappoint_16", m2)
+
+
+def sc_items():
+    print("[items] 장비(슬롯 일치/불일치)·가방·일반 아이템 툴팁, 품질 색, 착용 표식, 아이콘 우선순위, 미적재, 전투 중")
+    refs = [{"k": "i", "id": 2493, "n": "Epic Axe", "ko": "영웅 도끼", "q": 4, "ic": 999, "slot": 16, "eq": 1},
+            {"k": "i", "id": 6125, "n": "Shirt", "slot": 4, "eq": 1, "q": 1},          # 슬롯 4 에는 다른 아이템(없음) -> 불일치
+            {"k": "i", "id": 117, "n": "Tough Jerky", "bag": 1, "q": 1},
+            {"k": "i", "id": 4306, "n": "Silk Cloth", "q": 3, "ic": 555}]
+    m = local_mock("items", refs, ["{i:2493} {i:6125} {i:117} {i:4306}"])
+    m.g.C_Item.GetItemIconByID = None
+    ask_click(m, "hunt")
+    wait_idle(m)
+    m.advance(1)
+    body = bot_body(m)
+    check("items: 장비는 '착용' 표식 + 품질 색(클라이언트 품질 4 영웅)", "|cff9d9d9d착용|r |cffa335ee[" in body, body)
+    check("items: 클라이언트 품질 > refs.q (6125: API 2 고급, refs 1)", "|cff1eff00[" in body)
+    check("items: refs.q 사용(117: API 없음 -> 1 일반 흰색), 품질 3 희귀 파랑(4306)", "|cffffffff[" in body and "|cff0070dd[" in body)
+    bb = last_bubble(m, ("bot",))
+    chips = {bb.chips[i].waRef.id: bb.chips[i] for i in range(1, len(bb.chips) + 1)}
+    check("items: 장비 칩에 작은 '착용' 글자, 아닌 칩은 없음", text(chips[2493].waEq) == "착용" and chips[117].waEq is None)
+    check("items: 아이콘 우선순위 클라이언트 API(GetItemInfo 없음) -> refs ic", chips[2493].waTex._texture == 999 and chips[4306].waTex._texture == 555)
+    chips[2493]._scripts.OnEnter(chips[2493])
+    tt = [U(x) for x in m.mock.tt.values()]
+    check("items: 장비 슬롯 일치 -> SetInventoryItem + '착용 중'", tt == ["inv:player:16", "line:착용 중"], str(tt))
+    chips[6125]._scripts.OnEnter(chips[6125])
+    tt = [U(x) for x in m.mock.tt.values()]
+    check("items: 장비 슬롯 불일치 -> SetItemByID 폴백", tt == ["item:6125"], str(tt))
+    chips[117]._scripts.OnEnter(chips[117])
+    tt = [U(x) for x in m.mock.tt.values()]
+    check("items: 가방 아이템 -> SetItemByID + '가방에 있음'", tt == ["item:117", "line:가방에 있음"], str(tt))
+    m.mock.shift = True
+    chips[4306]._scripts.OnEnter(chips[4306])
+    m.mock.shift = False
+    tt = [U(x) for x in m.mock.tt.values()]
+    check("items: Shift -> 기본 UI 비교(GameTooltip_ShowCompareItem)", tt == ["item:4306", "compare"], str(tt))
+    m.mock.combat = True
+    chips[2493]._scripts.OnEnter(chips[2493])
+    check("items: 전투 중에도 툴팁 허용", [U(x) for x in m.mock.tt.values()] == ["inv:player:16", "line:착용 중"])
+    m.mock.combat = False
+    common("items", m)
+    # 미적재 아이템: 로드 후 이름/아이콘 갱신 (기존 GET_ITEM_INFO_RECEIVED 경로)
+    m2 = local_mock("items_load", [{"k": "i", "id": 2589, "n": "Linen Cloth", "q": 1}], ["{i:2589}"], db=False)
+    ask_click(m2, "hunt")
+    wait_idle(m2)
+    b1 = bot_body(m2)
+    m2.advance(1)
+    b2 = bot_body(m2)
+    check("items_load: 미적재 -> 영어, 로드 뒤 한글로 갱신(품질 색 유지)", "[Linen Cloth]" in b1 and "|cffffffff[리넨 천]" in b2, b2)
+    common("items_load", m2)
+
+
+def sc_progress():
+    print("[progress] 빠른 답 폐지(22): 진행 말풍선 제자리 갱신(단계/체크/확인된 사실/칩), 최종 교체, 시간 초과 폴백, 진행만 있다가 시간 초과")
+    fact1 = {"text": "아우버다인: 어둠의 해안의 얼라이언스 마을", "kind": "place", "src": "local"}
+    fact2 = {"text": "{q:7777} 시작: {g:246}", "kind": "quest", "src": "local"}
+    frefs = [{"k": "q", "id": 7777, "n": "Stepping Stones", "ko": "디딤돌"},
+             {"k": "g", "id": 246, "n": "Auntie Bernice Stonefield", "map": 1429, "x": 34.5, "y": 84.2}]
+    m = multi_mock("progress", [
+        {"at": 1, "status": "part", "progress": {"stage": "plan", "label": "질문을 분석하는 중"}, "steps": [], "facts": []},
+        {"at": 12, "status": "part", "progress": {"stage": "lookup", "label": "로컬 DB에서 지명을 확인하는 중"},
+         "steps": ["질문 분석"], "facts": [fact1]},
+        {"at": 24, "status": "part", "progress": {"stage": "compose", "label": "답변을 정리하는 중"},
+         "steps": ["질문 분석", "로컬 DB 조회"], "facts": [fact2], "factrefs": frefs},
+        {"at": 40, "status": "ok", "tier": "deep", "lines": ["최종 답 {q:7777}"], "refs": frefs[:1]},
+    ])
+    tq = m.now_s - m.t0
+    A(m).Ask("ask", L("아우버다인 어디"))
+    pend_id = [A(m).chat[i] for i in range(1, len(A(m).chat) + 1)][-1].id
+
+    def pend():
+        for i in range(1, len(A(m).chat) + 1):
+            if A(m).chat[i].role == "pending":
+                return A(m).chat[i]
+        return None
+
+    m.run_until(lambda mm: pend() is not None and pend().progress is not None, 10)
+    p = pend()
+    pb = A(m).ui.bubbles[p.id]
+    check("progress: 1단계 라벨 + 경과, 상태 줄 라벨", p.id == pend_id and text(pb.body).startswith("질문을 분석하는 중")
+          and ui(m, "notice") == "질문을 분석하는 중", text(pb.body))
+    m.run_until(lambda mm: pend() is not None and pend().facts is not None and len(pend().facts) >= 1, 20)
+    p = pend()
+    body = text(A(m).ui.bubbles[p.id].body)
+    check("progress: 2단계 제자리 갱신(같은 말풍선, 메시지 수 그대로), 체크 텍스처 + 확인된 사실(자료: 로컬 DB)",
+          p.id == pend_id and len(A(m).chat) == 2 and body.startswith("로컬 DB에서 지명을 확인하는 중")
+          and "|TInterface\\Buttons\\UI-CheckBox-Check:14:14:0:0|t 질문 분석" in body
+          and "|cff9d9d9d확인됨|r 아우버다인: 어둠의 해안의 얼라이언스 마을 |cff9d9d9d(자료: 로컬 DB)|r" in body, body)
+    check("progress: 이모지/비표준 체크 글자 없음", "✓" not in body and "✔" not in body)
+    m.run_until(lambda mm: pend() is not None and pend().factrefs is not None, 20)
+    p = pend()
+    b = A(m).ui.bubbles[p.id]
+    body = text(b.body)
+    check("progress: 3단계, 사실 누적(첫 사실 유지), 사실 속 이름도 링크", len(p.facts) == 2 and "아우버다인" in body
+          and "|Hwfa:q:7777|h" in body and "[디딤돌]" in body and body.startswith("답변을 정리하는 중"), body)
+    check("progress: factrefs 칩(2) + 취소 링크는 칩 아래", b.chips is not None and len(b.chips) == 2 and U(b.link.waLabel._text) == "취소"
+          and b.link._point[5] < b.chips[1]._point[5], f"{b.link._point[5]} {b.chips[1]._point[5]}")
+    fr = b.frame
+    fr._scripts.OnHyperlinkClick(fr, "wfa:g:246", "[x]", "LeftButton")
+    check("progress: 사실 속 NPC 링크 클릭 -> 지도", calls(m)[-2:] == ["SetUserWaypoint:1429:0.345:0.842", "SuperTrackWaypoint:true"])
+    layout_check("progress(진행)", m)
+    wait_idle(m)
+    bm = bot_msgs(m)
+    lt = load_times(m, tq)
+    check("progress: 최종 ok -> 진행 말풍선이 답 말풍선으로 교체, 라벨 없음", len(A(m).chat) == 2 and len(bm) == 1 and bm[0].label is None
+          and bm[0].id == pend_id and U(bm[0].lines[1]).startswith("최종 답"), str(lt))
+    check("progress: 4초 part 폴링(2, 6, ... 42), GIVEUP 없음", lt[:3] == [2.0, 6.0, 10.0] and lt[-1] == 42.0 and not frames(m, "GIVEUP"), str(lt))
+    check("progress: 상태 줄 진행 라벨 제거", ui(m, "notice") == "")
+    common("progress", m)
+
+    m = multi_mock("progress_timeout_fb", [
+        {"at": 1, "status": "part", "progress": {"label": "웹에서 검색"}, "facts": [fact1]},
+        {"at": 12, "status": "ok", "err": "deep_timeout", "conf": "low",
+         "lines": ["시간이 걸려 답을 완성하지 못했습니다. 확인된 사실만 알려 드립니다.", "아우버다인: 어둠의 해안의 얼라이언스 마을"]},
+    ])
+    A(m).Ask("ask", L("질문"))
+    wait_idle(m)
+    bm = bot_msgs(m)
+    bb = A(m).ui.bubbles[bm[0].id]
+    check("timeout_fb: 일반 답처럼 표시 + 머리 '일부 확인된 사실만'(주황)", len(bm) == 1 and U(bm[0].label) == "일부 확인된 사실만"
+          and text(bb.label) == "일부 확인된 사실만" and U(bm[0].lines[1]).startswith("시간이 걸려"))
+    db = m.to_py(m.g.WowfAskDB)
+    check("timeout_fb: 대화 저장에서 제외(질문만 남음)", [saved_chat(db)[k]["r"] for k in sorted(saved_chat(db))] == ["u"])
+    common("progress_timeout_fb", m)
+
+    m = multi_mock("progress_only", [{"at": 1, "status": "part", "progress": {"label": "위키 확인"}}])
+    A(m).Ask("ask", L("질문"))
+    wait_idle(m, 120)
+    g = frames(m, "GIVEUP")
+    em = [A(m).chat[i] for i in range(1, len(A(m).chat) + 1) if A(m).chat[i].role == "error"]
+    check("progress_only: 진행만 있고 이후 무활동 -> GIVEUP(idle) 1회, 백엔드 응답 없음 오류 말풍선", len(g) == 1 and len(em) == 1
+          and g[0]["fields"]["reason"] == "idle" and U(em[0].text) == "백엔드 응답이 없습니다(서비스 확인 필요)")
+    common("progress_only", m)
+
+
+def sc_quest_pois():
+    print("[quest_pois] 로그 퀘스트별 다음 목표 위치: 0~1 정규화, 0~100 유지, (0,0)/nil 생략, 텍스트 120자, 이벤트 버전, want/off, 패널")
+    m = new_mock("quest_pois", Backend(default={"delay": 0.5}))
+    boot(m)
+    m.advance(30)
+    d = state_data(m, "quest_pois")
+    t102 = "센진 마을의 쿨 진에게 가기, ~ 보고".replace(",", " ").replace("~", " ")
+    check("quest_pois: 레코드 questID,mapID,x,y,text (0~1 은 ×100, 0~100 은 그대로, (0,0)/nil 생략)",
+          d == [["102", "1411", "45.1", "62.3", t102, "wp"], ["103", "1411", "45.5", "62.1", "", "wp"]], str(d))
+    nx = lambda x, y: tuple(A(m).NormalizeXY(x, y) or ())  # noqa: E731
+    check("quest_pois: NormalizeXY 규칙", nx(0.5, 0.25) == (50, 25) and nx(1, 1) == (100, 100) and nx(45.5, 62.1) == (45.5, 62.1)
+          and nx(0, 0) == () and nx(150, 1) == () and nx(-1, 5) == ())
+    pid = fnv1a("Player-4321-0A1B2C3D")
+    m.mock.Fire("QUEST_LOG_UPDATE")
+    m.advance(1.2)
+    check("quest_pois: QUEST_LOG_UPDATE -> 버전 증가(디바운스)", m.to_py(m.g.WowfAskDB)["chars"][pid]["ver"].get("quest_pois") == 1)
+    A(m).StateSettings().enabled["quest_pois"] = False
+    A(m).HandleWant(m.lua.table_from({1: "quest_pois"}))
+    m.advance(1)
+    check("quest_pois: 꺼지면 want 에 off=1", state_frames(m, "quest_pois")[-1]["fields"].get("off") == "1")
+    m.slash("")
+    A(m).ToggleMemory()
+    rows = {U(A(m).ui.memRows[i].cat.name): A(m).ui.memRows[i] for i in range(1, len(A(m).ui.memRows) + 1)}
+    check("quest_pois: 기억 패널 '퀘스트 위치' 체크박스", text(rows["quest_pois"].label) == "퀘스트 위치")
+    common("quest_pois", m)
+    # 폴백: GetNextWaypoint 가 모두 nil -> GetNextWaypointForMap(현재/상위 지도) -> GetQuestsOnMap
+    m3 = new_mock("quest_pois_fb", Backend())
+    m3.lua.execute(L("MOCK.waypoints = {} MOCK.wpForMap = { [102] = { [1414] = { 0.3, 0.4 } } } "
+                     "MOCK.questsOnMap = { [1411] = { { questID = 103, x = 0.55, y = 0.66 }, { questID = 999, x = 0.1, y = 0.1 } } }"))
+    boot(m3)
+    m3.advance(30)
+    d = state_data(m3, "quest_pois")
+    check("quest_pois_fb: wp 없음 -> 상위 지도 wpm(102: 1414 30,40) / 지도 POI poi(103: 1411 55,66) / 없음 생략(104)",
+          d is not None and [r[:4] + [r[5]] for r in d] == [["102", "1414", "30", "40", "wpm"], ["103", "1411", "55", "66", "poi"]], str(d))
+    n0 = len(state_frames(m3, "quest_pois"))
+    for _ in range(3):
+        m3.mock.Fire("ZONE_CHANGED_NEW_AREA")
+    m3.advance(2)
+    check("quest_pois_fb: 지도 이동 3초 디바운스 전에는 재수집 없음", len(state_frames(m3, "quest_pois")) == n0)
+    m3.advance(3)
+    check("quest_pois_fb: 내용이 같으면 재전송 생략", len(state_frames(m3, "quest_pois")) == n0)
+    m3.lua.execute(L("MOCK.questsOnMap[1411][1].x = 0.6"))
+    m3.mock.combat = True
+    m3.mock.Fire("NEW_WMO_CHUNK")
+    m3.advance(5)
+    check("quest_pois_fb: 전투 중 보류", len(state_frames(m3, "quest_pois")) == n0)
+    m3.mock.combat = False
+    m3.mock.Fire("PLAYER_REGEN_ENABLED")
+    m3.advance(2)
+    d2 = state_data(m3, "quest_pois")
+    check("quest_pois_fb: 바뀌면 비전투에서 재전송(103 x 60)", len(state_frames(m3, "quest_pois")) > n0 and d2 and d2[1][2] == "60", str(d2))
+    m3.chat.clear()
+    m3.slash("poi")
+    out = [ln for ln in m3.chat if "poi" in ln or "Get" in ln or "로그 퀘스트" in ln or "|" in ln]
+    joined = "\n".join(m3.chat)
+    check("quest_pois_fb: /wfa poi 진단 출력(지도, 상위, GetQuestsOnMap 건수/첫 항목, 추적 퀘스트, 퀘스트별 wp/wpm/text)",
+          "현재 지도 number:1411" in joined and "1411>1414>947" in joined and "GetQuestsOnMap(1411): 2건, 첫 항목 number:103, number:0.6, number:0.66" in joined
+          and "GetSuperTrackedQuestID: number:102" in joined and "102 " in joined and "wp: nil" in joined and "wpm: nil" in joined, joined)
+    check("quest_pois_fb: /wfa 별칭 등록", U(m3.g.SLASH_WOWFASK3) == "/wfa")
+    common("quest_pois_fb", m3)
+    m2 = new_mock("quest_pois_none", Backend())
+    m2.g.C_QuestLog.GetNextWaypoint = None
+    m2.g.C_QuestLog.GetQuestsOnMap = None
+    m2.lua.execute(L('MOCK.S["quest2"] = "secret"'))
+    boot(m2)
+    m2.advance(30)
+    check("quest_pois_none: API 없으면 카테고리 생략", not state_frames(m2, "quest_pois"))
+    common("quest_pois_none", m2)
+
+
+def sc_scrollbar():
+    print("[scrollbar] 대화 스크롤바: 짧으면 숨김, 길면 표시, 썸 비례, 휠/드래그/트랙 클릭, 크기 변경, 자동 추적, 층")
+    m = new_mock("scrollbar", Backend(default={"delay": 0.5, "lines": ["긴 답 " * 30, "둘째 줄 " * 20, "셋째"]}))
+    boot(m)
+    m.slash("")
+    u = A(m).ui
+    check("scrollbar: 내용이 짧으면 숨김", u.sbTrack._shown is False)
+    for _ in range(4):
+        ask_click(m, "hunt")
+        wait_idle(m)
+    trackH = u.chatH - 6
+    exp_h = max(24, int(trackH * u.chatH // u.contentH))
+    check("scrollbar: 길면 표시, 썸 높이 = 트랙 × 보이는/내용", u.sbTrack._shown is True and u.sbThumb._h == exp_h, f"{u.sbThumb._h} {exp_h}")
+    check("scrollbar: 맨 아래 자동 추적 -> 썸도 맨 아래", abs(u.scrollPos - u.maxScroll) < 1 and u.sbThumbY == trackH - u.sbThumbH)
+    check("scrollbar: 트랙은 대화 영역 오른쪽 안쪽, 말풍선이 침범하지 않음",
+          all(u.layout[i].x + u.layout[i].w <= u.chatW - A(m).SB_RESERVE + 0.5 for i in range(1, len(u.layout) + 1)))
+    u.sbTrack._scripts.OnMouseWheel(u.sbTrack, 3)
+    y1 = u.sbThumbY
+    check("scrollbar: 트랙 위 휠 -> 위로, 썸 위치 비례", u.scrollPos < u.maxScroll and abs(y1 - round((trackH - u.sbThumbH) * u.scrollPos / u.maxScroll)) <= 1)
+    A(m).ScrollTo(0)
+    m.mock.cursorY = 500
+    u.sbThumb._scripts.OnMouseDown(u.sbThumb)
+    m.mock.cursorY = 450
+    u.sbThumb._scripts.OnUpdate(u.sbThumb, 0.016)
+    room = u.sbTrackH - u.sbThumbH
+    check("scrollbar: 썸 드래그 50px -> 스크롤 50*max/room", abs(u.scrollPos - min(u.maxScroll, 50 * u.maxScroll / room)) < 1, f"{u.scrollPos}")
+    u.sbThumb._scripts.OnMouseUp(u.sbThumb)
+    check("scrollbar: 놓으면 드래그 종료", u.sbThumb._scripts.OnUpdate is None)
+    p0 = u.scrollPos
+    u.sbTrack._absTop = 1000
+    m.mock.cursorY = 1000 - u.sbThumbY - u.sbThumbH - 20   # 썸 아래 클릭
+    u.sbTrack._scripts.OnMouseDown(u.sbTrack)
+    check("scrollbar: 썸 아래 트랙 클릭 -> 한 화면 아래", abs(u.scrollPos - min(u.maxScroll, p0 + u.chatH)) < 1)
+    m.mock.cursorY = 1000 - 1   # 맨 위 클릭
+    p1 = u.scrollPos
+    u.sbTrack._scripts.OnMouseDown(u.sbTrack)
+    check("scrollbar: 썸 위 트랙 클릭 -> 한 화면 위", abs(u.scrollPos - max(0, p1 - u.chatH)) < 1)
+    ask_click(m, "hunt")
+    A(m).ScrollTo(0)   # 보낸 뒤 사용자가 위로 올림
+    wait_idle(m)
+    check("scrollbar: 위로 올려 둔 상태에서 새 답 -> 위치 유지 + '↓ 새 답변', 썸은 맨 아래 아님",
+          u.newBtn._shown is True and u.sbThumbY < u.sbTrackH - u.sbThumbH)
+    u.newBtn.Click(u.newBtn)
+    check("scrollbar: '↓ 새 답변' -> 썸 맨 아래", u.sbThumbY == u.sbTrackH - u.sbThumbH)
+    u.frame.SetSize(u.frame, 640, 520)
+    check("scrollbar: 창 크기 변경 후 트랙 높이/썸 갱신", u.sbTrack._h == max(10, u.chatH - 6) and u.sbTrackH == u.chatH - 6
+          and u.sbThumb._h == max(24, int(u.sbTrackH * u.chatH // u.contentH)))
+    layout_check("scrollbar(min)", m)
+    # 층: 스크롤바는 말풍선 위, 기억 패널/가림막 아래
+    bub = last_bubble(m, ("bot",)).frame
+    A(m).ToggleMemory()
+    check("scrollbar: 층 말풍선 < 스크롤바 < 가림막 < 기억 패널",
+          zkey(m, bub) < zkey(m, u.sbTrack) < zkey(m, u.sbThumb) < zkey(m, m.g.WowfAskMemoryShield) < zkey(m, u.mem),
+          f"{zkey(m, bub)} {zkey(m, u.sbTrack)} {zkey(m, u.sbThumb)} {zkey(m, u.mem)}")
+    common("scrollbar", m)
+
+
+# ---------------------------------------------------------------------------- v10.0 와스크 스레드 (24절)
+def db_of(m):
+    return m.to_py(m.g.WowfAskDB)
+
+
+def thread_frames(m, op=None):
+    return [f["fields"] for f in frames(m, "THREAD") if op is None or f["fields"].get("op") == op]
+
+
+def chat_roles(m):
+    return [U(A(m).chat[i].role) for i in range(1, len(A(m).chat) + 1)]
+
+
+def sc_threads():
+    print("[threads] 와스크 v10.0: 스레드 생성/전환/삭제/이름, 진행 중 전환 귀속, 10턴, 20개, 저장 상한, 이전, tid, 브랜딩, 층")
+    be = Backend(default={"delay": 0.5})
+    m = new_mock("threads", be)
+    boot(m)
+    m.slash("")
+    u = A(m).ui
+    db = db_of(m)
+    t1 = U(A(m).activeTid)
+    check("threads: 첫 실행 스레드 1개(8자리 16진, '새 채팅'), THREAD 프레임 없음, 원래 대화 없음",
+          re.fullmatch(r"[0-9a-f]{8}", t1) is not None and len(db["threads"]) == 1 and db["threads"][t1]["title"] == "새 채팅"
+          and db["activeTid"] == t1 and not thread_frames(m) and db.get("global", {}).get("schema") == 10, str(db.get("threads")))
+    check("threads: 제목 '와스크' + 부제 'WoW Ask', 제목 줄에 접기 토글(◀), 좌측 패널에 새 채팅(예전 '이전 대화 ▼'/제목 줄 새 채팅 없음)",
+          text(u.title) == "와스크" and text(u.subtitle) == "WoW Ask" and u.thrToggle is not None and text(u.thrToggle) == "◀"
+          and u.thrNew is not None and u.thr._shown is True and u.thrBtn is None and u.newChat is None and u.thrDot is not None)
+    u.info.Click(u.info)
+    check("threads: 미리보기 '대화 구분 <tid>'", f"대화 구분 {t1}" in ui(m, "preview"), ui(m, "preview"))
+    A(m).Ask("ask", L("첫 질문 내용"))
+    wait_idle(m)
+    q = frames(m, "Q")[-1]["fields"]
+    check("threads: Q 에 tid/tn=1", q.get("tid") == t1 and q.get("tn") == "1", str(q))
+    db = db_of(m)
+    check("threads: 첫 질문으로 제목 자동 생성, 턴 저장", db["threads"][t1]["title"] == "첫 질문 내용" and len(db["threads"][t1]["turns"]) == 1)
+    row1 = [u.thrRows[i] for i in range(1, len(u.thrRows) + 1) if u.thrRows[i].tid is not None]
+    check("threads: 좌측 패널 첫 항목 = 현재 대화(제목 '첫 질문 내용', 활성 강조 배경)", len(row1) == 1 and text(row1[0].title) == "첫 질문 내용"
+          and row1[0].frame._bdcolor[4] > 0.5)
+    old_ids = [A(m).chat[i].id for i in range(1, len(A(m).chat) + 1)]
+    u.thrNew.Click(u.thrNew)
+    t2 = U(A(m).activeTid)
+    tf = thread_frames(m, "new")
+    check("threads: 새 채팅 -> THREAD op=new tid(pump 없음), 빈 대화, 이전 말풍선 숨김(재사용 보관)",
+          t2 != t1 and tf and tf[-1]["tid"] == t2 and len(A(m).chat) == 0 and len(u.layout) == 0
+          and all(u.bubbles[i] is not None and u.bubbles[i].frame._shown is False for i in old_ids)
+          and [f["kind"] for f in frames(m)][-1] == "THREAD", str(tf))
+    n_new = len(thread_frames(m, "new"))
+    u.thrNew.Click(u.thrNew)
+    check("threads: 빈 대화에서 새 채팅은 그대로(빈 대화 쌓지 않음)", U(A(m).activeTid) == t2 and len(thread_frames(m, "new")) == n_new)
+    # 진행 중 전환: t2 에서 질문 -> t1 으로 전환 -> 결과는 t2 로, 읽지 않음
+    be.default = {"delay": 6.0, "lines": ["둘째 대화 답"]}
+    A(m).Ask("ask", L("둘째 대화 질문"))
+    q2 = frames(m, "Q")[-1]["fields"]
+    m.advance(2.5)
+    A(m).SelectThread(L(t1))
+    check("threads: 진행 중에도 전환 가능, busy 유지, 전환한 대화에는 진행 말풍선 없음", S(m).busy is True and U(A(m).activeTid) == t1
+          and chat_roles(m) == ["user", "bot"] and len(u.layout) == 2)
+    check("threads: 질의 중 다른 대화에서 전송 불가(진행 질의 1개)", A(m).Ask("ask", L("또")) is False or S(m).busy is True)
+    wait_idle(m)
+    db = db_of(m)
+    check("threads: 결과는 시작한 대화(t2)로 + 읽지 않음, 지금 대화는 그대로", q2.get("tid") == t2 and chat_roles(m) == ["user", "bot"]
+          and db["threads"][t2]["unread"] is True and len(db["threads"][t2]["turns"]) == 1
+          and db["threads"][t2]["turns"][1]["lines"][1] == "둘째 대화 답", str(db["threads"][t2]))
+    check("threads: 패널은 펼친 상태라 접기 토글의 점은 숨김(항목 점으로 표시), 가림막 없음", u.thrDot._shown is False and u.thr._shown is True
+          and u.memShield is None or u.memShield._shown is False)
+    check("threads: 대화 목록 패널은 항상 표시(controls 층 DIALOG)", u.thr._shown is True and U(u.thr.GetFrameStrata(u.thr)) == "DIALOG")
+    rows = {U(u.thrRows[i].tid): u.thrRows[i] for i in range(1, len(u.thrRows) + 1) if u.thrRows[i].tid is not None}
+    check("threads: 목록 항목(제목, 시각, 읽지 않음 점) 최근 사용 순(방금 연 t1 이 맨 앞)", list(rows)[:2] == [t1, t2] and rows[t2].dot._shown is True
+          and text(rows[t2].title) == "둘째 대화 질문" and text(rows[t2].when) == "방금", str(list(rows)))
+    check("threads: 층 표 일치(대화 목록 포함)", not z_table_errors(m), str(z_table_errors(m)[:3]))
+    rows[t2].frame._scripts.OnClick(rows[t2].frame)
+    db = db_of(m)
+    check("threads: 목록에서 선택 -> 전환, 읽지 않음 해제, 복원 말풍선 2개, 패널은 그대로 열려 있음", U(A(m).activeTid) == t2 and db["threads"][t2]["unread"] is False
+          and chat_roles(m) == ["user", "bot"] and len(u.layout) == 2 and u.thr._shown is True and u.thrDot._shown is False)
+    # 이름 바꾸기 (더블클릭/오른쪽 클릭)
+    rows = {U(u.thrRows[i].tid): u.thrRows[i] for i in range(1, len(u.thrRows) + 1) if u.thrRows[i].tid is not None}
+    rows[t1].frame._scripts.OnDoubleClick(rows[t1].frame)
+    check("threads: 더블클릭 -> 이름 입력(현재 제목)", u.thrEdit._shown is True and U(u.thrEdit._text) == "첫 질문 내용")
+    u.thrEdit.SetText(u.thrEdit, L("사냥 계획|파이프 " + "가" * 40))
+    u.thrEdit._scripts.OnEnterPressed(u.thrEdit)
+    rf = thread_frames(m, "ren")
+    db = db_of(m)
+    check("threads: 이름 바꾸기 -> THREAD op=ren title(24자, | 제거)", rf and rf[-1]["tid"] == t1 and rf[-1]["title"] == db["threads"][t1]["title"]
+          and len(db["threads"][t1]["title"]) == 24 and "|" not in db["threads"][t1]["title"] and u.thrEdit._shown is False, str(rf))
+    # 삭제 (확인 한 번)
+    rows = {U(u.thrRows[i].tid): u.thrRows[i] for i in range(1, len(u.thrRows) + 1) if u.thrRows[i].tid is not None}
+    rows[t1]["del"].Click(rows[t1]["del"])
+    check("threads: 삭제 첫 클릭은 '확인' 표시만", not thread_frames(m, "del") and t1 in db_of(m)["threads"]
+          and U(rows[t1]["del"]._text or rows[t1]["del"].waLabel._text) == "확인")
+    rows[t1]["del"].Click(rows[t1]["del"])
+    db = db_of(m)
+    check("threads: 두 번째 클릭 -> THREAD op=del, 삭제, 현재 대화 유지", thread_frames(m, "del")[-1]["tid"] == t1 and t1 not in db["threads"]
+          and U(A(m).activeTid) == t2 and len(db["order"]) == 1)
+    # 대화 지우기(현재 대화만) + 툴팁
+    u.clear._scripts.OnEnter(u.clear)
+    check("threads: 대화 지우기 툴팁 '현재 대화만'", "현재 대화만" in U(m.g.GameTooltip._text))
+    common("threads", m)
+
+
+def thr_rows(m):
+    u = A(m).ui
+    return [u.thrRows[i] for i in range(1, len(u.thrRows) + 1) if u.thrRows[i].frame._shown]
+
+
+def sc_thread_panel():
+    print("[thread_panel] 좌측 세로 대화 패널: 10개 표시, 클릭 전환, 이름 바꾸기, 삭제 확인, 새 채팅 빈 대화 규칙, 접기 저장, 폭 재계산")
+    be = Backend(default={"delay": 0.5})
+    m = new_mock("thread_panel", be)
+    boot(m)
+    m.slash("")
+    u = A(m).ui
+    PW, GAP, PAD_ = A(m).THR_PW, A(m).THR_GAP, 12
+    t0 = U(A(m).activeTid)
+    A(m).Ask("ask", L("첫 대화 질문"))
+    wait_idle(m)
+    ids = [t0] + [U(A(m).ThreadCreate(L(f"대화 {i}"), True)) for i in range(1, 10)]
+    db = db_of(m)
+    check("panel: 스레드 10개(최근 사용 순 상한)", len(db["threads"]) == 10 and len(db["order"]) == 10)
+    rows = thr_rows(m)
+    check("panel: 10개 항목이 모두 표시(스크롤 없음), 안내 '최근 사용 순 10/10'", len(rows) == 10 and text(u.thrHint) == "최근 사용 순 10/10", text(u.thrHint))
+    check("panel: 최근 사용 순(새로 만든 대화가 앞, t0 가 맨 끝), 활성(t0) 항목만 강조 배경", text(rows[0].title) == "대화 9" and text(rows[-1].title) == "첫 대화 질문"
+          and text(rows[0].when) == "방금" and rows[-1].frame._bdcolor[4] > 0.5 and rows[0].frame._bdcolor[4] == 0)
+    # 배치: 패널은 대화 영역 왼쪽, 대화 영역은 오른쪽으로 폭을 줄임, 입력 줄 앵커는 그대로
+    W, H = u.w, u.h
+    sp = u.scroll._point
+    check("panel: 패널 TOPLEFT(12, 머리 아래) 폭 160, 대화 영역은 그 오른쪽(x=12+160+6)으로 폭 감소",
+          u.thr._shown is True and u.thr._w == PW and u.thr._point[4] == PAD_ and sp[4] == PAD_ + PW + GAP
+          and abs(u.chatW - (W - PAD_ - (PAD_ + PW + GAP))) < 0.5, f"{sp[4]} {u.chatW}")
+    check("panel: 패널 높이 = 대화 영역 높이", abs(u.thr._h - u.chatH) < 0.5)
+    layout_check("panel(펼침)", m)
+    check("panel: 입력 줄/칩/슬롯 앵커 불변(창 아래 기준 고정 좌표)", rect_of(m, u.input, H)[0] == PAD_ + 8 and rect_of(m, u.slots, H)[0] == PAD_ and rect_of(m, u.chips.hunt, H)[0] == PAD_)
+    check("panel: 층 표 일치(패널과 항목 포함)", not z_table_errors(m), str(z_table_errors(m)[:3]))
+    check("panel: 패널(controls 층)이 대화 스크롤 위, 접기 토글(header 층)이 패널 위",
+          zkey(m, u.thr) > zkey(m, u.scroll) and zkey(m, u.thrToggle) > zkey(m, u.thr))
+    # 클릭 전환
+    mid = rows[4]
+    mid_tid = U(mid.tid)
+    mid.frame._scripts.OnClick(mid.frame, L("LeftButton"))
+    check("panel: 항목 클릭 -> 전환(맨 앞으로), 패널 그대로", U(A(m).activeTid) == mid_tid and u.thr._shown is True
+          and text(thr_rows(m)[0].title) == db_of(m)["threads"][mid_tid]["title"])
+    # 오른쪽 클릭 = 이름 바꾸기 (입력이 그 항목 위에)
+    r0 = thr_rows(m)[1]
+    r0_tid = U(r0.tid)
+    r0.frame._scripts.OnClick(r0.frame, L("RightButton"))
+    check("panel: 오른쪽 클릭 -> 이름 입력(현재 제목), 전환은 안 함", u.thrEdit._shown is True
+          and U(u.thrEdit._text) == db_of(m)["threads"][r0_tid]["title"] and U(A(m).activeTid) == mid_tid)
+    u.thrEdit.SetText(u.thrEdit, L("새 이름"))
+    u.thrEdit._scripts.OnEnterPressed(u.thrEdit)
+    check("panel: 저장 -> THREAD ren, 입력 숨김, 제목 반영", thread_frames(m, "ren")[-1]["tid"] == r0_tid and u.thrEdit._shown is False
+          and db_of(m)["threads"][r0_tid]["title"] == "새 이름" and text(thr_rows(m)[1].title) == "새 이름")
+    r1 = thr_rows(m)[2]
+    r1.frame._scripts.OnDoubleClick(r1.frame)
+    shown_dbl = u.thrEdit._shown is True
+    u.thrEdit._scripts.OnEscapePressed(u.thrEdit)
+    check("panel: 더블클릭도 이름 입력, Esc 로 취소", shown_dbl and u.thrEdit._shown is False)
+    # 삭제: 확인 한 번
+    nd = len(thread_frames(m, "del"))
+    r2 = thr_rows(m)[3]
+    r2_tid = U(r2.tid)
+    r2["del"].Click(r2["del"])
+    check("panel: 삭제 첫 클릭은 '확인' 표시만", len(thread_frames(m, "del")) == nd and r2_tid in db_of(m)["threads"]
+          and U(r2["del"]._text or r2["del"].waLabel._text) == "확인")
+    r2["del"].Click(r2["del"])
+    check("panel: 두 번째 클릭 -> THREAD del, 9개로, 안내 9/10", thread_frames(m, "del")[-1]["tid"] == r2_tid and r2_tid not in db_of(m)["threads"]
+          and len(thr_rows(m)) == 9 and text(u.thrHint) == "최근 사용 순 9/10")
+    # 새 채팅: 빈 대화면 그대로 + 알림
+    A(m).SwitchThread(L(t0))
+    A(m).NewChat()
+    check("panel: 새 채팅 -> 빈 대화가 생김(10개)", len(db_of(m)["threads"]) == 10 and len(A(m).chat) == 0)
+    n_new = len(thread_frames(m, "new"))
+    u.thrNew.Click(u.thrNew)
+    check("panel: 빈 대화에서 패널의 새 채팅은 '새 채팅입니다' 알림만(쌓지 않음)", len(thread_frames(m, "new")) == n_new
+          and "새 채팅입니다" in ui(m, "notice") and len(db_of(m)["threads"]) == 10)
+    # 질의 중 말풍선(진행)이 새 폭 안
+    be.default = {"delay": 6.0, "lines": ["긴 답 " + "가나다라마바사 " * 30]}
+    A(m).Ask("ask", L("폭 확인 질문 " + "나" * 60))
+    m.advance(1.5)
+    lay = [u.layout[i] for i in range(1, len(u.layout) + 1)]
+    check("panel: 진행 말풍선이 줄인 대화 폭 안", U(lay[-1].role) == "pending" and all(it.x + it.w <= u.chatW - A(m).SB_RESERVE + 0.5 for it in lay))
+    wait_idle(m)
+    # 접기
+    chat_w_open = u.chatW
+    u.thrToggle.Click(u.thrToggle)
+    sp = u.scroll._point
+    db = db_of(m)
+    check("panel: 접기 -> 패널 숨김, 대화 영역이 전체 폭(x=12, 폭 W-24), 토글 ▶, 저장", u.thr._shown is False and sp[4] == PAD_
+          and abs(u.chatW - (u.w - 2 * PAD_)) < 0.5 and u.chatW > chat_w_open and text(u.thrToggle) == "▶" and db["thrCollapsed"] is True,
+          f"{u.chatW} {text(u.thrToggle)}")
+    lay = [u.layout[i] for i in range(1, len(u.layout) + 1)]
+    check("panel: 접힌 폭에서 말풍선이 대화 폭 안, 최대 폭 78%", all(it.x + it.w <= u.chatW - A(m).SB_RESERVE + 0.5 for it in lay)
+          and all(it.w <= (u.chatW - A(m).SB_RESERVE - 26 - 16) * 0.78 + 1 for it in lay))
+    layout_check("panel(접힘)", m)
+    # 접힘 상태 복원 (SavedVariables 유지 후 다시 시작)
+    sv = sv_source(m)
+    m2 = new_mock("thread_panel", Backend(), keep_work=True, slots=False)
+    m2.boot(sv)
+    m2.advance(2.5)
+    m2.slash("")
+    u2 = A(m2).ui
+    check("panel: 접힘 상태가 다시 시작해도 유지(패널 숨김, 대화 영역 전체 폭, 토글 ▶)", u2.thr._shown is False
+          and abs(u2.chatW - (u2.w - 2 * PAD_)) < 0.5 and text(u2.thrToggle) == "▶" and db_of(m2)["thrCollapsed"] is True)
+    u2.thrToggle.Click(u2.thrToggle)
+    check("panel: 다시 펼치면 패널 표시, 폭 복귀, 저장 false, 10개 표시", u2.thr._shown is True and abs(u2.chatW - chat_w_open) < 0.5
+          and db_of(m2)["thrCollapsed"] is False and text(u2.thrToggle) == "◀" and len(thr_rows(m2)) == 10)
+    # 최소 크기: 항목이 다 안 들어가면 휠로 넘김
+    u2.frame.SetSize(u2.frame, 640, 520)
+    A(m2).OnResized()
+    n_vis = len(thr_rows(m2))
+    check("panel: 최소 창(640x520)은 항목 일부만 보이고 안내에 '휠'", 0 < n_vis < 10 and "휠" in text(u2.thrHint) and u2.thr._h <= u2.h,
+          f"{n_vis} {text(u2.thrHint)}")
+    first = text(thr_rows(m2)[0].title)
+    u2.thr._scripts.OnMouseWheel(u2.thr, -1)
+    check("panel: 휠로 넘기면 항목이 바뀜", text(thr_rows(m2)[0].title) != first)
+    layout_check("panel(최소)", m2)
+    check("panel: 층 표 일치(접기/펼치기/크기 변경 뒤)", not z_table_errors(m2), str(z_table_errors(m2)[:3]))
+    u2.memBtn.Click(u2.memBtn)
+    check("panel: 기억 패널을 열면 가림막이 대화 패널 위", zkey(m2, m2.g.WowfAskMemoryShield) > zkey(m2, u2.thr))
+    common("thread_panel", m)
+    common("thread_panel2", m2)
+
+
+def all_frames_under(f):
+    out, stack = [], [f]
+    while stack:
+        x = stack.pop()
+        out.append(x)
+        stack.extend(lua_list(x._children))
+    return out
+
+
+def body_frames(m, u):
+    """제목 줄(과 그 하위)을 뺀 창 아래 모든 프레임. lupa 래퍼는 같은 프레임이어도 == 가 거짓이라 Lua rawequal 로 비교한다."""
+    req = m.lua.eval("function(a, b) return rawequal(a, b) end")
+    bar = all_frames_under(u.titleBar)
+    return [f for f in all_frames_under(u.frame) if not any(req(f, b) for b in bar)]
+
+
+def sc_ghost():
+    print("[ghost] 고스트 모드: 반투명 + 마우스 통과, 해제 수단(/wfa ghost, 실행 아이콘), 알파 클램프, 재시작 시 해제, 포커스, 전투 중")
+    be = Backend(default={"delay": 0.5})
+    m = new_mock("ghost", be)
+    boot(m)
+    m.slash("")
+    u = A(m).ui
+    A(m).Ask("ask", L("고스트 전 질문"))
+    wait_idle(m)
+    mf = lua_list(m.mock.frames)
+    before = [(bool(f._mouse), bool(f._wheel), bool(f._hyper)) for f in mf]
+    check("ghost: 제목 줄에 '고스트' 버튼, 기본 알파 0.45(최소 0.2~최대 0.8)", u.ghostBtn is not None and text(u.ghostBtn) == "고스트"
+          and (A(m).GHOST_ALPHA_DEFAULT, A(m).GHOST_ALPHA_MIN, A(m).GHOST_ALPHA_MAX) == (0.45, 0.2, 0.8) and A(m).GhostAlpha() == 0.45)
+    u.input.SetFocus(u.input)
+    u.ghostBtn.Click(u.ghostBtn)
+    frs = all_frames_under(u.frame)
+    body = body_frames(m, u)
+    check("ghost: ON -> 본문 프레임 마우스/휠/링크 꺼짐, 본문 알파 0.45, 창 루트 알파 1", A(m).ui.ghost is True
+          and not any(f._mouse or f._wheel or f._hyper for f in body) and u.scroll._alpha == 0.45 and u.thr._alpha == 0.45
+          and u.input._alpha == 0.45 and (u.frame._alpha or 1) == 1 and u.frame._shown is True, str([1 for f in body if f._mouse]))
+    bar_all = all_frames_under(u.titleBar)
+    check("ghost: 제목 줄은 원래대로(알파 1, 마우스 켜짐), 닫기 X/기억/대화 지우기/고스트 버튼도 마우스 켜짐",
+          (u.titleBar._alpha or 1) == 1 and u.titleBar._mouse is True and all(b._mouse is not False for b in (u.closeX, u.memBtn, u.clear, u.ghostBtn, u.thrToggle))
+          and all((b._alpha or 1) == 1 for b in bar_all))
+    check("ghost: 제목 줄 드래그 유지(루트 마우스는 꺼져도 제목 줄이 창을 움직임)", u.frame._mouse is False and u.titleBar._scripts.OnDragStart is not None)
+    u.titleBar._scripts.OnDragStart(u.titleBar)
+    moved = u.frame._moving is True
+    u.titleBar._scripts.OnDragStop(u.titleBar)
+    check("ghost: 제목 줄 드래그 -> StartMoving/StopMovingOrSizing", moved and u.frame._moving is False)
+    check("ghost: 루트 배경 알파가 낮아짐(제목 줄 배경은 불투명)", u.frame._bdcolor[4] < 0.5 and u.titleBar._bdcolor[4] == 1)
+    check("ghost: 고스트 중 라벨 '고스트 해제', 기억/대화 지우기는 동작 안 함", text(u.ghostBtn) == "고스트 해제")
+    n_clear = len(frames(m, "RESET"))
+    u.clear.Click(u.clear)
+    A(m).ToggleMemory()
+    check("ghost: 고스트 중 대화 지우기 버튼/기억 패널 무동작", len(frames(m, "RESET")) == n_clear and (u.mem is None or u.mem._shown is not True))
+    check("ghost: 입력줄 포커스 해제", u.input._focus is False or u.input._focus is None)
+    check("ghost: 안내 한 줄이 채팅창에 출력됨", any("고스트 모드: /wfa ghost 로 해제" in x for x in m.chat), str(m.chat[-2:]))
+    check("ghost: 상태 줄 알림", "고스트 모드: /wfa ghost 로 해제" in ui(m, "notice"))
+    check("ghost: 켠 상태는 저장하지 않음(알파만)", "ghost" not in db_of(m) and "ghostOn" not in db_of(m))
+    # 새 답이 와도 갱신/자동 스크롤, 새 프레임도 마우스 꺼짐
+    be.default = {"delay": 0.5, "lines": ["고스트 중 답"], "refs": [{"k": "s", "id": 116, "n": "Frostbolt"}]}
+    A(m).Ask("ask", L("고스트 중 질문"))
+    wait_idle(m)
+    frs = body_frames(m, u)
+    check("ghost: 고스트 중 새 답/새 말풍선·칩도 갱신되고 마우스는 꺼짐, 맨 아래 유지", len(A(m).chat) == 4 and A(m).AtBottom()
+          and not any(f._mouse or f._wheel or f._hyper for f in frs))
+    check("ghost: 층 표 일치", not z_table_errors(m), str(z_table_errors(m)[:3]))
+    # 해제: 제목 줄 버튼('고스트 해제'), 다시 켜고 슬래시로도 해제
+    u.ghostBtn.Click(u.ghostBtn)
+    check("ghost: 제목 줄 '고스트 해제' 버튼으로 해제 -> 라벨 '고스트' 복귀, 본문 알파 1, 마우스 복원", A(m).ui.ghost is False and text(u.ghostBtn) == "고스트"
+          and u.scroll._alpha == 1 and u.input._alpha == 1 and u.frame._mouse is True and u.frame._bdcolor[4] == 1)
+    u.ghostBtn.Click(u.ghostBtn)
+    m.slash("ghost")
+    frs = all_frames_under(u.frame)
+    mf2 = lua_list(m.mock.frames)
+    ok_restore = all((bool(f._mouse), bool(f._wheel), bool(f._hyper)) == before[i] for i, f in enumerate(mf2[:len(before)]))
+    check("ghost: /wfa ghost 토글 해제 -> 알파 1, 마우스 원복, 창 열림 유지", A(m).ui.ghost is False and u.scroll._alpha == 1 and ok_restore
+          and u.frame._shown is True and u.frame._mouse is True, str((A(m).ui.ghost, u.scroll._alpha, ok_restore)))
+    check("ghost: 해제 후 새로 생긴 말풍선 링크는 켜져 있음", all(b.frame._hyper for b in [A(m).ui.bubbles[A(m).chat[i].id] for i in range(1, len(A(m).chat) + 1)]
+                                                    if U(b.role) == "bot"))
+    # 인자: 알파 설정 + 켜기, 범위 클램프
+    m.slash("ghost 0.3")
+    check("ghost: /wfa ghost 0.3 -> 켜짐 + 알파 0.3 저장", A(m).ui.ghost is True and abs(u.scroll._alpha - 0.3) < 1e-6 and abs(db_of(m)["ghostAlpha"] - 0.3) < 1e-6)
+    m.slash("ghost 0.05")
+    check("ghost: 0.05 -> 0.2 로 클램프", abs(u.scroll._alpha - 0.2) < 1e-6 and abs(db_of(m)["ghostAlpha"] - 0.2) < 1e-6)
+    m.slash("ghost 5")
+    check("ghost: 5 는 5% 로 보아 0.2, 95 는 0.8 로 클램프", abs(u.scroll._alpha - 0.2) < 1e-6)
+    m.slash("ghost 95")
+    check("ghost: 95 -> 0.8", abs(u.scroll._alpha - 0.8) < 1e-6)
+    check("ghost: 이미 켜진 중 알파 인자는 켠 채 값만 변경", A(m).ui.ghost is True)
+    m.slash("ghost off")
+    check("ghost: ghost off -> 해제", A(m).ui.ghost is False and u.scroll._alpha == 1)
+    m.slash("ghost on")
+    check("ghost: ghost on -> 켜짐(저장된 알파 0.8)", A(m).ui.ghost is True and abs(u.scroll._alpha - 0.8) < 1e-6)
+    m.slash("ghost 잘못")
+    check("ghost: 잘못된 인자는 상태 유지(사용법 출력)", A(m).ui.ghost is True)
+    # 실행 아이콘: 왼쪽 클릭 = 고스트 해제(창 닫지 않음), 오른쪽 클릭 = 토글
+    ln = A(m).ui.launcher
+    ln._scripts.OnClick(ln, L("LeftButton"))
+    check("ghost: 고스트 중 실행 아이콘 왼쪽 클릭 -> 고스트 해제, 창은 그대로 열림", A(m).ui.ghost is False and u.frame._shown is True)
+    ln._scripts.OnClick(ln, L("RightButton"))
+    check("ghost: 실행 아이콘 오른쪽 클릭 -> 고스트 켜기", A(m).ui.ghost is True)
+    # 전투 중에도 켜고 끌 수 있음
+    m.mock.combat = True
+    A(m).SetGhost(False)
+    A(m).SetGhost(True)
+    check("ghost: 전투 중에도 토글 동작", A(m).ui.ghost is True and not u.frame._mouse)
+    A(m).SetGhost(False)
+    m.mock.combat = False
+    # 닫으면(ESC 등) 고스트 해제
+    A(m).SetGhost(True)
+    u.frame.Hide(u.frame)
+    check("ghost: 창을 닫으면 고스트 해제 + 알파 복원(숨김과 구분)", A(m).ui.ghost is False and u.scroll._alpha == 1 and u.frame._mouse is True)
+    # 닫힌 상태에서 켜면 창을 연 채로 고스트
+    m.slash("ghost")
+    check("ghost: 닫힌 창에서 /wfa ghost -> 창을 열고 고스트", A(m).ui.ghost is True and u.frame._shown is True)
+    common("ghost", m)
+    # 재시작: 알파만 유지, 고스트는 해제 상태로 시작
+    sv = sv_source(m)
+    m2 = new_mock("ghost", Backend(), keep_work=True, slots=False)
+    m2.boot(sv)
+    m2.advance(2.5)
+    m2.slash("")
+    u2 = A(m2).ui
+    check("ghost: 다시 시작하면 고스트 해제 상태(마우스 켜짐, 알파 1), 알파 설정만 유지", not u2.ghost and u2.frame._alpha in (None, 1) and u2.frame._mouse is True
+          and abs(db_of(m2)["ghostAlpha"] - 0.8) < 1e-6 and A(m2).GhostAlpha() == 0.8)
+    common("ghost2", m2)
+
+
+def sc_threads_limits():
+    print("[threads_limits] 10턴 정리, 20개 상한, 턴 저장 상한(3KB/refs 8), 이전 형식 이전, 대화 구분 전송 끔, 스크롤 위치, 전체 지우기, 브랜딩")
+    be = Backend(default={"delay": 0.5})
+    m = new_mock("threads_ten", be)
+    boot(m)
+    m.slash("")
+    for i in range(11):
+        A(m).Ask("ask", L(f"질문 {i}"))
+        wait_idle(m)
+    db = db_of(m)
+    tid = U(A(m).activeTid)
+    th = db["threads"][tid]
+    qs = [th["turns"][k]["q"] for k in sorted(th["turns"])]
+    check("ten: 11번째 질문 -> 가장 오래된 턴 삭제(저장 10턴, 화면 20개)", len(qs) == 10 and qs[0] == "질문 1" and qs[-1] == "질문 10"
+          and len(A(m).chat) == 20 and len(A(m).ui.layout) == 20, str(qs))
+    check("ten: tn 은 스레드 안 누적 번호(11)", frames(m, "Q")[-1]["fields"].get("tn") == "11")
+    # 스크롤 위치: 위로 올려 둔 대화로 돌아오면 그 위치
+    A(m).ScrollTo(0)
+    A(m).NewChat()
+    A(m).SwitchThread(L(tid))
+    check("ten: 대화별 스크롤 위치 유지(맨 위 -> 돌아와도 맨 위)", A(m).ui.scrollPos == 0 and A(m).ui.maxScroll > 0)
+    # LRU 10개 (24.2 정정): 질문하거나 열면 맨 앞, 11개째 생성 시 가장 오래 사용하지 않은 것 삭제(활성·진행 중 제외)
+    check("lru: 상수 THREAD_MAX=10, 화면 표시 턴 THREAD_TURNS_SHOWN=10, 모델 전송 상한 HIST_SEND_MAX=4",
+          (A(m).THREAD_MAX, A(m).THREAD_TURNS_SHOWN, A(m).HIST_SEND_MAX) == (10, 10, 4))
+    for other in [k for k in db_of(m)["threads"] if k != tid]:   # 스크롤 시험에서 만든 빈 대화 정리
+        A(m).ThreadDelete(L(other))
+    nd0 = len(thread_frames(m, "del"))
+    c = [U(A(m).ThreadCreate(L(f"대화 {i}"), True)) for i in range(9)]
+    db = db_of(m)
+    check("lru: 10개까지는 삭제 없음, 활성 대화가 가장 오래 사용한 자리(맨 끝)", len(db["threads"]) == 10 and len(thread_frames(m, "del")) == nd0
+          and [db["order"][k] for k in sorted(db["order"])][-1] == tid)
+    c.append(U(A(m).ThreadCreate(L("대화 9"), True)))
+    db = db_of(m)
+    check("lru: 11개째 -> 활성 대화(맨 끝)는 보호, 그다음 오래된 대화 삭제 + THREAD del + 알림 한 줄",
+          len(db["threads"]) == 10 and tid in db["threads"] and c[0] not in db["threads"]
+          and thread_frames(m, "del")[-1]["tid"] == c[0] and "가장 오래 사용하지 않은 대화를 지웠습니다: 대화 0" in ui(m, "notice"), ui(m, "notice"))
+    A(m).SwitchThread(L(c[1]))   # 열기만 해도 우선순위 상승
+    db = db_of(m)
+    check("lru: 열면 목록 맨 앞으로", db["order"][1] == c[1])
+    A(m).ThreadCreate(L("대화 10"), True)
+    A(m).ThreadCreate(L("대화 11"), True)
+    db = db_of(m)
+    dels = [f["tid"] for f in thread_frames(m, "del")]
+    check("lru: 연 대화(c1)는 남고 그다음 오래된 것(이전 활성 tid, c2) 순서로 삭제", len(db["threads"]) == 10 and c[1] in db["threads"]
+          and tid not in db["threads"] and c[2] not in db["threads"] and dels[-2:] == [tid, c[2]], str(dels))
+    check("lru: 목록 안내 '최근 사용 순 10/10', 첫 항목은 방금 만든 대화", text(A(m).ui.thrHint).startswith("최근 사용 순 10/10")
+          and text(A(m).ui.thrRows[1].title) == "대화 11", text(A(m).ui.thrHint))
+    common("threads_ten", m)
+
+    big = ["가" * 700, "나" * 700, "다" * 700]   # 2100바이트 x 3 = 6300 > 3KB
+    refs = [{"k": "s", "id": 100 + i, "n": f"S{i}"} for i in range(12)]
+    m = new_mock("threads_cap", Backend(default={"delay": 0.5, "lines": big, "refs": refs}))
+    boot(m)
+    A(m).Ask("ask", L("긴 답"))
+    wait_idle(m)
+    db = db_of(m)
+    t = db["threads"][U(A(m).activeTid)]["turns"][1]
+    total = sum(len(x.encode()) for x in t["lines"].values())
+    check("cap: 턴 답 줄 합 <= 3KB(잘라서 저장, 끝 '…', cut 표시), refs <= 8", total <= 3072 + 3 and t["cut"] is True
+          and list(t["lines"].values())[-1].endswith("…") and len(t["refs"]) == 8, f"{total} {len(t['refs'])}")
+    check("cap: 화면의 답은 그대로(자르기는 저장분만)", len(A(m).chat[2].lines) == 3)
+    common("threads_cap", m)
+
+    m = new_mock("threads_migrate", Backend())
+    m.lua.execute(L('WowfAskDB = { includeMeta = false, chat = { { r = "u", t = "옛 질문" }, { r = "b", lines = { "옛 답 {s:116}" }, '
+                    'refs = { { k = "s", id = 116, n = "Frostbolt" } } }, { r = "e", t = "오류" }, { r = "u", t = "옛 질문2" } } }'))
+    boot(m)
+    m.slash("")
+    db = db_of(m)
+    tid = U(A(m).activeTid)
+    th = db["threads"][tid]
+    check("migrate: 이전 chat -> 스레드 '이전 대화' 하나(턴 2), 원본 chat 유지, 설정 유지", len(db["threads"]) == 1 and th["title"] == "이전 대화"
+          and [th["turns"][k]["q"] for k in sorted(th["turns"])] == ["옛 질문", "옛 질문2"] and len(db["chat"]) == 4
+          and db["includeMeta"] is False and db["global"]["migratedChat"] is True, str(th))
+    check("migrate: 복원 말풍선(질문/답/질문) + 답 링크(refs 있음)", chat_roles(m) == ["user", "bot", "user"] and len(A(m).ui.layout) == 3
+          and "|Hwfa:s:116|h" in text(A(m).ui.bubbles[A(m).chat[2].id].body), f"{chat_roles(m)} {len(A(m).ui.layout)}")
+    check("migrate: 이전 때 THREAD 프레임 없음", not thread_frames(m))
+    sv = sv_source(m)
+    m2 = new_mock("threads_migrate", Backend(), keep_work=True, slots=False)
+    m2.boot(sv)
+    m2.advance(2.5)
+    check("migrate: 다시 실행해도 중복 이전 없음", len(db_of(m2)["threads"]) == 1 and U(A(m2).activeTid) == tid)
+    common("threads_migrate", m2)
+
+    m = new_mock("threads_notid", Backend(default={"delay": 0.5}))
+    boot(m)
+    m.slash("")
+    m.lua.execute(L("WowfAskDB.global.sendTid = false"))
+    A(m).Ask("ask", L("구분 없이"))
+    wait_idle(m)
+    q = frames(m, "Q")[-1]["fields"]
+    A(m).ui.info.Click(A(m).ui.info)
+    A(m).ui.thrNew.Click(A(m).ui.thrNew)
+    A(m).ResetChat()
+    check("notid: 대화 구분 전송 끔 -> Q 에 tid/tn 없음, THREAD 없음, 미리보기 '대화 구분' 없음, RESET 은 빈 payload",
+          "tid" not in q and "tn" not in q and not thread_frames(m) and "대화 구분" not in ui(m, "preview")
+          and frames(m, "RESET")[-1]["payload"] == "", str(q))
+    m.lua.execute(L("WowfAskDB.includeMeta = false"))
+    A(m).ChatClearAll()
+    db = db_of(m)
+    check("clearall: 모든 대화 지움 -> 새 스레드 1개, 설정(includeMeta, global)과 chars 유지", len(db["threads"]) == 1 and db["includeMeta"] is False
+          and db["global"]["sendTid"] is False and "chars" in db and len(A(m).chat) == 0)
+    common("threads_notid", m)
+
+    # 브랜딩: UI/TOC/README 에 '포에버 도우미' 없음, TOC Title 와스크, /wask /wfa 유지
+    hits = []
+    for fn in os.listdir(ADDON):
+        if fn.endswith((".lua", ".toc", ".md")):
+            with open(os.path.join(ADDON, fn), encoding="utf-8") as f:
+                if "포에버 도우미" in f.read():
+                    hits.append(fn)
+    with open(os.path.join(ADDON, "WowfAsk.toc"), encoding="utf-8") as f:
+        toc = f.read()
+    check("brand: '포에버 도우미' 문구 없음(lua/toc/README)", not hits, str(hits))
+    check("brand: TOC Title/Notes 와스크, SavedVariables WowfAskDB 유지", "## Title: 와스크" in toc and "## Notes: 와스크" in toc
+          and "## SavedVariables: WowfAskDB" in toc)
+    check("brand: 슬래시 /wask, /wfa 유지 + /와스크", U(m.g.SLASH_WOWFASK2) == "/wask" and U(m.g.SLASH_WOWFASK3) == "/wfa"
+          and U(m.g.SLASH_WOWFASK4) == "/와스크")
+    m.chat.clear()
+    m.slash("help")
+    check("brand: 슬래시 안내/출력 접두 '와스크'", any("와스크" in ln for ln in m.chat), str(m.chat[-1:]))
+
+
+# ---------------------------------------------------------------------------- v11.0 활동 기반 타임아웃 (25절)
+def pend_msg(m):
+    for i in range(1, len(A(m).chat) + 1):
+        if A(m).chat[i].role == "pending":
+            return A(m).chat[i]
+    return None
+
+
+def sc_activity():
+    print("[activity] v11.0: 하트비트가 오면 60초 넘어도 계속, 무활동 25초 오류, 300초 상한, 경과/stall/salvaged 라벨, 취소, 스레드 귀속")
+    m = multi_mock("act_long", [
+        {"at": 3, "status": "part", "progress": {"n": 1, "label": "wowdb 조회"}},
+        {"at": 95, "status": "ok", "tier": "deep", "lines": ["긴 작업 끝"]},
+    ], hb={"every": 3.0})
+    tq = m.now_s - m.t0
+    A(m).Ask("ask", L("오래 걸리는 질문"))
+    m.run_until(lambda mm: mm.now_s - mm.t0 - tq >= 63.2, 80)
+    p = pend_msg(m)
+    b1 = text(A(m).ui.bubbles[p.id].body)
+    m.advance(1.0)
+    b2 = text(A(m).ui.bubbles[p.id].body)
+    s1 = re.search(r"(\d+)초", b1)
+    s2 = re.search(r"(\d+)초", b2)
+    check("act_long: 8초 폴링 구간에도 진행 말풍선 경과 초 1초 단위 갱신", s1 and s2 and int(s2.group(1)) == int(s1.group(1)) + 1, f"{b1} | {b2}")
+    check("act_long: 상태 줄 '조회 중 N초 · 단계 라벨'", re.match(r"조회 중 6\d초 · wowdb 조회", U(S(m).statusText)) is not None, U(S(m).statusText))
+    wait_idle(m, 200)
+    lt = load_times(m, tq)
+    bm = bot_msgs(m)
+    check("act_long: 60초 넘어도 하트비트로 타임아웃 없음, 95초 답 -> 102초 폴에서 완료, GIVEUP 없음",
+          not frames(m, "GIVEUP") and len(bm) == 1 and U(bm[0].lines[1]) == "긴 작업 끝" and U(S(m).statusText) == "완료"
+          and lt[-1] == 102.0, str(lt[-4:]))
+    check("act_long: 폴링 시각 2, 6 ... 58, 62, 70 ... 102", lt == [2.0 + 4 * i for i in range(16)] + [70.0 + 8 * i for i in range(5)], str(lt))
+    common("act_long", m)
+
+    m = multi_mock("act_idle", [{"at": 1, "status": "part", "progress": {"n": 1, "label": "위키 확인"}}],
+                   hb={"every": 3.0, "until": 20.0})
+    tq = m.now_s - m.t0
+    A(m).Ask("ask", L("서비스가 죽는 질문"))
+    m.run_until(lambda mm: mm.now_s - mm.t0 - tq >= 35.0, 40)
+    p = pend_msg(m)
+    body = text(A(m).ui.bubbles[p.id].body)
+    check("act_idle: 하트비트가 끊기면 말풍선 '백엔드 응답 대기…'(주황)", "|cffff8020백엔드 응답 대기…|r" in body, body)
+    wait_idle(m, 60)
+    g = frames(m, "GIVEUP")
+    lt = load_times(m, tq)
+    em = last_msg(m, ("error",))
+    check("act_idle: 마지막 활동(22초 폴) + 25초 -> 50초 폴에서 오류 + GIVEUP(idle)", len(g) == 1 and g[0]["fields"]["reason"] == "idle"
+          and lt[-1] == 50.0 and em is not None and U(em.text) == "백엔드 응답이 없습니다(서비스 확인 필요)", str(lt[-3:]))
+    common("act_idle", m)
+
+    m = multi_mock("act_abs", [{"at": 1, "status": "part", "progress": {"n": 1, "label": "계속 일함"}}],
+                   hb={"every": 3.0, "until": 400.0})
+    tq = m.now_s - m.t0
+    A(m).Ask("ask", L("끝나지 않는 질문"))
+    wait_idle(m, 330)
+    g = frames(m, "GIVEUP")
+    lt = load_times(m, tq)
+    check("act_abs: 하트비트가 계속 와도 절대 300초 -> GIVEUP(timeout), 시간 초과 오류, 폴 46회(윈도우 48 안)",
+          len(g) == 1 and g[0]["fields"]["reason"] == "timeout" and lt[-1] == 300.0 and len(lt) == 46
+          and U(last_msg(m, ("error",)).text) == "응답 시간이 초과되었습니다", f"{lt[-2:]} {len(lt)}")
+    common("act_abs", m)
+
+    m = new_mock("act_window", Backend(default={"parts": [{"at": 1, "status": "part", "progress": {"n": 1}}], "hb": {"every": 3.0, "until": 400.0}}),
+                 preloaded=[slot_name(n) for n in range(1, 231)])
+    boot(m)
+    m.slash("")
+    A(m).Ask("ask", L("풀 끝 질문"))
+    wait_idle(m, 200)
+    be_w = [h for h in m.tick_hooks if isinstance(h, Backend)][0]
+    check("act_window: 윈도우 48 이 256 에서 잘림(231..256), 풀 끝에서 소진 처리", be_w.written[-1] == (231, 256)
+          and U(S(m).status) == "exhausted" and S(m).nextSlot == 257, f"{be_w.written[-1]} {U(S(m).status)}")
+    common("act_window", m)
+
+    m = multi_mock("act_stall", [
+        {"at": 1, "status": "part", "progress": {"n": 1, "label": "wowdb 조회"}},
+        {"at": 30, "status": "ok", "salvaged": True, "conf": "mid", "lines": ["모은 자료로 정리한 답"]},
+    ], hb={"every": 3.0, "stall_from": 10.0})
+    A(m).Ask("ask", L("멈추는 질문"))
+    m.run_until(lambda mm: pend_msg(mm) is not None and "응답 대기 중" in U(S(mm).statusText), 20)
+    p = pend_msg(m)
+    body = text(A(m).ui.bubbles[p.id].body)
+    check("act_stall: stall -> 말풍선 주황 '응답 대기 중 (wowdb N초)' + 상태 줄", re.search(r"\|cffff8020응답 대기 중 \(wowdb \d+초\)\|r", body) is not None
+          and re.search(r"응답 대기 중 \(wowdb \d+초\)", U(S(m).statusText)) is not None, body)
+    wait_idle(m, 60)
+    bm = bot_msgs(m)
+    bb = A(m).ui.bubbles[bm[0].id]
+    db = db_of(m)
+    check("act_salvaged: salvaged=true -> 머리 '수집된 자료로 정리한 답'(주황 계열, 일부 확인된 사실만과 구분)", len(bm) == 1
+          and U(bm[0].label) == "수집된 자료로 정리한 답" and text(bb.label) == "수집된 자료로 정리한 답" and bm[0].partialFacts is None
+          and bm[0].salvaged is True)
+    check("act_salvaged: 대화 저장은 일반 답과 같음", [saved_chat(db)[k]["r"] for k in sorted(saved_chat(db))] == ["u", "b"])
+    common("act_stall", m)
+
+    m = multi_mock("act_cancel", [{"at": 1, "status": "part", "progress": {"n": 1}}], hb={"every": 3.0, "until": 400.0})
+    A(m).Ask("ask", L("취소할 질문"))
+    m.advance(70)
+    pb = last_bubble(m, ("pending",))
+    pb.link.Click(pb.link)
+    g = frames(m, "GIVEUP")
+    check("act_cancel: 60초 넘은 진행 중에도 취소 -> GIVEUP cancel", len(g) == 1 and g[0]["fields"]["reason"] == "cancel" and not S(m).busy)
+    common("act_cancel", m)
+
+    m = multi_mock("act_thread", [
+        {"at": 2, "status": "part", "progress": {"n": 1, "label": "조회"}},
+        {"at": 70, "status": "ok", "tier": "deep", "lines": ["첫 대화 답"]},
+    ], hb={"every": 3.0})
+    t1 = U(A(m).activeTid)
+    A(m).Ask("ask", L("첫 대화 긴 질문"))
+    m.advance(10)
+    A(m).NewChat()
+    t2 = U(A(m).activeTid)
+    wait_idle(m, 120)
+    db = db_of(m)
+    check("act_thread: 다른 대화로 옮겨도 시작한 대화의 타이머 유지(60초 넘어 완료, GIVEUP 없음), 결과는 t1 + 읽지 않음",
+          t1 != t2 and not frames(m, "GIVEUP") and U(S(m).statusText) == "완료" and db["threads"][t1]["unread"] is True
+          and db["threads"][t1]["turns"][1]["lines"][1] == "첫 대화 답" and len(A(m).chat) == 0)
+    common("act_thread", m)
+
+
+# ---------------------------------------------------------------------------- quest_pois 지도 순회
+POI_TREE = ("MOCK.waypoints = {} MOCK.wpForMap = {} "
+            "MOCK.mapType = { [947] = 1, [1414] = 2, [1415] = 2, [1411] = 3, [1412] = 3, [1413] = 3, [1433] = 3 } "
+            "MOCK.mapParent = { [1411] = 1414, [1412] = 1414, [1413] = 1414, [1414] = 947, [1415] = 947, [1433] = 1415 } "
+            "MOCK.mapChildren = { [947] = { 1414, 1415 }, [1414] = { 1411, 1412, 1413 }, [1415] = { 1433 } } "
+            "MOCK.questsOnMap = { [1412] = { { questID = 102, x = 0.2, y = 0.3 } }, "
+            "[1414] = { { questID = 102, x = 0.5, y = 0.5 }, { questID = 103, x = 0.4, y = 0.4 } }, "
+            "[1433] = { { questID = 104, x = 0.262, y = 0.1057 } } }")
+
+
+def poi_rows(m):
+    d = state_data(m, "quest_pois") or []
+    return [r[:4] + [r[5]] for r in d]
+
+
+def sc_poi_scan():
+    print("[poi_scan] quest_pois 지도 순회: 하위 지도 우선, 다른 대륙, 핀 없음 제외, 6ms 분할, 세션 캐시, 10분 쓰로틀, 전투 보류, 진단")
+    m = new_mock("poi_scan", Backend())
+    m.lua.execute(L(POI_TREE))
+    boot(m)
+    m.advance(15)
+    rows = poi_rows(m)
+    st = A(m).poiStats
+    check("poi_scan: 접속 후 전체 순회 -> 102 는 지역 1412(대륙 1414 보다 우선), 103 은 대륙 1414, 104 는 다른 대륙 지역 1433, src=poi",
+          rows == [["102", "1412", "20", "30", "poi"], ["103", "1414", "40", "40", "poi"], ["104", "1433", "26.2", "10.6", "poi"]], str(rows))
+    check("poi_scan: 순회 요약(전체, 3/3, 지도 7개)", st is not None and st.full is True and st.found == 3 and st.log == 3 and st.maps == 7,
+          str(m.to_py(st) if st is not None else None))
+    db_txt = json.dumps(db_of(m), ensure_ascii=False)
+    check("poi_scan: 캐시는 세션 전용(SV 에 저장 안 함)", "poiCache" not in db_txt and "rank" not in db_txt)
+    last_full = A(m).poiLastFull
+    # 현재 지도 밖(1412)에서 핀이 사라져도 지도 이동은 현재 사슬만 -> 캐시 유지
+    m.lua.execute(L("MOCK.questsOnMap[1412] = {}"))
+    m.mock.Fire("ZONE_CHANGED_NEW_AREA")
+    m.advance(5)
+    check("poi_scan: 지도 이동은 현재 지도 사슬만(지도 3개), 캐시 좌표 유지", A(m).poiStats.full is False and A(m).poiStats.maps == 3
+          and poi_rows(m)[0] == ["102", "1412", "20", "30", "poi"], str(poi_rows(m)))
+    m.mock.Fire("QUEST_ACCEPTED")
+    m.advance(5)
+    check("poi_scan: 10분 안의 퀘스트 수락은 전체 순회 안 함(쓰로틀)", A(m).poiStats.full is False and A(m).poiLastFull == last_full)
+    A(m).poiLastFull = last_full - 601
+    m.mock.combat = True
+    m.mock.Fire("QUEST_ACCEPTED")
+    m.advance(5)
+    check("poi_scan: 전투 중 보류", A(m).poiStats.full is False)
+    m.mock.combat = False
+    m.mock.Fire("PLAYER_REGEN_ENABLED")
+    m.advance(5)
+    rows = poi_rows(m)
+    check("poi_scan: 10분 뒤 수락 -> 전체 순회, 1412 핀이 사라져 102 는 대륙 1414 로", A(m).poiStats.full is True
+          and rows[0] == ["102", "1414", "50", "50", "poi"], str(rows))
+    m.lua.execute(L("MOCK.questsOnMap[1433] = {}"))
+    A(m).poiLastFull = A(m).poiLastFull - 601
+    A(m).HandleWant(m.lua.table_from({1: "quest_pois"}))
+    m.advance(3)
+    rows = poi_rows(m)
+    check("poi_scan: want 요청 -> 전체 순회, 핀 없는 퀘스트(104) 레코드에서 제외", [r[0] for r in rows] == ["102", "103"], str(rows))
+    m.chat.clear()
+    m.slash("poi")
+    joined = "\n".join(m.chat)
+    check("poi_scan: /wfa poi 요약(찾은 N/로그 M, 지도 수, ms, 지도별 상위)", re.search(r"순회\(전체\): 찾은 퀘스트 2/로그 3, 지도 7개, \d+ms", joined) is not None
+          and "지도별 핀 상위: 1414:2" in joined, joined)
+    m.chat.clear()
+    m.slash("poi all")
+    m.advance(3)
+    joined = "\n".join(m.chat)
+    check("poi_scan: /wfa poi all -> 강제 전체 순회 후 요약", "전체 지도 순회를 시작합니다" in joined and "순회(전체)" in joined, joined)
+    common("poi_scan", m)
+
+    m = new_mock("poi_budget", Backend())
+    zones = list(range(5000, 5080))
+    m.lua.execute(L(POI_TREE + " for i = 5000, 5079 do MOCK.mapType[i] = 3; MOCK.mapParent[i] = 1414; "
+                    "table.insert(MOCK.mapChildren[1414], i) end MOCK.childFilterEmpty = true"))
+    boot(m)
+    m.cpu_step = 0.5
+    m.advance(15)
+    st = A(m).poiStats
+    check("poi_budget: 필터 미지원 -> 하위 지도 직접 순회 폴백(같은 대륙 83개 + 사슬)", st is not None and st.maps == 3 + 82, str(st and st.maps))
+    check("poi_budget: 6ms 예산으로 여러 프레임에 분할", (A(m).stateFrames or 0) > 5, str(A(m).stateFrames))
+    check("poi_budget: 폴백에서도 지역 우선(102 -> 1412)", poi_rows(m)[0][:2] == ["102", "1412"], str(poi_rows(m)))
+    common("poi_budget", m)
+
+def sc_thread_memory():
+    print("[thread_memory] 대화 기억(nomem), 미리보기 '이전 대화 N턴 포함', 안내 문구, 기억함(noted), RESET tid/THREAD del")
+    be = Backend(default={"delay": 0.5})
+    m = new_mock("thread_memory", be)
+    boot(m)
+    m.slash("")
+    u = A(m).ui
+    for i in range(5):
+        A(m).Ask("ask", L(f"기억 질문 {i}"))
+        wait_idle(m)
+    u.info.Click(u.info)
+    pv = ui(m, "preview")
+    q = frames(m, "Q")[-1]["fields"]
+    check("thread_memory: 기본 켜짐 -> 미리보기 '이전 대화 4턴 포함'(저장 5턴이어도 상한 4), Q 에 nomem 없음, 이전 대화 본문은 Q 로 보내지 않음",
+          "이전 대화 4턴 포함" in pv and "nomem" not in q and "history" not in q and "기억 질문 0" not in frames(m, "Q")[-1]["payload"], pv)
+    A(m).ToggleMemory()
+    check("thread_memory: 기억 패널 '대화 기억'/'대화 구분 전송' 체크(켜짐) + 보관 안내",
+          u.threadMemCheck._checked is True and u.sendTidCheck._checked is True and text(u.threadMemLabel) == "대화 기억"
+          and text(u.threadMemNote) == "켜면 같은 대화의 최근 4턴(질문과 답 요약)이 답변 생성을 위해 전송되고, 대화는 최근 사용한 10개만 이 PC에 최대 30일 저장됩니다. 원격 저장소로 올리지 않습니다.")
+    check("thread_memory: 패널 층 표 일치", not z_table_errors(m), str(z_table_errors(m)[:3]))
+    u.threadMemCheck.Click(u.threadMemCheck)
+    A(m).ToggleMemory()
+    pv = ui(m, "preview")
+    A(m).Ask("ask", L("기억 없이"))
+    wait_idle(m)
+    q = frames(m, "Q")[-1]["fields"]
+    check("thread_memory: 끄면 Q nomem=1, 미리보기 '대화 기억 끔'(이전 대화 N턴 없음)", q.get("nomem") == "1" and "대화 기억 끔" in pv
+          and "이전 대화" not in pv and db_of(m)["global"]["memory"] is False, str(q))
+    tid = U(A(m).activeTid)
+    A(m).ResetChat()
+    check("thread_memory: 대화 지우기 -> RESET tid=<현재>(스레드 비우기)", frames(m, "RESET")[-1]["fields"].get("tid") == tid)
+    A(m).NewChat()
+    A(m).ThreadDelete(L(tid))
+    check("thread_memory: 스레드 삭제 -> THREAD op=del", thread_frames(m, "del")[-1]["tid"] == tid)
+    common("thread_memory", m)
+    m = multi_mock("thread_noted", [{"at": 1, "status": "ok", "tier": "deep", "lines": ["답"], "noted": "목표: 30레벨까지 가시덩굴"}])
+    A(m).Ask("ask", L("기억해 줘"))
+    wait_idle(m)
+    bm = bot_msgs(m)
+    check("thread_noted: noted 필드 -> 답 말풍선 아래 '기억함: …'", "기억함: 목표: 30레벨까지 가시덩굴" in text(A(m).ui.bubbles[bm[0].id].meta),
+          text(A(m).ui.bubbles[bm[0].id].meta))
+    common("thread_noted", m)
+    m = multi_mock("thread_nonoted", [{"at": 1, "status": "ok", "tier": "deep", "lines": ["답"]}])
+    A(m).Ask("ask", L("평범"))
+    wait_idle(m)
+    check("thread_noted: 필드 없으면 표시 없음", "기억함" not in text(A(m).ui.bubbles[bot_msgs(m)[0].id].meta))
+
+SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt_growth), ("cache", sc_cache),
+             ("timeout", sc_timeout), ("error", sc_error), ("exhaust", sc_exhaust), ("reload", sc_reload),
+             ("combat", sc_combat), ("api_missing", sc_api_missing), ("ask", sc_ask), ("meta_off", sc_meta_off),
+             ("size", sc_size), ("cancel", sc_cancel), ("fallback", sc_fallback), ("secret", sc_secret),
+             ("widgets", sc_widgets), ("bubbles", sc_bubbles), ("lazy_height", sc_lazy_height),
+             ("scroll", sc_scroll), ("pending", sc_pending_cancel_retry), ("reset_restore", sc_reset_restore),
+             ("resize", sc_resize), ("launcher", sc_launcher), ("refs", sc_refs),
+             ("refs_priority", sc_refs_priority), ("names_cap", sc_names_cap),
+             ("icon_priority", sc_icon_priority), ("locale_en", sc_locale_en), ("single_lang", sc_single_lang_ko),
+             ("icon_fallback", sc_icon_fallback), ("chips_always", sc_chips_always), ("quest_view", sc_quest_view), ("quest_target", sc_quest_target), ("mappoint", sc_mappoint), ("items", sc_items), ("progress", sc_progress),
+             ("quest_pois", sc_quest_pois), ("scrollbar", sc_scrollbar), ("npc", sc_npc),
+             ("waypoint_fallback", sc_waypoint_fallback), ("long_answer", sc_long_answer),
+             ("state_push", sc_state_push), ("state_split", sc_state_split), ("state_combat_want", sc_state_combat_want),
+             ("state_taxi", sc_state_taxi), ("state_dirty", sc_state_dirty), ("state_panel", sc_state_panel),
+             ("rpc_rules", sc_rpc_rules), ("rpc_exec", sc_rpc_exec), ("rpc_guard", sc_rpc_guard), ("state_budget", sc_state_budget),
+             ("multi_fast_deep", sc_multi_fast_deep), ("multi_variants", sc_multi_variants), ("window", sc_window),
+             ("localdb", sc_localdb), ("zorder", sc_zorder), ("threads", sc_threads), ("threads_limits", sc_threads_limits), ("thread_panel", sc_thread_panel), ("ghost", sc_ghost),
+             ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan)]
+
+
+def main():
+    global ARGS, ROOT
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--flush-bytes", type=int, default=49152, help="mock C_Log 버퍼 크기 (0=즉시 기록)")
+    ap.add_argument("--only", action="append")
+    ap.add_argument("--keep", default=None)
+    ARGS = ap.parse_args()
+    ROOT = ARGS.keep or tempfile.mkdtemp(prefix="wfa_mock_")
+    os.makedirs(ROOT, exist_ok=True)
+    print(f"work dir: {ROOT}")
+    for name, fn in SCENARIOS:
+        if ARGS.only and name not in ARGS.only:
+            continue
+        try:
+            fn()
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
+            check(f"{name}: 예외 없이 완료", False)
+    n_ok = sum(1 for _, ok in RESULTS if ok)
+    fails = [n for n, ok in RESULTS if not ok]
+    if fails:
+        print("FAILED:", *fails, sep="\n  ")
+    print(f"PASS {n_ok}/{len(RESULTS)}")
+    if not ARGS.keep:
+        shutil.rmtree(ROOT, ignore_errors=True)
+    sys.exit(1 if fails else 0)
+
+
+if __name__ == "__main__":
+    main()

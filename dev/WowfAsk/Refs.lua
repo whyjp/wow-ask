@@ -1,0 +1,468 @@
+-- WowfAsk Refs: wowdb 참조 토큰 {s:ID}/{i:ID}/{q:ID}/{g:ID} 치환, 이름 해석, NAMES 프레임 (계약 13, 14, 16절)
+-- 이름(v3.1, 단일 언어): koKR 이면 refs.ko -> WowfAskDB.names -> 클라이언트 API -> refs.n, 그 외 로케일은 API -> refs.n
+-- 아이콘(v3.1): 클라이언트 API 가 1순위, 그다음 refs.ic, 끝까지 없으면 종류 글자(기/템/퀘) 자리 표시
+local A = WowfAsk
+
+A.NAMES_MAX = 300
+A.NAMES_PER_FRAME = 8
+A.REF_MAX = 16   -- 계약 16.1
+A.QUEST_ICON = "Interface\\GossipFrame\\AvailableQuestIcon"
+A.UNKNOWN_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
+
+-- 종류별 색과 아이콘(한 표): 칩, 본문 인라인 링크, 툴팁 머리가 같이 쓴다. 지도 지점(m)은 청록.
+local COLOR = { s = "|cff71d5ff", i = "|cff9de89d", q = "|cffffd100", g = "|cffffa64d", m = "|cff4fd8c8" }
+A.KIND_COLOR = COLOR
+-- 갓존슨이 이 빌드에서 쓰는 경로만 (GossipFrame\GossipGossipIcon, Icons\INV_Misc_Map_01)
+A.KIND_ICON = {
+  q = "Interface\\GossipFrame\\AvailableQuestIcon",   -- 퀘스트 "!"
+  g = "Interface\\GossipFrame\\GossipGossipIcon",     -- NPC (대화 말풍선)
+  m = "Interface\\Icons\\INV_Misc_Map_01",            -- 지도 지점
+}
+-- 퀘스트 상태별 아이콘(한 표): todo = 로그에 없고 미완료(아직 안 받음, 회색 ?), active = 로그에 있음(받음, 노란 !),
+-- done = 완료(노란 ! + 초록 틴트). tint 는 칩 텍스처에는 SetVertexColor, 본문/툴팁 인라인 |T 에는 r:g:b 확장 인자로 준다
+-- (클라이언트가 인라인 색을 못 받으면 A.QUEST_ICON_INLINE_TINT = false 로 끈다). 상태는 A.QuestInLog / A.QuestDone 만 쓴다.
+A.QUEST_STATE_ICON = {
+  todo   = { tex = "Interface\\GossipFrame\\IncompleteQuestIcon" },
+  active = { tex = "Interface\\GossipFrame\\AvailableQuestIcon" },
+  done   = { tex = "Interface\\GossipFrame\\AvailableQuestIcon", tint = { 0.35, 1, 0.35 } },
+}
+A.QUEST_ICON_INLINE_TINT = true
+
+function A.QuestState(id)
+  if type(A.QuestInLog) == "function" and A.QuestInLog(id) then return "active" end
+  if type(A.QuestDone) == "function" and A.QuestDone(id) then return "done" end
+  return "todo"
+end
+
+-- 퀘스트 토큰/칩의 아이콘 텍스처와 틴트 (퀘스트가 아니면 nil)
+function A.QuestIconInfo(id)
+  local e = A.QUEST_STATE_ICON[A.QuestState(id)]
+  return e.tex, e.tint
+end
+
+-- 인라인 아이콘 마크업 |T..|t (퀘스트 done 은 틴트 인자 포함)
+function A.InlineIcon(r, ic)
+  local tint = (r and r.k == "q") and select(2, A.QuestIconInfo(r.id)) or nil
+  if tint and A.QUEST_ICON_INLINE_TINT then
+    return "|T" .. ic .. ":16:16:0:0:64:64:0:64:0:64:" .. math.floor(tint[1] * 255) .. ":" .. math.floor(tint[2] * 255) .. ":" .. math.floor(tint[3] * 255) .. "|t "
+  end
+  return "|T" .. ic .. ":16:16:0:0|t "
+end
+local GRAY = "|cff9d9d9d"
+
+A.refPending = {}     -- "i2589" = true : 비동기 이름 대기 중
+A.questRequested = {} -- RequestLoadQuestByID 를 이미 부른 퀘스트
+A.itemRequested = {}  -- C_Item.RequestLoadItemDataByID 를 이미 부른 아이템
+A.KIND_LETTER = { s = "기", i = "템", q = "퀘", g = "인", m = "지" }
+
+function A.IsKo()
+  local ok, loc = A.CallG("GetLocale")
+  return ok and loc == "koKR"
+end
+
+local function requestItem(id)
+  if A.itemRequested[id] then return end
+  A.itemRequested[id] = true
+  A.CallP("C_Item.RequestLoadItemDataByID", id)   -- GET_ITEM_INFO_RECEIVED / ITEM_DATA_LOAD_RESULT
+end
+
+local function num(v) if type(v) == "number" and v == v and v >= 1 and v < 1e9 then return math.floor(v) end return nil end
+local function str(v) if type(v) == "string" and v ~= "" then return v end return nil end
+local function coord(v) if type(v) == "number" and v == v and v >= 0 and v <= 100 then return math.floor(v * 10 + 0.5) / 10 end return nil end
+
+-- 표시용 이름 정리: | 와 제어문자 제거, 30자
+local function cleanName(s)
+  s = string.gsub(s, "|", "")
+  s = string.gsub(s, "[%z\1-\31\127]", "")
+  return A.Utf8Truncate(A.Trim(s), 30)
+end
+
+-- 슬롯 레코드의 refs 를 검증된 평범한 테이블로 복사 (최대 8)
+function A.CopyRefs(refs)
+  local out = {}
+  if type(refs) ~= "table" then return out end
+  for i = 1, #refs do
+    local r = refs[i]
+    -- 지도 지점(m)은 ID 가 없다: refs 안 순번을 id 로 쓴다(본문 링크 wfa:m:<순번>)
+    if type(r) == "table" and r.k == "m" and (str(r.n) or str(r.ko)) and coord(r.x) and coord(r.y) then
+      r = { k = "m", id = #out + 1, n = r.n, ko = r.ko, map = r.map, x = r.x, y = r.y, loc = r.loc }
+    end
+    if type(r) == "table" and (r.k == "s" or r.k == "i" or r.k == "q" or r.k == "g" or r.k == "m") and num(r.id) then
+      local c = { k = r.k, id = num(r.id), n = str(r.n), ko = str(r.ko), lv = num(r.lv), min = num(r.min),
+                  ic = num(r.ic), rk = num(r.rk) }
+      if r.k == "i" then
+        -- 장비/가방 아이템 (백엔드 자동 링크): 품질, 인벤토리 슬롯, 착용/가방 표시
+        local qv = r.q
+        c.qual = (type(qv) == "number" and qv == qv and qv >= 0 and qv <= 8) and math.floor(qv) or nil
+        local sl = num(r.slot)
+        c.slot = (sl and sl <= 19) and sl or nil
+        c.eq = (r.eq == 1 or r.eq == true) and true or nil
+        c.bag = (r.bag == 1 or r.bag == true) and true or nil
+      end
+      if r.k == "g" or r.k == "q" or r.k == "m" then
+        -- NPC 위치, 퀘스트 목표 위치(백엔드가 게임 API 로 얻은 값 등). loc = "game" | "local" | "wowdb" ...
+        c.map, c.x, c.y, c.zone = num(r.map), coord(r.x), coord(r.y), str(r.zone)
+        local loc = str(r.loc)
+        c.loc = loc and string.sub(loc, 1, 10) or nil
+      end
+      out[#out+1] = c
+      if #out >= A.REF_MAX then break end
+    end
+  end
+  return out
+end
+
+function A.RefKey(k, id) return k .. id end
+
+local function findRef(refs, k, id)
+  if type(refs) ~= "table" then return nil end
+  for _, r in ipairs(refs) do if r.k == k and r.id == id then return r end end
+  return nil
+end
+
+---------------------------------------------------------------------------
+-- 클라이언트 API (모두 시크릿 필터 통과)
+---------------------------------------------------------------------------
+local function wcall(obj, method, ...)
+  if obj == nil then return false end
+  local okm, f = pcall(function() return obj[method] end)
+  if not okm or type(f) ~= "function" then return false end
+  return A.Filter(pcall(f, obj, ...))
+end
+
+-- NPC 현지화 이름: 숨은 스캔 툴팁에 unit 하이퍼링크를 걸고 첫 줄을 읽는다 (16.3)
+function A.NpcName(id)
+  if not A.scanTip then
+    local ok, tip = A.CallG("CreateFrame", "GameTooltip", "WowfAskScanTip", nil, "GameTooltipTemplate")
+    if not ok or not tip then return nil end
+    A.scanTip = tip
+  end
+  local tip = A.scanTip
+  wcall(tip, "SetOwner", A.G("UIParent"), "ANCHOR_NONE")
+  wcall(tip, "ClearLines")
+  local ok = wcall(tip, "SetHyperlink", "unit:Creature-0-0-0-0-" .. id .. "-0")
+  if not ok then return nil end
+  local line = A.G("WowfAskScanTipTextLeft1")
+  local okt, t = wcall(line, "GetText")
+  wcall(tip, "Hide")
+  if okt and str(t) then return t end
+  return nil
+end
+
+-- 지역 이름 (클라이언트 현지화): C_Map.GetMapInfo(map).name
+function A.MapName(map)
+  if not num(map) then return nil end
+  local ok, info = A.CallP("C_Map.GetMapInfo", map)
+  if ok and type(info) == "table" then return str(A.Field(info, "name")) end
+  return nil
+end
+
+local function apiName(k, id)
+  local key = A.RefKey(k, id)
+  if k == "g" then
+    return A.NpcName(id)
+  elseif k == "s" then
+    local ok, n = A.CallP("C_Spell.GetSpellName", id)
+    if not (ok and str(n)) then ok, n = A.CallG("GetSpellInfo", id) end
+    return ok and str(n) or nil
+  elseif k == "i" then
+    local ok, n = A.CallP("C_Item.GetItemNameByID", id)
+    if not (ok and str(n)) then ok, n = A.CallG("GetItemInfo", id) end   -- 비동기: 없으면 GET_ITEM_INFO_RECEIVED
+    n = ok and str(n) or nil
+    if not n then A.refPending[key] = true; requestItem(id) end
+    return n
+  elseif k == "q" then
+    local ok, n = A.CallP("C_QuestLog.GetTitleForQuestID", id)
+    n = ok and str(n) or nil
+    if not n and not A.questRequested[id] and type(A.Lookup("C_QuestLog.RequestLoadQuestByID")) == "function" then
+      A.questRequested[id] = true
+      A.CallP("C_QuestLog.RequestLoadQuestByID", id)   -- QUEST_DATA_LOAD_RESULT 에서 다시 그림
+    end
+    if not n then A.refPending[key] = true end
+    return n
+  end
+  return nil
+end
+
+local function tex(ok, v) if ok and (num(v) or str(v)) then return v end return nil end
+local function tenth(ok, ...) if not ok then return nil end return (select(10, ...)) end
+
+local function apiIcon(k, id)
+  if k == "s" then
+    return tex(A.CallP("C_Spell.GetSpellTexture", id)) or tex(A.CallG("GetSpellTexture", id))
+  elseif k == "i" then
+    local ic = tex(A.CallP("C_Item.GetItemIconByID", id)) or tex(A.CallG("GetItemIcon", id))
+    if not ic then
+      local v = tenth(A.CallP("C_Item.GetItemInfo", id))
+      if not (num(v) or str(v)) then v = tenth(A.CallG("GetItemInfo", id)) end
+      if num(v) or str(v) then ic = v end
+    end
+    if not ic then A.refPending[A.RefKey(k, id)] = true; requestItem(id) end
+    return ic
+  elseif k == "q" then
+    return (A.QuestIconInfo(id))   -- 상태별 (아직 안 받음 ? / 받음 ! / 완료 초록 !)
+  elseif A.KIND_ICON[k] then
+    return A.KIND_ICON[k]
+  end
+  return nil
+end
+
+---------------------------------------------------------------------------
+-- 로컬 DB (계약 19.4): LoD 데이터 애드온 WowfAskData (docs/14-local-db.md 5절)
+-- q[id]={name_ko, level, min_level, starter_kind, starter_id, ender_kind, ender_id}
+-- n[id]={name_ko, level_min, level_max, ui_map_id, x, y}, o[id]={name_ko, ui_map_id, x, y}, i[id]={name_ko}
+-- 뒤쪽 nil 은 생략되므로 위치 인덱스로 읽고 nil 허용. name_ko 가 nil 이면 영어로 대체하지 않는다.
+---------------------------------------------------------------------------
+A.LOCALDB_ADDON = "WowfAskData"
+A.localDB, A.localTried, A.localSha7 = nil, false, nil
+
+local function loadAddon(name)
+  local CA = A.G("C_AddOns")
+  local f = (type(CA) == "table" and type(CA.LoadAddOn) == "function") and CA.LoadAddOn or A.G("LoadAddOn")
+  if type(f) ~= "function" then return false end
+  local ok, loaded = A.Filter(pcall(f, name))
+  return ok and loaded == true
+end
+
+-- 한 번만 시도(pcall). 실패/없음이면 조용히 nil (기존 경로)
+function A.LoadLocalDB()
+  if A.localTried then return A.localDB end
+  A.localTried = true
+  if not loadAddon(A.LOCALDB_ADDON) then return nil end
+  for k = 2, 9 do if not loadAddon(A.LOCALDB_ADDON .. k) then break end end   -- 분할 데이터(있으면)
+  local D = A.G("WowfAskData")
+  if type(D) ~= "table" or type(D.meta) ~= "table" then return nil end
+  A.localDB = D
+  local sha = A.Field(D.meta, "source_sha")
+  A.localSha7 = (type(sha) == "string" and sha ~= "") and string.sub(sha, 1, 7) or "?"
+  return D
+end
+
+function A.LocalDB() return A.LoadLocalDB() end
+
+function A.LocalSource()
+  if not A.localDB then return nil end
+  return "자료: QuestieDB@" .. (A.localSha7 or "?")
+end
+
+local LOCAL_KIND = { q = "q", g = "n", i = "i" }
+local function localRow(k, id)
+  local D = A.LocalDB()
+  local t = D and LOCAL_KIND[k] and D[LOCAL_KIND[k]]
+  if type(t) ~= "table" then return nil end
+  local row = t[id]
+  if type(row) == "table" then return row end
+  return nil
+end
+
+-- 로컬 한국어 이름 (name_ko 만, 영어 대체 없음)
+function A.LocalName(k, id)
+  local row = localRow(k, id)
+  if row and type(row[1]) == "string" and row[1] ~= "" then return row[1] end
+  return nil
+end
+
+-- NPC 좌표: refs 에 없으면 로컬 n[id] = {name_ko, level_min, level_max, ui_map_id, x, y}
+function A.RefCoords(r)
+  if r.map and r.x and r.y then return r.map, r.x, r.y, false end
+  if r.k ~= "g" then return r.map, r.x, r.y, false end
+  local row = localRow("g", r.id)
+  if row and type(row[4]) == "number" and type(row[5]) == "number" and type(row[6]) == "number" then
+    return math.floor(row[4]), row[5], row[6], true
+  end
+  return r.map, r.x, r.y, false
+end
+
+-- 반환: 이름, 출처("ko"|"dict"|"api"|"local"|"en"|nil)
+function A.RefName(r)
+  if r.k == "m" then   -- 지도 지점: 백엔드가 준 이름(한국어 로케일이면 ko 우선), 사전/API 없음
+    local n = (A.IsKo() and r.ko) or r.n or r.ko
+    if n then return cleanName(n), "ref" end
+    return nil, nil
+  end
+  local key = A.RefKey(r.k, r.id)
+  if A.IsKo() then
+    if r.ko then return cleanName(r.ko), "ko" end
+    local names = A.DB().names
+    if type(names) == "table" and type(names[key]) == "string" and names[key] ~= "" then return names[key], "dict" end
+  end
+  local n = apiName(r.k, r.id)
+  if n then
+    A.refPending[key] = nil
+    return cleanName(n), "api"
+  end
+  -- 로컬 DB (19.4): 한국어 로케일에서만, NAMES 왕복 없이
+  if A.IsKo() then
+    local ln = A.LocalName(r.k, r.id)
+    if ln then
+      A.renderLocalHit = true
+      return cleanName(ln), "local"
+    end
+  end
+  if r.n then return cleanName(r.n), "en" end
+  return nil, nil
+end
+
+-- 클라이언트 API -> refs.ic (퀘스트는 전용 텍스처). 없으면 nil (호출자가 종류 글자로 자리 유지)
+function A.RefIcon(r)
+  local ic = apiIcon(r.k, r.id)
+  if ic then return ic end
+  return r.ic
+end
+
+-- 아이템 품질 색: C_Item.GetItemQualityByID -> refs.q -> 기본 아이템 색. ITEM_QUALITY_COLORS 가 있으면 그 색
+local QUALITY_HEX = { [0] = "9d9d9d", [1] = "ffffff", [2] = "1eff00", [3] = "0070dd", [4] = "a335ee", [5] = "ff8000",
+                      [6] = "e6cc80", [7] = "00ccff", [8] = "00ccff" }
+function A.ItemQuality(r)
+  local ok, q = A.CallP("C_Item.GetItemQualityByID", r.id)
+  if ok and type(q) == "number" and q >= 0 and q <= 8 then return math.floor(q) end
+  return r.qual
+end
+
+function A.QualityColor(q)
+  if type(q) ~= "number" then return nil end
+  local t = A.G("ITEM_QUALITY_COLORS")
+  local e = type(t) == "table" and A.Field(t, q) or nil
+  if type(e) == "table" then
+    local hex = A.Field(e, "hex")
+    if type(hex) == "string" and string.find(hex, "^|c%x%x%x%x%x%x%x%x$") then return hex end
+    local r_, g_, b_ = A.Field(e, "r"), A.Field(e, "g"), A.Field(e, "b")
+    if type(r_) == "number" and type(g_) == "number" and type(b_) == "number" then
+      return string.format("|cff%02x%02x%02x", math.floor(r_ * 255 + 0.5), math.floor(g_ * 255 + 0.5), math.floor(b_ * 255 + 0.5))
+    end
+  end
+  return QUALITY_HEX[q] and ("|cff" .. QUALITY_HEX[q]) or nil
+end
+
+-- 한 토큰 -> 표시 문자열 (|T아이콘|t 색 이름 |r 회색 값)
+function A.FormatRef(r)
+  local name = A.RefName(r)
+  if not name then return "" end
+  local ic = A.RefIcon(r)
+  local s
+  if ic then s = A.InlineIcon(r, ic)
+  else s = GRAY .. "[" .. (A.KIND_LETTER[r.k] or "?") .. "]|r " end   -- 아이콘 자리 유지 (v3.1)
+  if r.k == "m" then   -- [이름 (x, y)] 좌표 소수 1자리
+    local xy = (r.x and r.y) and (" (" .. string.format("%.1f", r.x) .. ", " .. string.format("%.1f", r.y) .. ")") or ""
+    return "|Hwfa:m:" .. r.id .. "|h" .. s .. COLOR.m .. "[" .. name .. xy .. "]|r|h"
+  end
+  -- 본문 링크(퀘스트 보기 등): |Hwfa:<k>:<id>|h ... |h 로 감싸 말풍선 프레임의 OnHyperlinkClick 으로 받는다.
+  -- 이름은 칩과 같은 색의 [대괄호] 하이퍼링크 모양으로 plain text 가 남지 않게 한다.
+  local color = COLOR[r.k] or ""
+  if r.k == "i" then
+    color = A.QualityColor(A.ItemQuality(r)) or color
+    if r.eq then s = s .. GRAY .. "착용|r " end   -- 장비: 아이콘 옆 작은 '착용' 표식(글자)
+  end
+  s = "|Hwfa:" .. r.k .. ":" .. r.id .. "|h" .. s .. color .. "[" .. name .. "]|r|h"
+  if r.k == "g" then
+    local where = A.RefPlace(r)
+    if where then s = s .. " " .. GRAY .. "(" .. where .. ")|r" end
+  elseif r.k == "i" and r.lv then s = s .. " " .. GRAY .. "(템렙 " .. r.lv .. ")|r"
+  elseif r.lv then s = s .. " " .. GRAY .. "(Lv " .. r.lv .. ")|r" end
+  return s
+end
+
+-- NPC 위치 표기 "지역 x, y" (지역: 클라이언트 이름 -> refs.zone, 단일 언어)
+function A.RefPlace(r)
+  local map, x, y, fromLocal = A.RefCoords(r)
+  if fromLocal then A.renderLocalHit = true end
+  local zone = A.MapName(map) or (r.zone and cleanName(r.zone))
+  local xy = (x and y) and (string.format("%.1f", x) .. ", " .. string.format("%.1f", y)) or nil
+  if zone and xy then return zone .. " " .. xy end
+  return zone or xy
+end
+
+-- 문자열 안의 토큰 치환. refs 에 없는 ID 는 방어적으로 API 이름만 시도, 없으면 지운다.
+-- {m:이름@x,y} -> refs 의 같은 이름 지도 지점(좌표가 가장 가까운 것). 없으면 링크 없이 색과 아이콘만.
+local function renderMapToken(refs, name, xs, ys)
+  local x, y = tonumber(xs), tonumber(ys)
+  local best, bd
+  for _, r in ipairs(refs or {}) do
+    if r.k == "m" and (r.n == name or r.ko == name) then
+      local d = (x and y and r.x and r.y) and math.abs(r.x - x) + math.abs(r.y - y) or 0
+      if not best or d < bd then best, bd = r, d end
+    end
+  end
+  if best then
+    local ok, s = pcall(A.FormatRef, best)
+    if ok then return s end
+  end
+  local xy = (x and y) and (" (" .. string.format("%.1f", x) .. ", " .. string.format("%.1f", y) .. ")") or ""
+  return "|T" .. A.KIND_ICON.m .. ":16:16:0:0|t " .. COLOR.m .. "[" .. cleanName(name) .. xy .. "]|r"
+end
+
+function A.RenderTokens(text, refs)
+  if type(text) ~= "string" then return "" end
+  text = string.gsub(text, "{m:([^@}]+)@([%d%.]+),([%d%.]+)}", function(name, xs, ys)
+    return renderMapToken(refs, name, xs, ys)
+  end)
+  return (string.gsub(text, "{([siqg]):(%d%d?%d?%d?%d?%d?%d?%d?)}", function(k, ids)
+    local id = tonumber(ids)
+    local r = findRef(refs, k, id) or { k = k, id = id }
+    local ok, s = pcall(A.FormatRef, r)
+    if ok then return s end
+    return ""
+  end))
+end
+
+---------------------------------------------------------------------------
+-- NAMES 프레임 (13.4)
+---------------------------------------------------------------------------
+local function rememberName(key, name)
+  local db = A.DB()
+  db.names = type(db.names) == "table" and db.names or {}
+  db.namesOrder = type(db.namesOrder) == "table" and db.namesOrder or {}
+  if db.names[key] == nil then table.insert(db.namesOrder, key) end
+  db.names[key] = name
+  while #db.namesOrder > A.NAMES_MAX do
+    local old = table.remove(db.namesOrder, 1)
+    db.names[old] = nil
+  end
+end
+
+-- refs 에서 클라이언트 API 로 새로 확인된 한글 이름(영어 n 과 다른 것)을 모아 NAMES 1개로 보낸다
+function A.LearnNames(refs)
+  if type(refs) ~= "table" or not A.IsKo() then return 0 end   -- 한글 이름 학습은 koKR 에서만
+  local db = A.DB()
+  local names = type(db.names) == "table" and db.names or {}
+  local fields = {}
+  for _, r in ipairs(refs) do
+    local key = A.RefKey(r.k, r.id)
+    if names[key] == nil and not r.ko then
+      local name, src = A.RefName(r)
+      if src == "api" and name and name ~= r.n and #fields < A.NAMES_PER_FRAME then
+        fields[#fields+1] = { key, name }
+      end
+    end
+  end
+  -- 지역 이름 m<map> (16.3): 클라이언트 이름이 영어 zone 과 다를 때만
+  for _, r in ipairs(refs) do
+    if r.k == "g" and r.map and #fields < A.NAMES_PER_FRAME then
+      local key = "m" .. r.map
+      local dup = false
+      for _, kv in ipairs(fields) do if kv[1] == key then dup = true end end
+      local mn = A.MapName(r.map)
+      if not dup and names[key] == nil and mn and mn ~= r.zone then fields[#fields+1] = { key, cleanName(mn) } end
+    end
+  end
+  if #fields == 0 then return 0 end
+  for _, kv in ipairs(fields) do rememberName(kv[1], kv[2]) end
+  if A.CanSend() then
+    A.Emit("NAMES", fields)
+    A.Pump()
+  end
+  return #fields
+end
+
+-- 비동기 이름 도착 (GET_ITEM_INFO_RECEIVED / QUEST_DATA_LOAD_RESULT)
+function A.OnNameData(kind, id)
+  id = num(id)
+  if not id then return end
+  local key = A.RefKey(kind, id)
+  if not A.refPending[key] then return end
+  -- 대화의 모든 도우미 메시지에서 다시 학습하고 다시 그린다
+  for _, m in ipairs(A.chat) do
+    if m.role == "bot" and m.refs then A.LearnNames(m.refs) end
+  end
+  if type(A.OnChatRefsChanged) == "function" then pcall(A.OnChatRefsChanged) end
+end

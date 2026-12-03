@@ -1,0 +1,401 @@
+-- WowfAsk Meta: 질의 내용 수집 (계약 9.2). 미리보기와 Q 프레임이 같은 테이블을 쓴다.
+-- 읽지도 보내지도 않는 것: 캐릭터명, 렐름, 길드, 파티원 이름, 골드, 인벤토리/은행, 채팅, 우편, 계정, 친구.
+local A = WowfAsk
+
+A.FRAME_MAX = 3500
+A.TEXT_MAX_CHARS = 200
+A.QUEST_MAX, A.QUEST_CHARS, A.PROF_MAX = 15, 30, 6   -- 계약 11.1: 퀘스트 15개, 제목 30자
+
+---------------------------------------------------------------------------
+-- UTF-8 문자 단위 자르기
+---------------------------------------------------------------------------
+function A.Utf8Truncate(s, maxChars)
+  if type(s) ~= "string" then return "" end
+  local i, n, len = 1, 0, string.len(s)
+  while i <= len do
+    if n >= maxChars then return string.sub(s, 1, i - 1) end
+    local c = string.byte(s, i)
+    local step = 1
+    if c >= 0xF0 then step = 4 elseif c >= 0xE0 then step = 3 elseif c >= 0xC0 then step = 2 end
+    i = i + step
+    n = n + 1
+  end
+  return s
+end
+
+function A.Utf8Len(s)
+  local n = 0
+  for _ in string.gmatch(s or "", "[^\128-\191]") do n = n + 1 end
+  return n
+end
+
+local function trim(s)
+  if type(s) ~= "string" then return "" end
+  return (string.gsub(string.gsub(s, "^%s+", ""), "%s+$", ""))
+end
+A.Trim = trim
+
+-- 질문 텍스트 정리: 제어문자 제거, 한 줄, 200자
+function A.CleanText(s)
+  s = tostring(s or "")
+  s = string.gsub(s, "[%z\1-\31\127]", " ")   -- %c 는 로캘에 따라 UTF-8 바이트를 잡을 수 있어 명시 범위 사용
+  return A.Utf8Truncate(trim(s), A.TEXT_MAX_CHARS)
+end
+
+---------------------------------------------------------------------------
+-- 개별 수집기: 값이 불확실하면 nil
+---------------------------------------------------------------------------
+local function ret1(ok, a) if ok then return a end return nil end
+local function str(v) if type(v) == "string" and v ~= "" then return v end return nil end
+
+local function num(v) if type(v) == "number" and v == v and v > -1e12 and v < 1e12 then return v end return nil end
+
+-- 모든 게임 API 는 A.CallG / A.CallP(시크릿 필터 포함)로 부른다
+local function zone()
+  return str(ret1(A.CallG("GetRealZoneText"))) or str(ret1(A.CallG("GetZoneText")))
+end
+
+local function subzone()
+  return str(ret1(A.CallG("GetSubZoneText"))) or str(ret1(A.CallG("GetMinimapZoneText")))
+end
+
+local function mapPos()
+  local ok, v = A.CallP("C_Map.GetBestMapForUnit", "player")
+  local mapid = ok and num(v) or nil
+  if not mapid or mapid <= 0 then return nil end
+  local x, y
+  local okp, pos = A.CallP("C_Map.GetPlayerMapPosition", mapid, "player")
+  if okp and pos ~= nil then
+    local ok2, px, py = A.Filter(pcall(function() return pos:GetXY() end))
+    px, py = ok2 and num(px) or nil, ok2 and num(py) or nil
+    if px and py and (px > 0 or py > 0) and px <= 1 and py <= 1 then
+      x = string.format("%.1f", px * 100)
+      y = string.format("%.1f", py * 100)
+    end
+  end
+  return mapid, x, y
+end
+
+local function xpPct()
+  local xp = num(ret1(A.CallG("UnitXP", "player")))
+  local mx = num(ret1(A.CallG("UnitXPMax", "player")))
+  if xp and mx and mx > 0 then
+    local p = math.floor(xp * 100 / mx)
+    if p >= 0 and p <= 100 then return p end
+  end
+  return nil
+end
+
+-- 계약 10절: C_ClassTalents.HasUnspentTalentPoints() -> available, classPoints, specPoints (1순위)
+local function talents()
+  if type(A.Lookup("C_ClassTalents.HasUnspentTalentPoints")) == "function" then
+    -- 모던 API 가 있으면 그것만 쓴다(값을 읽을 수 없으면 폴백하지 않고 생략)
+    local ok, _, cp, sp = A.CallP("C_ClassTalents.HasUnspentTalentPoints")
+    cp, sp = ok and num(cp) or nil, ok and num(sp) or nil
+    if cp and sp and cp >= 0 and sp >= 0 then return math.floor(cp + sp) end
+    return nil
+  end
+  local v = num(ret1(A.CallG("GetUnspentTalentPoints")))           -- 폴백
+  if v and v >= 0 then return v end
+  v = num(ret1(A.CallG("UnitCharacterPoints", "player")))           -- 폴백(클래식)
+  if v and v >= 0 then return v end
+  return nil
+end
+
+-- 계약 10절: C_SpecializationInfo.GetSpecialization() -> 인덱스, GetSpecializationInfo(인덱스) -> id, 이름
+local function spec()
+  local idx = num(ret1(A.CallP("C_SpecializationInfo.GetSpecialization")))
+  if not idx or idx <= 0 then return nil end
+  local ok, _, name = A.CallP("C_SpecializationInfo.GetSpecializationInfo", idx)
+  name = ok and str(name) or nil
+  if not name then return nil end
+  name = A.Utf8Truncate(trim((string.gsub(name, "[%z\1-\31\127]", ""))), 20)
+  if name == "" then return nil end
+  return name
+end
+
+local function group()
+  local okR, raid = A.CallG("IsInRaid")
+  local okG, grp = A.CallG("IsInGroup")
+  if not okR and not okG then return nil end
+  if (okR and raid == nil) and (okG and grp == nil) then return nil end   -- 둘 다 읽을 수 없음
+  if okR and raid == true then return "raid" end
+  if okG and grp == true then return "party" end
+  return "solo"
+end
+
+local function combat()
+  local ok, v = A.CallG("InCombatLockdown")
+  if ok and (v == true or v == false) then return v and 1 or 0 end
+  return nil
+end
+
+local function cleanName(s)
+  return trim((string.gsub(s, "[:,~]", "")))
+end
+
+-- 반환: { {name, skill}, ... }. GetProfessions + GetProfessionInfo 1순위, 스킬 라인 헤더 스캔 폴백
+local PROF_HEADERS = { ["Professions"] = true, ["Secondary Skills"] = true, ["전문 기술"] = true, ["보조 기술"] = true }
+local function profs()
+  local out = {}
+  if A.G("GetProfessions") and A.G("GetProfessionInfo") then
+    local okP, p1, p2, p3, p4, p5, p6 = A.CallG("GetProfessions")
+    if okP then
+      for _, idx in ipairs({ p1 or false, p2 or false, p3 or false, p4 or false, p5 or false, p6 or false }) do
+        if num(idx) then
+          local ok, name, _, rank = A.CallG("GetProfessionInfo", idx)
+          name, rank = ok and str(name) or nil, ok and num(rank) or nil
+          if name and rank then out[#out+1] = { cleanName(name), rank } end
+        end
+      end
+      return out
+    end
+  end
+  local n = num(ret1(A.CallG("GetNumSkillLines")))
+  if n and A.G("GetSkillLineInfo") then
+    local inProf = false
+    for i = 1, math.min(n, 80) do
+      local ok, name, isHeader, _, rank = A.CallG("GetSkillLineInfo", i)
+      name = ok and str(name) or nil
+      if name then
+        if isHeader == true then inProf = PROF_HEADERS[name] and true or false
+        elseif inProf and num(rank) then out[#out+1] = { cleanName(name), rank } end
+      end
+    end
+  end
+  return out
+end
+
+-- C_QuestLog.GetInfo(i) 표 1순위, GetQuestLogTitle 은 GetInfo 가 없을 때만
+-- 반환: { {id=, lv=, done=0/1, title=}, ... } (계약 11.1)
+local function quests()
+  local out = {}
+  local function add(title, isHeader, id, lv, complete)
+    if isHeader == true or not str(title) or #out >= A.QUEST_MAX then return end
+    local t = A.Utf8Truncate(trim((string.gsub(title, "[,~]", ""))), A.QUEST_CHARS)
+    if t == "" then return end
+    local done = (complete == true or complete == 1) and 1 or 0
+    out[#out+1] = { id = num(id) and math.floor(id) or 0, lv = num(lv) and math.floor(lv) or 0, done = done, title = t }
+  end
+  local n = num(ret1(A.CallP("C_QuestLog.GetNumQuestLogEntries"))) or num(ret1(A.CallG("GetNumQuestLogEntries")))
+  if not n then return out end
+  if type(A.Lookup("C_QuestLog.GetInfo")) == "function" then
+    for i = 1, math.min(n, 60) do
+      local ok, info = A.CallP("C_QuestLog.GetInfo", i)
+      if ok and type(info) == "table" then
+        add(A.Field(info, "title"), A.Field(info, "isHeader"), A.Field(info, "questID"), A.Field(info, "level"),
+            A.Field(info, "isComplete"))
+      end
+    end
+  elseif A.G("GetQuestLogTitle") then
+    for i = 1, math.min(n, 60) do
+      -- 클래식 반환 순서: title, level, suggestedGroup, isHeader, isCollapsed, isComplete, frequency, questID
+      local ok, title, level, _, isHeader, _, isComplete, _, questID = A.CallG("GetQuestLogTitle", i)
+      if ok then add(title, isHeader, questID, level, isComplete) end
+    end
+  end
+  return out
+end
+
+-- 장비 (계약 11.1): ilvl = GetAverageItemLevel (장착 기준 우선), items = 착용 아이템 ID (빈 슬롯 제외)
+local function gear()
+  local ilvl
+  if A.G("GetAverageItemLevel") then
+    local ok, avg, equipped = A.CallG("GetAverageItemLevel")
+    local v = ok and (num(equipped) or num(avg)) or nil
+    if v and v > 0 then ilvl = math.floor(v + 0.5) end
+  end
+  local items = {}
+  if A.G("GetInventoryItemID") then
+    for slot = 1, 19 do
+      local ok, id = A.CallG("GetInventoryItemID", "player", slot)
+      if ok and num(id) and id > 0 then items[#items+1] = math.floor(id) end
+    end
+  end
+  return ilvl, items
+end
+
+-- 메타 전체 (각 수집기 pcall)
+function A.CollectMeta()
+  local m = {}
+  local function try(fn, apply)
+    local ok, a, b, c = pcall(fn)
+    if ok then apply(a, b, c) end
+  end
+  try(zone, function(v) m.zone = v end)
+  try(subzone, function(v) m.subzone = v end)
+  try(mapPos, function(id, x, y) m.mapid = id; m.x = x; m.y = y end)
+  try(xpPct, function(v) m.xp = v end)
+  try(talents, function(v) m.talents = v end)
+  try(spec, function(v) m.spec = v end)
+  try(group, function(v) m.group = v end)
+  try(combat, function(v) m.combat = v end)
+  try(profs, function(v) if type(v) == "table" and #v > 0 then m.profs = v end end)
+  try(quests, function(v)
+    if type(v) == "table" and #v > 0 then m.quests = v end
+    -- 퀘스트 칩 클릭(super track) 판단용: 현재 로그의 퀘스트 ID 만 저장 (16.3)
+    local ids = {}
+    if type(v) == "table" then for _, q in ipairs(v) do if q.id and q.id > 0 then ids[#ids+1] = q.id end end end
+    A.DB().questIds = ids
+  end)
+  try(gear, function(il, items) m.ilvl = il; if type(items) == "table" and #items > 0 then m.items = items end end)
+  if m.profs then while #m.profs > A.PROF_MAX do table.remove(m.profs) end end
+  return m
+end
+
+---------------------------------------------------------------------------
+-- 질의 테이블 -> Q 프레임 필드 / 미리보기 (같은 테이블)
+---------------------------------------------------------------------------
+function A.IncludeMeta()
+  local db = A.DB()
+  if db.includeMeta == nil then db.includeMeta = true end
+  return db.includeMeta and true or false
+end
+
+-- 반환: info = { intent, text?, player={race,faction,class,level,locale}, meta={...} 또는 nil }
+function A.CollectQuery(intent, text)
+  local info = { intent = intent, player = A.PlayerQuery() }
+  if intent == "ask" then
+    local t = A.CleanText(text)
+    if t ~= "" then info.text = t end
+  end
+  if A.IncludeMeta() then info.meta = A.CollectMeta() end
+  -- 24.3: 대화 구분(tid)과 스레드 내 턴 번호(tn). 대화 구분 전송이 꺼지면 둘 다 넣지 않는다
+  if type(A.ThreadQueryInfo) == "function" then A.ThreadQueryInfo(info, A.activeTid) end
+  return info
+end
+
+function A.QueryFields(info, qid, slot)
+  local p = info.player
+  -- 읽을 수 없는(빈) 기본 필드는 생략한다 (계약 10절)
+  local f = { { "qid", qid }, { "intent", info.intent } }
+  if p.race ~= "" then f[#f+1] = { "race", p.race } end
+  if p.faction ~= "" then f[#f+1] = { "faction", p.faction } end
+  if p.class ~= "" then f[#f+1] = { "class", p.class } end
+  if p.level and p.level > 0 then f[#f+1] = { "level", p.level } end
+  if p.locale ~= "" then f[#f+1] = { "locale", p.locale } end
+  f[#f+1] = { "slot", slot }
+  f[#f+1] = { "t_epoch", A.Epoch() }
+  if info.text then f[#f+1] = { "text", info.text } end
+  local m = info.meta
+  if m then
+    for _, k in ipairs({ "zone", "subzone", "mapid", "x", "y", "xp", "talents", "spec", "group", "combat" }) do
+      if m[k] ~= nil and m[k] ~= "" then f[#f+1] = { k, m[k] } end
+    end
+    if m.profs and #m.profs > 0 then
+      local parts = {}
+      for _, pr in ipairs(m.profs) do parts[#parts+1] = pr[1] .. ":" .. pr[2] end
+      f[#f+1] = { "profs", table.concat(parts, ",") }
+    end
+    if m.quests and #m.quests > 0 then
+      local parts = {}
+      for _, q in ipairs(m.quests) do parts[#parts+1] = q.id .. "," .. q.lv .. "," .. q.done .. "," .. q.title end
+      f[#f+1] = { "quests", table.concat(parts, "~") }
+    end
+    if m.ilvl then f[#f+1] = { "ilvl", m.ilvl } end
+    if m.items and #m.items > 0 then
+      local parts = {}
+      for _, id in ipairs(m.items) do parts[#parts+1] = tostring(id) end
+      f[#f+1] = { "items", table.concat(parts, ",") }
+    end
+  end
+  if info.turn then f[#f+1] = { "turn", info.turn } end
+  if info.tid then f[#f+1] = { "tid", info.tid } end
+  if info.tid and info.tn then f[#f+1] = { "tn", info.tn } end
+  if info.nomem then f[#f+1] = { "nomem", 1 } end   -- 26.2 대화 기억 끔
+  -- 계약 17.2 / 17.4: pid, sv (메타 체크와 무관한 식별/버전 요약)
+  if type(A.Pid) == "function" and A.Pid() then f[#f+1] = { "pid", A.Pid() } end
+  if type(A.StateSv) == "function" then
+    local sv = A.StateSv()
+    if sv ~= "" then f[#f+1] = { "sv", sv } end
+  end
+  if type(A.RpcEnabled) == "function" and A.RpcEnabled() then f[#f+1] = { "rpc", 1 } end   -- 18.1
+  return f
+end
+
+function A.QueryLine(info, qid, slot, seq)
+  return "WFA|1|" .. (A.sid or "XXXXXXXX") .. "|" .. seq .. "|Q|" .. A.BuildPayload(A.QueryFields(info, qid, slot))
+end
+
+-- 3500 바이트 이하가 되도록 items, quests 뒷부분, profs, text 순으로 줄인다(info 를 직접 수정)
+function A.FitQuery(info, qid, slot, seq)
+  local guard = 0
+  while string.len(A.QueryLine(info, qid, slot, seq)) > A.FRAME_MAX and guard < 100 do
+    guard = guard + 1
+    local m = info.meta
+    if m and m.items and #m.items > 0 then
+      table.remove(m.items)
+      if #m.items == 0 then m.items = nil end
+    elseif m and m.quests and #m.quests > 0 then
+      table.remove(m.quests)
+      if #m.quests == 0 then m.quests = nil end
+    elseif m and m.profs and #m.profs > 0 then
+      table.remove(m.profs)
+      if #m.profs == 0 then m.profs = nil end
+    elseif info.text then
+      info.text = A.Utf8Truncate(info.text, math.max(0, A.Utf8Len(info.text) - 20))
+      if info.text == "" then info.text = nil end
+    else
+      break
+    end
+  end
+  return info
+end
+
+-- 미리보기용 최악 조건(긴 qid/slot/seq)으로 맞춘 info
+function A.PreviewQuery(intent, text)
+  local info = A.CollectQuery(intent, text)
+  local seq = A.seq + 1000
+  return A.FitQuery(info, (A.sid or "XXXXXXXX") .. "-" .. ((A.state.qn or 0) + 100), 64, seq)
+end
+
+local FACTION_KO = { Alliance = "얼라이언스", Horde = "호드" }
+local GROUP_KO = { solo = "솔로", party = "파티", raid = "공격대" }
+
+-- 한국어 한 줄 미리보기 (info 에 있는 것만)
+function A.PreviewText(info)
+  local parts = {}
+  local okR, raceLoc = A.CallG("UnitRace", "player")
+  local okC, classLoc = A.CallG("UnitClass", "player")
+  local p = info.player
+  local who = {}
+  if p.race ~= "" then who[#who+1] = (okR and str(raceLoc)) or p.race end
+  if p.class ~= "" then who[#who+1] = (okC and str(classLoc)) or p.class end
+  if p.level and p.level > 0 then who[#who+1] = p.level .. "레벨" end
+  if p.faction ~= "" then who[#who+1] = "(" .. (FACTION_KO[p.faction] or p.faction) .. ")" end
+  if #who > 0 then parts[#parts+1] = table.concat(who, " ") end
+  local m = info.meta
+  if m then
+    local loc = m.zone or ""
+    if m.subzone then loc = loc .. (loc ~= "" and "/" or "") .. m.subzone end
+    if m.x and m.y then loc = loc .. " (" .. m.x .. ", " .. m.y .. ")" end
+    if m.mapid and loc == "" then loc = "맵 " .. m.mapid end
+    if loc ~= "" then parts[#parts+1] = loc end
+    if m.xp then parts[#parts+1] = "경험치 " .. m.xp .. "%" end
+    if m.spec then parts[#parts+1] = "특성 " .. m.spec end
+    if m.talents and m.talents > 0 then parts[#parts+1] = "미사용 특성 " .. m.talents end
+    if m.group then parts[#parts+1] = GROUP_KO[m.group] or m.group end
+    if m.combat == 1 then parts[#parts+1] = "전투 중" end
+    if m.quests then parts[#parts+1] = "퀘스트 " .. #m.quests .. "개" end
+    if m.ilvl then parts[#parts+1] = "장비 템렙 " .. m.ilvl end
+    if m.items then parts[#parts+1] = "착용 " .. #m.items .. "부위" end
+    if m.profs then parts[#parts+1] = "전문기술 " .. #m.profs .. "개" end
+  else
+    parts[#parts+1] = "위치·상태 정보 없음"
+  end
+  -- 식별·버전·호출 허용도 보내는 정보이므로 표시한다 (QueryFields 와 같은 함수)
+  if type(A.Pid) == "function" and A.Pid() then parts[#parts+1] = "캐릭터 구분 해시 " .. A.Pid() end
+  if type(A.StateSv) == "function" then
+    local sv = A.StateSv()
+    if sv ~= "" then
+      local n = 1
+      for _ in string.gmatch(sv, ",") do n = n + 1 end
+      parts[#parts+1] = "상태 버전 " .. n .. "종"
+    end
+  end
+  if type(A.RpcEnabled) == "function" and A.RpcEnabled() then parts[#parts+1] = "게임 API 호출 허용" end
+  if info.tid then parts[#parts+1] = "대화 구분 " .. info.tid end   -- 24.3
+  if info.nomem then parts[#parts+1] = "대화 기억 끔"
+  elseif info.hist and info.hist > 0 then parts[#parts+1] = "이전 대화 " .. info.hist .. "턴 포함" end   -- 9.7
+  return "전송: " .. table.concat(parts, " · ")
+end
