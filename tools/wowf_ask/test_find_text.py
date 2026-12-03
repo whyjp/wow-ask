@@ -35,13 +35,13 @@ def make_db(path: Path, with_item_desc: bool = True) -> None:
         q(4, "무관한 퀘스트", "Unrelated", json.dumps(["늑대 5마리를 처치해야 합니다."], ensure_ascii=False), None),
         q(5, "퍼센트 퀘스트", "Percent", json.dumps(["성공률 100% 달성"], ensure_ascii=False), None),
     ])
-    desc = ", description_ko" if with_item_desc else ""
+    desc = ", description_ko, effect_ko" if with_item_desc else ""
     con.execute(f"CREATE TABLE items(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT{desc})")
     if with_item_desc:
-        con.executemany("INSERT INTO items VALUES(?,?,?,?)", [
-            (10, "치유 물약", "Healing Potion", "사용 시 체력을 회복합니다."),
-            (11, "마나 물약", "Mana Potion", "사용 시 마나를 회복합니다."),
-            (12, None, "Unknown Draught", "사용 시 체력을 회복합니다."),
+        con.executemany("INSERT INTO items VALUES(?,?,?,?,?)", [
+            (10, "치유 물약", "Healing Potion", "붉은 액체가 담겨 있다.", "생명력이 $s1만큼 회복됩니다."),
+            (11, "마나 물약", "Mana Potion", None, "마나가 $s1만큼 회복됩니다."),
+            (12, None, "Unknown Draught", None, "생명력이 $s1만큼 회복됩니다."),
         ])
     else:
         con.execute("INSERT INTO items VALUES(10, '치유 물약', 'Healing Potion')")
@@ -100,11 +100,17 @@ class TestFindText(unittest.TestCase):
         self.assertEqual(d["count"], 0)
 
     def test_item_and_spell_descriptions(self):
-        d, _ = self.ft({"query": "체력 회복"})
+        d, _ = self.ft({"query": "생명력 회복"})
         self.assertEqual(sorted(self.ids(d, "item")), [10, 12])
         self.assertEqual([x for x in d["results"] if x["id"] == 12][0]["display_name"], "Unknown Draught(한국어 이름 미확인)")
         d2, _ = self.ft({"query": "화염 피해"})
         self.assertEqual(self.ids(d2, "spell"), [20])
+
+    def test_effect_text_and_flavor_text_are_both_searched(self):
+        d, _ = self.ft({"query": "붉은 액체", "kind": "item"})
+        self.assertEqual(self.ids(d, "item"), [10])
+        d2, _ = self.ft({"query": "물약 생명력", "kind": "item"})
+        self.assertEqual(self.ids(d2, "item"), [10])
 
     def test_name_and_description_terms_can_be_mixed(self):
         d, _ = self.ft({"query": "마나 물약 회복", "kind": "item"})
@@ -122,11 +128,11 @@ class TestFindText(unittest.TestCase):
         self.assertEqual(d2["count"], 0)
 
     def test_limit_applies_per_kind(self):
-        d, _ = self.ft({"query": "사용 회복", "kind": "item", "limit": 1})
+        d, _ = self.ft({"query": "회복 $s1", "kind": "item", "limit": 1})
         self.assertEqual(d["count"], 1)
 
     def test_old_db_without_item_description_is_skipped_not_error(self):
-        d, err = self.ft({"query": "체력 회복", "kind": "item"}, db=self.old)
+        d, err = self.ft({"query": "생명력 회복", "kind": "item"}, db=self.old)
         self.assertFalse(err)
         self.assertEqual(d["count"], 0)
         self.assertEqual(d["skipped_kinds"], ["item"])

@@ -83,6 +83,9 @@ REQ = {
 }
 
 
+ITEM_EFFECT_TRIGGERS = (0, 1, 2)     # [관찰] 0 사용, 1 착용, 2 확률 발동. 6(주문 배우기) 등은 효과 문구가 아니라 뺀다
+
+
 def _i(v):
     try:
         return int(v)
@@ -458,6 +461,21 @@ def transform(raw_dir: Path, build: str = W.WAGO_BUILD) -> dict:
     # ---- 아이템 확장(QuestieDB items 와 병합할 값)
     it = L.by_id("Item")
     is_ko = L.by_id("ItemSparse", "koKR")
+    # 아이템 효과 문구: ItemEffect.TriggerType 0(사용) 1(착용) 2(확률 발동)의 주문 설명. 배경 설명(Description_lang)과 별개다.
+    item_effect_spells: dict[int, list[int]] = {}
+    for r in L.rows("ItemXItemEffect"):
+        e = ie.get(_i(r["ItemEffectID"]))
+        if e and _i(e["SpellID"]) and _i(e["TriggerType"]) in ITEM_EFFECT_TRIGGERS:
+            item_effect_spells.setdefault(_i(r["ItemID"]), []).append(_i(e["SpellID"]))
+
+    def effect_text(item_id):
+        texts = []
+        for sid in item_effect_spells.get(item_id, []):
+            t = _s(sp.get(sid, {}).get("Description_lang"))
+            if t and t not in texts:
+                texts.append(t)
+        return " / ".join(texts[:3]) or None
+
     items = []
     for k, r in isp_en.items():
         en = _s(r["Display_lang"])
@@ -470,7 +488,7 @@ def transform(raw_dir: Path, build: str = W.WAGO_BUILD) -> dict:
         items.append({"id": k, "name_ko": _ko_or_null(_s(is_ko.get(k, {}).get("Display_lang")), en), "name_en": en,
                       "quality": _i(r["OverallQualityID"]), "icon_file_id": _nz(it.get(k, {}).get("IconFileDataID")),
                       "item_level": _i(r["ItemLevel"]), "required_level": _i(r["RequiredLevel"]),
-                      "description_ko": _s(is_ko.get(k, {}).get("Description_lang"))})
+                      "description_ko": _s(is_ko.get(k, {}).get("Description_lang")), "effect_ko": effect_text(k)})
     # ItemSparse 에 없고 Item 에만 있는 ID: 아이콘만(이름·품질은 NULL, 추측하지 않음)
     icon_only = [{"id": k, "icon_file_id": _nz(r["IconFileDataID"])} for k, r in it.items() if k not in isp_en]
     out["items_wago"] = items
@@ -742,8 +760,10 @@ def write(db_path: Path, res: dict, lock_wago: dict) -> dict:
                 con.executemany("INSERT OR REPLACE INTO sources VALUES(?,?,?,?,?)",
                                 [(kind, r["id"], f"wago:{tb}@{BUILD_SHORT}", h, W.WAGO_LICENSE) for r in rows])
         # items 병합: 있으면 NULL 칸만 채우고 출처를 덧붙임, 없으면 새 행
-        if not any(c[1] == "description_ko" for c in con.execute("PRAGMA table_info(items)")):
-            con.execute("ALTER TABLE items ADD COLUMN description_ko TEXT")   # 아이템 설명(검색용)
+        have_cols = {c[1] for c in con.execute("PRAGMA table_info(items)")}
+        for col in ("description_ko", "effect_ko"):                            # 아이템 배경 설명, 효과 문구(검색용)
+            if col not in have_cols:
+                con.execute(f"ALTER TABLE items ADD COLUMN {col} TEXT")
         have = {r[0] for r in con.execute("SELECT id FROM items")}
         h = (sha.get(("ItemSparse", "koKR")) or "")[:16]
         upd = ins = icon_upd = 0
@@ -751,9 +771,9 @@ def write(db_path: Path, res: dict, lock_wago: dict) -> dict:
             if r["id"] in have:
                 con.execute("UPDATE items SET quality=coalesce(quality,?), icon_file_id=coalesce(icon_file_id,?), "
                             "item_level=coalesce(item_level,?), required_level=coalesce(required_level,?), "
-                            "name_ko=coalesce(name_ko,?), description_ko=coalesce(description_ko,?) WHERE id=?",
+                            "name_ko=coalesce(name_ko,?), description_ko=?, effect_ko=? WHERE id=?",
                             (r["quality"], r["icon_file_id"], r["item_level"], r["required_level"], r["name_ko"],
-                             r["description_ko"], r["id"]))
+                             r["description_ko"], r["effect_ko"], r["id"]))
                 cur = con.execute("SELECT source FROM sources WHERE entity_kind='item' AND entity_id=?", (r["id"],)).fetchone()
                 tag = f"wago:ItemSparse@{BUILD_SHORT}"
                 if cur is None:
@@ -764,9 +784,9 @@ def write(db_path: Path, res: dict, lock_wago: dict) -> dict:
                 upd += 1
             else:
                 con.execute("INSERT INTO items(id, name_ko, name_en, quality, icon_file_id, item_level, required_level, "
-                            "description_ko) VALUES(?,?,?,?,?,?,?,?)",
+                            "description_ko, effect_ko) VALUES(?,?,?,?,?,?,?,?,?)",
                             (r["id"], r["name_ko"], r["name_en"], r["quality"], r["icon_file_id"], r["item_level"],
-                             r["required_level"], r["description_ko"]))
+                             r["required_level"], r["description_ko"], r["effect_ko"]))
                 con.execute("INSERT OR REPLACE INTO sources VALUES('item',?,?,?,?)",
                             (r["id"], f"wago:ItemSparse@{BUILD_SHORT}", h, W.WAGO_LICENSE))
                 ins += 1

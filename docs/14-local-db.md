@@ -540,6 +540,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - 결과: `id`, `display_name`(한국어 이름이 없으면 `영문(한국어 이름 미확인)`과 `name_ko_missing`), 일치 지점 주변 `snippet`. 퀘스트는 진영과 종족 필터를 `local_search`와 같은 규칙으로 적용한다.
 - 아이템 설명 열 `items.description_ko`는 wago `ItemSparse.Description_lang`(koKR)에서 채운다(`build --wago`, 새 다운로드 없음). 열이 없는 예전 DB는 `skipped_kinds`로 알린다.
 - `[관찰]` 설명이 채워진 아이템 4,787/25,845건. 퀘스트 목표는 한국어 3,560건, 영어 5,373건/6,093건.
-- `[관찰]` `ItemSparse.Description_lang`은 배경 설명(flavor text)이지 사용 효과 문구가 아니다. 물약의 "체력을 회복한다" 같은 효과는 `ItemEffect`와 `ItemXItemEffect`를 거쳐 주문 설명에 있다. 아직 아이템과 연결하지 않았으므로 효과 문구로는 아이템이 검색되지 않는다.
+- `[관찰]` `ItemSparse.Description_lang`은 배경 설명(flavor text)이지 사용 효과 문구가 아니다. 효과 문구는 `ItemXItemEffect`와 `ItemEffect`(TriggerType 0 사용, 1 착용, 2 확률 발동)가 가리키는 주문의 설명이다. 이것을 `items.effect_ko`에 넣었다(최대 3개 주문, ` / `로 연결). 효과 문구가 있는 아이템은 25,845건 중 3,334건이다.
+- `[관찰]` 주문 설명의 `$s1` 같은 표시는 수치 자리표시자이고 아직 계산하지 않았다(주문 설명 17,915건 중 13,453건). 검색은 낱말로 되지만 수치는 나오지 않는다. 도구 설명이 모델에게 수치를 지어내지 말라고 알린다.
 - `[미검증]` 한국어 목표가 없는 퀘스트(델타 신규분 대부분)는 영어 낱말로만 일치한다. 한국어 퀘스트 본문은 서버 데이터라 수집 전에는 없다.
 - 시험: `tools/wowf_ask/test_find_text.py`.
