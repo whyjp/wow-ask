@@ -34,6 +34,12 @@ class TestItemAttrs(unittest.TestCase):
         self.assertEqual((d["quality"], d["item_level"], d["required_level"]), (2, 31, 26))
         self.assertEqual(set(WT.ITEM_NEW_COLS) - set(d), set())
 
+    def test_reputation_and_pvp_rank(self):
+        d = WT.item_attrs(19030, isp_row(MinFactionID=730, MinReputation=7, RequiredPVPRank=0))
+        self.assertEqual((d["min_faction_id"], d["min_reputation"], d["required_pvp_rank"]), (730, 7, None))
+        d = WT.item_attrs(5, isp_row(MinFactionID=0, MinReputation=3, RequiredPVPRank=8))
+        self.assertEqual((d["min_faction_id"], d["min_reputation"], d["required_pvp_rank"]), (None, None, 8))   # 진영 없으면 단계 무의미
+
     def test_non_weapon_keeps_zero_price(self):
         d = WT.item_attrs(5, isp_row(SellPrice=0, Stackable=20, DamageType=0, ItemSet=0, RequiredSkill=129,
                                      RequiredSkillRank=80, AllowableClass=32767))

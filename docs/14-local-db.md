@@ -558,6 +558,8 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - `[관찰]` 2026-12-03 빌드: 속성 18,806/25,845행(ItemSparse 19,403행이 덮는 범위). `inventory_type` 25,826행(Item 보강 7,020). 판매가가 0 보다 큰 것 11,548. 표본 `docs/24`: 3041(Bonding 2, SellPrice 3769), 4338(SellPrice 250) 일치.
 - 템렙·요구 레벨은 클라이언트(ItemSparse) 값이 우선이다(사용자 결정 2026-12-03, 19절). ItemSparse 가 덮는 18,806행 중 QuestieDB 값과 달랐던 템렙 232행, 요구 레벨 418행을 클라이언트 값으로 바꾸고 원본을 `value_overrides`에 남겼다.
 
+- 평판·명예 계급 요구(2026-12-03 추가): `min_faction_id`, `min_reputation`(0 증오 ~ 7 확고한 동맹, 진영이 있을 때만), `required_pvp_rank`. `[관찰]` 값이 있는 행은 각각 468, 449(예: 12698 도면: 새벽지기의 어깨보호구는 은빛 여명회 매우 우호). 평판 상인이 상점에서만 거는 조건(예: 19030 스톰파이크 전투산양 고삐)은 클라이언트 표에 없다. `local_item`은 `required_reputation{faction_ko, standing_ko}`로 낸다.
+
 ### 18.2 아이템 능력치·무기 피해 (wowsims/forever, `tools/wowf_db/wowsims.py`)
 - `build --wowsims`(잠금에 없으면 위 sha 로 고정, `--update`면 HEAD 로 재고정)로 파일 4개만 받는다. 전체 `build`와 `build --wago`도 wago 다음에 캐시로 다시 적용한다. `build --update`는 wowsims 항목을 이어 쓴다.
 - 열: `stats`(JSON, `enum Stat` 이름: `{"Agility": 4}`), `weapon_min_damage`, `weapon_max_damage`, `weapon_dps`, `weapon_speed`(초), `random_suffix`(1 이면 접미사 능력치 빠진 기본 수치), `item_set_name`, `stats_source`(`wowsims@6d9f826:db|leftover`). 빈 품질·템렙·요구 레벨은 coalesce 로만 보탠다(wago 값이 먼저).

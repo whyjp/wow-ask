@@ -117,6 +117,7 @@ INVTYPE_KO = {1: "머리", 2: "목", 3: "어깨", 4: "셔츠", 5: "가슴", 6: "
               11: "손가락", 12: "장신구", 13: "한손", 14: "방패", 15: "원거리(활)", 16: "등", 17: "양손", 18: "가방",
               19: "휘장", 20: "가슴(로브)", 21: "주장비", 22: "보조장비", 23: "보조장비(손에 듦)", 24: "탄약", 25: "투척",
               26: "원거리(총·석궁·마법봉)", 27: "화살통", 28: "성물"}
+STANDING_KO = {0: "증오", 1: "적대", 2: "약간 적대", 3: "중립", 4: "약간 우호", 5: "우호", 6: "매우 우호", 7: "확고한 동맹"}
 DAMAGE_SCHOOL_KO = {0: "물리", 1: "신성", 2: "화염", 3: "자연", 4: "냉기", 5: "암흑", 6: "비전"}
 WOWSIMS_NOTE = ("stats(능력치)와 weapon_*(무기 피해·속도)는 wowsims/forever(MIT, 포에버 클라이언트 DB2 에서 생성, 빌드 미확인)의 "
                 "기본 수치다. random_suffix=1 이면 '…의 ○○' 접미사 능력치는 빠져 있다.")
@@ -191,7 +192,8 @@ TOOLS = [
                        "귀속(bonding, bonding_ko), 착용 부위(inventory_type, slot_ko), 중첩(stackable), 고유(max_count), "
                        "가방 칸(container_slots), 요구 기술(required_skill, required_skill_rank), 무기 속도(weapon_delay_ms, "
                        "weapon_speed)와 피해(weapon_min_damage, weapon_max_damage, weapon_dps), 능력치(stats: Agility 등), "
-                       "세트(item_set_id, item_set_name), 드롭 NPC/오브젝트(대표 좌표), 판매 NPC, 보상으로 주는 퀘스트, 시작하는 "
+                       "세트(item_set_id, item_set_name), 평판 요구(required_reputation: 진영과 단계, min_faction_id, min_reputation), "
+                       "명예 계급 요구(required_pvp_rank), 드롭 NPC/오브젝트(대표 좌표), 판매 NPC, 보상으로 주는 퀘스트, 시작하는 "
                        "퀘스트. 속성은 wago ItemSparse(포에버 1.60.1.71139), 능력치·무기 피해는 wowsims/forever(MIT). "
                        "overridden 이 있으면 그 필드는 원본(QuestieDB 등)과 다르고 클라이언트 값 우선 정책으로 바뀐 것이다"
                        "(source_value 원본, winner 최종 출처, note=suspect_client_value 면 클라이언트 값이 의심스러움).",
@@ -729,6 +731,12 @@ class LocalServer:
         if "sell_price" in r:                    # F1(ItemSparse) 열이 있는 DB: 귀속·판매가를 읽기 쉬운 말로도 준다
             body["bonding_ko"] = BONDING_KO.get(r.get("bonding"))
             body["sell_price_text"] = _money_ko(r.get("sell_price")) or ("팔 수 없음" if r.get("sell_price") == 0 else None)
+            if r.get("min_faction_id"):          # 평판 요구(ItemSparse.MinFactionID/MinReputation)
+                f = self.db.q("SELECT name_ko, name_en FROM factions WHERE id=?", (r["min_faction_id"],))                     if self._has("factions") else []
+                body["required_reputation"] = {k: v for k, v in (
+                    ("faction_id", r["min_faction_id"]), ("faction_ko", f[0]["name_ko"] if f else None),
+                    ("faction_en", f[0]["name_en"] if f else None), ("standing", r.get("min_reputation")),
+                    ("standing_ko", STANDING_KO.get(r.get("min_reputation")))) if v is not None}
             if r.get("weapon_delay_ms"):
                 body["damage_school_ko"] = DAMAGE_SCHOOL_KO.get(r.get("damage_type"))
             body = {k: v for k, v in body.items() if v is not None}

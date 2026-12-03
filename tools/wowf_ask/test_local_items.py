@@ -40,6 +40,9 @@ def make_db(path: Path, new_schema: bool = True) -> None:
     con.execute("INSERT INTO items(id, name_en) VALUES(9, 'No Quality')")
     if new_schema:                                   # ItemSparse 에 없고 Item.InventoryType 만 있는 무기(판매가 NULL)
         con.execute("INSERT INTO items(id, name_en, quality, inventory_type) VALUES(647, 'Destiny', 4, 17)")
+        con.execute("INSERT INTO items(id, name_en, quality, sell_price, bonding, min_faction_id, min_reputation,"
+                    " required_pvp_rank) VALUES(19030, 'Stormpike Battle Charger', 4, 0, 1, 730, 7, NULL)")
+        con.execute("INSERT INTO factions(id, name_ko, name_en) VALUES(730, '스톰파이크 경비대', 'Stormpike Guard')")
         con.execute(OV.SCHEMA)
         con.executemany("INSERT INTO value_overrides VALUES(?,?,?,?,?,?,?,?,?,?)", [
             ("items", 3041, "required_level", "25", "QuestieDB(base+delta 계층)", "26", "wago:ItemSparse@71139",
@@ -100,6 +103,14 @@ class TestLocalItems(unittest.TestCase):
         it = self.item(647)
         self.assertEqual(it["slot_ko"], "양손")                       # 판매가가 없어도 부위 이름은 준다
         self.assertNotIn("sell_price_text", it)
+
+    def test_required_reputation(self):
+        it = self.item(19030)
+        self.assertEqual(it["required_reputation"], {"faction_id": 730, "faction_ko": "스톰파이크 경비대",
+                                                     "faction_en": "Stormpike Guard", "standing": 7,
+                                                     "standing_ko": "확고한 동맹"})
+        self.assertNotIn("required_reputation", self.item(3041))
+        self.assertIn("required_pvp_rank", LM.TOOLS[[t["name"] for t in LM.TOOLS].index("local_item")]["description"])
 
     def test_overridden(self):
         ov = self.item(3041)["overridden"]

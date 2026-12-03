@@ -36,7 +36,8 @@ EFFECT_CREATE_ITEM, EFFECT_LEARN_SPELL, EFFECT_ENCHANT_ITEM = 24, 36, 53
 ITEM_ATTRS = [("SellPrice", "sell_price"), ("BuyPrice", "buy_price"), ("Bonding", "bonding"),
               ("Stackable", "stackable"), ("MaxCount", "max_count"), ("InventoryType", "inventory_type"),
               ("ContainerSlots", "container_slots"), ("ItemDelay", "weapon_delay_ms"), ("DamageType", "damage_type"),
-              ("ItemSet", "item_set_id")]
+              ("ItemSet", "item_set_id"), ("MinFactionID", "min_faction_id"), ("MinReputation", "min_reputation"),
+              ("RequiredPVPRank", "required_pvp_rank")]
 ITEM_ATTR_COLS = [c for c, _ in ITEM_ATTRS]
 # items 에 새로 붙는 열(정수). required_skill(_rank), allowable_class 는 ItemSparse 원 열을 그대로 옮긴다.
 ITEM_NEW_COLS = [k for _, k in ITEM_ATTRS] + ["required_skill", "required_skill_rank", "allowable_class"]
@@ -164,6 +165,9 @@ def item_attrs(item_id: int, r: dict) -> dict:
     d["item_set_id"] = d["item_set_id"] or None
     d["required_skill"] = _nz(r.get("RequiredSkill"))
     d["required_skill_rank"] = _nz(r.get("RequiredSkillRank"))
+    d["min_faction_id"] = _nz(r.get("MinFactionID"))                          # 평판 요구(판매처 구매 조건 등)
+    d["min_reputation"] = d["min_reputation"] if d["min_faction_id"] else None # 평판 단계 0(증오)~7(확고한 동맹)
+    d["required_pvp_rank"] = _nz(r.get("RequiredPVPRank"))                    # 명예 계급 요구
     ac = _i(r.get("AllowableClass"))
     d["allowable_class"] = ac if ac and ac != -1 else None                      # -1/0 = 모든 직업
     d.update(id=item_id, quality=_i(r.get("OverallQualityID")), item_level=_i(r.get("ItemLevel")),
