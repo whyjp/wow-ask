@@ -64,8 +64,9 @@ class SituationTest(unittest.TestCase):
     def test_situation_harness(self):
         h = C.harness_prompt(["situation"])
         for frag in ("local_level_route", "exhausted", "return_at_level", "band=fits", "excluded_zones", "travel=unknown",
-                     "경험치", "되묻지 않는다"):
+                     "경험치", "되묻지 말고"):
             self.assertIn(frag, h, frag)
+        self.assertLessEqual(len(h), 400)                 # 범주 문구는 짧게(캐시 친화, 기본 프롬프트 비대화 금지)
         self.assertEqual(C.SHORT["situation"], "상황")
         js = (DASH / "app.js").read_text(encoding="utf-8")
         self.assertIn("situation: '상황'", js)

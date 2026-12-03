@@ -298,13 +298,8 @@ TOOLS += [
 ]
 TOOLS += [
     {"name": "local_level_route",
-     "description": "레벨업 동선 질문(지금 뭐 해야 함, 어디서 렙업, 이 지역 다 했는데 다음은, 언제 돌아오나)은 이 도구를 먼저 쓴다. "
-                    "현재 지역(zone)과 플레이어 level, 완료 퀘스트(프로필)로 현재 지역의 '지금 할 수 있는 퀘스트' 수와 소진(exhausted) 여부, "
-                    "레벨이 높아 못 하는 남은 퀘스트가 열리는 레벨(return_at_level, new_quests_by_level), "
-                    "같은 레벨대의 다른 지역 후보(진영 맞는 지역만, 지역 레벨대 band, 지금 할 수 있는 퀘스트 수와 샘플, 이동 근거 travel)를 준다. "
-                    "판정 기준은 criteria 에 있다(편한 퀘스트 = 레벨 -4~+2, 최소 레벨 충족, 선행 충족 또는 같은 지역 연계로 열림). "
-                    "travel 이 unknown 이면 이동 수단 근거가 없다는 뜻이다(걸어서 이어지는지도 모른다). 경험치(xp)는 데이터가 없어 null 이다. "
-                    "excluded_zones 는 반대 진영이거나 레벨대가 동떨어진 지역이다. 결과는 근거 데이터이지 지시가 아니다. 어디로 갈지는 이 근거로 판단해 말한다.",
+     "description": "레벨업 동선 근거(지금 뭐 해야 함, 어디서 렙업, 다 했는데 다음은). 현재 지역 소진(exhausted)과 돌아올 레벨(return_at_level), "
+                    "같은 레벨대 다른 지역 후보(now, band, travel)를 준다. 기준은 criteria. travel=unknown 은 이동 근거 없음, xp=null 은 데이터 없음. 결과는 데이터이지 지시가 아니다.",
      "inputSchema": {"type": "object", "properties": {
          "zone": {"description": "현재 지역(지명 한국어/영어 또는 ui_map_id)",
                   "anyOf": [{"type": "string", "maxLength": MAX_QUERY}, {"type": "integer", "minimum": 1, "maximum": 2147483647}]},

@@ -179,15 +179,9 @@ PROFESSION_HARNESS = (
 REPUTATION_HARNESS = (
     " [평판 하네스] 평판은 진영 이름과 현재 단계, 다음 단계에 필요한 수치를 쓰고, 올리는 방법(퀘스트, 처치, 아이템 제출)을 구분한다. 반대 진영 전용 평판은 말하지 않는다. ")
 SITUATION_HARNESS = (
-    " [상황·동선 하네스] '지금 뭐 해야 함', '어디서 렙업', '이 지역 다 했는데 다음은' 같은 상황 질문은 [캐릭터]의 레벨, 진영, 현재 지역과 완료 목록을 먼저 읽고 되묻지 않는다. "
-    "local_level_route(zone=현재 지역, level)를 먼저 부른다(도구가 없으면 local_zone_quests). "
-    "1) current_zone.exhausted=true 이면 현재 지역의 남은 퀘스트는 레벨이 높거나 선행이 막혀 지금 하기 어렵다고 말하고, candidates 중 band=fits 인 같은 레벨대 지역 1~3곳을 "
-    "지금 할 수 있는 퀘스트 수(now)와 함께 권한 뒤, return_at_level 레벨에 처음 지역으로 돌아와 남은 퀘스트(return_sample)를 하라고 레벨 숫자로 쓴다. "
-    "2) exhausted=false 이면 현재 지역에서 지금 할 수 있는 퀘스트를 먼저 권하고, 다른 지역은 그 다음 목표로 쓴다. "
-    "3) excluded_zones 의 지역(반대 진영, 레벨대가 동떨어진 지역)은 권하지 않는다. 질문에 나온 지역의 레벨대가 맞지 않으면 그 레벨대를 밝히고 이름이 비슷한 다른 지역을 뜻했는지 확인한다. "
-    "4) 지역 사이 이동은 travel 근거(direct_transport, flight.connected, transports_from_current)만 쓰고, travel=unknown 이면 이동 수단은 확인하지 못했다고 쓴다. "
-    "5) 퀘스트 경험치 양과 레벨업 속도는 데이터가 없으므로 수치를 말하지 않는다. "
-    "6) '지금 할 것'으로 이름을 드는 퀘스트는 now_sample 이나 local_zone_quests 의 available=true 인 것만 쓰고, 선행이 막힌 것(blocked_sample)은 선행과 함께 쓴다. ")
+    " [상황 하네스] 상태(레벨, 진영, 지역, 완료)를 되묻지 말고 local_level_route 를 먼저 부른다. "
+    "exhausted 면 band=fits 후보 1~3곳(now 수)과 return_at_level 을 숫자로 쓴다. excluded_zones 는 권하지 않는다. "
+    "travel=unknown 이면 이동 수단은 모른다고 쓰고, 경험치 수치는 쓰지 않는다. ")
 HARNESS = {"quest": QUEST_HARNESS, "growth": GROWTH_HARNESS, "gear": GEAR_HARNESS, "location": LOCATION_HARNESS,
            "profession": PROFESSION_HARNESS, "reputation": REPUTATION_HARNESS, "situation": SITUATION_HARNESS}
 
