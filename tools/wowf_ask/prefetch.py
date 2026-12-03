@@ -56,6 +56,8 @@ _DUNGEON_WORD = re.compile(r"던전|인스턴스|공격대|레이드|보스|입�
 _ALTERAC = re.compile(r"알터[랙렉]|알방")
 _HYJAL = re.compile(r"하이잘")
 _TIER_HALF = re.compile(r"0\.5 ?티어|던전 ?세트 ?2|업글퀘")
+# '보기'는 '보기 좋게/편하게' 같은 일반 낱말이기도 하다: 단독 낱말이고 뒤에 형용 표현이 오지 않을 때만 전문화 속칭으로 본다
+_SPEC_SLANG_RE = re.compile(r"(?<![가-힣])(보기|징기)(?![가-힣])(?!\s*(좋|편|쉽|어렵|불편|힘들|싫|나쁘|예쁘))")
 _SPEC_SLANG = {"보기": ("PALADIN", "보호"), "징기": ("PALADIN", "징벌")}
 
 _LEX_CACHE: dict = {}
@@ -296,7 +298,7 @@ class Prefetcher:
         elif _TIER_HALF.fullmatch(word):
             qid = self._tier_half_quest()
             return [Call(L + "local_quest", {"id": qid}, "진지한 제안")] if qid else []
-        elif word in _SPEC_SLANG and _TALENT_WORD.search(text) and not any(c.tool.endswith("local_talent") for c in calls):
+        elif word in _SPEC_SLANG and _TALENT_WORD.search(text) and not any(c.tool.endswith("local_talent") for c in calls)                 and any(m.group(1) == word for m in _SPEC_SLANG_RE.finditer(text)):
             cls, spec = _SPEC_SLANG[word]
             if self.klass not in (None, cls):          # 서버가 다른 직업으로 거르고 있으면 오류만 난다
                 return []

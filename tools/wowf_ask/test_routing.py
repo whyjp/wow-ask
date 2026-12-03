@@ -203,6 +203,8 @@ class TestPrefetchPlan(unittest.TestCase):
         self.assertNotIn("local_quest", [t for t, _ in calls(q, klass=None)])                          # 직업을 모르면 안 부른다
         self.assertIn(("local_talent", {"spec": "보호"}), calls("보기 특성 어떻게 찍어?", klass="PALADIN"))
         self.assertNotIn(("local_talent", {"spec": "보호"}), calls("보기 특성 어떻게 찍어?", klass="WARRIOR"))   # 다른 직업이면 보호 전문화를 지목하지 않는다
+        for q in ("이 특성 창 보기 좋게 바꾸는 법 있어?", "특성 보기 편하게 정리하고 싶어"):    # 일반 낱말 '보기'
+            self.assertNotIn(("local_talent", {"spec": "보호"}), calls(q, klass="PALADIN"), q)
         self.assertEqual([t for t, _ in calls("확고 뜻이 뭐야?")], ["wiki_search"])         # 알터랙·하이잘이 없으면 위키만
 
     def test_budget(self):
