@@ -2900,6 +2900,65 @@
      "초급(Apprentice)"
     ]
    ]
+  },
+  {
+   "id": "pvp-rank-list-warlord",
+   "trap": "명예 계급 이름(CQ-109): 한국어 '장군'은 13계급, 계급별 보상 수",
+   "tool": "local_list",
+   "args": {
+    "kind": "pvp_rank"
+   },
+   "expect": [
+    [
+     "eq",
+     "count",
+     14
+    ],
+    [
+     "eq",
+     "ranks[12].horde_ko",
+     "장군"
+    ],
+    [
+     "eq",
+     "ranks[12].rank",
+     13
+    ],
+    [
+     "eq",
+     "ranks[11].horde_en",
+     "General"
+    ],
+    [
+     "ge",
+     "ranks[13].reward_items_count",
+     40
+    ]
+   ]
+  },
+  {
+   "id": "item-pvp-rank-name",
+   "trap": "아이템 required_pvp_rank(계급+4)를 계급 번호·이름으로",
+   "tool": "local_item",
+   "args": {
+    "name": "Warlord's Plate Armor"
+   },
+   "server": {
+    "faction": "Horde",
+    "race": "Orc"
+   },
+   "expect": [
+    [
+     "eq",
+     "required_pvp_rank_info.rank",
+     13
+    ],
+    [
+     "eq",
+     "required_pvp_rank_info.name_ko",
+     "장군"
+    ]
+   ]
   }
  ]
 }
