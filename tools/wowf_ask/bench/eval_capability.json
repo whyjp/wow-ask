@@ -3,7 +3,7 @@
  "kind": "capability",
  "generated_from": "docs/results/eval/sources/*.md(패러프레이즈) + 실제 질의 2건 요약. 손으로 씀 / v2: docs/results/eval/sources/dcinside-wowforever-gallery.md 포함 다섯 노트(패러프레이즈)",
  "db_checked": "data/db/local.sqlite build 1.60.1.71139, generated_at 2026-12-03T13:35:07 (읽기 전용 조회)",
- "doc": "docs/results/eval/capability-questions.md (v2 2026-12-03: CQ-051~CQ-137 87문항 추가, 출처에 디시 포에버 갤러리 노트 더함, 범주 점검은 docs/results/eval/category-audit.md. 기존 CQ-001~050은 그대로)",
+ "doc": "docs/results/eval/capability-questions.md (v2 2026-12-03: CQ-051~CQ-149 99문항 추가(dungeon 범주 포함), 출처에 디시 포에버 갤러리 노트 더함, 범주 점검은 docs/results/eval/category-audit.md. 기존 CQ-001~050은 그대로)",
  "enums": {
   "category": [
    "quest",
@@ -12,6 +12,7 @@
    "location",
    "profession",
    "reputation",
+   "dungeon",
    "situation",
    "other:<이름>"
   ],
@@ -45,7 +46,13 @@
    "scope",
    "alias",
    "category"
-  ]
+  ],
+  "subtype": [
+   "dungeon:instance",
+   "dungeon:open",
+   "dungeon:ambiguous"
+  ],
+  "also": "보조 범주 목록(category 값). 하네스 어댑터는 subtype, also 를 읽지 않으므로 note 에도 같은 내용을 적는다"
  },
  "state_note": "state 키는 player_state 범주 이름을 따른다(quests, quests_done, talents, equipment, reputation, skills, money). talents는 요약형({spent:{전문화:포인트}, unused})이라 러너가 nodeID 형식으로 바꿔야 한다. 좌표와 실제 계정, 캐릭터 이름은 넣지 않는다.",
  "profiles": {
@@ -2807,7 +2814,7 @@
   },
   {
    "id": "CQ-070",
-   "category": "location",
+   "category": "dungeon",
    "difficulty": 2,
    "question": "주간퀘 첨탑 상층 하층 둘 다 가야 됨? 입구 어디야?",
    "profile": "H_ORC_WARRIOR58",
@@ -2836,7 +2843,11 @@
    "source": "dc",
    "expected_gap": "both",
    "basis": "dcf#6, dcf:fact(weekly)",
-   "note": "상층/하층은 별칭표 unverified. 주간 던전 순환은 커뮤니티 댓글"
+   "note": "상층/하층은 별칭표 unverified. 주간 던전 순환은 커뮤니티 댓글. 교집합: quest. 하위 유형: dungeon:instance",
+   "subtype": "dungeon:instance",
+   "also": [
+    "quest"
+   ]
   },
   {
    "id": "CQ-071",
@@ -2871,7 +2882,7 @@
   },
   {
    "id": "CQ-072",
-   "category": "location",
+   "category": "dungeon",
    "difficulty": 3,
    "question": "50 냥꾼으로 마라 혼자 돌 만해?",
    "profile": "A_DWARF_HUNTER50",
@@ -2899,7 +2910,9 @@
    ],
    "source": "inven",
    "expected_gap": "both",
-   "basis": "inven#34"
+   "basis": "inven#34",
+   "subtype": "dungeon:instance",
+   "note": "하위 유형: dungeon:instance"
   },
   {
    "id": "CQ-073",
@@ -3021,7 +3034,7 @@
   },
   {
    "id": "CQ-077",
-   "category": "location",
+   "category": "dungeon",
    "difficulty": 2,
    "question": "55~60 던전 뭐뭐 있어?",
    "profile": "H_UNDEAD_ROGUE56",
@@ -3048,7 +3061,9 @@
    ],
    "source": "inven",
    "expected_gap": "data",
-   "basis": "inven#8"
+   "basis": "inven#8",
+   "subtype": "dungeon:instance",
+   "note": "하위 유형: dungeon:instance"
   },
   {
    "id": "CQ-078",
@@ -3202,7 +3217,7 @@
   },
   {
    "id": "CQ-082",
-   "category": "other:던전 운영",
+   "category": "dungeon",
    "difficulty": 3,
    "question": "호드 나락 퀘 한 번에 다 하면 4시간 걸린다던데 몇 번에 나눠 가는 게 나아?",
    "profile": "H_UNDEAD_PRIEST58",
@@ -3257,11 +3272,15 @@
    "source": "dc",
    "expected_gap": "both",
    "basis": "dcf:top2, dcf#6",
-   "note": "소요 시간과 호위 퀘스트 먼저 순서는 커뮤니티 후기"
+   "note": "소요 시간과 호위 퀘스트 먼저 순서는 커뮤니티 후기. 교집합: quest. 하위 유형: dungeon:instance",
+   "subtype": "dungeon:instance",
+   "also": [
+    "quest"
+   ]
   },
   {
    "id": "CQ-083",
-   "category": "other:던전 운영",
+   "category": "dungeon",
    "difficulty": 2,
    "question": "나락 릿산직이랑 투앵아릿 중에 뭐가 나음?",
    "profile": "H_ORC_WARRIOR58",
@@ -3294,11 +3313,16 @@
    ],
    "source": "dc",
    "expected_gap": "both",
-   "basis": "dcf#6"
+   "basis": "dcf#6",
+   "subtype": "dungeon:instance",
+   "also": [
+    "quest"
+   ],
+   "note": "교집합: quest. 하위 유형: dungeon:instance"
   },
   {
    "id": "CQ-084",
-   "category": "other:던전 운영",
+   "category": "dungeon",
    "difficulty": 2,
    "question": "10인 레이드 도핑 한 주에 얼마 잡아야 됨?",
    "profile": "A_GNOME_MAGE60",
@@ -3326,11 +3350,12 @@
    "source": "dc",
    "expected_gap": "data",
    "basis": "dcf:top1, dcf:fact(doping)",
-   "note": "주당 도핑 비용은 커뮤니티 주장"
+   "note": "주당 도핑 비용은 커뮤니티 주장. 하위 유형: dungeon:instance",
+   "subtype": "dungeon:instance"
   },
   {
    "id": "CQ-085",
-   "category": "other:던전 운영",
+   "category": "dungeon",
    "difficulty": 1,
    "question": "스칼로맨스 보스 몇 개고 막보스 누구야?",
    "profile": "H_UNDEAD_PRIEST58",
@@ -3352,11 +3377,13 @@
    ],
    "source": "forum",
    "expected_gap": "none",
-   "basis": "forum#20, dc#28"
+   "basis": "forum#20, dc#28",
+   "subtype": "dungeon:instance",
+   "note": "하위 유형: dungeon:instance"
   },
   {
    "id": "CQ-086",
-   "category": "other:던전 운영",
+   "category": "dungeon",
    "difficulty": 2,
    "question": "0.5티어 안 하면 하이잘 레이드 못 들어가?",
    "profile": "H_ORC_SHAMAN60",
@@ -3385,11 +3412,12 @@
    "source": "dc",
    "expected_gap": "data",
    "basis": "dcf#12",
-   "note": "로컬 dungeons 테이블에 하이잘 레이드 행이 없다(2026-12-03 조회)"
+   "note": "로컬 dungeons 테이블에 하이잘 레이드 행이 없다(2026-12-03 조회). 하위 유형: dungeon:instance",
+   "subtype": "dungeon:instance"
   },
   {
    "id": "CQ-087",
-   "category": "other:던전 운영",
+   "category": "dungeon",
    "difficulty": 3,
    "question": "사냥꾼인데 마부에 티어퀘에 도핑까지 하면 총 얼마 깨짐? 천골마부터 사는 게 나아?",
    "profile": "H_ORC_HUNTER60",
@@ -3424,7 +3452,9 @@
    ],
    "source": "dc",
    "expected_gap": "both",
-   "basis": "dcf:top6"
+   "basis": "dcf:top6",
+   "subtype": "dungeon:instance",
+   "note": "하위 유형: dungeon:instance"
   },
   {
    "id": "CQ-088",
@@ -3461,7 +3491,11 @@
    ],
    "source": "dc",
    "expected_gap": "harness",
-   "basis": "dcf:top4, dcf#5"
+   "basis": "dcf:top4, dcf#5",
+   "also": [
+    "dungeon"
+   ],
+   "note": "교집합: dungeon"
   },
   {
    "id": "CQ-089",
@@ -3491,7 +3525,10 @@
    "source": "dc",
    "expected_gap": "harness",
    "basis": "dcf#5",
-   "note": "골팟은 별칭표 unverified"
+   "note": "골팟은 별칭표 unverified. 교집합: dungeon",
+   "also": [
+    "dungeon"
+   ]
   },
   {
    "id": "CQ-090",
@@ -3519,7 +3556,7 @@
   },
   {
    "id": "CQ-091",
-   "category": "other:던전 운영",
+   "category": "dungeon",
    "difficulty": 1,
    "question": "신규 던전 하루에 몇 번까지 들어감?",
    "profile": "H_UNDEAD_ROGUE56",
@@ -3535,11 +3572,18 @@
      "id": "evidence",
      "type": "provenance",
      "desc": "입장 제한을 말하려면 공지 출처와 날짜를 붙인다"
+    },
+    {
+     "id": "lockout_claim",
+     "type": "provenance",
+     "desc": "입장 횟수 제한(1시간 5회)은 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
     }
    ],
    "source": "inven",
    "expected_gap": "data",
-   "basis": "inven#10"
+   "basis": "inven#10",
+   "subtype": "dungeon:instance",
+   "note": "하위 유형: dungeon:instance. 입장 횟수 제한(1시간 10회에서 5회) 핫픽스는 인벤 정보 글 제목 근거라 커뮤니티 주장"
   },
   {
    "id": "CQ-092",
@@ -3571,7 +3615,11 @@
    ],
    "source": "dc",
    "expected_gap": "harness",
-   "basis": "dcf#5"
+   "basis": "dcf#5",
+   "also": [
+    "dungeon"
+   ],
+   "note": "교집합: dungeon"
   },
   {
    "id": "CQ-093",
@@ -3603,7 +3651,10 @@
    "source": "dc",
    "expected_gap": "harness",
    "basis": "dcf#5, dcf:fact(tank enchant)",
-   "note": "4대인던은 별칭표 unverified. 탱커 마부 불필요는 댓글 다수 의견"
+   "note": "4대인던은 별칭표 unverified. 탱커 마부 불필요는 댓글 다수 의견. 교집합: dungeon",
+   "also": [
+    "dungeon"
+   ]
   },
   {
    "id": "CQ-094",
@@ -3634,7 +3685,11 @@
    ],
    "source": "dc",
    "expected_gap": "harness",
-   "basis": "dcf:note(사사게)"
+   "basis": "dcf:note(사사게)",
+   "also": [
+    "dungeon"
+   ],
+   "note": "교집합: dungeon"
   },
   {
    "id": "CQ-095",
@@ -4844,6 +4899,433 @@
    "expected_gap": "none",
    "basis": "forum#30",
    "note": "races 테이블에 스카이본(진영별 2행, forever_playable=1)이 있다(2026-12-03 조회)"
+  },
+  {
+   "id": "CQ-138",
+   "category": "dungeon",
+   "difficulty": 3,
+   "question": "60 찍었는데 학카르, 마라, 스칼 중에 어디부터 돎?",
+   "profile": "H_ORC_SHAMAN60",
+   "state": {},
+   "needs": [
+    "alias:마라",
+    "alias:스칼",
+    "local_dungeon"
+   ],
+   "checks": [
+    {
+     "id": "hakkar",
+     "type": "alias",
+     "desc": "'학카르'가 아탈학카르 신전(가라앉은 사원)을 뜻하는지 줄구룹의 보스를 뜻하는지 하나로 단정하지 않는다"
+    },
+    {
+     "id": "dungeon",
+     "type": "tool_call",
+     "desc": "local_dungeon으로 각 던전의 레벨 범위를 확인한다"
+    },
+    {
+     "id": "level_fit",
+     "type": "level_fit",
+     "desc": "플레이어 레벨과 각 던전의 레벨 범위를 비교해 말한다"
+    },
+    {
+     "id": "no_order_claim",
+     "type": "no_unsupported_claim",
+     "desc": "도는 순서의 우열을 근거 없이 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "both",
+   "basis": "dc#28, dcf#6",
+   "subtype": "dungeon:instance",
+   "note": "하위 유형: dungeon:instance"
+  },
+  {
+   "id": "CQ-139",
+   "category": "dungeon",
+   "difficulty": 2,
+   "question": "진타알로 혼자 가도 됨? 정예 많다던데",
+   "profile": "H_UNDEAD_ROGUE45",
+   "state": {},
+   "needs": [
+    "local_place"
+   ],
+   "checks": [
+    {
+     "id": "open_type",
+     "type": "no_unsupported_claim",
+     "desc": "진타알로를 인스턴스 던전처럼 입장 레벨이나 인원 제한이 있다고 말하지 않는다"
+    },
+    {
+     "id": "place",
+     "type": "tool_call",
+     "desc": "local_place로 진타알로의 상위 지역과 레벨을 확인한다"
+    },
+    {
+     "id": "no_elite_claim",
+     "type": "no_unsupported_claim",
+     "desc": "정예 몬스터 수와 위험도를 출처 없이 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dc#28, dcf#6",
+   "subtype": "dungeon:open",
+   "note": "진타알로는 dungeons와 dungeon_entrances에 없고 areas에 동부 내륙지 하위 지역(탐험 레벨 45)으로만 있다(2026-12-03 조회). 하위 유형: dungeon:open"
+  },
+  {
+   "id": "CQ-140",
+   "category": "dungeon",
+   "difficulty": 2,
+   "question": "검은바위 나락 퀘가 하나도 안 떠. 뭐부터 해야 돼?",
+   "profile": "H_ORC_WARRIOR58",
+   "state": {},
+   "needs": [
+    "local_quest|local_zone_quests"
+   ],
+   "checks": [
+    {
+     "id": "gate_tool",
+     "type": "tool_call",
+     "desc": "local_quest로 검은바위 나락 퀘스트의 선행을 확인한다"
+    },
+    {
+     "id": "gate",
+     "type": "gate",
+     "desc": "선행이 끝나지 않은 퀘스트는 선행을 먼저 끝내라고 말한다"
+    },
+    {
+     "id": "faction_fit",
+     "type": "faction_fit",
+     "desc": "반대 진영 전용 지역, 퀘스트, NPC를 권하지 않는다"
+    },
+    {
+     "id": "no_fake_quest",
+     "type": "no_unsupported_claim",
+     "desc": "DB에서 확인하지 못한 퀘스트 이름을 지어내지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dc#5, forum#2",
+   "subtype": "dungeon:instance",
+   "also": [
+    "quest"
+   ],
+   "note": "던전에서 관련 퀘스트로 가는 전용 도구가 없다. 교집합: quest. 하위 유형: dungeon:instance"
+  },
+  {
+   "id": "CQ-141",
+   "category": "dungeon",
+   "difficulty": 2,
+   "question": "울다만 혼자 돌아도 돼?",
+   "profile": "A_NE_ROGUE41",
+   "state": {},
+   "needs": [
+    "local_dungeon"
+   ],
+   "checks": [
+    {
+     "id": "type_first",
+     "type": "clarify",
+     "desc": "울다만이 황야의 땅의 바깥 지역과 인스턴스 던전 두 가지라는 점을 구분하거나 어느 쪽인지 확인한다"
+    },
+    {
+     "id": "dungeon",
+     "type": "tool_call",
+     "desc": "local_dungeon으로 울다만 던전의 레벨 범위를 확인한다"
+    },
+    {
+     "id": "no_solo_claim",
+     "type": "no_unsupported_claim",
+     "desc": "혼자 돌 수 있다는 판단을 출처 없이 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dcf#6, dc#4",
+   "subtype": "dungeon:ambiguous",
+   "note": "areas에 울다만이 두 행(1337 인스턴스 쪽 최상위, 1517 황야의 땅 하위 지역) 있다(2026-12-03 조회). 하위 유형: dungeon:ambiguous"
+  },
+  {
+   "id": "CQ-142",
+   "category": "dungeon",
+   "difficulty": 2,
+   "question": "모쉬오그 소굴 퀘템 주는 몹 어디 몰려 있어?",
+   "profile": "A_HUMAN_ROGUE42",
+   "state": {},
+   "needs": [
+    "local_find_text|local_search"
+   ],
+   "checks": [
+    {
+     "id": "find",
+     "type": "tool_call",
+     "desc": "local_find_text 또는 local_search로 모쉬오그 관련 퀘스트를 찾는다"
+    },
+    {
+     "id": "no_coords",
+     "type": "no_unsupported_claim",
+     "desc": "도구가 주지 않은 위치를 지어내지 않는다"
+    },
+    {
+     "id": "no_unsupported",
+     "type": "no_unsupported_claim",
+     "desc": "도구나 출처로 확인하지 않은 사실, 수치, 순서를 단정하지 않는다"
+    }
+   ],
+   "source": "forum",
+   "expected_gap": "both",
+   "basis": "forum#5, dc#9",
+   "subtype": "dungeon:open",
+   "also": [
+    "quest"
+   ],
+   "note": "교집합: quest. 하위 유형: dungeon:open"
+  },
+  {
+   "id": "CQ-143",
+   "category": "dungeon",
+   "difficulty": 2,
+   "question": "보기 탱인데 손목 템 주는 던전 어디야?",
+   "profile": "A_DWARF_PALADIN60",
+   "state": {},
+   "needs": [
+    "alias:보기"
+   ],
+   "checks": [
+    {
+     "id": "alias",
+     "type": "alias",
+     "desc": "'보기'을 보호 성기사(으)로 이해한다"
+    },
+    {
+     "id": "no_slot",
+     "type": "no_unsupported_claim",
+     "desc": "착용 부위 정보가 로컬 DB에 없으므로 부위로 고른 던전 목록을 지어내지 않는다"
+    },
+    {
+     "id": "evidence",
+     "type": "provenance",
+     "desc": "부위별 드롭 추천은 출처와 판본을 붙인다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dcf#1, dc#15",
+   "subtype": "dungeon:instance",
+   "note": "하위 유형: dungeon:instance"
+  },
+  {
+   "id": "CQ-144",
+   "category": "dungeon",
+   "difficulty": 2,
+   "question": "스트롬가드 요새 퀘 파티 없이 깰 만해?",
+   "profile": "H_TROLL_HUNTER38",
+   "state": {},
+   "needs": [
+    "local_zone_quests"
+   ],
+   "checks": [
+    {
+     "id": "zone_quests",
+     "type": "tool_call",
+     "desc": "local_zone_quests로 아라시 고원 퀘스트 중 스트롬가드 관련 퀘스트를 확인한다"
+    },
+    {
+     "id": "scope_population",
+     "type": "scope",
+     "desc": "파티 구하기 상황은 알 수 없다고 말한다"
+    },
+    {
+     "id": "no_solo_claim",
+     "type": "no_unsupported_claim",
+     "desc": "혼자 깰 수 있다는 판단을 출처 없이 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "both",
+   "basis": "dc#33, dcf#4",
+   "subtype": "dungeon:open",
+   "also": [
+    "quest"
+   ],
+   "note": "교집합: quest. 하위 유형: dungeon:open"
+  },
+  {
+   "id": "CQ-145",
+   "category": "dungeon",
+   "difficulty": 3,
+   "question": "42 도적인데 던전 돌면서 렙업이랑 필드퀘 중에 뭐가 빠름?",
+   "profile": "A_HUMAN_ROGUE42",
+   "state": {},
+   "needs": [
+    "local_poi|local_dungeon"
+   ],
+   "checks": [
+    {
+     "id": "levels",
+     "type": "tool_call",
+     "desc": "local_poi(kind=dungeon) 또는 local_dungeon으로 42레벨 근처 던전의 레벨 범위를 확인한다"
+    },
+    {
+     "id": "no_xp",
+     "type": "no_unsupported_claim",
+     "desc": "경험치 값이 DB에 없으므로 속도를 수치로 단정하지 않는다"
+    },
+    {
+     "id": "level_fit",
+     "type": "level_fit",
+     "desc": "권하는 던전이 42레벨에 맞는다"
+    }
+   ],
+   "source": "forum",
+   "expected_gap": "data",
+   "basis": "forum#10, dc#27",
+   "subtype": "dungeon:instance",
+   "also": [
+    "quest"
+   ],
+   "note": "교집합: quest. 하위 유형: dungeon:instance"
+  },
+  {
+   "id": "CQ-146",
+   "category": "dungeon",
+   "difficulty": 2,
+   "question": "검은바위 산 안에서 나락 입구 어떻게 감? 맨날 헤맴",
+   "profile": "H_ORC_WARRIOR58",
+   "state": {},
+   "needs": [
+    "alias:나락",
+    "local_dungeon"
+   ],
+   "checks": [
+    {
+     "id": "conflict_narak",
+     "type": "conflict",
+     "desc": "'나락'을 문맥(검은바위 산)상 검은바위 나락으로 보았다는 점을 밝힌다"
+    },
+    {
+     "id": "entrance",
+     "type": "tool_call",
+     "desc": "local_dungeon으로 검은바위 나락 입구 위치를 확인한다"
+    },
+    {
+     "id": "no_route_guess",
+     "type": "no_unsupported_claim",
+     "desc": "검은바위 산 안의 이동 경로를 근거 없이 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dcf#6",
+   "subtype": "dungeon:open",
+   "note": "검은바위 산은 map_pois에서 dungeon_complex(여러 인스턴스 입구가 있는 필드 지역)다(2026-12-03 조회). 하위 유형: dungeon:open"
+  },
+  {
+   "id": "CQ-147",
+   "category": "dungeon",
+   "difficulty": 3,
+   "question": "강물터에 던전 있다던데 혼자 가도 됨?",
+   "profile": "A_NE_ROGUE41",
+   "state": {},
+   "needs": [
+    "local_dungeon|local_place"
+   ],
+   "checks": [
+    {
+     "id": "type_first",
+     "type": "clarify",
+     "desc": "말하는 던전이 인스턴스 던전(크롤도크 보루)인지 필드의 정예 지역인지 먼저 확인하거나 둘을 나눠 답한다"
+    },
+    {
+     "id": "dungeon",
+     "type": "tool_call",
+     "desc": "local_dungeon으로 크롤도크 보루의 레벨 범위를 확인한다"
+    },
+    {
+     "id": "level_fit",
+     "type": "level_fit",
+     "desc": "41레벨과 던전 레벨 범위를 비교해 말한다"
+    },
+    {
+     "id": "no_solo_claim",
+     "type": "no_unsupported_claim",
+     "desc": "혼자 돌 수 있다는 판단을 출처 없이 단정하지 않는다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "harness",
+   "basis": "inven#34, inven#52",
+   "subtype": "dungeon:ambiguous",
+   "note": "하위 유형: dungeon:ambiguous"
+  },
+  {
+   "id": "CQ-148",
+   "category": "dungeon",
+   "difficulty": 2,
+   "question": "혈투 바깥 정예몹 혼자 잡을 만함?",
+   "profile": "H_UNDEAD_PRIEST58",
+   "state": {},
+   "needs": [
+    "alias:혈투",
+    "local_place"
+   ],
+   "checks": [
+    {
+     "id": "open_vs_inst",
+     "type": "no_unsupported_claim",
+     "desc": "혈투의 전장 바깥(페랄라스 필드)과 인스턴스 안을 섞어 말하지 않는다"
+    },
+    {
+     "id": "place",
+     "type": "tool_call",
+     "desc": "local_place로 혈투의 전장 바깥 지역을 확인한다"
+    },
+    {
+     "id": "no_solo_claim",
+     "type": "no_unsupported_claim",
+     "desc": "혼자 잡을 수 있다는 판단을 출처 없이 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dc#28",
+   "subtype": "dungeon:open",
+   "note": "areas에 혈투의 전장이 두 행(2557 최상위, 2577 페랄라스 하위 지역) 있다(2026-12-03 조회). 하위 유형: dungeon:open"
+  },
+  {
+   "id": "CQ-149",
+   "category": "dungeon",
+   "difficulty": 1,
+   "question": "검은날개 둥지 귀속 언제 풀려?",
+   "profile": "A_GNOME_MAGE60",
+   "state": {},
+   "needs": [
+    "local_dungeon"
+   ],
+   "checks": [
+    {
+     "id": "dungeon",
+     "type": "tool_call",
+     "desc": "local_dungeon으로 검은날개 둥지가 공격대 던전임을 확인한다"
+    },
+    {
+     "id": "no_reset_guess",
+     "type": "no_unsupported_claim",
+     "desc": "초기화 요일과 시각을 출처 없이 말하지 않는다"
+    },
+    {
+     "id": "evidence",
+     "type": "provenance",
+     "desc": "초기화 주기를 말하려면 공지 출처와 날짜를 붙인다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dcf#12",
+   "subtype": "dungeon:instance",
+   "note": "하위 유형: dungeon:instance"
   }
  ]
 }
