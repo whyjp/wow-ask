@@ -369,6 +369,125 @@ class FlowTest(Base):
         self.assertEqual(self.mgr.status_view()["maps_pending"], 1)
 
 
+class IdsTest(Base):
+    """ID 직접 조회: 한국어 제목이 없는 퀘스트 ID 를 100개씩 묶어 요청한다."""
+
+    def make_db(self, rows):
+        import sqlite3
+        db = self.tmp / "local.sqlite"
+        con = sqlite3.connect(db)
+        con.execute("CREATE TABLE quests(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT)")
+        con.executemany("INSERT INTO quests VALUES(?,?,?)", rows)
+        con.commit()
+        con.close()
+        self.mgr.db_path = db
+
+    def run_batch(self, rec, titles=(), res="ok"):
+        """애드온이 titles(qid->제목)를 QT 한 조각으로 보내고 map/done 으로 끝냈다고 흉내 낸다."""
+        cid = rec["cid"]
+        d = "\n".join(f"T,{q},{co.IDS_MARK},0,{t}" for q, t in titles)
+        c = 0
+        if d:
+            self.mgr.on_qt(SID, {"cid": cid, "k": "1", "b": "99999", "t": "1796200000", "d": d})
+            c = 1
+        self.mgr.on_qs(SID, {"cid": cid, "ev": "map", "m": str(co.IDS_MARK), "res": res, "n": str(len(titles)), "p": "0", "c": str(c)})
+        self.mgr.on_qs(SID, {"cid": cid, "ev": "done", "why": "done", "chunks": str(c)})
+
+    def test_default_ids_skips_korean_collected_and_failed_and_orders_delta_first(self):
+        self.make_db([(10, "침낭", "Bedroll"), (11, None, "Eleven"), (12, "Twelve", "Twelve"), (9700, None, "Delta A"),
+                      (9701, "", "Delta B"), (13, None, "Thirteen")])
+        got = co.default_ids(self.mgr.db_path, have={"13": "x"}, failed=[12])
+        self.assertEqual(got, [9700, 9701, 11])        # 델타 먼저, 한국어(10)와 수집됨(13)과 실패(12) 제외
+
+    def test_default_ids_without_db_is_empty(self):
+        self.assertEqual(co.default_ids(self.tmp / "none.sqlite"), [])
+
+    def test_request_is_one_virtual_map_plus_ids_and_batches_of_100(self):
+        self.mgr.submit_ids(list(range(1, 251)))
+        self.hello()
+        r1 = self.cp(1)
+        self.assertEqual((r1["maps"], len(r1["ids"]), r1["more"]), ([co.IDS_MARK], 100, 1))
+        self.run_batch(r1, [(q, f"제목{q}") for q in r1["ids"]])
+        r2 = self.cp(2)
+        self.assertEqual((len(r2["ids"]), r2["more"]), (100, 1))
+        self.run_batch(r2, [(q, f"제목{q}") for q in r2["ids"]])
+        r3 = self.cp(3)
+        self.assertEqual((len(r3["ids"]), r3["more"]), (50, 0))
+        self.run_batch(r3, [(q, f"제목{q}") for q in r3["ids"]])
+        st = self.status()
+        self.assertEqual((st["state"], st["ids_total"], st["ids_done"], st["ids_pending"], st["ids_failed"]), ("done", 250, 250, 0, 0))
+        self.assertEqual(len(self.sidecar["titles"]), 250)
+        self.assertEqual(st["maps_done"], 0)              # 가상 지도는 지도 장부에 오르지 않는다
+        self.assertNotIn(co.IDS_MARK, st["done_maps"])
+
+    def test_titles_from_ids_do_not_pollute_quest_map(self):
+        self.mgr.submit_ids([7, 8])
+        self.hello()
+        rec = self.cp()
+        self.run_batch(rec, [(7, "일곱")])
+        self.mgr.close()
+        self.assertNotIn("7", self.mgr.quest_map)
+
+    def test_unresolved_id_is_retried_once_then_failed_and_not_requested_again(self):
+        self.mgr.submit_ids([7, 8])
+        self.hello()
+        r1 = self.cp(1)
+        self.run_batch(r1, [(7, "일곱")])                  # 8 은 제목이 없었다
+        st = self.mgr.status_view()
+        self.assertEqual((st["ids_done"], st["ids_pending"]), (1, 1))
+        r2 = self.cp(2)
+        self.assertEqual(r2["ids"], [8])
+        self.run_batch(r2, [])                            # 두 번째도 없음: 실패 확정
+        st = self.status()
+        self.assertEqual((st["ids_failed"], st["ids_pending"], st["state"]), (1, 0, "done"))
+        self.assertEqual(self.cp(3)["status"], "idle")
+        # 실패한 ID 는 새 요청에서도 제외, force 면 다시 포함
+        self.mgr.submit_ids([7, 8, 9])
+        self.assertEqual(self.mgr.id_queue, [9])           # 7 은 이미 제목이 있다
+        self.mgr.submit_ids([8, 9], force=True)
+        self.assertEqual(self.mgr.id_queue, [8, 9])
+
+    def test_error_or_limit_returns_ids_without_counting_a_try(self):
+        self.mgr.submit_ids([7])
+        self.hello()
+        r1 = self.cp(1)
+        self.mgr.on_qs(SID, {"cid": r1["cid"], "ev": "done", "why": "limit", "chunks": "0"})
+        self.assertEqual((self.mgr.id_queue, self.mgr.id_tries), ([7], {}))
+        r2 = self.cp(2)
+        self.mgr.on_qs(SID, {"cid": r2["cid"], "ev": "done", "why": "off", "chunks": "0"})
+        self.assertEqual(self.mgr.id_queue, [])            # 애드온이 꺼져 있으면 대기열을 비운다(오류 상태)
+        self.assertEqual(self.mgr.status_view()["state"], "error")
+
+    def test_reload_midrun_requeues_unresolved_ids(self):
+        self.mgr.submit_ids([7, 8])
+        self.hello()
+        rec = self.cp()
+        self.mgr.on_qt(SID, {"cid": rec["cid"], "k": "1", "b": "99999", "t": "1796200000", "d": f"T,7,{co.IDS_MARK},0,일곱"})
+        self.hello()                                       # /reload
+        self.assertEqual(self.mgr.id_queue, [8])
+
+    def test_auto_ids_starts_at_first_hello_from_db(self):
+        self.make_db([(11, None, "Eleven"), (12, "열둘", "Twelve")])
+        self.mgr.request_auto(ids=True)
+        self.hello()
+        self.assertEqual(self.mgr.id_queue, [11])
+        self.assertEqual(self.cp()["ids"], [11])
+
+    def test_request_file_ids(self):
+        self.make_db([(11, None, "Eleven"), (12, None, "Twelve")])
+        req = self.tmp / "data" / "ask" / "collect" / "request.json"
+        req.parent.mkdir(parents=True, exist_ok=True)
+        req.write_text(json.dumps({"kind": "quest_titles", "ids": "missing"}), encoding="utf-8")
+        self.mgr.tick(100.0)
+        self.assertEqual(self.mgr.id_queue, [11, 12])
+        req.write_text(json.dumps({"kind": "quest_titles", "ids": "bogus"}), encoding="utf-8")
+        self.mgr.tick(200.0)
+        self.assertIn("형식 오류", self.mgr.st["last_error"])
+
+    def test_status_view_hides_failed_id_list(self):
+        self.assertNotIn("failed_ids", self.mgr.status_view())
+
+
 class RequestFileTest(Base):
     def write_req(self, obj):
         p = self.tmp / "data" / "ask" / "collect" / "request.json"

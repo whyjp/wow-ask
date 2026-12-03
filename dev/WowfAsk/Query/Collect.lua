@@ -7,6 +7,8 @@ local A = WowfAsk
 
 A.COLLECT = {
   MAX_MAPS = 40,            -- 한 요청 지도 수 상한
+  ID_MAX = 100,             -- ID 직접 조회 요청의 questID 수 상한(maps 에는 가상 번호 IDS_MARK 하나)
+  IDS_MARK = 99999,         -- ID 묶음을 나타내는 가상 지도 번호(백엔드와 같은 값)
   MAP_MIN = 1, MAP_MAX = 99999,
   CP_DELAYS = { 12, 600, 1800 },   -- HELLO 후 CP(수집 확인) 시각(초). 슬롯 1개씩. 테스트가 {} 로 끌 수 있다
   SLOT_RESERVE = 64,        -- 질문용으로 남겨 둘 슬롯 수: 남은 슬롯이 이보다 적으면 CP 를 보내지 않는다
@@ -170,6 +172,19 @@ local function validMaps(list)
   return out
 end
 
+-- ID 직접 조회: 허용 API(GetTitleForQuestID, RequestLoadQuestByID)로 이 questID 들의 제목만 확인한다
+local function validIds(list)
+  if type(list) ~= "table" then return nil end
+  local out, seen = {}, {}
+  for i = 1, #list do
+    local q = intId(list[i], 1, 99999999)
+    if not q then return nil end
+    if not seen[q] then seen[q] = true; out[#out+1] = q end
+  end
+  if #out == 0 or #out > K.ID_MAX then return nil end
+  return out
+end
+
 local function sanitizeCid(v)
   local s = tostring(v or "")
   s = string.gsub(s, "[^%w_%-]", "")
@@ -192,8 +207,13 @@ function A.CollectStart(rec)
   if rec.kind ~= "quest_titles" then return reject("kind") end
   local maps = validMaps(rec.maps)
   if not maps then return reject("bad") end
+  local ids = nil
+  if rec.ids ~= nil then
+    ids = validIds(rec.ids)
+    if not ids or #maps ~= 1 or maps[1] ~= K.IDS_MARK then return reject("bad") end
+  end
   C.state, C.gen = "running", C.gen + 1
-  C.cid, C.maps, C.mi = cid, maps, 0
+  C.cid, C.maps, C.mi, C.ids = cid, maps, 0, ids
   C.more = rec.more == 1 or rec.more == true
   C.build = build()
   C.buf, C.bufN, C.bufBytes, C.chunks, C.unpumped = {}, 0, 0, 0, 0
@@ -260,6 +280,10 @@ local function startMap()
   if not mapId then return false end
   C.map = { mapId = mapId, phase = "request", t0Active = C.active, ids = {}, seen = {}, got = {}, need = {}, attempts = {},
             nextTry = {}, lineOf = {}, nTitles = 0, lines = {}, reqAt = nil }
+  if C.ids and mapId == K.IDS_MARK then       -- ID 묶음: 지도 요청과 읽기 단계를 건너뛰고 바로 제목 확인
+    for _, q in ipairs(C.ids) do C.map.ids[#C.map.ids+1] = q; C.map.seen[q] = true end
+    C.map.phase = "titles"
+  end
   return true
 end
 

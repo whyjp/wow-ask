@@ -228,7 +228,7 @@ service 옵션:
 
 ## 퀘스트 한국어 제목 수집 (계약 27, `collect.py`, `rpc_bridge.CollectChannel`)
 게임 클라이언트만 한국어 퀘스트 제목을 준다. 애드온 `Query/Collect.lua` 의 고정 루틴을 백엔드가 `COLLECT` 슬롯 레코드로 시작시키고 결과(`QT`/`QS` 프레임)를 받아 사이드카에 병합한다. 일반 RPC 허용 규칙은 바뀌지 않았다.
-- 시작: `python -X utf8 tools/wowf_ask/service.py --collect quests` 로 서비스를 시작한 뒤 게임을 `/reload`(또는 접속)하면 첫 HELLO 에서 기본 지도 목록(강물터 2548 우선)으로 한 번 시작한다. 또는 서비스가 떠 있는 동안 `data/ask/collect/request.json` 을 만든다: `{"kind":"quest_titles","maps":[2548],"force":false}`(`maps`, `force` 생략 가능; 처리하면 `request.done.json` 으로 바뀜). 서비스는 게임 로그의 새 줄만 읽으므로 **서비스를 먼저 시작하고 나서 `/reload`** 해야 HELLO 를 본다. 끄기: `--no-collect`.
+- 시작: `python -X utf8 tools/wowf_ask/service.py --collect quests` 로 서비스를 시작한 뒤 게임을 `/reload`(또는 접속)하면 첫 HELLO 에서 기본 지도 목록(강물터 2548 우선)으로 한 번 시작한다. 지도에 보이지 않는 퀘스트는 `--collect ids`(한국어 제목이 없는 퀘스트 ID 를 100개씩 직접 조회, 계약 27.8a)로 받는다. 또는 서비스가 떠 있는 동안 `data/ask/collect/request.json` 을 만든다: `{"kind":"quest_titles","maps":[2548],"force":false}` 또는 `{"kind":"quest_titles","ids":"missing"}`(`maps`, `force` 생략 가능; 처리하면 `request.done.json` 으로 바뀜). 서비스는 게임 로그의 새 줄만 읽으므로 **서비스를 먼저 시작하고 나서 `/reload`** 해야 HELLO 를 본다. 끄기: `--no-collect`.
 - 진행 확인: `data/ask/collect/status.json`(`state`, `maps_done/maps_total`, `titles_received`, `pending_count`, `last_error`), 또는 `http://127.0.0.1:8777/api/collect/status`(읽기 전용). 서비스 콘솔에 `[수집] …` 줄도 나온다.
 - 결과: `data/db/collected/quest_titles_ko.json` = `{"_meta":{"build","collected_at","source":"game-client"},"titles":{"<questID>":"제목"}}`. 기존 파일과 병합(기존 제목 유지, 값이 다르면 최신으로 교체하고 `titles_changed` 에 셈), 원자적 쓰기, `data/` 는 gitignore. 부가로 `quest_lines_ko.json`(퀘스트라인 이름과 questID → [uiMapID, questLineID]).
 - 질문이 우선이다: 질문 처리 중이면 수집 요청 레코드를 쓰지 않고 보류 응답을 준다. 애드온도 질문·전투·로딩 중에는 호출하지 않는다. 슬롯 소비는 요청 1건(지도 ≤40개)당 1~2칸이다.

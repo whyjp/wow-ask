@@ -2933,8 +2933,9 @@ def main(argv=None) -> int:
     ap.add_argument("--no-retention", action="store_true", help="보관 기간 정리 끔(계약 26.4)")
     ap.add_argument("--no-profiles", action="store_true", help="플레이어 상태 기억(STATE/want) 끔")
     ap.add_argument("--no-rpc", action="store_true", help="게임 API 프록시(wowgame MCP) 끔")
-    ap.add_argument("--collect", choices=("quests",), default=None,
-                    help="퀘스트 한국어 제목 수집(계약 27): 서비스 시작 뒤 첫 HELLO 에서 한 번 시작. 요청 파일 data/ask/collect/request.json 도 감시")
+    ap.add_argument("--collect", choices=("quests", "ids"), default=None,
+                    help="퀘스트 한국어 제목 수집(계약 27): 서비스 시작 뒤 첫 HELLO 에서 한 번 시작. quests=지도 단위, "
+                         "ids=한국어 제목이 없는 퀘스트 ID 를 직접 조회. 요청 파일 data/ask/collect/request.json 도 감시")
     ap.add_argument("--no-collect", action="store_true", help="제목 수집(CP/QT/QS, 요청 파일 감시) 끔")
     ap.add_argument("--no-prefetch", action="store_true", help="사전 병렬 조회(prefetch.py, 계약 23) 끔")
     ap.add_argument("--fake-wowdb", action="store_true", help="--fake 에서도 실제 wowdb 이름 해석 사용")
@@ -3056,9 +3057,9 @@ def main(argv=None) -> int:
             repo, channel=rpc_bridge.CollectChannel(svc.rpc, lambda s, c, r: svc.slots.write_window(s, c, r), svc.collect_busy),
             say=lambda m: svc._say(m), db_path=db_path)
         svc.collect = mgr
-        if a.collect == "quests":
-            mgr.request_auto()
-        print(f"[ask] 제목 수집: {'--collect quests (첫 HELLO 에서 시작)' if a.collect else '요청 파일 감시'} "
+        if a.collect in ("quests", "ids"):
+            mgr.request_auto(ids=a.collect == "ids")
+        print(f"[ask] 제목 수집: {f'--collect {a.collect} (첫 HELLO 에서 시작)' if a.collect else '요청 파일 감시'} "
               f"(data/ask/collect/, 사이드카 data/db/collected/quest_titles_ko.json)")
     svc.salvage_enabled = not a.no_salvage
     signal.signal(signal.SIGINT, lambda *_: svc.stop_event.set())

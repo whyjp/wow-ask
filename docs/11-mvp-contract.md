@@ -838,5 +838,13 @@ Q: 러너(`ask_stream` watchdog, 단계별 한도, 이벤트 훅, salvage 프롬
 - 사이드카 `data/db/collected/quest_titles_ko.json`: `{"_meta":{"build":"<GetBuildInfo>","collected_at":"ISO8601","source":"game-client"},"titles":{"<questID>":"제목"}}`(작업 A 가 읽는 고정 형식, questID 숫자 순서). 기존 파일과 병합하며 기존 제목은 유지하고 새 값이 다르면 최신으로 교체하며 `titles_changed` 에 센다. 임시 파일에 쓴 뒤 `os.replace`(원자적). 보조 파일 `quest_lines_ko.json`(`lines`: 라인 이름, `quests`: questID → [uiMapID, questLineID])도 같은 폴더에 쌓는다(작업 A 의 읽기 대상 아님).
 - 리로드·서비스 종료: HELLO 가 오면 진행 중이던 요청은 끊기고 못 끝낸 지도는 큐로 돌아가 다음 CP 에서 재개한다. 받은 제목은 유지된다(사이드카 5초마다·지도 끝·종료 때 저장).
 
+### 27.8a ID 직접 조회 (2026-12-03)
+지도 순회는 클라이언트가 지도에 보여 주는 퀘스트만 준다. `[관찰]` 지도 60곳을 돌아 제목 24건을 받았고 새 이름은 6건이었다. 그래서 한국어 제목이 없는 퀘스트 ID 를 직접 조회하는 모드를 추가했다. 새 API 는 없고 27.3 의 `GetTitleForQuestID`, `RequestLoadQuestByID` 두 개만 쓴다.
+- 요청 레코드: `maps=[99999]`(가상 지도 번호 `IDS_MARK`)와 `ids=[questID…]`(1~**100개**, 정수 1..99999999). `maps` 가 `[99999]` 하나가 아니거나 `ids` 가 비었거나 범위를 벗어나면 `why=bad`(API 호출 없음). 지도 API(`RequestQuestLinesForMap`, `GetAvailableQuestLines`, `GetQuestLineQuests`, `GetQuestsOnMap`)는 부르지 않는다.
+- 처리: 각 ID 를 `GetTitleForQuestID` 로 확인하고 비어 있으면 `RequestLoadQuestByID` 를 최대 3회(2.5초 간격) 시도한다. 한도와 질문 우선 규칙은 27.4 와 같다. 보내는 항목은 `T,<questID>,99999,0,<제목>` 이고 `QS map` 은 `m=99999`, `p`(못 찾은 수), `pi`(앞 30개)를 싣는다.
+- 백엔드: `submit_ids`(로컬 DB 의 한국어 이름이 없는 퀘스트, 델타 신규 먼저, 이미 받은 제목과 실패한 ID 제외), `service.py --collect ids` 또는 `request.json` 의 `"ids": "missing"|true|[정수…]`. 묶음이 끝나면 ID 별로 센다. 제목이 왔으면 `ids_done`, 끝까지 돌았는데 없으면 시도 +1(2회 넘으면 `failed_ids`, `force=true` 로 초기화), 오류·한도·조각 누락으로 끝까지 못 돈 경우는 횟수 없이 대기열 뒤로 되돌린다. 가상 지도 번호는 `done_maps`에 올리지 않고 `quest_map`에도 넣지 않는다.
+- 상태: `ids_total`, `ids_done`, `ids_pending`, `ids_failed`(`status.json`에는 실패 ID 목록 `failed_ids`가 있고 API 응답에서는 뺀다).
+- `[미검증]` 지도에 나오지 않은 임의의 questID 에 `RequestLoadQuestByID` 가 이 클라이언트에서 제목을 돌려주는지는 첫 실행 결과로 확인한다.
+
 ### 27.9 시험
 `dev/WowfAsk/tests`(`collect`, `collect_rules` 시나리오): 허용 API 만 호출·진행 API 미호출·읽은 필드 허용 목록·프레임에 진행 값 없음, 슬롯 1~2칸, QT 분할(3500/2800)과 연속 `k`, 질문·전투·로딩 중지와 재개, `nil` 제목 재시도(3회)와 `pending`, 지도·전체 한도, 요청 검증(41개, 범위 밖, 정수 아님, 종류), 구버전 서비스(CP 무응답), 일반 RPC 가 `Request*` 를 거부. `tools/wowf_ask/test_collect.py`: 파서, 사이드카 병합·원자적 쓰기, 순서 무관 재조립·중복·유실, 요청 파일 감시, status.json, 질문 우선, 서비스 통합(CP → 슬롯 Data.lua).

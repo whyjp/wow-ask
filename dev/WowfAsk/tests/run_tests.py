@@ -3924,6 +3924,52 @@ def sc_collect():
     common("collect_busycp", m7)
 
 
+def sc_collect_ids():
+    print("[collect_ids] ID 직접 조회: 허용 API 두 개만, 지도 API 호출 없음, 가상 지도 번호, 검증")
+    rec = {"status": "collect", "cid": "1d000001", "kind": "quest_titles", "maps": [99999], "more": 0,
+           "ids": [1004, 1003, 1005, 2001, 777777]}
+    m, be = collect_mock("collect_ids", rec)
+    m.run_until(lambda mm: any(f["ev"] == "done" for f in qs_frames(mm)), 200)
+    calls = collect_calls(m)
+    check("collect_ids: 호출한 API 는 GetTitleForQuestID, RequestLoadQuestByID 뿐", calls and set(calls) <= {
+        "C_QuestLog.GetTitleForQuestID", "C_QuestLog.RequestLoadQuestByID"}, str(set(calls)))
+    check("collect_ids: 지도 API 는 호출하지 않음(RequestQuestLinesForMap, GetAvailableQuestLines, GetQuestsOnMap)",
+          not ({"C_QuestLine.RequestQuestLinesForMap", "C_QuestLine.GetAvailableQuestLines", "C_QuestLog.GetQuestsOnMap",
+                "C_QuestLine.GetQuestLineQuests"} & set(calls)), str(set(calls)))
+    check("collect: 진행·완료 API 호출 없음(trap)", not m.to_py(m.g.COLLECT_LOG.trapped))
+    ents, qt = collect_entries(m)
+    titles = {int(e.split(",", 4)[1]): e.split(",", 4)[4] for e in ents if e.startswith("T,")}
+    check("collect_ids: 즉시/지연 로드 제목을 받음(1004, 1003, 2001), 안 오는 1005 와 없는 777777 은 없음",
+          titles.get(1004) == "악어 사냥" and titles.get(1003) == "숨은 의뢰" and titles.get(2001) == "엘윈 숲 안내"
+          and 1005 not in titles and 777777 not in titles, str(titles))
+    check("collect_ids: T 항목의 지도 칸은 가상 번호 99999", all(e.startswith("T,") and e.split(",", 4)[2] == "99999" for e in ents), str(ents))
+    mp = [q for q in qs_frames(m, "map")]
+    check("collect_ids: QS map m=99999 res=ok, 못 찾은 ID 2개를 pending 으로 보고",
+          len(mp) == 1 and mp[0].get("m") == "99999" and mp[0].get("res") == "ok" and mp[0].get("p") == "2"
+          and set(mp[0].get("pi", "").split(",")) == {"1005", "777777"}, str(mp))
+    d = qs_frames(m, "done")[0]
+    check("collect_ids: done why=done, maps=1, titles=3", d.get("why") == "done" and d.get("maps") == "1" and d.get("titles") == "3", str(d))
+    common("collect_ids", m)
+
+    # ---- 요청 검증
+    m2, be2 = collect_mock("collect_ids_bad", None)
+    cases = (("ids 101개", [99999], list(range(1, 102))), ("ids 비어 있음", [99999], []), ("ids 범위 밖", [99999], [0]),
+             ("ids 정수 아님", [99999], [1.5]), ("maps 가 가상 번호가 아님", [2548], [1004]),
+             ("maps 가 두 개", [99999, 2548], [1004]))
+    for tag, maps, ids in cases:
+        c0 = len(collect_calls(m2))
+        m2.g.WowfAsk.CollectStart(m2.lua.table_from({"status": "collect", "cid": "1d00bad1", "kind": "quest_titles",
+                                                     "maps": m2.lua.table_from(maps), "ids": m2.lua.table_from(ids)}))
+        m2.advance(2)
+        d = qs_frames(m2, "done")
+        check(f"collect_ids: 거부 ({tag}) -> done why=bad, API 호출 없음", d and d[-1].get("why") == "bad"
+              and len(collect_calls(m2)) == c0 and m2.g.WowfAsk.collect.state == "idle", str(d[-1:]))
+    m2.g.WowfAsk.CollectStart(m2.lua.table_from({"status": "collect", "cid": "1d00bad2", "kind": "quest_titles",
+                                                 "maps": m2.lua.table_from([99999]), "ids": m2.lua.table_from(list(range(1, 101)))}))
+    check("collect_ids: ids 100개는 허용(수집 시작)", m2.g.WowfAsk.collect.state == "running")
+    common("collect_ids_bad", m2)
+
+
 def sc_collect_rules():
     print("[collect_rules] 일반 RPC 규칙은 그대로: Request* 거부, COLLECT 는 일반 호출로 못 부른다")
     m = new_mock("collect_rules", Backend())
@@ -3963,7 +4009,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("multi_fast_deep", sc_multi_fast_deep), ("multi_variants", sc_multi_variants), ("window", sc_window),
              ("localdb", sc_localdb), ("zorder", sc_zorder), ("threads", sc_threads), ("threads_limits", sc_threads_limits), ("thread_panel", sc_thread_panel), ("ghost", sc_ghost), ("ghost_readonly", sc_ghost_readonly),
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
-             ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_rules", sc_collect_rules)]
+             ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules)]
 
 
 def main():
