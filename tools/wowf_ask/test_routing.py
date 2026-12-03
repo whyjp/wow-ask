@@ -33,7 +33,7 @@ CLASSIFY = [
     ("11월 말 핫픽스 조드 상향 있었어?", []),                    # 패치·계정·커뮤니티는 게임 범주가 아니다
     ("주특이 뭐야", []),                                        # 은어
     ("검은바위 나락 퀘가 하나도 안 떠. 뭐부터 해야 돼?", ["quest", "situation"]),   # '뭐부터'는 상황이지 성장이 아니다
-    ("만렙 평판 뭐부터 올림? 알방 잔달라 나무구렁 다 해야 돼?", ["reputation"]),
+    ("만렙 평판 뭐부터 올림? 알방 잔달라 나무구렁 다 해야 돼?", ["situation", "reputation"]),
 ]
 
 # (질문, 기대 도구 의도 목록)
@@ -150,15 +150,27 @@ class TestPrefetchPlan(unittest.TestCase):
         """기술 이름이 없는 '어떤 힐 쓰면 돼' 류는 서버 직업의 레벨대 기술 목록을 미리 본다(직업과 레벨을 알 때만)."""
         q = "초보 사제인데 상황별로 어떤 힐 쓰면 돼?"
         intent, calls = self.plan(q, 20)
-        self.assertEqual((intent, calls), ("spell", [("local_ability", {"level_min": 16, "level_max": 24})]))
-        self.assertEqual(self.plan(q, 2)[1], [("local_ability", {"level_min": 1, "level_max": 6})])
-        self.assertEqual(self.plan(q, 99)[1], [("local_ability", {"level_min": 95, "level_max": 100})])
+        self.assertEqual((intent, calls), ("spell", [("local_ability", {"level_min": 17, "level_max": 23})]))
+        self.assertEqual(self.plan(q, 2)[1], [("local_ability", {"level_min": 1, "level_max": 5})])
+        self.assertEqual(self.plan(q, 99)[1], [("local_ability", {"level_min": 96, "level_max": 100})])
         self.assertEqual(self.plan(q, None)[1], [])                      # 레벨을 모르면 하지 않는다
         self.assertEqual(self.plan("순간 치유 어떤 힐이야?", 20)[1][0][0], "local_ability")
         self.assertEqual(self.plan("순간 치유 어떤 힐이야?", 20)[1], [("local_ability", {"name": "순간 치유"})])  # 이름이 있으면 중복 없음
         import prefetch as P
         noclass = P.Prefetcher(self.pf.db, faction="Alliance", race="Human")
         self.assertEqual(noclass.plan(q, {"level": 20})[2], [])           # 직업을 모르면 하지 않는다
+
+    def test_ability_list_is_not_truncated(self):
+        """'다음에 배울 것'이 6KB 상한에 잘리면 안 된다: 직업과 레벨 조합 전수에서 잘림 표시가 없다."""
+        import prefetch as P
+        q = "새로 배울 기술 뭐야?"
+        for klass in ("PRIEST", "DRUID", "WARRIOR", "MAGE", "ROGUE", "HUNTER", "WARLOCK", "SHAMAN", "PALADIN"):
+            pf = P.Prefetcher(self.pf.db, faction="Alliance", race="Human", klass=klass)
+            for lv in (1, 30, 32, 40, 43, 50, 57, 58, 60, 100):
+                r = pf.run(q, {"level": lv})
+                self.assertEqual([c.ok for c in r.calls], [True], (klass, lv))
+                blk = r.prompt_block()
+                self.assertNotIn("잘림", blk, (klass, lv, len(blk.encode())))
 
     def test_budget(self):
         _, _, calls, _ = self.pf.plan("순간 치유 하급 치유 소생 보호막 치유 물약 엘윈 숲 퀘스트", {"level": 20})

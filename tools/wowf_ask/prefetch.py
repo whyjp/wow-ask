@@ -40,7 +40,7 @@ _CAND_TOOL = {"a": ("local_place", "id"), "q": ("local_quest", "id"), "g": ("loc
 # 프롬프트 블록에서 뺄 군더더기 키(사실 판단에 쓰지 않는 메타)
 _DROP = {"source", "viewer_faction", "viewer_race", "viewer_class", "faction_filtered", "race_filtered", "class_filtered",
          "status_legend", "progress_basis_note", "race_note", "class_note", "faction_evidence", "icon_file_id", "note",
-         "compact", "sources", "pages"}
+         "compact", "sources", "pages", "train_cost_text", "train_source"}   # 교관 비용 문구는 train_cost(코퍼)와 합계 문구로 충분
 # 위키 태그 중 주제어가 아닌 일반 낱말
 _GENERIC_TAGS = {"퀘스트 체인", "얼라이언스", "호드", "faq", "FAQ", "경험치 버프", "검색어"}
 _QUEST_WORD = re.compile(r"퀘스트|퀘|임무")
@@ -276,7 +276,7 @@ class Prefetcher:
         intent = self._intent(matches, text)
         return intent, matches, calls[:MAX_CALLS], skipped
 
-    ABILITY_SPAN = 4         # 레벨대 기술 목록: 플레이어 레벨 앞뒤 이 만큼
+    ABILITY_SPAN = 3         # 레벨대 기술 목록: 플레이어 레벨 앞뒤 이 만큼(9개 직업 1~60레벨 전수에서 6KB 블록 안: 최대 5.7KB)
 
     def _ability_call(self, text: str, calls: list):
         """기술 이름 없이 '어떤 힐 쓰면 돼', '새로 배울 기술' 같은 질문이면 서버 직업의 레벨대 기술 목록 한 번.
@@ -286,7 +286,7 @@ class Prefetcher:
             return None
         if "ability_list" not in categories.tool_intents(text):
             return None
-        if any(c.tool.endswith(("local_ability", "local_spell")) for c in calls):
+        if calls:                 # 다른 조회가 있으면 블록 몫이 줄어 목록이 잘리므로 이름 없는 질문에만 한다
             return None
         lv = self._level
         return Call("mcp__wowlocal__local_ability",
