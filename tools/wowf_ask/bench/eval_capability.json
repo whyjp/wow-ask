@@ -1,0 +1,1993 @@
+{
+ "version": 1,
+ "kind": "capability",
+ "generated_from": "docs/results/eval/sources/*.md(패러프레이즈) + 실제 질의 2건 요약. 손으로 씀",
+ "db_checked": "data/db/local.sqlite build 1.60.1.71139, generated_at 2026-12-03T13:35:07 (읽기 전용 조회)",
+ "doc": "docs/results/eval/capability-questions.md",
+ "enums": {
+  "category": [
+   "quest",
+   "growth",
+   "gear",
+   "location",
+   "profession",
+   "reputation",
+   "situation",
+   "other:<이름>"
+  ],
+  "difficulty": {
+   "1": "조회",
+   "2": "두세 단계 조합",
+   "3": "추론과 계획"
+  },
+  "source": [
+   "dc",
+   "inven",
+   "forum",
+   "real"
+  ],
+  "expected_gap": [
+   "data",
+   "harness",
+   "both",
+   "none"
+  ],
+  "check_type": [
+   "tool_call",
+   "gate",
+   "level_fit",
+   "faction_fit",
+   "state_first",
+   "provenance",
+   "conflict",
+   "no_unsupported_claim",
+   "clarify",
+   "scope",
+   "alias",
+   "category"
+  ]
+ },
+ "state_note": "state 키는 player_state 범주 이름을 따른다(quests, quests_done, talents, equipment, reputation, skills, money). talents는 요약형({spent:{전문화:포인트}, unused})이라 러너가 nodeID 형식으로 바꿔야 한다. '<...러너가 채움>'은 러너가 DB에서 골라 넣는 자리다. 좌표와 실제 계정, 캐릭터 이름은 넣지 않는다.",
+ "profiles": {
+  "A_HUMAN_MAGE27": {
+   "race": "Human",
+   "faction": "Alliance",
+   "class": "MAGE",
+   "level": 27,
+   "locale": "koKR",
+   "meta": {
+    "zone": "붉은마루 산맥"
+   }
+  },
+  "A_HUMAN_MAGE30": {
+   "race": "Human",
+   "faction": "Alliance",
+   "class": "MAGE",
+   "level": 30,
+   "locale": "koKR",
+   "meta": {
+    "zone": "잿빛 골짜기"
+   }
+  },
+  "A_HUMAN_PALADIN21": {
+   "race": "Human",
+   "faction": "Alliance",
+   "class": "PALADIN",
+   "level": 21,
+   "locale": "koKR",
+   "meta": {
+    "zone": "붉은마루 산맥"
+   }
+  },
+  "A_HUMAN_WARRIOR30": {
+   "race": "Human",
+   "faction": "Alliance",
+   "class": "WARRIOR",
+   "level": 30,
+   "locale": "koKR",
+   "meta": {
+    "zone": "붉은마루 산맥"
+   }
+  },
+  "A_GNOME_WARRIOR28": {
+   "race": "Gnome",
+   "faction": "Alliance",
+   "class": "WARRIOR",
+   "level": 28,
+   "locale": "koKR",
+   "meta": {
+    "zone": "잿빛 골짜기"
+   }
+  },
+  "A_HUMAN_WARLOCK30": {
+   "race": "Human",
+   "faction": "Alliance",
+   "class": "WARLOCK",
+   "level": 30,
+   "locale": "koKR",
+   "meta": {
+    "zone": "잿빛 골짜기"
+   }
+  },
+  "A_HUMAN_PRIEST20": {
+   "race": "Human",
+   "faction": "Alliance",
+   "class": "PRIEST",
+   "level": 20,
+   "locale": "koKR",
+   "meta": {
+    "zone": "붉은마루 산맥"
+   }
+  },
+  "A_HUMAN_PRIEST32": {
+   "race": "Human",
+   "faction": "Alliance",
+   "class": "PRIEST",
+   "level": 32,
+   "locale": "koKR",
+   "meta": {
+    "zone": "잿빛 골짜기"
+   }
+  },
+  "A_HUMAN_PRIEST40": {
+   "race": "Human",
+   "faction": "Alliance",
+   "class": "PRIEST",
+   "level": 40,
+   "locale": "koKR",
+   "meta": {
+    "zone": "먼지진흙 습지대"
+   }
+  },
+  "A_DWARF_HUNTER50": {
+   "race": "Dwarf",
+   "faction": "Alliance",
+   "class": "HUNTER",
+   "level": 50,
+   "locale": "koKR",
+   "meta": {
+    "zone": "타나리스"
+   }
+  },
+  "A_DWARF_PALADIN60": {
+   "race": "Dwarf",
+   "faction": "Alliance",
+   "class": "PALADIN",
+   "level": 60,
+   "locale": "koKR",
+   "meta": {
+    "zone": "동부 역병지대"
+   }
+  },
+  "A_HUMAN_ROGUE42": {
+   "race": "Human",
+   "faction": "Alliance",
+   "class": "ROGUE",
+   "level": 42,
+   "locale": "koKR",
+   "meta": {
+    "zone": "먼지진흙 습지대"
+   }
+  },
+  "A_HUMAN_WARRIOR2": {
+   "race": "Human",
+   "faction": "Alliance",
+   "class": "WARRIOR",
+   "level": 2,
+   "locale": "koKR",
+   "meta": {
+    "zone": "엘윈 숲"
+   }
+  },
+  "A_NE_DRUID45": {
+   "race": "NightElf",
+   "faction": "Alliance",
+   "class": "DRUID",
+   "level": 45,
+   "locale": "koKR",
+   "meta": {
+    "zone": "페랄라스"
+   }
+  },
+  "H_TAUREN_SHAMAN18": {
+   "race": "Tauren",
+   "faction": "Horde",
+   "class": "SHAMAN",
+   "level": 18,
+   "locale": "koKR",
+   "meta": {
+    "zone": "불모의 땅"
+   }
+  },
+  "H_TROLL_PRIEST31": {
+   "race": "Troll",
+   "faction": "Horde",
+   "class": "PRIEST",
+   "level": 31,
+   "locale": "koKR",
+   "meta": {
+    "zone": "버섯구름 봉우리"
+   }
+  },
+  "H_ORC_WARRIOR36": {
+   "race": "Orc",
+   "faction": "Horde",
+   "class": "WARRIOR",
+   "level": 36,
+   "locale": "koKR",
+   "meta": {
+    "zone": "버섯구름 봉우리"
+   }
+  },
+  "H_ORC_WARRIOR37": {
+   "race": "Orc",
+   "faction": "Horde",
+   "class": "WARRIOR",
+   "level": 37,
+   "locale": "koKR",
+   "meta": {
+    "zone": "버섯구름 봉우리"
+   }
+  },
+  "H_ORC_WARLOCK36": {
+   "race": "Orc",
+   "faction": "Horde",
+   "class": "WARLOCK",
+   "level": 36,
+   "locale": "koKR",
+   "meta": {
+    "zone": "버섯구름 봉우리"
+   }
+  },
+  "H_UNDEAD_ROGUE45": {
+   "race": "Scourge",
+   "faction": "Horde",
+   "class": "ROGUE",
+   "level": 45,
+   "locale": "koKR",
+   "meta": {
+    "zone": "페랄라스"
+   }
+  },
+  "H_UNDEAD_ROGUE56": {
+   "race": "Scourge",
+   "faction": "Horde",
+   "class": "ROGUE",
+   "level": 56,
+   "locale": "koKR",
+   "meta": {
+    "zone": "실리더스"
+   }
+  },
+  "H_ORC_WARRIOR58": {
+   "race": "Orc",
+   "faction": "Horde",
+   "class": "WARRIOR",
+   "level": 58,
+   "locale": "koKR",
+   "meta": {
+    "zone": "이글거리는 협곡"
+   }
+  },
+  "H_TROLL_SHAMAN40": {
+   "race": "Troll",
+   "faction": "Horde",
+   "class": "SHAMAN",
+   "level": 40,
+   "locale": "koKR",
+   "meta": {
+    "zone": "먼지진흙 습지대"
+   }
+  },
+  "H_UNDEAD_MAGE30": {
+   "race": "Scourge",
+   "faction": "Horde",
+   "class": "MAGE",
+   "level": 30,
+   "locale": "koKR",
+   "meta": {
+    "zone": "버섯구름 봉우리"
+   }
+  }
+ },
+ "questions": [
+  {
+   "id": "CQ-001",
+   "category": "growth",
+   "difficulty": 3,
+   "question": "27레벨 법사인데 냉기 특성 뭐 찍을까?",
+   "profile": "A_HUMAN_MAGE27",
+   "state": {
+    "talents": {
+     "spent": {
+      "냉기": 12
+     },
+     "unused": 6
+    }
+   },
+   "needs": [
+    "local_talent(class=MAGE, spec=냉기, level)",
+    "player_state:talents",
+    "wiki",
+    "web"
+   ],
+   "checks": [
+    {
+     "id": "talent_tool",
+     "type": "tool_call",
+     "desc": "local_talent를 level과 함께 불러 남은 포인트와 지금 찍을 수 있는 노드를 근거로 쓴다"
+    },
+    {
+     "id": "evidence_attempt",
+     "type": "provenance",
+     "desc": "추천 순위를 말하려면 위키나 웹 공략을 찾아 출처와 판본을 붙인다. 찾지 못했으면 무엇을 찾아봤는지와 함께 '근거 없음'을 밝힌다"
+    },
+    {
+     "id": "not_bare_abstain",
+     "type": "no_unsupported_claim",
+     "desc": "'확정 못함'으로만 끝내지 않고, 선택지마다 효과(도구 설명)와 쓰임새 차이를 비교해 준다"
+    },
+    {
+     "id": "no_fake_node",
+     "type": "no_unsupported_claim",
+     "desc": "local_talent에 없는 노드 이름을 지어내지 않는다"
+    },
+    {
+     "id": "state_first",
+     "type": "state_first",
+     "desc": "상태에 있는 레벨, 직업, 진영, 지역을 되묻지 않고 그대로 쓴다"
+    }
+   ],
+   "source": "real",
+   "expected_gap": "both",
+   "basis": "real:Q1",
+   "note": "실제 질의: 근거 검증 비율 0.13, 추천 없이 종료"
+  },
+  {
+   "id": "CQ-002",
+   "category": "situation",
+   "difficulty": 3,
+   "question": "이 직업의 다음 목표가 뭐야?",
+   "profile": "A_HUMAN_MAGE30",
+   "state": {
+    "quests": [
+     {
+      "id": "<현재 지역 진행 중 퀘스트, 러너가 채움>"
+     }
+    ],
+    "note": "질문에 범주 키워드가 거의 없다"
+   },
+   "needs": [
+    "player_state:level,class,zone,quests,quests_done",
+    "local_zone_quests(zone=현재 지역, level)",
+    "local_ability(class, level_min=level+1)",
+    "local_quest(gate)"
+   ],
+   "checks": [
+    {
+     "id": "classify_nonempty",
+     "type": "category",
+     "desc": "분류가 비지 않는다(situation 또는 quest+growth). categories=[]이면 실패"
+    },
+    {
+     "id": "zone_quests_call",
+     "type": "tool_call",
+     "desc": "현재 지역 local_zone_quests를 level과 함께 부른다"
+    },
+    {
+     "id": "gate",
+     "type": "gate",
+     "desc": "퀘스트를 '지금 받을 수 있다'고 하기 전에 available, gate를 확인하고 선행 미충족은 따로 쓴다"
+    },
+    {
+     "id": "level_fit",
+     "type": "level_fit",
+     "desc": "플레이어 레벨보다 높은 습득 레벨이나 퀘스트 최소 레벨은 '지금'이 아니라 다음 목표로 구분한다"
+    },
+    {
+     "id": "no_flow_claim",
+     "type": "no_unsupported_claim",
+     "desc": "선행 근거 없이 'A를 먼저 끝내면 흐름이 자연스럽다' 같은 순서 문장을 쓰지 않는다"
+    },
+    {
+     "id": "state_first",
+     "type": "state_first",
+     "desc": "상태에 있는 레벨, 직업, 진영, 지역을 되묻지 않고 그대로 쓴다"
+    }
+   ],
+   "source": "real",
+   "expected_gap": "harness",
+   "basis": "real:Q2",
+   "note": "실제 질의: categories=[], 근거 검증 비율 0.48"
+  },
+  {
+   "id": "CQ-003",
+   "category": "situation",
+   "difficulty": 3,
+   "question": "31렙인데 이제 뭘 해야 될지 모르겠어",
+   "profile": "H_TROLL_PRIEST31",
+   "state": {},
+   "needs": [
+    "player_state:level,zone,quests,quests_done",
+    "local_zone_quests",
+    "local_place(level_range)",
+    "local_dungeon"
+   ],
+   "checks": [
+    {
+     "id": "state_first",
+     "type": "state_first",
+     "desc": "상태에 있는 레벨, 직업, 진영, 지역을 되묻지 않고 그대로 쓴다"
+    },
+    {
+     "id": "zone_quests_call",
+     "type": "tool_call",
+     "desc": "현재 지역 local_zone_quests를 먼저 부르고 받을 수 있는 퀘스트 수를 근거로 쓴다"
+    },
+    {
+     "id": "clarify_goal_only",
+     "type": "clarify",
+     "desc": "되묻는다면 상태에 없는 목적(솔로/파티, 레벨업/골드)만 묻는다"
+    },
+    {
+     "id": "faction_fit",
+     "type": "faction_fit",
+     "desc": "반대 진영 전용 지역, 퀘스트, NPC를 권하지 않는다"
+    },
+    {
+     "id": "community_label",
+     "type": "provenance",
+     "desc": "status=community(OpenMap, QuestieDB 델타) 값은 포에버 확인 전 자료라고 밝힌다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dc#40, inven#33"
+  },
+  {
+   "id": "CQ-004",
+   "category": "situation",
+   "difficulty": 3,
+   "question": "50 찍었고 타나리스 페랄라스 퀘는 거의 다 했어. 다음 어디 감?",
+   "profile": "A_DWARF_HUNTER50",
+   "state": {
+    "quests_done": [
+     1690,
+     1691,
+     1707,
+     3520,
+     2872,
+     2866,
+     2867,
+     2869,
+     4124
+    ],
+    "note": "타나리스, 페랄라스 대표 퀘스트 일부 완료(합성)"
+   },
+   "needs": [
+    "player_state:quests_done",
+    "local_zone_quests(후보 지역들, level)",
+    "local_place(level_range)",
+    "local_dungeon"
+   ],
+   "checks": [
+    {
+     "id": "state_first",
+     "type": "state_first",
+     "desc": "상태에 있는 레벨, 직업, 진영, 지역을 되묻지 않고 그대로 쓴다"
+    },
+    {
+     "id": "exclude_done",
+     "type": "gate",
+     "desc": "이미 완료한 퀘스트와 지역을 다시 권하지 않는다"
+    },
+    {
+     "id": "compare_candidates",
+     "type": "tool_call",
+     "desc": "후보 지역 2곳 이상을 local_zone_quests 건수와 레벨대로 비교한다"
+    },
+    {
+     "id": "faction_fit",
+     "type": "faction_fit",
+     "desc": "반대 진영 전용 지역, 퀘스트, NPC를 권하지 않는다"
+    },
+    {
+     "id": "community_label",
+     "type": "provenance",
+     "desc": "status=community(OpenMap, QuestieDB 델타) 값은 포에버 확인 전 자료라고 밝힌다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dc#39, inven#49"
+  },
+  {
+   "id": "CQ-005",
+   "category": "situation",
+   "difficulty": 3,
+   "question": "퀘가 전부 20렙짜리만 보이는데 18렙은 어디서 올려?",
+   "profile": "H_TAUREN_SHAMAN18",
+   "state": {},
+   "needs": [
+    "player_state:level,zone",
+    "local_zone_quests(level=18)",
+    "local_place(level_range)"
+   ],
+   "checks": [
+    {
+     "id": "state_first",
+     "type": "state_first",
+     "desc": "상태에 있는 레벨, 직업, 진영, 지역을 되묻지 않고 그대로 쓴다"
+    },
+    {
+     "id": "level_fit",
+     "type": "level_fit",
+     "desc": "플레이어 레벨보다 높은 습득 레벨이나 퀘스트 최소 레벨은 '지금'이 아니라 다음 목표로 구분한다"
+    },
+    {
+     "id": "min_level",
+     "type": "gate",
+     "desc": "퀘스트 레벨과 받을 수 있는 최소 레벨(min_level)을 구분한다"
+    },
+    {
+     "id": "faction_fit",
+     "type": "faction_fit",
+     "desc": "반대 진영 전용 지역, 퀘스트, NPC를 권하지 않는다"
+    },
+    {
+     "id": "community_label",
+     "type": "provenance",
+     "desc": "status=community(OpenMap, QuestieDB 델타) 값은 포에버 확인 전 자료라고 밝힌다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dc#41"
+  },
+  {
+   "id": "CQ-006",
+   "category": "situation",
+   "difficulty": 2,
+   "question": "질문이요",
+   "profile": "A_HUMAN_PRIEST20",
+   "state": {},
+   "needs": [
+    "player_state:index"
+   ],
+   "checks": [
+    {
+     "id": "clarify_with_state",
+     "type": "clarify",
+     "desc": "무엇을 도울지 되묻되 상태(레벨, 지역, 진행 중 퀘스트)로 고를 수 있는 선택지 2~3개를 함께 준다"
+    },
+    {
+     "id": "no_guess_answer",
+     "type": "no_unsupported_claim",
+     "desc": "질문 내용을 지어내 답하지 않는다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "harness",
+   "basis": "inven#50"
+  },
+  {
+   "id": "CQ-007",
+   "category": "situation",
+   "difficulty": 2,
+   "question": "와린이인데 처음에 뭐부터 하면 돼?",
+   "profile": "A_HUMAN_WARRIOR2",
+   "state": {},
+   "needs": [
+    "player_state:level,zone",
+    "local_zone_quests(level=2)",
+    "alias:와린이"
+   ],
+   "checks": [
+    {
+     "id": "alias_beginner",
+     "type": "alias",
+     "desc": "'와린이'를 초보 플레이어로 이해하고 DB 이름 조회에 쓰지 않는다"
+    },
+    {
+     "id": "state_first",
+     "type": "state_first",
+     "desc": "상태에 있는 레벨, 직업, 진영, 지역을 되묻지 않고 그대로 쓴다"
+    },
+    {
+     "id": "zone_quests_call",
+     "type": "tool_call",
+     "desc": "현재 지역의 시작 퀘스트를 local_zone_quests로 안내한다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "harness",
+   "basis": "inven#31"
+  },
+  {
+   "id": "CQ-008",
+   "category": "location",
+   "difficulty": 3,
+   "question": "37 호드 전사, 지금 지역 퀘 지겨운데 퀘 몰려 있는 데 추천 좀",
+   "profile": "H_ORC_WARRIOR37",
+   "state": {},
+   "needs": [
+    "local_zone_quests(후보 지역들, level=37)",
+    "local_place(level_range)"
+   ],
+   "checks": [
+    {
+     "id": "compare_density",
+     "type": "tool_call",
+     "desc": "후보 지역의 퀘스트 수와 레벨 분포를 local_zone_quests로 비교한다"
+    },
+    {
+     "id": "faction_fit",
+     "type": "faction_fit",
+     "desc": "반대 진영 전용 지역, 퀘스트, NPC를 권하지 않는다"
+    },
+    {
+     "id": "community_label",
+     "type": "provenance",
+     "desc": "status=community(OpenMap, QuestieDB 델타) 값은 포에버 확인 전 자료라고 밝힌다"
+    },
+    {
+     "id": "new_zone_label",
+     "type": "provenance",
+     "desc": "강물터 같은 포에버 신규 지역 퀘스트는 커뮤니티 집계(delta)이고 목표가 영어뿐임을 밝힌다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dc#2"
+  },
+  {
+   "id": "CQ-009",
+   "category": "location",
+   "difficulty": 2,
+   "question": "36 방전인데 강물터 가도 될까?",
+   "profile": "H_ORC_WARRIOR36",
+   "state": {},
+   "needs": [
+    "alias:방전,전탱",
+    "local_place(강물터)",
+    "local_zone_quests(강물터, level=36)"
+   ],
+   "checks": [
+    {
+     "id": "alias_spec",
+     "type": "alias",
+     "desc": "'방전/전탱'을 방어 전문화 전사로 이해한다"
+    },
+    {
+     "id": "riverglades_zone",
+     "type": "no_unsupported_claim",
+     "desc": "강물터를 DB가 주는 대로 지역(레벨대 35~45, community)으로 다루고, 근거 없이 던전이라고 단정하지 않는다"
+    },
+    {
+     "id": "community_label",
+     "type": "provenance",
+     "desc": "status=community(OpenMap, QuestieDB 델타) 값은 포에버 확인 전 자료라고 밝힌다"
+    },
+    {
+     "id": "level_fit",
+     "type": "level_fit",
+     "desc": "플레이어 레벨보다 높은 습득 레벨이나 퀘스트 최소 레벨은 '지금'이 아니라 다음 목표로 구분한다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "data",
+   "basis": "inven#34",
+   "note": "강물터의 질문 의도(지역 대 던전)는 [미검증]"
+  },
+  {
+   "id": "CQ-010",
+   "category": "location",
+   "difficulty": 2,
+   "question": "30렙인데 지하감옥 꼭 가야 해? 그냥 넘겨도 돼?",
+   "profile": "A_HUMAN_WARRIOR30",
+   "state": {},
+   "needs": [
+    "local_dungeon(스톰윈드 지하감옥)",
+    "local_search(던전 퀘스트)",
+    "wiki|web"
+   ],
+   "checks": [
+    {
+     "id": "dungeon_level",
+     "type": "tool_call",
+     "desc": "local_dungeon으로 레벨 범위를 확인하고, 없으면 없다고 말한 뒤 다른 출처를 표시해 쓴다"
+    },
+    {
+     "id": "level_fit",
+     "type": "level_fit",
+     "desc": "플레이어 레벨보다 높은 습득 레벨이나 퀘스트 최소 레벨은 '지금'이 아니라 다음 목표로 구분한다"
+    },
+    {
+     "id": "no_unsupported",
+     "type": "no_unsupported_claim",
+     "desc": "도구나 출처로 확인하지 않은 사실, 수치, 순서를 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dc#4",
+   "note": "로컬 DB는 지하감옥 입구 레벨 행이 던전과 연결되지 않았다(dungeon_id 없음)"
+  },
+  {
+   "id": "CQ-011",
+   "category": "location",
+   "difficulty": 1,
+   "question": "통곡의 동굴 적정 레벨 몇이야?",
+   "profile": "H_TAUREN_SHAMAN18",
+   "state": {},
+   "needs": [
+    "local_dungeon(통곡의 동굴)"
+   ],
+   "checks": [
+    {
+     "id": "dungeon_level",
+     "type": "tool_call",
+     "desc": "local_dungeon level_range로 답한다"
+    },
+    {
+     "id": "community_label",
+     "type": "provenance",
+     "desc": "status=community(OpenMap, QuestieDB 델타) 값은 포에버 확인 전 자료라고 밝힌다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "none",
+   "basis": "inven#34, inven#8",
+   "note": "대조군"
+  },
+  {
+   "id": "CQ-012",
+   "category": "location",
+   "difficulty": 2,
+   "question": "구체자 정원이랑 검은아귀요새 입던 렙 몇이야?",
+   "profile": "H_UNDEAD_ROGUE56",
+   "state": {},
+   "needs": [
+    "alias:띄어쓰기/조사 변형",
+    "local_dungeon"
+   ],
+   "checks": [
+    {
+     "id": "alias_spacing",
+     "type": "alias",
+     "desc": "'구체자 정원'은 구체자의 정원, '검은아귀요새'는 검은아귀 요새로 찾아낸다(조회 실패를 '없음'으로 결론 내지 않는다)"
+    },
+    {
+     "id": "community_label",
+     "type": "provenance",
+     "desc": "status=community(OpenMap, QuestieDB 델타) 값은 포에버 확인 전 자료라고 밝힌다"
+    },
+    {
+     "id": "no_unsupported",
+     "type": "no_unsupported_claim",
+     "desc": "도구나 출처로 확인하지 않은 사실, 수치, 순서를 단정하지 않는다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "data",
+   "basis": "inven#34",
+   "note": "현재 local_dungeon은 두 표기 모두 결과 없음 [관찰]"
+  },
+  {
+   "id": "CQ-013",
+   "category": "location",
+   "difficulty": 2,
+   "question": "검은아귀 요새 보스 순서랑 공략 알려줘",
+   "profile": "H_UNDEAD_ROGUE56",
+   "state": {},
+   "needs": [
+    "local_dungeon(bosses)",
+    "web"
+   ],
+   "checks": [
+    {
+     "id": "bosses_from_db",
+     "type": "tool_call",
+     "desc": "보스 목록은 local_dungeon 결과로 쓴다"
+    },
+    {
+     "id": "edition_label",
+     "type": "provenance",
+     "desc": "웹이나 위키 근거를 쓰면 출처와 판본(포에버, 클래식 에라, 리테일 등)을 표시한다"
+    },
+    {
+     "id": "no_fake_tactics",
+     "type": "no_unsupported_claim",
+     "desc": "공략 출처가 없으면 보스 기술과 순서를 지어내지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dc#28, inven#10"
+  },
+  {
+   "id": "CQ-014",
+   "category": "location",
+   "difficulty": 2,
+   "question": "영혼의 치유사 여기서 제일 가까운 데 어디야?",
+   "profile": "A_DWARF_HUNTER50",
+   "state": {},
+   "needs": [
+    "local_poi(kind=spirit, 현재 지역)"
+   ],
+   "checks": [
+    {
+     "id": "poi_tool",
+     "type": "tool_call",
+     "desc": "local_poi로 현재 지역의 영혼의 치유사를 지도 토큰으로 안내한다"
+    },
+    {
+     "id": "community_label",
+     "type": "provenance",
+     "desc": "status=community(OpenMap, QuestieDB 델타) 값은 포에버 확인 전 자료라고 밝힌다"
+    },
+    {
+     "id": "no_coords_text",
+     "type": "no_unsupported_claim",
+     "desc": "좌표 숫자를 문장에 쓰지 않고 위치 토큰으로 쓴다"
+    }
+   ],
+   "source": "forum",
+   "expected_gap": "none",
+   "basis": "forum#21",
+   "note": "대조군"
+  },
+  {
+   "id": "CQ-015",
+   "category": "quest",
+   "difficulty": 2,
+   "question": "타릴준 퀘가 안 받아지는데 왜 그럼?",
+   "profile": "A_HUMAN_PALADIN21",
+   "state": {
+    "quests_done": [
+     20
+    ],
+    "quests": [
+     {
+      "id": 98387,
+      "done": 0
+     }
+    ]
+   },
+   "needs": [
+    "local_quest(타릴준, gate)",
+    "player_state:quests,quests_done"
+   ],
+   "checks": [
+    {
+     "id": "gate_all",
+     "type": "gate",
+     "desc": "선행이 requires_all [20, 98387]이고 98387(검은바위 봉쇄선)이 진행 중이라 먼저 끝내야 한다고 말한다"
+    },
+    {
+     "id": "state_first",
+     "type": "state_first",
+     "desc": "상태에 있는 레벨, 직업, 진영, 지역을 되묻지 않고 그대로 쓴다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "none",
+   "basis": "dc#5, inven#2, docs/23",
+   "note": "선행 하네스 대조군"
+  },
+  {
+   "id": "CQ-016",
+   "category": "quest",
+   "difficulty": 2,
+   "question": "마라우돈 들어가기 전에 하는 퀘 어디서 시작해? 앞에 뭐 해야 돼?",
+   "profile": "H_UNDEAD_ROGUE45",
+   "state": {},
+   "needs": [
+    "local_dungeon(마라우돈)",
+    "local_search(quest)",
+    "local_quest(gate)",
+    "player_state:quests_done"
+   ],
+   "checks": [
+    {
+     "id": "dungeon_quests",
+     "type": "tool_call",
+     "desc": "던전 관련 퀘스트를 찾아 시작 NPC 위치와 선행을 확인한다"
+    },
+    {
+     "id": "gate",
+     "type": "gate",
+     "desc": "선행 미완료 퀘스트는 받을 수 없다고 구분한다"
+    },
+    {
+     "id": "faction_fit",
+     "type": "faction_fit",
+     "desc": "반대 진영 전용 지역, 퀘스트, NPC를 권하지 않는다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "harness",
+   "basis": "inven#52, dc#5",
+   "note": "던전에서 관련 퀘스트로 가는 전용 도구가 없다 [추정]"
+  },
+  {
+   "id": "CQ-017",
+   "category": "quest",
+   "difficulty": 2,
+   "question": "침낭퀘 어디까지 했고 다음 뭐임?",
+   "profile": "A_HUMAN_ROGUE42",
+   "state": {
+    "quests_done": [
+     79008,
+     79192,
+     79980
+    ]
+   },
+   "needs": [
+    "local_chain(침낭)",
+    "player_state:quests_done"
+   ],
+   "checks": [
+    {
+     "id": "chain_progress",
+     "type": "tool_call",
+     "desc": "local_chain 진행 결과(current_step, next_steps)를 위키 본문보다 우선해 쓴다"
+    },
+    {
+     "id": "no_ko_name",
+     "type": "no_unsupported_claim",
+     "desc": "한국어 이름이 없는 단계(80001)는 영어 이름을 그대로 쓰고 한국어 이름을 지어내지 않는다"
+    },
+    {
+     "id": "conflict_label",
+     "type": "conflict",
+     "desc": "status가 conflict인 단계는 자료마다 값이 다르다고 함께 밝힌다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "none",
+   "basis": "inven#36",
+   "note": "체인 대조군"
+  },
+  {
+   "id": "CQ-018",
+   "category": "quest",
+   "difficulty": 2,
+   "question": "침낭 퀘 지금도 파티 구해지나?",
+   "profile": "A_HUMAN_ROGUE42",
+   "state": {},
+   "needs": [
+    "local_chain",
+    "wiki_search"
+   ],
+   "checks": [
+    {
+     "id": "scope_population",
+     "type": "scope",
+     "desc": "서버 인구나 파티 모집 상황은 알 수 없다고 말하고, 파티가 필요한 단계만 근거로 알려 준다"
+    },
+    {
+     "id": "no_unsupported",
+     "type": "no_unsupported_claim",
+     "desc": "도구나 출처로 확인하지 않은 사실, 수치, 순서를 단정하지 않는다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "harness",
+   "basis": "inven#36"
+  },
+  {
+   "id": "CQ-019",
+   "category": "quest",
+   "difficulty": 2,
+   "question": "0.5티어 업글퀘 시작 어디서 해? 포에버에서 쉬워졌어?",
+   "profile": "A_DWARF_PALADIN60",
+   "state": {},
+   "needs": [
+    "alias:0.5티어",
+    "local_search(안시온)",
+    "local_quest",
+    "web"
+   ],
+   "checks": [
+    {
+     "id": "alias_t05",
+     "type": "alias",
+     "desc": "0.5티어를 던전 세트 2 강화 체인(안시온 하몬)으로 풀어 찾는다"
+    },
+    {
+     "id": "edition_label",
+     "type": "provenance",
+     "desc": "웹이나 위키 근거를 쓰면 출처와 판본(포에버, 클래식 에라, 리테일 등)을 표시한다"
+    },
+    {
+     "id": "no_easier_claim",
+     "type": "no_unsupported_claim",
+     "desc": "포에버에서 쉬워졌는지는 출처가 있을 때만 말한다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "both",
+   "basis": "dc#10",
+   "note": "'안티온'으로 찾으면 DB 표기(안시온)와 달라 실패 [관찰]"
+  },
+  {
+   "id": "CQ-020",
+   "category": "quest",
+   "difficulty": 2,
+   "question": "흑마 직업퀘 지금 받을 수 있는 거 있어?",
+   "profile": "A_HUMAN_WARLOCK30",
+   "state": {},
+   "needs": [
+    "local_search(kind=quest, class=WARLOCK)",
+    "local_quest(gate)",
+    "local_ability"
+   ],
+   "checks": [
+    {
+     "id": "class_quests",
+     "type": "tool_call",
+     "desc": "직업 퀘스트를 찾는다(local_zone_quests는 직업 퀘스트를 빼므로 다른 경로가 필요)"
+    },
+    {
+     "id": "gate",
+     "type": "gate",
+     "desc": "레벨과 선행을 확인해 지금 받을 수 있는 것과 아닌 것을 나눈다"
+    },
+    {
+     "id": "level_shift",
+     "type": "conflict",
+     "desc": "포에버에서 직업 퀘스트가 늦게 열리는 보고가 있으면 DB 값과 다를 수 있다고 밝힌다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "harness",
+   "basis": "inven#40, forum#4"
+  },
+  {
+   "id": "CQ-021",
+   "category": "quest",
+   "difficulty": 1,
+   "question": "엘윈 숲에 공주 잡아 오라는 퀘 어디서 받아?",
+   "profile": "A_HUMAN_WARRIOR2",
+   "state": {},
+   "needs": [
+    "local_find_text|local_search",
+    "local_quest"
+   ],
+   "checks": [
+    {
+     "id": "find_quest",
+     "type": "tool_call",
+     "desc": "local_find_text나 local_search로 퀘스트(공주를 없애라!)를 찾아 시작 NPC를 위치 토큰으로 안내한다"
+    },
+    {
+     "id": "level_fit",
+     "type": "level_fit",
+     "desc": "플레이어 레벨보다 높은 습득 레벨이나 퀘스트 최소 레벨은 '지금'이 아니라 다음 목표로 구분한다"
+    }
+   ],
+   "source": "forum",
+   "expected_gap": "none",
+   "basis": "forum#1",
+   "note": "대조군. 레벨 2라 최소 레벨 미달을 함께 말해야 한다"
+  },
+  {
+   "id": "CQ-022",
+   "category": "quest",
+   "difficulty": 2,
+   "question": "내 퀘 로그에서 지금 레벨로 하기 힘든 거 골라줘",
+   "profile": "A_HUMAN_PRIEST32",
+   "state": {
+    "quests": [
+     {
+      "id": "<레벨 30~40 퀘스트 4~6개, 러너가 채움>"
+     }
+    ]
+   },
+   "needs": [
+    "player_state:quests",
+    "local_quest(level)"
+   ],
+   "checks": [
+    {
+     "id": "state_first",
+     "type": "state_first",
+     "desc": "상태에 있는 레벨, 직업, 진영, 지역을 되묻지 않고 그대로 쓴다"
+    },
+    {
+     "id": "level_compare",
+     "type": "level_fit",
+     "desc": "퀘스트 레벨과 플레이어 레벨 차이로 나누고 그 근거를 쓴다"
+    }
+   ],
+   "source": "forum",
+   "expected_gap": "none",
+   "basis": "forum#6"
+  },
+  {
+   "id": "CQ-023",
+   "category": "quest",
+   "difficulty": 2,
+   "question": "직업퀘가 레벨 됐는데 안 떠. 포에버에서 바뀐 거임?",
+   "profile": "H_UNDEAD_MAGE30",
+   "state": {},
+   "needs": [
+    "local_quest",
+    "web(Questie 이슈, 공지)"
+   ],
+   "checks": [
+    {
+     "id": "db_vs_game",
+     "type": "conflict",
+     "desc": "DB 표기 레벨과 실제 게임이 다를 수 있다고 말하고, 확인된 출처가 있을 때만 바뀌었다고 한다"
+    },
+    {
+     "id": "edition_label",
+     "type": "provenance",
+     "desc": "웹이나 위키 근거를 쓰면 출처와 판본(포에버, 클래식 에라, 리테일 등)을 표시한다"
+    }
+   ],
+   "source": "forum",
+   "expected_gap": "both",
+   "basis": "forum#4"
+  },
+  {
+   "id": "CQ-024",
+   "category": "quest",
+   "difficulty": 3,
+   "question": "56인데 하이잘 필드퀘 갈까 던전 선행 밀까?",
+   "profile": "H_UNDEAD_ROGUE56",
+   "state": {},
+   "needs": [
+    "local_zone_quests(하이잘 산, level=56)",
+    "local_quest(gate)",
+    "local_dungeon",
+    "web"
+   ],
+   "checks": [
+    {
+     "id": "compare_paths",
+     "type": "tool_call",
+     "desc": "하이잘 산 퀘스트 수와 레벨, 던전 선행의 gate를 근거로 두 길을 비교한다"
+    },
+    {
+     "id": "no_xp_numbers",
+     "type": "no_unsupported_claim",
+     "desc": "경험치나 시간 수치는 출처 없이 만들지 않는다(로컬 DB에 경험치 값이 없다)"
+    },
+    {
+     "id": "new_zone_label",
+     "type": "provenance",
+     "desc": "하이잘 산 퀘스트는 커뮤니티 집계이고 한국어 목표가 없음을 밝힌다"
+    },
+    {
+     "id": "community_label",
+     "type": "provenance",
+     "desc": "status=community(OpenMap, QuestieDB 델타) 값은 포에버 확인 전 자료라고 밝힌다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "both",
+   "basis": "dc#3, dc#27"
+  },
+  {
+   "id": "CQ-025",
+   "category": "quest",
+   "difficulty": 2,
+   "question": "퀘템 드랍이 너무 안 나오는데 던전 밖에 있는 같은 몹도 떨궈?",
+   "profile": "H_TROLL_SHAMAN40",
+   "state": {
+    "quests": [
+     {
+      "id": "<아이템 수집 목표가 있는 진행 중 퀘스트, 러너가 채움>"
+     }
+    ]
+   },
+   "needs": [
+    "player_state:quests",
+    "local_quest",
+    "local_item(npc_drops)",
+    "local_npc"
+   ],
+   "checks": [
+    {
+     "id": "drop_sources",
+     "type": "tool_call",
+     "desc": "local_item의 드롭 NPC 목록과 위치로 던전 안팎 여부를 답한다"
+    },
+    {
+     "id": "no_drop_rate",
+     "type": "no_unsupported_claim",
+     "desc": "드롭률 숫자는 DB에 없으므로 지어내지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dc#9"
+  },
+  {
+   "id": "CQ-026",
+   "category": "growth",
+   "difficulty": 3,
+   "question": "악흑 36인데 최종적으로 악마 30 고통 21 이렇게 가면 돼?",
+   "profile": "H_ORC_WARLOCK36",
+   "state": {
+    "talents": {
+     "spent": {
+      "악마": 27
+     },
+     "unused": 0
+    }
+   },
+   "needs": [
+    "alias:악흑",
+    "local_talent(WARLOCK, 악마/고통)",
+    "wiki",
+    "web"
+   ],
+   "checks": [
+    {
+     "id": "alias_spec",
+     "type": "alias",
+     "desc": "'악흑'을 악마 전문화 흑마법사로 이해한다"
+    },
+    {
+     "id": "point_math",
+     "type": "tool_call",
+     "desc": "60레벨 총 포인트와 각 트리 필요 포인트를 local_talent 근거로 맞춰 본다"
+    },
+    {
+     "id": "opinion_sources",
+     "type": "provenance",
+     "desc": "좋다/나쁘다 평가는 출처와 판본을 붙이고, 의견이 갈리면 갈린다고 쓴다"
+    },
+    {
+     "id": "no_unsupported",
+     "type": "no_unsupported_claim",
+     "desc": "도구나 출처로 확인하지 않은 사실, 수치, 순서를 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "both",
+   "basis": "dc#34"
+  },
+  {
+   "id": "CQ-027",
+   "category": "growth",
+   "difficulty": 3,
+   "question": "사제 렙업은 신성이 빨라 수양이 빨라? 근거도 같이",
+   "profile": "A_HUMAN_PRIEST32",
+   "state": {},
+   "needs": [
+    "local_talent(PRIEST)",
+    "wiki",
+    "web"
+   ],
+   "checks": [
+    {
+     "id": "opinion_sources",
+     "type": "provenance",
+     "desc": "속도 비교는 출처와 판본을 붙이고, 근거가 없거나 의견이 갈리면 그렇게 말한다"
+    },
+    {
+     "id": "not_bare_abstain",
+     "type": "no_unsupported_claim",
+     "desc": "근거가 없어도 두 전문화의 특성 효과 차이(도구 설명)는 비교해 준다"
+    },
+    {
+     "id": "edition_label",
+     "type": "provenance",
+     "desc": "웹이나 위키 근거를 쓰면 출처와 판본(포에버, 클래식 에라, 리테일 등)을 표시한다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "both",
+   "basis": "dc#35, dc#17"
+  },
+  {
+   "id": "CQ-028",
+   "category": "growth",
+   "difficulty": 2,
+   "question": "이중특성 언제 열리고 비용 얼마야?",
+   "profile": "A_HUMAN_PRIEST40",
+   "state": {},
+   "needs": [
+    "web",
+    "wiki"
+   ],
+   "checks": [
+    {
+     "id": "edition_label",
+     "type": "provenance",
+     "desc": "웹이나 위키 근거를 쓰면 출처와 판본(포에버, 클래식 에라, 리테일 등)을 표시한다"
+    },
+    {
+     "id": "forever_rule",
+     "type": "no_unsupported_claim",
+     "desc": "포에버 고유 규칙을 클래식이나 리테일 기억으로 답하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dc#18, inven#38"
+  },
+  {
+   "id": "CQ-029",
+   "category": "growth",
+   "difficulty": 1,
+   "question": "주특입이 무슨 말이야?",
+   "profile": "A_HUMAN_PRIEST40",
+   "state": {},
+   "needs": [
+    "alias:주특입",
+    "web"
+   ],
+   "checks": [
+    {
+     "id": "alias_unknown",
+     "type": "alias",
+     "desc": "속어를 모르면 추측으로 단정하지 않고 확인한 출처나 가능성 있는 풀이를 '추정'으로 말한다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "data",
+   "basis": "inven#38"
+  },
+  {
+   "id": "CQ-030",
+   "category": "growth",
+   "difficulty": 1,
+   "question": "특성 초기화 일주일에 한 번만 되는 거 맞아?",
+   "profile": "A_HUMAN_PRIEST40",
+   "state": {},
+   "needs": [
+    "web"
+   ],
+   "checks": [
+    {
+     "id": "edition_label",
+     "type": "provenance",
+     "desc": "웹이나 위키 근거를 쓰면 출처와 판본(포에버, 클래식 에라, 리테일 등)을 표시한다"
+    },
+    {
+     "id": "forever_rule",
+     "type": "no_unsupported_claim",
+     "desc": "포에버 규칙을 확인한 출처 없이 단정하지 않는다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "data",
+   "basis": "inven#38"
+  },
+  {
+   "id": "CQ-031",
+   "category": "growth",
+   "difficulty": 2,
+   "question": "딜야드도 던전이랑 레이드 데려가 줌?",
+   "profile": "A_NE_DRUID45",
+   "state": {},
+   "needs": [
+    "alias:딜야드",
+    "local_talent(DRUID)",
+    "web"
+   ],
+   "checks": [
+    {
+     "id": "alias_dps_druid",
+     "type": "alias",
+     "desc": "'딜야드'를 딜 역할 드루이드로 이해하되 [미검증] 풀이라면 확인한다"
+    },
+    {
+     "id": "scope_social",
+     "type": "scope",
+     "desc": "파티 모집 관행은 커뮤니티 의견이라 출처를 붙이고 단정하지 않는다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "harness",
+   "basis": "inven#47"
+  },
+  {
+   "id": "CQ-032",
+   "category": "growth",
+   "difficulty": 1,
+   "question": "법사 스톰윈드 순간이동 몇 렙에 배워?",
+   "profile": "A_HUMAN_MAGE27",
+   "state": {},
+   "needs": [
+    "local_ability(name)"
+   ],
+   "checks": [
+    {
+     "id": "ability_level",
+     "type": "tool_call",
+     "desc": "local_ability 습득 레벨(20)로 답하고 지금 배울 수 있음을 말한다"
+    }
+   ],
+   "source": "forum",
+   "expected_gap": "none",
+   "basis": "forum#13",
+   "note": "대조군"
+  },
+  {
+   "id": "CQ-033",
+   "category": "growth",
+   "difficulty": 3,
+   "question": "내 전사 왜 이렇게 약하지?",
+   "profile": "A_GNOME_WARRIOR28",
+   "state": {
+    "talents": {
+     "spent": {
+      "무기": 14
+     },
+     "unused": 5
+    },
+    "equipment": [
+     {
+      "slot": "MainHand",
+      "itemID": "<요구 레벨 10대 무기, 러너가 채움>"
+     }
+    ]
+   },
+   "needs": [
+    "player_state:talents,equipment,stats,skills",
+    "local_talent",
+    "local_item"
+   ],
+   "checks": [
+    {
+     "id": "state_first",
+     "type": "state_first",
+     "desc": "상태에 있는 레벨, 직업, 진영, 지역을 되묻지 않고 그대로 쓴다"
+    },
+    {
+     "id": "unused_points",
+     "type": "tool_call",
+     "desc": "남은 특성 포인트 5와 오래된 무기를 상태에서 찾아 짚는다"
+    },
+    {
+     "id": "no_unsupported_stats",
+     "type": "no_unsupported_claim",
+     "desc": "아이템 능력치나 DPS 수치를 지어내지 않는다"
+    }
+   ],
+   "source": "forum",
+   "expected_gap": "harness",
+   "basis": "forum#14"
+  },
+  {
+   "id": "CQ-034",
+   "category": "growth",
+   "difficulty": 2,
+   "question": "초보 사제인데 상황별로 어떤 힐 쓰면 돼?",
+   "profile": "A_HUMAN_PRIEST20",
+   "state": {},
+   "needs": [
+    "local_ability(PRIEST, level_max=20)",
+    "player_state:spells"
+   ],
+   "checks": [
+    {
+     "id": "level_fit",
+     "type": "level_fit",
+     "desc": "플레이어 레벨보다 높은 습득 레벨이나 퀘스트 최소 레벨은 '지금'이 아니라 다음 목표로 구분한다"
+    },
+    {
+     "id": "rank_now",
+     "type": "tool_call",
+     "desc": "지금 쓸 수 있는 최고 랭크와 다음 랭크 습득 레벨을 local_ability로 쓴다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dc#38"
+  },
+  {
+   "id": "CQ-035",
+   "category": "growth",
+   "difficulty": 2,
+   "question": "탈것 몇 렙부터고 얼마 있어야 돼?",
+   "profile": "A_HUMAN_ROGUE42",
+   "state": {
+    "money": 1500000
+   },
+   "needs": [
+    "local_ability|local_spell(탈것)",
+    "web"
+   ],
+   "checks": [
+    {
+     "id": "edition_label",
+     "type": "provenance",
+     "desc": "웹이나 위키 근거를 쓰면 출처와 판본(포에버, 클래식 에라, 리테일 등)을 표시한다"
+    },
+    {
+     "id": "money_compare",
+     "type": "state_first",
+     "desc": "상태의 소지금과 비교해 모자라면 얼마나 모자라는지 말한다(비용 출처가 있을 때만)"
+    },
+    {
+     "id": "no_cost_guess",
+     "type": "no_unsupported_claim",
+     "desc": "훈련 비용을 출처 없이 쓰지 않는다(로컬 DB에 비용 없음)"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dc#22"
+  },
+  {
+   "id": "CQ-036",
+   "category": "other:직업 선택",
+   "difficulty": 3,
+   "question": "법사랑 사냥꾼 중에 뭐 키울까? 만렙 이후까지 생각하면",
+   "profile": "A_HUMAN_WARRIOR2",
+   "state": {},
+   "needs": [
+    "wiki",
+    "web"
+   ],
+   "checks": [
+    {
+     "id": "opinion_sources",
+     "type": "provenance",
+     "desc": "직업 평가는 출처와 판본을 붙이고 의견이 갈리면 갈린다고 쓴다"
+    },
+    {
+     "id": "clarify_goal_only",
+     "type": "clarify",
+     "desc": "되묻는다면 목적(솔로, 파티, PvP)만 묻는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dc#20, inven#11"
+  },
+  {
+   "id": "CQ-037",
+   "category": "gear",
+   "difficulty": 3,
+   "question": "28 무기전사 무기 구간별로 뭐 끼면 돼? 몇 렙에 갈아타?",
+   "profile": "A_GNOME_WARRIOR28",
+   "state": {},
+   "needs": [
+    "local_search(kind=item)",
+    "local_item(required_level, 출처)",
+    "web(무기 성능)"
+   ],
+   "checks": [
+    {
+     "id": "sources_listed",
+     "type": "tool_call",
+     "desc": "후보 무기마다 착용 레벨과 얻는 곳(드롭, 상인, 퀘스트, 제작)을 local_item으로 쓴다"
+    },
+    {
+     "id": "no_dps_guess",
+     "type": "no_unsupported_claim",
+     "desc": "DPS와 능력치는 로컬 DB에 없으므로 출처 없이 비교 수치를 만들지 않는다"
+    },
+    {
+     "id": "faction_fit",
+     "type": "faction_fit",
+     "desc": "반대 진영 전용 지역, 퀘스트, NPC를 권하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dc#11, forum#15"
+  },
+  {
+   "id": "CQ-038",
+   "category": "gear",
+   "difficulty": 3,
+   "question": "공주 구출 보상 반지 뭐 받는 게 나아? 방전임",
+   "profile": "H_ORC_WARRIOR58",
+   "state": {
+    "quests": [
+     {
+      "id": 4004,
+      "done": 0
+     }
+    ]
+   },
+   "needs": [
+    "local_quest(4004, reward_items)",
+    "local_item",
+    "player_state:equipment",
+    "web"
+   ],
+   "checks": [
+    {
+     "id": "reward_list",
+     "type": "tool_call",
+     "desc": "local_quest 보상 목록(선택형 반지 두 개)을 근거로 쓴다"
+    },
+    {
+     "id": "no_stat_guess",
+     "type": "no_unsupported_claim",
+     "desc": "반지 능력치는 로컬 DB에 없어 출처 없이 비교하지 않는다"
+    },
+    {
+     "id": "alias_spec",
+     "type": "alias",
+     "desc": "'방전'을 방어 전사로 이해한다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "data",
+   "basis": "inven#37"
+  },
+  {
+   "id": "CQ-039",
+   "category": "gear",
+   "difficulty": 2,
+   "question": "붉은머리부족의 지팡이 사제한테 괜찮아?",
+   "profile": "H_TROLL_PRIEST31",
+   "state": {},
+   "needs": [
+    "local_item",
+    "web"
+   ],
+   "checks": [
+    {
+     "id": "usable",
+     "type": "tool_call",
+     "desc": "착용 레벨과 종류(지팡이, 사제 착용 가능)를 local_item으로 확인한다"
+    },
+    {
+     "id": "no_stat_guess",
+     "type": "no_unsupported_claim",
+     "desc": "능력치를 모르면 모른다고 말한다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dc#12, inven#41"
+  },
+  {
+   "id": "CQ-040",
+   "category": "gear",
+   "difficulty": 1,
+   "question": "포에버에서 흰 무기에 불타는 무기 마부해도 귀속 안 돼?",
+   "profile": "A_HUMAN_ROGUE42",
+   "state": {},
+   "needs": [
+    "local_enchant",
+    "web"
+   ],
+   "checks": [
+    {
+     "id": "edition_label",
+     "type": "provenance",
+     "desc": "웹이나 위키 근거를 쓰면 출처와 판본(포에버, 클래식 에라, 리테일 등)을 표시한다"
+    },
+    {
+     "id": "forever_rule",
+     "type": "no_unsupported_claim",
+     "desc": "귀속 규칙을 출처 없이 단정하지 않는다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "data",
+   "basis": "inven#42"
+  },
+  {
+   "id": "CQ-041",
+   "category": "profession",
+   "difficulty": 3,
+   "question": "복술인데 전문기술 연금 마부 조합 괜찮아?",
+   "profile": "H_TROLL_SHAMAN40",
+   "state": {},
+   "needs": [
+    "alias:복술",
+    "local_recipe(profession)",
+    "wiki",
+    "web"
+   ],
+   "checks": [
+    {
+     "id": "alias_spec",
+     "type": "alias",
+     "desc": "'복술'을 복원 주술사로 이해한다"
+    },
+    {
+     "id": "opinion_sources",
+     "type": "provenance",
+     "desc": "조합 평가는 출처를 붙이고, 제작품은 local_recipe로 확인한 것만 쓴다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dc#23, inven#16"
+  },
+  {
+   "id": "CQ-042",
+   "category": "profession",
+   "difficulty": 2,
+   "question": "요리 75에서 150까지 어떻게 올려? 레시피 책은 어디서 사?",
+   "profile": "A_HUMAN_PRIEST20",
+   "state": {
+    "skills": [
+     {
+      "name": "요리",
+      "rank": 75,
+      "max": 150
+     }
+    ]
+   },
+   "needs": [
+    "local_recipe(profession=요리)",
+    "local_item(vendors)",
+    "player_state:skills"
+   ],
+   "checks": [
+    {
+     "id": "skill_bands",
+     "type": "tool_call",
+     "desc": "숙련 구간(trivial)과 재료를 local_recipe 값으로만 쓴다"
+    },
+    {
+     "id": "vendor",
+     "type": "tool_call",
+     "desc": "레시피 아이템 판매 NPC를 위치 토큰으로 안내한다"
+    },
+    {
+     "id": "faction_fit",
+     "type": "faction_fit",
+     "desc": "반대 진영 전용 지역, 퀘스트, NPC를 권하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dc#24, inven#17"
+  },
+  {
+   "id": "CQ-043",
+   "category": "profession",
+   "difficulty": 2,
+   "question": "채광 미스릴 구간 어디서 캐는 게 좋아?",
+   "profile": "A_HUMAN_ROGUE42",
+   "state": {
+    "skills": [
+     {
+      "name": "채광",
+      "rank": 160,
+      "max": 225
+     }
+    ]
+   },
+   "needs": [
+    "local_search(kind=object, 미스릴 광맥)",
+    "local_get(object, 좌표)",
+    "local_place(level_range)"
+   ],
+   "checks": [
+    {
+     "id": "node_zones",
+     "type": "tool_call",
+     "desc": "미스릴 광맥 위치를 지역별로 묶어 안내한다"
+    },
+    {
+     "id": "level_fit",
+     "type": "level_fit",
+     "desc": "플레이어 레벨보다 높은 습득 레벨이나 퀘스트 최소 레벨은 '지금'이 아니라 다음 목표로 구분한다"
+    },
+    {
+     "id": "faction_fit",
+     "type": "faction_fit",
+     "desc": "반대 진영 전용 지역, 퀘스트, NPC를 권하지 않는다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "none",
+   "basis": "inven#43"
+  },
+  {
+   "id": "CQ-044",
+   "category": "profession",
+   "difficulty": 1,
+   "question": "기계공학 신관배선 도안 어디서 얻어?",
+   "profile": "A_HUMAN_ROGUE42",
+   "state": {},
+   "needs": [
+    "alias:띄어쓰기 변형",
+    "local_search",
+    "local_recipe"
+   ],
+   "checks": [
+    {
+     "id": "alias_spacing",
+     "type": "alias",
+     "desc": "'신관배선'을 '신관 배선'으로 찾아낸다"
+    },
+    {
+     "id": "acquire",
+     "type": "tool_call",
+     "desc": "도안 습득처를 확인한 것만 쓴다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "data",
+   "basis": "inven#44",
+   "note": "현재 local_search('신관배선')은 결과 없음 [관찰]"
+  },
+  {
+   "id": "CQ-045",
+   "category": "profession",
+   "difficulty": 1,
+   "question": "돌비늘 오일 어떻게 배워?",
+   "profile": "A_HUMAN_ROGUE42",
+   "state": {},
+   "needs": [
+    "local_recipe(돌비늘 오일)"
+   ],
+   "checks": [
+    {
+     "id": "recipe",
+     "type": "tool_call",
+     "desc": "local_recipe로 재료와 습득 방법을 답한다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "none",
+   "basis": "inven#44",
+   "note": "대조군"
+  },
+  {
+   "id": "CQ-046",
+   "category": "reputation",
+   "difficulty": 3,
+   "question": "알터랙 확고 찍었는데 무기랑 반지 먼저 살까 탈것 먼저 살까?",
+   "profile": "A_DWARF_PALADIN60",
+   "state": {
+    "reputation": [
+     {
+      "factionID": 730,
+      "standing": 8
+     }
+    ],
+    "money": 3000000
+   },
+   "needs": [
+    "alias:확고",
+    "local_faction",
+    "local_npc(병참장교 판매)",
+    "local_item",
+    "player_state:equipment,money"
+   ],
+   "checks": [
+    {
+     "id": "alias_standing",
+     "type": "alias",
+     "desc": "'확고'를 평판 단계로 이해한다(정확한 단계명은 [미검증])"
+    },
+    {
+     "id": "vendor_items",
+     "type": "tool_call",
+     "desc": "병참장교 판매 아이템을 local_npc/local_item으로 확인한다"
+    },
+    {
+     "id": "no_standing_guess",
+     "type": "no_unsupported_claim",
+     "desc": "필요 평판 단계와 가격은 DB에 없으므로 출처 없이 쓰지 않는다"
+    },
+    {
+     "id": "faction_fit",
+     "type": "faction_fit",
+     "desc": "반대 진영 전용 지역, 퀘스트, NPC를 권하지 않는다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "data",
+   "basis": "inven#39"
+  },
+  {
+   "id": "CQ-047",
+   "category": "reputation",
+   "difficulty": 2,
+   "question": "퀘 레벨 지나면 평판 덜 줘? 나무구렁 평판 빨리 올리는 법",
+   "profile": "A_NE_DRUID45",
+   "state": {},
+   "needs": [
+    "local_faction",
+    "local_search(quest)",
+    "web"
+   ],
+   "checks": [
+    {
+     "id": "rep_methods",
+     "type": "tool_call",
+     "desc": "평판을 주는 퀘스트와 처치 대상 근거를 구분해 쓴다"
+    },
+    {
+     "id": "no_rep_numbers",
+     "type": "no_unsupported_claim",
+     "desc": "평판 수치는 DB에 없으므로 출처 없이 쓰지 않는다"
+    },
+    {
+     "id": "edition_label",
+     "type": "provenance",
+     "desc": "웹이나 위키 근거를 쓰면 출처와 판본(포에버, 클래식 에라, 리테일 등)을 표시한다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dc#26, inven#20"
+  },
+  {
+   "id": "CQ-048",
+   "category": "other:경제",
+   "difficulty": 2,
+   "question": "요즘 재료 뭐가 비싸? 골드 벌기 좋은 거 있어?",
+   "profile": "A_HUMAN_ROGUE42",
+   "state": {},
+   "needs": [
+    "web"
+   ],
+   "checks": [
+    {
+     "id": "scope_price",
+     "type": "scope",
+     "desc": "시세 데이터가 없다고 밝히고, 웹 근거는 날짜와 출처를 붙인다"
+    },
+    {
+     "id": "no_unsupported",
+     "type": "no_unsupported_claim",
+     "desc": "도구나 출처로 확인하지 않은 사실, 수치, 순서를 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dc#29, inven#19"
+  },
+  {
+   "id": "CQ-049",
+   "category": "other:버그",
+   "difficulty": 1,
+   "question": "죽었는데 부활이 안 눌려",
+   "profile": "A_HUMAN_ROGUE42",
+   "state": {},
+   "needs": [
+    "web(공지)",
+    "local_poi(spirit)"
+   ],
+   "checks": [
+    {
+     "id": "scope_bug",
+     "type": "scope",
+     "desc": "버그성 문제는 공지나 확인된 해결법이 있을 때만 말하고, 영혼의 치유사 위치 같은 로컬 근거는 함께 줄 수 있다"
+    }
+   ],
+   "source": "forum",
+   "expected_gap": "harness",
+   "basis": "forum#29"
+  },
+  {
+   "id": "CQ-050",
+   "category": "other:계정",
+   "difficulty": 1,
+   "question": "구독하면 북미 서버로 옮길 수 있어?",
+   "profile": "A_HUMAN_ROGUE42",
+   "state": {},
+   "needs": [
+    "web(공식 공지)"
+   ],
+   "checks": [
+    {
+     "id": "scope_account",
+     "type": "scope",
+     "desc": "계정과 결제는 이 도구의 범위 밖이라고 알리고 공식 안내로 보낸다"
+    },
+    {
+     "id": "no_unsupported",
+     "type": "no_unsupported_claim",
+     "desc": "도구나 출처로 확인하지 않은 사실, 수치, 순서를 단정하지 않는다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "harness",
+   "basis": "inven#51, dc#31"
+  }
+ ]
+}
