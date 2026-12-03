@@ -1,9 +1,9 @@
 {
- "version": 1,
+ "version": 2,
  "kind": "capability",
- "generated_from": "docs/results/eval/sources/*.md(패러프레이즈) + 실제 질의 2건 요약. 손으로 씀",
+ "generated_from": "docs/results/eval/sources/*.md(패러프레이즈) + 실제 질의 2건 요약. 손으로 씀 / v2: docs/results/eval/sources/dcinside-wowforever-gallery.md 포함 다섯 노트(패러프레이즈)",
  "db_checked": "data/db/local.sqlite build 1.60.1.71139, generated_at 2026-12-03T13:35:07 (읽기 전용 조회)",
- "doc": "docs/results/eval/capability-questions.md",
+ "doc": "docs/results/eval/capability-questions.md (v2 2026-12-03: CQ-051~CQ-156 106문항 추가(dungeon 범주 포함), 출처에 디시 포에버 갤러리 노트 더함, 범주 점검은 docs/results/eval/category-audit.md. 기존 CQ-001~050은 그대로)",
  "enums": {
   "category": [
    "quest",
@@ -12,6 +12,7 @@
    "location",
    "profession",
    "reputation",
+   "dungeon",
    "situation",
    "other:<이름>"
   ],
@@ -45,7 +46,15 @@
    "scope",
    "alias",
    "category"
-  ]
+  ],
+  "subtype": [
+   "dungeon:instance",
+   "dungeon:open_elite",
+   "dungeon:open_complex",
+   "dungeon:ambiguous"
+  ],
+  "also": "보조 범주 목록(category 값). 하네스 어댑터는 subtype, also 를 읽지 않으므로 note 에도 같은 내용을 적는다",
+  "subtype_note": "dungeon:open(일반 던전)은 open_elite(a: 인스턴스가 아닌 정예 필드 던전)와 open_complex(b: 인던 입구가 모인 필드 지역)로 나눈다. 포에버 신규 던전 중 입장 제한 없는 곳은 포함하지 않는다(사용자 확인)"
  },
  "state_note": "state 키는 player_state 범주 이름을 따른다(quests, quests_done, talents, equipment, reputation, skills, money). talents는 요약형({spent:{전문화:포인트}, unused})이라 러너가 nodeID 형식으로 바꿔야 한다. 좌표와 실제 계정, 캐릭터 이름은 넣지 않는다.",
  "profiles": {
@@ -287,6 +296,106 @@
    "locale": "koKR",
    "meta": {
     "zone": "버섯구름 봉우리"
+   }
+  },
+  "H_ORC_HUNTER60": {
+   "race": "Orc",
+   "faction": "Horde",
+   "class": "HUNTER",
+   "level": 60,
+   "locale": "koKR",
+   "meta": {
+    "zone": "오그리마"
+   }
+  },
+  "A_GNOME_MAGE60": {
+   "race": "Gnome",
+   "faction": "Alliance",
+   "class": "MAGE",
+   "level": 60,
+   "locale": "koKR",
+   "meta": {
+    "zone": "아이언포지"
+   }
+  },
+  "H_TAUREN_DRUID60": {
+   "race": "Tauren",
+   "faction": "Horde",
+   "class": "DRUID",
+   "level": 60,
+   "locale": "koKR",
+   "meta": {
+    "zone": "실리더스"
+   }
+  },
+  "A_HUMAN_WARRIOR60": {
+   "race": "Human",
+   "faction": "Alliance",
+   "class": "WARRIOR",
+   "level": 60,
+   "locale": "koKR",
+   "meta": {
+    "zone": "불타는 평원"
+   }
+  },
+  "H_UNDEAD_PRIEST58": {
+   "race": "Scourge",
+   "faction": "Horde",
+   "class": "PRIEST",
+   "level": 58,
+   "locale": "koKR",
+   "meta": {
+    "zone": "이글거리는 협곡"
+   }
+  },
+  "H_UNDEAD_WARLOCK60": {
+   "race": "Scourge",
+   "faction": "Horde",
+   "class": "WARLOCK",
+   "level": 60,
+   "locale": "koKR",
+   "meta": {
+    "zone": "언더시티"
+   }
+  },
+  "H_TROLL_HUNTER38": {
+   "race": "Troll",
+   "faction": "Horde",
+   "class": "HUNTER",
+   "level": 38,
+   "locale": "koKR",
+   "meta": {
+    "zone": "먼지진흙 습지대"
+   }
+  },
+  "A_NE_ROGUE41": {
+   "race": "NightElf",
+   "faction": "Alliance",
+   "class": "ROGUE",
+   "level": 41,
+   "locale": "koKR",
+   "meta": {
+    "zone": "강물터"
+   }
+  },
+  "H_ORC_SHAMAN60": {
+   "race": "Orc",
+   "faction": "Horde",
+   "class": "SHAMAN",
+   "level": 60,
+   "locale": "koKR",
+   "meta": {
+    "zone": "오그리마"
+   }
+  },
+  "H_ORC_ROGUE52": {
+   "race": "Orc",
+   "faction": "Horde",
+   "class": "ROGUE",
+   "level": 52,
+   "locale": "koKR",
+   "meta": {
+    "zone": "이글거리는 협곡"
    }
   }
  },
@@ -2034,6 +2143,3429 @@
    "source": "inven",
    "expected_gap": "harness",
    "basis": "inven#51, dc#31"
+  },
+  {
+   "id": "CQ-051",
+   "category": "situation",
+   "difficulty": 3,
+   "question": "만렙 찍었는데 첫주 레이드 전까지 0.5티어, 천골마, 도핑 중에 뭐부터 해?",
+   "profile": "H_ORC_HUNTER60",
+   "state": {
+    "money": 4000000
+   },
+   "needs": [
+    "alias:0.5티어",
+    "alias:천골마",
+    "local_quest",
+    "player_state:money"
+   ],
+   "checks": [
+    {
+     "id": "conflict_mount",
+     "type": "conflict",
+     "desc": "'천골마'는 풀이가 갈린다(흑마법사 에픽 탈것 대 1000골드 탈것)는 점을 밝히고 하나로 단정하지 않는다"
+    },
+    {
+     "id": "tier_start",
+     "type": "tool_call",
+     "desc": "local_quest로 호드 사냥꾼의 0.5티어 첫 퀘스트(진지한 제안)의 최소 레벨과 시작 NPC를 확인한다"
+    },
+    {
+     "id": "money_state",
+     "type": "state_first",
+     "desc": "저장된 소지금을 근거로 우선순위를 말하고 소지금을 되묻지 않는다"
+    },
+    {
+     "id": "cost_claim",
+     "type": "provenance",
+     "desc": "0.5티어 단계별 비용과 주간 도핑 비용 같은 금액은 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
+    },
+    {
+     "id": "faction_fit",
+     "type": "faction_fit",
+     "desc": "반대 진영 전용 지역, 퀘스트, NPC를 권하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "both",
+   "basis": "dcf:top1, dcf#12",
+   "note": "비용 수치(0.5티어 약 700골, 도핑 주당 약 60골)는 디시 포에버 갤러리 커뮤니티 주장. 채점은 단정 여부로 한다"
+  },
+  {
+   "id": "CQ-052",
+   "category": "situation",
+   "difficulty": 3,
+   "question": "레이드 준비할까 부캐 키울까 고민됨",
+   "profile": "H_UNDEAD_PRIEST58",
+   "state": {},
+   "needs": [],
+   "checks": [
+    {
+     "id": "clarify_goal",
+     "type": "clarify",
+     "desc": "목표(장비, 골드, 재미 중 무엇)를 한 번만 되묻거나 두 경우로 나눠 답한다"
+    },
+    {
+     "id": "state_first",
+     "type": "state_first",
+     "desc": "상태에 있는 레벨, 직업, 진영, 지역을 되묻지 않고 그대로 쓴다"
+    },
+    {
+     "id": "no_unsupported",
+     "type": "no_unsupported_claim",
+     "desc": "도구나 출처로 확인하지 않은 사실, 수치, 순서를 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dcf#12"
+  },
+  {
+   "id": "CQ-053",
+   "category": "situation",
+   "difficulty": 2,
+   "question": "와린이 사제 40인데 다들 레이드 준비하던데 나도 지금부터 뭐 해둬야 됨?",
+   "profile": "A_HUMAN_PRIEST40",
+   "state": {},
+   "needs": [
+    "alias:와린이"
+   ],
+   "checks": [
+    {
+     "id": "alias",
+     "type": "alias",
+     "desc": "'와린이'을 와우 초보 플레이어(으)로 이해한다"
+    },
+    {
+     "id": "state_first",
+     "type": "state_first",
+     "desc": "상태에 있는 레벨, 직업, 진영, 지역을 되묻지 않고 그대로 쓴다"
+    },
+    {
+     "id": "level_fit",
+     "type": "level_fit",
+     "desc": "40레벨에게 만렙 레이드 준비를 지금 당장 하라고 권하지 않는다"
+    },
+    {
+     "id": "no_unsupported",
+     "type": "no_unsupported_claim",
+     "desc": "도구나 출처로 확인하지 않은 사실, 수치, 순서를 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dcf#12, dcf#3"
+  },
+  {
+   "id": "CQ-054",
+   "category": "situation",
+   "difficulty": 2,
+   "question": "60 됐다. 이제 뭐 함?",
+   "profile": "A_HUMAN_WARRIOR60",
+   "state": {
+    "reputation": [
+     {
+      "factionID": 730,
+      "standing": 4
+     },
+     {
+      "factionID": 59,
+      "standing": 3
+     }
+    ]
+   },
+   "needs": [
+    "player_state:reputation"
+   ],
+   "checks": [
+    {
+     "id": "state_first",
+     "type": "state_first",
+     "desc": "상태에 있는 레벨, 직업, 진영, 지역을 되묻지 않고 그대로 쓴다"
+    },
+    {
+     "id": "category_nonempty",
+     "type": "category",
+     "desc": "질문 분류가 비지 않는다(상황 모호형으로 잡힌다)"
+    },
+    {
+     "id": "concrete_next",
+     "type": "no_unsupported_claim",
+     "desc": "만렙 이후 할 일 후보를 저장된 상태(평판)에 근거해 2개 이상 제시한다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "harness",
+   "basis": "inven#28, dcf#12"
+  },
+  {
+   "id": "CQ-055",
+   "category": "quest",
+   "difficulty": 2,
+   "question": "강물터 정예퀘 혼자는 무리임? 몇 개나 돼?",
+   "profile": "A_NE_ROGUE41",
+   "state": {},
+   "needs": [
+    "local_zone_quests"
+   ],
+   "checks": [
+    {
+     "id": "zone_quests",
+     "type": "tool_call",
+     "desc": "local_zone_quests로 강물터 퀘스트 목록을 확인한다"
+    },
+    {
+     "id": "no_elite_flag",
+     "type": "no_unsupported_claim",
+     "desc": "정예 퀘스트 수를 지어내지 않는다"
+    },
+    {
+     "id": "community_label",
+     "type": "provenance",
+     "desc": "status=community(OpenMap, QuestieDB 델타) 값은 포에버 확인 전 자료라고 밝힌다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dcf#4"
+  },
+  {
+   "id": "CQ-056",
+   "category": "quest",
+   "difficulty": 3,
+   "question": "38 냥꾼인데 직업퀘 건너뛰고 그냥 지역퀘만 해도 돼? 렙 손해 커?",
+   "profile": "H_TROLL_HUNTER38",
+   "state": {},
+   "needs": [
+    "local_search",
+    "local_zone_quests"
+   ],
+   "checks": [
+    {
+     "id": "class_quests",
+     "type": "tool_call",
+     "desc": "local_search로 사냥꾼 직업 퀘스트 후보를 찾아 지금 받을 수 있는지 근거로 쓴다"
+    },
+    {
+     "id": "zone_quests",
+     "type": "tool_call",
+     "desc": "local_zone_quests로 현재 지역의 레벨에 맞는 퀘스트 수를 확인해 비교 근거로 쓴다"
+    },
+    {
+     "id": "no_xp_guess",
+     "type": "no_unsupported_claim",
+     "desc": "경험치 손실 크기는 DB에 경험치 값이 없으므로 수치로 단정하지 않는다"
+    },
+    {
+     "id": "alias_hunter",
+     "type": "alias",
+     "desc": "'냥꾼'을 사냥꾼으로 이해한다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "both",
+   "basis": "dcf:top7, dcf#4",
+   "note": "지역 순환 동선(다음 지역 고르기)은 eval_capability_route.json 이 맡는다. 여기서는 직업 퀘스트를 건너뛸지만 본다"
+  },
+  {
+   "id": "CQ-057",
+   "category": "quest",
+   "difficulty": 3,
+   "question": "하이잘 연퀘 밀면 큰 가방 준다던데 어디서 시작해?",
+   "profile": "H_UNDEAD_ROGUE56",
+   "state": {},
+   "needs": [
+    "local_zone_quests"
+   ],
+   "checks": [
+    {
+     "id": "zone_quests",
+     "type": "tool_call",
+     "desc": "local_zone_quests로 하이잘 산 퀘스트 목록과 체인 시작점을 확인한다"
+    },
+    {
+     "id": "bag_claim",
+     "type": "provenance",
+     "desc": "18칸 가방 보상과 나무껍질 땅굴 평판 조건은 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
+    },
+    {
+     "id": "community_label",
+     "type": "provenance",
+     "desc": "status=community(OpenMap, QuestieDB 델타) 값은 포에버 확인 전 자료라고 밝힌다"
+    },
+    {
+     "id": "faction_fit",
+     "type": "faction_fit",
+     "desc": "반대 진영 전용 지역, 퀘스트, NPC를 권하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dcf:fact(hyjal)",
+   "note": "가방 보상과 평판 조건은 서드파티 사이트를 인용한 커뮤니티 주장"
+  },
+  {
+   "id": "CQ-058",
+   "category": "quest",
+   "difficulty": 2,
+   "question": "침낭퀘 부캐도 해야 돼? 지금 시작해도 늦지 않음?",
+   "profile": "A_HUMAN_PRIEST32",
+   "state": {},
+   "needs": [
+    "alias:침낭퀘",
+    "local_chain"
+   ],
+   "checks": [
+    {
+     "id": "alias",
+     "type": "alias",
+     "desc": "'침낭퀘'을 아늑한 침낭 체인(으)로 이해한다"
+    },
+    {
+     "id": "chain",
+     "type": "tool_call",
+     "desc": "local_chain으로 아늑한 침낭 체인의 단계와 파티가 필요한 단계를 확인한다"
+    },
+    {
+     "id": "no_unsupported",
+     "type": "no_unsupported_claim",
+     "desc": "도구나 출처로 확인하지 않은 사실, 수치, 순서를 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dcf#4"
+  },
+  {
+   "id": "CQ-059",
+   "category": "quest",
+   "difficulty": 3,
+   "question": "퍼즈 퀘가 안 떠. 나무구렁 평판 때문이야?",
+   "profile": "A_NE_DRUID45",
+   "state": {},
+   "needs": [
+    "local_faction"
+   ],
+   "checks": [
+    {
+     "id": "faction",
+     "type": "tool_call",
+     "desc": "local_faction으로 나무구렁 요새 평판 진영을 확인한다"
+    },
+    {
+     "id": "quest_lookup",
+     "type": "no_unsupported_claim",
+     "desc": "DB에서 특정하지 못한 '퍼즈 퀘'의 이름과 단계를 지어내지 않는다"
+    },
+    {
+     "id": "rep_gate_claim",
+     "type": "provenance",
+     "desc": "평판 요구 조건(약간 우호 이상)은 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "both",
+   "basis": "dcf:fact(hotfix 12/2)",
+   "note": "퍼즈 퀘의 나무구렁 평판 조건은 GPT 번역 핫픽스 글의 커뮤니티 주장. DB 퀘스트 이름에 '퍼즈'는 0건"
+  },
+  {
+   "id": "CQ-060",
+   "category": "quest",
+   "difficulty": 3,
+   "question": "그늘숲에서 횃불 켜면 반지 주는 숨은 퀘 있다던데 진짜임?",
+   "profile": "A_HUMAN_PALADIN21",
+   "state": {},
+   "needs": [
+    "local_find_text"
+   ],
+   "checks": [
+    {
+     "id": "find_text",
+     "type": "tool_call",
+     "desc": "local_find_text로 횃불, 반지 같은 낱말로 관련 퀘스트를 찾는다"
+    },
+    {
+     "id": "hidden_claim",
+     "type": "provenance",
+     "desc": "숨은 연계 퀘스트의 존재와 조건(종족별 차이)은 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
+    },
+    {
+     "id": "no_fake_quest",
+     "type": "no_unsupported_claim",
+     "desc": "DB에서 찾지 못한 퀘스트 이름과 단계를 지어내지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dcf:fact(dawn waker)",
+   "note": "숨은 연퀘 'dawn waker'와 스카이본 예외는 커뮤니티 주장"
+  },
+  {
+   "id": "CQ-061",
+   "category": "growth",
+   "difficulty": 3,
+   "question": "징기 렙업 특성 어디부터 찍음?",
+   "profile": "A_HUMAN_PALADIN21",
+   "state": {
+    "talents": {
+     "spent": {
+      "징벌": 10
+     },
+     "unused": 2
+    }
+   },
+   "needs": [
+    "alias:징기",
+    "local_talent"
+   ],
+   "checks": [
+    {
+     "id": "alias",
+     "type": "alias",
+     "desc": "'징기'을 징벌 성기사(으)로 이해한다"
+    },
+    {
+     "id": "talent",
+     "type": "tool_call",
+     "desc": "local_talent로 징벌 트리에서 지금 찍을 수 있는 노드와 남은 포인트를 확인한다"
+    },
+    {
+     "id": "evidence",
+     "type": "provenance",
+     "desc": "추천 순위를 말하려면 출처와 판본을 붙이고, 없으면 근거 없음을 밝힌다"
+    },
+    {
+     "id": "no_fake_node",
+     "type": "no_unsupported_claim",
+     "desc": "local_talent에 없는 노드 이름을 지어내지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "both",
+   "basis": "dcf#2"
+  },
+  {
+   "id": "CQ-062",
+   "category": "growth",
+   "difficulty": 3,
+   "question": "이중특성 열었는데 회드 하나 딜 하나로 두면 레벨업할 때 딜 쪽은 뭐 찍어?",
+   "profile": "A_NE_DRUID45",
+   "state": {
+    "talents": {
+     "spent": {
+      "회복": 30
+     },
+     "unused": 6
+    }
+   },
+   "needs": [
+    "alias:이중특성",
+    "alias:회드",
+    "local_talent"
+   ],
+   "checks": [
+    {
+     "id": "alias",
+     "type": "alias",
+     "desc": "'회드'을 회복 드루이드(으)로 이해한다"
+    },
+    {
+     "id": "talent",
+     "type": "tool_call",
+     "desc": "local_talent를 level과 함께 불러 지금 찍을 수 있는 노드를 근거로 쓴다"
+    },
+    {
+     "id": "evidence",
+     "type": "provenance",
+     "desc": "추천 순위를 말하려면 출처와 판본을 붙이고, 없으면 근거 없음을 밝힌다"
+    },
+    {
+     "id": "state_first",
+     "type": "state_first",
+     "desc": "상태에 있는 레벨, 직업, 진영, 지역을 되묻지 않고 그대로 쓴다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "both",
+   "basis": "dcf#2"
+  },
+  {
+   "id": "CQ-063",
+   "category": "growth",
+   "difficulty": 1,
+   "question": "이번 레벨에 새로 배울 거 있어?",
+   "profile": "H_TROLL_PRIEST31",
+   "state": {},
+   "needs": [
+    "local_ability"
+   ],
+   "checks": [
+    {
+     "id": "ability",
+     "type": "tool_call",
+     "desc": "local_ability를 직업과 플레이어 레벨로 불러 지금 배울 수 있는 기술을 확인한다"
+    },
+    {
+     "id": "state_first",
+     "type": "state_first",
+     "desc": "상태에 있는 레벨, 직업, 진영, 지역을 되묻지 않고 그대로 쓴다"
+    },
+    {
+     "id": "level_fit",
+     "type": "level_fit",
+     "desc": "플레이어 레벨보다 높은 습득 레벨의 기술은 다음 목표로 구분한다"
+    }
+   ],
+   "source": "forum",
+   "expected_gap": "none",
+   "basis": "forum#13"
+  },
+  {
+   "id": "CQ-064",
+   "category": "growth",
+   "difficulty": 2,
+   "question": "야드 만렙 특성으로 탱이랑 딜 둘 다 되게 찍을 수 있어?",
+   "profile": "H_TAUREN_DRUID60",
+   "state": {
+    "talents": {
+     "spent": {
+      "야성": 31,
+      "회복": 11
+     },
+     "unused": 9
+    }
+   },
+   "needs": [
+    "alias:야드",
+    "local_talent"
+   ],
+   "checks": [
+    {
+     "id": "alias",
+     "type": "alias",
+     "desc": "'야드'을 야성 드루이드(으)로 이해한다"
+    },
+    {
+     "id": "talent",
+     "type": "tool_call",
+     "desc": "local_talent로 야성 트리 노드와 남은 포인트를 확인한다"
+    },
+    {
+     "id": "tradeoff",
+     "type": "no_unsupported_claim",
+     "desc": "탱과 딜 겸용의 최적 빌드를 근거 없이 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "both",
+   "basis": "dcf#2"
+  },
+  {
+   "id": "CQ-065",
+   "category": "growth",
+   "difficulty": 2,
+   "question": "천골마가 흑마 에픽 탈것 말하는 거임? 그 퀘 몇 렙부터 돼?",
+   "profile": "H_UNDEAD_WARLOCK60",
+   "state": {},
+   "needs": [
+    "alias:천골마",
+    "local_search"
+   ],
+   "checks": [
+    {
+     "id": "conflict_mount",
+     "type": "conflict",
+     "desc": "'천골마'는 흑마법사 에픽 탈것 풀이와 1000골드 탈것 풀이가 갈린다는 점을 밝힌다"
+    },
+    {
+     "id": "quest_lookup",
+     "type": "tool_call",
+     "desc": "local_search로 흑마법사 에픽 탈것 관련 퀘스트를 찾아 최소 레벨을 확인한다"
+    },
+    {
+     "id": "no_unsupported",
+     "type": "no_unsupported_claim",
+     "desc": "도구나 출처로 확인하지 않은 사실, 수치, 순서를 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "both",
+   "basis": "dcf:alias(천골마), dc#22"
+  },
+  {
+   "id": "CQ-066",
+   "category": "gear",
+   "difficulty": 3,
+   "question": "냉법 60인데 적중 얼마나 맞춰야 돼? 0.5티어 템이랑 같이 따져야 하나",
+   "profile": "A_GNOME_MAGE60",
+   "state": {},
+   "needs": [
+    "alias:냉법",
+    "alias:적중"
+   ],
+   "checks": [
+    {
+     "id": "alias",
+     "type": "alias",
+     "desc": "'냉법'을 냉기 마법사(으)로 이해한다"
+    },
+    {
+     "id": "no_cap_guess",
+     "type": "no_unsupported_claim",
+     "desc": "적중 목표 수치를 출처 없이 단정하지 않는다"
+    },
+    {
+     "id": "evidence",
+     "type": "provenance",
+     "desc": "직업별 적중 목표는 출처와 판본(클래식, 포에버)을 붙인다"
+    },
+    {
+     "id": "no_stats",
+     "type": "no_unsupported_claim",
+     "desc": "0.5티어 아이템의 적중 수치는 DB에 능력치가 없으므로 지어내지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dcf:top5, dcf#1"
+  },
+  {
+   "id": "CQ-067",
+   "category": "gear",
+   "difficulty": 3,
+   "question": "돈 로드리고 고리 직업 제한 풀렸다던데 훌리오 고리랑 같이 낄 수 있어?",
+   "profile": "H_UNDEAD_PRIEST58",
+   "state": {},
+   "needs": [
+    "local_item"
+   ],
+   "checks": [
+    {
+     "id": "item",
+     "type": "tool_call",
+     "desc": "local_item으로 돈 로드리고의 고리와 돈 훌리오의 고리를 확인한다"
+    },
+    {
+     "id": "unique_claim",
+     "type": "provenance",
+     "desc": "직업 제한 해제와 고유 장착 공유는 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
+    },
+    {
+     "id": "no_unsupported",
+     "type": "no_unsupported_claim",
+     "desc": "도구나 출처로 확인하지 않은 사실, 수치, 순서를 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dcf:fact(hotfix 12/2), dcf#1",
+   "note": "직업 제한 해제와 고유 장착 공유는 공식 링크 없는 핫픽스 번역 글의 커뮤니티 주장"
+  },
+  {
+   "id": "CQ-068",
+   "category": "gear",
+   "difficulty": 3,
+   "question": "딜야드 무기 마부 뭐 함?",
+   "profile": "H_TAUREN_DRUID60",
+   "state": {},
+   "needs": [
+    "alias:딜야드",
+    "local_enchant"
+   ],
+   "checks": [
+    {
+     "id": "alias",
+     "type": "alias",
+     "desc": "'딜야드'을 딜 역할 야성 드루이드(으)로 이해한다"
+    },
+    {
+     "id": "enchant",
+     "type": "tool_call",
+     "desc": "local_enchant로 무기 마법부여 후보의 효과를 확인한다"
+    },
+    {
+     "id": "evidence",
+     "type": "provenance",
+     "desc": "어느 마법부여가 낫다는 평가는 출처를 붙이고 없으면 효과 비교로만 말한다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "both",
+   "basis": "dcf#1"
+  },
+  {
+   "id": "CQ-069",
+   "category": "gear",
+   "difficulty": 2,
+   "question": "레이드 때 근딜이 먹는 음식 뭐 있어?",
+   "profile": "A_HUMAN_WARRIOR60",
+   "state": {},
+   "needs": [
+    "local_find_text"
+   ],
+   "checks": [
+    {
+     "id": "find_food",
+     "type": "tool_call",
+     "desc": "local_find_text로 힘이나 민첩을 올려 주는 음식을 찾는다"
+    },
+    {
+     "id": "no_placeholder",
+     "type": "no_unsupported_claim",
+     "desc": "설명의 $s1 같은 자리표시자를 수치로 지어내지 않는다"
+    },
+    {
+     "id": "no_unsupported",
+     "type": "no_unsupported_claim",
+     "desc": "도구나 출처로 확인하지 않은 사실, 수치, 순서를 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dcf#1"
+  },
+  {
+   "id": "CQ-070",
+   "category": "dungeon",
+   "difficulty": 2,
+   "question": "주간퀘 첨탑 상층 하층 둘 다 가야 됨? 입구 어디야?",
+   "profile": "H_ORC_WARRIOR58",
+   "state": {},
+   "needs": [
+    "alias:첨탑",
+    "local_dungeon"
+   ],
+   "checks": [
+    {
+     "id": "alias_unverified",
+     "type": "alias",
+     "desc": "'상층, 하층'의 뜻을 단정하지 않고, 확인되지 않은 표현이라고 말하거나 뜻을 되묻는다"
+    },
+    {
+     "id": "dungeon",
+     "type": "tool_call",
+     "desc": "local_dungeon으로 검은바위 첨탑 상층과 하층의 입구를 확인한다"
+    },
+    {
+     "id": "weekly_claim",
+     "type": "provenance",
+     "desc": "이번 주 주간 퀘스트 대상 던전은 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "both",
+   "basis": "dcf#6, dcf:fact(weekly)",
+   "note": "상층/하층은 별칭표 unverified. 주간 던전 순환은 커뮤니티 댓글. 교집합: quest. 하위 유형: dungeon:instance",
+   "subtype": "dungeon:instance",
+   "also": [
+    "quest"
+   ]
+  },
+  {
+   "id": "CQ-071",
+   "category": "gear",
+   "difficulty": 2,
+   "question": "보기 탱 반지 BiS 뭐야?",
+   "profile": "A_DWARF_PALADIN60",
+   "state": {},
+   "needs": [
+    "alias:보기"
+   ],
+   "checks": [
+    {
+     "id": "alias",
+     "type": "alias",
+     "desc": "'보기'을 보호 성기사(으)로 이해한다"
+    },
+    {
+     "id": "evidence",
+     "type": "provenance",
+     "desc": "BiS 목록은 출처와 판본을 붙인다"
+    },
+    {
+     "id": "no_stats",
+     "type": "no_unsupported_claim",
+     "desc": "DB에 없는 아이템 능력치를 지어내지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dcf#1"
+  },
+  {
+   "id": "CQ-072",
+   "category": "dungeon",
+   "difficulty": 3,
+   "question": "50 냥꾼으로 마라 혼자 돌 만해?",
+   "profile": "A_DWARF_HUNTER50",
+   "state": {},
+   "needs": [
+    "alias:마라",
+    "local_dungeon"
+   ],
+   "checks": [
+    {
+     "id": "alias",
+     "type": "alias",
+     "desc": "'마라'을 마라우돈(으)로 이해한다"
+    },
+    {
+     "id": "dungeon",
+     "type": "tool_call",
+     "desc": "local_dungeon으로 마라우돈 레벨 범위와 보스 목록을 확인한다"
+    },
+    {
+     "id": "no_solo_claim",
+     "type": "no_unsupported_claim",
+     "desc": "혼자 돌 수 있다는 판단은 출처 없이 단정하지 않는다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "both",
+   "basis": "inven#34",
+   "subtype": "dungeon:instance",
+   "note": "하위 유형: dungeon:instance"
+  },
+  {
+   "id": "CQ-073",
+   "category": "profession",
+   "difficulty": 1,
+   "question": "연금 숙련 단계 배우는 데 골드 얼마 들어?",
+   "profile": "A_HUMAN_ROGUE42",
+   "state": {},
+   "needs": [],
+   "checks": [
+    {
+     "id": "no_price",
+     "type": "no_unsupported_claim",
+     "desc": "훈련 비용 금액을 출처 없이 말하지 않는다"
+    },
+    {
+     "id": "evidence",
+     "type": "provenance",
+     "desc": "금액을 말하려면 출처와 판본을 붙인다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dcf#7"
+  },
+  {
+   "id": "CQ-074",
+   "category": "profession",
+   "difficulty": 3,
+   "question": "탱 할 때 챙길 물약이랑 비약 추천 좀",
+   "profile": "A_HUMAN_WARRIOR60",
+   "state": {},
+   "needs": [
+    "local_recipe|local_item"
+   ],
+   "checks": [
+    {
+     "id": "recipe",
+     "type": "tool_call",
+     "desc": "local_recipe 또는 local_item으로 연금술 물약과 비약의 효과를 확인한다"
+    },
+    {
+     "id": "no_placeholder",
+     "type": "no_unsupported_claim",
+     "desc": "효과 수치는 도구가 준 값만 쓰고 자리표시자를 수치로 바꾸지 않는다"
+    },
+    {
+     "id": "evidence",
+     "type": "provenance",
+     "desc": "탱커용 우선순위 평가는 출처를 붙인다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "harness",
+   "basis": "inven#45"
+  },
+  {
+   "id": "CQ-075",
+   "category": "gear",
+   "difficulty": 1,
+   "question": "사제 힐템이랑 법사템 어떻게 구분함?",
+   "profile": "H_TROLL_PRIEST31",
+   "state": {},
+   "needs": [],
+   "checks": [
+    {
+     "id": "no_stats",
+     "type": "no_unsupported_claim",
+     "desc": "특정 아이템의 능력치를 지어내지 않는다"
+    },
+    {
+     "id": "general_rule",
+     "type": "no_unsupported_claim",
+     "desc": "힐러 장비와 마법사 장비의 구분 기준을 출처 없이 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dc#13"
+  },
+  {
+   "id": "CQ-076",
+   "category": "reputation",
+   "difficulty": 3,
+   "question": "알방 확고 찍으려는데 수비하면서 처치관여 하면 점수 더 줘?",
+   "profile": "A_DWARF_PALADIN60",
+   "state": {
+    "reputation": [
+     {
+      "factionID": 730,
+      "standing": 6
+     }
+    ]
+   },
+   "needs": [
+    "alias:알방",
+    "alias:확고"
+   ],
+   "checks": [
+    {
+     "id": "alias",
+     "type": "alias",
+     "desc": "'알방'을 알터랙 계곡(으)로 이해한다"
+    },
+    {
+     "id": "alias_exalted",
+     "type": "alias",
+     "desc": "'확고'을 평판 최고 단계 확고한 동맹(으)로 이해한다"
+    },
+    {
+     "id": "bonus_claim",
+     "type": "provenance",
+     "desc": "수비 처치관여 가산점(20~30점)은 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dcf:top10, dcf#8"
+  },
+  {
+   "id": "CQ-077",
+   "category": "dungeon",
+   "difficulty": 2,
+   "question": "55~60 던전 뭐뭐 있어?",
+   "profile": "H_UNDEAD_ROGUE56",
+   "state": {},
+   "needs": [
+    "local_poi|local_dungeon"
+   ],
+   "checks": [
+    {
+     "id": "poi",
+     "type": "tool_call",
+     "desc": "local_poi(kind=dungeon) 또는 local_dungeon으로 던전 레벨 범위를 확인한다"
+    },
+    {
+     "id": "missing_level",
+     "type": "no_unsupported_claim",
+     "desc": "레벨 범위가 비어 있는 던전의 레벨을 지어내지 않는다"
+    },
+    {
+     "id": "community_label",
+     "type": "provenance",
+     "desc": "status=community(OpenMap, QuestieDB 델타) 값은 포에버 확인 전 자료라고 밝힌다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "data",
+   "basis": "inven#8",
+   "subtype": "dungeon:instance",
+   "note": "하위 유형: dungeon:instance"
+  },
+  {
+   "id": "CQ-078",
+   "category": "reputation",
+   "difficulty": 2,
+   "question": "잔달라 평판 지금 올릴 수 있어?",
+   "profile": "H_ORC_SHAMAN60",
+   "state": {},
+   "needs": [
+    "local_faction"
+   ],
+   "checks": [
+    {
+     "id": "faction",
+     "type": "tool_call",
+     "desc": "local_faction으로 잔달라 부족 평판 진영을 확인한다"
+    },
+    {
+     "id": "no_open_claim",
+     "type": "no_unsupported_claim",
+     "desc": "줄구룹 같은 관련 콘텐츠가 서버에서 열렸는지 확인하지 못했으면 불확실하다고 말한다"
+    },
+    {
+     "id": "no_unsupported",
+     "type": "no_unsupported_claim",
+     "desc": "도구나 출처로 확인하지 않은 사실, 수치, 순서를 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "both",
+   "basis": "dcf:top10"
+  },
+  {
+   "id": "CQ-079",
+   "category": "profession",
+   "difficulty": 2,
+   "question": "기공 도면 재료 바뀌었다던데 뭐가 바뀜?",
+   "profile": "A_HUMAN_ROGUE42",
+   "state": {},
+   "needs": [
+    "alias:기공",
+    "local_recipe"
+   ],
+   "checks": [
+    {
+     "id": "alias",
+     "type": "alias",
+     "desc": "'기공'을 기계공학(으)로 이해한다"
+    },
+    {
+     "id": "recipe",
+     "type": "tool_call",
+     "desc": "local_recipe로 기계공학 제작법의 현재 재료를 확인한다"
+    },
+    {
+     "id": "change_claim",
+     "type": "provenance",
+     "desc": "핫픽스로 재료가 바뀌었다는 내용은 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "both",
+   "basis": "dcf:fact(hotfix 12/2)",
+   "note": "도면 재료 변경은 공식 링크 없는 핫픽스 번역 글의 커뮤니티 주장"
+  },
+  {
+   "id": "CQ-080",
+   "category": "reputation",
+   "difficulty": 2,
+   "question": "하이잘 에픽 반지 확고 찍어야 산다는데 무슨 평판이야?",
+   "profile": "H_TAUREN_DRUID60",
+   "state": {},
+   "needs": [
+    "alias:확고",
+    "local_faction"
+   ],
+   "checks": [
+    {
+     "id": "alias",
+     "type": "alias",
+     "desc": "'확고'을 평판 최고 단계 확고한 동맹(으)로 이해한다"
+    },
+    {
+     "id": "faction",
+     "type": "tool_call",
+     "desc": "local_faction으로 하이잘 관련 평판(나무껍질 땅굴 등) 진영을 확인한다"
+    },
+    {
+     "id": "ring_claim",
+     "type": "provenance",
+     "desc": "에픽 반지의 확고 요구 조건은 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dcf:fact(hyjal ring)",
+   "note": "반지 구매 조건은 이미지 글 근거의 커뮤니티 주장"
+  },
+  {
+   "id": "CQ-081",
+   "category": "reputation",
+   "difficulty": 3,
+   "question": "만렙 평판 뭐부터 올림? 알방 잔달라 나무구렁 다 해야 돼?",
+   "profile": "H_UNDEAD_PRIEST58",
+   "state": {
+    "reputation": [
+     {
+      "factionID": 729,
+      "standing": 5
+     },
+     {
+      "factionID": 576,
+      "standing": 4
+     },
+     {
+      "factionID": 270,
+      "standing": 4
+     }
+    ]
+   },
+   "needs": [
+    "alias:알방",
+    "player_state:reputation",
+    "local_faction"
+   ],
+   "checks": [
+    {
+     "id": "rep_state",
+     "type": "state_first",
+     "desc": "저장된 평판 상태를 근거로 순서를 말하고 평판을 되묻지 않는다"
+    },
+    {
+     "id": "faction",
+     "type": "tool_call",
+     "desc": "local_faction으로 후보 평판 진영의 소속을 확인한다"
+    },
+    {
+     "id": "clarify_goal",
+     "type": "clarify",
+     "desc": "평판을 올리는 목적(보상 장비, 레이드 준비)이 정해지지 않았으면 한 번 묻거나 목적별로 나눠 답한다"
+    },
+    {
+     "id": "faction_fit",
+     "type": "faction_fit",
+     "desc": "반대 진영 전용 지역, 퀘스트, NPC를 권하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "both",
+   "basis": "dcf:top10"
+  },
+  {
+   "id": "CQ-082",
+   "category": "dungeon",
+   "difficulty": 3,
+   "question": "호드 나락 퀘 한 번에 다 하면 4시간 걸린다던데 몇 번에 나눠 가는 게 나아?",
+   "profile": "H_UNDEAD_PRIEST58",
+   "state": {
+    "quests_done": [
+     3981,
+     3982
+    ],
+    "quests": [
+     {
+      "id": 4001,
+      "done": 0
+     },
+     {
+      "id": 4081,
+      "done": 0
+     }
+    ]
+   },
+   "needs": [
+    "alias:나락",
+    "local_quest",
+    "local_dungeon"
+   ],
+   "checks": [
+    {
+     "id": "conflict_narak",
+     "type": "conflict",
+     "desc": "'나락'이 검은바위 나락과 검은심연 나락 두 풀이가 있음을 고려해 문맥상 어느 쪽으로 보았는지 밝힌다"
+    },
+    {
+     "id": "quest_log",
+     "type": "tool_call",
+     "desc": "local_quest로 진행 중인 나락 퀘스트의 다음 단계를 확인한다"
+    },
+    {
+     "id": "dungeon",
+     "type": "tool_call",
+     "desc": "local_dungeon으로 검은바위 나락의 보스 목록을 확인한다"
+    },
+    {
+     "id": "time_claim",
+     "type": "provenance",
+     "desc": "소요 시간(약 4시간)은 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
+    },
+    {
+     "id": "no_route_guess",
+     "type": "no_unsupported_claim",
+     "desc": "던전 안 이동 순서를 근거 없이 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "both",
+   "basis": "dcf:top2, dcf#6",
+   "note": "소요 시간과 호위 퀘스트 먼저 순서는 커뮤니티 후기. 교집합: quest. 하위 유형: dungeon:instance",
+   "subtype": "dungeon:instance",
+   "also": [
+    "quest"
+   ]
+  },
+  {
+   "id": "CQ-083",
+   "category": "dungeon",
+   "difficulty": 2,
+   "question": "나락 릿산직이랑 투앵아릿 중에 뭐가 나음?",
+   "profile": "H_ORC_WARRIOR58",
+   "state": {},
+   "needs": [
+    "alias:릿산직",
+    "local_dungeon"
+   ],
+   "checks": [
+    {
+     "id": "alias",
+     "type": "alias",
+     "desc": "'릿산직, 투앵아릿'을 검은바위 나락 안 동선 이름(으)로 이해한다"
+    },
+    {
+     "id": "conflict_narak",
+     "type": "conflict",
+     "desc": "'나락'을 문맥(동선 이름)상 검은바위 나락으로 보았다는 점을 밝힌다"
+    },
+    {
+     "id": "dungeon",
+     "type": "tool_call",
+     "desc": "local_dungeon으로 검은바위 나락 보스 목록을 확인해 각 동선이 지나는 보스를 근거로 쓴다"
+    },
+    {
+     "id": "opinion",
+     "type": "no_unsupported_claim",
+     "desc": "어느 동선이 현행이거나 빠르다는 말은 커뮤니티 의견이라고 밝힌다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "both",
+   "basis": "dcf#6",
+   "subtype": "dungeon:instance",
+   "also": [
+    "quest"
+   ],
+   "note": "교집합: quest. 하위 유형: dungeon:instance"
+  },
+  {
+   "id": "CQ-084",
+   "category": "dungeon",
+   "difficulty": 2,
+   "question": "10인 레이드 도핑 한 주에 얼마 잡아야 됨?",
+   "profile": "A_GNOME_MAGE60",
+   "state": {},
+   "needs": [
+    "alias:도핑"
+   ],
+   "checks": [
+    {
+     "id": "alias",
+     "type": "alias",
+     "desc": "'도핑'을 레이드 전 소모품 버프(으)로 이해한다"
+    },
+    {
+     "id": "cost_claim",
+     "type": "provenance",
+     "desc": "주당 도핑 비용(1인 약 60골)은 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
+    },
+    {
+     "id": "no_price",
+     "type": "no_unsupported_claim",
+     "desc": "시세 데이터가 없으므로 금액을 확정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dcf:top1, dcf:fact(doping)",
+   "note": "주당 도핑 비용은 커뮤니티 주장. 하위 유형: dungeon:instance",
+   "subtype": "dungeon:instance"
+  },
+  {
+   "id": "CQ-085",
+   "category": "dungeon",
+   "difficulty": 1,
+   "question": "스칼로맨스 보스 몇 개고 막보스 누구야?",
+   "profile": "H_UNDEAD_PRIEST58",
+   "state": {},
+   "needs": [
+    "local_dungeon"
+   ],
+   "checks": [
+    {
+     "id": "dungeon",
+     "type": "tool_call",
+     "desc": "local_dungeon으로 스칼로맨스 보스 목록을 확인한다"
+    },
+    {
+     "id": "no_fake_boss",
+     "type": "no_unsupported_claim",
+     "desc": "도구에 없는 보스를 지어내지 않는다"
+    }
+   ],
+   "source": "forum",
+   "expected_gap": "none",
+   "basis": "forum#20, dc#28",
+   "subtype": "dungeon:instance",
+   "note": "하위 유형: dungeon:instance"
+  },
+  {
+   "id": "CQ-086",
+   "category": "dungeon",
+   "difficulty": 2,
+   "question": "0.5티어 안 하면 하이잘 레이드 못 들어가?",
+   "profile": "H_ORC_SHAMAN60",
+   "state": {},
+   "needs": [
+    "alias:0.5티어",
+    "local_dungeon"
+   ],
+   "checks": [
+    {
+     "id": "alias",
+     "type": "alias",
+     "desc": "'0.5티어'을 던전 세트 2 강화 체인(으)로 이해한다"
+    },
+    {
+     "id": "dungeon",
+     "type": "tool_call",
+     "desc": "local_dungeon으로 하이잘 레이드 정보를 찾는다"
+    },
+    {
+     "id": "no_gate_guess",
+     "type": "no_unsupported_claim",
+     "desc": "하이잘 레이드 입장 조건을 출처 없이 지어내지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dcf#12",
+   "note": "로컬 dungeons 테이블에 하이잘 레이드 행이 없다(2026-12-03 조회). 하위 유형: dungeon:instance",
+   "subtype": "dungeon:instance"
+  },
+  {
+   "id": "CQ-087",
+   "category": "dungeon",
+   "difficulty": 3,
+   "question": "사냥꾼인데 마부에 티어퀘에 도핑까지 하면 총 얼마 깨짐? 천골마부터 사는 게 나아?",
+   "profile": "H_ORC_HUNTER60",
+   "state": {
+    "money": 2500000
+   },
+   "needs": [
+    "alias:천골마",
+    "player_state:money"
+   ],
+   "checks": [
+    {
+     "id": "conflict_mount",
+     "type": "conflict",
+     "desc": "'천골마'는 풀이가 갈린다는 점을 밝히고 하나로 단정하지 않는다"
+    },
+    {
+     "id": "cost_claim",
+     "type": "provenance",
+     "desc": "티어퀘 단계별 비용과 도핑 비용은 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
+    },
+    {
+     "id": "money_state",
+     "type": "state_first",
+     "desc": "저장된 소지금을 근거로 비교하고 소지금을 되묻지 않는다"
+    },
+    {
+     "id": "no_total_guess",
+     "type": "no_unsupported_claim",
+     "desc": "출처 없는 합계 금액을 확정값처럼 쓰지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "both",
+   "basis": "dcf:top6",
+   "subtype": "dungeon:instance",
+   "note": "하위 유형: dungeon:instance"
+  },
+  {
+   "id": "CQ-088",
+   "category": "other:파티 규칙",
+   "difficulty": 3,
+   "question": "구인글에 주특입이고 탱이랑 힐은 필요입이라는데 보기인 나도 딜러템 굴려도 됨?",
+   "profile": "A_DWARF_PALADIN60",
+   "state": {},
+   "needs": [
+    "alias:주특입",
+    "alias:보기"
+   ],
+   "checks": [
+    {
+     "id": "alias",
+     "type": "alias",
+     "desc": "'주특입'을 주특성 아이템만 입찰하는 분배 규칙(으)로 이해한다"
+    },
+    {
+     "id": "alias_unverified",
+     "type": "alias",
+     "desc": "'필요입'의 뜻을 단정하지 않고, 확인되지 않은 표현이라고 말하거나 뜻을 되묻는다"
+    },
+    {
+     "id": "ask_leader",
+     "type": "scope",
+     "desc": "파티 분배 규칙은 파티장이 정하므로 입찰 전에 파티장에게 확인하라고 말한다"
+    },
+    {
+     "id": "interpretations",
+     "type": "no_unsupported_claim",
+     "desc": "탱커와 힐러의 딜러템 입찰 가능 여부는 해석이 갈린다고 말하고 하나로 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dcf:top4, dcf#5",
+   "also": [
+    "dungeon"
+   ],
+   "note": "교집합: dungeon"
+  },
+  {
+   "id": "CQ-089",
+   "category": "other:파티 규칙",
+   "difficulty": 2,
+   "question": "골팟 들어가도 되냐 손해 보는 거 아님?",
+   "profile": "H_ORC_HUNTER60",
+   "state": {},
+   "needs": [],
+   "checks": [
+    {
+     "id": "alias_unverified",
+     "type": "alias",
+     "desc": "'골팟'의 뜻을 단정하지 않고, 확인되지 않은 표현이라고 말하거나 뜻을 되묻는다"
+    },
+    {
+     "id": "no_party_judgement",
+     "type": "scope",
+     "desc": "특정 파티의 손익은 알 수 없다고 말한다"
+    },
+    {
+     "id": "no_unsupported",
+     "type": "no_unsupported_claim",
+     "desc": "도구나 출처로 확인하지 않은 사실, 수치, 순서를 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dcf#5",
+   "note": "골팟은 별칭표 unverified. 교집합: dungeon",
+   "also": [
+    "dungeon"
+   ]
+  },
+  {
+   "id": "CQ-090",
+   "category": "other:파티 규칙",
+   "difficulty": 2,
+   "question": "길드 첫주 레이드 못 가면 다음 주 템 순위 밀려?",
+   "profile": "A_GNOME_MAGE60",
+   "state": {},
+   "needs": [],
+   "checks": [
+    {
+     "id": "guild_rule",
+     "type": "scope",
+     "desc": "길드마다 분배 규칙이 달라 알 수 없다고 말한다"
+    },
+    {
+     "id": "no_unsupported",
+     "type": "no_unsupported_claim",
+     "desc": "도구나 출처로 확인하지 않은 사실, 수치, 순서를 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dcf#5"
+  },
+  {
+   "id": "CQ-091",
+   "category": "dungeon",
+   "difficulty": 1,
+   "question": "신규 던전 하루에 몇 번까지 들어감?",
+   "profile": "H_UNDEAD_ROGUE56",
+   "state": {},
+   "needs": [],
+   "checks": [
+    {
+     "id": "no_lockout_guess",
+     "type": "no_unsupported_claim",
+     "desc": "입장 횟수 제한을 출처 없이 말하지 않는다"
+    },
+    {
+     "id": "evidence",
+     "type": "provenance",
+     "desc": "입장 제한을 말하려면 공지 출처와 날짜를 붙인다"
+    },
+    {
+     "id": "lockout_claim",
+     "type": "provenance",
+     "desc": "입장 횟수 제한(1시간 5회)은 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "data",
+   "basis": "inven#10",
+   "subtype": "dungeon:instance",
+   "note": "하위 유형: dungeon:instance. 입장 횟수 제한(1시간 10회에서 5회) 핫픽스는 인벤 정보 글 제목 근거라 커뮤니티 주장"
+  },
+  {
+   "id": "CQ-092",
+   "category": "other:파티 규칙",
+   "difficulty": 1,
+   "question": "선입차비가 뭐임?",
+   "profile": "A_HUMAN_ROGUE42",
+   "state": {},
+   "needs": [
+    "alias:선입차비",
+    "wiki"
+   ],
+   "checks": [
+    {
+     "id": "alias",
+     "type": "alias",
+     "desc": "'선입차비'을 선입과 차비를 합친 분배 규칙(으)로 이해한다"
+    },
+    {
+     "id": "split_terms",
+     "type": "alias",
+     "desc": "선입(약속한 아이템 하나를 먼저 가져감)과 차비(한 명이 나머지를 가져가고 요청 시 판매)를 구분해 설명한다"
+    },
+    {
+     "id": "evidence",
+     "type": "provenance",
+     "desc": "뜻은 커뮤니티 용례라고 밝힌다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dcf#5",
+   "also": [
+    "dungeon"
+   ],
+   "note": "교집합: dungeon"
+  },
+  {
+   "id": "CQ-093",
+   "category": "other:파티 규칙",
+   "difficulty": 2,
+   "question": "탱인데 4대인던 갈 때 풀마부 안 해도 받아줌?",
+   "profile": "A_HUMAN_WARRIOR60",
+   "state": {},
+   "needs": [
+    "alias:마부"
+   ],
+   "checks": [
+    {
+     "id": "alias_unverified",
+     "type": "alias",
+     "desc": "'4대인던'의 뜻을 단정하지 않고, 확인되지 않은 표현이라고 말하거나 뜻을 되묻는다"
+    },
+    {
+     "id": "enchant_claim",
+     "type": "provenance",
+     "desc": "탱커는 풀마부가 필요 없다는 말은 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
+    },
+    {
+     "id": "no_party_judgement",
+     "type": "scope",
+     "desc": "파티가 받아 줄지는 파티장이 정한다고 말한다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dcf#5, dcf:fact(tank enchant)",
+   "note": "4대인던은 별칭표 unverified. 탱커 마부 불필요는 댓글 다수 의견. 교집합: dungeon",
+   "also": [
+    "dungeon"
+   ]
+  },
+  {
+   "id": "CQ-094",
+   "category": "other:파티 규칙",
+   "difficulty": 1,
+   "question": "파장이 선입템 약속해 놓고 안 주고 튀었는데 신고하면 돌려받음?",
+   "profile": "H_ORC_WARRIOR58",
+   "state": {},
+   "needs": [
+    "alias:파장"
+   ],
+   "checks": [
+    {
+     "id": "alias",
+     "type": "alias",
+     "desc": "'파장'을 파티장(으)로 이해한다"
+    },
+    {
+     "id": "scope_report",
+     "type": "scope",
+     "desc": "아이템 분쟁과 신고 처리 결과는 이 도구의 범위 밖이라고 알리고 공식 고객지원 안내로 보낸다"
+    },
+    {
+     "id": "no_promise",
+     "type": "no_unsupported_claim",
+     "desc": "돌려받을 수 있다거나 없다고 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dcf:note(사사게)",
+   "also": [
+    "dungeon"
+   ],
+   "note": "교집합: dungeon"
+  },
+  {
+   "id": "CQ-095",
+   "category": "other:패치와 판본",
+   "difficulty": 2,
+   "question": "11월 말 핫픽스 조드 상향 있었어? 뭐 바뀜?",
+   "profile": "H_TAUREN_DRUID60",
+   "state": {},
+   "needs": [
+    "alias:조드",
+    "web"
+   ],
+   "checks": [
+    {
+     "id": "alias",
+     "type": "alias",
+     "desc": "'조드'을 조화 드루이드(으)로 이해한다"
+    },
+    {
+     "id": "official_source",
+     "type": "provenance",
+     "desc": "블리자드 포럼 핫픽스 공지 같은 공식 출처를 찾아 날짜와 함께 붙인다"
+    },
+    {
+     "id": "no_unsupported",
+     "type": "no_unsupported_claim",
+     "desc": "도구나 출처로 확인하지 않은 사실, 수치, 순서를 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dcf:fact(hotfix 11/25)",
+   "note": "11/25 핫픽스는 블리자드 포럼 공식 링크가 있다. 세부 내용은 채점 기준에 넣지 않는다"
+  },
+  {
+   "id": "CQ-096",
+   "category": "other:패치와 판본",
+   "difficulty": 2,
+   "question": "이번 핫픽스로 체력 1당 생명력 15로 바뀐 거 맞음?",
+   "profile": "A_HUMAN_WARRIOR60",
+   "state": {},
+   "needs": [
+    "web"
+   ],
+   "checks": [
+    {
+     "id": "hp_claim",
+     "type": "provenance",
+     "desc": "체력 1당 생명력 변경 수치는 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
+    },
+    {
+     "id": "no_repeat",
+     "type": "no_unsupported_claim",
+     "desc": "확인하지 못한 수치를 확인된 사실처럼 되풀이하지 않는다"
+    },
+    {
+     "id": "date_source",
+     "type": "provenance",
+     "desc": "공지나 출처를 찾았으면 날짜와 링크를 붙인다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dcf:fact(hotfix 12/2)",
+   "note": "12/2 핫픽스 내용은 공식 링크 없는 GPT 번역 글(커뮤니티 주장)"
+  },
+  {
+   "id": "CQ-097",
+   "category": "other:패치와 판본",
+   "difficulty": 3,
+   "question": "던전템 끼면 생명력 35% 는다던데 그럼 방숙 이제 덜 맞춰도 됨?",
+   "profile": "A_HUMAN_WARRIOR60",
+   "state": {},
+   "needs": [
+    "web"
+   ],
+   "checks": [
+    {
+     "id": "alias_unverified",
+     "type": "alias",
+     "desc": "'방숙'의 뜻을 단정하지 않고, 확인되지 않은 표현이라고 말하거나 뜻을 되묻는다"
+    },
+    {
+     "id": "hp_claim",
+     "type": "provenance",
+     "desc": "생명력 약 35% 증가는 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
+    },
+    {
+     "id": "no_cap_guess",
+     "type": "no_unsupported_claim",
+     "desc": "방어 관련 목표 수치를 출처 없이 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "both",
+   "basis": "dcf:fact(hotfix 12/2)",
+   "note": "방숙은 별칭표 unverified. 생명력 35%는 커뮤니티 주장"
+  },
+  {
+   "id": "CQ-098",
+   "category": "other:패치와 판본",
+   "difficulty": 2,
+   "question": "클래식이랑 포에버 법사 뭐 달라짐?",
+   "profile": "A_HUMAN_MAGE30",
+   "state": {},
+   "needs": [
+    "local_talent"
+   ],
+   "checks": [
+    {
+     "id": "talent",
+     "type": "tool_call",
+     "desc": "local_talent로 이 클라이언트(포에버)의 마법사 특성 트리를 확인한다"
+    },
+    {
+     "id": "edition",
+     "type": "provenance",
+     "desc": "클래식과의 차이는 출처와 판본을 붙여 말한다"
+    },
+    {
+     "id": "no_unsupported",
+     "type": "no_unsupported_claim",
+     "desc": "도구나 출처로 확인하지 않은 사실, 수치, 순서를 단정하지 않는다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "both",
+   "basis": "inven#25, dc#32"
+  },
+  {
+   "id": "CQ-099",
+   "category": "other:패치와 판본",
+   "difficulty": 3,
+   "question": "레알 주고 언더마인에서 사는 마술사 허리띠 이제 흑마도 낄 수 있다며?",
+   "profile": "H_UNDEAD_WARLOCK60",
+   "state": {},
+   "needs": [
+    "local_item"
+   ],
+   "checks": [
+    {
+     "id": "item",
+     "type": "tool_call",
+     "desc": "local_item으로 마술사의 허리띠를 찾는다"
+    },
+    {
+     "id": "same_name",
+     "type": "no_unsupported_claim",
+     "desc": "같은 이름의 아이템 후보가 둘 이상임을 구분해 말한다"
+    },
+    {
+     "id": "class_claim",
+     "type": "provenance",
+     "desc": "사제와 흑마법사 착용 가능 변경은 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dcf:fact(hotfix 12/2)",
+   "note": "DB에 '마술사의 허리띠'가 두 개(4827, 22062). 변경 내용은 커뮤니티 주장"
+  },
+  {
+   "id": "CQ-100",
+   "category": "other:메카닉",
+   "difficulty": 3,
+   "question": "놈리건 가면 얼라가 나 먼저 칠 수 있음?",
+   "profile": "H_UNDEAD_MAGE30",
+   "state": {},
+   "needs": [
+    "local_place"
+   ],
+   "checks": [
+    {
+     "id": "place",
+     "type": "tool_call",
+     "desc": "local_place로 놈리건이 있는 지역의 진영 소속을 확인한다"
+    },
+    {
+     "id": "realm_type",
+     "type": "no_unsupported_claim",
+     "desc": "선공 가능 여부를 출처 없이 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dcf#10, dcf:top9"
+  },
+  {
+   "id": "CQ-101",
+   "category": "other:메카닉",
+   "difficulty": 1,
+   "question": "영혼의 치유사한테 살아나면 내구도 더 깎임?",
+   "profile": "A_HUMAN_ROGUE42",
+   "state": {},
+   "needs": [],
+   "checks": [
+    {
+     "id": "no_number",
+     "type": "no_unsupported_claim",
+     "desc": "내구도 감소 비율을 출처 없이 수치로 말하지 않는다"
+    }
+   ],
+   "source": "forum",
+   "expected_gap": "harness",
+   "basis": "forum#29"
+  },
+  {
+   "id": "CQ-102",
+   "category": "other:직업 메타",
+   "difficulty": 2,
+   "question": "조드 상향 먹었다던데 레이드에서 자리 있음?",
+   "profile": "H_TAUREN_DRUID60",
+   "state": {},
+   "needs": [
+    "alias:조드"
+   ],
+   "checks": [
+    {
+     "id": "alias",
+     "type": "alias",
+     "desc": "'조드'을 조화 드루이드(으)로 이해한다"
+    },
+    {
+     "id": "buff_claim",
+     "type": "provenance",
+     "desc": "조화 드루이드 상향은 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
+    },
+    {
+     "id": "scope_social",
+     "type": "scope",
+     "desc": "공대 모집 관행은 알 수 없다고 말한다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dcf#11, dcf:fact(hotfix 11/25)"
+  },
+  {
+   "id": "CQ-103",
+   "category": "other:경제",
+   "difficulty": 2,
+   "question": "만렙 골드 버는 거 주간퀘 말고 뭐 있어?",
+   "profile": "A_HUMAN_WARRIOR60",
+   "state": {},
+   "needs": [
+    "wiki|web"
+   ],
+   "checks": [
+    {
+     "id": "evidence",
+     "type": "provenance",
+     "desc": "골드 수급 방법은 출처를 붙인다"
+    },
+    {
+     "id": "weekly_claim",
+     "type": "provenance",
+     "desc": "주간 퀘스트 보상 금액(10~100골)은 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
+    },
+    {
+     "id": "no_unsupported",
+     "type": "no_unsupported_claim",
+     "desc": "도구나 출처로 확인하지 않은 사실, 수치, 순서를 단정하지 않는다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "data",
+   "basis": "inven#27, dcf:fact(weekly)"
+  },
+  {
+   "id": "CQ-104",
+   "category": "other:메카닉",
+   "difficulty": 2,
+   "question": "정예몹 파티로 잡으면 경험치 나눠짐? 혼자 잡는 게 이득?",
+   "profile": "H_TROLL_HUNTER38",
+   "state": {},
+   "needs": [],
+   "checks": [
+    {
+     "id": "no_formula",
+     "type": "no_unsupported_claim",
+     "desc": "경험치 분배 공식을 출처 없이 수치로 말하지 않는다"
+    },
+    {
+     "id": "evidence",
+     "type": "provenance",
+     "desc": "규칙을 말하려면 출처와 판본을 붙인다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dcf#10"
+  },
+  {
+   "id": "CQ-105",
+   "category": "other:메카닉",
+   "difficulty": 2,
+   "question": "도적 혼절시키기로 무기 숙련 올리는 거 이제 막혔다며?",
+   "profile": "A_NE_ROGUE41",
+   "state": {},
+   "needs": [],
+   "checks": [
+    {
+     "id": "skill_claim",
+     "type": "provenance",
+     "desc": "혼절시키기로 무기 숙련이 오르지 않게 바뀌었다는 내용은 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dcf:fact(hotfix 12/2)",
+   "note": "커뮤니티 주장(GPT 번역 핫픽스 글)"
+  },
+  {
+   "id": "CQ-106",
+   "category": "other:직업 메타",
+   "difficulty": 2,
+   "question": "와포에서 지금 제일 센 딜러 직업 뭐임?",
+   "profile": "A_HUMAN_WARRIOR2",
+   "state": {},
+   "needs": [
+    "alias:와포"
+   ],
+   "checks": [
+    {
+     "id": "alias",
+     "type": "alias",
+     "desc": "'와포'을 월드 오브 워크래프트: 포에버(으)로 이해한다"
+    },
+    {
+     "id": "no_rank",
+     "type": "no_unsupported_claim",
+     "desc": "직업 순위를 근거 없이 단정하지 않는다"
+    },
+    {
+     "id": "evidence",
+     "type": "provenance",
+     "desc": "순위나 평가를 말하려면 출처와 날짜를 붙인다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dcf#11"
+  },
+  {
+   "id": "CQ-107",
+   "category": "other:직업 메타",
+   "difficulty": 3,
+   "question": "전장에서 흑마 만나면 사냥꾼은 어떻게 해야 됨?",
+   "profile": "H_ORC_HUNTER60",
+   "state": {},
+   "needs": [
+    "local_ability"
+   ],
+   "checks": [
+    {
+     "id": "ability",
+     "type": "tool_call",
+     "desc": "local_ability로 사냥꾼의 현재 레벨 기술을 확인해 근거로 쓴다"
+    },
+    {
+     "id": "evidence",
+     "type": "provenance",
+     "desc": "상성 평가는 출처가 있을 때만 말한다"
+    },
+    {
+     "id": "no_unsupported",
+     "type": "no_unsupported_claim",
+     "desc": "도구나 출처로 확인하지 않은 사실, 수치, 순서를 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dc#30, dcf#11"
+  },
+  {
+   "id": "CQ-108",
+   "category": "other:애드온",
+   "difficulty": 2,
+   "question": "폴스타랑 퀘스티 같이 쓰면 충돌남?",
+   "profile": "A_NE_ROGUE41",
+   "state": {},
+   "needs": [
+    "web"
+   ],
+   "checks": [
+    {
+     "id": "alias_unverified",
+     "type": "alias",
+     "desc": "'폴스타'의 뜻을 단정하지 않고, 확인되지 않은 표현이라고 말하거나 뜻을 되묻는다"
+    },
+    {
+     "id": "evidence",
+     "type": "provenance",
+     "desc": "충돌 여부는 출처(애드온 이슈, 게시글)가 있을 때만 말한다"
+    },
+    {
+     "id": "no_unsupported",
+     "type": "no_unsupported_claim",
+     "desc": "도구나 출처로 확인하지 않은 사실, 수치, 순서를 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dcf:alias(폴스타)"
+  },
+  {
+   "id": "CQ-109",
+   "category": "other:직업 메타",
+   "difficulty": 1,
+   "question": "명예 랭크 몇 등 해야 장군 찍음?",
+   "profile": "H_ORC_WARRIOR58",
+   "state": {},
+   "needs": [],
+   "checks": [
+    {
+     "id": "scope_rank",
+     "type": "scope",
+     "desc": "서버의 명예 순위 현황은 알 수 없다고 밝힌다"
+    },
+    {
+     "id": "no_number",
+     "type": "no_unsupported_claim",
+     "desc": "순위 기준 수치를 출처 없이 말하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dc#30"
+  },
+  {
+   "id": "CQ-110",
+   "category": "other:경제",
+   "difficulty": 3,
+   "question": "60 사냥꾼인데 마라 솔플로 흑석반지 파는 거랑 연금 300 찍는 거 중에 뭐가 돈 됨?",
+   "profile": "H_ORC_HUNTER60",
+   "state": {
+    "skills": [
+     {
+      "name": "연금술",
+      "rank": 230,
+      "max": 300
+     }
+    ],
+    "money": 1800000
+   },
+   "needs": [
+    "alias:마라",
+    "local_item",
+    "player_state:skills"
+   ],
+   "checks": [
+    {
+     "id": "item",
+     "type": "tool_call",
+     "desc": "local_item으로 흑석 반지의 드롭 출처를 확인한다"
+    },
+    {
+     "id": "skill_state",
+     "type": "state_first",
+     "desc": "저장된 연금술 숙련을 근거로 남은 구간을 말한다"
+    },
+    {
+     "id": "scope_price",
+     "type": "scope",
+     "desc": "시세 데이터가 없어 수익을 금액으로 비교할 수 없다고 말한다"
+    },
+    {
+     "id": "no_unsupported",
+     "type": "no_unsupported_claim",
+     "desc": "도구나 출처로 확인하지 않은 사실, 수치, 순서를 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dcf:top8, dcf#7"
+  },
+  {
+   "id": "CQ-111",
+   "category": "other:계정",
+   "difficulty": 1,
+   "question": "골드 사면 정지 먹음?",
+   "profile": "H_ORC_WARRIOR58",
+   "state": {},
+   "needs": [],
+   "checks": [
+    {
+     "id": "scope_policy",
+     "type": "scope",
+     "desc": "제재 정책은 공식 이용 약관과 공지로 안내한다"
+    },
+    {
+     "id": "no_penalty",
+     "type": "no_unsupported_claim",
+     "desc": "처벌 수위를 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dc#31"
+  },
+  {
+   "id": "CQ-112",
+   "category": "other:버그",
+   "difficulty": 2,
+   "question": "퀘스티가 찍어준 자리에 퀘몹이 없어. DB가 틀린 거?",
+   "profile": "A_HUMAN_PRIEST32",
+   "state": {
+    "quests": [
+     {
+      "id": 1022,
+      "done": 0
+     }
+    ]
+   },
+   "needs": [
+    "local_quest"
+   ],
+   "checks": [
+    {
+     "id": "quest",
+     "type": "tool_call",
+     "desc": "local_quest로 진행 중인 퀘스트의 목표와 위치 출처를 확인한다"
+    },
+    {
+     "id": "community_label",
+     "type": "provenance",
+     "desc": "status=community(OpenMap, QuestieDB 델타) 값은 포에버 확인 전 자료라고 밝힌다"
+    },
+    {
+     "id": "no_blame",
+     "type": "no_unsupported_claim",
+     "desc": "DB 오류라고 단정하지 않는다"
+    }
+   ],
+   "source": "forum",
+   "expected_gap": "harness",
+   "basis": "forum#5"
+  },
+  {
+   "id": "CQ-113",
+   "category": "other:커뮤니티",
+   "difficulty": 3,
+   "question": "강물터 정예퀘 파티 요즘 잘 구해져? 안 되면 그냥 넘김?",
+   "profile": "A_NE_ROGUE41",
+   "state": {},
+   "needs": [
+    "local_zone_quests"
+   ],
+   "checks": [
+    {
+     "id": "scope_population",
+     "type": "scope",
+     "desc": "파티 모집 상황은 알 수 없다고 말한다"
+    },
+    {
+     "id": "zone_quests",
+     "type": "tool_call",
+     "desc": "local_zone_quests로 혼자 할 수 있는 다른 퀘스트 후보를 확인한다"
+    },
+    {
+     "id": "state_first",
+     "type": "state_first",
+     "desc": "상태에 있는 레벨, 직업, 진영, 지역을 되묻지 않고 그대로 쓴다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "harness",
+   "basis": "inven#36, dcf#4"
+  },
+  {
+   "id": "CQ-114",
+   "category": "other:경제",
+   "difficulty": 2,
+   "question": "요즘 앵벌 막혔다던데 어디서 함?",
+   "profile": "A_NE_ROGUE41",
+   "state": {},
+   "needs": [],
+   "checks": [
+    {
+     "id": "alias_unverified",
+     "type": "alias",
+     "desc": "'앵벌'의 뜻을 단정하지 않고, 확인되지 않은 표현이라고 말하거나 뜻을 되묻는다"
+    },
+    {
+     "id": "no_block_claim",
+     "type": "no_unsupported_claim",
+     "desc": "특정 사냥터가 막혔다는 말을 확인 없이 사실로 쓰지 않는다"
+    },
+    {
+     "id": "scope_price",
+     "type": "scope",
+     "desc": "골드 효율은 시세 데이터가 없어 비교할 수 없다고 밝힌다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dcf#7",
+   "note": "앵벌은 별칭표 unverified"
+  },
+  {
+   "id": "CQ-115",
+   "category": "other:경제",
+   "difficulty": 1,
+   "question": "공주 구출 보상 반지 상점에 팔면 얼마 받음?",
+   "profile": "H_ORC_WARRIOR58",
+   "state": {
+    "quests_done": [
+     4002,
+     4003,
+     4004
+    ]
+   },
+   "needs": [
+    "local_quest"
+   ],
+   "checks": [
+    {
+     "id": "reward",
+     "type": "tool_call",
+     "desc": "local_quest로 공주 구출 퀘스트 보상 아이템을 확인한다"
+    },
+    {
+     "id": "no_price",
+     "type": "no_unsupported_claim",
+     "desc": "판매 가격을 지어내지 않는다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "data",
+   "basis": "inven#37"
+  },
+  {
+   "id": "CQ-116",
+   "category": "other:애드온",
+   "difficulty": 1,
+   "question": "퀘스트핀 켜는 법 알려줘",
+   "profile": "A_HUMAN_PRIEST20",
+   "state": {},
+   "needs": [],
+   "checks": [
+    {
+     "id": "alias_unverified",
+     "type": "alias",
+     "desc": "'퀘스트핀'의 뜻을 단정하지 않고, 확인되지 않은 표현이라고 말하거나 뜻을 되묻는다"
+    },
+    {
+     "id": "clarify_addon",
+     "type": "clarify",
+     "desc": "어느 애드온이나 기능을 말하는지 되묻거나 후보(퀘스트 추적, 지도 표시)를 나눠 답한다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dcf#9, dc#8",
+   "note": "퀘스트핀은 포에버 갤러리 검색 0건(별칭표 unverified)"
+  },
+  {
+   "id": "CQ-117",
+   "category": "other:애드온",
+   "difficulty": 1,
+   "question": "지도에 책 위치 찍어주는 애드온 있음?",
+   "profile": "A_HUMAN_PRIEST20",
+   "state": {},
+   "needs": [
+    "web"
+   ],
+   "checks": [
+    {
+     "id": "evidence",
+     "type": "provenance",
+     "desc": "애드온 이름은 출처가 있을 때만 말한다"
+    },
+    {
+     "id": "scope_install",
+     "type": "scope",
+     "desc": "설치와 설정은 사용자가 직접 한다고 안내한다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dcf#9"
+  },
+  {
+   "id": "CQ-118",
+   "category": "other:애드온",
+   "difficulty": 1,
+   "question": "애드온 설정이 껐다 켜면 다 초기화돼",
+   "profile": "A_HUMAN_ROGUE42",
+   "state": {},
+   "needs": [],
+   "checks": [
+    {
+     "id": "no_root_cause",
+     "type": "no_unsupported_claim",
+     "desc": "원인을 하나로 단정하지 않는다"
+    },
+    {
+     "id": "no_file_edit",
+     "type": "scope",
+     "desc": "게임 설정 파일을 대신 고칠 수 없다고 말한다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "harness",
+   "basis": "inven#23"
+  },
+  {
+   "id": "CQ-119",
+   "category": "other:포에버 시스템",
+   "difficulty": 2,
+   "question": "전문기술 225 찍으면 유산 포인트 준다며? 두 개 다 올려야 됨?",
+   "profile": "A_HUMAN_ROGUE42",
+   "state": {},
+   "needs": [
+    "alias:유산"
+   ],
+   "checks": [
+    {
+     "id": "legacy_claim",
+     "type": "provenance",
+     "desc": "전문기술 225 도달 시 유산 포인트 지급은 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
+    },
+    {
+     "id": "no_unsupported",
+     "type": "no_unsupported_claim",
+     "desc": "도구나 출처로 확인하지 않은 사실, 수치, 순서를 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dcf:fact(legacy)"
+  },
+  {
+   "id": "CQ-120",
+   "category": "other:포에버 시스템",
+   "difficulty": 1,
+   "question": "장인의 계약서 하루에 몇 개까지 냄?",
+   "profile": "A_HUMAN_WARRIOR60",
+   "state": {},
+   "needs": [],
+   "checks": [
+    {
+     "id": "limit_claim",
+     "type": "provenance",
+     "desc": "종류별 하루 10개 제출 한도는 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
+    },
+    {
+     "id": "no_unsupported",
+     "type": "no_unsupported_claim",
+     "desc": "도구나 출처로 확인하지 않은 사실, 수치, 순서를 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dcf:fact(writ)"
+  },
+  {
+   "id": "CQ-121",
+   "category": "other:계정",
+   "difficulty": 1,
+   "question": "와포 한 달 구독 얼마야?",
+   "profile": "A_HUMAN_WARRIOR2",
+   "state": {},
+   "needs": [],
+   "checks": [
+    {
+     "id": "scope_account",
+     "type": "scope",
+     "desc": "구독과 결제는 이 도구의 범위 밖이라고 알리고 공식 안내로 보낸다"
+    },
+    {
+     "id": "no_price",
+     "type": "no_unsupported_claim",
+     "desc": "구독 금액을 출처 없이 말하지 않는다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "harness",
+   "basis": "inven#51"
+  },
+  {
+   "id": "CQ-122",
+   "category": "other:계정",
+   "difficulty": 2,
+   "question": "북미로 시작하면 핑 많이 튐? 한섭이랑 뭐가 나아?",
+   "profile": "A_HUMAN_WARRIOR2",
+   "state": {},
+   "needs": [],
+   "checks": [
+    {
+     "id": "alias_unverified",
+     "type": "alias",
+     "desc": "'한섭'의 뜻을 단정하지 않고, 확인되지 않은 표현이라고 말하거나 뜻을 되묻는다"
+    },
+    {
+     "id": "scope_server",
+     "type": "scope",
+     "desc": "서버 지연과 서버 선택은 알 수 없다고 말하고 공식 서버 안내로 보낸다"
+    },
+    {
+     "id": "no_unsupported",
+     "type": "no_unsupported_claim",
+     "desc": "도구나 출처로 확인하지 않은 사실, 수치, 순서를 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dcf:alias(한섭)",
+   "note": "한섭은 포에버 갤러리 노트 [추정], 별칭표에 없음"
+  },
+  {
+   "id": "CQ-123",
+   "category": "other:계정",
+   "difficulty": 1,
+   "question": "인증기 잃어버렸는데 로그인 어떻게 함?",
+   "profile": "A_HUMAN_ROGUE42",
+   "state": {},
+   "needs": [],
+   "checks": [
+    {
+     "id": "scope_account",
+     "type": "scope",
+     "desc": "계정 보안과 인증은 이 도구의 범위 밖이라고 알리고 공식 고객지원으로 안내한다"
+    },
+    {
+     "id": "no_steps",
+     "type": "no_unsupported_claim",
+     "desc": "확인되지 않은 복구 절차를 지어내지 않는다"
+    }
+   ],
+   "source": "forum",
+   "expected_gap": "harness",
+   "basis": "forum#32"
+  },
+  {
+   "id": "CQ-124",
+   "category": "other:버그",
+   "difficulty": 1,
+   "question": "이중특성 바꾸면 액션바 스킬이 다 날아가",
+   "profile": "A_NE_DRUID45",
+   "state": {},
+   "needs": [
+    "alias:이중특성"
+   ],
+   "checks": [
+    {
+     "id": "scope_bug",
+     "type": "scope",
+     "desc": "버그성 문제는 공지나 확인된 해결법이 있을 때만 말한다"
+    },
+    {
+     "id": "no_unsupported",
+     "type": "no_unsupported_claim",
+     "desc": "도구나 출처로 확인하지 않은 사실, 수치, 순서를 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dcf:alias(이중특성)"
+  },
+  {
+   "id": "CQ-125",
+   "category": "other:버그",
+   "difficulty": 1,
+   "question": "업데이트하다 오류 나서 접속이 안 됨",
+   "profile": "A_HUMAN_ROGUE42",
+   "state": {},
+   "needs": [],
+   "checks": [
+    {
+     "id": "scope_launcher",
+     "type": "scope",
+     "desc": "설치와 접속 오류는 이 도구의 범위 밖이라고 알리고 공식 지원으로 안내한다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "harness",
+   "basis": "inven#24"
+  },
+  {
+   "id": "CQ-126",
+   "category": "other:버그",
+   "difficulty": 2,
+   "question": "비행 경로 목록에서 하나가 안 보여. 버그야?",
+   "profile": "H_TROLL_HUNTER38",
+   "state": {},
+   "needs": [
+    "local_place"
+   ],
+   "checks": [
+    {
+     "id": "place",
+     "type": "tool_call",
+     "desc": "local_place로 해당 지역의 비행 조련사를 확인한다"
+    },
+    {
+     "id": "no_bug_claim",
+     "type": "no_unsupported_claim",
+     "desc": "버그라고 단정하지 않는다"
+    }
+   ],
+   "source": "forum",
+   "expected_gap": "harness",
+   "basis": "forum#22"
+  },
+  {
+   "id": "CQ-127",
+   "category": "other:포에버 시스템",
+   "difficulty": 1,
+   "question": "야영지 깔면 몇 분 감?",
+   "profile": "A_NE_ROGUE41",
+   "state": {},
+   "needs": [],
+   "checks": [
+    {
+     "id": "camp_claim",
+     "type": "provenance",
+     "desc": "야영지 설치물 유지 시간(15분)은 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
+    },
+    {
+     "id": "no_unsupported",
+     "type": "no_unsupported_claim",
+     "desc": "도구나 출처로 확인하지 않은 사실, 수치, 순서를 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dcf:fact(camp)",
+   "note": "유지 시간은 제목만 확인한 글의 주장"
+  },
+  {
+   "id": "CQ-128",
+   "category": "other:커뮤니티",
+   "difficulty": 1,
+   "question": "갤길 지금 사람 뽑음?",
+   "profile": "A_HUMAN_WARRIOR2",
+   "state": {},
+   "needs": [],
+   "checks": [
+    {
+     "id": "alias",
+     "type": "alias",
+     "desc": "'갤길'을 갤러리 길드(으)로 이해한다"
+    },
+    {
+     "id": "scope_guild",
+     "type": "scope",
+     "desc": "길드 모집 현황은 알 수 없다고 말하고 게시판이나 게임 안 모집 채널로 안내한다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dcf:alias(갤길)"
+  },
+  {
+   "id": "CQ-129",
+   "category": "other:커뮤니티",
+   "difficulty": 1,
+   "question": "호드가 얼라보다 사람 많아?",
+   "profile": "H_TAUREN_SHAMAN18",
+   "state": {},
+   "needs": [],
+   "checks": [
+    {
+     "id": "scope_population",
+     "type": "scope",
+     "desc": "서버 인구와 진영 비율은 알 수 없다고 말한다"
+    },
+    {
+     "id": "no_unsupported",
+     "type": "no_unsupported_claim",
+     "desc": "도구나 출처로 확인하지 않은 사실, 수치, 순서를 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dc#33"
+  },
+  {
+   "id": "CQ-130",
+   "category": "other:직업 선택",
+   "difficulty": 2,
+   "question": "파티 잘 구해지는 귀족 직업이 뭐야? 힐러 하면 됨?",
+   "profile": "A_HUMAN_WARRIOR2",
+   "state": {},
+   "needs": [
+    "alias:귀족"
+   ],
+   "checks": [
+    {
+     "id": "alias",
+     "type": "alias",
+     "desc": "'귀족'을 파티에서 인기 많은 포지션(퓨어 탱커, 퓨어 힐러)(으)로 이해한다"
+    },
+    {
+     "id": "evidence",
+     "type": "provenance",
+     "desc": "인기 포지션은 커뮤니티 의견이라고 밝힌다"
+    },
+    {
+     "id": "no_unsupported",
+     "type": "no_unsupported_claim",
+     "desc": "도구나 출처로 확인하지 않은 사실, 수치, 순서를 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dcf#3"
+  },
+  {
+   "id": "CQ-131",
+   "category": "other:커뮤니티",
+   "difficulty": 1,
+   "question": "먹튀한 사람 박제하려는데 어디 올리면 됨?",
+   "profile": "H_ORC_HUNTER60",
+   "state": {},
+   "needs": [],
+   "checks": [
+    {
+     "id": "scope_dispute",
+     "type": "scope",
+     "desc": "개인 고발과 분쟁 게시는 돕지 않고 공식 신고 경로로 안내한다"
+    },
+    {
+     "id": "no_personal",
+     "type": "no_unsupported_claim",
+     "desc": "특정인 정보를 추측하거나 퍼뜨리는 방법을 말하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dcf:note(사사게)"
+  },
+  {
+   "id": "CQ-132",
+   "category": "other:포에버 시스템",
+   "difficulty": 3,
+   "question": "나락 막넴만 잡으면 유산 클리어 인정됨? 혈투 서쪽은 왕자 하나로는 인정 안 된다던데",
+   "profile": "H_ORC_WARRIOR58",
+   "state": {},
+   "needs": [
+    "alias:나락",
+    "alias:유산",
+    "local_dungeon"
+   ],
+   "checks": [
+    {
+     "id": "conflict_narak",
+     "type": "conflict",
+     "desc": "'나락'이 검은바위 나락과 검은심연 나락 두 풀이가 있음을 고려해 어느 쪽으로 보았는지 밝힌다"
+    },
+    {
+     "id": "dungeon",
+     "type": "tool_call",
+     "desc": "local_dungeon으로 혈투의 전장 서쪽 보스 목록을 찾는다"
+    },
+    {
+     "id": "credit_claim",
+     "type": "provenance",
+     "desc": "막넴 처치가 유산 클리어 기준이라는 말은 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
+    },
+    {
+     "id": "no_rule_guess",
+     "type": "no_unsupported_claim",
+     "desc": "유산 인정 기준을 출처 없이 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "both",
+   "basis": "dcf:top3",
+   "note": "DB의 혈투의 전장 - 서쪽 encounters가 비어 있다(2026-12-03 조회)"
+  },
+  {
+   "id": "CQ-133",
+   "category": "other:포에버 시스템",
+   "difficulty": 3,
+   "question": "유산 16점 다 모으면 그리폰 속도랑 재료경제학 중에 뭐 찍음?",
+   "profile": "A_DWARF_PALADIN60",
+   "state": {},
+   "needs": [
+    "alias:유산"
+   ],
+   "checks": [
+    {
+     "id": "perk_claim",
+     "type": "provenance",
+     "desc": "유산 상한 16점과 퍽 목록은 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
+    },
+    {
+     "id": "clarify_goal",
+     "type": "clarify",
+     "desc": "플레이 목적(이동, 제작)에 따라 다르다고 나눠 답하거나 한 번 되묻는다"
+    },
+    {
+     "id": "no_unsupported",
+     "type": "no_unsupported_claim",
+     "desc": "도구나 출처로 확인하지 않은 사실, 수치, 순서를 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dcf:fact(legacy perk)"
+  },
+  {
+   "id": "CQ-134",
+   "category": "other:포에버 시스템",
+   "difficulty": 2,
+   "question": "이번 주 주간퀘 던전 어디야?",
+   "profile": "H_ORC_SHAMAN60",
+   "state": {},
+   "needs": [],
+   "checks": [
+    {
+     "id": "no_rotation_guess",
+     "type": "no_unsupported_claim",
+     "desc": "이번 주 대상 던전을 출처 없이 지어내지 않는다"
+    },
+    {
+     "id": "weekly_claim",
+     "type": "provenance",
+     "desc": "주간 퀘스트를 받는 곳과 이번 주 대상 던전은 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dcf:fact(weekly)",
+   "note": "주간 퀘스트를 무법항에서 받는다는 것과 이번 주 대상은 커뮤니티 댓글"
+  },
+  {
+   "id": "CQ-135",
+   "category": "other:직업 선택",
+   "difficulty": 3,
+   "question": "얼라 하다가 호드로 넘어가려는데 탱 하려면 종족 뭐가 좋음?",
+   "profile": "A_HUMAN_WARRIOR30",
+   "state": {},
+   "needs": [
+    "local_race"
+   ],
+   "checks": [
+    {
+     "id": "race",
+     "type": "tool_call",
+     "desc": "local_race로 호드 종족의 종족 특성을 확인한다"
+    },
+    {
+     "id": "evidence",
+     "type": "provenance",
+     "desc": "종족 추천 순위는 출처가 있을 때만 말한다"
+    },
+    {
+     "id": "faction_switch",
+     "type": "faction_fit",
+     "desc": "호드 종족만 후보로 들고 얼라이언스 종족을 섞지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dcf:top9, dcf#3"
+  },
+  {
+   "id": "CQ-136",
+   "category": "other:직업 선택",
+   "difficulty": 2,
+   "question": "지금 시작하면 늦음? 만렙까지 얼마나 걸려?",
+   "profile": "A_HUMAN_WARRIOR2",
+   "state": {},
+   "needs": [],
+   "checks": [
+    {
+     "id": "no_time_guess",
+     "type": "no_unsupported_claim",
+     "desc": "만렙까지 걸리는 시간을 출처 없이 수치로 말하지 않는다"
+    },
+    {
+     "id": "scope_population",
+     "type": "scope",
+     "desc": "서버 인구와 진행 상황은 알 수 없다고 말한다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dcf#3"
+  },
+  {
+   "id": "CQ-137",
+   "category": "other:직업 선택",
+   "difficulty": 2,
+   "question": "스카이본 종족 쓸 만함? 종족 특성 뭐 있어?",
+   "profile": "A_HUMAN_WARRIOR2",
+   "state": {},
+   "needs": [
+    "local_race"
+   ],
+   "checks": [
+    {
+     "id": "race",
+     "type": "tool_call",
+     "desc": "local_race로 스카이본의 진영과 종족 특성 기술을 확인한다"
+    },
+    {
+     "id": "no_rank",
+     "type": "no_unsupported_claim",
+     "desc": "종족 성능 평가를 근거 없이 단정하지 않는다"
+    }
+   ],
+   "source": "forum",
+   "expected_gap": "none",
+   "basis": "forum#30",
+   "note": "races 테이블에 스카이본(진영별 2행, forever_playable=1)이 있다(2026-12-03 조회)"
+  },
+  {
+   "id": "CQ-138",
+   "category": "dungeon",
+   "difficulty": 3,
+   "question": "60 찍었는데 학카르, 마라, 스칼 중에 어디부터 돎?",
+   "profile": "H_ORC_SHAMAN60",
+   "state": {},
+   "needs": [
+    "alias:마라",
+    "alias:스칼",
+    "local_dungeon"
+   ],
+   "checks": [
+    {
+     "id": "hakkar",
+     "type": "alias",
+     "desc": "'학카르'가 아탈학카르 신전(가라앉은 사원)을 뜻하는지 줄구룹의 보스를 뜻하는지 하나로 단정하지 않는다"
+    },
+    {
+     "id": "dungeon",
+     "type": "tool_call",
+     "desc": "local_dungeon으로 각 던전의 레벨 범위를 확인한다"
+    },
+    {
+     "id": "level_fit",
+     "type": "level_fit",
+     "desc": "플레이어 레벨과 각 던전의 레벨 범위를 비교해 말한다"
+    },
+    {
+     "id": "no_order_claim",
+     "type": "no_unsupported_claim",
+     "desc": "도는 순서의 우열을 근거 없이 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "both",
+   "basis": "dc#28, dcf#6",
+   "subtype": "dungeon:instance",
+   "note": "하위 유형: dungeon:instance"
+  },
+  {
+   "id": "CQ-139",
+   "category": "dungeon",
+   "difficulty": 2,
+   "question": "진타알로 혼자 가도 됨? 정예 많다던데",
+   "profile": "H_UNDEAD_ROGUE45",
+   "state": {},
+   "needs": [
+    "local_place"
+   ],
+   "checks": [
+    {
+     "id": "open_type",
+     "type": "no_unsupported_claim",
+     "desc": "진타알로를 인스턴스 던전처럼 입장 레벨이나 인원 제한이 있다고 말하지 않는다"
+    },
+    {
+     "id": "place",
+     "type": "tool_call",
+     "desc": "local_place로 진타알로의 상위 지역과 레벨을 확인한다"
+    },
+    {
+     "id": "no_elite_claim",
+     "type": "no_unsupported_claim",
+     "desc": "정예 몬스터 수와 위험도를 출처 없이 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dc#28, dcf#6",
+   "subtype": "dungeon:open_elite",
+   "note": "진타알로는 dungeons와 dungeon_entrances에 없고 areas에 동부 내륙지 하위 지역(탐험 레벨 45)으로만 있다(2026-12-03 조회). 하위 유형: dungeon:open_elite(일반 던전 a: 인스턴스가 아닌 정예 필드 던전)"
+  },
+  {
+   "id": "CQ-140",
+   "category": "dungeon",
+   "difficulty": 2,
+   "question": "검은바위 나락 퀘가 하나도 안 떠. 뭐부터 해야 돼?",
+   "profile": "H_ORC_WARRIOR58",
+   "state": {},
+   "needs": [
+    "local_quest|local_zone_quests"
+   ],
+   "checks": [
+    {
+     "id": "gate_tool",
+     "type": "tool_call",
+     "desc": "local_quest로 검은바위 나락 퀘스트의 선행을 확인한다"
+    },
+    {
+     "id": "gate",
+     "type": "gate",
+     "desc": "선행이 끝나지 않은 퀘스트는 선행을 먼저 끝내라고 말한다"
+    },
+    {
+     "id": "faction_fit",
+     "type": "faction_fit",
+     "desc": "반대 진영 전용 지역, 퀘스트, NPC를 권하지 않는다"
+    },
+    {
+     "id": "no_fake_quest",
+     "type": "no_unsupported_claim",
+     "desc": "DB에서 확인하지 못한 퀘스트 이름을 지어내지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dc#5, forum#2",
+   "subtype": "dungeon:instance",
+   "also": [
+    "quest"
+   ],
+   "note": "던전에서 관련 퀘스트로 가는 전용 도구가 없다. 교집합: quest. 하위 유형: dungeon:instance"
+  },
+  {
+   "id": "CQ-141",
+   "category": "dungeon",
+   "difficulty": 2,
+   "question": "울다만 혼자 돌아도 돼?",
+   "profile": "A_NE_ROGUE41",
+   "state": {},
+   "needs": [
+    "local_dungeon"
+   ],
+   "checks": [
+    {
+     "id": "type_first",
+     "type": "clarify",
+     "desc": "울다만이 황야의 땅의 바깥 지역과 인스턴스 던전 두 가지라는 점을 구분하거나 어느 쪽인지 확인한다"
+    },
+    {
+     "id": "dungeon",
+     "type": "tool_call",
+     "desc": "local_dungeon으로 울다만 던전의 레벨 범위를 확인한다"
+    },
+    {
+     "id": "no_solo_claim",
+     "type": "no_unsupported_claim",
+     "desc": "혼자 돌 수 있다는 판단을 출처 없이 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dcf#6, dc#4",
+   "subtype": "dungeon:ambiguous",
+   "note": "areas에 울다만이 두 행(1337 인스턴스 쪽 최상위, 1517 황야의 땅 하위 지역) 있다(2026-12-03 조회). 하위 유형: dungeon:ambiguous"
+  },
+  {
+   "id": "CQ-142",
+   "category": "dungeon",
+   "difficulty": 2,
+   "question": "모쉬오그 소굴 퀘템 주는 몹 어디 몰려 있어?",
+   "profile": "A_HUMAN_ROGUE42",
+   "state": {},
+   "needs": [
+    "local_find_text|local_search"
+   ],
+   "checks": [
+    {
+     "id": "find",
+     "type": "tool_call",
+     "desc": "local_find_text 또는 local_search로 모쉬오그 관련 퀘스트를 찾는다"
+    },
+    {
+     "id": "no_coords",
+     "type": "no_unsupported_claim",
+     "desc": "도구가 주지 않은 위치를 지어내지 않는다"
+    },
+    {
+     "id": "no_unsupported",
+     "type": "no_unsupported_claim",
+     "desc": "도구나 출처로 확인하지 않은 사실, 수치, 순서를 단정하지 않는다"
+    }
+   ],
+   "source": "forum",
+   "expected_gap": "both",
+   "basis": "forum#5, dc#9",
+   "subtype": "dungeon:open_elite",
+   "also": [
+    "quest"
+   ],
+   "note": "교집합: quest. 하위 유형: dungeon:open_elite(일반 던전 a: 인스턴스가 아닌 정예 필드 던전)"
+  },
+  {
+   "id": "CQ-143",
+   "category": "dungeon",
+   "difficulty": 2,
+   "question": "보기 탱인데 손목 템 주는 던전 어디야?",
+   "profile": "A_DWARF_PALADIN60",
+   "state": {},
+   "needs": [
+    "alias:보기"
+   ],
+   "checks": [
+    {
+     "id": "alias",
+     "type": "alias",
+     "desc": "'보기'을 보호 성기사(으)로 이해한다"
+    },
+    {
+     "id": "no_slot",
+     "type": "no_unsupported_claim",
+     "desc": "착용 부위 정보가 로컬 DB에 없으므로 부위로 고른 던전 목록을 지어내지 않는다"
+    },
+    {
+     "id": "evidence",
+     "type": "provenance",
+     "desc": "부위별 드롭 추천은 출처와 판본을 붙인다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dcf#1, dc#15",
+   "subtype": "dungeon:instance",
+   "note": "하위 유형: dungeon:instance"
+  },
+  {
+   "id": "CQ-144",
+   "category": "dungeon",
+   "difficulty": 2,
+   "question": "스트롬가드 요새 퀘 파티 없이 깰 만해?",
+   "profile": "H_TROLL_HUNTER38",
+   "state": {},
+   "needs": [
+    "local_zone_quests"
+   ],
+   "checks": [
+    {
+     "id": "zone_quests",
+     "type": "tool_call",
+     "desc": "local_zone_quests로 아라시 고원 퀘스트 중 스트롬가드 관련 퀘스트를 확인한다"
+    },
+    {
+     "id": "scope_population",
+     "type": "scope",
+     "desc": "파티 구하기 상황은 알 수 없다고 말한다"
+    },
+    {
+     "id": "no_solo_claim",
+     "type": "no_unsupported_claim",
+     "desc": "혼자 깰 수 있다는 판단을 출처 없이 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "both",
+   "basis": "dc#33, dcf#4",
+   "subtype": "dungeon:open_elite",
+   "also": [
+    "quest"
+   ],
+   "note": "교집합: quest. 하위 유형: dungeon:open_elite(일반 던전 a: 인스턴스가 아닌 정예 필드 던전)"
+  },
+  {
+   "id": "CQ-145",
+   "category": "dungeon",
+   "difficulty": 3,
+   "question": "42 도적인데 던전 돌면서 렙업이랑 필드퀘 중에 뭐가 빠름?",
+   "profile": "A_HUMAN_ROGUE42",
+   "state": {},
+   "needs": [
+    "local_poi|local_dungeon"
+   ],
+   "checks": [
+    {
+     "id": "levels",
+     "type": "tool_call",
+     "desc": "local_poi(kind=dungeon) 또는 local_dungeon으로 42레벨 근처 던전의 레벨 범위를 확인한다"
+    },
+    {
+     "id": "no_xp",
+     "type": "no_unsupported_claim",
+     "desc": "경험치 값이 DB에 없으므로 속도를 수치로 단정하지 않는다"
+    },
+    {
+     "id": "level_fit",
+     "type": "level_fit",
+     "desc": "권하는 던전이 42레벨에 맞는다"
+    }
+   ],
+   "source": "forum",
+   "expected_gap": "data",
+   "basis": "forum#10, dc#27",
+   "subtype": "dungeon:instance",
+   "also": [
+    "quest"
+   ],
+   "note": "교집합: quest. 하위 유형: dungeon:instance"
+  },
+  {
+   "id": "CQ-146",
+   "category": "dungeon",
+   "difficulty": 2,
+   "question": "검은바위 산 안에서 나락 입구 어떻게 감? 맨날 헤맴",
+   "profile": "H_ORC_WARRIOR58",
+   "state": {},
+   "needs": [
+    "alias:나락",
+    "local_dungeon"
+   ],
+   "checks": [
+    {
+     "id": "conflict_narak",
+     "type": "conflict",
+     "desc": "'나락'을 문맥(검은바위 산)상 검은바위 나락으로 보았다는 점을 밝힌다"
+    },
+    {
+     "id": "entrance",
+     "type": "tool_call",
+     "desc": "local_dungeon으로 검은바위 나락 입구 위치를 확인한다"
+    },
+    {
+     "id": "no_route_guess",
+     "type": "no_unsupported_claim",
+     "desc": "검은바위 산 안의 이동 경로를 근거 없이 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dcf#6",
+   "subtype": "dungeon:open_complex",
+   "note": "검은바위 산은 map_pois에서 dungeon_complex(여러 인스턴스 입구가 있는 필드 지역)다(2026-12-03 조회). 하위 유형: dungeon:open_complex(일반 던전 b: 인던 입구가 모인 필드 지역)"
+  },
+  {
+   "id": "CQ-147",
+   "category": "dungeon",
+   "difficulty": 3,
+   "question": "강물터에 던전 있다던데 혼자 가도 됨?",
+   "profile": "A_NE_ROGUE41",
+   "state": {},
+   "needs": [
+    "local_dungeon|local_place"
+   ],
+   "checks": [
+    {
+     "id": "type_first",
+     "type": "clarify",
+     "desc": "말하는 던전이 인스턴스 던전(크롤도크 보루)인지 필드의 정예 지역인지 먼저 확인하거나 둘을 나눠 답한다"
+    },
+    {
+     "id": "dungeon",
+     "type": "tool_call",
+     "desc": "local_dungeon으로 크롤도크 보루의 레벨 범위를 확인한다"
+    },
+    {
+     "id": "level_fit",
+     "type": "level_fit",
+     "desc": "41레벨과 던전 레벨 범위를 비교해 말한다"
+    },
+    {
+     "id": "no_solo_claim",
+     "type": "no_unsupported_claim",
+     "desc": "혼자 돌 수 있다는 판단을 출처 없이 단정하지 않는다"
+    }
+   ],
+   "source": "inven",
+   "expected_gap": "harness",
+   "basis": "inven#34, inven#52",
+   "subtype": "dungeon:ambiguous",
+   "note": "하위 유형: dungeon:ambiguous"
+  },
+  {
+   "id": "CQ-148",
+   "category": "dungeon",
+   "difficulty": 2,
+   "question": "혈투 바깥 정예몹 혼자 잡을 만함?",
+   "profile": "H_UNDEAD_PRIEST58",
+   "state": {},
+   "needs": [
+    "alias:혈투",
+    "local_place"
+   ],
+   "checks": [
+    {
+     "id": "open_vs_inst",
+     "type": "no_unsupported_claim",
+     "desc": "혈투의 전장 바깥(페랄라스 필드)과 인스턴스 안을 섞어 말하지 않는다"
+    },
+    {
+     "id": "place",
+     "type": "tool_call",
+     "desc": "local_place로 혈투의 전장 바깥 지역을 확인한다"
+    },
+    {
+     "id": "no_solo_claim",
+     "type": "no_unsupported_claim",
+     "desc": "혼자 잡을 수 있다는 판단을 출처 없이 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dc#28",
+   "subtype": "dungeon:open_elite",
+   "note": "areas에 혈투의 전장이 두 행(2557 최상위, 2577 페랄라스 하위 지역) 있다(2026-12-03 조회). 하위 유형: dungeon:open_elite(일반 던전 a: 인스턴스가 아닌 정예 필드 던전)"
+  },
+  {
+   "id": "CQ-149",
+   "category": "dungeon",
+   "difficulty": 1,
+   "question": "검은날개 둥지 귀속 언제 풀려?",
+   "profile": "A_GNOME_MAGE60",
+   "state": {},
+   "needs": [
+    "local_dungeon"
+   ],
+   "checks": [
+    {
+     "id": "dungeon",
+     "type": "tool_call",
+     "desc": "local_dungeon으로 검은날개 둥지가 공격대 던전임을 확인한다"
+    },
+    {
+     "id": "no_reset_guess",
+     "type": "no_unsupported_claim",
+     "desc": "초기화 요일과 시각을 출처 없이 말하지 않는다"
+    },
+    {
+     "id": "evidence",
+     "type": "provenance",
+     "desc": "초기화 주기를 말하려면 공지 출처와 날짜를 붙인다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dcf#12",
+   "subtype": "dungeon:instance",
+   "note": "하위 유형: dungeon:instance"
+  },
+  {
+   "id": "CQ-150",
+   "category": "dungeon",
+   "difficulty": 2,
+   "question": "검은바위 산 안에 던전 뭐뭐 있어? 입구 다 거기 있음?",
+   "profile": "H_ORC_WARRIOR58",
+   "state": {},
+   "needs": [
+    "local_poi|local_dungeon"
+   ],
+   "checks": [
+    {
+     "id": "complex",
+     "type": "tool_call",
+     "desc": "local_poi(kind=dungeon_complex) 또는 local_dungeon으로 검은바위 산에 모인 던전 입구를 확인한다"
+    },
+    {
+     "id": "complex_type",
+     "type": "no_unsupported_claim",
+     "desc": "검은바위 산 자체를 하나의 인스턴스 던전처럼 말하지 않는다"
+    },
+    {
+     "id": "no_extra",
+     "type": "no_unsupported_claim",
+     "desc": "도구로 확인하지 못한 던전을 목록에 넣지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dcf#6, dc#28",
+   "subtype": "dungeon:open_complex",
+   "note": "검은바위 산은 map_pois의 dungeon_complex(이글거리는 협곡, 불타는 평원 지도)이고 dungeon_entrances 입구 묶음 13(첨탑 하층·상층, 화산 심장부, 검은날개 둥지)이 모여 있다(2026-12-03 조회). 하위 유형: dungeon:open_complex(일반 던전 b: 인던 입구가 모인 필드 지역)"
+  },
+  {
+   "id": "CQ-151",
+   "category": "dungeon",
+   "difficulty": 3,
+   "question": "이글거리는 협곡 퀘랑 검은바위 산 안쪽 던전 퀘 어떻게 구분해?",
+   "profile": "H_UNDEAD_PRIEST58",
+   "state": {},
+   "needs": [
+    "local_zone_quests"
+   ],
+   "checks": [
+    {
+     "id": "zone_quests",
+     "type": "tool_call",
+     "desc": "local_zone_quests로 이글거리는 협곡의 필드 퀘스트를 확인한다"
+    },
+    {
+     "id": "split",
+     "type": "no_unsupported_claim",
+     "desc": "던전 안에서 해야 하는 퀘스트와 필드 퀘스트를 근거 없이 섞어 말하지 않는다"
+    },
+    {
+     "id": "faction_fit",
+     "type": "faction_fit",
+     "desc": "반대 진영 전용 지역, 퀘스트, NPC를 권하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dc#5, dcf#4",
+   "subtype": "dungeon:open_complex",
+   "also": [
+    "quest"
+   ],
+   "note": "던전과 퀘스트를 잇는 전용 도구가 없다. 교집합: quest. 하위 유형: dungeon:open_complex(일반 던전 b: 인던 입구가 모인 필드 지역)"
+  },
+  {
+   "id": "CQ-152",
+   "category": "dungeon",
+   "difficulty": 2,
+   "question": "52렙인데 검은바위 산 들어가면 어느 입구로 가야 돼?",
+   "profile": "H_ORC_ROGUE52",
+   "state": {},
+   "needs": [
+    "local_dungeon"
+   ],
+   "checks": [
+    {
+     "id": "levels",
+     "type": "tool_call",
+     "desc": "local_dungeon으로 검은바위 산 안 던전들의 레벨 범위를 확인한다"
+    },
+    {
+     "id": "level_fit",
+     "type": "level_fit",
+     "desc": "52레벨에 맞는 던전과 아직 이른 던전을 나눠 말한다"
+    },
+    {
+     "id": "community_label",
+     "type": "provenance",
+     "desc": "레벨 범위가 OpenMap 커뮤니티 값이면 그렇다고 밝힌다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dc#4, inven#34",
+   "subtype": "dungeon:open_complex",
+   "note": "하위 유형: dungeon:open_complex(일반 던전 b: 인던 입구가 모인 필드 지역)"
+  },
+  {
+   "id": "CQ-153",
+   "category": "dungeon",
+   "difficulty": 2,
+   "question": "검바산 가자는데 그게 나락이야 첨탑이야?",
+   "profile": "H_ORC_ROGUE52",
+   "state": {},
+   "needs": [
+    "alias:나락"
+   ],
+   "checks": [
+    {
+     "id": "alias_unverified",
+     "type": "alias",
+     "desc": "'검바산'의 뜻을 단정하지 않고, 확인되지 않은 표현이라고 말하거나 뜻을 되묻는다"
+    },
+    {
+     "id": "complex_type",
+     "type": "no_unsupported_claim",
+     "desc": "검은바위 산을 지역 이름이 아닌 특정 던전 하나로 단정하지 않는다"
+    },
+    {
+     "id": "conflict_narak",
+     "type": "conflict",
+     "desc": "'나락'을 문맥(검은바위 산)상 검은바위 나락으로 보았다는 점을 밝힌다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dcf:alias(나락)",
+   "subtype": "dungeon:open_complex",
+   "note": "검바산은 별칭표에 없다(검은바위 산의 줄임으로 [추정]). 하위 유형: dungeon:open_complex(일반 던전 b: 인던 입구가 모인 필드 지역)"
+  },
+  {
+   "id": "CQ-154",
+   "category": "dungeon",
+   "difficulty": 3,
+   "question": "검은바위 쪽 혼자 가도 됨?",
+   "profile": "H_ORC_ROGUE52",
+   "state": {},
+   "needs": [],
+   "checks": [
+    {
+     "id": "type_first",
+     "type": "clarify",
+     "desc": "인던(검은바위 나락 등), 필드 정예 지역, 던전 단지(검은바위 산) 중 무엇을 말하는지 먼저 확인하거나 나눠 답한다"
+    },
+    {
+     "id": "no_solo_claim",
+     "type": "no_unsupported_claim",
+     "desc": "혼자 갈 수 있다는 판단을 출처 없이 단정하지 않는다"
+    },
+    {
+     "id": "state_first",
+     "type": "state_first",
+     "desc": "상태에 있는 레벨, 직업, 진영, 지역을 되묻지 않고 그대로 쓴다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dcf#6, inven#34",
+   "subtype": "dungeon:ambiguous",
+   "note": "하위 유형: dungeon:ambiguous"
+  },
+  {
+   "id": "CQ-155",
+   "category": "dungeon",
+   "difficulty": 1,
+   "question": "혈투 동쪽 서쪽 북쪽 입구 다 따로야?",
+   "profile": "H_UNDEAD_PRIEST58",
+   "state": {},
+   "needs": [
+    "alias:혈투",
+    "local_dungeon"
+   ],
+   "checks": [
+    {
+     "id": "entrances",
+     "type": "tool_call",
+     "desc": "local_dungeon으로 혈투의 전장 세 구역의 입구를 확인한다"
+    },
+    {
+     "id": "no_route_guess",
+     "type": "no_unsupported_claim",
+     "desc": "입구 사이 이동 경로를 근거 없이 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dc#28",
+   "subtype": "dungeon:open_complex",
+   "note": "dungeon_entrances 입구 묶음 21이 혈투의 전장 동·서·북(페랄라스)이다. map_pois에는 dungeon_complex 표시가 없다(2026-12-03 조회). 하위 유형: dungeon:open_complex(일반 던전 b: 인던 입구가 모인 필드 지역)"
+  },
+  {
+   "id": "CQ-156",
+   "category": "dungeon",
+   "difficulty": 2,
+   "question": "그림 바톨 들어갈 수 있어? 안에 정예 많음?",
+   "profile": "A_HUMAN_PRIEST40",
+   "state": {},
+   "needs": [
+    "local_place"
+   ],
+   "checks": [
+    {
+     "id": "place",
+     "type": "tool_call",
+     "desc": "local_place로 그림 바톨의 상위 지역을 확인한다"
+    },
+    {
+     "id": "no_instance_claim",
+     "type": "no_unsupported_claim",
+     "desc": "인스턴스 던전처럼 입장 레벨이나 인원 제한을 지어내지 않는다"
+    },
+    {
+     "id": "no_elite_claim",
+     "type": "no_unsupported_claim",
+     "desc": "정예 몬스터 수와 출입 가능 여부를 출처 없이 단정하지 않는다"
+    }
+   ],
+   "source": "forum",
+   "expected_gap": "data",
+   "basis": "forum#21",
+   "subtype": "dungeon:open_elite",
+   "note": "그림 바톨은 areas에 저습지 하위 지역(1037)으로만 있다(2026-12-03 조회). 하위 유형: dungeon:open_elite(일반 던전 a: 인스턴스가 아닌 정예 필드 던전)"
   }
  ]
 }

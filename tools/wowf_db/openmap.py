@@ -360,8 +360,8 @@ def compare(zl: list[dict], by_area: dict, dungeons: list[dict], de: list[dict])
     by_id = {d["id"]: d for d in dungeons}
     for r in de:
         d = by_id.get(r["dungeon_id"]) if r["dungeon_id"] else None
-        if not d or d.get("level_min") is None:
-            continue
+        if not d or d.get("level_min") is None or (d.get("level_source") or "").startswith("openmap"):
+            continue                                   # 이전 link_dungeon_levels 가 OpenMap 에서 옮긴 값은 비교 대상이 아니다
         dcmp += 1
         if (d["level_min"], d.get("level_max")) != (r["level_min"], r["level_max"]):
             dmis.append({"name_en": r["name_en"], "openmap": [r["level_min"], r["level_max"]],
@@ -384,8 +384,8 @@ COLS = {
 }
 
 
-def _dicts(con: sqlite3.Connection, sql: str) -> list[dict]:
-    cur = con.execute(sql)
+def _dicts(con: sqlite3.Connection, sql: str, params=()) -> list[dict]:
+    cur = con.execute(sql, params)
     names = [c[0] for c in cur.description]
     return [dict(zip(names, r)) for r in cur.fetchall()]
 
@@ -419,6 +419,7 @@ def apply(db_path: Path, levels_src: str, places_src: str, zone_map: dict, regio
                 cols = COLS[tb]
                 con.executemany(f"INSERT INTO {tb}({','.join(cols)}) VALUES({','.join('?' * len(cols))})",
                                 [[r[c] for c in cols] for r in res[tb]])
+            rep["dungeon_levels"] = link_dungeon_levels(con, source)
             con.execute("CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT)")
             for k, v in (("openmap_sha", sha), ("openmap_applied", time.strftime("%Y-%m-%dT%H:%M:%S")),
                          ("openmap_report", json.dumps(rep, ensure_ascii=False))):
@@ -431,6 +432,56 @@ def apply(db_path: Path, levels_src: str, places_src: str, zone_map: dict, regio
             log(f"  openmap {k}({len(rep[k])}): {rep[k]}")
     return {"zone_levels": len(res["zone_levels"]), "dungeon_entrances": len(res["dungeon_entrances"]),
             "report": rep}
+
+
+def _zone_match(name: str | None, zones: dict[str, tuple]) -> tuple | None:
+    """지역 찾기 행 이름 → zone_levels 행. 정규화 이름 일치, 없으면 단어 경계 접두 일치가 하나뿐일 때(Ashenvale Forest ↔ Ashenvale)."""
+    n = norm_name(name)
+    if not n:
+        return None
+    if n in zones:
+        return zones[n]
+    hits = [v for k, v in zones.items() if n.startswith(k + " ") or k.startswith(n + " ")]
+    return hits[0] if len(hits) == 1 else None
+
+
+def link_dungeon_levels(con: sqlite3.Connection, source: str) -> dict:
+    """dungeons.level_min/max 를 이 단계의 표에서 채운다(빌드마다 다시 계산. OpenMap 값이므로 level_source='openmap@…:…').
+
+    - 던전/레이드: dungeon_entrances 중 dungeon_id 가 그 행인 입구(날개별 행이 있으면 그 날개만). 없으면 같은 instance_map_id
+      이면서 다른 던전 행에 묶이지 않은 입구. 여러 입구면 범위의 합집합.
+    - 지역 찾기 행(instance_kind='zone'): 같은 이름의 zone_levels(OpenMap 행).
+    - 전장(instance_kind='battleground')은 원천에 레벨대가 없어 NULL 로 둔다."""
+    cols = {r[1] for r in con.execute("PRAGMA table_info(dungeons)")}
+    if not {"level_min", "level_max"} <= cols:
+        return {"skipped": "dungeons 에 level 열 없음"}
+    has_src, has_kind = "level_source" in cols, "instance_kind" in cols
+    con.execute("UPDATE dungeons SET level_min=NULL, level_max=NULL" + (", level_source=NULL" if has_src else ""))
+    ents = _dicts(con, "SELECT dungeon_id, instance_map_id, level_min, level_max FROM dungeon_entrances "
+                       "WHERE level_min IS NOT NULL")
+    zones = {norm_name(z["name_en"]): (z["level_min"], z["level_max"])
+             for z in _dicts(con, "SELECT name_en, level_min, level_max FROM zone_levels WHERE source=?", (source,))
+             if z["name_en"]}
+    rows = _dicts(con, "SELECT id, name_en, map_id" + (", instance_kind" if has_kind else "") + " FROM dungeons")
+    out = {"rows": len(rows), "entrance": 0, "entrance_map": 0, "zone": 0, "none": []}
+    for d in rows:
+        g = [e for e in ents if e["dungeon_id"] == d["id"]]
+        how = "entrance"
+        if not g and d.get("map_id"):
+            g = [e for e in ents if e["instance_map_id"] == d["map_id"] and e["dungeon_id"] is None]
+            how = "entrance_map"
+        if g:
+            lo, hi = min(e["level_min"] for e in g), max(e["level_max"] for e in g)
+        elif d.get("instance_kind") == "zone" and _zone_match(d["name_en"], zones):
+            (lo, hi), how = _zone_match(d["name_en"], zones), "zone"
+        else:
+            out["none"].append(d["name_en"])
+            continue
+        out[how] += 1
+        con.execute("UPDATE dungeons SET level_min=?, level_max=?" + (", level_source=?" if has_src else "") + " WHERE id=?",
+                    [lo, hi] + ([f"{source}:{how}"] if has_src else []) + [d["id"]])
+    out["filled"] = out["entrance"] + out["entrance_map"] + out["zone"]
+    return out
 
 
 def counts(con: sqlite3.Connection) -> dict:

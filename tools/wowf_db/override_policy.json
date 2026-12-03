@@ -1,0 +1,579 @@
+{
+  "schema": 2,
+  "principle": "포에버 클라이언트 값(wago DB2 같은 빌드, 클라이언트 API)이 있으면 우선한다. 원본과 다른 값으로 덮어쓰면 덮어쓴 원본을 value_overrides 감사 표에 남긴다.",
+  "decided_by": "user",
+  "date": "2026-12-03",
+  "doc": "docs/14-local-db.md 19절",
+  "audit_table": "value_overrides",
+  "rules": [
+    {
+      "id": "item_level_client_wins",
+      "table": "items",
+      "field": "item_level",
+      "sources_in_priority_order": [
+        "wago:ItemSparse@71139 (ItemLevel)",
+        "QuestieDB itemLevel (base + delta/traces/fixes 계층)",
+        "wowsims/forever (scalingOptions.0.ilvl)"
+      ],
+      "rule": "client_wins",
+      "reason": "포에버 클라이언트 표가 게임 안 툴팁의 값이다. QuestieDB 값은 클래식 유래이거나 델타 주석이라 클라이언트와 다를 수 있다.",
+      "decided_by": "user",
+      "date": "2026-12-03",
+      "impl": [
+        "tools/wowf_db/wago_transform.py write (items_attrs 갱신)",
+        "tools/wowf_db/overrides.py record_client_wins",
+        "tools/wowf_db/wowsims.py apply (빈 칸만)"
+      ],
+      "audit": true,
+      "suspect": "클라이언트 값이 0 또는 1 이고 원본이 5 이상이면 note=suspect_client_value (값은 클라이언트를 쓴다)"
+    },
+    {
+      "id": "item_required_level_client_wins",
+      "table": "items",
+      "field": "required_level",
+      "sources_in_priority_order": [
+        "wago:ItemSparse@71139 (RequiredLevel, 0 = 요구 없음)",
+        "QuestieDB requiredLevel (base + delta/traces/fixes 계층)",
+        "wowsims/forever (reqLvl)"
+      ],
+      "rule": "client_wins",
+      "reason": "item_level_client_wins 와 같다.",
+      "decided_by": "user",
+      "date": "2026-12-03",
+      "impl": [
+        "tools/wowf_db/wago_transform.py write (items_attrs 갱신)",
+        "tools/wowf_db/overrides.py record_client_wins",
+        "tools/wowf_db/wowsims.py apply (빈 칸만)"
+      ],
+      "audit": true,
+      "suspect": "클라이언트 값이 0 또는 1 이고 원본이 5 이상이면 note=suspect_client_value (값은 클라이언트를 쓴다)"
+    },
+    {
+      "id": "item_class_client_wins",
+      "table": "items",
+      "field": "class_id, subclass_id",
+      "sources_in_priority_order": [
+        "wago:Item@71139 (ClassID, SubclassID)",
+        "QuestieDB class, subClass (base + delta/traces/fixes 계층)"
+      ],
+      "rule": "client_wins",
+      "reason": "포에버 클라이언트 Item 표의 분류가 기준이다(탈것 15/5 조회 등). QuestieDB 에 없거나 다른 분류는 클라이언트 값으로 둔다.",
+      "decided_by": "user",
+      "date": "2026-12-03",
+      "impl": [
+        "tools/wowf_db/wago_transform.py write (items_class 갱신)",
+        "tools/wowf_db/overrides.py record_client_wins"
+      ],
+      "audit": true
+    },
+    {
+      "id": "item_quality_fill",
+      "table": "items",
+      "field": "quality",
+      "sources_in_priority_order": [
+        "wago:ItemSparse@71139 (OverallQualityID)",
+        "wowsims/forever (quality)"
+      ],
+      "rule": "fill_only",
+      "reason": "QuestieDB 에는 품질이 없다. 클라이언트 값을 먼저 쓰고 없는 칸만 wowsims 로 채운다.",
+      "decided_by": "user",
+      "date": "2026-12-03",
+      "impl": [
+        "tools/wowf_db/wago_transform.py write (coalesce)",
+        "tools/wowf_db/wowsims.py apply (coalesce)"
+      ],
+      "audit": false,
+      "audit_reason": "값이 있는 칸을 덮어쓰지 않는다(coalesce). 겹치는 5,903개에서 두 원천 값이 모두 같다(meta.wowsims_report.agree)."
+    },
+    {
+      "id": "item_name_ko_l10n_override",
+      "table": "items",
+      "field": "name_ko",
+      "sources_in_priority_order": [
+        "QuestieDB l10n/Forever/lookupOverrides.lua koKR",
+        "QuestieDB l10n/Forever/lookupItems/koKR.lua",
+        "wago:ItemSparse@71139 koKR (Display_lang, 번역이 있을 때)"
+      ],
+      "rule": "override_file_then_fill",
+      "reason": "QuestieDB 가 이름 정정 파일을 따로 둔다. wago 이름은 빈 칸만 채운다.",
+      "decided_by": "기존 구현(QuestieDB 규칙)",
+      "date": "2026-12-03",
+      "impl": [
+        "tools/wowf_db/build.py transform (parse_overrides)",
+        "tools/wowf_db/wago_transform.py write (name_ko=coalesce)"
+      ],
+      "audit": true,
+      "audit_via": "delta_overrides(layer='l10n_override') → value_overrides"
+    },
+    {
+      "id": "quest_name_ko_client_title",
+      "table": "quests",
+      "field": "name_ko",
+      "sources_in_priority_order": [
+        "클라이언트 API 수집 제목(data/db/collected/quest_titles_ko.json)",
+        "QuestieDB l10n/Forever/lookupQuests/koKR.lua"
+      ],
+      "rule": "client_wins",
+      "reason": "게임 클라이언트가 보여 준 한국어 제목이 기준이다.",
+      "decided_by": "user",
+      "date": "2026-12-03",
+      "impl": [
+        "tools/wowf_db/delta.py apply_titles"
+      ],
+      "audit": true,
+      "audit_via": "delta_overrides(layer='client') → value_overrides"
+    },
+    {
+      "id": "questie_delta_layers",
+      "table": "quests, npcs, objects, items",
+      "field": "QuestieDB 원 필드(itemLevel, spawns, requiredRaces 등)",
+      "sources_in_priority_order": [
+        "fixes(forever*Fixes.lua)",
+        "traces(traces/*.lua)",
+        "delta(generated/foreverBase*.lua)",
+        "QuestieDB data/Forever/forever*DB.lua"
+      ],
+      "rule": "layer_order",
+      "reason": "QuestieDB 포에버 보정 계층을 정해진 순서로 적용한다(뒤 계층이 앞 값을 바꾼다).",
+      "decided_by": "기존 구현(사용자 결정 2026-12-03, docs/14 16절)",
+      "date": "2026-12-03",
+      "impl": [
+        "tools/wowf_db/delta.py apply_layers"
+      ],
+      "audit": true,
+      "audit_via": "delta_overrides(layer in delta/traces/fixes) → value_overrides. 값은 QuestieDB 원 필드의 JSON 요약(300자)"
+    },
+    {
+      "id": "item_inventory_type_fill",
+      "table": "items",
+      "field": "inventory_type",
+      "sources_in_priority_order": [
+        "wago:ItemSparse@71139 (InventoryType)",
+        "wago:Item@71139 (InventoryType)"
+      ],
+      "rule": "fill_only",
+      "reason": "두 표 모두 클라이언트 값이다. ItemSparse 에 없는 아이템만 Item 표로 채운다.",
+      "decided_by": "기존 구현",
+      "date": "2026-12-03",
+      "impl": [
+        "tools/wowf_db/wago_transform.py write (inventory_type=coalesce)"
+      ],
+      "audit": false,
+      "audit_reason": "빈 칸만 채운다."
+    },
+    {
+      "id": "dungeon_level_range_source",
+      "table": "dungeons",
+      "field": "level_min, level_max",
+      "sources_in_priority_order": [
+        "OpenMap 입구(dungeon_id 로 묶인 날개별)",
+        "OpenMap 입구(같은 지도, 다른 행에 묶이지 않은 것)",
+        "OpenMap zone_levels(지역 찾기 행)"
+      ],
+      "rule": "source_selection",
+      "reason": "클라이언트 표(LFGDungeons, ContentTuning)에 레벨 범위가 없다. 클라이언트 값(content_tuning_level, entry_level)은 별도 열로 나란히 둔다.",
+      "decided_by": "기존 구현",
+      "date": "2026-12-03",
+      "impl": [
+        "tools/wowf_db/openmap.py link_dungeon_levels",
+        "tools/wowf_ask/local_mcp.py local_dungeon (Leatrix 값은 level_range.sources 로 나란히)"
+      ],
+      "audit": false,
+      "audit_reason": "원래 NULL 인 칸만 채우고, 다른 출처(Leatrix) 값은 덮어쓰지 않고 응답에 나란히 낸다."
+    },
+    {
+      "id": "zone_level_range_side_by_side",
+      "table": "zone_levels",
+      "field": "level_min, level_max",
+      "sources_in_priority_order": [
+        "OpenMap Levels.lua",
+        "Leatrix Maps 추출"
+      ],
+      "rule": "side_by_side",
+      "reason": "출처별 행(PK ui_map_id, source)을 따로 둔다. local_place 는 OpenMap 행을 먼저 보여 주고 나머지를 sources 로 붙인다.",
+      "decided_by": "기존 구현",
+      "date": "2026-12-03",
+      "impl": [
+        "tools/wowf_db/openmap.py apply",
+        "tools/wowf_db/leatrix.py apply",
+        "tools/wowf_ask/local_mcp.py _level_range (zone_levels ORDER BY openmap 먼저)"
+      ],
+      "audit": false,
+      "audit_reason": "덮어쓰기가 없다(두 값을 모두 저장)."
+    },
+    {
+      "id": "area_uimap_override",
+      "table": "locations",
+      "field": "ui_map_id (지역 → 지도 변환)",
+      "sources_in_priority_order": [
+        "QuestieDB areaIdToUiMapIdOverride",
+        "QuestieDB areaIdToUiMapId"
+      ],
+      "rule": "override_file_then_fill",
+      "reason": "QuestieDB 의 지도 변환 정정 표가 본 표보다 우선한다.",
+      "decided_by": "기존 구현(QuestieDB 규칙)",
+      "date": "2026-12-03",
+      "impl": [
+        "tools/wowf_db/build.py parse_zone_map"
+      ],
+      "audit": false,
+      "audit_reason": "변환 표(입력)의 정정이며 DB 에 저장된 값을 덮어쓰는 것이 아니다. 정정 표 자체가 원본 파일에 있다."
+    },
+    {
+      "id": "dungeon_map_id_resolution",
+      "table": "dungeons",
+      "field": "map_id",
+      "sources_in_priority_order": [
+        "LFGDungeons.MapID",
+        "Map 영문 이름 정확 일치",
+        "MapDifficulty.ContentTuningID 유일 지도",
+        "정규화 이름",
+        "단어 경계 접두(유일)"
+      ],
+      "rule": "source_selection",
+      "reason": "이 빌드의 LFGDungeons.MapID 가 모두 0 이라 클라이언트 표 사이의 연결 순서를 정한다.",
+      "decided_by": "기존 구현",
+      "date": "2026-12-03",
+      "impl": [
+        "tools/wowf_db/wago_transform.py dungeon_map_links"
+      ],
+      "audit": false,
+      "audit_reason": "원래 NULL 인 칸만 채운다. 어떤 방법으로 이었는지는 dungeons.map_match 에 남는다."
+    },
+    {
+      "id": "foreverdb_fill_only",
+      "table": "npcs, objects, items, quests, fdb_*",
+      "field": "포에버 전용 행과 fdb_* 보강 표",
+      "sources_in_priority_order": [
+        "우리 원천(클라이언트 > QuestieDB 고정 sha > wowsims)",
+        "forever-db 병합 릴리스"
+      ],
+      "rule": "fill_only",
+      "reason": "forever-db 는 우리 DB 에 없는 행과 없는 표(드롭 확률, 판매 가격, 이동망)만 더한다. 겹치는 값은 cross_checks 로 비교만 한다. 포에버 전용으로 들어온 아이템 행도 클라이언트 표(ItemSparse, Item) 값이 있으면 그 값으로 둔다.",
+      "decided_by": "user",
+      "date": "2026-12-03",
+      "impl": [
+        "tools/wowf_db/foreverdb.py apply",
+        "tools/wowf_db/build.py client_fill_foreverdb"
+      ],
+      "audit": false,
+      "audit_reason": "덮어쓰기가 없다(origin='foreverdb' 행만 지우고 다시 넣음)."
+    },
+    {
+      "id": "ko_fill_foreverdb_delta_only",
+      "table": "npcs, quests",
+      "field": "npcs.name_ko, quests.objectives_ko",
+      "sources_in_priority_order": [
+        "클라이언트 캐시(WDB)·클라이언트 API 수집값(앞으로 생기면)",
+        "QuestieDB l10n koKR(고정 sha)",
+        "forever-db koKR(포에버 델타 전용 id 만)"
+      ],
+      "rule": "fill_only",
+      "reason": "우리 값이 비어 있고 그 id 가 pfQuest·VMaNGOS·cMaNGOS 에 없는(포에버 델타 전용) 경우만 채운다. 클래식 번역이 섞일 수 없다. 채운 행은 ko_source='foreverdb@<버전>'이며, 앞 순위 출처가 값을 주면 그 행만 덮어쓸 수 있다.",
+      "decided_by": "user",
+      "date": "2026-12-03",
+      "impl": [
+        "tools/wowf_db/foreverdb.py fill_korean",
+        "tools/wowf_db/foreverdb.py ko_candidates"
+      ],
+      "audit": false,
+      "audit_reason": "덮어쓰기가 아니라 빈 칸 채움이라 value_overrides 대신 value_fills 에 행마다 남긴다(policy_id 이 규칙)."
+    }
+  ],
+  "cross_checks": [
+    {
+      "id": "item_inventory_type_itemsparse_vs_item",
+      "check": "inventory_type_itemsparse_vs_item",
+      "table": "items",
+      "field": "inventory_type",
+      "stored": "wago:ItemSparse@71139",
+      "other": "wago:Item@71139",
+      "other_class": "first_party",
+      "tolerance": {
+        "kind": "exact"
+      },
+      "severity": "fail",
+      "min_source_rows": 0,
+      "store_other": true,
+      "impl": [
+        "tools/wowf_db/validate.py chk_inventory_type"
+      ],
+      "reason": "같은 빌드의 두 클라이언트 표가 같은 아이템의 착용 부위를 다르게 주면 원천 해석 오류다."
+    },
+    {
+      "id": "item_quality_vs_wowsims",
+      "check": "wowsims_fields",
+      "fields": [
+        "quality"
+      ],
+      "table": "items",
+      "field": "quality",
+      "stored": "items(ItemSparse > wowsims)",
+      "other": "wowsims/forever",
+      "other_class": "derived",
+      "tolerance": {
+        "kind": "exact"
+      },
+      "severity": "warn",
+      "min_source_rows": 1000,
+      "store_other": true,
+      "impl": [
+        "tools/wowf_db/validate.py chk_wowsims_fields"
+      ],
+      "reason": "wowsims 는 포에버 클라이언트에서 생성한 변환본이다(빌드 미확인)."
+    },
+    {
+      "id": "item_levels_vs_wowsims",
+      "check": "wowsims_fields",
+      "fields": [
+        "item_level",
+        "required_level"
+      ],
+      "table": "items",
+      "field": "item_level, required_level",
+      "stored": "items(ItemSparse > QuestieDB > wowsims)",
+      "other": "wowsims/forever",
+      "other_class": "derived",
+      "tolerance": {
+        "kind": "exact"
+      },
+      "severity": "warn",
+      "min_source_rows": 1000,
+      "store_other": true,
+      "impl": [
+        "tools/wowf_db/validate.py chk_wowsims_fields"
+      ],
+      "reason": "클라이언트 값이 없어 QuestieDB 값이 남은 아이템에서 차이가 드러난다."
+    },
+    {
+      "id": "item_stat_types_wowsims_vs_itemsparse",
+      "check": "stat_types_wowsims_vs_itemsparse",
+      "table": "items",
+      "field": "stats(주 능력치 종류)",
+      "stored": "wowsims/forever stats",
+      "other": "wago:ItemSparse StatModifier_bonusStat",
+      "other_class": "first_party",
+      "tolerance": {
+        "kind": "set"
+      },
+      "severity": "warn",
+      "min_source_rows": 1000,
+      "store_other": true,
+      "impl": [
+        "tools/wowf_db/validate.py chk_stat_types"
+      ],
+      "reason": "능력치 수치는 wowsims 에만 있다. 종류 집합만 클라이언트와 대조한다(무작위 접미사 아이템 제외). 수치는 비교할 1차 원천이 없어 warn."
+    },
+    {
+      "id": "godjohnson_item_catalog",
+      "check": "godjohnson_item_catalog",
+      "table": "items",
+      "field": "quality, item_level, required_level, inventory_type, class_id, subclass_id",
+      "stored": "items(정책 우선순위 결과)",
+      "other": "갓존슨 ItemCatalogData315(wago DB2 71037 변환본, 라이선스 분류 A, 설치본 읽기 전용)",
+      "other_class": "derived",
+      "tolerance": {
+        "kind": "exact"
+      },
+      "severity": "warn",
+      "min_source_rows": 10000,
+      "store_other": true,
+      "optional": true,
+      "impl": [
+        "tools/wowf_db/godjohnson.py item_catalog",
+        "tools/wowf_db/validate.py chk_gj_item_catalog"
+      ],
+      "reason": "다른 빌드(71037)의 같은 원천이다. 차이는 빌드 사이 변경이거나 우리 정책 결과다."
+    },
+    {
+      "id": "godjohnson_cooking_trainers",
+      "check": "godjohnson_cooking_trainers",
+      "table": "npcs",
+      "field": "location",
+      "stored": "QuestieDB locations",
+      "other": "갓존슨 CookingDirections205(라이선스 분류 D, 값 저장 안 함)",
+      "other_class": "community",
+      "tolerance": {
+        "kind": "abs",
+        "abs": 2.0
+      },
+      "severity": "warn",
+      "min_source_rows": 5,
+      "store_other": false,
+      "optional": true,
+      "impl": [
+        "tools/wowf_db/godjohnson.py cooking_trainers",
+        "tools/wowf_db/validate.py chk_gj_cooking"
+      ],
+      "reason": "요리 교관 위치 교차 확인. 갓존슨 작성 자료라 비교 결과(행 id)만 남긴다."
+    },
+    {
+      "id": "trainer_level_vs_spell_level",
+      "check": "trainer_level_vs_spell_level",
+      "table": "trainer_spells",
+      "field": "level",
+      "stored": "wago:SpellLevels@71139 (spells.base_level)",
+      "other": "What's Training Camelot(MIT)",
+      "other_class": "derived",
+      "tolerance": {
+        "kind": "exact"
+      },
+      "severity": "warn",
+      "min_source_rows": 1000,
+      "store_other": true,
+      "optional": true,
+      "impl": [
+        "tools/wowf_db/validate.py chk_trainer_level",
+        "tools/wowf_db/whatstraining.py apply"
+      ],
+      "reason": "교관 데이터의 배우는 레벨이 클라이언트 주문 레벨과 같은지 본다(base_level 0 은 비교하지 않음). 비용은 비교할 1차 원천이 없다."
+    },
+    {
+      "other": "forever-db 병합 릴리스(GPL-3.0, 클라이언트 표 + AllTheThings + QuestieDB 포에버 + VMaNGOS/cMaNGOS/pfQuest + 녹화)",
+      "other_class": "derived",
+      "severity": "warn",
+      "min_source_rows": 1000,
+      "store_other": true,
+      "optional": true,
+      "tolerance": {
+        "kind": "exact"
+      },
+      "id": "foreverdb_item_fields",
+      "check": "foreverdb_fields",
+      "entity": "item",
+      "table": "items",
+      "field": "quality, required_level, item_level, class_id, subclass_id, inventory_type",
+      "stored": "items(정책 우선순위 결과)",
+      "impl": [
+        "tools/wowf_db/validate.py chk_fdb_fields"
+      ],
+      "reason": "forever-db 도 클라이언트 값 우선이다. 차이는 QuestieDB 값이 남은 행이나 빌드 차이다."
+    },
+    {
+      "other": "forever-db 병합 릴리스(GPL-3.0, 클라이언트 표 + AllTheThings + QuestieDB 포에버 + VMaNGOS/cMaNGOS/pfQuest + 녹화)",
+      "other_class": "derived",
+      "severity": "warn",
+      "min_source_rows": 1000,
+      "store_other": true,
+      "optional": true,
+      "tolerance": {
+        "kind": "exact"
+      },
+      "id": "foreverdb_npc_fields",
+      "check": "foreverdb_fields",
+      "entity": "npc",
+      "table": "npcs",
+      "field": "level_min, level_max, rank",
+      "stored": "QuestieDB(고정 sha)",
+      "impl": [
+        "tools/wowf_db/validate.py chk_fdb_fields"
+      ],
+      "reason": "forever-db 는 QuestieDB 새 커밋과 MaNGOS 다수결을 섞는다."
+    },
+    {
+      "other": "forever-db 병합 릴리스(GPL-3.0, 클라이언트 표 + AllTheThings + QuestieDB 포에버 + VMaNGOS/cMaNGOS/pfQuest + 녹화)",
+      "other_class": "derived",
+      "severity": "warn",
+      "min_source_rows": 1000,
+      "store_other": true,
+      "optional": true,
+      "tolerance": {
+        "kind": "exact"
+      },
+      "id": "foreverdb_quest_fields",
+      "check": "foreverdb_fields",
+      "entity": "quest",
+      "table": "quests",
+      "field": "level, min_level",
+      "stored": "QuestieDB(고정 sha)",
+      "impl": [
+        "tools/wowf_db/validate.py chk_fdb_fields"
+      ],
+      "reason": "같은 이유."
+    },
+    {
+      "other": "forever-db 병합 릴리스(GPL-3.0, 클라이언트 표 + AllTheThings + QuestieDB 포에버 + VMaNGOS/cMaNGOS/pfQuest + 녹화)",
+      "other_class": "derived",
+      "severity": "warn",
+      "min_source_rows": 1000,
+      "store_other": true,
+      "optional": true,
+      "tolerance": {
+        "kind": "text_norm",
+        "ignore": "spaces"
+      },
+      "id": "foreverdb_npc_name_ko",
+      "check": "foreverdb_name_ko",
+      "entity": "npc",
+      "table": "npcs",
+      "field": "name_ko",
+      "stored": "QuestieDB l10n koKR",
+      "impl": [
+        "tools/wowf_db/validate.py chk_fdb_name_ko"
+      ],
+      "reason": "띄어쓰기 차이는 같다고 본다."
+    },
+    {
+      "other": "forever-db 병합 릴리스(GPL-3.0, 클라이언트 표 + AllTheThings + QuestieDB 포에버 + VMaNGOS/cMaNGOS/pfQuest + 녹화)",
+      "other_class": "derived",
+      "severity": "warn",
+      "min_source_rows": 1000,
+      "store_other": true,
+      "optional": true,
+      "tolerance": {
+        "kind": "text_norm",
+        "ignore": "spaces"
+      },
+      "id": "foreverdb_quest_name_ko",
+      "check": "foreverdb_name_ko",
+      "entity": "quest",
+      "table": "quests",
+      "field": "name_ko",
+      "stored": "클라이언트 제목 > QuestieDB l10n",
+      "impl": [
+        "tools/wowf_db/validate.py chk_fdb_name_ko"
+      ],
+      "reason": "같은 이유."
+    },
+    {
+      "other": "forever-db 병합 릴리스(GPL-3.0, 클라이언트 표 + AllTheThings + QuestieDB 포에버 + VMaNGOS/cMaNGOS/pfQuest + 녹화)",
+      "other_class": "derived",
+      "severity": "warn",
+      "min_source_rows": 1000,
+      "store_other": true,
+      "optional": true,
+      "tolerance": {
+        "kind": "set"
+      },
+      "id": "foreverdb_vendor_pairs",
+      "check": "foreverdb_vendors",
+      "table": "items",
+      "field": "vendors",
+      "stored": "QuestieDB items.vendors",
+      "impl": [
+        "tools/wowf_db/validate.py chk_fdb_vendors"
+      ],
+      "reason": "우리 판매 NPC 가 forever-db 판매 목록에 없는 쌍을 센다(반대 방향은 fdb_vendor_items.in_local)."
+    },
+    {
+      "id": "foreverdb_vendor_price",
+      "check": "foreverdb_vendor_price",
+      "table": "items",
+      "field": "buy_price",
+      "stored": "wago:ItemSparse@71139 BuyPrice",
+      "other": "forever-db 관측 판매 가격(vp, vendx)",
+      "other_class": "derived",
+      "tolerance": {
+        "kind": "exact"
+      },
+      "severity": "warn",
+      "min_source_rows": 100,
+      "store_other": true,
+      "optional": true,
+      "impl": [
+        "tools/wowf_db/validate.py chk_fdb_vendor_price"
+      ],
+      "reason": "상점 관측 가격이 클라이언트 기본 구매가와 다르면 평판 할인·상점별 가격·변경 가능성. 저장값은 바꾸지 않는다."
+    }
+  ]
+}

@@ -9,8 +9,9 @@
 답 원문, 심사 인용·사유, 형식 위반 사유, 오류 원문, 세트의 note/basis, 상태의 note·퀘스트 id, 경로는 넣지 않는다.
 
 채택 판정(이력 표의 '판정'): tag 끝의 -dev / -ho / -holdout 을 떼어 같은 이름끼리 한 개선으로 묶는다.
-기준선(eval_score.pick_baseline)에서 출발해, 묶음의 dev 가 직전 채택 dev 보다 3점 이상 오르고 holdout 이
-직전 채택 holdout 보다 떨어지지 않으면 채택, 아니면 보류. holdout 을 아직 재지 않았으면 판정 대기.
+기준선(eval_score.pick_baseline)에서 출발해 직전 채택과 비교한다. 규칙은 eval_score.adopt_decision 하나를 같이 쓴다:
+(A) dev acc +3 이상, holdout acc 유지, dev speed −3 보다 나빠지지 않음, 또는 (B) dev speed +5 이상, dev acc −1 이상,
+holdout acc 와 speed 유지. holdout 을 아직 재지 않았으면 판정 대기. acc 가 없는 옛 이력은 총점(dev, holdout)으로 대신한다.
 세트 해시·채점기 판·심사 모델이 기준선과 다르면 비교 불가, --ids/--category 실행은 부분 실행으로 판정하지 않는다.
 """
 from __future__ import annotations
@@ -43,10 +44,13 @@ COLUMNS = {
     "checks": ["key", "qid", "check_id", "type", "desc"],
     "runs": ["tag", "seq", "group", "utc", "commit", "dirty", "note", "scope", "full_run", "comparable", "n",
              "mean", "dev", "holdout", "answer_usd", "judge_usd", "wall_s", "decision", "decision_reason",
-             "invalid", "n_infra"],
+             "invalid", "n_infra", "acc", "dev_acc", "holdout_acc", "speed", "dev_speed", "holdout_speed",
+             "remote_mean", "avoidable_remote", "avoidable_ratio", "local_only_ratio", "schema_rejects_mean",
+             "cache_hit_mean"],
     "groups": ["key", "tag", "kind", "group", "mean"],
     "scores": ["key", "tag", "qid", "total", "sd", "n", *PARTS, "n_pass", "n_fail", "n_unclear", "failed_run",
-               "pass_ids", "fail_ids", "unclear_ids", "infra_error"],
+               "pass_ids", "fail_ids", "unclear_ids", "infra_error", "acc", "speed", "remote_total", "remote_web",
+               "remote_wowdb", "game_rpc", "local_only", "avoidable_remote", "schema_rejects", "turns", "cache_hit_ratio"],
     "check_results": ["key", "tag", "qid", "check_id", "verdict"],
 }
 
@@ -80,14 +84,17 @@ def decide(history: list, base: dict | None) -> dict:
     groups: dict = {}
     for r in history:
         groups.setdefault(group_of(r["tag"]), []).append(r)
-    adopted_dev, adopted_ho = base.get("dev"), base.get("holdout")
+
+    def merged(rs: list, fallback: dict | None = None) -> dict:
+        """묶음의 각 축 최신 값(없으면 fallback 의 값)."""
+        ax = [SC.axes_of(r) for r in rs]
+        out_ = {}
+        for k in ("dev_acc", "holdout_acc", "dev_speed", "holdout_speed"):
+            v = next((a[k] for a in reversed(ax) if a[k] is not None), None)
+            out_[k] = v if v is not None or fallback is None else fallback.get(k)
+        return out_
     base_group = group_of(base["tag"])
-    # 기준선 묶음(예: base-01-dev 와 base-01-ho)의 holdout 도 기준으로 쓴다
-    for r in groups.get(base_group, []):
-        if adopted_ho is None and r.get("holdout") is not None:
-            adopted_ho = r["holdout"]
-        if adopted_dev is None and r.get("dev") is not None:
-            adopted_dev = r["dev"]
+    ref = merged(groups.get(base_group, [base]))   # 기준선 묶음(예: base-01-dev 와 base-01-ho)을 합친 값
     for name, rs in groups.items():
         if name == base_group:
             for r in rs:
@@ -103,19 +110,10 @@ def decide(history: list, base: dict | None) -> dict:
             for r in rs:
                 out[r["tag"]] = ("비교 불가", "세트·채점기·심사 모델이 기준선과 다름")
             continue
-        dev = next((r["dev"] for r in reversed(rs) if r.get("dev") is not None), None)
-        ho = next((r["holdout"] for r in reversed(rs) if r.get("holdout") is not None), None)
-        if dev is None:
-            d = ("판정 대기", "dev 미측정")
-        elif adopted_dev is not None and dev - adopted_dev < ADOPT_DEV_GAIN:
-            d = ("보류", f"dev 상승 {dev - adopted_dev:+.1f}점(3점 미만)")
-        elif ho is None:
-            d = ("판정 대기", "holdout 미측정")
-        elif adopted_ho is not None and ho < adopted_ho:
-            d = ("보류", f"holdout 하락 {ho - adopted_ho:+.1f}점")
-        else:
-            d = ("채택", "dev +3점 이상, holdout 유지")
-            adopted_dev, adopted_ho = dev, ho
+        cur = merged(rs)
+        d = SC.adopt_decision(cur, ref)
+        if d[0] == "채택":
+            ref = merged(rs, ref)
         for r in rs:
             out[r["tag"]] = d
     return out
@@ -150,13 +148,19 @@ def score_tables(tag: str, sd: dict) -> tuple[list, list]:
                        "failed_run": bool(q.get("errors")),
                        "pass_ids": ",".join(i for i, v in vs if v == "pass"),
                        "fail_ids": ",".join(i for i, v in vs if v == "fail"),
-                       "unclear_ids": ",".join(i for i, v in vs if v == "unclear"), "infra_error": False})
+                       "unclear_ids": ",".join(i for i, v in vs if v == "unclear"), "infra_error": False,
+                       "acc": _r(q.get("acc")), "speed": _r(q.get("speed")),
+                       **{k: _r(q.get(k), 2) for k in ("remote_total", "remote_web", "remote_wowdb", "game_rpc",
+                                                       "schema_rejects", "turns", "cache_hit_ratio")},
+                       "local_only": q.get("local_only"), "avoidable_remote": q.get("avoidable_remote")})
         for cid, v in vs:
             verdicts.append({"key": f"{tag}|{qid}|{cid}", "tag": tag, "qid": qid, "check_id": cid, "verdict": v})
     for qid in sd.get("infra") or []:   # 재시도 뒤에도 인프라 오류라 평균에서 뺀 문항(점수 없음)
         scores.append({"key": f"{tag}|{qid}", "tag": tag, "qid": str(qid), "total": None, "sd": None, "n": 0,
                        **{p: None for p in PARTS}, "n_pass": 0, "n_fail": 0, "n_unclear": 0, "failed_run": True,
-                       "pass_ids": "", "fail_ids": "", "unclear_ids": "", "infra_error": True})
+                       "pass_ids": "", "fail_ids": "", "unclear_ids": "", "infra_error": True,
+                       **{k: None for k in ("acc", "speed", "remote_total", "remote_web", "remote_wowdb", "game_rpc",
+                                            "local_only", "avoidable_remote", "schema_rejects", "turns", "cache_hit_ratio")}})
     return scores, verdicts
 
 
@@ -176,7 +180,11 @@ def build(st: dict, root: Path) -> dict:
                      "judge_usd": _r(r.get("judge_usd"), 4),
                      "wall_s": None if r.get("wall_s") is None else int(round(float(r["wall_s"]))),
                      "decision": dec[0], "decision_reason": dec[1],
-                     "invalid": bool(r.get("invalid")), "n_infra": int(r.get("n_infra") or 0)})
+                     "invalid": bool(r.get("invalid")), "n_infra": int(r.get("n_infra") or 0),
+                     **{k: _r(r.get(k), 3 if k.endswith("ratio") or k.endswith("_mean") else 1)
+                        for k in ("acc", "dev_acc", "holdout_acc", "speed", "dev_speed", "holdout_speed", "remote_mean",
+                                  "avoidable_ratio", "local_only_ratio", "schema_rejects_mean", "cache_hit_mean")},
+                     "avoidable_remote": r.get("avoidable_remote")})
         for kind, field in (("category", "by_category"), ("difficulty", "by_difficulty")):
             for k, v in (r.get(field) or {}).items():
                 groups.append({"key": f"{tag}|{kind}|{k}", "tag": tag, "kind": kind, "group": str(k), "mean": _r(v)})

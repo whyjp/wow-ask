@@ -45,6 +45,20 @@ WAGO_TABLES: list[tuple[str, tuple[str, ...]]] = [
     ("SkillLineXTraitTree", ("enUS",)),
     ("SpellReagents", ("enUS",)),
     ("SpellEffect", ("enUS",)),
+    # 주문 수치와 설명 변수 풀이(spell_data.py)
+    ("SpellDuration", ("enUS",)),
+    ("SpellRange", ("enUS",)),
+    ("SpellRadius", ("enUS",)),
+    ("SpellCastTimes", ("enUS",)),
+    ("SpellCooldowns", ("enUS",)),
+    ("SpellPower", ("enUS",)),
+    ("SpellAuraOptions", ("enUS",)),
+    ("SpellTargetRestrictions", ("enUS",)),
+    ("SpellCategories", ("enUS",)),
+    ("SpellCategory", ("enUS",)),
+    ("SpellDescriptionVariables", ("enUS",)),
+    ("SpellXDescriptionVariables", ("enUS",)),
+    ("SpellProcsPerMinute", ("enUS",)),
     ("ItemEffect", ("enUS",)),
     ("ItemXItemEffect", ("enUS",)),
     ("SpellItemEnchantment", ("koKR", "enUS")),
@@ -62,6 +76,9 @@ WAGO_TABLES: list[tuple[str, tuple[str, ...]]] = [
     ("UiMapAssignment", ("enUS",)),                 # OpenMap 던전 입구 대륙 야드 → 존 지도 좌표
     ("ItemSparse", ("koKR", "enUS")),
     ("Item", ("enUS",)),
+    ("ContentTuning", ("enUS",)),                   # 던전 조율 레벨(LFGDungeons/MapDifficulty.ContentTuningID)
+    ("MapDifficulty", ("enUS",)),                   # 인스턴스 지도 ↔ ContentTuningID, 입장 레벨 문구
+    ("ItemExtendedCost", ("enUS",)),                # 명예·평판·화폐 비용 표(어느 상품에 붙는지는 서버 상점 표)
 ]
 
 

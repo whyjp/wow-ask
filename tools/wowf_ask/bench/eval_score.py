@@ -32,6 +32,7 @@ for _p in (str(ASK), str(BENCH)):
         sys.path.insert(0, _p)
 
 import eval_common as C  # noqa: E402
+import eval_speed as SP  # noqa: E402
 
 W_CHECKS, W_GROUND, W_FORMAT, W_LAT, W_COST = 60, 15, 10, 10, 5
 LATENCY_BANDS = ((20_000, 1.0), (30_000, 0.8), (45_000, 0.6), (60_000, 0.4), (90_000, 0.2))   # ms 이하 → 점수
@@ -333,7 +334,10 @@ def score_row(item: dict, row: dict, *, judge_fn, model: str, cache: JudgeCache 
         out.update(skipped=True, error=row.get("error"))
         return out
     if not row.get("ok"):
-        out.update(total=0.0, error=row.get("error"), parts={"C": 0, "G": None, "F": 0, "L": 0, "K": 0}, checks=[])
+        pm = SP.process_metrics(row, item, None)
+        out.update(total=0.0, acc=0.0, speed=0.0, error=row.get("error"),
+                   parts={"C": 0, "G": None, "F": 0, "L": 0, "K": 0}, speed_parts={"T": 0, "F": 0, "R": 0, "Y": 0},
+                   checks=[], **pm)
         return out
     calls = row.get("calls") or []
     lines = row.get("lines") or []
@@ -400,11 +404,20 @@ def score_row(item: dict, row: dict, *, judge_fn, model: str, cache: JudgeCache 
     fr = format_rules(row, (row.get("state") or {}).get("zone"))
     f_rate = sum(1 for r in fr if r["pass"]) / len(fr)
     lat = band(row.get("ms"), LATENCY_BANDS)
-    cost = band(row.get("cost_usd"), COST_BANDS) if row.get("cost_usd") is not None else 0.0
-    num = W_CHECKS * c_rate + W_FORMAT * f_rate + W_LAT * lat * c_rate + W_COST * cost * c_rate
-    den = 100 - (W_GROUND if g is None else 0)
+    # 비용을 모르는 실행(거부된 시도로 확정해 result 이벤트가 없고 가격표에도 없는 모델)은 비용 항목을 0점이 아니라 빼고 채점한다
+    cost_unknown = bool(row.get("cost_unknown")) and row.get("cost_usd") is None
+    cost = band(row.get("cost_usd"), COST_BANDS) if row.get("cost_usd") is not None else (None if cost_unknown else 0.0)
+    num = W_CHECKS * c_rate + W_FORMAT * f_rate + W_LAT * lat * c_rate + W_COST * (cost or 0.0) * c_rate
+    den = 100 - (W_GROUND if g is None else 0) - (W_COST if cost is None else 0)
     if g is not None:
         num += W_GROUND * g
+    # 정합성 축(acc): 검증·근거·형식만. 속도 축(speed)은 eval_speed 가 따로 낸다
+    acc_num = W_CHECKS * c_rate + W_FORMAT * f_rate + (W_GROUND * g if g is not None else 0)
+    acc = 100 * acc_num / (W_CHECKS + W_FORMAT + (W_GROUND if g is not None else 0))
+    needs_r = next((r for r in results if r["id"] == "needs_tools"), None)
+    pm = SP.process_metrics(row, item, needs_r["pass"] if needs_r else None)
+    speed, sparts = SP.speed_score(row, pm, c_rate)
+    out.update(acc=round(acc, 2), speed=speed, speed_parts=sparts, **pm)
     out.update(total=round(100 * num / den, 2), parts={"C": round(c_rate, 3), "G": g, "F": round(f_rate, 3),
                                                        "L": lat, "K": cost},
                checks=results, format=fr, judge_cost_usd=round(judge_cost, 5), judge_error=judge_err,
@@ -427,7 +440,17 @@ def per_question(scored: list) -> dict:
                     "n": len(rs), "mean": round(statistics.fmean(tots), 2),
                     "sd": round(statistics.pstdev(tots), 2) if len(tots) > 1 else None,
                     "C": round(statistics.fmean(r["parts"]["C"] for r in rs), 3),
-                    "errors": sum(1 for r in rs if r.get("error"))}
+                    "errors": sum(1 for r in rs if r.get("error")),
+                    "acc": _mean([r.get("acc") for r in rs]), "speed": _mean([r.get("speed") for r in rs]),
+                    "remote_total": _mean([r.get("remote_total") for r in rs]),
+                    "remote_web": _mean([r.get("remote_web") for r in rs]),
+                    "remote_wowdb": _mean([r.get("remote_wowdb") for r in rs]),
+                    "game_rpc": _mean([r.get("game_rpc") for r in rs]),
+                    "schema_rejects": _mean([r.get("schema_rejects") for r in rs]), "turns": _mean([r.get("turns") for r in rs]),
+                    "cache_hit_ratio": _mean([r.get("cache_hit_ratio") for r in rs]),
+                    "local_only": all(r.get("local_only") for r in rs),
+                    "avoidable_remote": any(r.get("avoidable_remote") for r in rs),
+                    "remote_calls": max((r.get("remote_calls") or [] for r in rs), key=len)}
     return out
 
 
@@ -440,18 +463,80 @@ def cat_key(c: str) -> str:
     return str(c or "other").split(":")[0]
 
 
+TOP_REMOTE = 10
+
+
 def aggregate(pq: dict) -> dict:
     vals = list(pq.values())
-    groups = lambda key: {k: _mean([v["mean"] for v in vals if key(v) == k]) for k in sorted({key(v) for v in vals}, key=str)}  # noqa: E731
+
+    def groups(key, f="mean"):
+        return {k: _mean([v.get(f) for v in vals if key(v) == k]) for k in sorted({key(v) for v in vals}, key=str)}
+
+    def split_mean(f, sp=None):
+        return _mean([v.get(f) for v in vals if sp is None or v["split"] == sp])
     sds = [v["sd"] for v in vals if v.get("sd") is not None]
-    return {"n": len(vals), "mean": _mean([v["mean"] for v in vals]),
-            "dev": _mean([v["mean"] for v in vals if v["split"] == "dev"]),
-            "holdout": _mean([v["mean"] for v in vals if v["split"] == "holdout"]),
-            "by_category": groups(lambda v: cat_key(v["category"])), "by_difficulty": groups(lambda v: v["difficulty"]),
-            "repeat_sd_mean": _mean(sds)}
+    cat = lambda v: cat_key(v["category"])  # noqa: E731
+    diff = lambda v: v["difficulty"]  # noqa: E731
+    n = len(vals)
+    avoid = [v for v in vals if v.get("avoidable_remote")]
+    top = sorted((v for v in vals if (v.get("remote_total") or 0) > 0), key=lambda v: (-(v.get("remote_total") or 0), v["key"]))
+    return {"n": n, "mean": split_mean("mean"), "dev": split_mean("mean", "dev"), "holdout": split_mean("mean", "holdout"),
+            "by_category": groups(cat), "by_difficulty": groups(diff), "repeat_sd_mean": _mean(sds),
+            "acc": split_mean("acc"), "dev_acc": split_mean("acc", "dev"), "holdout_acc": split_mean("acc", "holdout"),
+            "speed": split_mean("speed"), "dev_speed": split_mean("speed", "dev"),
+            "holdout_speed": split_mean("speed", "holdout"),
+            "by_category_acc": groups(cat, "acc"), "by_category_speed": groups(cat, "speed"),
+            "by_difficulty_acc": groups(diff, "acc"), "by_difficulty_speed": groups(diff, "speed"),
+            "remote_mean": split_mean("remote_total"), "remote_web_mean": split_mean("remote_web"),
+            "remote_wowdb_mean": split_mean("remote_wowdb"),
+            "local_only_ratio": round(sum(1 for v in vals if v.get("local_only")) / n, 3) if n else None,
+            "avoidable_remote": len(avoid), "avoidable_ratio": round(len(avoid) / n, 3) if n else None,
+            "schema_rejects_mean": split_mean("schema_rejects"), "turns_mean": split_mean("turns"),
+            "cache_hit_mean": split_mean("cache_hit_ratio"),
+            "top_remote": [{"key": v["key"], "id": v["id"], "remote_total": v.get("remote_total"),
+                            "avoidable": bool(v.get("avoidable_remote")), "calls": (v.get("remote_calls") or [])[:8]}
+                           for v in top[:TOP_REMOTE]]}
 
 
 # ---------------------------------------------------------------- 이력
+# 이력 한 줄에 싣는 두 축과 절차 지표(옛 줄에는 없다: 읽는 쪽은 None 으로 본다)
+AXIS_FIELDS = ("acc", "dev_acc", "holdout_acc", "speed", "dev_speed", "holdout_speed", "by_category_acc",
+               "by_category_speed", "by_difficulty_acc", "by_difficulty_speed", "remote_mean", "remote_web_mean",
+               "remote_wowdb_mean", "local_only_ratio", "avoidable_remote", "avoidable_ratio", "schema_rejects_mean",
+               "turns_mean", "cache_hit_mean")
+ADOPT_ACC_GAIN, ADOPT_SPEED_GAIN, SPEED_TOL, ACC_TOL = 3.0, 5.0, -3.0, -1.0
+
+
+def axes_of(r: dict) -> dict:
+    """이력 줄(또는 묶음)에서 dev/holdout 의 acc, speed. acc 가 없는 옛 줄은 총점(dev, holdout)으로 대신한다."""
+    def pick(sp):
+        a = r.get(f"{sp}_acc")
+        return a if a is not None else r.get(sp)
+    return {"dev_acc": pick("dev"), "holdout_acc": pick("holdout"), "dev_speed": r.get("dev_speed"),
+            "holdout_speed": r.get("holdout_speed")}
+
+
+def adopt_decision(cur: dict, ref: dict) -> tuple[str, str]:
+    """채택 규칙(README 힐클라임 규약). cur, ref = axes_of 형식. 반환 (판정, 사유).
+    (A) dev acc +3 이상, holdout acc 유지, dev speed −3 보다 나빠지지 않음
+    (B) dev speed +5 이상, dev acc −1 이상, holdout acc 와 speed 유지"""
+    da = None if cur["dev_acc"] is None or ref["dev_acc"] is None else cur["dev_acc"] - ref["dev_acc"]
+    ds = None if cur["dev_speed"] is None or ref["dev_speed"] is None else cur["dev_speed"] - ref["dev_speed"]
+    if cur["dev_acc"] is None:
+        return "판정 대기", "dev 미측정"
+    a_ok = da is not None and da >= ADOPT_ACC_GAIN and (ds is None or ds >= SPEED_TOL)
+    b_ok = ds is not None and ds >= ADOPT_SPEED_GAIN and (da is None or da >= ACC_TOL)
+    if not (a_ok or b_ok):
+        bits = [f"dev acc {da:+.1f}" if da is not None else "", f"dev speed {ds:+.1f}" if ds is not None else ""]
+        return "보류", ", ".join(b for b in bits if b) + " (acc +3 또는 speed +5 미달, 또는 다른 축 하락)"
+    if cur["holdout_acc"] is None:
+        return "판정 대기", "holdout 미측정"
+    if ref["holdout_acc"] is not None and cur["holdout_acc"] < ref["holdout_acc"]:
+        return "보류", f"holdout acc 하락 {cur['holdout_acc'] - ref['holdout_acc']:+.1f}"
+    if not a_ok and ref.get("holdout_speed") is not None and cur.get("holdout_speed") is not None \
+            and cur["holdout_speed"] < ref["holdout_speed"]:
+        return "보류", f"holdout speed 하락 {cur['holdout_speed'] - ref['holdout_speed']:+.1f}"
+    return "채택", ("acc" if a_ok else "speed") + " 개선, holdout 유지"
 def history_row(results_meta: dict, agg: dict, judge_model: str, judge_cost: float, set_hash: str) -> dict:
     g = results_meta.get("git") or {}
     return {"tag": results_meta.get("tag"), "utc": results_meta.get("started_utc"), "commit": g.get("commit"),
@@ -464,7 +549,8 @@ def history_row(results_meta: dict, agg: dict, judge_model: str, judge_cost: flo
             "repeat_sd_mean": agg["repeat_sd_mean"], "answer_usd": results_meta.get("spent_usd"),
             "judge_usd": round(judge_cost, 4), "wall_s": results_meta.get("wall_s"),
             "n_err": results_meta.get("n_err"), "n_skipped": results_meta.get("n_skipped"),
-            "n_infra": agg.get("n_infra", 0), "invalid": bool(agg.get("invalid"))}
+            "n_infra": agg.get("n_infra", 0), "invalid": bool(agg.get("invalid")),
+            **{k: agg.get(k) for k in AXIS_FIELDS}}
 
 
 def read_history(root: Path) -> list:
@@ -534,11 +620,23 @@ def history_md(rows: list) -> str:
                    f"| {note} | {'' if is_full_run(r) else (r.get('ids') or r.get('category') or r.get('split'))} | {r.get('n')} | {f(r.get('mean'))} | {f(r.get('dev'))} | {f(r.get('holdout'))} | "
                    f"{'' if dd is None else f'{dd:+.1f}'} | {'' if dh is None else f'{dh:+.1f}'} | {f(r.get('repeat_sd_mean'))} | "
                    f"{f(r.get('answer_usd'))} | {f(r.get('judge_usd'))} | {f(r.get('wall_s'))} | {comp} |")
+    out += ["", "## 정합성(acc)과 속도(speed)", "",
+            "총점으로만 비교하지 않는다. acc = 검증·근거·형식, speed = 시간·첫 작성·원격 호출·재시도(README). 옛 실행은 빈칸.", "",
+            "| tag | acc | dev acc | holdout acc | speed | dev speed | holdout speed | 원격 호출 평균 | 피할 수 있던 원격 | 로컬만 | 스키마 재작성 | 캐시 적중 |",
+            "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    for r in rows:
+        av = "" if r.get("avoidable_remote") is None else f"{r['avoidable_remote']} ({f((r.get('avoidable_ratio') or 0) * 100)}%)"
+        lo = "" if r.get("local_only_ratio") is None else f"{f(r['local_only_ratio'] * 100)}%"
+        ch = "" if r.get("cache_hit_mean") is None else f"{r['cache_hit_mean']:.2f}"
+        out.append(f"| {r.get('tag')} | {f(r.get('acc'))} | {f(r.get('dev_acc'))} | {f(r.get('holdout_acc'))} | {f(r.get('speed'))} "
+                   f"| {f(r.get('dev_speed'))} | {f(r.get('holdout_speed'))} | {f(r.get('remote_mean'))} | {av} | {lo} "
+                   f"| {f(r.get('schema_rejects_mean'))} | {ch} |")
     if cats:
-        out += ["", "## 범주별 평균", "", "| tag | " + " | ".join(cats) + " |", "|---|" + "---|" * len(cats)]
+        out += ["", "## 범주별 평균(총점 / acc / speed)", "", "| tag | " + " | ".join(cats) + " |", "|---|" + "---|" * len(cats)]
         for r in rows:
-            bc = r.get("by_category") or {}
-            out.append(f"| {r.get('tag')} | " + " | ".join(f(bc.get(c)) for c in cats) + " |")
+            bc, ba, bs = r.get("by_category") or {}, r.get("by_category_acc") or {}, r.get("by_category_speed") or {}
+            cell = lambda c: f(bc.get(c)) + (f" / {f(ba.get(c))} / {f(bs.get(c))}" if c in ba else "")  # noqa: E731
+            out.append(f"| {r.get('tag')} | " + " | ".join(cell(c) for c in cats) + " |")
     out += ["", "`*` 커밋 뒤 작업 트리에 바뀐 파일이 있었다. 커밋에 없는 변경이 점수에 섞였을 수 있다.", ""]
     return "\n".join(out)
 
@@ -568,6 +666,28 @@ def score_results(doc: dict, *, judge_fn, judge_model: str, cache: JudgeCache | 
               infra_ratio=round(len(infra) / total, 3) if total else 0.0,
               invalid=bool(total) and len(infra) / total > C.INFRA_INVALID_RATIO)
     return {"rows": scored, "questions": pq, "infra": infra, "agg": ag, "judge_usd": round(spent[0], 5)}
+
+
+def summary_table(ag: dict) -> str:
+    """요약 한 표: 두 축(acc, speed)과 절차 지표. 원격 호출 상위 문항(개선 대상)도 함께."""
+    def f(v, pct=False):
+        return "-" if v is None else (f"{v * 100:.0f}%" if pct else f"{v:.2f}" if isinstance(v, float) else str(v))
+    rows = [("", "전체", "dev", "holdout"),
+            ("acc", f(ag.get("acc")), f(ag.get("dev_acc")), f(ag.get("holdout_acc"))),
+            ("speed", f(ag.get("speed")), f(ag.get("dev_speed")), f(ag.get("holdout_speed")))]
+    w = [max(len(str(r[i])) for r in rows) for i in range(4)]
+    lines = ["  ".join(str(c).ljust(w[i]) for i, c in enumerate(r)) for r in rows]
+    lines.append(f"원격 호출 평균 {f(ag.get('remote_mean'))} (웹 {f(ag.get('remote_web_mean'))}, wowdb {f(ag.get('remote_wowdb_mean'))}) · "
+                 f"피할 수 있던 원격 {ag.get('avoidable_remote')}문항 ({f(ag.get('avoidable_ratio'), True)}) · "
+                 f"로컬만 {f(ag.get('local_only_ratio'), True)} · 스키마 재작성 평균 {f(ag.get('schema_rejects_mean'))} · "
+                 f"턴 평균 {f(ag.get('turns_mean'))} · 캐시 적중 {f(ag.get('cache_hit_mean'))}")
+    top = ag.get("top_remote") or []
+    if top:
+        lines.append("원격 호출 상위(개선 대상, *는 expected_gap none/data):")
+        for t in top:
+            calls = "; ".join(f"{c['name']}({c['input']})" if c.get("input") else c["name"] for c in t["calls"][:4])
+            lines.append(f"  {t['id']}{'*' if t['avoidable'] else ''} {t['remote_total']:g}회: {calls}")
+    return "\n".join(lines)
 
 
 def infra_banner(ag: dict) -> str:
@@ -633,6 +753,7 @@ def main(argv=None, judge_fn=None, lex=None) -> int:
             print(f"{bar}\n{infra_banner(ag)}\n{bar}")
         print(f"[{a.tag}] 전체 {ag['mean']} dev {ag['dev']} holdout {ag['holdout']} (n={ag['n']}, 심사 ${sc['judge_usd']})")
         print("범주: " + ", ".join(f"{k} {v}" for k, v in ag["by_category"].items()))
+        print(summary_table(ag))
         if a.consistency:
             cs = out["consistency"]
             print(f"재심사 일치 {cs['agree']}/{cs['n_verdicts']} ({cs['agree_rate']}), 총점 차 평균 {cs['total_abs_diff_mean']} "

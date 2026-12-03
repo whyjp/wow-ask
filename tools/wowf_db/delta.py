@@ -49,7 +49,7 @@ KEY_TABLE = {"quest": "questKeys", "npc": "npcKeys", "object": "objectKeys", "it
 USED = {
     "quest": ("name", "startedBy", "finishedBy", "requiredLevel", "questLevel", "requiredRaces", "requiredClasses",
               "objectivesText", "triggerEnd", "sourceItemId", "preQuestGroup", "preQuestSingle", "nextQuestInChain",
-              "zoneOrSort", "requiredMaxLevel"),
+              "zoneOrSort", "requiredMaxLevel", "specialFlags"),
     "npc": ("name", "subName", "minLevel", "maxLevel", "zoneID", "spawns", "rank", "friendlyToFaction", "npcFlags",
             "questStarts", "questEnds"),
     "object": ("name", "zoneID", "spawns", "questStarts", "questEnds"),

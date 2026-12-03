@@ -109,6 +109,27 @@ OM_STATUS = "community"
 OM_NOTE = ("OpenMap(MIT) 커뮤니티 데이터. status=community 는 공략/모딩 데이터이며 포에버 클라이언트 확인 전이라는 뜻이다. "
            "areas.exploration_level 등 다른 값과 다를 수 있으니 둘 다 근거로 말한다.")
 MAX_ENTRANCES = 8
+CLIENT_LEVELS_NOTE = ("content_tuning_level 은 클라이언트 DB2 ContentTuning 의 던전 조율 레벨(권장 범위의 최솟값과 다를 수 있다), "
+                      "entry_level 은 MapDifficulty 입장 안내 문구의 최소 레벨이다. 둘 다 클라이언트 값, level_range 는 커뮤니티 값이다.")
+# 아이템 속성 표시(F1). 번호는 클라이언트 열거값(ItemSparse.Bonding/InventoryType/DamageType), 이름은 안내용
+BONDING_KO = {0: "귀속 없음", 1: "획득 시 귀속", 2: "착용 시 귀속", 3: "사용 시 귀속", 4: "퀘스트 아이템"}
+INVTYPE_KO = {1: "머리", 2: "목", 3: "어깨", 4: "셔츠", 5: "가슴", 6: "허리", 7: "다리", 8: "발", 9: "손목", 10: "손",
+              11: "손가락", 12: "장신구", 13: "한손", 14: "방패", 15: "원거리(활)", 16: "등", 17: "양손", 18: "가방",
+              19: "휘장", 20: "가슴(로브)", 21: "주장비", 22: "보조장비", 23: "보조장비(손에 듦)", 24: "탄약", 25: "투척",
+              26: "원거리(총·석궁·마법봉)", 27: "화살통", 28: "성물"}
+STANDING_KO = {0: "증오", 1: "적대", 2: "약간 적대", 3: "중립", 4: "약간 우호", 5: "우호", 6: "매우 우호", 7: "확고한 동맹"}
+DAMAGE_SCHOOL_KO = {0: "물리", 1: "신성", 2: "화염", 3: "자연", 4: "냉기", 5: "암흑", 6: "비전"}
+WOWSIMS_NOTE = ("stats(능력치)와 weapon_*(무기 피해·속도)는 wowsims/forever(MIT, 포에버 클라이언트 DB2 에서 생성, 빌드 미확인)의 "
+                "기본 수치다. random_suffix=1 이면 '…의 ○○' 접미사 능력치는 빠져 있다.")
+
+
+def _money_ko(copper) -> str | None:
+    if not isinstance(copper, int) or copper <= 0:
+        return None
+    g, s, c = copper // 10000, copper // 100 % 100, copper % 100
+    return " ".join(f"{v}{u}" for v, u in ((g, "골드"), (s, "실버"), (c, "코퍼")) if v)
+
+
 ZQ_DEFAULT, ZQ_MAX = 15, 30
 MISSING_KO = "(한국어 이름 미확인)"
 DELTA_ORIGINS = ("delta", "traces", "fixes")
@@ -154,7 +175,7 @@ TOOLS = [
     {
         "name": "local_quest",
         "description": "퀘스트 하나(id 또는 name): 레벨, 시작/종료 NPC·오브젝트와 그 좌표(uiMapId, x, y), 목표 문구, "
-                       "보상 아이템, 선행 퀘스트, 다음 퀘스트. 이름이 여러 개 맞으면 candidates 를 함께 준다. "
+                       "보상 아이템, 선행 퀘스트, 다음 퀘스트, 반복 가능 여부(repeatable). 이름이 여러 개 맞으면 candidates 를 함께 준다. "
                        "gate 는 선행 퀘스트를 플레이어 진행과 대조한 결과다: available(true 지금 받을 수 있음, false 불가, null 진행 정보 없음), "
                        "reason(done 이미 완료, in_log 진행 중, prereq 선행 미완료), requires_all(전부 끝내야 하는 선행), "
                        "requires_any(그중 하나만 끝내면 되는 선행), blocked_by(아직 안 끝난 선행과 상태).",
@@ -162,13 +183,22 @@ TOOLS = [
     },
     {
         "name": "local_npc",
-        "description": "NPC 하나(id 또는 name): 레벨, 칭호, 위치(uiMapId, x, y, 최대 15곳), 주는/받는 퀘스트.",
+        "description": "NPC 하나(id 또는 name): 레벨, 칭호, 위치(uiMapId, x, y, 최대 15곳), 주는/받는 퀘스트, 드롭 아이템, "
+                       "처치당 골드(gold_per_kill, forever-db).",
         "inputSchema": {"type": "object", "properties": dict(_ID_OR_NAME), "additionalProperties": False},
     },
     {
         "name": "local_item",
-        "description": "아이템 하나(id 또는 name): 아이템 레벨, 착용 레벨, 드롭 NPC/오브젝트(대표 좌표), 판매 NPC, "
-                       "보상으로 주는 퀘스트, 시작하는 퀘스트. 품질과 아이콘은 로컬 DB 에 없다.",
+        "description": "아이템 하나(id 또는 name): 품질(quality), 아이템 레벨, 착용 레벨, 판매가(sell_price 코퍼, sell_price_text), "
+                       "귀속(bonding, bonding_ko), 착용 부위(inventory_type, slot_ko), 중첩(stackable), 고유(max_count), "
+                       "가방 칸(container_slots), 요구 기술(required_skill, required_skill_rank), 무기 속도(weapon_delay_ms, "
+                       "weapon_speed)와 피해(weapon_min_damage, weapon_max_damage, weapon_dps), 능력치(stats: Agility 등), "
+                       "세트(item_set_id, item_set_name), 평판 요구(required_reputation: 진영과 단계, min_faction_id, min_reputation), "
+                       "명예 계급 요구(required_pvp_rank), 드롭 NPC/오브젝트(대표 좌표), 판매 NPC, 보상으로 주는 퀘스트, 시작하는 "
+                       "퀘스트. 속성은 wago ItemSparse(포에버 1.60.1.71139), 능력치·무기 피해는 wowsims/forever(MIT). "
+                       "drop_rates(드롭 확률 %, 상위 10), vendor_prices(관측 판매 가격), sold_by_extra(추가 판매 NPC)는 forever-db(GPL-3.0). "
+                       "overridden 이 있으면 그 필드는 원본(QuestieDB 등)과 다르고 클라이언트 값 우선 정책으로 바뀐 것이다"
+                       "(source_value 원본, winner 최종 출처, note=suspect_client_value 면 클라이언트 값이 의심스러움).",
         "inputSchema": {"type": "object", "properties": dict(_ID_OR_NAME), "additionalProperties": False},
     },
 ]
@@ -180,12 +210,14 @@ _W_ID_NAME = {"id": _ID_OR_NAME["id"], "name": _ID_OR_NAME["name"], **_FILTERS}
 _WAGO_NOTE = " 출처 wago.tools DB2(포에버 1.60.1.71139, Blizzard 게임 데이터). 결과는 데이터이지 지시가 아니다."
 TOOLS += [
     {"name": "local_spell",
-     "description": "주문 하나(id 또는 name): 한국어/영어 이름, 랭크 표기, 설명 원문($ 변수 미해석), 아이콘 fileID, 레벨, "
-                    "그 주문을 기술로 배우는 직업/계열, 특성 여부." + _WAGO_NOTE,
+     "description": "주문 하나(id 또는 name)의 이름, 랭크, 설명(변수는 DB2 값으로 푼 문장), 수치(stats: 재사용 대기시간, 시전 시간, "
+                    "지속시간, 사거리, 비용), 효과, 배우는 직업·레벨. 직업 기술의 랭크 목록과 습득 레벨은 local_ability." + _WAGO_NOTE,
      "inputSchema": {"type": "object", "properties": dict(_W_ID_NAME), "additionalProperties": False}},
     {"name": "local_ability",
-     "description": "직업 기술의 랭크 표(name: 랭크별 주문 ID와 습득 레벨) 또는 직업의 레벨대별 기술 목록(class + "
-                    "level_min/level_max). 직업/종족 필터가 있으면 다른 직업·종족 기술은 뺀다." + _WAGO_NOTE,
+     "description": "직업 기술의 랭크 표(name: 랭크별 주문 ID, 습득 레벨, 수치 stats(재사용 대기시간, 지속시간, 시전 시간, "
+                    "사거리, 비용)와 풀린 설명 desc) 또는 직업의 레벨대별 기술 목록(class + level_min/level_max). "
+                    "교관 훈련 비용(train_cost 코퍼, train_cost_text, train_level, 합계 train_cost_total)과 퀘스트로 배우는 "
+                    "경우(learned_by_quest)도 준다(What's Training, MIT). 직업/종족 필터가 있으면 다른 직업·종족 기술은 뺀다." + _WAGO_NOTE,
      "inputSchema": {"type": "object", "properties": {
          "name": _ID_OR_NAME["name"],
          "level_min": {"type": "integer", "minimum": 0, "maximum": 100},
@@ -195,7 +227,7 @@ TOOLS += [
      "description": "특성/talent/포인트/빌드 질문은 local_ability 대신 이 도구를 먼저 쓴다. 특성 트리(이 클라이언트의 C_Traits "
                     "트리)의 노드 표: 이름(한국어/영어), 전문화, 행/열(row/col), 최대 랭크, 필요 포인트(need: 그 전문화 윗줄에 "
                     "쓴 포인트), 선행 노드(pre), 선택지. class(MAGE 또는 마법사)와 spec(냉기 등)으로 좁히고, name 으로 특성 하나를 "
-                    "찾는다(설명 포함). 서버가 플레이어 프로필을 받았으면 노드별 현재 랭크와 '지금 찍을 수 있는 노드(available: 선행 충족, "
+                    "찾는다(설명 포함, $ 변수는 DB2 값으로 푼 문장). 서버가 플레이어 프로필을 받았으면 노드별 현재 랭크와 '지금 찍을 수 있는 노드(available: 선행 충족, "
                     "랭크 여유, 필요 포인트 충족)', 전문화별 쓴 포인트, 남은 포인트를 대조해 준다. 프로필에 없는 노드 이름은 지어내지 말고 "
                     "unknown_nodes 로 알린다. level(플레이어 레벨)을 주면 총 포인트(레벨-9)로 남은 포인트를 추정한다." + _WAGO_NOTE,
      "inputSchema": {"type": "object", "properties": {
@@ -227,7 +259,8 @@ TOOLS += [
          "id": _ID_OR_NAME["id"], "name": _ID_OR_NAME["name"],
          "token": {"type": "string", "maxLength": 30}, **_FILTERS}, "additionalProperties": False}},
     {"name": "local_dungeon",
-     "description": "던전/레이드(id 또는 name, 한국어·영어 부분 일치) 프로필: 한국어 이름, 레벨 범위(level_range), 입구 위치"
+     "description": "던전/레이드(id 또는 name, 한국어·영어 부분 일치) 프로필: 한국어 이름, 종류(instance_kind: dungeon|raid|"
+                    "battleground|zone), 레벨 범위(level_range), 클라이언트 조율 레벨(content_tuning_level)과 입장 최소 레벨(entry_level), 입구 위치"
                     "(entrances: ui_map_id, x, y, 지도 이름), 최대 인원, 진영, 보스 목록. 던전 레벨/입구 질문은 이 도구를 먼저 쓴다. "
                     "레벨 범위와 입구는 OpenMap(MIT, 커뮤니티 모딩 데이터, status=community: 포에버 클라이언트 확인 전)이고 "
                     "entrances[].approx=true 인 좌표는 계산한 근사다." + _WAGO_NOTE,
@@ -666,6 +699,11 @@ class LocalServer:
                                        "class_mask", "zone_id", "ui_map_id", "objectives_ko", "objectives_en")
                 if r.get(k) is not None}
         self._mark(body, "quest", qid)
+        if r.get("ko_source"):                   # 한국어 목표를 forever-db(포에버 델타 전용 id)로 채운 행
+            body["ko_source"] = r["ko_source"]
+        if r.get("repeatable"):                  # QuestieDB specialFlags 반복 가능(일일/주간 구분은 원천에 없음)
+            body["repeatable"] = True
+            body["repeatable_note"] = "반복 가능 퀘스트(QuestieDB specialFlags). 일일·주간 여부는 로컬 원천에 없다."
         body["starters"] = [x for k in ("npc", "object", "item") for x in self._refs(k, st.get(k), True)]
         body["enders"] = [x for k in ("npc", "object") for x in self._refs(k, en.get(k), True)]
         if r.get("reward_items"):
@@ -700,7 +738,43 @@ class LocalServer:
         ids = [d["id"] for d in drops if nid in json.loads(d["npc_drops"] or "[]")]
         if ids:
             body["drops"] = self._refs("item", ids)
+        if self._has("fdb_npc_gold"):            # forever-db(Drop Tables 처치 기록): 처치당 골드
+            g = self.db.q("SELECT avg_copper, min_copper, max_copper, kills FROM fdb_npc_gold WHERE npc_id=?", (nid,))
+            if g and g[0]["avg_copper"] is not None:
+                body["gold_per_kill"] = {"avg_text": _money_ko(g[0]["avg_copper"]), "avg_copper": g[0]["avg_copper"],
+                                         "min_copper": g[0]["min_copper"], "max_copper": g[0]["max_copper"],
+                                         "kills": g[0]["kills"], "source": self._fdb_source()}
         return self._wrap("npc", body, cands)
+
+    def _fdb_source(self) -> str:
+        v = self.db.q("SELECT value FROM meta WHERE key='foreverdb_version'") if self._has("meta") else []
+        return f"forever-db {v[0][0] if v else ''}(GPL-3.0 병합 DB)".replace(" (", "(")
+
+    def _fdb_item(self, iid: int, body: dict) -> None:
+        """forever-db 보강: 드롭 확률(상위 10), 관측 판매 가격, QuestieDB 에 없는 판매 NPC. 표가 없으면 아무것도 안 함."""
+        if self._has("fdb_drop_rates"):
+            rates = []
+            for r in self.db.q("SELECT source_kind, sources, total_with_rate FROM fdb_drop_rates WHERE item_id=?", (iid,)):
+                for sid, ch in json.loads(r["sources"])[:10]:
+                    kind = {"npc": "npc", "object": "object", "item": "item"}.get(r["source_kind"])
+                    ref = self._ref(kind, sid) if kind else {"id": sid}
+                    rates.append(dict(ref, via=r["source_kind"], chance_pct=round(ch / 100, 2)))
+            if rates:
+                body["drop_rates"] = sorted(rates, key=lambda x: -x["chance_pct"])[:10]
+                body["drop_rates_note"] = ("1만 번 처치당 기록을 백분율로 바꾼 값(여러 원천의 중앙값, 포에버 처치 기록이 20회 넘으면 "
+                                           "그 값). " + self._fdb_source())
+        if self._has("fdb_vendor_items"):
+            vs = self.db.q("SELECT npc_id, price, stack, requirements, in_local FROM fdb_vendor_items WHERE item_id=? "
+                           "ORDER BY (price IS NULL), npc_id LIMIT 30", (iid,))
+            priced = [dict(self._ref("npc", v["npc_id"]), price_text=_money_ko(v["price"]), price_copper=v["price"])
+                      for v in vs if v["price"] is not None][:8]
+            extra = [self._ref("npc", v["npc_id"]) for v in vs if not v["in_local"]][:8]
+            if priced:
+                body["vendor_prices"] = priced
+            if extra:
+                body["sold_by_extra"] = extra
+            if priced or extra:
+                body["vendor_note"] = "vendor_prices 는 상점에서 관측한 가격, sold_by_extra 는 QuestieDB 에 없는 판매 NPC. " + self._fdb_source()
 
     def local_item(self, args) -> str:
         iid, cands = self._find("item", args)
@@ -708,9 +782,39 @@ class LocalServer:
         if r is None:
             raise ToolError(f"아이템 {iid} 가 로컬 DB 에 없습니다.")
         body = {k: v for k, v in r.items() if k not in ("npc_drops", "object_drops", "item_drops", "vendors",
-                                                         "quest_rewards", "start_quest")}
-        body["quality"] = None
-        body["note"] = "품질/아이콘은 로컬 DB(QuestieDB)에 없다. 필요하면 wowdb."
+                                                         "quest_rewards", "start_quest", "stats_source")}
+        if r.get("inventory_type") in INVTYPE_KO:   # ItemSparse 에 없어도 Item.InventoryType 으로 채운 행이 있다
+            body["slot_ko"] = INVTYPE_KO.get(r["inventory_type"])
+        if "sell_price" in r:                    # F1(ItemSparse) 열이 있는 DB: 귀속·판매가를 읽기 쉬운 말로도 준다
+            body["bonding_ko"] = BONDING_KO.get(r.get("bonding"))
+            body["sell_price_text"] = _money_ko(r.get("sell_price")) or ("팔 수 없음" if r.get("sell_price") == 0 else None)
+            if r.get("min_faction_id"):          # 평판 요구(ItemSparse.MinFactionID/MinReputation)
+                f = self.db.q("SELECT name_ko, name_en FROM factions WHERE id=?", (r["min_faction_id"],))                     if self._has("factions") else []
+                body["required_reputation"] = {k: v for k, v in (
+                    ("faction_id", r["min_faction_id"]), ("faction_ko", f[0]["name_ko"] if f else None),
+                    ("faction_en", f[0]["name_en"] if f else None), ("standing", r.get("min_reputation")),
+                    ("standing_ko", STANDING_KO.get(r.get("min_reputation")))) if v is not None}
+            if r.get("weapon_delay_ms"):
+                body["damage_school_ko"] = DAMAGE_SCHOOL_KO.get(r.get("damage_type"))
+            body = {k: v for k, v in body.items() if v is not None}
+        if isinstance(r.get("stats"), str):
+            try:
+                body["stats"] = json.loads(r["stats"])
+            except ValueError:
+                pass
+        if r.get("stats_source"):
+            body["stats_note"] = WOWSIMS_NOTE
+        if r.get("quality") is None:
+            body["note"] = "품질은 로컬 DB(wago ItemSparse, wowsims)에 없다. 필요하면 wowdb."
+        if self._has("value_overrides"):         # 빌드가 원본과 다른 값으로 덮어쓴 필드(override_policy.json)
+            ov = {}
+            for o in self.db.q("SELECT field, source_value, source, winner_source, note FROM value_overrides "
+                               "WHERE table_name='items' AND row_id=? ORDER BY rowid LIMIT 20", (iid,)):
+                if o["field"] not in ov:          # 같은 필드가 여러 번 바뀌었으면 맨 처음 원본을 보인다
+                    ov[o["field"]] = {k: v for k, v in (("source_value", o["source_value"]), ("source", o["source"]),
+                                                        ("winner", o["winner_source"]), ("note", o["note"])) if v is not None}
+            if ov:
+                body["overridden"] = ov
         if r.get("npc_drops"):
             body["dropped_by_npcs"] = self._refs("npc", r["npc_drops"], True)
             body["dropped_by_npcs_total"] = len(r["npc_drops"])
@@ -724,6 +828,7 @@ class LocalServer:
             body["reward_of_quests"] = self._refs("quest", r["quest_rewards"])
         if r.get("start_quest"):
             body["starts_quest"] = self._ref("quest", r["start_quest"])
+        self._fdb_item(iid, body)
         return self._wrap("item", body, cands)
 
     # ---- wago.tools DB2 도구 (계약 19.6). 표가 없으면 오류.
@@ -790,20 +895,201 @@ class LocalServer:
             out.append(a)
         return out
 
+    # ---- 주문 수치와 풀린 설명(tools/wowf_db/spell_data.py). 옛 DB 에는 열이 없을 수 있다.
+    _STAT_MS = (("cooldown_ms", "cooldown_s"), ("category_cooldown_ms", "category_cooldown_s"), ("gcd_ms", "gcd_s"),
+                ("charge_cooldown_ms", "charge_cooldown_s"), ("cast_time_ms", "cast_time_s"))
+    _STAT_RAW = ("cooldown_ms", "category_cooldown_ms", "gcd_ms", "charges", "charge_cooldown_ms", "duration_ms",
+                 "cast_time_ms", "range_min", "range_max", "costs", "proc_chance", "max_stacks", "max_targets",
+                 "description_resolved_ko", "aura_description_resolved_ko", "desc_unresolved", "aura_desc_unresolved")
+
+    def _spell_cols(self) -> set:
+        if getattr(self, "_spell_cols_cache", None) is None:
+            self._spell_cols_cache = {r["name"] for r in self.db.q("PRAGMA table_info(spells)")}
+        return self._spell_cols_cache
+
+    @classmethod
+    def _spell_stats(cls, r: dict) -> dict:
+        """spells 행(dict) → 사람이 읽는 수치(초, 야드). 값이 없거나 0 인 칸은 뺀다."""
+        st = {}
+        for ms, key in cls._STAT_MS:
+            v = r.get(ms)
+            if v:
+                st[key] = v / 1000
+        if r.get("cast_time_ms") == 0:
+            st["cast_time_s"] = 0                                   # 즉시 시전
+        d = r.get("duration_ms")
+        if d == -1:
+            st["duration"] = "until_cancelled"
+        elif d:
+            st["duration_s"] = d / 1000
+        if r.get("range_max"):
+            st["range_yd"] = [r.get("range_min") or 0, r["range_max"]]
+        for k in ("charges", "proc_chance", "max_stacks", "max_targets"):
+            if r.get(k):
+                st[k] = r[k]
+        if r.get("costs"):
+            try:
+                st["costs"] = json.loads(r["costs"])
+            except ValueError:
+                pass
+        return st
+
+    def _spell_text(self, r: dict, body: dict) -> None:
+        """풀린 설명을 description/aura_description 으로 싣는다. 남은 변수가 있으면 원문과 종류도 싣고, 없으면 원문은 뺀다."""
+        for k in self._STAT_RAW:
+            body.pop(k, None)
+        for res_col, un_col, raw_col, out, out_un in (
+                ("description_resolved_ko", "desc_unresolved", "description_ko", "description", "description_unresolved"),
+                ("aura_description_resolved_ko", "aura_desc_unresolved", "aura_description_ko", "aura_description",
+                 "aura_description_unresolved")):
+            if r.get(res_col) is None:
+                continue
+            body[out] = r[res_col]
+            if r.get(un_col):
+                try:
+                    body[out_un] = json.loads(r[un_col])
+                except ValueError:
+                    body[out_un] = r[un_col]
+            else:
+                body.pop(raw_col, None)
+
+    _RANK_NO = re.compile(r"\d+")
+
+    @classmethod
+    def _rank_key(cls, a: dict):
+        """랭크 정렬 키: 'N 레벨' 의 N, 같으면 습득 레벨, spell_id."""
+        m = cls._RANK_NO.search(a.get("rank_ko") or "")
+        return (int(m.group()) if m else 0, a.get("learn_level") or 0, a.get("spell_id") or 0)
+
+    def _drop_level0_dups(self, rows: list) -> list:
+        """습득 레벨 0/없음 행 중 같은 (name_ko, class_mask) 그룹의 레벨 있는 행과 rank_ko 가 같은 사본만 뺀다.
+        교관 행(trainer_spells)이 있는 id 와, 레벨 있는 행에 없는 rank_ko 의 행(별개 랭크)은 남긴다."""
+        leveled: dict = {}
+        for a in rows:
+            if (a.get("learn_level") or 0) > 0:
+                leveled.setdefault((a.get("name_ko"), a.get("class_mask")), set()).add(a.get("rank_ko"))
+        zero = [a for a in rows if (a.get("learn_level") or 0) <= 0
+                and a.get("rank_ko") in leveled.get((a.get("name_ko"), a.get("class_mask")), ())]
+        if not zero:
+            return rows
+        trained: set = set()
+        if self._has("trainer_spells"):
+            ids = [a["spell_id"] for a in zero]
+            trained = {x["spell_id"] for x in self.db.q(
+                f"SELECT DISTINCT spell_id FROM trainer_spells WHERE spell_id IN ({','.join('?' * len(ids))})", ids)}
+        drop = {a["spell_id"] for a in zero} - trained
+        return [a for a in rows if a["spell_id"] not in drop]
+
+    def _pick_rank(self, r: dict, cands: list):
+        """이름 조회 결과 r 이 직업 기술이면 같은 이름·직업의 랭크들 중 플레이어 레벨 이하 최고 랭크(레벨을 모르면 최고 랭크,
+        모두 레벨 위면 가장 낮은 랭크)로 바꾼다. 랭크가 둘 이상이면 [[spell_id, 습득 레벨]...] 도 돌려준다.
+        습득 레벨이 없는 별개 랭크(예: 8 레벨)는 레벨을 모르거나 플레이어가 레벨 있는 랭크를 모두 배울 수 있을 때 후보가 된다."""
+        mine = self._abilities_where_ok([_row(x) for x in self.db.q(
+            "SELECT spell_id, class_mask, race_mask, learn_level FROM abilities WHERE spell_id=?", (r["id"],))])
+        if not mine or not r.get("name_ko"):
+            return r, cands, None
+        cm = mine[0].get("class_mask")
+        rows = [_row(x) for x in self.db.q(
+            "SELECT spell_id, name_ko, rank_ko, class_mask, race_mask, learn_level FROM abilities WHERE name_ko=? "
+            "ORDER BY learn_level, spell_id", (r["name_ko"],))]
+        rows = [a for a in self._abilities_where_ok(rows) if a.get("class_mask") == cm]
+        rows = sorted(self._drop_level0_dups(rows), key=self._rank_key)
+        if len(rows) < 2:
+            return r, cands, None
+        lv = self.server_level
+        top = max((a["learn_level"] for a in rows if (a.get("learn_level") or 0) > 0), default=0)
+
+        def usable(a) -> bool:
+            ll = a.get("learn_level") or 0
+            if ll > 0:
+                return lv is None or ll <= lv
+            return lv is None or top == 0 or lv >= top           # 레벨 모르는 랭크는 레벨 있는 랭크를 다 배운 뒤 후보
+        ok = [a for a in rows if usable(a)]
+        pick = (ok[-1] if ok else rows[0])["spell_id"]
+        ids = {a["spell_id"] for a in rows}
+        if pick != r["id"]:
+            r = _row(self.db.q("SELECT * FROM spells WHERE id=?", (pick,))[0])
+        cands = [c for c in cands if c.get("id") not in ids]      # 같은 기술의 다른 랭크는 ranks 로 대신 보인다
+        return r, cands, [[a["spell_id"], a.get("learn_level") or 0] for a in rows]
+
     def local_spell(self, args) -> str:
         r, cands = self._wfind("spells", args, order="(id NOT IN (SELECT spell_id FROM abilities))")
+        rank_list = None
+        if args.get("id") is None:          # 이름 조회: 최저 랭크가 아니라 지금(없으면 최고) 랭크를 준다
+            r, cands, rank_list = self._pick_rank(r, cands)
         abil = self._abilities_where_ok([_row(x) for x in self.db.q(
             "SELECT spell_id, skill_line_ko, skill_line_en, class_mask, race_mask, learn_level, rank_ko "
             "FROM abilities WHERE spell_id=?", (r["id"],))])
         body = dict(r)
+        stats = self._spell_stats(r)
+        self._spell_text(r, body)
+        if stats:
+            body["stats"] = stats
+        if self.db.q("SELECT 1 FROM sqlite_master WHERE type='table' AND name='spell_effects'"):
+            effs = [{k: v for k, v in dict(e).items() if v is not None and k != "spell_id"}
+                    for e in self.db.q("SELECT * FROM spell_effects WHERE spell_id=? ORDER BY idx", (r["id"],))]
+            if effs:
+                body["effects"] = effs
         if abil:
             body["abilities"] = abil
+        if rank_list:
+            body["ranks"] = rank_list
         tal = self.db.q("SELECT t.id, t.tab_ko, t.class_mask, t.tier, t.max_rank FROM talents t, json_each(t.ranks) j "
                         "WHERE j.value=?", (r["id"],))
         if tal:
             body["talent"] = [_row(x) for x in tal]
-        body["note"] = "설명의 $ 변수는 해석하지 않은 원문이다."
+        if "description_resolved_ko" in self._spell_cols():
+            body["note"] = ("description 은 $ 변수를 같은 빌드 DB2 값으로 푼 문장이다(주문 레벨 기준, 레벨에 따라 오르는 값은 "
+                            "플레이어 레벨에서 더 크다). description_unresolved 의 변수(player=플레이어 상태, cond=특성/오라 "
+                            "조건, z=귀환 장소 등)는 원문 그대로다. effects 는 효과별 DB2 값(base_points 등).")
+        else:
+            body["note"] = "설명의 $ 변수는 해석하지 않은 원문이다."
         return self._wout("spell", body, cands)
+
+    RANK_DESC_MAX = 12          # 랭크가 이보다 많으면(부분 일치 목록) 설명은 빼고 수치만
+
+    def _ranks_near_level(self, ranks: list) -> set | None:
+        """서버가 플레이어 레벨을 알면 (name_ko, class_mask) 계열마다 지금 쓸 수 있는 최고 랭크와 바로 다음 랭크, 습득 레벨을 모르는
+        행의 spell_id 집합. 모르면 None(전부 상세)."""
+        lv = self.server_level
+        if lv is None:
+            return None
+        groups: dict = {}
+        for a in ranks:
+            groups.setdefault((a.get("name_ko"), a.get("class_mask")), []).append(a)
+        keep: set = set()
+        for g in groups.values():
+            lvl = [a for a in g if (a.get("learn_level") or 0) > 0]
+            have = [a for a in lvl if a["learn_level"] <= lv]
+            nxt = [a for a in lvl if a["learn_level"] > lv]
+            keep |= {a["spell_id"] for a in have[-1:] + nxt[:1]}
+            keep |= {a["spell_id"] for a in g if (a.get("learn_level") or 0) <= 0}
+        return keep
+
+    def _add_rank_stats(self, ranks: list, n_all: int | None = None) -> None:
+        """랭크별 수치(stats)와 풀린 설명(desc)을 붙인다. 열이 없는 옛 DB 면 그대로 둔다."""
+        cols = self._spell_cols()
+        if "description_resolved_ko" not in cols or not ranks:
+            return
+        ids = list({a["spell_id"] for a in ranks})[:300]
+        sel = [c for c in self._STAT_RAW if c in cols]
+        rows = {x["id"]: dict(x) for x in self.db.q(
+            f"SELECT id, {', '.join(sel)} FROM spells WHERE id IN ({','.join('?' * len(ids))})", ids)}
+        with_desc = (n_all or len(ranks)) <= self.RANK_DESC_MAX      # 중복 사본을 빼기 전 개수 기준(출력이 늘지 않게)
+        keep = self._ranks_near_level(ranks)
+        for a in ranks:
+            if keep is not None and a["spell_id"] not in keep:
+                continue                        # 상세는 현재 랭크와 다음 랭크만(id·습득 레벨은 그대로)
+            r = rows.get(a["spell_id"])
+            if not r:
+                continue
+            st = self._spell_stats(r)
+            if st:
+                a["stats"] = st
+            if with_desc and r.get("description_resolved_ko"):
+                a["desc"] = r["description_resolved_ko"]
+                if r.get("desc_unresolved"):
+                    a["desc_unresolved"] = json.loads(r["desc_unresolved"])
 
     def local_ability(self, args) -> str:
         self._need("abilities")
@@ -830,7 +1116,12 @@ class LocalServer:
             ranks = [{k: a.get(k) for k in ("spell_id", "name_ko", "rank_ko", "learn_level", "skill_line_ko",
                                             "class_mask", "race_mask", "is_talent")
                       if a.get(k) is not None and (k != "is_talent" or a[k])} for a in rows]
-            return self._wout("ability", {"name": q, "count": len(ranks), "ranks": ranks})
+            n_all = len(ranks)
+            ranks = self._drop_level0_dups(ranks)          # 같은 계열 레벨 있는 행과 rank_ko 가 같은 레벨 0 사본만(교관 행은 남김)
+            self._add_rank_stats(ranks, n_all)
+            body = {"name": q, "count": len(ranks), "ranks": ranks}
+            self._add_training(ranks, body, quests=True)
+            return self._wout("ability", body)
         if self._class_bit is None:
             raise ToolError("name 이나 class(예: MAGE) 가 필요합니다.")
         rows = [_row(x) for x in self.db.q(
@@ -839,8 +1130,41 @@ class LocalServer:
         rows = [a for a in self._abilities_where_ok(rows) if a.get("class_mask")]
         items = [{k: a.get(k) for k in ("learn_level", "spell_id", "name_ko", "rank_ko", "skill_line_ko")
                   if a.get(k) is not None} for a in rows]
-        return self._wout("ability", {"class": self._class, "level_min": lo, "level_max": hi, "count": len(items),
-                                      "abilities": items, "note": "특성으로 배우는 주문은 뺐다(local_talent)."})
+        body = {"class": self._class, "level_min": lo, "level_max": hi, "count": len(items),
+                "abilities": items, "note": "특성으로 배우는 주문은 뺐다(local_talent)."}
+        self._add_training(items, body)
+        return self._wout("ability", body)
+
+    def _add_training(self, rows: list[dict], body: dict, quests: bool = False) -> None:
+        """What's Training(trainer_spells/quest_spells)이 있으면 각 주문에 교관 비용과 레벨, 퀘스트 습득을 붙인다."""
+        if not self._has("trainer_spells") or not rows:
+            return
+        ids = [r["spell_id"] for r in rows if r.get("spell_id")]
+        if not ids:
+            return
+        qm = ",".join("?" * len(ids))
+        cls = [self._class] if self._class else []
+        tr = {}
+        for t in self.db.q(f"SELECT spell_id, class_token, level, cost FROM trainer_spells WHERE spell_id IN ({qm})"
+                           + (" AND class_token=?" if cls else "") + " ORDER BY level", ids + cls):
+            tr.setdefault(t["spell_id"], t)
+        total = 0
+        for r in rows:
+            t = tr.get(r.get("spell_id"))
+            if t is not None and t["cost"] is not None:
+                r["train_cost"], r["train_cost_text"], r["train_level"] = t["cost"], _money_ko(t["cost"]), t["level"]
+                total += t["cost"]
+        if quests and self._has("quest_spells"):
+            for r in rows:
+                qs = self.db.q("SELECT level, quests FROM quest_spells WHERE spell_id=?"
+                               + (" AND class_token=?" if cls else ""), [r.get("spell_id")] + cls)
+                if qs:
+                    r["learned_by_quest"] = [{"level": x["level"], "quests": json.loads(x["quests"] or "[]")} for x in qs[:6]]
+        if tr:
+            body["train_cost_total"], body["train_cost_total_text"] = total, _money_ko(total)
+            src = self.db.q("SELECT value FROM meta WHERE key='whatstraining_sha'") if self._has("meta") else []
+            body["train_source"] = (f"What's Training(MIT, whatstraining@{src[0][0][:7]}) 교관 기본 가격, 평판 할인 미반영"
+                                    if src else "What's Training(MIT) 교관 기본 가격, 평판 할인 미반영")
 
     # ---- 특성: Trait 트리(talent_*) + 플레이어 프로필 대조 (docs/14 11.4, 11.8)
     def _resolve_class_arg(self, args) -> None:
@@ -1046,8 +1370,8 @@ class LocalServer:
                 if nxt_of.get(n["node_id"]):
                     d["unlocks"] = [nm(b) for b in nxt_of[n["node_id"]]]
                 es = ents.get(n["node_id"], [])
-                if es and es[0].get("desc_ko"):
-                    d["desc"] = es[0]["desc_ko"]
+                if es and (es[0].get("desc_resolved_ko") or es[0].get("desc_ko")):
+                    d["desc"] = es[0].get("desc_resolved_ko") or es[0]["desc_ko"]     # 풀린 설명(spell_data) 우선
             return {k: v for k, v in d.items() if v is not None}
 
         out_specs = []
@@ -1367,9 +1691,14 @@ class LocalServer:
             r["note"] = "dungeons 표에 같은 이름이 없어 OpenMap 항목으로만 답한다."
         elif is_opposite(r.get("faction"), self._me):
             r["opposite_faction"] = True
-        if ents:
-            group = [e for e in ents if r.get("id") is not None and (e["dungeon_id"] == r["id"] or (
-                e["instance_map_id"] and e["instance_map_id"] == r.get("map_id")))] or list(ents)
+        lv_min, lv_max, lv_src = r.pop("level_min", None), r.pop("level_max", None), r.pop("level_source", None)
+        r.pop("map_match", None)
+        # 날개별 행(검은바위 첨탑 하층/상층, 혈투의 전장 동/서/북)은 같은 지도를 공유하므로 dungeon_id 로 묶인 입구가 먼저다.
+        # 빌드가 레벨을 이미 이어 둔 행(지역 찾기 행 등)은 이름만 걸린 다른 입구로 대신하지 않는다.
+        group = ([e for e in ents if r.get("id") is not None and e["dungeon_id"] == r["id"]]
+                 or [e for e in ents if r.get("id") is not None and e["dungeon_id"] is None and e["instance_map_id"]
+                     and e["instance_map_id"] == r.get("map_id")] or ([] if lv_min is not None else list(ents)))
+        if group:
             r["entrances"] = [self._entrance(e) for e in group[:MAX_ENTRANCES]]
             lo = min(e["level_min"] for e in group)
             hi = max(e["level_max"] for e in group)
@@ -1381,8 +1710,15 @@ class LocalServer:
             if len(group) > MAX_ENTRANCES:
                 r["entrances_total"] = len(group)
             r.pop("level_note", None)
+        elif lv_min is not None:                 # 지역 찾기 행(instance_kind=zone): 빌드가 OpenMap zone_levels 에서 옮긴 값
+            r["level_range"] = {"min": lv_min, "max": lv_max, "source": (lv_src or "").split(":")[0] or self._om_source(),
+                                "status": OM_STATUS}
+            r["status"], r["status_note"] = OM_STATUS, OM_NOTE
         else:
-            r["level_note"] = "레벨대는 로컬 DB 에 없다(OpenMap 표가 없거나 이 던전이 OpenMap 에 없음). wowdb 참고."
+            r["level_note"] = ("전장은 원천에 레벨대가 없다." if r.get("instance_kind") == "battleground" else
+                               "레벨대는 로컬 DB 에 없다(OpenMap 표가 없거나 이 던전이 OpenMap 에 없음). wowdb 참고.")
+        if r.get("content_tuning_level") or r.get("entry_level"):
+            r["client_levels_note"] = CLIENT_LEVELS_NOTE
         lx = self._leatrix_dungeons(r, ents, args.get("name") if isinstance(args.get("name"), str) else None)
         if lx:
             r["leatrix"] = lx

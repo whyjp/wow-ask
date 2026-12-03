@@ -47,10 +47,62 @@ def service_hard_cap() -> int:
         return 180
 
 
+class StreamTap:
+    """claude_runner 를 고치지 않고 stream-json 원문에서 러너가 버리는 값을 줍는다: 최종 result 의 usage(캐시 토큰),
+    구조화 출력(StructuredOutput) 도구 결과가 오류로 돌아온 횟수(schema_rejects). ask(popen=...) 로 끼운다."""
+
+    def __init__(self):
+        self.usage = None
+        self.schema_rejects = 0
+        self._so_ids: set = set()
+
+    def feed(self, line: str) -> None:
+        if '"result"' not in line and "StructuredOutput" not in line and '"tool_result"' not in line:
+            return
+        try:
+            ev = json.loads(line)
+        except ValueError:
+            return
+        t = ev.get("type")
+        if t == "result" and isinstance(ev.get("usage"), dict):
+            self.usage = {k: ev["usage"].get(k) for k in ("input_tokens", "cache_creation_input_tokens",
+                                                          "cache_read_input_tokens", "output_tokens")}
+        elif t in ("assistant", "user"):
+            for c in (ev.get("message") or {}).get("content") or []:
+                if not isinstance(c, dict):
+                    continue
+                if c.get("type") == "tool_use" and c.get("name") == "StructuredOutput":
+                    self._so_ids.add(c.get("id"))
+                elif c.get("type") == "tool_result" and c.get("tool_use_id") in self._so_ids and c.get("is_error"):
+                    self.schema_rejects += 1
+
+    def popen(self, real=subprocess.Popen):
+        tap = self
+
+        class _Proc:
+            def __init__(self, *a, **kw):
+                self._p = real(*a, **kw)
+
+                def lines():
+                    for ln in self._p.stdout:
+                        tap.feed(ln)
+                        yield ln
+                self.stdout = lines()
+
+            def __getattr__(self, name):
+                return getattr(self._p, name)
+        return _Proc
+
+
 def default_ask(q, *, on_event, local_mcp, wiki_mcp, state_mcp, model, timeout):
     import claude_runner as cr
-    return cr.ask(q, model=model, timeout=timeout, on_event=on_event, local_mcp=local_mcp, wiki_mcp=wiki_mcp,
-                  state_mcp=state_mcp, tier="deep")
+    tap = StreamTap()
+    r = cr.ask(q, model=model, timeout=timeout, on_event=on_event, local_mcp=local_mcp, wiki_mcp=wiki_mcp,
+               state_mcp=state_mcp, tier="deep", popen=tap.popen())
+    if isinstance(r, dict):
+        r.setdefault("usage", tap.usage)
+        r.setdefault("schema_rejects", tap.schema_rejects)
+    return r
 
 
 def _ev_brief(e: dict) -> dict:
@@ -78,6 +130,7 @@ def run_question(item: dict, rep: int, *, ask_fn, db: Path, wiki_dir: Path | Non
     kw = dict(ask_fn=ask_fn, db=db, wiki_dir=wiki_dir, model=model, timeout=timeout, res=res, lex=lex)
     row = _attempt(item, rep, **kw)
     costs = [row.get("cost_usd")]
+    unknown = bool(row.get("cost_unknown"))
     tries = 0
     while C.is_infra_error(row) and tries < max(0, retry_infra):
         if budget is not None and not budget.allow():
@@ -89,8 +142,10 @@ def run_question(item: dict, rep: int, *, ask_fn, db: Path, wiki_dir: Path | Non
             time.sleep(max(0.0, retry_sleep))
             row = _attempt(item, rep, **kw)
         costs.append(row.get("cost_usd"))
+        unknown = unknown or bool(row.get("cost_unknown"))
     paid = [c for c in costs if c is not None]
     row["cost_usd"] = round(sum(paid), 6) if paid else None
+    row["cost_unknown"] = unknown     # 비용을 모르는 시도가 있었다: cost_usd 는 아는 시도만의 합(하한)
     row["infra_retries"] = tries
     row["infra_error"] = C.is_infra_error(row)
     return row
@@ -143,7 +198,10 @@ def _attempt(item: dict, rep: int, *, ask_fn, db: Path, wiki_dir: Path | None, m
                caveats=list(rep_.get("caveats") or []) if isinstance(rep_, dict) else [],
                calls=calls, tool_counts=r.get("tool_counts") or {}, tool_uses=uses, marks=marks,
                timing=r.get("timing"), ms=ms, cost_usd=meta.get("total_cost_usd"), turns=meta.get("num_turns"),
+               cost_unknown=bool(meta.get("cost_unknown")), cost_estimated=bool(meta.get("cost_estimated")),
                local_only=r.get("local_only"), plan=r.get("plan"), stalled=r.get("stalled"),
+               usage=r.get("usage") or (r.get("meta") or {}).get("usage"),
+               schema_rejects=r.get("schema_rejects") if isinstance(r.get("schema_rejects"), int) else None,
                prefetch=r.get("prefetch"),
                entities={k: {a: b for a, b in v.items() if a in ("k", "id", "n", "ko", "lv", "map", "x", "y")}
                          for k, v in (r.get("entities") or {}).items() if isinstance(v, dict)},

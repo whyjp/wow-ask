@@ -172,7 +172,8 @@ class T(unittest.TestCase):
         allowed = c2[c2.index("--allowedTools") + 1:c2.index("--mcp-config")]
         self.assertEqual(sorted(allowed), sorted(cr.FAST_STATE_TOOLS))
         self.assertNotIn("wowgame", " ".join(c2))
-        self.assertEqual(json.loads(c2[c2.index("--json-schema") + 1])["properties"]["lines"]["maxItems"], 6)
+        # 줄 수 한도는 스키마가 강제하지 않고(거부 재시도 방지) 안내만 한다. 서버가 FAST_MAX_LINES 로 자른다
+        self.assertIn("최대 6줄", json.loads(c2[c2.index("--json-schema") + 1])["properties"]["lines"]["description"])
         self.assertIn("빠른 첫 답", c2[c2.index("--system-prompt") + 1])
         deep = cr.build_cmd("p", state_mcp=sm)
         self.assertIn("WebSearch", " ".join(deep))
@@ -270,7 +271,7 @@ class T(unittest.TestCase):
         self.assertEqual(len(out), 16)
         self.assertLessEqual(sum(len(x.encode()) for x in out), 8000)
         self.assertEqual(len(cr.clamp_lines(["가" * 2000])[0]), 700)
-        self.assertEqual(cr.SCHEMA["properties"]["lines"]["maxItems"], 16)
+        self.assertIn("최대 16줄", cr.SCHEMA["properties"]["lines"]["description"])
         self.assertNotIn("최대 3줄", cr.SYSTEM_PROMPT)
         self.assertIn("{g:영어 이름}", cr.SYSTEM_PROMPT)
 

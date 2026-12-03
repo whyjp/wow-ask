@@ -11,7 +11,10 @@
 | QuestieDB `github.com/Questie/QuestieDB` | (16절: 델타 `src/corrections/Forever/{generated,traces}/*`, `forever*Fixes.lua`, `src/corrections/enum/*` 추가) `data/Forever/forever{Quest,Npc,Item,Object}DB.lua`, `data/Forever/conversion.json`, `l10n/Forever/lookup{Quests,Npcs,Items,Objects}/koKR.lua`, `l10n/Forever/lookupOverrides.lua`(koKR만), `src/meta/{quest,npc,item,object}Meta.lua`(필드 순서 검증), `support/Forever/Zones/areaIdToUiMapId.lua`(지역→지도), `LICENSE.md`, `gpl-3.0.md`, `PROVENANCE.md` | `e1850586952b2968cfe17bc2382eb7ece3cdb5af` (2026-12-02T23:30:40Z, 취득 2026-12-03; 이전 `08d2eaa6`) | 아래 3절. "GPL-3.0"으로 단정할 수 없음 |
 | Questie `github.com/Questie/Questie` (라이선스 참고용, 데이터 원천 아님) | `LICENSE.md` | `6c70af1cc283ad4821a5a7b5e9d10f061c343754` (취득 2026-12-03; 이전 `70646dc`, `LICENSE.md` blob sha 동일) | QuestieDB LICENSE.md가 "Questie에서 가져온 부분은 Questie 라이선스를 따른다"고 해서 함께 보관 |
 | OpenMap `github.com/openmap-world/openmap` (MIT, 14절) | `OpenMap/Data/Forever/Levels.lua`(지역 레벨대), `OpenMap/Data/Forever/Places.lua`(던전 입구와 레벨), 루트 `LICENSE` | `0c8c81273e454ae2a0079c9cdbe444fcf054d9c0` (2026-11-29T16:57:52Z, 취득 2026-12-03) | MIT, 사본 `tools/wowf_db/licenses/OpenMap-MIT.txt`. Blizzard 아트는 제외 |
-| wago.tools DB2 공개 CSV(제품 `wowf`) | 주문, 직업 기술, 특성, 제작법, 마법부여, 업적, 평판, 종족, 직업, 던전, 지역 이름, 아이템 품질/아이콘 (11절) | 빌드 `1.60.1.71139`, 파일 45개 SHA-256 고정(취득 2026-12-03) | 오픈소스 라이선스 없음. Blizzard 게임 데이터. 계약 19.6 예외로 사용 |
+| wowsims/forever `github.com/wowsims/forever` (MIT, 18절) | `assets/database/db.json`, `assets/database/leftover_db.json`(아이템 능력치·무기 피해), `proto/common.proto`(능력치 번호), 루트 `LICENSE` | `6d9f826e21a1a0f5b0a93c79e26f63917aa77cf9` (2026-12-03T08:41:14Z, 취득 2026-12-03) | MIT, 사본 `tools/wowf_db/licenses/wowsims-forever-MIT.txt` |
+| What's Training `github.com/fusionpit/WhatsTraining` (MIT, 21절) | `Classes/Camelot/<직업>.lua` 9개, `Classes/Camelot/QuestSpells.lua`, 루트 `LICENSE` | `59763c2105428ccf99926919824c23d850bfbaa4` (2026-11-26T14:56:35Z, 취득 2026-12-03) | MIT, 사본 `tools/wowf_db/licenses/WhatsTraining-MIT.txt` |
+| forever-db `github.com/foreverfraddons/forever-db` (GPL-3.0, 22절, `docs/27`) | 릴리스 `latest`의 `forever.json.gz` + 같은 커밋의 `ForeverDB/LICENSE-*.txt` 4개 | 버전 `2026.12.03.70`, 커밋 `32fba96f…`, sha256 `19d9e348…`(취득 2026-12-03) | GPL-3.0(원천별 고지 사본 `tools/wowf_db/licenses/ForeverDB-*.txt`) |
+| wago.tools DB2 공개 CSV(제품 `wowf`) | 주문, 직업 기술, 특성, 제작법, 마법부여, 업적, 평판, 종족, 직업, 던전, 지역 이름, 아이템 품질/아이콘/속성, 던전 조율 레벨 (11절, 18절) | 빌드 `1.60.1.71139`, 파일 56개 SHA-256 고정(취득 2026-12-03, ContentTuning·MapDifficulty·ItemExtendedCost 추가로 53 → 56) | 오픈소스 라이선스 없음. Blizzard 게임 데이터. 계약 19.6 예외로 사용 |
 
 - 파일별 blob sha와 크기는 [`tools/wowf_db/SOURCES.lock.json`](../tools/wowf_db/SOURCES.lock.json)에 있다. 빌드는 그 sha의 파일만 받고(`gh api .../contents/<path>?ref=<sha>`, 순차), 받은 바이트의 git blob sha를 잠금과 대조한다. 다르면 중단한다.
 - 새 sha로 올리는 것은 `build --update`일 때뿐이다. 올린 뒤에는 이 문서의 sha와 README 표도 고친다.
@@ -332,13 +335,46 @@ python -X utf8 tools/wowf_ask/local_mcp.py --db data/db/local.sqlite
 **`local_talent` 계약** (`wowlocal`):
 - 인자: `class`(토큰 또는 한국어/영어 직업 이름), `spec`(`tree`는 같은 뜻), `name`(특성 이름 부분 일치, 영어도 됨), `level`(남은 포인트 추정용). 서버 `--class`가 우선.
 - 직업을 모르면 프로필 노드가 속한 트리로 추정하고, 그것도 없으면 전문화/특성 이름으로 직업을 찾는다. 후보가 여러 직업이면 오류가 아니라 `need_class` + `candidates`를 돌려준다. 같은 직업에 트리가 둘 이상이면 프로필 노드가 있는 쪽, 없으면 primary 쪽을 쓰고 나머지는 `other_tree_ids`로 알린다.
-- 결과: `specs[].nodes[]`(`id, name, row, col, max, need?, pre?, choice?`), 이름이 하나로 좁혀지거나 노드가 12개 이하이면 `desc`(설명 160자 원문, `$` 변수 미해석)와 `unlocks`도 준다. 직업 하나 전체(약 4.5~4.8KB)가 12KB 안에 들어온다(9개 직업 모두 `truncated` 없음 `[관찰]`).
+- 결과: `specs[].nodes[]`(`id, name, row, col, max, need?, pre?, choice?`), 이름이 하나로 좁혀지거나 노드가 12개 이하이면 `desc`(설명 160자. 11.9의 풀린 설명이 있으면 그것, 없으면 원문)와 `unlocks`도 준다. 직업 하나 전체(약 4.5~4.8KB)가 12KB 안에 들어온다(9개 직업 모두 `truncated` 없음 `[관찰]`).
 - 프로필 대조(서버 `--profile`, 읽기 전용, `talents` 카테고리만): 노드마다 `rank`와 `st`(`maxed|partial|open|need_points|need_prereq`), 전문화별 `points_spent`, `available`(열려 있고 랭크 여유가 있는 노드, 열리는 다음 노드 `leads_to`), `player.points_spent_total`, `unspent_reported`, `unknown_nodes`(DB 에 없는 프로필 노드 ID). 프로필이 없거나 꺼져 있거나 잘렸으면(`player.state`) 랭크 0 으로 보지 않고 대조를 생략한다.
 - `status: "verified"`는 이름, 위치, 최대 랭크(게임 클라이언트 데이터)에 대한 것이고, `need`/`pre`/`available`의 규칙은 `rules_status: unverified`다.
 - 남은 포인트: `HasUnspentTalentPoints`가 이 PC 프로필에서 0 으로 읽히는 것을 `[관찰]`했다(쓴 포인트 16, 이 사용자는 26레벨에서 1포인트가 남았다고 질문했다. 레벨-9=17과 맞는다). 그래서 `level`을 주면 총 포인트 = 레벨-9(클래식 규칙, `[미검증]`)로 `unspent_estimate`를 준다. 애드온 `State/State.lua`는 `C_Traits.GetTreeCurrencyInfo`의 `quantity` 합이 더 크면 그것을 남은 포인트로 보낸다(게임에서 확인 필요).
 - 프리페치(`prefetch.py`): 질문에 특성/포인트/빌드/트리가 있고 직업(`--class`)이나 전문화 이름을 알면 `local_talent`를 한 번 부른다(인자는 전문화 이름과 질문의 레벨 숫자뿐).
 
 **`[미검증]`**: 선행 간선(`TraitEdge.Type`=2)이 "왼쪽 노드를 최대 랭크까지 올려야 오른쪽이 열림"인지, 필요 포인트가 윗줄만 세는지, 클래식 표와 다른 21/74 간선이 게임 창과 같은지는 게임 특성 창과 대조해야 한다. 1081 트리는 간선이 양방향으로 적혀 있어 방향을 알 수 없는 쌍은 뺀다.
+
+### 11.9 주문 수치와 설명 변수 풀이 (`tools/wowf_db/spell_data.py`, `spell_desc.py`, 2026-12-03)
+원격 wowdb 정적 필드를 1차 출처로 다시 만드는 작업(docs/24 F2)이다. 원격 데이터는 저장하지 않았다.
+
+**받은 테이블** (전부 enUS, 13개, 합계 약 1.17MB, `SOURCES.lock.json`에 SHA-256 고정): `SpellDuration`, `SpellRange`, `SpellRadius`, `SpellCastTimes`, `SpellCooldowns`, `SpellPower`, `SpellAuraOptions`, `SpellTargetRestrictions`, `SpellCategories`, `SpellCategory`, `SpellDescriptionVariables`, `SpellXDescriptionVariables`, `SpellProcsPerMinute`. 이미 받던 `SpellEffect`, `SpellMisc`, `Spell`은 열을 더 읽는다. `wago_transform.write` 다음에 돌며 네트워크를 쓰지 않는다.
+
+**`spells`에 더한 열**: `cooldown_ms`(= max(RecoveryTime, CategoryRecoveryTime)), `category_cooldown_ms`, `gcd_ms`(StartRecoveryTime), `charges`, `charge_cooldown_ms`(ChargeCategory → SpellCategory), `duration_ms`(-1 = 취소할 때까지), `cast_time_ms`, `range_min`, `range_max`(적 대상, 야드), `costs`(JSON: `type`, `type_ko`, `amount`, `pct_of_base`, `per_second`, `optional`), `proc_chance`(1~100만. 101은 모든 오라의 기본값이라 NULL), `max_stacks`, `max_targets`, `description_resolved_ko`, `aura_description_resolved_ko`, `desc_unresolved`/`aura_desc_unresolved`(설명·오라 설명에 남은 변수 종류 JSON, 다 풀렸으면 NULL). 원문 `description_ko`는 그대로 둔다(`local_find_text`가 원문을 쓴다).
+- 새 표 `spell_effects(spell_id, idx, effect, aura, base_points, variance, points_per_level, period_ms, radius, chain_targets, trigger_spell, misc_value, bonus_coefficient)`: `spells`에 있는 주문의 DifficultyID 0 효과 41,273행.
+- `talent_entries.desc_resolved_ko`(풀고 나서 160자로 자름), `items.effect_resolved_ko`(효과 문구를 같은 순서로 풀어 이음).
+- 비용 배율 `[관찰]`: 분노·룬 마력은 DB2 값을 10으로 나눈다(영웅의 일격 150 → 15 분노. 원격 `displayModifier: 10`과 같다). 재사용 대기시간은 `CategoryRecoveryTime`에도 있다(도발 RecoveryTime 0, CategoryRecoveryTime 8000).
+
+**풀이 규칙**은 `spell_desc.py` 머리말에 있다. 요점: `$s`는 기본값 절댓값이고 Variance가 있으면 `최소~최대`(b×(1∓v/2) 반올림), `$o`는 기본값×지속/주기(오라 84·85는 주기 5초, 버림), `$d`는 본문에서 `8초`/`1.5분`/`1시간`, `${}` 안에서는 초 숫자다. 식은 사칙연산과 min/max/floor/ceil/abs/round만 직접 계산한다(eval 없음). 레벨에 따라 오르는 효과(`EffectRealPointsPerLevel`)는 **주문 레벨 기준** 값이다. 플레이어 상태(`$PL`, `$AP` 등), 특성·오라 조건(`$?s123[..][..]`, 조건이 든 `$<변수>`), 귀환 장소 `$z`, 오라 실시간 값 `$w`는 풀지 않고 원문으로 둔다. 조건문은 갈래 안의 변수만 푼다. 효과 행에서 온 값이 0 이면(기본값 0, 연쇄 대상 0) 서버 스크립트 값일 수 있어 풀지 않고 `zero_value`로 남긴다. 한국어 조사 `|1을;를;`은 앞 글자(한글, 숫자, %)의 받침으로 고른다.
+
+**풀림률 `[관찰]`** (2026-12-03 빌드):
+| 대상 | 변수 있는 문구 | 다 풀림 | 비율 |
+|---|---|---|---|
+| 주문 설명(`spells` 30,748행 중 설명 17,915) | 13,453 | 12,354 | 91.8% |
+| 직업/종족 기술 주문 설명 | 2,856 | 2,515 | 88.1% |
+| 오라 설명 | 5,121 | 3,938 | 76.9% |
+| 아이템 효과 문구(`items.effect_ko`) | 1,588 | 1,430 | 90.1% |
+| 특성 항목 설명(`talent_entries`) | 542 | 495 | 91.3% |
+
+"다 풀림"은 `$` 변수가 남지 않았다는 뜻이고, 값이 맞다는 보증은 아니다. 글자별 대조 `[관찰]`(원격 툴팁이나 클래식에서 알려진 값): `$s`·`$m`·`$M`(화염구, 하급 치유 1랭크), `$o`(부패 40, 소생 45, 음식 61/243), `$d`·`$t`, `$a`(신비한 폭발 10미터), `$i`(천둥벼락 4), `$x`(연쇄 번개 3), `$q`(부활 1랭크 마나 135, 최하급 영혼석 400/700), `$u`·`$h`(맹독 5중첩 30%), `$n`(번개 보호막 3, 내면의 열정 20), `$v`(평정 40레벨), `$r`(불타는 토템 20미터). 대조하지 못한 `[추정]`: `$b`(연계 점수당 값) 10개, `$e` 25개, `$f` 1개, `$proccooldown`/`$procrppm` 18개 설명. 자릿수 표시 없는 `${}`의 소수 결과를 정수로 반올림한 설명이 41개 있다 `[추정]`(음식 `$o`는 버림이 맞았다).
+
+남은 주문 설명 1,099개의 변수 종류(주문 수, 한 주문이 여러 종류일 수 있음): 특성·오라 조건 `cond` 251, 플레이어 상태 `player` 249(`$PL` 레벨 공식이 대부분), 효과 값 0 `zero_value` 182, 지속시간 없음 `d` 153, 없는 효과 번호 `missing_effect` 133, 없는 주문 참조 `missing_spell` 60, 반경 없음 `a` 44, 주기 없음 `t` 42, 깨진 식 `syntax` 33(예: 얼음 화살 116 의 `$m2$*`, 방어 태세 71 의 괄호 짝), 합계 불가 `o` 28, 모르는 변수 `ec` 23·`sk` 17·`@expandkey` 17 등. 오라 설명은 `$w`(실시간 값) 733이 가장 많다. `$z`(귀환석 8690, 영혼의 귀환 556 등)는 플레이어의 귀환 장소라 정적 데이터로 풀 수 없다.
+
+**대표 주문 대조 `[관찰]`**: 화염구 12랭크(25306) "425~541의 화염 피해 … 8초에 걸쳐 총 60"이 원격 koKR 툴팁과 글자까지 같다. 도발(355) 재사용 대기시간 8초는 원격 `cooldown.effectiveMs 8000`과 같다. 하급 치유 1랭크(2050) 46~56, 1.5초, 30 마나는 원격과 같다. 2·3랭크(2052, 2053)는 로컬 86~102, 151~175이고 원격은 88~106, 156~182로 **다르다**. 시전 시간과 마나(2초/45, 2.5초/75)는 같다. 두 랭크 모두 레벨당 증가(`EffectRealPointsPerLevel` 0.7, 1.2)가 있어 원격 툴팁이 수집 캐릭터 레벨에서 오른 값일 가능성이 있다 `[추정]`. 다만 한 가지 레벨 공식으로 두 랭크 값을 모두 재현하지는 못했으므로 원인은 확인되지 않았다. 원격 조회는 7회(그중 1회는 시간 초과), 결과는 저장하지 않았다.
+
+**크기와 시간 `[관찰]`**: VACUUM 기준 DB가 5.28MiB(58,150,912 → 63,688,704바이트) 늘었다. 이 단계는 약 4~5초, 전체 `build`는 약 31초다.
+
+**`wowlocal` 도구**: `local_spell`은 `description`(풀린 문장), `description_unresolved`, `aura_description`, `aura_description_unresolved`, `stats`(`cooldown_s`, `gcd_s`, `charges`, `duration_s`, `cast_time_s`, `range_yd`, `costs`, `proc_chance`, `max_stacks`, `max_targets`), `effects`를 싣는다. 다 풀렸으면 원문은 뺀다. `local_ability(name)`은 랭크마다 `stats`, 랭크가 12개 이하이면 `desc`도 준다. 같은 `(name_ko, class_mask)` 계열에서 습득 레벨이 0/없는데 레벨 있는 행과 `rank_ko`가 같은 행은 중복 사본이라 빼지만(레벨을 몰라도 항상), 교관 행(`trainer_spells`)이 있는 id, 레벨 있는 행에 없는 `rank_ko`(예: 음료 창조 8 레벨), 레벨 있는 행이 없는 계열은 남긴다. 서버가 플레이어 레벨을 알면(`--level`) 계열마다 지금 쓸 수 있는 최고 랭크와 다음 랭크만 `stats`·`desc`를 싣고(습득 레벨을 모르는 행은 항상 상세), 모르면 예전처럼 모든 랭크에 싣는다. `local_spell(name)`은 최저 랭크가 아니라 레벨 이하 최고 랭크(레벨을 모르면 최고 랭크)를 주고, 랭크가 둘 이상이면 `ranks:[[spell_id, 습득 레벨]...]`을 함께 준다. 습득 레벨을 모르는 별개 랭크는 레벨을 모르거나 레벨 있는 랭크를 모두 배운 레벨에서 후보가 된다. `local_talent`의 `desc`는 풀린 설명을 우선한다. 이 열이 없는 옛 DB에서는 예전처럼 원문을 준다.
+
+**`[미검증]`**: `${}` 결과를 자릿수 표시 없이 정수로 반올림하는 규칙, `$d`가 1분 이상일 때의 표기(`1.5분`), 조건문 갈래를 고르지 않는 정책이 게임 툴팁과 같은지는 게임에서 대조해야 한다.
 
 ## 12. 지명 조회 `local_place(id|name)` (`wowlocal`)
 
@@ -544,3 +580,132 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - `[관찰]` 주문 설명의 `$s1` 같은 표시는 수치 자리표시자이고 아직 계산하지 않았다(주문 설명 17,915건 중 13,453건). 검색은 낱말로 되지만 수치는 나오지 않는다. 도구 설명이 모델에게 수치를 지어내지 말라고 알린다.
 - `[미검증]` 한국어 목표가 없는 퀘스트(델타 신규분 대부분)는 영어 낱말로만 일치한다. 한국어 퀘스트 본문은 서버 데이터라 수집 전에는 없다.
 - 시험: `tools/wowf_ask/test_find_text.py`.
+
+## 18. 아이템 속성(F1), 아이템 능력치(F2b), 던전 레벨 연결 (2026-12-03, `docs/24` F1/F2b)
+
+사용자 결정(D1): wago 테이블 추가와 wowsims/forever(MIT) 사용. 원격(azeroth.wiki) 대량 복제는 하지 않는다.
+
+### 18.1 아이템 속성 `items` 열 (wago `ItemSparse`, 새 다운로드 없음)
+- 열(정수, 원 값 그대로): `sell_price`, `buy_price`(코퍼), `bonding`(0 없음 1 획득 2 착용 3 사용 4 퀘스트), `stackable`, `max_count`(고유 개수), `inventory_type`(착용 부위 열거값), `container_slots`, `weapon_delay_ms`(무기 속도), `damage_type`(무기일 때만), `item_set_id`, `required_skill`, `required_skill_rank`, `allowable_class`(-1/0 은 NULL).
+- `0`은 값이다(판매가 0 = 팔 수 없음). ItemSparse 에 없는 아이템만 NULL.
+- 걸러낸 ItemSparse 행(OLD/TEST, 음수 확장)도 QuestieDB 에 같은 ID 가 있으면 그 행의 빈 품질·속성을 채운다(새 행은 만들지 않음, `sources`에 `wago:ItemSparse@71139` 덧붙임).
+- ItemSparse 에 없는 아이템의 `inventory_type`은 `Item.InventoryType`에서 채운다.
+- `[관찰]` 2026-12-03 빌드: 속성 18,806/25,845행(ItemSparse 19,403행이 덮는 범위). `inventory_type` 25,826행(Item 보강 7,020). 판매가가 0 보다 큰 것 11,548. 표본 `docs/24`: 3041(Bonding 2, SellPrice 3769), 4338(SellPrice 250) 일치.
+- 템렙·요구 레벨은 클라이언트(ItemSparse) 값이 우선이다(사용자 결정 2026-12-03, 19절). ItemSparse 가 덮는 18,806행 중 QuestieDB 값과 달랐던 템렙 232행, 요구 레벨 418행을 클라이언트 값으로 바꾸고 원본을 `value_overrides`에 남겼다.
+
+- 평판·명예 계급 요구(2026-12-03 추가): `min_faction_id`, `min_reputation`(0 증오 ~ 7 확고한 동맹, 진영이 있을 때만), `required_pvp_rank`. `[관찰]` 값이 있는 행은 각각 468, 449(예: 12698 도면: 새벽지기의 어깨보호구는 은빛 여명회 매우 우호). 평판 상인이 상점에서만 거는 조건(예: 19030 스톰파이크 전투산양 고삐)은 클라이언트 표에 없다. `local_item`은 `required_reputation{faction_ko, standing_ko}`로 낸다.
+
+- 반복 퀘스트(2026-12-03 추가): `quests.repeatable` = QuestieDB `specialFlags` 비트 1. 델타 계층이 `specialFlags`도 읽게 했다(`delta.USED`). `[관찰]` 791개(기본 608, 포에버 fixes 의 REPEATABLE 정정 183). 일일·주간 비트는 원천에 0개라 구분하지 않는다. `local_quest`는 `repeatable: true`와 그 단서를 낸다.
+
+### 18.2 아이템 능력치·무기 피해 (wowsims/forever, `tools/wowf_db/wowsims.py`)
+- `build --wowsims`(잠금에 없으면 위 sha 로 고정, `--update`면 HEAD 로 재고정)로 파일 4개만 받는다. 전체 `build`와 `build --wago`도 wago 다음에 캐시로 다시 적용한다. `build --update`는 wowsims 항목을 이어 쓴다.
+- 열: `stats`(JSON, `enum Stat` 이름: `{"Agility": 4}`), `weapon_min_damage`, `weapon_max_damage`, `weapon_dps`, `weapon_speed`(초), `random_suffix`(1 이면 접미사 능력치 빠진 기본 수치), `item_set_name`, `stats_source`(`wowsims@6d9f826:db|leftover`). 빈 품질·템렙·요구 레벨은 coalesce 로만 보탠다(wago 값이 먼저).
+- 조인 키: 아이템 ID. `[관찰]` wowsims 아이템 11,147개(db 7,424 + leftover 3,723) 중 로컬에 있는 것 11,137개. 능력치가 붙은 아이템 9,872, 무기 피해 2,027, 무작위 접미사 1,672.
+- 판본 `[관찰]`: wowsims 는 포에버 클라이언트(Product `wowf`) DB2 에서 생성한다. ItemSparse@71139 와 겹치는 5,903개(db 3,632, leftover 2,271)의 품질·템렙·요구 레벨이 모두 같다(빌드가 `meta.wowsims_report.agree`에 다시 센다). 주 능력치 종류(ItemSparse `StatModifier_bonusStat`)는 접미사 없는 5,049개 중 5,038개가 같다(11개는 wowsims 쪽에 한 능력치가 없음). 어느 빌드에서 만들었는지는 저장소에 남지 않아 수치 자체는 `[미검증]`이다.
+
+### 18.3 품질 결측 보정 `[관찰]`
+| 단계 | 품질 NULL |
+|---|---|
+| 이전 빌드 | 7,096 / 25,845 |
+| + ItemSparse 걸러낸 행으로 보정 | 7,039 (57 보정) |
+| + wowsims | 1,803 (5,236 보정) |
+- 남은 1,803개는 ItemSparse 와 wowsims 에 모두 없다. 1차 원천이 없으므로 NULL 로 둔다.
+- 애드온 데이터(`Data_i*.lua`)의 아이템 품질도 같이 채워진다(능력치·무기 피해·F1 속성은 넣지 않음, D6). 그래서 애드온 `Licenses/`에 `wowsims-forever-MIT.txt`와 `THIRD_PARTY.txt` [3] 항목을 넣는다.
+
+### 18.4 던전 지도와 레벨 연결
+- `[관찰]` 이 빌드의 `LFGDungeons.MapID`는 76행 모두 0 이다. 그래서 지도는 이름으로만 잇고 있었고, 철자가 다른 3행(Stormwind Stockades ↔ Stockade, Zul'Farak ↔ Zul'Farrak, Onyxia ↔ Onyxia's Lair)과 날개 행(검은바위 첨탑 하층/상층, 혈투의 전장 3개), Hall of Thanes 가 `map_id` 없이 남았다.
+- 새 wago 표(enUS, 각 5KB 안팎): `ContentTuning`(조율 레벨, 4,779 B), `MapDifficulty`(지도 ↔ ContentTuningID, 입장 안내 문구, 5,242 B). 열 확인을 위해 각 1회 먼저 받아 본 뒤 빌드가 1회 더 받았다(표당 2회, 같은 UA·간격).
+- `wago_transform.dungeon_map_links` 순서: MapID > 인스턴스 지도 영문 이름 정확 일치 > LFG 의 ContentTuningID 를 쓰는 MapDifficulty 지도가 하나뿐 > 정규화 이름(복수 s, 앞 The 무시) > 단어 경계 접두 일치(유일할 때만). 지역 찾기 행(TypeID 4)은 잇지 않는다. 결과 `map_match`: name_en 29, content_tuning 8, name_prefix 1.
+- `dungeons` 새 열: `instance_kind`(dungeon 31, raid 4, battleground 3, zone 38), `map_match`, `content_tuning_level`(ContentTuning.MinLevelSquish, 35행), `entry_level`(MapDifficulty 입장 문구 "at least level N"), `level_source`.
+- `entry_level`은 클라이언트 안내 문구일 뿐이고 서버가 실제로 막는지는 `[미검증]`이다(예: 가시덩굴 우리 입장 25 > 조율 24).
+- `openmap.link_dungeon_levels`(OpenMap 단계 끝): `level_min/max`를 dungeon_id 로 묶인 입구에서(날개별), 없으면 같은 지도의 묶이지 않은 입구에서, 지역 찾기 행은 같은 이름의 `zone_levels`(OpenMap)에서 채운다. 전장 3행은 원천이 없어 NULL.
+- 결과 `[관찰]`: `local_dungeon` 이 `level_range`를 주는 행 32/76 → 73/76(던전·레이드 32/35 → 35/35, 지역 찾기 0/38 → 38/38, 전장 0/3). 보스 목록(`encounters`)이 있는 행 26 → 35.
+- 알카즈 감옥: 클라이언트 `content_tuning_level` 48, OpenMap 48~55, Leatrix 48~53, 원격 48~53. `[관찰]` OpenMap 의 포에버 신규 던전 9곳 중 8곳은 범위가 `조율 레벨 ~ min(조율 레벨+7, 60)` 꼴이라 최댓값은 공식에서 나온 값으로 본다 `[추정]`. 최댓값을 정할 1차 원천은 없다(보스 NPC 레벨이 QuestieDB 에 없음). 도구는 출처별 값을 나란히 주고(`level_range.sources`, `agree:false`) 클라이언트 값(`content_tuning_level`, `entry_level`)을 따로 준다.
+
+### 18.5 도구
+- `local_item`: 위 열 전부와 읽기 쉬운 말(`bonding_ko`, `slot_ko`, `sell_price_text`, 무기면 `damage_school_ko`), `stats`(객체), `stats_note`. 품질이 없을 때만 `note`. 예전 DB(열 없음)는 필드만 빠진다.
+- `local_dungeon`: `instance_kind`, `content_tuning_level`, `entry_level`, `client_levels_note`. 날개 행은 자기 입구만 묶는다(하층에 상층 범위를 섞지 않음). 지역 찾기 행은 빌드가 이은 `zone_levels` 범위를 쓰고, 이름만 걸린 다른 입구(예: 저습지 ↔ 발굴 현장: 저습지)로 대신하지 않는다.
+
+### 18.6 크기·시간 `[관찰]` (작업 폴더 새 빌드, `--only sqlite`)
+- SQLite 60,944,384 B → 63,623,168~63,631,360 B (+2.68~2.69 MB, 빌드마다 페이지 배치 차이). 전체 빌드 22.0 초 → 19.6~24.8 초(네 번 측정, 차이는 측정 잡음 범위). 단계별: wago 4.6 초, wowsims 1.2 초. 애드온 데이터는 2,665,050 B → 2,655,370 B(품질 `nil`이 숫자로 바뀌어 조금 줄었다).
+- 시험: `tools/wowf_db/test_db_items.py`, `tools/wowf_db/test_wowsims.py`, `tools/wowf_ask/test_local_items.py`.
+
+## 19. override 정책과 감사 표 `value_overrides` (사용자 결정 2026-12-03)
+
+원칙(결정자: 사용자, 2026-12-03): **포에버 클라이언트 값(같은 빌드의 wago DB2, 클라이언트 API 수집값)이 있으면 그 값이 우선한다. 원본과 다른 값으로 덮어쓰면 덮어쓴 원본을 감사 표에 남긴다.** 기계 판독 정책은 [`tools/wowf_db/override_policy.json`](../tools/wowf_db/override_policy.json)이다(규칙마다 `id, table, field, sources_in_priority_order, rule, reason, decided_by, date, impl, audit`). 형식은 `overrides.load_policy`가 검사한다.
+
+### 19.1 정책 표
+| id | 대상 | 우선순위(앞이 이김) | 방식 | 감사 | 구현 |
+|---|---|---|---|---|---|
+| `item_level_client_wins` | items.item_level | ItemSparse > QuestieDB(계층 적용 후) > wowsims | client_wins | 예 | `wago_transform.write`, `overrides.record_client_wins`, `wowsims.apply`(빈 칸만) |
+| `item_required_level_client_wins` | items.required_level | 위와 같음(ItemSparse 0 = 요구 없음도 값) | client_wins | 예 | 위와 같음 |
+| `item_class_client_wins` | items.class_id, subclass_id | Item(클라이언트) > QuestieDB | client_wins | 예 | `wago_transform.write`(`items_class`), `overrides.record_client_wins` |
+| `item_quality_fill` | items.quality | ItemSparse > wowsims | fill_only | 아니오(덮어쓰기 없음) | `wago_transform.write`, `wowsims.apply` |
+| `item_name_ko_l10n_override` | items.name_ko | lookupOverrides koKR > lookupItems koKR > ItemSparse koKR | override_file_then_fill | 예(`delta_overrides` 경유) | `build.transform`(`parse_overrides`), `wago_transform.write` |
+| `quest_name_ko_client_title` | quests.name_ko | 클라이언트 API 제목 > QuestieDB l10n | client_wins | 예(`delta_overrides` 경유) | `delta.apply_titles` |
+| `questie_delta_layers` | quests/npcs/objects/items 원 필드 | fixes > traces > delta > QuestieDB 기본 | layer_order | 예(`delta_overrides` 경유) | `delta.apply_layers` |
+| `item_inventory_type_fill` | items.inventory_type | ItemSparse > Item | fill_only | 아니오 | `wago_transform.write` |
+| `dungeon_level_range_source` | dungeons.level_min/max | OpenMap 입구(날개) > OpenMap 입구(같은 지도) > OpenMap zone_levels | source_selection | 아니오(빈 칸만, Leatrix 는 나란히) | `openmap.link_dungeon_levels`, `local_dungeon` |
+| `zone_level_range_side_by_side` | zone_levels | OpenMap, Leatrix 행을 따로 저장 | side_by_side | 아니오(덮어쓰기 없음) | `openmap.apply`, `leatrix.apply`, `local_mcp._level_range` |
+| `area_uimap_override` | 지역→지도 변환 | areaIdToUiMapIdOverride > areaIdToUiMapId | override_file_then_fill | 아니오(입력 변환 표) | `build.parse_zone_map` |
+| `dungeon_map_id_resolution` | dungeons.map_id | MapID > 이름 > ContentTuning > 정규화 > 접두 | source_selection | 아니오(빈 칸만, `map_match`에 방법) | `wago_transform.dungeon_map_links` |
+
+- 코드에서 찾은 규칙만 옮겼다. 평판(factions)에는 덮어쓰기 규칙이 없다 `[관찰]`.
+- 같은 원칙과 맞지 않는 기존 규칙 하나는 그대로 두었다: `items.name_ko`는 QuestieDB l10n 이 wago koKR 보다 먼저다(빈 칸만 wago). 바꿀지는 사용자 결정 대상이다.
+
+### 19.2 감사 표
+`value_overrides(table_name, row_id, field, source_value, source, final_value, winner_source, policy_id, build_id, note)`. `table`은 SQL 예약어라 `table_name`으로 했다. `build_id`는 그 빌드의 `meta.generated_at`. 규칙별로 지우고 다시 넣으므로 다시 빌드해도 같은 결과다. 아이템 레벨 행은 wago 단계(`WT.write`)가, `delta_overrides` 계열은 빌드 끝(`overrides.apply_sync`, `build --titles` 뒤에도)이 만든다.
+
+`[관찰]` 2026-12-03 빌드 행 수: `item_level_client_wins` 232, `item_required_level_client_wins` 418, `item_class_client_wins` 1,519(class_id 499, subclass_id 1,020. 이와 별도로 비어 있던 분류 1,879행을 채웠고, 탈것 분류 15/5 아이템 조회가 29 → 111개가 됐다), `item_name_ko_l10n_override` 2, `quest_name_ko_client_title` 2, `questie_delta_layers` 4,290. DB 크기 63,623,168 → 64,659,456 B(+약 1.0 MB). 전체 빌드 24.7~32.9 초(세 번 측정).
+
+### 19.3 의심 표시 `suspect_client_value`
+클라이언트 값이 0 또는 1 이고 원본이 5 이상이면 `note='suspect_client_value'`. 값은 결정대로 클라이언트 값을 쓰고 표시만 남긴다(사용자가 예외를 정할 수 있게). `[관찰]` 288건(아이템 287개): 요구 레벨 287, 템렙 1. 예: 13603 최상급 주문석 요구 레벨 60 → 0, 20810 서명된 야전 임무 보고서 템렙 60 → 1. 목록은 `python -X utf8 tools/wowf_db/build.py overrides`(상위 20).
+
+### 19.4 검사
+`build.py check`(그리고 `build.py overrides`)가 `overrides.check`를 부른다. 실패하면 `check`가 실패한다.
+- (a) 정책별 감사 행 수, 정책에 없는 `policy_id` 행이 있으면 실패.
+- (b) 재계산: ItemSparse 값이 있는 모든 아이템의 최종 템렙·요구 레벨이 클라이언트 값인지, 감사 행의 `final_value`가 지금 값과 같은지. 퀘스트 제목은 `quest_titles_ko`와 같은지.
+- (c) 누락: 잠긴 QuestieDB 원본을 다시 변환(`build.transform`, DB 를 쓰지 않음)해 원본과 클라이언트가 다른데 감사 행이 없는 아이템·퀘스트 제목이 0건인지. `delta_overrides` 계열은 건수가 같은지.
+- `[관찰]` 2026-12-03: 모두 통과(최종 값 위반 0, 감사 누락 0). 검사 시간 약 22초(대부분 원본 재변환).
+
+### 19.5 도구
+`local_item`: 감사 행이 있으면 `overridden: {field: {source_value, source, winner, note?}}`. 같은 필드가 여러 번 바뀌었으면 맨 처음 원본을 보인다.
+
+## 20. 교차 검증 `value_conflicts`와 `meta.validation_report` (2026-12-03, `docs/26` 5절 구현)
+
+저장값을 바꾸지 않고 출처끼리 비교만 한다(바꾼 것은 19절 `value_overrides`). 규칙은 `override_policy.json`(스키마 2)의 `cross_checks`이고, 실행 코드는 `tools/wowf_db/validate.py`(규칙별 함수 `CHECKS`)와 `tools/wowf_db/godjohnson.py`(갓존슨 설치본 읽기 전용)다.
+
+- 표: `value_conflicts(table_name, row_id, field, stored_value, stored_source, other_value, other_source, rule_id, tolerance, delta, severity, build_id)`. 빌드마다 다시 만든다.
+- 상태: `skipped`(비교 출처 없음), `pass`, `warn`(derived·community 불일치), `fail`(severity=fail 규칙의 불일치, 출처 파싱 행 수 < `min_source_rows`, 직전 리포트보다 비교 건수 20% 넘게 감소).
+- 단계: 전체 `build`와 `build --wago`의 끝(override 동기화 다음). `build.py check`가 다시 계산해 fail 이 있으면 실패한다. `build.py validate`는 규칙별 상태와 예시를 출력한다(DB 를 쓰지 않음).
+- 갓존슨(docs/26): 설치본(`WOWF_GAME_ROOT` 또는 기본 경로)이 없으면 `skipped`. 라이선스 분류 A(`ItemCatalogData315`, wago 71037 변환본)만 비교 값을 기록하고, D(`CookingDirections205`)는 행 id 와 결과만 남긴다(`store_other=false`, 갓존슨 좌표·거리 저장 안 함). 파일은 메모리에서만 읽는다.
+
+`[관찰]` 2026-12-03 작업 폴더 빌드:
+
+| 규칙 | 등급 | 비교 | 불일치 | 상태 |
+|---|---|---:|---:|---|
+| `item_inventory_type_itemsparse_vs_item` | first_party, fail | 19,403 | 0 | pass |
+| `item_quality_vs_wowsims` | derived | 11,137 | 0 | pass |
+| `item_levels_vs_wowsims` | derived | 22,117 | 259 | warn(클라이언트 값이 없어 QuestieDB 값이 남은 아이템) |
+| `item_stat_types_wowsims_vs_itemsparse` | first_party, warn | 5,049 | 11 | warn |
+| `godjohnson_item_catalog` | derived(A) | 133,884 필드 | 2 | warn(6786, 10053 subclass 1 대 0) |
+| `godjohnson_cooking_trainers` | community(D) | 18 | 0 | pass |
+
+`check` 전체 12.6 초(override 원본 재변환 포함), 교차 검증만 약 1 초.
+
+## 21. 직업 교관 훈련 비용 `trainer_spells`, `quest_spells` (What's Training, 2026-12-03)
+
+- 생성: `python -X utf8 tools/wowf_db/build.py build --training`(잠금에 없으면 위 sha 로 고정, `--update`면 HEAD). 전체 `build`와 `build --wago`도 wowsims 다음에 캐시로 다시 만든다. `tools/wowf_db/whatstraining.py`.
+- `trainer_spells(class_token, spell_id, level, cost, required_ids, required_talent_id, race, faction, name_ko, name_en, source)`: 교관에게 배우는 레벨과 기본 비용(코퍼). `quest_spells(class_token, spell_id, races, level, areas, quests, …)`: 퀘스트로 배우는 직업 주문.
+- `[관찰]` 2026-12-03: 교관 주문 1,401행(드루이드 184, 사냥꾼 169, 마법사 173, 성기사 147, 사제 203, 도적 112, 주술사 165, 흑마법사 147, 전사 101), 모두 우리 `spells`에 있다. 퀘스트 주문 119행. 비용 10 코퍼 ~ 6골드, 전체 합 1,960골드 58실버 90코퍼.
+- 교차 검증(20절 규칙 `trainer_level_vs_spell_level`): 클라이언트 `SpellLevels.BaseLevel`이 0 이 아닌 1,272개 모두 교관 레벨과 같다(불일치 0). 129개는 클라이언트 레벨이 0 이라 비교하지 않는다. 비용은 비교할 1차 원천이 없다 `[미검증]`.
+- 도구: `local_ability`가 주문마다 `train_cost`, `train_cost_text`, `train_level`과 목록 합계 `train_cost_total(_text)`, 출처 `train_source`(평판 할인 미반영)를 준다. 이름 조회는 `learned_by_quest`(퀘스트로 배우는 경우)도 준다.
+- 하지 않은 것: 무기 숙련 교관 비용(`Classes/WeaponSkills.lua`), 흑마법사 소환수 교본, 사냥꾼 소환수 기술. 같은 저장소에 있으나 이번 범위에서 받지 않았다. 크기: DB +약 0.2 MB.
+
+## 22. forever-db 보강 표 `fdb_*`와 포에버 전용 행 (2026-12-03, `docs/27`)
+
+- 생성: `python -X utf8 tools/wowf_db/build.py build --foreverdb`(잠금에 없거나 `--update`면 지금 `latest`로 고정). 전체 `build`와 `build --wago`도 wowsims 다음에 다시 만든다. `tools/wowf_db/foreverdb.py`.
+- 표: `fdb_drop_rates(item_id, source_kind npc|object|item|skin, sources JSON [[id, 1만 번당 확률]], kept, total_with_rate)`, `fdb_npc_gold`, `fdb_vendor_items(item_id, npc_id, price, stack, requirements, in_local)`, `fdb_travel(kind, id, name, data JSON)`, `fdb_taxi`.
+- 포에버 전용 행은 `origin='foreverdb'`이고 다시 적용할 때 지우고 다시 넣는다. 우리 원천 행은 건드리지 않는다. 아이템 행은 클라이언트 표 값으로 맞춘다.
+- 교차 검증 규칙 7개(`foreverdb_*`)와 숫자는 `docs/27` 5절. 크기 +9.98 MB.
+- 한국어 보강(2026-12-04): 포에버 델타 전용 id 의 빈 `npcs.name_ko` 1,835개, `quests.objectives_ko` 1,491개를 forever-db koKR 로 채웠다. `ko_source`, `value_fills`, 정책 `ko_fill_foreverdb_delta_only`(`docs/27` 6.5절).

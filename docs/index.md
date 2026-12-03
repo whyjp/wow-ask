@@ -27,6 +27,8 @@
 | [22-subscription-login-and-rust](22-subscription-login-and-rust.md) | 구독 로그인 연동(벤더 CLI 서브프로세스), 대시보드 제공자·모델 선택, 쓰기 API 보안, Rust 이행 계약 우선 순서와 단계 계획 (부속 [results/subscription/](results/subscription/login-research.md)) |
 | [23-question-categories-harness](23-question-categories-harness.md) | 질문 범주 분류와 범주별 하네스, 선행 퀘스트(gate), 좌표 비표시 정책, 파이프라인 화면과 로컬 우선 모드, 두 세대 기억 |
 | [24-remote-data-gap](24-remote-data-gap.md) | 원격 wowdb 대 로컬 DB 공백 분석, 1차 출처 채움 계획(승인 전), 원격 호출 줄이기 설계 |
+| [26-godjohnson-data-inventory](26-godjohnson-data-inventory.md) | 갓존슨·Questie·Leatrix 설치본 데이터 인벤토리(라이선스, 우리 DB 대비 공백·충돌), 공백 우선순위, 취합 교차 검증 설계(승인 전) |
+| [27-forever-db-import](27-forever-db-import.md) | forever-db(ForeverDB, GPL-3.0) 릴리스 가져오기: 형식, 겹침·충돌, 우선순위(덮어쓰지 않음), 드롭 확률·판매처·이동망·포에버 전용 행, 교차 검증 |
 | [brand](brand.md) | 와스크 브랜딩: 이름 표기 규칙, 로고 파일, 색상 |
 | [html/project-overview.html](html/project-overview.html) | **와스크 프로젝트 개요**: 구조, 구현 방식, 구현 기능, 예정 기능, 캡처 (브라우저로 열기) |
 | [html/wow-ipc-research.html](html/wow-ipc-research.html) | 07·08 요약 시각화 (브라우저로 열기) |

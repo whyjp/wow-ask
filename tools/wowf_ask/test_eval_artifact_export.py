@@ -106,6 +106,18 @@ class ExportTest(unittest.TestCase):
         g = {(r["kind"], r["group"]): r["mean"] for r in t["groups"]["rows"]}
         self.assertEqual(g[("category", "quest")], 50)
 
+    def test_axis_fields_default_null_and_speed_adoption(self):
+        new = dict(hist("imp-dev", 50.5, None, split="dev"), dev_acc=50.5, dev_speed=60)
+        ho = dict(hist("imp-ho", None, 41, split="holdout"), holdout_acc=41, holdout_speed=55)
+        base = dict(hist("base-01", 50, 40), dev_acc=50, holdout_acc=40, dev_speed=50, holdout_speed=50)
+        self.put([base, new, ho, hist("old", 70, 70)])
+        runs = {r["tag"]: r for r in X.build(self.st, self.root)["tables"]["runs"]["rows"]}
+        self.assertEqual((runs["imp-dev"]["dev_speed"], runs["old"]["acc"], runs["old"]["avoidable_remote"]), (60, None, None))
+        self.assertEqual(runs["imp-dev"]["decision"], "채택")              # speed +10, acc +0.5, holdout 유지
+        self.assertIn("speed", runs["imp-dev"]["decision_reason"])
+        for k in ("acc", "speed", "remote_total", "avoidable_remote", "cache_hit_ratio"):
+            self.assertIn(k, X.COLUMNS["scores"])
+
     def test_decisions(self):
         self.put([hist("base-01", 50, 40),
                   hist("imp1-dev", 54, None, split="dev"), hist("imp1-ho", None, 41, split="holdout"),
