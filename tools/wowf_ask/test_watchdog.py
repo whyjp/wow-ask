@@ -235,3 +235,38 @@ class SalvageTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestMessageIdBatch(unittest.TestCase):
+    """CQ-098: 같은 message.id 의 도구 블록이 이벤트 여러 개로 쪼개져 오면 도구별 8초 한도가 아니라 한 묶음(가장 큰 한도)으로 본다."""
+
+    def _split(self, tid, name, mid):
+        return {"type": "assistant", "message": {"id": mid, "content": [{"type": "tool_use", "id": tid, "name": name, "input": {}}]}}
+
+    def test_split_events_same_message_id_share_batch(self):
+        t = [0.0]
+        w = wdg.Watchdog(None, clock=lambda: t[0])
+        w.on_raw(self._split("a", "mcp__wowwiki__wiki_search", "m1"))
+        w.on_raw(self._split("b", "WebFetch", "m1"))
+        t[0] = 9.0                                   # 위키 한도(8초)는 넘었지만 같은 묶음의 WebFetch 한도(25초) 안
+        self.assertIsNone(w.check())
+        t[0] = 26.0
+        self.assertEqual(w.check()["phase"], "tool")
+
+    def test_different_message_ids_stay_separate(self):
+        t = [0.0]
+        w = wdg.Watchdog(None, clock=lambda: t[0])
+        w.on_raw(self._split("a", "mcp__wowwiki__wiki_search", "m1"))
+        w.on_raw(self._split("b", "WebFetch", "m2"))
+        t[0] = 9.0
+        self.assertEqual(w.check()["tool"], "mcp__wowwiki__wiki_search")
+
+    def test_trace_default_off_and_records_only_kinds(self):
+        w = wdg.Watchdog(None, clock=lambda: 0.0)
+        w.on_raw(self._split("a", "WebFetch", "m1"))
+        self.assertEqual(w.trace, [])
+        w = wdg.Watchdog(None, clock=lambda: 0.0, trace=True)
+        ev = self._split("a", "WebFetch", "m1")
+        ev["message"]["content"].append({"type": "text", "text": "비밀 답"})
+        w.on_raw(ev)
+        self.assertEqual(w.trace, [{"t": 0.0, "type": "assistant", "blocks": ["tool_use", "text"], "message_id": "m1"}])
