@@ -1,0 +1,296 @@
+"""역량 질문 러너: 문항을 실제 깊은 답 파이프라인(`claude_runner.ask(tier="deep")` + MCP)에 돌려 결과를 남긴다.
+
+    python -X utf8 tools/wowf_ask/bench/eval_run.py --tag base-01 --split dev --jobs 2 --budget-usd 1.0 --note "기준선"
+    python -X utf8 tools/wowf_ask/bench/eval_run.py --dry-run                 # 비용·시간 추정만(claude 0회)
+
+- 서비스(8777)를 거치지 않고 러너를 직접 부른다(eval_grounding.py 와 같은 방식). 그래서 service.py 의 salvage, 근거 기반 conf 강등,
+  autolink 는 점수에 들어가지 않는다.
+- 상태는 eval_state 가 문항·반복마다 만드는 임시 프로필로 넣는다. 캐시는 쓰지 않는다(러너 직접 호출이라 캐시 계층이 없다).
+- 결과: <평가 루트>/<tag>/results.json (도구 결과 본문 포함, 커밋하지 않는다). 채점은 eval_score.py.
+"""
+from __future__ import annotations
+
+import argparse
+import concurrent.futures as cf
+import datetime as dt
+import json
+import re
+import statistics
+import sys
+import threading
+import time
+from pathlib import Path
+
+BENCH = Path(__file__).resolve().parent
+ASK = BENCH.parent
+for _p in (str(ASK), str(BENCH)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+import eval_common as C  # noqa: E402
+import eval_state as S  # noqa: E402
+
+BODY_CAP = 12_000            # 결과에 남기는 도구 본문 상한(gate 검사와 근거 재채점에 충분)
+JOBS_MAX = 3
+DEFAULT_COST_USD = 0.03      # 이력이 없을 때 추정용(문항당 답 비용)
+DEFAULT_MS = 45_000
+DEFAULT_JUDGE_USD = 0.02
+
+
+def service_hard_cap() -> int:
+    """service.py 의 HARD_CAP(깊은 답 하드 상한). 서비스를 import 하지 않고 소스에서 읽는다."""
+    try:
+        m = re.search(r"^HARD_CAP\s*=\s*(\d+)", (ASK / "service.py").read_text(encoding="utf-8"), re.M)
+        return int(m.group(1)) if m else 180
+    except OSError:
+        return 180
+
+
+def default_ask(q, *, on_event, local_mcp, wiki_mcp, state_mcp, model, timeout):
+    import claude_runner as cr
+    return cr.ask(q, model=model, timeout=timeout, on_event=on_event, local_mcp=local_mcp, wiki_mcp=wiki_mcp,
+                  state_mcp=state_mcp, tier="deep")
+
+
+def _ev_brief(e: dict) -> dict:
+    out = {"name": str(e.get("name") or ""), "ok": bool(e.get("ok")), "ms": e.get("ms")}
+    if e.get("input") is not None:
+        out["input"] = str(e.get("input"))[:240]
+    body = e.get("body")
+    if isinstance(body, str):
+        out["body"] = body[:BODY_CAP]
+        if len(body) > BODY_CAP:
+            out["body_truncated"] = True
+    return out
+
+
+def run_question(item: dict, rep: int, *, ask_fn, db: Path, wiki_dir: Path | None, model: str, timeout: int,
+                 res: S.Resolver | None = None, lex=None) -> dict:
+    """문항 하나 × 반복 하나. 예외는 행의 error 로 남기고 계속한다."""
+    row = {"id": item["id"], "rep": rep, "split": item["split"], "category": item["category"],
+           "difficulty": item["difficulty"]}
+    try:
+        built = S.build(item, rep=rep, db=db, wiki_dir=wiki_dir, res=res)
+    except S.StateError as e:
+        row.update(ok=False, skipped=True, error=f"state:{e}")
+        return row
+    except Exception as e:  # DB 없음 등
+        row.update(ok=False, skipped=True, error=f"state:{type(e).__name__}: {e}"[:200])
+        return row
+    row["state"] = built.resolved
+    row["state_verify"] = built.verify
+    row["mcp"] = {"wowfstate": built.state_mcp is not None, "wowlocal": True, "wowwiki": built.wiki_mcp is not None}
+    marks, uses = [], []
+    t0 = time.monotonic()
+
+    def on_event(ev):
+        if not isinstance(ev, dict):
+            return
+        if ev.get("type") == "mark":
+            marks.append({"name": ev.get("name"), "ms": int((time.monotonic() - t0) * 1000)})
+        elif ev.get("type") == "tool_use":
+            uses.append(str(ev.get("name") or ""))
+    try:
+        r = ask_fn(built.q, on_event=on_event, local_mcp=built.local_mcp, wiki_mcp=built.wiki_mcp,
+                   state_mcp=built.state_mcp, model=model, timeout=timeout)
+    except Exception as e:
+        r = {"ok": False, "error": f"{type(e).__name__}: {e}"[:200]}
+    finally:
+        built.cleanup()
+    ms = int((time.monotonic() - t0) * 1000)
+    meta = r.get("meta") or {}
+    tevs = [_ev_brief(e) for e in r.get("tool_events") or [] if isinstance(e, dict)]
+    calls = [e["name"] for e in tevs]
+    for name, n in (r.get("tool_counts") or {}).items():   # 결과 없이 끝난 호출(멈춤 등)도 이름은 남긴다
+        have = sum(1 for c in calls if c == name)
+        calls += [name] * max(0, int(n) - have)
+    rep_ = r.get("report") or {}
+    row.update(ok=bool(r.get("ok")), error=r.get("error"), lines=list(r.get("lines") or []), conf=r.get("conf"),
+               conf_demoted=bool(r.get("conf_demoted")), src=r.get("src"),
+               sources=[{"title": s.get("title"), "url": s.get("url")} for s in r.get("sources") or [] if isinstance(s, dict)],
+               caveats=list(rep_.get("caveats") or []) if isinstance(rep_, dict) else [],
+               calls=calls, tool_counts=r.get("tool_counts") or {}, tool_uses=uses, marks=marks,
+               timing=r.get("timing"), ms=ms, cost_usd=meta.get("total_cost_usd"), turns=meta.get("num_turns"),
+               local_only=r.get("local_only"), plan=r.get("plan"), stalled=r.get("stalled"),
+               prefetch=r.get("prefetch"),
+               entities={k: {a: b for a, b in v.items() if a in ("k", "id", "n", "ko", "lv", "map", "x", "y")}
+                         for k, v in (r.get("entities") or {}).items() if isinstance(v, dict)},
+               tool_events=tevs)
+    row["grounding"] = grade_row(row, built.q, lex) if (row["ok"] and lex is not None) else None
+    return row
+
+
+def grade_row(row: dict, q: dict, lex) -> dict | None:
+    import grounding as gr
+    try:
+        g = gr.grade(row.get("lines") or [], [dict(e, type="tool_result") for e in row.get("tool_events") or []],
+                     lex, {k: q.get(k) for k in ("race", "faction", "class", "level", "meta")}, question=q.get("text"))
+    except Exception as e:
+        return {"error": f"{type(e).__name__}"}
+    s = g["summary"]
+    return {k: s.get(k) for k in ("ratio", "claim_ratio", "n_claims", "n_supported", "n_unsupported", "n_contradicted",
+                                  "n_checkable", "n_sent_supported", "n_sent_unsupported", "n_sent_contradicted")}
+
+
+class Budget:
+    def __init__(self, cap: float | None):
+        self.cap, self.spent, self.lock, self.stopped = cap, 0.0, threading.Lock(), False
+
+    def allow(self) -> bool:
+        with self.lock:
+            if self.cap is not None and self.spent >= self.cap:
+                self.stopped = True
+            return not self.stopped
+
+    def add(self, usd) -> None:
+        with self.lock:
+            self.spent += float(usd or 0)
+
+
+def run_all(items: list, *, repeat: int, jobs: int, ask_fn, db: Path, wiki_dir: Path | None, model: str,
+            timeout: int, budget: Budget, lex=None, log=print) -> list:
+    res = S.Resolver(db)
+    work = [(it, k) for k in range(repeat) for it in items]
+    rows, done = [], [0]
+    lock = threading.Lock()
+
+    def job(pair):
+        it, k = pair
+        if not budget.allow():
+            return {"id": it["id"], "rep": k, "split": it["split"], "category": it["category"],
+                    "difficulty": it["difficulty"], "ok": False, "skipped": True, "error": "budget"}
+        r = run_question(it, k, ask_fn=ask_fn, db=db, wiki_dir=wiki_dir, model=model, timeout=timeout, res=res, lex=lex)
+        budget.add(r.get("cost_usd"))
+        with lock:
+            done[0] += 1
+            log(f"[{done[0]}/{len(work)}] {r['id']}#{k} ok={r.get('ok')} {(r.get('ms') or 0) / 1000:.1f}s "
+                f"${r.get('cost_usd') or 0:.4f} 누적 ${budget.spent:.4f} {r.get('error') or ''}")
+        return r
+    with cf.ThreadPoolExecutor(max_workers=max(1, min(JOBS_MAX, jobs))) as ex:
+        rows = list(ex.map(job, work))
+    return rows
+
+
+def history_medians(root: Path) -> dict:
+    """지난 실행 결과(results.json)의 문항당 비용·시간 중앙값. 추정용."""
+    costs, mss, judge = [], [], []
+    for p in sorted(root.glob("*/scores.json"))[-10:]:
+        try:
+            judge += [float(r["judge_cost_usd"]) for r in json.loads(p.read_text(encoding="utf-8")).get("rows") or []
+                      if r.get("judge_cost_usd")]
+        except (OSError, ValueError):
+            continue
+    for p in sorted(root.glob("*/results.json"))[-10:]:
+        try:
+            doc = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        for r in doc.get("rows") or []:
+            if r.get("ok") and r.get("cost_usd") is not None:
+                costs.append(float(r["cost_usd"]))
+                mss.append(int(r.get("ms") or 0))
+    return {"n": len(costs), "cost": statistics.median(costs) if costs else None, "ms": statistics.median(mss) if mss else None,
+            "judge": statistics.median(judge) if judge else None}
+
+
+def estimate(n_runs: int, jobs: int, med: dict) -> dict:
+    judge_usd = med.get("judge") if med.get("judge") is not None else DEFAULT_JUDGE_USD
+    cost = med.get("cost") if med.get("cost") is not None else DEFAULT_COST_USD
+    ms = med.get("ms") if med.get("ms") is not None else DEFAULT_MS
+    waves = -(-n_runs // max(1, min(JOBS_MAX, jobs)))
+    return {"runs": n_runs, "answer_usd": round(n_runs * cost, 3), "judge_usd": round(n_runs * judge_usd, 3),
+            "total_usd": round(n_runs * (cost + judge_usd), 3), "wall_min": round(waves * ms / 60000, 1),
+            "per_q_usd": cost, "per_q_s": round(ms / 1000, 1), "basis": f"이력 {med['n']}건 중앙값" if med.get("n") else "기본값"}
+
+
+def main(argv=None, ask_fn=None) -> int:
+    ap = argparse.ArgumentParser(description="역량 질문 평가 러너(실제 claude -p)")
+    ap.add_argument("--set", default=None, help="문항 세트 JSON(기본 bench/eval_capability.json, 없으면 샘플)")
+    ap.add_argument("--ids", default=None, help="문항 id 쉼표 목록")
+    ap.add_argument("--category", default=None, help="범주 쉼표 목록(other:* 는 'other' 로도 고른다)")
+    ap.add_argument("--split", choices=("dev", "holdout", "all"), default="all")
+    ap.add_argument("--repeat", type=int, default=1)
+    ap.add_argument("--budget-usd", type=float, default=None, help="답 비용 누적 상한. 넘으면 남은 문항을 건너뛴다")
+    ap.add_argument("--tag", default=None, help="실행 이름(기본 UTC 시각)")
+    ap.add_argument("--note", default="", help="이번 변경 한 줄(이력에 남는다)")
+    ap.add_argument("--jobs", type=int, default=2, help=f"병렬도(상한 {JOBS_MAX})")
+    ap.add_argument("--model", default=None, help="답 모델(기본 claude_runner.MODEL)")
+    ap.add_argument("--timeout", type=int, default=None, help="하드 상한 초(기본 service.HARD_CAP)")
+    ap.add_argument("--db", default=None, help="local.sqlite(읽기 전용, 기본 본 저장소 data/db)")
+    ap.add_argument("--wiki-dir", default=None, help="위키 폴더(기본 <repo>/wiki)")
+    ap.add_argument("--eval-root", default=None, help="결과 루트(기본 WOWF_EVAL_ROOT 또는 본 저장소 data/ask/eval)")
+    ap.add_argument("--force", action="store_true", help="같은 tag 결과를 덮어쓴다")
+    ap.add_argument("--dry-run", action="store_true", help="claude 를 부르지 않고 상태 준비와 비용·시간만 추정")
+    ap.add_argument("--no-prefetch", action="store_true", help="사전 병렬 조회 끔(비교 실험용)")
+    ap.add_argument("--score", action="store_true", help="끝나면 eval_score 로 채점하고 이력에 넣는다")
+    a = ap.parse_args(argv)
+    root = C.eval_root(a.eval_root)
+    st = C.load_set(a.set)
+    items = C.select(st["questions"], a.ids, a.category, a.split)
+    if not items:
+        print("고른 문항이 없다")
+        return 2
+    db = Path(a.db) if a.db else C.default_db()
+    wiki_dir = Path(a.wiki_dir) if a.wiki_dir else C.REPO / "wiki"
+    if not db.is_file():
+        print(f"로컬 DB 없음: {db} (--db 로 지정). wowlocal 없이 돌리면 기준선이 의미 없어 중단한다")
+        return 2
+    if not wiki_dir.is_dir():
+        print(f"위키 폴더 없음: {wiki_dir} (--wiki-dir). 중단한다")
+        return 2
+    repeat = max(1, a.repeat)
+    if a.dry_run:
+        res = S.Resolver(db)
+        skips = []
+        for it in items:
+            try:
+                S.resolve_state(it, res)
+            except S.StateError as e:
+                skips.append((it["id"], str(e)))
+        est = estimate((len(items) - len(skips)) * repeat, a.jobs, history_medians(root))
+        print(f"문항 {len(items)}개 × 반복 {repeat} (dev {sum(i['split'] == 'dev' for i in items)}, "
+              f"holdout {sum(i['split'] == 'holdout' for i in items)}), 상태 준비 실패 {len(skips)}개 {skips}")
+        print(f"[추정] 답 ${est['answer_usd']} + 심사 ${est['judge_usd']} = ${est['total_usd']}, "
+              f"벽시계 약 {est['wall_min']}분 (jobs={min(JOBS_MAX, a.jobs)}, 문항당 ${est['per_q_usd']:.4f}, "
+              f"{est['per_q_s']}초, 근거 {est['basis']})")
+        return 0
+    tag = C.valid_tag(a.tag or dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d-%H%M%S"))
+    out = root / tag / "results.json"
+    C.guard_eval_write(out, root)
+    if out.exists() and not a.force:
+        print(f"이미 있는 tag: {tag} (--force 로 덮어쓰기)")
+        return 2
+    import claude_runner as cr
+    import grounding as gr
+    if a.no_prefetch:
+        cr.PREFETCH_ENABLED = False
+    model = a.model or cr.MODEL
+    timeout = a.timeout or service_hard_cap()
+    lex = gr.Lexicon.from_sqlite(db)
+    budget = Budget(a.budget_usd)
+    meta = {"tag": tag, "note": a.note, "started_utc": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+            "git": C.git_info(), "set": {"name": st["path"].name, "hash": st["hash"], "n_total": len(st["questions"])},
+            "filter": {"ids": a.ids, "category": a.category, "split": a.split}, "repeat": repeat,
+            "model": model, "jobs": min(JOBS_MAX, max(1, a.jobs)), "timeout_s": timeout, "prefetch": cr.PREFETCH_ENABLED,
+            "local_first": cr.LOCAL_FIRST, "budget_usd": a.budget_usd, "path": "claude_runner.ask(tier=deep) 직접"}
+    t0 = time.monotonic()
+    rows = run_all(items, repeat=repeat, jobs=a.jobs, ask_fn=ask_fn or default_ask, db=db, wiki_dir=wiki_dir,
+                   model=model, timeout=timeout, budget=budget, lex=lex)
+    meta.update(finished_utc=dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+                wall_s=round(time.monotonic() - t0, 1), spent_usd=round(budget.spent, 4),
+                stopped=("budget" if budget.stopped else None),
+                n_ok=sum(1 for r in rows if r.get("ok")), n_err=sum(1 for r in rows if not r.get("ok") and not r.get("skipped")),
+                n_skipped=sum(1 for r in rows if r.get("skipped")))
+    items_doc = {it["id"]: {k: it[k] for k in ("id", "category", "difficulty", "question", "needs", "checks", "split",
+                                               "expected_gap", "source", "profile_name")} for it in items}
+    C.write_json(out, {"meta": meta, "items": items_doc, "rows": rows}, root)
+    print(f"결과: {out} (성공 {meta['n_ok']}, 오류 {meta['n_err']}, 건너뜀 {meta['n_skipped']}, ${meta['spent_usd']}, "
+          f"{meta['wall_s']}초)")
+    if a.score:
+        import eval_score
+        return eval_score.main(["--tag", tag, "--eval-root", str(root)])
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
