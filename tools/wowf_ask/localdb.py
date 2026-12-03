@@ -386,6 +386,42 @@ class LocalDb:
         self.stats["hits"] += 1
         return self.entity(k, ids[0])
 
+    NAME_MAX_IDS = 100
+
+    def resolve_names(self, want: dict) -> dict:
+        """대시보드용 이름 일괄 조회. want = {"q": [questID…], "s": [spellID…], "i": [itemID…], "m": [uiMapID…]}(종류별 최대 100개).
+        반환 {"q": {"<id>": {"ko": 이름|None, "en": 이름|None}}, …}. 한국어는 names_ko, 수집한 제목(quest_titles_ko), 해당 표의 name_ko 순.
+        표가 없거나 읽지 못하면 그 종류는 빈 사전."""
+        spec = {"q": ("quests", "id", "name_ko", "name_en", ""), "s": ("spells", "id", "name_ko", "name_en", ""),
+                "i": ("items", "id", "name_ko", "name_en", ""),
+                "m": ("areas", "id", "name_ko", "name_en", " AND kind = 'uimap'")}
+        out: dict = {}
+        for k, ids in want.items():
+            if k not in spec:
+                continue
+            ids = [int(x) for x in ids if isinstance(x, int) and not isinstance(x, bool) and x > 0][: self.NAME_MAX_IDS]
+            res: dict = {}
+            out[k] = res
+            if not ids or not self._has(spec[k][0]):
+                continue
+            table, idc, koc, enc, extra = spec[k]
+            marks = ",".join("?" * len(ids))
+            try:
+                for ident, ko, en in self._q(f"SELECT {idc}, {koc}, {enc} FROM {table} WHERE {idc} IN ({marks}){extra}", ids):
+                    res[str(ident)] = {"ko": ko or None, "en": en or None}
+                if k == "q":
+                    for ident, ko in self._q(f"SELECT id, name_ko FROM names_ko WHERE kind = 'quest' AND id IN ({marks}) "
+                                             "AND name_ko IS NOT NULL", ids) if self._has("names_ko") else []:
+                        e = res.setdefault(str(ident), {"ko": None, "en": None})
+                        e["ko"] = e["ko"] or ko
+                    if self._has("quest_titles_ko"):
+                        for ident, ko in self._q(f"SELECT quest_id, title_ko FROM quest_titles_ko WHERE quest_id IN ({marks})", ids):
+                            e = res.setdefault(str(ident), {"ko": None, "en": None})
+                            e["ko"] = e["ko"] or ko
+            except sqlite3.Error:
+                continue
+        return out
+
     def ko(self, k: str, ident: int) -> str | None:
         """한국어 이름(names_ko 표 우선). 기술(s)과 지도(m)는 없다."""
         kind = {"q": "quest", "g": "npc", "i": "item"}.get(k)

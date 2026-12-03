@@ -204,6 +204,65 @@
     const e = ents && typeof ents === 'object' ? ents[key] : null;
     return e && typeof e === 'object' ? e : entityCache.get(key) || null;
   }
+  // 서버 이름 조회(/api/names): 메모리 화면처럼 질문 상세가 없는 곳에서 ID 를 로컬 DB 이름으로 푼다.
+  // 질문 이력이 비어 있어도(서비스 재시작 뒤) 이름이 나온다. 한국어가 없으면 영어 + '(한국어 이름 미확인)'.
+  const NameBook = (() => {
+    const cache = new Map();     // "q:123" -> {ko, en} | null(DB 에 없음)
+    const waiters = new Map();   // "q:123" -> Set(span)
+    let timer = null;
+    const label = (v) => (v && v.ko ? v.ko : v && v.en ? `${v.en}(한국어 이름 미확인)` : null);
+    function fill(key) {
+      const text = label(cache.get(key));
+      const set = waiters.get(key);
+      waiters.delete(key);
+      if (set && text) for (const span of set) if (span.isConnected) span.textContent = text;
+    }
+    async function flush() {
+      timer = null;
+      const keys = [...waiters.keys()].filter((k) => !cache.has(k));
+      if (!keys.length) return;
+      const byKind = {};
+      for (const key of keys) {
+        const [k, id] = key.split(':');
+        (byKind[k] = byKind[k] || []).push(id);
+      }
+      const rounds = Math.max(...Object.values(byKind).map((l) => Math.ceil(l.length / 100)));
+      for (let r = 0; r < rounds; r += 1) {
+        const parts = [];
+        const asked = [];
+        for (const [k, ids] of Object.entries(byKind)) {
+          const part = ids.slice(r * 100, r * 100 + 100);
+          if (part.length) { parts.push(`${k}=${part.join(',')}`); for (const id of part) asked.push(`${k}:${id}`); }
+        }
+        try {
+          const res = await fetch(`/api/names?${parts.join('&')}`, { cache: 'no-store' });
+          if (!res.ok) continue;
+          const data = await res.json();
+          for (const key of asked) {
+            const [k, id] = key.split(':');
+            cache.set(key, (data && data[k] && data[k][id]) || null);
+            fill(key);
+          }
+        } catch (_) { /* 실패하면 ID 표기를 그대로 둔다 */ }
+      }
+    }
+    return {
+      // span 의 글자를 이름으로 바꾼다(처음엔 fallback 그대로)
+      bind(span, k, id) {
+        const key = `${k}:${id}`;
+        if (cache.has(key)) { const t = label(cache.get(key)); if (t) span.textContent = t; return; }
+        if (!waiters.has(key)) waiters.set(key, new Set());
+        waiters.get(key).add(span);
+        if (!timer) timer = setTimeout(flush, 30);
+      },
+    };
+  })();
+  function nameSpan(k, id, fallback, cls) {
+    const span = h('span', { class: cls || 'rname' }, fallback);
+    const n = validId(id);
+    if (n !== null) NameBook.bind(span, k, n);
+    return span;
+  }
   // 이름은 로케일 하나만(docs/11 14.2): ko 가 있으면 ko 만, 없으면 n 만. 병기하지 않는다.
   function entName(e, k, id) {
     const ko = str(e && e.ko).trim();
@@ -1777,7 +1836,8 @@
     const n = validId(id);
     const alt = n !== null ? `/api/icon?${k === 's' ? 's' : 'i'}=${n}` : null;
     if (!e) {
-      return alt ? h('span', { class: `ref-head ref-${k} mref` }, iconBox(null, k, 16, alt), h('span', { class: 'num' }, str(id)))
+      return alt ? h('span', { class: `ref-head ref-${k} mref` }, iconBox(null, k, 16, alt),
+        nameSpan(k, id, str(id), 'ref-name'), h('span', { class: 'mref-id' }, ` ${id}`))
         : h('span', { class: 'num' }, str(id));
     }
     return h('span', { class: `ref-head ref-${k} mref` }, iconBox(e, k, 16, alt),
@@ -1788,13 +1848,13 @@
     let cells;
     if (cat === 'quests') {
       cols = ['제목', '레벨', '완료', '지역', '목표'];
-      cells = (r) => [str(r.title) || `퀘스트 ${str(r.id)}`, str(r.lv), r.done ? '✓ 완료' : '진행 중', str(r.zone), str(r.obj)];
+      cells = (r) => [str(r.title) || nameSpan('q', r.id, `퀘스트 ${str(r.id)}`), str(r.lv), r.done ? '✓ 완료' : '진행 중', str(r.zone), str(r.obj)];
     } else if (cat === 'taxi') {
       cols = ['이름', '지도'];
       cells = (r) => [str(r.name), str(r.map)];
     } else if (cat === 'quest_pois') {
       cols = ['퀘스트', '지도', '좌표', '안내 문구', '출처'];
-      cells = (r) => [`퀘스트 ${str(r.questID)}`, `지도 ${str(r.mapID)}`, `${str(r.x)}, ${str(r.y)}`, str(r.text) || '-', POI_SRC[r.src] || (r.src ? `출처 미상(${str(r.src)})` : '-')];
+      cells = (r) => [nameSpan('q', r.questID, `퀘스트 ${str(r.questID)}`), nameSpan('m', r.mapID, `지도 ${str(r.mapID)}`), `${str(r.x)}, ${str(r.y)}`, str(r.text) || '-', POI_SRC[r.src] || (r.src ? `출처 미상(${str(r.src)})` : '-')];
     } else if (cat === 'equipment') {
       cols = ['슬롯', '아이템'];
       cells = (r) => [SLOT_NAME[r.slot] || `슬롯 ${str(r.slot)}`, idCell('i', str(r.id ?? r.item ?? r.itemID))];

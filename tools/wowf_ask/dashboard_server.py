@@ -205,6 +205,8 @@ class Handler(BaseHTTPRequestHandler):
                 if keys[0] == "p":
                     return self._icon(q["p"][0])
                 return self._icon_fid(keys[0], q[keys[0]][0])
+            if path == "/api/names":      # 메모리 화면용 이름 조회(읽기 전용, 로컬 DB). 질문 이력이 비어도 ID 를 이름으로 푼다
+                return self._names(parse_qs(u.query, keep_blank_values=True))
             if path == "/api/stream":
                 return self._stream()
             return self._error(404, "not found")
@@ -229,6 +231,21 @@ class Handler(BaseHTTPRequestHandler):
         if not ctype:
             return self._error(404, "not found")
         self._send(200, p.read_bytes(), ctype, api=False, extra={"Cache-Control": "no-cache"})
+
+    # ---------- 이름 조회 ----------
+    def _names(self, q: dict):
+        """`/api/names?q=1,2&s=3&i=4&m=5`: q 퀘스트, s 기술, i 아이템, m 지도(uiMapID). 종류당 100개, 각 값은 1~9자리 숫자."""
+        if any(k not in ("q", "s", "i", "m") or len(v) != 1 for k, v in q.items()):
+            return self._error(400, "bad names query")
+        want: dict = {}
+        for k, (raw,) in q.items():
+            toks = [t for t in raw.split(",") if t != ""]
+            if len(toks) > 100 or any(not (t.isascii() and t.isdigit() and len(t) <= 9) for t in toks):
+                return self._error(400, "bad names query")
+            want[k] = [int(t) for t in toks]
+        local = getattr(self.server.svc, "local", None)
+        data = local.resolve_names(want) if local is not None and want else {k: {} for k in want}
+        return self._json(200, data)
 
     # ---------- 아이콘 프록시 (계약 13.5) ----------
     def _icon(self, p: str):
