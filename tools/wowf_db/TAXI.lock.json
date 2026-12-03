@@ -1,0 +1,34 @@
+{
+ "build": "1.60.1.71139",
+ "product": "wowf",
+ "used": true,
+ "files": [
+  {
+   "table": "TaxiNodes",
+   "locale": "enUS",
+   "url": "https://wago.tools/db2/TaxiNodes/csv?build=1.60.1.71139",
+   "sha256": "4360793e0edfbb8de62d12d87a69260b6a1bc6314b1e506b141c33e8802d8249",
+   "size": 12546,
+   "lines": 101
+  },
+  {
+   "table": "TaxiNodes",
+   "locale": "koKR",
+   "url": "https://wago.tools/db2/TaxiNodes/csv?build=1.60.1.71139&locale=koKR",
+   "sha256": "f99d09670c58e22cde8f2f2537e96c0ffbc364f4b44d6e715b7d2461d46e421a",
+   "size": 13343,
+   "lines": 101
+  },
+  {
+   "table": "TaxiPath",
+   "locale": "enUS",
+   "url": "https://wago.tools/db2/TaxiPath/csv?build=1.60.1.71139",
+   "sha256": "3e5c18b53621ca7cd2618447e12498874e6aba7aa7f1f6bfda9a7977979da179",
+   "size": 4568,
+   "lines": 328
+  }
+ ],
+ "user_agent": "wowf-db/1.0 (personal use)",
+ "min_interval_s": 1.25,
+ "acquired": "2026-12-03"
+}

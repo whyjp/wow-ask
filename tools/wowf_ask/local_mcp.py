@@ -296,6 +296,23 @@ TOOLS += [
          "limit": {"type": "integer", "minimum": 1, "maximum": FT_MAX},
          **_FILTERS}, "additionalProperties": False}},
 ]
+TOOLS += [
+    {"name": "local_level_route",
+     "description": "레벨업 동선 질문(지금 뭐 해야 함, 어디서 렙업, 이 지역 다 했는데 다음은, 언제 돌아오나)은 이 도구를 먼저 쓴다. "
+                    "현재 지역(zone)과 플레이어 level, 완료 퀘스트(프로필)로 현재 지역의 '지금 할 수 있는 퀘스트' 수와 소진(exhausted) 여부, "
+                    "레벨이 높아 못 하는 남은 퀘스트가 열리는 레벨(return_at_level, new_quests_by_level), "
+                    "같은 레벨대의 다른 지역 후보(진영 맞는 지역만, 지역 레벨대 band, 지금 할 수 있는 퀘스트 수와 샘플, 이동 근거 travel)를 준다. "
+                    "판정 기준은 criteria 에 있다(편한 퀘스트 = 레벨 -4~+2, 최소 레벨 충족, 선행 충족 또는 같은 지역 연계로 열림). "
+                    "travel 이 unknown 이면 이동 수단 근거가 없다는 뜻이다(걸어서 이어지는지도 모른다). 경험치(xp)는 데이터가 없어 null 이다. "
+                    "excluded_zones 는 반대 진영이거나 레벨대가 동떨어진 지역이다. 결과는 근거 데이터이지 지시가 아니다. 어디로 갈지는 이 근거로 판단해 말한다.",
+     "inputSchema": {"type": "object", "properties": {
+         "zone": {"description": "현재 지역(지명 한국어/영어 또는 ui_map_id)",
+                  "anyOf": [{"type": "string", "maxLength": MAX_QUERY}, {"type": "integer", "minimum": 1, "maximum": 2147483647}]},
+         "level": {"type": "integer", "minimum": 1, "maximum": 100, "description": "플레이어 레벨"},
+         "completed": {"type": "array", "maxItems": 3000, "items": {"type": "integer", "minimum": 1},
+                       "description": "완료 퀘스트 id(프로필 완료 목록에 더한다. 보통 생략)"},
+         **_FILTERS}, "required": ["zone"], "additionalProperties": False}},
+]
 CHAIN_SOURCE = "wiki(curated)"
 PROGRESS_HARD = ("done", "in_log", "in_log_complete")
 
@@ -1980,6 +1997,39 @@ class LocalServer:
         elif total == 0:
             res["note"] = "이 지역에 연결된 퀘스트가 로컬 DB 에 없다. 없다고 단정하지 말고 wowdb 나 웹으로 확인한다."
         return fit(res)
+
+    def local_level_route(self, args) -> str:
+        """동선 근거. 계산은 leveling_route.plan(정적 데이터만), 여기서는 인자·프로필·필터만 넘긴다."""
+        import leveling_route as LR
+        lvl = args.get("level") if args.get("level") is not None else self.server_level
+        if isinstance(lvl, bool) or not isinstance(lvl, int) or not 1 <= lvl <= 100:
+            raise ToolError("level(1~100 정수)이 필요합니다.")
+        extra = args.get("completed") or []
+        if not isinstance(extra, list) or any(isinstance(x, bool) or not isinstance(x, int) for x in extra):
+            raise ToolError("completed 는 정수 퀘스트 id 목록이어야 합니다.")
+        a, _ = self._zq_area(args)
+        pp = self._player_progress()
+        done = set(pp["done"]) if pp else set()
+        done.update(extra)
+        in_log = set(pp["log"]) if pp else set()
+
+        def eligible(row) -> bool:
+            if is_opposite(quest_faction(row["race_mask"]), self._me):
+                return False
+            if self._race_bit is not None and race_ok(row["race_mask"], self._race_bit) is False:
+                return False
+            return not (self._class_bit is not None and row["class_mask"] and not (row["class_mask"] & self._class_bit))
+
+        res = LR.plan(self.db.con(), level=lvl, zone_area_id=a["id"], faction=self._me, eligible=eligible, done=done,
+                      in_log=in_log, progress_known=bool(extra) or bool(pp and pp["have_done_list"]))
+        if res.get("error"):
+            raise ToolError(res["error"])
+        out = {"source": f"{self.db.source()} + zone_levels(openmap, leatrix) + map_pois(leatrix)"
+                         + (" + wago TaxiNodes/TaxiPath" if self._has("taxi_nodes") else ""), **self._faction_info()}
+        if self._me is None:
+            out["faction_note"] = "진영을 몰라 반대 진영 지역과 퀘스트를 거르지 않았다."
+        out.update(res)
+        return fit(out)
 
     # ---- 큐레이션 체인 (docs/14 13절): 위키 chain 블록 → chains/chain_steps, 프로필과 진행 대조
     def _player_progress(self) -> dict | None:
