@@ -21,6 +21,7 @@ import build as B  # noqa: E402
 import test_build as TB  # noqa: E402
 import wago as W  # noqa: E402
 import wago_transform as WT  # noqa: E402
+import spell_data as SPD  # noqa: E402
 
 # 표본: (테이블, 로케일) → 행 목록. 열은 WT.REQ 의 기대 열(+ 필요 시 추가 열).
 SAMPLE = {
@@ -34,10 +35,12 @@ SAMPLE = {
                             {"ID": 999, "Name_lang": "Heal Self (TEST)"}, {"ID": 11070, "Name_lang": "얼음 화살 연마"},
                             {"ID": 20580, "Name_lang": "그림자 숨기"}, {"ID": 2605, "Name_lang": "무기 연마"},
                             {"ID": 3330, "Name_lang": "비단 붕대 배우기"}, {"ID": 100, "Name_lang": "돌진"}],
-    ("Spell", "koKR"): [{"ID": 116, "NameSubtext_lang": "1 레벨", "Description_lang": "$s1의 냉기 피해", "AuraDescription_lang": ""},
-                        {"ID": 205, "NameSubtext_lang": "2 레벨", "Description_lang": "$s1의 냉기 피해", "AuraDescription_lang": ""}],
+    ("Spell", "koKR"): [{"ID": 116, "NameSubtext_lang": "1 레벨", "Description_lang": "$s1의 냉기 피해",
+                         "AuraDescription_lang": "이동 속도 $w1% 감소"},
+                        {"ID": 205, "NameSubtext_lang": "2 레벨", "Description_lang": "$s1의 냉기 피해", "AuraDescription_lang": ""},
+                        {"ID": 3330, "NameSubtext_lang": "", "Description_lang": "붕대 $3275s1개를 만듭니다.", "AuraDescription_lang": ""}],
     ("SpellMisc", "enUS"): [{"SpellID": 116, "SpellIconFileDataID": 135846, "ActiveIconFileDataID": 0, "SchoolMask": 16,
-                             "CastingTimeIndex": 16, "RangeIndex": 4, "DifficultyID": 0}],
+                             "CastingTimeIndex": 16, "RangeIndex": 4, "DifficultyID": 0, "DurationIndex": 28}],
     ("SpellLevels", "enUS"): [{"SpellID": 116, "BaseLevel": 4, "SpellLevel": 4, "MaxLevel": 8, "DifficultyID": 0},
                               {"SpellID": 205, "BaseLevel": 8, "SpellLevel": 8, "MaxLevel": 13, "DifficultyID": 0},
                               {"SpellID": 100, "BaseLevel": 4, "SpellLevel": 4, "MaxLevel": 0, "DifficultyID": 0}],
@@ -83,7 +86,13 @@ SAMPLE = {
         {"SpellID": 3330, "Effect": 36, "EffectItemType": 0, "EffectBasePointsF": 0, "EffectTriggerSpell": 7928,
          "EffectMiscValue_0": 0, "EffectIndex": 0, "DifficultyID": 0},
         {"SpellID": 2605, "Effect": 53, "EffectItemType": 0, "EffectBasePointsF": 0, "EffectTriggerSpell": 0,
-         "EffectMiscValue_0": 1, "EffectIndex": 0, "DifficultyID": 0}],
+         "EffectMiscValue_0": 1, "EffectIndex": 0, "DifficultyID": 0},
+        # 주문 수치(spell_data): 얼음 화살 감속 -40, 피해 19 ± 10.5%
+        {"SpellID": 116, "Effect": 6, "EffectAura": 33, "EffectBasePointsF": -40, "EffectIndex": 0, "DifficultyID": 0},
+        {"SpellID": 116, "Effect": 2, "EffectBasePointsF": 19, "Variance": 0.10526315868, "EffectIndex": 1,
+         "DifficultyID": 0, "EffectRealPointsPerLevel": 0.2},
+        {"SpellID": 116, "Effect": 2, "EffectBasePointsF": 999, "EffectIndex": 1, "DifficultyID": 1},   # 다른 난이도 행은 무시
+        {"SpellID": 70004, "Effect": 6, "EffectBasePointsF": 7, "EffectIndex": 0, "DifficultyID": 0}],
     ("ItemEffect", "enUS"): [{"ID": 50, "SpellID": 3330, "TriggerType": 0}],
     ("ItemXItemEffect", "enUS"): [{"ItemEffectID": 50, "ItemID": 6454}],
     ("SpellItemEnchantment", "enUS"): [dict({"ID": 1, "Name_lang": "Rockbiter 3", "RequiredSkillID": 0, "RequiredSkillRank": 0,
@@ -181,6 +190,26 @@ SAMPLE = {
 }
 
 
+SAMPLE.update({
+    ("SpellDuration", "enUS"): [{"ID": 28, "Duration": 5000, "MaxDuration": 5000}],
+    ("SpellRange", "enUS"): [{"ID": 4, "RangeMin_0": 0, "RangeMin_1": 0, "RangeMax_0": 30, "RangeMax_1": 30}],
+    ("SpellRadius", "enUS"): [{"ID": 13, "Radius": 10}],
+    ("SpellCastTimes", "enUS"): [{"ID": 16, "Base": 1500}],
+    ("SpellCooldowns", "enUS"): [{"SpellID": 116, "DifficultyID": 0, "CategoryRecoveryTime": 0, "RecoveryTime": 0,
+                                  "StartRecoveryTime": 1500},
+                                 {"SpellID": 100, "DifficultyID": 0, "CategoryRecoveryTime": 15000, "RecoveryTime": 0,
+                                  "StartRecoveryTime": 0}],
+    ("SpellPower", "enUS"): [{"SpellID": 116, "OrderIndex": 0, "ManaCost": 25, "ManaPerSecond": 0, "PowerCostPct": 0,
+                              "PowerType": 0, "OptionalCost": 0},
+                             {"SpellID": 100, "OrderIndex": 0, "ManaCost": 150, "ManaPerSecond": 0, "PowerCostPct": 0,
+                              "PowerType": 1, "OptionalCost": 0}],
+    ("SpellAuraOptions", "enUS"): [{"SpellID": 116, "DifficultyID": 0, "CumulativeAura": 0, "ProcCategoryRecovery": 0,
+                                    "ProcChance": 101, "ProcCharges": 0, "SpellProcsPerMinuteID": 0}],
+    ("SpellCategories", "enUS"): [{"SpellID": 100, "DifficultyID": 0, "Category": 44, "ChargeCategory": 9}],
+    ("SpellCategory", "enUS"): [{"ID": 9, "MaxCharges": 2, "ChargeRecoveryTime": 20000}],
+})
+
+
 # ---- 특성 트리 합성 표본(Trait 계열). 직업/전문화/좌표/선행/잠금 규칙을 작게 재현한다. 실제 프로필 값은 없다.
 # 마법사 트리 1112: 냉기(x 9080~), 화염(x 5020~) 구역. 전사 트리 1117: 무기(탭 161). 1187 은 직업 없는 트리.
 TRAIT_SPELLS = {70001: ("Frost Warding", "냉기의 수호"), 70003: ("Ice Shards", "얼음 파편"), 70004: ("Ice Lance", "얼음창"),
@@ -245,7 +274,7 @@ for _k, _v in _trait_sample().items():
 
 
 def csv_bytes(table: str, locale: str) -> bytes:
-    cols = list(WT.REQ[table])
+    cols = list(dict.fromkeys(list(WT.REQ.get(table, [])) + list(SPD.REQ.get(table, []))))
     rows = SAMPLE.get((table, locale), [])
     for r in rows:
         for k in r:

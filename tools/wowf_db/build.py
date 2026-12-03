@@ -6,7 +6,8 @@
 
 - 데이터 원천은 QuestieDB(github.com/Questie/QuestieDB)의 고정 커밋(`SOURCES.lock.json`), wago.tools DB2, 그리고
   OpenMap(github.com/openmap-world/openmap, MIT)의 고정 커밋 파일 3개(지역 레벨대·던전 입구, `openmap.py`),
-  wowsims/forever(github.com/wowsims/forever, MIT)의 고정 커밋 파일 4개(아이템 능력치·무기 피해, `wowsims.py`)다.
+  wowsims/forever(github.com/wowsims/forever, MIT)의 고정 커밋 파일 4개(아이템 능력치·무기 피해, `wowsims.py`),
+  What's Training(github.com/fusionpit/WhatsTraining, MIT)의 고정 커밋 파일 11개(직업 교관 비용·레벨, `whatstraining.py`)다.
   라이선스 참고용으로 Questie/Questie 의 LICENSE.md 한 파일을 같이 고정한다(데이터 원천이 아님).
 - `--update` 일 때만 HEAD sha 로 잠금 파일을 갱신한다. 그 외에는 잠긴 sha 의 파일만 받는다.
 - 다운로드는 `gh api` 를 순차로 부른다. 받은 파일은 신뢰할 수 없는 데이터다: Lua 로 실행하지 않고
@@ -36,10 +37,12 @@ for _p in (ASK_DIR, HERE):
 from api_catalog import LuaParseError, _Parser, git_blob_sha  # noqa: E402  (재사용, 수정 금지)
 import wago as W  # noqa: E402
 import wago_transform as WT  # noqa: E402
+import spell_data as SPD  # noqa: E402
 import curated as CU  # noqa: E402
 import openmap as OM  # noqa: E402
 import wowsims as WS  # noqa: E402
 import foreverdb as FDB  # noqa: E402
+import whatstraining as WTR  # noqa: E402
 import leatrix as LX  # noqa: E402
 import delta as DL  # noqa: E402
 import overrides as OV  # noqa: E402
@@ -135,7 +138,7 @@ def update_lock(lock_path: Path = LOCK_PATH, log=print) -> dict:
     for s in (q, l):
         s["acquired"] = today
     old = load_lock(lock_path) if Path(lock_path).is_file() else {}
-    extra = [x for x in old.get("sources", []) if x.get("repo") in (OM.OM_REPO, WS.WS_REPO, FDB.FDB_REPO)]   # --openmap/--wowsims/--foreverdb 로만 갱신
+    extra = [x for x in old.get("sources", []) if x.get("repo") in (OM.OM_REPO, WS.WS_REPO, WTR.WT_REPO, FDB.FDB_REPO)]   # --openmap/--wowsims/--training/--foreverdb 로만 갱신
     lock = {"schema": 1, "note": "build.py --update 로만 갱신한다. 빌드는 아래 sha 의 파일만 받는다.",
             "sources": [q, l] + extra, "wago": old.get("wago", WAGO_DEFAULT)}
     if old.get("foreverdb"):
@@ -1012,7 +1015,8 @@ def wago_changes(w: dict) -> str:
     return (f"\n[wago.tools DB2, 빌드 {w['build']}, 취득 {w['acquired']}] 변환:\n"
             "1. 필드 선택: 주문(이름, 랭크 표기, 설명 원문, 아이콘 fileID, 레벨), 직업/종족 기술, 특성(Talent/TalentTab,\n"
             "   Trait 계열은 원본 행 그대로), 제작법(재료, 결과 아이템, 도안), 마법부여, 업적, 평판, 종족, 직업, 던전,\n"
-            "   지역 이름, 아이템 품질/아이콘/레벨만 남겼다. 설명의 $ 변수는 해석하지 않고 원문 그대로 둔다.\n"
+            "   지역 이름, 아이템 품질/아이콘/레벨, 주문 수치(재사용 대기시간, 지속시간, 사거리, 비용, 시전 시간, 효과 값)를\n"
+            "   남겼다. 설명의 $ 변수는 같은 빌드 DB2 값으로 푼 사본을 따로 둔다(풀 수 없는 변수는 원문 유지). 원문도 남긴다.\n"
             "2. 걸러내기: OLD/TEST/DND 등 개발용 이름, 주문 이름이 없는 기술 행, ExpansionID<0 아이템, 시험용 전문기술.\n"
             "3. 병합: QuestieDB 아이템 행은 값을 보존하고 비어 있는 칸(품질, 아이콘, 레벨, 한국어 이름)만 채웠다.\n"
             "4. 애드온에는 직업/종족 기술과 특성 주문의 이름·아이콘·랭크·습득 레벨과 아이템 품질·아이콘만 싣는다.\n")
@@ -1192,6 +1196,38 @@ def client_fill_foreverdb(lock: dict, raw_dir: Path, db_path: Path) -> dict:
     return {"item_table_rows": n1, "itemsparse_rows": n2}
 
 
+def training_source(lock: dict) -> dict | None:
+    return next((s for s in lock["sources"] if s.get("repo") == WTR.WT_REPO), None)
+
+
+def pin_training(lock: dict, lock_path: Path, update: bool = False, log=print) -> dict:
+    """잠금에 What's Training 항목이 없으면 WT_PIN 으로, update 이면 HEAD 로 고정한다(파일 내용은 받지 않음)."""
+    cur = training_source(lock)
+    if cur and not update:
+        return cur
+    src = resolve_source(WTR.WT_REPO, "HEAD" if update else WTR.WT_PIN, WTR.WT_FILES, "data", log)
+    src["acquired"] = time.strftime("%Y-%m-%d")
+    lock["sources"] = [s for s in lock["sources"] if s.get("repo") != WTR.WT_REPO] + [src]
+    write_json(lock_path, lock)
+    return src
+
+
+def apply_training(lock: dict, raw_dir: Path, db_path: Path, log=print) -> dict:
+    """What's Training 단계: 캐시된 고정 sha 파일로 trainer_spells/quest_spells 를 다시 만든다. 잠금·캐시가 없으면 건너뜀."""
+    src = training_source(lock)
+    if not src:
+        return {"skipped": "잠금에 What's Training 없음(build --training)"}
+    try:
+        txt = {f["path"]: raw_path(src["repo"], src["sha"], f["path"], raw_dir).read_bytes().decode("utf-8")
+               for f in src["files"] if f["path"] != WTR.WT_LICENSE}
+    except OSError:
+        return {"skipped": "What's Training 원본 캐시 없음(build --training)"}
+    t0 = time.time()
+    rep = WTR.apply(db_path, txt, src["sha"], log)
+    rep["seconds"] = round(time.time() - t0, 1)
+    return rep
+
+
 def apply_leatrix(db_path: Path, update: bool = False, game_root=None, enabled: bool = True, log=print) -> dict:
     """Leatrix 단계(leatrix.py). update 이면(명시 `--leatrix --update`) 설치본을 읽어 repo 추출 파일을 먼저 다시 쓴다.
     그 뒤 repo 추출 파일을 DB 에 넣는다. 파일이 없거나 enabled=False 면 Leatrix 행 없이 건너뛴다."""
@@ -1240,20 +1276,23 @@ def apply_wago(lock: dict, raw_dir: Path, db_path: Path, update: bool = False, f
     t1 = time.time()
     tr = WT.transform(raw_dir, res["lock"]["build"])
     stats = WT.write(db_path, tr, res["lock"])
+    spells = SPD.apply(raw_dir, db_path, res["lock"]["build"], log)       # 주문 수치·설명 변수 풀이(spell_data.py)
     return {"fetch": res["stats"], "fetch_seconds": round(t1 - t0, 1), "report": tr["report"], "merge": stats,
-            "seconds": round(time.time() - t0, 1)}
+            "spell_data": spells, "seconds": round(time.time() - t0, 1)}
 
 
 def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: Path = DB_PATH,
               dev_dir: Path = DEV_DIR, lock_path: Path = LOCK_PATH, log=print, fetch=None,
               wago: bool = False, wago_fetch=None, wiki_dir: Path = CU.WIKI_DIR, curated: bool = False, openmap: bool = False,
               leatrix: bool = False, game_root=None, no_leatrix: bool = False, titles: bool = False,
-              titles_path: Path | None = None, wowsims: bool = False, foreverdb: bool = False) -> dict:
+              titles_path: Path | None = None, wowsims: bool = False, training: bool = False,
+              foreverdb: bool = False) -> dict:
     """build: QuestieDB 단계(+ wago 캐시가 잠금대로 있으면 오프라인으로 wago 재적용 + 위키 chain 재적용) → 애드온.
     build --wago: wago 단계만(기존 SQLite 에 추가, 필요한 CSV 만 받음) → 애드온.
     build --curated: 위키 chain 블록만 기존 SQLite 에 다시 적용(네트워크·애드온 없음).
     build --wowsims: wowsims/forever(MIT) 고정 sha 의 파일 4개를 받아 items 의 능력치·무기 피해만 다시 채운다(--update 면 HEAD 로 재고정).
       전체 build 와 build --wago 도 wago 다음에 캐시된 파일로 이 단계를 다시 한다(wago 가 items 를 다시 쓰므로).
+    build --training: What's Training(MIT) 고정 sha 의 파일 11개를 받아 trainer_spells/quest_spells 만 다시 만든다(--update 면 HEAD).
     build --openmap: OpenMap 고정 sha 의 파일 3개를 받아 zone_levels/dungeon_entrances 만 다시 만든다(--update 면 HEAD 로 재고정).
       전체 build 와 build --wago 도 끝에서 캐시된 OpenMap 파일로 이 표를 다시 만든다(areas/dungeons 가 바뀌므로).
     build --titles: 한국어 퀘스트 제목 사이드카(data/db/collected/quest_titles_ko.json)만 기존 SQLite 에 병합(전체 build 도 끝에서 한다).
@@ -1288,6 +1327,14 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         out["validate"] = apply_validate(lock, raw_dir, db_path, log, game_root)
         out["seconds"] = round(time.time() - t0, 1)
         return out
+    if training:
+        lock = load_lock(lock_path)
+        pin_training(lock, lock_path, update, log)
+        lock = load_lock(lock_path)
+        out["fetch"] = fetch_sources(lock, raw_dir, log, fetch)         # 대부분 캐시. What's Training 11개
+        out["training"] = apply_training(lock, raw_dir, db_path, log)
+        out["seconds"] = round(time.time() - t0, 1)
+        return out
     if wowsims:
         lock = load_lock(lock_path)
         pin_wowsims(lock, lock_path, update, log)
@@ -1308,6 +1355,7 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         write_json(lock_path, lock)
         out["wowsims"] = apply_wowsims(lock, raw_dir, db_path, log)
         out["foreverdb"] = apply_foreverdb(lock, raw_dir, db_path, log)
+        out["training"] = apply_training(lock, raw_dir, db_path, log)
         out["openmap"] = apply_openmap(lock, raw_dir, db_path, log)
         out["leatrix"] = apply_leatrix(db_path, False, None, not no_leatrix, log)
         out["validate"] = apply_validate(lock, raw_dir, db_path, log, game_root)
@@ -1328,6 +1376,7 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         out["wago"] = apply_wago(lock, raw_dir, db_path, False, None, log, network=False)
         out["wowsims"] = apply_wowsims(lock, raw_dir, db_path, log)
         out["foreverdb"] = apply_foreverdb(lock, raw_dir, db_path, log)
+        out["training"] = apply_training(lock, raw_dir, db_path, log)
         out["openmap"] = apply_openmap(lock, raw_dir, db_path, log)
         out["leatrix"] = apply_leatrix(db_path, False, None, not no_leatrix, log)
         out["curated"] = CU.apply(db_path, wiki_dir, log)          # 위키 chain 블록(docs/14 13절)
@@ -1421,6 +1470,13 @@ def cmd_check(raw_dir: Path = RAW_DIR, db_path: Path = DB_PATH, dev_dir: Path = 
                 ok = False
             else:
                 msgs.append(f"forever-db 일치 ({fp['version']})")
+        tr = training_source(lock)
+        if tr:
+            if meta.get("whatstraining_sha") != tr["sha"]:
+                msgs.append(f"SQLite whatstraining_sha {meta.get('whatstraining_sha')} != 잠금 {tr['sha']}(build --training)")
+                ok = False
+            else:
+                msgs.append(f"What's Training 일치 ({tr['sha'][:7]})")
     else:
         msgs.append("SQLite 없음")
         ok = False
@@ -1560,6 +1616,7 @@ def main(argv=None) -> int:
     b.add_argument("--game-root", help="게임 폴더(기본 WOWF_GAME_ROOT 또는 C:/World of Warcraft/_forever_)")
     b.add_argument("--titles", action="store_true", help="한국어 퀘스트 제목 사이드카(data/db/collected/quest_titles_ko.json)만 병합")
     b.add_argument("--foreverdb", action="store_true", help="forever-db(GPL-3.0) 릴리스로 드롭 확률·판매처·이동망·포에버 전용 행만 적용(--update: latest 로 재고정)")
+    b.add_argument("--training", action="store_true", help="What's Training(MIT) 포에버 교관 주문 비용·레벨만 받아 기존 SQLite 에 적용(--update: HEAD 로 재고정)")
     b.add_argument("--wowsims", action="store_true", help="wowsims/forever(MIT) 아이템 능력치·무기 피해만 받아 기존 SQLite 에 적용(--update: HEAD 로 재고정)")
     b.add_argument("--openmap", action="store_true", help="OpenMap(MIT) 지역 레벨대·던전 입구만 받아 기존 SQLite 에 적용(--update: HEAD 로 재고정)")
     sub.add_parser("check")
@@ -1569,7 +1626,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     try:
         if a.cmd == "build":
-            print(json.dumps(cmd_build(a.update, a.only, wago=a.wago, curated=a.curated, openmap=a.openmap, leatrix=a.leatrix, game_root=a.game_root, no_leatrix=a.no_leatrix, titles=a.titles, wowsims=a.wowsims, foreverdb=a.foreverdb), ensure_ascii=False, indent=1))
+            print(json.dumps(cmd_build(a.update, a.only, wago=a.wago, curated=a.curated, openmap=a.openmap, leatrix=a.leatrix, game_root=a.game_root, no_leatrix=a.no_leatrix, titles=a.titles, wowsims=a.wowsims, training=a.training, foreverdb=a.foreverdb), ensure_ascii=False, indent=1))
         elif a.cmd == "validate":
             vok, vmsgs, rep_ = check_validation()
             print("\n".join(vmsgs))

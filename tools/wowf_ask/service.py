@@ -401,6 +401,7 @@ class CostLog:
         self.spent = 0.0
         self.total = 0.0
         self.count = 0
+        self.unknown = 0      # 비용을 모르는 행(cost_unknown): 합계에 넣지 않고 따로 센다
         if self.path and self.path.exists():
             for ln in self.path.read_text(encoding="utf-8", errors="replace").splitlines():
                 try:
@@ -409,6 +410,7 @@ class CostLog:
                     continue
                 self.total += r.get("cost_usd") or 0.0
                 self.count += 1
+                self.unknown += bool(r.get("cost_unknown"))
                 if datetime.fromtimestamp(r.get("t", 0)).date() == self.today:
                     self.spent += r.get("cost_usd") or 0.0
 
@@ -425,6 +427,7 @@ class CostLog:
             self.spent += rec.get("cost_usd") or 0.0
             self.total += rec.get("cost_usd") or 0.0
             self.count += 1
+            self.unknown += bool(rec.get("cost_unknown"))
             if self.path:
                 self.path.parent.mkdir(parents=True, exist_ok=True)
                 with open(self.path, "a", encoding="utf-8") as f:
@@ -894,6 +897,31 @@ def _hb_view(rec: dict):
     if isinstance(hb, dict) and hb.get("last_hb_t"):
         return {"hb": hb.get("hb"), "last_hb_age_s": round(time.time() - hb["last_hb_t"], 1)}
     return None
+
+
+def cost_fields(cost, res) -> dict:
+    """비용 기록 행의 비용 필드. 러너가 비용을 모른다고 표시한 실행(cost_unknown)은 0.0 이 아니라 None 과 표시로 남겨
+    합계에서 0원으로 섞이지 않게 한다. 사용량으로 추정한 비용은 cost_estimated 를 붙인다."""
+    meta = (res or {}).get("meta") if isinstance(res, dict) else None
+    meta = meta if isinstance(meta, dict) else {}
+    if meta.get("cost_unknown") and cost is None:
+        return {"cost_usd": None, "cost_unknown": True}
+    out = {"cost_usd": cost if cost is not None else 0.0}
+    if meta.get("cost_estimated"):
+        out["cost_estimated"] = True
+    return out
+
+
+def schema_stats(res) -> dict:
+    """러너 결과의 구조화 출력 거부 기록(timing.schema_rejects 등)을 답 단계 구간에 붙일 모양으로.
+    0회도 {"schema_rejects": 0}으로 남긴다(대시보드에서 정상과 미기록을 구분). 러너가 기록하지 않았으면 빈 dict."""
+    t = res.get("timing") if isinstance(res, dict) else None
+    if not isinstance(t, dict) or not isinstance(t.get("schema_rejects"), int):
+        return {}
+    if not t["schema_rejects"]:
+        return {"schema_rejects": 0}
+    return {"schema_rejects": int(t["schema_rejects"]), "schema_errors": [str(x)[:200] for x in (t.get("schema_errors") or [])[:3]],
+            "schema_accepted": bool(t.get("schema_accepted"))}
 
 
 def summary(rec: dict) -> dict:
@@ -1483,7 +1511,7 @@ class AskService:
                 "session": dict(self.session),
                 "queue": {"running": running, "pending": self.jobs.qsize()},
                 "cost": {"today_usd": round(self.costs.spent_today(), 6), "total_usd": round(self.costs.total, 6),
-                         "count": self.costs.count},
+                         "count": self.costs.count, "unknown": self.costs.unknown},
                 "cache": {"entries": len(self.cache), "hits": self.stats["cache_hit"], "misses": self.cache_misses,
                           "stale_rejected": self.cache.stale},
                 "log": {"frames": self.stats["frames"], "pump_frames": self.stats["pump"], "last_frame_age_s": age},
@@ -1588,7 +1616,7 @@ class AskService:
         if rec is not None:        # 세 번째 LLM 호출도 파이프라인에 보이게 구간을 남긴다
             t1 = round(time.time() - job.t_recv, 2)
             rec.setdefault("tier_runs", []).append({"tier": "salvage", "ms": ms, "ok": bool(out.get("ok") and out.get("lines")),
-                                                    "t0": max(0.0, round(t1 - ms / 1000.0, 2)), "t1": t1})
+                                                    "t0": max(0.0, round(t1 - ms / 1000.0, 2)), "t1": t1, **schema_stats(out)})
         if not out.get("ok") or not out.get("lines"):
             self._say("salvage 실패 - 폴백", level="warn")
             return None
@@ -2246,7 +2274,7 @@ class AskService:
                 if rec is not None and not rec.get("tier_runs"):     # 단일 실행 경로도 답 단계(LLM) 구간을 남긴다
                     t1 = round(time.time() - job.t_recv, 2)
                     rec["tier_runs"] = [{"tier": "deep", "ms": ms, "ok": bool(res.get("ok")), "single": True,
-                                         "t0": max(0.0, round(t0 - job.t_recv, 2)), "t1": t1}]
+                                         "t0": max(0.0, round(t0 - job.t_recv, 2)), "t1": t1, **schema_stats(res)}]
                 fallback_err = None
                 with self._early_lock:
                     early = self._early.get(job.qid)
@@ -2435,7 +2463,7 @@ class AskService:
         self.costs.add({"t": time.time(), "qid": anon_qid(job.qid, job.sid), "intent": job.q["intent"],
                         "has_text": "text" in job.q, "key_hash": key_hash(job.key), "cached": False,
                         "ok": bool(res.get("ok")), "tier": tier,
-                        "cost_usd": (res.get("meta") or {}).get("total_cost_usd") or 0.0, "ms": ms,
+                        **cost_fields((res.get("meta") or {}).get("total_cost_usd"), res), "ms": ms,
                         "err": None if res.get("ok") else str(res.get("error") or "error")[:60]})
 
     def _run_multi(self, job: "Job", rec: dict | None) -> None:
@@ -2514,7 +2542,8 @@ class AskService:
                                                         "t0": max(0.0, round(t1 - ms / 1000.0, 2)), "t1": t1,
                                                         "nlines": len(res.get("lines") or []),
                                                         "cost_usd": (res.get("meta") or {}).get("total_cost_usd"),
-                                                        "err": None if ok else ("killed" if killed else str(res.get("error"))[:40])})
+                                                        "err": None if ok else ("killed" if killed else str(res.get("error"))[:40]),
+                                                        **schema_stats(res)})
             if ok:
                 self.tier_ms[tier].append(ms)
             if st.final:
@@ -2882,7 +2911,7 @@ class AskService:
         if cost_row:
             self.costs.add({"t": time.time(), "qid": anon_qid(qid, sid), "intent": intent, "has_text": bool(has_text),
                             "key_hash": key_hash(key), "cached": cached, "ok": ok,
-                            "tier": None if cached else "deep", "cost_usd": cost if cost is not None else 0.0,
+                            "tier": None if cached else "deep", **cost_fields(cost, res),
                             "ms": gen_ms if gen_ms is not None else ms, "err": rec.get("err")})
 
     def _complete_record(self, dash, res, ok, cached, cost, rec, written):
@@ -2891,6 +2920,7 @@ class AskService:
         dash.update(status="done" if ok else "error", cached=cached, conf=rec.get("conf"), t_done=now,
                     ms=int((now - dash["t_recv"]) * 1000),
                     cost_usd=cost if cost is not None else (0.0 if cached else None),
+                    **{k: True for k in ("cost_unknown", "cost_estimated") if (res.get("meta") or {}).get(k)},
                     lines=list(rec.get("lines") or []), headline=rp.get("headline", ""), err=rec.get("err", ""),
                     report=rp, sources=list(res.get("sources") or []),
                     link_conflict=list(res.get("link_conflict") or []),

@@ -388,6 +388,27 @@
       "reason": "요리 교관 위치 교차 확인. 갓존슨 작성 자료라 비교 결과(행 id)만 남긴다."
     },
     {
+      "id": "trainer_level_vs_spell_level",
+      "check": "trainer_level_vs_spell_level",
+      "table": "trainer_spells",
+      "field": "level",
+      "stored": "wago:SpellLevels@71139 (spells.base_level)",
+      "other": "What's Training Camelot(MIT)",
+      "other_class": "derived",
+      "tolerance": {
+        "kind": "exact"
+      },
+      "severity": "warn",
+      "min_source_rows": 1000,
+      "store_other": true,
+      "optional": true,
+      "impl": [
+        "tools/wowf_db/validate.py chk_trainer_level",
+        "tools/wowf_db/whatstraining.py apply"
+      ],
+      "reason": "교관 데이터의 배우는 레벨이 클라이언트 주문 레벨과 같은지 본다(base_level 0 은 비교하지 않음). 비용은 비교할 1차 원천이 없다."
+    },
+    {
       "other": "forever-db 병합 릴리스(GPL-3.0, 클라이언트 표 + AllTheThings + QuestieDB 포에버 + VMaNGOS/cMaNGOS/pfQuest + 녹화)",
       "other_class": "derived",
       "severity": "warn",

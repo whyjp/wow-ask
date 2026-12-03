@@ -1,0 +1,247 @@
+<meta name="dash-one-writer">
+<meta name="dash-form" content="dashboard">
+<style>
+.hc { display: grid; gap: var(--cds-gap-lg); font-family: var(--font-anthropic-sans); color: var(--color-fg); }
+.hc-title { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); margin: 0; }
+.hc-lede { margin: var(--cds-gap-xs) 0 0; color: var(--color-fg); }
+.hc-muted { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
+.hc-card { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); min-width: 0; }
+.hc-h2 { font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); margin: 0 0 var(--cds-gap-xs); }
+.hc-sub { margin: 0 0 var(--cds-gap-md); color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
+.hc-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--cds-gap-md); }
+.hc-kpi-k { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
+.hc-kpi-v { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); font-variant-numeric: tabular-nums; line-height: 1.2; margin: var(--cds-gap-xs) 0; }
+.hc-kpi-d { font-size: var(--cds-font-size-caption); font-variant-numeric: tabular-nums; }
+.hc-up { color: var(--color-ok); }
+.hc-down { color: var(--color-bad); }
+.hc-flat { color: var(--color-fg-muted); }
+.hc-empty { border-style: dashed; }
+.hc-empty-t { font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); margin: 0 0 var(--cds-gap-xs); }
+.hc-empty p { margin: 0 0 var(--cds-gap-xs); }
+.hc-chart { position: relative; min-height: 280px; }
+.hc-chart-sm { position: relative; min-height: 300px; }
+.hc-chart svg, .hc-chart-sm svg { display: block; width: 100%; }
+.hc-chart text, .hc-chart-sm text { fill: var(--cds-text-secondary); font-size: var(--cds-font-size-caption); font-family: var(--font-anthropic-sans); }
+.hc-grid line { stroke: var(--cds-chart-grid); }
+.hc-grid path { stroke: none; }
+.hc-axis path, .hc-axis line { stroke: var(--cds-chart-axis); }
+.hc-ref { stroke: var(--cds-chart-reference); stroke-dasharray: 4 3; }
+.hc-tip { position: absolute; pointer-events: none; background: var(--cds-surface-popover); border: 1px solid var(--cds-border); box-shadow: var(--cds-shadow-popover); border-radius: var(--cds-radius); padding: var(--cds-pad-sm) var(--cds-pad-md); font-size: var(--cds-font-size-caption); max-width: 320px; z-index: 2; }
+.hc-tip b { font-weight: var(--cds-font-weight-medium); }
+.hc-tip-sec { color: var(--cds-text-secondary); }
+.hc-legend { display: flex; flex-wrap: wrap; gap: var(--cds-gap-md); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin-top: var(--cds-gap-sm); }
+.hc-sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.hc-sw-ring { background: transparent; border: 2px solid var(--color-fg); border-radius: 50%; }
+.hc-sw-ref { background: transparent; border-top: 2px dashed var(--cds-chart-reference); border-radius: 0; height: 0; vertical-align: 3px; }
+.hc-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: var(--cds-gap-lg); }
+.hc-scroll { overflow-x: auto; }
+.hc-table { width: 100%; border-collapse: collapse; font-size: var(--cds-font-size-body); }
+.hc-table th, .hc-table td { text-align: left; padding: var(--cds-pad-xs) var(--cds-pad-sm); border-bottom: 1px solid var(--color-border-line); vertical-align: top; }
+.hc-table th { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); font-weight: var(--cds-font-weight-medium); white-space: nowrap; }
+.hc-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hc-table th.hc-num { text-align: right; }
+.hc-sortable { cursor: pointer; user-select: none; }
+.hc-sortable.hc-asc::after { content: " ▲"; }
+.hc-sortable.hc-desc::after { content: " ▼"; }
+.hc-q { min-width: 220px; }
+.hc-needs { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); max-width: 260px; }
+.hc-row { cursor: pointer; }
+.hc-row:hover, .hc-row.hc-open { background: var(--color-bg); }
+.hc-detail td { background: var(--color-bg); padding: var(--cds-pad-md); }
+.hc-detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--cds-gap-md); }
+.hc-detail h4 { margin: 0 0 var(--cds-gap-xs); font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); }
+.hc-detail p { margin: 0 0 var(--cds-gap-xs); }
+.hc-chip { display: inline-block; padding: 0 6px; border-radius: 999px; border: 1px solid var(--color-border-line); font-size: var(--cds-font-size-caption); white-space: nowrap; }
+.hc-v-pass { color: var(--color-ok); }
+.hc-v-fail { color: var(--color-bad); }
+.hc-v-unclear { color: var(--color-warn); }
+.hc-v-none { color: var(--color-fg-muted); }
+.hc-filters { display: flex; flex-wrap: wrap; gap: var(--cds-gap-sm); align-items: center; margin-bottom: var(--cds-gap-md); }
+.hc-filters label { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); display: flex; gap: var(--cds-gap-xs); align-items: center; }
+.hc-dec { white-space: nowrap; font-size: var(--cds-font-size-caption); }
+.hc-dec-ok { color: var(--color-ok); }
+.hc-dec-hold { color: var(--color-bad); }
+.hc-dec-wait { color: var(--color-warn); }
+.hc-note { max-width: 320px; }
+.hc-rule { margin: 0 0 var(--cds-gap-md); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+.hc-fail { color: var(--color-bad); }
+</style>
+
+<div class="hc">
+  <header id="top">
+    <h1 class="hc-title">역량 질문 힐클라임</h1>
+    <p class="hc-lede" data-when="data" hidden>기준선 <b data-draw="t_base" data-source="info" data-field="baseline" data-row="0">—</b> 대비 채택된 최고 dev <b data-draw="t_ddev" data-source="summary" data-field="d_dev" data-row="0">—</b>점, 최고 holdout <b data-draw="t_dho" data-source="summary" data-field="d_holdout" data-row="0">—</b>점. 지금까지 <b data-draw="t_nruns" data-source="summary" data-field="n_runs" data-row="0">—</b>번 실행했다.</p>
+    <p class="hc-lede" data-when="empty" hidden>기준선 측정 중이다. 50문항 목록은 아래에서 먼저 볼 수 있고, 점수는 첫 실행 결과가 올라오면 채워진다.</p>
+    <p class="hc-muted">WoW 포에버 질문 도우미(와스크)의 깊은 답 파이프라인을 역량 질문 50개(dev 개선용, holdout 채택 판정용)로 재고, 개선마다 점수를 기록한다. 문항 점수는 0~100: 검증 항목 통과율 60, 근거 검증 15, 형식 10, 지연 10, 비용 5. 데이터 갱신 <span data-draw="t_gen" data-source="info" data-field="generated_utc" data-row="0">—</span></p>
+  </header>
+
+  <section class="hc-card hc-empty" id="measuring" data-when="empty" hidden>
+    <p class="hc-empty-t">기준선 측정 중</p>
+    <p>첫 전체 실행(기준선)이 끝나 채점되면 요약, 이력 그래프, 범주별 비교, 문항별 점수가 이 자리에 나온다.</p>
+    <p class="hc-muted">그 뒤로는 개선을 한 번 잴 때마다 dev 실행과 holdout 실행이 이력에 한 점씩 더해진다.</p>
+  </section>
+
+  <p class="hc-card hc-fail" id="load-failed" hidden>평가 데이터 파일을 읽지 못했다. Sources에서 파일 상태를 확인할 수 있다.</p>
+
+  <section class="hc-kpis" id="kpis" data-when="data" hidden>
+    <div class="hc-card" id="kpi-dev">
+      <div class="hc-kpi-k">채택된 최고 dev 평균 (개선 반복용 문항)</div>
+      <div class="hc-kpi-v dash-skeleton" data-draw="k_dev" data-source="summary" data-field="best_dev" data-row="0"></div>
+      <div class="hc-kpi-d">기준선 대비 <span data-draw="k_ddev" data-source="summary" data-field="d_dev" data-row="0">—</span> (기준선 <span data-draw="k_bdev" data-source="summary" data-field="base_dev" data-row="0">—</span>)</div>
+    </div>
+    <div class="hc-card" id="kpi-holdout">
+      <div class="hc-kpi-k">채택된 최고 holdout 평균 (채택 판정용 문항)</div>
+      <div class="hc-kpi-v dash-skeleton" data-draw="k_ho" data-source="summary" data-field="best_holdout" data-row="0"></div>
+      <div class="hc-kpi-d">기준선 대비 <span data-draw="k_dho" data-source="summary" data-field="d_holdout" data-row="0">—</span> (기준선 <span data-draw="k_bho" data-source="summary" data-field="base_holdout" data-row="0">—</span>)</div>
+    </div>
+    <div class="hc-card" id="kpi-runs">
+      <div class="hc-kpi-k">실행 횟수 (전체 이력)</div>
+      <div class="hc-kpi-v dash-skeleton" data-draw="k_runs" data-source="summary" data-field="n_runs" data-row="0"></div>
+      <div class="hc-kpi-d hc-flat">채택 <span data-draw="k_adopt" data-source="summary" data-field="n_adopted" data-row="0">—</span>번</div>
+    </div>
+    <div class="hc-card" id="kpi-cost">
+      <div class="hc-kpi-k">누적 비용 (답 + 심사, USD)</div>
+      <div class="hc-kpi-v dash-skeleton" data-draw="k_cost" data-source="summary" data-field="total_usd" data-row="0"></div>
+      <div class="hc-kpi-d hc-flat">실행 시간 합 <span data-draw="k_time" data-source="summary" data-field="total_min" data-row="0">—</span>분</div>
+    </div>
+  </section>
+
+  <section class="hc-card" id="history" data-when="data" hidden>
+    <h2 class="hc-h2">힐클라임 이력</h2>
+    <p class="hc-sub">실행별 평균 점수. 점에 포인터를 올리면 그 실행의 개선 내용과 기준선 대비 변화가 나온다. 비교할 수 없는 실행(세트·채점기·심사 모델이 다름)과 일부 문항만 돌린 실행은 그리지 않는다.</p>
+    <div class="hc-chart dash-skeleton" id="history-chart" data-draw="history_chart" data-source="runs run_delta"></div>
+    <div class="hc-legend">
+      <span><span class="hc-sw" data-draw="sw_dev"></span>dev 평균</span>
+      <span><span class="hc-sw" data-draw="sw_ho"></span>holdout 평균</span>
+      <span><span class="hc-sw hc-sw-ring"></span>채택된 개선</span>
+      <span><span class="hc-sw hc-sw-ref"></span>기준선 dev</span>
+    </div>
+  </section>
+
+  <section class="hc-card" id="history-table-card" data-when="data" hidden>
+    <h2 class="hc-h2">실행 이력과 채택 판정</h2>
+    <p class="hc-rule">채택 규칙: dev 평균이 직전 채택보다 3점 이상 오르고 holdout 평균이 떨어지지 않으면 채택, 아니면 보류. 같은 개선의 dev 실행과 holdout 실행은 tag 이름(끝의 -dev, -ho를 뗀 이름)으로 묶는다.</p>
+    <div class="hc-scroll">
+      <table class="hc-table" id="history-table" data-source="runs" data-row-key="tag">
+        <thead><tr>
+          <th data-field="seq" class="hc-num">#</th>
+          <th data-field="tag">tag</th>
+          <th data-field="utc">날짜(UTC)</th>
+          <th data-field="commit">커밋</th>
+          <th data-field="note">개선 내용</th>
+          <th data-field="scope">범위</th>
+          <th data-field="dev" class="hc-num">dev</th>
+          <th data-field="holdout" class="hc-num">holdout</th>
+          <th data-source="run_delta" data-field="d_dev" class="hc-num">Δdev</th>
+          <th data-source="run_delta" data-field="d_holdout" class="hc-num">Δholdout</th>
+          <th data-source="run_delta" data-field="cost_usd" class="hc-num">비용 $</th>
+          <th data-field="wall_s" class="hc-num">시간(초)</th>
+          <th data-field="decision">판정</th>
+        </tr></thead>
+        <tbody data-draw="history_rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="hc-two" data-when="data" hidden>
+    <section class="hc-card" id="categories">
+      <h2 class="hc-h2">범주별 평균: 기준선과 최신</h2>
+      <p class="hc-sub">범주마다 그 범주가 들어간 가장 최근 실행과 기준선을 비교한다.</p>
+      <div class="hc-chart-sm dash-skeleton" id="category-chart" data-draw="category_chart" data-source="cat_compare"></div>
+      <div class="hc-legend">
+        <span><span class="hc-sw" data-draw="sw_base"></span>기준선</span>
+        <span><span class="hc-sw" data-draw="sw_new"></span>최신</span>
+      </div>
+    </section>
+
+    <section class="hc-card" id="parts">
+      <h2 class="hc-h2">항목별 점수 분해</h2>
+      <p class="hc-sub">문항 평균(0~100 환산). 기준선 실행과, 문항 점수가 있는 가장 최근 비교 가능 실행 <b data-draw="parts_tag" data-source="parts_compare" data-field="latest_tag" data-row="0">—</b>.</p>
+      <table class="hc-table" id="parts-table" data-source="parts_compare" data-row-key="part">
+        <thead><tr>
+          <th data-field="part">항목</th>
+          <th>배점</th>
+          <th data-field="base" class="hc-num">기준선</th>
+          <th data-field="latest" class="hc-num">최신</th>
+          <th data-field="delta" class="hc-num">변화</th>
+        </tr></thead>
+        <tbody>
+          <tr data-key="C"><td>C 검증 항목 통과율</td><td>60</td><td class="hc-num" data-draw="part_base">—</td><td class="hc-num" data-draw="part_latest">—</td><td class="hc-num" data-draw="part_delta">—</td></tr>
+          <tr data-key="G"><td>G 근거 검증 비율</td><td>15</td><td class="hc-num" data-draw="part_base">—</td><td class="hc-num" data-draw="part_latest">—</td><td class="hc-num" data-draw="part_delta">—</td></tr>
+          <tr data-key="F"><td>F 형식 규칙</td><td>10</td><td class="hc-num" data-draw="part_base">—</td><td class="hc-num" data-draw="part_latest">—</td><td class="hc-num" data-draw="part_delta">—</td></tr>
+          <tr data-key="L"><td>L 지연 구간</td><td>10</td><td class="hc-num" data-draw="part_base">—</td><td class="hc-num" data-draw="part_latest">—</td><td class="hc-num" data-draw="part_delta">—</td></tr>
+          <tr data-key="K"><td>K 비용 구간</td><td>5</td><td class="hc-num" data-draw="part_base">—</td><td class="hc-num" data-draw="part_latest">—</td><td class="hc-num" data-draw="part_delta">—</td></tr>
+        </tbody>
+      </table>
+      <p class="hc-muted">L과 K는 총점에 C를 곱해 들어간다(빨리 포기하는 답이 점수를 얻지 않게). G는 판정할 문장이 없는 답에서 빠진다.</p>
+    </section>
+  </div>
+
+  <section class="hc-card" id="questions">
+    <h2 class="hc-h2">역량 질문 50문항</h2>
+    <p class="hc-sub">행을 누르면 검증 항목과 실행별 통과/실패, 예상 공백, 합성 상태가 펼쳐진다. 열 제목을 누르면 정렬한다. 표시 <span data-draw="q_count">—</span>.</p>
+    <div class="hc-filters">
+      <label>범주
+        <select class="dash-select" id="f-cat" aria-label="범주">
+          <option value="">전체</option>
+          <option value="growth">growth 성장</option>
+          <option value="quest">quest 퀘스트</option>
+          <option value="location">location 위치</option>
+          <option value="situation">situation 상황</option>
+          <option value="profession">profession 전문기술</option>
+          <option value="gear">gear 장비</option>
+          <option value="reputation">reputation 평판</option>
+          <option value="other">other 기타</option>
+        </select>
+      </label>
+      <label>난이도
+        <select class="dash-select" id="f-diff" aria-label="난이도">
+          <option value="">전체</option>
+          <option value="1">1 조회</option>
+          <option value="2">2 두세 단계 조합</option>
+          <option value="3">3 추론과 계획</option>
+        </select>
+      </label>
+      <label>분할
+        <select class="dash-select" id="f-split" aria-label="분할">
+          <option value="">전체</option>
+          <option value="dev">dev</option>
+          <option value="holdout">holdout</option>
+        </select>
+      </label>
+      <label>최신 점수
+        <select class="dash-select" id="f-band" aria-label="최신 점수대">
+          <option value="">전체</option>
+          <option value="none">미측정</option>
+          <option value="low">40 미만</option>
+          <option value="mid">40~70</option>
+          <option value="high">70 이상</option>
+        </select>
+      </label>
+    </div>
+    <div class="hc-scroll">
+      <table class="hc-table" id="question-table" data-source="questions" data-row-key="id">
+        <thead><tr>
+          <th data-field="id" class="hc-sortable" data-sort="id">id</th>
+          <th data-field="category" class="hc-sortable" data-sort="category">범주</th>
+          <th data-field="difficulty" class="hc-sortable hc-num" data-sort="difficulty">난이도</th>
+          <th data-field="split" class="hc-sortable" data-sort="split">분할</th>
+          <th data-field="question" class="hc-q">질문</th>
+          <th data-field="needs">필요 도구</th>
+          <th data-source="q_compare" data-field="base" class="hc-sortable hc-num" data-sort="base">기준선</th>
+          <th data-source="q_compare" data-field="latest" class="hc-sortable hc-num" data-sort="latest">최신</th>
+          <th data-source="q_compare" data-field="delta" class="hc-sortable hc-num" data-sort="delta">변화</th>
+        </tr></thead>
+        <tbody data-draw="question_rows" data-source="checks check_results scores"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <details class="hc-card" id="notes">
+    <summary>점수와 판정 규칙</summary>
+    <p>총점 = (60·C + 15·G + 10·F + 10·L·C + 5·K·C) / (G가 없으면 85, 있으면 100) × 100. C 검증 항목 통과율(pass 1, 판단 불가 0.5, fail 0), G 근거 검증 비율, F 형식 규칙 통과율, L 지연 구간(20초 이하 1.0 … 90초 넘으면 0), K 답 1회 비용 구간($0.02 이하 1.0 … $0.15 넘으면 0). 오류와 시간 초과는 0점이다.</p>
+    <p>분할은 문항 id 해시로 고정한다. 개선은 dev 문항만 보고 반복하고, holdout은 채택 판정 때만 돌린다. 같은 답을 다시 심사해도 문항 총점이 평균 7점가량 흔들리므로 dev 3점 미만의 변화는 노이즈로 본다.</p>
+    <p>이 대시보드에는 질문 문구, 점수, 검증 항목 설명, 합성 상태 요약만 들어 있다. 답 원문과 심사 인용은 넣지 않는다.</p>
+  </details>
+</div>
+<script src="app.js"></script>

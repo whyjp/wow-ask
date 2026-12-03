@@ -273,10 +273,26 @@ def chk_fdb_vendor_price(ctx, rule):
     return {"compared": n, "source_rows": total}, rows
 
 
+def chk_trainer_level(ctx, rule):
+    """What's Training 교관 레벨 대 클라이언트 SpellLevels.BaseLevel(spells.base_level, 0 은 값 없음)."""
+    con = ctx.con
+    if not con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='trainer_spells'").fetchone():
+        return None, []
+    rows, n = [], 0
+    src = (con.execute("SELECT source FROM trainer_spells LIMIT 1").fetchone() or ["whatstraining"])[0]
+    for cls, sid, lvl, base in con.execute("SELECT t.class_token, t.spell_id, t.level, s.base_level FROM trainer_spells t "
+                                           "JOIN spells s ON s.id=t.spell_id WHERE s.base_level > 0"):
+        n += 1
+        if lvl != base:
+            rows.append(("spells", sid, "base_level", base, "wago:SpellLevels", lvl, f"{src}:{cls}", None))
+    total = con.execute("SELECT COUNT(*) FROM trainer_spells").fetchone()[0]
+    return {"compared": n, "source_rows": total}, rows
+
+
 CHECKS = {"inventory_type_itemsparse_vs_item": chk_inventory_type, "wowsims_fields": chk_wowsims_fields,
           "stat_types_wowsims_vs_itemsparse": chk_stat_types, "godjohnson_item_catalog": chk_gj_item_catalog,
-          "godjohnson_cooking_trainers": chk_gj_cooking, "foreverdb_fields": chk_fdb_fields,
-          "foreverdb_name_ko": chk_fdb_name_ko, "foreverdb_vendors": chk_fdb_vendors,
+          "godjohnson_cooking_trainers": chk_gj_cooking, "trainer_level_vs_spell_level": chk_trainer_level,
+          "foreverdb_fields": chk_fdb_fields, "foreverdb_name_ko": chk_fdb_name_ko, "foreverdb_vendors": chk_fdb_vendors,
           "foreverdb_vendor_price": chk_fdb_vendor_price}
 
 
