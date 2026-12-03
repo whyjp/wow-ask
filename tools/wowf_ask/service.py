@@ -884,7 +884,7 @@ SUMMARY_KEYS = ("qid", "n", "intent", "status", "cached", "conf", "t_recv", "t_d
 DETAIL_KEYS = SUMMARY_KEYS + ("question", "context", "report", "sources", "tools", "stages", "slots", "key_hash",
                               "turn", "history_turns", "entities", "rpc", "tier_runs", "link_conflict",
                               "progress_log", "steps", "facts", "grounding", "evidence_index", "stage_limits",
-                              "stall_events", "timing", "calls", "local_only", "plan")
+                              "stall_events", "timing", "calls", "local_only", "plan", "marks")
 
 
 def _hb_view(rec: dict):
@@ -1088,6 +1088,7 @@ class DeepProgress:
             self.beat.stall_fn = self.stall_label
         self.evidence_bytes = 0
         self.evidence_truncated = False
+        self._logged = 0                  # tracker.history 중 진행 기록에 옮긴 항목 수
 
     def stall_label(self):
         """멈춤 후보: 진행 중 도구가 한도의 절반을 넘겨 기다리면 '<출처> 응답 대기 N초', 도구 없이 모델이 오래 조용하면
@@ -1236,7 +1237,19 @@ class DeepProgress:
                     ents.setdefault(k, dict(ref))
             r["entities"] = ents
             log = r.setdefault("progress_log", [])
-            if not log or log[-1]["stage"] != prog["stage"] or log[-1]["label"] != prog["label"]:
+            hist = getattr(t, "history", None)
+            if isinstance(hist, list):
+                # 단계 전환 시각을 그대로 옮긴다(쓰는 시점이 아니라 전환 시점). 짧게 지나간 중간 단계도 빠지지 않는다.
+                try:
+                    base = ms - int(round((t.clock() - t.t0) * 1000))
+                except Exception:
+                    base = 0
+                for hr in hist[self._logged:]:
+                    if not log or log[-1]["stage"] != hr["stage"] or log[-1]["label"] != str(hr["label"])[:60]:
+                        log.append({"stage": hr["stage"], "label": str(hr["label"])[:60], "n": len(log) + 1,
+                                    "ms": max(0, base + int(hr["ms"]))})
+                self._logged = len(hist)
+            elif not log or log[-1]["stage"] != prog["stage"] or log[-1]["label"] != prog["label"]:
                 log.append({"stage": prog["stage"], "label": prog["label"], "n": len(log) + 1, "ms": ms})
             r["stage_limits"] = stage_list(r, running=True)
             svc.bus.publish("progress", {"qid": r["qid"], **prog, "ms": ms, "facts": [dict(f) for f in self.facts],
@@ -1709,7 +1722,7 @@ class AskService:
                "rpc": [], "answers": [], "tiers_pending": [], "ttfa_ms": None, "tier_runs": [],
                "progress": None, "progress_log": [], "steps": [], "facts": [], "demoted": False, "ttff_ms": None,
                "gr": None, "grounding": None, "evidence_index": [], "stall": None, "salvaged": False,
-               "heartbeat": None, "stage_limits": [], "stall_events": [], "calls": []}
+               "heartbeat": None, "stage_limits": [], "stall_events": [], "calls": [], "marks": {}}
         self._recs[qid] = rec
         if len(self._recs) > HISTORY_MAX * 2:
             for k in list(self._recs)[:HISTORY_MAX]:
@@ -1753,8 +1766,15 @@ class AskService:
 
     def _on_event(self, rec: dict, ev: dict, tier: str = "deep"):
         """claude_runner 진행 이벤트 → 단계/도구 횟수. tool_result/text/thinking 내용은 쓰지 않는다."""
+        if ev.get("type") == "mark":      # 실행 시작, 첫 출력: 파이프라인 화면이 LLM 구간을 나누는 데 쓴다
+            name = str(ev.get("name") or "")[:20]
+            if name:
+                rec.setdefault("marks", {}).setdefault(name, round(time.time() - rec["t_recv"], 2))
+            return
         if ev.get("type") in ("tool_use", "tool_result") and not (ev.get("type") == "tool_use" and ev.get("name") == "StructuredOutput"):
             self._record_call(rec, ev, tier)
+        if ev.get("type") == "tool_use" and ev.get("name") == "StructuredOutput":
+            rec.setdefault("marks", {}).setdefault("compose", round(time.time() - rec["t_recv"], 2))   # 최종 답 작성 시작
         if ev.get("type") != "tool_use":
             return
         name = str(ev.get("name") or "?")[:40]
@@ -2165,6 +2185,10 @@ class AskService:
                     res = {"ok": False, "error": f"{type(e).__name__}: {e}"[:80]}
                 self._wowdb_report(res, kw.get("wowdb", True), wd_probe)
                 ms = int((time.time() - t0) * 1000)
+                if rec is not None and not rec.get("tier_runs"):     # 단일 실행 경로도 답 단계(LLM) 구간을 남긴다
+                    t1 = round(time.time() - job.t_recv, 2)
+                    rec["tier_runs"] = [{"tier": "deep", "ms": ms, "ok": bool(res.get("ok")), "single": True,
+                                         "t0": max(0.0, round(t0 - job.t_recv, 2)), "t1": t1}]
                 fallback_err = None
                 with self._early_lock:
                     early = self._early.get(job.qid)

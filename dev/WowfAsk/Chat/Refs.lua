@@ -148,6 +148,13 @@ function A.NpcName(id)
 end
 
 -- 지역 이름 (클라이언트 현지화): C_Map.GetMapInfo(map).name
+-- 플레이어가 지금 있는 지도(uiMapID). 못 구하면 nil
+function A.CurrentMapID()
+  local ok, v = A.CallP("C_Map.GetBestMapForUnit", "player")
+  if ok and type(v) == "number" then return v end
+  return nil
+end
+
 function A.MapName(map)
   if not num(map) then return nil end
   local ok, info = A.CallP("C_Map.GetMapInfo", map)
@@ -340,7 +347,11 @@ function A.FormatRef(r)
   local s
   if ic then s = A.InlineIcon(r, ic)
   else s = GRAY .. "[" .. (A.KIND_LETTER[r.k] or "?") .. "]|r " end   -- 아이콘 자리 유지
-  if r.k == "m" then   -- [이름]만 보인다. 좌표는 마우스를 올리면 툴팁에, 클릭하면 지도에 표시한다(사용자 결정 2026-12-03)
+  if r.k == "m" then
+    -- 위치는 지도 핀 아이콘 하나로 보인다(사용자 결정 2026-12-03). 이름과 좌표는 마우스를 올리면 툴팁에, 클릭하면 지도에 표시한다.
+    -- 목표가 지금 있는 지역이 아니면 지역 이름을 글자로 함께 보인다(지금 지역을 모르거나 지도가 없으면 이름을 보인다).
+    local here = r.map ~= nil and A.CurrentMapID() == r.map
+    if here then return "|Hwfa:m:" .. r.id .. "|h" .. string.gsub(s, " $", "") .. "|h" end
     return "|Hwfa:m:" .. r.id .. "|h" .. s .. COLOR.m .. "[" .. name .. "]|r|h"
   end
   -- 본문 링크(퀘스트 보기 등): |Hwfa:<k>:<id>|h ... |h 로 감싸 말풍선 프레임의 OnHyperlinkClick 으로 받는다.

@@ -80,6 +80,9 @@ class StageTracker:
         self.stage, self.label, self.n = "plan", "질문 분석", 0
         self.steps: list = []
         self._names: dict = {}
+        self.inflight: set = set()       # 결과가 아직 안 온 도구 호출 id (사전 조회는 모델 밖이라 뺀다)
+        # 단계 전환 기록(정확한 시각). 화면의 진행 기록이 쓴다: 쓰는 시점이 아니라 전환이 일어난 시점이다.
+        self.history: list = [{"stage": "plan", "label": "질문 분석", "ms": 0}]
 
     def _move(self, stage: str, label: str) -> bool:
         label = _cut(label, MAX_LABEL)
@@ -89,6 +92,9 @@ class StageTracker:
             self.steps.append(self.label)
             self.steps = self.steps[-MAX_STEPS:]
         self.stage, self.label = stage, label
+        self.history.append({"stage": stage, "label": label, "ms": int(round((self.clock() - self.t0) * 1000))})
+        if len(self.history) > 80:
+            del self.history[1:20]
         return True
 
     def tool_name(self, tool_use_id) -> str:
@@ -96,10 +102,21 @@ class StageTracker:
 
     def on_event(self, ev: dict) -> bool:
         t = ev.get("type") if isinstance(ev, dict) else None
+        if t == "tool_result":
+            # 모든 도구 결과가 돌아온 뒤 다음 도구 호출이나 답 작성이 시작되기 전까지는 모델이 확인한 자료로 추론하는 시간이다.
+            # 이 시간을 직전 도구 단계에 합치면 도구가 15초 걸린 것처럼 보인다(2026-12-03 보고).
+            tid = str(ev.get("id"))
+            name = self._names.get(tid, "")
+            self.inflight.discard(tid)
+            if not name.startswith("prefetch.") and not self.inflight and self.stage != "compose":
+                return self._move("think", "확인한 자료로 추론")
+            return False
         if t == "tool_use":
             name = str(ev.get("name") or "")
             if ev.get("id") is not None:
                 self._names[str(ev["id"])] = name
+                if not name.startswith("prefetch.") and name != "StructuredOutput":
+                    self.inflight.add(str(ev["id"]))
             stage, label = _stage_of(name)
             if name != "StructuredOutput":
                 self.n += 1

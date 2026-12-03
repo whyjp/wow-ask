@@ -461,13 +461,17 @@
     const py = num(e && e.y) ?? Number(y);
     return { label, xy: `${px.toFixed(1)}, ${py.toFixed(1)}`, map: num(e && e.map) };
   }
+  let curZone = '';      // 지금 보는 질문의 현재 지역 이름(rec.zone)
+  const zoneKey = (t) => str(t).replace(/\s+/g, '').toLowerCase();
   function mapBadge(name, x, y, ents, game) {
     const mp = mapPoint(name, x, y, ents);
+    const here = !!curZone && zoneKey(mp.label) === zoneKey(curZone);
     // 좌표는 본문에 쓰지 않는다: 이름만 보이고 마우스를 올리면 툴팁(좌표, 지도), 게임에서는 클릭하면 지도에 표시된다.
-    return h('span', { class: game ? 'mpt mpt-game' : 'mpt', title: `${mp.label} (${mp.xy})${mp.map !== null ? ` · 지도 ${mp.map}` : ''} · 게임에서 클릭하면 지도에 표시됩니다` },
+    return h('span', { class: game ? 'mpt mpt-game' : 'mpt', role: here ? 'img' : null, 'aria-label': here ? `위치 ${mp.label}` : null,
+      title: `${mp.label} (${mp.xy})${mp.map !== null ? ` · 지도 ${mp.map}` : ''} · 게임에서 클릭하면 지도에 표시됩니다` },
       h('span', { class: 'mpt-pin', 'aria-hidden': 'true' }),
-      h('span', { class: 'sr-only' }, '지도 지점: '),
-      h('span', { class: 'mpt-name' }, mp.label));
+      // 위치는 핀 아이콘 하나로 보인다(사용자 결정 2026-12-03). 현재 지역과 다른 곳이면 지역 이름을 글자로 함께 보인다.
+      here ? null : h('span', { class: 'mpt-name' }, mp.label));
   }
   // 문자열 → 노드 배열. 토큰은 노드로, 나머지는 텍스트 노드로만 만든다.
   function rich(text, ents, mk) {
@@ -555,7 +559,7 @@
   // qid -> {log: [{stage,label,n,ms}], facts: [{text,kind,src}], steps: [...], cur: {stage,label,n,ms}|null, ttff: ms|null}
   const PROG = new Map();
   const loggedSteps = new Set();
-  const STAGE = { plan: '분석', lookup: '조회', state: '내 정보', web: '웹', game: '게임', wiki: '위키', compose: '작성' };
+  const STAGE = { plan: '분석', lookup: '조회', state: '내 정보', web: '웹', game: '게임', wiki: '위키', think: '추론', compose: '작성' };
   const FACT_SRC = { local: '로컬 DB', wago: 'wago', wiki: '위키', game: '게임', wowdb: 'wowdb', web: '웹', state: '내 정보' };
   function progOf(qid) {
     let pr = PROG.get(qid);
@@ -988,10 +992,20 @@
     for (let t = 0; t <= T + 1e-6; t += step) out.push(t);
     return out;
   }
-  // 자세한 답 안에서 모델이 생각한 구간(LLM 턴): 도구 호출이 한 번에 나가고 돌아오는 묶음 사이의 틈이다. 도구를 기다리는 동안은 모델이 쉰다.
-  function llmTurns(deep, pre, tools) {
+  // 자세한 답 안의 LLM 구간. 도구가 한 번에 나가고 돌아오는 묶음 사이의 틈이 모델이 생각하는 구간이다(도구를 기다리는 동안은 모델이 쉰다).
+  // 시점 표시(marks)가 있으면 더 나눈다: 실행 시작~첫 출력은 CLI와 MCP 서버 기동, 마지막 도구 결과~최종 답 작성 시작은 결과를 읽고 정리하는 턴,
+  // 최종 답 작성 시작~끝은 구조화된 답(lines, report)을 쓰는 시간이다.
+  function llmTurns(deep, pre, tools, marks) {
     if (!deep) return [];
-    const start = Math.max(deep.t0, ...pre.map((c) => c.t1));   // 사전 조회가 끝난 뒤 모델이 시작한다
+    const m = marks || {};
+    const spawn = num(m.spawn);
+    const first = num(m.first_output);
+    const compose = num(m.compose);
+    const segs = [];
+    const boot = spawn !== null && first !== null && first > spawn + 0.05;
+    if (boot) segs.push({ t0: spawn, t1: first, kind: 'boot', label: 'CLI·MCP 기동' });
+    const start = first !== null ? first : Math.max(deep.t0, ...pre.map((c) => c.t1));
+    const end = compose !== null && compose > start ? Math.min(compose, deep.t1) : deep.t1;
     const batches = [];
     for (const c of [...tools].sort((a, b) => a.t0 - b.t0)) {
       const last = batches[batches.length - 1];
@@ -999,14 +1013,18 @@
       else batches.push({ t0: c.t0, t1: c.t1 });
     }
     const turns = [];
-    let cur = Math.min(start, deep.t1);
+    let cur = Math.min(start, end);
     for (const b of batches) {
-      if (b.t0 > cur + 0.05) turns.push({ t0: cur, t1: Math.min(b.t0, deep.t1) });
+      if (b.t0 > cur + 0.05) turns.push({ t0: cur, t1: Math.min(b.t0, end) });
       cur = Math.max(cur, b.t1);
     }
-    if (deep.t1 > cur + 0.05) turns.push({ t0: cur, t1: deep.t1 });
-    return turns.map((t, i) => ({ id: `llm:${i}`, t0: t.t0, t1: t.t1, text: `LLM 턴 ${i + 1} ${fmtDur(t.t1 - t.t0)}`,
-      cls: `llm${deep.open && i === turns.length - 1 ? ' open' : ''}`, open: false }));
+    if (end > cur + 0.05) turns.push({ t0: cur, t1: end });
+    turns.forEach((t, i) => segs.push({ t0: t.t0, t1: t.t1, kind: 'turn', label: `LLM 턴 ${i + 1}` }));
+    if (compose !== null && deep.t1 > Math.max(compose, end) - 1e-6 && deep.t1 > compose + 0.05) {
+      segs.push({ t0: compose, t1: deep.t1, kind: 'final', label: '최종 답 작성(LLM)' });
+    }
+    return segs.map((g, i) => ({ id: `llm:${i}`, t0: g.t0, t1: g.t1, text: `${g.label} ${fmtDur(g.t1 - g.t0)}`,
+      cls: `llm${g.kind === 'boot' ? ' boot' : g.kind === 'final' ? ' final' : ''}${deep.open && i === segs.length - 1 ? ' open' : ''}`, open: false, kind: g.kind }));
   }
   // 아무 답 단계도 돌지 않는 구간: 접수 뒤 시작 전 대기, 마지막 답 단계가 끝난 뒤 후처리와 전달.
   function flowGaps(runs, endSec) {
@@ -1032,12 +1050,15 @@
     const calls = arr(rec.calls).filter((c) => c && num(c.t0) !== null);
     const runs = arr(rec.tier_runs).filter((r) => r && num(r.t0) !== null && num(r.t1) !== null);
     const pending = arr(rec.tiers_pending).filter((t) => (t === 'fast' || t === 'deep') && !runs.some((r) => r.tier === t));
-    if (!calls.length && !runs.length) return null;
+    const marks = rec.marks && typeof rec.marks === 'object' ? rec.marks : {};
+    if (!calls.length && !runs.length && num(marks.spawn) === null) return null;
     const finished = rec.status === 'done' || rec.status === 'error';
     const nowOff = num(rec.t_recv) !== null ? Math.max(0, nowSrv() - rec.t_recv) : 0;
     const endSec = finished && num(rec.ms) !== null ? rec.ms / 1000 : nowOff;
     const spans = calls.map((c) => ({ ...c, t1: num(c.t1) !== null ? Math.max(c.t0, c.t1) : Math.max(c.t0, endSec), open: num(c.t1) === null && !finished }));
-    const T = Math.max(2, endSec, ...spans.map((c) => c.t1), ...runs.map((r) => r.t1)) * 1.03;
+    // 답 단계 구간이 기록되지 않은 옛 기록은 접수부터 끝까지를 하나의 LLM 실행으로 본다
+    const runsEff = runs.length ? runs : [{ tier: 'deep', t0: 0.05, t1: Math.max(0.1, endSec), ok: rec.status !== 'error', synthetic: true, open: !finished }];
+    const T = Math.max(2, endSec, ...spans.map((c) => c.t1), ...runsEff.map((r) => r.t1)) * 1.03;
     const X = (t) => (100 * t) / T;
 
     // 줄 구성: 접수, 사전 조회(호출마다 한 줄), 답 단계(빠른/자세한), 도구 호출(겹치면 줄을 나눔), 전달
@@ -1049,22 +1070,27 @@
     const runNodes = [];
     const TL = { ...TIER, salvage: '수집 자료로 정리' };     // 세 번째 LLM 호출(정리)도 보인다
     for (const tier of ['fast', 'deep', 'salvage']) {
-      for (const r of runs.filter((x) => x.tier === tier)) {
-        runNodes.push({ tier, t0: r.t0, t1: r.t1, open: false, ok: r.ok, text: `${TL[tier]} ${fmtDur(r.t1 - r.t0)}${r.ok === false ? ' (실패)' : ''}`, cls: `run run-${tier}${r.ok === false ? ' fail' : ''}` });
+      for (const r of runsEff.filter((x) => x.tier === tier)) {
+        runNodes.push({ tier, t0: r.t0, t1: r.t1, open: !!r.open, ok: r.ok,
+          text: `${TL[tier]} ${r.open ? '작성 중 ' : ''}${fmtDur(r.t1 - r.t0)}${r.ok === false ? ' (실패)' : ''}`,
+          cls: `run run-${tier}${r.ok === false ? ' fail' : ''}${r.open ? ' open' : ''}` });
       }
-      if (pending.includes(tier)) runNodes.push({ tier, t0: 0, t1: Math.max(0.1, endSec), open: !finished, text: `${TL[tier]} 작성 중`, cls: `run run-${tier} open` });
+      if (pending.includes(tier) && !runsEff.some((x) => x.tier === tier)) runNodes.push({ tier, t0: 0, t1: Math.max(0.1, endSec), open: !finished, text: `${TL[tier]} 작성 중`, cls: `run run-${tier} open` });
     }
     const runRowOf = {};
     for (const n of runNodes) { n.id = `r:${n.tier}`; runRowOf[n.tier] = addRow(runRowOf[n.tier] === undefined ? TL[n.tier] : '', [n]); }
     const toolCalls = spans.filter((c) => !c.pf);
     const deepNode = runNodes.find((n) => n.tier === 'deep');
-    const turns = llmTurns(deepNode, preCalls, toolCalls);
-    if (turns.length) addRow('LLM 턴', turns);
+    const turns = llmTurns(deepNode, preCalls, toolCalls, marks);
+    if (turns.length) addRow('LLM 구간', turns);
     const toolRows = packRows(toolCalls).map((row, i) => addRow(i === 0 ? '도구 호출' : '', row.map((c) => ({ id: `c:${c.id}`, ...c, text: callLabel(c), cls: `tool${c.ok === false ? ' fail' : ''}${c.open ? ' open' : ''}` }))));
     const gaps = flowGaps(runNodes, endSec);
     if (gaps.length) addRow('대기·후처리', gaps);
     const outNodes = [];
     const ttfa = num(rec.ttfa_ms) !== null ? rec.ttfa_ms / 1000 : null;
+    const linesMs = rec.timing && num(rec.timing.lines_ms) !== null ? rec.timing.lines_ms / 1000 : null;     // lines 가 닫혀 게임으로 먼저 나간 시점(실행 시작 기준)
+    const linesAt = linesMs !== null && num(marks.spawn) !== null ? num(marks.spawn) + linesMs : null;
+    if (linesAt !== null && (ttfa === null || Math.abs(linesAt - ttfa) > 0.5)) outNodes.push({ id: 'out:lines', t0: linesAt, t1: linesAt, text: '줄 선전달', cls: 'out marker', marker: true });
     if (ttfa !== null) outNodes.push({ id: 'out:first', t0: ttfa, t1: ttfa, text: '첫 답 전달', cls: 'out marker', marker: true });
     if (finished) outNodes.push({ id: 'out:end', t0: endSec, t1: endSec, text: rec.status === 'error' ? '오류로 끝남' : '완료', cls: `out marker${rec.status === 'error' ? ' fail' : ''}`, marker: true });
     const outRow = addRow('전달', outNodes);
@@ -1090,7 +1116,9 @@
     }
 
     // 요약 칩
-    const turnSum = turns.reduce((a, t) => a + (t.t1 - t.t0), 0);
+    const turnSum = turns.filter((t) => t.kind !== 'boot').reduce((a, t) => a + (t.t1 - t.t0), 0);
+    const bootSum = turns.filter((t) => t.kind === 'boot').reduce((a, t) => a + (t.t1 - t.t0), 0);
+    const finalSeg = turns.find((t) => t.kind === 'final');
     const conc = concurrency(spans);
     const sumDur = spans.reduce((a, c) => a + (c.t1 - c.t0), 0);
     const preMax = preCalls.reduce((a, c) => Math.max(a, c.t1 - c.t0), 0);
@@ -1106,8 +1134,8 @@
       conc.max > 1 ? chip(`최대 동시 ${conc.max}건`, 'plain', '같은 시각에 진행 중이던 호출의 최대 수') : null,
       conc.max > 1 && sumDur - conc.union >= 0.1 ? chip(`병렬로 ${fmtDur(sumDur - conc.union)} 절약`, 'plain', `호출 시간 합 ${fmtDur(sumDur)} 대신 겹쳐서 ${fmtDur(conc.union)}`) : null,
       overlap ? chip('빠른 답 ∥ 자세한 답 동시 진행', 'plain', '두 답을 동시에 만들어 먼저 끝난 쪽을 먼저 전달합니다') : null,
-      turns.length ? chip(`LLM 턴 ${turns.length}회 · 모델 ${fmtDur(turnSum)} · 도구 대기 ${fmtDur(Math.max(0, deepNode.t1 - deepNode.t0 - turnSum))}`, 'plain',
-        '자세한 답 안에서 모델이 생각한 시간의 합과 도구 결과를 기다린 시간(사전 조회 포함)') : null,
+      turns.length ? chip(`LLM ${fmtDur(turnSum)}${finalSeg ? ` (최종 답 ${fmtDur(finalSeg.t1 - finalSeg.t0)})` : ''} · 도구 대기 ${fmtDur(Math.max(0, deepNode.t1 - deepNode.t0 - turnSum - bootSum))}${bootSum ? ` · 기동 ${fmtDur(bootSum)}` : ''}`, 'plain',
+        '자세한 답 안에서 모델이 생각하고 쓴 시간의 합, 도구 결과를 기다린 시간(사전 조회 포함), CLI와 MCP 서버 기동 시간') : null,
       gaps.length ? chip(`빈 구간 ${fmtDur(gaps.reduce((a, g) => a + (g.t1 - g.t0), 0))}`, 'plain', '어떤 답 단계도 돌지 않은 시간(시작 전 대기, 후처리와 전달)') : null,
       slow && slow.t1 - slow.t0 >= 0.5 ? chip(`가장 느린 호출 ${callLabel(slow)} ${fmtDur(slow.t1 - slow.t0)}`, 'plain') : null,
       fails ? chip(`실패 ${fails}건`, 'st st-error') : null);
@@ -1410,10 +1438,26 @@
       h('span', { class: 'gv-claim' }, rich(str(v && v.claim), ents, refCompact)),
       h('span', { class: 'gv-meta' },
         `기준: ${BASIS[v && v.basis] || str(v && v.basis) || '없음'}`,
+        v && v._n > 1 ? h('span', { class: 'gv-n', title: `확인한 주장: ${arr(v._what).join(', ')}` }, ` · 주장 ${v._n}개`) : null,
         canJump ? h('button', {
           type: 'button', class: 'btn btn-ghost btn-sm gv-jump', title: '게임으로 전달한 요약에서 이 줄을 강조합니다',
           on: { click: () => jumpToLine(card, line) },
         }, `${line + 1}번째 줄 보기`) : (line !== null ? ` (${line + 1}번째 줄)` : null)));
+  }
+  // 같은 문장의 주장(엔티티, 좌표, 숫자 등)은 한 줄로 묶는다. 문장이 여러 주장을 가지면 항목이 같은 문장으로 여러 번 보이던 것을 막는다.
+  // 묶음의 판정은 가장 나쁜 쪽(모순 > 근거 없음 > 근거 있음)이고, 주장 수와 각 주장의 대상은 칩과 툴팁으로 보인다.
+  const VERDICT_ORDER = ['contradicted', 'unsupported', 'supported'];
+  function groupVerdicts(list) {
+    const groups = new Map();
+    for (const v of list) {
+      const key = `${num(v.line)}:${num(v.sent)}:${str(v.sentence || v.claim)}`;
+      let g = groups.get(key);
+      if (!g) { g = { first: v, items: [], worst: v }; groups.set(key, g); }
+      g.items.push(v);
+      if (VERDICT_ORDER.indexOf(v.verdict) < VERDICT_ORDER.indexOf(g.worst.verdict)) g.worst = v;
+    }
+    return [...groups.values()].map((g) => ({ ...g.worst, _n: g.items.length,
+      _what: [...new Set(g.items.map((x) => str(x.entity || x.span)).filter(Boolean))] }));
   }
   function groundingCard(rec, ents, card) {
     const g = rec.grounding;
@@ -1421,9 +1465,9 @@
     const r = grRatio(g);
     const nLines = arr(rec.lines).length;
     const vs = arr(g.verdicts).filter((v) => v && typeof v === 'object');
-    const main = vs.filter((v) => ['supported', 'unsupported', 'contradicted'].includes(v.verdict))
-      .sort((a, b) => ['contradicted', 'unsupported', 'supported'].indexOf(a.verdict) - ['contradicted', 'unsupported', 'supported'].indexOf(b.verdict));
-    const rest = vs.filter((v) => !main.includes(v));
+    const mainRaw = vs.filter((v) => VERDICT_ORDER.includes(v.verdict));
+    const main = groupVerdicts(mainRaw).sort((a, b) => VERDICT_ORDER.indexOf(a.verdict) - VERDICT_ORDER.indexOf(b.verdict));
+    const rest = vs.filter((v) => !mainRaw.includes(v));
     const con = num(g.n_contradicted) || 0;
     const bar = svg('svg', { class: 'grbar', viewBox: '0 0 100 8', preserveAspectRatio: 'none', role: 'img',
       'aria-label': r === null ? '근거 문장 비율 없음' : `근거 문장 비율 ${pct(r)}` },
@@ -1607,6 +1651,7 @@
     }
     ensureDetail(qid);
     const rec = merged(qid);
+    curZone = str(rec.zone);     // 위치 아이콘 옆에 지역 이름을 쓸지(현재 지역과 다를 때만) 정하는 기준
     const report = rec.report && typeof rec.report === 'object' ? rec.report : null;
     const done = rec.status === 'done' || rec.status === 'error';
     const card = h('article', { class: 'report' });

@@ -495,7 +495,10 @@ class T(unittest.TestCase):
         self.assertTrue(r["ok"])
         self.assertEqual(r["lines"], ["답"])
         self.assertEqual(r["report"]["headline"], "d")
-        self.assertEqual([e["type"] for e in got], ["init", "tool_use", "result"])
+        # mark(spawn, first_output)는 파이프라인 화면용 시점 표시다. 나머지 이벤트 순서는 그대로다.
+        self.assertEqual([e["type"] for e in got if e["type"] != "mark"], ["init", "tool_use", "result"])
+        self.assertEqual([e["name"] for e in got if e["type"] == "mark"], ["spawn", "first_output"])
+        self.assertEqual([e["type"] for e in got[:2]], ["mark", "mark"])          # 프로세스 시작과 첫 출력이 맨 앞
 
         class Empty(FakeProc):
             def __init__(self, *a, **k):

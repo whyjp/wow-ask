@@ -22,7 +22,7 @@ class ViewSourceTest(unittest.TestCase):
             self.assertIn(frag, self.js)
 
     def test_rows_and_summary_chips(self):
-        for frag in ("'LLM 턴'", "'대기·후처리'", "'사전 조회'", "'도구 호출'", "최대 동시", "병렬로", "빈 구간", "도구 대기",
+        for frag in ("'LLM 구간'", "'대기·후처리'", "'사전 조회'", "'도구 호출'", "최대 동시", "병렬로", "빈 구간", "도구 대기",
                      "빠른 답 ∥ 자세한 답 동시 진행", "salvage: '수집 자료로 정리'"):
             self.assertIn(frag, self.js)
 
@@ -57,6 +57,46 @@ class SalvageSpanTest(unittest.TestCase):
             self.assertGreaterEqual(run["t1"], run["t0"])
         finally:
             e.close()
+
+
+class MarksTest(unittest.TestCase):
+    def test_service_records_marks_once_and_compose_start(self):
+        e = td.Env()
+        try:
+            e.frame("Q", **td.Q, qid=f"{td.SID}-1", slot="1")
+            e.settle()
+            svc = e.svc
+            rec = next(iter(svc._recs.values()))
+            rec["marks"] = {}
+            svc._on_event(rec, {"type": "mark", "name": "spawn"})
+            first = rec["marks"]["spawn"]
+            svc._on_event(rec, {"type": "mark", "name": "spawn"})            # 같은 표시는 처음 시각을 유지한다
+            svc._on_event(rec, {"type": "mark", "name": "first_output"})
+            svc._on_event(rec, {"type": "tool_use", "id": "so", "name": "StructuredOutput"})
+            self.assertEqual(rec["marks"]["spawn"], first)
+            self.assertEqual(set(rec["marks"]), {"spawn", "first_output", "compose"})
+            self.assertLessEqual(rec["marks"]["spawn"], rec["marks"]["compose"])
+            self.assertIn("marks", svc.get_query(rec["qid"]))
+            svc._on_event(rec, {"type": "mark", "name": ""})                 # 이름이 없으면 무시
+            self.assertEqual(len(rec["marks"]), 3)
+        finally:
+            e.close()
+
+    def test_single_run_path_records_a_tier_run(self):
+        src = (Path(__file__).resolve().parent / "service.py").read_text(encoding="utf-8")
+        self.assertIn('if rec is not None and not rec.get("tier_runs"):', src)
+        self.assertIn('"single": True', src)
+
+    def test_runner_emits_spawn_and_first_output(self):
+        src = (Path(__file__).resolve().parent / "claude_runner.py").read_text(encoding="utf-8")
+        self.assertIn('_mark("spawn")', src)
+        self.assertIn('_mark("first_output")', src)
+
+    def test_dashboard_splits_llm_time_with_marks_and_falls_back_to_one_run(self):
+        js = (DASH / "app.js").read_text(encoding="utf-8")
+        for frag in ("function llmTurns(deep, pre, tools, marks)", "CLI·MCP 기동", "최종 답 작성(LLM)", "const runsEff = runs.length ? runs",
+                     "synthetic: true", "num(m.first_output)", "줄 선전달"):
+            self.assertIn(frag, js)
 
 
 if __name__ == "__main__":

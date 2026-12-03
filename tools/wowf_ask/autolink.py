@@ -16,6 +16,11 @@ from __future__ import annotations
 import json
 import re
 
+try:
+    from lines_clean import dedupe_refs
+except ImportError:  # pragma: no cover
+    from .lines_clean import dedupe_refs
+
 TOKEN_RE = re.compile(r"\{([siqgm]):([^{}|\n]{1,60})\}")  # m = 지도 지점 {m:이름@x,y}
 _HANGUL = re.compile(r"[가-힣]")
 _PAIRS = {"'": "'", '"': '"', "‘": "’", "“": "”", "「": "」"}
@@ -394,7 +399,7 @@ def apply(res: dict, log_quests=(), entities: dict | None = None, limit: int = R
             for k, e in added:
                 used.setdefault(k, e)
         lines = new
-    lines = [strip_plain_coords(ln, cur_zone) for ln in lines]     # 남은 좌표 숫자 정리(위치는 토큰 툴팁으로)
+    lines = [dedupe_refs(tidy_map_phrases(strip_plain_coords(ln, cur_zone))) for ln in lines]     # 남은 좌표 숫자와 위치 설명 군더더기 정리(위치는 아이콘 하나)
     for ln in lines:  # 모델이 직접 쓴 지도 토큰도 refs 로
         for m in TOKEN_RE.finditer(ln):
             if m.group(1) == "m":
@@ -634,6 +639,21 @@ def _in_range(x: str, y: str) -> bool:
         return False
 
 
+# 위치는 아이콘 하나로 보인다(사용자 결정 2026-12-03): 지도 토큰 앞뒤의 설명 군더더기를 걷어낸다.
+#   `목표 핀은 {m:..}입니다.` -> `{m:..}.`   `지도 지점: {m:..}` -> `{m:..}`   `위치는 {m:..}이고` -> 그대로(뒤 문장이 이어지면 둔다)
+_MAP_LEAD = re.compile(r"(?:목표[ \t]*)?(?:핀|지도[ \t]*지점|지점|위치)(?:은|는|이|가)?[ \t]*[:：]?[ \t]*(?=\{m:[^{}\n]{1,60}\})")
+_MAP_TAIL = re.compile(r"(\{m:[^{}\n]{1,60}\})[ \t]*(?:입니다|이에요|예요|이다)(?=[.!]?[ \t]*$)")
+
+
+def tidy_map_phrases(line: str) -> str:
+    """지도 토큰 바로 앞의 `목표 핀은`, `지도 지점:` 같은 말과 줄 끝의 `입니다`를 지운다. 토큰은 화면에서 위치 아이콘 하나로 보이므로 설명이 군더더기다."""
+    if not isinstance(line, str) or "{m:" not in line:
+        return line
+    line = _MAP_LEAD.sub("", line)
+    line = _MAP_TAIL.sub(r"\1", line)
+    return re.sub(r"[ \t]{2,}", " ", line).strip()
+
+
 def strip_plain_coords(line: str, cur_zone: str | None = None) -> str:
     """본문에 남은 좌표 숫자를 없앤다. 괄호 속 좌표와 지도 ID 군더더기는 지우고, `핀 x, y` 처럼 문장에 쓴 좌표는 현재 지역 이름을 알면
     `핀 {m:지역@x,y}` 토큰으로 바꾼다(모르면 그대로 둔다). 토큰({...})의 내용은 건드리지 않는다. 소수점이 없는 쌍은 좌표로 보지 않는다."""
@@ -654,12 +674,36 @@ def strip_plain_coords(line: str, cur_zone: str | None = None) -> str:
             x, y = m.group("x"), m.group("y")
             if not (_has_decimal(x, y) and _in_range(x, y)) or not cur_zone:
                 return m.group(0)
-            return m.group("lead") + "{m:" + cur_zone + "@" + _fmt(x) + "," + _fmt(y) + "}"
+            return "{m:" + cur_zone + "@" + _fmt(x) + "," + _fmt(y) + "}"
         p = _PAREN_COORD.sub(paren, p)
         p = _BARE_COORD.sub(bare, p)
         p = _MAP_ID_TAIL.sub("", p)
         out.append(p)
     return re.sub(r"[ \t]{2,}", " ", "".join(out)).strip()
+
+
+_ECHO_JOSA = "은는이가을를과와의에도로"
+
+
+def _drop_name_echo(rest: str, ent: dict) -> str:
+    """토큰 바로 뒤에 모델이 같은 이름을 또 쓴 경우(`{q:95999} 소각자 가림:`)에 그 이름을 지운다. 토큰이 화면에서 이름을 이미 보인다.
+    이름 전체와, `현상 수배: 소각자 가림` 의 뒷부분(콜론 뒤)만 같은 이름으로 본다. 이름이 더 긴 낱말의 앞부분이면(바로 뒤가 조사가 아닌 한글) 지우지 않는다."""
+    cands = []
+    for nm in (ent.get("ko"), ent.get("n")):
+        nm = (nm or "").strip() if isinstance(nm, str) else ""
+        if len(nm) >= 2:
+            cands.append(nm)
+            if ":" in nm and len(nm.split(":")[-1].strip()) >= 2:
+                cands.append(nm.split(":")[-1].strip())
+    stripped = rest.lstrip(" \t")
+    for c in sorted(set(cands), key=len, reverse=True):
+        if not stripped.startswith(c):
+            continue
+        tail = stripped[len(c):]
+        if tail[:1] and re.match(r"[가-힣]", tail[:1]) and tail[:1] not in _ECHO_JOSA:
+            continue
+        return tail
+    return rest
 
 
 def cleanup_line(line: str, ents: dict, conflicts: list | None = None) -> str:
@@ -676,6 +720,8 @@ def cleanup_line(line: str, ents: dict, conflicts: list | None = None) -> str:
         rest = line[m.end():]
         names = {_norm(ent.get("ko")), _norm(ent.get("n"))} - {""}
         own_place = {_norm(ent.get("zone")), _norm(ent.get("zone_ko"))} - {""}
+        # 0) 토큰 바로 뒤에 같은 이름을 다시 쓴 경우는 그 이름을 지운다
+        rest = _drop_name_echo(rest, ent)
         # 1) 토큰 바로 뒤 괄호들: 같은 이름, 같은 레벨, 같은 좌표(앞 지명은 토큰 자신의 위치 설명으로 본다)
         while True:
             pm = _PAREN_AFTER.match(rest)

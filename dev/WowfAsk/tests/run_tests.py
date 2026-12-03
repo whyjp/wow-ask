@@ -2493,7 +2493,7 @@ def sc_mappoint():
     ask_click(m, "hunt")
     wait_idle(m)
     body = bot_body(m)
-    check("mappoint: 본문 '|Hwfa:m:1|h<지도 아이콘> [이름]' 청록 링크(좌표는 본문에 없고 툴팁에)",
+    check("mappoint: 지금 지역(1411)이 아닌 목표는 '|Hwfa:m:1|h<지도 아이콘> [지역 이름]' 청록 링크(좌표는 본문에 없고 툴팁에)",
           "|Hwfa:m:1|h|TInterface\\Icons\\INV_Misc_Map_01:16:16:0:0|t |cff4fd8c8[골드샤이어]|r|h" in body
           and "42.1" not in body and "65.8" not in body, body)
     check("mappoint: refs 에 없는 m 토큰은 링크 없이 아이콘+색, 좌표 숫자 없음",
@@ -2508,6 +2508,15 @@ def sc_mappoint():
           and tex["m"] == "Interface\\Icons\\INV_Misc_Map_01" and tex["g"] == "Interface\\GossipFrame\\GossipGossipIcon"
           and tex["q"] == "Interface\\GossipFrame\\AvailableQuestIcon", str(tex))
     check("mappoint: 칩 수/순서 = refs", [U(bb.chips[i].waRef.k) for i in range(1, len(bb.chips) + 1)] == ["m", "q", "g", "m", "i", "s"])
+    # 목표가 지금 있는 지역(mock 의 현재 지도 1411)이면 위치 아이콘 하나만 보인다(이름과 좌표는 툴팁, 클릭하면 지도 표시)
+    here_refs = [{"k": "m", "n": "Dun Morogh", "ko": "던 모로", "map": 1411, "x": 30.0, "y": 40.0}]
+    mh = local_mock("mappoint_here", here_refs, ["목표는 {m:던 모로@30.0,40.0}에서 시작"])
+    ask_click(mh, "hunt")
+    wait_idle(mh)
+    bh = bot_body(mh)
+    check("mappoint: 지금 지역의 목표는 지도 아이콘만(이름과 좌표 글자 없음)",
+          "|Hwfa:m:1|h|TInterface\\Icons\\INV_Misc_Map_01:16:16:0:0|t|h" in bh and "던 모로" not in bh and "30.0" not in bh, bh)
+    common("mappoint_here", mh)
     c1 = bb.chips[1]
     c1._scripts.OnEnter(c1)
     tt = [U(x) for x in m.mock.tt.values()]

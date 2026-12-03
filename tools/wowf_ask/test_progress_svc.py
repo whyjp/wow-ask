@@ -100,11 +100,14 @@ class ProgressTest(unittest.TestCase):
             last = got[-1]
             self.assertEqual(last["facts"][0]["text"], FACT["text"])
             self.assertEqual(last["factrefs"][0]["k"], "m")
-            self.assertIn(last["progress"]["stage"], ("lookup", "web"))
+            self.assertIn(last["progress"]["stage"], ("lookup", "web", "think"))
             self.assertTrue(last["steps"])
         d = self.e.svc.get_query("AbCd12-1")
-        self.assertEqual([x["stage"] for x in d["progress_log"]][:2], ["lookup", "web"])
-        self.assertEqual([x["n"] for x in d["progress_log"]][:2], [1, 2])
+        # 진행 기록은 질문 분석(plan)부터 시작하고, 도구 결과가 돌아온 뒤의 모델 추론(think)은 도구 단계와 따로 기록된다
+        stages = [x["stage"] for x in d["progress_log"]]
+        self.assertEqual(stages[0], "plan")
+        self.assertEqual([s for s in stages if s != "think"][:3], ["plan", "lookup", "web"])
+        self.assertEqual([x["n"] for x in d["progress_log"]], list(range(1, len(stages) + 1)))
         self.assertEqual(d["facts"][0], {"text": FACT["text"], "kind": "place", "src": "local"})
         self.assertIn("m:아우버다인@37.0,44.0", d["entities"])            # 사실 속 엔티티 → 배지
         self.assertEqual((d["status"], d["progress"], d["demoted"]), ("done", None, False))
@@ -113,7 +116,7 @@ class ProgressTest(unittest.TestCase):
         pe = [x for k, x in evs if k == "progress"]
         self.assertTrue(pe and set(pe[0]) >= {"qid", "stage", "label", "n", "ms", "facts", "steps"})
         qs = [x for k, x in evs if k == "query" and x["status"] == "part"]
-        self.assertTrue(qs and qs[-1]["progress"]["stage"] in ("lookup", "web") and "ttff_ms" in qs[-1]
+        self.assertTrue(qs and qs[-1]["progress"]["stage"] in ("lookup", "web", "think") and "ttff_ms" in qs[-1]
                         and "demoted" in qs[-1])
         logs = "\n".join(self.e.out)
         self.assertIn("단계: 로컬 DB 조회", logs)

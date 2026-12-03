@@ -656,6 +656,29 @@ def _spell_claims(sent, mentions, base, carry: Mention | None = None) -> list[Cl
     return out
 
 
+def _claim_key(c: "Claim"):
+    """같은 문장에서 같은 것을 두 번 확인하지 않게 하는 키. 엔티티 주장은 가리키는 엔티티(ID 가 있으면 종류+ID, 토큰이면 토큰, 아니면 정규화한 글자),
+    나머지는 종류, 정규화한 span, 값, 부정 여부."""
+    m = c.mention
+    if c.kind == "entity" and m is not None:
+        if m.cands:
+            return ("entity", m.cands[0].kind, m.cands[0].id)
+        return ("entity", m.token if m.token else norm(m.text))
+    return (c.kind, norm(c.span), str(c.value), bool(c.neg))
+
+
+def _dedupe_claims(cl: list) -> list:
+    """한 문장 안의 같은 주장 중복을 하나로 줄인다(토큰 중복, 토큰과 이름 반복, 같은 좌표 토큰이 여러 번 나온 경우)."""
+    seen, out = set(), []
+    for c in cl:
+        k = _claim_key(c)
+        if k in seen:
+            continue
+        seen.add(k)
+        out.append(c)
+    return out
+
+
 def extract_claims(lines, entity_lexicon: Lexicon, ctx: dict | None = None) -> list[Claim]:
     """lines → 기계적으로 확인 가능한 주장 목록. 주장이 없는 문장은 sentence 종류(general/opinion)만 담은 빈 주장 1개로 남긴다."""
     ctx = ctx or {}
@@ -724,6 +747,7 @@ def extract_claims(lines, entity_lexicon: Lexicon, ctx: dict | None = None) -> l
                         continue
                     cl.append(Claim("entity", span=sent[x.start:x.end], mention=x, **base))
             topic = next((x for x in mentions if x.topic and x.kinds() & FACT_KINDS), topic)
+            cl = _dedupe_claims(cl)
             for c in cl:
                 c.sentence_type = stype
             out.extend(cl or [Claim("none", span="", sentence_type=stype if stype == "opinion" else "general", **base)])
