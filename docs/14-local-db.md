@@ -371,7 +371,7 @@ python -X utf8 tools/wowf_ask/local_mcp.py --db data/db/local.sqlite
 
 **크기와 시간 `[관찰]`**: VACUUM 기준 DB가 5.28MiB(58,150,912 → 63,688,704바이트) 늘었다. 이 단계는 약 4~5초, 전체 `build`는 약 31초다.
 
-**`wowlocal` 도구**: `local_spell`은 `description`(풀린 문장), `description_unresolved`, `aura_description`, `aura_description_unresolved`, `stats`(`cooldown_s`, `gcd_s`, `charges`, `duration_s`, `cast_time_s`, `range_yd`, `costs`, `proc_chance`, `max_stacks`, `max_targets`), `effects`를 싣는다. 다 풀렸으면 원문은 뺀다. `local_ability(name)`은 랭크마다 `stats`, 랭크가 12개 이하이면 `desc`도 준다. `local_talent`의 `desc`는 풀린 설명을 우선한다. 이 열이 없는 옛 DB에서는 예전처럼 원문을 준다.
+**`wowlocal` 도구**: `local_spell`은 `description`(풀린 문장), `description_unresolved`, `aura_description`, `aura_description_unresolved`, `stats`(`cooldown_s`, `gcd_s`, `charges`, `duration_s`, `cast_time_s`, `range_yd`, `costs`, `proc_chance`, `max_stacks`, `max_targets`), `effects`를 싣는다. 다 풀렸으면 원문은 뺀다. `local_ability(name)`은 랭크마다 `stats`, 랭크가 12개 이하이면 `desc`도 준다. 같은 `(name_ko, class_mask)` 계열에서 습득 레벨이 0/없는데 레벨 있는 행과 `rank_ko`가 같은 행은 중복 사본이라 빼지만(레벨을 몰라도 항상), 교관 행(`trainer_spells`)이 있는 id, 레벨 있는 행에 없는 `rank_ko`(예: 음료 창조 8 레벨), 레벨 있는 행이 없는 계열은 남긴다. 서버가 플레이어 레벨을 알면(`--level`) 계열마다 지금 쓸 수 있는 최고 랭크와 다음 랭크만 `stats`·`desc`를 싣고(습득 레벨을 모르는 행은 항상 상세), 모르면 예전처럼 모든 랭크에 싣는다. `local_spell(name)`은 최저 랭크가 아니라 레벨 이하 최고 랭크(레벨을 모르면 최고 랭크)를 주고, 랭크가 둘 이상이면 `ranks:[[spell_id, 습득 레벨]...]`을 함께 준다. 습득 레벨을 모르는 별개 랭크는 레벨을 모르거나 레벨 있는 랭크를 모두 배운 레벨에서 후보가 된다. `local_talent`의 `desc`는 풀린 설명을 우선한다. 이 열이 없는 옛 DB에서는 예전처럼 원문을 준다.
 
 **`[미검증]`**: `${}` 결과를 자릿수 표시 없이 정수로 반올림하는 규칙, `$d`가 1분 이상일 때의 표기(`1.5분`), 조건문 갈래를 고르지 않는 정책이 게임 툴팁과 같은지는 게임에서 대조해야 한다.
 

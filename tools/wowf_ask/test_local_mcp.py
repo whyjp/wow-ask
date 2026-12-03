@@ -453,13 +453,15 @@ class TestWagoTools(unittest.TestCase):
         con = sqlite3.connect(db)
         cols = [r[1] for r in con.execute("PRAGMA table_info(spells)")]
         ab = [r[1] for r in con.execute("PRAGMA table_info(abilities)") if r[1] != "id"]
+        nlev = sum(1 for lv in levels if lv > 0)
         for i, lv in enumerate(levels):
             sid = 3001 + i
+            rno = (i - (len(levels) - nlev) + 1) if lv > 0 else ((i % nlev) + 1 if nlev else i + 1)   # 레벨 0 행은 레벨 있는 행의 사본 랭크
             sel = ", ".join(f"{sid}" if c == "id" else "'시험 치유'" if c == "name_ko" else "'Test Heal'" if c == "name_en"
-                            else f"'{i + 1} 레벨'" if c == "rank_ko" else c for c in cols)
+                            else f"'{rno} 레벨'" if c == "rank_ko" else c for c in cols)
             con.execute(f"INSERT INTO spells({', '.join(cols)}) SELECT {sel} FROM spells WHERE id=116")
             sel = ", ".join(f"{sid}" if c == "spell_id" else "'시험 치유'" if c == "name_ko" else "'Test Heal'" if c == "name_en"
-                            else f"'{i + 1} 레벨'" if c == "rank_ko" else f"{lv}" if c == "learn_level" else c for c in ab)
+                            else f"'{rno} 레벨'" if c == "rank_ko" else f"{lv}" if c == "learn_level" else c for c in ab)
             con.execute(f"INSERT INTO abilities({', '.join(ab)}) SELECT {sel} FROM abilities WHERE spell_id=116")
         con.commit()
         con.close()
@@ -519,6 +521,56 @@ class TestWagoTools(unittest.TestCase):
         ranks = body(self.run_w([call(1, "local_ability", {"name": "시험 치유"})], db=db)[1])["ranks"]
         self.assertEqual(len(ranks), 6)
         self.assertTrue(all("stats" in x and "desc" not in x for x in ranks))
+
+    def _group_db(self, rows, name="group.sqlite"):
+        """rows: (spell_id, name_ko, rank_ko, learn_level, class_mask). 얼음 화살(116) 사본으로 spells/abilities 에 넣는다."""
+        db = self.dir / name
+        shutil.copy(self.db, db)
+        con = sqlite3.connect(db)
+        cols = [r[1] for r in con.execute("PRAGMA table_info(spells)")]
+        ab = [r[1] for r in con.execute("PRAGMA table_info(abilities)") if r[1] != "id"]
+        for sid, nm, rk, lv, cm in rows:
+            q = lambda v: "NULL" if v is None else (f"'{v}'" if isinstance(v, str) else str(v))
+            sel = ", ".join(str(sid) if c == "id" else q(nm) if c == "name_ko" else "NULL" if c == "name_en" else q(rk) if c == "rank_ko" else c
+                            for c in cols)
+            con.execute(f"INSERT INTO spells({', '.join(cols)}) SELECT {sel} FROM spells WHERE id=116")
+            sel = ", ".join(str(sid) if c == "spell_id" else q(nm) if c == "name_ko" else "NULL" if c == "name_en" else q(rk) if c == "rank_ko"
+                            else q(lv) if c == "learn_level" else q(cm) if c == "class_mask" else c for c in ab)
+            con.execute(f"INSERT INTO abilities({', '.join(ab)}) SELECT {sel} FROM abilities WHERE spell_id=116")
+        con.commit()
+        con.close()
+        return db
+
+    def test_level0_rows_that_are_real_ranks_are_kept(self):
+        # 음료 창조형: 습득 레벨 0 이지만 레벨 있는 행에 없는 rank_ko("8 레벨")는 별개 랭크다. 같은 rank_ko 사본(소생형)만 뺀다.
+        rows = [(7001, "시험 음료", f"{i} 레벨", lv, 128) for i, lv in ((1, 4), (2, 10), (3, 20))]
+        rows += [(7101, "시험 음료", "8 레벨", 0, 128), (7102, "시험 음료", "2 레벨", 0, 128)]
+        rows = [(7000 + i, *r[1:]) if r[0] == 7001 else r for i, r in enumerate(rows)]
+        db = self._group_db(rows)
+        ids = [x["spell_id"] for x in body(self.run_w([call(1, "local_ability", {"name": "시험 음료"})], db=db)[1])["ranks"]]
+        self.assertIn(7101, ids)                                   # 별개 랭크는 남는다
+        self.assertNotIn(7102, ids)                                # 같은 rank_ko 사본은 뺀다
+        # 부분 일치로 이름이 다른 레벨 0 행: 그룹에 레벨 있는 행이 없으면 건드리지 않는다
+        db = self._group_db([(7201, "시험 서리 A", "1 레벨", 0, 128), (7202, "시험 서리 B", None, None, 128),
+                             (7203, "시험 서리 C", "1 레벨", 5, 128)], "frost.sqlite")
+        ids = {x["spell_id"] for x in body(self.run_w([call(1, "local_ability", {"name": "시험 서리"})], db=db)[1])["ranks"]}
+        self.assertEqual(ids, {7201, 7202, 7203})                  # NULL 레벨 행(보호막 연마형)도 남는다
+
+    def test_spell_by_name_considers_level0_real_rank(self):
+        rows = [(7300 + i, "시험 샘", f"{i} 레벨", lv, 128) for i, lv in ((1, 4), (2, 10))] + [(7310, "시험 샘", "3 레벨", 0, 128)]
+        db = self._group_db(rows, "spring.sqlite")
+        one = lambda **kw: body(self.run_w([call(1, "local_spell", {"name": "시험 샘"})], db=db, **kw)[1])
+        self.assertEqual(one()["id"], 7310)                        # 레벨을 모르면 최고 랭크(3 레벨)
+        self.assertEqual(one(level=5)["id"], 7301)                 # 레벨 있는 랭크를 다 못 배웠으면 후보 아님
+        self.assertEqual(one(level=10)["id"], 7310)                # 다 배운 뒤에는 후보
+        self.assertIn([7310, 0], one()["ranks"])
+
+    def test_rank_detail_is_per_name_and_class_group(self):
+        rows = [(7401, "시험 방패", "1 레벨", 5, 16), (7402, "시험 방패", "2 레벨", 15, 16), (7403, "시험 방패", "3 레벨", 25, 16),
+                (7411, "시험 방패 불", "1 레벨", 8, 16), (7412, "시험 방패 불", "2 레벨", 18, 16), (7413, "시험 방패 불", "3 레벨", 28, 16)]
+        db = self._group_db(rows, "groups.sqlite")
+        ranks = {x["spell_id"]: x for x in body(self.run_w([call(1, "local_ability", {"name": "시험 방"})], db=db, level=20)[1])["ranks"]}
+        self.assertEqual(sorted(i for i, x in ranks.items() if "stats" in x), [7402, 7403, 7412, 7413])   # 계열마다 현재+다음
 
     def test_spell_on_old_db_without_stat_columns(self):
         db = self.dir / "old_spells.sqlite"
