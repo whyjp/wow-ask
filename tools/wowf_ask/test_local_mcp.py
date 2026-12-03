@@ -484,6 +484,14 @@ class TestWagoTools(unittest.TestCase):
         ranks = {x["spell_id"]: x for x in body(r[1])["ranks"]}
         self.assertEqual(sorted(i for i, x in ranks.items() if "stats" in x), [3001])         # 아직 못 배움: 다음 랭크만
 
+    def test_ability_skips_level0_duplicates_only_when_leveled_rows_exist(self):
+        db = self._ranked_db(levels=(0, 0, 8, 16))
+        ids = [x["spell_id"] for x in body(self.run_w([call(1, "local_ability", {"name": "시험 치유"})], db=db)[1])["ranks"]]
+        self.assertEqual(ids, [3003, 3004])                                        # 습득 레벨 0 사본은 뺀다
+        db = self._ranked_db(levels=(0, 0))
+        b = body(self.run_w([call(1, "local_ability", {"name": "시험 치유"})], db=db)[1])
+        self.assertEqual((b["count"], [x["spell_id"] for x in b["ranks"]]), (2, [3001, 3002]))   # 전부 0 이면 그대로
+
     def test_spell_on_old_db_without_stat_columns(self):
         db = self.dir / "old_spells.sqlite"
         shutil.copy(self.db, db)

@@ -993,6 +993,8 @@ class LocalServer:
             ranks = [{k: a.get(k) for k in ("spell_id", "name_ko", "rank_ko", "learn_level", "skill_line_ko",
                                             "class_mask", "race_mask", "is_talent")
                       if a.get(k) is not None and (k != "is_talent" or a[k])} for a in rows]
+            if any((r.get("learn_level") or 0) > 0 for r in ranks):
+                ranks = [r for r in ranks if (r.get("learn_level") or 0) > 0]      # 습득 레벨 0 은 같은 이름 중복 사본
             self._add_rank_stats(ranks)
             body = {"name": q, "count": len(ranks), "ranks": ranks}
             self._add_training(ranks, body, quests=True)
