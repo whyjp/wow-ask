@@ -70,7 +70,7 @@
 <div class="hc">
   <header id="top">
     <h1 class="hc-title">역량 질문 힐클라임</h1>
-    <p class="hc-lede" data-when="data" hidden>기준선 <b data-draw="t_base" data-source="info" data-field="baseline" data-row="0">—</b> 대비 최고 dev <b data-draw="t_ddev" data-source="summary" data-field="d_dev" data-row="0">—</b>점, 최고 holdout <b data-draw="t_dho" data-source="summary" data-field="d_holdout" data-row="0">—</b>점. 지금까지 <b data-draw="t_nruns" data-source="summary" data-field="n_runs" data-row="0">—</b>번 실행했다.</p>
+    <p class="hc-lede" data-when="data" hidden>기준선 <b data-draw="t_base" data-source="info" data-field="baseline" data-row="0">—</b> 대비 채택된 최고 dev <b data-draw="t_ddev" data-source="summary" data-field="d_dev" data-row="0">—</b>점, 최고 holdout <b data-draw="t_dho" data-source="summary" data-field="d_holdout" data-row="0">—</b>점. 지금까지 <b data-draw="t_nruns" data-source="summary" data-field="n_runs" data-row="0">—</b>번 실행했다.</p>
     <p class="hc-lede" data-when="empty" hidden>기준선 측정 중이다. 50문항 목록은 아래에서 먼저 볼 수 있고, 점수는 첫 실행 결과가 올라오면 채워진다.</p>
     <p class="hc-muted">WoW 포에버 질문 도우미(와스크)의 깊은 답 파이프라인을 역량 질문 50개(dev 개선용, holdout 채택 판정용)로 재고, 개선마다 점수를 기록한다. 문항 점수는 0~100: 검증 항목 통과율 60, 근거 검증 15, 형식 10, 지연 10, 비용 5. 데이터 갱신 <span data-draw="t_gen" data-source="info" data-field="generated_utc" data-row="0">—</span></p>
   </header>
@@ -85,12 +85,12 @@
 
   <section class="hc-kpis" id="kpis" data-when="data" hidden>
     <div class="hc-card" id="kpi-dev">
-      <div class="hc-kpi-k">최고 dev 평균 (개선 반복용 문항)</div>
+      <div class="hc-kpi-k">채택된 최고 dev 평균 (개선 반복용 문항)</div>
       <div class="hc-kpi-v dash-skeleton" data-draw="k_dev" data-source="summary" data-field="best_dev" data-row="0"></div>
       <div class="hc-kpi-d">기준선 대비 <span data-draw="k_ddev" data-source="summary" data-field="d_dev" data-row="0">—</span> (기준선 <span data-draw="k_bdev" data-source="summary" data-field="base_dev" data-row="0">—</span>)</div>
     </div>
     <div class="hc-card" id="kpi-holdout">
-      <div class="hc-kpi-k">최고 holdout 평균 (채택 판정용 문항)</div>
+      <div class="hc-kpi-k">채택된 최고 holdout 평균 (채택 판정용 문항)</div>
       <div class="hc-kpi-v dash-skeleton" data-draw="k_ho" data-source="summary" data-field="best_holdout" data-row="0"></div>
       <div class="hc-kpi-d">기준선 대비 <span data-draw="k_dho" data-source="summary" data-field="d_holdout" data-row="0">—</span> (기준선 <span data-draw="k_bho" data-source="summary" data-field="base_holdout" data-row="0">—</span>)</div>
     </div>

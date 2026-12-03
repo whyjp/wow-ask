@@ -121,9 +121,9 @@ python -X utf8 tools/wowf_ask/bench/eval_report_html.py [--with-answers] [--base
 1. 내보내기: `python -X utf8 tools/wowf_ask/bench/eval_artifact_export.py` → `data/ask/eval/artifact_export.json`
 2. 업로드: `Artifact` 도구 `action: "publish"`, `url: <아티팩트 url>`, `file_path: <1의 파일 절대 경로>`, `asset: true`. 결과의 `/_blob/<id>`를 적어 둔다(올릴 때마다 새 id가 생긴다).
 3. 갱신 본문: `python -X utf8 tools/wowf_ask/bench/eval_artifact_export.py --patch <id>` → `data/ask/eval/artifact_dataset_patch.json`(`{source:{kind:"file", url:"/_blob/<id>", name, format:"json"}, updated:{at, by}}`). `<id>`는 32자 hex만 줘도 된다(Git Bash는 `/_blob/...`를 경로로 바꿔 버린다).
-4. 버전 읽기: `ArtifactData` `action: "list"`, `collection: "datasets"`. 문서 7개의 `version`을 본다.
+4. 버전 읽기: `ArtifactData` `action: "list"`, `collection: "datasets"`. 문서 7개의 `version`과 지금 `source.url`(6에서 지울 옛 id)을 본다.
 5. 데이터셋 갱신: `ArtifactData` `action: "batch"`, `writes`에 7개 `{op:"update", collection:"datasets", doc_id:<info|questions|checks|runs|groups|scores|check_results>, if_version:<4의 version>, file_path:<3의 파일 절대 경로>}`. `update`는 병합이라 제목·설명은 남고 `source`와 `updated`만 바뀐다(`source.kind`가 같으므로 `set`이 필요 없다).
 6. 옛 파일 지우기: 이전 `/_blob/<옛 id>`를 아무 데이터셋도 가리키지 않으면 `Artifact` `action: "delete"`, `url`, `path: <옛 id>`.
-7. 확인: `ArtifactData` `get` `collection: "data/users/me"`, `doc_id: "check"`과 `doc_id: "runs"`. `check`는 누군가 대시보드를 열어 둔 동안만 생긴다(`passed`/`failed`). `runs`는 문제가 있을 때만 있다.
+7. 확인: `ArtifactData` `get` `collection: "data/users/me"`, `doc_id: "check"`과 `doc_id: "runs"`. `check`는 누군가 대시보드를 열어 둔 동안만 생긴다(`passed`/`failed`, 안 열려 있으면 `Artifact` `action: "open"`으로 연다). `runs`는 문제가 있을 때만 있고, 표시 숫자와 데이터가 어긋난 표시(mark)도 여기에만 나온다. **실제 점수가 처음 들어간 갱신 뒤에는 반드시 `runs`를 읽는다**(빈 상태에서는 그리기 코드가 점수 행을 돌려 보지 못했다).
 
 페이지를 고칠 때만 `files/index.html`, `files/app.js` 문서(`{text}`)를 다시 쓴다. 원본은 `bench/eval_artifact_page/`. 아티팩트 편집기에서 사람이 글을 고쳤을 수 있으니 고치기 전에 `ArtifactData get files/<이름>`으로 현재 판을 읽어 원본과 맞춘 뒤 고친다.

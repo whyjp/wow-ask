@@ -41,11 +41,11 @@ dash.loader('check_results', { description: '내보내기 파일의 check_result
 dash.calc('summary', {
   inputs: ['runs', 'info'],
   title: '요약 수치',
-  description: '비교 가능한 전체·분할 실행 중 최고 dev/holdout 평균과 기준선 대비 변화, 실행 횟수, 채택 수, 누적 비용과 시간',
+  description: '기준선과 채택된 실행 중 최고 dev/holdout 평균과 기준선 대비 변화, 실행 횟수, 채택 수, 누적 비용과 시간',
   fn: (runs, info) => {
     const baseTag = (info[0] || {}).baseline;
     const base = runs.find((r) => r.tag === baseTag) || {};
-    const usable = runs.filter((r) => r.comparable && r.scope !== 'ids' && r.scope !== 'category');
+    const usable = runs.filter((r) => r.decision === '기준선' || r.decision === '채택');
     const best = (k) => {
       const v = usable.map((r) => r[k]).filter((x) => x !== null && x !== undefined);
       return v.length ? Math.max(...v) : null;
@@ -149,7 +149,7 @@ dash.calc('parts_compare', {
 // ---------------------------------------------------------------- 도우미
 window.hc = {
   f1: (v) => (v === null || v === undefined ? '—' : Number(v).toFixed(1)),
-  sign: (v) => (v === null || v === undefined ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v).toFixed(1)),
+  sign: (v) => (v === null || v === undefined ? '—' : (v > 0 ? '+' : '') + Number(v).toFixed(1)),
   tone: (v) => (v === null || v === undefined || Math.abs(v) < 0.05 ? 'hc-flat' : v > 0 ? 'hc-up' : 'hc-down'),
   status: (ids) => {
     const ss = ids.map((id) => dash.data(id).status);
