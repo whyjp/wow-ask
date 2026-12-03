@@ -60,7 +60,9 @@ CHECK_ROUTE = {"tool_call": "rule+judge", "gate": "rule+judge", "category": "rul
 # 저장 상태 중 player_state 호출 없이도 답하는 쪽에 닿는 것: 진행 중 퀘스트는 [진행 중 퀘스트] 블록(meta.quests)으로,
 # 특성은 local_talent(--profile)가 현재 랭크를 함께 준다
 STATE_IN_PROMPT = {"quests"}
-STATE_VIA_TOOL = {"talents": ("local_talent",), "quests_done": ("local_zone_quests", "local_quest", "local_chain")}
+# 상태 범주를 대신 확인하는 도구. quests_done: local_level_route 도 완료 목록(프로필)을 대조한다(채점기 판 2부터).
+STATE_VIA_TOOL = {"talents": ("local_talent",),
+                  "quests_done": ("local_zone_quests", "local_quest", "local_chain", "local_level_route")}
 
 
 def _state_cats() -> set:

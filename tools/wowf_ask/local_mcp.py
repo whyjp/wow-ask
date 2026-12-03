@@ -2356,7 +2356,8 @@ class LocalServer:
         if res.get("error"):
             raise ToolError(res["error"])
         out = {"source": f"{self.db.source()} + zone_levels(openmap, leatrix) + map_pois(leatrix)"
-                         + (" + wago TaxiNodes/TaxiPath" if self._has("taxi_nodes") else ""), **self._faction_info()}
+                         + (" + wago TaxiNodes/TaxiPath" if self._has("taxi_nodes") else "")
+                         + (" + forever-db 이동망(GPL-3.0)" if self._has("travel_links") else ""), **self._faction_info()}
         if self._me is None:
             out["faction_note"] = "진영을 몰라 반대 진영 지역과 퀘스트를 거르지 않았다."
         out.update(res)

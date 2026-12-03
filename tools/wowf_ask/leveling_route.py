@@ -13,7 +13,9 @@
   (내 레벨 + 1 부터 RETURN_HORIZON 레벨 위까지 본다).
 - 후보 지역: 반대 진영 지역(zone_levels.faction)과 지역 레벨대가 [내 레벨 - COMFORT_BELOW, 내 레벨 + COMFORT_ABOVE] 와
   겹치지 않는 지역은 빼고, 레벨대 안(fits)을 먼저, 그다음 지금 할 수 있는 퀘스트 수로 줄 세운다.
-- 이동: map_pois 의 배·비행선·전차(목적 지도 id 가 있는 것)와, 있으면 taxi_nodes/taxi_paths(비행 경로)만 쓴다. 근거가 없으면 travel=unknown.
+- 이동: map_pois 의 배·비행선·전차(목적 지도 id 가 있는 것), taxi_nodes/taxi_paths(비행 경로, 클라이언트 표 + forever-db 비행 시간),
+  travel_links(forever-db 배·비행선 노선과 포털, 양 끝 지역이 확인된 것)만 쓴다. 대륙을 넘는 이동은 travel_links 근거가 있을 때만 낸다.
+  근거가 없으면 travel=unknown.
 """
 from __future__ import annotations
 
@@ -217,62 +219,127 @@ def _transports(con: sqlite3.Connection, faction: str | None) -> list[dict]:
     return out
 
 
-def _taxi(con: sqlite3.Connection, faction: str | None):
-    """(지역별 노드 {area_id: [node]}, 인접 {node: set}) 또는 None(표 없음)."""
+def _links(con: sqlite3.Connection, faction: str | None, a2z: dict) -> list[dict]:
+    """travel_links(배·비행선 노선, 포털) → 지역 단위. 반대 진영 전용은 뺀다."""
+    if not _has(con, "travel_links"):
+        return []
+    out = []
+    for kind, name, fac, fa, ta, fc, tc, sec, wait, src in con.execute(
+            "SELECT kind, name, faction, from_area, to_area, from_continent, to_continent, seconds, wait_period, source "
+            "FROM travel_links"):
+        if faction in ("Alliance", "Horde") and fac in ("Alliance", "Horde") and fac != faction:
+            continue
+        out.append({"kind": kind, "name": name, "faction": fac, "from": a2z.get(fa, fa), "to": a2z.get(ta, ta),
+                    "from_continent": fc, "to_continent": tc, "seconds": sec, "wait_period": wait, "source": src})
+    return out
+
+
+def _taxi(con: sqlite3.Connection, faction: str | None, a2z: dict | None = None):
+    """(지역별 노드 {zone_area_id: [node]}, 인접 {node: {node: seconds|None}}) 또는 None(표 없음).
+    노드의 하위 지역은 a2z 로 지역(zone_levels)으로 올린다."""
     if not (_has(con, "taxi_nodes") and _has(con, "taxi_paths")):
         return None
+    a2z = a2z or {}
     col = {"Alliance": "alliance", "Horde": "horde"}.get(faction or "")
     by_zone: dict[int, list] = {}
     usable = set()
-    for nid, name, aid, a, h in con.execute("SELECT id, name_en, area_id, alliance, horde FROM taxi_nodes"):
+    cols = {r[1] for r in con.execute("PRAGMA table_info(taxi_nodes)")}
+    ko = "name_ko" if "name_ko" in cols else "NULL"
+    for nid, name, nk, aid, a, h in con.execute(f"SELECT id, name_en, {ko}, area_id, alliance, horde FROM taxi_nodes"):
         ok = (a or h) if col is None else (a if col == "alliance" else h)
         if not ok:
             continue
         usable.add(nid)
         if aid:
-            by_zone.setdefault(aid, []).append({"id": nid, "name_en": name})
-    adj: dict[int, set] = {}
-    for f, t in con.execute("SELECT from_node, to_node FROM taxi_paths"):
+            by_zone.setdefault(a2z.get(aid, aid), []).append({"id": nid, "name_en": name, "name_ko": nk})
+    pcols = {r[1] for r in con.execute("PRAGMA table_info(taxi_paths)")}
+    sec = "seconds" if "seconds" in pcols else "NULL"
+    adj: dict[int, dict] = {}
+    for f, t, s in con.execute(f"SELECT from_node, to_node, {sec} FROM taxi_paths"):
         if f in usable and t in usable:
-            adj.setdefault(f, set()).add(t)
-            adj.setdefault(t, set()).add(f)
+            adj.setdefault(f, {})[t] = s
+            adj.setdefault(t, {}).setdefault(f, s)
     return by_zone, adj
 
 
-def _hops(adj: dict, src: list, dst: list) -> int | None:
+def _route(adj: dict, src: list, dst: list) -> tuple[int, int | None] | None:
+    """가장 적은 구간 수의 비행 경로 (구간 수, 비행 시간 합 초|None: 한 구간이라도 시간이 없으면 None)."""
     s, d = {n["id"] for n in src}, {n["id"] for n in dst}
     if not s or not d:
         return None
-    seen, frontier, hops = set(s), set(s), 0
+    prev: dict = {n: None for n in s}
+    frontier, hops = list(s), 0
     while frontier and hops < 12:
-        if frontier & d:
-            return hops
-        nxt = set()
+        hit = next((n for n in frontier if n in d), None)
+        if hit is not None:
+            total, cur = 0, hit
+            while prev[cur] is not None:
+                sec = adj.get(prev[cur], {}).get(cur)
+                total = None if sec is None or total is None else total + sec
+                cur = prev[cur]
+            return hops, total
+        nxt = []
         for n in frontier:
-            nxt |= adj.get(n, set()) - seen
-        seen |= nxt
+            for m in adj.get(n, {}):
+                if m not in prev:
+                    prev[m] = n
+                    nxt.append(m)
         frontier, hops = nxt, hops + 1
     return None
 
 
-def travel(cur: dict, cand: dict, transports: list, taxi) -> dict:
+def _hops(adj: dict, src: list, dst: list) -> int | None:
+    r = _route(adj, src, dst)
+    return r[0] if r else None
+
+
+def _flight(taxi, za: int, zb: int) -> dict | str:
+    by_zone, adj = taxi
+    a, b = by_zone.get(za, []), by_zone.get(zb, [])
+    if not (a and b):
+        return "unknown"
+    r = _route(adj, a, b)
+    out = {"from": [n["name_ko"] or n["name_en"] for n in a[:2]], "to": [n["name_ko"] or n["name_en"] for n in b[:2]],
+           "connected": r is not None}
+    if r is not None:
+        out["legs"] = r[0]
+        if r[1] is not None:
+            out["minutes"] = round(r[1] / 60, 1)
+    return out
+
+
+def travel(cur: dict, cand: dict, transports: list, taxi, links: list | None = None, names: dict | None = None) -> dict:
     t: dict = {}
+    names = names or {}
+    same = None
     if cur.get("continent_id") is not None and cand.get("continent_id") is not None:
-        t["same_continent"] = cur["continent_id"] == cand["continent_id"]
+        same = cur["continent_id"] == cand["continent_id"]
+        t["same_continent"] = same
     boats = [x for x in transports if x["from"] == cur["ui_map_id"] and x["to"] == cand["ui_map_id"]]
     if boats:
         t["direct_transport"] = [{k: x[k] for k in ("kind", "name_en", "faction", "source")} for x in boats[:2]]
+    links = links or []
+    direct = [x for x in links if x["from"] == cur["area_id"] and x["to"] == cand["area_id"]]
+    if direct:
+        t["direct_link"] = [{k: x[k] for k in ("kind", "name", "faction", "seconds") if x.get(k) is not None} for x in direct[:2]]
     if taxi is not None:
-        by_zone, adj = taxi
-        a, b = by_zone.get(cur["area_id"], []), by_zone.get(cand["area_id"], [])
-        if a and b:
-            h = _hops(adj, a, b)
-            t["flight"] = {"from": [n["name_en"] for n in a[:2]], "to": [n["name_en"] for n in b[:2]],
-                           "connected": h is not None, **({"legs": h} if h is not None else {}),
-                           "travel_basis": "heuristic"}       # 노드 지역은 이름 접미사 매칭
-        else:
-            t["flight"] = "unknown"
-    if not boats and not (isinstance(t.get("flight"), dict) and t["flight"]["connected"]):
+        t["flight"] = _flight(taxi, cur["area_id"], cand["area_id"]) if same is not False else "other_continent"
+    via = []
+    if same is False and not direct:     # 대륙을 넘는 이동: 노선·포털 근거가 있을 때만
+        for x in links:
+            if x["from_continent"] == cur["continent_id"] and x["to_continent"] == cand["continent_id"]:
+                v = {"kind": x["kind"], "name": x["name"], "from_zone": names.get(x["from"], x["from"]),
+                     "to_zone": names.get(x["to"], x["to"])}
+                if x.get("seconds"):
+                    v["ride_minutes"] = round(x["seconds"] / 60, 1)
+                if taxi is not None:
+                    v["flight_to_dock"] = _flight(taxi, cur["area_id"], x["from"]) if x["from"] != cur["area_id"] else "here"
+                    v["flight_from_dock"] = _flight(taxi, x["to"], cand["area_id"]) if x["to"] != cand["area_id"] else "here"
+                via.append(v)
+        if via:
+            t["cross_continent"] = via[:2]
+    ok_flight = isinstance(t.get("flight"), dict) and t["flight"]["connected"]
+    if not boats and not direct and not ok_flight and not via:
         t["travel"] = "unknown"           # 데이터로 확인되는 수단이 없다(걸어서 갈 수 있는지도 모른다)
     return t
 
@@ -298,11 +365,13 @@ def plan(con: sqlite3.Connection, *, level: int, zone_area_id: int, faction: str
                               "band": "지역 레벨대(zone_levels) 대비: fits 안, edge_low 상한을 조금 넘음(지역이 낮은 편), "
                                       "edge_high 하한에 조금 못 미침(지역이 높은 편). 동떨어진 지역은 excluded_zones"}}
     transports = _transports(con, faction)
-    taxi = _taxi(con, faction)
+    taxi = _taxi(con, faction, a2z)
+    links = _links(con, faction, a2z)
+    zone_names = {aid: z["name_ko"] or z["name_en"] for aid, z in zones.items()}
     if taxi is None:
-        gaps.append("비행 경로 표(taxi_nodes, taxi_paths)가 이 DB 에 없다. 비행 경로는 모른다(tools/wowf_db/taxi.py 로 추가).")
+        gaps.append("비행 경로 표(taxi_nodes, taxi_paths)가 이 DB 에 없다. 비행 경로는 모른다(build 의 이동망 단계).")
     else:
-        gaps.append("비행 노드의 지역은 노드 이름의 지역 접미사로 맞췄다(휴리스틱). 노드 조건(ConditionID)은 반영하지 않았다.")
+        gaps.append("비행 노드 조건(ConditionID)과 비행 지점 발견 여부는 반영하지 않았다.")
     if cur_id is not None:
         cz = zones[cur_id]
         qs = by_zone.get(cur_id, [])
@@ -344,7 +413,7 @@ def plan(con: sqlite3.Connection, *, level: int, zone_area_id: int, faction: str
         if len({(x["min"], x["max"]) for x in z["level_sources"]}) > 1:
             c["zone_level_sources"] = z["level_sources"]
         if cz is not None:
-            c["travel"] = travel({**cz, "area_id": cur_id}, {**z, "area_id": aid}, transports, taxi)
+            c["travel"] = travel({**cz, "area_id": cur_id}, {**z, "area_id": aid}, transports, taxi, links, zone_names)
         cands.append(c)
     cands.sort(key=lambda c: (c["band"] != "fits", -c["now"], abs(((c["zone_level"]["min"] or 0) + (c["zone_level"]["max"] or 0)) / 2 - level),
                               c["ui_map_id"] or 0))

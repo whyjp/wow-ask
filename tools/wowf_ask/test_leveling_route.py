@@ -1,4 +1,4 @@
-"""leveling_route(동선 근거)와 tools/wowf_db/taxi.py 시험. 합성 소형 DB + 실제 DB(있으면, 읽기 전용) 소수 사례."""
+"""leveling_route(동선 근거)와 tools/wowf_db/travel.py(이동망) 시험. 합성 소형 DB + 실제 DB(있으면, 읽기 전용) 소수 사례."""
 from __future__ import annotations
 
 import json
@@ -13,7 +13,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "wowf_db"))
 import leveling_route as R  # noqa: E402
 import local_mcp as M  # noqa: E402
-import taxi  # noqa: E402
+import travel as taxi  # noqa: E402
 
 ALL = lambda row: True  # noqa: E731
 
@@ -52,7 +52,7 @@ def synth(with_taxi: bool = False) -> sqlite3.Connection:
             (1, "Ahill, Azone", None, 0, 0, 0, 0, 1, "Azone", 1, 101, "name_suffix"),
             (2, "Mid, Elsewhere", None, 0, 0, 0, 0, 1, "Elsewhere", None, None, None),
             (3, "Bport, Bzone", None, 0, 0, 0, 0, 1, "Bzone", 2, 102, "name_suffix")])
-        con.executemany("INSERT INTO taxi_paths VALUES (?,?,?,?)", [(1, 1, 2, 0), (2, 2, 3, 0)])
+        con.executemany("INSERT INTO taxi_paths VALUES (?,?,?,?,?)", [(1, 1, 2, 0, 60), (2, 2, 3, 0, 90)])
     return con
 
 
@@ -135,7 +135,7 @@ class Plan(unittest.TestCase):
         t = R.plan(con, level=15, zone_area_id=1, faction="Alliance", eligible=ALL, done={1, 2})["candidates"][0]["travel"]
         self.assertEqual(t["flight"]["legs"], 2)
         self.assertTrue(t["flight"]["connected"])
-        self.assertEqual(t["flight"]["travel_basis"], "heuristic")
+        self.assertEqual(t["flight"]["minutes"], 2.5)                  # 구간 비행 시간 60 + 90 초(forever-db)
         t_h = R.plan(con, level=15, zone_area_id=1, faction="Horde", eligible=ALL, done={1, 2})["candidates"]
         self.assertTrue(all(c["travel"].get("travel") == "unknown" for c in t_h))   # 호드 탈것 없는 노드는 못 쓴다
 
@@ -165,7 +165,8 @@ class TaxiTransform(unittest.TestCase):
         ko = [{"ID": "4", "Name_lang": "감시의 언덕, 서부 몰락지대"}]
         paths = [{"ID": "6", "FromTaxiNode": "2", "ToTaxiNode": "4", "Cost": "110"},
                  {"ID": "7", "FromTaxiNode": "9", "ToTaxiNode": "4", "Cost": "0"}]
-        nodes, prow, rep = taxi.transform(en, ko, paths, zones)
+        res = taxi.build(en, ko, paths, zones, None)
+        nodes, prow, rep = res["nodes"], res["paths"], res["report"]
         by = {n[0]: n for n in nodes}
         self.assertEqual(set(by), {4, 2, 25})
         self.assertEqual(by[4][9], 40)
@@ -173,11 +174,78 @@ class TaxiTransform(unittest.TestCase):
         self.assertEqual(by[2][9], 12)                 # Elwynn → Elwynn Forest(앞부분 일치)
         self.assertEqual(by[25][9], 17)                # Barrens → The Barrens
         self.assertEqual((by[25][6], by[25][7]), (1, 0))
-        self.assertEqual(prow, [(6, 2, 4, 110)])       # 빠진 노드로 가는 경로는 뺀다
+        self.assertEqual(prow, [(6, 2, 4, 110, None)])  # 빠진 노드로 가는 경로는 뺀다(forever-db 없으면 비행 시간 없음)
+        self.assertEqual(by[4][11], "name_suffix")
         self.assertEqual(rep["nodes_skipped"], 2)
 
     def test_ambiguous_prefix_not_matched(self):
         self.assertIsNone(taxi.match_zone("Eastern", [(1, 1, "Eastern Plaguelands"), (2, 2, "Eastern Kingdoms Zone")]))
+
+
+AGRID = {"0": {"o": 100.0, "c": 10.0, "z": {"0": "1*3,2*2", "1": "0*2,11*3"}},
+         "1": {"o": 100.0, "c": 10.0, "z": {"0": "4*5"}}}
+
+
+class TravelNetwork(unittest.TestCase):
+    """forever-db 지형 칸(agrid)으로 지점의 지역 찾기, 배 노선·포털 → travel_links, 대륙 넘는 동선."""
+
+    def test_zone_at(self):
+        self.assertEqual(taxi.zone_at(AGRID, 0, 95, 95), 1)          # 행 0, 열 0
+        self.assertEqual(taxi.zone_at(AGRID, 0, 95, 65), 2)          # 행 0, 열 3
+        self.assertEqual(taxi.zone_at(AGRID, 0, 85, 95), None)       # 지역 0 = 없음
+        self.assertEqual(taxi.zone_at(AGRID, 0, 85, 65), 11)
+        self.assertIsNone(taxi.zone_at(AGRID, 5, 95, 95))            # 모르는 대륙
+        self.assertIsNone(taxi.zone_at(None, 0, 95, 95))
+
+    def test_build_terrain_links(self):
+        zones = [(1, 101, "Azone"), (2, 102, "Bzone"), (4, 104, "Xzone")]
+        en = [{"ID": "1", "Name_lang": "Port, Nowhere", "ContinentID": "0", "Pos_0": "85", "Pos_1": "65",
+               "MountCreatureID_0": "0", "MountCreatureID_1": "1"},
+              {"ID": "3", "Name_lang": "Far, Xzone", "ContinentID": "1", "Pos_0": "95", "Pos_1": "95",
+               "MountCreatureID_0": "0", "MountCreatureID_1": "1"}]
+        paths = [{"ID": "9", "FromTaxiNode": "1", "ToTaxiNode": "3", "Cost": "5"}]
+        fdb = {"agrid": AGRID, "spf": {
+            "TaxiPaths": {"1": {"from": 1, "to": 3, "seconds": 120}},
+            "Docks": {"1": {"map": 0, "x": 95, "y": 95}, "2": {"map": 1, "x": 95, "y": 95}, "3": {"map": 0, "x": 5, "y": 5}},
+            "Routes": {"7": {"kind": "boat", "faction": "Alliance", "period": 300000,
+                             "stops": {"1": {"arrive": 0, "depart": 10000, "dock": 1}, "2": {"arrive": 70000, "depart": 80000, "dock": 2}}},
+                       "8": {"kind": "zeppelin", "stops": {"1": {"dock": 1}, "2": {"dock": 3}}}},
+            "Portals": {"1": {"from": {"map": 0, "x": 95, "y": 65}, "to": {"map": 1, "x": 95, "y": 95}, "kind": "portal",
+                              "name": "Portal to X", "seconds": 5}}}}
+        res = taxi.build(en, [], paths, zones, fdb, parent={11: 1})
+        by = {n[0]: n for n in res["nodes"]}
+        self.assertEqual((by[1][9], by[1][11]), (1, "terrain"))        # 하위 지역 11 → 지역 1, 이름 접미사보다 지형이 먼저
+        self.assertEqual((by[3][9], by[3][10]), (4, 104))
+        self.assertEqual(res["paths"], [(9, 1, 3, 5, 120)])
+        links = {(x[0], x[3], x[4]): x for x in res["links"]}
+        self.assertEqual(links[("boat", 1, 4)][7], 60)                  # 70000 - 10000 ms = 60 초
+        self.assertEqual(links[("boat", 1, 4)][8], 300)                 # 노선 주기 300 초
+        self.assertIn(("boat", 4, 1), links)                            # 두 정박지: 양방향
+        self.assertEqual(links[("portal", 2, 4)][1], "Portal to X")
+        self.assertEqual(res["report"]["links_cross_continent"], 3)
+        self.assertEqual(len([d for d in res["report"]["links_dropped"] if d.startswith("route 8")]), 2)   # 지역 없는 정박지: 버림
+
+    def test_plan_cross_continent_only_with_evidence(self):
+        con = synth(with_taxi=True)
+        res = R.plan(con, level=15, zone_area_id=1, faction="Alliance", eligible=ALL, done={1, 2})
+        self.assertNotIn("cross_continent", json.dumps(res))
+        con.execute("INSERT INTO zone_levels VALUES (105, 5, 'Yzone', '와이지역', 12, 18, NULL, 'openmap@x')")
+        con.execute("INSERT INTO areas VALUES ('area', 5, '와이지역', 'Yzone', 0, 1)")
+        con.execute("INSERT INTO quests VALUES (50, '퀘50', 'Q50', 15, 10, 0, 0, 5, '[]', '[]', 'base')")
+        res = R.plan(con, level=15, zone_area_id=1, faction="Alliance", eligible=ALL, done={1, 2})
+        y = next(c for c in res["candidates"] if c["name_ko"] == "와이지역")
+        self.assertEqual(y["travel"]["travel"], "unknown")             # 대륙이 다르고 근거 없음 → 모름
+        self.assertNotIn("cross_continent", y["travel"])
+        con.execute("INSERT INTO travel_links(kind, name, faction, from_area, to_area, from_continent, to_continent, seconds, source)"
+                    " VALUES ('boat', 'route 7', 'Alliance', 2, 5, 0, 1, 120, 'foreverdb@t')")
+        res = R.plan(con, level=15, zone_area_id=1, faction="Alliance", eligible=ALL, done={1, 2})
+        y = next(c for c in res["candidates"] if c["name_ko"] == "와이지역")
+        cc = y["travel"]["cross_continent"][0]
+        self.assertEqual((cc["kind"], cc["from_zone"], cc["to_zone"], cc["ride_minutes"]), ("boat", "나지역", "와이지역", 2.0))
+        self.assertEqual(cc["flight_to_dock"]["minutes"], 2.5)        # A → B 비행 2구간 60 + 90 초
+        self.assertNotIn("travel", y["travel"])
+        b = next(c for c in res["candidates"] if c["name_ko"] == "나지역")
+        self.assertEqual((b["travel"]["flight"]["legs"], b["travel"]["flight"]["minutes"]), (2, 2.5))
 
 
 def _real_db() -> Path | None:
