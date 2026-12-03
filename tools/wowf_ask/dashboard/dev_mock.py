@@ -549,7 +549,26 @@ class Mock:
             r["ttfa_ms"] = a["ms"]
         return a
 
+    @staticmethod
+    def synth_flow(r, t_done):
+        """파이프라인 화면 시험용 호출 구간(실서비스는 service._record_call 이 기록). 사전 조회 3건 병렬, 도구 호출 겹침, 빠른 답과 자세한 답 동시 진행."""
+        el = max(3.0, t_done - r["t_recv"])
+        pf = [("prefetch.mcp__wowlocal__local_place", 0.8), ("prefetch.mcp__wowlocal__local_zone_quests", 1.4),
+              ("prefetch.mcp__wowwiki__wiki_search", 0.5)]
+        r["calls"] = [{"id": f"p{i}", "name": n, "tier": "prefetch", "pf": True, "t0": 0.1, "t1": round(0.1 + d, 2), "ok": True}
+                      for i, (n, d) in enumerate(pf)]
+        a, b = el * 0.30, el * 0.45
+        for i, (n, t0, t1, ok) in enumerate((("wowdb.search", a, a + el * 0.18, True), ("wowdb.get_entity", a + el * 0.05, a + el * 0.30, True),
+                                             ("mcp__wowgame__game_call", a + el * 0.08, a + el * 0.22, False),
+                                             ("mcp__wowfstate__player_state", b + el * 0.20, b + el * 0.28, True),
+                                             ("WebSearch", b + el * 0.25, b + el * 0.45, True))):
+            r["calls"].append({"id": f"t{i}", "name": n, "tier": "deep", "t0": round(t0, 2), "t1": round(t1, 2), "ok": ok})
+        fast_end = min(7.6, el * 0.35)
+        r["tier_runs"] = [{"tier": "fast", "ms": int(fast_end * 1000), "ok": True, "t0": 0.05, "t1": round(fast_end, 2), "nlines": 3},
+                          {"tier": "deep", "ms": int(el * 950), "ok": True, "t0": 0.05, "t1": round(el * 0.95, 2), "nlines": 8}]
+
     def finish_multi(self, r, sample, t_done):
+        self.synth_flow(r, t_done)
         deep = next(t for t in sample["tiers"] if t["tier"] == "deep")
         el = t_done - r["t_recv"]
         has_deep = any(a["tier"] == "deep" for a in r["answers"])

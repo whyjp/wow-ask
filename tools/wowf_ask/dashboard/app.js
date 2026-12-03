@@ -952,6 +952,196 @@
     return h('div', { class: `progress ${big ? 'progress-big' : 'progress-small'}` }, ol, meta);
   }
 
+  // ------------------------------------------------------------------ 파이프라인 (n8n 스타일)
+  // 시간축 위에 접수, 사전 조회(병렬), 두 답 단계(빠른 답과 자세한 답이 동시에), 모델이 부른 도구 호출(겹치면 줄을 나눔), 전달을
+  // 노드(막대)와 곡선으로 잇는다. 막대의 위치와 폭은 시간(초)에 비례한다. 호출별 구간(calls)과 답 단계 구간(tier_runs)이 없는 옛 기록은 그리지 않는다.
+  const FLOW_ROW = 30;
+  function callLabel(c) {
+    const raw = str(c.name).replace(/^prefetch\./, '');
+    const m = /^mcp__([a-z]+)__(.+)$/.exec(raw);
+    const kind = m ? m[1] : raw.split('.')[0];
+    const fn = (m ? m[2] : raw.includes('.') ? raw.split('.').slice(1).join('.') : '').replace(/^(local|player)_/, '');
+    const base = TOOL[kind] || kind;
+    return fn ? `${base} · ${fn}` : base;
+  }
+  function packRows(items) {   // 겹치지 않는 호출은 한 줄에, 겹치면 다음 줄로(줄 수 = 최대 동시 호출 수)
+    const rows = [];
+    for (const it of [...items].sort((a, b) => a.t0 - b.t0)) {
+      let row = rows.find((r) => r[r.length - 1].t1 + 0.05 <= it.t0);
+      if (!row) { row = []; rows.push(row); }
+      row.push(it);
+    }
+    return rows;
+  }
+  function concurrency(spans) {   // 최대 동시 호출 수와 겹침을 뺀 실제 소요(합집합) 시간
+    const ev = [];
+    for (const c of spans) ev.push([c.t0, 1], [c.t1, -1]);
+    ev.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    let cur = 0; let max = 0; let union = 0; let last = 0;
+    for (const [t, d] of ev) { if (cur > 0) union += t - last; cur += d; max = Math.max(max, cur); last = t; }
+    return { max, union };
+  }
+  function flowTicks(T) {
+    const step = [0.5, 1, 2, 5, 10, 15, 30, 60, 120].find((s) => T / s <= 8) || 120;
+    const out = [];
+    for (let t = 0; t <= T + 1e-6; t += step) out.push(t);
+    return out;
+  }
+  function pipelineFlow(rec) {
+    const calls = arr(rec.calls).filter((c) => c && num(c.t0) !== null);
+    const runs = arr(rec.tier_runs).filter((r) => r && num(r.t0) !== null && num(r.t1) !== null);
+    const pending = arr(rec.tiers_pending).filter((t) => (t === 'fast' || t === 'deep') && !runs.some((r) => r.tier === t));
+    if (!calls.length && !runs.length) return null;
+    const finished = rec.status === 'done' || rec.status === 'error';
+    const nowOff = num(rec.t_recv) !== null ? Math.max(0, nowSrv() - rec.t_recv) : 0;
+    const endSec = finished && num(rec.ms) !== null ? rec.ms / 1000 : nowOff;
+    const spans = calls.map((c) => ({ ...c, t1: num(c.t1) !== null ? Math.max(c.t0, c.t1) : Math.max(c.t0, endSec), open: num(c.t1) === null && !finished }));
+    const T = Math.max(2, endSec, ...spans.map((c) => c.t1), ...runs.map((r) => r.t1)) * 1.03;
+    const X = (t) => (100 * t) / T;
+
+    // 줄 구성: 접수, 사전 조회(호출마다 한 줄), 답 단계(빠른/자세한), 도구 호출(겹치면 줄을 나눔), 전달
+    const rows = [];
+    const addRow = (label, nodes) => { rows.push({ label, nodes }); return rows.length - 1; };
+    const recvRow = addRow('접수', [{ id: 'recv', t0: 0, t1: Math.min(T * 0.04, 0.3), text: '접수', cls: 'recv', fixedW: true }]);
+    const preCalls = spans.filter((c) => c.pf);
+    const preRows = preCalls.map((c, i) => addRow(i === 0 ? '사전 조회' : '', [{ id: `c:${c.id}`, ...c, text: callLabel(c), cls: `pre${c.ok === false ? ' fail' : ''}` }]));
+    const runNodes = [];
+    for (const tier of ['fast', 'deep']) {
+      for (const r of runs.filter((x) => x.tier === tier)) {
+        runNodes.push({ tier, t0: r.t0, t1: r.t1, open: false, ok: r.ok, text: `${TIER[tier]} ${fmtDur(r.t1 - r.t0)}${r.ok === false ? ' (실패)' : ''}`, cls: `run run-${tier}${r.ok === false ? ' fail' : ''}` });
+      }
+      if (pending.includes(tier)) runNodes.push({ tier, t0: 0, t1: Math.max(0.1, endSec), open: !finished, text: `${TIER[tier]} 작성 중`, cls: `run run-${tier} open` });
+    }
+    const runRowOf = {};
+    for (const n of runNodes) { n.id = `r:${n.tier}`; runRowOf[n.tier] = addRow(runRowOf[n.tier] === undefined ? TIER[n.tier] : '', [n]); }
+    const toolCalls = spans.filter((c) => !c.pf);
+    const toolRows = packRows(toolCalls).map((row, i) => addRow(i === 0 ? '도구 호출' : '', row.map((c) => ({ id: `c:${c.id}`, ...c, text: callLabel(c), cls: `tool${c.ok === false ? ' fail' : ''}${c.open ? ' open' : ''}` }))));
+    const outNodes = [];
+    const ttfa = num(rec.ttfa_ms) !== null ? rec.ttfa_ms / 1000 : null;
+    if (ttfa !== null) outNodes.push({ id: 'out:first', t0: ttfa, t1: ttfa, text: '첫 답 전달', cls: 'out marker', marker: true });
+    if (finished) outNodes.push({ id: 'out:end', t0: endSec, t1: endSec, text: rec.status === 'error' ? '오류로 끝남' : '완료', cls: `out marker${rec.status === 'error' ? ' fail' : ''}`, marker: true });
+    const outRow = addRow('전달', outNodes);
+
+    // 선: 접수 → 사전 조회, 접수 → 답 단계, 사전 조회 끝 → 자세한 답, 자세한 답 → 도구 호출, 답 단계 끝 → 전달
+    const rowOf = new Map();
+    rows.forEach((r, i) => r.nodes.forEach((n) => rowOf.set(n, i)));
+    const cy = (i) => i * FLOW_ROW + FLOW_ROW / 2;
+    const edges = [];
+    const edge = (x1, i1, x2, i2, cls) => edges.push({ x1, y1: cy(i1), x2, y2: cy(i2), cls });
+    const recvEnd = X(rows[recvRow].nodes[0].t1);
+    for (const i of preRows) edge(recvEnd, recvRow, X(rows[i].nodes[0].t0), i, 'pre');
+    for (const n of runNodes) edge(recvEnd, recvRow, X(n.t0), rowOf.get(n), n.tier);
+    const deepRow = runRowOf.deep;
+    if (deepRow !== undefined) {
+      for (const i of preRows) edge(X(rows[i].nodes[0].t1), i, X(rows[i].nodes[0].t1), deepRow, 'pre');
+      const deepStart = X(runNodes.find((n) => n.tier === 'deep').t0);
+      for (const i of toolRows) for (const c of rows[i].nodes) edge(deepStart, deepRow, X(c.t0), i, 'tool');
+    }
+    for (const n of outNodes) {
+      const src = n.id === 'out:first' ? (runRowOf.fast !== undefined ? runRowOf.fast : deepRow) : (deepRow !== undefined ? deepRow : runRowOf.fast);
+      if (src !== undefined) edge(X(rows[src].nodes[0].t1), src, X(n.t0), outRow, n.id === 'out:end' && rec.status === 'error' ? 'fail' : 'out');
+    }
+
+    // 요약 칩
+    const conc = concurrency(spans);
+    const sumDur = spans.reduce((a, c) => a + (c.t1 - c.t0), 0);
+    const preMax = preCalls.reduce((a, c) => Math.max(a, c.t1 - c.t0), 0);
+    const slow = [...spans].sort((a, b) => (b.t1 - b.t0) - (a.t1 - a.t0))[0];
+    const fails = spans.filter((c) => c.ok === false).length;
+    const fastRun = runNodes.find((n) => n.tier === 'fast');
+    const deepRun = runNodes.find((n) => n.tier === 'deep');
+    const overlap = fastRun && deepRun && Math.min(fastRun.t1, deepRun.t1) > Math.max(fastRun.t0, deepRun.t0);
+    const chips = h('div', { class: 'chips flow-stats' },
+      chip(`전체 ${fmtDur(endSec)}`, 'plain'),
+      spans.length ? chip(`호출 ${spans.length}건`, 'plain', `사전 조회 ${preCalls.length}건, 모델이 부른 도구 ${toolCalls.length}건`) : null,
+      preCalls.length > 1 ? chip(`사전 조회 ${preCalls.length}건 병렬 ${fmtDur(preMax)}`, 'plain', '여러 조회를 동시에 보내 가장 오래 걸린 조회 시간만큼 걸렸습니다') : null,
+      conc.max > 1 ? chip(`최대 동시 ${conc.max}건`, 'plain', '같은 시각에 진행 중이던 호출의 최대 수') : null,
+      conc.max > 1 && sumDur - conc.union >= 0.1 ? chip(`병렬로 ${fmtDur(sumDur - conc.union)} 절약`, 'plain', `호출 시간 합 ${fmtDur(sumDur)} 대신 겹쳐서 ${fmtDur(conc.union)}`) : null,
+      overlap ? chip('빠른 답 ∥ 자세한 답 동시 진행', 'plain', '두 답을 동시에 만들어 먼저 끝난 쪽을 먼저 전달합니다') : null,
+      slow && slow.t1 - slow.t0 >= 0.5 ? chip(`가장 느린 호출 ${callLabel(slow)} ${fmtDur(slow.t1 - slow.t0)}`, 'plain') : null,
+      fails ? chip(`실패 ${fails}건`, 'st st-error') : null);
+
+    // 그리기: 줄(왼쪽 이름 + 시간축 칸), 막대는 CSSOM 으로 위치를 준다(CSP 로 인라인 style 속성은 못 씀)
+    const grid = h('div', { class: 'flow-grid', role: 'list' });
+    rows.forEach((r) => {
+      const lane = h('div', { class: 'flow-lane' });
+      for (const n of r.nodes) {
+        const w = n.fixedW || n.marker ? 0 : Math.max(0.7, X(n.t1) - X(n.t0));
+        const text = n.text;
+        const tip = n.marker ? `${text} ${n.t0.toFixed(1)}초` : `${text}${n.t0 !== undefined ? ` · ${n.t0.toFixed(1)}초 시작, ${(n.t1 - n.t0).toFixed(1)}초` : ''}${n.ok === false ? ' · 실패' : ''}${n.open ? ' · 진행 중' : ''}`;
+        const bar = h('span', { class: `fnode fn-${n.cls.replace(/ /g, ' fn-')}${n.marker ? ' fn-marker' : ''}`, role: 'listitem', title: tip, 'data-full': text },
+          n.marker ? h('span', { class: 'fn-dot', 'aria-hidden': 'true' }) : null,
+          h('span', { class: 'fn-text' }, text));
+        const left = X(n.t0);
+        bar.style.left = `${Math.min(99.5, left)}%`;
+        if (!n.marker && !n.fixedW) bar.style.width = `${Math.min(100 - left, w)}%`;
+        if (n.fixedW) bar.style.width = `${Math.max(3, X(n.t1))}%`;
+        lane.appendChild(bar);
+      }
+      grid.appendChild(h('div', { class: 'flow-row', role: 'presentation' }, h('span', { class: 'flow-name' }, r.label), lane));
+    });
+    const H = rows.length * FLOW_ROW;
+    const path = (e) => {
+      const xm = (e.x1 + e.x2) / 2;
+      return `M ${e.x1.toFixed(2)} ${e.y1} C ${xm.toFixed(2)} ${e.y1}, ${xm.toFixed(2)} ${e.y2}, ${e.x2.toFixed(2)} ${e.y2}`;
+    };
+    const edgeSvg = svg('svg', { class: 'flow-edges', viewBox: `0 0 100 ${H}`, preserveAspectRatio: 'none', 'aria-hidden': 'true' },
+      ...edges.map((e) => svg('path', { d: path(e), class: `fedge fedge-${e.cls}`, fill: 'none', 'vector-effect': 'non-scaling-stroke' })));
+    const axis = h('div', { class: 'flow-axis', 'aria-hidden': 'true' }, h('span', { class: 'flow-name' }),
+      h('div', { class: 'flow-ticks' }, flowTicks(T).map((t) => {
+        const tk = h('span', { class: 'flow-tick' }, `${t % 1 ? t.toFixed(1) : t}초`);
+        tk.style.left = `${X(t)}%`;
+        return tk;
+      })));
+    const body = h('div', { class: 'flow-body' }, axis, h('div', { class: 'flow-canvas' }, edgeSvg, grid));
+    const section = h('section', { class: 'block flow', 'aria-label': '답변 파이프라인 타임라인' },
+      h('h3', { class: 'block-title' }, '파이프라인'), chips, body);
+    // 글자 위치는 실제 폭을 잰 뒤에 정한다(붙은 다음 프레임). 창 크기가 바뀌면 다시 정한다.
+    requestAnimationFrame(() => requestAnimationFrame(() => layoutFlow(section)));
+    return section;
+  }
+  // 막대 안에 글자가 들어가면 안에, 아니면 옆 노드와 겹치지 않는 쪽(오른쪽 우선) 빈 곳에 두고, 모자라면 줄임표, 너무 좁으면 숨긴다(툴팁은 그대로).
+  function layoutFlow(section) {
+    if (!section.isConnected) return;
+    for (const lane of section.querySelectorAll('.flow-lane')) {
+      const laneW = lane.clientWidth;
+      if (!laneW) continue;
+      const meas = h('span', { class: 'fnode fn-measure', 'aria-hidden': 'true' });
+      lane.appendChild(meas);
+      const width = (t) => { meas.textContent = t; return meas.getBoundingClientRect().width; };
+      const bars = [...lane.querySelectorAll('.fnode:not(.fn-measure)')].sort((a, b) => a.offsetLeft - b.offsetLeft);
+      bars.forEach((bar, i) => {
+        const t = bar.querySelector('.fn-text');
+        bar.classList.remove('fn-narrow', 'fn-flip', 'fn-notext');
+        t.style.maxWidth = '';
+        const full = bar.dataset.full || '';
+        const textW = width(full);
+        const barW = bar.offsetWidth;
+        const marker = bar.classList.contains('fn-marker');
+        if (!marker && textW + 20 <= barW) return;                 // 안에 다 들어감
+        if (!marker && barW >= 96) return;                         // 안에서 줄임표로 보임
+        const left = bar.offsetLeft;
+        const prev = bars[i - 1];
+        const next = bars[i + 1];
+        const rightRoom = (next ? next.offsetLeft : laneW) - (left + (marker ? 7 : barW)) - 10;
+        const leftRoom = left - (marker ? 7 : 0) - (prev ? prev.offsetLeft + prev.offsetWidth : 0) - 10;
+        let side = 'right';
+        let room = rightRoom;
+        if (rightRoom < textW && leftRoom > rightRoom) { side = 'left'; room = leftRoom; }
+        bar.classList.add('fn-narrow');
+        if (side === 'left') bar.classList.add('fn-flip');
+        if (room < 34) { bar.classList.add('fn-notext'); return; }
+        if (textW > room) t.style.maxWidth = `${Math.floor(room)}px`;
+      });
+      meas.remove();
+    }
+  }
+  let flowResizeTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(flowResizeTimer);
+    flowResizeTimer = setTimeout(() => document.querySelectorAll('.flow').forEach(layoutFlow), 120);
+  });
+
   // 진행 타임라인: 단계마다 시작 시각(+초)과 걸린 시간. 막대(SVG)와 목록을 함께, 색과 글자를 같이 쓴다.
   function progressTimeline(rec) {
     const pr = PROG.get(rec.qid);
@@ -1391,7 +1581,7 @@
         where ? chip(where, 'plain') : null,
         num(rec.t_recv) !== null ? chip(`${fmtHM(rec.t_recv)} 접수`, 'plain') : null)));
 
-    append(card, [progressTimeline(rec), limitsBlock(rec), factsCard(rec, ents), answersTimeline(rec, ents)]);
+    append(card, [pipelineFlow(rec), progressTimeline(rec), limitsBlock(rec), factsCard(rec, ents), answersTimeline(rec, ents)]);
     const headline = str((report && report.headline) || rec.headline);
     if (headline) card.appendChild(h('p', { class: 'headline' }, rich(headline, ents, refCompact)));
     else if (!done) card.appendChild(h('p', { class: 'headline headline-wait' }, '조사가 끝나면 한 줄 요약이 여기에 나옵니다.'));

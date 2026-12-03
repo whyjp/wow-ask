@@ -20,6 +20,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+try:   # 같은 폴더의 모듈(서비스, 시험, 모듈 실행 모두에서 가져올 수 있게)
+    from lines_clean import dedupe_refs
+except ImportError:  # pragma: no cover
+    from .lines_clean import dedupe_refs
+
 try:  # wowlocal 결과 수집기(autolink.py). 없으면 수집하지 않는다
     from autolink import harvest_local as _harvest_local
 except ImportError:  # pragma: no cover
@@ -88,6 +93,11 @@ LOCAL_PROMPT += (" 지역의 퀘스트, 주요 퀘스트, 적정 레벨 퀘스�
                  "쓰고 한국어 이름을 지어내지 않는다.")
 LOCAL_PROMPT += (" 이름을 모르고 내용으로 찾는 질문(예: 특정 장소에 무엇을 가져가는 퀘스트, 특정 효과의 물약)은 local_find_text(낱말들)로 먼저 찾고, "
                  "결과가 없으면 영어 낱말로도 시도한다. 일치한 항목은 local_quest 등으로 확인한 뒤 답한다.")
+LOCAL_PROMPT += (" 퀘스트는 선행 순서가 있다. 어떤 퀘스트를 '지금 받을 수 있다', '지금 하면 된다'고 안내하기 전에 반드시 그 퀘스트의 선행 조건을 확인한다"
+                 "(local_zone_quests 항목의 available, local_quest 의 gate). available=false 이면 받을 수 있다고 하지 말고 blocked_by 의 선행 퀘스트를 먼저 끝내야 한다고 "
+                 "말한다(reason=prereq). 같은 NPC 에게서 받는 연속 퀘스트라도 선행 순서를 지킨다. requires_all 은 전부, requires_any 는 하나만 끝내면 된다. "
+                 "available=null 이면 선행 충족 여부를 모른다고 밝히고 단정하지 않는다. state=in_log 인 퀘스트는 이미 진행 중이라 새로 받는 것처럼 쓰지 않는다. "
+                 "이미 완료한 퀘스트는 다시 권하지 않는다. 퀘스트 목록은 지금 받을 수 있는 것, 진행 중인 것, 선행이 필요한 것을 나눠 쓴다.")
 HAS_LOCAL_CHAIN = f"mcp__{LOCAL_NAME}__local_chain" in LOCAL_TOOLS
 # 큐레이션 체인(docs/14 13절, wiki/ chain 블록): 진행 상태 대조
 CHAIN_PROMPT = (
@@ -933,7 +943,7 @@ def strip_en_gloss(text: str) -> str:
 def clamp_lines(lines: list) -> list[str]:
     out, total = [], 0
     for raw in lines[:MAX_LINES]:
-        s = sanitize(str(raw))[:MAX_LINE_CHARS]
+        s = dedupe_refs(sanitize(str(raw)))[:MAX_LINE_CHARS]     # 같은 참조 토큰 반복 정리(lines_clean.py)
         if not s:
             continue
         b = s.encode("utf-8")
