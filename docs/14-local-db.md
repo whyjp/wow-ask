@@ -560,6 +560,8 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 
 - 평판·명예 계급 요구(2026-12-03 추가): `min_faction_id`, `min_reputation`(0 증오 ~ 7 확고한 동맹, 진영이 있을 때만), `required_pvp_rank`. `[관찰]` 값이 있는 행은 각각 468, 449(예: 12698 도면: 새벽지기의 어깨보호구는 은빛 여명회 매우 우호). 평판 상인이 상점에서만 거는 조건(예: 19030 스톰파이크 전투산양 고삐)은 클라이언트 표에 없다. `local_item`은 `required_reputation{faction_ko, standing_ko}`로 낸다.
 
+- 반복 퀘스트(2026-12-03 추가): `quests.repeatable` = QuestieDB `specialFlags` 비트 1. 델타 계층이 `specialFlags`도 읽게 했다(`delta.USED`). `[관찰]` 791개(기본 608, 포에버 fixes 의 REPEATABLE 정정 183). 일일·주간 비트는 원천에 0개라 구분하지 않는다. `local_quest`는 `repeatable: true`와 그 단서를 낸다.
+
 ### 18.2 아이템 능력치·무기 피해 (wowsims/forever, `tools/wowf_db/wowsims.py`)
 - `build --wowsims`(잠금에 없으면 위 sha 로 고정, `--update`면 HEAD 로 재고정)로 파일 4개만 받는다. 전체 `build`와 `build --wago`도 wago 다음에 캐시로 다시 적용한다. `build --update`는 wowsims 항목을 이어 쓴다.
 - 열: `stats`(JSON, `enum Stat` 이름: `{"Agility": 4}`), `weapon_min_damage`, `weapon_max_damage`, `weapon_dps`, `weapon_speed`(초), `random_suffix`(1 이면 접미사 능력치 빠진 기본 수치), `item_set_name`, `stats_source`(`wowsims@6d9f826:db|leftover`). 빈 품질·템렙·요구 레벨은 coalesce 로만 보탠다(wago 값이 먼저).

@@ -154,6 +154,21 @@ class TestWriteItems(unittest.TestCase):
         self.assertEqual((st["quality_null_before_attrs"], st["quality_null_after_attrs"]), (2, 1))
 
 
+class TestRepeatable(unittest.TestCase):
+    def test_special_flags(self):
+        import build as B
+        fq = {"name": 1, "specialFlags": 3}
+        self.assertEqual(B.repeatable(["q", None, 1], fq), 1)
+        self.assertEqual(B.repeatable(["q", None, 3], fq), 1)          # 다른 비트와 함께
+        self.assertIsNone(B.repeatable(["q", None, 2], fq))
+        self.assertIsNone(B.repeatable(["q", None, None], fq))
+        self.assertIsNone(B.repeatable(["q"], {"name": 1}))             # 필드 순서에 없음
+
+    def test_delta_layer_reads_special_flags(self):
+        import delta as DL
+        self.assertIn("specialFlags", DL.USED["quest"])                # 포에버 fixes 의 REPEATABLE 정정을 반영
+
+
 class TestLinkDungeonLevels(unittest.TestCase):
     def setUp(self):
         self.con = sqlite3.connect(":memory:")

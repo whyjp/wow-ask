@@ -175,7 +175,7 @@ TOOLS = [
     {
         "name": "local_quest",
         "description": "퀘스트 하나(id 또는 name): 레벨, 시작/종료 NPC·오브젝트와 그 좌표(uiMapId, x, y), 목표 문구, "
-                       "보상 아이템, 선행 퀘스트, 다음 퀘스트. 이름이 여러 개 맞으면 candidates 를 함께 준다. "
+                       "보상 아이템, 선행 퀘스트, 다음 퀘스트, 반복 가능 여부(repeatable). 이름이 여러 개 맞으면 candidates 를 함께 준다. "
                        "gate 는 선행 퀘스트를 플레이어 진행과 대조한 결과다: available(true 지금 받을 수 있음, false 불가, null 진행 정보 없음), "
                        "reason(done 이미 완료, in_log 진행 중, prereq 선행 미완료), requires_all(전부 끝내야 하는 선행), "
                        "requires_any(그중 하나만 끝내면 되는 선행), blocked_by(아직 안 끝난 선행과 상태).",
@@ -683,6 +683,9 @@ class LocalServer:
                                        "class_mask", "zone_id", "ui_map_id", "objectives_ko", "objectives_en")
                 if r.get(k) is not None}
         self._mark(body, "quest", qid)
+        if r.get("repeatable"):                  # QuestieDB specialFlags 반복 가능(일일/주간 구분은 원천에 없음)
+            body["repeatable"] = True
+            body["repeatable_note"] = "반복 가능 퀘스트(QuestieDB specialFlags). 일일·주간 여부는 로컬 원천에 없다."
         body["starters"] = [x for k in ("npc", "object", "item") for x in self._refs(k, st.get(k), True)]
         body["enders"] = [x for k in ("npc", "object") for x in self._refs(k, en.get(k), True)]
         if r.get("reward_items"):

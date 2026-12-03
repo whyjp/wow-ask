@@ -494,6 +494,8 @@ def transform(raw: dict, log=print) -> dict:
             "next_quest": _int(at(r, fq["nextQuestInChain"])),
             "source_item_id": _int(at(r, fq["sourceItemId"])),
             "reward_items": json.dumps(sorted(quest_rewards.get(qid, []))),
+            # QuestieDB specialFlags 비트 1 = 반복 가능(포에버 fixes 가 183개를 REPEATABLE 로 정정). 일일/주간 여부는 원천에 없다
+            "repeatable": repeatable(r, fq),
         })
 
     fn = fields["npc"]
@@ -575,6 +577,11 @@ def transform(raw: dict, log=print) -> dict:
             "overrides": delta["overrides"] + l10n_over}
 
 
+def repeatable(r, fq: dict) -> int | None:
+    """QuestieDB specialFlags 비트 1(REPEATABLE) → 1, 아니면 NULL. 필드 순서에 specialFlags 가 없으면 NULL."""
+    return 1 if "specialFlags" in fq and (_int(at(r, fq["specialFlags"])) or 0) & 1 else None
+
+
 def conversion_check(raw: dict, conv: dict) -> dict:
     """conversion.json 이 기록한 출력 sha256 과 받은 데이터 파일이 같은지(좌표는 이미 변환된 결과)."""
     out = {}
@@ -593,7 +600,7 @@ CREATE TABLE quests(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, level IN
   max_level INTEGER, race_mask INTEGER, class_mask INTEGER, zone_id INTEGER, ui_map_id INTEGER,
   starter_kind TEXT, starter_id INTEGER, ender_kind TEXT, ender_id INTEGER, starters TEXT, enders TEXT,
   objectives_ko TEXT, objectives_en TEXT, pre_quest_group TEXT, pre_quest_single TEXT, next_quest INTEGER,
-  source_item_id INTEGER, reward_items TEXT, origin TEXT, layers TEXT);
+  source_item_id INTEGER, reward_items TEXT, origin TEXT, layers TEXT, repeatable INTEGER);
 CREATE TABLE npcs(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, subname_ko TEXT, subname_en TEXT,
   level_min INTEGER, level_max INTEGER, rank INTEGER, zone_id INTEGER, ui_map_id INTEGER, friendly_to TEXT,
   npc_flags INTEGER, quest_starts TEXT, quest_ends TEXT, origin TEXT, layers TEXT);

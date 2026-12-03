@@ -104,6 +104,26 @@ class TestLocalItems(unittest.TestCase):
         self.assertEqual(it["slot_ko"], "양손")                       # 판매가가 없어도 부위 이름은 준다
         self.assertNotIn("sell_price_text", it)
 
+    def test_repeatable_quest(self):
+        con = sqlite3.connect(self.db)
+        try:
+            con.executescript("CREATE TABLE IF NOT EXISTS quests(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, level INTEGER,"
+                              " min_level INTEGER, max_level INTEGER, race_mask INTEGER, class_mask INTEGER, zone_id INTEGER,"
+                              " ui_map_id INTEGER, starters TEXT, enders TEXT, objectives_ko TEXT, objectives_en TEXT,"
+                              " pre_quest_group TEXT, pre_quest_single TEXT, next_quest INTEGER, reward_items TEXT,"
+                              " repeatable INTEGER);"
+                              "CREATE TABLE IF NOT EXISTS locations(kind TEXT, id INTEGER, role TEXT, area_id INTEGER, ui_map_id INTEGER,"
+                              " x REAL, y REAL, zone_name_ko TEXT, status TEXT, origin TEXT);"
+                              "INSERT OR REPLACE INTO quests(id, name_en, level, repeatable) VALUES(8001, 'Again', 10, 1), (8002, 'Once', 10, NULL);")
+            con.commit()
+        finally:
+            con.close()
+        s = LM.LocalServer(self.db)
+        q = json.loads(s.local_quest({"id": 8001}))
+        self.assertTrue(q["repeatable"])
+        self.assertIn("일일·주간", q["repeatable_note"])
+        self.assertNotIn("repeatable", json.loads(s.local_quest({"id": 8002})))
+
     def test_required_reputation(self):
         it = self.item(19030)
         self.assertEqual(it["required_reputation"], {"faction_id": 730, "faction_ko": "스톰파이크 경비대",
