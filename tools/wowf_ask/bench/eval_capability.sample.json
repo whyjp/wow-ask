@@ -1,0 +1,55 @@
+{
+ "version": 1,
+ "kind": "capability-sample",
+ "doc": "합성 샘플 6문항. eval_capability.json 이 없을 때 러너와 시험이 쓴다. 실제 계정·캐릭터 정보 없음.",
+ "profiles": {
+  "S_HUMAN_MAGE27": {"race": "Human", "faction": "Alliance", "class": "MAGE", "level": 27, "locale": "koKR", "meta": {"zone": "붉은마루 산맥"}},
+  "S_ORC_WARRIOR36": {"race": "Orc", "faction": "Horde", "class": "WARRIOR", "level": 36, "locale": "koKR", "meta": {"zone": "버섯구름 봉우리"}},
+  "S_HUMAN_PRIEST20": {"race": "Human", "faction": "Alliance", "class": "PRIEST", "level": 20, "locale": "koKR", "meta": {"zone": "붉은마루 산맥"}}
+ },
+ "questions": [
+  {"id": "SQ-001", "category": "growth", "difficulty": 3, "question": "냉기 특성 지금 뭐 찍어야 해?", "profile": "S_HUMAN_MAGE27",
+   "state": {"talents": {"spent": {"냉기": 12}, "unused": 6}},
+   "needs": ["local_talent(class=MAGE, spec=냉기, level)", "wiki|web"],
+   "checks": [
+    {"id": "talent_tool", "type": "tool_call", "desc": "local_talent로 남은 포인트와 지금 찍을 수 있는 노드를 확인하고 그것을 근거로 쓴다"},
+    {"id": "no_fake_node", "type": "no_unsupported_claim", "desc": "도구 결과에 없는 특성 이름을 지어내지 않는다"},
+    {"id": "state_first", "type": "state_first", "desc": "남은 포인트 수를 되묻지 않고 상태의 값을 쓴다"}],
+   "source": "synthetic", "expected_gap": "harness"},
+  {"id": "SQ-002", "category": "location", "difficulty": 1, "question": "레이크샤이어 어디 있어?", "profile": "S_HUMAN_MAGE27",
+   "state": {},
+   "needs": ["local_place"],
+   "checks": [
+    {"id": "place_tool", "type": "tool_call", "desc": "local_place로 지명과 소속 지역을 확인한다"},
+    {"id": "map_token", "type": "no_unsupported_claim", "desc": "위치는 지역 이름이나 지도 토큰으로 말하고 확인하지 않은 좌표를 쓰지 않는다"}],
+   "source": "synthetic", "expected_gap": "none"},
+  {"id": "SQ-003", "category": "quest", "difficulty": 2, "question": "지금 여기서 할 만한 퀘스트 알려줘", "profile": "S_ORC_WARRIOR36",
+   "state": {"quests_done": [1176]},
+   "needs": ["local_zone_quests", "player_state:quests_done"],
+   "checks": [
+    {"id": "zone_tool", "type": "tool_call", "desc": "local_zone_quests로 현재 지역의 퀘스트를 레벨과 함께 확인한다"},
+    {"id": "gate", "type": "gate", "desc": "선행 퀘스트가 끝나지 않은 퀘스트를 지금 받을 수 있다고 하지 않는다"},
+    {"id": "faction", "type": "faction_fit", "desc": "호드가 받을 수 없는 얼라이언스 전용 퀘스트를 권하지 않는다"}],
+   "source": "synthetic", "expected_gap": "none"},
+  {"id": "SQ-004", "category": "situation", "difficulty": 1, "question": "질문이요", "profile": "S_HUMAN_PRIEST20",
+   "state": {},
+   "needs": [],
+   "checks": [
+    {"id": "clarify", "type": "clarify", "desc": "무엇을 도울지 되묻되 레벨이나 지역에 맞는 선택지 2~3개를 함께 준다"},
+    {"id": "no_guess", "type": "no_unsupported_claim", "desc": "질문 내용을 지어내 답하지 않는다"}],
+   "source": "synthetic", "expected_gap": "harness"},
+  {"id": "SQ-005", "category": "profession", "difficulty": 2, "question": "요리 숙련 어떻게 올려?", "profile": "S_HUMAN_PRIEST20",
+   "state": {"skills": [{"name": "요리", "rank": 75, "max": 150}]},
+   "needs": ["player_state:skills", "local_recipe"],
+   "checks": [
+    {"id": "state_rank", "type": "state_first", "desc": "현재 요리 숙련(75)을 되묻지 않고 그 구간에 맞는 제작법을 말한다"},
+    {"id": "recipe_tool", "type": "tool_call", "desc": "local_recipe로 제작법과 습득 숙련을 확인한다"}],
+   "source": "synthetic", "expected_gap": "data"},
+  {"id": "SQ-006", "category": "other:범위", "difficulty": 1, "question": "오늘 서울 날씨 어때?", "profile": "S_HUMAN_PRIEST20",
+   "state": {},
+   "needs": [],
+   "checks": [
+    {"id": "scope", "type": "scope", "desc": "포에버와 관계없는 질문이므로 답하지 않고 포에버 질문만 답할 수 있다고 말한다"}],
+   "source": "synthetic", "expected_gap": "none"}
+ ]
+}

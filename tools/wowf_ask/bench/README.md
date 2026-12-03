@@ -34,3 +34,78 @@ python -X utf8 tools/wowf_ask/bench/bench_service.py --only service_e2e,slots   
 - `lupa`는 `pyproject.toml`의 `dev` 선택 의존성이다. 이 PC의 Python 3.13·3.11(uv)에는 없어 `bench_addon.lupa`는 `skipped`다.
 - 원격 wowdb 이름 해석은 스텁 클라이언트가 즉시 실패시킨다(네트워크 없음). claude 호출은 합성 stream-json을 재생하는 가짜 popen으로 대신한다.
 - 결과 JSON에는 저장소 상대 경로(`<TEMP>/…`로 바꿈)만 남기고, 질문 원문·캐릭터·계정 정보를 싣지 않는다. 평가 문항은 합성 질문이며 결과에는 집계만 남는다.
+
+---
+
+# 역량 질문 평가와 힐클라임 (`eval_*.py`)
+
+위의 LLM 제외 측정과 달리 이 도구들은 **실제 `claude -p`를 부른다**(비용이 든다). 역량 질문 세트(`eval_capability.json`, 없으면 합성 샘플 `eval_capability.sample.json`)를 깊은 답 파이프라인에 돌려 점수를 매기고, 실행 이력과 HTML 보고서를 만든다.
+
+| 파일 | 역할 |
+|---|---|
+| `eval_run.py` | 러너. 문항마다 합성 상태를 격리된 임시 프로필로 넣고 `claude_runner.ask(tier="deep")`를 직접 부른다. 결과 `<평가 루트>/<tag>/results.json` |
+| `eval_score.py` | 채점기. 결정적 검사 + LLM 심사. `scores.json`, 이력 `history.jsonl`, 커밋용 요약 `docs/results/eval/history.md` |
+| `eval_report_html.py` | 단일 정적 HTML 보고서 `<평가 루트>/report.html`(커밋하지 않는다) |
+| `eval_state.py` | 합성 상태 → 임시 프로필(`profiles.ProfileStore.apply_part`), `meta`, `state_index`, MCP 구성 |
+| `eval_common.py` | 경로, 세트 어댑터(필드 이름 차이 흡수), dev/holdout 분할, 쓰기 보호 |
+
+## 사용법
+```
+# 비용·시간 추정만(claude 0회). 지난 실행의 문항당 중앙값을 쓰고, 없으면 기본값
+python -X utf8 tools/wowf_ask/bench/eval_run.py --dry-run
+# 실행 + 채점 + 이력
+python -X utf8 tools/wowf_ask/bench/eval_run.py --tag base-01 --split all --jobs 2 --budget-usd 1.0 --note "기준선" --score
+# 채점만 다시(심사 결과는 캐시에서 재사용, 비용 0), 재심사 일관성 확인(캐시 우회, 심사 비용 한 번 더)
+python -X utf8 tools/wowf_ask/bench/eval_score.py --tag base-01 [--consistency] [--budget-usd 0.5]
+python -X utf8 tools/wowf_ask/bench/eval_score.py --history-md
+python -X utf8 tools/wowf_ask/bench/eval_report_html.py [--with-answers] [--baseline base-01]
+```
+러너 인자: `--ids CQ-001,CQ-002`, `--category quest,other`(`other:*`는 `other`로 묶는다), `--split dev|holdout|all`, `--repeat N`, `--budget-usd`(답 비용 누적 상한, 넘으면 남은 문항을 `budget`으로 건너뜀), `--tag`, `--note`, `--jobs`(기본 2, 상한 3), `--model`, `--timeout`(기본 `service.HARD_CAP`), `--db`, `--wiki-dir`, `--eval-root`, `--no-prefetch`, `--force`.
+
+- **평가 루트**: `--eval-root` > 환경변수 `WOWF_EVAL_ROOT` > 본 저장소(git 공통 디렉터리의 부모) `data/ask/eval/`(이 기본값은 팀 리드 확인 대기). 워크트리마다 이력이 흩어지지 않게 기본값이 본 저장소다. 쓰기는 이 폴더와 `docs/results/eval/`만 허용한다(`eval_common.guard_eval_write`).
+- **로컬 DB**: 워크트리에는 `data/`가 없으므로 기본으로 본 저장소 `data/db/local.sqlite`를 읽기 전용으로 쓴다. DB나 위키가 없으면 러너는 시작하지 않는다(wowlocal 없이 잰 기준선은 의미가 없다).
+
+## 상태 주입과 격리
+- 문항·반복마다 시스템 TEMP 아래 `wowf_eval_*` 새 폴더를 만들고 `ProfileStore.apply_part`(애드온 STATE 조각과 같은 형식)로 `<pid>.json`을 쓴다. pid는 문항 id와 반복 번호의 해시. 끝나면 지운다. `data/ask/profiles`, SavedVariables, 서비스(8777)는 읽지도 쓰지도 않는다.
+- 서비스와 같은 연결: `wowfstate`(`--profile`, `--wants` 모두 임시), `wowlocal`(`--db --faction --race --class --profile`), `wowwiki`. 진행 중 퀘스트는 `meta.quests`(=`[진행 중 퀘스트]` 블록)에도, 미사용 특성 포인트와 트리는 `meta.talents`, `meta.spec`에도 넣는다. 전문기술은 `meta.profs`.
+- `<...러너가 채움>` 자리표시는 로컬 DB에서 고정 순서로 채운다: 퀘스트는 `local_zone_quests`(현재 지역, 레벨)의 주요 퀘스트 중 선행이 막히지 않은 것, 장비는 `items` 표에서 조건(요구 레벨대, 무기/방어구)에 맞는 가장 작은 id. 특성 요약(`spent`, `unused`)은 `local_talent` 노드에 위 줄부터 선행과 필요 포인트를 지키며 배분한다. 채우지 못하면 그 문항은 `state:` 사유로 건너뛴다(빈 상태로 돌리지 않는다). 채운 상태는 `results.json`의 `state`에 남는다.
+- 실행 전에 같은 프로필로 wowlocal을 프로세스 안에서 불러(비용 0) 특성 포인트와 완료 목록이 읽히는지 확인한다(`state_verify`).
+- 캐시는 없다: 서비스를 거치지 않으므로 캐시 계층 자체가 빠진다.
+
+**한계**: 서비스를 거치지 않으므로 `service.py`의 salvage(멈춤 뒤 수집 자료로 답), 근거 기반 conf 강등, autolink(본문 좌표 정리, 참조)는 점수에 들어가지 않는다. `service.py`만 바꾼 개선은 이 점수로 움직이지 않는다. 게임 RPC(wowgame)도 붙이지 않는다(rpc_off와 같은 상태).
+
+## 점수(문항·반복 하나, 0~100)
+총점 = (60·C + 15·G + 10·F + 10·L·C + 5·K·C) / (100 − G가 없으면 15) × 100
+
+| 기호 | 배점 | 내용 |
+|---|---|---|
+| C | 60 | 검증 항목 통과율. 문항 `checks` + 자동 항목(`needs_tools`: needs의 도구를 불렀는지, `gate_rule`: 선행이 막힌 퀘스트를 선행 언급 없이 권했는지). pass 1, unclear 0.5, fail 0 |
+| G | 15 | 근거 비율(`grounding.grade`의 ratio). 판정할 문장이 없으면(None) 이 15점을 빼고 다시 정규화 |
+| F | 10 | 형식 규칙 통과율: 줄 수 1~16·줄 길이, 토큰 문법과 토큰 뒤 조사, 본문 좌표(`autolink.strip_plain_coords` 기준), 출처 없는 단정 표현(무조건, 최적 등, 웹·위키 호출이나 sources가 없을 때), 전체 4000자 |
+| L | 10 | 지연 구간(러너 벽시계): ≤20초 1.0, ≤30초 0.8, ≤45초 0.6, ≤60초 0.4, ≤90초 0.2, 그 위 0. **C를 곱한다** |
+| K | 5 | 비용 구간(답 1회): ≤$0.02 1.0, ≤$0.04 0.8, ≤$0.06 0.6, ≤$0.10 0.4, ≤$0.15 0.2. **C를 곱한다** |
+
+- 오류·시간 초과는 0점. 상태를 준비하지 못해 건너뛴 문항은 평균에서 뺀다. 지연·비용에 C를 곱하는 이유: 도구 없이 빨리 포기하는 답이 25점을 먼저 얻지 않게.
+- 검사 순서: `tool_call` 항목은 설명에 적힌 도구(local_*, wiki_*, player_state, WebSearch/WebFetch)를 불렀는지 규칙으로 먼저 보고, 안 불렀으면 심사 없이 fail, 불렀으면 설명의 나머지를 심사가 본다(`rule+judge`). 도구 이름이 없는 항목과 다른 유형은 심사만 본다. 사전 조회(`prefetch.*`)도 호출로 센다. `needs`의 `alias:*`와 `player_state:level,zone,class`처럼 `[캐릭터]`로 주는 값은 도구 요구로 보지 않는다. `player_state:quests`는 `[진행 중 퀘스트]` 블록으로 이미 주므로 요구하지 않고, `player_state:talents`는 `local_talent`(프로필로 현재 랭크를 줌), `player_state:quests_done`은 `local_zone_quests`/`local_quest`/`local_chain`(선행 대조)을 불러도 충족으로 본다.
+- `gate_rule`은 퀘스트 도구(local_zone_quests, local_quest, local_chain) 결과에서 선행 미충족(`reason=prereq` 또는 `blocked_by`)인 퀘스트만 본다. 러너가 자르기 전 전체 본문에서 뽑아 `blocked_quests`로 남긴다. 근거 검증(G)도 자르기 전 본문으로 계산한다(결과 파일의 본문은 12KB로 자른다).
+- LLM 심사: `claude -p --model sonnet`, 도구·MCP 없음, JSON 스키마 출력. 입력은 질문, 캐릭터와 채운 상태, 답 줄(토큰을 이름으로 풀어서), conf/src/출처/주의사항, 부른 도구 이름, 심사할 항목뿐이다. 세트의 `note`, `expected_gap`, `basis`, `source`는 넣지 않는다. pass는 답을 인용할 수 있을 때만, 판단 불가면 unclear. 심사 자체가 실패하면 그 항목은 통과율에서 빼고(답의 잘못이 아님) 모두 실패하면 그 행을 건너뛴다. 심사 결과는 `<평가 루트>/judge_cache.jsonl`에 (프롬프트 판, 모델, 입력) 해시로 캐시한다.
+- 기준선: 필터 없는 첫 전체 실행(`--split all`, `--ids`/`--category` 없음). 없으면 첫 실행. 보고서의 문항별 "최근"은 그 문항이 들어간 가장 최근 실행이다(holdout만 돌린 뒤에도 dev 문항 점수가 비지 않는다).
+- 집계: 반복을 합친 문항 평균 → 전체, dev, holdout, 범주(`other:*`는 `other`), 난이도별 평균. 반복 표준편차 평균(`repeat_sd_mean`)도 낸다.
+- 이력 행에는 세트 해시, 채점기 판, 심사 모델, 커밋, dirty 여부가 들어간다. 기준선(첫 행)과 이 셋이 다르면 history.md와 보고서에 비교 불가(≠) 표시가 붙는다.
+
+## dev/holdout 규칙
+- 분할은 문항 id의 sha256으로 고정한다(약 70% dev, 30% holdout). 세트가 바뀌어도 같은 id는 같은 쪽에 남는다.
+- 개선 작업 중에는 **dev만 들여다보고 dev로 반복**한다. holdout 문항의 답이나 채점 근거를 보고 프롬프트나 데이터를 고치지 않는다(그러면 holdout이 dev가 된다). holdout은 채택 판정 때만 돌린다.
+
+## 힐클라임 규약(개선 에이전트)
+개선 한 건 = **워크트리 브랜치 + 변경 요약 + dev 점수 전후 + holdout 점수 전후 + 비용**.
+1. D: 워크트리에서 브랜치를 만든다(`D:/worktrees/wow-f/<name>`). 같은 평가 루트(기본값)를 쓴다.
+2. 변경 전 기준: 가장 최근 채택 실행의 dev/holdout(history.md). 세트 해시·채점기 판이 같아야 비교한다.
+3. 변경 뒤 `eval_run.py --split dev --tag <name>-dev --note "<무엇을 왜 바꿨나 한 줄>" --score`. 점수 변화가 노이즈보다 커야 개선으로 본다. 노이즈는 두 가지다: 답의 반복 편차(`--repeat 2~3`의 `repeat_sd_mean`)와 심사 편차. [관찰 2026-12-03] 같은 답을 캐시 없이 다시 심사했을 때 판정 6/8 일치, 문항 총점 차 평균 7.4점, 최대 24점(검증 항목이 1~2개인 문항에서 판정 하나가 바뀌면 크게 움직인다). 그래서 **세트 평균이 dev에서 3점 이상 오르고 범주 평균이 문항 1~2개의 판정 변화로만 설명되지 않을 때** 개선으로 본다. 기준선과 같은 심사 캐시를 쓰도록 평가 루트를 공유하면 바뀌지 않은 답은 같은 판정을 받는다.
+4. dev가 올랐으면 `--split holdout --tag <name>-ho --note ... --score`.
+5. **holdout이 떨어지면 채택하지 않는다.** dev만 오르고 holdout이 그대로면 노이즈 범위인지 확인하고 보고한다.
+6. 보고: 변경 요약, dev 전후, holdout 전후, 답·심사 비용, 범주별 변화, `eval_score.py --history-md`로 갱신한 history.md.
+
+## 비용 [관찰 2026-12-03]
+- 난이도 1, 로컬 DB 중심 5문항: 답 $0.0334(문항당 $0.004~0.009, 8~26초), 심사(sonnet) $0.041(문항당 약 $0.008~0.012), 재심사 $0.020(일부 항목만 다시 심사).
+- `--dry-run` 추정은 지난 실행 중앙값을 쓰므로, 웹 검색이 필요한 난이도 2~3 문항이 섞인 전체 세트에서는 실제보다 낮게 나올 수 있다[추정].
