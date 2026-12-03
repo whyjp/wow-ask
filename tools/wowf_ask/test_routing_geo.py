@@ -181,6 +181,10 @@ class Tools(unittest.TestCase):
         self.assertEqual([l.get("spell_id") for l in d["legs"] if l["mode"] == "teleport"], [3565])
         err, d = self.call("local_route", dict(args, to={"ui_map_id": 201, "x": 12, "y": 10}), klass="DRUID", faction="Horde")
         self.assertEqual(d["unknown"], "no_cross_continent_link")                     # 직업 근거 없는 달의 숲은 지어내지 않음
+        self.assertTrue(any("직업·진영·종족으로 걸렀다" in a for a in d["assumptions"]))
+        err, d = self.call("local_route", args, faction="Alliance")                      # 직업 모름: 문구가 사실대로
+        self.assertTrue(any("직업은 거르지 않았다" in a for a in d["assumptions"]))
+        self.assertFalse(any("직업·진영·종족으로 걸렀다" in a for a in d["assumptions"]))
 
     def test_bad_arguments_are_tool_errors(self):
         cases = [

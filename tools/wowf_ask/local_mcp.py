@@ -2742,7 +2742,10 @@ class LocalServer:
                 tele.append({"spell_id": t["spell_id"], "to_continent": t["to_continent"], "to_x": t["to_x"], "to_y": t["to_y"],
                              "cast_ms": t["cast_ms"], "name": t["name_ko"] or t["name_en"] or f"주문 {t['spell_id']}"})
             if spells is None:
-                assumptions.append("알고 있는 순간이동 주문을 몰라 직업·진영·종족으로 걸렀다(직업을 확인할 수 없는 주문은 뺐다)")
+                if self._class_bit is None:
+                    assumptions.append("알고 있는 순간이동 주문을 몰라 진영·종족으로만 걸렀다(직업을 몰라 직업은 거르지 않았다)")
+                else:
+                    assumptions.append("알고 있는 순간이동 주문을 몰라 직업·진영·종족으로 걸렀다(직업을 확인할 수 없는 주문은 뺐다)")
         graph = G.build_graph(con, self._me, modes, known)
         assumptions.append("비행 지점: 프로필의 아는 지점만" if known is not None else "비행 지점: 모두 발견했다고 가정")
         if "boat" in modes:
