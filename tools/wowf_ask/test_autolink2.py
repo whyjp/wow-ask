@@ -212,6 +212,16 @@ class LocalSkillGearTest(unittest.TestCase):
         e.svc._local_class_ok = False
         self.assertNotIn("--class", e.svc.local_mcp_for({"class": "MAGE"})["args"])
 
+    def test_local_mcp_level_arg(self):
+        e = self.svc()
+        e.svc.local_mcp = {"command": sys.executable, "args": ["local_mcp.py", "--db", "x"]}
+        e.svc._local_level_ok = True
+        self.assertEqual(e.svc.local_mcp_for({"level": 27})["args"][-2:], ["--level", "27"])
+        self.assertNotIn("--level", e.svc.local_mcp_for({"level": 0})["args"])        # 범위 밖은 붙이지 않는다
+        self.assertNotIn("--level", e.svc.local_mcp_for({"level": "27"})["args"])
+        e.svc._local_level_ok = False
+        self.assertNotIn("--level", e.svc.local_mcp_for({"level": 27})["args"])
+
 
 @unittest.skipUnless(REAL_DB.is_file(), "data/db/local.sqlite 없음")
 class RealDbSkillTest(unittest.TestCase):

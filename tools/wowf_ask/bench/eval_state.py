@@ -297,6 +297,8 @@ def build(item: dict, *, rep: int = 0, db: Path, wiki_dir: Path | None, res: Res
                                                          "--wants", str(tmp / f"{pid}.wants.json")]}
     largs = [str(ASK / "local_mcp.py"), "--db", str(db), "--faction", ctx["faction"], "--race", ctx["race"],
              "--class", ctx["class"]]
+    if isinstance(ctx.get("level"), int) and 1 <= ctx["level"] <= 100:
+        largs += ["--level", str(ctx["level"])]       # 서버가 플레이어 레벨을 알아야 랭크·지역 퀘스트 요약이 켜진다
     if cats:
         largs += ["--profile", str(prof_path)]
     local_mcp = {"command": sys.executable, "args": largs}

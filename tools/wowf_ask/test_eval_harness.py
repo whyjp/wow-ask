@@ -154,6 +154,8 @@ class StateTest(unittest.TestCase):
             self.assertIn("--profile", b.state_mcp["args"])
             self.assertIn(str(Path(b.tmpdir)), b.state_mcp["args"][b.state_mcp["args"].index("--wants") + 1])
             self.assertIn("--profile", b.local_mcp["args"])
+            la = b.local_mcp["args"]
+            self.assertEqual(la[la.index("--level") + 1], str(b.q["level"]))        # 서버가 플레이어 레벨을 안다
             self.assertNotEqual(b.pid, S.pid_for(it["id"], 0))
         finally:
             b.cleanup()

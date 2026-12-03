@@ -214,9 +214,9 @@ TOOLS += [
                     "지속시간, 사거리, 비용), 효과, 배우는 직업·레벨. 직업 기술의 랭크 목록과 습득 레벨은 local_ability." + _WAGO_NOTE,
      "inputSchema": {"type": "object", "properties": dict(_W_ID_NAME), "additionalProperties": False}},
     {"name": "local_ability",
-     "description": "직업 기술의 랭크 표(name: 랭크별 주문 ID, 습득 레벨, 수치 stats(재사용 대기시간, 지속시간, 시전 시간, "
-                    "사거리, 비용)와 풀린 설명 desc) 또는 직업의 레벨대별 기술 목록(class + level_min/level_max). "
-                    "교관 훈련 비용(train_cost 코퍼, train_cost_text, train_level, 합계 train_cost_total)과 퀘스트로 배우는 "
+     "description": "직업 기술의 랭크 표(name: 랭크별 주문 ID, 습득 레벨, 수치 stats, 풀린 설명 desc, 플레이어 레벨을 알면 "
+                    "지금 쓸 최고 랭크와 다음 랭크 습득 레벨 rank_hint) 또는 직업의 레벨대별 기술 목록(class + level_min/level_max). "
+                    "교관 훈련 비용(train_cost 코퍼, train_level, 합계 train_cost_total)과 퀘스트로 배우는 "
                     "경우(learned_by_quest)도 준다(What's Training, MIT). 직업/종족 필터가 있으면 다른 직업·종족 기술은 뺀다." + _WAGO_NOTE,
      "inputSchema": {"type": "object", "properties": {
          "name": _ID_OR_NAME["name"],
@@ -1058,23 +1058,56 @@ class LocalServer:
 
     RANK_DESC_MAX = 12          # 랭크가 이보다 많으면(부분 일치 목록) 설명은 빼고 수치만
 
-    def _ranks_near_level(self, ranks: list) -> set | None:
-        """서버가 플레이어 레벨을 알면 (name_ko, class_mask) 계열마다 지금 쓸 수 있는 최고 랭크와 바로 다음 랭크, 습득 레벨을 모르는
-        행의 spell_id 집합. 모르면 None(전부 상세)."""
+    def _current_next(self, ranks: list):
+        """(name_ko, class_mask) 계열마다 (계열 행들, 지금 쓸 수 있는 최고 랭크 또는 None, 바로 다음 랭크 또는 None). 레벨을 모르면 None."""
         lv = self.server_level
         if lv is None:
             return None
         groups: dict = {}
         for a in ranks:
             groups.setdefault((a.get("name_ko"), a.get("class_mask")), []).append(a)
-        keep: set = set()
+        out = []
         for g in groups.values():
             lvl = [a for a in g if (a.get("learn_level") or 0) > 0]
             have = [a for a in lvl if a["learn_level"] <= lv]
             nxt = [a for a in lvl if a["learn_level"] > lv]
-            keep |= {a["spell_id"] for a in have[-1:] + nxt[:1]}
+            out.append((g, have[-1] if have else None, nxt[0] if nxt else None))
+        return out
+
+    def _ranks_near_level(self, ranks: list) -> set | None:
+        """서버가 플레이어 레벨을 알면 계열마다 지금 쓸 수 있는 최고 랭크와 바로 다음 랭크, 습득 레벨을 모르는 행의 spell_id 집합.
+        모르면 None(전부 상세)."""
+        cn = self._current_next(ranks)
+        if cn is None:
+            return None
+        keep: set = set()
+        for g, cur, nxt in cn:
+            keep |= {a["spell_id"] for a in (cur, nxt) if a}
             keep |= {a["spell_id"] for a in g if (a.get("learn_level") or 0) <= 0}
         return keep
+
+    RANK_HINT_MAX = 6          # 계열이 이보다 많은 부분 일치 목록에는 요약값을 싣지 않는다
+
+    def _rank_hint(self, ranks: list) -> list | None:
+        """레벨을 알 때 계열마다 답에 바로 쓸 값: 지금 쓸 수 있는 최고 랭크(current_rank, 습득 레벨)와 다음 랭크의 습득 레벨."""
+        cn = self._current_next(ranks)
+        if not cn or len(cn) > self.RANK_HINT_MAX:
+            return None
+        out = []
+        for g, cur, nxt in cn:
+            if not g[0].get("class_mask"):
+                continue                      # 직업이 없는 계열(펫 기술 등)은 플레이어 레벨로 현재 랭크를 말할 수 없다
+            h = {"name_ko": g[0].get("name_ko")}
+            for pre, a in (("current", cur), ("next", nxt)):
+                if not a:
+                    continue
+                if a.get("rank_ko"):          # 랭크 이름이 없으면 키를 생략(null 을 싣지 않는다)
+                    h[pre + "_rank"] = a["rank_ko"]
+                h[pre + "_rank_spell_id"] = a["spell_id"]
+                h[pre + "_learn_level" if pre == "current" else "next_rank_learn_level"] = a["learn_level"]
+            if len(h) > 1:
+                out.append(h)
+        return out or None
 
     def _add_rank_stats(self, ranks: list, n_all: int | None = None) -> None:
         """랭크별 수치(stats)와 풀린 설명(desc)을 붙인다. 열이 없는 옛 DB 면 그대로 둔다."""
@@ -1130,6 +1163,9 @@ class LocalServer:
             ranks = self._drop_level0_dups(ranks)          # 같은 계열 레벨 있는 행과 rank_ko 가 같은 레벨 0 사본만(교관 행은 남김)
             self._add_rank_stats(ranks, n_all)
             body = {"name": q, "count": len(ranks), "ranks": ranks}
+            hint = self._rank_hint(ranks)
+            if hint:
+                body["player_level"], body["rank_hint"] = self.server_level, hint
             self._add_training(ranks, body, quests=True)
             return self._wout("ability", body)
         if self._class_bit is None:
@@ -1246,7 +1282,7 @@ class LocalServer:
             v = args.get(k)
             if v is not None and (not isinstance(v, str) or len(v) > MAX_QUERY):
                 raise ToolError(f"{k} 는 {MAX_QUERY}자 이하 문자열이어야 합니다.")
-        lvl = args.get("level")
+        lvl = args.get("level") if args.get("level") is not None else self.server_level
         if lvl is not None and (isinstance(lvl, bool) or not isinstance(lvl, int) or not 1 <= lvl <= 100):
             raise ToolError("level 은 1~100 정수입니다.")
         has_trait = bool(self.db.q("SELECT 1 FROM sqlite_master WHERE type='table' AND name='talent_nodes'")) and \

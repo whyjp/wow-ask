@@ -182,6 +182,10 @@ class RunTest(unittest.TestCase):
         self.assertEqual(len(corpus.entries), 1)
         self.assertTrue(corpus.entries[0]["ok"])
 
+    def test_level_follows_server_arg(self):
+        self.assertEqual((pf._int_or_none("27"), pf._int_or_none(None), pf._int_or_none("x")), (27, None, None))
+        self.assertEqual(pf.Prefetcher(Path("x"), level=27).level, 27)
+
     def test_from_configs_filters(self):
         db = HERE.parents[1] / "data" / "db" / "local.sqlite"
         if not db.is_file():
