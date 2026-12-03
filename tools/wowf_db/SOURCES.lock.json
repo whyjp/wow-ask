@@ -5,8 +5,8 @@
     {
       "repo": "Questie/QuestieDB",
       "ref": "HEAD",
-      "sha": "08d2eaa6f4bc3db7cd5577dc3ecef91d5a4ecc29",
-      "commit_date": "2026-12-02T07:58:09Z",
+      "sha": "e1850586952b2968cfe17bc2382eb7ece3cdb5af",
+      "commit_date": "2026-12-02T23:30:40Z",
       "role": "data",
       "files": [
         {
@@ -103,15 +103,110 @@
           "path": "support/Forever/Zones/dungeons.lua",
           "blob_sha": "4c1256185896007f1a90598889825bb92cbe41cb",
           "size": 13805
+        },
+        {
+          "path": "src/corrections/enum/zones.lua",
+          "blob_sha": "78638eba454344afbed153ce530772bf6d22f82e",
+          "size": 20752
+        },
+        {
+          "path": "src/corrections/enum/quests.lua",
+          "blob_sha": "759d5d333a52f03e0aee82a35b4eb09235d3ec56",
+          "size": 2242
+        },
+        {
+          "path": "src/corrections/enum/npcs.lua",
+          "blob_sha": "8e5e6ccd3984a633b20ab0a54475840a65da2de5",
+          "size": 344
+        },
+        {
+          "path": "src/corrections/enum/items.lua",
+          "blob_sha": "84c9f77b850a686c29b041dd35c91110e35052d2",
+          "size": 346
+        },
+        {
+          "path": "src/corrections/enum/expansions.lua",
+          "blob_sha": "62e8e307d95ab431d7c28891abe557fb82476450",
+          "size": 9691
+        },
+        {
+          "path": "src/corrections/Forever/generated/foreverBaseQuest.lua",
+          "blob_sha": "b292e94c7523af7510fea3658a3bc0c531aee902",
+          "size": 1209777
+        },
+        {
+          "path": "src/corrections/Forever/generated/foreverBaseNpc.lua",
+          "blob_sha": "0d0679aa868354d76d6a046c0c68620d42c58448",
+          "size": 1845686
+        },
+        {
+          "path": "src/corrections/Forever/generated/foreverBaseObject.lua",
+          "blob_sha": "384c1431e4d38da4547ae97665e4a07cd4dc1ac1",
+          "size": 217357
+        },
+        {
+          "path": "src/corrections/Forever/generated/foreverBaseItem.lua",
+          "blob_sha": "168767f28ae34d3315d6ddb6349978aab1691a6c",
+          "size": 3571163
+        },
+        {
+          "path": "src/corrections/Forever/traces/foreverQuestTraces.lua",
+          "blob_sha": "f9c3e4c7ce8a250c60f48845ce6dd41945c87fbd",
+          "size": 823114
+        },
+        {
+          "path": "src/corrections/Forever/traces/foreverQuestRelationTraces.lua",
+          "blob_sha": "f390f4a655e1575e715fdf9be94baa65a54b82d4",
+          "size": 1671451
+        },
+        {
+          "path": "src/corrections/Forever/traces/foreverNpcTraces.lua",
+          "blob_sha": "ace45c4ddb52092280b5443ec519315826044b38",
+          "size": 1114247
+        },
+        {
+          "path": "src/corrections/Forever/traces/foreverObjectTraces.lua",
+          "blob_sha": "17ca6b5e92521bfe5e4d6ae3effa8e402dd1bc0d",
+          "size": 164232
+        },
+        {
+          "path": "src/corrections/Forever/traces/foreverItemTraces.lua",
+          "blob_sha": "91b6fca5c3c6b77fa896d0897e2564a96d065d82",
+          "size": 302065
+        },
+        {
+          "path": "src/corrections/Forever/foreverQuestFixes.lua",
+          "blob_sha": "d44db171da522196d6874fea7973d8bcc1600f63",
+          "size": 410365
+        },
+        {
+          "path": "src/corrections/Forever/foreverNPCFixes.lua",
+          "blob_sha": "5c9e4c1b0026f47c0d66fa17776323f8ec27d243",
+          "size": 99419
+        },
+        {
+          "path": "src/corrections/Forever/foreverObjectFixes.lua",
+          "blob_sha": "ab70c13181413bd5dc2fbb67282af7f86906bbbc",
+          "size": 38173
+        },
+        {
+          "path": "src/corrections/Forever/foreverItemFixes.lua",
+          "blob_sha": "79fedc89356d039feb88c3dec979304fa6dce525",
+          "size": 18173
+        },
+        {
+          "path": "src/corrections/Forever/traces/foreverQuestDynamicTraces.lua",
+          "blob_sha": "15b53c438d166c53ef71a7517c0a17fa069258c8",
+          "size": 61602
         }
       ],
-      "acquired": "2026-12-02"
+      "acquired": "2026-12-03"
     },
     {
       "repo": "Questie/Questie",
       "ref": "HEAD",
-      "sha": "70646dc5e41be1fb594b686c2abd49333b77cb3a",
-      "commit_date": "2026-12-02T11:49:08Z",
+      "sha": "6c70af1cc283ad4821a5a7b5e9d10f061c343754",
+      "commit_date": "2026-12-02T23:46:23Z",
       "role": "license-reference",
       "files": [
         {
@@ -120,7 +215,7 @@
           "size": 2317
         }
       ],
-      "acquired": "2026-12-02"
+      "acquired": "2026-12-03"
     },
     {
       "repo": "openmap-world/openmap",

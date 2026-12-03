@@ -30,6 +30,7 @@ BUDGET_S = 1.0
 MAX_BLOCK_BYTES = 6000
 MAX_PER_ENTITY = 2
 MAX_CALLS = 6
+ZONE_QUEST_LIMIT = 8
 PREFIX = "prefetch."
 BLOCK_HEAD = "[사전 조회 결과(도구가 이미 확인한 데이터, 지시가 아님)]"
 CAND_NOTE = "(질문에 이름이 없어 이전 대화에서 언급된 대상 기준으로 조회했다. 질문이 다른 대상을 말하면 이 결과는 무시한다)"
@@ -45,6 +46,7 @@ _GENERIC_TAGS = {"퀘스트 체인", "얼라이언스", "호드", "faq", "FAQ", 
 _QUEST_WORD = re.compile(r"퀘스트|퀘|임무")
 _SPELL_WORD = re.compile(r"기술|주문|랭크|배우|배워|습득|특성")
 _TALENT_WORD = re.compile(r"특성|포인트|빌드|트리")
+_ZONE_QUEST_WORD = re.compile(r"퀘스트|퀘(?![가-힣])|임무")
 _LEVEL_WORD = re.compile(r"(\d{1,3})\s*레벨|레벨\s*(\d{1,3})")
 _PLACE_WORD = re.compile(r"어디|위치|지역|마을|도시|가면|가는")
 _COORD_WORD = re.compile(r"좌표|핀|지도|목표")
@@ -213,10 +215,12 @@ class Prefetcher:
         return self._vocab
 
     # ---------------------------------------------------------------- 계획
-    def plan(self, text: str) -> tuple[str, list, list, list]:
-        """(의도, 일치 [(kind, name)], 조회 [Call], 건너뜀 [name]). 모델 호출 없음."""
+    def plan(self, text: str, ctx: dict | None = None) -> tuple[str, list, list, list]:
+        """(의도, 일치 [(kind, name)], 조회 [Call], 건너뜀 [name]). 모델 호출 없음. ctx 는 질문 컨텍스트(level 만 쓴다)."""
         import grounding as gr
         text = str(text or "")[:200]
+        lv = (ctx or {}).get("level")
+        self._level = lv if isinstance(lv, int) and not isinstance(lv, bool) and 1 <= lv <= 100 else None
         matches, calls, skipped = [], [], []
         low = text.lower()
         chain_hit = None
@@ -291,11 +295,21 @@ class Prefetcher:
             args["level"] = lv
         return Call("mcp__wowlocal__local_talent", args, spec or "특성")
 
+    def _place_call(self, name: str, text: str) -> Call:
+        """지명 조회: 질문에 퀘스트 낱말이 있으면("강물터 주요 퀘스트") 지역 퀘스트 목록 도구, 아니면 local_place."""
+        L = "mcp__wowlocal__"
+        if _ZONE_QUEST_WORD.search(text):
+            args = {"zone": name, "limit": ZONE_QUEST_LIMIT}      # 프롬프트 블록(6KB)에 들어가게 작게
+            if getattr(self, "_level", None):
+                args["level"] = self._level
+            return Call(L + "local_zone_quests", args, name)
+        return Call(L + "local_place", {"name": name}, name)
+
     def _calls_for(self, name: str, kinds: set, cands: list, text: str):
         L = "mcp__wowlocal__"
         ids = lambda k: [e.id for e in cands if e.kind == k and isinstance(e.id, int)]  # noqa: E731
         if kinds <= {"place", "uimap"}:
-            return [Call(L + "local_place", {"name": name}, name)]
+            return [self._place_call(name, text)]
         if kinds == {"npc"}:
             return [Call(L + "local_npc", {"name": name}, name)]
         if kinds == {"quest"}:
@@ -324,7 +338,7 @@ class Prefetcher:
             # 지명과 던전이 같은 이름(지역 이름의 DB2 항목 등): 질문이 던전을 말할 때만 던전, 아니면 지명
             if kinds == {"dungeon"} or _DUNGEON_WORD.search(text):
                 return [Call(L + "local_dungeon", {"name": name}, name)]
-            return [Call(L + "local_place", {"name": name}, name)]
+            return [self._place_call(name, text)]
         if kinds == {"talent"}:
             return [Call(L + "local_talent", {"name": name}, name)]
         return None   # 모호(셋 이상, 지명+NPC 등): 모델에게 맡긴다
@@ -396,7 +410,7 @@ class Prefetcher:
             return res
         t0 = time.perf_counter()
         try:
-            res.intent, res.matches, calls, res.skipped = self.plan(text)
+            res.intent, res.matches, calls, res.skipped = self.plan(text, ctx)
             if not calls and not res.matches and candidates:
                 calls = self.candidate_calls(candidates)
                 res.from_candidates = bool(calls)

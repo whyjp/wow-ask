@@ -8,8 +8,8 @@
 
 | 원천 | 쓰는 파일 | 고정 | 라이선스 |
 |---|---|---|---|
-| QuestieDB `github.com/Questie/QuestieDB` | `data/Forever/forever{Quest,Npc,Item,Object}DB.lua`, `data/Forever/conversion.json`, `l10n/Forever/lookup{Quests,Npcs,Items,Objects}/koKR.lua`, `l10n/Forever/lookupOverrides.lua`(koKR만), `src/meta/{quest,npc,item,object}Meta.lua`(필드 순서 검증), `support/Forever/Zones/areaIdToUiMapId.lua`(지역→지도), `LICENSE.md`, `gpl-3.0.md`, `PROVENANCE.md` | `08d2eaa6f4bc3db7cd5577dc3ecef91d5a4ecc29` (2026-12-02T07:58:09Z, 취득 2026-12-02) | 아래 3절. "GPL-3.0"으로 단정할 수 없음 |
-| Questie `github.com/Questie/Questie` (라이선스 참고용, 데이터 원천 아님) | `LICENSE.md` | `70646dc5e41be1fb594b686c2abd49333b77cb3a` (취득 2026-12-02) | QuestieDB LICENSE.md가 "Questie에서 가져온 부분은 Questie 라이선스를 따른다"고 해서 함께 보관 |
+| QuestieDB `github.com/Questie/QuestieDB` | (16절: 델타 `src/corrections/Forever/{generated,traces}/*`, `forever*Fixes.lua`, `src/corrections/enum/*` 추가) `data/Forever/forever{Quest,Npc,Item,Object}DB.lua`, `data/Forever/conversion.json`, `l10n/Forever/lookup{Quests,Npcs,Items,Objects}/koKR.lua`, `l10n/Forever/lookupOverrides.lua`(koKR만), `src/meta/{quest,npc,item,object}Meta.lua`(필드 순서 검증), `support/Forever/Zones/areaIdToUiMapId.lua`(지역→지도), `LICENSE.md`, `gpl-3.0.md`, `PROVENANCE.md` | `e1850586952b2968cfe17bc2382eb7ece3cdb5af` (2026-12-02T23:30:40Z, 취득 2026-12-03; 이전 `08d2eaa6`) | 아래 3절. "GPL-3.0"으로 단정할 수 없음 |
+| Questie `github.com/Questie/Questie` (라이선스 참고용, 데이터 원천 아님) | `LICENSE.md` | `6c70af1cc283ad4821a5a7b5e9d10f061c343754` (취득 2026-12-03; 이전 `70646dc`, `LICENSE.md` blob sha 동일) | QuestieDB LICENSE.md가 "Questie에서 가져온 부분은 Questie 라이선스를 따른다"고 해서 함께 보관 |
 | OpenMap `github.com/openmap-world/openmap` (MIT, 14절) | `OpenMap/Data/Forever/Levels.lua`(지역 레벨대), `OpenMap/Data/Forever/Places.lua`(던전 입구와 레벨), 루트 `LICENSE` | `0c8c81273e454ae2a0079c9cdbe444fcf054d9c0` (2026-11-29T16:57:52Z, 취득 2026-12-03) | MIT, 사본 `tools/wowf_db/licenses/OpenMap-MIT.txt`. Blizzard 아트는 제외 |
 | wago.tools DB2 공개 CSV(제품 `wowf`) | 주문, 직업 기술, 특성, 제작법, 마법부여, 업적, 평판, 종족, 직업, 던전, 지역 이름, 아이템 품질/아이콘 (11절) | 빌드 `1.60.1.71139`, 파일 45개 SHA-256 고정(취득 2026-12-03) | 오픈소스 라이선스 없음. Blizzard 게임 데이터. 계약 19.6 예외로 사용 |
 
@@ -74,7 +74,7 @@ QuestieDB `LICENSE.md`(고정 sha) 원문 인용:
 - 퀘스트 데이터에는 보상 아이템 필드가 없다. `quests.reward_items`는 아이템의 `questRewards`를 거꾸로 모은 것이다.
 - `quality`, `icon_file_id`는 QuestieDB에 없어서 항상 NULL이다(6절).
 - `race_mask`는 QuestieDB 값 그대로다(예: `4294967373`처럼 32비트를 넘는 Questie식 마스크). 게임 API 비트와 같다고 가정하지 말 것 `[미검증]`.
-- QuestieDB 보정(`src/corrections/Forever/*`)은 적용하지 않았다. 원시 데이터 그대로다.
+- QuestieDB 보정 중 **델타 계층(Base/Traces/Fixes)만** 16절대로 적용한다(`origin`, `layers` 열). 클래식 보정(`legacy/`)과 동적 보정은 적용하지 않는다.
 
 ## 5. 애드온 데이터 스키마 (`dev/WowfAskData/`, 후속 작업자 A용)
 
@@ -138,6 +138,7 @@ python -X utf8 tools/wowf_ask/local_mcp.py --db data/db/local.sqlite
 - 규약은 `state_mcp.py`와 같다(줄 단위 JSON-RPC 2.0, 프로토콜 2025-03-26, 배치 미지원). 네트워크를 쓰지 않는다.
 - SQLite는 `file:<경로>?mode=ro` URI와 `PRAGMA query_only`로 연다. 질의는 전부 매개변수화하고 LIKE의 `% _ \`는 `ESCAPE '\'`로 이스케이프한다. 결과 JSON은 UTF-8 12KB 이하이며 넘으면 가장 긴 목록부터 반씩 줄이고 `truncated:true`를 붙인다.
 - 도구: `local_search(query, kind?, limit?)`(한국어 부분 일치, 영어 대소문자 무시 일치/접두/부분 일치, 정확 > 접두 > 부분 순), `local_get(kind, id)`, `local_quest(id|name)`(시작/종료와 좌표, 목표, 보상, 선행, 다음), `local_npc(id|name)`(위치 최대 15곳, 퀘스트, 드롭 아이템), `local_item(id|name)`(드롭 NPC/오브젝트와 대표 좌표, 판매, 보상 퀘스트). 모든 결과에 `source: "QuestieDB@<sha7>"`가 붙는다.
+- 지역 퀘스트 목록 도구 `local_zone_quests`는 16절.
 - `claude_runner`에 붙이는 일(19.3 둘째 항목)은 이 작업 범위 밖이다. DB 파일이 없으면 도구가 "wowdb를 쓰세요" 오류를 돌려준다.
 
 ## 9. 진영 필터 (`wowlocal`)
@@ -489,3 +490,44 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - 비교(Leatrix 대 OpenMap): 두 출처에 모두 있는 지역 41개 중 레벨대가 같은 것 40개(97.6%). 다른 1개는 이글거리는 협곡(OpenMap 45~50, Leatrix 43~50). Leatrix에만 있는 지도 2개, OpenMap에만 있는 지도 1개(문글레이드). 던전/레이드 지점 26개를 이름으로 맞춰 본 결과 10개의 레벨 범위가 다르다(예: 그림자송곳니 성채 OpenMap 20~30, Leatrix 22~30. 통곡의 동굴 15~24 대 17~24). 어느 쪽이 맞는지 단정하지 않고 둘 다 보인다.
 - 비교(Leatrix 대 `areas.exploration_level`, 하위 지역 값): 값이 있는 41개 지역 중 20개 지역에 Leatrix 범위 밖인 하위 지역이 있다. `ExplorationLevel`은 탐험 경험치 기준이라 같은 값이 아니다. 비교 보고서 전체는 빌드 로그용 파일로만 두고 문서에는 요약만 싣는다.
 
+## 16. QuestieDB 포에버 델타(Base + Traces + Fixes)와 `local_zone_quests` (사용자 결정 2026-12-03)
+
+계기: "강물터(Riverglades)의 적정 레벨과 주요 퀘스트" 질문에서 기본 DB(`data/Forever`, 퀘스트 최대 ID 9665)에 강물터 퀘스트가 0건이었다(`docs/results/quests/forever-quest-sources.md`). QuestieDB 저장소의 `src/corrections/Forever/`에 포에버 신규 콘텐츠 델타가 있고, 이것을 **로컬 DB 에만** 반영한다. 사용자 결정: 델타는 Base+Fixes+Traces 모두 쓰고, 데이터는 repo 에 커밋하지 않는다(코드, 시험, 고지만). 한국어 이름이 없는 신규 항목은 영어 이름 + `(한국어 이름 미확인)`으로 표시한다.
+
+### 16.1 원천과 고정
+- 같은 QuestieDB 저장소의 HEAD `e1850586952b2968cfe17bc2382eb7ece3cdb5af`(2026-12-02T23:30:40Z)로 고정을 올렸다(이전 `08d2eaa`). 기존에 고정했던 19개 파일(`data/Forever/*`, `l10n/Forever/*`, `src/meta/*`, 우리가 읽는 `support/Forever/Zones/areaIdToUiMapId.lua`, `dungeons.lua`)의 blob sha 는 **모두 같았다** `[관찰]`(상류에서 `support/Forever/Zones/` 두 파일이 바뀌었다고 했으나 그 파일들은 우리가 고정한 목록에 없다). 기본 DB 값은 그대로다. Questie 라이선스 참고 고정도 HEAD 로 따라 올라갔다(`6c70af1`, `LICENSE.md` blob 동일).
+- 추가 파일(파일 단위, 순차): `src/corrections/Forever/generated/foreverBase{Quest,Npc,Object,Item}.lua`, `traces/forever{Quest,Npc,Object,Item}Traces.lua`, `traces/foreverQuestRelationTraces.lua`, `foreverQuest/NPC/Object/ItemFixes.lua`, 심볼 해석용 `src/corrections/enum/{zones,quests,npcs,items,expansions}.lua`(`delta.py`의 `DELTA_FILES`, `ENUM_FILES`). 잠금과 blob sha 검증은 기존 규약 그대로이고 `build --update` 때 HEAD 로 올린다.
+- **의도적으로 벗어난 것**: (1) `legacy/`(클래식 보정 6개)는 적용하지 않았다. 순서상 기본 다음이지만 기존 클래식 ID 의 값을 고치는 파일이라 신규 콘텐츠(이번 목적)와 무관하고, 파일에 `LoadFactionFixes`, 함수 값 등 리터럴이 아닌 코드가 많다. 델타의 `_add`/`_remove`는 이 보정이 적용된 기준선을 가정하므로 기존 ID 일부(약 60개 `touched_existing`)는 상류와 다를 수 있다. (2) 모든 `LoadDynamic`(진영별 동적 보정)은 적용하지 않았다. 다만 `traces/foreverQuestDynamicTraces.lua`는 정적 트레이스가 시작/종료 주체를 비워 둔 퀘스트의 진영별 값이라, 두 진영 표의 `startedBy`/`finishedBy`를 **합집합으로 더했다**(118건; 다른 필드는 읽지 않음). 진영 전용 주체가 양쪽 진영에 모두 나타날 수 있고, 반대 진영 NPC 는 도구의 진영 필터가 거른다. (3) `traces/foreverQuestRelationTraces.lua`의 주석 처리된 제안은 읽지 않는다. 문서(`docs/forever-data.md`, `docs/forever-delta-base.md`, `forever.md`)가 정한 적용 순서는 **기본 → (legacy) → generated delta-base(1302) → traces(1402) → quest relation traces(1403) → authored Fixes(1411)** 이고, 이 빌드는 legacy 를 건너뛰고 나머지를 그 순서로 적용한다.
+
+### 16.2 해석(`tools/wowf_db/delta.py`, Lua 실행 없음)
+- `api_catalog._Parser`(수정 없이 import)를 서브클래스해 `[questKeys.name] = ...`, `[zoneIDs.X] = ...` 같은 심볼 키를 보존한다. 파일마다 `function X:Load()`의 첫 `return { [id] = { [키표.필드] = 값 } }` 만 읽고, 필드 단위로 실패(`l10n("...")` 호출 등)를 건너뛴다.
+- 심볼은 enum 리터럴 표에서 풀었다: `zoneIDs`(598), `sortKeys`(64), `npcRanks`, `itemClasses`, 그리고 `expansions.lua`의 Forever `raceKeys`(`raceMaskById[n]`과 `A + B` 합 계산, 비트 32/33 포함), `npcFlags`, `classKeys`(Forever 에 없어 Classic). 못 푼 심볼은 그 필드만 비우고 `meta.report.delta.unresolved_symbols`에 건수와 함께 남긴다. 이 빌드: **`BLACKMAW_HOLD_AZSHARA` 8건**(상류 `foreverQuestFixes.lua`가 정의 없이 쓰는 이름이라 Lua 에서도 nil. `zoneOrSort` 변경 없음). 그 밖에 `objectives`, `reputationReward`, `specialFlags` 등 이 DB 가 저장하지 않는 필드(건수는 `ignored_fields`)는 해석하지 않았다.
+- 적용 의미(`docs/adr/0016`): 일반 필드는 교체(`{}`는 삭제), `<필드>_add`/`_remove`는 목록(`preQuestSingle`, `questStarts`, 아이템 `vendors` 등), 묶음(`startedBy`/`finishedBy`: NPC/오브젝트/아이템 위치별), 지역별 좌표(`spawns`)에 값을 더하거나 뺀다. 단일 값 레코드(`triggerEnd`)는 이미 다른 값이 있으면 더하지 않는다.
+
+### 16.3 SQLite 변경
+- `quests`, `npcs`, `items`, `objects`에 `origin`(그 행을 **만든** 계층: `base`|`delta`|`traces`|`fixes`, wago 가 넣은 아이템은 `wago`)과 `layers`(그 행을 건드린 계층 목록, 예 `delta,traces,fixes`) 열. `sources`에는 델타 행의 출처가 `QuestieDB:src/corrections/Forever/(delta layers; ...)`로 들어간다.
+- `delta_overrides(kind, id, field, layer, old_value, new_value)`: 이미 값이 있는 필드를 델타 계층이 **다른 값으로 바꾼** 기록(이전 값을 잃지 않게). 기본 DB 와 델타가 겹치는 ID 의 불일치 요약은 이 표로 낸다.
+- `quest_titles_ko(quest_id, title_ko, collected_at)`: 한국어 제목 사이드카 `data/db/collected/quest_titles_ko.json`(형식 `{"_meta":{"build","collected_at"},"titles":{"<questID>":"제목"}}`, 게임에서 수집하는 별도 작업이 만든다)를 빌드 끝에서(`build --titles`로 단독 병합도 가능) 합친다. 우선순위는 **기존 l10n koKR > 사이드카**: `quests.name_ko`/`names_ko.name_ko`가 NULL 일 때만 채우고, 이전 사이드카 값으로 채운 것은 새 값으로 바꾼다. 파일이 없으면 건너뛴다. 도구(`local_zone_quests`)는 `quests.name_ko`가 NULL 이어도 이 표로 한 번 더 채운다.
+- `locations`에도 `origin` 열(그 좌표의 엔티티 행이 생긴 계층)이 있다.
+- 좌표: 신규 NPC/오브젝트의 `spawns`는 `locations`로 들어가고(`area_id` → `areaIdToUiMapId`, 강물터 16591 → uiMap 2548), `quests.triggerEnd`는 `role='trigger'`. `quests.zone_id`는 델타의 `zoneOrSort` 그대로(양수 = AreaTable, 음수 = QuestSort).
+- 애드온 데이터(`Data_*.lua`)는 이 DB 에서 만들므로 델타 행도 로컬 애드온 데이터에 들어간다(데이터 파일은 gitignore 라 커밋되지 않는다).
+
+### 16.4 도구 `local_zone_quests(zone | ui_map_id, level?, limit?, faction?)`
+- 하위 지역을 합쳐(`areas.parent_id` 재귀) `quests.zone_id`가 그 지역들인 퀘스트를 모은다. 마을처럼 퀘스트가 직접 붙지 않은 하위 지역(아우버다인, 골드샤이어)은 최상위 지역 기준으로 다시 보고 `zone_scope`(requested/used/note)에 그렇다고 적는다. `level`을 생략하면 서버 인자 `--level`(선택, 기본 없음)을 쓴다. 서비스가 이 인자를 넘기게 하는 일(`service.py`)은 이 작업 범위 밖이라 하지 않았다(모델이 도구 인자로 level 을 준다. 사전 조회는 질문 컨텍스트의 level 을 쓴다). 음수 `zone_id`(QuestSort: 직업/이벤트)는 지역이 아니라서 뺀다. 진영/종족/직업 필터는 기존 서버 필터를 그대로 쓴다.
+- "주요 퀘스트" 정렬: ① 플레이어 `level`이 있으면 ±3 이내를 먼저 ② 그 안에서 체인 시작점(선행 없음, 후속 있음) ③ 긴 체인 ④ 레벨 근접 ⑤ 시작 NPC 위치가 있는 것 ⑥ 퀘스트 ID. 체인은 `next_quest`와 `pre_quest_*` 간선으로 센다(가장 긴 경로, 최대 40).
+- 결과: 지역(상위 지역, 하위 지역 수), `total_quests`, `by_origin`, `level_distribution`, 지역 레벨대(`level_range`, OpenMap/Leatrix), `key_quests[]`(`kind:"quest"`(autolink 가 퀘스트 항목으로 모음), id, `display_name`, `name_ko` 또는 `name_en`+`name_ko_missing:true`, `level`, `min_level`, `chain_start`, `chain_length`, `has_objectives`, `starter`/`ender`(이름과 `ui_map_id`, `x`, `y`; 같으면 `ender_same_as_starter`), `next_quest`, `origin`, `status`). `status`는 델타 유래(`delta|traces|fixes`)이면 `community`, 기본 DB 이면 `questie_base`. 12KB 한도에서 순위 순으로 담고 넘치면 `truncated_by_size`. `limit` 기본 15, 최대 30.
+- `local_place`에도 `quest_count`, `quest_level_range`를 붙였다(그 지역과 하위 지역의 퀘스트 수와 레벨 범위).
+- 러너: `claude_runner.LOCAL_PROMPT`에 "지역 퀘스트 질문은 local_zone_quests, 한국어가 아니면 `display_name`을 그대로(이름을 지어내지 않음), `community`면 포에버 확인 전이라고 한 줄, `has_objectives`가 false 인 퀘스트의 목표는 지어내지 않음"을 넣었다. `prefetch.py`는 지명 + 퀘스트 낱말("강물터 주요 퀘스트")이면 `local_place` 대신 `local_zone_quests`를 미리 부른다(레벨은 질문 컨텍스트의 level).
+
+### 16.5 현재 데이터 `[관찰]` (2026-12-03 빌드, 고정 `e185058`)
+- 퀘스트 4,244 → 6,093(+1,849; ID>9665 1,831). NPC 10,119 → 15,571(+5,452; ID>18199 5,449). 오브젝트 6,645 → 7,473(+828). 아이템 23,566 → 25,845(+2,279; 기존 행 중 wago 가 넣은 아이템이 델타 행이 됨). 위치 106,113 → 157,197.
+- 계층별 새 행(퀘스트): delta 1,678, traces 166, fixes 5. 기존 퀘스트를 처음 건드린 계층: delta 60, traces 29, fixes 164(트레이스와 픽스는 대부분 델타가 이미 건드린 행을 다시 덮는다).
+- 강물터(area 16591, uiMap 2548): 퀘스트 174(델타 167 + 트레이스 7), 전부 `ui_map_id=2548`. 시작 NPC 있음 168, 시작 NPC 좌표 있음 165, 종료 NPC 좌표 있음 170. 하위 지역 20개를 합쳐도 174(퀘스트가 지역에 직접 붙어 있다).
+- 한국어 이름: 신규 퀘스트(ID>9665) 1,831건 중 7건(l10n 에 있는 65593 등), 신규 NPC 5,449건 중 0건. 사이드카가 없으면 나머지는 영어 이름이다.
+- 기본 DB 와 델타가 겹치는 ID: 델타 계층이 기존 값을 **바꾼** 기록 `delta_overrides` 4,290건. 델타(generated) 계층만 보면 퀘스트 35건(`requiredRaces` 19, `questLevel` 10, `requiredLevel` 6), NPC 72건(`rank` 25, 레벨 31, `zoneID` 9), 아이템 1,442건(`subClass` 468, `itemLevel` 394, `requiredLevel` 294, `class` 279). 트레이스 계층 1,872건(NPC 1,522 대부분 레벨/랭크), 픽스 계층 869건(퀘스트 360: `requiredRaces` 130, `requiredClasses` 105, `startedBy` 49 등). 기본 DB 퀘스트 4,244건은 하나도 사라지지 않았고, 값이 바뀐 것은 델타가 건드린 행뿐이다(그 외 `reward_items`는 아이템 델타로 역색인이 늘어 바뀐다).
+- wago `QuestV2`(6,626 ID) 대조: 델타 신규 퀘스트(ID>9665) 1,831건 중 1,781건(97.3%)이 존재, 강물터 174/174(100%). 트레이스 전용 165건은 141건(85.5%). 기본 DB 4,262건은 3,553건(83.4%; 클래식 ID 중 포에버에서 제거된 것이 있다는 뜻일 수 있다 `[미검증]`).
+
+### 16.6 한계 `[미검증]`
+- 델타의 레벨, 지역, 시작/종료 NPC 는 Wowhead 유래 값과 플레이어 트레이스 집계라 포에버 클라이언트에서 확인된 것이 아니다. 트레이스는 `questLevel` 등을 델타 값 위에 덮는다. `foreverQuestFixes.lua`의 일부 필드(`extraObjectives`의 `l10n()` 호출 21건)는 해석하지 못했다(목표 구조는 이 DB 가 저장하지 않는다).
+- `zoneOrSort`는 조직상 분류이지 지리적 증거가 아니다(상류 문서). 지역이 없는 퀘스트(약 64건)는 어떤 지역 목록에도 나오지 않는다. NPC 좌표가 없는 시작 NPC 의 퀘스트는 좌표 없이 나온다.
+- 한국어 제목은 이 빌드에 없다(사이드카 대기). 영어 이름은 상류 값 그대로다.

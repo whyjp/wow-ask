@@ -95,7 +95,8 @@ class RealChainTest(unittest.TestCase):
                 self.skipTest("chain_steps 없음")
             e = db.chain_quest(79192, "Alliance")
             self.assertEqual((e["ko"], e["map"]), ("디딤돌", 1442))
-            self.assertIsNone(db.entity("q", 79192))                    # QuestieDB 에는 없음
+            ent = db.entity("q", 79192)                                 # 기본 DB 에는 없었고 델타(docs/14 16절) 이후엔 영어 이름만 있을 수 있다
+            self.assertTrue(ent is None or not ent.get("ko"))           # 한국어 이름은 DB 에 없다(체인 표가 준다)
         finally:
             db.con.close()
 

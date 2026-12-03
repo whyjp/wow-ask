@@ -300,7 +300,8 @@ class TestWagoTools(unittest.TestCase):
                          (9003, "광포한 짐승", "Beast", None, 0, 148, "[]"),
                          (9004, "오그리마 여관주인", "Inn H", "H", 128, 1637, "[]")])
         con.execute("INSERT INTO quests(id,name_ko,name_en,level,race_mask) VALUES(902,'호드 퀘','H quest',5,178)")
-        con.execute("INSERT INTO locations VALUES('npc',9001,'spawn',148,1439,36.3,45.6,NULL,'ok')")
+        con.execute("INSERT INTO locations(kind,id,role,area_id,ui_map_id,x,y,zone_name_ko,status) "
+                    "VALUES('npc',9001,'spawn',148,1439,36.3,45.6,NULL,'ok')")
         con.commit()
         con.close()
 

@@ -766,6 +766,8 @@ def write(db_path: Path, res: dict, lock_wago: dict) -> dict:
                 con.execute("INSERT OR REPLACE INTO sources VALUES('item',?,?,?,?)",
                             (r["id"], f"wago:ItemSparse@{BUILD_SHORT}", h, W.WAGO_LICENSE))
                 ins += 1
+        if any(c[1] == "origin" for c in con.execute("PRAGMA table_info(items)")):   # QuestieDB 에 없고 wago 로 들어온 행
+            con.execute("UPDATE items SET origin='wago', layers='wago' WHERE origin IS NULL")
         for r in t["items_icon_only"]:
             if r["icon_file_id"]:
                 c = con.execute("UPDATE items SET icon_file_id=coalesce(icon_file_id,?) WHERE id=?",

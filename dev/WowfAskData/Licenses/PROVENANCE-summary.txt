@@ -1,4 +1,4 @@
-PROVENANCE 요약 (QuestieDB PROVENANCE.md @ 08d2eaa6f4bc)
+PROVENANCE 요약 (QuestieDB PROVENANCE.md @ e1850586952b)
 ========================================================
 - QuestieDB 의 초기 데이터와 스키마는 Questie/Questie 에서 왔다. 마지막 이관 기준 커밋:
   454b9d072965ee8f1a881429260fcf1fac8d60f7 (PROVENANCE.md 기재).
@@ -7,4 +7,4 @@ PROVENANCE 요약 (QuestieDB PROVENANCE.md @ 08d2eaa6f4bc)
   Localization/lookups/, support/ 는 Questie Database/ 의 지역 자료에서 왔다.
 - 참고(2026-12-02 조회): 위 이관 기준 커밋의 Questie 저장소 루트에는 라이선스 파일이 없었고,
   LICENSE.md 는 2026-10-21 커밋 023895b("Added licensing information")에서 처음 추가되었다.
-  여기 사본은 Questie/Questie@70646dc5e41b 의 것이다.
+  여기 사본은 Questie/Questie@6c70af1cc283 의 것이다.

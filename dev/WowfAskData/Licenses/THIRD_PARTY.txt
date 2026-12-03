@@ -3,8 +3,8 @@ WowfAskData 제3자 데이터 고지 (THIRD_PARTY.txt)
 이 애드온의 데이터 파일(Data_*.lua)과 백엔드 data/db/local.sqlite 는 아래 원천에서 생성되었다.
 
 [1] QuestieDB  https://github.com/Questie/QuestieDB
-    커밋: 08d2eaa6f4bc3db7cd5577dc3ecef91d5a4ecc29 (2026-12-02T07:58:09Z)
-    취득일: 2026-12-02
+    커밋: e1850586952b2968cfe17bc2382eb7ece3cdb5af (2026-12-02T23:30:40Z)
+    취득일: 2026-12-03
     쓰는 파일:
   LICENSE.md  blob 8464e61259cc  2,598 B
   gpl-3.0.md  blob 496acdb2ae81  34,893 B
@@ -24,6 +24,26 @@ WowfAskData 제3자 데이터 고지 (THIRD_PARTY.txt)
   src/meta/itemMeta.lua  blob 3ff1bb2598ca  3,407 B
   src/meta/objectMeta.lua  blob 0363f8f31a39  2,399 B
   support/Forever/Zones/areaIdToUiMapId.lua  blob 9e782fee2816  59,485 B
+  support/Forever/Zones/dungeons.lua  blob 4c1256185896  13,805 B
+  src/corrections/enum/zones.lua  blob 78638eba4543  20,752 B
+  src/corrections/enum/quests.lua  blob 759d5d333a52  2,242 B
+  src/corrections/enum/npcs.lua  blob 8e5e6ccd3984  344 B
+  src/corrections/enum/items.lua  blob 84c9f77b850a  346 B
+  src/corrections/enum/expansions.lua  blob 62e8e307d95a  9,691 B
+  src/corrections/Forever/generated/foreverBaseQuest.lua  blob b292e94c7523  1,209,777 B
+  src/corrections/Forever/generated/foreverBaseNpc.lua  blob 0d0679aa8683  1,845,686 B
+  src/corrections/Forever/generated/foreverBaseObject.lua  blob 384c1431e4d3  217,357 B
+  src/corrections/Forever/generated/foreverBaseItem.lua  blob 168767f28ae3  3,571,163 B
+  src/corrections/Forever/traces/foreverQuestTraces.lua  blob f9c3e4c7ce8a  823,114 B
+  src/corrections/Forever/traces/foreverQuestRelationTraces.lua  blob f390f4a655e1  1,671,451 B
+  src/corrections/Forever/traces/foreverNpcTraces.lua  blob ace45c4ddb52  1,114,247 B
+  src/corrections/Forever/traces/foreverObjectTraces.lua  blob 17ca6b5e9252  164,232 B
+  src/corrections/Forever/traces/foreverItemTraces.lua  blob 91b6fca5c3c6  302,065 B
+  src/corrections/Forever/foreverQuestFixes.lua  blob d44db171da52  410,365 B
+  src/corrections/Forever/foreverNPCFixes.lua  blob 5c9e4c1b0026  99,419 B
+  src/corrections/Forever/foreverObjectFixes.lua  blob ab70c1318141  38,173 B
+  src/corrections/Forever/foreverItemFixes.lua  blob 79fedc89356d  18,173 B
+  src/corrections/Forever/traces/foreverQuestDynamicTraces.lua  blob 15b53c438d16  61,602 B
     라이선스: QuestieDB LICENSE.md (사본: QuestieDB-LICENSE.md). GPLv3 전문: GPL-3.0.md
     단서(원문 인용):
     > QuestieDB's initial data, schema and corrections were imported from [Questie](https://github.com/Questie/Questie) (see `PROVENANCE.md`). That content and its later modifications are subject to [Questie's licensing](https://github.com/Questie/Questie/blob/master/LICENSE.md), which includes the contributions of over 100 historic Questie contributors.
@@ -32,15 +52,17 @@ WowfAskData 제3자 데이터 고지 (THIRD_PARTY.txt)
     > Hence the Questie team is alright with others forking the repository or copying code from it under the GPLv3 terms, but we can not promise all contributors are.
     > This does NOT extend to the Questie name and logo! Please change them when you maintain a fork.
     요약: QuestieDB 의 데이터/스키마는 Questie 에서 가져왔고, 그 부분은 Questie 의 라이선스(사본:
-    Questie-LICENSE.md, Questie/Questie@70646dc5e41b)를 따른다. 두 저장소 모두 과거 기여자 100여 명의
+    Questie-LICENSE.md, Questie/Questie@6c70af1cc283)를 따른다. 두 저장소 모두 과거 기여자 100여 명의
     라이선스 동의를 다 받지 못해 "의심스러우면 all rights reserved" 로 보라고 적고 있으며, Questie 팀은
     GPLv3 조건의 포크/복사를 용인하지만 모든 기여자를 대신해 약속할 수는 없다고 밝힌다.
     따라서 이 데이터는 "GPLv3 로 확정된 데이터" 가 아니다. Questie 이름/로고는 쓰지 않는다.
+    포에버 델타(src/corrections/Forever 의 generated, traces, forever*Fixes)에는 Wowhead 유래 주석과 플레이어 트레이스
+    집계가 섞여 있고, 그 재배포 권리는 QuestieDB 고지로 정리되지 않았다(미검증).
 
 [2] Blizzard 게임 데이터 / wago.tools DB2 공개 CSV 내보내기 (계약 19.6 예외)
     제품 wowf, 빌드 1.60.1.71139, 로케일 koKR/enUS, 취득일 2026-12-03
     URL 형식: https://wago.tools/db2/<Table>/csv?build=1.60.1.71139[&locale=koKR]
-    사용 테이블: Achievement, Achievement_Category, AreaTable, ChrClasses, ChrRaces, ChrSpecialization, DungeonEncounter, Faction, FactionTemplate, Item, ItemEffect, ItemSparse, ItemXItemEffect, LFGDungeons, Map, SkillLine, SkillLineAbility, SkillLineXTraitTree, SkillRaceClassInfo, Spell, SpellEffect, SpellItemEnchantment, SpellLevels, SpellMisc, SpellName, SpellReagents, Talent, TalentTab, TraitCond, TraitDefinition, TraitEdge, TraitNode, TraitNodeEntry, TraitNodeGroupXTraitCond, TraitNodeGroupXTraitNode, TraitNodeXTraitNodeEntry, UiMap
+    사용 테이블: Achievement, Achievement_Category, AreaTable, ChrClasses, ChrRaces, ChrSpecialization, DungeonEncounter, Faction, FactionTemplate, Item, ItemEffect, ItemSparse, ItemXItemEffect, LFGDungeons, Map, SkillLine, SkillLineAbility, SkillLineXTraitTree, SkillRaceClassInfo, Spell, SpellEffect, SpellItemEnchantment, SpellLevels, SpellMisc, SpellName, SpellReagents, Talent, TalentTab, TraitCond, TraitDefinition, TraitEdge, TraitNode, TraitNodeEntry, TraitNodeGroupXTraitCond, TraitNodeGroupXTraitNode, TraitNodeXTraitNodeEntry, UiMap, UiMapAssignment
   SpellName.koKR  sha256 ba8095a0cb7598b8  929,616 B
   SpellName.enUS  sha256 02128e7f52b8741d  851,618 B
   Spell.koKR  sha256 435a2040e81fcae4  2,653,918 B
@@ -90,6 +112,7 @@ WowfAskData 제3자 데이터 고지 (THIRD_PARTY.txt)
   AreaTable.enUS  sha256 9aac5960ef4b8f3c  152,398 B
   UiMap.koKR  sha256 5e802c62cfb9dd45  3,275 B
   UiMap.enUS  sha256 1f4aac70eaac015b  3,097 B
+  UiMapAssignment.enUS  sha256 79267e8be8034e47  6,778 B
   ItemSparse.koKR  sha256 73e43a54e1f2d4ba  5,512,415 B
   ItemSparse.enUS  sha256 04ef3ef49aed8f98  5,367,694 B
   Item.enUS  sha256 0f3a75bdd765a213  1,443,879 B

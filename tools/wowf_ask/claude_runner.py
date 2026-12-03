@@ -53,7 +53,7 @@ def _local_has(tool: str) -> bool:
 
 
 # 서버 소스에 정의가 있을 때만 허용하는 도구(docs/14)
-OPTIONAL_LOCAL_TOOLS = ("local_place", "local_chain", "local_poi")
+OPTIONAL_LOCAL_TOOLS = ("local_place", "local_chain", "local_poi", "local_zone_quests")
 LOCAL_TOOLS += [f"mcp__{LOCAL_NAME}__{t}" for t in OPTIONAL_LOCAL_TOOLS if _local_has(t)]
 HAS_LOCAL_PLACE = f"mcp__{LOCAL_NAME}__local_place" in LOCAL_TOOLS  # 지명/지역 조회
 PLACE_TOOL = "local_place" if HAS_LOCAL_PLACE else "local_search"
@@ -80,6 +80,12 @@ LOCAL_PROMPT += (f" 질문이 지명(마을, 지역, 도시)이면 {PLACE_TOOL} 
                  "그 값이 community(OpenMap, 포에버 클라이언트 확인 전)임을 밝히며 approx 좌표는 근사라고 말한다. "
                  "출처마다 레벨대가 다르면(level_range.sources, agree=false) 둘 다 말한다. "
                  "영혼의 치유사, 포털, 배/비행선/지하철 위치 질문은 local_poi(지도 이름 또는 ui_map_id)로 확인한다.")
+LOCAL_PROMPT += (" 지역의 퀘스트, 주요 퀘스트, 적정 레벨 퀘스트 질문은 local_zone_quests(지명, 플레이어 레벨을 level로)를 먼저 쓴다. "
+                 "퀘스트 이름이 한국어가 아니면(name_ko_missing) 도구가 준 display_name 을 그대로 쓰고 이름을 지어내거나 번역해 단정하지 않는다. "
+                 "origin 이 delta/traces/fixes 이거나 status 가 community 이면 포에버 클라이언트 확인 전 자료(커뮤니티 집계)라고 한 줄로 밝힌다. "
+                 "has_objectives 가 false 인 퀘스트는 목표나 진행 방법을 지어내지 않는다. "
+                 "local_quest, local_npc, local_item, local_search 등 다른 wowlocal 결과도 name_ko 가 없는 항목은 name_en 을 '영문(한국어 이름 미확인)' 형식으로 "
+                 "쓰고 한국어 이름을 지어내지 않는다.")
 HAS_LOCAL_CHAIN = f"mcp__{LOCAL_NAME}__local_chain" in LOCAL_TOOLS
 # 큐레이션 체인(docs/14 13절, wiki/ chain 블록): 진행 상태 대조
 CHAIN_PROMPT = (

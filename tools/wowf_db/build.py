@@ -38,6 +38,7 @@ import wago_transform as WT  # noqa: E402
 import curated as CU  # noqa: E402
 import openmap as OM  # noqa: E402
 import leatrix as LX  # noqa: E402
+import delta as DL  # noqa: E402
 
 LOCK_PATH = HERE / "SOURCES.lock.json"
 RAW_DIR = REPO_ROOT / "data" / "db" / "raw"
@@ -59,7 +60,7 @@ QDB_FILES = [
     "src/meta/questMeta.lua", "src/meta/npcMeta.lua", "src/meta/itemMeta.lua", "src/meta/objectMeta.lua",
     "support/Forever/Zones/areaIdToUiMapId.lua",
     "support/Forever/Zones/dungeons.lua",          # OpenMap 던전 입구가 어느 존 지도에 속하는지 가르는 참고(openmap.py)
-]
+] + DL.ENUM_FILES + DL.DELTA_FILES                  # 델타 계층(delta.py): 심볼 enum 4개 + Base/Traces/Fixes 파일
 QUESTIE_FILES = ["LICENSE.md"]
 
 KINDS = ("quest", "npc", "item", "object")
@@ -423,6 +424,14 @@ def transform(raw: dict, log=print) -> dict:
     for iid, name in overrides.items():
         ko["item"][iid] = name
     report["item_overrides_ko"] = len(overrides)
+    base_ids = {k: set(data[k]) for k in KINDS}
+    delta = DL.apply_layers(raw, data, fields, log)          # 델타 파일이 raw 에 없으면 빈 결과(기존 동작 그대로)
+    report["delta"] = delta["report"]
+    origin_of, layers_of = delta["origin"], delta["layers"]
+
+    def prov(kind, eid):
+        k = (kind, eid)
+        return {"origin": origin_of.get(k, "base"), "layers": ",".join(layers_of.get(k, ["base"]))}
 
     rows = {k: [] for k in KINDS}
     locations, names = [], []
@@ -463,6 +472,7 @@ def transform(raw: dict, log=print) -> dict:
                 for pt in pts or [None]:
                     add_loc("quest", qid, area, pt, "trigger")
         rows["quest"].append({
+            **prov("quest", qid),
             "id": qid, "name_ko": name_ko, "name_en": _str(at(r, fq["name"])),
             "level": _int(at(r, fq["questLevel"])), "min_level": _int(at(r, fq["requiredLevel"])),
             "max_level": _int(at(r, fq["requiredMaxLevel"])) if "requiredMaxLevel" in fq else None,
@@ -488,6 +498,7 @@ def transform(raw: dict, log=print) -> dict:
             for pt in pts or [None]:
                 add_loc("npc", nid, area, pt)
         rows["npc"].append({
+            **prov("npc", nid),
             "id": nid, "name_ko": _str(at(kn, 1)) if isinstance(kn, list) else _str(kn),
             "name_en": _str(at(r, fn["name"])),
             "subname_ko": _str(at(kn, 2)) if isinstance(kn, list) else None,
@@ -501,6 +512,7 @@ def transform(raw: dict, log=print) -> dict:
 
     for iid, r in sorted(data["item"].items()):
         rows["item"].append({
+            **prov("item", iid),
             "id": iid, "name_ko": _str(ko["item"].get(iid)), "name_en": _str(at(r, fi["name"])),
             "quality": None, "icon_file_id": None,     # QuestieDB 에 없음(wago 미사용)
             "item_level": _int(at(r, fi["itemLevel"])), "required_level": _int(at(r, fi["requiredLevel"])),
@@ -521,6 +533,7 @@ def transform(raw: dict, log=print) -> dict:
             for pt in pts or [None]:
                 add_loc("object", oid, area, pt)
         rows["object"].append({
+            **prov("object", oid),
             "id": oid, "name_ko": _str(ko["object"].get(oid)), "name_en": _str(at(r, fo["name"])),
             "zone_id": zone, "ui_map_id": zr.resolve(zone)[0],
             "quest_starts": json.dumps(_ids(at(r, fo["questStarts"]))),
@@ -546,10 +559,13 @@ def transform(raw: dict, log=print) -> dict:
     report["lookup_only_ko"] = lookup_only
     report["rows"] = {k: len(rows[k]) for k in KINDS}
     report["ko_coverage"] = {k: (sum(1 for r in rows[k] if r["name_ko"]), len(rows[k])) for k in KINDS}
+    report["new_by_origin"] = {k: {o: sum(1 for r in rows[k] if r["origin"] == o)
+                                   for o in ("base", "delta", "traces", "fixes")} for k in KINDS}
+    report["delta_overrides"] = len(delta["overrides"])
     report["locations"] = len(locations)
     report["location_status"] = dict(sorted(loc_stats.items()))
     report["conversion_sha256_check"] = conversion_check(raw, conv)
-    return {"rows": rows, "locations": locations, "names": names, "report": report}
+    return {"rows": rows, "locations": locations, "names": names, "report": report, "overrides": delta["overrides"]}
 
 
 def conversion_check(raw: dict, conv: dict) -> dict:
@@ -570,21 +586,25 @@ CREATE TABLE quests(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, level IN
   max_level INTEGER, race_mask INTEGER, class_mask INTEGER, zone_id INTEGER, ui_map_id INTEGER,
   starter_kind TEXT, starter_id INTEGER, ender_kind TEXT, ender_id INTEGER, starters TEXT, enders TEXT,
   objectives_ko TEXT, objectives_en TEXT, pre_quest_group TEXT, pre_quest_single TEXT, next_quest INTEGER,
-  source_item_id INTEGER, reward_items TEXT);
+  source_item_id INTEGER, reward_items TEXT, origin TEXT, layers TEXT);
 CREATE TABLE npcs(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, subname_ko TEXT, subname_en TEXT,
   level_min INTEGER, level_max INTEGER, rank INTEGER, zone_id INTEGER, ui_map_id INTEGER, friendly_to TEXT,
-  npc_flags INTEGER, quest_starts TEXT, quest_ends TEXT);
+  npc_flags INTEGER, quest_starts TEXT, quest_ends TEXT, origin TEXT, layers TEXT);
 CREATE TABLE items(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, quality INTEGER, icon_file_id INTEGER,
   item_level INTEGER, required_level INTEGER, class_id INTEGER, subclass_id INTEGER, start_quest INTEGER,
-  npc_drops TEXT, object_drops TEXT, item_drops TEXT, vendors TEXT, quest_rewards TEXT, teaches_spell INTEGER);
+  npc_drops TEXT, object_drops TEXT, item_drops TEXT, vendors TEXT, quest_rewards TEXT, teaches_spell INTEGER,
+  origin TEXT, layers TEXT);
 CREATE TABLE objects(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, zone_id INTEGER, ui_map_id INTEGER,
-  quest_starts TEXT, quest_ends TEXT);
+  quest_starts TEXT, quest_ends TEXT, origin TEXT, layers TEXT);
 CREATE TABLE names_ko(kind TEXT NOT NULL, id INTEGER NOT NULL, name_ko TEXT, name_en TEXT, in_data INTEGER,
   PRIMARY KEY(kind, id));
 CREATE TABLE locations(kind TEXT NOT NULL, id INTEGER NOT NULL, role TEXT, area_id INTEGER, ui_map_id INTEGER,
-  x REAL, y REAL, zone_name_ko TEXT, status TEXT);
+  x REAL, y REAL, zone_name_ko TEXT, status TEXT, origin TEXT);
 CREATE TABLE sources(entity_kind TEXT NOT NULL, entity_id INTEGER NOT NULL, source TEXT, sha TEXT, license TEXT,
   PRIMARY KEY(entity_kind, entity_id));
+CREATE TABLE delta_overrides(kind TEXT NOT NULL, id INTEGER NOT NULL, field TEXT, layer TEXT, old_value TEXT, new_value TEXT);
+CREATE INDEX delta_overrides_kid ON delta_overrides(kind, id);
+CREATE INDEX quests_zone ON quests(zone_id);
 CREATE INDEX names_ko_ko ON names_ko(name_ko);
 CREATE INDEX names_ko_en ON names_ko(name_en COLLATE NOCASE);
 CREATE INDEX locations_kid ON locations(kind, id);
@@ -610,10 +630,14 @@ def write_sqlite(t: dict, meta: dict, path: Path = DB_PATH) -> None:
             con.executemany(f"INSERT INTO {TABLE_OF[k]}({','.join(cols)}) VALUES({','.join('?' * len(cols))})",
                             [tuple(r[c] for c in cols) for r in rs])
             src = f"{QDB_REPO}:{DATA_FILE[k]} + {L10N_FILE[k]}"
+            dsrc = f"{QDB_REPO}:{DL.CORR}(delta layers; Wowhead-derived annotations, see NOTICE.md)"
             con.executemany("INSERT INTO sources VALUES(?,?,?,?,?)",
-                            [(k, r["id"], src, sha, LICENSE_SHORT) for r in rs])
+                            [(k, r["id"], src if r["origin"] == "base" else dsrc, sha, LICENSE_SHORT) for r in rs])
+        con.executemany("INSERT INTO delta_overrides VALUES(?,?,?,?,?,?)", t.get("overrides", []))
         con.executemany("INSERT INTO names_ko VALUES(?,?,?,?,?)", t["names"])
-        con.executemany("INSERT INTO locations VALUES(?,?,?,?,?,?,?,?,?)", t["locations"])
+        org = {(k, r["id"]): r["origin"] for k in KINDS for r in t["rows"][k]}
+        con.executemany("INSERT INTO locations VALUES(?,?,?,?,?,?,?,?,?,?)",
+                        [(*loc, org.get((loc[0], loc[1]), "base")) for loc in t["locations"]])
         con.executemany("INSERT INTO meta VALUES(?,?)", [(k, str(v)) for k, v in meta.items()])
         con.commit()
     finally:
@@ -698,6 +722,10 @@ def best_points(locations) -> dict[tuple[str, int], tuple]:
 
 def _has_table(con, name: str) -> bool:
     return con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone() is not None
+
+
+def _has_col(con, table: str, col: str) -> bool:
+    return any(r[1] == col for r in con.execute(f"PRAGMA table_info({table})"))
 
 
 def addon_rows_db(db_path: Path = DB_PATH) -> dict[str, list[tuple[int, list]]]:
@@ -883,6 +911,8 @@ def license_files(raw: dict, questie_license: str, lock: dict, wago: dict) -> di
     라이선스 동의를 다 받지 못해 "의심스러우면 all rights reserved" 로 보라고 적고 있으며, Questie 팀은
     GPLv3 조건의 포크/복사를 용인하지만 모든 기여자를 대신해 약속할 수는 없다고 밝힌다.
     따라서 이 데이터는 "GPLv3 로 확정된 데이터" 가 아니다. Questie 이름/로고는 쓰지 않는다.
+    포에버 델타(src/corrections/Forever 의 generated, traces, forever*Fixes)에는 Wowhead 유래 주석과 플레이어 트레이스
+    집계가 섞여 있고, 그 재배포 권리는 QuestieDB 고지로 정리되지 않았다(미검증).
 
 {wago_section(wago)}
 다른 원천은 쓰지 않는다(계약 docs/11-mvp-contract.md 19.1, 19.6).
@@ -900,7 +930,9 @@ def license_files(raw: dict, questie_license: str, lock: dict, wago: dict) -> di
    한국어 이름이 없으면 비워 두었다(영어로 대체하지 않음).
 4. 좌표: 원본 spawn 의 지역(AreaTable) ID 를 support/Forever/Zones/areaIdToUiMapId.lua 로 uiMapId 로 바꾸고,
    엔티티마다 대표 좌표 1개를 골랐다. 좌표 값 자체는 재투영하지 않았다(원본이 이미 Forever 변환본).
-5. 원본의 보정(src/corrections)은 적용하지 않았다.
+5. 원본의 보정 중 포에버 델타 계층(src/corrections/Forever 의 generated 델타 베이스, 트레이스, forever*Fixes)만 적용했다.
+   클래식 보정(legacy/)과 진영별 동적 보정(LoadDynamic)은 적용하지 않았다(동적 트레이스의 시작/종료 주체는 양 진영 합집합으로
+   더했다). 델타에는 Wowhead 유래 주석과 플레이어 트레이스 집계가 섞여 있다(NOTICE.md).
 원본 Lua 는 실행하지 않고 리터럴 파서로 읽었다.
 {wago_changes(wago)}"""
     prov_sum = f"""PROVENANCE 요약 (QuestieDB PROVENANCE.md @ {q['sha'][:12]})
@@ -1079,17 +1111,23 @@ def apply_wago(lock: dict, raw_dir: Path, db_path: Path, update: bool = False, f
 def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: Path = DB_PATH,
               dev_dir: Path = DEV_DIR, lock_path: Path = LOCK_PATH, log=print, fetch=None,
               wago: bool = False, wago_fetch=None, wiki_dir: Path = CU.WIKI_DIR, curated: bool = False, openmap: bool = False,
-              leatrix: bool = False, game_root=None, no_leatrix: bool = False) -> dict:
+              leatrix: bool = False, game_root=None, no_leatrix: bool = False, titles: bool = False,
+              titles_path: Path | None = None) -> dict:
     """build: QuestieDB 단계(+ wago 캐시가 잠금대로 있으면 오프라인으로 wago 재적용 + 위키 chain 재적용) → 애드온.
     build --wago: wago 단계만(기존 SQLite 에 추가, 필요한 CSV 만 받음) → 애드온.
     build --curated: 위키 chain 블록만 기존 SQLite 에 다시 적용(네트워크·애드온 없음).
     build --openmap: OpenMap 고정 sha 의 파일 3개를 받아 zone_levels/dungeon_entrances 만 다시 만든다(--update 면 HEAD 로 재고정).
       전체 build 와 build --wago 도 끝에서 캐시된 OpenMap 파일로 이 표를 다시 만든다(areas/dungeons 가 바뀌므로).
+    build --titles: 한국어 퀘스트 제목 사이드카(data/db/collected/quest_titles_ko.json)만 기존 SQLite 에 병합(전체 build 도 끝에서 한다).
     build --only addon: 기존 SQLite 에서 애드온만 다시 만든다."""
     t0 = time.time()
     out: dict = {}
     if curated:
         out["curated"] = CU.apply(db_path, wiki_dir, log)
+        out["seconds"] = round(time.time() - t0, 1)
+        return out
+    if titles:
+        out["titles"] = DL.apply_titles(db_path, titles_path, log)
         out["seconds"] = round(time.time() - t0, 1)
         return out
     if openmap:
@@ -1130,7 +1168,8 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         out["wago"] = apply_wago(lock, raw_dir, db_path, False, None, log, network=False)
         out["openmap"] = apply_openmap(lock, raw_dir, db_path, log)
         out["leatrix"] = apply_leatrix(db_path, False, None, not no_leatrix, log)
-        out["curated"] = CU.apply(db_path, wiki_dir, log)          # 마지막 단계: 위키 chain 블록(docs/14 13절)
+        out["curated"] = CU.apply(db_path, wiki_dir, log)          # 위키 chain 블록(docs/14 13절)
+        out["titles"] = DL.apply_titles(db_path, titles_path, log)   # 마지막 단계: 한국어 제목 사이드카(있으면)
         out["sqlite_bytes"] = Path(db_path).stat().st_size
     else:
         lock = load_lock(lock_path)
@@ -1230,6 +1269,10 @@ def cmd_stats(db_path: Path = DB_PATH, dev_dir: Path = DEV_DIR) -> dict:
         for tb in ("quests", "npcs", "items", "objects"):
             st[tb + "_ko"] = con.execute(f"SELECT COUNT(*) FROM {tb} WHERE name_ko IS NOT NULL").fetchone()[0]
         st.update(CU.counts(con))
+        st["by_origin"] = {tb: dict(con.execute(f"SELECT origin, COUNT(*) FROM {tb} GROUP BY origin"))
+                           for tb in ("quests", "npcs", "items", "objects")} if _has_col(con, "quests", "origin") else {}
+        if _has_table(con, "quest_titles_ko"):
+            st["quest_titles_ko"] = con.execute("SELECT COUNT(*) FROM quest_titles_ko").fetchone()[0]
         st["location_status"] = dict(con.execute("SELECT status, COUNT(*) FROM locations GROUP BY status"))
         st["meta"].pop("wago_report", None)
         for tb, col in (("spells", "name_ko"), ("abilities", "name_ko"), ("recipes", "name_ko"), ("talents", "name_ko"),
@@ -1257,13 +1300,14 @@ def main(argv=None) -> int:
     b.add_argument("--leatrix", action="store_true", help="repo 의 Leatrix 추출 파일(vendor/leatrix)을 DB 에 넣음. --update 와 함께면 설치본을 읽어 그 파일을 다시 씀")
     b.add_argument("--no-leatrix", action="store_true", help="Leatrix 행 없이 빌드(추출 파일은 그대로, 나머지 정상)")
     b.add_argument("--game-root", help="게임 폴더(기본 WOWF_GAME_ROOT 또는 C:/World of Warcraft/_forever_)")
+    b.add_argument("--titles", action="store_true", help="한국어 퀘스트 제목 사이드카(data/db/collected/quest_titles_ko.json)만 병합")
     b.add_argument("--openmap", action="store_true", help="OpenMap(MIT) 지역 레벨대·던전 입구만 받아 기존 SQLite 에 적용(--update: HEAD 로 재고정)")
     sub.add_parser("check")
     sub.add_parser("stats")
     a = ap.parse_args(argv)
     try:
         if a.cmd == "build":
-            print(json.dumps(cmd_build(a.update, a.only, wago=a.wago, curated=a.curated, openmap=a.openmap, leatrix=a.leatrix, game_root=a.game_root, no_leatrix=a.no_leatrix), ensure_ascii=False, indent=1))
+            print(json.dumps(cmd_build(a.update, a.only, wago=a.wago, curated=a.curated, openmap=a.openmap, leatrix=a.leatrix, game_root=a.game_root, no_leatrix=a.no_leatrix, titles=a.titles), ensure_ascii=False, indent=1))
         elif a.cmd == "check":
             ok, msgs = cmd_check()
             print("\n".join(msgs))

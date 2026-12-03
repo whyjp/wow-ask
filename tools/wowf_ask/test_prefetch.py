@@ -66,6 +66,17 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(intent, "place")
         self.assertEqual([(c.tool, c.args) for c in calls], [("mcp__wowlocal__local_place", {"name": "아우버다인"})])
 
+    def test_zone_quest_question_uses_zone_quests(self):
+        """지명 + 퀘스트 낱말(퀘스트 이름은 없음) -> local_zone_quests. 플레이어 레벨이 있으면 level 인자로."""
+        _, _, calls, _ = make().plan("아우버다인 주요 퀘스트 알려줘")
+        self.assertEqual([(c.tool, c.args) for c in calls], [("mcp__wowlocal__local_zone_quests", {"zone": "아우버다인", "limit": 8})])
+        _, _, calls, _ = make().plan("아우버다인 퀘스트 추천", {"level": 38})
+        self.assertEqual(calls[0].args, {"zone": "아우버다인", "limit": 8, "level": 38})
+        _, _, calls, _ = make().plan("아우버다인에 가면 뭐 있어?")            # 퀘스트 낱말이 없으면 기존대로 local_place
+        self.assertEqual([c.tool.split("__")[-1] for c in calls], ["local_place"])
+        _, _, calls, _ = make().plan("아우버다인에서 멀록의 위협 어디서 받아?")   # 퀘스트 이름이 같이 있으면 모호: 건너뜀(기존 동작)
+        self.assertNotIn("local_zone_quests", [c.tool.split("__")[-1] for c in calls])
+
     def test_place_uimap_is_place_and_npc(self):
         _, _, calls, _ = make().plan("스톰윈드에서 케이레이 문피더 찾아")
         self.assertEqual([c.tool.split("__")[-1] for c in calls], ["local_place", "local_npc"])
