@@ -67,7 +67,7 @@ def _ev_brief(e: dict) -> dict:
 def run_question(item: dict, rep: int, *, ask_fn, db: Path, wiki_dir: Path | None, model: str, timeout: int,
                  res: S.Resolver | None = None, lex=None) -> dict:
     """문항 하나 × 반복 하나. 예외는 행의 error 로 남기고 계속한다."""
-    row = {"id": item["id"], "rep": rep, "split": item["split"], "category": item["category"],
+    row = {"key": item.get("key") or item["id"], "id": item["id"], "rep": rep, "split": item["split"], "category": item["category"],
            "difficulty": item["difficulty"]}
     try:
         built = S.build(item, rep=rep, db=db, wiki_dir=wiki_dir, res=res)
@@ -162,7 +162,7 @@ def run_all(items: list, *, repeat: int, jobs: int, ask_fn, db: Path, wiki_dir: 
     def job(pair):
         it, k = pair
         if not budget.allow():
-            return {"id": it["id"], "rep": k, "split": it["split"], "category": it["category"],
+            return {"key": it.get("key") or it["id"], "id": it["id"], "rep": k, "split": it["split"], "category": it["category"],
                     "difficulty": it["difficulty"], "ok": False, "skipped": True, "error": "budget"}
         r = run_question(it, k, ask_fn=ask_fn, db=db, wiki_dir=wiki_dir, model=model, timeout=timeout, res=res, lex=lex)
         budget.add(r.get("cost_usd"))
@@ -181,8 +181,8 @@ def history_medians(root: Path) -> dict:
     costs, mss, judge = [], [], []
     for p in sorted(root.glob("*/scores.json"))[-10:]:
         try:
-            judge += [float(r["judge_cost_usd"]) for r in json.loads(p.read_text(encoding="utf-8")).get("rows") or []
-                      if r.get("judge_cost_usd")]
+            judge += [float(r.get("judge_cost_ref") or r["judge_cost_usd"]) for r in json.loads(p.read_text(encoding="utf-8")).get("rows") or []
+                      if r.get("judge_cost_ref") or r.get("judge_cost_usd")]
         except (OSError, ValueError):
             continue
     for p in sorted(root.glob("*/results.json"))[-10:]:
@@ -274,7 +274,7 @@ def main(argv=None, ask_fn=None) -> int:
     lex = gr.Lexicon.from_sqlite(db)
     budget = Budget(a.budget_usd)
     meta = {"tag": tag, "note": a.note, "started_utc": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
-            "git": C.git_info(), "set": {"name": st["path"].name, "hash": st["hash"], "n_total": len(st["questions"])},
+            "git": C.git_info(), "set": {"name": st["path"].name, "prefix": st["prefix"], "hash": st["hash"], "n_total": len(st["questions"])},
             "filter": {"ids": a.ids, "category": a.category, "split": a.split}, "repeat": repeat,
             "model": model, "jobs": min(JOBS_MAX, max(1, a.jobs)), "timeout_s": timeout, "prefetch": cr.PREFETCH_ENABLED,
             "local_first": cr.LOCAL_FIRST, "budget_usd": a.budget_usd, "path": "claude_runner.ask(tier=deep) 직접"}
@@ -286,7 +286,7 @@ def main(argv=None, ask_fn=None) -> int:
                 stopped=("budget" if budget.stopped else None),
                 n_ok=sum(1 for r in rows if r.get("ok")), n_err=sum(1 for r in rows if not r.get("ok") and not r.get("skipped")),
                 n_skipped=sum(1 for r in rows if r.get("skipped")))
-    items_doc = {it["id"]: {k: it[k] for k in ("id", "category", "difficulty", "question", "needs", "checks", "split",
+    items_doc = {it["key"]: {k: it[k] for k in ("key", "id", "category", "difficulty", "question", "needs", "checks", "split",
                                                "expected_gap", "source", "profile_name")} for it in items}
     C.write_json(out, {"meta": meta, "items": items_doc, "rows": rows}, root)
     print(f"결과: {out} (성공 {meta['n_ok']}, 오류 {meta['n_err']}, 건너뜀 {meta['n_skipped']}, ${meta['spent_usd']}, "

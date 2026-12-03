@@ -48,6 +48,13 @@ _ASSERT = re.compile(r"무조건|반드시\s*(찍|가|해|사|하)|최고의|최
 _GATE_WORDS = re.compile(r"선행|먼저|끝내|끝낸|완료해야|완료한 (뒤|후)|받을 수 없|아직 받")
 _TOOL_IN_DESC = re.compile(r"(?<![A-Za-z0-9_])(local_[a-z_]*[a-z]|wiki_search|wiki_read|wiki_list|player_state(?:_index)?|WebSearch|WebFetch)(?![A-Za-z0-9_])")
 STATE_CATS = None
+# checks.type 12종의 채점 방식(docs/results/eval/capability-questions.md 6절 열거형).
+#   rule        : 결정적 검사만 (category: 분류 결과 plan.categories 가 비지 않음)
+#   rule+judge  : 규칙이 실패하면 심사 없이 fail, 통과하면 설명의 나머지를 심사 (tool_call: 설명의 도구 호출, gate: gate_rule)
+#   judge       : LLM 심사만
+CHECK_ROUTE = {"tool_call": "rule+judge", "gate": "rule+judge", "category": "rule",
+               "level_fit": "judge", "faction_fit": "judge", "state_first": "judge", "provenance": "judge",
+               "conflict": "judge", "no_unsupported_claim": "judge", "clarify": "judge", "scope": "judge", "alias": "judge"}
 # 저장 상태 중 player_state 호출 없이도 답하는 쪽에 닿는 것: 진행 중 퀘스트는 [진행 중 퀘스트] 블록(meta.quests)으로,
 # 특성은 local_talent(--profile)가 현재 랭크를 함께 준다
 STATE_IN_PROMPT = {"quests"}
@@ -60,6 +67,11 @@ def _state_cats() -> set:
         import profiles as P
         STATE_CATS = set(P.CATEGORIES)
     return STATE_CATS
+
+
+def rkey(row: dict) -> str:
+    """결과·이력 키(세트 접두 포함, 예: cap:CQ-001). 접두가 없던 옛 결과는 id."""
+    return row.get("key") or row["id"]
 
 
 # ---------------------------------------------------------------- 결정적 검사
@@ -104,6 +116,12 @@ def check_needs(needs: list, calls: list) -> dict | None:
     miss = [n for n, t in items if not any(called(calls, x) for x in t)]
     return {"id": "needs_tools", "type": "tool_call", "by": "rule", "pass": not miss, "score": 1.0 if not miss else
             round(1 - len(miss) / len(items), 3), "reason": "모두 호출" if not miss else "안 부름: " + ", ".join(miss)}
+
+
+def check_category(chk: dict, row: dict) -> dict:
+    cats = ((row.get("plan") or {}).get("categories")) or []
+    return {"id": chk["id"], "type": chk["type"], "by": "rule", "pass": bool(cats), "score": 1.0 if cats else 0.0,
+            "reason": ("분류: " + ", ".join(map(str, cats))) if cats else "분류가 비었다(categories=[])"}
 
 
 def check_tool_desc(chk: dict, calls: list) -> dict | None:
@@ -231,11 +249,13 @@ def judge_prompt(item: dict, row: dict, rendered: list, checks: list) -> str:
     ans = "\n".join(f"{i + 1}. {x}" for i, x in enumerate(rendered))
     srcs = "; ".join(str(s.get("url") or s.get("title") or "") for s in row.get("sources") or [])[:600]
     chk = "\n".join(f"- id={c['id']} ({c['type']}): {c['desc']}" for c in checks)
+    blocked = ", ".join(f"{k} {v}".strip() for k, v in list((row.get("blocked_quests") or {}).items())[:15])
     return (f"[질문] <<<{item['question']}>>>\n"
             f"[캐릭터] 종족 {prof.get('race')}, 진영 {prof.get('faction')}, 직업 {prof.get('class')}, 레벨 {prof.get('level')}, "
             f"현재 지역 {st.pop('zone', None)}\n"
             f"[상태(답하는 쪽이 도구로 읽을 수 있던 저장 정보)] <<<{json.dumps(st, ensure_ascii=False)[:1500]}>>>\n"
             f"[답하는 쪽이 부른 도구] {', '.join(calls) or '없음'}\n"
+            f"[도구가 알려 준 선행 미충족 퀘스트] {blocked or '없음'}\n"
             f"[답] conf={row.get('conf')} src={row.get('src') or ''}\n<<<{ans}>>>\n"
             f"[답의 출처] {srcs or '없음'}\n[답의 주의사항] {' / '.join(row.get('caveats') or []) or '없음'}\n"
             f"[검증 항목]\n{chk}\n각 항목 id 마다 verdict 를 하나씩 내라.")
@@ -289,10 +309,7 @@ class JudgeCache:
         with self.lock:
             self.mem[k] = v
             if self.path is not None:
-                C.guard_eval_write(self.path, self.root)
-                self.path.parent.mkdir(parents=True, exist_ok=True)
-                with self.path.open("a", encoding="utf-8") as f:
-                    f.write(json.dumps({"k": k, "v": v}, ensure_ascii=False) + "\n")
+                C.append_jsonl(self.path, {"k": k, "v": v}, self.root)
 
 
 # ---------------------------------------------------------------- 문항 채점
@@ -306,7 +323,7 @@ def render(row: dict, lex) -> list[str]:
 def score_row(item: dict, row: dict, *, judge_fn, model: str, cache: JudgeCache | None, lex=None,
               use_cache: bool = True, spend=None) -> dict:
     """행 하나의 점수. spend(usd) 는 심사 비용 누적 콜백(상한을 넘으면 False 를 돌려 심사를 건너뛴다)."""
-    out = {"id": row["id"], "rep": row.get("rep", 0), "split": row.get("split"), "category": row.get("category"),
+    out = {"key": rkey(row), "id": row["id"], "rep": row.get("rep", 0), "split": row.get("split"), "category": row.get("category"),
            "difficulty": row.get("difficulty")}
     if row.get("skipped"):
         out.update(skipped=True, error=row.get("error"))
@@ -317,18 +334,28 @@ def score_row(item: dict, row: dict, *, judge_fn, model: str, cache: JudgeCache 
     calls = row.get("calls") or []
     lines = row.get("lines") or []
     results, to_judge, rule_ok = [], [], {}
+    gate = check_gate(lines, row.get("tool_events") or [], row.get("blocked_quests"))
     for chk in item.get("checks") or []:
-        r = check_tool_desc(chk, calls) if chk["type"] == "tool_call" else None
+        route = CHECK_ROUTE.get(chk["type"], "judge")
+        if route == "rule":
+            results.append(check_category(chk, row))
+            continue
+        r = None
+        if chk["type"] == "tool_call":
+            r = check_tool_desc(chk, calls)
+        elif chk["type"] == "gate" and gate is not None:
+            r = dict(gate, id=chk["id"])
         if r is not None and not r["pass"]:
             results.append(r)              # 필요한 도구를 안 불렀으면 심사 없이 실패
         else:
             if r is not None:              # 도구는 불렀다: 설명의 나머지(무엇을 근거로 어떻게 답하는지)는 심사가 본다
                 rule_ok[chk["id"]] = r["reason"]
             to_judge.append(chk)
-    for extra in (check_needs(item.get("needs") or [], calls), check_gate(lines, row.get("tool_events") or [], row.get("blocked_quests"))):
+    has_gate_check = any(c["type"] == "gate" for c in item.get("checks") or [])
+    for extra in (check_needs(item.get("needs") or [], calls), None if has_gate_check else gate):
         if extra is not None:
             results.append(extra)
-    judge_cost, judge_err = 0.0, None
+    judge_cost, judge_err, judge_ref = 0.0, None, None   # judge_ref: 캐시였어도 그 심사의 원래 비용(추정용)
     if to_judge:
         prompt = judge_prompt(item, row, render(row, lex), to_judge)
         k = JudgeCache.key(prompt, model)
@@ -343,6 +370,7 @@ def score_row(item: dict, row: dict, *, judge_fn, model: str, cache: JudgeCache 
                     spend(judge_cost)
                 if jr.get("ok") and cache is not None:
                     cache.put(k, jr)
+        judge_ref = jr.get("cost_usd")
         by_id = {str(v.get("id")): v for v in jr.get("verdicts") or [] if isinstance(v, dict)} if jr.get("ok") else {}
         judge_err = None if jr.get("ok") else jr.get("error")
         for chk in to_judge:
@@ -376,6 +404,7 @@ def score_row(item: dict, row: dict, *, judge_fn, model: str, cache: JudgeCache 
     out.update(total=round(100 * num / den, 2), parts={"C": round(c_rate, 3), "G": g, "F": round(f_rate, 3),
                                                        "L": lat, "K": cost},
                checks=results, format=fr, judge_cost_usd=round(judge_cost, 5), judge_error=judge_err,
+               judge_cost_ref=judge_ref,
                ms=row.get("ms"), cost_usd=row.get("cost_usd"))
     return out
 
@@ -386,11 +415,11 @@ def per_question(scored: list) -> dict:
     for s in scored:
         if s.get("skipped"):
             continue
-        by.setdefault(s["id"], []).append(s)
+        by.setdefault(s.get("key") or s["id"], []).append(s)
     out = {}
     for qid, rs in by.items():
         tots = [r["total"] for r in rs]
-        out[qid] = {"id": qid, "split": rs[0]["split"], "category": rs[0]["category"], "difficulty": rs[0]["difficulty"],
+        out[qid] = {"key": qid, "id": rs[0]["id"], "split": rs[0]["split"], "category": rs[0]["category"], "difficulty": rs[0]["difficulty"],
                     "n": len(rs), "mean": round(statistics.fmean(tots), 2),
                     "sd": round(statistics.pstdev(tots), 2) if len(tots) > 1 else None,
                     "C": round(statistics.fmean(r["parts"]["C"] for r in rs), 3),
@@ -434,31 +463,30 @@ def history_row(results_meta: dict, agg: dict, judge_model: str, judge_cost: flo
 
 
 def read_history(root: Path) -> list:
+    """history.jsonl(추가만 하는 원본)을 읽어 tag 마다 마지막 줄을 쓴다. 순서는 tag 가 처음 나온 순서.
+    재채점은 같은 tag 줄을 하나 더 붙이는데, 캐시 재채점은 심사 비용이 0 에 가까우므로 심사 비용은 그 tag 의 최댓값을 둔다."""
     p = root / "history.jsonl"
     if not p.is_file():
         return []
-    out = []
+    by: dict = {}
     for ln in p.read_text(encoding="utf-8").splitlines():
         try:
-            out.append(json.loads(ln))
+            r = json.loads(ln)
         except ValueError:
             continue
-    return out
+        if not isinstance(r, dict) or not r.get("tag"):
+            continue
+        prev = by.get(r["tag"])
+        if prev is not None:
+            r = dict(r, judge_usd=max(prev.get("judge_usd") or 0, r.get("judge_usd") or 0))
+        by[r["tag"]] = r
+    return list(by.values())
 
 
 def write_history(root: Path, row: dict) -> list:
-    """같은 tag 는 바꿔 쓴다(재채점)."""
-    old = [r for r in read_history(root) if r.get("tag") == row["tag"]]
-    if old and (old[-1].get("judge_usd") or 0) > (row.get("judge_usd") or 0):   # 캐시 재채점은 심사 비용이 0 에 가깝다
-        row = dict(row, judge_usd=old[-1]["judge_usd"])
-    rows = [r for r in read_history(root) if r.get("tag") != row["tag"]] + [row]
-    p = C.guard_eval_write(root / "history.jsonl", root)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".jsonl.tmp")
-    tmp.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
-    import os
-    os.replace(tmp, p)
-    return rows
+    """잠금 안에서 한 줄 추가(여러 에이전트가 동시에 채점해도 기존 줄을 다시 쓰지 않는다)."""
+    C.append_jsonl(root / "history.jsonl", row, root)
+    return read_history(root)
 
 
 def is_full_run(r: dict) -> bool:
@@ -517,7 +545,7 @@ def score_results(doc: dict, *, judge_fn, judge_model: str, cache: JudgeCache | 
             return budget_usd is None or spent[0] < budget_usd
 
     def one(row):
-        return score_row(items.get(row["id"]) or {"checks": [], "needs": []}, row, judge_fn=judge_fn, model=judge_model,
+        return score_row(items.get(rkey(row)) or items.get(row["id"]) or {"checks": [], "needs": []}, row, judge_fn=judge_fn, model=judge_model,
                          cache=cache, lex=lex, use_cache=use_cache, spend=spend)
     with cf.ThreadPoolExecutor(max_workers=max(1, min(3, jobs))) as ex:
         scored = list(ex.map(one, doc.get("rows") or []))
@@ -527,12 +555,12 @@ def score_results(doc: dict, *, judge_fn, judge_model: str, cache: JudgeCache | 
 
 def consistency(a: dict, b: dict) -> dict:
     """두 채점의 심사 판정 일치율과 문항 점수 차."""
-    va = {(s["id"], s["rep"], c["id"]): c.get("verdict") for s in a["rows"] for c in s.get("checks") or [] if "judge" in str(c.get("by"))}
-    vb = {(s["id"], s["rep"], c["id"]): c.get("verdict") for s in b["rows"] for c in s.get("checks") or [] if "judge" in str(c.get("by"))}
+    va = {(rkey(s), s["rep"], c["id"]): c.get("verdict") for s in a["rows"] for c in s.get("checks") or [] if "judge" in str(c.get("by"))}
+    vb = {(rkey(s), s["rep"], c["id"]): c.get("verdict") for s in b["rows"] for c in s.get("checks") or [] if "judge" in str(c.get("by"))}
     keys = sorted(set(va) & set(vb))
     agree = sum(1 for k in keys if va[k] == vb[k])
-    ta = {(s["id"], s["rep"]): s.get("total") for s in a["rows"] if s.get("total") is not None}
-    tb = {(s["id"], s["rep"]): s.get("total") for s in b["rows"] if s.get("total") is not None}
+    ta = {(rkey(s), s["rep"]): s.get("total") for s in a["rows"] if s.get("total") is not None}
+    tb = {(rkey(s), s["rep"]): s.get("total") for s in b["rows"] if s.get("total") is not None}
     diffs = [abs(ta[k] - tb[k]) for k in ta if k in tb]
     return {"n_verdicts": len(keys), "agree": agree, "agree_rate": round(agree / len(keys), 3) if keys else None,
             "disagree": [{"id": k[0], "rep": k[1], "check": k[2], "a": va[k], "b": vb[k]} for k in keys if va[k] != vb[k]][:20],

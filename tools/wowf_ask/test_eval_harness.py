@@ -78,6 +78,33 @@ class CommonTest(unittest.TestCase):
         self.assertEqual([q["id"] for q in C.select(qs, category="other")], ["SQ-006"])
         self.assertTrue(all(q["split"] == "dev" for q in C.select(qs, split="dev")))
 
+    def test_keys_have_set_prefix_and_ids_accept_both(self):
+        qs = C.load_set(SAMPLE)["questions"]
+        self.assertEqual(qs[0]["key"], "cap-sample:SQ-001")
+        self.assertEqual(C.set_prefix(Path("x/eval_capability.json")), "cap")
+        self.assertEqual(len(C.select(qs, ids="cap-sample:SQ-001,SQ-002")), 2)
+
+    def test_eval_root_inside_repo_must_be_under_data(self):
+        with self.assertRaises(C.EvalWriteError):
+            C.eval_root(str(C.REPO / "docs" / "evalout"))
+        self.assertEqual(C.eval_root(str(C.REPO / "data" / "x")), (C.REPO / "data" / "x").resolve())
+
+    def test_concurrent_append_keeps_every_line(self):
+        import threading
+        root = Path(tempfile.mkdtemp())
+        try:
+            p = root / "history.jsonl"
+            ts = [threading.Thread(target=lambda i=i: [C.append_jsonl(p, {"tag": f"t{i}-{k}", "pad": "x" * 2000}, root)
+                                                       for k in range(20)]) for i in range(4)]
+            [t.start() for t in ts]
+            [t.join() for t in ts]
+            lines = p.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(lines), 80)
+            self.assertTrue(all(json.loads(x)["pad"] for x in lines))
+            self.assertFalse(Path(str(p) + ".lock").exists())
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
     def test_write_guard(self):
         root = Path(tempfile.mkdtemp())
         try:
@@ -292,6 +319,26 @@ class ScoreTest(unittest.TestCase):
         self.assertFalse(SC.check_tool_desc(chk, ["WebSearch"])["pass"])
         self.assertIsNone(SC.check_tool_desc({"id": "x", "type": "tool_call", "desc": "도구를 쓴다"}, []))
 
+    def test_check_type_routing(self):
+        self.assertEqual(set(SC.CHECK_ROUTE), {"tool_call", "gate", "level_fit", "faction_fit", "state_first", "provenance",
+                                               "conflict", "no_unsupported_claim", "clarify", "scope", "alias", "category"})
+        it = {"checks": [{"id": "c", "type": "category", "desc": "분류가 비지 않는다"},
+                         {"id": "g", "type": "gate", "desc": "선행 미충족은 따로 쓴다"}], "needs": [], "question": "q"}
+        asked = []
+        s = SC.score_row(it, row(plan={"categories": []}, blocked_quests={"100": "막힌"}),
+                         judge_fn=self.judge([], asked), model="m", cache=None)
+        by = {c["id"]: c for c in s["checks"]}
+        self.assertEqual((by["c"]["by"], by["c"]["pass"]), ("rule", False))
+        self.assertEqual((by["g"]["by"], by["g"]["pass"]), ("rule", False))   # {q:100} 을 선행 언급 없이 권함
+        self.assertNotIn("gate_rule", by)                                       # 문항 gate 항목이 있으면 자동 항목을 따로 넣지 않는다
+        self.assertEqual(asked, [])
+        s = SC.score_row(it, row(plan={"categories": ["quest"]}, lines=["{q:100}은 선행을 먼저 끝내야 합니다."],
+                                 blocked_quests={"100": "막힌"}),
+                         judge_fn=self.judge([{"id": "g", "verdict": "pass", "reason": "ok"}], asked), model="m", cache=None)
+        by = {c["id"]: c for c in s["checks"]}
+        self.assertEqual((by["c"]["pass"], by["g"]["by"], by["g"]["pass"]), (True, "rule+judge", True))
+        self.assertIn("100 막힌", asked[0])                                     # 심사에 선행 미충족 목록을 준다
+
     def test_tool_call_rule_then_judge(self):
         it = {"checks": [{"id": "t", "type": "tool_call", "desc": "local_recipe로 습득 방법을 답한다"}], "needs": [], "question": "q"}
         asked = []
@@ -420,13 +467,14 @@ class ReportTest(unittest.TestCase):
 
     def _one_run(self):
         st = C.load_set(SAMPLE)
-        qid = st["questions"][0]["id"]
+        qid = st["questions"][0]["key"]
+        self.assertTrue(qid.startswith("cap-sample:"))
         (self.root / "r1").mkdir()
         (self.root / "r1" / "results.json").write_text(json.dumps({"rows": [
-            {"id": qid, "rep": 0, "lines": ["ANSWER_LINE_TEXT </script>"], "calls": []}]}), encoding="utf-8")
+            {"key": qid, "id": "SQ-001", "rep": 0, "lines": ["ANSWER_LINE_TEXT </script>"], "calls": []}]}), encoding="utf-8")
         (self.root / "r1" / "scores.json").write_text(json.dumps({
             "questions": {qid: {"mean": 70, "sd": None, "n": 1, "C": 0.7}},
-            "rows": [{"id": qid, "rep": 0, "total": 70, "parts": {}, "checks": [
+            "rows": [{"key": qid, "id": "SQ-001", "rep": 0, "total": 70, "parts": {}, "checks": [
                 {"id": "x", "by": "judge", "verdict": "pass", "reason": "r", "evidence": "EVIDENCE_QUOTE"}]}]}), encoding="utf-8")
         SC.write_history(self.root, {"tag": "r1", "note": "n", "mean": 70, "dev": 70, "holdout": None, "set_hash": st["hash"],
                                      "by_category": {"growth": 70}})

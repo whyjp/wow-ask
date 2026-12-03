@@ -10,6 +10,8 @@ import json
 import os
 import re
 import subprocess
+import time
+from contextlib import contextmanager
 from pathlib import Path
 
 BENCH = Path(__file__).resolve().parent
@@ -20,6 +22,10 @@ SET_SAMPLE = BENCH / "eval_capability.sample.json"
 DOCS_EVAL = REPO / "docs" / "results" / "eval"
 SCORER_VERSION = "1"
 GAME_ROOT = Path(os.environ.get("WOWF_GAME_ROOT", r"C:\World of Warcraft\_forever_"))
+
+
+class EvalWriteError(RuntimeError):
+    pass
 
 
 def main_repo() -> Path:
@@ -46,16 +52,23 @@ def default_db() -> Path:
 
 
 def eval_root(arg: str | None = None) -> Path:
+    """평가 루트. 결과 폴더(<tag>/)에는 답 원문이 들어가므로 저장소 안이면 gitignore 대상인 data/ 아래만 허용한다."""
     if arg:
-        return Path(arg).resolve()
-    env = os.environ.get("WOWF_EVAL_ROOT")
-    if env:
-        return Path(env).resolve()
-    return (main_repo() / "data" / "ask" / "eval").resolve()
-
-
-class EvalWriteError(RuntimeError):
-    pass
+        root = Path(arg).resolve()
+    elif os.environ.get("WOWF_EVAL_ROOT"):
+        root = Path(os.environ["WOWF_EVAL_ROOT"]).resolve()
+    else:
+        root = (main_repo() / "data" / "ask" / "eval").resolve()
+    for repo in {REPO.resolve(), main_repo().resolve()}:
+        try:
+            root.relative_to(repo)
+        except ValueError:
+            continue
+        try:
+            root.relative_to(repo / "data")
+        except ValueError:
+            raise EvalWriteError("평가 루트가 저장소 안이면 data/ 아래여야 한다(답 원문이 커밋되지 않게)")
+    return root
 
 
 def guard_eval_write(path, root: Path) -> Path:
@@ -82,6 +95,54 @@ def write_json(path, obj, root: Path) -> Path:
     tmp = p.with_suffix(p.suffix + ".tmp")
     tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=1), encoding="utf-8")
     os.replace(tmp, p)
+    return p
+
+
+@contextmanager
+def file_lock(path: Path, timeout: float = 30.0, stale: float = 120.0):
+    """여러 프로세스(에이전트)가 같은 평가 루트에 동시에 쓸 때의 잠금. <파일>.lock 을 O_EXCL 로 만든다.
+    stale 초보다 오래된 잠금은 죽은 프로세스의 것으로 보고 지운다."""
+    lock = Path(str(path) + ".lock")
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    t0 = time.monotonic()
+    while True:
+        try:
+            fd = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            break
+        except (FileExistsError, PermissionError):   # Windows: 지우는 중인 파일은 PermissionError
+            try:
+                if time.time() - lock.stat().st_mtime > stale:
+                    lock.unlink()
+                    continue
+            except OSError:
+                pass
+            if time.monotonic() - t0 > timeout:
+                raise TimeoutError(f"잠금 대기 시간 초과: {lock.name}")
+            time.sleep(0.05)
+    try:
+        yield
+    finally:
+        os.close(fd)
+        for _ in range(50):
+            try:
+                lock.unlink()
+                break
+            except FileNotFoundError:
+                break
+            except PermissionError:   # 백신 검사 등이 잠깐 잡고 있을 때
+                time.sleep(0.02)
+
+
+def append_jsonl(path, obj, root: Path) -> Path:
+    """한 줄 추가(잠금 안에서). 기존 줄은 다시 쓰지 않는다."""
+    p = guard_eval_write(path, root)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    line = json.dumps(obj, ensure_ascii=False) + "\n"
+    with file_lock(p):
+        with p.open("a", encoding="utf-8") as f:
+            f.write(line)
+            f.flush()
+            os.fsync(f.fileno())
     return p
 
 
@@ -149,10 +210,22 @@ def load_set(path=None) -> dict:
     ids = [q["id"] for q in qs]
     if len(ids) != len(set(ids)):
         raise ValueError("문항 id 중복")
+    prefix = set_prefix(p)
     for q in qs:
         q["split"] = split_of(q["id"])
-    return {"path": p, "hash": hashlib.sha256(raw_bytes).hexdigest()[:12],
+        q["key"] = f"{prefix}:{q['id']}"     # 다른 문항 체계(온톨로지 CQ-001~198)와 id 가 겹치지 않게
+    return {"path": p, "prefix": prefix, "hash": hashlib.sha256(raw_bytes).hexdigest()[:12],
             "meta": {k: v for k, v in doc.items() if k not in ("questions", "profiles")}, "questions": qs}
+
+
+def set_prefix(path) -> str:
+    """결과·이력 키 접두: eval_capability.json → cap, eval_capability.sample.json → cap-sample, 그 밖은 파일 이름."""
+    name = Path(path).name
+    if name == "eval_capability.json":
+        return "cap"
+    if name == "eval_capability.sample.json":
+        return "cap-sample"
+    return re.sub(r"[^A-Za-z0-9_-]", "-", Path(path).stem)[:32]
 
 
 def split_of(qid: str) -> str:
@@ -165,7 +238,7 @@ def select(questions: list, ids=None, category=None, split="all") -> list:
     out = list(questions)
     if ids:
         want = {x.strip() for x in (ids.split(",") if isinstance(ids, str) else ids) if x.strip()}
-        out = [q for q in out if q["id"] in want]
+        out = [q for q in out if q["id"] in want or q.get("key") in want]
     if category:
         cats = {x.strip() for x in category.split(",") if x.strip()}
         out = [q for q in out if q["category"] in cats or q["category"].split(":")[0] in cats]

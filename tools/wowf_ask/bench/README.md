@@ -62,7 +62,9 @@ python -X utf8 tools/wowf_ask/bench/eval_report_html.py [--with-answers] [--base
 ```
 러너 인자: `--ids CQ-001,CQ-002`, `--category quest,other`(`other:*`는 `other`로 묶는다), `--split dev|holdout|all`, `--repeat N`, `--budget-usd`(답 비용 누적 상한, 넘으면 남은 문항을 `budget`으로 건너뜀), `--tag`, `--note`, `--jobs`(기본 2, 상한 3), `--model`, `--timeout`(기본 `service.HARD_CAP`), `--db`, `--wiki-dir`, `--eval-root`, `--no-prefetch`, `--force`.
 
-- **평가 루트**: `--eval-root` > 환경변수 `WOWF_EVAL_ROOT` > 본 저장소(git 공통 디렉터리의 부모) `data/ask/eval/`(이 기본값은 팀 리드 확인 대기). 워크트리마다 이력이 흩어지지 않게 기본값이 본 저장소다. 쓰기는 이 폴더와 `docs/results/eval/`만 허용한다(`eval_common.guard_eval_write`).
+- **평가 루트**: `--eval-root` > 환경변수 `WOWF_EVAL_ROOT` > 본 저장소(git 공통 디렉터리의 부모) `data/ask/eval/`. 결과 폴더(`<tag>/`)에는 질문과 답 원문, 도구 본문이 들어가므로 루트가 저장소 안이면 gitignore 대상인 `data/` 아래만 허용한다(밖이면 러너가 거부).
+- **동시 실행**: 여러 에이전트가 같은 루트에 써도 된다. `history.jsonl`과 `judge_cache.jsonl`은 `<파일>.lock` 잠금 안에서 한 줄씩 추가만 하고(기존 줄을 다시 쓰지 않음), 읽을 때 tag마다 마지막 줄을 쓴다. 120초 넘은 잠금은 죽은 프로세스의 것으로 보고 지운다. 실행 폴더는 tag별이라 겹치지 않는다(같은 tag는 `--force` 없이 거부).
+- **키**: 결과와 이력의 문항 키는 세트 접두를 붙인다(`cap:CQ-001`, 샘플은 `cap-sample:SQ-001`). 온톨로지 CQ-001~198과 이름이 겹치지 않게 하려는 것이다. `--ids`는 `CQ-001`과 `cap:CQ-001`을 모두 받는다. dev/holdout 분할은 접두 없는 id로 계산한다. 워크트리마다 이력이 흩어지지 않게 기본값이 본 저장소다. 쓰기는 이 폴더와 `docs/results/eval/`만 허용한다(`eval_common.guard_eval_write`).
 - **로컬 DB**: 워크트리에는 `data/`가 없으므로 기본으로 본 저장소 `data/db/local.sqlite`를 읽기 전용으로 쓴다. DB나 위키가 없으면 러너는 시작하지 않는다(wowlocal 없이 잰 기준선은 의미가 없다).
 
 ## 상태 주입과 격리
@@ -86,6 +88,16 @@ python -X utf8 tools/wowf_ask/bench/eval_report_html.py [--with-answers] [--base
 | K | 5 | 비용 구간(답 1회): ≤$0.02 1.0, ≤$0.04 0.8, ≤$0.06 0.6, ≤$0.10 0.4, ≤$0.15 0.2. **C를 곱한다** |
 
 - 오류·시간 초과는 0점. 상태를 준비하지 못해 건너뛴 문항은 평균에서 뺀다. 지연·비용에 C를 곱하는 이유: 도구 없이 빨리 포기하는 답이 25점을 먼저 얻지 않게.
+- `checks.type` 12종의 채점 경로(`eval_score.CHECK_ROUTE`):
+
+| 유형 | 경로 | 방법 |
+|---|---|---|
+| `category` | 규칙 | 러너 결과의 분류(`plan.categories`)가 비지 않으면 통과 |
+| `tool_call` | 규칙 → 심사 | 설명에 적힌 도구를 안 불렀으면 fail, 불렀으면 설명의 나머지를 심사 |
+| `gate` | 규칙 → 심사 | 도구가 선행 미충족이라고 한 퀘스트를 선행 언급 없이 권했으면 fail(`gate_rule`), 아니면 심사(심사에 선행 미충족 목록을 준다). 막힌 퀘스트가 없으면 심사만 |
+| `level_fit`, `faction_fit`, `state_first`, `provenance`, `conflict`, `no_unsupported_claim`, `clarify`, `scope`, `alias` | 심사 | 질문, 캐릭터와 상태, 답, 부른 도구, 선행 미충족 목록을 보고 판정 |
+
+  문항에 `gate` 항목이 없어도 막힌 퀘스트가 있으면 자동 항목 `gate_rule`을 넣는다. `needs_tools`는 모든 문항에 자동으로 들어간다.
 - 검사 순서: `tool_call` 항목은 설명에 적힌 도구(local_*, wiki_*, player_state, WebSearch/WebFetch)를 불렀는지 규칙으로 먼저 보고, 안 불렀으면 심사 없이 fail, 불렀으면 설명의 나머지를 심사가 본다(`rule+judge`). 도구 이름이 없는 항목과 다른 유형은 심사만 본다. 사전 조회(`prefetch.*`)도 호출로 센다. `needs`의 `alias:*`와 `player_state:level,zone,class`처럼 `[캐릭터]`로 주는 값은 도구 요구로 보지 않는다. `player_state:quests`는 `[진행 중 퀘스트]` 블록으로 이미 주므로 요구하지 않고, `player_state:talents`는 `local_talent`(프로필로 현재 랭크를 줌), `player_state:quests_done`은 `local_zone_quests`/`local_quest`/`local_chain`(선행 대조)을 불러도 충족으로 본다.
 - `gate_rule`은 퀘스트 도구(local_zone_quests, local_quest, local_chain) 결과에서 선행 미충족(`reason=prereq` 또는 `blocked_by`)인 퀘스트만 본다. 러너가 자르기 전 전체 본문에서 뽑아 `blocked_quests`로 남긴다. 근거 검증(G)도 자르기 전 본문으로 계산한다(결과 파일의 본문은 12KB로 자른다).
 - LLM 심사: `claude -p --model sonnet`, 도구·MCP 없음, JSON 스키마 출력. 입력은 질문, 캐릭터와 채운 상태, 답 줄(토큰을 이름으로 풀어서), conf/src/출처/주의사항, 부른 도구 이름, 심사할 항목뿐이다. 세트의 `note`, `expected_gap`, `basis`, `source`는 넣지 않는다. pass는 답을 인용할 수 있을 때만, 판단 불가면 unclear. 심사 자체가 실패하면 그 항목은 통과율에서 빼고(답의 잘못이 아님) 모두 실패하면 그 행을 건너뛴다. 심사 결과는 `<평가 루트>/judge_cache.jsonl`에 (프롬프트 판, 모델, 입력) 해시로 캐시한다.
@@ -104,7 +116,7 @@ python -X utf8 tools/wowf_ask/bench/eval_report_html.py [--with-answers] [--base
 3. 변경 뒤 `eval_run.py --split dev --tag <name>-dev --note "<무엇을 왜 바꿨나 한 줄>" --score`. 점수 변화가 노이즈보다 커야 개선으로 본다. 노이즈는 두 가지다: 답의 반복 편차(`--repeat 2~3`의 `repeat_sd_mean`)와 심사 편차. [관찰 2026-12-03] 같은 답을 캐시 없이 다시 심사했을 때 판정 6/8 일치, 문항 총점 차 평균 7.4점, 최대 24점(검증 항목이 1~2개인 문항에서 판정 하나가 바뀌면 크게 움직인다). 그래서 **세트 평균이 dev에서 3점 이상 오르고 범주 평균이 문항 1~2개의 판정 변화로만 설명되지 않을 때** 개선으로 본다. 기준선과 같은 심사 캐시를 쓰도록 평가 루트를 공유하면 바뀌지 않은 답은 같은 판정을 받는다.
 4. dev가 올랐으면 `--split holdout --tag <name>-ho --note ... --score`.
 5. **holdout이 떨어지면 채택하지 않는다.** dev만 오르고 holdout이 그대로면 노이즈 범위인지 확인하고 보고한다.
-6. 보고: 변경 요약, dev 전후, holdout 전후, 답·심사 비용, 범주별 변화, `eval_score.py --history-md`로 갱신한 history.md.
+6. 보고: 변경 요약, dev 전후, holdout 전후, 답·심사 비용, 범주별 변화, `eval_score.py --history-md`로 갱신한 history.md(점수와 `--note`만 담고 질문·답 원문은 없다).
 
 ## 비용 [관찰 2026-12-03]
 - 난이도 1, 로컬 DB 중심 5문항: 답 $0.0334(문항당 $0.004~0.009, 8~26초), 심사(sonnet) $0.041(문항당 약 $0.008~0.012), 재심사 $0.020(일부 항목만 다시 심사).
