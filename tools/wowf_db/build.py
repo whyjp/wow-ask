@@ -41,6 +41,7 @@ import openmap as OM  # noqa: E402
 import wowsims as WS  # noqa: E402
 import leatrix as LX  # noqa: E402
 import delta as DL  # noqa: E402
+import overrides as OV  # noqa: E402
 
 LOCK_PATH = HERE / "SOURCES.lock.json"
 RAW_DIR = REPO_ROOT / "data" / "db" / "raw"
@@ -423,7 +424,10 @@ def transform(raw: dict, log=print) -> dict:
             report["parse_failures"][k] = {"data": fail[:20], "data_count": len(fail),
                                            "ko": fail_ko[:20], "ko_count": len(fail_ko)}
     overrides = parse_overrides(raw.get("l10n/Forever/lookupOverrides.lua", ""))
+    l10n_over = []                                            # 정정 파일이 기존 l10n 이름을 바꾼 것(감사용, override_policy.json)
     for iid, name in overrides.items():
+        if ko["item"].get(iid) and ko["item"][iid] != name:
+            l10n_over.append(("item", iid, "name_ko", "l10n_override", ko["item"][iid], name))
         ko["item"][iid] = name
     report["item_overrides_ko"] = len(overrides)
     base_ids = {k: set(data[k]) for k in KINDS}
@@ -567,7 +571,8 @@ def transform(raw: dict, log=print) -> dict:
     report["locations"] = len(locations)
     report["location_status"] = dict(sorted(loc_stats.items()))
     report["conversion_sha256_check"] = conversion_check(raw, conv)
-    return {"rows": rows, "locations": locations, "names": names, "report": report, "overrides": delta["overrides"]}
+    return {"rows": rows, "locations": locations, "names": names, "report": report,
+            "overrides": delta["overrides"] + l10n_over}
 
 
 def conversion_check(raw: dict, conv: dict) -> dict:
@@ -1186,6 +1191,7 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         return out
     if titles:
         out["titles"] = DL.apply_titles(db_path, titles_path, log)
+        out["overrides"] = OV.apply_sync(db_path)                  # 제목이 바꾼 이름을 감사 표에 다시 옮김
         out["seconds"] = round(time.time() - t0, 1)
         return out
     if openmap:
@@ -1238,6 +1244,7 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         out["leatrix"] = apply_leatrix(db_path, False, None, not no_leatrix, log)
         out["curated"] = CU.apply(db_path, wiki_dir, log)          # 위키 chain 블록(docs/14 13절)
         out["titles"] = DL.apply_titles(db_path, titles_path, log)   # 마지막 단계: 한국어 제목 사이드카(있으면)
+        out["overrides"] = OV.apply_sync(db_path)                  # delta_overrides(계층, 제목, l10n 정정) → value_overrides
         out["sqlite_bytes"] = Path(db_path).stat().st_size
     else:
         lock = load_lock(lock_path)
@@ -1332,7 +1339,58 @@ def cmd_check(raw_dir: Path = RAW_DIR, db_path: Path = DB_PATH, dev_dir: Path = 
     else:
         msgs.append("애드온 데이터 없음")
         ok = False
+    if Path(db_path).is_file():
+        ook, omsgs, _ = check_overrides(raw_dir, db_path, lock_path)
+        ok = ok and ook
+        msgs += omsgs
     return ok, msgs
+
+
+def check_overrides(raw_dir: Path = RAW_DIR, db_path: Path = DB_PATH, lock_path: Path = LOCK_PATH,
+                    log=lambda *a: None) -> tuple[bool, list[str], dict]:
+    """override_policy.json 규칙대로 감사 표가 완전하고 최종 값이 우선순위를 따르는지 검사한다(overrides.check).
+    원본 비교값은 잠긴 QuestieDB 원본을 다시 변환해 얻는다(DB 를 쓰지 않음). 원본 캐시가 없으면 그 부분만 건너뛴다."""
+    try:
+        policy = OV.load_policy()
+    except OV.PolicyError as ex:
+        return False, [f"override 정책 파일 오류: {ex}"], {}
+    lock = load_lock(lock_path)
+    client = None
+    try:
+        client = {WT._i(r["ID"]): (WT._i(r["ItemLevel"]), WT._i(r["RequiredLevel"]))
+                  for r in W.read_csv(raw_dir, "ItemSparse", "enUS", ["ID", "ItemLevel", "RequiredLevel"],
+                                      (lock.get("wago") or {}).get("build", W.WAGO_BUILD))}
+    except W.WagoError:
+        pass
+    q_items = q_quest = None
+    try:
+        raw, _ = load_raw(lock, raw_dir)
+        t = transform(raw, log)
+        q_items = {r["id"]: (r["item_level"], r["required_level"]) for r in t["rows"]["item"]}
+        q_quest = {r["id"]: r["name_ko"] for r in t["rows"]["quest"]}
+    except (OSError, KeyError, BuildError):
+        pass
+    con = sqlite3.connect(f"file:{Path(db_path).resolve().as_posix()}?mode=ro", uri=True)
+    try:
+        return OV.check(con, policy, client, q_items, q_quest)
+    finally:
+        con.close()
+
+
+def cmd_overrides(db_path: Path = DB_PATH, raw_dir: Path = RAW_DIR, top: int = 20) -> dict:
+    """감사 표 요약과 의심 목록(suspect_client_value) 상위 예시. 검사 결과 포함."""
+    ok, msgs, det = check_overrides(raw_dir, db_path)
+    con = sqlite3.connect(f"file:{Path(db_path).resolve().as_posix()}?mode=ro", uri=True)
+    try:
+        has = _has_table(con, "value_overrides")
+        by = dict(con.execute("SELECT policy_id || ' ' || field, COUNT(*) FROM value_overrides GROUP BY 1")) if has else {}
+        sus = [dict(zip(("id", "name_ko", "name_en", "field", "questie", "client"), r)) for r in con.execute(
+            "SELECT v.row_id, i.name_ko, i.name_en, v.field, v.source_value, v.final_value FROM value_overrides v "
+            "JOIN items i ON i.id=v.row_id WHERE v.note=? ORDER BY CAST(v.source_value AS INTEGER) DESC, v.row_id LIMIT ?",
+            (OV.SUSPECT, top))] if has else []
+    finally:
+        con.close()
+    return {"ok": ok, "messages": msgs, "detail": det, "rows_by_policy_field": by, "suspect_examples": sus}
 
 
 def cmd_stats(db_path: Path = DB_PATH, dev_dir: Path = DEV_DIR) -> dict:
@@ -1379,11 +1437,16 @@ def main(argv=None) -> int:
     b.add_argument("--wowsims", action="store_true", help="wowsims/forever(MIT) 아이템 능력치·무기 피해만 받아 기존 SQLite 에 적용(--update: HEAD 로 재고정)")
     b.add_argument("--openmap", action="store_true", help="OpenMap(MIT) 지역 레벨대·던전 입구만 받아 기존 SQLite 에 적용(--update: HEAD 로 재고정)")
     sub.add_parser("check")
+    sub.add_parser("overrides", help="override 감사 표 요약, 정책 검사, 의심 목록(suspect_client_value) 상위 20")
     sub.add_parser("stats")
     a = ap.parse_args(argv)
     try:
         if a.cmd == "build":
             print(json.dumps(cmd_build(a.update, a.only, wago=a.wago, curated=a.curated, openmap=a.openmap, leatrix=a.leatrix, game_root=a.game_root, no_leatrix=a.no_leatrix, titles=a.titles, wowsims=a.wowsims), ensure_ascii=False, indent=1))
+        elif a.cmd == "overrides":
+            r = cmd_overrides()
+            print(json.dumps(r, ensure_ascii=False, indent=1))
+            return 0 if r["ok"] else 1
         elif a.cmd == "check":
             ok, msgs = cmd_check()
             print("\n".join(msgs))

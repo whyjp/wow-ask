@@ -192,7 +192,9 @@ TOOLS = [
                        "가방 칸(container_slots), 요구 기술(required_skill, required_skill_rank), 무기 속도(weapon_delay_ms, "
                        "weapon_speed)와 피해(weapon_min_damage, weapon_max_damage, weapon_dps), 능력치(stats: Agility 등), "
                        "세트(item_set_id, item_set_name), 드롭 NPC/오브젝트(대표 좌표), 판매 NPC, 보상으로 주는 퀘스트, 시작하는 "
-                       "퀘스트. 속성은 wago ItemSparse(포에버 1.60.1.71139), 능력치·무기 피해는 wowsims/forever(MIT).",
+                       "퀘스트. 속성은 wago ItemSparse(포에버 1.60.1.71139), 능력치·무기 피해는 wowsims/forever(MIT). "
+                       "overridden 이 있으면 그 필드는 원본(QuestieDB 등)과 다르고 클라이언트 값 우선 정책으로 바뀐 것이다"
+                       "(source_value 원본, winner 최종 출처, note=suspect_client_value 면 클라이언트 값이 의심스러움).",
         "inputSchema": {"type": "object", "properties": dict(_ID_OR_NAME), "additionalProperties": False},
     },
 ]
@@ -739,6 +741,15 @@ class LocalServer:
             body["stats_note"] = WOWSIMS_NOTE
         if r.get("quality") is None:
             body["note"] = "품질은 로컬 DB(wago ItemSparse, wowsims)에 없다. 필요하면 wowdb."
+        if self._has("value_overrides"):         # 빌드가 원본과 다른 값으로 덮어쓴 필드(override_policy.json)
+            ov = {}
+            for o in self.db.q("SELECT field, source_value, source, winner_source, note FROM value_overrides "
+                               "WHERE table_name='items' AND row_id=? ORDER BY rowid LIMIT 20", (iid,)):
+                if o["field"] not in ov:          # 같은 필드가 여러 번 바뀌었으면 맨 처음 원본을 보인다
+                    ov[o["field"]] = {k: v for k, v in (("source_value", o["source_value"]), ("source", o["source"]),
+                                                        ("winner", o["winner_source"]), ("note", o["note"])) if v is not None}
+            if ov:
+                body["overridden"] = ov
         if r.get("npc_drops"):
             body["dropped_by_npcs"] = self._refs("npc", r["npc_drops"], True)
             body["dropped_by_npcs_total"] = len(r["npc_drops"])

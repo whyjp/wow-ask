@@ -16,6 +16,7 @@ sys.path.insert(0, str(DB_TOOLS))
 
 import local_mcp as LM  # noqa: E402
 import openmap as OM  # noqa: E402
+import overrides as OV  # noqa: E402
 import wago_transform as WT  # noqa: E402
 
 ITEMS = ("CREATE TABLE items(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, quality INTEGER, item_level INTEGER,"
@@ -39,6 +40,14 @@ def make_db(path: Path, new_schema: bool = True) -> None:
     con.execute("INSERT INTO items(id, name_en) VALUES(9, 'No Quality')")
     if new_schema:                                   # ItemSparse 에 없고 Item.InventoryType 만 있는 무기(판매가 NULL)
         con.execute("INSERT INTO items(id, name_en, quality, inventory_type) VALUES(647, 'Destiny', 4, 17)")
+        con.execute(OV.SCHEMA)
+        con.executemany("INSERT INTO value_overrides VALUES(?,?,?,?,?,?,?,?,?,?)", [
+            ("items", 3041, "required_level", "25", "QuestieDB(base+delta 계층)", "26", "wago:ItemSparse@71139",
+             "item_required_level_client_wins", "b", None),
+            ("items", 3041, "itemLevel", "30", "QuestieDB 앞 계층", "31", "QuestieDB delta 계층", "questie_delta_layers", "b", None),
+            ("items", 3041, "itemLevel", "31", "QuestieDB 앞 계층", "32", "QuestieDB fixes 계층", "questie_delta_layers", "b", None),
+            ("items", 6948, "item_level", "60", "QuestieDB(base+delta 계층)", "1", "wago:ItemSparse@71139",
+             "item_level_client_wins", "b", OV.SUSPECT)])
     d = ("INSERT INTO dungeons(id, name_ko, name_en, map_id, instance_kind, level_min, level_max, level_source, encounters,"
          " content_tuning_level, entry_level, faction) VALUES(?,?,?,?,?,?,?,?, '[]', ?, ?, 'both')")
     con.executemany(d, [(31, "검은바위 첨탑 하층", "Lower Blackrock Spire", 229, "dungeon", 55, 60, "openmap@0c8c812:entrance", 53, 48),
@@ -91,6 +100,15 @@ class TestLocalItems(unittest.TestCase):
         it = self.item(647)
         self.assertEqual(it["slot_ko"], "양손")                       # 판매가가 없어도 부위 이름은 준다
         self.assertNotIn("sell_price_text", it)
+
+    def test_overridden(self):
+        ov = self.item(3041)["overridden"]
+        self.assertEqual(ov["required_level"], {"source_value": "25", "source": "QuestieDB(base+delta 계층)",
+                                                "winner": "wago:ItemSparse@71139"})
+        self.assertEqual(ov["itemLevel"]["source_value"], "30")       # 여러 번 바뀐 필드는 맨 처음 원본
+        self.assertEqual(self.item(6948)["overridden"]["item_level"]["note"], OV.SUSPECT)
+        self.assertNotIn("overridden", self.item(647))
+        self.assertNotIn("overridden", self.item(9, self.old))       # 감사 표 없는 예전 DB
 
     def test_old_schema_still_works(self):
         it = self.item(9, self.old)

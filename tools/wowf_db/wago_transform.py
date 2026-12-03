@@ -10,6 +10,7 @@ import re
 import sqlite3
 from pathlib import Path
 
+import overrides as OV
 import wago as W
 
 SRC = f"wago.tools DB2@{W.WAGO_BUILD.rsplit('.', 1)[-1]}"   # "wago.tools DB2@71139"
@@ -845,7 +846,8 @@ ENTITY_KIND = {"spells": "spell", "abilities": "ability", "talents": "talent", "
 
 
 def write(db_path: Path, res: dict, lock_wago: dict) -> dict:
-    """기존 local.sqlite 에 wago 표를 (다시) 만들고 items 를 병합한다. QuestieDB 값은 보존(NULL 만 채움)."""
+    """기존 local.sqlite 에 wago 표를 (다시) 만들고 items 를 병합한다. QuestieDB 값은 보존(NULL 만 채움).
+    예외: 템렙·요구 레벨은 클라이언트(ItemSparse) 값이 우선이고 덮어쓴 원본은 value_overrides 에 남긴다(override_policy.json)."""
     db_path = Path(db_path)
     db_path.parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(str(db_path))
@@ -924,9 +926,12 @@ def write(db_path: Path, res: dict, lock_wago: dict) -> dict:
         attr_upd = 0
         wago_ids = {r["id"] for r in t["items_wago"]}
         tag_isp = f"wago:ItemSparse@{BUILD_SHORT}"
+        # 템렙·요구 레벨: 클라이언트 값 우선(사용자 결정 2026-12-03, override_policy.json). 다른 원본은 감사 표에 먼저 남긴다
+        level_audit = OV.record_client_wins(con, t.get("items_attrs", []), f"wago:ItemSparse@{BUILD_SHORT}",
+                                            "QuestieDB(base+delta 계층)")
         for r in t.get("items_attrs", []):
-            c = con.execute(f"UPDATE items SET {sets}, quality=coalesce(quality,?), item_level=coalesce(item_level,?), "
-                            "required_level=coalesce(required_level,?) WHERE id=?",
+            c = con.execute(f"UPDATE items SET {sets}, quality=coalesce(quality,?), item_level=coalesce(?,item_level), "
+                            "required_level=coalesce(?,required_level) WHERE id=?",
                             [r[c] for c in ITEM_NEW_COLS] + [r["quality"], r["item_level"], r["required_level"], r["id"]])
             attr_upd += c.rowcount
             if c.rowcount and r["id"] not in wago_ids:                       # 걸러낸 행으로 채운 경우도 출처를 남긴다
@@ -951,7 +956,8 @@ def write(db_path: Path, res: dict, lock_wago: dict) -> dict:
         con.commit()
         stats = {"items_updated": upd, "items_inserted": ins, "items_icon_only_filled": icon_upd,
                  "items_attrs_updated": attr_upd, "items_inventory_type_from_item": inv_upd,
-                 "quality_null_before_attrs": quality_before, "quality_null_after_attrs": quality_after}
+                 "quality_null_before_attrs": quality_before, "quality_null_after_attrs": quality_after,
+                 "level_overrides": level_audit}
     finally:
         con.close()
     return stats

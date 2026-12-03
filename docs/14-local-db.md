@@ -12,7 +12,7 @@
 | Questie `github.com/Questie/Questie` (라이선스 참고용, 데이터 원천 아님) | `LICENSE.md` | `6c70af1cc283ad4821a5a7b5e9d10f061c343754` (취득 2026-12-03; 이전 `70646dc`, `LICENSE.md` blob sha 동일) | QuestieDB LICENSE.md가 "Questie에서 가져온 부분은 Questie 라이선스를 따른다"고 해서 함께 보관 |
 | OpenMap `github.com/openmap-world/openmap` (MIT, 14절) | `OpenMap/Data/Forever/Levels.lua`(지역 레벨대), `OpenMap/Data/Forever/Places.lua`(던전 입구와 레벨), 루트 `LICENSE` | `0c8c81273e454ae2a0079c9cdbe444fcf054d9c0` (2026-11-29T16:57:52Z, 취득 2026-12-03) | MIT, 사본 `tools/wowf_db/licenses/OpenMap-MIT.txt`. Blizzard 아트는 제외 |
 | wowsims/forever `github.com/wowsims/forever` (MIT, 18절) | `assets/database/db.json`, `assets/database/leftover_db.json`(아이템 능력치·무기 피해), `proto/common.proto`(능력치 번호), 루트 `LICENSE` | `6d9f826e21a1a0f5b0a93c79e26f63917aa77cf9` (2026-12-03T08:41:14Z, 취득 2026-12-03) | MIT, 사본 `tools/wowf_db/licenses/wowsims-forever-MIT.txt` |
-| wago.tools DB2 공개 CSV(제품 `wowf`) | 주문, 직업 기술, 특성, 제작법, 마법부여, 업적, 평판, 종족, 직업, 던전, 지역 이름, 아이템 품질/아이콘/속성, 던전 조율 레벨 (11절, 18절) | 빌드 `1.60.1.71139`, 파일 47개 SHA-256 고정(취득 2026-12-03, ContentTuning·MapDifficulty 추가) | 오픈소스 라이선스 없음. Blizzard 게임 데이터. 계약 19.6 예외로 사용 |
+| wago.tools DB2 공개 CSV(제품 `wowf`) | 주문, 직업 기술, 특성, 제작법, 마법부여, 업적, 평판, 종족, 직업, 던전, 지역 이름, 아이템 품질/아이콘/속성, 던전 조율 레벨 (11절, 18절) | 빌드 `1.60.1.71139`, 파일 55개 SHA-256 고정(취득 2026-12-03, ContentTuning·MapDifficulty 2개 추가로 53 → 55) | 오픈소스 라이선스 없음. Blizzard 게임 데이터. 계약 19.6 예외로 사용 |
 
 - 파일별 blob sha와 크기는 [`tools/wowf_db/SOURCES.lock.json`](../tools/wowf_db/SOURCES.lock.json)에 있다. 빌드는 그 sha의 파일만 받고(`gh api .../contents/<path>?ref=<sha>`, 순차), 받은 바이트의 git blob sha를 잠금과 대조한다. 다르면 중단한다.
 - 새 sha로 올리는 것은 `build --update`일 때뿐이다. 올린 뒤에는 이 문서의 sha와 README 표도 고친다.
@@ -556,7 +556,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - 걸러낸 ItemSparse 행(OLD/TEST, 음수 확장)도 QuestieDB 에 같은 ID 가 있으면 그 행의 빈 품질·속성을 채운다(새 행은 만들지 않음, `sources`에 `wago:ItemSparse@71139` 덧붙임).
 - ItemSparse 에 없는 아이템의 `inventory_type`은 `Item.InventoryType`에서 채운다.
 - `[관찰]` 2026-12-03 빌드: 속성 18,806/25,845행(ItemSparse 19,403행이 덮는 범위). `inventory_type` 25,826행(Item 보강 7,020). 판매가가 0 보다 큰 것 11,548. 표본 `docs/24`: 3041(Bonding 2, SellPrice 3769), 4338(SellPrice 250) 일치.
-- `[관찰]` 템렙·요구 레벨은 기존 규칙대로 QuestieDB 값이 먼저다(wago 는 빈 칸만). ItemSparse 가 덮는 18,806행 중 템렙 232행, 요구 레벨 418행이 클라이언트(ItemSparse) 값과 다르다(예: 3663 요구 레벨 QuestieDB 16, 클라이언트 1). 우선순위를 바꿀지는 결정하지 않았다 `[미검증]`.
+- 템렙·요구 레벨은 클라이언트(ItemSparse) 값이 우선이다(사용자 결정 2026-12-03, 19절). ItemSparse 가 덮는 18,806행 중 QuestieDB 값과 달랐던 템렙 232행, 요구 레벨 418행을 클라이언트 값으로 바꾸고 원본을 `value_overrides`에 남겼다.
 
 ### 18.2 아이템 능력치·무기 피해 (wowsims/forever, `tools/wowf_db/wowsims.py`)
 - `build --wowsims`(잠금에 없으면 위 sha 로 고정, `--update`면 HEAD 로 재고정)로 파일 4개만 받는다. 전체 `build`와 `build --wago`도 wago 다음에 캐시로 다시 적용한다. `build --update`는 wowsims 항목을 이어 쓴다.
@@ -590,3 +590,43 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 ### 18.6 크기·시간 `[관찰]` (작업 폴더 새 빌드, `--only sqlite`)
 - SQLite 60,944,384 B → 63,623,168~63,631,360 B (+2.68~2.69 MB, 빌드마다 페이지 배치 차이). 전체 빌드 22.0 초 → 19.6~24.8 초(네 번 측정, 차이는 측정 잡음 범위). 단계별: wago 4.6 초, wowsims 1.2 초. 애드온 데이터는 2,665,050 B → 2,655,370 B(품질 `nil`이 숫자로 바뀌어 조금 줄었다).
 - 시험: `tools/wowf_db/test_db_items.py`, `tools/wowf_db/test_wowsims.py`, `tools/wowf_ask/test_local_items.py`.
+
+## 19. override 정책과 감사 표 `value_overrides` (사용자 결정 2026-12-03)
+
+원칙(결정자: 사용자, 2026-12-03): **포에버 클라이언트 값(같은 빌드의 wago DB2, 클라이언트 API 수집값)이 있으면 그 값이 우선한다. 원본과 다른 값으로 덮어쓰면 덮어쓴 원본을 감사 표에 남긴다.** 기계 판독 정책은 [`tools/wowf_db/override_policy.json`](../tools/wowf_db/override_policy.json)이다(규칙마다 `id, table, field, sources_in_priority_order, rule, reason, decided_by, date, impl, audit`). 형식은 `overrides.load_policy`가 검사한다.
+
+### 19.1 정책 표
+| id | 대상 | 우선순위(앞이 이김) | 방식 | 감사 | 구현 |
+|---|---|---|---|---|---|
+| `item_level_client_wins` | items.item_level | ItemSparse > QuestieDB(계층 적용 후) > wowsims | client_wins | 예 | `wago_transform.write`, `overrides.record_client_wins`, `wowsims.apply`(빈 칸만) |
+| `item_required_level_client_wins` | items.required_level | 위와 같음(ItemSparse 0 = 요구 없음도 값) | client_wins | 예 | 위와 같음 |
+| `item_quality_fill` | items.quality | ItemSparse > wowsims | fill_only | 아니오(덮어쓰기 없음) | `wago_transform.write`, `wowsims.apply` |
+| `item_name_ko_l10n_override` | items.name_ko | lookupOverrides koKR > lookupItems koKR > ItemSparse koKR | override_file_then_fill | 예(`delta_overrides` 경유) | `build.transform`(`parse_overrides`), `wago_transform.write` |
+| `quest_name_ko_client_title` | quests.name_ko | 클라이언트 API 제목 > QuestieDB l10n | client_wins | 예(`delta_overrides` 경유) | `delta.apply_titles` |
+| `questie_delta_layers` | quests/npcs/objects/items 원 필드 | fixes > traces > delta > QuestieDB 기본 | layer_order | 예(`delta_overrides` 경유) | `delta.apply_layers` |
+| `item_inventory_type_fill` | items.inventory_type | ItemSparse > Item | fill_only | 아니오 | `wago_transform.write` |
+| `dungeon_level_range_source` | dungeons.level_min/max | OpenMap 입구(날개) > OpenMap 입구(같은 지도) > OpenMap zone_levels | source_selection | 아니오(빈 칸만, Leatrix 는 나란히) | `openmap.link_dungeon_levels`, `local_dungeon` |
+| `zone_level_range_side_by_side` | zone_levels | OpenMap, Leatrix 행을 따로 저장 | side_by_side | 아니오(덮어쓰기 없음) | `openmap.apply`, `leatrix.apply`, `local_mcp._level_range` |
+| `area_uimap_override` | 지역→지도 변환 | areaIdToUiMapIdOverride > areaIdToUiMapId | override_file_then_fill | 아니오(입력 변환 표) | `build.parse_zone_map` |
+| `dungeon_map_id_resolution` | dungeons.map_id | MapID > 이름 > ContentTuning > 정규화 > 접두 | source_selection | 아니오(빈 칸만, `map_match`에 방법) | `wago_transform.dungeon_map_links` |
+
+- 코드에서 찾은 규칙만 옮겼다. 평판(factions)에는 덮어쓰기 규칙이 없다 `[관찰]`.
+- 같은 원칙과 맞지 않는 기존 규칙 하나는 그대로 두었다: `items.name_ko`는 QuestieDB l10n 이 wago koKR 보다 먼저다(빈 칸만 wago). 바꿀지는 사용자 결정 대상이다.
+
+### 19.2 감사 표
+`value_overrides(table_name, row_id, field, source_value, source, final_value, winner_source, policy_id, build_id, note)`. `table`은 SQL 예약어라 `table_name`으로 했다. `build_id`는 그 빌드의 `meta.generated_at`. 규칙별로 지우고 다시 넣으므로 다시 빌드해도 같은 결과다. 아이템 레벨 행은 wago 단계(`WT.write`)가, `delta_overrides` 계열은 빌드 끝(`overrides.apply_sync`, `build --titles` 뒤에도)이 만든다.
+
+`[관찰]` 2026-12-03 빌드 행 수: `item_level_client_wins` 232, `item_required_level_client_wins` 418, `item_name_ko_l10n_override` 2, `quest_name_ko_client_title` 2, `questie_delta_layers` 4,290. DB 크기 63,623,168 → 64,659,456 B(+약 1.0 MB). 전체 빌드 24.7~32.9 초(세 번 측정).
+
+### 19.3 의심 표시 `suspect_client_value`
+클라이언트 값이 0 또는 1 이고 원본이 5 이상이면 `note='suspect_client_value'`. 값은 결정대로 클라이언트 값을 쓰고 표시만 남긴다(사용자가 예외를 정할 수 있게). `[관찰]` 288건(아이템 287개): 요구 레벨 287, 템렙 1. 예: 13603 최상급 주문석 요구 레벨 60 → 0, 20810 서명된 야전 임무 보고서 템렙 60 → 1. 목록은 `python -X utf8 tools/wowf_db/build.py overrides`(상위 20).
+
+### 19.4 검사
+`build.py check`(그리고 `build.py overrides`)가 `overrides.check`를 부른다. 실패하면 `check`가 실패한다.
+- (a) 정책별 감사 행 수, 정책에 없는 `policy_id` 행이 있으면 실패.
+- (b) 재계산: ItemSparse 값이 있는 모든 아이템의 최종 템렙·요구 레벨이 클라이언트 값인지, 감사 행의 `final_value`가 지금 값과 같은지. 퀘스트 제목은 `quest_titles_ko`와 같은지.
+- (c) 누락: 잠긴 QuestieDB 원본을 다시 변환(`build.transform`, DB 를 쓰지 않음)해 원본과 클라이언트가 다른데 감사 행이 없는 아이템·퀘스트 제목이 0건인지. `delta_overrides` 계열은 건수가 같은지.
+- `[관찰]` 2026-12-03: 모두 통과(최종 값 위반 0, 감사 누락 0). 검사 시간 약 22초(대부분 원본 재변환).
+
+### 19.5 도구
+`local_item`: 감사 행이 있으면 `overridden: {field: {source_value, source, winner, note?}}`. 같은 필드가 여러 번 바뀌었으면 맨 처음 원본을 보인다.
