@@ -2866,6 +2866,40 @@
    },
    "error": true,
    "error_contains": "armor"
+  },
+  {
+   "id": "trainer-profession-short-name",
+   "trap": "교관 목록 전문기술 이름: '재봉'도 재봉술로(local_recipe 와 같게)",
+   "tool": "local_catalog",
+   "args": {
+    "kind": "trainer",
+    "profession": "재봉"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human"
+   },
+   "expect": [
+    [
+     "eq",
+     "trainer_of",
+     "Tailoring"
+    ],
+    [
+     "hasall",
+     "training_ranks[].rank",
+     [
+      "Journeyman",
+      "Expert",
+      "Artisan"
+     ]
+    ],
+    [
+     "contains",
+     "training_note",
+     "초급(Apprentice)"
+    ]
+   ]
   }
  ]
 }

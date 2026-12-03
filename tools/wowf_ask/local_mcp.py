@@ -2766,10 +2766,18 @@ class LocalServer:
 
     def _catalog_trainers(self, profession) -> dict:
         if isinstance(profession, str) and profession.strip():
-            q = profession.strip()
+            q = _alias("profession", profession.strip())         # 기공 → 기계공학 등(local_recipe 와 같은 별칭)
             en = q
             if self._has("skill_lines"):
-                r = self.db.q("SELECT name_en FROM skill_lines WHERE name_ko = ? OR name_en = ? COLLATE NOCASE LIMIT 1", (q, q))
+                r = []
+                if self._has("recipes"):                      # 전문기술(제작법이 있는 기술) 안에서 먼저: 정확 > 부분(재봉 → 재봉술)
+                    pat = "%" + _like(q[:MAX_QUERY]) + "%"
+                    r = self.db.q("SELECT name_en FROM skill_lines WHERE (name_ko LIKE ? ESCAPE '\\' OR name_en LIKE ? ESCAPE '\\') "
+                                  "AND id IN (SELECT DISTINCT skill_line FROM recipes) "
+                                  "ORDER BY (name_ko = ? OR name_en = ? COLLATE NOCASE) DESC, length(name_ko), id LIMIT 1",
+                                  (pat, pat, q, q))
+                if not r:
+                    r = self.db.q("SELECT name_en FROM skill_lines WHERE name_ko = ? OR name_en = ? COLLATE NOCASE LIMIT 1", (q, q))
                 en = r[0][0] if r else q
             label = en
         elif self._class:
