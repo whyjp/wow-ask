@@ -217,7 +217,8 @@ TOOLS += [
     {"name": "local_ability",
      "description": "직업 기술의 랭크 표(name: 랭크별 주문 ID, 습득 레벨, 수치 stats(재사용 대기시간, 지속시간, 시전 시간, "
                     "사거리, 비용)와 풀린 설명 desc) 또는 직업의 레벨대별 기술 목록(class + level_min/level_max). "
-                    "직업/종족 필터가 있으면 다른 직업·종족 기술은 뺀다." + _WAGO_NOTE,
+                    "교관 훈련 비용(train_cost 코퍼, train_cost_text, train_level, 합계 train_cost_total)과 퀘스트로 배우는 "
+                    "경우(learned_by_quest)도 준다(What's Training, MIT). 직업/종족 필터가 있으면 다른 직업·종족 기술은 뺀다." + _WAGO_NOTE,
      "inputSchema": {"type": "object", "properties": {
          "name": _ID_OR_NAME["name"],
          "level_min": {"type": "integer", "minimum": 0, "maximum": 100},
@@ -981,7 +982,9 @@ class LocalServer:
                                             "class_mask", "race_mask", "is_talent")
                       if a.get(k) is not None and (k != "is_talent" or a[k])} for a in rows]
             self._add_rank_stats(ranks)
-            return self._wout("ability", {"name": q, "count": len(ranks), "ranks": ranks})
+            body = {"name": q, "count": len(ranks), "ranks": ranks}
+            self._add_training(ranks, body, quests=True)
+            return self._wout("ability", body)
         if self._class_bit is None:
             raise ToolError("name 이나 class(예: MAGE) 가 필요합니다.")
         rows = [_row(x) for x in self.db.q(
@@ -990,8 +993,41 @@ class LocalServer:
         rows = [a for a in self._abilities_where_ok(rows) if a.get("class_mask")]
         items = [{k: a.get(k) for k in ("learn_level", "spell_id", "name_ko", "rank_ko", "skill_line_ko")
                   if a.get(k) is not None} for a in rows]
-        return self._wout("ability", {"class": self._class, "level_min": lo, "level_max": hi, "count": len(items),
-                                      "abilities": items, "note": "특성으로 배우는 주문은 뺐다(local_talent)."})
+        body = {"class": self._class, "level_min": lo, "level_max": hi, "count": len(items),
+                "abilities": items, "note": "특성으로 배우는 주문은 뺐다(local_talent)."}
+        self._add_training(items, body)
+        return self._wout("ability", body)
+
+    def _add_training(self, rows: list[dict], body: dict, quests: bool = False) -> None:
+        """What's Training(trainer_spells/quest_spells)이 있으면 각 주문에 교관 비용과 레벨, 퀘스트 습득을 붙인다."""
+        if not self._has("trainer_spells") or not rows:
+            return
+        ids = [r["spell_id"] for r in rows if r.get("spell_id")]
+        if not ids:
+            return
+        qm = ",".join("?" * len(ids))
+        cls = [self._class] if self._class else []
+        tr = {}
+        for t in self.db.q(f"SELECT spell_id, class_token, level, cost FROM trainer_spells WHERE spell_id IN ({qm})"
+                           + (" AND class_token=?" if cls else "") + " ORDER BY level", ids + cls):
+            tr.setdefault(t["spell_id"], t)
+        total = 0
+        for r in rows:
+            t = tr.get(r.get("spell_id"))
+            if t is not None and t["cost"] is not None:
+                r["train_cost"], r["train_cost_text"], r["train_level"] = t["cost"], _money_ko(t["cost"]), t["level"]
+                total += t["cost"]
+        if quests and self._has("quest_spells"):
+            for r in rows:
+                qs = self.db.q("SELECT level, quests FROM quest_spells WHERE spell_id=?"
+                               + (" AND class_token=?" if cls else ""), [r.get("spell_id")] + cls)
+                if qs:
+                    r["learned_by_quest"] = [{"level": x["level"], "quests": json.loads(x["quests"] or "[]")} for x in qs[:6]]
+        if tr:
+            body["train_cost_total"], body["train_cost_total_text"] = total, _money_ko(total)
+            src = self.db.q("SELECT value FROM meta WHERE key='whatstraining_sha'") if self._has("meta") else []
+            body["train_source"] = (f"What's Training(MIT, whatstraining@{src[0][0][:7]}) 교관 기본 가격, 평판 할인 미반영"
+                                    if src else "What's Training(MIT) 교관 기본 가격, 평판 할인 미반영")
 
     # ---- 특성: Trait 트리(talent_*) + 플레이어 프로필 대조 (docs/14 11.4, 11.8)
     def _resolve_class_arg(self, args) -> None:
