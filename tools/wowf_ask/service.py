@@ -1540,6 +1540,10 @@ class AskService:
         except Exception:
             out = {"ok": False}
         ms = int((time.time() - t0) * 1000)
+        if rec is not None:        # 세 번째 LLM 호출도 파이프라인에 보이게 구간을 남긴다
+            t1 = round(time.time() - job.t_recv, 2)
+            rec.setdefault("tier_runs", []).append({"tier": "salvage", "ms": ms, "ok": bool(out.get("ok") and out.get("lines")),
+                                                    "t0": max(0.0, round(t1 - ms / 1000.0, 2)), "t1": t1})
         if not out.get("ok") or not out.get("lines"):
             self._say("salvage 실패 - 폴백", level="warn")
             return None

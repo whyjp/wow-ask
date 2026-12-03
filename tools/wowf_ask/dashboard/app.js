@@ -987,6 +987,36 @@
     for (let t = 0; t <= T + 1e-6; t += step) out.push(t);
     return out;
   }
+  // 자세한 답 안에서 모델이 생각한 구간(LLM 턴): 도구 호출이 한 번에 나가고 돌아오는 묶음 사이의 틈이다. 도구를 기다리는 동안은 모델이 쉰다.
+  function llmTurns(deep, pre, tools) {
+    if (!deep) return [];
+    const start = Math.max(deep.t0, ...pre.map((c) => c.t1));   // 사전 조회가 끝난 뒤 모델이 시작한다
+    const batches = [];
+    for (const c of [...tools].sort((a, b) => a.t0 - b.t0)) {
+      const last = batches[batches.length - 1];
+      if (last && c.t0 <= last.t1 + 0.05) last.t1 = Math.max(last.t1, c.t1);
+      else batches.push({ t0: c.t0, t1: c.t1 });
+    }
+    const turns = [];
+    let cur = Math.min(start, deep.t1);
+    for (const b of batches) {
+      if (b.t0 > cur + 0.05) turns.push({ t0: cur, t1: Math.min(b.t0, deep.t1) });
+      cur = Math.max(cur, b.t1);
+    }
+    if (deep.t1 > cur + 0.05) turns.push({ t0: cur, t1: deep.t1 });
+    return turns.map((t, i) => ({ id: `llm:${i}`, t0: t.t0, t1: t.t1, text: `LLM 턴 ${i + 1} ${fmtDur(t.t1 - t.t0)}`,
+      cls: `llm${deep.open && i === turns.length - 1 ? ' open' : ''}`, open: false }));
+  }
+  // 아무 답 단계도 돌지 않는 구간: 접수 뒤 시작 전 대기, 마지막 답 단계가 끝난 뒤 후처리와 전달.
+  function flowGaps(runs, endSec) {
+    if (!runs.length) return [];
+    const first = Math.min(...runs.map((r) => r.t0));
+    const last = Math.max(...runs.map((r) => r.t1));
+    const out = [];
+    if (first > 0.3) out.push({ id: 'gap:head', t0: 0, t1: first, text: `시작 전 대기 ${fmtDur(first)}`, cls: 'gap' });
+    if (endSec - last > 0.3) out.push({ id: 'gap:tail', t0: last, t1: endSec, text: `후처리·전달 ${fmtDur(endSec - last)}`, cls: 'gap' });
+    return out;
+  }
   function pipelineFlow(rec) {
     const calls = arr(rec.calls).filter((c) => c && num(c.t0) !== null);
     const runs = arr(rec.tier_runs).filter((r) => r && num(r.t0) !== null && num(r.t1) !== null);
@@ -1006,16 +1036,22 @@
     const preCalls = spans.filter((c) => c.pf);
     const preRows = preCalls.map((c, i) => addRow(i === 0 ? '사전 조회' : '', [{ id: `c:${c.id}`, ...c, text: callLabel(c), cls: `pre${c.ok === false ? ' fail' : ''}` }]));
     const runNodes = [];
-    for (const tier of ['fast', 'deep']) {
+    const TL = { ...TIER, salvage: '수집 자료로 정리' };     // 세 번째 LLM 호출(정리)도 보인다
+    for (const tier of ['fast', 'deep', 'salvage']) {
       for (const r of runs.filter((x) => x.tier === tier)) {
-        runNodes.push({ tier, t0: r.t0, t1: r.t1, open: false, ok: r.ok, text: `${TIER[tier]} ${fmtDur(r.t1 - r.t0)}${r.ok === false ? ' (실패)' : ''}`, cls: `run run-${tier}${r.ok === false ? ' fail' : ''}` });
+        runNodes.push({ tier, t0: r.t0, t1: r.t1, open: false, ok: r.ok, text: `${TL[tier]} ${fmtDur(r.t1 - r.t0)}${r.ok === false ? ' (실패)' : ''}`, cls: `run run-${tier}${r.ok === false ? ' fail' : ''}` });
       }
-      if (pending.includes(tier)) runNodes.push({ tier, t0: 0, t1: Math.max(0.1, endSec), open: !finished, text: `${TIER[tier]} 작성 중`, cls: `run run-${tier} open` });
+      if (pending.includes(tier)) runNodes.push({ tier, t0: 0, t1: Math.max(0.1, endSec), open: !finished, text: `${TL[tier]} 작성 중`, cls: `run run-${tier} open` });
     }
     const runRowOf = {};
-    for (const n of runNodes) { n.id = `r:${n.tier}`; runRowOf[n.tier] = addRow(runRowOf[n.tier] === undefined ? TIER[n.tier] : '', [n]); }
+    for (const n of runNodes) { n.id = `r:${n.tier}`; runRowOf[n.tier] = addRow(runRowOf[n.tier] === undefined ? TL[n.tier] : '', [n]); }
     const toolCalls = spans.filter((c) => !c.pf);
+    const deepNode = runNodes.find((n) => n.tier === 'deep');
+    const turns = llmTurns(deepNode, preCalls, toolCalls);
+    if (turns.length) addRow('LLM 턴', turns);
     const toolRows = packRows(toolCalls).map((row, i) => addRow(i === 0 ? '도구 호출' : '', row.map((c) => ({ id: `c:${c.id}`, ...c, text: callLabel(c), cls: `tool${c.ok === false ? ' fail' : ''}${c.open ? ' open' : ''}` }))));
+    const gaps = flowGaps(runNodes, endSec);
+    if (gaps.length) addRow('대기·후처리', gaps);
     const outNodes = [];
     const ttfa = num(rec.ttfa_ms) !== null ? rec.ttfa_ms / 1000 : null;
     if (ttfa !== null) outNodes.push({ id: 'out:first', t0: ttfa, t1: ttfa, text: '첫 답 전달', cls: 'out marker', marker: true });
@@ -1043,6 +1079,7 @@
     }
 
     // 요약 칩
+    const turnSum = turns.reduce((a, t) => a + (t.t1 - t.t0), 0);
     const conc = concurrency(spans);
     const sumDur = spans.reduce((a, c) => a + (c.t1 - c.t0), 0);
     const preMax = preCalls.reduce((a, c) => Math.max(a, c.t1 - c.t0), 0);
@@ -1058,6 +1095,9 @@
       conc.max > 1 ? chip(`최대 동시 ${conc.max}건`, 'plain', '같은 시각에 진행 중이던 호출의 최대 수') : null,
       conc.max > 1 && sumDur - conc.union >= 0.1 ? chip(`병렬로 ${fmtDur(sumDur - conc.union)} 절약`, 'plain', `호출 시간 합 ${fmtDur(sumDur)} 대신 겹쳐서 ${fmtDur(conc.union)}`) : null,
       overlap ? chip('빠른 답 ∥ 자세한 답 동시 진행', 'plain', '두 답을 동시에 만들어 먼저 끝난 쪽을 먼저 전달합니다') : null,
+      turns.length ? chip(`LLM 턴 ${turns.length}회 · 모델 ${fmtDur(turnSum)} · 도구 대기 ${fmtDur(Math.max(0, deepNode.t1 - deepNode.t0 - turnSum))}`, 'plain',
+        '자세한 답 안에서 모델이 생각한 시간의 합과 도구 결과를 기다린 시간(사전 조회 포함)') : null,
+      gaps.length ? chip(`빈 구간 ${fmtDur(gaps.reduce((a, g) => a + (g.t1 - g.t0), 0))}`, 'plain', '어떤 답 단계도 돌지 않은 시간(시작 전 대기, 후처리와 전달)') : null,
       slow && slow.t1 - slow.t0 >= 0.5 ? chip(`가장 느린 호출 ${callLabel(slow)} ${fmtDur(slow.t1 - slow.t0)}`, 'plain') : null,
       fails ? chip(`실패 ${fails}건`, 'st st-error') : null);
 
@@ -1110,6 +1150,7 @@
       lane.appendChild(meas);
       const width = (t) => { meas.textContent = t; return meas.getBoundingClientRect().width; };
       const bars = [...lane.querySelectorAll('.fnode:not(.fn-measure)')].sort((a, b) => a.offsetLeft - b.offsetLeft);
+      let taken = 0;   // 이 줄에서 이미 막대나 글자가 차지한 가장 오른쪽 위치(px). 글자끼리 겹치지 않게 한다.
       bars.forEach((bar, i) => {
         const t = bar.querySelector('.fn-text');
         bar.classList.remove('fn-narrow', 'fn-flip', 'fn-notext');
@@ -1118,20 +1159,22 @@
         const textW = width(full);
         const barW = bar.offsetWidth;
         const marker = bar.classList.contains('fn-marker');
-        if (!marker && textW + 20 <= barW) return;                 // 안에 다 들어감
-        if (!marker && barW >= 96) return;                         // 안에서 줄임표로 보임
+        if (!marker && textW + 20 <= barW) { taken = Math.max(taken, bar.offsetLeft + barW); return; }   // 안에 다 들어감
+        if (!marker && barW >= 96) { taken = Math.max(taken, bar.offsetLeft + barW); return; }         // 안에서 줄임표로 보임
         const left = bar.offsetLeft;
         const prev = bars[i - 1];
         const next = bars[i + 1];
         const rightRoom = (next ? next.offsetLeft : laneW) - (left + (marker ? 7 : barW)) - 10;
-        const leftRoom = left - (marker ? 7 : 0) - (prev ? prev.offsetLeft + prev.offsetWidth : 0) - 10;
+        const leftRoom = left - (marker ? 7 : 0) - Math.max(taken, prev ? prev.offsetLeft + prev.offsetWidth : 0) - 10;
         let side = 'right';
         let room = rightRoom;
         if (rightRoom < textW && leftRoom > rightRoom) { side = 'left'; room = leftRoom; }
         bar.classList.add('fn-narrow');
         if (side === 'left') bar.classList.add('fn-flip');
-        if (room < 34) { bar.classList.add('fn-notext'); return; }
+        const edge = left + (marker ? 7 : barW);
+        if (room < 34) { bar.classList.add('fn-notext'); taken = Math.max(taken, edge); return; }
         if (textW > room) t.style.maxWidth = `${Math.floor(room)}px`;
+        taken = Math.max(taken, side === 'right' ? edge + 6 + Math.min(textW, room) : edge);
       });
       meas.remove();
     }

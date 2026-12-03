@@ -552,6 +552,11 @@
 .fn-run-fast { --c: var(--high); background: var(--high-bg); }
 .fn-run-deep { --c: var(--gold); background: var(--accent-soft); }
 .fn-out { --c: var(--gold-hi); }
+.fn-llm { --c: var(--accent); background: var(--accent-soft); }
+.fn-run-salvage { --c: var(--ref-g); background: var(--ref-g-bg); }
+.fn-gap { --c: var(--muted); border-style: dashed; border-left-width: 1px; color: var(--muted);
+  background: repeating-linear-gradient(135deg, transparent 0 5px, var(--line) 5px 7px); }
+.fedge-salvage { stroke: var(--ref-g); }
 .fn-fail { --c: var(--err); background: var(--err-bg); }
 .fn-narrow { padding: 0; }
 .fn-narrow .fn-text { position: absolute; left: calc(100% + 6px); color: var(--ink); }
