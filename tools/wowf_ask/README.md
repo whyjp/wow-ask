@@ -273,6 +273,12 @@ service 옵션:
 
 두 요청 모두 UA는 `Mozilla/5.0 (compatible; wowf-ask)`다.
 
+에이전트의 wowdb 도구(`mcp__wowdb__search`, `get_entity`, `list_entities`)는 로컬 stdio 프록시 `wowdb_proxy_mcp.py`를 거친다. `claude -p`가 원격 HTTP MCP 접속을 기다리느라 질문마다 기동이 수 초 늦어지던 문제 때문이다.
+- `initialize`와 `tools/list`는 원격에 묻지 않고 `wowdb_tools.json`(원격 `tools/list` 응답 그대로)으로 답한다. 원격에는 `tools/call`이 올 때만, 모델이 준 도구 이름과 인자만 보낸다(같은 UA).
+- 원격 시간 초과(호출당 12초), 연결 실패, HTTP 오류, 잘못된 JSON은 `isError` 도구 결과로 돌려준다. 러너의 `wd_calls`가 이것을 실패로 세어 서킷 브레이커가 예전처럼 동작한다.
+- 원격 스키마가 바뀌었는지는 `python -X utf8 tools/wowf_ask/wowdb_proxy_mcp.py --check-schema`(원격 1회)로 확인하고, 다르면 `wowdb_tools.json`을 갱신한다.
+- `WOWF_WOWDB_PROXY=0`이면 예전처럼 CLI가 원격 HTTP MCP에 직접 붙는다(되돌리기와 지연 비교용).
+
 캐릭터명과 계정 정보는 전달되지 않는다. 로컬 `data/ask/cache.json`의 키에는 지역 이름과 질문 해시가 들어가고, 답변 본문도 저장된다.
 
 ## 가정과 계약 해석
