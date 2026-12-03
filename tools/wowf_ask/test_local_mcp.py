@@ -572,6 +572,28 @@ class TestWagoTools(unittest.TestCase):
         ranks = {x["spell_id"]: x for x in body(self.run_w([call(1, "local_ability", {"name": "시험 방"})], db=db, level=20)[1])["ranks"]}
         self.assertEqual(sorted(i for i, x in ranks.items() if "stats" in x), [7402, 7403, 7412, 7413])   # 계열마다 현재+다음
 
+    def test_rank_hint_needs_player_level(self):
+        db = self._ranked_db(levels=(4, 10, 20, 30))
+        args = {"name": "시험 치유"}
+        hint = lambda **kw: body(self.run_w([call(1, "local_ability", args)], db=db, **kw)[1])
+        self.assertNotIn("rank_hint", hint())                                   # 레벨을 모르면 요약값 없음
+        b = hint(level=12)
+        self.assertEqual(b["player_level"], 12)
+        self.assertEqual(b["rank_hint"], [{"name_ko": "시험 치유", "current_rank": "2 레벨", "current_rank_spell_id": 3002, "current_learn_level": 10,
+                                           "next_rank": "3 레벨", "next_rank_spell_id": 3003, "next_rank_learn_level": 20}])
+        h = hint(level=60)["rank_hint"][0]
+        self.assertEqual((h["current_rank_spell_id"], "next_rank_learn_level" in h), (3004, False))   # 최고 랭크 이후엔 다음 없음
+        h = hint(level=2)["rank_hint"][0]
+        self.assertEqual(("current_rank" in h, h["next_rank_learn_level"]), (False, 4))              # 아직 못 배움
+        h = hint(level=10)["rank_hint"][0]
+        self.assertEqual((h["current_learn_level"], h["next_rank_learn_level"]), (10, 20))           # 경계: 습득 레벨 == 플레이어 레벨
+
+    def test_server_level_is_default_talent_level(self):
+        a = {"class": "MAGE", "spec": "냉기"}
+        by_arg = body(self.run_w([call(1, "local_talent", {**a, "level": 27})])[1])
+        by_server = body(self.run_w([call(1, "local_talent", a)], level=27)[1])
+        self.assertEqual(by_arg.get("player"), by_server.get("player"))
+
     def test_spell_on_old_db_without_stat_columns(self):
         db = self.dir / "old_spells.sqlite"
         shutil.copy(self.db, db)

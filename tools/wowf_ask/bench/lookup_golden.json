@@ -1847,6 +1847,241 @@
      "both"
     ]
    ]
+  },
+  {
+   "id": "hint-heal-lv20",
+   "trap": "rank_hint: 지금 쓸 최고 랭크와 다음 랭크 습득 레벨(경계 포함)",
+   "tool": "local_ability",
+   "args": {
+    "name": "Heal"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 20
+   },
+   "expect": [
+    [
+     "eq",
+     "player_level",
+     20
+    ],
+    [
+     "eq",
+     "rank_hint[0].name_ko",
+     "치유"
+    ],
+    [
+     "eq",
+     "rank_hint[0].current_rank",
+     "1 레벨"
+    ],
+    [
+     "eq",
+     "rank_hint[0].current_learn_level",
+     16
+    ],
+    [
+     "eq",
+     "rank_hint[0].next_rank_learn_level",
+     22
+    ]
+   ]
+  },
+  {
+   "id": "hint-heal-lv22",
+   "trap": "rank_hint: 지금 쓸 최고 랭크와 다음 랭크 습득 레벨(경계 포함)",
+   "tool": "local_ability",
+   "args": {
+    "name": "Heal"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 22
+   },
+   "expect": [
+    [
+     "eq",
+     "player_level",
+     22
+    ],
+    [
+     "eq",
+     "rank_hint[0].name_ko",
+     "치유"
+    ],
+    [
+     "eq",
+     "rank_hint[0].current_rank",
+     "2 레벨"
+    ],
+    [
+     "eq",
+     "rank_hint[0].current_learn_level",
+     22
+    ],
+    [
+     "eq",
+     "rank_hint[0].next_rank_learn_level",
+     28
+    ]
+   ]
+  },
+  {
+   "id": "hint-heal-lv60",
+   "trap": "rank_hint: 지금 쓸 최고 랭크와 다음 랭크 습득 레벨(경계 포함)",
+   "tool": "local_ability",
+   "args": {
+    "name": "Heal"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 60
+   },
+   "expect": [
+    [
+     "eq",
+     "player_level",
+     60
+    ],
+    [
+     "eq",
+     "rank_hint[0].name_ko",
+     "치유"
+    ],
+    [
+     "eq",
+     "rank_hint[0].current_rank",
+     "4 레벨"
+    ],
+    [
+     "eq",
+     "rank_hint[0].current_learn_level",
+     34
+    ],
+    [
+     "nokey",
+     "rank_hint[0].next_rank_learn_level"
+    ]
+   ]
+  },
+  {
+   "id": "hint-heal-lv10",
+   "trap": "rank_hint: 지금 쓸 최고 랭크와 다음 랭크 습득 레벨(경계 포함)",
+   "tool": "local_ability",
+   "args": {
+    "name": "Heal"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 10
+   },
+   "expect": [
+    [
+     "eq",
+     "player_level",
+     10
+    ],
+    [
+     "eq",
+     "rank_hint[0].name_ko",
+     "치유"
+    ],
+    [
+     "nokey",
+     "rank_hint[0].current_rank"
+    ],
+    [
+     "eq",
+     "rank_hint[0].next_rank_learn_level",
+     16
+    ]
+   ]
+  },
+  {
+   "id": "hint-no-level",
+   "trap": "레벨을 모르면 rank_hint 없음",
+   "tool": "local_ability",
+   "args": {
+    "name": "Heal"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST"
+   },
+   "expect": [
+    [
+     "nokey",
+     "rank_hint"
+    ],
+    [
+     "nokey",
+     "player_level"
+    ]
+   ]
+  },
+  {
+   "id": "hint-renew-lv20",
+   "trap": "소생 20레벨: 현재 3랭크, 다음 4랭크는 26레벨",
+   "tool": "local_ability",
+   "args": {
+    "name": "소생"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 20
+   },
+   "expect": [
+    [
+     "eq",
+     "rank_hint[0].current_rank",
+     "3 레벨"
+    ],
+    [
+     "eq",
+     "rank_hint[0].next_rank_learn_level",
+     26
+    ]
+   ]
+  },
+  {
+   "id": "hint-partial-groups",
+   "trap": "부분 일치는 계열마다 요약값(보호막: 신의 권능과 화염 보호막)",
+   "tool": "local_ability",
+   "args": {
+    "name": "보호막"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 20
+   },
+   "expect": [
+    [
+     "hasall",
+     "rank_hint[].name_ko",
+     [
+      "신의 권능: 보호막",
+      "화염 보호막"
+     ]
+    ],
+    [
+     "has",
+     "rank_hint[].current_rank_spell_id",
+     600
+    ]
+   ]
   }
  ]
 }

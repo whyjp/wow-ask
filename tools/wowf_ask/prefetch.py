@@ -175,6 +175,13 @@ def _cut(s: str, cap: int) -> str:
     return b[:max(0, cap - 12)].decode("utf-8", "ignore") + " …[잘림]"
 
 
+def _int_or_none(v):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return None
+
+
 def _args_of(cfg: dict | None, flag: str):
     args = [str(a) for a in (cfg or {}).get("args") or []]
     return args[args.index(flag) + 1] if flag in args and args.index(flag) + 1 < len(args) else None
@@ -182,9 +189,11 @@ def _args_of(cfg: dict | None, flag: str):
 
 class Prefetcher:
     def __init__(self, db: Path | None, *, faction=None, race=None, klass=None, profile: Path | None = None,
-                 wiki_root: Path | None = None, lex=None, vocab: dict | None = None, budget: float = BUDGET_S):
+                 wiki_root: Path | None = None, lex=None, vocab: dict | None = None, budget: float = BUDGET_S,
+                 level: int | None = None):
         self.db = Path(db) if db else None
         self.faction, self.race, self.klass = faction, race, klass
+        self.level = level                        # 서버 --level 과 같게(도구 결과가 MCP 호출과 바이트까지 같아야 한다)
         self.profile = Path(profile) if profile else None
         self.wiki_root = Path(wiki_root) if wiki_root else None
         self.budget = budget
@@ -199,7 +208,7 @@ class Prefetcher:
             return None
         return cls(Path(db), faction=_args_of(local_mcp, "--faction"), race=_args_of(local_mcp, "--race"),
                    klass=_args_of(local_mcp, "--class"), profile=_args_of(local_mcp, "--profile"),
-                   wiki_root=_args_of(wiki_mcp, "--wiki-dir"), **kw)
+                   wiki_root=_args_of(wiki_mcp, "--wiki-dir"), level=_int_or_none(_args_of(local_mcp, "--level")), **kw)
 
     @property
     def lex(self):
@@ -366,7 +375,7 @@ class Prefetcher:
         if tool.startswith("mcp__wowlocal__"):
             import local_mcp
             return local_mcp.LocalServer(self.db, faction=self.faction, race=self.race, klass=self.klass,
-                                         profile=self.profile)
+                                         profile=self.profile, level=self.level)
         if tool.startswith("mcp__wowwiki__"):
             import wiki_mcp
             return wiki_mcp.WikiServer(self.wiki_root)
