@@ -215,6 +215,17 @@ service 옵션:
 - 최종 결과가 오면 report/sources를 대시보드 레코드에 채운다. lines가 같으면 슬롯을 다시 쓰지 않고, 다르면 다시 쓴다. 러너가 그 뒤 실패해도 먼저 쓴 답을 최종으로 둔다. `timing.lines_ms`는 대시보드 상세에 남는다.
 - 근거 검증에는 이번 질의의 도구 결과만 넣는다. 스레드와 이전 대화는 증거로 쓰지 않는다(계약 26.7).
 
+## 구조화 출력 스키마와 거부 처리
+- `--json-schema`(SCHEMA, FAST_SCHEMA, SALVAGE_SCHEMA, VERIFY_SCHEMA)에는 형식 안내만 둔다. `maxItems`, `maxLength`, `minItems`, 하위 `required`, `additionalProperties:false`는 두지 않고, 한도는 `description`으로 알린다. 강제하는 것은 `lines`(문자열 배열), `conf`(enum), 최상위 `required: [lines, conf]`뿐이다. report/sources 아래 값은 타입도 강제하지 않는다.
+- 이유: CLI가 스키마 위반을 거부하면 모델이 답 전체를 다시 써서 6~20초가 더 들었다(2026-12-03 측정 16회 중 6회 [관찰]). 거부 원인은 17~18줄, 객체 항목, url 없는 sources, 객체가 아닌 table, JSON 끝 찌꺼기였다.
+- 한도와 형식은 서버가 맞춘다. `clamp_lines`가 16줄(빠른 답은 6줄)과 길이로 자르고, `clean_report`가 객체 항목을 값만 이은 문자열(`flat_text`)로 바꾸고, 레코드 배열 table은 표로 바꾸고, 그 밖의 모양은 버린다. `clean_sources`는 http(s) url이 있는 항목만 남긴다.
+- 그래도 거부되면(주로 JSON 파싱 실패) 러너는 거부된 시도의 입력 전체, 없으면 부분 필드(`PartialFields`)로 결과를 확정하고 CLI 프로세스를 끝낸다(`ACCEPT_REJECTED`). `lines`가 비지 않은 문자열 배열이고 `conf`가 enum일 때만 확정한다. 아니면 CLI 재시도를 기다린다. 이렇게 확정한 결과는 `meta.subtype="accepted_rejected"`다. result 이벤트 전에 끝내므로 `duration_ms`는 경과 시간, `num_turns`는 스트림의 메시지 수, `total_cost_usd`는 메시지별 usage 토큰과 `PRICE_PER_MTOK`로 추정하고 `cost_estimated: true`를 단다. 가격표에 없는 모델이면 `total_cost_usd: null`, `cost_unknown: true`이고, 비용 기록(`costs.jsonl`)에는 0.0 대신 `null`과 표시로 남아 합계에 섞이지 않는다(`/api/state.cost.unknown`이 그 행 수). 평가 채점은 비용 항목을 빼고 계산한다.
+- CLI가 재시도 상한(`error_max_structured_output_retries` 등)으로 오류 result를 내도 마지막 시도의 부분 필드로 확정한다(`subtype="accepted_after_error"`, 비용은 result 값).
+- 줄 자르기: `clamp_lines`는 줄 길이·바이트 한도로 자를 때 닫히지 않은 참조 토큰(`… {q:1`)이 끝에 남지 않게 그 `{` 앞에서 자른다. 자르거나 버린 줄 수는 `timing.lines_truncated`에 남는다.
+- 빈 답(`lines: []`)은 확정하지 않는다. 단일 실행 경로는 salvage로, 빠른 답과 동시 실행 경로는 빠른 답으로 넘어간다. 두 답이 모두 실패한 동시 실행에는 salvage가 없다(기존 오류 경로).
+- 한계: `on_lines`로 게임에 먼저 나간 줄은 첫 시도 기준이다. 확정하지 못하고 CLI 재시도가 다른 줄을 내면 최종 줄과 어긋날 수 있다(서비스는 다르면 슬롯을 다시 쓴다, 기존 동작).
+- 모니터링: 결과 `timing`(실패 결과 포함)에 `schema_rejects`(횟수), `schema_errors`(거부마다 오류 종류와 JSON 경로만, 예 `max_items /lines, type /report/table`, 최대 3개, 각 200자 이하), `schema_accepted`를 남긴다. JSON 파싱 실패 문구는 모델 출력 앞 200바이트를 인용하므로 `parse`만, 모르는 형식은 종류만 남긴다. 오류 원문은 저장하지 않는다. 서비스는 이를 `tier_runs` 항목에 붙이고(0회도 `schema_rejects: 0`으로 남겨 미기록과 구분), 대시보드 파이프라인 요약 칩에 "구조화 출력 거부 N회"로 보인다.
+
 ## 스레드 메모리와 보관 정리 (계약 26, `memory.py`, `retention.py`)
 - **저장:** `data/ask/threads/<tid>.json`(L1). 턴 ≤4(질문 200자, 답 400자, conf, qid(익명), pid4, t; 5번째가 생기면 가장 오래된 턴을 요지 줄로), 대상 ≤24(답의 refs ID와 사전 일치 지역), 밀려난 턴 요지 ≤10줄(질문 앞 60자), 미해결 ≤5(오류·시간 초과 폴백). 읽을 때는 그 tid 파일 하나만 연다. `--thread-memory disk|ram|off`(기본 disk, off면 기존 세션 이력 4턴 경로).
 - **프로토콜:** `Q`의 `tid`(없으면 `default`), `tn`, `nomem=1`(맥락을 보내지도 저장하지도 않음). 처음 보는 tid는 Q에서 만든다. `THREAD op=new|del|ren`(ren 제목 ≤24자), `RESET tid=`(그 스레드 비우기, 빈 값이면 default). `HELLO`는 스레드 메모리를 지우지 않는다.

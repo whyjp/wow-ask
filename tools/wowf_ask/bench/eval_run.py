@@ -130,6 +130,7 @@ def run_question(item: dict, rep: int, *, ask_fn, db: Path, wiki_dir: Path | Non
     kw = dict(ask_fn=ask_fn, db=db, wiki_dir=wiki_dir, model=model, timeout=timeout, res=res, lex=lex)
     row = _attempt(item, rep, **kw)
     costs = [row.get("cost_usd")]
+    unknown = bool(row.get("cost_unknown"))
     tries = 0
     while C.is_infra_error(row) and tries < max(0, retry_infra):
         if budget is not None and not budget.allow():
@@ -141,8 +142,10 @@ def run_question(item: dict, rep: int, *, ask_fn, db: Path, wiki_dir: Path | Non
             time.sleep(max(0.0, retry_sleep))
             row = _attempt(item, rep, **kw)
         costs.append(row.get("cost_usd"))
+        unknown = unknown or bool(row.get("cost_unknown"))
     paid = [c for c in costs if c is not None]
     row["cost_usd"] = round(sum(paid), 6) if paid else None
+    row["cost_unknown"] = unknown     # 비용을 모르는 시도가 있었다: cost_usd 는 아는 시도만의 합(하한)
     row["infra_retries"] = tries
     row["infra_error"] = C.is_infra_error(row)
     return row
@@ -195,6 +198,7 @@ def _attempt(item: dict, rep: int, *, ask_fn, db: Path, wiki_dir: Path | None, m
                caveats=list(rep_.get("caveats") or []) if isinstance(rep_, dict) else [],
                calls=calls, tool_counts=r.get("tool_counts") or {}, tool_uses=uses, marks=marks,
                timing=r.get("timing"), ms=ms, cost_usd=meta.get("total_cost_usd"), turns=meta.get("num_turns"),
+               cost_unknown=bool(meta.get("cost_unknown")), cost_estimated=bool(meta.get("cost_estimated")),
                local_only=r.get("local_only"), plan=r.get("plan"), stalled=r.get("stalled"),
                usage=r.get("usage") or (r.get("meta") or {}).get("usage"),
                schema_rejects=r.get("schema_rejects") if isinstance(r.get("schema_rejects"), int) else None,
