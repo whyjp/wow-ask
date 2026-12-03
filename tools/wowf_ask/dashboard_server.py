@@ -152,6 +152,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._static(unquote(path[len("/static/"):]))
             if path == "/api/state":
                 return self._json(200, self.server.svc.state())
+            if path == "/api/collect/status":   # 계약 27: 제목 수집 진행 상황(읽기 전용, 제목 내용은 없다)
+                fn = getattr(self.server.svc, "collect_status", None)
+                return self._json(200, fn() if fn else {"state": "off", "enabled": False})
             if path == "/api/queries":
                 try:
                     limit = int((parse_qs(u.query).get("limit") or ["50"])[0])

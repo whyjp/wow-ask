@@ -191,3 +191,7 @@
 - `foreverQuestRelationTraces`의 체인 품질과 "주요 퀘스트" 판정에 쓸 수 있는지.
 - Wowhead 유래 데이터의 재배포 조건, QuestieDB 델타의 라이선스 확정.
 - wowdb에서 퀘스트 이름 기준 검색의 성공률, 응답 지연(20초)이 상시인지.
+
+## 11. 구현 상태 (작업 B, 2026-12-03)
+
+게임 기반 수집기(5.1 방식 2의 변형)를 구현했다. 애드온 `Query/Collect.lua`(고정 루틴, 허용 API 6개)와 백엔드 `tools/wowf_ask/collect.py` 가 있고, 백엔드가 슬롯 레코드 `COLLECT` 로 수집을 시작시켜(`service.py --collect quests` 또는 `data/ask/collect/request.json`) 제목을 `data/db/collected/quest_titles_ko.json`(gitignore)에 병합한다. 일반 RPC 규칙은 그대로이므로 `Request*` 는 일반 호출로 여전히 거부되고, 수집 루틴만 고정 목록으로 `RequestQuestLinesForMap`/`RequestLoadQuestByID` 를 부른다(9절 결정 3은 "애드온 전용 루틴으로만 예외"로 처리). 퀘스트 진행·완료는 읽지도 보내지도 않는다. 프로토콜은 `docs/11` 27절. 시험은 mock(애드온)과 단위 시험(백엔드)까지 했고 **실제 게임 호출은 하지 않았다**: 1.60.1 클라이언트에서 위 API 가 실재하고 `GetAvailableQuestLines` 가 값을 주는지, 지도별 응답 지연은 사용자가 배포 후 실행한 결과로 확인해야 한다 `[미검증]`.

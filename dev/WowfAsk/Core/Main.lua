@@ -13,6 +13,8 @@ if ok and ev then
   pcall(ev.RegisterEvent, ev, "PLAYER_REGEN_ENABLED")
   pcall(ev.RegisterEvent, ev, "GET_ITEM_INFO_RECEIVED")   -- 아이템 한글 이름 비동기 도착 (13.3)
   pcall(ev.RegisterEvent, ev, "QUEST_DATA_LOAD_RESULT")   -- 퀘스트 제목 비동기 도착
+  pcall(ev.RegisterEvent, ev, "PLAYER_LEAVING_WORLD")     -- 로딩 화면: 수집 호출 중지 (27절)
+  pcall(ev.RegisterEvent, ev, "QUESTLINE_UPDATE")         -- 퀘스트라인 정보 도착 (27절, 수집 대기 단축)
   pcall(ev.RegisterEvent, ev, "ITEM_DATA_LOAD_RESULT")    -- 아이템 데이터(아이콘) 비동기 도착
   pcall(ev.SetScript, ev, "OnEvent", function(self, event, arg1)
     local okh, err = pcall(function()
@@ -24,9 +26,15 @@ if ok and ev then
         if A.Pub(arg1) then A.OnNameData("i", arg1) end
       elseif event == "QUEST_DATA_LOAD_RESULT" then
         if A.Pub(arg1) then A.OnNameData("q", arg1) end
+        if A.Pub(arg1) and type(A.CollectOnQuestData) == "function" then A.CollectOnQuestData(arg1) end
+      elseif event == "PLAYER_LEAVING_WORLD" then
+        if type(A.CollectOnWorld) == "function" then A.CollectOnWorld(false) end
+      elseif event == "QUESTLINE_UPDATE" then
+        if type(A.CollectOnQuestLineUpdate) == "function" then A.CollectOnQuestLineUpdate() end
       elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
         A.RefreshSafe()
       elseif event == "PLAYER_ENTERING_WORLD" then
+        if type(A.CollectOnWorld) == "function" then A.CollectOnWorld(true) end   -- 로딩이 끝날 때마다(27절)
         if A.started then return end     -- 로딩 화면마다 오므로 1회만
         A.started = true
         A.EnsureSid()
@@ -34,6 +42,7 @@ if ok and ev then
         A.BuildLauncher()
         A.After(2, function()
           if A.CanSend() then A.SendHello() end
+          if type(A.CollectSchedule) == "function" then A.CollectSchedule() end   -- 수집 확인 CP 예약 (27절)
           A.RefreshSafe()
         end)
       end
@@ -58,12 +67,17 @@ function A.Slash(msg)
     A.NewChat()   -- 새 채팅 (24.4)
   elseif cmd == "clearall" then
     A.ClearAllThreads()   -- 모든 대화 스레드 지우기(설정·캐릭터 상태는 유지)
+  elseif cmd == "collect" or string.sub(cmd, 1, 8) == "collect " then
+    local arg = string.sub(cmd, 9)
+    if arg == "off" then A.CollectSetEnabled(false); A.Print("제목 수집을 껐습니다 (/wfa collect on 으로 켭니다)")
+    elseif arg == "on" then A.CollectSetEnabled(true); A.Print("제목 수집을 켰습니다")
+    else A.Print(A.CollectStatusText()) end
   elseif cmd == "cancel" then
     if not A.Cancel() then A.Print("진행 중인 조회가 없습니다") end
   elseif cmd == "status" then
     A.Print(string.format("%s · 다음 슬롯 %d · 남은 슬롯 %d", S.statusText or "", S.nextSlot, A.SlotsLeft()))
   else
-    A.Print("와스크(Wask) 사용법: /wask 또는 /wfa (창 열기/닫기) | hunt | growth | new (새 채팅) | ghost 또는 투명 (투명 모드 토글) | clearall (모든 대화 지우기) | cancel | status | poi")
+    A.Print("와스크(Wask) 사용법: /wask 또는 /wfa (창 열기/닫기) | hunt | growth | new (새 채팅) | ghost 또는 투명 (투명 모드 토글) | clearall (모든 대화 지우기) | cancel | status | poi | collect (off/on)")
   end
 end
 

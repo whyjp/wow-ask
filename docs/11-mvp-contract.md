@@ -771,3 +771,72 @@ Q: 러너(`ask_stream` watchdog, 단계별 한도, 이벤트 훅, salvage 프롬
 - 지시어 후보 `focus_entities(question, thread)`(docs/19 5.3 규칙): 사전 조회가 질문에서 이름을 하나도 못 찾으면 첫 후보의 ID로 조회한다(`Prefetcher.run(text, ctx, candidates=…)`). 같은 종류 후보가 여럿이면 하지 않는다. 블록 머리에 `이전 대화에서 언급된 대상 기준` 문구가 붙고 `prefetch.from_candidates=true`가 된다.
 - 근거 검증: thread와 이전 대화는 도구 이벤트로 흘리지 않는다(증거 corpus에 들어가지 않음). 서비스(B)도 grounding 증거에 넣지 않아야 한다.
 - 실측 [관찰]: thread에 아우버다인 턴이 있을 때 `거기서 뭐 팔아?`는 후보 조회(local_place id 442)와 `rq=아우버다인에서 파는 물건`으로 해소됐다(18.6초). 레이크샤이어 스레드의 같은 질문은 레이크샤이어로 답했고 아우버다인이 새지 않았다(44.7초).
+
+---
+
+## 27. 개정 v13.0: 퀘스트 한국어 제목 수집 COLLECT (결정 2026-12-03)
+
+사용자 결정: 게임에 애드온을 배포하고 `/reload` 한 뒤 **백엔드가 애드온의 API 를 스스로 호출해** 제목을 수집한다. 사용자가 게임 안에서 명령을 치지 않는다. 동기: 신규(포에버) 퀘스트는 QuestieDB 델타에 영어 이름만 있고 한국어 제목은 게임 클라이언트만 준다(`docs/results/quests/forever-quest-sources.md` 5절). 수집한 제목은 이 PC 의 `data/db/collected/quest_titles_ko.json`(gitignore)에만 저장하고 저장소와 외부로 보내지 않는다.
+
+### 27.1 구조 (일반 RPC 규칙은 완화하지 않는다)
+```
+서비스 --collect quests / data/ask/collect/request.json
+        │ 지도 목록 큐
+애드온 HELLO(col=1) ─ 12초 뒤 ─▶ CP(slot=n) ──▶ 서비스 ──slot n..n+2(status="collect", maps=[…≤40])──▶ 애드온 Collect.lua
+애드온 ◀─ QT(제목 조각) · QS(진행) 스트리밍(C_Log, 슬롯 소비 없음) ──────────────────────────────▶ 서비스 → 사이드카 병합
+```
+- **전용 동사 COLLECT**: 슬롯 레코드 `status="collect"`(`qid`=CP 의 `cpid`, `cid`, `kind="quest_titles"`, `maps`, `more`)다. 애드온 `Query/Collect.lua` 의 고정 루틴만 실행하고 임의 API 실행 통로가 아니다. 일반 `status="call"` 경로(18절)와 허용 규칙(`RpcAllowed`, `api_catalog.is_allowed`)은 그대로이며 `Request*`(`RequestLoad*` 예외 제외)는 일반 호출로 여전히 거부된다. 일반 call 슬롯으로 COLLECT 를 시작할 수 없다(시험: `collect_rules`).
+- **CP(수집 확인)**: 슬롯은 애드온이 읽을 때만 전달되므로, 질문이 없을 때 백엔드가 말을 걸 수 있게 애드온이 먼저 묻는다. HELLO 2초 뒤 + `12초`, `600초`, `1800초`에 `CP` 1프레임을 보내고(pump 포함) 슬롯 1칸을 예약해 2초 뒤 읽는다(응답이 늦으면 다음 칸 1개 더, 최대 2칸). 응답이 없으면(구버전 서비스) 그 세션에서 CP 를 더 보내지 않는다. 질문 중(`busy`)이거나 남은 슬롯이 64 미만이면 CP 를 보내지 않는다(질문용 예약). 응답 `status="idle"` 에 `again=<10~3600초>` 가 있으면(질문 중이라 보류) 그 뒤 최대 3회 다시 묻는다. 수집을 끝낸 요청에 `more=1` 이었으면 3초 뒤 CP 를 한 번 더 보내 남은 지도를 이어 받는다.
+- 새 요청을 늦게 만든 경우(요청 파일)는 다음 CP 시각(최대 30분) 또는 `/reload` 에서 시작한다.
+
+### 27.2 프레임 (애드온 → 백엔드, 모두 `WFA|1|<sid>|<seq>|<kind>|…` 와 3절 이스케이프)
+| kind | 필드 | 설명 |
+|---|---|---|
+| `CP` | `cpid`(`<sid>-c<n>`), `slot`(예약 슬롯 1~256), `cv`=1 | 수집 확인. 직후 pump 1회. |
+| `QT` | `cid`(≤16자), `k`(조각 번호 1부터), `b`(빌드), `t`(수집 epoch), `d`(항목 줄 목록) | 제목 조각. 한 줄 3500바이트 이하, `d` 는 이스케이프 후 **2800바이트 이하**. |
+| `QS` | `cid`, `ev`=`start`/`map`/`pause`/`resume`/`done` + 아래 | 진행. |
+
+- `d` 의 항목은 줄바꿈(`%0A`)으로 구분하고 **항목은 조각 사이에서 쪼개지지 않는다**: `T,<questID>,<uiMapID>,<questLineID|0>,<제목>`(제목은 마지막이라 쉼표 허용, 60자·200바이트 이하, 제어문자는 공백), `L,<questLineID>,<uiMapID>,<퀘스트라인 이름>`. 이 두 종류 밖의 항목은 백엔드가 버린다.
+- `QS` 필드: `start`(`maps`=요청 지도 수), `map`(`m`=uiMapID, `res`=`ok`/`empty`/`timeout`, `n`=이 지도에서 보낸 제목 수, `p`=pending 수, `c`=이 지도까지 보낸 QT 조각 수, `pi`=pending questID 쉼표 목록 ≤30), `pause`(`why`=`query`/`combat`/`loading`, 전환 때 1회), `resume`, `done`(`why`=`done`/`limit`/`pause_limit`/`bad`/`kind`/`off`/`nosend`, `chunks`=보낸 QT 총수, `maps`=완료 지도 수, `titles`, `pend`).
+- **재조립·순서 무관**: 백엔드는 `(cid, k)` 로 조각을 모은다. 같은 `k` 가 다시 오면 무시한다(항목이 멱등이라 순서도 무관). 지도는 QS `map` 이 왔고 조각 `1..c` 를 연속으로 다 받았을 때만 완료로 확정한다(QS 가 조각보다 먼저 와도 된다). `done` 의 `chunks` 보다 모자라면 `chunks_missing` 에 기록하고 확정하지 못한 지도는 큐로 되돌린다. `(sid, seq)` 중복 제거는 기존 규칙 그대로다.
+- **pump**: 조각마다가 아니라 쌓인 바이트가 12000 이상일 때, 일시 중지 때, 요청 끝에서 한다(로그 버퍼 50KB 안에서 지연은 있어도 유실은 없다).
+
+### 27.3 호출하는 API (애드온에 하드코딩, 이 6개뿐, 모두 읽기 전용)
+`C_QuestLine.RequestQuestLinesForMap(uiMapID)`, `C_QuestLine.GetAvailableQuestLines(uiMapID)`, `C_QuestLine.GetQuestLineQuests(questLineID)`, `C_QuestLog.GetQuestsOnMap(uiMapID)`, `C_QuestLog.RequestLoadQuestByID(questID)`(+ 이벤트 `QUEST_DATA_LOAD_RESULT`), `C_QuestLog.GetTitleForQuestID(questID)`. 호출 전에 존재를 검사하고(`nil` 이면 그 단계를 건너뜀) 모두 `pcall`, 반환값은 `A.Filter`(시크릿 값 규칙)를 거친다. 이름은 `A.COLLECT_API` 목록에 없으면 호출 함수가 `nil` 을 돌려준다. 클라이언트 1.60.1 에 실재하는지는 `[미검증]`(문서·타 애드온의 호출 근거만 있음): 없으면 해당 지도는 `empty` 로 끝난다.
+
+### 27.4 지도 순회와 시간·호출 한도
+- 요청 검증: `maps` 는 정수 1..99999 의 목록, 1~**40개**(상한), 아니면 `QS done why=bad`(API 호출 없음). `kind` 는 `quest_titles` 만(아니면 `why=kind`). 게임 안 설정 `collect=false`(`/wfa collect off`)면 `why=off`.
+- 지도 하나: `RequestQuestLinesForMap` → 서버 응답을 최대 1.5초(`QUESTLINE_UPDATE` 가 오면 즉시) 기다림 → `GetAvailableQuestLines`(questName, questLineID, questLineName) → 퀘스트라인마다(≤30) `GetQuestLineQuests` → `GetQuestsOnMap`(questID 만) → 제목이 없는 ID 는 `GetTitleForQuestID`, 그래도 `nil` 이면 `RequestLoadQuestByID`(틱당 8개, 시도 간격 2.5초, **최대 3회**, 응답 이벤트가 오면 바로 재확인). 3회 뒤에도 `nil` 이면 `pending` 으로 보고(`QS map p, pi`). 한 지도에 퀘스트 ≤400개.
+- 한도(활동 시간, 일시 중지는 세지 않음): 지도 한 곳 **20초**(`res=timeout`, 받은 제목은 이미 보냄), 요청 전체 **600초**(`done why=limit`), 일시 중지가 **300초** 이어지면 `pause_limit`. 이 세션에서 이미 보낸 questID/라인은 다시 조회·전송하지 않는다(백엔드는 ID 목록을 요청에 싣지 않고 사이드카 병합에서 중복을 무시한다). 요청당 제목 5000개 상한.
+- **질문 우선**: 질문 진행 중(`S.busy`), 전투 중(`InCombatLockdown`), 로딩 화면(`PLAYER_LEAVING_WORLD` 뒤 `PLAYER_ENTERING_WORLD` 까지)과 월드 진입 뒤 8초 동안은 API 를 부르지 않고 `QS pause` 한 줄을 보낸 뒤 0.25초 틱으로 조건이 풀리기를 기다린다(풀리면 `resume`). 질문이 끝나면 이어서 한다.
+
+### 27.5 슬롯 예산 (슬롯은 1회용·질문 응답이 우선)
+| 항목 | 소비 |
+|---|---|
+| 세션당 자동 CP(12초/10분/30분) | 각 1~2칸(응답이 늦을 때만 2칸). 구버전 서비스면 첫 CP 의 2칸 뒤 중단 |
+| 수집 요청 1건(지도 ≤40개, 제목은 QT 로 스트리밍) | **CP 의 1~2칸이 전부**(결과는 C_Log 로 가므로 슬롯을 쓰지 않음). 백엔드는 응답을 3칸 윈도우에 쓴다 |
+| 지도 N개 | `ceil(N/40)` 건 ⇒ 슬롯 `1~2 x ceil(N/40)`. 예: 120개 = 3건 = 3~6칸 |
+| 한 세션 상한(수집 때문에) | 대략 10칸 이내(자동 CP 6 + again 재시도 3 + 이어받기). 풀은 256, 남은 64칸 미만이면 CP 중단 |
+질문이 시작되면 수집은 일시 중지한다. 질문의 슬롯 번호는 `S.nextSlot` 를 함께 쓰므로(CP 가 슬롯 1칸을 먼저 소비) 번호가 겹치지 않는다.
+
+### 27.6 개인정보·진행 상태 금지
+- **읽지 않는다**: 퀘스트 로그, 진행, 완료 여부(`inProgress`, `isAccountCompleted`, `isComplete`, 완료 플래그), 좌표, 중요도 플래그, 캐릭터명. `Collect.lua` 는 `GetAvailableQuestLines` 항목에서 `questID`, `questName`, `questLineID`, `questLineName` 4개 필드, `GetQuestsOnMap` 항목에서 `questID` 1개 필드만 읽는다(허용 목록 밖 필드를 읽으면 오류). 퀘스트 로그 API(`GetInfo`, `IsQuestFlaggedCompleted` 등)는 호출하지 않는다.
+- **보내는 것**: `questID`, 제목, `uiMapID`, `questLineID`, 퀘스트라인 이름, 빌드 번호, 수집 시각뿐(위 프레임 표). 사이드카 메타에도 이 정보만 남는다. 제목은 서버가 주는 공개 텍스트다. 단, 어떤 퀘스트가 지도에 노출되는지는 캐릭터 진행에 따라 달라질 수 있어 한 캐릭터가 모든 지역·모든 퀘스트를 얻지는 못한다(합집합으로 누적).
+- 시크릿 값 규칙(`A.Pub`/`A.Filter`)과 `pcall` 규칙을 지킨다. 백엔드 파서는 허용 항목 밖은 버리고(`bad_entries` 건수만 기록) 프레임에 낯선 필드가 있어도 읽지 않는다. 로그에는 건수만 남기고 제목 내용은 남기지 않는다.
+- 게임 안에서 끄는 법: `/wfa collect off`(저장됨, `/wfa collect on` 으로 켬, `/wfa collect` 는 상태). 끄면 CP 도 보내지 않는다. 설정 UI 는 이번에 만들지 않았다.
+
+### 27.7 버전 호환
+- HELLO 의 선택 필드 `col=1`(수집 지원, 설정 켜짐; `caps` 문자열은 바뀌지 않음)이 있어야 백엔드가 COLLECT 를 보낸다. `col` 이 없는 구버전 애드온에는 보내지 않고 상태에 `애드온에 수집 기능이 없음`을 기록한다(그 슬롯 레코드가 와도 구버전 애드온은 알 수 없는 status 로 보고 무시한다).
+- 새 프레임 `CP`/`QT`/`QS` 를 모르는 **구버전 서비스**는 `parse_frame` 이 알 수 없는 종류의 줄을 버려 오류 없이 무시한다. 새 애드온은 CP 에 응답이 없으면 2칸 뒤 그 세션의 수집을 포기한다. 서비스를 `--no-collect` 로 시작해도 같다(프레임은 무시, 응답 없음).
+- 기존 프레임·슬롯 형식은 바뀌지 않는다. 슬롯 레코드에 선택 키 `cid`, `kind`, `maps`, `more`, `again` 이 추가됐다(`slots.py` 출력 순서).
+
+### 27.8 백엔드 (`tools/wowf_ask/collect.py`, `rpc_bridge.CollectChannel`)
+- 시작: `service.py --collect quests`(서비스 시작 뒤 **첫 HELLO** 에서 한 번 기본 지도 목록으로 요청) 또는 `data/ask/collect/request.json`(서비스가 2초마다 감시; 처리하면 `request.done.json` 으로 바꿈, 형식 오류는 `request.bad.json`). 파일 형식 `{"kind":"quest_titles","maps":[2548,...],"force":false}`(`maps`, `force` 선택). 대시보드 버튼은 쓰기 API 보안 조건(`docs/22` W1~W7)이 없어 만들지 않았다.
+- 대상 지도(`maps` 없을 때): 강물터 `2548` 먼저, 로컬 DB(`data/db/local.sqlite`, 읽기 전용)의 델타(`id>9665`) 신규 퀘스트가 많은 `ui_map_id`, 그다음 `zone_levels` 의 지역 지도(레벨대가 있는 큰 지역; mapType 3 은 DB 에 없어 근사), 마지막으로 `areas kind='uimap'`. DB 가 없으면 작은 기본 목록. 완료한 지도는 `force` 가 아니면 제외한다.
+- 질문 우선: `CollectChannel.question_active()` 가 질문 RPC 세션이나 대기 질문을 보면 응답을 `idle(again=30)` 으로 돌려 수집 레코드를 쓰지 않는다. 쓰기 실패하면 지도는 큐에 남는다.
+- 상태 `data/ask/collect/status.json`(원자적, 1초 이상 간격): `state`(`idle`/`waiting_hello`/`queued`/`running`/`done`/`error`), 지도 수(`maps_total`, `maps_done`, `maps_failed`, `maps_pending`), `titles_received`, `titles_added`, `titles_changed`, `titles_total`, `pending_count`, `pending_ids`(≤200), `chunks_received`, `chunks_missing`, `last_error`, `build`, `done_maps`(재요청 방지 메모). 같은 내용을 `GET /api/collect/status`(읽기 전용, 제목 내용 없음)로 본다.
+- 사이드카 `data/db/collected/quest_titles_ko.json`: `{"_meta":{"build":"<GetBuildInfo>","collected_at":"ISO8601","source":"game-client"},"titles":{"<questID>":"제목"}}`(작업 A 가 읽는 고정 형식, questID 숫자 순서). 기존 파일과 병합하며 기존 제목은 유지하고 새 값이 다르면 최신으로 교체하며 `titles_changed` 에 센다. 임시 파일에 쓴 뒤 `os.replace`(원자적). 보조 파일 `quest_lines_ko.json`(`lines`: 라인 이름, `quests`: questID → [uiMapID, questLineID])도 같은 폴더에 쌓는다(작업 A 의 읽기 대상 아님).
+- 리로드·서비스 종료: HELLO 가 오면 진행 중이던 요청은 끊기고 못 끝낸 지도는 큐로 돌아가 다음 CP 에서 재개한다. 받은 제목은 유지된다(사이드카 5초마다·지도 끝·종료 때 저장).
+
+### 27.9 시험
+`dev/WowfAsk/tests`(`collect`, `collect_rules` 시나리오): 허용 API 만 호출·진행 API 미호출·읽은 필드 허용 목록·프레임에 진행 값 없음, 슬롯 1~2칸, QT 분할(3500/2800)과 연속 `k`, 질문·전투·로딩 중지와 재개, `nil` 제목 재시도(3회)와 `pending`, 지도·전체 한도, 요청 검증(41개, 범위 밖, 정수 아님, 종류), 구버전 서비스(CP 무응답), 일반 RPC 가 `Request*` 를 거부. `tools/wowf_ask/test_collect.py`: 파서, 사이드카 병합·원자적 쓰기, 순서 무관 재조립·중복·유실, 요청 파일 감시, status.json, 질문 우선, 서비스 통합(CP → 슬롯 Data.lua).

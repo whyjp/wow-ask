@@ -581,7 +581,8 @@ def U(s):
 
 class MockWoW:
     def __init__(self, addon_dir, work_dir, *, flush_bytes=0, preloaded=(), remove=(), templates=None,
-                 combat=False, log_path=None):
+                 combat=False, log_path=None, collect_poll=False):
+        self.collect_poll = collect_poll   # False: 애드온의 자동 CP(수집 확인) 시각을 비운다(기존 시나리오의 슬롯 번호 보존)
         self.addon_dir = os.path.abspath(addon_dir)
         self.work_dir = os.path.abspath(work_dir)
         self.slots_dir = os.path.join(self.work_dir, "slots")
@@ -681,6 +682,8 @@ class MockWoW:
             ok = res[0] if isinstance(res, tuple) else res
             if not ok:
                 raise AssertionError(f"load error {name}: {U(res[1])}")
+        if not self.collect_poll and self.g.WowfAsk is not None and self.g.WowfAsk.COLLECT is not None:
+            self.g.WowfAsk.COLLECT.CP_DELAYS = self.lua.table_from([])
 
     def boot(self, sv_source=None):
         self.load_addon(sv_source)

@@ -169,6 +169,7 @@ function A.SendHello()
     { "build", b }, { "slots", A.SLOT_COUNT }, { "ver", A.VERSION },
     { "slots_loaded", S.slotsLoaded }, { "t_epoch", A.Epoch() }, { "caps", A.CapsString() },
   }
+  if type(A.CollectEnabled) == "function" and A.CollectEnabled() then fields[#fields+1] = { "col", 1 } end   -- 27절: 제목 수집(COLLECT) 지원
   if A.Pid() then fields[#fields+1] = { "pid", A.Pid() } end   -- 계약 17.2 (GUID 해시, GUID 는 보내지 않음)
   if A.localDB and A.localSha7 then fields[#fields+1] = { "db_sha7", A.localSha7 } end
   if S.reloadBefore ~= nil then

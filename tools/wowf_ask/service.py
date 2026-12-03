@@ -36,6 +36,7 @@ import autolink  # noqa: E402
 import attribution  # noqa: E402  (출처 하단 표시: 도구 결과에 Leatrix 값이 있을 때만)
 import memory  # noqa: E402  (계약 26 L1 스레드 메모리)
 import retention as retention_mod  # noqa: E402  (계약 26.4 보관 정리)
+import collect as collect_mod  # noqa: E402  (계약 27 퀘스트 제목 수집)
 
 try:  # 진행 단계·확인된 사실 (계약 22, Q 소유 progress.py). 없으면 같은 시그니처의 최소 스텁
     from progress import StageTracker, facts_from_tool_result  # noqa: E402
@@ -74,7 +75,7 @@ except ImportError:  # pragma: no cover
 REPO = HERE.parent.parent
 DEFAULT_GAME_ROOT = r"C:\World of Warcraft\_forever_"
 MARKER = "WFA|1|"
-KINDS = ("HELLO", "Q", "GIVEUP", "PUMP", "RESET", "NAMES", "STATE", "RPC", "THREAD")
+KINDS = ("HELLO", "Q", "GIVEUP", "PUMP", "RESET", "NAMES", "STATE", "RPC", "THREAD", "CP", "QT", "QS")   # CP/QT/QS: 계약 27
 PID_RE = re.compile(r"^[0-9a-f]{8}$")      # 계약 17.2: UnitGUID 의 8자리 16진 해시
 CAT_RE = re.compile(r"^[a-z_]{1,20}$")
 WANT_MAX = 4
@@ -1261,7 +1262,10 @@ class AskService:
                  catalog_path: Path | None = None, fast: bool = False, fast_timeout: float = FAST_TIMEOUT,
                  deep_timeout: float = DEEP_TIMEOUT, local=None, local_mcp: dict | None = None,
                  wiki_mcp: dict | None = None, lexicon=None, grounding_slot: bool = False,
-                 threads: "memory.ThreadStore | None" = None, retention: "retention_mod.Retention | None" = None):
+                 threads: "memory.ThreadStore | None" = None, retention: "retention_mod.Retention | None" = None,
+                 collect: "collect_mod.CollectManager | None" = None):
+        # 계약 27: 퀘스트 제목 수집(없으면 CP/QT/QS 프레임을 무시)
+        self.collect = collect
         # 계약 26: L1 스레드 메모리(없으면 sid 대화 이력 4턴 경로)와 보관 정리
         self.threads = threads
         self.retention = retention
@@ -1723,7 +1727,8 @@ class AskService:
             return True
         {"HELLO": self.on_hello, "Q": self.on_q, "GIVEUP": self.on_giveup, "RESET": self.on_reset,
          "NAMES": self.on_names, "STATE": self.on_state,
-         "RPC": self.on_rpc, "THREAD": self.on_thread}[fr.kind](fr)
+         "RPC": self.on_rpc, "THREAD": self.on_thread,
+         "CP": self.on_cp, "QT": self.on_qt, "QS": self.on_qs}[fr.kind](fr)
         return True
 
     def on_hello(self, fr: Frame):
@@ -1741,6 +1746,8 @@ class AskService:
             if PID_RE.match(str(fr.payload.get("pid", "")).lower()):
                 self.sid_pid[fr.sid] = fr.payload["pid"].lower()
         n = self.slots.reset()
+        if self.collect is not None:
+            self.collect.on_hello(fr.sid, {"col": 1 if str(fr.payload.get("col", "")) == "1" else 0}, str(fr.payload.get("build", "")))
         self._say(f"HELLO 수신 (세션 {sid_hash(fr.sid)}, build {fr.payload.get('build', '?')}, "
                   f"slots_loaded {fr.payload.get('slots_loaded', '?')}, "
                   f"caps {' '.join(f'{k}{v}' for k, v in self.session['caps'].items()) or '없음'}) "
@@ -1784,6 +1791,27 @@ class AskService:
             raise OSError("no slot written")
         if record.get("calls"):
             self._say(f"게임 호출 {len(record['calls'])}건 요청 → 슬롯 {written[0]}~{written[-1]}")
+
+    # ---------- 퀘스트 제목 수집 (계약 27) ----------
+    def on_cp(self, fr: Frame):
+        """애드온의 수집 확인. 질문 처리 중이면 보류 응답(질문이 우선). 로그에는 건수만."""
+        if self.collect is not None:
+            self.collect.on_cp(fr.sid, fr.payload)
+
+    def on_qt(self, fr: Frame):
+        if self.collect is not None:
+            self.collect.on_qt(fr.sid, fr.payload)
+
+    def on_qs(self, fr: Frame):
+        if self.collect is not None:
+            self.collect.on_qs(fr.sid, fr.payload)
+
+    def collect_busy(self) -> bool:
+        """질문이 진행 중이거나 대기 중인가(수집은 이때 슬롯을 쓰지 않는다)."""
+        return self.current is not None or not self.jobs.empty()
+
+    def collect_status(self) -> dict:
+        return self.collect.status_view() if self.collect is not None else {"state": "off", "enabled": False}
 
     def on_names(self, fr: Frame):
         """게임이 확인한 한글 이름 학습. 로그에는 건수만(이름 내용 금지)."""
@@ -2743,6 +2771,8 @@ class AskService:
                 self.poll_once()
                 if self.rpc is not None:
                     self.rpc.tick()
+                if self.collect is not None:
+                    self.collect.tick()
                 self.retention_tick()   # 시작 시 1회 + 6시간마다 (계약 26.4)
                 if max_seconds is not None and mono - t0 >= max_seconds:
                     break
@@ -2751,6 +2781,8 @@ class AskService:
             pass
         finally:
             self.stop()
+            if self.collect is not None:
+                self.collect.close()    # 받은 제목과 진행 상태를 저장하고 끝낸다(이미 받은 제목은 유지)
             self._say(f"서비스 종료: {json.dumps(self.stats, ensure_ascii=False)}")
 
 
@@ -2861,6 +2893,9 @@ def main(argv=None) -> int:
     ap.add_argument("--no-retention", action="store_true", help="보관 기간 정리 끔(계약 26.4)")
     ap.add_argument("--no-profiles", action="store_true", help="플레이어 상태 기억(STATE/want) 끔")
     ap.add_argument("--no-rpc", action="store_true", help="게임 API 프록시(wowgame MCP) 끔")
+    ap.add_argument("--collect", choices=("quests",), default=None,
+                    help="퀘스트 한국어 제목 수집(계약 27): 서비스 시작 뒤 첫 HELLO 에서 한 번 시작. 요청 파일 data/ask/collect/request.json 도 감시")
+    ap.add_argument("--no-collect", action="store_true", help="제목 수집(CP/QT/QS, 요청 파일 감시) 끔")
     ap.add_argument("--no-prefetch", action="store_true", help="사전 병렬 조회(prefetch.py, 계약 23) 끔")
     ap.add_argument("--fake-wowdb", action="store_true", help="--fake 에서도 실제 wowdb 이름 해석 사용")
     ap.add_argument("--max-seconds", type=float, default=None)
@@ -2975,6 +3010,15 @@ def main(argv=None) -> int:
             print(f"[ask] 대시보드: http://127.0.0.1:{server.server_address[1]}/")
         except OSError as e:
             print(f"[ask] 경고: 대시보드를 열지 못함 ({e}) — 서비스는 계속")
+    if not a.no_collect:
+        mgr = collect_mod.CollectManager(
+            repo, channel=rpc_bridge.CollectChannel(svc.rpc, lambda s, c, r: svc.slots.write_window(s, c, r), svc.collect_busy),
+            say=lambda m: svc._say(m), db_path=db_path)
+        svc.collect = mgr
+        if a.collect == "quests":
+            mgr.request_auto()
+        print(f"[ask] 제목 수집: {'--collect quests (첫 HELLO 에서 시작)' if a.collect else '요청 파일 감시'} "
+              f"(data/ask/collect/, 사이드카 data/db/collected/quest_titles_ko.json)")
     svc.salvage_enabled = not a.no_salvage
     signal.signal(signal.SIGINT, lambda *_: svc.stop_event.set())
     try:

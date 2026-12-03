@@ -17,7 +17,7 @@ REPO = Path(__file__).resolve().parent.parent.parent
 DEFAULT_ROOT = REPO / "dev" / "WowfAskSlots"
 
 # 레코드 키 출력 순서 (계약 4절)
-_KEYS = ("status", "qid", "intent", "lines", "refs", "want", "calls", "answers", "total_ms", "tiers_pending",
+_KEYS = ("status", "qid", "intent", "cid", "kind", "maps", "more", "again", "lines", "refs", "want", "calls", "answers", "total_ms", "tiers_pending",
          "src", "conf", "cached", "t", "ms", "err")
 # refs 항목 키 순서 (계약 13.2)
 _REF_KEYS = ("k", "id", "api", "args", "n", "tier", "lines", "refs", "conf", "ms",

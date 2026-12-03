@@ -13,7 +13,7 @@ WowfAsk/                  폴더 이름은 그대로(게임이 읽는 애드온 
 ├── WowfAsk.toc           파일 선언과 로드 순서(하위 폴더는 백슬래시: Core\Core.lua)
 ├── README.md
 ├── Core/                 기반: 안전 접근·시계·`Emit`/`Pump`·층 표(`Core.lua`), 질의 수집(`Meta.lua`), 이벤트·슬래시(`Main.lua`)
-├── Query/                질의 경로: 슬롯 API·HELLO·폴링(`Query.lua`), 게임 API 프록시(`Rpc.lua`), 생성 거부 목록(`RpcDeny.lua`)
+├── Query/                질의 경로: 슬롯 API·HELLO·폴링(`Query.lua`), 게임 API 프록시(`Rpc.lua`), 제목 수집 루틴(`Collect.lua`), 생성 거부 목록(`RpcDeny.lua`)
 ├── Chat/                 대화: 스레드와 메시지 모델(`Chat.lua`), 참조 토큰·이름 해석(`Refs.lua`)
 ├── State/                상태 수집과 STATE 프레임(`State.lua`)
 ├── UI/                   창과 화면(공용 도구는 `Kit.lua` 가 `A.ui.kit` 으로 내놓는다)
@@ -23,7 +23,7 @@ WowfAsk/                  폴더 이름은 그대로(게임이 읽는 애드온 
 └── tests/                lupa mock, 가짜 백엔드, 시나리오 테스트
 ```
 
-TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, UI(Kit, Window, Bubbles, Refs, Scroll, Launcher, Memory, Ghost, Threads), Main` 이다(앞 파일이 만든 `WowfAsk` 전역을 뒤 파일이 쓴다). 폴더는 읽기 쉽게 나눈 것이고 파일 분할은 하지 않았다.
+TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collect, UI(Kit, Window, Bubbles, Refs, Scroll, Launcher, Memory, Ghost, Threads), Main` 이다(앞 파일이 만든 `WowfAsk` 전역을 뒤 파일이 쓴다). 폴더는 읽기 쉽게 나눈 것이고 파일 분할은 하지 않았다.
 **파일 위치를 바꾸면 TOC 의 파일 목록이 달라지므로 게임에서 `/reload` 만으로는 반영되지 않는다. 클라이언트를 다시 시작해야 한다.**
 
 ## v10.0 대화 스레드와 메모리 분리 (계약 24절, 26.2, 9.7) — 새 Lua 파일 없음
@@ -54,6 +54,14 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, UI(Kit
 - 전체 순회는 접속 후(로그인 상태 밀기, 약 10초), 퀘스트 수락·포기·완료(3초 디바운스 뒤 재수집), want 요청 때만, 최소 10분 간격. 지도 이동과 퀘스트 로그 갱신은 현재 지도 사슬만 다시 본다. 순회 결과는 세션 캐시(questID → map, x, y, rank, 시각; SV 에 저장하지 않음). 다시 본 지도에서 핀이 사라진 퀘스트와 로그에서 빠진 퀘스트는 캐시에서 버린다. 상태 수집 코루틴 안에서 돌아 프레임당 6ms 예산과 전투 중 보류를 따른다.
 - `/wfa poi`: 기존 진단 + `순회(전체|현재 지도): 찾은 퀘스트 N/로그 M, 지도 K개, Xms`, `지도별 핀 상위: map:n, …`(5개). `/wfa poi all`: 강제 전체 순회를 시작하고 끝나면 요약을 출력(수집이 꺼져 있으면 보내지 않고 순회만).
 
+
+## v13.0 퀘스트 제목 수집 COLLECT (계약 27절) — 새 파일 `Query/Collect.lua`
+- 백엔드가 요청하는 **고정 수집 루틴**이다(전용 동사 COLLECT, 슬롯 레코드 `status="collect"`). 임의 API 실행 통로가 아니고 일반 RPC 규칙(`Rpc.lua`, `Request*` 거부)은 그대로다. 호출 API 는 `C_QuestLine.RequestQuestLinesForMap`, `GetAvailableQuestLines`, `GetQuestLineQuests`, `C_QuestLog.GetQuestsOnMap`, `RequestLoadQuestByID`, `GetTitleForQuestID` 6개뿐(`A.COLLECT_API` 하드코딩, 존재 검사 뒤 `pcall`).
+- 흐름: HELLO 뒤 `A.CollectSchedule()` 가 12초/10분/30분에 `CP` 프레임(수집 확인, 슬롯 1~2칸)을 보내고, 백엔드 응답에 `maps`(≤40)가 있으면 지도마다 요청 → 읽기 → 제목 `nil` 은 `RequestLoadQuestByID` 최대 3회 → `QT`(제목 조각 ≤2800바이트)·`QS`(진행) 프레임으로 스트리밍한다. 질문 중·전투 중·로딩 화면·월드 진입 8초 동안은 호출하지 않고 일시 중지한다. 지도 20초, 전체 600초 한도.
+- **읽는 것**: `questID`, `questName`, `questLineID`, `questLineName`(퀘스트라인 목록)과 `questID`(지도 퀘스트)뿐. 진행·완료·로그·좌표는 읽지도 보내지도 않는다.
+- 슬래시: `/wfa collect`(상태), `/wfa collect off`/`on`(설정 `collect`, 기본 켜짐, 끄면 CP 도 안 보냄). HELLO 선택 필드 `col=1`(caps 문자열은 그대로).
+- **새 Lua 파일이므로 TOC 파일 목록이 바뀐다: 최초 1회는 `/reload` 가 아니라 클라이언트를 다시 시작해야 한다.** 이후 수정은 `/reload`.
+- 시험 훅: `MockWoW(collect_poll=False)` 가 기본이라 기존 시나리오는 자동 CP 를 보내지 않는다(`A.COLLECT.CP_DELAYS = {}`).
 `docs/11-mvp-contract.md`(v1.1 자유 질문·메타, v1.2 적응형 폴링·슬롯 복구, v1.3 이 클라이언트에서 검증된 API 근거 포함)를 구현한 MVP 애드온이다. 현재 캐릭터 기준으로 "추천 사냥터", "다음 레벨 성장", 자유 질문을 백엔드(`tools/wowf_ask`)에 보내고, LoD 슬롯 애드온(`WowfAskSlotNNN`)으로 답을 받아 표시한다. PoC 애드온(WowfProbe)의 검증된 코드(C_Log 래퍼, pump, 이스케이프, 타이머 대체, mock)를 단순화해 옮겼으며, WowfProbe에 의존하지 않는다.
 
 ## 외부로 나가는 정보 (사용자 고지)

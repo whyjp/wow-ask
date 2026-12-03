@@ -191,6 +191,7 @@ service 옵션:
 - **상태 노출:** `/api/state.local_db`는 `{present, source_sha7, acquired, quests, npcs, items}`이고, DB가 없으면 `{present:false}`다.
 - **지역 레벨대와 던전 입구**(`local_place`의 `level_range`, `local_dungeon`의 `level_range`/`entrances`, docs/14 14절): 원천은 OpenMap(MIT) 고정 sha의 `Levels.lua`/`Places.lua`(`build --openmap`), 결과는 `status: community`(포에버 클라이언트 확인 전)와 `openmap@sha` 출처를 함께 낸다. 월드 좌표에서 계산한 입구는 `approx: true`. 시험: `test_local_mcp.py`(`TestOpenMapTools`).
 - **지도 지점과 출처 표시**(`local_poi`: 영혼의 치유사, 포털, 배/비행선/지하철, 던전 입구. `local_place`/`local_dungeon`의 `level_range.sources`에 OpenMap과 Leatrix 값을 나란히, docs/14 15절): Leatrix 값이 도구 결과에 실제로 들어오면 `attribution.py`가 서비스에서 답의 `src`와 대시보드 `sources`에 `리트릭스맵 (Leatrix)`을 붙인다(캐시에도 보존). 시험: `test_attribution.py`, `test_local_mcp.py`(`TestLeatrixTools`).
+- **지역 퀘스트 목록**(`local_zone_quests(zone|ui_map_id, level?, limit?)`, docs/14 16절): 하위 지역을 합친 퀘스트 수, 레벨 분포, 주요 퀘스트(체인 시작점, 레벨 ±3, 시작 NPC 위치 우선). QuestieDB 델타(`origin` delta/traces/fixes)는 `status: community`이고 한국어 이름이 없으면 `display_name`이 `영문(한국어 이름 미확인)`이다. `prefetch.py`는 지명 + 퀘스트 낱말 질문에서 이 도구를 미리 부른다. 시험: `test_zone_quests.py`, `tools/wowf_db/test_delta.py`.
 - **특성 도구**(`local_talent`, docs/14 11.8): 직업의 Trait 특성 트리(노드 이름, row/col, 최대 랭크, 필요 포인트, 선행)를 주고, `--profile`이 있으면 현재 랭크와 지금 찍을 수 있는 노드(`available`)를 대조한다. 특성/포인트/빌드 질문은 `local_ability`보다 먼저 쓰며(도구 설명과 `LOCAL_PROMPT`, `prefetch.py`가 안내), 이름을 모르는 노드는 `unknown_nodes`로만 알린다. 시험: `test_talent.py`.
 - **이름 해석 순서**(`wowdb.Resolver(local=...)`): 퀘스트(q)·NPC(g)·아이템(i)은 로컬 DB에서 영어 이름(대소문자 무시)으로 먼저 찾는다.
   - 로컬 결과에는 `{id, n, ko, lv, min, map, x, y, src:"local"}`이 들어간다. 같은 이름이 여럿이면 좌표가 있는 것, 그다음 작은 ID를 고른다.
@@ -223,6 +224,15 @@ service 옵션:
 - **대시보드(읽기 전용):** `/api/threads`(`lru_rank` 1=가장 최근 포함), `/api/thread/<tid>`, `/api/thread/<tid>/prompt-preview`(`{text, chars, max_chars}`, max_chars는 러너의 4턴 기준 블록 상한), `/api/state.retention`(`{last_run, enabled, size_bytes, deleted:{threads,cache,rpc,profiles,history}}`), `/api/state.memory`.
 - **원격 업로드 없음:** 메모리와 보관 모듈은 네트워크 코드를 쓰지 않는다. 밖으로 나가는 것은 Anthropic 프롬프트에 들어가는 맥락 블록뿐이다.
 
+
+## 퀘스트 한국어 제목 수집 (계약 27, `collect.py`, `rpc_bridge.CollectChannel`)
+게임 클라이언트만 한국어 퀘스트 제목을 준다. 애드온 `Query/Collect.lua` 의 고정 루틴을 백엔드가 `COLLECT` 슬롯 레코드로 시작시키고 결과(`QT`/`QS` 프레임)를 받아 사이드카에 병합한다. 일반 RPC 허용 규칙은 바뀌지 않았다.
+- 시작: `python -X utf8 tools/wowf_ask/service.py --collect quests` 로 서비스를 시작한 뒤 게임을 `/reload`(또는 접속)하면 첫 HELLO 에서 기본 지도 목록(강물터 2548 우선)으로 한 번 시작한다. 또는 서비스가 떠 있는 동안 `data/ask/collect/request.json` 을 만든다: `{"kind":"quest_titles","maps":[2548],"force":false}`(`maps`, `force` 생략 가능; 처리하면 `request.done.json` 으로 바뀜). 서비스는 게임 로그의 새 줄만 읽으므로 **서비스를 먼저 시작하고 나서 `/reload`** 해야 HELLO 를 본다. 끄기: `--no-collect`.
+- 진행 확인: `data/ask/collect/status.json`(`state`, `maps_done/maps_total`, `titles_received`, `pending_count`, `last_error`), 또는 `http://127.0.0.1:8777/api/collect/status`(읽기 전용). 서비스 콘솔에 `[수집] …` 줄도 나온다.
+- 결과: `data/db/collected/quest_titles_ko.json` = `{"_meta":{"build","collected_at","source":"game-client"},"titles":{"<questID>":"제목"}}`. 기존 파일과 병합(기존 제목 유지, 값이 다르면 최신으로 교체하고 `titles_changed` 에 셈), 원자적 쓰기, `data/` 는 gitignore. 부가로 `quest_lines_ko.json`(퀘스트라인 이름과 questID → [uiMapID, questLineID]).
+- 질문이 우선이다: 질문 처리 중이면 수집 요청 레코드를 쓰지 않고 보류 응답을 준다. 애드온도 질문·전투·로딩 중에는 호출하지 않는다. 슬롯 소비는 요청 1건(지도 ≤40개)당 1~2칸이다.
+- 개인정보: 받는 항목은 questID, 제목, uiMapID, questLineID, 퀘스트라인 이름, 빌드, 시각뿐이다(퀘스트 진행·완료는 애드온이 읽지 않으며 백엔드 파서도 그 밖의 항목을 버린다).
+- 게임 안에서 끄기: `/wfa collect off`.
 ## 대시보드 (docs/12, 서버만 B)
 - 서비스와 함께 `http://127.0.0.1:8765/`가 켜진다(`--dashboard-port N`, `--no-dashboard`). 화면 파일은 D 소유의 `dashboard/` 폴더에 있고, 폴더가 없으면 `/`와 `/static/*`는 404를 돌려준다.
 - 서버 `dashboard_server.py`:

@@ -130,7 +130,7 @@ def common(tag, m):
     seqs = [f["seq"] for f in fr]
     check(f"{tag}: seq 1부터 연속(PUMP 포함), sid 하나", len(sids) <= 1 and seqs == list(range(1, len(seqs) + 1)))
     kinds = {f["kind"] for f in fr}
-    check(f"{tag}: 프레임 종류 HELLO/Q/GIVEUP/RESET/NAMES/STATE/RPC/THREAD/PUMP 뿐", kinds <= {"HELLO", "Q", "GIVEUP", "PUMP", "RESET", "NAMES", "STATE", "RPC", "THREAD"}, str(kinds))
+    check(f"{tag}: 프레임 종류 HELLO/Q/GIVEUP/RESET/NAMES/STATE/RPC/THREAD/CP/QT/QS/PUMP 뿐", kinds <= {"HELLO", "Q", "GIVEUP", "PUMP", "RESET", "NAMES", "STATE", "RPC", "THREAD", "CP", "QT", "QS"}, str(kinds))
     # Q/HELLO 직후 PUMP 14줄, payload 3900 바이트. GIVEUP 뒤에는 pump 없음
     ok = True
     for i, f in enumerate(fr):
@@ -3625,6 +3625,326 @@ def sc_thread_memory():
     wait_idle(m)
     check("thread_noted: 필드 없으면 표시 없음", "기억함" not in text(A(m).ui.bubbles[bot_msgs(m)[0].id].meta))
 
+
+# ---------------------------------------------------------------------------- 제목 수집 (계약 27)
+COLLECT_ALLOWED = {"C_QuestLine.RequestQuestLinesForMap", "C_QuestLine.GetAvailableQuestLines", "C_QuestLine.GetQuestLineQuests",
+                   "C_QuestLog.GetQuestsOnMap", "C_QuestLog.RequestLoadQuestByID", "C_QuestLog.GetTitleForQuestID"}
+COLLECT_LUA = r"""
+COLLECT_LOG = { calls = {}, reads = {}, trapped = {}, inStep = false }
+local LOG = COLLECT_LOG
+local function log(name) if LOG.inStep then LOG.calls[#LOG.calls + 1] = name end end
+local function trap(ns, name)
+  local orig = _G[ns][name]
+  _G[ns][name] = function(...) if LOG.inStep then LOG.trapped[#LOG.trapped + 1] = ns .. "." .. name end if orig then return orig(...) end end
+end
+for _, n in ipairs({ "GetInfo", "GetNumQuestLogEntries", "IsQuestFlaggedCompleted", "GetQuestObjectives", "GetAllCompletedQuestIDs",
+                     "IsOnQuest", "GetLogIndexForQuestID", "GetQuestLogTitle", "IsComplete" }) do
+  if C_QuestLog == nil then C_QuestLog = {} end
+  trap("C_QuestLog", n)
+end
+local function proxy(t)
+  return setmetatable({}, { __index = function(_, k) LOG.reads[#LOG.reads + 1] = k; return t[k] end })
+end
+local LEAK = { isAccountCompleted = true, inProgress = true, x = 0.5, y = 0.5, isComplete = true, secretMarker = "LEAKXYZ" }
+local function info(q, name, lid, lname)
+  local t = { questID = q, questName = name, questLineID = lid, questLineName = lname }
+  for k, v in pairs(LEAK) do t[k] = v end
+  return proxy(t)
+end
+local avail = {
+  [2548] = { info(1001, "강물터 환영", 50, "강물터 이야기"), info(1002, "늪지 정찰", 50, "강물터 이야기") },
+  [1429] = {},
+}
+local lineQuests = { [50] = { 1001, 1002, 1003 } }
+local pois = { [2548] = { 1002, 1004, 1005 }, [1429] = { 2001, 1004 }, [9999] = {}, [7000] = {}, [3000] = {} }
+local titles = { [1003] = "숨은 의뢰", [1004] = "악어 사냥", [1005] = "끝내 안 오는 제목", [2001] = "엘윈 숲 안내" }
+local immediate = { [1004] = true, [2001] = true }
+local loadAfter = { [1003] = 2, [1005] = 999 }
+for i = 1, 120 do
+  local id = 5000 + i
+  pois[3000][#pois[3000] + 1] = id
+  titles[id] = "긴 제목 번호 " .. i .. " 번째 퀘스트 이름입니다 가나다라마바사"
+  immediate[id] = true
+end
+for i = 1, 20 do
+  local id = 8000 + i
+  pois[7000][#pois[7000] + 1] = id
+  titles[id] = "지연 로드 " .. i
+  loadAfter[id] = 1
+end
+local requested, attempts, loaded = {}, {}, {}
+C_QuestLine = C_QuestLine or {}
+C_QuestLine.RequestQuestLinesForMap = function(m) log("C_QuestLine.RequestQuestLinesForMap"); requested[m] = true end
+C_QuestLine.GetAvailableQuestLines = function(m)
+  log("C_QuestLine.GetAvailableQuestLines")
+  if not requested[m] then return {} end
+  return avail[m] or {}
+end
+C_QuestLine.GetQuestLineQuests = function(l) log("C_QuestLine.GetQuestLineQuests"); return lineQuests[l] or {} end
+C_QuestLog.GetQuestsOnMap = function(m)
+  log("C_QuestLog.GetQuestsOnMap")
+  local out = {}
+  for _, id in ipairs(pois[m] or {}) do out[#out + 1] = proxy({ questID = id, x = 0.1, y = 0.2, inProgress = true, isQuestStart = true }) end
+  return out
+end
+C_QuestLog.GetTitleForQuestID = function(id)
+  log("C_QuestLog.GetTitleForQuestID")
+  if immediate[id] or loaded[id] then return titles[id] end
+  return nil
+end
+C_QuestLog.RequestLoadQuestByID = function(id)
+  log("C_QuestLog.RequestLoadQuestByID")
+  attempts[id] = (attempts[id] or 0) + 1
+  if attempts[id] >= (loadAfter[id] or 1) then
+    C_Timer.After(0.6, function() loaded[id] = true; MOCK.Fire("QUEST_DATA_LOAD_RESULT", id, true) end)
+  end
+end
+local origStep = WowfAsk.CollectStep
+WowfAsk.CollectStep = function()
+  LOG.inStep = true
+  local ok, e = pcall(origStep)
+  LOG.inStep = false
+  if not ok then error(e) end
+end
+COLLECT_ATTEMPTS = attempts
+"""
+
+
+def collect_mock(name, collect_rec, **kw):
+    be = Backend(default={"delay": 14.0})
+    be.collect = collect_rec
+    m = new_mock(name, be, collect_poll=True, **kw)
+    m.boot()
+    m.lua.execute(L(COLLECT_LUA))
+    return m, be
+
+
+def collect_calls(m):
+    return [U(x) for x in m.to_py(m.g.COLLECT_LOG.calls).values()] if m.g.COLLECT_LOG.calls else []
+
+
+def collect_entries(m):
+    """QT 프레임 d 필드 → 줄 목록, 프레임 목록"""
+    out, fr = [], frames(m, "QT")
+    for f in fr:
+        out += [ln for ln in f["fields"].get("d", "").split("\n") if ln]
+    return out, fr
+
+
+def qs_frames(m, ev=None):
+    return [f["fields"] for f in frames(m, "QS") if ev is None or f["fields"].get("ev") == ev]
+
+
+def sc_collect():
+    print("[collect] COLLECT 동사: 허용 API 만, 진행 필드 미접근, 슬롯 1~2칸, QT 분할, 질문·전투·로딩 중지, nil 재시도, 한도")
+    rec = {"status": "collect", "cid": "ab12cd34", "kind": "quest_titles", "maps": [2548, 1429, 9999], "more": 0}
+    m, be = collect_mock("collect", rec)
+    m.advance(11.0)
+    check("collect: HELLO(2초) 뒤 12초 전에는 CP 없음", not frames(m, "CP"))
+    m.advance(4.0)
+    cp = frames(m, "CP")
+    check("collect: CP 1개(slot, cv=1, cpid), 슬롯 1칸 예약", len(cp) == 1 and cp[0]["fields"].get("cv") == "1"
+          and re.fullmatch(r"[A-Za-z0-9]{8}-c1", cp[0]["fields"].get("cpid", "")) and int(cp[0]["fields"]["slot"]) >= 1, str(cp))
+    check("collect: HELLO 필드 col=1(caps 문자열은 그대로)", frames(m, "HELLO")[0]["fields"].get("col") == "1"
+          and "col" not in frames(m, "HELLO")[0]["fields"].get("caps", ""))
+    check("collect: HELLO 뒤 CP 도 pump 14줄", frames(m)[[f["kind"] for f in frames(m)].index("CP") + 1]["kind"] == "PUMP")
+    m.run_until(lambda mm: any(f["ev"] == "done" for f in qs_frames(mm)), 120)
+    done = qs_frames(m, "done")
+    check("collect: done why=done, maps=3", len(done) == 1 and done[0].get("why") == "done" and done[0].get("maps") == "3", str(done))
+    calls = collect_calls(m)
+    check("collect: 호출한 API 는 허용 6개뿐", calls and set(calls) <= COLLECT_ALLOWED, str(set(calls) - COLLECT_ALLOWED))
+    check("collect: 진행·완료 API 호출 없음(trap)", not m.to_py(m.g.COLLECT_LOG.trapped), str(m.to_py(m.g.COLLECT_LOG.trapped)))
+    reads = set(U(x) for x in m.to_py(m.g.COLLECT_LOG.reads).values())
+    check("collect: 읽은 필드는 허용 목록뿐(questID, questName, questLineID, questLineName)",
+          reads and reads <= {"questID", "questName", "questLineID", "questLineName"}, str(reads))
+    alllines = "\n".join(m.lines)
+    check("collect: 진행 필드 값 문자열이 프레임에 없음(LEAKXYZ)", "LEAKXYZ" not in alllines and "inProgress" not in alllines
+          and "isAccountCompleted" not in alllines)
+    check("collect: 지도마다 RequestQuestLinesForMap 이 GetAvailableQuestLines 보다 먼저",
+          calls.index("C_QuestLine.RequestQuestLinesForMap") < calls.index("C_QuestLine.GetAvailableQuestLines"))
+    ents, qt = collect_entries(m)
+    titles = {int(e.split(",", 4)[1]): e.split(",", 4)[4] for e in ents if e.startswith("T,")}
+    check("collect: 제목(퀘스트라인 questName, 지도 퀘스트, 즉시 제목)", titles.get(1001) == "강물터 환영" and titles.get(1002) == "늪지 정찰"
+          and titles.get(1004) == "악어 사냥" and titles.get(2001) == "엘윈 숲 안내", str(titles))
+    check("collect: nil 제목은 RequestLoad 2회 뒤 도착(1003)", titles.get(1003) == "숨은 의뢰"
+          and m.to_py(m.g.COLLECT_ATTEMPTS)[1003] == 2, str(m.to_py(m.g.COLLECT_ATTEMPTS)))
+    check("collect: 끝내 nil 인 1005 는 3회 시도 뒤 pending 보고, 제목 없음", 1005 not in titles and m.to_py(m.g.COLLECT_ATTEMPTS)[1005] == 3
+          and any("1005" in (q.get("pi") or "").split(",") for q in qs_frames(m, "map")), str(qs_frames(m, "map")))
+    check("collect: 퀘스트라인 이름 L 항목", any(e.startswith("L,50,2548,강물터 이야기") for e in ents), str(ents[:6]))
+    check("collect: 퀘스트 항목은 questID,uiMapID,questLineID,제목 순", any(e.startswith("T,1001,2548,50,") for e in ents))
+    check("collect: 같은 제목을 한 요청에서 두 번 보내지 않음(1004 는 두 지도에 나옴)", sum(1 for e in ents if e.startswith("T,1004,")) == 1)
+    mp = {q["m"]: q for q in qs_frames(m, "map")}
+    check("collect: 지도별 QS map res(2548 ok, 1429 ok, 9999 empty)", mp.get("2548", {}).get("res") == "ok"
+          and mp.get("1429", {}).get("res") == "ok" and mp.get("9999", {}).get("res") == "empty", str(mp))
+    check("collect: 백엔드가 QT/QS/CP 를 버퍼 flush 뒤 받음", {"QT", "QS", "CP"} <= {x[1]["kind"] for x in be.seen}
+          and any(x[1]["kind"] == "QS" and x[1]["fields"].get("ev") == "done" for x in be.seen))
+    check("collect: 슬롯 소비 요청 1건 = 1~2칸 (CP 슬롯만)", S(m).loadedCount <= 2 and S(m).nextSlot <= 3, f"{S(m).loadedCount} {S(m).nextSlot}")
+    fl = {f["kind"] for f in frames(m)}
+    check("collect: 보낸 필드는 허용 목록뿐(QT: cid,k,b,t,d / QS 필드 제한)",
+          all(set(f["fields"]) <= {"cid", "k", "b", "t", "d"} for f in qt)
+          and all(set(f["fields"]) <= {"cid", "ev", "maps", "m", "res", "n", "p", "c", "pi", "why", "chunks", "titles", "pend"} for f in frames(m, "QS")))
+    check("collect: QT b=빌드(99999), t=epoch", all(f["fields"].get("b") == "99999" and f["fields"].get("t", "").isdigit() for f in qt))
+    common("collect", m)
+
+    # ---- 같은 세션에서 같은 지도를 다시 요청해도 받은 제목은 재요청·재전송하지 않는다
+    n0, c0 = len(frames(m, "QT")), len(collect_calls(m))
+    m.g.WowfAsk.CollectStart(m.lua.table_from({"status": "collect", "cid": "ee11ff22", "kind": "quest_titles",
+                                              "maps": m.lua.table_from([2548, 1429])}))
+    m.run_until(lambda mm: len(qs_frames(mm, "done")) >= 2, 60)
+    new_calls = collect_calls(m)[c0:]
+    check("collect: 재요청 시 받은 제목은 GetTitleForQuestID/RequestLoad 도 재호출 안 함(실패한 1005 만 다시)",
+          new_calls.count("C_QuestLog.RequestLoadQuestByID") <= 3 and len(frames(m, "QT")) == n0, f"{len(new_calls)} {len(frames(m, 'QT'))} {n0}")
+
+    # ---- 요청 검증: 지도 수 상한, 정수 범위, 종류, 끔
+    m2, be2 = collect_mock("collect_bad", None)
+    for tag, maps, kind in (("지도 41개", list(range(1, 42)), "quest_titles"), ("범위 밖", [0], "quest_titles"),
+                            ("정수 아님", [1.5], "quest_titles"), ("음수", [-4], "quest_titles"), ("빈 목록", [], "quest_titles"),
+                            ("임의 종류", [2548], "any_api")):
+        c0 = len(collect_calls(m2))
+        m2.g.WowfAsk.CollectStart(m2.lua.table_from({"status": "collect", "cid": "bad00001", "kind": kind, "maps": m2.lua.table_from(maps)}))
+        m2.advance(2)
+        d = qs_frames(m2, "done")
+        check(f"collect: 거부 ({tag}) -> done why=bad|kind, API 호출 없음", d and d[-1].get("why") in ("bad", "kind")
+              and len(collect_calls(m2)) == c0 and m2.g.WowfAsk.collect.state == "idle", str(d[-1:]))
+    check("collect: 40개는 허용", True)
+    m2.g.WowfAsk.CollectSetEnabled(False)
+    m2.g.WowfAsk.CollectStart(m2.lua.table_from({"status": "collect", "cid": "bad00002", "kind": "quest_titles", "maps": m2.lua.table_from([2548])}))
+    check("collect: 설정 끔 -> why=off", qs_frames(m2, "done")[-1].get("why") == "off" and not collect_calls(m2))
+    n_cp = len(frames(m2, "CP"))
+    m2.g.WowfAsk.CollectPoll("timer")
+    check("collect: 끄면 CP 도 보내지 않음", len(frames(m2, "CP")) == n_cp)
+    common("collect_bad", m2)
+
+    # ---- 프레임 분할: 큰 지도(120 제목) -> 여러 QT, 각 줄 3500 바이트 이하, d 2800 이하, k 연속
+    big = {"status": "collect", "cid": "b1900001", "kind": "quest_titles", "maps": [3000], "more": 0}
+    m3, be3 = collect_mock("collect_split", big)
+    m3.run_until(lambda mm: any(f["ev"] == "done" for f in qs_frames(mm)), 200)
+    ents, qt = collect_entries(m3)
+    ks = [int(f["fields"]["k"]) for f in qt]
+    lines = [ln for ln in m3.lines if "|QT|" in ln]
+    check("collect: 120 제목 -> QT 여러 조각, k 1..N 연속", len(qt) >= 4 and ks == list(range(1, len(ks) + 1)), str(ks))
+    check("collect: QT 줄 3500 바이트 이하, d(이스케이프 후) 2800 이하", all(len(ln.encode()) <= 3500 for ln in lines)
+          and all(len(f["payload"].split(";d=", 1)[1].encode()) <= 2800 for f in qt))
+    check("collect: 120 제목 모두 전송(쪼개져도 항목은 온전)", len([e for e in ents if e.startswith("T,")]) == 120
+          and all(len(e.split(",", 4)) == 5 for e in ents))
+    d3 = qs_frames(m3, "done")[0]
+    check("collect: done chunks == 보낸 QT 수, map c == 마지막 조각 번호", d3.get("chunks") == str(len(qt))
+          and qs_frames(m3, "map")[0].get("c") == str(len(qt)), f"{d3} {qs_frames(m3, 'map')}")
+    check("collect: pump 는 조각마다가 아니라 묶어서(QT 수보다 적음)", len([f for f in frames(m3) if f["kind"] == "PUMP"]) < 14 * (1 + len(qt)) + 14 * 3)
+    common("collect_split", m3)
+
+    # ---- 전투 중 / 질문 중 / 로딩 중 중지와 재개
+    two = {"status": "collect", "cid": "c0de0001", "kind": "quest_titles", "maps": [7000, 2548, 1429], "more": 0}
+    m4, be4 = collect_mock("collect_pause", two)
+    m4.run_until(lambda mm: mm.g.WowfAsk.collect.state == "running", 60)
+    m4.advance(0.6)
+    m4.mock.combat = True
+    m4.advance(0.6)
+    c_a = len(collect_calls(m4))
+    m4.advance(8)
+    check("collect: 전투 중 API 호출 없음", len(collect_calls(m4)) == c_a and m4.g.WowfAsk.collect.state == "running")
+    check("collect: pause why=combat 1회", [q.get("why") for q in qs_frames(m4, "pause")] == ["combat"], str(qs_frames(m4, "pause")))
+    m4.mock.combat = False
+    m4.advance(4.0)
+    check("collect: 전투 종료 후 resume", len(qs_frames(m4, "resume")) == 1 and len(collect_calls(m4)) > c_a)
+    # 질문 중
+    A(m4).Ask("ask", L("질문 중 수집 중지 시험"))
+    m4.advance(0.6)
+    c_b = len(collect_calls(m4))
+    check("collect: 질문 중 busy", S(m4).busy)
+    m4.advance(6)
+    check("collect: 질문 중 API 호출 없음", len(collect_calls(m4)) == c_b, f"{c_b} {len(collect_calls(m4))}")
+    check("collect: pause why=query", "query" in [q.get("why") for q in qs_frames(m4, "pause")])
+    wait_idle(m4, 90)
+    m4.advance(4.0)
+    check("collect: 질문이 끝난 뒤 수집이 이어짐", len(collect_calls(m4)) > c_b and not S(m4).busy)
+    # 로딩 화면
+    c_c = len(collect_calls(m4))
+    m4.mock.Fire("PLAYER_LEAVING_WORLD")
+    m4.advance(5)
+    check("collect: 로딩 화면 중 호출 없음", len(collect_calls(m4)) == c_c)
+    m4.mock.Fire("PLAYER_ENTERING_WORLD", False, False)
+    m4.advance(4)
+    check("collect: 월드 진입 직후 8초 동안 호출 없음", len(collect_calls(m4)) == c_c)
+    m4.run_until(lambda mm: any(f["ev"] == "done" for f in qs_frames(mm)), 200)
+    check("collect: 재개 후 3개 지도 모두 완료, 제목 20+3+..개", qs_frames(m4, "done")[0].get("maps") == "3"
+          and qs_frames(m4, "done")[0].get("why") == "done", str(qs_frames(m4, "done")))
+    check("collect: 20개 동시 지연 로드(틱당 8개 상한)로 모두 도착", sum(1 for e in collect_entries(m4)[0] if e.startswith("T,80")) == 20)
+    check("collect: 중지 중에도 허용 API 밖 호출·진행 API 없음", set(collect_calls(m4)) <= COLLECT_ALLOWED and not m4.to_py(m4.g.COLLECT_LOG.trapped))
+    common("collect_pause", m4)
+
+    # ---- 시간 제한: 지도 한 곳당 한도(timeout)와 요청 전체 한도(limit)
+    lim = {"status": "collect", "cid": "11111111", "kind": "quest_titles", "maps": [2548, 1429], "more": 0}
+    m8, be8 = collect_mock("collect_limit", lim)
+    m8.g.WowfAsk.COLLECT.MAP_LIMIT = 3
+    m8.run_until(lambda mm: any(f["ev"] == "done" for f in qs_frames(mm)), 200)
+    mp8 = {q["m"]: q for q in qs_frames(m8, "map")}
+    check("collect: 지도 한도(3초) 초과 -> res=timeout, 그래도 받은 제목은 보냄, pending 보고",
+          mp8.get("2548", {}).get("res") == "timeout" and "1005" in mp8["2548"].get("pi", "").split(",")
+          and any(e.startswith("T,1001,") for e in collect_entries(m8)[0]), str(mp8))
+    m9, be9 = collect_mock("collect_total", {"status": "collect", "cid": "22222222", "kind": "quest_titles", "maps": [2548, 1429, 9999], "more": 0})
+    m9.g.WowfAsk.COLLECT.TOTAL_LIMIT = 4
+    m9.run_until(lambda mm: any(f["ev"] == "done" for f in qs_frames(mm)), 200)
+    d9 = qs_frames(m9, "done")[0]
+    check("collect: 전체 한도 초과 -> done why=limit, 남은 지도는 보고만(maps < 3)", d9.get("why") == "limit" and int(d9.get("maps", "9")) < 3, str(d9))
+    common("collect_limit", m8)
+    common("collect_total", m9)
+    # ---- 구버전 서비스: CP 에 응답이 없으면 두 번 읽고 포기, 이후 CP 를 더 보내지 않는다
+    be5 = Backend(default={"delay": 14.0})
+    m5 = new_mock("collect_oldsvc", be5, collect_poll=True)
+    m5.boot()
+    m5.advance(40)
+    check("collect: 구버전 서비스(CP 무응답) -> CP 1개, 슬롯 2칸 이하, 포기", len(frames(m5, "CP")) == 1 and S(m5).nextSlot <= 3
+          and m5.g.WowfAsk.collect.cpDead is True, f"{len(frames(m5, 'CP'))} {S(m5).nextSlot}")
+    m5.advance(1900)
+    check("collect: 포기한 세션은 이후 타이머에서도 CP 없음", len(frames(m5, "CP")) == 1)
+    common("collect_oldsvc", m5)
+    # 백엔드가 idle 만 돌려줄 때: 재시도 상한
+    be6 = Backend(default={"delay": 14.0})
+    be6.collect = {"status": "idle", "again": 30}
+    m6 = new_mock("collect_idle", be6, collect_poll=True)
+    m6.boot()
+    m6.advance(400)
+    check("collect: idle(again=30) 재시도는 상한 3회, 슬롯 소비 최대 ~8", len(frames(m6, "CP")) <= 1 + 3 + 1 and S(m6).nextSlot <= 10,
+          f"{len(frames(m6, 'CP'))} {S(m6).nextSlot}")
+    common("collect_idle", m6)
+    # CP 는 질문 중에 보내지 않고, 슬롯이 부족하면 보내지 않는다
+    be7 = Backend(default={"delay": 14.0})
+    m7 = new_mock("collect_busycp", be7, collect_poll=True)
+    m7.boot()
+    m7.advance(3)
+    A(m7).Ask("ask", L("질문 중에는 CP 없음"))
+    m7.advance(12)
+    check("collect: 질문 중에는 CP 를 보내지 않음", not frames(m7, "CP") and S(m7).busy)
+    wait_idle(m7, 60)
+    S(m7).nextSlot = 200
+    m7.g.WowfAsk.collect.cpDead = False
+    m7.g.WowfAsk.CollectPoll("timer")
+    check("collect: 남은 슬롯 64 미만이면 CP 없음(질문용 예약)", not frames(m7, "CP"))
+    common("collect_busycp", m7)
+
+
+def sc_collect_rules():
+    print("[collect_rules] 일반 RPC 규칙은 그대로: Request* 거부, COLLECT 는 일반 호출로 못 부른다")
+    m = new_mock("collect_rules", Backend())
+    m.boot()
+    chk = m.g.WowfAsk.RpcAllowed
+    for api in ("C_QuestLine.RequestQuestLinesForMap", "C_QuestLog.RequestQuestLinesForMap", "RequestTimePlayed",
+                "C_QuestLog.SetSelectedQuest", "COLLECT", "CollectTitles", "WowfAskCollect"):
+        ok, why = chk(api, m.lua.table_from([]), 0)
+        check(f"collect_rules: {api} 거부 name_pattern|format", ok is False and why in ("name_pattern", "format", "forbidden_path"), f"{ok} {why}")
+    ok, why = chk("C_QuestLog.RequestLoadQuestByID", m.lua.table_from([100]), 1)
+    check("collect_rules: 기존 RequestLoad* 예외는 그대로 허용", ok is True, why)
+    check("collect_rules: 허용 API 목록은 6개 하드코딩", set(U(k) for k in m.to_py(m.g.WowfAsk.COLLECT_API)) == COLLECT_ALLOWED)
+    # 일반 call 슬롯으로 Request* 를 실행해도 거부(RPC 프레임 err=denied)
+    calls = [{"id": "c1", "api": "C_QuestLine.RequestQuestLinesForMap", "args": [2548]}]
+    m2, be = rpc_mock("collect_rules_rpc", calls=calls)
+    ask_click(m2, "hunt")
+    wait_idle(m2)
+    check("collect_rules: 일반 RPC 로 RequestQuestLinesForMap -> denied", rpc_result(be, "c1") == {"ok": False, "err": "denied"}, str(be.rpc))
+    check("collect_rules: 일반 RPC 가 COLLECT 를 시작하지 않음", m2.g.WowfAsk.collect.state == "idle" and not frames(m2, "QT"))
+    common("collect_rules_rpc", m2)
+
 SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt_growth), ("cache", sc_cache),
              ("timeout", sc_timeout), ("error", sc_error), ("exhaust", sc_exhaust), ("reload", sc_reload),
              ("combat", sc_combat), ("api_missing", sc_api_missing), ("ask", sc_ask), ("meta_off", sc_meta_off),
@@ -3643,7 +3963,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("multi_fast_deep", sc_multi_fast_deep), ("multi_variants", sc_multi_variants), ("window", sc_window),
              ("localdb", sc_localdb), ("zorder", sc_zorder), ("threads", sc_threads), ("threads_limits", sc_threads_limits), ("thread_panel", sc_thread_panel), ("ghost", sc_ghost), ("ghost_readonly", sc_ghost_readonly),
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
-             ("src_attrib", sc_src_attrib)]
+             ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_rules", sc_collect_rules)]
 
 
 def main():

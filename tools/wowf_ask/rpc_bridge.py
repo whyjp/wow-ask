@@ -372,3 +372,32 @@ def _int(v) -> int:
         return int(float(v))
     except (TypeError, ValueError):
         return 0
+
+
+class CollectChannel:
+    """백엔드 → 애드온 COLLECT 전송 (계약 27.3). 일반 RPC 와 같은 슬롯 규칙을 따른다.
+
+    - 슬롯은 1회용이고 애드온이 읽을 때만 전달된다. 애드온이 CP 프레임에 담아 보낸 `slot` 부터 WINDOW 칸에 응답 레코드를 1회 쓴다.
+    - 질문이 우선이다: 질문 RPC 세션이 열려 있거나 busy() 가 참이면 question_active() 가 참이라 수집 요청은 쓰지 않는다.
+    - 일반 RPC 허용 규칙(is_allowed)과 무관한 별도 동사다. 일반 호출로 Request* 를 실행할 수 없다는 점은 그대로다.
+    """
+    WINDOW = 3
+
+    def __init__(self, bridge: "RpcBridge | None", write_window, busy=None):
+        """write_window(start, count, record) → (written 슬롯 번호 목록, 오류 목록). busy() → 질문 처리 중이면 True."""
+        self.bridge, self.write_window, self.busy = bridge, write_window, busy or (lambda: False)
+
+    def question_active(self) -> bool:
+        if self.bridge is not None:
+            with self.bridge.lock:
+                if self.bridge.sessions:
+                    return True
+        try:
+            return bool(self.busy())
+        except Exception:
+            return True       # 판단할 수 없으면 질문이 있다고 보고 수집을 미룬다
+
+    def reply(self, slot: int, record: dict) -> list:
+        written, _errs = self.write_window(slot, self.WINDOW, record)
+        return list(written)
+

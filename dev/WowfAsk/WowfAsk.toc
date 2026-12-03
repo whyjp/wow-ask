@@ -16,6 +16,7 @@ Chat\Refs.lua
 State\State.lua
 Query\RpcDeny.lua
 Query\Rpc.lua
+Query\Collect.lua
 UI\Kit.lua
 UI\Window.lua
 UI\Bubbles.lua

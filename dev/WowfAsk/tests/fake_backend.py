@@ -110,6 +110,8 @@ class Backend:
         self.resets = 0
         self.awaiting = []     # [{rec, start, ids:set, got:set, sd}]
         self.rpc = []          # RPC 프레임 필드
+        self.collect = None    # CP 응답 레코드(계약 27): dict 또는 callable(cp_fields) -> dict|None(응답 없음). qid 는 자동으로 cpid
+        self.cp = []           # 받은 CP 필드
 
     def attach(self, m):
         m.on_line.append(self.on_line)
@@ -145,6 +147,15 @@ class Backend:
                     if aw["got"] >= aw["ids"]:
                         self.awaiting.remove(aw)
                         self.pending.append((m.now_s + 0.3, aw["sd"], aw["start"], aw["rec"], True))
+            return
+        if f["kind"] == "CP":
+            fl = f["fields"]
+            self.cp.append(fl)
+            rec = self.collect(fl) if callable(self.collect) else self.collect
+            if rec is not None:
+                rec = dict(rec)
+                rec.setdefault("qid", fl["cpid"])
+                self.pending.append((m.now_s + 0.3, m.slots_dir, int(fl["slot"]), rec, True))
             return
         if f["kind"] == "HELLO":
             init_slots(m.slots_dir)
