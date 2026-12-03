@@ -44,7 +44,7 @@ class TrackerTest(unittest.TestCase):
         self.at(7.4, res("a"))
         self.assertNotEqual(self.t.stage, "think")                      # 아직 b 가 진행 중
         self.at(7.5, res("b"))
-        self.assertEqual((self.t.stage, self.t.label), ("think", "확인한 자료로 추론"))
+        self.assertEqual((self.t.stage, self.t.label), ("think", "확인한 자료로 추론·답 작성"))
         self.at(24.2, use("so", "StructuredOutput"))
         self.assertEqual(self.t.stage, "compose")
         stages = [(h["stage"], h["ms"]) for h in self.t.history]

@@ -555,6 +555,7 @@
 .fn-out { --c: var(--gold-hi); }
 .fn-llm { --c: var(--accent); background: var(--accent-soft); }
 .fn-run-salvage { --c: var(--ref-g); background: var(--ref-g-bg); }
+.fn-post { --c: var(--muted); background: var(--surface-2); }
 .fn-gap { --c: var(--muted); border-style: dashed; border-left-width: 1px; color: var(--muted);
   background: repeating-linear-gradient(135deg, transparent 0 5px, var(--line) 5px 7px); }
 .fedge-salvage { stroke: var(--ref-g); }

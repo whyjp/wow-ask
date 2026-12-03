@@ -1508,6 +1508,10 @@ def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = 
                 continue
             wdog.on_raw(ev)
             if ev.get("type") == "stream_event":   # 부분 메시지(--include-partial-messages 일 때만 온다)
+                _se = ev.get("event") or {}
+                _cb = _se.get("content_block") or {}
+                if _se.get("type") == "content_block_start" and _cb.get("type") == "tool_use"                         and _cb.get("name") == "StructuredOutput":
+                    _mark("compose_start")      # 구조화된 답(lines, report)을 쓰기 시작한 시점(첫 번째만 서비스가 기록한다)
                 if on_lines is not None and not lines_fired:
                     se = ev.get("event") or {}
                     cb = se.get("content_block") or {}

@@ -1000,12 +1000,15 @@
     const m = marks || {};
     const spawn = num(m.spawn);
     const first = num(m.first_output);
-    const compose = num(m.compose);
+    const compose = num(m.compose);              // 완성된 답 메시지가 도착한 시점(답 작성의 끝)
+    const cstart = num(m.compose_start);         // 구조화된 답을 쓰기 시작한 시점(스트림 부분 메시지)
     const segs = [];
     const boot = spawn !== null && first !== null && first > spawn + 0.05;
     if (boot) segs.push({ t0: spawn, t1: first, kind: 'boot', label: 'CLI·MCP 기동' });
     const start = first !== null ? first : Math.max(deep.t0, ...pre.map((c) => c.t1));
-    const end = compose !== null && compose > start ? Math.min(compose, deep.t1) : deep.t1;
+    // 추론 턴은 답 작성 시작(없으면 답 완성)까지, 답 작성은 시작부터 완성까지, 그 뒤는 후처리(링크, 근거 검증, 전달 준비)다.
+    const reasonEnd = Math.min(cstart !== null ? cstart : compose !== null ? compose : deep.t1, deep.t1);
+    const end = reasonEnd > start ? reasonEnd : deep.t1;
     const batches = [];
     for (const c of [...tools].sort((a, b) => a.t0 - b.t0)) {
       const last = batches[batches.length - 1];
@@ -1020,11 +1023,11 @@
     }
     if (end > cur + 0.05) turns.push({ t0: cur, t1: end });
     turns.forEach((t, i) => segs.push({ t0: t.t0, t1: t.t1, kind: 'turn', label: `LLM 턴 ${i + 1}` }));
-    if (compose !== null && deep.t1 > Math.max(compose, end) - 1e-6 && deep.t1 > compose + 0.05) {
-      segs.push({ t0: compose, t1: deep.t1, kind: 'final', label: '최종 답 작성(LLM)' });
-    }
+    const composeEnd = compose !== null ? Math.min(compose, deep.t1) : deep.t1;
+    if (cstart !== null && composeEnd > cstart + 0.05) segs.push({ t0: cstart, t1: composeEnd, kind: 'final', label: '답 작성(LLM)' });
+    if (compose !== null && deep.t1 > compose + 0.3) segs.push({ t0: compose, t1: deep.t1, kind: 'post', label: '후처리' });
     return segs.map((g, i) => ({ id: `llm:${i}`, t0: g.t0, t1: g.t1, text: `${g.label} ${fmtDur(g.t1 - g.t0)}`,
-      cls: `llm${g.kind === 'boot' ? ' boot' : g.kind === 'final' ? ' final' : ''}${deep.open && i === segs.length - 1 ? ' open' : ''}`, open: false, kind: g.kind }));
+      cls: `llm${g.kind === 'boot' ? ' boot' : g.kind === 'final' ? ' final' : g.kind === 'post' ? ' post' : ''}${deep.open && i === segs.length - 1 ? ' open' : ''}`, open: false, kind: g.kind }));
   }
   // 아무 답 단계도 돌지 않는 구간: 접수 뒤 시작 전 대기, 마지막 답 단계가 끝난 뒤 후처리와 전달.
   function flowGaps(runs, endSec) {
@@ -1116,7 +1119,8 @@
     }
 
     // 요약 칩
-    const turnSum = turns.filter((t) => t.kind !== 'boot').reduce((a, t) => a + (t.t1 - t.t0), 0);
+    const turnSum = turns.filter((t) => t.kind === 'turn' || t.kind === 'final').reduce((a, t) => a + (t.t1 - t.t0), 0);
+    const postSum = turns.filter((t) => t.kind === 'post').reduce((a, t) => a + (t.t1 - t.t0), 0);
     const bootSum = turns.filter((t) => t.kind === 'boot').reduce((a, t) => a + (t.t1 - t.t0), 0);
     const finalSeg = turns.find((t) => t.kind === 'final');
     const conc = concurrency(spans);
@@ -1134,7 +1138,7 @@
       conc.max > 1 ? chip(`최대 동시 ${conc.max}건`, 'plain', '같은 시각에 진행 중이던 호출의 최대 수') : null,
       conc.max > 1 && sumDur - conc.union >= 0.1 ? chip(`병렬로 ${fmtDur(sumDur - conc.union)} 절약`, 'plain', `호출 시간 합 ${fmtDur(sumDur)} 대신 겹쳐서 ${fmtDur(conc.union)}`) : null,
       overlap ? chip('빠른 답 ∥ 자세한 답 동시 진행', 'plain', '두 답을 동시에 만들어 먼저 끝난 쪽을 먼저 전달합니다') : null,
-      turns.length ? chip(`LLM ${fmtDur(turnSum)}${finalSeg ? ` (최종 답 ${fmtDur(finalSeg.t1 - finalSeg.t0)})` : ''} · 도구 대기 ${fmtDur(Math.max(0, deepNode.t1 - deepNode.t0 - turnSum - bootSum))}${bootSum ? ` · 기동 ${fmtDur(bootSum)}` : ''}`, 'plain',
+      turns.length ? chip(`LLM ${fmtDur(turnSum)}${finalSeg ? ` (답 작성 ${fmtDur(finalSeg.t1 - finalSeg.t0)})` : ''} · 도구 대기 ${fmtDur(Math.max(0, deepNode.t1 - deepNode.t0 - turnSum - bootSum - postSum))}${postSum ? ` · 후처리 ${fmtDur(postSum)}` : ''}${bootSum ? ` · 기동 ${fmtDur(bootSum)}` : ''}`, 'plain',
         '자세한 답 안에서 모델이 생각하고 쓴 시간의 합, 도구 결과를 기다린 시간(사전 조회 포함), CLI와 MCP 서버 기동 시간') : null,
       gaps.length ? chip(`빈 구간 ${fmtDur(gaps.reduce((a, g) => a + (g.t1 - g.t0), 0))}`, 'plain', '어떤 답 단계도 돌지 않은 시간(시작 전 대기, 후처리와 전달)') : null,
       slow && slow.t1 - slow.t0 >= 0.5 ? chip(`가장 느린 호출 ${callLabel(slow)} ${fmtDur(slow.t1 - slow.t0)}`, 'plain') : null,

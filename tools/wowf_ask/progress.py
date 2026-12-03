@@ -109,7 +109,7 @@ class StageTracker:
             name = self._names.get(tid, "")
             self.inflight.discard(tid)
             if not name.startswith("prefetch.") and not self.inflight and self.stage != "compose":
-                return self._move("think", "확인한 자료로 추론")
+                return self._move("think", "확인한 자료로 추론·답 작성")
             return False
         if t == "tool_use":
             name = str(ev.get("name") or "")
