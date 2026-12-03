@@ -886,7 +886,7 @@ DETAIL_KEYS = SUMMARY_KEYS + ("question", "context", "report", "sources", "tools
                               "turn", "history_turns", "entities", "rpc", "tier_runs", "link_conflict",
                               "progress_log", "steps", "facts", "grounding", "evidence_index", "stage_limits",
                               "stall_events", "timing", "calls", "local_only", "plan", "marks")
-DETAIL_KEYS += ("log_id", "race", "faction", "restored", "log", "rpc_n")   # 질의 ID 리포트(docs/12 2.4)
+DETAIL_KEYS += ("base_id", "log_id", "race", "faction", "restored", "log", "rpc_n")   # 질의 ID 리포트(docs/12 2.4)
 
 
 def _hb_view(rec: dict):
@@ -977,21 +977,17 @@ class QueryStore:
             self.file.append(rec)
 
     def resolve(self, key: str) -> tuple[dict | None, list[str]]:
-        """ID(대시보드 ID, 로그·비용 ID, 애드온 원본 qid, 대소문자 무시) → (최신 레코드 원본, 같은 ID 의 다른 qid 들)."""
-        k, alts = qhistory.candidates(key)
+        """ID(대시보드 ID, 로그·비용 ID, 애드온 원본 qid, 대소문자 무시) → (레코드 원본, 같은 ID 의 다른 qid 들). 규칙은 qhistory.resolve."""
         with self.lock:
-            r = self.data.get(k)
-            if r is not None:
-                return r, []
-            hits = [x for x in self.data.values()
-                    if str(x.get("qid") or "").lower() in alts or str(x.get("log_id") or "").lower() in alts]
-        if not hits:
-            return None, []
-        hits.sort(key=lambda x: x.get("t_recv") or 0)
-        return hits[-1], [x["qid"] for x in hits[:-1]]
+            recs = list(self.data.values())
+        return qhistory.resolve(recs, key)
 
     def get(self, qid: str) -> dict | None:
-        r, _ = self.resolve(qid)
+        """대시보드 상세: 정확한 대시보드 ID 가 먼저(화면이 고른 바로 그 행), 없으면 별칭 해석."""
+        with self.lock:
+            r = self.data.get(qid)
+        if r is None:
+            r, _ = self.resolve(qid)
         return detail(r) if r else None
 
     def latest(self, limit: int = 50) -> list[dict]:
@@ -1769,7 +1765,8 @@ class AskService:
         q = q or {}
         intent = q.get("intent") or (p.get("intent") if p.get("intent") in claude_runner.INTENTS else "")
         log_id = anon_qid(qid, sid)
-        rec = {"qid": self._display_id(f"{sid[:6]}-{n}", log_id), "log_id": log_id,
+        base = f"{sid[:6]}-{n}"
+        rec = {"qid": self._display_id(base, log_id), "base_id": base, "log_id": log_id,
                "race": q.get("race"), "faction": q.get("faction"),
                "n": int(n) if n.isdigit() else None, "intent": intent,
                "status": "queued", "cached": False, "conf": None, "t_recv": t_recv, "t_done": None, "ms": None,

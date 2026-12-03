@@ -45,6 +45,11 @@ class QueryIdTest(unittest.TestCase):
         self.assertEqual(self.e.svc.get_query(f"{SID2}-1")["qid"], "AbCd12-1b")
         self.assertEqual(self.e.svc.get_query(a["log_id"])["qid"], "AbCd12-1")
         self.assertEqual(self.e.svc.get_query("abcd12-1B")["qid"], "AbCd12-1b")   # 대소문자 무시
+        # 게임 화면은 접미사를 모른다: 접미사 없는 ID 리포트는 가장 최근 것 + 나머지 목록
+        rep = json.loads(self.e.get("/api/query/AbCd12-1/report")[1])
+        self.assertEqual((rep["id"], rep["also_matched"]), ("AbCd12-1b", ["AbCd12-1"]))
+        rep = json.loads(self.e.get("/api/query/AbCd12-1b/report")[1])   # 접미사를 정확히 주면 그 질의
+        self.assertEqual((rep["id"], rep["also_matched"]), ("AbCd12-1b", []))
 
     def test_same_query_twice_keeps_id(self):
         self.q(SID, 1)
@@ -88,6 +93,29 @@ class QueryIdTest(unittest.TestCase):
         # 질문 원문은 로그(콘솔·대시보드 로그)에 새로 퍼지지 않는다
         self.assertFalse(any(SECRET in str(x) for x in self.e.out))
         self.assertFalse(any(SECRET in x["msg"] for x in rep["log"]))
+
+    def test_cli_live_offline_unknown(self):
+        import subprocess
+        self.q(SID, 1)
+        repo = self.e.tmp / "repo"
+        (repo / "data" / "ask").mkdir(parents=True)
+        cli = [sys.executable, "-X", "utf8", str(Path(report.__file__)), "--repo", str(repo)]
+        run = lambda *a: subprocess.run(cli + list(a), capture_output=True, timeout=30)  # noqa: E731
+        r = run("abcd12-1", "--port", str(self.e.port))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = r.stdout.decode("utf-8")
+        self.assertIn("# 질의 AbCd12-1", out)
+        self.assertIn("(출처: 서비스)", out)
+        r = run("AbCd12-1", "--port", str(self.e.port), "--json")
+        self.assertEqual(json.loads(r.stdout)["id"], "AbCd12-1")
+        self.assertEqual(run("Zz9999-1", "--port", str(self.e.port)).returncode, 1)
+        self.assertEqual(run("a b").returncode, 2)
+        # 서비스 없이 파일만
+        (repo / "data" / "ask" / "queries.jsonl").write_text(self.rec_path.read_text(encoding="utf-8"), encoding="utf-8")
+        r = run("AbCd12-1", "--offline")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("data/ask/queries.jsonl", r.stdout.decode("utf-8"))
+        self.assertEqual(run("Zz9999-1", "--offline").returncode, 1)
 
     def test_unknown_and_bad_id(self):
         self.assertEqual(self.e.get("/api/query/Zz9999-1/report")[0].status, 404)
@@ -134,6 +162,10 @@ class RecordFileTest(unittest.TestCase):
             self.assertNotIn(SECRET, "".join(lines))
             self.assertNotIn(X, "".join(lines))
             self.assertEqual(got[-1]["rpc_n"], 1)
+
+    def test_answers_whitelisted(self):
+        v = qhistory.persist_view({"qid": "Ab-1", "answers": [{"n": 1, "lines": ["a"], "noted": "상태메모", "refs": [1]}]})
+        self.assertEqual(v["answers"], [{"n": 1, "lines": ["a"]}])
 
     def test_record_byte_cap(self):
         big = {"qid": "Ab-1", "calls": [{"name": "x" * 40, "t0": i} for i in range(5000)], "lines": ["가" * 300] * 16}

@@ -23,13 +23,14 @@ LOG_MAX = 2000
 REC_LOG_MAX = 40
 
 # 영구 기록에 남기는 필드(질문 원문·맥락 문장·rpc·facts·steps·evidence_index·report 본문은 제외)
-PERSIST_KEYS = ("qid", "log_id", "n", "intent", "status", "cached", "conf", "t_recv", "t_done", "ms", "cost_usd",
+PERSIST_KEYS = ("qid", "base_id", "log_id", "n", "intent", "status", "cached", "conf", "t_recv", "t_done", "ms", "cost_usd",
                 "lines", "headline", "zone", "level", "class", "race", "faction", "has_text", "err", "answers",
                 "ttfa_ms", "ttff_ms", "demoted", "salvaged", "stall", "stages", "tools", "key_hash", "turn",
                 "history_turns", "tier_runs", "progress_log", "timing", "calls", "plan", "marks", "stage_limits",
                 "stall_events", "local_only", "link_conflict", "slots", "grounding", "log", "rpc_n")
 # 무거워질 수 있는 목록: 한 줄 상한을 넘으면 이 순서로 줄인다
 _SHRINK = ("calls", "progress_log", "stage_limits", "log", "answers", "lines")
+_ANSWER_KEYS = ("n", "tier", "ms", "cost_usd", "conf", "lines")
 _GR_KEYS = ("ratio", "sentence_ratio", "n_claims", "n_supported", "n_unsupported", "n_contradicted", "ms")
 _ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 
@@ -52,6 +53,8 @@ def persist_view(rec: dict) -> dict:
         out["grounding"] = grounding_summary(out["grounding"])
     if isinstance(rec.get("rpc"), list):
         out["rpc_n"] = len(rec["rpc"])
+    if isinstance(out.get("answers"), list):   # noted(상태 메모) 등은 남기지 않는다
+        out["answers"] = [{k: a.get(k) for k in _ANSWER_KEYS if k in a} for a in out["answers"] if isinstance(a, dict)]
     return out
 
 
@@ -166,3 +169,21 @@ def candidates(key: str) -> tuple[str, set]:
 
 def valid_id(key: str) -> bool:
     return bool(_ID_RE.match(key or ""))
+
+
+def resolve(records, key: str) -> tuple[dict | None, list[str]]:
+    """ID → (레코드, 같은 ID 로 풀린 다른 대시보드 ID). 규칙:
+    - 접미사가 붙은 ID(`AbCd12-1b`)를 정확히 주면 그 레코드.
+    - 그 밖(접미사 없는 ID, 로그 ID, 애드온 원본 qid, 대소문자 차이)은 일치하는 것 중 **가장 최근** 레코드, 나머지는 목록으로.
+      게임 화면은 접미사를 모르므로 `AbCd12-1` 은 접미사 형제(`AbCd12-1b` …)까지 후보에 넣는다."""
+    k, alts = candidates(key)
+    recs = [r for r in records if isinstance(r, dict)]
+    for r in recs:
+        if r.get("qid") == k and r.get("base_id") and r.get("base_id") != k:
+            return r, []
+    hits = [r for r in recs if str(r.get("qid") or "").lower() in alts or str(r.get("log_id") or "").lower() in alts
+            or str(r.get("base_id") or "").lower() in alts]
+    if not hits:
+        return None, []
+    hits.sort(key=lambda r: r.get("t_recv") or 0)
+    return hits[-1], [r.get("qid") for r in hits[:-1]]

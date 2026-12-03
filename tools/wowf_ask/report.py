@@ -151,7 +151,7 @@ def render_md(rep: dict, full: bool = False) -> str:
     head += ", 재시작 전 기록" if rep["restored"] else ""
     L.append(head + ")")
     if rep["also_matched"]:
-        L.append(f"- 같은 ID 의 이전 질의: {', '.join(rep['also_matched'])} (최신만 표시)")
+        L.append(f"- 같은 ID 로 풀린 다른 질의: {', '.join(rep['also_matched'])} (가장 최근 것을 표시)")
     L.append(f"- 접수 {rep['t_recv_utc'] or '-'} / 완료 {rep['t_done_utc'] or '-'} / 전체 {_ms(rep['ms'])}"
              f" / 로그 ID {rep['log_id'] or '-'}")
     who = ", ".join(str(x) for x in (ctx["race"], ctx["faction"], ctx["class"]) if x)
@@ -225,15 +225,12 @@ def render_md(rep: dict, full: bool = False) -> str:
 def offline_report(key: str, repo: Path = REPO) -> dict | None:
     rf = qhistory.RecordFile(repo / "data" / "ask" / "queries.jsonl")
     recs = rf.load()
-    k, alts = qhistory.candidates(key)
-    hits = [r for r in recs if r.get("qid") == k] or \
-        [r for r in recs if str(r.get("qid") or "").lower() in alts or str(r.get("log_id") or "").lower() in alts]
-    if not hits:
+    hit, others = qhistory.resolve(recs, key)
+    if hit is None:
         return None
-    hits.sort(key=lambda r: r.get("t_recv") or 0)
-    rec = dict(hits[-1], restored=True)
+    rec = dict(hit, restored=True)
     costs = cost_rows(repo / "data" / "ask" / "costs.jsonl", rec.get("log_id"), rec.get("t_recv"), rec.get("t_done"))
-    return build_report(rec, costs, None, [r["qid"] for r in hits[:-1]])
+    return build_report(rec, costs, None, others)
 
 
 def fetch_report(key: str, port: int = DEFAULT_PORT, timeout: float = 3.0):
