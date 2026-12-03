@@ -28,7 +28,7 @@ CREATE TABLE locations(kind TEXT, id INTEGER, role TEXT, area_id INTEGER, ui_map
   status TEXT, origin TEXT);
 CREATE TABLE areas(kind TEXT, id INTEGER, name_ko TEXT, name_en TEXT, parent_id INTEGER);
 CREATE TABLE fdb_vendor_items(item_id INTEGER, npc_id INTEGER, price INTEGER, stack INTEGER, requirements TEXT, in_local INTEGER);
-CREATE TABLE factions(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, side TEXT);
+CREATE TABLE factions(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, side TEXT, parent_id INTEGER, reputation_index INTEGER);
 CREATE TABLE ui_map_bounds(ui_map_id INTEGER PRIMARY KEY, continent_id INTEGER, x0 REAL, x1 REAL, y0 REAL, y1 REAL,
   map_type INTEGER);
 INSERT INTO ui_map_bounds VALUES(1427, 0, -7400, -6300, -2700, -900, 3), (1428, 0, -8300, -7100, -3900, -800, 3),
@@ -36,7 +36,7 @@ INSERT INTO ui_map_bounds VALUES(1427, 0, -7400, -6300, -2700, -900, 3), (1428, 
 INSERT INTO areas VALUES('uimap', 1427, '이글거리는 협곡', 'Searing Gorge', NULL), ('uimap', 1428, '불타는 평원', 'Burning Steppes', NULL);
 INSERT INTO objects VALUES(2040, '미스릴 광맥', 'Mithril Deposit');
 INSERT INTO npcs(id, name_ko, name_en, friendly_to, npc_flags) VALUES(500, '병참장교', 'Quartermaster', 'A', 4);
-INSERT INTO factions VALUES(730, '스톰파이크 경비대', 'Stormpike Guard', 'Alliance');
+INSERT INTO factions VALUES(730, '스톰파이크 경비대', 'Stormpike Guard', 'Alliance', NULL, 1), (731, '빈 진영', 'Empty', NULL, NULL, 2);
 INSERT INTO items(id, name_ko, name_en, quality, required_level, vendors, buy_price, inventory_type, min_faction_id, min_reputation)
   VALUES(10, '반지', 'Ring', 3, 60, '[500]', 120000, 11, 730, 7), (11, '물', 'Water', 1, 0, NULL, 25, 0, NULL, NULL),
         (12, '빵', 'Bread', 1, 5, '[501, 500]', 50, 0, NULL, NULL);
@@ -195,6 +195,17 @@ class ListTool(Base):
         self.assertEqual(d["level_span"], [48, 52])
         self.assertEqual(d["friendly_excluded"], 1)
         self.assertIn("하위 지역", d["note"])
+
+
+class FactionRewards(Base):
+    def test_reverse_index(self):
+        err, d = self.call("local_faction", {"id": 730})
+        self.assertFalse(err)
+        self.assertEqual(d["reward_items_count"], 1)
+        self.assertEqual(d["reward_items"][0]["id"], 10)
+        self.assertEqual((d["reward_items"][0]["standing_ko"], d["reward_items"][0]["slot_ko"]), ("확고한 동맹", "손가락"))
+        err, d = self.call("local_faction", {"id": 731})
+        self.assertNotIn("reward_items", d)
 
 
 if __name__ == "__main__":

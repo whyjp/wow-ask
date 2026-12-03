@@ -2386,6 +2386,67 @@
      "하위 지역"
     ]
    ]
+  },
+  {
+   "id": "faction-reward-items",
+   "trap": "평판 진영 → 보상 아이템 역색인(CQ-080): 하이잘의 수호자",
+   "tool": "local_faction",
+   "args": {
+    "id": 2765
+   },
+   "expect": [
+    [
+     "eq",
+     "reward_items_count",
+     2
+    ],
+    [
+     "has",
+     "reward_items[].standing_ko",
+     "확고한 동맹"
+    ],
+    [
+     "exists",
+     "reward_items_note"
+    ]
+   ]
+  },
+  {
+   "id": "find-text-food-effect",
+   "trap": "음식 효과 검색(CQ-069): 한글 한 글자 '힘'은 다른 낱말과 함께 받고, 수치 채운 효과 문장으로 찾는다",
+   "tool": "local_find_text",
+   "args": {
+    "query": "포만감 15분 힘이",
+    "kind": "item"
+   },
+   "expect": [
+    [
+     "ge",
+     "count",
+     5
+    ],
+    [
+     "contains",
+     "results[0].snippet",
+     "힘이"
+    ]
+   ]
+  },
+  {
+   "id": "find-text-single-hangul",
+   "trap": "한글 한 글자 낱말 + 2자 이상 낱말 허용",
+   "tool": "local_find_text",
+   "args": {
+    "query": "포만감 힘",
+    "kind": "item"
+   },
+   "expect": [
+    [
+     "ge",
+     "count",
+     5
+    ]
+   ]
   }
  ]
 }

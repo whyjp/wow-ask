@@ -1697,7 +1697,26 @@ class LocalServer:
         kids = self.db.q("SELECT id, name_ko FROM factions WHERE parent_id=? ORDER BY reputation_index", (r["id"],))
         if kids:
             r["children"] = [_row(k) for k in kids]
+        self._faction_rewards(r)
         return self._wout("faction", r, cands)
+
+    def _faction_rewards(self, r: dict) -> None:
+        """평판 보상(CQ-080): 이 진영 평판을 구매·사용 조건으로 거는 아이템(items.min_faction_id 역색인). 평판 단계 순."""
+        cols = {c[1] for c in self.db.q("PRAGMA table_info(items)")}
+        if "min_faction_id" not in cols:
+            return
+        rows = self.db.q("SELECT id, name_ko, name_en, quality, required_level, min_reputation, inventory_type FROM items "
+                         "WHERE min_faction_id=? ORDER BY min_reputation, quality DESC, id", (r["id"],))
+        if not rows:
+            return
+        r["reward_items_count"] = len(rows)
+        r["reward_items"] = [{k: v for k, v in {"id": x["id"], "name_ko": x["name_ko"], "name_en": x["name_en"],
+                                                "quality": x["quality"], "required_level": x["required_level"] or None,
+                                                "standing_ko": STANDING_KO.get(x["min_reputation"]),
+                                                "slot_ko": INVTYPE_KO.get(x["inventory_type"])}.items() if v is not None}
+                             for x in rows[:40]]
+        r["reward_items_note"] = ("이 진영 평판 단계(standing_ko)가 있어야 사는(쓰는) 아이템. 클라이언트 아이템 요구 조건(min_faction_id)에서 "
+                                  "뽑았고, 판매 NPC·가격은 local_item 으로 본다. 평판 조건이 없는 퀘스트 보상은 여기에 없다.")
 
     def local_race(self, args) -> str:
         self._need("races")
@@ -2250,8 +2269,9 @@ class LocalServer:
         if not isinstance(q, str) or not q.strip() or len(q) > MAX_QUERY:
             raise ToolError(f"query 는 1~{MAX_QUERY}자 문자열이어야 합니다.")
         terms = q.split()[:FT_TERMS]
-        if any(len(t) < 2 for t in terms):
-            raise ToolError("각 낱말은 2자 이상이어야 합니다. 한 글자 낱말은 빼고 다시 요청하세요.")
+        # 한 글자 낱말은 한글('힘', '독')만, 2자 이상 낱말과 함께일 때만 받는다(CQ-069). 영문 한 글자는 거의 모든 행에 걸린다
+        if any(len(t) < 2 and (t.isascii() or all(len(u) < 2 for u in terms)) for t in terms):
+            raise ToolError("각 낱말은 2자 이상이어야 합니다(한글 한 글자는 2자 이상 낱말과 함께만, 예: '포만감 힘').")
         kind = args.get("kind")
         if kind is not None and kind not in FT_KINDS:
             raise ToolError("kind 는 quest, item, spell 중 하나입니다.")
@@ -2277,6 +2297,9 @@ class LocalServer:
                 skipped.append(k)
                 continue
             have = {r["name"] for r in self.db.q(f"PRAGMA table_info({table})")}
+            if k == "item" and "effect_resolved_ko" in have:    # 수치를 채운 효과 문장($s2 → 20)으로 찾고 보여 준다
+                hay = hay.replace("coalesce(effect_ko,'')", "coalesce(effect_resolved_ko, effect_ko, '')")
+                need = ("description_ko", "effect_resolved_ko")
             if not set(need) <= have:
                 skipped.append(k)                    # 예전 DB: 설명 열이 아직 없다(build --wago 필요)
                 continue

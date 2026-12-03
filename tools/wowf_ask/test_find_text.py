@@ -142,6 +142,12 @@ class TestFindText(unittest.TestCase):
                      {"query": "발톱", "limit": 0}, {"query": "발톱", "limit": True}):
             _, err = self.ft(args)
             self.assertTrue(err, args)
+        _, err = self.ft({"query": "힘"})
+        self.assertTrue(err)                                                     # 한글 한 글자만은 거절
+
+    def test_single_hangul_with_longer_word(self):
+        _, err = self.ft({"query": "발톱 힘"})
+        self.assertFalse(err)                                                    # 한글 한 글자는 2자 이상 낱말과 함께면 받는다(CQ-069)
 
 
 if __name__ == "__main__":
