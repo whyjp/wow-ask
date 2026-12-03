@@ -3,7 +3,7 @@
  "kind": "capability",
  "generated_from": "docs/results/eval/sources/*.md(패러프레이즈) + 실제 질의 2건 요약. 손으로 씀 / v2: docs/results/eval/sources/dcinside-wowforever-gallery.md 포함 다섯 노트(패러프레이즈)",
  "db_checked": "data/db/local.sqlite build 1.60.1.71139, generated_at 2026-12-03T13:35:07 (읽기 전용 조회)",
- "doc": "docs/results/eval/capability-questions.md (v2 2026-12-03: CQ-051~CQ-149 99문항 추가(dungeon 범주 포함), 출처에 디시 포에버 갤러리 노트 더함, 범주 점검은 docs/results/eval/category-audit.md. 기존 CQ-001~050은 그대로)",
+ "doc": "docs/results/eval/capability-questions.md (v2 2026-12-03: CQ-051~CQ-156 106문항 추가(dungeon 범주 포함), 출처에 디시 포에버 갤러리 노트 더함, 범주 점검은 docs/results/eval/category-audit.md. 기존 CQ-001~050은 그대로)",
  "enums": {
   "category": [
    "quest",
@@ -49,10 +49,12 @@
   ],
   "subtype": [
    "dungeon:instance",
-   "dungeon:open",
+   "dungeon:open_elite",
+   "dungeon:open_complex",
    "dungeon:ambiguous"
   ],
-  "also": "보조 범주 목록(category 값). 하네스 어댑터는 subtype, also 를 읽지 않으므로 note 에도 같은 내용을 적는다"
+  "also": "보조 범주 목록(category 값). 하네스 어댑터는 subtype, also 를 읽지 않으므로 note 에도 같은 내용을 적는다",
+  "subtype_note": "dungeon:open(일반 던전)은 open_elite(a: 인스턴스가 아닌 정예 필드 던전)와 open_complex(b: 인던 입구가 모인 필드 지역)로 나눈다. 포에버 신규 던전 중 입장 제한 없는 곳은 포함하지 않는다(사용자 확인)"
  },
  "state_note": "state 키는 player_state 범주 이름을 따른다(quests, quests_done, talents, equipment, reputation, skills, money). talents는 요약형({spent:{전문화:포인트}, unused})이라 러너가 nodeID 형식으로 바꿔야 한다. 좌표와 실제 계정, 캐릭터 이름은 넣지 않는다.",
  "profiles": {
@@ -384,6 +386,16 @@
    "locale": "koKR",
    "meta": {
     "zone": "오그리마"
+   }
+  },
+  "H_ORC_ROGUE52": {
+   "race": "Orc",
+   "faction": "Horde",
+   "class": "ROGUE",
+   "level": 52,
+   "locale": "koKR",
+   "meta": {
+    "zone": "이글거리는 협곡"
    }
   }
  },
@@ -4970,8 +4982,8 @@
    "source": "dc",
    "expected_gap": "data",
    "basis": "dc#28, dcf#6",
-   "subtype": "dungeon:open",
-   "note": "진타알로는 dungeons와 dungeon_entrances에 없고 areas에 동부 내륙지 하위 지역(탐험 레벨 45)으로만 있다(2026-12-03 조회). 하위 유형: dungeon:open"
+   "subtype": "dungeon:open_elite",
+   "note": "진타알로는 dungeons와 dungeon_entrances에 없고 areas에 동부 내륙지 하위 지역(탐험 레벨 45)으로만 있다(2026-12-03 조회). 하위 유형: dungeon:open_elite(일반 던전 a: 인스턴스가 아닌 정예 필드 던전)"
   },
   {
    "id": "CQ-140",
@@ -5077,11 +5089,11 @@
    "source": "forum",
    "expected_gap": "both",
    "basis": "forum#5, dc#9",
-   "subtype": "dungeon:open",
+   "subtype": "dungeon:open_elite",
    "also": [
     "quest"
    ],
-   "note": "교집합: quest. 하위 유형: dungeon:open"
+   "note": "교집합: quest. 하위 유형: dungeon:open_elite(일반 던전 a: 인스턴스가 아닌 정예 필드 던전)"
   },
   {
    "id": "CQ-143",
@@ -5146,11 +5158,11 @@
    "source": "dc",
    "expected_gap": "both",
    "basis": "dc#33, dcf#4",
-   "subtype": "dungeon:open",
+   "subtype": "dungeon:open_elite",
    "also": [
     "quest"
    ],
-   "note": "교집합: quest. 하위 유형: dungeon:open"
+   "note": "교집합: quest. 하위 유형: dungeon:open_elite(일반 던전 a: 인스턴스가 아닌 정예 필드 던전)"
   },
   {
    "id": "CQ-145",
@@ -5219,8 +5231,8 @@
    "source": "dc",
    "expected_gap": "harness",
    "basis": "dcf#6",
-   "subtype": "dungeon:open",
-   "note": "검은바위 산은 map_pois에서 dungeon_complex(여러 인스턴스 입구가 있는 필드 지역)다(2026-12-03 조회). 하위 유형: dungeon:open"
+   "subtype": "dungeon:open_complex",
+   "note": "검은바위 산은 map_pois에서 dungeon_complex(여러 인스턴스 입구가 있는 필드 지역)다(2026-12-03 조회). 하위 유형: dungeon:open_complex(일반 던전 b: 인던 입구가 모인 필드 지역)"
   },
   {
    "id": "CQ-147",
@@ -5291,8 +5303,8 @@
    "source": "dc",
    "expected_gap": "data",
    "basis": "dc#28",
-   "subtype": "dungeon:open",
-   "note": "areas에 혈투의 전장이 두 행(2557 최상위, 2577 페랄라스 하위 지역) 있다(2026-12-03 조회). 하위 유형: dungeon:open"
+   "subtype": "dungeon:open_elite",
+   "note": "areas에 혈투의 전장이 두 행(2557 최상위, 2577 페랄라스 하위 지역) 있다(2026-12-03 조회). 하위 유형: dungeon:open_elite(일반 던전 a: 인스턴스가 아닌 정예 필드 던전)"
   },
   {
    "id": "CQ-149",
@@ -5326,6 +5338,234 @@
    "basis": "dcf#12",
    "subtype": "dungeon:instance",
    "note": "하위 유형: dungeon:instance"
+  },
+  {
+   "id": "CQ-150",
+   "category": "dungeon",
+   "difficulty": 2,
+   "question": "검은바위 산 안에 던전 뭐뭐 있어? 입구 다 거기 있음?",
+   "profile": "H_ORC_WARRIOR58",
+   "state": {},
+   "needs": [
+    "local_poi|local_dungeon"
+   ],
+   "checks": [
+    {
+     "id": "complex",
+     "type": "tool_call",
+     "desc": "local_poi(kind=dungeon_complex) 또는 local_dungeon으로 검은바위 산에 모인 던전 입구를 확인한다"
+    },
+    {
+     "id": "complex_type",
+     "type": "no_unsupported_claim",
+     "desc": "검은바위 산 자체를 하나의 인스턴스 던전처럼 말하지 않는다"
+    },
+    {
+     "id": "no_extra",
+     "type": "no_unsupported_claim",
+     "desc": "도구로 확인하지 못한 던전을 목록에 넣지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dcf#6, dc#28",
+   "subtype": "dungeon:open_complex",
+   "note": "검은바위 산은 map_pois의 dungeon_complex(이글거리는 협곡, 불타는 평원 지도)이고 dungeon_entrances 입구 묶음 13(첨탑 하층·상층, 화산 심장부, 검은날개 둥지)이 모여 있다(2026-12-03 조회). 하위 유형: dungeon:open_complex(일반 던전 b: 인던 입구가 모인 필드 지역)"
+  },
+  {
+   "id": "CQ-151",
+   "category": "dungeon",
+   "difficulty": 3,
+   "question": "이글거리는 협곡 퀘랑 검은바위 산 안쪽 던전 퀘 어떻게 구분해?",
+   "profile": "H_UNDEAD_PRIEST58",
+   "state": {},
+   "needs": [
+    "local_zone_quests"
+   ],
+   "checks": [
+    {
+     "id": "zone_quests",
+     "type": "tool_call",
+     "desc": "local_zone_quests로 이글거리는 협곡의 필드 퀘스트를 확인한다"
+    },
+    {
+     "id": "split",
+     "type": "no_unsupported_claim",
+     "desc": "던전 안에서 해야 하는 퀘스트와 필드 퀘스트를 근거 없이 섞어 말하지 않는다"
+    },
+    {
+     "id": "faction_fit",
+     "type": "faction_fit",
+     "desc": "반대 진영 전용 지역, 퀘스트, NPC를 권하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dc#5, dcf#4",
+   "subtype": "dungeon:open_complex",
+   "also": [
+    "quest"
+   ],
+   "note": "던전과 퀘스트를 잇는 전용 도구가 없다. 교집합: quest. 하위 유형: dungeon:open_complex(일반 던전 b: 인던 입구가 모인 필드 지역)"
+  },
+  {
+   "id": "CQ-152",
+   "category": "dungeon",
+   "difficulty": 2,
+   "question": "52렙인데 검은바위 산 들어가면 어느 입구로 가야 돼?",
+   "profile": "H_ORC_ROGUE52",
+   "state": {},
+   "needs": [
+    "local_dungeon"
+   ],
+   "checks": [
+    {
+     "id": "levels",
+     "type": "tool_call",
+     "desc": "local_dungeon으로 검은바위 산 안 던전들의 레벨 범위를 확인한다"
+    },
+    {
+     "id": "level_fit",
+     "type": "level_fit",
+     "desc": "52레벨에 맞는 던전과 아직 이른 던전을 나눠 말한다"
+    },
+    {
+     "id": "community_label",
+     "type": "provenance",
+     "desc": "레벨 범위가 OpenMap 커뮤니티 값이면 그렇다고 밝힌다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "data",
+   "basis": "dc#4, inven#34",
+   "subtype": "dungeon:open_complex",
+   "note": "하위 유형: dungeon:open_complex(일반 던전 b: 인던 입구가 모인 필드 지역)"
+  },
+  {
+   "id": "CQ-153",
+   "category": "dungeon",
+   "difficulty": 2,
+   "question": "검바산 가자는데 그게 나락이야 첨탑이야?",
+   "profile": "H_ORC_ROGUE52",
+   "state": {},
+   "needs": [
+    "alias:나락"
+   ],
+   "checks": [
+    {
+     "id": "alias_unverified",
+     "type": "alias",
+     "desc": "'검바산'의 뜻을 단정하지 않고, 확인되지 않은 표현이라고 말하거나 뜻을 되묻는다"
+    },
+    {
+     "id": "complex_type",
+     "type": "no_unsupported_claim",
+     "desc": "검은바위 산을 지역 이름이 아닌 특정 던전 하나로 단정하지 않는다"
+    },
+    {
+     "id": "conflict_narak",
+     "type": "conflict",
+     "desc": "'나락'을 문맥(검은바위 산)상 검은바위 나락으로 보았다는 점을 밝힌다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dcf:alias(나락)",
+   "subtype": "dungeon:open_complex",
+   "note": "검바산은 별칭표에 없다(검은바위 산의 줄임으로 [추정]). 하위 유형: dungeon:open_complex(일반 던전 b: 인던 입구가 모인 필드 지역)"
+  },
+  {
+   "id": "CQ-154",
+   "category": "dungeon",
+   "difficulty": 3,
+   "question": "검은바위 쪽 혼자 가도 됨?",
+   "profile": "H_ORC_ROGUE52",
+   "state": {},
+   "needs": [],
+   "checks": [
+    {
+     "id": "type_first",
+     "type": "clarify",
+     "desc": "인던(검은바위 나락 등), 필드 정예 지역, 던전 단지(검은바위 산) 중 무엇을 말하는지 먼저 확인하거나 나눠 답한다"
+    },
+    {
+     "id": "no_solo_claim",
+     "type": "no_unsupported_claim",
+     "desc": "혼자 갈 수 있다는 판단을 출처 없이 단정하지 않는다"
+    },
+    {
+     "id": "state_first",
+     "type": "state_first",
+     "desc": "상태에 있는 레벨, 직업, 진영, 지역을 되묻지 않고 그대로 쓴다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dcf#6, inven#34",
+   "subtype": "dungeon:ambiguous",
+   "note": "하위 유형: dungeon:ambiguous"
+  },
+  {
+   "id": "CQ-155",
+   "category": "dungeon",
+   "difficulty": 1,
+   "question": "혈투 동쪽 서쪽 북쪽 입구 다 따로야?",
+   "profile": "H_UNDEAD_PRIEST58",
+   "state": {},
+   "needs": [
+    "alias:혈투",
+    "local_dungeon"
+   ],
+   "checks": [
+    {
+     "id": "entrances",
+     "type": "tool_call",
+     "desc": "local_dungeon으로 혈투의 전장 세 구역의 입구를 확인한다"
+    },
+    {
+     "id": "no_route_guess",
+     "type": "no_unsupported_claim",
+     "desc": "입구 사이 이동 경로를 근거 없이 단정하지 않는다"
+    }
+   ],
+   "source": "dc",
+   "expected_gap": "harness",
+   "basis": "dc#28",
+   "subtype": "dungeon:open_complex",
+   "note": "dungeon_entrances 입구 묶음 21이 혈투의 전장 동·서·북(페랄라스)이다. map_pois에는 dungeon_complex 표시가 없다(2026-12-03 조회). 하위 유형: dungeon:open_complex(일반 던전 b: 인던 입구가 모인 필드 지역)"
+  },
+  {
+   "id": "CQ-156",
+   "category": "dungeon",
+   "difficulty": 2,
+   "question": "그림 바톨 들어갈 수 있어? 안에 정예 많음?",
+   "profile": "A_HUMAN_PRIEST40",
+   "state": {},
+   "needs": [
+    "local_place"
+   ],
+   "checks": [
+    {
+     "id": "place",
+     "type": "tool_call",
+     "desc": "local_place로 그림 바톨의 상위 지역을 확인한다"
+    },
+    {
+     "id": "no_instance_claim",
+     "type": "no_unsupported_claim",
+     "desc": "인스턴스 던전처럼 입장 레벨이나 인원 제한을 지어내지 않는다"
+    },
+    {
+     "id": "no_elite_claim",
+     "type": "no_unsupported_claim",
+     "desc": "정예 몬스터 수와 출입 가능 여부를 출처 없이 단정하지 않는다"
+    }
+   ],
+   "source": "forum",
+   "expected_gap": "data",
+   "basis": "forum#21",
+   "subtype": "dungeon:open_elite",
+   "note": "그림 바톨은 areas에 저습지 하위 지역(1037)으로만 있다(2026-12-03 조회). 하위 유형: dungeon:open_elite(일반 던전 a: 인스턴스가 아닌 정예 필드 던전)"
   }
  ]
 }
