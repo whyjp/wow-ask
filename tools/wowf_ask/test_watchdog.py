@@ -270,3 +270,17 @@ class TestMessageIdBatch(unittest.TestCase):
         ev["message"]["content"].append({"type": "text", "text": "비밀 답"})
         w.on_raw(ev)
         self.assertEqual(w.trace, [{"t": 0.0, "type": "assistant", "blocks": ["tool_use", "text"], "message_id": "m1"}])
+
+    def test_late_split_event_is_timed_from_its_own_start(self):
+        t = [0.0]
+        w = wdg.Watchdog(None, clock=lambda: t[0])
+        w.on_raw(self._split("a", "WebFetch", "m1"))
+        t[0] = 20.0
+        w.on_raw(result("a"))
+        w.on_raw(self._split("b", "mcp__wowlocal__local_search", "m1"))   # 같은 message.id 의 늦은 분할 이벤트
+        t[0] = 21.0
+        self.assertIsNone(w.check())                                       # 첫 이벤트 시각(0초)부터 세면 21초라 멈춤으로 오판
+        t[0] = 29.0
+        self.assertIsNone(w.check())                                       # 묶음 한도는 WebFetch 의 25초: 20+25 전까지 멈춤 아님
+        t[0] = 46.0
+        self.assertEqual(w.check()["tool"], "mcp__wowlocal__local_search")

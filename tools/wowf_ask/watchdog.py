@@ -114,11 +114,14 @@ class Watchdog:
         원인 후보는 아직 끝나지 않은 도구 중 한도가 가장 큰 것(가장 느린 소스)."""
         out = {}
         for tid, (name, start, b) in self.inflight.items():
-            bstart, names = self.batches.get(b, (start, [name]))
+            _, names = self.batches.get(b, (start, [name]))
             lim = max(self.limit_for(n) for n in names)
             cur = out.get(b)
-            if cur is None or self.limit_for(name) > self.limit_for(cur[3][0]):
-                out[b] = (bstart, names, lim, (name, tid))
+            # 시계는 묶음 첫 도구가 아니라 아직 진행 중인 도구 중 가장 먼저 시작한 것의 시작 시각부터
+            # (같은 message.id 의 늦은 분할 이벤트의 도구를 첫 이벤트 시각부터 세어 시작 직후 멈춤으로 보지 않는다)
+            bstart = start if cur is None else min(cur[0], start)
+            culprit = (name, tid) if cur is None or self.limit_for(name) > self.limit_for(cur[3][0]) else cur[3]
+            out[b] = (bstart, names, lim, culprit)
         return out
 
     def check(self, now: float | None = None) -> dict | None:
