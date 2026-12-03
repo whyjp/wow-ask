@@ -52,6 +52,17 @@ class TestApplyTravel(unittest.TestCase):
         finally:
             con.close()
 
+    def test_bounds(self):
+        import travel as TR
+        um = [{"ID": "1429", "Type": "3"}, {"ID": "947", "Type": "1"}, {"ID": "301", "Type": "4"}, {"ID": "13", "Type": "2"}]
+        assign = [{"UiMapID": "1429", "MapID": "0", "Region_0": "-10000", "Region_1": "-1000", "Region_3": "-7685.4", "Region_4": "2470.8"},
+                  {"UiMapID": "1429", "MapID": "0", "Region_0": "0", "Region_1": "0", "Region_3": "10", "Region_4": "10"},   # 작은 할당
+                  {"UiMapID": "947", "MapID": "0", "Region_0": "0", "Region_1": "0", "Region_3": "1", "Region_4": "1"},       # 세계 지도
+                  {"UiMapID": "301", "MapID": "34", "Region_0": "0", "Region_1": "0", "Region_3": "1", "Region_4": "1"},      # 던전
+                  {"UiMapID": "13", "MapID": "0", "Region_0": "5", "Region_1": "5", "Region_3": "5", "Region_4": "9"}]        # 넓이 0
+        rows = TR.bounds(assign, um)
+        self.assertEqual(rows, [(1429, 0, -10000.0, -7685.4, -1000.0, 2470.8, 3)])
+
     def test_lock_has_taxi_tables(self):
         files = {(f["table"], f["locale"]) for f in B.load_lock()["wago"]["files"]}
         self.assertLessEqual({("TaxiNodes", "enUS"), ("TaxiNodes", "koKR"), ("TaxiPath", "enUS")}, files)

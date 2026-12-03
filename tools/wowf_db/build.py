@@ -1198,7 +1198,14 @@ def apply_travel(lock: dict, raw_dir: Path, db_path: Path, log=print) -> dict:
     finally:
         con.close()
     t0 = time.time()
-    rep = TR.write(db_path, TR.build(en, ko, paths, zones, fdb, parent), src)
+    res = TR.build(en, ko, paths, zones, fdb, parent)
+    try:                                                              # 지도 좌표 → 월드 야드 경계(거리·경로 도구, docs/29)
+        res["bounds"] = TR.bounds(W.read_csv(raw_dir, "UiMapAssignment", "enUS", WT.REQ["UiMapAssignment"], build),
+                                  W.read_csv(raw_dir, "UiMap", "enUS", WT.REQ["UiMap"], build))
+    except W.WagoError:
+        res["bounds"] = []
+    rep = TR.write(db_path, res, src)
+    rep["ui_map_bounds"] = len(res["bounds"])
     rep["seconds"] = round(time.time() - t0, 1)
     if rep["nodes_unmatched"]:
         log(f"  travel: 지역을 못 정한 비행 지점 {len(rep['nodes_unmatched'])}개")
