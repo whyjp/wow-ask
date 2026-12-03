@@ -1,6 +1,9 @@
 ## Interface: 16001
-## Title: 와스크 (WoW Ask)
-## Notes: 와스크(WASK, WoW Ask) - 현재 캐릭터 기준 질문/추천, 여러 대화 (docs/11-mvp-contract.md)
+## Title: Wow Ask
+## Title-koKR: 와스크
+## Notes: Wask (Wow Ask) - ask questions about your current character in-game (docs/11-mvp-contract.md)
+## Notes-koKR: 와우 애스크(와스크, Wask) - 현재 캐릭터 기준 질문/추천, 여러 대화 (docs/11-mvp-contract.md)
+## IconTexture: Interface\AddOns\WowfAsk\Media\wask-icon
 ## Author: wow-f
 ## Version: 1
 ## SavedVariables: WowfAskDB

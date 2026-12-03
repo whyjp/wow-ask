@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Wask">
+  <title>Wask</title>
+  <defs>
+    <linearGradient id="wbg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d3470"/><stop offset="1" stop-color="#0b1534"/></linearGradient>
+    <linearGradient id="wgd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6d77f"/><stop offset="1" stop-color="#b9852a"/></linearGradient>
+  </defs>
+  <path d="M64 16H192A48 48 0 0 1 240 64V160A48 48 0 0 1 192 208H112L50 243L64 208A48 48 0 0 1 16 160V64A48 48 0 0 1 64 16Z" fill="url(#wbg)" stroke="#e0b043" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M48 98L86 178L128 126L170 178L208 98" fill="none" stroke="url(#wgd)" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M111 52A17 17 0 1 1 141.02 62.93L128 80" fill="none" stroke="#fbefc4" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="128" cy="96" r="7.5" fill="#fbefc4"/>
+</svg>

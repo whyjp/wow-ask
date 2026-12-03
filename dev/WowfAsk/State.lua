@@ -535,6 +535,20 @@ cat("talents", "특성", 1, function()
   local ok, info = A.CallP("C_Traits.GetConfigInfo", cfg)
   local trees = (ok and type(info) == "table") and A.Field(info, "treeIDs") or nil
   if type(trees) ~= "table" then return out end
+  -- HasUnspentTalentPoints 가 남은 포인트를 0 으로 주는 클라이언트가 있어(관찰), 트리 통화의 quantity 로 보정한다(큰 쪽을 쓴다)
+  if fexists("C_Traits.GetTreeCurrencyInfo") then
+    local cu = 0
+    for t = 1, #trees do
+      local okc, cur = A.CallP("C_Traits.GetTreeCurrencyInfo", cfg, int(trees[t]), false)
+      if okc and type(cur) == "table" then
+        for i = 1, math.min(#cur, 8) do
+          local q = type(cur[i]) == "table" and int(A.Field(cur[i], "quantity")) or nil
+          if q and q > 0 and q < 200 then cu = cu + q end
+        end
+      end
+    end
+    if cu > unspent then out[1][3] = cu end
+  end
   for t = 1, #trees do
     local tree = int(trees[t])
     local okn, nodes = A.CallP("C_Traits.GetTreeNodes", tree)

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 790 256" width="790" height="256" role="img" aria-label="Wask">
+  <title>Wask</title>
+  <defs>
+    <linearGradient id="lbg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d3470"/><stop offset="1" stop-color="#0b1534"/></linearGradient>
+    <linearGradient id="lgd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6d77f"/><stop offset="1" stop-color="#b9852a"/></linearGradient>
+  </defs>
+  <path d="M64 16H192A48 48 0 0 1 240 64V160A48 48 0 0 1 192 208H112L50 243L64 208A48 48 0 0 1 16 160V64A48 48 0 0 1 64 16Z" fill="url(#lbg)" stroke="#e0b043" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M48 98L86 178L128 126L170 178L208 98" fill="none" stroke="url(#lgd)" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M111 52A17 17 0 1 1 141.02 62.93L128 80" fill="none" stroke="#fbefc4" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="128" cy="96" r="7.5" fill="#fbefc4"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M300 66L336 188L372 100L408 188L444 66M466 148a40 40 0 1 0 80 0a40 40 0 1 0 -80 0M546 108L546 188M648 118C630 100 588 102 588 128M588 128C588 152 650 146 650 172M650 172C650 198 606 198 588 180M692 56L692 188M742 104L694 150M716 134L748 188" stroke="#14224a" stroke-width="31"/>
+    <path d="M300 66L336 188L372 100L408 188L444 66M466 148a40 40 0 1 0 80 0a40 40 0 1 0 -80 0M546 108L546 188M648 118C630 100 588 102 588 128M588 128C588 152 650 146 650 172M650 172C650 198 606 198 588 180M692 56L692 188M742 104L694 150M716 134L748 188" stroke="#f6d77f" stroke-width="21"/>
+  </g>
+</svg>

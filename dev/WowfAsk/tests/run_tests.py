@@ -852,6 +852,23 @@ def sc_resize():
     common("resize", m)
 
 
+BRAND_TEX = "Interface\\AddOns\\WowfAsk\\Media\\wask-icon"
+
+
+def tga_ok(path, size):
+    import struct
+    try:
+        with open(path, "rb") as f:
+            h = f.read(18)
+            n = os.path.getsize(path)
+    except OSError:
+        return False
+    idl, cmt, typ = h[0], h[1], h[2]
+    w, hh, bpp = struct.unpack("<HH", h[12:16]) + (h[16],)
+    return (idl == 0 and cmt == 0 and typ == 2 and w == size and hh == size and bpp == 32
+            and n == 18 + size * size * 4)
+
+
 def sc_launcher():
     print("[launcher] 실행 아이콘: 좌측 기본, 36x36 이상, 툴팁, 옛 우측 위치는 pos2 로 한 번만 이전")
     m = new_mock("launcher", Backend())
@@ -863,7 +880,7 @@ def sc_launcher():
           and db.get("pos") is None and db["pos2"]["point"] == "LEFT" and db.get("posMigrated") is True)
     check("launcher: 크기 36 이상", b._w >= 36 and b._h >= 36)
     b._scripts.OnEnter(b)
-    check("launcher: 툴팁 '와스크 WoW Ask (/wask)'", U(m.g.GameTooltip._text) == "와스크 WoW Ask (/wask)" and m.g.GameTooltip._shown)
+    check("launcher: 툴팁 '와스크 Wow Ask (/wask)'", U(m.g.GameTooltip._text) == "와스크 Wow Ask (/wask)" and m.g.GameTooltip._shown)
     b._scripts.OnLeave(b)
     b.StartMoving(b)
     m.mock.dragTo = m.lua.table_from({1: "TOPLEFT", 2: 300, 3: -200})
@@ -2753,8 +2770,8 @@ def sc_threads():
     check("threads: 첫 실행 스레드 1개(8자리 16진, '새 채팅'), THREAD 프레임 없음, 원래 대화 없음",
           re.fullmatch(r"[0-9a-f]{8}", t1) is not None and len(db["threads"]) == 1 and db["threads"][t1]["title"] == "새 채팅"
           and db["activeTid"] == t1 and not thread_frames(m) and db.get("global", {}).get("schema") == 10, str(db.get("threads")))
-    check("threads: 제목 '와스크' + 부제 'WoW Ask', 제목 줄에 접기 토글(◀), 좌측 패널에 새 채팅(예전 '이전 대화 ▼'/제목 줄 새 채팅 없음)",
-          text(u.title) == "와스크" and text(u.subtitle) == "WoW Ask" and u.thrToggle is not None and text(u.thrToggle.waLabel) == "◀"
+    check("threads: 제목 '와스크' + 부제 'Wow Ask', 제목 줄에 접기 토글(◀), 좌측 패널에 새 채팅(예전 '이전 대화 ▼'/제목 줄 새 채팅 없음)",
+          text(u.title) == "와스크" and text(u.subtitle) == "Wow Ask" and u.thrToggle is not None and text(u.thrToggle.waLabel) == "◀"
           and u.thrNew is not None and u.thr._shown is True and u.thrBtn is None and u.newChat is None and u.thrDot is not None)
     u.info.Click(u.info)
     check("threads: 미리보기 '대화 구분 <tid>'", f"대화 구분 {t1}" in ui(m, "preview"), ui(m, "preview"))
@@ -3199,8 +3216,17 @@ def sc_threads_limits():
     with open(os.path.join(ADDON, "WowfAsk.toc"), encoding="utf-8") as f:
         toc = f.read()
     check("brand: '포에버 도우미' 문구 없음(lua/toc/README)", not hits, str(hits))
-    check("brand: TOC Title/Notes 와스크, SavedVariables WowfAskDB 유지", "## Title: 와스크" in toc and "## Notes: 와스크" in toc
+    check("brand: TOC Title Wow Ask, Title-koKR 와스크, Notes-koKR 와우 애스크, SavedVariables WowfAskDB 유지",
+          "## Title: Wow Ask" in toc and "## Title-koKR: 와스크" in toc and "## Notes-koKR: 와우 애스크" in toc
           and "## SavedVariables: WowfAskDB" in toc)
+    check("brand: TOC IconTexture 가 새 TGA 경로 + 파일이 실제로 있음(32비트 비압축 TGA)",
+          "## IconTexture: " + BRAND_TEX in toc
+          and all(tga_ok(os.path.join(ADDON, "Media", n), w) for n, w in (("wask-icon.tga", 64), ("wask-icon-128.tga", 128))))
+    check("brand: 텍스처 경로 상수 A.BRAND_ICON", U(A(m).BRAND_ICON) == BRAND_TEX)
+    u_ = A(m).ui
+    check("brand: 제목 줄 24px 로고 프레임 + 제목 앞", u_.logo is not None and u_.logo._w == 24 and u_.logo._h == 24
+          and U(u_.logo._texture) == BRAND_TEX and text(u_.title) == "와스크")
+    check("brand: 런처 아이콘 텍스처", u_.launcher.waIcon is not None and U(u_.launcher.waIcon._texture) == BRAND_TEX)
     check("brand: 슬래시 /wask, /wfa 유지 + /와스크", U(m.g.SLASH_WOWFASK2) == "/wask" and U(m.g.SLASH_WOWFASK3) == "/wfa"
           and U(m.g.SLASH_WOWFASK4) == "/와스크")
     m.chat.clear()

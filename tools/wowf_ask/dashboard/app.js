@@ -679,7 +679,7 @@
   function buildLayout() {
     const main = $('main');
     main.classList.add(VIEW ? 'single' : 'grid');
-    document.title = VIEW ? `${PANEL_TITLE[VIEW]} - wowf 질의` : 'wowf 질의 대시보드';
+    document.title = VIEW ? `${PANEL_TITLE[VIEW]} - 와스크` : '와스크 대시보드 (와우 애스크 · Wow Ask)';
 
     const followBtn = h('button', {
       type: 'button', class: 'btn toggle', 'aria-pressed': String(S.follow),

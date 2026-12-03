@@ -11,6 +11,8 @@ local U = A.ui
 A.WIN_W, A.WIN_H, A.MIN_W, A.MIN_H = 860, 720, 640, 520
 local FONT, FONT_TITLE, FONT_SMALL = 16, 18, 13
 local WHITE = "Interface\\Buttons\\WHITE8X8"
+-- 브랜드 아이콘 텍스처(경로 상수는 이 한 곳, 확장자 없음). 64x64 wask-icon.tga, 큰 것은 wask-icon-128.tga
+A.BRAND_ICON = "Interface\\AddOns\\WowfAsk\\Media\\wask-icon"
 local HEADER_H = 64
 local SHIELD_TOP = 33   -- 기억 패널 가림막의 위쪽 끝: 제목 줄(1 + 30)과 닫기 X(UIPanelCloseButton 기본 32px) 아래
 local PAD = 12
@@ -186,13 +188,22 @@ function A.BuildWindow()
     call(bar, "SetScript", "OnDragStop", function() call(f, "StopMovingOrSizing") end)
     U.titleBar = bar
   end
+  -- 제목 줄 왼쪽 24px 로고 (텍스처가 없으면 숨김)
+  local okl, logo = call(bar or f, "CreateTexture", nil, "ARTWORK")
+  if okl and logo then
+    call(logo, "SetSize", 24, 24)
+    call(logo, "SetPoint", "TOPLEFT", f, "TOPLEFT", PAD, -4)
+    local okt, res = call(logo, "SetTexture", A.BRAND_ICON)
+    if okt and res == false then call(logo, "Hide") end
+    U.logo = logo
+  end
   U.title = makeText(bar or f, FONT_TITLE)
-  call(U.title, "SetPoint", "TOPLEFT", f, "TOPLEFT", PAD + 2, -7)
+  call(U.title, "SetPoint", "TOPLEFT", f, "TOPLEFT", PAD + 2 + 24 + 4, -7)
   call(U.title, "SetText", "와스크")
-  -- 부제 (24.4): 작은 글씨 WoW Ask
+  -- 부제 (24.4): 작은 글씨 Wow Ask
   U.subtitle = makeText(bar or f, FONT_SMALL, C.dim)
   call(U.subtitle, "SetPoint", "BOTTOMLEFT", U.title, "BOTTOMRIGHT", 6, 1)
-  call(U.subtitle, "SetText", "WoW Ask")
+  call(U.subtitle, "SetText", "Wow Ask")
   U.closeX = makeFrame("Button", "WowfAskCloseX", bar or f, { "UIPanelCloseButton" }, "header", 1)
   call(U.closeX, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", 0, 0)
   call(U.closeX, "SetScript", "OnClick", function() call(U.frame, "Hide") end)
@@ -1146,11 +1157,20 @@ function A.BuildLauncher()
   if not b then return nil end
   U.launcher = b
   call(b, "SetSize", 40, 40)
-  backdrop(b, { 0.12, 0.1, 0.05, 0.95 }, C.border)
+  -- 아이콘 텍스처가 곧 버튼 모양. 텍스처를 못 읽으면(파일 목록 캐시 등) 글자 WA 와 테두리로 폴백
   local t = makeText(b, FONT, { 1, 0.85, 0.4 })
   call(t, "SetPoint", "CENTER", b, "CENTER", 0, 0)
   call(t, "SetText", "WA")
   b.waLabel = t
+  local oki, icon = call(b, "CreateTexture", nil, "ARTWORK")
+  if oki and icon then
+    call(icon, "SetAllPoints", b)
+    local okt, res = call(icon, "SetTexture", A.BRAND_ICON)
+    if okt and res ~= false then call(t, "SetText", "") else backdrop(b, { 0.12, 0.1, 0.05, 0.95 }, C.border); call(icon, "Hide") end
+    b.waIcon = icon
+  else
+    backdrop(b, { 0.12, 0.1, 0.05, 0.95 }, C.border)
+  end
   call(b, "SetClampedToScreen", true)
   call(b, "SetMovable", true)
   call(b, "EnableMouse", true)
@@ -1171,7 +1191,7 @@ function A.BuildLauncher()
     local tt = A.G("GameTooltip")
     if tt then
       call(tt, "SetOwner", self, "ANCHOR_RIGHT")
-      call(tt, "SetText", "와스크 WoW Ask (/wask)")
+      call(tt, "SetText", "와스크 Wow Ask (/wask)")
       call(tt, "AddLine", U.ghost and "클릭: 투명 모드 해제" or "오른쪽 클릭: 투명 모드 (반투명, 클릭 통과)", 0.5, 0.8, 1)
       call(tt, "Show")
     end

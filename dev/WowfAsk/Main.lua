@@ -65,7 +65,7 @@ function A.Slash(msg)
   elseif cmd == "status" then
     A.Print(string.format("%s · 다음 슬롯 %d · 남은 슬롯 %d", S.statusText or "", S.nextSlot, A.SlotsLeft()))
   else
-    A.Print("와스크 사용법: /wask 또는 /wfa (창 열기/닫기) | hunt | growth | new (새 채팅) | ghost 또는 투명 (투명 모드 토글) | clear (현재 대화 지우기) | clearall (모든 대화 지우기) | cancel | status | poi")
+    A.Print("와스크(Wask) 사용법: /wask 또는 /wfa (창 열기/닫기) | hunt | growth | new (새 채팅) | ghost 또는 투명 (투명 모드 토글) | clear (현재 대화 지우기) | clearall (모든 대화 지우기) | cancel | status | poi")
   end
 end
 

@@ -8,7 +8,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "wow-ask"
 version = "0.1.0"
-description = "와스크(WASK, WoW Ask): WoW Forever 인게임 질문 도우미(애드온 + 로컬 claude -p 백엔드 + 로컬 DB/위키)"
+description = "와스크(Wask, Wow Ask): WoW Forever 인게임 질문 도우미(애드온 + 로컬 claude -p 백엔드 + 로컬 DB/위키)"
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.10"

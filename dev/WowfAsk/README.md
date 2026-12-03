@@ -1,4 +1,4 @@
-# 와스크 (WASK, WoW Ask)
+# 와스크 (와우 애스크, Wow Ask)
 
 내부 이름(폴더 `WowfAsk`, SavedVariables `WowfAskDB`, 슬롯 애드온 `WowfAskSlotNNN`, 프로토콜 `WFA`)은 바꾸지 않았다(junction, 저장 데이터, 슬롯 호환). 화면·툴팁·안내·TOC 표기는 `와스크`다. 슬래시는 `/wask`, `/wfa`(별칭), `/wowfask`, `/와스크`(지원 클라이언트만).
 
@@ -281,7 +281,7 @@
 
 ## v1.4 / v2.0 (계약 11·12절)
 - **실행 아이콘**:
-  - 기본 위치는 화면 좌측(`LEFT`, x=12, y=120)이고 크기는 40x40이다. 마우스를 올리면 툴팁 `와스크 WoW Ask (/wask)`가 뜬다.
+  - 기본 위치는 화면 좌측(`LEFT`, x=12, y=120)이고 크기는 40x40이다. 마우스를 올리면 툴팁 `와스크 Wow Ask (/wask)`가 뜬다.
   - 위치는 `WowfAskDB.pos2`에 저장한다. 옛 `pos`(우측)가 있으면 첫 실행에서 한 번만 기본 위치로 옮긴다(`posMigrated=true`, `pos` 삭제).
 - **창**:
   - 기본 860x720이고, 하단 오른쪽 손잡이로 크기를 조절한다(최소 640x520, 최대 UIParent의 90%). 크기는 `WowfAskDB.size`에 저장한다.

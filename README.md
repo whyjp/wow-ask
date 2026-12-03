@@ -1,8 +1,10 @@
-# wow-ask (와스크)
+<p align="center"><img src="docs/brand/wask-logo.png" alt="Wask" width="320"></p>
+
+# 와스크 (와우 애스크) · Wow Ask
 
 **WoW Forever 게임 안에서 자연어로 묻고, 현재 캐릭터 상태를 근거로 답을 받는 실험용 도우미.**
 
-> **English summary.** wow-ask (WASK, "WoW Ask") is an experimental in-game question assistant for *World of Warcraft: Forever*. A Lua addon sends your question together with a snapshot of the current character (race, class, level, zone, quests), and a local Python service runs an isolated `claude -p` agent that answers from a local quest/NPC/spell database, an LLM wiki and the web. Answers come back into the game within the addon sandbox: no memory reading, no input injection, no code injection. It builds on ideas from [wow-ai](https://github.com/chelinho139/wow-ai) and is not affiliated with Blizzard Entertainment. Code is licensed under GPL-3.0; documentation is mostly in Korean.
+> **English summary.** Wask ("Wow Ask", repository `wow-ask`) is an experimental in-game question assistant for *World of Warcraft: Forever*. A Lua addon sends your question together with a snapshot of the current character (race, class, level, zone, quests), and a local Python service runs an isolated `claude -p` agent that answers from a local quest/NPC/spell database, an LLM wiki and the web. Answers come back into the game within the addon sandbox: no memory reading, no input injection, no code injection. It builds on ideas from [wow-ai](https://github.com/chelinho139/wow-ai) and is not affiliated with Blizzard Entertainment. Code is licensed under GPL-3.0; documentation is mostly in Korean.
 
 ![와스크: 퀘스트와 주문 이름이 아이콘이 붙은 링크로 표시되는 인게임 답변 화면](docs/img/addon-answer-links.png)
 
@@ -10,7 +12,7 @@
 
 ## 무엇인가
 
-와스크(WASK, WoW Ask)는 WoW 포에버(WoW Forever, 한국어 클라이언트 `koKR`) 플레이어가 게임을 떠나지 않고 "다음에 뭘 해야 하지", "이 퀘스트 NPC는 어디 있지" 같은 질문을 할 수 있게 하는 도우미다.
+와스크(와우 애스크, Wow Ask)는 WoW 포에버(WoW Forever, 한국어 클라이언트 `koKR`) 플레이어가 게임을 떠나지 않고 "다음에 뭘 해야 하지", "이 퀘스트 NPC는 어디 있지" 같은 질문을 할 수 있게 하는 도우미다.
 
 - 인게임 애드온(Lua)이 질문과 현재 캐릭터 상태를 모은다.
 - 같은 PC에서 도는 백엔드 서비스(Python)가 격리된 `claude -p`를 실행한다. 에이전트는 로컬 DB, LLM 위키, 게임 API 조회, 웹 검색을 도구로 써서 답을 만든다.
@@ -151,8 +153,8 @@ python -X utf8 dev/WowfAsk/tests/run_tests.py          # lupa 필요
 
 [`CONTRIBUTING.md`](CONTRIBUTING.md)를 본다. 보안 문제나 개인정보 노출은 공개 이슈 대신 [`SECURITY.md`](SECURITY.md)의 경로로 알린다.
 
-## English
+## English (Wow Ask)
 
-wow-ask lets a *World of Warcraft: Forever* player ask questions in natural language without leaving the game. The addon collects the question and a snapshot of the character, writes it to the client log via `C_Log.LogMessage`, and a local Python service tails that log, runs an isolated `claude -p` agent with local tools (a SQLite database generated from QuestieDB and wago.tools DB2 exports, a Markdown wiki, an allow-listed in-game API query channel, web search), and writes the answer into pre-created load-on-demand "slot" addons that the game loads at runtime. A local dashboard shows the long-form answer, history, costs and logs.
+Wow Ask (Wask) lets a *World of Warcraft: Forever* player ask questions in natural language without leaving the game. The addon collects the question and a snapshot of the character, writes it to the client log via `C_Log.LogMessage`, and a local Python service tails that log, runs an isolated `claude -p` agent with local tools (a SQLite database generated from QuestieDB and wago.tools DB2 exports, a Markdown wiki, an allow-listed in-game API query channel, web search), and writes the answer into pre-created load-on-demand "slot" addons that the game loads at runtime. A local dashboard shows the long-form answer, history, costs and logs.
 
 The inbound slot-pool design is inherited from [wow-ai](https://github.com/chelinho139/wow-ai) (MIT, by chelinho139); the outbound channel replaces screen capture with log tailing. No code was copied; see [`NOTICE.md`](NOTICE.md). Requirements: Windows, Python 3.10+, the Claude Code CLI, and `gh` for building the local database. Setup and tests are listed above (commands are the same). License: GPL-3.0. Not affiliated with or endorsed by Blizzard Entertainment.

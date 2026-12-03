@@ -50,6 +50,7 @@ class Env:
             (self.static / "index.html").write_text("<!doctype html><title>t</title>", encoding="utf-8")
             (self.static / "app.js").write_text("console.log(1)", encoding="utf-8")
             (self.static / "style.css").write_text("body{}", encoding="utf-8")
+            (self.static / "wask-icon.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>", encoding="utf-8")
         (self.tmp / "secret.txt").write_text("SECRET-FILE", encoding="utf-8")
         self.out = []
         self.svc = sv.AskService(self.tmp / "game", self.store, sv.Cache(self.tmp / "cache.json"),
@@ -202,12 +203,21 @@ class ApiTest(unittest.TestCase):
         self.assertEqual((r.status, r.getheader("Content-Type")), (200, "text/html; charset=utf-8"))
         self.assertEqual(self.e.get("/static/app.js")[0].getheader("Content-Type"), "text/javascript; charset=utf-8")
         self.assertEqual(self.e.get("/static/style.css")[0].status, 200)
+        self.assertEqual(self.e.get("/static/wask-icon.svg")[0].getheader("Content-Type"), "image/svg+xml")
         for p in ("/static/../secret.txt", "/static/..%2Fsecret.txt", "/static/%2e%2e%5csecret.txt",
                   "/static/..\\secret.txt", "/static/sub/app.js", "/static/C:%5CWindows%5Cwin.ini",
                   "/static/", "/static/missing.js"):
             r, b = self.e.get(p)
             self.assertEqual(r.status, 404, p)
             self.assertNotIn(b"SECRET-FILE", b)
+
+    def test_real_static_has_brand_icon(self):
+        """실제 dashboard/ 에 로고 SVG 가 있고 index.html 이 파비콘과 헤더 로고로 가리킨다."""
+        html = (ds.STATIC_DIR / "index.html").read_text(encoding="utf-8")
+        self.assertTrue((ds.STATIC_DIR / "wask-icon.svg").is_file())
+        self.assertIn('rel="icon" type="image/svg+xml" href="/static/wask-icon.svg"', html)
+        self.assertIn('class="brand-logo" src="/static/wask-icon.svg"', html)
+        self.assertIn("와스크", html)
 
     def test_security_headers(self):
         for p in ("/", "/api/state", "/nope"):
