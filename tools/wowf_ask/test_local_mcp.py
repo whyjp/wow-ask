@@ -498,6 +498,22 @@ class TestWagoTools(unittest.TestCase):
         self.assertIn("local_ability", d["local_spell"])                       # 랭크 목록·습득 레벨은 local_ability 로
         self.assertLess(len(d["local_spell"]), 330)                            # 도구 설명은 길어지지 않게(이전 약 600자)
 
+    def test_spell_by_name_picks_current_or_highest_rank(self):
+        db = self._ranked_db(levels=(4, 10, 20, 30))
+        one = lambda **kw: body(self.run_w([call(1, "local_spell", {"name": "시험 치유"})], db=db, **kw)[1])
+        b = one()
+        self.assertEqual(b["id"], 3004)                                          # 레벨을 모르면 가장 높은 랭크
+        self.assertEqual(b["ranks"], [[3001, 4], [3002, 10], [3003, 20], [3004, 30]])
+        self.assertFalse(any(c["id"] in (3001, 3002, 3003, 3004) for c in b.get("candidates", [])))
+        self.assertEqual(one(level=12)["id"], 3002)                              # 12레벨: 10레벨에 배운 랭크
+        self.assertEqual(one(level=20)["id"], 3003)
+        self.assertEqual(one(level=2)["id"], 3001)                               # 아직 못 배움: 가장 낮은 랭크
+        r = self.run_w([call(1, "local_spell", {"id": 3001})], db=db, level=60)
+        self.assertEqual(body(r[1])["id"], 3001)                                 # id 조회는 그대로
+        self.assertNotIn("ranks", body(r[1]))
+        db = self._ranked_db(levels=(4,))
+        self.assertNotIn("ranks", body(self.run_w([call(1, "local_spell", {"name": "시험 치유"})], db=db)[1]))   # 랭크 하나면 생략
+
     def test_spell_on_old_db_without_stat_columns(self):
         db = self.dir / "old_spells.sqlite"
         shutil.copy(self.db, db)

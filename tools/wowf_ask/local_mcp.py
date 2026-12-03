@@ -900,8 +900,34 @@ class LocalServer:
             else:
                 body.pop(raw_col, None)
 
+    def _pick_rank(self, r: dict, cands: list):
+        """이름 조회 결과 r 이 직업 기술이면 같은 이름·직업의 랭크들 중 플레이어 레벨 이하 최고 랭크(레벨을 모르면 최고 랭크,
+        모두 레벨 위면 가장 낮은 랭크)로 바꾼다. 랭크가 둘 이상이면 [[spell_id, 습득 레벨]...] 도 돌려준다."""
+        mine = self._abilities_where_ok([_row(x) for x in self.db.q(
+            "SELECT spell_id, class_mask, race_mask, learn_level FROM abilities WHERE spell_id=?", (r["id"],))])
+        if not mine or not r.get("name_ko"):
+            return r, cands, None
+        cm = mine[0].get("class_mask")
+        rows = [_row(x) for x in self.db.q(
+            "SELECT spell_id, class_mask, race_mask, learn_level FROM abilities WHERE name_ko=? AND learn_level>0 "
+            "ORDER BY learn_level, spell_id", (r["name_ko"],))]
+        rows = [a for a in self._abilities_where_ok(rows) if a.get("class_mask") == cm]
+        if len(rows) < 2:
+            return r, cands, None
+        lv = self.server_level
+        ok = [a for a in rows if lv is None or a["learn_level"] <= lv]
+        pick = (ok[-1] if ok else rows[0])["spell_id"]
+        ids = {a["spell_id"] for a in rows}
+        if pick != r["id"]:
+            r = _row(self.db.q("SELECT * FROM spells WHERE id=?", (pick,))[0])
+        cands = [c for c in cands if c.get("id") not in ids]      # 같은 기술의 다른 랭크는 ranks 로 대신 보인다
+        return r, cands, [[a["spell_id"], a["learn_level"]] for a in rows]
+
     def local_spell(self, args) -> str:
         r, cands = self._wfind("spells", args, order="(id NOT IN (SELECT spell_id FROM abilities))")
+        rank_list = None
+        if args.get("id") is None:          # 이름 조회: 최저 랭크가 아니라 지금(없으면 최고) 랭크를 준다
+            r, cands, rank_list = self._pick_rank(r, cands)
         abil = self._abilities_where_ok([_row(x) for x in self.db.q(
             "SELECT spell_id, skill_line_ko, skill_line_en, class_mask, race_mask, learn_level, rank_ko "
             "FROM abilities WHERE spell_id=?", (r["id"],))])
@@ -917,6 +943,8 @@ class LocalServer:
                 body["effects"] = effs
         if abil:
             body["abilities"] = abil
+        if rank_list:
+            body["ranks"] = rank_list
         tal = self.db.q("SELECT t.id, t.tab_ko, t.class_mask, t.tier, t.max_rank FROM talents t, json_each(t.ranks) j "
                         "WHERE j.value=?", (r["id"],))
         if tal:
