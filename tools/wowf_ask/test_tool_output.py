@@ -188,7 +188,11 @@ class ListTool(Base):
         lines = {x["id"]: x["source_line"] for x in d["items"]}
         self.assertTrue(all(lines.values()))
         self.assertIn("몹 드롭", lines[100])
-        self.assertTrue(all(x["source_line"].count(" / ") + 1 == len(x["sources"]) for x in d["items"]))   # 획득처 종류마다 한 항목
+        self.assertTrue(all(x["source_line"].count(" / ") + 1 == len(x["sources"]) for x in d["items"]))
+        import local_mcp as M
+        self.assertEqual(M._gear_source_line(["drop"], [{"name_ko": "늑대"}], 1), "몹 드롭(늑대)")           # 한 마리면 '등' 없음
+        self.assertEqual(M._gear_source_line(["drop"], [{"name_ko": "늑대"}, {"name_ko": "곰"}], 3), "몹 드롭(늑대, 곰 등)")
+        self.assertEqual(M._gear_source_line(["drop"], [{"name_ko": "늑대"}, {"name_ko": "곰"}], 2), "몹 드롭(늑대, 곰)")   # 획득처 종류마다 한 항목
 
     def test_gear_filters_and_sources(self):
         err, d = self.call("local_list", {"kind": "gear", "slot": "손목", "armor": "plate", "level_min": 55, "level_max": 60},
