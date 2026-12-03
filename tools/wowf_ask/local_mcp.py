@@ -968,7 +968,7 @@ class LocalServer:
         nxt = [a for a in ranks if (a.get("learn_level") or 0) > lv]
         return {a["spell_id"] for a in have[-1:] + nxt[:1]}
 
-    def _add_rank_stats(self, ranks: list) -> None:
+    def _add_rank_stats(self, ranks: list, n_all: int | None = None) -> None:
         """랭크별 수치(stats)와 풀린 설명(desc)을 붙인다. 열이 없는 옛 DB 면 그대로 둔다."""
         cols = self._spell_cols()
         if "description_resolved_ko" not in cols or not ranks:
@@ -977,7 +977,7 @@ class LocalServer:
         sel = [c for c in self._STAT_RAW if c in cols]
         rows = {x["id"]: dict(x) for x in self.db.q(
             f"SELECT id, {', '.join(sel)} FROM spells WHERE id IN ({','.join('?' * len(ids))})", ids)}
-        with_desc = len(ranks) <= self.RANK_DESC_MAX
+        with_desc = (n_all or len(ranks)) <= self.RANK_DESC_MAX      # 중복 사본을 빼기 전 개수 기준(출력이 늘지 않게)
         keep = self._ranks_near_level(ranks)
         for a in ranks:
             if keep is not None and a["spell_id"] not in keep:
@@ -1018,9 +1018,10 @@ class LocalServer:
             ranks = [{k: a.get(k) for k in ("spell_id", "name_ko", "rank_ko", "learn_level", "skill_line_ko",
                                             "class_mask", "race_mask", "is_talent")
                       if a.get(k) is not None and (k != "is_talent" or a[k])} for a in rows]
+            n_all = len(ranks)
             if any((r.get("learn_level") or 0) > 0 for r in ranks):
                 ranks = [r for r in ranks if (r.get("learn_level") or 0) > 0]      # 습득 레벨 0 은 같은 이름 중복 사본
-            self._add_rank_stats(ranks)
+            self._add_rank_stats(ranks, n_all)
             body = {"name": q, "count": len(ranks), "ranks": ranks}
             self._add_training(ranks, body, quests=True)
             return self._wout("ability", body)

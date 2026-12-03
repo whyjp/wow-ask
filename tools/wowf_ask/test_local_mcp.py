@@ -514,6 +514,12 @@ class TestWagoTools(unittest.TestCase):
         db = self._ranked_db(levels=(4,))
         self.assertNotIn("ranks", body(self.run_w([call(1, "local_spell", {"name": "시험 치유"})], db=db)[1]))   # 랭크 하나면 생략
 
+    def test_level0_dedupe_does_not_turn_on_descriptions(self):
+        db = self._ranked_db(levels=(0,) * 8 + (4, 10, 20, 30, 40, 50))      # 14행: 설명 없이 수치만(원래 동작)
+        ranks = body(self.run_w([call(1, "local_ability", {"name": "시험 치유"})], db=db)[1])["ranks"]
+        self.assertEqual(len(ranks), 6)
+        self.assertTrue(all("stats" in x and "desc" not in x for x in ranks))
+
     def test_spell_on_old_db_without_stat_columns(self):
         db = self.dir / "old_spells.sqlite"
         shutil.copy(self.db, db)
