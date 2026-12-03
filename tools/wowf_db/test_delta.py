@@ -409,24 +409,39 @@ class TestTitles(unittest.TestCase):
     def test_skip_when_missing(self):
         self.assertIn("skipped", D.apply_titles(self.db, log=lambda *a: None))
 
-    def test_merge_priority_and_idempotent(self):
-        self.write({"90001": "합성 퀘스트 하나", "7": "사이드카가 이기면 안 됨", "999999": "없는 ID", "abc": "x", "90002": ""})
+    def test_client_title_wins_and_original_is_recorded_and_idempotent(self):
+        self.write({"90001": "합성 퀘스트 하나", "7": "클라이언트가 이긴다", "999999": "없는 ID", "abc": "x", "90002": ""})
         r = D.apply_titles(self.db, log=lambda *a: None)
-        self.assertEqual((r["titles"], r["filled_name_ko"], r["unknown_quest_ids"], r["invalid"]), (3, 1, 1, 2))
+        self.assertEqual((r["titles"], r["filled_name_ko"], r["replaced_name_ko"], r["unknown_quest_ids"], r["invalid"]),
+                         (3, 1, 1, 1, 2))
         self.assertEqual(self.name(90001), "합성 퀘스트 하나")
-        self.assertEqual(self.name(7), "코볼트 소탕")                      # 기존 l10n koKR 우선
+        self.assertEqual(self.name(7), "클라이언트가 이긴다")                  # 클라이언트 API 제목 우선(사용자 결정)
         self.assertIsNone(self.name(90002))
         con = sqlite3.connect(self.db)
         self.assertEqual(con.execute("SELECT title_ko, collected_at FROM quest_titles_ko WHERE quest_id=90001").fetchone(),
                          ("합성 퀘스트 하나", "2026-12-03T10:00:00"))
         self.assertEqual(con.execute("SELECT name_ko FROM names_ko WHERE kind='quest' AND id=90001").fetchone()[0],
                          "합성 퀘스트 하나")
+        self.assertEqual(con.execute("SELECT name_ko FROM names_ko WHERE kind='quest' AND id=7").fetchone()[0],
+                         "클라이언트가 이긴다")
+        ov = con.execute("SELECT id, old_value, new_value FROM delta_overrides WHERE kind='quest' AND field='name_ko' "
+                         "AND layer='client'").fetchall()
+        self.assertEqual(ov, [(7, "코볼트 소탕", "클라이언트가 이긴다")])        # 덮어쓴 원래 이름 기록(새로 채운 90001 은 없음)
         con.close()
-        self.write({"90001": "바뀐 제목"})                                 # 사이드카가 갱신되면 이전 사이드카 값은 새 값으로
+        self.write({"90001": "바뀐 제목", "7": "다시 바뀐 제목"})                # 사이드카가 갱신되면 새 값, 원래 이름 기록은 유지
         D.apply_titles(self.db, log=lambda *a: None)
-        self.assertEqual(self.name(90001), "바뀐 제목")
+        self.assertEqual((self.name(90001), self.name(7)), ("바뀐 제목", "다시 바뀐 제목"))
         D.apply_titles(self.db, log=lambda *a: None)
-        self.assertEqual(self.name(90001), "바뀐 제목")
+        con = sqlite3.connect(self.db)
+        self.assertEqual(con.execute("SELECT old_value, new_value FROM delta_overrides WHERE kind='quest' AND id=7 "
+                                     "AND layer='client'").fetchall(), [("코볼트 소탕", "다시 바뀐 제목")])
+        self.assertEqual(con.execute("SELECT count(*) FROM delta_overrides WHERE layer='client' AND id=90001").fetchone()[0], 0)
+        con.close()
+
+    def test_same_title_is_not_a_replacement(self):
+        self.write({"7": "코볼트 소탕"})                                       # 기존 l10n 과 같으면 기록하지 않는다
+        r = D.apply_titles(self.db, log=lambda *a: None)
+        self.assertEqual((r["filled_name_ko"], r["replaced_name_ko"]), (0, 0))
 
     def test_bad_json_is_skipped(self):
         self.side.write_text("{not json", encoding="utf-8")

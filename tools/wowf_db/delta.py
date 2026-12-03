@@ -607,8 +607,10 @@ def read_titles(path: Path) -> tuple[dict[int, str], dict]:
 
 
 def apply_titles(db_path: Path, path: Path | None = None, log=print) -> dict:
-    """사이드카를 `quest_titles_ko(quest_id, title_ko, collected_at)` 로 병합하고 quests/names_ko 의 빈 name_ko 를 채운다.
-    우선순위: 기존 l10n koKR(이미 name_ko 가 있음) > 사이드카. 파일이 없으면 건너뛴다. 다시 실행해도 같은 결과(이전 사이드카 값은 새 값으로 바뀐다)."""
+    """사이드카를 `quest_titles_ko(quest_id, title_ko, collected_at)` 로 병합하고 quests/names_ko 의 name_ko 에 반영한다.
+    우선순위(사용자 결정 2026-12-03): **클라이언트 API 에서 받은 제목 > 기존 l10n koKR**. 충돌하면 사이드카 값으로 바꾸고
+    덮어쓴 기존 이름은 `delta_overrides(kind='quest', field='name_ko', layer='client', old_value, new_value)` 에 남긴다
+    (업스트림 정정 제안용). 파일이 없으면 건너뛴다. 다시 실행해도 같은 결과(기존 이름의 기록은 유지된다)."""
     import sqlite3
     path = Path(path) if path else titles_path_for(db_path)
     if not path.is_file():
@@ -621,26 +623,41 @@ def apply_titles(db_path: Path, path: Path | None = None, log=print) -> dict:
     try:
         con.execute("CREATE TABLE IF NOT EXISTS quest_titles_ko(quest_id INTEGER PRIMARY KEY, title_ko TEXT NOT NULL, "
                     "collected_at TEXT)")
+        con.execute("CREATE TABLE IF NOT EXISTS delta_overrides(kind TEXT NOT NULL, id INTEGER NOT NULL, field TEXT, "
+                    "layer TEXT, old_value TEXT, new_value TEXT)")
         old = dict(con.execute("SELECT quest_id, title_ko FROM quest_titles_ko"))
+        # 이전 실행이 남긴 '원래 이름' 기록(다시 실행해도 원래 이름을 잃지 않는다)
+        orig_prev = {r[0]: r[1] for r in con.execute(
+            "SELECT id, old_value FROM delta_overrides WHERE kind='quest' AND field='name_ko' AND layer='client'")}
+        con.execute("DELETE FROM delta_overrides WHERE kind='quest' AND field='name_ko' AND layer='client'")
         con.execute("DELETE FROM quest_titles_ko")
         known = {r[0] for r in con.execute("SELECT id FROM quests")}
-        filled = unknown = 0
+        filled = replaced = unknown = 0
         for qid, t in titles.items():
             con.execute("INSERT INTO quest_titles_ko VALUES(?,?,?)", (qid, t, info.get("collected_at")))
             if qid not in known:
                 unknown += 1
                 continue
-            cur = con.execute("UPDATE quests SET name_ko=? WHERE id=? AND (name_ko IS NULL OR name_ko=?)",
-                              (t, qid, old.get(qid, t)))
-            filled += cur.rowcount
-            con.execute("UPDATE names_ko SET name_ko=? WHERE kind='quest' AND id=? AND (name_ko IS NULL OR name_ko=?)",
-                        (t, qid, old.get(qid, t)))
+            cur = con.execute("SELECT name_ko FROM quests WHERE id=?", (qid,)).fetchone()[0]
+            if qid in orig_prev:
+                orig = orig_prev[qid]
+            elif cur and cur != old.get(qid):          # 이전 사이드카 값이 아니면 l10n 이 준 원래 이름
+                orig = cur
+            else:
+                orig = None
+            if orig and orig != t:
+                replaced += 1
+                con.execute("INSERT INTO delta_overrides VALUES('quest', ?, 'name_ko', 'client', ?, ?)", (qid, orig, t))
+            elif not orig and cur != t:
+                filled += 1
+            con.execute("UPDATE quests SET name_ko=? WHERE id=?", (t, qid))
+            con.execute("UPDATE names_ko SET name_ko=? WHERE kind='quest' AND id=?", (t, qid))
         for k, v in (("titles_ko_applied", __import__("time").strftime("%Y-%m-%dT%H:%M:%S")),
                      ("titles_ko_build", info.get("build") or ""), ("titles_ko_count", str(len(titles)))):
             con.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", (k, v))
         con.commit()
     finally:
         con.close()
-    res = {"titles": len(titles), "filled_name_ko": filled, "unknown_quest_ids": unknown, **info}
-    log(f"  quest_titles_ko: {len(titles)}건, name_ko 채움 {filled}, DB에 없는 ID {unknown}")
+    res = {"titles": len(titles), "filled_name_ko": filled, "replaced_name_ko": replaced, "unknown_quest_ids": unknown, **info}
+    log(f"  quest_titles_ko: {len(titles)}건, name_ko 채움 {filled}, 기존 이름 대체 {replaced}, DB에 없는 ID {unknown}")
     return res

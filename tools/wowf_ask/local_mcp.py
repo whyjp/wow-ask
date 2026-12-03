@@ -1718,7 +1718,7 @@ class LocalServer:
             for r in rows:
                 if k == "quest" and self._excluded("quest", r["id"]):
                     continue
-                ko = r["name_ko"] or (titles.get(r["id"]) if k == "quest" else None)
+                ko = (titles.get(r["id"]) if k == "quest" else None) or r["name_ko"]
                 nm, miss = self._disp(ko, r["name_en"])
                 body = " ".join(self._flat_text(r[c]) for c in need)
                 d = {"kind": k, "id": r["id"], "display_name": nm, "snippet": self._snippet(body, terms)}
@@ -1783,7 +1783,7 @@ class LocalServer:
                 continue
             if self._class_excluded(r["class_mask"]):
                 continue
-            ko = r["name_ko"] or titles.get(r["id"])
+            ko = titles.get(r["id"]) or r["name_ko"]
             clen = self._chain_len(r["id"], succ, memo)
             loc = bool(self._locs(r["starter_kind"], r["starter_id"], 1)) if r["starter_kind"] in ("npc", "object") and r["starter_id"] else False
             items.append({"r": r, "ko": ko, "start": r["id"] not in has_pred, "clen": clen, "loc": loc})
@@ -1845,7 +1845,7 @@ class LocalServer:
                 nq = self.db.q("SELECT name_ko, name_en FROM quests WHERE id=?", (r["next_quest"],))
                 n = {"kind": "quest", "id": r["next_quest"]}
                 if nq:
-                    nko = nq[0]["name_ko"] or titles.get(r["next_quest"])
+                    nko = titles.get(r["next_quest"]) or nq[0]["name_ko"]
                     nn, nmiss = self._disp(nko, nq[0]["name_en"])
                     if nmiss:
                         n["name_en"] = nq[0]["name_en"]

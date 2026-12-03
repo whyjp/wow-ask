@@ -95,8 +95,10 @@ class RealChainTest(unittest.TestCase):
                 self.skipTest("chain_steps 없음")
             e = db.chain_quest(79192, "Alliance")
             self.assertEqual((e["ko"], e["map"]), ("디딤돌", 1442))
-            ent = db.entity("q", 79192)                                 # 기본 DB 에는 없었고 델타(docs/14 16절) 이후엔 영어 이름만 있을 수 있다
-            self.assertTrue(ent is None or not ent.get("ko"))           # 한국어 이름은 DB 에 없다(체인 표가 준다)
+            ent = db.entity("q", 79192)                                 # 기본 DB 에는 없었고 델타(docs/14 16절)로 들어왔다
+            # 한국어 이름은 처음엔 DB 에 없어 체인 표가 줬다. 클라이언트 API 로 수집한 제목이 병합되면(2026-12-03) 같은 이름이 DB 에도 있다.
+            # 어느 쪽이든 체인 표의 이름과 어긋나면 안 된다.
+            self.assertTrue(ent is None or not ent.get("ko") or ent["ko"] == e["ko"])
         finally:
             db.con.close()
 

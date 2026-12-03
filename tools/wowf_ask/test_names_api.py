@@ -21,6 +21,7 @@ def make_db(path: Path) -> None:
     con.execute("INSERT INTO names_ko VALUES('quest', 98387, '검은바위 봉쇄선(사전)', 'Blackrock Blockade', 1)")
     con.execute("CREATE TABLE quest_titles_ko(quest_id INTEGER PRIMARY KEY, title_ko TEXT, collected_at TEXT)")
     con.execute("INSERT INTO quest_titles_ko VALUES(7, '수집한 제목', 'x')")
+    con.execute("INSERT INTO quest_titles_ko VALUES(169, '현상 수배: 가스일조그', 'x')")   # DB 이름과 충돌: 클라이언트 제목이 이긴다
     con.execute("INSERT INTO quests VALUES(7, NULL, 'Collected Quest')")
     con.execute("CREATE TABLE spells(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT)")
     con.execute("INSERT INTO spells VALUES(10, '눈보라', 'Blizzard')")
@@ -49,7 +50,7 @@ class ResolveNamesTest(unittest.TestCase):
 
     def test_each_kind(self):
         r = self.local.resolve_names({"q": [169], "s": [10], "i": [2589], "m": [1433]})
-        self.assertEqual(r["q"]["169"], {"ko": "가스일조그 현상수배", "en": "WANTED: Gath'Ilzogg"})
+        self.assertEqual(r["q"]["169"], {"ko": "현상 수배: 가스일조그", "en": "WANTED: Gath'Ilzogg"})   # 클라이언트 API 우선
         self.assertEqual(r["s"]["10"]["ko"], "눈보라")
         self.assertEqual(r["i"]["2589"]["en"], "Linen Cloth")
         self.assertEqual(r["m"]["1433"]["ko"], "붉은마루 산맥")        # kind='uimap' 행만(같은 id 의 area 행은 아님)
@@ -103,7 +104,7 @@ class NamesEndpointTest(unittest.TestCase):
         self.assertEqual(self.e.get("/api/queries")[1].decode("utf-8").strip() in ("[]", ""), True)
         st, d = self.get("?q=169,98387&s=10&i=2589&m=1433")
         self.assertEqual(st, 200)
-        self.assertEqual(d["q"]["169"]["ko"], "가스일조그 현상수배")
+        self.assertEqual(d["q"]["169"]["ko"], "현상 수배: 가스일조그")
         self.assertEqual(d["s"]["10"]["ko"], "눈보라")
         self.assertEqual(d["m"]["1433"]["ko"], "붉은마루 산맥")
 

@@ -1222,11 +1222,18 @@
       '근거 문장 비율(관찰용, 정답률 아님)');
   }
 
+  // 줄 번호 칸(CSS 카운터)이 이미 번호를 보이므로, 본문이 같은 번호("1. ", "2) ")로 시작하면 그 번호만 뗀다.
+  // 줄 번호와 다른 숫자는 내용의 일부라 그대로 둔다. 게임으로 보낸 원문은 바꾸지 않고 화면 표시만 바꾼다.
+  function stripOrdinal(text, n) {
+    const m = /^\s*(\d{1,2})[.)]\s+/.exec(str(text));
+    return m && Number(m[1]) === n ? str(text).slice(m[0].length) : text;
+  }
+
   function gameBox(lines, ents) {
     const ls = arr(lines);
     const ol = h('ol', { class: 'game-lines' });
     if (!ls.length) ol.appendChild(h('li', { class: 'game-empty' }, '아직 게임으로 보낸 줄이 없습니다'));
-    ls.forEach((l, i) => ol.appendChild(h('li', { 'data-ln': String(i) }, h('span', null, rich(l, ents, refGame)))));
+    ls.forEach((l, i) => ol.appendChild(h('li', { 'data-ln': String(i) }, h('span', null, rich(stripOrdinal(l, i + 1), ents, refGame)))));
     ol.setAttribute('tabindex', '0');
     ol.setAttribute('aria-label', `게임으로 전달한 요약 ${ls.length}줄`);
     return h('figure', { class: 'game-box' },

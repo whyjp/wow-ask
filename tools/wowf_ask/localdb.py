@@ -390,7 +390,7 @@ class LocalDb:
 
     def resolve_names(self, want: dict) -> dict:
         """대시보드용 이름 일괄 조회. want = {"q": [questID…], "s": [spellID…], "i": [itemID…], "m": [uiMapID…]}(종류별 최대 100개).
-        반환 {"q": {"<id>": {"ko": 이름|None, "en": 이름|None}}, …}. 한국어는 names_ko, 수집한 제목(quest_titles_ko), 해당 표의 name_ko 순.
+        반환 {"q": {"<id>": {"ko": 이름|None, "en": 이름|None}}, …}. 한국어는 수집한 제목(quest_titles_ko, 클라이언트 API 우선), names_ko, 해당 표의 name_ko 순.
         표가 없거나 읽지 못하면 그 종류는 빈 사전."""
         spec = {"q": ("quests", "id", "name_ko", "name_en", ""), "s": ("spells", "id", "name_ko", "name_en", ""),
                 "i": ("items", "id", "name_ko", "name_en", ""),
@@ -417,7 +417,7 @@ class LocalDb:
                     if self._has("quest_titles_ko"):
                         for ident, ko in self._q(f"SELECT quest_id, title_ko FROM quest_titles_ko WHERE quest_id IN ({marks})", ids):
                             e = res.setdefault(str(ident), {"ko": None, "en": None})
-                            e["ko"] = e["ko"] or ko
+                            e["ko"] = ko                      # 클라이언트 API 제목이 우선(사용자 결정 2026-12-03)
             except sqlite3.Error:
                 continue
         return out
