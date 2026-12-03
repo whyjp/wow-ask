@@ -45,6 +45,20 @@ WAGO_TABLES: list[tuple[str, tuple[str, ...]]] = [
     ("SkillLineXTraitTree", ("enUS",)),
     ("SpellReagents", ("enUS",)),
     ("SpellEffect", ("enUS",)),
+    # 주문 수치와 설명 변수 풀이(spell_data.py)
+    ("SpellDuration", ("enUS",)),
+    ("SpellRange", ("enUS",)),
+    ("SpellRadius", ("enUS",)),
+    ("SpellCastTimes", ("enUS",)),
+    ("SpellCooldowns", ("enUS",)),
+    ("SpellPower", ("enUS",)),
+    ("SpellAuraOptions", ("enUS",)),
+    ("SpellTargetRestrictions", ("enUS",)),
+    ("SpellCategories", ("enUS",)),
+    ("SpellCategory", ("enUS",)),
+    ("SpellDescriptionVariables", ("enUS",)),
+    ("SpellXDescriptionVariables", ("enUS",)),
+    ("SpellProcsPerMinute", ("enUS",)),
     ("ItemEffect", ("enUS",)),
     ("ItemXItemEffect", ("enUS",)),
     ("SpellItemEnchantment", ("koKR", "enUS")),
@@ -62,20 +76,6 @@ WAGO_TABLES: list[tuple[str, tuple[str, ...]]] = [
     ("UiMapAssignment", ("enUS",)),                 # OpenMap 던전 입구 대륙 야드 → 존 지도 좌표
     ("ItemSparse", ("koKR", "enUS")),
     ("Item", ("enUS",)),
-    # 주문 수치와 설명 변수 풀이(spell_data.py)
-    ("SpellDuration", ("enUS",)),
-    ("SpellRange", ("enUS",)),
-    ("SpellRadius", ("enUS",)),
-    ("SpellCastTimes", ("enUS",)),
-    ("SpellCooldowns", ("enUS",)),
-    ("SpellPower", ("enUS",)),
-    ("SpellAuraOptions", ("enUS",)),
-    ("SpellTargetRestrictions", ("enUS",)),
-    ("SpellCategories", ("enUS",)),
-    ("SpellCategory", ("enUS",)),
-    ("SpellDescriptionVariables", ("enUS",)),
-    ("SpellXDescriptionVariables", ("enUS",)),
-    ("SpellProcsPerMinute", ("enUS",)),
 ]
 
 

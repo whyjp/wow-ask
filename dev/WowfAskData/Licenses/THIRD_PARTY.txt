@@ -87,6 +87,19 @@ WowfAskData 제3자 데이터 고지 (THIRD_PARTY.txt)
   SkillLineXTraitTree.enUS  sha256 e6774240ba1fda84  167 B
   SpellReagents.enUS  sha256 be6e987755f70973  291,447 B
   SpellEffect.enUS  sha256 970158fb0ea34695  3,928,646 B
+  SpellDuration.enUS  sha256 422876b9cca2c40f  2,846 B
+  SpellRange.enUS  sha256 30734ead3acfb44c  2,736 B
+  SpellRadius.enUS  sha256 0012d7de3a0c45f2  770 B
+  SpellCastTimes.enUS  sha256 f94e1e3a3495d11a  982 B
+  SpellCooldowns.enUS  sha256 8057a49fd5c0e627  120,626 B
+  SpellPower.enUS  sha256 d43b0717da328aee  141,590 B
+  SpellAuraOptions.enUS  sha256 f59b1df836030d61  402,154 B
+  SpellTargetRestrictions.enUS  sha256 1d3152bbc6474589  132,319 B
+  SpellCategories.enUS  sha256 3581bb0723f3064f  345,413 B
+  SpellCategory.enUS  sha256 1b1739a4f7a8c114  9,137 B
+  SpellDescriptionVariables.enUS  sha256 20529a59a5c63257  12,105 B
+  SpellXDescriptionVariables.enUS  sha256 107b3d23691955ed  3,089 B
+  SpellProcsPerMinute.enUS  sha256 19c84bbe18e54200  123 B
   ItemEffect.enUS  sha256 91cb8d9389de3088  412,728 B
   ItemXItemEffect.enUS  sha256 34545365043a710f  254,349 B
   SpellItemEnchantment.koKR  sha256 57e2a056b32d779a  210,448 B
@@ -116,19 +129,6 @@ WowfAskData 제3자 데이터 고지 (THIRD_PARTY.txt)
   ItemSparse.koKR  sha256 73e43a54e1f2d4ba  5,512,415 B
   ItemSparse.enUS  sha256 04ef3ef49aed8f98  5,367,694 B
   Item.enUS  sha256 0f3a75bdd765a213  1,443,879 B
-  SpellDuration.enUS  sha256 422876b9cca2c40f  2,846 B
-  SpellRange.enUS  sha256 30734ead3acfb44c  2,736 B
-  SpellRadius.enUS  sha256 0012d7de3a0c45f2  770 B
-  SpellCastTimes.enUS  sha256 f94e1e3a3495d11a  982 B
-  SpellCooldowns.enUS  sha256 8057a49fd5c0e627  120,626 B
-  SpellPower.enUS  sha256 d43b0717da328aee  141,590 B
-  SpellAuraOptions.enUS  sha256 f59b1df836030d61  402,154 B
-  SpellTargetRestrictions.enUS  sha256 1d3152bbc6474589  132,319 B
-  SpellCategories.enUS  sha256 3581bb0723f3064f  345,413 B
-  SpellCategory.enUS  sha256 1b1739a4f7a8c114  9,137 B
-  SpellDescriptionVariables.enUS  sha256 20529a59a5c63257  12,105 B
-  SpellXDescriptionVariables.enUS  sha256 107b3d23691955ed  3,089 B
-  SpellProcsPerMinute.enUS  sha256 19c84bbe18e54200  123 B
     게임의 이름·텍스트·데이터에 대한 권리는 Blizzard Entertainment 에 있다. wago.tools 의 웹 UI·코드는
     쓰지 않았고 공개 CSV 의 사실 값만 변환했다. 이 데이터에 오픈소스 라이선스가 부여됐다고 주장하지 않는다.
     클라이언트에 등록된 항목이라고 해서 현재 서버에서 개방되었거나 획득 가능하다는 뜻은 아니다.
