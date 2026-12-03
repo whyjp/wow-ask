@@ -80,7 +80,7 @@ def build_data(st: dict, root: Path, with_answers: bool = False, baseline: str |
                    "format": [{"id": f.get("id"), "pass": f.get("pass"),
                                "reason": f.get("reason") if with_answers else ("" if f.get("pass") else "위반")}
                               for f in row.get("format") or []]}
-            details[row["id"]] = det           # 이력 순서대로 덮어써서 그 문항이 들어간 가장 최근 실행이 남는다
+            details[SC.rkey(row)] = det           # 이력 순서대로 덮어써서 그 문항이 들어간 가장 최근 실행이 남는다
         if with_answers:
             rp = root / tag / "results.json"
             try:
@@ -89,24 +89,25 @@ def build_data(st: dict, root: Path, with_answers: bool = False, baseline: str |
                 rd = {}
             for row in rd.get("rows") or []:
                 if row.get("rep", 0) == 0 and row.get("lines"):
-                    answers[row["id"]] = {"tag": tag, "lines": row["lines"], "conf": row.get("conf"),
+                    answers[SC.rkey(row)] = {"tag": tag, "lines": row["lines"], "conf": row.get("conf"),
                                           "calls": list(dict.fromkeys(c.split("__")[-1] for c in row.get("calls") or []))}
     qs = []
     for it in st["questions"]:
-        q = {"id": it["id"], "category": it["category"], "cat": SC.cat_key(it["category"]), "difficulty": it["difficulty"],
+        k = it["key"]
+        q = {"key": k, "id": it["id"], "category": it["category"], "cat": SC.cat_key(it["category"]), "difficulty": it["difficulty"],
              "split": it["split"], "question": it["question"], "state": state_summary(it), "needs": it["needs"],
              "checks": it["checks"], "expected_gap": it.get("expected_gap"), "source": it.get("source"),
-             "scores": scores.get(it["id"], {}), "detail": details.get(it["id"])}
+             "scores": scores.get(k, {}), "detail": details.get(k)}
         # 문항마다 최근 = 그 문항이 들어간 가장 최근 실행, 기준선 = 기준선 실행(없으면 그 문항이 들어간 첫 실행)
         have = [r["tag"] for r in runs if r["tag"] in q["scores"]]
         q["latest"] = {"tag": have[-1], **q["scores"][have[-1]]} if have else None
         bt = base_tag if base_tag in q["scores"] else (have[0] if have else None)
         q["base"] = {"tag": bt, **q["scores"][bt]} if bt else None
-        if with_answers and it["id"] in answers:
-            q["answer"] = answers[it["id"]]
+        if with_answers and k in answers:
+            q["answer"] = answers[k]
         qs.append(q)
     return {"generated_utc": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
-            "set": {"name": st["path"].name, "hash": st["hash"], "n": len(st["questions"])},
+            "set": {"name": st["path"].name, "prefix": st["prefix"], "hash": st["hash"], "n": len(st["questions"])},
             "with_answers": with_answers, "runs": runs, "baseline": base_tag, "latest": latest_tag, "questions": qs,
             "weights": {"C": SC.W_CHECKS, "G": SC.W_GROUND, "F": SC.W_FORMAT, "L": SC.W_LAT, "K": SC.W_COST}}
 
