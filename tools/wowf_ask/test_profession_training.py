@@ -27,10 +27,13 @@ CREATE TABLE skill_lines(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT);
 CREATE TABLE profession_spells(skill_line INTEGER NOT NULL, spell_id INTEGER NOT NULL, required_skill INTEGER, rank_name TEXT,
   level INTEGER, cost INTEGER, sources TEXT, creates_item INTEGER, creates_count INTEGER, teach_item INTEGER, bound INTEGER,
   reputation TEXT, quests TEXT, vendors TEXT, name_ko TEXT, name_en TEXT, source TEXT NOT NULL, PRIMARY KEY(skill_line, spell_id));
-INSERT INTO skill_lines VALUES(185, '요리', 'Cooking');
+INSERT INTO skill_lines VALUES(185, '요리', 'Cooking'), (414, '가죽', 'Leather'), (165, '가죽세공', 'Leatherworking'),
+  (202, '기계공학', 'Engineering');
 INSERT INTO recipes VALUES(2540, '구운 멧돼지 고기', 'Roasted Boar Meat', 185, '요리', 'Cooking', 1, 10, 50, 0, 2681, 1, '[[769, 1]]', '[]', NULL),
   (6417, '양념 늑대 꼬치', 'Spiced Wolf Meat', 185, '요리', 'Cooking', 1, 50, 90, 0, 2680, 1, '[[2672, 1]]', '[]', NULL),
-  (3102, '요리', 'Cooking', 185, '요리', 'Cooking', 1, 0, 0, 0, NULL, NULL, '[]', '[]', NULL);
+  (3102, '요리', 'Cooking', 185, '요리', 'Cooking', 1, 0, 0, 0, NULL, NULL, '[]', '[]', NULL),
+  (2149, '가죽 장화', 'Leather Boots', 165, '가죽세공', 'Leatherworking', 1, 1, 1, 0, NULL, NULL, '[]', '[]', NULL),
+  (3922, '톱니', 'Gear', 202, '기계공학', 'Engineering', 1, 1, 1, 0, NULL, NULL, '[]', '[]', NULL);
 INSERT INTO items(id, name_ko, name_en, quality) VALUES(2681, '구운 멧돼지 고기', 'Roasted Boar Meat', 1), (2680, '양념 늑대 꼬치', 'Spiced Wolf Meat', 1),
   (769, '멧돼지 살점', 'Chunk of Boar Meat', 1), (2672, '질긴 늑대 고기', 'Stringy Wolf Meat', 1), (16072, '고급 요리책', 'Expert Cookbook', 1),
   (2697, '조리법: 양념 늑대 꼬치', 'Recipe: Spiced Wolf Meat', 1);
@@ -85,6 +88,14 @@ class Training(unittest.TestCase):
         self.assertNotIn("cost_text", rk["Expert"])
         self.assertEqual(rk["Artisan"]["quests"][0]["id"], 6610)
         self.assertIn("미검증", d["training_note"])
+        self.assertIn("초급(Apprentice) 단계 비용은 원천에 없다", d["training_note"])
+
+    def test_catalog_trainer_profession_names(self):
+        for q, want in (("요리", "Cooking"), ("가죽", "Leatherworking"), ("가죽세공", "Leatherworking"), ("기공", "Engineering"),
+                        ("Leatherworking", "Leatherworking")):
+            err, d = self.call("local_catalog", {"kind": "trainer", "profession": q})
+            self.assertFalse(err, q)
+            self.assertEqual(d["trainer_of"], want, q)                             # local_recipe 처럼 별칭·부분 이름(방어구 기술 '가죽' 아님)
 
     def test_recipe_learn_and_faction(self):
         err, d = self.call("local_recipe", {"name": "구운 멧돼지 고기"})

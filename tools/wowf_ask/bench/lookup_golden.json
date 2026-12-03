@@ -2387,6 +2387,519 @@
      "id"
     ]
    ]
+  },
+  {
+   "id": "get-object-coords-by-map",
+   "trap": "좌표가 많은 광맥: 앞에서 15개로 자르면 먼지진흙 습지대가 빠진다(CQ-043)",
+   "tool": "local_get",
+   "args": {
+    "kind": "object",
+    "id": 2040
+   },
+   "expect": [
+    [
+     "has",
+     "data.locations_by_map[].ui_map_id",
+     1445
+    ],
+    [
+     "ge",
+     "data.locations_total",
+     1000
+    ],
+    [
+     "len_eq",
+     "data.locations[]",
+     15
+    ]
+   ]
+  },
+  {
+   "id": "npc-sells-quartermaster",
+   "trap": "local_npc 에 판매 목록(CQ-046): 스톰파이크 병참장교 판매 58종",
+   "tool": "local_npc",
+   "args": {
+    "id": 12096
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human"
+   },
+   "expect": [
+    [
+     "eq",
+     "sells_count",
+     58
+    ],
+    [
+     "has",
+     "sells[].id",
+     17031
+    ],
+    [
+     "has",
+     "sells[].price_basis",
+     "client"
+    ],
+    [
+     "exists",
+     "sells_note"
+    ]
+   ]
+  },
+  {
+   "id": "npc-no-sells",
+   "trap": "파는 것 없는 교관에는 sells 키가 없다",
+   "tool": "local_npc",
+   "args": {
+    "id": 3087
+   },
+   "expect": [
+    [
+     "nokey",
+     "sells"
+    ],
+    [
+     "nokey",
+     "sells_count"
+    ]
+   ]
+  },
+  {
+   "id": "dungeon-entrance-world-projected",
+   "trap": "월드 좌표만 있던 검은바위 나락 입구를 지역 지도 좌표로(CQ-152)",
+   "tool": "local_dungeon",
+   "args": {
+    "name": "검은바위 나락"
+   },
+   "expect": [
+    [
+     "has",
+     "entrances[].map_candidates[].ui_map_id",
+     1427
+    ],
+    [
+     "has",
+     "entrances[].map_candidates[].ui_map_id",
+     1428
+    ],
+    [
+     "absent",
+     "entrances[].map_candidates[].ui_map_id",
+     1415
+    ],
+    [
+     "has",
+     "entrances[].approx",
+     true
+    ]
+   ]
+  },
+  {
+   "id": "list-dungeons-55-60",
+   "trap": "던전 목록·레벨 필터(CQ-077): 55~60 던전을 wowdb 목록 없이",
+   "tool": "local_list",
+   "args": {
+    "kind": "dungeon",
+    "level_min": 55,
+    "level_max": 60
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human"
+   },
+   "expect": [
+    [
+     "has",
+     "dungeons[].id",
+     29
+    ],
+    [
+     "has",
+     "dungeons[].id",
+     2
+    ],
+    [
+     "has",
+     "dungeons[].id",
+     47
+    ],
+    [
+     "absent",
+     "dungeons[].id",
+     5
+    ],
+    [
+     "absent",
+     "dungeons[].type",
+     "battleground"
+    ],
+    [
+     "sorted",
+     "dungeons[].level_range.min"
+    ]
+   ]
+  },
+  {
+   "id": "list-dungeons-player-level",
+   "trap": "레벨 생략 시 플레이어 레벨(42)에 걸치는 던전(CQ-145)",
+   "tool": "local_list",
+   "args": {
+    "kind": "dungeon"
+   },
+   "server": {
+    "faction": "Horde",
+    "race": "Orc",
+    "class": "ROGUE",
+    "level": 42
+   },
+   "expect": [
+    [
+     "has",
+     "dungeons[].id",
+     21
+    ],
+    [
+     "has",
+     "dungeons[].id",
+     19
+    ],
+    [
+     "absent",
+     "dungeons[].id",
+     5
+    ],
+    [
+     "eq",
+     "level_window",
+     [
+      42,
+      42
+     ]
+    ]
+   ]
+  },
+  {
+   "id": "list-gear-plate-wrist",
+   "trap": "조건 장비 목록(CQ-143): 판금 손목 55~60, 획득처 있는 것만",
+   "tool": "local_list",
+   "args": {
+    "kind": "gear",
+    "slot": "손목",
+    "armor": "plate",
+    "level_min": 55,
+    "level_max": 60
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "WARRIOR"
+   },
+   "expect": [
+    [
+     "ge",
+     "count",
+     10
+    ],
+    [
+     "has",
+     "items[].armor_ko",
+     "판금"
+    ],
+    [
+     "absent",
+     "items[].armor_ko",
+     "천"
+    ],
+    [
+     "has",
+     "items[].slot_ko",
+     "손목"
+    ],
+    [
+     "exists",
+     "items[0].sources"
+    ]
+   ]
+  },
+  {
+   "id": "list-gear-weapon-dps",
+   "trap": "무기 구간(CQ-037): 24~30 무기는 DPS 순",
+   "tool": "local_list",
+   "args": {
+    "kind": "gear",
+    "slot": "무기",
+    "level_min": 24,
+    "level_max": 30
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "WARRIOR",
+    "level": 28
+   },
+   "expect": [
+    [
+     "eq",
+     "sort",
+     "무기 DPS 높은 순"
+    ],
+    [
+     "exists",
+     "items[0].weapon_dps"
+    ],
+    [
+     "ge",
+     "count",
+     20
+    ]
+   ]
+  },
+  {
+   "id": "list-elites-subzone",
+   "trap": "하위 지역(진타알로) 정예는 존 단위로 올려 요약하고 한계를 밝힌다(CQ-139)",
+   "tool": "local_list",
+   "args": {
+    "kind": "elites",
+    "zone": "진타알로"
+   },
+   "server": {
+    "faction": "Horde",
+    "race": "Troll"
+   },
+   "expect": [
+    [
+     "eq",
+     "zone.id",
+     47
+    ],
+    [
+     "eq",
+     "asked_subzone.id",
+     354
+    ],
+    [
+     "ge",
+     "count",
+     20
+    ],
+    [
+     "contains",
+     "note",
+     "하위 지역"
+    ]
+   ]
+  },
+  {
+   "id": "faction-reward-items",
+   "trap": "평판 진영 → 보상 아이템 역색인(CQ-080): 하이잘의 수호자",
+   "tool": "local_faction",
+   "args": {
+    "id": 2765
+   },
+   "expect": [
+    [
+     "eq",
+     "reward_items_count",
+     2
+    ],
+    [
+     "has",
+     "reward_items[].standing_ko",
+     "확고한 동맹"
+    ],
+    [
+     "exists",
+     "reward_items_note"
+    ]
+   ]
+  },
+  {
+   "id": "find-text-food-effect",
+   "trap": "음식 효과 검색(CQ-069): 한글 한 글자 '힘'은 다른 낱말과 함께 받고, 수치 채운 효과 문장으로 찾는다",
+   "tool": "local_find_text",
+   "args": {
+    "query": "포만감 15분 힘이",
+    "kind": "item"
+   },
+   "expect": [
+    [
+     "ge",
+     "count",
+     5
+    ],
+    [
+     "contains",
+     "results[0].snippet",
+     "힘이"
+    ]
+   ]
+  },
+  {
+   "id": "find-text-single-hangul",
+   "trap": "한글 한 글자 낱말 + 2자 이상 낱말 허용",
+   "tool": "local_find_text",
+   "args": {
+    "query": "포만감 힘",
+    "kind": "item"
+   },
+   "expect": [
+    [
+     "ge",
+     "count",
+     5
+    ]
+   ]
+  },
+  {
+   "id": "list-gear-faction-filter",
+   "trap": "판매·퀘스트로만 얻는 장비는 반대 진영 출처면 뺀다",
+   "tool": "local_list",
+   "args": {
+    "kind": "gear",
+    "slot": "손목",
+    "armor": "plate",
+    "level_min": 55,
+    "level_max": 60
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "WARRIOR"
+   },
+   "expect": [
+    [
+     "ge",
+     "excluded_faction",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "list-gear-no-level",
+   "trap": "레벨을 모르면 요구 레벨 전체(0건으로 오독 방지)",
+   "tool": "local_list",
+   "args": {
+    "kind": "gear",
+    "slot": "손목"
+   },
+   "expect": [
+    [
+     "eq",
+     "filters.required_level",
+     [
+      0,
+      100
+     ]
+    ],
+    [
+     "ge",
+     "count",
+     100
+    ]
+   ]
+  },
+  {
+   "id": "dungeon-entrance-questie-disagrees",
+   "trap": "후보 하나인데 빌드가 버린 가라앉은 사원 입구는 어긋남 표시",
+   "tool": "local_dungeon",
+   "args": {
+    "name": "가라앉은 사원"
+   },
+   "expect": [
+    [
+     "has",
+     "entrances[].questie_disagrees",
+     true
+    ],
+    [
+     "has",
+     "entrances[].map_candidates[].ui_map_id",
+     1435
+    ]
+   ]
+  },
+  {
+   "id": "faction-reward-exalted-kept",
+   "trap": "보상이 40개를 넘어도 확고한 동맹 보상이 잘리지 않는다(아라소르 연맹 78개 중 확고 12)",
+   "tool": "local_faction",
+   "args": {
+    "id": 509
+   },
+   "expect": [
+    [
+     "eq",
+     "reward_items[0].standing_ko",
+     "확고한 동맹"
+    ],
+    [
+     "eq",
+     "reward_items_by_standing.확고한 동맹",
+     12
+    ],
+    [
+     "eq",
+     "reward_items_count",
+     78
+    ]
+   ]
+  },
+  {
+   "id": "find-text-one-char-non-stat",
+   "trap": "능력치가 아닌 한 글자('독')는 '맹독'·'독특한' 오탐이라 거절",
+   "tool": "local_find_text",
+   "args": {
+    "query": "독 포만감",
+    "kind": "item"
+   },
+   "error": true
+  },
+  {
+   "id": "list-gear-armor-not-string",
+   "trap": "armor 에 목록을 주면 내부 오류가 아니라 인자 오류",
+   "tool": "local_list",
+   "args": {
+    "kind": "gear",
+    "armor": [
+     "plate"
+    ]
+   },
+   "error": true,
+   "error_contains": "armor"
+  },
+  {
+   "id": "trainer-profession-short-name",
+   "trap": "교관 목록 전문기술 이름: '재봉'도 재봉술로(local_recipe 와 같게)",
+   "tool": "local_catalog",
+   "args": {
+    "kind": "trainer",
+    "profession": "재봉"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human"
+   },
+   "expect": [
+    [
+     "eq",
+     "trainer_of",
+     "Tailoring"
+    ],
+    [
+     "hasall",
+     "training_ranks[].rank",
+     [
+      "Journeyman",
+      "Expert",
+      "Artisan"
+     ]
+    ],
+    [
+     "contains",
+     "training_note",
+     "초급(Apprentice)"
+    ]
+   ]
   }
  ]
 }
