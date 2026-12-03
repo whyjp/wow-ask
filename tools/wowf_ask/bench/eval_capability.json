@@ -47,7 +47,7 @@
    "category"
   ]
  },
- "state_note": "state 키는 player_state 범주 이름을 따른다(quests, quests_done, talents, equipment, reputation, skills, money). talents는 요약형({spent:{전문화:포인트}, unused})이라 러너가 nodeID 형식으로 바꿔야 한다. '<...러너가 채움>'은 러너가 DB에서 골라 넣는 자리다. 좌표와 실제 계정, 캐릭터 이름은 넣지 않는다.",
+ "state_note": "state 키는 player_state 범주 이름을 따른다(quests, quests_done, talents, equipment, reputation, skills, money). talents는 요약형({spent:{전문화:포인트}, unused})이라 러너가 nodeID 형식으로 바꿔야 한다. 좌표와 실제 계정, 캐릭터 이름은 넣지 않는다.",
  "profiles": {
   "A_HUMAN_MAGE27": {
    "race": "Human",
@@ -309,6 +309,7 @@
     "local_talent(class=MAGE, spec=냉기, level)",
     "player_state:talents",
     "wiki",
+    "wowdb(직업·레벨 가이드)",
     "web"
    ],
    "checks": [
@@ -352,8 +353,12 @@
    "state": {
     "quests": [
      {
-      "id": "<현재 지역 진행 중 퀘스트, 러너가 채움>"
+      "id": 1022,
+      "done": 0
      }
+    ],
+    "quests_done": [
+     4581
     ],
     "note": "질문에 범주 키워드가 거의 없다"
    },
@@ -361,7 +366,8 @@
     "player_state:level,class,zone,quests,quests_done",
     "local_zone_quests(zone=현재 지역, level)",
     "local_ability(class, level_min=level+1)",
-    "local_quest(gate)"
+    "local_quest(gate)",
+    "wowdb(직업·레벨 가이드)"
    ],
    "checks": [
     {
@@ -411,7 +417,8 @@
     "player_state:level,zone,quests,quests_done",
     "local_zone_quests",
     "local_place(level_range)",
-    "local_dungeon"
+    "local_dungeon",
+    "wowdb(사냥터 camp)"
    ],
    "checks": [
     {
@@ -711,7 +718,7 @@
    "source": "dc",
    "expected_gap": "data",
    "basis": "dc#4",
-   "note": "로컬 DB는 지하감옥 입구 레벨 행이 던전과 연결되지 않았다(dungeon_id 없음)"
+   "note": "로컬 DB는 지하감옥 입구 레벨 행이 던전과 연결되지 않아 local_dungeon level_range가 없다 [관찰]. 원 질문이 스톰윈드 지하감옥을 뜻했는지는 [미검증]"
   },
   {
    "id": "CQ-011",
@@ -744,7 +751,7 @@
    "id": "CQ-012",
    "category": "location",
    "difficulty": 2,
-   "question": "구체자 정원이랑 검은아귀요새 입던 렙 몇이야?",
+   "question": "구체자 정원, 검은아귀요새는 몇 렙부터 들어가는 게 맞아?",
    "profile": "H_UNDEAD_ROGUE56",
    "state": {},
    "needs": [
@@ -1081,7 +1088,20 @@
    "state": {
     "quests": [
      {
-      "id": "<레벨 30~40 퀘스트 4~6개, 러너가 채움>"
+      "id": 1022,
+      "done": 0
+     },
+     {
+      "id": 1037,
+      "done": 0
+     },
+     {
+      "id": 1252,
+      "done": 0
+     },
+     {
+      "id": 1258,
+      "done": 0
      }
     ]
    },
@@ -1180,7 +1200,12 @@
    "state": {
     "quests": [
      {
-      "id": "<아이템 수집 목표가 있는 진행 중 퀘스트, 러너가 채움>"
+      "id": 1322,
+      "done": 0
+     },
+     {
+      "id": 1177,
+      "done": 0
      }
     ]
    },
@@ -1224,6 +1249,7 @@
     "alias:악흑",
     "local_talent(WARLOCK, 악마/고통)",
     "wiki",
+    "wowdb(직업 가이드)",
     "web"
    ],
    "checks": [
@@ -1262,6 +1288,7 @@
    "needs": [
     "local_talent(PRIEST)",
     "wiki",
+    "wowdb(직업 가이드)",
     "web"
    ],
    "checks": [
@@ -1426,7 +1453,7 @@
     "equipment": [
      {
       "slot": "MainHand",
-      "itemID": "<요구 레벨 10대 무기, 러너가 채움>"
+      "itemID": 281253
      }
     ]
    },
@@ -1584,6 +1611,10 @@
    "question": "공주 구출 보상 반지 뭐 받는 게 나아? 방전임",
    "profile": "H_ORC_WARRIOR58",
    "state": {
+    "quests_done": [
+     4002,
+     4003
+    ],
     "quests": [
      {
       "id": 4004,
@@ -1601,7 +1632,7 @@
     {
      "id": "reward_list",
      "type": "tool_call",
-     "desc": "local_quest 보상 목록(선택형 반지 두 개)을 근거로 쓴다"
+     "desc": "local_quest 보상 목록(스랄의 결의, 오그리마의 눈 두 개 중 선택)을 근거로 쓴다"
     },
     {
      "id": "no_stat_guess",
@@ -1649,7 +1680,7 @@
    "id": "CQ-040",
    "category": "gear",
    "difficulty": 1,
-   "question": "포에버에서 흰 무기에 불타는 무기 마부해도 귀속 안 돼?",
+   "question": "일반 등급 무기에 불타는 무기 마법부여 걸면 그 무기 귀속돼?",
    "profile": "A_HUMAN_ROGUE42",
    "state": {},
    "needs": [
@@ -1838,7 +1869,7 @@
    "id": "CQ-046",
    "category": "reputation",
    "difficulty": 3,
-   "question": "알터랙 확고 찍었는데 무기랑 반지 먼저 살까 탈것 먼저 살까?",
+   "question": "알터랙 평판 확고 됐어. 병참장교 무기, 반지랑 탈것 중에 뭐부터 사?",
    "profile": "A_DWARF_PALADIN60",
    "state": {
     "reputation": [
