@@ -121,3 +121,21 @@ python -X utf8 tools/wowf_ask/bench/eval_report_html.py [--with-answers] [--base
 ## 비용 [관찰 2026-12-03]
 - 난이도 1, 로컬 DB 중심 5문항: 답 $0.0334(문항당 $0.004~0.009, 8~26초), 심사(sonnet) $0.041(문항당 약 $0.008~0.012), 재심사 $0.020(일부 항목만 다시 심사).
 - `--dry-run` 추정은 지난 실행 중앙값을 쓰므로, 웹 검색이 필요한 난이도 2~3 문항이 섞인 전체 세트에서는 실제보다 낮게 나올 수 있다[추정].
+
+## 아티팩트 갱신 (`eval_artifact_export.py`)
+힐클라임 대시보드(Claude 아티팩트 `역량 질문 힐클라임`, https://claude.ai/artifact/RGFBwAGbbB4LpYWSFWvdzd, 비공개)는 내보내기 파일 하나를 읽는다. 페이지(`files/index.html`, `files/app.js`)와 데이터셋 정의는 그대로 두고, **실행이 늘 때마다 파일만 새로 올리고 데이터셋 7개의 `source.url`과 `updated`만 바꾼다.**
+
+- 파일: `<평가 루트>/artifact_export.json`(data/ 아래라 gitignore). 표 7개 `tables.{info, questions, checks, runs, groups, scores, check_results}` = `{columns, rows}`와 `meta`(스크립트 코드). 아티팩트를 열 수 있는 사람은 파일 전체를 읽으므로 필드는 허용 목록으로만 담는다: 질문 문구, 범주·난이도·분할, 필요 도구, 검증 항목 설명, 합성 상태 요약, 실행 메타(tag·날짜·커밋·note·평균·비용·시간), 문항 점수(C·G·F·L·K), 검증 항목 판정 id. 답 원문, 심사 인용·사유, 형식 위반 사유, 오류 원문, 세트의 note/basis, 상태의 퀘스트 id, 경로는 넣지 않는다(`test_eval_artifact_export.py`가 확인).
+- 데이터셋 7개(`datasets/<표 이름>`)가 같은 파일을 가리키고, 페이지의 `dash.loader`가 각자 `answer.tables.<표 이름>`을 꺼낸다. 평균 차이, 최고 점수, 범주·항목 비교는 페이지의 `dash.calc`(summary, run_delta, q_compare, cat_compare, parts_compare)가 계산한다.
+- 채택 판정(이력 표의 판정 열)은 내보내기에서 정한다: tag 끝의 `-dev`/`-ho`/`-holdout`을 뗀 이름으로 dev 실행과 holdout 실행을 묶고, 기준선(`eval_score.pick_baseline`)에서 출발해 dev가 직전 채택보다 3점 이상 오르고 holdout이 떨어지지 않으면 `채택`, 아니면 `보류`, holdout을 아직 안 쟀으면 `판정 대기`. 세트 해시·채점기 판·심사 모델이 기준선과 다르면 `비교 불가`, `--ids`/`--category` 실행은 `부분 실행`. 그래서 **개선 실행의 tag는 `<이름>-dev`, `<이름>-ho`로 짓는다.**
+
+갱신 순서(채점과 `history.jsonl` 기록이 끝난 뒤, Claude 세션에서):
+1. 내보내기: `python -X utf8 tools/wowf_ask/bench/eval_artifact_export.py` → `data/ask/eval/artifact_export.json`
+2. 업로드: `Artifact` 도구 `action: "publish"`, `url: <아티팩트 url>`, `file_path: <1의 파일 절대 경로>`, `asset: true`. 결과의 `/_blob/<id>`를 적어 둔다(올릴 때마다 새 id가 생긴다).
+3. 갱신 본문: `python -X utf8 tools/wowf_ask/bench/eval_artifact_export.py --patch <id>` → `data/ask/eval/artifact_dataset_patch.json`(`{source:{kind:"file", url:"/_blob/<id>", name, format:"json"}, updated:{at, by}}`). `<id>`는 32자 hex만 줘도 된다(Git Bash는 `/_blob/...`를 경로로 바꿔 버린다).
+4. 버전 읽기: `ArtifactData` `action: "list"`, `collection: "datasets"`. 문서 7개의 `version`과 지금 `source.url`(6에서 지울 옛 id)을 본다.
+5. 데이터셋 갱신: `ArtifactData` `action: "batch"`, `writes`에 7개 `{op:"update", collection:"datasets", doc_id:<info|questions|checks|runs|groups|scores|check_results>, if_version:<4의 version>, file_path:<3의 파일 절대 경로>}`. `update`는 병합이라 제목·설명은 남고 `source`와 `updated`만 바뀐다(`source.kind`가 같으므로 `set`이 필요 없다).
+6. 옛 파일 지우기: 이전 `/_blob/<옛 id>`를 아무 데이터셋도 가리키지 않으면 `Artifact` `action: "delete"`, `url`, `path: <옛 id>`.
+7. 확인: `ArtifactData` `get` `collection: "data/users/me"`, `doc_id: "check"`과 `doc_id: "runs"`. `check`는 누군가 대시보드를 열어 둔 동안만 생긴다(`passed`/`failed`, 안 열려 있으면 `Artifact` `action: "open"`으로 연다). `runs`는 문제가 있을 때만 있고, 표시 숫자와 데이터가 어긋난 표시(mark)도 여기에만 나온다. **실제 점수가 처음 들어간 갱신 뒤에는 반드시 `runs`를 읽는다**(빈 상태에서는 그리기 코드가 점수 행을 돌려 보지 못했다).
+
+페이지를 고칠 때만 `files/index.html`, `files/app.js` 문서(`{text}`)를 다시 쓴다. 원본은 `bench/eval_artifact_page/`. 아티팩트 편집기에서 사람이 글을 고쳤을 수 있으니 고치기 전에 `ArtifactData get files/<이름>`으로 현재 판을 읽어 원본과 맞춘 뒤 고친다.
