@@ -1,0 +1,24 @@
+# 최소 프로젝트 메타데이터. 런타임(백엔드, 대시보드, DB 생성기)은 표준 라이브러리만 쓴다.
+# 이 저장소는 설치형 패키지가 아니라 스크립트 모음이다(`python -X utf8 tools/...`로 실행).
+# 선택 의존성만 설치하려면:  python -m pip install lupa Pillow   (또는 python -m pip install ".[dev]")
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wow-ask"
+version = "0.1.0"
+description = "와스크(WASK, WoW Ask): WoW Forever 인게임 질문 도우미(애드온 + 로컬 claude -p 백엔드 + 로컬 DB/위키)"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+# lupa: 애드온 오프라인 mock 테스트(dev/WowfAsk/tests)와 슬롯 Lua 왕복 테스트. lupa.lua51 모듈이 필요하다(2.x).
+# Pillow: 대시보드 아이콘 변환의 빠른 경로(없으면 순수 파이썬 경로로 동작).
+dev = ["lupa>=2.0", "Pillow>=9"]
+
+[tool.setuptools]
+# 평면 구조(tools/, dev/, docs/, wiki/)라 자동 패키지 탐색을 끈다.
+packages = []

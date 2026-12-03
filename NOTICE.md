@@ -1,0 +1,117 @@
+# 제3자 고지 (NOTICE)
+
+wow-ask(와스크)의 코드는 GPL-3.0으로 배포한다(`LICENSE`). 이 문서는 프로젝트가 참고하거나 이용한 제3자 프로젝트, 데이터, 문서와 그 관계를 적는다. 확인 방법과 한계도 함께 적는다.
+
+확인일: 2026-12-03.
+
+## 요약
+
+| 대상 | 관계 | 저장소에 들어간 것 | 라이선스 |
+|---|---|---|---|
+| [wow-ai](https://github.com/chelinho139/wow-ai) | 영감과 설계 참고 | 없음(코드 복사 없음) | MIT |
+| [wow-forever-codex](https://github.com/0xinuarashi/wow-forever-codex) | 설계 참고(문서만 읽음) | 없음 | 라이선스 파일 없음 |
+| [QuestieDB](https://github.com/Questie/QuestieDB), [Questie](https://github.com/Questie/Questie) | 로컬 DB 생성 원천 | 라이선스 사본만. 생성 데이터는 커밋하지 않음 | GPLv3 의도, 과거 기여분 불균일 |
+| [wago.tools](https://wago.tools) DB2 내보내기 | 로컬 DB 생성 원천 | 고지문만. 생성 데이터는 커밋하지 않음 | 오픈소스 라이선스 없음(Blizzard 게임 데이터) |
+| Blizzard UI 소스 미러([Gethe/wow-ui-source](https://github.com/Gethe/wow-ui-source) `forever` 브랜치), [Warcraft Wiki](https://warcraft.wiki.gg) | API 문서 참고, 실행 시 API 목록 내려받기 | 파생 상수 1개(`dev/WowfAsk/RpcDeny.lua`, API 이름 목록). 테스트 표본은 손으로 쓴 모양 흉내 | Blizzard 권리. 위키 라이선스는 각 페이지 표기 참고 |
+| [azeroth.wiki](https://azeroth.wiki)(구 wowdb.wiki) | 질문 단위 실시간 조회 | 없음(대량 수집 안 함) | 데이터 라이선스 없음 |
+| 커뮤니티 공략 글(인벤, 티스토리), Warcraft Wiki | LLM 위키(`wiki/`) 요약의 출처 | 자기 표현 요약과 출처 표기 | 각 작성자 권리 |
+| 갓존슨(GodJohnson) 통합 애드온 | 이 PC에 설치된 애드온을 출처 문서로만 참고 | 없음 | 해당 애드온 고지 참고 |
+| pfQuest 등 데이터 원천 후보 | 조사만 함 | 없음 | 각자 |
+
+## wow-ai
+
+- 저장소: https://github.com/chelinho139/wow-ai (조사 기준 v0.5.0, 커밋 `60165ca`)
+- 라이선스: MIT, `Copyright (c) 2026 chelinho139`
+- 관계: **영감과 설계 참고.** wow-ai는 WoW Forever 안에서 로컬 코딩 에이전트와 대화하는 애드온과 브리지다. 와스크는 wow-ai가 공개한 문서(`docs/ARCHITECTURE.md` 등)와 코드를 읽고 통신 방식을 분석했다(`docs/07-lua-external-ipc-research.md` 2절). 이어받은 것은 다음 설계 아이디어다.
+  - 실행 전에 만들어 둔 LoadOnDemand 슬롯 애드온 풀에 외부 프로세스가 응답을 쓰고, 애드온이 `LoadAddOn`으로 읽는 외부→게임 경로
+  - 큐 대신 최신 상태 스냅숏을 보내 순서 문제를 줄이는 방식
+  - 전투 중 리로드를 피하는 관례
+- 와스크는 게임→외부 경로를 화면 픽셀 캡처 대신 `C_Log` 로그 tail과 패딩(pump)으로 바꿨고, 신호 파일(`.wav`) 대신 pump로 지연을 줄였다(`docs/08-beyond-wow-ai-architecture.md` 9절).
+- 코드 복사 여부: `tools/`, `dev/`, `wiki/`에서 wow-ai 식별자(`WoWAI`, `WoWAI_S`, `Fletcher`, 프레임 매직 `0xC7`)를 검색해 일치가 없음을 확인했다. `POLL_SCHEDULE`은 우리 백엔드의 `BASE_POLL_SCHEDULE`, `RPC_POLL_SCHEDULE` 이름에 부분 일치하지만 값과 용도가 다른 자체 구현이다(폴링 스케줄이라는 개념은 위 설계 참고에 속한다). 슬롯 애드온, 로그 프로토콜, 직렬화는 이 저장소에서 새로 작성했다. 확인 깊이는 이 식별자 검색과 문서 대조까지다.
+- 코드를 복사하지 않았으므로 MIT 고지 의무는 생기지 않는다. 그래도 설계의 출처를 밝히려고 원 저작권 표시와 허락 문구를 아래에 그대로 싣는다.
+
+<details>
+<summary>wow-ai MIT License 전문</summary>
+
+```
+MIT License
+
+Copyright (c) 2026 chelinho139
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+</details>
+
+## wow-forever-codex
+
+- 저장소: https://github.com/0xinuarashi/wow-forever-codex (조사 기준 v0.4.7, 커밋 `85953db`)
+- 라이선스: GitHub API 기준 라이선스 파일이 없다. 따라서 코드와 자료를 복사하지 않는다.
+- 관계: README와 `docs/architecture.md`를 읽고 글꼴 메트릭 채널과 화면 셀 인코딩을 비교했다(`docs/07` 2.6절). 와스크는 글꼴 채널을 직접 측정했고 이 빌드에서 쓸 수 없다고 판정했다(`docs/08` 9절). 이 저장소에 그 프로젝트의 코드나 자료는 없다.
+
+## QuestieDB와 Questie
+
+- 쓰는 것: `tools/wowf_db/build.py`가 QuestieDB의 Forever 데이터와 한국어 이름을 내려받아 로컬 DB(`data/db/local.sqlite`)와 LoD 데이터 애드온(`dev/WowfAskData/Data_*.lua`)을 만든다. 퀘스트, NPC, 아이템, 오브젝트, 한국어 이름, 좌표를 쓴다.
+- 고정: QuestieDB `08d2eaa6f4bc3db7cd5577dc3ecef91d5a4ecc29`(취득 2026-12-02), 라이선스 참고용 Questie `LICENSE.md`는 `70646dc5e41be1fb594b686c2abd49333b77cb3a`. 잠금 파일은 `tools/wowf_db/SOURCES.lock.json`.
+- 변경 고지: 원본 Lua는 실행하지 않고 파싱했다. 필드를 골라 한 줄 표로 압축했고, 한국어 이름을 병합했고, 지역 ID를 uiMapId로 바꿔 대표 좌표를 골랐다. 원본의 보정은 적용하지 않았다. 날짜와 상세 내역은 `dev/WowfAskData/Licenses/CHANGES.txt`. 배포할 때는 생성기 소스를 함께 제공한다.
+- **생성 데이터는 저장소에 넣지 않는다**(`.gitignore`). 저장소에는 생성기 소스, 라이선스 사본(`dev/WowfAskData/Licenses/`), 변경 고지(`CHANGES.txt`), 출처 고지(`THIRD_PARTY.txt`)만 있다. 단위 테스트에는 원본 형식을 흉내 낸 몇 줄짜리 표본만 있다.
+- 예외적으로 근거 검증 평가 세트 `tools/wowf_ask/eval_grounding/questions.json`(74문항)에는 로컬 DB에서 조회한 일부 이름, ID, 좌표가 정답 조건으로 고정되어 있다(`make_truth.py`로 생성). 소량의 사실 값이며 표 전체를 옮긴 것은 아니다.
+- 라이선스 단서: QuestieDB `LICENSE.md`는 데이터와 스키마가 Questie에서 왔고, 과거 기여자 100여 명의 동의를 다 받지 못했으므로 "when in doubt consider QuestieDB content not covered above as 'all rights reserved'"라고 적는다. Questie 팀은 GPLv3 조건의 포크와 복사를 용인하지만 모든 기여자를 대신해 약속할 수 없다고 밝힌다. 그래서 와스크는 이 데이터를 GPL-3.0으로 확정된 데이터로 취급하지 않는다. Questie 이름과 로고는 쓰지 않는다.
+- 자세한 내용: `docs/14-local-db.md`, `dev/WowfAskData/Licenses/THIRD_PARTY.txt`
+
+## wago.tools DB2 (Blizzard 게임 데이터)
+
+- 쓰는 것: wago.tools의 DB2 공개 CSV 내보내기(제품 `wowf`, 빌드 `1.60.1.71139`, 취득 2026-12-03)에서 주문, 직업 기술 랭크, 특성, 제작법, 마법부여, 업적, 평판, 종족, 직업, 던전, 지역 이름, 아이템 품질과 아이콘을 받아 로컬 DB를 만든다. 파일 45개의 SHA-256은 `SOURCES.lock.json`의 `wago` 항목에 있다. CSV 경로만 테이블·로케일당 1회 순차로 받았고, 웹 UI나 코드는 쓰지 않았다. 클라이언트에 등록된 항목이 서버에서 개방되었다는 뜻은 아니다.
+- 권리: Blizzard Entertainment 게임 데이터다. 오픈소스 라이선스를 주장하지 않으며 권리는 각 권리자에게 있다. 생성 데이터는 저장소에 넣지 않는다. 고지 전문은 `dev/WowfAskData/Licenses/Blizzard-WagoDB2.txt`에 있다.
+- 대시보드 아이콘은 실행 중 필요할 때 wago.tools에서 받아 로컬 캐시(`data/ask/icons/`)에만 두며 배포하지 않는다.
+
+## Blizzard UI 문서와 API
+
+- `tools/wowf_ask/api_catalog.py`는 실행할 때 `gh api`로 Gethe/wow-ui-source `forever` 브랜치의 `Blizzard_APIDocumentationGenerated` 문서를 내려받아 로컬에서 허용 API 목록을 만든다. 받은 파일은 저장소에 넣지 않는다.
+- `tools/wowf_ask/testdata/api_sample*.lua`는 그 문서의 모양을 손으로 흉내 낸 테스트 표본이다(파일 첫 줄에 명시).
+- `dev/WowfAsk/RpcDeny.lua`는 그 목록에서 `tools/wowf_ask/gen_rpc_deny.py`가 뽑은 거부 API 이름 상수다. 함수 이름만 담고 문서 본문은 담지 않는다.
+- 문서의 API 설명은 공개 문서(Warcraft Wiki, UI 소스 미러)를 읽고 요약한 것이다.
+- World of Warcraft와 관련 이름은 Blizzard Entertainment, Inc.의 상표 또는 등록 상표다.
+
+## azeroth.wiki (구 wowdb.wiki)
+
+- 백엔드는 질문마다 필요한 엔티티 몇 건만 azeroth.wiki MCP로 조회한다(`tools/wowf_ask/wowdb.py`). 외부로는 게임 엔티티 이름만 보낸다.
+- 약관 검토 결과 대량 수집과 재배포는 하지 않는다(`docs/results/data-source-wowdb.md`). 저장소에 그 사이트의 데이터 사본은 없다.
+
+## LLM 위키(`wiki/`)의 출처
+
+- 커뮤니티 공략 글(인벤, 티스토리)과 Warcraft Wiki에서 사실(퀘스트 이름, 순서, 위치, 좌표, 조건, 보상)만 골라 자기 표현으로 요약했다. 원문 문장은 옮기지 않는 것이 규칙이다(`wiki/README.md`).
+- 페이지마다 frontmatter에 출처 URL, 제목, 작성자, 작성일, 접근일과 신뢰 등급을 적는다.
+- 원 작성자가 삭제나 수정을 요청하면 따른다.
+
+## 갓존슨(GodJohnson) 통합 애드온
+
+- 이 PC에 설치된 갓존슨 애드온(CurseForge 배포)을 `docs/03-godjohnson-suite.md`에서 **출처 문서로만 참고**했다. 폴더 구조, TOC 메타데이터, 로드 방식, 라이선스 표기를 관찰해 요약했다.
+- 그 애드온의 코드, 데이터, 미디어, UI 캡처는 저장소에 복사하지 않았다.
+
+## 조사만 한 원천
+
+- pfQuest, WhatsTraining, wowsims 등은 로컬 DB 확장 후보로 이용 조건만 조사했다(`docs/results/data-source-matrix.md`). `tools/`, `dev/`, `wiki/`에 이 이름들이 나오지 않음을 검색으로 확인했다.
+- wow-agent(https://github.com/Oighty/wow-agent)는 통신 방식 비교를 위해 문서만 읽었다.
+
+## 한계
+
+- "코드 복사 없음"은 식별자 검색과 문서 대조로 확인한 것이며, 전체 코드를 기계적으로 비교한 결과는 아니다.
+- `wiki/guides/*.md`가 원문 문장을 옮기지 않았는지는 작성 규칙과 출처 표기로 관리하며, 원문 전체와의 자동 대조는 하지 않았다.
+- 제3자 라이선스 해석은 법률 자문이 아니다. 권리자가 문제를 제기하면 해당 내용을 내리고 고친다(`SECURITY.md`의 비공개 신고 경로 또는 이슈).
