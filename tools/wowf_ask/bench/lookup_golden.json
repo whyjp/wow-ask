@@ -2171,6 +2171,222 @@
      600
     ]
    ]
+  },
+  {
+   "id": "notfound-place",
+   "trap": "지명이 없을 때 0건은 정상, 다음 도구 안내",
+   "tool": "local_place",
+   "args": {
+    "name": "없는지명zzz"
+   },
+   "error": true,
+   "error_contains": "0건은 정상"
+  },
+  {
+   "id": "notfound-zone-quests",
+   "trap": "지역 퀘스트 지명 없음: local_place 로 안내",
+   "tool": "local_zone_quests",
+   "args": {
+    "zone": "없는지명zzz"
+   },
+   "error": true,
+   "error_contains": "local_place"
+  },
+  {
+   "id": "notfound-item",
+   "trap": "아이템 이름 없음: local_search 로 안내",
+   "tool": "local_item",
+   "args": {
+    "name": "zzzq없는"
+   },
+   "error": true,
+   "error_contains": "local_search"
+  },
+  {
+   "id": "notfound-ability",
+   "trap": "기술 이름 없음: 전문기술은 local_recipe",
+   "tool": "local_ability",
+   "args": {
+    "name": "없는기술zzz"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 20
+   },
+   "error": true,
+   "error_contains": "local_recipe"
+  },
+  {
+   "id": "alias-hyjal",
+   "trap": "속칭 하이잘은 하이잘의 수호자(스컹크가 먼저 나오면 안 됨)",
+   "tool": "local_faction",
+   "args": {
+    "name": "하이잘"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 20
+   },
+   "expect": [
+    [
+     "eq",
+     "name_ko",
+     "하이잘의 수호자"
+    ]
+   ]
+  },
+  {
+   "id": "alias-hyjal-exact",
+   "trap": "정확 일치 우선: 하이잘 스컹크는 별칭에 가려지지 않는다",
+   "tool": "local_faction",
+   "args": {
+    "name": "하이잘 스컹크"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 20
+   },
+   "expect": [
+    [
+     "eq",
+     "name_ko",
+     "하이잘 스컹크"
+    ]
+   ]
+  },
+  {
+   "id": "alias-engineering",
+   "trap": "약칭 기공은 기계공학 제작법",
+   "tool": "local_recipe",
+   "args": {
+    "profession": "기공"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 20
+   },
+   "expect": [
+    [
+     "ge",
+     "recipes",
+     50
+    ]
+   ]
+  },
+  {
+   "id": "alias-riding",
+   "trap": "승마는 초급 타기(전승마 오매칭 금지)",
+   "tool": "local_ability",
+   "args": {
+    "name": "승마"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 40
+   },
+   "expect": [
+    [
+     "eq",
+     "ranks[0].name_ko",
+     "초급 타기"
+    ],
+    [
+     "absent",
+     "ranks[].name_ko",
+     "전승마"
+    ]
+   ]
+  },
+  {
+   "id": "fuzzy-particle",
+   "trap": "조사 '의'가 빠진 이름: 마술사 허리띠 -> 마술사의 허리띠 동명 후보",
+   "tool": "local_search",
+   "args": {
+    "query": "마술사 허리띠",
+    "kind": "item"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 40
+   },
+   "expect": [
+    [
+     "eq",
+     "count",
+     3
+    ],
+    [
+     "hasall",
+     "results[].name_ko",
+     [
+      "마술사의 허리띠"
+     ]
+    ],
+    [
+     "eq",
+     "results[0].match",
+     "token"
+    ]
+   ]
+  },
+  {
+   "id": "fuzzy-exact-first",
+   "trap": "정확 일치가 있으면 낱말 매칭으로 넘어가지 않는다",
+   "tool": "local_search",
+   "args": {
+    "query": "마술사의 허리띠",
+    "kind": "item"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 40
+   },
+   "expect": [
+    [
+     "eq",
+     "results[0].match",
+     "exact"
+    ],
+    [
+     "absent",
+     "results[].match",
+     "token"
+    ]
+   ]
+  },
+  {
+   "id": "fuzzy-item",
+   "trap": "local_item 도 조사 빠진 이름을 푼다",
+   "tool": "local_item",
+   "args": {
+    "name": "마술사 허리띠"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 40
+   },
+   "expect": [
+    [
+     "exists",
+     "id"
+    ]
+   ]
   }
  ]
 }
