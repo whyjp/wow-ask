@@ -19,7 +19,8 @@ KINDS = {"quest", "npc", "item", "zone", "dungeon", "spell", "faction", "spec", 
 REF_TYPES = {"quest", "npc", "item", "zone", "dungeon", "spell", "faction", "talent_tab", "chain"}
 EDITIONS = {"classic", "forever", "unknown"}
 FIELDS = {"alias", "canonical", "kind", "ref", "candidates", "status", "edition", "wiki", "note"}
-SLANG_PAGES = ("korean-slang", "korean-slang-specs", "korean-slang-places", "korean-slang-systems")
+SLANG_PAGES = ("korean-slang", "korean-slang-specs", "korean-slang-places", "korean-slang-systems",
+               "korean-slang-party")
 
 
 def _norm(s: str) -> str:
@@ -74,7 +75,9 @@ class TestAliasFile(unittest.TestCase):
             if e["canonical"] is None:
                 self.assertTrue(e["status"] in ("unverified", "conflict") or e["candidates"], e["alias"])
             if e["status"] == "conflict":
-                self.assertTrue(e["candidates"], f"{e['alias']}: conflict 는 후보를 모두 적는다")
+                # 후보 개체를 모두 적거나(나락), DB 개체가 없으면 양쪽 값을 note 에 적는다(천골마)
+                self.assertTrue(e["candidates"] or ("A:" in (e["note"] or "") and "B:" in (e["note"] or "")),
+                                f"{e['alias']}: conflict 는 양쪽 값을 모두 적는다")
 
     def test_wiki_pages_exist_and_mention_alias(self):
         pages = {p.slug: p for p in W.load_pages(REPO_WIKI)}
@@ -96,6 +99,7 @@ class TestAliasFile(unittest.TestCase):
         self.assertEqual(sorted(c["id"] for c in by["나락"]["candidates"]), [9, 29])
         self.assertEqual(by["딜야드"]["ref"]["id"], 281)
         self.assertEqual(by["확고"]["canonical"], "확고한 동맹")
+        self.assertIsNone(by["천골마"]["ref"])     # 충돌 상태: 특정 아이템으로 단정하지 않는다
         for a in ("천골마", "주특입"):
             if by[a]["status"] == "unverified":
                 self.assertIsNone(by[a]["ref"], a)
