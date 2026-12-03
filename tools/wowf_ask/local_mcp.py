@@ -214,9 +214,9 @@ TOOLS += [
                     "지속시간, 사거리, 비용), 효과, 배우는 직업·레벨. 직업 기술의 랭크 목록과 습득 레벨은 local_ability." + _WAGO_NOTE,
      "inputSchema": {"type": "object", "properties": dict(_W_ID_NAME), "additionalProperties": False}},
     {"name": "local_ability",
-     "description": "직업 기술의 랭크 표(name: 랭크별 주문 ID, 습득 레벨, 수치 stats(재사용 대기시간, 지속시간, 시전 시간, "
-                    "사거리, 비용)와 풀린 설명 desc) 또는 직업의 레벨대별 기술 목록(class + level_min/level_max). "
-                    "교관 훈련 비용(train_cost 코퍼, train_cost_text, train_level, 합계 train_cost_total)과 퀘스트로 배우는 "
+     "description": "직업 기술의 랭크 표(name: 랭크별 주문 ID, 습득 레벨, 수치 stats, 풀린 설명 desc, 플레이어 레벨을 알면 "
+                    "지금 쓸 최고 랭크와 다음 랭크 습득 레벨 rank_hint) 또는 직업의 레벨대별 기술 목록(class + level_min/level_max). "
+                    "교관 훈련 비용(train_cost 코퍼, train_level, 합계 train_cost_total)과 퀘스트로 배우는 "
                     "경우(learned_by_quest)도 준다(What's Training, MIT). 직업/종족 필터가 있으면 다른 직업·종족 기술은 뺀다." + _WAGO_NOTE,
      "inputSchema": {"type": "object", "properties": {
          "name": _ID_OR_NAME["name"],

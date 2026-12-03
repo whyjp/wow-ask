@@ -27,9 +27,28 @@ CLASSIFY = [
     ("스트라드를 찾아서 선행이 뭐야", ["quest"]),
     ("가죽세공 올리는 법", ["profession"]),
     ("스톰윈드에서 흑마 직업퀘 받을 수 있어?", ["quest"]),
-    ("붉은머리부족의 지팡이 어디서 떨어져?", ["location"]),
-    ("초보 사제인데 상황별로 어떤 힐 쓰면 돼?", []),            # 현재 미분류(키워드 '힐' 점수 1)
+    ("붉은머리부족의 지팡이 어디서 떨어져?", ["location", "gear"]),
+    ("초보 사제인데 상황별로 어떤 힐 쓰면 돼?", ["growth"]),     # 어떤 힐/기술/주문 → 성장
+    ("죽음의 폐광 몇 레벨부터 가?", ["location"]),              # 던전 입장 레벨
+    ("11월 말 핫픽스 조드 상향 있었어?", []),                    # 패치·계정·커뮤니티는 게임 범주가 아니다
     ("주특이 뭐야", []),                                        # 은어
+    ("검은바위 나락 퀘가 하나도 안 떠. 뭐부터 해야 돼?", ["quest"]),   # '뭐부터'만으로 성장이 붙지 않는다
+    ("만렙 평판 뭐부터 올림? 알방 잔달라 나무구렁 다 해야 돼?", ["reputation"]),
+]
+
+# (질문, 기대 도구 의도 목록)
+INTENTS = [
+    ("순간 치유 랭크 몇이야", ["rank"]),
+    ("27레벨 법사인데 냉기 특성 뭐 찍을까?", ["talent"]),
+    ("초보 사제인데 상황별로 어떤 힐 쓰면 돼?", ["ability_list"]),
+    ("스트라드를 찾아서 선행이 뭐야", ["quest_gate"]),
+    ("죽음의 폐광 몇 레벨부터 가?", ["dungeon"]),
+    ("화염구 쿨다운 몇 초야", ["spell_stats"]),
+    ("가죽세공 올리는 법", ["recipe"]),
+    ("클래식이랑 포에버 법사 뭐 달라짐?", ["compare"]),
+    ("주특입이 무슨 말이야?", ["slang"]),
+    ("치유 물약 어디서 팔아?", ["place", "vendor_drop"]),
+    ("안녕하세요", []),
 ]
 
 
@@ -45,7 +64,20 @@ class TestClassify(unittest.TestCase):
         self.assertLessEqual(ratio, UNCLASSIFIED_MAX, f"미분류 {n}/{len(qs)} = {ratio:.1%} (기준 {UNCLASSIFIED_MAX:.0%})")
 
 
-UNCLASSIFIED_MAX = 0.40        # 현재 61/156 = 39.1%. 분류기 개선 때 낮춘다(목표 20% 이하)
+UNCLASSIFIED_MAX = 0.20        # 개선 전 61/156 = 39.1%, 지금 30/156. 남은 대부분은 계정·패치·커뮤니티 같은 게임 밖 질문
+
+
+class TestIntents(unittest.TestCase):
+    def test_table(self):
+        for q, want in INTENTS:
+            self.assertEqual(C.tool_intents(q), want, q)
+
+    def test_gameplay_questions_mostly_get_a_category(self):
+        """게임 플레이 질문(계정·패치·버그·커뮤니티·애드온 등 other 가 아닌 것)은 90% 이상 범주가 붙는다."""
+        qs = json.loads(CAP.read_text(encoding="utf-8"))["questions"]
+        play = [i for i in qs if not i["category"].startswith("other")]
+        miss = [i["id"] for i in play if not C.plan_for(i["question"]).categories]
+        self.assertLessEqual(len(miss) / len(play), 0.10, f"범주 없는 게임 플레이 질문: {miss}")
 
 
 class TestAllowedTools(unittest.TestCase):
