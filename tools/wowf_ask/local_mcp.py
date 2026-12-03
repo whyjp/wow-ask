@@ -2956,6 +2956,9 @@ class LocalServer:
                 return _ok(mid, _result(str(e), True))
             except sqlite3.Error:
                 return _ok(mid, _result("로컬 DB 를 읽지 못했습니다. wowdb 를 쓰세요.", True))
+            except Exception as e:                 # 잘못된 인자 등 예상 못 한 예외: 서버는 살리고 도구 오류로 돌려준다
+                print(f"[wowlocal] {name} 예외 {type(e).__name__}: {e}", file=sys.stderr)
+                return _ok(mid, _result(f"도구 내부 오류({type(e).__name__}). 인자 형식을 확인하세요.", True))
         return _err(mid, -32601, "Method not found")
 
 

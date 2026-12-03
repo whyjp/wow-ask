@@ -195,6 +195,23 @@ class Tools(unittest.TestCase):
         err, d = self.call("local_route", {"from": {"npc": 1}, "to": {"npc": 2}, "mount": None})
         self.assertFalse(err)
 
+    def test_unexpected_exception_keeps_server_alive(self):
+        import contextlib
+        import io
+        from unittest import mock
+        srv = LM.LocalServer(self.db)
+        msgs = [{"jsonrpc": "2.0", "id": i, "method": "tools/call",
+                 "params": {"name": "local_distance", "arguments": {"from": {"npc": 1}, "to": {"npc": 2}}}} for i in (1, 2)]
+        inp = io.BytesIO(b"".join(json.dumps(m).encode() + b"\n" for m in msgs))
+        out = io.BytesIO()
+        with mock.patch.object(LM.LocalServer, "local_distance", side_effect=KeyError("zzz")), \
+                contextlib.redirect_stderr(io.StringIO()):
+            LM.serve(srv, inp, out)
+        resp = [json.loads(l) for l in out.getvalue().splitlines()]
+        self.assertEqual([r["id"] for r in resp], [1, 2])                            # 첫 예외 뒤에도 다음 요청에 답한다
+        self.assertTrue(all(r["result"]["isError"] for r in resp))
+        self.assertIn("KeyError", resp[0]["result"]["content"][0]["text"])
+
     def test_tools_appended_at_end(self):
         # 도구 목록은 프롬프트 접두에 들어간다: 새 도구는 끝에 붙여 기존 도구 위치(캐시 접두)를 바꾸지 않는다
         names = [t["name"] for t in LM.TOOLS]
