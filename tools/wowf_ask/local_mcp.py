@@ -431,6 +431,39 @@ def _like(s: str) -> str:
     return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
+# 속칭·약칭 → 표준 이름. 질문 전체가 키와 정확히 같을 때만 바꾼다(정확 일치 우선 규칙은 그대로, 부분 일치 순위만 우회).
+NAME_ALIASES: dict[str, dict[str, str]] = {
+    "factions": {"하이잘": "하이잘의 수호자", "하이잘 수호자": "하이잘의 수호자"},
+    "profession": {"기공": "기계공학", "마부": "마법부여", "공학": "기계공학"},
+    "ability": {"승마": "초급 타기", "탈것 타기": "초급 타기"},
+}
+
+
+# 표별 0건 다음 안내. 그 표의 도구 자신을 다시 쓰라고 하지 않고, 다른 표의 안내를 섞지 않는다.
+NOT_FOUND_NEXT: dict = {
+    None: "표기·띄어쓰기를 바꿔 한 번 더 찾으세요.",
+    "recipes": "제작품 이름이나 도안 아이템 이름으로 local_search 에서 찾아 보세요(도안 책은 local_item 의 sold_by).",
+    "spells": "표기를 바꿔 local_search(kind 없이)나 local_find_text 로 한 번 더 찾으세요.",
+    "enchants": "표기를 바꿔 local_find_text 로 한 번 더 찾으세요.",
+    "achievements": "표기를 바꿔 local_find_text 로 한 번 더 찾으세요.",
+    "factions": "진영 이름 일부(예: 하이잘, 스톰파이크)로 한 번 더 찾으세요.",
+    "races": "종족 이름이나 token(Human 등)으로 한 번 더 찾으세요.",
+    "dungeons": "던전 이름 일부로 한 번 더 찾거나 local_place 로 지명인지 확인하세요.",
+}
+
+
+def _alias(kind: str, q: str) -> str:
+    return NAME_ALIASES.get(kind, {}).get(q.strip(), q)
+
+
+def _token_like(q: str) -> str | None:
+    """공백으로 나뉜 낱말 사이에 조사가 빠진 이름('마술사 허리띠' → '마술사의 허리띠')을 잡는 LIKE 패턴. 낱말이 둘 이상이고 모두 2자 이상일 때만."""
+    toks = [t for t in q.split() if t]
+    if len(toks) < 2 or any(len(t) < 2 for t in toks):      # 한 글자 낱말('허 리')은 아무 이름에나 걸린다
+        return None
+    return "%" + "%".join(_like(t) for t in toks) + "%"
+
+
 def _longest_list(obj, path=()):
     best = (0, None)
     if isinstance(obj, dict):
@@ -696,7 +729,7 @@ class LocalServer:
                 raise ToolError(f"그 이름의 {kind} 는 다른 종족 전용만 있습니다({self._race} 기준 {self._race_filtered}건 제외).")
             if self._filtered:
                 raise ToolError(f"그 이름의 {kind} 는 반대 진영 전용만 있습니다({self._me} 기준 {self._filtered}건 제외).")
-            raise ToolError(f"로컬 DB 에 그 이름의 {kind} 가 없습니다. wowdb 로 찾아보세요.")
+            raise ToolError(f"로컬 DB 에 그 이름의 {kind} 가 없습니다(0건은 정상 결과). 표기·띄어쓰기를 바꿔 local_search 로 한 번 더 찾으세요.")
         return hits[0]["id"], hits[1:]
 
     def _search(self, query: str, kind: str | None, limit: int) -> list[dict]:
@@ -731,10 +764,17 @@ class LocalServer:
             args.append(kind)
         sql += " ORDER BY rk, in_data DESC, length(coalesce(name_ko, name_en)), id LIMIT ?"
         args.append(limit)
+        rows = self.db.q(sql, args)
+        tl = _token_like(query)
+        if not rows and tl:          # 정확·접두·부분이 모두 0건일 때만 낱말 사이 조사 허용 매칭(순위는 항상 마지막)
+            rows = [dict(r, rk=3) for r in self.db.q(
+                "SELECT kind, id, name_ko, name_en, in_data FROM names_ko WHERE (name_ko LIKE ? ESCAPE '\\' OR name_en LIKE ? ESCAPE '\\')"
+                + (" AND kind = ?" if kind else "") + " ORDER BY in_data DESC, length(coalesce(name_ko, name_en)), id LIMIT ?",
+                [tl, tl] + ([kind] if kind else []) + [limit])]
         out = []
-        for r in self.db.q(sql, args):
+        for r in rows:
             d = {"kind": r["kind"], "id": r["id"], "name_ko": r["name_ko"], "name_en": r["name_en"],
-                 "match": ("exact", "prefix", "contains")[r["rk"]]}
+                 "match": ("exact", "prefix", "contains", "token")[r["rk"]]}
             if not r["in_data"]:
                 d["in_data"] = False     # 한국어 표에만 있고 엔티티 데이터에는 없는 ID
             else:
@@ -963,7 +1003,7 @@ class LocalServer:
         if r.get("stats_source"):
             body["stats_note"] = WOWSIMS_NOTE
         if r.get("quality") is None:
-            body["note"] = "품질은 로컬 DB(wago ItemSparse, wowsims)에 없다. 필요하면 wowdb."
+            body["note"] = "품질은 로컬 DB(wago ItemSparse, wowsims)에 없다. 품질을 단정하지 말고 모른다고 밝힌다."
         if self._has("value_overrides"):         # 빌드가 원본과 다른 값으로 덮어쓴 필드(override_policy.json)
             ov = {}
             for o in self.db.q("SELECT field, source_value, source, winner_source, note FROM value_overrides "
@@ -1016,7 +1056,7 @@ class LocalServer:
             return r, []
         if not isinstance(name, str) or not name.strip() or len(name) > MAX_QUERY:
             raise ToolError(f"id 또는 name(1~{MAX_QUERY}자)을 주세요.")
-        q = name.strip()
+        q = _alias(table, name.strip())
         pat, pre = "%" + _like(q) + "%", _like(q) + "%"
         sql = (f"SELECT *, CASE WHEN {ko} = ? OR {en} = ? COLLATE NOCASE THEN 0 WHEN {ko} LIKE ? ESCAPE '\\' "
                f"OR {en} LIKE ? ESCAPE '\\' THEN 1 ELSE 2 END AS _rk FROM {table} "
@@ -1025,9 +1065,16 @@ class LocalServer:
         rows = [_row(r) for r in self.db.q(sql, (q, q, pre, pre, pat, pat))]
         if keep:
             rows = [r for r in rows if keep(r)]
+        tl = _token_like(q)
+        if not rows and tl:          # 낱말 사이 조사가 빠진 이름: 아무것도 못 찾았을 때만
+            rows = [_row(r) for r in self.db.q(
+                f"SELECT *, 3 AS _rk FROM {table} WHERE ({ko} LIKE ? ESCAPE '\\' OR {en} LIKE ? ESCAPE '\\') {where} "
+                f"ORDER BY {(order + ',') if order else ''} {key} LIMIT 300", (tl, tl))]
+            if keep:
+                rows = [r for r in rows if keep(r)]
         if not rows:
             raise ToolError(f"로컬 DB({table})에 그 이름이 없거나 필터로 모두 빠졌습니다(진영 제외 {self._filtered}). "
-                            "wowdb 로 찾아보세요.")
+                            "0건은 정상 결과입니다. " + NOT_FOUND_NEXT.get(table, NOT_FOUND_NEXT[None]))
         for r in rows:
             r.pop("_rk", None)
         cands = [{k: r.get(k) for k in (key, ko, en) if r.get(k) is not None} for r in rows[1:11]]
@@ -1293,6 +1340,7 @@ class LocalServer:
             q = name.strip()
             if len(q) > MAX_QUERY:
                 raise ToolError(f"name 은 {MAX_QUERY}자 이하입니다.")
+            q = _alias("ability", q)
             rows = [_row(x) for x in self.db.q(
                 "SELECT * FROM abilities WHERE name_ko = ? OR name_en = ? COLLATE NOCASE ORDER BY learn_level, spell_id",
                 (q, q))]
@@ -1303,7 +1351,7 @@ class LocalServer:
             rows = self._abilities_where_ok(rows)
             if not rows:
                 raise ToolError(f"그 이름의 기술이 없거나 필터로 모두 빠졌습니다(직업 제외 {self._class_filtered}, "
-                                f"종족 제외 {self._race_filtered}).")
+                                f"종족 제외 {self._race_filtered}). 0건은 정상 결과입니다. 전문기술(연금술 등) 제작은 local_recipe, 그 밖은 local_search 로 한 번 더 찾으세요.")
             ranks = [{k: a.get(k) for k in ("spell_id", "name_ko", "rank_ko", "learn_level", "skill_line_ko",
                                             "class_mask", "race_mask", "is_talent")
                       if a.get(k) is not None and (k != "is_talent" or a[k])} for a in rows]
@@ -1647,19 +1695,72 @@ class LocalServer:
                 "(tools/wowf_db/build.py build --wago).")
         return self._wout("talent", {"class": self._class, "trees": out, "note": note})
 
+    # ---- 전문기술 습득(What's Training Camelot, profession_spells). 표가 없으면 아무것도 붙이지 않는다
+    PROF_NOTE = ("What's Training(MIT) 포에버 전문기술 데이터. cost 는 교관 기본 가격(평판 할인 전)이고 1차 원천과 대조하지 못했다 [미검증]. "
+                 "required_skill 은 배우는 데 필요한 숙련도.")
+    RANK_KO = {"Journeyman": "수습", "Expert": "전문가", "Artisan": "장인"}
+
+    def _prof_side_ok(self, e) -> bool:
+        return not (isinstance(e, dict) and is_opposite(e.get("faction"), self._me))
+
+    def _prof_learn(self, spell_id: int) -> dict | None:
+        if not self._has("profession_spells"):
+            return None
+        r = self.db.q("SELECT * FROM profession_spells WHERE spell_id=? LIMIT 1", (spell_id,))
+        if not r:
+            return None
+        r = r[0]
+        d = {"sources": json.loads(r["sources"]) if r["sources"] else None, "required_skill": r["required_skill"],
+             "level": r["level"] or None, "cost_copper": r["cost"], "cost_text": _money_ko(r["cost"]) if r["cost"] else None,
+             "rank": r["rank_name"], "rank_ko": self.RANK_KO.get(r["rank_name"])}
+        if r["teach_item"]:
+            d["teach_item"] = self._item_brief(r["teach_item"])
+        for k in ("vendors", "quests"):
+            xs = [x for x in (json.loads(r[k]) if r[k] else []) if self._prof_side_ok(x)]
+            if xs:
+                d[k] = [{kk: x[kk] for kk in ("npc", "id", "area", "level", "faction") if kk in x} for x in xs[:6]]
+                if k == "vendors":
+                    for v in d[k]:
+                        v.update({kk: vv for kk, vv in self._ref("npc", v["npc"]).items() if kk in ("name_ko", "name_en")})
+        d["source"] = r["source"]
+        return {k: v for k, v in d.items() if v is not None}
+
+    def _prof_ranks(self, skill_line: int) -> list:
+        if not self._has("profession_spells"):
+            return []
+        out = []
+        for r in self.db.q("SELECT spell_id, rank_name, required_skill, level, cost, sources, teach_item, quests FROM profession_spells "
+                           "WHERE skill_line=? AND rank_name IS NOT NULL ORDER BY required_skill", (skill_line,)):
+            d = {"rank": r["rank_name"], "rank_ko": self.RANK_KO.get(r["rank_name"]), "spell_id": r["spell_id"],
+                 "required_skill": r["required_skill"], "level": r["level"] or None,
+                 "cost_text": _money_ko(r["cost"]) if r["cost"] else None, "cost_copper": r["cost"],
+                 "sources": json.loads(r["sources"]) if r["sources"] else None}
+            if r["teach_item"]:
+                d["teach_item"] = self._item_brief(r["teach_item"])
+            qs = [q for q in (json.loads(r["quests"]) if r["quests"] else []) if self._prof_side_ok(q)]
+            if qs:
+                d["quests"] = [self._ref("quest", q["id"]) for q in qs[:3] if isinstance(q.get("id"), int)]
+            out.append({k: v for k, v in d.items() if v is not None})
+        return out
+
     def local_recipe(self, args) -> str:
         self._need("recipes")
         prof = args.get("profession")
         if isinstance(prof, str) and prof.strip() and not args.get("name"):
-            p = "%" + _like(prof.strip()[:MAX_QUERY]) + "%"
+            p = "%" + _like(_alias("profession", prof.strip()[:MAX_QUERY])) + "%"
             rows = self.db.q("SELECT spell_id, name_ko, trivial_low, trivial_high, product_item_id, learn_skill_rank "
                              "FROM recipes WHERE (profession_ko LIKE ? ESCAPE '\\' OR profession_en LIKE ? ESCAPE '\\') "
                              "AND (product_item_id IS NOT NULL OR reagents != '[]') "
                              "ORDER BY trivial_low, name_ko LIMIT 400", (p, p))
             if not rows:
                 raise ToolError("그 전문기술의 제작법이 없습니다.")
-            return self._wout("recipe", {"profession": prof.strip(), "count": len(rows),
-                                         "recipes": [_row(r) for r in rows]})
+            body = {"profession": prof.strip(), "count": len(rows)}
+            sl = self.db.q("SELECT skill_line FROM recipes WHERE spell_id=?", (rows[0]["spell_id"],))
+            ranks = self._prof_ranks(sl[0][0]) if sl and sl[0][0] else []
+            if ranks:                                # 숙련 단계(수습·전문가·장인) 요구 숙련도·레벨·비용
+                body.update(training_ranks=ranks, training_note=self.PROF_NOTE)
+            body["recipes"] = [_row(r) for r in rows]
+            return self._wout("recipe", body)
         r, cands = self._wfind("recipes", {"name": args.get("name"), "id": args.get("id")}, key="spell_id")
         body = {k: v for k, v in r.items() if k not in ("reagents", "taught_by_items", "product_item_id")}
         body["reagents"] = [dict(self._item_brief(i), count=c) for i, c in (r.get("reagents") or [])]
@@ -1669,6 +1770,10 @@ class LocalServer:
             body["taught_by_items"] = [self._item_brief(i) for i in r["taught_by_items"][:10]]
         body["note"] = ("min_skill_line_rank 는 습득 요구 숙련도가 아니다. 도안으로 배우는 경우 learn_skill_rank"
                         "(도안 아이템의 RequiredSkillRank)를 본다.")
+        learn = self._prof_learn(r["spell_id"])
+        if learn:                                    # 어디서 배우나: 교관 비용·요구 숙련도, 도안 판매 NPC, 퀘스트
+            body["learn"] = learn
+            body["learn_note"] = self.PROF_NOTE
         return self._wout("recipe", body, cands)
 
     def local_enchant(self, args) -> str:
@@ -1962,7 +2067,7 @@ class LocalServer:
             r["status"], r["status_note"] = OM_STATUS, OM_NOTE
         else:
             r["level_note"] = ("전장은 원천에 레벨대가 없다." if r.get("instance_kind") == "battleground" else
-                               "레벨대는 로컬 DB 에 없다(OpenMap 표가 없거나 이 던전이 OpenMap 에 없음). wowdb 참고.")
+                               "레벨대는 로컬 DB 에 없다(OpenMap 표가 없거나 이 던전이 OpenMap 에 없음). local_place 의 level_range 를 보고, 없으면 모른다고 답한다.")
         if r.get("content_tuning_level") or r.get("entry_level"):
             r["client_levels_note"] = CLIENT_LEVELS_NOTE
         lx = self._leatrix_dungeons(r, ents, args.get("name") if isinstance(args.get("name"), str) else None)
@@ -2045,7 +2150,7 @@ class LocalServer:
                 "ORDER BY _rk, (SELECT COUNT(*) FROM npcs WHERE npcs.zone_id = areas.id) DESC, "
                 "(parent_id IS NOT NULL), id LIMIT 20", (q, q, pre, pre, pat, pat))]
             if not rows:
-                raise ToolError("로컬 DB(AreaTable)에 그 지명이 없습니다. wowdb 로 찾아보세요.")
+                raise ToolError("로컬 DB(AreaTable)에 그 지명이 없습니다(0건은 정상 결과). 표기를 바꿔 local_search 나 local_dungeon 으로 한 번 더 찾으세요.")
             a = rows[0]
             cands = []
             for r in rows[1:11]:
@@ -2179,7 +2284,7 @@ class LocalServer:
             "ORDER BY _rk, (parent_id IS NOT NULL), (SELECT COUNT(*) FROM quests WHERE quests.zone_id = areas.id) DESC, id LIMIT 10",
             (q, q, pre, pre, pat, pat))]
         if not rows:
-            raise ToolError("로컬 DB(AreaTable)에 그 지명이 없습니다. local_place 나 wowdb 로 찾아보세요.")
+            raise ToolError("로컬 DB(AreaTable)에 그 지명이 없습니다(0건은 정상 결과). local_place 로 지명 표기를 먼저 확인하세요.")
         cands = [{k: v for k, v in {"id": r["id"], "name_ko": r.get("name_ko"), "name_en": r.get("name_en")}.items() if v is not None}
                  for r in rows[1:6]]
         rows[0].pop("_rk", None)
@@ -2580,7 +2685,7 @@ class LocalServer:
         if total == 0 and (self._filtered or self._race_filtered or self._class_filtered):
             res["note"] = "이 지역의 퀘스트는 플레이어 진영/종족/직업 필터로 모두 제외됐다(faction_filtered 등 건수 참고)."
         elif total == 0:
-            res["note"] = "이 지역에 연결된 퀘스트가 로컬 DB 에 없다. 없다고 단정하지 말고 wowdb 나 웹으로 확인한다."
+            res["note"] = "이 지역에 연결된 퀘스트가 로컬 DB 에 없다. 없다고 단정하지 말고 local_place 로 지명을 확인하고 local_find_text 로 퀘스트 문장을 찾아 본다."
         return fit(res)
 
     # ---- 목록 조회(local_catalog): 탈것, 직업 퀘스트, 교관. docs/26 1절 공백 우선순위
@@ -2680,7 +2785,12 @@ class LocalServer:
             d = self._ref("npc", r["id"], with_loc=True)
             d["title"] = r["subname_ko"] or r["subname_en"]
             out.append(d)
-        return {"trainer_of": label, "count": len(out), "trainers": out[:self.CATALOG_MAX],
+        ranks = []
+        if isinstance(profession, str) and profession.strip() and self._has("skill_lines"):
+            sl = self.db.q("SELECT id FROM skill_lines WHERE name_en = ? COLLATE NOCASE LIMIT 1", (en,))
+            ranks = self._prof_ranks(sl[0][0]) if sl else []
+        extra = {"training_ranks": ranks, "training_note": self.PROF_NOTE} if ranks else {}
+        return {"trainer_of": label, "count": len(out), "trainers": out[:self.CATALOG_MAX], **extra,
                 **({"note": "그 이름의 교관이 없다. 영어 이름(예: Cooking)이나 전문기술 한국어 이름으로 다시 찾는다."} if not out else {})}
 
     # ---- 거리·경로(docs/29): 계산은 routing_geo, 여기서는 지점 해석·필터·출력만

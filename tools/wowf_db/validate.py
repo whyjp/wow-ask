@@ -289,7 +289,26 @@ def chk_trainer_level(ctx, rule):
     return {"compared": n, "source_rows": total}, rows
 
 
-CHECKS = {"inventory_type_itemsparse_vs_item": chk_inventory_type, "wowsims_fields": chk_wowsims_fields,
+def chk_profession_creates(ctx, rule):
+    """What's Training 전문기술 제조법의 만드는 아이템 대 클라이언트 SkillLineAbility·SpellEffect 로 만든 recipes.product_item_id."""
+    con = ctx.con
+    if not (con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='profession_spells'").fetchone()
+            and con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='recipes'").fetchone()):
+        return None, []
+    rows, n = [], 0
+    src = (con.execute("SELECT source FROM profession_spells LIMIT 1").fetchone() or ["whatstraining"])[0]
+    for sid, mine, theirs in con.execute("SELECT p.spell_id, r.product_item_id, p.creates_item FROM profession_spells p "
+                                         "JOIN recipes r ON r.spell_id=p.spell_id WHERE p.creates_item IS NOT NULL "
+                                         "AND r.product_item_id IS NOT NULL"):
+        n += 1
+        if mine != theirs:
+            rows.append(("recipes", sid, "product_item_id", mine, "wago:SpellEffect", theirs, src, None))
+    total = con.execute("SELECT COUNT(*) FROM profession_spells").fetchone()[0]
+    return {"compared": n, "source_rows": total}, rows
+
+
+CHECKS = {"profession_creates_vs_recipe_product": chk_profession_creates,
+          "inventory_type_itemsparse_vs_item": chk_inventory_type, "wowsims_fields": chk_wowsims_fields,
           "stat_types_wowsims_vs_itemsparse": chk_stat_types, "godjohnson_item_catalog": chk_gj_item_catalog,
           "godjohnson_cooking_trainers": chk_gj_cooking, "trainer_level_vs_spell_level": chk_trainer_level,
           "foreverdb_fields": chk_fdb_fields, "foreverdb_name_ko": chk_fdb_name_ko, "foreverdb_vendors": chk_fdb_vendors,

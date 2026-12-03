@@ -701,6 +701,13 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - 교차 검증(20절 규칙 `trainer_level_vs_spell_level`): 클라이언트 `SpellLevels.BaseLevel`이 0 이 아닌 1,272개 모두 교관 레벨과 같다(불일치 0). 129개는 클라이언트 레벨이 0 이라 비교하지 않는다. 비용은 비교할 1차 원천이 없다 `[미검증]`.
 - 도구: `local_ability`가 주문마다 `train_cost`, `train_cost_text`, `train_level`과 목록 합계 `train_cost_total(_text)`, 출처 `train_source`(평판 할인 미반영)를 준다. 이름 조회는 `learned_by_quest`(퀘스트로 배우는 경우)도 준다.
 - 하지 않은 것: 무기 숙련 교관 비용(`Classes/WeaponSkills.lua`), 흑마법사 소환수 교본, 사냥꾼 소환수 기술. 같은 저장소에 있으나 이번 범위에서 받지 않았다. 크기: DB +약 0.2 MB.
+- 전문기술(2026-12-04 추가, m1 진단 CQ-073/045): 같은 고정 커밋의 `Crafting/Recipes/Camelot/<전문기술>.lua` 12개 → `profession_spells(skill_line, spell_id, required_skill, rank_name, level, cost, sources, creates_item, creates_count, teach_item, bound, reputation, quests, vendors, …)`.
+  - `[관찰]` 2,195행. 숙련 단계는 36개(12개 전문기술마다 수습·전문가·장인)다. 초급(Apprentice) 단계는 원천에 없다. 비용이 있는 행은 499개다.
+  - 수습 5실버(레벨 10), 전문가 50실버(레벨 20), 장인 5골드(레벨 35)다. 요리·응급치료·낚시의 전문가는 책(판매)으로 배우고, 장인은 퀘스트로 배운다.
+  - 교차 검증 `profession_creates_vs_recipe_product`: 만드는 아이템이 `recipes.product_item_id`와 1,984건 모두 같다. 비용과 요구 숙련도는 대조할 1차 원천이 없다 `[미검증]`.
+  - 도구 응답(키만 추가): `local_catalog kind=trainer profession=…` → `training_ranks`. `local_recipe` 목록 → `training_ranks`, 단건 → `learn`(배우는 방법, 요구 숙련도, 비용, 도안 아이템, 판매 NPC·퀘스트. 반대 진영 표시가 붙은 것은 뺀다).
+  - wago.tools 의 `Trainer`/`TrainerSpell`/`NPCTrainer`는 빌드 1.60.1.71139 CSV 끝점이 HTTP 400을 돌려준다. 없는 표 이름과 같은 응답이라 클라이언트 DB2 가 아니다 `[관찰]`.
+  - 탈것 타기(초급 타기 33388) 훈련 비용은 What's Training, forever-db, wago 어디에도 없다. QuestieDB 포에버 생성 파일(`foreverBaseNpc.lua`)의 가정 주석에 NPC 265756(제프라스 섬 마구간지기·탈것 교관)이 33388을 `trainingcost=1052631`(105골드 26실버 31코퍼)로 가르친다는 Wowhead 유래 기록이 하나 있을 뿐이다. 쓰지 않았다 `[미검증]`.
 
 ## 22. forever-db 보강 표 `fdb_*`와 포에버 전용 행 (2026-12-03, `docs/27`)
 
@@ -759,4 +766,4 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - 평판 보상: `local_faction.reward_items`는 `items.min_faction_id` 역색인이다. 하이잘의 수호자(2765)는 2개(씨앗 깍지, 휘장)뿐이고 반지는 로컬에 없다 `[관찰]`.
 - 효과 검색: `local_find_text kind=item`은 수치를 채운 `effect_resolved_ko`로 찾는다. 한글 한 글자 낱말('힘')은 2자 이상 낱말과 함께 쓰면 받는다.
 - 새 도구 `local_list`(TOOLS 끝, 선택 도구 허용 목록 끝): `kind=dungeon`(레벨대와 겹치는 던전·레이드, 생략하면 플레이어 레벨), `kind=gear`(slot, armor, stat, 요구 레벨, 허용 직업. 획득처 기록이 없는 행은 뺀다. 판매·퀘스트로만 얻는 장비는 그 NPC·퀘스트가 모두 반대 진영이면 뺀다. 레벨을 모르면 요구 레벨 전체. 능력치, 무기 DPS, 아이템 레벨 순), `kind=elites`(존 단위 정예·희귀 NPC. 아군은 뺀다. NPC 위치가 존 단위라 하위 지역으로는 좁히지 못한다). 기존 도구의 설명과 스키마는 바꾸지 않았다(프롬프트 접두 캐시 유지).
-- 훈련 비용: 전문기술 숙련 단계와 제조법의 비용은 21절을 본다(What's Training 전문기술 파일, `feat/trainer-costs`). 탈것 타기(초급 타기 33388 등) 비용은 원천을 확인하지 못했다 `[미검증]`. What's Training, forever-db, wago 어디에도 없다. wago `Trainer`/`TrainerSpell`은 클라이언트 DB2 가 아니다. `local_catalog kind=mount`는 이 공백을 note로 밝힌다.
+- 훈련 비용: 전문기술 숙련 단계와 제조법의 비용은 21절을 본다(What's Training 전문기술 파일). 탈것 타기(초급 타기 33388 등) 비용은 원천을 확인하지 못했다 `[미검증]`. What's Training, forever-db, wago 어디에도 없다. wago `Trainer`/`TrainerSpell`은 클라이언트 DB2 가 아니다. `local_catalog kind=mount`는 이 공백을 note로 밝힌다.
