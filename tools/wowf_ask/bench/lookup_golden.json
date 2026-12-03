@@ -2959,6 +2959,42 @@
      "장군"
     ]
    ]
+  },
+  {
+   "id": "npc-ko-from-client-db2",
+   "trap": "빈 NPC 한국어 이름을 클라이언트 Creature koKR 로(영어 이름 같을 때만)",
+   "tool": "local_npc",
+   "args": {
+    "id": 15356
+   },
+   "expect": [
+    [
+     "eq",
+     "name_ko",
+     "푸른 아기 멀록"
+    ],
+    [
+     "eq",
+     "ko_source",
+     "wago:Creature@71139"
+    ]
+   ]
+  },
+  {
+   "id": "object-ko-from-client-db2",
+   "trap": "빈 오브젝트 한국어 이름을 클라이언트 GameObjects koKR 로",
+   "tool": "local_get",
+   "args": {
+    "kind": "object",
+    "id": 80
+   },
+   "expect": [
+    [
+     "eq",
+     "data.name_ko",
+     "오래된 해안길"
+    ]
+   ]
   }
  ]
 }

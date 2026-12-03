@@ -96,7 +96,9 @@ REQ = {
     "MapDifficulty": ["ID", "MapID", "DifficultyID", "ContentTuningID", "Message_lang"],
     "ItemExtendedCost": ["ID"],
     "TaxiNodes": ["ID", "Name_lang", "ContinentID", "Pos_0", "Pos_1", "MountCreatureID_0", "MountCreatureID_1"],
-    "TaxiPath": ["ID", "FromTaxiNode", "ToTaxiNode", "Cost"],                     # 받기·고정만(열 확인 전). 변환은 아직 없음
+    "TaxiPath": ["ID", "FromTaxiNode", "ToTaxiNode", "Cost"],
+    "Creature": ["ID", "Name_lang"],
+    "GameObjects": ["ID", "Name_lang"],                     # 받기·고정만(열 확인 전). 변환은 아직 없음
 }
 
 
@@ -209,6 +211,66 @@ def pvp_ranks(ach_en: dict, ach_ko: dict) -> list[dict]:
                      "alliance_en": en[0], "horde_en": en[-1],
                      "alliance_ko": ko[0] if ko else None, "horde_ko": ko[-1] if ko else None, "achievement_id": k}
     return [out[r] for r in sorted(out)]
+
+
+CLIENT_NAME_TABLES = (("npcs", "Creature"), ("objects", "GameObjects"))
+KO_CLIENT_POLICY = "ko_fill_client_db2"
+_HANGUL = re.compile("[가-힣]")
+
+
+def client_names(L) -> dict:
+    """클라이언트 DB2 의 이름(영어, 한국어). 캐시가 없으면(예전 잠금) 빈 dict."""
+    out = {}
+    for table, db2 in CLIENT_NAME_TABLES:
+        try:
+            en, ko = L.by_id(db2), L.by_id(db2, "koKR")
+        except W.WagoError:
+            continue
+        out[table] = [(k, _s(r.get("Name_lang")), _s(ko.get(k, {}).get("Name_lang"))) for k, r in en.items()]
+    return out
+
+
+def _norm_en(v) -> str:
+    return " ".join((v or "").split()).casefold()
+
+
+def fill_client_names(con, names: dict, tag: str, build_id=None) -> dict:
+    """빈 한국어 이름(또는 forever-db 로 채운 이름)을 같은 id 의 클라이언트 DB2 koKR 이름으로 채운다.
+    영어 이름이 우리 name_en 과 같을 때만(포에버에서 바뀐 NPC 에 클래식 이름이 섞이지 않게). 다시 돌리면 이 단계가 채운 값을 비우고
+    다시 판단한다. 기록: ko_source=<tag>, value_fills(policy ko_fill_client_db2)."""
+    con.execute("CREATE TABLE IF NOT EXISTS value_fills(table_name TEXT NOT NULL, row_id INTEGER NOT NULL, field TEXT NOT NULL, "
+                "value TEXT, source TEXT, policy_id TEXT, build_id TEXT)")
+    con.execute("DELETE FROM value_fills WHERE policy_id=?", (KO_CLIENT_POLICY,))
+    stats = {}
+    for table, db2 in CLIENT_NAME_TABLES:
+        if table not in names or not con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
+            continue
+        cols = {c[1] for c in con.execute(f"PRAGMA table_info({table})")}
+        if "ko_source" not in cols:
+            con.execute(f"ALTER TABLE {table} ADD COLUMN ko_source TEXT")
+        con.execute(f"UPDATE {table} SET name_ko=NULL, ko_source=NULL WHERE ko_source LIKE 'wago:%'")
+        ours = {r[0]: (r[1], r[2], r[3]) for r in con.execute(f"SELECT id, name_en, name_ko, ko_source FROM {table}")}
+        fill, en_diff, over = [], 0, 0
+        for k, en, ko in names[table]:
+            if k not in ours or not ko or not _HANGUL.search(ko):
+                continue
+            our_en, our_ko, src = ours[k]
+            if our_ko is not None and not (src or "").startswith("foreverdb@"):
+                continue                                  # 이미 있는 값(QuestieDB l10n 등)은 건드리지 않는다
+            if _norm_en(en) != _norm_en(our_en):
+                en_diff += 1                              # 영어가 다르면(포에버에서 바뀐 NPC 등) 쓰지 않는다
+                continue
+            over += our_ko is not None
+            fill.append((k, ko.strip()))
+        src_tag = f"{tag.split('@')[0]}:{db2}@{tag.split('@')[1]}" if "@" in tag else f"{tag}:{db2}"
+        con.executemany(f"UPDATE {table} SET name_ko=?, ko_source=? WHERE id=?", [(v, src_tag, k) for k, v in fill])
+        con.executemany("INSERT INTO value_fills VALUES(?,?,?,?,?,?,?)",
+                        [(table, k, "name_ko", v, src_tag + " koKR", KO_CLIENT_POLICY, build_id) for k, v in fill])
+        if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='names_ko'").fetchone():
+            kind = {"npcs": "npc", "objects": "object"}[table]
+            con.executemany("UPDATE names_ko SET name_ko=? WHERE kind=? AND id=?", [(v, kind, k) for k, v in fill])
+        stats[table] = {"filled": len(fill), "replaced_foreverdb": over, "skipped_en_differs": en_diff}
+    return stats
 
 
 def transform(raw_dir: Path, build: str = W.WAGO_BUILD) -> dict:
@@ -430,6 +492,7 @@ def transform(raw_dir: Path, build: str = W.WAGO_BUILD) -> dict:
                     "points": _i(r["Points"]), "icon_file_id": _nz(r["IconFileID"])})
     out["achievements"] = ach
     out["pvp_ranks"] = pvp_ranks(L.by_id("Achievement"), a_ko)
+    out["client_names"] = client_names(L)
 
     # ---- 평판(진영)
     f_ko = L.by_id("Faction", "koKR")
@@ -999,8 +1062,10 @@ def write(db_path: Path, res: dict, lock_wago: dict) -> dict:
                 "wago_acquired": lock_wago.get("acquired"), "wago_source": SRC,
                 "wago_report": json.dumps(res["report"], ensure_ascii=False)}
         con.executemany("INSERT OR REPLACE INTO meta VALUES(?,?)", list(meta.items()))
+        bid = (con.execute("SELECT value FROM meta WHERE key='generated_at'").fetchone() or [None])[0]
+        client_fill = fill_client_names(con, t.get("client_names") or {}, f"wago@{BUILD_SHORT}", bid)
         con.commit()
-        stats = {"items_updated": upd, "items_inserted": ins, "items_icon_only_filled": icon_upd,
+        stats = {"client_name_ko": client_fill, "items_updated": upd, "items_inserted": ins, "items_icon_only_filled": icon_upd,
                  "items_attrs_updated": attr_upd, "items_inventory_type_from_item": inv_upd,
                  "quality_null_before_attrs": quality_before, "quality_null_after_attrs": quality_after,
                  "level_overrides": level_audit, "class_overrides": class_audit,

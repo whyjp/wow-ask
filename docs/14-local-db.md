@@ -750,6 +750,8 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
   - questcache 2,065건. 제목 필드 위치를 확정하지 않아 퀘스트 수치는 믿기 어렵다.
   - 정책(`ko_fill_foreverdb_delta_only`)상 WDB는 forever-db보다 앞 순위라, 쓰게 되면 `ko_source='client-wdb'`로 덮어쓸 수 있다. 파서는 아직 만들지 않았다.
 
+- 클라이언트 DB2 로 채움(2026-12-04, 정책 `ko_fill_client_db2`): wago `Creature`(189행)·`GameObjects`(1,526행, 표지판 같은 고정 배치 오브젝트) koKR 이름을, 같은 id 의 영어 이름이 우리 `name_en`과 같을 때만 빈 칸(또는 forever-db 로 채운 값)에 쓴다. `[관찰]` NPC 87행(새로 12, forever-db 값 승격 75, 값은 모두 같음), 오브젝트 639행을 채웠고 영어가 달라 뺀 NPC 23행(예: Arctic Hare 대 Spotted Rabbit). 빈 칸은 NPC 4,884→4,872, 오브젝트 7,214→6,575. `ItemSearchName`은 빈 아이템을 더 채우지 못한다(0). 퀘스트 제목 표는 클라이언트 DB2 에 없다. 남은 forever-db koKR 후보는 모두 클래식 원천에도 있는 id 라 규칙상 쓰지 않는다.
+
 ## 26. 거리·경로 `local_distance`, `local_route` (2026-12-04, `docs/29`)
 
 - 빌드 이동망 단계가 `ui_map_bounds`(클라이언트 `UiMapAssignment`의 지도 월드 경계, 55행)와 `travel_teleports`(forever-db `Teleports` 중 도착 좌표가 있는 7행)를 같이 만든다. `travel_links`에는 정박지·포털의 월드 좌표 열이 붙는다.
