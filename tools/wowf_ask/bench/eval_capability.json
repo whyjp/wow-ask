@@ -1,5 +1,5 @@
 {
- "version": 2,
+ "version": 3,
  "kind": "capability",
  "generated_from": "docs/results/eval/sources/*.md(패러프레이즈) + 실제 질의 2건 요약. 손으로 씀 / v2: docs/results/eval/sources/dcinside-wowforever-gallery.md 포함 다섯 노트(패러프레이즈)",
  "db_checked": "data/db/local.sqlite build 1.60.1.71139, generated_at 2026-12-03T13:35:07 (읽기 전용 조회)",
@@ -31,7 +31,8 @@
    "data",
    "harness",
    "both",
-   "none"
+   "none",
+   "web"
   ],
   "check_type": [
    "tool_call",
@@ -54,7 +55,8 @@
    "dungeon:ambiguous"
   ],
   "also": "보조 범주 목록(category 값). 하네스 어댑터는 subtype, also 를 읽지 않으므로 note 에도 같은 내용을 적는다",
-  "subtype_note": "dungeon:open(일반 던전)은 open_elite(a: 인스턴스가 아닌 정예 필드 던전)와 open_complex(b: 인던 입구가 모인 필드 지역)로 나눈다. 포에버 신규 던전 중 입장 제한 없는 곳은 포함하지 않는다(사용자 확인)"
+  "subtype_note": "dungeon:open(일반 던전)은 open_elite(a: 인스턴스가 아닌 정예 필드 던전)와 open_complex(b: 인던 입구가 모인 필드 지역)로 나눈다. 포에버 신규 던전 중 입장 제한 없는 곳은 포함하지 않는다(사용자 확인)",
+  "expected_gap_note": "v3: web = 정답 근거가 웹·패치 공지·커뮤니티 지식이라 로컬 도구로 풀리는 것이 정상이 아닌 문항(avoidable_remote 에서 제외). 바꾼 문항은 gap_prev 에 v2 값을 둔다. 근거: docs/results/eval/m1-diagnosis.md 의 D 13문항과 C 중 재표기 13문항"
  },
  "state_note": "state 키는 player_state 범주 이름을 따른다(quests, quests_done, talents, equipment, reputation, skills, money). talents는 요약형({spent:{전문화:포인트}, unused})이라 러너가 nodeID 형식으로 바꿔야 한다. 좌표와 실제 계정, 캐릭터 이름은 넣지 않는다.",
  "profiles": {
@@ -918,8 +920,9 @@
     }
    ],
    "source": "dc",
-   "expected_gap": "data",
-   "basis": "dc#28, inven#10"
+   "expected_gap": "web",
+   "basis": "dc#28, inven#10",
+   "gap_prev": "data"
   },
   {
    "id": "CQ-014",
@@ -1455,8 +1458,9 @@
     }
    ],
    "source": "dc",
-   "expected_gap": "data",
-   "basis": "dc#18, inven#38"
+   "expected_gap": "web",
+   "basis": "dc#18, inven#38",
+   "gap_prev": "data"
   },
   {
    "id": "CQ-029",
@@ -1503,8 +1507,9 @@
     }
    ],
    "source": "inven",
-   "expected_gap": "data",
-   "basis": "inven#38"
+   "expected_gap": "web",
+   "basis": "inven#38",
+   "gap_prev": "data"
   },
   {
    "id": "CQ-031",
@@ -1819,8 +1824,9 @@
     }
    ],
    "source": "inven",
-   "expected_gap": "data",
-   "basis": "inven#42"
+   "expected_gap": "web",
+   "basis": "inven#42",
+   "gap_prev": "data"
   },
   {
    "id": "CQ-041",
@@ -2067,8 +2073,9 @@
     }
    ],
    "source": "dc",
-   "expected_gap": "data",
-   "basis": "dc#26, inven#20"
+   "expected_gap": "web",
+   "basis": "dc#26, inven#20",
+   "gap_prev": "data"
   },
   {
    "id": "CQ-048",
@@ -2093,8 +2100,9 @@
     }
    ],
    "source": "dc",
-   "expected_gap": "data",
-   "basis": "dc#29, inven#19"
+   "expected_gap": "web",
+   "basis": "dc#29, inven#19",
+   "gap_prev": "data"
   },
   {
    "id": "CQ-049",
@@ -2726,8 +2734,9 @@
     }
    ],
    "source": "dc",
-   "expected_gap": "data",
-   "basis": "dcf:top5, dcf#1"
+   "expected_gap": "web",
+   "basis": "dcf:top5, dcf#1",
+   "gap_prev": "data"
   },
   {
    "id": "CQ-067",
@@ -2889,8 +2898,9 @@
     }
    ],
    "source": "dc",
-   "expected_gap": "data",
-   "basis": "dcf#1"
+   "expected_gap": "web",
+   "basis": "dcf#1",
+   "gap_prev": "data"
   },
   {
    "id": "CQ-072",
@@ -3002,8 +3012,9 @@
     }
    ],
    "source": "dc",
-   "expected_gap": "data",
-   "basis": "dc#13"
+   "expected_gap": "web",
+   "basis": "dc#13",
+   "gap_prev": "data"
   },
   {
    "id": "CQ-076",
@@ -3041,8 +3052,9 @@
     }
    ],
    "source": "dc",
-   "expected_gap": "data",
-   "basis": "dcf:top10, dcf#8"
+   "expected_gap": "web",
+   "basis": "dcf:top10, dcf#8",
+   "gap_prev": "data"
   },
   {
    "id": "CQ-077",
@@ -3592,10 +3604,11 @@
     }
    ],
    "source": "inven",
-   "expected_gap": "data",
+   "expected_gap": "web",
    "basis": "inven#10",
    "subtype": "dungeon:instance",
-   "note": "하위 유형: dungeon:instance. 입장 횟수 제한(1시간 10회에서 5회) 핫픽스는 인벤 정보 글 제목 근거라 커뮤니티 주장"
+   "note": "하위 유형: dungeon:instance. 입장 횟수 제한(1시간 10회에서 5회) 핫픽스는 인벤 정보 글 제목 근거라 커뮤니티 주장",
+   "gap_prev": "data"
   },
   {
    "id": "CQ-092",
@@ -3732,9 +3745,10 @@
     }
    ],
    "source": "dc",
-   "expected_gap": "data",
+   "expected_gap": "web",
    "basis": "dcf:fact(hotfix 11/25)",
-   "note": "11/25 핫픽스는 블리자드 포럼 공식 링크가 있다. 세부 내용은 채점 기준에 넣지 않는다"
+   "note": "11/25 핫픽스는 블리자드 포럼 공식 링크가 있다. 세부 내용은 채점 기준에 넣지 않는다",
+   "gap_prev": "data"
   },
   {
    "id": "CQ-096",
@@ -3764,9 +3778,10 @@
     }
    ],
    "source": "dc",
-   "expected_gap": "data",
+   "expected_gap": "web",
    "basis": "dcf:fact(hotfix 12/2)",
-   "note": "12/2 핫픽스 내용은 공식 링크 없는 GPT 번역 글(커뮤니티 주장)"
+   "note": "12/2 핫픽스 내용은 공식 링크 없는 GPT 번역 글(커뮤니티 주장)",
+   "gap_prev": "data"
   },
   {
    "id": "CQ-097",
@@ -3967,8 +3982,9 @@
     }
    ],
    "source": "inven",
-   "expected_gap": "data",
-   "basis": "inven#27, dcf:fact(weekly)"
+   "expected_gap": "web",
+   "basis": "inven#27, dcf:fact(weekly)",
+   "gap_prev": "data"
   },
   {
    "id": "CQ-104",
@@ -3991,8 +4007,9 @@
     }
    ],
    "source": "dc",
-   "expected_gap": "data",
-   "basis": "dcf#10"
+   "expected_gap": "web",
+   "basis": "dcf#10",
+   "gap_prev": "data"
   },
   {
    "id": "CQ-105",
@@ -4010,9 +4027,10 @@
     }
    ],
    "source": "dc",
-   "expected_gap": "data",
+   "expected_gap": "web",
    "basis": "dcf:fact(hotfix 12/2)",
-   "note": "커뮤니티 주장(GPT 번역 핫픽스 글)"
+   "note": "커뮤니티 주장(GPT 번역 핫픽스 글)",
+   "gap_prev": "data"
   },
   {
    "id": "CQ-106",
@@ -4042,8 +4060,9 @@
     }
    ],
    "source": "dc",
-   "expected_gap": "data",
-   "basis": "dcf#11"
+   "expected_gap": "web",
+   "basis": "dcf#11",
+   "gap_prev": "data"
   },
   {
    "id": "CQ-107",
@@ -4104,8 +4123,9 @@
     }
    ],
    "source": "dc",
-   "expected_gap": "data",
-   "basis": "dcf:alias(폴스타)"
+   "expected_gap": "web",
+   "basis": "dcf:alias(폴스타)",
+   "gap_prev": "data"
   },
   {
    "id": "CQ-109",
@@ -4175,8 +4195,9 @@
     }
    ],
    "source": "dc",
-   "expected_gap": "data",
-   "basis": "dcf:top8, dcf#7"
+   "expected_gap": "web",
+   "basis": "dcf:top8, dcf#7",
+   "gap_prev": "data"
   },
   {
    "id": "CQ-111",
@@ -4381,8 +4402,9 @@
     }
    ],
    "source": "dc",
-   "expected_gap": "data",
-   "basis": "dcf#9"
+   "expected_gap": "web",
+   "basis": "dcf#9",
+   "gap_prev": "data"
   },
   {
    "id": "CQ-118",
@@ -4431,8 +4453,9 @@
     }
    ],
    "source": "dc",
-   "expected_gap": "data",
-   "basis": "dcf:fact(legacy)"
+   "expected_gap": "web",
+   "basis": "dcf:fact(legacy)",
+   "gap_prev": "data"
   },
   {
    "id": "CQ-120",
@@ -4455,8 +4478,9 @@
     }
    ],
    "source": "dc",
-   "expected_gap": "data",
-   "basis": "dcf:fact(writ)"
+   "expected_gap": "web",
+   "basis": "dcf:fact(writ)",
+   "gap_prev": "data"
   },
   {
    "id": "CQ-121",
@@ -4628,9 +4652,10 @@
     }
    ],
    "source": "dc",
-   "expected_gap": "data",
+   "expected_gap": "web",
    "basis": "dcf:fact(camp)",
-   "note": "유지 시간은 제목만 확인한 글의 주장"
+   "note": "유지 시간은 제목만 확인한 글의 주장",
+   "gap_prev": "data"
   },
   {
    "id": "CQ-128",
@@ -4802,8 +4827,9 @@
     }
    ],
    "source": "dc",
-   "expected_gap": "data",
-   "basis": "dcf:fact(legacy perk)"
+   "expected_gap": "web",
+   "basis": "dcf:fact(legacy perk)",
+   "gap_prev": "data"
   },
   {
    "id": "CQ-134",
@@ -4826,9 +4852,10 @@
     }
    ],
    "source": "dc",
-   "expected_gap": "data",
+   "expected_gap": "web",
    "basis": "dcf:fact(weekly)",
-   "note": "주간 퀘스트를 무법항에서 받는다는 것과 이번 주 대상은 커뮤니티 댓글"
+   "note": "주간 퀘스트를 무법항에서 받는다는 것과 이번 주 대상은 커뮤니티 댓글",
+   "gap_prev": "data"
   },
   {
    "id": "CQ-135",
@@ -5334,10 +5361,11 @@
     }
    ],
    "source": "dc",
-   "expected_gap": "data",
+   "expected_gap": "web",
    "basis": "dcf#12",
    "subtype": "dungeon:instance",
-   "note": "하위 유형: dungeon:instance"
+   "note": "하위 유형: dungeon:instance",
+   "gap_prev": "data"
   },
   {
    "id": "CQ-150",
