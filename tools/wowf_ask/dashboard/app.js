@@ -2129,7 +2129,10 @@
         h('th', { scope: 'row', title: catDesc(r.name) }, catName(r.name),
           h('small', { class: 'mcat-desc' }, CAT_DESC[r.name] || '자료 종류 미상입니다.')),
         h('td', { class: 'num' }, `${num(r.c.n) ?? 0}건`),
-        h('td', { title: num(r.c.t) !== null ? `${fmtHM(r.c.t)} 갱신` : null }, ago(r.c.t)),
+        h('td', { title: num(r.c.t) !== null ? `${fmtHM(r.c.t)} 갱신${r.c.received_utc ? ` (수신 ${r.c.received_utc})` : ''}` : null },
+          ago(r.c.t),
+          r.c.received_utc ? h('small', { class: 'mcat-desc' }, r.c.received_utc.replace('T', ' ').replace('Z', ' UTC')) : null,
+          r.c.has_old ? chip('이전 값 있음', 'plain', '직전 상태도 기억해 두어 이전과 지금의 변화를 비교할 수 있습니다') : null),
         h('td', null, statusTag(r.st)));
       const pick = () => { M.cat = r.name; M.rec = null; mark('memory'); loadRecords(); };
       tr.addEventListener('click', pick);

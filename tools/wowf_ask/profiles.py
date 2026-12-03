@@ -2,8 +2,11 @@
 
 - STATE 조각(`data`: 프레임 이스케이프는 호출자가 이미 푼 문자열)을 모아 카테고리 레코드로 파싱해 저장한다.
   애드온(dev/WowfAsk/State/State.lua)은 레코드 경계에서만 조각을 나누므로 조각은 `~`로 이어 붙인다.
-- 파일: `<root>/<pid>.json` = {pid, created, updated, cats: {cat: {v, t, n, data, received, meta?, disabled?, trimmed?}},
-  notes: [{text, t}], wants: [cat...]}.
+- 파일: `<root>/<pid>.json` = {pid, created, updated, cats: {cat: {v, t, n, data, received, changed, *_utc, old?, meta?,
+  disabled?, trimmed?}}, notes: [{text, t, ts_utc}], wants: [cat...]}.
+- 두 세대 기억(사용자 결정 2026-12-03): 같은 카테고리를 갱신할 때 내용이 바뀌었으면 지금 값을 `old`(이전)로 밀어 두고 새 값을 현재로 둔다.
+  내용이 같으면 `old`를 그대로 둔다. 각 세대에 UTC 타임스탬프가 있다: `t_utc`(애드온 수집), `received_utc`(백엔드 수신),
+  `changed_utc`(이 내용이 처음 나타난 시각). 조회할 때 이전과 현재의 차이(`changes`)를 계산해 준다.
 - 모든 쓰기는 "디스크에서 다시 읽고 → 해당 키만 갱신 → 임시 파일 → os.replace" 병합 쓰기다. 파일 잠금이 없으므로
   두 프로세스가 같은 순간에 쓰면 한쪽 갱신이 사라질 수 있다(창이 수 ms라 드묾). 파일이 깨지지는 않는다.
 - 로그·예외 메시지에는 레코드 내용(퀘스트 제목 등)을 넣지 않는다.
@@ -272,6 +275,57 @@ def ago_ko(seconds: float) -> str:
     return f"{s // 86400}일 전"
 
 
+def iso_utc(epoch) -> str | None:
+    """epoch 초 → `2026-12-03T06:40:12Z`(UTC). 말이 안 되는 값(2001년 이전, 2100년 이후, 숫자가 아님)은 None."""
+    e = _to_int(epoch)
+    if e is None or not 978_307_200 <= e <= 4_102_444_800:
+        return None
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(e))
+
+
+def _stamp(entry: dict) -> dict:
+    """세대 하나에 UTC 문자열을 붙인다(저장할 때와 읽을 때 같은 함수). 값이 없는 키는 넣지 않는다."""
+    for src, dst in (("t", "t_utc"), ("received", "received_utc"), ("changed", "changed_utc")):
+        v = iso_utc(entry.get(src))
+        if v:
+            entry[dst] = v
+    return entry
+
+
+# 카테고리별 레코드 식별 키(이전/현재 비교에서 같은 항목인지 가리는 기준). 없으면 레코드 전체가 같아야 같은 항목이다.
+CAT_KEYS: dict[str, tuple[str, ...]] = {
+    "quests": ("id",), "quest_pois": ("questID", "mapID"), "taxi": ("nodeID",), "skills": ("name",), "talents": ("nodeID",),
+    "equipment": ("slot",), "stats": ("name",), "reputation": ("factionID",), "group": ("key",), "currency": ("id",),
+    "instances": ("name", "diff"), "explored": ("map",), "bags": ("itemID",), "buffs": ("id", "kind"),
+}
+DIFF_CAP = 30
+
+
+def diff_records(cat: str, old, new, cap: int = DIFF_CAP) -> dict:
+    """이전(old)과 현재(new) 레코드 목록의 차이: {n_added, n_removed, n_changed, added, removed, changed[{old,new}], unchanged}.
+    목록은 cap 개까지. quests_done 은 정수 집합 비교. 레코드가 하나뿐인 카테고리(money 등)는 값이 바뀌면 changed 한 건."""
+    old, new = list(old or []), list(new or [])
+    if cat == "quests_done":
+        a, b = {x for x in old if isinstance(x, int)}, {x for x in new if isinstance(x, int)}
+        added, removed, changed = sorted(b - a), sorted(a - b), []
+    else:
+        keys = CAT_KEYS.get(cat)
+
+        def ident(r):
+            return tuple(r.get(f) for f in keys) if keys else json.dumps(r, sort_keys=True, ensure_ascii=False)
+        om = {ident(r): r for r in old if isinstance(r, dict)}
+        nm = {ident(r): r for r in new if isinstance(r, dict)}
+        if not keys and len(om) == 1 and len(nm) == 1 and om != nm:     # money, pets, achievements 같은 한 줄 카테고리
+            added, removed, changed = [], [], [{"old": old[0], "new": new[0]}]
+        else:
+            added = [nm[k] for k in nm if k not in om]
+            removed = [om[k] for k in om if k not in nm]
+            changed = [{"old": om[k], "new": nm[k]} for k in nm if k in om and om[k] != nm[k]]
+    return {"n_added": len(added), "n_removed": len(removed), "n_changed": len(changed),
+            "added": added[:cap], "removed": removed[:cap], "changed": changed[:cap],
+            "unchanged": not (added or removed or changed)}
+
+
 # ---------------------------------------------------------------- 프로필 dict 읽기 (저장소와 MCP 서버 공용)
 def cat_state(c: dict, cat: str, now: float) -> str:
     """fresh | stale | off(애드온에서 꺼짐)"""
@@ -306,16 +360,24 @@ def index_from(prof: dict | None, now: float) -> list[str]:
         else:
             src = src_counts(c)
             extra = (", " + " ".join(f"{k}{v}" for k, v in src.items())) if src else ""
-            out.append(f"{cat} {int(c.get('n') or 0)}건({ago_ko(now - (_to_int(c.get('received')) or 0))}{extra})")
+            chg = ""
+            old = c.get("old")
+            if isinstance(old, dict) and old.get("data") is not None:      # 이전 세대가 있으면 직전 대비 변화량을 목차에 싣는다
+                d = diff_records(cat, old.get("data"), c.get("data"), cap=0)
+                chg = ("" if d["unchanged"] else f", 직전 대비 +{d['n_added']} -{d['n_removed']} ~{d['n_changed']}")
+            out.append(f"{cat} {int(c.get('n') or 0)}건({ago_ko(now - (_to_int(c.get('received')) or 0))}{extra}{chg})")
         if len(out) >= MAX_INDEX:
             break
     return out
 
 
-def category_from(prof: dict | None, cat: str, now: float, contains=None, limit=50, max_limit=200) -> dict:
+def category_from(prof: dict | None, cat: str, now: float, contains=None, limit=50, max_limit=200,
+                  which: str = "current") -> dict:
     """한 카테고리 조회 결과 {cat, n, t, data, received, v, status, matched, label, fields, meta?, trimmed?}.
 
-    t = 애드온 수집 시각, received = 백엔드 수신 시각. status = fresh|stale|off|missing.
+    t = 애드온 수집 시각, received = 백엔드 수신 시각(epoch 초), `*_utc` = 같은 시각의 UTC 문자열, changed = 이 내용이 처음 나타난 시각.
+    which="old" 이면 이전 세대를 꺼낸다(없으면 status="no_old"). 이전 세대가 있으면 현재 조회에 old 요약과 changes(이전 대비 차이)가 붙는다.
+    status = fresh|stale|off|missing.
     contains 는 모든 필드 값에 대한 대소문자 무시 부분 일치. data 는 limit(1..max_limit)개까지.
     quests_done: contains 가 없으면 data=[{"ranges": "100-250~300"}],
     있으면 그 안의 숫자(공백/쉼표 구분)마다 {"id", "done"}.
@@ -328,9 +390,23 @@ def category_from(prof: dict | None, cat: str, now: float, contains=None, limit=
            "n": 0, "matched": 0, "t": None, "received": None, "v": None, "status": "missing", "data": []}
     if not isinstance(c, dict):
         return res
+    cur = c
+    if which == "old":
+        c = c.get("old") if isinstance(c.get("old"), dict) else None
+        if c is None:
+            res["status"] = "no_old"
+            return res
+    c = _stamp(dict(c))
     data = c.get("data") or []
     res.update(n=int(c.get("n") or len(data)), t=c.get("t"), received=c.get("received"), v=c.get("v"),
-               status=cat_state(c, cat, now))
+               status="previous" if which == "old" else cat_state(c, cat, now))
+    for k in ("t_utc", "received_utc", "changed_utc"):
+        if c.get(k):
+            res[k] = c[k]
+    if which != "old" and isinstance(cur.get("old"), dict) and cur["old"].get("data") is not None:
+        old = _stamp(dict(cur["old"]))
+        res["old"] = {k: old.get(k) for k in ("n", "t_utc", "received_utc", "changed_utc") if old.get(k) is not None}
+        res["changes"] = diff_records(cat, old.get("data"), cur.get("data"))
     if c.get("meta"):
         res["meta"] = c["meta"]
     if c.get("trimmed"):
@@ -405,6 +481,15 @@ def _shrink(prof: dict, limit: int) -> bytes:
         raw = json.dumps(prof, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         if len(raw) <= limit:
             return raw
+        olds = [(len(json.dumps(c["old"].get("data", []), ensure_ascii=False)), k)
+                for k, c in prof.get("cats", {}).items() if isinstance(c, dict) and isinstance(c.get("old"), dict)
+                and c["old"].get("data")]
+        if olds:                                    # 이전 세대(덜 중요)부터 비운다
+            _, k = max(olds)
+            prof["cats"][k]["old"]["data"] = []
+            prof["cats"][k]["old"]["n"] = 0
+            prof["cats"][k]["old"]["trimmed"] = True
+            continue
         cats = [(len(json.dumps(c.get("data", []), ensure_ascii=False)), k)
                 for k, c in prof.get("cats", {}).items() if isinstance(c, dict) and c.get("data")]
         if not cats:
@@ -483,7 +568,8 @@ class ProfileFile:
                 return "dup"
             if len(p["notes"]) >= MAX_NOTES:
                 return "full"
-            p["notes"].append({"text": t, "t": int(self.now())})
+            n_t = int(self.now())
+            p["notes"].append({"text": t, "t": n_t, "ts_utc": iso_utc(n_t)})
             return "ok"
         return self.update(fn)
 
@@ -622,7 +708,20 @@ class ProfileStore:
                 entry = {"v": v, "t": buf["t"], "n": len(records), "data": records, "received": int(now)}
                 if meta:
                     entry["meta"] = meta
-                prof["cats"][cat] = entry
+                # 두 세대 기억: 내용이 바뀌었으면 지금 값을 old 로 밀어 두고, 같으면 old 와 '처음 나타난 시각'을 그대로 둔다
+                if isinstance(old, dict) and not old.get("disabled") and old.get("data") is not None:
+                    if old.get("data") == records and (old.get("meta") or None) == (meta or None):
+                        entry["changed"] = _to_int(old.get("changed")) or _to_int(old.get("received")) or int(now)
+                        if isinstance(old.get("old"), dict):
+                            entry["old"] = old["old"]
+                    else:
+                        prev = {k: old[k] for k in ("v", "t", "n", "data", "received", "changed", "meta", "trimmed") if k in old}
+                        prev.setdefault("changed", prev.get("received"))
+                        entry["old"] = _stamp(prev)
+                        entry["changed"] = int(now)
+                else:
+                    entry["changed"] = int(now)
+                prof["cats"][cat] = _stamp(entry)
                 return {"cat": cat, "n": len(records), "v": v}
             return self._file(p).update(fn)
 
@@ -662,9 +761,14 @@ class ProfileStore:
         for cat in CATEGORIES:
             c = prof["cats"].get(cat)
             if isinstance(c, dict):
+                st = _stamp(dict(c))
                 cats[cat] = {"v": c.get("v"), "t": c.get("t"), "n": int(c.get("n") or 0),
                              "received": c.get("received"), "status": cat_state(c, cat, now),
-                             "label": CATEGORIES[cat]["label"]}
+                             "label": CATEGORIES[cat]["label"],
+                             "has_old": isinstance(c.get("old"), dict) and c["old"].get("data") is not None}
+                for k in ("t_utc", "received_utc", "changed_utc"):
+                    if st.get(k):
+                        cats[cat][k] = st[k]
                 src = src_counts(c)
                 if src:
                     cats[cat]["src"] = src

@@ -884,7 +884,7 @@ SUMMARY_KEYS = ("qid", "n", "intent", "status", "cached", "conf", "t_recv", "t_d
 DETAIL_KEYS = SUMMARY_KEYS + ("question", "context", "report", "sources", "tools", "stages", "slots", "key_hash",
                               "turn", "history_turns", "entities", "rpc", "tier_runs", "link_conflict",
                               "progress_log", "steps", "facts", "grounding", "evidence_index", "stage_limits",
-                              "stall_events", "timing")
+                              "stall_events", "timing", "calls")
 
 
 def _hb_view(rec: dict):
@@ -1705,7 +1705,7 @@ class AskService:
                "rpc": [], "answers": [], "tiers_pending": [], "ttfa_ms": None, "tier_runs": [],
                "progress": None, "progress_log": [], "steps": [], "facts": [], "demoted": False, "ttff_ms": None,
                "gr": None, "grounding": None, "evidence_index": [], "stall": None, "salvaged": False,
-               "heartbeat": None, "stage_limits": [], "stall_events": []}
+               "heartbeat": None, "stage_limits": [], "stall_events": [], "calls": []}
         self._recs[qid] = rec
         if len(self._recs) > HISTORY_MAX * 2:
             for k in list(self._recs)[:HISTORY_MAX]:
@@ -1718,8 +1718,39 @@ class AskService:
         if rec["stages"][-1]["name"] != name:
             rec["stages"].append({"name": name, "t": round(time.time() - rec["t_recv"], 3)})
 
-    def _on_event(self, rec: dict, ev: dict):
+    CALLS_MAX = 60
+
+    def _record_call(self, rec: dict, ev: dict, tier: str = "deep") -> None:
+        """대시보드 파이프라인용 도구 호출 구간. 시작/끝은 질문 접수 시각 기준 초. 내용(입력, 결과 본문)은 저장하지 않는다.
+        사전 조회(prefetch)는 병렬로 돌고 끝난 뒤 한꺼번에 이벤트가 오므로 pf_ms 로 시작 시각을 거꾸로 계산한다."""
+        calls = rec.setdefault("calls", [])
+        off = round(time.time() - rec["t_recv"], 2)
+        if ev.get("type") == "tool_use":
+            if len(calls) >= self.CALLS_MAX:
+                return
+            name = str(ev.get("name") or "?")[:48]
+            c = {"id": str(ev.get("id") or len(calls))[:40], "name": name, "tier": tier, "t0": off, "t1": None, "ok": None}
+            if ev.get("prefetch"):
+                ms = ev.get("ms") if isinstance(ev.get("ms"), (int, float)) else 0
+                pf = ev.get("pf_ms") if isinstance(ev.get("pf_ms"), (int, float)) else ms
+                p0 = max(0.0, off - pf / 1000.0)
+                c.update(pf=True, tier="prefetch", t0=round(p0, 2), t1=round(p0 + ms / 1000.0, 2))
+            calls.append(c)
+        elif ev.get("type") == "tool_result":
+            tid = str(ev.get("id") or "")[:40]
+            for c in reversed(calls):
+                if c["id"] == tid:
+                    if not c.get("pf"):
+                        c["t1"] = off
+                    c["ok"] = bool(ev.get("ok"))
+                    if isinstance(ev.get("bytes"), int):
+                        c["bytes"] = ev["bytes"]
+                    break
+
+    def _on_event(self, rec: dict, ev: dict, tier: str = "deep"):
         """claude_runner 진행 이벤트 → 단계/도구 횟수. tool_result/text/thinking 내용은 쓰지 않는다."""
+        if ev.get("type") in ("tool_use", "tool_result") and not (ev.get("type") == "tool_use" and ev.get("name") == "StructuredOutput"):
+            self._record_call(rec, ev, tier)
         if ev.get("type") != "tool_use":
             return
         name = str(ev.get("name") or "?")[:40]
@@ -2388,7 +2419,9 @@ class AskService:
             if not killed:
                 self._tier_cost_row(job, tier, res, ms)
             if rec is not None:
+                t1 = round(time.time() - job.t_recv, 2)
                 rec.setdefault("tier_runs", []).append({"tier": tier, "ms": ms, "ok": ok,
+                                                        "t0": max(0.0, round(t1 - ms / 1000.0, 2)), "t1": t1,
                                                         "nlines": len(res.get("lines") or []),
                                                         "cost_usd": (res.get("meta") or {}).get("total_cost_usd"),
                                                         "err": None if ok else ("killed" if killed else str(res.get("error"))[:40])})

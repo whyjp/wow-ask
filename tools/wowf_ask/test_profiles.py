@@ -328,7 +328,7 @@ class TestNotesIndexSummary(Base):
         s = self.st.summary(PID)
         self.assertEqual(s["pid4"], "3fa9")
         self.assertEqual(s["cats"]["quests"], {"v": 4, "t": 99, "n": 2, "received": int(self.clock.t),
-                                               "status": "fresh", "label": "진행 중 퀘스트"})
+                                               "status": "fresh", "label": "진행 중 퀘스트", "has_old": False})
         self.assertNotIn("data", s["cats"]["quests"])
         self.assertEqual(s["wants"], ["taxi"])
         self.assertEqual(s["notes"][0]["text"], "메모")

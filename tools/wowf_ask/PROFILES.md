@@ -6,15 +6,25 @@
 - 프로필: `data/ask/profiles/<pid>.json` (pid = `^[0-9a-f]{8}$`, 그 밖은 거부)
   ```
   {pid, created, updated,
-   cats: {<cat>: {v, t(애드온 수집 시각), n, received(백엔드 수신 시각), data: [필드 사전...],
+   cats: {<cat>: {v, t(애드온 수집 시각), n, received(백엔드 수신 시각), changed(이 내용이 처음 나타난 시각), data: [필드 사전...],
+                  t_utc, received_utc, changed_utc(위 시각의 UTC 문자열 `2026-12-03T06:40:12Z`),
+                  old?: {v, t, n, received, changed, data, *_utc, meta?, trimmed?}(직전 세대),
                   meta?: {...}, disabled?: true, trimmed?: true}},
-   notes: [{text, t}], wants: [cat...]}
+   notes: [{text, t, ts_utc}], wants: [cat...]}
   ```
   `quests_done.data`는 정수 목록(최대 6000)이다. 조회할 때 `100-250~300` 범위 문자열로 다시 압축한다.
 - 요청 파일: `<pid>.wants.json` = `{"wants": [cat...], "t": epoch}`. `state_mcp --wants`가 쓰고, 서비스가 `take_wants_file`로 비운다.
 - 모든 쓰기는 병합 쓰기다. 디스크에서 다시 읽고, 해당 키만 바꾼 뒤, 임시 파일에 쓰고 `os.replace`로 교체한다.
   파일이 있는데 읽을 수 없으면 `ProfileUnreadable`을 내고 덮어쓰지 않는다. 한 프로필은 최대 2MB이고, 넘으면 가장 큰 카테고리의 레코드를 뒤쪽부터 자른다(`trimmed`).
 - 파일 잠금은 없다. 두 프로세스가 같은 순간에 쓰면 한쪽 갱신이 사라질 수 있지만, 파일이 깨지지는 않는다.
+
+## 두 세대 기억(old와 current, 2026-12-03)
+같은 카테고리를 갱신할 때 무조건 덮어쓰지 않는다. 내용(`data`, `meta`)이 바뀌었으면 지금 값을 `old`로 밀어 두고 새 값을 현재로 둔다. 내용이 같으면 `old`와 `changed`를 그대로 두고 수신 시각(`received`)만 갱신한다. 세 번째 갱신이 오면 가장 오래된 세대는 사라진다(두 세대만 기억). `off`로 꺼지면 `old`도 지운다.
+- 시각은 모두 UTC다. epoch 초(`t`, `received`, `changed`)와 같은 시각의 ISO 문자열(`*_utc`)을 함께 둔다. 2001년 이전이나 2100년 이후 값은 UTC 문자열을 만들지 않는다.
+- 조회: `category_from(..., which="current"|"old")`. 현재 조회에는 `old` 요약(건수와 UTC 시각)과 `changes`(`n_added`, `n_removed`, `n_changed`, `added`, `removed`, `changed[{old,new}]`, `unchanged`, 목록은 30개까지)가 붙는다. 같은 항목인지는 `CAT_KEYS`(예: quests는 `id`, equipment는 `slot`)로 가린다. 키가 없는 카테고리는 레코드 전체가 같아야 같은 항목이고, 한 줄 카테고리(money 등)는 값이 바뀌면 `changed` 한 건이다. quests_done은 정수 집합 비교다.
+- 목차(`index_strings`): 이전 세대가 있고 내용이 달라졌으면 `quests 12건(3분 전, 직전 대비 +2 -1 ~0)`처럼 변화량이 붙는다.
+- MCP: `player_state`에 `which`(current|old)가 생겼고 응답에 `now_utc`가 있다. `player_state_index`의 끝줄은 `현재 시각(UTC) …`다. 프로필이 2MB를 넘으면 `old`부터 비운다.
+- `[미검증]` 이전 세대는 한 단계 전뿐이라 오래 전 변화나 시간대별 추이는 알 수 없다. 더 긴 이력이 필요하면 별도 이력 저장소가 필요하다.
 
 ## 레코드 형식 (애드온 `dev/WowfAsk/README.md` 표 기준)
 `CATEGORIES[cat]["fields"]`에 정의돼 있다. 숫자 필드는 정수로 바꾸고, 바꿀 수 없거나 필수 필드가 비어 있으면 그 레코드를 버린다. 스키마보다 많은 필드는 무시한다.

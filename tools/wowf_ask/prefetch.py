@@ -137,10 +137,13 @@ class PrefetchResult:
         for i, c in enumerate(self.calls, 1):
             tid = f"prefetch_{i}"
             name = PREFIX + c.tool
+            # ms: 이 조회가 걸린 시간, pf_ms: 사전 조회 전체(병렬)가 걸린 시간. 대시보드 타임라인이 병렬 구간을 그리는 데 쓴다.
             out.append({"type": "tool_use", "id": tid, "name": name,
-                        "input": json.dumps(c.args, ensure_ascii=False)[:240], "prefetch": True})
+                        "input": json.dumps(c.args, ensure_ascii=False)[:240], "prefetch": True,
+                        "ms": c.ms, "pf_ms": self.ms})
             out.append({"type": "tool_result", "id": tid, "ok": bool(c.ok),
-                        "bytes": len(c.body.encode("utf-8")), "name": name, "body": c.body, "prefetch": True})
+                        "bytes": len(c.body.encode("utf-8")), "name": name, "body": c.body, "prefetch": True,
+                        "ms": c.ms, "pf_ms": self.ms})
         return out
 
     def summary(self) -> dict:
