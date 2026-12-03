@@ -485,6 +485,9 @@ class ScoreTest(unittest.TestCase):
         self.assertIsNone(SC.check_needs(["player_state:quests"], []))                     # [진행 중 퀘스트] 블록
         self.assertTrue(SC.check_needs(["player_state:talents"], ["mcp__wowlocal__local_talent"])["pass"])
         self.assertFalse(SC.check_needs(["player_state:skills"], ["mcp__wowlocal__local_recipe"])["pass"])
+        # 채점기 판 2: 완료 퀘스트 상태는 local_level_route 로도 대조한다
+        self.assertTrue(SC.check_needs(["player_state:quests_done"], ["mcp__wowlocal__local_level_route"])["pass"])
+        self.assertEqual(C.SCORER_VERSION, "2")
 
     def test_gate_ignores_non_prereq_and_non_quest_tools(self):
         lvl = json.dumps({"key_quests": [{"id": 9, "available": False, "reason": "level"}]})

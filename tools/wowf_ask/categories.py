@@ -13,11 +13,11 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-CATEGORIES = ("quest", "growth", "gear", "location", "profession", "reputation")
+CATEGORIES = ("quest", "growth", "gear", "location", "profession", "reputation", "situation")
 LABEL = {"quest": "퀘스트", "growth": "성장(기술, 특성, 레벨업)", "gear": "장비와 아이템", "location": "위치와 지역(사냥터, 던전, 길찾기)",
-         "profession": "전문기술과 제작", "reputation": "평판과 진영", "general": "일반"}
+         "profession": "전문기술과 제작", "reputation": "평판과 진영", "situation": "상황(다음 목표, 레벨업 동선)", "general": "일반"}
 SHORT = {"quest": "퀘스트", "growth": "성장", "gear": "장비", "location": "위치", "profession": "전문기술", "reputation": "평판",
-         "general": "일반"}
+         "situation": "상황", "general": "일반"}
 
 # 범주별 키워드(정규식 조각). 길고 구체적인 낱말일수록 점수가 높다. 한국어 조사는 붙어 있어도 되도록 접두 일치로 쓴다.
 _KEYS: dict[str, list[tuple[str, int]]] = {
@@ -29,6 +29,9 @@ _KEYS: dict[str, list[tuple[str, int]]] = {
     "location": [("어디|위치|좌표|지도|가는 ?길|찾아가|동선", 3), ("사냥터|던전|지하감옥|입구|공격대|지역|마을|도시|항구|(?<![가-힣])배(?![가-힣])|비행", 2), ("근처|주변|동쪽|서쪽|남쪽|북쪽", 1)],
     "profession": [("전문 ?기술|제작|채광|약초|가죽|재봉|대장|연금|요리|낚시|응급|분해|광석", 3), ("레시피|도안|재료", 2)],
     "reputation": [("평판|호감|우호|존경|숭배|진영 ?보상", 3), ("명성", 2)],
+    # 상황 모호형: 지역이나 대상 없이 "지금 뭐 해야 함", "어디서 렙업", "다 했는데 다음은"처럼 상태를 읽고 동선을 짜야 하는 질문
+    "situation": [("뭐 ?해야|뭘 ?해야|뭐 ?하지|뭐 ?함|뭐 ?하냐|뭐 ?하면|할 ?게 없|할 ?거 없|이제 뭐|다음 ?목표|뭐부터", 3),
+                  ("렙업|레벨업|동선|어디 ?가서|어디로 가|다음 ?어디|어디서 (?:렙|레벨|올리|올려)", 3), (r"다 했(?:는데|어)|다 끝냈|거의 끝|다 밀었|돌아(?:와|올|가)|돌면|돌고|소진|\d+ ?(?:렙|레벨)(?:인데|인|이면)", 2)],
 }
 _KEY_RE = {c: [(re.compile(p), w) for p, w in lst] for c, lst in _KEYS.items()}
 
@@ -41,6 +44,9 @@ RELATED = {frozenset(p) for p in (
     ("gear", "location"),         # 드롭과 상인 위치
     ("location", "profession"),   # 채집 위치
     ("location", "reputation"),   # 평판 진영의 위치
+    ("situation", "quest"),       # 다음 목표 = 지금 할 수 있는 퀘스트
+    ("situation", "location"),    # 레벨업 동선 = 갈 지역
+    ("situation", "growth"),      # 다음 목표 = 레벨업, 기술
 )}
 # 성장(기술, 특성, 레벨업)은 위 어느 범주와도 근거로 얽히지 않는 것으로 본다. 성장 묶음이 필요한 프리셋만 PRESET 으로 합친다.
 # 프리셋 질문의 범주 묶음(한 번에 답한다)
@@ -70,7 +76,8 @@ def top_categories(text: str, min_score: int = 2, limit: int = 3) -> list[str]:
     sc = score(text)
     if sc.get("profession", 0) >= 3 and sc.get("growth", 0) <= 2:   # '채광 스킬' 같은 전문기술 숙련은 성장(직업 기술)이 아니다
         sc.pop("growth", None)
-    ranked = sorted((c for c, n in sc.items() if n >= min_score), key=lambda c: -sc[c])
+    # 동점이면 상황(situation)을 앞에 둔다: 상황 질문은 퀘스트·위치 근거를 묶는 상위 질문이라 절마다 2개로 자를 때 빠지지 않게
+    ranked = sorted((c for c, n in sc.items() if n >= min_score), key=lambda c: (-sc[c], c != "situation"))
     return ranked[:limit]
 
 
@@ -171,8 +178,12 @@ PROFESSION_HARNESS = (
     " [전문기술 하네스] 전문기술과 제작은 필요한 숙련도, 재료, 배우는 곳(도안이나 훈련사)을 구분해 쓴다. 숙련도 구간(주황, 노랑, 초록, 회색)과 재료 수는 도구가 준 값만 쓴다. ")
 REPUTATION_HARNESS = (
     " [평판 하네스] 평판은 진영 이름과 현재 단계, 다음 단계에 필요한 수치를 쓰고, 올리는 방법(퀘스트, 처치, 아이템 제출)을 구분한다. 반대 진영 전용 평판은 말하지 않는다. ")
+SITUATION_HARNESS = (
+    " [상황 하네스] 상태(레벨, 진영, 지역, 완료)를 되묻지 말고 local_level_route 를 먼저 부른다. "
+    "exhausted 면 band=fits 후보 1~3곳(now 수)과 return_at_level 을 숫자로 쓴다. excluded_zones 는 권하지 않는다. "
+    "travel=unknown 이면 이동 수단은 모른다고 쓰고, 경험치 수치는 쓰지 않는다. ")
 HARNESS = {"quest": QUEST_HARNESS, "growth": GROWTH_HARNESS, "gear": GEAR_HARNESS, "location": LOCATION_HARNESS,
-           "profession": PROFESSION_HARNESS, "reputation": REPUTATION_HARNESS}
+           "profession": PROFESSION_HARNESS, "reputation": REPUTATION_HARNESS, "situation": SITUATION_HARNESS}
 
 
 def harness_prompt(cats, mode: str = "single") -> str:

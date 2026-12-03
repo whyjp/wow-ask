@@ -94,7 +94,9 @@ REQ = {
     "Item": ["ID", "IconFileDataID", "ClassID", "SubclassID", "InventoryType"],
     "ContentTuning": ["ID", "MinLevelSquish", "MaxLevelSquish"],
     "MapDifficulty": ["ID", "MapID", "DifficultyID", "ContentTuningID", "Message_lang"],
-    "ItemExtendedCost": ["ID"],                     # 받기·고정만(열 확인 전). 변환은 아직 없음
+    "ItemExtendedCost": ["ID"],
+    "TaxiNodes": ["ID", "Name_lang", "ContinentID", "Pos_0", "Pos_1", "MountCreatureID_0", "MountCreatureID_1"],
+    "TaxiPath": ["ID", "FromTaxiNode", "ToTaxiNode", "Cost"],                     # 받기·고정만(열 확인 전). 변환은 아직 없음
 }
 
 

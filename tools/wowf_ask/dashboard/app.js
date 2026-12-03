@@ -1077,7 +1077,7 @@
     return out;
   }
   // 질문 범주와 답하는 방식: 연관된 범주는 한 번에 답하고, 연관 없는 묶음은 나눌 수 있다(백엔드 categories.py 의 계획)
-  const CAT_SHORT = { quest: '퀘스트', growth: '성장', gear: '장비', location: '위치', profession: '전문기술', reputation: '평판' };
+  const CAT_SHORT = { quest: '퀘스트', growth: '성장', gear: '장비', location: '위치', profession: '전문기술', reputation: '평판', situation: '상황' };
   function planChip(rec) {
     const p = rec && rec.plan;
     if (!p || !Array.isArray(p.categories) || !p.categories.length) return null;

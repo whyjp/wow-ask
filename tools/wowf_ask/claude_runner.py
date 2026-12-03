@@ -64,7 +64,8 @@ def _local_has(tool: str) -> bool:
 
 
 # 서버 소스에 정의가 있을 때만 허용하는 도구(docs/14)
-OPTIONAL_LOCAL_TOOLS = ("local_place", "local_chain", "local_poi", "local_zone_quests", "local_find_text")
+OPTIONAL_LOCAL_TOOLS = ("local_place", "local_chain", "local_poi", "local_zone_quests", "local_find_text", "local_level_route",
+                        "local_catalog")
 LOCAL_TOOLS += [f"mcp__{LOCAL_NAME}__{t}" for t in OPTIONAL_LOCAL_TOOLS if _local_has(t)]
 HAS_LOCAL_PLACE = f"mcp__{LOCAL_NAME}__local_place" in LOCAL_TOOLS  # 지명/지역 조회
 PLACE_TOOL = "local_place" if HAS_LOCAL_PLACE else "local_search"

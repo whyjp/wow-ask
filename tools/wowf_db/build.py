@@ -42,6 +42,7 @@ import curated as CU  # noqa: E402
 import openmap as OM  # noqa: E402
 import wowsims as WS  # noqa: E402
 import foreverdb as FDB  # noqa: E402
+import travel as TR  # noqa: E402
 import whatstraining as WTR  # noqa: E402
 import leatrix as LX  # noqa: E402
 import delta as DL  # noqa: E402
@@ -1172,6 +1173,38 @@ def apply_foreverdb(lock: dict, raw_dir: Path, db_path: Path, log=print, network
     return rep
 
 
+def apply_travel(lock: dict, raw_dir: Path, db_path: Path, log=print) -> dict:
+    """이동망 단계(travel.py): 클라이언트 TaxiNodes/TaxiPath + forever-db 이동망. zone_levels 가 있어야 한다(openmap 다음)."""
+    w = lock.get("wago") or {}
+    build = w.get("build", W.WAGO_BUILD)
+    try:
+        en = W.read_csv(raw_dir, "TaxiNodes", "enUS", WT.REQ["TaxiNodes"], build)
+        ko = W.read_csv(raw_dir, "TaxiNodes", "koKR", ["ID", "Name_lang"], build)
+        paths = W.read_csv(raw_dir, "TaxiPath", "enUS", WT.REQ["TaxiPath"], build)
+    except W.WagoError:
+        return {"skipped": "wago TaxiNodes/TaxiPath 캐시 없음(build --wago)"}
+    fdb, src = None, f"wago:TaxiNodes/TaxiPath@{build.rsplit('.', 1)[-1]}"
+    pin = lock.get("foreverdb")
+    if pin and FDB.cache_path(raw_dir, pin["version"]).is_file():
+        fdb = FDB.load(FDB.cache_path(raw_dir, pin["version"]))
+        src += f" + foreverdb@{pin['version']}(agrid, TaxiPaths.seconds, Routes, Docks, Portals)"
+    con = sqlite3.connect(str(db_path))
+    try:
+        if not _has_table(con, "zone_levels"):
+            return {"skipped": "zone_levels 없음(OpenMap 단계 전)"}
+        zones = [tuple(r) for r in con.execute(
+            "SELECT DISTINCT area_id, ui_map_id, name_en FROM zone_levels WHERE area_id IS NOT NULL")]
+        parent = {r[0]: r[1] for r in con.execute("SELECT id, parent_id FROM areas WHERE kind='area'")}             if _has_table(con, "areas") else {}
+    finally:
+        con.close()
+    t0 = time.time()
+    rep = TR.write(db_path, TR.build(en, ko, paths, zones, fdb, parent), src)
+    rep["seconds"] = round(time.time() - t0, 1)
+    if rep["nodes_unmatched"]:
+        log(f"  travel: 지역을 못 정한 비행 지점 {len(rep['nodes_unmatched'])}개")
+    return rep
+
+
 def client_fill_foreverdb(lock: dict, raw_dir: Path, db_path: Path) -> dict:
     """포에버 전용으로 들어온 아이템 행(origin='foreverdb')도 클라이언트 표 값이 있으면 그 값으로 둔다(override 정책 원칙).
     ItemSparse: 품질, 템렙, 요구 레벨, 착용 부위. Item: 분류, 착용 부위(ItemSparse 없을 때), 아이콘."""
@@ -1317,6 +1350,7 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         out["fetch"] = fetch_sources(lock, raw_dir, log, fetch)         # 대부분 캐시. OpenMap 3개 + QuestieDB 참고 파일
         out["openmap"] = apply_openmap(lock, raw_dir, db_path, log)
         out["leatrix"] = apply_leatrix(db_path, False, None, not no_leatrix, log)
+        out["travel"] = apply_travel(lock, raw_dir, db_path, log)      # 지역 레벨대가 바뀌므로 이동망 지역도 다시
         out["seconds"] = round(time.time() - t0, 1)
         return out
     if foreverdb:
@@ -1325,6 +1359,7 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         lock = load_lock(lock_path)
         out["fetch"] = fetch_sources(lock, raw_dir, log, fetch)         # 대부분 캐시. forever-db 라이선스 4개
         out["foreverdb"] = apply_foreverdb(lock, raw_dir, db_path, log)
+        out["travel"] = apply_travel(lock, raw_dir, db_path, log)
         out["overrides"] = OV.apply_sync(db_path)
         out["validate"] = apply_validate(lock, raw_dir, db_path, log, game_root)
         out["seconds"] = round(time.time() - t0, 1)
@@ -1360,6 +1395,7 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         out["training"] = apply_training(lock, raw_dir, db_path, log)
         out["openmap"] = apply_openmap(lock, raw_dir, db_path, log)
         out["leatrix"] = apply_leatrix(db_path, False, None, not no_leatrix, log)
+        out["travel"] = apply_travel(lock, raw_dir, db_path, log)
         out["validate"] = apply_validate(lock, raw_dir, db_path, log, game_root)
     elif only != "addon":
         lock = update_lock(lock_path, log) if update else load_lock(lock_path)
@@ -1381,6 +1417,7 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         out["training"] = apply_training(lock, raw_dir, db_path, log)
         out["openmap"] = apply_openmap(lock, raw_dir, db_path, log)
         out["leatrix"] = apply_leatrix(db_path, False, None, not no_leatrix, log)
+        out["travel"] = apply_travel(lock, raw_dir, db_path, log)   # 이동망(zone_levels 다음, travel.py)
         out["curated"] = CU.apply(db_path, wiki_dir, log)          # 위키 chain 블록(docs/14 13절)
         out["titles"] = DL.apply_titles(db_path, titles_path, log)   # 마지막 단계: 한국어 제목 사이드카(있으면)
         out["overrides"] = OV.apply_sync(db_path)                  # delta_overrides(계층, 제목, l10n 정정) → value_overrides
