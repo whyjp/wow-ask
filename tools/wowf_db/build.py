@@ -1356,17 +1356,19 @@ def check_overrides(raw_dir: Path = RAW_DIR, db_path: Path = DB_PATH, lock_path:
         return False, [f"override 정책 파일 오류: {ex}"], {}
     lock = load_lock(lock_path)
     client = None
-    try:
-        client = {WT._i(r["ID"]): (WT._i(r["ItemLevel"]), WT._i(r["RequiredLevel"]))
-                  for r in W.read_csv(raw_dir, "ItemSparse", "enUS", ["ID", "ItemLevel", "RequiredLevel"],
-                                      (lock.get("wago") or {}).get("build", W.WAGO_BUILD))}
+    wbuild = (lock.get("wago") or {}).get("build", W.WAGO_BUILD)
+    try:                                                              # 클라이언트 값: ItemSparse(레벨) + Item(분류)
+        client = {WT._i(r["ID"]): {"item_level": WT._i(r["ItemLevel"]), "required_level": WT._i(r["RequiredLevel"])}
+                  for r in W.read_csv(raw_dir, "ItemSparse", "enUS", ["ID", "ItemLevel", "RequiredLevel"], wbuild)}
+        for r in W.read_csv(raw_dir, "Item", "enUS", ["ID", "ClassID", "SubclassID"], wbuild):
+            client.setdefault(WT._i(r["ID"]), {}).update(class_id=WT._i(r["ClassID"]), subclass_id=WT._i(r["SubclassID"]))
     except W.WagoError:
-        pass
+        client = None
     q_items = q_quest = None
     try:
         raw, _ = load_raw(lock, raw_dir)
         t = transform(raw, log)
-        q_items = {r["id"]: (r["item_level"], r["required_level"]) for r in t["rows"]["item"]}
+        q_items = {r["id"]: {k: r[k] for k in OV.ITEM_CLIENT_FIELDS} for r in t["rows"]["item"]}
         q_quest = {r["id"]: r["name_ko"] for r in t["rows"]["quest"]}
     except (OSError, KeyError, BuildError):
         pass

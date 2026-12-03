@@ -55,7 +55,7 @@ class TestPolicyFile(unittest.TestCase):
     def test_schema_errors(self):
         self._bad(lambda p: p["rules"][0].pop("reason"))
         self._bad(lambda p: p["rules"][0].update(rule="whatever"))
-        self._bad(lambda p: p["rules"][2].pop("audit_reason"))                       # audit=false 인데 사유 없음
+        self._bad(lambda p: next(r for r in p["rules"] if r["audit"] is False).pop("audit_reason"))   # audit=false 인데 사유 없음
         self._bad(lambda p: p["rules"][0].update(sources_in_priority_order=["one"]))
         self._bad(lambda p: p.update(rules=[r for r in p["rules"] if r["id"] != "questie_delta_layers"]))
         self._bad(lambda p: p["rules"].append(dict(p["rules"][0])))                 # id 중복
@@ -128,25 +128,64 @@ class TestClientWins(unittest.TestCase):
 
     def test_check(self):
         policy = OV.load_policy()
-        client = {1: (31, 26), 2: (10, 5), 4: (1, 0), 5: (7, 2)}
-        questie = {1: (30, 25), 2: (10, 5), 3: (40, 35), 4: (60, 58), 5: (None, None)}
+        lv = lambda a, b: {"item_level": a, "required_level": b}  # noqa: E731
+        client = {1: lv(31, 26), 2: lv(10, 5), 4: lv(1, 0), 5: lv(7, 2)}
+        questie = {1: lv(30, 25), 2: lv(10, 5), 3: lv(40, 35), 4: lv(60, 58), 5: lv(None, None)}
         con = sqlite3.connect(self.db)
         try:
             ok, msgs, det = OV.check(con, policy, client, questie, None)
             self.assertTrue(ok, msgs)
-            self.assertEqual(det["item_levels"], {"final_not_client": 0, "audit_final_mismatch": 0, "unaudited": 0})
+            self.assertEqual({k: v for k, v in det["item_client_fields"].items() if k != "fields"},
+                             {"final_not_client": 0, "audit_final_mismatch": 0, "unaudited": 0})
             self.assertEqual(det["suspect_client_value"], 2)
-            ok, msgs, det = OV.check(con, policy, client, {**questie, 2: (11, 5)}, None)   # 감사 누락
+            ok, msgs, det = OV.check(con, policy, client, {**questie, 2: lv(11, 5)}, None)   # 감사 누락
             self.assertFalse(ok)
-            self.assertEqual(det["item_levels"]["unaudited"], 1)
+            self.assertEqual(det["item_client_fields"]["unaudited"], 1)
             con.execute("UPDATE items SET item_level=30 WHERE id=1")                              # 정책 위반 최종 값
             ok, msgs, det = OV.check(con, policy, client, questie, None)
             self.assertFalse(ok)
-            self.assertEqual(det["item_levels"]["final_not_client"], 1)
+            self.assertEqual(det["item_client_fields"]["final_not_client"], 1)
             con.execute("INSERT INTO value_overrides(table_name,row_id,field,policy_id) VALUES('items',1,'x','nope')")
             self.assertFalse(OV.check(con, policy, None, None, None)[0])                          # 정책에 없는 id
         finally:
             con.close()
+
+
+class TestClassClientWins(unittest.TestCase):
+    """분류(class_id/subclass_id): Item 표 값 우선, 빈 칸 채움, 다른 원본은 감사(의심 표시 없음)."""
+
+    def test_class(self):
+        d = Path(tempfile.mkdtemp(prefix="wowf_cls_"))
+        try:
+            db = d / "local.sqlite"
+            con = sqlite3.connect(db)
+            con.executescript(ITEMS + "INSERT INTO items(id, name_en, class_id, subclass_id) VALUES"
+                              "(1, 'Mount', NULL, NULL), (2, 'Moved', 4, 0), (3, 'Same', 7, 5), (4, 'No Client', 2, 7);")
+            con.commit()
+            con.close()
+            t = _empty_tables()
+            t.update(items_wago=[], items_icon_only=[], items_attrs=[], items_class=[
+                {"id": 1, "class_id": 15, "subclass_id": 5}, {"id": 2, "class_id": 15, "subclass_id": 5},
+                {"id": 3, "class_id": 7, "subclass_id": 5}, {"id": 99, "class_id": 1, "subclass_id": 1}])
+            st = WT.write(db, {"tables": t, "report": {}}, {"files": []})
+            con = sqlite3.connect(db)
+            got = {r[0]: r[1:] for r in con.execute("SELECT id, class_id, subclass_id FROM items")}
+            aud = con.execute("SELECT row_id, field, source_value, final_value, policy_id, note FROM value_overrides "
+                              "ORDER BY row_id, field").fetchall()
+            client = {1: {"class_id": 15, "subclass_id": 5}, 2: {"class_id": 15, "subclass_id": 5},
+                      3: {"class_id": 7, "subclass_id": 5}}
+            questie = {1: {"class_id": None, "subclass_id": None}, 2: {"class_id": 4, "subclass_id": 0},
+                       3: {"class_id": 7, "subclass_id": 5}, 4: {"class_id": 2, "subclass_id": 7}}
+            ok, msgs, det = OV.check(con, OV.load_policy(), client, questie, None)
+            con.close()
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+        self.assertEqual(got, {1: (15, 5), 2: (15, 5), 3: (7, 5), 4: (2, 7)})
+        self.assertEqual(aud, [(2, "class_id", "4", "15", "item_class_client_wins", None),
+                               (2, "subclass_id", "0", "5", "item_class_client_wins", None)])
+        self.assertEqual((st["class_null_before"], st["class_null_after"], st["class_overrides"]["item_class_client_wins"]),
+                         (1, 0, 2))
+        self.assertTrue(ok, msgs)
 
 
 class TestLayerSync(unittest.TestCase):

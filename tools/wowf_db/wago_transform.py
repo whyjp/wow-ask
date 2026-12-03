@@ -536,6 +536,8 @@ def transform(raw_dir: Path, build: str = W.WAGO_BUILD) -> dict:
     out["items_icon_only"] = icon_only
     # F1: ItemSparse 의 모든 행(걸러낸 행 포함)의 속성. 새 행은 만들지 않고 이미 있는 items 행만 채운다(write).
     out["items_attrs"] = [item_attrs(k, r) for k, r in isp_en.items()]
+    # 분류: Item 표(클라이언트)의 ClassID/SubclassID. 모든 Item 행(새 행은 만들지 않음, write 에서 클라이언트 값 우선)
+    out["items_class"] = [{"id": k, "class_id": _i(r["ClassID"]), "subclass_id": _i(r["SubclassID"])} for k, r in it.items()]
     for k, v in out.items():
         rep["rows"][k] = len(v)
     for k, col in (("spells", "name_ko"), ("abilities", "name_ko"), ("recipes", "name_ko"), ("talents", "name_ko"),
@@ -943,6 +945,13 @@ def write(db_path: Path, res: dict, lock_wago: dict) -> dict:
                 inv_upd += con.execute("UPDATE items SET inventory_type=coalesce(inventory_type,?) WHERE id=?",
                                        (r["inventory_type"], r["id"])).rowcount
         quality_after = con.execute("SELECT COUNT(*) FROM items WHERE quality IS NULL").fetchone()[0]
+        # 분류(class_id/subclass_id): 클라이언트 Item 표 우선(override_policy item_class_client_wins). 다른 원본은 감사 표에
+        class_null = con.execute("SELECT COUNT(*) FROM items WHERE class_id IS NULL").fetchone()[0]
+        class_audit = OV.record_client_wins(con, t.get("items_class", []), f"wago:Item@{BUILD_SHORT}",
+                                            "QuestieDB(base+delta 계층)", fields=OV.ITEM_CLASS_POLICIES, suspect=False)
+        con.executemany("UPDATE items SET class_id=coalesce(?,class_id), subclass_id=coalesce(?,subclass_id) WHERE id=?",
+                        [(r["class_id"], r["subclass_id"], r["id"]) for r in t.get("items_class", [])])
+        class_null_after = con.execute("SELECT COUNT(*) FROM items WHERE class_id IS NULL").fetchone()[0]
         # 검색 색인(names_ko)에 새 아이템 이름 추가
         con.execute("CREATE TABLE IF NOT EXISTS names_ko(kind TEXT NOT NULL, id INTEGER NOT NULL, name_ko TEXT, "
                     "name_en TEXT, in_data INTEGER, PRIMARY KEY(kind, id))")
@@ -957,7 +966,8 @@ def write(db_path: Path, res: dict, lock_wago: dict) -> dict:
         stats = {"items_updated": upd, "items_inserted": ins, "items_icon_only_filled": icon_upd,
                  "items_attrs_updated": attr_upd, "items_inventory_type_from_item": inv_upd,
                  "quality_null_before_attrs": quality_before, "quality_null_after_attrs": quality_after,
-                 "level_overrides": level_audit}
+                 "level_overrides": level_audit, "class_overrides": class_audit,
+                 "class_null_before": class_null, "class_null_after": class_null_after}
     finally:
         con.close()
     return stats

@@ -600,6 +600,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 |---|---|---|---|---|---|
 | `item_level_client_wins` | items.item_level | ItemSparse > QuestieDB(계층 적용 후) > wowsims | client_wins | 예 | `wago_transform.write`, `overrides.record_client_wins`, `wowsims.apply`(빈 칸만) |
 | `item_required_level_client_wins` | items.required_level | 위와 같음(ItemSparse 0 = 요구 없음도 값) | client_wins | 예 | 위와 같음 |
+| `item_class_client_wins` | items.class_id, subclass_id | Item(클라이언트) > QuestieDB | client_wins | 예 | `wago_transform.write`(`items_class`), `overrides.record_client_wins` |
 | `item_quality_fill` | items.quality | ItemSparse > wowsims | fill_only | 아니오(덮어쓰기 없음) | `wago_transform.write`, `wowsims.apply` |
 | `item_name_ko_l10n_override` | items.name_ko | lookupOverrides koKR > lookupItems koKR > ItemSparse koKR | override_file_then_fill | 예(`delta_overrides` 경유) | `build.transform`(`parse_overrides`), `wago_transform.write` |
 | `quest_name_ko_client_title` | quests.name_ko | 클라이언트 API 제목 > QuestieDB l10n | client_wins | 예(`delta_overrides` 경유) | `delta.apply_titles` |
@@ -616,7 +617,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 ### 19.2 감사 표
 `value_overrides(table_name, row_id, field, source_value, source, final_value, winner_source, policy_id, build_id, note)`. `table`은 SQL 예약어라 `table_name`으로 했다. `build_id`는 그 빌드의 `meta.generated_at`. 규칙별로 지우고 다시 넣으므로 다시 빌드해도 같은 결과다. 아이템 레벨 행은 wago 단계(`WT.write`)가, `delta_overrides` 계열은 빌드 끝(`overrides.apply_sync`, `build --titles` 뒤에도)이 만든다.
 
-`[관찰]` 2026-12-03 빌드 행 수: `item_level_client_wins` 232, `item_required_level_client_wins` 418, `item_name_ko_l10n_override` 2, `quest_name_ko_client_title` 2, `questie_delta_layers` 4,290. DB 크기 63,623,168 → 64,659,456 B(+약 1.0 MB). 전체 빌드 24.7~32.9 초(세 번 측정).
+`[관찰]` 2026-12-03 빌드 행 수: `item_level_client_wins` 232, `item_required_level_client_wins` 418, `item_class_client_wins` 1,519(class_id 499, subclass_id 1,020. 이와 별도로 비어 있던 분류 1,879행을 채웠고, 탈것 분류 15/5 아이템 조회가 29 → 111개가 됐다), `item_name_ko_l10n_override` 2, `quest_name_ko_client_title` 2, `questie_delta_layers` 4,290. DB 크기 63,623,168 → 64,659,456 B(+약 1.0 MB). 전체 빌드 24.7~32.9 초(세 번 측정).
 
 ### 19.3 의심 표시 `suspect_client_value`
 클라이언트 값이 0 또는 1 이고 원본이 5 이상이면 `note='suspect_client_value'`. 값은 결정대로 클라이언트 값을 쓰고 표시만 남긴다(사용자가 예외를 정할 수 있게). `[관찰]` 288건(아이템 287개): 요구 레벨 287, 템렙 1. 예: 13603 최상급 주문석 요구 레벨 60 → 0, 20810 서명된 야전 임무 보고서 템렙 60 → 1. 목록은 `python -X utf8 tools/wowf_db/build.py overrides`(상위 20).
