@@ -2447,6 +2447,74 @@
      5
     ]
    ]
+  },
+  {
+   "id": "list-gear-faction-filter",
+   "trap": "판매·퀘스트로만 얻는 장비는 반대 진영 출처면 뺀다",
+   "tool": "local_list",
+   "args": {
+    "kind": "gear",
+    "slot": "손목",
+    "armor": "plate",
+    "level_min": 55,
+    "level_max": 60
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "WARRIOR"
+   },
+   "expect": [
+    [
+     "ge",
+     "excluded_faction",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "list-gear-no-level",
+   "trap": "레벨을 모르면 요구 레벨 전체(0건으로 오독 방지)",
+   "tool": "local_list",
+   "args": {
+    "kind": "gear",
+    "slot": "손목"
+   },
+   "expect": [
+    [
+     "eq",
+     "filters.required_level",
+     [
+      0,
+      100
+     ]
+    ],
+    [
+     "ge",
+     "count",
+     100
+    ]
+   ]
+  },
+  {
+   "id": "dungeon-entrance-questie-disagrees",
+   "trap": "후보 하나인데 빌드가 버린 가라앉은 사원 입구는 어긋남 표시",
+   "tool": "local_dungeon",
+   "args": {
+    "name": "가라앉은 사원"
+   },
+   "expect": [
+    [
+     "has",
+     "entrances[].questie_disagrees",
+     true
+    ],
+    [
+     "has",
+     "entrances[].map_candidates[].ui_map_id",
+     1435
+    ]
+   ]
   }
  ]
 }

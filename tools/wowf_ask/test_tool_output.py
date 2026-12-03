@@ -41,7 +41,7 @@ INSERT INTO items(id, name_ko, name_en, quality, required_level, vendors, buy_pr
   VALUES(10, '반지', 'Ring', 3, 60, '[500]', 120000, 11, 730, 7), (11, '물', 'Water', 1, 0, NULL, 25, 0, NULL, NULL),
         (12, '빵', 'Bread', 1, 5, '[501, 500]', 50, 0, NULL, NULL);
 INSERT INTO fdb_vendor_items VALUES(11, 500, 20, 5, NULL, 1), (12, 500, NULL, NULL, '["Requires Level 5"]', 1);
-CREATE TABLE quests(id INTEGER PRIMARY KEY, zone_id INTEGER);
+CREATE TABLE quests(id INTEGER PRIMARY KEY, zone_id INTEGER, race_mask INTEGER);
 CREATE TABLE dungeons(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, instance_kind TEXT, faction TEXT, level_min INTEGER,
   level_max INTEGER, entry_level INTEGER, max_players INTEGER, encounters TEXT);
 CREATE TABLE dungeon_entrances(id INTEGER PRIMARY KEY, dungeon_id INTEGER, ui_map_name_ko TEXT, ui_map_name_en TEXT);
@@ -58,7 +58,9 @@ INSERT INTO items(id, name_ko, name_en, quality, item_level, required_level, cla
   (103, '획득처 없는 판금', 'No Source', 4, 70, 60, 4, 4, 9, NULL, '{"Armor": 400, "Strength": 30}', NULL, NULL, NULL, NULL),
   (104, '성기사 전용', 'Paladin Only', 3, 65, 59, 4, 4, 9, 2, '{"Armor": 310, "Strength": 20}', NULL, '[700]', NULL, NULL),
   (105, '빠른 도끼', 'Fast Axe', 3, 30, 27, 2, 1, 17, NULL, '{"Strength": 5}', 25.5, NULL, NULL, '[600]'),
-  (106, '느린 도끼', 'Slow Axe', 3, 32, 28, 2, 1, 17, NULL, '{"Strength": 9}', 20.0, '[700]', NULL, NULL);
+  (106, '느린 도끼', 'Slow Axe', 3, 32, 28, 2, 1, 17, NULL, '{"Strength": 9}', 20.0, '[700]', NULL, NULL),
+  (107, '호드 상인 손목', 'Horde Wrist', 3, 50, 58, 4, 4, 9, NULL, '{"Armor": 200}', NULL, NULL, NULL, '[800]');
+INSERT INTO npcs(id, name_ko, name_en, friendly_to, npc_flags) VALUES(800, '호드 상인', 'Horde Vendor', 'H', 4);
 INSERT INTO npcs(id, name_ko, name_en, level_min, level_max, rank, friendly_to) VALUES(700, '정예 트롤', 'Elite Troll', 48, 50, 1, NULL),
   (701, '희귀 정예', 'Rare Elite', 52, 52, 2, NULL), (702, '아군 경비병', 'Guard', 55, 55, 1, 'H'), (703, '보통 몹', 'Mob', 45, 46, 0, NULL),
   (704, '보스 몹', 'Boss', 9999, 9999, 3, NULL), (705, '다른 지역 정예', 'Elsewhere', 30, 30, 1, NULL);
@@ -142,6 +144,10 @@ class Entrance(Base):
         self.assertEqual((cands[1427]["x"], cands[1427]["y"]), (round(x, 2), round(y, 2)))
         self.assertEqual(cands[1427]["map_name"], "이글거리는 협곡")
         self.assertTrue(e["approx"])
+        self.assertNotIn("questie_disagrees", e)                                  # 후보 둘: 경계 겹침
+        e = srv._entrance(dict(row, world_x=-7000.0, world_y=-2000.0))            # 1427 하나에만 들어가는 점
+        self.assertEqual([c["ui_map_id"] for c in e["map_candidates"]], [1427])
+        self.assertTrue(e["questie_disagrees"])
         e = srv._entrance(dict(row, world_x=0.0, world_y=0.0))                    # 어느 지역에도 안 들어감
         self.assertNotIn("map_candidates", e)
         self.assertIn("월드 좌표만", e["location_note"])
@@ -170,9 +176,19 @@ class ListTool(Base):
         err, d = self.call("local_list", {"kind": "gear", "slot": "손목", "armor": "plate", "level_min": 55, "level_max": 60},
                            klass="WARRIOR")
         self.assertFalse(err)
-        self.assertEqual([x["id"] for x in d["items"]], [101, 100])                 # 아이템 레벨 순, 천·획득처 없음·성기사 전용 제외
+        self.assertEqual([x["id"] for x in d["items"]], [101, 100, 107])            # 아이템 레벨 순, 천·획득처 없음·성기사 전용 제외
         self.assertEqual((d["excluded_no_source"], d["excluded_class"]), (1, 1))
         self.assertEqual(d["items"][1]["drop_from"][0]["id"], 700)
+        args = {"kind": "gear", "slot": "손목", "armor": "plate", "level_min": 55, "level_max": 60}
+        err, d = self.call("local_list", args, faction="Alliance")
+        self.assertNotIn(107, [x["id"] for x in d["items"]])                         # 판매 NPC 가 모두 반대 진영
+        self.assertEqual(d["excluded_faction"], 1)
+        err, d = self.call("local_list", args, faction="Horde")
+        self.assertIn(107, [x["id"] for x in d["items"]])
+        err, d = self.call("local_list", {"kind": "gear", "slot": "손목"})
+        self.assertEqual(d["filters"]["required_level"], [0, 100])                   # 레벨을 모르면 전체(0건으로 오독 방지)
+        err, d = self.call("local_list", {"kind": "gear", "slot": "손목", "level_min": 55}, level=42)
+        self.assertEqual(d["filters"]["required_level"], [55, 100])
         self.assertEqual(d["items"][0]["sources"], ["quest"])
         err, d = self.call("local_list", {"kind": "gear", "slot": "손목", "stat": "힘", "level_min": 55, "level_max": 60},
                            klass="PALADIN")

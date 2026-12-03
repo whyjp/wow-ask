@@ -1885,8 +1885,11 @@ class LocalServer:
             if cands:
                 d["map_candidates"] = cands
                 d["approx"] = True
+                if len(cands) == 1:
+                    d["questie_disagrees"] = True    # 후보가 하나인데 빌드가 버린 경우는 QuestieDB 입구와 10%p 넘게 어긋날 때뿐이다
                 d["location_note"] = ("월드 좌표를 지역 지도마다 바꾼 근사 좌표다(UiMapAssignment 경계). 지역 경계가 겹치거나 QuestieDB "
-                                      "입구와 어긋나 지도 하나로 정하지 않았다. 각 후보는 그 지역 지도 기준으로 본 같은 지점이다.")
+                                      "입구와 어긋나 지도 하나로 정하지 않았다. 각 후보는 그 지역 지도 기준으로 본 같은 지점이다. questie_disagrees=true 면 "
+                                      "QuestieDB 입구 좌표와 많이 달라 위치가 틀렸을 수 있다.")
             else:
                 d["location_note"] = "지도 좌표를 정하지 못했다(대륙 %s 월드 좌표만 있음)." % r["continent_id"]
         d["name_match"] = r["match_method"]
@@ -2304,7 +2307,9 @@ class LocalServer:
                 skipped.append(k)                    # 예전 DB: 설명 열이 아직 없다(build --wago 필요)
                 continue
             where = " AND ".join(f"({hay}) LIKE ? ESCAPE '\\'" for _ in terms)
-            rows = self.db.q(f"SELECT id, name_ko, name_en, {', '.join(need)} FROM {table} WHERE {where} "
+            sel = ", ".join("coalesce(effect_resolved_ko, effect_ko) AS effect_resolved_ko" if c == "effect_resolved_ko" else c
+                            for c in need)
+            rows = self.db.q(f"SELECT id, name_ko, name_en, {sel} FROM {table} WHERE {where} "
                              f"ORDER BY length({hay}), id LIMIT ?", (*like, 300 if k == "quest" and filtered else limit))
             for r in rows:
                 if k == "quest" and self._excluded("quest", r["id"]):
@@ -3234,9 +3239,10 @@ class LocalServer:
             where.append("stats LIKE ?")
             params.append(f'%"{skey}"%')
         lo, hi = lv["level_min"], lv["level_max"]
-        if hi is None:
-            hi = self.server_level if self.server_level is not None else 100
-        lo = lo if lo is not None else max(0, hi - 10)
+        if hi is None:                               # 플레이어 레벨까지(레벨을 모르거나 level_min 이 더 높으면 100)
+            hi = self.server_level if self.server_level is not None and (lo is None or lo <= self.server_level) else 100
+        if lo is None:
+            lo = max(0, hi - 10) if lv["level_max"] is not None or self.server_level is not None else 0
         if lo > hi:
             raise ToolError("level_min 이 level_max 보다 큽니다.")
         where.append("coalesce(required_level, 0) BETWEEN ? AND ?")
@@ -3248,15 +3254,28 @@ class LocalServer:
                    + ("EXISTS(SELECT 1 FROM fdb_drop_rates f WHERE f.item_id = items.id)" if has_dr else "0") + " AS s_fdrop, "
                    + ("EXISTS(SELECT 1 FROM fdb_vendor_items v WHERE v.item_id = items.id)" if has_vi else "0") + " AS s_fvendor")
         rows = self.db.q(f"SELECT id, name_ko, name_en, quality, item_level, required_level, class_id, subclass_id, inventory_type, "
-                         f"allowable_class, stats, weapon_dps, npc_drops, {src_sql} FROM items WHERE " + " AND ".join(where), params)
+                         f"allowable_class, stats, weapon_dps, npc_drops, vendors, quest_rewards, {src_sql} FROM items WHERE "
+                         + " AND ".join(where), params)
+        filtering = self._me is not None or self._race_bit is not None
         by_dps = skey is None and slot is not None and GEAR_SLOTS[slot.strip().lower()] <= {13, 17, 21, 22, 15, 25, 26}
-        out, no_source, class_out = [], 0, 0
+        out, no_source, class_out, side_out = [], 0, 0, 0
         for r in rows:
             srcs = [n for n, f in (("drop", r["s_drop"] or r["s_fdrop"]), ("object", r["s_object"]), ("container", r["s_item"]),
                                     ("vendor", r["s_vendor"] or r["s_fvendor"]), ("quest", r["s_quest"])) if f]
             if not srcs:
                 no_source += 1                       # 획득처 기록이 없는 행(시험용·미구현 아이템 포함)은 뺀다
                 continue
+            if filtering and not set(srcs) & {"drop", "object", "container"}:
+                vend = set(self._ids(r["vendors"]))
+                if has_vi and "vendor" in srcs:
+                    vend |= {v[0] for v in self.db.q("SELECT npc_id FROM fdb_vendor_items WHERE item_id=?", (r["id"],))}
+                ok = [n for n in ("vendor", "quest") if n in srcs and any(
+                    not self._excluded("npc" if n == "vendor" else "quest", i)
+                    for i in (vend if n == "vendor" else self._ids(r["quest_rewards"])))]
+                if not ok:
+                    side_out += 1                    # 판매 NPC·보상 퀘스트가 모두 반대 진영(또는 다른 종족 전용)
+                    continue
+                srcs = ok
             ac = r["allowable_class"]
             if self._class_bit is not None and ac and ac > 0 and not (ac & self._class_bit) and (ac & 0x7FF) != 0x7FF:
                 class_out += 1
@@ -3278,7 +3297,7 @@ class LocalServer:
         body = {"filters": {k: v for k, v in {"slot": slot, "armor": armor, "stat": skey, "required_level": [lo, hi],
                                                "class": self._class}.items() if v is not None},
                 "count": len(out), "items": out[:lim], **({"truncated": True} if len(out) > lim else {}),
-                "excluded_no_source": no_source, "excluded_class": class_out,
+                "excluded_no_source": no_source, "excluded_class": class_out, "excluded_faction": side_out,
                 "sort": f"{skey} 높은 순" if skey else "무기 DPS 높은 순" if by_dps else "아이템 레벨 높은 순",
                 "note": "획득처(드롭·판매·퀘스트) 기록이 있는 장비만. 직업은 아이템의 허용 직업으로만 걸렀고 방어구·무기 숙련은 거르지 않았다. "
                         "추천·BiS 판단은 이 목록 밖의 정보다. " + WOWSIMS_NOTE}
