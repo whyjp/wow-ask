@@ -271,6 +271,36 @@
         }
       ],
       "acquired": "2026-12-03"
+    },
+    {
+      "repo": "foreverfraddons/forever-db",
+      "ref": "32fba96fb55e7a7ee32d6416b37a616e225eec97",
+      "sha": "32fba96fb55e7a7ee32d6416b37a616e225eec97",
+      "commit_date": "2026-12-03T09:58:40Z",
+      "role": "license-reference",
+      "files": [
+        {
+          "path": "ForeverDB/LICENSE-DATA.txt",
+          "blob_sha": "fe3f047963a3f59111d4ee3356b1580f6e27ce35",
+          "size": 3664
+        },
+        {
+          "path": "ForeverDB/LICENSE-AllTheThings.txt",
+          "blob_sha": "8c87dc3b43c3fa36652093b325fbbc0910cd57d8",
+          "size": 1079
+        },
+        {
+          "path": "ForeverDB/LICENSE-pfQuest.txt",
+          "blob_sha": "7cc912a3596374f191552073439de75f00e3123e",
+          "size": 1081
+        },
+        {
+          "path": "ForeverDB/LICENSE-DropTables.txt",
+          "blob_sha": "3a62eef75582bad0bc496ad56624e9b7115d7d78",
+          "size": 24522
+        }
+      ],
+      "acquired": "2026-12-03"
     }
   ],
   "wago": {
@@ -729,6 +759,18 @@
     ],
     "user_agent": "wowf-db/1.0 (personal use)",
     "min_interval_s": 1.25,
+    "acquired": "2026-12-03"
+  },
+  "foreverdb": {
+    "repo": "foreverfraddons/forever-db",
+    "release": "latest",
+    "version": "2026.12.03.70",
+    "commit": "32fba96fb55e7a7ee32d6416b37a616e225eec97",
+    "asset": "forever.json.gz",
+    "sha256": "19d9e3482d689dee597399ee615fcfbe3d691eecc7df73ac5ccfe98096fce820",
+    "size": 20544337,
+    "data_hash": "093c0d847abe7feb",
+    "published": "2026-12-03T09:58:49Z",
     "acquired": "2026-12-03"
   }
 }

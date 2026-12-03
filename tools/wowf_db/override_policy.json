@@ -239,6 +239,25 @@
       ],
       "audit": false,
       "audit_reason": "원래 NULL 인 칸만 채운다. 어떤 방법으로 이었는지는 dungeons.map_match 에 남는다."
+    },
+    {
+      "id": "foreverdb_fill_only",
+      "table": "npcs, objects, items, quests, fdb_*",
+      "field": "포에버 전용 행과 fdb_* 보강 표",
+      "sources_in_priority_order": [
+        "우리 원천(클라이언트 > QuestieDB 고정 sha > wowsims)",
+        "forever-db 병합 릴리스"
+      ],
+      "rule": "fill_only",
+      "reason": "forever-db 는 우리 DB 에 없는 행과 없는 표(드롭 확률, 판매 가격, 이동망)만 더한다. 겹치는 값은 cross_checks 로 비교만 한다. 포에버 전용으로 들어온 아이템 행도 클라이언트 표(ItemSparse, Item) 값이 있으면 그 값으로 둔다.",
+      "decided_by": "user",
+      "date": "2026-12-03",
+      "impl": [
+        "tools/wowf_db/foreverdb.py apply",
+        "tools/wowf_db/build.py client_fill_foreverdb"
+      ],
+      "audit": false,
+      "audit_reason": "덮어쓰기가 없다(origin='foreverdb' 행만 지우고 다시 넣음)."
     }
   ],
   "cross_checks": [
@@ -367,6 +386,153 @@
         "tools/wowf_db/validate.py chk_gj_cooking"
       ],
       "reason": "요리 교관 위치 교차 확인. 갓존슨 작성 자료라 비교 결과(행 id)만 남긴다."
+    },
+    {
+      "other": "forever-db 병합 릴리스(GPL-3.0, 클라이언트 표 + AllTheThings + QuestieDB 포에버 + VMaNGOS/cMaNGOS/pfQuest + 녹화)",
+      "other_class": "derived",
+      "severity": "warn",
+      "min_source_rows": 1000,
+      "store_other": true,
+      "optional": true,
+      "tolerance": {
+        "kind": "exact"
+      },
+      "id": "foreverdb_item_fields",
+      "check": "foreverdb_fields",
+      "entity": "item",
+      "table": "items",
+      "field": "quality, required_level, item_level, class_id, subclass_id, inventory_type",
+      "stored": "items(정책 우선순위 결과)",
+      "impl": [
+        "tools/wowf_db/validate.py chk_fdb_fields"
+      ],
+      "reason": "forever-db 도 클라이언트 값 우선이다. 차이는 QuestieDB 값이 남은 행이나 빌드 차이다."
+    },
+    {
+      "other": "forever-db 병합 릴리스(GPL-3.0, 클라이언트 표 + AllTheThings + QuestieDB 포에버 + VMaNGOS/cMaNGOS/pfQuest + 녹화)",
+      "other_class": "derived",
+      "severity": "warn",
+      "min_source_rows": 1000,
+      "store_other": true,
+      "optional": true,
+      "tolerance": {
+        "kind": "exact"
+      },
+      "id": "foreverdb_npc_fields",
+      "check": "foreverdb_fields",
+      "entity": "npc",
+      "table": "npcs",
+      "field": "level_min, level_max, rank",
+      "stored": "QuestieDB(고정 sha)",
+      "impl": [
+        "tools/wowf_db/validate.py chk_fdb_fields"
+      ],
+      "reason": "forever-db 는 QuestieDB 새 커밋과 MaNGOS 다수결을 섞는다."
+    },
+    {
+      "other": "forever-db 병합 릴리스(GPL-3.0, 클라이언트 표 + AllTheThings + QuestieDB 포에버 + VMaNGOS/cMaNGOS/pfQuest + 녹화)",
+      "other_class": "derived",
+      "severity": "warn",
+      "min_source_rows": 1000,
+      "store_other": true,
+      "optional": true,
+      "tolerance": {
+        "kind": "exact"
+      },
+      "id": "foreverdb_quest_fields",
+      "check": "foreverdb_fields",
+      "entity": "quest",
+      "table": "quests",
+      "field": "level, min_level",
+      "stored": "QuestieDB(고정 sha)",
+      "impl": [
+        "tools/wowf_db/validate.py chk_fdb_fields"
+      ],
+      "reason": "같은 이유."
+    },
+    {
+      "other": "forever-db 병합 릴리스(GPL-3.0, 클라이언트 표 + AllTheThings + QuestieDB 포에버 + VMaNGOS/cMaNGOS/pfQuest + 녹화)",
+      "other_class": "derived",
+      "severity": "warn",
+      "min_source_rows": 1000,
+      "store_other": true,
+      "optional": true,
+      "tolerance": {
+        "kind": "text_norm",
+        "ignore": "spaces"
+      },
+      "id": "foreverdb_npc_name_ko",
+      "check": "foreverdb_name_ko",
+      "entity": "npc",
+      "table": "npcs",
+      "field": "name_ko",
+      "stored": "QuestieDB l10n koKR",
+      "impl": [
+        "tools/wowf_db/validate.py chk_fdb_name_ko"
+      ],
+      "reason": "띄어쓰기 차이는 같다고 본다."
+    },
+    {
+      "other": "forever-db 병합 릴리스(GPL-3.0, 클라이언트 표 + AllTheThings + QuestieDB 포에버 + VMaNGOS/cMaNGOS/pfQuest + 녹화)",
+      "other_class": "derived",
+      "severity": "warn",
+      "min_source_rows": 1000,
+      "store_other": true,
+      "optional": true,
+      "tolerance": {
+        "kind": "text_norm",
+        "ignore": "spaces"
+      },
+      "id": "foreverdb_quest_name_ko",
+      "check": "foreverdb_name_ko",
+      "entity": "quest",
+      "table": "quests",
+      "field": "name_ko",
+      "stored": "클라이언트 제목 > QuestieDB l10n",
+      "impl": [
+        "tools/wowf_db/validate.py chk_fdb_name_ko"
+      ],
+      "reason": "같은 이유."
+    },
+    {
+      "other": "forever-db 병합 릴리스(GPL-3.0, 클라이언트 표 + AllTheThings + QuestieDB 포에버 + VMaNGOS/cMaNGOS/pfQuest + 녹화)",
+      "other_class": "derived",
+      "severity": "warn",
+      "min_source_rows": 1000,
+      "store_other": true,
+      "optional": true,
+      "tolerance": {
+        "kind": "set"
+      },
+      "id": "foreverdb_vendor_pairs",
+      "check": "foreverdb_vendors",
+      "table": "items",
+      "field": "vendors",
+      "stored": "QuestieDB items.vendors",
+      "impl": [
+        "tools/wowf_db/validate.py chk_fdb_vendors"
+      ],
+      "reason": "우리 판매 NPC 가 forever-db 판매 목록에 없는 쌍을 센다(반대 방향은 fdb_vendor_items.in_local)."
+    },
+    {
+      "id": "foreverdb_vendor_price",
+      "check": "foreverdb_vendor_price",
+      "table": "items",
+      "field": "buy_price",
+      "stored": "wago:ItemSparse@71139 BuyPrice",
+      "other": "forever-db 관측 판매 가격(vp, vendx)",
+      "other_class": "derived",
+      "tolerance": {
+        "kind": "exact"
+      },
+      "severity": "warn",
+      "min_source_rows": 100,
+      "store_other": true,
+      "optional": true,
+      "impl": [
+        "tools/wowf_db/validate.py chk_fdb_vendor_price"
+      ],
+      "reason": "상점 관측 가격이 클라이언트 기본 구매가와 다르면 평판 할인·상점별 가격·변경 가능성. 저장값은 바꾸지 않는다."
     }
   ]
 }

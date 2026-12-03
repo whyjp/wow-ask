@@ -12,6 +12,7 @@
 | Questie `github.com/Questie/Questie` (라이선스 참고용, 데이터 원천 아님) | `LICENSE.md` | `6c70af1cc283ad4821a5a7b5e9d10f061c343754` (취득 2026-12-03; 이전 `70646dc`, `LICENSE.md` blob sha 동일) | QuestieDB LICENSE.md가 "Questie에서 가져온 부분은 Questie 라이선스를 따른다"고 해서 함께 보관 |
 | OpenMap `github.com/openmap-world/openmap` (MIT, 14절) | `OpenMap/Data/Forever/Levels.lua`(지역 레벨대), `OpenMap/Data/Forever/Places.lua`(던전 입구와 레벨), 루트 `LICENSE` | `0c8c81273e454ae2a0079c9cdbe444fcf054d9c0` (2026-11-29T16:57:52Z, 취득 2026-12-03) | MIT, 사본 `tools/wowf_db/licenses/OpenMap-MIT.txt`. Blizzard 아트는 제외 |
 | wowsims/forever `github.com/wowsims/forever` (MIT, 18절) | `assets/database/db.json`, `assets/database/leftover_db.json`(아이템 능력치·무기 피해), `proto/common.proto`(능력치 번호), 루트 `LICENSE` | `6d9f826e21a1a0f5b0a93c79e26f63917aa77cf9` (2026-12-03T08:41:14Z, 취득 2026-12-03) | MIT, 사본 `tools/wowf_db/licenses/wowsims-forever-MIT.txt` |
+| forever-db `github.com/foreverfraddons/forever-db` (GPL-3.0, 21절, `docs/27`) | 릴리스 `latest`의 `forever.json.gz` + 같은 커밋의 `ForeverDB/LICENSE-*.txt` 4개 | 버전 `2026.12.03.70`, 커밋 `32fba96f…`, sha256 `19d9e348…`(취득 2026-12-03) | GPL-3.0(원천별 고지 사본 `tools/wowf_db/licenses/ForeverDB-*.txt`) |
 | wago.tools DB2 공개 CSV(제품 `wowf`) | 주문, 직업 기술, 특성, 제작법, 마법부여, 업적, 평판, 종족, 직업, 던전, 지역 이름, 아이템 품질/아이콘/속성, 던전 조율 레벨 (11절, 18절) | 빌드 `1.60.1.71139`, 파일 56개 SHA-256 고정(취득 2026-12-03, ContentTuning·MapDifficulty·ItemExtendedCost 추가로 53 → 56) | 오픈소스 라이선스 없음. Blizzard 게임 데이터. 계약 19.6 예외로 사용 |
 
 - 파일별 blob sha와 크기는 [`tools/wowf_db/SOURCES.lock.json`](../tools/wowf_db/SOURCES.lock.json)에 있다. 빌드는 그 sha의 파일만 받고(`gh api .../contents/<path>?ref=<sha>`, 순차), 받은 바이트의 git blob sha를 잠금과 대조한다. 다르면 중단한다.
@@ -657,3 +658,10 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 | `godjohnson_cooking_trainers` | community(D) | 18 | 0 | pass |
 
 `check` 전체 12.6 초(override 원본 재변환 포함), 교차 검증만 약 1 초.
+
+## 21. forever-db 보강 표 `fdb_*`와 포에버 전용 행 (2026-12-03, `docs/27`)
+
+- 생성: `python -X utf8 tools/wowf_db/build.py build --foreverdb`(잠금에 없거나 `--update`면 지금 `latest`로 고정). 전체 `build`와 `build --wago`도 wowsims 다음에 다시 만든다. `tools/wowf_db/foreverdb.py`.
+- 표: `fdb_drop_rates(item_id, source_kind npc|object|item|skin, sources JSON [[id, 1만 번당 확률]], kept, total_with_rate)`, `fdb_npc_gold`, `fdb_vendor_items(item_id, npc_id, price, stack, requirements, in_local)`, `fdb_travel(kind, id, name, data JSON)`, `fdb_taxi`.
+- 포에버 전용 행은 `origin='foreverdb'`이고 다시 적용할 때 지우고 다시 넣는다. 우리 원천 행은 건드리지 않는다. 아이템 행은 클라이언트 표 값으로 맞춘다.
+- 교차 검증 규칙 7개(`foreverdb_*`)와 숫자는 `docs/27` 5절. 크기 +9.98 MB.

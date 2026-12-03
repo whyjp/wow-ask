@@ -39,6 +39,7 @@ import wago_transform as WT  # noqa: E402
 import curated as CU  # noqa: E402
 import openmap as OM  # noqa: E402
 import wowsims as WS  # noqa: E402
+import foreverdb as FDB  # noqa: E402
 import leatrix as LX  # noqa: E402
 import delta as DL  # noqa: E402
 import overrides as OV  # noqa: E402
@@ -134,9 +135,11 @@ def update_lock(lock_path: Path = LOCK_PATH, log=print) -> dict:
     for s in (q, l):
         s["acquired"] = today
     old = load_lock(lock_path) if Path(lock_path).is_file() else {}
-    extra = [x for x in old.get("sources", []) if x.get("repo") in (OM.OM_REPO, WS.WS_REPO)]   # --openmap/--wowsims 로만 갱신
+    extra = [x for x in old.get("sources", []) if x.get("repo") in (OM.OM_REPO, WS.WS_REPO, FDB.FDB_REPO)]   # --openmap/--wowsims/--foreverdb 로만 갱신
     lock = {"schema": 1, "note": "build.py --update 로만 갱신한다. 빌드는 아래 sha 의 파일만 받는다.",
             "sources": [q, l] + extra, "wago": old.get("wago", WAGO_DEFAULT)}
+    if old.get("foreverdb"):
+        lock["foreverdb"] = old["foreverdb"]                                    # --foreverdb --update 로만 갱신
     write_json(lock_path, lock)
     return lock
 
@@ -1125,6 +1128,70 @@ def apply_wowsims(lock: dict, raw_dir: Path, db_path: Path, log=print) -> dict:
     return rep
 
 
+def pin_foreverdb(lock: dict, lock_path: Path, update: bool = False, log=print) -> dict:
+    """잠금에 forever-db 릴리스가 없거나 update 이면 지금 latest 릴리스(버전, 커밋, sha256)로 고정하고,
+    같은 커밋의 라이선스 파일 4개를 sources 에 고정한다."""
+    cur = lock.get("foreverdb")
+    if cur and not update:
+        return cur
+    pin = FDB.release_info()
+    if not pin.get("sha256") or not pin.get("commit"):
+        raise BuildError("forever-db 릴리스의 sha256 이나 커밋을 얻지 못했다")
+    pin["acquired"] = time.strftime("%Y-%m-%d")
+    lock["foreverdb"] = pin
+    src = resolve_source(FDB.FDB_REPO, pin["commit"], FDB.FDB_LICENSE_FILES, "license-reference", log)
+    src["acquired"] = pin["acquired"]
+    lock["sources"] = [s for s in lock["sources"] if s.get("repo") != FDB.FDB_REPO] + [src]
+    write_json(lock_path, lock)
+    return pin
+
+
+def apply_foreverdb(lock: dict, raw_dir: Path, db_path: Path, log=print, network: bool = True) -> dict:
+    """forever-db 단계: 잠긴 릴리스 파일(캐시, 없으면 network 일 때 받음)로 fdb_* 표와 포에버 전용 행을 다시 만든다."""
+    pin = lock.get("foreverdb")
+    if not pin:
+        return {"skipped": "잠금에 forever-db 없음(build --foreverdb)"}
+    p = FDB.cache_path(raw_dir, pin["version"])
+    if not p.is_file() and not network:
+        return {"skipped": "forever-db 캐시 없음(build --foreverdb)"}
+    t0 = time.time()
+    try:
+        p = FDB.fetch(pin, raw_dir, log=log)
+    except FDB.ForeverDbError as ex:
+        raise BuildError(str(ex)) from None
+    t1 = time.time()
+    rep = FDB.apply(db_path, FDB.load(p), pin, log)
+    rep["client_filled"] = client_fill_foreverdb(lock, raw_dir, db_path)
+    rep["fetch_seconds"], rep["seconds"] = round(t1 - t0, 1), round(time.time() - t0, 1)
+    return rep
+
+
+def client_fill_foreverdb(lock: dict, raw_dir: Path, db_path: Path) -> dict:
+    """포에버 전용으로 들어온 아이템 행(origin='foreverdb')도 클라이언트 표 값이 있으면 그 값으로 둔다(override 정책 원칙).
+    ItemSparse: 품질, 템렙, 요구 레벨, 착용 부위. Item: 분류, 착용 부위(ItemSparse 없을 때), 아이콘."""
+    wbuild = (lock.get("wago") or {}).get("build", W.WAGO_BUILD)
+    try:
+        isp = W.read_csv(raw_dir, "ItemSparse", "enUS", ["ID", "OverallQualityID", "ItemLevel", "RequiredLevel", "InventoryType"],
+                         wbuild)
+        it = W.read_csv(raw_dir, "Item", "enUS", ["ID", "ClassID", "SubclassID", "InventoryType", "IconFileDataID"], wbuild)
+    except W.WagoError:
+        return {"skipped": "wago 캐시 없음"}
+    con = sqlite3.connect(str(db_path))
+    try:
+        with con:
+            n1 = sum(con.execute("UPDATE items SET class_id=?, subclass_id=?, inventory_type=coalesce(?, inventory_type), "
+                                 "icon_file_id=coalesce(?, icon_file_id) WHERE id=? AND origin='foreverdb'",
+                                 (WT._i(r["ClassID"]), WT._i(r["SubclassID"]), WT._i(r["InventoryType"]),
+                                  WT._nz(r["IconFileDataID"]), WT._i(r["ID"]))).rowcount for r in it)
+            n2 = sum(con.execute("UPDATE items SET quality=?, item_level=?, required_level=?, inventory_type=? "
+                                 "WHERE id=? AND origin='foreverdb'",
+                                 (WT._i(r["OverallQualityID"]), WT._i(r["ItemLevel"]), WT._i(r["RequiredLevel"]),
+                                  WT._i(r["InventoryType"]), WT._i(r["ID"]))).rowcount for r in isp)
+    finally:
+        con.close()
+    return {"item_table_rows": n1, "itemsparse_rows": n2}
+
+
 def apply_leatrix(db_path: Path, update: bool = False, game_root=None, enabled: bool = True, log=print) -> dict:
     """Leatrix 단계(leatrix.py). update 이면(명시 `--leatrix --update`) 설치본을 읽어 repo 추출 파일을 먼저 다시 쓴다.
     그 뒤 repo 추출 파일을 DB 에 넣는다. 파일이 없거나 enabled=False 면 Leatrix 행 없이 건너뛴다."""
@@ -1181,7 +1248,7 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
               dev_dir: Path = DEV_DIR, lock_path: Path = LOCK_PATH, log=print, fetch=None,
               wago: bool = False, wago_fetch=None, wiki_dir: Path = CU.WIKI_DIR, curated: bool = False, openmap: bool = False,
               leatrix: bool = False, game_root=None, no_leatrix: bool = False, titles: bool = False,
-              titles_path: Path | None = None, wowsims: bool = False) -> dict:
+              titles_path: Path | None = None, wowsims: bool = False, foreverdb: bool = False) -> dict:
     """build: QuestieDB 단계(+ wago 캐시가 잠금대로 있으면 오프라인으로 wago 재적용 + 위키 chain 재적용) → 애드온.
     build --wago: wago 단계만(기존 SQLite 에 추가, 필요한 CSV 만 받음) → 애드온.
     build --curated: 위키 chain 블록만 기존 SQLite 에 다시 적용(네트워크·애드온 없음).
@@ -1211,6 +1278,16 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         out["leatrix"] = apply_leatrix(db_path, False, None, not no_leatrix, log)
         out["seconds"] = round(time.time() - t0, 1)
         return out
+    if foreverdb:
+        lock = load_lock(lock_path)
+        pin_foreverdb(lock, lock_path, update, log)
+        lock = load_lock(lock_path)
+        out["fetch"] = fetch_sources(lock, raw_dir, log, fetch)         # 대부분 캐시. forever-db 라이선스 4개
+        out["foreverdb"] = apply_foreverdb(lock, raw_dir, db_path, log)
+        out["overrides"] = OV.apply_sync(db_path)
+        out["validate"] = apply_validate(lock, raw_dir, db_path, log, game_root)
+        out["seconds"] = round(time.time() - t0, 1)
+        return out
     if wowsims:
         lock = load_lock(lock_path)
         pin_wowsims(lock, lock_path, update, log)
@@ -1230,6 +1307,7 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         out["wago"] = apply_wago(lock, raw_dir, db_path, update, wago_fetch, log, network=True)
         write_json(lock_path, lock)
         out["wowsims"] = apply_wowsims(lock, raw_dir, db_path, log)
+        out["foreverdb"] = apply_foreverdb(lock, raw_dir, db_path, log)
         out["openmap"] = apply_openmap(lock, raw_dir, db_path, log)
         out["leatrix"] = apply_leatrix(db_path, False, None, not no_leatrix, log)
         out["validate"] = apply_validate(lock, raw_dir, db_path, log, game_root)
@@ -1249,6 +1327,7 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         write_sqlite(t, dict(meta, report=json.dumps(t["report"], ensure_ascii=False)), db_path)
         out["wago"] = apply_wago(lock, raw_dir, db_path, False, None, log, network=False)
         out["wowsims"] = apply_wowsims(lock, raw_dir, db_path, log)
+        out["foreverdb"] = apply_foreverdb(lock, raw_dir, db_path, log)
         out["openmap"] = apply_openmap(lock, raw_dir, db_path, log)
         out["leatrix"] = apply_leatrix(db_path, False, None, not no_leatrix, log)
         out["curated"] = CU.apply(db_path, wiki_dir, log)          # 위키 chain 블록(docs/14 13절)
@@ -1335,6 +1414,13 @@ def cmd_check(raw_dir: Path = RAW_DIR, db_path: Path = DB_PATH, dev_dir: Path = 
                 ok = False
             else:
                 msgs.append(f"wowsims 일치 ({ws['sha'][:7]})")
+        fp = lock.get("foreverdb")
+        if fp:
+            if meta.get("foreverdb_sha256") != fp["sha256"]:
+                msgs.append(f"SQLite foreverdb_sha256 {str(meta.get('foreverdb_sha256'))[:12]} != 잠금 {fp['sha256'][:12]}(build --foreverdb)")
+                ok = False
+            else:
+                msgs.append(f"forever-db 일치 ({fp['version']})")
     else:
         msgs.append("SQLite 없음")
         ok = False
@@ -1473,6 +1559,7 @@ def main(argv=None) -> int:
     b.add_argument("--no-leatrix", action="store_true", help="Leatrix 행 없이 빌드(추출 파일은 그대로, 나머지 정상)")
     b.add_argument("--game-root", help="게임 폴더(기본 WOWF_GAME_ROOT 또는 C:/World of Warcraft/_forever_)")
     b.add_argument("--titles", action="store_true", help="한국어 퀘스트 제목 사이드카(data/db/collected/quest_titles_ko.json)만 병합")
+    b.add_argument("--foreverdb", action="store_true", help="forever-db(GPL-3.0) 릴리스로 드롭 확률·판매처·이동망·포에버 전용 행만 적용(--update: latest 로 재고정)")
     b.add_argument("--wowsims", action="store_true", help="wowsims/forever(MIT) 아이템 능력치·무기 피해만 받아 기존 SQLite 에 적용(--update: HEAD 로 재고정)")
     b.add_argument("--openmap", action="store_true", help="OpenMap(MIT) 지역 레벨대·던전 입구만 받아 기존 SQLite 에 적용(--update: HEAD 로 재고정)")
     sub.add_parser("check")
@@ -1482,7 +1569,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     try:
         if a.cmd == "build":
-            print(json.dumps(cmd_build(a.update, a.only, wago=a.wago, curated=a.curated, openmap=a.openmap, leatrix=a.leatrix, game_root=a.game_root, no_leatrix=a.no_leatrix, titles=a.titles, wowsims=a.wowsims), ensure_ascii=False, indent=1))
+            print(json.dumps(cmd_build(a.update, a.only, wago=a.wago, curated=a.curated, openmap=a.openmap, leatrix=a.leatrix, game_root=a.game_root, no_leatrix=a.no_leatrix, titles=a.titles, wowsims=a.wowsims, foreverdb=a.foreverdb), ensure_ascii=False, indent=1))
         elif a.cmd == "validate":
             vok, vmsgs, rep_ = check_validation()
             print("\n".join(vmsgs))
