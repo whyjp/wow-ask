@@ -85,7 +85,7 @@
 <div class="hc">
   <header id="top">
     <h1 class="hc-title">와스크 개선 현황</h1>
-    <p class="hc-lede">로컬 DB는 <b data-draw="v" data-fmt="n0" data-source="db_meta" data-field="n_tables" data-row="0">—</b>개 표에 <b data-draw="v" data-fmt="n0" data-source="db_meta" data-field="total_rows" data-row="0">—</b>행이고, 출처 <b data-draw="v" data-fmt="n0" data-source="db_meta" data-field="n_sources" data-row="0">—</b>곳을 병합했다. 교차 검증 <b data-draw="v" data-fmt="n0" data-source="db_meta" data-field="n_rules" data-row="0">—</b>규칙은 통과 <b data-draw="v" data-fmt="n0" data-source="db_meta" data-field="n_pass" data-row="0">—</b>, 경고 <b data-draw="v" data-fmt="n0" data-source="db_meta" data-field="n_warn" data-row="0">—</b>, 실패 <b data-draw="v" data-fmt="n0" data-source="db_meta" data-field="n_fail" data-row="0">—</b>이다. 156문항 세트의 최신 측정(<b data-draw="v" data-fmt="text" data-source="info" data-field="question_latest" data-row="0">—</b>)은 acc <b data-draw="v" data-fmt="n1" data-source="runs" data-where="tag=iter-03" data-field="acc">—</b>, speed <b data-draw="v" data-fmt="n1" data-source="runs" data-where="tag=iter-03" data-field="speed">—</b>이다.</p>
+    <p class="hc-lede">로컬 DB는 <b data-draw="v" data-fmt="n0" data-source="db_meta" data-field="n_tables" data-row="0">—</b>개 표에 <b data-draw="v" data-fmt="n0" data-source="db_meta" data-field="total_rows" data-row="0">—</b>행이고, 출처 <b data-draw="v" data-fmt="n0" data-source="db_meta" data-field="n_sources" data-row="0">—</b>곳을 병합했다. 교차 검증 <b data-draw="v" data-fmt="n0" data-source="db_meta" data-field="n_rules" data-row="0">—</b>규칙은 통과 <b data-draw="v" data-fmt="n0" data-source="db_meta" data-field="n_pass" data-row="0">—</b>, 경고 <b data-draw="v" data-fmt="n0" data-source="db_meta" data-field="n_warn" data-row="0">—</b>, 실패 <b data-draw="v" data-fmt="n0" data-source="db_meta" data-field="n_fail" data-row="0">—</b>이다. 156문항 세트의 최신 측정(<b data-draw="v" data-fmt="text" data-source="info" data-field="question_latest" data-row="0">—</b>)은 acc <b data-draw="v" data-fmt="n1" data-source="runs" data-where="tag=m2-all" data-field="acc">—</b>, speed <b data-draw="v" data-fmt="n1" data-source="runs" data-where="tag=m2-all" data-field="speed">—</b>이고, 직전 측정(<b data-draw="v" data-fmt="text" data-source="info" data-field="question_base" data-row="0">—</b>)보다 피할 수 있던 원격 호출이 <b data-draw="v" data-fmt="n0" data-source="compare" data-where="key=avoidable_v3" data-field="a">—</b>문항에서 <b data-draw="v" data-fmt="n0" data-source="compare" data-where="key=avoidable_v3" data-field="b">—</b>문항으로 줄었다.</p>
     <p class="hc-muted">점수 올리기(힐클라임)는 중단했고, 두 가지를 본다. 하나는 데이터 보강(원격 호출이 필요했던 공백을 로컬 DB로 채움), 다른 하나는 하네스 개선(도구 라우팅, 도구 데이터의 RAG 라우팅)이다. 표기: [관찰] 이 PC에서 확인한 값, [추정] 관찰에서 끌어낸 판단, [미검증] 확인하지 못한 것. 평가 데이터 갱신 <span data-draw="v" data-fmt="time" data-source="info" data-field="generated_utc" data-row="0">—</span> UTC</p>
   </header>
 
@@ -134,20 +134,56 @@
         <tbody data-draw="rows"></tbody>
       </table>
     </div>
-    <p class="hc-note-block">경고는 저장값을 바꾸지 않고 value_conflicts에 기록만 남긴 불일치다. 실패 등급 fail인 규칙이 하나라도 어긋나면 빌드가 실패한다.</p>
+    <p class="hc-note-block">경고는 저장값을 바꾸지 않고 value_conflicts에 기록만 남긴 불일치다. 실패 등급 fail인 규칙이 하나라도 어긋나면 빌드가 실패한다. 이 표는 내보낼 때 build.py check와 같은 교차 검증을 지금 DB에서 다시 계산한 값이다.</p>
+
+    <h3 class="hc-h3">빌드 점검 (build.py check)</h3>
+    <div class="hc-scroll">
+      <table class="hc-table" id="build-table" data-source="db_build" data-row-key="key">
+        <thead><tr>
+          <th data-field="item" class="hc-w1">점검 대상</th>
+          <th data-field="result" class="hc-w3">결과</th>
+          <th data-field="ok" data-fmt="okb" class="hc-nw">판정</th>
+        </tr></thead>
+        <tbody data-draw="rows"></tbody>
+      </table>
+    </div>
+    <p class="hc-note-block">잠금 파일(SOURCES.lock.json)의 고정 커밋과 DB에 적용된 원천이 같은지, 큐레이션과 덮어쓰기 규칙이 맞는지 읽기 전용으로 확인한다. 위 교차 검증도 같은 명령이 돌린다.</p>
   </section>
 
   <section class="hc-card" id="measure">
     <h2 class="hc-h2">측정 기록</h2>
-    <p class="hc-sub">acc는 정합성(검증 항목, 근거, 형식), speed는 속도(시간, 첫 작성, 원격 호출, 재시도)이고 둘 다 0~100이다. 원격 호출과 턴은 질문 1건 평균이다. 문항 세트의 해시(마지막 4자)가 다른 실행은 서로 직접 비교하지 않는다. 비용은 답과 심사를 합한 값이다.</p>
+    <p class="hc-sub">acc는 정합성(검증 항목, 근거, 형식), speed는 속도(시간, 첫 작성, 원격 호출, 재시도)이고 둘 다 0~100이다. 원격 호출과 턴은 질문 1건 평균이다. 비용은 답과 심사를 합한 값이다.</p>
+
+    <h3 class="hc-h3" id="m-compare">마일스톤 1에서 2로: <span data-draw="v" data-fmt="text" data-source="compare" data-row="0" data-field="from_tag">—</span> → <span data-draw="v" data-fmt="text" data-source="compare" data-row="0" data-field="to_tag">—</span></h3>
+    <div class="hc-scroll">
+      <table class="hc-table" id="compare-table" data-source="compare" data-row-key="key">
+        <thead><tr>
+          <th data-field="metric" class="hc-w2">지표</th>
+          <th data-field="a" data-fmt="ndv" class="hc-num">m1-all</th>
+          <th data-field="b" data-fmt="ndv" class="hc-num">m2-all</th>
+          <th data-field="delta" data-fmt="ndsign" class="hc-num">변화</th>
+          <th data-field="unit" class="hc-nw">단위</th>
+          <th data-field="note" class="hc-w3">읽는 법</th>
+          <th data-field="label" data-fmt="label" class="hc-nw">표기</th>
+        </tr></thead>
+        <tbody data-draw="rows"></tbody>
+      </table>
+    </div>
+    <p class="hc-note-block">두 실행은 156문항 전체를 한 번씩 돌렸고 채점기 판이 같다(판 2). 문항 세트는 해시가 다르다(343a, 2d93). 바뀐 것은 문항 26개의 expected_gap 표기(web으로 재표기)뿐이고, 이 표기는 피할 수 있던 원격 호출을 세는 데만 쓰인다. 그래서 위 표의 첫 줄은 두 실행을 같은 세트 v3 라벨로 다시 센 값이고, 나머지 지표는 저장된 값 그대로다. 변화 열 색은 좋아졌는지(초록), 나빠졌는지(빨강)이며 acc는 단일 실행 오차 안이라 칠하지 않았다. 판 1(base-02부터 iter-03까지)의 acc·speed와는 직접 비교하지 않는다 [추정].</p>
+
+    <h3 class="hc-h3">실행별 기록</h3>
     <div class="hc-scroll">
       <table class="hc-table" id="runs-table" data-source="runs" data-row-key="tag">
         <thead><tr>
           <th data-field="tag" class="hc-key">실행</th>
           <th data-field="set_label" class="hc-nw">문항 세트</th>
+          <th data-field="scorer" data-fmt="ban" class="hc-num">채점기</th>
           <th data-field="acc" data-fmt="n1" class="hc-num">acc</th>
           <th data-field="speed" data-fmt="n1" class="hc-num">speed</th>
           <th data-field="remote_mean" data-fmt="n2" class="hc-num">원격 호출</th>
+          <th data-field="local_only_pct" data-fmt="n1" class="hc-num">로컬만(%)</th>
+          <th data-field="remote_q" data-fmt="n0" class="hc-num">원격 쓴 문항</th>
+          <th data-field="avoidable_v3" data-fmt="n0" class="hc-num">피할 수 있던 원격(v3)</th>
           <th data-field="turns_mean" data-fmt="n2" class="hc-num">턴</th>
           <th data-field="cache_hit_mean" data-fmt="n2" class="hc-num">캐시 적중</th>
           <th data-field="cost_total" data-fmt="usd2" class="hc-num">비용 합계</th>
@@ -158,6 +194,24 @@
         <tbody data-draw="rows"></tbody>
       </table>
     </div>
+    <p class="hc-note-block">문항 세트의 해시(마지막 4자)가 다른 실행은 문항이 다르므로 직접 비교하지 않는다(50문항 세트와 156문항 세트). 원격 쓴 문항과 피할 수 있던 원격(v3)은 156문항 전체를 한 번씩 돌린 실행만 다시 센다.</p>
+
+    <h3 class="hc-h3">피할 수 있던 원격 호출: 세트 v2와 v3 라벨</h3>
+    <div class="hc-scroll">
+      <table class="hc-table" id="recount-table" data-source="recount" data-row-key="key">
+        <thead><tr>
+          <th data-field="tag" class="hc-key">실행</th>
+          <th data-field="scorer" data-fmt="ban" class="hc-num">채점기</th>
+          <th data-field="n" data-fmt="n0" class="hc-num">문항</th>
+          <th data-field="remote_q" data-fmt="n0" class="hc-num">원격 쓴 문항</th>
+          <th data-field="v2" data-fmt="n0" class="hc-num">세트 v2 라벨로 센 값</th>
+          <th data-field="v3" data-fmt="n0" class="hc-num">세트 v3 라벨로 센 값</th>
+          <th data-field="stored" data-fmt="n0" class="hc-num">그 실행에 저장된 값</th>
+        </tr></thead>
+        <tbody data-draw="rows"></tbody>
+      </table>
+    </div>
+    <p class="hc-note-block">세트 v3는 웹이 정답 경로인 26문항의 expected_gap을 web으로 바꾼 판이다. 같은 scores.json의 원격 호출 기록에 두 라벨을 적용했을 뿐이고 모델 호출은 없다. 그래서 v2 라벨로 센 값(46, 51, 48)과 v3 라벨로 센 값은 직접 비교하지 않는다. m2-all의 저장값은 처음부터 v3다. 근거: docs/results/eval/avoidable-recount.md [관찰].</p>
 
     <h3 class="hc-h3">같은 코드를 다시 돌렸을 때의 흔들림</h3>
     <div class="hc-scroll">
@@ -192,15 +246,15 @@
         <tbody data-draw="rows"></tbody>
       </table>
     </div>
-    <p class="hc-note-block">주간 퀘스트는 하지 않기로 했다. 원격에 남기는 것은 질문 단위 개별 조회로만 쓴다(약관상 대량 복제 금지). 애드온 패키지에는 이 데이터를 넣지 않고 백엔드 로컬 DB에만 둔다.</p>
+    <p class="hc-note-block">훈련 비용은 전문기술까지 채웠고, 승마(탈것 타기)는 원천을 확인하지 못했다 [미검증]. 한국어 이름 공백은 포에버 전용 id만 forever-db로 채우는 규칙의 결과다. 주간 퀘스트는 하지 않기로 했다. 원격에 남기는 것은 질문 단위 개별 조회로만 쓴다(약관상 대량 복제 금지). 애드온 패키지에는 이 데이터를 넣지 않고 백엔드 로컬 DB에만 둔다.</p>
   </section>
 
   <section class="hc-card" id="harness">
     <h2 class="hc-h2">하네스 개선 계획과 진행</h2>
-    <p class="hc-sub">docs/28(브랜치 feat/harness-routing)을 줄인 것이다. 도구 라우팅과 도구 데이터의 RAG 라우팅 두 가지만 다룬다. 근거 수치는 iter-03(156문항, 단일 실행) 기준이다.</p>
+    <p class="hc-sub">docs/28을 줄인 것이다. 도구 라우팅과 도구 데이터의 RAG 라우팅을 다루고, 이어서 병합된 도구 응답 확장과 새 도구도 함께 적었다. 근거 수치는 iter-03(156문항, 단일 실행)이 기준선이고, 지금 값은 m2-all과 지금 DB에서 쟀다.</p>
     <p class="hc-p">모델이 부를 첫 도구를 코드로 강제할 수단은 없다. 코드가 선택을 대신할 수 있는 길은 모델 전에 로컬·위키·상태 조회를 병렬로 돌려 두는 사전 조회(prefetch) 하나뿐이다 [관찰]. 그래서 계획은 의도 분류를 사전 조회와 도구 설명에 연결하는 쪽이고, 효과는 모델 호출 없이 재현되는 시험으로 먼저 잰다.</p>
 
-    <h3 class="hc-h3">근거 수치</h3>
+    <h3 class="hc-h3">근거 수치: iter-03 기준선과 지금 값</h3>
     <div class="hc-scroll">
       <table class="hc-table" id="evidence-table" data-source="harness_evidence" data-row-key="key">
         <thead><tr>
@@ -215,6 +269,7 @@
     </div>
 
     <h3 class="hc-h3">개선별 상태</h3>
+    <p class="hc-p">병합을 마친 개선은 <span data-draw="v" data-fmt="n0" data-source="harness_summary" data-field="done" data-row="0">—</span>건, 측정만 한 것은 <span data-draw="v" data-fmt="n0" data-source="harness_summary" data-field="measured" data-row="0">—</span>건, 그 밖(진행 중, 설계, 미착수)은 <span data-draw="v" data-fmt="n0" data-source="harness_summary" data-field="other" data-row="0">—</span>건이다.</p>
     <div class="hc-scroll">
       <table class="hc-table" id="harness-table" data-source="harness_items" data-row-key="key">
         <thead><tr>
@@ -229,12 +284,27 @@
         <tbody data-draw="rows"></tbody>
       </table>
     </div>
-    <p class="hc-note-block">진행 상태는 작성 시점(2026-12-04)의 저장소와 워크트리에서 확인한 값이다. 데이터 보강이 닫는 공백(피할 수 있던 원격 호출 51문항 중 47문항)은 위 표가 아니라 앞의 병합 현황 표에서 본다.</p>
+    <p class="hc-note-block">진행 상태는 작성 시점(2026-12-04) master에서 확인한 값이다. 피할 수 있던 원격 호출은 세트 v3 라벨로 센 값이 iter-03 <span data-draw="v" data-fmt="n0" data-source="recount" data-where="key=iter-03" data-field="v3">—</span>문항에서 m2-all <span data-draw="v" data-fmt="n0" data-source="recount" data-where="key=m2-all" data-field="v3">—</span>문항으로 줄었다. 하네스 개선과 데이터 보강이 함께 만든 결과라 몫을 나누지 못한다 [추정]. 데이터 쪽 공백은 앞의 병합 현황 표에서 본다.</p>
+
+    <h3 class="hc-h3">로컬 도구</h3>
+    <p class="hc-p">wowlocal 서버의 도구는 <b data-draw="v" data-fmt="n0" data-source="tool_summary" data-field="n" data-row="0">—</b>개다. iter-03 시점에는 <b data-draw="v" data-fmt="n0" data-source="tool_summary" data-field="n_old" data-row="0">—</b>개였고 <b data-draw="v" data-fmt="n0" data-source="tool_summary" data-field="n_new" data-row="0">—</b>개(표의 신규)가 늘었다. 새 도구는 모두 TOOLS 끝에 붙여서 기존 도구의 위치(프롬프트 접두 캐시)를 바꾸지 않았다. 경로와 거리 도구는 이동망 표(비행, 배, 포털)와 지도 경계로 계산하고, 근거가 없으면 unknown을 돌려준다.</p>
+    <div class="hc-scroll">
+      <table class="hc-table" id="tools-table" data-source="tools" data-row-key="key">
+        <thead><tr>
+          <th data-field="name" class="hc-key">도구</th>
+          <th data-field="grp" class="hc-nw">묶음</th>
+          <th data-field="state" data-fmt="state" class="hc-nw">iter-03 대비</th>
+          <th data-field="what" class="hc-w3">하는 일</th>
+          <th data-field="aim" class="hc-w1">겨냥</th>
+        </tr></thead>
+        <tbody data-draw="rows"></tbody>
+      </table>
+    </div>
   </section>
 
   <section class="hc-card" id="questions">
     <h2 class="hc-h2">역량 질문 <span data-draw="v" data-fmt="n0" data-source="info" data-field="n_questions" data-row="0">—</span>문항</h2>
-    <p class="hc-sub">점수는 문항별 acc다. 기준선은 <b data-draw="v" data-fmt="text" data-source="info" data-field="question_base" data-row="0">—</b>, 최신은 <b data-draw="v" data-fmt="text" data-source="info" data-field="question_latest" data-row="0">—</b>이다. 행을 누르면 검증 항목과 실행별 통과/실패, 예상 공백, 합성 상태가 펼쳐진다. 열 제목을 누르면 정렬한다. 표시 <span data-draw="q_count">—</span>.</p>
+    <p class="hc-sub">점수는 문항별 acc다. 기준선은 <b data-draw="v" data-fmt="text" data-source="info" data-field="question_base" data-row="0">—</b>, 최신은 <b data-draw="v" data-fmt="text" data-source="info" data-field="question_latest" data-row="0">—</b>이다. 두 실행 모두 채점기 판 2다. 행을 누르면 검증 항목과 실행별 통과/실패, 예상 공백, 합성 상태가 펼쳐진다. 열 제목을 누르면 정렬한다. 표시 <span data-draw="q_count">—</span>.</p>
     <div class="hc-filters">
       <label>범주
         <select class="dash-select" id="f-cat" aria-label="범주">
