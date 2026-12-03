@@ -1,0 +1,1219 @@
+{
+  "version": 1,
+  "updated": "2026-12-03",
+  "doc": "한국 유저 은어, 줄임말, 표기 변형 → 정식 이름과 로컬 DB 참조. 설명과 출처는 wiki/guides/korean-slang*.md, 검증 기록은 docs/results/eval/slang-verification.md. status 는 위키 등급과 같다. ref.type: dungeon=dungeons.id, zone=areas(kind=area).id, item=items.id, npc=npcs.id, faction=factions.id, talent_tab=talent_trees.tab_id, chain=chains.id. alias 는 공백을 무시하고 비교한다(같은 표기의 띄어쓰기 변형은 따로 적지 않는다). kind 가 concept/system 이면 DB 개체가 없거나 개체만으로 뜻을 다 담지 못하는 말이라 wiki 페이지로 연결한다.",
+  "entries": [
+    {
+      "alias": [
+        "딜야드"
+      ],
+      "canonical": "드루이드 야성(딜 역할)",
+      "kind": "spec",
+      "ref": {
+        "type": "talent_tab",
+        "id": 281,
+        "class": "DRUID"
+      },
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-specs",
+      "note": "표범 형상 근접 딜"
+    },
+    {
+      "alias": [
+        "야드"
+      ],
+      "canonical": "드루이드 야성",
+      "kind": "spec",
+      "ref": {
+        "type": "talent_tab",
+        "id": 281,
+        "class": "DRUID"
+      },
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-specs",
+      "note": null
+    },
+    {
+      "alias": [
+        "야딜"
+      ],
+      "canonical": "드루이드 야성(딜 역할)",
+      "kind": "spec",
+      "ref": {
+        "type": "talent_tab",
+        "id": 281,
+        "class": "DRUID"
+      },
+      "candidates": null,
+      "status": "unverified",
+      "edition": "classic",
+      "wiki": "korean-slang-specs",
+      "note": "생성형 AI 용어 모음에만 있음"
+    },
+    {
+      "alias": [
+        "야탱",
+        "곰탱"
+      ],
+      "canonical": "드루이드 야성(곰 탱커)",
+      "kind": "spec",
+      "ref": {
+        "type": "talent_tab",
+        "id": 281,
+        "class": "DRUID"
+      },
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-specs",
+      "note": null
+    },
+    {
+      "alias": [
+        "전탱"
+      ],
+      "canonical": "전사 방어(탱커)",
+      "kind": "spec",
+      "ref": {
+        "type": "talent_tab",
+        "id": 163,
+        "class": "WARRIOR"
+      },
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-specs",
+      "note": "탱커를 맡는 전사, 보통 방어 전문화"
+    },
+    {
+      "alias": [
+        "방전"
+      ],
+      "canonical": "전사 방어",
+      "kind": "spec",
+      "ref": {
+        "type": "talent_tab",
+        "id": 163,
+        "class": "WARRIOR"
+      },
+      "candidates": null,
+      "status": "unverified",
+      "edition": "classic",
+      "wiki": "korean-slang-specs",
+      "note": "생성형 AI 용어 모음에만 있음. 실제 게시글 용례 미확인"
+    },
+    {
+      "alias": [
+        "복술"
+      ],
+      "canonical": "주술사 복원",
+      "kind": "spec",
+      "ref": {
+        "type": "talent_tab",
+        "id": 262,
+        "class": "SHAMAN"
+      },
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-specs",
+      "note": null
+    },
+    {
+      "alias": [
+        "악흑"
+      ],
+      "canonical": "흑마법사 악마",
+      "kind": "spec",
+      "ref": {
+        "type": "talent_tab",
+        "id": 303,
+        "class": "WARLOCK"
+      },
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-specs",
+      "note": null
+    },
+    {
+      "alias": [
+        "보기"
+      ],
+      "canonical": "성기사 보호",
+      "kind": "spec",
+      "ref": {
+        "type": "talent_tab",
+        "id": 383,
+        "class": "PALADIN"
+      },
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-specs",
+      "note": "일반 낱말 '보기'와 겹치므로 직업 문맥에서만 적용"
+    },
+    {
+      "alias": [
+        "징기"
+      ],
+      "canonical": "성기사 징벌",
+      "kind": "spec",
+      "ref": {
+        "type": "talent_tab",
+        "id": 381,
+        "class": "PALADIN"
+      },
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-specs",
+      "note": null
+    },
+    {
+      "alias": [
+        "주특",
+        "주특성"
+      ],
+      "canonical": "주특성(주로 쓰는 특성 구성)",
+      "kind": "concept",
+      "ref": null,
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-specs",
+      "note": "부특성과 짝. 포에버 이중 특성 문맥. 애드온은 주특성을 쓰고, 줄임말 주특은 용어 모음에만 있음"
+    },
+    {
+      "alias": [
+        "주특입"
+      ],
+      "canonical": "주특성 아이템만 입찰하는 분배 규칙",
+      "kind": "concept",
+      "ref": null,
+      "candidates": null,
+      "status": "community",
+      "edition": "forever",
+      "wiki": "korean-slang-party",
+      "note": "탱커, 힐러가 딜러 아이템에 입찰 가능한지 해석이 갈린다"
+    },
+    {
+      "alias": [
+        "나락"
+      ],
+      "canonical": null,
+      "kind": "dungeon",
+      "ref": null,
+      "candidates": [
+        {
+          "type": "dungeon",
+          "id": 29,
+          "name": "검은바위 나락"
+        },
+        {
+          "type": "dungeon",
+          "id": 9,
+          "name": "검은심연 나락"
+        }
+      ],
+      "status": "conflict",
+      "edition": "classic",
+      "wiki": "korean-slang-places",
+      "note": "두 던전 모두 이렇게 부른다. 포에버 갤러리 용례는 대부분 검은바위 나락(만렙 문맥이면 29 우선)"
+    },
+    {
+      "alias": [
+        "검바나락"
+      ],
+      "canonical": "검은바위 나락",
+      "kind": "dungeon",
+      "ref": {
+        "type": "dungeon",
+        "id": 29
+      },
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-places",
+      "note": null
+    },
+    {
+      "alias": [
+        "검나"
+      ],
+      "canonical": "검은바위 나락",
+      "kind": "dungeon",
+      "ref": {
+        "type": "dungeon",
+        "id": 29
+      },
+      "candidates": null,
+      "status": "unverified",
+      "edition": "classic",
+      "wiki": "korean-slang-places",
+      "note": "생성형 AI 용어 모음에만 있음"
+    },
+    {
+      "alias": [
+        "심연나락"
+      ],
+      "canonical": "검은심연 나락",
+      "kind": "dungeon",
+      "ref": {
+        "type": "dungeon",
+        "id": 9
+      },
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-places",
+      "note": null
+    },
+    {
+      "alias": [
+        "검심"
+      ],
+      "canonical": "검은심연 나락",
+      "kind": "dungeon",
+      "ref": {
+        "type": "dungeon",
+        "id": 9
+      },
+      "candidates": null,
+      "status": "unverified",
+      "edition": "classic",
+      "wiki": "korean-slang-places",
+      "note": "생성형 AI 용어 모음에만 있음"
+    },
+    {
+      "alias": [
+        "강물터"
+      ],
+      "canonical": "강물터",
+      "kind": "zone",
+      "ref": {
+        "type": "zone",
+        "id": 16591,
+        "ui_map_id": 2548
+      },
+      "candidates": null,
+      "status": "verified",
+      "edition": "forever",
+      "wiki": "korean-slang-places",
+      "note": "지역이지 던전이 아니다. 안의 던전은 크롤도크 보루(3275)"
+    },
+    {
+      "alias": [
+        "크롤도크"
+      ],
+      "canonical": "크롤도크 보루",
+      "kind": "dungeon",
+      "ref": {
+        "type": "dungeon",
+        "id": 3275
+      },
+      "candidates": null,
+      "status": "community",
+      "edition": "forever",
+      "wiki": "korean-slang-places",
+      "note": null
+    },
+    {
+      "alias": [
+        "성불",
+        "불협"
+      ],
+      "canonical": "성난불길 협곡",
+      "kind": "dungeon",
+      "ref": {
+        "type": "dungeon",
+        "id": 3
+      },
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-places",
+      "note": null
+    },
+    {
+      "alias": [
+        "통곡"
+      ],
+      "canonical": "통곡의 동굴",
+      "kind": "dungeon",
+      "ref": {
+        "type": "dungeon",
+        "id": 1
+      },
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-places",
+      "note": null
+    },
+    {
+      "alias": [
+        "폐광"
+      ],
+      "canonical": "죽음의 폐광",
+      "kind": "dungeon",
+      "ref": {
+        "type": "dungeon",
+        "id": 5
+      },
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-places",
+      "note": null
+    },
+    {
+      "alias": [
+        "죽폐"
+      ],
+      "canonical": "죽음의 폐광",
+      "kind": "dungeon",
+      "ref": {
+        "type": "dungeon",
+        "id": 5
+      },
+      "candidates": null,
+      "status": "unverified",
+      "edition": "classic",
+      "wiki": "korean-slang-places",
+      "note": "생성형 AI 용어 모음에만 있음"
+    },
+    {
+      "alias": [
+        "그송",
+        "송곳니"
+      ],
+      "canonical": "그림자송곳니 성채",
+      "kind": "dungeon",
+      "ref": {
+        "type": "dungeon",
+        "id": 7
+      },
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-places",
+      "note": null
+    },
+    {
+      "alias": [
+        "스톰감옥",
+        "지하감옥"
+      ],
+      "canonical": "스톰윈드 지하감옥",
+      "kind": "dungeon",
+      "ref": {
+        "type": "dungeon",
+        "id": 11
+      },
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-places",
+      "note": null
+    },
+    {
+      "alias": [
+        "가우리"
+      ],
+      "canonical": "가시덩굴 우리",
+      "kind": "dungeon",
+      "ref": {
+        "type": "dungeon",
+        "id": 15
+      },
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-places",
+      "note": null
+    },
+    {
+      "alias": [
+        "가구릉"
+      ],
+      "canonical": "가시덩굴 구릉",
+      "kind": "dungeon",
+      "ref": {
+        "type": "dungeon",
+        "id": 19
+      },
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-places",
+      "note": null
+    },
+    {
+      "alias": [
+        "마라"
+      ],
+      "canonical": "마라우돈",
+      "kind": "dungeon",
+      "ref": {
+        "type": "dungeon",
+        "id": 25
+      },
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-places",
+      "note": null
+    },
+    {
+      "alias": [
+        "첨탑"
+      ],
+      "canonical": null,
+      "kind": "dungeon",
+      "ref": null,
+      "candidates": [
+        {
+          "type": "dungeon",
+          "id": 31,
+          "name": "검은바위 첨탑 하층"
+        },
+        {
+          "type": "dungeon",
+          "id": 43,
+          "name": "검은바위 첨탑 상층"
+        }
+      ],
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-places",
+      "note": "하층과 상층 둘 다"
+    },
+    {
+      "alias": [
+        "검상"
+      ],
+      "canonical": "검은바위 첨탑 상층",
+      "kind": "dungeon",
+      "ref": {
+        "type": "dungeon",
+        "id": 43
+      },
+      "candidates": null,
+      "status": "unverified",
+      "edition": "classic",
+      "wiki": "korean-slang-places",
+      "note": "생성형 AI 용어 모음에만 있음"
+    },
+    {
+      "alias": [
+        "검하"
+      ],
+      "canonical": "검은바위 첨탑 하층",
+      "kind": "dungeon",
+      "ref": {
+        "type": "dungeon",
+        "id": 31
+      },
+      "candidates": null,
+      "status": "unverified",
+      "edition": "classic",
+      "wiki": "korean-slang-places",
+      "note": "생성형 AI 용어 모음에만 있음"
+    },
+    {
+      "alias": [
+        "혈장",
+        "혈투"
+      ],
+      "canonical": "혈투의 전장",
+      "kind": "dungeon",
+      "ref": null,
+      "candidates": [
+        {
+          "type": "dungeon",
+          "id": 33,
+          "name": "혈투의 전장 - 동쪽"
+        },
+        {
+          "type": "dungeon",
+          "id": 35,
+          "name": "혈투의 전장 - 서쪽"
+        },
+        {
+          "type": "dungeon",
+          "id": 37,
+          "name": "혈투의 전장 - 북쪽"
+        }
+      ],
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-places",
+      "note": "구역을 말하지 않으면 세 구역 모두 후보"
+    },
+    {
+      "alias": [
+        "스칼"
+      ],
+      "canonical": "스칼로맨스",
+      "kind": "dungeon",
+      "ref": {
+        "type": "dungeon",
+        "id": 2
+      },
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-places",
+      "note": null
+    },
+    {
+      "alias": [
+        "솔름"
+      ],
+      "canonical": "스트라솔름",
+      "kind": "dungeon",
+      "ref": {
+        "type": "dungeon",
+        "id": 39
+      },
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-places",
+      "note": "NPC 솔름 하르그린과 구분"
+    },
+    {
+      "alias": [
+        "화심"
+      ],
+      "canonical": "화산 심장부",
+      "kind": "dungeon",
+      "ref": {
+        "type": "dungeon",
+        "id": 47
+      },
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-places",
+      "note": "레이드"
+    },
+    {
+      "alias": [
+        "검둥"
+      ],
+      "canonical": "검은날개 둥지",
+      "kind": "dungeon",
+      "ref": {
+        "type": "dungeon",
+        "id": 49
+      },
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-places",
+      "note": "레이드"
+    },
+    {
+      "alias": [
+        "낙스"
+      ],
+      "canonical": "낙스라마스",
+      "kind": "dungeon",
+      "ref": null,
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-places",
+      "note": "로컬 DB dungeons 에 행이 없다"
+    },
+    {
+      "alias": [
+        "구체자 정원"
+      ],
+      "canonical": "구체자의 정원",
+      "kind": "dungeon",
+      "ref": {
+        "type": "dungeon",
+        "id": 3267
+      },
+      "candidates": null,
+      "status": "verified",
+      "edition": "forever",
+      "wiki": "korean-slang-places",
+      "note": "조사 '의' 빠진 표기"
+    },
+    {
+      "alias": [
+        "검은아귀요새",
+        "검은아귀"
+      ],
+      "canonical": "검은아귀 요새",
+      "kind": "dungeon",
+      "ref": {
+        "type": "dungeon",
+        "id": 3268
+      },
+      "candidates": null,
+      "status": "verified",
+      "edition": "forever",
+      "wiki": "korean-slang-places",
+      "note": "띄어쓰기 변형"
+    },
+    {
+      "alias": [
+        "로데론"
+      ],
+      "canonical": "로데론의 폐허",
+      "kind": "dungeon",
+      "ref": {
+        "type": "dungeon",
+        "id": 3272
+      },
+      "candidates": null,
+      "status": "community",
+      "edition": "forever",
+      "wiki": "korean-slang-places",
+      "note": null
+    },
+    {
+      "alias": [
+        "확고"
+      ],
+      "canonical": "확고한 동맹",
+      "kind": "concept",
+      "ref": null,
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-systems",
+      "note": "평판 최고 단계(Exalted). 단계 이름은 업적 377로 확인. 평판 단계 표는 DB에 없다"
+    },
+    {
+      "alias": [
+        "확고팟"
+      ],
+      "canonical": null,
+      "kind": "concept",
+      "ref": null,
+      "candidates": null,
+      "status": "unverified",
+      "edition": "unknown",
+      "wiki": "korean-slang-party",
+      "note": "공략을 확실히 아는 사람만 받는 파티(생성형 AI 용어 모음에만 있음). '확고'와 다른 말"
+    },
+    {
+      "alias": [
+        "천골마"
+      ],
+      "canonical": null,
+      "kind": "concept",
+      "ref": null,
+      "candidates": null,
+      "status": "conflict",
+      "edition": "unknown",
+      "wiki": "korean-slang-systems",
+      "note": "A: 흑마법사 에픽 소환 탈것 공포마(2005 게임메카 '천골 에픽마'). B: 1000골드 고정 비용 탈것 구매(포에버 갤러리, 추정). 알터랙 탈것 19030/19029 매핑은 근거 없음"
+    },
+    {
+      "alias": [
+        "0.5티어"
+      ],
+      "canonical": "던전 세트 2",
+      "kind": "chain",
+      "ref": null,
+      "candidates": [
+        {
+          "type": "npc",
+          "id": 16013,
+          "name": "델리아나(얼라이언스 시작, 아이언포지)"
+        },
+        {
+          "type": "npc",
+          "id": 16012,
+          "name": "모크바르(호드 시작, 오그리마)"
+        },
+        {
+          "type": "npc",
+          "id": 16016,
+          "name": "안시온 하몬"
+        }
+      ],
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-systems",
+      "note": "던전 세트 1 강화 체인. 첫 퀘스트는 직업별 진지한 제안(8905~8920, 최소 58). 뒤 단계는 안시온 하몬(16016)"
+    },
+    {
+      "alias": [
+        "업글퀘"
+      ],
+      "canonical": null,
+      "kind": "concept",
+      "ref": null,
+      "candidates": null,
+      "status": "unverified",
+      "edition": "unknown",
+      "wiki": "korean-slang-systems",
+      "note": "장비 강화 퀘스트 일반. 0.5티어와 함께면 던전 세트 2 체인"
+    },
+    {
+      "alias": [
+        "안티온"
+      ],
+      "canonical": "안시온 하몬",
+      "kind": "npc",
+      "ref": {
+        "type": "npc",
+        "id": 16016
+      },
+      "candidates": null,
+      "status": "unverified",
+      "edition": "classic",
+      "wiki": "korean-slang-systems",
+      "note": "영문 Anthion 음역 차이로 보임. DB 표기는 안시온. 포에버 갤러리 검색 0건"
+    },
+    {
+      "alias": [
+        "침낭퀘",
+        "침낭 퀘스트"
+      ],
+      "canonical": "아늑한 침낭",
+      "kind": "chain",
+      "ref": {
+        "type": "chain",
+        "id": "cozy-bedroll"
+      },
+      "candidates": null,
+      "status": "community",
+      "edition": "forever",
+      "wiki": "cozy-bedroll",
+      "note": "보상 아이템 211527"
+    },
+    {
+      "alias": [
+        "신관배선"
+      ],
+      "canonical": "신관 배선",
+      "kind": "item",
+      "ref": {
+        "type": "item",
+        "id": 7191
+      },
+      "candidates": null,
+      "status": "verified",
+      "edition": "classic",
+      "wiki": "korean-slang-systems",
+      "note": "띄어쓰기 변형"
+    },
+    {
+      "alias": [
+        "이중특성"
+      ],
+      "canonical": "이중 특성 전문화",
+      "kind": "system",
+      "ref": null,
+      "candidates": null,
+      "status": "community",
+      "edition": "forever",
+      "wiki": "korean-slang-systems",
+      "note": "포에버 40레벨 해금, 50골드(wow.gg)."
+    },
+    {
+      "alias": [
+        "유산",
+        "유산 점수",
+        "유산 포인트"
+      ],
+      "canonical": "유산 시스템",
+      "kind": "system",
+      "ref": {
+        "type": "faction",
+        "id": 2802
+      },
+      "candidates": null,
+      "status": "verified",
+      "edition": "forever",
+      "wiki": "korean-slang-systems",
+      "note": "세력 2802 '유산 경로'. 일반 낱말 '유산'(퀘스트 이름 등)과 겹치므로 포에버 시스템 문맥에서만 적용"
+    },
+    {
+      "alias": [
+        "퀘스트핀"
+      ],
+      "canonical": null,
+      "kind": "system",
+      "ref": null,
+      "candidates": null,
+      "status": "unverified",
+      "edition": "forever",
+      "wiki": "korean-slang-systems",
+      "note": "뜻 미확인. 포에버 갤러리 검색 0건"
+    },
+    {
+      "alias": [
+        "와린이"
+      ],
+      "canonical": "와우 초보 플레이어",
+      "kind": "concept",
+      "ref": null,
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-party",
+      "note": "DB 조회 대상 아님"
+    },
+    {
+      "alias": [
+        "선입",
+        "선입팟"
+      ],
+      "canonical": "선입(미리 약속한 아이템 하나를 먼저 가져가는 분배)",
+      "kind": "concept",
+      "ref": null,
+      "candidates": null,
+      "status": "community",
+      "edition": "unknown",
+      "wiki": "korean-slang-party",
+      "note": null
+    },
+    {
+      "alias": [
+        "차비",
+        "올차비"
+      ],
+      "canonical": "차비(한 명이 나머지 아이템을 가져가고 요청 시 판매하는 분배)",
+      "kind": "concept",
+      "ref": null,
+      "candidates": null,
+      "status": "community",
+      "edition": "unknown",
+      "wiki": "korean-slang-party",
+      "note": "주사위의 차비 선택과 같은 말인지는 미확인"
+    },
+    {
+      "alias": [
+        "선입차비"
+      ],
+      "canonical": "선입과 차비를 합친 분배 규칙",
+      "kind": "concept",
+      "ref": null,
+      "candidates": null,
+      "status": "community",
+      "edition": "unknown",
+      "wiki": "korean-slang-party",
+      "note": null
+    },
+    {
+      "alias": [
+        "조드"
+      ],
+      "canonical": "드루이드 조화",
+      "kind": "spec",
+      "ref": {
+        "type": "talent_tab",
+        "id": 283,
+        "class": "DRUID"
+      },
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-specs",
+      "note": null
+    },
+    {
+      "alias": [
+        "회드"
+      ],
+      "canonical": "드루이드 회복",
+      "kind": "spec",
+      "ref": {
+        "type": "talent_tab",
+        "id": 282,
+        "class": "DRUID"
+      },
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-specs",
+      "note": null
+    },
+    {
+      "alias": [
+        "고술"
+      ],
+      "canonical": "주술사 고양",
+      "kind": "spec",
+      "ref": {
+        "type": "talent_tab",
+        "id": 263,
+        "class": "SHAMAN"
+      },
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-specs",
+      "note": null
+    },
+    {
+      "alias": [
+        "암사"
+      ],
+      "canonical": "사제 암흑",
+      "kind": "spec",
+      "ref": {
+        "type": "talent_tab",
+        "id": 203,
+        "class": "PRIEST"
+      },
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-specs",
+      "note": null
+    },
+    {
+      "alias": [
+        "냉법"
+      ],
+      "canonical": "마법사 냉기",
+      "kind": "spec",
+      "ref": {
+        "type": "talent_tab",
+        "id": 61,
+        "class": "MAGE"
+      },
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-specs",
+      "note": null
+    },
+    {
+      "alias": [
+        "화법"
+      ],
+      "canonical": "마법사 화염",
+      "kind": "spec",
+      "ref": {
+        "type": "talent_tab",
+        "id": 41,
+        "class": "MAGE"
+      },
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-specs",
+      "note": null
+    },
+    {
+      "alias": [
+        "비법"
+      ],
+      "canonical": "마법사 비전",
+      "kind": "spec",
+      "ref": {
+        "type": "talent_tab",
+        "id": 81,
+        "class": "MAGE"
+      },
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-specs",
+      "note": "일반 낱말 '비법'과 겹치므로 직업 문맥에서만 적용"
+    },
+    {
+      "alias": [
+        "알방"
+      ],
+      "canonical": "알터랙 계곡",
+      "kind": "zone",
+      "ref": {
+        "type": "zone",
+        "id": 2597
+      },
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-places",
+      "note": "전장. 평판 문맥"
+    },
+    {
+      "alias": [
+        "릿산직",
+        "투앵아릿"
+      ],
+      "canonical": "검은바위 나락 안 동선 이름",
+      "kind": "concept",
+      "ref": null,
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-places",
+      "note": "검은바위 나락 안 동선 이름. 릿산은 타우릿산(NPC 9019)으로 추정"
+    },
+    {
+      "alias": [
+        "상층",
+        "하층"
+      ],
+      "canonical": null,
+      "kind": "dungeon",
+      "ref": null,
+      "candidates": [
+        {
+          "type": "dungeon",
+          "id": 43,
+          "name": "검은바위 첨탑 상층"
+        },
+        {
+          "type": "dungeon",
+          "id": 31,
+          "name": "검은바위 첨탑 하층"
+        }
+      ],
+      "status": "unverified",
+      "edition": "classic",
+      "wiki": "korean-slang-places",
+      "note": "첨탑 문맥에서만"
+    },
+    {
+      "alias": [
+        "4대인던"
+      ],
+      "canonical": null,
+      "kind": "concept",
+      "ref": null,
+      "candidates": null,
+      "status": "unverified",
+      "edition": "unknown",
+      "wiki": "korean-slang-places",
+      "note": "만렙 던전 네 곳. 구성 미확인"
+    },
+    {
+      "alias": [
+        "풀퀘팟"
+      ],
+      "canonical": "나락 퀘스트를 한 번에 모두 하는 파티",
+      "kind": "concept",
+      "ref": null,
+      "candidates": null,
+      "status": "community",
+      "edition": "forever",
+      "wiki": "korean-slang-party",
+      "note": null
+    },
+    {
+      "alias": [
+        "귀족"
+      ],
+      "canonical": "인기 포지션(퓨어 탱커, 퓨어 힐러)",
+      "kind": "concept",
+      "ref": null,
+      "candidates": null,
+      "status": "community",
+      "edition": "unknown",
+      "wiki": "korean-slang-party",
+      "note": null
+    },
+    {
+      "alias": [
+        "파장"
+      ],
+      "canonical": "파티장",
+      "kind": "concept",
+      "ref": null,
+      "candidates": null,
+      "status": "community",
+      "edition": "unknown",
+      "wiki": "korean-slang-party",
+      "note": null
+    },
+    {
+      "alias": [
+        "몰이",
+        "골팟"
+      ],
+      "canonical": null,
+      "kind": "concept",
+      "ref": null,
+      "candidates": null,
+      "status": "unverified",
+      "edition": "unknown",
+      "wiki": "korean-slang-party",
+      "note": "몹 몰이, 골드 파티로 추정"
+    },
+    {
+      "alias": [
+        "도핑"
+      ],
+      "canonical": "레이드 전 소모품 버프",
+      "kind": "concept",
+      "ref": null,
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-party",
+      "note": null
+    },
+    {
+      "alias": [
+        "적중"
+      ],
+      "canonical": "적중도",
+      "kind": "concept",
+      "ref": null,
+      "candidates": null,
+      "status": "community",
+      "edition": "classic",
+      "wiki": "korean-slang-party",
+      "note": null
+    },
+    {
+      "alias": [
+        "방숙",
+        "파템"
+      ],
+      "canonical": null,
+      "kind": "concept",
+      "ref": null,
+      "candidates": null,
+      "status": "unverified",
+      "edition": "unknown",
+      "wiki": "korean-slang-party",
+      "note": "방어 숙련, 파란 아이템으로 추정"
+    },
+    {
+      "alias": [
+        "와포"
+      ],
+      "canonical": "월드 오브 워크래프트: 포에버",
+      "kind": "concept",
+      "ref": null,
+      "candidates": null,
+      "status": "community",
+      "edition": "forever",
+      "wiki": "korean-slang-party",
+      "note": null
+    },
+    {
+      "alias": [
+        "앵벌"
+      ],
+      "canonical": null,
+      "kind": "concept",
+      "ref": null,
+      "candidates": null,
+      "status": "unverified",
+      "edition": "unknown",
+      "wiki": "korean-slang-party",
+      "note": "반복 사냥으로 골드 벌기로 추정"
+    }
+  ]
+}

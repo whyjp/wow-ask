@@ -37,6 +37,7 @@ import attribution  # noqa: E402  (출처 하단 표시: 도구 결과에 Leatri
 import memory  # noqa: E402  (계약 26 L1 스레드 메모리)
 import retention as retention_mod  # noqa: E402  (계약 26.4 보관 정리)
 import collect as collect_mod  # noqa: E402  (계약 27 퀘스트 제목 수집)
+import qhistory  # noqa: E402  (질의 ID: 영구 기록, 로그 링, ID 해석)
 
 try:  # 진행 단계·확인된 사실 (계약 22, Q 소유 progress.py). 없으면 같은 시그니처의 최소 스텁
     from progress import StageTracker, facts_from_tool_result  # noqa: E402
@@ -383,7 +384,7 @@ class Cache:
 
 
 def sid_hash(sid: str) -> str:
-    return hashlib.sha256(sid.encode()).hexdigest()[:6]
+    return qhistory.sid_hash(sid)
 
 
 def anon_qid(qid: str, sid: str) -> str:
@@ -885,6 +886,7 @@ DETAIL_KEYS = SUMMARY_KEYS + ("question", "context", "report", "sources", "tools
                               "turn", "history_turns", "entities", "rpc", "tier_runs", "link_conflict",
                               "progress_log", "steps", "facts", "grounding", "evidence_index", "stage_limits",
                               "stall_events", "timing", "calls", "local_only", "plan", "marks")
+DETAIL_KEYS += ("base_id", "log_id", "race", "faction", "restored", "log", "rpc_n")   # 질의 ID 리포트(docs/12 2.4)
 
 
 def _hb_view(rec: dict):
@@ -955,12 +957,19 @@ def context_line(q: dict) -> str:
 
 
 class QueryStore:
-    """질의 레코드 링 버퍼(메모리 전용, 최근 200건)."""
+    """질의 레코드 링 버퍼(최근 200건). file(qhistory.RecordFile)이 있으면 끝난 질의를 남기고 시작할 때 다시 읽는다."""
 
-    def __init__(self, maxlen: int = HISTORY_MAX):
+    def __init__(self, maxlen: int = HISTORY_MAX, file: "qhistory.RecordFile | None" = None):
         self.maxlen = maxlen
         self.data: collections.OrderedDict = collections.OrderedDict()
         self.lock = threading.Lock()
+        self.file = file
+        if file is not None:
+            for r in file.load():
+                r["restored"] = True        # 재시작 전 기록(질문 원문 없음)
+                self.data[r["qid"]] = r
+            while len(self.data) > self.maxlen:
+                self.data.popitem(last=False)
 
     def add(self, rec: dict):
         with self.lock:
@@ -969,10 +978,29 @@ class QueryStore:
             while len(self.data) > self.maxlen:
                 self.data.popitem(last=False)
 
-    def get(self, qid: str) -> dict | None:
+    def owner(self, qid: str) -> str | None:
+        """대시보드 ID 를 이미 쓰는 레코드의 로그 ID(없으면 None, 로그 ID 를 모르는 옛 레코드는 '')."""
         with self.lock:
             r = self.data.get(qid)
-            return detail(r) if r else None
+            return None if r is None else (r.get("log_id") or "")
+
+    def persist(self, rec: dict) -> None:
+        if self.file is not None:
+            self.file.append(rec)
+
+    def resolve(self, key: str) -> tuple[dict | None, list[str]]:
+        """ID(대시보드 ID, 로그·비용 ID, 애드온 원본 qid, 대소문자 무시) → (레코드 원본, 같은 ID 의 다른 qid 들). 규칙은 qhistory.resolve."""
+        with self.lock:
+            recs = list(self.data.values())
+        return qhistory.resolve(recs, key)
+
+    def get(self, qid: str) -> dict | None:
+        """대시보드 상세: 정확한 대시보드 ID 가 먼저(화면이 고른 바로 그 행), 없으면 별칭 해석."""
+        with self.lock:
+            r = self.data.get(qid)
+        if r is None:
+            r, _ = self.resolve(qid)
+        return detail(r) if r else None
 
     def latest(self, limit: int = 50) -> list[dict]:
         with self.lock:
@@ -1325,7 +1353,8 @@ class AskService:
                  deep_timeout: float = DEEP_TIMEOUT, local=None, local_mcp: dict | None = None,
                  wiki_mcp: dict | None = None, lexicon=None, grounding_slot: bool = False,
                  threads: "memory.ThreadStore | None" = None, retention: "retention_mod.Retention | None" = None,
-                 collect: "collect_mod.CollectManager | None" = None, cache_epoch: str | None = None):
+                 collect: "collect_mod.CollectManager | None" = None, cache_epoch: str | None = None,
+                 records: "qhistory.RecordFile | None" = None):
         self.cache_epoch = cache_epoch      # None 이면 지문 검사를 하지 않는다(시험, 구버전 호환)
         # 계약 27: 퀘스트 제목 수집(없으면 CP/QT/QS 프레임을 무시)
         self.collect = collect
@@ -1356,7 +1385,8 @@ class AskService:
         self.worker = threading.Thread(target=self._work, name="wowf-ask-worker", daemon=True)
         # 대시보드 (계약 12)
         self.bus = EventBus()
-        self.store = QueryStore()
+        self.store = QueryStore(file=records)   # records 가 있으면 끝난 질의를 남기고 재시작 후에도 ID 로 연다
+        self.logring = qhistory.LogRing()        # 질의 ID 리포트용 최근 로그 줄(메모리)
         self.history_path = Path(history_path) if history_path else None  # --keep-history 일 때만
         self.started_at = time.time()
         self.last_frame_t: float | None = None
@@ -1431,7 +1461,9 @@ class AskService:
         """콘솔 한 줄 + 대시보드 log 이벤트. pub이 있으면 대시보드에는 그 문장을 보낸다
         (질문·지역·퀘스트·캐릭터 정보 금지: 글자 수, 의도, 상태만)."""
         self.log(f"[{datetime.now():%H:%M:%S}] {msg}")
-        self.bus.publish("log", {"t": time.time(), "level": level, "msg": pub if pub is not None else msg})
+        t = time.time()
+        self.logring.add(t, level, msg, pub)
+        self.bus.publish("log", {"t": t, "level": level, "msg": pub if pub is not None else msg})
 
     # ---------- wowdb 서킷 브레이커 (계약 21.5) ----------
     def _wowdb_acquire(self) -> tuple[bool, bool]:
@@ -1718,11 +1750,37 @@ class AskService:
         return {"cat": cat, "n": r.get("n"), "t": r.get("t"), "received": r.get("received"),
                 "data": list(data or []), "fields": r.get("fields"), "status": st}
 
+    def _display_id(self, base: str, log_id: str) -> str:
+        """대시보드 ID `<sid 앞 6자>-<n>`. 다른 질의(로그 ID 가 다름)가 이미 쓰면 b, c, … 접미사를 붙인다.
+        같은 질의가 다시 오면(같은 로그 ID) 같은 ID 를 그대로 쓴다."""
+        did = base
+        for c in "bcdefghijklmnopqrstuvwxyz":
+            own = self.store.owner(did)
+            if own is None or own == log_id:
+                return did
+            did = base + c
+        return f"{base}{int(time.time()) % 100000}"
+
+    def query_report(self, key: str, port: int | None = None) -> dict | None:
+        """`/api/query/<ID>/report`: ID 하나로 레코드·비용 기록·로그 줄을 묶은 리포트(report.build_report)."""
+        import report
+        rec, others = self.store.resolve(key)
+        if rec is None:
+            return None
+        live = self.logring.find((rec.get("qid"), rec.get("log_id")))
+        costs = report.cost_rows(self.costs.path, rec.get("log_id"), rec.get("t_recv"), rec.get("t_done"))
+        return report.build_report(rec, costs, live or rec.get("log") or [], others,
+                                   service={"stale_rejected": self.cache.stale}, port=port or report.DEFAULT_PORT)
+
     def _new_record(self, qid, sid, p, q, key, slot, t_recv) -> dict:
         n = qid.rsplit("-", 1)[-1] if "-" in qid else "0"
         q = q or {}
         intent = q.get("intent") or (p.get("intent") if p.get("intent") in claude_runner.INTENTS else "")
-        rec = {"qid": f"{sid[:6]}-{n}", "n": int(n) if n.isdigit() else None, "intent": intent,
+        log_id = anon_qid(qid, sid)
+        base = f"{sid[:6]}-{n}"
+        rec = {"qid": self._display_id(base, log_id), "base_id": base, "log_id": log_id,
+               "race": q.get("race"), "faction": q.get("faction"),
+               "n": int(n) if n.isdigit() else None, "intent": intent,
                "status": "queued", "cached": False, "conf": None, "t_recv": t_recv, "t_done": None, "ms": None,
                "cost_usd": None, "lines": [], "headline": "", "zone": (q.get("meta") or {}).get("zone", ""),
                "level": q.get("level"), "class": q.get("class"), "has_text": bool(q.get("text")),
@@ -2860,6 +2918,11 @@ class AskService:
             dash["slots"] = {"start": written[0], "end": written[-1], "written_t": now}
         self.bus.publish("query", summary(dash))
         self.bus.publish("answer", detail(dash))
+        dash["log"] = self.logring.find((dash.get("qid"), dash.get("log_id")))   # 이 질의 ID 가 든 로그 줄
+        try:
+            self.store.persist(dash)   # 영구 기록(화이트리스트 필드만, 질문 원문 없음)
+        except OSError as e:
+            self._say(f"오류: 질의 기록 저장 실패 {type(e).__name__}", level="error")
         if self.history_path:  # --keep-history: 질문, 컨텍스트, report 보관 (기본 꺼짐)
             try:
                 self.history_path.parent.mkdir(parents=True, exist_ok=True)
@@ -3025,6 +3088,8 @@ def main(argv=None) -> int:
     ap.add_argument("--dashboard-port", type=int, default=8777)
     ap.add_argument("--no-dashboard", action="store_true")
     ap.add_argument("--no-icon-fetch", action="store_true", help="대시보드 아이콘(?f=)을 받지 않고 디스크 캐시만 사용")
+    ap.add_argument("--no-query-records", action="store_true",
+                    help="data/ask/queries.jsonl(끝난 질의 최근 200건, 질문 원문 없음) 기록 끔")
     ap.add_argument("--keep-history", action="store_true",
                     help="data/ask/history.jsonl에 질문·컨텍스트·report 보관 (기본 꺼짐)")
     a = ap.parse_args(argv)
@@ -3119,7 +3184,8 @@ def main(argv=None) -> int:
                      local=local, local_mcp=local_cfg, wiki_mcp=wiki_cfg,
                      lexicon=load_lexicon(db_path) if (local is not None and not a.no_grounding) else None,
                      grounding_slot=a.grounding_slot, threads=threads,
-                     cache_epoch=compute_cache_epoch(repo, db_path if not a.no_local else None))
+                     cache_epoch=compute_cache_epoch(repo, db_path if not a.no_local else None),
+                     records=None if a.no_query_records else qhistory.RecordFile(repo / "data" / "ask" / "queries.jsonl"))
     svc.retention = retention_mod.Retention(
         threads=threads, cache=svc.cache, rpc_cache=svc.rpc.cache if svc.rpc is not None else None,
         profiles_dir=repo / "data" / "ask" / "profiles", history_path=repo / "data" / "ask" / "history.jsonl",

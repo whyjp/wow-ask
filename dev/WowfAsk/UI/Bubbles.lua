@@ -37,6 +37,7 @@ local function metaText(m)
   if type(m.src) == "string" and m.src ~= "" then parts[#parts+1] = m.src end
   if m.cached then parts[#parts+1] = "캐시" end
   if type(m.ms) == "number" then parts[#parts+1] = math.floor(m.ms / 1000 + 0.5) .. "초" end
+  if type(m.qref) == "string" and m.qref ~= "" then parts[#parts+1] = "ID " .. m.qref end   -- 디버깅 요청용 질의 ID
   local line = table.concat(parts, " · ")
   if m.localHit and A.LocalSource() then line = line .. "\n" .. A.LocalSource() end
   if type(m.noted) == "string" and m.noted ~= "" then line = line .. "\n기억함: " .. m.noted end   -- 26 D5

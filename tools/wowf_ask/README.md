@@ -241,6 +241,15 @@ service 옵션:
 - 질문이 우선이다: 질문 처리 중이면 수집 요청 레코드를 쓰지 않고 보류 응답을 준다. 애드온도 질문·전투·로딩 중에는 호출하지 않는다. 슬롯 소비는 요청 1건(지도 ≤40개)당 1~2칸이다.
 - 개인정보: 받는 항목은 questID, 제목, uiMapID, questLineID, 퀘스트라인 이름, 빌드, 시각뿐이다(퀘스트 진행·완료는 애드온이 읽지 않으며 백엔드 파서도 그 밖의 항목을 버린다).
 - 게임 안에서 끄기: `/wfa collect off`.
+## 디버깅 요청: 질의 ID 하나로 (docs/12 2.4)
+질의마다 ID(`AbCd12-3` 형식)가 붙는다. 게임 답변 말풍선 아래 줄 끝(`… · ID AbCd12-3`)과 대시보드 질문 상세 머리, 이력 표에 보이고 대시보드에서는 눌러서 복사한다.
+문제가 있으면 "ID `AbCd12-3` 봐 줘"라고만 알려 주면 된다. 담당자는 다음 한 번으로 결과, 구간 시간, 호출, 비용, 캐시, 오류, 로그 줄, 재현 방법을 본다.
+```
+python -X utf8 tools/wowf_ask/report.py AbCd12-3          # 한 화면 요약
+python -X utf8 tools/wowf_ask/report.py AbCd12-3 --full   # 전부 (--json, --offline)
+```
+같은 내용이 `GET /api/query/<ID>/report`(JSON, `?format=md`)로도 나온다. 서비스를 재시작해도 끝난 질의 최근 200건은 `data/ask/queries.jsonl`에 남아 ID로 다시 열린다(질문 원문·좌표·게임 호출 결과는 남기지 않음, `--no-query-records`로 끔). 질문 원문은 서비스가 켜져 있는 동안만 리포트에 보인다.
+
 ## 대시보드 (docs/12, 서버만 B)
 - 서비스와 함께 `http://127.0.0.1:8765/`가 켜진다(`--dashboard-port N`, `--no-dashboard`). 화면 파일은 D 소유의 `dashboard/` 폴더에 있고, 폴더가 없으면 `/`와 `/static/*`는 404를 돌려준다.
 - 서버 `dashboard_server.py`:
@@ -279,6 +288,12 @@ service 옵션:
 - **아이콘 경로 요청**(`https://azeroth.wiki/assets/forever/icons/...`): 대시보드에서 처음 보는 아이콘마다 한 번 요청한다.
 
 두 요청 모두 UA는 `Mozilla/5.0 (compatible; wowf-ask)`다.
+
+에이전트의 wowdb 도구(`mcp__wowdb__search`, `get_entity`, `list_entities`)는 로컬 stdio 프록시 `wowdb_proxy_mcp.py`를 거친다. `claude -p`가 원격 HTTP MCP 접속을 기다리느라 질문마다 기동이 수 초 늦어지던 문제 때문이다.
+- `initialize`와 `tools/list`는 원격에 묻지 않고 `wowdb_tools.json`(원격 `tools/list` 응답 그대로)으로 답한다. 원격에는 `tools/call`이 올 때만, 모델이 준 도구 이름과 인자만 보낸다(같은 UA).
+- 원격 시간 초과(호출당 12초), 연결 실패, HTTP 오류, 잘못된 JSON은 `isError` 도구 결과로 돌려준다. 러너의 `wd_calls`가 이것을 실패로 세어 서킷 브레이커가 예전처럼 동작한다.
+- 원격 스키마가 바뀌었는지는 `python -X utf8 tools/wowf_ask/wowdb_proxy_mcp.py --check-schema`(원격 1회)로 확인하고, 다르면 `wowdb_tools.json`을 갱신한다.
+- `WOWF_WOWDB_PROXY=0`이면 예전처럼 CLI가 원격 HTTP MCP에 직접 붙는다(되돌리기와 지연 비교용).
 
 캐릭터명과 계정 정보는 전달되지 않는다. 로컬 `data/ask/cache.json`의 키에는 지역 이름과 질문 해시가 들어가고, 답변 본문도 저장된다.
 

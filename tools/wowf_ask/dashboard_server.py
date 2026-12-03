@@ -161,6 +161,8 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError:
                     limit = 50
                 return self._json(200, self.server.svc.list_queries(max(1, min(limit, 200))))
+            if path.startswith("/api/query/") and path.endswith("/report"):   # ID 하나로 보는 디버깅 리포트
+                return self._report(unquote(path[len("/api/query/"):-len("/report")]), parse_qs(u.query))
             if path.startswith("/api/query/"):
                 d = self.server.svc.get_query(unquote(path[len("/api/query/"):]))
                 return self._json(200, d) if d else self._error(404, "not found")
@@ -212,6 +214,21 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(404, "not found")
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             return
+
+    # ---------- 질의 리포트 ----------
+    def _report(self, key: str, q: dict):
+        import qhistory
+        if not qhistory.valid_id(key):
+            return self._error(400, "bad id")
+        fn = getattr(self.server.svc, "query_report", None)
+        rep = fn(key, port=self.server.port) if fn else None
+        if rep is None:
+            return self._error(404, "not found")
+        if (q.get("format") or ["json"])[0] == "md":
+            import report
+            full = (q.get("full") or ["0"])[0] in ("1", "true")
+            return self._send(200, report.render_md(rep, full).encode("utf-8"), "text/plain; charset=utf-8")
+        return self._json(200, rep)
 
     # ---------- 정적 ----------
     def _static(self, name: str):

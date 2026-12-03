@@ -309,6 +309,9 @@ def sc_cache():
     wait_idle(m)
     check("cache: 2초 폴에서 완료", U(S(m).statusText) == "완료" and S(m).nextSlot == 2 and m.now_s - t0 < 2.5)
     check("cache: '캐시' 표시 + 신뢰도 낮음 + '근거가 약합니다'", "캐시" in bubble_text(m, "meta") and "낮음" in bubble_text(m, "meta") and bubble_text(m, "warn") == "근거가 약합니다")
+    sid = U(A(m).sid)
+    check("cache: 메타 줄 끝에 질의 ID(대시보드와 같은 <sid 앞 6자>-<n>)",
+          bubble_text(m, "meta").endswith(" · ID " + sid[:6] + "-1"), bubble_text(m, "meta"))
     common("cache", m)
 
 
