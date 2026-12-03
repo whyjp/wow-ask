@@ -140,7 +140,7 @@ function A.RpcAllowed(full, args, n)
   for _, p in ipairs(BLOCK_PREFIXES) do if startsWith(full, p) then return false, "blocked:" .. p end end
   for _, p in ipairs(BLOCK_PREFIXES) do if startsWith(name, p) then return false, "blocked:" .. p end end
   if startsWith(name, "Unit") and string.find(name, "Name", 1, true) then return false, "unit_name" end
-  -- R10 대체(R7 자리): 생성 상수 RpcDeny.lua 의 이름 목록
+  -- R10 대체(R7 자리): 생성 상수 Query/RpcDeny.lua 의 이름 목록
   if type(A.RPC_DENY) == "table" and A.RPC_DENY[full] then return false, "guid_or_player" end
   if args ~= nil and type(args) ~= "table" then return false, "arg_type:args_not_list" end
   if args ~= nil then

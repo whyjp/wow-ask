@@ -12,7 +12,7 @@ Wow Ask(와스크, 저장소 `wow-ask`)의 코드는 GPL-3.0으로 배포한다(
 | [wow-forever-codex](https://github.com/0xinuarashi/wow-forever-codex) | 설계 참고(문서만 읽음) | 없음 | 라이선스 파일 없음 |
 | [QuestieDB](https://github.com/Questie/QuestieDB), [Questie](https://github.com/Questie/Questie) | 로컬 DB 생성 원천 | 라이선스 사본만. 생성 데이터는 커밋하지 않음 | GPLv3 의도, 과거 기여분 불균일 |
 | [wago.tools](https://wago.tools) DB2 내보내기 | 로컬 DB 생성 원천 | 고지문만. 생성 데이터는 커밋하지 않음 | 오픈소스 라이선스 없음(Blizzard 게임 데이터) |
-| Blizzard UI 소스 미러([Gethe/wow-ui-source](https://github.com/Gethe/wow-ui-source) `forever` 브랜치), [Warcraft Wiki](https://warcraft.wiki.gg) | API 문서 참고, 실행 시 API 목록 내려받기 | 파생 상수 1개(`dev/WowfAsk/RpcDeny.lua`, API 이름 목록). 테스트 표본은 손으로 쓴 모양 흉내 | Blizzard 권리. 위키 라이선스는 각 페이지 표기 참고 |
+| Blizzard UI 소스 미러([Gethe/wow-ui-source](https://github.com/Gethe/wow-ui-source) `forever` 브랜치), [Warcraft Wiki](https://warcraft.wiki.gg) | API 문서 참고, 실행 시 API 목록 내려받기 | 파생 상수 1개(`dev/WowfAsk/Query/RpcDeny.lua`, API 이름 목록). 테스트 표본은 손으로 쓴 모양 흉내 | Blizzard 권리. 위키 라이선스는 각 페이지 표기 참고 |
 | [azeroth.wiki](https://azeroth.wiki)(구 wowdb.wiki) | 질문 단위 실시간 조회 | 없음(대량 수집 안 함) | 데이터 라이선스 없음 |
 | 커뮤니티 공략 글(인벤, 티스토리), Warcraft Wiki | LLM 위키(`wiki/`) 요약의 출처 | 자기 표현 요약과 출처 표기 | 각 작성자 권리 |
 | 갓존슨(GodJohnson) 통합 애드온 | 이 PC에 설치된 애드온을 출처 문서로만 참고 | 없음 | 해당 애드온 고지 참고 |
@@ -85,7 +85,7 @@ SOFTWARE.
 
 - `tools/wowf_ask/api_catalog.py`는 실행할 때 `gh api`로 Gethe/wow-ui-source `forever` 브랜치의 `Blizzard_APIDocumentationGenerated` 문서를 내려받아 로컬에서 허용 API 목록을 만든다. 받은 파일은 저장소에 넣지 않는다.
 - `tools/wowf_ask/testdata/api_sample*.lua`는 그 문서의 모양을 손으로 흉내 낸 테스트 표본이다(파일 첫 줄에 명시).
-- `dev/WowfAsk/RpcDeny.lua`는 그 목록에서 `tools/wowf_ask/gen_rpc_deny.py`가 뽑은 거부 API 이름 상수다. 함수 이름만 담고 문서 본문은 담지 않는다.
+- `dev/WowfAsk/Query/RpcDeny.lua`는 그 목록에서 `tools/wowf_ask/gen_rpc_deny.py`가 뽑은 거부 API 이름 상수다. 함수 이름만 담고 문서 본문은 담지 않는다.
 - 문서의 API 설명은 공개 문서(Warcraft Wiki, UI 소스 미러)를 읽고 요약한 것이다.
 - World of Warcraft와 관련 이름은 Blizzard Entertainment, Inc.의 상표 또는 등록 상표다.
 

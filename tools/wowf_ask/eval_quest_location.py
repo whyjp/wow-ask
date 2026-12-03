@@ -7,7 +7,7 @@ unittest 스위트에 넣지 않는다(실행 시에만 돈다, 시나리오마�
 라이브 서비스(8777)와 라이브 data/ask/ 는 건드리지 않는다: 서비스를 이 프로세스 안에서 임시 게임 루트, 임시 슬롯,
 임시 캐시/프로필/rpc 폴더로 띄우고, 읽기만 하는 것은 API 카탈로그(data/ask/api/catalog.json)와 로컬 DB(data/db/local.sqlite)뿐이다.
 
-가짜 애드온 응답기: 윈도우 슬롯의 status="call" 레코드를 읽어 Rpc.lua 와 같은 모양(반환값 목록 JSON 배열, nil → null)의
+가짜 애드온 응답기: 윈도우 슬롯의 status="call" 레코드를 읽어 Query/Rpc.lua 와 같은 모양(반환값 목록 JSON 배열, nil → null)의
 RPC 프레임을 임시 General.log 에 써 준다. C_QuestLog.GetNextWaypoint(79192) → 1442, 0.437, 0.612 (0~1 비율).
 
 시나리오

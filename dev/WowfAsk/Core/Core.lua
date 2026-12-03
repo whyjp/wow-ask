@@ -12,7 +12,7 @@ A.WINDOW_MULTI = 48    -- ask 질의 (25.4 v11.0: 백엔드 slot..slot+47, 256�
 A.WINDOW = A.WINDOW_SINGLE
 A.PUMP_LINES = 14
 A.PUMP_LEN = 3900          -- PUMP payload("n=<i>;pad=...") 바이트 수
--- 폴링 시각은 v1.2 적응형: Query.lua 의 A.PollTimes()
+-- 폴링 시각은 v1.2 적응형: Query/Query.lua 의 A.PollTimes()
 
 ---------------------------------------------------------------------------
 -- 안전 접근
@@ -257,7 +257,7 @@ A.Z = {
   float    = { strata = "DIALOG", level = 40 },            -- '↓ 새 답변' (대화 영역 위에 뜸)
   alert    = { strata = "DIALOG", level = 42 },            -- 슬롯 소진 복구 버튼
   grip     = { strata = "DIALOG", level = 44 },            -- 크기 조절 손잡이
-  header   = { strata = "DIALOG", level = 50 },            -- 제목 줄(+0), 기억/대화 지우기/X(+1)
+  header   = { strata = "DIALOG", level = 50 },            -- 제목 줄(+0), 기억/투명 모드/X(+1)
   modal    = { strata = "FULLSCREEN_DIALOG", level = 10 }, -- 기억 패널 가림막 (헤더 아래 창 전체, 마우스·휠 흡수)
   overlay  = { strata = "FULLSCREEN_DIALOG", level = 20 }, -- 기억 패널(+0)과 그 자식(+1~), 향후 설정 팝업
   tooltip  = { strata = "TOOLTIP" },                       -- GameTooltip (클라이언트 기본값, 건드리지 않음)

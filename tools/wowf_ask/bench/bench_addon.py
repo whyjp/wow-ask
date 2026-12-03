@@ -51,7 +51,7 @@ def b_data_addon() -> dict:
     toc = (DATA / "WowfAskData.toc").read_text(encoding="utf-8")
     return {"files": files, "total_bytes": total, "load_on_demand": "LoadOnDemand: 1" in toc,
             "entries_total": sum(f["entries"] for f in files.values()),
-            "load_trigger": "Refs.lua A.LoadLocalDB(): 첫 LocalDB() 호출 때 1회(refs 렌더·이름 표시). 실패해도 기존 경로 [관찰]",
+            "load_trigger": "Chat/Refs.lua A.LoadLocalDB(): 첫 LocalDB() 호출 때 1회(refs 렌더·이름 표시). 실패해도 기존 경로 [관찰]",
             "estimate": "[추정] Lua 5.1 파서·테이블 생성 기준 수십~200ms 한 번 프레임 정지, Lua 메모리 수 MB~10MB. 인게임 실측 [미검증]"}
 
 
@@ -83,7 +83,7 @@ def b_log() -> dict:
     pump = 14 * (len("WFA|1|ABCDEFGH|13|PUMP|") + 3900)
     return {"q_frame_bytes": len(q.encode("utf-8")), "pump_bytes_per_frame": pump,
             "per_query_log_bytes": len(q.encode("utf-8")) + pump,
-            "note": "pump(14줄×3900B)는 C_Log 버퍼(약 50KB)를 비우려는 장치 [관찰: Core.lua A.PUMP_LINES/A.PUMP_LEN, 계약 2절]. "
+            "note": "pump(14줄×3900B)는 C_Log 버퍼(약 50KB)를 비우려는 장치 [관찰: Core/Core.lua A.PUMP_LINES/A.PUMP_LEN, 계약 2절]. "
                     "STATE 묶음마다 pump 1회 추가. 백엔드 tail 은 증가분만 읽어 로그 크기와 무관(bench_service.tail)"}
 
 
@@ -125,7 +125,7 @@ def main(argv=None) -> int:
     ap = C.arg_parser("C. 애드온 정적 분석")
     a = ap.parse_args(argv)
     res = {"data_addon": b_data_addon(), "slots": b_slots(), "log": b_log(), "savedvars": b_savedvars(),
-           "lupa": b_lupa(), "addon_lua_bytes": {p.name: p.stat().st_size for p in sorted(ADDON.glob("*.lua"))}}
+           "lupa": b_lupa(), "addon_lua_bytes": {p.relative_to(ADDON).as_posix(): p.stat().st_size for p in sorted(ADDON.rglob("*.lua")) if "tests" not in p.relative_to(ADDON).parts}}
     p = C.save("addon", {"results": res}, Path(a.out))
     print(f"[bench_addon] → {C.rel(p)}")
     return 0

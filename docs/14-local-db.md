@@ -333,7 +333,7 @@ python -X utf8 tools/wowf_ask/local_mcp.py --db data/db/local.sqlite
 - 결과: `specs[].nodes[]`(`id, name, row, col, max, need?, pre?, choice?`), 이름이 하나로 좁혀지거나 노드가 12개 이하이면 `desc`(설명 160자 원문, `$` 변수 미해석)와 `unlocks`도 준다. 직업 하나 전체(약 4.5~4.8KB)가 12KB 안에 들어온다(9개 직업 모두 `truncated` 없음 `[관찰]`).
 - 프로필 대조(서버 `--profile`, 읽기 전용, `talents` 카테고리만): 노드마다 `rank`와 `st`(`maxed|partial|open|need_points|need_prereq`), 전문화별 `points_spent`, `available`(열려 있고 랭크 여유가 있는 노드, 열리는 다음 노드 `leads_to`), `player.points_spent_total`, `unspent_reported`, `unknown_nodes`(DB 에 없는 프로필 노드 ID). 프로필이 없거나 꺼져 있거나 잘렸으면(`player.state`) 랭크 0 으로 보지 않고 대조를 생략한다.
 - `status: "verified"`는 이름, 위치, 최대 랭크(게임 클라이언트 데이터)에 대한 것이고, `need`/`pre`/`available`의 규칙은 `rules_status: unverified`다.
-- 남은 포인트: `HasUnspentTalentPoints`가 이 PC 프로필에서 0 으로 읽히는 것을 `[관찰]`했다(쓴 포인트 16, 이 사용자는 26레벨에서 1포인트가 남았다고 질문했다. 레벨-9=17과 맞는다). 그래서 `level`을 주면 총 포인트 = 레벨-9(클래식 규칙, `[미검증]`)로 `unspent_estimate`를 준다. 애드온 `State.lua`는 `C_Traits.GetTreeCurrencyInfo`의 `quantity` 합이 더 크면 그것을 남은 포인트로 보낸다(게임에서 확인 필요).
+- 남은 포인트: `HasUnspentTalentPoints`가 이 PC 프로필에서 0 으로 읽히는 것을 `[관찰]`했다(쓴 포인트 16, 이 사용자는 26레벨에서 1포인트가 남았다고 질문했다. 레벨-9=17과 맞는다). 그래서 `level`을 주면 총 포인트 = 레벨-9(클래식 규칙, `[미검증]`)로 `unspent_estimate`를 준다. 애드온 `State/State.lua`는 `C_Traits.GetTreeCurrencyInfo`의 `quantity` 합이 더 크면 그것을 남은 포인트로 보낸다(게임에서 확인 필요).
 - 프리페치(`prefetch.py`): 질문에 특성/포인트/빌드/트리가 있고 직업(`--class`)이나 전문화 이름을 알면 `local_talent`를 한 번 부른다(인자는 전문화 이름과 질문의 레벨 숫자뿐).
 
 **`[미검증]`**: 선행 간선(`TraitEdge.Type`=2)이 "왼쪽 노드를 최대 랭크까지 올려야 오른쪽이 열림"인지, 필요 포인트가 윗줄만 세는지, 클래식 표와 다른 21/74 간선이 게임 창과 같은지는 게임 특성 창과 대조해야 한다. 1081 트리는 간선이 양방향으로 적혀 있어 방향을 알 수 없는 쌍은 뺀다.

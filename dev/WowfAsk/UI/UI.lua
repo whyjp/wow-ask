@@ -64,7 +64,7 @@ local function makeText(parent, size, color)
   return fs
 end
 
--- 층 적용 (Core.lua A.Z): layer 를 주면 그 층, 안 주면 부모 층의 offset+1 을 물려받는다.
+-- 층 적용 (Core/Core.lua A.Z): layer 를 주면 그 층, 안 주면 부모 층의 offset+1 을 물려받는다.
 local function zApply(f, parent, layer, offset)
   if layer then A.ApplyZ(f, layer, offset); return end
   local ok, tag = pcall(function() return parent and parent.waZ end)
@@ -207,27 +207,15 @@ function A.BuildWindow()
   U.closeX = makeFrame("Button", "WowfAskCloseX", bar or f, { "UIPanelCloseButton" }, "header", 1)
   call(U.closeX, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", 0, 0)
   call(U.closeX, "SetScript", "OnClick", function() call(U.frame, "Hide") end)
-  U.clear = makeButton(bar or f, "WowfAskClearButton", "대화 지우기", 100, 22, "header", 1)
-  call(U.clear, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", -36, -4)
-  call(U.clear, "SetScript", "OnClick", function() if not U.ghost then A.ResetChat() end end)
-  call(U.clear, "SetScript", "OnEnter", function(self)
-    local tt = A.G("GameTooltip")
-    if tt then
-      call(tt, "SetOwner", self, "ANCHOR_BOTTOM")
-      call(tt, "SetText", "현재 대화만 지웁니다 (다른 대화, 설정, 기억 정보는 유지)")
-      call(tt, "Show")
-    end
-  end)
-  call(U.clear, "SetScript", "OnLeave", function() call(A.G("GameTooltip"), "Hide") end)
   -- 대화 스레드 (24.4): 목록 접기 탭(패널 옆, 창 직속; 목록 패널은 대화 영역 옆에서 만든다)
   A.BuildThreadBar(f)
   -- 기억 버튼 (계약 17.6)
   U.memBtn = makeButton(bar or f, "WowfAskMemoryButton", "기억", 60, 22, "header", 1)
-  call(U.memBtn, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", -36 - 104, -4)
+  call(U.memBtn, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", -36, -4)
   call(U.memBtn, "SetScript", "OnClick", function() A.ToggleMemory() end)
   -- 투명 모드(내부 이름 ghost) 켜기/해제: 제목 줄 버튼은 고스트 중에도 마우스가 켜져 있어 같은 버튼으로 해제한다
   U.ghostBtn = makeButton(bar or f, "WowfAskGhostButton", "투명 모드", 84, 22, "header", 1)
-  call(U.ghostBtn, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", -36 - 104 - 64, -4)
+  call(U.ghostBtn, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", -36 - 60 - 4, -4)
   call(U.ghostBtn, "SetScript", "OnClick", function() A.ToggleGhost() end)   -- 켜진 동안 라벨은 '투명 해제'
   call(U.ghostBtn, "SetScript", "OnEnter", function(self)
     local tt = A.G("GameTooltip")
@@ -365,6 +353,9 @@ function A.ChatRect()
   local extra = chipExtra(w)
   local bottom = Y_PREVIEW + extra + (U.previewOpen and (ROW_PREVIEW + 4) or 0)
   local x = PAD + (A.ThreadsCollapsed() and 0 or (A.THR_PW + A.THR_GAP))   -- 대화 목록이 접히면 전체 폭
+  if U.ghost then   -- 투명 모드(읽기 전용): 목록·입력 영역을 숨기므로 제목 줄 아래 전부가 현재 대화 (접힘 저장값은 건드리지 않는다)
+    x, bottom = PAD, PAD
+  end
   return x, HEADER_H, w - PAD - x, h - HEADER_H - bottom - 6, bottom
 end
 
@@ -402,14 +393,14 @@ function A.Layout()
   local extra, rows = chipExtra(w)
   call(U.preview, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", PAD, Y_PREVIEW + extra)
   call(U.preview, "SetSize", w - 2 * PAD, ROW_PREVIEW)
-  show(U.preview, U.previewOpen)
+  show(U.preview, U.previewOpen and not U.ghost)
   -- 칩: 항상 4개, 줄바꿈 (1줄째가 위)
   U.chipRows = rows
   for _, pos in ipairs((A.ChipLayout(w))) do
     local b = U.chips[pos.key]
     call(b, "ClearAllPoints")
     call(b, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", pos.x, Y_CHIPS + (rows - pos.row) * (ROW_CHIPS + CHIP_ROW_GAP))
-    show(b, true)
+    show(b, not U.ghost)
   end
   -- 입력 줄
   local countW, sendW = 70, 90
@@ -1132,7 +1123,7 @@ end
 
 function A.AtBottom() return (U.scrollPos or 0) >= (U.maxScroll or 0) - 4 end
 
--- 대화 변경 알림 (Chat.lua). 맨 아래에 있었거나 내가 보낸 말이면 자동 스크롤, 아니면 '새 답변' 버튼.
+-- 대화 변경 알림 (Chat/Chat.lua). 맨 아래에 있었거나 내가 보낸 말이면 자동 스크롤, 아니면 '새 답변' 버튼.
 function A.OnChatChanged(msg)
   if not U.frame then return end
   local wasBottom = A.AtBottom()
@@ -1279,12 +1270,11 @@ function A.Refresh()
   setEnabled(U.send, can and A.CleanText(text) ~= "")
   call(U.count, "SetText", A.Utf8Len(text) .. "/" .. A.TEXT_MAX_CHARS)
   call(U.check, "SetChecked", A.IncludeMeta())
-  show(U.recover, left == 0 and not S.busy)
+  show(U.recover, left == 0 and not S.busy and not U.ghost)
   A.RefreshMemory()
   A.RefreshThreads()
   if (left == 0) ~= (U.noticeShift and true or false) then A.Layout() end   -- 복구 버튼이 생기거나 사라질 때만
   setEnabled(U.recover, not A.InCombat())
-  setEnabled(U.clear, true)
   -- 전송 미리보기 (조회 중이면 실제로 보낸 내용)
   if U.previewOpen then
     local pv, pt
@@ -1489,6 +1479,15 @@ function A.GhostApplyAlpha()
   for _, k in ipairs(BODY_TEXTS) do call(U[k], "SetAlpha", ga) end
 end
 
+-- 투명 모드에서 숨기는 입력/조작 요소 (읽기 전용이라 쓸 수 없다). 칩/미리보기/복구 버튼/패널은 Layout·Refresh 가 모드에 맞춰 정한다.
+local GHOST_HIDE = { "input", "send", "count", "check", "checkLabel", "info", "preview", "slots", "notice", "recover", "grip" }
+local GHOST_SHOW = { "input", "send", "count", "check", "checkLabel", "info", "slots", "notice", "grip" }
+
+function A.GhostChrome(on)
+  for _, k in ipairs(on and GHOST_HIDE or GHOST_SHOW) do show(U[k], not on) end
+  for _, b in pairs(U.chips or {}) do if on then show(b, false) end end
+end
+
 function A.GhostSweep()
   if not (U.ghost and U.frame) then return end
   ghostWalk(U.frame)
@@ -1514,7 +1513,11 @@ function A.SetGhost(on, quiet)
     A.EndRename()
     call(U.input, "ClearFocus")   -- 이동 키가 입력줄에 먹히지 않게
     call(U.mem, "Hide")
+    local wasBottom = A.AtBottom()
     U.ghost, U.ghostSaved = true, {}
+    A.GhostChrome(true)
+    A.Layout()   -- 대화 영역을 패널/입력 자리까지 넓힌다 (LayoutChat 끝에서 GhostSweep)
+    if wasBottom then A.ScrollToBottom() end
     A.GhostSweep()
     ghostLabel()
     if not quiet then
@@ -1522,6 +1525,7 @@ function A.SetGhost(on, quiet)
       A.Notice("투명 모드: 제목 줄의 `투명 해제` 버튼 또는 /wfa ghost 로 해제")
     end
   else
+    local wasBottom = A.AtBottom()
     U.ghost = false
     for fr, st in pairs(U.ghostSaved or {}) do
       call(fr, "EnableMouse", st.mouse)
@@ -1535,6 +1539,10 @@ function A.SetGhost(on, quiet)
     if ok and type(kids) == "table" then for _, c in ipairs(kids) do call(c, "SetAlpha", 1) end end
     for _, k in ipairs(BODY_TEXTS) do call(U[k], "SetAlpha", 1) end
     ghostLabel()
+    A.GhostChrome(false)
+    A.Layout()   -- 칩/미리보기/패널(접힘 저장값대로)/대화 영역 폭을 원래대로
+    if wasBottom then A.ScrollToBottom() end
+    A.RefreshSafe()
     if not quiet then A.Notice("투명 모드를 해제했습니다") end
   end
   return on
@@ -1594,7 +1602,7 @@ end
 ---------------------------------------------------------------------------
 -- 대화 스레드 UI (24.4): 창 좌측 세로 패널(항상 표시, 접기 가능, controls 층). 최근 사용 순 최대 A.THREAD_MAX 개.
 -- 항목: 읽지 않음 점, 제목, 마지막 시각, 삭제(한 번 더 눌러 확인). 클릭 = 전환, 오른쪽 클릭/더블클릭 = 이름 바꾸기(항목 위 입력).
--- 접기 토글(◀/▶)은 제목 줄에 있고 접힘 상태는 WowfAskDB.thrCollapsed 에 저장한다. 모든 대화 지우기는 /wfa clearall.
+-- 접기 탭(◀/▶)은 패널 바로 옆에 있고 접힘 상태는 WowfAskDB.thrCollapsed 에 저장한다. 모든 대화 지우기는 /wfa clearall.
 ---------------------------------------------------------------------------
 local THR_ROW = 36            -- 항목 높이: 제목 줄 + (시각, 삭제) 줄
 local THR_TOP, THR_BOTTOM = 32, 22   -- 패널 위(새 채팅 버튼), 아래(안내) 예약 높이
@@ -1733,6 +1741,13 @@ end
 function A.LayoutThreadPanel()
   if not U.thrToggle then return end
   local collapsed = A.ThreadsCollapsed()
+  if U.ghost then   -- 투명 모드: 목록과 접기 탭을 숨긴다 (thrCollapsed 는 그대로)
+    A.EndRename()
+    show(U.thr, false)
+    show(U.thrToggle, false)
+    return
+  end
+  show(U.thrToggle, true)
   call(U.thrToggle, "ClearAllPoints")
   local tx = collapsed and 0 or (PAD + A.THR_PW + 1)   -- 접힘: 창 좌측 가장자리(PAD 안), 펼침: 패널과 대화 영역 사이
   call(U.thrToggle, "SetPoint", "TOPLEFT", U.frame, "TOPLEFT", tx, -(HEADER_H + 6))
@@ -1870,7 +1885,7 @@ function A.NewChat()
   else
     A.SwitchThread(A.ThreadCreate(nil, true))
   end
-  call(U.input, "SetFocus")
+  if not U.ghost then call(U.input, "SetFocus") end   -- 투명 모드의 숨긴 입력줄은 포커스를 갖지 않는다
   A.RefreshSafe()
 end
 
@@ -1884,7 +1899,7 @@ function A.ClearAllThreads()
   A.RefreshSafe()
 end
 
--- Chat.lua 알림
+-- Chat/Chat.lua 알림
 function A.OnThreadsChanged() A.RefreshThreads() end
 
 function A.OnThreadLeave(tid)

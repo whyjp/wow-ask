@@ -203,7 +203,7 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:v
       <text x="40" y="274" font-size="12" class="mut">⑧ 말풍선·링크·</text>
       <text x="40" y="294" font-size="12" class="mut">   칩·툴팁 표시</text>
       <text x="40" y="334" font-size="12" class="mut">게임 API 실행기</text>
-      <text x="40" y="354" font-size="12" class="mut">(Rpc.lua)</text>
+      <text x="40" y="354" font-size="12" class="mut">(Query/Rpc.lua)</text>
       <path class="sep" d="M300 72 L300 578"/>
       <text x="300" y="64" font-size="12" class="mut" text-anchor="middle">샌드박스 경계</text>
       <rect class="grpE" x="326" y="80" width="180" height="496" rx="12"/>
@@ -466,7 +466,7 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:v
       <tr><td class="k">대시보드</td><td>단계별 소요와 한도 막대, 하트비트, salvage 배지, 멈춤 통계</td><td><span class="badge b-unk">진행 중</span></td></tr>
     </tbody>
   </table></div>
-  <p class="note">애드온 <code>Query.lua</code>의 <code>IDLE_LIMIT_SEC = 25</code>, <code>ABS_LIMIT_SEC = 300</code>은 오프라인 시나리오(하트비트 없음 → 26초에 GIVEUP)로 확인했다 <span class="tag t-obs">관찰</span>. 실행 중인 라이브 서비스(<code>/api/state</code>)에는 아직 grounding, salvage 항목이 없어 디스크의 새 코드보다 이전 빌드로 보인다 <span class="tag t-obs">관찰</span>.</p>
+  <p class="note">애드온 <code>Query/Query.lua</code>의 <code>IDLE_LIMIT_SEC = 25</code>, <code>ABS_LIMIT_SEC = 300</code>은 오프라인 시나리오(하트비트 없음 → 26초에 GIVEUP)로 확인했다 <span class="tag t-obs">관찰</span>. 실행 중인 라이브 서비스(<code>/api/state</code>)에는 아직 grounding, salvage 항목이 없어 디스크의 새 코드보다 이전 빌드로 보인다 <span class="tag t-obs">관찰</span>.</p>
 
   <h3 class="h">참조 토큰과 자동 링크</h3>
   <div class="tw"><table>
@@ -547,7 +547,7 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:v
       <tr><td class="k">수집 안 함</td><td>캐릭터명, 서버명, 길드명, 파티원 이름, 친구, 채팅, 우편, 경매, 계정</td></tr>
     </tbody>
   </table></div>
-  <p class="note"><code>quest_pois</code>는 로그 퀘스트의 목표 위치다. 퀘스트마다 <code>GetNextWaypoint</code> → <code>GetNextWaypointForMap</code> → <code>GetQuestsOnMap</code> 순으로 시도한다. 인게임 진단에서 이 빌드는 <code>GetNextWaypoint</code> 계열이 비고 <code>GetQuestsOnMap</code>만 값을 줬기 때문에(8절 캡처), 현재 지도와 상위 지도, 같은 대륙 지도를 순회해 <code>GetQuestsOnMap</code> 핀을 모으는 경로를 더했다(<code>State.lua</code>). <code>reputation</code> 수집이 동작하지 않는다는 보고가 있으나 저장소에는 기록이 없다 <span class="tag t-unk">미검증</span>.</p>
+  <p class="note"><code>quest_pois</code>는 로그 퀘스트의 목표 위치다. 퀘스트마다 <code>GetNextWaypoint</code> → <code>GetNextWaypointForMap</code> → <code>GetQuestsOnMap</code> 순으로 시도한다. 인게임 진단에서 이 빌드는 <code>GetNextWaypoint</code> 계열이 비고 <code>GetQuestsOnMap</code>만 값을 줬기 때문에(8절 캡처), 현재 지도와 상위 지도, 같은 대륙 지도를 순회해 <code>GetQuestsOnMap</code> 핀을 모으는 경로를 더했다(<code>State/State.lua</code>). <code>reputation</code> 수집이 동작하지 않는다는 보고가 있으나 저장소에는 기록이 없다 <span class="tag t-unk">미검증</span>.</p>
 
   <h3 class="h">게임 API 프록시 (계약 18)</h3>
   <div class="grid g2">
@@ -593,9 +593,9 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:v
       <tr><td class="k">대화 스크롤바</td><td>직접 만든 8px 트랙과 썸. 드래그, 트랙 클릭, 휠</td><td><span class="badge b-ok">인게임 확인</span></td><td>캡처</td></tr>
       <tr><td class="k">기억 패널</td><td>상태 카테고리 체크(1단계 켜짐, 2단계 꺼짐), 마지막 전송 시각, <code>지금 모두 보내기</code>, <code>게임 API 호출 허용</code></td><td><span class="badge b-ok">인게임 확인</span></td><td>계약 17.6, 캡처</td></tr>
       <tr><td class="k">진행 말풍선</td><td>현재 단계 라벨과 경과 초, 끝난 단계 체크, <code>확인됨</code> 사실 줄과 출처, 사실 칩</td><td><span class="badge b-test">오프라인 테스트</span></td><td>계약 22.3</td></tr>
-      <tr><td class="k">UI 층 체계</td><td>모든 프레임의 strata/level을 <code>Core.lua</code>의 표 <code>A.Z</code> 하나로 정한다. 기억 패널과 가림막은 <code>FULLSCREEN_DIALOG</code></td><td><span class="badge b-test">오프라인 테스트</span></td><td>README <code>UI 층 순서</code>, zorder 테스트</td></tr>
+      <tr><td class="k">UI 층 체계</td><td>모든 프레임의 strata/level을 <code>Core/Core.lua</code>의 표 <code>A.Z</code> 하나로 정한다. 기억 패널과 가림막은 <code>FULLSCREEN_DIALOG</code></td><td><span class="badge b-test">오프라인 테스트</span></td><td>README <code>UI 층 순서</code>, zorder 테스트</td></tr>
       <tr><td class="k">슬롯 복구</td><td>남은 슬롯 경고와 <code>리로드로 슬롯 복구</code> 버튼</td><td><span class="badge b-test">오프라인 테스트</span></td><td>계약 9 슬롯 복구 UI</td></tr>
-      <tr><td class="k">다중 대화 스레드</td><td>스레드는 최근 사용한 10개만 유지(LRU), 이전 대화는 최근 4턴 전송. 좌측 세로 패널(항상 표시, 접기 가능)에서 새 채팅, 전환, 이름 바꾸기, 삭제, 읽지 않음 표시. <code>THREAD</code> 프레임 전송. 투명 모드(제목 줄 <code>투명 모드</code> 버튼 또는 <code>/wfa ghost</code>)로 창을 반투명하게 하고 클릭을 통과시켜 이동하며 읽을 수 있다. 대화 목록 접기 탭은 패널 바로 옆에 있다</td><td><span class="badge b-unk">진행 중</span></td><td>계약 24 (애드온 <code>Chat.lua</code>에 구현 중, 백엔드 미처리)</td></tr>
+      <tr><td class="k">다중 대화 스레드</td><td>스레드는 최근 사용한 10개만 유지(LRU), 이전 대화는 최근 4턴 전송. 좌측 세로 패널(항상 표시, 접기 가능)에서 새 채팅, 전환, 이름 바꾸기, 삭제, 읽지 않음 표시. <code>THREAD</code> 프레임 전송. 투명 모드(제목 줄 <code>투명 모드</code> 버튼 또는 <code>/wfa ghost</code>)는 읽기 전용이다. 제목 줄과 현재 대화만 반투명하게 보이고 클릭이 통과해 이동하며 읽을 수 있으며, 입력줄·스레드 목록·칩은 숨긴다. 대화 지우기 버튼은 없애고 스레드 삭제로 대체했다. 대화 목록 접기 탭은 패널 바로 옆에 있다</td><td><span class="badge b-unk">진행 중</span></td><td>계약 24 (애드온 <code>Chat/Chat.lua</code>에 구현 중, 백엔드 미처리)</td></tr>
       <tr><td class="k">와스크 브랜딩</td><td>TOC <code>Title</code> <code>Wow Ask</code>(koKR <code>와스크</code>), 애드온 Lua 문구에서 <code>포에버 도우미</code> 제거. 내부 이름 <code>WowfAsk</code>, <code>WFA</code>는 유지</td><td><span class="badge b-test">오프라인 테스트</span></td><td>계약 24.4. 저장소 <code>README.md</code>와 애드온 README 제목은 아직 옛 이름</td></tr>
     </tbody>
   </table></div>
@@ -661,7 +661,7 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:v
     <tbody>
       <tr><td class="k">전송 미리보기</td><td>미리보기에 없는 정보는 보내지 않는다. <code>위치·상태 정보 포함</code>을 끄면 종족, 진영, 직업, 레벨만</td><td><span class="badge b-ok">인게임 확인</span></td></tr>
       <tr><td class="k">외부 전송 고지</td><td>Anthropic API로 나갈 수 있는 정보 목록(계약 9.5, 9.6), README 개인정보 절</td><td><span class="badge b-test">오프라인 테스트</span></td></tr>
-      <tr><td class="k">거부 목록</td><td>애드온 금지 API(<code>UnitName</code>, <code>SendChatMessage</code>, <code>GetMoney</code> 등) 호출을 mock이 기록해 실패시킨다. 게임 API 차단 목록은 애드온과 백엔드 양쪽(<code>RpcDeny.lua</code> 생성)</td><td><span class="badge b-test">오프라인 테스트</span></td></tr>
+      <tr><td class="k">거부 목록</td><td>애드온 금지 API(<code>UnitName</code>, <code>SendChatMessage</code>, <code>GetMoney</code> 등) 호출을 mock이 기록해 실패시킨다. 게임 API 차단 목록은 애드온과 백엔드 양쪽(<code>Query/RpcDeny.lua</code> 생성)</td><td><span class="badge b-test">오프라인 테스트</span></td></tr>
       <tr><td class="k">시크릿 값 방어</td><td>모든 게임 API 반환값을 <code>issecretvalue</code>/<code>canaccessvalue</code>로 검사한 뒤 사용</td><td><span class="badge b-test">오프라인 테스트</span></td></tr>
       <tr><td class="k">대시보드 격리</td><td>127.0.0.1 바인딩, Host 검사(421), GET만, CSP, <code>textContent</code>만 사용</td><td><span class="badge b-test">오프라인 테스트</span></td></tr>
       <tr><td class="k">삭제</td><td><code>service.py --forget &lt;pid|all&gt;</code>로 프로필과 메모 삭제</td><td><span class="badge b-test">오프라인 테스트</span></td></tr>

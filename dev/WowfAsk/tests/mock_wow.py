@@ -130,8 +130,9 @@ function FS:SetJustifyV() end
 function FS:SetWordWrap() end
 function FS:SetTextColor() end
 function FS:SetAlpha(v) self._alpha = v end
-function FS:Show() end
-function FS:Hide() end
+function FS:Show() self._shown = true end
+function FS:Hide() self._shown = false end
+function FS:IsShown() return self._shown ~= false end
 function FS:GetStringWidth() return textW(self._text, self._size or 14) end
 local FSmeta = strict(FS)
 
@@ -673,9 +674,10 @@ class MockWoW:
         if sv_source:
             self.lua.execute(L(sv_source))
         for name in self.toc_files():
-            with open(os.path.join(self.addon_dir, name), "rb") as f:
+            rel = name.replace("\\", "/")   # TOC 는 하위 폴더를 백슬래시로 쓴다 (Core\\Core.lua)
+            with open(os.path.join(self.addon_dir, *rel.split("/")), "rb") as f:
                 src = f.read()
-            res = self.mock.LoadFile(src.decode("latin-1"), "WowfAsk/" + name)
+            res = self.mock.LoadFile(src.decode("latin-1"), "WowfAsk/" + rel)
             ok = res[0] if isinstance(res, tuple) else res
             if not ok:
                 raise AssertionError(f"load error {name}: {U(res[1])}")

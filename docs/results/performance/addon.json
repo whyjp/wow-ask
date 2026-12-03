@@ -50,7 +50,7 @@
    "total_bytes": 2350765,
    "load_on_demand": true,
    "entries_total": 50552,
-   "load_trigger": "Refs.lua A.LoadLocalDB(): 첫 LocalDB() 호출 때 1회(refs 렌더·이름 표시). 실패해도 기존 경로 [관찰]",
+   "load_trigger": "Chat/Refs.lua A.LoadLocalDB(): 첫 LocalDB() 호출 때 1회(refs 렌더·이름 표시). 실패해도 기존 경로 [관찰]",
    "estimate": "[추정] Lua 5.1 파서·테이블 생성 기준 수십~200ms 한 번 프레임 정지, Lua 메모리 수 MB~10MB. 인게임 실측 [미검증]"
   },
   "slots": {
@@ -93,7 +93,7 @@
    "q_frame_bytes": 607,
    "pump_bytes_per_frame": 54922,
    "per_query_log_bytes": 55529,
-   "note": "pump(14줄×3900B)는 C_Log 버퍼(약 50KB)를 비우려는 장치 [관찰: Core.lua A.PUMP_LINES/A.PUMP_LEN, 계약 2절]. STATE 묶음마다 pump 1회 추가. 백엔드 tail 은 증가분만 읽어 로그 크기와 무관(bench_service.tail)"
+   "note": "pump(14줄×3900B)는 C_Log 버퍼(약 50KB)를 비우려는 장치 [관찰: Core/Core.lua A.PUMP_LINES/A.PUMP_LEN, 계약 2절]. STATE 묶음마다 pump 1회 추가. 백엔드 tail 은 증가분만 읽어 로그 크기와 무관(bench_service.tail)"
   },
   "savedvars": {
    "wowfaskdb_10x10_bytes": 465151,
@@ -110,16 +110,16 @@
    "skipped": "lupa 미설치(설치 금지). Lua 적재 시간은 [미검증]"
   },
   "addon_lua_bytes": {
-   "Chat.lua": 17471,
-   "Core.lua": 12366,
-   "Main.lua": 3460,
-   "Meta.lua": 17076,
-   "Query.lua": 29906,
-   "Refs.lua": 18528,
-   "Rpc.lua": 14559,
-   "RpcDeny.lua": 6069,
-   "State.lua": 50456,
-   "UI.lua": 72797
+   "Chat/Chat.lua": 17471,
+   "Core/Core.lua": 12366,
+   "Core/Main.lua": 3460,
+   "Core/Meta.lua": 17076,
+   "Query/Query.lua": 29906,
+   "Chat/Refs.lua": 18528,
+   "Query/Rpc.lua": 14559,
+   "Query/RpcDeny.lua": 6069,
+   "State/State.lua": 50456,
+   "UI/UI.lua": 72797
   }
  }
 }

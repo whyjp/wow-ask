@@ -8,13 +8,13 @@
 ## Version: 1
 ## SavedVariables: WowfAskDB
 
-Core.lua
-Meta.lua
-Query.lua
-Chat.lua
-Refs.lua
-State.lua
-RpcDeny.lua
-Rpc.lua
-UI.lua
-Main.lua
+Core\Core.lua
+Core\Meta.lua
+Query\Query.lua
+Chat\Chat.lua
+Chat\Refs.lua
+State\State.lua
+Query\RpcDeny.lua
+Query\Rpc.lua
+UI\UI.lua
+Core\Main.lua

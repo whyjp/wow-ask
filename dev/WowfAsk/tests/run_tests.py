@@ -181,13 +181,33 @@ def sv_source(m):
 
 
 # ---------------------------------------------------------------------------- scenarios
+def addon_lua_files():
+    """애드온 Lua 파일(하위 폴더 포함, tests/Media 제외)을 TOC 표기(Core\\Core.lua)로 정렬해 돌려준다."""
+    out = []
+    for root, dirs, fns in os.walk(ADDON):
+        dirs[:] = [d for d in dirs if d not in ("tests", "Media", "__pycache__")]
+        for fn in fns:
+            if fn.endswith(".lua"):
+                out.append(os.path.relpath(os.path.join(root, fn), ADDON).replace("/", "\\"))
+    return sorted(out)
+
+
+def addon_text_files():
+    """브랜딩 검사용: 애드온의 .lua/.toc/.md (하위 폴더 포함, tests 제외)."""
+    out = []
+    for root, dirs, fns in os.walk(ADDON):
+        dirs[:] = [d for d in dirs if d not in ("tests", "Media", "__pycache__")]
+        out += [os.path.join(root, fn) for fn in fns if fn.endswith((".lua", ".toc", ".md"))]
+    return out
+
+
 def sc_syntax():
     print("[syntax] Lua 문법(lua51), TOC, BOM/UTF-8")
     rt = lua51.LuaRuntime(encoding="latin-1")
     ls = rt.eval("loadstring")
-    files = sorted(f for f in os.listdir(ADDON) if f.endswith(".lua"))
+    files = addon_lua_files()
     for fn in files:
-        raw = open(os.path.join(ADDON, fn), "rb").read()
+        raw = open(os.path.join(ADDON, *fn.split("\\")), "rb").read()
         res = ls(raw.decode("latin-1"), "@" + fn)
         ok = (res[0] if isinstance(res, tuple) else res) is not None
         check(f"syntax {fn}", ok, U(res[1]) if isinstance(res, tuple) and len(res) > 1 else "")
@@ -196,8 +216,8 @@ def sc_syntax():
     declared = [ln.strip() for ln in toc.splitlines() if ln.strip() and not ln.startswith("#")]
     check("TOC: 모든 Lua 선언", sorted(declared) == files, f"{declared} vs {files}")
     check("TOC: Interface 16001 + SavedVariables WowfAskDB", "## Interface: 16001" in toc and "## SavedVariables: WowfAskDB" in toc)
-    # Rpc.lua 는 차단 목록(문자열)을 담고 있으므로 정적 검사에서 제외(실행 중 호출 감시는 유지)
-    src = "".join(open(os.path.join(ADDON, f), encoding="utf-8").read() for f in files if f != "Rpc.lua")
+    # Query/Rpc.lua 는 차단 목록(문자열)을 담고 있으므로 정적 검사에서 제외(실행 중 호출 감시는 유지)
+    src = "".join(open(os.path.join(ADDON, *f.split("\\")), encoding="utf-8").read() for f in files if f != "Query\\Rpc.lua")
     bad = [n for n in ("UnitName", "GetRealmName", "GetGuildInfo", "SendChatMessage", "ChatFrame_OpenChat",
                        "GetUnitName", "UnitFullName") if re.search(r"\b" + n + r"\b", src)]
     check("소스에 금지 API 이름 없음", not bad, str(bad))
@@ -691,7 +711,6 @@ def sc_bubbles():
     ask_click(m, "growth")
     wait_idle(m)
     check("bubbles: turn 증가", frames(m, "Q")[-1]["fields"].get("turn") == "2")
-    A(m).ResetChat()
     ask_click(m, "ex1")
     q = frames(m, "Q")[-1]["fields"]
     check("bubbles: 예시 칩 -> intent=ask, 칩 문장", q.get("intent") == "ask" and q.get("text") == "지금 위치에서 할 퀘스트")
@@ -778,7 +797,7 @@ def sc_pending_cancel_retry():
 
 
 def sc_reset_restore():
-    print("[reset_restore] 대화 지우기(RESET), 최근 20개 저장/복원")
+    print("[reset_restore] 스레드 삭제(THREAD del, RESET 없음), 최근 20개 저장/복원")
     be = Backend(default={"delay": 0.5})
     m = new_mock("reset_restore", be)
     boot(m)
@@ -802,14 +821,22 @@ def sc_reset_restore():
     check("reset_restore: 리로드 뒤 20개 복원, 말풍선 생성", len(A(m2).chat) == 20 and len(u2.layout) == 20)
     check("reset_restore: 복원 뒤 맨 아래", abs(u2.scrollPos - u2.maxScroll) < 1)
     layout_check("reset_restore", m2)
-    nf = len(frames(m2))
+    check("reset_restore: 제목 줄에 '대화 지우기' 버튼 없음, ResetChat/ChatClear 제거", u2.clear is None and A(m2).ResetChat is None and A(m2).ChatClear is None)
     tid0 = U(A(m2).activeTid)
-    u2.clear.Click(u2.clear)
-    fr = frames(m2)
-    check("reset_restore: 대화 지우기 -> RESET 프레임 1개(현재 대화 tid 만, pump 없음)",
-          len(fr) == nf + 1 and fr[-1]["kind"] == "RESET" and fr[-1]["payload"] == "tid=" + tid0, str(fr[-1]))
-    check("reset_restore: 메모리/SV 대화 비움, 칩 4개 표시", len(A(m2).chat) == 0 and len(saved_chat(m2.to_py(m2.g.WowfAskDB))) == 0
+    A(m2).NewChat()
+    nf = len(frames(m2))
+    row = [u2.thrRows[i] for i in range(1, len(u2.thrRows) + 1) if u2.thrRows[i].tid is not None and U(u2.thrRows[i].tid) == tid0][0]
+    row["del"].Click(row["del"])
+    row["del"].Click(row["del"])
+    fr = frames(m2)[nf:]
+    check("reset_restore: 스레드 삭제 -> THREAD del <tid> 로 서비스에 알림(RESET 프레임 없음)",
+          [f["kind"] for f in fr] == ["THREAD"] and fr[0]["fields"].get("op") == "del" and fr[0]["fields"].get("tid") == tid0, str(fr))
+    check("reset_restore: 삭제 뒤 현재 대화는 빈 새 대화, 칩 4개 표시", len(A(m2).chat) == 0 and tid0 not in m2.to_py(m2.g.WowfAskDB)["threads"]
           and u2.chips.ex1._shown is True and len(u2.layout) == 0)
+    # 빈 대화에서 새 채팅은 그대로(삭제 외에 대화를 비우는 방법이 없어도 충돌 없음)
+    n_new = len(thread_frames(m2, "new"))
+    A(m2).NewChat()
+    check("reset_restore: 빈 대화에서 새 채팅 규칙 유지", len(thread_frames(m2, "new")) == n_new)
     common("reset_restore", m2)
 
 
@@ -1574,7 +1601,7 @@ def sc_rpc_rules():
     m.load_addon()
     if os.path.exists(deny_path):
         deny = set(json.load(open(deny_path, encoding="utf-8")))
-    else:    # 실행 데이터(data/)가 없는 새 환경: 저장소에 커밋된 생성물 RpcDeny.lua 상수가 기준이다
+    else:    # 실행 데이터(data/)가 없는 새 환경: 저장소에 커밋된 생성물 Query/RpcDeny.lua 상수가 기준이다
         deny = set(m.to_py(m.g.WowfAsk.RPC_DENY))
     # 벡터: 기준 구현 테스트(CASES, BLOCK_EXAMPLES) + 자체 표 + R10 목록 일부. 애드온은 카탈로그가 없으므로 entry=None 기준.
     vectors = [(api, args) for api, _entry, args, _ok, _why in tac.CASES]
@@ -1611,7 +1638,7 @@ def sc_rpc_rules():
           U(A(m).RpcAllowed(L("C_ClubFinder.GetX"), None, 0)[1]) == "blocked:C_Club"
           and U(A(m).RpcAllowed(L("C_SocialQueue.GetAllGroups"), None, 0)[1]) == "blocked:C_Social"
           and U(A(m).RpcAllowed(L("C_Foo.GetGuildX"), None, 0)[1]) == "blocked:GetGuild")
-    check("rpc_rules: RpcDeny.lua 상수 = deny_extra.json (guid_or_player 적용 확인)", len(deny) == 0 or (
+    check("rpc_rules: Query/RpcDeny.lua 상수 = deny_extra.json (guid_or_player 적용 확인)", len(deny) == 0 or (
         n_deny >= len(deny_sample) and len(m.to_py(m.g.WowfAsk.RPC_DENY)) == len(deny)), f"{n_deny} {len(deny)}")
     allowed = sum(1 for api, args in vectors if api_catalog.is_allowed(api, None, args)[0])
     check("rpc_rules: 표에 허용·거부가 모두 있음", 5 < allowed < len(vectors) - 5, str(allowed))
@@ -2034,7 +2061,7 @@ def sc_localdb():
     common("localdb_none", m)
 
 
-# ---------------------------------------------------------------------------- UI 층 순서 (Core.lua A.Z)
+# ---------------------------------------------------------------------------- UI 층 순서 (Core/Core.lua A.Z)
 def lua_list(t):
     return [t[i] for i in range(1, len(t) + 1)] if t is not None else []
 
@@ -2203,8 +2230,8 @@ def sc_zorder():
     check("zorder: 가림막이 마우스·휠을 받음(EnableMouse, EnableMouseWheel)",
           sh._mouse is True and sh._wheel is True and sh._scripts.OnMouseWheel is not None)
     check("zorder: 가림막이 대화 영역·칩·입력·상태 줄을 덮음", sr is not None and not out, f"{sr} {out}")
-    hdr = [u.memBtn, u.clear]
-    check("zorder: 제목 줄 버튼(기억, 대화 지우기)은 가림막 밖 + 패널보다 아래 strata 지만 겹치지 않음",
+    hdr = [u.memBtn]
+    check("zorder: 제목 줄 버튼(기억)은 가림막 밖 + 패널보다 아래 strata 지만 겹치지 않음",
           all(b._point[5] - (b._h or 22) >= -31 for b in hdr) and sr[3] <= H - 31)
     pr = (W - 12 - u.memW, H - 64 - u.memH, W - 12, H - 64)
     check("zorder: 패널은 가림막 안", sr[0] <= pr[0] and sr[1] <= pr[1] and pr[2] <= sr[2] and pr[3] <= sr[3], f"{pr} {sr}")
@@ -2839,9 +2866,13 @@ def sc_threads():
     db = db_of(m)
     check("threads: 두 번째 클릭 -> THREAD op=del, 삭제, 현재 대화 유지", thread_frames(m, "del")[-1]["tid"] == t1 and t1 not in db["threads"]
           and U(A(m).activeTid) == t2 and len(db["order"]) == 1)
-    # 대화 지우기(현재 대화만) + 툴팁
-    u.clear._scripts.OnEnter(u.clear)
-    check("threads: 대화 지우기 툴팁 '현재 대화만'", "현재 대화만" in U(m.g.GameTooltip._text))
+    # 제목 줄: 대화 지우기 버튼 제거(스레드 삭제로 대체), 남은 요소(닫기 X, 기억, 투명 모드)는 겹침/빈틈 없이 배치
+    right = lambda b, w: (-(b._point[4] or 0) - w, -(b._point[4] or 0))   # TOPRIGHT 앵커: (왼쪽 끝, 오른쪽 끝) 오른쪽 가장자리 기준 거리
+    iv = sorted([(0, 32, "X"), (right(u.memBtn, u.memBtn._w)[1] * 0 + (-u.memBtn._point[4]), -u.memBtn._point[4] + u.memBtn._w, "mem"),
+                 (-u.ghostBtn._point[4], -u.ghostBtn._point[4] + u.ghostBtn._w, "ghost")])
+    check("threads: 제목 줄에 '대화 지우기' 버튼 없음, 기억/투명 모드/닫기 X 가 겹치지 않고 4px 간격으로 이어짐", u.clear is None
+          and all(iv[i][1] <= iv[i + 1][0] for i in range(len(iv) - 1)) and all(0 <= iv[i + 1][0] - iv[i][1] <= 8 for i in range(len(iv) - 1))
+          and iv[-1][1] < u.w - 200, str(iv))
     common("threads", m)
 
 
@@ -3010,8 +3041,8 @@ def sc_ghost():
           and not any(f._mouse or f._wheel or f._hyper for f in body) and u.scroll._alpha == 0.45 and u.thr._alpha == 0.45
           and u.input._alpha == 0.45 and (u.frame._alpha or 1) == 1 and u.frame._shown is True, str([1 for f in body if f._mouse]))
     bar_all = all_frames_under(u.titleBar)
-    check("ghost: 제목 줄은 원래대로(알파 1, 마우스 켜짐), 닫기 X/기억/대화 지우기/고스트 버튼도 마우스 켜짐",
-          (u.titleBar._alpha or 1) == 1 and u.titleBar._mouse is True and all(b._mouse is not False for b in (u.closeX, u.memBtn, u.clear, u.ghostBtn)) and u.thrToggle._mouse is False
+    check("ghost: 제목 줄은 원래대로(알파 1, 마우스 켜짐), 닫기 X/기억/투명 모드 버튼도 마우스 켜짐",
+          (u.titleBar._alpha or 1) == 1 and u.titleBar._mouse is True and all(b._mouse is not False for b in (u.closeX, u.memBtn, u.ghostBtn)) and u.thrToggle._mouse is False
           and all((b._alpha or 1) == 1 for b in bar_all))
     check("ghost: 제목 줄 드래그 유지(루트 마우스는 꺼져도 제목 줄이 창을 움직임)", u.frame._mouse is False and u.titleBar._scripts.OnDragStart is not None)
     u.titleBar._scripts.OnDragStart(u.titleBar)
@@ -3019,11 +3050,9 @@ def sc_ghost():
     u.titleBar._scripts.OnDragStop(u.titleBar)
     check("ghost: 제목 줄 드래그 -> StartMoving/StopMovingOrSizing", moved and u.frame._moving is False)
     check("ghost: 루트 배경 알파가 낮아짐(제목 줄 배경은 불투명)", u.frame._bdcolor[4] < 0.5 and u.titleBar._bdcolor[4] == 1)
-    check("ghost: 투명 중 라벨 '투명 해제', 기억/대화 지우기는 동작 안 함", text(u.ghostBtn) == "투명 해제")
-    n_clear = len(frames(m, "RESET"))
-    u.clear.Click(u.clear)
+    check("ghost: 투명 중 라벨 '투명 해제', 기억은 동작 안 함", text(u.ghostBtn) == "투명 해제")
     A(m).ToggleMemory()
-    check("ghost: 고스트 중 대화 지우기 버튼/기억 패널 무동작", len(frames(m, "RESET")) == n_clear and (u.mem is None or u.mem._shown is not True))
+    check("ghost: 투명 중 기억 패널 무동작", u.mem is None or u.mem._shown is not True)
     check("ghost: 입력줄 포커스 해제", u.input._focus is False or u.input._focus is None)
     check("ghost: 안내 한 줄이 채팅창에 출력됨", any("투명 모드: 제목 줄의 `투명 해제` 버튼 또는 /wfa ghost 로 해제" in x for x in m.chat), str(m.chat[-2:]))
     check("ghost: 상태 줄 알림", "투명 모드: 제목 줄의 `투명 해제` 버튼 또는 /wfa ghost 로 해제" in ui(m, "notice"))
@@ -3100,6 +3129,85 @@ def sc_ghost():
     check("ghost: 다시 시작하면 고스트 해제 상태(마우스 켜짐, 알파 1), 알파 설정만 유지", not u2.ghost and u2.frame._alpha in (None, 1) and u2.frame._mouse is True
           and abs(db_of(m2)["ghostAlpha"] - 0.8) < 1e-6 and A(m2).GhostAlpha() == 0.8)
     common("ghost2", m2)
+
+
+def sc_ghost_readonly():
+    print("[ghost_readonly] 투명 모드는 읽기 전용: 제목 줄과 현재 대화만 보임, 대화 영역 확대, 복원/접힘 보존, 새 답 갱신, 재시작 해제")
+    be = Backend(default={"delay": 0.5, "lines": ["첫 답"]})
+    m = new_mock("ghost_ro", be)
+    boot(m)
+    m.slash("")
+    u = A(m).ui
+    A(m).Ask("ask", L("읽기 전용 전 질문"))
+    wait_idle(m)
+    hide_names = ["thr", "thrToggle", "input", "send", "count", "check", "checkLabel", "info", "slots", "notice", "recover", "grip"]
+
+    def shown(k):
+        return u[k]._shown is not False
+    # 입력/옵션 상태를 바꿔 둔다: 초안, 정보 체크, 미리보기 열기
+    u.input.SetText(u.input, L("보내지 않은 초안"))
+    m.lua.execute(L("WowfAskDB.includeMeta = false"))
+    u.info.Click(u.info)
+    A(m).RefreshSafe()
+    open_w, open_h = u.chatW, u.chatH
+    before_visible = {k: shown(k) for k in hide_names}
+    check("ro: 시작 시 입력/칩/패널이 보임(복구 버튼은 슬롯이 남아 숨김), 미리보기 열림", all(before_visible[k] for k in hide_names if k != "recover")
+          and u.preview._shown is not False and all(u.chips[k]._shown is True for k in ("hunt", "growth", "ex1", "ex2")))
+    u.ghostBtn.Click(u.ghostBtn)
+    check("ro: ON -> 목록·접기 탭·입력·전송·글자 수·옵션·정보·슬롯·알림·크기 손잡이 모두 숨김", A(m).ui.ghost is True and not any(shown(k) for k in hide_names),
+          str([k for k in hide_names if shown(k)]))
+    check("ro: ON -> 미리보기와 빠른 질문 칩 4개도 숨김", u.preview._shown is False and all(u.chips[k]._shown is False for k in ("hunt", "growth", "ex1", "ex2")))
+    check("ro: 보이는 것은 제목 줄(원래대로)과 대화 영역", u.titleBar._shown is not False and u.scroll._shown is not False and u.titleBar._mouse is True)
+    check("ro: 대화 영역이 패널/입력 자리까지 넓어짐(폭 W-24, 높이 H-64-12-6)", u.chatW > open_w and u.chatH > open_h
+          and abs(u.chatW - (u.w - 24)) < 0.5 and abs(u.chatH - (u.h - 64 - 12 - 6)) < 0.5 and u.scroll._point[4] == 12, f"{u.chatW}x{u.chatH} vs {open_w}x{open_h}")
+    lay = [u.layout[i] for i in range(1, len(u.layout) + 1)]
+    check("ro: 말풍선이 넓어진 폭 안, 맨 아래 유지", all(it.x + it.w <= u.chatW - A(m).SB_RESERVE + 0.5 for it in lay) and A(m).AtBottom())
+    check("ro: 입력줄 포커스 없음, 숨긴 입력줄에 SetFocus 하는 새 채팅도 포커스 안 줌", u.input._focus is not True)
+    A(m).NewChat()
+    check("ro: 투명 중 /wfa new(빈 대화 규칙 포함)도 입력줄에 포커스를 주지 않음", u.input._focus is not True)
+    A(m).SwitchThread(A(m).ThreadStore().order[2] if False else m.to_py(m.g.WowfAskDB)["order"][2])
+    # 투명 중 새 질의/답: 진행 말풍선이 보이고 답이 오면 갱신 + 자동 스크롤
+    be.default = {"delay": 4.0, "lines": ["투명 중 도착한 답 " + "가나다라 " * 20]}
+    A(m).Ask("ask", L("투명 중 질문"))
+    m.advance(1.5)
+    lay = [u.layout[i] for i in range(1, len(u.layout) + 1)]
+    check("ro: 투명 중 진행 말풍선이 넓어진 폭 안에 보임", U(lay[-1].role) == "pending" and lay[-1].x + lay[-1].w <= u.chatW - A(m).SB_RESERVE + 0.5)
+    wait_idle(m)
+    check("ro: 투명 중 새 답 도착 -> 대화 갱신 + 자동 스크롤, 입력/패널은 계속 숨김", U(A(m).chat[len(A(m).chat)].role) == "bot" and A(m).AtBottom()
+          and not any(shown(k) for k in hide_names) and u.chips.hunt._shown is False)
+    # OFF: 정확히 복원
+    u.ghostBtn.Click(u.ghostBtn)
+    db = db_of(m)
+    check("ro: OFF -> 숨겼던 요소 복원(복구 버튼 제외), 칩 4개, 미리보기 열림", A(m).ui.ghost is False
+          and all(shown(k) for k in hide_names if k != "recover") and all(u.chips[k]._shown is True for k in ("hunt", "growth", "ex1", "ex2"))
+          and u.preview._shown is not False, str([k for k in hide_names if not shown(k)]))
+    check("ro: OFF -> 대화 영역 폭/높이 원래대로, 접힘 저장값 변화 없음", abs(u.chatW - open_w) < 0.5 and abs(u.chatH - open_h) < 0.5
+          and not db.get("thrCollapsed"))
+    check("ro: OFF -> 입력 초안/체크 상태/미리보기 유지", U(u.input._text) == "보내지 않은 초안" and A(m).IncludeMeta() is False)
+    # 접힌 상태에서 ON -> OFF: 접힌 채 유지, 저장값 보존
+    u.thrToggle.Click(u.thrToggle)
+    collapsed_w = u.chatW
+    u.ghostBtn.Click(u.ghostBtn)
+    check("ro: 접힌 상태에서 ON -> 목록과 탭 숨김, 저장값 접힘 그대로", u.thr._shown is False and u.thrToggle._shown is False and db_of(m)["thrCollapsed"] is True)
+    u.ghostBtn.Click(u.ghostBtn)
+    check("ro: 접힌 상태 ON->OFF 뒤에도 접힌 채(패널 숨김, 탭 표시 x=0, 폭 복원, 저장 true)", u.thr._shown is False and u.thrToggle._shown is not False
+          and u.thrToggle._point[4] == 0 and abs(u.chatW - collapsed_w) < 0.5 and db_of(m)["thrCollapsed"] is True)
+    u.thrToggle.Click(u.thrToggle)
+    check("ro: 다시 펼치기 정상", u.thr._shown is True and db_of(m)["thrCollapsed"] is False)
+    check("ro: 층 표 일치", not z_table_errors(m), str(z_table_errors(m)[:3]))
+    layout_check("ro(복원 뒤)", m)
+    # 재시작: 투명 모드는 해제 상태로 시작, 모든 요소 표시
+    u.ghostBtn.Click(u.ghostBtn)
+    sv = sv_source(m)
+    m2 = new_mock("ghost_ro", Backend(), keep_work=True, slots=False)
+    m2.boot(sv)
+    m2.advance(2.5)
+    m2.slash("")
+    u2 = A(m2).ui
+    check("ro: 다시 시작하면 투명 모드 해제, 입력/패널/칩 표시", not u2.ghost and u2.thr._shown is True and u2.input._shown is not False
+          and all(u2.chips[k]._shown is True for k in ("hunt", "growth", "ex1", "ex2")))
+    common("ghost_ro", m)
+    common("ghost_ro2", m2)
 
 
 def sc_threads_limits():
@@ -3195,10 +3303,9 @@ def sc_threads_limits():
     q = frames(m, "Q")[-1]["fields"]
     A(m).ui.info.Click(A(m).ui.info)
     A(m).ui.thrNew.Click(A(m).ui.thrNew)
-    A(m).ResetChat()
-    check("notid: 대화 구분 전송 끔 -> Q 에 tid/tn 없음, THREAD 없음, 미리보기 '대화 구분' 없음, RESET 은 빈 payload",
+    check("notid: 대화 구분 전송 끔 -> Q 에 tid/tn 없음, THREAD 없음, 미리보기 '대화 구분' 없음, RESET 없음",
           "tid" not in q and "tn" not in q and not thread_frames(m) and "대화 구분" not in ui(m, "preview")
-          and frames(m, "RESET")[-1]["payload"] == "", str(q))
+          and not frames(m, "RESET"), str(q))
     m.lua.execute(L("WowfAskDB.includeMeta = false"))
     A(m).ChatClearAll()
     db = db_of(m)
@@ -3208,11 +3315,10 @@ def sc_threads_limits():
 
     # 브랜딩: UI/TOC/README 에 '포에버 도우미' 없음, TOC Title 와스크, /wask /wfa 유지
     hits = []
-    for fn in os.listdir(ADDON):
-        if fn.endswith((".lua", ".toc", ".md")):
-            with open(os.path.join(ADDON, fn), encoding="utf-8") as f:
-                if "포에버 도우미" in f.read():
-                    hits.append(fn)
+    for path in addon_text_files():
+        with open(path, encoding="utf-8") as f:
+            if "포에버 도우미" in f.read():
+                hits.append(os.path.relpath(path, ADDON))
     with open(os.path.join(ADDON, "WowfAsk.toc"), encoding="utf-8") as f:
         toc = f.read()
     check("brand: '포에버 도우미' 문구 없음(lua/toc/README)", not hits, str(hits))
@@ -3435,7 +3541,7 @@ def sc_poi_scan():
     common("poi_budget", m)
 
 def sc_thread_memory():
-    print("[thread_memory] 대화 기억(nomem), 미리보기 '이전 대화 N턴 포함', 안내 문구, 기억함(noted), RESET tid/THREAD del")
+    print("[thread_memory] 대화 기억(nomem), 미리보기 '이전 대화 N턴 포함', 안내 문구, 기억함(noted), THREAD del")
     be = Backend(default={"delay": 0.5})
     m = new_mock("thread_memory", be)
     boot(m)
@@ -3463,8 +3569,6 @@ def sc_thread_memory():
     check("thread_memory: 끄면 Q nomem=1, 미리보기 '대화 기억 끔'(이전 대화 N턴 없음)", q.get("nomem") == "1" and "대화 기억 끔" in pv
           and "이전 대화" not in pv and db_of(m)["global"]["memory"] is False, str(q))
     tid = U(A(m).activeTid)
-    A(m).ResetChat()
-    check("thread_memory: 대화 지우기 -> RESET tid=<현재>(스레드 비우기)", frames(m, "RESET")[-1]["fields"].get("tid") == tid)
     A(m).NewChat()
     A(m).ThreadDelete(L(tid))
     check("thread_memory: 스레드 삭제 -> THREAD op=del", thread_frames(m, "del")[-1]["tid"] == tid)
@@ -3497,7 +3601,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("state_taxi", sc_state_taxi), ("state_dirty", sc_state_dirty), ("state_panel", sc_state_panel),
              ("rpc_rules", sc_rpc_rules), ("rpc_exec", sc_rpc_exec), ("rpc_guard", sc_rpc_guard), ("state_budget", sc_state_budget),
              ("multi_fast_deep", sc_multi_fast_deep), ("multi_variants", sc_multi_variants), ("window", sc_window),
-             ("localdb", sc_localdb), ("zorder", sc_zorder), ("threads", sc_threads), ("threads_limits", sc_threads_limits), ("thread_panel", sc_thread_panel), ("ghost", sc_ghost),
+             ("localdb", sc_localdb), ("zorder", sc_zorder), ("threads", sc_threads), ("threads_limits", sc_threads_limits), ("thread_panel", sc_thread_panel), ("ghost", sc_ghost), ("ghost_readonly", sc_ghost_readonly),
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan)]
 
 

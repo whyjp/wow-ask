@@ -1,7 +1,7 @@
 """플레이어 상태 프로필 저장소 (계약 17.3, 17.4, 17.7). 표준 라이브러리만 쓴다.
 
 - STATE 조각(`data`: 프레임 이스케이프는 호출자가 이미 푼 문자열)을 모아 카테고리 레코드로 파싱해 저장한다.
-  애드온(dev/WowfAsk/State.lua)은 레코드 경계에서만 조각을 나누므로 조각은 `~`로 이어 붙인다.
+  애드온(dev/WowfAsk/State/State.lua)은 레코드 경계에서만 조각을 나누므로 조각은 `~`로 이어 붙인다.
 - 파일: `<root>/<pid>.json` = {pid, created, updated, cats: {cat: {v, t, n, data, received, meta?, disabled?, trimmed?}},
   notes: [{text, t}], wants: [cat...]}.
 - 모든 쓰기는 "디스크에서 다시 읽고 → 해당 키만 갱신 → 임시 파일 → os.replace" 병합 쓰기다. 파일 잠금이 없으므로

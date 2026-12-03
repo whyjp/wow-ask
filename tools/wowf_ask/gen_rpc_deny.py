@@ -1,11 +1,11 @@
-"""data/ask/api/deny_extra.json -> dev/WowfAsk/RpcDeny.lua (애드온 정적 상수, 계약 18.2 R10 대체).
+"""data/ask/api/deny_extra.json -> dev/WowfAsk/Query/RpcDeny.lua (애드온 정적 상수, 계약 18.2 R10 대체).
 
 애드온은 카탈로그가 없으므로 R10(GUID 반환, 이름/GUID/PlayerLocation 인자)에만 걸리는 함수 이름 목록을
 해시 테이블 상수로 넣어 `guid_or_player`로 거부한다(API_RULES.md). 카탈로그를 다시 빌드하면 이 스크립트도 다시 돌린다.
 표준 라이브러리만 쓴다. 입력 파일은 읽기만 한다.
 
-사용: python -X utf8 tools/wowf_ask/gen_rpc_deny.py [--src data/ask/api/deny_extra.json] [--out dev/WowfAsk/RpcDeny.lua] [--check]
-  --check: 파일을 쓰지 않고 현재 RpcDeny.lua 가 입력과 같은지만 확인(다르면 종료 코드 1).
+사용: python -X utf8 tools/wowf_ask/gen_rpc_deny.py [--src data/ask/api/deny_extra.json] [--out dev/WowfAsk/Query/RpcDeny.lua] [--check]
+  --check: 파일을 쓰지 않고 현재 Query/RpcDeny.lua 가 입력과 같은지만 확인(다르면 종료 코드 1).
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SRC = os.path.join(REPO, "data", "ask", "api", "deny_extra.json")
-OUT = os.path.join(REPO, "dev", "WowfAsk", "RpcDeny.lua")
+OUT = os.path.join(REPO, "dev", "WowfAsk", "Query", "RpcDeny.lua")
 FORMAT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?$")
 
 

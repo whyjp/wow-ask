@@ -709,19 +709,3 @@ function A.Retry(msgId)
   if not m or type(m.retry) ~= "table" then return false, "noretry" end
   return A.Ask(m.retry.intent, m.retry.text)
 end
-
--- 대화 지우기(현재 스레드만, 24.4): 이 스레드의 질의가 진행 중이면 취소(GIVEUP) 후,
--- RESET 프레임(pump 없음, 대화 구분 전송이 켜져 있으면 tid 포함)으로 백엔드의 이 스레드 이력도 지운다
-function A.ResetChat()
-  if S.busy and S.q and (S.q.tid == nil or S.q.tid == A.activeTid) then A.Cancel() end
-  local tid = A.activeTid
-  A.ChatClear()
-  if A.CanSend() then
-    local f = {}
-    if tid and A.SendTid() then f[1] = { "tid", tid } end
-    A.Emit("RESET", f)
-  end
-  S.status = "idle"
-  S.statusText = "대기"
-  refresh()
-end

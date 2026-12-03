@@ -1129,7 +1129,7 @@ def _put_game_loc(store: dict, qid, point: dict, prio: int) -> None:
 
 def harvest_game(text, store: dict) -> None:
     """wowgame 도구 결과(wow_batch {"results": [...]} 또는 wow_call 단일 항목)에서 퀘스트 목표 좌표를 모은다.
-    항목은 {"api", "args", "ok", "data"}이고 data 는 애드온이 반환값 목록을 JSON 배열로 직렬화한 것(Rpc.lua, nil → null)."""
+    항목은 {"api", "args", "ok", "data"}이고 data 는 애드온이 반환값 목록을 JSON 배열로 직렬화한 것(Query/Rpc.lua, nil → null)."""
     try:
         o = json.loads(text)
     except (TypeError, ValueError):

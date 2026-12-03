@@ -1,4 +1,4 @@
--- WowfAsk Chat: 대화 스레드와 메시지 모델, 저장 (계약 12.2, 24절 v10.0). 표시는 UI.lua.
+-- WowfAsk Chat: 대화 스레드와 메시지 모델, 저장 (계약 12.2, 24절 v10.0). 표시는 UI/UI.lua.
 -- 메시지: { id, role = "user"|"bot"|"pending"|"error", text?, lines?, refs?, conf?, src?, cached?, ms?, retry?, t0? }
 -- 스레드: WowfAskDB.threads[tid] = { id, title, created, updated, unread, auto, turns = { {q, lines, refs, conf, src, ts, qid}, ... } }
 --         WowfAskDB.order = { tid, ... } (최근 갱신 순), WowfAskDB.activeTid.
@@ -276,18 +276,6 @@ function A.ChatRemove(id)
   A.msgTid[id] = nil
   A.ChatSave(tid)
   if tid == A.activeTid then changedActive(nil) end
-end
-
--- 대화 지우기: 현재 스레드의 대화만 (설정·캐릭터 상태·다른 스레드는 그대로)
-function A.ChatClear()
-  local tid = A.activeTid
-  for _, m in ipairs(A.threadChat[tid] or {}) do A.msgTid[m.id] = nil end
-  A.threadChat[tid] = {}
-  A.chat = A.threadChat[tid]
-  local t = A.Thread(tid)
-  if t then t.turns = {}; t.title = A.NEW_TITLE; t.auto = true end
-  changedActive(nil)
-  threadsChanged()
 end
 
 -- 전체 지우기: 모든 스레드만 (설정·캐릭터 상태는 그대로)

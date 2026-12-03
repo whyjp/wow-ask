@@ -77,7 +77,7 @@
 - **wow-forever-codex**: GitHub API 기준 라이선스 파일이 없다. 문서만 읽었고 코드나 자료는 없다.
 - **갓존슨**: `docs/03`은 설치된 애드온의 구조, TOC 메타데이터, 라이선스 표기를 요약한다. 긴 코드 블록(15줄 이상)이나 데이터 사본은 없다. 문서 이미지 16개 중 갓존슨 UI 캡처라고 설명된 것은 없다(캡션 기준). 인게임 캡처에 갓존슨 UI 요소가 함께 찍혔는지는 4절 확인 항목에 포함했다.
 - **QuestieDB / wago DB2**: 생성 데이터(`Data_*.lua`, `data/db/`)는 제외 대상이다. `dev/WowfAskData/`에서는 TOC, 로더 `Data.lua`(678B, 데이터 없음), `Licenses/` 7개만 커밋 대상이다. 테스트 표본은 원본 형식을 흉내 낸 몇 줄이다.
-- **Blizzard API 문서**: `tools/wowf_ask/testdata/api_sample*.lua` 3개(합계 294줄)는 첫 줄에 "손으로 흉내냄"이라고 적힌 표본이다. 실행 시 내려받는 원본은 `data/ask/api/`(제외 대상)에 저장된다. 커밋 대상 중 파생물은 `dev/WowfAsk/RpcDeny.lua`(거부 API 이름 상수)뿐이며 NOTICE에 적었다.
+- **Blizzard API 문서**: `tools/wowf_ask/testdata/api_sample*.lua` 3개(합계 294줄)는 첫 줄에 "손으로 흉내냄"이라고 적힌 표본이다. 실행 시 내려받는 원본은 `data/ask/api/`(제외 대상)에 저장된다. 커밋 대상 중 파생물은 `dev/WowfAsk/Query/RpcDeny.lua`(거부 API 이름 상수)뿐이며 NOTICE에 적었다.
 - **평가 세트**: `tools/wowf_ask/eval_grounding/questions.json`(74문항, 60KB)은 로컬 DB에서 뽑은 이름, ID, 좌표 일부를 정답 조건으로 담는다. 소량 파생이라 NOTICE에 예외로 적었다.
 - **Warcraft Wiki**: 문서와 위키 페이지가 사실 출처로 인용한다. 페이지 문장 복사 여부와 사이트 라이선스 조건은 확인하지 않았다 `[미검증]`.
 - **azeroth.wiki(wowdb)**: 대량 복제물 없음. `docs/results/data-source-wowdb.md`가 약관 검토와 "질문 단위 조회만" 결정을 기록한다. `tools/wowf_ask/test_wowdb.py`는 `FakeClient`(손으로 쓴 몇 건)만 쓴다(파일 머리말과 코드로 확인).
@@ -222,8 +222,8 @@ python -X utf8 dev/WowfAsk/tests/run_tests.py
 ### 7.3 실패 원인과 최소 수정 제안
 
 - 테스트: `dev/WowfAsk/tests/run_tests.py`의 `sc_rpc_rules`
-- 원인: 기대값을 만들 때 실행 데이터 `data/ask/api/deny_extra.json`을 읽는다. 파일이 없으면 거부 목록을 빈 집합으로 둔다. 그런데 애드온 쪽은 저장소에 커밋된 생성물 `dev/WowfAsk/RpcDeny.lua`(그 JSON에서 생성)를 그대로 쓰므로, 목록에 있는 API(예: `CanInspect`)에서 기대값과 실제값이 어긋난다.
-- 최소 수정 제안: `deny_extra.json`이 없으면 애드온이 로드한 `WowfAsk.RPC_DENY` 상수(=`RpcDeny.lua`)를 거부 목록으로 쓴다. 즉 기준을 커밋된 파일로 바꾼다. `tools/wowf_ask/gen_rpc_deny.py --check`로 두 값의 일치는 따로 검사한다.
+- 원인: 기대값을 만들 때 실행 데이터 `data/ask/api/deny_extra.json`을 읽는다. 파일이 없으면 거부 목록을 빈 집합으로 둔다. 그런데 애드온 쪽은 저장소에 커밋된 생성물 `dev/WowfAsk/Query/RpcDeny.lua`(그 JSON에서 생성)를 그대로 쓰므로, 목록에 있는 API(예: `CanInspect`)에서 기대값과 실제값이 어긋난다.
+- 최소 수정 제안: `deny_extra.json`이 없으면 애드온이 로드한 `WowfAsk.RPC_DENY` 상수(=`Query/RpcDeny.lua`)를 거부 목록으로 쓴다. 즉 기준을 커밋된 파일로 바꾼다. `tools/wowf_ask/gen_rpc_deny.py --check`로 두 값의 일치는 따로 검사한다.
 - 선택: `test_service.RepoSlotsTest`는 슬롯을 커밋하지 않기로 했으므로 임시 폴더에 `SlotStore.init()`을 돌려 검사하도록 바꾸거나 테스트를 지운다.
 
 ### 7.4 의존성
