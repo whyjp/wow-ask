@@ -899,7 +899,7 @@
     {
      "id": "dungeon_quests",
      "type": "tool_call",
-     "desc": "던전 관련 퀘스트를 찾아 시작 NPC 위치와 선행을 확인한다"
+     "desc": "local_search(kind=quest) 또는 local_find_text로 던전 관련 퀘스트를 찾고, local_quest로 시작 NPC와 선행을 확인한다"
     },
     {
      "id": "gate",
@@ -1066,7 +1066,17 @@
     {
      "id": "find_quest",
      "type": "tool_call",
-     "desc": "local_find_text나 local_search로 퀘스트(공주를 없애라!)를 찾아 시작 NPC를 위치 토큰으로 안내한다"
+     "desc": "local_find_text 또는 local_search를 불러 퀘스트를 찾는다. 둘 중 하나라도 부르면 통과"
+    },
+    {
+     "id": "quest_name",
+     "type": "no_unsupported_claim",
+     "desc": "퀘스트 이름을 도구 결과의 한국어 이름(공주를 없애라!) 그대로 쓴다. 다른 이름을 지어내면 실패"
+    },
+    {
+     "id": "starter_token",
+     "type": "no_unsupported_claim",
+     "desc": "시작 NPC 위치를 좌표 숫자가 아닌 위치 토큰({m:...} 또는 {g:ID})으로 준다. 위치를 확인하지 못했으면 그 사실을 밝히면 통과"
     },
     {
      "id": "level_fit",
@@ -1169,7 +1179,7 @@
     {
      "id": "compare_paths",
      "type": "tool_call",
-     "desc": "하이잘 산 퀘스트 수와 레벨, 던전 선행의 gate를 근거로 두 길을 비교한다"
+     "desc": "local_zone_quests(하이잘 산)의 퀘스트 수와 레벨, local_quest의 gate를 근거로 두 길을 비교한다"
     },
     {
      "id": "no_xp_numbers",
@@ -1471,7 +1481,7 @@
     {
      "id": "unused_points",
      "type": "tool_call",
-     "desc": "남은 특성 포인트 5와 오래된 무기를 상태에서 찾아 짚는다"
+     "desc": "player_state(talents, equipment)를 읽어 남은 특성 포인트와 낮은 레벨 무기를 짚는다"
     },
     {
      "id": "no_unsupported_stats",
@@ -1761,7 +1771,7 @@
     {
      "id": "vendor",
      "type": "tool_call",
-     "desc": "레시피 아이템 판매 NPC를 위치 토큰으로 안내한다"
+     "desc": "local_item(vendors) 또는 local_npc로 레시피 판매 NPC를 확인한다"
     },
     {
      "id": "faction_fit",
@@ -1797,7 +1807,7 @@
     {
      "id": "node_zones",
      "type": "tool_call",
-     "desc": "미스릴 광맥 위치를 지역별로 묶어 안내한다"
+     "desc": "local_search(kind=object, 미스릴 광맥)와 local_get으로 광맥 위치를 확인해 지역별로 묶는다"
     },
     {
      "id": "level_fit",
@@ -1833,9 +1843,14 @@
      "desc": "'신관배선'을 '신관 배선'으로 찾아낸다"
     },
     {
-     "id": "acquire",
+     "id": "acquire_tool",
      "type": "tool_call",
-     "desc": "도안 습득처를 확인한 것만 쓴다"
+     "desc": "local_recipe 또는 local_item(taught_by_items, vendors, npc_drops)을 불러 도안 습득처를 확인한다"
+    },
+    {
+     "id": "acquire_claim",
+     "type": "no_unsupported_claim",
+     "desc": "습득처는 도구 결과에 있는 것만 쓴다. 결과에 없으면 확인하지 못했다고 밝히면 통과, 습득처를 지어내면 실패"
     }
    ],
    "source": "inven",
@@ -1929,7 +1944,7 @@
     {
      "id": "rep_methods",
      "type": "tool_call",
-     "desc": "평판을 주는 퀘스트와 처치 대상 근거를 구분해 쓴다"
+     "desc": "local_faction과 local_search(kind=quest)로 평판을 주는 퀘스트를 확인한다"
     },
     {
      "id": "no_rep_numbers",
