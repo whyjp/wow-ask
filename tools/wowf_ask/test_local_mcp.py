@@ -310,9 +310,9 @@ class TestWagoTools(unittest.TestCase):
     def tearDownClass(cls):
         shutil.rmtree(cls.dir, ignore_errors=True)
 
-    def run_w(self, messages, faction=None, race=None, klass=None, db=None):
+    def run_w(self, messages, faction=None, race=None, klass=None, db=None, level=None):
         extra = ((["--faction", faction] if faction else []) + (["--race", race] if race else [])
-                 + (["--class", klass] if klass else []))
+                 + (["--class", klass] if klass else []) + (["--level", str(level)] if level else []))
         payload = "".join(json.dumps(m, ensure_ascii=False) + "\n" for m in INIT + messages)
         p = subprocess.run([sys.executable, "-X", "utf8", str(SERVER), "--db", str(db or self.db), *extra],
                            input=payload.encode("utf-8"), capture_output=True, timeout=20)
@@ -445,6 +445,44 @@ class TestWagoTools(unittest.TestCase):
         self.assertNotIn("desc_unresolved", rk[116])
         self.assertEqual(rk[205]["desc_unresolved"], ["missing_effect"])     # 효과 행이 없는 랭크는 표시
         self.assertEqual(body(r[3])["stats"]["cooldown_s"], 15)               # CategoryRecoveryTime
+
+    def _ranked_db(self, levels=(0, 4, 10, 20, 30)):
+        """같은 이름 '시험 치유'의 랭크 여러 개(spell_id 3001~)를 얼음 화살(116) 복사로 넣은 DB. 레벨 0 행은 중복 사본."""
+        db = self.dir / "ranked.sqlite"
+        shutil.copy(self.db, db)
+        con = sqlite3.connect(db)
+        cols = [r[1] for r in con.execute("PRAGMA table_info(spells)")]
+        ab = [r[1] for r in con.execute("PRAGMA table_info(abilities)") if r[1] != "id"]
+        for i, lv in enumerate(levels):
+            sid = 3001 + i
+            sel = ", ".join(f"{sid}" if c == "id" else "'시험 치유'" if c == "name_ko" else "'Test Heal'" if c == "name_en"
+                            else f"'{i + 1} 레벨'" if c == "rank_ko" else c for c in cols)
+            con.execute(f"INSERT INTO spells({', '.join(cols)}) SELECT {sel} FROM spells WHERE id=116")
+            sel = ", ".join(f"{sid}" if c == "spell_id" else "'시험 치유'" if c == "name_ko" else "'Test Heal'" if c == "name_en"
+                            else f"'{i + 1} 레벨'" if c == "rank_ko" else f"{lv}" if c == "learn_level" else c for c in ab)
+            con.execute(f"INSERT INTO abilities({', '.join(ab)}) SELECT {sel} FROM abilities WHERE spell_id=116")
+        con.commit()
+        con.close()
+        return db
+
+    def test_ability_rank_detail_near_player_level(self):
+        db = self._ranked_db(levels=(4, 10, 20, 30))
+        args = {"name": "시험 치유"}
+        r = self.run_w([call(1, "local_ability", args)], db=db)
+        full = {x["spell_id"]: x for x in body(r[1])["ranks"]}
+        self.assertTrue(all("stats" in x and "desc" in x for x in full.values()))      # 레벨을 모르면 전부 상세
+        r = self.run_w([call(1, "local_ability", args)], db=db, level=12)
+        ranks = {x["spell_id"]: x for x in body(r[1])["ranks"]}
+        self.assertEqual(sorted(ranks), [3001, 3002, 3003, 3004])                       # 행은 모두 남는다(id·습득 레벨)
+        self.assertEqual([ranks[i]["learn_level"] for i in sorted(ranks)], [4, 10, 20, 30])
+        self.assertEqual(sorted(i for i, x in ranks.items() if "stats" in x), [3002, 3003])   # 10레벨(현재) + 20레벨(다음)
+        self.assertEqual(sorted(i for i, x in ranks.items() if "desc" in x), [3002, 3003])
+        r = self.run_w([call(1, "local_ability", args)], db=db, level=60)
+        ranks = {x["spell_id"]: x for x in body(r[1])["ranks"]}
+        self.assertEqual(sorted(i for i, x in ranks.items() if "stats" in x), [3004])         # 다음 랭크 없음
+        r = self.run_w([call(1, "local_ability", args)], db=db, level=2)
+        ranks = {x["spell_id"]: x for x in body(r[1])["ranks"]}
+        self.assertEqual(sorted(i for i, x in ranks.items() if "stats" in x), [3001])         # 아직 못 배움: 다음 랭크만
 
     def test_spell_on_old_db_without_stat_columns(self):
         db = self.dir / "old_spells.sqlite"

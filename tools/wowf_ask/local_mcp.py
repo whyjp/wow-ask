@@ -934,6 +934,15 @@ class LocalServer:
 
     RANK_DESC_MAX = 12          # 랭크가 이보다 많으면(부분 일치 목록) 설명은 빼고 수치만
 
+    def _ranks_near_level(self, ranks: list) -> set | None:
+        """서버가 플레이어 레벨을 알면 지금 쓸 수 있는 최고 랭크와 바로 다음 랭크의 spell_id 집합, 모르면 None(전부 상세)."""
+        lv = self.server_level
+        if lv is None:
+            return None
+        have = [a for a in ranks if 0 < (a.get("learn_level") or 0) <= lv]
+        nxt = [a for a in ranks if (a.get("learn_level") or 0) > lv]
+        return {a["spell_id"] for a in have[-1:] + nxt[:1]}
+
     def _add_rank_stats(self, ranks: list) -> None:
         """랭크별 수치(stats)와 풀린 설명(desc)을 붙인다. 열이 없는 옛 DB 면 그대로 둔다."""
         cols = self._spell_cols()
@@ -944,7 +953,10 @@ class LocalServer:
         rows = {x["id"]: dict(x) for x in self.db.q(
             f"SELECT id, {', '.join(sel)} FROM spells WHERE id IN ({','.join('?' * len(ids))})", ids)}
         with_desc = len(ranks) <= self.RANK_DESC_MAX
+        keep = self._ranks_near_level(ranks)
         for a in ranks:
+            if keep is not None and a["spell_id"] not in keep:
+                continue                        # 상세는 현재 랭크와 다음 랭크만(id·습득 레벨은 그대로)
             r = rows.get(a["spell_id"])
             if not r:
                 continue
