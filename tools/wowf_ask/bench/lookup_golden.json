@@ -2084,6 +2084,52 @@
      600
     ]
    ]
+  },
+  {
+   "id": "notfound-place",
+   "trap": "지명이 없을 때 0건은 정상, 다음 도구 안내",
+   "tool": "local_place",
+   "args": {
+    "name": "없는지명zzz"
+   },
+   "error": true,
+   "error_contains": "0건은 정상"
+  },
+  {
+   "id": "notfound-zone-quests",
+   "trap": "지역 퀘스트 지명 없음: local_place 로 안내",
+   "tool": "local_zone_quests",
+   "args": {
+    "zone": "없는지명zzz"
+   },
+   "error": true,
+   "error_contains": "local_place"
+  },
+  {
+   "id": "notfound-item",
+   "trap": "아이템 이름 없음: local_search 로 안내",
+   "tool": "local_item",
+   "args": {
+    "name": "zzzq없는"
+   },
+   "error": true,
+   "error_contains": "local_search"
+  },
+  {
+   "id": "notfound-ability",
+   "trap": "기술 이름 없음: 전문기술은 local_recipe",
+   "tool": "local_ability",
+   "args": {
+    "name": "없는기술zzz"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 20
+   },
+   "error": true,
+   "error_contains": "local_recipe"
   }
  ]
 }

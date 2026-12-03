@@ -588,6 +588,17 @@ class TestWagoTools(unittest.TestCase):
         h = hint(level=10)["rank_hint"][0]
         self.assertEqual((h["current_learn_level"], h["next_rank_learn_level"]), (10, 20))           # 경계: 습득 레벨 == 플레이어 레벨
 
+    def test_not_found_errors_do_not_send_the_model_to_wowdb(self):
+        """0건 오류 문구가 원격(wowdb)으로 보내면 로컬로 풀리는 문항까지 원격을 탄다(m1 진단 6문항)."""
+        srv = LM.LocalServer(self.db, faction="Alliance", race="Human", klass="PRIEST", level=20)
+        for tool, args in (("local_place", {"name": "없는지명zzz"}), ("local_zone_quests", {"zone": "없는지명zzz"}),
+                           ("local_item", {"name": "zzzq없는"}), ("local_ability", {"name": "없는기술zzz"})):
+            with self.assertRaises(LM.ToolError) as cm:
+                srv._begin(args)
+                getattr(srv, tool)(args)
+            self.assertNotIn("wowdb", str(cm.exception), tool)
+            self.assertIn("local_", str(cm.exception), tool)
+
     def test_rank_hint_skips_classless_groups_and_null_ranks(self):
         srv = LM.LocalServer(self.db, level=20)
         pet = [{"spell_id": 1, "name_ko": "펫 물기", "rank_ko": "1 레벨", "learn_level": 10, "class_mask": None},

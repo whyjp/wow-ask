@@ -626,7 +626,7 @@ class LocalServer:
                 raise ToolError(f"그 이름의 {kind} 는 다른 종족 전용만 있습니다({self._race} 기준 {self._race_filtered}건 제외).")
             if self._filtered:
                 raise ToolError(f"그 이름의 {kind} 는 반대 진영 전용만 있습니다({self._me} 기준 {self._filtered}건 제외).")
-            raise ToolError(f"로컬 DB 에 그 이름의 {kind} 가 없습니다. wowdb 로 찾아보세요.")
+            raise ToolError(f"로컬 DB 에 그 이름의 {kind} 가 없습니다(0건은 정상 결과). 표기·띄어쓰기를 바꿔 local_search 로 한 번 더 찾으세요.")
         return hits[0]["id"], hits[1:]
 
     def _search(self, query: str, kind: str | None, limit: int) -> list[dict]:
@@ -902,7 +902,7 @@ class LocalServer:
             rows = [r for r in rows if keep(r)]
         if not rows:
             raise ToolError(f"로컬 DB({table})에 그 이름이 없거나 필터로 모두 빠졌습니다(진영 제외 {self._filtered}). "
-                            "wowdb 로 찾아보세요.")
+                            "0건은 정상 결과입니다. 표기를 바꿔 local_search 로 한 번 더 찾으세요(전문기술·레시피는 local_recipe, 그 책은 taught_by_items → local_item vendors).")
         for r in rows:
             r.pop("_rk", None)
         cands = [{k: r.get(k) for k in (key, ko, en) if r.get(k) is not None} for r in rows[1:11]]
@@ -1178,7 +1178,7 @@ class LocalServer:
             rows = self._abilities_where_ok(rows)
             if not rows:
                 raise ToolError(f"그 이름의 기술이 없거나 필터로 모두 빠졌습니다(직업 제외 {self._class_filtered}, "
-                                f"종족 제외 {self._race_filtered}).")
+                                f"종족 제외 {self._race_filtered}). 0건은 정상 결과입니다. 전문기술(연금술 등)은 local_recipe, 그 밖은 local_search 로 한 번 더 찾으세요.")
             ranks = [{k: a.get(k) for k in ("spell_id", "name_ko", "rank_ko", "learn_level", "skill_line_ko",
                                             "class_mask", "race_mask", "is_talent")
                       if a.get(k) is not None and (k != "is_talent" or a[k])} for a in rows]
@@ -1868,7 +1868,7 @@ class LocalServer:
                 "ORDER BY _rk, (SELECT COUNT(*) FROM npcs WHERE npcs.zone_id = areas.id) DESC, "
                 "(parent_id IS NOT NULL), id LIMIT 20", (q, q, pre, pre, pat, pat))]
             if not rows:
-                raise ToolError("로컬 DB(AreaTable)에 그 지명이 없습니다. wowdb 로 찾아보세요.")
+                raise ToolError("로컬 DB(AreaTable)에 그 지명이 없습니다(0건은 정상 결과). 표기를 바꿔 local_search 나 local_dungeon 으로 한 번 더 찾으세요.")
             a = rows[0]
             cands = []
             for r in rows[1:11]:
@@ -2002,7 +2002,7 @@ class LocalServer:
             "ORDER BY _rk, (parent_id IS NOT NULL), (SELECT COUNT(*) FROM quests WHERE quests.zone_id = areas.id) DESC, id LIMIT 10",
             (q, q, pre, pre, pat, pat))]
         if not rows:
-            raise ToolError("로컬 DB(AreaTable)에 그 지명이 없습니다. local_place 나 wowdb 로 찾아보세요.")
+            raise ToolError("로컬 DB(AreaTable)에 그 지명이 없습니다(0건은 정상 결과). local_place 로 지명 표기를 먼저 확인하세요.")
         cands = [{k: v for k, v in {"id": r["id"], "name_ko": r.get("name_ko"), "name_en": r.get("name_en")}.items() if v is not None}
                  for r in rows[1:6]]
         rows[0].pop("_rk", None)
