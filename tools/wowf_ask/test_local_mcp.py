@@ -492,6 +492,12 @@ class TestWagoTools(unittest.TestCase):
         b = body(self.run_w([call(1, "local_ability", {"name": "시험 치유"})], db=db)[1])
         self.assertEqual((b["count"], [x["spell_id"] for x in b["ranks"]]), (2, [3001, 3002]))   # 전부 0 이면 그대로
 
+    def test_local_spell_description_short_and_points_to_ability(self):
+        r = self.run_w([{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}])
+        d = {t["name"]: t["description"] for t in r[1]["result"]["tools"]}
+        self.assertIn("local_ability", d["local_spell"])                       # 랭크 목록·습득 레벨은 local_ability 로
+        self.assertLess(len(d["local_spell"]), 330)                            # 도구 설명은 길어지지 않게(이전 약 600자)
+
     def test_spell_on_old_db_without_stat_columns(self):
         db = self.dir / "old_spells.sqlite"
         shutil.copy(self.db, db)
