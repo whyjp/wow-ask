@@ -810,13 +810,68 @@ class LocalServer:
         ids = [d["id"] for d in drops if nid in json.loads(d["npc_drops"] or "[]")]
         if ids:
             body["drops"] = self._refs("item", ids)
-        if self._has("fdb_npc_gold"):            # forever-db(Drop Tables 처치 기록): 처치당 골드
+        self._npc_sells(body, nid)
+        if self._has("fdb_npc_gold"):           # forever-db(Drop Tables 처치 기록): 처치당 골드
             g = self.db.q("SELECT avg_copper, min_copper, max_copper, kills FROM fdb_npc_gold WHERE npc_id=?", (nid,))
             if g and g[0]["avg_copper"] is not None:
                 body["gold_per_kill"] = {"avg_text": _money_ko(g[0]["avg_copper"]), "avg_copper": g[0]["avg_copper"],
                                          "min_copper": g[0]["min_copper"], "max_copper": g[0]["max_copper"],
                                          "kills": g[0]["kills"], "source": self._fdb_source()}
         return self._wrap("npc", body, cands)
+
+    SELLS_MAX = 60
+
+    def _npc_sells(self, body: dict, nid: int) -> None:
+        """판매 목록(CQ-046): QuestieDB items.vendors + forever-db fdb_vendor_items 합집합. 가격은 상점 관측값이 있으면 그 값,
+        없으면 클라이언트 구매가(items.buy_price, 평판 할인 전). 평판·명예 계급 요구는 아이템 행에서."""
+        ids: dict = {}
+        for r in self.db.q("SELECT id, vendors FROM items WHERE vendors LIKE ? ESCAPE '\\'", (f"%{_like(str(nid))}%",)):
+            if nid in json.loads(r["vendors"] or "[]"):
+                ids[r["id"]] = {"via": "questie"}
+        if self._has("fdb_vendor_items"):
+            for v in self.db.q("SELECT item_id, price, stack, requirements FROM fdb_vendor_items WHERE npc_id=?", (nid,)):
+                d = ids.setdefault(v["item_id"], {})
+                d["via"] = "both" if d.get("via") == "questie" else "forever-db"
+                if v["price"] is not None:
+                    d["price"] = v["price"]
+                if v["stack"]:
+                    d["stack"] = v["stack"]
+                if v["requirements"]:
+                    d["requirements"] = json.loads(v["requirements"])
+        if not ids:
+            return
+        cols = {r[1] for r in self.db.q("PRAGMA table_info(items)")}
+        opt = [c for c in ("buy_price", "min_faction_id", "min_reputation", "required_pvp_rank", "inventory_type") if c in cols]
+        fac = {r["id"]: (r["name_ko"] or r["name_en"]) for r in self.db.q("SELECT id, name_ko, name_en FROM factions")} \
+            if self._has("factions") else {}
+        rows = {r["id"]: r for r in self.db.q(
+            f"SELECT id, name_ko, name_en, quality, required_level{''.join(', ' + c for c in opt)} FROM items WHERE id IN (%s)"
+            % ",".join(str(int(i)) for i in ids))}
+        out = []
+        for iid in sorted(ids, key=lambda i: (rows[i]["required_level"] or 0 if i in rows else 0, i)):
+            src, r = ids[iid], rows.get(iid)
+            d = {"id": iid}
+            if r is not None:
+                d.update(name_ko=r["name_ko"], name_en=r["name_en"], quality=r["quality"], required_level=r["required_level"])
+                if "inventory_type" in opt and r["inventory_type"] in INVTYPE_KO:
+                    d["slot_ko"] = INVTYPE_KO[r["inventory_type"]]
+                if "min_faction_id" in opt and r["min_faction_id"]:
+                    d["required_reputation"] = {"faction": fac.get(r["min_faction_id"], r["min_faction_id"]),
+                                                "standing_ko": STANDING_KO.get(r["min_reputation"])}
+                if "required_pvp_rank" in opt and r["required_pvp_rank"]:
+                    d["required_pvp_rank"] = r["required_pvp_rank"]
+            if src.get("price") is not None:
+                d["price_text"], d["price_basis"] = _money_ko(src["price"]), "observed"
+            elif r is not None and "buy_price" in opt and r["buy_price"]:
+                d["price_text"], d["price_basis"] = _money_ko(r["buy_price"]), "client"
+            for k in ("stack", "requirements"):
+                if src.get(k):
+                    d[k] = src[k]
+            out.append({k: v for k, v in d.items() if v is not None})
+        body["sells_count"] = len(out)
+        body["sells"] = out[:self.SELLS_MAX]
+        body["sells_note"] = ("판매 목록(QuestieDB 판매 NPC + " + self._fdb_source() + "). price_basis: observed=상점 관측가, "
+                              "client=클라이언트 구매가(평판 할인 전). required_reputation 은 구매에 필요한 평판 단계.")
 
     def _fdb_source(self) -> str:
         v = self.db.q("SELECT value FROM meta WHERE key='foreverdb_version'") if self._has("meta") else []

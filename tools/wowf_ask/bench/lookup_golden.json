@@ -2110,6 +2110,57 @@
      15
     ]
    ]
+  },
+  {
+   "id": "npc-sells-quartermaster",
+   "trap": "local_npc 에 판매 목록(CQ-046): 스톰파이크 병참장교 판매 58종",
+   "tool": "local_npc",
+   "args": {
+    "id": 12096
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human"
+   },
+   "expect": [
+    [
+     "eq",
+     "sells_count",
+     58
+    ],
+    [
+     "has",
+     "sells[].id",
+     17031
+    ],
+    [
+     "has",
+     "sells[].price_basis",
+     "client"
+    ],
+    [
+     "exists",
+     "sells_note"
+    ]
+   ]
+  },
+  {
+   "id": "npc-no-sells",
+   "trap": "파는 것 없는 교관에는 sells 키가 없다",
+   "tool": "local_npc",
+   "args": {
+    "id": 3087
+   },
+   "expect": [
+    [
+     "nokey",
+     "sells"
+    ],
+    [
+     "nokey",
+     "sells_count"
+    ]
+   ]
   }
  ]
 }
