@@ -1,0 +1,333 @@
+"""WowfAsk 로컬 대시보드 서버 (docs/12 2·3절). 표준 라이브러리(http.server)만.
+
+읽기 전용 GET만 제공한다. 127.0.0.1에만 바인딩하고, Host 헤더가 127.0.0.1:<port>/localhost:<port>가
+아니면 421(DNS 리바인딩 방어). 정적 파일은 tools/wowf_ask/dashboard/ 에서만 서빙한다(없으면 404).
+
+`svc`는 다음을 제공하면 된다: state(), list_queries(limit), get_query(qid), bus(EventBus).
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import urllib.request
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlsplit
+
+HERE = Path(__file__).resolve().parent
+STATIC_DIR = HERE / "dashboard"
+CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; "
+       "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+CTYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+          ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon",
+          ".json": "application/json; charset=utf-8"}
+_STATIC_NAME = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,80}$")
+_PID_RE = re.compile(r"^[0-9a-f]{8}$")
+_TID_RE = re.compile(r"^(?:[0-9a-f]{8}|default)$")
+_CAT_RE = re.compile(r"^[a-z_]{1,20}$")
+SSE_SNAPSHOT = 30
+STATE_EVERY = 5.0
+KEEPALIVE_EVERY = 15.0
+TICK = 0.05
+ICON_HOST = "https://azeroth.wiki"
+ICON_MAX_BYTES = 1024 * 1024
+ICON_TIMEOUT = 10
+# 이 사이트는 python-urllib 기본 UA를 403으로 막는다(2026-12-02 확인). 일반 UA로 받는다.
+ICON_UA = "Mozilla/5.0 (compatible; wowf-ask)"
+ICON_F_WAIT = 10.0   # /api/icon?f= 캐시 미스 때 서버 스레드가 기다리는 최대 시간(받기는 iconstore 작업자가 계속한다)
+ICON_F_CACHE = "max-age=31536000, immutable"
+_ICON_KEYS = ("p", "f", "i", "s")
+
+
+def default_fetcher(url: str) -> bytes | None:
+    """아이콘 1개를 받는다. 10초/1MB 제한. 실패하면 None."""
+    req = urllib.request.Request(url, headers={"User-Agent": ICON_UA, "Accept": "image/webp,image/*"})
+    try:
+        with urllib.request.urlopen(req, timeout=ICON_TIMEOUT) as r:
+            if r.status != 200:
+                return None
+            data = r.read(ICON_MAX_BYTES + 1)
+    except Exception:
+        return None
+    return data if len(data) <= ICON_MAX_BYTES else None
+
+
+def _is_webp(b: bytes | None) -> bool:
+    return bool(b) and len(b) >= 12 and b[:4] == b"RIFF" and b[8:12] == b"WEBP"
+
+
+class DashboardServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = False
+
+    def __init__(self, svc, port: int = 8765, static_dir: Path | None = None, clock=time.monotonic,
+                 keepalive_s: float = KEEPALIVE_EVERY, state_s: float = STATE_EVERY, tick: float = TICK,
+                 icons_dir: Path | None = None, fetcher=default_fetcher, icon_fetch: bool = True,
+                 icon_store=None, local=None):
+        self.svc = svc
+        self.static_dir = Path(static_dir) if static_dir else STATIC_DIR
+        self.clock = clock          # 시간 주입(테스트에서 keepalive 검증)
+        self.keepalive_s = keepalive_s
+        self.state_s = state_s
+        self.tick = tick
+        self.stopping = threading.Event()
+        self.icons_dir = Path(icons_dir) if icons_dir else None  # 없으면 캐시 없이 매번 받는다
+        self.fetcher = fetcher
+        self.icon_lock = threading.Lock()
+        self.icon_fetches = 0
+        # fileID 아이콘(?f=): iconstore 가 디스크 캐시와 wago 직렬 큐를 맡는다. icon_fetch=False 면 디스크 캐시만
+        if icon_store is None and self.icons_dir is not None:
+            import iconstore
+            icon_store = iconstore.IconStore(self.icons_dir, network=icon_fetch)
+        self.icon_store = icon_store
+        self.local = local  # ?i=/?s= 를 fileID 로 바꾸는 LocalDb. 없으면 svc.local
+        super().__init__(("127.0.0.1", port), Handler)  # 127.0.0.1 전용
+        self.port = self.server_address[1]
+        self.allowed_hosts = {f"127.0.0.1:{self.port}", f"localhost:{self.port}"}
+
+    def handle_error(self, request, client_address):
+        import sys
+        if isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
+            return  # 클라이언트가 끊은 연결은 조용히
+        super().handle_error(request, client_address)
+
+
+class Handler(BaseHTTPRequestHandler):
+    server: DashboardServer
+    protocol_version = "HTTP/1.1"
+    server_version = "WowfAsk"
+    sys_version = ""
+
+    def log_message(self, fmt, *args):  # 콘솔을 어지럽히지 않는다
+        pass
+
+    # ---------- 공통 ----------
+    def _sec_headers(self, api: bool):
+        self.send_header("Content-Security-Policy", CSP)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        if api:
+            self.send_header("Cache-Control", "no-store")
+
+    def _send(self, code: int, body: bytes, ctype: str, api: bool = True, extra: dict | None = None):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self._sec_headers(api)
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def _json(self, code: int, obj):
+        self._send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+
+    def _error(self, code: int, msg: str, extra: dict | None = None):
+        self._send(code, json.dumps({"error": msg}).encode(), "application/json; charset=utf-8", extra=extra)
+
+    def _host_ok(self) -> bool:
+        return (self.headers.get("Host") or "").strip().lower() in self.server.allowed_hosts
+
+    # ---------- 메서드 ----------
+    def _not_allowed(self):
+        if not self._host_ok():
+            return self._error(421, "misdirected request")
+        self._error(405, "method not allowed", {"Allow": "GET"})
+
+    do_POST = do_PUT = do_DELETE = do_PATCH = do_OPTIONS = do_HEAD = do_TRACE = do_CONNECT = _not_allowed
+
+    def do_GET(self):
+        if not self._host_ok():
+            return self._error(421, "misdirected request")
+        u = urlsplit(self.path)
+        path = u.path
+        try:
+            if path == "/":
+                return self._static("index.html")
+            if path.startswith("/static/"):
+                return self._static(unquote(path[len("/static/"):]))
+            if path == "/api/state":
+                return self._json(200, self.server.svc.state())
+            if path == "/api/queries":
+                try:
+                    limit = int((parse_qs(u.query).get("limit") or ["50"])[0])
+                except ValueError:
+                    limit = 50
+                return self._json(200, self.server.svc.list_queries(max(1, min(limit, 200))))
+            if path.startswith("/api/query/"):
+                d = self.server.svc.get_query(unquote(path[len("/api/query/"):]))
+                return self._json(200, d) if d else self._error(404, "not found")
+            if path == "/api/profiles":
+                fn = getattr(self.server.svc, "list_profiles", None)
+                return self._json(200, fn() if fn else [])
+            if path.startswith("/api/profile/"):  # 17.7: pid 는 8자리 16진만(아니면 400)
+                parts = path[len("/api/profile/"):].split("/")
+                if not _PID_RE.match(parts[0]) or len(parts) > 2:
+                    return self._error(400, "bad pid")
+                svc = self.server.svc
+                if len(parts) == 2:
+                    if not _CAT_RE.match(parts[1]):
+                        return self._error(404, "not found")
+                    try:
+                        limit = int((parse_qs(u.query).get("limit") or ["50"])[0])
+                    except ValueError:
+                        limit = 50
+                    fn = getattr(svc, "get_profile_cat", None)
+                    d = fn(parts[0], parts[1], max(1, min(limit, 200))) if fn else None
+                else:
+                    fn = getattr(svc, "get_profile", None)
+                    d = fn(parts[0]) if fn else None
+                return self._json(200, d) if d is not None else self._error(404, "not found")
+            if path == "/api/threads":   # 계약 26: 스레드 메모리(읽기 전용)
+                fn = getattr(self.server.svc, "list_threads", None)
+                return self._json(200, fn() if fn else [])
+            if path.startswith("/api/thread/"):
+                parts = path[len("/api/thread/"):].split("/")
+                if not _TID_RE.match(parts[0]) or len(parts) > 2 or (len(parts) == 2 and parts[1] != "prompt-preview"):
+                    return self._error(400 if not _TID_RE.match(parts[0]) else 404,
+                                       "bad tid" if not _TID_RE.match(parts[0]) else "not found")
+                svc = self.server.svc
+                fn = getattr(svc, "thread_preview" if len(parts) == 2 else "get_thread", None)
+                d = fn(parts[0]) if fn else None
+                return self._json(200, d) if d is not None else self._error(404, "not found")
+            if path == "/api/icon":
+                q = parse_qs(u.query, keep_blank_values=True)
+                keys = [k for k in _ICON_KEYS if k in q]
+                if len(keys) != 1 or len(q) != 1 or len(q[keys[0]]) != 1:
+                    return self._error(400, "bad icon query")  # p/f/i/s 중 정확히 하나, 값 하나
+                if keys[0] == "p":
+                    return self._icon(q["p"][0])
+                return self._icon_fid(keys[0], q[keys[0]][0])
+            if path == "/api/stream":
+                return self._stream()
+            return self._error(404, "not found")
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            return
+
+    # ---------- 정적 ----------
+    def _static(self, name: str):
+        # 이름 하나만 허용(하위 경로·역슬래시·..·드라이브 문자 금지), 해석 결과도 폴더 안이어야 한다
+        if not _STATIC_NAME.match(name) or ".." in name:
+            return self._error(404, "not found")
+        root = self.server.static_dir.resolve()
+        p = (root / name).resolve()
+        if p.parent != root or not p.is_file():
+            return self._error(404, "not found")
+        ctype = CTYPES.get(p.suffix.lower())
+        if not ctype:
+            return self._error(404, "not found")
+        self._send(200, p.read_bytes(), ctype, api=False, extra={"Cache-Control": "no-cache"})
+
+    # ---------- 아이콘 프록시 (계약 13.5) ----------
+    def _icon(self, p: str):
+        import claude_runner
+        srv = self.server
+        path = claude_runner.icon_path(p)
+        if not path:
+            return self._error(404, "not found")
+        name = path.rsplit("/", 1)[-1]  # 패턴상 `<숫자>-<hex>.webp`
+        cached = srv.icons_dir / name if srv.icons_dir else None
+        data = None
+        with srv.icon_lock:  # 같은 아이콘을 동시에 두 번 받지 않게
+            if cached and cached.is_file():
+                data = cached.read_bytes()  # 캐시가 있으면 네트워크 안 씀
+            else:
+                srv.icon_fetches += 1
+                data = srv.fetcher(ICON_HOST + path)
+                if not _is_webp(data) or len(data) > ICON_MAX_BYTES:
+                    data = None
+                elif cached:
+                    try:
+                        cached.parent.mkdir(parents=True, exist_ok=True)
+                        tmp = cached.with_name(cached.name + ".tmp")
+                        tmp.write_bytes(data)
+                        os.replace(tmp, cached)
+                    except OSError:
+                        pass
+        if not data:
+            return self._error(404, "not found")
+        self._send(200, data, "image/webp", api=False, extra={"Cache-Control": "private, max-age=86400"})
+
+    # ---------- 아이콘 fileID (?f=fileID, ?i=itemID, ?s=spellID → 로컬 DB 의 아이콘 fileID) ----------
+    def _icon_fid(self, key: str, raw: str):
+        import iconstore
+        srv = self.server
+        n = iconstore.parse_fid(raw)
+        if n is None:
+            return self._error(400, "bad id")
+        fid = n
+        if key in ("i", "s"):
+            local = srv.local if srv.local is not None else getattr(srv.svc, "local", None)
+            fid = None
+            if local is not None:
+                try:
+                    e = local.entity(key, n)
+                except Exception:
+                    e = None
+                fid = iconstore.parse_fid((e or {}).get("ic"))
+        store = srv.icon_store
+        res = store.get_icon(fid, timeout=ICON_F_WAIT) if (fid is not None and store is not None) else None
+        if not res:
+            return self._error(404, "not found")  # no-store: 화면은 자리표시 아이콘을 쓰고, 나중에 다시 요청할 수 있다
+        data, ctype = res
+        self._send(200, data, ctype, api=False, extra={"Cache-Control": ICON_F_CACHE})
+
+    # ---------- SSE ----------
+    def _event(self, event: str, data) -> bytes:
+        return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n".encode("utf-8")
+
+    def _stream(self):
+        srv = self.server
+        bus = srv.svc.bus
+        sub = bus.subscribe()  # 스냅샷 전에 구독해 사이 이벤트를 놓치지 않는다
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Connection", "close")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Security-Policy", CSP)
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.end_headers()
+            self.close_connection = True
+            snap = srv.svc.list_queries(SSE_SNAPSHOT)
+            out = b"retry: 3000\n\n" + b"".join(self._event("query", q) for q in reversed(snap))
+            out += self._event("state", srv.svc.state())
+            self.wfile.write(out)
+            self.wfile.flush()
+            now = srv.clock()
+            last_state = last_ka = now
+            while not srv.stopping.is_set():
+                items = sub.get_all(srv.tick)
+                buf = b"".join(self._event(ev, data) for ev, data in items)
+                now = srv.clock()
+                if now - last_state >= srv.state_s:
+                    buf += self._event("state", srv.svc.state())
+                    last_state = now
+                if now - last_ka >= srv.keepalive_s:
+                    buf += b": keepalive\n\n"
+                    last_ka = now
+                if buf:
+                    self.wfile.write(buf)
+                    self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+            pass  # 연결 끊김은 조용히 정리
+        finally:
+            bus.unsubscribe(sub)
+
+
+def start(svc, port: int = 8765, **kw) -> DashboardServer:
+    srv = DashboardServer(svc, port, **kw)
+    threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.2}, name="wowf-ask-dashboard",
+                     daemon=True).start()
+    return srv
+
+
+def stop(srv: DashboardServer):
+    srv.stopping.set()
+    srv.shutdown()
+    srv.server_close()
