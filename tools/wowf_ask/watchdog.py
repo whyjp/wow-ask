@@ -54,7 +54,8 @@ def merge_limits(overrides: dict | None) -> dict:
 
 
 class Watchdog:
-    def __init__(self, limits: dict | None = None, hard_cap: float | None = HARD_CAP_S, clock=time.monotonic):
+    def __init__(self, limits: dict | None = None, hard_cap: float | None = HARD_CAP_S, clock=time.monotonic,
+                 trace: bool = False):
         self.limits = merge_limits(limits)
         self.hard_cap = float(hard_cap) if hard_cap else None
         self.clock = clock
@@ -64,6 +65,9 @@ class Watchdog:
         self.done_ms: dict = {}       # tool_use_id → ms (끝난 도구)
         self.batches: dict = {}       # batch → (start, [도구 이름]) 한 assistant 메시지에서 함께 시작한 도구들
         self._nb = 0
+        self._mid_batch: dict = {}    # message.id → batch (같은 메시지의 블록이 이벤트 여러 개로 쪼개져 와도 한 묶음)
+        self.trace_on = bool(trace)
+        self.trace: list = []         # 진단(기본 꺼짐): [(t초, 이벤트 종류, message.id)] 만. 답 원문·도구 입력은 담지 않는다
 
     def limit_for(self, name: str) -> float:
         for pre, v in self.limits.items():
@@ -77,17 +81,24 @@ class Watchdog:
         if not isinstance(ev, dict):
             return
         msg = ev.get("message") or {}
+        mid = msg.get("id") if isinstance(msg.get("id"), str) else None
+        if self.trace_on:
+            kinds = [str(c.get("type")) for c in (msg.get("content") if isinstance(msg.get("content"), list) else [])
+                     if isinstance(c, dict)]
+            self.trace.append({"t": round(now - self.t0, 2), "type": str(ev.get("type")), "blocks": kinds, "message_id": mid})
         content = msg.get("content") if isinstance(msg.get("content"), list) else []
         if ev.get("type") == "assistant":
-            # 같은 메시지의 도구들은 한 묶음: CLI 가 묶음 안 도구를 차례로 실행할 수 있어(실측: 40초 wowdb 뒤의 로컬 조회가
+            # 같은 메시지(message.id)의 도구들은 한 묶음(id 가 없으면 이벤트 하나가 한 메시지): CLI 가 묶음 안 도구를 차례로 실행할 수 있어(실측: 40초 wowdb 뒤의 로컬 조회가
             # 8초 한도에 걸림) 묶음 시계 하나로, 묶음 안 가장 큰 한도로 판정한다.
-            batch = None
+            batch = self._mid_batch.get(mid) if mid else None
             for c in content:
                 if isinstance(c, dict) and c.get("type") == "tool_use" and c.get("id") and c.get("name") != "StructuredOutput":
                     if batch is None:
                         self._nb += 1
                         batch = self._nb
                         self.batches[batch] = (now, [])
+                        if mid:
+                            self._mid_batch[mid] = batch
                     self.batches[batch][1].append(str(c.get("name") or ""))
                     self.inflight.setdefault(str(c["id"]), (str(c.get("name") or ""), now, batch))
         elif ev.get("type") == "user":
@@ -103,11 +114,14 @@ class Watchdog:
         원인 후보는 아직 끝나지 않은 도구 중 한도가 가장 큰 것(가장 느린 소스)."""
         out = {}
         for tid, (name, start, b) in self.inflight.items():
-            bstart, names = self.batches.get(b, (start, [name]))
+            _, names = self.batches.get(b, (start, [name]))
             lim = max(self.limit_for(n) for n in names)
             cur = out.get(b)
-            if cur is None or self.limit_for(name) > self.limit_for(cur[3][0]):
-                out[b] = (bstart, names, lim, (name, tid))
+            # 시계는 묶음 첫 도구가 아니라 아직 진행 중인 도구 중 가장 먼저 시작한 것의 시작 시각부터
+            # (같은 message.id 의 늦은 분할 이벤트의 도구를 첫 이벤트 시각부터 세어 시작 직후 멈춤으로 보지 않는다)
+            bstart = start if cur is None else min(cur[0], start)
+            culprit = (name, tid) if cur is None or self.limit_for(name) > self.limit_for(cur[3][0]) else cur[3]
+            out[b] = (bstart, names, lim, culprit)
         return out
 
     def check(self, now: float | None = None) -> dict | None:

@@ -452,6 +452,20 @@ NOT_FOUND_NEXT: dict = {
 }
 
 
+_GEAR_SRC_KO = {"drop": "몹 드롭", "object": "채집·상자", "container": "아이템 안", "vendor": "상인 판매", "quest": "퀘스트 보상"}
+
+
+def _gear_source_line(srcs: list, drop_from, n_drops: int = 0) -> str:
+    """local_list(gear) 행의 획득처 한 줄. 예: '몹 드롭(해골 병사, 늑대 외) / 상인 판매'. local_item 을 부르지 않고도 쓸 수 있게."""
+    parts = []
+    for n in srcs:
+        label = _GEAR_SRC_KO.get(n, n)
+        if n == "drop" and drop_from:
+            label += "(" + ", ".join(str(x.get("name_ko") or x.get("name_en")) for x in drop_from) + (" 등)" if n_drops > len(drop_from) else ")")
+        parts.append(label)
+    return " / ".join(parts)
+
+
 def _alias(kind: str, q: str) -> str:
     return NAME_ALIASES.get(kind, {}).get(q.strip(), q)
 
@@ -3338,7 +3352,8 @@ class LocalServer:
                 d["faction"] = r["faction"]
             out.append({k: v for k, v in d.items() if v is not None})
         return {"level_window": [lo, hi], "count": len(out), "dungeons": out[:lim], **({"truncated": True} if len(out) > lim else {}),
-                "status": OM_STATUS, "note": "레벨 범위가 level_window 와 겹치는 던전·레이드. 레벨 범위는 OpenMap(커뮤니티), "
+                "status": OM_STATUS, "status_note": OM_NOTE,     # local_dungeon 과 같은 문구: 포에버 클라이언트 확인 전
+                "note": "레벨 범위가 level_window 와 겹치는 던전·레이드. 레벨 범위는 OpenMap(커뮤니티), "
                                              "entry_level 은 클라이언트 입장 최소 레벨. 자세한 입구·보스는 local_dungeon."}
 
     def _list_gear(self, lv: dict, args: dict, lim: int) -> dict:
@@ -3416,9 +3431,11 @@ class LocalServer:
                  "slot_ko": INVTYPE_KO.get(r["inventory_type"]),
                  "armor_ko": ARMOR_KO.get(r["subclass_id"]) if r["class_id"] == 4 else None,
                  "stats": stats or None, "weapon_dps": r["weapon_dps"], "sources": srcs}
-            drops = [i for i in (json.loads(r["npc_drops"]) if r["npc_drops"] else []) if isinstance(i, int)][:2]
+            drops = [i for i in (json.loads(r["npc_drops"]) if r["npc_drops"] else []) if isinstance(i, int)]
+            n_drops, drops = len(drops), drops[:2]
             if drops:
                 d["drop_from"] = [{k: v for k, v in self._ref("npc", i).items() if k in ("id", "name_ko", "name_en")} for i in drops]
+            d["source_line"] = _gear_source_line(srcs, d.get("drop_from"), n_drops)
             d["_key"] = (stats.get(skey, 0) if skey else (r["weapon_dps"] or 0) if by_dps else 0, r["item_level"] or 0,
                          r["quality"] or 0)
             out.append(d)

@@ -176,6 +176,24 @@ class ListTool(Base):
         err, msg = self.call("local_list", {"kind": "dungeon", "level_min": 50, "level_max": 40})
         self.assertTrue(err)
 
+    def test_dungeon_list_carries_same_status_text_as_local_dungeon(self):
+        """077·024 출처 표기 체크: local_list 도 local_dungeon 처럼 포에버 확인 전이라는 문구를 응답에 싣는다."""
+        err, d = self.call("local_list", {"kind": "dungeon", "level_min": 44, "level_max": 58}, faction="Alliance")
+        self.assertEqual((d["status"], d["status_note"]), (LM.OM_STATUS, LM.OM_NOTE))
+        self.assertIn("포에버 클라이언트 확인 전", d["status_note"])
+
+    def test_gear_rows_have_one_line_source_summary(self):
+        err, d = self.call("local_list", {"kind": "gear", "slot": "손목", "armor": "plate", "level_min": 55, "level_max": 60},
+                           klass="WARRIOR")
+        lines = {x["id"]: x["source_line"] for x in d["items"]}
+        self.assertTrue(all(lines.values()))
+        self.assertIn("몹 드롭", lines[100])
+        self.assertTrue(all(x["source_line"].count(" / ") + 1 == len(x["sources"]) for x in d["items"]))
+        import local_mcp as M
+        self.assertEqual(M._gear_source_line(["drop"], [{"name_ko": "늑대"}], 1), "몹 드롭(늑대)")           # 한 마리면 '등' 없음
+        self.assertEqual(M._gear_source_line(["drop"], [{"name_ko": "늑대"}, {"name_ko": "곰"}], 3), "몹 드롭(늑대, 곰 등)")
+        self.assertEqual(M._gear_source_line(["drop"], [{"name_ko": "늑대"}, {"name_ko": "곰"}], 2), "몹 드롭(늑대, 곰)")   # 획득처 종류마다 한 항목
+
     def test_gear_filters_and_sources(self):
         err, d = self.call("local_list", {"kind": "gear", "slot": "손목", "armor": "plate", "level_min": 55, "level_max": 60},
                            klass="WARRIOR")
