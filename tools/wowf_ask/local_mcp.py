@@ -400,6 +400,24 @@ def _like(s: str) -> str:
     return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
+# 속칭·약칭 → 표준 이름. 질문 전체가 키와 정확히 같을 때만 바꾼다(정확 일치 우선 규칙은 그대로, 부분 일치 순위만 우회).
+NAME_ALIASES: dict[str, dict[str, str]] = {
+    "factions": {"하이잘": "하이잘의 수호자", "하이잘 수호자": "하이잘의 수호자"},
+    "profession": {"기공": "기계공학", "마부": "마법부여", "공학": "기계공학"},
+    "ability": {"승마": "초급 타기", "탈것 타기": "초급 타기"},
+}
+
+
+def _alias(kind: str, q: str) -> str:
+    return NAME_ALIASES.get(kind, {}).get(q.strip(), q)
+
+
+def _token_like(q: str) -> str | None:
+    """공백으로 나뉜 낱말 사이에 조사가 빠진 이름('마술사 허리띠' → '마술사의 허리띠')을 잡는 LIKE 패턴. 낱말이 둘 이상일 때만."""
+    toks = [t for t in q.split() if t]
+    return "%" + "%".join(_like(t) for t in toks) + "%" if len(toks) >= 2 else None
+
+
 def _longest_list(obj, path=()):
     best = (0, None)
     if isinstance(obj, dict):
@@ -661,10 +679,17 @@ class LocalServer:
             args.append(kind)
         sql += " ORDER BY rk, in_data DESC, length(coalesce(name_ko, name_en)), id LIMIT ?"
         args.append(limit)
+        rows = self.db.q(sql, args)
+        tl = _token_like(query)
+        if not rows and tl:          # 정확·접두·부분이 모두 0건일 때만 낱말 사이 조사 허용 매칭(순위는 항상 마지막)
+            rows = [dict(r, rk=3) for r in self.db.q(
+                "SELECT kind, id, name_ko, name_en, in_data FROM names_ko WHERE (name_ko LIKE ? ESCAPE '\\' OR name_en LIKE ? ESCAPE '\\')"
+                + (" AND kind = ?" if kind else "") + " ORDER BY in_data DESC, length(coalesce(name_ko, name_en)), id LIMIT ?",
+                [tl, tl] + ([kind] if kind else []) + [limit])]
         out = []
-        for r in self.db.q(sql, args):
+        for r in rows:
             d = {"kind": r["kind"], "id": r["id"], "name_ko": r["name_ko"], "name_en": r["name_en"],
-                 "match": ("exact", "prefix", "contains")[r["rk"]]}
+                 "match": ("exact", "prefix", "contains", "token")[r["rk"]]}
             if not r["in_data"]:
                 d["in_data"] = False     # 한국어 표에만 있고 엔티티 데이터에는 없는 ID
             else:
@@ -891,7 +916,7 @@ class LocalServer:
             return r, []
         if not isinstance(name, str) or not name.strip() or len(name) > MAX_QUERY:
             raise ToolError(f"id 또는 name(1~{MAX_QUERY}자)을 주세요.")
-        q = name.strip()
+        q = _alias(table, name.strip())
         pat, pre = "%" + _like(q) + "%", _like(q) + "%"
         sql = (f"SELECT *, CASE WHEN {ko} = ? OR {en} = ? COLLATE NOCASE THEN 0 WHEN {ko} LIKE ? ESCAPE '\\' "
                f"OR {en} LIKE ? ESCAPE '\\' THEN 1 ELSE 2 END AS _rk FROM {table} "
@@ -900,6 +925,13 @@ class LocalServer:
         rows = [_row(r) for r in self.db.q(sql, (q, q, pre, pre, pat, pat))]
         if keep:
             rows = [r for r in rows if keep(r)]
+        tl = _token_like(q)
+        if not rows and tl:          # 낱말 사이 조사가 빠진 이름: 아무것도 못 찾았을 때만
+            rows = [_row(r) for r in self.db.q(
+                f"SELECT *, 3 AS _rk FROM {table} WHERE ({ko} LIKE ? ESCAPE '\\' OR {en} LIKE ? ESCAPE '\\') {where} "
+                f"ORDER BY {(order + ',') if order else ''} {key} LIMIT 300", (tl, tl))]
+            if keep:
+                rows = [r for r in rows if keep(r)]
         if not rows:
             raise ToolError(f"로컬 DB({table})에 그 이름이 없거나 필터로 모두 빠졌습니다(진영 제외 {self._filtered}). "
                             "0건은 정상 결과입니다. 표기를 바꿔 local_search 로 한 번 더 찾으세요(전문기술·레시피는 local_recipe, 그 책은 taught_by_items → local_item vendors).")
@@ -1168,6 +1200,7 @@ class LocalServer:
             q = name.strip()
             if len(q) > MAX_QUERY:
                 raise ToolError(f"name 은 {MAX_QUERY}자 이하입니다.")
+            q = _alias("ability", q)
             rows = [_row(x) for x in self.db.q(
                 "SELECT * FROM abilities WHERE name_ko = ? OR name_en = ? COLLATE NOCASE ORDER BY learn_level, spell_id",
                 (q, q))]
@@ -1526,7 +1559,7 @@ class LocalServer:
         self._need("recipes")
         prof = args.get("profession")
         if isinstance(prof, str) and prof.strip() and not args.get("name"):
-            p = "%" + _like(prof.strip()[:MAX_QUERY]) + "%"
+            p = "%" + _like(_alias("profession", prof.strip()[:MAX_QUERY])) + "%"
             rows = self.db.q("SELECT spell_id, name_ko, trivial_low, trivial_high, product_item_id, learn_skill_rank "
                              "FROM recipes WHERE (profession_ko LIKE ? ESCAPE '\\' OR profession_en LIKE ? ESCAPE '\\') "
                              "AND (product_item_id IS NOT NULL OR reagents != '[]') "
