@@ -400,9 +400,11 @@ def score_row(item: dict, row: dict, *, judge_fn, model: str, cache: JudgeCache 
     fr = format_rules(row, (row.get("state") or {}).get("zone"))
     f_rate = sum(1 for r in fr if r["pass"]) / len(fr)
     lat = band(row.get("ms"), LATENCY_BANDS)
-    cost = band(row.get("cost_usd"), COST_BANDS) if row.get("cost_usd") is not None else 0.0
-    num = W_CHECKS * c_rate + W_FORMAT * f_rate + W_LAT * lat * c_rate + W_COST * cost * c_rate
-    den = 100 - (W_GROUND if g is None else 0)
+    # 비용을 모르는 실행(거부된 시도로 확정해 result 이벤트가 없고 가격표에도 없는 모델)은 비용 항목을 0점이 아니라 빼고 채점한다
+    cost_unknown = bool(row.get("cost_unknown")) and row.get("cost_usd") is None
+    cost = band(row.get("cost_usd"), COST_BANDS) if row.get("cost_usd") is not None else (None if cost_unknown else 0.0)
+    num = W_CHECKS * c_rate + W_FORMAT * f_rate + W_LAT * lat * c_rate + W_COST * (cost or 0.0) * c_rate
+    den = 100 - (W_GROUND if g is None else 0) - (W_COST if cost is None else 0)
     if g is not None:
         num += W_GROUND * g
     out.update(total=round(100 * num / den, 2), parts={"C": round(c_rate, 3), "G": g, "F": round(f_rate, 3),

@@ -974,24 +974,44 @@ def flat_text(v) -> str:
     return ""
 
 
-def clamp_lines(lines: list) -> list[str]:
-    out, total = [], 0
-    for raw in _as_list(lines)[:MAX_LINES]:
+def _cut_safe(s: str, cut: str) -> str:
+    """s 를 잘라 cut 이 됐을 때 닫히지 않은 참조 토큰('… {q:1')이 끝에 남으면 그 '{' 앞에서 자른다."""
+    if len(cut) >= len(s):
+        return s
+    i = cut.rfind("{")
+    if i >= 0 and "}" not in cut[i:]:
+        cut = cut[:i]
+    return cut.rstrip()
+
+
+def clamp_lines_n(lines: list) -> tuple[list[str], int]:
+    """clamp_lines 와 같고, 잘린 줄 수(길이·바이트로 잘린 줄 + 16줄·바이트 한도로 버린 줄)를 함께 돌려준다."""
+    src = _as_list(lines)
+    out, total, cut_n = [], 0, max(0, len(src) - MAX_LINES)
+    for k, raw in enumerate(src[:MAX_LINES]):
         if not isinstance(raw, str):
             raw = flat_text(raw)
-        s = dedupe_refs(sanitize(str(raw)))[:MAX_LINE_CHARS]     # 같은 참조 토큰 반복 정리(lines_clean.py)
+        full = dedupe_refs(sanitize(str(raw)))     # 같은 참조 토큰 반복 정리(lines_clean.py)
+        s = _cut_safe(full, full[:MAX_LINE_CHARS])
+        was_cut = s != full
+        cut_n += was_cut
         if not s:
             continue
         b = s.encode("utf-8")
         if total + len(b) > MAX_BYTES:
             room = MAX_BYTES - total
-            s = b[:max(room, 0)].decode("utf-8", "ignore").rstrip()
+            s = _cut_safe(s, b[:max(room, 0)].decode("utf-8", "ignore"))
             if s:
                 out.append(s)
+            cut_n += (not was_cut) + (min(len(src), MAX_LINES) - k - 1)
             break
         out.append(s)
         total += len(b)
-    return out
+    return out, cut_n
+
+
+def clamp_lines(lines: list) -> list[str]:
+    return clamp_lines_n(lines)[0]
 
 
 def clean_report(rep) -> dict:
@@ -1083,15 +1103,19 @@ def parse_output(stdout: str, tier: str = "deep") -> dict:
             data = {"lines": [str(result or "")], "conf": "low"}
     if not isinstance(data, dict):
         return {"ok": False, "error": "unexpected output", "meta": meta}
-    lines = clamp_lines([strip_en_gloss(x) if isinstance(x, str) else x for x in _as_list(data.get("lines"))])
-    if tier == "fast":
+    lines, cut_n = clamp_lines_n([strip_en_gloss(x) if isinstance(x, str) else x for x in _as_list(data.get("lines"))])
+    if tier == "fast" and len(lines) > FAST_MAX_LINES:
+        cut_n += len(lines) - FAST_MAX_LINES
         lines = lines[:FAST_MAX_LINES]
     if not lines:
         return {"ok": False, "error": "empty answer", "meta": meta}
     conf = data.get("conf") if data.get("conf") in ("high", "mid", "low") else "low"
     rq = sanitize(clean_text(data.get("rq") or "", 120)) if isinstance(data.get("rq"), str) else ""
-    return {"ok": True, "lines": lines, "src": sanitize(flat_text(data.get("src")))[:60], "conf": conf, "rq": rq,
-            "report": clean_report(data.get("report")), "sources": clean_sources(data.get("sources")), "meta": meta}
+    out = {"ok": True, "lines": lines, "src": sanitize(flat_text(data.get("src")))[:60], "conf": conf, "rq": rq,
+           "report": clean_report(data.get("report")), "sources": clean_sources(data.get("sources")), "meta": meta}
+    if cut_n:
+        out["lines_truncated"] = cut_n   # ask_stream 이 timing 으로 옮긴다
+    return out
 
 
 TOKEN_RE = re.compile(r"\{([siqgm]):([^{}|\n]{1,60})\}")  # m = 지도 지점 {m:이름@x,y} (서비스 autolink 가 refs 생성)
@@ -1475,6 +1499,7 @@ def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = 
     so_inputs: dict = {}      # StructuredOutput tool_use id → 모델이 쓴 입력 전체(거부된 시도 확정용)
     schema_errs: list = []    # 구조화 출력 거부마다 오류 종류(reject_kind, 내용 없음)
     accepted: list = []       # 거부된 시도로 결과를 확정했으면 그 tool_use id
+    usage = UsageTally()      # result 이벤트 없이 끝낼 때 턴 수와 비용 추정
     try:
         proc = popen(cmd, cwd=str(sandbox_dir()), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                      text=True, encoding="utf-8", env=claude_env())
@@ -1553,6 +1578,7 @@ def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = 
                 wdog.on_raw({})
                 continue
             wdog.on_raw(ev)
+            usage.feed(ev)
             if ev.get("type") == "stream_event":   # 부분 메시지(--include-partial-messages 일 때만 온다)
                 _se = ev.get("event") or {}
                 _cb = _se.get("content_block") or {}
@@ -1675,6 +1701,11 @@ def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = 
                 "timing": {"done_ms": int((now - t_run0) * 1000), **sch}}
     if isinstance(res.get("meta"), dict):
         res["meta"]["schema_rejects"] = len(schema_errs)
+        if accepted:   # result 이벤트 전에 끝냈다: 경과 시간, 턴 수, 사용량 기반 추정 비용으로 채운다
+            est = usage.cost()
+            res["meta"].update(total_cost_usd=est, duration_ms=int((now - t_run0) * 1000), num_turns=len(usage.msgs),
+                               usage=usage.totals())
+            res["meta"]["cost_estimated" if est is not None else "cost_unknown"] = True
     res["key"] = key
     res["entities"] = entities
     res["tier"] = tier
@@ -1683,7 +1714,8 @@ def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = 
     res["prefetch"] = pf.summary() if pf else None
     res["local_only"] = local_only            # 로컬 우선 모드로 웹과 wowdb 없이 답했는지(대시보드 표시용)
     res["plan"] = categories.plan_for(q.get("text", ""), q.get("intent")).summary()   # 질문 범주와 답하는 방식(대시보드 표시용)
-    res["timing"] = {"lines_ms": lines_fired[0] if lines_fired else None, "done_ms": int((clock() - t_run0) * 1000), **sch}
+    res["timing"] = {"lines_ms": lines_fired[0] if lines_fired else None, "done_ms": int((clock() - t_run0) * 1000), **sch,
+                     "lines_truncated": int(res.pop("lines_truncated", 0) or 0)}
     res["tool_events"] = tool_events
     if tier == "salvage":   # 계약 25.2: conf 최대 mid, 표시
         if res.get("conf") == "high":
@@ -1694,6 +1726,48 @@ def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = 
 
 
 ACCEPT_REJECTED = True   # 거부된 StructuredOutput 시도라도 lines/conf 가 온전하면 그것으로 확정하고 CLI 재시도를 끊는다
+
+# result 이벤트 전에 끝낸 실행의 비용 추정용 USD/백만 토큰(입력, 출력). 캐시 쓰기는 입력의 1.25배, 캐시 읽기는 0.1배.
+# 출처: Anthropic 1차 API 가격(2026-11 기준, claude-api 스킬 캐시). 모르는 모델이면 추정하지 않는다(cost_unknown).
+PRICE_PER_MTOK = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-5": (2.00, 10.00), "claude-opus-5-5": (4.00, 20.00),
+                  "claude-haiku-4-5": (1.00, 5.00), "claude-sonnet-4-6": (3.00, 15.00)}
+
+
+class UsageTally:
+    """stream-json 의 message_start/message_delta usage 를 메시지별로 모아 턴 수와 추정 비용을 낸다."""
+
+    KEYS = ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+
+    def __init__(self):
+        self.msgs: list = []
+        self.model = ""
+
+    def feed(self, ev: dict) -> None:
+        if ev.get("type") == "system" and ev.get("subtype") == "init" and ev.get("model"):
+            self.model = str(ev["model"])
+        if ev.get("type") != "stream_event":
+            return
+        se = ev.get("event") or {}
+        if se.get("type") == "message_start":
+            msg = se.get("message") or {}
+            self.model = str(msg.get("model") or self.model)
+            self.msgs.append({k: int((msg.get("usage") or {}).get(k) or 0) for k in self.KEYS})
+        elif se.get("type") == "message_delta" and self.msgs:
+            for k, v in (se.get("usage") or {}).items():   # 누적값이 온다(같은 메시지 안에서 덮어쓴다)
+                if k in self.KEYS and isinstance(v, int):
+                    self.msgs[-1][k] = v
+
+    def totals(self) -> dict:
+        return {k: sum(m[k] for m in self.msgs) for k in self.KEYS}
+
+    def cost(self) -> float | None:
+        price = next((p for name, p in PRICE_PER_MTOK.items() if self.model.startswith(name)), None)
+        if price is None or not self.msgs:
+            return None
+        t, (pin, pout) = self.totals(), price
+        usd = (t["input_tokens"] * pin + t["cache_creation_input_tokens"] * pin * 1.25
+               + t["cache_read_input_tokens"] * pin * 0.1 + t["output_tokens"] * pout) / 1e6
+        return round(usd, 6)
 
 
 def accept_rejected(inp, partial) -> dict | None:

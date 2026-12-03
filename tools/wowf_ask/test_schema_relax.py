@@ -152,13 +152,19 @@ class SchemaRelax(unittest.TestCase):
         self.assertEqual(k(None), "other")
 
 
-def so_stream(attempts, result_after=True):
-    """StructuredOutput 시도들을 stream-json 줄로. attempts = [(id, raw_json_text, input_obj, rejected_error)]"""
-    out = [{"type": "system", "subtype": "init", "model": "m", "tools": []},
+USAGE = {"input_tokens": 1000, "cache_read_input_tokens": 2000, "cache_creation_input_tokens": 400, "output_tokens": 1}
+
+
+def so_stream(attempts, result_after=True, model="claude-haiku-5-5"):
+    """StructuredOutput 시도들을 stream-json 줄로. attempts = [(id, raw_json_text, input_obj, rejected_error)].
+    시도마다 message_start(usage) 와 message_delta(output_tokens 300)를 넣는다."""
+    out = [{"type": "system", "subtype": "init", "model": model, "tools": []},
            {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "w1", "name": "WebSearch", "input": {}}]}},
            {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "w1", "content": "결과"}]}}]
     last = None
     for sid, raw, inp, err in attempts:
+        out.append({"type": "stream_event", "event": {"type": "message_start", "message": {"model": model, "usage": USAGE}}})
+        out.append({"type": "stream_event", "event": {"type": "message_delta", "usage": {"output_tokens": 300}}})
         out.append({"type": "stream_event", "event": {"type": "content_block_start", "index": 1,
                                                        "content_block": {"type": "tool_use", "name": "StructuredOutput"}}})
         half = len(raw) // 2
@@ -297,6 +303,157 @@ class AcceptRejected(unittest.TestCase):
         r, proc, _, _ = self.run_stream(lines)
         self.assertFalse(r["ok"])
         self.assertEqual(r["timing"]["schema_rejects"], 1)
+
+
+    def test_accepted_run_records_estimated_cost_turns_duration(self):
+        first = dict(BAD_SHAPES)
+        lines = so_stream([("so1", json.dumps(first, ensure_ascii=False), first, REJECT_MAX),
+                           ("so2", json.dumps(RETRY, ensure_ascii=False), RETRY, None)])
+        r, _, _, _ = self.run_stream(lines)
+        m = r["meta"]
+        # haiku 5.5: 입력 1000×0.1 + 캐시 쓰기 400×0.125 + 캐시 읽기 2000×0.01 + 출력 300×0.5 = 320 / 1e6
+        self.assertAlmostEqual(m["total_cost_usd"], 0.00032, places=8)
+        self.assertTrue(m["cost_estimated"])
+        self.assertNotIn("cost_unknown", m)
+        self.assertEqual(m["num_turns"], 1)                 # 재시도 메시지는 읽기 전에 끝냈다
+        self.assertIsInstance(m["duration_ms"], int)
+        self.assertEqual(m["usage"]["output_tokens"], 300)
+        # 가격표에 없는 모델: 0 이 아니라 None 과 cost_unknown
+        lines = so_stream([("so1", json.dumps(first, ensure_ascii=False), first, REJECT_MAX)], model="claude-unknown-9")
+        r, _, _, _ = self.run_stream(lines)
+        self.assertIsNone(r["meta"]["total_cost_usd"])
+        self.assertTrue(r["meta"]["cost_unknown"])
+        # 정상 실행은 CLI 가 준 비용 그대로이고 표시가 없다
+        r, _, _, _ = self.run_stream(so_stream([("so1", json.dumps(RETRY, ensure_ascii=False), RETRY, None)]))
+        self.assertEqual(r["meta"]["total_cost_usd"], 0.03)
+        self.assertFalse({"cost_estimated", "cost_unknown"} & set(r["meta"]))
+
+    def test_fast_tier_accepts_rejected_attempt(self):
+        first = dict(BAD_SHAPES)
+        lines = so_stream([("so1", json.dumps(first, ensure_ascii=False), first, REJECT_MAX),
+                           ("so2", json.dumps(RETRY, ensure_ascii=False), RETRY, None)])
+        r, proc, fired, _ = self.run_stream(lines, tier="fast")
+        self.assertTrue(r["ok"])
+        self.assertTrue(proc.killed)
+        self.assertEqual(len(r["lines"]), cr.FAST_MAX_LINES)
+        self.assertEqual(r["lines"], fired[0][0])
+        self.assertEqual(r["tier"], "fast")
+        self.assertEqual(r["timing"]["lines_truncated"], 17 - cr.FAST_MAX_LINES)
+
+    def test_stalled_and_accept_overlap_prefers_accept(self):
+        """워치독이 멈춤으로 kill 한 직후 거부 이벤트가 들어와 확정되면 stalled 대신 확정 결과를 낸다."""
+        import threading
+        import time as _t
+        first = dict(BAD_SHAPES)
+        lines = so_stream([("so1", json.dumps(first, ensure_ascii=False), first, REJECT_MAX)], result_after=False)
+        cut = next(i for i, x in enumerate(lines) if '"is_error": true' in x)
+        killed = threading.Event()
+
+        class P:
+            returncode = 0
+
+            def __init__(self, *a, **k):
+                self.stderr = io.StringIO("")
+                self.stdout = self.gen()
+
+            def gen(self):
+                yield from (x + "\n" for x in lines[:cut])
+                killed.wait(3)                 # 워치독이 하드 상한으로 kill 할 때까지 거부 이벤트를 늦춘다
+                yield from (x + "\n" for x in lines[cut:])
+
+            def wait(self):
+                return 0
+
+            def kill(self):
+                killed.set()
+        t0 = _t.monotonic()
+        r = cr.ask_stream(cr.validate_query(GOOD), lambda e: None, popen=P, timeout=0.05, watch_poll=0.01)
+        self.assertTrue(killed.is_set())
+        self.assertLess(_t.monotonic() - t0, 3)
+        self.assertTrue(r["ok"])
+        self.assertNotIn("stalled", r)
+        self.assertTrue(r["timing"]["schema_accepted"])
+
+    def test_truncation_never_leaves_open_token(self):
+        line = "가" * (cr.MAX_LINE_CHARS - 4) + " {q:12345} 끝"
+        out, n = cr.clamp_lines_n([line])
+        self.assertEqual(n, 1)
+        self.assertFalse(out[0].endswith("{q:1"))
+        self.assertNotIn("{", out[0])
+        out, n = cr.clamp_lines_n(["{q:1} 처음", "가" * 10])        # 닫힌 토큰은 그대로, 자르지 않으면 0
+        self.assertEqual((out, n), (["{q:1} 처음", "가" * 10], 0))
+        big = ["{q:7} " + "나" * 600] * 16                          # 바이트 한도(8000)로 뒤쪽 줄이 잘린다
+        out, n = cr.clamp_lines_n(big)
+        self.assertGreater(n, 0)
+        self.assertEqual(len(out) + n - (1 if len(out[-1]) < len(big[0]) else 0), 16)
+        self.assertTrue(all(x.count("{") == x.count("}") for x in out))
+        r = cr.parse_output(json.dumps({"structured_output": {"lines": [line] + LINES17, "conf": "low"}}))
+        self.assertEqual(r["lines_truncated"], 1 + 2)                # 잘린 1줄 + 16줄을 넘긴 2줄
+        self.assertNotIn("lines_truncated", cr.parse_output(json.dumps({"structured_output": {"lines": ["a"], "conf": "low"}})))
+        self.assertTrue(all(x.count("{") == x.count("}") for x in r["lines"]))
+
+
+class ServiceIntegration(unittest.TestCase):
+    """서비스 동시 실행 경로: 거부된 시도로 확정한 자세한 답의 tier_runs 와 비용 행."""
+
+    def test_tier_runs_and_cost_rows(self):
+        import service as sv
+        from test_multi import ASK, wait
+        from test_service import SID, Env
+        base = sv.make_fake_ask(delay=0.3, fast_delay=0.05, cost=0.02)
+
+        def ask_fn(query, on_event=None, tier="deep", proc_holder=None, timeout=None, **kw):
+            r = base(query, on_event=on_event, tier=tier, proc_holder=proc_holder, timeout=timeout, **kw)
+            if tier == "deep" and r.get("ok"):
+                r["meta"] = {"total_cost_usd": None, "cost_unknown": True, "subtype": "accepted_rejected"}
+                r["timing"] = {"schema_rejects": 1, "schema_errors": ["parse"], "schema_accepted": True}
+            elif r.get("ok"):
+                r["timing"] = {"schema_rejects": 0, "schema_errors": [], "schema_accepted": False}
+            return r
+        e = Env()
+        self.addCleanup(e.close)
+        e.svc.ask_fn, e.svc._pass_events, e.svc.fast_enabled = ask_fn, True, True
+        e.svc.fast_timeout, e.svc.deep_timeout = 2.0, 3.0
+        e.frame("Q", **ASK, text="질문", qid=f"{SID}-1", slot="1")
+        e.svc.poll_once()
+        e.svc.jobs.join()
+        d = wait(lambda: (lambda q: q if q and q.get("status") == "done" else None)(e.svc.get_query(f"{SID}-1")))
+        runs = {r["tier"]: r for r in d["tier_runs"]}
+        self.assertEqual(runs["deep"]["schema_rejects"], 1)
+        self.assertTrue(runs["deep"]["schema_accepted"])
+        self.assertEqual(runs["fast"]["schema_rejects"], 0)            # 0 도 기록
+        rows = {r["tier"]: r for r in (json.loads(x) for x in e.costs_path.read_text(encoding="utf-8").splitlines())}
+        self.assertIsNone(rows["deep"]["cost_usd"])                   # 0.0 으로 기록하지 않는다
+        self.assertTrue(rows["deep"]["cost_unknown"])
+        self.assertNotIn("cost_unknown", rows["fast"])
+        self.assertEqual(e.svc.costs.unknown, 1)
+        self.assertAlmostEqual(e.svc.costs.total, sum(r["cost_usd"] or 0 for r in rows.values()))
+        self.assertTrue(d.get("cost_unknown") or d.get("cost_usd") is not None)
+
+    def test_cost_fields(self):
+        import service as sv
+        self.assertEqual(sv.cost_fields(None, {"meta": {"cost_unknown": True}}), {"cost_usd": None, "cost_unknown": True})
+        self.assertEqual(sv.cost_fields(0.001, {"meta": {"cost_estimated": True}}), {"cost_usd": 0.001, "cost_estimated": True})
+        self.assertEqual(sv.cost_fields(None, {"meta": {}}), {"cost_usd": 0.0})     # 기존 동작(캐시 등)
+        self.assertEqual(sv.cost_fields(0.02, None), {"cost_usd": 0.02})
+
+
+class EvalCost(unittest.TestCase):
+    def test_unknown_cost_excluded_from_score(self):
+        import sys
+        from pathlib import Path
+        sys.path.insert(0, str(Path(__file__).resolve().parent / "bench"))
+        import eval_score as es
+
+        def score(**kw):
+            row = {"id": "Q1", "ok": True, "lines": ["답입니다."], "ms": 5000, "state": {}, **kw}
+            return es.score_row({"checks": [], "needs": []}, row, judge_fn=None, model="m", cache=None)
+        unknown = score(cost_usd=None, cost_unknown=True)
+        cheap = score(cost_usd=0.001)
+        missing = score(cost_usd=None)                    # 기존 동작: 비용 없음은 0점
+        self.assertIsNone(unknown["parts"]["K"])           # 비용 항목을 빼고 채점(0점으로 깎지 않는다)
+        self.assertEqual(unknown["total"], cheap["total"])  # 비용 1점 만점인 실행과 같은 비율
+        self.assertLess(missing["total"], cheap["total"])
 
 
 class ServiceStats(unittest.TestCase):

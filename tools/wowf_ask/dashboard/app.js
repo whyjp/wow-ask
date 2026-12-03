@@ -1724,7 +1724,8 @@
         demotedChip(rec), deepMissChip(rec, false), stallChips(rec, false), heartbeatChip(rec),
         planChip(rec),
         rec.local_only ? chip('로컬만으로 답함', 'plain', '사전 조회가 충분해 웹과 wowdb 없이 로컬 자료로만 답했습니다') : null,
-        num(rec.cost_usd) !== null ? chip(fmtUsd(rec.cost_usd), 'plain', '비용') : null,
+        num(rec.cost_usd) !== null ? chip(`${rec.cost_estimated ? '≈' : ''}${fmtUsd(rec.cost_usd)}`, 'plain', rec.cost_estimated ? '비용(토큰 사용량으로 추정)' : '비용') : null,
+        rec.cost_unknown && num(rec.cost_usd) === null ? chip('비용 모름', 'plain', 'CLI 결과 전에 끝내 비용을 받지 못했고 추정도 못 했습니다(0원 아님)') : null,
         num(rec.ms) !== null ? chip(fmtMs(rec.ms), 'plain', '소요 시간') : null,
         where ? chip(where, 'plain') : null,
         num(rec.t_recv) !== null ? chip(`${fmtHM(rec.t_recv)} 접수`, 'plain') : null)));
