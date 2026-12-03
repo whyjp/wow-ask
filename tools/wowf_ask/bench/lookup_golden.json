@@ -1,0 +1,2089 @@
+{
+ "_doc": "조회 정답 세트. 형식과 검사 연산은 lookup_golden.py 머리말. 기대값은 이 PC의 local.sqlite(포에버 빌드 71139, forever-db 반영)에서 확인한 값이다.",
+ "items": [
+  {
+   "id": "rank-heal-lv20",
+   "trap": "현재 랭크와 다음 랭크만 상세(레벨 20)",
+   "tool": "local_ability",
+   "args": {
+    "name": "Heal"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 20
+   },
+   "expect": [
+    [
+     "eq",
+     "ranks[0].spell_id",
+     2054
+    ],
+    [
+     "exists",
+     "ranks[0].desc"
+    ],
+    [
+     "exists",
+     "ranks[1].desc"
+    ],
+    [
+     "nokey",
+     "ranks[2].desc"
+    ],
+    [
+     "nokey",
+     "ranks[3].stats"
+    ],
+    [
+     "sorted",
+     "ranks[].learn_level"
+    ],
+    [
+     "len_eq",
+     "ranks[]",
+     4
+    ]
+   ]
+  },
+  {
+   "id": "rank-heal-nolevel",
+   "trap": "레벨을 모르면 모든 랭크 상세",
+   "tool": "local_ability",
+   "args": {
+    "name": "Heal"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST"
+   },
+   "expect": [
+    [
+     "exists",
+     "ranks[0].stats"
+    ],
+    [
+     "exists",
+     "ranks[3].stats"
+    ],
+    [
+     "exists",
+     "ranks[3].desc"
+    ]
+   ]
+  },
+  {
+   "id": "rank-heal-below-first",
+   "trap": "레벨이 첫 습득 레벨보다 낮으면 다음 랭크(1랭크)만",
+   "tool": "local_ability",
+   "args": {
+    "name": "Heal"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 10
+   },
+   "expect": [
+    [
+     "exists",
+     "ranks[0].desc"
+    ],
+    [
+     "nokey",
+     "ranks[1].desc"
+    ]
+   ]
+  },
+  {
+   "id": "rank-heal-exact-22",
+   "trap": "습득 레벨 == 플레이어 레벨이면 그 랭크가 현재",
+   "tool": "local_ability",
+   "args": {
+    "name": "Heal"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 22
+   },
+   "expect": [
+    [
+     "nokey",
+     "ranks[0].desc"
+    ],
+    [
+     "exists",
+     "ranks[1].desc"
+    ],
+    [
+     "exists",
+     "ranks[2].desc"
+    ],
+    [
+     "nokey",
+     "ranks[3].desc"
+    ]
+   ]
+  },
+  {
+   "id": "rank-heal-above-max",
+   "trap": "최고 랭크도 지났으면 최고 랭크만",
+   "tool": "local_ability",
+   "args": {
+    "name": "Heal"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 60
+   },
+   "expect": [
+    [
+     "nokey",
+     "ranks[2].desc"
+    ],
+    [
+     "exists",
+     "ranks[3].desc"
+    ]
+   ]
+  },
+  {
+   "id": "rank-heal-levels",
+   "trap": "습득 레벨 값",
+   "tool": "local_ability",
+   "args": {
+    "name": "Heal"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST"
+   },
+   "expect": [
+    [
+     "eq",
+     "ranks[].learn_level",
+     16
+    ],
+    [
+     "has",
+     "ranks[].learn_level",
+     22
+    ],
+    [
+     "has",
+     "ranks[].learn_level",
+     28
+    ],
+    [
+     "has",
+     "ranks[].learn_level",
+     34
+    ]
+   ]
+  },
+  {
+   "id": "rank-flashheal-group",
+   "trap": "순간 치유 1랭크는 20레벨",
+   "tool": "local_ability",
+   "args": {
+    "name": "Flash Heal"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 20
+   },
+   "expect": [
+    [
+     "has",
+     "ranks[].spell_id",
+     2061
+    ],
+    [
+     "has",
+     "ranks[].learn_level",
+     20
+    ],
+    [
+     "has",
+     "ranks[].learn_level",
+     26
+    ]
+   ]
+  },
+  {
+   "id": "rank-renew-dedupe",
+   "trap": "소생 레벨 0 사본 10행은 제거",
+   "tool": "local_ability",
+   "args": {
+    "name": "소생"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 20
+   },
+   "expect": [
+    [
+     "absent",
+     "ranks[].spell_id",
+     425268
+    ],
+    [
+     "absent",
+     "ranks[].spell_id",
+     425277
+    ],
+    [
+     "len_eq",
+     "ranks[]",
+     10
+    ],
+    [
+     "has",
+     "ranks[].spell_id",
+     6075
+    ]
+   ]
+  },
+  {
+   "id": "rank-poison-level0-trainer",
+   "trap": "레벨 0이지만 교관 행이 있는 진짜 1랭크 보존(맹독)",
+   "tool": "local_ability",
+   "args": {
+    "name": "맹독"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "ROGUE",
+    "level": 30
+   },
+   "expect": [
+    [
+     "has",
+     "ranks[].spell_id",
+     2835
+    ],
+    [
+     "has",
+     "ranks[].train_cost",
+     9000
+    ],
+    [
+     "eq",
+     "train_cost_total",
+     9000
+    ]
+   ]
+  },
+  {
+   "id": "rank-drink-level0-real-rank",
+   "trap": "레벨 0이지만 별개 랭크(음료 창조 8 레벨) 보존",
+   "tool": "local_ability",
+   "args": {
+    "name": "음료 창조"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "MAGE",
+    "level": 30
+   },
+   "expect": [
+    [
+     "has",
+     "ranks[].spell_id",
+     468766
+    ],
+    [
+     "has",
+     "ranks[].rank_ko",
+     "8 레벨"
+    ]
+   ]
+  },
+  {
+   "id": "rank-frost-partial",
+   "trap": "부분 일치에서 이름이 다른 레벨 0 행을 지우지 않음",
+   "tool": "local_ability",
+   "args": {
+    "name": "Frost"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "MAGE",
+    "level": 30
+   },
+   "expect": [
+    [
+     "ge",
+     "count",
+     10
+    ]
+   ]
+  },
+  {
+   "id": "rank-shield-null-level",
+   "trap": "learn_level NULL 인 행(14748) 보존, 계열별 현재 랭크 상세",
+   "tool": "local_ability",
+   "args": {
+    "name": "보호막"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 20
+   },
+   "expect": [
+    [
+     "has",
+     "ranks[].spell_id",
+     14748
+    ],
+    [
+     "has",
+     "ranks[].spell_id",
+     2947
+    ]
+   ]
+  },
+  {
+   "id": "rank-list-20",
+   "trap": "레벨대 목록: 20레벨 신규 기술",
+   "tool": "local_ability",
+   "args": {
+    "class": "PRIEST",
+    "level_min": 20,
+    "level_max": 20
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST"
+   },
+   "expect": [
+    [
+     "has",
+     "abilities[].spell_id",
+     2061
+    ],
+    [
+     "has",
+     "abilities[].spell_id",
+     6075
+    ],
+    [
+     "absent",
+     "abilities[].spell_id",
+     600
+    ],
+    [
+     "sorted",
+     "abilities[].learn_level"
+    ]
+   ]
+  },
+  {
+   "id": "rank-list-19",
+   "trap": "레벨 19 이하에는 순간 치유가 없다",
+   "tool": "local_ability",
+   "args": {
+    "class": "PRIEST",
+    "level_min": 1,
+    "level_max": 19
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST"
+   },
+   "expect": [
+    [
+     "absent",
+     "abilities[].spell_id",
+     2061
+    ],
+    [
+     "absent",
+     "abilities[].spell_id",
+     6075
+    ],
+    [
+     "has",
+     "abilities[].spell_id",
+     600
+    ]
+   ]
+  },
+  {
+   "id": "rank-list-needs-class",
+   "trap": "직업을 모르면 오류",
+   "tool": "local_ability",
+   "args": {
+    "level_min": 1,
+    "level_max": 10
+   },
+   "error": true,
+   "error_contains": "class"
+  },
+  {
+   "id": "rank-wrong-class",
+   "trap": "다른 직업 기술은 직업 필터로 빠진다",
+   "tool": "local_ability",
+   "args": {
+    "name": "얼음 화살"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "WARRIOR"
+   },
+   "error": true
+  },
+  {
+   "id": "rank-train-cost-list",
+   "trap": "교관 비용 합계(레벨대 목록)",
+   "tool": "local_ability",
+   "args": {
+    "class": "MAGE",
+    "level_min": 20,
+    "level_max": 20
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "MAGE"
+   },
+   "expect": [
+    [
+     "ge",
+     "train_cost_total",
+     1
+    ],
+    [
+     "exists",
+     "abilities[0].train_cost"
+    ]
+   ]
+  },
+  {
+   "id": "spell-flashheal-lv10",
+   "trap": "이름 조회는 레벨 이하 최고 랭크(없으면 최고)",
+   "tool": "local_spell",
+   "args": {
+    "name": "Flash Heal"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 10
+   },
+   "expect": [
+    [
+     "eq",
+     "id",
+     2061
+    ],
+    [
+     "has",
+     "ranks[]",
+     [
+      2061,
+      20
+     ]
+    ]
+   ]
+  },
+  {
+   "id": "spell-flashheal-lv20",
+   "trap": "이름 조회는 레벨 이하 최고 랭크(없으면 최고)",
+   "tool": "local_spell",
+   "args": {
+    "name": "Flash Heal"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 20
+   },
+   "expect": [
+    [
+     "eq",
+     "id",
+     2061
+    ],
+    [
+     "has",
+     "ranks[]",
+     [
+      2061,
+      20
+     ]
+    ]
+   ]
+  },
+  {
+   "id": "spell-flashheal-lv25",
+   "trap": "이름 조회는 레벨 이하 최고 랭크(없으면 최고)",
+   "tool": "local_spell",
+   "args": {
+    "name": "Flash Heal"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 25
+   },
+   "expect": [
+    [
+     "eq",
+     "id",
+     2061
+    ],
+    [
+     "has",
+     "ranks[]",
+     [
+      2061,
+      20
+     ]
+    ]
+   ]
+  },
+  {
+   "id": "spell-flashheal-lv26",
+   "trap": "이름 조회는 레벨 이하 최고 랭크(없으면 최고)",
+   "tool": "local_spell",
+   "args": {
+    "name": "Flash Heal"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 26
+   },
+   "expect": [
+    [
+     "eq",
+     "id",
+     9472
+    ],
+    [
+     "has",
+     "ranks[]",
+     [
+      2061,
+      20
+     ]
+    ]
+   ]
+  },
+  {
+   "id": "spell-flashheal-lvNone",
+   "trap": "이름 조회는 레벨 이하 최고 랭크(없으면 최고)",
+   "tool": "local_spell",
+   "args": {
+    "name": "Flash Heal"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST"
+   },
+   "expect": [
+    [
+     "eq",
+     "id",
+     10917
+    ],
+    [
+     "has",
+     "ranks[]",
+     [
+      2061,
+      20
+     ]
+    ]
+   ]
+  },
+  {
+   "id": "spell-id-exact",
+   "trap": "id 조회는 랭크를 바꾸지 않는다",
+   "tool": "local_spell",
+   "args": {
+    "id": 2061
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 60
+   },
+   "expect": [
+    [
+     "eq",
+     "id",
+     2061
+    ],
+    [
+     "nokey",
+     "ranks"
+    ]
+   ]
+  },
+  {
+   "id": "spell-resolved-desc",
+   "trap": "설명 변수 풀이(레벨 16 치유 1랭크)",
+   "tool": "local_spell",
+   "args": {
+    "id": 2054
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST"
+   },
+   "expect": [
+    [
+     "contains",
+     "description",
+     "250~290"
+    ],
+    [
+     "eq",
+     "stats.cast_time_s",
+     3.0
+    ],
+    [
+     "eq",
+     "stats.gcd_s",
+     1.5
+    ]
+   ]
+  },
+  {
+   "id": "spell-flash-stats",
+   "trap": "순간 치유 수치",
+   "tool": "local_spell",
+   "args": {
+    "id": 2061
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST"
+   },
+   "expect": [
+    [
+     "eq",
+     "stats.cast_time_s",
+     1.5
+    ],
+    [
+     "eq",
+     "stats.costs[0].amount",
+     125
+    ],
+    [
+     "eq",
+     "stats.range_yd[1]",
+     40.0
+    ]
+   ]
+  },
+  {
+   "id": "spell-renew-instant",
+   "trap": "즉시 시전은 cast_time_s 0 으로 표기",
+   "tool": "local_spell",
+   "args": {
+    "id": 6075
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST"
+   },
+   "expect": [
+    [
+     "eq",
+     "stats.cast_time_s",
+     0
+    ],
+    [
+     "eq",
+     "stats.duration_s",
+     15.0
+    ]
+   ]
+  },
+  {
+   "id": "spell-unknown-name",
+   "trap": "없는 이름은 오류",
+   "tool": "local_spell",
+   "args": {
+    "name": "없는주문이름xyz"
+   },
+   "error": true
+  },
+  {
+   "id": "spell-no-description-raw",
+   "trap": "풀린 설명이 있으면 원문 $ 변수는 싣지 않는다",
+   "tool": "local_spell",
+   "args": {
+    "id": 2061
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST"
+   },
+   "expect": [
+    [
+     "nokey",
+     "description_ko"
+    ],
+    [
+     "nokey",
+     "description_resolved_ko"
+    ]
+   ]
+  },
+  {
+   "id": "talent-frost-27",
+   "trap": "냉기 트리와 레벨 27 남은 포인트",
+   "tool": "local_talent",
+   "args": {
+    "class": "MAGE",
+    "spec": "냉기",
+    "level": 27
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "MAGE"
+   },
+   "expect": [
+    [
+     "eq",
+     "specs[0].spec",
+     "냉기"
+    ],
+    [
+     "exists",
+     "specs[0].nodes"
+    ]
+   ]
+  },
+  {
+   "id": "talent-class-ko",
+   "trap": "한국어 직업 이름도 된다",
+   "tool": "local_talent",
+   "args": {
+    "class": "마법사",
+    "spec": "냉기"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human"
+   },
+   "expect": [
+    [
+     "eq",
+     "class",
+     "MAGE"
+    ]
+   ]
+  },
+  {
+   "id": "item-drop-rate",
+   "trap": "드롭 확률(forever-db)",
+   "tool": "local_item",
+   "args": {
+    "name": "붉은머리부족의 지팡이"
+   },
+   "server": {
+    "faction": "Alliance"
+   },
+   "expect": [
+    [
+     "has",
+     "drop_rates[].name_ko",
+     "붉은머리부족 주술사"
+    ],
+    [
+     "has",
+     "drop_rates[].chance_pct",
+     0.5
+    ],
+    [
+     "eq",
+     "required_level",
+     28
+    ]
+   ]
+  },
+  {
+   "id": "item-effect-resolved",
+   "trap": "물약 효과 변수 풀이와 가격",
+   "tool": "local_item",
+   "args": {
+    "id": 929
+   },
+   "expect": [
+    [
+     "contains",
+     "effect_resolved_ko",
+     "280~360"
+    ],
+    [
+     "eq",
+     "sell_price",
+     75
+    ],
+    [
+     "eq",
+     "buy_price",
+     300
+    ],
+    [
+     "eq",
+     "sell_price_text",
+     "75코퍼"
+    ]
+   ]
+  },
+  {
+   "id": "item-by-name-exact",
+   "trap": "같은 이름 아래 부분 일치가 있어도 정확 일치를 먼저",
+   "tool": "local_item",
+   "args": {
+    "name": "치유 물약"
+   },
+   "expect": [
+    [
+     "eq",
+     "id",
+     929
+    ]
+   ]
+  },
+  {
+   "id": "search-exact-first",
+   "trap": "검색은 정확 일치가 먼저",
+   "tool": "local_search",
+   "args": {
+    "query": "치유 물약",
+    "kind": "item",
+    "limit": 6
+   },
+   "expect": [
+    [
+     "eq",
+     "results[0].id",
+     929
+    ],
+    [
+     "eq",
+     "results[0].match",
+     "exact"
+    ],
+    [
+     "has",
+     "results[].id",
+     858
+    ],
+    [
+     "has",
+     "results[].id",
+     1710
+    ]
+   ]
+  },
+  {
+   "id": "search-english-name",
+   "trap": "영어 이름으로도 정확 일치",
+   "tool": "local_search",
+   "args": {
+    "query": "Healing Potion",
+    "kind": "item",
+    "limit": 3
+   },
+   "expect": [
+    [
+     "eq",
+     "results[0].id",
+     929
+    ]
+   ]
+  },
+  {
+   "id": "search-same-name-items",
+   "trap": "동명 아이템(기본 id와 델타 id)이 둘 다 나온다",
+   "tool": "local_search",
+   "args": {
+    "query": "가죽 묶음",
+    "kind": "item",
+    "limit": 6
+   },
+   "expect": [
+    [
+     "has",
+     "results[].id",
+     16282
+    ],
+    [
+     "has",
+     "results[].id",
+     269718
+    ]
+   ]
+  },
+  {
+   "id": "item-vendor-sold-by",
+   "trap": "판매처(forever-db 판매 NPC)",
+   "tool": "local_item",
+   "args": {
+    "id": 85
+   },
+   "expect": [
+    [
+     "ge",
+     "sold_by",
+     2
+    ],
+    [
+     "has",
+     "sold_by[].name_ko",
+     "아키볼드 카바"
+    ]
+   ]
+  },
+  {
+   "id": "item-vendor-faction-viewer",
+   "trap": "판매 NPC 진영 표기",
+   "tool": "local_item",
+   "args": {
+    "id": 85
+   },
+   "server": {
+    "faction": "Horde",
+    "race": "Orc"
+   },
+   "expect": [
+    [
+     "has",
+     "sold_by[].faction",
+     "Horde"
+    ]
+   ]
+  },
+  {
+   "id": "item-mithril-bar",
+   "trap": "미스릴 주괴 가격 문구",
+   "tool": "local_item",
+   "args": {
+    "id": 3860
+   },
+   "expect": [
+    [
+     "eq",
+     "sell_price_text",
+     "4실버"
+    ],
+    [
+     "eq",
+     "buy_price",
+     1600
+    ]
+   ]
+  },
+  {
+   "id": "item-steel-bar",
+   "trap": "강철 주괴 이름 조회",
+   "tool": "local_item",
+   "args": {
+    "name": "강철 주괴"
+   },
+   "expect": [
+    [
+     "eq",
+     "id",
+     3859
+    ],
+    [
+     "eq",
+     "buy_price",
+     240
+    ]
+   ]
+  },
+  {
+   "id": "item-staff-weapon",
+   "trap": "무기 피해·속도",
+   "tool": "local_item",
+   "args": {
+    "id": 1998
+   },
+   "expect": [
+    [
+     "ge",
+     "weapon_max_damage",
+     75
+    ],
+    [
+     "eq",
+     "slot_ko",
+     "양손"
+    ]
+   ]
+  },
+  {
+   "id": "item-unknown",
+   "trap": "없는 아이템은 오류",
+   "tool": "local_item",
+   "args": {
+    "name": "없는아이템xyz"
+   },
+   "error": true
+  },
+  {
+   "id": "npc-delta-korean",
+   "trap": "델타 전용 NPC 한국어 이름 보강",
+   "tool": "local_npc",
+   "args": {
+    "id": 20735
+   },
+   "expect": [
+    [
+     "eq",
+     "name_ko",
+     "대마법사 랜달록"
+    ],
+    [
+     "eq",
+     "origin",
+     "delta"
+    ],
+    [
+     "exists",
+     "ko_source"
+    ],
+    [
+     "has",
+     "quest_starts[].id",
+     96772
+    ]
+   ]
+  },
+  {
+   "id": "npc-flightmaster",
+   "trap": "비행 조련사 위치",
+   "tool": "local_npc",
+   "args": {
+    "name": "케이레이 문피더"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human"
+   },
+   "expect": [
+    [
+     "eq",
+     "id",
+     3841
+    ],
+    [
+     "eq",
+     "faction",
+     "Alliance"
+    ],
+    [
+     "eq",
+     "locations[0].ui_map_id",
+     1439
+    ]
+   ]
+  },
+  {
+   "id": "npc-two-faction-quests",
+   "trap": "한 NPC가 진영별 같은 이름 퀘스트를 준다",
+   "tool": "local_npc",
+   "args": {
+    "id": 6251
+   },
+   "expect": [
+    [
+     "has",
+     "quest_starts[].id",
+     1758
+    ],
+    [
+     "has",
+     "quest_starts[].id",
+     1801
+    ]
+   ]
+  },
+  {
+   "id": "quest-by-id-name",
+   "trap": "id와 이름 조회가 같은 퀘스트",
+   "tool": "local_quest",
+   "args": {
+    "id": 1798
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human"
+   },
+   "expect": [
+    [
+     "eq",
+     "name_ko",
+     "스트라드를 찾아서"
+    ],
+    [
+     "eq",
+     "level",
+     30
+    ],
+    [
+     "eq",
+     "min_level",
+     30
+    ],
+    [
+     "eq",
+     "starters[0].name_ko",
+     "대흑마법사 게이킨"
+    ],
+    [
+     "eq",
+     "next_quest.id",
+     1758
+    ]
+   ]
+  },
+  {
+   "id": "quest-by-name",
+   "trap": "이름 조회",
+   "tool": "local_quest",
+   "args": {
+    "name": "스트라드를 찾아서"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human"
+   },
+   "expect": [
+    [
+     "eq",
+     "id",
+     1798
+    ]
+   ]
+  },
+  {
+   "id": "quest-gate-unknown",
+   "trap": "진행 정보 없으면 gate 는 unknown(available null)",
+   "tool": "local_quest",
+   "args": {
+    "id": 1798
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human"
+   },
+   "expect": [
+    [
+     "eq",
+     "gate.state",
+     "unknown"
+    ]
+   ]
+  },
+  {
+   "id": "quest-class-mask",
+   "trap": "직업 전용 퀘스트(흑마 class_mask 256)",
+   "tool": "local_quest",
+   "args": {
+    "id": 1798
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human"
+   },
+   "expect": [
+    [
+     "eq",
+     "class_mask",
+     256
+    ]
+   ]
+  },
+  {
+   "id": "quest-objectives-ko",
+   "trap": "한국어 목표 문장",
+   "tool": "local_quest",
+   "args": {
+    "id": 1798
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human"
+   },
+   "expect": [
+    [
+     "contains",
+     "objectives_ko[0]",
+     "스트라드 파선"
+    ]
+   ]
+  },
+  {
+   "id": "quest-unknown",
+   "trap": "없는 퀘스트는 오류",
+   "tool": "local_quest",
+   "args": {
+    "id": 99999999
+   },
+   "error": true
+  },
+  {
+   "id": "zq-elwynn-5",
+   "trap": "지역 퀘스트: 레벨 5, 한도 5",
+   "tool": "local_zone_quests",
+   "args": {
+    "zone": "엘윈 숲",
+    "level": 5,
+    "limit": 5
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "MAGE"
+   },
+   "expect": [
+    [
+     "eq",
+     "zone.name_ko",
+     "엘윈 숲"
+    ],
+    [
+     "ge",
+     "total_quests",
+     50
+    ],
+    [
+     "le",
+     "shown",
+     5
+    ],
+    [
+     "eq",
+     "player_level",
+     5
+    ],
+    [
+     "eq",
+     "level_range.min",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "zq-level-from-server",
+   "trap": "도구 인자 level 이 없으면 서버 --level 을 쓴다",
+   "tool": "local_zone_quests",
+   "args": {
+    "zone": "엘윈 숲",
+    "limit": 3
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "MAGE",
+    "level": 12
+   },
+   "expect": [
+    [
+     "eq",
+     "player_level",
+     12
+    ]
+   ]
+  },
+  {
+   "id": "zq-unknown-zone",
+   "trap": "없는 지역은 오류",
+   "tool": "local_zone_quests",
+   "args": {
+    "zone": "없는지역xyz"
+   },
+   "error": true
+  },
+  {
+   "id": "place-auberdine",
+   "trap": "지명 소속 지역과 진영",
+   "tool": "local_place",
+   "args": {
+    "name": "아우버다인"
+   },
+   "server": {
+    "faction": "Alliance"
+   },
+   "expect": [
+    [
+     "eq",
+     "id",
+     442
+    ],
+    [
+     "eq",
+     "parents[0].name_ko",
+     "어둠의 해안"
+    ],
+    [
+     "eq",
+     "faction",
+     "Alliance"
+    ],
+    [
+     "has",
+     "facilities.flight_master.npcs[].name_ko",
+     "케이레이 문피더"
+    ]
+   ]
+  },
+  {
+   "id": "place-unknown",
+   "trap": "없는 지명은 오류",
+   "tool": "local_place",
+   "args": {
+    "name": "없는곳xyz"
+   },
+   "error": true
+  },
+  {
+   "id": "dungeon-deadmines",
+   "trap": "던전 정보",
+   "tool": "local_dungeon",
+   "args": {
+    "name": "죽음의 폐광"
+   },
+   "expect": [
+    [
+     "eq",
+     "id",
+     5
+    ],
+    [
+     "has",
+     "encounters[].name_ko",
+     "라크조르"
+    ],
+    [
+     "eq",
+     "max_players",
+     10
+    ],
+    [
+     "eq",
+     "entry_level",
+     10
+    ]
+   ]
+  },
+  {
+   "id": "dungeon-unknown",
+   "trap": "없는 던전은 오류",
+   "tool": "local_dungeon",
+   "args": {
+    "name": "없는던전xyz"
+   },
+   "error": true
+  },
+  {
+   "id": "chain-cozy",
+   "trap": "큐레이션 체인",
+   "tool": "local_chain",
+   "args": {
+    "name": "아늑한 침낭"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human"
+   },
+   "expect": [
+    [
+     "eq",
+     "chain.id",
+     "cozy-bedroll"
+    ]
+   ]
+  },
+  {
+   "id": "chain-unknown",
+   "trap": "없는 체인은 오류",
+   "tool": "local_chain",
+   "args": {
+    "name": "없는체인xyz"
+   },
+   "error": true
+  },
+  {
+   "id": "find-text-class-quest",
+   "trap": "내용으로 찾기(영어 낱말)",
+   "tool": "local_find_text",
+   "args": {
+    "query": "warlock",
+    "kind": "quest",
+    "class": "WARLOCK",
+    "limit": 3
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human"
+   },
+   "expect": [
+    [
+     "ge",
+     "count",
+     1
+    ],
+    [
+     "exists",
+     "results[0].display_name"
+    ]
+   ]
+  },
+  {
+   "id": "recipe-boots",
+   "trap": "제작법 재료",
+   "tool": "local_recipe",
+   "args": {
+    "name": "손바느질한 가죽 장화"
+   },
+   "expect": [
+    [
+     "eq",
+     "spell_id",
+     2149
+    ],
+    [
+     "eq",
+     "profession_ko",
+     "가죽세공"
+    ],
+    [
+     "eq",
+     "min_skill_line_rank",
+     1
+    ],
+    [
+     "has",
+     "reagents[].name_ko",
+     "얇은 가죽"
+    ]
+   ]
+  },
+  {
+   "id": "recipe-trivial",
+   "trap": "숙련도 구간(회색 시작)",
+   "tool": "local_recipe",
+   "args": {
+    "name": "손바느질한 가죽 장화"
+   },
+   "expect": [
+    [
+     "eq",
+     "trivial_low",
+     40
+    ],
+    [
+     "eq",
+     "trivial_high",
+     70
+    ]
+   ]
+  },
+  {
+   "id": "enchant-weapon",
+   "trap": "마법부여 이름 조회",
+   "tool": "local_enchant",
+   "args": {
+    "name": "무기 연마"
+   },
+   "expect": [
+    [
+     "exists",
+     "name_ko"
+    ]
+   ]
+  },
+  {
+   "id": "achievement-explorer",
+   "trap": "업적 조회",
+   "tool": "local_achievement",
+   "args": {
+    "name": "탐험가"
+   },
+   "expect": [
+    [
+     "exists",
+     "title_ko"
+    ]
+   ]
+  },
+  {
+   "id": "faction-stormwind",
+   "trap": "평판 진영 소속",
+   "tool": "local_faction",
+   "args": {
+    "name": "스톰윈드"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human"
+   },
+   "expect": [
+    [
+     "eq",
+     "id",
+     72
+    ],
+    [
+     "eq",
+     "side",
+     "Alliance"
+    ],
+    [
+     "eq",
+     "parent_ko",
+     "얼라이언스 연합"
+    ]
+   ]
+  },
+  {
+   "id": "race-human",
+   "trap": "종족",
+   "tool": "local_race",
+   "args": {
+    "name": "인간"
+   },
+   "expect": [
+    [
+     "eq",
+     "token",
+     "Human"
+    ],
+    [
+     "eq",
+     "race_mask",
+     1
+    ],
+    [
+     "eq",
+     "forever_playable",
+     true
+    ]
+   ]
+  },
+  {
+   "id": "get-npc",
+   "trap": "local_get 로 NPC",
+   "tool": "local_get",
+   "args": {
+    "kind": "npc",
+    "id": 3841
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human"
+   },
+   "expect": [
+    [
+     "eq",
+     "data.name_ko",
+     "케이레이 문피더"
+    ],
+    [
+     "eq",
+     "data.faction",
+     "Alliance"
+    ]
+   ]
+  },
+  {
+   "id": "quest-horde-label",
+   "trap": "반대 진영 퀘스트는 진영 표기로 구분(Alliance 시점)",
+   "tool": "local_quest",
+   "args": {
+    "id": 2
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human"
+   },
+   "expect": [
+    [
+     "eq",
+     "faction",
+     "Horde"
+    ],
+    [
+     "eq",
+     "min_level",
+     20
+    ],
+    [
+     "eq",
+     "level",
+     30
+    ]
+   ]
+  },
+  {
+   "id": "quest-delta-origin",
+   "trap": "델타 전용 퀘스트(원본에 없음) origin 표기와 한국어 이름",
+   "tool": "local_quest",
+   "args": {
+    "id": 7790
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human"
+   },
+   "expect": [
+    [
+     "eq",
+     "name_ko",
+     "강줄기가 닿는 끝"
+    ],
+    [
+     "eq",
+     "level",
+     57
+    ]
+   ]
+  },
+  {
+   "id": "search-same-name-quests",
+   "trap": "동명 퀘스트(종족별 사본)가 둘 다 나온다",
+   "tool": "local_search",
+   "args": {
+    "query": "대지모신과의 대화",
+    "kind": "quest",
+    "limit": 6
+   },
+   "expect": [
+    [
+     "has",
+     "results[].id",
+     76156
+    ],
+    [
+     "has",
+     "results[].id",
+     76160
+    ]
+   ]
+  },
+  {
+   "id": "item-similar-name-candidate",
+   "trap": "정확 일치 외 비슷한 이름은 candidates 로",
+   "tool": "local_item",
+   "args": {
+    "name": "미스릴 주괴"
+   },
+   "expect": [
+    [
+     "eq",
+     "id",
+     3860
+    ],
+    [
+     "has",
+     "candidates[].id",
+     215386
+    ]
+   ]
+  },
+  {
+   "id": "spell-korean-name-rank",
+   "trap": "한국어 이름 조회도 레벨 이하 최고 랭크",
+   "tool": "local_spell",
+   "args": {
+    "name": "치유"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 20
+   },
+   "expect": [
+    [
+     "eq",
+     "id",
+     2054
+    ],
+    [
+     "has",
+     "ranks[]",
+     [
+      2055,
+      22
+     ]
+    ]
+   ]
+  },
+  {
+   "id": "spell-korean-name-rank-30",
+   "trap": "한국어 이름 조회(레벨 30)는 3랭크",
+   "tool": "local_spell",
+   "args": {
+    "name": "치유"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 30
+   },
+   "expect": [
+    [
+     "eq",
+     "id",
+     6063
+    ]
+   ]
+  },
+  {
+   "id": "zq-key-quests",
+   "trap": "지역 퀘스트 요약: 핵심 퀘스트와 레벨 분포",
+   "tool": "local_zone_quests",
+   "args": {
+    "zone": "엘윈 숲",
+    "level": 5,
+    "limit": 3
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "MAGE"
+   },
+   "expect": [
+    [
+     "exists",
+     "key_quests"
+    ],
+    [
+     "ge",
+     "level_distribution.5",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "poi-unknown-map",
+   "trap": "지도 이름이 아니면 오류",
+   "tool": "local_poi",
+   "args": {
+    "name": "아우버다인"
+   },
+   "server": {
+    "faction": "Alliance"
+   },
+   "error": true
+  },
+  {
+   "id": "race-orc-faction",
+   "trap": "오크는 호드",
+   "tool": "local_race",
+   "args": {
+    "name": "오크"
+   },
+   "expect": [
+    [
+     "eq",
+     "faction",
+     "Horde"
+    ],
+    [
+     "eq",
+     "token",
+     "Orc"
+    ]
+   ]
+  },
+  {
+   "id": "dungeon-faction-both",
+   "trap": "던전 진영은 양 진영",
+   "tool": "local_dungeon",
+   "args": {
+    "name": "죽음의 폐광"
+   },
+   "expect": [
+    [
+     "eq",
+     "faction",
+     "both"
+    ]
+   ]
+  },
+  {
+   "id": "hint-heal-lv20",
+   "trap": "rank_hint: 지금 쓸 최고 랭크와 다음 랭크 습득 레벨(경계 포함)",
+   "tool": "local_ability",
+   "args": {
+    "name": "Heal"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 20
+   },
+   "expect": [
+    [
+     "eq",
+     "player_level",
+     20
+    ],
+    [
+     "eq",
+     "rank_hint[0].name_ko",
+     "치유"
+    ],
+    [
+     "eq",
+     "rank_hint[0].current_rank",
+     "1 레벨"
+    ],
+    [
+     "eq",
+     "rank_hint[0].current_learn_level",
+     16
+    ],
+    [
+     "eq",
+     "rank_hint[0].next_rank_learn_level",
+     22
+    ]
+   ]
+  },
+  {
+   "id": "hint-heal-lv22",
+   "trap": "rank_hint: 지금 쓸 최고 랭크와 다음 랭크 습득 레벨(경계 포함)",
+   "tool": "local_ability",
+   "args": {
+    "name": "Heal"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 22
+   },
+   "expect": [
+    [
+     "eq",
+     "player_level",
+     22
+    ],
+    [
+     "eq",
+     "rank_hint[0].name_ko",
+     "치유"
+    ],
+    [
+     "eq",
+     "rank_hint[0].current_rank",
+     "2 레벨"
+    ],
+    [
+     "eq",
+     "rank_hint[0].current_learn_level",
+     22
+    ],
+    [
+     "eq",
+     "rank_hint[0].next_rank_learn_level",
+     28
+    ]
+   ]
+  },
+  {
+   "id": "hint-heal-lv60",
+   "trap": "rank_hint: 지금 쓸 최고 랭크와 다음 랭크 습득 레벨(경계 포함)",
+   "tool": "local_ability",
+   "args": {
+    "name": "Heal"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 60
+   },
+   "expect": [
+    [
+     "eq",
+     "player_level",
+     60
+    ],
+    [
+     "eq",
+     "rank_hint[0].name_ko",
+     "치유"
+    ],
+    [
+     "eq",
+     "rank_hint[0].current_rank",
+     "4 레벨"
+    ],
+    [
+     "eq",
+     "rank_hint[0].current_learn_level",
+     34
+    ],
+    [
+     "nokey",
+     "rank_hint[0].next_rank_learn_level"
+    ]
+   ]
+  },
+  {
+   "id": "hint-heal-lv10",
+   "trap": "rank_hint: 지금 쓸 최고 랭크와 다음 랭크 습득 레벨(경계 포함)",
+   "tool": "local_ability",
+   "args": {
+    "name": "Heal"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 10
+   },
+   "expect": [
+    [
+     "eq",
+     "player_level",
+     10
+    ],
+    [
+     "eq",
+     "rank_hint[0].name_ko",
+     "치유"
+    ],
+    [
+     "nokey",
+     "rank_hint[0].current_rank"
+    ],
+    [
+     "eq",
+     "rank_hint[0].next_rank_learn_level",
+     16
+    ]
+   ]
+  },
+  {
+   "id": "hint-no-level",
+   "trap": "레벨을 모르면 rank_hint 없음",
+   "tool": "local_ability",
+   "args": {
+    "name": "Heal"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST"
+   },
+   "expect": [
+    [
+     "nokey",
+     "rank_hint"
+    ],
+    [
+     "nokey",
+     "player_level"
+    ]
+   ]
+  },
+  {
+   "id": "hint-renew-lv20",
+   "trap": "소생 20레벨: 현재 3랭크, 다음 4랭크는 26레벨",
+   "tool": "local_ability",
+   "args": {
+    "name": "소생"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 20
+   },
+   "expect": [
+    [
+     "eq",
+     "rank_hint[0].current_rank",
+     "3 레벨"
+    ],
+    [
+     "eq",
+     "rank_hint[0].next_rank_learn_level",
+     26
+    ]
+   ]
+  },
+  {
+   "id": "hint-partial-groups",
+   "trap": "부분 일치: 직업 계열만 요약값(화염 보호막은 직업 없는 펫 기술이라 생략)",
+   "tool": "local_ability",
+   "args": {
+    "name": "보호막"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "PRIEST",
+    "level": 20
+   },
+   "expect": [
+    [
+     "has",
+     "rank_hint[].name_ko",
+     "신의 권능: 보호막"
+    ],
+    [
+     "absent",
+     "rank_hint[].name_ko",
+     "화염 보호막"
+    ],
+    [
+     "has",
+     "rank_hint[].current_rank_spell_id",
+     600
+    ]
+   ]
+  }
+ ]
+}

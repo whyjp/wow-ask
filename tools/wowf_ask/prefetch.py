@@ -40,7 +40,7 @@ _CAND_TOOL = {"a": ("local_place", "id"), "q": ("local_quest", "id"), "g": ("loc
 # 프롬프트 블록에서 뺄 군더더기 키(사실 판단에 쓰지 않는 메타)
 _DROP = {"source", "viewer_faction", "viewer_race", "viewer_class", "faction_filtered", "race_filtered", "class_filtered",
          "status_legend", "progress_basis_note", "race_note", "class_note", "faction_evidence", "icon_file_id", "note",
-         "compact", "sources", "pages"}
+         "compact", "sources", "pages", "train_cost_text", "train_source"}   # 교관 비용 문구는 train_cost(코퍼)와 합계 문구로 충분
 # 위키 태그 중 주제어가 아닌 일반 낱말
 _GENERIC_TAGS = {"퀘스트 체인", "얼라이언스", "호드", "faq", "FAQ", "경험치 버프", "검색어"}
 _QUEST_WORD = re.compile(r"퀘스트|퀘|임무")
@@ -175,6 +175,13 @@ def _cut(s: str, cap: int) -> str:
     return b[:max(0, cap - 12)].decode("utf-8", "ignore") + " …[잘림]"
 
 
+def _int_or_none(v):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return None
+
+
 def _args_of(cfg: dict | None, flag: str):
     args = [str(a) for a in (cfg or {}).get("args") or []]
     return args[args.index(flag) + 1] if flag in args and args.index(flag) + 1 < len(args) else None
@@ -182,9 +189,11 @@ def _args_of(cfg: dict | None, flag: str):
 
 class Prefetcher:
     def __init__(self, db: Path | None, *, faction=None, race=None, klass=None, profile: Path | None = None,
-                 wiki_root: Path | None = None, lex=None, vocab: dict | None = None, budget: float = BUDGET_S):
+                 wiki_root: Path | None = None, lex=None, vocab: dict | None = None, budget: float = BUDGET_S,
+                 level: int | None = None):
         self.db = Path(db) if db else None
         self.faction, self.race, self.klass = faction, race, klass
+        self.level = level                        # 서버 --level 과 같게(도구 결과가 MCP 호출과 바이트까지 같아야 한다)
         self.profile = Path(profile) if profile else None
         self.wiki_root = Path(wiki_root) if wiki_root else None
         self.budget = budget
@@ -199,7 +208,7 @@ class Prefetcher:
             return None
         return cls(Path(db), faction=_args_of(local_mcp, "--faction"), race=_args_of(local_mcp, "--race"),
                    klass=_args_of(local_mcp, "--class"), profile=_args_of(local_mcp, "--profile"),
-                   wiki_root=_args_of(wiki_mcp, "--wiki-dir"), **kw)
+                   wiki_root=_args_of(wiki_mcp, "--wiki-dir"), level=_int_or_none(_args_of(local_mcp, "--level")), **kw)
 
     @property
     def lex(self):
@@ -260,8 +269,29 @@ class Prefetcher:
         if tc is not None:
             matches.append(("talent", tc.entity))
             calls.append(tc)
+        ac = self._ability_call(text, calls)
+        if ac is not None:
+            matches.append(("spell/ability_list", ac.entity))
+            calls.append(ac)
         intent = self._intent(matches, text)
         return intent, matches, calls[:MAX_CALLS], skipped
+
+    ABILITY_SPAN = 3         # 레벨대 기술 목록: 플레이어 레벨 앞뒤 이 만큼(9개 직업 1~60레벨 전수에서 6KB 블록 안: 최대 5.7KB)
+
+    def _ability_call(self, text: str, calls: list):
+        """기술 이름 없이 '어떤 힐 쓰면 돼', '새로 배울 기술' 같은 질문이면 서버 직업의 레벨대 기술 목록 한 번.
+        직업과 레벨을 둘 다 알 때만 하고, 이미 local_ability/local_spell 조회가 있으면 하지 않는다."""
+        import categories
+        if not (self.klass and getattr(self, "_level", None)):
+            return None
+        if "ability_list" not in categories.tool_intents(text):
+            return None
+        if calls:                 # 다른 조회가 있으면 블록 몫이 줄어 목록이 잘리므로 이름 없는 질문에만 한다
+            return None
+        lv = self._level
+        return Call("mcp__wowlocal__local_ability",
+                    {"level_min": max(1, lv - self.ABILITY_SPAN), "level_max": min(100, lv + self.ABILITY_SPAN)},
+                    f"{lv}레벨 기술")
 
     def _spec_names(self) -> list[str]:
         """주요 특성 트리의 전문화 한국어 이름(긴 것 먼저). DB 가 없거나 표가 없으면 빈 목록."""
@@ -366,7 +396,7 @@ class Prefetcher:
         if tool.startswith("mcp__wowlocal__"):
             import local_mcp
             return local_mcp.LocalServer(self.db, faction=self.faction, race=self.race, klass=self.klass,
-                                         profile=self.profile)
+                                         profile=self.profile, level=self.level)
         if tool.startswith("mcp__wowwiki__"):
             import wiki_mcp
             return wiki_mcp.WikiServer(self.wiki_root)

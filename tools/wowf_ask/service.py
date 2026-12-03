@@ -1443,6 +1443,7 @@ class AskService:
         self._local_faction_ok = "--faction" in src
         self._local_race_ok = "--race" in src
         self._local_class_ok = "--class" in src
+        self._local_level_ok = "--level" in src
         self._local_profile_ok = "--profile" in src      # local_chain 진행 대조(프로필 읽기 전용)
         self.local_summary = local.summary() if local is not None else {"present": False}
         if local is not None:
@@ -2768,6 +2769,9 @@ class AskService:
         cls = q.get("class")  # UnitClass 토큰(MAGE), validate_query 검증
         if isinstance(cls, str) and _RACE_RE.match(cls) and self._local_class_ok:
             cfg["args"] += ["--class", cls]
+        lvl = q.get("level")  # validate_query 가 1~100 정수로 검증
+        if isinstance(lvl, int) and not isinstance(lvl, bool) and 1 <= lvl <= 100 and self._local_level_ok:
+            cfg["args"] += ["--level", str(lvl)]
         if pid and PID_RE.match(pid) and self.profiles is not None and self._local_profile_ok:
             try:
                 if self.profiles.exists(pid):

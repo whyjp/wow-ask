@@ -221,8 +221,8 @@ class FactionTest(unittest.TestCase):
         e.settle()
         got = {(t, f): a[3:] for t, f, a in seen}
         for tier in ("fast", "deep"):
-            self.assertEqual(got[(tier, "Alliance")], ["--faction", "Alliance"])
-            self.assertEqual(got[(tier, "Horde")], ["--faction", "Horde"])
+            self.assertEqual(got[(tier, "Alliance")], ["--faction", "Alliance"] + ["--level", str(BASE_Q["level"])])
+            self.assertEqual(got[(tier, "Horde")], ["--faction", "Horde"] + ["--level", str(BASE_Q["level"])])
         self.assertEqual(e.svc.local_mcp["args"], ["local_mcp.py", "--db", "x.sqlite"])   # 원본은 그대로
         e.svc._local_faction_ok = False                       # 서버가 인자를 모르면 붙이지 않는다
         self.assertNotIn("--faction", e.svc.local_mcp_for({"faction": "Horde"})["args"])
@@ -247,9 +247,9 @@ class FactionTest(unittest.TestCase):
         e.settle()
         got = {(t, r): a for t, r, a in seen}
         for tier in ("fast", "deep"):
-            self.assertEqual(got[(tier, "Human")], ["--faction", "Alliance", "--race", "Human"])
-            self.assertEqual(got[(tier, "NightElf")], ["--faction", "Alliance", "--race", "NightElf"])
-            self.assertEqual(got[(tier, "Orc")], ["--faction", "Horde", "--race", "Orc"])
+            self.assertEqual(got[(tier, "Human")], ["--faction", "Alliance", "--race", "Human"] + ["--level", str(BASE_Q["level"])])
+            self.assertEqual(got[(tier, "NightElf")], ["--faction", "Alliance", "--race", "NightElf"] + ["--level", str(BASE_Q["level"])])
+            self.assertEqual(got[(tier, "Orc")], ["--faction", "Horde", "--race", "Orc"] + ["--level", str(BASE_Q["level"])])
         import claude_runner as cr
         self.assertIn("|Human|", cr.cache_key(cr.validate_query(BASE_Q)))      # 응답 캐시 키에 종족
 

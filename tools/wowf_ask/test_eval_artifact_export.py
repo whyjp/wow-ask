@@ -57,8 +57,15 @@ class ExportTest(unittest.TestCase):
         self.root.mkdir()
         make_set(self.tmp / "set.json")
         self.st = C.load_set(self.tmp / "set.json")
+        # 실제 curated 파일·로컬 DB 에 기대지 않도록 둘 다 합성 값으로 바꾼다
+        self._orig = (X.load_curated, X.db_tables)
+        X.load_curated = lambda: {"as_of": "t", "shown_tags": ["base-01", "iter-01"], "question_base": "base-01",
+                                  "question_latest": "iter-01", "noise_tag": "none", "gaps": [],
+                                  "harness_evidence": [], "harness_items": []}
+        X.db_tables = lambda db_path, cur: {k: [] for k in ("db_meta", "db_tables", "db_sources", "db_checks")}
 
     def tearDown(self):
+        X.load_curated, X.db_tables = self._orig
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def put(self, rows, scores=None):
@@ -71,10 +78,11 @@ class ExportTest(unittest.TestCase):
             (self.root / tag / "results.json").write_text(json.dumps({"rows": [{"lines": [SECRET]}]}),
                                                           encoding="utf-8")
 
-    def test_empty_root_measuring(self):
+    def test_empty_root_no_runs(self):
         obj = X.build(self.st, self.root)
         t = obj["tables"]
-        self.assertEqual(t["info"]["rows"][0]["status"], "measuring")
+        info = t["info"]["rows"][0]
+        self.assertEqual((info["n_questions"], info["n_runs"], info["question_base"]), (2, 0, "base-01"))
         self.assertEqual(len(t["questions"]["rows"]), 2)
         self.assertEqual(t["runs"]["rows"], [])
         for name, tab in t.items():
@@ -103,49 +111,25 @@ class ExportTest(unittest.TestCase):
         self.assertEqual((s["pass_ids"], s["fail_ids"], s["unclear_ids"]), ("a", "needs_tools", "b"))
         self.assertEqual({r["check_id"]: r["verdict"] for r in t["check_results"]["rows"]},
                          {"a": "pass", "b": "unclear", "needs_tools": "fail"})
-        g = {(r["kind"], r["group"]): r["mean"] for r in t["groups"]["rows"]}
-        self.assertEqual(g[("category", "quest")], 50)
 
-    def test_axis_fields_default_null_and_speed_adoption(self):
-        new = dict(hist("imp-dev", 50.5, None, split="dev"), dev_acc=50.5, dev_speed=60)
-        ho = dict(hist("imp-ho", None, 41, split="holdout"), holdout_acc=41, holdout_speed=55)
-        base = dict(hist("base-01", 50, 40), dev_acc=50, holdout_acc=40, dev_speed=50, holdout_speed=50)
-        self.put([base, new, ho, hist("old", 70, 70)])
+    def test_runs_only_shown_tags_and_axes(self):
+        base = dict(hist("base-01", 50, 40), acc=50.5, speed=60, remote_mean=1.234, n=2)
+        self.put([base, hist("iter-01", 60, 45), hist("hidden", 70, 70)])
         runs = {r["tag"]: r for r in X.build(self.st, self.root)["tables"]["runs"]["rows"]}
-        self.assertEqual((runs["imp-dev"]["dev_speed"], runs["old"]["acc"], runs["old"]["avoidable_remote"]), (60, None, None))
-        self.assertEqual(runs["imp-dev"]["decision"], "채택")              # speed +10, acc +0.5, holdout 유지
-        self.assertIn("speed", runs["imp-dev"]["decision_reason"])
+        self.assertEqual(set(runs), {"base-01", "iter-01"})      # shown_tags 밖의 실행은 담지 않는다
+        self.assertEqual((runs["base-01"]["acc"], runs["base-01"]["speed"], runs["base-01"]["remote_mean"]), (50.5, 60, 1.23))
+        self.assertIsNone(runs["iter-01"]["acc"])
+        self.assertEqual((runs["base-01"]["wall_s"], runs["base-01"]["cost_total"], runs["base-01"]["reps"]), (61, 0.6, 1))
+        self.assertNotIn("decision", runs["base-01"])            # 채택 판정은 점수 힐클라임 중단 뒤로 내보내지 않는다
+        self.assertTrue(callable(X.SC.adopt_decision))           # 판정 규칙 자체는 eval_score 에 남아 있다
         for k in ("acc", "speed", "remote_total", "avoidable_remote", "cache_hit_ratio"):
             self.assertIn(k, X.COLUMNS["scores"])
-
-    def test_decisions(self):
-        self.put([hist("base-01", 50, 40),
-                  hist("imp1-dev", 54, None, split="dev"), hist("imp1-ho", None, 41, split="holdout"),
-                  hist("imp2-dev", 55, None, split="dev"),                               # 54 대비 +1
-                  hist("imp3-dev", 58, None, split="dev"), hist("imp3-ho", None, 39, split="holdout"),
-                  hist("imp4-dev", 60, None, split="dev"),
-                  hist("dbg", 70, None, split="all", ids="T-1"),
-                  hist("other", 90, 90, set_hash="h2")])
-        runs = {r["tag"]: r for r in X.build(self.st, self.root)["tables"]["runs"]["rows"]}
-        d = {k: v["decision"] for k, v in runs.items()}
-        self.assertEqual(d["base-01"], "기준선")
-        self.assertEqual(d["imp1-dev"], "채택")
-        self.assertEqual(d["imp1-ho"], "채택")
-        self.assertEqual(d["imp2-dev"], "보류")
-        self.assertEqual(d["imp3-dev"], "보류")       # holdout 41 → 39
-        self.assertEqual(d["imp4-dev"], "판정 대기")
-        self.assertEqual(d["dbg"], "부분 실행")
-        self.assertEqual(d["other"], "비교 불가")
-        self.assertFalse(runs["other"]["comparable"])
-        self.assertEqual((runs["imp1-dev"]["group"], runs["imp1-dev"]["scope"], runs["dbg"]["scope"]),
-                         ("imp1", "dev", "ids"))
-        self.assertEqual(runs["base-01"]["wall_s"], 61)
 
     def test_cli_writes_default_path(self):
         self.put([hist("base-01", 50, 40)], {"base-01": 60})
         self.assertEqual(X.main(["--eval-root", str(self.root), "--set", str(self.tmp / "set.json")]), 0)
         obj = json.loads((self.root / "artifact_export.json").read_text(encoding="utf-8"))
-        self.assertEqual(obj["tables"]["info"]["rows"][0]["baseline"], "base-01")
+        self.assertEqual(obj["tables"]["info"]["rows"][0]["question_base"], "base-01")
         self.assertEqual(obj["meta"][0]["type"], "code")
 
     def test_patch(self):
