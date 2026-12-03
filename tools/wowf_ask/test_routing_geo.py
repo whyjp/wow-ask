@@ -42,6 +42,7 @@ INSERT INTO locations(kind, id, role, ui_map_id, x, y, status) VALUES('npc', 1, 
   ('npc', 5, 'spawn', 101, 41, 50, 'ok'), ('npc', 6, 'spawn', 301, 10, 10, 'ok'), ('npc', 3, 'spawn', 201, 10, 10, 'ok');
 INSERT INTO quests VALUES(77, '퀘스트', 'Q', '{"npc": [2]}', 0);
 INSERT INTO areas VALUES('uimap', 101, '가지역', 'Azone', NULL), ('uimap', 102, '나지역', 'Bzone', NULL), ('uimap', 201, '다대륙지역', 'Czone', NULL),
+  ('uimap', 301, '던전', 'Dungeon', NULL),
   ('area', 11, '가지역', 'Azone', 0), ('area', 21, '다대륙지역', 'Czone', 0);
 INSERT INTO spells VALUES(3567, '순간이동: 오그리마', 'Teleport: Orgrimmar');
 INSERT INTO abilities VALUES(1, 3567, 128);
@@ -165,6 +166,34 @@ class Tools(unittest.TestCase):
         self.assertEqual(d["legs"][0]["seconds"], 10)
         err, d = self.call("local_route", dict(args, modes=["walk", "teleport"]), klass="WARRIOR", faction="Horde")
         self.assertEqual(d["unknown"], "no_cross_continent_link")                     # 전사는 마법사 순간이동 없음
+
+    def test_bad_arguments_are_tool_errors(self):
+        cases = [
+            ("local_route", {"from": {"npc": 1}, "to": {"npc": 2}, "mount": "50"}, "mount"),
+            ("local_route", {"from": {"npc": 1}, "to": {"npc": 2}, "modes": ["walk", "fly"]}, "fly"),
+            ("local_route", {"from": {"npc": 1}, "to": {"npc": 2}, "modes": "walk"}, "modes"),
+            ("local_distance", {"from": {"npc": 1}, "nearest": "zzz"}, "nearest"),
+            ("local_distance", {"from": {"npc": 1}, "nearest": "innkeeper", "limit": "a"}, "limit"),
+            ("local_distance", {"from": {"npc": 1}, "nearest": "innkeeper", "limit": 0}, "limit"),
+            ("local_distance", {"from": {"ui_map_id": 101, "x": "a", "y": 5}, "to": {"npc": 1}}, "x"),
+            ("local_distance", {"from": {"ui_map_id": 101, "x": 150, "y": 5}, "to": {"npc": 1}}, "0~100"),
+            ("local_distance", {"from": {"ui_map_id": 101, "x": 5, "y": -5}, "to": {"npc": 1}}, "0~100"),
+            ("local_distance", {"from": {"ui_map_id": 101, "x": 5}, "to": {"npc": 1}}, "y"),
+            ("local_distance", {"from": {"ui_map_id": 999999, "x": 5, "y": 5}, "to": {"npc": 1}}, "알 수 없는 지도"),
+            ("local_distance", {"from": {"npc": "a"}, "to": {"npc": 1}}, "npc"),
+            ("local_distance", {"from": {"place": 3}, "to": {"npc": 1}}, "place"),
+        ]
+        for name, args, word in cases:
+            err, msg = self.call(name, args)
+            self.assertTrue(err, (name, args))
+            self.assertIn(word, msg, (name, args))
+        err, msg = self.call("local_distance", {"from": {"ui_map_id": 301, "x": 1, "y": 1}, "to": {"npc": 1}})
+        self.assertTrue(err)                                                          # 지도는 있으나(던전) 경계 없음
+        self.assertNotIn("알 수 없는 지도", msg)
+        err, d = self.call("local_distance", {"from": {"ui_map_id": 101, "x": 0, "y": 100}, "to": {"npc": 1}})
+        self.assertFalse(err)                                                         # 경계값 0, 100 은 허용
+        err, d = self.call("local_route", {"from": {"npc": 1}, "to": {"npc": 2}, "mount": None})
+        self.assertFalse(err)
 
     def test_tools_appended_at_end(self):
         # 도구 목록은 프롬프트 접두에 들어간다: 새 도구는 끝에 붙여 기존 도구 위치(캐시 접두)를 바꾸지 않는다

@@ -137,6 +137,7 @@ DELTA_NOTE = ("origin 이 delta/traces/fixes 인 퀘스트는 QuestieDB 포에�
               "status=community 는 포에버 클라이언트 확인 전이라는 뜻이다. 목표 설명(has_objectives=false)이 없는 퀘스트의 목표는 지어내지 않는다.")
 PLACE_FLAGS = {"flight_master": 8, "innkeeper": 128, "vendor": 4, "trainer": 16, "banker": 256,
                "auctioneer": 4096, "stable_master": 8192, "repair": 16384}
+NEAREST_KINDS = ("vendor", "trainer", "flight_master", "innkeeper", "banker")   # local_distance nearest(+ spirit)
 
 
 _FACTION_ARG = {"type": "string", "enum": list(FACTIONS),
@@ -2476,11 +2477,26 @@ class LocalServer:
             return None
         return {r[key] for r in c.get("data") or [] if isinstance(r, dict) and isinstance(r.get(key), int)}
 
+    @staticmethod
+    def _pos_int(v, name: str) -> int:
+        if isinstance(v, bool) or not isinstance(v, int) or v < 1:
+            raise ToolError(f"{name} 는 1 이상의 정수여야 합니다.")
+        return v
+
+    @staticmethod
+    def _pct(v, name: str) -> float:
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= 100:
+            raise ToolError(f"{name} 는 0~100 사이의 숫자(지도 %)여야 합니다.")
+        return float(v)
+
     def _geo_points(self, spec, bounds: dict) -> tuple[str, list[dict]]:
         """지점 → (이름, [{w: (대륙, wx, wy), ui_map_id, x, y}]). 월드 경계가 없는 지도의 좌표는 뺀다."""
         import routing_geo as G
         if not isinstance(spec, dict) or not spec:
             raise ToolError("지점은 {npc|object|quest: id}, {place: 지명}, {ui_map_id, x, y} 중 하나입니다.")
+        for k in ("npc", "object", "quest", "ui_map_id"):
+            if k in spec:
+                self._pos_int(spec[k], k)
         pts, label = [], None
 
         def add(ui, x, y, basis):
@@ -2489,10 +2505,14 @@ class LocalServer:
 
         if "ui_map_id" in spec:
             ui = spec["ui_map_id"]
-            label = f"지도 {ui} ({spec.get('x')}, {spec.get('y')})"
-            add(ui, spec.get("x"), spec.get("y"), "given")
-            if not pts:
-                raise ToolError("그 지도에는 월드 좌표 경계가 없거나(던전 안 등) x, y 가 없습니다.")
+            x, y = self._pct(spec.get("x"), "x"), self._pct(spec.get("y"), "y")
+            if ui not in bounds:
+                known = self.db.q("SELECT 1 FROM areas WHERE kind='uimap' AND id=? LIMIT 1", (ui,)) if self._has("areas") else []
+                if not known:
+                    raise ToolError(f"알 수 없는 지도: ui_map_id {ui}")
+                raise ToolError(f"지도 {ui} 에는 월드 좌표 경계가 없습니다(던전 안 등).")
+            label = f"지도 {ui} ({x:g}, {y:g})"
+            add(ui, x, y, "given")
             return label, pts
         for kind in ("npc", "object"):
             if kind in spec:
@@ -2515,7 +2535,9 @@ class LocalServer:
                         add(loc["ui_map_id"], loc["x"], loc["y"], f"quest_starter_{kind}")
             return label, pts
         if "place" in spec:
-            q = str(spec["place"]).strip()
+            if not isinstance(spec["place"], str) or not spec["place"].strip():
+                raise ToolError("place 는 지명 문자열이어야 합니다.")
+            q = spec["place"].strip()
             rows = self.db.q("SELECT id, name_ko, name_en FROM areas WHERE kind='uimap' AND (name_ko = ? OR name_en = ? COLLATE NOCASE)",
                              (q, q))
             for r in rows:
@@ -2575,7 +2597,11 @@ class LocalServer:
 
     def _nearest(self, args, fl: str, fp: list, bounds: dict) -> str:
         import routing_geo as G
-        kind, lim = args["nearest"], args.get("limit") or 5
+        kind, lim = args["nearest"], args.get("limit", 5)
+        if kind != "spirit" and kind not in NEAREST_KINDS:
+            raise ToolError(f"nearest 는 {', '.join(NEAREST_KINDS + ('spirit',))} 중 하나입니다.")
+        if isinstance(lim, bool) or not isinstance(lim, int) or not 1 <= lim <= 10:
+            raise ToolError("limit 는 1~10 정수입니다.")
         origin = fp[0]
         cand = []
         if kind == "spirit":
@@ -2624,10 +2650,22 @@ class LocalServer:
         bounds = G.load_bounds(con)
         if not bounds:
             raise ToolError("로컬 DB 에 지도 경계(ui_map_bounds)가 없습니다(build 로 다시 만드세요).")
-        modes = tuple(args.get("modes") or G.DEFAULT_MODES)
+        raw = args.get("modes")
+        if raw is None:
+            raw = list(G.DEFAULT_MODES)
+        if not isinstance(raw, list) or not raw:
+            raise ToolError(f"modes 는 {', '.join(G.MODES)} 중 값의 목록입니다.")
+        bad = [m for m in raw if m not in G.MODES]
+        if bad:
+            raise ToolError(f"모르는 modes 값: {', '.join(map(str, bad))} (가능: {', '.join(G.MODES)})")
+        modes = tuple(dict.fromkeys(raw))
         if "walk" not in modes:
             modes = modes + ("walk",)                    # 지점과 비행 지점 사이 이동은 늘 필요하다
-        mount = {"none": "walk", "60": "mount60", "100": "mount100"}[args.get("mount") or "none"]
+        mounts = {"none": "walk", "60": "mount60", "100": "mount100"}
+        m = "none" if args.get("mount") is None else args["mount"]
+        if m not in mounts:
+            raise ToolError("mount 는 none, 60, 100 중 하나입니다.")
+        mount = mounts[m]
         fl, fp = self._geo_points(args.get("from"), bounds)
         tl, tp = self._geo_points(args.get("to"), bounds)
         if not fp or not tp:
