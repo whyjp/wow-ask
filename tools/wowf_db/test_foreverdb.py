@@ -216,6 +216,30 @@ class TestKoreanFill(unittest.TestCase):
         finally:
             con.close()
 
+    def test_object_item_names(self):
+        con = sqlite3.connect(self.db)
+        con.executescript("INSERT INTO objects(id, name_en, origin) VALUES(905000, 'Delta Crate', 'delta'), (905001, 'Classic Box', 'base');"
+                          "INSERT INTO items(id, name_en, origin) VALUES(905100, 'Delta Sword', 'delta'), (905101, 'Named', 'base');"
+                          "UPDATE items SET name_ko='있는 이름' WHERE id=905101;")
+        con.commit()
+        con.close()
+        data = dict(self.data)
+        data["src"] = dict(self.data["src"], obj={"905000": 4, "905001": 4 | 16}, item={"905100": 2 | 4, "905101": 2})
+        data["loc"] = {"koKR": dict(self.data["loc"]["koKR"], obj={"905000": "델타 상자", "905001": "클래식 상자"},
+                                    item={"905100": "델타 검", "905101": "다른 이름"})}
+        out = FDB.fill_korean(self.db, data, self.pin)
+        self.assertEqual((out["objects_name_ko"], out["items_name_ko"]), (1, 1))
+        con = sqlite3.connect(self.db)
+        try:
+            got = dict(con.execute("SELECT id, name_ko FROM objects WHERE id >= 905000"))
+            self.assertEqual(got, {905000: "델타 상자", 905001: None})              # 클래식 원천에도 있는 id 는 안 채움
+            got = dict(con.execute("SELECT id, name_ko FROM items WHERE id >= 905100"))
+            self.assertEqual(got, {905100: "델타 검", 905101: "있는 이름"})          # 우리 값은 덮어쓰지 않음
+            self.assertEqual(con.execute("SELECT COUNT(*) FROM value_fills WHERE table_name IN ('objects','items')").fetchone()[0], 2)
+        finally:
+            con.close()
+        self.assertEqual(FDB.fill_korean(self.db, data, self.pin)["objects_name_ko"], 1)   # 다시 해도 같음
+
     def test_policy_rule(self):
         r = next(x for x in OV.load_policy()["rules"] if x["id"] == FDB.KO_POLICY)
         self.assertEqual((r["rule"], r["audit"]), ("fill_only", False))
