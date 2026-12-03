@@ -2542,6 +2542,16 @@
    ]
   },
   {
+   "id": "find-text-one-char-non-stat",
+   "trap": "능력치가 아닌 한 글자('독')는 '맹독'·'독특한' 오탐이라 거절",
+   "tool": "local_find_text",
+   "args": {
+    "query": "독 포만감",
+    "kind": "item"
+   },
+   "error": true
+  },
+  {
    "id": "list-gear-armor-not-string",
    "trap": "armor 에 목록을 주면 내부 오류가 아니라 인자 오류",
    "tool": "local_list",

@@ -338,6 +338,7 @@ TOOLS += [
 ]
 FT_DEFAULT, FT_MAX, FT_TERMS, FT_SNIP = 10, 30, 5, 60
 FT_KINDS = ("quest", "item", "spell")
+FT_ONE_CHAR = {"힘"}          # local_find_text 가 받는 한 글자 낱말(능력치). 낱말 처음 경계로만 맞춘다
 TOOLS += [
     {"name": "local_find_text",
      "description": "이름을 모르고 내용으로 찾을 때 쓴다(예: '토막나무 주둔지에 발톱을 가져가는 퀘스트', '사용하면 체력을 회복하는 물약'). "
@@ -2281,9 +2282,10 @@ class LocalServer:
         if not isinstance(q, str) or not q.strip() or len(q) > MAX_QUERY:
             raise ToolError(f"query 는 1~{MAX_QUERY}자 문자열이어야 합니다.")
         terms = q.split()[:FT_TERMS]
-        # 한 글자 낱말은 한글('힘', '독')만, 2자 이상 낱말과 함께일 때만 받는다(CQ-069). 영문 한 글자는 거의 모든 행에 걸린다
-        if any(len(t) < 2 and (t.isascii() or all(len(u) < 2 for u in terms)) for t in terms):
-            raise ToolError("각 낱말은 2자 이상이어야 합니다(한글 한 글자는 2자 이상 낱말과 함께만, 예: '포만감 힘').")
+        # 한 글자 낱말은 능력치 낱말(FT_ONE_CHAR, 예 '힘')만, 2자 이상 낱말과 함께일 때만 받고 낱말 앞 경계(공백·문장 처음)로
+        # 맞춘다(CQ-069). 그 밖의 한 글자('독')는 '맹독'·'독특한' 같은 낱말 속에 걸려 오탐이 된다
+        if any(len(t) < 2 and (t not in FT_ONE_CHAR or all(len(u) < 2 for u in terms)) for t in terms):
+            raise ToolError("각 낱말은 2자 이상이어야 합니다(한 글자는 능력치 '힘'만 2자 이상 낱말과 함께, 예: '포만감 힘').")
         kind = args.get("kind")
         if kind is not None and kind not in FT_KINDS:
             raise ToolError("kind 는 quest, item, spell 중 하나입니다.")
@@ -2291,7 +2293,7 @@ class LocalServer:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= FT_MAX:
             raise ToolError(f"limit 는 1~{FT_MAX} 정수여야 합니다.")
         filtered = self._me is not None or self._race_bit is not None
-        like = [("%" + _like(t) + "%") for t in terms]
+        like = [("% " + _like(t) + "%") if len(t) < 2 else ("%" + _like(t) + "%") for t in terms]
         # 종류 -> (표, 검색 대상 식(이름 + 내용), 내용 열). 이름과 내용을 섞은 질문도 모든 낱말이 한 항목 안에 있으면 찾는다
         spec = {"quest": ("quests", "coalesce(name_ko,'') || ' ' || coalesce(name_en,'') || ' ' || coalesce(objectives_ko,'') || ' ' || coalesce(objectives_en,'')",
                           ("objectives_ko", "objectives_en")),
@@ -2315,7 +2317,8 @@ class LocalServer:
             if not set(need) <= have:
                 skipped.append(k)                    # 예전 DB: 설명 열이 아직 없다(build --wago 필요)
                 continue
-            where = " AND ".join(f"({hay}) LIKE ? ESCAPE '\\'" for _ in terms)
+            where = " AND ".join((f"(' ' || {hay}) LIKE ? ESCAPE '\\'" if len(t) < 2 else f"({hay}) LIKE ? ESCAPE '\\'")
+                                 for t in terms)       # 한 글자 낱말은 앞에 공백을 붙여 낱말 처음에서만 맞춘다
             sel = ", ".join("coalesce(effect_resolved_ko, effect_ko) AS effect_resolved_ko" if c == "effect_resolved_ko" else c
                             for c in need)
             rows = self.db.q(f"SELECT id, name_ko, name_en, {sel} FROM {table} WHERE {where} "

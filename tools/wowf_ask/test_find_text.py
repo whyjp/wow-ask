@@ -42,6 +42,8 @@ def make_db(path: Path, with_item_desc: bool = True) -> None:
             (10, "치유 물약", "Healing Potion", "붉은 액체가 담겨 있다.", "생명력이 $s1만큼 회복됩니다."),
             (11, "마나 물약", "Mana Potion", None, "마나가 $s1만큼 회복됩니다."),
             (12, None, "Unknown Draught", None, "생명력이 $s1만큼 회복됩니다."),
+            (13, "힘 스테이크", "Str Steak", None, "포만감을 느끼게 되고 힘이 증가합니다."),
+            (14, "맹독 스무디", "Venom Smoothie", None, "포만감을 느끼게 되고 기운힘 증가합니다."),
         ])
     else:
         con.execute("INSERT INTO items VALUES(10, '치유 물약', 'Healing Potion')")
@@ -147,7 +149,12 @@ class TestFindText(unittest.TestCase):
 
     def test_single_hangul_with_longer_word(self):
         _, err = self.ft({"query": "발톱 힘"})
-        self.assertFalse(err)                                                    # 한글 한 글자는 2자 이상 낱말과 함께면 받는다(CQ-069)
+        self.assertFalse(err)                                                    # 능력치 한 글자는 2자 이상 낱말과 함께면 받는다(CQ-069)
+        d, err = self.ft({"query": "포만감 힘", "kind": "item"})
+        self.assertEqual([x["id"] for x in d["results"]], [13])                  # 낱말 처음 경계: '기운힘' 속 '힘'은 안 걸린다
+        for q in ("독 포만감", "포만감 독"):                                     # 능력치 낱말이 아닌 한 글자는 오탐('맹독')이라 거절
+            _, err = self.ft({"query": q})
+            self.assertTrue(err, q)
 
 
 if __name__ == "__main__":
