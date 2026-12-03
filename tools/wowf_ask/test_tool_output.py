@@ -196,9 +196,11 @@ class ListTool(Base):
         err, d = self.call("local_list", {"kind": "gear", "slot": "양손", "level_min": 24, "level_max": 30})
         self.assertEqual([x["id"] for x in d["items"]], [105, 106])                 # 무기는 DPS 순
         self.assertEqual(d["items"][0]["sources"], ["vendor"])
-        for bad in ({"slot": "꼬리"}, {"stat": "행운"}, {"armor": "wood"}):
+        for bad in ({"slot": "꼬리"}, {"stat": "행운"}, {"armor": "wood"}, {"armor": ["plate"]}, {"armor": {"a": 1}},
+                    {"slot": ["손목"]}, {"stat": 3}):
             err, msg = self.call("local_list", dict({"kind": "gear"}, **bad))
             self.assertTrue(err, bad)
+            self.assertNotIn("내부 오류", msg, bad)                                  # 일반 예외 방어가 아니라 인자 검증으로 거절
 
     def test_elites_zone_level(self):
         err, d = self.call("local_list", {"kind": "elites", "zone": "진타알로"}, faction="Horde")

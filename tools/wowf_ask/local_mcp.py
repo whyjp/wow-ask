@@ -3225,7 +3225,7 @@ class LocalServer:
             where.append("inventory_type IN (%s)" % ",".join(str(i) for i in sorted(inv)))
         armor = args.get("armor")
         if armor is not None:
-            if armor not in GEAR_ARMOR:
+            if not isinstance(armor, str) or armor not in GEAR_ARMOR:
                 raise ToolError("armor 는 cloth, leather, mail, plate, shield 중 하나입니다.")
             where.append("class_id = 4 AND subclass_id = ?")
             params.append(GEAR_ARMOR[armor])
