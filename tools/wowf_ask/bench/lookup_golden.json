@@ -2517,6 +2517,31 @@
    ]
   },
   {
+   "id": "faction-reward-exalted-kept",
+   "trap": "보상이 40개를 넘어도 확고한 동맹 보상이 잘리지 않는다(아라소르 연맹 78개 중 확고 12)",
+   "tool": "local_faction",
+   "args": {
+    "id": 509
+   },
+   "expect": [
+    [
+     "eq",
+     "reward_items[0].standing_ko",
+     "확고한 동맹"
+    ],
+    [
+     "eq",
+     "reward_items_by_standing.확고한 동맹",
+     12
+    ],
+    [
+     "eq",
+     "reward_items_count",
+     78
+    ]
+   ]
+  },
+  {
    "id": "list-gear-armor-not-string",
    "trap": "armor 에 목록을 주면 내부 오류가 아니라 인자 오류",
    "tool": "local_list",

@@ -36,7 +36,8 @@ INSERT INTO ui_map_bounds VALUES(1427, 0, -7400, -6300, -2700, -900, 3), (1428, 
 INSERT INTO areas VALUES('uimap', 1427, '이글거리는 협곡', 'Searing Gorge', NULL), ('uimap', 1428, '불타는 평원', 'Burning Steppes', NULL);
 INSERT INTO objects VALUES(2040, '미스릴 광맥', 'Mithril Deposit');
 INSERT INTO npcs(id, name_ko, name_en, friendly_to, npc_flags) VALUES(500, '병참장교', 'Quartermaster', 'A', 4);
-INSERT INTO factions VALUES(730, '스톰파이크 경비대', 'Stormpike Guard', 'Alliance', NULL, 1), (731, '빈 진영', 'Empty', NULL, NULL, 2);
+INSERT INTO factions VALUES(730, '스톰파이크 경비대', 'Stormpike Guard', 'Alliance', NULL, 1), (731, '빈 진영', 'Empty', NULL, NULL, 2),
+  (732, '큰 진영', 'Big', NULL, NULL, 3);
 INSERT INTO items(id, name_ko, name_en, quality, required_level, vendors, buy_price, inventory_type, min_faction_id, min_reputation)
   VALUES(10, '반지', 'Ring', 3, 60, '[500]', 120000, 11, 730, 7), (11, '물', 'Water', 1, 0, NULL, 25, 0, NULL, NULL),
         (12, '빵', 'Bread', 1, 5, '[501, 500]', 50, 0, NULL, NULL);
@@ -76,6 +77,9 @@ def make_db(path: Path) -> None:
     rows = [("object", 2040, "spawn", 1417, 10 + i * 0.1, 20.0, "ok") for i in range(30)]      # 앞쪽 30개는 한 지도
     rows += [("object", 2040, "spawn", 1445, 38.84 + i, 67.61, "ok") for i in range(6)]          # 뒤쪽 6개가 다른 지도
     con.executemany("INSERT INTO locations(kind, id, role, ui_map_id, x, y, status) VALUES (?,?,?,?,?,?,?)", rows)
+    con.executemany("INSERT INTO items(id, name_ko, name_en, quality, min_faction_id, min_reputation) VALUES (?,?,?,1,732,?)",
+                    [(2000 + i, f"우호 보상 {i}", f"Honored {i}", 5) for i in range(45)]
+                    + [(3000 + i, f"확고 보상 {i}", f"Exalted {i}", 7) for i in range(3)])
     con.executemany("INSERT INTO locations(kind, id, role, area_id, ui_map_id, x, y, status) VALUES ('npc',?,'spawn',?,1425,1,1,'ok')",
                     [(700, 47), (700, 47), (701, 47), (702, 47), (703, 47), (704, 47), (705, 10)])
     con.commit()
@@ -224,6 +228,14 @@ class FactionRewards(Base):
         self.assertEqual((d["reward_items"][0]["standing_ko"], d["reward_items"][0]["slot_ko"]), ("확고한 동맹", "손가락"))
         err, d = self.call("local_faction", {"id": 731})
         self.assertNotIn("reward_items", d)
+
+    def test_high_standing_kept_under_cap(self):
+        err, d = self.call("local_faction", {"id": 732})                          # 우호 45개 + 확고한 동맹 3개(상한 40)
+        self.assertEqual(d["reward_items_count"], 48)
+        self.assertEqual(d["reward_items_by_standing"], {"확고한 동맹": 3, "우호": 45})
+        self.assertEqual([x["standing_ko"] for x in d["reward_items"][:3]], ["확고한 동맹"] * 3)
+        self.assertEqual(len(d["reward_items"]), 40)
+        self.assertTrue(d["reward_items_truncated"])
 
 
 if __name__ == "__main__":

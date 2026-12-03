@@ -1701,21 +1701,30 @@ class LocalServer:
         return self._wout("faction", r, cands)
 
     def _faction_rewards(self, r: dict) -> None:
-        """평판 보상(CQ-080): 이 진영 평판을 구매·사용 조건으로 거는 아이템(items.min_faction_id 역색인). 평판 단계 순."""
+        """평판 보상(CQ-080): 이 진영 평판을 구매·사용 조건으로 거는 아이템(items.min_faction_id 역색인).
+        높은 단계부터(상한에 걸려도 확고한 동맹 보상이 먼저 남는다), 단계별 개수는 by_standing."""
         cols = {c[1] for c in self.db.q("PRAGMA table_info(items)")}
         if "min_faction_id" not in cols:
             return
         rows = self.db.q("SELECT id, name_ko, name_en, quality, required_level, min_reputation, inventory_type FROM items "
-                         "WHERE min_faction_id=? ORDER BY min_reputation, quality DESC, id", (r["id"],))
+                         "WHERE min_faction_id=? ORDER BY min_reputation DESC, quality DESC, id", (r["id"],))
         if not rows:
             return
         r["reward_items_count"] = len(rows)
+        by: dict = {}
+        for x in rows:
+            k = STANDING_KO.get(x["min_reputation"], str(x["min_reputation"]))
+            by[k] = by.get(k, 0) + 1
+        r["reward_items_by_standing"] = by            # 높은 단계부터(삽입 순서)
         r["reward_items"] = [{k: v for k, v in {"id": x["id"], "name_ko": x["name_ko"], "name_en": x["name_en"],
                                                 "quality": x["quality"], "required_level": x["required_level"] or None,
                                                 "standing_ko": STANDING_KO.get(x["min_reputation"]),
                                                 "slot_ko": INVTYPE_KO.get(x["inventory_type"])}.items() if v is not None}
                              for x in rows[:40]]
-        r["reward_items_note"] = ("이 진영 평판 단계(standing_ko)가 있어야 사는(쓰는) 아이템. 클라이언트 아이템 요구 조건(min_faction_id)에서 "
+        if len(rows) > 40:
+            r["reward_items_truncated"] = True
+        r["reward_items_note"] = ("이 진영 평판 단계(standing_ko)가 있어야 사는(쓰는) 아이템, 높은 단계부터. 단계별 전체 개수는 "
+                                  "reward_items_by_standing. 클라이언트 아이템 요구 조건(min_faction_id)에서 "
                                   "뽑았고, 판매 NPC·가격은 local_item 으로 본다. 평판 조건이 없는 퀘스트 보상은 여기에 없다.")
 
     def local_race(self, args) -> str:
