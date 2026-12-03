@@ -109,6 +109,27 @@ OM_STATUS = "community"
 OM_NOTE = ("OpenMap(MIT) 커뮤니티 데이터. status=community 는 공략/모딩 데이터이며 포에버 클라이언트 확인 전이라는 뜻이다. "
            "areas.exploration_level 등 다른 값과 다를 수 있으니 둘 다 근거로 말한다.")
 MAX_ENTRANCES = 8
+CLIENT_LEVELS_NOTE = ("content_tuning_level 은 클라이언트 DB2 ContentTuning 의 던전 조율 레벨(권장 범위의 최솟값과 다를 수 있다), "
+                      "entry_level 은 MapDifficulty 입장 안내 문구의 최소 레벨이다. 둘 다 클라이언트 값, level_range 는 커뮤니티 값이다.")
+# 아이템 속성 표시(F1). 번호는 클라이언트 열거값(ItemSparse.Bonding/InventoryType/DamageType), 이름은 안내용
+BONDING_KO = {0: "귀속 없음", 1: "획득 시 귀속", 2: "착용 시 귀속", 3: "사용 시 귀속", 4: "퀘스트 아이템"}
+INVTYPE_KO = {1: "머리", 2: "목", 3: "어깨", 4: "셔츠", 5: "가슴", 6: "허리", 7: "다리", 8: "발", 9: "손목", 10: "손",
+              11: "손가락", 12: "장신구", 13: "한손", 14: "방패", 15: "원거리(활)", 16: "등", 17: "양손", 18: "가방",
+              19: "휘장", 20: "가슴(로브)", 21: "주장비", 22: "보조장비", 23: "보조장비(손에 듦)", 24: "탄약", 25: "투척",
+              26: "원거리(총·석궁·마법봉)", 27: "화살통", 28: "성물"}
+STANDING_KO = {0: "증오", 1: "적대", 2: "약간 적대", 3: "중립", 4: "약간 우호", 5: "우호", 6: "매우 우호", 7: "확고한 동맹"}
+DAMAGE_SCHOOL_KO = {0: "물리", 1: "신성", 2: "화염", 3: "자연", 4: "냉기", 5: "암흑", 6: "비전"}
+WOWSIMS_NOTE = ("stats(능력치)와 weapon_*(무기 피해·속도)는 wowsims/forever(MIT, 포에버 클라이언트 DB2 에서 생성, 빌드 미확인)의 "
+                "기본 수치다. random_suffix=1 이면 '…의 ○○' 접미사 능력치는 빠져 있다.")
+
+
+def _money_ko(copper) -> str | None:
+    if not isinstance(copper, int) or copper <= 0:
+        return None
+    g, s, c = copper // 10000, copper // 100 % 100, copper % 100
+    return " ".join(f"{v}{u}" for v, u in ((g, "골드"), (s, "실버"), (c, "코퍼")) if v)
+
+
 ZQ_DEFAULT, ZQ_MAX = 15, 30
 MISSING_KO = "(한국어 이름 미확인)"
 DELTA_ORIGINS = ("delta", "traces", "fixes")
@@ -154,7 +175,7 @@ TOOLS = [
     {
         "name": "local_quest",
         "description": "퀘스트 하나(id 또는 name): 레벨, 시작/종료 NPC·오브젝트와 그 좌표(uiMapId, x, y), 목표 문구, "
-                       "보상 아이템, 선행 퀘스트, 다음 퀘스트. 이름이 여러 개 맞으면 candidates 를 함께 준다. "
+                       "보상 아이템, 선행 퀘스트, 다음 퀘스트, 반복 가능 여부(repeatable). 이름이 여러 개 맞으면 candidates 를 함께 준다. "
                        "gate 는 선행 퀘스트를 플레이어 진행과 대조한 결과다: available(true 지금 받을 수 있음, false 불가, null 진행 정보 없음), "
                        "reason(done 이미 완료, in_log 진행 중, prereq 선행 미완료), requires_all(전부 끝내야 하는 선행), "
                        "requires_any(그중 하나만 끝내면 되는 선행), blocked_by(아직 안 끝난 선행과 상태).",
@@ -167,8 +188,15 @@ TOOLS = [
     },
     {
         "name": "local_item",
-        "description": "아이템 하나(id 또는 name): 아이템 레벨, 착용 레벨, 드롭 NPC/오브젝트(대표 좌표), 판매 NPC, "
-                       "보상으로 주는 퀘스트, 시작하는 퀘스트. 품질과 아이콘은 로컬 DB 에 없다.",
+        "description": "아이템 하나(id 또는 name): 품질(quality), 아이템 레벨, 착용 레벨, 판매가(sell_price 코퍼, sell_price_text), "
+                       "귀속(bonding, bonding_ko), 착용 부위(inventory_type, slot_ko), 중첩(stackable), 고유(max_count), "
+                       "가방 칸(container_slots), 요구 기술(required_skill, required_skill_rank), 무기 속도(weapon_delay_ms, "
+                       "weapon_speed)와 피해(weapon_min_damage, weapon_max_damage, weapon_dps), 능력치(stats: Agility 등), "
+                       "세트(item_set_id, item_set_name), 평판 요구(required_reputation: 진영과 단계, min_faction_id, min_reputation), "
+                       "명예 계급 요구(required_pvp_rank), 드롭 NPC/오브젝트(대표 좌표), 판매 NPC, 보상으로 주는 퀘스트, 시작하는 "
+                       "퀘스트. 속성은 wago ItemSparse(포에버 1.60.1.71139), 능력치·무기 피해는 wowsims/forever(MIT). "
+                       "overridden 이 있으면 그 필드는 원본(QuestieDB 등)과 다르고 클라이언트 값 우선 정책으로 바뀐 것이다"
+                       "(source_value 원본, winner 최종 출처, note=suspect_client_value 면 클라이언트 값이 의심스러움).",
         "inputSchema": {"type": "object", "properties": dict(_ID_OR_NAME), "additionalProperties": False},
     },
 ]
@@ -231,7 +259,8 @@ TOOLS += [
          "id": _ID_OR_NAME["id"], "name": _ID_OR_NAME["name"],
          "token": {"type": "string", "maxLength": 30}, **_FILTERS}, "additionalProperties": False}},
     {"name": "local_dungeon",
-     "description": "던전/레이드(id 또는 name, 한국어·영어 부분 일치) 프로필: 한국어 이름, 레벨 범위(level_range), 입구 위치"
+     "description": "던전/레이드(id 또는 name, 한국어·영어 부분 일치) 프로필: 한국어 이름, 종류(instance_kind: dungeon|raid|"
+                    "battleground|zone), 레벨 범위(level_range), 클라이언트 조율 레벨(content_tuning_level)과 입장 최소 레벨(entry_level), 입구 위치"
                     "(entrances: ui_map_id, x, y, 지도 이름), 최대 인원, 진영, 보스 목록. 던전 레벨/입구 질문은 이 도구를 먼저 쓴다. "
                     "레벨 범위와 입구는 OpenMap(MIT, 커뮤니티 모딩 데이터, status=community: 포에버 클라이언트 확인 전)이고 "
                     "entrances[].approx=true 인 좌표는 계산한 근사다." + _WAGO_NOTE,
@@ -658,6 +687,9 @@ class LocalServer:
                                        "class_mask", "zone_id", "ui_map_id", "objectives_ko", "objectives_en")
                 if r.get(k) is not None}
         self._mark(body, "quest", qid)
+        if r.get("repeatable"):                  # QuestieDB specialFlags 반복 가능(일일/주간 구분은 원천에 없음)
+            body["repeatable"] = True
+            body["repeatable_note"] = "반복 가능 퀘스트(QuestieDB specialFlags). 일일·주간 여부는 로컬 원천에 없다."
         body["starters"] = [x for k in ("npc", "object", "item") for x in self._refs(k, st.get(k), True)]
         body["enders"] = [x for k in ("npc", "object") for x in self._refs(k, en.get(k), True)]
         if r.get("reward_items"):
@@ -700,9 +732,39 @@ class LocalServer:
         if r is None:
             raise ToolError(f"아이템 {iid} 가 로컬 DB 에 없습니다.")
         body = {k: v for k, v in r.items() if k not in ("npc_drops", "object_drops", "item_drops", "vendors",
-                                                         "quest_rewards", "start_quest")}
-        body["quality"] = None
-        body["note"] = "품질/아이콘은 로컬 DB(QuestieDB)에 없다. 필요하면 wowdb."
+                                                         "quest_rewards", "start_quest", "stats_source")}
+        if r.get("inventory_type") in INVTYPE_KO:   # ItemSparse 에 없어도 Item.InventoryType 으로 채운 행이 있다
+            body["slot_ko"] = INVTYPE_KO.get(r["inventory_type"])
+        if "sell_price" in r:                    # F1(ItemSparse) 열이 있는 DB: 귀속·판매가를 읽기 쉬운 말로도 준다
+            body["bonding_ko"] = BONDING_KO.get(r.get("bonding"))
+            body["sell_price_text"] = _money_ko(r.get("sell_price")) or ("팔 수 없음" if r.get("sell_price") == 0 else None)
+            if r.get("min_faction_id"):          # 평판 요구(ItemSparse.MinFactionID/MinReputation)
+                f = self.db.q("SELECT name_ko, name_en FROM factions WHERE id=?", (r["min_faction_id"],))                     if self._has("factions") else []
+                body["required_reputation"] = {k: v for k, v in (
+                    ("faction_id", r["min_faction_id"]), ("faction_ko", f[0]["name_ko"] if f else None),
+                    ("faction_en", f[0]["name_en"] if f else None), ("standing", r.get("min_reputation")),
+                    ("standing_ko", STANDING_KO.get(r.get("min_reputation")))) if v is not None}
+            if r.get("weapon_delay_ms"):
+                body["damage_school_ko"] = DAMAGE_SCHOOL_KO.get(r.get("damage_type"))
+            body = {k: v for k, v in body.items() if v is not None}
+        if isinstance(r.get("stats"), str):
+            try:
+                body["stats"] = json.loads(r["stats"])
+            except ValueError:
+                pass
+        if r.get("stats_source"):
+            body["stats_note"] = WOWSIMS_NOTE
+        if r.get("quality") is None:
+            body["note"] = "품질은 로컬 DB(wago ItemSparse, wowsims)에 없다. 필요하면 wowdb."
+        if self._has("value_overrides"):         # 빌드가 원본과 다른 값으로 덮어쓴 필드(override_policy.json)
+            ov = {}
+            for o in self.db.q("SELECT field, source_value, source, winner_source, note FROM value_overrides "
+                               "WHERE table_name='items' AND row_id=? ORDER BY rowid LIMIT 20", (iid,)):
+                if o["field"] not in ov:          # 같은 필드가 여러 번 바뀌었으면 맨 처음 원본을 보인다
+                    ov[o["field"]] = {k: v for k, v in (("source_value", o["source_value"]), ("source", o["source"]),
+                                                        ("winner", o["winner_source"]), ("note", o["note"])) if v is not None}
+            if ov:
+                body["overridden"] = ov
         if r.get("npc_drops"):
             body["dropped_by_npcs"] = self._refs("npc", r["npc_drops"], True)
             body["dropped_by_npcs_total"] = len(r["npc_drops"])
@@ -1456,9 +1518,14 @@ class LocalServer:
             r["note"] = "dungeons 표에 같은 이름이 없어 OpenMap 항목으로만 답한다."
         elif is_opposite(r.get("faction"), self._me):
             r["opposite_faction"] = True
-        if ents:
-            group = [e for e in ents if r.get("id") is not None and (e["dungeon_id"] == r["id"] or (
-                e["instance_map_id"] and e["instance_map_id"] == r.get("map_id")))] or list(ents)
+        lv_min, lv_max, lv_src = r.pop("level_min", None), r.pop("level_max", None), r.pop("level_source", None)
+        r.pop("map_match", None)
+        # 날개별 행(검은바위 첨탑 하층/상층, 혈투의 전장 동/서/북)은 같은 지도를 공유하므로 dungeon_id 로 묶인 입구가 먼저다.
+        # 빌드가 레벨을 이미 이어 둔 행(지역 찾기 행 등)은 이름만 걸린 다른 입구로 대신하지 않는다.
+        group = ([e for e in ents if r.get("id") is not None and e["dungeon_id"] == r["id"]]
+                 or [e for e in ents if r.get("id") is not None and e["dungeon_id"] is None and e["instance_map_id"]
+                     and e["instance_map_id"] == r.get("map_id")] or ([] if lv_min is not None else list(ents)))
+        if group:
             r["entrances"] = [self._entrance(e) for e in group[:MAX_ENTRANCES]]
             lo = min(e["level_min"] for e in group)
             hi = max(e["level_max"] for e in group)
@@ -1470,8 +1537,15 @@ class LocalServer:
             if len(group) > MAX_ENTRANCES:
                 r["entrances_total"] = len(group)
             r.pop("level_note", None)
+        elif lv_min is not None:                 # 지역 찾기 행(instance_kind=zone): 빌드가 OpenMap zone_levels 에서 옮긴 값
+            r["level_range"] = {"min": lv_min, "max": lv_max, "source": (lv_src or "").split(":")[0] or self._om_source(),
+                                "status": OM_STATUS}
+            r["status"], r["status_note"] = OM_STATUS, OM_NOTE
         else:
-            r["level_note"] = "레벨대는 로컬 DB 에 없다(OpenMap 표가 없거나 이 던전이 OpenMap 에 없음). wowdb 참고."
+            r["level_note"] = ("전장은 원천에 레벨대가 없다." if r.get("instance_kind") == "battleground" else
+                               "레벨대는 로컬 DB 에 없다(OpenMap 표가 없거나 이 던전이 OpenMap 에 없음). wowdb 참고.")
+        if r.get("content_tuning_level") or r.get("entry_level"):
+            r["client_levels_note"] = CLIENT_LEVELS_NOTE
         lx = self._leatrix_dungeons(r, ents, args.get("name") if isinstance(args.get("name"), str) else None)
         if lx:
             r["leatrix"] = lx

@@ -76,6 +76,9 @@ WAGO_TABLES: list[tuple[str, tuple[str, ...]]] = [
     ("UiMapAssignment", ("enUS",)),                 # OpenMap 던전 입구 대륙 야드 → 존 지도 좌표
     ("ItemSparse", ("koKR", "enUS")),
     ("Item", ("enUS",)),
+    ("ContentTuning", ("enUS",)),                   # 던전 조율 레벨(LFGDungeons/MapDifficulty.ContentTuningID)
+    ("MapDifficulty", ("enUS",)),                   # 인스턴스 지도 ↔ ContentTuningID, 입장 레벨 문구
+    ("ItemExtendedCost", ("enUS",)),                # 명예·평판·화폐 비용 표(어느 상품에 붙는지는 서버 상점 표)
 ]
 
 

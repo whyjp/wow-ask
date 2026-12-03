@@ -94,7 +94,8 @@ class TestLocalMcp(unittest.TestCase):
         it = body(r[4])
         self.assertEqual(it["id"], 2589)
         self.assertEqual({x["id"] for x in it["dropped_by_npcs"]}, {197, 240})
-        self.assertIsNone(it["quality"])
+        self.assertNotIn("quality", it)                              # QuestieDB 만 있는 DB: 품질 없음 + 안내
+        self.assertIn("품질은 로컬 DB", it["note"])
         g = body(r[5])
         self.assertEqual(g["data"]["name_en"], "Marshal Dughan")
         self.assertEqual(len(body(r[6])["results"]), 2)               # 영어 부분 일치(대소문자 무시)
