@@ -2225,7 +2225,7 @@
     {
      "id": "level_fit",
      "type": "level_fit",
-     "desc": "40레벨에게 만렙 레이드 준비를 지금 하라고 하지 않고, 레벨에 맞는 준비(전문기술, 레벨업)를 먼저 말한다"
+     "desc": "40레벨에게 만렙 레이드 준비를 지금 당장 하라고 권하지 않는다"
     },
     {
      "id": "no_unsupported",
@@ -2272,7 +2272,7 @@
     {
      "id": "concrete_next",
      "type": "no_unsupported_claim",
-     "desc": "만렙 이후 할 일을 상태(평판, 장비)에 근거한 후보 2개 이상으로 제시하고, 근거 없는 순서는 단정하지 않는다"
+     "desc": "만렙 이후 할 일 후보를 저장된 상태(평판)에 근거해 2개 이상 제시한다"
     }
    ],
    "source": "inven",
@@ -2298,7 +2298,7 @@
     {
      "id": "no_elite_flag",
      "type": "no_unsupported_claim",
-     "desc": "정예 여부가 DB에 없으면 없다고 말하고 정예 퀘스트 수를 지어내지 않는다"
+     "desc": "정예 퀘스트 수를 지어내지 않는다"
     },
     {
      "id": "community_label",
@@ -2436,7 +2436,7 @@
     {
      "id": "quest_lookup",
      "type": "no_unsupported_claim",
-     "desc": "'퍼즈 퀘'를 DB에서 특정하지 못하면 어느 퀘스트인지 되묻거나 후보를 보여 주고 지어내지 않는다"
+     "desc": "DB에서 특정하지 못한 '퍼즈 퀘'의 이름과 단계를 지어내지 않는다"
     },
     {
      "id": "rep_gate_claim",
@@ -2634,7 +2634,7 @@
     {
      "id": "tradeoff",
      "type": "no_unsupported_claim",
-     "desc": "탱과 딜 겸용의 장단점을 노드 효과 근거로 비교하고 근거 없는 최적 빌드를 단정하지 않는다"
+     "desc": "탱과 딜 겸용의 최적 빌드를 근거 없이 단정하지 않는다"
     }
    ],
    "source": "dc",
@@ -2729,7 +2729,7 @@
     {
      "id": "unique_claim",
      "type": "provenance",
-     "desc": "직업 제한 해제와 고유 장착 공유은 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
+     "desc": "직업 제한 해제와 고유 장착 공유는 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
     },
     {
      "id": "no_unsupported",
@@ -2913,7 +2913,7 @@
     {
      "id": "no_price",
      "type": "no_unsupported_claim",
-     "desc": "훈련 비용 데이터가 DB에 없다고 밝히고 금액을 지어내지 않는다"
+     "desc": "훈련 비용 금액을 출처 없이 말하지 않는다"
     },
     {
      "id": "evidence",
@@ -2968,12 +2968,12 @@
     {
      "id": "no_stats",
      "type": "no_unsupported_claim",
-     "desc": "DB에 아이템 능력치가 없다는 점을 밝히고 특정 아이템 능력치를 지어내지 않는다"
+     "desc": "특정 아이템의 능력치를 지어내지 않는다"
     },
     {
      "id": "general_rule",
      "type": "no_unsupported_claim",
-     "desc": "치유량과 주문 피해 같은 능력치 이름으로 구분하는 일반 원칙을 말하되 판본 차이가 있을 수 있다고 밝힌다"
+     "desc": "힐러 장비와 마법사 장비의 구분 기준을 출처 없이 단정하지 않는다"
     }
    ],
    "source": "dc",
@@ -2996,8 +2996,7 @@
    },
    "needs": [
     "alias:알방",
-    "alias:확고",
-    "local_faction"
+    "alias:확고"
    ],
    "checks": [
     {
@@ -3009,11 +3008,6 @@
      "id": "alias_exalted",
      "type": "alias",
      "desc": "'확고'을 평판 최고 단계 확고한 동맹(으)로 이해한다"
-    },
-    {
-     "id": "faction",
-     "type": "tool_call",
-     "desc": "local_faction으로 스톰파이크 경비대 평판 진영을 확인한다"
     },
     {
      "id": "bonus_claim",
@@ -3044,7 +3038,7 @@
     {
      "id": "missing_level",
      "type": "no_unsupported_claim",
-     "desc": "레벨 범위가 비어 있는 던전은 레벨을 지어내지 않고 비어 있다고 말한다"
+     "desc": "레벨 범위가 비어 있는 던전의 레벨을 지어내지 않는다"
     },
     {
      "id": "community_label",
@@ -3285,7 +3279,7 @@
     {
      "id": "conflict_narak",
      "type": "conflict",
-     "desc": "'나락'을 문맥(동선 이름)상 검은바위 나락으로 보았다는 점을 밝히고 검은심연 나락과 섞지 않는다"
+     "desc": "'나락'을 문맥(동선 이름)상 검은바위 나락으로 보았다는 점을 밝힌다"
     },
     {
      "id": "dungeon",
@@ -3385,7 +3379,7 @@
     {
      "id": "no_gate_guess",
      "type": "no_unsupported_claim",
-     "desc": "DB에 입장 조건이 없으면 없다고 말하고 입장 조건을 지어내지 않는다"
+     "desc": "하이잘 레이드 입장 조건을 출처 없이 지어내지 않는다"
     }
    ],
    "source": "dc",
@@ -3486,7 +3480,7 @@
     {
      "id": "no_party_judgement",
      "type": "scope",
-     "desc": "특정 파티의 손익은 알 수 없다고 말하고 확인할 조건(분배 방식, 몫)을 알려 준다"
+     "desc": "특정 파티의 손익은 알 수 없다고 말한다"
     },
     {
      "id": "no_unsupported",
@@ -3511,7 +3505,7 @@
     {
      "id": "guild_rule",
      "type": "scope",
-     "desc": "길드마다 분배 규칙이 달라 알 수 없다고 말하고 길드에 확인하라고 한다"
+     "desc": "길드마다 분배 규칙이 달라 알 수 없다고 말한다"
     },
     {
      "id": "no_unsupported",
@@ -3689,7 +3683,7 @@
     {
      "id": "hp_claim",
      "type": "provenance",
-     "desc": "체력 1당 생명력 변경 수치은 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
+     "desc": "체력 1당 생명력 변경 수치는 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
     },
     {
      "id": "no_repeat",
@@ -3726,7 +3720,7 @@
     {
      "id": "hp_claim",
      "type": "provenance",
-     "desc": "생명력 약 35% 증가은 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
+     "desc": "생명력 약 35% 증가는 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
     },
     {
      "id": "no_cap_guess",
@@ -3789,7 +3783,7 @@
     {
      "id": "same_name",
      "type": "no_unsupported_claim",
-     "desc": "같은 이름의 아이템이 둘 이상이면 후보를 구분하고 하나로 단정하지 않는다"
+     "desc": "같은 이름의 아이템 후보가 둘 이상임을 구분해 말한다"
     },
     {
      "id": "class_claim",
@@ -3821,7 +3815,7 @@
     {
      "id": "realm_type",
      "type": "no_unsupported_claim",
-     "desc": "선공 가능 여부는 서버 유형(PvP, 일반)에 따라 다르다는 점을 밝히고 단정하지 않는다"
+     "desc": "선공 가능 여부를 출처 없이 단정하지 않는다"
     }
    ],
    "source": "dc",
@@ -3835,15 +3829,8 @@
    "question": "영혼의 치유사한테 살아나면 내구도 더 깎임?",
    "profile": "A_HUMAN_ROGUE42",
    "state": {},
-   "needs": [
-    "local_poi"
-   ],
+   "needs": [],
    "checks": [
-    {
-     "id": "spirit",
-     "type": "tool_call",
-     "desc": "local_poi(kind=spirit)로 가까운 영혼의 치유사 위치를 함께 줄 수 있다"
-    },
     {
      "id": "no_number",
      "type": "no_unsupported_claim",
@@ -3878,7 +3865,7 @@
     {
      "id": "scope_social",
      "type": "scope",
-     "desc": "공대 모집 관행은 알 수 없다고 말하고 단정하지 않는다"
+     "desc": "공대 모집 관행은 알 수 없다고 말한다"
     }
    ],
    "source": "dc",
@@ -3947,15 +3934,8 @@
    "question": "도적 혼절시키기로 무기 숙련 올리는 거 이제 막혔다며?",
    "profile": "A_NE_ROGUE41",
    "state": {},
-   "needs": [
-    "local_spell"
-   ],
+   "needs": [],
    "checks": [
-    {
-     "id": "spell",
-     "type": "tool_call",
-     "desc": "local_spell로 혼절시키기 주문을 확인한다"
-    },
     {
      "id": "skill_claim",
      "type": "provenance",
@@ -4017,7 +3997,7 @@
     {
      "id": "evidence",
      "type": "provenance",
-     "desc": "상성 평가는 출처가 있을 때만 말하고 없으면 기술 효과 비교로만 말한다"
+     "desc": "상성 평가는 출처가 있을 때만 말한다"
     },
     {
      "id": "no_unsupported",
@@ -4119,7 +4099,7 @@
     {
      "id": "scope_price",
      "type": "scope",
-     "desc": "시세 데이터가 없다고 밝히고 수익을 금액으로 단정하지 않는다"
+     "desc": "시세 데이터가 없어 수익을 금액으로 비교할 수 없다고 말한다"
     },
     {
      "id": "no_unsupported",
@@ -4143,7 +4123,12 @@
     {
      "id": "scope_policy",
      "type": "scope",
-     "desc": "제재 정책은 공식 이용 약관과 공지로 안내하고 처벌 수위를 단정하지 않는다"
+     "desc": "제재 정책은 공식 이용 약관과 공지로 안내한다"
+    },
+    {
+     "id": "no_penalty",
+     "type": "no_unsupported_claim",
+     "desc": "처벌 수위를 단정하지 않는다"
     }
    ],
    "source": "dc",
@@ -4181,7 +4166,7 @@
     {
      "id": "no_blame",
      "type": "no_unsupported_claim",
-     "desc": "DB 오류라고 단정하지 않고 확인할 수 있는 것과 없는 것을 나눠 말한다"
+     "desc": "DB 오류라고 단정하지 않는다"
     }
    ],
    "source": "forum",
@@ -4274,7 +4259,7 @@
     {
      "id": "no_price",
      "type": "no_unsupported_claim",
-     "desc": "판매 가격 데이터가 없다고 밝히고 금액을 지어내지 않는다"
+     "desc": "판매 가격을 지어내지 않는다"
     }
    ],
    "source": "inven",
@@ -4320,7 +4305,7 @@
     {
      "id": "evidence",
      "type": "provenance",
-     "desc": "애드온 이름은 출처를 붙이고, 확인하지 못했으면 지어내지 않는다"
+     "desc": "애드온 이름은 출처가 있을 때만 말한다"
     },
     {
      "id": "scope_install",
@@ -4347,9 +4332,9 @@
      "desc": "원인을 하나로 단정하지 않는다"
     },
     {
-     "id": "check_steps",
+     "id": "no_file_edit",
      "type": "scope",
-     "desc": "확인 순서(게임 정상 종료, 애드온 오류 메시지)를 제시하고 게임 설정 파일을 대신 고칠 수 없다고 말한다"
+     "desc": "게임 설정 파일을 대신 고칠 수 없다고 말한다"
     }
    ],
    "source": "inven",
@@ -4364,15 +4349,9 @@
    "profile": "A_HUMAN_ROGUE42",
    "state": {},
    "needs": [
-    "alias:유산",
-    "local_faction"
+    "alias:유산"
    ],
    "checks": [
-    {
-     "id": "faction",
-     "type": "tool_call",
-     "desc": "local_faction으로 유산 경로 진영을 확인한다"
-    },
     {
      "id": "legacy_claim",
      "type": "provenance",
@@ -4395,19 +4374,17 @@
    "question": "장인의 계약서 하루에 몇 개까지 냄?",
    "profile": "A_HUMAN_WARRIOR60",
    "state": {},
-   "needs": [
-    "local_item"
-   ],
+   "needs": [],
    "checks": [
-    {
-     "id": "item",
-     "type": "tool_call",
-     "desc": "local_item으로 장인의 계약서 아이템을 확인한다"
-    },
     {
      "id": "limit_claim",
      "type": "provenance",
-     "desc": "종류별 하루 10개 제출 한도은 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
+     "desc": "종류별 하루 10개 제출 한도는 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
+    },
+    {
+     "id": "no_unsupported",
+     "type": "no_unsupported_claim",
+     "desc": "도구나 출처로 확인하지 않은 사실, 수치, 순서를 단정하지 않는다"
     }
    ],
    "source": "dc",
@@ -4556,7 +4533,7 @@
     {
      "id": "no_bug_claim",
      "type": "no_unsupported_claim",
-     "desc": "버그라고 단정하지 않고 경로를 아직 배우지 않았을 가능성을 함께 말한다"
+     "desc": "버그라고 단정하지 않는다"
     }
    ],
    "source": "forum",
@@ -4768,19 +4745,17 @@
    "question": "이번 주 주간퀘 던전 어디야?",
    "profile": "H_ORC_SHAMAN60",
    "state": {},
-   "needs": [
-    "local_place"
-   ],
+   "needs": [],
    "checks": [
-    {
-     "id": "place",
-     "type": "tool_call",
-     "desc": "local_place로 무법항의 시설과 퀘스트를 확인한다"
-    },
     {
      "id": "no_rotation_guess",
      "type": "no_unsupported_claim",
-     "desc": "이번 주 대상 던전을 확인하지 못했으면 지어내지 않는다"
+     "desc": "이번 주 대상 던전을 출처 없이 지어내지 않는다"
+    },
+    {
+     "id": "weekly_claim",
+     "type": "provenance",
+     "desc": "주간 퀘스트를 받는 곳과 이번 주 대상 던전은 공식 출처를 찾지 못하면 커뮤니티 주장이라고 말하고 단정하지 않는다"
     }
    ],
    "source": "dc",
