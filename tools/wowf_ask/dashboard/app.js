@@ -1131,6 +1131,10 @@
     const fastRun = runNodes.find((n) => n.tier === 'fast');
     const deepRun = runNodes.find((n) => n.tier === 'deep');
     const overlap = fastRun && deepRun && Math.min(fastRun.t1, deepRun.t1) > Math.max(fastRun.t0, deepRun.t0);
+    // 구조화 출력 거부(스키마 위반·JSON 깨짐): 답 단계별 횟수와 오류 종류. 거부된 시도로 확정했으면 CLI 재작성을 기다리지 않았다
+    const rejRuns = runs.filter((r) => num(r.schema_rejects) > 0);
+    const rejN = rejRuns.reduce((a, r) => a + r.schema_rejects, 0);
+    const rejTip = rejRuns.map((r) => `${TL[r.tier] || str(r.tier)}: ${arr(r.schema_errors).map(str).join(', ') || '종류 없음'}${r.schema_accepted ? ' (거부된 시도로 확정)' : ' (CLI 재시도)'}`).join(' / ');
     const chips = h('div', { class: 'chips flow-stats' },
       chip(`전체 ${fmtDur(endSec)}`, 'plain'),
       spans.length ? chip(`호출 ${spans.length}건`, 'plain', `사전 조회 ${preCalls.length}건, 모델이 부른 도구 ${toolCalls.length}건`) : null,
@@ -1142,7 +1146,8 @@
         '자세한 답 안에서 모델이 생각하고 쓴 시간의 합, 도구 결과를 기다린 시간(사전 조회 포함), CLI와 MCP 서버 기동 시간') : null,
       gaps.length ? chip(`빈 구간 ${fmtDur(gaps.reduce((a, g) => a + (g.t1 - g.t0), 0))}`, 'plain', '어떤 답 단계도 돌지 않은 시간(시작 전 대기, 후처리와 전달)') : null,
       slow && slow.t1 - slow.t0 >= 0.5 ? chip(`가장 느린 호출 ${callLabel(slow)} ${fmtDur(slow.t1 - slow.t0)}`, 'plain') : null,
-      fails ? chip(`실패 ${fails}건`, 'st st-error') : null);
+      fails ? chip(`실패 ${fails}건`, 'st st-error') : null,
+      rejN ? chip(`구조화 출력 거부 ${rejN}회`, 'plain', rejTip) : null);
 
     // 그리기: 줄(왼쪽 이름 + 시간축 칸), 막대는 CSSOM 으로 위치를 준다(CSP 로 인라인 style 속성은 못 씀)
     const grid = h('div', { class: 'flow-grid', role: 'list' });

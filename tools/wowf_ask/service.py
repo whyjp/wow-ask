@@ -894,6 +894,18 @@ def _hb_view(rec: dict):
     return None
 
 
+def schema_stats(res) -> dict:
+    """러너 결과의 구조화 출력 거부 기록(timing.schema_rejects 등)을 답 단계 구간에 붙일 모양으로.
+    0회도 {"schema_rejects": 0}으로 남긴다(대시보드에서 정상과 미기록을 구분). 러너가 기록하지 않았으면 빈 dict."""
+    t = res.get("timing") if isinstance(res, dict) else None
+    if not isinstance(t, dict) or not isinstance(t.get("schema_rejects"), int):
+        return {}
+    if not t["schema_rejects"]:
+        return {"schema_rejects": 0}
+    return {"schema_rejects": int(t["schema_rejects"]), "schema_errors": [str(x)[:200] for x in (t.get("schema_errors") or [])[:3]],
+            "schema_accepted": bool(t.get("schema_accepted"))}
+
+
 def summary(rec: dict) -> dict:
     """요약: answers 는 본문 없이 {n, tier, ms, cost_usd, conf, nlines} (계약 20, 대시보드 모양)."""
     out = {k: rec.get(k) for k in SUMMARY_KEYS}
@@ -1556,7 +1568,7 @@ class AskService:
         if rec is not None:        # 세 번째 LLM 호출도 파이프라인에 보이게 구간을 남긴다
             t1 = round(time.time() - job.t_recv, 2)
             rec.setdefault("tier_runs", []).append({"tier": "salvage", "ms": ms, "ok": bool(out.get("ok") and out.get("lines")),
-                                                    "t0": max(0.0, round(t1 - ms / 1000.0, 2)), "t1": t1})
+                                                    "t0": max(0.0, round(t1 - ms / 1000.0, 2)), "t1": t1, **schema_stats(out)})
         if not out.get("ok") or not out.get("lines"):
             self._say("salvage 실패 - 폴백", level="warn")
             return None
@@ -2188,7 +2200,7 @@ class AskService:
                 if rec is not None and not rec.get("tier_runs"):     # 단일 실행 경로도 답 단계(LLM) 구간을 남긴다
                     t1 = round(time.time() - job.t_recv, 2)
                     rec["tier_runs"] = [{"tier": "deep", "ms": ms, "ok": bool(res.get("ok")), "single": True,
-                                         "t0": max(0.0, round(t0 - job.t_recv, 2)), "t1": t1}]
+                                         "t0": max(0.0, round(t0 - job.t_recv, 2)), "t1": t1, **schema_stats(res)}]
                 fallback_err = None
                 with self._early_lock:
                     early = self._early.get(job.qid)
@@ -2456,7 +2468,8 @@ class AskService:
                                                         "t0": max(0.0, round(t1 - ms / 1000.0, 2)), "t1": t1,
                                                         "nlines": len(res.get("lines") or []),
                                                         "cost_usd": (res.get("meta") or {}).get("total_cost_usd"),
-                                                        "err": None if ok else ("killed" if killed else str(res.get("error"))[:40])})
+                                                        "err": None if ok else ("killed" if killed else str(res.get("error"))[:40]),
+                                                        **schema_stats(res)})
             if ok:
                 self.tier_ms[tier].append(ms)
             if st.final:
