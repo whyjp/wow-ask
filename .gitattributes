@@ -1,0 +1,7 @@
+* text=auto eol=lf
+
+# 바이너리
+*.png binary
+*.tga binary
+*.blp binary
+*.ico binary
