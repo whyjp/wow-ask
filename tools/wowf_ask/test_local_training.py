@@ -64,6 +64,44 @@ class TestTraining(unittest.TestCase):
         self.assertEqual(d["ranks"][0]["learned_by_quest"], [{"level": 10, "quests": [1665]}])
         self.assertNotIn("train_cost_total", d)                        # 교관 행이 없으면 합계도 없음
 
+    def _ranked(self, level=None):
+        """같은 이름 '시험 치유' 5행(레벨 0 중복 사본 1 + 랭크 4)에 교관 비용과 수치/설명 열을 가진 DB 로 호출한다."""
+        db = self.dir / "ranked.sqlite"
+        if not db.exists():
+            make_db(db)
+            con = sqlite3.connect(db)
+            con.execute("ALTER TABLE spells ADD COLUMN description_resolved_ko TEXT")
+            con.execute("ALTER TABLE spells ADD COLUMN cast_time_ms INTEGER")
+            rows = [(9001, 0), (9002, 4), (9003, 10), (9004, 20), (9005, 30)]
+            for sid, lv in rows:
+                con.execute("INSERT INTO spells(id, name_ko, name_en, description_resolved_ko, cast_time_ms) VALUES(?,?,?,?,?)",
+                            (sid, "시험 치유", "Test Heal", f"{sid} 회복", 1500))
+                con.execute("INSERT INTO abilities(id, spell_id, name_ko, name_en, rank_ko, learn_level, skill_line, skill_line_ko,"
+                            " category, class_mask, is_talent) VALUES(?,?,?,?,?,?,6,'신성',7,128,0)",
+                            (100 + sid, sid, "시험 치유", "Test Heal", f"{sid - 9000} 레벨", lv))
+            con.executemany("INSERT INTO trainer_spells VALUES('MAGE',?,?,?,NULL,NULL,NULL,NULL,NULL,NULL,'whatstraining@59763c2')",
+                            [(9002, 4, 100), (9003, 10, 300), (9004, 20, 900), (9005, 30, 2000)])
+            con.commit()
+            con.close()
+        s = LM.LocalServer(db, klass="MAGE", level=level)
+        a = {"name": "시험 치유"}
+        s._begin(a)
+        return json.loads(s.local_ability(a))
+
+    def test_training_with_level_filter_and_dedupe(self):
+        for level in (None, 12):
+            d = self._ranked(level)
+            self.assertEqual([r["spell_id"] for r in d["ranks"]], [9002, 9003, 9004, 9005])      # 레벨 0 사본 제외
+            self.assertEqual([r["train_cost"] for r in d["ranks"]], [100, 300, 900, 2000])       # 교관 비용은 모든 랭크에 남는다
+            self.assertEqual([r["train_level"] for r in d["ranks"]], [4, 10, 20, 30])
+            self.assertEqual(d["train_cost_total"], 3300)                                         # 사본(비용 없음)은 합계에 영향 없음
+            self.assertIn("train_source", d)
+        full = self._ranked(None)["ranks"]
+        self.assertTrue(all("stats" in r and "desc" in r for r in full))
+        near = {r["spell_id"]: r for r in self._ranked(12)["ranks"]}
+        self.assertEqual(sorted(i for i, r in near.items() if "stats" in r), [9003, 9004])        # 10레벨(현재) + 20레벨(다음)
+        self.assertEqual(sorted(i for i, r in near.items() if "desc" in r), [9003, 9004])
+
     def test_old_db_without_tables(self):
         d = self.call({"level_min": 20, "level_max": 20}, klass="MAGE", db=self.old)
         self.assertNotIn("train_cost", d["abilities"][0])
