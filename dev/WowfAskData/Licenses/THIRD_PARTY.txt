@@ -62,7 +62,7 @@ WowfAskData 제3자 데이터 고지 (THIRD_PARTY.txt)
 [2] Blizzard 게임 데이터 / wago.tools DB2 공개 CSV 내보내기 (계약 19.6 예외)
     제품 wowf, 빌드 1.60.1.71139, 로케일 koKR/enUS, 취득일 2026-12-03
     URL 형식: https://wago.tools/db2/<Table>/csv?build=1.60.1.71139[&locale=koKR]
-    사용 테이블: Achievement, Achievement_Category, AreaTable, ChrClasses, ChrRaces, ChrSpecialization, DungeonEncounter, Faction, FactionTemplate, Item, ItemEffect, ItemSparse, ItemXItemEffect, LFGDungeons, Map, SkillLine, SkillLineAbility, SkillLineXTraitTree, SkillRaceClassInfo, Spell, SpellAuraOptions, SpellCastTimes, SpellCategories, SpellCategory, SpellCooldowns, SpellDescriptionVariables, SpellDuration, SpellEffect, SpellItemEnchantment, SpellLevels, SpellMisc, SpellName, SpellPower, SpellProcsPerMinute, SpellRadius, SpellRange, SpellReagents, SpellTargetRestrictions, SpellXDescriptionVariables, Talent, TalentTab, TraitCond, TraitDefinition, TraitEdge, TraitNode, TraitNodeEntry, TraitNodeGroupXTraitCond, TraitNodeGroupXTraitNode, TraitNodeXTraitNodeEntry, UiMap, UiMapAssignment
+    사용 테이블: Achievement, Achievement_Category, AreaTable, ChrClasses, ChrRaces, ChrSpecialization, ContentTuning, DungeonEncounter, Faction, FactionTemplate, Item, ItemEffect, ItemExtendedCost, ItemSparse, ItemXItemEffect, LFGDungeons, Map, MapDifficulty, SkillLine, SkillLineAbility, SkillLineXTraitTree, SkillRaceClassInfo, Spell, SpellAuraOptions, SpellCastTimes, SpellCategories, SpellCategory, SpellCooldowns, SpellDescriptionVariables, SpellDuration, SpellEffect, SpellItemEnchantment, SpellLevels, SpellMisc, SpellName, SpellPower, SpellProcsPerMinute, SpellRadius, SpellRange, SpellReagents, SpellTargetRestrictions, SpellXDescriptionVariables, Talent, TalentTab, TaxiNodes, TaxiPath, TraitCond, TraitDefinition, TraitEdge, TraitNode, TraitNodeEntry, TraitNodeGroupXTraitCond, TraitNodeGroupXTraitNode, TraitNodeXTraitNodeEntry, UiMap, UiMapAssignment
   SpellName.koKR  sha256 ba8095a0cb7598b8  929,616 B
   SpellName.enUS  sha256 02128e7f52b8741d  851,618 B
   Spell.koKR  sha256 435a2040e81fcae4  2,653,918 B
@@ -129,9 +129,20 @@ WowfAskData 제3자 데이터 고지 (THIRD_PARTY.txt)
   ItemSparse.koKR  sha256 73e43a54e1f2d4ba  5,512,415 B
   ItemSparse.enUS  sha256 04ef3ef49aed8f98  5,367,694 B
   Item.enUS  sha256 0f3a75bdd765a213  1,443,879 B
+  ContentTuning.enUS  sha256 80e55df31266c51f  4,779 B
+  MapDifficulty.enUS  sha256 18efa9c5823859f0  5,242 B
+  ItemExtendedCost.enUS  sha256 935925ea4d56b7a4  73,567 B
+  TaxiNodes.enUS  sha256 4360793e0edfbb8d  12,546 B
+  TaxiNodes.koKR  sha256 f99d09670c58e22c  13,343 B
+  TaxiPath.enUS  sha256 3e5c18b53621ca7c  4,568 B
     게임의 이름·텍스트·데이터에 대한 권리는 Blizzard Entertainment 에 있다. wago.tools 의 웹 UI·코드는
     쓰지 않았고 공개 CSV 의 사실 값만 변환했다. 이 데이터에 오픈소스 라이선스가 부여됐다고 주장하지 않는다.
     클라이언트에 등록된 항목이라고 해서 현재 서버에서 개방되었거나 획득 가능하다는 뜻은 아니다.
     고지 전문: Blizzard-WagoDB2.txt
+
+[3] wowsims/forever  https://github.com/wowsims/forever
+    커밋: 6d9f826e21a1a0f5b0a93c79e26f63917aa77cf9 (2026-12-03T08:41:14Z), 취득일 2026-12-03
+    쓰는 값: 아이템 품질(wago ItemSparse 에 없는 아이템만). 능력치·무기 피해는 백엔드 DB 에만 둔다.
+    라이선스: MIT, Copyright (c) 2022 wowsims team (사본: wowsims-forever-MIT.txt)
 
 다른 원천은 쓰지 않는다(계약 docs/11-mvp-contract.md 19.1, 19.6).
