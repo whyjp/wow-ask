@@ -431,7 +431,7 @@ Grok Build는 `.cursor/mcp.json`, `.mcp.json`, `~/.claude.json`도 읽으므로(
 | ID | 질문 | 제안 |
 |---|---|---|
 | D1 | "cursor" 요구를 Grok Build CLI 어댑터 + Cursor IDE 연결 안내로 대신해도 되는가. `--provider cursor`는 어떻게 처리하나 | 예(레거시 `cursor-agent`는 문서 소멸). `--provider cursor`는 `grok`의 별칭으로 받아 시작 로그에 "Cursor CLI는 Grok Build로 이관됨, grok CLI로 실행" 한 줄을 남긴다 |
-| D2 | Codex·Grok 인증: 저장된 구독 로그인 재사용 vs 전용 API 키(`CODEX_API_KEY`, `XAI_API_KEY`) | 운영은 API 키, 개발 평가만 구독 로그인(약관 확인 후) |
+| D2 | Codex·Grok 인증: 저장된 구독 로그인 재사용 vs 전용 API 키(`CODEX_API_KEY`, `XAI_API_KEY`) | **확정(사용자 2026-12-03)**: 개인용 로컬 앱이며 타인에게 서버로 제공하지 않으므로 API 키 없이 구독 로그인만 쓴다. 약관 위험과 대응은 docs/22 |
 | D3 | Codex에서 셸을 끄는 방법을 못 찾은 상태(read-only 샌드박스, 읽기 가능)를 받아들이는가 | 위반 감지·자동 차단 조건으로 실험만 허용, 기본 백엔드로는 쓰지 않음 |
 | D4 | 비 Claude 프로바이더에서 내장 웹 검색을 끄는가 | 끔(grounding 근거 유지). `wowweb` 구현 후 재검토 |
 | D5 | salvage·정정 단계를 같은 프로바이더로 할지 Claude로 고정할지 | 같은 프로바이더(한 질의 한 회사 원칙), 옵션으로 분리 |
