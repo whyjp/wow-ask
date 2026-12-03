@@ -53,7 +53,7 @@ def _local_has(tool: str) -> bool:
 
 
 # 서버 소스에 정의가 있을 때만 허용하는 도구(docs/14)
-OPTIONAL_LOCAL_TOOLS = ("local_place", "local_chain", "local_poi", "local_zone_quests")
+OPTIONAL_LOCAL_TOOLS = ("local_place", "local_chain", "local_poi", "local_zone_quests", "local_find_text")
 LOCAL_TOOLS += [f"mcp__{LOCAL_NAME}__{t}" for t in OPTIONAL_LOCAL_TOOLS if _local_has(t)]
 HAS_LOCAL_PLACE = f"mcp__{LOCAL_NAME}__local_place" in LOCAL_TOOLS  # 지명/지역 조회
 PLACE_TOOL = "local_place" if HAS_LOCAL_PLACE else "local_search"
@@ -86,6 +86,8 @@ LOCAL_PROMPT += (" 지역의 퀘스트, 주요 퀘스트, 적정 레벨 퀘스�
                  "has_objectives 가 false 인 퀘스트는 목표나 진행 방법을 지어내지 않는다. "
                  "local_quest, local_npc, local_item, local_search 등 다른 wowlocal 결과도 name_ko 가 없는 항목은 name_en 을 '영문(한국어 이름 미확인)' 형식으로 "
                  "쓰고 한국어 이름을 지어내지 않는다.")
+LOCAL_PROMPT += (" 이름을 모르고 내용으로 찾는 질문(예: 특정 장소에 무엇을 가져가는 퀘스트, 특정 효과의 물약)은 local_find_text(낱말들)로 먼저 찾고, "
+                 "결과가 없으면 영어 낱말로도 시도한다. 일치한 항목은 local_quest 등으로 확인한 뒤 답한다.")
 HAS_LOCAL_CHAIN = f"mcp__{LOCAL_NAME}__local_chain" in LOCAL_TOOLS
 # 큐레이션 체인(docs/14 13절, wiki/ chain 블록): 진행 상태 대조
 CHAIN_PROMPT = (
