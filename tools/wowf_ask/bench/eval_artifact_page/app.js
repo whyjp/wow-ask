@@ -1,165 +1,70 @@
-/* 역량 질문 힐클라임: 데이터 파일 하나(eval_artifact_export.py 산출물)의 표 7개를 읽어 그린다. */
+/* 와스크 개선 현황: 데이터 파일 하나(eval_artifact_export.py 산출물)의 표를 읽어 그린다. */
 
 // ---------------------------------------------------------------- 데이터셋(같은 파일의 표 하나씩)
-dash.loader('info', { description: '내보내기 파일의 info 표(갱신 시각, 세트 해시, 기준선 tag)', fn: ({ answer }) => {
-  const t = answer && answer.tables && answer.tables.info;
-  if (!t) throw new Error('내보내기 파일에 info 표가 없다');
-  return { columns: t.columns, data: t.rows, meta: answer.meta || [] };
-} });
-dash.loader('questions', { description: '내보내기 파일의 questions 표', fn: ({ answer }) => {
-  const t = answer && answer.tables && answer.tables.questions;
-  if (!t) throw new Error('내보내기 파일에 questions 표가 없다');
-  return { columns: t.columns, data: t.rows, meta: answer.meta || [] };
-} });
-dash.loader('checks', { description: '내보내기 파일의 checks 표', fn: ({ answer }) => {
-  const t = answer && answer.tables && answer.tables.checks;
-  if (!t) throw new Error('내보내기 파일에 checks 표가 없다');
-  return { columns: t.columns, data: t.rows, meta: answer.meta || [] };
-} });
-dash.loader('runs', { description: '내보내기 파일의 runs 표', fn: ({ answer }) => {
-  const t = answer && answer.tables && answer.tables.runs;
-  if (!t) throw new Error('내보내기 파일에 runs 표가 없다');
-  return { columns: t.columns, data: t.rows, meta: answer.meta || [] };
-} });
-dash.loader('groups', { description: '내보내기 파일의 groups 표', fn: ({ answer }) => {
-  const t = answer && answer.tables && answer.tables.groups;
-  if (!t) throw new Error('내보내기 파일에 groups 표가 없다');
-  return { columns: t.columns, data: t.rows, meta: answer.meta || [] };
-} });
-dash.loader('scores', { description: '내보내기 파일의 scores 표', fn: ({ answer }) => {
-  const t = answer && answer.tables && answer.tables.scores;
-  if (!t) throw new Error('내보내기 파일에 scores 표가 없다');
-  return { columns: t.columns, data: t.rows, meta: answer.meta || [] };
-} });
-dash.loader('check_results', { description: '내보내기 파일의 check_results 표', fn: ({ answer }) => {
-  const t = answer && answer.tables && answer.tables.check_results;
-  if (!t) throw new Error('내보내기 파일에 check_results 표가 없다');
-  return { columns: t.columns, data: t.rows, meta: answer.meta || [] };
-} });
+dash.loader('info', { description: '내보내기 파일의 info 표(내보낸 시각, 문항 세트 해시, 문항 표의 기준선·최신 실행)', fn: ({ answer }) => { const t = answer && answer.tables && answer.tables.info; if (!t) throw new Error('내보내기 파일에 info 표가 없다'); return { columns: t.columns, data: t.rows, meta: answer.meta || [] }; } });
+dash.loader('questions', { description: '내보내기 파일의 questions 표', fn: ({ answer }) => { const t = answer && answer.tables && answer.tables.questions; if (!t) throw new Error('내보내기 파일에 questions 표가 없다'); return { columns: t.columns, data: t.rows, meta: answer.meta || [] }; } });
+dash.loader('checks', { description: '내보내기 파일의 checks 표', fn: ({ answer }) => { const t = answer && answer.tables && answer.tables.checks; if (!t) throw new Error('내보내기 파일에 checks 표가 없다'); return { columns: t.columns, data: t.rows, meta: answer.meta || [] }; } });
+dash.loader('runs', { description: '내보내기 파일의 runs 표(보여 줄 측정 실행)', fn: ({ answer }) => { const t = answer && answer.tables && answer.tables.runs; if (!t) throw new Error('내보내기 파일에 runs 표가 없다'); return { columns: t.columns, data: t.rows, meta: answer.meta || [] }; } });
+dash.loader('scores', { description: '내보내기 파일의 scores 표', fn: ({ answer }) => { const t = answer && answer.tables && answer.tables.scores; if (!t) throw new Error('내보내기 파일에 scores 표가 없다'); return { columns: t.columns, data: t.rows, meta: answer.meta || [] }; } });
+dash.loader('check_results', { description: '내보내기 파일의 check_results 표', fn: ({ answer }) => { const t = answer && answer.tables && answer.tables.check_results; if (!t) throw new Error('내보내기 파일에 check_results 표가 없다'); return { columns: t.columns, data: t.rows, meta: answer.meta || [] }; } });
+dash.loader('noise', { description: '내보내기 파일의 noise 표(반복 실행의 문항별 표준편차, 같은 문항의 단일 실행 acc)', fn: ({ answer }) => { const t = answer && answer.tables && answer.tables.noise; if (!t) throw new Error('내보내기 파일에 noise 표가 없다'); return { columns: t.columns, data: t.rows, meta: answer.meta || [] }; } });
+dash.loader('db_meta', { description: '내보내기 파일의 db_meta 표(로컬 DB 규모, 빌드 시각, 검증 결과 개수)', fn: ({ answer }) => { const t = answer && answer.tables && answer.tables.db_meta; if (!t) throw new Error('내보내기 파일에 db_meta 표가 없다'); return { columns: t.columns, data: t.rows, meta: answer.meta || [] }; } });
+dash.loader('db_tables', { description: '내보내기 파일의 db_tables 표(로컬 DB 표별 행 수)', fn: ({ answer }) => { const t = answer && answer.tables && answer.tables.db_tables; if (!t) throw new Error('내보내기 파일에 db_tables 표가 없다'); return { columns: t.columns, data: t.rows, meta: answer.meta || [] }; } });
+dash.loader('db_sources', { description: '내보내기 파일의 db_sources 표(병합한 출처)', fn: ({ answer }) => { const t = answer && answer.tables && answer.tables.db_sources; if (!t) throw new Error('내보내기 파일에 db_sources 표가 없다'); return { columns: t.columns, data: t.rows, meta: answer.meta || [] }; } });
+dash.loader('db_checks', { description: '내보내기 파일의 db_checks 표(교차 검증 규칙별 결과)', fn: ({ answer }) => { const t = answer && answer.tables && answer.tables.db_checks; if (!t) throw new Error('내보내기 파일에 db_checks 표가 없다'); return { columns: t.columns, data: t.rows, meta: answer.meta || [] }; } });
+dash.loader('gaps', { description: '내보내기 파일의 gaps 표(데이터 공백과 채움 상태, 손으로 관리)', fn: ({ answer }) => { const t = answer && answer.tables && answer.tables.gaps; if (!t) throw new Error('내보내기 파일에 gaps 표가 없다'); return { columns: t.columns, data: t.rows, meta: answer.meta || [] }; } });
+dash.loader('harness_evidence', { description: '내보내기 파일의 harness_evidence 표(하네스 근거 수치, 손으로 관리)', fn: ({ answer }) => { const t = answer && answer.tables && answer.tables.harness_evidence; if (!t) throw new Error('내보내기 파일에 harness_evidence 표가 없다'); return { columns: t.columns, data: t.rows, meta: answer.meta || [] }; } });
+dash.loader('harness_items', { description: '내보내기 파일의 harness_items 표(하네스 개선별 상태, 손으로 관리)', fn: ({ answer }) => { const t = answer && answer.tables && answer.tables.harness_items; if (!t) throw new Error('내보내기 파일에 harness_items 표가 없다'); return { columns: t.columns, data: t.rows, meta: answer.meta || [] }; } });
 
 // ---------------------------------------------------------------- 계산
-dash.calc('summary', {
-  inputs: ['runs', 'info'],
-  title: '요약 수치',
-  description: '기준선과 채택된 실행 중 최고 dev/holdout 평균과 기준선 대비 변화, 실행 횟수, 채택 수, 누적 비용과 시간',
-  fn: (runs, info) => {
-    const baseTag = (info[0] || {}).baseline;
-    const base = runs.find((r) => r.tag === baseTag) || {};
-    const usable = runs.filter((r) => r.decision === '기준선' || r.decision === '채택');
-    const best = (k) => {
-      const v = usable.map((r) => r[k]).filter((x) => x !== null && x !== undefined);
-      return v.length ? Math.max(...v) : null;
-    };
-    const diff = (a, b) => (a === null || b === null || b === undefined ? null : Math.round((a - b) * 10) / 10);
-    const bestDev = best('dev');
-    const bestHo = best('holdout');
-    const usd = runs.reduce((s, r) => s + (r.answer_usd || 0) + (r.judge_usd || 0), 0);
-    const sec = runs.reduce((s, r) => s + (r.wall_s || 0), 0);
-    const adopted = new Set(runs.filter((r) => r.decision === '채택').map((r) => r.group));
-    return [{
-      key: 'all', base_dev: base.dev ?? null, base_holdout: base.holdout ?? null,
-      best_dev: bestDev, best_holdout: bestHo, d_dev: diff(bestDev, base.dev ?? null), d_holdout: diff(bestHo, base.holdout ?? null),
-      n_runs: runs.length, n_adopted: adopted.size, total_usd: Math.round(usd * 100) / 100, total_min: Math.round(sec / 6) / 10,
-    }];
-  },
-});
-
-dash.calc('run_delta', {
-  inputs: ['runs', 'info'],
-  title: '실행별 기준선 대비 변화',
-  description: '실행마다 dev/holdout 평균에서 기준선 실행의 값을 뺀 차이와 답+심사 비용',
-  fn: (runs, info) => {
-    const baseTag = (info[0] || {}).baseline;
-    const base = runs.find((r) => r.tag === baseTag) || {};
-    const diff = (a, b) => (a === null || a === undefined || b === null || b === undefined ? null : Math.round((a - b) * 10) / 10);
-    return runs.map((r) => ({
-      tag: r.tag, d_dev: diff(r.dev, base.dev), d_holdout: diff(r.holdout, base.holdout),
-      cost_usd: Math.round(((r.answer_usd || 0) + (r.judge_usd || 0)) * 100) / 100,
-    }));
+dash.calc('gap_summary', {
+  inputs: ['gaps'],
+  title: '공백 상태별 개수',
+  description: '데이터 공백 표의 상태(채움, 일부 남음, 원격 유지, 하지 않음)별 줄 수',
+  fn: (gaps) => {
+    const n = (s) => gaps.filter((g) => g.state === s).length;
+    return [{ key: 'all', filled: n('채움'), partial: n('일부 남음'), remote: n('원격 유지'), skipped: n('하지 않음') }];
   },
 });
 
 dash.calc('q_compare', {
-  inputs: ['questions', 'scores', 'runs', 'info'],
-  title: '문항별 기준선과 최신 점수',
-  description: '문항마다 기준선 실행의 점수(없으면 그 문항이 들어간 첫 실행)와 그 문항이 들어간 가장 최근 비교 가능 실행의 점수, 그 차이',
-  fn: (questions, scores, runs, info) => {
-    const baseTag = (info[0] || {}).baseline;
-    const seq = new Map(runs.filter((r) => r.comparable).map((r) => [r.tag, r.seq]));
-    const byQ = new Map();
-    scores.forEach((s) => {
-      if (s.total === null || s.total === undefined || !seq.has(s.tag)) return;
-      if (!byQ.has(s.qid)) byQ.set(s.qid, []);
-      byQ.get(s.qid).push(s);
-    });
+  inputs: ['questions', 'scores', 'info'],
+  title: '문항별 기준선과 최신 acc',
+  description: '문항마다 기준선 실행과 최신 실행의 acc(info 의 question_base, question_latest)와 그 차이',
+  fn: (questions, scores, info) => {
+    const bt = (info[0] || {}).question_base;
+    const lt = (info[0] || {}).question_latest;
+    const pick = (tag) => new Map(scores.filter((s) => s.tag === tag && s.acc !== null && s.acc !== undefined).map((s) => [s.qid, s.acc]));
+    const bm = pick(bt);
+    const lm = pick(lt);
     return questions.map((q) => {
-      const ss = (byQ.get(q.id) || []).sort((a, b) => seq.get(a.tag) - seq.get(b.tag));
-      const b = ss.find((s) => s.tag === baseTag) || ss[0] || null;
-      const l = ss.length ? ss[ss.length - 1] : null;
-      return {
-        id: q.id, base: b ? b.total : null, latest: l ? l.total : null, latest_tag: l ? l.tag : null,
-        delta: b && l ? Math.round((l.total - b.total) * 10) / 10 : null,
-      };
-    });
-  },
-});
-
-dash.calc('cat_compare', {
-  inputs: ['groups', 'runs', 'info'],
-  title: '범주별 기준선과 최신 평균',
-  description: '범주마다 기준선 실행의 평균과, 그 범주가 들어간 가장 최근 비교 가능 실행(일부 문항 실행 제외)의 평균',
-  fn: (groups, runs, info) => {
-    const baseTag = (info[0] || {}).baseline;
-    const order = ['growth', 'quest', 'location', 'situation', 'profession', 'gear', 'reputation', 'other'];
-    const ok = new Map(runs.filter((r) => r.comparable && r.scope !== 'ids' && r.scope !== 'category').map((r) => [r.tag, r.seq]));
-    return order.map((c) => {
-      const gs = groups.filter((g) => g.kind === 'category' && g.group === c && ok.has(g.tag) && g.mean !== null)
-        .sort((a, b) => ok.get(a.tag) - ok.get(b.tag));
-      const b = gs.find((g) => g.tag === baseTag) || null;
-      const l = gs.length ? gs[gs.length - 1] : null;
-      return {
-        category: c, base: b ? b.mean : null, latest: l ? l.mean : null, latest_tag: l ? l.tag : null,
-        delta: b && l ? Math.round((l.mean - b.mean) * 10) / 10 : null,
-      };
-    });
-  },
-});
-
-dash.calc('parts_compare', {
-  inputs: ['scores', 'runs', 'info'],
-  title: '항목별 점수 분해 평균',
-  description: 'C, G, F, L, K 각각의 문항 평균을 0~100으로 환산: 기준선 실행과, 문항 점수가 있는 가장 최근 비교 가능 실행',
-  fn: (scores, runs, info) => {
-    const baseTag = (info[0] || {}).baseline;
-    const withScores = new Set(scores.map((s) => s.tag));
-    const cand = runs.filter((r) => r.comparable && withScores.has(r.tag));
-    const latestTag = cand.length ? cand[cand.length - 1].tag : null;
-    const avg = (tag, p) => {
-      const v = scores.filter((s) => s.tag === tag && s[p] !== null && s[p] !== undefined).map((s) => s[p]);
-      return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 1000) / 10 : null;
-    };
-    return ['C', 'G', 'F', 'L', 'K'].map((p) => {
-      const b = baseTag ? avg(baseTag, p) : null;
-      const l = latestTag ? avg(latestTag, p) : null;
-      return { part: p, base: b, latest: l, latest_tag: latestTag, delta: b === null || l === null ? null : Math.round((l - b) * 10) / 10 };
+      const b = bm.has(q.id) ? bm.get(q.id) : null;
+      const l = lm.has(q.id) ? lm.get(q.id) : null;
+      return { id: q.id, base: b, latest: l, delta: b === null || l === null ? null : Math.round((l - b) * 10) / 10 };
     });
   },
 });
 
 // ---------------------------------------------------------------- 도우미
+const nf = (spec) => (v) => d3.format(spec)(v);
 window.hc = {
+  fmt: {
+    n0: nf(',.0f'), n1: nf(',.1f'), n2: nf(',.2f'), n3: nf(',.3f'), sign1: nf('+.1f'),
+    usd2: (v) => '$' + d3.format(',.2f')(v), usd3: (v) => '$' + d3.format('.4f')(v),
+    text: (v) => String(v), time: (v) => String(v).slice(0, 16).replace('T', ' '),
+    auto: (v) => (Number.isInteger(v) ? d3.format(',')(v) : d3.format(',.3~f')(v)),
+  },
   f1: (v) => (v === null || v === undefined ? '—' : Number(v).toFixed(1)),
   sign: (v) => (v === null || v === undefined ? '—' : (v > 0 ? '+' : '') + Number(v).toFixed(1)),
   tone: (v) => (v === null || v === undefined || Math.abs(v) < 0.05 ? 'hc-flat' : v > 0 ? 'hc-up' : 'hc-down'),
-  status: (ids) => {
-    const ss = ids.map((id) => dash.data(id).status);
-    if (ss.every((s) => s === 'ok')) return 'ok';
-    if (ss.some((s) => s === 'loading')) return 'loading';
-    if (ss.some((s) => s === 'error' || s === 'missing')) return 'error';
-    return 'wait';
-  },
   settle: (el, st) => { if (st !== 'loading') el.classList.remove('dash-skeleton'); },
-  cats: { growth: '성장', quest: '퀘스트', location: '위치', situation: '상황', profession: '전문기술', gear: '장비', reputation: '평판', other: '기타' },
+  stateTone: { '채움': 'hc-s-ok', '일부 남음': 'hc-s-warn', '남음': 'hc-s-bad', '원격 유지': 'hc-s-mute', '하지 않음': 'hc-s-mute',
+    '완료': 'hc-s-ok', '일부 병합': 'hc-s-warn', '진행 중': 'hc-s-warn', '설계 완료': 'hc-s-info', '측정만': 'hc-s-mute', '미착수': 'hc-s-mute' },
+  statusText: { pass: '통과', warn: '경고', fail: '실패' },
+  statusTone: { pass: 'hc-s-ok', warn: 'hc-s-warn', fail: 'hc-s-bad' },
+  statusMark: { pass: '✓ ', warn: '! ', fail: '✕ ' },
+  sevText: { fail: '실패 시 빌드 중단', warn: '경고만' },
+  cats: { growth: '성장', quest: '퀘스트', location: '위치', situation: '상황', profession: '전문기술', gear: '장비', reputation: '평판', dungeon: '던전', other: '기타' },
   gaps: { data: 'data (데이터 부족)', harness: 'harness (도구·프롬프트 부족)', both: 'both (둘 다)', none: 'none (공백 없음 예상)' },
   types: {
     tool_call: '도구 호출', gate: '선행 조건', level_fit: '레벨 적합', faction_fit: '진영 적합', state_first: '상태 우선',
@@ -169,195 +74,141 @@ window.hc = {
   ui: { sort: 'id', dir: 1, open: null },
 };
 
-// 데이터 유무에 따라 빈 상태/본문 전환(그리기 밖에서는 hidden 만 바꾼다)
+// 데이터 유무에 따라 읽기 실패 안내 전환(그리기 밖에서는 hidden 만 바꾼다)
 dash.onData(() => {
-  const r = dash.data('runs');
-  const i = dash.data('info');
-  const loaded = r.status === 'ok' && i.status === 'ok';
-  const has = loaded && r.data.length > 0;
-  document.querySelectorAll('[data-when="data"]').forEach((el) => { el.hidden = !has; });
-  document.querySelectorAll('[data-when="empty"]').forEach((el) => { el.hidden = !(loaded && !has); });
-  const failed = ['runs', 'info', 'questions'].some((id) => ['error', 'missing'].includes(dash.data(id).status));
+  const failed = ['runs', 'info', 'questions', 'db_meta', 'gaps'].some((id) => ['error', 'missing'].includes(dash.data(id).status));
   document.querySelectorAll('#load-failed').forEach((el) => { el.hidden = !failed; });
 });
 
-// ---------------------------------------------------------------- 문장·카드 숫자
-function drawValue(name, src, field, fmt, toneField) {
-  dash.draw(name, (el) => {
-    const d = dash.data(src);
-    hc.settle(el, d.status);
-    const row = d.status === 'ok' && Array.isArray(d.data) ? d.data[0] : null;
-    const v = row ? row[field] : null;
-    el.textContent = row ? fmt(v) : '—';
-    if (toneField) { el.classList.remove('hc-up', 'hc-down', 'hc-flat'); el.classList.add(hc.tone(v)); }
-  });
-}
-drawValue('t_base', 'info', 'baseline', (v) => v || '—');
-drawValue('t_gen', 'info', 'generated_utc', (v) => (v ? String(v).slice(0, 16).replace('T', ' ') + ' UTC' : '—'));
-drawValue('t_ddev', 'summary', 'd_dev', hc.sign, true);
-drawValue('t_dho', 'summary', 'd_holdout', hc.sign, true);
-drawValue('t_nruns', 'summary', 'n_runs', (v) => (v === null || v === undefined ? '—' : String(v)));
-drawValue('k_dev', 'summary', 'best_dev', hc.f1);
-drawValue('k_ho', 'summary', 'best_holdout', hc.f1);
-drawValue('k_ddev', 'summary', 'd_dev', hc.sign, true);
-drawValue('k_dho', 'summary', 'd_holdout', hc.sign, true);
-drawValue('k_bdev', 'summary', 'base_dev', hc.f1);
-drawValue('k_bho', 'summary', 'base_holdout', hc.f1);
-drawValue('k_runs', 'summary', 'n_runs', (v) => (v === null || v === undefined ? '—' : String(v)));
-drawValue('k_adopt', 'summary', 'n_adopted', (v) => (v === null || v === undefined ? '—' : String(v)));
-drawValue('k_cost', 'summary', 'total_usd', (v) => (v === null || v === undefined ? '—' : '$' + Number(v).toFixed(2)));
-drawValue('k_time', 'summary', 'total_min', hc.f1);
-drawValue('parts_tag', 'parts_compare', 'latest_tag', (v) => v || '—');
-
-['sw_dev', 'sw_ho', 'sw_base', 'sw_new'].forEach((n, i) => {
-  dash.draw(n, (el) => {
-    el.style.background = n === 'sw_base' ? 'var(--cds-chart-muted)' : n === 'sw_new' ? dash.colors[0] : dash.colors[i];
-  });
-});
-
-// ---------------------------------------------------------------- 이력 그래프
-dash.draw('history_chart', (el) => {
-  const st = hc.status(['runs', 'run_delta', 'info']);
-  hc.settle(el, st);
-  if (st !== 'ok') { el.textContent = st === 'error' ? '이력을 읽지 못했다.' : '—'; return; }
-  const delta = new Map(dash.data('run_delta').data.map((d) => [d.tag, d]));
-  const baseTag = (dash.data('info').data[0] || {}).baseline;
-  const runs = dash.data('runs').data.filter((r) => r.comparable && r.scope !== 'ids' && r.scope !== 'category'
-    && (r.dev !== null || r.holdout !== null));
-  el.replaceChildren();
-  if (!runs.length) { el.textContent = '그릴 실행이 아직 없다.'; return; }
-  const W = Math.max(280, el.clientWidth);
-  const H = 280;
-  const m = { t: 14, r: 16, b: 34, l: 36 };
-  const svg = d3.select(el).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H)
-    .attr('role', 'img').attr('aria-label', '실행별 dev와 holdout 평균 점수 꺾은선');
-  const vals = runs.flatMap((r) => [r.dev, r.holdout]).filter((v) => v !== null);
-  const lo = Math.max(0, Math.floor((d3.min(vals) - 5) / 10) * 10);
-  const hi = Math.min(100, Math.ceil((d3.max(vals) + 5) / 10) * 10);
-  const x = d3.scalePoint().domain(runs.map((r) => r.tag)).range([m.l, W - m.r]).padding(0.5);
-  const y = d3.scaleLinear().domain([lo, hi]).range([H - m.b, m.t]);
-  svg.append('g').attr('class', 'hc-grid').attr('transform', `translate(${m.l},0)`)
-    .call(d3.axisLeft(y).ticks(5).tickSize(-(W - m.l - m.r)).tickFormat(''));
-  svg.append('g').attr('class', 'hc-axis').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5));
-  const every = Math.max(1, Math.ceil(runs.length / Math.max(1, Math.floor((W - m.l - m.r) / 70))));
-  svg.append('g').attr('class', 'hc-axis').attr('transform', `translate(0,${H - m.b})`)
-    .call(d3.axisBottom(x).tickValues(runs.map((r) => r.tag).filter((_, i) => i % every === 0)));
-  const base = runs.find((r) => r.tag === baseTag);
-  if (base && base.dev !== null) {
-    svg.append('line').attr('class', 'hc-ref').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(base.dev)).attr('y2', y(base.dev));
+// ---------------------------------------------------------------- 문장·카드의 숫자 하나
+// data-source, data-field, 그리고 data-row(순번) 또는 data-where(열=값)로 한 칸을 찾아 data-fmt 모양으로 쓴다.
+dash.draw('v', (el) => {
+  const d = dash.data(el.dataset.source);
+  hc.settle(el, d.status);
+  let row = null;
+  if (d.status === 'ok' && Array.isArray(d.data)) {
+    if (el.dataset.where) {
+      const i = el.dataset.where.indexOf('=');
+      const k = el.dataset.where.slice(0, i);
+      const val = decodeURIComponent(el.dataset.where.slice(i + 1));
+      row = d.data.find((r) => String(r[k]) === val) || null;
+    } else {
+      row = d.data[Number(el.dataset.row || 0)] || null;
+    }
   }
-  const series = [{ k: 'dev', c: dash.colors[0], label: 'dev' }, { k: 'holdout', c: dash.colors[1], label: 'holdout' }];
-  series.forEach((s) => {
-    const pts = runs.filter((r) => r[s.k] !== null);
-    svg.append('path').datum(pts).attr('fill', 'none').attr('stroke-width', 2).style('stroke', s.c)
-      .attr('d', d3.line().x((r) => x(r.tag)).y((r) => y(r[s.k])));
-    svg.append('g').selectAll('circle.pt').data(pts).join('circle').attr('class', 'pt')
-      .attr('cx', (r) => x(r.tag)).attr('cy', (r) => y(r[s.k])).attr('r', 4).style('fill', s.c);
-    svg.append('g').selectAll('circle.ring').data(pts.filter((r) => r.decision === '채택')).join('circle')
-      .attr('cx', (r) => x(r.tag)).attr('cy', (r) => y(r[s.k])).attr('r', 8).attr('fill', 'none').attr('stroke-width', 1.5)
-      .style('stroke', 'var(--color-fg)');
-  });
-  const tip = document.createElement('div');
-  tip.className = 'hc-tip';
-  tip.hidden = true;
-  el.appendChild(tip);
-  const show = (event, r) => {
-    const d = delta.get(r.tag) || {};
-    const line = (k, txt) => { const p = document.createElement('div'); if (k) p.className = k; p.textContent = txt; tip.appendChild(p); };
-    tip.replaceChildren();
-    const b = document.createElement('b');
-    b.textContent = `${r.tag}  ${r.decision || ''}`;
-    tip.appendChild(b);
-    line('', r.note || '(개선 내용 없음)');
-    line('hc-tip-sec', `dev ${hc.f1(r.dev)} (${hc.sign(d.d_dev)}) · holdout ${hc.f1(r.holdout)} (${hc.sign(d.d_holdout)})`);
-    if (r.decision_reason) line('hc-tip-sec', r.decision_reason);
-    line('hc-tip-sec', `${String(r.utc || '').slice(0, 16).replace('T', ' ')} · ${r.commit || ''}${r.dirty ? '*' : ''} · $${(d.cost_usd ?? 0).toFixed(2)}`);
-    tip.hidden = false;
-    const [px, py] = d3.pointer(event, el);
-    const tw = tip.offsetWidth;
-    tip.style.left = Math.max(0, Math.min(px + 12, el.clientWidth - tw)) + 'px';
-    tip.style.top = Math.max(0, py - tip.offsetHeight - 10) + 'px';
-  };
-  svg.append('g').selectAll('rect').data(runs).join('rect')
-    .attr('x', (r) => x(r.tag) - x.step() / 2).attr('width', x.step()).attr('y', m.t).attr('height', H - m.t - m.b)
-    .attr('fill', 'transparent')
-    .on('pointerenter pointermove', show).on('pointerleave', () => { tip.hidden = true; });
+  const v = row ? row[el.dataset.field] : null;
+  const f = hc.fmt[el.dataset.fmt || 'text'] || hc.fmt.text;
+  el.textContent = v === null || v === undefined ? '—' : f(v);
 });
 
-// ---------------------------------------------------------------- 이력 표
-dash.draw('history_rows', (tb) => {
-  const st = hc.status(['runs', 'run_delta']);
+// ---------------------------------------------------------------- 표 본문: th 의 data-field·data-fmt·class 를 따라 칸을 만든다
+dash.draw('rows', (tb) => {
+  const table = tb.closest('table');
+  if (!table) return;
+  const d = dash.data(table.dataset.source);
   tb.replaceChildren();
-  if (st !== 'ok') return;
-  const delta = new Map(dash.data('run_delta').data.map((d) => [d.tag, d]));
-  const scope = { all: '전체', dev: 'dev', holdout: 'holdout', ids: '일부 문항', category: '일부 범주' };
-  dash.data('runs').data.slice().reverse().forEach((r) => {
-    const d = delta.get(r.tag) || {};
+  const cols = [...table.querySelectorAll('thead th')].map((th) => ({
+    field: th.dataset.field, fmt: th.dataset.fmt || 'text',
+    cls: [...th.classList].filter((c) => c === 'hc-num' || c === 'hc-nw' || c === 'hc-key' || /^hc-w\d$/.test(c)).join(' '),
+  }));
+  if (d.status === 'error' || d.status === 'missing') {
     const tr = document.createElement('tr');
-    tr.dataset.key = r.tag;
-    const td = (txt, cls) => { const c = document.createElement('td'); c.textContent = txt; if (cls) c.className = cls; tr.appendChild(c); return c; };
-    td(String(r.seq), 'hc-num');
-    td(r.tag + (r.comparable ? '' : ' ≠'));
-    td(String(r.utc || '').slice(0, 16).replace('T', ' '));
-    td((r.commit || '—') + (r.dirty ? '*' : ''));
-    td(r.note || '—', 'hc-note');
-    td(scope[r.scope] || r.scope);
-    td(hc.f1(r.dev), 'hc-num');
-    td(hc.f1(r.holdout), 'hc-num');
-    td(hc.sign(d.d_dev), 'hc-num ' + hc.tone(d.d_dev));
-    td(hc.sign(d.d_holdout), 'hc-num ' + hc.tone(d.d_holdout));
-    td(d.cost_usd === undefined ? '—' : Number(d.cost_usd).toFixed(2), 'hc-num');
-    td(r.wall_s === null || r.wall_s === undefined ? '—' : String(r.wall_s), 'hc-num');
-    const dc = td(r.decision || '—', 'hc-dec ' + ({ 채택: 'hc-dec-ok', 보류: 'hc-dec-hold', '판정 대기': 'hc-dec-wait' }[r.decision] || ''));
-    if (r.decision_reason) dc.title = r.decision_reason;
+    tr.className = 'hc-err';
+    const td = document.createElement('td');
+    td.colSpan = cols.length;
+    td.textContent = '이 표를 읽지 못했다. Sources에서 파일 상태를 확인할 수 있다.';
+    tr.appendChild(td);
+    tb.appendChild(tr);
+    return;
+  }
+  if (d.status !== 'ok') return;
+  const keyField = table.dataset.rowKey;
+  d.data.forEach((r) => {
+    const tr = document.createElement('tr');
+    if (keyField) tr.dataset.key = String(r[keyField]);
+    cols.forEach((c) => {
+      const td = document.createElement('td');
+      if (c.cls) td.className = c.cls;
+      const v = r[c.field];
+      if (c.fmt === 'state' || c.fmt === 'label') {
+        if (v === null || v === undefined || v === '') { td.textContent = '—'; } else {
+          const chip = document.createElement('span');
+          chip.className = 'hc-chip ' + (c.fmt === 'state' ? (hc.stateTone[v] || 'hc-s-mute') : 'hc-s-mute');
+          chip.textContent = c.fmt === 'label' ? `[${v}]` : v;
+          td.appendChild(chip);
+        }
+      } else if (c.fmt === 'status') {
+        const chip = document.createElement('span');
+        chip.className = 'hc-chip ' + (hc.statusTone[v] || 'hc-s-mute');
+        chip.textContent = (hc.statusMark[v] || '') + (hc.statusText[v] || String(v));
+        td.appendChild(chip);
+      } else if (c.fmt === 'sev') {
+        td.textContent = hc.sevText[v] || String(v);
+      } else if (v === null || v === undefined || v === '') {
+        td.textContent = '—';
+      } else {
+        td.textContent = (hc.fmt[c.fmt] || hc.fmt.text)(v);
+      }
+      tr.appendChild(td);
+    });
     tb.appendChild(tr);
   });
 });
 
-// ---------------------------------------------------------------- 범주 막대
-dash.draw('category_chart', (el) => {
-  const d = dash.data('cat_compare');
+// ---------------------------------------------------------------- 행이 많은 표 12개(가로 막대)
+dash.draw('db_chart', (el) => {
+  const d = dash.data('db_tables');
   hc.settle(el, d.status);
-  if (d.status !== 'ok') { el.textContent = d.status === 'loading' ? '' : '범주 점수를 읽지 못했다.'; return; }
+  if (d.status !== 'ok') { el.textContent = d.status === 'error' ? '표 크기를 읽지 못했다.' : ''; return; }
   el.replaceChildren();
-  const rows = d.data;
-  const W = Math.max(280, el.clientWidth);
-  const band = 34;
-  const m = { t: 6, r: 64, b: 24, l: 76 };
+  const rows = d.data.slice().sort((a, b) => b.rows - a.rows).slice(0, 12);
+  const W = Math.max(320, el.clientWidth);
+  const band = 26;
+  const m = { t: 6, r: 78, b: 28, l: 24 };
   const H = m.t + m.b + rows.length * band;
   const svg = d3.select(el).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H)
-    .attr('role', 'img').attr('aria-label', '범주별 기준선과 최신 평균 점수 막대');
-  const x = d3.scaleLinear().domain([0, 100]).range([m.l, W - m.r]);
-  const y = d3.scaleBand().domain(rows.map((r) => r.category)).range([m.t, H - m.b]).paddingInner(0.25);
+    .attr('role', 'img').attr('aria-label', '행이 많은 로컬 DB 표 12개의 행 수 막대 그래프');
+  // 왼쪽 여백: 가장 긴 이름을 실제로 그려서 잰다
+  const probe = svg.append('g');
+  let widest = 0;
+  rows.forEach((r) => { const t = probe.append('text').text(r.label || r.table); widest = Math.max(widest, t.node().getComputedTextLength()); });
+  probe.remove();
+  m.l = Math.min(Math.ceil(widest) + 14, Math.floor(W * 0.5));
+  const x = d3.scaleLinear().domain([0, d3.max(rows, (r) => r.rows)]).nice().range([m.l, W - m.r]);
+  const y = d3.scaleBand().domain(rows.map((r) => r.table)).range([m.t, H - m.b]).paddingInner(0.3);
   svg.append('g').attr('class', 'hc-grid').attr('transform', `translate(0,${H - m.b})`)
     .call(d3.axisBottom(x).ticks(5).tickSize(-(H - m.t - m.b)).tickFormat(''));
-  svg.append('g').attr('class', 'hc-axis').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).ticks(5));
+  svg.append('g').attr('class', 'hc-axis').attr('transform', `translate(0,${H - m.b})`)
+    .call(d3.axisBottom(x).ticks(5).tickFormat(d3.format('~s')));
   svg.append('g').selectAll('text').data(rows).join('text')
-    .attr('x', m.l - 6).attr('y', (r) => y(r.category) + y.bandwidth() / 2).attr('dy', '0.35em').attr('text-anchor', 'end')
-    .text((r) => hc.cats[r.category] || r.category);
-  const h = y.bandwidth() / 2;
-  svg.append('g').selectAll('rect').data(rows.filter((r) => r.base !== null)).join('rect')
-    .attr('x', m.l).attr('y', (r) => y(r.category)).attr('height', h - 1).attr('width', (r) => x(r.base) - m.l)
-    .style('fill', 'var(--cds-chart-muted)');
-  svg.append('g').selectAll('rect').data(rows.filter((r) => r.latest !== null)).join('rect')
-    .attr('x', m.l).attr('y', (r) => y(r.category) + h).attr('height', h - 1).attr('width', (r) => x(r.latest) - m.l)
-    .style('fill', dash.colors[0]);
+    .attr('x', m.l - 8).attr('y', (r) => y(r.table) + y.bandwidth() / 2).attr('dy', '0.35em').attr('text-anchor', 'end')
+    .text((r) => r.label || r.table);
+  svg.append('g').selectAll('rect').data(rows).join('rect')
+    .attr('x', m.l).attr('y', (r) => y(r.table)).attr('height', y.bandwidth()).attr('width', (r) => Math.max(1, x(r.rows) - m.l))
+    .attr('rx', 2).style('fill', dash.colors[0]);
   svg.append('g').selectAll('text').data(rows).join('text')
-    .attr('x', (r) => x(Math.max(r.base ?? 0, r.latest ?? 0)) + 6).attr('y', (r) => y(r.category) + y.bandwidth() / 2).attr('dy', '0.35em')
-    .text((r) => (r.base === null && r.latest === null ? '측정 없음' : `${hc.f1(r.latest)} (${hc.sign(r.delta)})`));
-});
-
-// ---------------------------------------------------------------- 항목별 분해 표
-['part_base', 'part_latest', 'part_delta'].forEach((name) => {
-  dash.draw(name, (el) => {
-    const d = dash.data('parts_compare');
-    const tr = el.closest('tr');
-    const row = d.status === 'ok' && tr ? d.data.find((r) => r.part === tr.dataset.key) : null;
-    const field = name.slice(5);
-    const v = row ? row[field] : null;
-    el.textContent = field === 'delta' ? hc.sign(v) : hc.f1(v);
-    if (field === 'delta') { el.classList.remove('hc-up', 'hc-down', 'hc-flat'); el.classList.add(hc.tone(v)); }
-  });
+    .attr('x', (r) => x(r.rows) + 6).attr('y', (r) => y(r.table) + y.bandwidth() / 2).attr('dy', '0.35em')
+    .style('font-variant-numeric', 'tabular-nums').text((r) => hc.fmt.n0(r.rows));
+  const tip = document.createElement('div');
+  tip.className = 'hc-tip';
+  tip.hidden = true;
+  el.appendChild(tip);
+  svg.append('g').selectAll('rect').data(rows).join('rect')
+    .attr('x', 0).attr('width', W).attr('y', (r) => y(r.table) - 2).attr('height', y.bandwidth() + 4).attr('fill', 'transparent')
+    .on('pointerenter pointermove', (event, r) => {
+      tip.replaceChildren();
+      const b = document.createElement('b');
+      b.textContent = r.label || r.table;
+      const p = document.createElement('div');
+      p.className = 'hc-tip-sec';
+      p.textContent = `${r.table} · ${hc.fmt.n0(r.rows)}행`;
+      tip.append(b, p);
+      tip.hidden = false;
+      const [px, py] = d3.pointer(event, el);
+      tip.style.left = Math.max(0, Math.min(px + 12, el.clientWidth - tip.offsetWidth)) + 'px';
+      tip.style.top = Math.max(0, py - tip.offsetHeight - 10) + 'px';
+    })
+    .on('pointerleave', () => { tip.hidden = true; });
 });
 
 // ---------------------------------------------------------------- 문항 표
@@ -414,10 +265,10 @@ dash.draw('question_rows', (tb) => {
     tr.tabIndex = 0;
     tr.setAttribute('aria-expanded', hc.ui.open === r.id ? 'true' : 'false');
     const td = (txt, cls) => { const c = document.createElement('td'); c.textContent = txt; if (cls) c.className = cls; tr.appendChild(c); return c; };
-    td(r.id);
-    td(r.category + (r.category_full !== r.category ? ` (${String(r.category_full).split(':')[1] || ''})` : ''));
+    td(r.id, 'hc-key');
+    td(r.category + (r.category_full !== r.category ? ` (${String(r.category_full).split(':')[1] || ''})` : ''), 'hc-key');
     td(String(r.difficulty), 'hc-num');
-    td(r.split);
+    td(r.split, 'hc-key');
     td(r.question, 'hc-q');
     td(r.needs || '—', 'hc-needs');
     td(hc.f1(r.base), 'hc-num');
@@ -487,17 +338,17 @@ dash.draw('question_rows', (tb) => {
     if (runTags.length) {
       const tot = document.createElement('tr');
       const d0 = document.createElement('td');
-      d0.textContent = '총점 (C·G·F·L·K)';
+      d0.textContent = 'acc (총점, C·G·F·L·K)';
       tot.appendChild(d0);
       runTags.forEach((tag) => {
         const s = sc.status === 'ok' ? sc.data.find((x) => x.tag === tag && x.qid === r.id) : null;
         const d1 = document.createElement('td');
         d1.className = 'hc-num';
         const p = (k) => (s && s[k] !== null && s[k] !== undefined ? Math.round(s[k] * 100) : '–');
-        d1.textContent = s ? `${hc.f1(s.total)}${s.failed_run ? ' (오류)' : ''}` : '—';
+        d1.textContent = s ? `${hc.f1(s.acc)}${s.failed_run ? ' (오류)' : ''}` : '—';
         const sub = document.createElement('div');
         sub.className = 'hc-muted';
-        sub.textContent = s ? `${p('C')}·${p('G')}·${p('F')}·${p('L')}·${p('K')}` : '';
+        sub.textContent = s ? `(${hc.f1(s.total)}, ${p('C')}·${p('G')}·${p('F')}·${p('L')}·${p('K')})` : '';
         d1.appendChild(sub);
         tot.appendChild(d1);
       });

@@ -1,18 +1,21 @@
-"""역량 질문 힐클라임 아티팩트(대시보드)가 읽는 요약 JSON 을 만든다. 표준 라이브러리만.
+"""와스크 개선 현황 아티팩트(대시보드)가 읽는 요약 JSON 을 만든다. 표준 라이브러리만.
 
     python -X utf8 tools/wowf_ask/bench/eval_artifact_export.py                  # <평가 루트>/artifact_export.json
     python -X utf8 tools/wowf_ask/bench/eval_artifact_export.py --out <파일>      # 다른 곳에 쓰기
 
+점수 힐클라임은 중단했고, 페이지는 두 축(데이터 보강, 하네스 개선)을 보인다. 담는 표:
+- 평가: info, questions, checks, runs(보일 실행만), scores, check_results, noise(잡음 추정)
+- 로컬 DB: db_meta, db_tables, db_sources, db_checks (data/db/local.sqlite 를 읽기 전용으로 연다)
+- 손으로 관리하는 서술: gaps, harness_evidence, harness_items (eval_artifact_curated.json)
+
 아티팩트를 열 수 있는 사람은 이 파일 전체를 읽을 수 있다. 그래서 필드를 하나씩 골라 담는다(허용 목록):
 질문 문구, 범주·난이도·분할, 필요 도구, 검증 항목 설명, 합성 상태 요약(종족/진영/직업/레벨/지역 이름, 개수),
-실행 메타(tag, 날짜, 커밋, 개선 내용 note, 평균, 비용, 시간), 문항 점수와 검증 항목 판정(통과/실패 id).
-답 원문, 심사 인용·사유, 형식 위반 사유, 오류 원문, 세트의 note/basis, 상태의 note·퀘스트 id, 경로는 넣지 않는다.
+실행 메타(tag, 날짜, 커밋, 개선 내용 note, 평균, 비용, 시간), 문항 점수와 검증 항목 판정(통과/실패 id),
+DB 표 이름과 행 수, 병합 출처의 이름·버전·라이선스·개수, 교차 검증 규칙 결과.
+답 원문, 심사 인용·사유, 형식 위반 사유, 오류 원문, 세트의 note/basis, 상태의 note·퀘스트 id, 경로, 계정·캐릭터 정보는 넣지 않는다.
 
-채택 판정(이력 표의 '판정'): tag 끝의 -dev / -ho / -holdout 을 떼어 같은 이름끼리 한 개선으로 묶는다.
-기준선(eval_score.pick_baseline)에서 출발해 직전 채택과 비교한다. 규칙은 eval_score.adopt_decision 하나를 같이 쓴다:
-(A) dev acc +3 이상, holdout acc 유지, dev speed −3 보다 나빠지지 않음, 또는 (B) dev speed +5 이상, dev acc −1 이상,
-holdout acc 와 speed 유지. holdout 을 아직 재지 않았으면 판정 대기. acc 가 없는 옛 이력은 총점(dev, holdout)으로 대신한다.
-세트 해시·채점기 판·심사 모델이 기준선과 다르면 비교 불가, --ids/--category 실행은 부분 실행으로 판정하지 않는다.
+문항 표의 점수 열은 기준선(curated.question_base)과 최신(curated.question_latest) 두 실행을 쓴다.
+채택 판정(runs.decision)은 점수 힐클라임 중단 뒤로 쓰지 않는다. 판정 규칙(eval_score.adopt_decision)은 그대로 두었다.
 """
 from __future__ import annotations
 
@@ -33,90 +36,36 @@ import eval_common as C  # noqa: E402
 import eval_report_html as H  # noqa: E402
 import eval_score as SC  # noqa: E402
 
-ADOPT_DEV_GAIN = 3.0
 PARTS = ("C", "G", "F", "L", "K")
-_GROUP_SUFFIX = re.compile(r"-(dev|ho|holdout)$")
+
+CURATED = BENCH / "eval_artifact_curated.json"
+DB_NAME_KEYS = ("wago_acquired", "generated_at")
 
 COLUMNS = {
-    "info": ["key", "generated_utc", "set_hash", "n_questions", "n_runs", "baseline", "latest", "status"],
+    "info": ["key", "generated_utc", "set_hash", "n_questions", "n_runs", "question_base", "question_latest"],
     "questions": ["id", "category", "category_full", "difficulty", "split", "question", "needs", "source",
                   "expected_gap", "state", "n_checks"],
     "checks": ["key", "qid", "check_id", "type", "desc"],
-    "runs": ["tag", "seq", "group", "utc", "commit", "dirty", "note", "scope", "full_run", "comparable", "n",
-             "mean", "dev", "holdout", "answer_usd", "judge_usd", "wall_s", "decision", "decision_reason",
-             "invalid", "n_infra", "acc", "dev_acc", "holdout_acc", "speed", "dev_speed", "holdout_speed",
-             "remote_mean", "avoidable_remote", "avoidable_ratio", "local_only_ratio", "schema_rejects_mean",
-             "cache_hit_mean"],
-    "groups": ["key", "tag", "kind", "group", "mean"],
+    "runs": ["tag", "seq", "utc", "commit", "note", "set_label", "n", "reps", "acc", "speed", "remote_mean",
+             "turns_mean", "cache_hit_mean", "cost_total", "cost_per_answer", "wall_s"],
     "scores": ["key", "tag", "qid", "total", "sd", "n", *PARTS, "n_pass", "n_fail", "n_unclear", "failed_run",
                "pass_ids", "fail_ids", "unclear_ids", "infra_error", "acc", "speed", "remote_total", "remote_web",
                "remote_wowdb", "game_rpc", "local_only", "avoidable_remote", "schema_rejects", "turns", "cache_hit_ratio"],
     "check_results": ["key", "tag", "qid", "check_id", "verdict"],
+    "noise": ["key", "label", "value", "n", "unit"],
+    "db_meta": ["key", "built_at", "wago_build", "size_mb", "n_tables", "total_rows", "n_sources", "n_rules",
+                "n_pass", "n_warn", "n_fail"],
+    "db_tables": ["table", "label", "rows"],
+    "db_sources": ["key", "name", "ref", "license", "files", "provides", "added", "applied_at"],
+    "db_checks": ["rule_id", "label", "severity", "klass", "compared", "disagree", "status"],
+    "gaps": ["key", "area", "state", "evidence", "remaining", "doc", "label"],
+    "harness_evidence": ["key", "item", "value", "unit", "note", "label"],
+    "harness_items": ["key", "item", "aim", "metric", "risk", "state", "state_note", "label"],
 }
 
 
 def _r(v, nd=1):
     return None if v is None else round(float(v), nd)
-
-
-def group_of(tag: str) -> str:
-    return _GROUP_SUFFIX.sub("", tag or "")
-
-
-def scope_of(r: dict) -> str:
-    if r.get("ids"):
-        return "ids"
-    if r.get("category"):
-        return "category"
-    return r.get("split") if r.get("split") in ("dev", "holdout") else "all"
-
-
-def comparable(r: dict, base: dict | None) -> bool:
-    key = ("set_hash", "scorer", "judge_model")
-    return base is None or tuple(r.get(k) for k in key) == tuple(base.get(k) for k in key)
-
-
-def decide(history: list, base: dict | None) -> dict:
-    """tag → (판정, 사유). 모듈 설명의 규칙."""
-    out: dict = {}
-    if base is None:
-        return out
-    groups: dict = {}
-    for r in history:
-        groups.setdefault(group_of(r["tag"]), []).append(r)
-
-    def merged(rs: list, fallback: dict | None = None) -> dict:
-        """묶음의 각 축 최신 값(없으면 fallback 의 값)."""
-        ax = [SC.axes_of(r) for r in rs]
-        out_ = {}
-        for k in ("dev_acc", "holdout_acc", "dev_speed", "holdout_speed"):
-            v = next((a[k] for a in reversed(ax) if a[k] is not None), None)
-            out_[k] = v if v is not None or fallback is None else fallback.get(k)
-        return out_
-    base_group = group_of(base["tag"])
-    ref = merged(groups.get(base_group, [base]))   # 기준선 묶음(예: base-01-dev 와 base-01-ho)을 합친 값
-    for name, rs in groups.items():
-        if name == base_group:
-            for r in rs:
-                out[r["tag"]] = ("기준선", "")
-            continue
-        partial = [r for r in rs if not SC.is_full_run(r) and scope_of(r) in ("ids", "category")]
-        for r in partial:
-            out[r["tag"]] = ("부분 실행", "문항 일부만 돌린 실행은 판정하지 않음")
-        rs = [r for r in rs if r not in partial]
-        if not rs:
-            continue
-        if not all(comparable(r, base) for r in rs):
-            for r in rs:
-                out[r["tag"]] = ("비교 불가", "세트·채점기·심사 모델이 기준선과 다름")
-            continue
-        cur = merged(rs)
-        d = SC.adopt_decision(cur, ref)
-        if d[0] == "채택":
-            ref = merged(rs, ref)
-        for r in rs:
-            out[r["tag"]] = d
-    return out
 
 
 def _verdict(c: dict) -> str:
@@ -131,14 +80,15 @@ def score_tables(tag: str, sd: dict) -> tuple[list, list]:
     rows_by_q: dict = {}
     for row in sd.get("rows") or []:
         rows_by_q.setdefault(str(SC.rkey(row)), []).append(row)   # scores.json 의 questions 는 세트 접두 키(cap:CQ-001)
-    for qid, q in (sd.get("questions") or {}).items():
-        qid = str(qid)
-        rs = [x for x in rows_by_q.get(qid, []) if not x.get("skipped")]
+    for raw_qid, q in (sd.get("questions") or {}).items():
+        raw_qid = str(raw_qid)
+        qid = raw_qid.split(":")[-1]   # 'cap:CQ-001' → 'CQ-001' (문항 표의 id 와 맞춘다)
+        rs = [x for x in rows_by_q.get(raw_qid, []) if not x.get("skipped")]
         parts = {p: _r(statistics.fmean(v), 3) if (v := [x["parts"][p] for x in rs
                                                           if isinstance(x.get("parts"), dict)
                                                           and x["parts"].get(p) is not None]) else None
                  for p in PARTS}
-        first = next((x for x in rows_by_q.get(qid, []) if x.get("rep", 0) == 0), None) or (rs[0] if rs else {})
+        first = next((x for x in rows_by_q.get(raw_qid, []) if x.get("rep", 0) == 0), None) or (rs[0] if rs else {})
         checks = [c for c in first.get("checks") or [] if isinstance(c, dict)]
         vs = [(str(c.get("id")), _verdict(c)) for c in checks]
         scores.append({"key": f"{tag}|{qid}", "tag": tag, "qid": qid, "total": _r(q.get("mean")), "sd": _r(q.get("sd")),
@@ -156,7 +106,7 @@ def score_tables(tag: str, sd: dict) -> tuple[list, list]:
         for cid, v in vs:
             verdicts.append({"key": f"{tag}|{qid}|{cid}", "tag": tag, "qid": qid, "check_id": cid, "verdict": v})
     for qid in sd.get("infra") or []:   # 재시도 뒤에도 인프라 오류라 평균에서 뺀 문항(점수 없음)
-        scores.append({"key": f"{tag}|{qid}", "tag": tag, "qid": str(qid), "total": None, "sd": None, "n": 0,
+        scores.append({"key": f"{tag}|{qid}", "tag": tag, "qid": str(qid).split(":")[-1], "total": None, "sd": None, "n": 0,
                        **{p: None for p in PARTS}, "n_pass": 0, "n_fail": 0, "n_unclear": 0, "failed_run": True,
                        "pass_ids": "", "fail_ids": "", "unclear_ids": "", "infra_error": True,
                        **{k: None for k in ("acc", "speed", "remote_total", "remote_web", "remote_wowdb", "game_rpc",
@@ -164,36 +114,118 @@ def score_tables(tag: str, sd: dict) -> tuple[list, list]:
     return scores, verdicts
 
 
-def build(st: dict, root: Path) -> dict:
-    history = [r for r in SC.read_history(root) if isinstance(r.get("tag"), str)]
-    base = SC.pick_baseline(history)
-    decisions = decide(history, base)
-    runs, groups, scores, verdicts = [], [], [], []
-    for i, r in enumerate(history):
-        tag = r["tag"]
-        dec = decisions.get(tag, ("", ""))
-        runs.append({"tag": tag, "seq": i + 1, "group": group_of(tag), "utc": r.get("utc"),
-                     "commit": r.get("commit"), "dirty": bool(r.get("dirty")), "note": str(r.get("note") or "")[:200],
-                     "scope": scope_of(r), "full_run": SC.is_full_run(r), "comparable": comparable(r, base),
-                     "n": r.get("n"), "mean": _r(r.get("mean")), "dev": _r(r.get("dev")),
-                     "holdout": _r(r.get("holdout")), "answer_usd": _r(r.get("answer_usd"), 4),
-                     "judge_usd": _r(r.get("judge_usd"), 4),
-                     "wall_s": None if r.get("wall_s") is None else int(round(float(r["wall_s"]))),
-                     "decision": dec[0], "decision_reason": dec[1],
-                     "invalid": bool(r.get("invalid")), "n_infra": int(r.get("n_infra") or 0),
-                     **{k: _r(r.get(k), 3 if k.endswith("ratio") or k.endswith("_mean") else 1)
-                        for k in ("acc", "dev_acc", "holdout_acc", "speed", "dev_speed", "holdout_speed", "remote_mean",
-                                  "avoidable_ratio", "local_only_ratio", "schema_rejects_mean", "cache_hit_mean")},
-                     "avoidable_remote": r.get("avoidable_remote")})
-        for kind, field in (("category", "by_category"), ("difficulty", "by_difficulty")):
-            for k, v in (r.get(field) or {}).items():
-                groups.append({"key": f"{tag}|{kind}|{k}", "tag": tag, "kind": kind, "group": str(k), "mean": _r(v)})
+def load_curated() -> dict:
+    return json.loads(CURATED.read_text(encoding="utf-8"))
+
+
+def set_label(r: dict, reps: int) -> str:
+    """'156문항 · 343a' 꼴. 해시 앞 4자가 다르면 문항 세트가 다르므로 직접 비교하지 않는다."""
+    n = r.get("n")
+    h = str(r.get("set_hash") or "")[:4]
+    return f"{n}문항{f'×{reps}회' if reps > 1 else ''} · {h}"
+
+
+def noise_rows(root: Path, cur: dict) -> list:
+    """같은 코드로 겨냥 문항을 반복한 실행(noise_tag)의 문항별 표준편차와, 같은 문항들의 단일 실행 acc 평균."""
+    tag = cur["noise_tag"]
+    try:
+        sd = json.loads((root / tag / "scores.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    qs = sd.get("questions") or {}
+    ids = {str(k).split(":")[-1] for k in qs}
+    sds = [q["sd"] for q in qs.values() if q.get("sd") is not None]
+    out = [{"key": "sd_total", "label": "문항별 총점 표준편차의 평균(같은 문항을 3회 반복)", "value": _r(statistics.fmean(sds)) if sds else None,
+            "n": len(sds), "unit": "점"}]
+
+    def subset_acc(t: str):
+        try:
+            d = json.loads((root / t / "scores.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None, 0
+        v = [q["acc"] for k, q in (d.get("questions") or {}).items() if str(k).split(":")[-1] in ids and q.get("acc") is not None]
+        return (_r(statistics.fmean(v)) if v else None), len(v)
+    for t in [x for x in cur["shown_tags"] if x != tag and x.startswith(("base-02", "iter-02", "iter-03"))] + [tag]:
+        v, n = subset_acc(t)
+        out.append({"key": f"acc16_{t}", "label": f"겨냥 16문항 acc 평균: {t}" + (" (3회 평균)" if t == tag else " (단일 실행)"),
+                    "value": v, "n": n, "unit": "점"})
+    singles = [r["value"] for r in out if r["key"].startswith("acc16_") and r["key"] != f"acc16_{tag}" and r["value"] is not None]
+    if len(singles) > 1:
+        out.append({"key": "single_spread", "label": "단일 실행끼리 최대 차이", "value": _r(max(singles) - min(singles)),
+                    "n": len(singles), "unit": "점"})
+    return out
+
+
+def db_tables(db_path: Path, cur: dict) -> dict:
+    """로컬 DB 규모와 병합 출처, 교차 검증 결과. 읽기 전용으로만 연다. 값 내용은 읽지 않고 행 수와 meta 의 보고서만 쓴다."""
+    import sqlite3
+    uri = "file:" + db_path.resolve().as_posix() + "?mode=ro"
+    con = sqlite3.connect(uri, uri=True)
+    try:
+        names = [r[0] for r in con.execute("select name from sqlite_master where type='table' order by 1")]
+        counts = [(n, con.execute(f'select count(*) from "{n}"').fetchone()[0]) for n in names]
+        meta = dict(con.execute("select key, value from meta"))
+    finally:
+        con.close()
+    counts.sort(key=lambda x: (-x[1], x[0]))
+    labels = cur.get("db_table_labels") or {}
+    tables = [{"table": n, "label": labels.get(n, ""), "rows": c} for n, c in counts]
+    rep = json.loads(meta.get("validation_report") or "{}")
+    rules = [{"rule_id": r["rule_id"], "label": (cur.get("db_check_labels") or {}).get(r["rule_id"], r["rule_id"]),
+              "severity": r.get("severity"), "klass": r.get("other_class"), "compared": r.get("compared"),
+              "disagree": r.get("disagree"), "status": r.get("status")} for r in rep.get("rules") or []]
+    stat = [x["status"] for x in rules]
+
+    def when(key: str, note: str) -> str:
+        v = str(meta.get(key) or "").replace("T", " ")
+        return v if v else note
+    sources = []
+    for s in cur["db_sources"]:
+        applied = when(s["applied_key"], "")
+        sources.append({"key": s["key"], "name": s["name"], "ref": s["ref"], "license": s["license"], "files": s["files"] or None,
+                        "provides": s["provides"], "added": s["added"],
+                        "applied_at": (f"{applied} ({s['applied_note']})" if applied and s["applied_note"] else applied)})
+    wago_lock = json.loads((C.REPO / "tools" / "wowf_db" / "SOURCES.lock.json").read_text(encoding="utf-8")) if (C.REPO / "tools" / "wowf_db" / "SOURCES.lock.json").is_file() else {}
+    wago_files = len((wago_lock.get("wago") or {}).get("files") or [])
+    if wago_files:
+        for s in sources:
+            if s["key"] == "wago":
+                s["files"] = wago_files
+    built = str(meta.get("generated_at") or "").replace("T", " ")
+    info = [{"key": "db", "built_at": built, "wago_build": meta.get("wago_build") or meta.get("build"),
+             "size_mb": _r(db_path.stat().st_size / 1_000_000, 1), "n_tables": len(tables),
+             "total_rows": sum(t["rows"] for t in tables), "n_sources": len(sources), "n_rules": len(rules),
+             "n_pass": stat.count("pass"), "n_warn": stat.count("warn"), "n_fail": stat.count("fail")}]
+    return {"db_meta": info, "db_tables": tables, "db_sources": sources, "db_checks": rules}
+
+
+def build(st: dict, root: Path, db_path: Path | None = None) -> dict:
+    cur = load_curated()
+    shown = cur["shown_tags"]
+    history = {r["tag"]: r for r in SC.read_history(root) if isinstance(r.get("tag"), str)}
+    runs, scores, verdicts = [], [], []
+    for i, tag in enumerate(shown):
+        r = history.get(tag)
+        if r is None:
+            continue
         sp = root / tag / "scores.json"
+        sd: dict = {}
         if sp.is_file():
             try:
                 sd = json.loads(sp.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 sd = {}
+        reps = max([int(x.get("rep", 0)) for x in sd.get("rows") or []] or [0]) + 1
+        n = r.get("n") or 0
+        usd = (r.get("answer_usd") or 0) + (r.get("judge_usd") or 0)
+        runs.append({"tag": tag, "seq": i + 1, "utc": r.get("utc"), "commit": r.get("commit"),
+                     "note": str(r.get("note") or "")[:200], "set_label": set_label(r, reps), "n": n, "reps": reps,
+                     "acc": _r(r.get("acc")), "speed": _r(r.get("speed")),
+                     "remote_mean": _r(r.get("remote_mean"), 2), "turns_mean": _r(r.get("turns_mean"), 2),
+                     "cache_hit_mean": _r(r.get("cache_hit_mean"), 3), "cost_total": _r(usd, 2),
+                     "cost_per_answer": _r(usd / (n * reps), 4) if n else None,
+                     "wall_s": None if r.get("wall_s") is None else int(round(float(r["wall_s"])))})
+        if sd:
             s, v = score_tables(tag, sd)
             scores += s
             verdicts += v
@@ -209,13 +241,15 @@ def build(st: dict, root: Path) -> dict:
                            "desc": c["desc"]})
     info = [{"key": "export", "generated_utc": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
              "set_hash": st["hash"], "n_questions": len(questions), "n_runs": len(runs),
-             "baseline": base["tag"] if base else None, "latest": runs[-1]["tag"] if runs else None,
-             "status": "ok" if runs else "measuring"}]
-    tables = {"info": info, "questions": questions, "checks": checks, "runs": runs, "groups": groups,
-              "scores": scores, "check_results": verdicts}
+             "question_base": cur["question_base"], "question_latest": cur["question_latest"]}]
+    tables = {"info": info, "questions": questions, "checks": checks, "runs": runs, "scores": scores,
+              "check_results": verdicts, "noise": noise_rows(root, cur),
+              **db_tables(db_path or C.default_db(), cur),
+              "gaps": cur["gaps"], "harness_evidence": cur["harness_evidence"], "harness_items": cur["harness_items"]}
     code = Path(__file__).read_text(encoding="utf-8")
     meta = [{"label": "eval_artifact_export.py", "value": code, "type": "code", "lang": "python"},
-            {"label": "입력", "value": "평가 루트의 history.jsonl, <tag>/scores.json, 문항 세트 " + st["path"].name}]
+            {"label": "입력", "value": "평가 루트의 history.jsonl, <tag>/scores.json, 문항 세트 " + st["path"].name
+             + ", 로컬 DB(읽기 전용, 행 수와 meta 보고서), tools/wowf_ask/bench/eval_artifact_curated.json(" + cur["as_of"] + " 기준 서술 표)"}]
     return {"meta": meta, "tables": {k: {"columns": COLUMNS[k], "rows": v} for k, v in tables.items()}}
 
 
@@ -253,10 +287,11 @@ def dataset_patch(blob_url: str, now: str | None = None) -> dict:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="힐클라임 아티팩트용 요약 JSON")
+    ap = argparse.ArgumentParser(description="와스크 개선 현황 아티팩트용 요약 JSON")
     ap.add_argument("--eval-root", default=None)
     ap.add_argument("--set", default=None, help="문항 세트(기본 eval_capability.json)")
     ap.add_argument("--out", default=None, help="출력 파일(기본 <평가 루트>/artifact_export.json)")
+    ap.add_argument("--db", default=None, help="로컬 DB 경로(기본 eval_common.default_db)")
     ap.add_argument("--patch", default=None, metavar="/_blob/<id>",
                     help="내보내기 대신, 업로드한 파일 url 로 datasets update 본문(artifact_dataset_patch.json)만 쓴다")
     a = ap.parse_args(argv)
@@ -267,11 +302,11 @@ def main(argv=None) -> int:
         print(f"datasets 갱신 본문: {p.name} → {a.patch} (대상: {', '.join(DATASETS)})")
         return 0
     st = C.load_set(a.set)
-    obj = build(st, root)
+    obj = build(st, root, Path(a.db) if a.db else None)
     p = write(obj, Path(a.out) if a.out else root / "artifact_export.json", root)
     t = obj["tables"]
     print(f"내보냄: {p.name} (문항 {len(t['questions']['rows'])}, 실행 {len(t['runs']['rows'])}, "
-          f"점수 행 {len(t['scores']['rows'])}, {p.stat().st_size // 1024}KB)")
+          f"점수 행 {len(t['scores']['rows'])}, DB 표 {len(t['db_tables']['rows'])}, {p.stat().st_size // 1024}KB)")
     return 0
 
 

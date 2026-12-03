@@ -83,7 +83,7 @@ SOFTWARE.
 
 ## wago.tools DB2 (Blizzard 게임 데이터)
 
-- 쓰는 것: wago.tools의 DB2 공개 CSV 내보내기(제품 `wowf`, 빌드 `1.60.1.71139`, 취득 2026-12-03)에서 주문, 직업 기술 랭크, 특성, 제작법, 마법부여, 업적, 평판, 종족, 직업, 던전, 지역 이름, 아이템 품질과 아이콘, 아이템 속성(판매가, 귀속, 착용 부위, 중첩 등), 던전 조율 레벨(ContentTuning, MapDifficulty), 주문 수치(재사용 대기시간, 지속시간, 사거리, 비용, 시전 시간, 효과 값과 설명 변수 정의)를 받아 로컬 DB를 만든다. 주문 설명의 `$` 변수는 같은 빌드 값으로 푼 사본을 따로 둔다. 파일 69개의 SHA-256은 `SOURCES.lock.json`의 `wago` 항목에 있다. CSV 경로만 테이블·로케일당 1회 순차로 받았고, 웹 UI나 코드는 쓰지 않았다. 클라이언트에 등록된 항목이 서버에서 개방되었다는 뜻은 아니다.
+- 쓰는 것: wago.tools의 DB2 공개 CSV 내보내기(제품 `wowf`, 빌드 `1.60.1.71139`, 취득 2026-12-03)에서 주문, 직업 기술 랭크, 특성, 제작법, 마법부여, 업적, 평판, 종족, 직업, 던전, 지역 이름, 아이템 품질과 아이콘, 아이템 속성(판매가, 귀속, 착용 부위, 중첩 등), 던전 조율 레벨(ContentTuning, MapDifficulty), 비행 지점과 경로(TaxiNodes, TaxiPath), 주문 수치(재사용 대기시간, 지속시간, 사거리, 비용, 시전 시간, 효과 값과 설명 변수 정의)를 받아 로컬 DB를 만든다. 주문 설명의 `$` 변수는 같은 빌드 값으로 푼 사본을 따로 둔다. 파일 72개의 SHA-256은 `SOURCES.lock.json`의 `wago` 항목에 있다. CSV 경로만 테이블·로케일당 1회 순차로 받았고, 웹 UI나 코드는 쓰지 않았다. 클라이언트에 등록된 항목이 서버에서 개방되었다는 뜻은 아니다.
 - 권리: Blizzard Entertainment 게임 데이터다. 오픈소스 라이선스를 주장하지 않으며 권리는 각 권리자에게 있다. 생성 데이터는 저장소에 넣지 않는다. 고지 전문은 `dev/WowfAskData/Licenses/Blizzard-WagoDB2.txt`에 있다.
 - 대시보드 아이콘은 실행 중 필요할 때 wago.tools에서 받아 로컬 캐시(`data/ask/icons/`)에만 두며 배포하지 않는다.
 
@@ -208,7 +208,7 @@ SOFTWARE.
 
 ## forever-db (ForeverDB 병합 DB)
 
-- 쓰는 것: `tools/wowf_db/build.py build --foreverdb`가 `https://github.com/foreverfraddons/forever-db`의 릴리스 `latest` 자산 `forever.json.gz`(버전 `2026.12.03.70`, 태그 `v2026.12.03.70` = 커밋 `32fba96fb55e7a7ee32d6416b37a616e225eec97`, sha256 `19d9e3482d689dee597399ee615fcfbe3d691eecc7df73ac5ccfe98096fce820`, 취득 2026-12-03)를 받아 로컬 DB에 드롭 확률, 처치당 골드, 판매처와 관측 가격, 이동망(비행 지점·경로, 부두·노선, 포털, 순간이동), 비행 조련사, 우리 DB에 없는 npc/object/item/quest 행을 더한다. 우리 값은 덮어쓰지 않는다(`docs/27`).
+- 쓰는 것: `tools/wowf_db/build.py build --foreverdb`가 `https://github.com/foreverfraddons/forever-db`의 릴리스 `latest` 자산 `forever.json.gz`(버전 `2026.12.03.70`, 태그 `v2026.12.03.70` = 커밋 `32fba96fb55e7a7ee32d6416b37a616e225eec97`, sha256 `19d9e3482d689dee597399ee615fcfbe3d691eecc7df73ac5ccfe98096fce820`, 취득 2026-12-03)를 받아 로컬 DB에 드롭 확률, 처치당 골드, 판매처와 관측 가격, 이동망(비행 지점·경로, 부두·노선, 포털, 순간이동), 비행 조련사, 우리 DB에 없는 npc/object/item/quest 행을 더한다. 동선 도구의 이동망(`taxi_paths.seconds` 비행 시간, `travel_links` 배·비행선 노선과 포털, 지점의 지역을 정하는 지형 칸 `agrid`)도 이 릴리스의 Shortest Path Forever 유래 값과 클라이언트 지형 파생 값을 쓴다(`docs/14` 23절). 우리 값은 덮어쓰지 않는다(`docs/27`).
 - 라이선스: 병합 데이터 전체가 GPL-3.0이다. 원천별 고지는 같은 커밋의 `ForeverDB/LICENSE-DATA.txt`, `LICENSE-AllTheThings.txt`(MIT), `LICENSE-pfQuest.txt`(MIT), `LICENSE-DropTables.txt`(CC BY-SA 4.0)이고 `tools/wowf_db/licenses/ForeverDB-*.txt`에 바이트 그대로 있다. Drop Tables 자료는 "Drop Tables contributors, https://github.com/valcheffnet/DropTables"(CC BY-SA 4.0)로 표기하며 Blackthornes Farmer(MIT), "Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0", "Data from Everloot (https://everloot.app), CC BY-SA 4.0"의 집계를 포함한다. 와스크 배포도 GPL-3.0으로 연다(사용자 결정 2026-12-03).
 - Wowhead 유래 부분: forever-db README는 QuestieDB의 generated delta-base가 Wowhead 포에버 페이지에서 만들어졌다고 밝힌다. 이 릴리스는 그 부분을 포함한 것으로 본다 `[추정]`(`docs/27` 2절). 우리 QuestieDB 잠금도 같은 계층을 쓰며 위 QuestieDB 항목에 적었다.
 - 변경 고지: JSON 값만 읽고, 드롭 확률은 아이템마다 상위 40 출처와 우리 QuestieDB 드롭 쌍만 남겼다. 포에버 전용 아이템 행은 클라이언트 표 값으로 맞췄다. 생성 데이터는 저장소와 애드온 패키지에 넣지 않는다.

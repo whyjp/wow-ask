@@ -14,7 +14,7 @@
 | wowsims/forever `github.com/wowsims/forever` (MIT, 18절) | `assets/database/db.json`, `assets/database/leftover_db.json`(아이템 능력치·무기 피해), `proto/common.proto`(능력치 번호), 루트 `LICENSE` | `6d9f826e21a1a0f5b0a93c79e26f63917aa77cf9` (2026-12-03T08:41:14Z, 취득 2026-12-03) | MIT, 사본 `tools/wowf_db/licenses/wowsims-forever-MIT.txt` |
 | What's Training `github.com/fusionpit/WhatsTraining` (MIT, 21절) | `Classes/Camelot/<직업>.lua` 9개, `Classes/Camelot/QuestSpells.lua`, 루트 `LICENSE` | `59763c2105428ccf99926919824c23d850bfbaa4` (2026-11-26T14:56:35Z, 취득 2026-12-03) | MIT, 사본 `tools/wowf_db/licenses/WhatsTraining-MIT.txt` |
 | forever-db `github.com/foreverfraddons/forever-db` (GPL-3.0, 22절, `docs/27`) | 릴리스 `latest`의 `forever.json.gz` + 같은 커밋의 `ForeverDB/LICENSE-*.txt` 4개 | 버전 `2026.12.03.70`, 커밋 `32fba96f…`, sha256 `19d9e348…`(취득 2026-12-03) | GPL-3.0(원천별 고지 사본 `tools/wowf_db/licenses/ForeverDB-*.txt`) |
-| wago.tools DB2 공개 CSV(제품 `wowf`) | 주문, 직업 기술, 특성, 제작법, 마법부여, 업적, 평판, 종족, 직업, 던전, 지역 이름, 아이템 품질/아이콘/속성, 던전 조율 레벨 (11절, 18절) | 빌드 `1.60.1.71139`, 파일 56개 SHA-256 고정(취득 2026-12-03, ContentTuning·MapDifficulty·ItemExtendedCost 추가로 53 → 56) | 오픈소스 라이선스 없음. Blizzard 게임 데이터. 계약 19.6 예외로 사용 |
+| wago.tools DB2 공개 CSV(제품 `wowf`) | 주문, 직업 기술, 특성, 제작법, 마법부여, 업적, 평판, 종족, 직업, 던전, 지역 이름, 아이템 품질/아이콘/속성, 던전 조율 레벨 (11절, 18절) | 빌드 `1.60.1.71139`, 파일 72개 SHA-256 고정(취득 2026-12-03. 이 문서 작성 뒤 ContentTuning·MapDifficulty·ItemExtendedCost, 주문 수치 표, TaxiNodes·TaxiPath 추가) | 오픈소스 라이선스 없음. Blizzard 게임 데이터. 계약 19.6 예외로 사용 |
 
 - 파일별 blob sha와 크기는 [`tools/wowf_db/SOURCES.lock.json`](../tools/wowf_db/SOURCES.lock.json)에 있다. 빌드는 그 sha의 파일만 받고(`gh api .../contents/<path>?ref=<sha>`, 순차), 받은 바이트의 git blob sha를 잠금과 대조한다. 다르면 중단한다.
 - 새 sha로 올리는 것은 `build --update`일 때뿐이다. 올린 뒤에는 이 문서의 sha와 README 표도 고친다.
@@ -709,3 +709,36 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - 포에버 전용 행은 `origin='foreverdb'`이고 다시 적용할 때 지우고 다시 넣는다. 우리 원천 행은 건드리지 않는다. 아이템 행은 클라이언트 표 값으로 맞춘다.
 - 교차 검증 규칙 7개(`foreverdb_*`)와 숫자는 `docs/27` 5절. 크기 +9.98 MB.
 - 한국어 보강(2026-12-04): 포에버 델타 전용 id 의 빈 `npcs.name_ko` 1,835개, `quests.objectives_ko` 1,491개를 forever-db koKR 로 채웠다. `ko_source`, `value_fills`, 정책 `ko_fill_foreverdb_delta_only`(`docs/27` 6.5절).
+
+## 23. 이동망 `taxi_nodes`, `taxi_paths`, `travel_links` (2026-12-04, `local_level_route`)
+
+- 하나로 정리: 옛 `tools/wowf_db/taxi.py`와 따로 둔 `TAXI.lock.json`을 없애고, 빌드 단계 `build.apply_travel`(`tools/wowf_db/travel.py`)로 옮겼다. 전체 `build`, `build --wago`, `build --openmap`, `build --foreverdb`가 OpenMap·Leatrix 다음에 다시 만든다. CSV 3개(`TaxiNodes` enUS·koKR, `TaxiPath`)는 `WAGO_TABLES`와 `SOURCES.lock.json`의 `wago.files`로 옮겼다(sha256 은 옛 잠금과 같다).
+- 비교와 선택: 비행 그래프는 1차 원천인 클라이언트 표(`TaxiNodes` 100행: 한/영 이름, 대륙 좌표, 진영별 탈것 / `TaxiPath` 327행: 이웃과 비용)로 만든다. forever-db 이동망은 클라이언트 표에 없는 값만 보탠다. 경로별 비행 시간 `TaxiPaths.seconds`(288개 중 288), 배·비행선 노선 `Routes`(정박 순서·도착/출발 시각·주기)와 `Docks` 좌표, 포털 `Portals`가 여기에 해당한다. forever-db `TaxiNodes`(67)와 `fdb_taxi`(101)는 같은 클라이언트 표의 다른 사본이라 그래프에는 쓰지 않는다. 직업 순간이동(`Teleports`)은 쓰지 않는다.
+- 지점의 지역: forever-db `agrid`(클라이언트 지형 파일의 33야드 칸마다 지역 ID)로 월드 좌표에서 찾고(`match='terrain'`), 하위 지역은 `areas.parent_id`로 `zone_levels` 지역까지 올린다. forever-db 가 없으면 이름 접미사 휴리스틱(`name_suffix`)을 쓴다.
+- `[관찰]` 2026-12-04: 노드 81개(지형으로 78, 못 정함 3: Programmer Isle, 알터랙 계곡 둘), 경로 296개(비행 시간 288), `travel_links` 27개(대륙을 넘는 것 20). 예: 저습지 → 힐스브래드 → 어둠의 해안 배, 타나리스 ↔ 강물터 배, 알터랙 산맥·멀고어 ↔ 제프라스 섬 비행선. 지역을 정하지 못한 정박지가 있는 노선 구간 47개(심층 지하철, 승강기 등)는 버렸다.
+- `local_level_route`: 후보 지역마다 `travel.flight`(구간 수 `legs`, 비행 시간 합 `minutes`), `direct_link`, 대륙이 다르면 노선·포털 근거가 있을 때만 `cross_continent`(노선 종류, 출발·도착 지역, `ride_minutes`, 정박지까지와 정박지에서의 비행)을 준다. 근거가 없으면 `travel: "unknown"`이다.
+- 한계: 도시 지역(예: 스톰윈드 1519)은 `zone_levels`에 없어 그 항구 노선이 주변 지역 후보와 이어지지 않는다. 비행 지점 발견 여부와 노드 조건은 반영하지 않는다.
+
+## 24. 목록 조회 `local_catalog(kind)` (2026-12-04, `docs/26` 1절 공백 노출)
+
+- `kind=mount`: 탈것 아이템(`items.class_id=15, subclass_id=5`, 분류 보강 뒤 126개). 요구 레벨, 가격(`buy_price`), 평판 요구(`min_faction_id`, 단계 한국어), 명예 계급 요구, 판매 NPC(진영 필터, 판매 NPC 가 모두 반대 진영이면 뺌). 탈것 타기 기술 훈련 비용은 서버 값이라 없다.
+- `kind=class_quests`: 직업 퀘스트(`quests.class_mask`, 1,109개 중 진영·종족 필터 뒤). `class`와 `level_min/level_max`, 지역 이름, 반복 여부. 40개까지.
+- `kind=trainer`: `npcs.subname_en`이 "<전문기술> Trainer"인 교관(전문기술 한국어 이름은 `skill_lines`로 영어로 바꿈). `profession`이 없으면 `class`의 직업 교관. 대표 좌표 포함, `[UNUSED]` 같은 개발용 표기는 뺀다. 요리 교관은 `Cooking Trainer` 13 + `Junior Cooking Trainer` 1(공급자·요리사 직함은 교관이 아님).
+- 선택 도구 허용 목록(`claude_runner.OPTIONAL_LOCAL_TOOLS`)에 추가했다. 기본 프롬프트(`LOCAL_PROMPT`)는 늘리지 않았다. 도구 설명은 220자 아래.
+
+## 25. 아직 비어 있는 한국어 이름 (2026-12-04 작업 폴더 빌드 `[관찰]`)
+
+| 표 | 전체 | name_ko 없음 | 출처(origin)별 | forever-db koKR 에 한글 있음(그중 클래식 원천에도 있는 id) |
+|---|---:|---:|---|---|
+| npcs | 15,837 | 4,884 | delta 3,608, base 1,012, foreverdb 255, traces 7, fixes 2 | 696(696) |
+| objects | 12,125 | 7,698 | base 5,278, foreverdb 1,598, delta 626, traces 174, fixes 22 | 4,003(3,519) |
+| quests | 6,361 | 331 | foreverdb 256, base 36, delta 25, traces 12, fixes 2 | 6(6) |
+| items | 32,280 | 3,922 | foreverdb 1,464, delta 1,416, wago 543, base 497, traces 2 | 1,437(973) |
+
+- 퀘스트 목표(`objectives_ko`) 없음 1,310개(델타 계층 350).
+- forever-db로 더 채울 수 있는 것: 지금 규칙(클래식 원천에 없는 id만)을 오브젝트에 넓히면 484개, 아이템은 464개가 후보다(아직 적용하지 않음). NPC와 퀘스트에 남은 한글 후보는 모두 클래식 원천에도 있는 id라 규칙상 쓰지 않는다.
+- 클라이언트 캐시(WDB, `_forever_/Cache/WDB/koKR/*.wdb`, 빌드 71139 머리말): 사용자 PC에서 게임이 본 것만 쌓이는 로컬 전용 원천이다. 배포·커밋 대상이 아니다. 머리말 뒤 `(id, 길이, 내용)` 레코드에서 첫 문자열만 본 거친 추정이다 `[추정]`.
+  - creaturecache 1,699건 중 한글 1,684건. 우리 빈 NPC 이름을 채울 수 있는 것은 28건이다.
+  - gameobjectcache 1,658건 중 한글 1,603건. 빈 오브젝트 이름 263건을 채울 수 있고, 우리 DB에 없는 id가 998건이다.
+  - questcache 2,065건. 제목 필드 위치를 확정하지 않아 퀘스트 수치는 믿기 어렵다.
+  - 정책(`ko_fill_foreverdb_delta_only`)상 WDB는 forever-db보다 앞 순위라, 쓰게 되면 `ko_source='client-wdb'`로 덮어쓸 수 있다. 파서는 아직 만들지 않았다.

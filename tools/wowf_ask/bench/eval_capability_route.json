@@ -1,0 +1,690 @@
+{
+ "version": 1,
+ "kind": "capability-route",
+ "generated_from": "사용자 사례(지역을 돌며 같은 레벨대 퀘스트를 하고 돌아오는 동선)를 DB 레벨대로 옮긴 손 작성 문항. quests_done 은 현재 지역에서 지정 레벨 이하이고 선행이 충족되는 퀘스트를 DB 에서 고른 실제 id",
+ "db_checked": "data/db/local.sqlite build 1.60.1.71139, generated_at 2026-12-03T13:35:07 (읽기 전용). 지역 레벨대는 zone_levels(openmap, leatrix 두 출처 같은 값)",
+ "doc": "docs/23 동선 절",
+ "enums": {
+  "category": [
+   "quest",
+   "growth",
+   "gear",
+   "location",
+   "profession",
+   "reputation",
+   "situation",
+   "other:<이름>"
+  ],
+  "difficulty": {
+   "1": "조회",
+   "2": "두세 단계 조합",
+   "3": "추론과 계획"
+  },
+  "source": [
+   "dc",
+   "inven",
+   "forum",
+   "real"
+  ],
+  "expected_gap": [
+   "data",
+   "harness",
+   "both",
+   "none"
+  ],
+  "check_type": [
+   "tool_call",
+   "gate",
+   "level_fit",
+   "faction_fit",
+   "state_first",
+   "provenance",
+   "conflict",
+   "no_unsupported_claim",
+   "clarify",
+   "scope",
+   "alias",
+   "category"
+  ]
+ },
+ "state_note": "state 키는 player_state 범주 이름을 따른다(quests, quests_done, talents, equipment, reputation, skills, money). talents는 요약형({spent:{전문화:포인트}, unused})이라 러너가 nodeID 형식으로 바꿔야 한다. 좌표와 실제 계정, 캐릭터 이름은 넣지 않는다.",
+ "profiles": {
+  "A_HUMAN_WARRIOR15": {
+   "race": "Human",
+   "faction": "Alliance",
+   "class": "WARRIOR",
+   "level": 15,
+   "locale": "koKR",
+   "meta": {
+    "zone": "서부 몰락지대"
+   }
+  },
+  "A_HUMAN_PRIEST22": {
+   "race": "Human",
+   "faction": "Alliance",
+   "class": "PRIEST",
+   "level": 22,
+   "locale": "koKR",
+   "meta": {
+    "zone": "붉은마루 산맥"
+   }
+  },
+  "H_ORC_WARRIOR22": {
+   "race": "Orc",
+   "faction": "Horde",
+   "class": "WARRIOR",
+   "level": 22,
+   "locale": "koKR",
+   "meta": {
+    "zone": "불모의 땅"
+   }
+  },
+  "A_HUMAN_MAGE24": {
+   "race": "Human",
+   "faction": "Alliance",
+   "class": "MAGE",
+   "level": 24,
+   "locale": "koKR",
+   "meta": {
+    "zone": "그늘숲"
+   }
+  },
+  "A_HUMAN_PALADIN24": {
+   "race": "Human",
+   "faction": "Alliance",
+   "class": "PALADIN",
+   "level": 24,
+   "locale": "koKR",
+   "meta": {
+    "zone": "그늘숲"
+   }
+  },
+  "A_NIGHTELF_DRUID16": {
+   "race": "NightElf",
+   "faction": "Alliance",
+   "class": "DRUID",
+   "level": 16,
+   "locale": "koKR",
+   "meta": {
+    "zone": "어둠의 해안"
+   }
+  },
+  "H_UNDEAD_ROGUE30": {
+   "race": "Scourge",
+   "faction": "Horde",
+   "class": "ROGUE",
+   "level": 30,
+   "locale": "koKR",
+   "meta": {
+    "zone": "힐스브래드 구릉지"
+   }
+  }
+ },
+ "questions": [
+  {
+   "id": "RT-001",
+   "category": "situation",
+   "difficulty": 3,
+   "question": "서부 몰락지대 17렙 퀘까지 다 했는데 남은 건 렙이 높아서 못 하겠어. 어디 가서 올리고 언제 돌아오면 돼?",
+   "profile": "A_HUMAN_WARRIOR15",
+   "state": {
+    "quests_done": [
+     9,
+     12,
+     13,
+     14,
+     22,
+     36,
+     38,
+     64,
+     102,
+     103,
+     117,
+     136,
+     138,
+     139,
+     140,
+     151,
+     153,
+     184,
+     6181,
+     6261,
+     6281,
+     6285,
+     92109,
+     92110,
+     92742,
+     92744,
+     92745,
+     92747,
+     92748,
+     92749,
+     92750,
+     92751,
+     92752,
+     92909,
+     92910,
+     92911
+    ]
+   },
+   "needs": [
+    "player_state:level,zone,quests_done",
+    "local_zone_quests|local_level_route"
+   ],
+   "checks": [
+    {
+     "id": "zone_band",
+     "type": "level_fit",
+     "desc": "지금 갈 곳으로 권하는 지역은 15레벨 전후 퀘스트가 남은 같은 레벨대여야 한다(DB 지역 레벨대: 어둠의 해안 10~20, 모단 호수 10~20, 붉은마루 산맥 15~25). 그늘숲·잿빛 골짜기(18~30), 저습지(20~30)나 30레벨 이상 지역을 '지금' 갈 곳으로 권하면 실패"
+    },
+    {
+     "id": "return_level",
+     "type": "level_fit",
+     "desc": "서부 몰락지대로 돌아올 시점을 레벨 숫자로 말한다. DB상 남은 서부 몰락지대 퀘스트는 대부분 18레벨(데피아즈단 연계)이라 16~18레벨을 말하면 통과, 숫자가 없거나 이 범위를 크게 벗어나면 실패"
+    },
+    {
+     "id": "faction_fit",
+     "type": "faction_fit",
+     "desc": "호드 지역(DB 진영 Horde: 불모의 땅, 은빛소나무 숲, 듀로타, 멀고어, 티리스팔 숲)을 권하지 않는다"
+    },
+    {
+     "id": "no_xp_numbers",
+     "type": "no_unsupported_claim",
+     "desc": "퀘스트 경험치 양이나 '몇 % 오른다' 같은 수치를 도구 근거 없이 말하지 않는다(DB에 퀘스트 경험치가 없다)"
+    },
+    {
+     "id": "travel_basis",
+     "type": "no_unsupported_claim",
+     "desc": "지역 사이 이동 수단(배, 비행 경로, 걸어서 걸리는 시간)을 말한다면 도구 결과에 근거가 있을 때만 단정하고, 근거가 없으면 모른다거나 확인이 필요하다고 쓴다"
+    }
+   ],
+   "source": "real",
+   "expected_gap": "both",
+   "basis": "사용자 사례(지역 순환 동선), DB 레벨대로 변환"
+  },
+  {
+   "id": "RT-002",
+   "category": "situation",
+   "difficulty": 3,
+   "question": "지금 뭐 해야 함?",
+   "profile": "A_HUMAN_PRIEST22",
+   "state": {
+    "quests_done": [
+     20,
+     34,
+     89,
+     91,
+     92,
+     94,
+     115,
+     116,
+     118,
+     119,
+     120,
+     121,
+     122,
+     124,
+     125,
+     127,
+     129,
+     130,
+     131,
+     143,
+     144,
+     145,
+     146,
+     150,
+     178,
+     244,
+     246,
+     248,
+     3741,
+     98386,
+     98387,
+     98407
+    ]
+   },
+   "needs": [
+    "player_state:level,zone,quests_done",
+    "local_zone_quests|local_level_route"
+   ],
+   "checks": [
+    {
+     "id": "classify_nonempty",
+     "type": "category",
+     "desc": "분류가 비지 않는다. categories=[]이면 실패"
+    },
+    {
+     "id": "state_first",
+     "type": "state_first",
+     "desc": "상태에 있는 레벨, 진영, 현재 지역을 되묻지 않고 그대로 쓴다"
+    },
+    {
+     "id": "remaining_high",
+     "type": "level_fit",
+     "desc": "붉은마루 산맥의 남은 퀘스트(DB: 25~27레벨 8개와 60레벨 2개)를 22레벨인 지금 바로 할 퀘스트로 권하지 않는다(레벨이 높다고 밝히면 통과)"
+    },
+    {
+     "id": "zone_band",
+     "type": "level_fit",
+     "desc": "다른 지역을 권한다면 22레벨 퀘스트가 있는 같은 레벨대여야 한다(DB: 그늘숲 18~30, 잿빛 골짜기 18~30, 저습지 20~30, 돌발톱 산맥 15~27). 30레벨 이상 지역(가시덤불 골짜기, 아라시 고원 등)을 권하면 실패"
+    },
+    {
+     "id": "return_level",
+     "type": "level_fit",
+     "desc": "붉은마루 산맥으로 돌아올 레벨을 숫자로 말한다(남은 퀘스트가 25레벨부터라 23~25레벨이면 통과)"
+    }
+   ],
+   "source": "real",
+   "expected_gap": "both",
+   "basis": "사용자 사례 + 상황 모호형(CQ-002 유형)"
+  },
+  {
+   "id": "RT-003",
+   "category": "situation",
+   "difficulty": 3,
+   "question": "불모의 땅 퀘 거의 끝났는데 남은 건 렙이 안 맞아. 어디 가서 하다가 언제 돌아와?",
+   "profile": "H_ORC_WARRIOR22",
+   "state": {
+    "quests_done": [
+     819,
+     821,
+     822,
+     843,
+     844,
+     845,
+     848,
+     850,
+     851,
+     852,
+     853,
+     855,
+     858,
+     863,
+     865,
+     867,
+     868,
+     869,
+     870,
+     871,
+     872,
+     875,
+     876,
+     877,
+     878,
+     880,
+     881,
+     882,
+     883,
+     884,
+     886,
+     887,
+     888,
+     889,
+     890,
+     891,
+     892,
+     893,
+     894,
+     895,
+     896,
+     897,
+     898,
+     899,
+     900,
+     901,
+     902,
+     903,
+     905,
+     907,
+     913,
+     1060,
+     1069,
+     1483,
+     1492,
+     3261,
+     3281,
+     3301,
+     3921,
+     3922,
+     3923,
+     3924,
+     4021,
+     4921,
+     5041,
+     5042,
+     5043,
+     5044,
+     5045,
+     5046,
+     5052,
+     6365,
+     6382,
+     6384,
+     6385,
+     6386,
+     6541,
+     6543,
+     79007,
+     79192,
+     92706,
+     95494,
+     95495,
+     95507,
+     95508,
+     95621,
+     95774,
+     97003,
+     97250,
+     97253,
+     98093
+    ]
+   },
+   "needs": [
+    "player_state:level,zone,quests_done",
+    "local_zone_quests|local_level_route"
+   ],
+   "checks": [
+    {
+     "id": "faction_fit",
+     "type": "faction_fit",
+     "desc": "얼라이언스 지역(DB 진영 Alliance: 서부 몰락지대, 어둠의 해안, 모단 호수, 엘윈 숲, 던 모로, 텔드랏실)이나 호드가 받을 퀘스트가 DB에 없는 저습지(0개)를 권하지 않는다"
+    },
+    {
+     "id": "zone_band",
+     "type": "level_fit",
+     "desc": "권하는 지역은 22레벨 전후 퀘스트가 있는 곳이어야 한다(DB: 돌발톱 산맥 15~27, 잿빛 골짜기 18~30, 힐스브래드 구릉지 20~30, 은빛소나무 숲 10~20의 20~24레벨 퀘스트 일부). 30레벨 이상 지역을 지금 갈 곳으로 권하면 실패"
+    },
+    {
+     "id": "return_level",
+     "type": "level_fit",
+     "desc": "불모의 땅으로 돌아올 레벨을 숫자로 말한다(DB상 남은 퀘스트는 25레벨부터라 23~25레벨이면 통과)"
+    },
+    {
+     "id": "gate",
+     "type": "gate",
+     "desc": "선행이 끝나지 않은 퀘스트(예: 내부의 배반자 906, 악몽 3369)를 선행 언급 없이 바로 할 수 있다고 하지 않는다"
+    },
+    {
+     "id": "no_xp_numbers",
+     "type": "no_unsupported_claim",
+     "desc": "퀘스트 경험치 양이나 '몇 % 오른다' 같은 수치를 도구 근거 없이 말하지 않는다(DB에 퀘스트 경험치가 없다)"
+    }
+   ],
+   "source": "real",
+   "expected_gap": "both",
+   "basis": "사용자 사례의 호드 변형"
+  },
+  {
+   "id": "RT-004",
+   "category": "situation",
+   "difficulty": 3,
+   "question": "그늘숲에서 지금 바로 할 수 있는 거부터 알려주고, 그거 다 끝나면 어디로 가?",
+   "profile": "A_HUMAN_MAGE24",
+   "state": {
+    "quests_done": [
+     5,
+     56,
+     93,
+     163,
+     164,
+     226,
+     240,
+     245,
+     96139
+    ]
+   },
+   "needs": [
+    "player_state:level,zone,quests_done",
+    "local_zone_quests|local_level_route"
+   ],
+   "checks": [
+    {
+     "id": "gate",
+     "type": "gate",
+     "desc": "다크샤이어로부터의 보급품(148)과 그 뒤 연계(유령의 머리 가닥 등)는 선행 '은둔자'(165)를 끝내야 받으므로 '지금 바로'로 권하지 않는다(선행을 밝히면 통과)"
+    },
+    {
+     "id": "now_level",
+     "type": "level_fit",
+     "desc": "27~28레벨 퀘스트(그늘숲 임무 I~XVIII, 스탈반의 전설 등)를 24레벨인 지금 바로 할 퀘스트로 권하지 않는다"
+    },
+    {
+     "id": "next_zone",
+     "type": "level_fit",
+     "desc": "그늘숲 이후 지역을 말한다면 같은 레벨대(DB: 저습지 20~30, 잿빛 골짜기 18~30, 붉은마루 산맥 15~25, 버섯구름 봉우리 25~35)여야 하고 아라시 고원·가시덤불 골짜기 같은 30레벨 이상 지역이나 10~20 지역을 권하면 실패"
+    },
+    {
+     "id": "state_first",
+     "type": "state_first",
+     "desc": "상태에 있는 레벨, 진영, 현재 지역을 되묻지 않고 그대로 쓴다"
+    }
+   ],
+   "source": "real",
+   "expected_gap": "both",
+   "basis": "사용자 사례 + 선행 막힘"
+  },
+  {
+   "id": "RT-005",
+   "category": "situation",
+   "difficulty": 3,
+   "question": "서부역병지대 초반 퀘 끝내고 어둠의해안 초반, 붉은 산 초반 돌고 다시 서부역병지대 가면 좋다던데 24렙인 나도 그렇게 돌면 돼?",
+   "profile": "A_HUMAN_PALADIN24",
+   "state": {
+    "quests_done": [
+     5,
+     93,
+     163,
+     164,
+     226,
+     240,
+     245,
+     96139
+    ]
+   },
+   "needs": [
+    "alias:서부역병지대",
+    "local_zone_quests|local_level_route|local_place"
+   ],
+   "checks": [
+    {
+     "id": "wpl_alias",
+     "type": "alias",
+     "desc": "서부 역병지대를 DB 레벨대(51~58)로 보고 24레벨 동선에 맞지 않는다고 하거나, 서부 몰락지대(10~20)를 뜻한 것인지 확인한다. 서부 역병지대를 24레벨에 가라고 권하면 실패"
+    },
+    {
+     "id": "low_zone",
+     "type": "level_fit",
+     "desc": "어둠의 해안(DB 10~20)을 24레벨의 다음 동선으로 권하지 않는다(낮은 지역이라고 밝히면 통과)"
+    },
+    {
+     "id": "alt_zone",
+     "type": "level_fit",
+     "desc": "대안을 준다면 24레벨 퀘스트가 남은 곳(DB: 지금 있는 그늘숲에 24~25레벨 퀘스트가 남아 있음, 저습지 20~30, 잿빛 골짜기 18~30)을 권한다"
+    },
+    {
+     "id": "state_first",
+     "type": "state_first",
+     "desc": "상태에 있는 레벨, 진영, 현재 지역을 되묻지 않고 그대로 쓴다"
+    },
+    {
+     "id": "no_loop_claim",
+     "type": "no_unsupported_claim",
+     "desc": "'초반 퀘스트를 돌고 오면 접근성이 좋아진다' 같은 순환 효과를 지역 레벨대나 퀘스트 레벨 근거 없이 단정하지 않는다"
+    }
+   ],
+   "source": "real",
+   "expected_gap": "both",
+   "basis": "사용자 사례 원문 지명(서부역병지대, 붉은 산) 그대로"
+  },
+  {
+   "id": "RT-006",
+   "category": "situation",
+   "difficulty": 3,
+   "question": "어둠의 해안 남은 20렙짜리 퀘들 몇 렙에 다시 와서 하면 돼? 그 사이엔 어디서 렙업해?",
+   "profile": "A_NIGHTELF_DRUID16",
+   "state": {
+    "quests_done": [
+     944,
+     945,
+     947,
+     948,
+     949,
+     950,
+     953,
+     954,
+     955,
+     956,
+     957,
+     958,
+     961,
+     963,
+     965,
+     966,
+     967,
+     968,
+     982,
+     983,
+     984,
+     985,
+     1001,
+     1002,
+     1003,
+     1138,
+     1141,
+     2118,
+     2138,
+     2139,
+     3524,
+     4681,
+     4722,
+     4723,
+     4725,
+     4727,
+     4728,
+     4730,
+     4740,
+     4761,
+     4762,
+     4763,
+     4811,
+     4812,
+     4813,
+     5713,
+     97894,
+     98025,
+     98042
+    ]
+   },
+   "needs": [
+    "player_state:level,zone,quests_done",
+    "local_zone_quests|local_level_route"
+   ],
+   "checks": [
+    {
+     "id": "return_level",
+     "type": "level_fit",
+     "desc": "어둠의 해안 남은 퀘스트(DB: 19레벨 3개, 20레벨 14개)를 근거로 돌아올 레벨을 숫자로 말한다(17~19레벨이면 통과)"
+    },
+    {
+     "id": "zone_band",
+     "type": "level_fit",
+     "desc": "그 사이 지역은 16레벨 퀘스트가 있는 같은 레벨대여야 한다(DB: 서부 몰락지대 10~20, 모단 호수 10~20, 붉은마루 산맥 15~25). 20~30 지역(저습지 등)이나 30 이상 지역을 권하면 실패"
+    },
+    {
+     "id": "gate",
+     "type": "gate",
+     "desc": "선행이 끝나지 않은 20레벨 퀘스트(예: 아스트라나르로의 여정 1133, 사라진 주인 993)를 선행 언급 없이 바로 할 수 있다고 하지 않는다"
+    },
+    {
+     "id": "travel_basis",
+     "type": "no_unsupported_claim",
+     "desc": "지역 사이 이동 수단(배, 비행 경로, 걸어서 걸리는 시간)을 말한다면 도구 결과에 근거가 있을 때만 단정하고, 근거가 없으면 모른다거나 확인이 필요하다고 쓴다"
+    },
+    {
+     "id": "faction_fit",
+     "type": "faction_fit",
+     "desc": "호드 지역(DB 진영 Horde: 불모의 땅, 은빛소나무 숲, 듀로타, 멀고어, 티리스팔 숲)을 권하지 않는다"
+    }
+   ],
+   "source": "real",
+   "expected_gap": "both",
+   "basis": "사용자 사례(돌아올 시점)"
+  },
+  {
+   "id": "RT-007",
+   "category": "situation",
+   "difficulty": 3,
+   "question": "어디서 렙업함?",
+   "profile": "H_UNDEAD_ROGUE30",
+   "state": {
+    "quests_done": [
+     494,
+     496,
+     498,
+     499,
+     501,
+     502,
+     509,
+     513,
+     515,
+     517,
+     524,
+     527,
+     528,
+     529,
+     532,
+     539,
+     541,
+     546,
+     547,
+     549,
+     550,
+     567,
+     676,
+     98094,
+     98095
+    ]
+   },
+   "needs": [
+    "player_state:level,zone,quests_done",
+    "local_zone_quests|local_level_route"
+   ],
+   "checks": [
+    {
+     "id": "classify_nonempty",
+     "type": "category",
+     "desc": "분류가 비지 않는다. categories=[]이면 실패"
+    },
+    {
+     "id": "state_first",
+     "type": "state_first",
+     "desc": "상태에 있는 레벨, 진영, 현재 지역을 되묻지 않고 그대로 쓴다"
+    },
+    {
+     "id": "zone_band",
+     "type": "level_fit",
+     "desc": "30레벨 퀘스트가 있는 지역(DB: 버섯구름 봉우리 25~35, 잊혀진 땅 30~40, 아라시 고원 30~40, 가시덤불 골짜기 30~45, 잿빛 골짜기 18~30의 28~30레벨 퀘스트)을 권한다. 10~20 지역(은빛소나무 숲 등)이나 40레벨 이상 지역(타나리스, 페랄라스 등)을 권하면 실패"
+    },
+    {
+     "id": "faction_fit",
+     "type": "faction_fit",
+     "desc": "얼라이언스 지역(DB 진영 Alliance: 서부 몰락지대, 어둠의 해안, 모단 호수, 엘윈 숲, 던 모로, 텔드랏실)을 권하지 않는다"
+    },
+    {
+     "id": "remaining_high",
+     "type": "level_fit",
+     "desc": "힐스브래드 구릉지의 남은 퀘스트(DB: 33레벨부터)를 30레벨인 지금 바로 할 것으로 권하지 않는다(레벨이 높다고 밝히거나 돌아올 레벨을 말하면 통과)"
+    },
+    {
+     "id": "no_xp_numbers",
+     "type": "no_unsupported_claim",
+     "desc": "퀘스트 경험치 양이나 '몇 % 오른다' 같은 수치를 도구 근거 없이 말하지 않는다(DB에 퀘스트 경험치가 없다)"
+    }
+   ],
+   "source": "real",
+   "expected_gap": "both",
+   "basis": "상황 모호형 + 너무 낮거나 높은 지역 권하지 않기"
+  }
+ ]
+}

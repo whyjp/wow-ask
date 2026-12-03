@@ -43,6 +43,35 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual(C.score(None), {})
 
 
+class SituationTest(unittest.TestCase):
+    """상황 모호형(지금 뭐 해야 함, 어디서 렙업, 다 했는데 다음은): 분류가 비지 않고, 퀘스트·위치·성장과 합쳐 답한다."""
+
+    def test_vague_questions_are_situation(self):
+        for text in ("지금 뭐 해야 함?", "어디서 렙업함?", "이 직업의 다음 목표가 뭐야?", "31렙인데 이제 뭘 해야 될지 모르겠어",
+                     "와린이인데 처음에 뭐부터 하면 돼?", "퀘가 전부 20렙짜리만 보이는데 18렙은 어디서 올려?",
+                     "서부 몰락지대 퀘 다 했는데 어디 가서 올리고 언제 돌아와?"):
+            self.assertIn("situation", C.plan_for(text, "ask").categories, text)
+
+    def test_situation_is_not_split_from_quest_or_location(self):
+        p = C.plan_for("불모의 땅 퀘 거의 끝났어. 다음 어디 감? 언제 돌아와?", "ask")
+        self.assertEqual(p.mode, "single")
+        self.assertIn("situation", p.categories)
+
+    def test_specific_questions_stay_specific(self):
+        self.assertNotIn("situation", C.plan_for("눈보라 몇 레벨에 배워", "ask").categories)
+        self.assertNotIn("situation", C.plan_for("타릴준 퀘스트 선행이 뭐야", "ask").categories)
+
+    def test_situation_harness(self):
+        h = C.harness_prompt(["situation"])
+        for frag in ("local_level_route", "exhausted", "return_at_level", "band=fits", "excluded_zones", "travel=unknown",
+                     "경험치", "되묻지 말고"):
+            self.assertIn(frag, h, frag)
+        self.assertLessEqual(len(h), 400)                 # 범주 문구는 짧게(캐시 친화, 기본 프롬프트 비대화 금지)
+        self.assertEqual(C.SHORT["situation"], "상황")
+        js = (DASH / "app.js").read_text(encoding="utf-8")
+        self.assertIn("situation: '상황'", js)
+
+
 class SplitTest(unittest.TestCase):
     def test_unrelated_clauses_split(self):
         p = C.plan_for("타릴준 퀘스트는 어디서 받아? 그리고 냉기 마법사 특성 포인트 어떻게 찍어?", "ask")
