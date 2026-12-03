@@ -371,7 +371,7 @@ class T(unittest.TestCase):
         self.assertEqual(c[i + 1:i + 6], ["WebSearch", "WebFetch"] + cr.MCP_TOOLS)
         cfg = json.loads(c[c.index("--mcp-config") + 1])
         self.assertEqual(list(cfg["mcpServers"]), ["wowdb"])
-        self.assertEqual(cfg["mcpServers"]["wowdb"]["type"], "http")
+        self.assertEqual(cfg["mcpServers"]["wowdb"]["type"], "stdio")   # 지연 접속 프록시(wowdb_proxy_mcp.py)
         self.assertNotIn("--max-budget-usd", c)
         self.assertIn("--max-budget-usd", cr.build_cmd("p", budget=0.5))
         self.assertNotIn("Bash", " ".join(c))

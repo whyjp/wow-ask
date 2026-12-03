@@ -35,8 +35,12 @@ except ImportError:  # pragma: no cover
 
 MODEL = "haiku"
 # wowdb.wiki 는 https://azeroth.wiki/api/mcp 로 영구 이동(308)돼 있다(2026-12-02 확인, serverInfo wowdb-mcp 0.2.1).
-# 환경변수 WOWF_WOWDB_MCP 로 바꿀 수 있다.
-WOWDB_URL = os.environ.get("WOWF_WOWDB_MCP", "https://wowdb.wiki/api/mcp")
+# 환경변수 WOWF_WOWDB_MCP 로 바꿀 수 있다. 리다이렉트 왕복을 줄이려고 이동한 주소를 직접 쓴다.
+WOWDB_URL = os.environ.get("WOWF_WOWDB_MCP", "https://azeroth.wiki/api/mcp")
+# 기본은 로컬 stdio 프록시(wowdb_proxy_mcp.py): CLI 기동 때 원격 접속을 기다리지 않고 도구 호출 때만 원격에 간다.
+# WOWF_WOWDB_PROXY=0 이면 예전처럼 CLI 가 원격 HTTP MCP 에 직접 붙는다(되돌리기, 지연 비교용)
+WOWDB_PROXY = os.environ.get("WOWF_WOWDB_PROXY", "1") != "0"
+WOWDB_PROXY_SCRIPT = Path(__file__).resolve().with_name("wowdb_proxy_mcp.py")
 MCP_NAME = "wowdb"
 MCP_TOOLS = [f"mcp__{MCP_NAME}__search", f"mcp__{MCP_NAME}__get_entity", f"mcp__{MCP_NAME}__list_entities"]
 # 플레이어 상태 기억 MCP (백엔드가 stdio 서버로 띄운다. 한 번의 호출에 한 프로필만 읽기/쓰기)
@@ -740,9 +744,15 @@ def build_prompt(q: dict) -> str:
     return f"{head}\n[질문] <<<{q['text']}>>>\n위 [질문]에 답해 줘."
 
 
+def wowdb_server() -> dict:
+    if WOWDB_PROXY:
+        return {"type": "stdio", "command": sys.executable, "args": [str(WOWDB_PROXY_SCRIPT), "--url", WOWDB_URL]}
+    return {"type": "http", "url": WOWDB_URL}
+
+
 def mcp_config(state_mcp: dict | None = None, game_mcp: dict | None = None, local_mcp: dict | None = None,
                wowdb: bool = True, wiki_mcp: dict | None = None) -> str:
-    servers = {MCP_NAME: {"type": "http", "url": WOWDB_URL}} if wowdb else {}
+    servers = {MCP_NAME: wowdb_server()} if wowdb else {}
     for name, cfg in ((STATE_NAME, state_mcp), (GAME_NAME, game_mcp), (LOCAL_NAME, local_mcp), (WIKI_NAME, wiki_mcp)):
         if cfg:
             servers[name] = {"type": "stdio", "command": str(cfg["command"]), "args": [str(a) for a in cfg.get("args", [])]}
