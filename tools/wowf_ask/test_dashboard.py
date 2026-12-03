@@ -53,6 +53,8 @@ class Env:
             (self.static / "wask-icon.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>", encoding="utf-8")
             (self.static / "assets").mkdir()
             (self.static / "assets" / "divider.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>", encoding="utf-8")
+            (self.static / "assets" / "fonts").mkdir()
+            (self.static / "assets" / "fonts" / "F.subset.woff2").write_bytes(b"wOF2")
         (self.tmp / "secret.txt").write_text("SECRET-FILE", encoding="utf-8")
         self.out = []
         self.svc = sv.AskService(self.tmp / "game", self.store, sv.Cache(self.tmp / "cache.json"),
@@ -217,6 +219,13 @@ class ApiTest(unittest.TestCase):
         """assets/ 한 단계만 서빙(SVG). 더 깊은 경로·상위 경로·없는 파일은 404."""
         r, b = self.e.get("/static/assets/divider.svg")
         self.assertEqual((r.status, r.getheader("Content-Type")), (200, "image/svg+xml"))
+        r, b = self.e.get("/static/assets/fonts/F.subset.woff2")
+        self.assertEqual((r.status, r.getheader("Content-Type")), (200, "font/woff2"))
+        self.assertIn("font-src 'self'", r.getheader("Content-Security-Policy"))
+        for p in ("/static/assets/fonts/", "/static/assets/fonts/missing.woff2", "/static/assets/fonts/../app.js",
+                  "/static/assets/fonts/%2e%2e/app.js", "/static/assets/fonts/..%5Capp.js", "/static/assets/fonts/x/F.subset.woff2",
+                  "/static/assets/%2e%2e/fonts/F.subset.woff2"):
+            self.assertEqual(self.e.get(p)[0].status, 404, p)
         for p in ("/static/assets/", "/static/assets/missing.svg", "/static/assets/../app.js", "/static/assets/%2e%2e/app.js",
                   "/static/assets/sub/divider.svg", "/static/assets/..%5Capp.js", "/static/assets%2Fdivider.svg/x"):
             self.assertEqual(self.e.get(p)[0].status, 404, p)
@@ -235,13 +244,21 @@ class ApiTest(unittest.TestCase):
         for name in sorted(refs):
             sub, _, base = name.rpartition("/")
             self.assertTrue(ds._STATIC_NAME.match(base), name)
-            self.assertIn(sub, ("", "assets"), name)
+            self.assertIn(sub, ("", "assets", "assets/fonts"), name)
             self.assertTrue((root / name).is_file(), name)
             self.assertIn(Path(name).suffix, ds.CTYPES, name)
         for f in files[1:]:  # 외부 주소·인라인 스타일 금지(오프라인, CSP style-src 'self')
             text = (root / f).read_text(encoding="utf-8")
             self.assertNotRegex(text, r"https?://")
             self.assertNotIn("@import", text)
+        css = (root / "wow.css").read_text(encoding="utf-8")
+        self.assertIn("@font-face", css)
+        self.assertEqual(len(re.findall(r"font-display:\s*swap", css)), len(re.findall(r"@font-face", css)))
+        fonts = list((root / "assets" / "fonts").glob("*.woff2"))
+        self.assertTrue(fonts)
+        self.assertLess(sum(f.stat().st_size for f in fonts), 1_500_000)
+        self.assertTrue(all(f.stat().st_size < 1_000_000 for f in fonts))
+        self.assertTrue((root / "assets" / "fonts" / "OFL.txt").is_file())
 
     def test_real_static_has_brand_icon(self):
         """실제 dashboard/ 에 로고 SVG 가 있고 index.html 이 파비콘과 헤더 로고로 가리킨다."""

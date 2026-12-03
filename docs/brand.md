@@ -42,7 +42,7 @@ GitHub 저장소 설명 문구 초안(제안만, 실제 변경은 하지 않았�
 | 워드마크 글자 / 외곽선 | `#f6d77f` / `#14224a` (어두운 UI 와 밝은 배경 모두에서 읽히도록 외곽선을 둔다) |
 
 ## UI 팔레트 (대시보드, `tools/wowf_ask/dashboard/wow.css`)
-대시보드는 애드온 UI 의 어휘를 따른다: 어두운 가죽 면, 바깥 검정 선 + 안쪽 금선의 이중 테두리, 모서리 장식, 금색 구분선, 툴팁(어두운 면 + 얇은 회색 테두리 + 금색 제목), 빨간 베벨 버튼. 값의 근거는 애드온 `dev/WowfAsk/UI/UI.lua`, `Chat/Refs.lua` 의 색 상수와 위 로고 팔레트다. 모든 색은 `wow.css` 의 CSS 변수에서만 정하고, 다크가 기본(`:root`)이며 라이트는 `prefers-color-scheme: light` 또는 수동 선택(`data-theme="light"`)일 때만 덮어쓴다.
+대시보드는 애드온 UI 의 어휘를 따른다: 어두운 가죽 면, 바깥 검정 선 + 안쪽 금선의 이중 테두리, 모서리 장식, 금색 구분선, 툴팁(어두운 면 + 얇은 회색 테두리 + 금색 제목), 빨간 베벨 버튼. 값의 근거는 애드온 `dev/WowfAsk/UI/Kit.lua`, `Chat/Refs.lua` 의 색 상수와 위 로고 팔레트다. 모든 색은 `wow.css` 의 CSS 변수에서만 정하고, 다크가 기본(`:root`)이며 라이트는 `prefers-color-scheme: light` 또는 수동 선택(`data-theme="light"`)일 때만 덮어쓴다.
 
 | 토큰 | 다크 | 라이트(양피지) | 쓰임 |
 |---|---|---|---|
@@ -72,8 +72,16 @@ GitHub 저장소 설명 문구 초안(제안만, 실제 변경은 하지 않았�
 ### 접근성 기준
 본문 14px 이상, 라벨 12px 이상. 본문 대비 4.5:1 이상(다크 최저 5.9, 라이트 최저 4.9, 칩 글자와 칸 색 기준으로 계산). 포커스 링은 금색 점선 2px.
 
-### 글꼴(시스템 글꼴만, 외부 글꼴·CDN 금지)
-제목 `"Friz Quadrata TT","Palatino Linotype","Book Antiqua","Batang","Georgia",serif`, 본문 `"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif`, 숫자/로그 `"Consolas","D2Coding",monospace`.
+### 타이포그래피 (자체 호스팅, 외부 글꼴·CDN 금지)
+선정 글꼴은 **Wanted Sans**(OFL 1.1, 서브셋 woff2 자체 호스팅, 출처와 해시는 `NOTICE.md`). 세리프(Batang)는 쓰지 않는다.
+
+| 용도 | 웨이트 | 비고 |
+|---|---|---|
+| 제목, 탭, 버튼, 패널 제목, 상태 글자 | ExtraBold 800 | 어두운 면에서는 1px 검은 그림자(`--text-shadow`) |
+| 강조 라벨, 표 머리, 배지 | Bold 700 | |
+| 본문 | Regular 400 | 15px, 라벨은 12px 이상 |
+| 숫자, 로그, 수치 | `"Consolas","D2Coding"` 고정폭(한글은 Wanted Sans) | 금색 수치 |
+한글 폴백 `"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif`. 서브셋 밖 글자는 이 폴백이 그린다.
 
 ### 금지 목록
 보라/인디고 그라데이션, Tailwind 식 슬레이트 회청색 팔레트, 둥글고 부드러운 그림자의 카드 중첩, 왼쪽 컬러 바가 있는 둥근 카드, 알약(pill) 배지, 이모지 아이콘, 유리(블러) 효과, 전부 대문자 작은 라벨, `01/02/03` 번호 장식, 버튼 꼬리 `→`, `A · B · C` 중점 나열, 크림 바탕 + 테라코타 포인트. 모서리 반경은 2~4px 이하. Blizzard 의 실제 텍스처, 로고, 글꼴은 복제하지 않는다(분위기만 직접 그린다).

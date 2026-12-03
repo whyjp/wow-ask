@@ -26,7 +26,7 @@ from urllib.parse import parse_qs, urlparse
 HERE = Path(__file__).resolve().parent
 STATIC = {"app.js": "text/javascript; charset=utf-8", "style.css": "text/css; charset=utf-8", "wask-icon.svg": "image/svg+xml",
           "wow.css": "text/css; charset=utf-8"}
-CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; "
+CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; "
        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
 # ---------------------------------------------------------------- 샘플 데이터
@@ -971,6 +971,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, (HERE / name).read_bytes(), STATIC[name])
             if re.fullmatch(r"assets/[A-Za-z0-9_-]+\.svg", name) and (HERE / name).is_file():
                 return self._send(200, (HERE / name).read_bytes(), "image/svg+xml")
+            if re.fullmatch(r"assets/fonts/[A-Za-z0-9_.-]+\.woff2", name) and (HERE / name).is_file():
+                return self._send(200, (HERE / name).read_bytes(), "font/woff2")
             return self._send(404, b"not found", "text/plain")
         if p == "/api/icon" and "p" not in parse_qs(u.query):
             # fileID 아이콘(실서버: iconstore → wago /api/casc → PNG). ?f=fileID, ?i=itemID, ?s=spellID 중 하나

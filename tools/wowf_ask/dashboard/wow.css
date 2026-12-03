@@ -1,6 +1,19 @@
 /* 와스크 대시보드: 와우 UI 어휘의 토큰과 틀(프레임). 외부 폰트·이미지·CDN 없음.
    색은 전부 여기 토큰에서만 정한다. 값의 근거와 사용 규칙은 docs/brand.md 의 "UI 팔레트".
    기본(:root)이 다크(와우 본래 톤)이고, 라이트는 양피지 톤이다. */
+@font-face {
+  font-family: "WantedWow"; font-style: normal; font-weight: 400; font-display: swap;
+  src: url("/static/assets/fonts/WantedSans-Regular.subset.woff2") format("woff2");
+}
+@font-face {
+  font-family: "WantedWow"; font-style: normal; font-weight: 700; font-display: swap;
+  src: url("/static/assets/fonts/WantedSans-Bold.subset.woff2") format("woff2");
+}
+@font-face {
+  font-family: "WantedWow"; font-style: normal; font-weight: 800; font-display: swap;
+  src: url("/static/assets/fonts/WantedSans-ExtraBold.subset.woff2") format("woff2");
+}
+/* 글꼴: Wanted Sans(OFL) 서브셋 자체 호스팅. 제목·탭·버튼은 ExtraBold + 1px 검은 그림자, 본문은 Regular */
 :root {
   /* 바탕과 면 */
   --bg: #0c0a07;
@@ -20,7 +33,7 @@
   --bar-ok: #3fb82a;        /* 막대 채움(품질 초록보다 덜 쨍하게) */
   --title: #ffd100;         /* 인게임 제목 금색 (1, 0.82, 0) */
   --link: #71d5ff;          /* 인게임 링크 하늘색 */
-  --text-shadow: 1px 1px 0 #000;
+  --text-shadow: 1px 1px 0 #000, 0 0 3px rgba(0, 0, 0, 0.55);
 
   /* 금속 */
   --gold-hi: #f6d77f;
@@ -67,9 +80,9 @@
   --radius-s: 2px;
   --radius-m: 3px;
   --inset-shade: rgba(0, 0, 0, 0.35);
-  --font-title: "Friz Quadrata TT", "Palatino Linotype", "Book Antiqua", "Batang", "Georgia", serif;
-  --font: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
-  --font-mono: "Consolas", "D2Coding", monospace;
+  --font-title: "WantedWow", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  --font: "WantedWow", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  --font-mono: "Consolas", "D2Coding", "WantedWow", "Malgun Gothic", monospace;
   --top-h: 56px;
   color-scheme: dark;
 }
@@ -136,7 +149,7 @@ code, kbd, .num, .clock { font-family: var(--font-mono); }
 
 /* 금속 트랙 스크롤바 */
 * { scrollbar-width: thin; scrollbar-color: var(--gold-lo) var(--surface-2); }
-::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: var(--surface-2); border: 1px solid var(--edge); }
 ::-webkit-scrollbar-thumb {
   background: linear-gradient(90deg, var(--gold-hi), var(--gold-lo) 60%, var(--gold-dim));
@@ -146,52 +159,49 @@ code, kbd, .num, .clock { font-family: var(--font-mono); }
 ::-webkit-scrollbar-corner { background: var(--surface-2); }
 
 /* 도트 아이콘: 12x12 단색 마스크에 currentColor 를 입힌다 */
-.view-link::before, .toggle::before, .banner-low::before, .caveat-title::before, .ans-arrow::before, .btn-ic::before {
+.toggle::before, .banner-low::before, .caveat-title::before, .ans-arrow::before, .btn-ic::before {
   content: ""; display: inline-block; width: 12px; height: 12px; flex: none;
   background: currentColor;
   -webkit-mask: var(--ic) center / 12px 12px no-repeat; mask: var(--ic) center / 12px 12px no-repeat;
 }
 
-/* ---------------------------------------------------------------- 상단 바 */
+/* ---------------------------------------------------------------- 상단 바와 탭 (캐릭터창식) */
 .topbar {
   position: sticky; top: 0; z-index: 5;
-  display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 18px;
-  min-height: var(--top-h); padding: 8px 16px 0;
-  background: var(--tex), linear-gradient(var(--top-hi), var(--top-lo) 90%);
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 22px;
+  min-height: 64px; padding: 8px 18px 0;
+  background: var(--tex), linear-gradient(var(--top-hi), var(--top-lo) 92%);
   color: var(--top-ink);
-  border-bottom: 1px solid var(--edge);
-  box-shadow: 0 1px 0 var(--gold-lo), 0 2px 0 var(--edge), 0 4px 10px rgba(0, 0, 0, 0.4);
+  border-bottom: 2px solid var(--gold-lo);
+  box-shadow: 0 1px 0 var(--edge), 0 4px 10px rgba(0, 0, 0, 0.4);
 }
-.brand { display: flex; align-items: center; gap: 8px; align-self: center; padding-bottom: 8px; }
-.brand-logo { width: 28px; height: 28px; display: block; }
-.brand-name { font: 700 19px/1 var(--font-title); color: var(--top-title); text-shadow: 1px 1px 0 #000; }
-.brand-sub { font: 400 12.5px/1 var(--font-title); color: var(--top-muted); font-style: italic; }
-.views { display: flex; gap: 3px; flex-wrap: wrap; align-self: flex-end; }
+.brand { display: flex; align-items: center; gap: 9px; align-self: center; padding-bottom: 6px; }
+.brand-logo { width: 30px; height: 30px; display: block; }
+.brand-name { font: 800 20px/1 var(--font-title); color: var(--top-title); text-shadow: 1px 1px 0 #000, 0 0 3px rgba(0, 0, 0, 0.55); }
+.brand-sub { font: 700 12.5px/1 var(--font-title); color: var(--top-muted); }
+.views { display: flex; gap: 4px; align-self: flex-end; flex-wrap: wrap; margin-bottom: -2px; }
 .view-link {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 6px 14px 5px; color: var(--top-muted); text-decoration: none; font-size: 14px;
-  background: linear-gradient(rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0.7));
-  border: 1px solid #000; border-bottom: 0; border-radius: 3px 3px 0 0;
-  box-shadow: inset 0 1px 0 rgba(224, 176, 67, 0.35);
-  position: relative; top: 1px;
+  display: inline-flex; align-items: center; justify-content: center; min-width: 88px; height: 40px; padding: 0 20px;
+  color: var(--top-muted); text-decoration: none; font: 700 15px/1 var(--font-title); text-shadow: 1px 1px 0 #000;
+  background: linear-gradient(#141a33, #0a0e1f);
+  border: 1px solid #000; border-bottom: 0; border-radius: 4px 4px 0 0;
+  box-shadow: inset 0 0 0 1px #2b3558;
+  position: relative; top: 2px;
 }
-.view-link:hover { color: #fff; background: linear-gradient(rgba(224, 176, 67, 0.18), rgba(0, 0, 0, 0.5)); }
+.view-link:hover { color: #ffd100; background: linear-gradient(#1c2342, #0d1226); }
+.view-link:focus-visible { outline: 2px dotted var(--focus); outline-offset: -5px; }
+/* 활성 탭: 금색 위쪽·좌우 테두리, 더 밝은 면이 아래로 이어진다(아래 테두리 없음, 상단 바 금선을 끊는다) */
 .view-link[aria-current="page"] {
-  color: var(--top-title); font-weight: 700; padding-bottom: 7px;
-  background: var(--tex), linear-gradient(#3a2d17, #1e170d);
-  box-shadow: inset 0 0 0 1px var(--gold-lo);
-  text-shadow: 1px 1px 0 #000;
+  color: #ffd100; height: 44px; padding-bottom: 2px; top: 2px; z-index: 1;
+  background: var(--tex), linear-gradient(#5a4522, #34270f 70%, #2a200c);
+  border: 1px solid #000; border-bottom: 0;
+  box-shadow: inset 0 0 0 1px var(--gold), inset 0 2px 0 var(--gold-hi);
 }
-.view-link:not([href*="view="])::before { --ic: url("/static/assets/ic-dash.svg"); }
-.view-link[href$="view=report"]::before { --ic: url("/static/assets/ic-report.svg"); }
-.view-link[href$="view=console"]::before { --ic: url("/static/assets/ic-console.svg"); }
-.view-link[href$="view=queries"]::before { --ic: url("/static/assets/ic-queries.svg"); }
-.view-link[href$="view=stats"]::before { --ic: url("/static/assets/ic-stats.svg"); }
-.view-link[href$="view=memory"]::before { --ic: url("/static/assets/ic-memory.svg"); }
-.status { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; align-self: center; padding-bottom: 8px; }
-.meta { color: var(--top-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.status { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; align-self: center; padding-bottom: 6px; }
+.status > * { height: 26px; display: inline-flex; align-items: center; }
+.meta { color: var(--top-muted); white-space: nowrap; }
 .badge {
-  padding: 1px 8px; border-radius: var(--radius-s); font-size: 13px; font-weight: 700; white-space: nowrap;
+  padding: 0 10px; border-radius: var(--radius-s); font: 700 13px/1 var(--font); white-space: nowrap;
   background: #000; color: var(--q-poor); border: 1px solid var(--gold-dim);
 }
 .badge-on { color: #1eff00; border-color: #1b8a10; }
@@ -203,7 +213,7 @@ code, kbd, .num, .clock { font-family: var(--font-mono); }
   display: inline-flex; align-items: center; gap: 4px;
   border: 1px solid var(--btn-edge); border-radius: var(--radius-s);
   background: linear-gradient(var(--btn-hi), var(--btn-lo));
-  color: var(--btn-ink); text-shadow: 1px 1px 0 #000; font-weight: 700;
+  color: var(--btn-ink); text-shadow: 1px 1px 0 #000; font-family: var(--font-title); font-weight: 800;
   box-shadow: inset 0 1px 0 rgba(255, 200, 160, 0.4), inset 0 0 0 1px rgba(0, 0, 0, 0.35), 0 1px 0 rgba(0, 0, 0, 0.5);
   padding: 3px 12px; font-size: 13px; cursor: pointer; white-space: nowrap;
 }
@@ -237,10 +247,10 @@ code, kbd, .num, .clock { font-family: var(--font-mono); }
   padding: 10px 14px 15px 16px; flex: none; position: relative; z-index: 2;
   background: var(--divider) center bottom / 640px 14px no-repeat;
 }
-.panel-title { margin: 0; font: 700 17px/1.3 var(--font-title); color: var(--title); text-shadow: var(--text-shadow); }
+.panel-title { margin: 0; font: 800 17px/1.3 var(--font-title); color: var(--title); text-shadow: var(--text-shadow); }
 .panel-tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .panel-meta { color: var(--muted); font-size: 13px; font-family: var(--font-mono); }
-.panel-body { padding: 8px 16px 16px; min-height: 0; }
+.panel-body { margin: 0 7px 7px; padding: 8px 9px 9px; min-height: 0; }
 
 /* ---------------------------------------------------------------- 칩: 각진 라벨, 아이템 테두리 */
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -250,7 +260,7 @@ code, kbd, .num, .clock { font-family: var(--font-mono); }
   background: var(--surface-2); color: var(--muted); border: 1px solid var(--line);
   font-variant-numeric: tabular-nums;
 }
-.chip.intent { color: var(--title); font-weight: 700; border-color: var(--gold-lo); background: var(--surface-2); }
+.chip.intent { color: var(--title); font-weight: 800; border-color: var(--gold-lo); background: var(--surface-2); }
 /* 신뢰도 = 아이템 품질 색(초록 고급, 파랑 희귀, 회색 일반). 글자와 ●◐○ 표지를 함께 쓴다 */
 .conf-high { background: var(--high-bg); color: var(--q-uncommon); border-color: var(--q-uncommon); font-weight: 700; }
 .conf-mid { background: var(--mid-bg); color: var(--q-rare-t); border-color: var(--q-rare); font-weight: 700; }

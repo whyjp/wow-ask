@@ -19,11 +19,11 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 HERE = Path(__file__).resolve().parent
 STATIC_DIR = HERE / "dashboard"
-CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; "
+CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; "
        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 CTYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
           ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon",
-          ".json": "application/json; charset=utf-8"}
+          ".json": "application/json; charset=utf-8", ".woff2": "font/woff2"}
 _STATIC_NAME = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,80}$")
 _PID_RE = re.compile(r"^[0-9a-f]{8}$")
 _TID_RE = re.compile(r"^(?:[0-9a-f]{8}|default)$")
@@ -212,8 +212,10 @@ class Handler(BaseHTTPRequestHandler):
     def _static(self, name: str):
         # 이름 하나만 허용(하위 경로는 assets/ 한 단계만, 역슬래시·..·드라이브 문자 금지), 해석 결과도 폴더 안이어야 한다
         sub = ""
-        if name.startswith("assets/"):  # 생성된 UI 에셋(SVG)만 한 단계 아래 폴더에서 서빙
-            sub, name = "assets", name[len("assets/"):]
+        for pre in ("assets/fonts/", "assets/"):  # 생성된 UI 에셋(SVG)과 자체 호스팅 글꼴(woff2)만 허용된 폴더에서 서빙
+            if name.startswith(pre):
+                sub, name = pre.rstrip("/"), name[len(pre):]
+                break
         if not _STATIC_NAME.match(name) or ".." in name:
             return self._error(404, "not found")
         root = (self.server.static_dir / sub).resolve() if sub else self.server.static_dir.resolve()
