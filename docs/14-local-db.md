@@ -748,3 +748,15 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - 빌드 이동망 단계가 `ui_map_bounds`(클라이언트 `UiMapAssignment`의 지도 월드 경계, 55행)와 `travel_teleports`(forever-db `Teleports` 중 도착 좌표가 있는 7행)를 같이 만든다. `travel_links`에는 정박지·포털의 월드 좌표 열이 붙는다.
 - `tools/wowf_ask/routing_geo.py`: 지도 좌표 ↔ 월드 야드, 직선 거리, 다익스트라 경로. 속도 상수 `SPEEDS`(걷기 7.0, 60% 11.2, 100% 14.0, 클래식 규칙 `[미검증]`)는 이 파일 한 곳에만 둔다.
 - 도구: `local_distance(from, to | nearest)`, `local_route(from, to, modes?, mount?)`. 선택 도구 허용 목록에 넣었고 `LOCAL_PROMPT`는 그대로다.
+
+## 27. 도구 응답 확장 (2026-12-04, m1 진단 `docs/results/eval/m1-diagnosis.md` B 유형)
+
+새 수집 없이 가진 표를 쿼리·직렬화로 내보낸다. DB 재빌드는 필요 없다(모두 질의 시점 계산).
+
+- 좌표 요약: `local_get`(npc, object), `local_npc`가 좌표가 15개보다 많으면 지도마다 돌아가며 15개를 고르고 `locations_total`, `locations_by_map`(지도, 이름, 개수, 대표 점)을 붙인다. 앞에서 15개로 자르면 미스릴 광맥(2040, 1,806곳)의 먼지진흙 습지대 6곳이 통째로 빠졌다(CQ-043).
+- 판매 목록: `local_npc.sells`(최대 60, `sells_count`)는 QuestieDB `items.vendors`와 `fdb_vendor_items`의 합집합이다. 가격은 상점 관측가(`price_basis=observed`), 없으면 클라이언트 구매가(`client`, 평판 할인 전). 평판·명예 계급 요구는 아이템 행에서 가져온다. `[관찰]` 스톰파이크 병참장교(12096)의 포에버 판매 58종은 시약·음식이고, 알터랙 평판 보상 장비는 로컬 표에 없다.
+- 던전 입구 투영: `local_dungeon.entrances[]`에서 빌드가 지도 하나로 정하지 못한 6곳(검은바위 산 5곳, 가라앉은 사원)은 `ui_map_bounds`로 그 점을 포함하는 지역 지도마다 좌표를 계산해 `map_candidates`로 준다(`approx=true`). 이미 지도에 놓인 31곳을 같은 식으로 다시 계산하면 저장값과 소수 둘째 자리까지 같다 `[관찰]`.
+- 평판 보상: `local_faction.reward_items`는 `items.min_faction_id` 역색인이다. 하이잘의 수호자(2765)는 2개(씨앗 깍지, 휘장)뿐이고 반지는 로컬에 없다 `[관찰]`.
+- 효과 검색: `local_find_text kind=item`은 수치를 채운 `effect_resolved_ko`로 찾는다. 한글 한 글자 낱말('힘')은 2자 이상 낱말과 함께 쓰면 받는다.
+- 새 도구 `local_list`(TOOLS 끝, 선택 도구 허용 목록 끝): `kind=dungeon`(레벨대와 겹치는 던전·레이드, 생략하면 플레이어 레벨), `kind=gear`(slot, armor, stat, 요구 레벨, 허용 직업. 획득처 기록이 없는 행은 뺀다. 능력치, 무기 DPS, 아이템 레벨 순), `kind=elites`(존 단위 정예·희귀 NPC. 아군은 뺀다. NPC 위치가 존 단위라 하위 지역으로는 좁히지 못한다). 기존 도구의 설명과 스키마는 바꾸지 않았다(프롬프트 접두 캐시 유지).
+- 훈련 비용 공백 `[미검증]`: 탈것 타기(초급 타기 33388 등)와 전문기술 숙련 단계(연금술 2259/3101/3464/11611, 요리 2550/3102 등)의 훈련 레벨·비용은 로컬 어디에도 없다 `[관찰]`. `trainer_spells`(What's Training)는 직업 주문 9직업 1,401행뿐이다. forever-db `train`/`trn`은 사냥꾼·주술사 교관 3명 몫뿐이다. `33388`은 업적 조건·아이템·주문 효과 같은 다른 키에서 참조로만 나오고, 훈련 비용 값은 없다. 후보 원천은 wago `Trainer`/`TrainerSpell` DB2인데, 받지 않은 표이고 포에버 값이 맞는지도 확인하지 않았다 `[미검증]`. `local_catalog kind=mount`는 이 공백을 note로 밝힌다.
