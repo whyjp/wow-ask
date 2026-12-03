@@ -1222,18 +1222,36 @@
       '근거 문장 비율(관찰용, 정답률 아님)');
   }
 
-  // 줄 번호 칸(CSS 카운터)이 이미 번호를 보이므로, 본문이 같은 번호("1. ", "2) ")로 시작하면 그 번호만 뗀다.
-  // 줄 번호와 다른 숫자는 내용의 일부라 그대로 둔다. 게임으로 보낸 원문은 바꾸지 않고 화면 표시만 바꾼다.
-  function stripOrdinal(text, n) {
-    const m = /^\s*(\d{1,2})[.)]\s+/.exec(str(text));
-    return m && Number(m[1]) === n ? str(text).slice(m[0].length) : text;
+  // 게임으로 보낸 줄의 구조: 단락 요점 줄("[소제목] 요점"), 번호 항목("1) ", "2. "), 나열 항목("· ", "- "), 그 밖의 문장.
+  // 답변 줄은 문장과 목록이 섞여 있으므로 줄 번호 칸을 따로 두지 않고 줄마다 제 표지만 보인다. 원문은 바꾸지 않는다.
+  function lineKind(text) {
+    const t = str(text);
+    let m = /^\s*(\d{1,2})[.)]\s+(.*)$/s.exec(t);
+    if (m) return { kind: 'ol', mark: `${m[1]}.`, body: m[2] };
+    m = /^\s*[·•\-*]\s+(.*)$/s.exec(t);
+    if (m) return { kind: 'ul', mark: '·', body: m[1] };
+    m = /^\s*\[([^\]\r\n]{1,24})\]\s*(.*)$/s.exec(t);
+    if (m) return { kind: 'head', label: m[1], body: m[2] };
+    return { kind: 'p', body: t };
   }
 
   function gameBox(lines, ents) {
     const ls = arr(lines);
     const ol = h('ol', { class: 'game-lines' });
     if (!ls.length) ol.appendChild(h('li', { class: 'game-empty' }, '아직 게임으로 보낸 줄이 없습니다'));
-    ls.forEach((l, i) => ol.appendChild(h('li', { 'data-ln': String(i) }, h('span', null, rich(stripOrdinal(l, i + 1), ents, refGame)))));
+    ls.forEach((l, i) => {
+      const k = lineKind(l);
+      const body = rich(k.body, ents, refGame);
+      let li;
+      if (k.kind === 'ol' || k.kind === 'ul') {
+        li = h('li', { class: `gl gl-${k.kind}`, 'data-ln': String(i) }, h('span', { class: 'gl-mark', 'aria-hidden': 'true' }, k.mark), h('span', null, body));
+      } else if (k.kind === 'head') {
+        li = h('li', { class: 'gl gl-head', 'data-ln': String(i) }, h('span', { class: 'gl-label' }, k.label), h('span', null, body));
+      } else {
+        li = h('li', { class: 'gl gl-p', 'data-ln': String(i) }, h('span', null, body));
+      }
+      ol.appendChild(li);
+    });
     ol.setAttribute('tabindex', '0');
     ol.setAttribute('aria-label', `게임으로 전달한 요약 ${ls.length}줄`);
     return h('figure', { class: 'game-box' },
