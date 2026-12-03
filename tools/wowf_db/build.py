@@ -917,7 +917,7 @@ def license_files(raw: dict, questie_license: str, lock: dict, wago: dict) -> di
     집계가 섞여 있고, 그 재배포 권리는 QuestieDB 고지로 정리되지 않았다(미검증).
 
 {wago_section(wago)}
-다른 원천은 쓰지 않는다(계약 docs/11-mvp-contract.md 19.1, 19.6).
+{wowsims_section(lock)}다른 원천은 쓰지 않는다(계약 docs/11-mvp-contract.md 19.1, 19.6).
 """
     changes = f"""변경 고지 (CHANGES.txt) - GPLv3 5(a) 취지의 수정 사실 고지
 ========================================================
@@ -952,7 +952,22 @@ def license_files(raw: dict, questie_license: str, lock: dict, wago: dict) -> di
            "PROVENANCE-summary.txt": prov_sum, "CHANGES.txt": changes, "THIRD_PARTY.txt": third}
     if wago.get("used") and wago.get("files"):
         out["Blizzard-WagoDB2.txt"] = blizzard_notice(wago)
+    if wowsims_source(lock) and WS_LICENSE_COPY.is_file():           # 아이템 품질 일부가 wowsims 값이다(MIT 고지 동봉)
+        out["wowsims-forever-MIT.txt"] = WS_LICENSE_COPY.read_text(encoding="utf-8")
     return out
+
+
+WS_LICENSE_COPY = HERE / "licenses" / "wowsims-forever-MIT.txt"
+
+
+def wowsims_section(lock: dict) -> str:
+    ws = wowsims_source(lock)
+    if not ws:
+        return ""
+    return (f"[3] wowsims/forever  https://github.com/{ws['repo']}\n"
+            f"    커밋: {ws['sha']} ({ws.get('commit_date', '')}), 취득일 {ws.get('acquired', '')}\n"
+            "    쓰는 값: 아이템 품질(wago ItemSparse 에 없는 아이템만). 능력치·무기 피해는 백엔드 DB 에만 둔다.\n"
+            "    라이선스: MIT, Copyright (c) 2022 wowsims team (사본: wowsims-forever-MIT.txt)\n\n")
 
 
 def _wago_used(w: dict) -> bool:
@@ -1084,8 +1099,15 @@ def apply_wowsims(lock: dict, raw_dir: Path, db_path: Path, log=print) -> dict:
                for f in src["files"] if f["path"] in (WS.WS_DB, WS.WS_LEFTOVER, WS.WS_PROTO)}
     except OSError:
         return {"skipped": "wowsims 원본 캐시 없음(build --wowsims)"}
+    ref = None
+    try:                                                              # 판본 확인용 기준: 같은 아이템의 클라이언트 값
+        ref = {WT._i(r["ID"]): (WT._i(r["OverallQualityID"]), WT._i(r["ItemLevel"]), WT._i(r["RequiredLevel"]))
+               for r in W.read_csv(raw_dir, "ItemSparse", "enUS", ["ID", "OverallQualityID", "ItemLevel", "RequiredLevel"],
+                                   (lock.get("wago") or {}).get("build", W.WAGO_BUILD))}
+    except W.WagoError:
+        log("  wowsims: wago ItemSparse 캐시가 없어 판본 비교(report.agree)를 건너뛴다")
     t0 = time.time()
-    rep = WS.apply(db_path, txt[WS.WS_DB], txt.get(WS.WS_LEFTOVER), txt[WS.WS_PROTO], src["sha"], log)
+    rep = WS.apply(db_path, txt[WS.WS_DB], txt.get(WS.WS_LEFTOVER), txt[WS.WS_PROTO], src["sha"], log, ref)
     rep["seconds"] = round(time.time() - t0, 1)
     return rep
 

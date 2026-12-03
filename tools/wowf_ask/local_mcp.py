@@ -722,9 +722,10 @@ class LocalServer:
             raise ToolError(f"아이템 {iid} 가 로컬 DB 에 없습니다.")
         body = {k: v for k, v in r.items() if k not in ("npc_drops", "object_drops", "item_drops", "vendors",
                                                          "quest_rewards", "start_quest", "stats_source")}
-        if "sell_price" in r:                    # F1(ItemSparse) 열이 있는 DB: 귀속·부위·판매가를 읽기 쉬운 말로도 준다
+        if r.get("inventory_type") in INVTYPE_KO:   # ItemSparse 에 없어도 Item.InventoryType 으로 채운 행이 있다
+            body["slot_ko"] = INVTYPE_KO.get(r["inventory_type"])
+        if "sell_price" in r:                    # F1(ItemSparse) 열이 있는 DB: 귀속·판매가를 읽기 쉬운 말로도 준다
             body["bonding_ko"] = BONDING_KO.get(r.get("bonding"))
-            body["slot_ko"] = INVTYPE_KO.get(r.get("inventory_type"))
             body["sell_price_text"] = _money_ko(r.get("sell_price")) or ("팔 수 없음" if r.get("sell_price") == 0 else None)
             if r.get("weapon_delay_ms"):
                 body["damage_school_ko"] = DAMAGE_SCHOOL_KO.get(r.get("damage_type"))

@@ -6,7 +6,7 @@
   (그 밖의 장비), `proto/common.proto`(능력치 번호 → 이름, `enum Stat`), 루트 `LICENSE`(MIT).
 - [관찰] wowsims 는 포에버 클라이언트(`tools/database/generator-settings.json` 의 Product `wowf`)의 DB2 에서 db.json 을 만든다.
   어느 클라이언트 빌드인지는 저장소에 남지 않는다 `[미검증]`. 그래서 wago ItemSparse@71139 와 겹치는 아이템의 품질·템렙·요구
-  레벨이 같은지 세어 보고한다(report.agree).
+  레벨이 같은지 세어 보고한다(report.agree, build.apply_wowsims 가 ItemSparse 캐시를 넘길 때).
 - 쓰는 값: 기본 수치(`scalingOptions["0"]`)의 능력치(stats), 무기 최소·최대 피해와 초당 피해, 무기 속도, 그리고 비어 있는 품질
   보정. `sources`, `phase`, `procRate` 같은 wowsims 자체 판단·다른 원천(AtlasLoot, Questie, wowhead) 값은 쓰지 않는다.
 - 무작위 접미사(randomSuffixOptions)가 있는 아이템은 접미사 능력치가 빠진 기본 수치다 → random_suffix=1 로 표시한다.
@@ -82,8 +82,28 @@ def item_rows(db_obj: dict, leftover_obj: dict | None, stat_names: dict[int, str
     return out
 
 
-def apply(db_path: Path, db_src: str, leftover_src: str | None, proto_src: str, sha: str, log=print) -> dict:
-    """items 에 열을 붙이고(없으면) 채운다. 매번 wowsims 열을 비운 뒤 다시 채운다(한 트랜잭션)."""
+def compare_reference(rows: dict[int, dict], reference: dict[int, tuple] | None) -> dict:
+    """wowsims 값과 클라이언트 표(wago ItemSparse: id → (품질, 템렙, 요구 레벨))를 겹치는 아이템끼리 비교한다.
+    로컬 items 의 템렙·요구 레벨은 QuestieDB 값이 먼저라 비교 기준으로 쓰지 않는다."""
+    out = {"compared": 0, "quality": 0, "item_level": 0, "required_level": 0, "differ": []}
+    for iid, r in rows.items():
+        ref = (reference or {}).get(iid)
+        if ref is None:
+            continue
+        out["compared"] += 1
+        for k, mine in zip(("quality", "item_level", "required_level"), ref):
+            theirs = r[k] if r[k] is not None else (0 if k != "quality" else None)
+            if mine == theirs:
+                out[k] += 1
+            elif len(out["differ"]) < 10:
+                out["differ"].append({"id": iid, "field": k, "itemsparse": mine, "wowsims": theirs})
+    return out
+
+
+def apply(db_path: Path, db_src: str, leftover_src: str | None, proto_src: str, sha: str, log=print,
+          reference: dict[int, tuple] | None = None) -> dict:
+    """items 에 열을 붙이고(없으면) 채운다. 매번 wowsims 열을 비운 뒤 다시 채운다(한 트랜잭션).
+    reference: wago ItemSparse 의 id → (품질, 템렙, 요구 레벨). 있으면 report.agree 에 일치 건수를 남긴다."""
     db_path = Path(db_path)
     if not db_path.is_file():
         return {"skipped": "local.sqlite 없음"}
@@ -102,21 +122,12 @@ def apply(db_path: Path, db_src: str, leftover_src: str | None, proto_src: str, 
             con.execute("UPDATE items SET " + ", ".join(f"{c}=NULL" for c in COLS))
             cur = {r[0]: r[1:] for r in con.execute("SELECT id, quality, item_level, required_level FROM items")}
             q_before = sum(1 for v in cur.values() if v[0] is None)
-            agree = {"compared": 0, "quality": 0, "item_level": 0, "required_level": 0, "differ": []}
             joined = with_stats = with_weapon = q_filled = 0
             for iid, r in rows.items():
                 if iid not in cur:
                     continue
                 joined += 1
-                q, il, rl = cur[iid]
-                if q is not None and il is not None:                     # 같은 아이템에 두 원천 값이 다 있으면 비교
-                    agree["compared"] += 1
-                    for k, mine in (("quality", q), ("item_level", il), ("required_level", rl or 0)):
-                        theirs = r[k] if r[k] is not None else (0 if k == "required_level" else None)
-                        if mine == theirs:
-                            agree[k] += 1
-                        elif len(agree["differ"]) < 10:
-                            agree["differ"].append({"id": iid, "field": k, "local": mine, "wowsims": theirs})
+                q = cur[iid][0]
                 if q is None and r["quality"] is not None:
                     q_filled += 1
                 with_stats += 1 if r["stats"] else 0
@@ -136,7 +147,7 @@ def apply(db_path: Path, db_src: str, leftover_src: str | None, proto_src: str, 
                    "with_stats": with_stats, "with_weapon_damage": with_weapon,
                    "random_suffix": sum(1 for i, r in rows.items() if i in cur and r["random_suffix"]),
                    "quality_null_before": q_before, "quality_filled": q_filled, "quality_null_after": q_after,
-                   "agree": agree, "stat_enum": len(stat_names)}
+                   "agree": compare_reference(rows, reference), "stat_enum": len(stat_names)}
             con.execute("CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT)")
             for k, v in (("wowsims_sha", sha), ("wowsims_applied", time.strftime("%Y-%m-%dT%H:%M:%S")),
                          ("wowsims_report", json.dumps(rep, ensure_ascii=False))):

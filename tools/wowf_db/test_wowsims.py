@@ -83,15 +83,18 @@ class TestApply(unittest.TestCase):
         shutil.rmtree(self.dir, ignore_errors=True)
 
     def _apply(self):
+        ref = {3041: (2, 31, 26), 720: (3, 28, 22), 7: (1, 1, 1)}     # 720 요구 레벨만 다름, 7 은 wowsims 에 없음
         return WS.apply(self.db, json.dumps(DB), json.dumps(LEFTOVER), PROTO, "abcdef1234567890" * 2 + "abcdef12",
-                        log=lambda *a: None)
+                        log=lambda *a: None, reference=ref)
 
     def test_apply_and_idempotent(self):
         rep = self._apply()
         self.assertEqual((rep["wowsims_items"], rep["joined"], rep["not_in_local"]), (4, 3, 1))
         self.assertEqual((rep["quality_null_before"], rep["quality_filled"], rep["quality_null_after"]), (3, 2, 1))
-        self.assertEqual(rep["agree"]["compared"], 1)
-        self.assertEqual(rep["agree"]["quality"], 1)
+        ag = rep["agree"]                                             # ItemSparse 기준과 비교(로컬 열이 아니라)
+        self.assertEqual((ag["compared"], ag["quality"], ag["item_level"], ag["required_level"]), (2, 2, 2, 1))
+        self.assertEqual(ag["differ"], [{"id": 720, "field": "required_level", "itemsparse": 22, "wowsims": 23}])
+        self.assertEqual(WS.apply(self.db, json.dumps(DB), None, PROTO, "f" * 40, log=lambda *a: None)["agree"]["compared"], 0)
         rep2 = self._apply()                                          # 다시 적용해도 같은 결과(열을 비우고 채움)
         self.assertEqual(rep2["with_stats"], rep["with_stats"])
         con = sqlite3.connect(self.db)

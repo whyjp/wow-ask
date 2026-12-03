@@ -556,12 +556,13 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - 걸러낸 ItemSparse 행(OLD/TEST, 음수 확장)도 QuestieDB 에 같은 ID 가 있으면 그 행의 빈 품질·속성을 채운다(새 행은 만들지 않음, `sources`에 `wago:ItemSparse@71139` 덧붙임).
 - ItemSparse 에 없는 아이템의 `inventory_type`은 `Item.InventoryType`에서 채운다.
 - `[관찰]` 2026-12-03 빌드: 속성 18,806/25,845행(ItemSparse 19,403행이 덮는 범위). `inventory_type` 25,826행(Item 보강 7,020). 판매가가 0 보다 큰 것 11,548. 표본 `docs/24`: 3041(Bonding 2, SellPrice 3769), 4338(SellPrice 250) 일치.
+- `[관찰]` 템렙·요구 레벨은 기존 규칙대로 QuestieDB 값이 먼저다(wago 는 빈 칸만). ItemSparse 가 덮는 18,806행 중 템렙 232행, 요구 레벨 418행이 클라이언트(ItemSparse) 값과 다르다(예: 3663 요구 레벨 QuestieDB 16, 클라이언트 1). 우선순위를 바꿀지는 결정하지 않았다 `[미검증]`.
 
 ### 18.2 아이템 능력치·무기 피해 (wowsims/forever, `tools/wowf_db/wowsims.py`)
 - `build --wowsims`(잠금에 없으면 위 sha 로 고정, `--update`면 HEAD 로 재고정)로 파일 4개만 받는다. 전체 `build`와 `build --wago`도 wago 다음에 캐시로 다시 적용한다. `build --update`는 wowsims 항목을 이어 쓴다.
 - 열: `stats`(JSON, `enum Stat` 이름: `{"Agility": 4}`), `weapon_min_damage`, `weapon_max_damage`, `weapon_dps`, `weapon_speed`(초), `random_suffix`(1 이면 접미사 능력치 빠진 기본 수치), `item_set_name`, `stats_source`(`wowsims@6d9f826:db|leftover`). 빈 품질·템렙·요구 레벨은 coalesce 로만 보탠다(wago 값이 먼저).
 - 조인 키: 아이템 ID. `[관찰]` wowsims 아이템 11,147개(db 7,424 + leftover 3,723) 중 로컬에 있는 것 11,137개. 능력치가 붙은 아이템 9,872, 무기 피해 2,027, 무작위 접미사 1,672.
-- 판본 `[관찰]`: wowsims 는 포에버 클라이언트(Product `wowf`) DB2 에서 생성한다. ItemSparse@71139 와 겹치는 3,632개의 품질·템렙·요구 레벨이 모두 같다. 주 능력치 종류(ItemSparse `StatModifier_bonusStat`)는 접미사 없는 5,049개 중 5,038개가 같다(11개는 wowsims 쪽에 한 능력치가 없음). 어느 빌드에서 만들었는지는 저장소에 남지 않아 수치 자체는 `[미검증]`이다.
+- 판본 `[관찰]`: wowsims 는 포에버 클라이언트(Product `wowf`) DB2 에서 생성한다. ItemSparse@71139 와 겹치는 5,903개(db 3,632, leftover 2,271)의 품질·템렙·요구 레벨이 모두 같다(빌드가 `meta.wowsims_report.agree`에 다시 센다). 주 능력치 종류(ItemSparse `StatModifier_bonusStat`)는 접미사 없는 5,049개 중 5,038개가 같다(11개는 wowsims 쪽에 한 능력치가 없음). 어느 빌드에서 만들었는지는 저장소에 남지 않아 수치 자체는 `[미검증]`이다.
 
 ### 18.3 품질 결측 보정 `[관찰]`
 | 단계 | 품질 NULL |
@@ -570,12 +571,14 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 | + ItemSparse 걸러낸 행으로 보정 | 7,039 (57 보정) |
 | + wowsims | 1,803 (5,236 보정) |
 - 남은 1,803개는 ItemSparse 와 wowsims 에 모두 없다. 1차 원천이 없으므로 NULL 로 둔다.
+- 애드온 데이터(`Data_i*.lua`)의 아이템 품질도 같이 채워진다(능력치·무기 피해·F1 속성은 넣지 않음, D6). 그래서 애드온 `Licenses/`에 `wowsims-forever-MIT.txt`와 `THIRD_PARTY.txt` [3] 항목을 넣는다.
 
 ### 18.4 던전 지도와 레벨 연결
 - `[관찰]` 이 빌드의 `LFGDungeons.MapID`는 76행 모두 0 이다. 그래서 지도는 이름으로만 잇고 있었고, 철자가 다른 3행(Stormwind Stockades ↔ Stockade, Zul'Farak ↔ Zul'Farrak, Onyxia ↔ Onyxia's Lair)과 날개 행(검은바위 첨탑 하층/상층, 혈투의 전장 3개), Hall of Thanes 가 `map_id` 없이 남았다.
-- 새 wago 표(enUS, 각 5KB 안팎): `ContentTuning`(조율 레벨), `MapDifficulty`(지도 ↔ ContentTuningID, 입장 안내 문구).
+- 새 wago 표(enUS, 각 5KB 안팎): `ContentTuning`(조율 레벨, 4,779 B), `MapDifficulty`(지도 ↔ ContentTuningID, 입장 안내 문구, 5,242 B). 열 확인을 위해 각 1회 먼저 받아 본 뒤 빌드가 1회 더 받았다(표당 2회, 같은 UA·간격).
 - `wago_transform.dungeon_map_links` 순서: MapID > 인스턴스 지도 영문 이름 정확 일치 > LFG 의 ContentTuningID 를 쓰는 MapDifficulty 지도가 하나뿐 > 정규화 이름(복수 s, 앞 The 무시) > 단어 경계 접두 일치(유일할 때만). 지역 찾기 행(TypeID 4)은 잇지 않는다. 결과 `map_match`: name_en 29, content_tuning 8, name_prefix 1.
 - `dungeons` 새 열: `instance_kind`(dungeon 31, raid 4, battleground 3, zone 38), `map_match`, `content_tuning_level`(ContentTuning.MinLevelSquish, 35행), `entry_level`(MapDifficulty 입장 문구 "at least level N"), `level_source`.
+- `entry_level`은 클라이언트 안내 문구일 뿐이고 서버가 실제로 막는지는 `[미검증]`이다(예: 가시덩굴 우리 입장 25 > 조율 24).
 - `openmap.link_dungeon_levels`(OpenMap 단계 끝): `level_min/max`를 dungeon_id 로 묶인 입구에서(날개별), 없으면 같은 지도의 묶이지 않은 입구에서, 지역 찾기 행은 같은 이름의 `zone_levels`(OpenMap)에서 채운다. 전장 3행은 원천이 없어 NULL.
 - 결과 `[관찰]`: `local_dungeon` 이 `level_range`를 주는 행 32/76 → 73/76(던전·레이드 32/35 → 35/35, 지역 찾기 0/38 → 38/38, 전장 0/3). 보스 목록(`encounters`)이 있는 행 26 → 35.
 - 알카즈 감옥: 클라이언트 `content_tuning_level` 48, OpenMap 48~55, Leatrix 48~53, 원격 48~53. `[관찰]` OpenMap 의 포에버 신규 던전 9곳 중 8곳은 범위가 `조율 레벨 ~ min(조율 레벨+7, 60)` 꼴이라 최댓값은 공식에서 나온 값으로 본다 `[추정]`. 최댓값을 정할 1차 원천은 없다(보스 NPC 레벨이 QuestieDB 에 없음). 도구는 출처별 값을 나란히 주고(`level_range.sources`, `agree:false`) 클라이언트 값(`content_tuning_level`, `entry_level`)을 따로 준다.
@@ -585,5 +588,5 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - `local_dungeon`: `instance_kind`, `content_tuning_level`, `entry_level`, `client_levels_note`. 날개 행은 자기 입구만 묶는다(하층에 상층 범위를 섞지 않음). 지역 찾기 행은 빌드가 이은 `zone_levels` 범위를 쓰고, 이름만 걸린 다른 입구(예: 저습지 ↔ 발굴 현장: 저습지)로 대신하지 않는다.
 
 ### 18.6 크기·시간 `[관찰]` (작업 폴더 새 빌드, `--only sqlite`)
-- SQLite 60,944,384 B → 63,631,360 B (+2.69 MB). 전체 빌드 22.0 초 → 19.6~24.8 초(세 번 측정, 차이는 측정 잡음 범위). 단계별: wago 4.6 초, wowsims 1.2 초.
+- SQLite 60,944,384 B → 63,623,168~63,631,360 B (+2.68~2.69 MB, 빌드마다 페이지 배치 차이). 전체 빌드 22.0 초 → 19.6~24.8 초(네 번 측정, 차이는 측정 잡음 범위). 단계별: wago 4.6 초, wowsims 1.2 초. 애드온 데이터는 2,665,050 B → 2,655,370 B(품질 `nil`이 숫자로 바뀌어 조금 줄었다).
 - 시험: `tools/wowf_db/test_db_items.py`, `tools/wowf_db/test_wowsims.py`, `tools/wowf_ask/test_local_items.py`.

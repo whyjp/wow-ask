@@ -37,6 +37,8 @@ def make_db(path: Path, new_schema: bool = True) -> None:
         con.execute("INSERT INTO items(id, name_en, quality, sell_price, bonding, inventory_type)"
                     " VALUES(6948, 'Hearthstone', 1, 0, 1, 0)")
     con.execute("INSERT INTO items(id, name_en) VALUES(9, 'No Quality')")
+    if new_schema:                                   # ItemSparse 에 없고 Item.InventoryType 만 있는 무기(판매가 NULL)
+        con.execute("INSERT INTO items(id, name_en, quality, inventory_type) VALUES(647, 'Destiny', 4, 17)")
     d = ("INSERT INTO dungeons(id, name_ko, name_en, map_id, instance_kind, level_min, level_max, level_source, encounters,"
          " content_tuning_level, entry_level, faction) VALUES(?,?,?,?,?,?,?,?, '[]', ?, ?, 'both')")
     con.executemany(d, [(31, "검은바위 첨탑 하층", "Lower Blackrock Spire", 229, "dungeon", 55, 60, "openmap@0c8c812:entrance", 53, 48),
@@ -86,6 +88,9 @@ class TestLocalItems(unittest.TestCase):
         self.assertNotIn("slot_ko", it)                               # 0 = 착용 불가: 부위 이름 없음
         self.assertNotIn("damage_school_ko", it)
         self.assertIn("품질은 로컬 DB", self.item(9)["note"])
+        it = self.item(647)
+        self.assertEqual(it["slot_ko"], "양손")                       # 판매가가 없어도 부위 이름은 준다
+        self.assertNotIn("sell_price_text", it)
 
     def test_old_schema_still_works(self):
         it = self.item(9, self.old)
