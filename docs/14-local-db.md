@@ -718,3 +718,27 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - `[관찰]` 2026-12-04: 노드 81개(지형으로 78, 못 정함 3: Programmer Isle, 알터랙 계곡 둘), 경로 296개(비행 시간 288), `travel_links` 27개(대륙을 넘는 것 20). 예: 저습지 → 힐스브래드 → 어둠의 해안 배, 타나리스 ↔ 강물터 배, 알터랙 산맥·멀고어 ↔ 제프라스 섬 비행선. 지역을 정하지 못한 정박지가 있는 노선 구간 47개(심층 지하철, 승강기 등)는 버렸다.
 - `local_level_route`: 후보 지역마다 `travel.flight`(구간 수 `legs`, 비행 시간 합 `minutes`), `direct_link`, 대륙이 다르면 노선·포털 근거가 있을 때만 `cross_continent`(노선 종류, 출발·도착 지역, `ride_minutes`, 정박지까지와 정박지에서의 비행)을 준다. 근거가 없으면 `travel: "unknown"`이다.
 - 한계: 도시 지역(예: 스톰윈드 1519)은 `zone_levels`에 없어 그 항구 노선이 주변 지역 후보와 이어지지 않는다. 비행 지점 발견 여부와 노드 조건은 반영하지 않는다.
+
+## 24. 목록 조회 `local_catalog(kind)` (2026-12-04, `docs/26` 1절 공백 노출)
+
+- `kind=mount`: 탈것 아이템(`items.class_id=15, subclass_id=5`, 분류 보강 뒤 126개). 요구 레벨, 가격(`buy_price`), 평판 요구(`min_faction_id`, 단계 한국어), 명예 계급 요구, 판매 NPC(진영 필터, 판매 NPC 가 모두 반대 진영이면 뺌). 탈것 타기 기술 훈련 비용은 서버 값이라 없다.
+- `kind=class_quests`: 직업 퀘스트(`quests.class_mask`, 1,109개 중 진영·종족 필터 뒤). `class`와 `level_min/level_max`, 지역 이름, 반복 여부. 40개까지.
+- `kind=trainer`: `npcs.subname_en`이 "<전문기술> Trainer"인 교관(전문기술 한국어 이름은 `skill_lines`로 영어로 바꿈). `profession`이 없으면 `class`의 직업 교관. 대표 좌표 포함, `[UNUSED]` 같은 개발용 표기는 뺀다. 요리 교관은 `Cooking Trainer` 13 + `Junior Cooking Trainer` 1(공급자·요리사 직함은 교관이 아님).
+- 선택 도구 허용 목록(`claude_runner.OPTIONAL_LOCAL_TOOLS`)에 추가했다. 기본 프롬프트(`LOCAL_PROMPT`)는 늘리지 않았다. 도구 설명은 220자 아래.
+
+## 25. 아직 비어 있는 한국어 이름 (2026-12-04 작업 폴더 빌드 `[관찰]`)
+
+| 표 | 전체 | name_ko 없음 | 출처(origin)별 | forever-db koKR 에 한글 있음(그중 클래식 원천에도 있는 id) |
+|---|---:|---:|---|---|
+| npcs | 15,837 | 4,884 | delta 3,608, base 1,012, foreverdb 255, traces 7, fixes 2 | 696(696) |
+| objects | 12,125 | 7,698 | base 5,278, foreverdb 1,598, delta 626, traces 174, fixes 22 | 4,003(3,519) |
+| quests | 6,361 | 331 | foreverdb 256, base 36, delta 25, traces 12, fixes 2 | 6(6) |
+| items | 32,280 | 3,922 | foreverdb 1,464, delta 1,416, wago 543, base 497, traces 2 | 1,437(973) |
+
+- 퀘스트 목표(`objectives_ko`) 없음 1,310개(델타 계층 350).
+- forever-db로 더 채울 수 있는 것: 지금 규칙(클래식 원천에 없는 id만)을 오브젝트에 넓히면 484개, 아이템은 464개가 후보다(아직 적용하지 않음). NPC와 퀘스트에 남은 한글 후보는 모두 클래식 원천에도 있는 id라 규칙상 쓰지 않는다.
+- 클라이언트 캐시(WDB, `_forever_/Cache/WDB/koKR/*.wdb`, 빌드 71139 머리말): 사용자 PC에서 게임이 본 것만 쌓이는 로컬 전용 원천이다. 배포·커밋 대상이 아니다. 머리말 뒤 `(id, 길이, 내용)` 레코드에서 첫 문자열만 본 거친 추정이다 `[추정]`.
+  - creaturecache 1,699건 중 한글 1,684건. 우리 빈 NPC 이름을 채울 수 있는 것은 28건이다.
+  - gameobjectcache 1,658건 중 한글 1,603건. 빈 오브젝트 이름 263건을 채울 수 있고, 우리 DB에 없는 id가 998건이다.
+  - questcache 2,065건. 제목 필드 위치를 확정하지 않아 퀘스트 수치는 믿기 어렵다.
+  - 정책(`ko_fill_foreverdb_delta_only`)상 WDB는 forever-db보다 앞 순위라, 쓰게 되면 `ko_source='client-wdb'`로 덮어쓸 수 있다. 파서는 아직 만들지 않았다.
