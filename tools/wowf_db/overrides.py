@@ -60,6 +60,16 @@ def load_policy(path: Path = POLICY_PATH) -> dict:
             raise PolicyError(f"{r['id']}: impl 이 비었다")
         if r["audit"] is False and not r.get("audit_reason"):
             raise PolicyError(f"{r['id']}: audit=false 면 audit_reason 이 필요하다")
+    cc_keys = ("id", "check", "table", "field", "stored", "other", "other_class", "tolerance", "severity", "impl", "reason")
+    for c in p.get("cross_checks", []):
+        miss = [k for k in cc_keys if k not in c]
+        if miss:
+            raise PolicyError(f"cross_check {c.get('id')}: 키 없음 {miss}")
+        if c["severity"] not in ("fail", "warn") or c["other_class"] not in ("first_party", "derived", "community"):
+            raise PolicyError(f"cross_check {c['id']}: severity/other_class 값이 틀림")
+        if c["id"] in seen:
+            raise PolicyError(f"id 중복 {c['id']}")
+        seen.add(c["id"])
     need = set(ITEM_CLIENT_FIELDS.values()) | set(LAYER_POLICY.values())
     if need - seen:
         raise PolicyError(f"코드가 쓰는 정책 id 가 없다: {sorted(need - seen)}")

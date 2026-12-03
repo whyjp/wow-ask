@@ -635,3 +635,25 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 
 ### 19.5 도구
 `local_item`: 감사 행이 있으면 `overridden: {field: {source_value, source, winner, note?}}`. 같은 필드가 여러 번 바뀌었으면 맨 처음 원본을 보인다.
+
+## 20. 교차 검증 `value_conflicts`와 `meta.validation_report` (2026-12-03, `docs/26` 5절 구현)
+
+저장값을 바꾸지 않고 출처끼리 비교만 한다(바꾼 것은 19절 `value_overrides`). 규칙은 `override_policy.json`(스키마 2)의 `cross_checks`이고, 실행 코드는 `tools/wowf_db/validate.py`(규칙별 함수 `CHECKS`)와 `tools/wowf_db/godjohnson.py`(갓존슨 설치본 읽기 전용)다.
+
+- 표: `value_conflicts(table_name, row_id, field, stored_value, stored_source, other_value, other_source, rule_id, tolerance, delta, severity, build_id)`. 빌드마다 다시 만든다.
+- 상태: `skipped`(비교 출처 없음), `pass`, `warn`(derived·community 불일치), `fail`(severity=fail 규칙의 불일치, 출처 파싱 행 수 < `min_source_rows`, 직전 리포트보다 비교 건수 20% 넘게 감소).
+- 단계: 전체 `build`와 `build --wago`의 끝(override 동기화 다음). `build.py check`가 다시 계산해 fail 이 있으면 실패한다. `build.py validate`는 규칙별 상태와 예시를 출력한다(DB 를 쓰지 않음).
+- 갓존슨(docs/26): 설치본(`WOWF_GAME_ROOT` 또는 기본 경로)이 없으면 `skipped`. 라이선스 분류 A(`ItemCatalogData315`, wago 71037 변환본)만 비교 값을 기록하고, D(`CookingDirections205`)는 행 id 와 결과만 남긴다(`store_other=false`, 갓존슨 좌표·거리 저장 안 함). 파일은 메모리에서만 읽는다.
+
+`[관찰]` 2026-12-03 작업 폴더 빌드:
+
+| 규칙 | 등급 | 비교 | 불일치 | 상태 |
+|---|---|---:|---:|---|
+| `item_inventory_type_itemsparse_vs_item` | first_party, fail | 19,403 | 0 | pass |
+| `item_quality_vs_wowsims` | derived | 11,137 | 0 | pass |
+| `item_levels_vs_wowsims` | derived | 22,117 | 259 | warn(클라이언트 값이 없어 QuestieDB 값이 남은 아이템) |
+| `item_stat_types_wowsims_vs_itemsparse` | first_party, warn | 5,049 | 11 | warn |
+| `godjohnson_item_catalog` | derived(A) | 133,884 필드 | 2 | warn(6786, 10053 subclass 1 대 0) |
+| `godjohnson_cooking_trainers` | community(D) | 18 | 0 | pass |
+
+`check` 전체 12.6 초(override 원본 재변환 포함), 교차 검증만 약 1 초.

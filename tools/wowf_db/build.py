@@ -42,6 +42,7 @@ import wowsims as WS  # noqa: E402
 import leatrix as LX  # noqa: E402
 import delta as DL  # noqa: E402
 import overrides as OV  # noqa: E402
+import validate as VD  # noqa: E402
 
 LOCK_PATH = HERE / "SOURCES.lock.json"
 RAW_DIR = REPO_ROOT / "data" / "db" / "raw"
@@ -1231,6 +1232,7 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         out["wowsims"] = apply_wowsims(lock, raw_dir, db_path, log)
         out["openmap"] = apply_openmap(lock, raw_dir, db_path, log)
         out["leatrix"] = apply_leatrix(db_path, False, None, not no_leatrix, log)
+        out["validate"] = apply_validate(lock, raw_dir, db_path, log, game_root)
     elif only != "addon":
         lock = update_lock(lock_path, log) if update else load_lock(lock_path)
         fs = fetch_sources(lock, raw_dir, log, fetch)
@@ -1252,6 +1254,7 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         out["curated"] = CU.apply(db_path, wiki_dir, log)          # 위키 chain 블록(docs/14 13절)
         out["titles"] = DL.apply_titles(db_path, titles_path, log)   # 마지막 단계: 한국어 제목 사이드카(있으면)
         out["overrides"] = OV.apply_sync(db_path)                  # delta_overrides(계층, 제목, l10n 정정) → value_overrides
+        out["validate"] = apply_validate(lock, raw_dir, db_path, log, game_root)   # 교차 검증(docs/26 5절)
         out["sqlite_bytes"] = Path(db_path).stat().st_size
     else:
         lock = load_lock(lock_path)
@@ -1348,9 +1351,36 @@ def cmd_check(raw_dir: Path = RAW_DIR, db_path: Path = DB_PATH, dev_dir: Path = 
         ok = False
     if Path(db_path).is_file():
         ook, omsgs, _ = check_overrides(raw_dir, db_path, lock_path)
-        ok = ok and ook
-        msgs += omsgs
+        vok, vmsgs, _ = check_validation(raw_dir, db_path, lock_path)
+        ok = ok and ook and vok
+        msgs += omsgs + vmsgs
     return ok, msgs
+
+
+def apply_validate(lock: dict, raw_dir: Path, db_path: Path, log=print, game_root=None) -> dict:
+    """교차 검증 단계: value_conflicts 와 meta.validation_report 를 다시 쓴다(저장값은 바꾸지 않음)."""
+    try:
+        policy = OV.load_policy()
+    except OV.PolicyError as ex:
+        return {"skipped": f"정책 파일 오류: {ex}"}
+    return VD.write(db_path, lambda con: VD.load_ctx(con, raw_dir, lock, raw_path, game_root), policy, log)
+
+
+def check_validation(raw_dir: Path = RAW_DIR, db_path: Path = DB_PATH, lock_path: Path = LOCK_PATH,
+                     game_root=None) -> tuple[bool, list[str], list[dict]]:
+    """check 단계의 교차 검증(validate.check). DB 를 쓰지 않는다."""
+    try:
+        policy = OV.load_policy()
+    except OV.PolicyError as ex:
+        return False, [f"정책 파일 오류: {ex}"], []
+    lock = load_lock(lock_path)
+    con = sqlite3.connect(f"file:{Path(db_path).resolve().as_posix()}?mode=ro", uri=True)
+    try:
+        if not _has_table(con, "items"):
+            return True, ["교차 검증: items 표 없음(건너뜀)"], []
+        return VD.check(con, VD.load_ctx(con, raw_dir, lock, raw_path, game_root), policy)
+    finally:
+        con.close()
 
 
 def check_overrides(raw_dir: Path = RAW_DIR, db_path: Path = DB_PATH, lock_path: Path = LOCK_PATH,
@@ -1446,12 +1476,18 @@ def main(argv=None) -> int:
     b.add_argument("--wowsims", action="store_true", help="wowsims/forever(MIT) 아이템 능력치·무기 피해만 받아 기존 SQLite 에 적용(--update: HEAD 로 재고정)")
     b.add_argument("--openmap", action="store_true", help="OpenMap(MIT) 지역 레벨대·던전 입구만 받아 기존 SQLite 에 적용(--update: HEAD 로 재고정)")
     sub.add_parser("check")
+    sub.add_parser("validate", help="교차 검증(value_conflicts) 다시 계산해 규칙별 상태와 예시 출력(DB 를 쓰지 않음)")
     sub.add_parser("overrides", help="override 감사 표 요약, 정책 검사, 의심 목록(suspect_client_value) 상위 20")
     sub.add_parser("stats")
     a = ap.parse_args(argv)
     try:
         if a.cmd == "build":
             print(json.dumps(cmd_build(a.update, a.only, wago=a.wago, curated=a.curated, openmap=a.openmap, leatrix=a.leatrix, game_root=a.game_root, no_leatrix=a.no_leatrix, titles=a.titles, wowsims=a.wowsims), ensure_ascii=False, indent=1))
+        elif a.cmd == "validate":
+            vok, vmsgs, rep_ = check_validation()
+            print("\n".join(vmsgs))
+            print(json.dumps(rep_, ensure_ascii=False, indent=1))
+            return 0 if vok else 1
         elif a.cmd == "overrides":
             r = cmd_overrides()
             print(json.dumps(r, ensure_ascii=False, indent=1))

@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "principle": "포에버 클라이언트 값(wago DB2 같은 빌드, 클라이언트 API)이 있으면 우선한다. 원본과 다른 값으로 덮어쓰면 덮어쓴 원본을 value_overrides 감사 표에 남긴다.",
   "decided_by": "user",
   "date": "2026-12-03",
@@ -239,6 +239,134 @@
       ],
       "audit": false,
       "audit_reason": "원래 NULL 인 칸만 채운다. 어떤 방법으로 이었는지는 dungeons.map_match 에 남는다."
+    }
+  ],
+  "cross_checks": [
+    {
+      "id": "item_inventory_type_itemsparse_vs_item",
+      "check": "inventory_type_itemsparse_vs_item",
+      "table": "items",
+      "field": "inventory_type",
+      "stored": "wago:ItemSparse@71139",
+      "other": "wago:Item@71139",
+      "other_class": "first_party",
+      "tolerance": {
+        "kind": "exact"
+      },
+      "severity": "fail",
+      "min_source_rows": 0,
+      "store_other": true,
+      "impl": [
+        "tools/wowf_db/validate.py chk_inventory_type"
+      ],
+      "reason": "같은 빌드의 두 클라이언트 표가 같은 아이템의 착용 부위를 다르게 주면 원천 해석 오류다."
+    },
+    {
+      "id": "item_quality_vs_wowsims",
+      "check": "wowsims_fields",
+      "fields": [
+        "quality"
+      ],
+      "table": "items",
+      "field": "quality",
+      "stored": "items(ItemSparse > wowsims)",
+      "other": "wowsims/forever",
+      "other_class": "derived",
+      "tolerance": {
+        "kind": "exact"
+      },
+      "severity": "warn",
+      "min_source_rows": 1000,
+      "store_other": true,
+      "impl": [
+        "tools/wowf_db/validate.py chk_wowsims_fields"
+      ],
+      "reason": "wowsims 는 포에버 클라이언트에서 생성한 변환본이다(빌드 미확인)."
+    },
+    {
+      "id": "item_levels_vs_wowsims",
+      "check": "wowsims_fields",
+      "fields": [
+        "item_level",
+        "required_level"
+      ],
+      "table": "items",
+      "field": "item_level, required_level",
+      "stored": "items(ItemSparse > QuestieDB > wowsims)",
+      "other": "wowsims/forever",
+      "other_class": "derived",
+      "tolerance": {
+        "kind": "exact"
+      },
+      "severity": "warn",
+      "min_source_rows": 1000,
+      "store_other": true,
+      "impl": [
+        "tools/wowf_db/validate.py chk_wowsims_fields"
+      ],
+      "reason": "클라이언트 값이 없어 QuestieDB 값이 남은 아이템에서 차이가 드러난다."
+    },
+    {
+      "id": "item_stat_types_wowsims_vs_itemsparse",
+      "check": "stat_types_wowsims_vs_itemsparse",
+      "table": "items",
+      "field": "stats(주 능력치 종류)",
+      "stored": "wowsims/forever stats",
+      "other": "wago:ItemSparse StatModifier_bonusStat",
+      "other_class": "first_party",
+      "tolerance": {
+        "kind": "set"
+      },
+      "severity": "warn",
+      "min_source_rows": 1000,
+      "store_other": true,
+      "impl": [
+        "tools/wowf_db/validate.py chk_stat_types"
+      ],
+      "reason": "능력치 수치는 wowsims 에만 있다. 종류 집합만 클라이언트와 대조한다(무작위 접미사 아이템 제외). 수치는 비교할 1차 원천이 없어 warn."
+    },
+    {
+      "id": "godjohnson_item_catalog",
+      "check": "godjohnson_item_catalog",
+      "table": "items",
+      "field": "quality, item_level, required_level, inventory_type, class_id, subclass_id",
+      "stored": "items(정책 우선순위 결과)",
+      "other": "갓존슨 ItemCatalogData315(wago DB2 71037 변환본, 라이선스 분류 A, 설치본 읽기 전용)",
+      "other_class": "derived",
+      "tolerance": {
+        "kind": "exact"
+      },
+      "severity": "warn",
+      "min_source_rows": 10000,
+      "store_other": true,
+      "optional": true,
+      "impl": [
+        "tools/wowf_db/godjohnson.py item_catalog",
+        "tools/wowf_db/validate.py chk_gj_item_catalog"
+      ],
+      "reason": "다른 빌드(71037)의 같은 원천이다. 차이는 빌드 사이 변경이거나 우리 정책 결과다."
+    },
+    {
+      "id": "godjohnson_cooking_trainers",
+      "check": "godjohnson_cooking_trainers",
+      "table": "npcs",
+      "field": "location",
+      "stored": "QuestieDB locations",
+      "other": "갓존슨 CookingDirections205(라이선스 분류 D, 값 저장 안 함)",
+      "other_class": "community",
+      "tolerance": {
+        "kind": "abs",
+        "abs": 2.0
+      },
+      "severity": "warn",
+      "min_source_rows": 5,
+      "store_other": false,
+      "optional": true,
+      "impl": [
+        "tools/wowf_db/godjohnson.py cooking_trainers",
+        "tools/wowf_db/validate.py chk_gj_cooking"
+      ],
+      "reason": "요리 교관 위치 교차 확인. 갓존슨 작성 자료라 비교 결과(행 id)만 남긴다."
     }
   ]
 }
