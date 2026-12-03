@@ -333,9 +333,69 @@
           "path": "Classes/Camelot/QuestSpells.lua",
           "blob_sha": "5eb2b852efee257ca08878bbe1fc45853ef6a678",
           "size": 11941
+        },
+        {
+          "path": "Crafting/Recipes/Camelot/Alchemy.lua",
+          "blob_sha": "9e907c58a38da367adee7170bfc630024b10c994",
+          "size": 28278
+        },
+        {
+          "path": "Crafting/Recipes/Camelot/Blacksmithing.lua",
+          "blob_sha": "139039d140569994c856c2a499fd1316907e2078",
+          "size": 61052
+        },
+        {
+          "path": "Crafting/Recipes/Camelot/Cooking.lua",
+          "blob_sha": "bdb469e917a6290d8f2274f4900160cd52c1a676",
+          "size": 27652
+        },
+        {
+          "path": "Crafting/Recipes/Camelot/Enchanting.lua",
+          "blob_sha": "a4787a0ad04f39d9e300e4890b367b29d9dffdd4",
+          "size": 32746
+        },
+        {
+          "path": "Crafting/Recipes/Camelot/Engineering.lua",
+          "blob_sha": "40b884b80846d2d6132b2499828baeb08e12041f",
+          "size": 33607
+        },
+        {
+          "path": "Crafting/Recipes/Camelot/FirstAid.lua",
+          "blob_sha": "fa57b84905348b3abbcd1907d0c03f198fa0f0c4",
+          "size": 4459
+        },
+        {
+          "path": "Crafting/Recipes/Camelot/Fishing.lua",
+          "blob_sha": "a15b88b98686315a82cbc1cf49759e993abce8a3",
+          "size": 1192
+        },
+        {
+          "path": "Crafting/Recipes/Camelot/Herbalism.lua",
+          "blob_sha": "5169cf585336d89ff540da4308f446fd1ae98aff",
+          "size": 1097
+        },
+        {
+          "path": "Crafting/Recipes/Camelot/Leatherworking.lua",
+          "blob_sha": "396c780a3c27866fd429f34423d4800cd3857d7a",
+          "size": 77611
+        },
+        {
+          "path": "Crafting/Recipes/Camelot/Mining.lua",
+          "blob_sha": "c825545c6050bfde43f2fe8a042f4417368b0f51",
+          "size": 2262
+        },
+        {
+          "path": "Crafting/Recipes/Camelot/Skinning.lua",
+          "blob_sha": "ab8a3acb95bb3ebd286bff6a59599fc8979d0c0b",
+          "size": 1097
+        },
+        {
+          "path": "Crafting/Recipes/Camelot/Tailoring.lua",
+          "blob_sha": "6e8b24e411a6c171becf567896f842572539ec8f",
+          "size": 65397
         }
       ],
-      "acquired": "2026-12-03"
+      "acquired": "2026-12-04"
     },
     {
       "repo": "foreverfraddons/forever-db",

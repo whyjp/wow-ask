@@ -430,6 +430,27 @@
       "reason": "교관 데이터의 배우는 레벨이 클라이언트 주문 레벨과 같은지 본다(base_level 0 은 비교하지 않음). 비용은 비교할 1차 원천이 없다."
     },
     {
+      "id": "profession_creates_vs_recipe_product",
+      "check": "profession_creates_vs_recipe_product",
+      "table": "recipes",
+      "field": "product_item_id",
+      "stored": "wago:SkillLineAbility+SpellEffect@71139 (recipes.product_item_id)",
+      "other": "What's Training Camelot 전문기술(MIT)",
+      "other_class": "derived",
+      "tolerance": {
+        "kind": "exact"
+      },
+      "severity": "warn",
+      "min_source_rows": 1000,
+      "store_other": true,
+      "optional": true,
+      "impl": [
+        "tools/wowf_db/validate.py chk_profession_creates",
+        "tools/wowf_db/whatstraining.py apply"
+      ],
+      "reason": "전문기술 교관 데이터가 같은 제조법을 가리키는지 만드는 아이템으로 본다. 비용·요구 숙련도는 비교할 1차 원천이 없다."
+    },
+    {
       "other": "forever-db 병합 릴리스(GPL-3.0, 클라이언트 표 + AllTheThings + QuestieDB 포에버 + VMaNGOS/cMaNGOS/pfQuest + 녹화)",
       "other_class": "derived",
       "severity": "warn",

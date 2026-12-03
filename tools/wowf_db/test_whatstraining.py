@@ -58,13 +58,29 @@ local QuestSpells = {
 wt.QuestSpells = QuestSpells
 """
 
+ALCHEMY = """local _, ns = ...
+ns.Recipes = ns.Recipes or {}
+ns.Recipes[171] = {
+    { spell = 2329, skill = 15, creates = 2454, source = { "trainer" }, cost = 50 },
+    { spell = 3101, skill = 50, rank = "Journeyman", source = { "trainer" }, cost = 500, level = 10 },
+    { spell = 3230, skill = 50, creates = 2457, teach = 2553, source = { "drop" }, bound = false },
+    { spell = 4508, skill = 50, creates = 4596, teach = 4597, source = { "quest", "trainer" }, cost = 10, bound = true, quests = { { id = 91920, area = 130, faction = "Horde", level = 10 } } },
+    { spell = 6617, skill = 60, creates = 5631, teach = 5640, source = { "vendor" }, bound = false, vendors = { { npc = 1685, area = 38, faction = "Alliance" } } },
+}
+"""
 
-def texts():
+
+def texts(recipes: bool = False):
     t = {p: "local _, wt = ...\nlocal class = wt.forClass(\"WARRIOR\")\nclass.spellsByLevel = {[1] = {{id = 6673, cost = 10}}}\n"
          for p in T.WT_CLASS_FILES}
     t["Classes/Camelot/Mage.lua"] = MAGE
     t["Classes/Camelot/Rogue.lua"] = ROGUE
     t[T.WT_QUEST] = QUEST
+    if recipes:
+        for path, (name, sl) in zip(T.WT_RECIPE_FILES, T.PROFESSIONS.items()):
+            t[path] = ("local _, ns = ...\n" f"ns.Recipes[{sl}] = {{\n"
+                       f"    {{ spell = {sl * 100}, skill = 1, source = {{ \"trainer\" }}, cost = 10 }},\n}}\n")
+        t["Crafting/Recipes/Camelot/Alchemy.lua"] = ALCHEMY
     return t
 
 
@@ -88,6 +104,19 @@ class TestParse(unittest.TestCase):
             T.parse_class("class.spellsByLevel = {}")               # forClass 없음
         with self.assertRaises(T.TrainingError):
             T.parse_class('local class = wt.forClass("MAGE")\nclass.spellsByLevel = {}\n')   # 빈 표
+
+    def test_recipes(self):
+        sl, rows = T.parse_recipes(ALCHEMY)
+        self.assertEqual((sl, len(rows)), (171, 5))
+        by = {r["spell_id"]: r for r in rows}
+        self.assertEqual((by[3101]["rank_name"], by[3101]["required_skill"], by[3101]["cost"], by[3101]["level"]),
+                         ("Journeyman", 50, 500, 10))
+        self.assertEqual((by[2329]["creates_item"], json.loads(by[2329]["sources"])), (2454, ["trainer"]))
+        self.assertEqual((by[3230]["teach_item"], by[3230]["bound"], by[3230]["cost"]), (2553, 0, None))
+        self.assertEqual(json.loads(by[4508]["quests"])[0]["id"], 91920)
+        self.assertEqual(json.loads(by[6617]["vendors"])[0]["npc"], 1685)
+        with self.assertRaises(T.TrainingError):
+            T.parse_recipes("ns.Recipes = {}")
 
     def test_quest_spells(self):
         q = T.parse_quest_spells(QUEST)
@@ -113,6 +142,42 @@ class TestApply(unittest.TestCase):
 
     def tearDown(self):
         shutil.rmtree(self.dir, ignore_errors=True)
+
+    def test_apply_professions(self):
+        rep = T.apply(self.db, texts(recipes=True), "a" * 40, log=lambda *a: None)
+        self.assertEqual((rep["profession_spells"], rep["profession_ranks"], rep["per_profession"]["Alchemy"]), (5 + 11, 1, 5))
+        con = sqlite3.connect(self.db)
+        try:
+            self.assertEqual(con.execute("SELECT skill_line, required_skill, rank_name, level, cost FROM profession_spells "
+                                         "WHERE spell_id=3101").fetchone(), (171, 50, "Journeyman", 10, 500))
+        finally:
+            con.close()
+        bad = texts(recipes=True)
+        bad["Crafting/Recipes/Camelot/Cooking.lua"] = ALCHEMY                       # 파일과 SkillLine 이 다르면 실패
+        with self.assertRaises(T.TrainingError):
+            T.apply(self.db, bad, "a" * 40, log=lambda *a: None)
+
+    def test_creates_cross_check(self):
+        con = sqlite3.connect(self.db)
+        con.executescript("CREATE TABLE recipes(spell_id INTEGER PRIMARY KEY, product_item_id INTEGER);"
+                          "INSERT INTO recipes VALUES(2329, 2454), (6617, 9999), (3101, NULL);")
+        con.commit()
+        con.close()
+        T.apply(self.db, texts(recipes=True), "a" * 40, log=lambda *a: None)
+        con = sqlite3.connect(self.db)
+        try:
+            pol = OV.load_policy()
+            pol["cross_checks"] = [c for c in pol["cross_checks"] if c["id"] == "profession_creates_vs_recipe_product"]
+            pol["cross_checks"][0]["min_source_rows"] = 0
+            r = VD.run(VD.Ctx(con), pol)[0][0]
+            self.assertEqual((r["compared"], r["disagree"]), (2, 1))                  # 2329 같음, 6617 다름, 3101 은 비교 안 함
+            self.assertEqual(r["examples"][0]["id"], 6617)
+        finally:
+            con.close()
+
+    def test_old_lock_without_recipe_files(self):
+        rep = T.apply(self.db, texts(), "a" * 40, log=lambda *a: None)              # 직업 파일 11개만: 전문기술 표 없이 통과
+        self.assertNotIn("profession_spells", rep)
 
     def test_apply_and_validate(self):
         rep = T.apply(self.db, texts(), "a" * 40, log=lambda *a: None)

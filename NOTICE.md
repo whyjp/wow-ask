@@ -13,7 +13,7 @@ Wow Ask(와스크, 저장소 `wow-ask`)의 코드는 GPL-3.0으로 배포한다(
 | [QuestieDB](https://github.com/Questie/QuestieDB), [Questie](https://github.com/Questie/Questie) | 로컬 DB 생성 원천 | 라이선스 사본만. 생성 데이터는 커밋하지 않음 | GPLv3 의도, 과거 기여분 불균일 |
 | [OpenMap](https://github.com/openmap-world/openmap) | 지역 레벨대와 던전 입구 데이터 원천 | 라이선스 사본(`tools/wowf_db/licenses/OpenMap-MIT.txt`)만. 생성 데이터는 커밋하지 않음 | MIT(Blizzard 아트 제외) |
 | [wowsims/forever](https://github.com/wowsims/forever) | 아이템 능력치·무기 피해 수치와 빈 품질 보정 데이터 원천 | 라이선스 사본(`tools/wowf_db/licenses/wowsims-forever-MIT.txt`)만. 생성 데이터는 커밋하지 않음 | MIT |
-| [What's Training](https://github.com/fusionpit/WhatsTraining) | 직업 교관 주문의 배우는 레벨·훈련 비용, 퀘스트로 배우는 직업 주문(포에버 Camelot 데이터) | 라이선스 사본(`tools/wowf_db/licenses/WhatsTraining-MIT.txt`)만. 생성 데이터는 커밋하지 않음 | MIT |
+| [What's Training](https://github.com/fusionpit/WhatsTraining) | 직업 교관 주문의 배우는 레벨·훈련 비용, 퀘스트로 배우는 직업 주문, 전문기술 숙련 단계·제조법의 요구 숙련도·훈련 비용·획득처(포에버 Camelot 데이터) | 라이선스 사본(`tools/wowf_db/licenses/WhatsTraining-MIT.txt`)만. 생성 데이터는 커밋하지 않음 | MIT |
 | [forever-db](https://github.com/foreverfraddons/forever-db) (ForeverDB) | 드롭 확률, 처치당 골드, 판매처·관측 가격, 이동망, 포에버 전용 행(병합 DB 릴리스) | 원천별 라이선스 사본(`tools/wowf_db/licenses/ForeverDB-*.txt`)만. 생성 데이터는 커밋하지 않음 | GPL-3.0(병합 데이터 전체. 원천: QuestieDB, VMaNGOS GPL-2.0+, cMaNGOS GPL-3.0, AllTheThings MIT, pfQuest MIT, LegacyForever·Shortest Path Forever GPL-3.0+, Drop Tables CC BY-SA 4.0) |
 | [Leatrix Maps](https://www.curseforge.com/wow/addons/leatrix-maps) (작성자 Leatrix) | 지역 레벨과 지도 지점(던전/레이드 입구, 영혼의 치유사, 포털, 이동 수단) 최소 추출 | **추출 값을 포함해 배포함**(`tools/wowf_db/vendor/leatrix/`). 코드, 번역, 그림은 없음 | **All Rights Reserved**(CurseForge 표기). **저작자 허락 미확인** |
 | [wago.tools](https://wago.tools) DB2 내보내기 | 로컬 DB 생성 원천 | 고지문만. 생성 데이터는 커밋하지 않음 | 오픈소스 라이선스 없음(Blizzard 게임 데이터) |
@@ -172,7 +172,7 @@ SOFTWARE.
 
 ## What's Training (직업 교관 훈련 비용)
 
-- 쓰는 것: `tools/wowf_db/build.py build --training`이 What's Training의 `Classes/Camelot/<직업>.lua` 9개(교관 주문의 배우는 레벨, 기본 훈련 비용, 선행 주문, 특성 요구)와 `Classes/Camelot/QuestSpells.lua`(퀘스트로 배우는 직업 주문), 루트 `LICENSE`를 받아 로컬 DB `trainer_spells`, `quest_spells` 표를 만든다. 저장소 `https://github.com/fusionpit/WhatsTraining`, 고정 커밋 `59763c2105428ccf99926919824c23d850bfbaa4`(2026-11-26), 취득 2026-12-03. 파일 단위로만 받았다(11개). 잠금은 `tools/wowf_db/SOURCES.lock.json`.
+- 쓰는 것: `tools/wowf_db/build.py build --training`이 What's Training의 `Classes/Camelot/<직업>.lua` 9개(교관 주문의 배우는 레벨, 기본 훈련 비용, 선행 주문, 특성 요구), `Classes/Camelot/QuestSpells.lua`(퀘스트로 배우는 직업 주문), `Crafting/Recipes/Camelot/<전문기술>.lua` 12개(전문기술 숙련 단계와 제조법의 요구 숙련도, 교관 비용, 획득처, 만드는 아이템; 2026-12-04 추가), 루트 `LICENSE`를 받아 로컬 DB `trainer_spells`, `quest_spells`, `profession_spells` 표를 만든다. 저장소 `https://github.com/fusionpit/WhatsTraining`, 고정 커밋 `59763c2105428ccf99926919824c23d850bfbaa4`(2026-11-26), 취득 2026-12-03(전문기술 파일 2026-12-04, 같은 커밋). 파일 단위로만 받았다(23개). 잠금은 `tools/wowf_db/SOURCES.lock.json`.
 - 포에버 데이터 `[관찰]`: `Camelot`은 포에버 게임 종류다. TOC가 `[AllowLoadGameType camelot]`에서 ForeverCore와 ClassTrainerPlusForever를 선택 의존으로 두고, 데이터에 포에버 주문 ID(예 1296017)와 스카이본 종족(95, 96)이 있다.
 - 라이선스: MIT, `Copyright (c) 2019`(저장소 `LICENSE`를 직접 읽어 확인, GitHub API `license.spdx_id`도 `MIT`) `[관찰]`. 전문은 `tools/wowf_db/licenses/WhatsTraining-MIT.txt`(바이트 그대로, blob `75de305d…` 일치)에 있고 아래에도 싣는다.
 - 변경 고지: Lua는 실행하지 않고 리터럴 표 두 종류만 읽었다. 주문 이름은 wago `SpellName`에서 붙였다. 비용은 교관 기본 가격이며 평판 할인은 반영하지 않았다. 생성 데이터는 저장소와 애드온 패키지에 넣지 않는다.
