@@ -1164,8 +1164,10 @@ def apply_foreverdb(lock: dict, raw_dir: Path, db_path: Path, log=print, network
     except FDB.ForeverDbError as ex:
         raise BuildError(str(ex)) from None
     t1 = time.time()
-    rep = FDB.apply(db_path, FDB.load(p), pin, log)
+    data = FDB.load(p)
+    rep = FDB.apply(db_path, data, pin, log)
     rep["client_filled"] = client_fill_foreverdb(lock, raw_dir, db_path)
+    rep["ko_filled"] = FDB.fill_korean(db_path, data, pin)                # 포에버 델타 전용 id 의 빈 한국어만(docs/27 7절)
     rep["fetch_seconds"], rep["seconds"] = round(t1 - t0, 1), round(time.time() - t0, 1)
     return rep
 

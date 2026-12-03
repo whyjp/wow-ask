@@ -273,3 +273,68 @@ def apply(db_path: Path, d: dict, pin: dict, log=print) -> dict:
     log(f"  forever-db: 드롭 확률 {rep['drop_rate_pairs']}쌍, 판매 {rep['vendor_items']}, 이동망 {sum(rep['travel'].values())}, "
         f"포에버 전용 {rep['new_rows']}")
     return rep
+
+
+# ---------------------------------------------------------------- 한국어 보강(포에버 델타 전용 id 만)
+CLASSIC_SRC_BITS = 16 | 32 | 64      # [관찰] src 비트: 1 clientloc, 2 client, 4 questie, 8 att, 16 vmangos, 32 cmangos, 64 pfquest
+KO_POLICY = "ko_fill_foreverdb_delta_only"
+FILLS_SCHEMA = ("CREATE TABLE IF NOT EXISTS value_fills(table_name TEXT NOT NULL, row_id INTEGER NOT NULL, field TEXT NOT NULL, "
+                "final_value TEXT, source TEXT, policy_id TEXT NOT NULL, build_id TEXT)")
+
+
+def ko_candidates(d: dict, empty_npc: set, empty_obj_quest: set) -> tuple[list, list]:
+    """채울 후보. 조건(사용자 결정 2026-12-03): 우리 값이 비어 있고, 그 id 가 pfQuest·VMaNGOS·cMaNGOS 에 없는(포에버 델타 전용) id.
+    그래서 클래식 번역이 섞일 수 없다. 반환: ([(npc_id, 이름)], [(quest_id, 목표 문장)])."""
+    src = d.get("src") or {}
+    ko = (d.get("loc") or {}).get("koKR") or {}
+    npcs, quests = [], []
+    for i in sorted(empty_npc):
+        bits = (src.get("npc") or {}).get(str(i))
+        v = (ko.get("npc") or {}).get(str(i))
+        if bits is not None and not bits & CLASSIC_SRC_BITS and isinstance(v, str) and HANGUL.search(v):
+            npcs.append((i, v.strip()))
+    for i in sorted(empty_obj_quest):
+        bits = (src.get("quest") or {}).get(str(i))
+        t = (ko.get("qtext") or {}).get(str(i)) or {}
+        o = t.get("o") if isinstance(t, dict) else None
+        if bits is not None and not bits & CLASSIC_SRC_BITS and isinstance(o, str) and HANGUL.search(o):
+            quests.append((i, o.strip()))
+    return npcs, quests
+
+
+def fill_korean(db_path: Path, d: dict, pin: dict, build_id: str | None = None) -> dict:
+    """npcs.name_ko, quests.objectives_ko 의 빈 칸을 forever-db koKR 로 채운다(덮어쓰지 않음). 채운 행은 ko_source='foreverdb@…'
+    와 value_fills 에 남긴다. 더 강한 출처(클라이언트 캐시 WDB, 클라이언트 API)가 생기면 ko_source='foreverdb@…' 행만 덮어쓸 수 있다."""
+    tag = f"foreverdb@{pin['version']}"
+    con = sqlite3.connect(str(db_path), timeout=60)
+    try:
+        has_cols = {t: {r[1] for r in con.execute(f"PRAGMA table_info({t})")} for t in ("npcs", "quests")}
+        with con:
+            for t in ("npcs", "quests"):
+                if "ko_source" not in has_cols[t]:
+                    con.execute(f"ALTER TABLE {t} ADD COLUMN ko_source TEXT")
+            con.execute(FILLS_SCHEMA)
+            # 이전 실행이 채운 값은 비우고 다시 판단한다(원천이 바뀌면 따라간다)
+            con.execute("UPDATE npcs SET name_ko=NULL, ko_source=NULL WHERE ko_source LIKE 'foreverdb@%'")
+            con.execute("UPDATE quests SET objectives_ko=NULL, ko_source=NULL WHERE ko_source LIKE 'foreverdb@%'")
+            con.execute("DELETE FROM value_fills WHERE policy_id=?", (KO_POLICY,))
+            empty_npc = {r[0] for r in con.execute("SELECT id FROM npcs WHERE name_ko IS NULL AND origin IS NOT 'foreverdb'")}
+            empty_q = {r[0] for r in con.execute("SELECT id FROM quests WHERE objectives_ko IS NULL AND origin IS NOT 'foreverdb'")}
+            npcs, quests = ko_candidates(d, empty_npc, empty_q)
+            bid = build_id
+            if bid is None:
+                r = con.execute("SELECT value FROM meta WHERE key='generated_at'").fetchone()
+                bid = r[0] if r else None
+            con.executemany("UPDATE npcs SET name_ko=?, ko_source=? WHERE id=?", [(v, tag, i) for i, v in npcs])
+            con.executemany("UPDATE quests SET objectives_ko=?, ko_source=? WHERE id=?",
+                            [(json.dumps([v], ensure_ascii=False), tag, i) for i, v in quests])
+            con.executemany("INSERT INTO value_fills VALUES(?,?,?,?,?,?,?)",
+                            [("npcs", i, "name_ko", v, tag + " koKR", KO_POLICY, bid) for i, v in npcs] +
+                            [("quests", i, "objectives_ko", v, tag + " koKR qtext.o", KO_POLICY, bid) for i, v in quests])
+            if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='names_ko'").fetchone():
+                con.executemany("UPDATE names_ko SET name_ko=? WHERE kind='npc' AND id=? AND name_ko IS NULL",
+                                [(v, i) for i, v in npcs])
+    finally:
+        con.close()
+    return {"npc_name_ko": len(npcs), "quest_objectives_ko": len(quests), "empty_npc": len(empty_npc),
+            "empty_quest_objectives": len(empty_q)}

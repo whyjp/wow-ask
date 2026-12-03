@@ -157,6 +157,71 @@ class TestApply(unittest.TestCase):
         self.assertTrue(VD.ok_of(rep))
 
 
+class TestKoreanFill(unittest.TestCase):
+    """한국어 보강: 우리 값이 비어 있고 pfQuest·VMaNGOS·cMaNGOS 에 없는 id 만. 덮어쓰지 않고 value_fills 와 ko_source 를 남긴다."""
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp(prefix="wowf_fdb_ko_"))
+        self.db = self.dir / "local.sqlite"
+        con = sqlite3.connect(self.db)
+        con.executescript(SCHEMA + "ALTER TABLE quests ADD COLUMN objectives_ko TEXT;"
+                          "INSERT INTO npcs(id, name_en, origin) VALUES(250001, 'Delta Mob', 'delta'), (250002, 'Classic Too', 'delta'),"
+                          " (250003, 'English Only', 'delta');"
+                          "INSERT INTO quests(id, name_en, origin) VALUES(94001, 'Delta Q', 'delta'), (94002, 'Classic Q', 'delta');")
+        con.commit()
+        con.close()
+        self.data = {"src": {"npc": {"10": 116, "250001": 4, "250002": 4 | 64, "250003": 12},
+                             "quest": {"94001": 12, "94002": 4 | 16}},
+                     "loc": {"koKR": {"npc": {"10": "다른 이름", "250001": "델타 몹", "250002": "클래식 번역", "250003": "English"},
+                                      "qtext": {"94001": {"d": "설명", "o": "델타 목표를 해야 합니다."},
+                                                "94002": {"o": "클래식 목표"}}}}}
+        self.pin = {"version": "v9", "sha256": "0" * 64}
+
+    def tearDown(self):
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def test_fill(self):
+        out = FDB.fill_korean(self.db, self.data, self.pin)
+        self.assertEqual((out["npc_name_ko"], out["quest_objectives_ko"]), (1, 1))
+        con = sqlite3.connect(self.db)
+        try:
+            got = dict(con.execute("SELECT id, name_ko FROM npcs"))
+            self.assertEqual(got[250001], "델타 몹")
+            self.assertIsNone(got[250002])                                  # pfQuest 에도 있는 id: 클래식 번역 가능성 → 안 채움
+            self.assertIsNone(got[250003])                                  # 한글이 아님
+            self.assertEqual(got[10], "호 거")                               # 우리 값은 덮어쓰지 않음
+            self.assertEqual(con.execute("SELECT objectives_ko, ko_source FROM quests WHERE id=94001").fetchone(),
+                             ('["델타 목표를 해야 합니다."]', "foreverdb@v9"))
+            self.assertIsNone(con.execute("SELECT objectives_ko FROM quests WHERE id=94002").fetchone()[0])
+            self.assertEqual(con.execute("SELECT COUNT(*), MIN(policy_id) FROM value_fills").fetchone(),
+                             (2, "ko_fill_foreverdb_delta_only"))
+            self.assertIsNone(con.execute("SELECT COUNT(*) FROM value_overrides").fetchone() if
+                              con.execute("SELECT 1 FROM sqlite_master WHERE name='value_overrides'").fetchone() else None)
+        finally:
+            con.close()
+        out2 = FDB.fill_korean(self.db, self.data, self.pin)                # 다시 해도 같은 결과
+        self.assertEqual((out2["npc_name_ko"], out2["quest_objectives_ko"]), (1, 1))
+        con = sqlite3.connect(self.db)
+        try:
+            self.assertEqual(con.execute("SELECT COUNT(*) FROM value_fills").fetchone()[0], 2)
+            con.execute("UPDATE npcs SET name_ko='클라이언트 이름', ko_source='client-wdb' WHERE id=250001")   # 더 강한 출처
+            con.commit()
+        finally:
+            con.close()
+        out3 = FDB.fill_korean(self.db, self.data, self.pin)
+        self.assertEqual(out3["npc_name_ko"], 0)                            # 강한 출처 값은 건드리지 않음
+        con = sqlite3.connect(self.db)
+        try:
+            self.assertEqual(con.execute("SELECT name_ko FROM npcs WHERE id=250001").fetchone()[0], "클라이언트 이름")
+        finally:
+            con.close()
+
+    def test_policy_rule(self):
+        r = next(x for x in OV.load_policy()["rules"] if x["id"] == FDB.KO_POLICY)
+        self.assertEqual((r["rule"], r["audit"]), ("fill_only", False))
+        self.assertIn("WDB", r["sources_in_priority_order"][0])
+
+
 class TestFetchAndPin(unittest.TestCase):
     def test_fetch_checks_sha(self):
         d = Path(tempfile.mkdtemp(prefix="wowf_fdb_f_"))

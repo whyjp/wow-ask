@@ -258,6 +258,26 @@
       ],
       "audit": false,
       "audit_reason": "덮어쓰기가 없다(origin='foreverdb' 행만 지우고 다시 넣음)."
+    },
+    {
+      "id": "ko_fill_foreverdb_delta_only",
+      "table": "npcs, quests",
+      "field": "npcs.name_ko, quests.objectives_ko",
+      "sources_in_priority_order": [
+        "클라이언트 캐시(WDB)·클라이언트 API 수집값(앞으로 생기면)",
+        "QuestieDB l10n koKR(고정 sha)",
+        "forever-db koKR(포에버 델타 전용 id 만)"
+      ],
+      "rule": "fill_only",
+      "reason": "우리 값이 비어 있고 그 id 가 pfQuest·VMaNGOS·cMaNGOS 에 없는(포에버 델타 전용) 경우만 채운다. 클래식 번역이 섞일 수 없다. 채운 행은 ko_source='foreverdb@<버전>'이며, 앞 순위 출처가 값을 주면 그 행만 덮어쓸 수 있다.",
+      "decided_by": "user",
+      "date": "2026-12-03",
+      "impl": [
+        "tools/wowf_db/foreverdb.py fill_korean",
+        "tools/wowf_db/foreverdb.py ko_candidates"
+      ],
+      "audit": false,
+      "audit_reason": "덮어쓰기가 아니라 빈 칸 채움이라 value_overrides 대신 value_fills 에 행마다 남긴다(policy_id 이 규칙)."
     }
   ],
   "cross_checks": [

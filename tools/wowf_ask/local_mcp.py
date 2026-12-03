@@ -690,6 +690,8 @@ class LocalServer:
                                        "class_mask", "zone_id", "ui_map_id", "objectives_ko", "objectives_en")
                 if r.get(k) is not None}
         self._mark(body, "quest", qid)
+        if r.get("ko_source"):                   # 한국어 목표를 forever-db(포에버 델타 전용 id)로 채운 행
+            body["ko_source"] = r["ko_source"]
         if r.get("repeatable"):                  # QuestieDB specialFlags 반복 가능(일일/주간 구분은 원천에 없음)
             body["repeatable"] = True
             body["repeatable_note"] = "반복 가능 퀘스트(QuestieDB specialFlags). 일일·주간 여부는 로컬 원천에 없다."

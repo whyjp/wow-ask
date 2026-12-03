@@ -115,10 +115,19 @@
 - `local_npc`: `gold_per_kill`(평균, 최소, 최대, 처치 수).
 - 이동망(`fdb_travel`, `fdb_taxi`)은 표만 만들었다. 경로 계산 도구는 아직 없다.
 
+## 6.5 한국어 보강(사용자 결정 2026-12-04, 별도 커밋)
+
+- 대상: `npcs.name_ko`, `quests.objectives_ko`가 비어 있고, 그 id가 forever-db `src` 비트에서 pfQuest(64)·VMaNGOS(16)·cMaNGOS(32)에 없는(= 포에버 델타 전용) 행만. 그래서 클래식 번역이 섞일 수 없다. `src` 비트는 `[관찰]` 1 clientloc, 2 client, 4 questie, 8 att, 16 vmangos, 32 cmangos, 64 pfquest(NPC 3은 116, 델타 NPC 250023은 4).
+- 값: NPC는 `loc.koKR.npc`, 퀘스트 목표는 `loc.koKR.qtext[id].o`(우리 `objectives_ko`와 같은 목표 문장)에서 한글이 있는 것만.
+- 결과 `[관찰]`: NPC 이름 1,835개(비어 있던 6,464개 중), 퀘스트 목표 1,491개(비어 있던 2,533개 중). 앞선 추정 1,838·1,588과의 차이는 클래식 원천에도 있는 id를 뺀 것이다.
+- 기록: 행마다 `ko_source='foreverdb@2026.12.03.70'`, 그리고 `value_fills(table_name, row_id, field, final_value, source, policy_id, build_id)`. 덮어쓰기가 아니라서 `value_overrides`에는 넣지 않는다.
+- 우선순위(정책 `ko_fill_foreverdb_delta_only`): 클라이언트 캐시(WDB)·클라이언트 API 수집값 > QuestieDB l10n(고정 sha) > forever-db koKR(델타 전용 id). 앞 순위 출처가 값을 주면 `ko_source='foreverdb@…'`인 행만 덮어쓸 수 있다. 다시 빌드할 때는 그 행만 비우고 다시 판단한다.
+- 도구: `local_npc`는 `ko_source` 열을 그대로 내고, `local_quest`는 `ko_source`를 붙인다.
+- 요구 레벨 충돌 351건 중 `suspect_client_value`와 겹치는 134건은 `value_conflicts`(규칙 `foreverdb_item_fields`)에 근거로 남아 있다. 정책(클라이언트 값 우선)은 유지한다. 조회: `SELECT … FROM value_conflicts f JOIN value_overrides v ON v.row_id=f.row_id AND v.field=f.field WHERE f.rule_id='foreverdb_item_fields' AND v.note='suspect_client_value'`.
+
 ## 7. 하지 않은 것과 다음 단계
 
 - 원 출처(VMaNGOS, cMaNGOS, pfQuest, ATT, Drop Tables 등) 재병합은 하지 않는다.
-- 한국어 보강은 가져오지 않았다. 델타 NPC 이름 1,838개와 퀘스트 목표 1,588개는 다음 단계 후보다. 행별 출처가 없으므로 pfQuest(클래식 번역) 섞임을 걸러낼 기준을 먼저 정해야 한다.
 - `qtext`(대화문), `zbord`(지역 경계), `qx`, `legacy`, `crit`, 업적 등은 이번 범위 밖이다. `qwk`는 사용자 결정으로 하지 않는다.
 - 크기를 더 줄이려면 드롭 상한을 40에서 20으로 내린다(약 -3 MB `[추정]`).
 

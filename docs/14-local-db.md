@@ -708,3 +708,4 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - 표: `fdb_drop_rates(item_id, source_kind npc|object|item|skin, sources JSON [[id, 1만 번당 확률]], kept, total_with_rate)`, `fdb_npc_gold`, `fdb_vendor_items(item_id, npc_id, price, stack, requirements, in_local)`, `fdb_travel(kind, id, name, data JSON)`, `fdb_taxi`.
 - 포에버 전용 행은 `origin='foreverdb'`이고 다시 적용할 때 지우고 다시 넣는다. 우리 원천 행은 건드리지 않는다. 아이템 행은 클라이언트 표 값으로 맞춘다.
 - 교차 검증 규칙 7개(`foreverdb_*`)와 숫자는 `docs/27` 5절. 크기 +9.98 MB.
+- 한국어 보강(2026-12-04): 포에버 델타 전용 id 의 빈 `npcs.name_ko` 1,835개, `quests.objectives_ko` 1,491개를 forever-db koKR 로 채웠다. `ko_source`, `value_fills`, 정책 `ko_fill_foreverdb_delta_only`(`docs/27` 6.5절).
