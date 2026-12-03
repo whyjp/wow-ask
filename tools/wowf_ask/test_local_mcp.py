@@ -432,6 +432,8 @@ class TestWagoTools(unittest.TestCase):
         self.assertEqual(sp["description"], "40의 냉기 피해")                # $s1 → 40(절댓값)
         self.assertNotIn("description_ko", sp)                                 # 다 풀렸으면 원문은 뺀다
         self.assertNotIn("description_resolved_ko", sp)
+        self.assertNotIn("description_unresolved", sp)                        # 오라의 $w 가 설명 표시로 새지 않는다
+        self.assertEqual((sp["aura_description"], sp["aura_description_unresolved"]), ("이동 속도 $w1% 감소", ["w"]))
         self.assertEqual({k: sp["stats"][k] for k in ("gcd_s", "duration_s", "cast_time_s", "range_yd")},
                          {"gcd_s": 1.5, "duration_s": 5, "cast_time_s": 1.5, "range_yd": [0, 30]})
         self.assertEqual(sp["stats"]["costs"][0]["amount"], 25)
@@ -439,6 +441,7 @@ class TestWagoTools(unittest.TestCase):
         ab = body(r[2])
         rk = {x["spell_id"]: x for x in ab["ranks"]}
         self.assertEqual((rk[116]["desc"], rk[116]["stats"]["cast_time_s"]), ("40의 냉기 피해", 1.5))
+        self.assertNotIn("desc_unresolved", rk[116])
         self.assertEqual(rk[205]["desc_unresolved"], ["missing_effect"])     # 효과 행이 없는 랭크는 표시
         self.assertEqual(body(r[3])["stats"]["cooldown_s"], 15)               # CategoryRecoveryTime
 

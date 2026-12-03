@@ -787,7 +787,7 @@ class LocalServer:
                 ("charge_cooldown_ms", "charge_cooldown_s"), ("cast_time_ms", "cast_time_s"))
     _STAT_RAW = ("cooldown_ms", "category_cooldown_ms", "gcd_ms", "charges", "charge_cooldown_ms", "duration_ms",
                  "cast_time_ms", "range_min", "range_max", "costs", "proc_chance", "max_stacks", "max_targets",
-                 "description_resolved_ko", "aura_description_resolved_ko", "desc_unresolved")
+                 "description_resolved_ko", "aura_description_resolved_ko", "desc_unresolved", "aura_desc_unresolved")
 
     def _spell_cols(self) -> set:
         if getattr(self, "_spell_cols_cache", None) is None:
@@ -822,25 +822,23 @@ class LocalServer:
         return st
 
     def _spell_text(self, r: dict, body: dict) -> None:
-        """풀린 설명을 description 으로 싣는다. 남은 변수가 있으면 원문과 종류도 싣고, 없으면 원문은 뺀다."""
-        res, aura = r.get("description_resolved_ko"), r.get("aura_description_resolved_ko")
-        un = r.get("desc_unresolved")
+        """풀린 설명을 description/aura_description 으로 싣는다. 남은 변수가 있으면 원문과 종류도 싣고, 없으면 원문은 뺀다."""
         for k in self._STAT_RAW:
             body.pop(k, None)
-        if res is None and aura is None:
-            return
-        if res is not None:
-            body["description"] = res
-        if aura is not None:
-            body["aura_description"] = aura
-        if un:
-            try:
-                body["description_unresolved"] = json.loads(un)
-            except ValueError:
-                body["description_unresolved"] = un
-        else:
-            body.pop("description_ko", None)
-            body.pop("aura_description_ko", None)
+        for res_col, un_col, raw_col, out, out_un in (
+                ("description_resolved_ko", "desc_unresolved", "description_ko", "description", "description_unresolved"),
+                ("aura_description_resolved_ko", "aura_desc_unresolved", "aura_description_ko", "aura_description",
+                 "aura_description_unresolved")):
+            if r.get(res_col) is None:
+                continue
+            body[out] = r[res_col]
+            if r.get(un_col):
+                try:
+                    body[out_un] = json.loads(r[un_col])
+                except ValueError:
+                    body[out_un] = r[un_col]
+            else:
+                body.pop(raw_col, None)
 
     def local_spell(self, args) -> str:
         r, cands = self._wfind("spells", args, order="(id NOT IN (SELECT spell_id FROM abilities))")
@@ -879,8 +877,9 @@ class LocalServer:
         if "description_resolved_ko" not in cols or not ranks:
             return
         ids = list({a["spell_id"] for a in ranks})[:300]
+        sel = [c for c in self._STAT_RAW if c in cols]
         rows = {x["id"]: dict(x) for x in self.db.q(
-            f"SELECT id, {', '.join(self._STAT_RAW)} FROM spells WHERE id IN ({','.join('?' * len(ids))})", ids)}
+            f"SELECT id, {', '.join(sel)} FROM spells WHERE id IN ({','.join('?' * len(ids))})", ids)}
         with_desc = len(ranks) <= self.RANK_DESC_MAX
         for a in ranks:
             r = rows.get(a["spell_id"])

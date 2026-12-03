@@ -112,6 +112,14 @@ class TestResolve(unittest.TestCase):
         self.assertEqual(R("$o1", 116).unresolved, ["o"])
         self.assertEqual(R("$1234567s1", 133).unresolved, ["missing_spell"])
 
+    def test_zero_effect_value_is_not_asserted(self):
+        r = R("$s1의 피해, ${$m1*2}%", 10)                              # 기본값 0 인 효과
+        self.assertEqual((r.text, r.unresolved), ("$s1의 피해, ${$m1*2}%", ["zero_value", "zero_value"]))
+
+    def test_rounding_note(self):
+        self.assertIn("rounded", R("${$172s1/3}", 116).notes)            # 3.33 → 3
+        self.assertNotIn("rounded", R("${$172s1/3}.1", 116).notes)
+
     def test_range_in_expression_is_not_guessed(self):
         r = R("${$s1*2}", 133)
         self.assertEqual(r.unresolved, ["range_in_expr"])

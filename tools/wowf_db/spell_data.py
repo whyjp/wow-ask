@@ -61,7 +61,7 @@ SPELL_COLUMNS = [("cooldown_ms", "INTEGER"), ("category_cooldown_ms", "INTEGER")
                  ("cast_time_ms", "INTEGER"), ("range_min", "REAL"), ("range_max", "REAL"), ("costs", "TEXT"),
                  ("proc_chance", "INTEGER"), ("max_stacks", "INTEGER"), ("max_targets", "INTEGER"),
                  ("description_resolved_ko", "TEXT"), ("aura_description_resolved_ko", "TEXT"),
-                 ("desc_unresolved", "TEXT")]
+                 ("desc_unresolved", "TEXT"), ("aura_desc_unresolved", "TEXT")]
 EFFECTS_SCHEMA = """
 DROP TABLE IF EXISTS spell_effects;
 CREATE TABLE spell_effects(spell_id INTEGER NOT NULL, idx INTEGER NOT NULL, effect INTEGER, aura INTEGER,
@@ -240,7 +240,7 @@ def apply(raw_dir: Path, db_path: Path, build: str = W.WAGO_BUILD, log=print) ->
                 con.execute(f"ALTER TABLE spells ADD COLUMN {col} {typ}")
         ids = [r[0] for r in con.execute("SELECT id FROM spells")]
         kinds, aura_kinds = Counter(), Counter()
-        n_desc = n_var = n_full = n_part_tokens = 0
+        n_desc = n_var = n_full = n_part_tokens = n_aura_var = n_aura_full = 0
         notes = Counter()
         upd = []
         for sid in ids:
@@ -259,9 +259,12 @@ def apply(raw_dir: Path, db_path: Path, build: str = W.WAGO_BUILD, log=print) ->
                 notes.update(d.notes)
             if a is not None:
                 aura_kinds.update(set(a.unresolved))
-            un = (d.unresolved if d else []) + (a.unresolved if a else [])
+                if "$" in f.aura_desc:
+                    n_aura_var += 1
+                    n_aura_full += a.ok
             upd.append(tuple(st.get(c) for c, _ in SPELL_COLUMNS[:13])
-                       + (d.text if d else None, a.text if a else None, _unres_json(un), sid))
+                       + (d.text if d else None, a.text if a else None, _unres_json(d.unresolved if d else []),
+                          _unres_json(a.unresolved if a else []), sid))
         sets = ", ".join(f"{c}=?" for c, _ in SPELL_COLUMNS)
         con.executemany(f"UPDATE spells SET {sets} WHERE id=?", upd)
 
@@ -297,7 +300,7 @@ def apply(raw_dir: Path, db_path: Path, build: str = W.WAGO_BUILD, log=print) ->
 
         # 아이템 효과 문구: wago_transform.effect_text 와 같은 순서·중복 제거·3개 제한으로 풀린 설명을 잇는다
         icols = {c[1] for c in con.execute("PRAGMA table_info(items)")}
-        it_total = it_var = it_full = 0
+        it_total = it_var = it_full = it_skipped = 0
         if "effect_ko" in icols:
             if "effect_resolved_ko" not in icols:
                 con.execute("ALTER TABLE items ADD COLUMN effect_resolved_ko TEXT")
@@ -312,6 +315,7 @@ def apply(raw_dir: Path, db_path: Path, build: str = W.WAGO_BUILD, log=print) ->
                     outs.append(desc(sid).text)
                 raws, outs = raws[:3], outs[:3]
                 if " / ".join(raws) != raw:                 # 원문 조립이 다르면(다른 단계가 바꿈) 덮어쓰지 않는다
+                    it_skipped += 1
                     continue
                 text = " / ".join(outs)
                 it_total += 1
@@ -330,10 +334,15 @@ def apply(raw_dir: Path, db_path: Path, build: str = W.WAGO_BUILD, log=print) ->
                "still_unresolved": n_var - n_full, "unresolved_kinds_top": kinds.most_common(15),
                "aura_unresolved_kinds_top": aura_kinds.most_common(8), "notes": dict(notes),
                "effects_rows": len(rows), "talent_entries_spells": tal,
-               "items": {"effect_rows": it_total, "with_vars": it_var, "fully_resolved": it_full},
+               "items": {"effect_rows": it_total, "with_vars": it_var, "fully_resolved": it_full,
+                         "skipped_assembly_mismatch": it_skipped},
+               "aura": {"with_vars": n_aura_var, "fully_resolved": n_aura_full},
                "seconds": round(time.time() - t0, 1)}
     finally:
         con.close()
     log(f"  spell_data: 설명 {rep.get('with_vars')} 중 {rep.get('fully_resolved')} 완전 풀림")
+    if rep.get("items", {}).get("skipped_assembly_mismatch"):
+        log(f"  spell_data: 경고 아이템 효과 문구 {rep['items']['skipped_assembly_mismatch']}개는 원문 조립이 달라 풀지 않음"
+            "(wago_transform 의 effect_text 규칙이 바뀌었는지 확인)")
     return rep
 

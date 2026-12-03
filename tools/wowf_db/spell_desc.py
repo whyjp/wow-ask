@@ -16,6 +16,9 @@
 - `$/1000;S1`, `$*2;s1` 은 값을 나누거나 곱한다. `$@spelldesc123`/`$@spellaura123` 은 그 주문 설명(깊이 6까지),
   `$@spellname123` 은 이름, `$@spellicon123`·`$@null` 은 지운다.
 - 레벨에 따라 오르는 효과(EffectRealPointsPerLevel)는 주문 레벨 기준 기본값을 쓰고 notes 에 `level_scaled` 를 남긴다.
+- 효과 행에서 온 값이 0 이면(`$s1` 기본값 0, 연쇄 대상 0 등) 풀지 않고 `zero_value` 로 남긴다. 서버 스크립트가 정하는
+  값일 수 있어서 0 으로 단정하지 않는다.
+- 대조한 글자 `[관찰]`: s m M o d t a i x q u n h v r. 대조 못 한 글자 `[추정]`: b(연계 점수당 값) e f proccooldown procrppm.
 - 한국어 조사 `|1으로;로;` 는 바로 앞 글자(한글 또는 숫자)의 받침으로 고른다. 앞이 안 풀린 변수면 그대로 둔다.
 """
 from __future__ import annotations
@@ -243,6 +246,8 @@ class Resolver:
                         v = self._eval(text[j + 1:end], sid, depth, notes)
                     except Unresolved as ex:
                         raise _Raw(ex.kind, k) from None
+                    if not pm and abs(v - round(v)) > 1e-6:
+                        notes.add("rounded")                # 자릿수 표시 없는 소수 결과를 정수로 반올림함 [추정]
                     out.append(fmt_num(v, prec))
                     i = k
                 elif ch == "?":
@@ -388,6 +393,8 @@ class Resolver:
         if e.per_level and L in "smMoOSb":
             notes.add("level_scaled")
         v = self._effect_value(L, e, f)
+        if v == 0 or v == (0, 0):
+            raise Unresolved("zero_value")          # 효과 행에 값이 없다(서버 스크립트 등). 0 으로 단정하지 않는다
         if isinstance(v, tuple):
             if text_mode:
                 return self._show(v)

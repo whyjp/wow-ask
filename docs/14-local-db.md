@@ -345,29 +345,31 @@ python -X utf8 tools/wowf_ask/local_mcp.py --db data/db/local.sqlite
 
 **받은 테이블** (전부 enUS, 13개, 합계 약 1.17MB, `SOURCES.lock.json`에 SHA-256 고정): `SpellDuration`, `SpellRange`, `SpellRadius`, `SpellCastTimes`, `SpellCooldowns`, `SpellPower`, `SpellAuraOptions`, `SpellTargetRestrictions`, `SpellCategories`, `SpellCategory`, `SpellDescriptionVariables`, `SpellXDescriptionVariables`, `SpellProcsPerMinute`. 이미 받던 `SpellEffect`, `SpellMisc`, `Spell`은 열을 더 읽는다. `wago_transform.write` 다음에 돌며 네트워크를 쓰지 않는다.
 
-**`spells`에 더한 열**: `cooldown_ms`(= max(RecoveryTime, CategoryRecoveryTime)), `category_cooldown_ms`, `gcd_ms`(StartRecoveryTime), `charges`, `charge_cooldown_ms`(ChargeCategory → SpellCategory), `duration_ms`(-1 = 취소할 때까지), `cast_time_ms`, `range_min`, `range_max`(적 대상, 야드), `costs`(JSON: `type`, `type_ko`, `amount`, `pct_of_base`, `per_second`, `optional`), `proc_chance`(1~100만. 101은 모든 오라의 기본값이라 NULL), `max_stacks`, `max_targets`, `description_resolved_ko`, `aura_description_resolved_ko`, `desc_unresolved`(남은 변수 종류 JSON, 다 풀렸으면 NULL). 원문 `description_ko`는 그대로 둔다(`local_find_text`가 원문을 쓴다).
+**`spells`에 더한 열**: `cooldown_ms`(= max(RecoveryTime, CategoryRecoveryTime)), `category_cooldown_ms`, `gcd_ms`(StartRecoveryTime), `charges`, `charge_cooldown_ms`(ChargeCategory → SpellCategory), `duration_ms`(-1 = 취소할 때까지), `cast_time_ms`, `range_min`, `range_max`(적 대상, 야드), `costs`(JSON: `type`, `type_ko`, `amount`, `pct_of_base`, `per_second`, `optional`), `proc_chance`(1~100만. 101은 모든 오라의 기본값이라 NULL), `max_stacks`, `max_targets`, `description_resolved_ko`, `aura_description_resolved_ko`, `desc_unresolved`/`aura_desc_unresolved`(설명·오라 설명에 남은 변수 종류 JSON, 다 풀렸으면 NULL). 원문 `description_ko`는 그대로 둔다(`local_find_text`가 원문을 쓴다).
 - 새 표 `spell_effects(spell_id, idx, effect, aura, base_points, variance, points_per_level, period_ms, radius, chain_targets, trigger_spell, misc_value, bonus_coefficient)`: `spells`에 있는 주문의 DifficultyID 0 효과 41,273행.
 - `talent_entries.desc_resolved_ko`(풀고 나서 160자로 자름), `items.effect_resolved_ko`(효과 문구를 같은 순서로 풀어 이음).
 - 비용 배율 `[관찰]`: 분노·룬 마력은 DB2 값을 10으로 나눈다(영웅의 일격 150 → 15 분노. 원격 `displayModifier: 10`과 같다). 재사용 대기시간은 `CategoryRecoveryTime`에도 있다(도발 RecoveryTime 0, CategoryRecoveryTime 8000).
 
-**풀이 규칙**은 `spell_desc.py` 머리말에 있다. 요점: `$s`는 기본값 절댓값이고 Variance가 있으면 `최소~최대`(b×(1∓v/2) 반올림), `$o`는 기본값×지속/주기(오라 84·85는 주기 5초, 버림), `$d`는 본문에서 `8초`/`1.5분`/`1시간`, `${}` 안에서는 초 숫자다. 식은 사칙연산과 min/max/floor/ceil/abs/round만 직접 계산한다(eval 없음). 레벨에 따라 오르는 효과(`EffectRealPointsPerLevel`)는 **주문 레벨 기준** 값이다. 플레이어 상태(`$PL`, `$AP` 등), 특성·오라 조건(`$?s123[..][..]`, 조건이 든 `$<변수>`), 귀환 장소 `$z`, 오라 실시간 값 `$w`는 풀지 않고 원문으로 둔다. 조건문은 갈래 안의 변수만 푼다. 한국어 조사 `|1을;를;`은 앞 글자(한글, 숫자, %)의 받침으로 고른다.
+**풀이 규칙**은 `spell_desc.py` 머리말에 있다. 요점: `$s`는 기본값 절댓값이고 Variance가 있으면 `최소~최대`(b×(1∓v/2) 반올림), `$o`는 기본값×지속/주기(오라 84·85는 주기 5초, 버림), `$d`는 본문에서 `8초`/`1.5분`/`1시간`, `${}` 안에서는 초 숫자다. 식은 사칙연산과 min/max/floor/ceil/abs/round만 직접 계산한다(eval 없음). 레벨에 따라 오르는 효과(`EffectRealPointsPerLevel`)는 **주문 레벨 기준** 값이다. 플레이어 상태(`$PL`, `$AP` 등), 특성·오라 조건(`$?s123[..][..]`, 조건이 든 `$<변수>`), 귀환 장소 `$z`, 오라 실시간 값 `$w`는 풀지 않고 원문으로 둔다. 조건문은 갈래 안의 변수만 푼다. 효과 행에서 온 값이 0 이면(기본값 0, 연쇄 대상 0) 서버 스크립트 값일 수 있어 풀지 않고 `zero_value`로 남긴다. 한국어 조사 `|1을;를;`은 앞 글자(한글, 숫자, %)의 받침으로 고른다.
 
 **풀림률 `[관찰]`** (2026-12-03 빌드):
 | 대상 | 변수 있는 문구 | 다 풀림 | 비율 |
 |---|---|---|---|
-| 주문 설명(`spells` 30,748행 중 설명 17,915) | 13,453 | 12,500 | 92.9% |
-| 직업/종족 기술 주문 설명 | 2,856 | 2,551 | 89.3% |
-| 오라 설명 | 5,121 | 3,990 | 77.9% |
+| 주문 설명(`spells` 30,748행 중 설명 17,915) | 13,453 | 12,354 | 91.8% |
+| 직업/종족 기술 주문 설명 | 2,856 | 2,515 | 88.1% |
+| 오라 설명 | 5,121 | 3,938 | 76.9% |
 | 아이템 효과 문구(`items.effect_ko`) | 1,588 | 1,430 | 90.1% |
-| 특성 항목 설명(`talent_entries`) | 542 | 531 | 98.0% |
+| 특성 항목 설명(`talent_entries`) | 542 | 495 | 91.3% |
 
-남은 주문 설명 953개의 변수 종류(주문 수, 한 주문이 여러 종류일 수 있음): 특성·오라 조건 `cond` 251, 플레이어 상태 `player` 249(`$PL` 레벨 공식이 대부분), 지속시간 없음 `d` 153, 없는 효과 번호 `missing_effect` 133, 없는 주문 참조 `missing_spell` 60, 반경 없음 `a` 44, 주기 없음 `t` 42, 깨진 식 `syntax` 33(예: 얼음 화살 116 의 `$m2$*`, 방어 태세 71 의 괄호 짝), 합계 불가 `o` 28, 모르는 변수 `ec` 23·`sk` 17·`@expandkey` 17 등. 오라 설명은 `$w`(실시간 값) 733이 가장 많다. `$z`(귀환석 8690, 영혼의 귀환 556 등)는 플레이어의 귀환 장소라 정적 데이터로 풀 수 없다.
+"다 풀림"은 `$` 변수가 남지 않았다는 뜻이고, 값이 맞다는 보증은 아니다. 글자별 대조 `[관찰]`(원격 툴팁이나 클래식에서 알려진 값): `$s`·`$m`·`$M`(화염구, 하급 치유 1랭크), `$o`(부패 40, 소생 45, 음식 61/243), `$d`·`$t`, `$a`(신비한 폭발 10미터), `$i`(천둥벼락 4), `$x`(연쇄 번개 3), `$q`(부활 1랭크 마나 135, 최하급 영혼석 400/700), `$u`·`$h`(맹독 5중첩 30%), `$n`(번개 보호막 3, 내면의 열정 20), `$v`(평정 40레벨), `$r`(불타는 토템 20미터). 대조하지 못한 `[추정]`: `$b`(연계 점수당 값) 10개, `$e` 25개, `$f` 1개, `$proccooldown`/`$procrppm` 18개 설명. 자릿수 표시 없는 `${}`의 소수 결과를 정수로 반올림한 설명이 41개 있다 `[추정]`(음식 `$o`는 버림이 맞았다).
 
-**대표 주문 대조 `[관찰]`**: 화염구 12랭크(25306) "425~541의 화염 피해 … 8초에 걸쳐 총 60"이 원격 koKR 툴팁과 글자까지 같다. 도발(355) 재사용 대기시간 8초는 원격 `cooldown.effectiveMs 8000`과 같다. 하급 치유 1랭크(2050) 46~56, 1.5초, 30 마나는 원격과 같다. 2·3랭크(2052, 2053)는 로컬 86~102, 151~175이고 원격은 88~106, 156~182다. 시전 시간과 마나(2초/45, 2.5초/75)는 같다. 차이는 `EffectRealPointsPerLevel`(0.7, 1.2) 때문이다. 원격 툴팁은 수집한 캐릭터 레벨의 값으로 보이고, 로컬은 주문 레벨 기준이다 `[추정]`. 원격 조회는 7회(그중 1회는 시간 초과), 결과는 저장하지 않았다.
+남은 주문 설명 1,099개의 변수 종류(주문 수, 한 주문이 여러 종류일 수 있음): 특성·오라 조건 `cond` 251, 플레이어 상태 `player` 249(`$PL` 레벨 공식이 대부분), 효과 값 0 `zero_value` 182, 지속시간 없음 `d` 153, 없는 효과 번호 `missing_effect` 133, 없는 주문 참조 `missing_spell` 60, 반경 없음 `a` 44, 주기 없음 `t` 42, 깨진 식 `syntax` 33(예: 얼음 화살 116 의 `$m2$*`, 방어 태세 71 의 괄호 짝), 합계 불가 `o` 28, 모르는 변수 `ec` 23·`sk` 17·`@expandkey` 17 등. 오라 설명은 `$w`(실시간 값) 733이 가장 많다. `$z`(귀환석 8690, 영혼의 귀환 556 등)는 플레이어의 귀환 장소라 정적 데이터로 풀 수 없다.
 
-**크기와 시간 `[관찰]`**: VACUUM 기준 DB가 5.25MB(58.2MB → 63.7MB) 늘었다. 이 단계는 약 5초, 전체 `build`는 31초다.
+**대표 주문 대조 `[관찰]`**: 화염구 12랭크(25306) "425~541의 화염 피해 … 8초에 걸쳐 총 60"이 원격 koKR 툴팁과 글자까지 같다. 도발(355) 재사용 대기시간 8초는 원격 `cooldown.effectiveMs 8000`과 같다. 하급 치유 1랭크(2050) 46~56, 1.5초, 30 마나는 원격과 같다. 2·3랭크(2052, 2053)는 로컬 86~102, 151~175이고 원격은 88~106, 156~182로 **다르다**. 시전 시간과 마나(2초/45, 2.5초/75)는 같다. 두 랭크 모두 레벨당 증가(`EffectRealPointsPerLevel` 0.7, 1.2)가 있어 원격 툴팁이 수집 캐릭터 레벨에서 오른 값일 가능성이 있다 `[추정]`. 다만 한 가지 레벨 공식으로 두 랭크 값을 모두 재현하지는 못했으므로 원인은 확인되지 않았다. 원격 조회는 7회(그중 1회는 시간 초과), 결과는 저장하지 않았다.
 
-**`wowlocal` 도구**: `local_spell`은 `description`(풀린 문장), `description_unresolved`, `stats`(`cooldown_s`, `gcd_s`, `charges`, `duration_s`, `cast_time_s`, `range_yd`, `costs`, `proc_chance`, `max_stacks`, `max_targets`), `effects`를 싣는다. 다 풀렸으면 원문은 뺀다. `local_ability(name)`은 랭크마다 `stats`, 랭크가 12개 이하이면 `desc`도 준다. `local_talent`의 `desc`는 풀린 설명을 우선한다. 이 열이 없는 옛 DB에서는 예전처럼 원문을 준다.
+**크기와 시간 `[관찰]`**: VACUUM 기준 DB가 5.28MiB(58,150,912 → 63,688,704바이트) 늘었다. 이 단계는 약 4~5초, 전체 `build`는 약 31초다.
+
+**`wowlocal` 도구**: `local_spell`은 `description`(풀린 문장), `description_unresolved`, `aura_description`, `aura_description_unresolved`, `stats`(`cooldown_s`, `gcd_s`, `charges`, `duration_s`, `cast_time_s`, `range_yd`, `costs`, `proc_chance`, `max_stacks`, `max_targets`), `effects`를 싣는다. 다 풀렸으면 원문은 뺀다. `local_ability(name)`은 랭크마다 `stats`, 랭크가 12개 이하이면 `desc`도 준다. `local_talent`의 `desc`는 풀린 설명을 우선한다. 이 열이 없는 옛 DB에서는 예전처럼 원문을 준다.
 
 **`[미검증]`**: `${}` 결과를 자릿수 표시 없이 정수로 반올림하는 규칙, `$d`가 1분 이상일 때의 표기(`1.5분`), 조건문 갈래를 고르지 않는 정책이 게임 툴팁과 같은지는 게임에서 대조해야 한다.
 

@@ -55,7 +55,8 @@ class TestSpellData(unittest.TestCase):
         s = self.spell(116)
         self.assertEqual(s["description_ko"], "$s1의 냉기 피해")             # 원문 보존
         self.assertEqual(s["description_resolved_ko"], "40의 냉기 피해")
-        self.assertIsNone(s["desc_unresolved"])
+        self.assertIsNone(s["desc_unresolved"])                               # 설명은 다 풀림
+        self.assertEqual(json.loads(s["aura_desc_unresolved"]), ["w"])        # 오라 실시간 값은 따로 표시
         t = self.spell(205)                                                   # 효과 행이 없는 랭크: 원문 + 표시
         self.assertEqual((t["description_resolved_ko"], json.loads(t["desc_unresolved"])),
                          ("$s1의 냉기 피해", ["missing_effect"]))
@@ -72,11 +73,17 @@ class TestSpellData(unittest.TestCase):
         it = self.con.execute("SELECT effect_ko, effect_resolved_ko FROM items WHERE id=6454").fetchone()
         self.assertEqual(tuple(it), ("붕대 $3275s1개를 만듭니다.", "붕대 1개를 만듭니다."))
 
+    def test_constants_match_wago_transform(self):
+        import wago_transform as WT
+        self.assertEqual(SPD.ITEM_EFFECT_TRIGGERS, WT.ITEM_EFFECT_TRIGGERS)
+        self.assertEqual(SPD.DESC_MAX, WT.DESC_MAX)
+
     def test_rerun_is_idempotent(self):
         before = self.con.execute("SELECT count(*) FROM spell_effects").fetchone()[0]
         rep = SPD.apply(self.dir / "raw", self.db, log=lambda *a: None)
         self.assertEqual(self.con.execute("SELECT count(*) FROM spell_effects").fetchone()[0], before)
         self.assertEqual(rep["with_vars"], rep["fully_resolved"] + rep["still_unresolved"])
+        self.assertEqual(rep["items"]["skipped_assembly_mismatch"], 0)        # effect_text 조립 규칙과 같다
 
 
 if __name__ == "__main__":
