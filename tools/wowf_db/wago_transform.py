@@ -185,6 +185,32 @@ def _ko_or_null(ko: str | None, en: str | None) -> str | None:
     return ko
 
 
+PVP_ITEM_RANK_OFFSET = 4      # ItemSparse.RequiredPVPRank = 계급 + 4 [관찰: Grand Marshal's 장비 18, Private's 5, Sergeant's 7]
+_PVP_EN = re.compile(r"^Reach the rank of (.+?) in the Player vs\. Player Honor System\.?$")
+_PVP_KO = re.compile(r"명예 시스템에서 (.+?) 등급")
+_PVP_TITLE = re.compile(r"^(?:Hidden: )?Rank (\d+)$")
+
+
+def pvp_ranks(ach_en: dict, ach_ko: dict) -> list[dict]:
+    """명예 계급 1~14 의 진영별 이름(영어·한국어). 원천은 클라이언트 업적 'Rank N'/'Hidden: Rank N' 의 설명 문장
+    ('Reach the rank of 얼라이언스 or 호드 in ...'). 이름이 하나면 두 진영이 같다. 한국어가 하나로 합쳐진 경우도 그대로 둘 다에 쓴다."""
+    out: dict = {}
+    for k, r in sorted(ach_en.items()):
+        m, d = _PVP_TITLE.match(_s(r.get("Title_lang")) or ""), _PVP_EN.match(_s(r.get("Description_lang")) or "")
+        if not m or not d:
+            continue
+        rank = int(m.group(1))
+        if rank in out:
+            continue
+        en = [x.strip() for x in d.group(1).split(" or ")]
+        mk = _PVP_KO.search(_s(ach_ko.get(k, {}).get("Description_lang")) or "")
+        ko = [x.strip() for x in mk.group(1).split(" 또는 ")] if mk else []
+        out[rank] = {"rank": rank, "item_rank_value": rank + PVP_ITEM_RANK_OFFSET,
+                     "alliance_en": en[0], "horde_en": en[-1],
+                     "alliance_ko": ko[0] if ko else None, "horde_ko": ko[-1] if ko else None, "achievement_id": k}
+    return [out[r] for r in sorted(out)]
+
+
 def transform(raw_dir: Path, build: str = W.WAGO_BUILD) -> dict:
     L = Loader(raw_dir, build)
     rep = {"filtered": {k: 0 for k in FILTER_RULES}, "rows": {}, "ko": {}}
@@ -403,6 +429,7 @@ def transform(raw_dir: Path, build: str = W.WAGO_BUILD) -> dict:
                     "parent_category_id": _nz(cats.get(c, {}).get("Parent")) if c in cats else None,
                     "points": _i(r["Points"]), "icon_file_id": _nz(r["IconFileID"])})
     out["achievements"] = ach
+    out["pvp_ranks"] = pvp_ranks(L.by_id("Achievement"), a_ko)
 
     # ---- 평판(진영)
     f_ko = L.by_id("Faction", "koKR")
@@ -793,6 +820,7 @@ DROP TABLE IF EXISTS spells; DROP TABLE IF EXISTS skill_lines; DROP TABLE IF EXI
 DROP TABLE IF EXISTS recipes; DROP TABLE IF EXISTS talent_tabs; DROP TABLE IF EXISTS talents;
 DROP TABLE IF EXISTS traits_raw; DROP TABLE IF EXISTS talent_trees; DROP TABLE IF EXISTS talent_nodes;
 DROP TABLE IF EXISTS talent_entries; DROP TABLE IF EXISTS talent_edges; DROP TABLE IF EXISTS enchants; DROP TABLE IF EXISTS achievements;
+DROP TABLE IF EXISTS pvp_ranks;
 DROP TABLE IF EXISTS factions; DROP TABLE IF EXISTS faction_templates; DROP TABLE IF EXISTS races;
 DROP TABLE IF EXISTS classes; DROP TABLE IF EXISTS dungeons; DROP TABLE IF EXISTS areas;
 CREATE TABLE spells(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, rank_ko TEXT, description_ko TEXT,
@@ -824,6 +852,8 @@ CREATE TABLE talent_edges(tree_id INTEGER, from_node INTEGER, to_node INTEGER, e
 CREATE INDEX talent_nodes_tree ON talent_nodes(tree_id); CREATE INDEX talent_trees_class ON talent_trees(class_mask);
 CREATE TABLE enchants(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, effects TEXT, required_skill_id INTEGER,
   required_skill_rank INTEGER, min_level INTEGER, max_level INTEGER, icon_file_id INTEGER, source_spells TEXT);
+CREATE TABLE pvp_ranks(rank INTEGER PRIMARY KEY, item_rank_value INTEGER, alliance_en TEXT, horde_en TEXT, alliance_ko TEXT,
+  horde_ko TEXT, achievement_id INTEGER);
 CREATE TABLE achievements(id INTEGER PRIMARY KEY, title_ko TEXT, title_en TEXT, description_ko TEXT, reward_ko TEXT,
   faction TEXT, category_id INTEGER, category_ko TEXT, category_en TEXT, parent_category_id INTEGER, points INTEGER,
   icon_file_id INTEGER);
@@ -875,8 +905,8 @@ def write(db_path: Path, res: dict, lock_wago: dict) -> dict:
         t = res["tables"]
         for name in ("spells", "skill_lines", "abilities", "recipes", "talent_tabs", "talents", "traits_raw",
                      "talent_trees", "talent_nodes", "talent_entries", "talent_edges", "enchants", "achievements",
-                     "factions", "faction_templates", "races", "classes", "dungeons", "areas"):
-            rows = t[name]
+                     "pvp_ranks", "factions", "faction_templates", "races", "classes", "dungeons", "areas"):
+            rows = t.get(name) or []          # 예전 변환 결과(표가 없던 때)도 받는다
             if not rows:
                 continue
             cols = list(rows[0].keys())
