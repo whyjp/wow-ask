@@ -271,6 +271,71 @@
         }
       ],
       "acquired": "2026-12-03"
+    },
+    {
+      "repo": "fusionpit/WhatsTraining",
+      "ref": "59763c2105428ccf99926919824c23d850bfbaa4",
+      "sha": "59763c2105428ccf99926919824c23d850bfbaa4",
+      "commit_date": "2026-11-26T14:56:35Z",
+      "role": "data",
+      "files": [
+        {
+          "path": "LICENSE",
+          "blob_sha": "75de305dae2804fb2326a4940b0a2a060ab1db17",
+          "size": 1055
+        },
+        {
+          "path": "Classes/Camelot/Druid.lua",
+          "blob_sha": "37bb37642d3a6e8184afa24fca5ba4125fe98b4d",
+          "size": 10812
+        },
+        {
+          "path": "Classes/Camelot/Hunter.lua",
+          "blob_sha": "653b7c7fbfb864dcf480ca41fcf6b199513bca7f",
+          "size": 8391
+        },
+        {
+          "path": "Classes/Camelot/Mage.lua",
+          "blob_sha": "7625f2db4370e6101550b80cfec92f82ab9cd1a8",
+          "size": 9371
+        },
+        {
+          "path": "Classes/Camelot/Paladin.lua",
+          "blob_sha": "ef8e0f5f597a8ee2d0e635b2494e30f2bedbcb9a",
+          "size": 8113
+        },
+        {
+          "path": "Classes/Camelot/Priest.lua",
+          "blob_sha": "c631e6e1c4f65f7fbacee36cb1f6ac5401d3e1f1",
+          "size": 11244
+        },
+        {
+          "path": "Classes/Camelot/Rogue.lua",
+          "blob_sha": "e8997f1d11df99cf5830957b3ea5e6d3bb74b749",
+          "size": 7458
+        },
+        {
+          "path": "Classes/Camelot/Shaman.lua",
+          "blob_sha": "daa4b2db1a1d6ed17f3a6101c849072f070a8980",
+          "size": 8051
+        },
+        {
+          "path": "Classes/Camelot/Warlock.lua",
+          "blob_sha": "eb12857f0d0c18b67c4bfcf08583ae4796e510ab",
+          "size": 7699
+        },
+        {
+          "path": "Classes/Camelot/Warrior.lua",
+          "blob_sha": "805d5770a8c0382ea73cd89e6fc6daa107187b90",
+          "size": 6576
+        },
+        {
+          "path": "Classes/Camelot/QuestSpells.lua",
+          "blob_sha": "5eb2b852efee257ca08878bbe1fc45853ef6a678",
+          "size": 11941
+        }
+      ],
+      "acquired": "2026-12-03"
     }
   ],
   "wago": {

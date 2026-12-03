@@ -12,6 +12,7 @@
 | Questie `github.com/Questie/Questie` (라이선스 참고용, 데이터 원천 아님) | `LICENSE.md` | `6c70af1cc283ad4821a5a7b5e9d10f061c343754` (취득 2026-12-03; 이전 `70646dc`, `LICENSE.md` blob sha 동일) | QuestieDB LICENSE.md가 "Questie에서 가져온 부분은 Questie 라이선스를 따른다"고 해서 함께 보관 |
 | OpenMap `github.com/openmap-world/openmap` (MIT, 14절) | `OpenMap/Data/Forever/Levels.lua`(지역 레벨대), `OpenMap/Data/Forever/Places.lua`(던전 입구와 레벨), 루트 `LICENSE` | `0c8c81273e454ae2a0079c9cdbe444fcf054d9c0` (2026-11-29T16:57:52Z, 취득 2026-12-03) | MIT, 사본 `tools/wowf_db/licenses/OpenMap-MIT.txt`. Blizzard 아트는 제외 |
 | wowsims/forever `github.com/wowsims/forever` (MIT, 18절) | `assets/database/db.json`, `assets/database/leftover_db.json`(아이템 능력치·무기 피해), `proto/common.proto`(능력치 번호), 루트 `LICENSE` | `6d9f826e21a1a0f5b0a93c79e26f63917aa77cf9` (2026-12-03T08:41:14Z, 취득 2026-12-03) | MIT, 사본 `tools/wowf_db/licenses/wowsims-forever-MIT.txt` |
+| What's Training `github.com/fusionpit/WhatsTraining` (MIT, 21절) | `Classes/Camelot/<직업>.lua` 9개, `Classes/Camelot/QuestSpells.lua`, 루트 `LICENSE` | `59763c2105428ccf99926919824c23d850bfbaa4` (2026-11-26T14:56:35Z, 취득 2026-12-03) | MIT, 사본 `tools/wowf_db/licenses/WhatsTraining-MIT.txt` |
 | wago.tools DB2 공개 CSV(제품 `wowf`) | 주문, 직업 기술, 특성, 제작법, 마법부여, 업적, 평판, 종족, 직업, 던전, 지역 이름, 아이템 품질/아이콘/속성, 던전 조율 레벨 (11절, 18절) | 빌드 `1.60.1.71139`, 파일 56개 SHA-256 고정(취득 2026-12-03, ContentTuning·MapDifficulty·ItemExtendedCost 추가로 53 → 56) | 오픈소스 라이선스 없음. Blizzard 게임 데이터. 계약 19.6 예외로 사용 |
 
 - 파일별 blob sha와 크기는 [`tools/wowf_db/SOURCES.lock.json`](../tools/wowf_db/SOURCES.lock.json)에 있다. 빌드는 그 sha의 파일만 받고(`gh api .../contents/<path>?ref=<sha>`, 순차), 받은 바이트의 git blob sha를 잠금과 대조한다. 다르면 중단한다.
@@ -657,3 +658,12 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 | `godjohnson_cooking_trainers` | community(D) | 18 | 0 | pass |
 
 `check` 전체 12.6 초(override 원본 재변환 포함), 교차 검증만 약 1 초.
+
+## 21. 직업 교관 훈련 비용 `trainer_spells`, `quest_spells` (What's Training, 2026-12-03)
+
+- 생성: `python -X utf8 tools/wowf_db/build.py build --training`(잠금에 없으면 위 sha 로 고정, `--update`면 HEAD). 전체 `build`와 `build --wago`도 wowsims 다음에 캐시로 다시 만든다. `tools/wowf_db/whatstraining.py`.
+- `trainer_spells(class_token, spell_id, level, cost, required_ids, required_talent_id, race, faction, name_ko, name_en, source)`: 교관에게 배우는 레벨과 기본 비용(코퍼). `quest_spells(class_token, spell_id, races, level, areas, quests, …)`: 퀘스트로 배우는 직업 주문.
+- `[관찰]` 2026-12-03: 교관 주문 1,401행(드루이드 184, 사냥꾼 169, 마법사 173, 성기사 147, 사제 203, 도적 112, 주술사 165, 흑마법사 147, 전사 101), 모두 우리 `spells`에 있다. 퀘스트 주문 119행. 비용 10 코퍼 ~ 6골드, 전체 합 1,960골드 58실버 90코퍼.
+- 교차 검증(20절 규칙 `trainer_level_vs_spell_level`): 클라이언트 `SpellLevels.BaseLevel`이 0 이 아닌 1,272개 모두 교관 레벨과 같다(불일치 0). 129개는 클라이언트 레벨이 0 이라 비교하지 않는다. 비용은 비교할 1차 원천이 없다 `[미검증]`.
+- 도구: `local_ability`가 주문마다 `train_cost`, `train_cost_text`, `train_level`과 목록 합계 `train_cost_total(_text)`, 출처 `train_source`(평판 할인 미반영)를 준다. 이름 조회는 `learned_by_quest`(퀘스트로 배우는 경우)도 준다.
+- 하지 않은 것: 무기 숙련 교관 비용(`Classes/WeaponSkills.lua`), 흑마법사 소환수 교본, 사냥꾼 소환수 기술. 같은 저장소에 있으나 이번 범위에서 받지 않았다. 크기: DB +약 0.2 MB.
