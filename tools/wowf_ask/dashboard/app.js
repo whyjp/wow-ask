@@ -1015,7 +1015,7 @@
         h('p', { class: 'muted note' }, '경과 ', el)));
     }
     items.forEach((it, i) => {
-      if (i) row.appendChild(h('span', { class: 'ans-arrow', 'aria-hidden': 'true' }, '→'));
+      if (i) row.appendChild(h('span', { class: 'ans-arrow', 'aria-hidden': 'true' }));
       row.appendChild(it);
     });
     return h('section', { class: 'block' },

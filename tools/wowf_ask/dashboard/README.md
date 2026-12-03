@@ -7,7 +7,9 @@
 |---|---|
 | `index.html` | 뼈대. `/static/style.css`, `/static/app.js`만 불러온다(인라인 스크립트·스타일 없음) |
 | `app.js` | 바닐라 JS. SSE(`/api/stream`) 구독, 보기 렌더, SVG 차트 |
-| `style.css` | 색 토큰(`:root`), 라이트/다크, 360px 대응 |
+| `wow.css` | 디자인 토큰(색, 글꼴), 기본 요소, 상단 바·탭·버튼·패널 틀·칩·스크롤바. 다크가 `:root` 기본, 라이트(양피지)는 `prefers-color-scheme: light` 와 `data-theme="light"` |
+| `style.css` | 보기별 컴포넌트(정리, 이력, 통계, 콘솔, 메모리, 표, 차트). 색은 토큰만 쓴다 |
+| `assets/*.svg` | 직접 그린 UI 에셋(아래). `tools/brand/make_ui_assets.py` 로 생성 |
 | `dev_mock.py` | 서버 없이 화면을 개발하는 가짜 API/SSE (표준 라이브러리) |
 
 ## 보기
@@ -22,6 +24,24 @@
 | `/?view=console` | 서버 `log` + 화면이 만든 흐름 줄(접수·조사 시작·정리 중·완료/오류). 위로 스크롤하면 자동 스크롤이 멈춘다 |
 | `/?view=memory` | 플레이어 메모리(docs/11 17.8, 읽기 전용): 프로필 선택(`pid` 앞 4자만), 카테고리 표(건수, 마지막 갱신, 최신/오래됨/꺼짐), 메모, 선택 카테고리 레코드(퀘스트, 비행 경로, 장비, 기술, 그 밖 일반 표). 아이템·기술 ID는 그 창이 받은 entities에 있을 때만 이름·아이콘. 15초마다 다시 읽음. 지우기는 CLI `--forget` |
 | `/?view=stats` | 오늘 비용, 질의 수, 캐시 적중률, 평균/p95, 의도별 막대, 응답 시간 스파크라인, 슬롯·세션 |
+
+## 디자인 (와우 UI 어휘)
+애드온 UI 를 닮게: 어두운 가죽 패널 + 바깥 검정 선/안쪽 금선 이중 테두리 + 모서리 장식, 금색 구분선, 툴팁형 상자(답 카드, 항목), 빨간 베벨 버튼(눌림 상태), 캐릭터창식 탭, 금속 스크롤바, 금색 수치(Consolas). 게임으로 전달한 요약 상자(`.game-box`, `.game-lines`, `.gref-*`, `.mpt-game`)는 게임 말풍선 모양이라 건드리지 않는다. 색 값표, 품질 색 사용 규칙, 금지 목록은 `docs/brand.md` 의 "UI 팔레트".
+
+| 토큰 | 뜻 |
+|---|---|
+| `--surface`, `--surface-2`, `--tip-bg` | 패널 / 패인 면 / 툴팁 면 |
+| `--title`, `--head-ink`, `--link` | 제목(금) / 표 머리 / 링크(하늘) |
+| `--gold-hi`, `--gold`, `--gold-lo`, `--gold-dim` | 금속 테두리와 구분선 |
+| `--q-poor`, `--q-uncommon`, `--q-rare`, `--q-epic`, `--q-legend` | 품질 색(신뢰도, 답 카드, 종류 표지에만) |
+| `--high`, `--mid`, `--low`, `--err`, `--warn`(+`-bg`) | 의미 색 |
+| `--tex`, `--divider` | 가죽/양피지 질감, 금색 구분선 이미지 |
+
+### 에셋 재생성
+```
+python -X utf8 tools/brand/make_ui_assets.py
+```
+`assets/` 에 `corner-{tl,tr,bl,br}.svg`(모서리), `divider.svg`(금색 구분선), `tex-leather.svg`/`tex-parchment.svg`(feTurbulence 질감 타일), `ic-*.svg`(12x12 도트 아이콘: 탭 6종, 확인, 취소, 모래시계, 경고, 점, 화살, 핀)를 만든다. 아이콘은 단색 마스크라 CSS 에서 `currentColor` 로 색을 입힌다. 서버는 `/static/assets/<이름>.svg` 한 단계만 서빙한다(`dashboard_server.py`, `dev_mock.py`). 에셋을 추가하면 이름은 `[A-Za-z0-9_-]` 와 `.svg` 만 쓴다.
 
 테마는 상단 `테마` 버튼으로 자동 → 밝게 → 어둡게 순환(브라우저 `localStorage`에 창 공통으로 기억).
 

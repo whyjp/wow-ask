@@ -210,10 +210,13 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---------- 정적 ----------
     def _static(self, name: str):
-        # 이름 하나만 허용(하위 경로·역슬래시·..·드라이브 문자 금지), 해석 결과도 폴더 안이어야 한다
+        # 이름 하나만 허용(하위 경로는 assets/ 한 단계만, 역슬래시·..·드라이브 문자 금지), 해석 결과도 폴더 안이어야 한다
+        sub = ""
+        if name.startswith("assets/"):  # 생성된 UI 에셋(SVG)만 한 단계 아래 폴더에서 서빙
+            sub, name = "assets", name[len("assets/"):]
         if not _STATIC_NAME.match(name) or ".." in name:
             return self._error(404, "not found")
-        root = self.server.static_dir.resolve()
+        root = (self.server.static_dir / sub).resolve() if sub else self.server.static_dir.resolve()
         p = (root / name).resolve()
         if p.parent != root or not p.is_file():
             return self._error(404, "not found")

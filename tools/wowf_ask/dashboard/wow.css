@@ -1,0 +1,262 @@
+/* 와스크 대시보드: 와우 UI 어휘의 토큰과 틀(프레임). 외부 폰트·이미지·CDN 없음.
+   색은 전부 여기 토큰에서만 정한다. 값의 근거와 사용 규칙은 docs/brand.md 의 "UI 팔레트".
+   기본(:root)이 다크(와우 본래 톤)이고, 라이트는 양피지 톤이다. */
+:root {
+  /* 바탕과 면 */
+  --bg: #0c0a07;
+  --surface: #17120d;       /* 패널 */
+  --surface-2: #0f0c08;     /* 패인 면(우물): 표 머리, 입력, 안쪽 상자 */
+  --surface-3: #251d13;     /* 올라온 면: 눌린/선택 */
+  --tip-bg: #0a0a12;        /* 툴팁 */
+  --tip-edge: #6b6f7a;      /* 툴팁 얇은 회색 테두리 */
+  --head-bg: #1f1810;
+  --sel-bg: #2e2410;
+  --edge: #000;             /* 바깥 어두운 선 */
+
+  /* 글자 */
+  --ink: #eee6d2;
+  --muted: #b3a78c;
+  --head-ink: #e0b043;      /* 표 머리, 라벨 */
+  --bar-ok: #3fb82a;        /* 막대 채움(품질 초록보다 덜 쨍하게) */
+  --title: #ffd100;         /* 인게임 제목 금색 (1, 0.82, 0) */
+  --link: #71d5ff;          /* 인게임 링크 하늘색 */
+  --text-shadow: 1px 1px 0 #000;
+
+  /* 금속 */
+  --gold-hi: #f6d77f;
+  --gold: #e0b043;
+  --gold-lo: #b9852a;
+  --gold-dim: #6e5424;
+  --line: #3b3022;          /* 표 구분선 등 약한 선 */
+  --accent: #ffd100;        /* 지금/선택 */
+  --accent-soft: #2b2208;
+  --focus: #ffd100;
+
+  /* 품질 색(인게임 값). 글자로 쓸 때 어두운 바탕에서 대비가 모자란 것은 -t 로 밝힌 값 */
+  --q-poor: #9d9d9d; --q-common: #ffffff; --q-uncommon: #1eff00; --q-rare: #0070dd; --q-epic: #a335ee; --q-legend: #ff8000;
+  --q-rare-t: #4da6ff; --q-epic-t: #c98bff;
+
+  /* 의미 색 */
+  --high: #1eff00;  --high-bg: #0d2a0b;
+  --mid: #4da6ff;   --mid-bg: #0b1f38;
+  --low: #c4c4c4;   --low-bg: #26221c;
+  --err: #ff6a5a;   --err-bg: #3a110c;
+  --warn: #f2cf6a;  --warn-bg: #2c2210; --warn-line: #a8802a;
+
+  --hunt: #3fd02a; --growth: #4da6ff; --ask: #ffd100;
+  --ref-s: #71d5ff; --ref-s-bg: #0f2733;
+  --ref-q: #ffd100; --ref-q-bg: #2b2406;
+  --ref-i: #1eff00; --ref-i-bg: #0d2a0b;
+  --ref-g: #ff8000; --ref-g-bg: #331a06;
+  --ref-m: #5ee6d8; --ref-m-bg: #0a2926;
+
+  /* 인게임 상자: 테마와 무관하게 게임 화면 느낌 (게임 말풍선 색, 바꾸지 않는다) */
+  --game-bg: #0e0c08;
+  --game-edge: #5e4a1e;
+  --game-ink: #ffd100;
+  --game-num: #8c7a4a;
+
+  /* 상단 바(로고 남색) */
+  --top-title: #ffd100;
+  --top-hi: #1d3470; --top-lo: #0b1534; --top-ink: #f3e7c0; --top-muted: #b9c0d8;
+  /* 빨간 UIPanelButton */
+  --btn-hi: #a8281d; --btn-lo: #5a0e08; --btn-edge: #1a0604; --btn-ink: #ffd100;
+
+  --tex: url("/static/assets/tex-leather.svg");
+  --divider: url("/static/assets/divider.svg");
+  --radius-s: 2px;
+  --radius-m: 3px;
+  --inset-shade: rgba(0, 0, 0, 0.35);
+  --font-title: "Friz Quadrata TT", "Palatino Linotype", "Book Antiqua", "Batang", "Georgia", serif;
+  --font: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  --font-mono: "Consolas", "D2Coding", monospace;
+  --top-h: 56px;
+  color-scheme: dark;
+}
+/* 라이트: 양피지. 시스템 설정이 라이트이고 수동으로 다크를 고르지 않았거나, 수동으로 라이트를 골랐을 때 */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #e9d8ab; --surface: #f3e8c8; --surface-2: #e4d3a2; --surface-3: #dcc88e;
+    --tip-bg: #f7efd6; --tip-edge: #7d6a44; --head-bg: #dcc88e; --sel-bg: #e8cf85; --edge: #2a1d0a;
+    --ink: #3a2a14; --muted: #66512f; --title: #6b3f00; --head-ink: #5a3a00; --bar-ok: #2c7a1c; --link: #0b4f85; --text-shadow: none;
+    --gold-hi: #e0b043; --gold: #b9852a; --gold-lo: #8a621a; --gold-dim: #a98a4a; --line: #c4aa6e;
+    --accent: #7a4a00; --accent-soft: #ecd89a; --focus: #7a4a00;
+    --q-poor: #5e5648; --q-common: #3a2a14; --q-uncommon: #176b0f; --q-rare: #0b57a8; --q-epic: #7a2bb5; --q-legend: #a14500;
+    --q-rare-t: #0b57a8; --q-epic-t: #7a2bb5;
+    --high: #176b0f; --high-bg: #d3e4b4; --mid: #0b57a8; --mid-bg: #d0dce6; --low: #5e5648; --low-bg: #e0d3ae;
+    --err: #9b1c14; --err-bg: #efcdb6; --warn: #6b4a00; --warn-bg: #f1dd9e; --warn-line: #a47a1e;
+    --hunt: #2c7a1c; --growth: #0b57a8; --ask: #8a5a00;
+    --ref-s: #0b57a8; --ref-s-bg: #d0dce6; --ref-q: #6b4a00; --ref-q-bg: #efdc9c; --ref-i: #176b0f; --ref-i-bg: #d3e4b4;
+    --ref-g: #a14500; --ref-g-bg: #f0d2a4; --ref-m: #0a6660; --ref-m-bg: #cde2d4;
+    --tex: url("/static/assets/tex-parchment.svg");
+    --top-ink: #f3e7c0; --inset-shade: rgba(90, 60, 10, 0.18);
+    color-scheme: light;
+  }
+}
+:root[data-theme="light"] {
+  --bg: #e9d8ab; --surface: #f3e8c8; --surface-2: #e4d3a2; --surface-3: #dcc88e;
+  --tip-bg: #f7efd6; --tip-edge: #7d6a44; --head-bg: #dcc88e; --sel-bg: #e8cf85; --edge: #2a1d0a;
+  --ink: #3a2a14; --muted: #66512f; --title: #6b3f00; --head-ink: #5a3a00; --bar-ok: #2c7a1c; --link: #0b4f85; --text-shadow: none;
+  --gold-hi: #e0b043; --gold: #b9852a; --gold-lo: #8a621a; --gold-dim: #a98a4a; --line: #c4aa6e;
+  --accent: #7a4a00; --accent-soft: #ecd89a; --focus: #7a4a00;
+  --q-poor: #5e5648; --q-common: #3a2a14; --q-uncommon: #176b0f; --q-rare: #0b57a8; --q-epic: #7a2bb5; --q-legend: #a14500;
+  --q-rare-t: #0b57a8; --q-epic-t: #7a2bb5;
+  --high: #176b0f; --high-bg: #d3e4b4; --mid: #0b57a8; --mid-bg: #d0dce6; --low: #5e5648; --low-bg: #e0d3ae;
+  --err: #9b1c14; --err-bg: #efcdb6; --warn: #6b4a00; --warn-bg: #f1dd9e; --warn-line: #a47a1e;
+  --hunt: #2c7a1c; --growth: #0b57a8; --ask: #8a5a00;
+  --ref-s: #0b57a8; --ref-s-bg: #d0dce6; --ref-q: #6b4a00; --ref-q-bg: #efdc9c; --ref-i: #176b0f; --ref-i-bg: #d3e4b4;
+  --ref-g: #a14500; --ref-g-bg: #f0d2a4; --ref-m: #0a6660; --ref-m-bg: #cde2d4;
+  --tex: url("/static/assets/tex-parchment.svg");
+  --top-ink: #f3e7c0; --inset-shade: rgba(90, 60, 10, 0.18);
+  color-scheme: light;
+}
+
+/* ---------------------------------------------------------------- 기본 */
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--tex), radial-gradient(ellipse at 50% 0%, transparent 40%, rgba(0, 0, 0, 0.35) 140%) fixed, var(--bg);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.55;
+  min-width: 320px;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  -webkit-font-smoothing: antialiased;
+}
+:root[data-theme="light"] body { background: var(--tex), var(--bg); }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) body { background: var(--tex), var(--bg); } }
+a { color: var(--link); text-underline-offset: 2px; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px dotted var(--focus); outline-offset: 2px; }
+[hidden] { display: none !important; }
+.muted { color: var(--muted); }
+code, kbd, .num, .clock { font-family: var(--font-mono); }
+
+/* 금속 트랙 스크롤바 */
+* { scrollbar-width: thin; scrollbar-color: var(--gold-lo) var(--surface-2); }
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-track { background: var(--surface-2); border: 1px solid var(--edge); }
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(90deg, var(--gold-hi), var(--gold-lo) 60%, var(--gold-dim));
+  border: 1px solid var(--edge); border-radius: 2px;
+}
+::-webkit-scrollbar-thumb:hover { background: linear-gradient(90deg, #fff0b0, var(--gold)); }
+::-webkit-scrollbar-corner { background: var(--surface-2); }
+
+/* 도트 아이콘: 12x12 단색 마스크에 currentColor 를 입힌다 */
+.view-link::before, .toggle::before, .banner-low::before, .caveat-title::before, .ans-arrow::before, .btn-ic::before {
+  content: ""; display: inline-block; width: 12px; height: 12px; flex: none;
+  background: currentColor;
+  -webkit-mask: var(--ic) center / 12px 12px no-repeat; mask: var(--ic) center / 12px 12px no-repeat;
+}
+
+/* ---------------------------------------------------------------- 상단 바 */
+.topbar {
+  position: sticky; top: 0; z-index: 5;
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 18px;
+  min-height: var(--top-h); padding: 8px 16px 0;
+  background: var(--tex), linear-gradient(var(--top-hi), var(--top-lo) 90%);
+  color: var(--top-ink);
+  border-bottom: 1px solid var(--edge);
+  box-shadow: 0 1px 0 var(--gold-lo), 0 2px 0 var(--edge), 0 4px 10px rgba(0, 0, 0, 0.4);
+}
+.brand { display: flex; align-items: center; gap: 8px; align-self: center; padding-bottom: 8px; }
+.brand-logo { width: 28px; height: 28px; display: block; }
+.brand-name { font: 700 19px/1 var(--font-title); color: var(--top-title); text-shadow: 1px 1px 0 #000; }
+.brand-sub { font: 400 12.5px/1 var(--font-title); color: var(--top-muted); font-style: italic; }
+.views { display: flex; gap: 3px; flex-wrap: wrap; align-self: flex-end; }
+.view-link {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 14px 5px; color: var(--top-muted); text-decoration: none; font-size: 14px;
+  background: linear-gradient(rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0.7));
+  border: 1px solid #000; border-bottom: 0; border-radius: 3px 3px 0 0;
+  box-shadow: inset 0 1px 0 rgba(224, 176, 67, 0.35);
+  position: relative; top: 1px;
+}
+.view-link:hover { color: #fff; background: linear-gradient(rgba(224, 176, 67, 0.18), rgba(0, 0, 0, 0.5)); }
+.view-link[aria-current="page"] {
+  color: var(--top-title); font-weight: 700; padding-bottom: 7px;
+  background: var(--tex), linear-gradient(#3a2d17, #1e170d);
+  box-shadow: inset 0 0 0 1px var(--gold-lo);
+  text-shadow: 1px 1px 0 #000;
+}
+.view-link:not([href*="view="])::before { --ic: url("/static/assets/ic-dash.svg"); }
+.view-link[href$="view=report"]::before { --ic: url("/static/assets/ic-report.svg"); }
+.view-link[href$="view=console"]::before { --ic: url("/static/assets/ic-console.svg"); }
+.view-link[href$="view=queries"]::before { --ic: url("/static/assets/ic-queries.svg"); }
+.view-link[href$="view=stats"]::before { --ic: url("/static/assets/ic-stats.svg"); }
+.view-link[href$="view=memory"]::before { --ic: url("/static/assets/ic-memory.svg"); }
+.status { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; align-self: center; padding-bottom: 8px; }
+.meta { color: var(--top-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.badge {
+  padding: 1px 8px; border-radius: var(--radius-s); font-size: 13px; font-weight: 700; white-space: nowrap;
+  background: #000; color: var(--q-poor); border: 1px solid var(--gold-dim);
+}
+.badge-on { color: #1eff00; border-color: #1b8a10; }
+.badge-off { color: #ff6a5a; border-color: #8a2018; }
+.badge-warn { color: #f2cf6a; border-color: #a8802a; }
+
+/* ---------------------------------------------------------------- 버튼: 빨간 베벨, 금색 글자, 눌림 */
+.icon-btn, .btn {
+  display: inline-flex; align-items: center; gap: 4px;
+  border: 1px solid var(--btn-edge); border-radius: var(--radius-s);
+  background: linear-gradient(var(--btn-hi), var(--btn-lo));
+  color: var(--btn-ink); text-shadow: 1px 1px 0 #000; font-weight: 700;
+  box-shadow: inset 0 1px 0 rgba(255, 200, 160, 0.4), inset 0 0 0 1px rgba(0, 0, 0, 0.35), 0 1px 0 rgba(0, 0, 0, 0.5);
+  padding: 3px 12px; font-size: 13px; cursor: pointer; white-space: nowrap;
+}
+.icon-btn:hover, .btn:hover { background: linear-gradient(#c3362a, #6e140c); color: #fff3b0; }
+.icon-btn:active, .btn:active {
+  background: linear-gradient(var(--btn-lo), #430a06); transform: translateY(1px);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+.btn-ghost { background: linear-gradient(#2a2118, #16110b); color: var(--gold-hi); border-color: #000; box-shadow: inset 0 1px 0 rgba(224, 176, 67, 0.3), 0 1px 0 rgba(0, 0, 0, 0.5); }
+.btn-ghost:hover { background: linear-gradient(#3a2e1e, #1e1710); color: #fff3b0; }
+.btn-sm { padding: 1px 9px; font-size: 13px; }
+.toggle[aria-pressed="true"] { background: linear-gradient(#e0b043, #8a621a); color: #1a1004; text-shadow: none; border-color: #3a2a08; }
+.toggle[aria-pressed="true"]:hover { background: linear-gradient(#f6d77f, #a8761f); color: #1a1004; }
+.toggle[aria-pressed="true"]::before { --ic: url("/static/assets/ic-check.svg"); }
+.toggle[aria-pressed="false"]::before { --ic: url("/static/assets/ic-dot.svg"); opacity: 0.7; }
+
+/* ---------------------------------------------------------------- 패널: 가죽 면, 바깥 어두운 선 + 안쪽 금선 + 모서리 장식 */
+.panel {
+  display: flex; flex-direction: column; min-width: 0; position: relative;
+  background:
+    url("/static/assets/corner-tl.svg") left 2px top 2px / 18px 18px no-repeat,
+    url("/static/assets/corner-tr.svg") right 2px top 2px / 18px 18px no-repeat,
+    url("/static/assets/corner-bl.svg") left 2px bottom 2px / 18px 18px no-repeat,
+    url("/static/assets/corner-br.svg") right 2px bottom 2px / 18px 18px no-repeat,
+    var(--tex), var(--surface);
+  border: 1px solid var(--edge); border-radius: var(--radius-m);
+  box-shadow: inset 0 0 0 1px var(--gold-lo), inset 0 0 0 3px var(--edge), inset 0 0 22px var(--inset-shade), 0 0 0 1px var(--gold-dim), 0 2px 0 1px rgba(0, 0, 0, 0.45);
+}
+.panel-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  padding: 10px 14px 15px 16px; flex: none; position: relative; z-index: 2;
+  background: var(--divider) center bottom / 640px 14px no-repeat;
+}
+.panel-title { margin: 0; font: 700 17px/1.3 var(--font-title); color: var(--title); text-shadow: var(--text-shadow); }
+.panel-tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.panel-meta { color: var(--muted); font-size: 13px; font-family: var(--font-mono); }
+.panel-body { padding: 8px 16px 16px; min-height: 0; }
+
+/* ---------------------------------------------------------------- 칩: 각진 라벨, 아이템 테두리 */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 3px;
+  padding: 0 7px; border-radius: var(--radius-s); font-size: 13px; line-height: 1.6; white-space: nowrap;
+  background: var(--surface-2); color: var(--muted); border: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.chip.intent { color: var(--title); font-weight: 700; border-color: var(--gold-lo); background: var(--surface-2); }
+/* 신뢰도 = 아이템 품질 색(초록 고급, 파랑 희귀, 회색 일반). 글자와 ●◐○ 표지를 함께 쓴다 */
+.conf-high { background: var(--high-bg); color: var(--q-uncommon); border-color: var(--q-uncommon); font-weight: 700; }
+.conf-mid { background: var(--mid-bg); color: var(--q-rare-t); border-color: var(--q-rare); font-weight: 700; }
+.conf-low { background: var(--low-bg); color: var(--q-poor); border-color: var(--q-poor); font-weight: 700; }
+.chip.cache { background: var(--accent-soft); color: var(--accent); border-color: var(--gold-dim); }
+.st-done { color: var(--high); }
+.st-error { background: var(--err-bg); color: var(--err); border-color: var(--err); font-weight: 700; }
+.st-running, .st-queued { background: var(--accent-soft); color: var(--accent); border-color: var(--gold-dim); }
+.chip.tool { font-size: 12.5px; }

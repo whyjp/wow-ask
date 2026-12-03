@@ -51,6 +51,8 @@ class Env:
             (self.static / "app.js").write_text("console.log(1)", encoding="utf-8")
             (self.static / "style.css").write_text("body{}", encoding="utf-8")
             (self.static / "wask-icon.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>", encoding="utf-8")
+            (self.static / "assets").mkdir()
+            (self.static / "assets" / "divider.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>", encoding="utf-8")
         (self.tmp / "secret.txt").write_text("SECRET-FILE", encoding="utf-8")
         self.out = []
         self.svc = sv.AskService(self.tmp / "game", self.store, sv.Cache(self.tmp / "cache.json"),
@@ -210,6 +212,36 @@ class ApiTest(unittest.TestCase):
             r, b = self.e.get(p)
             self.assertEqual(r.status, 404, p)
             self.assertNotIn(b"SECRET-FILE", b)
+
+    def test_static_assets_subfolder(self):
+        """assets/ 한 단계만 서빙(SVG). 더 깊은 경로·상위 경로·없는 파일은 404."""
+        r, b = self.e.get("/static/assets/divider.svg")
+        self.assertEqual((r.status, r.getheader("Content-Type")), (200, "image/svg+xml"))
+        for p in ("/static/assets/", "/static/assets/missing.svg", "/static/assets/../app.js", "/static/assets/%2e%2e/app.js",
+                  "/static/assets/sub/divider.svg", "/static/assets/..%5Capp.js", "/static/assets%2Fdivider.svg/x"):
+            self.assertEqual(self.e.get(p)[0].status, 404, p)
+
+    def test_real_static_links_resolve(self):
+        """index.html·CSS 가 가리키는 /static/ 파일이 실제 dashboard/ 에 있고 서버 이름 규칙을 통과한다."""
+        import re
+        root = ds.STATIC_DIR
+        files = ["index.html", "wow.css", "style.css"]
+        refs = set()
+        for f in files:
+            text = (root / f).read_text(encoding="utf-8")
+            refs.update(re.findall(r"/static/([A-Za-z0-9_./-]+)", text))
+        self.assertIn("wow.css", refs)
+        self.assertTrue(any(r.startswith("assets/") for r in refs))
+        for name in sorted(refs):
+            sub, _, base = name.rpartition("/")
+            self.assertTrue(ds._STATIC_NAME.match(base), name)
+            self.assertIn(sub, ("", "assets"), name)
+            self.assertTrue((root / name).is_file(), name)
+            self.assertIn(Path(name).suffix, ds.CTYPES, name)
+        for f in files[1:]:  # 외부 주소·인라인 스타일 금지(오프라인, CSP style-src 'self')
+            text = (root / f).read_text(encoding="utf-8")
+            self.assertNotRegex(text, r"https?://")
+            self.assertNotIn("@import", text)
 
     def test_real_static_has_brand_icon(self):
         """실제 dashboard/ 에 로고 SVG 가 있고 index.html 이 파비콘과 헤더 로고로 가리킨다."""
