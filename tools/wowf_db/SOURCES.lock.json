@@ -717,6 +717,14 @@
         "sha256": "18efa9c5823859f0bc91a6650f987f97635f64b864d1c88b95364cbb3471a2cb",
         "size": 5242,
         "lines": 142
+      },
+      {
+        "table": "ItemExtendedCost",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/ItemExtendedCost/csv?build=1.60.1.71139",
+        "sha256": "935925ea4d56b7a470c79afc65072dc30fa94dee503100d595b5a77ff0ceca22",
+        "size": 73567,
+        "lines": 1102
       }
     ],
     "user_agent": "wowf-db/1.0 (personal use)",

@@ -12,7 +12,7 @@
 | Questie `github.com/Questie/Questie` (라이선스 참고용, 데이터 원천 아님) | `LICENSE.md` | `6c70af1cc283ad4821a5a7b5e9d10f061c343754` (취득 2026-12-03; 이전 `70646dc`, `LICENSE.md` blob sha 동일) | QuestieDB LICENSE.md가 "Questie에서 가져온 부분은 Questie 라이선스를 따른다"고 해서 함께 보관 |
 | OpenMap `github.com/openmap-world/openmap` (MIT, 14절) | `OpenMap/Data/Forever/Levels.lua`(지역 레벨대), `OpenMap/Data/Forever/Places.lua`(던전 입구와 레벨), 루트 `LICENSE` | `0c8c81273e454ae2a0079c9cdbe444fcf054d9c0` (2026-11-29T16:57:52Z, 취득 2026-12-03) | MIT, 사본 `tools/wowf_db/licenses/OpenMap-MIT.txt`. Blizzard 아트는 제외 |
 | wowsims/forever `github.com/wowsims/forever` (MIT, 18절) | `assets/database/db.json`, `assets/database/leftover_db.json`(아이템 능력치·무기 피해), `proto/common.proto`(능력치 번호), 루트 `LICENSE` | `6d9f826e21a1a0f5b0a93c79e26f63917aa77cf9` (2026-12-03T08:41:14Z, 취득 2026-12-03) | MIT, 사본 `tools/wowf_db/licenses/wowsims-forever-MIT.txt` |
-| wago.tools DB2 공개 CSV(제품 `wowf`) | 주문, 직업 기술, 특성, 제작법, 마법부여, 업적, 평판, 종족, 직업, 던전, 지역 이름, 아이템 품질/아이콘/속성, 던전 조율 레벨 (11절, 18절) | 빌드 `1.60.1.71139`, 파일 55개 SHA-256 고정(취득 2026-12-03, ContentTuning·MapDifficulty 2개 추가로 53 → 55) | 오픈소스 라이선스 없음. Blizzard 게임 데이터. 계약 19.6 예외로 사용 |
+| wago.tools DB2 공개 CSV(제품 `wowf`) | 주문, 직업 기술, 특성, 제작법, 마법부여, 업적, 평판, 종족, 직업, 던전, 지역 이름, 아이템 품질/아이콘/속성, 던전 조율 레벨 (11절, 18절) | 빌드 `1.60.1.71139`, 파일 56개 SHA-256 고정(취득 2026-12-03, ContentTuning·MapDifficulty·ItemExtendedCost 추가로 53 → 56) | 오픈소스 라이선스 없음. Blizzard 게임 데이터. 계약 19.6 예외로 사용 |
 
 - 파일별 blob sha와 크기는 [`tools/wowf_db/SOURCES.lock.json`](../tools/wowf_db/SOURCES.lock.json)에 있다. 빌드는 그 sha의 파일만 받고(`gh api .../contents/<path>?ref=<sha>`, 순차), 받은 바이트의 git blob sha를 잠금과 대조한다. 다르면 중단한다.
 - 새 sha로 올리는 것은 `build --update`일 때뿐이다. 올린 뒤에는 이 문서의 sha와 README 표도 고친다.

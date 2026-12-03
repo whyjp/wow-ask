@@ -94,6 +94,7 @@ REQ = {
     "Item": ["ID", "IconFileDataID", "ClassID", "SubclassID", "InventoryType"],
     "ContentTuning": ["ID", "MinLevelSquish", "MaxLevelSquish"],
     "MapDifficulty": ["ID", "MapID", "DifficultyID", "ContentTuningID", "Message_lang"],
+    "ItemExtendedCost": ["ID"],                     # 받기·고정만(열 확인 전). 변환은 아직 없음
 }
 
 
