@@ -122,7 +122,7 @@ class ProxyServer:
         self.remote = Remote(url, timeout)
 
     def call_tool(self, name, args) -> dict:
-        if name not in self.names:
+        if not isinstance(name, str) or name not in self.names:
             return _result("알 수 없는 도구입니다.", True)
         if not isinstance(args, dict):
             return _result("arguments 는 객체여야 합니다.", True)
@@ -186,7 +186,11 @@ def serve(server: ProxyServer, inp=None, out=None) -> None:
                 pass
 
     def work(mid, name, args):
-        send(_ok(mid, server.call_tool(name, args)))
+        try:
+            res = server.call_tool(name, args)
+        except Exception as e:   # 어떤 경우에도 이 id 에 답한다(CLI 가 기다리지 않게)
+            res = _result(f"wowdb 프록시 오류({type(e).__name__})", True)
+        send(_ok(mid, res))
 
     while True:
         line = inp.readline(MAX_LINE_BYTES + 1)

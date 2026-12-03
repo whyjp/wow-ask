@@ -169,7 +169,8 @@ class ProxyUnit(unittest.TestCase):
         self.assertEqual([r["path"] for r in self.remote.requests], ["/old", "/old"])
 
     def test_input_validation(self):
-        for name, args in (("drop_table", {}), (None, {}), ("search", ["x"]), ("search", "q")):
+        for name, args in (("drop_table", {}), (None, {}), (["search"], {}), ({"a": 1}, {}), (3, {}),
+                           ("search", ["x"]), ("search", "q")):
             with self.subTest(name=name, args=args):
                 res = self.srv.call_tool(name, args)
                 self.assertTrue(res["isError"])
