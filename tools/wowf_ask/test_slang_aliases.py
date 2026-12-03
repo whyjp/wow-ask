@@ -86,16 +86,20 @@ class TestAliasFile(unittest.TestCase):
                 self.assertIn(_norm(a), body, f"'{a}' 가 {e['wiki']} 본문에 없음(검색에 걸리지 않는다)")
 
     def test_user_asked_six(self):
-        """사용자가 물은 여섯 개는 모두 표에 있고 등급이 기록과 같다."""
+        """사용자가 물은 여섯 개는 모두 표에 있고, 확인된 구조(DB 참조)가 기록과 같다.
+        등급은 이후 확인으로 오를 수 있으므로 미확인 항목은 '뜻을 지어내지 않았다'(ref 없음)만 고정한다."""
         by = {a: e for e in self.entries for a in e["alias"]}
-        want = {"확고": "community", "천골마": "unverified", "딜야드": "community", "주특입": "unverified",
-                "나락": "conflict", "강물터": "verified"}
-        for a, st in want.items():
+        for a in ("확고", "천골마", "딜야드", "주특입", "나락", "강물터"):
             self.assertIn(a, by, a)
-            self.assertEqual(by[a]["status"], st, a)
         self.assertEqual(by["강물터"]["ref"], {"type": "zone", "id": 16591, "ui_map_id": 2548})
+        self.assertEqual(by["강물터"]["status"], "verified")
         self.assertEqual(sorted(c["id"] for c in by["나락"]["candidates"]), [9, 29])
-        self.assertIsNone(by["천골마"]["ref"])
+        self.assertEqual(by["딜야드"]["ref"]["id"], 281)
+        self.assertEqual(by["확고"]["canonical"], "확고한 동맹")
+        for a in ("천골마", "주특입"):
+            if by[a]["status"] == "unverified":
+                self.assertIsNone(by[a]["ref"], a)
+                self.assertIsNone(by[a]["canonical"], a)
 
 
 class TestSlangPages(unittest.TestCase):

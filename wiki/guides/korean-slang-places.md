@@ -8,7 +8,7 @@ sources:
   - {"url": "https://www.inven.co.kr/board/wow/6567/14466", "title": "GPT한테 정리시킨 와우 용어 모음 (작성자가 생성형 AI 목록이며 미검증이라고 밝힘)", "date": "2026-10-31", "accessed": "2026-12-03"}
   - {"url": "https://www.gamemeca.com/view.php?gid=35769", "title": "검은바위 나락 공략 가이드 (검색 결과 스니펫만)", "accessed": "2026-12-03"}
   - {"url": "https://www.inven.co.kr/board/wow/6567/32243", "title": "36 전탱 강물터 가도될까요? (목록 제목만)", "accessed": "2026-12-03"}
-status: conflict
+status: unverified
 updated: 2026-12-03
 game_build: 1.60.1.71139
 ---

@@ -10,7 +10,7 @@ sources:
   - {"url": "https://www.gamemeca.com/view.php?gid=36965", "title": "최고의 야드가 되기 위한 지름길! 탱&딜 야드 세부 공략!", "date": "2010-03-04", "accessed": "2026-12-03"}
   - {"url": "https://www.inven.co.kr/board/wow/6567/32094", "title": "주특입 에 의미", "date": "2026-12-03", "accessed": "2026-12-03"}
   - {"url": "https://www.inven.co.kr/board/wow/6567/14466", "title": "GPT한테 정리시킨 와우 용어 모음 (작성자가 생성형 AI 목록이며 미검증이라고 밝힘)", "date": "2026-10-31", "accessed": "2026-12-03"}
-status: conflict
+status: unverified
 updated: 2026-12-03
 game_build: 1.60.1.71139
 ---
@@ -54,7 +54,7 @@ game_build: 1.60.1.71139
 | 나락 | conflict | 검은바위 나락과 검은심연 나락 중 문맥 판정 |
 | 천골마 | unverified | 질문 글 댓글이나 게임 안 용례 확인 |
 | 주특입 | unverified | 질문 글 댓글이나 게임 안 파티 모집 문구 확인 |
-| 퀘스트핀, 선입차비, 확고팟, 업글퀘, 안티온, 야딜, 야탱, 검심, 검나, 검상, 검하, 선입, 차비 | unverified | 생성형 AI 목록 [4]이나 단일 용례뿐. 실제 게시글 용례 확인 |
+| 퀘스트핀, 선입차비, 확고팟, 업글퀘, 안티온, 방전, 야딜, 야탱, 검심, 검나, 검상, 검하, 선입, 차비 | unverified | 생성형 AI 목록 [4]이나 단일 용례뿐. 실제 게시글 용례 확인 |
 
 검증 과정과 DB 조회 결과는 저장소의 `docs/results/eval/slang-verification.md`에 있다.
 
