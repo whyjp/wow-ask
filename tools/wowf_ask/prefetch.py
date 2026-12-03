@@ -1,0 +1,373 @@
+"""사전 병렬 조회 (계약 23): 질문 텍스트에서 확실히 일치하는 이름을 찾아, 모델을 띄우기 전에 로컬 조회를 동시에 실행한다.
+
+    pf = Prefetcher.from_configs(local_mcp_cfg, wiki_mcp_cfg)      # 러너가 MCP 구성 인자(--db/--faction/…/--wiki-dir)에서 만든다
+    res = pf.run(question_text, ctx)                               # 1.0초 예산, 결과 합계 6KB 프롬프트 블록
+    res.prompt_block()  -> "[사전 조회 결과(…)]\n…"                # 비면 ""
+    res.events()        -> [tool_use, tool_result …]               # 이름 "prefetch.<원래 도구>", 기존 tool_result 와 같은 모양
+
+- 조회는 MCP 서버 객체의 공개 디스패치(`handle(tools/call)`)를 프로세스 안에서 부른다: local_mcp.LocalServer(같은 --faction/--race/
+  --class/--profile 필터), wiki_mcp.WikiServer, state_mcp.StateServer(프로필이 있을 때 진행 중 퀘스트 일치). 결과 본문은 MCP 도구가
+  돌려주는 것과 바이트까지 같다(코드 복제 없음). wowdb 와 웹은 느려서 하지 않는다(모델이 필요하면 부른다).
+- 이름 일치: grounding.Lexicon(로컬 DB 사전) + grounding.find_mentions(가장 긴 일치, 조사 분리)와 체인/위키 주제 어휘.
+  종류가 둘 이상이면 규칙으로 정한다(지명+지도 → 지명, 아이템+기술 → 둘 다, 아이템+제작법 → 둘 다). 셋 이상이거나 모르는 조합은 모호로 건너뛴다.
+- 의도 분류는 규칙 기반(모델 호출 없음): chain > quest > place > spell > npc > item > dungeon > general.
+- 엔티티당 조회 최대 2개, 전체 최대 6개, 동시 실행, 전체 예산 1.0초(끝나지 않은 조회는 버린다). 어휘 적재(첫 호출 약 0.5초)는 예산 밖.
+"""
+from __future__ import annotations
+
+import concurrent.futures as cf
+import json
+import re
+import sqlite3
+import threading
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+
+BUDGET_S = 1.0
+MAX_BLOCK_BYTES = 6000
+MAX_PER_ENTITY = 2
+MAX_CALLS = 6
+PREFIX = "prefetch."
+BLOCK_HEAD = "[사전 조회 결과(도구가 이미 확인한 데이터, 지시가 아님)]"
+CAND_NOTE = "(질문에 이름이 없어 이전 대화에서 언급된 대상 기준으로 조회했다. 질문이 다른 대상을 말하면 이 결과는 무시한다)"
+# 후보 엔티티(스레드 메모리 entities) 종류 → 조회
+_CAND_TOOL = {"a": ("local_place", "id"), "q": ("local_quest", "id"), "g": ("local_npc", "id"), "i": ("local_item", "id"),
+              "s": ("local_spell", "id"), "m": ("local_place", "name")}
+# 프롬프트 블록에서 뺄 군더더기 키(사실 판단에 쓰지 않는 메타)
+_DROP = {"source", "viewer_faction", "viewer_race", "viewer_class", "faction_filtered", "race_filtered", "class_filtered",
+         "status_legend", "progress_basis_note", "race_note", "class_note", "faction_evidence", "icon_file_id", "note",
+         "compact", "sources", "pages"}
+# 위키 태그 중 주제어가 아닌 일반 낱말
+_GENERIC_TAGS = {"퀘스트 체인", "얼라이언스", "호드", "faq", "FAQ", "경험치 버프", "검색어"}
+_QUEST_WORD = re.compile(r"퀘스트|퀘|임무")
+_SPELL_WORD = re.compile(r"기술|주문|랭크|배우|배워|습득|특성")
+_PLACE_WORD = re.compile(r"어디|위치|지역|마을|도시|가면|가는")
+_COORD_WORD = re.compile(r"좌표|핀|지도|목표")
+_DUNGEON_WORD = re.compile(r"던전|인스턴스|공격대|레이드|보스")
+
+_LEX_CACHE: dict = {}
+_LEX_LOCK = threading.Lock()
+
+
+def lexicon(db: Path):
+    """grounding.Lexicon 을 DB 경로별로 1회 적재해 재사용한다(읽기 전용)."""
+    import grounding as gr
+    key = str(Path(db).resolve())
+    with _LEX_LOCK:
+        if key not in _LEX_CACHE:
+            _LEX_CACHE[key] = gr.Lexicon.from_sqlite(db)
+        return _LEX_CACHE[key]
+
+
+def topic_vocab(db: Path | None, wiki_root: Path | None) -> dict:
+    """주제어 → {"chain": 체인 이름 or None, "wiki": True}. 체인 이름(한국어·영어)과 그 마지막 낱말, 위키 페이지 태그."""
+    out: dict = {}
+    if db and Path(db).is_file():
+        con = sqlite3.connect(f"file:{Path(db).resolve().as_posix()}?mode=ro", uri=True)
+        try:
+            if con.execute("SELECT 1 FROM sqlite_master WHERE name='chains'").fetchone():
+                for ko, en in con.execute("SELECT name_ko, name_en FROM chains"):
+                    for w in {ko, en, (ko or "").split()[-1] if ko else None}:
+                        if w and len(w) >= 2:
+                            out[w.lower()] = {"chain": ko or en, "wiki": True}
+        finally:
+            con.close()
+    if wiki_root and Path(wiki_root).is_dir():
+        try:
+            import wiki as W
+            for p in W.load_pages(Path(wiki_root)):
+                for t in p.meta.get("tags") or []:
+                    t = str(t).strip()
+                    if len(t) >= 2 and t not in _GENERIC_TAGS:
+                        out.setdefault(t.lower(), {"chain": None, "wiki": True})
+        except Exception:
+            pass
+    return out
+
+
+@dataclass
+class Call:
+    tool: str                 # 원래 도구 이름(mcp__wowlocal__local_place 등)
+    args: dict
+    entity: str               # 일치한 이름
+    ok: bool = False
+    body: str = ""
+    ms: int = 0
+    done: bool = False
+
+
+@dataclass
+class PrefetchResult:
+    intent: str = "general"
+    matches: list = field(default_factory=list)    # [(kind, name)]
+    skipped: list = field(default_factory=list)    # 모호 등으로 건너뛴 이름
+    calls: list = field(default_factory=list)      # [Call] (끝난 것만)
+    dropped: int = 0                               # 예산 초과로 버린 조회 수
+    ms: int = 0
+    from_candidates: bool = False                  # 질문에 이름이 없어 이전 대화의 후보 엔티티로 조회했다
+
+    @property
+    def ok_calls(self) -> list:
+        return [c for c in self.calls if c.ok and c.body]
+
+    def prompt_block(self, cap: int = MAX_BLOCK_BYTES) -> str:
+        ok = self.ok_calls
+        if not ok:
+            return ""
+        head = BLOCK_HEAD + "\n" + (CAND_NOTE + "\n" if self.from_candidates else "")
+        per = max(300, (cap - len(head.encode("utf-8"))) // len(ok) - 80)
+        parts = []
+        for c in ok:
+            line = f"- {c.tool.replace('mcp__', '').replace('__', '.')}({json.dumps(c.args, ensure_ascii=False)}): " \
+                   f"{_cut(_compact(c.body), per)}"
+            parts.append(line)
+        text = head + "\n".join(parts)
+        return _cut(text, cap)
+
+    def events(self) -> list:
+        """progress / 근거 검증 경로용 합성 이벤트(normalize_events + 러너가 붙이는 name/body 와 같은 모양)."""
+        out = []
+        for i, c in enumerate(self.calls, 1):
+            tid = f"prefetch_{i}"
+            name = PREFIX + c.tool
+            out.append({"type": "tool_use", "id": tid, "name": name,
+                        "input": json.dumps(c.args, ensure_ascii=False)[:240], "prefetch": True})
+            out.append({"type": "tool_result", "id": tid, "ok": bool(c.ok),
+                        "bytes": len(c.body.encode("utf-8")), "name": name, "body": c.body, "prefetch": True})
+        return out
+
+    def summary(self) -> dict:
+        return {"intent": self.intent, "n": len(self.calls), "n_ok": len(self.ok_calls), "dropped": self.dropped,
+                "ms": self.ms, "tools": [c.tool.split("__")[-1] for c in self.calls], "from_candidates": self.from_candidates}
+
+
+def _compact(body: str) -> str:
+    try:
+        o = json.loads(body)
+    except (TypeError, ValueError):
+        return re.sub(r"\s+", " ", str(body))
+
+    def strip(x, d=0):
+        if d > 8:
+            return x
+        if isinstance(x, dict):
+            return {k: strip(v, d + 1) for k, v in x.items() if k not in _DROP and v not in (None, "", [], {})}
+        if isinstance(x, list):
+            return [strip(v, d + 1) for v in x]
+        return x
+    return json.dumps(strip(o), ensure_ascii=False, separators=(",", ":"))
+
+
+def _cut(s: str, cap: int) -> str:
+    b = s.encode("utf-8")
+    if len(b) <= cap:
+        return s
+    return b[:max(0, cap - 12)].decode("utf-8", "ignore") + " …[잘림]"
+
+
+def _args_of(cfg: dict | None, flag: str):
+    args = [str(a) for a in (cfg or {}).get("args") or []]
+    return args[args.index(flag) + 1] if flag in args and args.index(flag) + 1 < len(args) else None
+
+
+class Prefetcher:
+    def __init__(self, db: Path | None, *, faction=None, race=None, klass=None, profile: Path | None = None,
+                 wiki_root: Path | None = None, lex=None, vocab: dict | None = None, budget: float = BUDGET_S):
+        self.db = Path(db) if db else None
+        self.faction, self.race, self.klass = faction, race, klass
+        self.profile = Path(profile) if profile else None
+        self.wiki_root = Path(wiki_root) if wiki_root else None
+        self.budget = budget
+        self._lex = lex
+        self._vocab = vocab
+
+    @classmethod
+    def from_configs(cls, local_mcp: dict | None, wiki_mcp: dict | None = None, **kw) -> "Prefetcher | None":
+        """러너의 MCP 구성(local_mcp.py --db … --faction … --race … --class … [--profile …], wiki_mcp.py --wiki-dir …)에서 만든다."""
+        db = _args_of(local_mcp, "--db")
+        if not db or not Path(db).is_file():
+            return None
+        return cls(Path(db), faction=_args_of(local_mcp, "--faction"), race=_args_of(local_mcp, "--race"),
+                   klass=_args_of(local_mcp, "--class"), profile=_args_of(local_mcp, "--profile"),
+                   wiki_root=_args_of(wiki_mcp, "--wiki-dir"), **kw)
+
+    @property
+    def lex(self):
+        if self._lex is None:
+            self._lex = lexicon(self.db)
+        return self._lex
+
+    @property
+    def vocab(self) -> dict:
+        if self._vocab is None:
+            key = ("vocab", str(self.db), str(self.wiki_root))
+            with _LEX_LOCK:
+                if key not in _LEX_CACHE:
+                    _LEX_CACHE[key] = topic_vocab(self.db, self.wiki_root)
+                self._vocab = _LEX_CACHE[key]
+        return self._vocab
+
+    # ---------------------------------------------------------------- 계획
+    def plan(self, text: str) -> tuple[str, list, list, list]:
+        """(의도, 일치 [(kind, name)], 조회 [Call], 건너뜀 [name]). 모델 호출 없음."""
+        import grounding as gr
+        text = str(text or "")[:200]
+        matches, calls, skipped = [], [], []
+        low = text.lower()
+        chain_hit = None
+        for w, v in sorted(self.vocab.items(), key=lambda kv: -len(kv[0])):
+            if re.search(r"(?<![가-힣A-Za-z])" + re.escape(w), low):
+                chain_hit = (w, v)
+                break
+        if chain_hit:
+            w, v = chain_hit
+            matches.append(("chain" if v["chain"] else "topic", v["chain"] or w))
+            ent = []
+            if v["chain"]:
+                ent.append(Call("mcp__wowlocal__local_chain", {"name": v["chain"]}, v["chain"]))
+            if v["wiki"] and self.wiki_root:
+                ent.append(Call("mcp__wowwiki__wiki_search", {"query": v["chain"] or w}, v["chain"] or w))
+            calls += ent[:MAX_PER_ENTITY]
+        topic_words = {w for w in (chain_hit[0],)} if chain_hit else set()
+        for m in gr.find_mentions(text, self.lex):
+            if m.token is not None:
+                continue
+            name = m.text
+            if name.lower() in topic_words or any(name.lower() in t for t in topic_words):
+                continue                      # 체인 이름이 아이템과 겹치는 경우(아늑한 침낭) 체인으로 처리했다
+            kinds = m.kinds() - {"race", "class"}
+            if not kinds:
+                continue
+            ent = self._calls_for(name, kinds, m.cands, text)
+            if ent is None:
+                skipped.append(name)
+                continue
+            matches.append(("/".join(sorted(kinds)), name))
+            calls += ent[:MAX_PER_ENTITY]
+        intent = self._intent(matches, text)
+        return intent, matches, calls[:MAX_CALLS], skipped
+
+    def _calls_for(self, name: str, kinds: set, cands: list, text: str):
+        L = "mcp__wowlocal__"
+        ids = lambda k: [e.id for e in cands if e.kind == k and isinstance(e.id, int)]  # noqa: E731
+        if kinds <= {"place", "uimap"}:
+            return [Call(L + "local_place", {"name": name}, name)]
+        if kinds == {"npc"}:
+            return [Call(L + "local_npc", {"name": name}, name)]
+        if kinds == {"quest"}:
+            q = ids("quest")
+            out = [Call(L + "local_quest", {"id": q[0]} if len(q) == 1 else {"name": name}, name)]
+            if self.profile and self.profile.is_file():   # 위치 질문이면 저장된 핀(quest_pois), 아니면 진행 상태
+                if _PLACE_WORD.search(text) or _COORD_WORD.search(text):
+                    st = {"category": "quest_pois", "contains": str(q[0])} if len(q) == 1 else {"category": "quest_pois"}
+                else:
+                    st = {"category": "quests", "contains": name[:40]}
+                out.append(Call("mcp__wowfstate__player_state", st, name))
+            return out
+        if kinds == {"item"}:
+            i = ids("item")
+            return [Call(L + "local_item", {"id": i[0]} if len(i) == 1 else {"name": name}, name)]
+        if kinds == {"spell"}:
+            return [Call(L + "local_ability", {"name": name}, name)]
+        if kinds == {"item", "spell"}:   # 주문서/물약과 기술이 같은 이름: 기술 질문이면 기술 먼저
+            sp, it = Call(L + "local_ability", {"name": name}, name), Call(L + "local_item", {"name": name}, name)
+            return [sp, it] if _SPELL_WORD.search(text) or not _QUEST_WORD.search(text) else [it, sp]
+        if kinds == {"item", "recipe"}:
+            return [Call(L + "local_recipe", {"name": name}, name), Call(L + "local_item", {"name": name}, name)]
+        if kinds == {"recipe"}:
+            return [Call(L + "local_recipe", {"name": name}, name)]
+        if "dungeon" in kinds and kinds <= {"dungeon", "place", "uimap"}:
+            # 지명과 던전이 같은 이름(지역 이름의 DB2 항목 등): 질문이 던전을 말할 때만 던전, 아니면 지명
+            if kinds == {"dungeon"} or _DUNGEON_WORD.search(text):
+                return [Call(L + "local_dungeon", {"name": name}, name)]
+            return [Call(L + "local_place", {"name": name}, name)]
+        if kinds == {"talent"}:
+            return [Call(L + "local_talent", {"name": name}, name)]
+        return None   # 모호(셋 이상, 지명+NPC 등): 모델에게 맡긴다
+
+    @staticmethod
+    def _intent(matches: list, text: str) -> str:
+        kinds = " ".join(k for k, _ in matches)
+        for intent, needle in (("chain", "chain"), ("quest", "quest"), ("place", "place"), ("spell", "spell"),
+                               ("npc", "npc"), ("item", "item"), ("dungeon", "dungeon")):
+            if needle in kinds:
+                return intent
+        if "topic" in kinds:
+            return "chain"
+        if _QUEST_WORD.search(text):
+            return "quest"
+        if _SPELL_WORD.search(text):
+            return "spell"
+        return "general"
+
+    # ---------------------------------------------------------------- 실행
+    def _server(self, tool: str):
+        if tool.startswith("mcp__wowlocal__"):
+            import local_mcp
+            return local_mcp.LocalServer(self.db, faction=self.faction, race=self.race, klass=self.klass,
+                                         profile=self.profile)
+        if tool.startswith("mcp__wowwiki__"):
+            import wiki_mcp
+            return wiki_mcp.WikiServer(self.wiki_root)
+        if tool.startswith("mcp__wowfstate__"):
+            import state_mcp
+            return state_mcp.StateServer(self.profile)
+        raise ValueError(tool)
+
+    def _exec(self, c: Call) -> Call:
+        t0 = time.perf_counter()
+        try:
+            srv = self._server(c.tool)
+            msg = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                   "params": {"name": c.tool.split("__")[-1], "arguments": dict(c.args)}}
+            r = (srv.handle(msg) or {}).get("result") or {}
+            c.body = "".join(x.get("text", "") for x in r.get("content") or [] if isinstance(x, dict))
+            c.ok = not r.get("isError") and bool(c.body)
+        except Exception as e:   # 사전 조회 실패는 조용히 버린다(모델이 필요하면 직접 부른다)
+            c.body, c.ok = f"{type(e).__name__}", False
+        c.ms = int((time.perf_counter() - t0) * 1000)
+        c.done = True
+        return c
+
+    def candidate_calls(self, candidates) -> list:
+        """질문에 이름이 없을 때 이전 대화 후보로 대신 조회(docs/19 5.3). 같은 종류 후보가 여럿이면 오조회를 피해 하지 않는다."""
+        cands = [c for c in candidates or [] if isinstance(c, dict) and c.get("k") in _CAND_TOOL]
+        if not cands:
+            return []
+        kinds = [c["k"] for c in cands]
+        top = cands[0]
+        if kinds.count(top["k"]) > 1:
+            return []
+        tool, key = _CAND_TOOL[top["k"]]
+        val = top.get("id") if key == "id" else top.get("n")
+        if val in (None, ""):
+            return []
+        return [Call("mcp__wowlocal__" + tool, {key: val}, str(top.get("n") or val))]
+
+    def run(self, text: str, ctx: dict | None = None, candidates=None) -> PrefetchResult:
+        res = PrefetchResult()
+        try:   # 어휘 적재(프로세스당 1회)는 예산 밖
+            _ = self.lex, self.vocab
+        except Exception:
+            return res
+        t0 = time.perf_counter()
+        try:
+            res.intent, res.matches, calls, res.skipped = self.plan(text)
+            if not calls and not res.matches and candidates:
+                calls = self.candidate_calls(candidates)
+                res.from_candidates = bool(calls)
+        except Exception:
+            return res
+        if calls:
+            ex = cf.ThreadPoolExecutor(max_workers=min(len(calls), MAX_CALLS), thread_name_prefix="prefetch")
+            futs = [ex.submit(self._exec, c) for c in calls]
+            left = max(0.0, self.budget - (time.perf_counter() - t0))
+            done, pending = cf.wait(futs, timeout=left)
+            ex.shutdown(wait=False, cancel_futures=True)
+            res.calls = [f.result() for f in futs if f in done]
+            res.dropped = len(pending)
+        res.ms = int((time.perf_counter() - t0) * 1000)
+        return res

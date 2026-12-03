@@ -1,0 +1,694 @@
+"""결정적 자동 링크: 답변 속 한글 퀘스트/NPC/아이템 이름을 참조 토큰으로 바꾼다 (모델이 토큰을 빠뜨려도 칩이 생기게).
+
+후보 출처
+- 플레이어 퀘스트 로그(진행 중 퀘스트 id·한글 제목): 우선순위 0
+- 이번 질의에서 wowlocal(로컬 DB) 이 돌려준 퀘스트/NPC/아이템(name_ko, id, 좌표): 우선순위 1
+규칙
+- 한글이 들어 있고 길이 2 이상인 이름이 **정확히** 일치할 때만. 앞뒤 따옴표(' ' " " ‘ ’ “ ” 「 」)는 지운다.
+- 이름이 후보에서 유일하게 하나의 (종류, id) 로 매핑될 때만 바꾼다. 같은 이름에 다른 id 면 로그 퀘스트 우선,
+  그래도 여럿이면 바꾸지 않는다.
+- 이미 `{..}` 토큰 안이거나, 같은 id 의 토큰이 바로 앞에 있으면 건너뛴다. 긴 이름부터 맞춘다.
+- 결과 토큰 `{q:ID}`/`{g:ID}`/`{i:ID}` 는 화면에서 같은 한글 이름으로 바뀌므로 문장(조사 포함)은 그대로다.
+표준 라이브러리만.
+"""
+from __future__ import annotations
+
+import json
+import re
+
+TOKEN_RE = re.compile(r"\{([siqgm]):([^{}|\n]{1,60})\}")  # m = 지도 지점 {m:이름@x,y}
+_HANGUL = re.compile(r"[가-힣]")
+_PAIRS = {"'": "'", '"': '"', "‘": "’", "“": "”", "「": "」"}
+_KIND = {"quest": "q", "npc": "g", "item": "i", "spell": "s"}
+REFS_MAX = 16
+
+
+# ---------------------------------------------------------------- wowlocal 결과 수집
+def _num(v):
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def _first_loc(d: dict):
+    for key in ("loc", "locations"):
+        locs = d.get(key)
+        if isinstance(locs, list):
+            for l in locs:
+                if isinstance(l, dict) and _num(l.get("ui_map_id")) and _num(l.get("x")) is not None \
+                        and _num(l.get("y")) is not None:
+                    return int(l["ui_map_id"]), round(float(l["x"]), 1), round(float(l["y"]), 1)
+    return None
+
+
+def _ent_from(d: dict, kind: str):
+    k = _KIND.get(kind)
+    ident = d.get("id")
+    if not k or not isinstance(ident, int) or isinstance(ident, bool) or ident <= 0:
+        return None
+    e = {"k": k, "id": ident, "src": "local"}
+    if isinstance(d.get("name_en"), str) and d["name_en"]:
+        e["n"] = d["name_en"][:60]
+    if isinstance(d.get("name_ko"), str) and d["name_ko"]:
+        e["ko"] = d["name_ko"][:60]
+    lv = _num(d.get("level") if k == "q" else d.get("item_level") if k == "i" else d.get("level_min"))
+    if lv is not None:
+        e["lv"] = int(lv)
+    if k == "q" and _num(d.get("min_level")) is not None:
+        e["min"] = int(d["min_level"])
+    if k == "g":
+        loc = _first_loc(d)
+        if not loc and _num(d.get("ui_map_id")) and _num(d.get("x")) is not None and _num(d.get("y")) is not None:
+            loc = (int(d["ui_map_id"]), round(float(d["x"]), 1), round(float(d["y"]), 1))   # local_place 시설 NPC
+        if loc:
+            e["map"], e["x"], e["y"] = loc
+    return e
+
+
+def harvest_local(body, store: dict) -> None:
+    """wowlocal(local_mcp.py) 도구 결과(JSON 문자열)에서 퀘스트/NPC/아이템을 store(`q:<id>`, `g:<id>`, `i:<id>`)에
+    모은다. 이미 있는 항목은 빈 필드만 채운다(wowdb 값을 덮지 않는다). 다른 형식이면 아무것도 하지 않는다."""
+    try:
+        o = json.loads(body) if isinstance(body, str) else body
+    except (TypeError, ValueError):
+        return
+    src = str(o.get("source") or "") if isinstance(o, dict) else ""
+    if "QuestieDB" not in src and "wago.tools" not in src:     # local_place/local_spell 은 wago.tools 로 시작한다
+        return
+    seen = [0]
+
+    def put(e):
+        key = f"{e['k']}:{e['id']}"
+        cur = store.get(key)
+        if cur is None:
+            store[key] = e
+        else:
+            for f, v in e.items():
+                if f not in cur or cur.get(f) in (None, ""):
+                    cur[f] = v
+
+    def walk(x, depth=0):
+        if depth > 6 or seen[0] > 400:
+            return
+        if isinstance(x, list):
+            for y in x:
+                walk(y, depth + 1)
+        elif isinstance(x, dict):
+            seen[0] += 1
+            kind = x.get("kind")
+            if kind in _KIND and isinstance(x.get("data"), dict):   # local_get: {kind, data:{...}}
+                e = _ent_from(x["data"], kind)
+                if e:
+                    put(e)
+            elif kind in _KIND:
+                e = _ent_from(x, kind)
+                if e:
+                    put(e)
+            npcs = x.get("npcs")
+            if isinstance(npcs, list):                       # local_place 시설: {id, name_ko, ui_map_id, x, y} (kind 없음)
+                for n in npcs:
+                    if isinstance(n, dict) and "kind" not in n:
+                        e = _ent_from(n, "npc")
+                        if e:
+                            put(e)
+            for v in x.values():
+                if isinstance(v, (list, dict)):
+                    walk(v, depth + 1)
+    walk(o)
+
+
+# ---------------------------------------------------------------- 후보와 치환
+# 로컬 사전(전체 기술·아이템) 후보에서 제외할 흔한 일반어 [점검: 2~3글자 일반 명사와 겹치는 이름]
+STOPWORDS = {"공격", "방어", "치유", "회복", "보호", "보호막", "사냥", "채집", "낚시", "요리", "응급치료", "물약", "음식",
+             "음료", "화살", "총알", "가방", "반지", "목걸이", "망토", "장갑", "장화", "허리띠", "투구", "갑옷", "방패",
+             "지팡이", "단검", "도끼", "철퇴", "검", "활", "총", "마법", "주문", "기술", "특성", "탈것", "부활", "변신",
+             "은신", "도약", "돌진", "질주", "명상", "기도", "축복", "저주", "독", "독약", "붕대", "약초", "광석", "가죽",
+             "옷감", "보석", "열쇠", "횃불", "물", "빵", "고기", "생선", "얼음", "화염", "냉기", "비전", "신성", "암흑",
+             "자연", "번개", "폭풍", "그림자", "빛"}
+_HANGUL_N = re.compile(r"[가-힣]")
+
+
+class Cands(dict):
+    """{한글 이름: (key, ent)}. blockers: 모호해서 후보에서 뺀 이름(더 긴 이름 안의 짧은 이름이 링크되는 것을 막는다)."""
+    blockers: frozenset = frozenset()
+
+
+def build_candidates(log_quests=(), entities: dict | None = None, gear=(), bags=(), local=(), chain=()) -> dict:
+    """{한글 이름: (key, ent)}. 모호한 이름은 넣지 않는다.
+    우선순위: 퀘스트 로그 0 > 장비 1 > 가방 2 > 이번 질의 도구 결과 3 > 로컬 사전 4 (같은 순위 안에서 모호하면 제외)."""
+    by_name: dict = {}
+
+    def add(name, key, ent, prio):
+        if not isinstance(name, str):
+            return
+        name = name.strip()
+        if len(name) < 2 or not _HANGUL.search(name) or "{" in name or "}" in name:
+            return
+        if prio >= 4 and (len(_HANGUL_N.findall(name)) < 3 or name.replace(" ", "") in STOPWORDS):
+            return  # 로컬 사전은 일반어 오탐을 줄이려고 한글 3자 이상만
+        by_name.setdefault(name, {}).setdefault(prio, {})[key] = ent
+    for q in log_quests or ():
+        if not isinstance(q, dict) or not isinstance(q.get("id"), int):
+            continue
+        ent = {"k": "q", "id": q["id"], "ko": q.get("title")}
+        if isinstance(q.get("lv"), int):
+            ent["lv"] = q["lv"]
+        add(q.get("title"), f"q:{q['id']}", ent, 0)
+    for name, key, e in chain or ():  # 위키 체인 단계 이름: 진행 중 퀘스트 다음 순위
+        add(name, key, e, 0.5)
+    for e in gear or ():
+        if isinstance(e, dict) and e.get("k") == "i" and e.get("ko"):
+            add(e["ko"], f"i:{e['id']}", e, 1)
+    for e in bags or ():
+        if isinstance(e, dict) and e.get("k") == "i" and e.get("ko"):
+            add(e["ko"], f"i:{e['id']}", e, 2)
+    for key, e in (entities or {}).items():
+        if isinstance(e, dict) and e.get("k") in ("q", "g", "i", "s") and e.get("ko"):
+            add(e["ko"], key, e, 3)
+    for name, key, e in local or ():
+        add(name, key, e, 4)
+    out = Cands()
+    block = set()
+    for name, prios in by_name.items():
+        best = prios[min(prios)]
+        if len(best) == 1:               # 유일하게 매핑될 때만
+            (key, ent), = best.items()
+            out[name] = (key, ent)
+        else:
+            block.add(name)
+    out.blockers = frozenset(block)
+    return out
+
+
+def link_text(text: str, cands: dict) -> tuple[str, list]:
+    """토큰 밖의 정확히 일치하는 한글 이름을 토큰으로. (새 텍스트, 새로 넣은 key 목록)."""
+    if not cands or not isinstance(text, str):
+        return text, []
+    names = sorted(cands, key=len, reverse=True)
+    pat = re.compile("(?P<q>['\"‘“「]?)(?P<n>" + "|".join(re.escape(n) for n in names) + ")(?P<c>['\"’”」]?)")
+    block = getattr(cands, "blockers", None) or ()
+    bpat = re.compile("|".join(re.escape(n) for n in sorted(block, key=len, reverse=True))) if block else None
+    out, added, pos, prev_key = [], [], 0, None
+    for m in list(TOKEN_RE.finditer(text)) + [None]:
+        seg_end = m.start() if m else len(text)
+        seg = text[pos:seg_end]
+
+        spans = [b.span() for b in bpat.finditer(seg)] if bpat else []
+
+        def sub(mm, seg=seg, prev_key=prev_key, spans=spans):
+            if any(a <= mm.start("n") and mm.end("n") <= b for a, b in spans):
+                return mm.group(0)                  # 모호한 더 긴 이름('의식용 X') 안의 짧은 이름
+            key, _ent = cands[mm.group("n")]
+            q, c = mm.group("q"), mm.group("c")
+            # 같은 id 토큰이 바로 앞에 있으면(모델이 토큰 + 이름을 함께 쓴 경우) 그대로 둔다
+            if prev_key == key and not seg[:mm.start()].strip(" '\"‘“「"):
+                return mm.group(0)
+            added.append(key)
+            if q and c and _PAIRS.get(q) == c:  # 짝이 맞는 따옴표는 지운다
+                return "{" + key + "}"
+            return q + "{" + key + "}" + c
+        out.append(pat.sub(sub, seg))
+        if m:
+            out.append(m.group(0))
+            prev_key = f"{m.group(1)}:{m.group(2).strip()}"
+            pos = m.end()
+    return "".join(out), added
+
+
+def _rkey(r: dict) -> str | None:
+    if not isinstance(r, dict) or not r.get("k"):
+        return None
+    if r["k"] == "m":
+        return map_key(r.get("n"), r.get("x"), r.get("y"))
+    return f"{r['k']}:{r.get('id')}" if r.get("id") is not None else None
+
+
+_PHRASE_WORD = re.compile(r"[가-힣]+(?:[가-힣A-Za-z0-9'-]*)")
+
+
+def phrases(lines) -> set:
+    """한글 단어 1~4개 연속 구절(마지막 단어의 조사 1~2자 뗀 형태 포함). 로컬 사전 조회용."""
+    out = set()
+    for ln in lines or ():
+        plain = TOKEN_RE.sub(" ", ln if isinstance(ln, str) else "")
+        for chunk in re.split(r"[^가-힣A-Za-z0-9'\- ]+", plain):
+            words = [w for w in chunk.split() if _HANGUL.search(w)]
+            for i in range(len(words)):
+                for n in range(1, 5):
+                    if i + n > len(words):
+                        break
+                    ph = " ".join(words[i:i + n])
+                    out.add(ph)
+                    last = words[i + n - 1]
+                    for cut in (1, 2):
+                        if len(last) > cut + 1:
+                            out.add(" ".join(words[i:i + n - 1] + [last[:-cut]]))
+    return out
+
+
+def _parse_map_token(val: str, map_index: dict | None):
+    m = re.match(r"^(?P<n>[^@]{1,40})@(?P<x>\d{1,3}(?:\.\d+)?),(?P<y>\d{1,3}(?:\.\d+)?)$", val.strip())
+    if not m:
+        return None
+    ids = (map_index or {}).get(_norm(m.group("n"))) or set()
+    e = {"k": "m", "n": m.group("n"), "ko": m.group("n"), "x": round(float(m.group("x")), 1),
+         "y": round(float(m.group("y")), 1)}
+    if len(ids) == 1:
+        e["map"] = next(iter(ids))
+    return e
+
+
+_EN_SEQ = re.compile(r"[A-Z][A-Za-z'\-]*(?:\s+(?:and|of|the|[A-Z][A-Za-z'\-]*)){0,5}")
+
+
+def english_phrases(lines) -> set:
+    """답 속 영어 이름 후보(대문자로 시작하는 낱말 연속과 그 부분 구절). 토큰 안은 제외."""
+    out = set()
+    for ln in lines or ():
+        plain = TOKEN_RE.sub(" ", ln if isinstance(ln, str) else "")
+        for m in _EN_SEQ.finditer(plain):
+            words = m.group(0).split()
+            for i in range(len(words)):
+                for j in range(i + 1, len(words) + 1):
+                    ph = " ".join(words[i:j])
+                    if len(ph) >= 5 and words[j - 1].lower() not in ("and", "of", "the"):
+                        out.add(ph)
+    return out
+
+
+def link_fuzzy(text: str, entities: dict | None, taken=()) -> tuple[str, list]:
+    """이번 질의 도구 결과의 NPC 이름(한글 4자 이상)과 한 글자만 다른 구절을 그 NPC 토큰으로 바꾼다(모델 철자 오류 보정).
+    한 구절이 둘 이상의 NPC 와 한 글자 차이로 맞으면 건드리지 않는다. 뒤에 조사가 붙어도 이름 길이만큼만 비교한다."""
+    names: dict = {}
+    for key, e in (entities or {}).items():
+        if isinstance(e, dict) and e.get("k") == "g" and isinstance(e.get("ko"), str):
+            ko = e["ko"].strip()
+            if len(re.findall(r"[가-힣]", ko)) >= 4 and re.fullmatch(r"[가-힣 ]+", ko):
+                names.setdefault(ko, set()).add(key)
+    names = {k: v for k, v in names.items() if len(v) == 1}
+    if not names or not isinstance(text, str):
+        return text, []
+    pats = []
+    for ko in names:
+        alts = [re.escape(ko[:i]) + "[가-힣]" + re.escape(ko[i + 1:]) for i, ch in enumerate(ko) if ch != " "]
+        pats.append("(?:" + "|".join(alts) + ")")
+    pat = re.compile("(?<![가-힣])(?:" + "|".join(pats) + ")")
+    added = []
+
+    def sub(m):
+        w = m.group(0)
+        hits = [ko for ko in names if len(ko) == len(w) and ko != w
+                and sum(1 for a, b in zip(ko, w) if a != b) == 1]
+        if len(hits) != 1 or w in names:
+            return w
+        key = next(iter(names[hits[0]]))
+        added.append(key)
+        return "{" + key + "}"
+    out, pos = [], 0
+    for m in list(TOKEN_RE.finditer(text)) + [None]:
+        seg = text[pos:(m.start() if m else len(text))]
+        out.append(pat.sub(sub, seg))
+        if m:
+            out.append(m.group(0))
+            pos = m.end()
+    return "".join(out), added
+
+
+def link_english(text: str, en_cands: dict) -> tuple[str, list]:
+    """토큰 밖의 정확히 일치하는 영어 이름을 토큰으로 바꾼다(대소문자 무시, 낱말 경계). en_cands: {소문자 영어: (key, ent)}."""
+    if not en_cands or not isinstance(text, str):
+        return text, []
+    pat = re.compile(r"(?<![A-Za-z0-9])(" + "|".join(re.escape(n) for n in sorted(en_cands, key=len, reverse=True))
+                     + r")(?![A-Za-z0-9])", re.I)
+    out, added, pos = [], [], 0
+    for m in list(TOKEN_RE.finditer(text)) + [None]:
+        seg = text[pos:(m.start() if m else len(text))]
+
+        def sub(mm):
+            key, _e = en_cands[mm.group(1).lower()]
+            added.append(key)
+            return "{" + key + "}"
+        out.append(pat.sub(sub, seg))
+        if m:
+            out.append(m.group(0))
+            pos = m.end()
+    return "".join(out), added
+
+
+def apply(res: dict, log_quests=(), entities: dict | None = None, limit: int = REFS_MAX,
+          map_index: dict | None = None, cur_map=None, gear=(), bags=(), local_lookup=None, chain=(),
+          en_lookup=None) -> dict:
+    """lines 에 (1) 엔티티 자동 링크, (2) 토큰과 중복되는 이름·레벨·좌표 정리, (3) 지역(좌표) 지도 링크를 적용하고
+    refs(lines 등장 순, 최대 limit)와 entities_used 를 다시 만든다."""
+    if not res.get("lines"):
+        return res
+    used = dict(res.get("entities_used") or {})
+    lines = list(res["lines"])
+    local = ()
+    if local_lookup is not None:
+        try:
+            local = local_lookup(phrases(lines)) or ()
+        except Exception:
+            local = ()
+    cands = build_candidates(log_quests, entities, gear, bags, local, chain)
+    if en_lookup is not None:
+        try:
+            en = {n.lower(): (k, e) for n, k, e in (en_lookup(english_phrases(lines)) or ())}
+        except Exception:
+            en = {}
+        if en:
+            ent_en = {k: e for k, e in en.values()}
+            new = []
+            for ln in lines:
+                t, a = link_english(ln, en)
+                new.append(t)
+                for k in a:
+                    used.setdefault(k, dict(ent_en[k]))
+            lines = new
+    if entities:
+        new = []
+        for ln in lines:
+            t, a = link_fuzzy(ln, entities, taken=cands)
+            new.append(t)
+            for k in a:
+                used.setdefault(k, dict(entities[k]))
+        lines = new
+    if cands:
+        ent_by_key = {k: e for k, e in cands.values()}
+        new = []
+        for ln in lines:
+            t, a = link_text(ln, cands)
+            new.append(t)
+            for k in a:
+                used.setdefault(k, dict(ent_by_key[k]))
+        lines = new
+    old = {}
+    for r in res.get("refs") or []:
+        k = _rkey(r)
+        if k:
+            old[k] = r
+    ents = {**used, **old}
+    conf: list = []
+    lines = [_drop_known_coords(_drop_dup_paren(cleanup_line(ln, ents, conf)), ents) for ln in lines]
+    if conf:
+        res["link_conflict"] = (res.get("link_conflict") or []) + conf
+    if map_index:
+        new = []
+        for ln in lines:
+            t, added = link_maps(ln, map_index, cur_map, ents)
+            new.append(t)
+            for k, e in added:
+                used.setdefault(k, e)
+        lines = new
+    for ln in lines:  # 모델이 직접 쓴 지도 토큰도 refs 로
+        for m in TOKEN_RE.finditer(ln):
+            if m.group(1) == "m":
+                key = f"m:{m.group(2).strip()}"
+                if key not in used and key not in old:
+                    e = _parse_map_token(m.group(2), map_index)
+                    if e:
+                        used[key] = e
+    res["lines"] = lines
+    res["entities_used"] = used
+    order = []
+    for ln in lines:
+        for m in TOKEN_RE.finditer(ln):
+            key = f"{m.group(1)}:{m.group(2).strip()}"
+            if key not in order and (key in old or key in used):
+                order.append(key)
+    res["refs"] = [dict(old.get(k) or used[k]) for k in order][:limit]
+    return res
+
+
+# ---------------------------------------------------------------- 지역(좌표) → 지도 지점 토큰 {m:이름@x,y}
+def _fmt(v) -> str:
+    return "%.1f" % round(float(v), 1)
+
+
+def map_key(name, x, y) -> str:
+    return f"m:{name}@{_fmt(x)},{_fmt(y)}"
+
+
+_NUMC = r"\d{1,3}(?:\.\d+)?"
+_MAP_PAREN = re.compile(r"\(\s*(?P<pre>(?:[가-힣]+\s){0,2}[가-힣]+)\s+(?P<x>" + _NUMC + r")\s*,\s*(?P<y>" + _NUMC + r")\s*\)")
+_MAP_AFTER = re.compile(r"(?P<pre>(?:[가-힣]+\s){0,2}[가-힣]+)\s*(?:\(\s*(?:좌표\s*)?(?:약\s*)?(?P<x1>" + _NUMC +
+                        r")\s*,\s*(?P<y1>" + _NUMC + r")\s*\)|\s(?P<x2>" + _NUMC + r")\s*,\s*(?P<y2>" + _NUMC +
+                        r")(?![\d.]))")
+
+
+_PARTICLE_END = re.compile(r"[은는이가을를의에도와과로]$")
+_MAP_ID = re.compile(r"(?P<pre>(?:[가-힣]+\s)?[가-힣]+)\s*\(\s*(?:지도\s*(?:ID\s*)?(?P<i1>\d{3,5})|(?P<i2>\d{3,5})\s*번?\s*지도)\s*,\s*"
+                     r"(?P<x>" + _NUMC + r")\s*,\s*(?P<y>" + _NUMC + r")\s*\)")
+_NAME_XY = re.compile(r"(?P<pre>(?:[가-힣]+\s)?[가-힣]+)\s*\(\s*(?P<x>" + _NUMC + r")\s*,\s*(?P<y>" + _NUMC + r")\s*\)")
+
+
+def _name_of(pre: str) -> tuple[str, str]:
+    """괄호 앞 구절 → (앞부분, 이름). 앞 낱말이 조사로 끝나면 마지막 낱말만 이름으로 본다."""
+    w = pre.split()
+    if len(w) == 2 and not _PARTICLE_END.search(w[0]):
+        return "", " ".join(w)
+    return " ".join(w[:-1]), w[-1]
+
+
+def link_maps(line: str, index: dict, cur_map=None, ents: dict | None = None) -> tuple[str, list]:
+    """`지역명(좌표 약 x, y)`, `지역명 x, y`, `(지역명 x, y)` 를 `{m:지역명@x,y}` 로. 지역명은 index
+    ({정규화한 한글 이름: {uiMapID,...}})에서 유일하게(또는 현재 지도로) 정해질 때만. 이 줄의 다른 토큰과 좌표가
+    같은데 지도가 다르면(문장이 다른 곳을 가리킴) 바꾸지 않는다."""
+    if not index or not isinstance(line, str):
+        return line, []
+    tok_xy = []
+    for m in TOKEN_RE.finditer(line):
+        e = (ents or {}).get(f"{m.group(1)}:{m.group(2).strip()}") or {}
+        if e.get("x") is not None and e.get("y") is not None:
+            tok_xy.append((e.get("map"), _fmt(e["x"]), _fmt(e["y"])))
+    added: list = []
+
+    def resolve(pre: str):
+        words = pre.split()
+        for n in (3, 2, 1):
+            if len(words) < n:
+                continue
+            name = " ".join(words[-n:])
+            ids = index.get(_norm(name))
+            if not ids:
+                continue
+            ids = set(ids)
+            if len(ids) > 1:
+                if cur_map in ids:
+                    ids = {cur_map}
+                else:
+                    return None
+            return " ".join(words[:-n]), name, next(iter(ids))
+        return None
+
+    def make(prefix, name, mid, x, y, original):
+        try:
+            fx, fy = float(x), float(y)
+        except ValueError:
+            return original
+        if not (0 <= fx <= 100 and 0 <= fy <= 100):
+            return original
+        if any(tx == _fmt(fx) and ty == _fmt(fy) and tm != mid for tm, tx, ty in tok_xy):
+            return original
+        key = map_key(name, fx, fy)
+        added.append((key, {"k": "m", "n": name, "ko": name, "map": mid, "x": round(fx, 1), "y": round(fy, 1)}))
+        return (prefix + " " if prefix else "") + "{" + key + "}"
+
+    def sub_paren(mm):
+        r = resolve(mm.group("pre"))
+        if not r or r[0]:  # 괄호 안 앞부분이 지명이 아니면 손대지 않는다
+            return mm.group(0)
+        _, name, mid = r
+        return make("", name, mid, mm.group("x"), mm.group("y"), mm.group(0))
+
+    def sub_after(mm):
+        r = resolve(mm.group("pre"))
+        if not r:
+            return mm.group(0)
+        prefix, name, mid = r
+        return make(prefix, name, mid, mm.group("x1") or mm.group("x2"), mm.group("y1") or mm.group("y2"),
+                    mm.group(0))
+
+    known_ids = {i for v in index.values() for i in v}
+    last_id = [None]
+
+    def sub_id(mm):
+        mid = int(mm.group("i1") or mm.group("i2"))
+        if mid not in known_ids:
+            return mm.group(0)
+        prefix, name = _name_of(mm.group("pre"))
+        r = make(prefix, name, mid, mm.group("x"), mm.group("y"), mm.group(0))
+        if r != mm.group(0):
+            last_id[0] = mid
+        return r
+
+    def sub_name(mm):                       # `오브젝트 이름(x, y)`: 같은 줄에서 앞서 밝힌 지도로
+        if last_id[0] is None:
+            return mm.group(0)
+        prefix, name = _name_of(mm.group("pre"))
+        return make(prefix, name, last_id[0], mm.group("x"), mm.group("y"), mm.group(0))
+
+    out, pos = [], 0
+    for m in list(TOKEN_RE.finditer(line)) + [None]:
+        seg = line[pos:(m.start() if m else len(line))]
+        seg = _MAP_ID.sub(sub_id, seg)
+        seg = _MAP_PAREN.sub(sub_paren, seg)
+        seg = _MAP_AFTER.sub(sub_after, seg)
+        seg = _NAME_XY.sub(sub_name, seg)
+        out.append(seg)
+        if m:
+            out.append(m.group(0))
+            pos = m.end()
+    return "".join(out), added
+
+
+# ---------------------------------------------------------------- 중복 정보 정리 (토큰이 이름·레벨·위치를 이미 표시)
+_NUM = r"\d{1,2}(?:\.\d+)?"
+_PAREN_AFTER = re.compile(r"\s*\(\s*([^()]{0,40}?)\s*\)")
+_LV = re.compile(r"^(?:Lv\.?|레벨)\s*(\d{1,3})$", re.I)
+_COORD_IN = re.compile(r"^(?:(?:좌표\s*)?약\s*)?(?P<pre>[^\d(),]*?)\s*(?P<x>" + _NUM + r")\s*,\s*(?P<y>" + _NUM + r")$")
+_COORD_ANY = re.compile(r"(?P<place>[가-힣A-Za-z]+(?:\s[가-힣A-Za-z]+)?)?\s*"
+                        r"(?:\(\s*(?:좌표\s*)?(?:약\s*)?(?P<x1>" + _NUM + r")\s*,\s*(?P<y1>" + _NUM + r")\s*\)"
+                        r"|좌표\s*약\s*\(?\s*(?P<x2>" + _NUM + r")\s*,\s*(?P<y2>" + _NUM + r")\s*\)?)")
+_CLAUSE_END = re.compile(r"(?<!\d)[.!?。](?!\d)|\{[siqg]:")  # 소수점은 문장 끝이 아니다
+
+
+def _norm(s) -> str:
+    return re.sub(r"\s+", "", str(s or "")).casefold()
+
+
+def _same_xy(ent, x, y) -> bool:
+    try:
+        return ent.get("x") is not None and round(float(x), 1) == round(float(ent["x"]), 1) \
+            and round(float(y), 1) == round(float(ent["y"]), 1)
+    except (TypeError, ValueError):
+        return False
+
+
+def _tidy(s: str) -> str:
+    s = re.sub(r"\(\s*\)", "", s)
+    s = re.sub(r"(이고|이며|이고요),\s*(?=입니다|이에요|예요)", "", s)   # '근처이고, 입니다' → '근처입니다'
+    s = re.sub(r",\s*(?=[.!?](?!\d))", "", s)   # ', .' 처럼 지운 자리에 남은 쉼표만(줄 끝 쉼표는 원문 보존)
+    s = re.sub(r"\s+([,.!?)])", r"\1", s)
+    s = re.sub(r"[ \t]{2,}", " ", s)
+    return s.strip()
+
+
+_ID_NOTE = re.compile(r"(?:주문|아이템|퀘스트|NPC|ID|id|spell|item)?\s*#?\d{3,}")
+
+
+def _only_self_ref(inner: str, key: str, names: set) -> bool:
+    """괄호 속이 같은 토큰, 같은 이름, 쉼표, `주문 123` 같은 식별자 표기뿐이면 True({s:818}({s:818}, 주문 1229737))."""
+    t = TOKEN_RE.sub(lambda m: "" if f"{m.group(1)}:{m.group(2).strip()}" == key else m.group(0), inner)
+    if TOKEN_RE.search(t):
+        return False
+    t = _ID_NOTE.sub("", t)
+    parts = [x for x in re.split(r"[,，;/·]", t) if _norm(x)]
+    if len(parts) == len(re.split(r"[,，;/·]", inner)):      # 아무것도 지우지 못했으면(이름만 있는 경우는 앞 분기가 처리)
+        return False
+    return all(_norm(x) in names for x in parts)
+
+
+_PAREN_TOK = re.compile(r"\s*\(\s*(\{([siqg]):([^}]+)\})\s*[,，]?\s*\)")
+
+
+def _drop_dup_paren(line: str) -> str:
+    """같은 줄 앞쪽에 이미 있는 토큰만 담은 괄호 `( {i:1}, )` 를 지운다(영어 이름을 토큰으로 바꾼 뒤 남는 잔재)."""
+    def sub(m):
+        return "" if f"{{{m.group(2)}:{m.group(3)}}}" in line[:m.start()] else m.group(0)
+    line = _PAREN_TOK.sub(sub, line)
+    return re.sub(r"\s*\(\s*지도\s*(?:ID\s*)?\d+\s*\)", "", line)   # '(지도 1429)' 내부 번호는 사용자에게 의미가 없다
+
+
+_COORD_SENT = re.compile(r"좌표는\s*\(\s*(" + _NUM + r")\s*,\s*(" + _NUM + r")\s*\)(?:이고|이며|이다|입니다)?[.]?\s*")
+
+
+def _drop_known_coords(line: str, ents: dict) -> str:
+    """`좌표는 (x, y)` 가 같은 줄 토큰의 좌표와 같으면 지운다(토큰이 위치 링크를 이미 가진다). 다른 문장에 있어도 적용."""
+    toks = [ents.get(f"{m.group(1)}:{m.group(2).strip()}") or {} for m in TOKEN_RE.finditer(line)]
+    toks = [e for e in toks if e.get("x") is not None]
+    if not toks:
+        return line
+
+    def sub(m):
+        return "" if any(_same_xy(e, m.group(1), m.group(2)) for e in toks) else m.group(0)
+    return _COORD_SENT.sub(sub, line).strip()
+
+
+def cleanup_line(line: str, ents: dict, conflicts: list | None = None) -> str:
+    """토큰 바로 뒤의 (같은 이름/별칭), (Lv N 같은 레벨), 토큰 좌표와 같은 좌표 구절을 지운다.
+    좌표가 같아도 문장이 다른 지명을 붙였으면 지우지 않고 conflicts 에 (토큰, 지명)을 남긴다."""
+    original = line
+    i = 0
+    while True:
+        m = TOKEN_RE.search(line, i)
+        if not m:
+            break
+        key = f"{m.group(1)}:{m.group(2).strip()}"
+        ent = ents.get(key) or {}
+        rest = line[m.end():]
+        names = {_norm(ent.get("ko")), _norm(ent.get("n"))} - {""}
+        own_place = {_norm(ent.get("zone")), _norm(ent.get("zone_ko"))} - {""}
+        # 1) 토큰 바로 뒤 괄호들: 같은 이름, 같은 레벨, 같은 좌표(앞 지명은 토큰 자신의 위치 설명으로 본다)
+        while True:
+            pm = _PAREN_AFTER.match(rest)
+            if not pm:
+                break
+            inner = pm.group(1)
+            lv = _LV.match(inner.strip())
+            cm = _COORD_IN.match(inner.strip())
+            tm = TOKEN_RE.fullmatch(inner.strip())
+            if tm and f"{tm.group(1)}:{tm.group(2).strip()}" == key:  # {g:1}({g:1}) → {g:1}
+                pass
+            elif tm:  # 다른 id 의 토큰 괄호는 유지
+                break
+            elif _norm(inner) in names:
+                pass
+            elif _only_self_ref(inner, key, names):
+                pass
+            elif lv and m.group(1) == "q" and ent.get("lv") is not None and int(lv.group(1)) == int(ent["lv"]):
+                pass
+            elif cm and _same_xy(ent, cm.group("x"), cm.group("y")):
+                if cm.group("pre").strip():
+                    own_place.add(_norm(cm.group("pre")))
+            else:
+                break
+            rest = rest[pm.end():]
+        # 2) 같은 절(다음 문장 부호/토큰 전)의 좌표 구절
+        if ent.get("x") is not None:
+            em = _CLAUSE_END.search(rest)
+            clause, tail = (rest[:em.start()], rest[em.start():]) if em else (rest, "")
+
+            def drop(cm):
+                x, y = cm.group("x1") or cm.group("x2"), cm.group("y1") or cm.group("y2")
+                if not _same_xy(ent, x, y):
+                    return cm.group(0)
+                place = (cm.group("place") or "").strip()
+                words = place.split()
+                if len(words) > 1 and len(words[0]) <= 1:  # '는 스톰윈드' → '스톰윈드' (조사 조각 제외)
+                    place = " ".join(words[1:])
+                np_ = _norm(place)
+                same = any(o.endswith(np_) or np_.endswith(o) for o in own_place) if np_ else True
+                if place and not same and place not in ("좌표", "약", "근처"):
+                    if conflicts is not None:
+                        conflicts.append({"token": key, "place": place})
+                    return cm.group(0)
+                return (place + " ") if place else " "
+            clause = _COORD_ANY.sub(drop, clause)
+            rest = clause + tail
+        line = line[:m.end()] + rest
+        i = m.end()
+    return _tidy(line) if line != original else original  # 지운 것이 없으면 문장 부호·공백을 건드리지 않는다
+
+
+def cleanup(res: dict, ents: dict | None = None) -> dict:
+    """res['lines'] 정리. ents 는 키→엔티티(refs+entities_used). 충돌은 res['link_conflict'] 에 추가."""
+    em = dict(ents or {})
+    for r in res.get("refs") or []:
+        if isinstance(r, dict) and r.get("k") and r.get("id") is not None:
+            em.setdefault(f"{r['k']}:{r['id']}", r)
+    for k, e in (res.get("entities_used") or {}).items():
+        em.setdefault(k, e)
+    conf: list = []
+    res["lines"] = [cleanup_line(ln, em, conf) for ln in res.get("lines") or []]
+    if conf:
+        res["link_conflict"] = (res.get("link_conflict") or []) + conf
+    return res

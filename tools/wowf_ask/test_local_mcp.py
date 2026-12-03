@@ -1,0 +1,437 @@
+"""local_mcp(wowlocal) 테스트. 네트워크 없이 tools/wowf_db 테스트 표본으로 작은 SQLite 를 만들어 서버를 subprocess 로 띄운다."""
+import json
+import os
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+DB_TOOLS = HERE.parent / "wowf_db"
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(DB_TOOLS))
+
+import build as B  # noqa: E402
+import local_mcp as LM  # noqa: E402
+import test_build as TB  # noqa: E402
+
+SERVER = HERE / "local_mcp.py"
+
+
+def run_server(db, messages, timeout=20):
+    payload = "".join((m if isinstance(m, str) else json.dumps(m, ensure_ascii=False)) + "\n" for m in messages)
+    p = subprocess.run([sys.executable, "-X", "utf8", str(SERVER), "--db", str(db)], input=payload.encode("utf-8"),
+                       capture_output=True, timeout=timeout)
+    return p.returncode, {r.get("id"): r for r in (json.loads(x) for x in p.stdout.decode("utf-8").splitlines() if x.strip())}
+
+
+def call(i, name, arguments=None):
+    return {"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": {"name": name, "arguments": arguments or {}}}
+
+
+INIT = [{"jsonrpc": "2.0", "id": 0, "method": "initialize",
+         "params": {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}}},
+        {"jsonrpc": "2.0", "method": "notifications/initialized"}]
+
+
+def text(resp):
+    return resp["result"]["content"][0]["text"]
+
+
+def body(resp):
+    assert not resp["result"]["isError"], text(resp)
+    return json.loads(text(resp))
+
+
+class TestLocalMcp(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = Path(tempfile.mkdtemp(prefix="wowf_local_"))
+        cls.db = cls.dir / "local.sqlite"
+        t = B.transform(dict(TB.RAW), log=lambda *a: None)
+        B.write_sqlite(t, {"source": "QuestieDB", "source_sha": TB.SHA, "schema": 1}, cls.db)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def test_protocol_and_tools(self):
+        rc, r = run_server(self.db, INIT + [{"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+                                            {"jsonrpc": "2.0", "id": 2, "method": "nope"}, "not json"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(r[0]["result"]["protocolVersion"], "2025-03-26")
+        self.assertEqual(r[0]["result"]["serverInfo"]["name"], "wowlocal")
+        self.assertTrue({"local_search", "local_get", "local_quest", "local_npc", "local_item"}
+                        <= {t["name"] for t in r[1]["result"]["tools"]})
+        self.assertEqual(r[2]["error"]["code"], -32601)
+        self.assertEqual(r[None]["error"]["code"], -32700)
+
+    def test_queries(self):
+        rc, r = run_server(self.db, INIT + [
+            call(1, "local_npc", {"name": "Marshal Dughan"}),
+            call(2, "local_search", {"query": "더그"}),
+            call(3, "local_quest", {"id": 7}),
+            call(4, "local_item", {"name": "리넨"}),
+            call(5, "local_get", {"kind": "npc", "id": 240}),
+            call(6, "local_search", {"query": "marshal", "kind": "npc"}),
+            call(7, "local_quest", {"name": "A Rogue's Deal"}),
+        ])
+        n = body(r[1])
+        self.assertEqual((n["id"], n["name_ko"], n["source"]), (240, "치안대장 더그한", "QuestieDB@aaaaaaa"))
+        self.assertEqual(n["locations"], [{"ui_map_id": 1429, "x": 42.11, "y": 65.93}])
+        self.assertEqual([x["id"] for x in n["drops"]], [2589])
+        s = body(r[2])
+        self.assertEqual([(x["kind"], x["id"]) for x in s["results"]], [("npc", 240)])
+        q = body(r[3])
+        self.assertEqual(q["starters"][0]["id"], 197)
+        self.assertEqual(q["starters"][0]["loc"][0]["ui_map_id"], 1429)
+        self.assertEqual([x["id"] for x in q["reward_items"]], [3825])
+        self.assertEqual(q["pre_quests"][0]["id"], 783)
+        self.assertTrue(q["pre_quests"][0]["missing"])
+        it = body(r[4])
+        self.assertEqual(it["id"], 2589)
+        self.assertEqual({x["id"] for x in it["dropped_by_npcs"]}, {197, 240})
+        self.assertIsNone(it["quality"])
+        g = body(r[5])
+        self.assertEqual(g["data"]["name_en"], "Marshal Dughan")
+        self.assertEqual(len(body(r[6])["results"]), 2)               # 영어 부분 일치(대소문자 무시)
+        q8 = body(r[7])
+        self.assertNotIn("name_ko", q8)                               # 한국어 없으면 비움(영어 대체 없음)
+        self.assertEqual(q8["trigger_locations"][0]["ui_map_id"], 1429)
+
+    def test_injection_and_wildcards(self):
+        rc, r = run_server(self.db, INIT + [
+            call(1, "local_search", {"query": "%"}),
+            call(2, "local_search", {"query": "_"}),
+            call(3, "local_npc", {"name": "x' OR 1=1 --"}),
+            call(4, "local_search", {"query": "a" * 200}),
+            call(5, "local_get", {"kind": "npcs; DROP TABLE npcs", "id": 1}),
+            call(6, "local_quest", {"id": True}),
+            call(7, "local_npc", {"id": 240}),
+        ])
+        self.assertEqual(body(r[1])["count"], 0)
+        self.assertEqual(body(r[2])["count"], 0)
+        for i in (3, 4, 5, 6):
+            self.assertTrue(r[i]["result"]["isError"], i)
+        self.assertEqual(body(r[7])["id"], 240)                       # 표가 그대로 있다
+
+    def test_read_only(self):
+        before = self.db.stat().st_mtime_ns
+        d = LM.LocalDb(self.db)
+        with self.assertRaises(sqlite3.Error):
+            d.con().execute("DELETE FROM npcs")
+        self.assertEqual(self.db.stat().st_mtime_ns, before)
+
+    def test_missing_db(self):
+        rc, r = run_server(self.dir / "nope.sqlite", INIT + [call(1, "local_search", {"query": "x"})])
+        self.assertTrue(r[1]["result"]["isError"])
+        self.assertFalse((self.dir / "nope.sqlite").exists())
+
+    def test_fit_caps_12kb(self):
+        res = {"source": "QuestieDB@x", "items": [{"name": "가" * 50, "id": i} for i in range(2000)]}
+        out = LM.fit(res)
+        self.assertLessEqual(len(out.encode("utf-8")), LM.MAX_TEXT_BYTES)
+        self.assertTrue(json.loads(out)["truncated"])
+        big = LM.fit({"s": "가" * 10000})
+        self.assertLessEqual(len(big.encode("utf-8")), LM.MAX_TEXT_BYTES)
+
+
+class TestFaction(unittest.TestCase):
+    """진영 필터. 표본 DB 에 호드 전용 퀘스트/같은 이름의 호드 NPC/공용 퀘스트를 더한다."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = Path(tempfile.mkdtemp(prefix="wowf_local_f_"))
+        cls.db = cls.dir / "local.sqlite"
+        t = B.transform(dict(TB.RAW), log=lambda *a: None)
+        B.write_sqlite(t, {"source": "QuestieDB", "source_sha": TB.SHA, "schema": 1}, cls.db)
+        con = sqlite3.connect(cls.db)
+        con.execute("INSERT INTO quests(id, name_ko, name_en, race_mask, starters, enders) VALUES "
+                    "(900, '호드 전용', 'Horde Only', 8589934770, '{\"npc\":[950]}', '{\"npc\":[950]}'),"
+                    "(901, '공용 퀘스트', 'Shared Quest', 0, '{}', '{}'),"
+                    "(902, '코볼트 소탕', 'Kobold Camp Cleanup H', 178, '{}', '{}'),"
+                    "(903, '나엘 전용', 'NightElf Only', 8, '{}', '{}'),"
+                    "(904, '타우렌 전용', 'Tauren Only', 32, '{}', '{}')")
+        con.execute("INSERT INTO npcs(id, name_ko, name_en, friendly_to, quest_starts, quest_ends) VALUES "
+                    "(950, '치안대장 더그한', 'Marshal Dughan', 'H', '[900]', '[]')")
+        con.execute("UPDATE npcs SET quest_starts='[7,900,901]' WHERE id=240")
+        con.execute("INSERT INTO names_ko VALUES ('quest',900,'호드 전용','Horde Only',1),"
+                    "('quest',901,'공용 퀘스트','Shared Quest',1),('quest',902,'코볼트 소탕','Kobold Camp Cleanup H',1),"
+                    "('npc',950,'치안대장 더그한','Marshal Dughan',1),"
+                    "('quest',903,'나엘 전용','NightElf Only',1),('quest',904,'타우렌 전용','Tauren Only',1)")
+        con.commit()
+        con.close()
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def run_f(self, messages, faction=None):
+        args = [str(self.db)] + (["--faction", faction] if faction else [])
+        payload = "".join(json.dumps(m, ensure_ascii=False) + "\n" for m in INIT + messages)
+        p = subprocess.run([sys.executable, "-X", "utf8", str(SERVER), "--db", *args], input=payload.encode("utf-8"),
+                           capture_output=True, timeout=20)
+        return {r.get("id"): r for r in (json.loads(x) for x in p.stdout.decode("utf-8").splitlines() if x.strip())}
+
+    def test_classifiers(self):
+        self.assertEqual(LM.quest_faction(0), "both")
+        self.assertEqual(LM.quest_faction(None), "both")
+        self.assertEqual(LM.quest_faction(4294967373), "Alliance")
+        self.assertEqual(LM.quest_faction(8589934770), "Horde")
+        self.assertEqual(LM.quest_faction(5), "Alliance")
+        self.assertEqual(LM.quest_faction(130), "Horde")
+        self.assertEqual(LM.quest_faction(77 | 178), "both")
+        self.assertEqual(LM.quest_faction(1 << 40), "unknown")
+        self.assertEqual([LM.npc_faction(v) for v in ("A", "H", "AH", None, "X")],
+                         ["Alliance", "Horde", "both", "hostile", "unknown"])
+
+    def test_no_faction_default(self):
+        r = self.run_f([call(1, "local_search", {"query": "Marshal Dughan"}), call(2, "local_npc", {"id": 240})])
+        s = body(r[1])
+        self.assertNotIn("faction_filtered", s)
+        self.assertEqual({x["id"] for x in s["results"]}, {240, 950})
+        self.assertEqual({x["id"] for x in body(r[2])["quest_starts"]}, {7, 900, 901})
+
+    def test_alliance_tool_arg(self):
+        r = self.run_f([call(1, "local_search", {"query": "Marshal Dughan", "faction": "Alliance"}),
+                        call(2, "local_npc", {"id": 240, "faction": "Alliance"}),
+                        call(3, "local_search", {"query": "Dungeon Boss", "faction": "Alliance"}),
+                        call(4, "local_npc", {"name": "Marshal Dughan", "faction": "Alliance"}),
+                        call(5, "local_search", {"query": "x", "faction": "Elf"})])
+        s = body(r[1])
+        self.assertEqual([x["id"] for x in s["results"]], [240])
+        self.assertEqual((s["faction_filtered"], s["viewer_faction"]), (1, "Alliance"))
+        n = body(r[2])
+        self.assertEqual({x["id"] for x in n["quest_starts"]}, {7, 901})      # 호드 전용 900 제외, 공용 유지
+        self.assertEqual(n["faction_filtered"], 1)
+        self.assertEqual({x["id"]: x["faction"] for x in n["quest_starts"]}, {7: "Alliance", 901: "both"})
+        boss = body(r[3])["results"][0]
+        self.assertEqual((boss["id"], boss["faction"]), (300, "hostile"))      # 몬스터는 제외하지 않음
+        self.assertEqual(body(r[4])["id"], 240)
+        self.assertTrue(r[5]["result"]["isError"])
+
+    def test_server_arg_wins(self):
+        r = self.run_f([call(1, "local_search", {"query": "Marshal Dughan", "faction": "Alliance"}),
+                        call(2, "local_quest", {"name": "Kobold Camp Cleanup", "faction": "Alliance"}),
+                        call(3, "local_quest", {"id": 7}),
+                        call(4, "local_get", {"kind": "npc", "id": 240}),
+                        call(5, "local_item", {"id": 3825}),
+                        call(6, "local_quest", {"name": "A Rogue's Deal"})], faction="Horde")
+        s = body(r[1])
+        self.assertEqual([x["id"] for x in s["results"]], [950])
+        self.assertEqual((s["viewer_faction"], s["faction_filtered"]), ("Horde", 1))
+        q = body(r[2])
+        self.assertEqual(q["id"], 902)                                         # 같은 이름의 얼라 퀘스트 7 은 제외
+        q7 = body(r[3])                                                         # id 직접 조회: 제외 없이 표기
+        self.assertEqual((q7["id"], q7["faction"], q7["opposite_faction"]), (7, "Alliance", True))
+        g = body(r[4])["data"]
+        self.assertEqual((g["faction"], g["opposite_faction"]), ("Alliance", True))
+        it = body(r[5])
+        self.assertEqual([x["id"] for x in it["reward_of_quests"]], [8])       # 보상 퀘스트 7(얼라) 제외
+        self.assertEqual(it.get("sold_by", []), [])                           # 얼라 상인 240 제외
+        self.assertEqual(it["faction_filtered"], 2)
+        self.assertEqual(body(r[6])["faction"], "both")
+
+    def run_r(self, messages, faction=None, race=None):
+        extra = (["--faction", faction] if faction else []) + (["--race", race] if race else [])
+        payload = "".join(json.dumps(m, ensure_ascii=False) + "\n" for m in INIT + messages)
+        p = subprocess.run([sys.executable, "-X", "utf8", str(SERVER), "--db", str(self.db), *extra],
+                           input=payload.encode("utf-8"), capture_output=True, timeout=20)
+        return {r.get("id"): r for r in (json.loads(x) for x in p.stdout.decode("utf-8").splitlines() if x.strip())}
+
+    def test_race_ok(self):
+        self.assertIs(LM.race_ok(0, 1), True)
+        self.assertIs(LM.race_ok(4294967373, 8), True)        # 얼라 전체(+Forever 비트)
+        self.assertIs(LM.race_ok(8589934770, 1), False)       # 호드 전체 → 인간 불가
+        self.assertIs(LM.race_ok(8, 1), False)                # 나엘 전용 → 인간 불가
+        self.assertIs(LM.race_ok(8, 8), True)
+        self.assertEqual(LM.race_ok(1 << 32, 1), "unknown")   # 진영 비트만: 종족 판정 불가
+        self.assertEqual(LM.race_ok(8, None), "unknown")
+        self.assertEqual(LM.RACE_BITS["Scourge"], 16)
+
+    def test_race_filter(self):
+        q = {"query": "전용", "kind": "quest"}
+        r = self.run_r([call(1, "local_search", dict(q, race="Human")),
+                        call(2, "local_search", dict(q, race="Skyborne")),
+                        call(3, "local_quest", {"id": 903, "race": "Human"}),
+                        call(4, "local_search", q)])
+        h = body(r[1])
+        self.assertEqual((h["count"], h["race_filtered"], h["viewer_race"]), (0, 3, "Human"))
+        self.assertNotIn("faction_filtered", h)
+        u = body(r[2])
+        self.assertEqual((u["count"], u["race_filtered"]), (3, 0))             # 모르는 토큰: 종족 필터 없음
+        self.assertIn("race_note", u)
+        d = body(r[3])                                                          # id 직접 조회: 표기만
+        self.assertEqual((d["id"], d["race_ok"], d["opposite_race"]), (903, False, True))
+        self.assertNotIn("race_filtered", body(r[4]))                           # 기본: 필터 없음
+
+    def test_race_server_arg_wins_and_faction_combined(self):
+        q = {"query": "전용", "kind": "quest"}
+        r = self.run_r([call(1, "local_search", dict(q, race="Human"))], race="NightElf")
+        ne = body(r[1])
+        self.assertEqual([x["id"] for x in ne["results"]], [903])
+        self.assertEqual((ne["viewer_race"], ne["race_filtered"], ne["results"][0]["race_ok"]), ("NightElf", 2, True))
+        r = self.run_r([call(1, "local_search", q)], faction="Horde", race="Orc")
+        o = body(r[1])
+        self.assertEqual([x["id"] for x in o["results"]], [900])
+        self.assertEqual((o["faction_filtered"], o["race_filtered"]), (1, 1))   # 903 진영 제외, 904 종족 제외
+
+
+class TestWagoTools(unittest.TestCase):
+    """wago.tools DB2 도구(계약 19.6). tools/wowf_db/test_wago.py 의 표본 CSV 로 DB 를 만든다(네트워크 없음)."""
+
+    @classmethod
+    def setUpClass(cls):
+        import test_wago as TW
+        cls.dir = Path(tempfile.mkdtemp(prefix="wowf_local_w_"))
+        cls.db = TW.make_wago_db(cls.dir)
+        con = sqlite3.connect(cls.db)                       # local_place 표본
+        con.executemany("INSERT INTO areas(kind,id,name_ko,name_en,parent_id,continent_id,exploration_level,"
+                        "faction_group_mask,flags) VALUES('area',?,?,?,?,1,?,?,0)",
+                        [(148, "어둠의 해안", "Darkshore", None, 0, 2), (442, "아우버다인", "Auberdine", 148, 12, 0),
+                         (1637, "오그리마", "Orgrimmar", None, 10, 4), (33, "가시덤불 골짜기", "Stranglethorn Vale", None, 30, 0)])
+        con.executemany("INSERT INTO npcs(id,name_ko,name_en,friendly_to,npc_flags,zone_id,quest_starts,quest_ends) "
+                        "VALUES(?,?,?,?,?,?,?,'[]')",
+                        [(9001, "비행 조련사", "Flight A", "A", 8 | 2, 148, "[7, 902]"),
+                         (9002, "호드 상인", "Vendor H", "H", 4, 148, "[]"),
+                         (9003, "광포한 짐승", "Beast", None, 0, 148, "[]"),
+                         (9004, "오그리마 여관주인", "Inn H", "H", 128, 1637, "[]")])
+        con.execute("INSERT INTO quests(id,name_ko,name_en,level,race_mask) VALUES(902,'호드 퀘','H quest',5,178)")
+        con.execute("INSERT INTO locations VALUES('npc',9001,'spawn',148,1439,36.3,45.6,NULL,'ok')")
+        con.commit()
+        con.close()
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def run_w(self, messages, faction=None, race=None, klass=None, db=None):
+        extra = ((["--faction", faction] if faction else []) + (["--race", race] if race else [])
+                 + (["--class", klass] if klass else []))
+        payload = "".join(json.dumps(m, ensure_ascii=False) + "\n" for m in INIT + messages)
+        p = subprocess.run([sys.executable, "-X", "utf8", str(SERVER), "--db", str(db or self.db), *extra],
+                           input=payload.encode("utf-8"), capture_output=True, timeout=20)
+        return {r.get("id"): r for r in (json.loads(x) for x in p.stdout.decode("utf-8").splitlines() if x.strip())}
+
+    def test_tools_listed(self):
+        r = self.run_w([{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}])
+        names = {t["name"] for t in r[1]["result"]["tools"]}
+        self.assertTrue({"local_spell", "local_ability", "local_talent", "local_recipe", "local_enchant",
+                         "local_achievement", "local_faction", "local_race", "local_dungeon"} <= names)
+
+    def test_ability_and_class_filter(self):
+        r = self.run_w([call(1, "local_ability", {"name": "얼음 화살", "class": "MAGE"}),
+                        call(2, "local_ability", {"name": "얼음 화살", "class": "WARRIOR"}),
+                        call(3, "local_ability", {"class": "MAGE", "level_min": 1, "level_max": 10}),
+                        call(4, "local_ability", {"name": "그림자 숨기", "race": "Human"}),
+                        call(5, "local_ability", {"name": "그림자 숨기", "race": "NightElf"}),
+                        call(6, "local_spell", {"id": 116})])
+        a = body(r[1])
+        self.assertEqual(a["source"], "wago.tools DB2@71139")
+        self.assertEqual([(x["spell_id"], x["learn_level"], x["rank_ko"]) for x in a["ranks"]],
+                         [(116, 4, "1 레벨"), (205, 8, "2 레벨")])
+        self.assertTrue(r[2]["result"]["isError"])                        # 반대 직업 기술 제외
+        lv = body(r[3])
+        self.assertEqual([x["spell_id"] for x in lv["abilities"]], [116, 205])
+        self.assertEqual(lv["class_filtered"], 1)                         # 전사 돌진
+        self.assertTrue(r[4]["result"]["isError"])                        # 다른 종족 특성
+        self.assertEqual(body(r[5])["ranks"][0]["spell_id"], 20580)
+        sp = body(r[6])
+        self.assertEqual((sp["name_ko"], sp["icon_file_id"]), ("얼음 화살", 135846))
+        self.assertEqual(sp["abilities"][0]["skill_line_ko"], "냉기")
+
+    def test_server_class_wins(self):
+        r = self.run_w([call(1, "local_ability", {"name": "얼음 화살", "class": "MAGE"}),
+                        call(2, "local_talent", {"class": "MAGE"})], klass="WARRIOR")
+        self.assertTrue(r[1]["result"]["isError"])
+        t = body(r[2])
+        self.assertEqual((t["viewer_class"], [x["name_ko"] for x in t["trees"]]), ("WARRIOR", ["무기"]))
+
+    def test_talent_recipe_enchant(self):
+        r = self.run_w([call(1, "local_talent", {"class": "MAGE", "tree": "냉기"}),
+                        call(2, "local_talent", {}),
+                        call(3, "local_recipe", {"name": "Silk Bandage"}),
+                        call(4, "local_recipe", {"profession": "응급치료"}),
+                        call(5, "local_recipe", {"name": "리넨 붕대"}),
+                        call(6, "local_enchant", {"name": "대지의 무기"})])
+        t = body(r[1])
+        self.assertEqual(t["trees"][0]["talents"][0]["name_ko"], "얼음 화살 연마")
+        self.assertTrue(r[2]["result"]["isError"])                        # class 필요
+        rc = body(r[3])
+        self.assertEqual((rc["learn_skill_rank"], rc["taught_by_items"][0]["id"]), (80, 6454))
+        self.assertIn("min_skill_line_rank", rc["note"])
+        self.assertEqual({x["spell_id"] for x in body(r[4])["recipes"]}, {3275})
+        lb = body(r[5])
+        self.assertEqual((lb["product"]["name_ko"], lb["reagents"][0]["name_ko"], lb["reagents"][0]["count"]),
+                         ("리넨 붕대", "리넨 옷감", 1))
+        self.assertEqual(body(r[6])["source_spells"][0]["name_ko"], "무기 연마")
+
+    def test_faction_filters(self):
+        r = self.run_w([call(1, "local_achievement", {"name": "위하여"}),
+                        call(2, "local_faction", {"name": "스톰윈드"}),
+                        call(3, "local_faction", {"id": 72}),
+                        call(4, "local_dungeon", {"name": "지하감옥"}),
+                        call(5, "local_dungeon", {"name": "폐광"}),
+                        call(6, "local_race", {"token": "Skyborne"}),
+                        call(7, "local_faction", {"name": "스톰윈드", "faction": "Alliance"})], faction="Horde")
+        a = body(r[1])
+        self.assertEqual((a["id"], a["faction_filtered"]), (700, 1))
+        self.assertTrue(r[2]["result"]["isError"])
+        f = body(r[3])
+        self.assertEqual((f["side"], f["opposite_faction"]), ("Alliance", True))
+        self.assertTrue(r[4]["result"]["isError"])
+        d = body(r[5])
+        self.assertEqual((d["name_ko"], d["encounters"][0]["name_ko"]), ("죽음의 폐광", "라크조르"))
+        self.assertEqual(body(r[6])["id"], 96)                             # 호드 스카이본
+        self.assertTrue(r[7]["result"]["isError"])                        # 서버 진영이 우선
+
+    def test_race_and_skyborne_filter(self):
+        r = self.run_w([call(1, "local_race", {"name": "인간"}), call(2, "local_quest", {"id": 7})],
+                       faction="Alliance", race="Skyborne")
+        h = body(r[1])
+        self.assertEqual((h["token"], h["race_mask"], h["forever_playable"]), ("Human", 1, True))
+        q = body(r[2])
+        self.assertEqual(q["race_ok"], True)                              # 4294967373 에 2^32 포함
+        self.assertIs(LM.race_bit_for("Skyborne", None), None)
+        self.assertEqual(LM.race_bit_for("Skyborne", "Horde"), 1 << 33)
+
+    def test_place(self):
+        r = self.run_w([call(1, "local_place", {"name": "아우버다인"}),
+                        call(2, "local_place", {"name": "오그리마"}),
+                        call(3, "local_place", {"name": "가시덤불"}),
+                        call(4, "local_place", {"name": "Darkshore", "faction": "Alliance"}),
+                        call(5, "local_place", {"name": "없는곳"})])
+        au = body(r[1])
+        self.assertEqual((au["id"], au["faction"]), (442, "Alliance"))
+        self.assertIn("상위 지역 148", au["faction_evidence"])
+        self.assertEqual(au["npc_scope"]["area_id"], 148)                     # 하위 지역 → 상위 지역 NPC
+        self.assertEqual(au["npc_friendly_to"], {"A": 1, "H": 1, "hostile": 1})
+        self.assertEqual(au["facilities"]["flight_master"]["npcs"][0]["ui_map_id"], 1439)
+        self.assertEqual(au["quests_started"]["count"], 2)
+        og = body(r[2])
+        self.assertEqual((og["faction"], og["facilities"]["innkeeper"]["count"]), ("Horde", 1))
+        self.assertEqual(body(r[3])["faction"], "unknown")                   # 근거 없으면 unknown
+        ds = body(r[4])
+        self.assertEqual(ds["faction_filtered"], 2)                          # 호드 상인 + 호드 퀘스트
+        self.assertNotIn("vendor", ds["facilities"])
+        self.assertEqual(ds["quests_started"]["count"], 1)
+        self.assertTrue(r[5]["result"]["isError"])
+        r = self.run_w([call(1, "local_place", {"name": "어둠의 해안", "faction": "Alliance"})], faction="Horde")
+        h = body(r[1])
+        self.assertEqual((h["viewer_faction"], h["faction"]), ("Horde", "Alliance"))
+        self.assertNotIn("flight_master", h["facilities"])                    # 서버 진영 우선
+
+    def test_without_wago_tables(self):
+        db = self.dir / "plain.sqlite"
+        t = B.transform(dict(TB.RAW), log=lambda *a: None)
+        B.write_sqlite(t, {"source": "QuestieDB", "source_sha": TB.SHA, "schema": 1}, db)
+        r = self.run_w([call(1, "local_spell", {"name": "x"})], db=db)
+        self.assertTrue(r[1]["result"]["isError"])
+        self.assertIn("build --wago", text(r[1]))
+
+
+if __name__ == "__main__":
+    unittest.main()

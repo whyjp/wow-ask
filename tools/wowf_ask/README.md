@@ -1,0 +1,269 @@
+# tools/wowf_ask — WowfAsk 백엔드 (B)
+
+기준 문서: `docs/11-mvp-contract.md`(2~4, 7, 9절). 배경 설명: `docs/10-mvp-design.md`.
+B가 소유하는 파일은 `service.py`, `slots.py`, `test_service.py`, 이 README, 그리고 `dev/WowfAskSlots/**`다.
+`claude_runner.py`, `test_claude_runner.py`는 완성본이라 import만 한다. `install.ps1`, `uninstall.ps1`은 메인 소유다.
+모두 표준 라이브러리만 쓴다. tail과 이스케이프 코드는 초기 PoC(통신 방식 검증용, 코드는 저장소 밖 보관함으로 옮김)에서 가져와 단순화했다.
+
+## 사용법
+```
+python -X utf8 tools/wowf_ask/slots.py init      # dev/WowfAskSlots/WowfAskSlot001..256 (멱등, 게임 시작 전에)
+python -X utf8 tools/wowf_ask/service.py --game-root "C:\World of Warcraft\_forever_"
+python -X utf8 tools/wowf_ask/service.py --no-claude --fake-delay 3          # 가짜 runner (claude 실행 안 함)
+python -X utf8 -m unittest discover -s tools/wowf_ask -p "test_*.py"
+```
+service 옵션:
+- 경로: `--cache data/ask/cache.json`, `--costs data/ask/costs.jsonl`(상대 경로는 `--repo` 기준), `--slots-root`, `--from-start`
+- 비용·호출: `--daily-usd`, `--budget`(요청당 `--max-budget-usd`), `--model`, `--timeout 120`
+- 가짜 runner: `--no-claude`/`--fake`, `--fake-delay`, `--fake-conf`, `--fake-fail <err>`
+- 테스트용: `--max-seconds`
+
+`--game-root`는 `Logs\General.log`를 읽는 데만 쓴다. 서비스가 쓰는 위치는 슬롯 폴더와 `data/ask/`뿐이다.
+
+## 동작
+- **tail**: 20ms마다 stat → 열기 → 읽기 → 닫기를 한다. 시작은 파일 끝에서 한다.
+  파일 ID 변경, 크기 < offset, 머리 64바이트 불일치 중 하나면 재생성으로 보고 처음부터 읽는다.
+- **프레임**: `WFA|1|sid|seq|kind|payload`를 `find`로 찾아 파싱하고, `(sid, seq)`가 같으면 중복으로 버린다. `PUMP`는 개수만 센다.
+- **HELLO**: 슬롯 64개의 `Data.lua`를 `status="empty"`로 되돌리고 세션 상태를 초기화한다. 다른 sid의 대기·진행 작업은 슬롯에 쓰지 않는다(캐시는 저장).
+- **Q 처리 순서**:
+  1. `query_input`으로 payload를 `validate_query` 입력 형태로 바꾼다. 메타 필드를 읽고, `profs`는 `이름:숙련도` 쉼표 분리, `quests`는 `~` 분리다.
+  2. `claude_runner.validate_query`로 검증한다. 실패하면 `err="bad_query"` 응답을 쓴다.
+  3. `cache_key`로 캐시를 조회한다. TTL은 프리셋 7일, ask 1일, `conf=low` 1시간이다.
+  4. 일일 상한을 확인한다. 넘었으면 `err="daily_budget"`.
+  5. 큐에 넣으면 작업 스레드 1개가 `claude_runner.ask`를 실행한다.
+  6. 결과를 슬롯 `slot..min(slot+11, 64)`에 쓴다. 임시 파일 → `os.replace`로 쓰고, PermissionError면 약 0.5초 재시도한다.
+- **GIVEUP**: 진행 중인 작업은 끝까지 돌려 캐시에 저장하고, 슬롯 쓰기만 생략한다. 아직 시작하지 않은 작업은 호출하지 않는다(비용 0).
+- **costs.jsonl**: `{t, qid, intent, has_text, key_hash, cached, ok, cost_usd, ms, err}`.
+  qid의 sid 부분은 sha256 앞 6자로 바꾼다. 질문 텍스트와 메타 내용은 남기지 않는다.
+- **콘솔**: 한국어 한 줄 요약만 출력한다. 질문은 글자 수, 메타는 항목 수만 쓴다.
+
+## 대화 이어가기와 퀘스트·장비 (계약 11.1, 12.3)
+- `Q` 파싱 규칙:
+  - `quests`는 `~`로 항목을 나누고, 항목은 `id,lv,done,title`이다. 쉼표가 3개 미만이면 옛 형식(제목만)으로 본다.
+  - 장비는 `ilvl` 필드와 `items` 필드(쉼표 구분)를 받아 `meta.gear`로 만든다.
+  - 그 밖에 `spec`, `turn`을 받는다.
+- 대화 이력:
+  - sid마다 최근 4턴(`{q, a}`)을 메모리에만 둔다.
+  - `q`는 질문 텍스트이고, 프리셋이면 `추천 사냥터`/`다음 레벨 성장`이다. `a`는 슬롯에 쓴 `lines`를 이은 400자 이하 문장이다.
+  - 이력에 추가하는 것은 슬롯에 실제로 쓴 성공 응답뿐이다. 오류, GIVEUP, 캐시 적중이 아닌 실패는 넣지 않는다.
+- `ask` 의도에만 `history`를 붙인다. `history`가 있는 질의는 캐시 조회와 저장을 하지 않는다. 프리셋은 이력 없이 캐시를 쓰지만 그 턴은 이력에 추가한다.
+- 이력 삭제:
+  - `RESET` 프레임(payload 없음)이 오면 그 sid의 이력을 지운다.
+  - `HELLO`가 오면 **모든 sid의 이력**을 지운다. 게임 세션은 하나뿐이라 이전 sid 이력도 쓸모가 없다고 보았다.
+- 기록 범위: 질문 텍스트와 퀘스트 제목은 콘솔, 대시보드 `log`, `costs.jsonl`에 남기지 않는다(글자 수와 이력 턴 수만 남긴다).
+  대시보드 상세의 `context`와 `question`은 메모리 전용 필드라 남는다. 상세에는 `turn`, `history_turns`도 있다.
+
+## 참조 토큰과 한글 이름 (계약 13)
+- **토큰 검증:** 성공 응답이 오면 `claude_runner.finalize_refs(res, meta, ko=names_ko)`로 토큰을 검증한다.
+  확인되지 않은 토큰은 지운다. 그 결과 `lines`가 비면 `err="empty answer"`로 처리한다.
+- **슬롯과 캐시:**
+  - 슬롯 `Data.lua`에 `refs`(최대 8개)를 `{ k=, id=, n=, lv=, min=, ic=, rk=, ko= }` 순서로 쓴다. 아이콘 경로 `ip`는 쓰지 않는다.
+  - 캐시 엔트리에는 `refs`, `entities_used`, 정리된 `report`를 저장한다.
+  - 캐시 적중 때는 최신 `names_ko`와 현재 퀘스트 로그 제목으로 `ko`를 다시 채운다.
+- **NAMES 프레임:** `s116=서리 화살` 형식으로 받으며 프레임당 8개, 이름은 30자까지다. 키가 잘못된 항목과 빈 이름은 버린다.
+  받은 이름은 `data/ask/names_ko.json`에 원자적으로 저장하고, 5000개를 넘으면 가장 오래 갱신되지 않은 것부터 지운다.
+  로그에는 건수만 남긴다.
+- **대화 이력:** 이력의 답 요약에서는 토큰을 이름으로 바꾼다. `ko`가 있으면 `ko`, 없으면 `n`을 쓰고, 모르는 토큰은 지운다.
+- **대시보드:**
+  - 상세에 `entities`(`entities_used` + `ko`, `ip` 포함)를 추가했다.
+  - `/api/icon?p=`는 `claude_runner.icon_path`를 통과한 경로만 `https://azeroth.wiki<경로>`에서 받는다.
+    - 요청 UA는 `Mozilla/5.0 (compatible; wowf-ask)`다. 2026-12-02에 확인한 결과, 기본 urllib UA는 403이고 이 UA는 200이다.
+    - 10초, 1MB 제한이 있고, 받은 데이터가 WEBP 매직(`RIFF....WEBP`)이 아니면 거부한다.
+    - `data/ask/icons/`에 캐시하고, 캐시가 있으면 네트워크를 쓰지 않는다. 실패하면 404다.
+    - 응답 캐시 헤더는 `private, max-age=86400`이다.
+- **가짜 runner:** 응답에 `{s:116}`, `{i:2589}`, 지어낸 `{s:99999999}`, 플레이어 퀘스트 토큰을 넣고, report에도 `{s:120}`, `{q:7777}`과 지어낸 토큰을 넣는다.
+  `FAKE_ENTITIES`의 아이콘 경로는 `icon_path` 형식이다. 해시가 가짜라 실제 아이콘은 404가 난다.
+
+## 이름 토큰 확정 (계약 15, `wowdb.py`)
+- **토큰 형식:** 모델은 `{s:영어 이름}` 형식으로 토큰을 쓴다.
+- **해석 대상과 방식:** 서비스가 `claude_runner.collect_name_tokens`로 이름 토큰을 모은다.
+  이 중 이미 수집된 엔티티 이름에 없는 것만 `wowdb.Resolver.resolve_many`로 해석한다(병렬 6개, 질의당 12초 한도).
+- **확정:** 해석한 결과로 dict resolver를 만들어 `finalize_refs`에 넘긴다. 해석에 실패하면 본문에 이름 글자만 남는다.
+- **wowdb 조회 절차:**
+  1. 종류는 `s`→ability, `i`→item, `q`→quest로 바꿔 `search`한다.
+  2. 대소문자를 무시하고 이름이 정확히 같은 항목만 채택한다.
+  3. `get_entity` 결과를 `harvest_entities`로 엔티티로 만든다.
+  4. 기술 랭크는 질의 레벨 이하에서 가장 높은 것을 쓰고, 없으면 가장 낮은 것을 쓴다.
+- **퀘스트 결과 형식:** 퀘스트 `get_entity`는 `data`가 배열로 온다(2026-12-02 실측). `harvest_entities`는 dict만 받으므로 `wowdb._split_records`가 레코드마다 감싸서 넘긴다.
+- **캐시:** `data/ask/entities_cache.json`에 이름 → 엔티티 목록(기술은 전 랭크)을 저장한다.
+  TTL 30일, 실패는 10분, 5000개 상한이고 원자적으로 쓴다.
+- **로그:** `이름 확정 N/M건` 숫자만 남긴다.
+- **로케일:** `locale`이 `koKR`이 아니면 `refs`와 `entities`의 `ko`를 모두 뺀다. 캐시 적중일 때도 같다.
+- **옵션:**
+  - `--no-wowdb`: 이름 해석을 끈다.
+  - `--fake`: 기본적으로 해석하지 않는다. `--fake-wowdb`를 주면 실제 wowdb를 쓴다.
+- **수동 확인:** `python -X utf8 tools/wowf_ask/wowdb.py s "Frostbolt" --level 20`.
+
+## 한도 상향과 NPC 위치 (계약 16, v4.0)
+- **한도:** `lines`는 최대 16줄, 줄당 700자, 합계 8000바이트다(`claude_runner`가 자른다). `refs`는 최대 16개다.
+  `slots.fit_record`는 `Data.lua`가 24KB를 넘으면 `refs`를 뒤에서부터 줄이고, 그래도 넘으면 뒤쪽 `lines`를 줄인다(첫 줄은 남긴다).
+- **NPC `{g:이름}`:** wowdb `giver`로 해석한다. 슬롯 `refs`에는 `map`, `x`, `y`, `zone`(영어)을 쓴다. 게임용 `refs`에서는 `hp`와 `ip`를 뺀다.
+- **NAMES `m<map>`:** 지역 이름을 `names_ko.json`의 `"m:1429"` 키로 저장한다.
+  대시보드 `entities`(키 객체 `{"g:246": {...}}`)에는 `hp`와 `zone_ko`를 넣는다. `zone_ko`는 koKR 질의일 때만 넣는다.
+- **`HELLO.caps`:** `wp1;owm1;sq1;un1` 형식을 `/api/state`의 `game.caps`(`{"wp":1,...}`)로 노출한다.
+  값 안의 `;`가 이스케이프돼 오든 안 돼 오든 받는다. 콘솔에는 한 줄 요약을 남긴다.
+- **가짜 runner:** 기본으로 13줄 답변(NPC 참조, 번호 목록)을 낸다. `--fake-short`를 주면 3줄이다.
+
+## 플레이어 상태 기억 (계약 17, v5.0)
+- **STATE 프레임:** 조각을 `ProfileLink.receive`로 E의 `profiles.ProfileStore.apply_part`에 넘긴다. `off=1`이면 `mark_off`를 부른다.
+  `pid`(8자리 16진)와 `cat`(`[a-z_]`)의 형식이 틀리면 버린다. 로그에는 `STATE quests 15건 수신`처럼 건수만 남긴다.
+- **pid:** `HELLO`와 `Q`의 `pid`를 sid에 묶는다. `Q`에 `pid`가 없으면 그 sid의 마지막 pid를 쓴다.
+- **want:** `Q`를 받으면 `sv`를 파싱하고 `stale_categories` + `pop_wants`(에이전트 요청)를 합쳐 최대 4개를 고른다.
+  고른 결과로 `mark_wanted`를 부르고, 그 질의의 슬롯 레코드(성공·오류 모두)에 `want = { "quests", ... }`를 쓴다.
+- **질의 입력과 캐시:** `index_strings`를 `state_index`로 질의에 넣는다.
+  - 프로필 파일이 있으면 `ask_fn(..., state_mcp={"command": python, "args": [state_mcp.py, "--profile", 경로, "--wants", 경로]})`로 호출한다.
+  - `state_index`가 있는 ask는 캐시 조회와 저장을 하지 않는다. 프리셋은 그대로 캐시를 쓴다.
+- **대시보드 API(GET):**
+  - `/api/profiles`: `pid`, `pid4`, `updated`, 카테고리 수.
+  - `/api/profile/<pid>`: `{pid, pid4, updated, cats: {cat: {v, t, n, received, status: fresh|stale|off, label}}, notes, wants}`. 데이터 본문은 넣지 않는다.
+  - `/api/profile/<pid>/<cat>?limit=50`: `{cat, n, t, data: [레코드], fields, status}`. ProfileStore 상한 때문에 최대 50개다.
+  - 오류: `pid`가 `^[0-9a-f]{8}$`가 아니거나 경로가 더 길면 400, 없는 프로필이나 카테고리는 404다(dev_mock과 같다).
+- **CLI:** `--forget <pid|all>`, `--no-profiles`.
+- **E 연동:** `profiles.ProfileStore` 호출은 `service.ProfileLink` 한 곳에 모았고, E 구현과 대조했다.
+  - `stale_categories`가 에이전트 요청 우선순위와 30초 반복 금지를 이미 처리하므로, 서비스는 `mark_wanted`만 부른다.
+  - 에이전트의 `request_state` 요청 파일은 `<pid>.wants.json`으로 가정했다. 다음 질의 때 `take_wants_file` → `add_wants`로 옮긴다.
+    `state_mcp.py`(E)에 `--wants`로 넘기는 경로가 이 파일이다.
+  - `profiles.py`를 import하지 못하면 경고를 내고 기능을 끈다.
+
+## 게임 API 프록시 브리지 (계약 18, v6.0, `rpc_bridge.py`)
+- **wowgame MCP 연결:** 작업 스레드로 넘어가는 질의마다 `data/ask/rpc/<qid>/`를 만든다.
+  `data/ask/api/catalog.json`과 `game_mcp.py`가 둘 다 있을 때만 `ask_fn(..., game_mcp={"command": python, "args": [game_mcp.py, "--rpc-dir", 폴더, "--catalog", 카탈로그]})`로 wowgame MCP를 붙인다. `--no-rpc`면 끈다.
+- **요청 처리:** 서비스 루프가 폴더를 100ms마다 본다. `<id>.req.json`이 오면 다음 순서로 처리한다.
+  1. `Q`에 `rpc=1`이 없으면 `err=rpc_off`로 답한다.
+  2. 형식 오류는 `badargs`다. `_G`, `loadstring` 같은 경로나 `api_catalog.is_allowed`에 걸리면 `denied`다.
+  3. 캐시(`data/ask/rpc_cache.json`, 키 `<pid>|api:<api>:<args 해시>`)에 있으면 즉시 `cached=true`로 답한다.
+     TTL은 요청의 `ttl`, 없으면 카탈로그 `ttl_class`(static 1일, character 5분, volatile 0)를 따른다.
+  4. 나머지는 150ms 모아 최대 12개를 한 묶음으로 질의 윈도우 슬롯 12개에 `status="call", calls={...}`로 쓴다.
+     이미 로드된 슬롯을 덮어써도 애드온은 다시 읽지 않으므로, 결과적으로 아직 로드되지 않은 슬롯에 실린다.
+- **결과 수신:**
+  - 애드온의 `RPC` 프레임 조각(`part=i/n`)을 모아 `<id>.res.json`(`{id, ok, ms, data|err, cached, trunc?}`)을 쓰고 캐시에 저장한다.
+  - 호출당 15초가 지나면 `err=timeout`이다.
+  - 묶음이 다 끝나면 윈도우를 `status="empty"`로 되돌려, 애드온이 다음 슬롯에서 같은 호출을 다시 실행하지 않게 한다. 남은 요청이 있으면 바로 다음 묶음을 쓴다.
+- **최종 답:** 기존처럼 윈도우에 쓴다. 호출 묶음을 쓴 질의에서 폴링 스케줄상 윈도우가 이미 소진됐다고 추정되면 `status="error", err="slots"`로 쓴다.
+  추정은 RPC 폴링 2/5/8/11/14초와 이후 기존 스케줄을 세고, 호출 처리 뒤 당겨진 폴링을 최대 3회 더한다.
+- **캐시 정책:** 게임 호출을 한 번이라도 한 답변은 응답 캐시에 저장하지 않는다.
+- **정리와 기록:**
+  - 질의가 끝나면 rpc 폴더를 지운다.
+  - 대시보드 상세의 `rpc`: `[{api, args(요약 60자), ok, ms, bytes, cached, err}]`.
+  - SSE `rpc` 이벤트를 보내고, 로그에는 `게임 호출 N건(캐시 M건) 완료`처럼 건수만 남긴다.
+- **슬롯 풀:** 256개다(`slots.N_SLOTS`). `python -X utf8 tools/wowf_ask/slots.py init`으로 `dev/WowfAskSlots/WowfAskSlot001..256`을 만든다.
+
+## 1Q-N답: fast/deep 병렬 (계약 20, v8.0)
+- **적용 범위:** 자유 질문(`intent=ask`)이고 `ask_fn`이 `tier`를 받을 때만 `fast`와 `deep`을 스레드 두 개로 동시에 시작한다. 프리셋, 응답 캐시 적중, `--no-fast`는 기존 단일 답이다.
+- **타임아웃:** fast는 `--fast-timeout 25`, deep은 `--timeout 55`(기본값 120에서 바꿈)다.
+- **tier별 차이:**
+  - 이름 해석: fast는 캐시만 쓰고(`Resolver.resolve_many(remote=False)`), deep은 원격 wowdb도 쓴다.
+  - MCP: 상태 MCP는 두 tier에 같은 프로필 인자로 넘긴다(fast의 쓰기 도구는 러너가 뺀다). 게임 API(`game_mcp`)와 진행 이벤트는 deep에만 넘긴다.
+- **결과 처리 순서:**
+  - **fast가 먼저 성공:** `status="part"` 레코드를 쓴다(누적 `answers`, `tiers_pending={"deep"}`, `total_ms`, 최상위 `lines`/`refs`/`src`/`conf`는 최신 답).
+  - **deep 성공:** `status="ok"` 최종 레코드에 `answers`를 누적해 쓴다. 응답 캐시에는 deep 답만 저장한다.
+  - **deep이 먼저 성공:** fast 프로세스를 kill하고 단일 최종 답을 쓴다.
+  - **fast 실패:** deep 답만 쓴다. fast 실패는 대시보드 `tier_runs`에만 남는다.
+  - **deep 실패·시간 초과인데 fast 답이 있으면:** `status="ok"`, `err="deep_timeout"|"deep_fail"`로 쓰고 answers는 유지한다.
+  - **둘 다 실패:** 기존 오류 경로다.
+- **슬롯 윈도우:** 멀티 앤서 질의는 윈도우가 `WINDOW_MULTI=20`칸이다(part, 최종, 호출 레코드 모두). 일반 질의와 프리셋은 12칸이다.
+  - 시작 슬롯은 애드온이 `Q.slot`으로 준다. 백엔드는 할당하지 않고 `slot..slot+19`(256에서 잘림)에 쓴다.
+  - 최종 전에 윈도우가 소진됐다고 추정되면 `err="slots"`다. 추정은 첫 답을 본 폴링까지는 4절(또는 RPC) 스케줄, 그 뒤는 4초 간격으로 센다.
+  - `answers`가 24KB를 넘으면 앞선 답의 refs, 그다음 줄 순으로 줄인다(`slots.fit_record`). 최신 답은 줄이지 않는다.
+- **취소:** `GIVEUP` 또는 그 sid의 `RESET`이 오면 진행 중인 두 tier 프로세스를 kill한다. 실제 runner에서 kill하려면 Popen을 받아야 하므로 `proc_holder`가 있으면 스트리밍 경로로 호출한다.
+- **기록:**
+  - `costs.jsonl`: tier별 행(`tier`)을 쓰고, kill된 fast는 행을 쓰지 않는다.
+  - 대시보드 상세 `answers`: `[{n, tier, ms(t_recv 기준), lines, cost_usd, conf}]`. 그 밖에 `tiers_pending`, `ttfa_ms`, `tier_runs`(실패 포함)가 있다.
+  - 대시보드 요약 `answers`: 본문 없이 `nlines`만 넣는다. 답 하나 뒤 대기 중이면 `status:"part"`다.
+  - SSE: 답마다 `part` 이벤트(`{qid, n, tier, ms, conf, cost_usd, lines, nlines, final, tiers_pending, t}`)를 보내고 이어서 `query` 요약을 보낸다.
+  - 로그: `빠른 답 도착 (N초)`, `자세한 답 도착 (N초)`, `자세한 답 시간 초과(빠른 답 유지)`.
+  - `/api/state.tiers`: fast/deep별 n, p50, p90과 TTFA.
+- **가짜 runner:** `--fake-fast-delay`(기본은 deep 지연의 1/3)를 지원한다. 가짜 fast는 kill되면 즉시 끝난다.
+
+## 자동 링크 (`autolink.py`)
+모델이 토큰을 빠뜨린 이름을 답 줄에서 결정적으로 토큰으로 바꾼다. 후보는 퀘스트 로그와 이번 질의의 로컬 DB·도구 결과에서 모으고, 한 이름이 하나의 (종류, id)로만 정해질 때만 바꾼다.
+- **영어 이름 변환**(`link_english`): 답 속 영어 이름(`english_phrases`가 대문자로 시작하는 낱말 연속에서 뽑는다)을 `localdb.lookup_english`로 조회해 토큰으로 바꾼다. 아이템과 기술(`name_en`, 대소문자 무시)이 대상이고, 한국어 이름이 있으며 같은 영어 이름이 하나의 ID로만 매핑될 때만 쓴다. 토큰 밖의 낱말 경계에 맞는 것만 바꾼다.
+- **NPC 한 글자 오타 보정**(`link_fuzzy`): 이번 질의 도구 결과의 NPC 이름(한글 4자 이상)과 한 글자만 다른 구절을 그 NPC 토큰으로 바꾼다. 한 구절이 둘 이상의 NPC와 한 글자 차이로 맞으면 건드리지 않는다.
+- **모호한 긴 이름 차단**(`Cands.blockers`): 후보에서 뺀 모호한 이름은 `blockers`에 남겨, 더 긴 이름 안에 든 짧은 이름이 링크되는 것을 막는다.
+- **오브젝트 위치 지도 토큰**(`link_maps`): `이름(N번 지도, x, y)` 또는 `이름(지도 N, x, y)`를 `{m:이름@x,y}` 토큰으로 바꾼다. 같은 줄에서 앞서 지도가 밝혀졌으면 `이름(x, y)`도 그 지도로 바꾼다. `(지도 N)` 같은 내부 번호 표기는 지운다.
+- **좌표 문장 정리**(`cleanup_line`): `좌표는 (x, y)`가 같은 줄 토큰의 좌표와 같으면 그 문장을 지운다.
+
+## 로컬 DB 연결 (docs/14, `localdb.py`)
+- **연결 조건:** `data/db/local.sqlite`가 있으면 `LocalDb`(읽기 전용, `mode=ro`, `query_only`)를 연다. `tools/wowf_ask/local_mcp.py`까지 있으면 `local_mcp`를 fast와 deep 두 tier 모두와 단일 경로에 붙인다. `--no-local`이면 끈다.
+- **위키 검색 관련도 하한**(`wiki.py`의 `MIN_COVER`=0.25): BM25 검색에서 청크가 8개 이상(`MIN_CHUNKS_FOR_GATE`)이면, 질의 토큰(2글자 조각 포함) 중 일치한 비율이 하한보다 낮은 청크는 관련 없는 것으로 보고 거른다. 흔한 낱말 하나만 겹친 청크가 모든 질문에 걸리는 것을 막는다.
+- **상태 노출:** `/api/state.local_db`는 `{present, source_sha7, acquired, quests, npcs, items}`이고, DB가 없으면 `{present:false}`다.
+- **이름 해석 순서**(`wowdb.Resolver(local=...)`): 퀘스트(q)·NPC(g)·아이템(i)은 로컬 DB에서 영어 이름(대소문자 무시)으로 먼저 찾는다.
+  - 로컬 결과에는 `{id, n, ko, lv, min, map, x, y, src:"local"}`이 들어간다. 같은 이름이 여럿이면 좌표가 있는 것, 그다음 작은 ID를 고른다.
+  - 캐시에 같은 ID가 있으면 아이콘(`ic`, `ip`)과 `hp`만 보탠다.
+  - 로컬에 없으면 기존 순서(EntityCache → 원격 wowdb)로 넘어간다. 기술(s)은 처음부터 기존 경로다.
+  - fast tier와 `--fake`(또는 `--no-wowdb`)에서는 원격 조회 없이 로컬과 캐시만 쓴다(`OfflineClient`).
+- **보강**(`_apply_local`): `finalize_refs` 뒤와 캐시 적중 시에 적용한다.
+  - q/g/i의 `ko`를 로컬 한국어 이름으로 덮는다(learned `names_ko`보다 우선, koKR일 때만). NPC는 `map`, `x`, `y`도 로컬 값으로 덮는다.
+  - 게임 슬롯 refs에서는 `src`를 뺀다. 대시보드 `entities`에는 `src:"local"`을 남긴다.
+
+## 하트비트·멈춤 감지·구조 답 (계약 25)
+- **하트비트:** ask 질의마다 `HeartBeat` 스레드가 3초(`HB_SEC`)마다 진행 레코드(`status="part"`)를 다시 쓴다. 슬롯에는 `hb`(횟수), `el`(경과 초), `progress`, `steps`, `facts`, 멈춤 중이면 `stall`(한국어 설명)이 들어간다. 답이 끝나거나 GIVEUP(사유 무관, `idle` 포함)이 오거나 서비스가 멈추면 스레드도 멈춘다.
+- **윈도우와 상한:** ask 윈도우는 48칸(`WINDOW_MULTI`), preset·캐시는 12칸이다. 깊은 답에는 전체 시간 한도 대신 하드 상한만 둔다(`--hard-cap`, 기본 180초). 단계별 멈춤은 러너 watchdog이 판단한다(로컬 DB·위키·저장된 정보 8초, wowdb 20초, 웹·게임 25초, 모델 생성 25초).
+- **구조 답(salvage):** 러너가 `stalled`나 `timeout`으로 끝나면 이미 모은 도구 결과를 요약(최대 12KB)해 `tier="salvage"`로 20초 안에 짧은 답을 다시 받는다. 결과는 `salvaged = true`, `conf`는 최대 `mid`이고 캐시하지 않는다. 실패하면 확인된 사실 폴백(계약 22.1), 증거가 없으면 `status="error"`, `err="stall"`이다. `--no-salvage`로 끈다.
+- **대시보드 모양:** 요약에 `stall`(출처 이름 또는 null), `salvaged`, `heartbeat:{hb, last_hb_age_s}`를 넣고 진행 중에는 하트비트마다 `query` 이벤트로 다시 보낸다. 상세에는 기존 `stages`(`{name,t}`)와 별도로 `stage_limits:[{label, tool, ms, limit_ms, stalled, running, start_ms}]`, `stall_events:[{tool, phase, waited_s, source, limit_s}]`가 있다. `/api/state.stall`은 `{tools:[{tool, calls, stalls, rate}], queries, total}`, `/api/state.salvage`는 `{count, attempts, avg_ms, rate}`이다.
+- wowdb 멈춤은 서킷 브레이커 실패로도 센다.
+
+## 답 줄 먼저 쓰기 (러너 `on_lines`)
+- ask 질의에서 `ask_fn(..., on_lines=cb)`를 넘긴다. 러너는 스트림 스레드에서 질의당 최대 1회 `cb(lines, conf, src)`를 부른다. 서비스는 이 줄로 토큰을 확정(원격 조회 없이)하고 autolink, 도구 0회 강등, 근거 검증을 거쳐 최종 `status="ok"` 슬롯을 먼저 쓴다. 이때 하트비트를 멈추고, 이후 진행 레코드는 쓰지 않는다.
+- 최종 결과가 오면 report/sources를 대시보드 레코드에 채운다. lines가 같으면 슬롯을 다시 쓰지 않고, 다르면 다시 쓴다. 러너가 그 뒤 실패해도 먼저 쓴 답을 최종으로 둔다. `timing.lines_ms`는 대시보드 상세에 남는다.
+- 근거 검증에는 이번 질의의 도구 결과만 넣는다. 스레드와 이전 대화는 증거로 쓰지 않는다(계약 26.7).
+
+## 스레드 메모리와 보관 정리 (계약 26, `memory.py`, `retention.py`)
+- **저장:** `data/ask/threads/<tid>.json`(L1). 턴 ≤4(질문 200자, 답 400자, conf, qid(익명), pid4, t; 5번째가 생기면 가장 오래된 턴을 요지 줄로), 대상 ≤24(답의 refs ID와 사전 일치 지역), 밀려난 턴 요지 ≤10줄(질문 앞 60자), 미해결 ≤5(오류·시간 초과 폴백). 읽을 때는 그 tid 파일 하나만 연다. `--thread-memory disk|ram|off`(기본 disk, off면 기존 세션 이력 4턴 경로).
+- **프로토콜:** `Q`의 `tid`(없으면 `default`), `tn`, `nomem=1`(맥락을 보내지도 저장하지도 않음). 처음 보는 tid는 Q에서 만든다. `THREAD op=new|del|ren`(ren 제목 ≤24자), `RESET tid=`(그 스레드 비우기, 빈 값이면 default). `HELLO`는 스레드 메모리를 지우지 않는다.
+- **러너 입력:** ask 질의에 `q["thread"]={turns(최근 4), digest, entities, unresolved}`를 넣는다(애드온은 이전 대화를 보내지 않는다). 다른 캐릭터(pid4 다름)의 턴은 `other=1`. thread가 붙은 질의는 캐시하지 않는다. ask_fn이 `thread` 인자를 이름으로 선언했을 때만 키워드로도 넘긴다.
+- **기록:** 답을 슬롯에 쓴 뒤 기록한다(모델 호출 없음). 로그에는 tid와 건수만 남긴다. 슬롯에는 선택 필드 `noted`(문자열 또는 목록)를 둔다. 2단계 노트에서 채운다.
+- **보관 정리:** 서비스 시작 시 1회, 6시간마다, 스레드 기록 직후(스레드만) 실행한다. 스레드는 30일(`--retention-days`)이 지나면 지운다. 최근 사용한 10개 상한(LRU: 질문에 쓰일 때 `updated`가 갱신되고, 11개 이상이면 가장 오래 사용하지 않은 것부터 지운다. 진행 중 질의의 스레드는 지우지 않는다. 애드온이 `THREAD del`로 먼저 정리하므로 서비스 쪽은 안전망이다)과 4MB 상한도 지킨다. 응답 캐시와 게임 호출 캐시는 만료 항목을 지운다. 프로필은 180일 동안 갱신이 없으면, `history.jsonl`은 30일이 지나면 지운다. `--no-retention`으로 끈다.
+- **삭제 CLI:** `--forget <pid|all>`은 프로필, 그 pid가 낀 스레드, 게임 호출 캐시를 지운다. `--forget-thread <tid>`는 스레드 하나를 지운다.
+- **대시보드(읽기 전용):** `/api/threads`(`lru_rank` 1=가장 최근 포함), `/api/thread/<tid>`, `/api/thread/<tid>/prompt-preview`(`{text, chars, max_chars}`, max_chars는 러너의 4턴 기준 블록 상한), `/api/state.retention`(`{last_run, enabled, size_bytes, deleted:{threads,cache,rpc,profiles,history}}`), `/api/state.memory`.
+- **원격 업로드 없음:** 메모리와 보관 모듈은 네트워크 코드를 쓰지 않는다. 밖으로 나가는 것은 Anthropic 프롬프트에 들어가는 맥락 블록뿐이다.
+
+## 대시보드 (docs/12, 서버만 B)
+- 서비스와 함께 `http://127.0.0.1:8765/`가 켜진다(`--dashboard-port N`, `--no-dashboard`). 화면 파일은 D 소유의 `dashboard/` 폴더에 있고, 폴더가 없으면 `/`와 `/static/*`는 404를 돌려준다.
+- 서버 `dashboard_server.py`:
+  - 메서드: GET만 받고 그 밖은 405다.
+  - 접근 제한: 127.0.0.1에만 바인딩한다. Host 헤더가 `127.0.0.1:<port>`나 `localhost:<port>`가 아니면 421이다.
+  - 보안 헤더: CSP, nosniff, no-referrer를 붙이고, API 응답에는 `no-store`를 붙인다.
+  - 정적 파일: 이름 하나만 받고 폴더 밖 경로는 차단한다.
+  - SSE: 클라이언트별 큐는 200개이고 넘치면 오래된 것부터 버린다. state는 5초, keepalive는 15초마다 보낸다(시계 주입 가능).
+- 진행 단계는 `claude_runner.ask(..., on_event=)`의 `tool_use` 이름으로 정한다.
+  - 첫 도구 호출부터 `research`, `StructuredOutput`부터 `compose`다.
+  - 도구 이름별 호출 횟수를 센다. `tool_result`, `text`, `thinking` 내용은 쓰지 않는다.
+  - 가짜 runner가 `on_event` 인자를 받지 않는 함수여도 동작한다(시그니처를 검사한다).
+- 데이터 저장 위치:
+  - `report`, `sources`는 캐시 엔트리와 대시보드 레코드에만 저장하고 슬롯에는 쓰지 않는다.
+  - 질의 레코드는 메모리 링 버퍼(200건)에만 있다. `--keep-history`를 주면 `data/ask/history.jsonl`에도 추가한다(기본 꺼짐).
+  - 대시보드 `qid`는 `<sid 앞 6자>-<n>`이다. 전체 sid는 어디에도 표시하지 않는다.
+- `log` 이벤트에는 질문, 지역, 퀘스트, 종족·직업·레벨을 넣지 않는다. 의도, 질문 글자 수, 상태만 넣는다.
+  콘솔 로그에는 직업과 레벨이 남지만, 대시보드에는 별도 문장(`pub`)을 보낸다.
+- `--fake --fake-mix`: 호출마다 conf high/mid를 돌려 쓰고, 4번째마다 low, 5번째마다 timeout을 낸다.
+  샘플 report는 의도마다 모양이 다르다: hunt는 표 포함(표시 안전 검증용 `<script>` 문자열 포함), growth는 섹션 3개, ask는 caveats 포함.
+
+## 외부로 나가는 정보 (사용자 고지, 계약 9.5)
+`claude -p`(Anthropic API)와 웹 검색으로 전달되는 정보:
+- 캐릭터 기본 정보: 종족, 진영, 직업, 레벨
+- 선택 메타: 지역과 좌표, 경험치, 미사용 특성 수, 파티 형태, 전문기술, 진행 중 퀘스트 제목
+- 사용자가 쓴 질문(후속 질문이면 같은 스레드의 최근 4턴: 턴마다 질문 200자와 답 요약 400자 이내. 다른 스레드의 내용은 보내지 않는다, 계약 9.7)
+- 같은 스레드의 앞부분 요지, 언급된 대상(게임 ID와 이름), 미해결 질문(계약 26.2). 대화 기억을 끄면(`nomem=1`) 보내지도 저장하지도 않는다
+
+스레드 메모리는 이 PC의 `data/ask/threads/`에만 저장한다(질문 원문 일부와 답 요약 포함). 원격 저장소나 외부 서비스로 올리지 않는다. 30일 동안 쓰지 않으면 지우고, 사용자가 스레드를 삭제하면 즉시 지운다(계약 9.7, 26.4).
+- 진행 중 퀘스트의 ID·레벨·제목, 장비의 평균 템렙과 아이템 ID(11.1절)
+- 저장된 플레이어 상태 카테고리(퀘스트, 비행 경로, 장비 등; 17절. 에이전트가 wowfstate MCP로 필요한 것만 읽는다)
+- 게임 API 호출 결과(허용된 읽기 전용 API만; 18절. 설정 `게임 API 호출 허용`을 켠 경우)
+
+그 밖에 백엔드가 직접 보내는 외부 요청이 두 가지 있다:
+- **wowdb 이름 조회**(`https://azeroth.wiki/api/mcp`): 게임 엔티티 영어 이름(기술·아이템·퀘스트)만 보낸다. 질문 텍스트와 캐릭터 정보는 보내지 않는다.
+- **아이콘 경로 요청**(`https://azeroth.wiki/assets/forever/icons/...`): 대시보드에서 처음 보는 아이콘마다 한 번 요청한다.
+
+두 요청 모두 UA는 `Mozilla/5.0 (compatible; wowf-ask)`다.
+
+캐릭터명과 계정 정보는 전달되지 않는다. 로컬 `data/ask/cache.json`의 키에는 지역 이름과 질문 해시가 들어가고, 답변 본문도 저장된다.
+
+## 가정과 계약 해석
+1. `costs.jsonl`은 계약 7절의 `key` 대신 `key_hash`(sha256 앞 10자)를 기록한다. 캐시 키에 지역 이름(메타)이 들어가므로 9.4절의 "메타 내용 기록 금지"를 우선했다.
+2. 슬롯 레코드의 `ms`는 Q 수신부터 슬롯 쓰기까지 걸린 시간이다. 캐시 적중이면 거의 0이다. costs의 `ms`는 claude 호출 시간이다.
+3. 캐시 적중, 검증 실패, 일일 상한 초과는 작업 스레드를 거치지 않고 프레임을 처리하는 스레드에서 바로 슬롯에 쓴다.
+4. 형식이 잘못된 `qid`(영숫자, `-`, `_`, 1~40자가 아님)나 범위 밖 `slot`이 오면 응답을 쓸 곳이 없으므로 버리고 로그만 남긴다.
+5. 슬롯 폴더가 없으면 만들지 않는다. 실행 중 새로 만든 폴더는 클라이언트가 인식하지 못하므로 오류 로그만 남긴다. 폴더 생성은 `slots.py init`만 한다.
+6. 슬롯 폴더 `dev/WowfAskSlots/`는 gitignore 대상이라 저장소에 없고, 런타임 응답이 그 안의 `Data.lua`를 바꿔도 작업 트리는 dirty해지지 않는다. 새 환경에서는 `slots.py init`으로 다시 만든다.
+7. `slots.py init`은 TOC는 내용이 다를 때만, `Data.lua`는 없을 때만 쓴다. `reset`은 내용이 다른 `Data.lua`만 다시 쓴다.

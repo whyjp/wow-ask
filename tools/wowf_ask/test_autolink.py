@@ -1,0 +1,208 @@
+"""결정적 자동 링크(autolink.py) 테스트: 퀘스트 로그 제목·wowlocal 결과의 한글 이름 → 참조 토큰과 refs."""
+import json
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import autolink as al  # noqa: E402
+import service as sv  # noqa: E402
+from test_service import BASE_Q, SID, Env  # noqa: E402
+
+# 사용자 스크린샷 사례: 로그 퀘스트 2개, wowlocal(local_quest 301) 결과의 NPC 2명
+LOG = [{"id": 301, "title": "아이언포지에 보고", "lv": 15}, {"id": 256, "title": "초크술 현상수배", "lv": 22}]
+LOCAL_Q301 = {"source": "QuestieDB@08d2eaa", "kind": "quest", "id": 301, "name_ko": "아이언포지에 보고",
+              "name_en": "Report to Ironforge", "level": 15, "min_level": 10,
+              "starters": [{"kind": "npc", "id": 1105, "name_ko": "예른 혼헬름", "name_en": "Jern Hornhelm",
+                            "loc": [{"ui_map_id": 1432, "x": 37.24, "y": 47.38}]}],
+              "enders": [{"kind": "npc", "id": 1356, "name_ko": "발굴조사단장 스톰파이크", "name_en": "Prospector Stormpike",
+                          "loc": [{"ui_map_id": 1455, "x": 74.64, "y": 11.74}]}],
+              "rewards": [{"kind": "item", "id": 2589, "name_ko": "리넨 옷감", "name_en": "Linen Cloth"}]}
+
+
+def harvested():
+    st = {}
+    al.harvest_local(json.dumps(LOCAL_Q301, ensure_ascii=False), st)
+    return st
+
+
+class HarvestTest(unittest.TestCase):
+    def test_harvest_local_shapes(self):
+        st = harvested()
+        self.assertEqual(st["g:1105"], {"k": "g", "id": 1105, "src": "local", "n": "Jern Hornhelm", "ko": "예른 혼헬름",
+                                        "map": 1432, "x": 37.2, "y": 47.4})
+        self.assertEqual((st["q:301"]["ko"], st["q:301"]["lv"], st["q:301"]["min"]), ("아이언포지에 보고", 15, 10))
+        self.assertEqual(st["i:2589"]["ko"], "리넨 옷감")
+        st2 = {"g:240": {"k": "g", "id": 240, "n": "Marshal Dughan", "map": 1436}}     # wowdb 값은 덮지 않음
+        al.harvest_local(json.dumps({"source": "QuestieDB@x", "kind": "npc", "data": {
+            "id": 240, "name_ko": "치안대장 더그한", "locations": [{"ui_map_id": 1429, "x": 42.1, "y": 65.9}]}}), st2)
+        self.assertEqual((st2["g:240"]["map"], st2["g:240"]["ko"]), (1436, "치안대장 더그한"))
+        for bad in ("not json", json.dumps({"kind": "npc", "id": 1, "name_ko": "가나"}), json.dumps([1, 2])):
+            s = {}
+            al.harvest_local(bad, s)
+            self.assertEqual(s, {})                                         # wowlocal 결과가 아니면 무시
+
+
+class LinkTest(unittest.TestCase):
+    def apply(self, lines, refs=(), log=LOG, ents=None):
+        res = {"lines": list(lines), "refs": list(refs), "entities_used": {}}
+        return al.apply(res, log, harvested() if ents is None else ents)
+
+    def test_screenshot_case(self):
+        out = self.apply(["먼저 '아이언포지에 보고'를 완료하세요.",
+                          "예른 혼헬름에게서 받아 발굴조사단장 스톰파이크에게 가져갑니다.",
+                          "다음으로 “초크술 현상수배”도 진행하세요."])
+        self.assertEqual(out["lines"], ["먼저 {q:301}를 완료하세요.",
+                                        "{g:1105}에게서 받아 {g:1356}에게 가져갑니다.",
+                                        "다음으로 {q:256}도 진행하세요."])
+        self.assertEqual([(r["k"], r["id"]) for r in out["refs"]], [("q", 301), ("g", 1105), ("g", 1356), ("q", 256)])
+        g = out["refs"][1]
+        self.assertEqual((g["map"], g["x"], g["y"], g["ko"]), (1432, 37.2, 47.4, "예른 혼헬름"))
+        q = out["refs"][0]
+        self.assertEqual((q["ko"], q["lv"]), ("아이언포지에 보고", 15))       # 로그 퀘스트가 우선
+        self.assertIn("q:256", out["entities_used"])
+
+    def test_ambiguous_not_linked(self):
+        ents = {"g:1": {"k": "g", "id": 1, "ko": "경비병"}, "g:2": {"k": "g", "id": 2, "ko": "경비병"},
+                "q:9": {"k": "q", "id": 9, "ko": "아이언포지에 보고"}}
+        out = self.apply(["경비병에게 말을 거세요. 아이언포지에 보고"], ents=ents)
+        self.assertEqual(out["lines"], ["경비병에게 말을 거세요. {q:301}"])      # 동명은 로그 퀘스트 우선, NPC 동명은 비치환
+        out = self.apply(["아이언포지에 보고"], log=[{"id": 1, "title": "아이언포지에 보고"},
+                                                     {"id": 2, "title": "아이언포지에 보고"}], ents={})
+        self.assertEqual(out["lines"], ["아이언포지에 보고"])                  # 로그 안에서도 모호하면 그대로
+
+    def test_existing_token_and_adjacent_token(self):
+        out = self.apply(["{q:301} 아이언포지에 보고 를 끝내세요", "이미 {g:1105} 있음", "{q:301}"],
+                         refs=[{"k": "q", "id": 301, "n": "Report to Ironforge"}])
+        self.assertEqual(out["lines"], ["{q:301} 아이언포지에 보고 를 끝내세요", "이미 {g:1105} 있음", "{q:301}"])
+        self.assertEqual(self.apply(["{q:아이언포지에 보고}"])["lines"], ["{q:아이언포지에 보고}"])  # 토큰 안은 그대로
+
+    def test_non_hangul_and_short_untouched(self):
+        ents = {"g:5": {"k": "g", "id": 5, "ko": "Hogger"}, "g:6": {"k": "g", "id": 6, "ko": "곰"}}
+        out = self.apply(["Hogger 근처의 곰 Report to Ironforge"], ents=ents, log=[])
+        self.assertEqual(out["lines"], ["Hogger 근처의 곰 Report to Ironforge"])
+
+    def test_repeated_name_all_replaced_one_ref(self):
+        out = self.apply(["아이언포지에 보고, 다시 아이언포지에 보고", "또 '아이언포지에 보고'"])
+        self.assertEqual(out["lines"], ["{q:301}, 다시 {q:301}", "또 {q:301}"])
+        self.assertEqual([r["id"] for r in out["refs"]], [301])
+
+    def test_longest_first(self):
+        ents = {"g:1356": {"k": "g", "id": 1356, "ko": "발굴조사단장 스톰파이크"}, "g:7": {"k": "g", "id": 7, "ko": "스톰파이크"}}
+        out = self.apply(["발굴조사단장 스톰파이크와 스톰파이크"], ents=ents, log=[])
+        self.assertEqual(out["lines"], ["{g:1356}와 {g:7}"])
+
+    def test_refs_limit_16(self):
+        log = [{"id": 1000 + i, "title": f"퀘스트제목{i:02d}"} for i in range(20)]
+        out = self.apply([" ".join(f"퀘스트제목{i:02d}" for i in range(20))], log=log, ents={})
+        self.assertEqual(len(out["refs"]), 16)
+        self.assertEqual(out["refs"][0]["id"], 1000)
+        self.assertEqual(out["lines"][0].count("{q:"), 20)                  # 본문은 모두 토큰
+
+
+class EnglishAndHarvestTest(unittest.TestCase):
+    def test_harvest_place_and_spell(self):
+        st = {}
+        al.harvest_local(json.dumps({"source": "wago.tools DB2@1 + QuestieDB@x", "kind": "place", "facilities": {
+            "trainer": {"npcs": [{"id": 812, "name_ko": "알마 제인로즈", "ui_map_id": 1433, "x": 16.6, "y": 45.77}]}}}), st)
+        al.harvest_local(json.dumps({"source": "wago.tools DB2@1", "kind": "spell", "id": 818, "name_ko": "작은 모닥불",
+                                     "name_en": "Basic Campfire"}), st)
+        self.assertEqual(st["g:812"]["map"], 1433)
+        self.assertEqual(st["s:818"]["ko"], "작은 모닥불")
+        t, added = al.link_text("교관은 알마 제인로즈, 주문은 작은 모닥불", al.build_candidates(entities=st))
+        self.assertEqual(added, ["g:812", "s:818"])
+
+    def test_english_to_token_and_paren_cleanup(self):
+        ent = {"k": "i", "id": 4471, "n": "Flint and Tinder", "ko": "부싯돌과 불쏘시개"}
+        res = {"lines": ["도구는 Flint and Tinder입니다.", "재료는 {i:4470} 1개(Simple Wood, ), 끝.",
+                         "주문 {s:818}({s:818}, 주문 1229737)입니다."],
+               "entities_used": {"i:4470": {"k": "i", "id": 4470, "n": "Simple Wood", "ko": "장작나무"},
+                                 "s:818": {"k": "s", "id": 818, "n": "Basic Campfire", "ko": "작은 모닥불"}}}
+        out = al.apply(res, en_lookup=lambda ph: [("flint and tinder", "i:4471", ent),
+                                                    ("simple wood", "i:4470", {"k": "i", "id": 4470, "ko": "장작나무"})])
+        self.assertEqual(out["lines"][0], "도구는 {i:4471}입니다.")
+        self.assertEqual(out["lines"][1], "재료는 {i:4470} 1개, 끝.")
+        self.assertEqual(out["lines"][2], "주문 {s:818}입니다.")
+
+    def test_english_phrases_skip_tokens(self):
+        ph = al.english_phrases(["{i:1} Flint and Tinder 와 Simple Wood"])
+        self.assertIn("Flint and Tinder", ph)
+        self.assertIn("Simple Wood", ph)
+
+
+class LinkRobustnessTest(unittest.TestCase):
+    ENTS = {"g:151": {"k": "g", "id": 151, "ko": "브로그 햄피스트", "map": 1429, "x": 44.0, "y": 65.9},
+            "i:278083": {"k": "i", "id": 278083, "ko": "의식용 부싯돌과 불쏘시개"},
+            "i:281044": {"k": "i", "id": 281044, "ko": "의식용 부싯돌과 불쏘시개"},
+            "i:4471": {"k": "i", "id": 4471, "ko": "부싯돌과 불쏘시개"}}
+
+    def test_ambiguous_longer_name_blocks_short_name(self):
+        res = {"lines": ["비슷한 '의식용 부싯돌과 불쏘시개'는 아닙니다. 필요한 것은 부싯돌과 불쏘시개입니다."], "entities_used": {}}
+        out = al.apply(res, entities=self.ENTS)["lines"][0]
+        self.assertIn("'의식용 부싯돌과 불쏘시개'", out)
+        self.assertIn("{i:4471}입니다", out)
+
+    def test_fuzzy_npc_one_syllable_and_coords(self):
+        res = {"lines": ["엘윈 숲(지도 1429)에서 브로그 햄퍼스트에게 삽니다. 좌표는 (44.0, 65.9)이고 같은 지도입니다."],
+               "entities_used": {}}
+        out = al.apply(res, entities=self.ENTS)["lines"][0]
+        self.assertEqual(out, "엘윈 숲에서 {g:151}에게 삽니다. 같은 지도입니다.")
+
+    def test_fuzzy_needs_unique_and_not_exact(self):
+        ents = {"g:1": {"k": "g", "id": 1, "ko": "브로그 햄피스트"}, "g:2": {"k": "g", "id": 2, "ko": "브로그 햄피스터"}}
+        t, added = al.link_fuzzy("브로그 햄피스타가 있다", ents)      # 두 NPC 와 한 글자 차이 → 건드리지 않음
+        self.assertEqual((t, added), ("브로그 햄피스타가 있다", []))
+
+
+class ObjectMapLinkTest(unittest.TestCase):
+    IDX = {"붉은마루산맥": {1433}, "엘윈숲": {1429}}
+
+    def test_object_name_with_map_id_and_bare_coords(self):
+        ln = "시작은 돌망루 요새 근처의 오래된 사자상(1433번 지도, 79.4, 46.8)이고, 종료는 빈 항아리(58.2, 49.8)입니다."
+        out, added = al.link_maps(ln, self.IDX)
+        self.assertEqual(out, "시작은 돌망루 요새 근처의 {m:오래된 사자상@79.4,46.8}이고, 종료는 {m:빈 항아리@58.2,49.8}입니다.")
+        self.assertEqual({e["map"] for _, e in added}, {1433})
+
+    def test_unknown_map_id_or_no_map_context_untouched(self):
+        self.assertEqual(al.link_maps("사자상(99999번 지도, 1.0, 2.0)입니다", self.IDX)[0],
+                         "사자상(99999번 지도, 1.0, 2.0)입니다")
+        self.assertEqual(al.link_maps("빈 항아리(58.2, 49.8)입니다", self.IDX)[0], "빈 항아리(58.2, 49.8)입니다")
+
+
+class ServiceAutolinkTest(unittest.TestCase):
+    def test_finalize_links_log_and_local(self):
+        e = Env()
+        try:
+            e.svc.names = sv.NamesKo(None)
+            res = {"ok": True, "conf": "mid", "lines": ["'아이언포지에 보고'를 들고 예른 혼헬름에게"],
+                   "entities": harvested()}
+            out = e.svc._finalize(res, {**BASE_Q, "level": 15, "locale": "koKR", "meta": {"quests": LOG}}, None,
+                                  remote=False)
+            self.assertEqual(out["lines"], ["{q:301}를 들고 {g:1105}에게"])
+            self.assertEqual([(r["k"], r["id"]) for r in out["refs"]], [("q", 301), ("g", 1105)])
+        finally:
+            e.close()
+
+    def test_fast_tier_gets_refs_from_quest_log(self):
+        e = Env()
+        try:
+            def ask_fn(q, on_event=None, tier="deep", proc_holder=None, timeout=None, **_):
+                return {"ok": True, "tier": tier, "conf": "low", "src": "fake",
+                        "lines": ["진행 중인 '초크술 현상수배'부터 끝내세요" if tier == "fast" else "자세히: 초크술 현상수배"]}
+            e.svc.ask_fn = ask_fn
+            e.svc.fast_enabled = True
+            e.frame("Q", **{**BASE_Q, "intent": "ask"}, text="뭐부터 할까", quests="256,22,0,초크술 현상수배",
+                    qid=f"{SID}-1", slot="1")
+            e.settle()
+            d = e.svc.get_query("AbCd12-1")
+            self.assertEqual([a["lines"] for a in d["answers"]], [["진행 중인 {q:256}부터 끝내세요"], ["자세히: {q:256}"]])
+            txt = (e.store.root / "WowfAskSlot001" / "Data.lua").read_text(encoding="utf-8")
+            self.assertIn("{q:256}", txt)
+            self.assertIn('ko = "초크술 현상수배"', txt)              # 빠른 답에도 refs
+        finally:
+            e.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

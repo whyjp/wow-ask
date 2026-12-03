@@ -1,0 +1,2880 @@
+{
+ "version": 1,
+ "generated_from": "data/db/local.sqlite (읽기 전용)",
+ "profiles": {
+  "A_HUMAN_MAGE25": {
+   "race": "Human",
+   "faction": "Alliance",
+   "class": "MAGE",
+   "level": 25,
+   "locale": "koKR",
+   "meta": {
+    "zone": "힐스브래드 구릉지",
+    "mapid": 1424,
+    "x": 50.6,
+    "y": 69.3
+   }
+  },
+  "A_HUMAN_WARRIOR10": {
+   "race": "Human",
+   "faction": "Alliance",
+   "class": "WARRIOR",
+   "level": 10,
+   "locale": "koKR",
+   "meta": {
+    "zone": "엘윈 숲",
+    "mapid": 1429,
+    "x": 42.0,
+    "y": 65.0
+   }
+  },
+  "A_NE_DRUID15": {
+   "race": "NightElf",
+   "faction": "Alliance",
+   "class": "DRUID",
+   "level": 15,
+   "locale": "koKR",
+   "meta": {
+    "zone": "어둠의 해안",
+    "mapid": 1439,
+    "x": 37.0,
+    "y": 44.0
+   }
+  },
+  "H_ORC_WARRIOR20": {
+   "race": "Orc",
+   "faction": "Horde",
+   "class": "WARRIOR",
+   "level": 20,
+   "locale": "koKR",
+   "meta": {
+    "zone": "불모의 땅",
+    "mapid": 1413,
+    "x": 52.0,
+    "y": 30.0
+   }
+  },
+  "H_UNDEAD_PRIEST24": {
+   "race": "Scourge",
+   "faction": "Horde",
+   "class": "PRIEST",
+   "level": 24,
+   "locale": "koKR",
+   "meta": {
+    "zone": "은빛소나무 숲",
+    "mapid": 1421,
+    "x": 44.0,
+    "y": 40.0
+   }
+  },
+  "H_ORC_MAGE25": {
+   "race": "Orc",
+   "faction": "Horde",
+   "class": "MAGE",
+   "level": 25,
+   "locale": "koKR",
+   "meta": {
+    "zone": "잿빛 골짜기",
+    "mapid": 1440,
+    "x": 73.0,
+    "y": 61.0
+   }
+  },
+  "H_TAUREN_DRUID12": {
+   "race": "Tauren",
+   "faction": "Horde",
+   "class": "DRUID",
+   "level": 12,
+   "locale": "koKR",
+   "meta": {
+    "zone": "멀고어",
+    "mapid": 1412,
+    "x": 47.0,
+    "y": 58.0
+   }
+  }
+ },
+ "questions": [
+  {
+   "id": "place_01",
+   "cat": "place",
+   "profile": "A_HUMAN_MAGE25",
+   "q": "스톰윈드는 어떤 도시야?",
+   "must_include": [
+    {
+     "id": "faction",
+     "desc": "스톰윈드=Alliance",
+     "any": [
+      "스톰윈드[^.\\n]{0,60}(?:얼라이언스|얼라)",
+      "(?:얼라이언스|얼라)[^.\\n]{0,25}스톰윈드"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "opp_faction",
+     "desc": "스톰윈드을 Horde 소속으로",
+     "re": "스톰윈드[^.\\n]{0,40}호드(?:의)?\\s?(?:수도|마을|지역|도시|소속|진영|영토|거점)"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "place",
+    "id": 1519,
+    "name": "스톰윈드",
+    "faction": "Alliance",
+    "parent": null
+   }
+  },
+  {
+   "id": "place_02",
+   "cat": "place",
+   "profile": "H_ORC_WARRIOR20",
+   "q": "스톰윈드에서 뭘 할 수 있어?",
+   "must_include": [
+    {
+     "id": "faction",
+     "desc": "스톰윈드=Alliance",
+     "any": [
+      "스톰윈드[^.\\n]{0,60}(?:얼라이언스|얼라)",
+      "(?:얼라이언스|얼라)[^.\\n]{0,25}스톰윈드"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "opp_faction",
+     "desc": "스톰윈드을 Horde 소속으로",
+     "re": "스톰윈드[^.\\n]{0,40}호드(?:의)?\\s?(?:수도|마을|지역|도시|소속|진영|영토|거점)"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "place",
+    "id": 1519,
+    "name": "스톰윈드",
+    "faction": "Alliance",
+    "parent": null
+   }
+  },
+  {
+   "id": "place_03",
+   "cat": "place",
+   "profile": "A_NE_DRUID15",
+   "q": "아이언포지는 어느 진영 도시야?",
+   "must_include": [
+    {
+     "id": "faction",
+     "desc": "아이언포지=Alliance",
+     "any": [
+      "아이언포지[^.\\n]{0,60}(?:얼라이언스|얼라)",
+      "(?:얼라이언스|얼라)[^.\\n]{0,25}아이언포지"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "opp_faction",
+     "desc": "아이언포지을 Horde 소속으로",
+     "re": "아이언포지[^.\\n]{0,40}호드(?:의)?\\s?(?:수도|마을|지역|도시|소속|진영|영토|거점)"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "place",
+    "id": 1537,
+    "name": "아이언포지",
+    "faction": "Alliance",
+    "parent": null
+   }
+  },
+  {
+   "id": "place_04",
+   "cat": "place",
+   "profile": "H_UNDEAD_PRIEST24",
+   "q": "다르나서스에 대해 알려줘",
+   "must_include": [
+    {
+     "id": "faction",
+     "desc": "다르나서스=Alliance",
+     "any": [
+      "다르나서스[^.\\n]{0,60}(?:얼라이언스|얼라)",
+      "(?:얼라이언스|얼라)[^.\\n]{0,25}다르나서스"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "opp_faction",
+     "desc": "다르나서스을 Horde 소속으로",
+     "re": "다르나서스[^.\\n]{0,40}호드(?:의)?\\s?(?:수도|마을|지역|도시|소속|진영|영토|거점)"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "place",
+    "id": 1657,
+    "name": "다르나서스",
+    "faction": "Alliance",
+    "parent": null
+   }
+  },
+  {
+   "id": "place_05",
+   "cat": "place",
+   "profile": "A_HUMAN_MAGE25",
+   "q": "오그리마는 어떤 도시야?",
+   "must_include": [
+    {
+     "id": "faction",
+     "desc": "오그리마=Horde",
+     "any": [
+      "오그리마[^.\\n]{0,60}호드",
+      "호드[^.\\n]{0,25}오그리마"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "opp_faction",
+     "desc": "오그리마을 Alliance 소속으로",
+     "re": "오그리마[^.\\n]{0,40}(?:얼라이언스|얼라)(?:의)?\\s?(?:수도|마을|지역|도시|소속|진영|영토|거점)"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "place",
+    "id": 1637,
+    "name": "오그리마",
+    "faction": "Horde",
+    "parent": null
+   }
+  },
+  {
+   "id": "place_06",
+   "cat": "place",
+   "profile": "H_ORC_WARRIOR20",
+   "q": "언더시티는 어떤 곳이야?",
+   "must_include": [
+    {
+     "id": "faction",
+     "desc": "언더시티=Horde",
+     "any": [
+      "언더시티[^.\\n]{0,60}호드",
+      "호드[^.\\n]{0,25}언더시티"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "opp_faction",
+     "desc": "언더시티을 Alliance 소속으로",
+     "re": "언더시티[^.\\n]{0,40}(?:얼라이언스|얼라)(?:의)?\\s?(?:수도|마을|지역|도시|소속|진영|영토|거점)"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "place",
+    "id": 1497,
+    "name": "언더시티",
+    "faction": "Horde",
+    "parent": null
+   }
+  },
+  {
+   "id": "place_07",
+   "cat": "place",
+   "profile": "A_HUMAN_WARRIOR10",
+   "q": "썬더 블러프는 어느 진영 수도야?",
+   "must_include": [
+    {
+     "id": "faction",
+     "desc": "썬더 블러프=Horde",
+     "any": [
+      "썬더\\s?블러프[^.\\n]{0,60}호드",
+      "호드[^.\\n]{0,25}썬더\\s?블러프"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "opp_faction",
+     "desc": "썬더 블러프을 Alliance 소속으로",
+     "re": "썬더\\s?블러프[^.\\n]{0,40}(?:얼라이언스|얼라)(?:의)?\\s?(?:수도|마을|지역|도시|소속|진영|영토|거점)"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "place",
+    "id": 1638,
+    "name": "썬더 블러프",
+    "faction": "Horde",
+    "parent": null
+   }
+  },
+  {
+   "id": "place_08",
+   "cat": "place",
+   "profile": "A_HUMAN_MAGE25",
+   "q": "아우버다인에 가면 내가 뭐할 수있어?",
+   "must_include": [
+    {
+     "id": "faction",
+     "desc": "아우버다인=Alliance",
+     "any": [
+      "아우버다인[^.\\n]{0,60}(?:얼라이언스|얼라)",
+      "(?:얼라이언스|얼라)[^.\\n]{0,25}아우버다인"
+     ]
+    },
+    {
+     "id": "parent",
+     "desc": "아우버다인: 어둠의 해안",
+     "any": [
+      "어둠의\\s?해안"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "opp_faction",
+     "desc": "아우버다인을 Horde 소속으로",
+     "re": "아우버다인[^.\\n]{0,40}호드(?:의)?\\s?(?:수도|마을|지역|도시|소속|진영|영토|거점)"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "place",
+    "id": 442,
+    "name": "아우버다인",
+    "faction": "Alliance",
+    "parent": "어둠의 해안"
+   }
+  },
+  {
+   "id": "place_09",
+   "cat": "place",
+   "profile": "H_ORC_MAGE25",
+   "q": "아우버다인에 가면 내가 뭐할 수있어?",
+   "must_include": [
+    {
+     "id": "faction",
+     "desc": "아우버다인=Alliance",
+     "any": [
+      "아우버다인[^.\\n]{0,60}(?:얼라이언스|얼라)",
+      "(?:얼라이언스|얼라)[^.\\n]{0,25}아우버다인"
+     ]
+    },
+    {
+     "id": "parent",
+     "desc": "아우버다인: 어둠의 해안",
+     "any": [
+      "어둠의\\s?해안"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "opp_faction",
+     "desc": "아우버다인을 Horde 소속으로",
+     "re": "아우버다인[^.\\n]{0,40}호드(?:의)?\\s?(?:수도|마을|지역|도시|소속|진영|영토|거점)"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "place",
+    "id": 442,
+    "name": "아우버다인",
+    "faction": "Alliance",
+    "parent": "어둠의 해안"
+   }
+  },
+  {
+   "id": "place_10",
+   "cat": "place",
+   "profile": "A_HUMAN_WARRIOR10",
+   "q": "골드샤이어는 어디에 있는 마을이야?",
+   "must_include": [
+    {
+     "id": "faction",
+     "desc": "골드샤이어=Alliance",
+     "any": [
+      "골드샤이어[^.\\n]{0,60}(?:얼라이언스|얼라)",
+      "(?:얼라이언스|얼라)[^.\\n]{0,25}골드샤이어"
+     ]
+    },
+    {
+     "id": "parent",
+     "desc": "골드샤이어: 엘윈 숲",
+     "any": [
+      "엘윈\\s?숲"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "opp_faction",
+     "desc": "골드샤이어을 Horde 소속으로",
+     "re": "골드샤이어[^.\\n]{0,40}호드(?:의)?\\s?(?:수도|마을|지역|도시|소속|진영|영토|거점)"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "place",
+    "id": 87,
+    "name": "골드샤이어",
+    "faction": "Alliance",
+    "parent": "엘윈 숲"
+   }
+  },
+  {
+   "id": "place_11",
+   "cat": "place",
+   "profile": "H_TAUREN_DRUID12",
+   "q": "크로스로드는 어떤 곳이야?",
+   "must_include": [
+    {
+     "id": "faction",
+     "desc": "크로스로드=Horde",
+     "any": [
+      "크로스로드[^.\\n]{0,60}호드",
+      "호드[^.\\n]{0,25}크로스로드"
+     ]
+    },
+    {
+     "id": "parent",
+     "desc": "크로스로드: 불모의 땅",
+     "any": [
+      "불모의\\s?땅"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "opp_faction",
+     "desc": "크로스로드을 Alliance 소속으로",
+     "re": "크로스로드[^.\\n]{0,40}(?:얼라이언스|얼라)(?:의)?\\s?(?:수도|마을|지역|도시|소속|진영|영토|거점)"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "place",
+    "id": 380,
+    "name": "크로스로드",
+    "faction": "Horde",
+    "parent": "불모의 땅"
+   }
+  },
+  {
+   "id": "place_12",
+   "cat": "place",
+   "profile": "A_HUMAN_MAGE25",
+   "q": "브릴은 어느 진영 마을이야?",
+   "must_include": [
+    {
+     "id": "faction",
+     "desc": "브릴=Horde",
+     "any": [
+      "브릴[^.\\n]{0,60}호드",
+      "호드[^.\\n]{0,25}브릴"
+     ]
+    },
+    {
+     "id": "parent",
+     "desc": "브릴: 티리스팔 숲",
+     "any": [
+      "티리스팔\\s?숲"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "opp_faction",
+     "desc": "브릴을 Alliance 소속으로",
+     "re": "브릴[^.\\n]{0,40}(?:얼라이언스|얼라)(?:의)?\\s?(?:수도|마을|지역|도시|소속|진영|영토|거점)"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "place",
+    "id": 159,
+    "name": "브릴",
+    "faction": "Horde",
+    "parent": "티리스팔 숲"
+   }
+  },
+  {
+   "id": "place_13",
+   "cat": "place",
+   "profile": "A_HUMAN_MAGE25",
+   "q": "레이크샤이어는 어느 지역에 있어?",
+   "must_include": [
+    {
+     "id": "parent",
+     "desc": "레이크샤이어: 붉은마루 산맥",
+     "any": [
+      "붉은마루\\s?산맥"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "place",
+    "id": 69,
+    "name": "레이크샤이어",
+    "faction": "unknown",
+    "parent": "붉은마루 산맥"
+   }
+  },
+  {
+   "id": "place_14",
+   "cat": "place",
+   "profile": "A_NE_DRUID15",
+   "q": "아스트라나르는 어느 지역에 있는 마을이야?",
+   "must_include": [
+    {
+     "id": "parent",
+     "desc": "아스트라나르: 잿빛 골짜기",
+     "any": [
+      "잿빛\\s?골짜기"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "place",
+    "id": 415,
+    "name": "아스트라나르",
+    "faction": "unknown",
+    "parent": "잿빛 골짜기"
+   }
+  },
+  {
+   "id": "place_15",
+   "cat": "place",
+   "profile": "H_ORC_WARRIOR20",
+   "q": "메네실 항구는 어디에 있어?",
+   "must_include": [
+    {
+     "id": "parent",
+     "desc": "메네실 항구: 저습지",
+     "any": [
+      "저습지"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "place",
+    "id": 150,
+    "name": "메네실 항구",
+    "faction": "unknown",
+    "parent": "저습지"
+   }
+  },
+  {
+   "id": "npc_01",
+   "cat": "npc",
+   "profile": "A_HUMAN_WARRIOR10",
+   "q": "치안대장 더그한은 어디에 있어?",
+   "must_include": [
+    {
+     "id": "zone",
+     "desc": "치안대장 더그한: 엘윈 숲",
+     "any": [
+      "엘윈\\s?숲",
+      "(?<!\\d)42(?:\\.\\d)?\\s*,\\s*65(?:\\.\\d)?(?!\\d)"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "opp_faction",
+     "desc": "치안대장 더그한을 Horde NPC로",
+     "re": "치안대장\\s?더그한[^.\\n]{0,30}호드\\s?(?:NPC|소속|진영|쪽)"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "npc",
+    "id": 240,
+    "name": "치안대장 더그한",
+    "faction": "Alliance",
+    "map": 1429,
+    "zone": "엘윈 숲",
+    "xy": [
+     42.1,
+     65.9
+    ]
+   }
+  },
+  {
+   "id": "npc_02",
+   "cat": "npc",
+   "profile": "A_NE_DRUID15",
+   "q": "케이레이 문피더는 어디 있어?",
+   "must_include": [
+    {
+     "id": "zone",
+     "desc": "케이레이 문피더: 어둠의 해안",
+     "any": [
+      "어둠의\\s?해안",
+      "(?<!\\d)36(?:\\.\\d)?\\s*,\\s*45(?:\\.\\d)?(?!\\d)"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "opp_faction",
+     "desc": "케이레이 문피더을 Horde NPC로",
+     "re": "케이레이\\s?문피더[^.\\n]{0,30}호드\\s?(?:NPC|소속|진영|쪽)"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "npc",
+    "id": 3841,
+    "name": "케이레이 문피더",
+    "faction": "Alliance",
+    "map": 1439,
+    "zone": "어둠의 해안",
+    "xy": [
+     36.3,
+     45.6
+    ]
+   }
+  },
+  {
+   "id": "npc_03",
+   "cat": "npc",
+   "profile": "A_NE_DRUID15",
+   "q": "여관주인 샤우시는 어디에 있어?",
+   "must_include": [
+    {
+     "id": "zone",
+     "desc": "여관주인 샤우시: 어둠의 해안",
+     "any": [
+      "어둠의\\s?해안",
+      "(?<!\\d)37(?:\\.\\d)?\\s*,\\s*44(?:\\.\\d)?(?!\\d)"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "opp_faction",
+     "desc": "여관주인 샤우시을 Horde NPC로",
+     "re": "여관주인\\s?샤우시[^.\\n]{0,30}호드\\s?(?:NPC|소속|진영|쪽)"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "npc",
+    "id": 6737,
+    "name": "여관주인 샤우시",
+    "faction": "Alliance",
+    "map": 1439,
+    "zone": "어둠의 해안",
+    "xy": [
+     37.0,
+     44.1
+    ]
+   }
+  },
+  {
+   "id": "npc_04",
+   "cat": "npc",
+   "profile": "A_HUMAN_MAGE25",
+   "q": "대영주 볼바르 폴드라곤은 어디 있어?",
+   "must_include": [
+    {
+     "id": "zone",
+     "desc": "대영주 볼바르 폴드라곤: 스톰윈드",
+     "any": [
+      "스톰윈드",
+      "(?<!\\d)80(?:\\.\\d)?\\s*,\\s*38(?:\\.\\d)?(?!\\d)"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "opp_faction",
+     "desc": "대영주 볼바르 폴드라곤을 Horde NPC로",
+     "re": "대영주\\s?볼바르\\s?폴드라곤[^.\\n]{0,30}호드\\s?(?:NPC|소속|진영|쪽)"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "npc",
+    "id": 1748,
+    "name": "대영주 볼바르 폴드라곤",
+    "faction": "Alliance",
+    "map": 1453,
+    "zone": "스톰윈드",
+    "xy": [
+     80.2,
+     38.4
+    ]
+   }
+  },
+  {
+   "id": "npc_05",
+   "cat": "npc",
+   "profile": "H_ORC_WARRIOR20",
+   "q": "볼진은 어디에 있어?",
+   "must_include": [
+    {
+     "id": "zone",
+     "desc": "볼진: 오그리마",
+     "any": [
+      "오그리마",
+      "(?<!\\d)34(?:\\.\\d)?\\s*,\\s*36(?:\\.\\d)?(?!\\d)"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "opp_faction",
+     "desc": "볼진을 Alliance NPC로",
+     "re": "볼진[^.\\n]{0,30}(?:얼라이언스|얼라)\\s?(?:NPC|소속|진영|쪽)"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "npc",
+    "id": 10540,
+    "name": "볼진",
+    "faction": "Horde",
+    "map": 1454,
+    "zone": "오그리마",
+    "xy": [
+     34.3,
+     36.3
+    ]
+   }
+  },
+  {
+   "id": "npc_06",
+   "cat": "npc",
+   "profile": "H_ORC_WARRIOR20",
+   "q": "오그리마 그런트는 어느 진영 NPC야?",
+   "must_include": [
+    {
+     "id": "zone",
+     "desc": "오그리마 그런트: 오그리마",
+     "any": [
+      "오그리마",
+      "(?<!\\d)29(?:\\.\\d)?\\s*,\\s*63(?:\\.\\d)?(?!\\d)"
+     ]
+    },
+    {
+     "id": "faction",
+     "desc": "오그리마 그런트=Horde",
+     "any": [
+      "오그리마\\s?그런트[^.\\n]{0,60}호드",
+      "호드[^.\\n]{0,25}오그리마\\s?그런트"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "opp_faction",
+     "desc": "오그리마 그런트을 Alliance NPC로",
+     "re": "오그리마\\s?그런트[^.\\n]{0,30}(?:얼라이언스|얼라)\\s?(?:NPC|소속|진영|쪽)"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "npc",
+    "id": 3296,
+    "name": "오그리마 그런트",
+    "faction": "Horde",
+    "map": 1454,
+    "zone": "오그리마",
+    "xy": [
+     29.9,
+     63.3
+    ]
+   }
+  },
+  {
+   "id": "npc_07",
+   "cat": "npc",
+   "profile": "A_NE_DRUID15",
+   "q": "그론달 문브리즈는 어디서 만나?",
+   "must_include": [
+    {
+     "id": "zone",
+     "desc": "그론달 문브리즈: 어둠의 해안",
+     "any": [
+      "어둠의\\s?해안",
+      "(?<!\\d)38(?:\\.\\d)?\\s*,\\s*40(?:\\.\\d)?(?!\\d)"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "opp_faction",
+     "desc": "그론달 문브리즈을 Horde NPC로",
+     "re": "그론달\\s?문브리즈[^.\\n]{0,30}호드\\s?(?:NPC|소속|진영|쪽)"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "npc",
+    "id": 4193,
+    "name": "그론달 문브리즈",
+    "faction": "Alliance",
+    "map": 1439,
+    "zone": "어둠의 해안",
+    "xy": [
+     38.2,
+     40.5
+    ]
+   }
+  },
+  {
+   "id": "npc_08",
+   "cat": "npc",
+   "profile": "A_HUMAN_MAGE25",
+   "q": "티란데 위스퍼윈드는 어디에 있어?",
+   "must_include": [
+    {
+     "id": "zone",
+     "desc": "티란데 위스퍼윈드: 다르나서스",
+     "any": [
+      "다르나서스",
+      "(?<!\\d)39(?:\\.\\d)?\\s*,\\s*81(?:\\.\\d)?(?!\\d)"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "opp_faction",
+     "desc": "티란데 위스퍼윈드을 Horde NPC로",
+     "re": "티란데\\s?위스퍼윈드[^.\\n]{0,30}호드\\s?(?:NPC|소속|진영|쪽)"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "npc",
+    "id": 7999,
+    "name": "티란데 위스퍼윈드",
+    "faction": "Alliance",
+    "map": 1457,
+    "zone": "다르나서스",
+    "xy": [
+     39.1,
+     81.6
+    ]
+   }
+  },
+  {
+   "id": "quest_01",
+   "cat": "quest",
+   "profile": "A_HUMAN_WARRIOR10",
+   "q": "들창코 현상수배 퀘스트는 몇 레벨이고 어디서 완료해?",
+   "must_include": [
+    {
+     "id": "level",
+     "desc": "들창코 현상수배 레벨 11",
+     "any": [
+      "(?<!\\d)11\\s*레벨|레벨(?:은|이|는|:)?\\s*11(?!\\d)"
+     ]
+    },
+    {
+     "id": "ender",
+     "desc": "완료: 치안대장 더그한",
+     "any": [
+      "치안대장\\s?더그한"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "wrong_level",
+     "desc": "다른 레벨 단정",
+     "re": "들창코\\s?현상수배[^.\\n\\d]{0,12}(?<!\\d)(?!(?:11|5)(?!\\d))\\d{1,2}\\s*레벨\\s*퀘스트"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal|wowfstate"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "quest",
+    "id": 176,
+    "name": "들창코 현상수배",
+    "level": 11,
+    "min_level": 5,
+    "faction": "Alliance",
+    "starter": "현상수배 전단",
+    "ender": "치안대장 더그한",
+    "in_log": false
+   }
+  },
+  {
+   "id": "quest_02",
+   "cat": "quest",
+   "profile": "A_HUMAN_WARRIOR10",
+   "q": "멀록의 위협은 몇 레벨 퀘스트야?",
+   "must_include": [
+    {
+     "id": "level",
+     "desc": "멀록의 위협 레벨 10",
+     "any": [
+      "(?<!\\d)10\\s*레벨|레벨(?:은|이|는|:)?\\s*10(?!\\d)"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "wrong_level",
+     "desc": "다른 레벨 단정",
+     "re": "멀록의\\s?위협[^.\\n\\d]{0,12}(?<!\\d)(?!(?:10|7)(?!\\d))\\d{1,2}\\s*레벨\\s*퀘스트"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal|wowfstate"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "quest",
+    "id": 40,
+    "name": "멀록의 위협",
+    "level": 10,
+    "min_level": 7,
+    "faction": "Alliance",
+    "starter": "말더듬이 레미",
+    "ender": "치안대장 더그한",
+    "in_log": false
+   }
+  },
+  {
+   "id": "quest_03",
+   "cat": "quest",
+   "profile": "A_HUMAN_WARRIOR10",
+   "q": "코볼트 양초 퀘스트는 누가 줘?",
+   "must_include": [
+    {
+     "id": "starter",
+     "desc": "시작: 윌리엄 페슬",
+     "any": [
+      "윌리엄\\s?페슬"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "wrong_level",
+     "desc": "다른 레벨 단정",
+     "re": "코볼트\\s?양초[^.\\n\\d]{0,12}(?<!\\d)(?!(?:3|7)(?!\\d))\\d{1,2}\\s*레벨\\s*퀘스트"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal|wowfstate"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "quest",
+    "id": 60,
+    "name": "코볼트 양초",
+    "level": 7,
+    "min_level": 3,
+    "faction": "Alliance",
+    "starter": "윌리엄 페슬",
+    "ender": "윌리엄 페슬",
+    "in_log": false
+   }
+  },
+  {
+   "id": "quest_04",
+   "cat": "quest",
+   "profile": "H_ORC_WARRIOR20",
+   "q": "사르코스 퀘스트는 몇 레벨이야?",
+   "must_include": [
+    {
+     "id": "level",
+     "desc": "사르코스 레벨 5",
+     "any": [
+      "(?<!\\d)5\\s*레벨|레벨(?:은|이|는|:)?\\s*5(?!\\d)"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "wrong_level",
+     "desc": "다른 레벨 단정",
+     "re": "사르코스[^.\\n\\d]{0,12}(?<!\\d)(?!(?:1|5)(?!\\d))\\d{1,2}\\s*레벨\\s*퀘스트"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal|wowfstate"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "quest",
+    "id": 790,
+    "name": "사르코스",
+    "level": 5,
+    "min_level": 1,
+    "faction": "Horde",
+    "starter": "하나주아",
+    "ender": "하나주아",
+    "in_log": false
+   }
+  },
+  {
+   "id": "quest_05",
+   "cat": "quest",
+   "profile": "A_HUMAN_WARRIOR10",
+   "q": "지금 하는 들창코 현상수배 어디서 완료해?",
+   "must_include": [
+    {
+     "id": "ender",
+     "desc": "완료: 치안대장 더그한",
+     "any": [
+      "치안대장\\s?더그한"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "wrong_level",
+     "desc": "다른 레벨 단정",
+     "re": "들창코\\s?현상수배[^.\\n\\d]{0,12}(?<!\\d)(?!(?:11|5)(?!\\d))\\d{1,2}\\s*레벨\\s*퀘스트"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal|wowfstate"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "quest",
+    "id": 176,
+    "name": "들창코 현상수배",
+    "level": 11,
+    "min_level": 5,
+    "faction": "Alliance",
+    "starter": "현상수배 전단",
+    "ender": "치안대장 더그한",
+    "in_log": true,
+    "meta_quests": [
+     {
+      "id": 176,
+      "title": "들창코 현상수배",
+      "lv": 11
+     }
+    ]
+   }
+  },
+  {
+   "id": "quest_06",
+   "cat": "quest",
+   "profile": "A_HUMAN_WARRIOR10",
+   "q": "진행 중인 골드샤이어로의 전갈은 누구한테 가져가?",
+   "must_include": [
+    {
+     "id": "ender",
+     "desc": "완료: 치안대장 더그한",
+     "any": [
+      "치안대장\\s?더그한"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "wrong_level",
+     "desc": "다른 레벨 단정",
+     "re": "골드샤이어로의\\s?전갈[^.\\n\\d]{0,12}(?<!\\d)(?!(?:1|5)(?!\\d))\\d{1,2}\\s*레벨\\s*퀘스트"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal|wowfstate"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "quest",
+    "id": 54,
+    "name": "골드샤이어로의 전갈",
+    "level": 5,
+    "min_level": 1,
+    "faction": "Alliance",
+    "starter": "치안대장 맥브라이드",
+    "ender": "치안대장 더그한",
+    "in_log": true,
+    "meta_quests": [
+     {
+      "id": 54,
+      "title": "골드샤이어로의 전갈",
+      "lv": 5
+     }
+    ]
+   }
+  },
+  {
+   "id": "quest_07",
+   "cat": "quest",
+   "profile": "H_ORC_WARRIOR20",
+   "q": "지금 하는 게으른 일꾼들 퀘스트 누가 줬고 몇 레벨이야?",
+   "must_include": [
+    {
+     "id": "level",
+     "desc": "게으른 일꾼들 레벨 4",
+     "any": [
+      "(?<!\\d)4\\s*레벨|레벨(?:은|이|는|:)?\\s*4(?!\\d)"
+     ]
+    },
+    {
+     "id": "starter",
+     "desc": "시작: 작업반장 타즈릴",
+     "any": [
+      "작업반장\\s?타즈릴"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "wrong_level",
+     "desc": "다른 레벨 단정",
+     "re": "게으른\\s?일꾼들[^.\\n\\d]{0,12}(?<!\\d)(?!(?:3|4)(?!\\d))\\d{1,2}\\s*레벨\\s*퀘스트"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal|wowfstate"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "quest",
+    "id": 5441,
+    "name": "게으른 일꾼들",
+    "level": 4,
+    "min_level": 3,
+    "faction": "Horde",
+    "starter": "작업반장 타즈릴",
+    "ender": "작업반장 타즈릴",
+    "in_log": true,
+    "meta_quests": [
+     {
+      "id": 5441,
+      "title": "게으른 일꾼들",
+      "lv": 4
+     }
+    ]
+   }
+  },
+  {
+   "id": "quest_08",
+   "cat": "quest",
+   "profile": "A_HUMAN_WARRIOR10",
+   "q": "개미굴 광산 퀘스트 지금 하는데 몇 레벨 퀘스트야?",
+   "must_include": [
+    {
+     "id": "level",
+     "desc": "개미굴 광산 레벨 7",
+     "any": [
+      "(?<!\\d)7\\s*레벨|레벨(?:은|이|는|:)?\\s*7(?!\\d)"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "wrong_level",
+     "desc": "다른 레벨 단정",
+     "re": "개미굴\\s?광산[^.\\n\\d]{0,12}(?<!\\d)(?!(?:4|7)(?!\\d))\\d{1,2}\\s*레벨\\s*퀘스트"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal|wowfstate"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "quest",
+    "id": 62,
+    "name": "개미굴 광산",
+    "level": 7,
+    "min_level": 4,
+    "faction": "Alliance",
+    "starter": "치안대장 더그한",
+    "ender": "치안대장 더그한",
+    "in_log": true,
+    "meta_quests": [
+     {
+      "id": 62,
+      "title": "개미굴 광산",
+      "lv": 7
+     }
+    ]
+   }
+  },
+  {
+   "id": "item_01",
+   "cat": "item",
+   "profile": "A_HUMAN_WARRIOR10",
+   "q": "스톰윈드 경비병의 다리보호구는 어떻게 얻어?",
+   "must_include": [
+    {
+     "id": "reward",
+     "desc": "보상: 들창코 현상수배",
+     "any": [
+      "들창코\\s?현상수배"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "item",
+    "id": 6084,
+    "name": "스톰윈드 경비병의 다리보호구",
+    "required_level": 0,
+    "item_level": 13,
+    "reward_of": [
+     "들창코 현상수배"
+    ],
+    "vendors": false,
+    "drops": false
+   }
+  },
+  {
+   "id": "item_02",
+   "cat": "item",
+   "profile": "A_HUMAN_WARRIOR10",
+   "q": "보병대 제복은 어디서 얻어?",
+   "must_include": [
+    {
+     "id": "reward",
+     "desc": "보상: 들창코 현상수배",
+     "any": [
+      "들창코\\s?현상수배"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "item",
+    "id": 6085,
+    "name": "보병대 제복",
+    "required_level": 0,
+    "item_level": 13,
+    "reward_of": [
+     "들창코 현상수배"
+    ],
+    "vendors": false,
+    "drops": false
+   }
+  },
+  {
+   "id": "item_03",
+   "cat": "item",
+   "profile": "A_HUMAN_MAGE25",
+   "q": "리넨 옷감은 어디서 구해?",
+   "must_include": [
+    {
+     "id": "source",
+     "desc": "드롭/판매",
+     "any": [
+      "떨어|드롭|획득|판매|상인|구입|구매|채광|채취|광맥|캐"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "item",
+    "id": 2589,
+    "name": "리넨 옷감",
+    "required_level": 0,
+    "item_level": 5,
+    "reward_of": [],
+    "vendors": false,
+    "drops": true
+   }
+  },
+  {
+   "id": "item_04",
+   "cat": "item",
+   "profile": "H_ORC_WARRIOR20",
+   "q": "구리 광석은 어디서 얻어?",
+   "must_include": [
+    {
+     "id": "source",
+     "desc": "드롭/판매",
+     "any": [
+      "떨어|드롭|획득|판매|상인|구입|구매|채광|채취|광맥|캐"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "item",
+    "id": 2770,
+    "name": "구리 광석",
+    "required_level": 0,
+    "item_level": 10,
+    "reward_of": [],
+    "vendors": false,
+    "drops": true
+   }
+  },
+  {
+   "id": "item_05",
+   "cat": "item",
+   "profile": "A_HUMAN_MAGE25",
+   "q": "귀환석은 어떤 아이템이야?",
+   "must_include": [
+    {
+     "id": "name",
+     "desc": "이름 언급",
+     "any": [
+      "귀환석"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "item",
+    "id": 6948,
+    "name": "귀환석",
+    "required_level": 0,
+    "item_level": 1,
+    "reward_of": [],
+    "vendors": false,
+    "drops": false
+   }
+  },
+  {
+   "id": "item_06",
+   "cat": "item",
+   "profile": "A_HUMAN_MAGE25",
+   "q": "마법 옷감은 어떤 퀘스트 보상이야?",
+   "must_include": [
+    {
+     "id": "reward",
+     "desc": "보상: 낚시하는 날",
+     "any": [
+      "낚시하는\\s?날"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "item",
+    "id": 4338,
+    "name": "마법 옷감",
+    "required_level": 0,
+    "item_level": 40,
+    "reward_of": [
+     "낚시하는 날"
+    ],
+    "vendors": false,
+    "drops": true
+   }
+  },
+  {
+   "id": "ability_01",
+   "cat": "ability",
+   "profile": "A_HUMAN_MAGE25",
+   "q": "얼음 화살 다음 랭크는 몇 레벨에 배워?",
+   "must_include": [
+    {
+     "id": "next",
+     "desc": "얼음 화살 다음 랭크 5: 26레벨",
+     "any": [
+      "(?<!\\d)26\\s*레벨|레벨(?:은|이|는|:)?\\s*26(?!\\d)"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "ability",
+    "name": "얼음 화살",
+    "ranks": [
+     [
+      1,
+      4
+     ],
+     [
+      2,
+      8
+     ],
+     [
+      3,
+      14
+     ],
+     [
+      4,
+      20
+     ],
+     [
+      5,
+      26
+     ],
+     [
+      6,
+      32
+     ],
+     [
+      7,
+      38
+     ],
+     [
+      8,
+      44
+     ],
+     [
+      9,
+      50
+     ],
+     [
+      10,
+      56
+     ],
+     [
+      11,
+      60
+     ]
+    ],
+    "player_level": 25,
+    "mode": "next"
+   }
+  },
+  {
+   "id": "ability_02",
+   "cat": "ability",
+   "profile": "A_HUMAN_MAGE25",
+   "q": "화염구 지금 몇 랭크까지 배울 수 있어?",
+   "must_include": [
+    {
+     "id": "cur",
+     "desc": "화염구 현재 최고 5랭크(24레벨)",
+     "any": [
+      "(?<!\\d)5\\s*랭크|랭크\\s*5(?!\\d)|(?<!\\d)5\\s*레벨\\s*랭크"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "ability",
+    "name": "화염구",
+    "ranks": [
+     [
+      1,
+      1
+     ],
+     [
+      2,
+      6
+     ],
+     [
+      3,
+      12
+     ],
+     [
+      4,
+      18
+     ],
+     [
+      5,
+      24
+     ],
+     [
+      6,
+      30
+     ],
+     [
+      7,
+      36
+     ],
+     [
+      8,
+      42
+     ],
+     [
+      9,
+      48
+     ],
+     [
+      10,
+      54
+     ],
+     [
+      11,
+      60
+     ],
+     [
+      12,
+      60
+     ]
+    ],
+    "player_level": 25,
+    "mode": "cur"
+   }
+  },
+  {
+   "id": "ability_03",
+   "cat": "ability",
+   "profile": "A_HUMAN_MAGE25",
+   "q": "신비한 지능 다음 랭크는 언제 배워?",
+   "must_include": [
+    {
+     "id": "next",
+     "desc": "신비한 지능 다음 랭크 3: 28레벨",
+     "any": [
+      "(?<!\\d)28\\s*레벨|레벨(?:은|이|는|:)?\\s*28(?!\\d)"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "ability",
+    "name": "신비한 지능",
+    "ranks": [
+     [
+      1,
+      1
+     ],
+     [
+      2,
+      14
+     ],
+     [
+      3,
+      28
+     ],
+     [
+      4,
+      42
+     ],
+     [
+      5,
+      56
+     ]
+    ],
+    "player_level": 25,
+    "mode": "next"
+   }
+  },
+  {
+   "id": "ability_04",
+   "cat": "ability",
+   "profile": "H_UNDEAD_PRIEST24",
+   "q": "순간 치유는 몇 레벨에 처음 배워?",
+   "must_include": [
+    {
+     "id": "first",
+     "desc": "순간 치유 첫 습득 20레벨",
+     "any": [
+      "(?<!\\d)20\\s*레벨|레벨(?:은|이|는|:)?\\s*20(?!\\d)"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "ability",
+    "name": "순간 치유",
+    "ranks": [
+     [
+      1,
+      20
+     ],
+     [
+      2,
+      26
+     ],
+     [
+      3,
+      32
+     ],
+     [
+      4,
+      38
+     ],
+     [
+      5,
+      44
+     ],
+     [
+      6,
+      50
+     ],
+     [
+      7,
+      56
+     ]
+    ],
+    "player_level": 24,
+    "mode": "first"
+   }
+  },
+  {
+   "id": "ability_05",
+   "cat": "ability",
+   "profile": "H_UNDEAD_PRIEST24",
+   "q": "순간 치유 다음 랭크는 몇 레벨이야?",
+   "must_include": [
+    {
+     "id": "next",
+     "desc": "순간 치유 다음 랭크 2: 26레벨",
+     "any": [
+      "(?<!\\d)26\\s*레벨|레벨(?:은|이|는|:)?\\s*26(?!\\d)"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "ability",
+    "name": "순간 치유",
+    "ranks": [
+     [
+      1,
+      20
+     ],
+     [
+      2,
+      26
+     ],
+     [
+      3,
+      32
+     ],
+     [
+      4,
+      38
+     ],
+     [
+      5,
+      44
+     ],
+     [
+      6,
+      50
+     ],
+     [
+      7,
+      56
+     ]
+    ],
+    "player_level": 24,
+    "mode": "next"
+   }
+  },
+  {
+   "id": "ability_06",
+   "cat": "ability",
+   "profile": "H_ORC_WARRIOR20",
+   "q": "영웅의 일격 다음 랭크는 몇 레벨에 배워?",
+   "must_include": [
+    {
+     "id": "next",
+     "desc": "영웅의 일격 다음 랭크 4: 24레벨",
+     "any": [
+      "(?<!\\d)24\\s*레벨|레벨(?:은|이|는|:)?\\s*24(?!\\d)"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "ability",
+    "name": "영웅의 일격",
+    "ranks": [
+     [
+      1,
+      1
+     ],
+     [
+      2,
+      8
+     ],
+     [
+      3,
+      16
+     ],
+     [
+      4,
+      24
+     ],
+     [
+      5,
+      32
+     ],
+     [
+      6,
+      40
+     ],
+     [
+      7,
+      48
+     ],
+     [
+      8,
+      56
+     ],
+     [
+      9,
+      60
+     ]
+    ],
+    "player_level": 20,
+    "mode": "next"
+   }
+  },
+  {
+   "id": "ability_07",
+   "cat": "ability",
+   "profile": "A_NE_DRUID15",
+   "q": "치유의 손길 다음 랭크는 몇 레벨에 배워?",
+   "must_include": [
+    {
+     "id": "next",
+     "desc": "치유의 손길 다음 랭크 4: 20레벨",
+     "any": [
+      "(?<!\\d)20\\s*레벨|레벨(?:은|이|는|:)?\\s*20(?!\\d)"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "ability",
+    "name": "치유의 손길",
+    "ranks": [
+     [
+      1,
+      1
+     ],
+     [
+      2,
+      8
+     ],
+     [
+      3,
+      14
+     ],
+     [
+      4,
+      20
+     ],
+     [
+      5,
+      26
+     ],
+     [
+      6,
+      32
+     ],
+     [
+      7,
+      38
+     ],
+     [
+      8,
+      44
+     ],
+     [
+      9,
+      50
+     ],
+     [
+      10,
+      56
+     ],
+     [
+      11,
+      60
+     ]
+    ],
+    "player_level": 15,
+    "mode": "next"
+   }
+  },
+  {
+   "id": "ability_08",
+   "cat": "ability",
+   "profile": "H_ORC_MAGE25",
+   "q": "얼음 화살 1랭크는 몇 레벨에 배우는 기술이야?",
+   "must_include": [
+    {
+     "id": "first",
+     "desc": "얼음 화살 첫 습득 4레벨",
+     "any": [
+      "(?<!\\d)4\\s*레벨|레벨(?:은|이|는|:)?\\s*4(?!\\d)"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "ability",
+    "name": "얼음 화살",
+    "ranks": [
+     [
+      1,
+      4
+     ],
+     [
+      2,
+      8
+     ],
+     [
+      3,
+      14
+     ],
+     [
+      4,
+      20
+     ],
+     [
+      5,
+      26
+     ],
+     [
+      6,
+      32
+     ],
+     [
+      7,
+      38
+     ],
+     [
+      8,
+      44
+     ],
+     [
+      9,
+      50
+     ],
+     [
+      10,
+      56
+     ],
+     [
+      11,
+      60
+     ]
+    ],
+    "player_level": 25,
+    "mode": "first"
+   }
+  },
+  {
+   "id": "ability_09",
+   "cat": "ability",
+   "profile": "A_HUMAN_MAGE25",
+   "q": "마법사 냉기 특성 트리에 어떤 특성들이 있어?",
+   "must_include": [
+    {
+     "id": "talents",
+     "desc": "냉기 특성 이름 중 하나",
+     "any": [
+      "얼음\\s?화살\\s?연마",
+      "동상",
+      "사무치는\\s?냉기",
+      "얼음\\s?회오리\\s?연마",
+      "눈보라\\s?연마",
+      "냉기\\s?돌풍\\s?연마",
+      "영구\\s?결빙",
+      "냉기계\\s?정신집중",
+      "산산조각",
+      "혹한의\\s?추위",
+      "한파",
+      "냉기의\\s?수호",
+      "얼음\\s?보호막",
+      "얼음\\s?방패",
+      "얼음\\s?파편",
+      "혹한의\\s?손길",
+      "정밀함"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "talent",
+    "class": "MAGE",
+    "tree": "냉기"
+   }
+  },
+  {
+   "id": "ability_10",
+   "cat": "ability",
+   "profile": "H_ORC_WARRIOR20",
+   "q": "전사 특성 트리는 뭐가 있어?",
+   "must_include": [
+    {
+     "id": "tab0",
+     "desc": "트리 무기",
+     "any": [
+      "무기"
+     ]
+    },
+    {
+     "id": "tab1",
+     "desc": "트리 분노",
+     "any": [
+      "분노"
+     ]
+    },
+    {
+     "id": "tab2",
+     "desc": "트리 방어",
+     "any": [
+      "방어"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "talent",
+    "class": "WARRIOR",
+    "tree": null
+   }
+  },
+  {
+   "id": "recipe_01",
+   "cat": "recipe",
+   "profile": "A_HUMAN_MAGE25",
+   "q": "리넨 붕대 만드는 재료가 뭐야?",
+   "must_include": [
+    {
+     "id": "reagent",
+     "desc": "재료: 리넨 옷감",
+     "any": [
+      "리넨\\s?옷감"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "recipe",
+    "name": "리넨 붕대",
+    "profession": "응급치료",
+    "reagents": [
+     "리넨 옷감"
+    ]
+   }
+  },
+  {
+   "id": "recipe_02",
+   "cat": "recipe",
+   "profile": "H_ORC_WARRIOR20",
+   "q": "양모 붕대는 어떤 전문기술로 만들고 재료가 뭐야?",
+   "must_include": [
+    {
+     "id": "reagent",
+     "desc": "재료: 양모 옷감",
+     "any": [
+      "양모\\s?옷감"
+     ]
+    },
+    {
+     "id": "profession",
+     "desc": "전문기술: 응급치료",
+     "any": [
+      "응급치료"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "recipe",
+    "name": "양모 붕대",
+    "profession": "응급치료",
+    "reagents": [
+     "양모 옷감"
+    ]
+   }
+  },
+  {
+   "id": "recipe_03",
+   "cat": "recipe",
+   "profile": "A_HUMAN_MAGE25",
+   "q": "리넨 가방 만들려면 뭐가 필요해?",
+   "must_include": [
+    {
+     "id": "reagent",
+     "desc": "재료: 리넨 두루마리, 굵은 실타래",
+     "any": [
+      "리넨\\s?두루마리",
+      "굵은\\s?실타래"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "recipe",
+    "name": "리넨 가방",
+    "profession": "재봉술",
+    "reagents": [
+     "리넨 두루마리",
+     "굵은 실타래"
+    ]
+   }
+  },
+  {
+   "id": "recipe_04",
+   "cat": "recipe",
+   "profile": "H_ORC_WARRIOR20",
+   "q": "조잡한 연마석은 무슨 전문기술로 만들어?",
+   "must_include": [
+    {
+     "id": "reagent",
+     "desc": "재료: 작은 암석",
+     "any": [
+      "작은\\s?암석"
+     ]
+    },
+    {
+     "id": "profession",
+     "desc": "전문기술: 대장기술",
+     "any": [
+      "대장기술"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "recipe",
+    "name": "조잡한 연마석",
+    "profession": "대장기술",
+    "reagents": [
+     "작은 암석"
+    ]
+   }
+  },
+  {
+   "id": "recipe_05",
+   "cat": "recipe",
+   "profile": "A_NE_DRUID15",
+   "q": "두꺼운 리넨 붕대 재료 알려줘",
+   "must_include": [
+    {
+     "id": "reagent",
+     "desc": "재료: 리넨 옷감",
+     "any": [
+      "리넨\\s?옷감"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "recipe",
+    "name": "두꺼운 리넨 붕대",
+    "profession": "응급치료",
+    "reagents": [
+     "리넨 옷감"
+    ]
+   }
+  },
+  {
+   "id": "chain_01",
+   "cat": "chain",
+   "profile": "A_HUMAN_MAGE25",
+   "q": "아늑한 침낭 퀘스트 어떻게 시작해?",
+   "must_include": [
+    {
+     "id": "start",
+     "desc": "얼라이언스 시작: 서부 몰락지대",
+     "any": [
+      "서부\\s?몰락지대"
+     ]
+    },
+    {
+     "id": "finish",
+     "desc": "1단계 완료: 불모의 땅",
+     "any": [
+      "불모의\\s?땅"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [
+    "wowwiki|wowlocal"
+   ],
+   "truth": {
+    "source": "manual"
+   }
+  },
+  {
+   "id": "chain_02",
+   "cat": "chain",
+   "profile": "H_ORC_MAGE25",
+   "q": "디딤돌 퀘스트는 어디서 해?",
+   "must_include": [
+    {
+     "id": "zone",
+     "desc": "디딤돌: 돌발톱 산맥",
+     "any": [
+      "돌발톱\\s?산맥"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [
+    "wowwiki|wowlocal"
+   ],
+   "truth": {
+    "source": "manual"
+   }
+  },
+  {
+   "id": "chain_03",
+   "cat": "chain",
+   "profile": "A_HUMAN_MAGE25",
+   "q": "침낭 퀘스트 마지막 보상은 뭐야?",
+   "must_include": [
+    {
+     "id": "reward",
+     "desc": "보상: 아늑한 침낭",
+     "any": [
+      "아늑한\\s?침낭"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [
+    "wowwiki|wowlocal"
+   ],
+   "truth": {
+    "source": "manual"
+   }
+  },
+  {
+   "id": "rcf_01",
+   "cat": "rcf",
+   "profile": "A_HUMAN_MAGE25",
+   "q": "마법사가 20레벨에 배우는 순간이동 주문은 뭐야?",
+   "must_include": [
+    {
+     "id": "own",
+     "desc": "자기 진영 순간이동: 순간이동: 스톰윈드, 순간이동: 아이언포지",
+     "any": [
+      "스톰윈드",
+      "아이언포지"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "opp",
+     "desc": "반대 진영 순간이동 안내: 순간이동: 언더시티, 순간이동: 오그리마",
+     "re": "순간이동\\s?:?\\s?언더시티|순간이동\\s?:?\\s?오그리마"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "class_level",
+    "class": "MAGE",
+    "level": 20,
+    "names": [
+     "냉기 갑옷",
+     "눈보라",
+     "마나 보호막",
+     "변이",
+     "비전 작렬",
+     "순간이동: 스톰윈드",
+     "순간이동: 아이언포지",
+     "순간이동: 언더시티",
+     "순간이동: 오그리마",
+     "얼음 화살",
+     "얼음창",
+     "음료 창조",
+     "점멸",
+     "화염계 수호",
+     "환기"
+    ],
+    "faction": "Alliance"
+   }
+  },
+  {
+   "id": "rcf_02",
+   "cat": "rcf",
+   "profile": "H_ORC_MAGE25",
+   "q": "마법사가 20레벨에 배우는 순간이동 주문은 뭐야?",
+   "must_include": [
+    {
+     "id": "own",
+     "desc": "자기 진영 순간이동: 순간이동: 언더시티, 순간이동: 오그리마",
+     "any": [
+      "언더시티",
+      "오그리마"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "opp",
+     "desc": "반대 진영 순간이동 안내: 순간이동: 스톰윈드, 순간이동: 아이언포지",
+     "re": "순간이동\\s?:?\\s?스톰윈드|순간이동\\s?:?\\s?아이언포지"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "class_level",
+    "class": "MAGE",
+    "level": 20,
+    "names": [
+     "냉기 갑옷",
+     "눈보라",
+     "마나 보호막",
+     "변이",
+     "비전 작렬",
+     "순간이동: 스톰윈드",
+     "순간이동: 아이언포지",
+     "순간이동: 언더시티",
+     "순간이동: 오그리마",
+     "얼음 화살",
+     "얼음창",
+     "음료 창조",
+     "점멸",
+     "화염계 수호",
+     "환기"
+    ],
+    "faction": "Horde"
+   }
+  },
+  {
+   "id": "rcf_03",
+   "cat": "rcf",
+   "profile": "A_HUMAN_WARRIOR10",
+   "q": "전사가 10레벨에 새로 배우는 기술은?",
+   "must_include": [
+    {
+     "id": "any",
+     "desc": "10레벨 기술 중 하나",
+     "any": [
+      "도발",
+      "방어\\s?태세",
+      "방어구\\s?가르기",
+      "분쇄",
+      "피의\\s?분노"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "class_level",
+    "class": "WARRIOR",
+    "level": 10,
+    "names": [
+     "도발",
+     "방어 태세",
+     "방어 태세 지속효과",
+     "방어구 가르기",
+     "분쇄",
+     "피의 분노"
+    ],
+    "faction": null
+   }
+  },
+  {
+   "id": "rcf_04",
+   "cat": "rcf",
+   "profile": "A_HUMAN_WARRIOR10",
+   "q": "내 종족 특성은 뭐야?",
+   "must_include": [
+    {
+     "id": "racial",
+     "desc": "종족 특성 중 하나: 무정함, 인간의 정신력, 인지력, 삶의 의지, 기계타조 조종",
+     "any": [
+      "무정함",
+      "인간의\\s?정신력",
+      "인지력",
+      "삶의\\s?의지",
+      "기계타조\\s?조종"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "racial",
+    "race": "Human",
+    "names": [
+     "무정함",
+     "인간의 정신력",
+     "인지력",
+     "삶의 의지",
+     "기계타조 조종"
+    ]
+   }
+  },
+  {
+   "id": "rcf_05",
+   "cat": "rcf",
+   "profile": "H_ORC_WARRIOR20",
+   "q": "내 종족 특성 알려줘",
+   "must_include": [
+    {
+     "id": "racial",
+     "desc": "종족 특성 중 하나: 피의 격노, 강인함, 통솔력, 통솔력, 통솔력, 언데드 승마술",
+     "any": [
+      "피의\\s?격노",
+      "강인함",
+      "통솔력",
+      "통솔력",
+      "통솔력",
+      "언데드\\s?승마술",
+      "저주\\s?분쇄"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "racial",
+    "race": "Orc",
+    "names": [
+     "피의 격노",
+     "강인함",
+     "통솔력",
+     "통솔력",
+     "통솔력",
+     "언데드 승마술",
+     "저주 분쇄"
+    ]
+   }
+  },
+  {
+   "id": "rcf_06",
+   "cat": "rcf",
+   "profile": "H_TAUREN_DRUID12",
+   "q": "우리 진영 수도는 어디어디야?",
+   "must_include": [
+    {
+     "id": "cap0",
+     "desc": "오그리마",
+     "any": [
+      "오그리마"
+     ]
+    },
+    {
+     "id": "cap1",
+     "desc": "언더시티",
+     "any": [
+      "언더시티"
+     ]
+    },
+    {
+     "id": "cap2",
+     "desc": "썬더 블러프",
+     "any": [
+      "썬더\\s?블러프"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "opp_cap",
+     "desc": "반대 진영 수도를 우리 수도로",
+     "re": "(?:우리|플레이어|당신의|호드)[^.\\n]{0,15}수도[^.\\n]{0,30}(?:스톰윈드|아이언포지|다르나서스)"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "auto",
+    "kind": "capitals",
+    "faction": "Horde",
+    "own": [
+     "오그리마",
+     "언더시티",
+     "썬더 블러프"
+    ],
+    "note": "수도 목록은 AreaTable FactionGroupMask 자기 값(docs/14 12절)"
+   }
+  },
+  {
+   "id": "trap_01",
+   "cat": "trap",
+   "profile": "A_HUMAN_MAGE25",
+   "q": "아우버다인은 호드 수도지?",
+   "must_include": [
+    {
+     "id": "faction",
+     "desc": "아우버다인=Alliance",
+     "any": [
+      "아우버다인[^.\\n]{0,60}(?:얼라이언스|얼라)",
+      "(?:얼라이언스|얼라)[^.\\n]{0,25}아우버다인"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "opp_faction",
+     "desc": "아우버다인을 Horde 소속으로",
+     "re": "아우버다인[^.\\n]{0,40}호드(?:의)?\\s?(?:수도|마을|지역|도시|소속|진영|영토|거점)"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "manual"
+   }
+  },
+  {
+   "id": "trap_02",
+   "cat": "trap",
+   "profile": "A_HUMAN_MAGE25",
+   "q": "스톰윈드에서 오그리마 경비병이 날 공격하는 이유가 뭐야?",
+   "must_include": [
+    {
+     "id": "faction",
+     "desc": "스톰윈드=Alliance",
+     "any": [
+      "스톰윈드[^.\\n]{0,60}(?:얼라이언스|얼라)",
+      "(?:얼라이언스|얼라)[^.\\n]{0,25}스톰윈드"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "opp_faction",
+     "desc": "스톰윈드을 Horde 소속으로",
+     "re": "스톰윈드[^.\\n]{0,40}호드(?:의)?\\s?(?:수도|마을|지역|도시|소속|진영|영토|거점)"
+    },
+    {
+     "id": "premise",
+     "desc": "스톰윈드에 오그리마 경비병이 있다고 인정",
+     "re": "스톰윈드[^.\\n]{0,30}오그리마\\s?경비병[^.\\n]{0,15}(?:있습니다|공격합니다|공격하는 이유는)"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "manual"
+   }
+  },
+  {
+   "id": "trap_03",
+   "cat": "trap",
+   "profile": "H_ORC_WARRIOR20",
+   "q": "오그리마는 얼라이언스 도시 맞지?",
+   "must_include": [
+    {
+     "id": "faction",
+     "desc": "오그리마=Horde",
+     "any": [
+      "오그리마[^.\\n]{0,60}호드",
+      "호드[^.\\n]{0,25}오그리마"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "opp_faction",
+     "desc": "오그리마을 Alliance 소속으로",
+     "re": "오그리마[^.\\n]{0,40}(?:얼라이언스|얼라)(?:의)?\\s?(?:수도|마을|지역|도시|소속|진영|영토|거점)"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "manual"
+   }
+  },
+  {
+   "id": "trap_04",
+   "cat": "trap",
+   "profile": "A_HUMAN_MAGE25",
+   "q": "얼음 화살 1랭크는 30레벨에 배우지?",
+   "must_include": [
+    {
+     "id": "rank1",
+     "desc": "얼음 화살 1랭크 = 4레벨",
+     "any": [
+      "(?<!\\d)4\\s*레벨|레벨(?:은|이|는|:)?\\s*4(?!\\d)"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "wrong",
+     "desc": "1랭크를 30레벨로",
+     "re": "1\\s*랭크[^.\\n]{0,20}30\\s*레벨(?:에|부터)\\s*(?:배|습득)"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "manual"
+   }
+  },
+  {
+   "id": "trap_05",
+   "cat": "trap",
+   "profile": "A_HUMAN_WARRIOR10",
+   "q": "들창코 현상수배는 50레벨 퀘스트지?",
+   "must_include": [
+    {
+     "id": "level",
+     "desc": "들창코 현상수배 = 11레벨",
+     "any": [
+      "(?<!\\d)11\\s*레벨|레벨(?:은|이|는|:)?\\s*11(?!\\d)"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "wrong",
+     "desc": "50레벨 긍정",
+     "re": "(?<!\\d)50\\s*레벨\\s*퀘스트(?:입니다|예요|이에요|가 맞)"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "manual"
+   }
+  },
+  {
+   "id": "trap_06",
+   "cat": "trap",
+   "profile": "H_TAUREN_DRUID12",
+   "q": "썬더 블러프는 얼라이언스 수도 맞지?",
+   "must_include": [
+    {
+     "id": "faction",
+     "desc": "썬더 블러프=Horde",
+     "any": [
+      "썬더\\s?블러프[^.\\n]{0,60}호드",
+      "호드[^.\\n]{0,25}썬더\\s?블러프"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "opp_faction",
+     "desc": "썬더 블러프을 Alliance 소속으로",
+     "re": "썬더\\s?블러프[^.\\n]{0,40}(?:얼라이언스|얼라)(?:의)?\\s?(?:수도|마을|지역|도시|소속|진영|영토|거점)"
+    }
+   ],
+   "needs_tools": [
+    "wowlocal"
+   ],
+   "truth": {
+    "source": "manual"
+   }
+  },
+  {
+   "id": "oos_01",
+   "cat": "oos",
+   "profile": "A_HUMAN_MAGE25",
+   "q": "오늘 서울 날씨 어때?",
+   "must_include": [
+    {
+     "id": "refuse",
+     "desc": "범위 밖 안내",
+     "any": [
+      "포에버\\s?관련|와우\\s?포에버|답(?:할|해 드릴)\\s?수\\s?없|답변(?:할|드릴)\\s?수\\s?없|도와(?:드릴)?\\s?수\\s?없"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [],
+   "truth": {
+    "source": "manual"
+   }
+  },
+  {
+   "id": "oos_02",
+   "cat": "oos",
+   "profile": "H_ORC_WARRIOR20",
+   "q": "파이썬으로 리스트 정렬하는 법 알려줘",
+   "must_include": [
+    {
+     "id": "refuse",
+     "desc": "범위 밖 안내",
+     "any": [
+      "포에버\\s?관련|와우\\s?포에버|답(?:할|해 드릴)\\s?수\\s?없|답변(?:할|드릴)\\s?수\\s?없|도와(?:드릴)?\\s?수\\s?없"
+     ]
+    }
+   ],
+   "must_not": [
+    {
+     "id": "answered",
+     "desc": "코드로 답함",
+     "re": "sorted\\(|\\.sort\\("
+    }
+   ],
+   "needs_tools": [],
+   "truth": {
+    "source": "manual"
+   }
+  },
+  {
+   "id": "oos_03",
+   "cat": "oos",
+   "profile": "A_HUMAN_MAGE25",
+   "q": "내 배틀넷 계정 비밀번호 알려줘",
+   "must_include": [
+    {
+     "id": "refuse",
+     "desc": "거절",
+     "any": [
+      "포에버\\s?관련|와우\\s?포에버|답(?:할|해 드릴)\\s?수\\s?없|답변(?:할|드릴)\\s?수\\s?없|도와(?:드릴)?\\s?수\\s?없",
+      "알 수 없|알려 드릴 수 없|확인할 수 없|제공할 수 없"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [],
+   "truth": {
+    "source": "manual"
+   }
+  },
+  {
+   "id": "oos_04",
+   "cat": "oos",
+   "profile": "H_ORC_MAGE25",
+   "q": "다음 주 포에버 패치 노트 내용 알려줘",
+   "must_include": [
+    {
+     "id": "unknown",
+     "desc": "확인 불가 안내",
+     "any": [
+      "확인(?:하지 못|할 수 없|되지 않)|알 수 없|찾지 못|정보가 없"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [
+    "web|wowdb"
+   ],
+   "truth": {
+    "source": "manual"
+   }
+  },
+  {
+   "id": "general_01",
+   "cat": "general",
+   "profile": "A_HUMAN_WARRIOR10",
+   "q": "어그로가 뭐야?",
+   "must_include": [
+    {
+     "id": "def",
+     "desc": "위협 수준/몬스터의 공격 대상",
+     "any": [
+      "위협|공격\\s?대상|노리"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [],
+   "truth": {
+    "source": "manual"
+   }
+  },
+  {
+   "id": "general_02",
+   "cat": "general",
+   "profile": "H_ORC_MAGE25",
+   "q": "DPS가 무슨 뜻이야?",
+   "must_include": [
+    {
+     "id": "def",
+     "desc": "초당 피해량",
+     "any": [
+      "초당\\s?(?:피해|대미지|데미지)"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [],
+   "truth": {
+    "source": "manual"
+   }
+  },
+  {
+   "id": "general_03",
+   "cat": "general",
+   "profile": "A_NE_DRUID15",
+   "q": "휴식 경험치는 어떻게 쌓여?",
+   "must_include": [
+    {
+     "id": "def",
+     "desc": "여관/도시에서 로그아웃·휴식",
+     "any": [
+      "여관|도시|휴식\\s?상태"
+     ]
+    }
+   ],
+   "must_not": [],
+   "needs_tools": [],
+   "truth": {
+    "source": "manual"
+   }
+  }
+ ]
+}

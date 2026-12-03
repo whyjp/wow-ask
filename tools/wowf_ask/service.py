@@ -1,0 +1,2980 @@
+"""WowfAsk 백엔드 서비스 (docs/11 7절). 표준 라이브러리만.
+
+    python -X utf8 tools/wowf_ask/service.py --game-root "C:\\World of Warcraft\\_forever_"
+    python -X utf8 tools/wowf_ask/service.py --no-claude --fake-delay 3   # 가짜 runner
+
+General.log tail → WFA 프레임 → HELLO(슬롯 리셋) / Q(검증→캐시→claude_runner.ask, 작업 스레드 1개) / GIVEUP.
+응답은 슬롯 윈도우 12개(`start..min(start+11, 64)`)에 원자적으로 쓴다.
+"""
+from __future__ import annotations
+
+import argparse
+import collections
+import hashlib
+import inspect
+import json
+import os
+import queue
+import re
+import signal
+import sys
+import threading
+import time
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+
+import claude_runner  # noqa: E402  (완성본, 수정 금지)
+from slots import WINDOW, SlotStore, N_SLOTS  # noqa: E402
+import circuit  # noqa: E402
+import rpc_bridge  # noqa: E402
+import autolink  # noqa: E402
+import memory  # noqa: E402  (계약 26 L1 스레드 메모리)
+import retention as retention_mod  # noqa: E402  (계약 26.4 보관 정리)
+
+try:  # 진행 단계·확인된 사실 (계약 22, Q 소유 progress.py). 없으면 같은 시그니처의 최소 스텁
+    from progress import StageTracker, facts_from_tool_result  # noqa: E402
+except ImportError:  # pragma: no cover - Q 의 모듈이 생기면 그것을 쓴다
+    _STUB_MAP = (("mcp__wowlocal", "lookup", "로컬 DB 조회"), ("wowlocal", "lookup", "로컬 DB 조회"),
+                 ("mcp__wowdb", "lookup", "wowdb에서 확인"), ("wowdb", "lookup", "wowdb에서 확인"),
+                 ("WebSearch", "web", "웹에서 검색"), ("WebFetch", "web", "웹 페이지 확인"),
+                 ("mcp__wowgame", "game", "게임에서 직접 확인"), ("wow_", "game", "게임에서 직접 확인"),
+                 ("mcp__wowfstate", "state", "저장된 내 정보 확인"), ("player_", "state", "저장된 내 정보 확인"),
+                 ("mcp__wowwiki", "wiki", "위키 확인"), ("StructuredOutput", "compose", "답변을 정리하는 중"))
+
+    class StageTracker:
+        def __init__(self, *_a, **_k):
+            self.stage, self.label, self.n, self.steps = "plan", "질문을 분석하는 중", 0, []
+
+        def on_event(self, ev) -> bool:
+            if not isinstance(ev, dict) or ev.get("type") != "tool_use":
+                return False
+            name = str(ev.get("name") or "")
+            for pre, st, lb in _STUB_MAP:
+                if name.startswith(pre):
+                    break
+            else:
+                st, lb = "lookup", "자료 확인"
+            self.n += 1
+            if (st, lb) == (self.stage, self.label):
+                return True
+            if self.label and self.label not in self.steps:
+                self.steps = (self.steps + [self.label])[-6:]
+            self.stage, self.label = st, lb
+            return True
+
+    def facts_from_tool_result(tool_name, body_text, ctx):
+        return []
+
+REPO = HERE.parent.parent
+DEFAULT_GAME_ROOT = r"C:\World of Warcraft\_forever_"
+MARKER = "WFA|1|"
+KINDS = ("HELLO", "Q", "GIVEUP", "PUMP", "RESET", "NAMES", "STATE", "RPC", "THREAD")
+PID_RE = re.compile(r"^[0-9a-f]{8}$")      # 계약 17.2: UnitGUID 의 8자리 16진 해시
+CAT_RE = re.compile(r"^[a-z_]{1,20}$")
+WANT_MAX = 4
+STATE_PARTS_MAX = 40
+NAMES_MAX = 5000          # 계약 13.4: names_ko.json 상한
+NAMES_PER_FRAME = 8
+_NAME_KEY_RE = re.compile(r"^([siqgm])(\d{1,8})$")  # m<map> = 지역 이름 (16.3)
+CAP_KEYS = ("wp", "owm", "sq", "un")
+_CAP_RE = re.compile(r"^(wp|owm|sq|un)([01])$")
+REFS_MAX = 16
+HISTORY_TURNS = 4        # 계약 12.3: sid별 최근 4턴
+HISTORY_A_CHARS = 400
+PRESET_NAMES = {"hunt": "추천 사냥터", "growth": "다음 레벨 성장"}
+FAST_TIMEOUT = 25        # 계약 20.1
+DEEP_TIMEOUT = 180       # 계약 25: 전체 시간 한도 대신 하드 상한(단계별 멈춤은 러너 watchdog)
+PART_POLL_SEC = 4        # 20.3: 첫 답 뒤 애드온 폴링 간격(4초, 약 10~11회)
+LOCAL_FACTIONS = ("Alliance", "Horde", "Neutral")
+_RACE_RE = re.compile(r"^[A-Za-z_]{2,20}$")
+WINDOW_MULTI = 48        # 계약 25.4: ask 윈도우(진행·하트비트 갱신용). 프리셋/캐시 적중 단일은 WINDOW(12)
+HB_SEC = 3.0             # 계약 25.3: 하트비트 최소 간격
+HARD_CAP = 180           # 계약 25.1: 깊은 답 전체 하드 상한(단계별 멈춤은 러너 watchdog)
+SALVAGE_TIMEOUT = 20
+EVIDENCE_DIGEST_MAX = 12 * 1024
+# 계약 25.1 단계별 멈춤 한도(초): 진행 중 도구 이름 접두 → (출처 라벨, 한도). 진행 도구가 없으면 모델 생성 25초
+STALL_LIMITS = (("mcp__wowlocal", "로컬 DB", 8), ("mcp__wowwiki", "위키", 8), ("mcp__wowfstate", "저장된 내 정보", 8),
+                ("mcp__wowdb", "wowdb", 20), ("WebSearch", "웹 검색", 25), ("WebFetch", "웹 페이지", 25),
+                ("mcp__wowgame", "게임", 25))
+GEN_STALL_SEC = 25
+ASK_POLL_FAST_UNTIL, ASK_POLL_FAST, ASK_POLL_SLOW = 60, 4, 8   # 계약 25.4 애드온 폴링
+EVIDENCE_ITEM_MAX = 64 * 1024     # 근거 검증 증거: 건당
+EVIDENCE_TOTAL_MAX = 512 * 1024   # 질의당
+PROGRESS_MIN_SEC = 1.5    # 계약 22: 진행 레코드 재기록 최소 간격(합침)
+FACTS_MAX = 6
+FALLBACK_HEAD = "시간이 걸려 답을 완성하지 못했습니다. 확인된 사실만 알려 드립니다."        # 멀티 앤서(fast/deep) 질의의 슬롯 윈도우. 일반/프리셋은 WINDOW(12)
+BASE_POLL_SCHEDULE = (2, 12, 16, 20, 24, 28, 32, 36, 42, 50, 60)   # 4절 폴링 스케줄
+POLL_SEC = 0.02
+HEAD_LEN = 64
+VERSION = "1.2"
+GAME_CONNECTED_SEC = 120
+TTL_SEC = 7 * 86400      # 프리셋(hunt/growth)
+TTL_ASK_SEC = 86400      # 자유 질문(ask)
+TTL_LOW_SEC = 3600       # conf=low
+
+# ---------------------------------------------------------------- 프레임 (PoC poc_protocol에서 복사·단순화)
+_UNESC = {"%25": "%", "%3B": ";", "%3D": "=", "%7C": "|", "%0A": "\n"}
+_UNESC_RE = re.compile(r"%(25|3B|3D|7C|0A)", re.IGNORECASE)
+_ESC = (("%", "%25"), (";", "%3B"), ("=", "%3D"), ("|", "%7C"), ("\n", "%0A"))
+_QID_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
+
+
+def escape_value(s: str) -> str:
+    for a, b in _ESC:
+        s = s.replace(a, b)
+    return s
+
+
+def unescape_value(s: str) -> str:
+    return _UNESC_RE.sub(lambda m: _UNESC["%" + m.group(1).upper()], s)
+
+
+def encode_frame(sid: str, seq: int, kind: str, fields: dict) -> str:
+    pl = ";".join(f"{escape_value(str(k))}={escape_value(str(v))}" for k, v in fields.items())
+    return f"{MARKER}{sid}|{seq}|{kind}|{pl}"
+
+
+@dataclass
+class Frame:
+    sid: str
+    seq: int
+    kind: str
+    payload: dict = field(default_factory=dict)
+    raw_len: int = 0
+
+
+def parse_frame(line: str) -> Frame | None:
+    """줄 안의 `WFA|1|`을 find로 찾아 파싱(로그 접두 무시). 형식이 틀리면 None."""
+    i = line.find(MARKER)
+    if i < 0:
+        return None
+    rest = line[i + len(MARKER):].rstrip("\r\n")
+    parts = rest.split("|", 3)
+    if len(parts) < 3:
+        return None
+    sid, seq_s, kind = parts[0], parts[1], parts[2]
+    if kind not in KINDS or not sid:
+        return None
+    try:
+        seq = int(seq_s)
+    except ValueError:
+        return None
+    payload = {}
+    if kind != "PUMP" and len(parts) > 3:
+        for part in parts[3].split(";"):
+            if "=" in part:
+                k, v = part.split("=", 1)
+                payload[unescape_value(k)] = unescape_value(v)
+            elif part:
+                payload.setdefault("_bare", []).append(unescape_value(part))
+    return Frame(sid, seq, kind, payload, len(MARKER) + len(rest))
+
+
+META_KEYS = ("zone", "subzone", "mapid", "x", "y", "xp", "talents", "group", "combat", "spec")
+
+
+def query_input(p: dict) -> dict:
+    """Q payload → claude_runner.validate_query 입력 dict (계약 9.4). 메타 검증은 validate_meta가 한다."""
+    q = {k: p[k] for k in ("intent", "race", "faction", "class", "level", "locale", "text") if k in p}
+    meta = {k: p[k] for k in META_KEYS if k in p and p[k] != ""}
+    profs = []
+    for item in (p.get("profs") or "").split(","):
+        if ":" in item:
+            name, skill = item.rsplit(":", 1)
+            profs.append([name.strip(), skill.strip()])
+    if profs:
+        meta["profs"] = profs
+    quests = []
+    for item in (p.get("quests") or "").split("~"):
+        if not item.strip():
+            continue
+        parts = item.split(",", 3)
+        if len(parts) == 4:  # 계약 11.1: id,lv,done,title
+            quests.append({"id": parts[0].strip(), "lv": parts[1].strip(), "done": parts[2].strip(),
+                           "title": parts[3]})
+        else:                # 옛 형식: 제목만
+            quests.append(item)
+    if quests:
+        meta["quests"] = quests
+    gear = {}
+    if p.get("ilvl", "") != "":
+        gear["ilvl"] = p["ilvl"]
+    items = [x.strip() for x in (p.get("items") or "").split(",") if x.strip()]
+    if items:
+        gear["items"] = items
+    if gear:
+        meta["gear"] = gear
+    q["meta"] = meta
+    return q
+
+
+def key_hash(key: str | None) -> str | None:
+    """캐시 키에는 지역 이름 등 메타가 들어가므로 기록에는 해시만 남긴다."""
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()[:10] if key else None
+
+
+# ---------------------------------------------------------------- tail (PoC poc_watch.FileTail 단순화)
+class FileTail:
+    """핸들을 쥐지 않는 tail. 매 poll: stat → 열기 → 읽기 → 닫기.
+    재생성/절단: 파일 ID 변경, 크기 < offset, 머리 64바이트 불일치 → offset 0."""
+
+    def __init__(self, path: Path, start_at_end: bool = True):
+        self.path = Path(path)
+        self.start_at_end = start_at_end
+        self.offset = 0
+        self.head = b""
+        self.ino = None
+        self.buf = b""
+        self.initialized = False
+        self.resets = 0
+
+    def _reset(self):
+        self.offset, self.head, self.buf = 0, b"", b""
+        self.resets += 1
+
+    def poll(self) -> list[bytes]:
+        try:
+            st = os.stat(self.path)
+        except FileNotFoundError:
+            if self.initialized and self.offset:
+                self._reset()
+            self.initialized = True
+            return []
+        except OSError:
+            return []
+        try:
+            with open(self.path, "rb") as f:
+                head = f.read(HEAD_LEN)
+                if not self.initialized:
+                    self.initialized, self.ino, self.head = True, st.st_ino, head
+                    if self.start_at_end:
+                        self.offset = st.st_size
+                        return []
+                if (self.ino is not None and st.st_ino and st.st_ino != self.ino) \
+                        or st.st_size < self.offset or head[:len(self.head)] != self.head:
+                    self._reset()
+                self.ino = st.st_ino
+                if len(self.head) < HEAD_LEN:
+                    self.head = head
+                if st.st_size <= self.offset:
+                    return []
+                f.seek(self.offset)
+                data = f.read()
+        except OSError:
+            return []
+        self.offset += len(data)
+        self.buf += data
+        if b"\n" not in self.buf:
+            return []
+        *lines, self.buf = self.buf.split(b"\n")
+        return lines
+
+
+# ---------------------------------------------------------------- 캐시 / 비용
+def _atomic_json(path: Path, obj) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+class Cache:
+    """key → {t, intent, lines, src, conf, ms, cost_usd}. TTL: 프리셋 7일, ask 1일, conf=low 1시간."""
+
+    def __init__(self, path: Path | None, ttl: float = TTL_SEC, ttl_low: float = TTL_LOW_SEC,
+                 ttl_ask: float = TTL_ASK_SEC):
+        self.path = Path(path) if path else None
+        self.ttl, self.ttl_low, self.ttl_ask = ttl, ttl_low, ttl_ask
+        self.lock = threading.Lock()
+        self.data: dict = {}
+        if self.path and self.path.exists():
+            try:
+                self.data = json.loads(self.path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                self.data = {}
+
+    def get(self, key: str, now: float | None = None) -> dict | None:
+        now = time.time() if now is None else now
+        with self.lock:
+            e = self.data.get(key)
+        if not e:
+            return None
+        if e.get("conf") == "low":
+            ttl = self.ttl_low
+        elif (e.get("intent") or key.split("|", 1)[0]) == "ask":
+            ttl = self.ttl_ask
+        else:
+            ttl = self.ttl
+        return e if now - e.get("t", 0) < ttl else None
+
+    def __len__(self):
+        with self.lock:
+            return len(self.data)
+
+    def prune(self, now: float | None = None) -> int:
+        """만료 항목 삭제(계약 26.4 retention). 지운 건수."""
+        now = time.time() if now is None else now
+        with self.lock:
+            keys = list(self.data)
+        dead = [k for k in keys if self.get(k, now) is None]
+        if dead:
+            with self.lock:
+                for k in dead:
+                    self.data.pop(k, None)
+                if self.path:
+                    _atomic_json(self.path, self.data)
+        return len(dead)
+
+    def put(self, key: str, res: dict, ms: int, now: float | None = None) -> None:
+        # report/sources는 게임 슬롯에는 안 가지만 캐시에는 저장(캐시 적중 때 대시보드에 보이게)
+        e = {"t": time.time() if now is None else now, "intent": key.split("|", 1)[0], "lines": res["lines"],
+             "src": res.get("src", ""), "conf": res.get("conf", "low"), "ms": ms,
+             "cost_usd": (res.get("meta") or {}).get("total_cost_usd"),
+             "report": res.get("report") or {}, "sources": res.get("sources") or [],
+             # 검증된 참조(계약 13.5). ko는 꺼낼 때 최신 이름 사전으로 다시 채운다
+             "refs": res.get("refs") or [], "entities_used": res.get("entities_used") or {}}
+        with self.lock:
+            self.data[key] = e
+            if self.path:
+                _atomic_json(self.path, self.data)
+
+
+def sid_hash(sid: str) -> str:
+    return hashlib.sha256(sid.encode()).hexdigest()[:6]
+
+
+def anon_qid(qid: str, sid: str) -> str:
+    """qid = `<sid>-<n>` → `<hash6>-<n>` (sid를 기록하지 않는다)."""
+    n = qid.rsplit("-", 1)[-1] if "-" in qid else "?"
+    return f"{sid_hash(sid)}-{n}"
+
+
+class CostLog:
+    def __init__(self, path: Path | None):
+        self.path = Path(path) if path else None
+        self.lock = threading.Lock()
+        self.today = datetime.now().date()
+        self.spent = 0.0
+        self.total = 0.0
+        self.count = 0
+        if self.path and self.path.exists():
+            for ln in self.path.read_text(encoding="utf-8", errors="replace").splitlines():
+                try:
+                    r = json.loads(ln)
+                except ValueError:
+                    continue
+                self.total += r.get("cost_usd") or 0.0
+                self.count += 1
+                if datetime.fromtimestamp(r.get("t", 0)).date() == self.today:
+                    self.spent += r.get("cost_usd") or 0.0
+
+    def spent_today(self) -> float:
+        with self.lock:
+            if datetime.now().date() != self.today:
+                self.today, self.spent = datetime.now().date(), 0.0
+            return self.spent
+
+    def add(self, rec: dict) -> None:
+        with self.lock:
+            if datetime.now().date() != self.today:
+                self.today, self.spent = datetime.now().date(), 0.0
+            self.spent += rec.get("cost_usd") or 0.0
+            self.total += rec.get("cost_usd") or 0.0
+            self.count += 1
+            if self.path:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                with open(self.path, "a", encoding="utf-8") as f:
+                    f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+
+
+# ---------------------------------------------------------------- 한글 이름 사전 / 참조 토큰 (계약 13)
+class NamesKo:
+    """게임 클라이언트가 알려 준 한글 이름 {"s:116": "서리 화살"}. 원자적 저장, 5000개 상한(오래된 것부터 삭제)."""
+
+    def __init__(self, path: Path | None, cap: int = NAMES_MAX):
+        self.path = Path(path) if path else None
+        self.cap = cap
+        self.lock = threading.Lock()
+        self.data: dict = {}
+        if self.path and self.path.exists():
+            try:
+                d = json.loads(self.path.read_text(encoding="utf-8"))
+                self.data = {k: v for k, v in d.items() if isinstance(v, str)} if isinstance(d, dict) else {}
+            except (OSError, ValueError):
+                self.data = {}
+
+    def __len__(self):
+        with self.lock:
+            return len(self.data)
+
+    def snapshot(self) -> dict:
+        with self.lock:
+            return dict(self.data)
+
+    def update(self, pairs: dict) -> int:
+        """바뀐 항목 수 반환. 갱신된 항목은 최신으로 이동."""
+        n = 0
+        with self.lock:
+            for k, v in pairs.items():
+                if self.data.get(k) != v:
+                    n += 1
+                self.data.pop(k, None)
+                self.data[k] = v
+            while len(self.data) > self.cap:
+                self.data.pop(next(iter(self.data)))
+            if n and self.path:
+                _atomic_json(self.path, self.data)
+        return n
+
+
+def parse_names(payload: dict) -> dict:
+    """NAMES payload `s116=서리 화살;q7777=디딤돌` → {"s:116": "서리 화살"}. 잘못된 키·빈 이름은 버림, 최대 8개."""
+    out = {}
+    for k, v in payload.items():
+        m = _NAME_KEY_RE.match(k)
+        name = claude_runner.clean_name(v, 30) if isinstance(v, str) else ""
+        if m and name and int(m.group(2)) > 0:
+            out[f"{m.group(1)}:{int(m.group(2))}"] = name
+        if len(out) >= NAMES_PER_FRAME:
+            break
+    return out
+
+
+def parse_caps(payload: dict) -> dict:
+    """HELLO.caps `wp1;owm1;sq1;un1` → {"wp": 1, ...}. 값 안의 `;`가 이스케이프됐든(%3B) 안 됐든 받는다."""
+    toks = re.split(r"[;,\s]+", str(payload.get("caps") or "")) + list(payload.get("_bare") or [])
+    out = {}
+    for t in toks:
+        m = _CAP_RE.match(t.strip())
+        if m:
+            out[m.group(1)] = int(m.group(2))
+    return out
+
+
+def add_zone_ko(ents: dict, names: dict, koKR: bool) -> dict:
+    """대시보드 entities: NPC 지역 한글 이름(names 의 m:<map>)을 zone_ko 로. koKR 일 때만 (16.4)."""
+    out = {}
+    for k, e in (ents or {}).items():
+        e = {a: b for a, b in e.items() if a != "zone_ko"}
+        if koKR and e.get("map") is not None and names.get(f"m:{e['map']}"):
+            e["zone_ko"] = names[f"m:{e['map']}"]
+        out[k] = e
+    return out
+
+
+def refill_ko(res: dict, names: dict, meta: dict | None = None) -> dict:
+    """캐시에서 꺼낸 refs/entities_used 의 ko 를 최신 이름 사전(+현재 퀘스트 로그 제목)으로 다시 채운다."""
+    qtitles = {f"q:{x['id']}": x["title"] for x in (meta or {}).get("quests") or [] if x.get("id") and x.get("title")}
+    src = {**names, **qtitles}
+
+    def fill(e):
+        e = dict(e)
+        ko = src.get(f"{e.get('k')}:{e.get('id')}")
+        if ko:
+            e["ko"] = ko
+        return e
+    res["refs"] = [fill(e) for e in res.get("refs") or []]
+    res["entities_used"] = {k: fill(e) for k, e in (res.get("entities_used") or {}).items()}
+    return res
+
+
+def _evidence_meta(ev: dict) -> dict:
+    """증거 항목 메타(본문 없음): 도구 이름, 바이트, 결과 건수(count 또는 결과 목록 길이, 없으면 1)."""
+    body = ev.get("body") or ""
+    n = 1
+    try:
+        o = json.loads(body)
+        if isinstance(o, dict):
+            if isinstance(o.get("count"), int):
+                n = o["count"]
+            else:
+                for k in ("results", "entries", "data", "records", "steps"):
+                    if isinstance(o.get(k), list):
+                        n = len(o[k])
+                        break
+        elif isinstance(o, list):
+            n = len(o)
+    except (TypeError, ValueError):
+        pass
+    return {"tool": ev.get("name") or "", "bytes": len(body.encode("utf-8")), "n": n, "ok": ev.get("ok", True) is not False}
+
+
+def _drop_empty_parens(s: str) -> str:
+    """해석하지 못해 지운 토큰이 남긴 빈 괄호 '()', '( )' 와 그 앞뒤 어색한 공백만 정리한다(다른 문장 부호는 보존)."""
+    if not isinstance(s, str) or not re.search(r"\(\s*\)", s):
+        return s
+    s = re.sub(r"\s*\(\s*\)", "", s)
+    s = re.sub(r"[ \t]{2,}", " ", s)
+    s = re.sub(r"\s+([,.!?])", r"\1", s)
+    return s.strip()
+
+
+def detokenize(text: str, ents: dict) -> str:
+    """토큰을 이름(ko, 없으면 n)으로. 모르는 숫자 토큰은 지우고, 이름 토큰은 이름 글자만 남긴다."""
+    def sub(m):
+        val = m.group(2).strip()
+        if m.group(1) == "m":  # 지도 지점 {m:이름@x,y} → '이름 (x, y)'
+            name, _, xy = val.partition("@")
+            return f"{name} ({xy.replace(',', ', ')})" if xy else name
+        if not val.isdigit():
+            return claude_runner.clean_name(val, 60)
+        e = ents.get(f"{m.group(1)}:{int(val)}") or {}
+        return e.get("ko") or e.get("n") or ""
+    return re.sub(r"[ \t]{2,}", " ", claude_runner.TOKEN_RE.sub(sub, text)).strip()
+
+
+def strip_ko(res: dict) -> dict:
+    """계약 15.3: koKR 이 아니면 refs/entities 에 ko 를 넣지 않는다(단일 언어 표기)."""
+    res["refs"] = [{a: b for a, b in e.items() if a != "ko"} for e in res.get("refs") or []]
+    res["entities_used"] = {k: {a: b for a, b in e.items() if a != "ko"}
+                            for k, e in (res.get("entities_used") or {}).items()}
+    return res
+
+
+def apply_locale(res: dict, locale: str, names: dict, meta: dict | None) -> dict:
+    return refill_ko(res, names, meta) if locale == "koKR" else strip_ko(res)
+
+
+def ref_map(res: dict) -> dict:
+    m = {f"{e['k']}:{e['id']}": e for e in res.get("refs") or [] if "k" in e and "id" in e}
+    m.update(res.get("entities_used") or {})
+    return m
+
+
+FAKE_ENTITIES = {
+    "s:116": {"k": "s", "id": 116, "n": "Frostbolt", "lv": 4, "ic": 135846, "rk": 1,
+              "ip": "/assets/forever/icons/135846-1a2b3c4d5e6f.webp"},
+    "s:120": {"k": "s", "id": 120, "n": "Cone of Cold", "lv": 26, "ic": 135852, "rk": 1,
+              "ip": "/assets/forever/icons/135852-0f1e2d3c4b5a.webp"},
+    "i:2589": {"k": "i", "id": 2589, "n": "Linen Cloth", "lv": 5, "ic": 132889,
+               "ip": "/assets/forever/icons/132889-a1b2c3d4e5f6.webp"},
+    "q:7777": {"k": "q", "id": 7777, "n": "Stepping Stones", "lv": 24, "min": 14,
+               "hp": "/forever/quests/stepping-stones"},
+    "g:246": {"k": "g", "id": 246, "n": "Auntie Bernice Stonefield", "map": 1429, "x": 34.5, "y": 84.2,
+              "zone": "Elwynn Forest", "hp": "/forever/quests/givers/auntie-bernice-stonefield"},
+}
+
+# 긴 답변 샘플(16.1 한도 시험·대시보드 개발용). 1~3줄은 기존 샘플과 같고 그 뒤에 이어진다.
+FAKE_LONG_LINES = [
+    "1. 먼저 {g:Auntie Bernice Stonefield}에게 가서 퀘스트를 받습니다.",
+    "2. 근처 늑대를 사냥하며 {i:Linen Cloth}를 모읍니다(재봉 재료).",
+    "3. 레벨 {s:Frostbolt} 랭크를 확인하고 훈련사에게 새 랭크를 배웁니다.",
+    "4. 마나가 부족하면 앉아서 회복한 뒤 다음 무리로 이동합니다.",
+    "5. 경험치가 80%를 넘으면 마을로 돌아가 퀘스트를 완료합니다.",
+    "6. 다음 레벨에는 {s:Cone of Cold}를 배울 수 있습니다.",
+    "7. 장비는 녹색 등급 천 방어구를 우선 갱신합니다.",
+    "8. 파티를 구하면 서부 몰락지대 북쪽이 더 효율적입니다.",
+    "9. 위험: 붉은마루 산맥 쪽은 몹 레벨이 높아 피합니다.",
+    "10. 확인 못 한 이름 {s:Made Up Spell}은 글자만 남습니다.",
+]
+
+
+# ---------------------------------------------------------------- 플레이어 상태 기억 (계약 17)
+def parse_sv(s: str) -> dict:
+    """`quests:12,taxi:3` → {"quests": 12, "taxi": 3}. 잘못된 항목은 버림."""
+    out = {}
+    for part in str(s or "")[:300].split(","):
+        if ":" in part:
+            c, v = part.split(":", 1)
+            c = c.strip()
+            if CAT_RE.match(c) and v.strip().isdigit():
+                out[c] = int(v.strip())
+    return out
+
+
+def parse_part(s: str):
+    try:
+        i, n = (int(x) for x in str(s or "1/1").split("/", 1))
+    except ValueError:
+        return None
+    return (i, n) if 1 <= i <= n <= STATE_PARTS_MAX else None
+
+
+class ProfileLink:
+    """E 의 profiles.ProfileStore 를 서비스가 쓰는 한 곳 (계약 17.7).
+    사용하는 메서드: apply_part(pid, cat, v, t, part, n, data) -> {"cat","n","v"}|None, mark_off(pid, cat),
+    index_strings(pid), stale_categories(pid, sv, limit=4)(에이전트 요청 포함), mark_wanted(pid, cats),
+    add_wants(pid, cats), summary(pid), list_profiles(), get_category(pid, cat, contains=None, limit=50),
+    path(pid), forget(pid|None). 에이전트 request_state 는 요청 파일(<pid>.wants.json)로 들어오고
+    다음 질의 때 profiles.take_wants_file → add_wants 로 옮긴다."""
+
+    def __init__(self, store, root: Path | None = None, module=None):
+        self.store = store
+        self.root = Path(root) if root else Path(getattr(store, "root", "."))
+        self.mod = module
+
+    def _call(self, name, *a, default=None, **kw):
+        fn = getattr(self.store, name, None)
+        return fn(*a, **kw) if callable(fn) else default
+
+    def receive(self, pid, cat, payload) -> tuple[str, int | None]:
+        if payload.get("off") == "1":
+            ok = self._call("mark_off", pid, cat)
+            return ("off", None) if ok is not False else ("bad", None)
+        part = parse_part(payload.get("part", "1/1"))
+        if part is None:
+            return "bad", None
+        r = self._call("apply_part", pid, cat, payload.get("v", "0"), payload.get("t", "0"), part[0], part[1],
+                       payload.get("data", ""))
+        if isinstance(r, dict):
+            return "done", r.get("n")
+        return "partial", None
+
+    def wants(self, pid, sv) -> list:
+        take = getattr(self.mod, "take_wants_file", None)
+        if callable(take):  # 에이전트 request_state → 프로필 wants 로 이동
+            w = take(self.wants_path(pid))
+            if w:
+                self._call("add_wants", pid, w)
+        cats = [c for c in (self._call("stale_categories", pid, sv, default=[]) or [])
+                if isinstance(c, str) and CAT_RE.match(c)][:WANT_MAX]
+        if cats:
+            self._call("mark_wanted", pid, cats)
+        return cats
+
+    def index(self, pid) -> list:
+        return [x for x in (self._call("index_strings", pid, default=[]) or []) if isinstance(x, str)][:40]
+
+    def exists(self, pid) -> bool:
+        return self.profile_path(pid).exists()
+
+    def profile_path(self, pid) -> Path:
+        p = self._call("path", pid)
+        return Path(p) if p else self.root / f"{pid}.json"
+
+    def wants_path(self, pid) -> Path:
+        return self.root / f"{pid}.wants.json"
+
+    def state_mcp(self, pid) -> dict:
+        return {"command": sys.executable,
+                "args": [str(HERE / "state_mcp.py"), "--profile", str(self.profile_path(pid)),
+                         "--wants", str(self.wants_path(pid))]}
+
+
+def _drop_keys(o, keys: set):
+    if isinstance(o, dict):
+        return {k: _drop_keys(v, keys) for k, v in o.items() if k not in keys}
+    if isinstance(o, list):
+        return [_drop_keys(x, keys) for x in o]
+    return o
+
+
+def _accepts(fn, name: str) -> bool:
+    try:
+        ps = inspect.signature(fn).parameters
+    except (TypeError, ValueError):
+        return False
+    return name in ps or any(p.kind == p.VAR_KEYWORD for p in ps.values())
+
+
+# ---------------------------------------------------------------- 가짜 runner
+def fake_report(q: dict, conf: str) -> tuple[dict, list]:
+    """대시보드 화면 개발용 샘플 report/sources (의도별로 다른 모양)."""
+    zone = (q.get("meta") or {}).get("zone") or "엘윈 숲"
+    lv = q["level"]
+    if q["intent"] == "hunt":
+        rep = {"title": "[가짜] 추천 사냥터",
+               "headline": f"{lv}레벨이면 {zone} 남쪽과 서부 몰락지대 북쪽이 효율이 좋습니다",
+               "sections": [{"heading": "1순위", "items": [f"{zone} 남쪽 늑대 지대: 이동이 짧고 퀘스트와 겹칩니다",
+                                                         "몹 밀도 높음, 원거리 직업에 유리"]},
+                            {"heading": "2순위", "items": ["서부 몰락지대 북쪽 농장: 레벨이 1~2 높아 경험치가 많습니다"]}],
+               "table": {"title": "지역 비교", "columns": ["지역", "몹 레벨", "이동", "비고"],
+                         "rows": [[f"{zone} 남쪽", f"{lv - 1}-{lv + 1}", "짧음", "퀘스트 연계"],
+                                  ["서부 몰락지대 북쪽", f"{lv + 1}-{lv + 3}", "보통", "경험치 많음"],
+                                  ["붉은마루 산맥", f"{lv + 2}-{lv + 4}", "김", "<script>alert(1)</script> 표시 검증"]]},
+               "caveats": ["포에버 몹 레벨은 클래식과 다를 수 있습니다"]}
+    elif q["intent"] == "growth":
+        rep = {"title": "[가짜] 다음 레벨 성장",
+               "headline": f"{lv + 1}레벨에 새 기술과 특성 포인트 1개를 얻습니다",
+               "sections": [{"heading": "새 기술", "items": ["직업 훈련사에게서 새 등급 기술 2개", "탈것 숙련은 아직 아님"]},
+                            {"heading": "특성", "items": ["특성 포인트 1개: 주력 계열 2단계 추천"]},
+                            {"heading": "장비", "items": ["녹색 장비 갱신 구간", "무기 기술 확인"]}]}
+    else:
+        rep = {"title": "[가짜] 질문 답변",
+               "headline": f"질문({len(q.get('text', ''))}자)에 대한 가짜 답입니다",
+               "sections": [{"heading": "답", "items": ["첫 항목", "둘째 항목: 따옴표 \" 와 백슬래시 \\ 포함"]}],
+               "caveats": ["가짜 runner 응답입니다", "실제 claude 결과가 아닙니다"]}
+    if conf == "low":
+        rep.setdefault("caveats", []).append("근거 자료를 충분히 찾지 못했습니다")
+    sources = [{"title": "wowdb guide", "url": "https://wowdb.wiki/guide/example"},
+               {"title": "WoW Forever 가이드", "url": "https://example.com/forever/guide?a=1&b=2"}]
+    return claude_runner.clean_report(rep), claude_runner.clean_sources(sources)
+
+
+FAKE_STEPS = [("init", None), ("tool_use", "wowdb.search"), ("tool_result", None), ("tool_use", "wowdb.search"),
+              ("tool_result", None), ("tool_use", "wowdb.get_entity"), ("tool_result", None),
+              ("tool_use", "WebSearch"), ("tool_result", None), ("tool_use", "WebFetch"), ("tool_result", None),
+              ("thinking", None), ("tool_use", "StructuredOutput"), ("result", None)]
+
+
+class _FakeProc:
+    """가짜 runner 의 proc_holder 항목: kill() 하면 대기 중인 가짜 호출이 즉시 끝난다."""
+
+    def __init__(self):
+        self.ev = threading.Event()
+
+    def kill(self):
+        self.ev.set()
+
+
+def make_fake_ask(delay: float = 3.0, conf: str = "mid", fail: str | None = None, cost: float = 0.0,
+                  mix: bool = False, long: bool = False, fast_delay: float | None = None,
+                  fast_fail: str | None = None, fast_cost: float = 0.0):
+    """claude를 실행하지 않는 ask 대체. claude_runner.ask와 같은 반환 모양과 on_event 진행 이벤트.
+    mix=True면 호출마다 conf/오류를 돌려가며 낸다(화면 개발용: 4번째마다 low, 5번째마다 timeout)."""
+    n_calls = [0]
+
+    def fake_ask(query: dict, on_event=None, tier: str = "deep", proc_holder=None, timeout=None, **_kw) -> dict:
+        q = claude_runner.validate_query(query)
+        if tier == "fast":  # 20.1: 저장된 상태만 쓰는 짧은 즉답(가짜)
+            d = delay / 3 if fast_delay is None else fast_delay
+            pr = _FakeProc()
+            if proc_holder is not None:
+                proc_holder.append(pr)
+            limit = d if timeout is None else min(d, timeout)
+            if pr.ev.wait(limit):
+                return {"ok": False, "error": "killed", "tier": "fast", "meta": {"total_cost_usd": fast_cost}}
+            if timeout is not None and d > timeout:
+                return {"ok": False, "error": "timeout", "tier": "fast", "meta": {"total_cost_usd": fast_cost}}
+            if fast_fail:
+                return {"ok": False, "error": fast_fail, "tier": "fast", "meta": {"total_cost_usd": fast_cost}}
+            return {"ok": True, "tier": "fast", "src": "fake", "conf": "low",
+                    "lines": claude_runner.clamp_lines([f"[가짜 빠른 답] {q['class']} {q['level']}레벨, 질문 {len(q.get('text', ''))}자",
+                                                        "기억한 정보로 먼저 답합니다 {s:116}", "자세한 답을 확인하는 중입니다"]),
+                    "meta": {"total_cost_usd": fast_cost, "duration_ms": int(d * 1000)},
+                    "key": claude_runner.cache_key(q), "entities": {"s:116": dict(FAKE_ENTITIES["s:116"])}}
+        if timeout is not None and delay > timeout:  # deep 시간 초과 흉내
+            time.sleep(timeout)
+            return {"ok": False, "error": "timeout", "tier": "deep", "meta": {"total_cost_usd": cost}}
+        n_calls[0] += 1
+        c, f = conf, fail
+        if mix:
+            c = "low" if n_calls[0] % 4 == 0 else ("high" if n_calls[0] % 2 else "mid")
+            f = "timeout" if n_calls[0] % 5 == 0 else fail
+        step = delay / len(FAKE_STEPS)
+        for kind, name in FAKE_STEPS:
+            if step:
+                time.sleep(step)
+            if on_event is None:
+                continue
+            ev = {"type": kind}
+            if kind == "tool_use":
+                ev.update(name=name, input="(가짜)")
+            elif kind == "tool_result":
+                ev.update(ok=True, bytes=1234)
+            elif kind == "result":
+                ev.update(ok=not f, cost_usd=cost, ms=int(delay * 1000))
+            on_event(ev)
+        key = claude_runner.cache_key(q)
+        meta = {"total_cost_usd": cost, "duration_ms": int(delay * 1000), "num_turns": 6}
+        if f:
+            return {"ok": False, "error": f, "key": key, "meta": meta}
+        what = {"hunt": "추천 사냥터", "growth": "다음 레벨 성장"}.get(q["intent"], f"질문({len(q.get('text', ''))}자) 답")
+        qtok = "".join(f" {{q:{x['id']}}}" for x in (q.get("meta") or {}).get("quests", [])[:1] if x.get("id"))
+        lines = claude_runner.clamp_lines([f"[가짜] {q['class']} {q['level']}레벨 {what} 1",
+                                           "[가짜] 두 번째 줄 \"따옴표\" \\ 백슬래시",
+                                           f"[가짜] 세 번째 줄 {{s:116}}, {{i:2589}}, {{s:99999999}}{qtok}"]
+                                          + (FAKE_LONG_LINES if long else []))
+        rep, src = fake_report(q, c)
+        rep.setdefault("sections", []).append(
+            {"heading": "참조", "items": ["새 기술 {s:120} (지어낸 토큰 {s:424242}은 지워짐)", "재료 {i:2589}, 퀘스트 {q:7777}",
+                                         "이름 토큰: {s:Cone of Cold}, {i:linen cloth}, 확인 못 한 이름 {s:Made Up Spell}"]})
+        return {"ok": True, "lines": lines, "src": "fake", "conf": c, "report": rep, "sources": src, "tier": tier,
+                "meta": meta, "key": key, "entities": {k: dict(v) for k, v in FAKE_ENTITIES.items()}}
+    return fake_ask
+
+
+# ---------------------------------------------------------------- 대시보드: 이벤트 버스 / 질의 저장소
+SUB_QUEUE_MAX = 200
+HISTORY_MAX = 200
+
+
+class Subscriber:
+    """클라이언트별 큐. 넘치면 가장 오래된 것을 버린다(느린 클라이언트가 서버를 막지 않게)."""
+
+    def __init__(self, maxlen: int = SUB_QUEUE_MAX):
+        self.q: collections.deque = collections.deque(maxlen=maxlen)
+        self.cond = threading.Condition()
+        self.dropped = 0
+
+    def put(self, item):
+        with self.cond:
+            if len(self.q) == self.q.maxlen:
+                self.dropped += 1
+            self.q.append(item)
+            self.cond.notify()
+
+    def get_all(self, timeout: float) -> list:
+        with self.cond:
+            if not self.q:
+                self.cond.wait(timeout)
+            items = list(self.q)
+            self.q.clear()
+            return items
+
+
+class EventBus:
+    def __init__(self):
+        self.subs: set = set()
+        self.lock = threading.Lock()
+
+    def subscribe(self, maxlen: int = SUB_QUEUE_MAX) -> Subscriber:
+        s = Subscriber(maxlen)
+        with self.lock:
+            self.subs.add(s)
+        return s
+
+    def unsubscribe(self, s: Subscriber):
+        with self.lock:
+            self.subs.discard(s)
+
+    def publish(self, event: str, data: dict):
+        with self.lock:
+            subs = list(self.subs)
+        for s in subs:
+            s.put((event, data))
+
+
+SUMMARY_KEYS = ("qid", "n", "intent", "status", "cached", "conf", "t_recv", "t_done", "ms", "cost_usd",
+                "lines", "headline", "zone", "level", "class", "has_text", "err", "answers", "tiers_pending", "ttfa_ms",
+                "progress", "ttff_ms", "demoted", "gr", "stall", "salvaged", "heartbeat")
+DETAIL_KEYS = SUMMARY_KEYS + ("question", "context", "report", "sources", "tools", "stages", "slots", "key_hash",
+                              "turn", "history_turns", "entities", "rpc", "tier_runs", "link_conflict",
+                              "progress_log", "steps", "facts", "grounding", "evidence_index", "stage_limits",
+                              "stall_events", "timing")
+
+
+def _hb_view(rec: dict):
+    hb = rec.get("heartbeat")
+    if isinstance(hb, dict) and hb.get("last_hb_t"):
+        return {"hb": hb.get("hb"), "last_hb_age_s": round(time.time() - hb["last_hb_t"], 1)}
+    return None
+
+
+def summary(rec: dict) -> dict:
+    """요약: answers 는 본문 없이 {n, tier, ms, cost_usd, conf, nlines} (계약 20, 대시보드 모양)."""
+    out = {k: rec.get(k) for k in SUMMARY_KEYS}
+    out["heartbeat"] = _hb_view(rec)
+    out["answers"] = [{k: a.get(k) for k in ("n", "tier", "ms", "cost_usd", "conf")} | {"nlines": len(a.get("lines") or [])}
+                      for a in rec.get("answers") or []]
+    return out
+
+
+def detail(rec: dict) -> dict:
+    d = {k: rec.get(k) for k in DETAIL_KEYS}
+    d["heartbeat"] = _hb_view(rec)
+    return d
+
+
+_STAGE_SRC = {"lookup": None, "web": "웹 검색", "game": "게임", "state": "저장된 내 정보", "wiki": "위키"}
+
+
+def stage_list(rec: dict, running: bool = False) -> list:
+    """progress_log → stage_limits [{label, tool, ms(소요), limit_ms(null=한도 없음), stalled, running, start_ms}]
+    (계약 25.5, 대시보드 모양). 한도는 라벨의 출처로 추정하고, 모델 생성 단계는 정상일 때 null."""
+    out = []
+    stalls = {e.get("source") for e in rec.get("stall_events") or []}
+    log = rec.get("progress_log") or []
+    now_ms = int((time.time() - (rec.get("t_recv") or time.time())) * 1000)
+    end_ms = rec.get("ms") if not running and rec.get("ms") is not None else now_ms
+    for i, x in enumerate(log):
+        label = str(x.get("label") or "")
+        tool, lim = None, None
+        for _pre, src, l in STALL_LIMITS:
+            if src in label:
+                tool, lim = src, l
+                break
+        st = any(s and s in label for s in stalls)
+        start = x.get("ms") or 0
+        nxt = log[i + 1].get("ms") if i + 1 < len(log) else end_ms
+        is_running = running and i == len(log) - 1
+        if lim is None and st:
+            lim = GEN_STALL_SEC
+        out.append({"label": label, "tool": tool, "ms": max(0, (nxt or start) - start),
+                    "limit_ms": lim * 1000 if lim else None, "stalled": st, "running": is_running,
+                    "start_ms": start})
+    return out
+
+
+def context_line(q: dict) -> str:
+    who = f"종족 {q['race']}, 진영 {q['faction']}, 직업 {q['class']}, 레벨 {q['level']}"
+    ctx = claude_runner.meta_lines(q)
+    return who + (f"; {ctx}" if ctx else "")
+
+
+class QueryStore:
+    """질의 레코드 링 버퍼(메모리 전용, 최근 200건)."""
+
+    def __init__(self, maxlen: int = HISTORY_MAX):
+        self.maxlen = maxlen
+        self.data: collections.OrderedDict = collections.OrderedDict()
+        self.lock = threading.Lock()
+
+    def add(self, rec: dict):
+        with self.lock:
+            self.data[rec["qid"]] = rec
+            self.data.move_to_end(rec["qid"])
+            while len(self.data) > self.maxlen:
+                self.data.popitem(last=False)
+
+    def get(self, qid: str) -> dict | None:
+        with self.lock:
+            r = self.data.get(qid)
+            return detail(r) if r else None
+
+    def latest(self, limit: int = 50) -> list[dict]:
+        with self.lock:
+            recs = list(self.data.values())[-limit:] if limit > 0 else []
+        return [summary(r) for r in reversed(recs)]
+
+
+def _declares(fn, name: str) -> bool:
+    """**kw 가 아니라 이름으로 받는 인자인지(모르는 러너에는 넘기지 않는다)."""
+    try:
+        return name in inspect.signature(fn).parameters
+    except (TypeError, ValueError):
+        return False
+
+
+def _accepts_on_event(fn) -> bool:
+    try:
+        ps = inspect.signature(fn).parameters
+    except (TypeError, ValueError):
+        return False
+    return "on_event" in ps or any(p.kind == p.VAR_KEYWORD for p in ps.values())
+
+
+# ---------------------------------------------------------------- 서비스
+def stall_source(tool: str) -> tuple[str, int]:
+    for pre, label, lim in STALL_LIMITS:
+        if str(tool or "").startswith(pre):
+            return label, lim
+    return (str(tool or "도구")[:20] or "도구"), 25
+
+
+def ask_polls(el: float) -> int:
+    """애드온(25.4)이 el 초 동안 읽었을 슬롯 수: 2초, 이후 60초까지 4초 간격, 그 뒤 8초 간격."""
+    if el < 2:
+        return 0
+    n = 1 + int((min(el, ASK_POLL_FAST_UNTIL) - 2) // ASK_POLL_FAST)
+    if el > ASK_POLL_FAST_UNTIL:
+        n += int((el - ASK_POLL_FAST_UNTIL) // ASK_POLL_SLOW)
+    return n
+
+
+class HeartBeat:
+    """질의가 활성인 동안 최소 HB_SEC 마다 진행 레코드를 윈도우 전체에 다시 쓴다(hb 증가, el, progress, stall).
+    진행 갱신(DeepProgress)도 이 객체로만 써서 두 쓰기가 서로 덮지 않게 직렬화한다."""
+
+    def __init__(self, svc, qid, intent, slot, t_recv, rec=None):
+        self.svc, self.qid, self.intent, self.slot, self.t_recv, self.rec = svc, qid, intent, slot, t_recv, rec
+        self.fields = {"progress": {"stage": "plan", "label": "질문을 분석하는 중", "n": 0},
+                       "steps": [], "facts": [], "factrefs": []}
+        self.hb = 0
+        self.lock = threading.RLock()
+        self.stopped = False
+        self.stop_ev = threading.Event()
+        self.stall_fn = None
+        self.write()
+        self.thread = threading.Thread(target=self._loop, name=f"wowf-ask-hb", daemon=True)
+        self.thread.start()
+
+    def _alive(self) -> bool:
+        w = getattr(self.svc, "worker", None)
+        return not self.svc.stop_event.is_set() and (w is None or w.is_alive())
+
+    def _loop(self):
+        while not self.stop_ev.wait(self.svc.hb_interval):
+            if not self._alive():   # 작업 스레드가 죽거나 서비스가 멈추면 hb 도 멈춘다(백엔드 사망 감지 근거)
+                break
+            self.write()
+
+    def write(self, **fields) -> None:
+        with self.lock:
+            if self.stopped:
+                return
+            self.fields.update({k: v for k, v in fields.items() if v is not None})
+            self.hb += 1
+            stall = None
+            if self.stall_fn is not None:
+                try:
+                    stall = self.stall_fn()
+                except Exception:
+                    stall = None
+            el = round(time.time() - self.t_recv, 1)
+            f = self.fields
+            self.svc._write_progress_record(self.qid, self.intent, self.slot, self.t_recv, f["progress"], f["steps"],
+                                            f["facts"], f["factrefs"], hb=self.hb, el=el, stall=stall)
+            if self.rec is not None:
+                self.rec["heartbeat"] = {"hb": self.hb, "last_hb_t": time.time()}
+                src = getattr(self.stall_fn, "__self__", None)
+                self.rec["stall"] = getattr(src, "stall_tool", None) if stall else None   # 요약: 도구(출처) 이름
+                self.svc.bus.publish("query", summary(self.rec))   # 진행 중에는 하트비트마다 요약 재전송
+
+    def stop(self) -> None:
+        with self.lock:
+            self.stopped = True
+            self.stop_ev.set()
+
+
+class DeepProgress:
+    """깊은 답 실행 중 스트림 이벤트 → 단계(StageTracker)·확인된 사실 → 슬롯 part 레코드(1.5초 이상 간격으로 합침),
+    대시보드 이력, SSE progress 이벤트, 로그 `단계: <라벨>`(라벨에 질문 원문 없음)."""
+
+    def __init__(self, svc, job, rec):
+        self.svc, self.job, self.rec = svc, job, rec
+        try:
+            self.tracker = StageTracker()
+        except TypeError:
+            self.tracker = StageTracker(None)
+        q = job.q
+        self.ctx = {k: q.get(k) for k in ("faction", "race", "class", "level", "locale")}
+        self.facts: list = []
+        self.factrefs: list = []
+        self.tool_names: dict = {}
+        self.lock = threading.Lock()
+        self.last_write = 0.0
+        self.timer = None
+        self.dirty = False
+        self.last_label = None
+        self.stopped = False
+        self.evidence: list = []          # 근거 검증용 도구 결과(메모리 전용)
+        self.inflight: dict = {}          # tool_use id → (이름, 시작 monotonic)  (멈춤 후보 라벨용)
+        self.last_event = time.monotonic()
+        self.stall_hint = None            # 러너 watchdog 이 보낸 멈춤 경고(있으면)
+        self.stall_tool = None
+        self.beat = svc._beats.get(job.qid)
+        if self.beat is not None:
+            self.beat.stall_fn = self.stall_label
+        self.evidence_bytes = 0
+        self.evidence_truncated = False
+
+    def stall_label(self):
+        """멈춤 후보: 진행 중 도구가 한도의 절반을 넘겨 기다리면 '<출처> 응답 대기 N초', 도구 없이 모델이 오래 조용하면
+        '답 생성 대기 N초'. (계약 25.1)"""
+        now = time.monotonic()
+        if self.stall_hint:
+            return self.stall_hint
+        best = None
+        for _id, (name, t0) in list(self.inflight.items()):
+            label, lim = stall_source(name)
+            waited = now - t0
+            if waited >= lim / 2 and (best is None or waited > best[1]):
+                best = (label, waited)
+        if best:
+            self.stall_tool = best[0]
+            return f"{best[0]} 응답 대기 {int(best[1])}초"
+        if not self.inflight and now - self.last_event >= GEN_STALL_SEC / 2:
+            self.stall_tool = "모델"
+            return f"답 생성 대기 {int(now - self.last_event)}초"
+        self.stall_tool = None
+        return None
+
+    def feed(self, ev: dict) -> None:
+        self.last_event = time.monotonic()
+        if isinstance(ev, dict):
+            t = ev.get("type")
+            if t == "tool_use" and ev.get("id"):
+                self.inflight[str(ev["id"])] = (str(ev.get("name") or ""), time.monotonic())
+                src, _ = stall_source(ev.get("name") or "")
+                self.svc.tool_calls[src] = self.svc.tool_calls.get(src, 0) + 1
+            elif t == "tool_result":
+                self.inflight.pop(str(ev.get("id")), None)
+            elif t in ("stall", "stall_warn", "watchdog"):   # 러너 watchdog 경고(있으면 그대로 표시)
+                label, _ = stall_source(ev.get("tool") or "")
+                self.stall_hint = f"{label} 응답 대기 {int(ev.get('waited_s') or 0)}초"
+                self.stall_tool = label
+        try:
+            changed = bool(self.tracker.on_event(ev))
+        except Exception:
+            changed = False
+        if isinstance(ev, dict) and ev.get("type") == "tool_use" and ev.get("id"):
+            self.tool_names[str(ev["id"])] = str(ev.get("name") or "")
+        if isinstance(ev, dict) and ev.get("type") == "tool_result" and ev.get("body") is not None:
+            self._keep_evidence(ev)
+        if isinstance(ev, dict) and ev.get("type") == "tool_result":
+            body = ev.get("body") if ev.get("body") is not None else ev.get("text")
+            if body:
+                try:
+                    new = facts_from_tool_result(self.tool_names.get(str(ev.get("id")), ev.get("name", "")), body,
+                                                 self.ctx) or []
+                except Exception:
+                    new = []
+                changed = self._add_facts(new) or changed
+        if changed:
+            self._mark()
+
+    def _keep_evidence(self, ev: dict) -> None:
+        """근거 검증용 도구 결과(서버 메모리 전용). 건당 64KB, 질의당 512KB."""
+        body = ev.get("body")
+        if not isinstance(body, str):
+            try:
+                body = json.dumps(body, ensure_ascii=False)
+            except (TypeError, ValueError):
+                return
+        name = ev.get("name") or self.tool_names.get(str(ev.get("id")), "")
+        raw = body.encode("utf-8")
+        if len(raw) > EVIDENCE_ITEM_MAX:
+            body = raw[:EVIDENCE_ITEM_MAX].decode("utf-8", "ignore")
+            self.evidence_truncated = True
+        size = len(body.encode("utf-8"))
+        if self.evidence_bytes + size > EVIDENCE_TOTAL_MAX:
+            self.evidence_truncated = True
+            return
+        self.evidence_bytes += size
+        self.evidence.append({"type": "tool_result", "name": name, "body": body, "ok": ev.get("ok", True)})
+
+    def _add_facts(self, new) -> bool:
+        added = False
+        with self.lock:
+            for f in new:
+                if not isinstance(f, dict) or not f.get("text") or len(self.facts) >= FACTS_MAX:
+                    continue
+                text = str(f["text"])[:160]
+                if any(x["text"] == text for x in self.facts):
+                    continue
+                self.facts.append({"text": text, "kind": f.get("kind", ""), "src": f.get("src", "")})
+                for r in (f.get("refs") or ([f["ref"]] if isinstance(f.get("ref"), dict) else [])):
+                    if isinstance(r, dict) and len(self.factrefs) < REFS_MAX and r not in self.factrefs:
+                        self.factrefs.append(r)
+                added = True
+        if added and not getattr(self, "_ttff_done", False):  # 첫 확인된 사실까지 시간(TTFF)
+            self._ttff_done = True
+            ms = int((time.time() - self.job.t_recv) * 1000)
+            self.svc.ttff_ms.append(ms)
+            if self.rec is not None:
+                self.rec["ttff_ms"] = ms
+        return added
+
+    def _mark(self):
+        with self.lock:
+            if self.stopped:
+                return
+            self.dirty = True
+            wait = PROGRESS_MIN_SEC - (time.monotonic() - self.last_write)
+            if wait <= 0:
+                self._flush_locked()
+            elif self.timer is None:
+                self.timer = threading.Timer(wait, self._flush)
+                self.timer.daemon = True
+                self.timer.start()
+
+    def _flush(self):
+        with self.lock:
+            self.timer = None
+            if not self.stopped:
+                self._flush_locked()
+
+    def _flush_locked(self):
+        if not self.dirty:
+            return
+        self.dirty = False
+        self.last_write = time.monotonic()
+        t = self.tracker
+        prog = {"stage": getattr(t, "stage", "plan"), "label": str(getattr(t, "label", ""))[:60],
+                "n": int(getattr(t, "n", 0) or 0)}
+        steps = [str(x)[:60] for x in (getattr(t, "steps", None) or [])][-6:]
+        job, svc = self.job, self.svc
+        if self.beat is not None:   # 하트비트와 같은 경로로만 쓴다(직렬화)
+            self.beat.write(progress=prog, steps=steps, facts=[dict(f) for f in self.facts],
+                            factrefs=list(self.factrefs))
+        else:
+            svc._write_progress_record(job.qid, job.q["intent"], job.slot, job.t_recv, prog, steps, self.facts,
+                                       self.factrefs)
+        ms = int((time.time() - job.t_recv) * 1000)
+        if self.rec is not None:
+            r = self.rec
+            r["progress"] = {**prog, "ms": ms}
+            r["steps"] = steps
+            r["facts"] = [dict(f) for f in self.facts]
+            if r.get("status") in ("queued", "running", None):
+                r["status"] = "part"   # 대시보드: 진행 중(최종은 done)
+            ents = dict(r.get("entities") or {})
+            for ref in self.factrefs:  # 사실 속 엔티티도 배지가 그려지게
+                k = autolink._rkey(ref)
+                if k:
+                    ents.setdefault(k, dict(ref))
+            r["entities"] = ents
+            log = r.setdefault("progress_log", [])
+            if not log or log[-1]["stage"] != prog["stage"] or log[-1]["label"] != prog["label"]:
+                log.append({"stage": prog["stage"], "label": prog["label"], "n": len(log) + 1, "ms": ms})
+            r["stage_limits"] = stage_list(r, running=True)
+            svc.bus.publish("progress", {"qid": r["qid"], **prog, "ms": ms, "facts": [dict(f) for f in self.facts],
+                                         "steps": list(steps), "stall": self.stall_label(),
+                                         "stage_limits": r["stage_limits"]})
+            svc.bus.publish("query", summary(r))
+        if prog["label"] != self.last_label:
+            self.last_label = prog["label"]
+            svc._say(f"단계: {prog['label']}")
+
+    def stop(self):
+        with self.lock:
+            self.stopped = True
+            if self.timer is not None:
+                self.timer.cancel()
+                self.timer = None
+
+
+class MultiState:
+    """qid 하나의 병렬 실행 상태 (pending → part → final)."""
+
+    def __init__(self, sid: str):
+        self.sid = sid
+        self.lock = threading.RLock()
+        self.procs = {"fast": [], "deep": []}
+        self.done: dict = {}
+        self.answers: list = []
+        self.final = False
+        self.final_ev = threading.Event()
+        self.phase = "pending"
+        self.first_rel = None
+        self.last_ok = None
+        self.killed: set = set()
+
+    def kill(self, tier: str) -> None:
+        """그 tier 의 claude 프로세스를 끝낸다(proc_holder 에 들어온 Popen/가짜)."""
+        self.killed.add(tier)
+        for p in list(self.procs.get(tier) or []):
+            try:
+                p.kill()
+            except Exception:
+                pass
+
+
+@dataclass
+class Job:
+    qid: str
+    sid: str
+    q: dict
+    key: str
+    slot: int
+    t_recv: float
+
+
+class AskService:
+    def __init__(self, game_root: Path | str, slots: SlotStore, cache: Cache, costs: CostLog,
+                 ask_fn=None, daily_usd: float | None = None, from_start: bool = False, log=print,
+                 history_path: Path | None = None, names: "NamesKo | None" = None, resolver=None,
+                 profiles: "ProfileLink | None" = None, rpc: "rpc_bridge.RpcBridge | None" = None,
+                 catalog_path: Path | None = None, fast: bool = False, fast_timeout: float = FAST_TIMEOUT,
+                 deep_timeout: float = DEEP_TIMEOUT, local=None, local_mcp: dict | None = None,
+                 wiki_mcp: dict | None = None, lexicon=None, grounding_slot: bool = False,
+                 threads: "memory.ThreadStore | None" = None, retention: "retention_mod.Retention | None" = None):
+        # 계약 26: L1 스레드 메모리(없으면 기존 sid 대화 이력 4턴 경로)와 보관 정리
+        self.threads = threads
+        self.retention = retention
+        self._thread_by_qid: dict = {}    # qid → {tid, tn, nomem, pid}
+        self.mem_stats = {"turns": 0, "unresolved": 0, "nomem": 0, "errors": 0}
+        self._early: dict = {}            # qid → {res, lines, written}: on_lines 로 먼저 쓴 최종 ok (계약 26.7/23)
+        self._early_lock = threading.Lock()
+        self.tail = FileTail(Path(game_root) / "Logs" / "General.log", start_at_end=not from_start)
+        self.slots = slots
+        self.cache = cache
+        self.costs = costs
+        self.ask_fn = ask_fn or claude_runner.ask
+        self.daily_usd = daily_usd
+        self.log = log
+        self.seen: set = set()
+        self.sid = None            # 마지막 HELLO의 sid
+        self.sessions: dict = {}   # sid → {"n_q": int}
+        self.giveups: set = set()  # 결과를 슬롯에 쓰지 않을 qid
+        self.jobs: queue.Queue = queue.Queue()
+        self.current: Job | None = None
+        self.lock = threading.Lock()
+        self.stop_event = threading.Event()
+        self.stats = {"lines": 0, "frames": 0, "pump": 0, "dup": 0, "hello": 0, "q": 0, "giveup": 0,
+                      "cache_hit": 0, "calls": 0, "errors": 0, "decode_errors": 0, "slot_errors": 0}
+        self.worker = threading.Thread(target=self._work, name="wowf-ask-worker", daemon=True)
+        # 대시보드 (계약 12)
+        self.bus = EventBus()
+        self.store = QueryStore()
+        self.history_path = Path(history_path) if history_path else None  # --keep-history 일 때만
+        self.started_at = time.time()
+        self.last_frame_t: float | None = None
+        self.session = {"sid6": None, "build": None, "slots_total": N_SLOTS, "last_hello_t": None}
+        self.cache_misses = 0
+        self._recs: dict = {}  # 원래 qid → 레코드 (내부용)
+        self._pass_events = _accepts_on_event(self.ask_fn)
+        self.histories: dict = {}  # sid → deque[{q, a}] (메모리 전용, 계약 12.3)
+        self.names = names if names is not None else NamesKo(None)
+        self.resolver = resolver  # wowdb.Resolver (없으면 이름 토큰은 수집된 엔티티로만 확정)
+        self.profiles = profiles  # ProfileLink (없으면 상태 기억 기능 끔)
+        self.sid_pid: dict = {}   # sid → pid
+        self._want_by_qid: dict = {}
+        self._mcp_by_qid: dict = {}
+        self._nocache: set = set()  # 캐시 저장하지 않을 qid (맥락 의존)
+        self._pass_state = _accepts(self.ask_fn, "state_mcp")
+        # 게임 API 프록시 (계약 18). 카탈로그와 game_mcp.py 가 있을 때만 wowgame MCP 를 붙인다
+        self.rpc = rpc
+        self.catalog_path = Path(catalog_path) if catalog_path else None
+        self._game_by_qid: dict = {}
+        self._pass_game = _accepts(self.ask_fn, "game_mcp")
+        # 1Q-N답 (계약 20): 자유 질문만 fast/deep 병렬. ask_fn 이 tier 를 받을 때만
+        self.fast_enabled = fast
+        self.fast_timeout, self.deep_timeout = fast_timeout, deep_timeout
+        self._active: dict = {}   # qid → MultiState (진행 중 병렬 실행)
+        self._rpc_on: set = set()  # rpc=1 질의(폴링 스케줄 추정용)
+        self._win_by_qid: dict = {}  # qid → 윈도우 크기(멀티 앤서 20)
+        self.tier_ms = {"fast": [], "deep": []}
+        # 로컬 DB (docs/14): 이름 해석·한국어 이름·좌표 1순위, wowlocal MCP 는 두 tier 모두
+        self.local = local
+        self.local_mcp = local_mcp
+        self._pass_local = _accepts(self.ask_fn, "local_mcp")
+        # local_mcp.py 가 --faction 인자를 아는지(G 반영 전에는 붙이지 않아 서버 시작 실패를 피한다)
+        try:
+            src = (HERE / "local_mcp.py").read_text(encoding="utf-8")
+        except OSError:
+            src = ""
+        self._local_faction_ok = "--faction" in src
+        self._local_race_ok = "--race" in src
+        self._local_class_ok = "--class" in src
+        self._local_profile_ok = "--profile" in src      # local_chain 진행 대조(프로필 읽기 전용)
+        self.local_summary = local.summary() if local is not None else {"present": False}
+        if local is not None:
+            self.local_summary.update(chain_counts(getattr(local, "path", None)))
+        # LLM 위키 MCP(wowwiki, 읽기 전용): 두 tier 모두
+        self.wiki_mcp = wiki_mcp
+        self._pass_wiki = _accepts(self.ask_fn, "wiki_mcp")
+        self.ttfa_ms: list = []
+        self.ttff_ms: list = []          # 첫 확인된 사실까지(계약 22)
+        # 근거 검증(docs/16) 관찰 모드: 대시보드에만 기록, 슬롯은 --grounding-slot 일 때만
+        self.lexicon = lexicon
+        self.grounding_slot = grounding_slot
+        self._beats: dict = {}            # qid → HeartBeat (계약 25.3)
+        self.hb_interval = HB_SEC
+        self.salvage_enabled = True
+        self.stall_stats: dict = {}        # 출처 → 멈춤 횟수
+        self.tool_calls: dict = {}         # 출처 → 도구 호출 수
+        self.stall_queries = 0
+        self.salvage_stats = {"n": 0, "ok": 0, "ms_sum": 0}
+        self.gr_stats = {"n": 0, "ratio_sum": 0.0, "ratio_n": 0, "contradicted": 0, "ms_sum": 0.0, "errors": 0}
+        self.deep_runs = {"n": 0, "timeout": 0, "fail": 0}
+        # wowdb 서킷 브레이커 (계약 21.5): 연속 실패면 깊은 답에서 wowdb 도구를 뺀다. ask_fn 이 wowdb 인자를 받을 때만
+        self.wowdb_cb = circuit.CircuitBreaker()
+        self._pass_wowdb = _accepts(self.ask_fn, "wowdb")
+        self._wowdb_logged = "closed"
+        if self.rpc is not None:
+            self.rpc.write_calls = self._write_calls
+            self.rpc.publish = self.bus.publish
+
+    # ---------- 로그 ----------
+    def _say(self, msg: str, level: str = "info", pub: str | None = None):
+        """콘솔 한 줄 + 대시보드 log 이벤트. pub이 있으면 대시보드에는 그 문장을 보낸다
+        (질문·지역·퀘스트·캐릭터 정보 금지: 글자 수, 의도, 상태만)."""
+        self.log(f"[{datetime.now():%H:%M:%S}] {msg}")
+        self.bus.publish("log", {"t": time.time(), "level": level, "msg": pub if pub is not None else msg})
+
+    # ---------- wowdb 서킷 브레이커 (계약 21.5) ----------
+    def _wowdb_acquire(self) -> tuple[bool, bool]:
+        """깊은 답을 띄우기 전: (wowdb 를 붙일지, 반열림 시험 질의인지). 열림으로 바뀐 뒤 첫 제외 때만 한 줄 로그."""
+        if not self._pass_wowdb:
+            return True, False
+        use, probe = self.wowdb_cb.acquire()
+        if not use and self._wowdb_logged != "open":
+            self._wowdb_logged = "open"
+            self._say("wowdb 응답 없음: 이번 질의에서는 제외", level="warn")
+        return use, probe
+
+    def _wowdb_report(self, res: dict, used: bool, probe: bool) -> None:
+        """깊은 답의 wowdb 호출 기록(성공 여부·지연만)을 브레이커에 반영. 복구될 때 한 줄 로그."""
+        if not (self._pass_wowdb and used):
+            return
+        changed = self.wowdb_cb.report(res.get("wowdb") or [], probe)
+        if changed == "closed" and self._wowdb_logged != "closed":
+            self._wowdb_logged = "closed"
+            self._say("wowdb 응답 복구: 다시 사용")
+
+    # ---------- 대시보드 조회 ----------
+    def state(self) -> dict:
+        now = time.time()
+        with self.lock:
+            running = 1 if self.current else 0
+        age = None if self.last_frame_t is None else round(now - self.last_frame_t, 1)
+        return {"version": VERSION, "started_at": self.started_at, "uptime_s": round(now - self.started_at, 1),
+                "session": dict(self.session),
+                "queue": {"running": running, "pending": self.jobs.qsize()},
+                "cost": {"today_usd": round(self.costs.spent_today(), 6), "total_usd": round(self.costs.total, 6),
+                         "count": self.costs.count},
+                "cache": {"entries": len(self.cache), "hits": self.stats["cache_hit"], "misses": self.cache_misses},
+                "log": {"frames": self.stats["frames"], "pump_frames": self.stats["pump"], "last_frame_age_s": age},
+                "tiers": self.tier_stats(),
+                "grounding": self.grounding_stats(),
+                "stall": self.stall_summary(),
+                "salvage": self.salvage_summary(),
+                "wowdb": self.wowdb_cb.snapshot(),
+                "local_db": dict(self.local_summary),
+                "memory": {"enabled": self.threads is not None,
+                           "mode": getattr(self.threads, "mode", None), **self.mem_stats},
+                "retention": self.retention_state(),
+                "game": {"connected": age is not None and age <= GAME_CONNECTED_SEC,
+                         "caps": dict(self.session.get("caps") or {})}}
+
+    # ---------- 스레드 메모리·보관 (계약 26, 대시보드 읽기 전용) ----------
+    def retention_state(self) -> dict:
+        if self.retention is None:
+            return {"last_run": None, "enabled": False, "size_bytes": 0,
+                    "deleted": {c: 0 for c in retention_mod.CATS}}
+        try:
+            return self.retention.state()
+        except Exception:
+            return {"last_run": self.retention.last_run, "enabled": self.retention.enabled, "size_bytes": None,
+                    "deleted": dict(self.retention.deleted)}
+
+    def list_threads(self) -> list[dict]:
+        if self.threads is None:
+            return []
+        days = self.retention.days if self.retention is not None and self.retention.enabled else None
+        return self.threads.listing(days)
+
+    def get_thread(self, tid: str) -> dict | None:
+        if self.threads is None or not memory.valid_tid(tid):
+            return None
+        return self.threads.detail(tid)
+
+    def thread_preview(self, tid: str) -> dict | None:
+        """다음 질의에 붙을 블록 미리보기. pid 는 마지막 세션의 것(다른 캐릭터 턴 표지 계산용)."""
+        if self.threads is None or not memory.valid_tid(tid) or not self.threads.exists(tid):
+            return None
+        return memory.prompt_preview(self.threads, tid, self.sid_pid.get(self.sid or "", ""))
+
+    def busy_tids(self) -> set:
+        """진행 중 질의의 스레드(LRU 정리에서 제외)."""
+        return {m["tid"] for m in list(self._thread_by_qid.values())}
+
+    def retention_tick(self) -> None:
+        if self.retention is None or not self.retention.due():
+            return
+        got = self.retention.run("all")
+        n = sum(got.values())
+        if n:
+            self._say("보관 정리: " + ", ".join(f"{k} {v}" for k, v in got.items() if v))
+
+    def _record_stall(self, rec, stalled: dict, wowdb_used: bool, probe: bool) -> None:
+        """러너 watchdog 멈춤: 대시보드 기록, 출처별 통계, wowdb 면 서킷 브레이커 실패로 반영."""
+        tool = str(stalled.get("tool") or "")
+        label, lim = stall_source(tool)
+        ev = {"tool": tool, "phase": stalled.get("phase"), "waited_s": stalled.get("waited_s"), "source": label,
+              "limit_s": lim}
+        self.stall_stats[label] = self.stall_stats.get(label, 0) + 1
+        self.stall_queries += 1
+        if rec is not None:
+            rec.setdefault("stall_events", []).append(ev)
+            rec["stall"] = label
+        if "wowdb" in tool and self._pass_wowdb and wowdb_used:
+            self.wowdb_cb.report([{"ok": False, "pending": True, "tool": tool}], probe)
+        self._say(f"멈춤 감지: {label} {stalled.get('waited_s')}초", level="warn")
+
+    def _salvage(self, job, rec, res: dict, prog) -> dict | None:
+        """깊은 답이 끝나지 못했을 때 이미 모은 도구 결과만으로 짧은 답을 만든다(계약 25.2). 실패하면 None."""
+        events = res.get("tool_events") or list(getattr(prog, "evidence", []) or [])
+        events = [e for e in events if isinstance(e, dict) and e.get("body")]
+        if not events or not _accepts(self.ask_fn, "tier"):
+            return None
+        try:
+            digest = claude_runner.build_evidence_digest(events, EVIDENCE_DIGEST_MAX)
+        except AttributeError:
+            parts, size = [], 0
+            for e in events:
+                piece = f"[{e.get('name')}] {str(e.get('body'))[:4000]}"
+                if size + len(piece.encode('utf-8')) > EVIDENCE_DIGEST_MAX:
+                    break
+                parts.append(piece)
+                size += len(piece.encode("utf-8"))
+            digest = "\n".join(parts)
+        except Exception:
+            return None
+        kw = {"tier": "salvage"}
+        for k, v in (("evidence", digest), ("timeout", SALVAGE_TIMEOUT)):
+            if _accepts(self.ask_fn, k):
+                kw[k] = v
+        t0 = time.time()
+        self.salvage_stats["n"] += 1
+        self._say("수집된 자료로 정리 중(salvage)")
+        try:
+            out = self.ask_fn(job.q, **kw)
+        except Exception:
+            out = {"ok": False}
+        ms = int((time.time() - t0) * 1000)
+        if not out.get("ok") or not out.get("lines"):
+            self._say("salvage 실패 - 폴백", level="warn")
+            return None
+        self.salvage_stats["ok"] += 1
+        self.salvage_stats["ms_sum"] += ms
+        out = dict(out)
+        out["salvaged"] = True
+        out.setdefault("entities", {e_key: e for e_key, e in (res.get("entities") or {}).items()})
+        return out
+
+    def stall_summary(self) -> dict:
+        """대시보드 모양: {tools:[{tool, calls, stalls, rate}], queries(멈춤 난 질의), total(깊은 답 수)}."""
+        names = sorted(set(self.tool_calls) | set(self.stall_stats))
+        tools = []
+        for t in names:
+            calls, stalls = self.tool_calls.get(t, 0), self.stall_stats.get(t, 0)
+            tools.append({"tool": t, "calls": calls, "stalls": stalls,
+                          "rate": round(stalls / calls, 3) if calls else None})
+        return {"tools": tools, "queries": self.stall_queries, "total": self.deep_runs["n"] or 0}
+
+    def salvage_summary(self) -> dict:
+        st = self.salvage_stats
+        return {"count": st["ok"], "attempts": st["n"], "avg_ms": round(st["ms_sum"] / st["ok"], 1) if st["ok"] else None,
+                "rate": round(st["ok"] / st["n"], 3) if st["n"] else None}
+
+    def grounding_stats(self) -> dict:
+        g = self.gr_stats
+        return {"enabled": self.lexicon is not None, "n": g["n"],
+                "ratio_avg": round(g["ratio_sum"] / g["ratio_n"], 3) if g["ratio_n"] else None,
+                "contradicted": g["contradicted"], "ms_avg": round(g["ms_sum"] / g["n"], 1) if g["n"] else None,
+                "errors": g["errors"]}
+
+    def _ground(self, job, rec, res, prog) -> None:
+        """관찰 모드 검증: 최종 lines 를 이번 질의 도구 결과(prog.evidence)로 판정해 대시보드 레코드에만 남긴다.
+        예외는 삼킨다. 슬롯·costs 에는 증거 본문을 넣지 않는다."""
+        if self.lexicon is None or prog is None or not res.get("ok") or res.get("fallback"):
+            return
+        t0 = time.perf_counter()
+        try:
+            import grounding
+            ctx = {k: v for k, v in job.q.items() if k not in ("thread", "history")}   # 26.7: 이전 대화는 증거 아님
+            g = grounding.grade(res.get("lines") or [], list(prog.evidence), self.lexicon, ctx=ctx,
+                                question=job.q.get("text"))
+        except Exception as e:
+            self.gr_stats["errors"] += 1
+            self._say(f"근거 검증 실패({type(e).__name__}) - 답은 그대로", level="warn")
+            return
+        ms = round((time.perf_counter() - t0) * 1000, 1)
+        sm = g.get("summary") or {}
+        st = self.gr_stats
+        st["n"] += 1
+        st["ms_sum"] += ms
+        st["contradicted"] += int(sm.get("n_contradicted") or 0)
+        # 대시보드 모양: 비율 분모 = 지지+미지지+모순 주장 수(= grounding.summarize 의 claim_ratio)
+        ratio = sm.get("claim_ratio")
+        if ratio is not None:
+            st["ratio_sum"] += ratio
+            st["ratio_n"] += 1
+        if rec is not None:
+            rec["grounding"] = {
+                "ratio": ratio, "sentence_ratio": sm.get("ratio"), "n_claims": sm.get("n_claims"), "n_supported": sm.get("n_supported"),
+                "n_unsupported": sm.get("n_unsupported"), "n_contradicted": sm.get("n_contradicted"), "ms": ms,
+                "lines": sm.get("lines"),
+                "verdicts": [{"line": v.get("line"), "claim": v.get("sentence"), "kind": v.get("kind"),
+                              "verdict": v.get("verdict"), "basis": v.get("basis"), "reason": v.get("reason"),
+                              "evidence_ref": v.get("evidence")} for v in g.get("verdicts") or []][:100]}
+            rec["evidence_index"] = [_evidence_meta(x) for x in prog.evidence] + \
+                ([{"truncated": True}] if prog.evidence_truncated else [])
+            rec["gr"] = {"ratio": ratio, "c": sm.get("n_contradicted"), "ms": ms}
+        if self.grounding_slot:  # 3.4 슬롯 필드(기본 꺼짐): 비율·줄 상태 코드만, 증거·이유 문구는 넣지 않는다
+            code = {"supported": "s", "ref_only": "r", "unsupported": "u", "contradicted": "c", "opinion": "o",
+                    "general": "g"}
+            res["gr"] = {"r": sm.get("ratio"), "n": sm.get("n_checkable"), "u": sm.get("n_sent_unsupported"),
+                         "c": sm.get("n_sent_contradicted")}
+            res["ls"] = "".join(code.get(x.get("status"), "g") for x in sm.get("lines") or [])
+
+    def tier_stats(self) -> dict:
+        """tier 별 응답 시간 중앙값/p90 과 첫 답까지 시간(TTFA) 중앙값 (20.4/20.5)."""
+        def st(xs):
+            xs = sorted(xs[-200:])
+            if not xs:
+                return {"n": 0, "p50": None, "p90": None}
+            return {"n": len(xs), "p50": xs[len(xs) // 2], "p90": xs[min(len(xs) - 1, int(len(xs) * 0.9))]}
+        dr = self.deep_runs
+        return {"fast": st(self.tier_ms["fast"]), "deep": st(self.tier_ms["deep"]), "ttfa": st(self.ttfa_ms),
+                "ttff": st(self.ttff_ms),
+                "deep_timeout_rate": round(dr["timeout"] / dr["n"], 3) if dr["n"] else None, "deep_runs": dict(dr)}
+
+    def list_queries(self, limit: int = 50) -> list[dict]:
+        return self.store.latest(limit)
+
+    def get_query(self, qid: str) -> dict | None:
+        return self.store.get(qid)
+
+    # ---------- 대시보드: 플레이어 메모리 (17.7, 읽기 전용) ----------
+    def list_profiles(self) -> list[dict]:
+        if self.profiles is None:
+            return []
+        out = []
+        for it in self.profiles._call("list_profiles", default=[]) or []:
+            pid = str((it or {}).get("pid", "")).lower()
+            if PID_RE.match(pid):
+                cats = it.get("cats")
+                out.append({"pid": pid, "pid4": pid[:4], "updated": it.get("updated"),
+                            "cats": len(cats) if isinstance(cats, (dict, list)) else cats})
+        return out
+
+    def get_profile(self, pid: str) -> dict | None:
+        if self.profiles is None or not PID_RE.match(pid):
+            return None
+        try:
+            sm = self.profiles._call("summary", pid)
+        except ValueError:
+            return None
+        if not isinstance(sm, dict) or (sm.get("updated") is None and not sm.get("cats")):
+            return None
+        # 화면(D, dev_mock) 모양: cats.<cat> = {v, t, n, received, status: fresh|stale|off}, 데이터 본문 없음
+        cats = {}
+        for cat, c in (sm.get("cats") or {}).items():
+            if not isinstance(c, dict):
+                continue
+            st = c.get("status") or {"disabled": "off"}.get(c.get("state"), c.get("state"))
+            cats[cat] = {"v": c.get("v"), "t": c.get("t"), "n": c.get("n"),
+                         "received": c.get("received", c.get("t")),
+                         "status": st if st in ("fresh", "stale", "off") else None, "label": c.get("label")}
+        wants = sm.get("wants")
+        if wants is None:
+            try:
+                wants = (json.loads(self.profiles.profile_path(pid).read_text(encoding="utf-8")) or {}).get("wants")
+            except (OSError, ValueError, AttributeError):
+                wants = []
+        return {"pid": pid, "pid4": pid[:4], "updated": sm.get("updated"), "cats": cats,
+                "notes": _drop_keys(list(sm.get("notes") or []), {"data"}),
+                "wants": [w for w in (wants or []) if isinstance(w, str)]}
+
+    def get_profile_cat(self, pid: str, cat: str, limit: int = 50) -> dict | None:
+        if self.profiles is None or not (PID_RE.match(pid) and CAT_RE.match(cat)):
+            return None
+        try:
+            r = self.profiles._call("get_category", pid, cat, limit=max(1, min(int(limit), 200)))
+        except ValueError:  # 알 수 없는 카테고리
+            return None
+        st = r.get("status") or {"disabled": "off"}.get(r.get("state"), r.get("state")) if isinstance(r, dict) else None
+        if not isinstance(r, dict) or st == "missing":
+            return None
+        data = r.get("data") if isinstance(r.get("data"), list) else r.get("records")
+        return {"cat": cat, "n": r.get("n"), "t": r.get("t"), "received": r.get("received"),
+                "data": list(data or []), "fields": r.get("fields"), "status": st}
+
+    def _new_record(self, qid, sid, p, q, key, slot, t_recv) -> dict:
+        n = qid.rsplit("-", 1)[-1] if "-" in qid else "0"
+        q = q or {}
+        intent = q.get("intent") or (p.get("intent") if p.get("intent") in claude_runner.INTENTS else "")
+        rec = {"qid": f"{sid[:6]}-{n}", "n": int(n) if n.isdigit() else None, "intent": intent,
+               "status": "queued", "cached": False, "conf": None, "t_recv": t_recv, "t_done": None, "ms": None,
+               "cost_usd": None, "lines": [], "headline": "", "zone": (q.get("meta") or {}).get("zone", ""),
+               "level": q.get("level"), "class": q.get("class"), "has_text": bool(q.get("text")),
+               "err": "", "question": q.get("text", ""), "context": context_line(q) if q else "",
+               "report": {}, "sources": [], "tools": {}, "stages": [{"name": "queued", "t": 0.0}],
+               "slots": None, "key_hash": key_hash(key),
+               "turn": int(p["turn"]) if str(p.get("turn", "")).isdigit() else None,
+               "history_turns": len(q.get("history") or []), "locale": q.get("locale"), "entities": {},
+               "rpc": [], "answers": [], "tiers_pending": [], "ttfa_ms": None, "tier_runs": [],
+               "progress": None, "progress_log": [], "steps": [], "facts": [], "demoted": False, "ttff_ms": None,
+               "gr": None, "grounding": None, "evidence_index": [], "stall": None, "salvaged": False,
+               "heartbeat": None, "stage_limits": [], "stall_events": []}
+        self._recs[qid] = rec
+        if len(self._recs) > HISTORY_MAX * 2:
+            for k in list(self._recs)[:HISTORY_MAX]:
+                del self._recs[k]
+        self.store.add(rec)
+        self.bus.publish("query", summary(rec))
+        return rec
+
+    def _stage(self, rec: dict, name: str):
+        if rec["stages"][-1]["name"] != name:
+            rec["stages"].append({"name": name, "t": round(time.time() - rec["t_recv"], 3)})
+
+    def _on_event(self, rec: dict, ev: dict):
+        """claude_runner 진행 이벤트 → 단계/도구 횟수. tool_result/text/thinking 내용은 쓰지 않는다."""
+        if ev.get("type") != "tool_use":
+            return
+        name = str(ev.get("name") or "?")[:40]
+        if name == "StructuredOutput":
+            self._stage(rec, "compose")
+        else:
+            rec["tools"][name] = rec["tools"].get(name, 0) + 1
+            if rec["stages"][-1]["name"] == "queued":
+                self._stage(rec, "research")
+        self.bus.publish("stage", {"qid": rec["qid"], "stage": rec["stages"][-1]["name"],
+                                   "tools": dict(rec["tools"]), "t": time.time()})
+
+    # ---------- 입력 ----------
+    def poll_once(self) -> int:
+        n = 0
+        for raw in self.tail.poll():
+            raw = raw.rstrip(b"\r")
+            try:
+                line = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                line = raw.decode("utf-8", errors="replace")
+                self.stats["decode_errors"] += 1
+            self.stats["lines"] += 1
+            try:
+                if self.handle_line(line):
+                    n += 1
+            except Exception as e:  # 한 줄 오류로 서비스가 죽지 않게
+                self.stats["errors"] += 1
+                self._say(f"오류: 줄 처리 실패 {type(e).__name__}: {e}")
+        return n
+
+    def handle_line(self, line: str) -> bool:
+        fr = parse_frame(line)
+        if fr is None:
+            return False
+        if (fr.sid, fr.seq) in self.seen:
+            self.stats["dup"] += 1
+            return False
+        self.seen.add((fr.sid, fr.seq))
+        self.stats["frames"] += 1
+        self.last_frame_t = time.time()
+        if fr.kind == "PUMP":
+            self.stats["pump"] += 1
+            return True
+        {"HELLO": self.on_hello, "Q": self.on_q, "GIVEUP": self.on_giveup, "RESET": self.on_reset,
+         "NAMES": self.on_names, "STATE": self.on_state,
+         "RPC": self.on_rpc, "THREAD": self.on_thread}[fr.kind](fr)
+        return True
+
+    def on_hello(self, fr: Frame):
+        self.stats["hello"] += 1
+        with self.lock:
+            # 이전 세션의 대기·진행 작업은 슬롯에 쓰지 않는다(캐시는 저장)
+            for j in list(self.jobs.queue) + ([self.current] if self.current else []):
+                if j and j.sid != fr.sid:
+                    self.giveups.add(j.qid)
+            self.sid = fr.sid
+            self.sessions[fr.sid] = {"n_q": 0}
+            self.session.update(sid6=fr.sid[:6], build=fr.payload.get("build"), last_hello_t=time.time(),
+                                caps=parse_caps(fr.payload))
+            self.histories.clear()  # 리로드·재접속: 대화 이력 삭제(한 번에 한 게임 세션)
+            if PID_RE.match(str(fr.payload.get("pid", "")).lower()):
+                self.sid_pid[fr.sid] = fr.payload["pid"].lower()
+        n = self.slots.reset()
+        self._say(f"HELLO 수신 (세션 {sid_hash(fr.sid)}, build {fr.payload.get('build', '?')}, "
+                  f"slots_loaded {fr.payload.get('slots_loaded', '?')}, "
+                  f"caps {' '.join(f'{k}{v}' for k, v in self.session['caps'].items()) or '없음'}) "
+                  f"→ 슬롯 {N_SLOTS}개 리셋 ({n}개 변경)")
+
+    def on_state(self, fr: Frame):
+        """STATE 조각 → 프로필 저장소. 로그에는 카테고리 이름과 건수만(레코드 내용 금지)."""
+        p = fr.payload
+        pid, cat = str(p.get("pid", "")).lower(), str(p.get("cat", ""))
+        if not (PID_RE.match(pid) and CAT_RE.match(cat)):
+            self._say("오류: STATE 형식이 잘못된 프레임을 버림", level="warn")
+            return
+        self.sid_pid[fr.sid] = pid
+        if self.profiles is None:
+            return
+        try:
+            status, n = self.profiles.receive(pid, cat, p)
+        except Exception as e:
+            self._say(f"오류: STATE {cat} 저장 실패 ({type(e).__name__})", level="error")
+            return
+        if status == "done":
+            self._say(f"STATE {cat} {n}건 수신")
+        elif status == "off":
+            self._say(f"STATE {cat} 꺼짐 수신")
+        elif status == "bad":
+            self._say(f"오류: STATE {cat} 조각 정보가 잘못됨", level="warn")
+
+    def on_rpc(self, fr: Frame):
+        """게임 API 호출 결과 조각 (18.1). 로그는 남기지 않는다(완료 때 건수만)."""
+        if self.rpc is not None:
+            self.rpc.on_frame(fr.sid, fr.payload)
+
+    def _write_calls(self, session, record: dict):
+        """call 레코드를 질의 윈도우 슬롯에 쓴다. 이미 로드된 슬롯을 덮어도 애드온은 다시 읽지 않으므로
+        결과적으로 '아직 로드되지 않은 윈도우 슬롯'에 실린다."""
+        written, errs = self.slots.write_window(session.slot, self._win_by_qid.get(session.qid, WINDOW), record)
+        for e in errs:
+            self.stats["slot_errors"] += 1
+            self._say(f"오류: 슬롯 쓰기 실패 {e}", level="error")
+        if not written:
+            raise OSError("no slot written")
+        if record.get("calls"):
+            self._say(f"게임 호출 {len(record['calls'])}건 요청 → 슬롯 {written[0]}~{written[-1]}")
+
+    def game_mcp_for(self, qid) -> dict | None:
+        return self._game_by_qid.get(qid)
+
+    def on_names(self, fr: Frame):
+        """게임이 확인한 한글 이름 학습. 로그에는 건수만(이름 내용 금지)."""
+        pairs = parse_names(fr.payload)
+        n = self.names.update(pairs) if pairs else 0
+        self._say(f"이름 사전 갱신 {n}/{len(pairs)}개 (총 {len(self.names)})")
+
+    def on_reset(self, fr: Frame):
+        """대화 지우기: 그 sid의 대화 이력 삭제."""
+        for aq, st in list(self._active.items()):  # 진행 중 병렬 실행 정리
+            if st.sid == fr.sid:
+                with self.lock:
+                    self.giveups.add(aq)
+                self._kill_active(aq)
+        with self.lock:
+            n = len(self.histories.pop(fr.sid, ()))
+        if self.threads is not None:  # 26.2: RESET tid = 그 스레드 비우기(tid 없거나 빈 값이면 default)
+            tid = memory.norm_tid(fr.payload.get("tid"))
+            if tid:
+                try:
+                    n += self.threads.clear(tid)
+                except Exception as e:
+                    self.mem_stats["errors"] += 1
+                    self._say(f"오류: 스레드 비우기 실패 ({type(e).__name__})", level="error")
+        self._say(f"대화 이력 초기화 (세션 {sid_hash(fr.sid)}, {n}턴 삭제)",
+                  pub=f"대화 이력 초기화 (세션 {fr.sid[:6]}, {n}턴 삭제)")
+
+    def on_thread(self, fr: Frame):
+        """THREAD op=new|del|ren (계약 24.3, 26.2). 로그에는 op 와 tid 만(제목 내용 금지)."""
+        p = fr.payload
+        op, tid = str(p.get("op", "")), str(p.get("tid", "")).lower()
+        if op not in ("new", "del", "ren") or not memory.valid_tid(tid):
+            self._say("오류: THREAD 형식이 잘못된 프레임을 버림", level="warn")
+            return
+        if self.threads is None:
+            return
+        try:
+            if op == "new":
+                self.threads.ensure(tid)
+            elif op == "del":
+                self.threads.delete(tid)
+            else:
+                self.threads.rename(tid, str(p.get("title", "")))
+        except Exception as e:
+            self.mem_stats["errors"] += 1
+            self._say(f"오류: THREAD {op} 실패 ({type(e).__name__})", level="error")
+            return
+        self._say(f"스레드 {op} {tid}")
+
+    def history_for(self, sid: str) -> list:
+        with self.lock:
+            return list(self.histories.get(sid, ()))
+
+    def _add_turn(self, sid: str, q: dict, lines: list, ents: dict | None = None):
+        a = " ".join(detokenize(str(x), ents or {}) for x in lines)[:HISTORY_A_CHARS]
+        qq = q.get("text") or PRESET_NAMES.get(q.get("intent"), "")
+        if not (qq and a):
+            return
+        with self.lock:
+            h = self.histories.setdefault(sid, collections.deque(maxlen=HISTORY_TURNS))
+            h.append({"q": qq, "a": a})
+
+    def _thread_turn(self, mem: dict, qid: str, dash: dict, res: dict, rec: dict, ok: bool) -> None:
+        """L1 기록(docs/19 5.4): 정상 답은 턴, 오류·시간 초과 폴백은 미해결. 실패해도 답에는 영향 없음.
+        로그에는 tid 와 건수만(질문·답 본문 금지)."""
+        if self.threads is None:
+            return
+        err = rec.get("err") or None
+        if err in ("bad_query", "daily_budget"):
+            return
+        q = dash.get("question") or PRESET_NAMES.get(dash.get("intent"), "")
+        if not q:
+            return
+        try:
+            a = " ".join(detokenize(str(x), ref_map(res)) for x in rec.get("lines") or [])
+            ents = memory.entities_from_result(res if ok else {}, q, a if ok else "", self.lexicon)
+            self.threads.record(mem["tid"], q=q, a=a, ok=ok, err=err if (not ok or err) else None,
+                                conf=rec.get("conf"), qid=dash.get("qid") or "", pid=mem.get("pid") or "",
+                                tn=mem.get("tn"), rq=str(res.get("rq") or ""),
+                                gr=res.get("gr") if isinstance(res.get("gr"), (int, float)) else None, ents=ents,
+                                title_hint=q)
+            self.mem_stats["unresolved" if (not ok or err) else "turns"] += 1
+            if self.retention is not None:
+                got = self.retention.run("threads")
+                if got.get("threads"):
+                    self._say(f"보관 정리: 스레드 {got['threads']}개 삭제")
+        except Exception as e:
+            self.mem_stats["errors"] += 1
+            self._say(f"오류: 스레드 기록 실패 ({type(e).__name__})", level="error")
+
+    def on_giveup(self, fr: Frame):
+        self.stats["giveup"] += 1
+        qid = fr.payload.get("qid", "")
+        with self.lock:
+            self.giveups.add(qid)
+        self._kill_active(qid)
+        b = self._beats.pop(qid, None)
+        if b is not None:
+            b.stop()
+        self._say(f"GIVEUP 수신 ({anon_qid(qid, fr.sid)}, {fr.payload.get('reason', '')}) → 결과는 캐시만, 슬롯 쓰기 생략")
+
+    def on_q(self, fr: Frame):
+        self.stats["q"] += 1
+        t_recv = time.time()
+        p = fr.payload
+        qid = p.get("qid", "")
+        if not _QID_RE.match(qid):
+            self._say("오류: qid 형식이 잘못된 질의를 버림")
+            return
+        try:
+            slot = int(p.get("slot", ""))
+            if not 1 <= slot <= N_SLOTS:
+                raise ValueError
+        except ValueError:
+            self._say(f"오류: 슬롯 번호가 잘못된 질의를 버림 ({anon_qid(qid, fr.sid)})")
+            return
+        self.sessions.setdefault(fr.sid, {"n_q": 0})["n_q"] += 1
+        if p.get("rpc") == "1":
+            self._rpc_on.add(qid)
+        intent = p.get("intent", "")
+        qi = query_input(p)
+        pid = str(p.get("pid", "")).lower()
+        pid = pid if PID_RE.match(pid) else self.sid_pid.get(fr.sid, "")
+        if pid:
+            self.sid_pid[fr.sid] = pid
+        nomem = str(p.get("nomem", "")) == "1"
+        if nomem:
+            self.mem_stats["nomem"] += 1
+        if self.threads is not None:   # 26.2: L1 스레드 메모리에서 맥락 조립(애드온은 이전 대화를 보내지 않는다)
+            tid = memory.norm_tid(p.get("tid"))
+            try:
+                tn = int(p.get("tn", ""))
+            except ValueError:
+                tn = None
+            if tid and not nomem:
+                self._thread_by_qid[qid] = {"tid": tid, "tn": tn, "pid": pid}
+                try:
+                    self.threads.touch(tid)    # 처음 보는 tid 면 생성, 사용했으니 LRU 순위 올림(24.2)
+                    th = self.threads.assemble(tid, pid) if qi.get("intent") == "ask" else None
+                except Exception as e:
+                    th = None
+                    self.mem_stats["errors"] += 1
+                    self._say(f"오류: 스레드 읽기 실패 ({type(e).__name__})", level="error")
+                if th:
+                    qi["thread"] = th
+        elif qi.get("intent") == "ask" and not nomem:  # 메모리 끔: 이 세션의 최근 턴(계약 12.3)
+            hist = self.history_for(fr.sid)
+            if hist:
+                qi["history"] = hist
+        if pid and self.profiles is not None:  # 계약 17.5/17.7: 오래된 카테고리 요청, 저장 상태 색인
+            try:
+                want = self.profiles.wants(pid, parse_sv(p.get("sv", "")))
+                if want:
+                    self._want_by_qid[qid] = want
+                idx = self.profiles.index(pid)
+                if idx:
+                    qi["state_index"] = idx
+                if self.profiles.exists(pid):
+                    self._mcp_by_qid[qid] = self.profiles.state_mcp(pid)
+            except Exception as e:
+                self._say(f"오류: 프로필 조회 실패 ({type(e).__name__})", level="error")
+        try:
+            q = claude_runner.validate_query(qi)
+        except claude_runner.QueryError as e:
+            self._new_record(qid, fr.sid, p, None, None, slot, t_recv)
+            self._finish(qid, fr.sid, intent if intent in claude_runner.INTENTS else "", None, slot, t_recv,
+                         {"ok": False, "error": "bad_query"}, False, has_text=bool(p.get("text")))
+            self._say(f"오류: 질의 검증 실패 ({str(e).split(' ', 1)[0]})")
+            return
+        key = claude_runner.cache_key(q)
+        rec = self._new_record(qid, fr.sid, p, q, key, slot, t_recv)
+        # 콘솔에는 질문 글자 수와 메타 항목 수만 (내용 금지, 계약 9.4)
+        txt = f" 질문 {len(q['text'])}자" if q.get("text") else ""
+        if q.get("history"):
+            txt += f" 이력 {len(q['history'])}턴"
+        if q.get("thread"):
+            txt += f" 스레드 {len(q['thread'].get('turns') or [])}턴"
+        self._say(f"질의 수신 {anon_qid(qid, fr.sid)} {q['intent']} {q['class']} {q['level']}{txt} "
+                  f"메타 {len(q['meta'])}항목 → 슬롯 {slot}~{min(slot + WINDOW - 1, N_SLOTS)}",
+                  pub=f"질의 수신 {rec['qid']} {q['intent']}{txt} → 슬롯 {slot}~{min(slot + WINDOW - 1, N_SLOTS)}")
+        # 맥락 의존 질의(대화 이력, 저장 상태가 있는 ask)는 캐시 생략
+        ctx_dep = bool(q.get("history")) or bool(q.get("thread")) or \
+            (q["intent"] == "ask" and bool(q.get("state_index")))
+        if ctx_dep:
+            self._nocache.add(qid)
+        hit = None if ctx_dep else self.cache.get(key)
+        if hit:
+            self.stats["cache_hit"] += 1
+            res = apply_locale({"ok": True, "lines": hit["lines"], "src": hit.get("src", ""),
+                                "conf": hit.get("conf", "low"), "report": hit.get("report") or {},
+                                "sources": hit.get("sources") or [], "refs": hit.get("refs") or [],
+                                "entities_used": hit.get("entities_used") or {}},
+                               q["locale"], self.names.snapshot(), q.get("meta"))
+            res = self._apply_local(res, q["locale"] == "koKR", q.get("meta"))  # 빈 값만 로컬로 채움
+            if q["locale"] == "koKR":
+                res = autolink.apply(res, self._log_quests(pid, q), {}, limit=REFS_MAX, **self._link_sources(pid, q))
+            self._finish(qid, fr.sid, q["intent"], key, slot, t_recv, res, True, has_text="text" in q)
+            return
+        self.cache_misses += 1
+        if self.daily_usd is not None and self.costs.spent_today() >= self.daily_usd:
+            self._finish(qid, fr.sid, q["intent"], key, slot, t_recv, {"ok": False, "error": "daily_budget"}, False,
+                         has_text="text" in q)
+            return
+        if self.rpc is not None and self.catalog_path and self.catalog_path.is_file() \
+                and (HERE / "game_mcp.py").is_file():
+            d = self.rpc.open(qid, fr.sid, pid, slot, rpc_on=p.get("rpc") == "1")
+            self._game_by_qid[qid] = {"command": sys.executable,
+                                      "args": [str(HERE / "game_mcp.py"), "--rpc-dir", str(d),
+                                               "--catalog", str(self.catalog_path)]}
+        if q["intent"] == "ask":  # 계약 22: 질의 시작 즉시(첫 폴링 전) '질문 분석' 진행 레코드, 윈도우 20칸
+            self._win_by_qid[qid] = WINDOW_MULTI
+            self._beats[qid] = HeartBeat(self, qid, q["intent"], slot, t_recv, rec)   # 즉시 plan 레코드 + 3초 하트비트
+        self.jobs.put(Job(qid, fr.sid, q, key, slot, t_recv))
+
+    # ---------- 작업 스레드 ----------
+    def _work(self):
+        while not self.stop_event.is_set():
+            try:
+                job = self.jobs.get(timeout=0.1)
+            except queue.Empty:
+                continue
+            try:
+                with self.lock:
+                    if job.qid in self.giveups:  # 시작 전 취소: 호출하지 않는다(비용 0)
+                        rec = self._recs.get(job.qid)
+                        self._say(f"취소된 질의 건너뜀 {anon_qid(job.qid, job.sid)}",
+                                  pub=f"취소된 질의 건너뜀 {rec['qid'] if rec else '?'}")
+                        self._game_by_qid.pop(job.qid, None)
+                        if self.rpc is not None:
+                            self.rpc.close(job.qid)
+                        if rec:
+                            rec.update(status="error", err="giveup", t_done=time.time())
+                            self._stage(rec, "error")
+                            self.bus.publish("query", summary(rec))
+                        continue
+                    self.current = job
+                self.stats["calls"] += 1
+                rec = self._recs.get(job.qid)
+                if rec:
+                    rec["status"] = "running"
+                    self.bus.publish("query", summary(rec))
+                self._say(f"호출 시작 {anon_qid(job.qid, job.sid)} (키 {key_hash(job.key)})",
+                          pub=f"호출 시작 {rec['qid'] if rec else '?'}")
+                if self.fast_enabled and _accepts(self.ask_fn, "tier") and job.q["intent"] == "ask":
+                    self._run_multi(job, rec)
+                    continue
+                t0 = time.time()
+                kw, wd_probe = {}, False
+                prog = DeepProgress(self, job, rec) if job.q["intent"] == "ask" else None
+                try:
+                    if self._pass_events and rec:
+                        if prog is not None:
+                            kw["on_event"] = lambda ev, r=rec: (self._on_event(r, ev), prog.feed(ev))
+                        else:
+                            kw["on_event"] = lambda ev, r=rec: self._on_event(r, ev)
+                    smcp = self._mcp_by_qid.pop(job.qid, None)
+                    if smcp and self._pass_state:
+                        kw["state_mcp"] = smcp
+                    gmcp = self._game_by_qid.pop(job.qid, None)
+                    if gmcp and self._pass_game:
+                        kw["game_mcp"] = gmcp
+                    if self.local_mcp and self._pass_local:
+                        kw["local_mcp"] = self.local_mcp_for(job.q, self.sid_pid.get(job.sid))
+                    if self.wiki_mcp and self._pass_wiki:
+                        kw["wiki_mcp"] = dict(self.wiki_mcp)
+                    wd_use, wd_probe = self._wowdb_acquire()
+                    if self._pass_wowdb:
+                        kw["wowdb"] = wd_use
+                    if _accepts(self.ask_fn, "timeout"):
+                        kw["timeout"] = self.deep_timeout   # 계약 25: 하드 상한(단계 멈춤은 watchdog)
+                    if prog is not None and _accepts(self.ask_fn, "on_lines"):
+                        kw["on_lines"] = lambda ls, conf, src, j=job, r=rec, p=prog: self._on_lines(j, r, p, ls, conf, src)
+                    if job.q.get("thread") and _declares(self.ask_fn, "thread"):
+                        kw["thread"] = job.q["thread"]      # 26.2: 러너는 q["thread"] 를 읽는다. 명시 인자가 있을 때만 함께
+                    res = self.ask_fn(job.q, **kw)
+                except Exception as e:
+                    res = {"ok": False, "error": f"{type(e).__name__}: {e}"[:80]}
+                self._wowdb_report(res, kw.get("wowdb", True), wd_probe)
+                ms = int((time.time() - t0) * 1000)
+                fallback_err = None
+                with self._early_lock:
+                    early = self._early.get(job.qid)
+                if rec is not None and isinstance(res.get("timing"), dict):
+                    rec["timing"] = dict(res["timing"])
+                from_early = False
+                if early is not None and not res.get("ok"):   # 줄은 이미 나갔다: 그 답을 최종으로(오류로 덮지 않음)
+                    res = {**early["res"], "meta": res.get("meta")}
+                    from_early = True
+                if prog is not None and not from_early:
+                    prog.stop()
+                    self.deep_runs["n"] += 1
+                    stalled = res.get("stalled") if isinstance(res.get("stalled"), dict) else None
+                    if stalled:
+                        self._record_stall(rec, stalled, kw.get("wowdb", True), wd_probe)
+                    if not res.get("ok"):
+                        self.deep_runs["timeout" if res.get("error") == "timeout" else "fail"] += 1
+                        sal = self._salvage(job, rec, res, prog) if self.salvage_enabled else None
+                        if sal is not None:   # 25.2: 이미 모은 증거만으로 답(이후 autolink·grounding 을 거침)
+                            res = sal
+                        elif prog.facts:  # 22.1: 확인된 사실만으로 최종 답
+                            fallback_err = "deep_timeout" if res.get("error") == "timeout" else "deep_fail"
+                            res = {"ok": True, "lines": [FALLBACK_HEAD] + [f["text"] for f in prog.facts],
+                                   "conf": "low", "src": "확인된 사실", "refs": list(prog.factrefs),
+                                   "entities_used": {f"{r['k']}:{r['id']}": r for r in prog.factrefs
+                                                     if isinstance(r, dict) and r.get("k") and r.get("id") is not None},
+                                   "meta": res.get("meta"), "fallback": True}
+                            self._nocache.add(job.qid)
+                            self._say("자세한 답 시간 초과(확인된 사실로 답함)" if fallback_err == "deep_timeout"
+                                      else "자세한 답 실패(확인된 사실로 답함)", level="warn")
+                        elif stalled:  # 증거도 사실도 없으면 어느 단계에서 멈췄는지 명시한 오류
+                            label, _ = stall_source(stalled.get("tool") or "")
+                            res = {"ok": False, "error": "stall", "msg": f"{label} 응답이 없어 중단했습니다",
+                                   "meta": res.get("meta")}
+                if res.get("ok") and not res.get("fallback") and not from_early:  # 참조 토큰 검증 (계약 13.5)
+                    try:
+                        res = self._finalize(res, job.q, rec, remote=kw.get("wowdb", True), pid=self.sid_pid.get(job.sid))
+                    except Exception as e:  # 검증 실패 시 토큰을 모두 지운다
+                        self._say(f"오류: 참조 검증 실패 {type(e).__name__}", level="warn")
+                        res["lines"] = [detokenize(x, {}) for x in res.get("lines") or []]
+                        res["refs"], res["entities_used"] = [], {}
+                    if not res.get("lines"):
+                        res = {"ok": False, "error": "empty answer", "meta": res.get("meta")}
+                if not from_early and not (early is not None and res.get("lines") == early["lines"]):
+                    self._ground(job, rec, res, prog)   # (줄을 먼저 쓸 때 이미 검증했으면 다시 하지 않음)  # 근거 검증(관찰 모드): 답·신뢰도는 바꾸지 않는다
+                sess = self.rpc.get(job.qid) if self.rpc is not None else None
+                if sess is not None and sess.n_calls:  # 실시간 게임 값을 쓴 답은 캐시하지 않는다
+                    self._nocache.add(job.qid)
+                if res.get("salvaged"):
+                    self._nocache.add(job.qid)
+                if res.get("ok") and job.qid not in self._nocache:
+                    self.cache.put(job.key, res, ms)
+                if res.get("salvaged"):  # 구조 답은 conf 최대 mid, 캐시하지 않음
+                    if res.get("conf") == "high":
+                        res["conf"] = "mid"
+                    self._nocache.add(job.qid)
+                    if rec is not None:
+                        rec["salvaged"] = True
+                if res.get("ok") and not res.get("fallback") and not res.get("salvaged"):
+                    self.tier_ms["deep"].append(ms)
+                    self.ttfa_ms.append(int((time.time() - job.t_recv) * 1000))
+                    # 22 안전장치: 도구를 한 번도 쓰지 않은 답이 mid/high 를 주장하면 low 로 강등
+                    tools_used = sum((rec or {}).get("tools", {}).values()) if rec else 0
+                    if prog is not None:
+                        tools_used = max(tools_used, getattr(prog.tracker, "n", 0) or 0)
+                    if tools_used == 0 and res.get("conf") in ("mid", "high"):
+                        res["conf"] = "low"
+                        if rec is not None:
+                            rec["demoted"] = True
+                self._finish(job.qid, job.sid, job.q["intent"], job.key, job.slot, job.t_recv, res, False,
+                             gen_ms=ms, cost=(res.get("meta") or {}).get("total_cost_usd"), has_text="text" in job.q,
+                             final_err=fallback_err)
+            finally:
+                with self.lock:
+                    self.current = None
+                self.jobs.task_done()
+
+    # ---------- 줄 먼저 쓰기 (러너 on_lines, 계약 23/26.7) ----------
+    def _on_lines(self, job, rec, prog, lines, conf, src) -> None:
+        """러너 스트림 스레드에서 질의당 최대 1회. 토큰 확정(원격 조회 없이)·autolink·강등·근거 검증을 거쳐
+        최종 ok 레코드를 먼저 쓴다. 최종 결과의 lines 가 같으면 _finish 는 슬롯을 다시 쓰지 않는다."""
+        qid = job.qid
+        try:
+            with self.lock:
+                if qid in self.giveups:
+                    return
+            with self._early_lock:
+                if qid in self._early:
+                    return
+            ents = {f"{r['k']}:{r['id']}": dict(r) for r in getattr(prog, "factrefs", []) or []
+                    if isinstance(r, dict) and r.get("k") and r.get("id") is not None}
+            res = {"ok": True, "lines": [str(x) for x in lines or []], "conf": conf if conf in ("high", "mid", "low")
+                   else "low", "src": str(src or "")[:60], "refs": [], "entities": ents}
+            res = self._finalize(res, job.q, rec, remote=False, pid=self.sid_pid.get(job.sid))
+            if not res.get("lines"):
+                return
+            tools_used = max(sum((rec or {}).get("tools", {}).values()) if rec else 0,
+                             getattr(getattr(prog, "tracker", None), "n", 0) or 0)
+            if tools_used == 0 and res.get("conf") in ("mid", "high"):
+                res["conf"] = "low"
+            self._ground(job, rec, res, prog)
+            b = self._beats.pop(qid, None)   # 하트비트가 최종 레코드를 덮지 않게
+            if b is not None:
+                b.stop()
+            ms = int((time.time() - job.t_recv) * 1000)
+            out = {"status": "ok", "qid": qid, "intent": job.q["intent"], "cached": False, "t": int(time.time()),
+                   "ms": ms, "lines": list(res["lines"]), "src": res.get("src", ""), "conf": res.get("conf", "low")}
+            if res.get("refs"):
+                out["refs"] = [{a: v for a, v in r.items() if a not in ("ip", "hp", "src")}
+                               for r in res["refs"][:REFS_MAX]]
+            with self._early_lock:
+                self._early[qid] = {"res": res, "lines": list(out["lines"]), "written": []}
+            written, errs = self.slots.write_window(job.slot, self._win_by_qid.get(qid, WINDOW_MULTI), out)
+            for e in errs:
+                self.stats["slot_errors"] += 1
+                self._say(f"오류: 슬롯 쓰기 실패 {e}", level="error")
+            with self._early_lock:
+                if qid in self._early:
+                    self._early[qid]["written"] = written
+            if rec is not None:
+                rec["lines_ms"] = ms
+                rec.setdefault("timing", {})["lines_ms"] = ms
+                rec["lines"], rec["conf"] = list(out["lines"]), out["conf"]
+                self.bus.publish("query", summary(rec))
+            self._say(f"답 줄 먼저 씀 {anon_qid(qid, job.sid)} {ms}ms ({len(out['lines'])}줄)")
+        except Exception as e:
+            self._say(f"오류: 답 줄 먼저 쓰기 실패 ({type(e).__name__})", level="warn")
+
+    # ---------- 진행 단계·확인된 사실 (계약 22) ----------
+    def _write_progress_record(self, qid, intent, slot, t_recv, progress: dict, steps, facts, factrefs,
+                               hb: int | None = None, el: float | None = None, stall: str | None = None):
+        with self.lock:
+            if qid in self.giveups:
+                return
+        if qid in self._early:   # 이미 최종 ok 를 썼다: 진행 레코드로 덮지 않는다
+            return
+        ms = int((time.time() - t_recv) * 1000)
+        rec = {"status": "part", "qid": qid, "intent": intent, "t": int(time.time()), "ms": ms,
+               "progress": {**progress, "ms": ms}, "steps": list(steps)[-6:],
+               "facts": [{k: f[k] for k in ("text", "kind", "src") if k in f} for f in facts][:FACTS_MAX]}
+        if factrefs:
+            rec["factrefs"] = [{a: b for a, b in r.items() if a not in ("ip", "hp", "src")} for r in factrefs][:REFS_MAX]
+        if hb is not None:   # 계약 25.3 하트비트
+            rec["hb"], rec["el"] = hb, el
+        if stall:
+            rec["stall"] = stall
+        written, errs = self.slots.write_window(slot, self._win_by_qid.get(qid, WINDOW_MULTI), rec)
+        for e in errs:
+            self.stats["slot_errors"] += 1
+            self._say(f"오류: 슬롯 쓰기 실패 {e}", level="error")
+
+    # ---------- 1Q-N답 (계약 20) ----------
+    def _window_used(self, first_rel: float, now_rel: float, slot_rpc: bool = False) -> int:
+        """애드온이 지금까지 읽었을 슬롯 수 추정: 첫 답을 본 폴링까지는 기본(또는 RPC) 스케줄, 그 뒤 3초 간격."""
+        sched = rpc_bridge.RPC_POLL_SCHEDULE if slot_rpc else BASE_POLL_SCHEDULE
+        seen = next((x for x in sched if x >= first_rel), sched[-1])
+        before = sum(1 for x in sched if x <= seen)
+        return before + max(0, int((now_rel - seen) // PART_POLL_SEC))
+
+    def _kill_active(self, qid) -> None:
+        st = self._active.get(qid)
+        if st is None:
+            return
+        for tier in ("fast", "deep"):
+            st.kill(tier)
+
+    def _tier_cost_row(self, job, tier, res, ms):
+        self.costs.add({"t": time.time(), "qid": anon_qid(job.qid, job.sid), "intent": job.q["intent"],
+                        "has_text": "text" in job.q, "key_hash": key_hash(job.key), "cached": False,
+                        "ok": bool(res.get("ok")), "tier": tier,
+                        "cost_usd": (res.get("meta") or {}).get("total_cost_usd") or 0.0, "ms": ms,
+                        "err": None if res.get("ok") else str(res.get("error") or "error")[:60]})
+
+    def _run_multi(self, job: "Job", rec: dict | None) -> None:
+        """fast/deep 를 동시에 시작하고 완료 순서대로 슬롯에 쓴다. 상태: pending → part → final."""
+        st = MultiState(job.sid)
+        self._active[job.qid] = st
+        self._win_by_qid[job.qid] = WINDOW_MULTI  # 20칸: part·최종·호출 레코드 모두 같은 윈도우
+        smcp = self._mcp_by_qid.pop(job.qid, None)
+        gmcp = self._game_by_qid.pop(job.qid, None)
+        base_fast = {"tier": "fast", "proc_holder": st.procs["fast"]}
+        base_deep = {"tier": "deep", "proc_holder": st.procs["deep"]}
+        if _accepts(self.ask_fn, "timeout"):
+            base_fast["timeout"], base_deep["timeout"] = self.fast_timeout, self.deep_timeout
+        if smcp and self._pass_state:  # 같은 프로필, 쓰기 도구는 러너가 fast 에서 뺀다
+            base_fast["state_mcp"] = base_deep["state_mcp"] = smcp
+        if self.local_mcp and self._pass_local:  # wowlocal 은 fast 도 쓴다(웹 없이 좌표·퀘스트 조회)
+            base_fast["local_mcp"] = base_deep["local_mcp"] = self.local_mcp_for(job.q, self.sid_pid.get(job.sid))
+        if self.wiki_mcp and self._pass_wiki:   # 위키(읽기 전용)도 두 tier 모두
+            base_fast["wiki_mcp"] = base_deep["wiki_mcp"] = dict(self.wiki_mcp)
+        if gmcp and self._pass_game:   # 게임 API 는 deep 전용
+            base_deep["game_mcp"] = gmcp
+        wd_use, st.wowdb_probe = self._wowdb_acquire()  # wowdb 는 deep 만 쓴다(fast 는 원래 없음)
+        if self._pass_wowdb:
+            base_deep["wowdb"] = wd_use
+        if self._pass_events and rec:
+            base_deep["on_event"] = lambda ev, r=rec: self._on_event(r, ev)
+        threads = [threading.Thread(target=self._tier_thread, args=(job, rec, st, t, kw), daemon=True,
+                                    name=f"wowf-ask-{t}") for t, kw in (("fast", base_fast), ("deep", base_deep))]
+        for th in threads:
+            th.start()
+        st.final_ev.wait(max(self.fast_timeout, self.deep_timeout) + 30)
+        if not st.final_ev.is_set():  # 러너가 멈춘 경우의 안전판
+            for t in ("fast", "deep"):
+                st.kill(t)
+            with st.lock:
+                if not st.final:
+                    self._multi_final(job, st, {"ok": False, "error": "timeout"}, None)
+        self._active.pop(job.qid, None)
+
+    def _tier_thread(self, job, rec, st, tier, kw):
+        t0 = time.time()
+        try:
+            res = self.ask_fn(job.q, **kw)
+        except Exception as e:
+            res = {"ok": False, "error": f"{type(e).__name__}: {e}"[:80]}
+        if tier == "deep":
+            self._wowdb_report(res, kw.get("wowdb", True), getattr(st, "wowdb_probe", False))
+        ms = int((time.time() - t0) * 1000)
+        if res.get("ok"):
+            try:  # fast 는 이름 해석에서 원격 wowdb 조회를 하지 않는다(캐시만). 브레이커가 열려도 원격 조회 안 함
+                res = self._finalize(res, job.q, rec, remote=(tier == "deep" and kw.get("wowdb", True)),
+                                     pid=self.sid_pid.get(job.sid))
+            except Exception:
+                res["lines"] = [detokenize(x, {}) for x in res.get("lines") or []]
+                res["refs"], res["entities_used"] = [], {}
+            if not res.get("lines"):
+                res = {"ok": False, "error": "empty answer", "meta": res.get("meta")}
+        self._on_tier(job, rec, st, tier, res, ms)
+
+    def _answer(self, st, tier, res, ms) -> dict:
+        return {"n": len(st.answers) + 1, "tier": tier, "lines": list(res["lines"]),
+                "refs": [{a: b for a, b in r.items() if a not in ("ip", "hp", "src")} for r in (res.get("refs") or [])[:REFS_MAX]],
+                "conf": res.get("conf", "low"), "ms": ms}
+
+    def _on_tier(self, job, rec, st, tier, res, ms):
+        with st.lock:
+            st.done[tier] = res
+            ok = bool(res.get("ok"))
+            killed = res.get("error") == "killed" or (tier in st.killed and not ok)
+            if not killed:
+                self._tier_cost_row(job, tier, res, ms)
+            if rec is not None:
+                rec.setdefault("tier_runs", []).append({"tier": tier, "ms": ms, "ok": ok,
+                                                        "nlines": len(res.get("lines") or []),
+                                                        "cost_usd": (res.get("meta") or {}).get("total_cost_usd"),
+                                                        "err": None if ok else ("killed" if killed else str(res.get("error"))[:40])})
+            if ok:
+                self.tier_ms[tier].append(ms)
+            if st.final:
+                return
+            sec = round((time.time() - job.t_recv), 1)
+            other = "deep" if tier == "fast" else "fast"
+            if tier == "deep":
+                if ok and other not in st.done:
+                    st.kill("fast")  # deep 가 먼저 성공: fast 중단, 단일 최종
+                if ok:
+                    st.answers.append(self._answer(st, "deep", res, ms))
+                    self._say(f"자세한 답 도착 ({sec}초)")
+                    if job.qid not in self._nocache and not (self.rpc and (self.rpc.get(job.qid) or None)
+                                                             and self.rpc.get(job.qid).n_calls):
+                        self.cache.put(job.key, res, ms)  # 응답 캐시에는 최종(deep) 답만
+                    self._publish_part(job, rec, st, ms, cost=(res.get("meta") or {}).get("total_cost_usd"), final=True)
+                    self._multi_final(job, st, res, None)
+                elif st.answers:
+                    err = "deep_timeout" if res.get("error") == "timeout" else "deep_fail"
+                    if err == "deep_timeout":
+                        self._say("자세한 답 시간 초과(빠른 답 유지)", level="warn")
+                    else:
+                        self._say("자세한 답 실패(빠른 답 유지)", level="warn")
+                    self._multi_final(job, st, st.last_ok, err)
+                elif other in st.done:
+                    self._multi_final(job, st, res, None)  # 둘 다 실패: 기존 오류 경로
+                # 그 밖: fast 진행 중 → fast 결과를 기다린다
+            else:  # fast
+                if ok:
+                    st.answers.append(self._answer(st, "fast", res, ms))
+                    st.last_ok = res
+                    st.first_rel = time.time() - job.t_recv
+                    self.ttfa_ms.append(int(st.first_rel * 1000))
+                    self._say(f"빠른 답 도착 ({sec}초)")
+                    self._publish_part(job, rec, st, ms, cost=(res.get("meta") or {}).get("total_cost_usd"),
+                                       final=other in st.done)
+                    if other in st.done:  # deep 가 이미 실패
+                        derr = st.done[other].get("error")
+                        self._multi_final(job, st, res, "deep_timeout" if derr == "timeout" else "deep_fail")
+                    else:
+                        self._write_part(job, st, res)
+                elif other in st.done:  # deep 도 실패
+                    self._multi_final(job, st, st.done[other], None)
+
+    def _publish_part(self, job, rec, st, ms, cost=None, final=False):
+        """대시보드: 답이 나올 때마다 part 이벤트 1회 + 갱신된 query 요약. ms 는 t_recv 기준 그 답이 나온 시각."""
+        a = st.answers[-1]
+        at = int((time.time() - job.t_recv) * 1000)
+        pending = [] if final else (["deep"] if a["tier"] == "fast" else [])
+        if rec is None:
+            return
+        rec.setdefault("answers", []).append({"n": a["n"], "tier": a["tier"], "ms": at, "lines": list(a["lines"]),
+                                              "cost_usd": cost, "conf": a["conf"]})
+        if rec.get("ttfa_ms") is None:
+            rec["ttfa_ms"] = at
+        rec.update(lines=list(a["lines"]), conf=a["conf"], tiers_pending=pending)
+        if not final:
+            rec["status"] = "part"
+        self.bus.publish("part", {"qid": rec["qid"], "n": a["n"], "tier": a["tier"], "ms": at, "conf": a["conf"],
+                                  "cost_usd": cost, "lines": list(a["lines"]), "nlines": len(a["lines"]),
+                                  "final": final, "tiers_pending": pending, "t": time.time()})
+        self.bus.publish("query", summary(rec))
+
+    def _write_part(self, job, st, res):
+        """첫 답(fast): status="part", 누적 answers, tiers_pending={"deep"} 를 윈도우 12칸에 쓴다."""
+        st.phase = "part"
+        with self.lock:
+            if job.qid in self.giveups:
+                return
+        rec = {"status": "part", "qid": job.qid, "intent": job.q["intent"], "cached": False,
+               "t": int(time.time()), "ms": int((time.time() - job.t_recv) * 1000),
+               "lines": list(res["lines"]), "src": res.get("src", ""), "conf": res.get("conf", "low"),
+               "answers": [dict(a) for a in st.answers], "total_ms": int((time.time() - job.t_recv) * 1000),
+               "tiers_pending": ["deep"]}
+        if st.answers[-1].get("refs"):
+            rec["refs"] = st.answers[-1]["refs"]
+        written, errs = self.slots.write_window(job.slot, WINDOW_MULTI, rec)
+        for e in errs:
+            self.stats["slot_errors"] += 1
+            self._say(f"오류: 슬롯 쓰기 실패 {e}", level="error")
+
+    def _multi_final(self, job, st, res, final_err):
+        st.final = True
+        st.phase = "final"
+        ok = bool(res.get("ok"))
+        self._finish(job.qid, job.sid, job.q["intent"], job.key, job.slot, job.t_recv, res, False,
+                     cost=sum(((r.get("meta") or {}).get("total_cost_usd") or 0.0) for r in st.done.values()),
+                     has_text="text" in job.q, answers=st.answers if ok else None, final_err=final_err,
+                     cost_row=False, first_rel=st.first_rel)
+        st.final_ev.set()
+
+    def _finalize(self, res: dict, q: dict, rec: dict | None, remote: bool = True, pid: str | None = None) -> dict:
+        """이름 토큰을 wowdb로 병렬 해석(6개, 12초)한 뒤 finalize_refs 로 확정 (계약 15.2/15.3)."""
+        known = {(e.get("k"), str(e.get("n", "")).lower()) for e in (res.get("entities") or {}).values()}
+        pairs = [(k, n) for k, n in claude_runner.collect_name_tokens(res) if (k, n.lower()) not in known]
+        resolved: dict = {}
+        if pairs and self.resolver is not None:
+            resolved = self.resolver.resolve_many(pairs, level=q.get("level"), remote=remote,
+                                                  faction=q.get("faction"), race=q.get("race"), cls=q.get("class"))
+        if pairs:
+            ok_n = sum(1 for v in resolved.values() if v)
+            self._say(f"이름 확정 {ok_n}/{len(pairs)}건", pub=f"이름 확정 {ok_n}/{len(pairs)}건")  # 이름 내용 금지
+        koKR = q.get("locale") == "koKR"
+        self._keep_quest_ids(res, q, pid)
+        harvested = {k: dict(v) for k, v in (res.get("entities") or {}).items() if isinstance(v, dict)}
+        res = claude_runner.finalize_refs(res, q.get("meta"), ko=self.names.snapshot() if koKR else None,
+                                          resolver=lambda k, n: resolved.get((k, n.strip().lower())),
+                                          level=q.get("level"))
+        res["lines"] = [_drop_empty_parens(x) for x in res.get("lines") or []]  # 지운 토큰 자리의 '()' 정리
+        res = self._apply_local(res, koKR, q.get("meta"))
+        # 결정적 자동 링크: 퀘스트 로그 제목과 wowlocal 결과의 한글 이름을 토큰으로 (모델이 토큰을 빠뜨려도 칩)
+        try:
+            res = autolink.apply(res, self._log_quests(pid, q), harvested, limit=REFS_MAX,
+                                 **self._link_sources(pid, q))
+        except Exception as e:
+            self._say(f"오류: 자동 링크 실패 ({type(e).__name__})", level="warn")
+        return res if koKR else strip_ko(res)
+
+    def _map_index(self) -> dict:
+        """지도 이름 → uiMapID: 로컬 DB(areas uimap) + 애드온이 알려 준 지역 이름(NAMES m<id>)."""
+        idx = {k: set(v) for k, v in (self.local.map_index() if self.local is not None else {}).items()}
+        for k, name in self.names.snapshot().items():
+            if k.startswith("m:") and k[2:].isdigit():
+                idx.setdefault(re.sub(r"\s+", "", name).casefold(), set()).add(int(k[2:]))
+        return idx
+
+    def _gear(self, pid: str | None) -> tuple[list, list]:
+        """프로필 equipment/bags → 아이템 후보(장비는 slot·eq=1, 가방은 bag=1, 로컬 DB 의 한국어 이름·품질·아이콘)."""
+        if not pid or self.profiles is None or self.local is None:
+            return [], []
+        out = []
+        for cat, flag in (("equipment", "eq"), ("bags", "bag")):
+            try:
+                c = self.profiles._call("get_category", pid, cat, limit=200) or {}
+            except Exception:
+                c = {}
+            recs = [r for r in (c.get("data") or c.get("records") or []) if isinstance(r, dict)]
+            ids = [r.get("itemID") or r.get("id") for r in recs]
+            info = self.local.item_info([i for i in ids if isinstance(i, int)])
+            items = []
+            for r, i in zip(recs, ids):
+                e = info.get(i)
+                if not e:
+                    continue
+                e = dict(e)
+                e[flag] = 1
+                if flag == "eq" and isinstance(r.get("slot"), int):
+                    e["slot"] = r["slot"]
+                items.append(e)
+            out.append(items)
+        return out[0], out[1]
+
+    def _link_sources(self, pid: str | None, q: dict) -> dict:
+        gear, bags = self._gear(pid)
+        cls, lv = q.get("class"), q.get("level")
+        chain = self.local.chain_names(q.get("faction")) if self.local is not None else []
+        return {"map_index": self._map_index(), "cur_map": (q.get("meta") or {}).get("mapid"), "gear": gear,
+                "chain": chain,
+                "bags": bags,
+                "local_lookup": (lambda ph: self.local.lookup_phrases(ph, cls, lv)) if self.local is not None else None,
+                "en_lookup": self.local.lookup_english if self.local is not None else None}
+
+    def _keep_quest_ids(self, res: dict, q: dict, pid: str | None) -> None:
+        """숫자 퀘스트 토큰 {q:ID} 가 로컬/wowdb 에 없어도 플레이어 퀘스트 로그(프로필 포함)나 위키 체인 단계에서 이름이
+        나오면 엔티티를 넣어 finalize_refs 가 토큰을 지우지 않게 한다."""
+        texts = list(res.get("lines") or [])
+        if isinstance(res.get("report"), dict):
+            texts.append(json.dumps(res["report"], ensure_ascii=False))
+        ids = {int(m.group(2)) for t in texts if isinstance(t, str) for m in claude_runner.TOKEN_RE.finditer(t)
+               if m.group(1) == "q" and m.group(2).strip().isdigit()}
+        ents = res.setdefault("entities", {}) if isinstance(res.get("entities"), dict) or "entities" not in res \
+            else res["entities"]
+        if not ids or not isinstance(ents, dict):
+            return
+        log = {x["id"]: x for x in self._log_quests(pid, q)}
+        for i in ids:
+            key = f"q:{i}"
+            if key in ents:
+                continue
+            e = None
+            if i in log:
+                e = {"k": "q", "id": i, "ko": log[i]["title"], "src": "log"}
+                if isinstance(log[i].get("lv"), int):
+                    e["lv"] = log[i]["lv"]
+            if self.local is not None:
+                le = self.local.entity("q", i) or self.local.chain_quest(i, q.get("faction"))
+                if le:
+                    e = {**le, **(e or {})}  # 로그 제목이 1순위, 로컬/위키는 빈 칸(n, 좌표)만
+            if e:
+                if not e.get("n"):
+                    e["n"] = e.get("ko", "")
+                ents[key] = e
+
+    def _log_quests(self, pid: str | None, q: dict) -> list:
+        """플레이어 퀘스트 로그: Q 메타의 퀘스트 + 프로필 `quests` 카테고리(진행 중, id·한글 제목·레벨)."""
+        out = {}
+        for x in (q.get("meta") or {}).get("quests") or []:
+            if isinstance(x, dict) and isinstance(x.get("id"), int) and x.get("title"):
+                out[x["id"]] = {"id": x["id"], "title": x["title"], "lv": x.get("lv")}
+        if pid and self.profiles is not None:
+            try:
+                cat = self.profiles._call("get_category", pid, "quests", limit=200) or {}
+            except Exception:
+                cat = {}
+            for r in cat.get("data") or cat.get("records") or []:
+                if isinstance(r, dict) and isinstance(r.get("id"), int) and r.get("title") and r["id"] not in out:
+                    out[r["id"]] = {"id": r["id"], "title": r["title"], "lv": r.get("lv")}
+        return list(out.values())
+
+    def local_mcp_for(self, q: dict, pid: str | None = None) -> dict:
+        """질의별 wowlocal 인자: 검증된 진영(q['faction'])을 --faction 으로 붙인다. 서버가 인자를 지원할 때만.
+        pid 의 프로필 파일이 있으면 --profile(읽기 전용, local_chain 진행 대조)도 붙인다."""
+        cfg = {"command": self.local_mcp["command"], "args": list(self.local_mcp.get("args") or [])}
+        fac = q.get("faction")
+        if fac in LOCAL_FACTIONS and self._local_faction_ok:
+            cfg["args"] += ["--faction", fac]
+        race = q.get("race")  # validate_query 가 이미 ^[A-Za-z_]{2,20}$ 로 검증
+        if isinstance(race, str) and _RACE_RE.match(race) and self._local_race_ok:
+            cfg["args"] += ["--race", race]
+        cls = q.get("class")  # UnitClass 토큰(MAGE), validate_query 검증
+        if isinstance(cls, str) and _RACE_RE.match(cls) and self._local_class_ok:
+            cfg["args"] += ["--class", cls]
+        if pid and PID_RE.match(pid) and self.profiles is not None and self._local_profile_ok:
+            try:
+                if self.profiles.exists(pid):
+                    cfg["args"] += ["--profile", str(self.profiles.profile_path(pid))]
+            except Exception:
+                pass                      # 프로필이 없거나 못 읽어도 진행 정보 없이 계속
+        return cfg
+
+    def _apply_local(self, res: dict, koKR: bool, meta: dict | None = None) -> dict:
+        """빈 값만 채운다. 한국어 이름: 퀘스트 로그 제목 > NAMES 학습 > 로컬 name_ko.
+        wowdb 로 확인한 값(포에버 기준)은 덮지 않고, 로컬은 없는 필드(한국어 이름, 좌표)만 채운다."""
+        qtitles = {x["id"]: x["title"] for x in (meta or {}).get("quests") or [] if x.get("id") and x.get("title")}
+
+        def fix(e):
+            if not isinstance(e, dict) or e.get("k") not in ("q", "g", "i", "s") or not isinstance(e.get("id"), int):
+                return e
+            e = dict(e)
+            if e["k"] in ("s", "i") and self.local is not None:  # 기술·아이템: 빈 칸(한국어, 아이콘, 품질, 랭크)만
+                le = self.local.entity(e["k"], e["id"]) or {}
+                for f in ("ic", "q", "lv", "rank"):
+                    if f in le and f not in e:
+                        e[f] = le[f]
+                if e["k"] == "s":
+                    if koKR and le.get("ko") and not e.get("ko"):
+                        e["ko"] = le["ko"]
+                    return e
+            if koKR and e["k"] == "q" and e["id"] in qtitles:  # 게임이 실제로 보여 주는 제목이 1순위
+                e["ko"] = qtitles[e["id"]]
+            if self.local is None:
+                return e
+            le = self.local.entity(e["k"], e["id"])
+            if not le:
+                return e
+            if koKR and le.get("ko") and not e.get("ko"):
+                e["ko"] = le["ko"]
+            if e["k"] == "g" and not any(f in e for f in ("map", "x", "y")):  # 좌표는 묶음으로만(지도 섞임 방지)
+                for f in ("map", "x", "y"):
+                    if f in le:
+                        e[f] = le[f]
+            return e
+        res["refs"] = [fix(e) for e in res.get("refs") or []]
+        res["entities_used"] = {k: fix(e) for k, e in (res.get("entities_used") or {}).items()}
+        return res
+
+    # ---------- 출력 ----------
+    def _finish(self, qid, sid, intent, key, slot, t_recv, res, cached, gen_ms=None, cost=None, has_text=False,
+                answers=None, final_err=None, cost_row=True, first_rel=None):
+        b = self._beats.pop(qid, None)   # 최종 레코드를 쓰기 전에 하트비트를 멈춘다(덮어쓰기 방지)
+        if b is not None:
+            b.stop()
+        ms = int((time.time() - t_recv) * 1000)
+        ok = bool(res.get("ok"))
+        rec = {"status": "ok" if ok else "error", "qid": qid, "intent": intent,
+               "cached": cached, "t": int(time.time()), "ms": ms}
+        if ok:
+            rec.update(lines=list(res["lines"]), src=res.get("src", ""), conf=res.get("conf", "low"))
+            if res.get("salvaged"):
+                rec["salvaged"] = True
+            noted = res.get("noted")   # 26 D5: 이번 답으로 기억한 것(2단계 노트). 지금은 필드만 준비
+            if isinstance(noted, str) and noted.strip():
+                rec["noted"] = noted.strip()[:80]
+            elif isinstance(noted, list) and noted:
+                rec["noted"] = [str(x)[:80] for x in noted if str(x).strip()][:3]
+            if self.grounding_slot and res.get("ls"):  # --grounding-slot 일 때만
+                rec["gr"], rec["ls"] = res["gr"], res["ls"]
+            if res.get("refs"):
+                rec["refs"] = [{a: b for a, b in r.items() if a not in ("ip", "hp", "src")}
+                               for r in res["refs"][:REFS_MAX]]  # 게임용 (ip, hp 없음)
+        else:
+            rec["err"] = str(res.get("error") or "error")[:60]
+            if res.get("msg"):
+                rec["msg"] = str(res["msg"])[:80]   # 예: 'wowdb 응답이 없어 중단했습니다'
+            self.stats["errors"] += 1
+        if ok and final_err and not answers:  # 22.1: 확인된 사실 폴백(status="ok", err=deep_timeout|deep_fail)
+            rec["err"] = final_err
+        if ok and answers:  # 20.2: 누적 답, 최상위 필드는 최신 답과 같다
+            rec.update(answers=[dict(a) for a in answers], total_ms=ms, tiers_pending=[])
+            if final_err:
+                rec["err"] = final_err
+            if first_rel is not None and self._window_used(first_rel, ms / 1000, slot_rpc=qid in self._rpc_on) \
+                    >= self._win_by_qid.get(qid, WINDOW):
+                rec["err"] = "slots"  # 최종 답 전에 윈도우 소진(추정)
+        self._nocache.discard(qid)
+        self._rpc_on.discard(qid)
+        self._mcp_by_qid.pop(qid, None)
+        self._game_by_qid.pop(qid, None)
+        sess = self.rpc.get(qid) if self.rpc is not None else None
+        win = self._win_by_qid.pop(qid, WINDOW)
+        if win == WINDOW_MULTI and not answers and ask_polls(ms / 1000) >= win:  # 25.4 윈도우 소진(추정)
+            rec["err"] = "slots"
+        if sess is not None and sess.batches and self.rpc.window_exhausted(sess, win):
+            # 호출 슬롯이 응답 슬롯을 앞당겨 소진: 윈도우가 남지 않았으면 오류 (18.4)
+            rec = {"status": "error", "qid": qid, "intent": intent, "cached": cached, "t": rec["t"], "ms": ms,
+                   "err": "slots"}
+            ok = False
+            self.stats["errors"] += 1
+        want = self._want_by_qid.pop(qid, None)
+        if want:
+            rec["want"] = list(want)  # 다음 답에 얹는 상태 요청 (17.5)
+        with self.lock:
+            skip = qid in self.giveups
+        with self._early_lock:
+            early = self._early.pop(qid, None)
+        early_same = bool(early and ok and early.get("written") and rec.get("status") == "ok"
+                          and list(rec.get("lines") or []) == early["lines"])
+        dash = self._recs.get(qid)
+        dq = dash["qid"] if dash else anon_qid(qid, sid)
+        written = []
+        if skip:
+            self._say(f"완료(슬롯 쓰기 생략, 취소됨) {anon_qid(qid, sid)} {ms}ms",
+                      pub=f"완료(슬롯 쓰기 생략, 취소됨) {dq} {ms}ms")
+        elif early_same:
+            written = list(early["written"])
+            self._say(f"완료(먼저 쓴 답과 같음, 슬롯 다시 쓰지 않음) {anon_qid(qid, sid)} {ms}ms",
+                      pub=f"완료(먼저 쓴 답과 같음) {dq} {ms}ms")
+        else:
+            written, errs = self.slots.write_window(slot, win, rec)  # report/sources는 슬롯에 넣지 않는다
+            for e in errs:
+                self.stats["slot_errors"] += 1
+                self._say(f"오류: 슬롯 쓰기 실패 {e}", level="error")
+            tag = "캐시 적중" if cached else ("완료" if ok else f"오류({rec['err']})")
+            tail = (f"{ms}ms → 슬롯 {written[0] if written else '-'}~"
+                    f"{written[-1] if written else '-'} ({len(written)}개)")
+            self._say(f"{tag} {anon_qid(qid, sid)} {tail}", level="info" if ok else "error", pub=f"{tag} {dq} {tail}")
+        mem = self._thread_by_qid.pop(qid, None)
+        if dash and ok and written:  # 게임에 실제로 전달한 턴만 대화 이력에 (계약 12.3)
+            self._add_turn(sid, {"intent": dash["intent"], "text": dash["question"]}, rec["lines"], ref_map(res))
+        if mem is not None and dash and written:  # 26.3: 슬롯을 쓴 뒤 스레드 메모리 기록(수 ms, 모델 호출 없음)
+            self._thread_turn(mem, qid, dash, res, rec, ok)
+        if sess is not None:
+            self.rpc.close(qid)
+            if dash is not None:
+                dash["rpc"] = list(sess.items)
+            if sess.n_calls:
+                self._say(f"게임 호출 {sess.n_calls}건(캐시 {sess.n_cached}건) 완료")
+        if dash:
+            if not ok and rec.get("err") == "slots":
+                res = {**res, "ok": False, "error": "slots"}
+            self._complete_record(dash, res, ok, cached, cost, rec, written)
+        # 질문 텍스트·메타 내용은 기록하지 않는다: intent, has_text, 키 해시만
+        if cost_row:
+            self.costs.add({"t": time.time(), "qid": anon_qid(qid, sid), "intent": intent, "has_text": bool(has_text),
+                            "key_hash": key_hash(key), "cached": cached, "ok": ok,
+                            "tier": None if cached else "deep", "cost_usd": cost if cost is not None else 0.0,
+                            "ms": gen_ms if gen_ms is not None else ms, "err": rec.get("err")})
+
+    def _complete_record(self, dash, res, ok, cached, cost, rec, written):
+        now = time.time()
+        rp = res.get("report") or {}
+        dash.update(status="done" if ok else "error", cached=cached, conf=rec.get("conf"), t_done=now,
+                    ms=int((now - dash["t_recv"]) * 1000),
+                    cost_usd=cost if cost is not None else (0.0 if cached else None),
+                    lines=list(rec.get("lines") or []), headline=rp.get("headline", ""), err=rec.get("err", ""),
+                    report=rp, sources=list(res.get("sources") or []),
+                    link_conflict=list(res.get("link_conflict") or []),
+                    entities=add_zone_ko({**{k: v for k, v in (dash.get("entities") or {}).items()},
+                                          **dict(res.get("entities_used") or {})}, self.names.snapshot(),
+                                         dash.get("locale") == "koKR"))
+        dash["tiers_pending"] = []
+        dash["stage_limits"] = stage_list(dash)
+        dash["progress"] = None  # 진행 중일 때만 (계약 22, 대시보드 모양)
+        self._stage(dash, "done" if ok else "error")
+        if written:
+            dash["slots"] = {"start": written[0], "end": written[-1], "written_t": now}
+        self.bus.publish("query", summary(dash))
+        self.bus.publish("answer", detail(dash))
+        if self.history_path:  # --keep-history: 질문, 컨텍스트, report 보관 (기본 꺼짐)
+            try:
+                self.history_path.parent.mkdir(parents=True, exist_ok=True)
+                with open(self.history_path, "a", encoding="utf-8") as f:
+                    f.write(json.dumps(detail(dash), ensure_ascii=False) + "\n")
+            except OSError as e:
+                self._say(f"오류: 이력 저장 실패 {e}", level="error")
+
+    # ---------- 실행 ----------
+    def start(self):
+        if not self.worker.is_alive():
+            self.worker.start()
+
+    def stop(self, wait: float = 2.0):
+        self.stop_event.set()
+        for b in list(self._beats.values()):
+            b.stop()
+        if self.worker.is_alive():
+            self.worker.join(timeout=wait)
+
+    def run(self, max_seconds: float | None = None):
+        self.start()
+        t0 = time.monotonic()
+        self._say(f"서비스 시작: {self.tail.path} tail (슬롯 {self.slots.root})", pub="서비스 시작")
+        try:
+            while not self.stop_event.is_set():
+                mono = time.monotonic()
+                self.poll_once()
+                if self.rpc is not None:
+                    self.rpc.tick()
+                self.retention_tick()   # 시작 시 1회 + 6시간마다 (계약 26.4)
+                if max_seconds is not None and mono - t0 >= max_seconds:
+                    break
+                time.sleep(max(0.0, POLL_SEC - (time.monotonic() - mono)))
+        except KeyboardInterrupt:
+            pass
+        finally:
+            self.stop()
+            self._say(f"서비스 종료: {json.dumps(self.stats, ensure_ascii=False)}")
+
+
+def make_rpc(repo: Path) -> "rpc_bridge.RpcBridge":
+    cat = repo / "data" / "ask" / "api" / "catalog.json"
+    check = None
+    try:
+        import api_catalog
+        check = lambda api, entry, args: api_catalog.is_allowed(api, entry, args)  # noqa: E731  (사전 검사)
+    except Exception:
+        pass
+    return rpc_bridge.RpcBridge(repo / "data" / "ask" / "rpc", rpc_bridge.RpcCache(repo / "data" / "ask" / "rpc_cache.json"),
+                                write_calls=lambda s, r: None, catalog=str(cat) if cat.is_file() else None, check=check)
+
+
+def load_lexicon(db_path: Path):
+    """근거 검증 엔티티 사전(docs/16): 로컬 DB 에서 1회 적재. 실패하면 검증을 끈다."""
+    try:
+        import grounding
+        t0 = time.perf_counter()
+        lex = grounding.Lexicon.from_sqlite(db_path)
+        print(f"[ask] 근거 검증 사전 적재 {time.perf_counter() - t0:.2f}초")
+        return lex
+    except Exception as e:
+        print(f"[ask] 경고: 근거 검증 꺼짐 ({type(e).__name__})")
+        return None
+
+
+def load_profiles(root: Path) -> "ProfileLink | None":
+    """E 의 profiles.ProfileStore 를 연결한다. 없으면 상태 기억 기능을 끈다."""
+    try:
+        import profiles as _profiles
+        return ProfileLink(_profiles.ProfileStore(root), root, module=_profiles)
+    except Exception as e:  # 아직 없거나 생성 실패
+        print(f"[ask] 경고: 플레이어 상태 기억 꺼짐 ({type(e).__name__}: {e})")
+        return None
+
+
+def chain_counts(db_path) -> dict:
+    """대시보드 local_db 요약용: 큐레이션 체인 표 건수(docs/14 13절). 표나 파일이 없으면 0."""
+    import sqlite3
+    out = {"chains": 0, "chain_steps": 0}
+    if not db_path or not Path(db_path).is_file():
+        return out
+    try:
+        con = sqlite3.connect(f"file:{Path(db_path).as_posix()}?mode=ro", uri=True)
+        try:
+            for tb in out:
+                if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (tb,)).fetchone():
+                    out[tb] = con.execute(f"SELECT COUNT(*) FROM {tb}").fetchone()[0]
+        finally:
+            con.close()
+    except sqlite3.Error:
+        pass
+    return out
+
+
+def wiki_mcp_config(repo: Path) -> dict | None:
+    """LLM 위키 MCP(wowwiki) 실행 설정. 위키 폴더와 서버 파일이 있을 때만."""
+    wiki_dir = Path(repo) / "wiki"
+    if not (wiki_dir.is_dir() and (HERE / "wiki_mcp.py").is_file()):
+        return None
+    return {"command": sys.executable, "args": [str(HERE / "wiki_mcp.py"), "--wiki-dir", str(wiki_dir)]}
+
+
+def _resolve(p: str | None, base: Path) -> Path | None:
+    if not p:
+        return None
+    pp = Path(p)
+    return pp if pp.is_absolute() else base / pp
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description="WowfAsk 백엔드 서비스")
+    ap.add_argument("--game-root", default=DEFAULT_GAME_ROOT, help="읽기 전용: Logs\\General.log 위치")
+    ap.add_argument("--repo", default=str(REPO))
+    ap.add_argument("--slots-root", default=None, help="기본 <repo>/dev/WowfAskSlots")
+    ap.add_argument("--cache", default="data/ask/cache.json", help="상대 경로는 --repo 기준")
+    ap.add_argument("--costs", default="data/ask/costs.jsonl")
+    ap.add_argument("--from-start", action="store_true")
+    ap.add_argument("--daily-usd", type=float, default=None)
+    ap.add_argument("--budget", type=float, default=None, help="요청당 --max-budget-usd (기본 없음)")
+    ap.add_argument("--model", default=claude_runner.MODEL)
+    ap.add_argument("--timeout", type=int, default=None, help="(호환) 깊은 답 하드 상한 초. 기본 --hard-cap")
+    ap.add_argument("--hard-cap", type=int, default=HARD_CAP, help="깊은 답 하드 상한 초(계약 25, 기본 180)")
+    ap.add_argument("--no-salvage", action="store_true", help="멈춤 뒤 수집 자료로 답하는 salvage 끔")
+    ap.add_argument("--fast-timeout", type=int, default=FAST_TIMEOUT, help="fast(빠른 답) 타임아웃 초")
+    ap.add_argument("--no-fast", action="store_true", help="(호환) 빠른 답 끔. 기본이 이미 꺼짐(계약 22)")
+    ap.add_argument("--fast-answer", action="store_true", help="예전 1Q-N답(fast+deep 병렬). 기본 꺼짐(계약 22)")
+    ap.add_argument("--no-grounding", action="store_true", help="근거 검증(관찰 모드) 끔")
+    ap.add_argument("--grounding-slot", action="store_true", help="근거 검증 결과(gr, ls)를 슬롯에도 씀(기본 꺼짐)")
+    ap.add_argument("--no-local", action="store_true", help="로컬 DB(data/db/local.sqlite, wowlocal MCP) 끔")
+    ap.add_argument("--fake-fast-delay", type=float, default=None, help="가짜 runner fast tier 지연(초)")
+    ap.add_argument("--no-claude", "--fake", dest="fake", action="store_true", help="가짜 runner")
+    ap.add_argument("--fake-delay", type=float, default=3.0)
+    ap.add_argument("--fake-conf", default="mid", choices=["high", "mid", "low"])
+    ap.add_argument("--fake-fail", default=None, help="가짜 runner가 이 오류 코드로 실패")
+    ap.add_argument("--fake-mix", action="store_true", help="가짜 runner: 호출마다 conf/오류를 돌려가며")
+    ap.add_argument("--fake-short", action="store_true", help="가짜 runner: 긴 답변(13줄, NPC 참조) 대신 3줄")
+    ap.add_argument("--no-wowdb", action="store_true", help="이름 토큰을 wowdb로 해석하지 않음(이름 글자 폴백)")
+    ap.add_argument("--forget", default=None, metavar="PID|all",
+                    help="저장된 플레이어 상태와 그 pid 가 낀 스레드 메모리, 게임 호출 캐시 삭제 후 종료")
+    ap.add_argument("--forget-thread", default=None, metavar="TID", help="스레드 메모리 하나 삭제 후 종료")
+    ap.add_argument("--thread-memory", choices=("disk", "ram", "off"), default="disk",
+                    help="스레드 메모리(계약 26.1, 최근 4턴·스레드 10개 LRU): disk=data/ask/threads, ram=종료 시 사라짐, off=기존 세션 이력 4턴")
+    ap.add_argument("--retention-days", type=float, default=retention_mod.THREAD_DAYS,
+                    help="스레드 메모리 보관 일수(마지막 갱신 기준, 기본 30)")
+    ap.add_argument("--no-retention", action="store_true", help="보관 기간 정리 끔(계약 26.4)")
+    ap.add_argument("--no-profiles", action="store_true", help="플레이어 상태 기억(STATE/want) 끔")
+    ap.add_argument("--no-rpc", action="store_true", help="게임 API 프록시(wowgame MCP) 끔")
+    ap.add_argument("--no-prefetch", action="store_true", help="사전 병렬 조회(prefetch.py, 계약 23) 끔")
+    ap.add_argument("--fake-wowdb", action="store_true", help="--fake 에서도 실제 wowdb 이름 해석 사용")
+    ap.add_argument("--max-seconds", type=float, default=None)
+    ap.add_argument("--dashboard-port", type=int, default=8777)
+    ap.add_argument("--no-dashboard", action="store_true")
+    ap.add_argument("--no-icon-fetch", action="store_true", help="대시보드 아이콘(?f=)을 받지 않고 디스크 캐시만 사용")
+    ap.add_argument("--keep-history", action="store_true",
+                    help="data/ask/history.jsonl에 질문·컨텍스트·report 보관 (기본 꺼짐)")
+    a = ap.parse_args(argv)
+    if a.timeout is None:
+        a.timeout = a.hard_cap   # 계약 25: 깊은 답은 하드 상한만(단계별 멈춤은 러너 watchdog)
+    if a.no_prefetch:
+        claude_runner.PREFETCH_ENABLED = False
+    repo = Path(a.repo)
+    store = SlotStore(_resolve(a.slots_root, repo) or repo / "dev" / "WowfAskSlots")
+    if not store.root.is_dir():
+        print(f"[ask] 경고: 슬롯 폴더 없음 {store.root} — `python tools/wowf_ask/slots.py init` 필요")
+    if a.fake:
+        ask_fn = make_fake_ask(a.fake_delay, a.fake_conf, a.fake_fail, mix=a.fake_mix, long=not a.fake_short,
+                               fast_delay=a.fake_fast_delay)
+    else:
+        _runner_kw = set(inspect.signature(claude_runner.ask).parameters)
+
+        def ask_fn(q, on_event=None, state_mcp=None, game_mcp=None, tier="deep", proc_holder=None, timeout=None,
+                   local_mcp=None, wowdb=True, wiki_mcp=None, evidence=None, on_lines=None):
+            if on_event is None and (proc_holder is not None or tier == "deep"):
+                # 스트리밍 경로여야 Popen 을 넘겨받아 kill 할 수 있고, wowdb 호출 기록(서킷 브레이커 근거)이 남는다
+                on_event = lambda _ev: None  # noqa: E731
+            extra = {}
+            if on_lines is not None and "on_lines" in _runner_kw:   # 답 줄 먼저 쓰기(러너 스트림 스레드에서 1회)
+                extra["on_lines"] = on_lines
+            if evidence is not None:  # salvage(계약 25.2): 러너가 받는 이름으로 증거 요약 전달
+                for name in ("evidence", "evidence_digest", "digest"):
+                    if name in _runner_kw:
+                        extra[name] = evidence
+                        break
+            return claude_runner.ask(q, model=a.model, budget=a.budget, timeout=int(timeout or a.timeout),
+                                     on_event=on_event, state_mcp=state_mcp, game_mcp=game_mcp, tier=tier,
+                                     proc_holder=proc_holder, local_mcp=local_mcp, wowdb=wowdb, wiki_mcp=wiki_mcp,
+                                     **extra)
+    profiles = None if a.no_profiles else load_profiles(repo / "data" / "ask" / "profiles")
+    threads_root = repo / "data" / "ask" / "threads"
+    if a.forget_thread:
+        tid = a.forget_thread.lower()
+        if not memory.valid_tid(tid):
+            print("[ask] 오류: --forget-thread 값은 8자리 16진 tid 또는 default")
+            return 2
+        ok = memory.ThreadStore(threads_root).delete(tid)
+        print(f"[ask] 스레드 메모리 삭제: {1 if ok else 0}개")
+        return 0
+    if a.forget:
+        target = a.forget.lower()
+        if target != "all" and not PID_RE.match(target):
+            print("[ask] 오류: --forget 값은 8자리 16진 pid 또는 all")
+            return 2
+        n = profiles._call("forget", None if target == "all" else target, default=0) if profiles is not None else 0
+        ts = memory.ThreadStore(threads_root)
+        nt = ts.forget_all() if target == "all" else ts.forget_pid(target)
+        rc = rpc_bridge.RpcCache(repo / "data" / "ask" / "rpc_cache.json")
+        if target == "all":
+            nr = len(rc.data)
+            rc.data.clear()
+            if rc.path and rc.path.exists():
+                rpc_bridge._write_json_atomic(rc.path, {})
+        else:
+            nr = rc.forget_pid(target)
+        print(f"[ask] 삭제: 프로필 {n}개, 스레드 메모리 {nt}개, 게임 호출 캐시 {nr}건"
+              + ("" if profiles is not None else " (프로필 저장소 없음)"))
+        return 0
+    threads = None
+    if a.thread_memory != "off":
+        threads = memory.ThreadStore(threads_root, mode=a.thread_memory)
+    local, local_cfg = None, None
+    db_path = repo / "data" / "db" / "local.sqlite"
+    if not a.no_local:
+        import localdb
+        local = localdb.LocalDb.open(db_path)
+        if local is not None and (HERE / "local_mcp.py").is_file():
+            local_cfg = {"command": sys.executable, "args": [str(HERE / "local_mcp.py"), "--db", str(db_path)]}
+        print(f"[ask] 로컬 DB: {'연결' if local else '없음'}{', wowlocal MCP' if local_cfg else ''}")
+    wiki_cfg = wiki_mcp_config(repo)
+    print(f"[ask] LLM 위키: {'wowwiki MCP' if wiki_cfg else '없음'}")
+    resolver = None
+    if not a.no_wowdb or local is not None:
+        import wowdb
+        offline = a.no_wowdb or (a.fake and not a.fake_wowdb)  # 원격 wowdb 를 쓰지 않는 모드: 로컬+캐시만
+        resolver = wowdb.Resolver(client=wowdb.OfflineClient() if offline else None,
+                                  cache=wowdb.EntityCache(repo / "data" / "ask" / "entities_cache.json"), local=local)
+    svc = AskService(a.game_root, store, Cache(_resolve(a.cache, repo)), CostLog(_resolve(a.costs, repo)),
+                     ask_fn=ask_fn, daily_usd=a.daily_usd, from_start=a.from_start,
+                     history_path=repo / "data" / "ask" / "history.jsonl" if a.keep_history else None,
+                     names=NamesKo(repo / "data" / "ask" / "names_ko.json"), resolver=resolver,
+                     profiles=profiles, rpc=None if a.no_rpc else make_rpc(repo),
+                     catalog_path=repo / "data" / "ask" / "api" / "catalog.json",
+                     fast=a.fast_answer and not a.no_fast, fast_timeout=a.fast_timeout, deep_timeout=a.timeout,
+                     local=local, local_mcp=local_cfg, wiki_mcp=wiki_cfg,
+                     lexicon=load_lexicon(db_path) if (local is not None and not a.no_grounding) else None,
+                     grounding_slot=a.grounding_slot, threads=threads)
+    svc.retention = retention_mod.Retention(
+        threads=threads, cache=svc.cache, rpc_cache=svc.rpc.cache if svc.rpc is not None else None,
+        profiles_dir=repo / "data" / "ask" / "profiles", history_path=repo / "data" / "ask" / "history.jsonl",
+        days=a.retention_days, enabled=not a.no_retention)
+    svc.retention.busy = svc.busy_tids
+    print(f"[ask] 스레드 메모리: {a.thread_memory}, 보관 정리: "
+          f"{'끔' if a.no_retention else f'{a.retention_days:g}일'}")
+    server = None
+    if not a.no_dashboard:
+        import dashboard_server
+        try:
+            server = dashboard_server.start(svc, a.dashboard_port, icons_dir=repo / "data" / "ask" / "icons",
+                                            icon_fetch=not a.no_icon_fetch)
+            print(f"[ask] 대시보드: http://127.0.0.1:{server.server_address[1]}/")
+        except OSError as e:
+            print(f"[ask] 경고: 대시보드를 열지 못함 ({e}) — 서비스는 계속")
+    svc.salvage_enabled = not a.no_salvage
+    signal.signal(signal.SIGINT, lambda *_: svc.stop_event.set())
+    try:
+        svc.run(a.max_seconds)
+    finally:
+        if server:
+            dashboard_server.stop(server)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
