@@ -308,6 +308,14 @@ local function notedOf(...)
   return nil
 end
 
+-- 대시보드·리포트와 같은 질의 ID: `<sid 앞 6자>-<n>` (디버깅 요청 때 이 ID 를 알려 준다, report.py <ID>)
+local function queryRef(q)
+  local s, n = string.match((q and q.qid) or "", "^(%w+)%-(%d+)$")
+  if not s then return nil end
+  return string.sub(s, 1, 6) .. "-" .. n
+end
+A.QueryRef = queryRef
+
 -- 진행 중 말풍선을 결과로 바꾼다
 local function resolveBubble(q, status, rec, text)
   if not q or q.resolved or not q.pendingId then return end
@@ -315,7 +323,8 @@ local function resolveBubble(q, status, rec, text)
   local retry = { intent = q.intent, text = q.text }
   local msg
   if status == "done" and rec then
-    msg = { role = "bot", lines = {}, conf = rec.conf, src = rec.src, cached = rec.cached and true or false, ms = elapsed }
+    msg = { role = "bot", lines = {}, conf = rec.conf, src = rec.src, cached = rec.cached and true or false, ms = elapsed,
+            qref = queryRef(q) }
     msg.lines = A.CleanLines(rec.lines)   -- 16줄 / 700자 / 8000바이트 검증 (계약 16.1)
     msg.refs = A.CopyRefs(rec.refs)   -- 토큰 원문 + refs 를 그대로 보관 (계약 13.3)
     msg.noted = notedOf(rec.noted)
@@ -393,7 +402,7 @@ local function showAnswers(q, rec)
       local msg = { role = "bot", lines = A.CleanLines(a.lines), refs = A.CopyRefs(a.refs), conf = a.conf or rec.conf,
                     src = rec.src, cached = rec.cached and true or false,
                     ms = a.ms or math.floor((A.Now() - q.t0) * 1000 + 0.5), tier = a.tier, label = label, n = a.n,
-                    partialFacts = partialFacts, salvaged = salvaged,
+                    partialFacts = partialFacts, salvaged = salvaged, qref = queryRef(q),
                     noted = (rec.status == "ok") and notedOf(a.noted, rec.noted) or notedOf(a.noted) }
       -- 앞선 답은 중간 답(저장·이력에서 제외)
       for _, id in ipairs(q.botIds or {}) do

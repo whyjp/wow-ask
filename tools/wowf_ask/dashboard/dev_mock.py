@@ -1061,6 +1061,18 @@ class Handler(BaseHTTPRequestHandler):
             with MOCK.lock:
                 rows = [MOCK.summary(MOCK.records[q]) for q in reversed(MOCK.order)][:limit]
             return self._json(rows)
+        if p.startswith("/api/query/") and p.endswith("/report"):   # 질의 ID 리포트(합성 레코드로 같은 모양)
+            import sys
+            sys.path.insert(0, str(HERE.parent))
+            import report
+            r = MOCK.records.get(p[len("/api/query/"):-len("/report")])
+            if not r:
+                return self._json({"error": "not found"}, 404)
+            rep = report.build_report(dict(r), [], [{"t": r.get("t_recv"), "level": "info",
+                                                      "msg": f"질의 수신 {r['qid']} (합성)"}], port=port)
+            if (parse_qs(u.query).get("format") or ["json"])[0] == "md":
+                return self._send(200, report.render_md(rep).encode("utf-8"), "text/plain; charset=utf-8")
+            return self._json(rep)
         if p.startswith("/api/query/"):
             r = MOCK.records.get(p[len("/api/query/"):])
             return self._json(dict(r)) if r else self._json({"error": "not found"}, 404)

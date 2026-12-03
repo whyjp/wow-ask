@@ -498,6 +498,43 @@
 
   // ------------------------------------------------------------------ 칩
   function chip(text, cls, title) { return h('span', { class: `chip ${cls || ''}`.trim(), title }, text); }
+
+  // 질의 ID 칩: 눌러서 복사. 디버깅을 부탁할 때 이 ID 하나만 알려 주면 된다(report.py <ID>)
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(() => true, () => copyFallback(text));
+    }
+    return Promise.resolve(copyFallback(text));
+  }
+  function copyFallback(text) {
+    const ta = h('textarea', { class: 'copy-buf', readonly: true, 'aria-hidden': 'true' });
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (_) { ok = false; }
+    ta.remove();
+    return ok;
+  }
+  function idChip(qid, small) {
+    if (!qid) return null;
+    const label = `ID ${qid}`;
+    const b = h('button', {
+      type: 'button', class: `qid-chip${small ? ' qid-chip-sm' : ''}`,
+      title: '눌러서 질의 ID 를 복사합니다. 디버깅을 부탁할 때 이 ID 를 알려 주세요.',
+      'aria-label': `질의 ID ${qid} 복사`,
+    }, label);
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      copyText(qid).then((ok) => {
+        b.textContent = ok ? '복사됨' : qid;
+        b.classList.toggle('copied', ok);
+        setTimeout(() => { b.textContent = label; b.classList.remove('copied'); }, 1200);
+      });
+    });
+    b.addEventListener('keydown', (e) => e.stopPropagation());   // 표 행의 Enter(상세 열기)와 겹치지 않게
+    return b;
+  }
   function confChip(conf) {
     const c = CONF[conf];
     return c ? chip(`${c.icon} ${c.label}`, `conf conf-${conf}`) : null;
@@ -1674,6 +1711,7 @@
       h('h2', { class: 'r-title' },
         report && report.title ? rich(report.title, ents, refCompact) : INTENT_TITLE[rec.intent] || '질문'),
       h('div', { class: 'chips' },
+        idChip(rec.qid, false),
         chip(INTENT[rec.intent] || str(rec.intent) || '질문', 'intent'),
         done ? null : statusChip(rec.status, rec.qid),
         confChip(rec.conf),
@@ -1704,7 +1742,10 @@
         caveatBox(report.caveats, ents)]);
     }
     append(card, [refList(ents)]);
-    if (!report && rec.status === 'done' && (!S.details.get(qid) || S.details.get(qid).missing)) {
+    if (rec.restored) {
+      card.appendChild(h('p', { class: 'muted note' },
+        '서비스 재시작 전 기록입니다. 질문 원문과 보고서 본문은 보관하지 않고 줄, 구간, 비용, 로그만 남깁니다.'));
+    } else if (!report && rec.status === 'done' && (!S.details.get(qid) || S.details.get(qid).missing)) {
       const d = S.details.get(qid);
       card.appendChild(h('p', { class: 'muted note' }, d && d.missing
         ? '서버에 상세가 남아 있지 않습니다(서버 재시작 또는 보관 한도 초과). 게임 요약만 볼 수 있습니다.'
@@ -1751,7 +1792,7 @@
       const lvl = num(q.level) !== null ? `${q.level}레벨` : '';
       const where = [str(q.zone), lvl].filter(Boolean).join(' ') || '-';
       append(tr, [
-        h('td', { class: 'c0 num' }, fmtHM(q.t_recv)),
+        h('td', { class: 'c0 num' }, fmtHM(q.t_recv), idChip(q.qid, true)),
         h('td', { class: 'c1' }, intentName(q.intent) || '-'),
         h('td', { class: 'c2' }, where),
         h('td', { class: 'c3' }, statusChip(q.status, q.qid), deepMissChip(q, true), demotedChip(q) ? chip('⇩ 신뢰도 강등', 'demoted') : null,

@@ -30,6 +30,7 @@ ok, lines[≤3], src, conf("high"|"mid"|"low"), report{title, headline, sections
 | `/api/state` | `{version, started_at, uptime_s, session:{sid6, build, slots_total, last_hello_t}, queue:{running, pending}, cost:{today_usd, total_usd, count}, cache:{entries, hits, misses}, log:{frames, pump_frames, last_frame_age_s}, game:{connected:bool}}` (`game.connected`는 최근 120초 안에 프레임이 있었는지) |
 | `/api/queries?limit=50` | 최신순 요약 배열(2.1) |
 | `/api/query/<qid>` | 상세 1건(2.2). 없으면 404 |
+| `/api/query/<ID>/report` | 질의 ID 하나로 보는 디버깅 리포트(2.4). `?format=md`(텍스트, `&full=1`이면 전부). 없으면 404, 형식이 틀리면 400 |
 | `/api/stream` | Server-Sent Events(2.3) |
 
 ### 2.1 질의 요약
@@ -102,3 +103,12 @@ ok, lines[≤3], src, conf("high"|"mid"|"low"), report{title, headline, sections
 ## 5. 테스트
 - B: `test_dashboard.py`(unittest, 실제 `ThreadingHTTPServer`를 임시 포트로): `/api/state`, `/api/queries`, `/api/query/<qid>`, 404/405/421, 정적 경로 탈출 차단, 헤더(CSP 등), SSE(연결 시 스냅샷, 질의 흐름의 `query`/`stage`/`answer`/`log`, keepalive는 시간 주입으로), 느린 클라이언트 큐 상한, `log`에 질문 텍스트가 없는지, `--keep-history` 꺼짐 기본.
 - D: `dev_mock.py`로 서버를 띄우고(정적 + 가짜 API/SSE, 사냥터/성장/자유 질문 샘플 report, 오류, low 신뢰도, 캐시 적중 포함) Playwright로 각 view 스크린샷을 찍어 확인. 스크린샷은 repo에 두지 말고 scratchpad에만 둔다. 콘솔 오류 0(파비콘 404 제외: `<link rel="icon" href="data:,">`로 제거)과 `innerHTML` 미사용을 grep으로 확인.
+
+## 2.4 질의 ID와 리포트 (개정 2026-12-03)
+- **질의 ID** = 요약·상세의 `qid` = `<sid 앞 6자>-<n>`(예: `AbCd12-3`). 대시보드 질문 상세 머리와 이력 표 시각 칸에 `ID …` 칩으로 보이고, 누르면 복사된다. 게임 답변창 말풍선 아래 줄(`신뢰도 · … · ID AbCd12-3`)에도 같은 ID가 나온다.
+- **충돌**: 이미 다른 질의(로그 ID가 다름)가 쓰는 ID면 뒤에 `b`, `c`, … 접미사를 붙인다(`AbCd12-3b`). 같은 질의가 다시 오면 같은 ID를 쓴다. 게임은 접미사를 모르므로 접미사 없는 ID로 물으면 최신 레코드를 주고 `also_matched`에 나머지를 적는다.
+- **별칭**: 조회는 대소문자를 무시하고 로그·비용 기록의 `<sid 해시 6자>-<n>`(`log_id`), 애드온 원본 `<sid 8자>-<n>`도 받는다.
+- **상세 추가 필드**: `log_id`, `race`, `faction`, `log`(이 ID가 든 서비스 로그 줄, 최대 40), `restored`(재시작 전 기록), `rpc_n`.
+- **영구 기록**: 서비스는 끝난 질의를 `data/ask/queries.jsonl`(gitignore)에 최근 200건 남기고(줄 수가 400을 넘으면 다시 씀, 한 줄 32KB 이하) 시작할 때 다시 읽는다. 화이트리스트 필드만 쓴다. 질문 원문, 맥락 문장(좌표 포함), 게임 호출 결과, 근거 문장, 사실 본문, 보고서 본문은 쓰지 않는다. `--no-query-records`로 끈다.
+- **리포트 모양**: `{id, log_id, also_matched, restored, status, intent, conf, cached, err, t_recv_utc, t_done_utc, ms, question:{has_text, chars, text(메모리에 있을 때만), turn, history_turns}, context:{race, faction, class, level, zone}, plan, marks, timing, stages, tier_runs, ttfa_ms, ttff_ms, tools, calls, progress_log, lines, headline, answers, grounding(수치 요약), cost:{usd, rows(costs.jsonl)}, cache:{hit, key_hash, stale_rejected_service_total}, problems:{err, failed_calls, unfinished_calls, failed_tier_runs, stall_events, rpc_denied, contradicted, demoted, salvaged, link_conflict}, rpc_calls, log, repro}`. 좌표, 하위 지역, 캐릭터 이름, sid 원문은 넣지 않는다. `stale_rejected`는 서비스 전체 누계다(질의별 값 없음).
+- CLI: `python -X utf8 tools/wowf_ask/report.py <ID> [--full] [--json] [--offline]`. 서비스(`--port`, 기본 8777)에 먼저 묻고, 응답이 없으면 `data/ask/queries.jsonl`과 `costs.jsonl`을 읽는다.
