@@ -179,6 +179,29 @@ class TestPrefetchPlan(unittest.TestCase):
                 blk = r.prompt_block()
                 self.assertNotIn("잘림", blk, (klass, lv, len(blk.encode())))
 
+    def test_slang_topics_get_a_local_followup(self):
+        """속칭(확고, 0.5티어, 보기)을 위키로만 풀고 끝내지 않고 로컬 후속 조회를 하나 붙인다(블록은 6KB 안)."""
+        import prefetch as P
+        import pathlib
+        wiki = HERE.parents[1] / "wiki"
+        if not wiki.is_dir():
+            self.skipTest("wiki 없음")
+
+        def calls(q, faction="Alliance", klass="PRIEST"):
+            pf = P.Prefetcher(self.pf.db, faction=faction, race="Human", klass=klass, wiki_root=wiki)
+            r = pf.run(q, {"level": 60})
+            self.assertLessEqual(len(r.prompt_block().encode()), P.MAX_BLOCK_BYTES, q)
+            return [(c.tool.split("__")[-1], c.args) for c in r.calls if c.ok]
+        a = calls("알터랙 평판 확고 됐어. 뭐부터 사?")
+        self.assertIn(("local_faction", {"name": "스톰파이크 경비대"}), a)
+        h = calls("알방 확고 찍으려는데 점수 줘?", faction="Horde")
+        self.assertIn(("local_faction", {"name": "서리늑대 부족"}), h)
+        self.assertIn(("local_faction", {"name": "하이잘"}), calls("확고 찍고 하이잘 반지 사려는데 무슨 평판이야?"))
+        self.assertIn(("local_quest", {"name": "진지한 제안"}), calls("0.5티어 안 하면 하이잘 레이드 못 들어가?"))
+        self.assertIn(("local_talent", {"spec": "보호"}), calls("보기 특성 어떻게 찍어?", klass="PALADIN"))
+        self.assertNotIn(("local_talent", {"spec": "보호"}), calls("보기 특성 어떻게 찍어?", klass="WARRIOR"))   # 다른 직업이면 보호 전문화를 지목하지 않는다
+        self.assertEqual([t for t, _ in calls("확고 뜻이 뭐야?")], ["wiki_search"])         # 알터랙·하이잘이 없으면 위키만
+
     def test_budget(self):
         _, _, calls, _ = self.pf.plan("순간 치유 하급 치유 소생 보호막 치유 물약 엘윈 숲 퀘스트", {"level": 20})
         self.assertLessEqual(len(calls), 6)                 # MAX_CALLS

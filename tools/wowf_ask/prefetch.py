@@ -52,6 +52,12 @@ _PLACE_WORD = re.compile(r"어디|위치|지역|마을|도시|가면|가는")
 _COORD_WORD = re.compile(r"좌표|핀|지도|목표")
 _DUNGEON_WORD = re.compile(r"던전|인스턴스|공격대|레이드|보스|입구")
 
+# 속칭을 위키로만 풀고 끝내면 모델이 따로 로컬 조회를 이어 불러야 한다(m1 진단 046,076,080,086). 소수의 확실한 속칭만 로컬 후속 조회를 붙인다.
+_ALTERAC = re.compile(r"알터[랙렉]|알방")
+_HYJAL = re.compile(r"하이잘")
+_TIER_HALF = re.compile(r"0\.5 ?티어|던전 ?세트 ?2|업글퀘")
+_SPEC_SLANG = {"보기": ("PALADIN", "보호"), "징기": ("PALADIN", "징벌")}
+
 _LEX_CACHE: dict = {}
 _LEX_LOCK = threading.Lock()
 
@@ -249,6 +255,8 @@ class Prefetcher:
             if v["wiki"] and self.wiki_root:
                 ent.append(Call("mcp__wowwiki__wiki_search", {"query": v["chain"] or w}, v["chain"] or w))
             calls += ent[:MAX_PER_ENTITY]
+        if chain_hit:
+            calls += self._slang_calls(chain_hit[0], text, calls)
         topic_words = {w for w in (chain_hit[0],)} if chain_hit else set()
         for m in gr.find_mentions(text, self.lex):
             if m.token is not None:
@@ -275,6 +283,24 @@ class Prefetcher:
             calls.append(ac)
         intent = self._intent(matches, text)
         return intent, matches, calls[:MAX_CALLS], skipped
+
+    def _slang_calls(self, word: str, text: str, calls: list) -> list:
+        """주제어(속칭)가 위키에서 풀린 뒤 로컬 도구로 이어 볼 한 번. 해당 없으면 빈 목록."""
+        L = "mcp__wowlocal__"
+        if word in ("확고", "알방") and "확고" in text:
+            if _ALTERAC.search(text) and self.faction in ("Alliance", "Horde"):
+                name = "스톰파이크 경비대" if self.faction == "Alliance" else "서리늑대 부족"
+                return [Call(L + "local_faction", {"name": name}, name)]
+            if _HYJAL.search(text):
+                return [Call(L + "local_faction", {"name": "하이잘"}, "하이잘의 수호자")]
+        elif _TIER_HALF.fullmatch(word):
+            return [Call(L + "local_quest", {"name": "진지한 제안"}, "진지한 제안")]
+        elif word in _SPEC_SLANG and _TALENT_WORD.search(text) and not any(c.tool.endswith("local_talent") for c in calls):
+            cls, spec = _SPEC_SLANG[word]
+            if self.klass not in (None, cls):          # 서버가 다른 직업으로 거르고 있으면 오류만 난다
+                return []
+            return [Call(L + "local_talent", {"spec": spec} if self.klass else {"class": cls, "spec": spec}, spec)]
+        return []
 
     ABILITY_SPAN = 3         # 레벨대 기술 목록: 플레이어 레벨 앞뒤 이 만큼(9개 직업 1~60레벨 전수에서 6KB 블록 안: 최대 5.7KB)
 
