@@ -146,6 +146,24 @@ def append_jsonl(path, obj, root: Path) -> Path:
     return p
 
 
+# ---------------------------------------------------------------- 인프라 오류
+INFRA_INVALID_RATIO = 0.10   # 인프라 오류로 뺀 문항이 이 비율을 넘으면 그 실행은 무효
+
+
+def is_infra_error(row: dict) -> bool:
+    """답 품질이 아니라 환경(CLI 기동 지연 등) 때문에 실패한 실행인가.
+    조건: 실패, 모델 단계 멈춤(stalled.phase == "model"), 첫 출력(first_output 마크) 없음, 비용 없음.
+    도구 단계 멈춤이나 답을 쓰기 시작한 뒤(first_output 있음) 멈춘 것은 인프라 오류가 아니다."""
+    if row.get("ok") or row.get("skipped"):
+        return False
+    st = row.get("stalled") if isinstance(row.get("stalled"), dict) else {}
+    if row.get("error") != "stalled" or st.get("phase") != "model":
+        return False
+    if any(isinstance(m, dict) and m.get("name") == "first_output" for m in row.get("marks") or []):
+        return False
+    return row.get("cost_usd") is None
+
+
 # ---------------------------------------------------------------- 문항 세트 어댑터
 def _first(d: dict, *keys, default=None):
     for k in keys:
