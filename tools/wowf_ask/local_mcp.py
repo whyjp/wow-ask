@@ -1522,6 +1522,54 @@ class LocalServer:
                 "(tools/wowf_db/build.py build --wago).")
         return self._wout("talent", {"class": self._class, "trees": out, "note": note})
 
+    # ---- 전문기술 습득(What's Training Camelot, profession_spells). 표가 없으면 아무것도 붙이지 않는다
+    PROF_NOTE = ("What's Training(MIT) 포에버 전문기술 데이터. cost 는 교관 기본 가격(평판 할인 전)이고 1차 원천과 대조하지 못했다 [미검증]. "
+                 "required_skill 은 배우는 데 필요한 숙련도.")
+    RANK_KO = {"Journeyman": "수습", "Expert": "전문가", "Artisan": "장인"}
+
+    def _prof_side_ok(self, e) -> bool:
+        return not (isinstance(e, dict) and is_opposite(e.get("faction"), self._me))
+
+    def _prof_learn(self, spell_id: int) -> dict | None:
+        if not self._has("profession_spells"):
+            return None
+        r = self.db.q("SELECT * FROM profession_spells WHERE spell_id=? LIMIT 1", (spell_id,))
+        if not r:
+            return None
+        r = r[0]
+        d = {"sources": json.loads(r["sources"]) if r["sources"] else None, "required_skill": r["required_skill"],
+             "level": r["level"] or None, "cost_copper": r["cost"], "cost_text": _money_ko(r["cost"]) if r["cost"] else None,
+             "rank": r["rank_name"], "rank_ko": self.RANK_KO.get(r["rank_name"])}
+        if r["teach_item"]:
+            d["teach_item"] = self._item_brief(r["teach_item"])
+        for k in ("vendors", "quests"):
+            xs = [x for x in (json.loads(r[k]) if r[k] else []) if self._prof_side_ok(x)]
+            if xs:
+                d[k] = [{kk: x[kk] for kk in ("npc", "id", "area", "level", "faction") if kk in x} for x in xs[:6]]
+                if k == "vendors":
+                    for v in d[k]:
+                        v.update({kk: vv for kk, vv in self._ref("npc", v["npc"]).items() if kk in ("name_ko", "name_en")})
+        d["source"] = r["source"]
+        return {k: v for k, v in d.items() if v is not None}
+
+    def _prof_ranks(self, skill_line: int) -> list:
+        if not self._has("profession_spells"):
+            return []
+        out = []
+        for r in self.db.q("SELECT spell_id, rank_name, required_skill, level, cost, sources, teach_item, quests FROM profession_spells "
+                           "WHERE skill_line=? AND rank_name IS NOT NULL ORDER BY required_skill", (skill_line,)):
+            d = {"rank": r["rank_name"], "rank_ko": self.RANK_KO.get(r["rank_name"]), "spell_id": r["spell_id"],
+                 "required_skill": r["required_skill"], "level": r["level"] or None,
+                 "cost_text": _money_ko(r["cost"]) if r["cost"] else None, "cost_copper": r["cost"],
+                 "sources": json.loads(r["sources"]) if r["sources"] else None}
+            if r["teach_item"]:
+                d["teach_item"] = self._item_brief(r["teach_item"])
+            qs = [q for q in (json.loads(r["quests"]) if r["quests"] else []) if self._prof_side_ok(q)]
+            if qs:
+                d["quests"] = [self._ref("quest", q["id"]) for q in qs[:3] if isinstance(q.get("id"), int)]
+            out.append({k: v for k, v in d.items() if v is not None})
+        return out
+
     def local_recipe(self, args) -> str:
         self._need("recipes")
         prof = args.get("profession")
@@ -1533,8 +1581,13 @@ class LocalServer:
                              "ORDER BY trivial_low, name_ko LIMIT 400", (p, p))
             if not rows:
                 raise ToolError("그 전문기술의 제작법이 없습니다.")
-            return self._wout("recipe", {"profession": prof.strip(), "count": len(rows),
-                                         "recipes": [_row(r) for r in rows]})
+            body = {"profession": prof.strip(), "count": len(rows)}
+            sl = self.db.q("SELECT skill_line FROM recipes WHERE spell_id=?", (rows[0]["spell_id"],))
+            ranks = self._prof_ranks(sl[0][0]) if sl and sl[0][0] else []
+            if ranks:                                # 숙련 단계(수습·전문가·장인) 요구 숙련도·레벨·비용
+                body.update(training_ranks=ranks, training_note=self.PROF_NOTE)
+            body["recipes"] = [_row(r) for r in rows]
+            return self._wout("recipe", body)
         r, cands = self._wfind("recipes", {"name": args.get("name"), "id": args.get("id")}, key="spell_id")
         body = {k: v for k, v in r.items() if k not in ("reagents", "taught_by_items", "product_item_id")}
         body["reagents"] = [dict(self._item_brief(i), count=c) for i, c in (r.get("reagents") or [])]
@@ -1544,6 +1597,10 @@ class LocalServer:
             body["taught_by_items"] = [self._item_brief(i) for i in r["taught_by_items"][:10]]
         body["note"] = ("min_skill_line_rank 는 습득 요구 숙련도가 아니다. 도안으로 배우는 경우 learn_skill_rank"
                         "(도안 아이템의 RequiredSkillRank)를 본다.")
+        learn = self._prof_learn(r["spell_id"])
+        if learn:                                    # 어디서 배우나: 교관 비용·요구 숙련도, 도안 판매 NPC, 퀘스트
+            body["learn"] = learn
+            body["learn_note"] = self.PROF_NOTE
         return self._wout("recipe", body, cands)
 
     def local_enchant(self, args) -> str:
@@ -2495,7 +2552,12 @@ class LocalServer:
             d = self._ref("npc", r["id"], with_loc=True)
             d["title"] = r["subname_ko"] or r["subname_en"]
             out.append(d)
-        return {"trainer_of": label, "count": len(out), "trainers": out[:self.CATALOG_MAX],
+        ranks = []
+        if isinstance(profession, str) and profession.strip() and self._has("skill_lines"):
+            sl = self.db.q("SELECT id FROM skill_lines WHERE name_en = ? COLLATE NOCASE LIMIT 1", (en,))
+            ranks = self._prof_ranks(sl[0][0]) if sl else []
+        extra = {"training_ranks": ranks, "training_note": self.PROF_NOTE} if ranks else {}
+        return {"trainer_of": label, "count": len(out), "trainers": out[:self.CATALOG_MAX], **extra,
                 **({"note": "그 이름의 교관이 없다. 영어 이름(예: Cooking)이나 전문기술 한국어 이름으로 다시 찾는다."} if not out else {})}
 
     # ---- 거리·경로(docs/29): 계산은 routing_geo, 여기서는 지점 해석·필터·출력만
