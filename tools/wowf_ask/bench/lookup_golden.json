@@ -2191,6 +2191,201 @@
      true
     ]
    ]
+  },
+  {
+   "id": "list-dungeons-55-60",
+   "trap": "던전 목록·레벨 필터(CQ-077): 55~60 던전을 wowdb 목록 없이",
+   "tool": "local_list",
+   "args": {
+    "kind": "dungeon",
+    "level_min": 55,
+    "level_max": 60
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human"
+   },
+   "expect": [
+    [
+     "has",
+     "dungeons[].id",
+     29
+    ],
+    [
+     "has",
+     "dungeons[].id",
+     2
+    ],
+    [
+     "has",
+     "dungeons[].id",
+     47
+    ],
+    [
+     "absent",
+     "dungeons[].id",
+     5
+    ],
+    [
+     "absent",
+     "dungeons[].type",
+     "battleground"
+    ],
+    [
+     "sorted",
+     "dungeons[].level_range.min"
+    ]
+   ]
+  },
+  {
+   "id": "list-dungeons-player-level",
+   "trap": "레벨 생략 시 플레이어 레벨(42)에 걸치는 던전(CQ-145)",
+   "tool": "local_list",
+   "args": {
+    "kind": "dungeon"
+   },
+   "server": {
+    "faction": "Horde",
+    "race": "Orc",
+    "class": "ROGUE",
+    "level": 42
+   },
+   "expect": [
+    [
+     "has",
+     "dungeons[].id",
+     21
+    ],
+    [
+     "has",
+     "dungeons[].id",
+     19
+    ],
+    [
+     "absent",
+     "dungeons[].id",
+     5
+    ],
+    [
+     "eq",
+     "level_window",
+     [
+      42,
+      42
+     ]
+    ]
+   ]
+  },
+  {
+   "id": "list-gear-plate-wrist",
+   "trap": "조건 장비 목록(CQ-143): 판금 손목 55~60, 획득처 있는 것만",
+   "tool": "local_list",
+   "args": {
+    "kind": "gear",
+    "slot": "손목",
+    "armor": "plate",
+    "level_min": 55,
+    "level_max": 60
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "WARRIOR"
+   },
+   "expect": [
+    [
+     "ge",
+     "count",
+     10
+    ],
+    [
+     "has",
+     "items[].armor_ko",
+     "판금"
+    ],
+    [
+     "absent",
+     "items[].armor_ko",
+     "천"
+    ],
+    [
+     "has",
+     "items[].slot_ko",
+     "손목"
+    ],
+    [
+     "exists",
+     "items[0].sources"
+    ]
+   ]
+  },
+  {
+   "id": "list-gear-weapon-dps",
+   "trap": "무기 구간(CQ-037): 24~30 무기는 DPS 순",
+   "tool": "local_list",
+   "args": {
+    "kind": "gear",
+    "slot": "무기",
+    "level_min": 24,
+    "level_max": 30
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "WARRIOR",
+    "level": 28
+   },
+   "expect": [
+    [
+     "eq",
+     "sort",
+     "무기 DPS 높은 순"
+    ],
+    [
+     "exists",
+     "items[0].weapon_dps"
+    ],
+    [
+     "ge",
+     "count",
+     20
+    ]
+   ]
+  },
+  {
+   "id": "list-elites-subzone",
+   "trap": "하위 지역(진타알로) 정예는 존 단위로 올려 요약하고 한계를 밝힌다(CQ-139)",
+   "tool": "local_list",
+   "args": {
+    "kind": "elites",
+    "zone": "진타알로"
+   },
+   "server": {
+    "faction": "Horde",
+    "race": "Troll"
+   },
+   "expect": [
+    [
+     "eq",
+     "zone.id",
+     47
+    ],
+    [
+     "eq",
+     "asked_subzone.id",
+     354
+    ],
+    [
+     "ge",
+     "count",
+     20
+    ],
+    [
+     "contains",
+     "note",
+     "하위 지역"
+    ]
+   ]
   }
  ]
 }

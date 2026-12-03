@@ -234,8 +234,9 @@ class Tools(unittest.TestCase):
     def test_tools_appended_at_end(self):
         # 도구 목록은 프롬프트 접두에 들어간다: 새 도구는 끝에 붙여 기존 도구 위치(캐시 접두)를 바꾸지 않는다
         names = [t["name"] for t in LM.TOOLS]
-        self.assertEqual(names[-2:], ["local_distance", "local_route"])
-        self.assertEqual(names[-5:-2], ["local_find_text", "local_catalog", "local_level_route"])
+        i = names.index("local_distance")                       # 뒤에 더 붙는 도구는 있어도 앞쪽 순서는 그대로
+        self.assertEqual(names[i - 3:i + 2], ["local_find_text", "local_catalog", "local_level_route", "local_distance",
+                                              "local_route"])
 
     def test_descriptions_and_size(self):
         desc = {t["name"]: t["description"] for t in LM.TOOLS}

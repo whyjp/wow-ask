@@ -22,7 +22,7 @@ CREATE TABLE npcs(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, subname_ko
   quest_ends TEXT, origin TEXT, layers TEXT, ko_source TEXT);
 CREATE TABLE objects(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT);
 CREATE TABLE items(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, quality INTEGER, item_level INTEGER, required_level INTEGER,
-  class_id INTEGER, subclass_id INTEGER, npc_drops TEXT, object_drops TEXT, vendors TEXT, quest_rewards TEXT, buy_price INTEGER,
+  class_id INTEGER, subclass_id INTEGER, npc_drops TEXT, object_drops TEXT, item_drops TEXT, vendors TEXT, quest_rewards TEXT, buy_price INTEGER,
   inventory_type INTEGER, min_faction_id INTEGER, min_reputation INTEGER, allowable_class INTEGER, stats TEXT, weapon_dps REAL);
 CREATE TABLE locations(kind TEXT, id INTEGER, role TEXT, area_id INTEGER, ui_map_id INTEGER, x REAL, y REAL, zone_name_ko TEXT,
   status TEXT, origin TEXT);
@@ -41,6 +41,29 @@ INSERT INTO items(id, name_ko, name_en, quality, required_level, vendors, buy_pr
   VALUES(10, '반지', 'Ring', 3, 60, '[500]', 120000, 11, 730, 7), (11, '물', 'Water', 1, 0, NULL, 25, 0, NULL, NULL),
         (12, '빵', 'Bread', 1, 5, '[501, 500]', 50, 0, NULL, NULL);
 INSERT INTO fdb_vendor_items VALUES(11, 500, 20, 5, NULL, 1), (12, 500, NULL, NULL, '["Requires Level 5"]', 1);
+CREATE TABLE quests(id INTEGER PRIMARY KEY, zone_id INTEGER);
+CREATE TABLE dungeons(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, instance_kind TEXT, faction TEXT, level_min INTEGER,
+  level_max INTEGER, entry_level INTEGER, max_players INTEGER, encounters TEXT);
+CREATE TABLE dungeon_entrances(id INTEGER PRIMARY KEY, dungeon_id INTEGER, ui_map_name_ko TEXT, ui_map_name_en TEXT);
+INSERT INTO dungeons VALUES(1, '낮은 던전', 'Low', 'dungeon', 'both', 15, 24, 10, 10, '[{"id": 1}]'),
+  (2, '중간 던전', 'Mid', 'dungeon', 'both', 40, 47, NULL, 5, '[]'), (3, '높은 던전', 'High', 'dungeon', 'both', 55, 60, 48, 5, NULL),
+  (4, '레이드', 'Raid', 'raid', 'both', 60, 60, NULL, 40, '[{"id": 2}, {"id": 3}]'), (5, '호드 던전', 'Horde', 'dungeon', 'Horde', 13, 18, 10, 10, NULL),
+  (6, '전장', 'BG', 'battleground', 'both', 10, 60, NULL, 40, NULL);
+INSERT INTO dungeon_entrances VALUES(1, 3, '불타는 평원', 'Burning Steppes');
+INSERT INTO items(id, name_ko, name_en, quality, item_level, required_level, class_id, subclass_id, inventory_type, allowable_class, stats,
+  weapon_dps, npc_drops, quest_rewards, vendors) VALUES
+  (100, '판금 손목 갑', 'Plate Wrist A', 3, 63, 58, 4, 4, 9, -1, '{"Armor": 300, "Strength": 10}', NULL, '[700]', NULL, NULL),
+  (101, '판금 손목 을', 'Plate Wrist B', 3, 66, 60, 4, 4, 9, NULL, '{"Armor": 320, "Strength": 15}', NULL, NULL, '[9]', NULL),
+  (102, '천 손목', 'Cloth Wrist', 2, 60, 57, 4, 1, 9, NULL, '{"Armor": 30, "Intellect": 9}', NULL, '[700]', NULL, NULL),
+  (103, '획득처 없는 판금', 'No Source', 4, 70, 60, 4, 4, 9, NULL, '{"Armor": 400, "Strength": 30}', NULL, NULL, NULL, NULL),
+  (104, '성기사 전용', 'Paladin Only', 3, 65, 59, 4, 4, 9, 2, '{"Armor": 310, "Strength": 20}', NULL, '[700]', NULL, NULL),
+  (105, '빠른 도끼', 'Fast Axe', 3, 30, 27, 2, 1, 17, NULL, '{"Strength": 5}', 25.5, NULL, NULL, '[600]'),
+  (106, '느린 도끼', 'Slow Axe', 3, 32, 28, 2, 1, 17, NULL, '{"Strength": 9}', 20.0, '[700]', NULL, NULL);
+INSERT INTO npcs(id, name_ko, name_en, level_min, level_max, rank, friendly_to) VALUES(700, '정예 트롤', 'Elite Troll', 48, 50, 1, NULL),
+  (701, '희귀 정예', 'Rare Elite', 52, 52, 2, NULL), (702, '아군 경비병', 'Guard', 55, 55, 1, 'H'), (703, '보통 몹', 'Mob', 45, 46, 0, NULL),
+  (704, '보스 몹', 'Boss', 9999, 9999, 3, NULL), (705, '다른 지역 정예', 'Elsewhere', 30, 30, 1, NULL);
+INSERT INTO areas VALUES('area', 47, '동부 내륙지', 'The Hinterlands', NULL), ('area', 354, '진타알로', 'Jintha''Alor', 47),
+  ('area', 10, '그늘숲', 'Duskwood', NULL);
 INSERT INTO areas VALUES('uimap', 1417, '아라시 고원', 'Arathi Highlands', NULL), ('uimap', 1445, '먼지진흙 습지대', 'Dustwallow Marsh', NULL);
 """
 
@@ -51,6 +74,8 @@ def make_db(path: Path) -> None:
     rows = [("object", 2040, "spawn", 1417, 10 + i * 0.1, 20.0, "ok") for i in range(30)]      # 앞쪽 30개는 한 지도
     rows += [("object", 2040, "spawn", 1445, 38.84 + i, 67.61, "ok") for i in range(6)]          # 뒤쪽 6개가 다른 지도
     con.executemany("INSERT INTO locations(kind, id, role, ui_map_id, x, y, status) VALUES (?,?,?,?,?,?,?)", rows)
+    con.executemany("INSERT INTO locations(kind, id, role, area_id, ui_map_id, x, y, status) VALUES ('npc',?,'spawn',?,1425,1,1,'ok')",
+                    [(700, 47), (700, 47), (701, 47), (702, 47), (703, 47), (704, 47), (705, 10)])
     con.commit()
     con.close()
 
@@ -120,6 +145,56 @@ class Entrance(Base):
         e = srv._entrance(dict(row, world_x=0.0, world_y=0.0))                    # 어느 지역에도 안 들어감
         self.assertNotIn("map_candidates", e)
         self.assertIn("월드 좌표만", e["location_note"])
+
+
+class ListTool(Base):
+    def test_appended_at_end_and_short(self):
+        names = [t["name"] for t in LM.TOOLS]
+        self.assertEqual(names[-1], "local_list")
+        self.assertEqual(names[-3:-1], ["local_distance", "local_route"])            # 기존 도구 위치 불변
+        self.assertLess(len(LM.TOOLS[-1]["description"]), 220)
+
+    def test_dungeons_by_level(self):
+        err, d = self.call("local_list", {"kind": "dungeon", "level_min": 44, "level_max": 58}, faction="Alliance")
+        self.assertFalse(err)
+        self.assertEqual([x["id"] for x in d["dungeons"]], [2, 3])                 # 겹치는 범위만, 전장 제외
+        self.assertEqual(d["dungeons"][1]["entrance_map"], "불타는 평원")
+        err, d = self.call("local_list", {"kind": "dungeon"}, level=16, faction="Alliance")
+        self.assertEqual([x["id"] for x in d["dungeons"]], [1])                    # 레벨 생략: 플레이어 레벨, 호드 던전 제외
+        err, d = self.call("local_list", {"kind": "dungeon", "type": "raid"})
+        self.assertEqual([(x["id"], x["boss_count"]) for x in d["dungeons"]], [(4, 2)])
+        err, msg = self.call("local_list", {"kind": "dungeon", "level_min": 50, "level_max": 40})
+        self.assertTrue(err)
+
+    def test_gear_filters_and_sources(self):
+        err, d = self.call("local_list", {"kind": "gear", "slot": "손목", "armor": "plate", "level_min": 55, "level_max": 60},
+                           klass="WARRIOR")
+        self.assertFalse(err)
+        self.assertEqual([x["id"] for x in d["items"]], [101, 100])                 # 아이템 레벨 순, 천·획득처 없음·성기사 전용 제외
+        self.assertEqual((d["excluded_no_source"], d["excluded_class"]), (1, 1))
+        self.assertEqual(d["items"][1]["drop_from"][0]["id"], 700)
+        self.assertEqual(d["items"][0]["sources"], ["quest"])
+        err, d = self.call("local_list", {"kind": "gear", "slot": "손목", "stat": "힘", "level_min": 55, "level_max": 60},
+                           klass="PALADIN")
+        self.assertEqual([x["id"] for x in d["items"]], [104, 101, 100])           # 힘 높은 순, 성기사는 104 포함
+        err, d = self.call("local_list", {"kind": "gear", "slot": "양손", "level_min": 24, "level_max": 30})
+        self.assertEqual([x["id"] for x in d["items"]], [105, 106])                 # 무기는 DPS 순
+        self.assertEqual(d["items"][0]["sources"], ["vendor"])
+        for bad in ({"slot": "꼬리"}, {"stat": "행운"}, {"armor": "wood"}):
+            err, msg = self.call("local_list", dict({"kind": "gear"}, **bad))
+            self.assertTrue(err, bad)
+
+    def test_elites_zone_level(self):
+        err, d = self.call("local_list", {"kind": "elites", "zone": "진타알로"}, faction="Horde")
+        self.assertFalse(err)
+        self.assertEqual(d["zone"]["id"], 47)                                        # 하위 지역은 존으로 올려 본다
+        self.assertEqual(d["asked_subzone"]["id"], 354)
+        self.assertEqual([x["id"] for x in d["elites"]], [701, 700, 704])           # 보통 몹·아군·다른 지역 제외, ?? 레벨은 끝
+        self.assertEqual(d["elites"][1]["spawns"], 2)
+        self.assertEqual(d["elites"][2]["level"], "??")
+        self.assertEqual(d["level_span"], [48, 52])
+        self.assertEqual(d["friendly_excluded"], 1)
+        self.assertIn("하위 지역", d["note"])
 
 
 if __name__ == "__main__":
