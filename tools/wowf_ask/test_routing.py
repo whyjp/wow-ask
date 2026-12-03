@@ -197,7 +197,10 @@ class TestPrefetchPlan(unittest.TestCase):
         h = calls("알방 확고 찍으려는데 점수 줘?", faction="Horde")
         self.assertIn(("local_faction", {"name": "서리늑대 부족"}), h)
         self.assertIn(("local_faction", {"name": "하이잘"}), calls("확고 찍고 하이잘 반지 사려는데 무슨 평판이야?"))
-        self.assertIn(("local_quest", {"name": "진지한 제안"}), calls("0.5티어 안 하면 하이잘 레이드 못 들어가?"))
+        q = "0.5티어 안 하면 하이잘 레이드 못 들어가?"
+        self.assertIn(("local_quest", {"id": 8908}), calls(q, klass="PALADIN"))                       # 얼라이언스 성기사
+        self.assertIn(("local_quest", {"id": 8920}), calls(q, faction="Horde", klass="WARRIOR"))      # 호드 전사
+        self.assertNotIn("local_quest", [t for t, _ in calls(q, klass=None)])                          # 직업을 모르면 안 부른다
         self.assertIn(("local_talent", {"spec": "보호"}), calls("보기 특성 어떻게 찍어?", klass="PALADIN"))
         self.assertNotIn(("local_talent", {"spec": "보호"}), calls("보기 특성 어떻게 찍어?", klass="WARRIOR"))   # 다른 직업이면 보호 전문화를 지목하지 않는다
         self.assertEqual([t for t, _ in calls("확고 뜻이 뭐야?")], ["wiki_search"])         # 알터랙·하이잘이 없으면 위키만

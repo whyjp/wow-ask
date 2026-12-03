@@ -294,13 +294,30 @@ class Prefetcher:
             if _HYJAL.search(text):
                 return [Call(L + "local_faction", {"name": "하이잘"}, "하이잘의 수호자")]
         elif _TIER_HALF.fullmatch(word):
-            return [Call(L + "local_quest", {"name": "진지한 제안"}, "진지한 제안")]
+            qid = self._tier_half_quest()
+            return [Call(L + "local_quest", {"id": qid}, "진지한 제안")] if qid else []
         elif word in _SPEC_SLANG and _TALENT_WORD.search(text) and not any(c.tool.endswith("local_talent") for c in calls):
             cls, spec = _SPEC_SLANG[word]
             if self.klass not in (None, cls):          # 서버가 다른 직업으로 거르고 있으면 오류만 난다
                 return []
             return [Call(L + "local_talent", {"spec": spec} if self.klass else {"class": cls, "spec": spec}, spec)]
         return []
+
+    def _tier_half_quest(self) -> int | None:
+        """0.5티어 첫 퀘스트 '진지한 제안'은 직업·진영마다 따로 있는 동명 퀘스트다. 서버 직업과 진영을 알 때만 그 id 하나(가장 작은 id)."""
+        if not (self.klass and self.faction in ("Alliance", "Horde") and self.db and Path(self.db).is_file()):
+            return None
+        side = 1 if self.faction == "Alliance" else 2          # 인간 / 오크 종족 비트: 진영별 퀘스트의 race_mask 로 가른다
+        con = sqlite3.connect(f"file:{Path(self.db).resolve().as_posix()}?mode=ro", uri=True)
+        try:
+            row = con.execute("SELECT q.id FROM quests q, classes c WHERE q.name_ko = '진지한 제안' AND c.token = ? "
+                              "AND (q.class_mask & c.class_mask) != 0 AND (q.race_mask & ?) != 0 ORDER BY q.id LIMIT 1",
+                              (self.klass, side)).fetchone()
+        except sqlite3.Error:
+            return None
+        finally:
+            con.close()
+        return row[0] if row else None
 
     ABILITY_SPAN = 3         # 레벨대 기술 목록: 플레이어 레벨 앞뒤 이 만큼(9개 직업 1~60레벨 전수에서 6KB 블록 안: 최대 5.7KB)
 
