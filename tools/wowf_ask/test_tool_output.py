@@ -29,6 +29,11 @@ CREATE TABLE locations(kind TEXT, id INTEGER, role TEXT, area_id INTEGER, ui_map
 CREATE TABLE areas(kind TEXT, id INTEGER, name_ko TEXT, name_en TEXT, parent_id INTEGER);
 CREATE TABLE fdb_vendor_items(item_id INTEGER, npc_id INTEGER, price INTEGER, stack INTEGER, requirements TEXT, in_local INTEGER);
 CREATE TABLE factions(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, side TEXT);
+CREATE TABLE ui_map_bounds(ui_map_id INTEGER PRIMARY KEY, continent_id INTEGER, x0 REAL, x1 REAL, y0 REAL, y1 REAL,
+  map_type INTEGER);
+INSERT INTO ui_map_bounds VALUES(1427, 0, -7400, -6300, -2700, -900, 3), (1428, 0, -8300, -7100, -3900, -800, 3),
+  (1415, 0, -16000, 7000, -6000, 5000, 2), (1411, 1, 0, 100, 0, 100, 3);
+INSERT INTO areas VALUES('uimap', 1427, '이글거리는 협곡', 'Searing Gorge', NULL), ('uimap', 1428, '불타는 평원', 'Burning Steppes', NULL);
 INSERT INTO objects VALUES(2040, '미스릴 광맥', 'Mithril Deposit');
 INSERT INTO npcs(id, name_ko, name_en, friendly_to, npc_flags) VALUES(500, '병참장교', 'Quartermaster', 'A', 4);
 INSERT INTO factions VALUES(730, '스톰파이크 경비대', 'Stormpike Guard', 'Alliance');
@@ -94,6 +99,27 @@ class Sells(Base):
         self.assertEqual(by[10]["required_reputation"], {"faction": "스톰파이크 경비대", "standing_ko": "확고한 동맹"})
         self.assertEqual(by[12]["requirements"], ["Requires Level 5"])            # QuestieDB와 forever-db 양쪽
         self.assertEqual([x["id"] for x in d["sells"]], [11, 12, 10])            # 요구 레벨 순
+
+
+class Entrance(Base):
+    def test_world_coords_projected_to_every_zone(self):
+        import routing_geo as G
+        srv = LM.LocalServer(self.db)
+        row = {"name_ko": "검은바위 나락", "name_en": "Blackrock Depths", "map_name_ko": None, "raid": 0, "level_min": 52,
+               "level_max": 60, "max_players": 5, "ui_map_id": None, "x": None, "y": None, "coord_method": None,
+               "coord_dist": None, "continent_id": 0, "world_x": -7178.1, "world_y": -928.6, "match_method": "name_en",
+               "ui_map_name_ko": None, "ui_map_name_en": None}
+        e = srv._entrance(row)
+        cands = {c["ui_map_id"]: c for c in e["map_candidates"]}
+        self.assertEqual(set(cands), {1427, 1428})                                # 지역 지도만(대륙 지도 1415, 다른 대륙 제외)
+        b = (0, -7400, -6300, -2700, -900)
+        x, y = G.to_map(b, -7178.1, -928.6)
+        self.assertEqual((cands[1427]["x"], cands[1427]["y"]), (round(x, 2), round(y, 2)))
+        self.assertEqual(cands[1427]["map_name"], "이글거리는 협곡")
+        self.assertTrue(e["approx"])
+        e = srv._entrance(dict(row, world_x=0.0, world_y=0.0))                    # 어느 지역에도 안 들어감
+        self.assertNotIn("map_candidates", e)
+        self.assertIn("월드 좌표만", e["location_note"])
 
 
 if __name__ == "__main__":

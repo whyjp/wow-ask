@@ -1802,8 +1802,22 @@ class LocalServer:
         if not self._has("map_pois"):
             raise ToolError("이 DB 에 Leatrix 지점 표가 없습니다(build --leatrix). local_place 와 wowdb 를 쓰세요.")
 
-    @staticmethod
-    def _entrance(r) -> dict:
+    def _world_map_candidates(self, continent, wx, wy) -> list[dict]:
+        """대륙 월드 좌표 → 그 점을 포함하는 지역 지도(ui_map_bounds map_type 3)마다 지도 좌표(0~100). 경계 사각형이 겹치므로 여럿일 수 있다."""
+        if continent is None or wx is None or wy is None or not self._has("ui_map_bounds"):
+            return []
+        import routing_geo as G
+        out = []
+        for r in self.db.q("SELECT ui_map_id, continent_id, x0, x1, y0, y1 FROM ui_map_bounds WHERE continent_id=? AND map_type=3",
+                           (continent,)):
+            x, y = G.to_map((r["continent_id"], r["x0"], r["x1"], r["y0"], r["y1"]), wx, wy)
+            if 0 <= x <= 100 and 0 <= y <= 100:
+                nm = self.db.q("SELECT name_ko, name_en FROM areas WHERE kind='uimap' AND id=?", (r["ui_map_id"],))
+                out.append({"ui_map_id": r["ui_map_id"], "map_name": (nm[0]["name_ko"] or nm[0]["name_en"]) if nm else None,
+                            "x": round(x, 2), "y": round(y, 2)})
+        return out
+
+    def _entrance(self, r) -> dict:
         d = {"name_ko": r["name_ko"], "name_en": r["name_en"], "map_name_ko": r["map_name_ko"],
              "raid": bool(r["raid"]), "level_range": {"min": r["level_min"], "max": r["level_max"]},
              "max_players": r["max_players"]}
@@ -1818,7 +1832,14 @@ class LocalServer:
                 d["approx_note"] = ("월드 좌표에서 계산한 근사(QuestieDB 입구와 %s%%p 차이). 포에버에서 바뀐 지역은 어긋날 수 있다."
                                     % (r["coord_dist"] if r["coord_dist"] is not None else "?"))
         elif r["world_x"] is not None:
-            d["location_note"] = "지도 좌표를 정하지 못했다(대륙 %s 월드 좌표만 있음)." % r["continent_id"]
+            cands = self._world_map_candidates(r["continent_id"], r["world_x"], r["world_y"])
+            if cands:
+                d["map_candidates"] = cands
+                d["approx"] = True
+                d["location_note"] = ("월드 좌표를 지역 지도마다 바꾼 근사 좌표다(UiMapAssignment 경계). 지역 경계가 겹치거나 QuestieDB "
+                                      "입구와 어긋나 지도 하나로 정하지 않았다. 각 후보는 그 지역 지도 기준으로 본 같은 지점이다.")
+            else:
+                d["location_note"] = "지도 좌표를 정하지 못했다(대륙 %s 월드 좌표만 있음)." % r["continent_id"]
         d["name_match"] = r["match_method"]
         return {k: v for k, v in d.items() if v is not None}
 

@@ -2161,6 +2161,36 @@
      "sells_count"
     ]
    ]
+  },
+  {
+   "id": "dungeon-entrance-world-projected",
+   "trap": "월드 좌표만 있던 검은바위 나락 입구를 지역 지도 좌표로(CQ-152)",
+   "tool": "local_dungeon",
+   "args": {
+    "name": "검은바위 나락"
+   },
+   "expect": [
+    [
+     "has",
+     "entrances[].map_candidates[].ui_map_id",
+     1427
+    ],
+    [
+     "has",
+     "entrances[].map_candidates[].ui_map_id",
+     1428
+    ],
+    [
+     "absent",
+     "entrances[].map_candidates[].ui_map_id",
+     1415
+    ],
+    [
+     "has",
+     "entrances[].approx",
+     true
+    ]
+   ]
   }
  ]
 }
