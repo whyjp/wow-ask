@@ -599,6 +599,41 @@ class TestWagoTools(unittest.TestCase):
             self.assertNotIn("wowdb", str(cm.exception), tool)
             self.assertIn("local_", str(cm.exception), tool)
 
+    def test_wowdb_mentions_only_for_missing_db(self):
+        """wowdb 안내는 DB 파일·표 자체가 없을 때만 남긴다. 0건·노트 문구가 원격으로 보내면 로컬로 풀리는 문항도 원격을 탄다."""
+        src = (HERE / "local_mcp.py").read_text(encoding="utf-8").splitlines()
+        hits = [ln for ln in src if "wowdb" in ln and not ln.lstrip().startswith("#")]
+        allowed = ("파일이 없", "wago 표가 없", "Leatrix 지점 표가 없", "읽지 못했", "status_legend")
+        bad = [ln.strip() for ln in hits if not any(k in ln for k in allowed)]
+        self.assertEqual(bad, [])
+
+    def test_token_like_needs_two_char_words(self):
+        self.assertEqual(LM._token_like("마술사 허리띠"), "%마술사%허리띠%")
+        for q in ("허 리", "마 술", "마술사 허", "허리띠", ""):
+            self.assertIsNone(LM._token_like(q), q)
+
+    def test_not_found_hint_is_per_table(self):
+        """표마다 다른 안내: 팩션·던전 오류에 레시피 안내가 붙지 않고, local_recipe 0건이 local_recipe 를 쓰라고 하지 않는다."""
+        srv = LM.LocalServer(self.db)
+        def err(table, **kw):
+            with self.assertRaises(LM.ToolError) as cm:
+                srv._wfind(table, {"name": "zzzq없는이름"}, **kw)
+            return str(cm.exception)
+        for table in ("factions", "dungeons", "races", "enchants", "achievements"):
+            kw = {"ko": "title_ko", "en": "title_en"} if table == "achievements" else {}
+            try:
+                m = err(table, **kw)
+            except Exception:                    # 시험 DB 에 표가 없으면 건너뜀
+                continue
+            self.assertNotIn("taught_by_items", m, table)
+            self.assertNotIn("wowdb", m, table)
+        try:
+            m = err("recipes", key="spell_id")
+        except LM.ToolError as e:
+            m = str(e)
+        self.assertNotIn("local_recipe", m)
+        self.assertIn("local_search", m)
+
     def test_rank_hint_skips_classless_groups_and_null_ranks(self):
         srv = LM.LocalServer(self.db, level=20)
         pet = [{"spell_id": 1, "name_ko": "펫 물기", "rank_ko": "1 레벨", "learn_level": 10, "class_mask": None},

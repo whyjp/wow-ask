@@ -408,14 +408,29 @@ NAME_ALIASES: dict[str, dict[str, str]] = {
 }
 
 
+# 표별 0건 다음 안내. 그 표의 도구 자신을 다시 쓰라고 하지 않고, 다른 표의 안내를 섞지 않는다.
+NOT_FOUND_NEXT: dict = {
+    None: "표기·띄어쓰기를 바꿔 한 번 더 찾으세요.",
+    "recipes": "제작품 이름이나 도안 아이템 이름으로 local_search 에서 찾아 보세요(도안 책은 local_item 의 sold_by).",
+    "spells": "표기를 바꿔 local_search(kind 없이)나 local_find_text 로 한 번 더 찾으세요.",
+    "enchants": "표기를 바꿔 local_find_text 로 한 번 더 찾으세요.",
+    "achievements": "표기를 바꿔 local_find_text 로 한 번 더 찾으세요.",
+    "factions": "진영 이름 일부(예: 하이잘, 스톰파이크)로 한 번 더 찾으세요.",
+    "races": "종족 이름이나 token(Human 등)으로 한 번 더 찾으세요.",
+    "dungeons": "던전 이름 일부로 한 번 더 찾거나 local_place 로 지명인지 확인하세요.",
+}
+
+
 def _alias(kind: str, q: str) -> str:
     return NAME_ALIASES.get(kind, {}).get(q.strip(), q)
 
 
 def _token_like(q: str) -> str | None:
-    """공백으로 나뉜 낱말 사이에 조사가 빠진 이름('마술사 허리띠' → '마술사의 허리띠')을 잡는 LIKE 패턴. 낱말이 둘 이상일 때만."""
+    """공백으로 나뉜 낱말 사이에 조사가 빠진 이름('마술사 허리띠' → '마술사의 허리띠')을 잡는 LIKE 패턴. 낱말이 둘 이상이고 모두 2자 이상일 때만."""
     toks = [t for t in q.split() if t]
-    return "%" + "%".join(_like(t) for t in toks) + "%" if len(toks) >= 2 else None
+    if len(toks) < 2 or any(len(t) < 2 for t in toks):      # 한 글자 낱말('허 리')은 아무 이름에나 걸린다
+        return None
+    return "%" + "%".join(_like(t) for t in toks) + "%"
 
 
 def _longest_list(obj, path=()):
@@ -863,7 +878,7 @@ class LocalServer:
         if r.get("stats_source"):
             body["stats_note"] = WOWSIMS_NOTE
         if r.get("quality") is None:
-            body["note"] = "품질은 로컬 DB(wago ItemSparse, wowsims)에 없다. 필요하면 wowdb."
+            body["note"] = "품질은 로컬 DB(wago ItemSparse, wowsims)에 없다. 품질을 단정하지 말고 모른다고 밝힌다."
         if self._has("value_overrides"):         # 빌드가 원본과 다른 값으로 덮어쓴 필드(override_policy.json)
             ov = {}
             for o in self.db.q("SELECT field, source_value, source, winner_source, note FROM value_overrides "
@@ -934,7 +949,7 @@ class LocalServer:
                 rows = [r for r in rows if keep(r)]
         if not rows:
             raise ToolError(f"로컬 DB({table})에 그 이름이 없거나 필터로 모두 빠졌습니다(진영 제외 {self._filtered}). "
-                            "0건은 정상 결과입니다. 표기를 바꿔 local_search 로 한 번 더 찾으세요(전문기술·레시피는 local_recipe, 그 책은 taught_by_items → local_item vendors).")
+                            "0건은 정상 결과입니다. " + NOT_FOUND_NEXT.get(table, NOT_FOUND_NEXT[None]))
         for r in rows:
             r.pop("_rk", None)
         cands = [{k: r.get(k) for k in (key, ko, en) if r.get(k) is not None} for r in rows[1:11]]
@@ -1211,7 +1226,7 @@ class LocalServer:
             rows = self._abilities_where_ok(rows)
             if not rows:
                 raise ToolError(f"그 이름의 기술이 없거나 필터로 모두 빠졌습니다(직업 제외 {self._class_filtered}, "
-                                f"종족 제외 {self._race_filtered}). 0건은 정상 결과입니다. 전문기술(연금술 등)은 local_recipe, 그 밖은 local_search 로 한 번 더 찾으세요.")
+                                f"종족 제외 {self._race_filtered}). 0건은 정상 결과입니다. 전문기술(연금술 등) 제작은 local_recipe, 그 밖은 local_search 로 한 번 더 찾으세요.")
             ranks = [{k: a.get(k) for k in ("spell_id", "name_ko", "rank_ko", "learn_level", "skill_line_ko",
                                             "class_mask", "race_mask", "is_talent")
                       if a.get(k) is not None and (k != "is_talent" or a[k])} for a in rows]
@@ -1818,7 +1833,7 @@ class LocalServer:
             r["status"], r["status_note"] = OM_STATUS, OM_NOTE
         else:
             r["level_note"] = ("전장은 원천에 레벨대가 없다." if r.get("instance_kind") == "battleground" else
-                               "레벨대는 로컬 DB 에 없다(OpenMap 표가 없거나 이 던전이 OpenMap 에 없음). wowdb 참고.")
+                               "레벨대는 로컬 DB 에 없다(OpenMap 표가 없거나 이 던전이 OpenMap 에 없음). local_place 의 level_range 를 보고, 없으면 모른다고 답한다.")
         if r.get("content_tuning_level") or r.get("entry_level"):
             r["client_levels_note"] = CLIENT_LEVELS_NOTE
         lx = self._leatrix_dungeons(r, ents, args.get("name") if isinstance(args.get("name"), str) else None)
@@ -2428,7 +2443,7 @@ class LocalServer:
         if total == 0 and (self._filtered or self._race_filtered or self._class_filtered):
             res["note"] = "이 지역의 퀘스트는 플레이어 진영/종족/직업 필터로 모두 제외됐다(faction_filtered 등 건수 참고)."
         elif total == 0:
-            res["note"] = "이 지역에 연결된 퀘스트가 로컬 DB 에 없다. 없다고 단정하지 말고 wowdb 나 웹으로 확인한다."
+            res["note"] = "이 지역에 연결된 퀘스트가 로컬 DB 에 없다. 없다고 단정하지 말고 local_place 로 지명을 확인하고 local_find_text 로 퀘스트 문장을 찾아 본다."
         return fit(res)
 
     # ---- 목록 조회(local_catalog): 탈것, 직업 퀘스트, 교관. docs/26 1절 공백 우선순위
