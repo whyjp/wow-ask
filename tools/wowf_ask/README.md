@@ -190,6 +190,7 @@ service 옵션:
 - **위키 검색 관련도 하한**(`wiki.py`의 `MIN_COVER`=0.25): BM25 검색에서 청크가 8개 이상(`MIN_CHUNKS_FOR_GATE`)이면, 질의 토큰(2글자 조각 포함) 중 일치한 비율이 하한보다 낮은 청크는 관련 없는 것으로 보고 거른다. 흔한 낱말 하나만 겹친 청크가 모든 질문에 걸리는 것을 막는다.
 - **상태 노출:** `/api/state.local_db`는 `{present, source_sha7, acquired, quests, npcs, items}`이고, DB가 없으면 `{present:false}`다.
 - **지역 레벨대와 던전 입구**(`local_place`의 `level_range`, `local_dungeon`의 `level_range`/`entrances`, docs/14 14절): 원천은 OpenMap(MIT) 고정 sha의 `Levels.lua`/`Places.lua`(`build --openmap`), 결과는 `status: community`(포에버 클라이언트 확인 전)와 `openmap@sha` 출처를 함께 낸다. 월드 좌표에서 계산한 입구는 `approx: true`. 시험: `test_local_mcp.py`(`TestOpenMapTools`).
+- **지도 지점과 출처 표시**(`local_poi`: 영혼의 치유사, 포털, 배/비행선/지하철, 던전 입구. `local_place`/`local_dungeon`의 `level_range.sources`에 OpenMap과 Leatrix 값을 나란히, docs/14 15절): Leatrix 값이 도구 결과에 실제로 들어오면 `attribution.py`가 서비스에서 답의 `src`와 대시보드 `sources`에 `리트릭스맵 (Leatrix)`을 붙인다(캐시에도 보존). 시험: `test_attribution.py`, `test_local_mcp.py`(`TestLeatrixTools`).
 - **특성 도구**(`local_talent`, docs/14 11.8): 직업의 Trait 특성 트리(노드 이름, row/col, 최대 랭크, 필요 포인트, 선행)를 주고, `--profile`이 있으면 현재 랭크와 지금 찍을 수 있는 노드(`available`)를 대조한다. 특성/포인트/빌드 질문은 `local_ability`보다 먼저 쓰며(도구 설명과 `LOCAL_PROMPT`, `prefetch.py`가 안내), 이름을 모르는 노드는 `unknown_nodes`로만 알린다. 시험: `test_talent.py`.
 - **이름 해석 순서**(`wowdb.Resolver(local=...)`): 퀘스트(q)·NPC(g)·아이템(i)은 로컬 DB에서 영어 이름(대소문자 무시)으로 먼저 찾는다.
   - 로컬 결과에는 `{id, n, ko, lv, min, map, x, y, src:"local"}`이 들어간다. 같은 이름이 여럿이면 좌표가 있는 것, 그다음 작은 ID를 고른다.

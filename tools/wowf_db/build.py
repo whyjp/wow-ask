@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import sqlite3
 import subprocess
@@ -36,6 +37,7 @@ import wago as W  # noqa: E402
 import wago_transform as WT  # noqa: E402
 import curated as CU  # noqa: E402
 import openmap as OM  # noqa: E402
+import leatrix as LX  # noqa: E402
 
 LOCK_PATH = HERE / "SOURCES.lock.json"
 RAW_DIR = REPO_ROOT / "data" / "db" / "raw"
@@ -1022,6 +1024,21 @@ def apply_openmap(lock: dict, raw_dir: Path, db_path: Path, log=print) -> dict:
     return OM.apply(db_path, txt[OM.OM_LEVELS], txt[OM.OM_PLACES], parse_zone_map(zsrc), regions, src["sha"], log, refs)
 
 
+def apply_leatrix(db_path: Path, update: bool = False, game_root=None, enabled: bool = True, log=print) -> dict:
+    """Leatrix 단계(leatrix.py). update 이면(명시 `--leatrix --update`) 설치본을 읽어 repo 추출 파일을 먼저 다시 쓴다.
+    그 뒤 repo 추출 파일을 DB 에 넣는다. 파일이 없거나 enabled=False 면 Leatrix 행 없이 건너뛴다."""
+    out = {}
+    if update and enabled:
+        out["extract"] = LX.update_extract(game_root, log=log)
+    r = LX.apply(db_path, LX.EXTRACT_PATH, enabled, log)
+    rep = r.pop("_report", None)
+    out.update(r)
+    p = os.environ.get("WOWF_LEATRIX_REPORT")
+    if rep is not None and p:
+        Path(p).write_text(json.dumps(rep, ensure_ascii=False, indent=1), encoding="utf-8")
+    return out
+
+
 def load_raw(lock: dict, raw_dir: Path = RAW_DIR) -> tuple[dict, str]:
     q, l = lock["sources"][0], lock["sources"][1]
     raw = {f["path"]: raw_path(q["repo"], q["sha"], f["path"], raw_dir).read_bytes().decode("utf-8")
@@ -1061,7 +1078,8 @@ def apply_wago(lock: dict, raw_dir: Path, db_path: Path, update: bool = False, f
 
 def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: Path = DB_PATH,
               dev_dir: Path = DEV_DIR, lock_path: Path = LOCK_PATH, log=print, fetch=None,
-              wago: bool = False, wago_fetch=None, wiki_dir: Path = CU.WIKI_DIR, curated: bool = False, openmap: bool = False) -> dict:
+              wago: bool = False, wago_fetch=None, wiki_dir: Path = CU.WIKI_DIR, curated: bool = False, openmap: bool = False,
+              leatrix: bool = False, game_root=None, no_leatrix: bool = False) -> dict:
     """build: QuestieDB 단계(+ wago 캐시가 잠금대로 있으면 오프라인으로 wago 재적용 + 위키 chain 재적용) → 애드온.
     build --wago: wago 단계만(기존 SQLite 에 추가, 필요한 CSV 만 받음) → 애드온.
     build --curated: 위키 chain 블록만 기존 SQLite 에 다시 적용(네트워크·애드온 없음).
@@ -1080,6 +1098,11 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         lock = load_lock(lock_path)
         out["fetch"] = fetch_sources(lock, raw_dir, log, fetch)         # 대부분 캐시. OpenMap 3개 + QuestieDB 참고 파일
         out["openmap"] = apply_openmap(lock, raw_dir, db_path, log)
+        out["leatrix"] = apply_leatrix(db_path, False, None, not no_leatrix, log)
+        out["seconds"] = round(time.time() - t0, 1)
+        return out
+    if leatrix:
+        out["leatrix"] = apply_leatrix(db_path, update, game_root, not no_leatrix, log)
         out["seconds"] = round(time.time() - t0, 1)
         return out
     if wago:
@@ -1089,6 +1112,7 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         out["wago"] = apply_wago(lock, raw_dir, db_path, update, wago_fetch, log, network=True)
         write_json(lock_path, lock)
         out["openmap"] = apply_openmap(lock, raw_dir, db_path, log)
+        out["leatrix"] = apply_leatrix(db_path, False, None, not no_leatrix, log)
     elif only != "addon":
         lock = update_lock(lock_path, log) if update else load_lock(lock_path)
         fs = fetch_sources(lock, raw_dir, log, fetch)
@@ -1105,6 +1129,7 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         write_sqlite(t, dict(meta, report=json.dumps(t["report"], ensure_ascii=False)), db_path)
         out["wago"] = apply_wago(lock, raw_dir, db_path, False, None, log, network=False)
         out["openmap"] = apply_openmap(lock, raw_dir, db_path, log)
+        out["leatrix"] = apply_leatrix(db_path, False, None, not no_leatrix, log)
         out["curated"] = CU.apply(db_path, wiki_dir, log)          # 마지막 단계: 위키 chain 블록(docs/14 13절)
         out["sqlite_bytes"] = Path(db_path).stat().st_size
     else:
@@ -1229,13 +1254,16 @@ def main(argv=None) -> int:
     b.add_argument("--only", choices=["sqlite", "addon"])
     b.add_argument("--wago", action="store_true", help="wago.tools DB2 단계만 실행(계약 19.6). --update 와 함께면 CSV 를 다시 받음")
     b.add_argument("--curated", action="store_true", help="wiki/ 의 chain 블록만 기존 SQLite 에 다시 적용")
+    b.add_argument("--leatrix", action="store_true", help="repo 의 Leatrix 추출 파일(vendor/leatrix)을 DB 에 넣음. --update 와 함께면 설치본을 읽어 그 파일을 다시 씀")
+    b.add_argument("--no-leatrix", action="store_true", help="Leatrix 행 없이 빌드(추출 파일은 그대로, 나머지 정상)")
+    b.add_argument("--game-root", help="게임 폴더(기본 WOWF_GAME_ROOT 또는 C:/World of Warcraft/_forever_)")
     b.add_argument("--openmap", action="store_true", help="OpenMap(MIT) 지역 레벨대·던전 입구만 받아 기존 SQLite 에 적용(--update: HEAD 로 재고정)")
     sub.add_parser("check")
     sub.add_parser("stats")
     a = ap.parse_args(argv)
     try:
         if a.cmd == "build":
-            print(json.dumps(cmd_build(a.update, a.only, wago=a.wago, curated=a.curated, openmap=a.openmap), ensure_ascii=False, indent=1))
+            print(json.dumps(cmd_build(a.update, a.only, wago=a.wago, curated=a.curated, openmap=a.openmap, leatrix=a.leatrix, game_root=a.game_root, no_leatrix=a.no_leatrix), ensure_ascii=False, indent=1))
         elif a.cmd == "check":
             ok, msgs = cmd_check()
             print("\n".join(msgs))

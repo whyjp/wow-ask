@@ -50,7 +50,7 @@ WowfAskSlotData["NNN"] = {
   status = "ok" | "error" | "empty",
   qid = "<sid>-<n>", intent = "hunt",
   lines = { "...", "...", "..." },      -- ok 일 때, 최대 3줄, 총 480바이트 이하 (claude_runner.clamp_lines 결과)
-  src = "wowdb guide", conf = "high"|"mid"|"low",
+  src = "wowdb guide", conf = "high"|"mid"|"low",   -- 60자 이하. 도구 결과에 저작자 표기 대상 값(예: Leatrix)이 쓰이면 서비스가 라벨(`리트릭스맵 (Leatrix)`)을 덧붙인다(attribution.py)
   cached = true|false, t = <epoch>, ms = <생성 ms>,
   err = "...",                            -- error 일 때 짧은 코드(예: "timeout", "budget", "claude CLI not found")
 }

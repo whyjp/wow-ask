@@ -12,6 +12,7 @@ Wow Ask(와스크, 저장소 `wow-ask`)의 코드는 GPL-3.0으로 배포한다(
 | [wow-forever-codex](https://github.com/0xinuarashi/wow-forever-codex) | 설계 참고(문서만 읽음) | 없음 | 라이선스 파일 없음 |
 | [QuestieDB](https://github.com/Questie/QuestieDB), [Questie](https://github.com/Questie/Questie) | 로컬 DB 생성 원천 | 라이선스 사본만. 생성 데이터는 커밋하지 않음 | GPLv3 의도, 과거 기여분 불균일 |
 | [OpenMap](https://github.com/openmap-world/openmap) | 지역 레벨대와 던전 입구 데이터 원천 | 라이선스 사본(`tools/wowf_db/licenses/OpenMap-MIT.txt`)만. 생성 데이터는 커밋하지 않음 | MIT(Blizzard 아트 제외) |
+| [Leatrix Maps](https://www.curseforge.com/wow/addons/leatrix-maps) (작성자 Leatrix) | 지역 레벨과 지도 지점(던전/레이드 입구, 영혼의 치유사, 포털, 이동 수단) 최소 추출 | **추출 값을 포함해 배포함**(`tools/wowf_db/vendor/leatrix/`). 코드, 번역, 그림은 없음 | **All Rights Reserved**(CurseForge 표기). **저작자 허락 미확인** |
 | [wago.tools](https://wago.tools) DB2 내보내기 | 로컬 DB 생성 원천 | 고지문만. 생성 데이터는 커밋하지 않음 | 오픈소스 라이선스 없음(Blizzard 게임 데이터) |
 | Blizzard UI 소스 미러([Gethe/wow-ui-source](https://github.com/Gethe/wow-ui-source) `forever` 브랜치), [Warcraft Wiki](https://warcraft.wiki.gg) | API 문서 참고, 실행 시 API 목록 내려받기 | 파생 상수 1개(`dev/WowfAsk/Query/RpcDeny.lua`, API 이름 목록). 테스트 표본은 손으로 쓴 모양 흉내 | Blizzard 권리. 위키 라이선스는 각 페이지 표기 참고 |
 | [azeroth.wiki](https://azeroth.wiki)(구 wowdb.wiki) | 질문 단위 실시간 조회 | 없음(대량 수집 안 함) | 데이터 라이선스 없음 |
@@ -88,7 +89,7 @@ SOFTWARE.
 - 라이선스: MIT, `Copyright (c) 2026 OpenMap contributors`. 이 라이선스는 OpenMap의 코드, 데이터 표, 도구에 적용되며 World of Warcraft 아트로 만든 텍스처와 손으로 고친 지도 아트(Blizzard 소유)는 제외한다고 `LICENSE`가 밝힌다. 와스크는 그 텍스처와 아트를 쓰지 않는다. 라이선스 전문은 OpenMap `LICENSE` 그대로 `tools/wowf_db/licenses/OpenMap-MIT.txt`에 있고 아래에도 싣는다.
 - 변경 고지: 원본 Lua는 실행하지 않고 값만 파싱했다. 지역 레벨대는 uiMapID로 `areas`와 맞춰 한국어 이름을 붙였고, 던전 입구는 대륙 월드 좌표를 wago `UiMapAssignment` 존 경계로 존 지도 좌표(근사)로 바꿨다. 이름이 맞지 않는 항목은 한국어 이름을 비워 뒀다.
 - 상류 `[인용]`: `Levels.lua` 머리말은 레벨대를 Warcraft Wiki "Zones by level (original)" 표에서 손으로 옮겼다고 적는다. 위키 콘텐츠의 라이선스는 이 작업에서 확인하지 않았다 `[미검증]`. MIT로 배포된 파일이 위키 표를 옮긴 것이라는 점만 밝힌다.
-- 같은 목적의 Leatrix Maps 데이터는 All Rights Reserved라 쓰지 않았다.
+- 같은 목적의 Leatrix Maps 데이터는 아래 Leatrix 항목을 본다(별도 행으로 추출 포함, 허락 미확인).
 - 생성 데이터는 저장소에 넣지 않는다(`.gitignore`).
 
 <details>
@@ -128,6 +129,14 @@ libraries keep their own licences (OpenMap/LICENSES).
 ```
 
 </details>
+
+## Leatrix Maps (지역 레벨과 지도 지점)
+
+- 작성자: **Leatrix**. 프로젝트: https://www.curseforge.com/wow/addons/leatrix-maps . 이 값들은 Leatrix Maps에서 왔다.
+- 라이선스: CurseForge 표기 **All Rights Reserved**. **저작자 허락 상태: 미확인**(요청도 아직 보내지 않았다. 요청 문안 초안은 `docs/results/leatrix-permission-request.md`).
+- 사용 방식(사용자 결정 2026-12-03): 사용자가 설치한 Leatrix Maps 1.60.39를 읽기 전용으로 읽어 **값만** 추출해 저장소에 포함한다(`tools/wowf_db/vendor/leatrix/leatrix_extract.json`, 파일 맨 앞 `_attribution`에 출처 고지). 추출 대상: 지역 레벨(minLevel/maxLevel), 던전/레이드 입구와 레벨 범위, 영혼의 치유사, 포털, 이동 수단(지도 번호, 좌표, 영문 이름 키, 대상 지도). 포함하지 않는 것: Lua 코드와 주석, 번역 사전, 그림, 발견 타일, 비행 지점과 지역 이동 화살표를 포함한 그 밖의 표. 갓존슨 파일 안의 Leatrix 표는 읽지도 복사하지도 않았다.
+- 표기: 로컬 DB 행의 출처는 `leatrix@<버전>`이고 도구 결과에 `Leatrix Maps (Leatrix)`가 붙는다. 이 값이 답에 쓰이면 말풍선 하단 출처 줄과 대시보드 출처에 `리트릭스맵 (Leatrix)`을 표시한다.
+- 제거: 저작자나 권리자가 요청하면 `tools/wowf_db/vendor/leatrix/` 폴더를 지우고 `build --leatrix`(또는 `--no-leatrix`)로 DB 행을 지운다. 나머지 기능(OpenMap, 게임 API)은 그대로 동작한다. 공개 전환 전 확인: `docs/release-audit.md` 4절.
 
 ## Blizzard UI 문서와 API
 

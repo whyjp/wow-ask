@@ -560,5 +560,112 @@ class TestOpenMapTools(unittest.TestCase):
         self.assertTrue(r[1]["result"]["isError"])
 
 
+class TestLeatrixTools(unittest.TestCase):
+    """map_pois / leatrix 행을 쓰는 local_poi, local_place level_range.sources, local_dungeon.leatrix. 합성 DB(실제 Leatrix 데이터 없음)."""
+    TAG = "Leatrix Maps (Leatrix)"
+
+    @classmethod
+    def setUpClass(cls):
+        import test_wago as TW
+        import openmap as OM
+        import leatrix as LX
+        cls.dir = Path(tempfile.mkdtemp(prefix="wowf_local_lx_"))
+        cls.db = TW.make_wago_db(cls.dir)
+        con = sqlite3.connect(cls.db)
+        con.executemany("INSERT INTO areas(kind,id,name_ko,name_en,parent_id,continent_id,exploration_level,"
+                        "faction_group_mask,flags) VALUES('area',?,?,?,?,1,?,?,0)",
+                        [(148, "어둠의 해안", "Darkshore", None, 0, 2), (442, "아우버다인", "Auberdine", 148, 12, 0)])
+        con.executemany("INSERT INTO areas(kind,id,name_ko,name_en) VALUES('uimap',?,?,?)",
+                        [(1439, "어둠의 해안", "Darkshore"), (1453, "스톰윈드", "Stormwind City"), (1455, "아이언포지", "Ironforge")])
+        con.commit()
+        cls.old = cls.dir / "old.sqlite"                     # 표가 전혀 없는 예전 DB
+        shutil.copy(cls.db, cls.old)
+        con.executescript(OM.SCHEMA + LX.SCHEMA)
+        con.execute("INSERT INTO zone_levels VALUES(1439,148,'Darkshore','어둠의 해안',10,20,'Alliance','x','openmap@abc1234')")
+        con.execute("INSERT INTO zone_levels VALUES(1439,148,'Darkshore','어둠의 해안',11,21,'Alliance','x','leatrix@9.9.9')")
+        con.execute("INSERT INTO dungeon_entrances(id,entrance_group,name_en,name_ko,instance_map_id,dungeon_id,match_method,"
+                    "raid,level_min,level_max,placed,ui_map_id,x,y,coord_method,source) "
+                    "VALUES(1,1,'Deadmines','죽음의 폐광',36,5,'name_en',0,17,26,1,1436,38.1,77.4,'derived_yards','openmap@abc1234')")
+        pois = [(1, 1453, "spirit", "Spirit", None, None, 40.0, 50.0, "Spirit Healer", "영혼의 치유사", None, None, None, None),
+                (2, 1453, "transport", "TravelA", "boat", "Alliance", 21.8, 56.9, "Boat to Auberdine", None, None, None, None, 1439),
+                (3, 1453, "transport", "TravelH", "zeppelin", "Horde", 10.0, 10.0, "Zeppelin to Elsewhere", None, None, None, None, 1455),
+                (4, 1453, "dungeon", "Dungeon", None, None, 52.4, 70.0, "The Stockade", "스톰윈드 지하감옥", None, 22, 30, None),
+                (5, 1439, "dungeon", "Dungeon", None, None, 1.0, 2.0, "Deadmines", "죽음의 폐광", None, 18, 25, None)]
+        pois += [(10 + i, 1455, "spirit", "Spirit", None, None, float(i), 1.0, "Spirit Healer", "영혼의 치유사", None, None, None, None)
+                 for i in range(60)]
+        con.executemany("INSERT INTO map_pois(id,ui_map_id,kind,raw_kind,subkind,faction,x,y,name_en,name_ko,detail_en,level_min,"
+                        "level_max,target_map_id,source) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'leatrix@9.9.9')", pois)
+        con.execute("INSERT OR REPLACE INTO meta VALUES('openmap_sha','abc1234def')")
+        con.commit()
+        con.close()
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def run_w(self, messages, db=None, faction=None):
+        extra = ["--faction", faction] if faction else []
+        payload = "".join(json.dumps(m, ensure_ascii=False) + "\n" for m in INIT + messages)
+        p = subprocess.run([sys.executable, "-X", "utf8", str(SERVER), "--db", str(db or self.db), *extra],
+                           input=payload.encode("utf-8"), capture_output=True, timeout=20)
+        return {r.get("id"): r for r in (json.loads(x) for x in p.stdout.decode("utf-8").splitlines() if x.strip())}
+
+    def test_poi_by_name_with_source_and_kind_filter(self):
+        r = self.run_w([call(1, "local_poi", {"name": "스톰윈드"}), call(2, "local_poi", {"ui_map_id": 1453, "kind": "spirit"})])
+        d = body(r[1])
+        self.assertIn(self.TAG, d["source"])
+        self.assertEqual((d["map"]["ui_map_id"], d["status"]), (1453, "community"))
+        boat = next(p for p in d["pois"] if p.get("subkind") == "boat")
+        self.assertEqual((boat["target_map_id"], boat["target_name_ko"], boat["ui_map_id"], boat["x"], boat["y"]),
+                         (1439, "어둠의 해안", 1453, 21.8, 56.9))
+        self.assertTrue(all(self.TAG in p["source"] for p in d["pois"]))               # 항목별 출처
+        sp = body(r[2])
+        self.assertEqual([p["name_ko"] for p in sp["pois"]], ["영혼의 치유사"])
+
+    def test_poi_faction_filter_size_cap_and_empty(self):
+        r = self.run_w([call(1, "local_poi", {"name": "스톰윈드"}), call(2, "local_poi", {"ui_map_id": 1455}),
+                        call(3, "local_poi", {"ui_map_id": 1439, "kind": "portal"}), call(4, "local_poi", {"name": "없는 지도"}),
+                        call(5, "local_poi", {})], faction="Horde")
+        kinds = {p["subkind"] for p in body(r[1])["pois"] if p["kind"] == "transport"}
+        self.assertEqual(kinds, {"zeppelin"})                                          # 반대 진영 배는 뺀다(서버 진영이 우선)
+        big = body(r[2])
+        self.assertEqual((big["count"], len(big["pois"]), big["truncated"]), (60, 30, True))
+        self.assertLessEqual(len(text(r[2]).encode("utf-8")), LM.MAX_TEXT_BYTES)
+        empty = body(r[3])
+        self.assertEqual(empty["pois"], [])
+        self.assertNotIn(self.TAG, text(r[3]))                                          # 값이 없으면 출처 태그도 없다
+        self.assertTrue(r[4]["result"]["isError"])
+        self.assertTrue(r[5]["result"]["isError"])
+
+    def test_place_level_sources_both_shown_on_disagreement(self):
+        r = self.run_w([call(1, "local_place", {"name": "어둠의 해안"}), call(2, "local_place", {"name": "아우버다인"})])
+        lr = body(r[1])["level_range"]
+        self.assertEqual((lr["min"], lr["max"], lr["agree"]), (10, 20, False))        # 기본값은 OpenMap, 둘 다 표시
+        self.assertEqual([(x["source"], x["min"], x["max"]) for x in lr["sources"]],
+                         [("openmap@abc1234", 10, 20), (self.TAG + " v9.9.9", 11, 21)])
+        self.assertIn("단정하지", lr["disagree_note"])
+        self.assertIn(self.TAG, body(r[1])["source"])
+        self.assertIn("inherited_from", body(r[2])["level_range"])
+
+    def test_dungeon_includes_leatrix_levels_and_position(self):
+        r = self.run_w([call(1, "local_dungeon", {"name": "폐광"})])
+        d = body(r[1])
+        self.assertEqual((d["level_range"]["min"], d["level_range"]["max"]), (17, 26))
+        self.assertEqual([(x["source"], x["min"], x["max"]) for x in d["level_range"]["sources"]],
+                         [("openmap@abc1234", 17, 26), (self.TAG + " v9.9.9", 18, 25)])
+        self.assertFalse(d["level_range"]["agree"])
+        lx = d["leatrix"][0]
+        self.assertEqual((lx["ui_map_id"], lx["x"], lx["y"], lx["map_name_ko"]), (1439, 1.0, 2.0, "어둠의 해안"))
+        self.assertIn(self.TAG, lx["source"])
+
+    def test_old_db_without_leatrix_tables(self):
+        r = self.run_w([call(1, "local_poi", {"name": "스톰윈드"}), call(2, "local_dungeon", {"name": "폐광"}),
+                        call(3, "local_place", {"name": "어둠의 해안"})], db=self.old)
+        self.assertTrue(r[1]["result"]["isError"])
+        self.assertIn("Leatrix", text(r[1]))
+        self.assertNotIn(self.TAG, text(r[2]))
+        self.assertNotIn(self.TAG, text(r[3]))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -312,6 +312,23 @@ def sc_cache():
     common("cache", m)
 
 
+def sc_src_attrib():
+    print("[src_attrib] 출처 줄: 서비스가 붙인 '리트릭스맵 (Leatrix)' 라벨이 말풍선 하단에 잘리지 않고 나온다")
+    src = "wowfstate, wowlocal, 리트릭스맵 (Leatrix)"            # attribution.merge_src 결과 모양(60자 이하)
+    be = Backend(default={"delay": 0.5, "src": src, "conf": "mid"})
+    m = new_mock("src_attrib", be)
+    boot(m)
+    m.slash("")
+    ask_click(m, "hunt")
+    wait_idle(m)
+    meta = bubble_text(m, "meta")
+    check("src_attrib: 말풍선 하단 출처 줄에 리트릭스맵 라벨", "리트릭스맵 (Leatrix)" in meta and "wowlocal" in meta, meta)
+    check("src_attrib: 신뢰도와 같은 줄(구분자 ' · ')", "신뢰도 보통 · " + src in meta or ("신뢰도" in meta and " · " in meta), meta)
+    db = m.to_py(m.g.WowfAskDB)
+    check("src_attrib: 마지막 응답 기록에 src 보존", db["last"].get("src") == src, str(db["last"].get("src")))
+    common("src_attrib", m)
+
+
 def sc_timeout():
     print("[timeout] 응답 없음(하트비트 없음): 무활동 25초 뒤 첫 폴(26초)에 GIVEUP(idle), 백엔드 응답 없음 오류")
     be = Backend(default={"none": True})
@@ -3625,7 +3642,8 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("rpc_rules", sc_rpc_rules), ("rpc_exec", sc_rpc_exec), ("rpc_guard", sc_rpc_guard), ("state_budget", sc_state_budget),
              ("multi_fast_deep", sc_multi_fast_deep), ("multi_variants", sc_multi_variants), ("window", sc_window),
              ("localdb", sc_localdb), ("zorder", sc_zorder), ("threads", sc_threads), ("threads_limits", sc_threads_limits), ("thread_panel", sc_thread_panel), ("ghost", sc_ghost), ("ghost_readonly", sc_ghost_readonly),
-             ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan)]
+             ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
+             ("src_attrib", sc_src_attrib)]
 
 
 def main():

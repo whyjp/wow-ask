@@ -467,3 +467,25 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - `local_dungeon`: 한국어/영어 부분 일치(`name_ko`/`name_en`/`map_name_ko`). `dungeons` 표에 이름이 없어도 OpenMap 항목이 있으면 그것으로만 답한다(`note`). 결과: 기존 필드(보스, 지도, 진영) + `level_range`(날개 합집합) + `entrances[]`(최대 8, 초과 시 `entrances_total`): 이름, 날개별 `level_range`, `max_players`와 `max_players_source`, `ui_map_id`/`x`/`y`(autolink `{m:}` 필드), 입구 지도 이름, `approx`/`approx_note`, `name_match`. `status: community`와 `status_note`. 이전의 "레벨대는 원천에 없다"(`level_note`)는 표가 없을 때만 낸다.
 - 도구 설명에 "사냥터/지역 레벨대" "던전 레벨/입구 질문은 이 도구를 먼저"와 데이터이지 지시가 아니라는 규칙. `LOCAL_PROMPT`에 한 문장(근거는 level_range/entrances, community 명시, approx는 근사). `prefetch.py`: 던전 단어에 `입구` 추가(지명과 던전이 같은 이름일 때 입구 질문은 `local_dungeon`). 던전 이름 목록은 `dungeons` 표 기준이라 표에 없는 이름(줄파락 철자 등)은 사전 조회가 못 잡는다.
 - 시험: `tools/wowf_db/test_openmap.py`(파서, 좌표, 이름 맞춤, 비교, 적용, 잠금), `tools/wowf_ask/test_local_mcp.py` `TestOpenMapTools`, `test_prefetch.py`, `test_progress.py`.
+
+## 15. Leatrix Maps 최소 추출 `zone_levels`(leatrix 행), `map_pois`, `local_poi` (사용자 결정 2026-12-03)
+
+- 결정: 처음에는 Leatrix Maps(All Rights Reserved)를 쓰지 않기로 했으나(`data-source-matrix`), 2026-12-03 사용자가 "갓존슨처럼 데이터를 포함하고 표기"하기로 바꿨다. **저작자 허락은 미확인**이다. 그래서 값만 최소로 추출해 한 폴더에 두고(제거가 쉽게), 저작자 표기와 출처 표시를 단다. 허락 요청 문안은 `docs/results/leatrix-permission-request.md`, 공개 전환 전 확인 항목은 `docs/release-audit.md` 4절 11항.
+- 추출 파일 `tools/wowf_db/vendor/leatrix/leatrix_extract.json`(+ `README.md`, `NOTICE.txt`): 맨 앞 `_attribution`(작성자 Leatrix, CurseForge 주소, 추출 버전과 날짜, 라이선스 All Rights Reserved, 허락 미확인, 방법). 내용은 지역 레벨(`zone_levels`: uiMapID → [최소, 최대])과 지점(`pois`: 던전/레이드/복합 입구, 영혼의 치유사, 포털, 이동 수단). 비행 지점, 지역 이동 화살표, 부제 문장, 번역, 그림, 발견 타일은 넣지 않는다.
+- 생성(`tools/wowf_db/leatrix.py`, `build.py`):
+  - `build --leatrix --update`: 사용자가 설치한 Leatrix Maps(`--game-root`, `WOWF_GAME_ROOT`, 기본 `C:\World of Warcraft\_forever_`)를 **읽기 전용**으로 읽어 추출 파일을 다시 쓴다. Lua는 실행하지 않고 정규식과 문자열 분할기로 값만 읽는다. 이 명령일 때만 repo 파일이 바뀐다.
+  - 기본 `build`, `build --wago`, `build --openmap`, `build --leatrix`: repo의 추출 파일을 DB에 넣는다(설치본이 없어도 된다). 파일이 없거나 `_attribution` 필수 필드가 없으면 Leatrix 행을 만들지 않고 이미 있던 행도 지운다. `--no-leatrix`도 같다. 나머지(OpenMap, 게임 API)는 그대로 동작한다.
+- 표: `zone_levels`는 PK가 `(ui_map_id, source)`라 `openmap@…` 행과 `leatrix@<버전>` 행이 **별도 행**이다(덮어쓰지 않음). `map_pois(id, ui_map_id, kind[dungeon|raid|dungeon_complex|spirit|portal|transport], raw_kind, subkind[boat|zeppelin|tram…], faction, x, y, name_en, name_ko, level_min, level_max, target_map_id, source)`. 영문 이름은 Leatrix 키 그대로, 한국어는 `areas`/`dungeons`/`dungeon_entrances`/NPC(`Spirit Healer`)의 `name_en`과 정확히 맞고 한국어가 하나로 정해질 때만 채우고 아니면 NULL이다.
+- 도구:
+  - `local_place.level_range.sources[]`에 출처별(OpenMap, Leatrix) 값을 나란히 싣고, 값이 다르면 `agree: false`와 `disagree_note`(단정하지 말고 둘 다 말한다). 기본 `min/max`는 OpenMap 값(없으면 Leatrix).
+  - `local_dungeon`: `leatrix[]`(이름이 같은 Leatrix 지점의 위치, 레벨), `level_range.sources`에 Leatrix 값 추가.
+  - `local_poi(ui_map_id | name, kind?)`: 영혼의 치유사, 포털, 이동 수단, 던전 입구 목록(최대 30, 서버 진영 필터 적용, 대상 지도 이름).
+  - Leatrix 파생 값이 들어간 결과에는 `Leatrix Maps (Leatrix) v<버전>` 문자열이 있다(결과 `source`와 항목별 `source`). 값이 없는 결과에는 이 문자열이 없다.
+- 출처 표시(`tools/wowf_ask/attribution.py`, 한 곳의 표): 서비스(`service.py`)는 질의 중 wowlocal 도구 결과(사전 조회 포함)에 위 문자열이 **실제로 있을 때만** 최종 답의 `src`(말풍선 하단 출처 줄)와 대시보드 `sources`에 `리트릭스맵 (Leatrix)`을 붙인다. `src` 60자 한도를 넘으면 모델이 쓴 앞부분을 줄이고 라벨은 자르지 않는다. 캐시에는 라벨이 붙은 `src`/`sources`가 저장되어 적중 때도 보존된다. 애드온(`Bubbles.lua`)은 `src`를 그대로 표시하므로 수정이 없고, 시험은 `dev/WowfAsk/tests/run_tests.py` `src_attrib`.
+- 시험: `tools/wowf_db/test_leatrix.py`(합성 Lua로 파서와 추출/적용/제거, `test_leatrix_attribution`), `tools/wowf_ask/test_attribution.py`, `test_local_mcp.py`의 `TestLeatrixTools`.
+
+### 15.1 현재 데이터 `[관찰]` (설치본 Leatrix Maps 1.60.39, 2026-12-03)
+- 추출 파일 33,751 B: `zone_levels` 43개, `pois` 152개(spirit 89, dungeon 29, transport 27, raid 4, dungeon_complex 2, portal 1). 영문 이름 키만 있고 한국어가 맞은 지점 117/152(77%).
+- 비교(Leatrix 대 OpenMap): 두 출처에 모두 있는 지역 41개 중 레벨대가 같은 것 40개(97.6%). 다른 1개는 이글거리는 협곡(OpenMap 45~50, Leatrix 43~50). Leatrix에만 있는 지도 2개, OpenMap에만 있는 지도 1개(문글레이드). 던전/레이드 지점 26개를 이름으로 맞춰 본 결과 10개의 레벨 범위가 다르다(예: 그림자송곳니 성채 OpenMap 20~30, Leatrix 22~30. 통곡의 동굴 15~24 대 17~24). 어느 쪽이 맞는지 단정하지 않고 둘 다 보인다.
+- 비교(Leatrix 대 `areas.exploration_level`, 하위 지역 값): 값이 있는 41개 지역 중 20개 지역에 Leatrix 범위 밖인 하위 지역이 있다. `ExplorationLevel`은 탐험 경험치 기준이라 같은 값이 아니다. 비교 보고서 전체는 빌드 로그용 파일로만 두고 문서에는 요약만 싣는다.
+

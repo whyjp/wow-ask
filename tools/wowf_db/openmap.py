@@ -38,11 +38,13 @@ OM_UPSTREAM = ("Levels.lua 머리말: Warcraft Wiki 'Zones by level (original)' 
 TABLES = ("zone_levels", "dungeon_entrances")
 ZONE_TYPE = "3"            # UiMap.Type: 3 = Zone
 
+# zone_levels 는 출처별 별도 행(openmap@, leatrix@)이라 PK 가 (ui_map_id, source): 덮어쓰지 않고 비교한다
 SCHEMA = """
 DROP TABLE IF EXISTS zone_levels;
 DROP TABLE IF EXISTS dungeon_entrances;
-CREATE TABLE zone_levels(ui_map_id INTEGER PRIMARY KEY, area_id INTEGER, name_en TEXT, name_ko TEXT,
-  level_min INTEGER NOT NULL, level_max INTEGER NOT NULL, faction TEXT, faction_basis TEXT, source TEXT NOT NULL);
+CREATE TABLE zone_levels(ui_map_id INTEGER NOT NULL, area_id INTEGER, name_en TEXT, name_ko TEXT,
+  level_min INTEGER NOT NULL, level_max INTEGER NOT NULL, faction TEXT, faction_basis TEXT, source TEXT NOT NULL,
+  PRIMARY KEY(ui_map_id, source));
 CREATE INDEX zone_levels_area ON zone_levels(area_id);
 CREATE TABLE dungeon_entrances(id INTEGER PRIMARY KEY, entrance_group INTEGER, name_en TEXT NOT NULL, name_ko TEXT,
   map_name_ko TEXT, instance_map_id INTEGER, dungeon_id INTEGER, match_method TEXT, raid INTEGER,
@@ -435,5 +437,6 @@ def counts(con: sqlite3.Connection) -> dict:
     out = {}
     for tb in TABLES:
         has = con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (tb,)).fetchone()
-        out[tb] = con.execute(f"SELECT COUNT(*) FROM {tb}").fetchone()[0] if has else 0
+        where = " WHERE source LIKE 'openmap@%'" if tb == "zone_levels" else ""      # leatrix 행은 따로 센다
+        out[tb] = con.execute(f"SELECT COUNT(*) FROM {tb}{where}").fetchone()[0] if has else 0
     return out

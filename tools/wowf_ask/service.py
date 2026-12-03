@@ -33,6 +33,7 @@ from slots import WINDOW, SlotStore, N_SLOTS  # noqa: E402
 import circuit  # noqa: E402
 import rpc_bridge  # noqa: E402
 import autolink  # noqa: E402
+import attribution  # noqa: E402  (출처 하단 표시: 도구 결과에 Leatrix 값이 있을 때만)
 import memory  # noqa: E402  (계약 26 L1 스레드 메모리)
 import retention as retention_mod  # noqa: E402  (계약 26.4 보관 정리)
 
@@ -2096,6 +2097,8 @@ class AskService:
                             label, _ = stall_source(stalled.get("tool") or "")
                             res = {"ok": False, "error": "stall", "msg": f"{label} 응답이 없어 중단했습니다",
                                    "meta": res.get("meta")}
+                if not from_early:
+                    self._attribute(res, prog)
                 if res.get("ok") and not res.get("fallback") and not from_early:  # 참조 토큰 검증 (계약 13.5)
                     try:
                         res = self._finalize(res, job.q, rec, remote=kw.get("wowdb", True), pid=self.sid_pid.get(job.sid))
@@ -2139,6 +2142,17 @@ class AskService:
                     self.current = None
                 self.jobs.task_done()
 
+    def _attribute(self, res: dict, prog=None) -> None:
+        """wowlocal 도구 결과(사전 조회 포함)에 출처 표시 대상 값이 실제로 있으면 res 의 src 와 sources 에 라벨을 붙인다."""
+        if not isinstance(res, dict) or not res.get("ok"):
+            return
+        try:
+            events = [e for e in list(res.get("tool_events") or []) + list(getattr(prog, "evidence", []) or [])
+                      if isinstance(e, dict) and "wowlocal" in str(e.get("name") or "")]
+            attribution.apply(res, events)
+        except Exception as e:  # 출처 표시 실패가 답을 막지 않는다
+            self._say(f"오류: 출처 표시 실패 ({type(e).__name__})", level="warn")
+
     # ---------- 줄 먼저 쓰기 (러너 on_lines, 계약 23/26.7) ----------
     def _on_lines(self, job, rec, prog, lines, conf, src) -> None:
         """러너 스트림 스레드에서 질의당 최대 1회. 토큰 확정(원격 조회 없이)·autolink·강등·근거 검증을 거쳐
@@ -2155,6 +2169,7 @@ class AskService:
                     if isinstance(r, dict) and r.get("k") and r.get("id") is not None}
             res = {"ok": True, "lines": [str(x) for x in lines or []], "conf": conf if conf in ("high", "mid", "low")
                    else "low", "src": str(src or "")[:60], "refs": [], "entities": ents}
+            self._attribute(res, prog)
             res = self._finalize(res, job.q, rec, remote=False, pid=self.sid_pid.get(job.sid))
             if not res.get("lines"):
                 return
@@ -2298,6 +2313,7 @@ class AskService:
                 "conf": res.get("conf", "low"), "ms": ms}
 
     def _on_tier(self, job, rec, st, tier, res, ms):
+        self._attribute(res)
         with st.lock:
             st.done[tier] = res
             ok = bool(res.get("ok"))

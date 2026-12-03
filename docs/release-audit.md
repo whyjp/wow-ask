@@ -117,6 +117,10 @@
 8. **wow-ai를 "멈춘 프로젝트"로 부를지**: GitHub API 기준 마지막 push는 2026-11-04, 보관(archived) 아님, 별 197개다(2026-12-03). 공개 문서에서는 "멈춘"이라는 표현을 빼고 날짜만 적었다. 원 저자에게 알리거나 표현을 정하는 것은 사용자 판단이다.
 9. **비공개 취약점 신고**: GitHub 문서 기준 이 기능은 공개 저장소에서 소유자가 켜는 것이다. 공개 전환 뒤 Settings → Advanced Security에서 켠다. `SECURITY.md`는 그 전제로 썼다.
 10. **기본 브랜치 이름**: 로컬은 `master`다. 원격 기본 브랜치를 `main`으로 둘 생각이면 첫 push 전에 `git branch -m master main`. `SECURITY.md`는 `main` 기준으로 썼다.
+11. **공개 전환 전 확인: Leatrix 추출 데이터(`tools/wowf_db/vendor/leatrix/`) 허락 상태.** Leatrix Maps는 All Rights Reserved이고 저작자 허락은 미확인이다(사용자 결정 2026-12-03: 표기와 함께 최소 추출 포함). 공개 전환 전에 저작자의 허락(`docs/results/leatrix-permission-request.md` 문안, 보내는 것은 사용자)을 받았는지 확인하고, 받지 못했으면 `tools/wowf_db/vendor/leatrix/`를 지운다(제거 절차는 그 폴더의 `README.md`). 확인 명령(검증):
+    - `git ls-files tools/wowf_db/vendor/leatrix` (추출 파일과 README/NOTICE가 같이 있는지, 뺄 때는 비어야 한다)
+    - `python -X utf8 -m unittest tools/wowf_db/test_leatrix.py` (`test_leatrix_attribution`: `_attribution` 필수 필드, README, NOTICE 항목 확인. 폴더를 지우면 이 시험은 건너뛴다)
+    - `git grep -n "Leatrix" -- . ':!tools/wowf_db/vendor' ':!docs'`로 코드와 고지 외에 Leatrix 값이 퍼지지 않았는지 본다.
 
 ## 5. `CLAUDE.md`를 공개할 때의 문제와 일반화 안 (제안, 수정하지 않음)
 
