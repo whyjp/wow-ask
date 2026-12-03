@@ -56,5 +56,22 @@ class TestClientNames(unittest.TestCase):
         self.assertEqual(WT.fill_client_names(db(), {}, "wago@71139"), {})        # 예전 잠금(표 없음)
 
 
+class TestClientNameCheck(unittest.TestCase):
+    def test_cross_check(self):
+        import overrides as OV
+        import validate as VD
+        con = db()
+        con.execute("UPDATE npcs SET name_ko='다른 이름' WHERE id=1")
+        WT.fill_client_names(con, NAMES, "wago@71139")
+        client = {"npcs": {i: (en, ko) for i, en, ko in NAMES["npcs"]}}
+        pol = OV.load_policy()
+        pol["cross_checks"] = [c for c in pol["cross_checks"] if c["id"] == "client_npc_name_ko"]
+        pol["cross_checks"][0]["min_source_rows"] = 0
+        r = VD.run(VD.Ctx(con, client_names=client), pol)[0][0]
+        # 1(우리 '다른 이름' 대 클라이언트) 다름, 3(같은 영어, 다른 한국어) 다름, 2(영어 다름)·4(이 규칙이 채움)·5(한글 없음)는 비교 안 함
+        self.assertEqual((r["compared"], r["disagree"]), (2, 2))
+        self.assertEqual(VD.run(VD.Ctx(con), pol)[0][0]["status"], "skipped")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -36,8 +36,9 @@ def _i(v):
 class Ctx:
     """검사 입력. 없는 출처는 None(그 규칙은 skipped)."""
 
-    def __init__(self, con, isp=None, item=None, wowsims=None, gj_addons=None, fdb=None):
+    def __init__(self, con, isp=None, item=None, wowsims=None, gj_addons=None, fdb=None, client_names=None):
         self.con, self.isp, self.item, self.wowsims, self.gj, self.fdb = con, isp, item, wowsims, gj_addons, fdb
+        self.client_names = client_names        # {"npcs"|"objects": {id: (name_en, name_ko)}}: 클라이언트 DB2 Creature·GameObjects
 
 
 def load_ctx(con, raw_dir: Path, lock: dict, raw_path, game_root=None, use_godjohnson: bool = True) -> Ctx:
@@ -71,7 +72,15 @@ def load_ctx(con, raw_dir: Path, lock: dict, raw_path, game_root=None, use_godjo
                 fdb = FDB.load(p)
             except (OSError, ValueError):
                 fdb = None
-    return Ctx(con, isp, item, ws, GJ.find_addons(game_root) if use_godjohnson else None, fdb)
+    client = {}
+    for table, db2 in (("npcs", "Creature"), ("objects", "GameObjects")):
+        try:
+            en = {_i(r["ID"]): r["Name_lang"] for r in W.read_csv(raw_dir, db2, "enUS", ["ID", "Name_lang"], wbuild)}
+            ko = {_i(r["ID"]): r["Name_lang"] for r in W.read_csv(raw_dir, db2, "koKR", ["ID", "Name_lang"], wbuild)}
+        except W.WagoError:
+            continue
+        client[table] = {k: (en[k], ko.get(k)) for k in en}
+    return Ctx(con, isp, item, ws, GJ.find_addons(game_root) if use_godjohnson else None, fdb, client or None)
 
 
 # ---------------------------------------------------------------- 규칙별 비교. 반환: (결과 dict, 충돌 행 목록)
@@ -241,6 +250,29 @@ def chk_fdb_name_ko(ctx, rule):
     return {"compared": n, "source_rows": len(ko)}, rows
 
 
+def chk_client_name_ko(ctx, rule):
+    """한국어 이름: 우리(QuestieDB l10n, forever-db) 대 클라이언트 DB2(Creature·GameObjects) koKR. 이 규칙으로 채운 행(ko_source wago:)은 빼고
+    영어 이름이 같은 id 만 본다(다르면 다른 대상). 공백 차이는 같다고 본다."""
+    tb = rule["table"]
+    names = (ctx.client_names or {}).get(tb)
+    if not names:
+        return None, []
+    has_src = any(r[1] == "ko_source" for r in ctx.con.execute(f"PRAGMA table_info({tb})"))
+    sql = f"SELECT id, name_en, name_ko FROM {tb} WHERE name_ko IS NOT NULL"
+    if has_src:
+        sql += " AND (ko_source IS NULL OR ko_source NOT LIKE 'wago:%')"
+    norm = lambda v: " ".join((v or "").split()).casefold()                     # noqa: E731
+    rows, n = [], 0
+    for i, en, mine in ctx.con.execute(sql):
+        c = names.get(i)
+        if not c or not c[1] or not FDB.HANGUL.search(c[1]) or norm(c[0]) != norm(en):
+            continue
+        n += 1
+        if mine.replace(" ", "") != c[1].replace(" ", ""):
+            rows.append((tb, i, "name_ko", mine, f"{tb}.name_ko", c[1], f"wago:{rule['db2']}@71139 koKR", None))
+    return {"compared": n, "source_rows": len(names)}, rows
+
+
 def chk_fdb_vendors(ctx, rule):
     """우리 판매 NPC(QuestieDB items.vendors) 중 forever-db vend 에 없는 쌍."""
     if ctx.fdb is None:
@@ -307,7 +339,7 @@ def chk_profession_creates(ctx, rule):
     return {"compared": n, "source_rows": total}, rows
 
 
-CHECKS = {"profession_creates_vs_recipe_product": chk_profession_creates,
+CHECKS = {"client_name_ko": chk_client_name_ko, "profession_creates_vs_recipe_product": chk_profession_creates,
           "inventory_type_itemsparse_vs_item": chk_inventory_type, "wowsims_fields": chk_wowsims_fields,
           "stat_types_wowsims_vs_itemsparse": chk_stat_types, "godjohnson_item_catalog": chk_gj_item_catalog,
           "godjohnson_cooking_trainers": chk_gj_cooking, "trainer_level_vs_spell_level": chk_trainer_level,

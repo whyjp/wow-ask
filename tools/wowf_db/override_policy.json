@@ -534,6 +534,50 @@
       "reason": "같은 이유."
     },
     {
+      "id": "client_npc_name_ko",
+      "check": "client_name_ko",
+      "table": "npcs",
+      "db2": "Creature",
+      "field": "name_ko",
+      "stored": "QuestieDB l10n koKR(또는 forever-db koKR)",
+      "other": "클라이언트 DB2 Creature koKR(wago, 빌드 71139)",
+      "other_class": "first_party",
+      "tolerance": {
+        "kind": "text_norm",
+        "ignore": "spaces"
+      },
+      "severity": "warn",
+      "min_source_rows": 100,
+      "store_other": true,
+      "optional": true,
+      "impl": [
+        "tools/wowf_db/validate.py chk_client_name_ko"
+      ],
+      "reason": "영어 이름이 같은 id 에서 우리 한국어 이름이 클라이언트와 같은지 본다. ko_fill_client_db2 로 채운 행은 비교하지 않는다."
+    },
+    {
+      "id": "client_object_name_ko",
+      "check": "client_name_ko",
+      "table": "objects",
+      "db2": "GameObjects",
+      "field": "name_ko",
+      "stored": "QuestieDB l10n koKR(또는 forever-db koKR)",
+      "other": "클라이언트 DB2 GameObjects koKR(wago, 빌드 71139)",
+      "other_class": "first_party",
+      "tolerance": {
+        "kind": "text_norm",
+        "ignore": "spaces"
+      },
+      "severity": "warn",
+      "min_source_rows": 100,
+      "store_other": true,
+      "optional": true,
+      "impl": [
+        "tools/wowf_db/validate.py chk_client_name_ko"
+      ],
+      "reason": "영어 이름이 같은 id 에서 우리 한국어 이름이 클라이언트와 같은지 본다. ko_fill_client_db2 로 채운 행은 비교하지 않는다."
+    },
+    {
       "other": "forever-db 병합 릴리스(GPL-3.0, 클라이언트 표 + AllTheThings + QuestieDB 포에버 + VMaNGOS/cMaNGOS/pfQuest + 녹화)",
       "other_class": "derived",
       "severity": "warn",
