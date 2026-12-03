@@ -269,8 +269,29 @@ class Prefetcher:
         if tc is not None:
             matches.append(("talent", tc.entity))
             calls.append(tc)
+        ac = self._ability_call(text, calls)
+        if ac is not None:
+            matches.append(("spell/ability_list", ac.entity))
+            calls.append(ac)
         intent = self._intent(matches, text)
         return intent, matches, calls[:MAX_CALLS], skipped
+
+    ABILITY_SPAN = 4         # 레벨대 기술 목록: 플레이어 레벨 앞뒤 이 만큼
+
+    def _ability_call(self, text: str, calls: list):
+        """기술 이름 없이 '어떤 힐 쓰면 돼', '새로 배울 기술' 같은 질문이면 서버 직업의 레벨대 기술 목록 한 번.
+        직업과 레벨을 둘 다 알 때만 하고, 이미 local_ability/local_spell 조회가 있으면 하지 않는다."""
+        import categories
+        if not (self.klass and getattr(self, "_level", None)):
+            return None
+        if "ability_list" not in categories.tool_intents(text):
+            return None
+        if any(c.tool.endswith(("local_ability", "local_spell")) for c in calls):
+            return None
+        lv = self._level
+        return Call("mcp__wowlocal__local_ability",
+                    {"level_min": max(1, lv - self.ABILITY_SPAN), "level_max": min(100, lv + self.ABILITY_SPAN)},
+                    f"{lv}레벨 기술")
 
     def _spec_names(self) -> list[str]:
         """주요 특성 트리의 전문화 한국어 이름(긴 것 먼저). DB 가 없거나 표가 없으면 빈 목록."""

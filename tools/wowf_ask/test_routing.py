@@ -142,9 +142,23 @@ class TestPrefetchPlan(unittest.TestCase):
             self.assertEqual((intent, calls), (want_intent, want_calls), q)
 
     def test_no_match_means_no_prefetch(self):
-        for q in ("초보 사제인데 상황별로 어떤 힐 쓰면 돼?", "주특이 뭐야", "딜야드도 던전 가나요?"):
+        for q in ("주특이 뭐야", "딜야드도 던전 가나요?"):
             intent, calls = self.plan(q)
             self.assertEqual((intent, calls), ("general", []), q)
+
+    def test_ability_list_for_nameless_skill_question(self):
+        """기술 이름이 없는 '어떤 힐 쓰면 돼' 류는 서버 직업의 레벨대 기술 목록을 미리 본다(직업과 레벨을 알 때만)."""
+        q = "초보 사제인데 상황별로 어떤 힐 쓰면 돼?"
+        intent, calls = self.plan(q, 20)
+        self.assertEqual((intent, calls), ("spell", [("local_ability", {"level_min": 16, "level_max": 24})]))
+        self.assertEqual(self.plan(q, 2)[1], [("local_ability", {"level_min": 1, "level_max": 6})])
+        self.assertEqual(self.plan(q, 99)[1], [("local_ability", {"level_min": 95, "level_max": 100})])
+        self.assertEqual(self.plan(q, None)[1], [])                      # 레벨을 모르면 하지 않는다
+        self.assertEqual(self.plan("순간 치유 어떤 힐이야?", 20)[1][0][0], "local_ability")
+        self.assertEqual(self.plan("순간 치유 어떤 힐이야?", 20)[1], [("local_ability", {"name": "순간 치유"})])  # 이름이 있으면 중복 없음
+        import prefetch as P
+        noclass = P.Prefetcher(self.pf.db, faction="Alliance", race="Human")
+        self.assertEqual(noclass.plan(q, {"level": 20})[2], [])           # 직업을 모르면 하지 않는다
 
     def test_budget(self):
         _, _, calls, _ = self.pf.plan("순간 치유 하급 치유 소생 보호막 치유 물약 엘윈 숲 퀘스트", {"level": 20})
