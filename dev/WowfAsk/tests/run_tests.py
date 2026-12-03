@@ -2754,7 +2754,7 @@ def sc_threads():
           re.fullmatch(r"[0-9a-f]{8}", t1) is not None and len(db["threads"]) == 1 and db["threads"][t1]["title"] == "새 채팅"
           and db["activeTid"] == t1 and not thread_frames(m) and db.get("global", {}).get("schema") == 10, str(db.get("threads")))
     check("threads: 제목 '와스크' + 부제 'WoW Ask', 제목 줄에 접기 토글(◀), 좌측 패널에 새 채팅(예전 '이전 대화 ▼'/제목 줄 새 채팅 없음)",
-          text(u.title) == "와스크" and text(u.subtitle) == "WoW Ask" and u.thrToggle is not None and text(u.thrToggle) == "◀"
+          text(u.title) == "와스크" and text(u.subtitle) == "WoW Ask" and u.thrToggle is not None and text(u.thrToggle.waLabel) == "◀"
           and u.thrNew is not None and u.thr._shown is True and u.thrBtn is None and u.newChat is None and u.thrDot is not None)
     u.info.Click(u.info)
     check("threads: 미리보기 '대화 구분 <tid>'", f"대화 구분 {t1}" in ui(m, "preview"), ui(m, "preview"))
@@ -2858,6 +2858,10 @@ def sc_thread_panel():
           u.thr._shown is True and u.thr._w == PW and u.thr._point[4] == PAD_ and sp[4] == PAD_ + PW + GAP
           and abs(u.chatW - (W - PAD_ - (PAD_ + PW + GAP))) < 0.5, f"{sp[4]} {u.chatW}")
     check("panel: 패널 높이 = 대화 영역 높이", abs(u.thr._h - u.chatH) < 0.5)
+    tg = u.thrToggle
+    check("panel: 접기 탭은 제목 줄이 아니라 패널과 대화 영역 사이(패널 오른쪽 끝에 붙음), 제목 줄 토글 없음",
+          tg._point[4] == PAD_ + PW + 1 and tg._point[4] + tg._w <= sp[4] and tg._parent == u.frame if False else
+          (tg._point[4] == PAD_ + PW + 1 and tg._point[4] + tg._w <= sp[4] and -tg._point[5] >= 64), str((tg._point[4], tg._w, sp[4])))
     layout_check("panel(펼침)", m)
     check("panel: 입력 줄/칩/슬롯 앵커 불변(창 아래 기준 고정 좌표)", rect_of(m, u.input, H)[0] == PAD_ + 8 and rect_of(m, u.slots, H)[0] == PAD_ and rect_of(m, u.chips.hunt, H)[0] == PAD_)
     check("panel: 층 표 일치(패널과 항목 포함)", not z_table_errors(m), str(z_table_errors(m)[:3]))
@@ -2915,11 +2919,13 @@ def sc_thread_panel():
     sp = u.scroll._point
     db = db_of(m)
     check("panel: 접기 -> 패널 숨김, 대화 영역이 전체 폭(x=12, 폭 W-24), 토글 ▶, 저장", u.thr._shown is False and sp[4] == PAD_
-          and abs(u.chatW - (u.w - 2 * PAD_)) < 0.5 and u.chatW > chat_w_open and text(u.thrToggle) == "▶" and db["thrCollapsed"] is True,
-          f"{u.chatW} {text(u.thrToggle)}")
+          and abs(u.chatW - (u.w - 2 * PAD_)) < 0.5 and u.chatW > chat_w_open and text(u.thrToggle.waLabel) == "▶" and db["thrCollapsed"] is True,
+          f"{u.chatW} {text(u.thrToggle.waLabel)}")
     lay = [u.layout[i] for i in range(1, len(u.layout) + 1)]
     check("panel: 접힌 폭에서 말풍선이 대화 폭 안, 최대 폭 78%", all(it.x + it.w <= u.chatW - A(m).SB_RESERVE + 0.5 for it in lay)
           and all(it.w <= (u.chatW - A(m).SB_RESERVE - 26 - 16) * 0.78 + 1 for it in lay))
+    check("panel: 접힌 탭은 창 좌측 가장자리(x=0, 폭 12, 대화 영역을 가리지 않음)", u.thrToggle._point[4] == 0 and u.thrToggle._point[4] + u.thrToggle._w <= u.scroll._point[4]
+          and u.thrToggle._shown is not False)
     layout_check("panel(접힘)", m)
     # 접힘 상태 복원 (SavedVariables 유지 후 다시 시작)
     sv = sv_source(m)
@@ -2929,10 +2935,10 @@ def sc_thread_panel():
     m2.slash("")
     u2 = A(m2).ui
     check("panel: 접힘 상태가 다시 시작해도 유지(패널 숨김, 대화 영역 전체 폭, 토글 ▶)", u2.thr._shown is False
-          and abs(u2.chatW - (u2.w - 2 * PAD_)) < 0.5 and text(u2.thrToggle) == "▶" and db_of(m2)["thrCollapsed"] is True)
+          and abs(u2.chatW - (u2.w - 2 * PAD_)) < 0.5 and text(u2.thrToggle.waLabel) == "▶" and db_of(m2)["thrCollapsed"] is True)
     u2.thrToggle.Click(u2.thrToggle)
     check("panel: 다시 펼치면 패널 표시, 폭 복귀, 저장 false, 10개 표시", u2.thr._shown is True and abs(u2.chatW - chat_w_open) < 0.5
-          and db_of(m2)["thrCollapsed"] is False and text(u2.thrToggle) == "◀" and len(thr_rows(m2)) == 10)
+          and db_of(m2)["thrCollapsed"] is False and text(u2.thrToggle.waLabel) == "◀" and len(thr_rows(m2)) == 10)
     # 최소 크기: 항목이 다 안 들어가면 휠로 넘김
     u2.frame.SetSize(u2.frame, 640, 520)
     A(m2).OnResized()
@@ -2967,7 +2973,7 @@ def body_frames(m, u):
 
 
 def sc_ghost():
-    print("[ghost] 고스트 모드: 반투명 + 마우스 통과, 해제 수단(/wfa ghost, 실행 아이콘), 알파 클램프, 재시작 시 해제, 포커스, 전투 중")
+    print("[ghost] 투명 모드(ghost): 반투명 + 마우스 통과, 해제 수단(/wfa ghost, 실행 아이콘), 알파 클램프, 재시작 시 해제, 포커스, 전투 중")
     be = Backend(default={"delay": 0.5})
     m = new_mock("ghost", be)
     boot(m)
@@ -2977,7 +2983,7 @@ def sc_ghost():
     wait_idle(m)
     mf = lua_list(m.mock.frames)
     before = [(bool(f._mouse), bool(f._wheel), bool(f._hyper)) for f in mf]
-    check("ghost: 제목 줄에 '고스트' 버튼, 기본 알파 0.45(최소 0.2~최대 0.8)", u.ghostBtn is not None and text(u.ghostBtn) == "고스트"
+    check("ghost: 제목 줄에 '투명 모드' 버튼, 기본 알파 0.45(최소 0.2~최대 0.8)", u.ghostBtn is not None and text(u.ghostBtn) == "투명 모드"
           and (A(m).GHOST_ALPHA_DEFAULT, A(m).GHOST_ALPHA_MIN, A(m).GHOST_ALPHA_MAX) == (0.45, 0.2, 0.8) and A(m).GhostAlpha() == 0.45)
     u.input.SetFocus(u.input)
     u.ghostBtn.Click(u.ghostBtn)
@@ -2988,7 +2994,7 @@ def sc_ghost():
           and u.input._alpha == 0.45 and (u.frame._alpha or 1) == 1 and u.frame._shown is True, str([1 for f in body if f._mouse]))
     bar_all = all_frames_under(u.titleBar)
     check("ghost: 제목 줄은 원래대로(알파 1, 마우스 켜짐), 닫기 X/기억/대화 지우기/고스트 버튼도 마우스 켜짐",
-          (u.titleBar._alpha or 1) == 1 and u.titleBar._mouse is True and all(b._mouse is not False for b in (u.closeX, u.memBtn, u.clear, u.ghostBtn, u.thrToggle))
+          (u.titleBar._alpha or 1) == 1 and u.titleBar._mouse is True and all(b._mouse is not False for b in (u.closeX, u.memBtn, u.clear, u.ghostBtn)) and u.thrToggle._mouse is False
           and all((b._alpha or 1) == 1 for b in bar_all))
     check("ghost: 제목 줄 드래그 유지(루트 마우스는 꺼져도 제목 줄이 창을 움직임)", u.frame._mouse is False and u.titleBar._scripts.OnDragStart is not None)
     u.titleBar._scripts.OnDragStart(u.titleBar)
@@ -2996,14 +3002,14 @@ def sc_ghost():
     u.titleBar._scripts.OnDragStop(u.titleBar)
     check("ghost: 제목 줄 드래그 -> StartMoving/StopMovingOrSizing", moved and u.frame._moving is False)
     check("ghost: 루트 배경 알파가 낮아짐(제목 줄 배경은 불투명)", u.frame._bdcolor[4] < 0.5 and u.titleBar._bdcolor[4] == 1)
-    check("ghost: 고스트 중 라벨 '고스트 해제', 기억/대화 지우기는 동작 안 함", text(u.ghostBtn) == "고스트 해제")
+    check("ghost: 투명 중 라벨 '투명 해제', 기억/대화 지우기는 동작 안 함", text(u.ghostBtn) == "투명 해제")
     n_clear = len(frames(m, "RESET"))
     u.clear.Click(u.clear)
     A(m).ToggleMemory()
     check("ghost: 고스트 중 대화 지우기 버튼/기억 패널 무동작", len(frames(m, "RESET")) == n_clear and (u.mem is None or u.mem._shown is not True))
     check("ghost: 입력줄 포커스 해제", u.input._focus is False or u.input._focus is None)
-    check("ghost: 안내 한 줄이 채팅창에 출력됨", any("고스트 모드: /wfa ghost 로 해제" in x for x in m.chat), str(m.chat[-2:]))
-    check("ghost: 상태 줄 알림", "고스트 모드: /wfa ghost 로 해제" in ui(m, "notice"))
+    check("ghost: 안내 한 줄이 채팅창에 출력됨", any("투명 모드: 제목 줄의 `투명 해제` 버튼 또는 /wfa ghost 로 해제" in x for x in m.chat), str(m.chat[-2:]))
+    check("ghost: 상태 줄 알림", "투명 모드: 제목 줄의 `투명 해제` 버튼 또는 /wfa ghost 로 해제" in ui(m, "notice"))
     check("ghost: 켠 상태는 저장하지 않음(알파만)", "ghost" not in db_of(m) and "ghostOn" not in db_of(m))
     # 새 답이 와도 갱신/자동 스크롤, 새 프레임도 마우스 꺼짐
     be.default = {"delay": 0.5, "lines": ["고스트 중 답"], "refs": [{"k": "s", "id": 116, "n": "Frostbolt"}]}
@@ -3015,7 +3021,7 @@ def sc_ghost():
     check("ghost: 층 표 일치", not z_table_errors(m), str(z_table_errors(m)[:3]))
     # 해제: 제목 줄 버튼('고스트 해제'), 다시 켜고 슬래시로도 해제
     u.ghostBtn.Click(u.ghostBtn)
-    check("ghost: 제목 줄 '고스트 해제' 버튼으로 해제 -> 라벨 '고스트' 복귀, 본문 알파 1, 마우스 복원", A(m).ui.ghost is False and text(u.ghostBtn) == "고스트"
+    check("ghost: 제목 줄 '투명 해제' 버튼으로 해제 -> 라벨 '투명 모드' 복귀, 본문 알파 1, 마우스 복원", A(m).ui.ghost is False and text(u.ghostBtn) == "투명 모드"
           and u.scroll._alpha == 1 and u.input._alpha == 1 and u.frame._mouse is True and u.frame._bdcolor[4] == 1)
     u.ghostBtn.Click(u.ghostBtn)
     m.slash("ghost")
@@ -3040,6 +3046,10 @@ def sc_ghost():
     check("ghost: ghost off -> 해제", A(m).ui.ghost is False and u.scroll._alpha == 1)
     m.slash("ghost on")
     check("ghost: ghost on -> 켜짐(저장된 알파 0.8)", A(m).ui.ghost is True and abs(u.scroll._alpha - 0.8) < 1e-6)
+    m.slash("투명 off")
+    check("ghost: 한글 별칭 '/wfa 투명 off' 로 해제", A(m).ui.ghost is False)
+    m.slash("투명")
+    check("ghost: '/wfa 투명' 토글로 켜짐", A(m).ui.ghost is True)
     m.slash("ghost 잘못")
     check("ghost: 잘못된 인자는 상태 유지(사용법 출력)", A(m).ui.ghost is True)
     # 실행 아이콘: 왼쪽 클릭 = 고스트 해제(창 닫지 않음), 오른쪽 클릭 = 토글

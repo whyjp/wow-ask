@@ -14,7 +14,7 @@ local WHITE = "Interface\\Buttons\\WHITE8X8"
 local HEADER_H = 64
 local SHIELD_TOP = 33   -- 기억 패널 가림막의 위쪽 끝: 제목 줄(1 + 30)과 닫기 X(UIPanelCloseButton 기본 32px) 아래
 local PAD = 12
-A.THR_PW, A.THR_GAP = 160, 6   -- 좌측 대화 목록 패널 폭, 대화 영역과의 간격 (24.4)
+A.THR_PW, A.THR_GAP, A.THR_TAB_W = 160, 16, 12   -- 좌측 대화 목록 패널 폭, 대화 영역과의 간격(접기 탭이 들어간다), 접기 탭 폭 (24.4)
 -- 하단 줄 y (창 아래에서)
 local Y_STATUS, Y_OPT, Y_INPUT, Y_CHIPS, Y_PREVIEW = 10, 40, 72, 108, 142
 local ROW_STATUS, ROW_OPT, ROW_INPUT, ROW_CHIPS, ROW_PREVIEW = 24, 26, 28, 28, 44
@@ -208,25 +208,25 @@ function A.BuildWindow()
     end
   end)
   call(U.clear, "SetScript", "OnLeave", function() call(A.G("GameTooltip"), "Hide") end)
-  -- 대화 스레드 (24.4): 제목 줄의 목록 접기 토글 (목록 패널은 대화 영역 옆에서 만든다)
-  A.BuildThreadBar(bar or f)
+  -- 대화 스레드 (24.4): 목록 접기 탭(패널 옆, 창 직속; 목록 패널은 대화 영역 옆에서 만든다)
+  A.BuildThreadBar(f)
   -- 기억 버튼 (계약 17.6)
   U.memBtn = makeButton(bar or f, "WowfAskMemoryButton", "기억", 60, 22, "header", 1)
   call(U.memBtn, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", -36 - 104, -4)
   call(U.memBtn, "SetScript", "OnClick", function() A.ToggleMemory() end)
-  -- 고스트 켜기 (켜진 동안은 마우스가 꺼져 눌리지 않는다: 해제는 /wfa ghost 또는 실행 아이콘)
-  U.ghostBtn = makeButton(bar or f, "WowfAskGhostButton", "고스트", 84, 22, "header", 1)
+  -- 투명 모드(내부 이름 ghost) 켜기/해제: 제목 줄 버튼은 고스트 중에도 마우스가 켜져 있어 같은 버튼으로 해제한다
+  U.ghostBtn = makeButton(bar or f, "WowfAskGhostButton", "투명 모드", 84, 22, "header", 1)
   call(U.ghostBtn, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", -36 - 104 - 64, -4)
-  call(U.ghostBtn, "SetScript", "OnClick", function() A.ToggleGhost() end)   -- 고스트 중에는 라벨이 '고스트 해제'
+  call(U.ghostBtn, "SetScript", "OnClick", function() A.ToggleGhost() end)   -- 켜진 동안 라벨은 '투명 해제'
   call(U.ghostBtn, "SetScript", "OnEnter", function(self)
     local tt = A.G("GameTooltip")
     if tt then
       call(tt, "SetOwner", self, "ANCHOR_BOTTOM")
       if U.ghost then
-        call(tt, "SetText", "고스트 모드 해제")
+        call(tt, "SetText", "투명 모드 해제")
       else
-        call(tt, "SetText", "본문을 반투명하게 하고 마우스를 통과시킵니다 (이동하며 읽기)")
-        call(tt, "AddLine", "해제: 같은 버튼, /wfa ghost, 실행 아이콘 클릭", 0.5, 0.8, 1)
+        call(tt, "SetText", "창을 반투명하게 하고 클릭이 창을 통과합니다. 이동하며 글을 읽을 때 쓰세요.")
+        call(tt, "AddLine", "해제: 이 버튼(제목 줄) 또는 /wfa ghost", 0.5, 0.8, 1)
       end
       call(tt, "Show")
     end
@@ -1172,7 +1172,7 @@ function A.BuildLauncher()
     if tt then
       call(tt, "SetOwner", self, "ANCHOR_RIGHT")
       call(tt, "SetText", "와스크 WoW Ask (/wask)")
-      call(tt, "AddLine", U.ghost and "클릭: 고스트 모드 해제" or "오른쪽 클릭: 고스트 모드 (반투명, 마우스 통과)", 0.5, 0.8, 1)
+      call(tt, "AddLine", U.ghost and "클릭: 투명 모드 해제" or "오른쪽 클릭: 투명 모드 (반투명, 클릭 통과)", 0.5, 0.8, 1)
       call(tt, "Show")
     end
   end)
@@ -1476,7 +1476,7 @@ function A.GhostSweep()
 end
 
 local function ghostLabel()
-  local b, text = U.ghostBtn, U.ghost and "고스트 해제" or "고스트"
+  local b, text = U.ghostBtn, U.ghost and "투명 해제" or "투명 모드"
   if b and b.waLabel then call(b.waLabel, "SetText", text) else call(b, "SetText", text) end
 end
 
@@ -1498,8 +1498,8 @@ function A.SetGhost(on, quiet)
     A.GhostSweep()
     ghostLabel()
     if not quiet then
-      A.Print("고스트 모드: /wfa ghost 로 해제")
-      A.Notice("고스트 모드: /wfa ghost 로 해제")
+      A.Print("투명 모드: 제목 줄의 `투명 해제` 버튼 또는 /wfa ghost 로 해제")
+      A.Notice("투명 모드: 제목 줄의 `투명 해제` 버튼 또는 /wfa ghost 로 해제")
     end
   else
     U.ghost = false
@@ -1515,7 +1515,7 @@ function A.SetGhost(on, quiet)
     if ok and type(kids) == "table" then for _, c in ipairs(kids) do call(c, "SetAlpha", 1) end end
     for _, k in ipairs(BODY_TEXTS) do call(U[k], "SetAlpha", 1) end
     ghostLabel()
-    if not quiet then A.Notice("고스트 모드를 해제했습니다") end
+    if not quiet then A.Notice("투명 모드를 해제했습니다") end
   end
   return on
 end
@@ -1529,10 +1529,10 @@ function A.GhostSlash(arg)
   if arg == "on" then return A.SetGhost(true) end
   if arg == "off" then return A.SetGhost(false) end
   local v = tonumber(arg)
-  if not v then A.Print("사용법: /wfa ghost [on|off|0.2~0.8]"); return end
+  if not v then A.Print("사용법: /wfa ghost 또는 /wfa 투명 [on|off|0.2~0.8]  (투명 모드)"); return end
   if v > 1 then v = v / 100 end
   A.DB().ghostAlpha = A.ClampGhostAlpha(v)
-  if U.ghost then A.GhostApplyAlpha(); A.Notice("고스트 투명도 " .. A.GhostAlpha())
+  if U.ghost then A.GhostApplyAlpha(); A.Notice("투명 모드 투명도 " .. A.GhostAlpha())
   else A.SetGhost(true) end
 end
 
@@ -1578,7 +1578,6 @@ end
 ---------------------------------------------------------------------------
 local THR_ROW = 36            -- 항목 높이: 제목 줄 + (시각, 삭제) 줄
 local THR_TOP, THR_BOTTOM = 32, 22   -- 패널 위(새 채팅 버튼), 아래(안내) 예약 높이
-local THR_X = PAD + 150       -- 접기 토글: 제목 '와스크' + 부제 오른쪽
 
 -- 기억 패널이 쓰는 가림막 (헤더 아래 창 전체, 마우스·휠 흡수)
 function A.EnsureShield()
@@ -1612,21 +1611,28 @@ end
 
 function A.ThreadsCollapsed() return A.DB().thrCollapsed == true end
 
--- 제목 줄의 접기 토글 (읽지 않은 다른 대화가 있고 패널이 접혀 있으면 주황 점)
+-- 패널 옆 접기 탭(세로 버튼 ◀/▶). 읽지 않은 다른 대화가 있고 패널이 접혀 있으면 주황 점
 function A.BuildThreadBar(parent)
-  U.thrToggle = makeButton(parent, "WowfAskThreadToggle", "◀", 28, 22, "header", 1)
+  U.thrToggle = makeFrame("Button", "WowfAskThreadToggle", parent, { "BackdropTemplate" }, "controls", 1)
+  if not U.thrToggle then return end
+  call(U.thrToggle, "SetSize", A.THR_TAB_W, 48)
+  backdrop(U.thrToggle, C.bar, C.border)
+  call(U.thrToggle, "EnableMouse", true)
+  U.thrToggle.waLabel = makeText(U.thrToggle, 11, C.text)
+  call(U.thrToggle.waLabel, "SetPoint", "CENTER", U.thrToggle, "CENTER", 0, 0)
+  call(U.thrToggle.waLabel, "SetText", "◀")
   call(U.thrToggle, "SetScript", "OnClick", function() A.ToggleThreadPanel() end)
   call(U.thrToggle, "SetScript", "OnEnter", function(self)
     local tt = A.G("GameTooltip")
     if tt then
-      call(tt, "SetOwner", self, "ANCHOR_BOTTOM")
+      call(tt, "SetOwner", self, "ANCHOR_RIGHT")
       call(tt, "SetText", A.ThreadsCollapsed() and "대화 목록 펼치기" or "대화 목록 접기")
       call(tt, "Show")
     end
   end)
   call(U.thrToggle, "SetScript", "OnLeave", function() call(A.G("GameTooltip"), "Hide") end)
   U.thrDot = dot(U.thrToggle)
-  call(U.thrDot, "SetPoint", "TOPRIGHT", U.thrToggle, "TOPRIGHT", -3, -3)
+  call(U.thrDot, "SetPoint", "TOP", U.thrToggle, "TOP", 0, -3)
 end
 
 -- 좌측 패널: 새 채팅 버튼(위), 항목 최대 THREAD_MAX 개, 안내(아래)
@@ -1708,7 +1714,8 @@ function A.LayoutThreadPanel()
   if not U.thrToggle then return end
   local collapsed = A.ThreadsCollapsed()
   call(U.thrToggle, "ClearAllPoints")
-  call(U.thrToggle, "SetPoint", "TOPLEFT", U.frame, "TOPLEFT", THR_X, -4)
+  local tx = collapsed and 0 or (PAD + A.THR_PW + 1)   -- 접힘: 창 좌측 가장자리(PAD 안), 펼침: 패널과 대화 영역 사이
+  call(U.thrToggle, "SetPoint", "TOPLEFT", U.frame, "TOPLEFT", tx, -(HEADER_H + 6))
   setBtnText(U.thrToggle, collapsed and "▶" or "◀")
   if U.thr then
     if collapsed then

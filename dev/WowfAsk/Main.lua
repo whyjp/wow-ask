@@ -51,7 +51,9 @@ function A.Slash(msg)
   elseif cmd == "poi" or cmd == "poi all" then
     A.PoiDiagnose(cmd == "poi all")   -- 퀘스트 위치 진단 (/wfa poi, /wfa poi all = 강제 전체 순회 후 요약)
   elseif cmd == "ghost" or string.sub(cmd, 1, 6) == "ghost " then
-    A.GhostSlash(string.sub(cmd, 7))   -- 고스트 모드 (반투명 + 마우스 통과; 토글/on/off/투명도)
+    A.GhostSlash(string.sub(cmd, 7))   -- 투명 모드 (반투명 + 클릭 통과; 토글/on/off/투명도)
+  elseif cmd == "투명" or string.sub(cmd, 1, 7) == "투명 " then
+    A.GhostSlash(string.sub(cmd, 8))   -- 한글 별칭
   elseif cmd == "new" then
     A.NewChat()   -- 새 채팅 (24.4)
   elseif cmd == "clearall" then
@@ -63,7 +65,7 @@ function A.Slash(msg)
   elseif cmd == "status" then
     A.Print(string.format("%s · 다음 슬롯 %d · 남은 슬롯 %d", S.statusText or "", S.nextSlot, A.SlotsLeft()))
   else
-    A.Print("와스크 사용법: /wask 또는 /wfa (창 열기/닫기) | hunt | growth | new (새 채팅) | ghost (반투명·마우스 통과 토글) | clear (현재 대화 지우기) | clearall (모든 대화 지우기) | cancel | status | poi")
+    A.Print("와스크 사용법: /wask 또는 /wfa (창 열기/닫기) | hunt | growth | new (새 채팅) | ghost 또는 투명 (투명 모드 토글) | clear (현재 대화 지우기) | clearall (모든 대화 지우기) | cancel | status | poi")
   end
 end
 
