@@ -43,9 +43,9 @@ def state_summary(item: dict) -> str:
     return "; ".join(parts)
 
 
-def load_runs(root: Path) -> list:
+def load_runs(root: Path, baseline: str | None = None) -> list:
     rows = SC.read_history(root)
-    base = rows[0] if rows else None
+    base = SC.pick_baseline(rows, baseline)
     for r in rows:
         r["comparable"] = base is None or (r.get("set_hash"), r.get("scorer"), r.get("judge_model")) == \
             (base.get("set_hash"), base.get("scorer"), base.get("judge_model"))
@@ -53,12 +53,9 @@ def load_runs(root: Path) -> list:
 
 
 def build_data(st: dict, root: Path, with_answers: bool = False, baseline: str | None = None) -> dict:
-    runs = load_runs(root)
-    if baseline:
-        runs_b = [r for r in runs if r.get("tag") == baseline]
-        base_tag = runs_b[0]["tag"] if runs_b else (runs[0]["tag"] if runs else None)
-    else:
-        base_tag = runs[0]["tag"] if runs else None
+    runs = load_runs(root, baseline)
+    b = SC.pick_baseline(runs, baseline)
+    base_tag = b["tag"] if b else None
     latest_tag = runs[-1]["tag"] if runs else None
     scores, details, answers = {}, {}, {}
     for r in runs:
@@ -100,6 +97,11 @@ def build_data(st: dict, root: Path, with_answers: bool = False, baseline: str |
              "split": it["split"], "question": it["question"], "state": state_summary(it), "needs": it["needs"],
              "checks": it["checks"], "expected_gap": it.get("expected_gap"), "source": it.get("source"),
              "scores": scores.get(it["id"], {}), "detail": details.get(it["id"])}
+        # 문항마다 최근 = 그 문항이 들어간 가장 최근 실행, 기준선 = 기준선 실행(없으면 그 문항이 들어간 첫 실행)
+        have = [r["tag"] for r in runs if r["tag"] in q["scores"]]
+        q["latest"] = {"tag": have[-1], **q["scores"][have[-1]]} if have else None
+        bt = base_tag if base_tag in q["scores"] else (have[0] if have else None)
+        q["base"] = {"tag": bt, **q["scores"][bt]} if bt else None
         if with_answers and it["id"] in answers:
             q["answer"] = answers[it["id"]]
         qs.append(q)
@@ -151,12 +153,15 @@ function sv(t,a){const e=document.createElementNS(NS,t);for(const k in a)e.setAt
 function f1(v){return v==null?'-':(+v).toFixed(1)}
 function cls(v){return v==null?'':v>=70?'s-hi':v>=40?'s-mid':'s-lo'}
 const runs=D.runs,base=runs.find(r=>r.tag===D.baseline),last=runs.find(r=>r.tag===D.latest);
+function lastWith(k){for(let i=runs.length-1;i>=0;i--){if(runs[i][k]!=null)return runs[i]}return null}
+const lastDev=lastWith('dev'),lastHold=lastWith('holdout'),lastAll=[...runs].reverse().find(r=>r.split==null||r.split==='all')||last;
 function card(k,v,d){const c=el('div',{class:'panel card'});c.append(el('div',{class:'k'},k));const vv=el('div',{class:'v'},v);c.append(vv);
  if(d!=null){const s=el('div',{class:d>=0?'delta-up':'delta-down'},(d>=0?'+':'')+d.toFixed(1)+' 기준선 대비');c.append(s)}return c}
 (function summary(){const box=$('#cards');
- const dd=(last&&base&&last.dev!=null&&base.dev!=null&&last!==base)?last.dev-base.dev:null;
- const dh=(last&&base&&last.holdout!=null&&base.holdout!=null&&last!==base)?last.holdout-base.holdout:null;
- box.append(card('최근 전체',last?f1(last.mean):'-'),card('최근 dev',last?f1(last.dev):'-',dd),card('최근 holdout',last?f1(last.holdout):'-',dh),
+ const dd=(lastDev&&base&&base.dev!=null&&lastDev!==base)?lastDev.dev-base.dev:null;
+ const dh=(lastHold&&base&&base.holdout!=null&&lastHold!==base)?lastHold.holdout-base.holdout:null;
+ box.append(card('최근 전체 실행',lastAll?f1(lastAll.mean):'-'),card('최근 dev'+(lastDev?' ('+lastDev.tag+')':''),lastDev?f1(lastDev.dev):'-',dd),
+  card('최근 holdout'+(lastHold?' ('+lastHold.tag+')':''),lastHold?f1(lastHold.holdout):'-',dh),
   card('실행 수',String(runs.length)),card('문항 수',String(D.set.n)));
  const m=$('#meta');m.textContent=`세트 ${D.set.name} (${D.set.hash}) · 기준선 ${D.baseline||'없음'} · 최근 ${D.latest||'없음'}`+(last?` · 최근 변경: ${last.note||'-'}`:'')+` · 생성 ${D.generated_utc}`;
  if(last&&!last.comparable){$('#warn').textContent='최근 실행은 기준선과 세트 해시, 채점기 판 또는 심사 모델이 달라 직접 비교할 수 없다.'}})();
@@ -176,18 +181,18 @@ function tip(i){const r=runs[i],p=i>0?runs[i-1]:null,b=$('#tip');b.textContent='
  b.append(el('div',null,`#${i+1} ${r.tag} · ${String(r.utc||'').slice(0,16)} · 커밋 ${r.commit||'-'}${r.dirty?'*':''}${r.comparable?'':' · 기준선과 비교 불가'}`));
  b.append(el('div',null,`변경: ${r.note||'-'}`));
  b.append(el('div',{class:'small'},`전체 ${f1(r.mean)}${dl('mean')} · dev ${f1(r.dev)}${dl('dev')} · holdout ${f1(r.holdout)}${dl('holdout')} · n ${r.n} · 반복 sd ${f1(r.repeat_sd_mean)} · 답 $${r.answer_usd??'-'} · 심사 $${r.judge_usd??'-'} · ${r.wall_s??'-'}초`))}
-(function bars(){const box=$('#bars');if(!last){box.append(el('p',{class:'mute'},'실행 이력이 생기면 범주별 기준선과 최근을 비교한다.'));return}
- const cats=[...new Set([...Object.keys(base.by_category||{}),...Object.keys(last.by_category||{})])].sort();
+(function bars(){const box=$('#bars');if(!lastAll||!base){box.append(el('p',{class:'mute'},'실행 이력이 생기면 범주별 기준선과 최근을 비교한다.'));return}
+ const cats=[...new Set([...Object.keys(base.by_category||{}),...Object.keys(lastAll.by_category||{})])].sort();
  const W=420,rowH=34,L=110,H=cats.length*rowH+10;const s=sv('svg',{viewBox:`0 0 ${W} ${H}`,role:'img','aria-label':'범주별 기준선과 최근 비교'});
  const sx=v=>L+(W-L-40)*(v||0)/100;
  cats.forEach((c,i)=>{const y0=i*rowH+6;const t=sv('text',{x:4,y:y0+17,class:'axis-t'});t.textContent=c;s.append(t);
-  const bv=(base.by_category||{})[c],nv=(last.by_category||{})[c];
+  const bv=(base.by_category||{})[c],nv=(lastAll.by_category||{})[c];
   s.append(sv('rect',{x:L,y:y0,width:Math.max(0,sx(bv)-L),height:11,class:'bar-base'}));s.append(sv('rect',{x:L,y:y0+13,width:Math.max(0,sx(nv)-L),height:11,class:'bar-new'}));
   const tv=sv('text',{x:sx(Math.max(bv||0,nv||0))+4,y:y0+20,class:'axis-t'});tv.textContent=`${f1(bv)} → ${f1(nv)}`;s.append(tv)});
  box.append(s)})();
 const QS=D.questions;let sortKey='id',asc=true;
-function latestScore(q){const s=q.scores[D.latest];return s?s.mean:null}
-function baseScore(q){const s=q.scores[D.baseline];return s?s.mean:null}
+function latestScore(q){return q.latest?q.latest.mean:null}
+function baseScore(q){return q.base?q.base.mean:null}
 function fillSel(id,vals){const s=$(id);for(const v of vals){s.append(el('option',{value:String(v)},String(v)))}}
 fillSel('#f-cat',[...new Set(QS.map(q=>q.cat))].sort());fillSel('#f-diff',[...new Set(QS.map(q=>q.difficulty))].sort());
 function bandOf(v){return v==null?'none':v>=70?'hi':v>=40?'mid':'lo'}

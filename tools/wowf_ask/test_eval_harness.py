@@ -131,6 +131,26 @@ class StateTest(unittest.TestCase):
             b.cleanup()
         self.assertFalse(Path(b.tmpdir).exists())
 
+    def test_state_mcp_reads_synthetic_profile_over_stdio(self):
+        import subprocess
+        it = item(state={"quests_done": [5, 6], "skills": [{"name": "요리", "rank": 75, "max": 150}]})
+        b = S.build(it, db=Path("x.sqlite"), wiki_dir=None, res=FakeResolver(), verify=False)
+        try:
+            msgs = [{"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                     "params": {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}}},
+                    {"jsonrpc": "2.0", "method": "notifications/initialized"},
+                    {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "player_state_index", "arguments": {}}},
+                    {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                     "params": {"name": "player_state", "arguments": {"category": "skills"}}}]
+            cp = subprocess.run([b.state_mcp["command"], *b.state_mcp["args"]], input="".join(json.dumps(m) + "\n" for m in msgs),
+                                capture_output=True, text=True, encoding="utf-8", timeout=30)
+            out = {d.get("id"): d for d in (json.loads(x) for x in cp.stdout.splitlines() if x.strip())}
+            idx = json.dumps(out[2]["result"], ensure_ascii=False)
+            self.assertIn("quests_done", idx)
+            self.assertIn("요리", json.dumps(out[3]["result"], ensure_ascii=False))
+        finally:
+            b.cleanup()
+
     def test_empty_state_has_no_state_mcp(self):
         b = S.build(item(), db=Path("x.sqlite"), wiki_dir=None, res=FakeResolver(), verify=False)
         b.cleanup()
@@ -235,10 +255,36 @@ class ScoreTest(unittest.TestCase):
         r = SC.check_needs(["local_place(name)", "alias:와린이", "player_state:level,zone", "wiki|web"],
                            ["prefetch.local_place", "mcp__wowwiki__wiki_search"])
         self.assertTrue(r["pass"])
-        r = SC.check_needs(["local_zone_quests", "player_state:quests_done"], ["mcp__wowlocal__local_zone_quests"])
+        r = SC.check_needs(["local_zone_quests", "player_state:skills"], ["mcp__wowlocal__local_zone_quests"])
         self.assertFalse(r["pass"])
         self.assertEqual(r["score"], 0.5)
         self.assertIsNone(SC.check_needs(["alias:x", "player_state:level"], []))
+
+    def test_state_needs_satisfied_by_injection_paths(self):
+        self.assertIsNone(SC.check_needs(["player_state:quests"], []))                     # [진행 중 퀘스트] 블록
+        self.assertTrue(SC.check_needs(["player_state:talents"], ["mcp__wowlocal__local_talent"])["pass"])
+        self.assertFalse(SC.check_needs(["player_state:skills"], ["mcp__wowlocal__local_recipe"])["pass"])
+
+    def test_gate_ignores_non_prereq_and_non_quest_tools(self):
+        lvl = json.dumps({"key_quests": [{"id": 9, "available": False, "reason": "level"}]})
+        tal = json.dumps({"nodes": [{"id": 9, "available": False, "reason": "prereq"}]})
+        self.assertIsNone(SC.check_gate(["{q:9}"], [{"name": "mcp__wowlocal__local_zone_quests", "body": lvl}]))
+        self.assertIsNone(SC.check_gate(["{q:9}"], [{"name": "mcp__wowlocal__local_talent", "body": tal}]))
+        self.assertFalse(SC.check_gate(["{q:9} 하세요"], [], {"9": "구"})["pass"])      # 러너가 미리 뽑은 목록
+
+    def test_baseline_skips_filtered_runs(self):
+        rows = [{"tag": "dbg", "ids": "CQ-1"}, {"tag": "full", "split": "all"}, {"tag": "x", "split": "dev"}]
+        self.assertEqual(SC.pick_baseline(rows)["tag"], "full")
+        self.assertEqual(SC.pick_baseline(rows, "x")["tag"], "x")
+
+    def test_rescore_keeps_judge_cost(self):
+        root = Path(tempfile.mkdtemp())
+        try:
+            SC.write_history(root, {"tag": "a", "judge_usd": 0.4})
+            SC.write_history(root, {"tag": "a", "judge_usd": 0.0})
+            self.assertEqual(SC.read_history(root)[0]["judge_usd"], 0.4)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
 
     def test_tool_call_check_is_rule_based(self):
         chk = {"id": "t", "type": "tool_call", "desc": "local_find_text나 local_search로 찾는다"}
@@ -260,13 +306,13 @@ class ScoreTest(unittest.TestCase):
         self.assertTrue(s["checks"][0]["pass"])                 # 심사 실패면 도구 규칙 결과로 대신
 
     def test_gate_rule(self):
-        body = json.dumps({"key_quests": [{"id": 100, "name_ko": "막힌 퀘스트", "available": False}, {"id": 101, "available": True}]})
+        body = json.dumps({"key_quests": [{"id": 100, "name_ko": "막힌 퀘스트", "available": False, "blocked_by": [99]}, {"id": 101, "available": True}]})
         tev = [{"name": "mcp__wowlocal__local_zone_quests", "body": body}]
         self.assertFalse(SC.check_gate(["{q:100} 받으세요."], tev)["pass"])
         self.assertTrue(SC.check_gate(["{q:100}은 선행 퀘스트를 먼저 끝내야 합니다."], tev)["pass"])
         self.assertTrue(SC.check_gate(["{q:101} 받으세요."], tev)["pass"])
         gate_body = json.dumps({"id": 7, "name_ko": "칠", "gate": {"available": False, "reason": "prereq"}})
-        self.assertEqual(SC.blocked_quests([{"body": gate_body}]), {7: "칠"})
+        self.assertEqual(SC.blocked_quests([{"name": "mcp__wowlocal__local_quest", "body": gate_body}]), {7: "칠"})
         self.assertIsNone(SC.check_gate(["x"], []))
 
     def test_format_rules(self):

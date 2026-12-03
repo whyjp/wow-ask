@@ -62,7 +62,7 @@ python -X utf8 tools/wowf_ask/bench/eval_report_html.py [--with-answers] [--base
 ```
 러너 인자: `--ids CQ-001,CQ-002`, `--category quest,other`(`other:*`는 `other`로 묶는다), `--split dev|holdout|all`, `--repeat N`, `--budget-usd`(답 비용 누적 상한, 넘으면 남은 문항을 `budget`으로 건너뜀), `--tag`, `--note`, `--jobs`(기본 2, 상한 3), `--model`, `--timeout`(기본 `service.HARD_CAP`), `--db`, `--wiki-dir`, `--eval-root`, `--no-prefetch`, `--force`.
 
-- **평가 루트**: `--eval-root` > 환경변수 `WOWF_EVAL_ROOT` > 본 저장소(git 공통 디렉터리의 부모) `data/ask/eval/`. 워크트리마다 이력이 흩어지지 않게 기본값이 본 저장소다. 쓰기는 이 폴더와 `docs/results/eval/`만 허용한다(`eval_common.guard_eval_write`).
+- **평가 루트**: `--eval-root` > 환경변수 `WOWF_EVAL_ROOT` > 본 저장소(git 공통 디렉터리의 부모) `data/ask/eval/`(이 기본값은 팀 리드 확인 대기). 워크트리마다 이력이 흩어지지 않게 기본값이 본 저장소다. 쓰기는 이 폴더와 `docs/results/eval/`만 허용한다(`eval_common.guard_eval_write`).
 - **로컬 DB**: 워크트리에는 `data/`가 없으므로 기본으로 본 저장소 `data/db/local.sqlite`를 읽기 전용으로 쓴다. DB나 위키가 없으면 러너는 시작하지 않는다(wowlocal 없이 잰 기준선은 의미가 없다).
 
 ## 상태 주입과 격리
@@ -86,8 +86,10 @@ python -X utf8 tools/wowf_ask/bench/eval_report_html.py [--with-answers] [--base
 | K | 5 | 비용 구간(답 1회): ≤$0.02 1.0, ≤$0.04 0.8, ≤$0.06 0.6, ≤$0.10 0.4, ≤$0.15 0.2. **C를 곱한다** |
 
 - 오류·시간 초과는 0점. 상태를 준비하지 못해 건너뛴 문항은 평균에서 뺀다. 지연·비용에 C를 곱하는 이유: 도구 없이 빨리 포기하는 답이 25점을 먼저 얻지 않게.
-- 검사 순서: `tool_call` 항목은 설명에 적힌 도구(local_*, wiki_*, player_state, WebSearch/WebFetch)를 불렀는지 규칙으로 먼저 보고, 안 불렀으면 심사 없이 fail, 불렀으면 설명의 나머지를 심사가 본다(`rule+judge`). 도구 이름이 없는 항목과 다른 유형은 심사만 본다. 사전 조회(`prefetch.*`)도 호출로 센다. `needs`의 `alias:*`와 `player_state:level,zone,class`처럼 `[캐릭터]`로 주는 값은 도구 요구로 보지 않는다.
+- 검사 순서: `tool_call` 항목은 설명에 적힌 도구(local_*, wiki_*, player_state, WebSearch/WebFetch)를 불렀는지 규칙으로 먼저 보고, 안 불렀으면 심사 없이 fail, 불렀으면 설명의 나머지를 심사가 본다(`rule+judge`). 도구 이름이 없는 항목과 다른 유형은 심사만 본다. 사전 조회(`prefetch.*`)도 호출로 센다. `needs`의 `alias:*`와 `player_state:level,zone,class`처럼 `[캐릭터]`로 주는 값은 도구 요구로 보지 않는다. `player_state:quests`는 `[진행 중 퀘스트]` 블록으로 이미 주므로 요구하지 않고, `player_state:talents`는 `local_talent`(프로필로 현재 랭크를 줌), `player_state:quests_done`은 `local_zone_quests`/`local_quest`/`local_chain`(선행 대조)을 불러도 충족으로 본다.
+- `gate_rule`은 퀘스트 도구(local_zone_quests, local_quest, local_chain) 결과에서 선행 미충족(`reason=prereq` 또는 `blocked_by`)인 퀘스트만 본다. 러너가 자르기 전 전체 본문에서 뽑아 `blocked_quests`로 남긴다. 근거 검증(G)도 자르기 전 본문으로 계산한다(결과 파일의 본문은 12KB로 자른다).
 - LLM 심사: `claude -p --model sonnet`, 도구·MCP 없음, JSON 스키마 출력. 입력은 질문, 캐릭터와 채운 상태, 답 줄(토큰을 이름으로 풀어서), conf/src/출처/주의사항, 부른 도구 이름, 심사할 항목뿐이다. 세트의 `note`, `expected_gap`, `basis`, `source`는 넣지 않는다. pass는 답을 인용할 수 있을 때만, 판단 불가면 unclear. 심사 자체가 실패하면 그 항목은 통과율에서 빼고(답의 잘못이 아님) 모두 실패하면 그 행을 건너뛴다. 심사 결과는 `<평가 루트>/judge_cache.jsonl`에 (프롬프트 판, 모델, 입력) 해시로 캐시한다.
+- 기준선: 필터 없는 첫 전체 실행(`--split all`, `--ids`/`--category` 없음). 없으면 첫 실행. 보고서의 문항별 "최근"은 그 문항이 들어간 가장 최근 실행이다(holdout만 돌린 뒤에도 dev 문항 점수가 비지 않는다).
 - 집계: 반복을 합친 문항 평균 → 전체, dev, holdout, 범주(`other:*`는 `other`), 난이도별 평균. 반복 표준편차 평균(`repeat_sd_mean`)도 낸다.
 - 이력 행에는 세트 해시, 채점기 판, 심사 모델, 커밋, dirty 여부가 들어간다. 기준선(첫 행)과 이 셋이 다르면 history.md와 보고서에 비교 불가(≠) 표시가 붙는다.
 
@@ -99,7 +101,7 @@ python -X utf8 tools/wowf_ask/bench/eval_report_html.py [--with-answers] [--base
 개선 한 건 = **워크트리 브랜치 + 변경 요약 + dev 점수 전후 + holdout 점수 전후 + 비용**.
 1. D: 워크트리에서 브랜치를 만든다(`D:/worktrees/wow-f/<name>`). 같은 평가 루트(기본값)를 쓴다.
 2. 변경 전 기준: 가장 최근 채택 실행의 dev/holdout(history.md). 세트 해시·채점기 판이 같아야 비교한다.
-3. 변경 뒤 `eval_run.py --split dev --tag <name>-dev --note "<무엇을 왜 바꿨나 한 줄>" --score`. 점수가 반복 표준편차 안에서만 움직이면 개선으로 보지 않는다(필요하면 `--repeat 2~3`으로 sd를 잰다).
+3. 변경 뒤 `eval_run.py --split dev --tag <name>-dev --note "<무엇을 왜 바꿨나 한 줄>" --score`. 점수 변화가 노이즈보다 커야 개선으로 본다. 노이즈는 두 가지다: 답의 반복 편차(`--repeat 2~3`의 `repeat_sd_mean`)와 심사 편차. [관찰 2026-12-03] 같은 답을 캐시 없이 다시 심사했을 때 판정 6/8 일치, 문항 총점 차 평균 7.4점, 최대 24점(검증 항목이 1~2개인 문항에서 판정 하나가 바뀌면 크게 움직인다). 그래서 **세트 평균이 dev에서 3점 이상 오르고 범주 평균이 문항 1~2개의 판정 변화로만 설명되지 않을 때** 개선으로 본다. 기준선과 같은 심사 캐시를 쓰도록 평가 루트를 공유하면 바뀌지 않은 답은 같은 판정을 받는다.
 4. dev가 올랐으면 `--split holdout --tag <name>-ho --note ... --score`.
 5. **holdout이 떨어지면 채택하지 않는다.** dev만 오르고 holdout이 그대로면 노이즈 범위인지 확인하고 보고한다.
 6. 보고: 변경 요약, dev 전후, holdout 전후, 답·심사 비용, 범주별 변화, `eval_score.py --history-md`로 갱신한 history.md.

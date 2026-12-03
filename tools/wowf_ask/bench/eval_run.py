@@ -116,14 +116,19 @@ def run_question(item: dict, rep: int, *, ask_fn, db: Path, wiki_dir: Path | Non
                entities={k: {a: b for a, b in v.items() if a in ("k", "id", "n", "ko", "lv", "map", "x", "y")}
                          for k, v in (r.get("entities") or {}).items() if isinstance(v, dict)},
                tool_events=tevs)
-    row["grounding"] = grade_row(row, built.q, lex) if (row["ok"] and lex is not None) else None
+    # 근거 검증과 gate 검사는 자르기 전의 전체 도구 본문으로 한다(긴 결과의 뒷부분 근거를 놓치지 않게)
+    full = [e for e in r.get("tool_events") or [] if isinstance(e, dict)]
+    row["grounding"] = grade_row(row, built.q, lex, full) if (row["ok"] and lex is not None) else None
+    import eval_score
+    row["blocked_quests"] = {str(k): v for k, v in eval_score.blocked_quests(full).items()}
     return row
 
 
-def grade_row(row: dict, q: dict, lex) -> dict | None:
+def grade_row(row: dict, q: dict, lex, events: list | None = None) -> dict | None:
     import grounding as gr
+    evs = events if events is not None else row.get("tool_events") or []
     try:
-        g = gr.grade(row.get("lines") or [], [dict(e, type="tool_result") for e in row.get("tool_events") or []],
+        g = gr.grade(row.get("lines") or [], [dict(e, type="tool_result") for e in evs],
                      lex, {k: q.get(k) for k in ("race", "faction", "class", "level", "meta")}, question=q.get("text"))
     except Exception as e:
         return {"error": f"{type(e).__name__}"}

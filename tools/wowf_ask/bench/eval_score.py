@@ -48,6 +48,10 @@ _ASSERT = re.compile(r"무조건|반드시\s*(찍|가|해|사|하)|최고의|최
 _GATE_WORDS = re.compile(r"선행|먼저|끝내|끝낸|완료해야|완료한 (뒤|후)|받을 수 없|아직 받")
 _TOOL_IN_DESC = re.compile(r"(?<![A-Za-z0-9_])(local_[a-z_]*[a-z]|wiki_search|wiki_read|wiki_list|player_state(?:_index)?|WebSearch|WebFetch)(?![A-Za-z0-9_])")
 STATE_CATS = None
+# 저장 상태 중 player_state 호출 없이도 답하는 쪽에 닿는 것: 진행 중 퀘스트는 [진행 중 퀘스트] 블록(meta.quests)으로,
+# 특성은 local_talent(--profile)가 현재 랭크를 함께 준다
+STATE_IN_PROMPT = {"quests"}
+STATE_VIA_TOOL = {"talents": ("local_talent",), "quests_done": ("local_zone_quests", "local_quest", "local_chain")}
 
 
 def _state_cats() -> set:
@@ -82,11 +86,14 @@ def need_targets(need: str) -> list[str] | None:
         x = x.strip()
         if x.startswith("player_state:"):
             cats = [c.strip() for c in x.split(":", 1)[1].split(",")]
-            if not any(c in _state_cats() for c in cats):
+            cats = [c for c in cats if c in _state_cats() and c not in STATE_IN_PROMPT]
+            if not cats:
                 continue
-            x = "player_state"
+            alts.append("player_state")
+            alts += [t for c in cats for t in STATE_VIA_TOOL.get(c, ())]
+            continue
         alts.append(x)
-    return alts or None
+    return list(dict.fromkeys(alts)) or None
 
 
 def check_needs(needs: list, calls: list) -> dict | None:
@@ -109,11 +116,15 @@ def check_tool_desc(chk: dict, calls: list) -> dict | None:
             "reason": ("호출: " + ", ".join(hit)) if ok else ("안 부름: " + ", ".join(tools))}
 
 
+QUEST_TOOLS = ("local_zone_quests", "local_quest", "local_chain")
+
+
 def _walk(o, out: dict):
     if isinstance(o, dict):
         qid = o.get("id")
         g = o.get("gate") if isinstance(o.get("gate"), dict) else o
-        if isinstance(qid, int) and g.get("available") is False:
+        # 선행 미충족만 본다(local_mcp: reason=prereq, 목록 항목은 blocked_by). 레벨 등 다른 사유는 gate 가 아니다
+        if isinstance(qid, int) and g.get("available") is False and (g.get("reason") == "prereq" or g.get("blocked_by")):
             out[qid] = str(o.get("name_ko") or o.get("display_name") or "")
         for v in o.values():
             _walk(v, out)
@@ -126,6 +137,8 @@ def blocked_quests(tool_events: list) -> dict:
     """도구 결과에서 선행 미충족(available=false) 퀘스트 {id: 한국어 이름}."""
     out: dict = {}
     for e in tool_events or []:
+        if not any(t in str(e.get("name") or "") for t in QUEST_TOOLS):
+            continue
         body = e.get("body")
         if not isinstance(body, str) or "available" not in body:
             continue
@@ -136,9 +149,13 @@ def blocked_quests(tool_events: list) -> dict:
     return out
 
 
-def check_gate(lines: list, tool_events: list) -> dict | None:
-    """선행이 막힌 퀘스트를 답에 올렸으면 같은 줄에서 선행 조건을 말해야 한다."""
-    blocked = blocked_quests(tool_events)
+def check_gate(lines: list, tool_events: list, blocked: dict | None = None) -> dict | None:
+    """선행이 막힌 퀘스트를 답에 올렸으면 같은 줄에서 선행 조건을 말해야 한다.
+    blocked 는 러너가 전체 본문에서 미리 뽑은 {id: 이름}(results.json 의 blocked_quests). 없으면 저장된 본문에서 찾는다."""
+    if blocked is not None:
+        blocked = {int(k): v for k, v in blocked.items()}
+    else:
+        blocked = blocked_quests(tool_events)
     if not blocked:
         return None
     bad = []
@@ -308,7 +325,7 @@ def score_row(item: dict, row: dict, *, judge_fn, model: str, cache: JudgeCache 
             if r is not None:              # 도구는 불렀다: 설명의 나머지(무엇을 근거로 어떻게 답하는지)는 심사가 본다
                 rule_ok[chk["id"]] = r["reason"]
             to_judge.append(chk)
-    for extra in (check_needs(item.get("needs") or [], calls), check_gate(lines, row.get("tool_events") or [])):
+    for extra in (check_needs(item.get("needs") or [], calls), check_gate(lines, row.get("tool_events") or [], row.get("blocked_quests"))):
         if extra is not None:
             results.append(extra)
     judge_cost, judge_err = 0.0, None
@@ -408,6 +425,7 @@ def history_row(results_meta: dict, agg: dict, judge_model: str, judge_cost: flo
             "branch": g.get("branch"), "dirty": g.get("dirty"), "note": results_meta.get("note") or "",
             "set_hash": set_hash, "scorer": C.SCORER_VERSION, "judge_model": judge_model, "judge_version": JUDGE_VERSION,
             "model": results_meta.get("model"), "split": (results_meta.get("filter") or {}).get("split"),
+            "ids": (results_meta.get("filter") or {}).get("ids"), "category": (results_meta.get("filter") or {}).get("category"),
             "repeat": results_meta.get("repeat"), "n": agg["n"], "mean": agg["mean"], "dev": agg["dev"],
             "holdout": agg["holdout"], "by_category": agg["by_category"], "by_difficulty": agg["by_difficulty"],
             "repeat_sd_mean": agg["repeat_sd_mean"], "answer_usd": results_meta.get("spent_usd"),
@@ -430,6 +448,9 @@ def read_history(root: Path) -> list:
 
 def write_history(root: Path, row: dict) -> list:
     """같은 tag 는 바꿔 쓴다(재채점)."""
+    old = [r for r in read_history(root) if r.get("tag") == row["tag"]]
+    if old and (old[-1].get("judge_usd") or 0) > (row.get("judge_usd") or 0):   # 캐시 재채점은 심사 비용이 0 에 가깝다
+        row = dict(row, judge_usd=old[-1]["judge_usd"])
     rows = [r for r in read_history(root) if r.get("tag") != row["tag"]] + [row]
     p = C.guard_eval_write(root / "history.jsonl", root)
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -440,17 +461,30 @@ def write_history(root: Path, row: dict) -> list:
     return rows
 
 
+def is_full_run(r: dict) -> bool:
+    return (r.get("split") in (None, "all")) and not r.get("ids") and not r.get("category")
+
+
+def pick_baseline(rows: list, tag: str | None = None) -> dict | None:
+    """기준선: 지정 tag, 없으면 필터 없는 첫 전체 실행, 그것도 없으면 첫 실행(디버그용 --ids 실행이 기준선이 되지 않게)."""
+    if tag:
+        for r in rows:
+            if r.get("tag") == tag:
+                return r
+    return next((r for r in rows if is_full_run(r)), rows[0] if rows else None)
+
+
 def history_md(rows: list) -> str:
     """커밋 가능한 요약: 점수와 노트만(질문·답 원문 없음)."""
     def f(v):
         return "-" if v is None else f"{v:.1f}" if isinstance(v, (int, float)) else str(v)
-    base = rows[0] if rows else None
+    base = pick_baseline(rows)
     cats = sorted({k for r in rows for k in (r.get("by_category") or {})})
     out = ["# 역량 질문 평가 이력", "",
            "`tools/wowf_ask/bench/eval_score.py --history-md`가 평가 루트의 history.jsonl 에서 만든다. 손으로 고치지 않는다.",
-           "점수는 0~100(문항 평균). 첫 행이 기준선이다. 세트 해시나 채점기 판이 기준선과 다르면 비교 표시(≠)를 붙인다.", "",
-           "| tag | 날짜(UTC) | 커밋 | 변경 | n | 전체 | dev | holdout | Δdev | Δholdout | 반복 sd | 답 $ | 심사 $ | 시간(초) | 비교 |",
-           "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+           "점수는 0~100(문항 평균). 기준선은 필터 없는 첫 전체 실행이다(없으면 첫 행). 범위 열은 split 또는 --ids/--category 필터. 세트 해시나 채점기 판이 기준선과 다르면 비교 표시(≠)를 붙인다.", "",
+           "| tag | 날짜(UTC) | 커밋 | 변경 | 범위 | n | 전체 | dev | holdout | Δdev | Δholdout | 반복 sd | 답 $ | 심사 $ | 시간(초) | 비교 |",
+           "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in rows:
         dd = None if base is None or r.get("dev") is None or base.get("dev") is None else r["dev"] - base["dev"]
         dh = None if base is None or r.get("holdout") is None or base.get("holdout") is None else r["holdout"] - base["holdout"]
@@ -458,7 +492,7 @@ def history_md(rows: list) -> str:
             (base.get("set_hash"), base.get("scorer"), base.get("judge_model")) else "≠"
         note = str(r.get("note") or "").replace("|", "/")[:80]
         out.append(f"| {r.get('tag')} | {str(r.get('utc') or '')[:16]} | {r.get('commit') or '-'}{'*' if r.get('dirty') else ''} "
-                   f"| {note} | {r.get('n')} | {f(r.get('mean'))} | {f(r.get('dev'))} | {f(r.get('holdout'))} | "
+                   f"| {note} | {'' if is_full_run(r) else (r.get('ids') or r.get('category') or r.get('split'))} | {r.get('n')} | {f(r.get('mean'))} | {f(r.get('dev'))} | {f(r.get('holdout'))} | "
                    f"{'' if dd is None else f'{dd:+.1f}'} | {'' if dh is None else f'{dh:+.1f}'} | {f(r.get('repeat_sd_mean'))} | "
                    f"{f(r.get('answer_usd'))} | {f(r.get('judge_usd'))} | {f(r.get('wall_s'))} | {comp} |")
     if cats:
