@@ -49,6 +49,13 @@ REQ = {
     "ChrSpecialization": ["ID", "Name_lang", "ClassID"],
     "TraitNode": ["ID", "TraitTreeID", "PosX", "PosY", "Type"],
     "TraitDefinition": ["ID", "SpellID", "OverridesSpellID"],
+    "TraitNodeEntry": ["ID", "TraitDefinitionID", "MaxRanks", "NodeEntryType"],
+    "TraitNodeXTraitNodeEntry": ["TraitNodeID", "TraitNodeEntryID", "_Index"],
+    "TraitEdge": ["ID", "LeftTraitNodeID", "RightTraitNodeID", "Type"],
+    "TraitCond": ["ID", "CondType", "TraitTreeID", "TraitNodeGroupID", "SpentAmountRequired"],
+    "TraitNodeGroupXTraitCond": ["TraitCondID", "TraitNodeGroupID"],
+    "TraitNodeGroupXTraitNode": ["TraitNodeGroupID", "TraitNodeID"],
+    "SkillLineXTraitTree": ["SkillLineID", "TraitTreeID"],
     "SpellReagents": ["SpellID"] + [f"Reagent_{i}" for i in range(8)] + [f"ReagentCount_{i}" for i in range(8)],
     "SpellEffect": ["SpellID", "Effect", "EffectItemType", "EffectBasePointsF", "EffectTriggerSpell",
                     "EffectMiscValue_0", "EffectIndex", "DifficultyID"],
@@ -315,6 +322,8 @@ def transform(raw_dir: Path, build: str = W.WAGO_BUILD) -> dict:
         "talent_rank1_in_traitdef": len(tal_spells & td_spells),
         "chr_specializations": len(L.rows("ChrSpecialization", "koKR"))}
 
+    out.update(_trait_tables(L, sn_ko, sn_en, sp, spell_ok, old, rep))
+
     # ---- 마법부여
     en_ko, en_en = L.names("SpellItemEnchantment", "Name_lang")
     ench_src: dict[int, list[int]] = {}
@@ -470,9 +479,165 @@ def transform(raw_dir: Path, build: str = W.WAGO_BUILD) -> dict:
     for k, col in (("spells", "name_ko"), ("abilities", "name_ko"), ("recipes", "name_ko"), ("talents", "name_ko"),
                    ("enchants", "name_ko"), ("achievements", "title_ko"), ("factions", "name_ko"),
                    ("races", "name_ko"), ("classes", "name_ko"), ("dungeons", "name_ko"), ("areas", "name_ko"),
-                   ("items_wago", "name_ko")):
+                   ("items_wago", "name_ko"), ("talent_nodes", "name_ko"), ("talent_entries", "name_ko")):
         rep["ko"][k] = [sum(1 for r in out[k] if r.get(col)), len(out[k])]
     return {"tables": out, "report": rep}
+
+
+# ---------------------------------------------------------------- 특성 트리(Trait 계열) 평탄화
+TRAIT_Y0, TRAIT_STEP = 2130, 600     # [관찰] 클래스 트리의 첫 행 PosY 와 행 간격(좌표계 단위)
+TRAIT_BAND_GAP = 1500                # PosX 가 이만큼 벌어지면 다른 전문화 구역(1020/5020/9080 대역)
+DESC_MAX = 160
+
+
+def _norm_pos(v, hi):
+    """[관찰] 일부 노드는 좌표에 0 이 하나 더 붙어 있다(102800, 39300, 21300). hi 보다 크면 10으로 나눈다."""
+    v = _i(v)
+    return v // 10 if v is not None and v > hi else v
+
+
+def _trait_tables(L, sn_ko, sn_en, spell_ko_rows, spell_ok, old, rep) -> dict:
+    """TraitNode/Entry/Edge/Cond → talent_trees, talent_nodes, talent_entries, talent_edges.
+
+    - 트리→직업: SkillLineXTraitTree 의 트리를 primary 로 표시(9개). 직업 마스크는 노드 주문이 Talent(클래식 표)에서 속한 TalentTab 의 다수결.
+    - 전문화: 트리 안 PosX 구역(간격 > TRAIT_BAND_GAP)마다 그 구역에서 TalentTab 에 속한 주문이 가장 많은 탭. 못 정하면 NULL.
+    - 행: (PosY - 2130) / 600 반올림(0 이상). 열: 구역 최소 PosX 로부터 600 단위.
+    - 필요 포인트: 노드가 속한 그룹을 잠그는 TraitCond.SpentAmountRequired 의 최댓값(없으면 0).
+    - 이름·설명은 TraitDefinition.SpellID → SpellName/Spell(koKR). 이름이 없으면 NULL(지어내지 않는다)."""
+    td = L.by_id("TraitDefinition")
+    entry = L.by_id("TraitNodeEntry")
+    node_entries: dict[int, list[tuple[int, int]]] = {}
+    for r in L.rows("TraitNodeXTraitNodeEntry"):
+        node_entries.setdefault(_i(r["TraitNodeID"]), []).append((_i(r["_Index"]) or 0, _i(r["TraitNodeEntryID"])))
+    spell_tab = {}
+    tabs = L.by_id("TalentTab")
+    for r in L.rows("Talent"):
+        for k in range(9):
+            sid = _i(r[f"SpellRank_{k}"])
+            if sid:
+                spell_tab.setdefault(sid, _i(r["TabID"]))
+    tab_en = {k: _s(v["Name_lang"]) for k, v in tabs.items()}
+    tab_ko = {k: _ko_or_null(_s(v["Name_lang"]), tab_en.get(k)) for k, v in L.by_id("TalentTab", "koKR").items()}
+    tab_mask = {k: _i(v["ClassMask"]) for k, v in tabs.items()}
+    spell_desc = {_i(r["ID"]): _s(r["Description_lang"]) for r in spell_ko_rows.values()} if isinstance(spell_ko_rows, dict) else {}
+
+    def sname(sid):
+        en = sn_en.get(sid)
+        if sid is None or en is None or old(en):
+            return None, None
+        return _ko_or_null(sn_ko.get(sid), en), en
+
+    # 노드 필요 포인트
+    gate_group = {}
+    for r in L.rows("TraitNodeGroupXTraitCond"):
+        gate_group.setdefault(_i(r["TraitCondID"]), []).append(_i(r["TraitNodeGroupID"]))
+    group_nodes: dict[int, list[int]] = {}
+    for r in L.rows("TraitNodeGroupXTraitNode"):
+        group_nodes.setdefault(_i(r["TraitNodeGroupID"]), []).append(_i(r["TraitNodeID"]))
+    need: dict[int, int] = {}
+    for c in L.rows("TraitCond"):
+        n = _i(c["SpentAmountRequired"])
+        if not n:
+            continue
+        for g in gate_group.get(_i(c["ID"]), []):
+            for nid in group_nodes.get(g, []):
+                need[nid] = max(need.get(nid, 0), n)
+
+    nodes_by_tree: dict[int, list[dict]] = {}
+    for r in L.rows("TraitNode"):
+        nodes_by_tree.setdefault(_i(r["TraitTreeID"]), []).append(r)
+    primary = {_i(r["TraitTreeID"]): _i(r["SkillLineID"]) for r in L.rows("SkillLineXTraitTree")}
+    cls_ko, cls_en = L.names("ChrClasses", "Name_lang")
+    cls_tok = {k: _s(r["Filename"]) for k, r in L.by_id("ChrClasses").items()}
+    mask_cls = {1 << (k - 1): k for k in cls_en}
+
+    trees, nodes, entries, edges = [], [], [], []
+    node_tree: dict[int, int] = {}
+    for tid in sorted(nodes_by_tree):
+        raw = nodes_by_tree[tid]
+        info = []
+        for r in raw:
+            nid = _i(r["ID"])
+            ents = [e for _, e in sorted(node_entries.get(nid, []))]
+            spells = [_i(td.get(_i(entry.get(e, {}).get("TraitDefinitionID")), {}).get("SpellID")) for e in ents]
+            info.append({"id": nid, "x": _norm_pos(r["PosX"], 20000), "y": _norm_pos(r["PosY"], 12000),
+                         "ntype": _i(r["Type"]), "ents": ents, "spells": spells})
+        for n in info:
+            n["tab_hint"] = next((spell_tab[s] for s in n["spells"] if s in spell_tab), None)
+        # 직업: 노드 주문이 속한 TalentTab 의 직업 마스크 다수결
+        votes: dict[int, int] = {}
+        for n in info:
+            if n["tab_hint"] in tab_mask:
+                votes[tab_mask[n["tab_hint"]]] = votes.get(tab_mask[n["tab_hint"]], 0) + 1
+        cmask = max(votes, key=votes.get) if votes else None
+        # 전문화 구역(PosX 클러스터)
+        xs = sorted({n["x"] for n in info if n["x"] is not None})
+        bands, cur = [], []
+        for x in xs:
+            if cur and x - cur[-1] > TRAIT_BAND_GAP:
+                bands.append(cur)
+                cur = []
+            cur.append(x)
+        if cur:
+            bands.append(cur)
+        band_of = {x: i for i, b in enumerate(bands) for x in b}
+        band_tab: dict[int, int | None] = {}
+        for i in range(len(bands)):
+            v: dict[int, int] = {}
+            for n in info:
+                if n["x"] is not None and band_of[n["x"]] == i and n["tab_hint"] is not None \
+                        and (cmask is None or tab_mask.get(n["tab_hint"]) == cmask):
+                    v[n["tab_hint"]] = v.get(n["tab_hint"], 0) + 1
+            band_tab[i] = max(v, key=v.get) if v else None
+        used_tabs = [t for t in band_tab.values() if t is not None]
+        if len(used_tabs) != len(set(used_tabs)):                 # 한 탭이 두 구역을 차지하면 못 믿는다
+            band_tab = {i: None for i in band_tab}
+        counts: dict = {}
+        for n in info:
+            b = band_of.get(n["x"]) if n["x"] is not None else None
+            n["band"] = b
+            n["tab"] = band_tab.get(b) if b is not None else None
+            n["row"] = max(0, round((n["y"] - TRAIT_Y0) / TRAIT_STEP)) if n["y"] is not None else None
+            n["col"] = (max(0, round((n["x"] - bands[b][0]) / TRAIT_STEP)) if b is not None else None)
+            counts[n["tab"]] = counts.get(n["tab"], 0) + 1
+        for tab, cnt in sorted(counts.items(), key=lambda kv: (kv[0] is None, kv[0] or 0)):
+            cid = mask_cls.get(cmask) if cmask else None
+            trees.append({"tree_id": tid, "tab_id": tab, "class_mask": cmask,
+                          "class_token": cls_tok.get(cid), "class_ko": _ko_or_null(cls_ko.get(cid), cls_en.get(cid)),
+                          "class_en": cls_en.get(cid), "spec_ko": tab_ko.get(tab), "spec_en": tab_en.get(tab),
+                          "is_primary": 1 if tid in primary else 0, "node_count": cnt,
+                          "skill_line_id": primary.get(tid)})
+        for n in info:
+            node_tree[n["id"]] = tid
+            names = []
+            for idx, (e, sid) in enumerate(zip(n["ents"], n["spells"])):
+                er = entry.get(e, {})
+                ko, en = sname(sid)
+                sp_row = spell_ok.get(sid) or {}
+                desc = spell_desc.get(sid)
+                entries.append({"entry_id": e, "node_id": n["id"], "idx": idx, "spell_id": sid or None,
+                                "name_ko": ko, "name_en": en,
+                                "desc_ko": desc[:DESC_MAX] if desc else None,
+                                "max_rank": _i(er.get("MaxRanks")), "entry_type": _i(er.get("NodeEntryType")),
+                                "icon_file_id": sp_row.get("icon_file_id")})
+                names.append((ko, en))
+            ranks = [e["max_rank"] for e in entries[len(entries) - len(n["ents"]):] if e["max_rank"]]
+            mr = max(ranks) if ranks else None
+            ntype = "choice" if (n["ntype"] == 1 or len(n["ents"]) > 1) else ("rank" if (mr or 1) > 1 else "single")
+            first = names[0] if names else (None, None)
+            nodes.append({"node_id": n["id"], "tree_id": tid, "tab_id": n["tab"], "pos_x": n["x"], "pos_y": n["y"],
+                          "row": n["row"], "col": n["col"], "node_type": ntype, "max_rank": mr,
+                          "entry_count": len(n["ents"]), "required_points": need.get(n["id"], 0),
+                          "name_ko": first[0], "name_en": first[1]})
+    seen = set()
+    for r in L.rows("TraitEdge"):
+        a, b = _i(r["LeftTraitNodeID"]), _i(r["RightTraitNodeID"])
+        if a in node_tree and b in node_tree and (a, b) not in seen and a != b:
+            seen.add((a, b))
+            edges.append({"tree_id": node_tree[a], "from_node": a, "to_node": b, "edge_type": _i(r["Type"])})
+    rep["trait_flat"] = {"trees": len(trees), "nodes": len(nodes), "entries": len(entries), "edges": len(edges),
+                         "primary_trees": sorted(primary)}
+    return {"talent_trees": trees, "talent_nodes": nodes, "talent_entries": entries, "talent_edges": edges}
 
 
 # ---------------------------------------------------------------- SQLite 쓰기
@@ -480,7 +645,8 @@ def transform(raw_dir: Path, build: str = W.WAGO_BUILD) -> dict:
 WAGO_SCHEMA = """
 DROP TABLE IF EXISTS spells; DROP TABLE IF EXISTS skill_lines; DROP TABLE IF EXISTS abilities;
 DROP TABLE IF EXISTS recipes; DROP TABLE IF EXISTS talent_tabs; DROP TABLE IF EXISTS talents;
-DROP TABLE IF EXISTS traits_raw; DROP TABLE IF EXISTS enchants; DROP TABLE IF EXISTS achievements;
+DROP TABLE IF EXISTS traits_raw; DROP TABLE IF EXISTS talent_trees; DROP TABLE IF EXISTS talent_nodes;
+DROP TABLE IF EXISTS talent_entries; DROP TABLE IF EXISTS talent_edges; DROP TABLE IF EXISTS enchants; DROP TABLE IF EXISTS achievements;
 DROP TABLE IF EXISTS factions; DROP TABLE IF EXISTS faction_templates; DROP TABLE IF EXISTS races;
 DROP TABLE IF EXISTS classes; DROP TABLE IF EXISTS dungeons; DROP TABLE IF EXISTS areas;
 CREATE TABLE spells(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, rank_ko TEXT, description_ko TEXT,
@@ -500,6 +666,16 @@ CREATE TABLE talents(id INTEGER PRIMARY KEY, tab_id INTEGER, tab_ko TEXT, tab_en
   tier INTEGER, column_index INTEGER, ranks TEXT, max_rank INTEGER, prereqs TEXT, name_ko TEXT, name_en TEXT,
   icon_file_id INTEGER);
 CREATE TABLE traits_raw(source_table TEXT, id INTEGER, raw TEXT);
+CREATE TABLE talent_trees(tree_id INTEGER, tab_id INTEGER, class_mask INTEGER, class_token TEXT, class_ko TEXT,
+  class_en TEXT, spec_ko TEXT, spec_en TEXT, is_primary INTEGER, node_count INTEGER, skill_line_id INTEGER);
+CREATE TABLE talent_nodes(node_id INTEGER PRIMARY KEY, tree_id INTEGER, tab_id INTEGER, pos_x INTEGER, pos_y INTEGER,
+  row INTEGER, col INTEGER, node_type TEXT, max_rank INTEGER, entry_count INTEGER, required_points INTEGER,
+  name_ko TEXT, name_en TEXT);
+CREATE TABLE talent_entries(entry_id INTEGER, node_id INTEGER, idx INTEGER, spell_id INTEGER, name_ko TEXT,
+  name_en TEXT, desc_ko TEXT, max_rank INTEGER, entry_type INTEGER, icon_file_id INTEGER, PRIMARY KEY(node_id, idx));
+CREATE TABLE talent_edges(tree_id INTEGER, from_node INTEGER, to_node INTEGER, edge_type INTEGER,
+  PRIMARY KEY(from_node, to_node));
+CREATE INDEX talent_nodes_tree ON talent_nodes(tree_id); CREATE INDEX talent_trees_class ON talent_trees(class_mask);
 CREATE TABLE enchants(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, effects TEXT, required_skill_id INTEGER,
   required_skill_rank INTEGER, min_level INTEGER, max_level INTEGER, icon_file_id INTEGER, source_spells TEXT);
 CREATE TABLE achievements(id INTEGER PRIMARY KEY, title_ko TEXT, title_en TEXT, description_ko TEXT, reward_ko TEXT,
@@ -550,8 +726,8 @@ def write(db_path: Path, res: dict, lock_wago: dict) -> dict:
         con.execute("DELETE FROM sources WHERE source LIKE 'wago:%' AND entity_kind != 'item'")
         t = res["tables"]
         for name in ("spells", "skill_lines", "abilities", "recipes", "talent_tabs", "talents", "traits_raw",
-                     "enchants", "achievements", "factions", "faction_templates", "races", "classes", "dungeons",
-                     "areas"):
+                     "talent_trees", "talent_nodes", "talent_entries", "talent_edges", "enchants", "achievements",
+                     "factions", "faction_templates", "races", "classes", "dungeons", "areas"):
             rows = t[name]
             if not rows:
                 continue

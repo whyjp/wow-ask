@@ -244,6 +244,62 @@
         "lines": 665
       },
       {
+        "table": "TraitNodeEntry",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/TraitNodeEntry/csv?build=1.60.1.71139",
+        "sha256": "dccff303039c45dc3355d8d525a664db2a87de9a17bbec133f5859755e9152b0",
+        "size": 13369,
+        "lines": 666
+      },
+      {
+        "table": "TraitNodeXTraitNodeEntry",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/TraitNodeXTraitNodeEntry/csv?build=1.60.1.71139",
+        "sha256": "7e9fb84e1256434748b1763365ea7498e0d6dd4871f789ad2a1c39925c071492",
+        "size": 14071,
+        "lines": 562
+      },
+      {
+        "table": "TraitEdge",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/TraitEdge/csv?build=1.60.1.71139",
+        "sha256": "f9ca4c42cfa671c7e8b7bb80f12854a1a62a8a78d86e18b4205b3015219c2d85",
+        "size": 2528,
+        "lines": 99
+      },
+      {
+        "table": "TraitCond",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/TraitCond/csv?build=1.60.1.71139",
+        "sha256": "a31a62336d785cc8a5b4bf98a5bc27c62917ecbdcdc26a1a8e87188f70cc894a",
+        "size": 8912,
+        "lines": 171
+      },
+      {
+        "table": "TraitNodeGroupXTraitCond",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/TraitNodeGroupXTraitCond/csv?build=1.60.1.71139",
+        "sha256": "14e3713a9108330a52cb03c2780a465cc4fa4f1c5787dc8299a3f2804c46b9c9",
+        "size": 3110,
+        "lines": 171
+      },
+      {
+        "table": "TraitNodeGroupXTraitNode",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/TraitNodeGroupXTraitNode/csv?build=1.60.1.71139",
+        "sha256": "4919292c550a0d90c5fcf86772144b98125fea51063bcdc7ac6858ed151be90d",
+        "size": 48110,
+        "lines": 2159
+      },
+      {
+        "table": "SkillLineXTraitTree",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/SkillLineXTraitTree/csv?build=1.60.1.71139",
+        "sha256": "e6774240ba1fda84bef060fda0d0b23e42d5ae9b4d8ae3323f7ccb31f38c5760",
+        "size": 167,
+        "lines": 9
+      },
+      {
         "table": "SpellReagents",
         "locale": "enUS",
         "url": "https://wago.tools/db2/SpellReagents/csv?build=1.60.1.71139",

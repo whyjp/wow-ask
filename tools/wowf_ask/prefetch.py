@@ -10,7 +10,7 @@
   돌려주는 것과 바이트까지 같다(코드 복제 없음). wowdb 와 웹은 느려서 하지 않는다(모델이 필요하면 부른다).
 - 이름 일치: grounding.Lexicon(로컬 DB 사전) + grounding.find_mentions(가장 긴 일치, 조사 분리)와 체인/위키 주제 어휘.
   종류가 둘 이상이면 규칙으로 정한다(지명+지도 → 지명, 아이템+기술 → 둘 다, 아이템+제작법 → 둘 다). 셋 이상이거나 모르는 조합은 모호로 건너뛴다.
-- 의도 분류는 규칙 기반(모델 호출 없음): chain > quest > place > spell > npc > item > dungeon > general.
+- 의도 분류는 규칙 기반(모델 호출 없음): chain > quest > place > talent > spell > npc > item > dungeon > general.
 - 엔티티당 조회 최대 2개, 전체 최대 6개, 동시 실행, 전체 예산 1.0초(끝나지 않은 조회는 버린다). 어휘 적재(첫 호출 약 0.5초)는 예산 밖.
 """
 from __future__ import annotations
@@ -44,6 +44,8 @@ _DROP = {"source", "viewer_faction", "viewer_race", "viewer_class", "faction_fil
 _GENERIC_TAGS = {"퀘스트 체인", "얼라이언스", "호드", "faq", "FAQ", "경험치 버프", "검색어"}
 _QUEST_WORD = re.compile(r"퀘스트|퀘|임무")
 _SPELL_WORD = re.compile(r"기술|주문|랭크|배우|배워|습득|특성")
+_TALENT_WORD = re.compile(r"특성|포인트|빌드|트리")
+_LEVEL_WORD = re.compile(r"(\d{1,3})\s*레벨|레벨\s*(\d{1,3})")
 _PLACE_WORD = re.compile(r"어디|위치|지역|마을|도시|가면|가는")
 _COORD_WORD = re.compile(r"좌표|핀|지도|목표")
 _DUNGEON_WORD = re.compile(r"던전|인스턴스|공격대|레이드|보스")
@@ -247,8 +249,47 @@ class Prefetcher:
                 continue
             matches.append(("/".join(sorted(kinds)), name))
             calls += ent[:MAX_PER_ENTITY]
+        tc = self._talent_call(text, calls)
+        if tc is not None:
+            matches.append(("talent", tc.entity))
+            calls.append(tc)
         intent = self._intent(matches, text)
         return intent, matches, calls[:MAX_CALLS], skipped
+
+    def _spec_names(self) -> list[str]:
+        """주요 특성 트리의 전문화 한국어 이름(긴 것 먼저). DB 가 없거나 표가 없으면 빈 목록."""
+        key = ("specs", str(self.db))
+        with _LEX_LOCK:
+            if key not in _LEX_CACHE:
+                names: list[str] = []
+                if self.db and Path(self.db).is_file():
+                    con = sqlite3.connect(f"file:{Path(self.db).resolve().as_posix()}?mode=ro", uri=True)
+                    try:
+                        names = [r[0] for r in con.execute("SELECT DISTINCT spec_ko FROM talent_trees WHERE is_primary=1 "
+                                                           "AND spec_ko IS NOT NULL")]
+                    except sqlite3.Error:
+                        names = []
+                    finally:
+                        con.close()
+                _LEX_CACHE[key] = sorted(names, key=len, reverse=True)
+            return _LEX_CACHE[key]
+
+    def _talent_call(self, text: str, calls: list):
+        """특성/포인트/빌드/트리 질문이면 local_talent 한 번(전문화 이름과 레벨 숫자만 인자로). 직업을 알 수 없고 전문화 이름도
+        없으면 하지 않는다. 이미 local_talent 조회가 있으면 중복하지 않는다."""
+        if not _TALENT_WORD.search(text) or any(c.tool.endswith("local_talent") for c in calls):
+            return None
+        spec = next((n for n in self._spec_names() if n in text), None)
+        if not (self.klass or spec):
+            return None
+        args: dict = {}
+        if spec:
+            args["spec"] = spec
+        m = _LEVEL_WORD.search(text)
+        lv = int(m.group(1) or m.group(2)) if m else None
+        if lv and 1 <= lv <= 100:
+            args["level"] = lv
+        return Call("mcp__wowlocal__local_talent", args, spec or "특성")
 
     def _calls_for(self, name: str, kinds: set, cands: list, text: str):
         L = "mcp__wowlocal__"
@@ -291,7 +332,7 @@ class Prefetcher:
     @staticmethod
     def _intent(matches: list, text: str) -> str:
         kinds = " ".join(k for k, _ in matches)
-        for intent, needle in (("chain", "chain"), ("quest", "quest"), ("place", "place"), ("spell", "spell"),
+        for intent, needle in (("chain", "chain"), ("quest", "quest"), ("place", "place"), ("talent", "talent"), ("spell", "spell"),
                                ("npc", "npc"), ("item", "item"), ("dungeon", "dungeon")):
             if needle in kinds:
                 return intent

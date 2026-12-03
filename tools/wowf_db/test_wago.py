@@ -181,6 +181,69 @@ SAMPLE = {
 }
 
 
+# ---- 특성 트리 합성 표본(Trait 계열). 직업/전문화/좌표/선행/잠금 규칙을 작게 재현한다. 실제 프로필 값은 없다.
+# 마법사 트리 1112: 냉기(x 9080~), 화염(x 5020~) 구역. 전사 트리 1117: 무기(탭 161). 1187 은 직업 없는 트리.
+TRAIT_SPELLS = {70001: ("Frost Warding", "냉기의 수호"), 70003: ("Ice Shards", "얼음 파편"), 70004: ("Ice Lance", "얼음창"),
+                70005: ("Fingers of Frost", "서리의 손가락"), 70006: ("Arctic Reach", "혹한의 손길"),
+                70011: ("Incineration", "소각"), 70012: ("Improved Fireball", "화염구 연마"),
+                70021: ("Deflection", "회피"), 70022: ("Improved Rend", "분쇄 연마"),
+                70023: ("Mortal Strike Rank A", "필살의 일격 A"), 70024: ("Mortal Strike Rank B", None),
+                70031: ("Unnamed Rune", None)}
+# (node, tree, x, y, node_type, [(spell, max_ranks)])
+TRAIT_NODES = [
+    (6001, 1112, 9080, 2130, 0, [(70001, 2)]), (6002, 1112, 9680, 2130, 0, [(11070, 5)]),
+    (6003, 1112, 9080, 2730, 0, [(70003, 5)]), (6004, 1112, 9080, 3330, 0, [(70004, 1)]),
+    (6005, 1112, 9080, 3930, 0, [(70005, 2)]), (6006, 1112, 5020, 2130, 0, [(70011, 3)]),
+    (6007, 1112, 5620, 2130, 0, [(70012, 2)]), (6008, 1112, 96800, 27300, 0, [(70006, 3)]),   # 좌표에 0 이 하나 더 붙은 노드
+    (6009, 1112, 5020, 2730, 0, []),                                                           # 항목 없는 노드
+    (6100, 1187, 5100, 1750, 0, [(70031, 1)]),
+    (6201, 1117, 1020, 2130, 0, [(70021, 2)]), (6202, 1117, 1620, 2730, 0, [(70022, 3)]),
+    (6203, 1117, 2220, 2130, 1, [(70023, 1), (70024, 1)])]
+TRAIT_CONDS = [(1, 1112, 5, [6001, 6002], [6003, 6008]), (2, 1112, 10, [6001, 6002, 6003, 6008], [6004]),
+               (3, 1112, 15, [6001, 6002, 6003, 6008, 6004], [6005]), (4, 1112, 5, [6006, 6007], [6009]),
+               (5, 1117, 5, [6201, 6203], [6202])]
+
+
+def _trait_sample():
+    sp_en = [{"ID": k, "Name_lang": v[0]} for k, v in TRAIT_SPELLS.items()]
+    sp_ko = [{"ID": k, "Name_lang": v[1] or v[0]} for k, v in TRAIT_SPELLS.items()]
+    defs, entries, nxe, nodes = [], [], [], []
+    for nid, tree, x, y, ntype, ents in TRAIT_NODES:
+        nodes.append({"ID": nid, "TraitTreeID": tree, "PosX": x, "PosY": y, "Type": ntype})
+        for i, (sid, mx) in enumerate(ents):
+            e = nid * 10 + i
+            defs.append({"ID": e, "SpellID": sid, "OverridesSpellID": 0})
+            entries.append({"ID": e, "TraitDefinitionID": e, "MaxRanks": mx, "NodeEntryType": 2 if ntype == 1 else 1})
+            nxe.append({"TraitNodeID": nid, "TraitNodeEntryID": e, "_Index": i})
+    conds, gc, gn = [], [], []
+    for cid, tree, n, spend, gated in TRAIT_CONDS:
+        conds.append({"ID": cid, "CondType": 0, "TraitTreeID": tree, "TraitNodeGroupID": 100 + cid, "SpentAmountRequired": n})
+        gc.append({"TraitCondID": cid, "TraitNodeGroupID": 200 + cid})
+        gn += [{"TraitNodeGroupID": 100 + cid, "TraitNodeID": x} for x in spend]
+        gn += [{"TraitNodeGroupID": 200 + cid, "TraitNodeID": x} for x in gated]
+    talent_rows = [dict({"ID": tid, "TierID": 0, "ColumnIndex": 0, "TabID": tab, "ClassID": 0},
+                        **{f"SpellRank_{i}": (sid if i == 0 else 0) for i in range(9)},
+                        **{f"PrereqTalent_{i}": 0 for i in range(3)}, **{f"PrereqRank_{i}": 0 for i in range(3)})
+                   for tid, tab, sid in ((38, 61, 70001), (39, 61, 70003), (40, 41, 70011), (41, 161, 70021))]
+    return {("SpellName", "enUS"): sp_en, ("SpellName", "koKR"): sp_ko,
+            ("Spell", "koKR"): [{"ID": 70004, "NameSubtext_lang": "", "Description_lang": "얼음창 설명 $s1", "AuraDescription_lang": ""}],
+            ("Talent", "enUS"): talent_rows,
+            ("TalentTab", "enUS"): [{"ID": 41, "Name_lang": "Fire", "ClassMask": 128, "OrderIndex": 0}],
+            ("TalentTab", "koKR"): [{"ID": 41, "Name_lang": "화염", "ClassMask": 128, "OrderIndex": 0}],
+            ("TraitNode", "enUS"): nodes, ("TraitDefinition", "enUS"): defs, ("TraitNodeEntry", "enUS"): entries,
+            ("TraitNodeXTraitNodeEntry", "enUS"): nxe,
+            ("TraitEdge", "enUS"): [{"ID": 1, "LeftTraitNodeID": 6004, "RightTraitNodeID": 6005, "Type": 2},
+                                    {"ID": 2, "LeftTraitNodeID": 6001, "RightTraitNodeID": 9999999, "Type": 2}],
+            ("TraitCond", "enUS"): conds, ("TraitNodeGroupXTraitCond", "enUS"): gc,
+            ("TraitNodeGroupXTraitNode", "enUS"): gn,
+            ("SkillLineXTraitTree", "enUS"): [{"SkillLineID": 237, "TraitTreeID": 1112}, {"SkillLineID": 26, "TraitTreeID": 1117}]}
+
+
+for _k, _v in _trait_sample().items():
+    SAMPLE.setdefault(_k, [])
+    SAMPLE[_k] = SAMPLE[_k] + _v
+
+
 def csv_bytes(table: str, locale: str) -> bytes:
     cols = list(WT.REQ[table])
     rows = SAMPLE.get((table, locale), [])
@@ -335,6 +398,35 @@ class TestTransformWago(unittest.TestCase):
         self.assertEqual(ab[20580]["race_mask"], 8)
         self.assertNotIn(3275, ab)                                    # 제작법은 recipes 로
 
+    def test_talent_trees_flattened(self):
+        """Trait 계열 평탄화: 직업/전문화(PosX 구역), 행/열, 필요 포인트, 선행, 한국어 이름 폴백, 좌표 이상값."""
+        t = self.t
+        nodes = self.by("talent_nodes", "node_id")
+        self.assertEqual((len(nodes), len(t["talent_entries"]), len(t["talent_edges"])), (13, 13, 1))
+        trees = {(r["tree_id"], r["tab_id"]): r for r in t["talent_trees"]}
+        self.assertEqual({k for k in trees}, {(1112, 41), (1112, 61), (1117, 161), (1187, None)})
+        self.assertEqual((trees[(1112, 61)]["class_token"], trees[(1112, 61)]["class_ko"], trees[(1112, 61)]["spec_ko"],
+                          trees[(1112, 61)]["is_primary"]), ("MAGE", "마법사", "냉기", 1))
+        self.assertEqual((trees[(1187, None)]["class_mask"], trees[(1187, None)]["is_primary"]), (None, 0))
+        # 전문화: Talent 표에 없는 주문(얼음창)도 PosX 구역으로 냉기, 화염구 연마는 화염
+        self.assertEqual((nodes[6004]["tab_id"], nodes[6005]["tab_id"], nodes[6007]["tab_id"], nodes[6202]["tab_id"]),
+                         (61, 61, 41, 161))
+        self.assertEqual((nodes[6004]["row"], nodes[6004]["col"], nodes[6002]["row"], nodes[6002]["col"]), (2, 0, 0, 1))
+        self.assertEqual((nodes[6008]["pos_x"], nodes[6008]["pos_y"], nodes[6008]["row"], nodes[6008]["col"]),
+                         (9680, 2730, 1, 1))                                  # 96800/27300 → 9680/2730
+        self.assertEqual([nodes[i]["required_points"] for i in (6001, 6003, 6004, 6005, 6009)], [0, 5, 10, 15, 5])
+        self.assertEqual((nodes[6004]["name_ko"], nodes[6004]["max_rank"], nodes[6004]["node_type"]), ("얼음창", 1, "single"))
+        self.assertEqual((nodes[6001]["node_type"], nodes[6002]["name_ko"], nodes[6002]["max_rank"]), ("rank", "얼음 화살 연마", 5))
+        self.assertEqual((nodes[6203]["node_type"], nodes[6203]["entry_count"]), ("choice", 2))
+        self.assertIsNone(nodes[6009]["name_ko"])                              # 항목 없는 노드: 이름을 지어내지 않는다
+        ent = {(e["node_id"], e["idx"]): e for e in t["talent_entries"]}
+        self.assertIsNone(ent[(6203, 1)]["name_ko"])                           # 한국어 번역 없음 → NULL, 영어는 유지
+        self.assertEqual(ent[(6203, 1)]["name_en"], "Mortal Strike Rank B")
+        self.assertEqual(ent[(6004, 0)]["desc_ko"], "얼음창 설명 $s1")
+        e = t["talent_edges"][0]
+        self.assertEqual((e["from_node"], e["to_node"], e["edge_type"], e["tree_id"]), (6004, 6005, 2, 1112))  # 없는 노드 간선은 버림
+        self.assertEqual(self.res["report"]["trait_flat"]["primary_trees"], [1112, 1117])
+
     def test_recipes(self):
         rc = {r["spell_id"]: r for r in self.t["recipes"]}
         self.assertEqual(rc[3275]["product_item_id"], 1251)
@@ -431,7 +523,7 @@ class TestMergeAndAddon(unittest.TestCase):
         self.assertEqual(calls, [])
         self.assertEqual(out["wago"]["fetch"]["requested"], 0)
         con = sqlite3.connect(self.db)
-        self.assertEqual(con.execute("SELECT COUNT(*) FROM spells").fetchone()[0], 9)
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM spells").fetchone()[0], 21)
         con.close()
 
 

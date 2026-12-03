@@ -221,7 +221,9 @@ python -X utf8 tools/wowf_ask/local_mcp.py --db data/db/local.sqlite
 - 받은 테이블과 로케일:
   - koKR+enUS: `SpellName`, `SkillLine`, `TalentTab`, `SpellItemEnchantment`, `Achievement`, `Achievement_Category`, `Faction`, `ChrRaces`, `ChrClasses`, `LFGDungeons`, `DungeonEncounter`, `Map`, `AreaTable`, `UiMap`, `ItemSparse`
   - koKR만: `Spell`, `ChrSpecialization`
-  - enUS만: `SpellMisc`, `SpellLevels`, `SkillLineAbility`, `SkillRaceClassInfo`, `Talent`, `TraitNode`, `TraitDefinition`, `SpellReagents`, `SpellEffect`, `ItemEffect`, `ItemXItemEffect`, `FactionTemplate`, `Item`
+  - enUS만: `SpellMisc`, `SpellLevels`, `SkillLineAbility`, `SkillRaceClassInfo`, `Talent`, `TraitNode`, `TraitDefinition`, `TraitNodeEntry`, `TraitNodeXTraitNodeEntry`, `TraitEdge`, `TraitCond`, `TraitNodeGroupXTraitCond`, `TraitNodeGroupXTraitNode`, `SkillLineXTraitTree`, `SpellReagents`, `SpellEffect`, `ItemEffect`, `ItemXItemEffect`, `FactionTemplate`, `Item`
+
+- 특성 트리용 추가 취득 `[관찰]`(2026-12-03, 11.8절): 테이블당 1회, 요청 간격 1.25초 이상, CSV 경로만. 받은 것은 위 7개(합 약 10만 바이트)와 시험용으로 받았다가 쓰지 않아 지운 3개(`TraitTree`, `TraitNodeGroup`, `TraitCost`)다. 이 빌드에서 `/db2/<Table>/csv`가 HTTP 400을 주는(=없는) 표는 `TraitTreeLoadout`, `TraitTreeLoadoutEntry`, `TraitNodeEntryXTraitCost`, `TraitNodeXTraitCond`, `TraitSubTree`다. 잠금은 52개 파일, 26,737,127 B.
 
 ### 11.2 걸러내기 규칙 `[미검증]`과 실제 건수
 | 규칙 | 내용 | 건수 |
@@ -245,6 +247,7 @@ python -X utf8 tools/wowf_ask/local_mcp.py --db data/db/local.sqlite
 | `abilities` | spell_id, name_ko/en, rank_ko, learn_level(=SpellLevels.BaseLevel), skill_line, class_mask, race_mask(64비트, 0=제한 없음), acquire_method, supersedes_spell, is_talent | 3,783 | 3,780 |
 | `recipes` | spell_id, name_ko/en, profession_ko/en, min_skill_line_rank(**습득 요구치 아님**), trivial_low/high, product_item_id/count, reagents `[[item,count]]`, taught_by_items(도안), learn_skill_rank(도안의 RequiredSkillRank) | 2,626 (결과 아이템 2,312, 도안 숙련 1,810) | 2,619 |
 | `talent_tabs`, `talents` | 트리, tier/column, ranks(주문 ID 목록), prereqs | 27 / 432 | 27 / 416 |
+| `talent_trees`, `talent_nodes`, `talent_entries`, `talent_edges` | Trait 계열을 평탄화한 특성 트리(11.8절) | 37 / 559 / 562 / 99 | 노드 555/559, 항목 559/562 |
 | `traits_raw` | TraitNode, TraitDefinition, ChrSpecialization 원본 행(JSON) | 1,234 | - |
 | `enchants` | effects `[[type,arg,points]]`, required_skill_id/rank, source_spells(Effect 53) | 2,220 | 2,213 |
 | `achievements` | title/description/reward_ko, faction(Alliance/Horde/both), category, points | 474 | 403 |
@@ -262,12 +265,13 @@ python -X utf8 tools/wowf_ask/local_mcp.py --db data/db/local.sqlite
 - `meta`에 `wago_build`, `wago_product`, `wago_acquired`, `wago_source`, `wago_report`를 넣는다.
 - 용량: SQLite 47.1MB(gitignore), 전체 build 약 16초(캐시 사용 시).
 
-### 11.4 특성: Talent/TalentTab 과 Trait 계열 `[미검증]`
+### 11.4 특성: Talent/TalentTab 과 Trait 계열
 - `[관찰]` 같은 빌드에 둘 다 있다.
   - `Talent` 432행과 `TalentTab` 27개: 직업 9 × 3트리. 클래식 배치(tier, column, `SpellRank_0..8`, 선행 특성)다.
   - `TraitNode` 559행(트리 16개)과 `TraitDefinition` 665행: Talent 1랭크 주문 432개 중 354개가 `TraitDefinition`에도 있다. 나머지 181개는 SoD 룬 계열로 보이는 주문이다(예: 408490 "용암 폭발").
   - `ChrSpecialization`은 직업마다 1개("마법사" 등)와 "기본"으로 총 10개다. 전문화를 3개로 나누지 않는다.
-- 판단: 트리·칸·선행 정보가 온전한 쪽은 Talent/TalentTab이라 `local_talent`는 이것을 쓴다. Trait 계열은 원본(`traits_raw`)으로만 보관한다. 실제 게임 특성 창이 어느 쪽을 쓰는지는 게임 화면과 대조해야 한다.
+- `[관찰]` 이 PC 의 플레이어 프로필(애드온이 `C_Traits`로 모은 `talents`)의 nodeID 는 전부 `TraitNode.ID`로 풀린다. 즉 실제 게임 특성 창은 **Trait 쪽**이다. 이전 판단("Talent/TalentTab 우선")은 뒤집는다.
+- `[관찰]` 두 표는 내용도 다르다. 직업 트리 9개(`SkillLineXTraitTree`)의 선행 간선 74개 중 클래식 `Talent.PrereqTalent`와 이름 쌍이 같은 것은 21개뿐이다. 예: 클래식은 신비한 불안정성→신비의 마법 강화(Arcane Instability→Arcane Power), Trait 는 냉정→신비의 마법 강화(Presence of Mind→Arcane Power)이고, 얼음창→서리의 손가락(Ice Lance→Fingers of Frost)은 Trait 에만 있다. 그래서 `local_talent`는 Trait 표만 쓰고, `Talent`/`TalentTab`은 `is_talent` 표시와 기존 조회(`local_spell`)용으로만 남긴다. Trait 표가 없는 DB 에서만 클래식 표로 폴백한다.
 
 ### 11.5 종족·직업 토큰 검증 (9, 10절 보강)
 - `ChrRaces.ClientFileString`과 `PlayableRaceBit`:
@@ -285,7 +289,7 @@ python -X utf8 tools/wowf_ask/local_mcp.py --db data/db/local.sqlite
 | `local_spell(id 또는 name)` | 주문 정보 + 그 주문을 기술로 배우는 계열 + 특성 여부 | 직업/종족(기술 목록) |
 | `local_ability(name)` | 랭크 표(주문 ID, "N 레벨", 습득 레벨) | 다른 직업/종족 기술 제외 |
 | `local_ability(class, level_min, level_max)` | 그 직업이 레벨대에 배우는 기술(특성 주문 제외) | 직업 필수 |
-| `local_talent(class, tree?)` | 트리별 특성(tier/column/최대 랭크/선행) | 직업 필수 |
+| `local_talent(class?, spec?, name?, level?)` | Trait 특성 트리(11.8절): 노드(이름, row/col, 최대 랭크, 필요 포인트, 선행, 선택지)와 플레이어 프로필 대조(현재 랭크, 찍을 수 있는 노드). 특성/포인트/빌드 질문은 `local_ability`보다 먼저 | 직업(서버 `--class`가 우선, 한국어 이름도 됨). 직업을 모르면 전문화/특성 이름이나 프로필 노드로 추정 |
 | `local_recipe(name 또는 profession)` | 재료, 결과, 도안과 습득 숙련 / 전문기술별 목록 | - |
 | `local_enchant(id 또는 name)` | 효과, 요구 기술, 거는 주문 | - |
 | `local_achievement(id 또는 name)` | 설명, 보상, 분류, 점수 | 반대 진영 업적 제외 |
@@ -300,6 +304,39 @@ python -X utf8 tools/wowf_ask/local_mcp.py --db data/db/local.sqlite
 - 데이터 파일 머리말에 "출처2: Blizzard 게임 데이터, wago.tools DB2 공개 CSV(제품 wowf, 빌드, 취득일). 오픈소스 라이선스 주장 없음" 줄을 넣는다.
 - `Licenses/Blizzard-WagoDB2.txt`(계약 19.6-3 문구)를 만든다. `THIRD_PARTY.txt` [2]에는 테이블별 SHA-256을, `CHANGES.txt`에는 wago 변환 내역을 적는다.
 - wowdb는 대량 수집하지 않는다(`docs/results/data-source-wowdb.md`). guide와 camp/legacy는 원천이 없으므로 wowdb 질의를 유지한다.
+
+### 11.8 특성 트리 평탄화와 `local_talent` (Trait 계열)
+**표와 열 `[관찰]`** (wago.tools DB2 CSV, 빌드 1.60.1.71139):
+| 표 | 행 | 쓰는 열 |
+|---|---|---|
+| `TraitNode` | 559 | ID, TraitTreeID, PosX, PosY, Type(558개 0, 1개 1) |
+| `TraitNodeXTraitNodeEntry` | 562 | TraitNodeID, TraitNodeEntryID, _Index (노드 558개, 한 노드가 항목 5개, 항목 없는 노드 1개) |
+| `TraitNodeEntry` | 666 | ID, TraitDefinitionID, MaxRanks(1·2·3·5), NodeEntryType |
+| `TraitDefinition` | 665 | ID, SpellID (이름·설명은 `SpellName`/`Spell` koKR. `OverrideName_lang`이 있는 행은 1개뿐이라 안 씀) |
+| `TraitEdge` | 99 | LeftTraitNodeID, RightTraitNodeID, Type(직업 트리는 전부 2) |
+| `TraitCond`, `TraitNodeGroupXTraitCond`, `TraitNodeGroupXTraitNode` | 171 / 171 / 2159 | 잠금 규칙: 그룹의 노드는 "다른 그룹에 SpentAmountRequired 만큼 썼을 때" 열린다 |
+| `SkillLineXTraitTree` | 9 | 직업 트리 9개의 주(primary) 표시: 1082, 1089, 1091, 1100, 1111, 1112, 1114, 1116, 1117 |
+- `TraitTree`에는 직업 열이 없다. 나머지 트리(1058 마법사 9노드, 1083 드루이드 36노드 등 7개)는 구형이거나 직업 없는 트리로 보이며 `is_primary=0`으로 둔다.
+
+**평탄화 규칙** (`tools/wowf_db/wago_transform.py::_trait_tables`):
+- 직업: 노드 주문이 `Talent`에서 속한 `TalentTab`의 `ClassMask` 다수결. 전문화: 트리 안 PosX 구역(간격 1500 초과)마다 그 구역에서 `TalentTab`에 속한 주문이 가장 많은 탭(1020/5020/9080 대역이 각각 한 전문화). 판정 못 하면 NULL(직업 트리 9개는 전부 판정됨).
+- 행: `(PosY-2130)/600` 반올림. 열: 구역 최소 PosX 부터 600 단위. `[관찰]` 일부 노드의 좌표에 0 이 하나 더 붙어 있어(102800, 39300, 21300 등) 20000/12000 초과 값은 10으로 나눈다.
+- 필요 포인트: 노드를 잠그는 `TraitCond.SpentAmountRequired` 최댓값(없으면 0). 마법사 트리에서 행 r 의 노드는 5×r 이고(`[관찰]`, 직업 트리 9개 중 `required_points != 5*row`인 노드는 사냥꾼 1개) 조건의 "쓴 포인트"는 윗줄 노드 그룹 합이다.
+- 이름: `TraitDefinition.SpellID`의 koKR 이름, 없으면 영어 이름만 두고 `name_ko`는 비운다. 항목이 없거나 이름 규칙(OLD/TEST)에 걸린 노드는 이름 NULL 로 남긴다(지어내지 않는다).
+- 선택지: 한 노드에 항목이 여럿이면 `node_type='choice'`. `[관찰]` 직업 트리에는 선택 노드가 없다(`Type=1` 노드 1개는 직업 없는 트리 1188). 그래서 애드온이 선택된 entryID 를 보낼 필요가 없고, 최대 랭크는 DB 에서 온다.
+
+**실제 행 수 `[관찰]`**: `talent_trees` 37(트리×전문화), `talent_nodes` 559, `talent_entries` 562, `talent_edges` 99. 한국어 이름: 노드 555/559, 항목 559/562. 비어 있는 것은 모두 직업 트리 밖이거나 이름 없는 노드다(주문 없는 정의 2, 주문 22571 은 이름이 SpellName 에 없음 1, 항목 없는 노드 1). 직업 트리 9개(primary)에는 전문화 NULL 도 이름 NULL 도 없다.
+
+**`local_talent` 계약** (`wowlocal`):
+- 인자: `class`(토큰 또는 한국어/영어 직업 이름), `spec`(`tree`는 같은 뜻), `name`(특성 이름 부분 일치, 영어도 됨), `level`(남은 포인트 추정용). 서버 `--class`가 우선.
+- 직업을 모르면 프로필 노드가 속한 트리로 추정하고, 그것도 없으면 전문화/특성 이름으로 직업을 찾는다. 후보가 여러 직업이면 오류가 아니라 `need_class` + `candidates`를 돌려준다. 같은 직업에 트리가 둘 이상이면 프로필 노드가 있는 쪽, 없으면 primary 쪽을 쓰고 나머지는 `other_tree_ids`로 알린다.
+- 결과: `specs[].nodes[]`(`id, name, row, col, max, need?, pre?, choice?`), 이름이 하나로 좁혀지거나 노드가 12개 이하이면 `desc`(설명 160자 원문, `$` 변수 미해석)와 `unlocks`도 준다. 직업 하나 전체(약 4.5~4.8KB)가 12KB 안에 들어온다(9개 직업 모두 `truncated` 없음 `[관찰]`).
+- 프로필 대조(서버 `--profile`, 읽기 전용, `talents` 카테고리만): 노드마다 `rank`와 `st`(`maxed|partial|open|need_points|need_prereq`), 전문화별 `points_spent`, `available`(열려 있고 랭크 여유가 있는 노드, 열리는 다음 노드 `leads_to`), `player.points_spent_total`, `unspent_reported`, `unknown_nodes`(DB 에 없는 프로필 노드 ID). 프로필이 없거나 꺼져 있거나 잘렸으면(`player.state`) 랭크 0 으로 보지 않고 대조를 생략한다.
+- `status: "verified"`는 이름, 위치, 최대 랭크(게임 클라이언트 데이터)에 대한 것이고, `need`/`pre`/`available`의 규칙은 `rules_status: unverified`다.
+- 남은 포인트: `HasUnspentTalentPoints`가 이 PC 프로필에서 0 으로 읽히는 것을 `[관찰]`했다(쓴 포인트 16, 이 사용자는 26레벨에서 1포인트가 남았다고 질문했다. 레벨-9=17과 맞는다). 그래서 `level`을 주면 총 포인트 = 레벨-9(클래식 규칙, `[미검증]`)로 `unspent_estimate`를 준다. 애드온 `State.lua`는 `C_Traits.GetTreeCurrencyInfo`의 `quantity` 합이 더 크면 그것을 남은 포인트로 보낸다(게임에서 확인 필요).
+- 프리페치(`prefetch.py`): 질문에 특성/포인트/빌드/트리가 있고 직업(`--class`)이나 전문화 이름을 알면 `local_talent`를 한 번 부른다(인자는 전문화 이름과 질문의 레벨 숫자뿐).
+
+**`[미검증]`**: 선행 간선(`TraitEdge.Type`=2)이 "왼쪽 노드를 최대 랭크까지 올려야 오른쪽이 열림"인지, 필요 포인트가 윗줄만 세는지, 클래식 표와 다른 21/74 간선이 게임 창과 같은지는 게임 특성 창과 대조해야 한다. 1081 트리는 간선이 양방향으로 적혀 있어 방향을 알 수 없는 쌍은 뺀다.
 
 ## 12. 지명 조회 `local_place(id|name)` (`wowlocal`)
 

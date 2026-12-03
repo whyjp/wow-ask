@@ -102,6 +102,19 @@ class PlanTest(unittest.TestCase):
         _, _, calls, _ = make().plan(many + " 다 알려줘")
         self.assertLessEqual(len(calls), pf.MAX_CALLS)
 
+    def test_talent_question_calls_local_talent(self):
+        """특성/포인트 질문: 직업(--class)이나 전문화 이름이 있을 때만 local_talent 한 번, 인자는 전문화 이름과 레벨 숫자뿐."""
+        p = make(klass="MAGE")
+        intent, matches, calls, _ = p.plan("지금 26레벨에서 특성 포인트 1개는 어디에 찍어야 해?")
+        self.assertEqual((intent, [c.tool.split("__")[-1] for c in calls]), ("talent", ["local_talent"]))
+        self.assertEqual(calls[0].args, {"level": 26})
+        self.assertEqual(make().plan("특성 포인트 어디에 찍어?")[2], [])        # 직업도 전문화도 모르면 조회하지 않는다
+        self.assertEqual(make(klass="MAGE").plan("퀘스트 보상 알려줘")[2], [])
+        pp = make()
+        pp._spec_names = lambda: ["냉기", "화염"]
+        calls = pp.plan("냉기 법사 트리에서 어디에 찍어? 레벨 30")[2]
+        self.assertEqual(calls[0].args, {"spec": "냉기", "level": 30})
+
     def test_no_words_from_question_in_args_except_names(self):
         _, _, calls, _ = make().plan("비밀문구 아우버다인 개인정보")
         self.assertEqual(calls[0].args, {"name": "아우버다인"})

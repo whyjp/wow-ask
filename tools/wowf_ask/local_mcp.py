@@ -179,9 +179,18 @@ TOOLS += [
          "level_max": {"type": "integer", "minimum": 0, "maximum": 100}, **_FILTERS},
          "additionalProperties": False}},
     {"name": "local_talent",
-     "description": "직업의 특성 트리(class 필수, tree 로 한 트리만): 단계/열, 최대 랭크, 랭크 주문, 선행 특성." + _WAGO_NOTE,
-     "inputSchema": {"type": "object", "properties": {"tree": {"type": "string", "maxLength": MAX_QUERY}, **_FILTERS},
-                     "additionalProperties": False}},
+     "description": "특성/talent/포인트/빌드 질문은 local_ability 대신 이 도구를 먼저 쓴다. 특성 트리(이 클라이언트의 C_Traits "
+                    "트리)의 노드 표: 이름(한국어/영어), 전문화, 행/열(row/col), 최대 랭크, 필요 포인트(need: 그 전문화 윗줄에 "
+                    "쓴 포인트), 선행 노드(pre), 선택지. class(MAGE 또는 마법사)와 spec(냉기 등)으로 좁히고, name 으로 특성 하나를 "
+                    "찾는다(설명 포함). 서버가 플레이어 프로필을 받았으면 노드별 현재 랭크와 '지금 찍을 수 있는 노드(available: 선행 충족, "
+                    "랭크 여유, 필요 포인트 충족)', 전문화별 쓴 포인트, 남은 포인트를 대조해 준다. 프로필에 없는 노드 이름은 지어내지 말고 "
+                    "unknown_nodes 로 알린다. level(플레이어 레벨)을 주면 총 포인트(레벨-9)로 남은 포인트를 추정한다." + _WAGO_NOTE,
+     "inputSchema": {"type": "object", "properties": {
+         "spec": {"type": "string", "maxLength": MAX_QUERY, "description": "전문화/트리 이름(냉기, Frost 등 부분 일치)"},
+         "tree": {"type": "string", "maxLength": MAX_QUERY, "description": "spec 과 같음(구형 인자)"},
+         "name": {"type": "string", "maxLength": MAX_QUERY, "description": "특성 이름(부분 일치, 한국어/영어)"},
+         "level": {"type": "integer", "minimum": 1, "maximum": 100, "description": "플레이어 레벨(남은 포인트 추정용)"},
+         **_FILTERS}, "additionalProperties": False}},
     {"name": "local_recipe",
      "description": "전문기술 제작법(name: 재료, 결과 아이템, 도안과 습득 숙련) 또는 전문기술 이름(profession)으로 목록. "
                     "MinSkillLineRank 는 습득 요구치가 아니다." + _WAGO_NOTE,
@@ -757,11 +766,269 @@ class LocalServer:
         return self._wout("ability", {"class": self._class, "level_min": lo, "level_max": hi, "count": len(items),
                                       "abilities": items, "note": "특성으로 배우는 주문은 뺐다(local_talent)."})
 
+    # ---- 특성: Trait 트리(talent_*) + 플레이어 프로필 대조 (docs/14 11.4, 11.8)
+    def _resolve_class_arg(self, args) -> None:
+        """도구 인자 class 가 한국어/영어 직업 이름이면 토큰과 마스크로 바꾼다(서버 --class 가 있으면 건드리지 않는다)."""
+        raw = args.get("class")
+        if self.server_class is not None or self._class_bit is not None or not isinstance(raw, str) or not raw.strip():
+            return
+        q = raw.strip()
+        if not self.db.q("SELECT 1 FROM sqlite_master WHERE type='table' AND name='classes'"):
+            return
+        r = self.db.q("SELECT token, class_mask FROM classes WHERE name_ko = ? OR name_en = ? COLLATE NOCASE", (q, q))
+        if r:
+            self._class, self._class_bit = r[0]["token"], r[0]["class_mask"]
+
+    def _player_talents(self) -> dict:
+        """프로필(읽기 전용)의 talents 카테고리만 읽는다. state: none(프로필 없음) | unreadable | missing | disabled |
+        trimmed(잘려 일부만 있음) | ok. ranks 는 state 가 ok 일 때만 '없는 노드 = 0랭크'로 읽을 수 있다."""
+        out = {"state": "none", "ranks": {}, "unused": None}
+        if self.profile_path is None:
+            return out
+        try:
+            import profiles as P
+            prof = P.ProfileFile(self.profile_path).load()
+        except Exception:
+            prof = None
+        if not prof:
+            out["state"] = "unreadable"
+            return out
+        cat = (prof.get("cats") or {}).get("talents")
+        if not isinstance(cat, dict):
+            out["state"] = "missing"
+            return out
+        for r in cat.get("data") or []:
+            if isinstance(r, dict) and isinstance(r.get("nodeID"), int) and not isinstance(r.get("nodeID"), bool):
+                rk = r.get("rank")
+                out["ranks"][r["nodeID"]] = rk if isinstance(rk, int) and not isinstance(rk, bool) and rk > 0 else 0
+        meta = cat.get("meta") if isinstance(cat.get("meta"), dict) else {}
+        if isinstance(meta.get("unused"), int) and not isinstance(meta.get("unused"), bool):
+            out["unused"] = meta["unused"]
+        out["state"] = "disabled" if cat.get("disabled") else "trimmed" if cat.get("trimmed") else "ok"
+        if out["state"] == "disabled":
+            out["ranks"] = {}
+        return out
+
+    def _talent_candidates(self, spec_q: str | None, name_q: str | None) -> dict:
+        """직업을 모를 때: 주요(primary) 트리에서 전문화 이름 또는 특성 이름이 맞는 곳의 후보."""
+        cands = []
+        if spec_q:
+            p = "%" + _like(spec_q) + "%"
+            for r in self.db.q("SELECT class_token, class_ko, spec_ko, spec_en, tree_id FROM talent_trees WHERE is_primary=1 "
+                               "AND tab_id IS NOT NULL AND (spec_ko LIKE ? ESCAPE '\\' OR spec_en LIKE ? ESCAPE '\\') "
+                               "ORDER BY class_token", (p, p)):
+                cands.append({k: r[k] for k in r.keys()})
+        elif name_q:
+            p = "%" + _like(name_q) + "%"
+            for r in self.db.q(
+                    "SELECT DISTINCT t.class_token, t.class_ko, t.spec_ko, t.spec_en, n.node_id, e.name_ko, e.name_en "
+                    "FROM talent_entries e JOIN talent_nodes n ON n.node_id=e.node_id "
+                    "JOIN talent_trees t ON t.tree_id=n.tree_id AND t.tab_id IS n.tab_id AND t.is_primary=1 "
+                    "WHERE e.name_ko LIKE ? ESCAPE '\\' OR e.name_en LIKE ? ESCAPE '\\' ORDER BY t.class_token, n.row LIMIT 30",
+                    (p, p)):
+                cands.append({k: r[k] for k in r.keys() if r[k] is not None})
+        return {"candidates": cands}
+
     def local_talent(self, args) -> str:
         self._need("talents")
+        self._resolve_class_arg(args)
+        for k in ("spec", "tree", "name"):
+            v = args.get(k)
+            if v is not None and (not isinstance(v, str) or len(v) > MAX_QUERY):
+                raise ToolError(f"{k} 는 {MAX_QUERY}자 이하 문자열이어야 합니다.")
+        lvl = args.get("level")
+        if lvl is not None and (isinstance(lvl, bool) or not isinstance(lvl, int) or not 1 <= lvl <= 100):
+            raise ToolError("level 은 1~100 정수입니다.")
+        has_trait = bool(self.db.q("SELECT 1 FROM sqlite_master WHERE type='table' AND name='talent_nodes'")) and \
+            bool(self.db.q("SELECT 1 FROM talent_nodes LIMIT 1"))
+        if not has_trait:
+            return self._local_talent_classic(args)
+        spec_q = (args.get("spec") or args.get("tree") or "").strip() or None
+        name_q = (args.get("name") or "").strip() or None
+        prof = self._player_talents()
+        ranks = prof["ranks"] if prof["state"] == "ok" else {}
+
+        # 트리 고르기: 프로필 노드가 있는 트리 > 직업의 primary 트리
+        known = {}
+        if prof["ranks"]:
+            ids = list(prof["ranks"])[:300]
+            for r in self.db.q(f"SELECT node_id, tree_id FROM talent_nodes WHERE node_id IN ({','.join('?' * len(ids))})", ids):
+                known[r["node_id"]] = r["tree_id"]
+        tree_votes: dict[int, int] = {}
+        for tid in known.values():
+            tree_votes[tid] = tree_votes.get(tid, 0) + 1
+        if self._class_bit is None:
+            if tree_votes:
+                best = max(tree_votes, key=tree_votes.get)
+                r = self.db.q("SELECT class_mask, class_token FROM talent_trees WHERE tree_id=? AND class_mask IS NOT NULL",
+                              (best,))
+                if r:
+                    self._class, self._class_bit = r[0]["class_token"], r[0]["class_mask"]
+            if self._class_bit is None:
+                if not (spec_q or name_q):
+                    raise ToolError("class(예: MAGE, 마법사)나 spec(냉기), name(특성 이름)이 필요합니다.")
+                cand = self._talent_candidates(spec_q, name_q)
+                if not cand["candidates"]:
+                    raise ToolError("그 이름의 전문화나 특성이 로컬 DB 에 없습니다. class 를 주고 다시 조회하세요.")
+                if len({c.get("class_token") for c in cand["candidates"]}) == 1:
+                    self._class = cand["candidates"][0]["class_token"]
+                    self._class_bit = 1 << (CLASS_IDS[self._class] - 1)
+                else:
+                    return self._wout("talent", {"need_class": True, "note": "직업이 둘 이상이거나 모르겠다. class 를 정해 다시 "
+                                                 "조회한다.", **cand})
+        trees = self.db.q("SELECT DISTINCT tree_id, is_primary FROM talent_trees WHERE (class_mask & ?) != 0 "
+                          "ORDER BY is_primary DESC, tree_id", (self._class_bit,))
+        if not trees:
+            raise ToolError("그 직업의 특성 트리가 로컬 DB 에 없습니다.")
+        cls_trees = [r["tree_id"] for r in trees]
+        pick = [t for t in cls_trees if tree_votes.get(t)]
+        tree_id = max(pick, key=lambda t: tree_votes[t]) if pick else cls_trees[0]
+        other_trees = [t for t in cls_trees if t != tree_id]
+
+        specs = [dict(r) for r in self.db.q(
+            "SELECT t.tab_id, t.class_ko, t.class_en, t.spec_ko, t.spec_en, t.node_count FROM talent_trees t "
+            "LEFT JOIN talent_tabs b ON b.id=t.tab_id WHERE t.tree_id=? ORDER BY b.order_index, t.tab_id", (tree_id,))]
+        rows = [dict(r) for r in self.db.q("SELECT * FROM talent_nodes WHERE tree_id=? ORDER BY row, col", (tree_id,))]
+        by_id = {n["node_id"]: n for n in rows}
+        ents: dict[int, list] = {}
+        for e in self.db.q("SELECT e.* FROM talent_entries e JOIN talent_nodes n ON n.node_id=e.node_id WHERE n.tree_id=? "
+                           "ORDER BY e.node_id, e.idx", (tree_id,)):
+            ents.setdefault(e["node_id"], []).append(dict(e))
+        pairs = {(e["from_node"], e["to_node"]) for e in self.db.q(
+            "SELECT from_node, to_node FROM talent_edges WHERE tree_id=?", (tree_id,))}
+        pairs = {(a, b) for a, b in pairs if (b, a) not in pairs}      # 양방향으로 적힌 쌍은 방향을 알 수 없어 뺀다
+        pre_of: dict[int, list[int]] = {}
+        nxt_of: dict[int, list[int]] = {}
+        for a, b in sorted(pairs):
+            pre_of.setdefault(b, []).append(a)
+            nxt_of.setdefault(a, []).append(b)
+
+        def nm(nid):
+            n = by_id.get(nid) or {}
+            return n.get("name_ko") or n.get("name_en") or f"#{nid}"
+
+        tab_spec = {s["tab_id"]: s for s in specs}
+        # 대조: 전문화별 윗줄 포인트와 각 노드 상태
+        spent_tab: dict = {}
+        for n in rows:
+            spent_tab[n["tab_id"]] = spent_tab.get(n["tab_id"], 0) + ranks.get(n["node_id"], 0)
+
+        def spent_above(n):
+            return sum(ranks.get(m["node_id"], 0) for m in rows if m["tab_id"] == n["tab_id"] and m["row"] < n["row"])
+
+        state: dict[int, str] = {}
+        if prof["state"] == "ok":
+            for n in rows:
+                r, mx = ranks.get(n["node_id"], 0), n["max_rank"] or 1
+                if r >= mx:
+                    state[n["node_id"]] = "maxed"
+                    continue
+                if spent_above(n) < (n["required_points"] or 0):
+                    state[n["node_id"]] = "need_points"
+                elif any(ranks.get(a, 0) < (by_id[a]["max_rank"] or 1) for a in pre_of.get(n["node_id"], []) if a in by_id):
+                    state[n["node_id"]] = "need_prereq"
+                else:
+                    state[n["node_id"]] = "partial" if r else "open"
+
+        narrow = bool(name_q)
+        sel = rows
+        if spec_q:
+            q = spec_q.lower()
+            keep = {s["tab_id"] for s in specs if q in (s["spec_ko"] or "").lower() or q in (s["spec_en"] or "").lower()}
+            if not keep:
+                raise ToolError("그 직업 트리에 그 전문화가 없습니다: " + ", ".join(s["spec_ko"] or s["spec_en"] or "?" for s in specs))
+            sel = [n for n in sel if n["tab_id"] in keep]
+            specs_out = [s for s in specs if s["tab_id"] in keep]
+        else:
+            specs_out = specs
+        if name_q:
+            q = name_q.lower()
+
+            def hit(n):
+                names = [n.get("name_ko"), n.get("name_en")] + [x for e in ents.get(n["node_id"], []) for x in (e["name_ko"], e["name_en"])]
+                return any(x and q in x.lower() for x in names)
+            sel = [n for n in sel if hit(n)]
+            if not sel:
+                raise ToolError("그 트리에 그 이름의 특성이 없습니다(이름을 확인하지 못한 노드는 지어내지 않는다).")
+        detail = narrow or len(sel) <= 12
+
+        def node_out(n):
+            d = {"id": n["node_id"], "name": n["name_ko"] or n["name_en"], "row": n["row"], "col": n["col"],
+                 "max": n["max_rank"]}
+            if n["name_ko"] is None and n["name_en"]:
+                d["name_is_en"] = True
+            if n["required_points"]:
+                d["need"] = n["required_points"]
+            if n["node_type"] == "choice":
+                d["choice"] = [e["name_ko"] or e["name_en"] for e in ents.get(n["node_id"], [])]
+            if pre_of.get(n["node_id"]):
+                d["pre"] = [nm(a) for a in pre_of[n["node_id"]]]
+            if prof["state"] == "ok":
+                d["rank"] = ranks.get(n["node_id"], 0)
+                d["st"] = state[n["node_id"]]
+            if detail:
+                if nxt_of.get(n["node_id"]):
+                    d["unlocks"] = [nm(b) for b in nxt_of[n["node_id"]]]
+                es = ents.get(n["node_id"], [])
+                if es and es[0].get("desc_ko"):
+                    d["desc"] = es[0]["desc_ko"]
+            return {k: v for k, v in d.items() if v is not None}
+
+        out_specs = []
+        for s in specs_out:
+            sd = {"spec": s["spec_ko"] or s["spec_en"], "spec_en": s["spec_en"], "tab_id": s["tab_id"],
+                  "nodes": [node_out(n) for n in sel if n["tab_id"] == s["tab_id"]]}
+            if prof["state"] == "ok":
+                sd["points_spent"] = spent_tab.get(s["tab_id"], 0)
+            if sd["nodes"] or not name_q:
+                out_specs.append(sd)
+        body = {"class": self._class, "class_ko": specs[0]["class_ko"] if specs else None, "tree_id": tree_id,
+                "status": "verified",
+                "rules_status": "unverified: 필요 포인트(need)와 선행(pre) 규칙은 DB2 의 TraitCond/TraitEdge 해석(docs/14 11.8)",
+                "layout": "row 는 위에서부터 0, col 은 전문화 안에서 왼쪽부터 0. need 는 그 전문화에서 윗줄(row 가 더 작은 노드)에 쓴 포인트 합.",
+                "specs": out_specs}
+        if other_trees:
+            body["other_tree_ids"] = other_trees
+        ps = {"state": prof["state"]}
+        if prof["state"] == "ok":
+            total = sum(ranks.get(n["node_id"], 0) for n in rows)
+            ps["points_spent_total"] = total
+            ps["unspent_reported"] = prof["unused"]
+            if isinstance(lvl, int):
+                est = max(0, lvl - 9)
+                ps["level_total_points_estimate"] = est
+                ps["unspent_estimate"] = max(0, est - total)
+                ps["estimate_note"] = "총 포인트 = 레벨-9(클래식 규칙) [미검증]. unspent_reported 가 0 이어도 이 추정이 더 크면 애드온이 남은 포인트를 못 읽은 것일 수 있다."
+            unknown = sorted(i for i in prof["ranks"] if i not in known)
+            foreign = sum(1 for i, t in known.items() if t != tree_id)
+            if unknown:
+                ps["unknown_nodes"] = unknown[:20]
+            if foreign:
+                ps["other_tree_nodes"] = foreign
+            avail = [n for n in rows if state[n["node_id"]] in ("open", "partial")]
+            if spec_q:
+                avail = [n for n in avail if n["tab_id"] in {s["tab_id"] for s in specs_out}]
+            body["available"] = [{"id": n["node_id"], "name": n["name_ko"] or n["name_en"],
+                                  "spec": (tab_spec.get(n["tab_id"]) or {}).get("spec_ko"), "row": n["row"], "col": n["col"],
+                                  "rank": ranks.get(n["node_id"], 0), "max": n["max_rank"],
+                                  **({"leads_to": [nm(b) for b in nxt_of[n["node_id"]]]} if nxt_of.get(n["node_id"]) else {})}
+                                 for n in avail]
+            body["available_note"] = ("규칙상 지금 찍을 수 있는 노드(필요 포인트와 선행 충족, 랭크 여유)이며 추천 순위가 아니다. "
+                                      "어느 것이 좋은지는 위키/웹 근거가 있을 때만 말한다.")
+        else:
+            ps["note"] = {"none": "서버에 플레이어 프로필이 없어 현재 찍은 특성을 모른다.",
+                          "unreadable": "프로필을 읽지 못해 현재 찍은 특성을 모른다.",
+                          "missing": "프로필에 특성 기록이 없어 현재 찍은 특성을 모른다(request_state 로 요청 가능).",
+                          "disabled": "플레이어가 특성 공유를 껐다.",
+                          "trimmed": "특성 기록이 잘려 일부만 있어 랭크 0 으로 볼 수 없다."}.get(prof["state"], "")
+        body["player"] = ps
+        return self._wout("talent", body)
+
+    def _local_talent_classic(self, args) -> str:
+        """Trait 표가 없는 DB 용(클래식 Talent/TalentTab)."""
         if self._class_bit is None:
             raise ToolError("class(예: MAGE) 가 필요합니다(서버 --class 또는 도구 인자).")
-        tree = args.get("tree")
+        tree = args.get("spec") or args.get("tree")
         tabs = [_row(t) for t in self.db.q("SELECT * FROM talent_tabs WHERE (class_mask & ?) != 0 ORDER BY order_index",
                                            (self._class_bit,))]
         if isinstance(tree, str) and tree.strip():
@@ -782,8 +1049,8 @@ class LocalServer:
                 tl.append({k: v for k, v in d.items() if v is not None})
             out.append({"tab_id": tab["id"], "name_ko": tab.get("name_ko"), "name_en": tab.get("name_en"),
                         "talents": tl})
-        note = ("Talent/TalentTab(클래식식 3트리) 기준. 같은 빌드에 Trait 계열(TraitNode/TraitDefinition)도 있어 "
-                "실제 특성 창이 어느 쪽인지는 [미검증](docs/14 11절).")
+        note = ("Talent/TalentTab(클래식식 3트리) 기준이다. 이 DB 에는 Trait 특성 트리 표가 없어 플레이어 대조를 못 한다"
+                "(tools/wowf_db/build.py build --wago).")
         return self._wout("talent", {"class": self._class, "trees": out, "note": note})
 
     def local_recipe(self, args) -> str:

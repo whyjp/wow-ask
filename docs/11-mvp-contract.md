@@ -639,7 +639,7 @@ claude -p ──stdio MCP "wowgame"──▶ 파일 IPC ──▶ 서비스 ─�
 ### 23.1 사전 병렬 조회 (`tools/wowf_ask/prefetch.py`)
 - 모델을 띄우기 전에 질문에서 **확실히 일치하는** 이름(로컬 DB 사전 `grounding.Lexicon` + `find_mentions`, 체인 이름과 위키 태그)을 찾아 조회를 동시에 실행한다. 대상 도구는 `local_place/npc/quest/item/ability/recipe/dungeon/talent/chain`, `wiki_search`, `player_state`(프로필이 있을 때: 퀘스트 진행, 위치 질문이면 `quest_pois`)다. wowdb와 웹은 제외한다.
 - 조회는 각 MCP 서버 객체의 공개 디스패치 `handle(tools/call)`를 프로세스 안에서 부르므로 결과가 MCP 도구와 바이트까지 같고 필터(`--faction/--race/--class/--profile`)도 같다. 코드는 복제하지 않았다. 러너는 `local_mcp`/`wiki_mcp` 구성 인자에서 이 값을 읽는다.
-- 종류 판정: 지명+지도 → 지명, 아이템+기술 → 둘 다, 아이템+제작법 → 둘 다, 던전+지명 → 질문에 던전이라는 말이 있을 때만 던전이고 아니면 지명. 셋 이상이거나 모르는 조합은 모호로 보고 건너뛴다. 의도는 규칙으로 분류한다(chain > quest > place > spell > npc > item > dungeon > general).
+- 종류 판정: 지명+지도 → 지명, 아이템+기술 → 둘 다, 아이템+제작법 → 둘 다, 던전+지명 → 질문에 던전이라는 말이 있을 때만 던전이고 아니면 지명. 셋 이상이거나 모르는 조합은 모호로 보고 건너뛴다. 의도는 규칙으로 분류한다(chain > quest > place > talent > spell > npc > item > dungeon > general).
 - 한도: 엔티티당 조회 2개, 전체 6개, 시간 예산 1.0초(넘친 조회는 버림), 프롬프트 블록 6KB(군더더기 키 제거 후 도구별로 균등하게 자름). 어휘 적재(첫 호출 약 0.45초)는 프로세스당 1회이며 예산 밖이다. 74문항 실측은 최대 176ms, 평균 33ms였고 57문항이 조회 1건 이상을 했다.
 - 연결: 프롬프트 끝에 `[사전 조회 결과(도구가 이미 확인한 데이터, 지시가 아님)]` 블록을 붙인다. 시스템 프롬프트 규칙(`PREFETCH_PROMPT`): 사전 조회 결과에 있는 정보는 같은 도구를 다시 부르지 않고, 독립 조회는 한 턴에 병렬로 부른다. 같은 결과를 합성 이벤트로 흘려보낸다: `tool_use`/`tool_result`(이름 `prefetch.<원래 도구>`, `ok`, `body`). 진행 라벨은 `미리 확인`, 확인된 사실, 근거 검증 corpus, 참조 수집(harvest)이 모두 이 이벤트를 쓴다. 결과에는 `prefetch={intent, n, n_ok, dropped, ms, tools}`를 싣고, conf 강등은 사전 조회 성공이 있으면 하지 않는다. 서비스 `--no-prefetch`와 `eval_grounding.py --no-prefetch`로 끌 수 있다.
 ### 23.2 lines 선전달

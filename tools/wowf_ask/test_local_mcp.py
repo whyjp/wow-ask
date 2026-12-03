@@ -348,7 +348,7 @@ class TestWagoTools(unittest.TestCase):
                         call(2, "local_talent", {"class": "MAGE"})], klass="WARRIOR")
         self.assertTrue(r[1]["result"]["isError"])
         t = body(r[2])
-        self.assertEqual((t["viewer_class"], [x["name_ko"] for x in t["trees"]]), ("WARRIOR", ["무기"]))
+        self.assertEqual((t["viewer_class"], [x["spec"] for x in t["specs"]]), ("WARRIOR", ["무기"]))   # 서버 --class 가 우선
 
     def test_talent_recipe_enchant(self):
         r = self.run_w([call(1, "local_talent", {"class": "MAGE", "tree": "냉기"}),
@@ -358,7 +358,7 @@ class TestWagoTools(unittest.TestCase):
                         call(5, "local_recipe", {"name": "리넨 붕대"}),
                         call(6, "local_enchant", {"name": "대지의 무기"})])
         t = body(r[1])
-        self.assertEqual(t["trees"][0]["talents"][0]["name_ko"], "얼음 화살 연마")
+        self.assertEqual([x["name"] for x in t["specs"][0]["nodes"]][:2], ["냉기의 수호", "얼음 화살 연마"])
         self.assertTrue(r[2]["result"]["isError"])                        # class 필요
         rc = body(r[3])
         self.assertEqual((rc["learn_skill_rank"], rc["taught_by_items"][0]["id"]), (80, 6454))

@@ -40,7 +40,7 @@ WowfAskData 제3자 데이터 고지 (THIRD_PARTY.txt)
 [2] Blizzard 게임 데이터 / wago.tools DB2 공개 CSV 내보내기 (계약 19.6 예외)
     제품 wowf, 빌드 1.60.1.71139, 로케일 koKR/enUS, 취득일 2026-12-03
     URL 형식: https://wago.tools/db2/<Table>/csv?build=1.60.1.71139[&locale=koKR]
-    사용 테이블: Achievement, Achievement_Category, AreaTable, ChrClasses, ChrRaces, ChrSpecialization, DungeonEncounter, Faction, FactionTemplate, Item, ItemEffect, ItemSparse, ItemXItemEffect, LFGDungeons, Map, SkillLine, SkillLineAbility, SkillRaceClassInfo, Spell, SpellEffect, SpellItemEnchantment, SpellLevels, SpellMisc, SpellName, SpellReagents, Talent, TalentTab, TraitDefinition, TraitNode, UiMap
+    사용 테이블: Achievement, Achievement_Category, AreaTable, ChrClasses, ChrRaces, ChrSpecialization, DungeonEncounter, Faction, FactionTemplate, Item, ItemEffect, ItemSparse, ItemXItemEffect, LFGDungeons, Map, SkillLine, SkillLineAbility, SkillLineXTraitTree, SkillRaceClassInfo, Spell, SpellEffect, SpellItemEnchantment, SpellLevels, SpellMisc, SpellName, SpellReagents, Talent, TalentTab, TraitCond, TraitDefinition, TraitEdge, TraitNode, TraitNodeEntry, TraitNodeGroupXTraitCond, TraitNodeGroupXTraitNode, TraitNodeXTraitNodeEntry, UiMap
   SpellName.koKR  sha256 ba8095a0cb7598b8  929,616 B
   SpellName.enUS  sha256 02128e7f52b8741d  851,618 B
   Spell.koKR  sha256 435a2040e81fcae4  2,653,918 B
@@ -56,6 +56,13 @@ WowfAskData 제3자 데이터 고지 (THIRD_PARTY.txt)
   ChrSpecialization.koKR  sha256 5894fe4c0efc0ba1  699 B
   TraitNode.enUS  sha256 f7f37eead7e7641c  15,742 B
   TraitDefinition.enUS  sha256 4c29bf0710067d94  15,176 B
+  TraitNodeEntry.enUS  sha256 dccff303039c45dc  13,369 B
+  TraitNodeXTraitNodeEntry.enUS  sha256 7e9fb84e12564347  14,071 B
+  TraitEdge.enUS  sha256 f9ca4c42cfa671c7  2,528 B
+  TraitCond.enUS  sha256 a31a62336d785cc8  8,912 B
+  TraitNodeGroupXTraitCond.enUS  sha256 14e3713a9108330a  3,110 B
+  TraitNodeGroupXTraitNode.enUS  sha256 4919292c550a0d90  48,110 B
+  SkillLineXTraitTree.enUS  sha256 e6774240ba1fda84  167 B
   SpellReagents.enUS  sha256 be6e987755f70973  291,447 B
   SpellEffect.enUS  sha256 970158fb0ea34695  3,928,646 B
   ItemEffect.enUS  sha256 91cb8d9389de3088  412,728 B
