@@ -1697,7 +1697,7 @@ class LocalServer:
 
     # ---- 전문기술 습득(What's Training Camelot, profession_spells). 표가 없으면 아무것도 붙이지 않는다
     PROF_NOTE = ("What's Training(MIT) 포에버 전문기술 데이터. cost 는 교관 기본 가격(평판 할인 전)이고 1차 원천과 대조하지 못했다 [미검증]. "
-                 "required_skill 은 배우는 데 필요한 숙련도.")
+                 "required_skill 은 배우는 데 필요한 숙련도. 초급(Apprentice) 단계 비용은 원천에 없다.")
     RANK_KO = {"Journeyman": "수습", "Expert": "전문가", "Artisan": "장인"}
 
     def _prof_side_ok(self, e) -> bool:
