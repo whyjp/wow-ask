@@ -588,6 +588,17 @@ class TestWagoTools(unittest.TestCase):
         h = hint(level=10)["rank_hint"][0]
         self.assertEqual((h["current_learn_level"], h["next_rank_learn_level"]), (10, 20))           # 경계: 습득 레벨 == 플레이어 레벨
 
+    def test_rank_hint_skips_classless_groups_and_null_ranks(self):
+        srv = LM.LocalServer(self.db, level=20)
+        pet = [{"spell_id": 1, "name_ko": "펫 물기", "rank_ko": "1 레벨", "learn_level": 10, "class_mask": None},
+               {"spell_id": 2, "name_ko": "펫 물기", "rank_ko": "2 레벨", "learn_level": 30, "class_mask": None}]
+        self.assertIsNone(srv._rank_hint(pet))                                  # class_mask 없음: 힌트 생략
+        norank = [{"spell_id": 3, "name_ko": "시험", "rank_ko": None, "learn_level": 10, "class_mask": 128},
+                  {"spell_id": 4, "name_ko": "시험", "rank_ko": None, "learn_level": 30, "class_mask": 128}]
+        h = srv._rank_hint(pet + norank)
+        self.assertEqual(h, [{"name_ko": "시험", "current_rank_spell_id": 3, "current_learn_level": 10,
+                              "next_rank_spell_id": 4, "next_rank_learn_level": 30}])   # rank_ko 없으면 키 생략, null 없음
+
     def test_server_level_is_default_talent_level(self):
         a = {"class": "MAGE", "spec": "냉기"}
         by_arg = body(self.run_w([call(1, "local_talent", {**a, "level": 27})])[1])

@@ -1095,11 +1095,16 @@ class LocalServer:
             return None
         out = []
         for g, cur, nxt in cn:
+            if not g[0].get("class_mask"):
+                continue                      # 직업이 없는 계열(펫 기술 등)은 플레이어 레벨로 현재 랭크를 말할 수 없다
             h = {"name_ko": g[0].get("name_ko")}
-            if cur:
-                h.update(current_rank=cur.get("rank_ko"), current_rank_spell_id=cur["spell_id"], current_learn_level=cur["learn_level"])
-            if nxt:
-                h.update(next_rank=nxt.get("rank_ko"), next_rank_spell_id=nxt["spell_id"], next_rank_learn_level=nxt["learn_level"])
+            for pre, a in (("current", cur), ("next", nxt)):
+                if not a:
+                    continue
+                if a.get("rank_ko"):          # 랭크 이름이 없으면 키를 생략(null 을 싣지 않는다)
+                    h[pre + "_rank"] = a["rank_ko"]
+                h[pre + "_rank_spell_id"] = a["spell_id"]
+                h[pre + "_learn_level" if pre == "current" else "next_rank_learn_level"] = a["learn_level"]
             if len(h) > 1:
                 out.append(h)
         return out or None

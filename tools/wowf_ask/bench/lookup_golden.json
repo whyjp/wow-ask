@@ -2056,7 +2056,7 @@
   },
   {
    "id": "hint-partial-groups",
-   "trap": "부분 일치는 계열마다 요약값(보호막: 신의 권능과 화염 보호막)",
+   "trap": "부분 일치: 직업 계열만 요약값(화염 보호막은 직업 없는 펫 기술이라 생략)",
    "tool": "local_ability",
    "args": {
     "name": "보호막"
@@ -2069,12 +2069,14 @@
    },
    "expect": [
     [
-     "hasall",
+     "has",
      "rank_hint[].name_ko",
-     [
-      "신의 권능: 보호막",
-      "화염 보호막"
-     ]
+     "신의 권능: 보호막"
+    ],
+    [
+     "absent",
+     "rank_hint[].name_ko",
+     "화염 보호막"
     ],
     [
      "has",

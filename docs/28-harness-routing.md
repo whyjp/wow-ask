@@ -80,3 +80,4 @@
 6. (d)는 측정만.
 
 각 커밋은 기본 시스템 프롬프트를 늘리지 않는다. 도구 설명 변경은 이전보다 짧게 유지한다.
+- local_ability 설명에서 train_cost_text 언급을 뺐다(rank_hint 안내 추가로 글자 수를 늘리지 않기 위해). 출력 필드는 그대로이고 prefetch 블록에서만 train_cost_text를 생략한다.
