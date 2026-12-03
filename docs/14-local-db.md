@@ -736,9 +736,15 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 | items | 32,280 | 3,922 | foreverdb 1,464, delta 1,416, wago 543, base 497, traces 2 | 1,437(973) |
 
 - 퀘스트 목표(`objectives_ko`) 없음 1,310개(델타 계층 350).
-- forever-db로 더 채울 수 있는 것: 지금 규칙(클래식 원천에 없는 id만)을 오브젝트에 넓히면 484개, 아이템은 464개가 후보다(아직 적용하지 않음). NPC와 퀘스트에 남은 한글 후보는 모두 클래식 원천에도 있는 id라 규칙상 쓰지 않는다.
+- forever-db로 더 채운 것(2026-12-04 적용): 같은 규칙(클래식 원천에 없는 id만)으로 오브젝트 484개, 아이템 464개. `ko_source='foreverdb@…'`, `value_fills`에 기록. 위 표의 '없음' 수치는 적용 전이다. NPC와 퀘스트에 남은 한글 후보는 모두 클래식 원천에도 있는 id라 규칙상 쓰지 않는다.
 - 클라이언트 캐시(WDB, `_forever_/Cache/WDB/koKR/*.wdb`, 빌드 71139 머리말): 사용자 PC에서 게임이 본 것만 쌓이는 로컬 전용 원천이다. 배포·커밋 대상이 아니다. 머리말 뒤 `(id, 길이, 내용)` 레코드에서 첫 문자열만 본 거친 추정이다 `[추정]`.
   - creaturecache 1,699건 중 한글 1,684건. 우리 빈 NPC 이름을 채울 수 있는 것은 28건이다.
   - gameobjectcache 1,658건 중 한글 1,603건. 빈 오브젝트 이름 263건을 채울 수 있고, 우리 DB에 없는 id가 998건이다.
   - questcache 2,065건. 제목 필드 위치를 확정하지 않아 퀘스트 수치는 믿기 어렵다.
   - 정책(`ko_fill_foreverdb_delta_only`)상 WDB는 forever-db보다 앞 순위라, 쓰게 되면 `ko_source='client-wdb'`로 덮어쓸 수 있다. 파서는 아직 만들지 않았다.
+
+## 26. 거리·경로 `local_distance`, `local_route` (2026-12-04, `docs/29`)
+
+- 빌드 이동망 단계가 `ui_map_bounds`(클라이언트 `UiMapAssignment`의 지도 월드 경계, 55행)와 `travel_teleports`(forever-db `Teleports` 중 도착 좌표가 있는 7행)를 같이 만든다. `travel_links`에는 정박지·포털의 월드 좌표 열이 붙는다.
+- `tools/wowf_ask/routing_geo.py`: 지도 좌표 ↔ 월드 야드, 직선 거리, 다익스트라 경로. 속도 상수 `SPEEDS`(걷기 7.0, 60% 11.2, 100% 14.0, 클래식 규칙 `[미검증]`)는 이 파일 한 곳에만 둔다.
+- 도구: `local_distance(from, to | nearest)`, `local_route(from, to, modes?, mount?)`. 선택 도구 허용 목록에 넣었고 `LOCAL_PROMPT`는 그대로다.

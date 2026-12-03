@@ -302,21 +302,40 @@ def ko_candidates(d: dict, empty_npc: set, empty_obj_quest: set) -> tuple[list, 
     return npcs, quests
 
 
+NAME_FILL = (("objects", "obj", "object"), ("items", "item", "item"))   # (표, forever-db 키, names_ko 종류): 이름만(2026-12-04 추가)
+
+
+def name_candidates(d: dict, key: str, empty: set) -> list:
+    """오브젝트·아이템 이름: ko_candidates 와 같은 규칙(우리 값 비어 있음 + 클래식 원천에 없는 id + 한글)."""
+    src = ((d.get("src") or {}).get(key)) or {}
+    ko = (((d.get("loc") or {}).get("koKR") or {}).get(key)) or {}
+    out = []
+    for i in sorted(empty):
+        bits, v = src.get(str(i)), ko.get(str(i))
+        if bits is not None and not bits & CLASSIC_SRC_BITS and isinstance(v, str) and HANGUL.search(v):
+            out.append((i, v.strip()))
+    return out
+
+
 def fill_korean(db_path: Path, d: dict, pin: dict, build_id: str | None = None) -> dict:
     """npcs.name_ko, quests.objectives_ko 의 빈 칸을 forever-db koKR 로 채운다(덮어쓰지 않음). 채운 행은 ko_source='foreverdb@…'
     와 value_fills 에 남긴다. 더 강한 출처(클라이언트 캐시 WDB, 클라이언트 API)가 생기면 ko_source='foreverdb@…' 행만 덮어쓸 수 있다."""
     tag = f"foreverdb@{pin['version']}"
     con = sqlite3.connect(str(db_path), timeout=60)
     try:
-        has_cols = {t: {r[1] for r in con.execute(f"PRAGMA table_info({t})")} for t in ("npcs", "quests")}
+        tables = ("npcs", "quests") + tuple(t for t, _, _ in NAME_FILL)
+        has_cols = {t: {r[1] for r in con.execute(f"PRAGMA table_info({t})")} for t in tables}
         with con:
-            for t in ("npcs", "quests"):
+            for t in tables:
                 if "ko_source" not in has_cols[t]:
                     con.execute(f"ALTER TABLE {t} ADD COLUMN ko_source TEXT")
             con.execute(FILLS_SCHEMA)
             # 이전 실행이 채운 값은 비우고 다시 판단한다(원천이 바뀌면 따라간다)
             con.execute("UPDATE npcs SET name_ko=NULL, ko_source=NULL WHERE ko_source LIKE 'foreverdb@%'")
             con.execute("UPDATE quests SET objectives_ko=NULL, ko_source=NULL WHERE ko_source LIKE 'foreverdb@%'")
+            for t, _, _ in NAME_FILL:
+                con.execute(f"UPDATE {t} SET name_ko=NULL, ko_source=NULL WHERE ko_source LIKE 'foreverdb@%' "
+                            "AND origin IS NOT 'foreverdb'")
             con.execute("DELETE FROM value_fills WHERE policy_id=?", (KO_POLICY,))
             empty_npc = {r[0] for r in con.execute("SELECT id FROM npcs WHERE name_ko IS NULL AND origin IS NOT 'foreverdb'")}
             empty_q = {r[0] for r in con.execute("SELECT id FROM quests WHERE objectives_ko IS NULL AND origin IS NOT 'foreverdb'")}
@@ -331,10 +350,20 @@ def fill_korean(db_path: Path, d: dict, pin: dict, build_id: str | None = None) 
             con.executemany("INSERT INTO value_fills VALUES(?,?,?,?,?,?,?)",
                             [("npcs", i, "name_ko", v, tag + " koKR", KO_POLICY, bid) for i, v in npcs] +
                             [("quests", i, "objectives_ko", v, tag + " koKR qtext.o", KO_POLICY, bid) for i, v in quests])
+            names = {}
+            for t, key, kind in NAME_FILL:
+                empty = {r[0] for r in con.execute(f"SELECT id FROM {t} WHERE name_ko IS NULL AND origin IS NOT 'foreverdb'")}
+                names[t] = (kind, name_candidates(d, key, empty))
+                con.executemany(f"UPDATE {t} SET name_ko=?, ko_source=? WHERE id=?", [(v, tag, i) for i, v in names[t][1]])
+                con.executemany("INSERT INTO value_fills VALUES(?,?,?,?,?,?,?)",
+                                [(t, i, "name_ko", v, tag + " koKR", KO_POLICY, bid) for i, v in names[t][1]])
             if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='names_ko'").fetchone():
                 con.executemany("UPDATE names_ko SET name_ko=? WHERE kind='npc' AND id=? AND name_ko IS NULL",
                                 [(v, i) for i, v in npcs])
+                for t, (kind, rows) in names.items():
+                    con.executemany("UPDATE names_ko SET name_ko=? WHERE kind=? AND id=? AND name_ko IS NULL",
+                                    [(v, kind, i) for i, v in rows])
     finally:
         con.close()
     return {"npc_name_ko": len(npcs), "quest_objectives_ko": len(quests), "empty_npc": len(empty_npc),
-            "empty_quest_objectives": len(empty_q)}
+            "empty_quest_objectives": len(empty_q), **{f"{t}_name_ko": len(v[1]) for t, v in names.items()}}

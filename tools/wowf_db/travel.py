@@ -19,6 +19,12 @@ SCHEMA = """
 DROP TABLE IF EXISTS taxi_nodes;
 DROP TABLE IF EXISTS taxi_paths;
 DROP TABLE IF EXISTS travel_links;
+DROP TABLE IF EXISTS ui_map_bounds;
+DROP TABLE IF EXISTS travel_teleports;
+CREATE TABLE ui_map_bounds(ui_map_id INTEGER PRIMARY KEY, continent_id INTEGER NOT NULL, x0 REAL NOT NULL, x1 REAL NOT NULL,
+  y0 REAL NOT NULL, y1 REAL NOT NULL, map_type INTEGER);
+CREATE TABLE travel_teleports(id INTEGER PRIMARY KEY, spell_id INTEGER, to_continent INTEGER, to_x REAL, to_y REAL,
+  to_area INTEGER, cast_ms INTEGER, reagent_item INTEGER, source TEXT NOT NULL);
 CREATE TABLE taxi_nodes(id INTEGER PRIMARY KEY, name_en TEXT, name_ko TEXT, continent_id INTEGER, x REAL, y REAL,
   horde INTEGER NOT NULL, alliance INTEGER NOT NULL, zone_hint TEXT, area_id INTEGER, ui_map_id INTEGER, match TEXT);
 CREATE TABLE taxi_paths(id INTEGER PRIMARY KEY, from_node INTEGER NOT NULL, to_node INTEGER NOT NULL, cost INTEGER,
@@ -26,7 +32,7 @@ CREATE TABLE taxi_paths(id INTEGER PRIMARY KEY, from_node INTEGER NOT NULL, to_n
 CREATE INDEX taxi_paths_from ON taxi_paths(from_node);
 CREATE TABLE travel_links(id INTEGER PRIMARY KEY, kind TEXT NOT NULL, name TEXT, faction TEXT, from_area INTEGER NOT NULL,
   to_area INTEGER NOT NULL, from_continent INTEGER, to_continent INTEGER, seconds INTEGER, wait_period INTEGER,
-  source TEXT NOT NULL);
+  from_x REAL, from_y REAL, to_x REAL, to_y REAL, source TEXT NOT NULL);
 CREATE INDEX travel_links_from ON travel_links(from_area);
 """
 
@@ -140,15 +146,17 @@ def build(nodes_en: list[dict], nodes_ko: list[dict], paths: list[dict], zones: 
             if _i(t.get("arrive")) is not None and _i(s.get("depart")) is not None:
                 dur = (_i(t["arrive"]) - _i(s["depart"])) % (_i(rt.get("period")) or 1) // 1000
             if fa and ta and fa != ta:
+                ds, dt = docks.get(str(s.get("dock"))), docks.get(str(t.get("dock")))
                 links.append((rt.get("kind") or "boat", f"route {rid}", rt.get("faction"), fa, ta, fc, tc, dur,
-                              (_i(rt.get("period")) or 0) // 1000 or None))
+                              (_i(rt.get("period")) or 0) // 1000 or None, ds.get("x"), ds.get("y"), dt.get("x"), dt.get("y")))
             else:
                 dropped.append(f"route {rid} stop {i}")
     for pid, p in (spf.get("Portals") or {}).items():
         fa, fc = area_of(p.get("from"))
         ta, tc = area_of(p.get("to"))
         if fa and ta and fa != ta:
-            links.append((p.get("kind") or "portal", p.get("name"), p.get("faction"), fa, ta, fc, tc, _i(p.get("seconds")), None))
+            links.append((p.get("kind") or "portal", p.get("name"), p.get("faction"), fa, ta, fc, tc, _i(p.get("seconds")), None,
+                          p["from"].get("x"), p["from"].get("y"), p["to"].get("x"), p["to"].get("y")))
         else:
             dropped.append(f"portal {pid}")
     rep = {"nodes": len(nodes), "nodes_skipped": skipped,
@@ -157,7 +165,39 @@ def build(nodes_en: list[dict], nodes_ko: list[dict], paths: list[dict], zones: 
            "nodes_unmatched": unmatched, "paths": len(prow), "paths_with_seconds": sum(1 for p in prow if p[4]),
            "links": len(links), "links_cross_continent": sum(1 for x in links if x[5] != x[6]),
            "links_dropped": dropped, "fdb": bool(fdb)}
-    return {"nodes": nodes, "paths": prow, "links": links, "report": rep}
+    tele = []
+    for tid, t in (spf.get("Teleports") or {}).items():
+        to = t.get("to") if isinstance(t, dict) else None
+        if not isinstance(to, dict) or t.get("bind"):
+            continue                                 # 귀환석·귀속 장소 순간이동은 플레이어 상태라 뺀다
+        reag = t.get("reagents") or {}
+        tele.append((_i(tid), _i(t.get("spell")), _i(to.get("map")), to.get("x"), to.get("y"),
+                     up(zone_at(agrid, to.get("map"), to.get("x"), to.get("y"))), _i(t.get("cast")),
+                     _i(next(iter(reag), None)) if reag else None))
+    rep["teleports"] = len(tele)
+    return {"nodes": nodes, "paths": prow, "links": links, "teleports": tele, "report": rep}
+
+
+def bounds(assign_rows: list[dict], uimap_rows: list[dict]) -> list[tuple]:
+    """UiMapAssignment → 지도 경계(월드 야드). Region_0/3 = 월드 X(남북) 최소/최대, Region_1/4 = 월드 Y(동서).
+    대륙(Type 2)과 존·도시(Type 3)만, 지도마다 가장 넓은 할당 하나. 지도 % → 월드: X = x1 - y%/100*(x1-x0), Y = y1 - x%/100*(y1-y0)."""
+    typ = {_i(r["ID"]): _i(r.get("Type")) for r in uimap_rows}
+    best: dict[int, tuple] = {}
+    for r in assign_rows:
+        ui = _i(r["UiMapID"])
+        if typ.get(ui) not in (2, 3):
+            continue
+        try:
+            x0, x1 = sorted((float(r["Region_0"]), float(r["Region_3"])))
+            y0, y1 = sorted((float(r["Region_1"]), float(r["Region_4"])))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if x1 - x0 <= 0 or y1 - y0 <= 0:
+            continue
+        row = (ui, _i(r["MapID"]), x0, x1, y0, y1, typ.get(ui))
+        if ui not in best or (x1 - x0) * (y1 - y0) > (best[ui][3] - best[ui][2]) * (best[ui][5] - best[ui][4]):
+            best[ui] = row
+    return sorted(best.values())
 
 
 def write(db_path, res: dict, source: str) -> dict:
@@ -168,8 +208,11 @@ def write(db_path, res: dict, source: str) -> dict:
             con.executemany("INSERT INTO taxi_nodes VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", res["nodes"])
             con.executemany("INSERT INTO taxi_paths VALUES (?,?,?,?,?)", res["paths"])
             con.executemany("INSERT INTO travel_links(kind, name, faction, from_area, to_area, from_continent, to_continent, "
-                            "seconds, wait_period, source) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                            [x + (source,) for x in res["links"]])
+                            "seconds, wait_period, from_x, from_y, to_x, to_y, source) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                            [tuple(x) + (None,) * (13 - len(x)) + (source,) for x in res["links"]])
+            con.executemany("INSERT INTO ui_map_bounds VALUES (?,?,?,?,?,?,?)", res.get("bounds") or [])
+            con.executemany("INSERT INTO travel_teleports VALUES (?,?,?,?,?,?,?,?,?)",
+                            [tuple(x) + (source,) for x in res.get("teleports") or []])
             rep = dict(res["report"], source=source)
             con.execute("CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT)")
             con.execute("INSERT OR REPLACE INTO meta(key, value) VALUES ('travel_report', ?)", (json.dumps(rep, ensure_ascii=False),))
