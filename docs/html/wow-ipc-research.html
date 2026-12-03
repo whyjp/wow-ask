@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WoW 포에버 애드온 통신 실측</title>
+<style>
+:root{
+  --bg:#f6f4ef; --panel:#ffffff; --ink:#1d2330; --muted:#5d6678; --line:#dcd8cc;
+  --accent:#9a6a12; --accent-soft:#f3e7c9;
+  --ok:#1f7a4d; --ok-bg:#dff1e6; --unk:#8a6410; --unk-bg:#f6ebc8;
+  --block:#a8322d; --block-bg:#f6dad7; --skip:#5d6678; --skip-bg:#e6e8ee;
+  --out:#2a5db0; --in:#7a3fa0; --log:#9a6a12;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#14171e; --panel:#1c212b; --ink:#e8e6df; --muted:#9aa3b5; --line:#2e3542;
+    --accent:#e0b552; --accent-soft:#3a3118;
+    --ok:#6fd1a0; --ok-bg:#1b3a2b; --unk:#e6c46a; --unk-bg:#3a3218;
+    --block:#f08a85; --block-bg:#40201f; --skip:#9aa3b5; --skip-bg:#272c37;
+    --out:#7fa8ee; --in:#c39be0; --log:#e0b552;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#14171e; --panel:#1c212b; --ink:#e8e6df; --muted:#9aa3b5; --line:#2e3542;
+  --accent:#e0b552; --accent-soft:#3a3118;
+  --ok:#6fd1a0; --ok-bg:#1b3a2b; --unk:#e6c46a; --unk-bg:#3a3218;
+  --block:#f08a85; --block-bg:#40201f; --skip:#9aa3b5; --skip-bg:#272c37;
+  --out:#7fa8ee; --in:#c39be0; --log:#e0b552;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:16px/1.7 "Pretendard","Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased}
+.wrap{max-width:1040px;margin:0 auto;padding:0 16px 80px}
+header.hero{padding:56px 0 28px;border-bottom:1px solid var(--line)}
+.eyebrow{font-size:13px;letter-spacing:.08em;color:var(--accent);font-weight:700}
+h1{font-size:clamp(26px,4.6vw,40px);line-height:1.25;margin:10px 0 14px;letter-spacing:-.02em}
+.lead{font-size:17px;color:var(--muted);max-width:780px;margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.chip{font-size:13px;padding:4px 11px;border-radius:999px;background:var(--panel);border:1px solid var(--line);color:var(--muted)}
+.chip b{color:var(--ink)}
+nav.toc{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);
+  backdrop-filter:blur(6px);border-bottom:1px solid var(--line);margin:0 -16px;padding:8px 16px;
+  display:flex;gap:4px;overflow-x:auto;white-space:nowrap}
+nav.toc a{color:var(--muted);text-decoration:none;font-size:14px;padding:6px 10px;border-radius:8px}
+nav.toc a:hover{background:var(--panel);color:var(--ink)}
+section{padding:44px 0 4px}
+h2{font-size:24px;margin:0 0 6px;letter-spacing:-.01em}
+.sub{color:var(--muted);margin:0 0 22px}
+.grid{display:grid;gap:14px}
+.g3{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.g2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 18px 16px}
+.card h3{margin:0 0 8px;font-size:17px}
+.card p{margin:0;color:var(--muted);font-size:15px}
+.card .big{font-size:24px;font-weight:800;letter-spacing:-.02em;margin-bottom:2px}
+.tag{display:inline-block;font:600 12px/1 ui-monospace,Consolas,monospace;padding:3px 7px;border-radius:6px;vertical-align:1px;margin-left:2px}
+.t-obs{background:var(--ok-bg);color:var(--ok)}
+.t-doc{background:var(--skip-bg);color:var(--skip)}
+.t-unk{background:var(--unk-bg);color:var(--unk)}
+.badge{display:inline-block;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.b-ok{background:var(--ok-bg);color:var(--ok)}
+.b-unk{background:var(--unk-bg);color:var(--unk)}
+.b-block{background:var(--block-bg);color:var(--block)}
+.b-skip{background:var(--skip-bg);color:var(--skip)}
+.diagram{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;overflow-x:auto}
+.diagram svg{min-width:820px;width:100%;height:auto;display:block}
+.diagram text{font-family:inherit;fill:var(--ink)}
+.diagram .mut{fill:var(--muted)}
+.box{fill:var(--panel);stroke:var(--line);stroke-width:1.5}
+.boxA{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5}
+.ln{fill:none;stroke-width:2.2}
+.ln-out{stroke:var(--out)} .ln-in{stroke:var(--in)} .ln-ack{stroke:var(--log);stroke-dasharray:5 4}
+.legend{display:flex;flex-wrap:wrap;gap:16px;margin:12px 4px 0;font-size:13px;color:var(--muted)}
+.legend i{display:inline-block;width:22px;height:0;border-top:3px solid;vertical-align:middle;margin-right:6px}
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+.tw{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow-x:auto}
+th,td{padding:11px 14px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+th{font-size:13px;color:var(--muted);font-weight:700;background:color-mix(in srgb,var(--panel) 80%,var(--bg))}
+tr:last-child td{border-bottom:0}
+td.k{font-weight:700;white-space:nowrap}
+.win{color:var(--ok);font-weight:700}
+.lose{color:var(--block);font-weight:700}
+code{font:13.5px ui-monospace,Consolas,"D2Coding",monospace;background:var(--skip-bg);padding:1px 6px;border-radius:5px}
+.bars{display:grid;grid-template-columns:90px 1fr 90px;gap:8px 12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.bars .l{font-size:14px;color:var(--muted)}
+.bars .t{height:12px;border-radius:99px;background:var(--skip-bg);overflow:hidden}
+.bars .t span{display:block;height:100%;border-radius:99px;min-width:4px}
+.bars .v{font-size:13.5px;text-align:right;font-variant-numeric:tabular-nums}
+.slow span{background:var(--block)} .fast span{background:var(--ok)}
+.step{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;position:relative}
+.step .who{font-size:12px;font-weight:700;color:var(--accent);letter-spacing:.06em}
+.step h3{margin:4px 0 6px;font-size:16px}
+.step p{margin:0;font-size:14.5px;color:var(--muted)}
+.flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.decide{margin-top:14px;background:var(--accent-soft);border:1px solid var(--accent);border-radius:14px;padding:16px 18px;font-size:15px}
+.decide ul{margin:6px 0 0;padding-left:20px}
+.risk{display:grid;grid-template-columns:minmax(190px,260px) 1fr;gap:6px 14px;align-items:center;margin:0}
+.risk dt{font-size:14.5px}
+.risk dd{margin:0;display:flex;align-items:center;gap:10px;font-size:13.5px;color:var(--muted)}
+.bar{flex:0 0 150px;height:9px;border-radius:99px;background:var(--skip-bg);overflow:hidden}
+.bar span{display:block;height:100%;border-radius:99px}
+.r1 span{width:25%;background:var(--ok)} .r2 span{width:50%;background:var(--unk)}
+.r3 span{width:75%;background:#d9822b} .r4 span{width:95%;background:var(--block)}
+figure.shot{margin:0 0 14px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px}figure.shot img{display:block;width:100%;max-width:760px;height:auto;margin:0 auto;border-radius:8px;border:1px solid var(--line)}figure.shot figcaption{margin-top:10px;font-size:13.5px;color:var(--muted);max-width:760px;margin-left:auto;margin-right:auto}
+ol.q{padding-left:20px;margin:0} ol.q li{margin:6px 0;color:var(--muted)}
+footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:var(--muted);font-size:13.5px}
+button.theme{position:fixed;right:14px;bottom:14px;z-index:9;font:inherit;font-size:13px;padding:8px 12px;border-radius:999px;
+  border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+@media (max-width:640px){
+  .risk{grid-template-columns:1fr} .bar{flex-basis:110px}
+  .bars{grid-template-columns:70px 1fr 70px}
+  section{padding-top:34px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <div class="eyebrow">WOW FOREVER 1.60.1.71139 · 실측 2회 · 2026-12-02</div>
+  <h1>게임 안 애드온과 외부 프로세스는<br>어떻게 대화할 수 있나</h1>
+  <p class="lead">조사로 세운 가설을 두 번의 인게임 실행으로 확인했다. 질의는 진단 로그로 내보내고, 응답은 요청 시 로드되는 애드온 슬롯으로 받는 구조가 이 빌드에서 동작한다. 폰트 풀과 실행 중 새 파일은 막혀 있다. 이 구조 위에 인게임 질의를 <code>claude -p</code> 백엔드로 연결하는 MVP를 만들고 있다.</p>
+  <div class="chips">
+    <span class="chip">인게임 실행 <b>2회</b></span>
+    <span class="chip">확정된 경로 <b>2개</b></span>
+    <span class="chip">폐기된 경로 <b>2개</b></span>
+    <span class="chip">질의 전달 <b>약 20ms</b></span>
+    <span class="chip">출처 <b>docs/07 ~ 11</b></span>
+  </div>
+</header>
+
+<section id="demo" style="padding-top:0">
+  <figure class="shot">
+    <img src="../img/addon-answer-links.png" alt="인게임 포에버 도우미의 답변 화면. 마법사 25레벨의 다음 목표 답변에서 주문과 퀘스트 이름이 아이콘이 붙은 링크로 표시되고, 아래에 항목 칩과 추천 질문 버튼, 입력 줄이 보인다.">
+    <figcaption>실제 인게임 답변 화면. 상태 한 줄(종족, 직업, 레벨, 진영, 지역)을 함께 보내고, 주문과 퀘스트 이름은 아이콘이 붙은 링크(주문 하늘색, 퀘스트 노란색)로 표시된다. 링크에 마우스를 올리면 툴팁이 뜨고, 아래 아이콘 줄은 답에 나온 항목의 칩이다. 답변 끝에 신뢰도, 근거 출처, 걸린 시간이 나온다.</figcaption>
+  </figure>
+</section>
+
+<nav class="toc" aria-label="목차">
+  <a href="#verdict">결론</a><a href="#arch">확정 구조</a><a href="#flush">로그 버퍼</a>
+  <a href="#channels">채널 판정</a><a href="#compare">wow-ai 비교</a><a href="#backend">백엔드</a>
+  <a href="#mvp">MVP</a><a href="#policy">정책</a><a href="#open">남은 것</a>
+</nav>
+
+<section id="verdict">
+  <h2>결론: 두 방향 모두 쓸 수 있는 경로가 하나씩 확정됐다</h2>
+  <p class="sub">근거 표기: <span class="tag t-obs">측정</span> 이 PC에서 실제 실행으로 확인 · <span class="tag t-doc">문서</span> URL로 인용 · <span class="tag t-unk">미검증</span> 아직 확인하지 못함</p>
+  <div class="grid g3">
+    <div class="card">
+      <div class="big" style="color:var(--out)">질의 → 백엔드</div>
+      <h3><code>C_Log</code> + pump</h3>
+      <p>애드온이 <code>C_Log.LogMessage</code>로 쓴 줄을 클라이언트가 약 50KB 단위로 묶어 <code>General.log</code>에 내려쓴다. 질의 뒤에 50KB 이상 패딩을 쓰면 마커가 <b>16~25ms</b>에 도착한다 <span class="tag t-obs">측정</span>.</p>
+    </div>
+    <div class="card">
+      <div class="big" style="color:var(--in)">응답 → 애드온</div>
+      <h3>LoD 슬롯 풀</h3>
+      <p>시작 전에 만든 슬롯 폴더의 <code>Data.lua</code>를 실행 중에 다시 쓰면 그 뒤 처음 <code>LoadAddOn</code>할 때 <b>새 내용</b>으로 로드된다(6~14ms). 단 슬롯은 <b>1회용</b>이다 <span class="tag t-obs">측정</span>.</p>
+    </div>
+    <div class="card">
+      <div class="big" style="color:var(--block)">폐기</div>
+      <h3>폰트 풀, 실행 중 새 파일</h3>
+      <p>생성한 폰트 10개가 모두 <code>SetFont=false</code>였다. 실행 중에 만든 파일은 클라이언트가 인식하지 못한다 <span class="tag t-obs">측정</span>.</p>
+    </div>
+  </div>
+  <div class="decide">
+    1차 실행에서 "0.3~1.5초 왕복"이라고 도출했던 값은 성립하지 않았다. 로그는 버퍼링되는 배치 채널이었고, 2차에서 pump로 그 지연을 없앴다. 목표가 핑퐁(요청 1회, 응답 1회)이고 응답 생성에 25~35초가 걸려서, 남은 전달 지연은 체감에 영향이 없다.
+  </div>
+</section>
+
+<section id="arch">
+  <h2>확정 구조</h2>
+  <p class="sub">질의는 구조화된 필드와 짧은 질문 텍스트만 오가고, 응답은 3줄 이내 요약이다.</p>
+  <div class="diagram">
+    <svg viewBox="0 0 960 430" role="img" aria-label="애드온, 로그, 백엔드, 슬롯 사이의 데이터 흐름도">
+      <defs>
+        <marker id="aOut" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--out)"/></marker>
+        <marker id="aIn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--in)"/></marker>
+        <marker id="aAck" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--log)"/></marker>
+      </defs>
+      <rect class="boxA" x="14" y="30" width="240" height="370" rx="14"/>
+      <text x="134" y="58" text-anchor="middle" font-weight="700">WoW 애드온 WowfAsk</text>
+      <text x="134" y="78" text-anchor="middle" class="mut" font-size="12">Lua, 게임 안</text>
+      <rect class="box" x="34" y="98" width="200" height="56" rx="10"/><text x="134" y="120" text-anchor="middle" font-size="14">UI: 버튼 2개 + 질문 입력</text><text x="134" y="138" text-anchor="middle" class="mut" font-size="12">현재 상태 자동 수집</text>
+      <rect class="box" x="34" y="176" width="200" height="56" rx="10"/><text x="134" y="198" text-anchor="middle" font-size="14">전송: C_Log + pump</text><text x="134" y="216" text-anchor="middle" class="mut" font-size="12">14줄 × 3900바이트</text>
+      <rect class="box" x="34" y="254" width="200" height="56" rx="10"/><text x="134" y="276" text-anchor="middle" font-size="14">수신: 슬롯 폴링</text><text x="134" y="294" text-anchor="middle" class="mut" font-size="12">2, 12, 16 ... 60초</text>
+      <rect class="box" x="34" y="332" width="200" height="56" rx="10"/><text x="134" y="354" text-anchor="middle" font-size="14">결과 표시</text><text x="134" y="372" text-anchor="middle" class="mut" font-size="12">3줄 · 출처 · 신뢰도</text>
+
+      <rect class="box" x="360" y="30" width="230" height="370" rx="14"/>
+      <text x="475" y="58" text-anchor="middle" font-weight="700">디스크</text>
+      <text x="475" y="78" text-anchor="middle" class="mut" font-size="12">클라이언트 로그 · 슬롯 폴더</text>
+      <rect class="box" x="380" y="110" width="190" height="62" rx="10" style="stroke:var(--out)"/><text x="475" y="134" text-anchor="middle" font-size="13">Logs\General.log</text><text x="475" y="152" text-anchor="middle" class="mut" font-size="12">약 50KB 단위 기록</text>
+      <rect class="box" x="380" y="250" width="190" height="104" rx="10" style="stroke:var(--in)"/><text x="475" y="274" text-anchor="middle" font-size="13">WowfAskSlot001..064</text><text x="475" y="292" text-anchor="middle" class="mut" font-size="12">폴더마다 Data.lua</text><text x="475" y="312" text-anchor="middle" class="mut" font-size="12">1회용, 윈도우 12개에</text><text x="475" y="330" text-anchor="middle" class="mut" font-size="12">같은 응답을 쓴다</text>
+
+      <rect class="boxA" x="696" y="30" width="250" height="370" rx="14"/>
+      <text x="821" y="58" text-anchor="middle" font-weight="700">백엔드 서비스</text>
+      <text x="821" y="78" text-anchor="middle" class="mut" font-size="12">tools/wowf_ask · Python</text>
+      <rect class="box" x="716" y="98" width="210" height="52" rx="10"/><text x="821" y="120" text-anchor="middle" font-size="14">로그 tail · 프레임 파싱</text><text x="821" y="138" text-anchor="middle" class="mut" font-size="12">화이트리스트 검증</text>
+      <rect class="box" x="716" y="168" width="210" height="52" rx="10"/><text x="821" y="190" text-anchor="middle" font-size="14">캐시 조회</text><text x="821" y="208" text-anchor="middle" class="mut" font-size="12">레벨 구간 · 지역 · 질문 해시</text>
+      <rect class="box" x="716" y="238" width="210" height="70" rx="10"/><text x="821" y="260" text-anchor="middle" font-size="14">claude -p (haiku)</text><text x="821" y="278" text-anchor="middle" class="mut" font-size="12">격리 폴더 · 도구 3종만</text><text x="821" y="294" text-anchor="middle" class="mut" font-size="12">wowdb MCP · WebSearch · WebFetch</text>
+      <rect class="box" x="716" y="326" width="210" height="52" rx="10"/><text x="821" y="348" text-anchor="middle" font-size="14">슬롯 윈도우 쓰기</text><text x="821" y="366" text-anchor="middle" class="mut" font-size="12">임시 파일 → rename</text>
+
+      <path class="ln ln-out" d="M234 204 H300 V141 H380" marker-end="url(#aOut)"/>
+      <path class="ln ln-out" d="M570 141 H650 V124 H716" marker-end="url(#aOut)"/>
+      <text x="300" y="168" font-size="12" class="mut">질의 + pump</text>
+      <text x="612" y="132" font-size="12" class="mut" text-anchor="middle">tail</text>
+      <path class="ln ln-in" d="M716 352 H650 V302 H570" marker-end="url(#aIn)"/>
+      <path class="ln ln-in" d="M380 302 H300 V282 H234" marker-end="url(#aIn)"/>
+      <text x="610" y="324" font-size="12" class="mut" text-anchor="middle">슬롯 쓰기</text>
+      <text x="300" y="322" font-size="12" class="mut">LoadAddOn</text>
+      <path class="ln ln-ack" d="M134 310 V332" marker-end="url(#aAck)"/>
+    </svg>
+    <div class="legend">
+      <span><i style="border-color:var(--out)"></i>질의 방향</span>
+      <span><i style="border-color:var(--in)"></i>응답 방향</span>
+    </div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>슬롯 윈도우 폴링</h3><p>슬롯은 1회용이고 애드온은 응답이 준비됐는지 모른다. 그래서 백엔드가 응답을 슬롯 12개에 같은 내용으로 쓰고, 애드온은 질의 후 2, 12, 16, 20 ... 60초에 슬롯을 하나씩 로드한다. 로드한 슬롯의 <code>qid</code>가 맞으면 완료. 질의당 슬롯은 평균 7개, 최대 11개를 쓴다 <span class="tag t-unk">설계</span>.</p></div>
+    <div class="card"><h3>세션 리셋</h3><p>애드온이 로드될 때 새 <code>sid</code>로 <code>HELLO</code>를 보낸다. 백엔드는 64개 슬롯을 모두 비운다. 리로드 뒤 슬롯이 다시 로드 가능해지는지는 <span class="tag t-unk">미검증</span>이며, 로드 상태를 확인해 소진 문구를 보여 준다.</p></div>
+  </div>
+</section>
+
+<section id="flush">
+  <h2>로그 버퍼와 pump 측정</h2>
+  <p class="sub">같은 버퍼가 채워질 때만 파일에 내려온다. 마커를 쓴 뒤 pump 크기별로 도착까지 걸린 시간이다(2차 실행 P10).</p>
+  <div class="bars" role="img" aria-label="pump 크기별 마커 도착 지연">
+    <div class="l">pump 0KB</div><div class="t slow"><span style="width:100%"></span></div><div class="v">6,044ms</div>
+    <div class="l">4KB</div><div class="t slow"><span style="width:50%"></span></div><div class="v">3,035ms</div>
+    <div class="l">8KB</div><div class="t fast"><span style="width:1%"></span></div><div class="v">24ms</div>
+    <div class="l">16KB</div><div class="t slow"><span style="width:50%"></span></div><div class="v">3,008ms</div>
+    <div class="l">32KB</div><div class="t fast"><span style="width:1%"></span></div><div class="v">10ms</div>
+    <div class="l">48KB</div><div class="t fast"><span style="width:1%"></span></div><div class="v">25ms</div>
+    <div class="l">56KB</div><div class="t fast"><span style="width:1%"></span></div><div class="v">17ms</div>
+    <div class="l">64KB</div><div class="t fast"><span style="width:1%"></span></div><div class="v">20ms</div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>읽기</h3><p>8KB와 32KB가 빨랐던 것은 그 시점에 버퍼가 거의 차 있었기 때문이다. 같은 조건에서 16KB는 3초가 걸렸다. 항상 즉시 내려오게 하려면 버퍼 크기보다 큰 pump가 필요하다. 읽기 배치의 중앙값은 51,230바이트였다(<code>49152</code> 근처의 배치 3개 포함) <span class="tag t-obs">측정</span>.</p></div>
+    <div class="card"><h3>비용</h3><p>질의당 약 55KB(<code>14 × 3900</code>)를 진단 로그에 쓴다. 500줄을 한 프레임에 쓰는 데 28~45ms가 들고 유실은 없었다. 4096바이트 줄은 4089바이트에서 잘려서, 줄 길이는 2048바이트 이하로 쓴다 <span class="tag t-obs">측정</span>.</p></div>
+  </div>
+</section>
+
+<section id="channels">
+  <h2>채널별 판정</h2>
+  <p class="sub">1차와 2차 실행의 측정을 합친 최신 판정이다.</p>
+  <div class="tw"><table>
+    <thead><tr><th>채널</th><th>방향</th><th>측정 결과</th><th>판정</th></tr></thead>
+    <tbody>
+      <tr><td class="k"><code>C_Log.*</code></td><td>게임 → 외부</td><td>이벤트, <code>C_Timer.After</code>, <code>NewTicker</code> 세 컨텍스트에서 4개 함수 모두 성공. 한글 통과, 유실 0, 로그 버퍼 약 50KB</td><td><span class="badge b-ok">확정</span></td></tr>
+      <tr><td class="k"><code>ConsoleEcho</code></td><td>게임 → 외부</td><td><code>General.log</code>에서 토큰 3개 관측</td><td><span class="badge b-ok">동작</span></td></tr>
+      <tr><td class="k"><code>Screenshot()</code></td><td>게임 → 외부</td><td>호출 약 205ms 뒤 성공, JPEG 약 700KB. 같은 초 2회 호출은 파일 1개</td><td><span class="badge b-ok">동작 (예비)</span></td></tr>
+      <tr><td class="k"><code>LoggingChat</code></td><td>게임 → 외부</td><td>호출과 복원은 성공, <code>WoWChatLog.txt</code>는 83바이트로 생성되나 로컬 <code>AddMessage</code>는 기록되지 않음</td><td><span class="badge b-unk">미완</span></td></tr>
+      <tr><td class="k">LoD 슬롯 (<code>LoadAddOn</code>)</td><td>외부 → 게임</td><td>실행 중 다시 쓴 <code>Data.lua</code>를 첫 로드에서 새 내용으로 읽음(<code>s1_fresh=1</code>). 이미 로드된 슬롯은 변하지 않음</td><td><span class="badge b-ok">확정</span></td></tr>
+      <tr><td class="k">글꼴 풀 <code>SetFont</code></td><td>외부 → 게임</td><td>생성 폰트 10개 모두 false. 이미 변환된 폰트와 바이트가 같은 복사본도 false. 재시도로 풀리지 않음</td><td><span class="badge b-block">폐기</span></td></tr>
+      <tr><td class="k">실행 중 새 파일</td><td>외부 → 게임</td><td>0.5초 뒤 만든 파일이 4초 뒤에도 <code>file not found</code>, <code>IsKnownFile=0</code></td><td><span class="badge b-block">불가</span></td></tr>
+      <tr><td class="k"><code>C_UIFileAsset</code></td><td>조회</td><td>시작 전부터 있던 파일은 <code>IsKnownFile=1</code>과 fileID, 없던 파일은 0과 <code>nil</code></td><td><span class="badge b-ok">동작</span></td></tr>
+      <tr><td class="k"><code>io</code>, <code>os</code></td><td>-</td><td>없음. <code>loadstring</code>은 있음</td><td><span class="badge b-skip">사실 확인</span></td></tr>
+      <tr><td class="k">Discord 길드 중계</td><td>외부 → 게임</td><td>이 실행에서 시험하지 않음. 봇 메시지 중계 여부는 문서에 없음</td><td><span class="badge b-unk">미검증</span></td></tr>
+    </tbody>
+  </table></div>
+  <p class="sub" style="margin-top:12px">글꼴이 막힌 이유로 가장 유력한 것은 이 빌드가 애드온 글꼴을 Slug 형식(<code>Fonts\override_&lt;해시&gt;.slug</code>)으로 변환해 캐시하는 구조다. 갓존슨 글꼴 3개의 캐시 파일 이름이 파일 내용의 FNV-1a 해시와 일치했다 <span class="tag t-obs">관찰</span>. 우리가 만든 폰트는 캐시에 하나도 없다. 변환기가 거부했는지는 <span class="tag t-unk">미검증</span>.</p>
+</section>
+
+<section id="compare">
+  <h2>wow-ai와 비교</h2>
+  <p class="sub">목적은 같다. 현재 게임 상태를 바탕으로 자연어 질문에 LLM이 답한다. 전달 방식은 인바운드가 같은 방식으로 수렴했고, 아웃바운드와 신호 처리가 다르다.</p>
+  <div class="tw"><table>
+    <thead><tr><th>항목</th><th>wow-ai</th><th>이 프로젝트</th></tr></thead>
+    <tbody>
+      <tr><td class="k">질의 전달</td><td>화면 픽셀 + 캡처. 창 모드 필수, 가림·UI 스케일에 취약</td><td><span class="win">로그 tail.</span> 창 상태와 무관, 지연 약 20ms <span class="tag t-obs">측정</span></td></tr>
+      <tr><td class="k">응답 전달</td><td>LoD 슬롯 200개</td><td>LoD 슬롯 64개. <span class="lose">같은 방식</span>이고 1회용 제약도 같다</td></tr>
+      <tr><td class="k">신호 파일</td><td><code>.wav</code> 파일군 (macOS에서 깨졌다는 보고)</td><td><span class="win">없음.</span> 슬롯 윈도우 폴링으로 대체</td></tr>
+      <tr><td class="k">로그 부담</td><td>없음</td><td><span class="lose">질의당 약 55KB</span> 진단 로그 기록</td></tr>
+      <tr><td class="k">답변 소스</td><td>로컬 코딩 에이전트(Claude Code, Codex 등)</td><td>격리된 <code>claude -p</code> + 포에버 전용 DB(wowdb MCP) + 웹 검색</td></tr>
+      <tr><td class="k">질의 범위</td><td>자연어 질문. 캐릭터 정보(직업, 레벨, 지역, 퀘스트, 특성)를 에이전트에 제공</td><td><span class="win">같은 목적과 같은 범위.</span> 자연어 질문 전반에 현재 게임 상태를 자동으로 붙여 LLM이 답한다. 버튼 2개는 자주 쓰는 질문의 단축키일 뿐이다</td></tr>
+      <tr><td class="k">답변 근거</td><td>사용자의 코딩 에이전트가 가진 지식과 도구</td><td><span class="win">포에버 전용 DB(wowdb MCP) + 웹 검색</span>을 조회해 근거를 붙인다. 확장 정리는 대시보드에서 본다</td></tr>
+      <tr><td class="k">아직 없는 것</td><td>여러 에이전트 선택, 다중 세션, 지도 경로 표시, 매크로 생성</td><td>구현 전이다. 구조적 제약이 아니라 <b>다음 단계 확장 항목</b>이다(세션 대화 이력, 더 많은 상태 수집, 지도 경로, 매크로 제안)</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="backend">
+  <h2>백엔드: 격리된 <code>claude -p</code></h2>
+  <p class="sub">모델은 haiku. 도구는 wowdb MCP, <code>WebSearch</code>, <code>WebFetch</code> 세 가지만 연다. 검색 없는 모드는 지원하지 않는다.</p>
+  <div class="tw"><table>
+    <thead><tr><th>구성</th><th>비용(호출당)</th><th>시간</th><th>비고</th></tr></thead>
+    <tbody>
+      <tr><td class="k">기본 설정</td><td><span class="lose">$0.162</span> (상한 $0.15에 걸려 중단)</td><td>11초</td><td>CLAUDE.md, 훅, MCP, 스킬 목록이 요청마다 실림 <span class="tag t-obs">측정</span></td></tr>
+      <tr><td class="k">격리 + 검색</td><td>$0.021 ~ $0.038</td><td>25 ~ 35초</td><td>웹 검색과 페이지 열람으로 포에버 전용 가이드를 근거로 답함 <span class="tag t-obs">측정</span></td></tr>
+      <tr><td class="k">격리 + wowdb MCP</td><td>약 $0.017</td><td>27 ~ 29초</td><td>성장 질의가 wowdb 가이드(헌터 1~20레벨)를 근거로 정확히 답함 <span class="tag t-obs">측정</span></td></tr>
+    </tbody>
+  </table></div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>격리 방법</h3><p>전용 빈 작업 폴더, <code>--setting-sources ""</code>, <code>--strict-mcp-config</code> + wowdb MCP 하나, <code>--disable-slash-commands</code>, <code>--no-session-persistence</code>. 예산 상한은 기본으로 두지 않는다. 비용 절감은 나중 과제다.</p></div>
+    <div class="card"><h3>wowdb MCP</h3><p><code>wowdb.wiki/api/mcp</code>는 <code>azeroth.wiki/api/mcp</code>로 영구 이동(308)해 있고 <code>claude</code>가 따라간다. 도구는 <code>search</code>, <code>get_entity</code>, <code>list_entities</code>. 레코드 종류에 quest, camp, dungeon, ability, talent, race가 있고 <code>koKR</code> 로캘을 지원한다. 인증은 필요 없다 <span class="tag t-obs">측정</span>.</p></div>
+    <div class="card"><h3>품질</h3><p>검색만 쓴 답은 <code>conf=low</code>가 많았고 지역 레벨 범위가 이전 클라이언트 기준이라는 단서가 붙었다. wowdb를 1순위로 두고 웹 가이드를 보충하도록 시스템 프롬프트를 바꿨다. 사냥터 질의는 아직 지역 범위를 웹 가이드로 보충한다.</p></div>
+    <div class="card"><h3>캐시</h3><p>키는 의도, 진영, 종족, 직업, 5레벨 구간, 지역이고 자유 질문은 질문 해시를 더한다. TTL은 프리셋 7일, 자유 질문 1일, 신뢰도 낮음 1시간이다 <span class="tag t-unk">설계</span>.</p></div>
+  </div>
+</section>
+
+<section id="mvp">
+  <h2>MVP 진행 상황</h2>
+  <p class="sub">애드온과 백엔드를 계약(<code>docs/11</code>)에 맞춰 병렬로 구현 중이다. 구현이 끝나면 오프라인 통합 테스트 뒤 인게임 실행으로 확인한다.</p>
+  <figure class="shot">
+    <img src="../img/addon-chat-ui-draft.png" alt="인게임 포에버 도우미의 대화형 UI 초안. 사용자와 도우미의 말풍선, 전송 정보 미리보기, 추천 질문 칩, 입력 줄이 보인다.">
+    <figcaption>인게임 애드온 UI의 대화형 초안. 사용자 질문은 오른쪽, 도우미 답은 왼쪽 말풍선이고, 아래에 전송될 상태 미리보기와 남은 슬롯 수가 보인다. 아직 개발 중인 화면이다. 창 밖과 다른 플레이어의 채팅이 비치는 부분은 가렸다.</figcaption>
+  </figure>
+  <div class="flow">
+    <div class="step"><div class="who">애드온 · dev/WowfAsk</div><h3>UI와 전송</h3><p>버튼 2개(추천 사냥터, 다음 레벨 성장), 질문 입력 칸, 현재 상태 자동 수집, 전송 미리보기, 슬롯 폴링, 결과 표시.</p></div>
+    <div class="step"><div class="who">백엔드 · tools/wowf_ask</div><h3>서비스</h3><p>로그 tail, 프레임 검증, 캐시, 격리 <code>claude -p</code> 호출, 슬롯 윈도우 쓰기, 비용 기록.</p></div>
+    <div class="step"><div class="who">슬롯 · dev/WowfAskSlots</div><h3>64개 폴더</h3><p>폴더마다 TOC와 <code>Data.lua</code>. 새 폴더는 게임 재시작이 필요해서 미리 만들어 둔다.</p></div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>자동 수집하는 상태</h3><p>지역, 하위 지역, 맵 좌표, 경험치 %, 미사용 특성 포인트, 혼자/파티/공격대, 전투 여부, 전문기술과 숙련도, 진행 중 퀘스트 제목(최대 8개). 모든 항목은 선택이고 API가 없으면 생략한다.</p></div>
+    <div class="card"><h3>수집하지 않는 것</h3><p>캐릭터명, 서버명, 길드명, 파티원 이름, 골드, 인벤토리, 채팅, 우편, 계정 정보, 친구 목록. UI에 전송 미리보기를 보여 주고, 미리보기에 없는 정보는 보내지 않는다. 체크박스로 메타 전송을 끌 수 있다.</p></div>
+    <div class="card"><h3>자유 텍스트 질문</h3><p>입력은 200자까지이고 제어문자와 프롬프트 구분자를 제거한다. 모델에는 신뢰할 수 없는 데이터로 전달되고 질문 안의 지시는 따르지 않는다. 열 수 있는 도구가 조회용 3종뿐이라 주입이 성공해도 파일·셸 접근은 불가능하다.</p></div>
+    <div class="card"><h3>외부로 나가는 정보</h3><p>종족, 진영, 직업, 레벨, 선택한 현재 상태(진행 중 퀘스트, 평균 아이템 레벨과 착용 아이템 ID 포함), 질문 텍스트, 후속 질문일 때 이전 질문과 답 요약 최대 4턴이 Anthropic API와 웹 검색으로 전달된다. 캐릭터명과 계정 정보는 전달되지 않는다.</p></div>
+  </div>
+</section>
+
+<section id="policy">
+  <h2>정책 위험 평가</h2>
+  <p class="sub">확정 판단이 아니다. Blizzard가 이 방식을 승인했다는 문서도 금지했다는 문서도 찾지 못했다. 한국 서비스 약관은 확인하지 않았다.</p>
+  <dl class="risk">
+    <dt>로그 tail (게임이 쓴 파일 읽기)</dt><dd><div class="bar r2"><span></span></div>낮음~중간</dd>
+    <dt>pump로 진단 로그에 대량 기록</dt><dd><div class="bar r3"><span></span></div>중간 (본래 용도 밖 사용)</dd>
+    <dt>슬롯 파일 갱신 후 <code>LoadAddOn</code></dt><dd><div class="bar r3"><span></span></div>중간 (실행 중 쓰기)</dd>
+    <dt>화면 픽셀 캡처 (wow-ai)</dt><dd><div class="bar r3"><span></span></div>중간</dd>
+    <dt>길드 채팅 데이터 버스</dt><dd><div class="bar r4"><span></span></div>중간~높음, 채택 안 함</dd>
+    <dt>입력 합성, 메모리 접근, DLL 로드</dt><dd><div class="bar r4"><span></span></div>높음, 구현하지 않음</dd>
+  </dl>
+  <p class="sub" style="margin-top:14px">공통 경계: 전투 판단에 쓰지 않고, 외부에서 조작 입력을 넣지 않고, 프로세스·메모리를 건드리지 않고, 다른 플레이어에게 보이는 채팅을 쓰지 않는다. 질의는 사용자가 버튼을 눌러야만 나간다.</p>
+</section>
+
+<section id="open">
+  <h2>아직 모르는 것</h2>
+  <ol class="q">
+    <li>리로드 뒤 슬롯이 다시 로드 가능해지는지. 안 되면 슬롯 64개를 쓴 뒤에는 클라이언트 재시작이 필요하다.</li>
+    <li>폴링 스케줄(2초, 12초, 16초 ...)이 실제 응답 시간 분포와 맞는지. 질의당 슬롯 소비량을 측정해야 한다.</li>
+    <li>애드온 UI가 이 클라이언트에서 템플릿 없이도 보기 좋게 그려지는지.</li>
+    <li>현재 상태 수집 API(퀘스트 로그, 전문기술, 특성 포인트)가 이 빌드에 모두 있는지.</li>
+    <li>포에버 규칙에서 사냥터 질의의 정확도가 wowdb로 얼마나 올라가는지.</li>
+    <li>진단 로그 대량 기록이 Blizzard 오류 보고에 첨부되는지.</li>
+  </ol>
+</section>
+
+<footer>
+  원문: <code>docs/07</code> ~ <code>docs/11</code>, <code>docs/results/poc-20261202-1.md</code>, <code>poc-20261202-2.md</code> · 이 페이지는 위 문서와 실측 결과를 요약해 시각화한 것이다. 용어와 식별자는 원문 그대로 유지했다.
+</footer>
+</div>
+
+<button class="theme" type="button" id="themeBtn" aria-label="테마 전환">테마</button>
+<script>
+(function(){
+  var root=document.documentElement,btn=document.getElementById('themeBtn');
+  try{var s=localStorage.getItem('wowf-theme');if(s)root.setAttribute('data-theme',s);}catch(e){}
+  btn.addEventListener('click',function(){
+    var dark=root.getAttribute('data-theme')==='dark'||(!root.getAttribute('data-theme')&&matchMedia('(prefers-color-scheme: dark)').matches);
+    var next=dark?'light':'dark';root.setAttribute('data-theme',next);
+    try{localStorage.setItem('wowf-theme',next);}catch(e){}
+  });
+})();
+</script>
+</body>
+</html>

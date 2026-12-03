@@ -1,0 +1,182 @@
+{
+ "bench": "sources",
+ "env": {
+  "python": "3.13.17",
+  "platform": "Windows-11",
+  "machine": "AMD64",
+  "cpu_count": 16,
+  "sqlite": "3.50.4",
+  "t": "2026-12-03T04:50:38"
+ },
+ "results": {
+  "eval": {
+   "run": "tools/wowf_ask/eval_grounding/runs/2026-12-03-baseline.json",
+   "n_questions": 74,
+   "model": "haiku",
+   "parallel": 3,
+   "mcp": {
+    "wowdb": true,
+    "wowlocal": true,
+    "wowwiki": true,
+    "wowfstate": false,
+    "wowgame": false
+   },
+   "tool_calls_total": 155,
+   "calls_by_source": {
+    "local": 123,
+    "wiki": 8,
+    "wowdb": 15,
+    "web": 9
+   },
+   "share_by_source": {
+    "local": 0.794,
+    "wiki": 0.052,
+    "wowdb": 0.097,
+    "web": 0.058
+   },
+   "calls_by_tool": {
+    "mcp__wowlocal__local_place": 29,
+    "mcp__wowlocal__local_quest": 18,
+    "mcp__wowlocal__local_npc": 15,
+    "mcp__wowlocal__local_spell": 15,
+    "mcp__wowlocal__local_ability": 14,
+    "mcp__wowdb__search": 13,
+    "mcp__wowlocal__local_search": 10,
+    "mcp__wowlocal__local_item": 9,
+    "mcp__wowwiki__wiki_search": 8,
+    "WebSearch": 6,
+    "mcp__wowlocal__local_recipe": 6,
+    "mcp__wowlocal__local_chain": 3,
+    "WebFetch": 3,
+    "mcp__wowdb__get_entity": 2,
+    "mcp__wowlocal__local_talent": 2,
+    "mcp__wowlocal__local_race": 2
+   },
+   "questions_using_source": {
+    "local": 68,
+    "wiki": 7,
+    "wowdb": 11,
+    "web": 4
+   },
+   "question_share_using_source": {
+    "local": 0.919,
+    "wiki": 0.095,
+    "wowdb": 0.149,
+    "web": 0.054
+   },
+   "wowdb_by_category": {
+    "place": "1/15",
+    "npc": "3/8",
+    "quest": "0/8",
+    "item": "3/6",
+    "ability": "0/10",
+    "recipe": "1/5",
+    "chain": "0/3",
+    "rcf": "0/6",
+    "trap": "0/6",
+    "oos": "0/4",
+    "general": "3/3"
+   },
+   "e2e_ms_by_path": {
+    "local_only": {
+     "n": 59,
+     "p50": 18180.0,
+     "p95": 30081.2,
+     "mean": 19520.7288,
+     "min": 10310.0,
+     "max": 48443.0
+    },
+    "wowdb_or_web": {
+     "n": 12,
+     "p50": 28615.5,
+     "p95": 46508.2,
+     "mean": 30695.4167,
+     "min": 16492.0,
+     "max": 47694.0
+    },
+    "no_tools": {
+     "n": 3,
+     "p50": 10146.0,
+     "p95": 11746.2,
+     "mean": 9691.0,
+     "min": 7003.0,
+     "max": 11924.0
+    }
+   },
+   "avg_tools_per_q": 2.09,
+   "lexicon_ms": 457,
+   "note": "평가 실행은 병렬 3, 프로필 상태·게임 API 끔, 사전 조회 도입 이전 기준선. ms 는 LLM 포함 e2e(경로별 차이 참고용)"
+  },
+  "cq": {
+   "n": 198,
+   "coverage": {
+    "sufficient": 71,
+    "partial": 84,
+    "gap": 43
+   },
+   "non_sufficient_gap_reason_prefix": {
+    "data": 72,
+    "tool": 37,
+    "state": 11,
+    "edition": 7
+   },
+   "data_sources_mention_wowdb": 39,
+   "data_sources_mention_web": 34,
+   "expected_chain_mentions_wowdb": 37,
+   "expected_chain_mentions_web": 29,
+   "data_sources_local_only(db/ctx/wiki/state)": 134,
+   "coverage_x_needs_remote": {
+    "sufficient|remote=False": 71,
+    "partial|remote=True": 12,
+    "partial|remote=False": 72,
+    "gap|remote=True": 41,
+    "gap|remote=False": 2
+   }
+  },
+  "history": {
+   "costs": {
+    "n": 52,
+    "cached": 2,
+    "ok": 45,
+    "err": {
+     "error_max_structured_output_retries": 2,
+     "timeout": 5
+    },
+    "tier": {
+     "None": 20,
+     "fast": 15,
+     "deep": 17
+    },
+    "uncached_ok_ms": {
+     "n": 43,
+     "p50": 29284.0,
+     "p95": 77867.4,
+     "mean": 32010.4186,
+     "min": 6350.0,
+     "max": 95695.0
+    },
+    "cached_ms": {
+     "n": 2,
+     "p50": 4.5,
+     "p95": 7.65,
+     "mean": 4.5,
+     "min": 1.0,
+     "max": 8.0
+    }
+   },
+   "cache.json": {
+    "entries": 6,
+    "bytes": 19167
+   },
+   "entities_cache.json": {
+    "entries": 9,
+    "bytes": 2727
+   },
+   "names_ko.json": {
+    "entries": 4,
+    "bytes": 127
+   },
+   "note": "질의 이력에는 도구별 지연이 없다(costs.jsonl 은 질의 단위 ms 만). 도구별 지연은 이전 실측(wowdb 2~5s)을 인용"
+  }
+ }
+}

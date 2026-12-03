@@ -1,0 +1,54 @@
+{
+ "bench": "summary",
+ "env": {
+  "python": "3.13.17",
+  "platform": "Windows-11",
+  "machine": "AMD64",
+  "cpu_count": 16,
+  "sqlite": "3.50.4",
+  "t": "2026-12-03T04:50:38"
+ },
+ "runs": {
+  "bench_service.py": {
+   "rc": 0,
+   "s": 38.3,
+   "tail": [
+    "[bench_service] → docs/results/performance/service.json"
+   ],
+   "stderr": ""
+  },
+  "bench_spawn.py": {
+   "rc": 0,
+   "s": 42.9,
+   "tail": [
+    "[bench_spawn] → docs/results/performance/spawn.json"
+   ],
+   "stderr": ""
+  },
+  "bench_db.py": {
+   "rc": 0,
+   "s": 38.6,
+   "tail": [
+    "[bench_db] → docs/results/performance/db.json"
+   ],
+   "stderr": ""
+  },
+  "bench_addon.py": {
+   "rc": 0,
+   "s": 0.2,
+   "tail": [
+    "[bench_addon] → docs/results/performance/addon.json"
+   ],
+   "stderr": ""
+  },
+  "bench_sources.py": {
+   "rc": 0,
+   "s": 0.2,
+   "tail": [
+    "[bench_sources] → docs/results/performance/sources.json"
+   ],
+   "stderr": ""
+  }
+ },
+ "quick": false
+}

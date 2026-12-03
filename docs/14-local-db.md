@@ -1,0 +1,388 @@
+# 14. 로컬 DB (계약 19, v7.0): QuestieDB 파생 SQLite와 LoD 데이터 애드온
+
+목표: wowdb 원격 검색 의존을 줄인다. 백엔드는 `data/db/local.sqlite`를 MCP `wowlocal`로 조회하고, 애드온은 LoD 데이터 애드온 `WowfAskData`에서 한국어 이름과 좌표를 직접 읽는다. 생성기는 `tools/wowf_db/build.py`, 계약은 [`11-mvp-contract.md`](11-mvp-contract.md) 19절.
+
+다른 애드온 묶음의 파일은 읽지도 복사하지도 않았다. 원천은 아래 표의 공개 저장소뿐이다.
+
+## 1. 원천과 고정 sha
+
+| 원천 | 쓰는 파일 | 고정 | 라이선스 |
+|---|---|---|---|
+| QuestieDB `github.com/Questie/QuestieDB` | `data/Forever/forever{Quest,Npc,Item,Object}DB.lua`, `data/Forever/conversion.json`, `l10n/Forever/lookup{Quests,Npcs,Items,Objects}/koKR.lua`, `l10n/Forever/lookupOverrides.lua`(koKR만), `src/meta/{quest,npc,item,object}Meta.lua`(필드 순서 검증), `support/Forever/Zones/areaIdToUiMapId.lua`(지역→지도), `LICENSE.md`, `gpl-3.0.md`, `PROVENANCE.md` | `08d2eaa6f4bc3db7cd5577dc3ecef91d5a4ecc29` (2026-12-02T07:58:09Z, 취득 2026-12-02) | 아래 3절. "GPL-3.0"으로 단정할 수 없음 |
+| Questie `github.com/Questie/Questie` (라이선스 참고용, 데이터 원천 아님) | `LICENSE.md` | `70646dc5e41be1fb594b686c2abd49333b77cb3a` (취득 2026-12-02) | QuestieDB LICENSE.md가 "Questie에서 가져온 부분은 Questie 라이선스를 따른다"고 해서 함께 보관 |
+| wago.tools DB2 공개 CSV(제품 `wowf`) | 주문, 직업 기술, 특성, 제작법, 마법부여, 업적, 평판, 종족, 직업, 던전, 지역 이름, 아이템 품질/아이콘 (11절) | 빌드 `1.60.1.71139`, 파일 45개 SHA-256 고정(취득 2026-12-03) | 오픈소스 라이선스 없음. Blizzard 게임 데이터. 계약 19.6 예외로 사용 |
+
+- 파일별 blob sha와 크기는 [`tools/wowf_db/SOURCES.lock.json`](../tools/wowf_db/SOURCES.lock.json)에 있다. 빌드는 그 sha의 파일만 받고(`gh api .../contents/<path>?ref=<sha>`, 순차), 받은 바이트의 git blob sha를 잠금과 대조한다. 다르면 중단한다.
+- 새 sha로 올리는 것은 `build --update`일 때뿐이다. 올린 뒤에는 이 문서의 sha와 README 표도 고친다.
+- 받은 Lua는 **실행하지 않는다**. `tools/wowf_ask/api_catalog.py`의 리터럴 토크나이저와 값 파서(수정 없이 import)로 `[id] = {...}` 한 줄씩 읽는다. 이름 참조, 산술식, 함수 호출이 섞인 항목은 거부하고 건수를 보고한다(실제 빌드: 0건).
+
+## 2. 재생성
+
+```
+python -X utf8 tools/wowf_db/build.py build              # 잠긴 sha로 SQLite + 애드온 데이터
+python -X utf8 tools/wowf_db/build.py build --only sqlite
+python -X utf8 tools/wowf_db/build.py build --update     # QuestieDB HEAD로 잠금 갱신 후 빌드
+python -X utf8 tools/wowf_db/build.py check              # 잠금 sha = 원본 캐시 = SQLite meta = 애드온 Data_meta 인지
+python -X utf8 tools/wowf_db/build.py stats
+python -X utf8 -m unittest discover -s tools/wowf_db -p "test_*.py"
+```
+
+- 원본 캐시: `data/db/raw/<owner_repo>/<sha>/<path>` (gitignore).
+- 커밋 대상: 생성기, 테스트, `SOURCES.lock.json`, `dev/WowfAskData/WowfAskData.toc`, `dev/WowfAskData/Data.lua`(로더), `dev/WowfAskData/Licenses/*`. 커밋하지 않는 것: `data/db/`, `dev/WowfAskData*/Data_*.lua`(데이터). TOC와 Licenses의 날짜는 잠금의 취득일에서 오므로 같은 sha로 다시 빌드해도 git 변경이 생기지 않는다.
+- 게임 폴더에는 쓰지 않는다. `meta.build`에 넣는 클라이언트 빌드는 `C:\World of Warcraft\.build.info`를 읽기만 해서 얻는다.
+- 애드온을 게임에서 쓰려면 `AddOns`에 연결해야 한다. `tools/wowf_ask/install.ps1`은 이 작업 범위 밖이라 고치지 않았다(후속 작업자 A에게 넘김).
+
+## 3. 라이선스 단서 (가장 중요)
+
+QuestieDB `LICENSE.md`(고정 sha) 원문 인용:
+
+> QuestieDB's initial data, schema and corrections were imported from [Questie](https://github.com/Questie/Questie) (see `PROVENANCE.md`). That content and its later modifications are subject to [Questie's licensing](https://github.com/Questie/Questie/blob/master/LICENSE.md), which includes the contributions of over 100 historic Questie contributors.
+
+> Because QuestieDB and the Questie content it was built from historically never had a proper license the situation is complicated and it is unlikely we will be able to gather consent from all the historic contributors for a specific license, so when in doubt consider QuestieDB content not covered above as "all rights reserved".
+
+> That being said, the Questie team considers historic contributions made in the spirit of open source development, although of course we cannot make that statement on behalf of all individual former contributors.
+
+> Hence the Questie team is alright with others forking the repository or copying code from it under the GPLv3 terms, but we can not promise all contributors are.
+
+> This does NOT extend to the Questie name and logo! Please change them when you maintain a fork.
+
+요약:
+- 우리가 쓰는 `data/`와 `l10n/`은 PROVENANCE.md상 **Questie에서 가져온 부분**이고, 그 부분은 Questie 자체 라이선스를 따른다. Questie `LICENSE.md`도 같은 구조다. 과거 기여자 100여 명의 동의를 다 받지 못했으니 의심스러우면 "all rights reserved"로 보라고 하고, GPLv3로 동의한 기여자 명단(QuestieDB 7명, Questie 10명)을 따로 적어 둔다.
+- Questie 팀은 GPLv3 조건의 포크/복사를 **용인**한다. 다만 모든 기여자를 대신해 약속할 수는 없다고 밝힌다. 그래서 우리 산출물 어디에도 "License: GPL-3.0"이라고 단정해 쓰지 않는다. `sources.license`와 애드온 메타에는 `GPLv3 intent; mixed historic contributor licensing (see QuestieDB LICENSE.md)`라고 적는다.
+- Questie의 이름과 로고는 쓰지 않는다. 출처 줄의 "자료: QuestieDB"는 출처 표시로만 쓴다.
+- `[관찰]` PROVENANCE의 이관 기준 커밋 `454b9d0…` 시점에는 Questie 저장소 루트에 라이선스 파일이 없었다(루트 목록 확인). `LICENSE.md`는 2026-10-21 커밋 `023895b`("Added licensing information")에서 처음 추가되었다. 즉 데이터를 가져온 시점에는 라이선스가 없었고, 라이선스 문서는 나중에 붙었다. 사본은 Questie master `70646dc…`의 것이다.
+- 우리가 하는 일: 고정 sha, GPL-3.0 전문 사본, 두 LICENSE.md 사본, PROVENANCE 요약, 변경 고지(`CHANGES.txt`: 날짜, 필드 선택, 압축, 한국어 이름 병합, 좌표 대표점, 보정 미적용), `THIRD_PARTY.txt`를 `dev/WowfAskData/Licenses/`에 둔다. 모든 데이터 파일 머리말에 출처 URL, 전체 sha, 취득일, 변경 요약, 라이선스 단서 한 줄을 넣는다.
+- 배포하려면 GPLv3 조건에 맞게 생성기 소스(이 저장소의 `tools/wowf_db/`)를 함께 제공한다. 그래도 위 단서 때문에 법적 위험이 0이 되지는 않는다.
+
+## 4. SQLite 스키마 (`data/db/local.sqlite`)
+
+| 표 | 열 |
+|---|---|
+| `meta(key, value)` | `source`, `source_repo`, `source_sha`, `acquired`, `license`, `schema`, `build`(이 PC 클라이언트 빌드), `data_target_build`(QuestieDB 변환 대상 빌드), `generated_at`, `report`(JSON) |
+| `quests` | `id, name_ko, name_en, level, min_level, max_level, race_mask, class_mask, zone_id, ui_map_id, starter_kind, starter_id, ender_kind, ender_id, starters, enders, objectives_ko, objectives_en, pre_quest_group, pre_quest_single, next_quest, source_item_id, reward_items` |
+| `npcs` | `id, name_ko, name_en, subname_ko, subname_en, level_min, level_max, rank, zone_id, ui_map_id, friendly_to, npc_flags, quest_starts, quest_ends` |
+| `items` | `id, name_ko, name_en, quality, icon_file_id, item_level, required_level, class_id, subclass_id, start_quest, npc_drops, object_drops, item_drops, vendors, quest_rewards, teaches_spell` |
+| `objects` | `id, name_ko, name_en, zone_id, ui_map_id, quest_starts, quest_ends` |
+| `names_ko` | `kind, id, name_ko, name_en, in_data` (검색 색인. `in_data=0`은 한국어 표에만 있고 엔티티 데이터에는 없는 ID) |
+| `locations` | `kind, id, role(spawn/trigger), area_id, ui_map_id, x, y, zone_name_ko, status` |
+| `sources` | `entity_kind, entity_id, source, sha, license` (엔티티마다 원천 파일 경로와 sha) |
+
+- 색인: `names_ko(name_ko)`, `names_ko(name_en COLLATE NOCASE)`, `locations(kind, id)`.
+- 목록 값(`starters`, `reward_items`, `npc_drops` 등)은 JSON 문자열이다. `starters = {"npc":[..],"object":[..],"item":[..]}`이고 `starter_kind/id`는 그중 첫 번째다(npc → object → item 순).
+- `name_ko`는 한국어 이름이 없으면 **NULL**이다. 영어로 채우지 않는다(한국어 로케일에서는 한국어만 보인다는 사용자 규칙. 폴백은 소비 측이 정한다).
+- 퀘스트 데이터에는 보상 아이템 필드가 없다. `quests.reward_items`는 아이템의 `questRewards`를 거꾸로 모은 것이다.
+- `quality`, `icon_file_id`는 QuestieDB에 없어서 항상 NULL이다(6절).
+- `race_mask`는 QuestieDB 값 그대로다(예: `4294967373`처럼 32비트를 넘는 Questie식 마스크). 게임 API 비트와 같다고 가정하지 말 것 `[미검증]`.
+- QuestieDB 보정(`src/corrections/Forever/*`)은 적용하지 않았다. 원시 데이터 그대로다.
+
+## 5. 애드온 데이터 스키마 (`dev/WowfAskData/`, 후속 작업자 A용)
+
+- 폴더/TOC: `WowfAskData` (`## Interface: 16001`, `## LoadOnDemand: 1`, `## Dependencies` 없음). 용량이 24MB를 넘으면 `WowfAskData2`, `WowfAskData3` …으로 나뉜다. 각각 독립 LoD이고 구조는 같다. 현재 빌드(QuestieDB + wago)는 **한 개, 2.40MB**(Licenses 포함)다. lupa(Lua 5.1) 전체 로드는 약 290ms다 `[관찰]`.
+- 로드: `C_AddOns.LoadAddOn("WowfAskData")`(또는 `LoadAddOn`). 분할이 생겼으면 `WowfAskData2`… 도 차례로 부른다. 로드 뒤 전역 표 **`WowfAskData`** 하나가 생긴다. lupa(Lua 5.1)로 측정한 전체 로드 시간은 약 100ms다 `[관찰]`. 게임 안에서는 다를 수 있다.
+- 파일 구성: `Data_meta.lua`, `Data_q1.lua`, `Data_n1.lua`, `Data_o1.lua`, `Data_i1.lua`, `Data_s1.lua`(wago 단계가 있을 때, 고유 상수 12만 개마다 `q2`, `n2` …로 나뉨), 마지막에 로더 `Data.lua`. 데이터 파일은 `local _, T = ...` 다음에 `T.<키><번호> = { [id]={...}, ... }` 리터럴 하나만 있다. `_G`, `C_*` 접근이나 함수는 없다. 로더가 이를 `WowfAskData.q/n/o/i/s`로 합치고 `T`의 조각을 지운다.
+
+```
+WowfAskData = {
+  meta  = { source="QuestieDB", source_sha="<40자>", acquired="YYYY-MM-DD", license="GPLv3 intent; ...", schema=1,
+            wago_build="1.60.1.71139", wago_acquired="YYYY-MM-DD" },   -- wago 항목은 wago 단계가 있을 때만
+  parts = { meta, ... },          -- 분할 애드온마다 하나씩
+  q = { [questId]  = { name_ko, level, min_level, starter_kind, starter_id, ender_kind, ender_id } },
+  n = { [npcId]    = { name_ko, level_min, level_max, ui_map_id, x, y } },
+  o = { [objectId] = { name_ko, ui_map_id, x, y } },
+  i = { [itemId]   = { name_ko, quality, icon_file_id } },   -- quality/icon 은 wago(없으면 nil)
+  s = { [spellId]  = { name_ko, icon_file_id, rank_ko, learn_level } },   -- wago: 직업/종족 기술과 특성 주문만
+}
+```
+
+| 필드 | 뜻 |
+|---|---|
+| `name_ko` | 한국어 이름, 없으면 `nil`(영어 대체 없음) |
+| `starter_kind`, `ender_kind` | `1`=NPC(`n`에서 찾기), `2`=오브젝트(`o`), `3`=아이템(`i`, 시작만), `nil`=없음 |
+| `ui_map_id, x, y` | 대표 좌표 1개. `C_Map`용 uiMapId, x/y는 0~100 백분율(소수 둘째 자리). 없으면 `nil` |
+| `level`, `min_level` | 퀘스트 레벨, 수락 최소 레벨 |
+
+- 뒤쪽 `nil`은 생략되므로 `row[4]`가 없을 수 있다. 위치 인덱스로 읽고 `nil`을 허용할 것.
+- 포함 기준: 퀘스트 전부(4,244), 한국어 이름이나 좌표가 있는 NPC(9,112)와 오브젝트(4,727), 한국어 이름이 있는 아이템(14,344). 여기에 **한국어 표에만 있고 엔티티 데이터에는 없는 ID**(퀘스트 13, NPC 81, 오브젝트 118, 아이템 8,342)를 `{ name_ko }` 한 칸짜리 행으로 더했다. ID로만 찾으므로 다른 엔티티로 잘못 풀릴 일은 없지만, 그 ID가 이 클라이언트에 실제로 있는지는 확인되지 않았다 `[미검증]`. 최종 건수는 q 4,257, n 9,193, o 4,845, i 22,686이었고, wago 병합 뒤에는 i 28,749(한국어 이름 또는 아이콘이 있는 아이템), s 3,508이다. `i` 의 `quality`(0~7, `OverallQualityID`)와 `icon_file_id`(`Item.IconFileDataID`)는 wago 값이며 없으면 nil이다. `s` 의 `rank_ko`는 "1 레벨"처럼 한국어 클라이언트 표기 그대로다.
+- 출처 줄: `WowfAskData.meta.source_sha:sub(1,7)`로 "자료: QuestieDB@08d2eaa"처럼 표시한다.
+- 필드 순서를 바꾸면 `build.py`의 `ADDON_FIELDS`, `addon_rows`, 이 절을 같이 고친다(`meta.schema` 증가).
+
+## 6. 좌표 변환과 한계
+
+- QuestieDB의 `spawns`는 `{[AreaTable ID] = {{x, y, phase?}, ...}}`이고 x/y는 그 지역 지도 기준 백분율이다. `data/Forever/*`는 이미 Era→Forever 좌표 변환이 끝난 결과다(`conversion.json`: 49개 지도 중 4개 계수 변경, 대상 빌드 1.60.1.69893). 그래서 **좌표 계수를 다시 적용하지 않는다**. `[관찰]` NPC/Item/Object DB의 sha256은 `conversion.json`의 `output_sha256`과 같다. Quest DB는 다르다(변환 뒤 퀘스트 파일이 다시 수정된 것으로 보인다 `[미검증]`. 퀘스트 좌표는 `triggerEnd` 41개뿐이다).
+- 지역 ID → uiMapId: `support/Forever/Zones/areaIdToUiMapId.lua`의 override 표를 먼저 보고 본 표를 다음에 본다(긴 문자열 본문을 줄 단위 정규식으로 읽음).
+  - 값 0(표시 억제) → NULL
+  - override 중 "Referenced dungeon area / synthetic dungeon alias"(던전 입구용, 이 클라이언트의 네이티브 층 지도 아님) → NULL
+  - `conversion.json`의 대상 빌드 지도 목록(60개)에 없는 uiMapId → NULL(`non_native`)
+  - `X -> Y` 주석(하위 지역을 상위 지도로 보냄) → 지도만 고른 것이고 좌표 재투영은 아님 → 상태 `ancestor` `[미검증]`
+  - `{-1,-1}` → 인스턴스 안에 있다는 표시일 뿐 좌표가 아님 → x/y/ui_map_id NULL, 상태 `instance`
+- 실제 빌드 결과 `[관찰]`: locations 106,113행 중 **103,270행(97.3%) 변환 성공**, 2,843행은 `instance`(NPC 2,125, 오브젝트 718). `unmapped`, `non_native`, `ancestor` 상태의 spawn은 0건이다. 엔티티 대표 지역(`zoneID`)의 uiMapId는 NPC 6,507/10,119, 오브젝트 4,415/6,645, 퀘스트 2,795/4,244(음수 `zoneOrSort` 983건은 QuestSort라 지도 아님)이다.
+- 던전 입구 좌표(`support/Forever/Zones/dungeons.lua`)는 `conversion.json`이 "not converted" 목록에 올린 자료라 쓰지 않았다. 그래서 `instance` 2,843행에는 입구 좌표를 대신 넣지 않았다.
+- `zone_name_ko`는 항상 NULL이다. QuestieDB 엔티티 로컬라이즈는 지역 이름을 다루지 않는다. 게임 안에서는 `C_Map.GetMapInfo(uiMapId).name`으로 얻는다.
+- 지역 표는 빌드 1.60.1.69893/70291까지 검토된 것이고 이 PC 클라이언트는 1.60.1.71139다. 그 사이에 바뀐 지도는 반영되지 않았을 수 있다 `[미검증]`.
+- `conversion.json`은 이 데이터를 "a converted Era baseline, not complete Forever content"라고 설명한다. 포에버에서 새로 생긴 퀘스트/NPC는 빠져 있을 수 있다. 그럴 때는 wowdb로 넘어간다.
+- `l10n/Forever/traces/*`(게임 내 추적 번역)와 `src/corrections/*`는 계약 19.1 범위 밖이라 쓰지 않았다.
+
+## 7. wago.tools 조사 결과 (2026-12-02 시점 미사용 사유. 2026-12-03 계약 19.6 예외로 사용 시작, 11절)
+
+- `[관찰]` 2026-12-02 `https://wago.tools/api/builds`를 1회 요청했다. 제품 `wowf` 목록에 이 PC의 빌드 **1.60.1.71139**가 있다(2026-11-25 등록). `https://wago.tools/db2/SpellName/csv?build=1.60.1.71139`에 HEAD 1회를 보냈고 `200 text/csv`였다. 내보내기 자체는 가능하다.
+- 그러나 이용 조건(terms, 자동 수집이나 재배포 허용 여부)을 찾지 못했다. wago.tools 첫 화면은 SPA라 약관 링크가 정적 HTML에 없고, `/terms`는 404였다. `wago.io/terms-of-service`는 스크립트로만 렌더되어 내용을 확인하지 못했다. 계약 19.1("각 원천의 라이선스를 확인하지 못하면 쓰지 않는다")에 따라 **구현하지 않았다**. 그 밖에는 요청하지 않았다(모두 순차, 총 6회: builds 1, 첫 화면 2(그중 1회는 403), 약관 페이지 2, CSV HEAD 1).
+- 추천: 이용 조건이 확인되면 아이템 품질(`ItemSparse`의 품질 열)과 아이콘 fileID(`Item`의 아이콘 열), 주문 이름(`SpellName`)만 `build=<클라이언트 빌드>`로 받아 `items.quality`, `items.icon_file_id`를 채우는 것이 가치가 크다. 표/열 이름과 한국어 로케일 파라미터는 `[미검증]`이다. 그때까지 주문 랭크, 아이템 품질, 아이콘은 wowdb 폴백을 쓴다.
+
+## 8. MCP `wowlocal` (`tools/wowf_ask/local_mcp.py`)
+
+```
+python -X utf8 tools/wowf_ask/local_mcp.py --db data/db/local.sqlite
+```
+
+- 규약은 `state_mcp.py`와 같다(줄 단위 JSON-RPC 2.0, 프로토콜 2025-03-26, 배치 미지원). 네트워크를 쓰지 않는다.
+- SQLite는 `file:<경로>?mode=ro` URI와 `PRAGMA query_only`로 연다. 질의는 전부 매개변수화하고 LIKE의 `% _ \`는 `ESCAPE '\'`로 이스케이프한다. 결과 JSON은 UTF-8 12KB 이하이며 넘으면 가장 긴 목록부터 반씩 줄이고 `truncated:true`를 붙인다.
+- 도구: `local_search(query, kind?, limit?)`(한국어 부분 일치, 영어 대소문자 무시 일치/접두/부분 일치, 정확 > 접두 > 부분 순), `local_get(kind, id)`, `local_quest(id|name)`(시작/종료와 좌표, 목표, 보상, 선행, 다음), `local_npc(id|name)`(위치 최대 15곳, 퀘스트, 드롭 아이템), `local_item(id|name)`(드롭 NPC/오브젝트와 대표 좌표, 판매, 보상 퀘스트). 모든 결과에 `source: "QuestieDB@<sha7>"`가 붙는다.
+- `claude_runner`에 붙이는 일(19.3 둘째 항목)은 이 작업 범위 밖이다. DB 파일이 없으면 도구가 "wowdb를 쓰세요" 오류를 돌려준다.
+
+## 9. 진영 필터 (`wowlocal`)
+
+사용자 요구: 진영(호드/얼라이언스)에 따라 답이 완전히 달라야 한다.
+
+- 서버 인자 `--faction Alliance|Horde|Neutral`(생략 가능)와 도구 인자 `faction`(선택)이 있다. **서버 인자가 있으면 그것이 우선**이고, 에이전트가 도구 인자로 다른 진영을 넘겨도 무시한다. 둘 다 없으면 필터 없이 예전과 같이 동작한다. `Neutral`은 진영 전용 항목을 빼지 않고 표기만 한다.
+- 퀘스트 판정(`race_mask`): 0 또는 NULL이면 공용(`both`)이다. 얼라이언스 종족 비트(Human 1, Dwarf 4, NightElf 8, Gnome 64, 합 77)만 있으면 `Alliance`, 호드 종족 비트(Orc 2, Undead 16, Tauren 32, Troll 128, 합 178)만 있으면 `Horde`, 양쪽이 섞이면 `both`다. 그 밖의 비트만 있으면 `unknown`이고 빼지 않는다.
+- 상위 비트의 의미 `[관찰]`:
+  - 실제 DB 분포: 0(1,464건), 4294967373 = 2^32 + 77(1,321건), 8589934770 = 2^33 + 178(1,170건). 나머지는 1, 4, 5, 8, 16, 32, 65, 128, 130, 144 같은 하위 비트 단일값이다(DB 전체 판정: 공용 1,464, 얼라 1,488, 호드 1,292).
+  - 근거 1: QuestieDB `src/corrections/enum/expansions.lua`(고정 sha)의 Forever `raceKeys`에 `[95] = 4294967296 -- SKYBORNE_ALLIANCE`, `[96] = 8589934592 -- SKYBORNE_HORDE`가 있다. 같은 파일에서 `ALL_ALLIANCE = classicAlliance + raceMaskById[95]`, `ALL_HORDE = classicHorde + raceMaskById[96]`이다.
+  - 근거 2: `conversion.json`의 `quest_race_masks`가 `{"77": 4294967373, "178": 8589934770}`, 즉 진영 전체 마스크를 Forever 신규 종족이 포함된 값으로 바꿨다고 기록한다.
+  - 따라서 비트 32는 얼라이언스 쪽, 비트 33은 호드 쪽 Forever 신규 종족이다. 구현은 하위 32비트 판정에 이 두 비트를 각 진영에 더해 판정한다. 실제 값에서는 하위 32비트만 본 결과와 같다.
+- NPC 판정(`friendly_to`, QuestieDB `friendlyToFaction`): `'A'`면 얼라이언스에만 우호(호드 도시/시설의 반대편), `'H'`면 호드에만 우호, `'AH'`면 양쪽 우호, NULL이면 양쪽 모두 적대(몬스터 등 공격 대상)다. 실제 분포는 A 2,045, H 1,451, AH 2,459, NULL 4,164다. 진영이 정해지면 반대 진영 전용(`'A'` 또는 `'H'`) NPC만 뺀다. `hostile`과 `both`는 그대로 두고, 그 밖의 값은 `unknown`으로 표기하되 빼지 않는다.
+- 빼는 곳:
+  - `local_search`의 퀘스트와 NPC 결과
+  - `local_quest`/`local_npc`/`local_item`을 이름으로 찾을 때의 후보
+  - `local_quest`의 시작/종료 NPC, 선행 퀘스트
+  - `local_npc`의 주는/받는 퀘스트
+  - `local_item`의 보상 퀘스트, 드롭 NPC, 판매 NPC
+- 응답에는 `viewer_faction`과 `faction_filtered`(이번 호출에서 뺀 건수)가 붙고, 퀘스트와 NPC 항목에는 `faction`이 붙는다. `local_search`는 일치 항목을 최대 500건까지 훑으며 센다.
+- id로 직접 조회할 때(`local_get`, `local_quest/npc/item`의 `id`)는 빼지 않고 `faction`과 `opposite_faction: true`만 표기한다.
+- 한계: QuestieDB 보정을 적용하지 않은 원시 마스크라서, 보정으로 진영이 바뀐 퀘스트는 반영되지 않는다 `[미검증]`. `friendly_to`는 NPC의 진영 템플릿에서 나온 값이라 중립 도시 NPC나 일부 이벤트 NPC는 실제 게임과 다를 수 있다 `[미검증]`.
+
+## 10. 종족 필터 (`wowlocal`)
+
+사용자 요구: 직업이 같아도 종족에 따라 답이 달라야 한다.
+
+- 서버 인자 `--race <토큰>`과 도구 인자 `race`가 있다. 서버 인자가 우선이고 도구 인자로 우회할 수 없다. 둘 다 없으면 종족 필터 없이 동작한다. 진영 필터와는 따로 동작하므로 둘 다 주는 것이 정상 경로다.
+- 토큰은 애드온이 보내는 `UnitRace`의 두 번째 반환값(영어)이다. 매핑:
+
+| 토큰 | race_mask 비트 | 진영 |
+|---|---|---|
+| `Human` | 1 | Alliance |
+| `Orc` | 2 | Horde |
+| `Dwarf` | 4 | Alliance |
+| `NightElf` | 8 | Alliance |
+| `Scourge`(별칭 `Undead`) | 16 | Horde |
+| `Tauren` | 32 | Horde |
+| `Gnome` | 64 | Alliance |
+| `Troll` | 128 | Horde |
+
+- 근거 `[관찰]`:
+  - QuestieDB(고정 sha) `src/corrections/enum/expansions.lua`의 `raceMaskById`(race ID → 비트: 1→1, 2→2, 3→4, 4→8, 5→16, 6→32, 7→64, 8→128, 9→256 GOBLIN, 95→2^32 SKYBORNE_ALLIANCE, 96→2^33 SKYBORNE_HORDE)를 보았다.
+  - 같은 파일의 Forever `raceKeys`는 위 8종족, `GOBLIN`, `SKYBORNE_ALLIANCE/HORDE`다.
+  - 실제 DB의 종족 단일 마스크 분포: NightElf(8) 49, Tauren(32) 40, Undead(16) 33, Dwarf(4) 30, Human(1) 27, Troll(128) 16, Orc(2) 5, Gnome(64) 4. 조합 마스크는 5(Human+Dwarf) 37, 130(Orc+Troll) 15, 65(Human+Gnome) 14, 144(Undead+Troll) 12, 68(Dwarf+Gnome) 6, 162(Orc+Tauren+Troll) 1. 비트 256(Goblin)을 쓰는 퀘스트는 없다.
+- 매핑하지 않는 토큰: `Goblin`, Skyborne 계열 등. Goblin은 Forever 진영 마스크(`ALL_HORDE`)에 들어 있지 않고, Skyborne의 `UnitRace` 토큰은 확인하지 못했다 `[미검증]`. 이런 토큰은 종족 필터를 적용하지 않고 진영 필터만 쓴다. 응답에 `race_note`를 붙인다.
+- 판정: 비트 32와 33(Forever 신규 종족 진영 비트)은 진영 판정에만 쓰고 종족 판정에서는 뺀다.
+  - 마스크가 0이면 `race_ok: true`
+  - 남은 하위 비트에 플레이어 비트가 있으면 `true`, 없으면 `false`(제외)
+  - 진영 비트만 있으면 `"unknown"`(제외하지 않음)
+  - 같은 진영의 다른 종족 전용 퀘스트(예: NightElf 전용 49건)도 빠진다.
+- 응답과 표기:
+  - 응답에 `viewer_race`와 `race_filtered`가 붙고, 퀘스트 항목에 `race_ok`가 붙는다.
+  - 진영 제외가 먼저 적용되고, 그 뒤 남은 것 중 종족 때문에 빠진 것만 `race_filtered`로 센다.
+  - id 직접 조회는 빼지 않고 `race_ok`와 `opposite_race: true`만 붙인다.
+  - NPC에는 종족 정보가 없으므로 종족 필터를 적용하지 않는다.
+- 실제 DB `[관찰]`: 받을 수 있는 퀘스트는 Human 2,863, NightElf 2,834, Orc 2,655, Tauren 2,675건이다(전체 4,244). 퀘스트 검색 "Tome"은 Human 24건(종족 제외 15), NightElf 4건(35), Orc 3건(36)이고, "텔드랏실"은 Human 1건, NightElf 2건, Orc 0건이다.
+- 한계: QuestieDB 보정을 적용하지 않은 원시 마스크다. 종족 제한 보정은 `conversion.json`의 `not_converted`에 "race-specific restrictions"로 적혀 있어 Forever 실제 제한과 다를 수 있다 `[미검증]`.
+
+## 11. wago.tools DB2 확장 (계약 19.6, 빌드 1.60.1.71139)
+
+사용자 결정(2026-12-03)에 따라 19.1에 예외를 두었다. 근거는 `docs/results/data-source-matrix.md`다. wago의 robots.txt와 llms.txt는 CSV 내보내기만 허용한다. 데이터에는 라이선스가 없고, 권리는 Blizzard에 있다.
+
+### 11.1 받기와 고정
+- 코드: `tools/wowf_db/wago.py`(받기, 잠금, 열 검증), `tools/wowf_db/wago_transform.py`(변환, 병합).
+- 실행:
+  - `python -X utf8 tools/wowf_db/build.py build --wago`: wago 단계만 실행하고 기존 SQLite에 추가한다. 잠금에 없는 CSV만 받는다.
+  - `build --wago --update`: 모두 다시 받아 잠금을 갱신한다.
+  - 일반 `build`(QuestieDB 단계)는 SQLite를 새로 만든 뒤, wago 캐시가 잠금대로 있으면 **네트워크 없이** wago 표를 다시 적용한다.
+- 요청 규칙:
+  - `https://wago.tools/db2/<Table>/csv?build=1.60.1.71139[&locale=koKR]`만 요청한다(HTML `/db2` 금지). enUS는 locale 파라미터 없이 요청한다(사이트 기본값).
+  - 테이블·로케일당 1회, 순차, 요청 간격 1.25초 이상, UA는 `wowf-db/1.0 (personal use)`다.
+  - 응답이 `text/csv`가 아니면 실패한다(예: `{"errors":"Table not found."}`).
+- 캐시: `data/db/raw/wago/1.60.1.71139/<Table>.<locale>.csv`(gitignore).
+- 잠금: `SOURCES.lock.json`의 `wago.files`에 테이블, 로케일, URL, SHA-256, 크기, 줄 수를 적는다. 캐시나 다시 받은 파일의 SHA-256이 잠금과 다르면 실패한다.
+- 열 검증: `wago_transform.REQ`에 테이블별 기대 열을 적어 두었다. 하나라도 없으면 `WagoError`로 실패하고 값을 추측하지 않는다.
+- 실제 취득 `[관찰]`:
+  - 2026-12-03, 45개 파일, 26,646,860 B, 약 89초(요청 45회).
+  - 큰 파일: ItemSparse koKR 5.5MB, enUS 5.4MB, SpellEffect 3.9MB, SpellMisc 3.1MB, Spell koKR 2.7MB.
+  - 쓰지 않은 표: `ManifestInterfaceData`, `TextureFileData`. 아이콘은 fileID만 저장한다(게임이 `SetTexture(fileID)`로 그림).
+- 받은 테이블과 로케일:
+  - koKR+enUS: `SpellName`, `SkillLine`, `TalentTab`, `SpellItemEnchantment`, `Achievement`, `Achievement_Category`, `Faction`, `ChrRaces`, `ChrClasses`, `LFGDungeons`, `DungeonEncounter`, `Map`, `AreaTable`, `UiMap`, `ItemSparse`
+  - koKR만: `Spell`, `ChrSpecialization`
+  - enUS만: `SpellMisc`, `SpellLevels`, `SkillLineAbility`, `SkillRaceClassInfo`, `Talent`, `TraitNode`, `TraitDefinition`, `SpellReagents`, `SpellEffect`, `ItemEffect`, `ItemXItemEffect`, `FactionTemplate`, `Item`
+
+### 11.2 걸러내기 규칙 `[미검증]`과 실제 건수
+| 규칙 | 내용 | 건수 |
+|---|---|---|
+| `old_test_name` | 영어 이름에 `(OLD)`, `(TEST)`, `(NYI)`, `(DND)`, `[DNT]`, `Deprecated`, 단어 `TEST`/`OLD`/`DND`/`DNT`, `zz` 접두가 있음(주문, 아이템, 마법부여, 업적, 평판). 그 주문을 쓰는 기술 행도 같이 뺀다 | 2,658 |
+| `ability_no_spell_name` | SkillLineAbility의 주문이 SpellName에 없음 | 1,127 |
+| `item_negative_expansion` | `ItemSparse.ExpansionID < 0`(클래식 잔존 추정) | 18 |
+| `skill_line_test` | SkillLine 이름이 `Test`/`[DNT]`(시험용 전문기술) | 3 |
+
+- 빼지 않고 표시만 하는 것:
+  - 종족은 `forever_playable`(QuestieDB Forever `raceKeys`의 8종족과 Skyborne 95/96만 1)로 표시한다. 블러드 엘프 등 다른 종족 행은 남긴다.
+  - koKR 값이 영어 원문과 같고 한글이 없으면 한국어 이름을 NULL로 둔다(번역 없음).
+  - `ItemSparse`에 없는 아이템(Item만 있는 12,608건)은 아이콘만 채운다. 품질과 이름은 NULL이다.
+- 클라이언트에 등록되었다고 서버에서 열린 콘텐츠라는 뜻은 아니다. 남은 클래식 행을 완전히 가려내지는 못한다.
+
+### 11.3 SQLite 추가 표 (실제 빌드의 행 수와 한국어 보유)
+| 표 | 주요 열 | 행 | 한국어 |
+|---|---|---|---|
+| `spells` | id, name_ko/en, rank_ko, description_ko(원문, `$` 변수 미해석), aura_description_ko, icon_file_id, school_mask, base_level/spell_level/max_level | 30,748 | 29,843 (97.1%) |
+| `skill_lines` | id, name_ko/en, category(7 직업, 9 부가/종족, 11 전문기술), class_mask/race_mask/min_level(SkillRaceClassInfo) | 151 | - |
+| `abilities` | spell_id, name_ko/en, rank_ko, learn_level(=SpellLevels.BaseLevel), skill_line, class_mask, race_mask(64비트, 0=제한 없음), acquire_method, supersedes_spell, is_talent | 3,783 | 3,780 |
+| `recipes` | spell_id, name_ko/en, profession_ko/en, min_skill_line_rank(**습득 요구치 아님**), trivial_low/high, product_item_id/count, reagents `[[item,count]]`, taught_by_items(도안), learn_skill_rank(도안의 RequiredSkillRank) | 2,626 (결과 아이템 2,312, 도안 숙련 1,810) | 2,619 |
+| `talent_tabs`, `talents` | 트리, tier/column, ranks(주문 ID 목록), prereqs | 27 / 432 | 27 / 416 |
+| `traits_raw` | TraitNode, TraitDefinition, ChrSpecialization 원본 행(JSON) | 1,234 | - |
+| `enchants` | effects `[[type,arg,points]]`, required_skill_id/rank, source_spells(Effect 53) | 2,220 | 2,213 |
+| `achievements` | title/description/reward_ko, faction(Alliance/Horde/both), category, points | 474 | 403 |
+| `factions`, `faction_templates` | name/description_ko, reputation_index, parent, side(상위가 469면 Alliance, 67이면 Horde) | 249 / 454 | 243 |
+| `races` | token(ClientFileString=UnitRace 토큰), name_ko/en, playable_bit, race_mask, faction(FactionTemplate.FactionGroup), forever_playable, lore_ko | 58 | 58 |
+| `classes` | token(Filename=UnitClass 토큰), name_ko/en, class_mask(=1<<(ID-1)) | 9 | 9 |
+| `dungeons` | LFGDungeons + Map(MapID가 0이면 영어 이름으로 인스턴스 지도 연결) + DungeonEncounter 보스, faction, max_players. **level_min/max는 원천이 없어 NULL** | 76 | 76 |
+| `areas` | kind(area/uimap), id, name_ko/en, parent, exploration_level | 1,464 | 1,411 |
+
+- `items` 병합:
+  - QuestieDB 행 10,072건은 값을 보존하고 NULL 칸(quality, icon_file_id, item_level, required_level, name_ko)만 채웠다.
+  - wago에만 있는 8,677건은 새 행으로 넣었다. Item 아이콘만 있는 4,796건은 아이콘을 채웠다.
+  - 결과: items 23,566행, 한국어 22,437행. `sources`에는 `… + wago:ItemSparse@71139`처럼 덧붙인다.
+- 다른 wago 엔티티의 `sources` 행: `source='wago:<Table>@71139'`, `sha`는 그 CSV의 SHA-256 앞 16자, `license='Blizzard Entertainment game data via wago.tools DB2 export; no open-source license claimed'`.
+- `meta`에 `wago_build`, `wago_product`, `wago_acquired`, `wago_source`, `wago_report`를 넣는다.
+- 용량: SQLite 47.1MB(gitignore), 전체 build 약 16초(캐시 사용 시).
+
+### 11.4 특성: Talent/TalentTab 과 Trait 계열 `[미검증]`
+- `[관찰]` 같은 빌드에 둘 다 있다.
+  - `Talent` 432행과 `TalentTab` 27개: 직업 9 × 3트리. 클래식 배치(tier, column, `SpellRank_0..8`, 선행 특성)다.
+  - `TraitNode` 559행(트리 16개)과 `TraitDefinition` 665행: Talent 1랭크 주문 432개 중 354개가 `TraitDefinition`에도 있다. 나머지 181개는 SoD 룬 계열로 보이는 주문이다(예: 408490 "용암 폭발").
+  - `ChrSpecialization`은 직업마다 1개("마법사" 등)와 "기본"으로 총 10개다. 전문화를 3개로 나누지 않는다.
+- 판단: 트리·칸·선행 정보가 온전한 쪽은 Talent/TalentTab이라 `local_talent`는 이것을 쓴다. Trait 계열은 원본(`traits_raw`)으로만 보관한다. 실제 게임 특성 창이 어느 쪽을 쓰는지는 게임 화면과 대조해야 한다.
+
+### 11.5 종족·직업 토큰 검증 (9, 10절 보강)
+- `ChrRaces.ClientFileString`과 `PlayableRaceBit`:
+  - Human 0, Orc 1, Dwarf 2, NightElf 3, **Scourge** 4, Tauren 5, Gnome 6, Troll 7 → 10절 매핑과 같다.
+  - **Skyborne**은 ID 95(High Order, 비트 32, 얼라이언스 템플릿 3629)와 ID 96(Windshaper, 비트 33, 호드 템플릿 3628)인데 토큰은 둘 다 `Skyborne`이다.
+- 그래서 `wowlocal`은 `race=Skyborne`일 때 진영으로 비트를 정한다(Alliance → 2^32, Horde → 2^33). 진영이 없으면 종족 필터를 적용하지 않는다. Skyborne의 퀘스트 판정은 비트 32와 33 자체로 한다(고전 종족은 10절처럼 이 비트를 뺀다).
+- 직업: `ChrClasses.Filename` 9개(WARRIOR 1, PALADIN 2, HUNTER 3, ROGUE 4, PRIEST 5, SHAMAN 7, MAGE 8, WARLOCK 9, DRUID 11). 마스크는 `1 << (ID-1)`이다(SkillLineAbility의 Frostbolt ClassMask 128 = MAGE로 확인).
+
+### 11.6 `wowlocal` 도구 추가와 직업 필터
+- 서버 인자 `--class <토큰>`과 도구 인자 `class`가 생겼다. 진영, 종족과 마찬가지로 서버 인자가 우선한다.
+- 모든 wago 도구 결과는 `source: "wago.tools DB2@71139"`이고, 12KB 상한이 적용된다.
+
+| 도구 | 내용 | 필터 |
+|---|---|---|
+| `local_spell(id 또는 name)` | 주문 정보 + 그 주문을 기술로 배우는 계열 + 특성 여부 | 직업/종족(기술 목록) |
+| `local_ability(name)` | 랭크 표(주문 ID, "N 레벨", 습득 레벨) | 다른 직업/종족 기술 제외 |
+| `local_ability(class, level_min, level_max)` | 그 직업이 레벨대에 배우는 기술(특성 주문 제외) | 직업 필수 |
+| `local_talent(class, tree?)` | 트리별 특성(tier/column/최대 랭크/선행) | 직업 필수 |
+| `local_recipe(name 또는 profession)` | 재료, 결과, 도안과 습득 숙련 / 전문기술별 목록 | - |
+| `local_enchant(id 또는 name)` | 효과, 요구 기술, 거는 주문 | - |
+| `local_achievement(id 또는 name)` | 설명, 보상, 분류, 점수 | 반대 진영 업적 제외 |
+| `local_faction(id 또는 name)` | 설명, 상위/하위 평판, 소속 | 반대 진영 평판 제외 |
+| `local_race(id, name 또는 token)` | 종족 정보와 종족 특성 기술(탈것 숙련 포함) | Skyborne은 진영으로 선택 |
+| `local_dungeon(id 또는 name)` | 지도, 인원, 보스 | 반대 진영 전용 던전 제외 |
+
+- id로 직접 조회하면 빼지 않고 `opposite_faction`만 표기한다. 이름 검색에서 빠진 건수는 `faction_filtered`, `race_filtered`, `class_filtered`에 센다.
+
+### 11.7 애드온과 라이선스
+- 애드온에는 소형 표만 싣는다. `s`(직업/종족 기술과 특성 주문 3,508개: 이름, 아이콘, 랭크, 습득 레벨)와 `i`의 품질/아이콘이다. 나머지는 SQLite 전용이다.
+- 데이터 파일 머리말에 "출처2: Blizzard 게임 데이터, wago.tools DB2 공개 CSV(제품 wowf, 빌드, 취득일). 오픈소스 라이선스 주장 없음" 줄을 넣는다.
+- `Licenses/Blizzard-WagoDB2.txt`(계약 19.6-3 문구)를 만든다. `THIRD_PARTY.txt` [2]에는 테이블별 SHA-256을, `CHANGES.txt`에는 wago 변환 내역을 적는다.
+- wowdb는 대량 수집하지 않는다(`docs/results/data-source-wowdb.md`). guide와 camp/legacy는 원천이 없으므로 wowdb 질의를 유지한다.
+
+## 12. 지명 조회 `local_place(id|name)` (`wowlocal`)
+
+계기: 빠른 답이 "아우버다인은 호드의 수도"라고 지명 사실을 기억에 의존해 잘못 답했다. 지명 사실은 이 도구로 확인한다.
+
+- 이름 해석:
+  - `areas`(kind='area', wago AreaTable, 한국어/영어)에서 찾는다. 순위는 정확 > 접두 > 부분이다.
+  - 같은 순위 안에서는 NPC가 많은 지역, 최상위 지역, ID 순으로 고른다.
+  - 다른 후보는 `candidates`로 최대 10개 준다(상위 지역 이름, `continent_id` 포함). 예: "스톰윈드"는 1519 외에 다른 대륙 ID 2940의 16509 등 4개가 함께 나온다.
+- 진영 판정: `AreaTable.FactionGroupMask`를 쓴다. 근거는 다음과 같다 `[관찰]`.
+  - wago 71139 AreaTable 분포: 0 1,333, 2 33, 4 37, 6 1.
+  - 값 2인 곳: 스톰윈드(1519), 아이언포지(1537), 다르나서스(1657), 어둠의 해안(148).
+  - 값 4인 곳: 오그리마(1637), 언더시티(1497), 썬더 블러프(1638).
+  - 이는 FactionTemplate.FactionGroup의 진영 비트(2 Alliance, 4 Horde)와 같은 체계로 보인다.
+- 판정 규칙:
+  - 2 → `Alliance`, 4 → `Horde`, 6 → `contested` `[미검증]`.
+  - 자기 값이 0이면 상위 지역을 차례로 본다. 근거 문자열에 "상위 지역 N"을 적는다.
+  - 끝까지 0이면 `unknown`이다(분쟁 지역과 중립 지역을 구분할 근거가 없음). 하위 마을(아우버다인, 칼바위 언덕, 톱니항, 무법항 등)은 모두 자기 값이 0이다.
+- 보조 근거: `npc_friendly_to`는 그 지역 NPC의 QuestieDB `friendly_to` 분포다(A/H/AH/hostile).
+- NPC 범위: QuestieDB `npcs.zone_id`가 지역(zone) 단위라 하위 지역에는 NPC가 직접 붙지 않는다. 이때는 상위 지역 전체를 쓰고 `npc_scope`에 그렇다고 적는다. 이 하위 지역만의 집계가 아니다.
+- 시설:
+  - 비행 조련사 8, 여관주인 128, 상인 4, 교관 16, 은행 256, 경매인 4096, 마구간 8192, 수리 16384. QuestieDB Forever `npcFlags` 값이다.
+  - 각 시설은 건수와 대표 NPC 5개(좌표 포함)를 준다.
+  - 우체통은 오브젝트 이름 `Mailbox*`/`우체통`의 건수다.
+- 퀘스트: 범위 안 NPC가 시작하는 퀘스트다. 진영, 종족, 직업 필터를 적용하고 건수와 레벨순 8개를 준다.
+- 기타:
+  - 연결 던전은 `dungeons.map_area_id`(Map.AreaTableID)가 그 지역이거나 그 지역의 자식일 때만 나온다. 현재 데이터에서는 5개 표본 모두 0건이다 `[미검증]`.
+  - `coords_approx`는 NPC 위치 평균이다(근사).
+  - `source`는 `wago.tools DB2@71139 + QuestieDB@<sha7>`이다.
+- 실제 결과 `[관찰]` (필터 없음 / Alliance / Horde):
+
+| 지명 | 판정(근거) | NPC A/H/AH/적대 | 시설(필터 없음) | 시작 퀘스트 | 반대 진영 제외 |
+|---|---|---|---|---|---|
+| 아우버다인 442 | Alliance (상위 148 어둠의 해안 =2) | 50/2/17/63 (상위 지역 기준) | 비행 1, 여관 1, 상인 18, 교관 4, 우체통 1 | 54 / 54 / 1 | Alliance 2, Horde 50 |
+| 오그리마 1637 | Horde (자기 =4) | 0/185/32/0 | 비행 1, 여관 2, 상인 54, 교관 51, 은행 3, 경매 3 | 243 / 21 / 239 | Alliance 201, Horde 4 |
+| 스톰윈드 1519 | Alliance (자기 =2) | 260/0/11/3 | 비행 1, 여관 1, 상인 68, 교관 49, 은행 3, 경매 3 | 221 / 218 / 3 | Alliance 3, Horde 267 |
+| 언더시티 1497 | Horde (자기 =4) | 0/183/17/5 | 비행 1, 여관 1, 상인 46, 교관 38, 은행 4, 경매 8 | 118 / 7 / 115 | Alliance 192, Horde 3 |
+| 어둠의 해안 148 | Alliance (자기 =2) | 50/2/17/63 | 아우버다인과 같음 | 54 / 54 / 1 | Alliance 2, Horde 50 |
+
+## 13. 큐레이션 체인 `chains`, `chain_steps`와 `local_chain` (위키 chain 블록)
+
+사용자 요구: 사람들이 가장 많이 묻는 포에버 신규 퀘스트 체인(첫 사례 `아늑한 침낭`)을 두 진영 모두 미리 넣고, 플레이어 진행 상태와 대조해 지금 단계를 알려 준다. 원천은 커밋 대상 LLM 위키 `wiki/`(규칙: [`wiki/README.md`](../wiki/README.md), 확장 계획: [`15-wiki-rag-plan.md`](15-wiki-rag-plan.md))이고, 이 절에는 구조와 출처 목록만 적는다. 공략 내용은 위키 페이지에 있다.
+
+### 13.1 원천
+| 출처 | 접근 | 쓰임 |
+|---|---|---|
+| 인벤 `https://www.inven.co.kr/board/wow/1896/52219` (장미저택, 2026-11-09) | 2026-12-03 성공 | 진영별 시작/완료 지점, 단계 좌표 |
+| 티스토리 `https://green909.tistory.com/1833` (노움짱짱, 2026-11-07, 연재 2편) | 2026-12-03 성공 | 후반 단계 한국어 이름, 이동 경로 |
+| Warcraft Wiki `Cozy_Sleeping_Bag`, `This_Must_Be_The_Place`, `...and_that_note_you_found` | 2026-12-03 성공(3페이지) | 영어 이름, 체인 순서, ID 79007/79008/79976, 선택 단계 |
+| wowdb | 이번 작업의 직접 MCP 호출은 권한 거부로 0건. 백엔드가 2026-12-02에 질문 단위로 조회해 둔 이름 캐시의 79974/79975/79976, 그리고 79192 | 퀘스트 ID 확인 |
+| 로컬 DB(wago 71139) | - | 아이템 211527 `아늑한 침낭`, 지도 ID |
+
+공략 글 문장은 옮기지 않고 사실만 자기 표현으로 정리했다. 단계마다 `status`(verified/community/conflict/unverified)와 `source_idx`를 둔다.
+
+### 13.2 흐름
+```
+wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키마, 길이, 열거형, 진행 순서 표 ↔ chain 일치)
+   └→ data/db/local.sqlite chains, chain_steps ─ wowlocal local_chain(--faction, --profile) ─ 에이전트
+```
+- `python -X utf8 tools/wowf_db/curated.py check` / `apply [--db]`, `build.py build --curated`(위키만 재적용). 일반 `build`는 SQLite를 새로 만든 뒤 마지막 단계로 다시 적용한다. `check`/`stats`에 건수가 나온다.
+- 오류가 있는 페이지는 통째로 건너뛰고 이유를 보고한다(빌드는 멈추지 않는다). 같은 체인·진영 블록이 두 페이지에 있으면 뒤 것을 거부한다.
+
+### 13.3 표
+| 표 | 열 |
+|---|---|
+| `chains` | `id, name_ko, name_en, summary, sources_json`(진영별 frontmatter sources), `updated, pages_json` |
+| `chain_steps` | `chain_id, faction, ordinal, quest_id, name_ko, name_en, giver_kind, giver_id, giver_name, zone, map_id, x, y, objective, requires, rewards, notes, status, source_idx, branches_json, segment, repeatable, alt_locations_json, page` |
+
+- `location`은 그 단계의 목표(완료) 지점이다. 시작 지점은 `giver_name`에, 다른 지도의 보조 지점(예: 오르기 시작점)은 `alt_locations_json`에 지도별로 둔다.
+- `quest_id`가 없으면 NULL이고 이름으로 맞춘다. 한국어 이름을 모르면 `name_ko`도 NULL이다(지어내지 않는다).
+
+### 13.4 `local_chain(name?, faction?)`
+- `name` 생략: 체인 목록. 있으면 체인 이름(한/영) 또는 단계 이름 부분 일치.
+- 진영: 서버 `--faction`이 우선(9절과 같음). 둘 다 없으면 두 진영을 주고, 12KB를 넘으면 단계를 자르지 않고 설명 필드부터 뺀다(`compact`).
+- 진행 상태: 서버 인자 `--profile <pid>.json`(읽기 전용, `profiles.ProfileFile.load` 재사용). 파일이 없거나 못 읽으면 진행 정보 없이 답한다(`progress_note`). 캐릭터 이름 등 다른 필드는 읽지도 내보내지도 않는다.
+  - 단계 `progress`: ID가 완료 목록에 있으면 `done`, 로그에 있으면 `in_log`/`in_log_complete`, 둘 다 없으면 `todo`. ID가 없으면 로그 제목(한/영)으로만 찾고 아니면 `unknown`.
+  - 가장 뒤에서 확인된 필수 단계 앞의 `unknown`/`todo` 필수 단계는 `implied_done: true`(지난 것으로 추정)로 표시하고 `done_count`와 따로 센다(`implied_done_count`).
+  - `branches.kind`: `optional`은 현재 단계가 되지 않고 진행을 막지 않는다(`total`에서 빠짐). `choice`는 같은 `group`에서 하나가 끝나면 나머지를 `choice_satisfied`로 본다.
+  - 응답: `current_step`(로그에 있는 첫 필수 단계, 없으면 첫 미해결 필수 단계), `next_steps`(최대 3), `done_count/total`, `completed_in_order`(체인 순서, 근거 `quest_id|title|implied`. 완료 목록에 시각이 없어 실제 완료 순서는 모른다), `chain_complete`.
+- 서비스: `local_mcp_for(q, pid)`가 프로필 파일이 있을 때 `--profile`을 붙인다(`local_mcp.py` 소스에 인자가 있을 때만). `/api/state.local_db`에 `chains`, `chain_steps` 건수.
+- 러너: `LOCAL_TOOLS`에 `local_chain`(소스에 정의가 있을 때), `LOCAL_PROMPT`/`FAST_LOCAL_PROMPT`에 체인 안내(진행 근거, `공략 글 기준(포에버 확인 필요)`, `{m:지역@x,y}`).
+
+### 13.5 현재 데이터 `[관찰]`
+- `cozy-bedroll`: 얼라이언스 7단계, 호드 7단계(공통 6 + 진영별 1, 선택 1 포함). 등급: verified 0, community 5, conflict 2(진영마다).
+- 확인된 ID: 79008(얼라 1단계, 위키), 79007(호드 1단계, 위키), 79192 디딤돌(wowdb), 79974 손 더럽히는 일, 79975 독수리의 주먹, 79976 여기가 분명해(wowdb). 79980 허겁지겁(Scramble, community, 티스토리 1편 기준 한국어 이름), 80001 Rekindle(선택, community, 한국어 이름 미확인). 로컬 DB에 이 두 퀘스트가 없어 verified는 아니다.
+- 충돌: 디딤돌 캠프 방향(인벤 북서, 위키 북동), 레벨(wowdb 24/32, 위키 40), 독수리의 주먹 경로(힐스브래드 수레 시작점 vs 아라시 고원 목표 방), 12칸 가방(낡은 연장통) 보상 단계(공략 글은 디딤돌 완료 보상, 인벤은 체인 중 하나로만 적음).

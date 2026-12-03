@@ -1,0 +1,705 @@
+{
+ "bench": "db",
+ "env": {
+  "python": "3.13.17",
+  "platform": "Windows-11",
+  "machine": "AMD64",
+  "cpu_count": 16,
+  "sqlite": "3.50.4",
+  "t": "2026-12-03T04:50:37"
+ },
+ "results": {
+  "rss_mb_start": 22.1,
+  "tools": {
+   "picked_kinds": [
+    "ability_ko",
+    "achv_ko",
+    "chain_ko",
+    "dungeon_ko",
+    "enchant_ko",
+    "faction_ko",
+    "item_id",
+    "item_ko",
+    "npc_en",
+    "npc_ko",
+    "place_ko",
+    "quest_id",
+    "quest_ko",
+    "recipe_ko",
+    "spell_en"
+   ],
+   "cases": {
+    "search_ko_npc": {
+     "tool": "local_search",
+     "ms": {
+      "n": 60,
+      "p50": 7.743,
+      "p95": 8.4131,
+      "mean": 7.7455,
+      "min": 7.2997,
+      "max": 8.7673
+     },
+     "sql_statements": 4,
+     "plan_scan": 1,
+     "plan_search": 3,
+     "scan_tables": [
+      "names_ko"
+     ],
+     "result_bytes": 338,
+     "is_error": false
+    },
+    "search_en": {
+     "tool": "local_search",
+     "ms": {
+      "n": 60,
+      "p50": 7.6295,
+      "p95": 9.0865,
+      "mean": 7.84,
+      "min": 6.7714,
+      "max": 11.932
+     },
+     "sql_statements": 3,
+     "plan_scan": 1,
+     "plan_search": 2,
+     "scan_tables": [
+      "names_ko"
+     ],
+     "result_bytes": 326,
+     "is_error": false
+    },
+    "search_ko_2char": {
+     "tool": "local_search",
+     "ms": {
+      "n": 60,
+      "p50": 12.9505,
+      "p95": 14.8698,
+      "mean": 13.2293,
+      "min": 11.9925,
+      "max": 15.5702
+     },
+     "sql_statements": 99,
+     "plan_scan": 1,
+     "plan_search": 98,
+     "scan_tables": [
+      "names_ko"
+     ],
+     "result_bytes": 2699,
+     "is_error": false
+    },
+    "npc_ko": {
+     "tool": "local_npc",
+     "ms": {
+      "n": 60,
+      "p50": 10.2053,
+      "p95": 11.22,
+      "mean": 10.2265,
+      "min": 9.3608,
+      "max": 11.2681
+     },
+     "sql_statements": 10,
+     "plan_scan": 1,
+     "plan_search": 9,
+     "scan_tables": [
+      "items"
+     ],
+     "result_bytes": 661,
+     "is_error": false
+    },
+    "npc_en": {
+     "tool": "local_npc",
+     "ms": {
+      "n": 60,
+      "p50": 9.4099,
+      "p95": 11.2032,
+      "mean": 9.7605,
+      "min": 8.3953,
+      "max": 15.0417
+     },
+     "sql_statements": 28,
+     "plan_scan": 1,
+     "plan_search": 27,
+     "scan_tables": [
+      "items"
+     ],
+     "result_bytes": 956,
+     "is_error": false
+    },
+    "quest_name": {
+     "tool": "local_quest",
+     "ms": {
+      "n": 60,
+      "p50": 3.4662,
+      "p95": 4.1132,
+      "mean": 3.4141,
+      "min": 2.444,
+      "max": 4.3372
+     },
+     "sql_statements": 29,
+     "plan_scan": 0,
+     "plan_search": 29,
+     "scan_tables": [],
+     "result_bytes": 1298,
+     "is_error": false
+    },
+    "quest_id": {
+     "tool": "local_quest",
+     "ms": {
+      "n": 60,
+      "p50": 1.0591,
+      "p95": 1.2976,
+      "mean": 1.0936,
+      "min": 0.9843,
+      "max": 1.3562
+     },
+     "sql_statements": 17,
+     "plan_scan": 0,
+     "plan_search": 17,
+     "scan_tables": [],
+     "result_bytes": 1112,
+     "is_error": false
+    },
+    "item_name": {
+     "tool": "local_item",
+     "ms": {
+      "n": 60,
+      "p50": 16.4747,
+      "p95": 21.1522,
+      "mean": 16.7855,
+      "min": 12.6321,
+      "max": 26.5963
+     },
+     "sql_statements": 100,
+     "plan_scan": 0,
+     "plan_search": 100,
+     "scan_tables": [],
+     "result_bytes": 4176,
+     "is_error": false
+    },
+    "item_id": {
+     "tool": "local_item",
+     "ms": {
+      "n": 60,
+      "p50": 9.4693,
+      "p95": 11.2939,
+      "mean": 9.3695,
+      "min": 7.199,
+      "max": 13.3944
+     },
+     "sql_statements": 124,
+     "plan_scan": 0,
+     "plan_search": 124,
+     "scan_tables": [],
+     "result_bytes": 6136,
+     "is_error": false
+    },
+    "spell_en": {
+     "tool": "local_spell",
+     "ms": {
+      "n": 60,
+      "p50": 9.9425,
+      "p95": 13.5666,
+      "mean": 10.539,
+      "min": 8.0762,
+      "max": 14.3324
+     },
+     "sql_statements": 4,
+     "plan_scan": 4,
+     "plan_search": 1,
+     "scan_tables": [
+      "j",
+      "spells",
+      "sqlite_master",
+      "t"
+     ],
+     "result_bytes": 1023,
+     "is_error": false
+    },
+    "ability_ko": {
+     "tool": "local_ability",
+     "ms": {
+      "n": 60,
+      "p50": 0.4023,
+      "p95": 0.5678,
+      "mean": 0.4284,
+      "min": 0.3763,
+      "max": 0.8558
+     },
+     "sql_statements": 2,
+     "plan_scan": 2,
+     "plan_search": 0,
+     "scan_tables": [
+      "abilities",
+      "sqlite_master"
+     ],
+     "result_bytes": 101,
+     "is_error": true
+    },
+    "recipe_ko": {
+     "tool": "local_recipe",
+     "ms": {
+      "n": 60,
+      "p50": 0.7592,
+      "p95": 1.3141,
+      "mean": 0.8775,
+      "min": 0.6906,
+      "max": 1.5219
+     },
+     "sql_statements": 5,
+     "plan_scan": 3,
+     "plan_search": 2,
+     "scan_tables": [
+      "recipes",
+      "sqlite_master"
+     ],
+     "result_bytes": 839,
+     "is_error": false
+    },
+    "talent_tree": {
+     "tool": "local_talent",
+     "ms": {
+      "n": 60,
+      "p50": 1.155,
+      "p95": 1.8182,
+      "mean": 1.2707,
+      "min": 0.9208,
+      "max": 2.1102
+     },
+     "sql_statements": 8,
+     "plan_scan": 8,
+     "plan_search": 0,
+     "scan_tables": [
+      "sqlite_master",
+      "talent_tabs",
+      "talents"
+     ],
+     "result_bytes": 5896,
+     "is_error": false
+    },
+    "dungeon_ko": {
+     "tool": "local_dungeon",
+     "ms": {
+      "n": 60,
+      "p50": 0.2341,
+      "p95": 0.3159,
+      "mean": 0.2487,
+      "min": 0.2224,
+      "max": 0.3848
+     },
+     "sql_statements": 2,
+     "plan_scan": 2,
+     "plan_search": 0,
+     "scan_tables": [
+      "dungeons",
+      "sqlite_master"
+     ],
+     "result_bytes": 995,
+     "is_error": false
+    },
+    "place_city": {
+     "tool": "local_place",
+     "ms": {
+      "n": 60,
+      "p50": 81.5674,
+      "p95": 93.944,
+      "mean": 80.9889,
+      "min": 63.8221,
+      "max": 102.0878
+     },
+     "sql_statements": 957,
+     "plan_scan": 8,
+     "plan_search": 951,
+     "scan_tables": [
+      "d",
+      "npcs",
+      "objects",
+      "sqlite_master"
+     ],
+     "result_bytes": 3773,
+     "is_error": false
+    },
+    "place_ko": {
+     "tool": "local_place",
+     "ms": {
+      "n": 60,
+      "p50": 34.0908,
+      "p95": 44.3406,
+      "mean": 34.8215,
+      "min": 26.9349,
+      "max": 53.9511
+     },
+     "sql_statements": 291,
+     "plan_scan": 8,
+     "plan_search": 285,
+     "scan_tables": [
+      "d",
+      "npcs",
+      "objects",
+      "sqlite_master"
+     ],
+     "result_bytes": 2779,
+     "is_error": false
+    },
+    "chain": {
+     "tool": "local_chain",
+     "ms": {
+      "n": 60,
+      "p50": 0.701,
+      "p95": 0.9889,
+      "mean": 0.7539,
+      "min": 0.6369,
+      "max": 1.0743
+     },
+     "sql_statements": 5,
+     "plan_scan": 2,
+     "plan_search": 3,
+     "scan_tables": [
+      "chains",
+      "sqlite_master"
+     ],
+     "result_bytes": 8534,
+     "is_error": false
+    },
+    "achievement": {
+     "tool": "local_achievement",
+     "ms": {
+      "n": 60,
+      "p50": 0.3292,
+      "p95": 0.4337,
+      "mean": 0.3368,
+      "min": 0.2488,
+      "max": 0.6467
+     },
+     "sql_statements": 2,
+     "plan_scan": 2,
+     "plan_search": 0,
+     "scan_tables": [
+      "achievements",
+      "sqlite_master"
+     ],
+     "result_bytes": 477,
+     "is_error": false
+    },
+    "faction": {
+     "tool": "local_faction",
+     "ms": {
+      "n": 60,
+      "p50": 0.2889,
+      "p95": 0.5032,
+      "mean": 0.3341,
+      "min": 0.2667,
+      "max": 0.6727
+     },
+     "sql_statements": 3,
+     "plan_scan": 3,
+     "plan_search": 0,
+     "scan_tables": [
+      "factions",
+      "sqlite_master"
+     ],
+     "result_bytes": 251,
+     "is_error": false
+    },
+    "get_quest": {
+     "tool": "local_get",
+     "ms": {
+      "n": 60,
+      "p50": 0.2139,
+      "p95": 0.4113,
+      "mean": 0.2411,
+      "min": 0.2033,
+      "max": 0.4828
+     },
+     "sql_statements": 3,
+     "plan_scan": 0,
+     "plan_search": 3,
+     "scan_tables": [],
+     "result_bytes": 871,
+     "is_error": false
+    }
+   },
+   "summary": {
+    "cases": 20,
+    "p50_of_p50": 5.5479,
+    "max_p50": 81.5674,
+    "plan_scan_total": 47,
+    "plan_search_total": 1654
+   }
+  },
+  "cold": {
+   "search_ko_npc": {
+    "import_ms": {
+     "n": 10,
+     "p50": 20.9115,
+     "p95": 22.3928,
+     "mean": 20.8153,
+     "min": 18.4773,
+     "max": 22.9402
+    },
+    "first_ms": {
+     "n": 10,
+     "p50": 10.413,
+     "p95": 10.9368,
+     "mean": 10.2695,
+     "min": 9.2156,
+     "max": 11.0299
+    },
+    "second_ms": {
+     "n": 10,
+     "p50": 7.8127,
+     "p95": 8.2232,
+     "mean": 7.8486,
+     "min": 7.5353,
+     "max": 8.3157
+    }
+   },
+   "quest_id": {
+    "import_ms": {
+     "n": 10,
+     "p50": 20.5642,
+     "p95": 22.128,
+     "mean": 20.5499,
+     "min": 19.0233,
+     "max": 22.3168
+    },
+    "first_ms": {
+     "n": 10,
+     "p50": 2.1387,
+     "p95": 2.431,
+     "mean": 2.1993,
+     "min": 2.0724,
+     "max": 2.5037
+    },
+    "second_ms": {
+     "n": 10,
+     "p50": 0.9211,
+     "p95": 1.0085,
+     "mean": 0.933,
+     "min": 0.8923,
+     "max": 1.0181
+    }
+   },
+   "ability_ko": {
+    "import_ms": {
+     "n": 10,
+     "p50": 20.7312,
+     "p95": 21.999,
+     "mean": 20.5967,
+     "min": 18.3917,
+     "max": 22.5987
+    },
+    "first_ms": {
+     "n": 10,
+     "p50": 1.8529,
+     "p95": 2.0514,
+     "mean": 1.8989,
+     "min": 1.7883,
+     "max": 2.0538
+    },
+    "second_ms": {
+     "n": 10,
+     "p50": 0.5296,
+     "p95": 0.8128,
+     "mean": 0.5779,
+     "min": 0.4541,
+     "max": 0.954
+    }
+   },
+   "place_city": {
+    "import_ms": {
+     "n": 10,
+     "p50": 20.6107,
+     "p95": 23.7232,
+     "mean": 21.1572,
+     "min": 19.4425,
+     "max": 23.9273
+    },
+    "first_ms": {
+     "n": 10,
+     "p50": 56.5168,
+     "p95": 67.2336,
+     "mean": 58.1319,
+     "min": 53.0413,
+     "max": 69.6243
+    },
+    "second_ms": {
+     "n": 10,
+     "p50": 54.5076,
+     "p95": 61.636,
+     "mean": 55.2441,
+     "min": 51.2312,
+     "max": 62.7213
+    }
+   },
+   "note": "콜드 = 새 프로세스 첫 호출(연결·페이지 캐시 비어 있음). OS 파일 캐시는 비우지 못함(재부팅 필요) → 디스크 콜드 아님"
+  },
+  "open": {
+   "connect_ro": {
+    "n": 300,
+    "p50": 0.3492,
+    "p95": 0.5477,
+    "mean": 0.3775,
+    "min": 0.288,
+    "max": 0.7436
+   },
+   "cache_size_pragma": -2000,
+   "page_size": 4096,
+   "page_count": 11509,
+   "db_mb": 45.0,
+   "mmap_size": 0,
+   "journal_mode": "delete",
+   "write_contention": "서비스·MCP·사전 조회 모두 mode=ro(+PRAGMA query_only) [관찰: local_mcp.LocalDb, localdb.LocalDb, prefetch.topic_vocab, grounding.Lexicon.from_sqlite]. 쓰기는 build.py 재생성 때만"
+  },
+  "fts": {
+   "rows": 49993,
+   "trigram_build_ms": 192.0,
+   "like_scan_3char": {
+    "n": 300,
+    "p50": 6.9177,
+    "p95": 9.5627,
+    "mean": 6.9414,
+    "min": 0.3865,
+    "max": 10.2142
+   },
+   "fts_trigram_match_3char": {
+    "n": 300,
+    "p50": 0.0153,
+    "p95": 0.0288,
+    "mean": 0.0169,
+    "min": 0.0088,
+    "max": 0.1758
+   },
+   "fts_trigram_like_3char": {
+    "n": 300,
+    "p50": 0.0325,
+    "p95": 0.0765,
+    "mean": 0.0381,
+    "min": 0.0144,
+    "max": 0.1562
+   },
+   "fts_trigram_like_2char": {
+    "n": 300,
+    "p50": 7.9005,
+    "p95": 12.3283,
+    "mean": 6.7173,
+    "min": 1.0366,
+    "max": 15.1822
+   },
+   "like_scan_2char": {
+    "n": 300,
+    "p50": 5.4908,
+    "p95": 8.5288,
+    "mean": 4.8233,
+    "min": 0.6924,
+    "max": 9.8727
+   },
+   "exact_index": {
+    "n": 300,
+    "p50": 0.0032,
+    "p95": 0.0055,
+    "mean": 0.0036,
+    "min": 0.0024,
+    "max": 0.0351
+   },
+   "plan_like": [
+    "SCAN names_ko USING COVERING INDEX nk"
+   ],
+   "plan_fts_like_2char": [
+    "SCAN f VIRTUAL TABLE INDEX 0:L0"
+   ],
+   "note": "trigram 은 3글자 이상 부분 일치만 색인을 쓴다. 한국어 2글자 이름(예: 볼진)은 스캔으로 떨어진다. unicode61 은 공백 단위 토큰이라 한국어 부분 일치(조사 붙은 어절)를 못 찾는다"
+  },
+  "lexicon": {
+   "from_sqlite": {
+    "n": 8,
+    "p50": 332.9819,
+    "p95": 354.4001,
+    "mean": 327.1624,
+    "min": 294.3778,
+    "max": 360.2219
+   },
+   "entries_by_norm": 35226,
+   "entities_by_id": 43790,
+   "tracemalloc_mb": 32.8,
+   "tracemalloc_peak_mb": 34.1,
+   "pickle_dump_ms": 170.3,
+   "pickle_bytes": 6691581,
+   "pickle_load": {
+    "n": 8,
+    "p50": 158.3867,
+    "p95": 175.9068,
+    "mean": 154.6294,
+    "min": 127.4471,
+    "max": 182.5878
+   },
+   "marshal_bytes": 2857504,
+   "marshal_load_only": {
+    "n": 8,
+    "p50": 29.4247,
+    "p95": 37.6396,
+    "mean": 30.3212,
+    "min": 23.5452,
+    "max": 39.9214
+   },
+   "marshal_rebuild_entities": {
+    "n": 8,
+    "p50": 39.1321,
+    "p95": 144.9629,
+    "mean": 70.3078,
+    "min": 29.3586,
+    "max": 153.8504
+   },
+   "note": "marshal 은 kind/id/name/faction 만(축소판). pickle 은 전체 객체 그대로. 캐시는 DB sha 를 키로 무효화해야 한다"
+  },
+  "wiki": {
+   "real_pages": 3,
+   "real_search_incl_refresh": {
+    "n": 120,
+    "p50": 0.6138,
+    "p95": 0.9528,
+    "mean": 0.6716,
+    "min": 0.5494,
+    "max": 1.0797
+   },
+   "real_signature_only": {
+    "n": 120,
+    "p50": 0.398,
+    "p95": 0.5971,
+    "mean": 0.4413,
+    "min": 0.3733,
+    "max": 0.7159
+   },
+   "bm25_1000_chunks": {
+    "index_ms": 67.9,
+    "search": {
+     "n": 120,
+     "p50": 2.2706,
+     "p95": 4.0079,
+     "mean": 2.4681,
+     "min": 1.0123,
+     "max": 5.1499
+    }
+   },
+   "bm25_10000_chunks": {
+    "index_ms": 730.3,
+    "search": {
+     "n": 120,
+     "p50": 32.6072,
+     "p95": 41.1204,
+     "mean": 32.1527,
+     "min": 17.1858,
+     "max": 47.8215
+    }
+   },
+   "signature_1k_files": {
+    "n": 12,
+    "p50": 32.4224,
+    "p95": 61.1541,
+    "mean": 36.9722,
+    "min": 28.41,
+    "max": 88.2808
+   },
+   "note": "WikiStore.search 는 호출마다 refresh() → rglob + 파일당 stat 2회로 변경을 확인한다. 검색 자체는 전 청크 선형 BM25 (역색인 없음: 청크별 tf dict 를 모두 순회)."
+  },
+  "rss_mb_end": 61.6
+ }
+}

@@ -1,0 +1,125 @@
+{
+ "bench": "addon",
+ "env": {
+  "python": "3.13.17",
+  "platform": "Windows-11",
+  "machine": "AMD64",
+  "cpu_count": 16,
+  "sqlite": "3.50.4",
+  "t": "2026-12-03T04:56:03"
+ },
+ "results": {
+  "data_addon": {
+   "files": {
+    "Data.lua": {
+     "bytes": 678,
+     "lines": 15,
+     "entries": 0
+    },
+    "Data_i1.lua": {
+     "bytes": 1299427,
+     "lines": 28757,
+     "entries": 28749
+    },
+    "Data_meta.lua": {
+     "bytes": 899,
+     "lines": 7,
+     "entries": 0
+    },
+    "Data_n1.lua": {
+     "bytes": 474371,
+     "lines": 9201,
+     "entries": 9193
+    },
+    "Data_o1.lua": {
+     "bytes": 172971,
+     "lines": 4853,
+     "entries": 4845
+    },
+    "Data_q1.lua": {
+     "bytes": 233619,
+     "lines": 4265,
+     "entries": 4257
+    },
+    "Data_s1.lua": {
+     "bytes": 168800,
+     "lines": 3516,
+     "entries": 3508
+    }
+   },
+   "total_bytes": 2350765,
+   "load_on_demand": true,
+   "entries_total": 50552,
+   "load_trigger": "Refs.lua A.LoadLocalDB(): 첫 LocalDB() 호출 때 1회(refs 렌더·이름 표시). 실패해도 기존 경로 [관찰]",
+   "estimate": "[추정] Lua 5.1 파서·테이블 생성 기준 수십~200ms 한 번 프레임 정지, Lua 메모리 수 MB~10MB. 인게임 실측 [미검증]"
+  },
+  "slots": {
+   "final_typical_bytes": 3198,
+   "final_max_bytes": 12782,
+   "cap_bytes": 24576,
+   "poll_schedule_s": [
+    2,
+    6,
+    10,
+    14,
+    18,
+    22,
+    26,
+    30,
+    34,
+    38,
+    42,
+    46,
+    50,
+    54,
+    58,
+    62,
+    70,
+    78,
+    86,
+    94
+   ],
+   "polls_until_20s": 5,
+   "polls_until_40s": 10,
+   "slots_total": 256,
+   "queries_per_session_at_40s": 25,
+   "expected_visibility_wait_s": {
+    "before_60s": 2.0,
+    "after_60s": 4.0,
+    "basis": "응답이 폴링 간격 안 임의 시점에 써진다고 보면 평균 대기 = 간격/2 [추정]"
+   }
+  },
+  "log": {
+   "q_frame_bytes": 607,
+   "pump_bytes_per_frame": 54922,
+   "per_query_log_bytes": 55529,
+   "note": "pump(14줄×3900B)는 C_Log 버퍼(약 50KB)를 비우려는 장치 [관찰: Core.lua A.PUMP_LINES/A.PUMP_LEN, 계약 2절]. STATE 묶음마다 pump 1회 추가. 백엔드 tail 은 증가분만 읽어 로그 크기와 무관(bench_service.tail)"
+  },
+  "savedvars": {
+   "wowfaskdb_10x10_bytes": 465151,
+   "thread_bytes": 44813,
+   "contract_caps": {
+    "turn_lines_bytes": 3072,
+    "refs_per_turn": 8,
+    "thread_bytes": 40960,
+    "total_bytes": 409600
+   },
+   "note": "SavedVariables 는 로그아웃/리로드 때 쓰고 로그인 때 실행(파싱)한다. 이 크기는 계약 상한 근처의 합성 최악값 [추정]"
+  },
+  "lupa": {
+   "skipped": "lupa 미설치(설치 금지). Lua 적재 시간은 [미검증]"
+  },
+  "addon_lua_bytes": {
+   "Chat.lua": 17471,
+   "Core.lua": 12366,
+   "Main.lua": 3460,
+   "Meta.lua": 17076,
+   "Query.lua": 29906,
+   "Refs.lua": 18528,
+   "Rpc.lua": 14559,
+   "RpcDeny.lua": 6069,
+   "State.lua": 50456,
+   "UI.lua": 72797
+  }
+ }
+}

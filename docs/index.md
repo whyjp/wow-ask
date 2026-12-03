@@ -1,0 +1,47 @@
+# WoW Forever 위키 — 목차
+
+스냅샷: 2026-11-21 (갱신: `tools/scan_addons.py`). 태그: `[관찰]` 이 PC에서 직접 확인 · `[미검증]` 추정/외부 확인 필요.
+
+| 페이지 | 내용 |
+|---|---|
+| [01-client-environment](01-client-environment.md) | 클라이언트 폴더, 빌드/버전, 로케일, Config.wtf, 로그 |
+| [02-curseforge](02-curseforge.md) | CurseForge 인스턴스 인식 방식, 프로젝트/파일 매핑, 갱신 절차 |
+| [03-godjohnson-suite](03-godjohnson-suite.md) | 설치된 애드온 21개 전체 정리, 로드 구조, 기능 카테고리, 데이터/미디어, 라이선스 |
+| [04-wtf-savedvariables](04-wtf-savedvariables.md) | WTF 레이아웃, SavedVariables, 캐릭터별 활성 상태 해석 주의점 |
+| [05-dev-conventions](05-dev-conventions.md) | 개발용 애드온 작업 규약 (TOC, Interface 번호, 배포, 테스트) |
+| [06-known-issues-and-todos](06-known-issues-and-todos.md) | 확인된 이슈, 모순점, 다음 조사 TODO |
+| [07-lua-external-ipc-research](07-lua-external-ipc-research.md) | Lua 애드온 ↔ 외부 프로세스 통신(IPC) 조사: 채널 카탈로그, wow-ai 프로토콜, 권고 아키텍처, 실험 계획 |
+| [08-beyond-wow-ai-architecture](08-beyond-wow-ai-architecture.md) | wow-ai를 넘는 준실시간 채널 연구: C_Log→General.log tail, 글꼴 이름 풀, 실험 X0~X4 |
+| [09-poc-contract](09-poc-contract.md) | PoC 계약: WowfProbe ↔ wowf_poc (코드는 저장소 밖 보관, 결과는 `results/poc-*`) |
+| [10-mvp-design](10-mvp-design.md) | MVP 설계: 인게임 질의 → `claude -p` → 표시, 전송 경로 확정 |
+| [11-mvp-contract](11-mvp-contract.md) | 애드온 ↔ 백엔드 계약 (v1.0 ~ v11.0, 계약 변경 이력 = 기능 이력) |
+| [12-dashboard-contract](12-dashboard-contract.md) | 대시보드(로컬 웹 콘솔) 계약 |
+| [13-backlog](13-backlog.md) | 백로그: 응답 시간, 기능 후보 |
+| [14-local-db](14-local-db.md) | 로컬 DB: QuestieDB·wago 원천, 라이선스 단서, 스키마, 필터, 지명, 체인 |
+| [15-wiki-rag-plan](15-wiki-rag-plan.md) | LLM 위키와 RAG 확장 계획 (설계 메모) |
+| [16-grounding](16-grounding.md) | 답변의 문장 단위 근거 검증 설계와 74문항 기준선 |
+| [17-ontology-cq](17-ontology-cq.md) | 질의 온톨로지, 역량 질문(CQ), 질문 분석 하네스 검토 |
+| [18-web-search](18-web-search.md) | 에이전트 웹 검색 성능 향상 검토와 설계안 |
+| [19-memory](19-memory.md) | 와스크 백엔드 메모리 조사와 설계 (스레드/전체 분리) |
+| [20-performance](20-performance.md) | LLM 호출 시간을 뺀 성능 점검과 구조 개선(언어·구현·라이브러리·DB·검색 원천 검토, 로드맵, 측정 `results/performance/`) |
+| [html/project-overview.html](html/project-overview.html) | **와스크 프로젝트 개요**: 구조, 구현 방식, 구현 기능, 예정 기능, 캡처 (브라우저로 열기) |
+| [html/wow-ipc-research.html](html/wow-ipc-research.html) | 07·08 요약 시각화 (브라우저로 열기) |
+| `generated/inventory.md` | 자동 생성 인벤토리 (폴더/TOC/CF/기능/슬래시/Media/WTF). 로컬에서 `python -X utf8 tools/scan_addons.py` 로 생성, 저장소에는 없음 |
+
+## 결과 자료 (`results/`)
+| 파일 | 내용 |
+|---|---|
+| [poc-20261202-1](results/poc-20261202-1.md), [poc-20261202-2](results/poc-20261202-2.md) | PoC 1·2차 인게임 측정 |
+| [data-source-wowdb](results/data-source-wowdb.md) | wowdb(azeroth.wiki) 이용 조건: 대량 수집 금지 판정 |
+| [data-source-matrix](results/data-source-matrix.md) | 로컬 DB 확장용 공개 원천과 이용 조건 |
+| [ontology/](results/ontology/data_category_map.md) | 17 부속: 데이터 범주 지도, [CQ 카탈로그](results/ontology/competency_questions.csv), [출처](results/ontology/sources.md) |
+| [web-search/](results/web-search/benchmark.md) | 18 부속: 웹 검색 실측, [출처](results/web-search/sources.md) |
+| [memory/](results/memory/comparison.md) | 19 부속: 메모리 후보 비교, [출처](results/memory/sources.md) |
+
+## LLM 위키 (`../wiki/`)
+에이전트가 MCP `wowwiki`로 읽는 커밋 대상 위키. 규칙 [`wiki/README.md`](../wiki/README.md), 확장 자리 [`wiki/_plan.md`](../wiki/_plan.md), 페이지 [`guides/cozy-bedroll`](../wiki/guides/cozy-bedroll.md) · [`-alliance`](../wiki/guides/cozy-bedroll-alliance.md) · [`-horde`](../wiki/guides/cozy-bedroll-horde.md).
+
+## 한 줄 요약
+- 클라이언트는 **WoW Forever(`wowf`, 한국 `koKR`, 빌드 1.60.1.x, Interface `16001`)**.
+- 설치된 애드온은 **전부 CurseForge 프로젝트 #1707376 "GodJohnson Integrated Addon" v5.278 한 묶음(폴더 21개)**. 타사 애드온 없음.
+- CurseForge 앱이 `.curseclient` GUID로 이 폴더를 "Forever" 게임 인스턴스로 인식한다.
