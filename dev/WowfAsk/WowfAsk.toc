@@ -16,5 +16,13 @@ Chat\Refs.lua
 State\State.lua
 Query\RpcDeny.lua
 Query\Rpc.lua
-UI\UI.lua
+UI\Kit.lua
+UI\Window.lua
+UI\Bubbles.lua
+UI\Refs.lua
+UI\Scroll.lua
+UI\Launcher.lua
+UI\Memory.lua
+UI\Ghost.lua
+UI\Threads.lua
 Core\Main.lua

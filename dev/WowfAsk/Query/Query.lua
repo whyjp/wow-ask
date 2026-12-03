@@ -78,7 +78,7 @@ function A.ScanSlots()
   end
   S.slotsLoaded = loaded
   S.loadedCount = loaded
-  -- 리로드 전후 측정 (v1.2): 이전 세션이 남긴 before 와 지금 값을 비교
+  -- 리로드 전후 측정: 이전 세션이 남긴 before 와 지금 값을 비교
   local db = A.DB()
   local rp = db.reloadProbe
   if type(rp) == "table" and type(rp.before) == "number" then
@@ -98,7 +98,7 @@ function A.SaveReloadProbe()
   A.DB().reloadProbe = { before = S.loadedCount, t = A.Epoch() }
 end
 
--- 폴링 시각 (25.4, v11.0): 질의 후 2초, 이후 4초 간격 60초까지, 이후 8초 간격, 절대 상한 300초까지
+-- 폴링 시각 (25.4): 질의 후 2초, 이후 4초 간격 60초까지, 이후 8초 간격, 절대 상한 300초까지
 -- (2, 6, 10 ... 58, 62, 70, 78 ... 294, 300: 46회, ask 윈도우 48칸 안). 판정은 무활동 25초 / 절대 300초.
 A.IDLE_LIMIT_SEC = 25    -- 하트비트(3초) 대비 여유
 A.ABS_LIMIT_SEC = 300
@@ -161,7 +161,7 @@ end
 -- HELLO
 ---------------------------------------------------------------------------
 function A.SendHello()
-  local ok, version, build = A.CallG("GetBuildInfo")
+  local ok, _, build = A.CallG("GetBuildInfo")
   local b = (ok and build) and tostring(build) or ""
   -- 로컬 DB (19.4): caps 의 db=1(로드 성공)을 위해 HELLO 시점에 한 번 로드(pcall, 없으면 조용히 생략)
   if type(A.LoadLocalDB) == "function" then pcall(A.LoadLocalDB) end
@@ -376,7 +376,6 @@ local function answersOf(rec)
   end
   return list
 end
-A.AnswersOf = answersOf
 
 local function showAnswers(q, rec)
   local shown = 0
@@ -486,7 +485,6 @@ local function activitySig(rec)
   return table.concat({ tostring(rec.status), tostring(rec.hb), tostring(p.n), cnt(steps), tostring(steps[#steps]),
                         cnt(rec.facts), cnt(rec.answers), tostring(rec.el) }, "|")
 end
-A.ActivitySig = activitySig
 
 local function noteActivity(q, rec)
   local sig = activitySig(rec)
@@ -537,7 +535,6 @@ local function scheduleNext(q, override)
   A.After(delay, function() if q.gen == gen then poll(q) end end)
   return true
 end
-A.ScheduleNextPoll = scheduleNext
 
 -- RPC 모드 폴링 (18.1): 2초, 이후 3초 간격 14초까지, 그 뒤는 적응형 시각 중 14초 이후
 function A.RpcPollTimes()

@@ -2,6 +2,10 @@
 
 내부 이름(폴더 `WowfAsk`, SavedVariables `WowfAskDB`, 슬롯 애드온 `WowfAskSlotNNN`, 프로토콜 `WFA`)은 바꾸지 않았다(junction, 저장 데이터, 슬롯 호환). 화면·툴팁·안내·TOC 표기는 `와스크`다. 슬래시는 `/wask`, `/wfa`(별칭), `/wowfask`, `/와스크`(지원 클라이언트만).
 
+## 슬롯 폴더 표시
+
+애드온 목록에서 슬롯 256개는 와스크와 별개의 최상위 항목으로 보인다. 클라이언트는 `AddOns/<폴더>/<폴더>.toc` 를 최상위 한 단계만 찾으므로 슬롯 폴더를 `WowfAsk` 안으로 넣으면 발견되지 않아 답 전달이 끊긴다(그래서 중첩하지 않는다). 대신 슬롯 TOC 에 읽기 좋은 표시를 넣었다: `## Title: Wask Slot NNN`/`Title-koKR: 와스크 슬롯 NNN`, `Notes`(와스크가 답을 전달하는 데이터 슬롯, 끄지 말 것), `IconTexture`(와스크 로고), 그리고 목록 그룹화용 `## Group: 와스크`/`## Category: 와스크`. Group/Category 는 이 클라이언트가 지원하는지 `[미검증]`이며 시험용이다(지원하지 않으면 무시된다). `## Dependencies: WowfAsk` 는 목록에서 슬롯을 와스크 아래로 묶는 효과가 있을 수 있으나, LoadOnDemand 로드 조건이 바뀔 위험이 있어 적용하지 않았다. TOC 변경은 `python -X utf8 tools/wowf_ask/slots.py init` 을 다시 실행해야 반영되고(TOC 는 내용이 다를 때만 다시 쓰고 기존 `Data.lua` 는 건드리지 않는다), 클라이언트 재시작이 필요하다.
+
 ## 폴더 구조
 
 ```
@@ -12,22 +16,24 @@ WowfAsk/                  폴더 이름은 그대로(게임이 읽는 애드온 
 ├── Query/                질의 경로: 슬롯 API·HELLO·폴링(`Query.lua`), 게임 API 프록시(`Rpc.lua`), 생성 거부 목록(`RpcDeny.lua`)
 ├── Chat/                 대화: 스레드와 메시지 모델(`Chat.lua`), 참조 토큰·이름 해석(`Refs.lua`)
 ├── State/                상태 수집과 STATE 프레임(`State.lua`)
-├── UI/                   말풍선 창·패널·투명 모드·실행 아이콘(`UI.lua`)
+├── UI/                   창과 화면(공용 도구는 `Kit.lua` 가 `A.ui.kit` 으로 내놓는다)
+│                         `Kit.lua` 도구·상수 · `Window.lua` 창 골격·레이아웃·갱신 · `Bubbles.lua` 말풍선 · `Refs.lua` 참조 칩·링크·툴팁
+│                         `Scroll.lua` 스크롤바 · `Launcher.lua` 실행 아이콘 · `Memory.lua` 기억 패널 · `Ghost.lua` 투명 모드 · `Threads.lua` 스레드 패널·삭제 확인
 ├── Media/                아이콘 TGA
 └── tests/                lupa mock, 가짜 백엔드, 시나리오 테스트
 ```
 
-TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, UI, Main` 이다(앞 파일이 만든 `WowfAsk` 전역을 뒤 파일이 쓴다). 폴더는 읽기 쉽게 나눈 것이고 파일 분할은 하지 않았다.
+TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, UI(Kit, Window, Bubbles, Refs, Scroll, Launcher, Memory, Ghost, Threads), Main` 이다(앞 파일이 만든 `WowfAsk` 전역을 뒤 파일이 쓴다). 폴더는 읽기 쉽게 나눈 것이고 파일 분할은 하지 않았다.
 **파일 위치를 바꾸면 TOC 의 파일 목록이 달라지므로 게임에서 `/reload` 만으로는 반영되지 않는다. 클라이언트를 다시 시작해야 한다.**
 
 ## v10.0 대화 스레드와 메모리 분리 (계약 24절, 26.2, 9.7) — 새 Lua 파일 없음
-- **스레드**: `tid` = 8자리 16진(무작위, pid 와 독립). 제목 ≤24자, 첫 질문에서 자동, 이름 바꾸기(항목 오른쪽 클릭 또는 더블클릭). 창 좌측에 **세로 대화 패널**(폭 160, `controls` 층)을 항상 보이고, 패널 바로 옆의 세로 접기 탭 `◀`/`▶`(펼침: 패널과 대화 영역 사이, 접힘: 창 좌측 가장자리)로 접을 수 있다(`WowfAskDB.thrCollapsed` 에 저장, 접히면 대화 영역이 전체 폭, 읽지 않은 다른 대화가 있으면 토글에 주황 점). 패널 위 `새 채팅`(빈 대화면 `새 채팅입니다` 알림만), 항목은 **최근 사용 순**(안내 `최근 사용 순 N/10`) = 읽지 않음 점, 제목, 마지막 시각, `삭제`(한 번 더 눌러 확인), 활성 항목 강조, 창이 낮아 10개가 다 안 들어가면 휠로 넘김. 모든 대화 지우기는 `/wfa clearall`.
+- **스레드**: `tid` = 8자리 16진(무작위, pid 와 독립). 제목 ≤24자, 첫 질문에서 자동, 이름 바꾸기(항목 오른쪽 클릭 또는 더블클릭). 창 좌측에 **세로 대화 패널**(폭 160, `controls` 층)을 항상 보이고, 패널 바로 옆의 세로 접기 탭 `◀`/`▶`(펼침: 패널과 대화 영역 사이, 접힘: 창 좌측 가장자리)로 접을 수 있다(`WowfAskDB.thrCollapsed` 에 저장, 접히면 대화 영역이 전체 폭, 읽지 않은 다른 대화가 있으면 토글에 주황 점). 패널 위 `새 채팅`(빈 대화면 `새 채팅입니다` 알림만), 항목은 **최근 사용 순**(안내 `최근 사용 순 N/10`) = 읽지 않음 점, 제목, 마지막 시각, `삭제`(내용이 있는 대화에만 표시, 누르면 자체 확인 팝업 `WowfAskConfirm`: 삭제/취소. 블리자드 StaticPopup 은 애드온이 항목을 넣으면 기본 UI 가 오염될 수 있어 쓰지 않았다. 문구에는 이름을 직접 바꾼 제목만 넣는다), 활성 항목 강조, 창이 낮아 10개가 다 안 들어가면 휠로 넘김. 모든 대화 지우기는 `/wfa clearall`.
 - **투명 모드**(내부 이름 ghost, 읽기 전용): 제목 줄 `투명 모드` 버튼(켜지면 `투명 해제`로 바뀐다) 또는 `/wask ghost`(= `/wfa ghost`, 별칭 `/wfa 투명`; 인자 `on`, `off`, `0.2~0.8`)로 켠다. **제목 줄과 현재 대화만 보인다.** 제목 줄은 그대로(알파 1, 마우스 켜짐, 제목 줄 자체가 `OnDragStart` 로 창을 옮긴다). 루트 프레임 알파는 건드리지 않고, 루트 배경 알파와 대화 영역의 알파만 낮추며, 제목 줄과 그 하위를 뺀 모든 프레임의 `EnableMouse`/휠/하이퍼링크를 끈다(원래 값은 기억해 두었다가 복원). 쓸 수 없는 UI는 숨긴다: 좌측 스레드 목록·접기 탭, 입력줄·`전송`·글자 수·`위치·상태 정보 포함`·`i`·빠른 질문 칩 4개·전송 미리보기·슬롯/알림 줄·`리로드로 슬롯 복구`·크기 손잡이(`A.GhostChrome`; 칩·미리보기·패널은 `A.Layout` 이 모드에 맞춰 정한다). 대화 영역은 `A.ChatRect` 에서 투명 모드이면 x=PAD, 아래 여백=PAD 로 계산해 그 자리까지 넓힌다(말풍선 폭·스크롤바·진행 말풍선은 같은 `U.chatW/chatH` 를 따른다). 상태 줄은 숨긴다: 오류는 대화 안의 오류 말풍선으로 남고, 슬롯 경고는 전송할 수 없는 모드에서 의미가 없다. 숨긴 입력줄은 포커스를 갖지 않는다(켤 때 `ClearFocus`, 투명 중 `/wfa new` 도 `SetFocus` 안 함). 해제하면 숨긴 요소와 폭이 그대로 돌아오고 접힘 저장값(`thrCollapsed`)은 바꾸지 않는다. 투명 중 `기억` 패널은 열리지 않는다. 켤 때 채팅창에 `투명 모드: 제목 줄의 `투명 해제` 버튼 또는 /wfa ghost 로 해제`. 해제: 제목 줄 `투명 해제`, `/wfa ghost`, 실행 아이콘 왼쪽 클릭(오른쪽 클릭은 토글), 창 닫기. 켠 상태는 저장하지 않고 알파만 `WowfAskDB.ghostAlpha`(0.2~0.8로 보정)에 둔다. 보호 프레임이 아니라 전투 중에도 동작한다. 키 바인딩은 `Bindings.xml` 없이는 불가해 생략.
 - **진행 질의 1개**(busy 규칙 그대로). 질의 중 다른 대화로 옮겨도 폴링·진행 말풍선·타이머는 계속되고 결과는 질의를 시작한 대화(`q.tid`)에 들어간다. 보고 있지 않은 대화에 답이 오면 그 대화에 읽지 않음 표시.
 - **화면**: 대화를 바꾸면 말풍선 영역을 다시 그린다. 다른 대화의 말풍선 프레임은 숨겨 두었다가 돌아올 때 다시 쓰고, 지워진 메시지 것만 버린다. 스크롤 위치는 대화별로 기억한다(맨 아래였으면 맨 아래).
 - **저장**: `WowfAskDB.global`(대화 설정 `sendTid`, `memory`, `schema=10`, `migratedChat`), `threads[tid] = {id, title, created, updated, unread, auto, tn, turns = {{q, lines, refs, conf, src, ts, qid, cut}} ≤10}`, `order`(최근 사용 순, LRU: 그 대화에서 질문하거나 대화를 열면 맨 앞), `activeTid`. 기존 설정 키(`includeMeta`, `state`, `size`, `pos2` …)와 `chars[pid]` 는 제자리 유지. 상수는 `Chat/Chat.lua` 한 곳. 상한: 스레드 `A.THREAD_MAX`=10개(최근 사용한 10개만 유지; 새 대화로 11개째가 되면 가장 오래 사용하지 않은 대화를 지우고 알림 한 줄 + `THREAD del`, 활성 대화와 진행 중 질의의 대화는 지우지 않는다), **화면 표시용** 턴 `A.THREAD_TURNS_SHOWN`=10개(영속 저장 턴 수, 사용자 지정이 없어 기존값; 11번째 질문이 생기면 가장 오래된 턴 삭제, 화면에서도. 모델로 보내는 이전 대화 4턴과 무관), 턴의 답 줄 합 3KB(넘으면 잘라 저장하고 끝에 `…`, `cut=true`), refs 8, 스레드 40KB, 전체 400KB. 시간 초과 폴백·중간 답·오류는 턴으로 저장하지 않는다. 복원된 답은 저장된 refs 만큼 링크, 없으면 평문.
 - **이전 형식 이전**: 처음 실행 때 `WowfAskDB.chat` 이 있으면 스레드 `이전 대화` 하나로 옮긴다(원본 `chat` 은 지우지 않고 한 버전 유지, `global.migratedChat`).
-- **대화 지우기 제거**: 제목 줄의 `대화 지우기` 버튼과 `/wfa clear`(`A.ResetChat`, `A.ChatClear`)는 없앴다. 대화는 스레드 단위이므로 좌측 패널의 `삭제`(확인 한 번)가 그 역할을 하고, 서비스에는 `THREAD del`로 알린다. 빈 스레드에서 새 채팅은 기존 규칙(`새 채팅입니다`)대로다. **모든 대화 지우기**(`/wfa clearall`) = 모든 스레드만 지우고 설정·`chars` 는 그대로, 스레드마다 `THREAD del`.
+- **대화 지우기 제거**: 제목 줄의 `대화 지우기` 버튼과 `/wfa clear`(`A.ResetChat`, `A.ChatClear`)는 없앴다. 대화는 스레드 단위이므로 좌측 패널의 `삭제`(확인 팝업)이 그 역할을 하고, 서비스에는 `THREAD del`로 알린다. 빈 스레드에서 새 채팅은 기존 규칙(`새 채팅입니다`)대로다. **모든 대화 지우기**(`/wfa clearall`) = 모든 스레드만 지우고 설정·`chars` 는 그대로, 스레드마다 `THREAD del`.
 - **설정(기억 패널)**: `대화 기억`(기본 켜짐; 끄면 Q 에 `nomem=1`) + 안내 `켜면 같은 대화의 최근 4턴(질문과 답 요약)이 답변 생성을 위해 전송되고, 대화는 최근 사용한 10개만 이 PC에 최대 30일 저장됩니다. 원격 저장소로 올리지 않습니다.`, `대화 구분 전송`(기본 켜짐; 끄면 Q 에 tid/tn 을 넣지 않고 THREAD 를 보내지 않으며 RESET 은 빈 payload).
 - 이전 대화 본문은 Q 로 보내지 않는다. 서비스가 이 PC 의 스레드 메모리(L1)에서 최근 4턴을 조립한다(26.1~26.2). 애드온은 미리보기에 `이전 대화 N턴 포함`(대화 기억 켜짐, N = min(그 대화의 저장 턴 수, `A.HIST_SEND_MAX`=4)) 또는 `대화 기억 끔` 을 보인다.
 - 답 레코드(또는 answers 항목)에 선택 필드 `noted`(문자열 또는 문자열 목록)가 있으면 답 말풍선 아래 메타 줄에 `기억함: …`(120자). 없으면 아무것도 하지 않는다.
@@ -70,7 +76,15 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, UI, Ma
 | `State/State.lua` | **v5.0 신규(TOC 추가 → 게임 재시작 필요)**. pid, 상태 카테고리 수집기, STATE 프레임, 이벤트 버전, 접속 밀기, want, 비행 경로 누적 |
 | `Query/RpcDeny.lua` | **생성 파일**(`python -X utf8 tools/wowf_ask/gen_rpc_deny.py`, 입력 `data/ask/api/deny_extra.json`). R10 대체 거부 목록(`WowfAsk.RPC_DENY`). TOC에서 `Query/Rpc.lua` 앞 → 게임 재시작 필요 |
 | `Query/Rpc.lua` | **v6.0 신규(TOC 추가 → 게임 재시작 필요)**. 게임 API 프록시 실행기: 허용 규칙, `_G` 해석, 인자 검증, JSON 직렬화, RPC 프레임 |
-| `UI/UI.lua` | 말풍선 채팅 창(헤더, 스크롤 대화, 추천 칩, 입력 줄, 옵션, 상태 줄, 크기 조절), 실행 아이콘 |
+| `UI/Kit.lua` | UI 공용 도구(`call`, `makeFrame`, `makeButton` …), 크기·색 상수, `A.ui`/`A.ui.kit` |
+| `UI/Window.lua` | 창 골격(헤더, 입력 줄, 옵션, 상태 줄, 크기 조절), 레이아웃(`A.Layout`, `A.ChatRect`), `A.Refresh`, 열기·전송 핸들러 |
+| `UI/Bubbles.lua` | 말풍선 생성·측정·배치(`A.LayoutChat`), 진행 말풍선 |
+| `UI/Refs.lua` | 참조 칩, 본문 링크, 툴팁, 퀘스트 상태 아이콘·지도 바로가기 |
+| `UI/Scroll.lua` | 대화 스크롤과 스크롤바, 대화 변경 알림 |
+| `UI/Launcher.lua` | 실행 아이콘 |
+| `UI/Memory.lua` | 기억 패널 |
+| `UI/Ghost.lua` | 투명 모드(읽기 전용) |
+| `UI/Threads.lua` | 좌측 스레드 패널, 접기 탭, 삭제 확인 팝업, 이름 바꾸기 |
 | `Core/Main.lua` | 이벤트, 슬래시 명령 |
 | `tests/` | lupa mock + 가짜 백엔드 + 시나리오 테스트 |
 
@@ -172,7 +186,7 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, UI, Ma
 - **슬롯 경고**: 중간 답 폴링으로 질문당 최대 약 15슬롯을 더 쓰므로 `A.SLOT_WARN`을 8에서 24(약 두 질문분)로 올렸다.
 
 ## v6.0 게임 API 프록시 (계약 18.1, 18.2, 18.5)
-- **새 파일**: `Query/Rpc.lua`를 TOC(`State/State.lua` 다음, `UI/UI.lua` 앞)에 추가했다. **클라이언트를 재시작해야 로드된다.**
+- **새 파일**: `Query/Rpc.lua`를 TOC(`State/State.lua` 다음, `UI/Kit.lua` 앞)에 추가했다. **클라이언트를 재시작해야 로드된다.**
 - **슬롯 풀 256**: `A.SLOT_COUNT = 256`(`WowfAskSlot001..256`)이다. HELLO는 `slots=256`, 남은 슬롯 표시는 `N/256`이다. 소진·복구 문구는 그대로다.
 - **설정**: 기억 패널의 `게임 API 호출 허용`(`WowfAskDB.state.rpc`, 기본 꺼짐)이다. 켜면 Q에 `rpc=1`이 붙고, 미리보기에 `게임 API 호출 허용`이 나온다. 꺼져 있으면 call 슬롯을 받아도 모두 `ok=0;err=denied`로 답하고 실행하지 않는다.
 - **허용 규칙**: `A.RpcAllowed(api, args, n)`. `tools/wowf_ask/api_catalog.py`의 `is_allowed(full, entry=None, args)`를 같은 순서로 옮겼다.
@@ -203,7 +217,7 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, UI, Ma
   - Lua 5.1은 pcall을 건너 yield할 수 없으므로, 코루틴 안에서는 수집기를 pcall 없이 부르고 에러는 `coroutine.resume`이 잡는다.
 
 ## v5.0 플레이어 상태 기억 (계약 17절)
-- **새 파일**: `State/State.lua` 하나를 TOC(`Chat/Refs.lua` 다음, `UI/UI.lua` 앞)에 추가했다. 새 Lua 파일이므로 **클라이언트를 재시작해야 로드된다**.
+- **새 파일**: `State/State.lua` 하나를 TOC(`Chat/Refs.lua` 다음, `UI/Kit.lua` 앞)에 추가했다. 새 Lua 파일이므로 **클라이언트를 재시작해야 로드된다**.
 - **pid**: `UnitGUID("player")`를 FNV-1a 32비트로 해시한 8자리 16진수다. GUID, 이름, 서버는 보내지 않는다. GUID를 읽을 수 없으면(시크릿) pid 필드를 생략한다. `HELLO`, `Q`, `STATE`에 pid가 붙는다.
 - **캐릭터별 저장**: `WowfAskDB.chars[pid] = { ver, sentAt, sentVer, taxi, recipes }`. 카테고리 켜짐 설정은 `WowfAskDB.state.enabled`에 둔다.
 - **STATE 프레임**: `pid;cat;v;t;part=i/n;data`. `data`는 레코드를 `~`, 필드를 `,`로 잇고, 값 안의 `~`·`,`·제어문자는 공백으로 바꾼다.
@@ -313,7 +327,7 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, UI, Ma
   - 옵션 줄: 체크박스와 `i`(미리보기 펼치기/접기, 기본 접힘)
   - 상태 줄: `슬롯 남음`, 복구 버튼
 - **말풍선**:
-  - 사용자는 오른쪽 파랑, 도우미는 왼쪽 회색에 `WF` 아바타가 붙는다. 도우미 말풍선 아래에는 메타 줄(`신뢰도 높음 · 출처 · 캐시 · N초`)과, low일 때 노란 `근거가 약합니다`가 나온다.
+  - 사용자는 오른쪽 파랑, 도우미는 왼쪽 회색에 와스크 로고 아바타(`A.BRAND_ICON`, 텍스처가 없으면 `WF` 글자)가 붙는다. 도우미 말풍선 아래에는 메타 줄(`신뢰도 높음 · 출처 · 캐시 · N초`)과, low일 때 노란 `근거가 약합니다`가 나온다.
   - 조회 중 말풍선은 `생각하는 중` + 점 순환(0.4초) + 경과 초를 보이고 `취소` 링크가 있다.
   - 오류 말풍선은 붉은 테두리이고 `다시 시도` 링크가 있다. 시간 초과와 취소도 오류 말풍선으로 남는다.
   - 최대 폭은 대화 영역의 78%(아바타 제외)다. 높이는 `SetWordWrap` + `GetStringHeight`로 재고, 0이면 다음 프레임에 다시 잰다(최대 3회).
@@ -364,7 +378,7 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, UI, Ma
 | `tooltip` | TOOLTIP | - | GameTooltip (클라이언트 기본값, 애드온이 바꾸지 않는다) |
 
 규칙:
-- **새 프레임은 반드시 층을 거친다.** UI/UI.lua에서는 `makeFrame(ftype, name, parent, templates, layer, offset)`/`makeButton(..., layer, offset)`으로 만든다. `layer`를 주면 그 층에 두고, 생략하면 부모 층의 offset+1을 물려받는다(말풍선·참조 칩·링크·패널 자식). 다른 경로로 만든 프레임은 생성 직후 `A.ApplyZ(frame, layer, offset)`을 호출한다. `SetFrameStrata`/`SetFrameLevel`을 직접 부르지 않는다.
+- **새 프레임은 반드시 층을 거친다.** UI/ 아래 파일에서는(`UI/Kit.lua`의 `A.ui.kit`) `makeFrame(ftype, name, parent, templates, layer, offset)`/`makeButton(..., layer, offset)`으로 만든다. `layer`를 주면 그 층에 두고, 생략하면 부모 층의 offset+1을 물려받는다(말풍선·참조 칩·링크·패널 자식). 다른 경로로 만든 프레임은 생성 직후 `A.ApplyZ(frame, layer, offset)`을 호출한다. `SetFrameStrata`/`SetFrameLevel`을 직접 부르지 않는다.
 - `A.ApplyZ`는 층이 없는 하위 프레임(템플릿이 만든 것 포함)을 `GetChildren` 재귀로 부모 level+1에 맞춘다. 부모의 `SetFrameLevel`은 자식에게 전파되지 않으므로 이 재귀가 필요하다. 자기 층이 있는 자식은 건너뛴다.
 - `SetScrollChild`는 내용 프레임 level을 바꿀 수 있어서, 그 뒤에 `A.ApplyZ(U.content, "chat", 1)`로 다시 고정한다.
 - 창과 기억 패널이 열릴 때 `A.ReapplyZ()`가 등록된 모든 프레임에 같은 순서로 다시 적용한다.

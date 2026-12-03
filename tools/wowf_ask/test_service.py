@@ -141,7 +141,11 @@ class SlotTest(unittest.TestCase):
         self.assertEqual(self.store.init(), sl.N_SLOTS * 2)
         self.assertEqual(self.store.init(), 0)
         toc = (self.tmp / "WowfAskSlot256" / "WowfAskSlot256.toc").read_text(encoding="utf-8")
-        self.assertEqual(toc, "## Interface: 16001\n## Title: WowfAskSlot256\n## LoadOnDemand: 1\nData.lua\n")
+        self.assertEqual(toc, "## Interface: 16001\n## Title: Wask Slot 256\n## Title-koKR: 와스크 슬롯 256\n"
+                         "## Notes: Data slot Wask uses to deliver answers. Do not disable.\n"
+                         "## Notes-koKR: 와스크가 답을 전달하는 데이터 슬롯입니다. 끄지 마세요.\n"
+                         "## IconTexture: Interface\\AddOns\\WowfAsk\\Media\\wask-icon\n"
+                         "## Group: 와스크\n## Category: 와스크\n## LoadOnDemand: 1\nData.lua\n")
         self.assertEqual(read_slot(self.tmp, 1),
                          'WowfAskSlotData = WowfAskSlotData or {}\nWowfAskSlotData["001"] = { status = "empty" }\n')
 

@@ -8,11 +8,11 @@ A.SLOT_COUNT = 256   -- 계약 18.1: 슬롯 풀 256 (WowfAskSlot001..256)
 -- 슬롯 윈도우 (한 곳에서 관리): 백엔드가 응답을 쓰는 칸 수. 애드온은 크기를 가정하지 않고(empty/다른 qid 면 다음 칸)
 -- 다음 질의는 "읽은 가장 큰 슬롯 + 1" 부터 시작한다(잔여 칸 재사용). 상수는 문서·테스트 기준값.
 A.WINDOW_SINGLE = 12   -- 프리셋/캐시 적중 단일 답 (계약 4절)
-A.WINDOW_MULTI = 48    -- ask 질의 (25.4 v11.0: 백엔드 slot..slot+47, 256에서 잘림; 2~300초 폴링 약 45회)
+A.WINDOW_MULTI = 48    -- ask 질의 (25.4: 백엔드 slot..slot+47, 256에서 잘림; 2~300초 폴링 약 45회)
 A.WINDOW = A.WINDOW_SINGLE
 A.PUMP_LINES = 14
 A.PUMP_LEN = 3900          -- PUMP payload("n=<i>;pad=...") 바이트 수
--- 폴링 시각은 v1.2 적응형: Query/Query.lua 의 A.PollTimes()
+-- 폴링 시각은 적응형: Query/Query.lua 의 A.PollTimes()
 
 ---------------------------------------------------------------------------
 -- 안전 접근
@@ -42,7 +42,7 @@ function A.CallP(path, ...)
   return A.Filter(pcall(f, ...))
 end
 
--- 시크릿 값 (계약 10절 v1.3): issecretvalue(v) 가 참이거나 canaccessvalue(v) 가 거짓이면 읽을 수 없는 값.
+-- 시크릿 값 (계약 10절): issecretvalue(v) 가 참이거나 canaccessvalue(v) 가 거짓이면 읽을 수 없는 값.
 -- 함수가 없으면 통과. 검사 자체도 pcall.
 function A.Pub(v)
   if v == nil then return true end
@@ -71,12 +71,6 @@ function A.Filter(ok, ...)
     if not A.Pub(t[i]) then t[i] = nil end
   end
   return true, unpack(t, 1, n)
-end
-
--- 함수 호출 + 반환값 필터. 반환: ok, ...
-function A.Call(fn, ...)
-  if type(fn) ~= "function" then return false, "missing" end
-  return A.Filter(pcall(fn, ...))
 end
 
 -- 전역 함수 호출 + 반환값 필터. 반환: ok, ...

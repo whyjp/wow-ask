@@ -131,7 +131,18 @@ def fit_record(n: int, record: dict, limit: int = DATA_MAX_BYTES) -> dict:
 
 
 def render_toc(n: int) -> str:
-    return (f"## Interface: {INTERFACE}\n## Title: {slot_name(n)}\n## LoadOnDemand: 1\nData.lua\n")
+    """슬롯 TOC. 폴더 이름(WowfAskSlotNNN)과 프로토콜은 그대로 두고, 애드온 목록에 보이는 이름·설명·아이콘만 읽기 좋게 한다.
+    Group/Category 는 목록 그룹화를 지원하는 클라이언트용이며, 지원하지 않으면 무시된다([미검증])."""
+    num = slot_key(n)
+    return (f"## Interface: {INTERFACE}\n"
+            f"## Title: Wask Slot {num}\n"
+            f"## Title-koKR: 와스크 슬롯 {num}\n"
+            f"## Notes: Data slot Wask uses to deliver answers. Do not disable.\n"
+            f"## Notes-koKR: 와스크가 답을 전달하는 데이터 슬롯입니다. 끄지 마세요.\n"
+            f"## IconTexture: Interface\\AddOns\\WowfAsk\\Media\\wask-icon\n"
+            f"## Group: 와스크\n"
+            f"## Category: 와스크\n"
+            f"## LoadOnDemand: 1\nData.lua\n")
 
 
 def _write_atomic(path: Path, text: str, retries: int = 50, delay: float = 0.01) -> None:

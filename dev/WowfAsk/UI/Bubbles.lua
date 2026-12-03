@@ -1,0 +1,322 @@
+-- WowfAsk UI/Bubbles: 말풍선 생성·측정·배치(A.LayoutChat), 진행 말풍선. 공용 도구(call, makeFrame, 색 표 등)는 UI/Kit.lua 가 A.ui.kit 으로 내놓는다.
+local A = WowfAsk
+local S = A.state
+local U = A.ui
+local K = U.kit
+local call, makeText, makeFrame, backdrop, makeLink, show, num, FONT, FONT_SMALL, C, CHIP = K.call, K.makeText, K.makeFrame, K.backdrop, K.makeLink, K.show, K.num, K.FONT, K.FONT_SMALL, K.C, K.CHIP
+
+---------------------------------------------------------------------------
+-- 말풍선
+---------------------------------------------------------------------------
+local BUBBLE_PAD, GAP, AVATAR = 10, 10, 26
+
+local function roleColors(role)
+  if role == "user" then return C.user, C.userBorder end
+  if role == "error" then return C.err, C.errBorder end
+  return C.bot, C.botBorder
+end
+
+local CONF_KO = { high = "높음", mid = "보통", low = "낮음" }
+
+local function bubbleText(m)
+  if m.role == "user" then return m.text or "" end
+  if m.role == "bot" then
+    A.renderLocalHit = false
+    local t = A.RenderTokens(table.concat(m.lines or {}, "\n"), m.refs)   -- 참조 토큰 치환 (13.3)
+    m.localHit = A.renderLocalHit   -- 로컬 DB 로 해석한 항목이 있으면 출처 줄 (19.4)
+    return t
+  end
+  if m.role == "error" then return m.text or "오류" end
+  return "생각하는 중"
+end
+
+local function metaText(m)
+  if m.role ~= "bot" then return nil end
+  local parts = {}
+  if m.conf then parts[#parts+1] = "신뢰도 " .. (CONF_KO[m.conf] or tostring(m.conf)) end
+  if type(m.src) == "string" and m.src ~= "" then parts[#parts+1] = m.src end
+  if m.cached then parts[#parts+1] = "캐시" end
+  if type(m.ms) == "number" then parts[#parts+1] = math.floor(m.ms / 1000 + 0.5) .. "초" end
+  local line = table.concat(parts, " · ")
+  if m.localHit and A.LocalSource() then line = line .. "\n" .. A.LocalSource() end
+  if type(m.noted) == "string" and m.noted ~= "" then line = line .. "\n기억함: " .. m.noted end   -- 26 D5
+  return line
+end
+
+local function createBubble(m)
+  local b = { role = m.role }
+  local fr = makeFrame("Frame", nil, U.content, { "BackdropTemplate" })
+  if not fr then return nil end
+  b.frame = fr
+  local bg, bd = roleColors(m.role)
+  backdrop(fr, bg, bd)
+  b.body = makeText(fr, FONT, m.role == "user" and C.text or { 0.92, 0.92, 0.92 })
+  call(b.body, "SetWordWrap", true)
+  call(b.body, "SetSpacing", 3)   -- 긴 번호 목록 가독성 (16.1)
+  call(b.body, "SetJustifyV", "TOP")
+  if m.role == "bot" and type(m.label) == "string" then
+    -- '빠른 답'(예전 레코드) / '자세히 확인한 결과' (작고 옅은 머리 라벨), '일부 확인된 사실만'(시간 초과 폴백, 주황)
+    b.label = makeText(fr, FONT_SMALL, m.partialFacts and C.hot or (m.salvaged and C.salvage) or C.dim)
+    call(b.label, "SetText", m.label)
+  end
+  if m.role == "bot" then
+    b.meta = makeText(fr, FONT_SMALL, C.dim)
+    if m.conf == "low" then
+      b.warn = makeText(fr, FONT_SMALL, C.warn)
+      call(b.warn, "SetText", "근거가 약합니다")
+    end
+  end
+  if m.role ~= "user" then
+    local av = makeFrame("Frame", nil, U.content, { "BackdropTemplate" })
+    if av then
+      call(av, "SetSize", AVATAR, AVATAR)
+      backdrop(av, { 0.45, 0.35, 0.12, 1 }, C.border)
+      local okx, tex = call(av, "CreateTexture", nil, "ARTWORK")
+      local logoOk = false
+      if okx and tex then
+        call(tex, "SetPoint", "TOPLEFT", av, "TOPLEFT", 1, -1)
+        call(tex, "SetPoint", "BOTTOMRIGHT", av, "BOTTOMRIGHT", -1, 1)
+        local okt, res = call(tex, "SetTexture", A.BRAND_ICON)
+        logoOk = okt and res ~= false
+        if not logoOk then call(tex, "Hide") end
+      end
+      if not logoOk then   -- 로고 텍스처가 없으면 글자
+        local t = makeText(av, FONT_SMALL, C.text)
+        call(t, "SetPoint", "CENTER", av, "CENTER", 0, 0)
+        call(t, "SetText", "WF")
+      end
+      b.avatar, b.avatarTex = av, tex
+    end
+  end
+  if m.role == "bot" or m.role == "pending" then   -- pending: 진행 말풍선의 확인된 사실 링크 (22)
+    -- 본문 링크: 말풍선 프레임에서 하이퍼링크 이벤트를 받는다(갓존슨이 같은 빌드에서 Frame:SetHyperlinksEnabled +
+    -- OnHyperlinkClick 사용). FontString 자체는 클릭을 받지 못한다.
+    call(fr, "EnableMouse", true)
+    call(fr, "SetHyperlinksEnabled", true)
+    call(fr, "SetScript", "OnHyperlinkClick", function(_, link, _, button) A.OnBodyLink(m, link, button) end)
+    call(fr, "SetScript", "OnHyperlinkEnter", function(self, link) A.OnBodyLinkEnter(self, m, link) end)
+    call(fr, "SetScript", "OnHyperlinkLeave", function() call(A.G("GameTooltip"), "Hide") end)
+  end
+  if m.role == "bot" and type(m.refs) == "table" and #m.refs > 0 then
+    b.chips = {}
+    for _, r in ipairs(m.refs) do
+      local c = A.MakeRefChip(r)
+      if c then b.chips[#b.chips+1] = c end
+    end
+  end
+  if m.role == "pending" then
+    b.link = makeLink(U.content, "취소", function() A.Cancel() end)
+  elseif m.role == "error" and type(m.retry) == "table" then
+    local id = m.id
+    b.link = makeLink(U.content, "다시 시도", function() A.Retry(id) end)
+  end
+  return b
+end
+
+local function destroyBubble(b)
+  if not b then return end
+  show(b.frame, false); show(b.avatar, false); show(b.link, false)
+  for _, c in ipairs(b.chips or {}) do show(c, false) end
+end
+
+local function textWidth(fs)
+  local w = num(call(fs, "GetStringWidth"))
+  return w or 0
+end
+
+-- 반환: 폭, 높이(링크 제외), 링크 높이, 재측정 필요
+local function measureBubble(b, m, maxW)
+  local inner = maxW - 2 * BUBBLE_PAD
+  local text = bubbleText(m)
+  if m.role == "pending" then text = A.PendingText(m) end
+  call(b.body, "SetWidth", inner)
+  call(b.body, "SetText", text)
+  local want = textWidth(b.body)
+  local meta = metaText(m)
+  if b.meta then
+    call(b.meta, "SetWidth", inner)
+    call(b.meta, "SetText", meta or "")
+    want = math.max(want, textWidth(b.meta))
+  end
+  if b.warn then want = math.max(want, textWidth(b.warn)) end
+  if b.label then want = math.max(want, textWidth(b.label)) end
+  if b.chips then want = math.max(want, #b.chips * (CHIP + 4)) end
+  local innerW = math.max(60, math.min(math.ceil(want) + 2, inner))
+  if m.role ~= "user" then innerW = math.max(innerW, math.min(inner, 220)) end
+  call(b.body, "SetWidth", innerW)
+  local bh = num(call(b.body, "GetStringHeight"))
+  local redo = false
+  if not bh or bh <= 0 then
+    redo = true
+    local lines = 1
+    for _ in string.gmatch(text, "\n") do lines = lines + 1 end
+    bh = lines * (FONT + 4)
+  end
+  local top = BUBBLE_PAD
+  if b.label then
+    call(b.label, "ClearAllPoints")
+    call(b.label, "SetPoint", "TOPLEFT", b.frame, "TOPLEFT", BUBBLE_PAD, -BUBBLE_PAD)
+    call(b.label, "SetWidth", innerW)
+    top = top + FONT_SMALL + 6
+  end
+  local h = top + bh
+  call(b.body, "ClearAllPoints")
+  call(b.body, "SetPoint", "TOPLEFT", b.frame, "TOPLEFT", BUBBLE_PAD, -top)
+  b.bodyH = bh
+  if b.meta then
+    call(b.meta, "SetWidth", innerW)
+    local mh = num(call(b.meta, "GetStringHeight"))
+    if not mh or mh <= 0 then mh = FONT_SMALL + 4; redo = true end
+    call(b.meta, "ClearAllPoints")
+    call(b.meta, "SetPoint", "TOPLEFT", b.frame, "TOPLEFT", BUBBLE_PAD, -(h + 4))
+    h = h + 4 + mh
+  end
+  if b.warn then
+    call(b.warn, "SetWidth", innerW)
+    call(b.warn, "ClearAllPoints")
+    call(b.warn, "SetPoint", "TOPLEFT", b.frame, "TOPLEFT", BUBBLE_PAD, -(h + 2))
+    h = h + 2 + FONT_SMALL + 4
+  end
+  h = h + BUBBLE_PAD
+  return innerW + 2 * BUBBLE_PAD, h, (b.link and 20 or 0) + ((b.chips and #b.chips > 0) and (CHIP + 6) or 0), redo
+end
+
+-- 진행 말풍선 (22): 끝난 단계 체크는 텍스처(갓존슨이 같은 빌드에서 인라인으로 쓰는 UI-CheckBox-Check), 사실 출처 표기
+A.CHECK_ICON = "|TInterface\\Buttons\\UI-CheckBox-Check:14:14:0:0|t"
+A.FACT_SRC = { ["local"] = "자료: 로컬 DB", wowdb = "자료: wowdb", game = "자료: 게임", web = "자료: 웹", state = "자료: 저장된 내 정보",
+               wiki = "자료: 위키" }
+
+-- 진행 말풍선의 factrefs 칩을 레코드 갱신에 맞춘다(같은 말풍선 제자리)
+function A.SyncProgressChips(b, m)
+  local key = {}
+  for _, r in ipairs(m.factrefs or {}) do key[#key+1] = r.k .. r.id end
+  key = table.concat(key, ",")
+  if b.chipsKey == key then return end
+  for _, c in ipairs(b.chips or {}) do show(c, false) end
+  b.chips = nil
+  if #(m.factrefs or {}) > 0 then
+    b.chips = {}
+    for _, r in ipairs(m.factrefs) do
+      local c = A.MakeRefChip(r)
+      if c then b.chips[#b.chips+1] = c end
+    end
+  end
+  b.chipsKey = key
+end
+
+function A.PendingText(m)
+  local t0 = (m and m.t0) or A.Now()
+  local el = math.max(0, A.Now() - t0)
+  local dots = string.rep(".", (math.floor(el / 0.4 + 0.001) % 3) + 1)
+  local head = "생각하는 중"
+  if m and m.progress and m.progress.label then head = m.progress.label end   -- 22.2 현재 단계 라벨
+  local s = head .. dots .. "  " .. math.floor(el) .. "초"
+  if m and m.waitDeep then s = "자세한 답 확인 중" .. dots .. "  " .. math.floor(el) .. "초" end   -- 20.3
+  -- 25.4: 멈춤 후보(stall) / 하트비트 끊김은 주황으로 강조 (이 말풍선의 질의일 때만)
+  if m and S.q and S.q.pendingId == m.id and type(A.QueryStageText) == "function" then
+    local st, hot = A.QueryStageText(S.q)
+    if st and hot then s = s .. "\n|cffff8020" .. st .. "|r" end
+  end
+  if m and m.steps then
+    for _, st in ipairs(m.steps) do s = s .. "\n" .. A.CHECK_ICON .. " " .. st end   -- 끝난 단계 (텍스처 체크)
+  end
+  if m and m.facts then
+    for _, f in ipairs(m.facts) do
+      local src = A.FACT_SRC[f.src or ""] or (f.src and ("자료: " .. f.src)) or nil
+      s = s .. "\n|cff9d9d9d확인됨|r " .. A.RenderTokens(f.text, m.factrefs) .. (src and (" |cff9d9d9d(" .. src .. ")|r") or "")
+    end
+  end
+  if S.q and (S.q.rpcCalls or 0) > 0 then s = s .. " · 게임 API 호출 중 (" .. S.q.rpcCalls .. "건)" end
+  return s
+end
+
+-- 게임 API 호출 진행 (18.5): 상태 줄과 조회 중 말풍선
+function A.OnRpcProgress()
+  local n = S.q and S.q.rpcCalls or A.rpcCount or 0
+  A.Notice("게임 API 호출 중 (" .. n .. "건)")
+  A.UpdatePending()
+end
+
+-- 조회 중 말풍선 글자만 갱신(전체 재배치 없음)
+function A.UpdatePending()
+  for _, m in ipairs(A.chat) do
+    if m.role == "pending" then
+      local b = U.bubbles[m.id]
+      if b then call(b.body, "SetText", A.PendingText(m)) end
+    end
+  end
+end
+
+function A.LayoutChat()
+  if not U.content then return end
+  local cw, ch = U.chatW or 0, U.chatH or 0
+  local cwb = cw - A.SB_RESERVE   -- 오른쪽 스크롤바 자리는 말풍선이 쓰지 않는다
+  local maxW = math.floor((cwb - AVATAR - 16) * 0.78)
+  -- 생성/정리
+  local alive = {}
+  for _, m in ipairs(A.chat) do
+    local b = U.bubbles[m.id]
+    if b and b.role ~= m.role then destroyBubble(b); b = nil end
+    if not b then b = createBubble(m); U.bubbles[m.id] = b end
+    alive[m.id] = true
+  end
+  for id, b in pairs(U.bubbles) do
+    -- 다른 대화의 메시지면 숨겨 두었다가 그 대화로 돌아올 때 다시 쓴다(24.4). 지워진 메시지만 버린다.
+    if not alive[id] then
+      destroyBubble(b)
+      if not (A.msgTid and A.msgTid[id]) then U.bubbles[id] = nil end
+    end
+  end
+  -- 배치
+  local y = GAP
+  local redo = false
+  U.layout = {}
+  for _, m in ipairs(A.chat) do
+    local b = U.bubbles[m.id]
+    if b and b.frame then
+      if m.role == "pending" then A.SyncProgressChips(b, m) end
+      local bw, bh, lh, r = measureBubble(b, m, maxW)
+      redo = redo or r
+      local x
+      if m.role == "user" then x = cwb - bw - 8 else x = 8 + AVATAR + 6 end
+      call(b.frame, "ClearAllPoints")
+      call(b.frame, "SetPoint", "TOPLEFT", U.content, "TOPLEFT", x, -y)
+      call(b.frame, "SetSize", bw, bh)
+      show(b.frame, true)
+      if b.avatar then
+        call(b.avatar, "ClearAllPoints")
+        call(b.avatar, "SetPoint", "TOPLEFT", U.content, "TOPLEFT", 8, -y)
+        show(b.avatar, true)
+      end
+      if b.chips then
+        for i, c in ipairs(b.chips) do
+          call(c, "ClearAllPoints")
+          call(c, "SetPoint", "TOPLEFT", U.content, "TOPLEFT", x + (i - 1) * (CHIP + 4), -(y + bh + 4))
+          show(c, true)
+        end
+      end
+      if b.link then
+        call(b.link, "ClearAllPoints")
+        local chipsH = (b.chips and #b.chips > 0) and (CHIP + 6) or 0   -- 칩 줄 아래에 링크
+        call(b.link, "SetPoint", "TOPLEFT", U.content, "TOPLEFT", x + 4, -(y + bh + 2 + chipsH))
+        show(b.link, true)
+      end
+      U.layout[#U.layout+1] = { id = m.id, role = m.role, x = x, y = y, w = bw, h = bh + lh }
+      y = y + bh + lh + GAP
+    end
+  end
+  U.contentH = y
+  call(U.content, "SetSize", cw, math.max(y, ch))
+  U.maxScroll = math.max(0, y - ch)
+  if U.scrollPos > U.maxScroll then A.ScrollTo(U.maxScroll) end
+  A.UpdateScrollBar()
+  A.GhostSweep()   -- 고스트 중 새로 생긴 프레임도 마우스를 끈다
+  -- GetStringHeight 가 아직 0 이면 다음 프레임에 재측정 (최대 3회)
+  if redo and (U.remeasure or 0) < 3 then
+    U.remeasure = (U.remeasure or 0) + 1
+    A.After(0, function() A.LayoutChat() end)
+  elseif not redo then
+    U.remeasure = 0
+  end
+end
+

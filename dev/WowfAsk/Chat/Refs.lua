@@ -1,17 +1,15 @@
 -- WowfAsk Refs: wowdb 참조 토큰 {s:ID}/{i:ID}/{q:ID}/{g:ID} 치환, 이름 해석, NAMES 프레임 (계약 13, 14, 16절)
--- 이름(v3.1, 단일 언어): koKR 이면 refs.ko -> WowfAskDB.names -> 클라이언트 API -> refs.n, 그 외 로케일은 API -> refs.n
--- 아이콘(v3.1): 클라이언트 API 가 1순위, 그다음 refs.ic, 끝까지 없으면 종류 글자(기/템/퀘) 자리 표시
+-- 이름(단일 언어): koKR 이면 refs.ko -> WowfAskDB.names -> 클라이언트 API -> refs.n, 그 외 로케일은 API -> refs.n
+-- 아이콘: 클라이언트 API 가 1순위, 그다음 refs.ic, 끝까지 없으면 종류 글자(기/템/퀘) 자리 표시
 local A = WowfAsk
 
 A.NAMES_MAX = 300
 A.NAMES_PER_FRAME = 8
 A.REF_MAX = 16   -- 계약 16.1
-A.QUEST_ICON = "Interface\\GossipFrame\\AvailableQuestIcon"
 A.UNKNOWN_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 
 -- 종류별 색과 아이콘(한 표): 칩, 본문 인라인 링크, 툴팁 머리가 같이 쓴다. 지도 지점(m)은 청록.
 local COLOR = { s = "|cff71d5ff", i = "|cff9de89d", q = "|cffffd100", g = "|cffffa64d", m = "|cff4fd8c8" }
-A.KIND_COLOR = COLOR
 -- 갓존슨이 이 빌드에서 쓰는 경로만 (GossipFrame\GossipGossipIcon, Icons\INV_Misc_Map_01)
 A.KIND_ICON = {
   q = "Interface\\GossipFrame\\AvailableQuestIcon",   -- 퀘스트 "!"
@@ -341,7 +339,7 @@ function A.FormatRef(r)
   local ic = A.RefIcon(r)
   local s
   if ic then s = A.InlineIcon(r, ic)
-  else s = GRAY .. "[" .. (A.KIND_LETTER[r.k] or "?") .. "]|r " end   -- 아이콘 자리 유지 (v3.1)
+  else s = GRAY .. "[" .. (A.KIND_LETTER[r.k] or "?") .. "]|r " end   -- 아이콘 자리 유지
   if r.k == "m" then   -- [이름 (x, y)] 좌표 소수 1자리
     local xy = (r.x and r.y) and (" (" .. string.format("%.1f", r.x) .. ", " .. string.format("%.1f", r.y) .. ")") or ""
     return "|Hwfa:m:" .. r.id .. "|h" .. s .. COLOR.m .. "[" .. name .. xy .. "]|r|h"

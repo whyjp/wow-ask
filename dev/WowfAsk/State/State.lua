@@ -1,4 +1,4 @@
--- WowfAsk State: 플레이어 상태 기억 (계약 17절 v5.0)
+-- WowfAsk State: 플레이어 상태 기억 (계약 17절)
 -- pid, 카테고리 수집기, STATE 프레임(조각/묶음/pump), 이벤트 dirty/버전, 접속 시 밀기, 슬롯 want 처리, 비행 경로 누적.
 -- 수집하지 않는 것: 캐릭터명, 서버명, 길드, 파티원 이름, 친구, 채팅, 우편, 경매, 계정.
 local A = WowfAsk
@@ -92,7 +92,6 @@ local function cat(name, ko, tier, fn, note)
   A.STATE_CATS[#A.STATE_CATS+1] = c
   C[name] = c
 end
-function A.StateCat(name) return C[name] end
 
 -- quests: id,lv,done,zone,title,obj
 local function objectives(qid)

@@ -20,6 +20,8 @@ service 옵션:
 
 `--game-root`는 `Logs\General.log`를 읽는 데만 쓴다. 서비스가 쓰는 위치는 슬롯 폴더와 `data/ask/`뿐이다.
 
+슬롯 TOC 표시: 애드온 목록에서 슬롯 256개는 와스크와 별개의 최상위 항목으로 보인다. 클라이언트는 `AddOns/<폴더>/<폴더>.toc` 를 최상위 한 단계만 찾으므로 슬롯 폴더를 `WowfAsk` 안으로 넣으면 발견되지 않아 답 전달이 끊긴다(그래서 중첩하지 않는다). 대신 슬롯 TOC 에 읽기 좋은 표시를 넣었다: `## Title: Wask Slot NNN`/`Title-koKR: 와스크 슬롯 NNN`, `Notes`(와스크가 답을 전달하는 데이터 슬롯, 끄지 말 것), `IconTexture`(와스크 로고), 그리고 목록 그룹화용 `## Group: 와스크`/`## Category: 와스크`. Group/Category 는 이 클라이언트가 지원하는지 `[미검증]`이며 시험용이다(지원하지 않으면 무시된다). `## Dependencies: WowfAsk` 는 목록에서 슬롯을 와스크 아래로 묶는 효과가 있을 수 있으나, LoadOnDemand 로드 조건이 바뀔 위험이 있어 적용하지 않았다. TOC 변경은 `python -X utf8 tools/wowf_ask/slots.py init` 을 다시 실행해야 반영되고(TOC 는 내용이 다를 때만 다시 쓰고 기존 `Data.lua` 는 건드리지 않는다), 클라이언트 재시작이 필요하다.
+
 ## 동작
 - **tail**: 20ms마다 stat → 열기 → 읽기 → 닫기를 한다. 시작은 파일 끝에서 한다.
   파일 ID 변경, 크기 < offset, 머리 64바이트 불일치 중 하나면 재생성으로 보고 처음부터 읽는다.

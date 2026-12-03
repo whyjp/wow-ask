@@ -13,7 +13,7 @@ if ok and ev then
   pcall(ev.RegisterEvent, ev, "PLAYER_REGEN_ENABLED")
   pcall(ev.RegisterEvent, ev, "GET_ITEM_INFO_RECEIVED")   -- 아이템 한글 이름 비동기 도착 (13.3)
   pcall(ev.RegisterEvent, ev, "QUEST_DATA_LOAD_RESULT")   -- 퀘스트 제목 비동기 도착
-  pcall(ev.RegisterEvent, ev, "ITEM_DATA_LOAD_RESULT")    -- 아이템 데이터(아이콘) 비동기 도착 (v3.1)
+  pcall(ev.RegisterEvent, ev, "ITEM_DATA_LOAD_RESULT")    -- 아이템 데이터(아이콘) 비동기 도착
   pcall(ev.SetScript, ev, "OnEvent", function(self, event, arg1)
     local okh, err = pcall(function()
       if event == "ADDON_LOADED" and arg1 == ADDON then

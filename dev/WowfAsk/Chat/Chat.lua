@@ -1,4 +1,4 @@
--- WowfAsk Chat: 대화 스레드와 메시지 모델, 저장 (계약 12.2, 24절 v10.0). 표시는 UI/UI.lua.
+-- WowfAsk Chat: 대화 스레드와 메시지 모델, 저장 (계약 12.2, 24절). 표시는 UI/ 아래 파일들.
 -- 메시지: { id, role = "user"|"bot"|"pending"|"error", text?, lines?, refs?, conf?, src?, cached?, ms?, retry?, t0? }
 -- 스레드: WowfAskDB.threads[tid] = { id, title, created, updated, unread, auto, turns = { {q, lines, refs, conf, src, ts, qid}, ... } }
 --         WowfAskDB.order = { tid, ... } (최근 갱신 순), WowfAskDB.activeTid.
@@ -6,7 +6,7 @@
 -- 저장은 턴 단위(화면 표시용 최근 A.THREAD_TURNS_SHOWN 턴), 스레드는 최근 사용한 A.THREAD_MAX 개(LRU). 캐릭터명·메타는 넣지 않는다. 이전 형식 WowfAskDB.chat 은 지우지 않고 한 번 이전한다.
 local A = WowfAsk
 
-A.CHAT_MEM = 60
+local CHAT_MEM = 60
 -- 상수 (24.2): "10" 은 스레드 수(LRU)다. 모델로 보내는 이전 대화(4턴)와 화면 표시용 턴은 별개.
 A.THREAD_MAX = 10            -- 채팅 스레드는 최근 사용한 10개만 유지(LRU: 질문하거나 열면 맨 앞으로)
 A.THREAD_TURNS_SHOWN = 10    -- 스레드 안 화면 표시용 이력(영속 저장 턴 수). 모델 전송 맥락과 무관
@@ -117,7 +117,6 @@ local function cleanTitle(s)
   if s == "" then return nil end
   return A.Utf8Truncate(s, A.TITLE_MAX)
 end
-A.CleanTitle = cleanTitle
 
 -- 새 스레드. send=false 면 THREAD new 를 보내지 않는다(처음 실행·이전 때)
 function A.ThreadCreate(title, send)
@@ -226,7 +225,7 @@ function A.ChatAdd(msg, tid)
   msg.id = A.chatSeq
   list[#list+1] = msg
   A.msgTid[msg.id] = tid
-  while #list > A.CHAT_MEM do
+  while #list > CHAT_MEM do
     local old = table.remove(list, 1)
     A.msgTid[old.id] = nil
   end

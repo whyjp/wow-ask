@@ -70,7 +70,7 @@ def ui(m, key):
 
 
 def saved_chat(db, tid=None):
-    """v10.0: 활성(또는 지정) 스레드의 저장 턴을 예전 chat 목록 형식({1: {r,t}, 2: {r,lines,...}})으로 본다."""
+    """활성(또는 지정) 스레드의 저장 턴을 chat 목록 형식({1: {r,t}, 2: {r,lines,...}})으로 본다."""
     tid = tid or db.get("activeTid")
     th = (db.get("threads") or {}).get(tid) or {}
     out, i = {}, 0
@@ -628,7 +628,7 @@ def sc_widgets():
     common("widgets", m)
 
 
-# ---------------------------------------------------------------------------- v1.4 / v2.0 UI
+# ---------------------------------------------------------------------------- UI (말풍선, 칩, 크기, 실행 아이콘)
 def rect_of(m, w, H):
     """f 기준 BOTTOMLEFT/TOPLEFT 앵커 위젯의 (x0, y0, x1, y1) (아래가 0)."""
     p = w._point if w._point is not None else w._points
@@ -704,7 +704,13 @@ def sc_bubbles():
     check("bubbles: 사용자 오른쪽 정렬, 도우미 왼쪽(아바타 옆)", abs(lay["user"].x + lay["user"].w - (u.chatW - A(m).SB_RESERVE - 8)) < 1 and lay["bot"].x == 8 + 26 + 6)
     bb = u.bubbles[chat[1].id]
     check("bubbles: 긴 답은 여러 줄 높이(GetStringHeight)", bb.bodyH > 3 * 20 and m.mock.heightCalls > 0, str(bb.bodyH))
-    check("bubbles: 아바타 'WF', 메타 줄", bb.avatar is not None and "신뢰도 높음" in text(bb.meta))
+    check("bubbles: 아바타는 로고 텍스처(BRAND_ICON), 메타 줄", bb.avatar is not None and U(bb.avatarTex._texture) == U(A(m).BRAND_ICON)
+          and bb.avatarTex._shown is not False and "신뢰도 높음" in text(bb.meta))
+    m.lua.execute(L("MOCK.missingTextures[WowfAsk.BRAND_ICON] = true"))
+    A(m).ChatAdd(m.lua.table_from({"role": L("bot"), "lines": m.lua.table_from([L("텍스처 없음 시험")])}))
+    bb2 = last_bubble(m, ("bot",))
+    check("bubbles: 로고 텍스처가 없으면 아바타는 'WF' 글자로 폴백", bb2.avatarTex._shown is False)
+    m.lua.execute(L("MOCK.missingTextures[WowfAsk.BRAND_ICON] = nil"))
     check("bubbles: 대화가 있어도 칩 4개 모두 표시", all(u.chips[k]._shown is True for k in ("hunt", "growth", "ex1", "ex2")))
     layout_check("bubbles", m)
     # 예시 칩은 ask 로 전송
@@ -827,7 +833,7 @@ def sc_reset_restore():
     nf = len(frames(m2))
     row = [u2.thrRows[i] for i in range(1, len(u2.thrRows) + 1) if u2.thrRows[i].tid is not None and U(u2.thrRows[i].tid) == tid0][0]
     row["del"].Click(row["del"])
-    row["del"].Click(row["del"])
+    u2.confirmOk.Click(u2.confirmOk)
     fr = frames(m2)[nf:]
     check("reset_restore: 스레드 삭제 -> THREAD del <tid> 로 서비스에 알림(RESET 프레임 없음)",
           [f["kind"] for f in fr] == ["THREAD"] and fr[0]["fields"].get("op") == "del" and fr[0]["fields"].get("tid") == tid0, str(fr))
@@ -923,7 +929,7 @@ def sc_launcher():
     common("launcher", m2)
 
 
-# ---------------------------------------------------------------------------- v3.0 참조 토큰
+# ---------------------------------------------------------------------------- 참조 토큰
 REFS = [
     {"k": "s", "id": 116, "n": "Frostbolt", "lv": 4, "ic": 135846, "rk": 1},
     {"k": "q", "id": 7777, "n": "Stepping Stones", "lv": 24, "min": 14, "ko": "디딤돌"},
@@ -1049,7 +1055,7 @@ def sc_names_cap():
     common("names_cap", m)
 
 
-# ---------------------------------------------------------------------------- v3.1
+# ---------------------------------------------------------------------------- 참조 이름 해석과 아이콘 우선순위
 def sc_icon_priority():
     print("[icon_priority] 아이콘: 클라이언트 API 1순위(전역 폴백, GetItemInfo 10번째), RequestLoadItemDataByID, 늦은 아이콘 재그리기")
     refs = [{"k": "s", "id": 116, "n": "Frostbolt", "ic": 111},
@@ -1170,7 +1176,7 @@ def sc_chips_always():
     common("chips_always", m2)
 
 
-# ---------------------------------------------------------------------------- v4.0
+# ---------------------------------------------------------------------------- NPC·퀘스트 참조와 지도 바로가기
 NPC_REFS = [
     {"k": "g", "id": 246, "n": "Auntie Bernice Stonefield", "map": 1429, "x": 34.5, "y": 84.2, "zone": "Elwynn Forest"},
     {"k": "q", "id": 103, "n": "Senjin Request", "lv": 10},
@@ -1308,7 +1314,7 @@ def sc_long_answer():
     common("long_bytes", m2)
 
 
-# ---------------------------------------------------------------------------- v5.0 상태 기억
+# ---------------------------------------------------------------------------- 상태 기억
 def fnv1a(s: str) -> str:
     h = 2166136261
     for b in s.encode("utf-8"):
@@ -1548,7 +1554,7 @@ def sc_state_panel():
     common("state_panel", m)
 
 
-# ---------------------------------------------------------------------------- v6.0 게임 API 프록시
+# ---------------------------------------------------------------------------- 게임 API 프록시
 RULE_VECTORS = [
     ("C_Map.GetBestMapForUnit", ["player"]), ("UnitLevel", ["player"]), ("UnitLevel", ["target"]), ("UnitLevel", []),
     ("UnitClass", ["pet"]), ("UnitClass", ["PLAYER"]), ("UnitName", ["player"]), ("UnitPVPName", ["player"]),
@@ -1781,7 +1787,7 @@ def sc_state_budget():
     common("state_budget", m)
 
 
-# ---------------------------------------------------------------------------- v8.0 1Q-N답
+# ---------------------------------------------------------------------------- 1Q-N답
 def bot_msgs(m):
     return [A(m).chat[i] for i in range(1, len(A(m).chat) + 1) if A(m).chat[i].role == "bot"]
 
@@ -1954,7 +1960,7 @@ def sc_window():
               and (("(부족)" in ui(mm, "slots")) == (0 < left <= 24)) and ((A(mm).ui.recover._shown is True) == (left == 0)))
         common(f"window_{start}", mm)
 
-# ---------------------------------------------------------------------------- v7.0 로컬 DB (19.4)
+# ---------------------------------------------------------------------------- 로컬 DB (19.4)
 LOCAL_SHA = "08d2eaa0123456789abcdef0123456789abcdef0"
 
 
@@ -2772,7 +2778,7 @@ def sc_scrollbar():
     common("scrollbar", m)
 
 
-# ---------------------------------------------------------------------------- v10.0 와스크 스레드 (24절)
+# ---------------------------------------------------------------------------- 와스크 스레드 (24절)
 def db_of(m):
     return m.to_py(m.g.WowfAskDB)
 
@@ -2786,7 +2792,7 @@ def chat_roles(m):
 
 
 def sc_threads():
-    print("[threads] 와스크 v10.0: 스레드 생성/전환/삭제/이름, 진행 중 전환 귀속, 10턴, 20개, 저장 상한, 이전, tid, 브랜딩, 층")
+    print("[threads] 와스크: 스레드 생성/전환/삭제/이름, 진행 중 전환 귀속, 10턴, 20개, 저장 상한, 이전, tid, 브랜딩, 층")
     be = Backend(default={"delay": 0.5})
     m = new_mock("threads", be)
     boot(m)
@@ -2860,12 +2866,19 @@ def sc_threads():
     # 삭제 (확인 한 번)
     rows = {U(u.thrRows[i].tid): u.thrRows[i] for i in range(1, len(u.thrRows) + 1) if u.thrRows[i].tid is not None}
     rows[t1]["del"].Click(rows[t1]["del"])
-    check("threads: 삭제 첫 클릭은 '확인' 표시만", not thread_frames(m, "del") and t1 in db_of(m)["threads"]
-          and U(rows[t1]["del"]._text or rows[t1]["del"].waLabel._text) == "확인")
+    check("threads: 삭제 클릭은 버튼 문구를 바꾸지 않고 확인 팝업을 띄움(삭제 전)", not thread_frames(m, "del") and t1 in db_of(m)["threads"]
+          and U(rows[t1]["del"]._text or rows[t1]["del"].waLabel._text) == "삭제" and u.confirm._shown is True
+          and "삭제하면 되돌릴 수 없습니다" in text(u.confirmText), text(u.confirmText))
+    check("threads: 팝업 문구에 질문 원문 없음(이름을 바꾼 제목만 허용)", "첫 질문 내용" not in text(u.confirmText))
+    u.confirmCancel.Click(u.confirmCancel)
+    check("threads: 취소 -> 팝업 닫힘, 대화 유지, THREAD del 없음", u.confirm._shown is False and t1 in db_of(m)["threads"] and not thread_frames(m, "del"))
     rows[t1]["del"].Click(rows[t1]["del"])
+    u.confirmOk.Click(u.confirmOk)
     db = db_of(m)
-    check("threads: 두 번째 클릭 -> THREAD op=del, 삭제, 현재 대화 유지", thread_frames(m, "del")[-1]["tid"] == t1 and t1 not in db["threads"]
-          and U(A(m).activeTid) == t2 and len(db["order"]) == 1)
+    check("threads: 팝업 수락 -> THREAD op=del, 삭제, 현재 대화 유지", thread_frames(m, "del")[-1]["tid"] == t1 and t1 not in db["threads"]
+          and U(A(m).activeTid) == t2 and len(db["order"]) == 1 and u.confirm._shown is False)
+    check("threads: 빈 대화(새 채팅) 항목에는 삭제 버튼 없음", all(r["del"]._shown is False for r in thr_rows(m)
+          if db_of(m)["threads"][U(r.tid)]["turns"] == {} or not db_of(m)["threads"][U(r.tid)]["turns"]) or len(thr_rows(m)) == 1)
     # 제목 줄: 대화 지우기 버튼 제거(스레드 삭제로 대체), 남은 요소(닫기 X, 기억, 투명 모드)는 겹침/빈틈 없이 배치
     right = lambda b, w: (-(b._point[4] or 0) - w, -(b._point[4] or 0))   # TOPRIGHT 앵커: (왼쪽 끝, 오른쪽 끝) 오른쪽 가장자리 기준 거리
     iv = sorted([(0, 32, "X"), (right(u.memBtn, u.memBtn._w)[1] * 0 + (-u.memBtn._point[4]), -u.memBtn._point[4] + u.memBtn._w, "mem"),
@@ -2936,15 +2949,25 @@ def sc_thread_panel():
     shown_dbl = u.thrEdit._shown is True
     u.thrEdit._scripts.OnEscapePressed(u.thrEdit)
     check("panel: 더블클릭도 이름 입력, Esc 로 취소", shown_dbl and u.thrEdit._shown is False)
-    # 삭제: 확인 한 번
+    # 삭제: 확인 팝업
     nd = len(thread_frames(m, "del"))
-    r2 = thr_rows(m)[3]
-    r2_tid = U(r2.tid)
+    empty_rows = thr_rows(m)
+    check("panel: 빈 대화(새 채팅) 항목에는 삭제 버튼 없음, 내용 있는 t0 항목에는 있음",
+          all(r["del"]._shown is False for r in empty_rows if U(r.tid) != t0) and [r["del"]._shown for r in empty_rows if U(r.tid) == t0] == [True])
+    r2_tid = U(thr_rows(m)[3].tid)
+    A(m).SwitchThread(L(r2_tid))
+    A(m).Ask("ask", L("삭제 시험 질문"))
+    wait_idle(m)
+    r2 = [r for r in thr_rows(m) if U(r.tid) == r2_tid][0]
+    check("panel: 질문하면 그 항목에 삭제 버튼이 생김", r2["del"]._shown is True)
     r2["del"].Click(r2["del"])
-    check("panel: 삭제 첫 클릭은 '확인' 표시만", len(thread_frames(m, "del")) == nd and r2_tid in db_of(m)["threads"]
-          and U(r2["del"]._text or r2["del"].waLabel._text) == "확인")
+    check("panel: 삭제 클릭 -> 확인 팝업(삭제/취소), 아직 삭제 안 됨", len(thread_frames(m, "del")) == nd and r2_tid in db_of(m)["threads"]
+          and u.confirm._shown is True and "대화를 삭제할까요?" in text(u.confirmText) and "대화 7" in text(u.confirmText), text(u.confirmText))
+    u.confirmCancel.Click(u.confirmCancel)
+    check("panel: 취소 -> 유지", u.confirm._shown is False and r2_tid in db_of(m)["threads"] and len(thread_frames(m, "del")) == nd)
     r2["del"].Click(r2["del"])
-    check("panel: 두 번째 클릭 -> THREAD del, 9개로, 안내 9/10", thread_frames(m, "del")[-1]["tid"] == r2_tid and r2_tid not in db_of(m)["threads"]
+    u.confirmOk.Click(u.confirmOk)
+    check("panel: 수락 -> THREAD del, 9개로, 안내 9/10", thread_frames(m, "del")[-1]["tid"] == r2_tid and r2_tid not in db_of(m)["threads"]
           and len(thr_rows(m)) == 9 and text(u.thrHint) == "최근 사용 순 9/10")
     # 새 채팅: 빈 대화면 그대로 + 알림
     A(m).SwitchThread(L(t0))
@@ -3340,7 +3363,7 @@ def sc_threads_limits():
     check("brand: 슬래시 안내/출력 접두 '와스크'", any("와스크" in ln for ln in m.chat), str(m.chat[-1:]))
 
 
-# ---------------------------------------------------------------------------- v11.0 활동 기반 타임아웃 (25절)
+# ---------------------------------------------------------------------------- 활동 기반 타임아웃 (25절)
 def pend_msg(m):
     for i in range(1, len(A(m).chat) + 1):
         if A(m).chat[i].role == "pending":
@@ -3349,7 +3372,7 @@ def pend_msg(m):
 
 
 def sc_activity():
-    print("[activity] v11.0: 하트비트가 오면 60초 넘어도 계속, 무활동 25초 오류, 300초 상한, 경과/stall/salvaged 라벨, 취소, 스레드 귀속")
+    print("[activity] 하트비트가 오면 60초 넘어도 계속, 무활동 25초 오류, 300초 상한, 경과/stall/salvaged 라벨, 취소, 스레드 귀속")
     m = multi_mock("act_long", [
         {"at": 3, "status": "part", "progress": {"n": 1, "label": "wowdb 조회"}},
         {"at": 95, "status": "ok", "tier": "deep", "lines": ["긴 작업 끝"]},
