@@ -24,6 +24,7 @@ LEX = gr.Lexicon([
     gr.Entity("item", 6450, "양모 붕대", None), gr.Entity("recipe", 7929, "양모 붕대", None),
     gr.Entity("place", 77, "모호한 이름", None), gr.Entity("npc", 78, "모호한 이름", "Horde"),
     gr.Entity("item", 211527, "아늑한 침낭", None),
+    gr.Entity("dungeon", 5, "죽음의 폐광", None), gr.Entity("place", 4001, "죽음의 폐광", None),
 ])
 VOCAB = {"아늑한 침낭": {"chain": "아늑한 침낭", "wiki": True}, "침낭": {"chain": "아늑한 침낭", "wiki": True},
          "디딤돌": {"chain": None, "wiki": True}}
@@ -68,6 +69,14 @@ class PlanTest(unittest.TestCase):
     def test_place_uimap_is_place_and_npc(self):
         _, _, calls, _ = make().plan("스톰윈드에서 케이레이 문피더 찾아")
         self.assertEqual([c.tool.split("__")[-1] for c in calls], ["local_place", "local_npc"])
+
+    def test_dungeon_entrance_and_level_questions_use_local_dungeon(self):
+        # 지명과 던전이 같은 이름이어도 입구/레벨 질문은 던전 도구(local_dungeon: level_range, entrances)로
+        for q in ("죽음의 폐광 입구가 어디야?", "죽음의 폐광은 몇 레벨 던전이야?"):
+            _, _, calls, _ = make().plan(q)
+            self.assertEqual([(c.tool.split("__")[-1], c.args) for c in calls], [("local_dungeon", {"name": "죽음의 폐광"})], q)
+        _, _, calls, _ = make().plan("죽음의 폐광 근처 마을이 어디야")
+        self.assertEqual([c.tool.split("__")[-1] for c in calls], ["local_place"])      # 던전 단어가 없으면 지명
 
     def test_ambiguous_kinds_skipped(self):
         _, m, calls, skipped = make().plan("모호한 이름은 뭐야")

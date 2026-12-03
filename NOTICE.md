@@ -11,6 +11,7 @@ Wow Ask(와스크, 저장소 `wow-ask`)의 코드는 GPL-3.0으로 배포한다(
 | [wow-ai](https://github.com/chelinho139/wow-ai) | 영감과 설계 참고 | 없음(코드 복사 없음) | MIT |
 | [wow-forever-codex](https://github.com/0xinuarashi/wow-forever-codex) | 설계 참고(문서만 읽음) | 없음 | 라이선스 파일 없음 |
 | [QuestieDB](https://github.com/Questie/QuestieDB), [Questie](https://github.com/Questie/Questie) | 로컬 DB 생성 원천 | 라이선스 사본만. 생성 데이터는 커밋하지 않음 | GPLv3 의도, 과거 기여분 불균일 |
+| [OpenMap](https://github.com/openmap-world/openmap) | 지역 레벨대와 던전 입구 데이터 원천 | 라이선스 사본(`tools/wowf_db/licenses/OpenMap-MIT.txt`)만. 생성 데이터는 커밋하지 않음 | MIT(Blizzard 아트 제외) |
 | [wago.tools](https://wago.tools) DB2 내보내기 | 로컬 DB 생성 원천 | 고지문만. 생성 데이터는 커밋하지 않음 | 오픈소스 라이선스 없음(Blizzard 게임 데이터) |
 | Blizzard UI 소스 미러([Gethe/wow-ui-source](https://github.com/Gethe/wow-ui-source) `forever` 브랜치), [Warcraft Wiki](https://warcraft.wiki.gg) | API 문서 참고, 실행 시 API 목록 내려받기 | 파생 상수 1개(`dev/WowfAsk/Query/RpcDeny.lua`, API 이름 목록). 테스트 표본은 손으로 쓴 모양 흉내 | Blizzard 권리. 위키 라이선스는 각 페이지 표기 참고 |
 | [azeroth.wiki](https://azeroth.wiki)(구 wowdb.wiki) | 질문 단위 실시간 조회 | 없음(대량 수집 안 함) | 데이터 라이선스 없음 |
@@ -80,6 +81,53 @@ SOFTWARE.
 - 쓰는 것: wago.tools의 DB2 공개 CSV 내보내기(제품 `wowf`, 빌드 `1.60.1.71139`, 취득 2026-12-03)에서 주문, 직업 기술 랭크, 특성, 제작법, 마법부여, 업적, 평판, 종족, 직업, 던전, 지역 이름, 아이템 품질과 아이콘을 받아 로컬 DB를 만든다. 파일 45개의 SHA-256은 `SOURCES.lock.json`의 `wago` 항목에 있다. CSV 경로만 테이블·로케일당 1회 순차로 받았고, 웹 UI나 코드는 쓰지 않았다. 클라이언트에 등록된 항목이 서버에서 개방되었다는 뜻은 아니다.
 - 권리: Blizzard Entertainment 게임 데이터다. 오픈소스 라이선스를 주장하지 않으며 권리는 각 권리자에게 있다. 생성 데이터는 저장소에 넣지 않는다. 고지 전문은 `dev/WowfAskData/Licenses/Blizzard-WagoDB2.txt`에 있다.
 - 대시보드 아이콘은 실행 중 필요할 때 wago.tools에서 받아 로컬 캐시(`data/ask/icons/`)에만 두며 배포하지 않는다.
+
+## OpenMap (지역 레벨대와 던전 입구)
+
+- 쓰는 것: `tools/wowf_db/build.py build --openmap`이 OpenMap의 `OpenMap/Data/Forever/Levels.lua`(지역 레벨대), `OpenMap/Data/Forever/Places.lua`(던전 입구와 레벨)를 받아 로컬 DB의 `zone_levels`, `dungeon_entrances` 표를 만든다. 저장소 `https://github.com/openmap-world/openmap`, 고정 커밋 `0c8c81273e454ae2a0079c9cdbe444fcf054d9c0`(2026-11-29), 취득 2026-12-03. 파일 단위로만 받았다(저장소 복제 없음). 잠금은 `tools/wowf_db/SOURCES.lock.json`.
+- 라이선스: MIT, `Copyright (c) 2026 OpenMap contributors`. 이 라이선스는 OpenMap의 코드, 데이터 표, 도구에 적용되며 World of Warcraft 아트로 만든 텍스처와 손으로 고친 지도 아트(Blizzard 소유)는 제외한다고 `LICENSE`가 밝힌다. 와스크는 그 텍스처와 아트를 쓰지 않는다. 라이선스 전문은 OpenMap `LICENSE` 그대로 `tools/wowf_db/licenses/OpenMap-MIT.txt`에 있고 아래에도 싣는다.
+- 변경 고지: 원본 Lua는 실행하지 않고 값만 파싱했다. 지역 레벨대는 uiMapID로 `areas`와 맞춰 한국어 이름을 붙였고, 던전 입구는 대륙 월드 좌표를 wago `UiMapAssignment` 존 경계로 존 지도 좌표(근사)로 바꿨다. 이름이 맞지 않는 항목은 한국어 이름을 비워 뒀다.
+- 상류 `[인용]`: `Levels.lua` 머리말은 레벨대를 Warcraft Wiki "Zones by level (original)" 표에서 손으로 옮겼다고 적는다. 위키 콘텐츠의 라이선스는 이 작업에서 확인하지 않았다 `[미검증]`. MIT로 배포된 파일이 위키 표를 옮긴 것이라는 점만 밝힌다.
+- 같은 목적의 Leatrix Maps 데이터는 All Rights Reserved라 쓰지 않았다.
+- 생성 데이터는 저장소에 넣지 않는다(`.gitignore`).
+
+<details>
+<summary>OpenMap MIT License 전문 (OpenMap <code>LICENSE</code>)</summary>
+
+```
+MIT License
+
+Copyright (c) 2026 OpenMap contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--------------------------------------------------------------------------------
+
+This licence covers OpenMap's code, data tables and tools. It does not cover the
+textures made from World of Warcraft's own art (listed in
+OpenMap/Media/Textures/NOTICE.md), nor the hand-edited copies of its map art and
+border in art/edits/: that art belongs to Blizzard Entertainment,
+and is included only so the addon looks like the game's own map. Bundled
+libraries keep their own licences (OpenMap/LICENSES).
+```
+
+</details>
 
 ## Blizzard UI 문서와 API
 

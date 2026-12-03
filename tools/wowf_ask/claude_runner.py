@@ -75,7 +75,9 @@ LOCAL_PROMPT += (" 특성, 포인트, 빌드, 트리 질문은 local_ability가 
                  "이름이 확인되지 않은 특성이나 노드는 지어내지 않고, 확정 추천이 아니라 선행 관계와 available을 근거로 한 선택지로 제시하며 "
                  "어느 쪽이 좋은지는 위키나 웹 근거가 있을 때만 말한다.")
 LOCAL_PROMPT += (f" 질문이 지명(마을, 지역, 도시)이면 {PLACE_TOOL} 한 번으로 시작해 소속 지역과 진영을 확인한다. "
-                 "지명이 어느 지역에 있는지도 조회로 확인한 것만 쓴다.")
+                 "지명이 어느 지역에 있는지도 조회로 확인한 것만 쓴다. "
+                 "사냥터/지역 레벨대와 던전 레벨/입구 질문은 local_place의 level_range, local_dungeon의 level_range와 entrances를 근거로 하고, "
+                 "그 값이 community(OpenMap, 포에버 클라이언트 확인 전)임을 밝히며 approx 좌표는 근사라고 말한다.")
 HAS_LOCAL_CHAIN = f"mcp__{LOCAL_NAME}__local_chain" in LOCAL_TOOLS
 # 큐레이션 체인(docs/14 13절, wiki/ chain 블록): 진행 상태 대조
 CHAIN_PROMPT = (

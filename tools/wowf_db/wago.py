@@ -59,6 +59,7 @@ WAGO_TABLES: list[tuple[str, tuple[str, ...]]] = [
     ("Map", ("koKR", "enUS")),
     ("AreaTable", ("koKR", "enUS")),
     ("UiMap", ("koKR", "enUS")),
+    ("UiMapAssignment", ("enUS",)),                 # OpenMap 던전 입구 대륙 야드 → 존 지도 좌표
     ("ItemSparse", ("koKR", "enUS")),
     ("Item", ("enUS",)),
 ]

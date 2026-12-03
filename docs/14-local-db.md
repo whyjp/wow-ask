@@ -10,6 +10,7 @@
 |---|---|---|---|
 | QuestieDB `github.com/Questie/QuestieDB` | `data/Forever/forever{Quest,Npc,Item,Object}DB.lua`, `data/Forever/conversion.json`, `l10n/Forever/lookup{Quests,Npcs,Items,Objects}/koKR.lua`, `l10n/Forever/lookupOverrides.lua`(koKR만), `src/meta/{quest,npc,item,object}Meta.lua`(필드 순서 검증), `support/Forever/Zones/areaIdToUiMapId.lua`(지역→지도), `LICENSE.md`, `gpl-3.0.md`, `PROVENANCE.md` | `08d2eaa6f4bc3db7cd5577dc3ecef91d5a4ecc29` (2026-12-02T07:58:09Z, 취득 2026-12-02) | 아래 3절. "GPL-3.0"으로 단정할 수 없음 |
 | Questie `github.com/Questie/Questie` (라이선스 참고용, 데이터 원천 아님) | `LICENSE.md` | `70646dc5e41be1fb594b686c2abd49333b77cb3a` (취득 2026-12-02) | QuestieDB LICENSE.md가 "Questie에서 가져온 부분은 Questie 라이선스를 따른다"고 해서 함께 보관 |
+| OpenMap `github.com/openmap-world/openmap` (MIT, 14절) | `OpenMap/Data/Forever/Levels.lua`(지역 레벨대), `OpenMap/Data/Forever/Places.lua`(던전 입구와 레벨), 루트 `LICENSE` | `0c8c81273e454ae2a0079c9cdbe444fcf054d9c0` (2026-11-29T16:57:52Z, 취득 2026-12-03) | MIT, 사본 `tools/wowf_db/licenses/OpenMap-MIT.txt`. Blizzard 아트는 제외 |
 | wago.tools DB2 공개 CSV(제품 `wowf`) | 주문, 직업 기술, 특성, 제작법, 마법부여, 업적, 평판, 종족, 직업, 던전, 지역 이름, 아이템 품질/아이콘 (11절) | 빌드 `1.60.1.71139`, 파일 45개 SHA-256 고정(취득 2026-12-03) | 오픈소스 라이선스 없음. Blizzard 게임 데이터. 계약 19.6 예외로 사용 |
 
 - 파일별 blob sha와 크기는 [`tools/wowf_db/SOURCES.lock.json`](../tools/wowf_db/SOURCES.lock.json)에 있다. 빌드는 그 sha의 파일만 받고(`gh api .../contents/<path>?ref=<sha>`, 순차), 받은 바이트의 git blob sha를 잠금과 대조한다. 다르면 중단한다.
@@ -423,3 +424,46 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - `cozy-bedroll`: 얼라이언스 7단계, 호드 7단계(공통 6 + 진영별 1, 선택 1 포함). 등급: verified 0, community 5, conflict 2(진영마다).
 - 확인된 ID: 79008(얼라 1단계, 위키), 79007(호드 1단계, 위키), 79192 디딤돌(wowdb), 79974 손 더럽히는 일, 79975 독수리의 주먹, 79976 여기가 분명해(wowdb). 79980 허겁지겁(Scramble, community, 티스토리 1편 기준 한국어 이름), 80001 Rekindle(선택, community, 한국어 이름 미확인). 로컬 DB에 이 두 퀘스트가 없어 verified는 아니다.
 - 충돌: 디딤돌 캠프 방향(인벤 북서, 위키 북동), 레벨(wowdb 24/32, 위키 40), 독수리의 주먹 경로(힐스브래드 수레 시작점 vs 아라시 고원 목표 방), 12칸 가방(낡은 연장통) 보상 단계(공략 글은 디딤돌 완료 보상, 인벤은 체인 중 하나로만 적음).
+
+## 14. OpenMap 지역 레벨대와 던전 입구 `zone_levels`, `dungeon_entrances` (`local_place`, `local_dungeon`)
+
+배경: 지역 레벨대(사냥터)와 던전 입구는 QuestieDB와 wago DB2에 없다(`dungeons.level_min`은 전부 NULL, `data-source-matrix` 4절). Leatrix Maps의 같은 데이터는 All Rights Reserved라 쓰지 않고(갓존슨도 Leatrix를 번들하지 않는다), 같은 목적의 공개 원천인 OpenMap을 쓴다.
+
+### 14.1 원천 `[관찰]`/`[인용]`
+- 저장소 `openmap-world/openmap`, 고정 커밋 `0c8c81273e454ae2a0079c9cdbe444fcf054d9c0`(2026-11-29T16:57:52Z). `gh api`로 파일 단위만 받았다(저장소 클론·대량 조회 없음, 요청에 개인정보 없음). 잠금 파일(`SOURCES.lock.json`)의 세 번째 `sources` 항목이고 파일은 3개다.
+  - `LICENSE`(blob `a448949f…`, 1573 B): MIT, `Copyright (c) 2026 OpenMap contributors`. 끝에 "이 라이선스는 OpenMap의 코드, 데이터 표, 도구에 적용되고 Blizzard 아트(텍스처, `art/edits/`)는 제외하며, 묶인 라이브러리는 각자의 라이선스를 따른다"는 단락이 붙는다. 사본은 `tools/wowf_db/licenses/OpenMap-MIT.txt`(바이트 그대로, blob sha 일치).
+  - `OpenMap/Data/Forever/Levels.lua`(2312 B): `ns.MapLevels[uiMapID] = {min, max}` 42개.
+  - `OpenMap/Data/Forever/Places.lua`(14797 B): `ns.MapPlaces.instances`(입구 그룹 31개, 항목 40개), `unplaced`(0개). 수송·보스·항로는 읽지 않는다.
+- 상류 `[인용]`: `Levels.lua` 머리말은 "클라이언트 표에 레벨대가 없어 손으로 입력했고, 범위는 Warcraft Wiki의 'Zones by level (original)' 표를 따랐다(포에버 고유 지역은 각 지역 위키 문서 infobox)"고 적는다. 즉 **MIT로 배포된 파일의 내용이 위키 표를 옮긴 것**이다. 위키 문서 자체의 라이선스는 확인하지 않았다 `[미검증]`. 판단하지 않고 NOTICE.md에 같이 적었다.
+- `Places.lua` 머리말 `[인용]`: "게임 표(빌드 1.60.1.70245)에서 생성", 누락된 포에버 인스턴스/그룹 파인더 레벨은 빌드 1.60.1.70888에서 온다. 이 PC 클라이언트는 71139라 **원천 빌드와 다르다** `[관찰]`. 던전 레벨 숫자는 클라이언트 값이지만 포에버 서버 개방 여부는 아니다.
+- 이 커뮤니티 데이터는 도구 출력에서 `status: community`(공략/모딩 데이터, 포에버 클라이언트 확인 전)로 표시한다.
+
+### 14.2 생성 (`tools/wowf_db/openmap.py`, `build.py`)
+- `python -X utf8 tools/wowf_db/build.py build --openmap`: 잠금에 OpenMap이 없으면 위 sha로 고정하고(파일 blob sha/크기는 tree에서), 있으면 잠금 그대로 받는다. `--openmap --update`는 HEAD로 다시 고정한다. 기존 `build`(전체), `build --wago`도 끝에서 캐시된 OpenMap 파일로 두 표를 다시 만든다(`areas`/`dungeons`가 바뀌므로). `build --update`는 OpenMap 항목을 건드리지 않고 이어 쓴다.
+- 파서: Lua를 실행하지 않는다. `api_catalog._Parser`로 `ns.MapLevels`, `ns.MapPlaces` 테이블 하나씩만 읽는다. `{ nil, x, y, {...}, map = 1416 }` 행은 `$array`와 `map` 키로 나뉘어 읽는다(시험으로 위치 밀림 없음 확인). 이름 참조나 호출이 섞이면 거부한다.
+- 부가 입력(저장하지 않음): QuestieDB `support/Forever/Zones/dungeons.lua`(같은 고정 sha, 잠금에 파일 추가)의 입구 좌표를 줄 단위 정규식으로 읽어 겹치는 존 후보 중 고르는 참고 값으로만 쓴다. wago `UiMapAssignment`(`WAGO_TABLES`에 추가, enUS 1개, 6778 B)로 존 지도 경계를 얻는다.
+
+### 14.3 표
+| 표 | 열 |
+|---|---|
+| `zone_levels` | `ui_map_id`(PK), `area_id`(그 지도의 지역 ID, `areaIdToUiMapId`에서 direct 1:1만), `name_en`, `name_ko`(`areas kind='uimap'`에서), `level_min`, `level_max`, `faction`/`faction_basis`(OpenMap에는 없어 `areas.faction_group_mask`에서, 근거 없으면 NULL), `source`(`openmap@0c8c812`) |
+| `dungeon_entrances` | `id`, `entrance_group`(같은 입구를 쓰는 날개/레이드 묶음), `name_en`, `name_ko`(이름이 맞을 때만), `map_name_ko`(인스턴스 이름. 날개 이름이 아님), `instance_map_id`, `dungeon_id`, `match_method`(`name_en`/`name_norm`/`map_id`), `raid`, `level_min`, `level_max`, `max_players`(`dungeons.max_players` = wago `Map.MaxPlayers`. OpenMap에는 레이드 여부만 있고 권장 인원은 없다), `placed`, `continent_id`, `world_x`, `world_y`(OpenMap 원본 야드), `ui_map_id`, `x`, `y`(0..100, `locations`와 같은 단위), `coord_method`, `coord_dist`, `ui_map_name_ko/en`, `source` |
+- `meta`: `openmap_sha`, `openmap_applied`, `openmap_report`(건수, 매칭 실패, 불일치 목록 JSON).
+
+### 14.4 입구 좌표 `[관찰]`
+- `map = <uiMapID>` 행(포에버 신규 9곳)은 OpenMap이 준 존 지도 좌표(0..1)를 100배로 써서 `coord_method='openmap_uimap'`.
+- 나머지 대륙 월드 야드 행(클래식 31항목)은 `UiMapAssignment` 존 영역(`Region_0/3`=월드 X, `Region_1/4`=월드 Y)으로 `x=(Ymax-wy)/(Ymax-Ymin)`, `y=(Xmax-wx)/(Xmax-Xmin)`를 계산한다. 영역 사각형이 겹쳐 한 점이 여러 존에 들어가므로(예: 통곡의 동굴은 듀로타/멀고어/불모의 땅) QuestieDB 입구와 가까운(10%p 이내) 후보를 고르고, 근거가 없으면 좌표를 비운다. 계산한 값은 `coord_method='derived_yards'`, `coord_dist`(QuestieDB 입구와의 거리, %p)를 남기고 도구는 `approx: true`로 낸다.
+- 검증: 그림자송곳니 성채(0.1), 줄파락(0.2), 스트라솔름(0.4), 줄구룹(0.1)은 QuestieDB 입구와 0.5 이내로 같다. 죽음의 폐광은 7.2(서부 몰락지대 포에버 변경으로 추정 `[미검증]`), 울다만 9.6, 놈리건 6.7이다. 좌표가 틀릴 수 있다는 뜻이므로 게임에서 확인할 항목으로 남긴다.
+- 좌표를 정하지 못한 것(6): Sunken Temple(후보 하나지만 QuestieDB와 19.1%p), Lower/Upper Blackrock Spire, Molten Core, Blackwing Lair, Blackrock Depths(검은바위 산 일대의 후보가 모두 멀다). 월드 야드(`world_x/world_y`)만 저장하고 도구는 `location_note`로 알린다.
+
+### 14.5 현재 데이터 `[관찰]` (2026-12-03 빌드)
+- `zone_levels` 42행. 한국어 이름 42/42(전부 `areas uimap`과 id로 맞음, 이름 매칭 실패 0). 지역 ID를 잇지 못한 것 0, 모호한 것 0.
+- `dungeon_entrances` 40행(placed 40, unplaced 0). `name_ko`가 있는 것 31/40(77.5%), 인스턴스 이름(`map_name_ko`)까지 35/40(87.5%). 좌표: `openmap_uimap` 9, `derived_yards` 25, 없음 6.
+- 한국어 이름 매칭 실패 9건(NULL로 둠): Stormwind Stockade(DB는 `The Stockade` 철자가 달라 `Stormwind Stockades`로 있음), Scarlet Monastery 날개 4개(인스턴스 이름 `붉은십자군 수도원`만 `map_name_ko`로 채움), Zul'Farrak(DB는 `Zul'Farak`), Onyxia's Lair(DB는 `Onyxia`), Ruins of Ahn'Qiraj, Ahn'Qiraj Temple. 정규화 이름(`name_norm`)으로 맞춘 것: Shaper's Terrace, The Hall of Thanes. 철자를 추측해 이으려면 사용자 결정이 필요하다 `[미검증]`.
+- 비교(`openmap_report.level_compare`): `dungeons.level_min`이 전부 NULL이라 던전 레벨은 **비교할 값이 없다**(불일치 0이 아니다). 지역은 `areas.exploration_level`(하위 지역 값, 양수)과 비교했을 때 42개 중 하위 지역 값이 있는 지역 모두에서 21개 지역에 OpenMap 범위 밖인 하위 지역이 있다(예: 불모의 땅 OpenMap 10~25, 하위 지역 10~33). `ExplorationLevel`은 탐험 경험치 기준이라 지역 권장 레벨대와 같은 값이 아니다. 어느 쪽이 맞는지 단정하지 않고 둘 다 저장하고 도구는 출처와 함께 낸다.
+
+### 14.6 도구
+- `local_place`: 결과에 `level_range{min,max,zone_ko,zone_en,ui_map_id,source,status:"community",faction?,inherited_from?,note}`. 하위 지역은 상위 지역(zone) 값을 `inherited_from`과 함께 쓴다. `source`에 `+ openmap@…`가 붙는다. 표가 없는 예전 DB에서는 필드만 빠진다.
+- `local_dungeon`: 한국어/영어 부분 일치(`name_ko`/`name_en`/`map_name_ko`). `dungeons` 표에 이름이 없어도 OpenMap 항목이 있으면 그것으로만 답한다(`note`). 결과: 기존 필드(보스, 지도, 진영) + `level_range`(날개 합집합) + `entrances[]`(최대 8, 초과 시 `entrances_total`): 이름, 날개별 `level_range`, `max_players`와 `max_players_source`, `ui_map_id`/`x`/`y`(autolink `{m:}` 필드), 입구 지도 이름, `approx`/`approx_note`, `name_match`. `status: community`와 `status_note`. 이전의 "레벨대는 원천에 없다"(`level_note`)는 표가 없을 때만 낸다.
+- 도구 설명에 "사냥터/지역 레벨대" "던전 레벨/입구 질문은 이 도구를 먼저"와 데이터이지 지시가 아니라는 규칙. `LOCAL_PROMPT`에 한 문장(근거는 level_range/entrances, community 명시, approx는 근사). `prefetch.py`: 던전 단어에 `입구` 추가(지명과 던전이 같은 이름일 때 입구 질문은 `local_dungeon`). 던전 이름 목록은 `dungeons` 표 기준이라 표에 없는 이름(줄파락 철자 등)은 사전 조회가 못 잡는다.
+- 시험: `tools/wowf_db/test_openmap.py`(파서, 좌표, 이름 맞춤, 비교, 적용, 잠금), `tools/wowf_ask/test_local_mcp.py` `TestOpenMapTools`, `test_prefetch.py`, `test_progress.py`.

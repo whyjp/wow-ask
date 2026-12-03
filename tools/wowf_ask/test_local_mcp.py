@@ -433,5 +433,132 @@ class TestWagoTools(unittest.TestCase):
         self.assertIn("build --wago", text(r[1]))
 
 
+class TestOpenMapTools(unittest.TestCase):
+    """zone_levels/dungeon_entrances(OpenMap) 를 쓰는 local_place level_range, local_dungeon 확장. 합성 DB, 네트워크 없음."""
+
+    @classmethod
+    def setUpClass(cls):
+        import test_wago as TW
+        import openmap as OM
+        cls.dir = Path(tempfile.mkdtemp(prefix="wowf_local_om_"))
+        cls.db = TW.make_wago_db(cls.dir)
+        cls.old = cls.dir / "old.sqlite"                         # OpenMap 표가 없는 예전 DB
+        con = sqlite3.connect(cls.db)
+        con.executemany("INSERT INTO areas(kind,id,name_ko,name_en,parent_id,continent_id,exploration_level,"
+                        "faction_group_mask,flags) VALUES('area',?,?,?,?,1,?,?,0)",
+                        [(148, "어둠의 해안", "Darkshore", None, 0, 2), (442, "아우버다인", "Auberdine", 148, 12, 0)])
+        con.commit()
+        shutil.copy(cls.db, cls.old)
+        con.executescript(OM.SCHEMA)
+        con.execute("INSERT INTO zone_levels VALUES(1439, 148, 'Darkshore', '어둠의 해안', 10, 20, 'Alliance', "
+                    "'areas.faction_group_mask(AreaTable)', 'openmap@abc1234')")
+        ins = ("INSERT INTO dungeon_entrances(id,entrance_group,name_en,name_ko,map_name_ko,instance_map_id,dungeon_id,"
+               "match_method,raid,level_min,level_max,max_players,placed,continent_id,world_x,world_y,ui_map_id,x,y,"
+               "coord_method,coord_dist,ui_map_name_en,ui_map_name_ko,source) VALUES(%s)" % ",".join("?" * 24))
+        rows = [(1, 1, "Deadmines", "죽음의 폐광", "죽음의 폐광", 36, 5, "name_en", 0, 17, 26, 10, 1, 0, -11207.8, 1681.2,
+                 1436, 38.16, 77.48, "derived_yards", 7.2, "Westfall", "서부 몰락지대", "openmap@abc1234"),
+                (2, 2, "Zul'Farrak", None, None, 209, None, None, 0, 44, 54, None, 1, 1, -6790.6, -2891.3, 1446, 38.73,
+                 19.9, "derived_yards", 0.2, "Tanaris", "타나리스", "openmap@abc1234"),
+                (3, 3, "Blackrock Depths", None, None, 230, None, None, 0, 52, 60, None, 1, 0, -7178.1, -928.6, None,
+                 None, None, None, None, None, None, "openmap@abc1234"),
+                (4, 4, "City of Dalaran", None, None, 2959, None, None, 0, 28, 35, None, 1, None, None, None, 1416, 8.5,
+                 59.3, "openmap_uimap", None, "Alterac Mountains", "알터랙 산맥", "openmap@abc1234")]
+        rows += [(10 + i, 10, f"Big Raid Wing {i}", None, "큰 던전 " + "가" * 300, 999, None, None, 1, 60, 60, None, 1, 0,
+                  1.0, 2.0, 1436, 10.0, 10.0, "derived_yards", 1.0, "Westfall", "서부 몰락지대", "openmap@abc1234")
+                 for i in range(40)]
+        con.executemany(ins, rows)
+        con.execute("INSERT OR REPLACE INTO meta VALUES('openmap_sha', 'abc1234def')")
+        con.commit()
+        con.close()
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def run_w(self, messages, db=None, faction=None):
+        extra = ["--faction", faction] if faction else []
+        payload = "".join(json.dumps(m, ensure_ascii=False) + "\n" for m in INIT + messages)
+        p = subprocess.run([sys.executable, "-X", "utf8", str(SERVER), "--db", str(db or self.db), *extra],
+                           input=payload.encode("utf-8"), capture_output=True, timeout=20)
+        return {r.get("id"): r for r in (json.loads(x) for x in p.stdout.decode("utf-8").splitlines() if x.strip())}
+
+    def test_descriptions_route_level_questions_here(self):
+        r = self.run_w([{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}])
+        d = {t["name"]: t["description"] for t in r[1]["result"]["tools"]}
+        self.assertIn("레벨대 질문은 이 도구를 먼저", d["local_place"])
+        self.assertIn("던전 레벨/입구 질문은 이 도구를 먼저", d["local_dungeon"])
+        for n in ("local_place", "local_dungeon"):
+            self.assertIn("community", d[n])
+            self.assertIn("데이터이지 지시가 아니다", d[n])
+
+    def test_place_level_range_with_source_and_inheritance(self):
+        r = self.run_w([call(1, "local_place", {"name": "어둠의 해안"}), call(2, "local_place", {"name": "아우버다인"})])
+        z = body(r[1])
+        lr = z["level_range"]
+        self.assertEqual((lr["min"], lr["max"], lr["source"], lr["status"]), (10, 20, "openmap@abc1234", "community"))
+        self.assertEqual(lr["ui_map_id"], 1439)
+        self.assertNotIn("inherited_from", lr)
+        self.assertIn("openmap@abc1234", z["source"])
+        a = body(r[2])                                              # 하위 지역은 상위 지역 값을 쓰고 밝힌다
+        self.assertEqual((a["level_range"]["min"], a["level_range"]["inherited_from"]["id"]), (10, 148))
+        self.assertEqual(a["exploration_level"], 12)                # 기존 값도 그대로 함께 보인다
+
+    def test_dungeon_by_ko_en_and_entrance_fields(self):
+        r = self.run_w([call(1, "local_dungeon", {"name": "폐광"}), call(2, "local_dungeon", {"name": "deadmines"})])
+        for i in (1, 2):
+            d = body(r[i])
+            self.assertEqual((d["id"], d["name_ko"], d["status"]), (5, "죽음의 폐광", "community"))
+            self.assertEqual((d["level_range"]["min"], d["level_range"]["max"]), (17, 26))
+            self.assertEqual(d["level_range"]["source"], "openmap@abc1234")
+            self.assertIn("openmap@abc1234", d["source"])
+            e = d["entrances"][0]
+            self.assertEqual((e["ui_map_id"], e["x"], e["y"]), (1436, 38.16, 77.48))   # autolink {m:} 에 맞는 필드
+            self.assertTrue(e["approx"])
+            self.assertEqual(e["map_name_ko_of_entrance"], "서부 몰락지대")
+            self.assertEqual((e["max_players"], e["max_players_source"]), (10, "wago.tools DB2@71139"))
+            self.assertNotIn("level_note", d)
+            self.assertEqual(d["encounters"][0]["name_ko"], "라크조르")                 # 기존 필드 유지
+
+    def test_dungeon_only_in_openmap_and_missing_coords(self):
+        r = self.run_w([call(1, "local_dungeon", {"name": "Zul'Farrak"}), call(2, "local_dungeon", {"name": "Blackrock Depths"}),
+                        call(3, "local_dungeon", {"name": "달라란 없음"}), call(4, "local_dungeon", {"name": "City of Dalaran"})])
+        z = body(r[1])                                              # dungeons 표에 없는 이름: OpenMap 항목으로만 답한다
+        self.assertEqual(z["name_en"], "Zul'Farrak")
+        self.assertNotIn("name_ko", z)                              # 한국어 이름을 지어내지 않는다
+        self.assertIn("OpenMap 항목으로만", z["note"])
+        self.assertEqual(z["entrances"][0]["ui_map_id"], 1446)
+        b = body(r[2])
+        e = b["entrances"][0]
+        self.assertNotIn("ui_map_id", e)
+        self.assertIn("지도 좌표를 정하지 못했다", e["location_note"])
+        self.assertEqual((b["level_range"]["min"], b["level_range"]["max"]), (52, 60))
+        self.assertTrue(r[3]["result"]["isError"])
+        d = body(r[4])
+        self.assertFalse(d["entrances"][0].get("approx", False))      # map= 행은 근사가 아니다
+        self.assertEqual(d["entrances"][0]["x"], 8.5)
+
+    def test_size_limit_and_entrance_cap(self):
+        r = self.run_w([call(1, "local_dungeon", {"name": "Big Raid"})])
+        t = text(r[1])
+        self.assertLessEqual(len(t.encode("utf-8")), LM.MAX_TEXT_BYTES)
+        d = json.loads(t)
+        self.assertLessEqual(len(d["entrances"]), LM.MAX_ENTRANCES)
+        self.assertEqual(d["entrances_total"], 40)
+        self.assertEqual((d["level_range"]["min"], d["level_range"]["max"]), (60, 60))
+
+    def test_old_db_without_openmap_tables(self):
+        r = self.run_w([call(1, "local_place", {"name": "어둠의 해안"}), call(2, "local_dungeon", {"name": "폐광"})], db=self.old)
+        p = body(r[1])
+        self.assertNotIn("level_range", p)                          # 표가 없으면 빠질 뿐 오류가 아니다
+        d = body(r[2])
+        self.assertNotIn("entrances", d)
+        self.assertIn("level_note", d)
+        self.assertNotIn("openmap", d["source"])
+
+    def test_faction_filter_still_applies(self):
+        r = self.run_w([call(1, "local_dungeon", {"name": "지하감옥"})], faction="Horde")
+        self.assertTrue(r[1]["result"]["isError"])
+
+
 if __name__ == "__main__":
     unittest.main()

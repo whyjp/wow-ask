@@ -4,7 +4,8 @@
     python -X utf8 tools/wowf_db/build.py check
     python -X utf8 tools/wowf_db/build.py stats
 
-- 원천은 QuestieDB(github.com/Questie/QuestieDB) 한 저장소의 고정 커밋(`SOURCES.lock.json`)뿐이다.
+- 데이터 원천은 QuestieDB(github.com/Questie/QuestieDB)의 고정 커밋(`SOURCES.lock.json`), wago.tools DB2, 그리고
+  OpenMap(github.com/openmap-world/openmap, MIT)의 고정 커밋 파일 3개(지역 레벨대·던전 입구, `openmap.py`)다.
   라이선스 참고용으로 Questie/Questie 의 LICENSE.md 한 파일을 같이 고정한다(데이터 원천이 아님).
 - `--update` 일 때만 HEAD sha 로 잠금 파일을 갱신한다. 그 외에는 잠긴 sha 의 파일만 받는다.
 - 다운로드는 `gh api` 를 순차로 부른다. 받은 파일은 신뢰할 수 없는 데이터다: Lua 로 실행하지 않고
@@ -34,6 +35,7 @@ from api_catalog import LuaParseError, _Parser, git_blob_sha  # noqa: E402  (재
 import wago as W  # noqa: E402
 import wago_transform as WT  # noqa: E402
 import curated as CU  # noqa: E402
+import openmap as OM  # noqa: E402
 
 LOCK_PATH = HERE / "SOURCES.lock.json"
 RAW_DIR = REPO_ROOT / "data" / "db" / "raw"
@@ -54,6 +56,7 @@ QDB_FILES = [
     "l10n/Forever/lookupOverrides.lua",
     "src/meta/questMeta.lua", "src/meta/npcMeta.lua", "src/meta/itemMeta.lua", "src/meta/objectMeta.lua",
     "support/Forever/Zones/areaIdToUiMapId.lua",
+    "support/Forever/Zones/dungeons.lua",          # OpenMap 던전 입구가 어느 존 지도에 속하는지 가르는 참고(openmap.py)
 ]
 QUESTIE_FILES = ["LICENSE.md"]
 
@@ -124,8 +127,9 @@ def update_lock(lock_path: Path = LOCK_PATH, log=print) -> dict:
     for s in (q, l):
         s["acquired"] = today
     old = load_lock(lock_path) if Path(lock_path).is_file() else {}
+    extra = [x for x in old.get("sources", []) if x.get("repo") == OM.OM_REPO]       # OpenMap 은 --openmap 으로만 갱신
     lock = {"schema": 1, "note": "build.py --update 로만 갱신한다. 빌드는 아래 sha 의 파일만 받는다.",
-            "sources": [q, l], "wago": old.get("wago", WAGO_DEFAULT)}
+            "sources": [q, l] + extra, "wago": old.get("wago", WAGO_DEFAULT)}
     write_json(lock_path, lock)
     return lock
 
@@ -976,6 +980,48 @@ def read_client_build(path: Path = DEFAULT_BUILD_INFO) -> str:
     return ""
 
 
+def openmap_source(lock: dict) -> dict | None:
+    return next((s for s in lock["sources"] if s.get("repo") == OM.OM_REPO), None)
+
+
+def pin_openmap(lock: dict, lock_path: Path, update: bool = False, log=print) -> dict:
+    """잠금에 OpenMap 항목이 없으면 OM_PIN 으로, update 이면 HEAD 로 고정한다(파일 내용은 받지 않음)."""
+    cur = openmap_source(lock)
+    if cur and not update:
+        return cur
+    src = resolve_source(OM.OM_REPO, "HEAD" if update else OM.OM_PIN, OM.OM_FILES, "data", log)
+    src["acquired"] = time.strftime("%Y-%m-%d")
+    lock["sources"] = [s for s in lock["sources"] if s.get("repo") != OM.OM_REPO] + [src]
+    write_json(lock_path, lock)
+    return src
+
+
+def apply_openmap(lock: dict, raw_dir: Path, db_path: Path, log=print) -> dict:
+    """OpenMap 단계: 캐시된 파일(+QuestieDB areaIdToUiMapId, wago UiMapAssignment 캐시)로 두 표를 만든다. 캐시가 없으면 건너뜀."""
+    src = openmap_source(lock)
+    if not src:
+        return {"skipped": "잠금에 OpenMap 없음(build --openmap)"}
+    try:
+        txt = {f["path"]: raw_path(src["repo"], src["sha"], f["path"], raw_dir).read_bytes().decode("utf-8")
+               for f in src["files"] if f["path"] in (OM.OM_LEVELS, OM.OM_PLACES)}
+        q = lock["sources"][0]
+        zsrc = raw_path(q["repo"], q["sha"], "support/Forever/Zones/areaIdToUiMapId.lua", raw_dir).read_text("utf-8")
+        refs = OM.parse_questie_entrances(
+            raw_path(q["repo"], q["sha"], "support/Forever/Zones/dungeons.lua", raw_dir).read_text("utf-8"))
+    except OSError:
+        return {"skipped": "OpenMap/QuestieDB 원본 캐시 없음(build --openmap)"}
+    regions: list[dict] = []
+    w = lock.get("wago") or {}
+    build = w.get("build", W.WAGO_BUILD)
+    try:
+        regions = OM.zone_regions(W.read_csv(raw_dir, "UiMapAssignment", "enUS",
+                                             ["UiMapID", "MapID", "Region_0", "Region_1", "Region_3", "Region_4"], build),
+                                  W.read_csv(raw_dir, "UiMap", "enUS", ["ID", "Type"], build))
+    except W.WagoError:
+        log("  openmap: wago UiMapAssignment 캐시가 없어 대륙 야드 입구는 지도 좌표 없이 저장한다")
+    return OM.apply(db_path, txt[OM.OM_LEVELS], txt[OM.OM_PLACES], parse_zone_map(zsrc), regions, src["sha"], log, refs)
+
+
 def load_raw(lock: dict, raw_dir: Path = RAW_DIR) -> tuple[dict, str]:
     q, l = lock["sources"][0], lock["sources"][1]
     raw = {f["path"]: raw_path(q["repo"], q["sha"], f["path"], raw_dir).read_bytes().decode("utf-8")
@@ -1015,15 +1061,25 @@ def apply_wago(lock: dict, raw_dir: Path, db_path: Path, update: bool = False, f
 
 def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: Path = DB_PATH,
               dev_dir: Path = DEV_DIR, lock_path: Path = LOCK_PATH, log=print, fetch=None,
-              wago: bool = False, wago_fetch=None, wiki_dir: Path = CU.WIKI_DIR, curated: bool = False) -> dict:
+              wago: bool = False, wago_fetch=None, wiki_dir: Path = CU.WIKI_DIR, curated: bool = False, openmap: bool = False) -> dict:
     """build: QuestieDB 단계(+ wago 캐시가 잠금대로 있으면 오프라인으로 wago 재적용 + 위키 chain 재적용) → 애드온.
     build --wago: wago 단계만(기존 SQLite 에 추가, 필요한 CSV 만 받음) → 애드온.
     build --curated: 위키 chain 블록만 기존 SQLite 에 다시 적용(네트워크·애드온 없음).
+    build --openmap: OpenMap 고정 sha 의 파일 3개를 받아 zone_levels/dungeon_entrances 만 다시 만든다(--update 면 HEAD 로 재고정).
+      전체 build 와 build --wago 도 끝에서 캐시된 OpenMap 파일로 이 표를 다시 만든다(areas/dungeons 가 바뀌므로).
     build --only addon: 기존 SQLite 에서 애드온만 다시 만든다."""
     t0 = time.time()
     out: dict = {}
     if curated:
         out["curated"] = CU.apply(db_path, wiki_dir, log)
+        out["seconds"] = round(time.time() - t0, 1)
+        return out
+    if openmap:
+        lock = load_lock(lock_path)
+        pin_openmap(lock, lock_path, update, log)
+        lock = load_lock(lock_path)
+        out["fetch"] = fetch_sources(lock, raw_dir, log, fetch)         # 대부분 캐시. OpenMap 3개 + QuestieDB 참고 파일
+        out["openmap"] = apply_openmap(lock, raw_dir, db_path, log)
         out["seconds"] = round(time.time() - t0, 1)
         return out
     if wago:
@@ -1032,6 +1088,7 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
             raise BuildError("local.sqlite 가 없다. 먼저 QuestieDB 단계(build)를 실행하라")
         out["wago"] = apply_wago(lock, raw_dir, db_path, update, wago_fetch, log, network=True)
         write_json(lock_path, lock)
+        out["openmap"] = apply_openmap(lock, raw_dir, db_path, log)
     elif only != "addon":
         lock = update_lock(lock_path, log) if update else load_lock(lock_path)
         fs = fetch_sources(lock, raw_dir, log, fetch)
@@ -1047,6 +1104,7 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         out.update({"fetch": fs, "fetch_seconds": round(t1 - t0, 1), "report": t["report"]})
         write_sqlite(t, dict(meta, report=json.dumps(t["report"], ensure_ascii=False)), db_path)
         out["wago"] = apply_wago(lock, raw_dir, db_path, False, None, log, network=False)
+        out["openmap"] = apply_openmap(lock, raw_dir, db_path, log)
         out["curated"] = CU.apply(db_path, wiki_dir, log)          # 마지막 단계: 위키 chain 블록(docs/14 13절)
         out["sqlite_bytes"] = Path(db_path).stat().st_size
     else:
@@ -1109,6 +1167,18 @@ def cmd_check(raw_dir: Path = RAW_DIR, db_path: Path = DB_PATH, dev_dir: Path = 
         finally:
             con.close()
         msgs.append(f"큐레이션 체인 {cn['chains']}개, 단계 {cn['chain_steps']}개")
+        om = openmap_source(lock)
+        if om:
+            con = sqlite3.connect(f"file:{Path(db_path).as_posix()}?mode=ro", uri=True)
+            try:
+                oc = OM.counts(con)
+            finally:
+                con.close()
+            if meta.get("openmap_sha") != om["sha"]:
+                msgs.append(f"SQLite openmap_sha {meta.get('openmap_sha')} != 잠금 {om['sha']}(build --openmap)")
+                ok = False
+            else:
+                msgs.append(f"OpenMap 일치 ({om['sha'][:7]}): 지역 레벨대 {oc['zone_levels']}개, 던전 입구 {oc['dungeon_entrances']}개")
     else:
         msgs.append("SQLite 없음")
         ok = False
@@ -1159,12 +1229,13 @@ def main(argv=None) -> int:
     b.add_argument("--only", choices=["sqlite", "addon"])
     b.add_argument("--wago", action="store_true", help="wago.tools DB2 단계만 실행(계약 19.6). --update 와 함께면 CSV 를 다시 받음")
     b.add_argument("--curated", action="store_true", help="wiki/ 의 chain 블록만 기존 SQLite 에 다시 적용")
+    b.add_argument("--openmap", action="store_true", help="OpenMap(MIT) 지역 레벨대·던전 입구만 받아 기존 SQLite 에 적용(--update: HEAD 로 재고정)")
     sub.add_parser("check")
     sub.add_parser("stats")
     a = ap.parse_args(argv)
     try:
         if a.cmd == "build":
-            print(json.dumps(cmd_build(a.update, a.only, wago=a.wago, curated=a.curated), ensure_ascii=False, indent=1))
+            print(json.dumps(cmd_build(a.update, a.only, wago=a.wago, curated=a.curated, openmap=a.openmap), ensure_ascii=False, indent=1))
         elif a.cmd == "check":
             ok, msgs = cmd_check()
             print("\n".join(msgs))

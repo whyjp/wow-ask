@@ -76,6 +76,7 @@ REQ = {
     "Map": ["ID", "MapName_lang", "InstanceType", "MaxPlayers", "AreaTableID"],
     "AreaTable": ["ID", "AreaName_lang", "ContinentID", "ParentAreaID", "ExplorationLevel", "FactionGroupMask", "Flags_0"],
     "UiMap": ["ID", "Name_lang", "ParentUiMapID", "Type"],
+    "UiMapAssignment": ["UiMapID", "MapID", "Region_0", "Region_1", "Region_3", "Region_4"],   # openmap.py 가 캐시로 읽음
     "ItemSparse": ["ID", "Display_lang", "Description_lang", "OverallQualityID", "ItemLevel", "RequiredLevel",
                    "RequiredSkill", "RequiredSkillRank", "ExpansionID", "AllowableClass"],
     "Item": ["ID", "IconFileDataID", "ClassID", "SubclassID"],

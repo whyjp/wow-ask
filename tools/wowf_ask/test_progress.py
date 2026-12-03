@@ -130,6 +130,12 @@ class DeepRulesTest(unittest.TestCase):
             self.assertIn(frag, p)
         self.assertIn("description", cr.SCHEMA["properties"]["conf"])
 
+    def test_level_and_entrance_prompt(self):
+        p = cr.deep_system_prompt(local_mcp=True)
+        for frag in ("local_place의 level_range", "local_dungeon의 level_range와 entrances", "community(OpenMap",
+                     "approx 좌표는 근사"):
+            self.assertIn(frag, p)
+
     def test_local_place_conditional(self):
         has = '"local_place"' in (Path(cr.__file__).parent / "local_mcp.py").read_text(encoding="utf-8")
         self.assertEqual(f"mcp__{cr.LOCAL_NAME}__local_place" in cr.LOCAL_TOOLS, has)

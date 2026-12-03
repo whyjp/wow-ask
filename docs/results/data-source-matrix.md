@@ -64,7 +64,7 @@ GodJohnson 애드온 폴더 크기: GoldBorder 395MB, BiSData 13MB, ProfessionDa
 | refaim/LibCrafts-1.0 | MIT | 2025-12-21 | 없음(Classic + Turtle) | 참고용, 포에버 보정 필요 |
 | Hoizame/AtlasLootClassic | GPL-2.0 | 2024-06-05 | 없음(클래식) | 참고용, 포에버 보정 필요. GPL-2.0 사본을 받으면 우리 산출물에도 GPL-2.0 조건이 붙는다 |
 | nanderson11/Atlas | GPL-2.0 | 2026-11-18 | `Atlas_Camelot.toc`(Interface 16001)는 있지만 `Data/`에 Forever 전용 파일이 없다. 어떤 데이터를 로드하는지는 `[미검증]` | 던전 지도 그림·보스 목록 참고용 |
-| openmap-world/openmap `OpenMap/Data/Forever/*.lua` (`Levels.lua`, `DungeonBosses.lua`, `FlightData.lua`, `Places.lua`, `Fishing.lua` 등) | `LICENSE`는 MIT(© 2026 OpenMap contributors). gh는 NOASSERTION으로 판정(덧붙인 문구 때문): "does not cover the textures made from World of Warcraft's own art" | 2026-11-29 | `Data/Forever` 폴더 | **포에버**. 지역 레벨대(사냥터)와 던전 보스 후보. Lua 파싱 필요, 상류 원천이 무엇인지는 `[미검증]` |
+| openmap-world/openmap `OpenMap/Data/Forever/*.lua` (`Levels.lua`, `Places.lua` **사용 중**. `DungeonBosses.lua`, `FlightData.lua`, `Fishing.lua` 등은 아직 안 씀) | `LICENSE`는 MIT(© 2026 OpenMap contributors). gh는 NOASSERTION으로 판정(덧붙인 문구 때문): "does not cover the textures made from World of Warcraft's own art". 사본 `tools/wowf_db/licenses/OpenMap-MIT.txt` | 2026-11-29 | `Data/Forever` 폴더 | **포에버**. **사용 중(2026-12-03)**: 고정 `0c8c8127…`, `zone_levels`/`dungeon_entrances`(docs/14 14절). 상류 `[인용]`: `Levels.lua`는 Warcraft Wiki "Zones by level (original)"를 손으로 옮김(위키 문서 라이선스는 `[미검증]`). `Places.lua`는 클라이언트 1.60.1.70245/70888에서 생성(이 PC 71139와 다름) |
 | cjber/tweaks-forever | GPL-3.0 | 2026-12-02 | 이름에 forever | 던전 입구 참고. GPL-3.0 전파 |
 | TylerAkins/forever-quest-markers | GPL-3.0 | 2026-12-02 | 이름에 forever, `ATTRIBUTION.md` 있음 | 퀘스트 표식. QuestieDB와 겹침 |
 | Checkov23/ForeverDungeonRoutes | MIT | 2026-12-02 | 이름에 forever | 던전 경로 참고 |
@@ -184,7 +184,7 @@ GodJohnson 애드온 폴더 크기: GoldBorder 395MB, BiSData 13MB, ProfessionDa
 | guide (직업 가이드) | 원천 없음 | - | - | - | 상 | `ChrClasses.Description_lang`, `RoleInfoString_lang` 정도. 가이드 문장은 wowdb 유지 |
 | race | `ChrRaces`(Name, LoreDescription, FactionID) + 종족 특성은 `SkillLineAbility`(종족 SkillLine, RaceMasks) | O | 불명 | O | 하(이름·설명), 중(특성) | - |
 | camp / legacy (야영지, 유산) | 원천 없음 | `[미검증]` | - | - | 상 | 전용 DB2 테이블을 특정하지 못했다(`LegacyReward`는 본섭 전용). 공식 블로그 글(Blizzard News)은 사실 참고만 가능. **wowdb 유지** |
-| 사냥터(지역) | `AreaTable`(AreaName_lang, ExplorationLevel, ParentAreaID) + `UiMap`; 레벨대는 OpenMap `Data/Forever/Levels.lua`(MIT) | O | DB2 불명 / OpenMap MIT | O(이름) | 하~중 | OpenMap 레벨대의 상류 원천은 `[미검증]`. Leatrix Maps 레벨대는 All Rights Reserved라 금지 |
+| 사냥터(지역) | `AreaTable`(AreaName_lang, ExplorationLevel, ParentAreaID) + `UiMap`; 레벨대는 OpenMap `Data/Forever/Levels.lua`(MIT) | O | DB2 불명 / OpenMap MIT | O(이름) | 하~중 | **OpenMap `Levels.lua` 사용 중**(상류는 Warcraft Wiki 레벨 표 `[인용]`). Leatrix Maps 레벨대는 All Rights Reserved라 금지 |
 | item 품질·아이콘·설명 | `ItemSparse`(OverallQualityID, ItemLevel, RequiredLevel, Description_lang) 또는 가벼운 `ItemSearchName`(품질·요구 레벨·아이템 레벨) + `Item.IconFileDataID` → `ManifestInterfaceData` | O | 불명 | O | 하 | wowsims/forever `db.json`(MIT)의 `quality`, `icon`(아이콘 이름), `reqLvl`, `ilvl`: 포에버 클라이언트 추출, 영어 이름만. 갓존슨 관찰에 따르면 `Item` 대비 `ItemSparse` 행이 크게 부족하다(71037: 32,009 대 19,400). 빈 값은 추정하지 말 것 |
 
 ## 5. 가져오지 말아야 할 것과 사유
@@ -195,7 +195,7 @@ GodJohnson 애드온 폴더 크기: GoldBorder 395MB, BiSData 13MB, ProfessionDa
 | wowf.io API (`/api/professions/...`, `/api/items/db/...`) | 라이선스 없음. 비공식 팬 사이트이고 베타 자료일 수 있다(갓존슨 인용) |
 | `nether.wowhead.com/.../tooltip/...` 대량 조회, wowhead 페이지·댓글 | 라이선스 없음. wowhead 이용 조건은 별도 조사 대상. 갓존슨도 HTML 403을 우회하지 않았다 |
 | Daybreak `datamine.json`, Petopia, trueshotlodge, beastmaster.io JS, maxdps, wow-professions.com, tavernforever, bytetavern 등 | 라이선스 없는 웹 자료. beastmaster.io는 JS 번들을 파싱해야 한다 |
-| Leatrix Maps 데이터(지역 레벨, 영혼의 치유사, 통로) | All Rights Reserved |
+| Leatrix Maps 데이터(지역 레벨, 영혼의 치유사, 통로) | All Rights Reserved라 쓰지 않는다(갓존슨도 Leatrix를 번들하지 않고 외부 설치만 안내). 같은 목적은 OpenMap(MIT)이 대신한다(docs/14 14절) |
 | qqhrqqhr2/DungeonRouteGuide | 저장소가 현재 404라 라이선스를 직접 확인할 수 없다 |
 | AtlasLoot Continued, Dungeon Crawler Forever(CurseForge 배포본) | 애드온 배포본 데이터. GPL-2.0이어도 우리 DB 전체에 GPL 조건이 번진다. 쓰려면 별도 결정 필요 |
 | wago.tools DB2 HTML(`/db2`, `/db2/<Table>`, diff 페이지) | robots.txt 금지 |

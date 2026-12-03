@@ -104,6 +104,10 @@ CLASS_IDS = {"WARRIOR": 1, "PALADIN": 2, "HUNTER": 3, "ROGUE": 4, "PRIEST": 5, "
              "WARLOCK": 9, "DRUID": 11}
 WAGO_SOURCE = "wago.tools DB2@71139"
 # NPC 기능 비트(QuestieDB Forever npcFlags = 클래식 값): 시설 요약용
+OM_STATUS = "community"
+OM_NOTE = ("OpenMap(MIT) 커뮤니티 데이터. status=community 는 공략/모딩 데이터이며 포에버 클라이언트 확인 전이라는 뜻이다. "
+           "areas.exploration_level 등 다른 값과 다를 수 있으니 둘 다 근거로 말한다.")
+MAX_ENTRANCES = 8
 PLACE_FLAGS = {"flight_master": 8, "innkeeper": 128, "vendor": 4, "trainer": 16, "banker": 256,
                "auctioneer": 4096, "stable_master": 8192, "repair": 16384}
 
@@ -214,13 +218,17 @@ TOOLS += [
          "id": _ID_OR_NAME["id"], "name": _ID_OR_NAME["name"],
          "token": {"type": "string", "maxLength": 30}, **_FILTERS}, "additionalProperties": False}},
     {"name": "local_dungeon",
-     "description": "던전(id 또는 name): 한국어 이름, 지도, 인원, 보스 목록. 레벨대는 원천에 없어 비어 있다." + _WAGO_NOTE,
+     "description": "던전/레이드(id 또는 name, 한국어·영어 부분 일치) 프로필: 한국어 이름, 레벨 범위(level_range), 입구 위치"
+                    "(entrances: ui_map_id, x, y, 지도 이름), 최대 인원, 진영, 보스 목록. 던전 레벨/입구 질문은 이 도구를 먼저 쓴다. "
+                    "레벨 범위와 입구는 OpenMap(MIT, 커뮤니티 모딩 데이터, status=community: 포에버 클라이언트 확인 전)이고 "
+                    "entrances[].approx=true 인 좌표는 계산한 근사다." + _WAGO_NOTE,
      "inputSchema": {"type": "object", "properties": dict(_W_ID_NAME), "additionalProperties": False}},
     {"name": "local_place",
      "description": "지명(지역/하위 지역/도시/마을, id 또는 name) 프로필: 한국어/영어 이름, 상위 지역, 진영 소속"
                     "(Alliance|Horde|contested|unknown, AreaTable.FactionGroupMask 근거)과 NPC friendly_to 분포, 시설(비행 조련사, "
                     "여관주인, 상인, 교관, 은행, 경매인, 우체통) 건수와 대표 NPC 좌표, 그곳에서 시작하는 퀘스트, 연결 던전. "
-                    "지명 사실(어느 진영의 도시인지 등)을 기억으로 답하지 말고 이것으로 확인한다." + _WAGO_NOTE,
+                    "지명 사실(어느 진영의 도시인지 등)을 기억으로 답하지 말고 이것으로 확인한다. 사냥터/지역 레벨대 질문은 이 도구를 먼저 쓴다: "
+                    "level_range 는 OpenMap(MIT, Warcraft Wiki 레벨 표를 옮긴 커뮤니티 데이터, status=community: 포에버 클라이언트 확인 전)." + _WAGO_NOTE,
      "inputSchema": {"type": "object", "properties": dict(_W_ID_NAME), "additionalProperties": False}},
 ]
 TOOLS += [
@@ -1128,13 +1136,102 @@ class LocalServer:
         r["forever_playable"] = bool(r.get("forever_playable"))
         return self._wout("race", r, cands)
 
+    # ---- OpenMap 표(zone_levels, dungeon_entrances): 없으면 조용히 빠진다(예전 DB 호환)
+    def _has(self, table: str) -> bool:
+        return bool(self.db.q("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)))
+
+    def _om_source(self) -> str | None:
+        r = self.db.q("SELECT value FROM meta WHERE key='openmap_sha'") if self._has("meta") else []
+        return f"openmap@{r[0][0][:7]}" if r and r[0][0] else None
+
+    def _level_range(self, area: dict, parent_ids: list) -> dict | None:
+        """지역(또는 상위 지역)의 OpenMap 레벨대. 하위 지역은 상위 지역 값을 쓰고 inherited_from 으로 밝힌다."""
+        if not self._has("zone_levels"):
+            return None
+        for i, aid in enumerate([area["id"]] + list(parent_ids)):
+            z = self.db.q("SELECT * FROM zone_levels WHERE area_id=?", (aid,))
+            if z:
+                z = z[0]
+                out = {"min": z["level_min"], "max": z["level_max"], "zone_ko": z["name_ko"], "zone_en": z["name_en"],
+                       "ui_map_id": z["ui_map_id"], "source": z["source"], "status": OM_STATUS}
+                if i:
+                    out["inherited_from"] = {"id": aid, "note": "하위 지역이라 상위 지역(zone)의 레벨대를 그대로 보인다"}
+                if z["faction"]:
+                    out["faction"] = z["faction"]
+                out["note"] = OM_NOTE
+                return {k: v for k, v in out.items() if v is not None}
+        return None
+
+    @staticmethod
+    def _entrance(r) -> dict:
+        d = {"name_ko": r["name_ko"], "name_en": r["name_en"], "map_name_ko": r["map_name_ko"],
+             "raid": bool(r["raid"]), "level_range": {"min": r["level_min"], "max": r["level_max"]},
+             "max_players": r["max_players"]}
+        if r["max_players"]:
+            d["max_players_source"] = WAGO_SOURCE
+        if r["ui_map_id"] is not None and r["x"] is not None:
+            d["ui_map_id"], d["x"], d["y"] = r["ui_map_id"], r["x"], r["y"]
+            d["map_name_ko_of_entrance"] = r["ui_map_name_ko"]
+            d["map_name_en_of_entrance"] = r["ui_map_name_en"]
+            if r["coord_method"] == "derived_yards":
+                d["approx"] = True
+                d["approx_note"] = ("월드 좌표에서 계산한 근사(QuestieDB 입구와 %s%%p 차이). 포에버에서 바뀐 지역은 어긋날 수 있다."
+                                    % (r["coord_dist"] if r["coord_dist"] is not None else "?"))
+        elif r["world_x"] is not None:
+            d["location_note"] = "지도 좌표를 정하지 못했다(대륙 %s 월드 좌표만 있음)." % r["continent_id"]
+        d["name_match"] = r["match_method"]
+        return {k: v for k, v in d.items() if v is not None}
+
     def local_dungeon(self, args) -> str:
-        r, cands = self._wfind("dungeons", args,
-                               keep=lambda x: args.get("id") is not None or self._side_ok(x.get("faction")))
-        if is_opposite(r.get("faction"), self._me):
+        has_om = self._has("dungeon_entrances")
+        ents: list = []
+        if has_om and args.get("id") is None:
+            q = args.get("name")
+            if isinstance(q, str) and q.strip() and len(q) <= MAX_QUERY:
+                q = q.strip()
+                pat = "%" + _like(q) + "%"
+                ents = self.db.q(
+                    "SELECT * FROM dungeon_entrances WHERE name_ko LIKE ? ESCAPE '\\' OR name_en LIKE ? ESCAPE '\\' "
+                    "OR map_name_ko LIKE ? ESCAPE '\\' ORDER BY (name_ko = ? OR name_en = ? COLLATE NOCASE) DESC, id "
+                    "LIMIT 40", (pat, pat, pat, q, q))
+        try:
+            r, cands = self._wfind("dungeons", args,
+                                   keep=lambda x: args.get("id") is not None or self._side_ok(x.get("faction")))
+        except ToolError:
+            if not ents:
+                raise
+            r, cands = None, []
+        if r is not None and has_om:
+            seen = {e["id"] for e in ents}
+            more = self.db.q("SELECT * FROM dungeon_entrances WHERE dungeon_id=? OR (instance_map_id IS NOT NULL AND "
+                             "instance_map_id=?) ORDER BY id", (r["id"], r.get("map_id") or -1))
+            ents = list(ents) + [e for e in more if e["id"] not in seen]
+        if r is None:                      # OpenMap 항목만 있는 던전(예: dungeons 표 이름과 철자가 다른 것)
+            first = ents[0]
+            r = {k: v for k, v in {"name_ko": first["name_ko"] or first["map_name_ko"], "name_en": first["name_en"],
+                                   "map_id": first["instance_map_id"], "max_players": first["max_players"]}.items()
+                 if v is not None}
+            r["note"] = "dungeons 표에 같은 이름이 없어 OpenMap 항목으로만 답한다."
+        elif is_opposite(r.get("faction"), self._me):
             r["opposite_faction"] = True
-        r["level_note"] = "레벨대는 DB2(LFGDungeons/Map)에서 찾지 못해 비워 둔다(wowdb 참고)."
-        return self._wout("dungeon", r, cands)
+        if ents:
+            group = [e for e in ents if r.get("id") is not None and (e["dungeon_id"] == r["id"] or (
+                e["instance_map_id"] and e["instance_map_id"] == r.get("map_id")))] or list(ents)
+            r["entrances"] = [self._entrance(e) for e in group[:MAX_ENTRANCES]]
+            lo = min(e["level_min"] for e in group)
+            hi = max(e["level_max"] for e in group)
+            r["level_range"] = {"min": lo, "max": hi, "source": self._om_source(), "status": OM_STATUS}
+            if len(group) > 1:
+                r["level_range"]["note"] = "날개/난이도별 범위의 합집합이다. 각 범위는 entrances[].level_range."
+            r["status"] = OM_STATUS
+            r["status_note"] = OM_NOTE
+            if len(group) > MAX_ENTRANCES:
+                r["entrances_total"] = len(group)
+            r.pop("level_note", None)
+        else:
+            r["level_note"] = "레벨대는 로컬 DB 에 없다(OpenMap 표가 없거나 이 던전이 OpenMap 에 없음). wowdb 참고."
+        out = self._wout("dungeon", r, cands)
+        return out if not ents else out.replace(WAGO_SOURCE, f"{WAGO_SOURCE} + {self._om_source()}", 1)
 
     # ---- 지명 (local_place). docs/14 13절.
     def _area(self, aid):
@@ -1191,6 +1288,7 @@ class LocalServer:
                 break
             chain.append({"id": cur["id"], "name_ko": cur.get("name_ko"), "name_en": cur.get("name_en")})
         faction, why = self._place_faction(a)
+        lr = self._level_range(a, [c["id"] for c in chain])
         body = {"id": a["id"], "name_ko": a.get("name_ko"), "name_en": a.get("name_en"), "parents": chain,
                 "continent_id": a.get("continent_id"), "exploration_level": a.get("exploration_level"),
                 "faction": faction, "faction_evidence": why}
@@ -1224,6 +1322,8 @@ class LocalServer:
         if mail:
             fac["mailbox"] = {"count": mail}
         body["facilities"] = fac
+        if lr:
+            body["level_range"] = lr
         qids = []
         for n in kept:
             for qid in n.get("quest_starts") or []:
@@ -1249,7 +1349,7 @@ class LocalServer:
         if pts and pts[0][0]:
             body["coords_approx"] = {"ui_map_id": pts[0][0], "x": round(pts[0][1], 1), "y": round(pts[0][2], 1),
                                      "note": "NPC 위치 평균(근사)"}
-        res = {"source": f"{WAGO_SOURCE} + {self.db.source()}", "kind": "place"}
+        res = {"source": f"{WAGO_SOURCE} + {self.db.source()}" + (f" + {lr['source']}" if lr else ""), "kind": "place"}
         res.update(self._faction_info())
         res.update(body)
         if cands:

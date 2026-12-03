@@ -48,7 +48,7 @@ _TALENT_WORD = re.compile(r"특성|포인트|빌드|트리")
 _LEVEL_WORD = re.compile(r"(\d{1,3})\s*레벨|레벨\s*(\d{1,3})")
 _PLACE_WORD = re.compile(r"어디|위치|지역|마을|도시|가면|가는")
 _COORD_WORD = re.compile(r"좌표|핀|지도|목표")
-_DUNGEON_WORD = re.compile(r"던전|인스턴스|공격대|레이드|보스")
+_DUNGEON_WORD = re.compile(r"던전|인스턴스|공격대|레이드|보스|입구")
 
 _LEX_CACHE: dict = {}
 _LEX_LOCK = threading.Lock()
