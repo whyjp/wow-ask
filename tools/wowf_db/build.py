@@ -35,6 +35,7 @@ for _p in (ASK_DIR, HERE):
 from api_catalog import LuaParseError, _Parser, git_blob_sha  # noqa: E402  (재사용, 수정 금지)
 import wago as W  # noqa: E402
 import wago_transform as WT  # noqa: E402
+import spell_data as SPD  # noqa: E402
 import curated as CU  # noqa: E402
 import openmap as OM  # noqa: E402
 import leatrix as LX  # noqa: E402
@@ -979,7 +980,8 @@ def wago_changes(w: dict) -> str:
     return (f"\n[wago.tools DB2, 빌드 {w['build']}, 취득 {w['acquired']}] 변환:\n"
             "1. 필드 선택: 주문(이름, 랭크 표기, 설명 원문, 아이콘 fileID, 레벨), 직업/종족 기술, 특성(Talent/TalentTab,\n"
             "   Trait 계열은 원본 행 그대로), 제작법(재료, 결과 아이템, 도안), 마법부여, 업적, 평판, 종족, 직업, 던전,\n"
-            "   지역 이름, 아이템 품질/아이콘/레벨만 남겼다. 설명의 $ 변수는 해석하지 않고 원문 그대로 둔다.\n"
+            "   지역 이름, 아이템 품질/아이콘/레벨, 주문 수치(재사용 대기시간, 지속시간, 사거리, 비용, 시전 시간, 효과 값)를\n"
+            "   남겼다. 설명의 $ 변수는 같은 빌드 DB2 값으로 푼 사본을 따로 둔다(풀 수 없는 변수는 원문 유지). 원문도 남긴다.\n"
             "2. 걸러내기: OLD/TEST/DND 등 개발용 이름, 주문 이름이 없는 기술 행, ExpansionID<0 아이템, 시험용 전문기술.\n"
             "3. 병합: QuestieDB 아이템 행은 값을 보존하고 비어 있는 칸(품질, 아이콘, 레벨, 한국어 이름)만 채웠다.\n"
             "4. 애드온에는 직업/종족 기술과 특성 주문의 이름·아이콘·랭크·습득 레벨과 아이템 품질·아이콘만 싣는다.\n")
@@ -1104,8 +1106,9 @@ def apply_wago(lock: dict, raw_dir: Path, db_path: Path, update: bool = False, f
     t1 = time.time()
     tr = WT.transform(raw_dir, res["lock"]["build"])
     stats = WT.write(db_path, tr, res["lock"])
+    spells = SPD.apply(raw_dir, db_path, res["lock"]["build"], log)       # 주문 수치·설명 변수 풀이(spell_data.py)
     return {"fetch": res["stats"], "fetch_seconds": round(t1 - t0, 1), "report": tr["report"], "merge": stats,
-            "seconds": round(time.time() - t0, 1)}
+            "spell_data": spells, "seconds": round(time.time() - t0, 1)}
 
 
 def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: Path = DB_PATH,

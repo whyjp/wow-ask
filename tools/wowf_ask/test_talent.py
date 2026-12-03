@@ -104,7 +104,7 @@ class TestTalentTool(unittest.TestCase):
         n = self.nodes(d)
         self.assertEqual(list(n), [6004])
         self.assertEqual((n[6004]["rank"], n[6004]["st"], n[6004]["need"]), (0, "need_points", 10))
-        self.assertEqual((n[6004]["desc"], n[6004]["unlocks"]), ("얼음창 설명 $s1", ["서리의 손가락"]))
+        self.assertEqual((n[6004]["desc"], n[6004]["unlocks"]), ("얼음창 설명 7", ["서리의 손가락"]))   # $s1 풀림(spell_data)
         self.assertEqual(self.nodes(self.tool({"class": "MAGE", "name": "ice lance"}))[6004]["name"], "얼음창")   # 영어 이름
 
     # ---- 평가 4: 이름을 모르는 노드는 지어내지 않는다(DB 에 없는 프로필 노드, 이름 없는 노드).

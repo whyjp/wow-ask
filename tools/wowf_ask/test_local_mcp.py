@@ -425,6 +425,40 @@ class TestWagoTools(unittest.TestCase):
         self.assertEqual((h["viewer_faction"], h["faction"]), ("Horde", "Alliance"))
         self.assertNotIn("flight_master", h["facilities"])                    # 서버 진영 우선
 
+    def test_spell_stats_and_resolved_desc(self):
+        r = self.run_w([call(1, "local_spell", {"id": 116}), call(2, "local_ability", {"name": "얼음 화살"}),
+                        call(3, "local_spell", {"id": 100})])
+        sp = body(r[1])
+        self.assertEqual(sp["description"], "40의 냉기 피해")                # $s1 → 40(절댓값)
+        self.assertNotIn("description_ko", sp)                                 # 다 풀렸으면 원문은 뺀다
+        self.assertNotIn("description_resolved_ko", sp)
+        self.assertEqual({k: sp["stats"][k] for k in ("gcd_s", "duration_s", "cast_time_s", "range_yd")},
+                         {"gcd_s": 1.5, "duration_s": 5, "cast_time_s": 1.5, "range_yd": [0, 30]})
+        self.assertEqual(sp["stats"]["costs"][0]["amount"], 25)
+        self.assertEqual([e["idx"] for e in sp["effects"]], [0, 1])
+        ab = body(r[2])
+        rk = {x["spell_id"]: x for x in ab["ranks"]}
+        self.assertEqual((rk[116]["desc"], rk[116]["stats"]["cast_time_s"]), ("40의 냉기 피해", 1.5))
+        self.assertEqual(rk[205]["desc_unresolved"], ["missing_effect"])     # 효과 행이 없는 랭크는 표시
+        self.assertEqual(body(r[3])["stats"]["cooldown_s"], 15)               # CategoryRecoveryTime
+
+    def test_spell_on_old_db_without_stat_columns(self):
+        db = self.dir / "old_spells.sqlite"
+        shutil.copy(self.db, db)
+        con = sqlite3.connect(db)
+        con.execute("DROP TABLE spell_effects")
+        con.execute("CREATE TABLE s2 AS SELECT id, name_ko, name_en, rank_ko, description_ko, aura_description_ko, "
+                    "icon_file_id, base_level FROM spells")
+        con.execute("DROP TABLE spells")
+        con.execute("ALTER TABLE s2 RENAME TO spells")
+        con.commit()
+        con.close()
+        r = self.run_w([call(1, "local_spell", {"id": 116}), call(2, "local_ability", {"name": "얼음 화살"})], db=db)
+        sp = body(r[1])
+        self.assertEqual(sp["description_ko"], "$s1의 냉기 피해")
+        self.assertIn("해석하지 않은", sp["note"])
+        self.assertNotIn("stats", body(r[2])["ranks"][0])
+
     def test_without_wago_tables(self):
         db = self.dir / "plain.sqlite"
         t = B.transform(dict(TB.RAW), log=lambda *a: None)

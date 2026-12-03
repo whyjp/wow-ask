@@ -671,6 +671,110 @@
         "sha256": "0f3a75bdd765a2138181e771f68a93be8a0f5124468164c40615b1e664582744",
         "size": 1443879,
         "lines": 32011
+      },
+      {
+        "table": "SpellDuration",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/SpellDuration/csv?build=1.60.1.71139",
+        "sha256": "422876b9cca2c40fcc18346a0d914afc0001dded0ae3c450ad4505b8a6fbc765",
+        "size": 2846,
+        "lines": 135
+      },
+      {
+        "table": "SpellRange",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/SpellRange/csv?build=1.60.1.71139",
+        "sha256": "30734ead3acfb44c57737ed7c9f8ff2feafda2fbffa291711d4c4afef989b1b3",
+        "size": 2736,
+        "lines": 61
+      },
+      {
+        "table": "SpellRadius",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/SpellRadius/csv?build=1.60.1.71139",
+        "sha256": "0012d7de3a0c45f2a290790c5a3aff332623c3b38ed71749a6157c300f13805b",
+        "size": 770,
+        "lines": 54
+      },
+      {
+        "table": "SpellCastTimes",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/SpellCastTimes/csv?build=1.60.1.71139",
+        "sha256": "f94e1e3a3495d11af875fd7b007124fdd660a19ba626bc1de00a609da81f25d8",
+        "size": 982,
+        "lines": 72
+      },
+      {
+        "table": "SpellCooldowns",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/SpellCooldowns/csv?build=1.60.1.71139",
+        "sha256": "8057a49fd5c0e627f31117be362f8a7ac55d822997ec4ef2dd8a0615da7b7542",
+        "size": 120626,
+        "lines": 4543
+      },
+      {
+        "table": "SpellPower",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/SpellPower/csv?build=1.60.1.71139",
+        "sha256": "d43b0717da328aee33d4ad6b4ca4ad27f2be0cade45404c93761a15cca4adbe4",
+        "size": 141590,
+        "lines": 3506
+      },
+      {
+        "table": "SpellAuraOptions",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/SpellAuraOptions/csv?build=1.60.1.71139",
+        "sha256": "f59b1df836030d61119277b6230afcccf81f1f3933e2cb186e2ac2c534c4fea3",
+        "size": 402154,
+        "lines": 12778
+      },
+      {
+        "table": "SpellTargetRestrictions",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/SpellTargetRestrictions/csv?build=1.60.1.71139",
+        "sha256": "1d3152bbc647458981ceed10e922e2b2e00a27f55e5ee63f17f70d5d1b0e6681",
+        "size": 132319,
+        "lines": 4546
+      },
+      {
+        "table": "SpellCategories",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/SpellCategories/csv?build=1.60.1.71139",
+        "sha256": "3581bb0723f3064f7cc986cd9f55eda45e19f0baf926ed8710b1a6918cd72887",
+        "size": 345413,
+        "lines": 10829
+      },
+      {
+        "table": "SpellCategory",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/SpellCategory/csv?build=1.60.1.71139",
+        "sha256": "1b1739a4f7a8c114667726592cdc41d0c9bbd631baa7e5c6b735d9363bb7f9da",
+        "size": 9137,
+        "lines": 270
+      },
+      {
+        "table": "SpellDescriptionVariables",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/SpellDescriptionVariables/csv?build=1.60.1.71139",
+        "sha256": "20529a59a5c632572bca119b7a320f7e9200b2b6c4c70867e347f1c96cb73a0e",
+        "size": 12105,
+        "lines": 104
+      },
+      {
+        "table": "SpellXDescriptionVariables",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/SpellXDescriptionVariables/csv?build=1.60.1.71139",
+        "sha256": "107b3d23691955ed29b9f7a51705423b88e91a6672d1579ca53b8db59c3ddef3",
+        "size": 3089,
+        "lines": 193
+      },
+      {
+        "table": "SpellProcsPerMinute",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/SpellProcsPerMinute/csv?build=1.60.1.71139",
+        "sha256": "19c84bbe18e542006cf44e803f528bc604e5bc2bbb469c6b0d517839188bc774",
+        "size": 123,
+        "lines": 11
       }
     ],
     "user_agent": "wowf-db/1.0 (personal use)",

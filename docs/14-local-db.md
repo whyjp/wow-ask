@@ -332,13 +332,44 @@ python -X utf8 tools/wowf_ask/local_mcp.py --db data/db/local.sqlite
 **`local_talent` 계약** (`wowlocal`):
 - 인자: `class`(토큰 또는 한국어/영어 직업 이름), `spec`(`tree`는 같은 뜻), `name`(특성 이름 부분 일치, 영어도 됨), `level`(남은 포인트 추정용). 서버 `--class`가 우선.
 - 직업을 모르면 프로필 노드가 속한 트리로 추정하고, 그것도 없으면 전문화/특성 이름으로 직업을 찾는다. 후보가 여러 직업이면 오류가 아니라 `need_class` + `candidates`를 돌려준다. 같은 직업에 트리가 둘 이상이면 프로필 노드가 있는 쪽, 없으면 primary 쪽을 쓰고 나머지는 `other_tree_ids`로 알린다.
-- 결과: `specs[].nodes[]`(`id, name, row, col, max, need?, pre?, choice?`), 이름이 하나로 좁혀지거나 노드가 12개 이하이면 `desc`(설명 160자 원문, `$` 변수 미해석)와 `unlocks`도 준다. 직업 하나 전체(약 4.5~4.8KB)가 12KB 안에 들어온다(9개 직업 모두 `truncated` 없음 `[관찰]`).
+- 결과: `specs[].nodes[]`(`id, name, row, col, max, need?, pre?, choice?`), 이름이 하나로 좁혀지거나 노드가 12개 이하이면 `desc`(설명 160자. 11.9의 풀린 설명이 있으면 그것, 없으면 원문)와 `unlocks`도 준다. 직업 하나 전체(약 4.5~4.8KB)가 12KB 안에 들어온다(9개 직업 모두 `truncated` 없음 `[관찰]`).
 - 프로필 대조(서버 `--profile`, 읽기 전용, `talents` 카테고리만): 노드마다 `rank`와 `st`(`maxed|partial|open|need_points|need_prereq`), 전문화별 `points_spent`, `available`(열려 있고 랭크 여유가 있는 노드, 열리는 다음 노드 `leads_to`), `player.points_spent_total`, `unspent_reported`, `unknown_nodes`(DB 에 없는 프로필 노드 ID). 프로필이 없거나 꺼져 있거나 잘렸으면(`player.state`) 랭크 0 으로 보지 않고 대조를 생략한다.
 - `status: "verified"`는 이름, 위치, 최대 랭크(게임 클라이언트 데이터)에 대한 것이고, `need`/`pre`/`available`의 규칙은 `rules_status: unverified`다.
 - 남은 포인트: `HasUnspentTalentPoints`가 이 PC 프로필에서 0 으로 읽히는 것을 `[관찰]`했다(쓴 포인트 16, 이 사용자는 26레벨에서 1포인트가 남았다고 질문했다. 레벨-9=17과 맞는다). 그래서 `level`을 주면 총 포인트 = 레벨-9(클래식 규칙, `[미검증]`)로 `unspent_estimate`를 준다. 애드온 `State/State.lua`는 `C_Traits.GetTreeCurrencyInfo`의 `quantity` 합이 더 크면 그것을 남은 포인트로 보낸다(게임에서 확인 필요).
 - 프리페치(`prefetch.py`): 질문에 특성/포인트/빌드/트리가 있고 직업(`--class`)이나 전문화 이름을 알면 `local_talent`를 한 번 부른다(인자는 전문화 이름과 질문의 레벨 숫자뿐).
 
 **`[미검증]`**: 선행 간선(`TraitEdge.Type`=2)이 "왼쪽 노드를 최대 랭크까지 올려야 오른쪽이 열림"인지, 필요 포인트가 윗줄만 세는지, 클래식 표와 다른 21/74 간선이 게임 창과 같은지는 게임 특성 창과 대조해야 한다. 1081 트리는 간선이 양방향으로 적혀 있어 방향을 알 수 없는 쌍은 뺀다.
+
+### 11.9 주문 수치와 설명 변수 풀이 (`tools/wowf_db/spell_data.py`, `spell_desc.py`, 2026-12-03)
+원격 wowdb 정적 필드를 1차 출처로 다시 만드는 작업(docs/24 F2)이다. 원격 데이터는 저장하지 않았다.
+
+**받은 테이블** (전부 enUS, 13개, 합계 약 1.17MB, `SOURCES.lock.json`에 SHA-256 고정): `SpellDuration`, `SpellRange`, `SpellRadius`, `SpellCastTimes`, `SpellCooldowns`, `SpellPower`, `SpellAuraOptions`, `SpellTargetRestrictions`, `SpellCategories`, `SpellCategory`, `SpellDescriptionVariables`, `SpellXDescriptionVariables`, `SpellProcsPerMinute`. 이미 받던 `SpellEffect`, `SpellMisc`, `Spell`은 열을 더 읽는다. `wago_transform.write` 다음에 돌며 네트워크를 쓰지 않는다.
+
+**`spells`에 더한 열**: `cooldown_ms`(= max(RecoveryTime, CategoryRecoveryTime)), `category_cooldown_ms`, `gcd_ms`(StartRecoveryTime), `charges`, `charge_cooldown_ms`(ChargeCategory → SpellCategory), `duration_ms`(-1 = 취소할 때까지), `cast_time_ms`, `range_min`, `range_max`(적 대상, 야드), `costs`(JSON: `type`, `type_ko`, `amount`, `pct_of_base`, `per_second`, `optional`), `proc_chance`(1~100만. 101은 모든 오라의 기본값이라 NULL), `max_stacks`, `max_targets`, `description_resolved_ko`, `aura_description_resolved_ko`, `desc_unresolved`(남은 변수 종류 JSON, 다 풀렸으면 NULL). 원문 `description_ko`는 그대로 둔다(`local_find_text`가 원문을 쓴다).
+- 새 표 `spell_effects(spell_id, idx, effect, aura, base_points, variance, points_per_level, period_ms, radius, chain_targets, trigger_spell, misc_value, bonus_coefficient)`: `spells`에 있는 주문의 DifficultyID 0 효과 41,273행.
+- `talent_entries.desc_resolved_ko`(풀고 나서 160자로 자름), `items.effect_resolved_ko`(효과 문구를 같은 순서로 풀어 이음).
+- 비용 배율 `[관찰]`: 분노·룬 마력은 DB2 값을 10으로 나눈다(영웅의 일격 150 → 15 분노. 원격 `displayModifier: 10`과 같다). 재사용 대기시간은 `CategoryRecoveryTime`에도 있다(도발 RecoveryTime 0, CategoryRecoveryTime 8000).
+
+**풀이 규칙**은 `spell_desc.py` 머리말에 있다. 요점: `$s`는 기본값 절댓값이고 Variance가 있으면 `최소~최대`(b×(1∓v/2) 반올림), `$o`는 기본값×지속/주기(오라 84·85는 주기 5초, 버림), `$d`는 본문에서 `8초`/`1.5분`/`1시간`, `${}` 안에서는 초 숫자다. 식은 사칙연산과 min/max/floor/ceil/abs/round만 직접 계산한다(eval 없음). 레벨에 따라 오르는 효과(`EffectRealPointsPerLevel`)는 **주문 레벨 기준** 값이다. 플레이어 상태(`$PL`, `$AP` 등), 특성·오라 조건(`$?s123[..][..]`, 조건이 든 `$<변수>`), 귀환 장소 `$z`, 오라 실시간 값 `$w`는 풀지 않고 원문으로 둔다. 조건문은 갈래 안의 변수만 푼다. 한국어 조사 `|1을;를;`은 앞 글자(한글, 숫자, %)의 받침으로 고른다.
+
+**풀림률 `[관찰]`** (2026-12-03 빌드):
+| 대상 | 변수 있는 문구 | 다 풀림 | 비율 |
+|---|---|---|---|
+| 주문 설명(`spells` 30,748행 중 설명 17,915) | 13,453 | 12,500 | 92.9% |
+| 직업/종족 기술 주문 설명 | 2,856 | 2,551 | 89.3% |
+| 오라 설명 | 5,121 | 3,990 | 77.9% |
+| 아이템 효과 문구(`items.effect_ko`) | 1,588 | 1,430 | 90.1% |
+| 특성 항목 설명(`talent_entries`) | 542 | 531 | 98.0% |
+
+남은 주문 설명 953개의 변수 종류(주문 수, 한 주문이 여러 종류일 수 있음): 특성·오라 조건 `cond` 251, 플레이어 상태 `player` 249(`$PL` 레벨 공식이 대부분), 지속시간 없음 `d` 153, 없는 효과 번호 `missing_effect` 133, 없는 주문 참조 `missing_spell` 60, 반경 없음 `a` 44, 주기 없음 `t` 42, 깨진 식 `syntax` 33(예: 얼음 화살 116 의 `$m2$*`, 방어 태세 71 의 괄호 짝), 합계 불가 `o` 28, 모르는 변수 `ec` 23·`sk` 17·`@expandkey` 17 등. 오라 설명은 `$w`(실시간 값) 733이 가장 많다. `$z`(귀환석 8690, 영혼의 귀환 556 등)는 플레이어의 귀환 장소라 정적 데이터로 풀 수 없다.
+
+**대표 주문 대조 `[관찰]`**: 화염구 12랭크(25306) "425~541의 화염 피해 … 8초에 걸쳐 총 60"이 원격 koKR 툴팁과 글자까지 같다. 도발(355) 재사용 대기시간 8초는 원격 `cooldown.effectiveMs 8000`과 같다. 하급 치유 1랭크(2050) 46~56, 1.5초, 30 마나는 원격과 같다. 2·3랭크(2052, 2053)는 로컬 86~102, 151~175이고 원격은 88~106, 156~182다. 시전 시간과 마나(2초/45, 2.5초/75)는 같다. 차이는 `EffectRealPointsPerLevel`(0.7, 1.2) 때문이다. 원격 툴팁은 수집한 캐릭터 레벨의 값으로 보이고, 로컬은 주문 레벨 기준이다 `[추정]`. 원격 조회는 7회(그중 1회는 시간 초과), 결과는 저장하지 않았다.
+
+**크기와 시간 `[관찰]`**: VACUUM 기준 DB가 5.25MB(58.2MB → 63.7MB) 늘었다. 이 단계는 약 5초, 전체 `build`는 31초다.
+
+**`wowlocal` 도구**: `local_spell`은 `description`(풀린 문장), `description_unresolved`, `stats`(`cooldown_s`, `gcd_s`, `charges`, `duration_s`, `cast_time_s`, `range_yd`, `costs`, `proc_chance`, `max_stacks`, `max_targets`), `effects`를 싣는다. 다 풀렸으면 원문은 뺀다. `local_ability(name)`은 랭크마다 `stats`, 랭크가 12개 이하이면 `desc`도 준다. `local_talent`의 `desc`는 풀린 설명을 우선한다. 이 열이 없는 옛 DB에서는 예전처럼 원문을 준다.
+
+**`[미검증]`**: `${}` 결과를 자릿수 표시 없이 정수로 반올림하는 규칙, `$d`가 1분 이상일 때의 표기(`1.5분`), 조건문 갈래를 고르지 않는 정책이 게임 툴팁과 같은지는 게임에서 대조해야 한다.
 
 ## 12. 지명 조회 `local_place(id|name)` (`wowlocal`)
 
