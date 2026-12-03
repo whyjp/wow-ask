@@ -57,7 +57,7 @@ class TokenSlotTest(unittest.TestCase):
         self.e.settle()
         self.assertEqual(json.loads((self.e.tmp / "names_ko.json").read_text(encoding="utf-8")),
                          {"s:116": "서리 화살", "i:2589": "리넨 천"})
-        self.q(2, 13, level="13")                    # 같은 구간 → 캐시 적중, ko는 최신 사전으로
+        self.q(2, 13)                    # 같은 구간 → 캐시 적중, ko는 최신 사전으로
         self.assertIn("cached = true", read_slot(self.e.store.root, 13))
         self.assertIn('ko = "서리 화살"', read_slot(self.e.store.root, 13))
         ents = {(x["k"], x["id"]): x for x in self.e.svc.get_query("AbCd12-2")["entities"].values()}

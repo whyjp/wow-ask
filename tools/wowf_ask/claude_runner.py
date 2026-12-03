@@ -641,6 +641,17 @@ def cache_key(q: dict) -> str:
     return base
 
 
+def cache_sig(q: dict) -> str:
+    """캐시 항목이 만들어질 때의 개인 상태 서명. 답변 본문에 현재 레벨, 경험치, 특성 포인트가 들어가므로
+    구간 키(5레벨)만으로는 다른 상태의 사용자에게 옛 답이 나간다. 꺼내기 전에 현재 서명과 같은지 확인한다.
+    경험치는 5% 단위로 묶는다."""
+    m = q.get("meta") or {}
+    xp = m.get("xp")
+    xp_b = int(xp) // 5 * 5 if isinstance(xp, (int, float)) and not isinstance(xp, bool) else ""
+    return "|".join(str(x) for x in (q["level"], xp_b, m.get("spec") or "", m.get("talents") or 0, m.get("zone") or "",
+                                    m.get("group") or ""))
+
+
 def meta_lines(q: dict) -> str:
     m = q.get("meta") or {}
     parts = []

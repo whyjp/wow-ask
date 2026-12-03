@@ -208,6 +208,39 @@ class CacheTest(unittest.TestCase):
         self.assertIsNotNone(c.get("growth|A|H|C|10-14|", now + 3500))
         self.assertIsNone(c.get("growth|A|H|C|10-14|", now + 3601))
 
+    def test_get_checks_sig_and_epoch(self):
+        c = sv.Cache(None)
+        k = "hunt|A|H|C|10-14|"
+        c.put(k, {"lines": ["x"], "conf": "high"}, 1, sig="12|||0||", epoch="e1")
+        self.assertIsNotNone(c.get(k, sig="12|||0||", epoch="e1"))
+        self.assertIsNone(c.get(k, sig="13|||0||", epoch="e1"))      # 레벨이 다름
+        self.assertIsNone(c.get(k, sig="12|||0||", epoch="e2"))      # 지문이 다름
+        self.assertEqual(c.stale, 2)
+        self.assertIsNotNone(c.get(k))                               # 검사 값을 안 주면 예전처럼 동작
+
+    def test_legacy_entry_without_sig_is_rejected_when_checked(self):
+        c = sv.Cache(None)
+        k = "growth|A|H|C|25-29|"
+        c.put(k, {"lines": ["x"], "conf": "high"}, 1)               # 서명 없는 옛 항목
+        self.assertIsNone(c.get(k, sig="25|||0||", epoch="e1"))
+
+    def test_cache_sig_uses_exact_level_and_xp_bucket(self):
+        q = lambda **m: cr.validate_query(sv.query_input({**BASE_Q, "level": "25", **m}))  # noqa: E731
+        self.assertNotEqual(cr.cache_sig(q()), cr.cache_sig({**q(), "level": 26}))
+        self.assertEqual(cr.cache_sig(q(xp="21")), cr.cache_sig(q(xp="24")))
+        self.assertNotEqual(cr.cache_sig(q(xp="19")), cr.cache_sig(q(xp="21")))
+        self.assertNotEqual(cr.cache_sig(q(talents="0")), cr.cache_sig(q(talents="1")))
+
+    def test_epoch_changes_with_db_file_and_not_otherwise(self):
+        with tempfile.TemporaryDirectory() as d:
+            repo = Path(d)
+            db = repo / "local.sqlite"
+            db.write_bytes(b"one")
+            a = sv.compute_cache_epoch(repo, db)
+            self.assertEqual(a, sv.compute_cache_epoch(repo, db))
+            db.write_bytes(b"two!")
+            self.assertNotEqual(a, sv.compute_cache_epoch(repo, db))
+
     def test_cache_key_differs_by_text_and_zone(self):
         k = lambda **kw: cr.cache_key(cr.validate_query(sv.query_input({**BASE_Q, **kw})))  # noqa: E731
         self.assertNotEqual(k(intent="ask", text="질문 하나"), k(intent="ask", text="질문 둘"))
@@ -237,7 +270,7 @@ class ServiceTest(unittest.TestCase):
                 got = lua_load(e.store.root / "WowfAskSlot001" / "Data.lua", "001")
                 self.assertEqual(got["intent"], "hunt")
                 self.assertTrue(got["lines"][1].endswith('"따옴표" \\ 백슬래시'))
-            e.frame("Q", **{**BASE_Q, "level": "13"}, qid=f"{SID}-2", slot="13")  # 같은 레벨 구간 → 캐시
+            e.frame("Q", **BASE_Q, qid=f"{SID}-2", slot="13")  # 같은 레벨, 같은 상태 → 캐시
             e.settle()
             self.assertEqual(e.calls, 1)
             self.assertIn("cached = true", read_slot(e.store.root, 24))
@@ -246,6 +279,47 @@ class ServiceTest(unittest.TestCase):
             self.assertEqual([c["cached"] for c in costs], [False, True])
             self.assertTrue(all(SID not in json.dumps(c) for c in costs))
             self.assertEqual(costs[0]["qid"], f"{sv.sid_hash(SID)}-1")
+        finally:
+            e.close()
+
+    def test_cache_is_not_served_for_a_different_level_in_the_same_bracket(self):
+        """답변 본문에 현재 레벨이 들어가므로 같은 5레벨 구간이라도 레벨이 다르면 캐시를 쓰지 않는다."""
+        e = Env()
+        try:
+            e.frame("HELLO", build="71139", slots="64", ver="1")
+            e.pump()
+            e.frame("Q", **BASE_Q, qid=f"{SID}-1", slot="1")
+            e.pump()
+            e.settle()
+            self.assertEqual(e.calls, 1)
+            e.frame("Q", **{**BASE_Q, "level": "13"}, qid=f"{SID}-2", slot="13")
+            e.settle()
+            self.assertEqual(e.calls, 2)
+            self.assertIn("cached = false", read_slot(e.store.root, 24))
+            self.assertEqual(e.svc.cache.stale, 1)
+        finally:
+            e.close()
+
+    def test_cache_is_dropped_when_epoch_changes(self):
+        """데이터, 프롬프트, 코드 지문이 바뀌면 같은 질문이라도 옛 캐시를 쓰지 않는다."""
+        e = Env()
+        try:
+            e.svc.cache_epoch = "epoch-A"
+            e.frame("HELLO", build="71139", slots="64", ver="1")
+            e.pump()
+            e.frame("Q", **BASE_Q, qid=f"{SID}-1", slot="1")
+            e.pump()
+            e.settle()
+            e.frame("Q", **BASE_Q, qid=f"{SID}-2", slot="13")
+            e.settle()
+            self.assertEqual(e.calls, 1)                 # 같은 지문: 적중
+            e.svc.cache_epoch = "epoch-B"
+            e.frame("Q", **BASE_Q, qid=f"{SID}-3", slot="25")
+            e.settle()
+            self.assertEqual(e.calls, 2)                 # 지문이 달라짐: 새로 생성
+            e.frame("Q", **BASE_Q, qid=f"{SID}-4", slot="37")
+            e.settle()
+            self.assertEqual(e.calls, 2)                 # 새 지문으로 다시 저장됐으므로 적중
         finally:
             e.close()
 

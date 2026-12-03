@@ -284,6 +284,32 @@ def _atomic_json(path: Path, obj) -> None:
     os.replace(tmp, path)
 
 
+CACHE_SCHEMA = 1
+
+
+def compute_cache_epoch(repo: Path, db_path: Path | None = None) -> str:
+    """캐시 지문. 답을 만드는 재료(프롬프트와 도구 코드, 로컬 DB, 위키)가 바뀌면 달라져서 옛 캐시가 자동으로 무효가 된다.
+    claude_runner.py(프롬프트), local_mcp.py(도구), autolink.py 의 내용, DB 파일 크기와 수정 시각, 위키 페이지 최신 수정 시각."""
+    import hashlib
+    h = hashlib.sha1(f"schema{CACHE_SCHEMA}".encode())
+    for name in ("claude_runner.py", "local_mcp.py", "wiki_mcp.py"):
+        try:
+            h.update((HERE / name).read_bytes())
+        except OSError:
+            h.update(b"-")
+    try:
+        st = Path(db_path).stat() if db_path else None
+        h.update(f"db{st.st_size}:{st.st_mtime_ns}".encode() if st else b"db-")
+    except OSError:
+        h.update(b"db-")
+    try:
+        wiki = max((f.stat().st_mtime_ns for f in (Path(repo) / "wiki").rglob("*.md")), default=0)
+    except OSError:
+        wiki = 0
+    h.update(f"wiki{wiki}".encode())
+    return h.hexdigest()[:12]
+
+
 class Cache:
     """key → {t, intent, lines, src, conf, ms, cost_usd}. TTL: 프리셋 7일, ask 1일, conf=low 1시간."""
 
@@ -292,6 +318,7 @@ class Cache:
         self.path = Path(path) if path else None
         self.ttl, self.ttl_low, self.ttl_ask = ttl, ttl_low, ttl_ask
         self.lock = threading.Lock()
+        self.stale = 0                      # 서명/지문이 달라 버린 적중 수(대시보드 표시용)
         self.data: dict = {}
         if self.path and self.path.exists():
             try:
@@ -299,11 +326,16 @@ class Cache:
             except (OSError, ValueError):
                 self.data = {}
 
-    def get(self, key: str, now: float | None = None) -> dict | None:
+    def get(self, key: str, now: float | None = None, sig: str | None = None, epoch: str | None = None) -> dict | None:
+        """sig/epoch 를 주면 항목에 저장된 값과 같을 때만 돌려준다. 다르면 오래된 답이므로 미스(저장된 항목은 다음 put 이 덮는다).
+        sig: 개인 상태(레벨, 경험치 구간, 특성, 지역), epoch: 데이터/프롬프트/코드 지문."""
         now = time.time() if now is None else now
         with self.lock:
             e = self.data.get(key)
         if not e:
+            return None
+        if (sig is not None and e.get("sig") != sig) or (epoch is not None and e.get("epoch") != epoch):
+            self.stale += 1
             return None
         if e.get("conf") == "low":
             ttl = self.ttl_low
@@ -331,7 +363,8 @@ class Cache:
                     _atomic_json(self.path, self.data)
         return len(dead)
 
-    def put(self, key: str, res: dict, ms: int, now: float | None = None) -> None:
+    def put(self, key: str, res: dict, ms: int, now: float | None = None, sig: str | None = None,
+            epoch: str | None = None) -> None:
         # report/sources는 게임 슬롯에는 안 가지만 캐시에는 저장(캐시 적중 때 대시보드에 보이게)
         e = {"t": time.time() if now is None else now, "intent": key.split("|", 1)[0], "lines": res["lines"],
              "src": res.get("src", ""), "conf": res.get("conf", "low"), "ms": ms,
@@ -339,6 +372,10 @@ class Cache:
              "report": res.get("report") or {}, "sources": res.get("sources") or [],
              # 검증된 참조(계약 13.5). ko는 꺼낼 때 최신 이름 사전으로 다시 채운다
              "refs": res.get("refs") or [], "entities_used": res.get("entities_used") or {}}
+        if sig is not None:
+            e["sig"] = sig
+        if epoch is not None:
+            e["epoch"] = epoch
         with self.lock:
             self.data[key] = e
             if self.path:
@@ -1263,7 +1300,8 @@ class AskService:
                  deep_timeout: float = DEEP_TIMEOUT, local=None, local_mcp: dict | None = None,
                  wiki_mcp: dict | None = None, lexicon=None, grounding_slot: bool = False,
                  threads: "memory.ThreadStore | None" = None, retention: "retention_mod.Retention | None" = None,
-                 collect: "collect_mod.CollectManager | None" = None):
+                 collect: "collect_mod.CollectManager | None" = None, cache_epoch: str | None = None):
+        self.cache_epoch = cache_epoch      # None 이면 지문 검사를 하지 않는다(시험, 구버전 호환)
         # 계약 27: 퀘스트 제목 수집(없으면 CP/QT/QS 프레임을 무시)
         self.collect = collect
         # 계약 26: L1 스레드 메모리(없으면 sid 대화 이력 4턴 경로)와 보관 정리
@@ -1401,7 +1439,8 @@ class AskService:
                 "queue": {"running": running, "pending": self.jobs.qsize()},
                 "cost": {"today_usd": round(self.costs.spent_today(), 6), "total_usd": round(self.costs.total, 6),
                          "count": self.costs.count},
-                "cache": {"entries": len(self.cache), "hits": self.stats["cache_hit"], "misses": self.cache_misses},
+                "cache": {"entries": len(self.cache), "hits": self.stats["cache_hit"], "misses": self.cache_misses,
+                          "stale_rejected": self.cache.stale},
                 "log": {"frames": self.stats["frames"], "pump_frames": self.stats["pump"], "last_frame_age_s": age},
                 "tiers": self.tier_stats(),
                 "grounding": self.grounding_stats(),
@@ -1997,7 +2036,7 @@ class AskService:
             (q["intent"] == "ask" and bool(q.get("state_index")))
         if ctx_dep:
             self._nocache.add(qid)
-        hit = None if ctx_dep else self.cache.get(key)
+        hit = None if ctx_dep else self.cache.get(key, sig=claude_runner.cache_sig(q), epoch=self.cache_epoch)
         if hit:
             self.stats["cache_hit"] += 1
             res = apply_locale({"ok": True, "lines": hit["lines"], "src": hit.get("src", ""),
@@ -2144,7 +2183,7 @@ class AskService:
                 if res.get("salvaged"):
                     self._nocache.add(job.qid)
                 if res.get("ok") and job.qid not in self._nocache:
-                    self.cache.put(job.key, res, ms)
+                    self.cache.put(job.key, res, ms, sig=claude_runner.cache_sig(job.q), epoch=self.cache_epoch)
                 if res.get("salvaged"):  # 구조 답은 conf 최대 mid, 캐시하지 않음
                     if res.get("conf") == "high":
                         res["conf"] = "mid"
@@ -2367,7 +2406,8 @@ class AskService:
                     self._say(f"자세한 답 도착 ({sec}초)")
                     if job.qid not in self._nocache and not (self.rpc and (self.rpc.get(job.qid) or None)
                                                              and self.rpc.get(job.qid).n_calls):
-                        self.cache.put(job.key, res, ms)  # 응답 캐시에는 최종(deep) 답만
+                        self.cache.put(job.key, res, ms, sig=claude_runner.cache_sig(job.q),
+                                       epoch=self.cache_epoch)  # 응답 캐시에는 최종(deep) 답만
                     self._publish_part(job, rec, st, ms, cost=(res.get("meta") or {}).get("total_cost_usd"), final=True)
                     self._multi_final(job, st, res, None)
                 elif st.answers:
@@ -2993,7 +3033,8 @@ def main(argv=None) -> int:
                      fast=a.fast_answer and not a.no_fast, fast_timeout=a.fast_timeout, deep_timeout=a.timeout,
                      local=local, local_mcp=local_cfg, wiki_mcp=wiki_cfg,
                      lexicon=load_lexicon(db_path) if (local is not None and not a.no_grounding) else None,
-                     grounding_slot=a.grounding_slot, threads=threads)
+                     grounding_slot=a.grounding_slot, threads=threads,
+                     cache_epoch=compute_cache_epoch(repo, db_path if not a.no_local else None))
     svc.retention = retention_mod.Retention(
         threads=threads, cache=svc.cache, rpc_cache=svc.rpc.cache if svc.rpc is not None else None,
         profiles_dir=repo / "data" / "ask" / "profiles", history_path=repo / "data" / "ask" / "history.jsonl",

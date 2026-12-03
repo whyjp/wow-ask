@@ -61,7 +61,7 @@ class ServiceTest(unittest.TestCase):
             e.pump()
             e.settle()
             first = ts.read_slot(e.store.root, 12)
-            e.frame("Q", **{**ts.BASE_Q, "level": "13"}, qid=f"{ts.SID}-2", slot="13")   # 같은 키 → 캐시 적중
+            e.frame("Q", **ts.BASE_Q, qid=f"{ts.SID}-2", slot="13")   # 같은 키 → 캐시 적중
             e.settle()
             second = ts.read_slot(e.store.root, 24)
             cached = list(e.cache.data.values())[0]
