@@ -357,7 +357,8 @@ class TestLockWiring(unittest.TestCase):
                 lock = B.update_lock(p, log=lambda *a: None)
             finally:
                 B.resolve_source = orig
-            self.assertEqual([s["repo"] for s in lock["sources"]], ["Questie/QuestieDB", "Questie/Questie", OM.OM_REPO])
+            self.assertEqual([s["repo"] for s in lock["sources"]],
+                             ["Questie/QuestieDB", "Questie/Questie", OM.OM_REPO, "wowsims/forever"])   # wowsims 도 유지
             self.assertEqual(B.openmap_source(lock)["sha"], OM.OM_PIN)           # --update 는 OpenMap 을 움직이지 않는다
         finally:
             shutil.rmtree(d, ignore_errors=True)

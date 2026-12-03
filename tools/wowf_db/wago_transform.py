@@ -31,6 +31,15 @@ RACIAL_CATEGORY = 9              # 부가 기술/종족 특성(이름에 '종족
 PROFESSION_LINES = {164, 165, 171, 197, 202, 333, 393, 182, 186, 185, 129, 356}
 EFFECT_CREATE_ITEM, EFFECT_LEARN_SPELL, EFFECT_ENCHANT_ITEM = 24, 36, 53
 
+# ItemSparse → items 추가 열(F1). (CSV 열, items 열). 0 은 "없음"이 아니라 값(판매가 0 = 팔 수 없음)이라 그대로 둔다.
+ITEM_ATTRS = [("SellPrice", "sell_price"), ("BuyPrice", "buy_price"), ("Bonding", "bonding"),
+              ("Stackable", "stackable"), ("MaxCount", "max_count"), ("InventoryType", "inventory_type"),
+              ("ContainerSlots", "container_slots"), ("ItemDelay", "weapon_delay_ms"), ("DamageType", "damage_type"),
+              ("ItemSet", "item_set_id")]
+ITEM_ATTR_COLS = [c for c, _ in ITEM_ATTRS]
+# items 에 새로 붙는 열(정수). required_skill(_rank), allowable_class 는 ItemSparse 원 열을 그대로 옮긴다.
+ITEM_NEW_COLS = [k for _, k in ITEM_ATTRS] + ["required_skill", "required_skill_rank", "allowable_class"]
+
 # 테이블별 기대 열(없으면 실패)
 REQ = {
     "SpellName": ["ID", "Name_lang"],
@@ -71,15 +80,18 @@ REQ = {
     "FactionTemplate": ["ID", "Faction", "FactionGroup", "FriendGroup", "EnemyGroup"],
     "ChrRaces": ["ID", "ClientFileString", "Name_lang", "LoreDescription_lang", "FactionID", "PlayableRaceBit"],
     "ChrClasses": ["ID", "Name_lang", "Filename", "Description_lang", "IconFileDataID"],
-    "LFGDungeons": ["ID", "Name_lang", "Description_lang", "TypeID", "Faction", "MapID", "ExpansionLevel"],
+    "LFGDungeons": ["ID", "Name_lang", "Description_lang", "TypeID", "Faction", "MapID", "ExpansionLevel",
+                    "ContentTuningID"],
     "DungeonEncounter": ["ID", "Name_lang", "MapID", "OrderIndex"],
     "Map": ["ID", "MapName_lang", "InstanceType", "MaxPlayers", "AreaTableID"],
     "AreaTable": ["ID", "AreaName_lang", "ContinentID", "ParentAreaID", "ExplorationLevel", "FactionGroupMask", "Flags_0"],
     "UiMap": ["ID", "Name_lang", "ParentUiMapID", "Type"],
     "UiMapAssignment": ["UiMapID", "MapID", "Region_0", "Region_1", "Region_3", "Region_4"],   # openmap.py 가 캐시로 읽음
     "ItemSparse": ["ID", "Display_lang", "Description_lang", "OverallQualityID", "ItemLevel", "RequiredLevel",
-                   "RequiredSkill", "RequiredSkillRank", "ExpansionID", "AllowableClass"],
-    "Item": ["ID", "IconFileDataID", "ClassID", "SubclassID"],
+                   "RequiredSkill", "RequiredSkillRank", "ExpansionID", "AllowableClass"] + ITEM_ATTR_COLS,
+    "Item": ["ID", "IconFileDataID", "ClassID", "SubclassID", "InventoryType"],
+    "ContentTuning": ["ID", "MinLevelSquish", "MaxLevelSquish"],
+    "MapDifficulty": ["ID", "MapID", "DifficultyID", "ContentTuningID", "Message_lang"],
 }
 
 
@@ -141,6 +153,21 @@ class Loader:
         ko = {k: _s(r[col]) for k, r in self.by_id(table, "koKR").items()}
         en = {k: _s(r[col]) for k, r in self.by_id(table, "enUS").items()}
         return ko, en
+
+
+def item_attrs(item_id: int, r: dict) -> dict:
+    """ItemSparse 한 행 → items 추가 열(ITEM_NEW_COLS) + 품질·템렙·요구 레벨(빈 칸 보정용)."""
+    d = {k: _i(r.get(c)) for c, k in ITEM_ATTRS}
+    d["damage_type"] = d["damage_type"] if d["weapon_delay_ms"] else None     # 무기가 아니면 피해 유형은 의미 없음
+    d["weapon_delay_ms"] = d["weapon_delay_ms"] or None
+    d["item_set_id"] = d["item_set_id"] or None
+    d["required_skill"] = _nz(r.get("RequiredSkill"))
+    d["required_skill_rank"] = _nz(r.get("RequiredSkillRank"))
+    ac = _i(r.get("AllowableClass"))
+    d["allowable_class"] = ac if ac and ac != -1 else None                      # -1/0 = 모든 직업
+    d.update(id=item_id, quality=_i(r.get("OverallQualityID")), item_level=_i(r.get("ItemLevel")),
+             required_level=_i(r.get("RequiredLevel")))
+    return d
 
 
 def _ko_or_null(ko: str | None, en: str | None) -> str | None:
@@ -422,17 +449,18 @@ def transform(raw_dir: Path, build: str = W.WAGO_BUILD) -> dict:
     # ---- 던전
     m_ko, m_en = L.names("Map", "MapName_lang")
     maps = L.by_id("Map")
-    map_by_en = {v: k for k, v in m_en.items() if v and _i(maps[k]["InstanceType"]) in (1, 2)}
     de_ko = L.by_id("DungeonEncounter", "koKR")
     enc: dict[int, list[dict]] = {}
     for k, r in L.by_id("DungeonEncounter").items():
         enc.setdefault(_i(r["MapID"]), []).append({"id": k, "name_ko": _s(de_ko.get(k, {}).get("Name_lang")),
                                                    "name_en": _s(r["Name_lang"]), "order": _i(r["OrderIndex"])})
+    link = dungeon_map_links(L.rows("LFGDungeons"), maps, m_en, L.rows("MapDifficulty"), L.rows("ContentTuning"))
     lf_ko = L.by_id("LFGDungeons", "koKR")
     dungeons = []
     for k, r in L.by_id("LFGDungeons").items():
         en = _s(r["Name_lang"])
-        mid = _nz(r["MapID"]) or map_by_en.get(en)
+        lk = link.get(k, {})
+        mid = lk.get("map_id")
         m = maps.get(mid, {})
         dungeons.append({"id": k, "name_ko": _s(lf_ko.get(k, {}).get("Name_lang")), "name_en": en,
                          "description_ko": _s(lf_ko.get(k, {}).get("Description_lang")), "type_id": _i(r["TypeID"]),
@@ -442,8 +470,19 @@ def transform(raw_dir: Path, build: str = W.WAGO_BUILD) -> dict:
                          "instance_type": _i(m.get("InstanceType")), "max_players": _i(m.get("MaxPlayers")),
                          "level_min": None, "level_max": None,
                          "encounters": json.dumps(sorted(enc.get(mid, []), key=lambda e: e["order"] or 0),
-                                                  ensure_ascii=False)})
+                                                  ensure_ascii=False),
+                         "instance_kind": dungeon_kind(_i(r["TypeID"]), _i(m.get("InstanceType"))),
+                         "map_match": lk.get("how"), "content_tuning_level": lk.get("tuning_level"),
+                         "entry_level": lk.get("entry_level"), "level_source": None})
     out["dungeons"] = dungeons
+    rep["dungeon_links"] = {"rows": len(dungeons), "map_id": sum(1 for d in dungeons if d["map_id"]),
+                            "by_method": {m: sum(1 for d in dungeons if d["map_match"] == m)
+                                          for m in sorted({d["map_match"] for d in dungeons if d["map_match"]})},
+                            "kinds": {kd: sum(1 for d in dungeons if d["instance_kind"] == kd)
+                                      for kd in sorted({d["instance_kind"] for d in dungeons})},
+                            "content_tuning_level": sum(1 for d in dungeons if d["content_tuning_level"]),
+                            "no_map_instances": [d["name_en"] for d in dungeons
+                                                 if not d["map_id"] and d["instance_kind"] in ("dungeon", "raid", "battleground")]}
 
     # ---- 지역
     ar_ko, ar_en = L.names("AreaTable", "AreaName_lang")
@@ -489,10 +528,13 @@ def transform(raw_dir: Path, build: str = W.WAGO_BUILD) -> dict:
                       "quality": _i(r["OverallQualityID"]), "icon_file_id": _nz(it.get(k, {}).get("IconFileDataID")),
                       "item_level": _i(r["ItemLevel"]), "required_level": _i(r["RequiredLevel"]),
                       "description_ko": _s(is_ko.get(k, {}).get("Description_lang")), "effect_ko": effect_text(k)})
-    # ItemSparse 에 없고 Item 에만 있는 ID: 아이콘만(이름·품질은 NULL, 추측하지 않음)
-    icon_only = [{"id": k, "icon_file_id": _nz(r["IconFileDataID"])} for k, r in it.items() if k not in isp_en]
+    # ItemSparse 에 없고 Item 에만 있는 ID: 아이콘과 착용 부위만(이름·품질은 NULL, 추측하지 않음)
+    icon_only = [{"id": k, "icon_file_id": _nz(r["IconFileDataID"]), "inventory_type": _i(r["InventoryType"])}
+                 for k, r in it.items() if k not in isp_en]
     out["items_wago"] = items
     out["items_icon_only"] = icon_only
+    # F1: ItemSparse 의 모든 행(걸러낸 행 포함)의 속성. 새 행은 만들지 않고 이미 있는 items 행만 채운다(write).
+    out["items_attrs"] = [item_attrs(k, r) for k, r in isp_en.items()]
     for k, v in out.items():
         rep["rows"][k] = len(v)
     for k, col in (("spells", "name_ko"), ("abilities", "name_ko"), ("recipes", "name_ko"), ("talents", "name_ko"),
@@ -501,6 +543,81 @@ def transform(raw_dir: Path, build: str = W.WAGO_BUILD) -> dict:
                    ("items_wago", "name_ko"), ("talent_nodes", "name_ko"), ("talent_entries", "name_ko")):
         rep["ko"][k] = [sum(1 for r in out[k] if r.get(col)), len(out[k])]
     return {"tables": out, "report": rep}
+
+
+# ---------------------------------------------------------------- 던전 행 ↔ 인스턴스 지도
+INSTANCE_MAP_TYPES = (1, 2, 3, 4)        # Map.InstanceType: 1 던전, 2 레이드, 3 전장, 4 투기장
+LFG_KIND = {4: "zone", 5: "battleground"}  # [관찰] LFGDungeons.TypeID 4 = 지역 찾기 행(엘윈 숲 등), 5 = 전장
+ENTRY_LEVEL_RE = re.compile(r"\blevel (\d+)\b")
+
+
+def dungeon_kind(type_id, instance_type) -> str:
+    if type_id in LFG_KIND:
+        return LFG_KIND[type_id]
+    return "raid" if instance_type == 2 else "dungeon"
+
+
+def _dnorm(s: str | None) -> str:
+    """던전 이름 비교 키: 소문자, `'s`·구두점·앞 `the` 제거, 단어 끝 복수 s 제거(Stockades ↔ Stockade)."""
+    s = re.sub(r"['’]s\b", "", (s or "").lower())
+    s = re.sub(r"[^a-z0-9 ]+", " ", s)
+    words = [w[:-1] if len(w) > 3 and w.endswith("s") else w for w in s.split()]
+    if words and words[0] == "the":
+        words = words[1:]
+    return " ".join(words)
+
+
+def dungeon_map_links(lfg_rows: list[dict], maps: dict, m_en: dict, md_rows: list[dict], ct_rows: list[dict]) -> dict:
+    """LFGDungeons 행 → {map_id, how, tuning_level, entry_level}. [관찰] 이 빌드의 LFGDungeons.MapID 는 모두 0 이다.
+
+    순서: MapID(0 이 아니면) > 인스턴스 지도 영문 이름 정확 일치 > ContentTuningID 를 공유하는 MapDifficulty 의 지도가
+    하나뿐 > 정규화 이름 일치 > 단어 경계 접두 일치(유일할 때만). 지역 찾기 행(TypeID 4)은 인스턴스가 아니라 잇지 않는다.
+    tuning_level: ContentTuning.MinLevelSquish(0 이면 NULL). 던전의 조율 레벨이지 권장 레벨대가 아니다.
+    entry_level: 그 지도 MapDifficulty.Message_lang(enUS)의 "at least level N"(클라이언트 입장 안내 문구) 최솟값."""
+    inst = {k: m_en[k] for k, r in maps.items() if _i(r.get("InstanceType")) in INSTANCE_MAP_TYPES and m_en.get(k)}
+    by_en: dict[str, list[int]] = {}
+    by_norm: dict[str, list[int]] = {}
+    for k, v in inst.items():
+        by_en.setdefault(v, []).append(k)
+        by_norm.setdefault(_dnorm(v), []).append(k)
+    ct_maps: dict[int, set] = {}
+    map_ct: dict[int, int] = {}
+    entry: dict[int, int] = {}
+    for r in md_rows:
+        ct, mid = _i(r["ContentTuningID"]), _i(r["MapID"])
+        if not mid:
+            continue
+        if ct:
+            ct_maps.setdefault(ct, set()).add(mid)
+            map_ct.setdefault(mid, ct)
+        m = ENTRY_LEVEL_RE.search(r.get("Message_lang") or "")
+        if m:
+            entry[mid] = min(entry.get(mid, 10 ** 6), int(m.group(1)))
+    ct_lvl = {_i(r["ID"]): _i(r["MinLevelSquish"]) for r in ct_rows if _i(r["ID"]) and (_i(r["MinLevelSquish"]) or 0) > 0}
+    out = {}
+    for r in lfg_rows:
+        k, en, ct, tid = _i(r["ID"]), _s(r["Name_lang"]), _i(r.get("ContentTuningID")), _i(r["TypeID"])
+        mid, how = _nz(r["MapID"]), None
+        if mid:
+            how = "lfg_map_id"
+        elif tid not in LFG_KIND or tid == 5:
+            hits = by_en.get(en or "", [])
+            if len(hits) == 1:
+                mid, how = hits[0], "name_en"
+            elif ct and len(ct_maps.get(ct, ())) == 1 and next(iter(ct_maps[ct])) in inst:
+                mid, how = next(iter(ct_maps[ct])), "content_tuning"
+            else:
+                n = _dnorm(en)
+                hits = by_norm.get(n, []) if n else []
+                if len(hits) == 1:
+                    mid, how = hits[0], "name_norm"
+                elif n:
+                    pre = [m for m, v in inst.items() if _dnorm(v).startswith(n + " ") or n.startswith(_dnorm(v) + " ")]
+                    if len(pre) == 1:
+                        mid, how = pre[0], "name_prefix"
+        lvl = ct_lvl.get(ct) or (ct_lvl.get(map_ct.get(mid)) if mid else None)
+        out[k] = {"map_id": mid, "how": how, "tuning_level": lvl, "entry_level": entry.get(mid) if mid else None}
+    return out
 
 
 # ---------------------------------------------------------------- 특성 트리(Trait 계열) 평탄화
@@ -710,7 +827,8 @@ CREATE TABLE classes(id INTEGER PRIMARY KEY, token TEXT, name_ko TEXT, name_en T
   description_ko TEXT, icon_file_id INTEGER);
 CREATE TABLE dungeons(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, description_ko TEXT, type_id INTEGER,
   faction TEXT, map_id INTEGER, map_ko TEXT, map_en TEXT, instance_type INTEGER, max_players INTEGER,
-  level_min INTEGER, level_max INTEGER, encounters TEXT, map_area_id INTEGER);
+  level_min INTEGER, level_max INTEGER, encounters TEXT, map_area_id INTEGER, instance_kind TEXT, map_match TEXT,
+  content_tuning_level INTEGER, entry_level INTEGER, level_source TEXT);
 CREATE TABLE areas(kind TEXT, id INTEGER, name_ko TEXT, name_en TEXT, parent_id INTEGER, continent_id INTEGER,
   exploration_level INTEGER, faction_group_mask INTEGER, flags INTEGER, PRIMARY KEY(kind, id));
 CREATE INDEX spells_ko ON spells(name_ko); CREATE INDEX spells_en ON spells(name_en COLLATE NOCASE);
@@ -764,6 +882,9 @@ def write(db_path: Path, res: dict, lock_wago: dict) -> dict:
         for col in ("description_ko", "effect_ko"):                            # 아이템 배경 설명, 효과 문구(검색용)
             if col not in have_cols:
                 con.execute(f"ALTER TABLE items ADD COLUMN {col} TEXT")
+        for col in ITEM_NEW_COLS:                                              # F1: ItemSparse 속성(판매가, 귀속 등)
+            if col not in have_cols:
+                con.execute(f"ALTER TABLE items ADD COLUMN {col} INTEGER")
         have = {r[0] for r in con.execute("SELECT id FROM items")}
         h = (sha.get(("ItemSparse", "koKR")) or "")[:16]
         upd = ins = icon_upd = 0
@@ -797,6 +918,26 @@ def write(db_path: Path, res: dict, lock_wago: dict) -> dict:
                 c = con.execute("UPDATE items SET icon_file_id=coalesce(icon_file_id,?) WHERE id=?",
                                 (r["icon_file_id"], r["id"]))
                 icon_upd += c.rowcount
+        # F1: ItemSparse 속성. 걸러낸 행(OLD/음수 확장)도 QuestieDB 에 이미 있으면 그 행의 빈 품질·속성을 채운다(새 행은 안 만듦).
+        quality_before = con.execute("SELECT COUNT(*) FROM items WHERE quality IS NULL").fetchone()[0]
+        sets = ", ".join(f"{c}=?" for c in ITEM_NEW_COLS)
+        attr_upd = 0
+        wago_ids = {r["id"] for r in t["items_wago"]}
+        tag_isp = f"wago:ItemSparse@{BUILD_SHORT}"
+        for r in t.get("items_attrs", []):
+            c = con.execute(f"UPDATE items SET {sets}, quality=coalesce(quality,?), item_level=coalesce(item_level,?), "
+                            "required_level=coalesce(required_level,?) WHERE id=?",
+                            [r[c] for c in ITEM_NEW_COLS] + [r["quality"], r["item_level"], r["required_level"], r["id"]])
+            attr_upd += c.rowcount
+            if c.rowcount and r["id"] not in wago_ids:                       # 걸러낸 행으로 채운 경우도 출처를 남긴다
+                con.execute("UPDATE sources SET source=source || ' + ' || ? WHERE entity_kind='item' AND entity_id=? "
+                            "AND instr(source, ?) = 0", (tag_isp, r["id"], tag_isp))
+        inv_upd = 0
+        for r in t["items_icon_only"]:                                        # ItemSparse 에 없는 아이템: Item.InventoryType
+            if r.get("inventory_type") is not None:
+                inv_upd += con.execute("UPDATE items SET inventory_type=coalesce(inventory_type,?) WHERE id=?",
+                                       (r["inventory_type"], r["id"])).rowcount
+        quality_after = con.execute("SELECT COUNT(*) FROM items WHERE quality IS NULL").fetchone()[0]
         # 검색 색인(names_ko)에 새 아이템 이름 추가
         con.execute("CREATE TABLE IF NOT EXISTS names_ko(kind TEXT NOT NULL, id INTEGER NOT NULL, name_ko TEXT, "
                     "name_en TEXT, in_data INTEGER, PRIMARY KEY(kind, id))")
@@ -808,7 +949,9 @@ def write(db_path: Path, res: dict, lock_wago: dict) -> dict:
                 "wago_report": json.dumps(res["report"], ensure_ascii=False)}
         con.executemany("INSERT OR REPLACE INTO meta VALUES(?,?)", list(meta.items()))
         con.commit()
-        stats = {"items_updated": upd, "items_inserted": ins, "items_icon_only_filled": icon_upd}
+        stats = {"items_updated": upd, "items_inserted": ins, "items_icon_only_filled": icon_upd,
+                 "items_attrs_updated": attr_upd, "items_inventory_type_from_item": inv_upd,
+                 "quality_null_before_attrs": quality_before, "quality_null_after_attrs": quality_after}
     finally:
         con.close()
     return stats

@@ -241,6 +241,36 @@
         }
       ],
       "acquired": "2026-12-03"
+    },
+    {
+      "repo": "wowsims/forever",
+      "ref": "6d9f826e21a1a0f5b0a93c79e26f63917aa77cf9",
+      "sha": "6d9f826e21a1a0f5b0a93c79e26f63917aa77cf9",
+      "commit_date": "2026-12-03T08:41:14Z",
+      "role": "data",
+      "files": [
+        {
+          "path": "LICENSE",
+          "blob_sha": "c056df1b3ef1efc4e807547cd5be91b0bb414d2b",
+          "size": 1069
+        },
+        {
+          "path": "proto/common.proto",
+          "blob_sha": "8763f241512b9018428073b0ec9431db7c592b5a",
+          "size": 27152
+        },
+        {
+          "path": "assets/database/db.json",
+          "blob_sha": "750e35f180ad3e1f89a8f388a682821bb0e110cf",
+          "size": 3133878
+        },
+        {
+          "path": "assets/database/leftover_db.json",
+          "blob_sha": "7df549521261b92326b55269dbde49eb90abe7ec",
+          "size": 1368816
+        }
+      ],
+      "acquired": "2026-12-03"
     }
   ],
   "wago": {
@@ -671,6 +701,22 @@
         "sha256": "0f3a75bdd765a2138181e771f68a93be8a0f5124468164c40615b1e664582744",
         "size": 1443879,
         "lines": 32011
+      },
+      {
+        "table": "ContentTuning",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/ContentTuning/csv?build=1.60.1.71139",
+        "sha256": "80e55df31266c51f8a4d485b0546293e0accde2cff3f1741a82eaf45556d2f7d",
+        "size": 4779,
+        "lines": 102
+      },
+      {
+        "table": "MapDifficulty",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/MapDifficulty/csv?build=1.60.1.71139",
+        "sha256": "18efa9c5823859f0bc91a6650f987f97635f64b864d1c88b95364cbb3471a2cb",
+        "size": 5242,
+        "lines": 142
       }
     ],
     "user_agent": "wowf-db/1.0 (personal use)",
