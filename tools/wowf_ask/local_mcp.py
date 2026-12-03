@@ -583,6 +583,45 @@ class LocalServer:
             out.append({k: v for k, v in d.items() if v is not None})
         return out
 
+    def _loc_body(self, body: dict, kind: str, eid: int) -> None:
+        """locations(최대 MAX_LOCS)와 전체 개수. 좌표가 한도보다 많으면 지도마다 골고루 뽑고 지도별 요약(개수·대표 점)을 붙인다.
+        앞에서부터 자르면 일부 지역이 통째로 빠져 '그 지역엔 없다'로 오독된다(m1 진단 CQ-043)."""
+        total = self.db.q("SELECT COUNT(*) FROM locations WHERE kind=? AND id=? AND role='spawn'", (kind, eid))[0][0]
+        if total <= MAX_LOCS:
+            body["locations"] = self._locs(kind, eid)
+            return
+        per = self.db.q("SELECT ui_map_id, COUNT(*) n, MIN(rowid) first FROM locations WHERE kind=? AND id=? AND role='spawn' "
+                        "GROUP BY ui_map_id ORDER BY n DESC, ui_map_id", (kind, eid))
+        names = {r["id"]: r["name_ko"] or r["name_en"] for r in self.db.q(
+            "SELECT id, name_ko, name_en FROM areas WHERE kind='uimap' AND id IN (%s)" % ",".join(
+                str(int(p["ui_map_id"])) for p in per if p["ui_map_id"] is not None) or "NULL")} if self._has("areas") else {}
+        by_map, picks = [], []
+        for p in per:
+            pt = self.db.q("SELECT ui_map_id, x, y, area_id, status FROM locations WHERE rowid=?", (p["first"],))[0]
+            d = {"ui_map_id": p["ui_map_id"], "map_name": names.get(p["ui_map_id"]), "count": p["n"]}
+            if pt["x"] is not None:
+                d["x"], d["y"] = pt["x"], pt["y"]
+            by_map.append({k: v for k, v in d.items() if v is not None})
+        # 지도마다 하나씩 돌아가며 MAX_LOCS 개(개수 많은 지도부터)
+        pools = [self.db.q("SELECT ui_map_id, x, y, area_id, status FROM locations WHERE kind=? AND id=? AND role='spawn' AND "
+                           + ("ui_map_id IS NULL" if p["ui_map_id"] is None else "ui_map_id=?") + " ORDER BY rowid LIMIT ?",
+                           (kind, eid) + (() if p["ui_map_id"] is None else (p["ui_map_id"],)) + (MAX_LOCS,)) for p in per]
+        i = 0
+        while len(picks) < MAX_LOCS and any(i < len(pl) for pl in pools):
+            for pl in pools:
+                if i < len(pl) and len(picks) < MAX_LOCS:
+                    r = pl[i]
+                    d = {"ui_map_id": r["ui_map_id"], "x": r["x"], "y": r["y"]}
+                    if r["status"] != "ok":
+                        d["status"], d["area_id"] = r["status"], r["area_id"]
+                    picks.append({k: v for k, v in d.items() if v is not None})
+            i += 1
+        body["locations"] = picks
+        body["locations_total"] = total
+        body["locations_by_map"] = by_map
+        body["locations_note"] = (f"좌표 {total}개 중 {len(picks)}개만 지도마다 골고루 보였다. 지도별 전체 개수는 locations_by_map"
+                                  "(count, 대표 점 x·y). 여기에 없는 지도에는 기록이 없다.")
+
     def _ref(self, kind: str, eid, with_loc: bool = False) -> dict:
         if not isinstance(eid, int):
             return {}
@@ -718,7 +757,7 @@ class LocalServer:
         if row is None:
             raise ToolError(f"{kind} {eid} 가 로컬 DB 에 없습니다.")
         if kind in ("npc", "object"):
-            row["locations"] = self._locs(kind, eid)
+            self._loc_body(row, kind, eid)
         self._mark(row, kind, eid)                       # id 직접 조회: 제외하지 않고 표기만
         return self._wrap(kind, {"data": row})
 
@@ -760,7 +799,7 @@ class LocalServer:
             raise ToolError(f"NPC {nid} 가 로컬 DB 에 없습니다.")
         body = {k: v for k, v in r.items() if k not in ("quest_starts", "quest_ends")}
         self._mark(body, "npc", nid)
-        body["locations"] = self._locs("npc", nid)
+        self._loc_body(body, "npc", nid)
         body["location_count"] = self.db.q("SELECT COUNT(*) FROM locations WHERE kind='npc' AND id=?", (nid,))[0][0]
         if r.get("quest_starts"):
             body["quest_starts"] = self._refs("quest", r["quest_starts"])

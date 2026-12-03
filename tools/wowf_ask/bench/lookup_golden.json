@@ -2084,6 +2084,32 @@
      600
     ]
    ]
+  },
+  {
+   "id": "get-object-coords-by-map",
+   "trap": "좌표가 많은 광맥: 앞에서 15개로 자르면 먼지진흙 습지대가 빠진다(CQ-043)",
+   "tool": "local_get",
+   "args": {
+    "kind": "object",
+    "id": 2040
+   },
+   "expect": [
+    [
+     "has",
+     "data.locations_by_map[].ui_map_id",
+     1445
+    ],
+    [
+     "ge",
+     "data.locations_total",
+     1000
+    ],
+    [
+     "len_eq",
+     "data.locations[]",
+     15
+    ]
+   ]
   }
  ]
 }
