@@ -2644,6 +2644,26 @@ class LocalServer:
             body["unknown"] = "none_on_continent"
         return self._wrap("nearest", body)
 
+    def _teleport_usable(self, spell_id: int) -> bool:
+        """프로필에 주문 목록이 없을 때 순간이동 주문을 쓸 수 있는지: abilities(직업·종족 마스크)와 trainer_spells(직업·진영)로 거른다.
+        반대 진영·다른 종족 전용이면 뺀다. 직업을 알고 있는데 그 주문의 직업 근거가 없으면 지어내지 않고 뺀다."""
+        ab = self.db.q("SELECT class_mask, race_mask FROM abilities WHERE spell_id=?", (spell_id,)) if self._has("abilities") else []
+        tr = self.db.q("SELECT class_token, faction FROM trainer_spells WHERE spell_id=?", (spell_id,)) \
+            if self._has("trainer_spells") else []
+        factions = {quest_faction(r["race_mask"]) for r in ab if r["race_mask"]} | {r["faction"] for r in tr if r["faction"]}
+        if self._me is not None and factions and all(is_opposite(f, self._me) for f in factions):
+            return False
+        masks = [r["race_mask"] for r in ab if r["race_mask"]]
+        if self._race_bit is not None and masks and all(race_ok(m, self._race_bit) is False for m in masks):
+            return False
+        if self._class_bit is None:
+            return True
+        cms = [r["class_mask"] for r in ab if r["class_mask"]]
+        tokens = {(r["class_token"] or "").upper() for r in tr if r["class_token"]}
+        if not cms and not tokens:
+            return False
+        return any(m & self._class_bit for m in cms) or (self._class or "").upper() in tokens
+
     def local_route(self, args) -> str:
         import routing_geo as G
         con = self.db.con()
@@ -2681,14 +2701,12 @@ class LocalServer:
                                "LEFT JOIN spells s ON s.id=t.spell_id"):
                 if spells is not None and t["spell_id"] not in spells:
                     continue
-                if spells is None and self._class_bit is not None and self._has("abilities"):
-                    cm = self.db.q("SELECT class_mask FROM abilities WHERE spell_id=? LIMIT 1", (t["spell_id"],))
-                    if cm and cm[0][0] and not (cm[0][0] & self._class_bit):
-                        continue
+                if spells is None and not self._teleport_usable(t["spell_id"]):
+                    continue
                 tele.append({"spell_id": t["spell_id"], "to_continent": t["to_continent"], "to_x": t["to_x"], "to_y": t["to_y"],
                              "cast_ms": t["cast_ms"], "name": t["name_ko"] or t["name_en"] or f"주문 {t['spell_id']}"})
             if spells is None:
-                assumptions.append("알고 있는 순간이동 주문을 몰라 직업으로만 걸렀다")
+                assumptions.append("알고 있는 순간이동 주문을 몰라 직업·진영·종족으로 걸렀다(직업을 확인할 수 없는 주문은 뺐다)")
         graph = G.build_graph(con, self._me, modes, known)
         assumptions.append("비행 지점: 프로필의 아는 지점만" if known is not None else "비행 지점: 모두 발견했다고 가정")
         if "boat" in modes:

@@ -32,7 +32,7 @@ CREATE TABLE locations(kind TEXT, id INTEGER, role TEXT, area_id INTEGER, ui_map
   status TEXT, origin TEXT);
 CREATE TABLE areas(kind TEXT, id INTEGER, name_ko TEXT, name_en TEXT, parent_id INTEGER);
 CREATE TABLE spells(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT);
-CREATE TABLE abilities(id INTEGER PRIMARY KEY, spell_id INTEGER, class_mask INTEGER);
+CREATE TABLE abilities(id INTEGER PRIMARY KEY, spell_id INTEGER, class_mask INTEGER, race_mask INTEGER);
 CREATE TABLE map_pois(ui_map_id INTEGER, kind TEXT, name_en TEXT, name_ko TEXT, x REAL, y REAL);
 INSERT INTO npcs VALUES(1, '가', 'A', NULL, NULL, 'AH', 0), (2, '나', 'B', NULL, NULL, 'AH', 0), (3, '다', 'C', NULL, NULL, 'AH', 0),
   (4, '여관주인 갑', 'Inn A', '여관주인', 'Innkeeper', 'A', 128), (5, '여관주인 을', 'Inn H', '여관주인', 'Innkeeper', 'H', 128),
@@ -44,8 +44,9 @@ INSERT INTO quests VALUES(77, '퀘스트', 'Q', '{"npc": [2]}', 0);
 INSERT INTO areas VALUES('uimap', 101, '가지역', 'Azone', NULL), ('uimap', 102, '나지역', 'Bzone', NULL), ('uimap', 201, '다대륙지역', 'Czone', NULL),
   ('uimap', 301, '던전', 'Dungeon', NULL),
   ('area', 11, '가지역', 'Azone', 0), ('area', 21, '다대륙지역', 'Czone', 0);
-INSERT INTO spells VALUES(3567, '순간이동: 오그리마', 'Teleport: Orgrimmar');
-INSERT INTO abilities VALUES(1, 3567, 128);
+INSERT INTO spells VALUES(3567, '순간이동: 오그리마', 'Teleport: Orgrimmar'), (3565, '순간이동: 다르나서스', 'Teleport: Darnassus'),
+  (18960, '순간이동: 달의 숲', 'Teleport: Moonglade');
+INSERT INTO abilities VALUES(1, 3567, 128, 178), (2, 3565, 128, 77);           -- 마법사, 호드(178)/얼라이언스(77) 종족 마스크
 INSERT INTO map_pois VALUES(101, 'spirit', 'Spirit Healer', '영혼의 치유사', 60, 50);
 """
 
@@ -68,6 +69,8 @@ def make_db(path: Path, link: bool = False) -> None:
                     "wait_period, from_x, from_y, to_x, to_y, source) VALUES ('boat','route 7',NULL,11,21,0,1,60,300,?,?,?,?,'t')",
                     (d0[1], d0[2], d1[1], d1[2]))
     con.execute("INSERT INTO travel_teleports VALUES (1, 3567, 1, ?, ?, 21, 10000, 17031, 't')", G.to_world(B201, 10, 10)[1:])
+    con.execute("INSERT INTO travel_teleports VALUES (2, 3565, 1, ?, ?, 21, 10000, 17031, 't')", G.to_world(B201, 14, 10)[1:])
+    con.execute("INSERT INTO travel_teleports VALUES (3, 18960, 1, ?, ?, 21, 10000, NULL, 't')", G.to_world(B201, 12, 10)[1:])
     con.commit()
     con.close()
 
@@ -166,6 +169,18 @@ class Tools(unittest.TestCase):
         self.assertEqual(d["legs"][0]["seconds"], 10)
         err, d = self.call("local_route", dict(args, modes=["walk", "teleport"]), klass="WARRIOR", faction="Horde")
         self.assertEqual(d["unknown"], "no_cross_continent_link")                     # 전사는 마법사 순간이동 없음
+
+    def test_teleport_faction_filter(self):
+        args = {"from": {"npc": 1}, "to": {"ui_map_id": 201, "x": 12, "y": 10}, "modes": ["walk", "teleport"]}
+        err, d = self.call("local_route", args, klass="MAGE", faction="Horde")
+        self.assertEqual(d["legs"][0]["spell_id"], 3567)
+        err, d = self.call("local_route", args, klass="MAGE", faction="Alliance")
+        names = [l.get("spell_id") for l in d["legs"] if l["mode"] == "teleport"]
+        self.assertEqual(names, [3565])                               # 반대 진영 오그리마 순간이동은 뺀다
+        err, d = self.call("local_route", args, klass="MAGE", race="Human")             # 종족만 알아도 거른다
+        self.assertEqual([l.get("spell_id") for l in d["legs"] if l["mode"] == "teleport"], [3565])
+        err, d = self.call("local_route", dict(args, to={"ui_map_id": 201, "x": 12, "y": 10}), klass="DRUID", faction="Horde")
+        self.assertEqual(d["unknown"], "no_cross_continent_link")                     # 직업 근거 없는 달의 숲은 지어내지 않음
 
     def test_bad_arguments_are_tool_errors(self):
         cases = [
