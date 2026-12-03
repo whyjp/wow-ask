@@ -107,6 +107,11 @@ def build_graph(con: sqlite3.Connection, faction: str | None, modes: tuple, know
     return {"nodes": nodes, "edges": edges}
 
 
+def _yd(a, b) -> float:
+    d = yards(a, b)
+    return float("inf") if d is None else d
+
+
 def _ground_edges(nodes: dict, extra: list, speed: float) -> dict:
     """같은 대륙 안 노드마다 가까운 GROUND_K 개(출발·도착은 모든 노드)로 지상 간선."""
     out: dict = {}
@@ -117,9 +122,11 @@ def _ground_edges(nodes: dict, extra: list, speed: float) -> dict:
     for i in ids:
         same = [j for j in by_cont.get(nodes[i]["w"][0], []) if j != i]
         k = len(same) if i in extra else GROUND_K
-        near = sorted(same, key=lambda j: yards(nodes[i]["w"], nodes[j]["w"]))[:k]
+        near = sorted(same, key=lambda j: _yd(nodes[i]["w"], nodes[j]["w"]))[:k]
         for j in near + [e for e in extra if e != i and e in same and e not in near]:
             d = yards(nodes[i]["w"], nodes[j]["w"])
+            if d is None:                          # 같은 대륙만 모으므로 없어야 하지만 좌표 결측 방어
+                continue
             out.setdefault(i, []).append((j, d / speed, {"mode": "ground", "yards": round(d)}))
             out.setdefault(j, []).append((i, d / speed, {"mode": "ground", "yards": round(d)}))
     return out
@@ -136,11 +143,15 @@ def route(graph: dict, start: tuple, goal: tuple, speed_key: str = "walk", telep
     for k, v in _ground_edges(nodes, ["S", "T"], speed).items():
         edges.setdefault(k, []).extend(v)
     for t in teleports or []:                      # 출발 어디서나 → 도착 좌표(시전 시간)
+        if t.get("to_continent") is None or t.get("to_x") is None or t.get("to_y") is None:
+            continue
         nid = f"tp{t['spell_id']}"
         nodes[nid] = {"kind": "teleport", "name": t["name"], "w": (t["to_continent"], t["to_x"], t["to_y"])}
         edges.setdefault("S", []).append((nid, (t.get("cast_ms") or 10000) / 1000, {"mode": "teleport", "spell_id": t["spell_id"]}))
         if nodes[nid]["w"][0] == goal[0]:
             d = yards(nodes[nid]["w"], goal)
+            if d is None:
+                continue
             edges.setdefault(nid, []).append(("T", d / speed, {"mode": "ground", "yards": round(d)}))
     dist, prev, heap = {"S": 0.0}, {}, [(0.0, "S")]
     while heap:
