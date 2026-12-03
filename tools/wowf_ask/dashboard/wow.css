@@ -25,6 +25,10 @@
   --head-bg: #1f1810;
   --sel-bg: #2e2410;
   --edge: #000;             /* 바깥 어두운 선 */
+  --main-bg: #1d1710;       /* 본문 틀(탭과 이어지는 면) */
+  --active-bg: var(--main-bg);   /* 활성 탭 면 = 본문 면 */
+  --head-shadow: 0 4px 10px rgba(0, 0, 0, 0.35); --drop: rgba(0, 0, 0, 0.45);
+  --tab-bg: #0e0b08; --tab-ink: #b3a78c; --tab-edge: #3b3022;
 
   /* 글자 */
   --ink: #eee6d2;
@@ -83,7 +87,7 @@
   --font-title: "WantedWow", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
   --font: "WantedWow", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
   --font-mono: "Consolas", "D2Coding", "WantedWow", "Malgun Gothic", monospace;
-  --top-h: 56px;
+  --top-h: 98px;
   color-scheme: dark;
 }
 /* 라이트: 양피지. 시스템 설정이 라이트이고 수동으로 다크를 고르지 않았거나, 수동으로 라이트를 골랐을 때 */
@@ -102,6 +106,8 @@
     --ref-s: #0b57a8; --ref-s-bg: #d0dce6; --ref-q: #6b4a00; --ref-q-bg: #efdc9c; --ref-i: #176b0f; --ref-i-bg: #d3e4b4;
     --ref-g: #a14500; --ref-g-bg: #f0d2a4; --ref-m: #0a6660; --ref-m-bg: #cde2d4;
     --tex: url("/static/assets/tex-parchment.svg");
+    --main-bg: #e1d09c; --tab-bg: #cdb87f; --tab-ink: #4a3a1c; --tab-edge: #8a6e34;
+  --active-bg: var(--tex), var(--main-bg); --head-shadow: none; --drop: rgba(110, 80, 20, 0.35);
     --top-ink: #f3e7c0; --inset-shade: rgba(90, 60, 10, 0.18);
     color-scheme: light;
   }
@@ -120,6 +126,8 @@
   --ref-s: #0b57a8; --ref-s-bg: #d0dce6; --ref-q: #6b4a00; --ref-q-bg: #efdc9c; --ref-i: #176b0f; --ref-i-bg: #d3e4b4;
   --ref-g: #a14500; --ref-g-bg: #f0d2a4; --ref-m: #0a6660; --ref-m-bg: #cde2d4;
   --tex: url("/static/assets/tex-parchment.svg");
+  --main-bg: #e1d09c; --tab-bg: #cdb87f; --tab-ink: #4a3a1c; --tab-edge: #8a6e34;
+  --active-bg: var(--tex), var(--main-bg); --head-shadow: none; --drop: rgba(110, 80, 20, 0.35);
   --top-ink: #f3e7c0; --inset-shade: rgba(90, 60, 10, 0.18);
   color-scheme: light;
 }
@@ -127,6 +135,7 @@
 /* ---------------------------------------------------------------- 기본 */
 * { box-sizing: border-box; }
 html, body { margin: 0; }
+html { overflow-y: scroll; scrollbar-gutter: stable; }   /* 스크롤바 자리를 항상 확보해 뷰를 바꿔도 가로 폭이 변하지 않게 */
 body {
   background: var(--tex), radial-gradient(ellipse at 50% 0%, transparent 40%, rgba(0, 0, 0, 0.35) 140%) fixed, var(--bg);
   color: var(--ink);
@@ -165,41 +174,28 @@ code, kbd, .num, .clock { font-family: var(--font-mono); }
   -webkit-mask: var(--ic) center / 12px 12px no-repeat; mask: var(--ic) center / 12px 12px no-repeat;
 }
 
-/* ---------------------------------------------------------------- 상단 바와 탭 (캐릭터창식) */
+/* ---------------------------------------------------------------- 상단 줄(제목 + 상태)과 탭 줄(본문 틀과 이어짐) */
+.head { position: sticky; top: 0; z-index: 5; background: var(--tex), var(--bg); box-shadow: var(--head-shadow); }
 .topbar {
-  position: sticky; top: 0; z-index: 5;
-  display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 22px;
-  min-height: 64px; padding: 8px 18px 0;
-  background: var(--tex), linear-gradient(var(--top-hi), var(--top-lo) 92%);
+  display: flex; align-items: center; gap: 10px 22px; flex-wrap: nowrap;
+  height: 48px; padding: 0 18px;
+  background: var(--tex), linear-gradient(var(--top-hi), var(--top-lo));
   color: var(--top-ink);
   border-bottom: 2px solid var(--gold-lo);
-  box-shadow: 0 1px 0 var(--edge), 0 4px 10px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 1px 0 var(--edge);
+  box-sizing: border-box;
 }
-.brand { display: flex; align-items: center; gap: 9px; align-self: center; padding-bottom: 6px; }
-.brand-logo { width: 30px; height: 30px; display: block; }
+.brand { display: flex; align-items: center; gap: 9px; }
+.brand-logo { width: 28px; height: 28px; display: block; }
 .brand-name { font: 800 20px/1 var(--font-title); color: var(--top-title); text-shadow: 1px 1px 0 #000, 0 0 3px rgba(0, 0, 0, 0.55); }
 .brand-sub { font: 700 12.5px/1 var(--font-title); color: var(--top-muted); }
-.views { display: flex; gap: 4px; align-self: flex-end; flex-wrap: wrap; margin-bottom: -2px; }
-.view-link {
-  display: inline-flex; align-items: center; justify-content: center; min-width: 88px; height: 40px; padding: 0 20px;
-  color: var(--top-muted); text-decoration: none; font: 700 15px/1 var(--font-title); text-shadow: 1px 1px 0 #000;
-  background: linear-gradient(#141a33, #0a0e1f);
-  border: 1px solid #000; border-bottom: 0; border-radius: 4px 4px 0 0;
-  box-shadow: inset 0 0 0 1px #2b3558;
-  position: relative; top: 2px;
-}
-.view-link:hover { color: #ffd100; background: linear-gradient(#1c2342, #0d1226); }
-.view-link:focus-visible { outline: 2px dotted var(--focus); outline-offset: -5px; }
-/* 활성 탭: 금색 위쪽·좌우 테두리, 더 밝은 면이 아래로 이어진다(아래 테두리 없음, 상단 바 금선을 끊는다) */
-.view-link[aria-current="page"] {
-  color: #ffd100; height: 44px; padding-bottom: 2px; top: 2px; z-index: 1;
-  background: var(--tex), linear-gradient(#5a4522, #34270f 70%, #2a200c);
-  border: 1px solid #000; border-bottom: 0;
-  box-shadow: inset 0 0 0 1px var(--gold), inset 0 2px 0 var(--gold-hi);
-}
-.status { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; align-self: center; padding-bottom: 6px; }
+.status { margin-left: auto; display: flex; flex-wrap: nowrap; align-items: center; gap: 6px 10px; font-size: 13px; white-space: nowrap; }
 .status > * { height: 26px; display: inline-flex; align-items: center; }
 .meta { color: var(--top-muted); white-space: nowrap; }
+/* 문구 길이가 바뀌어도 헤더 폭이 변하지 않게 고정 폭 */
+#conn, #game { min-width: 118px; justify-content: center; }
+#running { min-width: 150px; justify-content: flex-end; }
+#clock { min-width: 118px; justify-content: flex-end; }
 .badge {
   padding: 0 10px; border-radius: var(--radius-s); font: 700 13px/1 var(--font); white-space: nowrap;
   background: #000; color: var(--q-poor); border: 1px solid var(--gold-dim);
@@ -207,6 +203,38 @@ code, kbd, .num, .clock { font-family: var(--font-mono); }
 .badge-on { color: #1eff00; border-color: #1b8a10; }
 .badge-off { color: #ff6a5a; border-color: #8a2018; }
 .badge-warn { color: #f2cf6a; border-color: #a8802a; }
+
+/* 탭 줄: 아래 금선이 본문 틀의 윗선이다. 활성 탭이 그 선을 끊고 본문과 한 면으로 이어진다 */
+.views, .main {
+  width: min(100% - 32px, var(--page-w, 100%)); margin-left: auto; margin-right: auto;
+}
+body { --page-w: 1240px; }   /* 모든 보기가 같은 폭의 본문 틀을 쓴다 */
+.views {
+  display: flex; flex-wrap: nowrap; gap: 4px; align-items: flex-end; height: 50px;
+  padding: 8px 0 2px;                       /* 아래 2px 는 본문 윗선 자리: 활성 탭이 이 자리까지 내려와 선을 끊는다 */
+  background: linear-gradient(var(--gold-lo), var(--gold-lo)) left bottom / 100% 2px no-repeat;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: none;   /* 한 줄 유지. 아주 좁으면 가로 스크롤(활성 탭은 JS 가 보이게 한다) */
+}
+.views::-webkit-scrollbar { display: none; }
+.view-link {
+  display: inline-flex; align-items: center; justify-content: center; flex: 0 1 108px; min-width: 72px; height: 34px;
+  padding: 0 clamp(4px, 1vw, 12px); box-sizing: border-box;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: var(--tab-ink); text-decoration: none; font: 700 15px/1 var(--font-title); text-shadow: var(--text-shadow);
+  background: linear-gradient(var(--tab-bg), var(--tab-bg)); border: 1px solid var(--tab-edge); border-bottom: 0;
+  border-radius: 4px 4px 0 0; margin-bottom: 0;
+}
+.view-link:hover { color: var(--title); }
+.view-link:focus-visible { outline: 2px dotted var(--focus); outline-offset: -5px; }
+.view-link[aria-current="page"] {
+  height: 40px; margin-bottom: -2px; padding-bottom: 2px; z-index: 1; color: var(--title);
+  background: var(--active-bg) fixed; border: 2px solid var(--gold-lo); border-bottom: 0;
+  box-shadow: inset 0 2px 0 var(--gold-hi);
+}
+.main {
+  background: var(--active-bg) fixed; border: 2px solid var(--gold-lo); border-top: 0; box-shadow: 0 0 0 1px var(--edge); margin-bottom: 18px;
+  min-height: calc(100vh - var(--top-h) - 18px);   /* 내용이 짧아도 틀 하단 위치가 같다 */
+}
 
 /* ---------------------------------------------------------------- 버튼: 빨간 베벨, 금색 글자, 눌림 */
 .icon-btn, .btn {
@@ -240,7 +268,7 @@ code, kbd, .num, .clock { font-family: var(--font-mono); }
     url("/static/assets/corner-br.svg") right 2px bottom 2px / 18px 18px no-repeat,
     var(--tex), var(--surface);
   border: 1px solid var(--edge); border-radius: var(--radius-m);
-  box-shadow: inset 0 0 0 1px var(--gold-lo), inset 0 0 0 3px var(--edge), inset 0 0 22px var(--inset-shade), 0 0 0 1px var(--gold-dim), 0 2px 0 1px rgba(0, 0, 0, 0.45);
+  box-shadow: inset 0 0 0 1px var(--gold-lo), inset 0 0 0 3px var(--edge), inset 0 0 22px var(--inset-shade), 0 0 0 1px var(--gold-dim), 0 2px 0 1px var(--drop);
 }
 .panel-head {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
@@ -270,3 +298,11 @@ code, kbd, .num, .clock { font-family: var(--font-mono); }
 .st-error { background: var(--err-bg); color: var(--err); border-color: var(--err); font-weight: 700; }
 .st-running, .st-queued { background: var(--accent-soft); color: var(--accent); border-color: var(--gold-dim); }
 .chip.tool { font-size: 12.5px; }
+
+/* 데스크톱 좁은 창: 헤더가 가로로 넘치지 않게 덜 중요한 것부터 줄인다 */
+@media (max-width: 1000px) {
+  .brand-sub, #clock { display: none; }
+  #conn, #game { min-width: 0; padding: 0 7px; }
+  #running { min-width: 0; }
+  .topbar { gap: 8px 12px; padding: 0 12px; }
+}

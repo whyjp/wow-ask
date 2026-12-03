@@ -1,7 +1,7 @@
 /* wowf_ask 대시보드: 보기·컴포넌트. 토큰과 틀(패널, 탭, 버튼, 칩, 스크롤바)은 wow.css. 색은 전부 토큰만 쓴다. */
 
 /* ---------------------------------------------------------------- 레이아웃 */
-.main { padding: 14px 16px 24px; }
+.main { padding: 16px 14px 18px; }
 .grid { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
 /* 패널 높이는 내용에 맞춘다(페이지가 스크롤). 목록·로그만 안쪽 스크롤이고, 스크롤 영역(.panel-body)은 금색 틀에서 7px 안쪽에 둔다 */
 .grid .panel-console .panel-body, .grid .panel-queries .panel-body { max-height: 60vh; overflow: auto; scrollbar-gutter: stable; }
@@ -27,8 +27,6 @@
   .grid .panel-stats { grid-area: stats; }
   .grid .panel-console { grid-area: console; }
   .grid .panel-memory { grid-area: memory; }
-  .single { max-width: 980px; margin: 0 auto; }
-  .single:has(.panel-queries) { max-width: 1240px; }
 }
 @media (max-width: 480px) {
   .topbar { padding: 8px 12px; }
@@ -508,3 +506,6 @@
   white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .retention-off { border: 1px solid var(--err); padding: 4px 10px; border-radius: var(--radius-s); }
+
+/* 메모리 카테고리 보조 글(한 줄 설명) */
+.mcats tbody th[scope="row"] .mcat-desc { display: block; font-size: 12.5px; font-weight: 400; color: var(--muted); line-height: 1.4; margin-top: 1px; }

@@ -11,21 +11,23 @@
 <script src="/static/app.js" defer></script>
 </head>
 <body>
+<div class="head">
 <header class="topbar">
   <div class="brand">
     <img class="brand-logo" src="/static/wask-icon.svg" width="24" height="24" alt="Wask">
     <span class="brand-name">와스크</span>
     <span class="brand-sub">Wow Ask</span>
   </div>
-  <nav class="views" id="views" aria-label="보기 전환"></nav>
   <div class="status" id="status" aria-live="polite">
     <span class="badge badge-off" id="conn">연결 중</span>
     <span class="badge" id="game">게임 확인 중</span>
-    <span class="meta" id="running">진행 0</span>
+    <span class="meta" id="running">진행 중 0건</span>
     <span class="meta clock" id="clock">--:--:--</span>
     <button type="button" class="icon-btn" id="theme" aria-label="테마 전환">테마</button>
   </div>
 </header>
+<nav class="views" id="views" aria-label="보기 전환"></nav>
+</div>
 <main id="main" class="main"></main>
 <noscript><p class="empty">이 화면은 JavaScript가 필요합니다.</p></noscript>
 </body>

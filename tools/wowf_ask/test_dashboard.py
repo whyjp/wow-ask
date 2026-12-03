@@ -397,5 +397,80 @@ class HistoryTest(unittest.TestCase):
             e.close()
 
 
+class DashboardTextTest(unittest.TestCase):
+    """화면 문구: 용어집, 메모리 카테고리 한국어 매핑, 영어 키 노출 금지."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.root = ds.STATIC_DIR
+        cls.js = (cls.root / "app.js").read_text(encoding="utf-8")
+        cls.html = (cls.root / "index.html").read_text(encoding="utf-8")
+        cls.css = (cls.root / "wow.css").read_text(encoding="utf-8") + (cls.root / "style.css").read_text(encoding="utf-8")
+        cls.readme = (cls.root / "README.md").read_text(encoding="utf-8")
+
+    def test_glossary_terms_are_on_screen(self):
+        import re
+        sec = self.readme.split("## 용어집", 1)[1].split("\n## ", 1)[0]
+        rows = [l for l in sec.splitlines() if l.startswith("| ") and not l.startswith("| ---") and not l.startswith("| 개념")]
+        self.assertGreater(len(rows), 20)
+        hay = self.js + self.html + self.css
+        for row in rows:
+            cells = [c.strip() for c in row.strip("|").split("|")]
+            for term in re.findall(r"`([^`]+)`", cells[2]):
+                if term in ("CAT_NAME", "CAT_DESC") or term.startswith("앱 상단"):
+                    continue
+                self.assertIn(term, hay, f"용어집 화면 표기가 화면 코드에 없음: {term} ({cells[0]})")
+
+    def test_memory_category_names_cover_backend(self):
+        import re
+        import profiles as pf
+        def keys(block):
+            m = re.search(r"const %s = \{(.*?)\n  \};" % block, self.js, re.S)
+            self.assertIsNotNone(m, block)
+            return set(re.findall(r"^\s*(?:[a-z_]+: '[^']*',?\s*)*", m.group(1), re.M)) and set(re.findall(r"([a-z_0-9]+): '", m.group(1)))
+        names, descs = keys("CAT_NAME"), keys("CAT_DESC")
+        want = set(pf.CATEGORIES)
+        self.assertEqual(want - names, set(), "CAT_NAME 에 없는 카테고리 키")
+        self.assertEqual(want - descs, set(), "CAT_DESC 에 없는 카테고리 키")
+        m = re.search(r"const FIELD_NAME = \{(.*?)\n  \};", self.js, re.S)
+        fields = set(re.findall(r"([A-Za-z_0-9]+): '", m.group(1)))
+        need = {f for cat in pf._SCHEMA.values() for (f, _t, _r) in cat}
+        self.assertEqual(need - fields, set(), "FIELD_NAME 에 없는 필드 키")
+
+    def test_no_internal_keys_as_labels(self):
+        """이름 사전의 값은 모두 한국어이고, 모르는 키는 `자료 종류(키)` 처럼 설명을 붙여 보인다."""
+        import re
+        for name in ("CAT_NAME", "CAT_DESC", "TOOL", "POI_SRC", "STAGE", "INTENT", "TIER", "LEVEL"):
+            m = re.search(r"const %s = \{(.*?)\};" % name, self.js, re.S)
+            self.assertIsNotNone(m, name)
+            vals = re.findall(r":\s*'([^']+)'", m.group(1))
+            self.assertTrue(vals, name)
+            for v in vals:
+                self.assertRegex(v, "[가-힣]", f"{name} 값에 한국어가 없음: {v}")
+        for term in ("quest_pois", "자료 종류(", "상태 미상(", "질문 유형 미상(", "(내부 키:", "출처 미상("):
+            self.assertIn(term, self.js)
+
+
+class LayoutStabilityTest(unittest.TestCase):
+    """브라우저가 있으면 6개 보기 전환 시 헤더, 탭 줄, 본문 틀의 위치와 폭이 같은지 본다(없으면 건너뜀)."""
+
+    def test_layout_stable_across_views(self):
+        try:
+            import playwright  # noqa: F401
+        except ImportError:
+            self.skipTest("playwright 없음")
+        sys.path.insert(0, str(ds.STATIC_DIR))
+        try:
+            import check_layout_stability as cls
+            for theme in ("dark", "light"):
+                try:
+                    _res, problems = cls.run(theme, widths=(1280, 900, 700))
+                except Exception as e:
+                    self.skipTest(f"브라우저를 실행하지 못함: {e}")
+                self.assertEqual(problems, [], theme)
+        finally:
+            sys.path.remove(str(ds.STATIC_DIR))
+
+
 if __name__ == "__main__":
     unittest.main()

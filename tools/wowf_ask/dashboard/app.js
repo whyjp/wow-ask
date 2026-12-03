@@ -7,9 +7,9 @@
 (() => {
   // ------------------------------------------------------------------ 상수/사전
   const VIEWS = [
-    ['', '대시보드'], ['report', '정리'], ['console', '콘솔'], ['queries', '이력'], ['stats', '통계'], ['memory', '메모리'],
+    ['', '대시보드'], ['report', '질문 상세'], ['console', '콘솔'], ['queries', '질문 이력'], ['stats', '통계'], ['memory', '메모리'],
   ];
-  const PANEL_TITLE = { report: '최종 정리', console: '콘솔', queries: '질의 이력', stats: '통계', memory: '플레이어 메모리' };
+  const PANEL_TITLE = { report: '질문 상세', console: '콘솔', queries: '질문 이력', stats: '통계', memory: '플레이어 메모리' };
   const INTENT = { hunt: '사냥터', growth: '성장', ask: '자유 질문' };
   const INTENT_TITLE = { hunt: '추천 사냥터', growth: '다음 성장', ask: '질문 답변' };
   const CONF = {
@@ -28,18 +28,67 @@
     WARRIOR: '전사', PALADIN: '성기사', HUNTER: '사냥꾼', ROGUE: '도적', PRIEST: '사제',
     SHAMAN: '주술사', MAGE: '마법사', WARLOCK: '흑마법사', DRUID: '드루이드', DEATHKNIGHT: '죽음의 기사',
   };
-  const STEPS = [['queued', '접수'], ['research', '조사 중'], ['compose', '정리 중'], ['done', '완료']];
+  const STEPS = [['queued', '접수'], ['research', '조사 중'], ['compose', '답변 작성 중'], ['done', '완료']];
   // 정확히 일치를 먼저 보고, 없으면 부분 일치(예: error_max_budget_usd → budget). 모르는 코드는 원문 코드를 그대로 보인다.
   const ERRORS = [
-    ['giveup', '취소됨: 조사를 시작하기 전에 취소된 질의입니다.'],
+    ['giveup', '취소됨: 조사를 시작하기 전에 취소된 질문입니다.'],
+    ['deep_timeout', '자세한 답이 제한 시간 안에 끝나지 않았습니다. 빠른 답만 전달됐습니다.'],
+    ['deep_fail', '자세한 답을 만들지 못했습니다. 빠른 답만 전달됐습니다.'],
+    ['killed', '진행 중이던 조사가 중단됐습니다.'],
+    ['slots', '게임이 답을 받을 수 있는 시간(슬롯)이 모두 지나 답을 전달하지 못했습니다.'],
     ['claude CLI not found', 'claude CLI를 찾지 못했습니다. 이 PC에 Claude Code가 설치돼 있고 PATH에 있는지 확인하세요.'],
-    ['daily_budget', '오늘 쓸 수 있는 예산을 다 썼습니다. 내일 다시 질의하거나 일일 예산 설정을 늘리세요.'],
+    ['daily_budget', '오늘 쓸 수 있는 예산을 다 썼습니다. 내일 다시 질문하거나 일일 예산 설정을 늘리세요.'],
     ['budget', '요청당 예산 상한에 걸려 조사가 중단됐습니다. 질문을 좁히거나 예산 상한을 늘리세요.'],
-    ['timeout', '조사가 제한 시간 안에 끝나지 않았습니다. 잠시 후 다시 질의하세요.'],
+    ['timeout', '조사가 제한 시간 안에 끝나지 않았습니다. 잠시 후 다시 질문하세요.'],
     ['stall', '단계가 응답하지 않아 중단했습니다(멈춤 감지). 수집된 자료가 없어 답을 만들지 못했습니다.'],
-    ['bad_query', '질의 형식이 올바르지 않아 처리하지 않았습니다. 애드온 버전을 확인하세요.'],
+    ['bad_query', '질문 형식이 올바르지 않아 처리하지 않았습니다. 애드온 버전을 확인하세요.'],
   ];
   const LEVEL = { info: '정보', warn: '주의', error: '오류' };
+  // 도구 이름: 화면에는 한국어 이름, 원래 키는 title(툴팁)에만 둔다
+  const TOOL = {
+    wowlocal: '로컬 DB', wowdb: '웹 DB', wowwiki: '위키', wowfstate: '내 정보', wowgame: '게임 조회',
+    WebSearch: '웹 검색', WebFetch: '웹 문서 읽기',
+  };
+  const TOOL_RE = /\b(wowlocal|wowdb|wowwiki|wowfstate|wowgame|WebSearch|WebFetch)\b/g;
+  const toolLabel = (t) => {
+    const k = str(t).replace(/^mcp__([a-z]+)__.*$/, '$1');
+    return TOOL[k] || str(t) || '-';
+  };
+  const toolText = (t) => str(t).replace(TOOL_RE, (m) => TOOL[m]);
+  // 메모리 카테고리: 내부 키 -> 한국어 이름과 한 줄 설명. 새 키가 오면 `자료 종류(키)` 로 보인다.
+  const CAT_NAME = {
+    quests: '진행 중 퀘스트', quest_pois: '퀘스트 위치', quests_done: '완료한 퀘스트', taxi: '비행 경로', skills: '기술 숙련',
+    spells: '알고 있는 기술', talents: '특성', equipment: '장비', stats: '능력치', reputation: '평판', group: '파티', buffs: '버프',
+    bags: '가방', money: '소지금', currency: '화폐', recipes: '제작법', instances: '귀속 던전',
+    mounts: '탈것', pets: '애완동물', achievements: '업적', explored: '탐험', bind: '귀환석 위치',
+  };
+  const CAT_DESC = {
+    quests: '퀘스트 로그에 있는 퀘스트의 제목, 레벨, 지역, 목표입니다.',
+    quest_pois: '진행 중인 퀘스트의 다음 목표가 지도 어디에 있는지 게임이 알려 준 좌표입니다.',
+    quests_done: '완료한 퀘스트 번호 목록입니다.',
+    taxi: '열어 둔 비행 경로 지점입니다.',
+    skills: '전문 기술과 무기 숙련의 단계와 최대치입니다.',
+    spells: '배운 기술 목록입니다.',
+    talents: '특성 노드별로 찍은 단계입니다.',
+    equipment: '착용 중인 장비와 마법부여, 보석입니다.',
+    stats: '힘, 민첩, 체력 같은 능력치 수치입니다.',
+    reputation: '진영별 평판 단계와 수치입니다.',
+    group: '현재 파티 구성 정보입니다.',
+    buffs: '적용 중인 버프 목록입니다.',
+    bags: '가방에 든 아이템과 개수입니다.',
+    money: '가진 돈입니다(코퍼 단위).',
+    currency: '보유 중인 화폐와 수량입니다.',
+    recipes: '배운 제작법 목록입니다.',
+    instances: '귀속된 던전과 난이도, 초기화까지 남은 시간입니다.',
+    mounts: '가진 탈것 목록입니다.',
+    pets: '애완동물 수집 현황(전체 수와 보유 수)입니다.',
+    achievements: '업적 점수입니다.',
+    explored: '지도별로 탐험한 지역 수입니다.',
+    bind: '귀환석이 묶여 있는 지역 이름입니다.',
+  };
+  // 퀘스트 위치 기록의 출처 코드(src)
+  const POI_SRC = { wp: '게임이 알려 준 다음 목표', wpm: '상위 지도 기준 목표', poi: '지도의 퀘스트 표시' };
+  const intentName = (x) => INTENT[x] || (x ? `질문 유형 미상(${x})` : '');
   const MAX_LOG = 1000;
 
   // ------------------------------------------------------------------ 상태
@@ -129,7 +178,7 @@
     if (!e) return '처리 중 알 수 없는 오류가 났습니다.';
     for (const [k, msg] of ERRORS) if (e === k) return msg;
     for (const [k, msg] of ERRORS) if (e.includes(k)) return msg;
-    return `처리 중 오류가 났습니다: ${e}`;
+    return `처리 중 오류가 났습니다(오류 코드: ${e}).`;
   }
   function safeUrl(u) {
     try {
@@ -392,12 +441,12 @@
   // v9: part 인데 빠른 답이 없으면 진행 갱신일 뿐이므로 '진행 중'으로 보인다
   function statusChip(status, qid) {
     if (status === 'part' && qid && !answersOf(qid).some((a) => a.tier === 'fast')) status = 'running';
-    const s = STATUS[status] || { label: str(status) || '?', icon: '' };
+    const s = STATUS[status] || { label: status ? `상태 미상(${str(status)})` : '?', icon: '' };
     return chip(`${s.icon} ${s.label}`, `st st-${status}`);
   }
   function toolChips(tools) {
     const entries = Object.entries(tools || {}).filter(([, n]) => num(n) !== null && n > 0);
-    return entries.map(([name, n]) => chip(`${name} ×${n}`, 'tool'));
+    return entries.map(([name, n]) => chip(`${toolLabel(name)} ×${n}`, 'tool', name));
   }
 
   // ------------------------------------------------------------------ 저장소 갱신
@@ -446,7 +495,7 @@
   // qid -> {log: [{stage,label,n,ms}], facts: [{text,kind,src}], steps: [...], cur: {stage,label,n,ms}|null, ttff: ms|null}
   const PROG = new Map();
   const loggedSteps = new Set();
-  const STAGE = { plan: '분석', lookup: '조회', state: '내 정보', web: '웹', game: '게임', wiki: '위키', compose: '정리' };
+  const STAGE = { plan: '분석', lookup: '조회', state: '내 정보', web: '웹', game: '게임', wiki: '위키', compose: '작성' };
   const FACT_SRC = { local: '로컬 DB', wago: 'wago', wiki: '위키', game: '게임', wowdb: 'wowdb', web: '웹', state: '내 정보' };
   function progOf(qid) {
     let pr = PROG.get(qid);
@@ -501,7 +550,7 @@
     logSteps(ev.qid);
     if (ev.stall) {
       const key = `${ev.qid}~${str(ev.stall).split(' ')[0]}`;
-      if (!loggedSteps.has(key)) { loggedSteps.add(key); flowLine(ev.qid, 'warn', `멈춤 후보: ${str(ev.stall)}`); }
+      if (!loggedSteps.has(key)) { loggedSteps.add(key); flowLine(ev.qid, 'warn', `멈춤 후보: ${toolText(ev.stall)}`); }
     }
     mark('queries', 'stats');
     if (ev.qid === currentQid() || S.follow) mark('report');
@@ -548,7 +597,7 @@
     if (!ev || !ev.qid) return;
     const prev = S.live.get(ev.qid);
     S.live.set(ev.qid, { stage: ev.stage, tools: ev.tools || {}, t: ev.t });
-    if (ev.stage === 'compose' && (!prev || prev.stage !== 'compose')) flowLine(ev.qid, 'info', '정리 중');
+    if (ev.stage === 'compose' && (!prev || prev.stage !== 'compose')) flowLine(ev.qid, 'info', '답변 작성 중');
     if (ev.stage === 'research' && !prev) flowLine(ev.qid, 'info', '조사 시작');
     if (ev.qid === currentQid()) mark('report');
   }
@@ -580,11 +629,11 @@
     pushLog({ t: num(l.t) ?? nowSrv(), level: lvl, msg: str(l.msg), src: '서버' });
   }
 
-  // 질의 상태 변화 → 콘솔 한 줄(접수·단계·완료)
+  // 질문 상태 변화 → 콘솔 한 줄(접수·단계·완료)
   function flowLog(prev, q) {
     if (!S.snapshotDone && !prev) return;
     if (prev && prev.status === q.status) return;
-    const it = INTENT[q.intent] || str(q.intent) || '질의';
+    const it = intentName(q.intent) || '질문';
     if (q.status === 'queued' || (!prev && q.status === 'running')) {
       flowLine(q.qid, 'info', `접수: ${it}${q.has_text ? ' (질문 포함)' : ''}`);
     } else if (q.status === 'done' && (q.err === 'deep_timeout' || q.err === 'deep_fail')) {
@@ -592,7 +641,7 @@
     } else if (q.status === 'done') {
       const c = CONF[q.conf];
       flowLine(q.qid, q.conf === 'low' ? 'warn' : 'info',
-        `완료 ${fmtMs(q.ms)}${q.cached ? ' (캐시)' : ''}${c ? `, ${c.label}` : ''}`);
+        `완료 ${fmtMs(q.ms)}${q.cached ? ' (저장된 답)' : ''}${c ? `, ${c.label}` : ''}`);
     } else if (q.status === 'error') {
       flowLine(q.qid, 'error', `오류: ${str(q.err) || '알 수 없음'}`);
     }
@@ -600,7 +649,7 @@
   function flowLine(qid, level, msg) {
     const q = S.queries.get(qid);
     const tag = q && q.n !== undefined && q.n !== null ? `#${q.n}` : str(qid).slice(-6);
-    pushLog({ t: nowSrv(), level, msg: `${tag} ${msg}`, src: '흐름' });
+    pushLog({ t: nowSrv(), level, msg: `${tag} ${msg}`, src: '진행' });
   }
 
   // ------------------------------------------------------------------ 상세 가져오기
@@ -674,6 +723,8 @@
       if (v === VIEW) a.setAttribute('aria-current', 'page');
       nav.appendChild(a);
     }
+    const cur = nav.querySelector('[aria-current="page"]');   // 탭 줄이 가로 스크롤일 때 활성 탭이 보이게
+    if (cur && cur.scrollIntoView) cur.scrollIntoView({ inline: 'nearest', block: 'nearest' });
   }
 
   function buildLayout() {
@@ -683,15 +734,15 @@
 
     const followBtn = h('button', {
       type: 'button', class: 'btn toggle', 'aria-pressed': String(S.follow),
-      title: '켜면 새 질의가 들어올 때마다 자동으로 그 정리를 보여 줍니다',
+      title: '새 질문이 들어오면 자동으로 그 질문의 상세를 보여 줍니다. 끄면 지금 보는 질문에 머뭅니다.',
       on: { click: () => setFollow(!S.follow) },
-    }, '최신 따라가기');
+    }, '새 질문 자동 표시');
     const clearBtn = h('button', {
       type: 'button', class: 'btn btn-ghost', on: { click: clearConsole },
     }, '지우기');
     const resumeBtn = h('button', {
       type: 'button', class: 'btn btn-ghost resume', hidden: true, on: { click: () => resumeConsole() },
-    }, '맨 아래로');
+    }, '맨 아래로 이동');
     const countEl = h('span', { class: 'panel-meta' });
 
     const want = VIEW ? [VIEW] : ['report', 'queries', 'console', 'stats', 'memory'];
@@ -758,17 +809,17 @@
   function renderTopbar() {
     const st = S.state;
     const conn = $('conn');
-    conn.textContent = S.connected ? '실시간 ●' : '연결 끊김 ○';
+    conn.textContent = S.connected ? '서버 연결됨 ●' : '서버 연결 끊김 ○';
     conn.className = `badge ${S.connected ? 'badge-on' : 'badge-off'}`;
     conn.title = S.connected ? '서버와 실시간 연결 중' : '서버와 연결이 끊겼습니다. 자동으로 다시 연결합니다';
     const game = $('game');
     if (st && st.game) {
       game.textContent = st.game.connected ? '게임 연결됨' : '게임 응답 없음';
       game.className = `badge ${st.game.connected ? 'badge-on' : 'badge-warn'}`;
-      game.title = st.game.connected ? '최근 120초 안에 게임 프레임을 받았습니다' : '최근 120초 동안 게임 프레임이 없습니다';
+      game.title = st.game.connected ? '최근 120초 안에 게임에서 신호(프레임)를 받았습니다' : '최근 120초 동안 게임에서 온 신호(프레임)가 없습니다';
     }
     if (st && st.queue) {
-      $('running').textContent = `진행 ${st.queue.running || 0} / 대기 ${st.queue.pending || 0}`;
+      $('running').textContent = `진행 중 ${st.queue.running || 0}건 / 대기 ${st.queue.pending || 0}건`;
     }
   }
   function tick() {
@@ -886,7 +937,7 @@
     if (!pr || !pr.facts.length) return null;
     return h('section', { class: 'facts', 'aria-label': '도구가 확인한 사실' },
       h('h3', { class: 'facts-title' }, h('span', { class: 'facts-mark', 'aria-hidden': 'true' }, '✓'), '도구가 확인한 사실'),
-      h('p', { class: 'facts-note' }, '모델이 쓴 답이 아니라 조회 도구의 결과에서 그대로 만든 줄입니다.'),
+      h('p', { class: 'facts-note' }, '조회 도구의 결과에서 그대로 옮긴 줄입니다. 모델이 쓴 문장은 들어 있지 않습니다.'),
       h('ul', { class: 'facts-list' }, pr.facts.map((f) => h('li', null,
         chip(FACT_SRC[f.src] || f.src || '도구', `fsrc fsrc-${f.src || 'x'}`, '자료 출처'),
         h('span', { class: 'facts-text' }, rich(f.text, ents, refCompact))))));
@@ -895,11 +946,11 @@
   function stallChips(q, short) {
     if (!q) return null;
     const finished = q.status === 'done' || q.status === 'error';
-    if (q.salvaged) return chip(short ? '⟲ 구조' : '⟲ 수집된 자료로 정리한 답', 'salvage', '멈춘 단계 대신 이미 수집한 도구 결과로 정리했습니다');
+    if (q.salvaged) return chip(short ? '⟲ 수집 자료로 정리' : '⟲ 수집된 자료로 정리한 답', 'salvage', '멈춘 단계 대신 이미 수집한 도구 결과로 정리했습니다');
     const ev = arr(q.stall_events);
     const tool = str(q.stall) || (ev.length ? str(ev[ev.length - 1].tool) : '');
     if (finished && (ev.length || (q.stall && q.err === 'stall'))) {
-      return chip(short ? `✕ 멈춤${tool ? `: ${tool}` : ''}` : `✕ 멈춤으로 중단${tool ? ` (${tool})` : ''}`, 'stalled');
+      return chip(short ? `✕ 멈춤${tool ? `: ${toolLabel(tool)}` : ''}` : `✕ 멈춤으로 중단${tool ? ` (${toolLabel(tool)})` : ''}`, 'stalled');
     }
     return null;
   }
@@ -911,7 +962,7 @@
     const upd = () => {
       const age = Math.max(0, nowSrv() - pr.hbAt);
       const lost = age >= 10;
-      el.textContent = lost ? `⚠ 하트비트 끊김 (${Math.round(age)}초)` : `♥ 하트비트 ${Math.round(age)}초 전`;
+      el.textContent = lost ? `⚠ 작동 신호 끊김 (${Math.round(age)}초)` : `● 작동 신호 ${Math.round(age)}초 전`;
       el.className = `chip hb${lost ? ' hb-lost' : ''}`;
     };
     upd();
@@ -953,7 +1004,7 @@
       ol.appendChild(h('li', { class: `lrow${x.stalled ? ' lrow-stall' : ''}${running ? ' lrow-run' : ''}` },
         h('div', { class: 'lhead' },
           h('span', { class: 'llabel' }, str(x.label) || '단계'),
-          x.tool ? chip(str(x.tool), 'plain') : null,
+          x.tool ? chip(toolLabel(x.tool), 'plain', str(x.tool)) : null,
           x.stalled ? chip('⚠ 멈춤', 'stalled') : null,
           running ? chip('● 진행 중', 'st st-running') : null,
           num1),
@@ -972,7 +1023,7 @@
   function deepMissChip(q, short) {
     if (!q || q.status !== 'done') return null;
     const hasFast = answersOf(q.qid).some((a) => a.tier === 'fast');
-    if (q.err === 'deep_timeout' && !hasFast) return chip(short ? '⏱ 사실만' : '⏱ 일부 확인된 사실만 전달됨', 'deep-miss');
+    if (q.err === 'deep_timeout' && !hasFast) return chip(short ? '⏱ 확인된 사실만' : '⏱ 일부 확인된 사실만 전달됨', 'deep-miss');
     if (q.err === 'deep_timeout') return chip(short ? '⏱ 빠른 답만' : '⏱ 자세한 답 시간 초과 (빠른 답만 전달됨)', 'deep-miss');
     if (q.err === 'deep_fail') return chip(short ? '✕ 빠른 답만' : '✕ 자세한 답 실패 (빠른 답만 전달됨)', 'deep-miss');
     return null;
@@ -987,7 +1038,7 @@
     if (finished) pending = [];
     const miss = deepMissChip(rec, false);
     if (!list.length && !pending.length) return null;
-    const row = h('div', { class: 'answers', role: 'list', 'aria-label': '답 타임라인' });
+    const row = h('div', { class: 'answers', role: 'list', 'aria-label': '빠른 답과 자세한 답' });
     const items = [];
     for (const a of list) {
       const lines = Array.isArray(a.lines) ? a.lines : null;
@@ -1019,7 +1070,7 @@
       row.appendChild(it);
     });
     return h('section', { class: 'block' },
-      h('div', { class: 'ans-top' }, h('h3', { class: 'block-title' }, '답 타임라인'), miss), row);
+      h('div', { class: 'ans-top' }, h('h3', { class: 'block-title' }, '빠른 답과 자세한 답'), miss), row);
   }
 
   // ------------------------------------------------------------------ 근거 검증(관찰 모드, 관찰용)
@@ -1099,7 +1150,7 @@
         h('div', { class: 'table-wrap' }, h('table', { class: 'rtable evtable' },
           h('thead', null, h('tr', null, ['도구', '크기', '건수'].map((c) => h('th', { scope: 'col' }, c)))),
           h('tbody', null, ev.map((e) => h('tr', null,
-            h('th', { scope: 'row' }, str(e.tool) || '-'),
+            h('th', { scope: 'row', title: str(e.tool) || null }, toolLabel(e.tool)),
             h('td', { class: 'num' }, fmtBytes(num(e.bytes))),
             h('td', { class: 'num' }, num(e.n) !== null ? `${e.n}건` : '-'))))))) : null);
   }
@@ -1205,10 +1256,10 @@
     const c = str(rec.context);
     if (!q && !c) return null;
     const det = h('details', { class: 'ctx' },
-      h('summary', null, '질문과 전달된 상태'),
+      h('summary', null, '질문과 함께 전달된 정보'),
       h('dl', null,
         q ? [h('dt', null, '질문'), h('dd', null, q)] : null,
-        c ? [h('dt', null, '전달된 상태'), h('dd', null, c)] : null));
+        c ? [h('dt', null, '함께 전달된 정보'), h('dd', null, c)] : null));
     if (S.ctxOpen.has(rec.qid)) det.open = true;
     det.addEventListener('toggle', () => {
       if (det.open) S.ctxOpen.add(rec.qid); else S.ctxOpen.delete(rec.qid);
@@ -1222,8 +1273,8 @@
     clear(body);
     if (!qid) {
       body.appendChild(h('div', { class: 'empty' },
-        h('p', { class: 'empty-title' }, '아직 질의가 없습니다'),
-        h('p', null, '게임 애드온에서 질의하면 여기에 확장 정리가 나타납니다. 처리 단계도 함께 보입니다.')));
+        h('p', { class: 'empty-title' }, '아직 질문이 없습니다'),
+        h('p', null, '게임 애드온에서 질문하면 여기에 질문 상세가 나타납니다. 처리 단계도 함께 보입니다.')));
       return;
     }
     ensureDetail(qid);
@@ -1244,12 +1295,12 @@
     const where = [str(rec.zone), lvl, className(rec.class)].filter(Boolean).join(' ');
     card.appendChild(h('header', { class: 'r-head' },
       h('h2', { class: 'r-title' },
-        report && report.title ? rich(report.title, ents, refCompact) : INTENT_TITLE[rec.intent] || '질의'),
+        report && report.title ? rich(report.title, ents, refCompact) : INTENT_TITLE[rec.intent] || '질문'),
       h('div', { class: 'chips' },
-        chip(INTENT[rec.intent] || str(rec.intent) || '질의', 'intent'),
+        chip(INTENT[rec.intent] || str(rec.intent) || '질문', 'intent'),
         done ? null : statusChip(rec.status, rec.qid),
         confChip(rec.conf),
-        rec.cached ? chip('캐시', 'cache', '저장된 결과를 다시 사용했습니다') : null,
+        rec.cached ? chip('저장된 답', 'cache', '이미 저장된 답을 다시 사용했습니다') : null,
         demotedChip(rec), deepMissChip(rec, false), stallChips(rec, false), heartbeatChip(rec),
         num(rec.cost_usd) !== null ? chip(fmtUsd(rec.cost_usd), 'plain', '비용') : null,
         num(rec.ms) !== null ? chip(fmtMs(rec.ms), 'plain', '소요 시간') : null,
@@ -1259,7 +1310,7 @@
     append(card, [progressTimeline(rec), limitsBlock(rec), factsCard(rec, ents), answersTimeline(rec, ents)]);
     const headline = str((report && report.headline) || rec.headline);
     if (headline) card.appendChild(h('p', { class: 'headline' }, rich(headline, ents, refCompact)));
-    else if (!done) card.appendChild(h('p', { class: 'headline headline-wait' }, '조사가 끝나면 핵심 한 줄이 여기에 나옵니다.'));
+    else if (!done) card.appendChild(h('p', { class: 'headline headline-wait' }, '조사가 끝나면 한 줄 요약이 여기에 나옵니다.'));
 
     if (rec.status === 'error') {
       card.appendChild(h('div', { class: 'err-box', role: 'alert' },
@@ -1278,7 +1329,7 @@
       const d = S.details.get(qid);
       card.appendChild(h('p', { class: 'muted note' }, d && d.missing
         ? '서버에 상세가 남아 있지 않습니다(서버 재시작 또는 보관 한도 초과). 게임 요약만 볼 수 있습니다.'
-        : '확장 정리를 불러오는 중입니다.'));
+        : '질문 상세를 불러오는 중입니다.'));
     }
     append(card, [sourceList(rec.sources)]);
     if (done) card.appendChild(progressBar(rec, false));
@@ -1295,7 +1346,7 @@
     const rows = [...S.queries.values()].sort((a, b) => (b.t_recv || 0) - (a.t_recv || 0)).slice(0, 200);
     p.count.textContent = `${rows.length}건`;
     if (!rows.length) {
-      body.appendChild(h('div', { class: 'empty' }, h('p', null, '아직 기록된 질의가 없습니다.')));
+      body.appendChild(h('div', { class: 'empty' }, h('p', null, '아직 기록된 질문이 없습니다.')));
       return;
     }
     const cur = currentQid();
@@ -1305,7 +1356,7 @@
         ensureDetail(q.qid);
       }
     }
-    const heads =['시각', '의도', '지역/레벨', '상태', '신뢰도', '비용', '시간', '캐시', '핵심', ''];
+    const heads =['시각', '질문 유형', '지역/레벨', '상태', '신뢰도', '비용', '시간', '저장된 답', '한 줄 요약', ''];
     const table = h('table', { class: 'qtable' },
       h('thead', null, h('tr', null, heads.map((x, i) => h('th', { scope: 'col', class: `c${i}` }, x)))));
     const tb = h('tbody');
@@ -1313,7 +1364,7 @@
       const tr = h('tr', {
         tabindex: '0', class: q.qid === cur ? 'sel' : null,
         'aria-selected': q.qid === cur ? 'true' : 'false',
-        title: '눌러서 이 질의의 정리를 봅니다',
+        title: '눌러서 이 질문의 상세를 봅니다',
       });
       const open = () => pickFromHistory(q.qid);
       tr.addEventListener('click', open);
@@ -1322,20 +1373,20 @@
       const where = [str(q.zone), lvl].filter(Boolean).join(' ') || '-';
       append(tr, [
         h('td', { class: 'c0 num' }, fmtHM(q.t_recv)),
-        h('td', { class: 'c1' }, INTENT[q.intent] || str(q.intent) || '-'),
+        h('td', { class: 'c1' }, intentName(q.intent) || '-'),
         h('td', { class: 'c2' }, where),
-        h('td', { class: 'c3' }, statusChip(q.status, q.qid), deepMissChip(q, true), demotedChip(q) ? chip('⇩ 강등', 'demoted') : null,
+        h('td', { class: 'c3' }, statusChip(q.status, q.qid), deepMissChip(q, true), demotedChip(q) ? chip('⇩ 신뢰도 강등', 'demoted') : null,
           stallChips(q, true),
           q.status !== 'done' && q.status !== 'error' && progOf(q.qid).cur
             ? h('div', { class: 'qstep' }, `단계: ${str(progOf(q.qid).cur.label)}`,
-              progOf(q.qid).stall ? h('span', { class: 'qstall' }, ` (응답 대기: ${progOf(q.qid).stall})`) : null) : null),
+              progOf(q.qid).stall ? h('span', { class: 'qstall' }, ` (응답 대기: ${toolText(progOf(q.qid).stall)})`) : null) : null),
         h('td', { class: 'c4' }, confChip(q.conf) || '-', grChip(q)),
         h('td', { class: 'c5 num' }, fmtUsd(q.cost_usd)),
         h('td', { class: 'c6 num' }, fmtMs(q.ms)),
-        h('td', { class: 'c7' }, q.cached ? '캐시' : ''),
+        h('td', { class: 'c7' }, q.cached ? '저장된 답' : ''),
         h('td', { class: 'c8 hl' }, plain(q.headline) || (q.status === 'error' ? errText(q.err) : '')),
         h('td', { class: 'c9' }, h('button', {
-          type: 'button', class: 'btn btn-ghost btn-sm', title: '이 질의의 정리를 새 창으로 엽니다',
+          type: 'button', class: 'btn btn-ghost btn-sm', title: '이 질문의 상세를 새 창으로 엽니다',
           on: {
             click: (e) => {
               e.stopPropagation();
@@ -1343,7 +1394,7 @@
                 'popup,width=520,height=720');
             },
           },
-        }, '새 창')),
+        }, '새 창으로 열기')),
       ]);
       tb.appendChild(tr);
     }
@@ -1354,7 +1405,7 @@
 
   // ------------------------------------------------------------------ console 보기
   const logBuffer = [];
-  function consoleEmpty() { return h('li', { class: 'log-empty' }, '새 질의가 들어오면 접수, 단계, 완료가 한 줄씩 쌓입니다.'); }
+  function consoleEmpty() { return h('li', { class: 'log-empty' }, '새 질문이 들어오면 접수, 단계, 완료가 한 줄씩 쌓입니다.'); }
   function logRow(l) {
     return h('li', { class: `log log-${l.level}` },
       h('time', { class: 'log-t' }, fmtClock(l.t)),
@@ -1392,8 +1443,8 @@
   }
 
   // ------------------------------------------------------------------ stats 보기
-  function tile(label, value, sub) {
-    return h('div', { class: 'tile' },
+  function tile(label, value, sub, tip) {
+    return h('div', { class: 'tile', title: tip || null },
       h('div', { class: 'tile-v' }, value),
       h('div', { class: 'tile-l' }, label),
       sub ? h('div', { class: 'tile-s' }, sub) : null);
@@ -1411,7 +1462,7 @@
     const labelW = 72;
     const g = svg('svg', {
       class: 'chart bars', viewBox: `0 0 ${W} ${entries.length * rowH}`, role: 'img',
-      'aria-label': entries.map(([k, n]) => `${INTENT[k] || k} ${n}건`).join(', '),
+      'aria-label': entries.map(([k, n]) => `${intentName(k) || k} ${n}건`).join(', '),
     });
     entries.forEach(([k, n], i) => {
       const y = i * rowH;
@@ -1446,7 +1497,7 @@
     svg('circle', { cx: last[0], cy: last[1], r: 3, class: 'spark-dot' }));
   }
   // 보관 정책(retention) 카드: /api/state.retention
-  const RET_CAT = [['threads', '대화 메모리'], ['cache', '응답 캐시'], ['rpc', '게임 호출 캐시'], ['profiles', '플레이어 상태'], ['history', '질의 이력']];
+  const RET_CAT = [['threads', '대화 메모리'], ['cache', '응답 캐시'], ['rpc', '게임 호출 캐시'], ['profiles', '플레이어 상태'], ['history', '질문 이력']];
   function retentionCard(st) {
     const r = st && st.retention;
     if (!r || typeof r !== 'object') return null;
@@ -1477,8 +1528,8 @@
     const rate = num(sv.rate) ?? (attempts ? (num(sv.count) || 0) / attempts : null);
     return [
       tile('멈춤 발생률', total ? `${Math.round((100 * stalls) / total)}%` : '-', total ? `${stalls} / ${total}건` : null),
-      tile('salvage 비율', rate !== null ? `${Math.round(rate * 100)}%` : '-', attempts ? `${num(sv.count) || 0} / ${attempts}건 구조` : null),
-      tile('평균 구조 시간', fmtMs(num(sv.avg_ms)), num(sv.count) ? `${sv.count}건` : null),
+      tile('수집 자료 정리 비율', rate !== null ? `${Math.round(rate * 100)}%` : '-', attempts ? `${num(sv.count) || 0} / ${attempts}건` : null),
+      tile('수집 자료 정리 평균 시간', fmtMs(num(sv.avg_ms)), num(sv.count) ? `${sv.count}건` : null),
     ];
   }
   function stallToolTable(st) {
@@ -1493,7 +1544,7 @@
           const stalls = num(t.stalls) || 0;
           const rate = num(t.rate) ?? (calls ? stalls / calls : null);
           return h('tr', { class: stalls ? 'stall-row' : null },
-            h('th', { scope: 'row' }, str(t.tool)),
+            h('th', { scope: 'row', title: str(t.tool) || null }, toolLabel(t.tool)),
             h('td', { class: 'num' }, calls !== null ? `${calls}회` : '-'),
             h('td', { class: 'num' }, stalls ? `⚠ ${stalls}회` : '0회'),
             h('td', { class: 'num' }, rate !== null ? `${Math.round(rate * 100)}%` : '-'));
@@ -1502,9 +1553,9 @@
   function tierTable(tierMs, ttfa) {
     const rows = [['빠른 답', tierMs.fast], ['자세한 답', tierMs.deep], ['첫 답까지', ttfa]];
     return h('div', { class: 'block' },
-      h('h3', { class: 'block-title' }, '답 단계별 소요'),
+      h('h3', { class: 'block-title' }, '답 단계별 소요 시간'),
       h('div', { class: 'table-wrap' }, h('table', { class: 'rtable tiertable' },
-        h('thead', null, h('tr', null, ['단계', '건수', '중앙값', 'p90'].map((c) => h('th', { scope: 'col' }, c)))),
+        h('thead', null, h('tr', null, ['단계', '건수', '중앙값', '90% 이내'].map((c) => h('th', { scope: 'col' }, c)))),
         h('tbody', null, rows.map(([label, xs]) => h('tr', null,
           h('th', { scope: 'row' }, label),
           h('td', { class: 'num' }, `${xs.length}건`),
@@ -1526,7 +1577,7 @@
     const hitRate = lookups ? `${Math.round((100 * (cache.hits || 0)) / lookups)}%` : '-';
     const cost = st.cost || {};
     const errors = qs.filter((q) => q.status === 'error').length;
-    // 단계(tier)별 소요와 첫 답까지(TTFA). 답 타임라인이 없는 단일 답 질의는 완료 시간을 첫 답으로 본다(캐시 제외).
+    // 단계(tier)별 소요와 첫 답까지(TTFA). 답 타임라인이 없는 단일 답 질문은 완료 시간을 첫 답으로 본다(캐시 제외).
     const tierMs = { fast: [], deep: [] };
     const ttfa = [];
     for (const q of qs) {
@@ -1571,26 +1622,26 @@
 
     body.appendChild(h('div', { class: 'tiles' },
       tile('오늘 비용', fmtUsd(num(cost.today_usd)), num(cost.total_usd) !== null ? `누적 ${fmtUsd(cost.total_usd)}` : null),
-      tile('질의 수', `${num(cost.count) ?? qs.length}건`, errors ? `오류 ${errors}건` : '오류 없음'),
-      tile('캐시 적중률', hitRate, lookups ? `${cache.hits || 0} / ${lookups}회` : null),
-      tile('평균 응답', fmtMs(avg), ms.length ? `캐시 제외 ${ms.length}건` : null),
-      tile('p95 응답', fmtMs(p95), null),
-      tile('첫 답까지 중앙값', fmtMs(ttfaMedian), ttfa.length ? `${ttfa.length}건 기준` : null),
-      tile('첫 확인된 사실까지', fmtMs(percentile(ttff, 0.5)), ttff.length ? `중앙값, ${ttff.length}건` : null),
-      tile('깊은 답 p50 / p90', deepMs.length ? `${fmtMs(percentile(deepMs, 0.5))} / ${fmtMs(percentile(deepMs, 0.9))}` : '-',
-        deepMs.length ? `자유 질문 ${deepMs.length}건` : null),
+      tile('질문 수', `${num(cost.count) ?? qs.length}건`, errors ? `오류 ${errors}건` : '오류 없음'),
+      tile('저장된 답 재사용률', hitRate, lookups ? `${cache.hits || 0} / ${lookups}회` : null, '같은 질문에 이미 저장된 답을 다시 쓴 비율입니다'),
+      tile('평균 응답', fmtMs(avg), ms.length ? `저장된 답 제외 ${ms.length}건` : null),
+      tile('응답 시간 95번째 백분위', fmtMs(p95), null, '전체 응답의 95%가 이 시간 안에 끝났습니다(p95)'),
+      tile('첫 답까지 걸린 시간', fmtMs(ttfaMedian), ttfa.length ? `중앙값, ${ttfa.length}건` : null, '질문을 받은 뒤 빠른 답 또는 자세한 답이 처음 도착하기까지의 중앙값입니다'),
+      tile('첫 확인 사실까지', fmtMs(percentile(ttff, 0.5)), ttff.length ? `중앙값, ${ttff.length}건` : null),
+      tile('자세한 답 소요 시간', deepMs.length ? `${fmtMs(percentile(deepMs, 0.5))} / ${fmtMs(percentile(deepMs, 0.9))}` : '-',
+        deepMs.length ? `중앙값 / 90% 이내, 자유 질문 ${deepMs.length}건` : null, '중앙값(p50)과 전체의 90%가 끝난 시간(p90)'),
       tile('시간 초과율', askDone ? `${Math.round((100 * askTimeout) / askDone)}%` : '-',
         askDone ? `${askTimeout} / ${askDone}건 (멈춤 ${askStall}건 별도)` : null),
       stallTiles(st, askStall, askDone),
-      tile('근거 비율 평균', grRatios.length ? pct(avgOf(grRatios)) : '-', grRatios.length ? `관찰용, ${grRatios.length}건` : null),
+      tile('근거 문장 비율 평균', grRatios.length ? pct(avgOf(grRatios)) : '-', grRatios.length ? `관찰용, ${grRatios.length}건` : null),
       tile('모순 건수', grRatios.length ? `${grContra}건` : '-', null),
-      tile('검증 시간 평균', fmtMs(avgOf(grMs)), grMs.length ? `${grMs.length}건` : null)));
+      tile('근거 검증 평균 시간', fmtMs(avgOf(grMs)), grMs.length ? `${grMs.length}건` : null)));
     body.appendChild(tierTable(tierMs, ttfa));
     append(body, [stallToolTable(st), retentionCard(st)]);
 
     const counts = { hunt: 0, growth: 0, ask: 0 };
     for (const q of qs) if (q.intent) counts[q.intent] = (counts[q.intent] || 0) + 1;
-    body.appendChild(h('div', { class: 'block' }, h('h3', { class: 'block-title' }, '의도별 건수'), intentBars(counts)));
+    body.appendChild(h('div', { class: 'block' }, h('h3', { class: 'block-title' }, '질문 유형별 건수'), intentBars(counts)));
 
     const recent = ms.slice(-30);
     body.appendChild(h('div', { class: 'block' },
@@ -1599,7 +1650,7 @@
         ? h('div', { class: 'spark-wrap' }, sparkline(recent),
           h('div', { class: 'spark-axis' },
             h('span', null, `최근 ${recent.length}건`), h('span', null, `마지막 ${fmtMs(recent[recent.length - 1])}`)))
-        : h('p', { class: 'muted' }, '캐시가 아닌 완료 질의가 두 건 이상 쌓이면 추이를 그립니다.')));
+        : h('p', { class: 'muted' }, '저장된 답이 아닌 완료 질문이 두 건 이상 쌓이면 추이를 그립니다.')));
 
     const sess = st.session || {};
     const total = num(sess.slots_total);
@@ -1607,16 +1658,16 @@
     if (left === null && total !== null && num(sess.slots_used) !== null) left = Math.max(0, total - sess.slots_used);
     const slotItems = [];
     if (total !== null) slotItems.push(['슬롯 전체', `${total}칸`]);
-    if (left !== null) slotItems.push(['남음', `${left}칸`]);
+    if (left !== null) slotItems.push(['남은 슬롯', `${left}칸`]);
     if (sess.sid6) slotItems.push(['세션', str(sess.sid6)]);
     if (sess.build) slotItems.push(['빌드', str(sess.build)]);
     const lg = st.log || {};
-    if (num(lg.frames) !== null) slotItems.push(['받은 프레임', `${lg.frames}`]);
-    if (num(lg.last_frame_age_s) !== null) slotItems.push(['마지막 프레임', `${fmtDur(lg.last_frame_age_s)} 전`]);
-    if (num(cache.entries) !== null) slotItems.push(['캐시 항목', `${cache.entries}개`]);
-    if (num(st.uptime_s) !== null) slotItems.push(['서버 가동', fmtDur(st.uptime_s)]);
+    if (num(lg.frames) !== null) slotItems.push(['받은 신호(프레임)', `${lg.frames}`]);
+    if (num(lg.last_frame_age_s) !== null) slotItems.push(['마지막 신호 수신', `${fmtDur(lg.last_frame_age_s)} 전`]);
+    if (num(cache.entries) !== null) slotItems.push(['저장된 답 개수', `${cache.entries}개`]);
+    if (num(st.uptime_s) !== null) slotItems.push(['서버 가동 시간', fmtDur(st.uptime_s)]);
 
-    const block = h('div', { class: 'block' }, h('h3', { class: 'block-title' }, '슬롯과 세션'));
+    const block = h('div', { class: 'block' }, h('h3', { class: 'block-title', title: '게임으로 답을 보낼 때 쓰는 슬롯의 사용 현황과 현재 세션 정보입니다' }, '슬롯과 세션'));
     if (total !== null && left !== null && total > 0) {
       const used = Math.min(1, Math.max(0, (total - left) / total));
       const W = 300;
@@ -1634,25 +1685,24 @@
 
   // ------------------------------------------------------------------ memory 보기 (docs/11 17.8)
   // 읽기 전용. /api/profiles, /api/profile/<pid>, /api/profile/<pid>/<cat>?limit=50. pid 는 앞 4자만 보인다.
-  const CAT_NAME = {
-    quests: '진행 중 퀘스트', quests_done: '완료한 퀘스트', taxi: '비행 경로', skills: '전문·숙련 기술', spells: '아는 기술',
-    talents: '특성', equipment: '장비', stats: '능력치', reputation: '평판', group: '파티', buffs: '버프',
-    bags: '가방', money: '소지금', currency: '화폐', recipes: '제작법', instances: '귀속 던전',
-    mounts: '탈것', pets: '애완동물', achievements: '업적', explored: '탐험 지역', bind: '귀환석',
-  };
   const CAT_TTL = { quests: 600, equipment: 600, stats: 600, skills: 1800 };   // 초. 나머지는 이벤트 기반(시간으로 오래됨 판정 안 함)
   const SLOT_NAME = {
     1: '머리', 2: '목', 3: '어깨', 4: '셔츠', 5: '가슴', 6: '허리', 7: '다리', 8: '발', 9: '손목', 10: '손',
     11: '반지 1', 12: '반지 2', 13: '장신구 1', 14: '장신구 2', 15: '등', 16: '주무기', 17: '보조무기', 18: '원거리', 19: '휘장',
   };
   const FIELD_NAME = {
-    name: '이름', rank: '숙련', max: '최대', kind: '종류', id: 'ID', lv: '레벨', str: '힘', agi: '민첩', sta: '체력', int: '지능',
+    name: '이름', rank: '숙련', max: '최대', kind: '종류', id: 'ID', str: '힘', agi: '민첩', sta: '체력', int: '지능',
     spi: '정신', ap: '공격력', armor: '방어도', hp: '최대 생명력', power: '최대 자원', factionID: '진영 ID', standing: '평판 단계',
     value: '값', count: '개수', quantity: '수량', itemID: '아이템 ID', nodeID: '노드 ID',
+    questID: '퀘스트 번호', mapID: '지도 번호', map: '지도 번호', x: '가로 좌표', y: '세로 좌표', text: '안내 문구', src: '출처',
+    ench: '마법부여', gem1: '보석 1', gem2: '보석 2', gem3: '보석 3', gem4: '보석 4', copper: '소지금(코퍼)',
+    total: '전체 수', owned: '보유 수', points: '업적 점수', key: '항목', diff: '난이도', reset: '초기화까지(초)', locked: '잠김',
+    done: '완료', title: '제목', zone: '지역', obj: '목표', slot: '슬롯', lv: '레벨',
   };
   const PID_RE = /^[0-9a-f]{8}$/;
   const M = { profiles: [], pid: null, prof: null, cat: null, rec: null, error: '' };
-  const catName = (c) => CAT_NAME[c] || str(c);
+  const catName = (c) => CAT_NAME[c] || `자료 종류(${str(c)})`;
+  const catDesc = (c) => `${CAT_DESC[c] || '자료 종류 미상입니다.'} (내부 키: ${str(c)})`;
   const pid4 = (p) => str(p).slice(0, 4);
   function ago(t) {
     if (num(t) === null) return '-';
@@ -1742,6 +1792,9 @@
     } else if (cat === 'taxi') {
       cols = ['이름', '지도'];
       cells = (r) => [str(r.name), str(r.map)];
+    } else if (cat === 'quest_pois') {
+      cols = ['퀘스트', '지도', '좌표', '안내 문구', '출처'];
+      cells = (r) => [`퀘스트 ${str(r.questID)}`, `지도 ${str(r.mapID)}`, `${str(r.x)}, ${str(r.y)}`, str(r.text) || '-', POI_SRC[r.src] || (r.src ? `출처 미상(${str(r.src)})` : '-')];
     } else if (cat === 'equipment') {
       cols = ['슬롯', '아이템'];
       cells = (r) => [SLOT_NAME[r.slot] || `슬롯 ${str(r.slot)}`, idCell('i', str(r.id ?? r.item ?? r.itemID))];
@@ -1749,7 +1802,7 @@
       cols = ['기술'];
       cells = (r) => [idCell('s', str(r && typeof r === 'object' ? r.id ?? r.spell : r))];
     } else if (rows.length === 1 && rows[0] && typeof rows[0] === 'object') {
-      // 레코드가 하나(능력치 등)면 항목/값 두 열로 세워서 보인다
+      // 기록이 하나(능력치 등)면 항목/값 두 열로 세워서 보인다
       const one = rows[0];
       return h('div', { class: 'table-wrap' }, h('table', { class: `rtable mtable mtable-${cat}` },
         h('thead', null, h('tr', null, h('th', { scope: 'col' }, '항목'), h('th', { scope: 'col' }, '값'))),
@@ -1764,7 +1817,7 @@
         return v !== null && typeof v === 'object' ? JSON.stringify(v) : str(v);
       }) : [str(r)]);
     }
-    return h('div', { class: 'table-wrap', tabindex: '0', role: 'region', 'aria-label': `${catName(cat)} 레코드` },
+    return h('div', { class: 'table-wrap', tabindex: '0', role: 'region', 'aria-label': `${catName(cat)} 기록` },
       h('table', { class: `rtable mtable mtable-${cat}` },
         h('thead', null, h('tr', null, cols.map((c) => h('th', { scope: 'col' }, c)))),
         h('tbody', null, rows.map((r) => h('tr', null,
@@ -1778,7 +1831,7 @@
   function memoryEmpty(body) {
     body.appendChild(h('div', { class: 'empty' },
       h('p', { class: 'empty-title' }, '아직 기억한 플레이어 정보가 없습니다'),
-      h('p', null, '게임 애드온의 기억 패널에서 카테고리를 켜면, 접속하거나 질의할 때 이 PC의 백엔드에 저장됩니다.')));
+      h('p', null, '게임 애드온의 기억 패널에서 카테고리를 켜면, 접속하거나 질문할 때 이 PC의 백엔드에 저장됩니다.')));
   }
   function renderMemoryCompact(body) {
     if (M.error) { body.appendChild(h('p', { class: 'muted' }, M.error)); return; }
@@ -1789,7 +1842,7 @@
       h('span', { class: 'muted' }, ` 최근 갱신 ${ago(M.prof.updated)}, 카테고리 ${rows.length}개, 메모 ${arr(M.prof.notes).length}개`)));
     const ul = h('ul', { class: 'mem-mini' });
     for (const r of rows.slice(0, 6)) {
-      ul.appendChild(h('li', null, h('span', { class: 'mem-cat' }, catName(r.name)),
+      ul.appendChild(h('li', { title: catDesc(r.name) }, h('span', { class: 'mem-cat' }, catName(r.name)),
         h('span', { class: 'num' }, `${num(r.c.n) ?? 0}건`), h('span', { class: 'muted' }, ago(r.c.t)), statusTag(r.st)));
     }
     body.appendChild(ul);
@@ -1896,7 +1949,7 @@
         h('td', { class: 'num' }, `${num(x.turns) ?? '-'}턴`),
         h('td', null, ago(x.updated)),
         h('td', { class: 'num' }, left === null ? '-' : left < 3
-          ? chip(`⏳ ${left.toFixed(1)}일 남음`, 'expiring') : `${Math.floor(left)}일 남음`));
+          ? chip(`삭제까지 ${left.toFixed(1)}일`, 'expiring') : `삭제까지 ${Math.floor(left)}일`));
       const pick = () => { T.tid = x.tid; T.thread = null; T.preview = null; mark('memory'); loadThread(x.tid); };
       tr.addEventListener('click', pick);
       tr.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
@@ -1932,14 +1985,14 @@
       turns.length ? ol : h('p', { class: 'muted' }, '아직 턴이 없습니다.')));
 
     const pv = T.preview;
-    const blk = h('div', { class: 'block' }, h('h3', { class: 'block-title' }, '다음 질의에 들어갈 맥락 미리보기'));
+    const blk = h('div', { class: 'block' }, h('h3', { class: 'block-title' }, '다음 질문에 들어갈 맥락 미리보기'));
     if (!pv) blk.appendChild(h('p', { class: 'muted' }, '미리보기를 받지 못했습니다.'));
     else {
       const chars = num(pv.chars) ?? str(pv.text).length;
       const max = num(pv.max_chars) || 4550;
       const r = Math.min(1, chars / max);
       blk.appendChild(h('p', { class: 'pv-meta' }, h('strong', null, `${chars.toLocaleString('ko-KR')}자`),
-        h('span', { class: 'muted' }, ` / 최악 한도 ${max.toLocaleString('ko-KR')}자 (${Math.round(r * 100)}%)`)));
+        h('span', { class: 'muted' }, ` / 최대 한도 ${max.toLocaleString('ko-KR')}자 (${Math.round(r * 100)}%)`)));
       blk.appendChild(svg('svg', { class: 'grbar', viewBox: '0 0 100 8', preserveAspectRatio: 'none', role: 'img',
         'aria-label': `맥락 ${chars}자, 한도 ${max}자의 ${Math.round(r * 100)}%` },
       svg('rect', { x: 0, y: 0, width: 100, height: 8, class: 'grbar-track' }),
@@ -1987,8 +2040,9 @@
     const tb = h('tbody');
     for (const r of rows) {
       const on = r.name === M.cat;
-      const tr = h('tr', { tabindex: '0', class: on ? 'sel' : null, 'aria-selected': on ? 'true' : 'false', title: '눌러서 레코드를 봅니다' },
-        h('th', { scope: 'row' }, catName(r.name)),
+      const tr = h('tr', { tabindex: '0', class: on ? 'sel' : null, 'aria-selected': on ? 'true' : 'false', title: `${catDesc(r.name)} 눌러서 기록을 봅니다` },
+        h('th', { scope: 'row', title: catDesc(r.name) }, catName(r.name),
+          h('small', { class: 'mcat-desc' }, CAT_DESC[r.name] || '자료 종류 미상입니다.')),
         h('td', { class: 'num' }, `${num(r.c.n) ?? 0}건`),
         h('td', { title: num(r.c.t) !== null ? `${fmtHM(r.c.t)} 갱신` : null }, ago(r.c.t)),
         h('td', null, statusTag(r.st)));
@@ -2015,11 +2069,11 @@
     if (M.cat) {
       const c = (M.prof.cats || {})[M.cat] || {};
       const blk = h('div', { class: 'block' }, h('h3', { class: 'block-title' },
-        `${catName(M.cat)} 레코드`, h('span', { class: 'muted' }, ` 전체 ${num(c.n) ?? '-'}건 중 최대 50건`)));
+        `${catName(M.cat)} 기록`, h('span', { class: 'muted' }, ` 전체 ${num(c.n) ?? '-'}건 중 최대 50건`)));
       if (catStatus(c, M.cat) === 'off') blk.appendChild(h('p', { class: 'muted' }, '게임 애드온에서 이 카테고리가 꺼져 있습니다.'));
       else if (!M.rec || M.rec.key !== `${M.pid}/${M.cat}`) blk.appendChild(h('p', { class: 'muted' }, '불러오는 중입니다.'));
-      else if (M.rec.error) blk.appendChild(h('p', { class: 'muted' }, '레코드를 읽지 못했습니다.'));
-      else if (!M.rec.data.length) blk.appendChild(h('p', { class: 'muted' }, '저장된 레코드가 없습니다.'));
+      else if (M.rec.error) blk.appendChild(h('p', { class: 'muted' }, '기록을 읽지 못했습니다.'));
+      else if (!M.rec.data.length) blk.appendChild(h('p', { class: 'muted' }, '저장된 기록이 없습니다.'));
       else blk.appendChild(recordTable(M.cat, M.rec.data));
       body.appendChild(blk);
     }
@@ -2123,7 +2177,7 @@
     connect();
     if (panels.memory) {
       if (VIEW === 'memory') {
-        // 장비·기술 ID에 이름과 아이콘을 붙이려고 최근 질의 상세(entities)를 미리 받아 둔다
+        // 장비·기술 ID에 이름과 아이콘을 붙이려고 최근 질문 상세(entities)를 미리 받아 둔다
         setTimeout(() => {
           const done = [...S.queries.values()].filter((q) => q.status === 'done').slice(-20);
           for (const q of done) ensureDetail(q.qid);

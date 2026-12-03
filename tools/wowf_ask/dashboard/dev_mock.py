@@ -839,6 +839,13 @@ def _profile_samples(now):
              "spells": {"v": 4, "t": now - 900, "n": 40, "received": now - 900, "data": spells},
              "skills": {"v": 2, "t": now - 600, "n": 3, "received": now - 600, "data": skills},
              "stats": {"v": 9, "t": now - 300, "n": 1, "received": now - 300, "data": stats},
+             "quest_pois": {"v": 3, "t": now - 200, "n": 3, "received": now - 200, "data": [
+                 {"questID": 102, "mapID": 1429, "x": 56.3, "y": 47.5, "text": "센티넬 언덕으로 이동", "src": "wp"},
+                 {"questID": 103, "mapID": 1429, "x": 41.0, "y": 66.2, "text": "", "src": "wpm"},
+                 {"questID": 104, "mapID": 1436, "x": 30.5, "y": 58.9, "text": "농장 주인과 대화", "src": "poi"}]},
+             "explored": {"v": 1, "t": now - 4000, "n": 2, "received": now - 4000, "data": [
+                 {"map": 1429, "count": 12}, {"map": 1436, "count": 7}]},
+             "future_cat": {"v": 1, "t": now - 500, "n": 1, "received": now - 500, "data": [{"a": 1}]},
              "bags": {"v": 0, "t": now - 3000, "n": 0, "received": now - 3000, "data": [], "disabled": True},
          },
          "notes": [{"text": "사냥꾼 펫은 늑대를 선호함", "t": now - 7200},
