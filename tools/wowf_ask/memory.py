@@ -16,7 +16,7 @@ from pathlib import Path
 
 TID_RE = re.compile(r"^(?:[0-9a-f]{8}|default)$")
 DEFAULT_TID = "default"
-TURNS_MAX = 4                 # 계약 26.1/D2 정정: 이전 대화는 최근 4턴(5번째부터 요지 줄로)
+TURNS_MAX = 4                 # 계약 26.1: 이전 대화는 최근 4턴(5번째부터 요지 줄로)
 try:  # 러너(Q) 상수와 맞춘다: claude_runner.THREAD_TURNS
     import claude_runner as _cr
     TURNS_MAX = int(getattr(_cr, "THREAD_TURNS", TURNS_MAX))
@@ -28,7 +28,7 @@ DIGEST_MAX, DIGEST_Q = 10, 60
 ENT_MAX = 24
 OPEN_MAX = 5
 TITLE_MAX = 24
-PROMPT_MAX_CHARS_FALLBACK = 4550   # 러너가 상수를 노출하지 않을 때만(구 10턴 기준)
+PROMPT_MAX_CHARS_FALLBACK = 4550   # 러너가 상수를 노출하지 않을 때만 쓴다
 ENT_KINDS = ("a", "m", "q", "g", "i", "s")
 _CTRL = re.compile(r"[\x00-\x1f\x7f]+")
 
@@ -38,7 +38,7 @@ def valid_tid(tid) -> bool:
 
 
 def norm_tid(tid) -> str | None:
-    """Q 의 tid: 없거나 빈 값이면 default, 형식이 틀리면 None(버림)."""
+    """Q 프레임의 tid 를 정규화한다. 없거나 빈 값이면 default, 형식이 틀리면 None."""
     t = str(tid or "").strip().lower()
     if not t:
         return DEFAULT_TID
@@ -129,8 +129,8 @@ class ThreadStore:
         return self.load(tid) is not None
 
     def assemble(self, tid: str, pid: str = "") -> dict | None:
-        """러너 입력 thread={turns(최근 4), digest, entities, unresolved} (계약 26.2, 26.7). 비면 None.
-        다른 캐릭터(pid4 가 다름)의 턴은 other=1 로 표지(D3)."""
+        """러너 입력 thread={turns(최근 4), digest, entities, unresolved}를 만든다 (계약 26.2, 26.7). 비면 None.
+        다른 캐릭터(pid4 가 다름)의 턴은 other=1 로 표지한다."""
         th = self.load(tid)
         if not th:
             return None
@@ -157,7 +157,7 @@ class ThreadStore:
         return out or None
 
     def listing(self, days: float | None = None) -> list[dict]:
-        """대시보드 /api/threads: [{tid, title, turns, updated, lru_rank, expires_in_days?}] 최근 사용 순(lru_rank 1=가장 최근)."""
+        """대시보드 /api/threads 용 [{tid, title, turns, updated, lru_rank, expires_in_days?}]. 최근 사용 순(lru_rank 1=가장 최근)."""
         now = self.clock()
         out = []
         for tid in self.tids():
@@ -175,7 +175,7 @@ class ThreadStore:
         return out
 
     def detail(self, tid: str) -> dict | None:
-        """대시보드 /api/thread/<tid> 모양."""
+        """대시보드 /api/thread/<tid> 응답."""
         th = self.load(tid)
         if not th:
             return None
@@ -201,7 +201,7 @@ class ThreadStore:
             return total
 
     def updated_of(self, tid: str) -> tuple[float, int]:
-        """retention 용: (updated, 크기). 읽지 못하면 파일 mtime."""
+        """retention 용 (updated, 크기). 읽지 못하면 updated 대신 파일 mtime."""
         th = self.load(tid)
         size = 0
         if self.mode == "disk":
@@ -218,7 +218,7 @@ class ThreadStore:
 
     # ---------- 쓰기 ----------
     def ensure(self, tid: str, title: str = "") -> bool:
-        """없으면 만든다. 새로 만들었으면 True."""
+        """스레드가 없으면 만든다. 새로 만들었으면 True."""
         if not valid_tid(tid):
             return False
         with self.lock:
@@ -228,7 +228,7 @@ class ThreadStore:
             return True
 
     def touch(self, tid: str) -> bool:
-        """질문에 쓰일 때 LRU 순위를 올린다(updated 갱신). 없으면 만든다."""
+        """updated 를 갱신해 LRU 순위를 올린다. 없으면 만든다."""
         if not valid_tid(tid):
             return False
         with self.lock:
@@ -248,7 +248,7 @@ class ThreadStore:
             return True
 
     def clear(self, tid: str) -> int:
-        """RESET tid: 턴·요지·대상·미해결을 비운다(파일은 빈 채로 남는다). 지운 턴 수."""
+        """RESET tid: 턴·요지·대상·미해결을 비우고 파일은 남긴다. 지운 턴 수를 돌려준다."""
         if not valid_tid(tid):
             return 0
         with self.lock:
@@ -275,7 +275,7 @@ class ThreadStore:
                 return False
 
     def forget_pid(self, pid: str) -> int:
-        """--forget <pid>: 그 pid 가 낀 스레드 전부 삭제(넘치게 지우는 쪽이 안전)."""
+        """--forget <pid>: 그 pid 가 낀 스레드를 전부 삭제한다. 넘치게 지우는 쪽이 안전하다."""
         p4 = (pid or "")[:4]
         n = 0
         for tid in self.tids():
@@ -290,7 +290,7 @@ class ThreadStore:
     def record(self, tid: str, *, q: str, a: str = "", ok: bool = True, err: str | None = None,
                conf: str | None = None, qid: str = "", pid: str = "", tn: int | None = None, rq: str = "",
                gr: float | None = None, ents: list | None = None, title_hint: str = "") -> dict | None:
-        """답을 슬롯에 쓴 뒤 한 번 호출(docs/19 5.4). ok=False 또는 err 이면 미해결로.
+        """답을 슬롯에 쓴 뒤 한 번 호출한다(docs/19 5.4). ok=False 또는 err 이면 미해결로 기록한다.
         ents: [{k, id, n, role, map?, x?, y?}] (서버가 확인한 대상만)."""
         if not valid_tid(tid):
             return None
@@ -406,7 +406,7 @@ def entities_from_result(res: dict, question: str = "", answer: str = "", lexico
 
 
 def prompt_max_chars() -> int:
-    """미리보기 max_chars: 러너가 노출한 블록 합계 상한을 쓴다(4턴 기준, Q 소유). 없으면 러너의 블록별 상한 합 + 머리 몫."""
+    """미리보기 max_chars. 러너가 노출한 블록 합계 상한(Q 소유)을 쓰고, 없으면 러너의 블록별 상한 합 + 머리 몫."""
     try:
         import claude_runner as cr
     except Exception:
@@ -423,7 +423,7 @@ def prompt_max_chars() -> int:
 
 
 def prompt_preview(store: ThreadStore, tid: str, pid: str = "") -> dict:
-    """대시보드 미리보기: 다음 질의에 붙을 블록 {text, chars, max_chars}. 러너의 검증·블록 함수를 그대로 쓴다."""
+    """대시보드 미리보기용 {text, chars, max_chars}: 다음 질의에 붙을 블록. 러너의 검증·블록 함수를 그대로 쓴다."""
     th = store.assemble(tid, pid)
     text = ""
     if th:

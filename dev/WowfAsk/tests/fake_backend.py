@@ -9,7 +9,7 @@ import re
 
 SLOTS = 256
 WINDOW = 12        # 단일 답
-WINDOW_MULTI = 48  # ask (25.4 v11.0: 20->48, B 와 동일, 256 에서 잘림)
+WINDOW_MULTI = 48  # ask (25.4 v11.0: B 와 동일, 256 에서 잘림)
 
 
 def unescape(s: str) -> str:

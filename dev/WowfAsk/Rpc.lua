@@ -11,7 +11,7 @@ A.RPC_JSON_DEPTH = 4
 A.RPC_JSON_ITEMS = 300
 
 ---------------------------------------------------------------------------
--- 허용 규칙 (18.2) — api_catalog.is_allowed 와 동일
+-- 허용 규칙 (18.2). api_catalog.is_allowed 와 동일
 ---------------------------------------------------------------------------
 local NAME_PREFIXES = { "Get", "Is", "Has", "Can", "Does", "Find", "Num", "Count", "Lookup", "Unit", "RequestLoad" }
 local BLOCK_PREFIXES = {

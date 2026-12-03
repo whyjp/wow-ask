@@ -27,7 +27,7 @@ PARTS_MAX = 40
 CACHE_MAX = 2000
 TTL_BY_CLASS = {"static": 86400, "character": 300, "volatile": 0}
 DEFAULT_TTL_CLASS = "volatile"
-# RPC 모드 애드온 폴링 시점(질의 후 초, 18.1): 2초, 3초 간격으로 14초까지, 이후 기존 스케줄
+# RPC 모드 애드온 폴링 시점(질의 후 초, 18.1)
 RPC_POLL_SCHEDULE = (2, 5, 8, 11, 14, 16, 20, 24, 28, 32, 36, 42, 50, 60)
 CALL_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 API_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?$")
@@ -45,7 +45,7 @@ def args_hash(args) -> str:
 def _write_json_atomic(path: Path, obj) -> None:
     tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     tmp.write_text(json.dumps(obj, ensure_ascii=False), encoding="utf-8")
-    for i in range(20):
+    for _ in range(20):
         try:
             os.replace(tmp, path)
             return
@@ -86,7 +86,7 @@ class RpcCache:
         return e
 
     def prune(self) -> int:
-        """TTL 지난 항목 삭제(계약 26.4 retention). 지운 건수."""
+        """TTL 지난 항목을 삭제한다(계약 26.4 retention). 지운 건수를 돌려준다."""
         now = self.clock()
         with self.lock:
             dead = [k for k, e in self.data.items() if now - e.get("t", 0) >= e.get("ttl", 0)]
@@ -169,7 +169,7 @@ class RpcBridge:
             if s and self.by_sid.get(s.sid) == qid:
                 self.by_sid.pop(s.sid, None)
         if s:
-            shutil.rmtree(s.path, ignore_errors=True)  # 질의 완료 후 정리
+            shutil.rmtree(s.path, ignore_errors=True)
         return s
 
     def get(self, qid) -> Session | None:
@@ -324,7 +324,7 @@ class RpcBridge:
 
     # ---------- RPC 프레임 ----------
     def on_frame(self, sid: str, payload: dict) -> str | None:
-        """애드온 결과 조각. 완료되면 'done', 조각이면 'part', 모르면 None."""
+        """애드온 결과 조각을 받는다. 완료되면 'done', 조각이면 'part', 모르는 호출이면 None."""
         cid = str(payload.get("id", ""))
         with self.lock:
             s = self.sessions.get(self.by_sid.get(sid, ""))
@@ -332,7 +332,7 @@ class RpcBridge:
                 s = next((x for x in self.sessions.values() if cid in x.outstanding), None)
         if s is None or cid not in s.outstanding:
             return None
-        req, t_sent = s.outstanding[cid]
+        req, _ = s.outstanding[cid]
         if payload.get("ok") != "1":
             s.outstanding.pop(cid, None)
             s.parts.pop(cid, None)

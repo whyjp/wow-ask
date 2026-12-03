@@ -1,4 +1,4 @@
-"""WowfAsk 오프라인 mock (lupa Lua 5.1). WowfProbe 의 mock 을 단순화해 옮긴 것(의존 없음).
+"""WowfAsk 오프라인 mock (lupa Lua 5.1). WowfProbe 에 의존하지 않는다.
 
 - 가상 시계 하나로 GetTime/time/debugprofilestop. C_Timer.After(0) 은 다음 가상 프레임.
 - C_Log.LogMessage: flush_bytes>0 이면 버퍼링 모델(쌓인 바이트가 기준 이상일 때만 파일로 내려쓰고 훅 호출).

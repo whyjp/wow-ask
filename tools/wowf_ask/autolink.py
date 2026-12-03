@@ -116,18 +116,17 @@ def harvest_local(body, store: dict) -> None:
 
 
 # ---------------------------------------------------------------- 후보와 치환
-# 로컬 사전(전체 기술·아이템) 후보에서 제외할 흔한 일반어 [점검: 2~3글자 일반 명사와 겹치는 이름]
+# 로컬 사전(전체 기술·아이템) 후보에서 제외할 흔한 일반어 (2~3글자 일반 명사와 겹치는 이름)
 STOPWORDS = {"공격", "방어", "치유", "회복", "보호", "보호막", "사냥", "채집", "낚시", "요리", "응급치료", "물약", "음식",
              "음료", "화살", "총알", "가방", "반지", "목걸이", "망토", "장갑", "장화", "허리띠", "투구", "갑옷", "방패",
              "지팡이", "단검", "도끼", "철퇴", "검", "활", "총", "마법", "주문", "기술", "특성", "탈것", "부활", "변신",
              "은신", "도약", "돌진", "질주", "명상", "기도", "축복", "저주", "독", "독약", "붕대", "약초", "광석", "가죽",
              "옷감", "보석", "열쇠", "횃불", "물", "빵", "고기", "생선", "얼음", "화염", "냉기", "비전", "신성", "암흑",
              "자연", "번개", "폭풍", "그림자", "빛"}
-_HANGUL_N = re.compile(r"[가-힣]")
 
 
 class Cands(dict):
-    """{한글 이름: (key, ent)}. blockers: 모호해서 후보에서 뺀 이름(더 긴 이름 안의 짧은 이름이 링크되는 것을 막는다)."""
+    """{한글 이름: (key, ent)}. blockers 는 모호해서 후보에서 뺀 이름이다. 더 긴 이름 안의 짧은 이름이 링크되지 않게 한다."""
     blockers: frozenset = frozenset()
 
 
@@ -142,7 +141,7 @@ def build_candidates(log_quests=(), entities: dict | None = None, gear=(), bags=
         name = name.strip()
         if len(name) < 2 or not _HANGUL.search(name) or "{" in name or "}" in name:
             return
-        if prio >= 4 and (len(_HANGUL_N.findall(name)) < 3 or name.replace(" ", "") in STOPWORDS):
+        if prio >= 4 and (len(_HANGUL.findall(name)) < 3 or name.replace(" ", "") in STOPWORDS):
             return  # 로컬 사전은 일반어 오탐을 줄이려고 한글 3자 이상만
         by_name.setdefault(name, {}).setdefault(prio, {})[key] = ent
     for q in log_quests or ():
@@ -179,7 +178,7 @@ def build_candidates(log_quests=(), entities: dict | None = None, gear=(), bags=
 
 
 def link_text(text: str, cands: dict) -> tuple[str, list]:
-    """토큰 밖의 정확히 일치하는 한글 이름을 토큰으로. (새 텍스트, 새로 넣은 key 목록)."""
+    """토큰 밖의 정확히 일치하는 한글 이름을 토큰으로 바꾼다. 반환은 (새 텍스트, 새로 넣은 key 목록)."""
     if not cands or not isinstance(text, str):
         return text, []
     names = sorted(cands, key=len, reverse=True)
@@ -219,9 +218,6 @@ def _rkey(r: dict) -> str | None:
     if r["k"] == "m":
         return map_key(r.get("n"), r.get("x"), r.get("y"))
     return f"{r['k']}:{r.get('id')}" if r.get("id") is not None else None
-
-
-_PHRASE_WORD = re.compile(r"[가-힣]+(?:[가-힣A-Za-z0-9'-]*)")
 
 
 def phrases(lines) -> set:
@@ -274,7 +270,7 @@ def english_phrases(lines) -> set:
     return out
 
 
-def link_fuzzy(text: str, entities: dict | None, taken=()) -> tuple[str, list]:
+def link_fuzzy(text: str, entities: dict | None) -> tuple[str, list]:
     """이번 질의 도구 결과의 NPC 이름(한글 4자 이상)과 한 글자만 다른 구절을 그 NPC 토큰으로 바꾼다(모델 철자 오류 보정).
     한 구절이 둘 이상의 NPC 와 한 글자 차이로 맞으면 건드리지 않는다. 뒤에 조사가 붙어도 이름 길이만큼만 비교한다."""
     names: dict = {}
@@ -336,8 +332,8 @@ def link_english(text: str, en_cands: dict) -> tuple[str, list]:
 def apply(res: dict, log_quests=(), entities: dict | None = None, limit: int = REFS_MAX,
           map_index: dict | None = None, cur_map=None, gear=(), bags=(), local_lookup=None, chain=(),
           en_lookup=None) -> dict:
-    """lines 에 (1) 엔티티 자동 링크, (2) 토큰과 중복되는 이름·레벨·좌표 정리, (3) 지역(좌표) 지도 링크를 적용하고
-    refs(lines 등장 순, 최대 limit)와 entities_used 를 다시 만든다."""
+    """lines 에 엔티티 자동 링크(영어 이름, 철자 오류, 한글 이름), 토큰과 중복되는 이름·레벨·좌표 정리,
+    지역(좌표) 지도 링크를 적용하고 refs(lines 등장 순, 최대 limit)와 entities_used 를 다시 만든다."""
     if not res.get("lines"):
         return res
     used = dict(res.get("entities_used") or {})
@@ -366,7 +362,7 @@ def apply(res: dict, log_quests=(), entities: dict | None = None, limit: int = R
     if entities:
         new = []
         for ln in lines:
-            t, a = link_fuzzy(ln, entities, taken=cands)
+            t, a = link_fuzzy(ln, entities)
             new.append(t)
             for k in a:
                 used.setdefault(k, dict(entities[k]))
@@ -441,7 +437,7 @@ _NAME_XY = re.compile(r"(?P<pre>(?:[가-힣]+\s)?[가-힣]+)\s*\(\s*(?P<x>" + _N
 
 
 def _name_of(pre: str) -> tuple[str, str]:
-    """괄호 앞 구절 → (앞부분, 이름). 앞 낱말이 조사로 끝나면 마지막 낱말만 이름으로 본다."""
+    """괄호 앞 구절을 (앞부분, 이름)으로 나눈다. 앞 낱말이 조사로 끝나면 마지막 낱말만 이름으로 본다."""
     w = pre.split()
     if len(w) == 2 and not _PARTICLE_END.search(w[0]):
         return "", " ".join(w)
@@ -680,7 +676,7 @@ def cleanup_line(line: str, ents: dict, conflicts: list | None = None) -> str:
 
 
 def cleanup(res: dict, ents: dict | None = None) -> dict:
-    """res['lines'] 정리. ents 는 키→엔티티(refs+entities_used). 충돌은 res['link_conflict'] 에 추가."""
+    """res['lines'] 를 정리한다. ents 는 키→엔티티(refs+entities_used)이고, 충돌은 res['link_conflict'] 에 추가한다."""
     em = dict(ents or {})
     for r in res.get("refs") or []:
         if isinstance(r, dict) and r.get("k") and r.get("id") is not None:

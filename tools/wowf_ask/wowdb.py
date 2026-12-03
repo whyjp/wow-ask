@@ -19,7 +19,7 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import claude_runner  # noqa: E402  (수정 금지, harvest_entities 사용)
+import claude_runner  # noqa: E402  (harvest_entities, pick_rank 사용)
 
 MCP_URL = os.environ.get("WOWF_WOWDB_MCP_DIRECT", "https://azeroth.wiki/api/mcp")
 # 기본 python-urllib UA는 403 (2026-12-02 확인). 일반 UA를 쓴다.
@@ -127,19 +127,6 @@ class EntityCache:
                 tmp = self.path.with_name(f"{self.path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
                 tmp.write_text(json.dumps(self.data, ensure_ascii=False), encoding="utf-8")
                 os.replace(tmp, self.path)
-
-
-def _split_records(text: str) -> list[str]:
-    """퀘스트 get_entity 는 data 가 레코드 1개짜리 배열로 온다(2026-12-02 실측). harvest_entities 는 dict 만 받으므로
-    배열이면 레코드마다 {kind, name, data} 로 다시 감싸서 넘긴다."""
-    try:
-        o = json.loads(text)
-    except (TypeError, ValueError):
-        return []
-    if isinstance(o, dict) and isinstance(o.get("data"), list):
-        return [json.dumps({"kind": o.get("kind"), "name": d.get("name") or o.get("name"), "data": d})
-                for d in o["data"][:5] if isinstance(d, dict)]
-    return [text]
 
 
 def pick_rank(ents: list, level: int | None):

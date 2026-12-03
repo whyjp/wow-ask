@@ -546,7 +546,7 @@ end
 
 -- 참조 칩 (24x24 아이콘 버튼 + 툴팁, 13.3)
 local CHIP = 24
-A.SLOT_WARN = 24   -- 1Q-N답(20.3) 중간 답 폴링이 질문당 슬롯을 더 쓰므로 경고 기준을 8 -> 24 (약 두 질문분)
+A.SLOT_WARN = 24   -- 남은 슬롯 경고 기준. 1Q-N답(20.3) 중간 답 폴링이 질문당 슬롯을 더 써서 약 두 질문분으로 잡았다
 function A.MakeRefChip(r)
   local c = makeFrame("Button", nil, U.content, { "BackdropTemplate" })
   if not c then return nil end
@@ -1261,7 +1261,7 @@ function A.Refresh()
   call(U.check, "SetChecked", A.IncludeMeta())
   show(U.recover, left == 0 and not S.busy)
   A.RefreshMemory()
-  A.RefreshThreads()   -- 마지막 시각 갱신
+  A.RefreshThreads()
   if (left == 0) ~= (U.noticeShift and true or false) then A.Layout() end   -- 복구 버튼이 생기거나 사라질 때만
   setEnabled(U.recover, not A.InCombat())
   setEnabled(U.clear, true)
@@ -1387,7 +1387,7 @@ function A.BuildMemory()
   call(U.memClose, "SetPoint", "BOTTOMRIGHT", p, "BOTTOMRIGHT", -12, 10)
   call(U.memClose, "SetScript", "OnClick", function() call(U.mem, "Hide") end)
   call(p, "Hide")
-  A.Layout()   -- 가림막 위치
+  A.Layout()
   return p
 end
 

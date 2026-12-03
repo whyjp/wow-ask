@@ -358,7 +358,7 @@ def sc_exhaust():
     db = m.to_py(m.g.WowfAskDB)
     check("exhaust: reloadProbe.before=256", db["reloadProbe"]["before"] == 256)
     common("exhaust", m)
-    # 64개 모두 로드된 상태로 시작
+    # 256개 모두 로드된 상태로 시작
     m2 = new_mock("exhaust_all", Backend(), preloaded=[slot_name(n) for n in range(1, 257)])
     boot(m2)
     m2.slash("")
@@ -3096,7 +3096,7 @@ def sc_threads_limits():
     A(m).NewChat()
     A(m).SwitchThread(L(tid))
     check("ten: 대화별 스크롤 위치 유지(맨 위 -> 돌아와도 맨 위)", A(m).ui.scrollPos == 0 and A(m).ui.maxScroll > 0)
-    # LRU 10개 (24.2 정정): 질문하거나 열면 맨 앞, 11개째 생성 시 가장 오래 사용하지 않은 것 삭제(활성·진행 중 제외)
+    # LRU 10개 (24.2): 질문하거나 열면 맨 앞, 11개째 생성 시 가장 오래 사용하지 않은 것 삭제(활성·진행 중 제외)
     check("lru: 상수 THREAD_MAX=10, 화면 표시 턴 THREAD_TURNS_SHOWN=10, 모델 전송 상한 HIST_SEND_MAX=4",
           (A(m).THREAD_MAX, A(m).THREAD_TURNS_SHOWN, A(m).HIST_SEND_MAX) == (10, 10, 4))
     for other in [k for k in db_of(m)["threads"] if k != tid]:   # 스크롤 시험에서 만든 빈 대화 정리

@@ -1,5 +1,5 @@
 -- WowfAsk Core: 안전 접근, 시계, 이스케이프, 프레임 전송(C_Log + pump), 타이머.
--- 계약: docs/11-mvp-contract.md 2~3절. PoC 애드온의 검증된 코드를 단순화해 옮겼다(의존하지 않음).
+-- 계약: docs/11-mvp-contract.md 2~3절. PoC 애드온에 의존하지 않는다.
 WowfAsk = WowfAsk or {}
 local A = WowfAsk
 
@@ -8,7 +8,7 @@ A.SLOT_COUNT = 256   -- 계약 18.1: 슬롯 풀 256 (WowfAskSlot001..256)
 -- 슬롯 윈도우 (한 곳에서 관리): 백엔드가 응답을 쓰는 칸 수. 애드온은 크기를 가정하지 않고(empty/다른 qid 면 다음 칸)
 -- 다음 질의는 "읽은 가장 큰 슬롯 + 1" 부터 시작한다(잔여 칸 재사용). 상수는 문서·테스트 기준값.
 A.WINDOW_SINGLE = 12   -- 프리셋/캐시 적중 단일 답 (계약 4절)
-A.WINDOW_MULTI = 48    -- ask 질의 (25.4 v11.0: 20->48, 백엔드 slot..slot+47, 256에서 잘림; 2~300초 폴링 약 45회)
+A.WINDOW_MULTI = 48    -- ask 질의 (25.4 v11.0: 백엔드 slot..slot+47, 256에서 잘림; 2~300초 폴링 약 45회)
 A.WINDOW = A.WINDOW_SINGLE
 A.PUMP_LINES = 14
 A.PUMP_LEN = 3900          -- PUMP payload("n=<i>;pad=...") 바이트 수
@@ -244,7 +244,7 @@ function A.After(sec, fn)
 end
 
 ---------------------------------------------------------------------------
--- UI 층 순서 (strata / level) — 모든 UI 프레임의 기준은 이 표 한 곳. README "UI 층 순서" 참고.
+-- UI 층 순서 (strata / level). 모든 UI 프레임의 기준은 이 표 한 곳. README "UI 층 순서" 참고.
 -- 규칙: 프레임 level = 층 level + offset. 층에 등록되지 않은 하위 프레임(템플릿이 만든 것 포함)은 부모 level+1
 -- 로 재귀 설정한다. 층 사이 간격(10)은 한 층 안의 최대 깊이보다 커야 한다(대화 층: 스크롤 0, 내용 +1, 말풍선 +2,
 -- 말풍선의 하위 +3). 오버레이(기억 패널)와 가림막은 strata 를 한 단계 위로 올려 level 이 흔들려도 대화 위에 있다.

@@ -2,7 +2,7 @@
 local A = WowfAsk
 
 A.state = {
-  nextSlot = 1,          -- 다음 질의의 시작 슬롯 (65 이상이면 소진)
+  nextSlot = 1,          -- 다음 질의의 시작 슬롯 (A.SLOT_COUNT 를 넘으면 소진)
   loadedSet = {},        -- 이 세션에서 로드된(또는 시작 시 이미 로드된) 슬롯
   loadedCount = 0,
   slotsLoaded = 0,       -- 시작 시 이미 로드돼 있던 슬롯 수
@@ -99,7 +99,7 @@ function A.SaveReloadProbe()
 end
 
 -- 폴링 시각 (25.4, v11.0): 질의 후 2초, 이후 4초 간격 60초까지, 이후 8초 간격, 절대 상한 300초까지
--- (2, 6, 10 ... 58, 62, 70, 78 ... 294, 300: 46회, ask 윈도우 48칸 안). 고정 60초 GIVEUP 은 폐지: 무활동 25초 / 절대 300초로 판정한다.
+-- (2, 6, 10 ... 58, 62, 70, 78 ... 294, 300: 46회, ask 윈도우 48칸 안). 판정은 무활동 25초 / 절대 300초.
 A.IDLE_LIMIT_SEC = 25    -- 하트비트(3초) 대비 여유
 A.ABS_LIMIT_SEC = 300
 A.IDLE_TEXT = "백엔드 응답이 없습니다(서비스 확인 필요)"
@@ -470,7 +470,7 @@ local function dropWaitBubble(q)
   if q.pendingId then A.ChatRemove(q.pendingId); q.pendingId = nil end
 end
 
--- 답이 이미 있는 상태에서 60초가 지남: 답은 유지하고 마친다(GIVEUP 은 60초에서만)
+-- 답이 이미 있는 상태에서 시간 초과/무활동: 답은 유지하고 마친다
 local function partTimeout(q, reason)
   dropWaitBubble(q)
   q.resolved = true
@@ -558,14 +558,14 @@ poll = function(q)
   local rec, loaded, reason = A.LoadSlot(n)
   q.lastReason = reason
   if rec and rec.qid == q.qid then noteActivity(q, rec) end
-  -- 중간 답 (20.3): 표시하고 3초 간격으로 계속 폴링, 60초에서만 판정
+  -- 중간 답 (20.3): 표시하고 계속 폴링
   if rec and rec.qid == q.qid and rec.status == "part" then
     if type(rec.want) == "table" and type(A.HandleWant) == "function" and not q.wantDone then
       q.wantDone = true
       A.HandleWant(rec.want)
     end
     showAnswers(q, rec)
-    q.partial = true   -- answers 가 없어도 part (22.1): 4초 폴링, GIVEUP 은 60초에서만
+    q.partial = true   -- answers 가 없어도 part (22.1)
     if (q.shownN or 0) > 0 then
       ensureWaitBubble(q)
       if type(A.Notice) == "function" then pcall(A.Notice, "자세한 답 확인 중…") end

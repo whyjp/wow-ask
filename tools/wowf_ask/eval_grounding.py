@@ -21,7 +21,7 @@ import random
 import re
 import sys
 import time
-from collections import Counter, defaultdict
+from collections import defaultdict
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -73,7 +73,7 @@ def local_cfg(ctx: dict) -> dict | None:
 
 
 def wiki_cfg() -> dict | None:
-    """service.wiki_mcp_config(repo) 와 같은 설정(서비스 모듈을 import 하지 않고 재현: K 작업 중 import 실패 방지)."""
+    """service.wiki_mcp_config(repo) 와 같은 설정. 서비스 모듈을 import 하지 않고 재현한다."""
     wiki_dir = REPO / "wiki"
     if not (wiki_dir.is_dir() and (HERE / "wiki_mcp.py").is_file()):
         return None

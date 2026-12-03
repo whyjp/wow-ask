@@ -1,15 +1,13 @@
 """계약 22.2: 깊은 답 진행 단계와 확인된 사실 (표준 라이브러리만).
 
 - StageTracker: claude_runner.normalize_events 결과(+러너의 내부 이벤트 tool_body)로 현재 단계를 갱신한다.
-    tr = StageTracker(); changed = tr.on_event(ev); tr.stage, tr.label, tr.n, tr.steps
-- facts_from_tool_result(tool_name, body_text, ctx) -> list[Fact]: **도구 결과 템플릿만**으로 사실 줄을 만든다
-  (모델 문장 금지). Fact = {"text", "kind", "src"[, "ref"]}. ctx = {"faction", "race", "class", "quests"?}.
-- FactBook(ctx): 사실 누적(한 번 나온 사실은 유지, 중복 제거, 최대 6개, 각 160자). add(tool_name, body) -> bool(늘었음),
-  facts(텍스트 목록용 dict 목록), refs() (factrefs, 최대 16).
-- Progress(ctx): 위 둘을 묶은 편의 객체. on_event(ev) -> bool(단계나 사실이 바뀜), snapshot() -> {progress, steps, facts, factrefs}.
+- facts_from_tool_result(tool_name, body_text, ctx): 도구 결과 템플릿만으로 사실 줄을 만든다(모델 문장 금지).
+  Fact = {"text", "kind", "src"[, "ref"]}. ctx = {"faction", "race", "class", "quests"?}.
+- FactBook(ctx): 사실을 누적한다. 한 번 나온 사실은 유지하고 중복은 뺀다. 최대 6개, 각 160자. refs()는 factrefs(최대 16).
+- Progress(ctx): 위 둘을 묶는다. on_event(ev)는 단계나 사실이 바뀌면 True.
 
 러너(claude_runner.ask_stream)는 정규화한 tool_result 이벤트에 "name"(도구 이름)과 "body"(결과 본문)를 붙여 on_event 로 넘긴다
-({"type": "tool_result", "id", "ok", "bytes", "name", "body"}). 예전 이름 "tool_body" 도 받는다.
+({"type": "tool_result", "id", "ok", "bytes", "name", "body"}). "tool_body" 타입도 받는다.
 라벨에는 질문 원문이나 개인 정보를 넣지 않는다: 도구 종류와 도구 인자 `name`(지명/퀘스트/NPC 이름)만.
 """
 from __future__ import annotations
@@ -23,7 +21,6 @@ MAX_FACT_CHARS = 160
 MAX_LABEL = 60
 MAX_STEPS = 6
 MAX_REFS = 16
-STAGES = ("plan", "lookup", "state", "web", "game", "wiki", "compose")
 FACTION_KO = {"Alliance": "얼라이언스", "Horde": "호드", "contested": "분쟁"}
 PLACE_FLAG_KO = {"flight_master": "비행 조련사", "innkeeper": "여관주인", "vendor": "상인", "trainer": "기술 전문가",
                  "banker": "은행원", "auctioneer": "경매인", "stable_master": "야수 관리인", "repair": "수리",
@@ -221,7 +218,7 @@ def _spell(o: dict, ctx: dict) -> list:
 
 
 def _chain(o: dict, ctx: dict) -> list:
-    """local_chain(큐레이션 체인 + 플레이어 진행 대조): `체인: <이름> 완료 N/M, 현재 <단계>`.
+    """local_chain(큐레이션 체인 + 플레이어 진행 대조)을 `체인: <이름> 완료 N/M, 현재 <단계>` 사실로 만든다.
     진행 계산이 없으면(progress_available=False, 프로필 없음) 사실로 만들지 않는다. 진영은 ctx 진영 것만(없으면 하나일 때만).
     implied_done(뒤 단계가 진행돼 지난 것으로 본 단계)은 '(추정 k)'로 표기한다."""
     ch = o.get("chain") if isinstance(o.get("chain"), dict) else {}
@@ -337,7 +334,7 @@ class FactBook:
 
 
 class Progress:
-    """서비스용 묶음: on_event(ev) 하나로 단계와 사실을 갱신한다."""
+    """StageTracker 와 FactBook 을 on_event(ev) 하나로 갱신한다."""
 
     def __init__(self, ctx: dict | None = None, clock=time.monotonic):
         self.tracker = StageTracker(clock)

@@ -7,7 +7,7 @@ Writes: data/addons.json, docs/generated/inventory.md
 Never writes outside this repo. Never copies addon files. Never emits account IDs,
 character names, chat history or SavedVariables *values* (structure/key names only).
 """
-import json, os, re, sys, datetime, hashlib
+import json, os, re, datetime, hashlib
 from pathlib import Path
 
 GAME = Path(os.environ.get("WOW_ROOT", r"C:\World of Warcraft\_forever_"))

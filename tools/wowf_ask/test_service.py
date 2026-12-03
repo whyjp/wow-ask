@@ -264,7 +264,7 @@ class ServiceTest(unittest.TestCase):
             e.frame("Q", **{**BASE_Q, "intent": "ask"}, text="", qid=f"{SID}-2", slot="60")  # 빈 질문 → 오류
             e.settle()
             self.assertIn('intent = "ask"', read_slot(e.store.root, 1))
-            self.assertIn('status = "error"', read_slot(e.store.root, 60))   # ask 윈도우가 20칸(계약 22)이라 겹치지 않게
+            self.assertIn('status = "error"', read_slot(e.store.root, 60))   # ask 윈도우가 48칸(계약 22)이라 겹치지 않게
             self.assertIn('err = "bad_query"', read_slot(e.store.root, 60))
             logs = "\n".join(e.out)
             costs = e.costs_path.read_text(encoding="utf-8")
@@ -373,7 +373,7 @@ class ConversationTest(unittest.TestCase):
         self.assertEqual(qs[0], {"title": "늑대 사냥", "id": 123, "lv": 10, "done": 1})
         self.assertEqual(qs[1], {"title": "숲의 위협", "id": 456, "lv": 12})
         self.assertEqual(qs[2], {"title": "제목만"})      # 잘못된 id/lv는 버리고 제목 유지
-        self.assertEqual(qs[3], {"title": "옛제목"})      # 옛 문자열 형식 호환
+        self.assertEqual(qs[3], {"title": "옛제목"})      # 제목만 있는 문자열 형식 호환
         self.assertEqual(q["meta"]["gear"], {"ilvl": 31, "items": [2589, 3, 7]})
         ctx = sv.context_line(q)
         self.assertIn("평균 아이템 레벨 31", ctx)

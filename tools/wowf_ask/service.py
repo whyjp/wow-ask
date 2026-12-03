@@ -4,7 +4,7 @@
     python -X utf8 tools/wowf_ask/service.py --no-claude --fake-delay 3   # 가짜 runner
 
 General.log tail → WFA 프레임 → HELLO(슬롯 리셋) / Q(검증→캐시→claude_runner.ask, 작업 스레드 1개) / GIVEUP.
-응답은 슬롯 윈도우 12개(`start..min(start+11, 64)`)에 원자적으로 쓴다.
+응답은 슬롯 윈도우 12개(`start..min(start+11, 256)`)에 원자적으로 쓴다.
 """
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ import retention as retention_mod  # noqa: E402  (계약 26.4 보관 정리)
 
 try:  # 진행 단계·확인된 사실 (계약 22, Q 소유 progress.py). 없으면 같은 시그니처의 최소 스텁
     from progress import StageTracker, facts_from_tool_result  # noqa: E402
-except ImportError:  # pragma: no cover - Q 의 모듈이 생기면 그것을 쓴다
+except ImportError:  # pragma: no cover
     _STUB_MAP = (("mcp__wowlocal", "lookup", "로컬 DB 조회"), ("wowlocal", "lookup", "로컬 DB 조회"),
                  ("mcp__wowdb", "lookup", "wowdb에서 확인"), ("wowdb", "lookup", "wowdb에서 확인"),
                  ("WebSearch", "web", "웹에서 검색"), ("WebFetch", "web", "웹 페이지 확인"),
@@ -81,7 +81,6 @@ STATE_PARTS_MAX = 40
 NAMES_MAX = 5000          # 계약 13.4: names_ko.json 상한
 NAMES_PER_FRAME = 8
 _NAME_KEY_RE = re.compile(r"^([siqgm])(\d{1,8})$")  # m<map> = 지역 이름 (16.3)
-CAP_KEYS = ("wp", "owm", "sq", "un")
 _CAP_RE = re.compile(r"^(wp|owm|sq|un)([01])$")
 REFS_MAX = 16
 HISTORY_TURNS = 4        # 계약 12.3: sid별 최근 4턴
@@ -107,7 +106,7 @@ EVIDENCE_ITEM_MAX = 64 * 1024     # 근거 검증 증거: 건당
 EVIDENCE_TOTAL_MAX = 512 * 1024   # 질의당
 PROGRESS_MIN_SEC = 1.5    # 계약 22: 진행 레코드 재기록 최소 간격(합침)
 FACTS_MAX = 6
-FALLBACK_HEAD = "시간이 걸려 답을 완성하지 못했습니다. 확인된 사실만 알려 드립니다."        # 멀티 앤서(fast/deep) 질의의 슬롯 윈도우. 일반/프리셋은 WINDOW(12)
+FALLBACK_HEAD = "시간이 걸려 답을 완성하지 못했습니다. 확인된 사실만 알려 드립니다."
 BASE_POLL_SCHEDULE = (2, 12, 16, 20, 24, 28, 32, 36, 42, 50, 60)   # 4절 폴링 스케줄
 POLL_SEC = 0.02
 HEAD_LEN = 64
@@ -117,7 +116,7 @@ TTL_SEC = 7 * 86400      # 프리셋(hunt/growth)
 TTL_ASK_SEC = 86400      # 자유 질문(ask)
 TTL_LOW_SEC = 3600       # conf=low
 
-# ---------------------------------------------------------------- 프레임 (PoC poc_protocol에서 복사·단순화)
+# ---------------------------------------------------------------- 프레임
 _UNESC = {"%25": "%", "%3B": ";", "%3D": "=", "%7C": "|", "%0A": "\n"}
 _UNESC_RE = re.compile(r"%(25|3B|3D|7C|0A)", re.IGNORECASE)
 _ESC = (("%", "%25"), (";", "%3B"), ("=", "%3D"), ("|", "%7C"), ("\n", "%0A"))
@@ -197,7 +196,7 @@ def query_input(p: dict) -> dict:
         if len(parts) == 4:  # 계약 11.1: id,lv,done,title
             quests.append({"id": parts[0].strip(), "lv": parts[1].strip(), "done": parts[2].strip(),
                            "title": parts[3]})
-        else:                # 옛 형식: 제목만
+        else:                # 제목만 있는 형식
             quests.append(item)
     if quests:
         meta["quests"] = quests
@@ -218,7 +217,7 @@ def key_hash(key: str | None) -> str | None:
     return hashlib.sha256(key.encode("utf-8")).hexdigest()[:10] if key else None
 
 
-# ---------------------------------------------------------------- tail (PoC poc_watch.FileTail 단순화)
+# ---------------------------------------------------------------- tail
 class FileTail:
     """핸들을 쥐지 않는 tail. 매 poll: stat → 열기 → 읽기 → 닫기.
     재생성/절단: 파일 ID 변경, 크기 < offset, 머리 64바이트 불일치 → offset 0."""
@@ -559,7 +558,7 @@ FAKE_ENTITIES = {
               "zone": "Elwynn Forest", "hp": "/forever/quests/givers/auntie-bernice-stonefield"},
 }
 
-# 긴 답변 샘플(16.1 한도 시험·대시보드 개발용). 1~3줄은 기존 샘플과 같고 그 뒤에 이어진다.
+# 긴 답변 샘플(16.1 한도 시험·대시보드 개발용)
 FAKE_LONG_LINES = [
     "1. 먼저 {g:Auntie Bernice Stonefield}에게 가서 퀘스트를 받습니다.",
     "2. 근처 늑대를 사냥하며 {i:Linen Cloth}를 모읍니다(재봉 재료).",
@@ -871,9 +870,6 @@ def detail(rec: dict) -> dict:
     return d
 
 
-_STAGE_SRC = {"lookup": None, "web": "웹 검색", "game": "게임", "state": "저장된 내 정보", "wiki": "위키"}
-
-
 def stage_list(rec: dict, running: bool = False) -> list:
     """progress_log → stage_limits [{label, tool, ms(소요), limit_ms(null=한도 없음), stalled, running, start_ms}]
     (계약 25.5, 대시보드 모양). 한도는 라벨의 출처로 추정하고, 모델 생성 단계는 정상일 때 null."""
@@ -934,7 +930,7 @@ class QueryStore:
 
 
 def _declares(fn, name: str) -> bool:
-    """**kw 가 아니라 이름으로 받는 인자인지(모르는 러너에는 넘기지 않는다)."""
+    """fn 이 name 을 명시 인자로 선언했는지. **kw 로 받는 경우는 해당하지 않는다(모르는 러너에는 넘기지 않는다)."""
     try:
         return name in inspect.signature(fn).parameters
     except (TypeError, ValueError):
@@ -1265,7 +1261,7 @@ class AskService:
                  deep_timeout: float = DEEP_TIMEOUT, local=None, local_mcp: dict | None = None,
                  wiki_mcp: dict | None = None, lexicon=None, grounding_slot: bool = False,
                  threads: "memory.ThreadStore | None" = None, retention: "retention_mod.Retention | None" = None):
-        # 계약 26: L1 스레드 메모리(없으면 기존 sid 대화 이력 4턴 경로)와 보관 정리
+        # 계약 26: L1 스레드 메모리(없으면 sid 대화 이력 4턴 경로)와 보관 정리
         self.threads = threads
         self.retention = retention
         self._thread_by_qid: dict = {}    # qid → {tid, tn, nomem, pid}
@@ -1534,7 +1530,7 @@ class AskService:
 
     def _ground(self, job, rec, res, prog) -> None:
         """관찰 모드 검증: 최종 lines 를 이번 질의 도구 결과(prog.evidence)로 판정해 대시보드 레코드에만 남긴다.
-        예외는 삼킨다. 슬롯·costs 에는 증거 본문을 넣지 않는다."""
+        예외는 건수와 로그만 남기고 답에는 영향을 주지 않는다. 슬롯·costs 에는 증거 본문을 넣지 않는다."""
         if self.lexicon is None or prog is None or not res.get("ok") or res.get("fallback"):
             return
         t0 = time.perf_counter()
@@ -1788,9 +1784,6 @@ class AskService:
         if record.get("calls"):
             self._say(f"게임 호출 {len(record['calls'])}건 요청 → 슬롯 {written[0]}~{written[-1]}")
 
-    def game_mcp_for(self, qid) -> dict | None:
-        return self._game_by_qid.get(qid)
-
     def on_names(self, fr: Frame):
         """게임이 확인한 한글 이름 학습. 로그에는 건수만(이름 내용 금지)."""
         pairs = parse_names(fr.payload)
@@ -1999,7 +1992,7 @@ class AskService:
             self._game_by_qid[qid] = {"command": sys.executable,
                                       "args": [str(HERE / "game_mcp.py"), "--rpc-dir", str(d),
                                                "--catalog", str(self.catalog_path)]}
-        if q["intent"] == "ask":  # 계약 22: 질의 시작 즉시(첫 폴링 전) '질문 분석' 진행 레코드, 윈도우 20칸
+        if q["intent"] == "ask":  # 계약 22: 질의 시작 즉시(첫 폴링 전) '질문 분석' 진행 레코드, 윈도우 WINDOW_MULTI칸
             self._win_by_qid[qid] = WINDOW_MULTI
             self._beats[qid] = HeartBeat(self, qid, q["intent"], slot, t_recv, rec)   # 즉시 plan 레코드 + 3초 하트비트
         self.jobs.put(Job(qid, fr.sid, q, key, slot, t_recv))
@@ -2113,7 +2106,7 @@ class AskService:
                     if not res.get("lines"):
                         res = {"ok": False, "error": "empty answer", "meta": res.get("meta")}
                 if not from_early and not (early is not None and res.get("lines") == early["lines"]):
-                    self._ground(job, rec, res, prog)   # (줄을 먼저 쓸 때 이미 검증했으면 다시 하지 않음)  # 근거 검증(관찰 모드): 답·신뢰도는 바꾸지 않는다
+                    self._ground(job, rec, res, prog)   # 근거 검증(관찰 모드): 답·신뢰도는 바꾸지 않는다. 줄을 먼저 쓸 때 검증했으면 다시 하지 않는다
                 sess = self.rpc.get(job.qid) if self.rpc is not None else None
                 if sess is not None and sess.n_calls:  # 실시간 게임 값을 쓴 답은 캐시하지 않는다
                     self._nocache.add(job.qid)
@@ -2246,7 +2239,7 @@ class AskService:
         """fast/deep 를 동시에 시작하고 완료 순서대로 슬롯에 쓴다. 상태: pending → part → final."""
         st = MultiState(job.sid)
         self._active[job.qid] = st
-        self._win_by_qid[job.qid] = WINDOW_MULTI  # 20칸: part·최종·호출 레코드 모두 같은 윈도우
+        self._win_by_qid[job.qid] = WINDOW_MULTI  # part·최종·호출 레코드 모두 같은 윈도우
         smcp = self._mcp_by_qid.pop(job.qid, None)
         gmcp = self._game_by_qid.pop(job.qid, None)
         base_fast = {"tier": "fast", "proc_holder": st.procs["fast"]}
@@ -2380,7 +2373,7 @@ class AskService:
         self.bus.publish("query", summary(rec))
 
     def _write_part(self, job, st, res):
-        """첫 답(fast): status="part", 누적 answers, tiers_pending={"deep"} 를 윈도우 12칸에 쓴다."""
+        """첫 답(fast): status="part", 누적 answers, tiers_pending={"deep"} 를 윈도우(WINDOW_MULTI칸)에 쓴다."""
         st.phase = "part"
         with self.lock:
             if job.qid in self.giveups:

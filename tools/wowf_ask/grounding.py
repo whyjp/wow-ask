@@ -23,7 +23,6 @@ from pathlib import Path
 VERDICTS = ("supported", "unsupported", "contradicted", "unverifiable", "opinion", "general")
 FACTIONS = ("Alliance", "Horde")
 FACTION_WORDS = {"호드": "Horde", "얼라이언스": "Alliance", "얼라": "Alliance"}
-OPPOSITE = {"Alliance": "Horde", "Horde": "Alliance"}
 TOKEN_RE = re.compile(r"\{([siqgm]):([^{}|\n]{1,60})\}")
 TOKEN_KIND = {"q": "quest", "g": "npc", "i": "item", "s": "spell"}
 
@@ -267,7 +266,7 @@ class ListRec:
 @dataclass
 class Corpus:
     entries: list = field(default_factory=list)      # [{eid, tool, src, ok, bytes}]
-    text: str = ""                                     # 모든 정상 결과 본문(정규화) — 이름/수치 부분 일치
+    text: str = ""                                     # 모든 정상 결과 본문(정규화): 이름/수치 부분 일치
     raw_text: str = ""                                 # 정규화 전(좌표·창 검색)
     records: dict = field(default_factory=dict)        # 이름 → [Record]
     lists: list = field(default_factory=list)          # [ListRec]
@@ -276,7 +275,7 @@ class Corpus:
     counts: list = field(default_factory=list)         # [(n, entry)]
     ctx_text: str = ""                                 # [캐릭터]/퀘스트 로그(정규화)
     ctx_ids: set = field(default_factory=set)
-    question: str = ""                                 # 질문 원문(정규화) — 엔티티 언급만 지지
+    question: str = ""                                 # 질문 원문(정규화): 엔티티 언급만 지지
 
     def recs(self, name: str) -> list:
         return self.records.get(norm(name), [])
@@ -969,9 +968,6 @@ def verify(claims, corpus: Corpus, ctx: dict | None = None) -> list[Verdict]:
         fn = _CHECK.get(cl.kind)
         out.append(fn(cl, corpus, ctx) if fn else Verdict(cl, "unverifiable", "none", "판정기 없음"))
     return out
-
-
-SEVERITY = {"contradicted": 4, "unsupported": 3, "ref": 2, "supported": 1}
 
 
 def sentence_status(vs: list[Verdict]) -> str:

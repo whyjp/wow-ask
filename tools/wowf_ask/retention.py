@@ -190,6 +190,6 @@ class Retention:
         return total
 
     def state(self) -> dict:
-        """/api/state.retention 모양(D): {last_run, enabled, size_bytes, deleted:{threads,cache,rpc,profiles,history}}."""
+        """/api/state.retention 모양(D): {last_run, enabled, size_bytes, deleted:{threads,cache,rpc,profiles,history}, days}."""
         return {"last_run": self.last_run, "enabled": self.enabled, "size_bytes": self.size_bytes(),
                 "deleted": dict(self.deleted), "days": self.days}

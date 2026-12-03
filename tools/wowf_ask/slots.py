@@ -1,6 +1,6 @@
 """WowfAsk LoD 슬롯 풀 (docs/11 1·4절). 표준 라이브러리만.
 
-    python -X utf8 tools/wowf_ask/slots.py init    # dev/WowfAskSlots/WowfAskSlot001..064 생성 (멱등)
+    python -X utf8 tools/wowf_ask/slots.py init    # dev/WowfAskSlots/WowfAskSlot001..256 생성 (멱등)
     python -X utf8 tools/wowf_ask/slots.py reset   # Data.lua 전부 status="empty"
 """
 from __future__ import annotations
@@ -10,7 +10,7 @@ import sys
 import time
 from pathlib import Path
 
-N_SLOTS = 256  # 계약 18.1: RPC 모드가 질의당 슬롯을 더 쓰므로 64 → 256
+N_SLOTS = 256  # 계약 18.1: RPC 모드가 질의당 슬롯을 더 쓴다
 WINDOW = 12
 INTERFACE = 16001
 REPO = Path(__file__).resolve().parent.parent.parent
@@ -171,7 +171,7 @@ class SlotStore:
         return self.root / slot_name(n)
 
     def init(self) -> int:
-        """64개 폴더·TOC·Data.lua 생성. 멱등: TOC는 내용이 다를 때만, Data.lua는 없을 때만 쓴다. 쓴 파일 수 반환."""
+        """슬롯 폴더·TOC·Data.lua 를 만든다. 멱등: TOC는 내용이 다를 때만, Data.lua는 없을 때만 쓴다. 쓴 파일 수 반환."""
         changed = 0
         for n in range(1, self.n + 1):
             d = self.dir(n)
@@ -193,7 +193,7 @@ class SlotStore:
 
     def write(self, n: int, record: dict) -> Path:
         d = self.dir(n)
-        if not d.is_dir():  # 실행 중 새 폴더는 클라이언트가 모른다 → 만들지 않는다
+        if not d.is_dir():  # 실행 중 새 폴더는 클라이언트가 모른다. 만들지 않는다
             raise SlotError(f"slot folder missing: {slot_name(n)}")
         p = d / "Data.lua"
         _write_atomic(p, render_data(n, fit_record(n, record)))
@@ -204,7 +204,7 @@ class SlotStore:
         return list(range(start, min(start + count - 1, self.n) + 1))
 
     def write_window(self, start: int, count: int, record: dict) -> tuple[list[int], list[str]]:
-        """start..min(start+count-1, 64)에 같은 레코드. (쓴 슬롯, 오류) 반환. 한 슬롯 실패해도 나머지는 계속."""
+        """start..min(start+count-1, n_slots)에 같은 레코드. (쓴 슬롯, 오류) 반환. 한 슬롯 실패해도 나머지는 계속."""
         ok, errs = [], []
         for n in self.window(start, count):
             try:

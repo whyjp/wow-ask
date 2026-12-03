@@ -43,7 +43,7 @@ BLOCK_PREFIXES = (
     "C_AuctionHouse", "GetTrade", "C_Club", "C_Calendar", "GetPlayerInfoByGUID", "GetAccount",
     "C_Social", "C_AccountInfo", "GetNumFriends", "C_Contacts", "C_LFGList.GetSearchResultInfo",
     "GetBattlefield", "GetPlayerFacing",
-    # 18.2-3 확장(코디네이터 결정, 다른 플레이어 정보 노출 방지). C_EncounterJournal은 넣지 않는다.
+    # 18.2-3 확장: 다른 플레이어 정보 노출을 막는다. C_EncounterJournal은 넣지 않는다.
     "C_PvP", "C_RecentAllies", "C_Commentator", "C_PartyInfo", "C_LFGInfo", "C_ClubFinder", "C_SocialQueue",
     "C_Reporting", "C_TTSSettings", "C_VoiceChat", "C_WowTokenPublic", "C_StoreSecure",
 )

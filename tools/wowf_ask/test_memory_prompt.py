@@ -44,7 +44,7 @@ class ThreadBlockTest(unittest.TestCase):
         self.assertIn("NPC: {g:6737} 샤우시", p)
 
     def test_four_turn_boundary_and_digest(self):
-        """정정(2026-12-03): 이전 대화 4턴. 5번째 이전 턴부터는 [앞부분 요지]로 밀려난다."""
+        """이전 대화 4턴. 5번째 이전 턴부터는 [앞부분 요지]로 밀려난다."""
         th = cr.validate_query({**BASE, "thread": thread(13)})["thread"]
         self.assertEqual(cr.THREAD_TURNS, 4)
         self.assertEqual(len(th["turns"]), 4)

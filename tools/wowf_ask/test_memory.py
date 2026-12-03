@@ -63,7 +63,7 @@ class ThreadStoreTest(unittest.TestCase):
             self.st.record(TID, q=f"질문{i} " + "가" * 300, a="답" * 500, conf="mid", qid=f"x-{i}", pid=PID, tn=i,
                            ents=[{"k": "q", "id": 1000 + i, "n": f"퀘{i}"}, {"k": "i", "id": 2000 + i, "n": "템"}])
         th = self.st.load(TID)
-        self.assertEqual(len(th["turns"]), 4)                     # D2 정정: 최근 4턴
+        self.assertEqual(len(th["turns"]), 4)                     # 최근 4턴
         self.assertEqual(th["turns"][0]["tn"], 10)
         self.assertEqual(len(th["digest"]), 9)                    # 밀려난 1~9턴은 요지 줄
         self.assertLessEqual(len(th["digest"][0]["q"]), 60)
