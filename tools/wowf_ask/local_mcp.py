@@ -183,7 +183,8 @@ TOOLS = [
     },
     {
         "name": "local_npc",
-        "description": "NPC 하나(id 또는 name): 레벨, 칭호, 위치(uiMapId, x, y, 최대 15곳), 주는/받는 퀘스트.",
+        "description": "NPC 하나(id 또는 name): 레벨, 칭호, 위치(uiMapId, x, y, 최대 15곳), 주는/받는 퀘스트, 드롭 아이템, "
+                       "처치당 골드(gold_per_kill, forever-db).",
         "inputSchema": {"type": "object", "properties": dict(_ID_OR_NAME), "additionalProperties": False},
     },
     {
@@ -195,6 +196,7 @@ TOOLS = [
                        "세트(item_set_id, item_set_name), 평판 요구(required_reputation: 진영과 단계, min_faction_id, min_reputation), "
                        "명예 계급 요구(required_pvp_rank), 드롭 NPC/오브젝트(대표 좌표), 판매 NPC, 보상으로 주는 퀘스트, 시작하는 "
                        "퀘스트. 속성은 wago ItemSparse(포에버 1.60.1.71139), 능력치·무기 피해는 wowsims/forever(MIT). "
+                       "drop_rates(드롭 확률 %, 상위 10), vendor_prices(관측 판매 가격), sold_by_extra(추가 판매 NPC)는 forever-db(GPL-3.0). "
                        "overridden 이 있으면 그 필드는 원본(QuestieDB 등)과 다르고 클라이언트 값 우선 정책으로 바뀐 것이다"
                        "(source_value 원본, winner 최종 출처, note=suspect_client_value 면 클라이언트 값이 의심스러움).",
         "inputSchema": {"type": "object", "properties": dict(_ID_OR_NAME), "additionalProperties": False},
@@ -685,6 +687,8 @@ class LocalServer:
                                        "class_mask", "zone_id", "ui_map_id", "objectives_ko", "objectives_en")
                 if r.get(k) is not None}
         self._mark(body, "quest", qid)
+        if r.get("ko_source"):                   # 한국어 목표를 forever-db(포에버 델타 전용 id)로 채운 행
+            body["ko_source"] = r["ko_source"]
         if r.get("repeatable"):                  # QuestieDB specialFlags 반복 가능(일일/주간 구분은 원천에 없음)
             body["repeatable"] = True
             body["repeatable_note"] = "반복 가능 퀘스트(QuestieDB specialFlags). 일일·주간 여부는 로컬 원천에 없다."
@@ -722,7 +726,43 @@ class LocalServer:
         ids = [d["id"] for d in drops if nid in json.loads(d["npc_drops"] or "[]")]
         if ids:
             body["drops"] = self._refs("item", ids)
+        if self._has("fdb_npc_gold"):            # forever-db(Drop Tables 처치 기록): 처치당 골드
+            g = self.db.q("SELECT avg_copper, min_copper, max_copper, kills FROM fdb_npc_gold WHERE npc_id=?", (nid,))
+            if g and g[0]["avg_copper"] is not None:
+                body["gold_per_kill"] = {"avg_text": _money_ko(g[0]["avg_copper"]), "avg_copper": g[0]["avg_copper"],
+                                         "min_copper": g[0]["min_copper"], "max_copper": g[0]["max_copper"],
+                                         "kills": g[0]["kills"], "source": self._fdb_source()}
         return self._wrap("npc", body, cands)
+
+    def _fdb_source(self) -> str:
+        v = self.db.q("SELECT value FROM meta WHERE key='foreverdb_version'") if self._has("meta") else []
+        return f"forever-db {v[0][0] if v else ''}(GPL-3.0 병합 DB)".replace(" (", "(")
+
+    def _fdb_item(self, iid: int, body: dict) -> None:
+        """forever-db 보강: 드롭 확률(상위 10), 관측 판매 가격, QuestieDB 에 없는 판매 NPC. 표가 없으면 아무것도 안 함."""
+        if self._has("fdb_drop_rates"):
+            rates = []
+            for r in self.db.q("SELECT source_kind, sources, total_with_rate FROM fdb_drop_rates WHERE item_id=?", (iid,)):
+                for sid, ch in json.loads(r["sources"])[:10]:
+                    kind = {"npc": "npc", "object": "object", "item": "item"}.get(r["source_kind"])
+                    ref = self._ref(kind, sid) if kind else {"id": sid}
+                    rates.append(dict(ref, via=r["source_kind"], chance_pct=round(ch / 100, 2)))
+            if rates:
+                body["drop_rates"] = sorted(rates, key=lambda x: -x["chance_pct"])[:10]
+                body["drop_rates_note"] = ("1만 번 처치당 기록을 백분율로 바꾼 값(여러 원천의 중앙값, 포에버 처치 기록이 20회 넘으면 "
+                                           "그 값). " + self._fdb_source())
+        if self._has("fdb_vendor_items"):
+            vs = self.db.q("SELECT npc_id, price, stack, requirements, in_local FROM fdb_vendor_items WHERE item_id=? "
+                           "ORDER BY (price IS NULL), npc_id LIMIT 30", (iid,))
+            priced = [dict(self._ref("npc", v["npc_id"]), price_text=_money_ko(v["price"]), price_copper=v["price"])
+                      for v in vs if v["price"] is not None][:8]
+            extra = [self._ref("npc", v["npc_id"]) for v in vs if not v["in_local"]][:8]
+            if priced:
+                body["vendor_prices"] = priced
+            if extra:
+                body["sold_by_extra"] = extra
+            if priced or extra:
+                body["vendor_note"] = "vendor_prices 는 상점에서 관측한 가격, sold_by_extra 는 QuestieDB 에 없는 판매 NPC. " + self._fdb_source()
 
     def local_item(self, args) -> str:
         iid, cands = self._find("item", args)
@@ -776,6 +816,7 @@ class LocalServer:
             body["reward_of_quests"] = self._refs("quest", r["quest_rewards"])
         if r.get("start_quest"):
             body["starts_quest"] = self._ref("quest", r["start_quest"])
+        self._fdb_item(iid, body)
         return self._wrap("item", body, cands)
 
     # ---- wago.tools DB2 도구 (계약 19.6). 표가 없으면 오류.

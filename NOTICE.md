@@ -14,6 +14,7 @@ Wow Ask(와스크, 저장소 `wow-ask`)의 코드는 GPL-3.0으로 배포한다(
 | [OpenMap](https://github.com/openmap-world/openmap) | 지역 레벨대와 던전 입구 데이터 원천 | 라이선스 사본(`tools/wowf_db/licenses/OpenMap-MIT.txt`)만. 생성 데이터는 커밋하지 않음 | MIT(Blizzard 아트 제외) |
 | [wowsims/forever](https://github.com/wowsims/forever) | 아이템 능력치·무기 피해 수치와 빈 품질 보정 데이터 원천 | 라이선스 사본(`tools/wowf_db/licenses/wowsims-forever-MIT.txt`)만. 생성 데이터는 커밋하지 않음 | MIT |
 | [What's Training](https://github.com/fusionpit/WhatsTraining) | 직업 교관 주문의 배우는 레벨·훈련 비용, 퀘스트로 배우는 직업 주문(포에버 Camelot 데이터) | 라이선스 사본(`tools/wowf_db/licenses/WhatsTraining-MIT.txt`)만. 생성 데이터는 커밋하지 않음 | MIT |
+| [forever-db](https://github.com/foreverfraddons/forever-db) (ForeverDB) | 드롭 확률, 처치당 골드, 판매처·관측 가격, 이동망, 포에버 전용 행(병합 DB 릴리스) | 원천별 라이선스 사본(`tools/wowf_db/licenses/ForeverDB-*.txt`)만. 생성 데이터는 커밋하지 않음 | GPL-3.0(병합 데이터 전체. 원천: QuestieDB, VMaNGOS GPL-2.0+, cMaNGOS GPL-3.0, AllTheThings MIT, pfQuest MIT, LegacyForever·Shortest Path Forever GPL-3.0+, Drop Tables CC BY-SA 4.0) |
 | [Leatrix Maps](https://www.curseforge.com/wow/addons/leatrix-maps) (작성자 Leatrix) | 지역 레벨과 지도 지점(던전/레이드 입구, 영혼의 치유사, 포털, 이동 수단) 최소 추출 | **추출 값을 포함해 배포함**(`tools/wowf_db/vendor/leatrix/`). 코드, 번역, 그림은 없음 | **All Rights Reserved**(CurseForge 표기). **저작자 허락 미확인** |
 | [wago.tools](https://wago.tools) DB2 내보내기 | 로컬 DB 생성 원천 | 고지문만. 생성 데이터는 커밋하지 않음 | 오픈소스 라이선스 없음(Blizzard 게임 데이터) |
 | Blizzard UI 소스 미러([Gethe/wow-ui-source](https://github.com/Gethe/wow-ui-source) `forever` 브랜치), [Warcraft Wiki](https://warcraft.wiki.gg) | API 문서 참고, 실행 시 API 목록 내려받기 | 파생 상수 1개(`dev/WowfAsk/Query/RpcDeny.lua`, API 이름 목록). 테스트 표본은 손으로 쓴 모양 흉내 | Blizzard 권리. 위키 라이선스는 각 페이지 표기 참고 |
@@ -204,6 +205,13 @@ SOFTWARE.
 ```
 
 </details>
+
+## forever-db (ForeverDB 병합 DB)
+
+- 쓰는 것: `tools/wowf_db/build.py build --foreverdb`가 `https://github.com/foreverfraddons/forever-db`의 릴리스 `latest` 자산 `forever.json.gz`(버전 `2026.12.03.70`, 태그 `v2026.12.03.70` = 커밋 `32fba96fb55e7a7ee32d6416b37a616e225eec97`, sha256 `19d9e3482d689dee597399ee615fcfbe3d691eecc7df73ac5ccfe98096fce820`, 취득 2026-12-03)를 받아 로컬 DB에 드롭 확률, 처치당 골드, 판매처와 관측 가격, 이동망(비행 지점·경로, 부두·노선, 포털, 순간이동), 비행 조련사, 우리 DB에 없는 npc/object/item/quest 행을 더한다. 우리 값은 덮어쓰지 않는다(`docs/27`).
+- 라이선스: 병합 데이터 전체가 GPL-3.0이다. 원천별 고지는 같은 커밋의 `ForeverDB/LICENSE-DATA.txt`, `LICENSE-AllTheThings.txt`(MIT), `LICENSE-pfQuest.txt`(MIT), `LICENSE-DropTables.txt`(CC BY-SA 4.0)이고 `tools/wowf_db/licenses/ForeverDB-*.txt`에 바이트 그대로 있다. Drop Tables 자료는 "Drop Tables contributors, https://github.com/valcheffnet/DropTables"(CC BY-SA 4.0)로 표기하며 Blackthornes Farmer(MIT), "Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0", "Data from Everloot (https://everloot.app), CC BY-SA 4.0"의 집계를 포함한다. 와스크 배포도 GPL-3.0으로 연다(사용자 결정 2026-12-03).
+- Wowhead 유래 부분: forever-db README는 QuestieDB의 generated delta-base가 Wowhead 포에버 페이지에서 만들어졌다고 밝힌다. 이 릴리스는 그 부분을 포함한 것으로 본다 `[추정]`(`docs/27` 2절). 우리 QuestieDB 잠금도 같은 계층을 쓰며 위 QuestieDB 항목에 적었다.
+- 변경 고지: JSON 값만 읽고, 드롭 확률은 아이템마다 상위 40 출처와 우리 QuestieDB 드롭 쌍만 남겼다. 포에버 전용 아이템 행은 클라이언트 표 값으로 맞췄다. 생성 데이터는 저장소와 애드온 패키지에 넣지 않는다.
 
 ## Leatrix Maps (지역 레벨과 지도 지점)
 

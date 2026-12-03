@@ -12,6 +12,7 @@ import sqlite3
 import time
 from pathlib import Path
 
+import foreverdb as FDB
 import godjohnson as GJ
 import overrides as OV
 import wago as W
@@ -35,8 +36,8 @@ def _i(v):
 class Ctx:
     """검사 입력. 없는 출처는 None(그 규칙은 skipped)."""
 
-    def __init__(self, con, isp=None, item=None, wowsims=None, gj_addons=None):
-        self.con, self.isp, self.item, self.wowsims, self.gj = con, isp, item, wowsims, gj_addons
+    def __init__(self, con, isp=None, item=None, wowsims=None, gj_addons=None, fdb=None):
+        self.con, self.isp, self.item, self.wowsims, self.gj, self.fdb = con, isp, item, wowsims, gj_addons, fdb
 
 
 def load_ctx(con, raw_dir: Path, lock: dict, raw_path, game_root=None, use_godjohnson: bool = True) -> Ctx:
@@ -61,7 +62,16 @@ def load_ctx(con, raw_dir: Path, lock: dict, raw_path, game_root=None, use_godjo
                               WS.parse_stat_enum(txt[WS.WS_PROTO]), f"wowsims@{src['sha'][:7]}")
         except (OSError, KeyError, ValueError, WS.WowsimsError):
             ws = None
-    return Ctx(con, isp, item, ws, GJ.find_addons(game_root) if use_godjohnson else None)
+    fdb = None
+    pin = lock.get("foreverdb")
+    if pin:
+        p = FDB.cache_path(raw_dir, pin["version"])
+        if p.is_file():
+            try:
+                fdb = FDB.load(p)
+            except (OSError, ValueError):
+                fdb = None
+    return Ctx(con, isp, item, ws, GJ.find_addons(game_root) if use_godjohnson else None, fdb)
 
 
 # ---------------------------------------------------------------- 규칙별 비교. 반환: (결과 dict, 충돌 행 목록)
@@ -174,6 +184,95 @@ def chk_gj_cooking(ctx, rule):
     return {"compared": n, "source_rows": info["rows"], "source": {k: info[k] for k in ("file", "sha256", "license_class")}}, rows
 
 
+FDB_FIELDS = {
+    "item": ("items", {"quality": 1, "required_level": 2, "item_level": 3, "class_id": 4, "subclass_id": 5,
+                       "inventory_type": 6}),
+    "npc": ("npcs", {"level_min": 2, "level_max": 3, "rank": 4}),
+    "quest": ("quests", {"level": 1, "min_level": 2}),
+}
+
+
+def _fdb_src(ctx):
+    return f"foreverdb@{(ctx.fdb.get('meta') or {}).get('hash', '?')}"
+
+
+def chk_fdb_fields(ctx, rule):
+    """forever-db 병합 값 대 우리 저장값(우리 원천 행만, origin='foreverdb' 제외)."""
+    if ctx.fdb is None:
+        return None, []
+    kind = rule["entity"]
+    tb, idx = FDB_FIELDS[kind]
+    have = {r[1] for r in ctx.con.execute(f"PRAGMA table_info({tb})")}
+    cols = [c for c in idx if c in have]
+    cur = {r[0]: dict(zip(cols, r[1:])) for r in ctx.con.execute(
+        f"SELECT id, {', '.join(cols)} FROM {tb} WHERE origin IS NOT 'foreverdb'")}
+    src = (ctx.fdb.get(kind) or {})
+    rows, n = [], 0
+    for k, arr in src.items():
+        s = cur.get(int(k))
+        if s is None or not isinstance(arr, list):
+            continue
+        for c in cols:
+            i = idx[c]
+            v = arr[i] if i < len(arr) else None
+            if s[c] is None or v is None or isinstance(v, bool):
+                continue
+            n += 1
+            if s[c] != v:
+                rows.append((tb, int(k), c, s[c], f"{tb}(정책 우선순위 결과)", v, _fdb_src(ctx), None))
+    return {"compared": n, "source_rows": len(src)}, rows
+
+
+def chk_fdb_name_ko(ctx, rule):
+    """한국어 이름: 우리(QuestieDB l10n, 클라이언트 제목) 대 forever-db koKR. 공백 차이는 같다고 본다."""
+    if ctx.fdb is None:
+        return None, []
+    kind = rule["entity"]
+    tb = {"npc": "npcs", "quest": "quests", "obj": "objects"}[kind]
+    ko = ((ctx.fdb.get("loc") or {}).get("koKR") or {}).get(kind) or {}
+    rows, n = [], 0
+    for i, mine in ctx.con.execute(f"SELECT id, name_ko FROM {tb} WHERE name_ko IS NOT NULL AND origin IS NOT 'foreverdb'"):
+        v = ko.get(str(i))
+        if not isinstance(v, str) or not FDB.HANGUL.search(v):
+            continue
+        n += 1
+        if mine.replace(" ", "") != v.replace(" ", ""):
+            rows.append((tb, i, "name_ko", mine, f"{tb}.name_ko", v, _fdb_src(ctx) + " koKR", None))
+    return {"compared": n, "source_rows": len(ko)}, rows
+
+
+def chk_fdb_vendors(ctx, rule):
+    """우리 판매 NPC(QuestieDB items.vendors) 중 forever-db vend 에 없는 쌍."""
+    if ctx.fdb is None:
+        return None, []
+    vend = {(int(i), n) for i, ns in (ctx.fdb.get("vend") or {}).items() for n in ns}
+    rows, n = [], 0
+    for iid, vd in ctx.con.execute("SELECT id, vendors FROM items WHERE vendors IS NOT NULL AND vendors != '[]'"):
+        for npc in json.loads(vd):
+            n += 1
+            if (iid, npc) not in vend:
+                rows.append(("items", iid, "vendors", npc, "QuestieDB items.vendors", None, _fdb_src(ctx) + " vend", None))
+    return {"compared": n, "source_rows": len(ctx.fdb.get("vend") or {})}, rows
+
+
+def chk_fdb_vendor_price(ctx, rule):
+    """forever-db 관측 판매 가격(fdb_vendor_items.price) 대 클라이언트 ItemSparse.BuyPrice(items.buy_price)."""
+    con = ctx.con
+    if not con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='fdb_vendor_items'").fetchone():
+        return None, []
+    have = {r[1] for r in con.execute("PRAGMA table_info(items)")}
+    if "buy_price" not in have:
+        return None, []
+    rows, n = [], 0
+    for iid, npc, price, bp in con.execute("SELECT v.item_id, v.npc_id, v.price, i.buy_price FROM fdb_vendor_items v "
+                                           "JOIN items i ON i.id=v.item_id WHERE v.price IS NOT NULL AND i.buy_price IS NOT NULL"):
+        n += 1
+        if price != bp:
+            rows.append(("items", iid, f"buy_price(npc {npc})", bp, "wago:ItemSparse BuyPrice", price, "forever-db vp/vendx", None))
+    total = con.execute("SELECT COUNT(*) FROM fdb_vendor_items WHERE price IS NOT NULL").fetchone()[0]
+    return {"compared": n, "source_rows": total}, rows
+
+
 def chk_trainer_level(ctx, rule):
     """What's Training 교관 레벨 대 클라이언트 SpellLevels.BaseLevel(spells.base_level, 0 은 값 없음)."""
     con = ctx.con
@@ -192,7 +291,9 @@ def chk_trainer_level(ctx, rule):
 
 CHECKS = {"inventory_type_itemsparse_vs_item": chk_inventory_type, "wowsims_fields": chk_wowsims_fields,
           "stat_types_wowsims_vs_itemsparse": chk_stat_types, "godjohnson_item_catalog": chk_gj_item_catalog,
-          "godjohnson_cooking_trainers": chk_gj_cooking, "trainer_level_vs_spell_level": chk_trainer_level}
+          "godjohnson_cooking_trainers": chk_gj_cooking, "trainer_level_vs_spell_level": chk_trainer_level,
+          "foreverdb_fields": chk_fdb_fields, "foreverdb_name_ko": chk_fdb_name_ko, "foreverdb_vendors": chk_fdb_vendors,
+          "foreverdb_vendor_price": chk_fdb_vendor_price}
 
 
 def run(ctx: Ctx, policy: dict, prev: dict | None = None) -> tuple[list[dict], list[tuple]]:

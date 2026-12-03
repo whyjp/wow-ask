@@ -13,6 +13,7 @@
 | OpenMap `github.com/openmap-world/openmap` (MIT, 14절) | `OpenMap/Data/Forever/Levels.lua`(지역 레벨대), `OpenMap/Data/Forever/Places.lua`(던전 입구와 레벨), 루트 `LICENSE` | `0c8c81273e454ae2a0079c9cdbe444fcf054d9c0` (2026-11-29T16:57:52Z, 취득 2026-12-03) | MIT, 사본 `tools/wowf_db/licenses/OpenMap-MIT.txt`. Blizzard 아트는 제외 |
 | wowsims/forever `github.com/wowsims/forever` (MIT, 18절) | `assets/database/db.json`, `assets/database/leftover_db.json`(아이템 능력치·무기 피해), `proto/common.proto`(능력치 번호), 루트 `LICENSE` | `6d9f826e21a1a0f5b0a93c79e26f63917aa77cf9` (2026-12-03T08:41:14Z, 취득 2026-12-03) | MIT, 사본 `tools/wowf_db/licenses/wowsims-forever-MIT.txt` |
 | What's Training `github.com/fusionpit/WhatsTraining` (MIT, 21절) | `Classes/Camelot/<직업>.lua` 9개, `Classes/Camelot/QuestSpells.lua`, 루트 `LICENSE` | `59763c2105428ccf99926919824c23d850bfbaa4` (2026-11-26T14:56:35Z, 취득 2026-12-03) | MIT, 사본 `tools/wowf_db/licenses/WhatsTraining-MIT.txt` |
+| forever-db `github.com/foreverfraddons/forever-db` (GPL-3.0, 22절, `docs/27`) | 릴리스 `latest`의 `forever.json.gz` + 같은 커밋의 `ForeverDB/LICENSE-*.txt` 4개 | 버전 `2026.12.03.70`, 커밋 `32fba96f…`, sha256 `19d9e348…`(취득 2026-12-03) | GPL-3.0(원천별 고지 사본 `tools/wowf_db/licenses/ForeverDB-*.txt`) |
 | wago.tools DB2 공개 CSV(제품 `wowf`) | 주문, 직업 기술, 특성, 제작법, 마법부여, 업적, 평판, 종족, 직업, 던전, 지역 이름, 아이템 품질/아이콘/속성, 던전 조율 레벨 (11절, 18절) | 빌드 `1.60.1.71139`, 파일 56개 SHA-256 고정(취득 2026-12-03, ContentTuning·MapDifficulty·ItemExtendedCost 추가로 53 → 56) | 오픈소스 라이선스 없음. Blizzard 게임 데이터. 계약 19.6 예외로 사용 |
 
 - 파일별 blob sha와 크기는 [`tools/wowf_db/SOURCES.lock.json`](../tools/wowf_db/SOURCES.lock.json)에 있다. 빌드는 그 sha의 파일만 받고(`gh api .../contents/<path>?ref=<sha>`, 순차), 받은 바이트의 git blob sha를 잠금과 대조한다. 다르면 중단한다.
@@ -700,3 +701,11 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - 교차 검증(20절 규칙 `trainer_level_vs_spell_level`): 클라이언트 `SpellLevels.BaseLevel`이 0 이 아닌 1,272개 모두 교관 레벨과 같다(불일치 0). 129개는 클라이언트 레벨이 0 이라 비교하지 않는다. 비용은 비교할 1차 원천이 없다 `[미검증]`.
 - 도구: `local_ability`가 주문마다 `train_cost`, `train_cost_text`, `train_level`과 목록 합계 `train_cost_total(_text)`, 출처 `train_source`(평판 할인 미반영)를 준다. 이름 조회는 `learned_by_quest`(퀘스트로 배우는 경우)도 준다.
 - 하지 않은 것: 무기 숙련 교관 비용(`Classes/WeaponSkills.lua`), 흑마법사 소환수 교본, 사냥꾼 소환수 기술. 같은 저장소에 있으나 이번 범위에서 받지 않았다. 크기: DB +약 0.2 MB.
+
+## 22. forever-db 보강 표 `fdb_*`와 포에버 전용 행 (2026-12-03, `docs/27`)
+
+- 생성: `python -X utf8 tools/wowf_db/build.py build --foreverdb`(잠금에 없거나 `--update`면 지금 `latest`로 고정). 전체 `build`와 `build --wago`도 wowsims 다음에 다시 만든다. `tools/wowf_db/foreverdb.py`.
+- 표: `fdb_drop_rates(item_id, source_kind npc|object|item|skin, sources JSON [[id, 1만 번당 확률]], kept, total_with_rate)`, `fdb_npc_gold`, `fdb_vendor_items(item_id, npc_id, price, stack, requirements, in_local)`, `fdb_travel(kind, id, name, data JSON)`, `fdb_taxi`.
+- 포에버 전용 행은 `origin='foreverdb'`이고 다시 적용할 때 지우고 다시 넣는다. 우리 원천 행은 건드리지 않는다. 아이템 행은 클라이언트 표 값으로 맞춘다.
+- 교차 검증 규칙 7개(`foreverdb_*`)와 숫자는 `docs/27` 5절. 크기 +9.98 MB.
+- 한국어 보강(2026-12-04): 포에버 델타 전용 id 의 빈 `npcs.name_ko` 1,835개, `quests.objectives_ko` 1,491개를 forever-db koKR 로 채웠다. `ko_source`, `value_fills`, 정책 `ko_fill_foreverdb_delta_only`(`docs/27` 6.5절).
