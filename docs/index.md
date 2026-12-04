@@ -14,7 +14,7 @@
 | [08-beyond-wow-ai-architecture](08-beyond-wow-ai-architecture.md) | wow-ai를 넘는 준실시간 채널 연구: C_Log→General.log tail, 글꼴 이름 풀, 실험 X0~X4 |
 | [09-poc-contract](09-poc-contract.md) | PoC 계약: WowfProbe ↔ wowf_poc (코드는 저장소 밖 보관, 결과는 `results/poc-*`) |
 | [10-mvp-design](10-mvp-design.md) | MVP 설계: 인게임 질의 → `claude -p` → 표시, 전송 경로 확정 |
-| [11-mvp-contract](11-mvp-contract.md) | 애드온 ↔ 백엔드 계약 (v1.0 ~ v13.8, 계약 변경 이력 = 기능 이력). 29절 들여쓰기·걸이식 줄바꿈, 31절 답 텍스트 서식 규칙(대시보드 대 인게임 렌더 비교표, 목록·머리말·금액 서식), 33절 NPC 종류 아이콘과 툴팁, 34절 인게임 창 종족 색(v13.7: 색 표 `Core/Theme.lua`, 종족별 팔레트와 대비비, 웹 재사용 JSON `tools/wowf_ask/themes/race-palettes.json`), 35절 설정 창 탭(기본·페르소나·연동·기억)과 종족 색 진영 제한(v13.8: 진영별 선택 목록, 진영 공통, 저장값 무시 규칙, 다른 기능이 끼우는 연결 지점) |
+| [11-mvp-contract](11-mvp-contract.md) | 애드온 ↔ 백엔드 계약 (v1.0 ~ v13.9, 계약 변경 이력 = 기능 이력). 29절 들여쓰기·걸이식 줄바꿈, 31절 답 텍스트 서식 규칙(대시보드 대 인게임 렌더 비교표, 목록·머리말·금액 서식), 33절 NPC 종류 아이콘과 툴팁, 34절 인게임 창 종족 색(v13.7: 색 표 `Core/Theme.lua`, 종족별 팔레트와 대비비, 웹 재사용 JSON `tools/wowf_ask/themes/race-palettes.json`), 35절 인게임 글꼴(v13.8: Wanted Sans TTF `dev/WowfAsk/Fonts`, 설정 `글꼴`, 게임 글꼴 대체, 인게임 확인 항목), 36절 설정 창 탭(기본·페르소나·연동·기억)과 종족 색 진영 제한(v13.9: 진영별 선택 목록, 진영 공통, 저장값 무시 규칙, 글꼴 구역을 포함한 기본 탭, 다른 기능이 끼우는 연결 지점) |
 | [12-dashboard-contract](12-dashboard-contract.md) | 대시보드(로컬 웹 콘솔) 계약. 4.5절 진영/종족 색(라이트/다크 아이콘 버튼, `테마` 세그먼트 자동·호드·얼라이언스, 호드 변형, 자동 판별 자료 위치) |
 | [13-backlog](13-backlog.md) | 백로그: 응답 시간, 기능 후보 |
 | [14-local-db](14-local-db.md) | 로컬 DB: QuestieDB·wago 원천, 라이선스 단서, 스키마, 필터, 지명, 체인, 던전 보스·몬스터 기술 조사와 보스 위치·몬스터 목록(32절), 퀘스트 NPC가 자리에 없을 때의 조사와 `local_npc_absent`(33절), 전문기술 숙련 단계 상한(150 이상) 질문과 `local_recipe_range`(34절) |
@@ -33,7 +33,7 @@
 | [31-godjohnson-integration](31-godjohnson-integration.md) | 와스크의 갓존슨 연동(지도 버튼 길안내 호출 계약, 퀘스트는 훅으로 충분한 이유, 설정·진단), 갓존슨 작성자에게 보내는 협업 요청, 라이선스·표기 |
 | [27-forever-db-import](27-forever-db-import.md) | forever-db(ForeverDB, GPL-3.0) 릴리스 가져오기: 형식, 겹침·충돌, 우선순위(덮어쓰지 않음), 드롭 확률·판매처·이동망·포에버 전용 행, 교차 검증 |
 | [29-distance-route-tools](29-distance-route-tools.md) | 거리·이동 경로 도구 설계 메모(`local_distance`, `local_route`): 지도 좌표→야드(UiMapAssignment), 비행·배·포털·순간이동 그래프, 속도 상수, 시험 |
-| [brand](brand.md) | 와스크 브랜딩: 이름 표기 규칙, 로고 파일, 색상, 호드 변형(방향 B 팔레트, 로고 규칙) |
+| [brand](brand.md) | 와스크 브랜딩: 이름 표기 규칙, 로고 파일, 색상, 호드 변형(방향 B 팔레트, 로고 규칙), 타이포그래피(Wanted Sans, 인게임 TTF 포함) |
 | [html/project-overview.html](html/project-overview.html) | **와스크 프로젝트 개요**: 구조, 구현 방식, 구현 기능, 예정 기능, 캡처 (브라우저로 열기) |
 | [html/wow-ipc-research.html](html/wow-ipc-research.html) | 07·08 요약 시각화 (브라우저로 열기) |
 | `generated/inventory.md` | 자동 생성 인벤토리 (폴더/TOC/CF/기능/슬래시/Media/WTF). 로컬에서 `python -X utf8 tools/scan_addons.py` 로 생성, 저장소에는 없음 |
