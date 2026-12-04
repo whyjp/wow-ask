@@ -1,6 +1,6 @@
 """보관 정책 정리 (계약 26.4). 서비스 시작 시 1회 + 6시간마다 + 스레드 쓰기 직후(스레드 범위만).
 
-- 스레드: 마지막 사용 후 `days`(기본 30)일 지나면 삭제, 최근 사용한 10개 상한(LRU 안전망: 11개 이상이면 가장 오래
+- 스레드: 마지막 사용 후 `days`(기본 30)일 지나면 삭제, 최근 사용한 THREAD_MAX(15)개 상한(LRU 안전망: 넘으면 가장 오래
   사용하지 않은 것부터, 진행 중 질의의 스레드는 제외. 애드온이 THREAD del 로 먼저 정리한다), 총 4MB 상한.
 - 응답 캐시: 만료 항목 정리(기존 TTL).
 - 게임 호출 캐시: TTL 지난 항목 정리(상한 2000은 RpcCache 가 이미 지킨다).
@@ -17,8 +17,9 @@ import threading
 import time
 from pathlib import Path
 
+from memory import THREADS_MAX as THREAD_MAX   # 계약 24.2/26.4: 최근 사용한 스레드 수 상한(LRU). 값은 memory.py 한 곳
+
 THREAD_DAYS = 30
-THREAD_MAX = 10          # 계약 24.2/26.4: 최근 사용한 스레드 10개(LRU)
 THREAD_BYTES_MAX = 4 * 1024 * 1024
 PROFILE_DAYS = 180
 HISTORY_DAYS = 30

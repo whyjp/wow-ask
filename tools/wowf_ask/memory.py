@@ -24,7 +24,8 @@ try:  # 러너(Q) 상수와 맞춘다: claude_runner.THREAD_TURNS
     TURNS_MAX = int(getattr(_cr, "THREAD_TURNS", TURNS_MAX))
 except Exception:
     pass
-THREADS_MAX = 10              # 계약 24.2/26.4: 최근 사용한 스레드 10개(LRU)
+THREADS_MAX = 15              # 계약 24.2/26.4: 최근 사용한 스레드 15개(LRU). 서비스 쪽 유일한 정의(retention 이 가져다 쓴다).
+                              # 애드온 dev/WowfAsk/Chat/Chat.lua A.THREAD_MAX 와 같아야 한다(test_memory 가 확인)
 Q_MAX, A_MAX = 200, 400
 DIGEST_MAX, DIGEST_Q = 10, 60
 ENT_MAX = 24

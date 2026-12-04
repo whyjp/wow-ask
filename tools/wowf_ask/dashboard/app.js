@@ -92,9 +92,9 @@
 
   // ------------------------------------------------------------------ 상수/사전
   const VIEWS = [
-    ['', '대시보드'], ['report', '질문 상세'], ['console', '콘솔'], ['queries', '질문 이력'], ['stats', '통계'], ['memory', '메모리'],
+    ['', '대시보드'], ['report', '질문 상세'], ['console', '콘솔'], ['queries', '질문 이력'], ['stats', '통계'], ['memory', '메모리'], ['persona', '페르소나'],
   ];
-  const PANEL_TITLE = { report: '질문 상세', console: '콘솔', queries: '질문 이력', stats: '통계', memory: '플레이어 메모리' };
+  const PANEL_TITLE = { report: '질문 상세', console: '콘솔', queries: '질문 이력', stats: '통계', memory: '플레이어 메모리', persona: '페르소나 설정' };
   const INTENT = { hunt: '사냥터', growth: '성장', ask: '자유 질문' };
   const INTENT_TITLE = { hunt: '추천 사냥터', growth: '다음 성장', ask: '질문 답변' };
   const CONF = {
@@ -193,6 +193,8 @@
     connected: false,
     connecting: true,     // 첫 연결 시도 중에는 '끊김'(빨강)이 아니라 '연결 중'(중립)으로 보인다
     ctxOpen: new Set(),
+    qOpen: new Set(),     // 긴 질문 원문을 펼친 qid(다시 그려도 유지)
+    detailFail: new Map(), // 상세 요청이 실패한 qid -> 시각(ms). 질문 블록이 '불러오지 못함'을 보이고, 잠시 뒤 다시 시도
     consolePaused: false,
   };
   const panels = {};      // name -> {body, head, ...}
@@ -906,38 +908,64 @@
   }
 
   // ------------------------------------------------------------------ 상세 가져오기
-  async function ensureDetail(qid) {
-    if (!qid || S.inflight.has(qid)) return;
-    const s = S.queries.get(qid);
-    const d = S.details.get(qid);
-    const moreAnswers = d && !d.missing && s && arr(s.answers).length > arr(d.answers).length;
-    if (d && !moreAnswers && (d.missing || !s || d.status === s.status || (s.status !== 'done' && s.status !== 'error'))) return;
-    S.inflight.add(qid);
-    try {
-      const r = await fetch(`/api/query/${encodeURIComponent(qid)}`, { cache: 'no-store' });
-      if (r.status === 404) S.details.set(qid, { missing: true });
-      else if (r.ok) {
-        const body = await r.json();
-        if (body && typeof body === 'object') {
-          S.details.set(qid, body);
-          // 주소의 ?qid= 를 소문자로 적었으면 서버가 돌려준 질의 ID 로 맞춘다(docs/12 2.4)
-          if (typeof body.qid === 'string' && body.qid && body.qid !== qid && S.selected === qid) {
-            S.selected = body.qid;
-            S.details.set(body.qid, body);
-          }
-          rememberEntities(body.entities);
-          mergeAnswers(qid, body.answers);
-          mergeProgress(qid, body);
-          if (!S.queries.has(qid)) S.queries.set(qid, body);
-          mark('queries', 'memory');
+  // @pure-start detail  (test_dashboard.py 가 이 구간을 node 로 실행해 검사한다. fetch·시계·타이머는 주입받는다)
+  // 질의 상세 가져오기. 실패(500, 연결 끊김, 깨진 JSON)하면 qid 별 실패 시각을 남기고, DETAIL_RETRY_MS 안에는 다시 요청하지 않으며
+  // 다시 그리기를 한 번만 예약한다(상세가 이미 있고 답이 늘어 다시 받아야 하는 경우도 같다).
+  const DETAIL_RETRY_MS = 5000;
+  function makeDetailFetcher(o) {
+    const n = (x) => (Array.isArray(x) ? x.length : 0);
+    return async function ensureDetail(qid) {
+      if (!qid || o.inflight.has(qid)) return;
+      const s = o.queries.get(qid);
+      const d = o.details.get(qid);
+      const moreAnswers = d && !d.missing && s && n(s.answers) > n(d.answers);
+      if (d && !moreAnswers && (d.missing || !s || d.status === s.status || (s.status !== 'done' && s.status !== 'error'))) return;
+      const failedAt = o.fail.get(qid);
+      if (failedAt !== undefined && o.now() - failedAt < DETAIL_RETRY_MS) return;   // 실패 직후 다시 그릴 때마다 재요청하지 않는다
+      o.inflight.add(qid);
+      let ok = false;
+      try {
+        const r = await o.fetch(`/api/query/${encodeURIComponent(qid)}`, { cache: 'no-store' });
+        if (r.status === 404) { o.details.set(qid, { missing: true }); ok = true; }
+        else if (r.ok) {
+          const body = await r.json();   // 깨진 JSON 이면 여기서 던져 실패로 남는다
+          if (body && typeof body === 'object') { o.details.set(qid, body); o.onBody(qid, body); }
+          ok = true;
         }
+      } catch (_) { /* 연결 끊김·깨진 JSON: 실패로 기록하고 잠시 뒤 다시 시도 */ }
+      finally {
+        if (ok) o.fail.delete(qid);
+        else {
+          o.fail.set(qid, o.now());
+          if (!o.timers.has(qid)) {      // 재시도 예약은 qid 마다 하나만
+            o.timers.add(qid);
+            o.setTimer(() => { o.timers.delete(qid); o.onRetry(qid); }, DETAIL_RETRY_MS + 50);
+          }
+        }
+        o.inflight.delete(qid);
+        o.onSettled(qid);
       }
-    } catch (_) { /* 연결 끊김은 배지로 표시, 재연결 후 다시 시도 */ }
-    finally {
-      S.inflight.delete(qid);
-      if (qid === currentQid()) mark('report');
-    }
+    };
   }
+  // @pure-end detail
+  const ensureDetail = makeDetailFetcher({
+    details: S.details, queries: S.queries, inflight: S.inflight, fail: S.detailFail, timers: new Set(),
+    fetch: (u, opt) => fetch(u, opt), now: () => Date.now(), setTimer: (fn, ms) => setTimeout(fn, ms),
+    onBody: (qid, body) => {
+      // 주소의 ?qid= 를 소문자로 적었으면 서버가 돌려준 질의 ID 로 맞춘다(docs/12 2.4)
+      if (typeof body.qid === 'string' && body.qid && body.qid !== qid && S.selected === qid) {
+        S.selected = body.qid;
+        S.details.set(body.qid, body);
+      }
+      rememberEntities(body.entities);
+      mergeAnswers(qid, body.answers);
+      mergeProgress(qid, body);
+      if (!S.queries.has(qid)) S.queries.set(qid, body);
+      mark('queries', 'memory');
+    },
+    onSettled: (qid) => { if (qid === currentQid()) mark('report'); },
+    onRetry: (qid) => { if (qid === currentQid()) mark('report'); },
+  });
 
   // ------------------------------------------------------------------ 렌더 스케줄
   function mark(...names) {
@@ -1937,15 +1965,74 @@
     return h('div', { class: 'block' }, h('h3', { class: 'block-title' }, '출처'), ul);
   }
 
+  // @pure-start question  (test_dashboard.py 가 이 구간을 node 로 실행해 검사한다. DOM 을 쓰지 않는다)
+  // 질문 상세 맨 위 "질문" 블록의 상태. 원문은 화면에 textContent 로만 넣는다(토큰·HTML 해석 없음).
+  const QUESTION_PRESET = { hunt: '추천 사냥터', growth: '다음 레벨 성장' };   // 서비스 PRESET_NAMES 와 같은 이름
+  const QUESTION_FOLD_LINES = 4;     // 이 줄 수를 넘으면 접고 "더 보기"
+  const QUESTION_FOLD_CHARS = 240;   // 줄바꿈이 없어도 이 글자 수를 넘으면 접는다
+  // rec: 합친 질의 레코드, loaded: 상세 응답을 받았는지(받기 전에는 "원문 없음"을 띄우지 않는다), missing: 상세가 404 였는지,
+  // failed: 상세 요청이 오류(500, 연결 끊김)로 끝났는지(받기 전일 때만 의미가 있다)
+  function questionView(rec, loaded, missing, failed) {
+    const r = rec || {};
+    const text = typeof r.question === 'string' ? r.question.replace(/\r\n?/g, '\n') : '';
+    if (text.trim()) {
+      const lines = text.split('\n').length;
+      return { kind: 'text', text, src: 'record',
+        fold: lines > QUESTION_FOLD_LINES || text.length > QUESTION_FOLD_CHARS };
+    }
+    if (!r.has_text && QUESTION_PRESET[r.intent]) return { kind: 'preset', text: QUESTION_PRESET[r.intent], src: 'preset', fold: false };
+    if (!loaded && failed) return { kind: 'failed', text: '질문을 불러오지 못했습니다. 잠시 뒤 다시 시도합니다.', src: '', fold: false };
+    if (!loaded) return { kind: 'loading', text: '', src: '', fold: false };
+    const why = missing ? '서비스에 이 질의의 상세가 남아 있지 않아 원문을 볼 수 없습니다.' : '이 질의는 원문이 저장되지 않았습니다.';
+    return { kind: 'missing', text: why, src: '', fold: false };
+  }
+  // 보고서 제목이 질문과 사실상 같은지(공백·문장부호·대소문자 무시). 같으면 화면은 제목을 생략한다(같은 말을 두 번 쓰지 않음).
+  function sameQuestion(a, b) {
+    const f = (s) => String(s || '').replace(/[\s?!.,~…'"]+/g, '').toLowerCase();
+    return !!f(a) && f(a) === f(b);
+  }
+  // 재시작 전 기록(restored) 안내문
+  const RESTORED_NOTE = '서비스 재시작 전 기록입니다. 보고서 본문은 보관하지 않고 줄, 구간, 비용, 로그를 남깁니다. 질문 원문은 원문 저장 이후의 기록에만 있고, 그 전 기록은 대화 기록에서 찾으면 보충합니다.';
+  // @pure-end question
+
+  function questionBlock(rec, qid) {
+    const d = S.details.get(qid);
+    const v = questionView(rec, !!d, !!(d && d.missing), S.detailFail.has(qid));
+    if (v.kind === 'loading') {
+      return h('section', { class: 'q-orig q-orig-wait', 'aria-label': '질문 원문' },
+        h('div', { class: 'q-orig-label' }, '질문'),
+        h('p', { class: 'q-orig-text' }, '질문을 불러오는 중입니다.'));
+    }
+    if (v.kind === 'missing' || v.kind === 'failed') {
+      return h('section', { class: 'q-orig q-orig-none', 'aria-label': '질문 원문' },
+        h('div', { class: 'q-orig-label' }, '질문'),
+        h('p', { class: 'q-orig-text' }, v.text));
+    }
+    const open = S.qOpen.has(qid);
+    const text = h('p', { class: `q-orig-text${v.fold && !open ? ' q-orig-folded' : ''}` }, v.text);   // h()는 문자열을 텍스트 노드로 넣는다
+    const label = v.kind === 'preset' ? '질문 (버튼)' : '질문';
+    const sec = h('section', { class: `q-orig${v.kind === 'preset' ? ' q-orig-preset' : ''}`, 'aria-label': '질문 원문' },
+      h('div', { class: 'q-orig-label' }, label), text);
+    if (v.fold) {
+      const btn = h('button', { type: 'button', class: 'btn btn-ghost btn-sm q-orig-more', 'aria-expanded': open ? 'true' : 'false' }, open ? '접기' : '더 보기');
+      btn.addEventListener('click', () => {
+        if (S.qOpen.has(qid)) S.qOpen.delete(qid); else S.qOpen.add(qid);
+        const now = S.qOpen.has(qid);
+        text.classList.toggle('q-orig-folded', !now);
+        btn.textContent = now ? '접기' : '더 보기';
+        btn.setAttribute('aria-expanded', now ? 'true' : 'false');
+      });
+      sec.appendChild(btn);
+    }
+    return sec;
+  }
+
   function contextFold(rec) {
-    const q = str(rec.question);
     const c = str(rec.context);
-    if (!q && !c) return null;
+    if (!c) return null;
     const det = h('details', { class: 'ctx' },
       h('summary', null, '질문과 함께 전달된 정보'),
-      h('dl', null,
-        q ? [h('dt', null, '질문'), h('dd', null, q)] : null,
-        c ? [h('dt', null, '함께 전달된 정보'), h('dd', null, c)] : null));
+      h('dl', null, h('dt', null, '함께 전달된 정보'), h('dd', null, c)));
     if (S.ctxOpen.has(rec.qid)) det.open = true;
     det.addEventListener('toggle', () => {
       if (det.open) S.ctxOpen.add(rec.qid); else S.ctxOpen.delete(rec.qid);
@@ -1970,6 +2057,7 @@
     const done = rec.status === 'done' || rec.status === 'error';
     const card = h('article', { class: 'report' });
 
+    card.appendChild(questionBlock(rec, qid));   // 사용자가 실제로 입력한 질문이 맨 위(제목은 모델이 붙인 요약)
     if (!done) card.appendChild(progressBar(rec, true));
     if (rec.conf === 'low') {
       card.appendChild(h('div', { class: 'banner-low', role: 'note' },
@@ -1980,9 +2068,13 @@
     const ents = rec.entities && typeof rec.entities === 'object' ? rec.entities : null;
     const lvl = num(rec.level) !== null ? `${rec.level}레벨` : '';
     const where = [str(rec.zone), lvl, className(rec.class)].filter(Boolean).join(' ');
+    // 제목은 모델이 붙인 요약(없으면 의도 이름). 맨 위 질문과 사실상 같으면 같은 말을 두 번 쓰지 않게 제목을 뺀다.
+    const titleText = report && report.title ? report.title : INTENT_TITLE[rec.intent] || '질문';
+    const qv = questionView(rec, true, false, false);
+    const dupTitle = (qv.kind === 'text' || qv.kind === 'preset') && sameQuestion(plain(titleText, ents), qv.text);
     card.appendChild(h('header', { class: 'r-head' },
-      h('h2', { class: 'r-title' },
-        report && report.title ? rich(report.title, ents, refCompact) : INTENT_TITLE[rec.intent] || '질문'),
+      dupTitle ? null : h('h2', { class: 'r-title', title: report && report.title ? '답변 요약 제목' : null },
+        report && report.title ? rich(report.title, ents, refCompact) : titleText),
       h('div', { class: 'chips' },
         idChip(rec.qid, false),
         chip(INTENT[rec.intent] || str(rec.intent) || '질문', 'intent'),
@@ -2018,7 +2110,7 @@
     append(card, [refList(ents)]);
     if (rec.restored) {
       card.appendChild(h('p', { class: 'muted note' },
-        '서비스 재시작 전 기록입니다. 질문 원문과 보고서 본문은 보관하지 않고 줄, 구간, 비용, 로그만 남깁니다.'));
+        RESTORED_NOTE));
     } else if (!report && rec.status === 'done' && (!S.details.get(qid) || S.details.get(qid).missing)) {
       const d = S.details.get(qid);
       card.appendChild(h('p', { class: 'muted note' }, d && d.missing
@@ -2788,7 +2880,118 @@
     }
   }
 
-  const RENDER = { report: renderReport, queries: renderQueries, console: () => {}, stats: renderStats, memory: renderMemory };
+  // ------------------------------------------------------------------ 페르소나(호칭·말투) 설정
+  // 값은 서버 저장소 하나가 원천이고(게임 안에서 저장해도 같은 값), 검수는 서버가 한다. 이 화면은 글자 수 한도도 서버 응답에서 받는다.
+  const PS = { limits: null, saved: {}, els: null, note: '', noteKind: '', busy: false, loadErr: false };
+  const PERSONA_FIELDS = [
+    ['name', '호칭', '와스크가 플레이어를 부를 이름', '예: 형, 대장님'],
+    ['style', '말투/성격', '답변 어투나 성격(한 줄)', '예: 차분하고 간결하게, 존댓말'],
+  ];
+  function psCount(v) { return Array.from(v || '').length; }
+  async function loadPersona() {
+    try {
+      const d = await getJson('/api/persona');
+      PS.limits = d && d.limits;
+      PS.samples = (d && Array.isArray(d.samples)) ? d.samples : [];
+      PS.saved = (d && d.persona) || {};
+      PS.loadErr = !PS.limits;
+    } catch (_) { PS.loadErr = true; }
+    mark('persona');
+  }
+  function psSetNote(text, kind) { PS.note = text || ''; PS.noteKind = kind || ''; mark('persona'); }
+  async function psSend(method, payload) {
+    PS.busy = true; mark('persona');
+    try {
+      const init = { method, cache: 'no-store' };
+      if (payload) { init.headers = { 'Content-Type': 'application/json' }; init.body = JSON.stringify(payload); }
+      const r = await fetch('/api/persona', init);
+      const d = await r.json().catch(() => ({}));
+      if (r.ok) {
+        PS.saved = d.persona || {};
+        if (PS.els) for (const [k] of PERSONA_FIELDS) PS.els[k].value = PS.saved[k] || '';
+        psSetNote(method === 'DELETE' ? '초기화했습니다. 이제 기본 어투로 답합니다.' : '저장했습니다. 다음 질문부터 적용됩니다.', 'ok');
+      } else if (d && (d.error === 'persona_rejected' || d.error === 'persona_save_failed')) {
+        psSetNote(str(d.message) || '이 내용은 저장할 수 없습니다.', 'err');
+      } else {
+        psSetNote(`저장하지 못했습니다(${r.status}).`, 'err');
+      }
+    } catch (_) {
+      psSetNote('서비스에 연결하지 못했습니다.', 'err');
+    }
+    PS.busy = false; mark('persona');
+  }
+  function buildPersonaForm(body) {
+    PS.els = {};
+    const form = h('form', { class: 'persona-form', autocomplete: 'off', on: { submit: (e) => {
+      e.preventDefault();
+      psSend('PUT', { name: PS.els.name.value, style: PS.els.style.value });
+    } } });
+    form.appendChild(h('p', { class: 'muted' }, '와스크가 플레이어를 부를 이름과 답변 말투를 정합니다. 게임 안에서 질문할 때도 같은 값을 씁니다. 지정하지 않으면 존댓말 합쇼체로 답합니다.'));
+    // 샘플 줄: 누르면 입력칸만 채운다(저장은 저장하기 버튼). 샘플이 없으면 줄 자체를 만들지 않는다(renderPersona)
+    PS.els.samples = h('div', { class: 'persona-samples', role: 'group', 'aria-label': '샘플' });
+    form.appendChild(PS.els.samples);
+    for (const [key, label, hint, ex] of PERSONA_FIELDS) {
+      const id = `persona-${key}`;
+      const input = h('input', { id, type: 'text', class: 'persona-input', name: key, placeholder: ex, 'aria-describedby': `${id}-hint ${id}-count`, spellcheck: 'false', disabled: true });
+      const count = h('span', { id: `${id}-count`, class: 'persona-count', 'aria-live': 'off' }, '0');
+      input.addEventListener('input', () => { mark('persona'); });
+      PS.els[key] = input;
+      PS.els[`${key}Count`] = count;
+      form.appendChild(h('div', { class: 'persona-field' },
+        h('label', { for: id, class: 'persona-label' }, label),
+        h('div', { class: 'persona-row' }, input, count),
+        h('p', { id: `${id}-hint`, class: 'muted persona-hint' }, hint)));
+    }
+    PS.els.save = h('button', { type: 'submit', class: 'btn' }, '저장하기');
+    PS.els.reset = h('button', { type: 'button', class: 'btn btn-ghost', on: { click: () => psSend('DELETE') } }, '초기화하기');
+    PS.els.status = h('p', { class: 'persona-status', role: 'status', 'aria-live': 'polite' });
+    form.appendChild(h('div', { class: 'persona-actions' }, PS.els.save, PS.els.reset, PS.els.status));
+    form.appendChild(h('p', { class: 'muted persona-hint' }, '지시문, 기호(괄호, 따옴표, 슬래시 등), 주소는 서버가 검수해서 저장하지 않습니다. 한글, 영문, 숫자와 ~ ! ? . , - \' 만 쓸 수 있습니다.'));
+    body.appendChild(form);
+    PS.synced = false;
+  }
+  // 샘플 버튼 줄. 목록이 바뀐 때만 다시 만든다. 누르면 입력칸을 채우고 저장은 하지 않는다
+  function renderPersonaSamples() {
+    const box = PS.els.samples;
+    const list = (PS.limits && PS.samples) || [];
+    const sig = JSON.stringify(list);
+    if (PS.samplesSig === sig) return;
+    PS.samplesSig = sig;
+    box.textContent = '';
+    box.hidden = list.length === 0;
+    if (!list.length) return;
+    box.appendChild(h('span', { class: 'persona-samples-label muted' }, '샘플'));
+    for (const sm of list) {
+      box.appendChild(h('button', { type: 'button', class: 'btn btn-ghost persona-sample', title: `호칭 ${sm.name || ''} / 말투 ${sm.style || ''}`, on: { click: () => {
+        PS.els.name.value = sm.name || '';
+        PS.els.style.value = sm.style || '';
+        psSetNote('입력칸을 채웠습니다. 저장하려면 저장하기를 누르세요.', '');
+      } } }, str(sm.label) || str(sm.name)));
+    }
+  }
+  function renderPersona() {
+    const body = panels.persona && panels.persona.body;
+    if (!body) return;
+    if (!PS.els) buildPersonaForm(body);
+    const lim = PS.limits;
+    for (const [key] of PERSONA_FIELDS) {
+      const input = PS.els[key];
+      if (lim && !PS.synced) { input.value = PS.saved[key] || ''; }
+      if (lim) input.setAttribute('maxlength', String(lim[key]));
+      input.disabled = !lim || PS.busy;
+      const n = psCount(input.value);
+      PS.els[`${key}Count`].textContent = lim ? `${n}/${lim[key]}` : '';
+      PS.els[`${key}Count`].classList.toggle('persona-count-full', !!lim && n >= lim[key]);
+    }
+    renderPersonaSamples();
+    if (lim) PS.synced = true;
+    PS.els.save.disabled = !lim || PS.busy;
+    PS.els.reset.disabled = !lim || PS.busy;
+    PS.els.status.textContent = PS.loadErr ? '서비스에서 페르소나를 읽지 못했습니다. 서비스가 이 기능을 지원하는 버전인지 확인하세요.' : PS.note;
+    PS.els.status.className = `persona-status${PS.noteKind ? ` persona-${PS.noteKind}` : ''}`;
+  }
+
+  const RENDER = { report: renderReport, queries: renderQueries, console: () => {}, stats: renderStats, memory: renderMemory, persona: renderPersona };
 
   // ------------------------------------------------------------------ SSE
   let es = null;
@@ -2997,6 +3200,15 @@
     setInterval(tick, 1000);
     bootstrap();
     connect();
+    if (panels.persona) {
+      renderPersona();
+      loadPersona();
+      // 게임 안에서 저장했을 수 있으니 창으로 돌아오면 다시 읽는다(입력 중인 값은 건드리지 않는다)
+      document.addEventListener('visibilitychange', () => {
+        const clean = PS.els && PERSONA_FIELDS.every(([k]) => PS.els[k].value === (PS.saved[k] || ''));
+        if (!document.hidden && clean && !PS.busy) { PS.synced = false; loadPersona(); }
+      });
+    }
     if (panels.memory) {
       if (VIEW === 'memory') {
         // 장비·기술 ID에 이름과 아이콘을 붙이려고 최근 질문 상세(entities)를 미리 받아 둔다

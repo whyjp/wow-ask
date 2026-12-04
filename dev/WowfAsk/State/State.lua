@@ -82,7 +82,7 @@ function A.CharDB()
 end
 
 ---------------------------------------------------------------------------
--- 카테고리 카탈로그 (1단계 기본 켜짐, 2단계 기본 꺼짐)
+-- 카테고리 카탈로그 (1·2단계 모두 기본 켜짐. 저장된 선택이 있으면 그 값을 쓴다)
 -- 수집기는 레코드 목록(각 레코드 = 필드 배열)을 돌려준다. nil = 이 클라이언트에서 불가(조용히 생략).
 ---------------------------------------------------------------------------
 local C = {}
@@ -802,7 +802,7 @@ cat("buffs", "버프", 1, function()
   return out
 end)
 
--- 2단계 (기본 꺼짐)
+-- 2단계 (기본 켜짐)
 cat("bags", "가방", 2, function()
   if not fexists("C_Container.GetContainerNumSlots") or not fexists("C_Container.GetContainerItemInfo") then return nil end
   local counts, order = {}, {}
@@ -837,6 +837,7 @@ cat("currency", "화폐", 2, function()
   local n = int(ret1(A.CallP("C_CurrencyInfo.GetCurrencyListSize"))) or 0
   local out = {}
   for i = 1, math.min(n, 100) do
+    if i % 50 == 0 then A.StateYield() end
     local ok, info = A.CallP("C_CurrencyInfo.GetCurrencyListInfo", i)
     if ok and type(info) == "table" and A.Field(info, "isHeader") ~= true then
       local id = int(A.Field(info, "currencyID"))
@@ -860,6 +861,7 @@ cat("instances", "귀속 던전", 2, function()
   local n = int(ret1(A.CallG("GetNumSavedInstances"))) or 0
   local out = {}
   for i = 1, math.min(n, 50) do
+    if i % 50 == 0 then A.StateYield() end
     local ok, name, _, reset, _, locked, _, _, _, _, diffName = A.CallG("GetSavedInstanceInfo", i)
     if ok and str(name) then out[#out+1] = { name, str(diffName) or "", int(reset) or 0, (locked == true) and 1 or 0 } end
   end
@@ -872,6 +874,7 @@ cat("mounts", "탈것", 2, function()
   if not ok or type(ids) ~= "table" then return nil end
   local out = {}
   for i = 1, math.min(#ids, 1000) do
+    if i % 50 == 0 then A.StateYield() end
     local okI, _, _, _, _, _, _, _, _, _, _, collected = A.CallP("C_MountJournal.GetMountInfoByID", ids[i])
     if okI and collected == true and int(ids[i]) then out[#out+1] = { int(ids[i]) } end
   end
@@ -911,13 +914,24 @@ end)
 ---------------------------------------------------------------------------
 -- 설정 (체크박스)
 ---------------------------------------------------------------------------
+-- 기본값 판 (17.4). 2 = 1·2단계 모두 켜짐. 이 값보다 낮은 저장본은 한 번만 이전한다.
+A.STATE_DEFAULTS_V = 2
+
 function A.StateSettings()
   local db = A.DB()
   db.state = type(db.state) == "table" and db.state or {}
   db.state.enabled = type(db.state.enabled) == "table" and db.state.enabled or {}
   local en = db.state.enabled
   for _, c in ipairs(A.STATE_CATS) do
-    if en[c.name] == nil then en[c.name] = (c.tier == 1) end
+    if en[c.name] == nil then en[c.name] = true end   -- 값이 없을 때만 기본(켜짐). 저장된 true/false 는 그대로
+  end
+  -- 일회성 이전: defaultsV 가 없거나 낮은 저장본은 2단계 false 를 켠다. 1단계 false 는 사용자가 끈 값이라 두고,
+  -- 이전 뒤 사용자가 다시 끈 2단계 값은 플래그 때문에 다시 건드리지 않는다.
+  if (tonumber(db.state.defaultsV) or 0) < A.STATE_DEFAULTS_V then
+    for _, c in ipairs(A.STATE_CATS) do
+      if c.tier == 2 then en[c.name] = true end
+    end
+    db.state.defaultsV = A.STATE_DEFAULTS_V
   end
   return db.state
 end

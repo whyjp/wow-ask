@@ -49,6 +49,13 @@ ok, lines[≤3], src, conf("high"|"mid"|"low"), report{title, headline, sections
 ```
 `stages[].t`는 `t_recv` 기준 경과 초.
 
+**질문 원문 (2026-12-05)**: `question` 은 사용자가 입력한 질문(검증 후 값, 200자 이하, 줄바꿈 없음)이다. 버튼 질문(`hunt`/`growth`)은 빈 문자열이다. `queries.jsonl` 에도 저장해 서비스를 재시작한 뒤의 기록(`restored: true`)에도 `question` 이 있다(사용자 결정: 데이터는 이 PC 로컬에만 저장하고, 게임 데이터의 LLM 질의는 동의한 것으로 간주한다, docs/11 26.4). 질문 원문의 삭제 범위 [관찰: `service.py` `--forget`·`--forget-thread`·`on_thread`, `retention.py` `CATS`·`PROFILE_DAYS`]: `--forget all|PID` 는 프로필, 스레드 파일(전부 또는 그 PID 가 낀 것), 게임 호출 캐시를 지운다. `--forget-thread` 와 애드온 `THREAD del` 은 스레드 파일 하나만 지운다. 보관 정리는 스레드를 30일 미사용 시, 프로필을 180일 갱신 없을 때 지운다. 어느 경로도 `queries.jsonl` 은 건드리지 않는다. `nomem=1` 질의도 스레드에 기록되지 않을 뿐 `queries.jsonl` 에는 질문이 남는다. 이 범위는 사용자 방침(로컬 저장, 동의 간주)에 따른 것이고, 삭제 경로를 넓힐지는 사용자 결정을 기다린다. `queries.jsonl` 을 지우려면 서비스를 끈 뒤 파일을 지운다. `--no-query-records` 는 새 기록만 끄고 이미 있는 `queries.jsonl` 은 지우지 않는다. 질문 필드가 없는 기록은 `question: null` 이다(스레드 턴에서 보충하지 않는다). 화면은 질문 상세 **맨 위**에 `질문` 블록을 둔다.
+- 원문이 있으면 그대로 보인다. `textContent` 로만 넣어 HTML·참조 토큰을 해석하지 않고, 줄바꿈을 보존하며(`white-space: pre-wrap`), 선택·복사할 수 있다. 4줄을 넘거나 240자를 넘으면 4줄로 접고 `더 보기`/`접기` 버튼을 단다(펼침 상태는 qid 별로 유지).
+- 버튼 질문은 `질문 (버튼)` 라벨과 의도 이름(`추천 사냥터`, `다음 레벨 성장`)을 보인다.
+- 상세 응답을 받기 전에는 `질문을 불러오는 중입니다.`, 받은 뒤에도 원문이 없으면 `이 질의는 원문이 저장되지 않았습니다.`, 상세 요청이 오류(500, 연결 끊김)로 끝나면 `질문을 불러오지 못했습니다. 잠시 뒤 다시 시도합니다.`(5초 뒤 다시 요청)를 보인다.
+- 그 아래 큰 제목은 모델이 붙인 보고서 제목(`report.title`, 없으면 의도 이름)이고, `headline` 은 진행 기록 아래 한 줄 요약이다. 제목이 질문과 공백·문장부호를 빼고 같으면 제목을 생략한다. `질문과 함께 전달된 정보` 접힘에는 맥락 문장(`context`)만 남는다.
+- 판단 로직은 `app.js` 의 `@pure-start question` 구간(`questionView`, `sameQuestion`)이고 `test_dashboard.py` 가 node 로 시험한다.
+
 질의 상세와 `queries.jsonl`의 `timing`에는 선택 키가 더 있을 수 있다(2026-12-04, `docs/11` 30절): `init_ms`, `result_ms`, `first_out_ms`, `msg_start_ms`, `msgs`, `mcp`, `mcp_failed`, `boot_stalled`, `usage`, `host_cpu_pct`, `exit`. 화면은 이 키를 아직 쓰지 않으므로 모르는 키는 무시한다. `exit` 는 반환 뒤에 채워지는 중첩 dict 라서(`done=false` 인 동안은 값이 null), 같은 `qid` 가 `queries.jsonl` 에 두 줄 있으면 마지막 줄이 기준이다. 대시보드 표시는 후속 작업이다.
 ### 2.3 SSE (`/api/stream`)
 `Content-Type: text/event-stream`, `Cache-Control: no-cache`. 연결 직후 최근 30건 요약을 `query` 이벤트로 보내고 `state`를 한 번 보낸다. 이후 실시간. 15초마다 `: keepalive` 주석 줄. 이벤트 `event:` 이름과 `data:`(JSON 한 줄):
@@ -62,7 +69,7 @@ ok, lines[≤3], src, conf("high"|"mid"|"low"), report{title, headline, sections
 - 느린 클라이언트가 서버를 막지 않게 클라이언트별 큐(최대 200)를 두고 넘치면 가장 오래된 것을 버린다. 연결 끊김은 조용히 정리한다.
 
 ## 3. 개인정보와 보관
-- 질의 상세는 **메모리에만** 둔다(최근 200건 링 버퍼). 서버를 끄면 사라진다. `--keep-history`를 주면 `data/ask/history.jsonl`에 질문, 컨텍스트, report를 추가한다(기본 꺼짐, git 제외).
+- 질의 상세 전체(보고서 본문, 맥락 문장 등)는 **메모리에만** 둔다(최근 200건 링 버퍼). 서버를 끄면 사라지고, 끝난 질의의 화이트리스트 필드(질문 원문 포함)만 `queries.jsonl` 에 남는다(2.4). `--keep-history`를 주면 `data/ask/history.jsonl`에 질문, 컨텍스트, report를 추가한다(기본 꺼짐, git 제외).
 - 대시보드는 본인 PC의 127.0.0.1에서만 접근된다. 캐릭터명, sid(전체)는 어디에도 표시하지 않는다(sid는 앞 6자만).
 - 응답 헤더: `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`(API).
 - 화면은 **`textContent`만 사용**한다(`innerHTML`, `eval`, 인라인 스크립트/스타일 금지). 모델이 쓴 문자열과 웹에서 온 문자열은 신뢰하지 않는다. 출처 링크는 `http(s)`만, `rel="noopener noreferrer" target="_blank"`.
@@ -88,7 +95,7 @@ ok, lines[≤3], src, conf("high"|"mid"|"low"), report{title, headline, sections
 6. **주의점**: `caveats[]`는 호박색 경고 상자. `conf==="low"`이면 상단에도 "근거가 약합니다" 배너.
 7. **출처**: `sources[]`를 도메인 칩 + 제목 링크로.
 8. **진행 단계 막대**(접수 → 조사 중 → 정리 중 → 완료)와 경과 시간, 도구 호출 횟수 칩. 진행 중이면 이 막대가 위에 크게, 완료되면 작게 접힘.
-9. 질문(ask)과 컨텍스트: 접힌 `질문과 전달된 상태` 섹션(질문 텍스트, `context` 문장). 기본 접힘.
+9. 질문 원문은 카드 맨 위 `질문` 블록(2.2). 맨 아래 접힌 `질문과 함께 전달된 정보` 섹션에는 `context` 문장만 있다. 기본 접힘.
 - 상태별: 대기 중(질의 없음) 안내 문구, 진행 중, 오류(`err` 한국어 번역: timeout, budget, bad_query, claude CLI not found, daily_budget 등).
 
 ## 4.3 아이콘 (fileID, 2026-12-03)
@@ -133,6 +140,6 @@ ok, lines[≤3], src, conf("high"|"mid"|"low"), report{title, headline, sections
 - **조회**: 입력을 대문자로 맞춰 같은 ID 하나를 찾는다. 모양(`^[A-Z0-9]{6,7}-\d{3,9}$`)이 아니면 리포트는 400이다. 주소의 `?qid=` 는 적힌 그대로 서버에 묻고, 서버가 돌려준 `qid` 로 선택을 맞춘다.
 - **같은 ID 가 다시 올 때**: docs/11 28.4. 끝난 질의와 같은 ID 가 오면 레코드를 새 것으로 덮어쓴다. 화면은 같은 ID 가 다른 `t_recv` 로 오면 그 ID 의 답·진행·상세를 비운다(`isNewRun`, `resetQid`).
 - **상세 추가 필드**: `race`, `faction`, `log`(이 ID가 든 서비스 로그 줄, 최대 40), `restored`(재시작 전 기록), `rpc_n`.
-- **영구 기록**: 서비스는 끝난 질의를 `data/ask/queries.jsonl`(gitignore)에 최근 200건 남기고(줄 수가 400을 넘으면 다시 씀, 한 줄 32KB 이하) 시작할 때 다시 읽는다. 화이트리스트 필드만 쓴다. 질문 원문, 맥락 문장(좌표 포함), 게임 호출 결과, 근거 문장, 사실 본문, 보고서 본문은 쓰지 않는다. `--no-query-records`로 끈다.
-- **리포트 모양**: `{id, restored, status, intent, conf, cached, err, t_recv_utc, t_done_utc, ms, question:{has_text, chars, text(메모리에 있을 때만), turn, history_turns}, context:{race, faction, class, level, zone}, plan, marks, timing, stages, tier_runs, ttfa_ms, ttff_ms, tools, calls, progress_log, lines, headline, answers, grounding(수치 요약), cost:{usd, rows(costs.jsonl)}, cache:{hit, key_hash, stale_rejected_service_total}, problems:{err, failed_calls, unfinished_calls, failed_tier_runs, stall_events, rpc_denied, contradicted, demoted, salvaged, link_conflict}, rpc_calls, log, repro}`. 좌표, 하위 지역, 캐릭터 이름, sid 8자 원문은 넣지 않는다. 질의 ID의 스레드 코드는 대화마다 만드는 무작위 값이고 계정·sid 와 무관하다. costs.jsonl의 "sid는 해시만" 규칙(docs/11 7절)은 그대로다. `stale_rejected`는 서비스 전체 누계다(질의별 값 없음).
+- **영구 기록**: 서비스는 끝난 질의를 `data/ask/queries.jsonl`(gitignore)에 최근 200건 남기고(기간 제한 없음, 줄 수가 400을 넘으면 최근 200건으로 다시 씀, 한 줄 32KB 이하) 시작할 때 다시 읽는다. 화이트리스트 필드만 쓴다. 질문 원문(`question`, 200자 이하)은 쓴다(사용자 결정: 데이터는 이 PC 로컬에만 저장하고, 게임 데이터의 LLM 질의는 동의한 것으로 간주한다). 맥락 문장(좌표 포함), 게임 호출 결과, 근거 문장, 사실 본문, 보고서 본문은 쓰지 않는다. `--no-query-records`로 끈다. 스레드 삭제·`--forget`·`nomem` 은 이 파일을 지우지 않는다(2.2).
+- **리포트 모양**: `{id, restored, status, intent, conf, cached, err, t_recv_utc, t_done_utc, ms, question:{has_text, chars, text(레코드에 있을 때, 없으면 null), turn, history_turns}, context:{race, faction, class, level, zone}, plan, marks, timing, stages, tier_runs, ttfa_ms, ttff_ms, tools, calls, progress_log, lines, headline, answers, grounding(수치 요약), cost:{usd, rows(costs.jsonl)}, cache:{hit, key_hash, stale_rejected_service_total}, problems:{err, failed_calls, unfinished_calls, failed_tier_runs, stall_events, rpc_denied, contradicted, demoted, salvaged, link_conflict}, rpc_calls, log, repro}`. 좌표, 하위 지역, 캐릭터 이름, sid 8자 원문은 넣지 않는다. 질의 ID의 스레드 코드는 대화마다 만드는 무작위 값이고 계정·sid 와 무관하다. `costs.jsonl` 에도 sid 는 없다(docs/11 7절). `stale_rejected`는 서비스 전체 누계다(질의별 값 없음).
 - CLI: `python -X utf8 tools/wowf_ask/report.py <ID> [--full] [--json] [--offline]`. 서비스(`--port`, 기본 8777)에 먼저 묻고, 응답이 없으면 `data/ask/queries.jsonl`과 `costs.jsonl`을 읽는다.

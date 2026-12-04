@@ -119,7 +119,9 @@ class TestAllowedTools(unittest.TestCase):
         h = C.harness_for({"text": "엘윈 숲 퀘스트"})
         self.assertTrue(h)
         base = R.deep_system_prompt(local_mcp=True, wiki_mcp=True)
-        self.assertEqual(R.deep_system_prompt(local_mcp=True, wiki_mcp=True, harness=h), base + h)
+        self.assertTrue(base.endswith(R.TONE_PROMPT))
+        # 하네스는 접두 뒤에 붙고, 어투 문장(docs/11 37절)이 그 뒤 맨 끝이다
+        self.assertEqual(R.deep_system_prompt(local_mcp=True, wiki_mcp=True, harness=h), base[:-len(R.TONE_PROMPT)] + h + R.TONE_PROMPT)
 
 
 class TestPrefetchPlan(unittest.TestCase):

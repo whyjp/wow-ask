@@ -46,7 +46,54 @@ BLOCK_PREFIXES = (
     # 18.2-3 확장: 다른 플레이어 정보 노출을 막는다. C_EncounterJournal은 넣지 않는다.
     "C_PvP", "C_RecentAllies", "C_Commentator", "C_PartyInfo", "C_LFGInfo", "C_ClubFinder", "C_SocialQueue",
     "C_Reporting", "C_TTSSettings", "C_VoiceChat", "C_WowTokenPublic", "C_StoreSecure",
+    # 18.2-3 확장(식별 계통): 파티·공격대원·다른 플레이어 이름, 매크로 본문, 채널 이름, 툴팁(제작자 이름)을 돌려줄 수 있는 것.
+    "GetRaidRoster", "GetMasterLoot", "GetSummonConfirm", "GetPetition", "GetWho", "GetIgnore",
+    "C_LootHistory.GetPlayerInfo", "GetMacro", "GetChannel", "C_TooltipInfo",
+    # 식별 계통 2차: 그룹 찾기 검색 결과·내 공고 설명, 쐐기 기록 파티원, 투기장 팀, 사용자가 붙인 이름(장비 세트, 편집 모드 배치), GM 문의
+    "C_LFGList.GetSearchResult", "C_LFGList.GetActiveEntryInfo", "C_MythicPlus.GetWeeklyBestForMap",
+    "C_MythicPlus.GetSeasonBestForMap", "GetArenaTeam", "GetEquipmentSetInfo", "C_EditMode.GetLayouts", "GetGMTicket",
 )
+# R5b: 값을 돌려주는 조회(Get/Find/Lookup) 함수 이름에 식별 낱말이 있으면 카탈로그 유무와 무관하게 거부한다.
+# 카탈로그에 없는 전역 함수(GetAutoCompleteResults, GetInspectGuildInfo, C_LFGList.GetApplicantMemberInfo ...)를 막는 구조 규칙이다.
+# Is/Has/Can(불리언)은 이름을 돌려주지 않으므로 대상이 아니다. Member/Player/Name 은 일반 조회와 겹쳐 넣지 않는다(필드 규칙 R10b 가 맡는다).
+IDENT_NAME_WORDS = ("Guild", "Realm", "Leader", "Roster", "Applicant", "Owner", "Author", "Sender", "Petition",
+                    "Neighborhood", "AutoComplete", "Inspect")
+IDENT_NAME_RE = re.compile(r"^(Get|Find|Lookup).*(" + "|".join(IDENT_NAME_WORDS) + ")")
+# R10b: 카탈로그 반환 구조(구조체 재귀)에 식별 필드가 있는 함수. 빌드가 flags.identityFields 로 표시하고,
+# gen_rpc_deny.py 가 같은 판정으로 api_deny_ident.json(백엔드)과 Query/RpcDeny.lua 의 RPC_DENY_IDENT(애드온)를 만든다.
+IDENT_FIELD_WORDS = ("guild", "realm", "leader", "owner", "member", "comment", "author", "sender", "player", "target")
+STRING_TYPES = frozenset({"string", "cstring", "stringView"})
+# 필드 규칙의 예외(오탐). 식별 정보가 아닌 이름을 돌려준다.
+IDENT_FIELD_EXCEPT = {
+    "C_PlayerInfo.GetPlayerCharacterData": "characterData.name 은 종족 이름",
+    "C_Garrison.GetTalentInfo": "playerConditionReason 은 조건 안내문",
+    "C_Garrison.GetTalentTreeInfo": "playerConditionReason 은 조건 안내문",
+    "C_Soulbinds.GetNode": "playerConditionReason 은 조건 안내문",
+    "C_Soulbinds.GetSoulbindData": "playerConditionReason 은 조건 안내문",
+    "C_Soulbinds.GetTree": "playerConditionReason 은 조건 안내문",
+    "C_CovenantPreview.GetCovenantInfoForPlayerChoiceResponseID": "성약·영혼결속·특성 이름",
+    "C_Map.GetMapGroupMembersInfo": "info.name 은 지도 층 이름",
+    "C_ArtifactUI.GetArtifactXPRewardTargetInfo": "name 은 유물 이름",
+}
+
+
+def _load_ident_deny() -> frozenset:
+    try:
+        data = json.loads((HERE / "api_deny_ident.json").read_text(encoding="utf-8"))
+        return frozenset(n for n in data if isinstance(n, str))
+    except (OSError, ValueError):
+        return frozenset()
+
+
+IDENT_DENY = _load_ident_deny()
+# CVar 읽기(GetCVar, GetCVarBool, GetCVarDefault, GetCVarInfo ...)는 허용 목록의 이름만 통과한다(소문자 비교).
+# accountName, realmName, lastCharacterIndex, portal 같은 식별 CVar 는 목록에 없으므로 거부된다.
+CVAR_ALLOW = frozenset(n.lower() for n in (
+    "uiScale", "useUiScale", "nameplateShowAll", "nameplateShowEnemies", "nameplateShowFriends",
+    "raidFramesDisplayClassColor", "softTargetEnemy", "softTargetFriend", "softTargetInteract", "targetFrameBuffs",
+    "autoLootDefault", "autoQuestWatch", "autoQuestProgress", "showQuestTrackingTooltips", "instantQuestText",
+    "cameraDistanceMaxZoomFactor", "Sound_EnableAllSound", "Sound_EnableMusic", "textLocale", "audioLocale",
+    "showTargetOfTarget", "UnitNameOwn", "UnitNameNPC", "rotateMinimap", "lootUnderMouse"))
 BLOCK_RE = re.compile(r"^(" + "|".join(re.escape(p) for p in BLOCK_PREFIXES) + r")")
 # 임의 코드 실행 경로. 형식·이름 규칙으로도 대부분 걸리지만 명시적으로 막는다(R2).
 FORBIDDEN_PARTS = frozenset({"_G", "loadstring", "load", "RunScript", "getfenv", "setfenv", "rawget",
@@ -163,6 +210,15 @@ def is_allowed(full_name, entry: dict | None = None, args=None) -> tuple[bool, s
         return False, "blocked:" + m.group(1)
     if name.startswith("Unit") and "Name" in name:
         return False, "unit_name"
+    m = IDENT_NAME_RE.match(name)
+    if m:
+        return False, "ident_name"
+    if name.startswith("GetCVar") and args is not None:
+        a1 = args[0] if isinstance(args, list) and args else None
+        if not isinstance(a1, str) or a1.lower() not in CVAR_ALLOW:
+            return False, "cvar_not_allowed"
+    if full_name in IDENT_DENY or (entry and (entry.get("flags") or {}).get("identityFields")):
+        return False, "identity_field"
     if entry:
         flags = entry.get("flags") or {}
         if flags.get("restricted"):
@@ -503,6 +559,57 @@ def guid_or_player(e: dict, tables: dict) -> bool:
     return has_guid(e.get("returns", []), 0)
 
 
+def _is_string_field(f: dict) -> bool:
+    t = f.get("inner") or f.get("type")
+    return f.get("type") in STRING_TYPES or t in STRING_TYPES or str(t).startswith("kstring")
+
+
+def identity_fields(e: dict, tables: dict) -> list[str]:
+    """R10b: 반환 구조(구조체 재귀)에서 식별 필드 경로(소문자)를 모은다.
+    문자열 필드 이름에 식별 낱말이 있거나, 이름에 realm 이 있거나(형식 무관, realmID 포함),
+    문자열 필드 name/fullName 의 상위 필드 또는 함수 이름에 식별 낱말이 있으면 해당한다."""
+    fn_ident = any(w in str(e.get("name", "")).lower() for w in IDENT_FIELD_WORDS)
+    hits: list[str] = []
+
+    def walk(fields, anc, seen, depth):
+        for f in fields:
+            low = str(f.get("name", "")).lower()
+            s = _is_string_field(f)
+            if (s and any(w in low for w in IDENT_FIELD_WORDS)) or "realm" in low or (
+                    s and low in ("name", "fullname") and (fn_ident or any(any(w in a for w in IDENT_FIELD_WORDS) for a in anc))):
+                hits.append(".".join(anc + [low]))
+            t = f.get("inner") or f.get("type")
+            st = tables.get(t)
+            if st and st.get("type") == "Structure" and t not in seen and depth < 6:
+                walk(st.get("fields", []), anc + [low], seen | {t}, depth + 1)
+    walk(e.get("returns", []), [], frozenset(), 0)
+    return hits
+
+
+def deny_ident(cat: dict) -> list[str]:
+    """R10b 목록: 이름 규칙(R1~R5b)과 CVar 규칙은 통과하지만 반환 필드가 식별 계통인 함수(예외 제외). 정렬."""
+    tables = cat.get("tables") or {}
+    out = []
+    for e in cat.get("functions", []):
+        full = e.get("full")
+        if not isinstance(full, str) or full in IDENT_FIELD_EXCEPT:
+            continue
+        ok, why = _name_rules(full)
+        if ok and identity_fields(e, tables):
+            out.append(full)
+    return sorted(set(out))
+
+
+def _name_rules(full: str) -> tuple[bool, str]:
+    """카탈로그·인자·생성 목록 없이 이름 규칙(R1~R5b)만 본 판정."""
+    global IDENT_DENY
+    saved, IDENT_DENY = IDENT_DENY, frozenset()
+    try:
+        return is_allowed(full, None, None)
+    finally:
+        IDENT_DENY = saved
+
+
 def deny_extra(cat: dict) -> list[str]:
     """애드온용 R10 목록: R1~R7은 통과하고 R10에만 걸린 함수의 full 이름(정렬)."""
     return sorted(e["full"] for e in cat.get("functions", []) if e.get("reason") == "guid_or_player")
@@ -529,7 +636,9 @@ def build_catalog_from_sources(sources: dict[str, str], meta: dict | None = None
     for e in funcs.values():  # R10은 다른 문서의 구조체까지 봐야 하므로 전체 수집 뒤에 판정
         if guid_or_player(e, tables):
             e["flags"]["guidOrPlayer"] = True
-            e["allowed"], e["reason"] = is_allowed(e["full"], e)
+        if e["full"] not in IDENT_FIELD_EXCEPT and identity_fields(e, tables):
+            e["flags"]["identityFields"] = True
+        e["allowed"], e["reason"] = is_allowed(e["full"], e)
     cat = dict(meta or {})
     cat.update({"version": CATALOG_VERSION, "functions": sorted(funcs.values(), key=lambda e: e["full"]),
                 "events": sorted(set(events)), "tables": tables})

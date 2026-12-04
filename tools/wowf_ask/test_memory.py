@@ -2,6 +2,7 @@
 대시보드 API, 개인정보(질문·답 본문이 로그·costs·슬롯에 새지 않음)."""
 import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -47,8 +48,18 @@ class ThreadStoreTest(unittest.TestCase):
         self.assertEqual(memory.TURNS_MAX, 4)
         if hasattr(cr, "THREAD_BLOCK_MAX_CHARS"):
             self.assertEqual(memory.prompt_max_chars(), cr.THREAD_BLOCK_MAX_CHARS)
-        self.assertEqual(memory.THREADS_MAX, 10)
-        self.assertEqual(retention.THREAD_MAX, 10)
+        self.assertEqual(memory.THREADS_MAX, 15)                  # 계약 24.2: 최근 사용한 스레드 15개(LRU)
+        self.assertIs(retention.THREAD_MAX, memory.THREADS_MAX)   # 서비스 쪽 정의는 memory.py 한 곳
+
+    def test_thread_max_matches_addon(self):
+        """드리프트 방지: 애드온 Chat.lua 의 A.THREAD_MAX 와 서비스 memory.THREADS_MAX 가 같다."""
+        lua = Path(__file__).resolve().parents[2] / "dev" / "WowfAsk" / "Chat" / "Chat.lua"
+        src = lua.read_text(encoding="utf-8")
+        found = re.findall(r"^A\.THREAD_MAX\s*=\s*(\d+)", src, re.M)
+        self.assertEqual(len(found), 1, "Chat.lua 에 A.THREAD_MAX 정의가 하나여야 한다")
+        self.assertEqual(int(found[0]), memory.THREADS_MAX)
+        turns = re.findall(r"^A\.THREAD_TURNS_SHOWN\s*=\s*(\d+)", src, re.M)
+        self.assertEqual(turns, ["10"])                            # 스레드 안 화면 표시 턴 수는 10 그대로(스레드 수와 별개)
 
     def test_tid_rules(self):
         self.assertEqual(memory.norm_tid(None), "default")
@@ -172,7 +183,9 @@ class RetentionTest(unittest.TestCase):
     def test_threads_age_count_size(self):
         self.st.record("T00001", q="old", a="a", conf="mid")
         self.clock.t += 31 * 86400
-        for i in range(2, 15):
+        cap = retention.THREAD_MAX
+        self.assertEqual(cap, 15)
+        for i in range(2, cap + 5):                               # 최근 스레드 cap + 3 개(T00002 ~ T00019)
             self.clock.t += 1
             self.st.record(f"T{i:05d}", q=f"q{i}", a="a", conf="mid")
         self.clock.t += 1
@@ -180,11 +193,13 @@ class RetentionTest(unittest.TestCase):
         r = retention.Retention(threads=self.st, clock=self.clock)
         r.busy = lambda: {"T00003"}                             # 진행 중 질의의 스레드는 지우지 않는다
         got = r.run("threads")
-        self.assertEqual(got["threads"], 1 + 3)                  # 30일 지난 1개 + 10개 상한 초과 3개
-        self.assertEqual(len(self.st.tids()), 10)
+        self.assertEqual(got["threads"], 1 + 3)                  # 30일 지난 1개 + 15개 상한 초과 3개
+        self.assertEqual(len(self.st.tids()), cap)
         self.assertIn("T00002", self.st.tids())
         self.assertIn("T00003", self.st.tids())
-        self.assertNotIn("T00004", self.st.tids())              # 가장 오래 사용하지 않은 것부터
+        for gone in ("T00004", "T00005", "T00006"):         # 가장 오래 사용하지 않은 것부터(2 는 사용, 3 은 진행 중)
+            self.assertNotIn(gone, self.st.tids())
+        self.assertIn("T00007", self.st.tids())
         self.assertEqual(r.state()["deleted"]["threads"], 4)
         r2 = retention.Retention(threads=self.st, clock=self.clock, thread_bytes=1)
         r2.run("threads")

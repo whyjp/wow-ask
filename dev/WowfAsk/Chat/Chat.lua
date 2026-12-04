@@ -8,8 +8,9 @@
 local A = WowfAsk
 
 local CHAT_MEM = 60
--- 상수 (24.2): "10" 은 스레드 수(LRU)다. 모델로 보내는 이전 대화(4턴)와 화면 표시용 턴은 별개.
-A.THREAD_MAX = 10            -- 채팅 스레드는 최근 사용한 10개만 유지(LRU: 질문하거나 열면 맨 앞으로)
+-- 상수 (24.2): THREAD_MAX 는 스레드 수(LRU)다. 모델로 보내는 이전 대화(4턴)와 화면 표시용 턴(10)은 별개.
+-- 서비스 쪽 같은 값은 tools/wowf_ask/memory.py THREADS_MAX 이고, 두 값이 같은지 tools/wowf_ask/test_memory.py 가 확인한다.
+A.THREAD_MAX = 15            -- 채팅 스레드는 최근 사용한 15개만 유지(LRU: 질문하거나 열면 맨 앞으로)
 A.THREAD_TURNS_SHOWN = 10    -- 스레드 안 화면 표시용 이력(영속 저장 턴 수). 모델 전송 맥락과 무관
 A.HIST_SEND_MAX = 4          -- 서비스가 모델에 보내는 이전 대화 턴 수(미리보기 N 상한). 애드온은 본문을 보내지 않는다
 A.TURN_LINES_BYTES = 3072
@@ -115,7 +116,7 @@ function A.ThreadCreate(title, send)
                       auto = (title == nil), turns = {}, mseq = 0 }   -- mseq: 이 대화의 마지막 질의 번호(28절)
   table.insert(db.order, 1, tid)
   A.threadChat[tid] = nil   -- 메시지 목록은 처음 볼 때 저장 턴에서 만든다(이전 때 턴을 나중에 채우므로)
-  -- 10개 상한(LRU): 가장 오래 사용하지 않은 스레드(활성·진행 중 질의 제외)를 지우고 알림 + THREAD del
+  -- THREAD_MAX 상한(LRU): 가장 오래 사용하지 않은 스레드(활성·진행 중 질의 제외)를 지우고 알림 + THREAD del
   while #db.order > A.THREAD_MAX do
     local victim
     for i = #db.order, 1, -1 do
@@ -265,9 +266,11 @@ function A.ChatRemove(id)
   if tid == A.activeTid then changedActive(nil) end
 end
 
--- 전체 지우기: 모든 스레드만 (설정·캐릭터 상태는 그대로)
+-- 전체 지우기 (24.6): 대화 목록의 모든 스레드만 (설정·페르소나·캐릭터 상태는 그대로). 지운 스레드 수를 돌려준다.
+-- 진행 중 질의는 개별 삭제와 같이 먼저 취소(GIVEUP)하고 지운다. 서비스는 취소된 질의의 턴을 스레드에 기록하지 않는다.
 function A.ChatClearAll()
   local db = store()
+  local n = #db.order
   if A.state and A.state.busy and type(A.Cancel) == "function" then A.Cancel() end
   for _, tid in ipairs(db.order) do A.SendThreadFrame("del", tid) end
   db.threads, db.order = {}, {}
@@ -276,6 +279,7 @@ function A.ChatClearAll()
   local tid = A.ThreadCreate(nil, true)
   A.SwitchThread(tid)
   threadsChanged()
+  return n
 end
 
 ---------------------------------------------------------------------------

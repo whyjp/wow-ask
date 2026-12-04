@@ -573,6 +573,7 @@ poll = function(q)
   end
   if rec and rec.qid == q.qid and (rec.status == "ok" or rec.status == "error") then
     S.result = rec
+    if type(A.PersonaSync) == "function" then pcall(A.PersonaSync, rec) end   -- 페르소나 거울과 거부 알림 (docs/11 38절)
     local answers = answersOf(rec)
     if #answers > 0 and (rec.status == "ok" or (q.shownN or 0) > 0 or rec.answers) then
       -- 최종: 아직 표시하지 않은 답을 추가하고 진행 말풍선을 치운다

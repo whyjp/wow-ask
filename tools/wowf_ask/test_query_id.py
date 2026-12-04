@@ -213,10 +213,13 @@ class QueryIdTest(unittest.TestCase):
         self.assertEqual(self.e.get("/api/query/AbCd12-1/report")[0].status, 400)
         self.assertEqual(self.e.get("/api/query/M3NPAD-009")[0].status, 404)
 
-    def test_restart_restores_and_skips_other_shapes(self):
+    def test_restart_restores_with_question_and_skips_other_shapes(self):
+        """방침(사용자 결정: 이 PC 로컬에만 저장): 질문 원문은 queries.jsonl 에 남아 재시작 뒤에도 복원된다.
+        좌표·하위 지역·sid 원문은 남기지 않는다. 질의 ID 모양이 아닌 줄은 건너뛴다."""
         self.q(text=SECRET, x=X, y=Y, subzone=SUBZ, intent="ask")
         raw = self.rec_path.read_text(encoding="utf-8")
-        for bad in (SECRET, XY, SUBZ, SID):
+        self.assertIn(SECRET, raw)
+        for bad in (XY, SUBZ, SID):
             self.assertNotIn(bad, raw)
         # 질의 ID 모양이 아닌 줄(다른 형식으로 쌓인 기록)은 읽을 때 예외 없이 건너뛴다
         with open(self.rec_path, "a", encoding="utf-8") as f:
@@ -227,7 +230,7 @@ class QueryIdTest(unittest.TestCase):
         rec = st.get(QID)
         self.assertTrue(rec["restored"])
         self.assertEqual(rec["status"], "done")
-        self.assertIsNone(rec["question"])
+        self.assertEqual(rec["question"], SECRET)
         self.assertTrue(rec["log"])
         repo = self.e.tmp / "repo"
         (repo / "data" / "ask").mkdir(parents=True)
@@ -235,8 +238,124 @@ class QueryIdTest(unittest.TestCase):
         rep = report.offline_report("k7r4xq-001", repo)
         self.assertEqual(rep["id"], QID)
         self.assertTrue(rep["restored"])
-        self.assertIsNone(rep["question"]["text"])
+        self.assertEqual(rep["question"]["text"], SECRET)
         self.assertIsNone(report.offline_report("AbCd12-1", repo))
+
+
+class RestoredQuestionTest(unittest.TestCase):
+    """질문 원문 방침(사용자 결정: 이 PC 로컬 `data/` 에만 저장, 게임 데이터 질의는 동의한 것으로 간주):
+    queries.jsonl 에 `question` 을 남겨 재시작 뒤에도 복원한다. 로그·progress_log·costs·콘솔 출력에는 넣지 않는다.
+    질문 필드가 없는 기록은 원문 없음으로 둔다(스레드 턴에서 보충하지 않는다)."""
+
+    def setUp(self):
+        import memory
+        self.e = Env()
+        self.rec_path = self.e.tmp / "queries.jsonl"
+        self.e.svc.store = sv.QueryStore(file=qhistory.RecordFile(self.rec_path))
+        self.e.svc.threads = memory.ThreadStore(self.e.tmp / "threads")
+
+    def tearDown(self):
+        self.e.close()
+
+    def ask(self, n=1, text=SECRET, **kw):
+        self.e.frame("Q", sid=SID, **{**Q, "qid": f"K7R4XQ-{n:03d}", "slot": "7", "zone": "엘윈 숲", "intent": "ask",
+                                     "text": text, "tid": "K7R4XQ", **kw})
+        self.e.settle()
+
+    def restart(self):
+        self.e.svc.store = sv.QueryStore(file=qhistory.RecordFile(self.rec_path))
+
+    def strip_question_from_file(self):
+        """질문 필드가 없는 옛 기록 흉내."""
+        rows = [json.loads(x) for x in self.rec_path.read_text(encoding="utf-8").splitlines()]
+        for r in rows:
+            r.pop("question", None)
+        self.rec_path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+
+    def test_question_persisted_but_not_in_logs_or_costs(self):
+        self.ask()
+        live = self.e.svc.get_query("K7R4XQ-001")
+        self.assertEqual(live["question"], SECRET)
+        self.assertNotIn("question_src", live)   # 레코드 자체의 원문이면 보충 표시 없음
+        rows = [json.loads(x) for x in self.rec_path.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(rows[-1]["question"], SECRET)
+        self.assertFalse(any(SECRET in str(x) for x in self.e.out))                       # 콘솔 출력
+        self.assertFalse(any(SECRET in str(x) for x in rows[-1].get("log") or []))         # 레코드의 로그 줄
+        self.assertFalse(any(SECRET in str(x) for x in rows[-1].get("progress_log") or []))
+        self.assertNotIn(SECRET, (self.e.tmp / "costs.jsonl").read_text(encoding="utf-8"))
+        self.assertFalse(any(SECRET in str(x) for x in live.get("log") or []))
+
+    def test_main_wires_records_under_data_ask_and_data_is_gitignored(self):
+        """소스 배선 단언: service.main 이 질의 기록기를 repo 의 data/ask/queries.jsonl 로 만들고, .gitignore 가 data/ 를 제외한다.
+        (기록기가 받은 경로에만 쓰는 것은 이 클래스의 다른 시험이 임시 디렉터리에서 확인한다.)"""
+        root = Path(__file__).resolve().parents[2]
+        src = (Path(__file__).resolve().parent / "service.py").read_text(encoding="utf-8")
+        self.assertIn('qhistory.RecordFile(repo / "data" / "ask" / "queries.jsonl")', src)
+        self.assertIn("data/", [x.strip() for x in (root / ".gitignore").read_text(encoding="utf-8").splitlines()])
+
+    def test_restart_restores_question_without_thread(self):
+        self.ask()
+        self.e.svc.threads = None   # 스레드 없이도 파일만으로 복원
+        self.restart()
+        d = self.e.svc.get_query("K7R4XQ-001")
+        self.assertTrue(d["restored"])
+        self.assertEqual(d["question"], SECRET)
+        self.assertNotIn("question_src", d)
+        r, b = self.e.get("/api/query/K7R4XQ-001")
+        self.assertEqual(json.loads(b)["question"], SECRET)
+
+    def test_record_without_question_stays_empty(self):
+        # 질문 필드가 없는 기록은 원문 없음(스레드 턴의 같은 질의 ID 로 보충하지 않는다)
+        self.ask()
+        self.assertEqual([t["qid"] for t in self.e.svc.threads.load("K7R4XQ")["turns"]], ["K7R4XQ-001"])   # 턴도 같은 질의 ID
+        self.strip_question_from_file()
+        self.restart()
+        d = self.e.svc.get_query("K7R4XQ-001")
+        self.assertTrue(d["restored"])
+        self.assertIsNone(d["question"])
+        self.assertNotIn("question_src", d)
+
+    def test_restored_preset_has_no_question(self):
+        self.e.frame("Q", sid=SID, **{**Q, "qid": "K7R4XQ-002", "slot": "7", "zone": "엘윈 숲", "tid": "K7R4XQ"})
+        self.e.settle()
+        self.assertNotIn('"question"', self.rec_path.read_text(encoding="utf-8"))   # 빈 질문은 쓰지 않는다
+        self.restart()
+        d = self.e.svc.get_query("K7R4XQ-002")
+        self.assertFalse(d["has_text"])
+        self.assertIsNone(d["question"])   # 버튼 질문은 화면이 의도 이름으로 보인다(스레드의 의도 이름을 원문처럼 쓰지 않음)
+
+    def test_question_capped_and_flattened(self):
+        """레코드와 파일의 question: 200자 상한, 줄바꿈·제어문자는 공백."""
+        import claude_runner
+        self.ask(text="줄1\n줄2 " + "가" * 400)
+        q = self.e.svc.get_query("K7R4XQ-001")["question"]
+        self.assertLessEqual(len(q), claude_runner.MAX_TEXT_CHARS)
+        self.assertNotIn("\n", q)
+        row = json.loads(self.rec_path.read_text(encoding="utf-8").splitlines()[-1])
+        self.assertEqual(row["question"], q)
+        self.assertEqual(qhistory.QUESTION_MAX, claude_runner.MAX_TEXT_CHARS)
+        # 저장 단계 방어: 검증을 거치지 않은 값이 와도 정리·상한
+        v = qhistory.persist_view({"qid": "K7R4XQ-001", "question": "a\nb\x00c\t" + "x" * 500})
+        self.assertEqual(len(v["question"]), qhistory.QUESTION_MAX)
+        self.assertTrue(v["question"].startswith("a b c x"))
+        self.assertNotIn("question", qhistory.persist_view({"qid": "K7R4XQ-001", "question": " \n "}))
+        # 짝 없는 서로게이트는 '?' 로 바뀌어 기록 쓰기가 UnicodeEncodeError 로 건너뛰어지지 않는다
+        self.assertEqual(qhistory.persist_view({"qid": "K7R4XQ-001", "question": "x\ud800y"})["question"], "x?y")
+        with tempfile.TemporaryDirectory() as d:
+            rf = qhistory.RecordFile(Path(d) / "q.jsonl")
+            rf.append({"qid": "K7R4XQ-001", "question": "x\ud800y", "t_recv": 1})
+            self.assertEqual(rf.load()[0]["question"], "x?y")
+            # 다른 필드(zone, headline, lines)도 같은 치환으로 기록이 남는다(UnicodeEncodeError 가 호출부로 새지 않음)
+            rf.append({"qid": "K7R4XQ-002", "zone": "z\ud800", "headline": "h\udfffx", "lines": ["l\ud800"], "t_recv": 2})
+            got = {r["qid"]: r for r in rf.load()}["K7R4XQ-002"]
+            self.assertEqual((got["zone"], got["headline"], got["lines"]), ("z?", "h?x", ["l?"]))
+            rf.maxn = 2
+            for i in range(3, 12):   # 압축(_compact)으로 다시 쓰는 경로
+                rf.append({"qid": f"K7R4XQ-{i:03d}", "zone": "z\ud800", "t_recv": i})
+            self.assertEqual(rf.load()[-1]["zone"], "z?")
+        # 한 줄 상한을 넘겨 핵심 필드만 남길 때도 질문은 남는다
+        big = {"qid": "K7R4XQ-001", "question": "질문", "calls": [{"name": "x" * 40, "t0": i} for i in range(5000)]}
+        self.assertEqual(json.loads(qhistory._fit(qhistory.persist_view(big), limit=200))["question"], "질문")
 
 
 class RecordFileTest(unittest.TestCase):
@@ -249,8 +368,8 @@ class RecordFileTest(unittest.TestCase):
             self.assertLessEqual(len(lines), 10)
             got = rf.load()
             self.assertEqual([r["qid"] for r in got], [f"K7R4XQ-{i + 1:03d}" for i in range(18, 23)])
-            self.assertNotIn(SECRET, "".join(lines))
-            self.assertNotIn(X, "".join(lines))
+            self.assertIn(SECRET, "".join(lines))       # 질문 원문은 남는다(로컬 저장 방침)
+            self.assertNotIn(X, "".join(lines))          # 맥락 문장(좌표)은 남기지 않는다
             self.assertEqual(got[-1]["rpc_n"], 1)
 
     def test_answers_whitelisted(self):
