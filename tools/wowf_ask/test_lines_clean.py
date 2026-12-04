@@ -91,7 +91,7 @@ class IndentTest(unittest.TestCase):
 
     def test_prompt_mentions_indent_without_growing(self):
         self.assertIn("공백 두 칸", cr.SYSTEM_PROMPT)
-        self.assertLessEqual(len(cr.SYSTEM_PROMPT.encode()), 6818)         # 변경 전 6818바이트(3265자): 같은 문장 근처를 줄여 상쇄
+        self.assertLessEqual(len(cr.SYSTEM_PROMPT.encode()), 7019)         # v13.3: 나열 항목 지시 한 문장(+약 200바이트)을 더한 크기(6818 -> 7019). 더 늘리려면 이유를 적는다
 
 
 if __name__ == "__main__":

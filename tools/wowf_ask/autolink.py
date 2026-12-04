@@ -17,9 +17,9 @@ import json
 import re
 
 try:
-    from lines_clean import dedupe_refs
+    from lines_clean import dedupe_refs, is_empty_item
 except ImportError:  # pragma: no cover
-    from .lines_clean import dedupe_refs
+    from .lines_clean import dedupe_refs, is_empty_item
 
 TOKEN_RE = re.compile(r"\{([siqgm]):([^{}|\n]{1,60})\}")  # m = 지도 지점 {m:이름@x,y}
 _HANGUL = re.compile(r"[가-힣]")
@@ -464,6 +464,7 @@ def apply(res: dict, log_quests=(), entities: dict | None = None, limit: int = R
                 used.setdefault(k, e)
         lines = new
     lines = [dedupe_refs(tidy_map_phrases(strip_plain_coords(ln, cur_zone))) for ln in lines]     # 남은 좌표 숫자와 위치 설명 군더더기 정리(위치는 아이콘 하나)
+    lines = [ln for ln in lines if not is_empty_item(ln)]     # 좌표를 지운 자리에 표지만 남은 항목('· ')은 버린다
     for ln in lines:  # 모델이 직접 쓴 지도 토큰도 refs 로
         for m in TOKEN_RE.finditer(ln):
             if m.group(1) == "m":
