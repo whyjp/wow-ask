@@ -3,7 +3,7 @@
 원본 모양(QuestieDB npcKeys.waypoints / objectKeys.waypoints): {[zone]={ {{x,y},{x,y},...}, {{x,y},...} }}
 = 지역마다 경로 여러 개, 경로는 좌표(지도 퍼센트 0~100) 목록. 정적 spawns 는 경로 위 한 점일 뿐이라 순찰 NPC 의 위치를 대표하지 못한다.
 
-정책(측정 근거는 docs/14-local-db.md 20절):
+정책(측정 근거는 docs/14-local-db.md 29절):
 - 연속 중복점(같은 좌표 반복)은 하나로 줄인다. 경로 순서·모양은 유지한다(KISS: 단순화 알고리즘 없음).
 - 경로 하나의 점은 MAX_PATH_POINTS 를 넘으면 균등 간격으로 솎는다(처음과 끝 유지). 저장 크기 상한이다.
 - 로밍 판정: 정리 뒤 점 >= ROAM_MIN_POINTS 이고 경로 범위(bbox 대각선) >= ROAM_MIN_EXTENT 지도%.

@@ -317,6 +317,27 @@
       ],
       "audit": true,
       "audit_via": "reward_links.apply 가 value_overrides(policy_id=quest_reward_manual_link)에 직접 기록"
+    },
+    {
+      "id": "npc_waypoints_forever_layers",
+      "table": "waypoints, roaming",
+      "field": "npcs.waypoints (순찰 경로)",
+      "sources_in_priority_order": [
+        "QuestieDB 포에버 보정 fixes 계층 (foreverNPCFixes.lua, waypoints = {} 는 순찰 없음)",
+        "QuestieDB 포에버 보정 traces, delta 계층",
+        "QuestieDB 기본 npcData waypoints (필드 8)"
+      ],
+      "rule": "layer_order",
+      "reason": "사용자 지시 2026-12-04: 순찰(로밍) NPC 는 좌표 절대값으로 추적할 수 없다. 정적 spawns 는 경로 위 한 점이라 덮어쓰지 않고(NPC 1721 은 좌표 오류가 아니었다) 경로를 별도 표로 적재한다. 같은 필드의 포에버 보정은 기존 계층 순서(fixes > traces > delta > 기본)를 따르고 비우는 보정(9개)도 반영한다. 관찰 좌표가 경로 위인지는 tools/wowf_db/roaming.py check 로 판정하고, forever-db 와의 위치 어긋남 측정은 consistency.py(docs/14 29.4절).",
+      "decided_by": "user",
+      "date": "2026-12-04",
+      "impl": [
+        "tools/wowf_db/delta.py apply_layers",
+        "tools/wowf_db/build.py transform",
+        "tools/wowf_db/roaming.py clean"
+      ],
+      "audit": false,
+      "audit_reason": "기존 값을 바꾸지 않고 새 표(waypoints, roaming)를 더한다. 계층이 바꾼 값의 기록은 questie_delta_layers 의 delta_overrides 경로를 그대로 쓴다."
     }
   ],
   "cross_checks": [
