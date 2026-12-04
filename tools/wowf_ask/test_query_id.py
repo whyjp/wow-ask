@@ -149,6 +149,81 @@ class QueryIdTest(unittest.TestCase):
         self.assertIsNone(report.offline_report("nope-9", repo))
 
 
+class RestoredQuestionTest(unittest.TestCase):
+    """재시작 전 기록의 질문 원문: queries.jsonl 에는 넣지 않고, 상세 응답에서만 스레드 턴으로 보충한다."""
+
+    def setUp(self):
+        import memory
+        self.e = Env()
+        self.rec_path = self.e.tmp / "queries.jsonl"
+        self.e.svc.store = sv.QueryStore(file=qhistory.RecordFile(self.rec_path))
+        self.e.svc.threads = memory.ThreadStore(self.e.tmp / "threads")
+
+    def tearDown(self):
+        self.e.close()
+
+    def ask(self, n=1, text=SECRET, **kw):
+        self.e.frame("Q", sid=SID, **{**Q, "qid": f"{SID}-{n}", "slot": "7", "zone": "엘윈 숲", "intent": "ask",
+                                     "text": text, "tid": "0a1b2c3d", **kw})
+        self.e.settle()
+
+    def restart(self):
+        self.e.svc.store = sv.QueryStore(file=qhistory.RecordFile(self.rec_path))
+
+    def test_live_detail_has_question_but_file_and_log_do_not(self):
+        self.ask()
+        self.assertEqual(self.e.svc.get_query("AbCd12-1")["question"], SECRET)
+        self.assertNotIn("question_src", self.e.svc.get_query("AbCd12-1"))   # 살아 있는 레코드는 보충 표시 없음
+        self.assertNotIn(SECRET, self.rec_path.read_text(encoding="utf-8"))
+        self.assertFalse(any(SECRET in str(x) for x in self.e.out))
+        rec = self.e.svc.get_query("AbCd12-1")
+        self.assertFalse(any(SECRET in str(x) for x in rec.get("log") or []))
+        self.assertFalse(any(SECRET in str(x) for x in rec.get("progress_log") or []))
+
+    def test_restored_question_from_thread_turn(self):
+        self.ask()
+        th = self.e.svc.threads.load("0a1b2c3d")
+        self.assertEqual([t["qid"] for t in th["turns"]], ["AbCd12-1"])   # 스레드 턴은 대시보드 ID 를 남긴다
+        self.restart()
+        d = self.e.svc.get_query("AbCd12-1")
+        self.assertTrue(d["restored"])
+        self.assertEqual((d["question"], d["question_src"]), (SECRET, "thread"))
+        r, b = self.e.get("/api/query/AbCd12-1")
+        self.assertEqual(json.loads(b)["question_src"], "thread")
+        self.assertIsNone(self.e.svc.store.get("AbCd12-1")["question"])   # 저장소 자체는 그대로 원문 없음
+        self.assertNotIn(SECRET, self.rec_path.read_text(encoding="utf-8"))
+
+    def test_restored_without_thread_match_stays_empty(self):
+        self.ask()
+        self.restart()
+        # 같은 대시보드 ID 라도 턴 시각이 접수~완료 구간 밖이면 다른 질의(ID 재사용)로 보고 쓰지 않는다
+        th = self.e.svc.threads.load("0a1b2c3d")
+        th["turns"][0]["t"] = int(th["turns"][0]["t"]) - 3600
+        self.e.svc.threads._save(th)
+        d = self.e.svc.get_query("AbCd12-1")
+        self.assertIsNone(d["question"])
+        self.assertNotIn("question_src", d)
+        # 스레드 저장소가 꺼져 있어도 상세는 그대로
+        self.e.svc.threads = None
+        self.assertIsNone(self.e.svc.get_query("AbCd12-1")["question"])
+
+    def test_restored_preset_not_supplemented(self):
+        self.e.frame("Q", sid=SID, **{**Q, "qid": f"{SID}-2", "slot": "7", "zone": "엘윈 숲", "tid": "0a1b2c3d"})
+        self.e.settle()
+        self.restart()
+        d = self.e.svc.get_query("AbCd12-2")
+        self.assertFalse(d["has_text"])
+        self.assertIsNone(d["question"])   # 버튼 질문은 화면이 의도 이름으로 보인다(스레드의 의도 이름을 원문처럼 쓰지 않음)
+
+    def test_question_capped_and_flattened_before_record(self):
+        """레코드의 question 은 검증을 거친 값이다: 200자 상한, 줄바꿈·제어문자는 공백으로."""
+        import claude_runner
+        self.ask(text="줄1\n줄2 " + "가" * 400)
+        q = self.e.svc.get_query("AbCd12-1")["question"]
+        self.assertLessEqual(len(q), claude_runner.MAX_TEXT_CHARS)
+        self.assertNotIn("\n", q)
+
+
 class RecordFileTest(unittest.TestCase):
     def test_cap_and_compaction(self):
         with tempfile.TemporaryDirectory() as d:

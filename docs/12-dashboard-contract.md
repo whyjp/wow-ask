@@ -49,6 +49,14 @@ ok, lines[≤3], src, conf("high"|"mid"|"low"), report{title, headline, sections
 ```
 `stages[].t`는 `t_recv` 기준 경과 초.
 
+**질문 원문 (2026-12-05)**: `question` 은 사용자가 입력한 질문(검증 후 값, 200자 이하, 줄바꿈 없음)이다. 버튼 질문(`hunt`/`growth`)은 빈 문자열이다. 서비스를 재시작하면 `queries.jsonl` 에서 읽은 기록(`restored: true`)은 `question: null` 이고, 스레드 턴에서 원문을 찾으면 `question` 에 그 값과 `question_src: "thread"` 가 붙는다(docs/11 26.4). 화면은 질문 상세 **맨 위**에 `질문` 블록을 둔다.
+- 원문이 있으면 그대로 보인다. `textContent` 로만 넣어 HTML·참조 토큰을 해석하지 않고, 줄바꿈을 보존하며(`white-space: pre-wrap`), 선택·복사할 수 있다. 4줄을 넘거나 240자를 넘으면 4줄로 접고 `더 보기`/`접기` 버튼을 단다(펼침 상태는 qid 별로 유지).
+- `question_src` 가 `thread` 면 라벨 옆에 `대화 기록에서 찾음` 을 붙인다.
+- 버튼 질문은 `질문 (버튼)` 라벨과 의도 이름(`추천 사냥터`, `다음 레벨 성장`)을 보인다.
+- 상세 응답을 받기 전에는 `질문을 불러오는 중입니다.`, 받은 뒤에도 원문이 없으면 `이 질의는 원문이 저장되지 않았습니다.`(재시작 전 기록이면 이유를 덧붙임)를 보인다.
+- 그 아래 큰 제목은 모델이 붙인 보고서 제목(`report.title`, 없으면 의도 이름)이고, `headline` 은 진행 기록 아래 한 줄 요약이다. 제목이 질문과 공백·문장부호를 빼고 같으면 제목을 생략한다. `질문과 함께 전달된 정보` 접힘에는 맥락 문장(`context`)만 남는다.
+- 판단 로직은 `app.js` 의 `@pure-start question` 구간(`questionView`, `sameQuestion`)이고 `test_dashboard.py` 가 node 로 시험한다.
+
 질의 상세와 `queries.jsonl`의 `timing`에는 선택 키가 더 있을 수 있다(2026-12-04, `docs/11` 30절): `init_ms`, `result_ms`, `first_out_ms`, `msg_start_ms`, `msgs`, `mcp`, `mcp_failed`, `boot_stalled`, `usage`, `host_cpu_pct`, `exit`. 화면은 이 키를 아직 쓰지 않으므로 모르는 키는 무시한다. `exit` 는 반환 뒤에 채워지는 중첩 dict 라서(`done=false` 인 동안은 값이 null), 같은 `qid` 가 `queries.jsonl` 에 두 줄 있으면 마지막 줄이 기준이다. 대시보드 표시는 후속 작업이다.
 ### 2.3 SSE (`/api/stream`)
 `Content-Type: text/event-stream`, `Cache-Control: no-cache`. 연결 직후 최근 30건 요약을 `query` 이벤트로 보내고 `state`를 한 번 보낸다. 이후 실시간. 15초마다 `: keepalive` 주석 줄. 이벤트 `event:` 이름과 `data:`(JSON 한 줄):
@@ -133,6 +141,6 @@ ok, lines[≤3], src, conf("high"|"mid"|"low"), report{title, headline, sections
 - **충돌**: 이미 다른 질의(로그 ID가 다름)가 쓰는 ID면 뒤에 `b`, `c`, … 접미사를 붙인다(`AbCd12-3b`). 같은 질의가 다시 오면 같은 ID를 쓴다. 게임은 접미사를 모르므로 리포트를 접미사 없는 ID로 물으면 접미사 형제까지 후보로 보고 **가장 최근** 레코드를 주며 `also_matched`에 나머지를 적는다. 접미사 붙은 ID를 정확히 주면 그 레코드다. `/api/query/<qid>`(대시보드 상세)는 정확한 ID가 먼저다.
 - **별칭**: 조회는 대소문자를 무시하고 로그·비용 기록의 `<sid 해시 6자>-<n>`(`log_id`), 애드온 원본 `<sid 8자>-<n>`도 받는다.
 - **상세 추가 필드**: `base_id`(접미사 없는 ID), `log_id`, `race`, `faction`, `log`(이 ID가 든 서비스 로그 줄, 최대 40), `restored`(재시작 전 기록), `rpc_n`.
-- **영구 기록**: 서비스는 끝난 질의를 `data/ask/queries.jsonl`(gitignore)에 최근 200건 남기고(줄 수가 400을 넘으면 다시 씀, 한 줄 32KB 이하) 시작할 때 다시 읽는다. 화이트리스트 필드만 쓴다. 질문 원문, 맥락 문장(좌표 포함), 게임 호출 결과, 근거 문장, 사실 본문, 보고서 본문은 쓰지 않는다. `--no-query-records`로 끈다.
+- **영구 기록**: 서비스는 끝난 질의를 `data/ask/queries.jsonl`(gitignore)에 최근 200건 남기고(줄 수가 400을 넘으면 다시 씀, 한 줄 32KB 이하) 시작할 때 다시 읽는다. 화이트리스트 필드만 쓴다. 질문 원문, 맥락 문장(좌표 포함), 게임 호출 결과, 근거 문장, 사실 본문, 보고서 본문은 쓰지 않는다. `--no-query-records`로 끈다. 재시작 전 기록의 질문 원문은 상세 요청 때 스레드 턴에서만 보충한다(2.2 `question_src`).
 - **리포트 모양**: `{id, log_id, also_matched, restored, status, intent, conf, cached, err, t_recv_utc, t_done_utc, ms, question:{has_text, chars, text(메모리에 있을 때만), turn, history_turns}, context:{race, faction, class, level, zone}, plan, marks, timing, stages, tier_runs, ttfa_ms, ttff_ms, tools, calls, progress_log, lines, headline, answers, grounding(수치 요약), cost:{usd, rows(costs.jsonl)}, cache:{hit, key_hash, stale_rejected_service_total}, problems:{err, failed_calls, unfinished_calls, failed_tier_runs, stall_events, rpc_denied, contradicted, demoted, salvaged, link_conflict}, rpc_calls, log, repro}`. 좌표, 하위 지역, 캐릭터 이름, sid 8자 원문은 넣지 않는다. ID 자체에 sid 앞 6자가 들어가므로 `queries.jsonl`에는 sid 앞 6자가 남는다(게임 세션마다 새로 만드는 무작위 값, 계정과 무관). costs.jsonl의 "sid는 해시만" 규칙(docs/11 7절)은 그대로다. `stale_rejected`는 서비스 전체 누계다(질의별 값 없음).
 - CLI: `python -X utf8 tools/wowf_ask/report.py <ID> [--full] [--json] [--offline]`. 서비스(`--port`, 기본 8777)에 먼저 묻고, 응답이 없으면 `data/ask/queries.jsonl`과 `costs.jsonl`을 읽는다.

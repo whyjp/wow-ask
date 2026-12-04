@@ -893,6 +893,7 @@ DETAIL_KEYS = SUMMARY_KEYS + ("question", "context", "report", "sources", "tools
                               "progress_log", "steps", "facts", "grounding", "evidence_index", "stage_limits",
                               "stall_events", "timing", "calls", "local_only", "plan", "marks")
 DETAIL_KEYS += ("base_id", "log_id", "race", "faction", "restored", "log", "rpc_n")   # 질의 ID 리포트(docs/12 2.4)
+# question_src: 상세 응답에서만 붙는다. "thread" 면 재시작 전 기록의 질문을 스레드 턴에서 보충한 것(AskService.get_query)
 
 
 def _hb_view(rec: dict):
@@ -1715,7 +1716,31 @@ class AskService:
         return self.store.latest(limit)
 
     def get_query(self, qid: str) -> dict | None:
-        return self.store.get(qid)
+        d = self.store.get(qid)
+        if d and d.get("restored") and d.get("has_text") and not d.get("question"):
+            q = self._thread_question(d)
+            if q:   # 재시작 전 기록은 원문이 없다: 스레드 턴(같은 대시보드 ID, 같은 시간대)에 남은 질문으로 보충
+                d["question"], d["question_src"] = q, "thread"
+        return d
+
+    THREAD_Q_SLACK_S = 5   # 스레드 턴 시각(정수 초)이 접수~완료 구간 밖으로 벗어나도 되는 여유
+
+    def _thread_question(self, d: dict) -> str:
+        """재시작 전 질의의 질문을 L1 스레드 턴에서 찾는다(파일 하나에 최근 4턴, 스레드 10개라 범위가 좁다).
+        같은 대시보드 ID 를 재사용할 수 있으므로 턴 시각이 접수~완료 구간 안인 것만 쓴다. 못 찾으면 ''."""
+        if self.threads is None or not d.get("qid") or not isinstance(d.get("t_recv"), (int, float)):
+            return ""
+        lo = d["t_recv"] - self.THREAD_Q_SLACK_S
+        hi = (d["t_done"] if isinstance(d.get("t_done"), (int, float)) else d["t_recv"] + DEEP_TIMEOUT) + self.THREAD_Q_SLACK_S
+        try:
+            for tid in self.threads.tids():
+                for t in (self.threads.load(tid) or {}).get("turns") or []:
+                    if (t.get("qid") == d["qid"] and isinstance(t.get("t"), (int, float)) and lo <= t["t"] <= hi
+                            and isinstance(t.get("q"), str) and t["q"]):
+                        return t["q"]
+        except Exception:
+            return ""   # 스레드를 못 읽어도 상세 응답은 그대로
+        return ""
 
     # ---------- 대시보드: 플레이어 메모리 (17.7, 읽기 전용) ----------
     def list_profiles(self) -> list[dict]:

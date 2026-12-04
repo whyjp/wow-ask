@@ -54,6 +54,7 @@ service 옵션:
   - `HELLO`가 오면 **모든 sid의 이력**을 지운다. 게임 세션은 하나뿐이라 이전 sid 이력도 쓸모가 없다고 보았다.
 - 기록 범위: 질문 텍스트와 퀘스트 제목은 콘솔, 대시보드 `log`, `costs.jsonl`에 남기지 않는다(글자 수와 이력 턴 수만 남긴다).
   대시보드 상세의 `context`와 `question`은 메모리 전용 필드라 남는다. 상세에는 `turn`, `history_turns`도 있다.
+  `question` 은 대시보드 질문 상세 맨 위에 보인다. 재시작 전 기록(`restored`)은 원문이 없고, 상세를 열 때 `data/ask/threads/` 턴(같은 `qid`, 접수~완료 시각)에서 찾으면 `question` 과 `question_src: "thread"` 로 보충한다. `queries.jsonl` 에는 쓰지 않는다(docs/11 26.4).
 
 ## 참조 토큰과 한글 이름 (계약 13)
 - **토큰 검증:** 성공 응답이 오면 `claude_runner.finalize_refs(res, meta, ko=names_ko)`로 토큰을 검증한다.
@@ -253,7 +254,7 @@ service 옵션:
 python -X utf8 tools/wowf_ask/report.py AbCd12-3          # 한 화면 요약
 python -X utf8 tools/wowf_ask/report.py AbCd12-3 --full   # 전부 (--json, --offline)
 ```
-같은 내용이 `GET /api/query/<ID>/report`(JSON, `?format=md`)로도 나온다. 서비스를 재시작해도 끝난 질의 최근 200건은 `data/ask/queries.jsonl`에 남아 ID로 다시 열린다(질문 원문·좌표·게임 호출 결과는 남기지 않음, `--no-query-records`로 끔). 질문 원문은 서비스가 켜져 있는 동안만 리포트에 보인다.
+같은 내용이 `GET /api/query/<ID>/report`(JSON, `?format=md`)로도 나온다. 서비스를 재시작해도 끝난 질의 최근 200건은 `data/ask/queries.jsonl`에 남아 ID로 다시 열린다(질문 원문·좌표·게임 호출 결과는 남기지 않음, `--no-query-records`로 끔). 질문 원문은 서비스가 켜져 있는 동안만 리포트에 보인다. 대시보드 질문 상세는 재시작 전 기록이라도 스레드 턴에 원문이 남아 있으면 그것을 보인다(리포트는 보충하지 않는다).
 
 ## 대시보드 (docs/12, 서버만 B)
 - 서비스와 함께 `http://127.0.0.1:8765/`가 켜진다(`--dashboard-port N`, `--no-dashboard`). 화면 파일은 D 소유의 `dashboard/` 폴더에 있고, 폴더가 없으면 `/`와 `/static/*`는 404를 돌려준다.

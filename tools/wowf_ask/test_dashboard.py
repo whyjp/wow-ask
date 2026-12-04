@@ -505,7 +505,7 @@ class ThemeLogicNodeTests(unittest.TestCase):
         import subprocess
         if not self.node:
             self.skipTest("node 없음")
-        self.assertEqual(set(self.blocks), {"color", "mode"})
+        self.assertEqual(set(self.blocks), {"color", "mode", "question"})
         script = (
             "const store = %s;\n"
             "const localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };\n"
@@ -546,6 +546,56 @@ class ThemeLogicNodeTests(unittest.TestCase):
         self.assertEqual(r[2], {"faction": "alliance", "race": "human"})
         self.assertEqual(self._run({"wowf-faction": "zzz"}, "colorChoice()"), "auto")
         self.assertEqual(self._run({}, "(lsSet('wowf-faction', 'horde'), colorChoice())"), "horde")
+
+    def _q(self, expr):
+        """question 구간만 실행한다(다른 구간과 독립)."""
+        import subprocess
+        if not self.node:
+            self.skipTest("node 없음")
+        script = "%s\nprocess.stdout.write(JSON.stringify(%s));\n" % (self.blocks["question"], expr)
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "case.js"
+            f.write_text(script, encoding="utf-8")
+            r = subprocess.run([self.node, str(f)], cwd=d, capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_question_view_states(self):
+        """질문 상세 맨 위 블록: 원문 있음/버튼 질문/상세 받기 전/원문 없음(재시작 전, 상세 없음)/스레드 보충."""
+        qv = lambda rec, loaded=True, missing=False: self._q(f"questionView({json.dumps(rec)}, {json.dumps(loaded)}, {json.dumps(missing)})")  # noqa: E731
+        v = qv({"intent": "ask", "has_text": True, "question": "장의사의 신부 퀘는 내가 했어?"})
+        self.assertEqual((v["kind"], v["text"], v["src"], v["fold"]), ("text", "장의사의 신부 퀘는 내가 했어?", "record", False))
+        v = qv({"intent": "ask", "has_text": True, "question": "다음 퀘는?", "question_src": "thread", "restored": True})
+        self.assertEqual((v["kind"], v["src"]), ("text", "thread"))
+        self.assertEqual(qv({"intent": "hunt", "has_text": False, "question": ""})["text"], "추천 사냥터")
+        self.assertEqual(qv({"intent": "growth", "has_text": False}, loaded=False)["kind"], "preset")   # 버튼 질문은 상세 전에도 이름을 안다
+        self.assertEqual(qv({"intent": "ask", "has_text": True}, loaded=False)["kind"], "loading")      # 받기 전에는 "원문 없음"을 띄우지 않는다
+        v = qv({"intent": "ask", "has_text": True, "question": None, "restored": True})
+        self.assertEqual(v["kind"], "missing")
+        self.assertIn("이 질의는 원문이 저장되지 않았습니다.", v["text"])
+        self.assertIn("재시작 전", v["text"])
+        self.assertEqual(qv({"intent": "ask", "has_text": True, "question": ""})["text"], "이 질의는 원문이 저장되지 않았습니다.")
+        self.assertIn("상세가 남아 있지 않아", qv({"intent": "ask"}, missing=True)["text"])
+        self.assertEqual(qv({"intent": "ask", "question": "   "})["kind"], "missing")   # 공백뿐인 원문은 없음으로
+
+    def test_question_view_text_kept_verbatim_and_folds(self):
+        """원문은 바꾸지 않는다(HTML 문자 그대로, 줄바꿈 보존, \\r\\n 정규화). 4줄 초과나 240자 초과면 접는다."""
+        html = "<script>alert(1)</script> & <b>굵게</b>"
+        v = self._q(f"questionView({json.dumps({'question': html})}, true, false)")
+        self.assertEqual(v["text"], html)   # 이스케이프는 DOM 텍스트 노드가 한다. 문자열을 고치지 않는다
+        v = self._q(f"questionView({json.dumps({'question': 'a' + chr(13) + chr(10) + 'b' + chr(10) + 'c'})}, true, false)")
+        self.assertEqual((v["text"], v["fold"]), ("a\nb\nc", False))
+        four = "\n".join(["줄"] * 4)
+        five = "\n".join(["줄"] * 5)
+        self.assertFalse(self._q(f"questionView({json.dumps({'question': four})}, true, false).fold"))
+        self.assertTrue(self._q(f"questionView({json.dumps({'question': five})}, true, false).fold"))
+        self.assertFalse(self._q(f"questionView({json.dumps({'question': '가' * 240})}, true, false).fold"))
+        v = self._q(f"questionView({json.dumps({'question': '가' * 5000})}, true, false)")
+        self.assertEqual((len(v["text"]), v["fold"]), (5000, True))   # 접어도 원문은 자르지 않는다("더 보기"로 전부)
+
+    def test_same_question_ignores_spacing_and_punctuation(self):
+        self.assertEqual(self._q("[sameQuestion('추천 사냥터', '추천사냥터'), sameQuestion('장의사의 신부 완료 여부', '장의사의 신부 퀘는 내가 했어?'), "
+                                 "sameQuestion('', ''), sameQuestion('어디야?', '어디야')]"), [True, False, False, True])
 
     def test_mode_transitions(self):
         """아이콘 버튼 누름 결과: 보이는 모드의 반대로 가되, 시스템 설정과 같은 쪽이면 auto 로 돌아간다."""
