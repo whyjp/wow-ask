@@ -1056,7 +1056,7 @@
     const boot = spawn !== null && first !== null && first > spawn + 0.05;
     if (boot) segs.push({ t0: spawn, t1: first, kind: 'boot', label: 'CLI·MCP 기동' });
     const start = first !== null ? first : Math.max(deep.t0, ...pre.map((c) => c.t1));
-    // 추론 턴은 답 작성 시작(없으면 답 완성)까지, 답 작성은 시작부터 완성까지, 그 뒤는 후처리다. 후처리는 답 메시지가 완성된 뒤 실행이 끝나기까지(결과 이벤트, 프로세스 종료)이고,
+    // 추론 턴은 답 작성 시작(없으면 답 완성)까지, 답 작성은 시작부터 완성까지, 그 뒤는 후처리다. 후처리는 답 메시지가 완성된 뒤 실행이 끝나기까지다(추정: CLI 마무리로 보이나 StructuredOutput 의 tool_result 뒤 모델이 한 번 더 응답하는지는 미검증).
     // 서비스의 링크 확정과 근거 검증은 이 구간 밖이다(본문을 먼저 쓸 때는 쓰기 전에, 아니면 실행이 끝난 뒤 '후처리·전달' 빈 구간에서 한다).
     const reasonEnd = Math.min(cstart !== null ? cstart : compose !== null ? compose : deep.t1, deep.t1);
     const end = reasonEnd > start ? reasonEnd : deep.t1;
@@ -1181,7 +1181,7 @@
       return node;
     })));
     for (const g of turns) {   // LLM 구간 툴팁: 이 호출의 입력이 된 데이터
-      if (g.kind === 'post') g.note = '답 메시지가 완성된 뒤 실행이 끝나기까지(결과 이벤트, 프로세스 종료). 링크 확정과 근거 검증은 포함하지 않음(코드 기준)';
+      if (g.kind === 'post') g.note = '추정: 답 메시지가 완성된 뒤 실행이 끝나기까지(CLI 마무리로 보이나, 구조화된 답의 tool_result 뒤 모델이 한 번 더 응답하는지는 확인하지 못함). 링크 확정과 근거 검증은 포함하지 않음(코드 기준)';
       const ins = [];
       if (inputs.pre === g) ins.push(`사전 조회 ${preCalls.length}건`);
       const fed = deepTools.filter((c) => inputs.tool.get(c) === g);
@@ -1206,7 +1206,8 @@
     }
     if (ttfa !== null) outNodes.push({ id: 'out:first', t0: ttfa, t1: ttfa, text: '첫 답 전달', cls: 'out marker', marker: true });
     // 완료는 요청을 낸 애드온 쪽(접수 행)의 응답 완료이므로 접수 행에 둔다. 전달 행에는 게임으로 나간 본문과 첫 답만 둔다.
-    const endNode = finished ? ({ id: 'out:end', t0: endSec, t1: endSec, text: rec.status === 'error' ? '오류로 끝남' : '완료', cls: `out marker${rec.status === 'error' ? ' fail' : ''}`, marker: true }) : null;
+    const endNode = finished ? ({ id: 'out:end', t0: endSec, t1: endSec, text: rec.status === 'error' ? '오류로 끝남' : '완료', cls: `out marker${rec.status === 'error' ? ' fail' : ''}`, marker: true,
+      note: rec.status === 'error' ? '오류로 끝남: 자세한 답 실행이 끝난 시각에서 이어져 종료(원인은 오류 항목 참고)' : '마지막 LLM 구간 뒤 서비스의 링크 확정·근거 검증 등 후처리를 거쳐 응답이 끝난 시각' }) : null;
     const outRow = addRow('전달', outNodes);
     if (endNode) rows[recvRow].nodes.push(endNode);
 
@@ -1216,7 +1217,7 @@
     rows.forEach((r, i) => r.nodes.forEach((n) => rowOf.set(n, i)));
     const cy = (i) => i * FLOW_ROW + FLOW_ROW / 2;
     const edges = [];
-    const edge = (x1, i1, x2, i2, cls, title) => edges.push({ x1: Math.min(x1, x2), y1: cy(i1), x2, y2: cy(i2), cls, title });   // 선은 오른쪽(나중)으로만 간다
+    const edge = (x1, i1, x2, i2, cls) => edges.push({ x1: Math.min(x1, x2), y1: cy(i1), x2, y2: cy(i2), cls });   // 선은 오른쪽(나중)으로만 간다
     const recvEnd = X(rows[recvRow].nodes[0].t1);
     for (const i of preRows) edge(recvEnd, recvRow, X(rows[i].nodes[0].t0), i, 'pre');
     for (const n of runNodes) edge(recvEnd, recvRow, X(n.t0), rowOf.get(n), n.tier);
@@ -1228,10 +1229,10 @@
       const deepStart = X(runNodes.find((n) => n.tier === 'deep').t0);
       for (const i of toolRows) for (const c of rows[i].nodes) edge(deepStart, deepRow, X(c.t0), i, 'tool');
       if (inputs.pre) {
-        for (const [c, n] of preNodeOf) edge(X(n.t1), rowOf.get(n), X(inputs.pre.t0), llmRow, dataCls, `${callLabel(c)} 결과: 프롬프트에 삽입, ${llmName(inputs.pre)}의 입력`);
+        for (const [c, n] of preNodeOf) edge(X(n.t1), rowOf.get(n), X(inputs.pre.t0), llmRow, dataCls);
       } else for (const i of preRows) edge(X(rows[i].nodes[0].t1), i, X(rows[i].nodes[0].t1), deepRow, 'pre');
       for (const [c, to] of inputs.tool) {
-        if (to) edge(X(nodeOfCall.get(c).t1), rowOf.get(nodeOfCall.get(c)), X(to.t0), llmRow, dataCls, `${callLabel(c)} 결과: ${llmName(to)}의 입력`);
+        if (to) edge(X(nodeOfCall.get(c).t1), rowOf.get(nodeOfCall.get(c)), X(to.t0), llmRow, dataCls);
       }
       estEdges = dataCls !== 'data' && (!!inputs.pre || [...inputs.tool.values()].some(Boolean));
     }
@@ -1239,15 +1240,15 @@
     const lastLlm = turns.length ? turns[turns.length - 1] : null;
     const runSrc = deepRow !== undefined ? deepRow : runRowOf.fast;
     for (const n of outNodes) {
-      if (n.id === 'out:lines' && bodySrc) edge(X(bodySrc.t), rowOf.get(bodySrc.seg), X(n.t0), outRow, 'flow', `${bodySrc.seg.label}에서 본문(lines)이 닫힘 → 링크 확정·근거 검증 → 슬롯에 씀`);
+      if (n.id === 'out:lines' && bodySrc) edge(X(bodySrc.t), rowOf.get(bodySrc.seg), X(n.t0), outRow, 'flow');
       else if (runSrc !== undefined) {   // 본문 위치를 모르는 경우: 실행 막대 안의 같은 시각에서 내려온다(막대 끝에서 되돌아가지 않는다)
         const src = n.id === 'out:first' && runRowOf.fast !== undefined ? runRowOf.fast : runSrc;
         const bar = rows[src].nodes[0];
         edge(X(Math.min(bar.t1, Math.max(bar.t0, n.t0))), src, X(n.t0), outRow, 'out');
       }
     }
-    if (endNode) {
-      if (lastLlm) edge(X(lastLlm.t1), rowOf.get(lastLlm), X(endNode.t0), recvRow, failEnd ? 'fail' : 'flow', `${lastLlm.label} 끝 → 완료`);
+    if (endNode) {   // 오류로 끝나면 마지막 LLM 구간이 아니라 자세한 답 실행이 끝난 시각에서 이어진다(그 뒤는 서비스의 오류 처리)
+      if (lastLlm && !failEnd) edge(X(lastLlm.t1), rowOf.get(lastLlm), X(endNode.t0), recvRow, 'flow');
       else if (runSrc !== undefined) edge(X(rows[runSrc].nodes[0].t1), runSrc, X(endNode.t0), recvRow, failEnd ? 'fail' : 'out');
     }
 
@@ -1308,11 +1309,7 @@
       return `M ${e.x1.toFixed(2)} ${e.y1} C ${xm.toFixed(2)} ${e.y1}, ${xm.toFixed(2)} ${e.y2}, ${e.x2.toFixed(2)} ${e.y2}`;
     };
     const edgeSvg = svg('svg', { class: 'flow-edges', viewBox: `0 0 100 ${H}`, preserveAspectRatio: 'none', 'aria-hidden': 'true' },
-      ...edges.map((e) => {
-        const p = svg('path', { d: path(e), class: `fedge ${e.cls.split(' ').map((c) => `fedge-${c}`).join(' ')}`, fill: 'none', 'vector-effect': 'non-scaling-stroke' });
-        if (e.title) p.appendChild(svg('title', { text: e.title }));
-        return p;
-      }));
+      ...edges.map((e) => svg('path', { d: path(e), class: `fedge ${e.cls.split(' ').map((c) => `fedge-${c}`).join(' ')}`, fill: 'none', 'vector-effect': 'non-scaling-stroke' })));
     const axis = h('div', { class: 'flow-axis', 'aria-hidden': 'true' }, h('span', { class: 'flow-name' }),
       h('div', { class: 'flow-ticks' }, flowTicks(T).map((t) => {
         const tk = h('span', { class: 'flow-tick' }, `${t % 1 ? t.toFixed(1) : t}초`);

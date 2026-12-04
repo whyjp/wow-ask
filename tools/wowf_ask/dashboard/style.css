@@ -540,8 +540,8 @@
 .fedge-fast { stroke: var(--high); }
 .fedge-deep { stroke: var(--gold); }
 .fedge-out { stroke: var(--muted); }
-.fedge-data { stroke: var(--high); stroke-width: 2.4; opacity: 0.95; pointer-events: stroke; }
-.fedge-flow { stroke: var(--gold-hi); stroke-width: 2.2; opacity: 0.9; pointer-events: stroke; }
+.fedge-data { stroke: var(--high); stroke-width: 2.4; opacity: 0.95; }
+.fedge-flow { stroke: var(--gold-hi); stroke-width: 2.2; opacity: 0.9; }
 .fedge-est { stroke-dasharray: 5 4; opacity: 0.7; }
 .fedge-fail { stroke: var(--err); stroke-dasharray: 4 3; }
 .flow-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 8px; font-size: 12px; color: var(--muted); }

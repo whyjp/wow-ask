@@ -135,6 +135,43 @@ console.log(JSON.stringify({ dl, label: src.seg.label, t: src.t, finStart: fin.t
         self.assertLessEqual(r["t"], d["at"])                           # 선은 오른쪽으로만 간다
         self.assertLess(d["at"], r["finEnd"])                           # 이 사례는 답 작성이 끝나기 전에 먼저 나간 경우다(설계대로)
 
+    def test_body_source_is_the_segment_holding_the_close_time_not_the_first(self):
+        r = run_flow_pure(CASE + """
+const segs = llmTurns(deep, pre, tools, marks);        // 기동 0.6~2.1, 턴1 2.1~3.8, 턴2 4.0~5.9, 답 작성 5.9~8.6, 후처리 8.6~9.2
+const at = (t) => { const b = bodySource(segs, t); return b ? [b.seg.label, b.t] : null; };
+console.log(JSON.stringify([at(2.5), at(5.0), at(7.2), at(8.9), at(1.0), at(3.9), at(5.9)]));
+""")
+        self.assertEqual(r[0], ["LLM 턴 1", 2.5])
+        self.assertEqual(r[1], ["LLM 턴 2", 5.0])                       # 첫 구간이 아니라 시각을 품은 구간
+        self.assertEqual(r[2], ["답 작성(LLM)", 7.2])
+        self.assertEqual(r[3], ["답 작성(LLM)", 8.6])                   # 후처리 안이면 그 앞의 마지막 LLM 구간 끝
+        self.assertIsNone(r[4])                                         # 기동 중(LLM 호출 전)이면 출처 없음
+        self.assertEqual(r[5][0], "LLM 턴 1")                           # 도구 실행 틈(3.8~4.0)이면 그 앞 구간
+        self.assertEqual(r[6][0], "답 작성(LLM)")                        # 구간 경계(턴 2 끝 = 답 작성 시작)면 나중 구간
+
+    def test_tool_result_goes_to_a_call_that_starts_after_it_returns_not_after_it_starts(self):
+        # 도구가 5.5~6.5 에 돌고 답 작성이 5.9 에 시작한다: 결과는 6.5 에 돌아오므로 5.9 에 시작한 호출의 입력일 수 없다
+        r = run_flow_pure(CASE + """
+const slow = [{ id: 's', t0: 5.5, t1: 6.5 }];
+const segs = llmTurns(deep, [], slow, marks);
+const inp = llmInputs(segs, [], slow);
+const fin = segs.find((g) => g.kind === 'final');
+console.log(JSON.stringify({ finStart: fin.t0, to: inp.tool.get(slow[0]) }));
+""")
+        self.assertEqual(r["finStart"], 5.9)
+        self.assertIsNone(r["to"])
+
+    def test_view_failed_run_completes_from_the_run_end_and_lines_have_no_title_tooltips(self):
+        js = (DASH / "app.js").read_text(encoding="utf-8")
+        flow = js[js.index("function pipelineFlow"):js.index("function progressTimeline")]
+        self.assertIn("if (lastLlm && !failEnd) edge(X(lastLlm.t1)", flow)          # 오류가 아닐 때만 마지막 LLM 구간 끝에서
+        self.assertIn("failEnd ? 'fail' : 'out'", flow)                           # 오류면 실행 막대 끝에서 점선
+        self.assertIn("오류로 끝남: 자세한 답 실행이 끝난 시각에서 이어져 종료", flow)
+        self.assertNotIn("svg('title'", flow)                                      # 선 위로는 막대 줄이 덮어 툴팁이 뜨지 않는다: 설명은 막대 툴팁과 범례
+        self.assertNotIn("pointer-events: stroke", (DASH / "style.css").read_text(encoding="utf-8"))
+        self.assertIn("추정: 답 메시지가 완성된 뒤 실행이 끝나기까지", flow)
+        self.assertIn("확인하지 못함", flow)
+
     def test_delivery_clock_bases(self):
         r = run_flow_pure("""
 console.log(JSON.stringify([
