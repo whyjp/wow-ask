@@ -172,11 +172,11 @@ local function buildTitleBar(f)
   call(U.closeX, "SetScript", "OnClick", function() call(U.frame, "Hide") end)
   -- 대화 스레드 (24.4): 목록 접기 탭(패널 옆, 창 직속; 목록 패널은 대화 영역 옆에서 만든다)
   A.BuildThreadBar(f)
-  -- 기억 버튼 (계약 17.6)
+  -- 기억 버튼 (계약 17.6): 설정 창의 기억 탭을 연다
   U.memBtn = makeButton(bar or f, "WowfAskMemoryButton", "기억", 60, 22, "header", 1)
   call(U.memBtn, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", -36, -4)
   call(U.memBtn, "SetScript", "OnClick", function() A.ToggleMemory() end)
-  -- 설정 버튼: 설정 화면(연동 구역)
+  -- 설정 버튼: 설정 창(기본 탭)
   U.setBtn = makeButton(bar or f, "WowfAskSettingsButton", "설정", 48, 22, "header", 1)
   call(U.setBtn, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", -36 - 60 - 4 - 84 - 4, -4)
   call(U.setBtn, "SetScript", "OnClick", function() A.ToggleSettings() end)
@@ -447,7 +447,7 @@ function A.Layout()
   call(U.notice, "ClearAllPoints")
   call(U.notice, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", nx, Y_STATUS + 5)
   call(U.notice, "SetSize", math.max(60, w - nx - PAD - 20), 16)
-  -- 기억 패널 가림막: 제목 줄(기억/X) 아래 창 전체
+  -- 설정 창 가림막: 제목 줄(기억/X) 아래 창 전체
   if U.memShield then
     call(U.memShield, "ClearAllPoints")
     call(U.memShield, "SetPoint", "TOPLEFT", f, "TOPLEFT", 1, -SHIELD_TOP)

@@ -14,7 +14,7 @@ local WHITE, HEADER_H, PAD, C = K.WHITE, K.HEADER_H, K.PAD, K.C
 local THR_ROW = 36            -- 항목 높이: 제목 줄 + (시각, 삭제) 줄
 local THR_TOP, THR_BOTTOM = 32, 22   -- 패널 위(새 채팅 버튼), 아래(안내) 예약 높이
 
--- 기억 패널이 쓰는 가림막 (헤더 아래 창 전체, 마우스·휠 흡수)
+-- 설정 창(기억 탭 포함)이 쓰는 가림막 (헤더 아래 창 전체, 마우스·휠 흡수)
 function A.EnsureShield()
   if U.memShield or not U.frame then return U.memShield end
   local sh = makeFrame("Frame", "WowfAskMemoryShield", U.frame, { "BackdropTemplate" }, "modal")
@@ -263,7 +263,7 @@ function A.BuildConfirm()
   end)
   call(p, "SetScript", "OnHide", function()
     U.confirmTid = nil
-    if not (U.mem and select(2, call(U.mem, "IsShown")) == true) then show(U.memShield, false) end
+    if not (U.settings and select(2, call(U.settings, "IsShown")) == true) then show(U.memShield, false) end
   end)
   local usf = A.G("UISpecialFrames")
   if type(usf) == "table" then pcall(table.insert, usf, "WowfAskConfirm") end   -- ESC 로 취소
