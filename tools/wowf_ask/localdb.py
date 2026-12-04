@@ -500,7 +500,7 @@ class LocalDb:
 
     def npc_info(self, ids) -> dict:
         """NPC id → 툴팁·아이콘용 선택 필드 {id: {nk?, cl?, lv?, lx?, sub?, dg?, dk?, entr?}} (없는 값은 키 자체가 없다).
-        nk 종류: boss(던전/레이드 보스, 또는 던전 목록에 없는 적대 rank 3) > flight > inn > bank > trainer > vendor, 그 밖의 일반 NPC 는 nk 없음.
+        nk 종류: boss(던전 보스 목록과 영어 이름이 맞는 rank 1~3 은 friendly_to 가 있어도, 또는 던전 목록에 없는 적대 rank 3) > flight > inn > bank > trainer > vendor, 그 밖의 일반 NPC 는 nk 없음.
         cl = rank(1 엘리트, 2 희귀 엘리트, 3 보스, 4 희귀, 0 은 생략). lv/lx = 레벨 범위(1~100 만; 9999 같은 자리표시는 버림).
         dg/dk = 소속 던전 이름과 종류(레이드면 'raid'), entr = 던전 입구 (ui_map_id, x, y). 필요한 열이 없는 DB 는 있는 열로만."""
         want = sorted({i for i in ids if isinstance(i, int) and not isinstance(i, bool) and i > 0})[: self.NPC_INFO_MAX]
@@ -524,16 +524,18 @@ class LocalDb:
             friendly_leader = rank == 3 and bool(d.get("friendly_to")) and not enc.get((d.get("name_en") or "").strip().lower())
             info: dict = {}
             lo, hi = d.get("level_min"), d.get("level_max")
+            # 한국어 이름이 없고 레벨이 없거나 9999 인 사본은 자리표시(예: 라그나로스 228438, "[NOT USED] ...")라 보스, 던전, 등급을 싣지 않는다
+            placeholder = "name_ko" in pick and not d.get("name_ko") and not (isinstance(lo, int) and 1 <= lo <= 100)
             if isinstance(lo, int) and 1 <= lo <= 100:
                 info["lv"] = lo
                 if isinstance(hi, int) and lo < hi <= 100:
                     info["lx"] = hi
-            if isinstance(rank, int) and 1 <= rank <= 4 and not friendly_leader:
+            if isinstance(rank, int) and 1 <= rank <= 4 and not friendly_leader and not placeholder:
                 info["cl"] = rank
             sub = re.sub(r"\s+", " ", (d.get("subname_ko") or "").replace("\xa0", " ")).strip()
             if sub:
                 info["sub"] = sub[: self.NPC_SUB_MAX]
-            cands = enc.get((d.get("name_en") or "").strip().lower(), []) if rank in (1, 2, 3) else []
+            cands = enc.get((d.get("name_en") or "").strip().lower(), []) if rank in (1, 2, 3) and not placeholder else []
             if cands or lone_boss:
                 info["nk"] = "boss"
             elif isinstance(flags, int):

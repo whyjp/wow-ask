@@ -374,25 +374,26 @@ function A.MapToRef(r)
     return
   end
   local msg
+  local ent = r.loc == "entrance" and "던전 입구" or nil   -- 좌표가 보스 자리가 아니라 던전 입구(계약 33절)면 상태 줄에서도 입구라고 밝힌다
   if caps.wp and map and x and y then
     local okp, point = A.CallP("UiMapPoint.CreateFromCoordinates", map, x / 100, y / 100)
     if okp and point ~= nil then
       local okw = A.CallP("C_Map.SetUserWaypoint", point)
       if okw then
         A.CallP("C_SuperTrack.SetSuperTrackedUserWaypoint", true)
-        msg = "지도에 표시했습니다: " .. where
+        msg = (ent and "던전 입구를 지도에 표시했습니다: " or "지도에 표시했습니다: ") .. where
       end
     end
   end
   if not msg and caps.owm and map then
     local oko = A.CallG("OpenWorldMap", map)
-    if oko then msg = "지도를 열었습니다: " .. where end
+    if oko then msg = (ent and "던전 입구 지도를 열었습니다: " or "지도를 열었습니다: ") .. where end
   end
   local used = (map and x and y) and A.Integrations.NavigateMap(map, x, y, A.RefName(r)) or nil
   local tail = used and (" · " .. table.concat(used, ", ") .. " 길안내 연동") or ""
   if msg then A.Notice(msg .. tail); return end
   A.Print(where)
-  A.Notice("좌표만 표시합니다: " .. where .. tail)
+  A.Notice((ent and "던전 입구 좌표만 표시합니다: " or "좌표만 표시합니다: ") .. where .. tail)
 end
 
 -- 비동기 이름 도착: 다시 그린다(맨 아래였으면 유지)

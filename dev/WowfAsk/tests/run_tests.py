@@ -3402,6 +3402,13 @@ def sc_npc_kinds():
     tt = tip_of(m, chip_by_id(bb, 11502))
     check("npc_kinds: 좌표 없는 레이드 보스 = 레이드 줄, 위치 줄과 클릭 안내 없음(약속하지 않음)",
           tt == ["text:|T%s:16:16:0:0|t 라그나로스" % SKULL, "line:레벨 63, 보스", "line:레이드: 화산 심장부"], str(tt))
+    c = chip_by_id(bb, 3671)
+    c._scripts.OnClick(c)
+    check("npc_kinds: 던전 입구 좌표(loc=entrance) 클릭 = 상태 줄에 '던전 입구를 지도에 표시했습니다'",
+          ui(m, "notice").startswith("던전 입구를 지도에 표시했습니다: "), ui(m, "notice"))
+    c = chip_by_id(bb, 352)
+    c._scripts.OnClick(c)
+    check("npc_kinds: 일반 좌표 클릭은 기존 문구('지도에 표시했습니다')", ui(m, "notice").startswith("지도에 표시했습니다: "), ui(m, "notice"))
     n0 = len(calls(m))
     c = chip_by_id(bb, 11502)
     c._scripts.OnClick(c)

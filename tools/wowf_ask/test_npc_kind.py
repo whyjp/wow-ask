@@ -45,6 +45,10 @@ INSERT INTO npcs VALUES(31, '월드 보스', 'World Boss', NULL, 60, 60, 3, 0, N
 INSERT INTO npcs VALUES(32, '진영 지도자', 'Warchief', NULL, 63, 63, 3, 3, 'H');
 INSERT INTO npcs VALUES(33, NULL, 'Test Dummy', NULL, 63, 63, 3, 0, NULL);
 INSERT INTO npcs VALUES(34, '중립 던전 보스', 'Boss A', NULL, 20, 20, 1, 0, 'AH');
+INSERT INTO npcs VALUES(60, NULL, 'Raid Boss', NULL, 9999, 9999, 3, 0, NULL);
+INSERT INTO npcs VALUES(61, NULL, '[NOT USED] Raid Boss', NULL, NULL, NULL, 3, 0, NULL);
+INSERT INTO npcs VALUES(62, '우호 레이드 보스', 'Raid Boss', NULL, 63, 63, 3, 0, 'AH');
+INSERT INTO npcs VALUES(63, NULL, 'Boss A', NULL, 20, 20, 1, 0, NULL);
 INSERT INTO npcs VALUES(40, '모호 보스', 'Ambiguous Boss', NULL, 40, 40, 1, 0, NULL);
 INSERT INTO npcs VALUES(50, '여관주인', 'Innkeeper', '여관주인', 30, 30, 0, 135, NULL);
 INSERT INTO npcs VALUES(51, '상인', 'Vendor', '무기제작자', 10, 12, 0, 16388, NULL);
@@ -66,7 +70,7 @@ class NpcInfo(unittest.TestCase):
         con.commit()
         con.close()
         cls.db = localdb.LocalDb(cls.path)
-        cls.info = cls.db.npc_info([10, 11, 12, 20, 30, 31, 32, 33, 34, 40, 50, 51, 52, 53, 54, 55, 56, 999])
+        cls.info = cls.db.npc_info([10, 11, 12, 20, 30, 31, 32, 33, 34, 60, 61, 62, 63, 40, 50, 51, 52, 53, 54, 55, 56, 999])
 
     @classmethod
     def tearDownClass(cls):
@@ -102,6 +106,18 @@ class NpcInfo(unittest.TestCase):
             self.assertNotIn("nk", self.info.get(nid, {}), nid)
         self.assertNotIn("cl", self.info[32])                # 우호 rank 3 은 '보스' 등급 글자도 싣지 않는다
         self.assertEqual(self.info[34]["nk"], "boss")        # 던전 보스 목록과 맞으면 friendly_to=AH 여도 보스(크레쉬 등)
+
+    def test_placeholder_copies_get_no_boss_dungeon_or_grade(self):
+        for nid in (60, 61):                                  # 한국어 이름 없음 + 레벨 9999/없음 = 자리표시 사본 [관찰: 라그나로스 228438, "[NOT USED] ..."]
+            self.assertEqual(self.info.get(nid, {}), {}, nid)
+        self.assertEqual(self.info[63]["nk"], "boss")         # 한국어 이름이 없어도 레벨이 정상이면 사본이 아니다(포에버 전용 NPC)
+        self.assertEqual(self.info[11]["nk"], "boss")         # 이름이 있으면 레벨이 9999 여도 보스(레벨만 버림)
+        self.assertNotIn("lv", self.info[11])
+
+    def test_rank3_matching_dungeon_encounter_is_boss_even_if_friendly(self):
+        self.assertEqual(self.info[62]["nk"], "boss")         # 던전 목록 일치가 근거
+        self.assertEqual(self.info[62]["dg"], "시험 레이드")
+        self.assertEqual(self.info[62]["cl"], 3)
 
     def test_service_kinds_and_order(self):
         kinds = {i: self.info[i].get("nk") for i in (50, 51, 52, 53, 54, 55, 56)}
@@ -195,8 +211,10 @@ class FactRef(unittest.TestCase):
 
 class SlotBudget(unittest.TestCase):
     def test_sixteen_full_npc_refs_fit_in_slot(self):
+        ko24 = "가나다라마바사아" * 3          # sub, dg 상한(24자, 한글 3바이트)을 꽉 채운 최악
+        self.assertEqual(len(ko24), 24)
         refs = [{"k": "g", "id": 3000 + i, "n": "Lady Anacondra the Serpent", "ko": "여군주 아나콘드라", "lv": 20, "lx": 22,
-                 "nk": "boss", "cl": 1, "sub": "송곳니 군주 두목", "dg": "통곡의 동굴 던전", "dk": "raid",
+                 "nk": "boss", "cl": 1, "sub": ko24, "dg": ko24, "dk": "raid",
                  "map": 1413, "x": 47.7, "y": 35.0, "loc": "entrance", "zone": "The Barrens"} for i in range(16)]
         rec = {"status": "ok", "qid": "q", "lines": ["{g:3000}"] * 16, "refs": refs}
         text = slots.render_data(1, slots.fit_record(1, rec))
@@ -204,9 +222,10 @@ class SlotBudget(unittest.TestCase):
         self.assertEqual(text.count("nk = \"boss\""), 16)       # 줄이지 않고 16개 모두 싣는다
         self.assertIn("loc = \"entrance\"", text)
         extra = len(text.encode("utf-8")) - len(slots.render_data(1, {**rec, "refs": [{k: v for k, v in r.items() if k not in
-                                                                                    ("nk", "cl", "lx", "sub", "dg", "dk", "loc")}
+                                                                                    ("nk", "cl", "lv", "lx", "sub", "dg", "dk", "loc")}
                                                                                    for r in refs]}).encode("utf-8"))
-        self.assertLess(extra / 16, 160)                        # 최악(긴 문자열 전부) 참조 하나당 새 필드 160바이트 안쪽
+        self.assertLess(extra / 16, 240)                        # 실측 233바이트(lv, lx, nk, cl, sub 24자, dg 24자, dk, loc 전부) 안쪽
+        self.assertLess(extra, 3800)                            # 16개 전부여도 약 3.7KB 증가, 24KB 한도의 16% 안쪽
 
 
 if __name__ == "__main__":

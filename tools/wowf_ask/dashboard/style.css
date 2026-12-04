@@ -280,13 +280,13 @@
 .ic-fallback.ic-g { background: var(--ref-g); color: var(--surface); }
 .gref-g .gref-name { color: #ffb070; }
 .game-box .ic-fallback.ic-g { color: #ffb070; }
-/* NPC 종류 아이콘 (docs/11 33절): 12x12 마스크 SVG, 색은 토큰. 보스는 --err(붉은 주황)로 눈에 띄게. 상자는 .ic 의 어두운 바탕을 그대로 쓴다 */
-.ic-npc { --npc-ic: url("/static/assets/ic-npc.svg"); --npc-c: var(--ref-g); }
+/* NPC 종류 아이콘 (docs/11 33절): 12x12 마스크 SVG, 색은 토큰. 보스는 --err(붉은 주황)로 눈에 띄게. 상자는 .ic 의 어두운 바탕(#1a1610)이 테마와 무관하게 고정이라 아이콘 색도 테마 토큰이 아니라 어두운 바탕용 고정 밝은 값(#ffb070 일반, #ff8a7a 보스: 바탕 대비 각각 10.0:1, 7.9:1. 라이트 테마용 어두운 토큰(--ref-g, --err)을 쓰면 2.9:1, 2.2:1 로 떨어진다)이다 */
+.ic-npc { --npc-ic: url("/static/assets/ic-npc.svg"); --npc-c: #ffb070; }
 .ic-npc::before {
   content: ""; display: block; width: 76%; height: 76%; background: var(--npc-c);
   -webkit-mask: var(--npc-ic) center / contain no-repeat; mask: var(--npc-ic) center / contain no-repeat;
 }
-.ic-npc-boss { --npc-ic: url("/static/assets/ic-npc-boss.svg"); --npc-c: var(--err); }
+.ic-npc-boss { --npc-ic: url("/static/assets/ic-npc-boss.svg"); --npc-c: #ff8a7a; }
 .ic-npc-flight { --npc-ic: url("/static/assets/ic-npc-flight.svg"); }
 .ic-npc-inn { --npc-ic: url("/static/assets/ic-npc-inn.svg"); }
 .ic-npc-bank { --npc-ic: url("/static/assets/ic-npc-bank.svg"); }
