@@ -149,6 +149,110 @@ class QueryIdTest(unittest.TestCase):
         self.assertIsNone(report.offline_report("nope-9", repo))
 
 
+class MsgIdTest(unittest.TestCase):
+    """메시지 ID(계약 28절): 애드온이 Q 의 qref 로 보낸 `<스레드 코드>-<일련번호>` 가 대시보드 ID 가 된다.
+    전송 키(qid = <sid>-<세션 번호>)와 로그 ID(<sid 해시>-<세션 번호>)는 그대로다."""
+
+    def setUp(self):
+        self.e = Env()
+        self.e.svc.store = sv.QueryStore(file=qhistory.RecordFile(self.e.tmp / "queries.jsonl"))
+
+    def tearDown(self):
+        self.e.close()
+
+    def q(self, sid=SID, n=1, slot="7", **kw):
+        self.e.frame("Q", sid=sid, **{**Q, "qid": f"{sid}-{n}", "slot": slot, **kw})
+        self.e.settle()
+
+    def ids(self):
+        return sorted(x["qid"] for x in self.e.svc.list_queries(20))
+
+    def test_qref_is_dashboard_id_and_wire_keys_stay(self):
+        self.q(SID, 1, qref="K7R4XQ-001")
+        rec = self.e.svc.get_query("K7R4XQ-001")
+        self.assertEqual((rec["qid"], rec["base_id"], rec["n"]), ("K7R4XQ-001", "K7R4XQ-001", 1))
+        self.assertEqual(rec["log_id"], f"{sv.sid_hash(SID)}-1")       # 비용·콘솔 로그 키는 세션 고유 그대로
+        costs = [json.loads(x) for x in (self.e.tmp / "costs.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(costs[-1]["qid"], rec["log_id"])
+        self.assertTrue(any("K7R4XQ-001" in x["msg"] for x in rec["log"]))   # 대시보드 로그 줄은 메시지 ID
+        # 대소문자 무시(코드 대문자로 정규화), 애드온 전송 키, 로그 ID 로도 풀린다
+        for key in ("k7r4xq-001", "K7r4Xq-001", f"{SID}-1", rec["log_id"]):
+            self.assertEqual(self.e.svc.get_query(key)["qid"], "K7R4XQ-001", key)
+        rep = json.loads(self.e.get("/api/query/k7r4xq-001/report")[1])
+        self.assertEqual(rep["id"], "K7R4XQ-001")
+
+    def test_two_threads_same_session_serials_do_not_mix(self):
+        # 한 세션에서 두 대화가 각자 001 을 쓴다: 전송 키는 세션 번호라 겹치지 않고 기록도 따로다
+        self.q(SID, 1, qref="K7R4XQ-001")
+        self.q(SID, 2, slot="30", qref="M3NPAD-001")
+        self.q(SID, 3, slot="60", qref="K7R4XQ-002")
+        self.assertEqual(self.ids(), ["K7R4XQ-001", "K7R4XQ-002", "M3NPAD-001"])
+        logs = {self.e.svc.get_query(i)["log_id"] for i in self.ids()}
+        self.assertEqual(len(logs), 3)
+
+    def test_same_msg_id_from_other_session_gets_suffix(self):
+        # SavedVariables 가 되감겨(비정상 종료) 같은 메시지 ID 가 다른 세션에서 다시 오면 접미사로 가른다
+        self.q(SID, 1, qref="K7R4XQ-001")
+        self.q(SID2, 1, slot="30", qref="K7R4XQ-001")
+        self.assertEqual(self.ids(), ["K7R4XQ-001", "K7R4XQ-001b"])
+        self.assertEqual(self.e.svc.get_query("k7r4xq-001B")["qid"], "K7R4XQ-001b")
+        rep = json.loads(self.e.get("/api/query/K7R4XQ-001/report")[1])
+        self.assertEqual((rep["id"], rep["also_matched"]), ("K7R4XQ-001b", ["K7R4XQ-001"]))
+        # 같은 질의(같은 세션·같은 전송 키)가 다시 오면 같은 ID
+        self.q(SID, 1, qref="K7R4XQ-001")
+        self.assertEqual(self.ids(), ["K7R4XQ-001", "K7R4XQ-001b"])
+
+    def test_bad_qref_falls_back_to_compat_id(self):
+        for i, bad in enumerate(("k7r4xq-001", "K7R4XQ-1", "K7R4XQ1-001", "K7R4XQ-001x", "", "K7R4XQ_001"), start=1):
+            self.q(SID, i, slot=str(i * 20), qref=bad)
+        self.assertEqual(self.ids(), sorted(f"AbCd12-{i}" for i in range(1, 7)))
+
+    def test_compat_ids_match_exact_case_first(self):
+        # 호환 형식은 대소문자가 섞인 세션 앞 6자라 `AbCd12-1` 과 `abcd12-1` 은 다른 세션일 수 있다
+        self.q("AbCd1234", 1)
+        self.q("abcd1234", 1, slot="30")
+        self.assertEqual(self.e.svc.get_query("AbCd12-1")["qid"], "AbCd12-1")
+        self.assertEqual(self.e.svc.get_query("abcd12-1")["qid"], "abcd12-1")
+        rep = json.loads(self.e.get("/api/query/AbCd12-1/report")[1])
+        self.assertEqual((rep["id"], rep["also_matched"]), ("AbCd12-1", []))
+        self.assertIn(self.e.svc.get_query("ABCD12-1")["qid"], ("AbCd12-1", "abcd12-1"))   # 둘 다 아니면 대소문자 무시
+
+    def test_shape_and_normalize(self):
+        ok = ("K7R4XQ-001", "K7R4XQ-999", "K7R4XQ-1000", "K7R4XQ-12345", "AB-001")
+        bad = ("K7R4XQ-01", "k7r4xq-001", "K7R4XQX-001", "K7R4XQ-001b", "AbCd12-1", "K7R4XQ-")
+        self.assertTrue(all(qhistory.MSG_ID_RE.match(x) for x in ok))
+        self.assertFalse(any(qhistory.MSG_ID_RE.match(x) for x in bad))
+        self.assertEqual(qhistory.norm_msg_id(" k7r4xq-001B "), "K7R4XQ-001b")
+        self.assertEqual(qhistory.norm_msg_id("AbCd12-1"), "AbCd12-1")       # 호환 형식은 적힌 그대로
+        self.assertTrue(qhistory.valid_id("K7R4XQ-1000b"))
+
+
+class DashboardMsgIdJsTest(unittest.TestCase):
+    """app.js 의 qid-pure 구간(메시지 ID 나누기·주소 정규화)을 node 로 돌린다. node 가 없으면 건너뛴다."""
+
+    def run_js(self, script):
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            raise unittest.SkipTest("node 없음")
+        js = (Path(__file__).resolve().parent / "dashboard" / "app.js").read_text(encoding="utf-8")
+        pure = js[js.index("// <qid-pure>"):js.index("// </qid-pure>")]
+        out = subprocess.run([node, "-e", pure + script], capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return json.loads(out.stdout)
+
+    def test_parts_and_norm(self):
+        r = self.run_js("""console.log(JSON.stringify({
+  a: qidParts('K7R4XQ-001'), b: qidParts('K7R4XQ-1000b'), c: qidParts('AbCd12-3'), d: qidParts(''),
+  n: ['k7r4xq-001', 'K7R4XQ-001B', ' m3npad-1000 ', 'AbCd12-3', 'abcd12-3b'].map(normQid) }));""")
+        self.assertEqual(r["a"], {"code": "K7R4XQ", "seq": "-001"})
+        self.assertEqual(r["b"], {"code": "K7R4XQ", "seq": "-1000b"})
+        self.assertIsNone(r["c"])
+        self.assertIsNone(r["d"])
+        self.assertEqual(r["n"], ["K7R4XQ-001", "K7R4XQ-001b", "M3NPAD-1000", "AbCd12-3", "abcd12-3b"])
+
+
 class RecordFileTest(unittest.TestCase):
     def test_cap_and_compaction(self):
         with tempfile.TemporaryDirectory() as d:

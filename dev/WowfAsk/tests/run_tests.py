@@ -6633,6 +6633,117 @@ def sc_font():
     check("font: 글꼴 전환 뒤에도 말풍선 유지, 층 표 일치", len([k for k in u.bubbles]) == nb and not z_table_errors(m), str(z_table_errors(m)[:3]))
 
 
+
+MSGID_ALPHA = "23456789ACDEFGHJKMNPQRTWXY"   # 계약 28절 알파벳(26자). 바꾸면 이 기대값도 의도적으로 바꾼다
+MSGID_RE = re.compile(r"^[" + MSGID_ALPHA + r"]{6}-\d{3,}$")
+
+
+def sc_msg_id():
+    print("[msg_id] 메시지 ID <스레드 코드>-<일련번호>: 형식, 스레드당 코드 고정, 001 증가, 999->1000, 재접속 이어짐, 충돌 재발번, 재사용 금지, 호환")
+    be = Backend(default={"delay": 0.5})
+    m = new_mock("msg_id", be)
+    boot(m)
+    m.slash("")
+    u = A(m).ui
+    t1 = U(A(m).activeTid)
+    check("msg_id: 알파벳 상수 26자, 헷갈리는 글자(0 O 1 I L 2Z 의 Z, 5S 의 S, 8B 의 B, U V) 없음",
+          U(A(m).MSGID_ALPHABET) == MSGID_ALPHA and A(m).MSGID_LEN == 6 and not set("01ILOSZBUV") & set(MSGID_ALPHA)
+          and len(set(MSGID_ALPHA)) == 26)
+    check("msg_id: 일련번호 3자리 0 채움, 999 다음 1000(자릿수만 늘어남)",
+          [U(A(m).MsgSerial(n)) for n in (1, 9, 10, 99, 100, 999, 1000, 1001, 12345)]
+          == ["001", "009", "010", "099", "100", "999", "1000", "1001", "12345"])
+    refs = []
+    for i in (1, 2):
+        A(m).Ask("ask", L(f"질문 {i}"))
+        wait_idle(m)
+        refs.append(frames(m, "Q")[-1]["fields"].get("qref", ""))
+    q = frames(m, "Q")[-1]["fields"]
+    code = refs[0].split("-")[0]
+    check("msg_id: Q 에 qref = <코드 6자>-001, -002 (같은 스레드는 같은 코드)",
+          all(MSGID_RE.match(r) for r in refs) and refs == [f"{code}-001", f"{code}-002"], str(refs))
+    check("msg_id: 전송 키 qid 는 호환 그대로 <sid>-<세션 번호>", re.fullmatch(r"[A-Za-z0-9]{8}-2", q.get("qid", "")) is not None, q.get("qid"))
+    check("msg_id: 답 말풍선 아래 줄 끝 'ID <메시지 ID>'", bubble_text(m, "meta").endswith(f"ID {code}-002"), bubble_text(m, "meta"))
+    db = db_of(m)
+    check("msg_id: 스레드 레코드에 code / mseq=2, 턴에 메시지 ID 저장", db["threads"][t1].get("code") == code and db["threads"][t1].get("mseq") == 2
+          and [db["threads"][t1]["turns"][k].get("qid") for k in sorted(db["threads"][t1]["turns"])] == refs, str(db["threads"][t1].get("code")))
+    # 새 대화: 다른 코드, 001 부터
+    u.thrNew.Click(u.thrNew)
+    t2 = U(A(m).activeTid)
+    A(m).Ask("ask", L("새 대화 질문"))
+    wait_idle(m)
+    r3 = frames(m, "Q")[-1]["fields"].get("qref", "")
+    check("msg_id: 새 대화는 다른 코드로 001", MSGID_RE.match(r3) is not None and r3.endswith("-001") and not r3.startswith(code), r3)
+    # 취소·오류 뒤 다시 시도: 번호를 되돌리거나 재사용하지 않는다
+    be.default = {"delay": 1.0, "status": "error", "err": "budget"}
+    A(m).Ask("ask", L("오류 질문"))
+    wait_idle(m)
+    err = last_msg(m)
+    A(m).Retry(err.id)
+    wait_idle(m)
+    be.default = {"delay": 6.0}
+    A(m).Ask("ask", L("취소할 질문"))
+    m.advance(1)
+    A(m).Cancel()
+    be.default = {"delay": 0.5}
+    A(m).Ask("ask", L("마지막"))
+    wait_idle(m)
+    tail = [f["fields"].get("qref") for f in frames(m, "Q")[-4:]]
+    c2 = r3.split("-")[0]
+    check("msg_id: 오류·다시 시도·취소 뒤에도 번호 증가(002, 003, 004, 005)", tail == [f"{c2}-00{i}" for i in (2, 3, 4, 5)], str(tail))
+    # /reload 뒤 이어서 증가, 저장된 턴의 말풍선도 ID 를 보인다
+    sv = sv_source(m)
+    m2 = new_mock("msg_id", be, keep_work=True, slots=False)
+    m2.boot(sv)
+    m2.advance(2.5)
+    m2.slash("")
+    A(m2).SelectThread(L(t1))
+    bot = [A(m2).chat[i] for i in range(1, len(A(m2).chat) + 1) if U(A(m2).chat[i].role) == "bot"]
+    check("msg_id: 다시 시작 뒤 저장 턴 말풍선에 원래 ID", [U(b.qref) for b in bot] == refs, str([U(b.qref) for b in bot]))
+    A(m2).Ask("ask", L("다시 시작 뒤 질문"))
+    wait_idle(m2)
+    r4 = frames(m2, "Q")[-1]["fields"].get("qref", "")
+    check("msg_id: 다시 시작 뒤 같은 대화는 같은 코드로 003 (이어서 증가)", r4 == f"{code}-003", r4)
+    check("msg_id: 대화 간 코드 유일", len({t.get("code") for t in db_of(m2)["threads"].values() if t.get("code")})
+          == len([t for t in db_of(m2)["threads"].values() if t.get("code")]))
+    # 999 -> 1000 경계
+    A(m2).ThreadStore().threads[t1].mseq = 998
+    check("msg_id: 999 다음 1000", [U(A(m2).NextMsgId(L(t1))) for _ in range(3)] == [f"{code}-999", f"{code}-1000", f"{code}-1001"])
+    # 충돌 시 재발번: 알파벳 2자 x 1자리로 줄여 남은 하나만 나오게 한다(50번 안에 못 고를 확률 2^-50)
+    a2 = A(m2)
+    a2.MSGID_ALPHABET, a2.MSGID_LEN = L("AB"), 1
+    st = a2.ThreadStore()
+    tids = list(st.threads.keys())
+    keep = {U(k): U(st.threads[k].code) for k in tids if st.threads[k].code is not None}
+    for k in tids:
+        st.threads[k].code = None
+    st["global"].msgCodes = None
+    st.threads[t1].code = L("A")
+    got = [U(a2.NewMsgCode()) for _ in range(20)]
+    check("msg_id: 저장된 스레드 코드와 겹치면 재발번", got == ["B"] * 20, str(got[:5]))
+    # 지운 대화의 코드도 다시 뽑지 않는다(최근 코드 기억)
+    st.threads[t1].code = None
+    st["global"].msgCodes = m2.lua.table_from({1: "A"})
+    got = [U(a2.NewMsgCode()) for _ in range(20)]
+    check("msg_id: 지운 대화 코드(최근 기억)와 겹치면 재발번", got == ["B"] * 20, str(got[:5]))
+    a2.MSGID_ALPHABET, a2.MSGID_LEN = L(MSGID_ALPHA), 6
+    for k, c in keep.items():
+        st.threads[L(k)].code = L(c)
+    # 대화 구분 전송을 끄면 대화 코드를 쓰지 않고 이 세션 코드(001 부터)
+    st["global"].sendTid = False
+    s1, s2 = U(a2.NextMsgId(L(t1))), U(a2.NextMsgId(None))
+    check("msg_id: 대화 구분 끔·스레드 없음은 세션 코드 하나로 001, 002(대화 코드와 다름)",
+          MSGID_RE.match(s1) is not None and s1.endswith("-001") and s2 == s1[:-3] + "002" and not s1.startswith(code), f"{s1} {s2}")
+    st["global"].sendTid = True
+    # 호환: ref 없는 질의(옛 형식)는 <sid 앞 6자>-<n>, 옛 ID 로 저장된 턴도 그대로 보인다
+    check("msg_id: 호환 형식 QueryRef", U(A(m2).QueryRef(m2.lua.table_from({"qid": "KsxgiSab-7"}))) == "KsxgiS-7")
+    st.threads[t1].turns[1].qid = L("KsxgiS-1")
+    A(m2).threadChat[t1] = None
+    msgs = A(m2).ThreadMsgs(L(t1))
+    check("msg_id: 옛 ID 로 저장된 턴은 원문 그대로 표시", U(msgs[2].qref) == "KsxgiS-1")
+    common("msg_id", m)
+    common("msg_id_reload", m2)
+
+
 SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt_growth), ("cache", sc_cache),
              ("timeout", sc_timeout), ("error", sc_error), ("exhaust", sc_exhaust), ("reload", sc_reload),
              ("combat", sc_combat), ("api_missing", sc_api_missing), ("ask", sc_ask), ("meta_off", sc_meta_off),
@@ -6653,7 +6764,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
              ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules),
              ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard),
-             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font)]
+             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("msg_id", sc_msg_id)]
 
 
 def main():

@@ -33,6 +33,10 @@ _SHRINK = ("calls", "progress_log", "stage_limits", "log", "answers", "lines")
 _ANSWER_KEYS = ("n", "tier", "ms", "cost_usd", "conf", "lines")
 _GR_KEYS = ("ratio", "sentence_ratio", "n_claims", "n_supported", "n_unsupported", "n_contradicted", "ms")
 _ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
+# 메시지 ID(계약 28절) `<스레드 코드>-<일련번호>`: 대문자·숫자 1~6자, 3자리 이상 번호. 알파벳은 애드온 한 곳
+# (Chat/MsgId.lua A.MSGID_ALPHABET)에서 정하고 여기서는 모양만 본다(알파벳을 바꿔도 서비스는 그대로).
+MSG_ID_RE = re.compile(r"^[A-Z0-9]{1,6}-\d{3,9}$")
+_MSG_KEY_RE = re.compile(r"^([A-Za-z0-9]{1,6})-(\d{3,9})([A-Za-z]?)$")
 
 
 def sid_hash(sid: str) -> str:
@@ -155,8 +159,16 @@ class LogRing:
         return out[-limit:]
 
 
+def norm_msg_id(key: str) -> str:
+    """메시지 ID 모양의 입력을 정규 표기로: 코드는 대문자, 충돌 접미사(b, c, …)는 소문자. 그 밖은 그대로."""
+    m = _MSG_KEY_RE.match((key or "").strip())
+    if not m:
+        return (key or "").strip()
+    return f"{m.group(1).upper()}-{m.group(2)}{m.group(3).lower()}"
+
+
 def candidates(key: str) -> tuple[str, set]:
-    """조회 문자열 → (소문자 키, 같은 질의를 가리킬 수 있는 소문자 별칭들).
+    """조회 문자열 → (키, 같은 질의를 가리킬 수 있는 소문자 별칭들).
     애드온 원본 `<sid 8자>-<n>` 이면 대시보드 ID `<앞 6자>-<n>` 과 로그 ID `<해시 6자>-<n>` 도 넣는다."""
     k = (key or "").strip()
     alts = {k.lower()}
@@ -178,11 +190,21 @@ def resolve(records, key: str) -> tuple[dict | None, list[str]]:
       게임 화면은 접미사를 모르므로 `AbCd12-1` 은 접미사 형제(`AbCd12-1b` …)까지 후보에 넣는다."""
     k, alts = candidates(key)
     recs = [r for r in records if isinstance(r, dict)]
-    for r in recs:
-        if r.get("qid") == k and r.get("base_id") and r.get("base_id") != k:
-            return r, []
-    hits = [r for r in recs if str(r.get("qid") or "").lower() in alts or str(r.get("log_id") or "").lower() in alts
-            or str(r.get("base_id") or "").lower() in alts]
+    # 대소문자: 적힌 그대로 → 메시지 ID 정규 표기(코드 대문자) → 대소문자 무시 순. 호환 형식 ID 는 대소문자가 섞여
+    # 있어(`AbCd12-1` 과 `abcd12-1` 은 다른 세션일 수 있다) 적힌 그대로 맞는 것이 먼저다.
+    keys = [k] + ([norm_msg_id(k)] if norm_msg_id(k) != k else [])
+    for kk in keys:
+        for r in recs:
+            if r.get("qid") == kk and r.get("base_id") and r.get("base_id") != kk:
+                return r, []
+    hits = []
+    for kk in keys:
+        hits = [r for r in recs if kk in (r.get("qid"), r.get("log_id"), r.get("base_id"))]
+        if hits:
+            break
+    if not hits:
+        hits = [r for r in recs if str(r.get("qid") or "").lower() in alts or str(r.get("log_id") or "").lower() in alts
+                or str(r.get("base_id") or "").lower() in alts]
     if not hits:
         return None, []
     hits.sort(key=lambda r: r.get("t_recv") or 0)

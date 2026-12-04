@@ -1,6 +1,7 @@
 -- WowfAsk Chat: 대화 스레드와 메시지 모델, 저장 (계약 12.2, 24절). 표시는 UI/ 아래 파일들.
 -- 메시지: { id, role = "user"|"bot"|"pending"|"error", text?, lines?, refs?, conf?, src?, cached?, ms?, retry?, t0? }
--- 스레드: WowfAskDB.threads[tid] = { id, title, created, updated, unread, auto, turns = { {q, lines, refs, conf, src, ts, qid}, ... } }
+-- 스레드: WowfAskDB.threads[tid] = { id, title, created, updated, unread, auto, tn, code, mseq, turns = { {q, lines, refs, conf, src, ts, qid}, ... } }
+--         code/mseq: 메시지 ID 의 스레드 코드와 마지막 일련번호(Chat/MsgId.lua). 턴의 qid 는 그 답의 메시지 ID.
 --         WowfAskDB.order = { tid, ... } (최근 갱신 순), WowfAskDB.activeTid.
 -- 메시지(세션)는 스레드별 목록 A.threadChat[tid] 에 있고, A.chat 은 활성 스레드 목록을 가리킨다.
 -- 저장은 턴 단위(화면 표시용 최근 A.THREAD_TURNS_SHOWN 턴), 스레드는 최근 사용한 A.THREAD_MAX 개(LRU). 캐릭터명·메타는 넣지 않는다. 이전 형식 WowfAskDB.chat 은 지우지 않고 한 번 이전한다.
@@ -192,7 +193,7 @@ local function buildFromTurns(tid)
       if type(turn.lines) == "table" and #turn.lines > 0 then
         A.chatSeq = A.chatSeq + 1
         list[#list+1] = { id = A.chatSeq, role = "bot", lines = A.CleanLines(turn.lines), refs = A.CopyRefs(turn.refs),
-                          conf = turn.conf, src = turn.src, qid = turn.qid, truncated = turn.cut }
+                          conf = turn.conf, src = turn.src, qid = turn.qid, qref = turn.qid, truncated = turn.cut }
         A.msgTid[A.chatSeq] = tid
       end
     end
@@ -338,7 +339,7 @@ function A.ChatSave(tid)
       local lines, cut = capLines(A.CleanLines(m.lines))
       local refs = A.CopyRefs(m.refs)
       while #refs > A.TURN_REFS do table.remove(refs) end
-      cur.lines, cur.refs, cur.conf, cur.src, cur.qid, cur.cut = lines, refs, m.conf, m.src, m.qid, (cut or m.truncated) and true or nil
+      cur.lines, cur.refs, cur.conf, cur.src, cur.qid, cur.cut = lines, refs, m.conf, m.src, m.qref or m.qid, (cut or m.truncated) and true or nil   -- qid: 메시지 ID(28절)
     end
   end
   while #turns > A.THREAD_TURNS_SHOWN do table.remove(turns, 1) end

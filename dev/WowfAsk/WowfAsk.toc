@@ -15,6 +15,7 @@ Core\Meta.lua
 Core\Integrations.lua
 Query\Query.lua
 Chat\Chat.lua
+Chat\MsgId.lua
 Chat\Refs.lua
 State\State.lua
 Query\RpcDeny.lua

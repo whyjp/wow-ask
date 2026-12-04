@@ -1773,7 +1773,8 @@ class AskService:
                 "data": list(data or []), "fields": r.get("fields"), "status": st}
 
     def _display_id(self, base: str, log_id: str) -> str:
-        """대시보드 ID `<sid 앞 6자>-<n>`. 다른 질의(로그 ID 가 다름)가 이미 쓰면 b, c, … 접미사를 붙인다.
+        """대시보드 ID: 메시지 ID `<스레드 코드>-<일련번호>`(28절) 또는 호환 형식 `<sid 앞 6자>-<n>`.
+        다른 질의(로그 ID 가 다름)가 이미 쓰면 b, c, … 접미사를 붙인다(코드 충돌·SavedVariables 되감김의 마지막 방어선).
         같은 질의가 다시 오면(같은 로그 ID) 같은 ID 를 그대로 쓴다."""
         did = base
         for c in "bcdefghijklmnopqrstuvwxyz":
@@ -1799,7 +1800,9 @@ class AskService:
         q = q or {}
         intent = q.get("intent") or (p.get("intent") if p.get("intent") in claude_runner.INTENTS else "")
         log_id = anon_qid(qid, sid)
-        base = f"{sid[:6]}-{n}"
+        # 계약 28절: 애드온이 보낸 메시지 ID(qref)가 있으면 그것이 대시보드 ID, 없으면 호환 형식 `<sid 앞 6자>-<n>`
+        ref = str(p.get("qref") or "")
+        base = ref if qhistory.MSG_ID_RE.match(ref) else f"{sid[:6]}-{n}"
         rec = {"qid": self._display_id(base, log_id), "base_id": base, "log_id": log_id,
                "race": q.get("race"), "faction": q.get("faction"),
                "n": int(n) if n.isdigit() else None, "intent": intent,

@@ -187,7 +187,7 @@
     inflight: new Set(),
     state: null,
     offset: 0,            // 서버시각 - 로컬시각 (초)
-    selected: params.get('qid') || null,
+    selected: params.get('qid') ? normQid(params.get('qid')) : null,
     follow: !params.get('qid'),
     snapshotDone: false,
     connected: false,
@@ -636,20 +636,41 @@
     ta.remove();
     return ok;
   }
+  // <qid-pure> DOM 없이 도는 순수 계산(시험이 이 구간만 잘라 node 로 돌린다)
+  // 메시지 ID(계약 28절) `<스레드 코드>-<일련번호>[충돌 접미사]` 를 나눈다. 호환 형식(`AbCd12-3`)이면 null.
+  const MSG_ID_RE = /^([A-Z0-9]{1,6})-(\d{3,9})([a-z]?)$/;
+  function qidParts(qid) {
+    const m = MSG_ID_RE.exec(String(qid || ''));
+    return m ? { code: m[1], seq: `-${m[2]}${m[3]}` } : null;
+  }
+  // 주소 ?qid= 입력 정규화: 메시지 ID 모양이면 코드는 대문자, 접미사는 소문자. 호환 형식은 적힌 그대로
+  function normQid(qid) {
+    const s = String(qid || '').trim();
+    const m = /^([A-Za-z0-9]{1,6})-(\d{3,9})([A-Za-z]?)$/.exec(s);
+    return m ? `${m[1].toUpperCase()}-${m[2]}${m[3].toLowerCase()}` : s;
+  }
+  // </qid-pure>
+  // 같은 대화의 질의는 코드가 같다: 코드는 기본 색, 일련번호는 보조 색으로 나눠 보인다
+  function idLabel(b, qid) {
+    const p = qidParts(qid);
+    b.textContent = '';
+    if (!p) { b.textContent = `ID ${qid}`; return; }
+    b.append('ID ', h('span', { class: 'qid-code' }, p.code), h('span', { class: 'qid-seq' }, p.seq));
+  }
   function idChip(qid, small) {
     if (!qid) return null;
-    const label = `ID ${qid}`;
     const b = h('button', {
       type: 'button', class: `qid-chip${small ? ' qid-chip-sm' : ''}`,
       title: '눌러서 질의 ID 를 복사합니다. 디버깅을 부탁할 때 이 ID 를 알려 주세요.',
       'aria-label': `질의 ID ${qid} 복사`,
-    }, label);
+    });
+    idLabel(b, qid);
     b.addEventListener('click', (e) => {
       e.stopPropagation();
       copyText(qid).then((ok) => {
         b.textContent = ok ? '복사됨' : qid;
         b.classList.toggle('copied', ok);
-        setTimeout(() => { b.textContent = label; b.classList.remove('copied'); }, 1200);
+        setTimeout(() => { idLabel(b, qid); b.classList.remove('copied'); }, 1200);
       });
     });
     b.addEventListener('keydown', (e) => e.stopPropagation());   // 표 행의 Enter(상세 열기)와 겹치지 않게

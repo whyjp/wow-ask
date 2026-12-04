@@ -308,8 +308,10 @@ local function notedOf(...)
   return nil
 end
 
--- 대시보드·리포트와 같은 질의 ID: `<sid 앞 6자>-<n>` (디버깅 요청 때 이 ID 를 알려 준다, report.py <ID>)
+-- 대시보드·리포트와 같은 질의 ID: 메시지 ID `<스레드 코드>-<일련번호>`(Chat/MsgId.lua, 계약 28절).
+-- 디버깅 요청 때 이 ID 를 알려 준다(report.py <ID>). q.ref 가 없을 때만 호환 형식 `<sid 앞 6자>-<n>`.
 local function queryRef(q)
+  if q and type(q.ref) == "string" and q.ref ~= "" then return q.ref end
   local s, n = string.match((q and q.qid) or "", "^(%w+)%-(%d+)$")
   if not s then return nil end
   return string.sub(s, 1, 6) .. "-" .. n
@@ -665,9 +667,12 @@ function A.Ask(intent, text)
   local q = { qid = A.sid .. "-" .. S.qn, intent = intent, start = S.nextSlot, t0 = A.Now(), used = 0, rpc = rpc, lastAct = A.Now(),
               schedule = rpc and A.RpcPollTimes() or A.PollTimes(), tid = A.activeTid }   -- 결과는 시작한 스레드로 (24.1)
   S.lastSchedule = q.schedule
+  -- 메시지 ID(28절): 보내기 전에 번호를 올리고 되돌리지 않는다
+  if type(A.NextMsgId) == "function" then q.ref = A.NextMsgId(q.tid) end
   -- 수집 함수 하나가 만든 테이블을 전송과 미리보기에 같이 쓴다 (계약 9.3)
   local info = A.CollectQuery(intent, text)
   info.turn = S.turn
+  info.qref = q.ref
   info = A.FitQuery(info, q.qid, q.start, A.seq + 1)
   q.text = info.text
   S.sentPreview = A.PreviewText(info)

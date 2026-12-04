@@ -247,11 +247,11 @@ service 옵션:
 - 개인정보: 받는 항목은 questID, 제목, uiMapID, questLineID, 퀘스트라인 이름, 빌드, 시각뿐이다(퀘스트 진행·완료는 애드온이 읽지 않으며 백엔드 파서도 그 밖의 항목을 버린다).
 - 게임 안에서 끄기: `/wfa collect off`.
 ## 디버깅 요청: 질의 ID 하나로 (docs/12 2.4)
-질의마다 ID(`AbCd12-3` 형식)가 붙는다. 게임 답변 말풍선 아래 줄 끝(`… · ID AbCd12-3`)과 대시보드 질문 상세 머리, 이력 표에 보이고 대시보드에서는 눌러서 복사한다.
-문제가 있으면 "ID `AbCd12-3` 봐 줘"라고만 알려 주면 된다. 담당자는 다음 한 번으로 결과, 구간 시간, 호출, 비용, 캐시, 오류, 로그 줄, 재현 방법을 본다.
+질의마다 메시지 ID `<스레드 코드>-<일련번호>`(예: `K7R4XQ-003`, docs/11 28절)가 붙는다. 같은 대화의 질의는 앞 6자가 같고 번호만 001, 002, … 로 늘어난다. 게임 답변 말풍선 아래 줄 끝(`… · ID K7R4XQ-003`)과 대시보드 질문 상세 머리, 이력 표에 보이고 대시보드에서는 눌러서 복사한다. 애드온이 메시지 ID를 보내지 않으면(옛 애드온) 호환 형식 `<sid 앞 6자>-<n>`(예: `AbCd12-3`)이다. 조회는 대소문자를 가리지 않는다.
+문제가 있으면 "ID `K7R4XQ-003` 봐 줘"라고만 알려 주면 된다. 담당자는 다음 한 번으로 결과, 구간 시간, 호출, 비용, 캐시, 오류, 로그 줄, 재현 방법을 본다.
 ```
-python -X utf8 tools/wowf_ask/report.py AbCd12-3          # 한 화면 요약
-python -X utf8 tools/wowf_ask/report.py AbCd12-3 --full   # 전부 (--json, --offline)
+python -X utf8 tools/wowf_ask/report.py K7R4XQ-003        # 한 화면 요약
+python -X utf8 tools/wowf_ask/report.py K7R4XQ-003 --full # 전부 (--json, --offline)
 ```
 같은 내용이 `GET /api/query/<ID>/report`(JSON, `?format=md`)로도 나온다. 서비스를 재시작해도 끝난 질의 최근 200건은 `data/ask/queries.jsonl`에 남아 ID로 다시 열린다(질문 원문·좌표·게임 호출 결과는 남기지 않음, `--no-query-records`로 끔). 질문 원문은 서비스가 켜져 있는 동안만 리포트에 보인다.
 
@@ -270,7 +270,7 @@ python -X utf8 tools/wowf_ask/report.py AbCd12-3 --full   # 전부 (--json, --of
 - 데이터 저장 위치:
   - `report`, `sources`는 캐시 엔트리와 대시보드 레코드에만 저장하고 슬롯에는 쓰지 않는다.
   - 질의 레코드는 메모리 링 버퍼(200건)에만 있다. `--keep-history`를 주면 `data/ask/history.jsonl`에도 추가한다(기본 꺼짐).
-  - 대시보드 `qid`는 `<sid 앞 6자>-<n>`이다. 전체 sid는 어디에도 표시하지 않는다.
+  - 대시보드 `qid`는 Q 의 `qref`(메시지 ID)이고, 없으면 호환 형식 `<sid 앞 6자>-<n>`이다. 전체 sid는 어디에도 표시하지 않는다.
 - `log` 이벤트에는 질문, 지역, 퀘스트, 종족·직업·레벨을 넣지 않는다. 의도, 질문 글자 수, 상태만 넣는다.
   콘솔 로그에는 직업과 레벨이 남지만, 대시보드에는 별도 문장(`pub`)을 보낸다.
 - `--fake --fake-mix`: 호출마다 conf high/mid를 돌려 쓰고, 4번째마다 low, 5번째마다 timeout을 낸다.

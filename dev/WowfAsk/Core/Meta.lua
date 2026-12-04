@@ -280,6 +280,7 @@ function A.QueryFields(info, qid, slot)
   local p = info.player
   -- 읽을 수 없는(빈) 기본 필드는 생략한다 (계약 10절)
   local f = { { "qid", qid }, { "intent", info.intent } }
+  if info.qref then f[#f+1] = { "qref", info.qref } end   -- 28절: 메시지 ID(표시·조회용), 전송 키는 qid
   if p.race ~= "" then f[#f+1] = { "race", p.race } end
   if p.faction ~= "" then f[#f+1] = { "faction", p.faction } end
   if p.class ~= "" then f[#f+1] = { "class", p.class } end
@@ -353,9 +354,10 @@ function A.FitQuery(info, qid, slot, seq)
   return info
 end
 
--- 미리보기용 최악 조건(긴 qid/slot/seq)으로 맞춘 info
+-- 미리보기용 최악 조건(긴 qid/qref/slot/seq)으로 맞춘 info
 function A.PreviewQuery(intent, text)
   local info = A.CollectQuery(intent, text)
+  info.qref = string.rep("X", A.MSGID_LEN or 6) .. "-99999"
   local seq = A.seq + 1000
   return A.FitQuery(info, (A.sid or "XXXXXXXX") .. "-" .. ((A.state.qn or 0) + 100), 64, seq)
 end
