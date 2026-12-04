@@ -115,13 +115,33 @@ def add_curated(path: Path) -> None:
     con.close()
 
 
-def profile(path: Path, done=(), log=()) -> Path:
-    path.write_text(json.dumps({"pid": "abcd1234", "created": 1, "updated": 1, "notes": [], "wants": [],
-                                "cats": {"quests_done": {"v": 1, "t": 1, "n": len(done), "received": 1, "data": list(done)},
-                                         "quests": {"v": 1, "t": 1, "n": len(log), "received": 1,
-                                                    "data": [{"id": q, "lv": 10, "done": 0, "zone": "", "obj": ""} for q in log]}}},
+def profile(path: Path, done=(), log=(), with_done: bool = True) -> Path:
+    cats = {"quests": {"v": 1, "t": 1, "n": len(log), "received": 1,
+                       "data": [{"id": q, "lv": 10, "done": 0, "zone": "", "obj": ""} for q in log]}}
+    if with_done:
+        cats["quests_done"] = {"v": 1, "t": 1, "n": len(done), "received": 1, "data": list(done)}
+    path.write_text(json.dumps({"pid": "abcd1234", "created": 1, "updated": 1, "notes": [], "wants": [], "cats": cats},
                                ensure_ascii=False), encoding="utf-8")
     return path
+
+
+def base_block(res, cap: int = PF.MAX_BLOCK_BYTES) -> str:
+    """빌려주기(_lend) 없이 호출마다 똑같이 나누는 배분(c727115 의 prompt_block)으로 만든 블록. 회귀 비교용."""
+    ok = res.ok_calls
+    if not ok:
+        return ""
+    head = PF.BLOCK_HEAD + "\n" + (PF.CAND_NOTE + "\n" if res.from_candidates else "")
+    notes: list = []
+    bodies = [PF._compact(c.body, notes) for c in ok]
+    notes_line = PF._notes_line(notes)
+    reserve = min(len(notes_line.encode("utf-8")) + 1, PF.NOTES_RESERVE) if notes_line else 0
+    per = max(300, (cap - len(head.encode("utf-8")) - reserve) // len(ok) - 80)
+    parts = [f"- {c.tool.replace('mcp__', '').replace('__', '.')}({json.dumps(c.args, ensure_ascii=False)}): {PF._cut(b, per)}"
+             for c, b in zip(ok, bodies)]
+    if notes_line:
+        left = cap - len((head + "\n".join(parts)).encode("utf-8")) - 1
+        parts.append(PF._cut(notes_line, max(left, reserve - 1)))
+    return PF._cut(head + "\n".join(parts), cap)
 
 
 def call(db, name, args, **kw):
@@ -132,6 +152,9 @@ def call(db, name, args, **kw):
     return r["isError"], (t if r["isError"] else json.loads(t))
 
 
+# 사전 조회 블록 바이트 고정(test_block_golden_bytes, 합성 본문): 긴 본문 둘(균등 배분과 같다), 짧은 본문 하나 + 긴 본문 둘(빌려주기)
+GOLDEN_TWO_LONG, GOLDEN_TWO_LONG_BYTES = "efb0621f93371548", 5907
+GOLDEN_LENT, GOLDEN_LENT_BYTES = "ea050bdc6c22970d", 5858
 KEYS = ["source", "viewer_faction", "faction_filtered", "kind", "target", "is_series", "length", "position", "shape", "heads", "tails"]
 
 
@@ -171,8 +194,9 @@ class Synthetic(unittest.TestCase):
         self.assertNotIn("series_truncated", d)
         s1 = d["steps"][0]
         self.assertEqual((s1["n"], s1["kind"], s1["level"], s1["min_level"]), (1, "quest", 10, 8))
-        self.assertEqual({k: s1["start"][k] for k in ("id", "name", "ui_map_id", "map_name", "x", "y")},
-                         {"id": 9001, "name": "가 NPC", "ui_map_id": 1431, "map_name": "그늘숲", "x": 10.5, "y": 20.5})
+        self.assertEqual(s1["name_ko"], "선형 하나")
+        self.assertEqual({k: s1["start"][k] for k in ("kind", "id", "name_ko", "ui_map_id", "map_name", "x", "y")},
+                         {"kind": "npc", "id": 9001, "name_ko": "가 NPC", "ui_map_id": 1431, "map_name": "그늘숲", "x": 10.5, "y": 20.5})
         self.assertEqual(s1["end"], "same_as_start")
         self.assertEqual(s1["rewards"], ["보상 5001"])
         self.assertEqual(d["steps"][3]["rewards"], ["보상 5001", "보상 5002", "보상 5003", "외 1개"])
@@ -186,7 +210,7 @@ class Synthetic(unittest.TestCase):
                                       {"ui_map_id": 1432, "map_name": "모단 호수", "steps": [2, 4]},
                                       {"ui_map_id": 1431, "map_name": "그늘숲", "steps": [4, 4]}])
         self.assertFalse(d["progress"]["available"])
-        self.assertIn("player_state", d["progress"]["note"])
+        self.assertIn("player_state", d["progress"]["progress_note"])     # 사전 조회 _DROP 의 'note' 와 다른 키
 
     def test_same_series_from_any_member(self):
         for q in (1001, 1002, 1004):
@@ -218,15 +242,17 @@ class Synthetic(unittest.TestCase):
     def test_single_and_pair_are_not_series(self):
         d = self.s(4001)
         self.assertEqual((d["is_series"], d["length"]), (False, 1))
-        self.assertIn("note", d)
+        self.assertIn("series_note", d)
         self.assertNotIn("route", d)
         d = self.s(4003)
         self.assertEqual((d["is_series"], d["length"], self.ids(d)), (False, 2, [4002, 4003]))
 
-    def test_repeatable_excluded(self):
-        d = self.s(5101)
-        self.assertEqual(self.ids(d), [5101])
+    def test_repeatable_skipped_but_followed(self):
+        d = self.s(5101)                                                # 반복 단계(5102)는 빼고 그 뒤 비반복 후속(5103)까지 따라간다
+        self.assertEqual(self.ids(d), [5101, 5103])
         self.assertEqual(d["excluded"], {"repeatable": 1})
+        self.assertEqual([x["id"] for x in d["steps"][1]["pre_outside"]], [5102])
+        self.assertEqual(self.ids(self.s(5103)), [5101, 5103])
 
     def test_other_faction_excluded(self):
         d = self.s(6004)
@@ -236,6 +262,13 @@ class Synthetic(unittest.TestCase):
         self.assertNotIn(6002, self.ids(d))
         d = self.s(6001, faction=None)                                  # 진영을 모르면 빼지 않는다
         self.assertIn(6002, self.ids(d))
+        self.assertNotIn("restricted_target", d)
+
+    def test_restricted_target_is_labelled(self):
+        d = self.s(6002)                                                # 얼라이언스가 호드 전용 단계를 물으면 '연퀘 아님'이 아니라 전용이라고 밝힌다
+        self.assertEqual(d["restricted_target"]["faction"], "Horde")
+        self.assertIn("series_note", d["restricted_target"])
+        self.assertEqual(self.ids(d), [6001, 6002])
 
     def test_length_cap_keeps_target_neighbourhood(self):
         d = self.s(7020)
@@ -248,6 +281,17 @@ class Synthetic(unittest.TestCase):
         self.assertEqual(ids, sorted(ids))
         self.assertEqual(ids[0], 7020 - (ids.index(7020)))              # 대상 앞뒤로 이어진 구간
         self.assertLessEqual(len(json.dumps(d, ensure_ascii=False).encode()), LIMIT)
+        # 조상 쪽이 잘렸으면 보인 첫 단계는 머리가 아니다: 시작 유의점을 지어내지 않는다
+        self.assertIs(d["start_is_head"], False)
+        self.assertIsInstance(d["start"], str)
+        self.assertIn("확인하지 못함", d["start"])
+        self.assertEqual(d["series_use"], LM.SERIES_USE_CUT)
+        self.assertIn("cut_note", d["series_truncated"])
+        d = self.s(7001)                                                # 자손 쪽만 잘리면 보인 첫 단계가 실제 머리다
+        self.assertIn("series_truncated", d)
+        self.assertNotIn("start_is_head", d)
+        self.assertEqual(d["start"][0]["quest"], 7001)
+        self.assertEqual(d["series_use"], LM.SERIES_USE)
 
     def test_name_lookup_and_missing(self):
         err, d = call(self.db, "local_quest_series", {"name": "선형 셋"}, faction="Alliance")
@@ -268,6 +312,25 @@ class Synthetic(unittest.TestCase):
         p = profile(self.dir / "p2.json", done=[1001, 1002])
         d = self.s(1004, profile=p)
         self.assertEqual([x["id"] for x in d["progress"]["available_now"]], [1003])
+
+    def test_progress_anchor_implies_earlier_steps(self):
+        # 완료 목록 없이 3단계(1003)만 진행 중: 앞 단계는 지난 것으로 보고(implied_done), 머리(1001)를 '지금 받을 수 있다'고 하지 않는다
+        p = profile(self.dir / "p7.json", log=[1003], with_done=False)
+        d = self.s(1004, profile=p)
+        by = {x["id"]: x for x in d["steps"]}
+        self.assertTrue(by[1001].get("implied_done") and by[1002].get("implied_done"))
+        self.assertNotIn("available_now", d["progress"])
+        self.assertIn("progress_note", d["progress"])
+        self.assertEqual(d["progress"]["implied_done"], 2)
+        # 완료 목록이 있어도 진행 중 단계의 조상은 implied 라 available_now 에 넣지 않는다
+        p = profile(self.dir / "p8.json", log=[1003])
+        d = self.s(1004, profile=p)
+        self.assertEqual(d["progress"]["available_now"], [])
+        # 분기: 한 갈래(2002)만 진행 중이면 다른 갈래(2003)는 조상이 아니라 implied 가 아니다
+        d = self.s(2004, profile=profile(self.dir / "p9.json", log=[2002]))
+        by = {x["id"]: x for x in d["steps"]}
+        self.assertTrue(by[2001].get("implied_done"))
+        self.assertNotIn("implied_done", by[2003])
 
     # ---- 위키 체인 우선
     def test_curated_chain_wins_and_is_labelled(self):
@@ -334,7 +397,8 @@ class Synthetic(unittest.TestCase):
         err, d = call(self.db, "local_quest", {"id": 1003}, faction="Alliance", profile=p)
         self.assertNotIn("series_hint", d)                              # 이미 완료한 퀘스트에는 붙이지 않는다
         err, d = call(self.db, "local_quest", {"id": 7020}, faction="Alliance")
-        self.assertEqual(d["series_hint"]["position"], "20/40")         # 잘린 시리즈는 조상 수로 위치를 센다
+        self.assertEqual(d["series_hint"]["position"], "13/25")         # 분모는 도구와 같은 보인 단계 수
+        self.assertEqual(d["series_hint"]["length"], "25+")             # 상한에 걸리면 전체 길이 대신 상한 표기
 
     # ---- 사전 조회
     def test_prefetch_adds_series_call_for_unfinished_series(self):
@@ -345,6 +409,10 @@ class Synthetic(unittest.TestCase):
         self.assertIsNone(pf._series_call([PF.Call("mcp__wowlocal__local_quest", {"id": 4001}, "혼자")]))
         self.assertIsNone(pf._series_call([PF.Call("mcp__wowlocal__local_quest", {"name": "선형"}, "선형")]))   # id 미확정
         self.assertIsNone(pf._series_call([q, PF.Call("mcp__wowlocal__local_quest", {"id": 2004}, "분기")]))    # 퀘스트 둘
+        ps = PF.Call("mcp__wowfstate__player_state", {"category": "quests", "contains": "선형 셋"}, "선형 셋")
+        self.assertIsNotNone(pf._series_call([q, ps]))                  # 같은 퀘스트의 진행 상태 조회는 함께 있어도 된다
+        self.assertIsNone(pf._series_call([PF.Call("mcp__wowlocal__local_npc", {"name": "가 NPC"}, "가 NPC"), q]))   # 다른 엔티티 조회가 있으면 생략
+        self.assertIsNone(pf._series_call([PF.Call("mcp__wowlocal__local_quest", {"id": 7020}, "긴 20")]))   # 상한에 걸린 시리즈는 생략
         done = PF.Prefetcher(self.db, faction="Alliance", profile=profile(self.dir / "p5.json", done=[1003]))
         self.assertIsNone(done._series_call([q]))                       # 이미 완료
 
@@ -366,6 +434,33 @@ class Synthetic(unittest.TestCase):
         self.assertEqual(blk.count("포에버 확인 메모"), 1)                # forever_note 는 블록 끝에 한 번만
         self.assertIn("시험 메모: 1002 완료 NPC가 다르다.", blk)           # 시리즈가 예산을 빌려가도 메모 본문은 남는다
 
+    def test_keep_near_target(self):
+        lines = [f"{i}. " + "가" * 40 for i in range(1, 31)]          # 한 줄 약 125B, 30줄
+        out = PF._keep_near(lines, 29, budget=1000)
+        self.assertEqual(out[-1], lines[-1])                            # 대상(마지막) 단계는 남는다
+        self.assertTrue(out[0].startswith("…(1~"))
+        self.assertLessEqual(sum(len(x.encode()) + 3 for x in out if not x.startswith("…")), 1000)
+        mid = PF._keep_near(lines, 10, budget=1000)
+        self.assertIn(lines[10], mid)
+        self.assertTrue(mid[0].startswith("…(1~") and mid[-1].endswith("단계 생략)"))
+        self.assertEqual(PF._keep_near(lines[:3], 2), lines[:3])         # 예산 안이면 그대로
+
+    def test_block_golden_bytes(self):
+        """블록 바이트 고정(합성 본문). 남는 몫이 없으면 예전 균등 배분과 같고, 짧은 본문 옆 긴 본문은 빌린 만큼 더 실린다."""
+        import hashlib
+        mk = lambda tool, body: PF.Call(tool, {"id": 1}, "x", ok=True, body=json.dumps(body, ensure_ascii=False), done=True)   # noqa: E731
+        short = {"kind": "npc", "id": 1, "name_ko": "짧은 본문"}
+        long_ = {"kind": "item", "id": 2, "text": "나" * 2600}
+        two_long = PF.PrefetchResult(calls=[mk("mcp__wowlocal__local_npc", long_), mk("mcp__wowlocal__local_item", long_)]).prompt_block()
+        lent = PF.PrefetchResult(calls=[mk("mcp__wowlocal__local_npc", short), mk("mcp__wowlocal__local_item", long_),
+                                        mk("mcp__wowlocal__local_spell", long_)]).prompt_block()
+        self.assertEqual(hashlib.sha256(two_long.encode()).hexdigest()[:16], GOLDEN_TWO_LONG)
+        self.assertEqual(hashlib.sha256(lent.encode()).hexdigest()[:16], GOLDEN_LENT)
+        self.assertEqual(len(two_long.encode()), GOLDEN_TWO_LONG_BYTES)
+        self.assertEqual(two_long, base_block(PF.PrefetchResult(calls=[mk("mcp__wowlocal__local_npc", long_),
+                                                                       mk("mcp__wowlocal__local_item", long_)])))   # 남는 몫 없음: 균등 배분과 같다
+        self.assertEqual(len(lent.encode()), GOLDEN_LENT_BYTES)
+
     def test_lend_only_moves_slack(self):
         self.assertEqual(PF._lend(1000, [1500, 1600, 1700]), [1000, 1000, 1000])     # 남는 몫이 없으면 예전과 같다
         self.assertEqual(PF._lend(1000, [200, 900, 2500]), [1000, 1000, 1900])       # 짧은 본문이 남긴 900을 긴 본문에
@@ -373,6 +468,15 @@ class Synthetic(unittest.TestCase):
         self.assertEqual(caps, [1000, 1450, 1450])                                  # 남는 900을 넘는 본문 둘이 고르게
         self.assertEqual(sum(caps), 3 * 1000 + 900)
         self.assertEqual(PF._lend(1000, [200, 900, 2500], keep=500), [1000, 1000, 1400])   # 메모 줄 몫은 빌려주지 않는다
+
+    def test_autolink_reads_step_and_npc_names(self):
+        import autolink as A
+        err, d = call(self.db, "local_quest_series", {"id": 1003}, faction="Alliance")
+        st: dict = {}
+        A.harvest_local(json.dumps(d, ensure_ascii=False), st)
+        self.assertEqual(st["q:1001"]["ko"], "선형 하나")                # 단계 이름(name_ko)이 링크 후보가 된다
+        self.assertEqual(st["g:9002"]["ko"], "나 NPC")
+        self.assertEqual((st["g:9002"]["map"], st["g:9002"]["x"]), (1432, 30.5))
 
     # ---- 등록
     def test_tool_registered_last_and_allowed(self):
@@ -447,6 +551,36 @@ class RealDb(unittest.TestCase):
         self.assertEqual(blk.count("포에버 확인 메모"), 1)
         self.assertEqual(blk.count('"about":"quest 396"'), 2)
         self.assertIn("카트라나", blk)
+
+    def test_8985_ancestors_cut_start_not_head(self):
+        d = self.s(8985)
+        self.assertEqual((d["length"], d["position"]), (63, "13/25"))
+        self.assertIs(d["start_is_head"], False)
+        self.assertIsInstance(d["start"], str)                          # 보인 첫 단계(8951)를 머리처럼 시작 유의점으로 내지 않는다
+        self.assertEqual(d["series_use"], LM.SERIES_USE_CUT)
+
+    def test_253_as_horde_is_restricted_series(self):
+        d = self.s(253, faction="Horde")
+        self.assertEqual(d["restricted_target"]["faction"], "Alliance")
+        self.assertEqual(d["length"], 15)
+
+    def test_reviewer_questions_keep_base_blocks(self):
+        """검수 재현 질문: 다른 엔티티가 있거나 허브(783)면 시리즈를 싣지 않고, 기존 조회는 c727115 배분보다 짧아지지 않는다."""
+        pf = PF.Prefetcher(REAL, faction="Alliance", race="Human", klass="MAGE", budget=10)
+        for q in ("치안대장 맥브라이드 코볼트 소탕", "바로스 알렉스턴 국왕 알현 퀘스트", "린의 인장 국왕 알현", "내부의 위협 퀘스트"):
+            r = pf.run(q, {"level": 28})
+            self.assertTrue(r.calls, q)
+            self.assertNotIn("local_quest_series", [c.tool.split("__")[-1] for c in r.calls], q)
+            new, base = r.prompt_block(), base_block(r)
+            for ln, lb in zip(new.split("\n"), base.split("\n")):
+                self.assertTrue(ln.startswith(lb.replace(" …[잘림]", "")), (q, lb[:80]))
+            if q.startswith("내부의 위협"):
+                self.assertEqual(new, base)                              # 783 블록은 균등 배분 블록과 같다
+        r = pf.run("국왕 알현 퀘스트", {"level": 28})                    # 퀘스트 하나만: 12단계 시리즈를 싣고 대상 단계가 남는다
+        self.assertIn("local_quest_series", [c.tool.split("__")[-1] for c in r.calls])
+        blk = r.prompt_block()
+        self.assertIn("12. 국왕 알현(396)", blk)
+        self.assertNotIn("…[잘림]", blk)
 
     def test_prefetch_series_for_253(self):
         pf = PF.Prefetcher(REAL, faction="Alliance")

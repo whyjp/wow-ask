@@ -108,19 +108,23 @@ EXTRAS_HINT = "보스 위치(place)와 던전 몬스터 목록(mobs)은 사전 �
 SERIES_HINT = "단계는 한 줄씩 줄였다(완료 NPC 좌표와 보상 생략). 필요하면 local_quest_series 를 직접 부른다."
 
 
+def _nm(d: dict) -> str:
+    return d.get("name_ko") or d.get("name_en") or ""
+
+
 def _series_line(s: dict) -> str:
     """시리즈 단계 한 줄: '1. 이름(id) Lv25/17 시작NPC@지도 x,y → 완료NPC [progress] 선행[...] 갈래[...]'."""
     if not isinstance(s, dict):
         return str(s)
     lv = "/".join(str(s[k]) for k in ("level", "min_level") if s.get(k) is not None)
-    out = f"{s.get('n')}. {s.get('name')}({s.get('id')})" + (f" Lv{lv}" if lv else "")
+    out = f"{s.get('n')}. {_nm(s)}({s.get('id')})" + (f" Lv{lv}" if lv else "")
     st, en = s.get("start"), s.get("end")
     if isinstance(st, dict):
-        out += f" {st.get('name') or st.get('kind')}"
+        out += f" {_nm(st) or st.get('kind')}"
         if st.get("x") is not None:
             out += f"@{st.get('map_name') or st.get('ui_map_id')} {st['x']},{st['y']}"
     if isinstance(en, dict):
-        out += f" → {en.get('name') or en.get('kind')}" + (f"@{en['map_name']}" if en.get("map_name") and
+        out += f" → {_nm(en) or en.get('kind')}" + (f"@{en['map_name']}" if en.get("map_name") and
                                                               en.get("map_name") != (st or {}).get("map_name") else "")
     for k, label in (("progress", ""), ("pre", "선행"), ("pre_mode", ""), ("pre_outside", "밖선행"), ("next_branches", "갈래"),
                      ("exclusive_with", "택일"), ("other_series", "다른시리즈")):
@@ -132,6 +136,32 @@ def _series_line(s: dict) -> str:
     return out
 
 
+SERIES_STEPS_BUDGET = 2400      # 블록에서 단계 줄 합계 상한(바이트). 넘으면 대상에서 먼 단계부터 생략 표시로 바꾼다
+
+
+def _keep_near(lines: list, ti: int, budget: int = SERIES_STEPS_BUDGET) -> list:
+    """대상 단계(ti) 주변을 남기고 먼 단계부터 뺀다. 빠진 구간은 '…(a~b단계 생략)' 한 줄로(블록이 잘려도 대상 단계는 남게)."""
+    size = lambda i: len(lines[i].encode("utf-8")) + 3          # noqa: E731
+    keep = set(range(len(lines)))
+    total = sum(size(i) for i in keep)
+    while total > budget and len(keep) > 1:
+        far = max((i for i in keep if i != ti), key=lambda i: (abs(i - ti), -i))
+        keep.discard(far)
+        total -= size(far)
+    out, i = [], 0
+    while i < len(lines):
+        if i in keep:
+            out.append(lines[i])
+            i += 1
+            continue
+        j = i
+        while j < len(lines) and j not in keep:
+            j += 1
+        out.append(f"…({i + 1}~{j}단계 생략)")
+        i = j
+    return out
+
+
 def _trim_series(body: str) -> str:
     try:
         d = json.loads(body)
@@ -139,8 +169,10 @@ def _trim_series(body: str) -> str:
         return body
     if not isinstance(d, dict) or not isinstance(d.get("steps"), list):
         return body
-    d["steps"] = [_series_line(s) for s in d["steps"]]
-    for st in d.get("start") or []:
+    lines = [_series_line(s) for s in d["steps"]]
+    tn = (d.get("target") or {}).get("n")
+    d["steps"] = _keep_near(lines, tn - 1 if isinstance(tn, int) and 1 <= tn <= len(lines) else len(lines) - 1)
+    for st in (d.get("start") if isinstance(d.get("start"), list) else []):
         if isinstance(st, dict) and isinstance(st.get("start"), dict):
             st["start"].pop("kind", None)
     cur = d.get("curated")
@@ -397,9 +429,6 @@ class Prefetcher:
                 continue
             matches.append(("/".join(sorted(kinds)), name))
             calls += ent[:MAX_PER_ENTITY]
-        sc = self._series_call(calls)
-        if sc is not None:
-            calls.append(sc)
         tc = self._talent_call(text, calls)
         if tc is not None:
             matches.append(("talent", tc.entity))
@@ -408,14 +437,21 @@ class Prefetcher:
         if ac is not None:
             matches.append(("spell/ability_list", ac.entity))
             calls.append(ac)
+        sc = self._series_call(calls)                   # 다른 조회가 모두 정해진 뒤(퀘스트 하나만 조회할 때만 싣는다)
+        if sc is not None:
+            calls.append(sc)
         intent = self._intent(matches, text)
         return intent, matches, calls[:MAX_CALLS], skipped
 
     def _series_call(self, calls: list):
-        """퀘스트 하나가 id 로 확정됐고(local_quest {id}) 그 연퀘가 SERIES_MIN 단계 이상이며 아직 완료하지 않았으면 local_quest_series 한 번.
-        질문에 '연퀘' 같은 낱말이 없어도(예: '○○ 완료했어?') 미완료 연퀘면 전체 단계를 함께 본다(docs/14 36절). 엔티티당 2개 상한과 별도."""
+        """조회가 퀘스트 하나뿐이고(local_quest {id} 와 그 진행 상태 player_state 만) 그 연퀘가 SERIES_MIN 단계 이상이고
+        SERIES_MAX 상한에 걸리지 않았으며 아직 완료하지 않았으면 local_quest_series 한 번(docs/14 36절).
+        질문에 '연퀘' 같은 낱말이 없어도(예: '○○ 완료했어?') 미완료 연퀘면 전체 단계를 함께 본다. 다른 엔티티 조회가 같이 있으면
+        블록 몫을 나눠 그 조회가 잘리므로 싣지 않고, 허브(상한 초과) 시리즈는 질문이 시리즈를 물을 때 모델이 직접 부른다."""
         qs = [c for c in calls if c.tool.endswith("__local_quest") and isinstance(c.args.get("id"), int)]
-        if len(qs) != 1 or len(calls) >= MAX_CALLS or not self.db:
+        if len(qs) != 1 or not self.db:
+            return None
+        if any(c is not qs[0] and not c.tool.endswith("__player_state") for c in calls):
             return None
         try:
             import local_mcp
@@ -423,8 +459,8 @@ class Prefetcher:
                                         profile=self.profile, level=self.level)
             srv._begin({})
             qid = qs[0].args["id"]
-            total, _pos, _head = srv._series_size(qid)
-            if total < local_mcp.SERIES_MIN:
+            z = srv._series_size(qid)
+            if z["total"] < local_mcp.SERIES_MIN or z["truncated"]:
                 return None
             pp = srv._player_progress()
             if pp is not None and qid in pp["done"]:

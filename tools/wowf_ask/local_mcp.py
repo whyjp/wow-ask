@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import json
 import re
 import sqlite3
@@ -489,6 +490,8 @@ SERIES_MIN, SERIES_MAX = 3, 25          # 시리즈로 보는 최소 단계 수,
 SERIES_SOURCE = "derived(QuestieDB pre/next)"
 SERIES_REWARDS = 3
 SERIES_REWARD_STEPS = 5                 # 응답 rewards 요약에 싣는 단계 수(뒤 단계부터)
+SERIES_USE_CUT = ("미완료 연퀘 답 순서: 보인 단계와 전체 길이, 현재 위치(progress), 시작 위치는 상한 때문에 확인하지 못함(start), "
+                  "지역별 루트(route), 보상 요약(rewards). 도구에 없는 단계 정보는 '확인하지 못함'으로 쓴다.")
 SERIES_USE = ("미완료 연퀘 답 순서: 몇 단계이고 어디서 시작해 어디서 끝나는지, 현재 위치(progress), 시작 유의점(start, 이미 시작했으면 생략), "
               "지역별 루트(route), 보상 요약(rewards). 도구에 없는 단계 정보는 '확인하지 못함'으로 쓴다.")
 _SERIES_GRAPHS: dict = {}               # (DB 경로, mtime) → 선행·후속 그래프. 사전 조회가 호출마다 서버 객체를 새로 만들어 프로세스 단위로 둔다
@@ -1202,13 +1205,14 @@ class LocalServer:
         if (gate or {}).get("state") == "done":
             return None
         try:
-            total, pos, head = self._series_size(qid)
+            z = self._series_size(qid)
         except sqlite3.Error:
             return None
-        if total < SERIES_MIN:
+        if z["total"] < SERIES_MIN:
             return None
-        return {"length": total, "position": f"{pos}/{total}", "head": head,
-                "use": "연퀘다. 전체 단계·시작 조건·루트는 local_quest_series(id)로 본다."}
+        # 분모는 local_quest_series 와 같은 '보인 단계 수'. 상한에 걸리면 길이는 '25+'(허브의 108 같은 수가 서술을 끌지 않게)
+        return {"length": f"{SERIES_MAX}+" if z["truncated"] else z["total"], "position": f"{z['position']}/{z['shown']}",
+                "head": z["head"], "use": "연퀘다. 전체 단계·시작 조건·루트는 local_quest_series(id)로 본다."}
 
     def local_npc(self, args) -> str:
         nid, cands = self._find("npc", args)
@@ -5059,7 +5063,8 @@ class LocalServer:
 
     def _series_members(self, qid: int) -> dict:
         """대상의 조상(선행을 거슬러)과 자손(후속을 따라)만 모은다(무방향 연결 성분은 허브 퀘스트로 부풀어 쓰지 않는다).
-        방문 집합으로 순환을 막고, 합계가 SERIES_MAX 를 넘으면 대상에 가까운 것부터 남긴다."""
+        방문 집합으로 순환을 막고, 합계가 SERIES_MAX 를 넘으면 대상에 가까운 것부터 남긴다. 반복 퀘스트는 단계에서 빼되 그 뒤로는
+        계속 따라간다(반복 퀘스트 뒤 비반복 후속, 예: 1641→1642). 다른 진영·종족·직업 전용 단계에서는 멈춘다."""
         pred, succ, rep = self._series_graph()
         excluded = {"repeatable": 0, "restricted": 0}
         seen = {qid}
@@ -5076,6 +5081,8 @@ class LocalServer:
                         why = self._series_skip(y, rep)
                         if why:
                             excluded[why] += 1
+                            if why == "repeatable":
+                                nxt.append(y)            # 단계에는 넣지 않고 지나간다
                             continue
                         out.append(y)
                         nxt.append(y)
@@ -5088,7 +5095,18 @@ class LocalServer:
         n_desc = min(len(desc), room - n_anc)
         members = {qid, *anc[:n_anc], *desc[:n_desc]}
         return {"members": members, "excluded": excluded, "total": 1 + len(anc) + len(desc),
-                "ancestors_total": len(anc), "descendants_total": len(desc), "truncated": n_anc < len(anc) or n_desc < len(desc)}
+                "ancestors_total": len(anc), "descendants_total": len(desc), "anc_cut": n_anc < len(anc),
+                "truncated": n_anc < len(anc) or n_desc < len(desc)}
+
+    @contextmanager
+    def _unfiltered(self):
+        """진영·종족·직업 필터를 잠시 끈다(반대 진영 전용 연퀘를 물었을 때 그 모양을 보여 주려고)."""
+        saved = (self._me, self._race_bit, self._class_bit)
+        self._me, self._race_bit, self._class_bit = None, None, None
+        try:
+            yield
+        finally:
+            self._me, self._race_bit, self._class_bit = saved
 
     @staticmethod
     def _series_order(members: set, pred: dict, succ: dict) -> list[int]:
@@ -5119,16 +5137,20 @@ class LocalServer:
             c[ui] = self._uimap_name(ui) if self._has("areas") else None
         return c[ui]
 
+    def _names(self, ko, en) -> dict:
+        """이름 키: 한국어가 있으면 name_ko, 없으면 name_en 과 name_ko_missing(autolink 가 읽는 키 이름)."""
+        if ko:
+            return {"name_ko": ko}
+        return {"name_en": en, "name_ko_missing": True} if en else {}
+
     def _series_point(self, kind: str, eid) -> dict:
-        """시작·완료 지점 한 개: {kind, id, name, ui_map_id, map_name, x, y}(좌표는 DB 첫 위치)."""
+        """시작·완료 지점 한 개: {kind, id, name_ko|name_en, ui_map_id, map_name, x, y}(좌표는 DB 첫 위치)."""
         d = {"kind": kind, "id": eid}
         if not isinstance(eid, int) or kind not in TABLE:
             return d
         r = self.db.q(f"SELECT name_ko, name_en FROM {TABLE[kind]} WHERE id=?", (eid,))
         if r:
-            nm, _miss = self._disp(r[0]["name_ko"], r[0]["name_en"])
-            if nm:
-                d["name"] = nm
+            d.update(self._names(r[0]["name_ko"], r[0]["name_en"]))
         if kind in ("npc", "object") and self._has("locations"):
             locs = self._locs(kind, eid, 1)
             if locs and locs[0].get("ui_map_id") is not None and locs[0].get("x") is not None:
@@ -5150,10 +5172,7 @@ class LocalServer:
     def _series_step(self, n: int, qid: int, members: set, order_pos: dict, prev: int | None, pp) -> dict:
         pred, succ, _rep = self._series_graph()
         r = _row((self.db.q("SELECT * FROM quests WHERE id=?", (qid,)) or [None])[0]) or {}
-        nm, miss = self._disp(r.get("name_ko"), r.get("name_en"))
-        st = {"n": n, "kind": "quest", "id": qid, "name": nm or f"퀘스트 {qid}"}
-        if miss:
-            st["name_ko_missing"] = True
+        st = {"n": n, "kind": "quest", "id": qid, **(self._names(r.get("name_ko"), r.get("name_en")) or {"name_en": f"퀘스트 {qid}"})}
         if not r:
             st["missing"] = True
         for k in ("level", "min_level"):
@@ -5182,7 +5201,7 @@ class LocalServer:
             st["next_branches"] = nxt
         other = len(succ.get(qid, set()) - members)
         if other:
-            st["other_series"] = other                   # 이 단계에서 이 시리즈 밖으로 이어지는 후속(다른 시리즈)
+            st["other_series"] = other                   # 이 단계에서 이 시리즈 밖으로 이어지는 후속(다른 시리즈, 반복 퀘스트 포함)
         if r.get("exclusive_to"):
             st["exclusive_with"] = [x for x in self._ids(r["exclusive_to"])][:self.GATE_NAMES]
         rew = self._ids(r.get("reward_items"))
@@ -5207,7 +5226,7 @@ class LocalServer:
     def _series_start(self, head: int, step: dict) -> dict:
         """머리 퀘스트 시작 조건(시작 유의점): 최소 레벨, 진영, 직업 제한, 시작 NPC·오브젝트·아이템과 좌표, 시리즈 밖 선행."""
         r = self.db.q("SELECT race_mask, class_mask FROM quests WHERE id=?", (head,))
-        d = {"quest": head, "name": step.get("name")}
+        d = {"quest": head, **{k: step[k] for k in ("name_ko", "name_en") if k in step}}
         for k in ("min_level", "level", "faction", "start", "pre_outside", "pre_outside_mode"):
             if step.get(k) is not None:
                 d[k] = step[k]
@@ -5253,18 +5272,59 @@ class LocalServer:
                 "use": f"단계 순서와 유의점은 위키 체인을 따른다(local_chain name={cid} 와 같은 자료).",
                 **prog, "steps": steps}
 
-    def _series_size(self, qid: int) -> tuple[int, int, int]:
-        """(시리즈 단계 수, 대상 위치, 머리 id). local_quest 의 series_hint 와 사전 조회용(단계 내용은 만들지 않는다)."""
+    def _series_size(self, qid: int) -> dict:
+        """{total, position, shown, head, truncated}. local_quest 의 series_hint 와 사전 조회용(단계 내용은 만들지 않는다).
+        position·shown 은 local_quest_series 응답과 같은 기준(보인 단계)이다."""
         m = self._series_members(qid)
         pred, succ, _rep = self._series_graph()
         order = self._series_order(m["members"], pred, succ)
-        pos = m["ancestors_total"] + 1 if m["truncated"] else order.index(qid) + 1      # 잘렸으면 조상 수로 센 위치
-        return m["total"], pos, order[0]
+        return {"total": m["total"], "position": order.index(qid) + 1, "shown": len(order), "head": order[0],
+                "truncated": m["truncated"]}
+
+    def _series_progress(self, steps: list[dict], members: set, pp: dict, target_n: int) -> dict:
+        """단계별 진행 요약. 가장 뒤에서 확인된(완료·진행 중) 단계의 조상은 지난 것으로 본다(implied_done, _chain_progress 와 같은 앵커 규칙).
+        완료 목록이 없으면 '지금 받을 수 있는 단계'(available_now)는 내지 않는다."""
+        pred, _succ, _rep = self._series_graph()
+        hard = [s for s in steps if s["progress"] in PROGRESS_HARD]
+        anc: set = set()
+        stack = [s["id"] for s in hard]
+        while stack:
+            for p in pred.get(stack.pop(), set()) & members:
+                if p not in anc:
+                    anc.add(p)
+                    stack.append(p)
+        for s in steps:
+            if s["id"] in anc and s["progress"] in ("todo", "unknown"):
+                s["implied_done"] = True
+        brief = lambda s: {k: s[k] for k in ("n", "id", "name_ko", "name_en") if k in s}     # noqa: E731
+        me = steps[target_n - 1]
+        out = {"available": True, "done": sum(1 for s in steps if s["progress"] == "done"),
+               "implied_done": sum(1 for s in steps if s.get("implied_done")), "total": len(steps),
+               "target": me["progress"],
+               "in_log": [brief(s) for s in steps if s["progress"] in ("in_log", "in_log_complete")]}
+        if pp["have_done_list"]:
+            nxt = []
+            for s in steps:
+                if s["progress"] == "todo" and not s.get("implied_done"):
+                    row = self.db.q("SELECT pre_quest_group, pre_quest_single FROM quests WHERE id=?", (s["id"],))
+                    if row and self._gate(s["id"], row[0][0], row[0][1], pp).get("available"):
+                        nxt.append(brief(s))
+            out["available_now"] = nxt[:3]
+        else:
+            out["progress_note"] = "프로필에 완료 목록이 없어 완료 여부를 알 수 없다. 진행 중 단계 앞은 지난 것으로 보고(implied_done) 지금 받을 단계는 내지 않았다."
+        return out
 
     def local_quest_series(self, args) -> str:
         qid, cands = self._find("quest", args)
         if not self.db.q("SELECT 1 FROM quests WHERE id=?", (qid,)):
             raise ToolError(f"퀘스트 {qid} 가 로컬 DB 에 없습니다.")
+        restricted = self._series_skip(qid, set()) == "restricted"
+        if restricted:                                    # 반대 진영(다른 종족·직업) 전용 퀘스트: 필터 없이 모양만 보이고 그렇다고 밝힌다
+            with self._unfiltered():
+                return self._series_body(qid, cands, restricted=True)
+        return self._series_body(qid, cands)
+
+    def _series_body(self, qid: int, cands, restricted: bool = False) -> str:
         m = self._series_members(qid)
         pred, succ, _rep = self._series_graph()
         order = self._series_order(m["members"], pred, succ)
@@ -5274,49 +5334,45 @@ class LocalServer:
         heads = [s for s in steps if not (pred.get(s["id"], set()) & m["members"])]
         tails = [s for s in steps if not (succ.get(s["id"], set()) & m["members"])]
         me = steps[pos[qid]]
-        brief = lambda s: {k: s[k] for k in ("n", "id", "name") if k in s}            # noqa: E731
+        brief = lambda s: {k: s[k] for k in ("n", "id", "name_ko", "name_en") if k in s}            # noqa: E731
         ends = lambda lst: [brief(s) for s in lst[:5]] + ([{"more": len(lst) - 5}] if len(lst) > 5 else [])   # noqa: E731
         out = {"source": SERIES_SOURCE, **self._faction_info(), "kind": "quest_series",
-               "target": {"kind": "quest", "id": qid, "name": me["name"], "n": me["n"]},
+               "target": {"kind": "quest", "id": qid, **{k: me[k] for k in ("name_ko", "name_en") if k in me}, "n": me["n"]},
                "is_series": m["total"] >= SERIES_MIN, "length": m["total"], "position": f"{me['n']}/{len(steps)}",
                "shape": "linear" if len(heads) == 1 and len(tails) == 1 and not any("next_branches" in s for s in steps) else "branched",
                "heads": ends(heads), "tails": ends(tails)}
+        if restricted:
+            out["restricted_target"] = {"faction": quest_faction(self._mask_of(qid)),
+                                        "series_note": "질문한 퀘스트는 플레이어의 진영·종족·직업으로 받을 수 없는 전용 퀘스트다. 아래 단계는 필터 없이 본 모양이다."}
         if m["truncated"]:
             out["series_truncated"] = {"shown": len(steps), "ancestors_total": m["ancestors_total"],
-                                "descendants_total": m["descendants_total"],
-                                "note": f"단계가 {SERIES_MAX}개를 넘어 대상에 가까운 단계만 보였다. heads 는 보인 범위의 처음이다."}
+                                       "descendants_total": m["descendants_total"],
+                                       "cut_note": f"단계가 {SERIES_MAX}개를 넘어 대상에 가까운 단계만 보였다. heads 는 보인 범위의 처음이다."}
         if any(m["excluded"].values()):
             out["excluded"] = {k: v for k, v in m["excluded"].items() if v}
         cur = self._series_curated(qid) if out["is_series"] else None
         out["order_source"] = CHAIN_SOURCE if cur else SERIES_SOURCE
         if not out["is_series"]:
-            out["note"] = f"선행·후속으로 이어진 단계가 {SERIES_MIN}개 미만이라 연퀘(시리즈)로 보지 않는다. 퀘스트 상세는 local_quest."
+            out["series_note"] = f"선행·후속으로 이어진 단계가 {SERIES_MIN}개 미만이라 연퀘(시리즈)로 보지 않는다. 퀘스트 상세는 local_quest."
             out["steps"] = steps
             return self._wrap_series(out, cands)
-        out["start"] = [self._series_start(h["id"], h) for h in heads[:3]]
+        if m["anc_cut"]:                                  # 보인 첫 단계는 실제 머리가 아니다
+            out["start_is_head"] = False
+            out["start"] = (f"확인하지 못함(상한): 실제 시작 단계는 보인 {SERIES_MAX}단계보다 앞에 있다. "
+                            f"local_quest_series(id={order[0]})로 앞 단계를 이어 본다.")
+        else:
+            out["start"] = [self._series_start(h["id"], h) for h in heads[:3]]
         out["start_unknown"] = "평판·소지 아이템 요구는 로컬 DB 에 없어 확인하지 못한다."
         out["route"] = self._series_route(steps)
         rew = [{"n": s["n"], "id": s["id"], "items": s["rewards"]} for s in steps if s.get("rewards")]
         if rew:
             out["rewards"] = rew[-SERIES_REWARD_STEPS:]          # 보상 요약용(뒤 단계 우선). 사전 조회 블록은 단계 보상을 빼므로 따로 둔다
         if pp is None:
-            out["progress"] = {"available": False, "note": "프로필이 없어 단계별 완료는 player_state 로 대조한다."}
+            out["progress"] = {"available": False, "progress_note": "프로필이 없어 단계별 완료는 player_state 로 대조한다."}
         else:
-            states = [s["progress"] for s in steps]
-            nxt = []
-            for s in steps:
-                if s["progress"] in ("todo", "unknown"):
-                    row = self.db.q("SELECT pre_quest_group, pre_quest_single FROM quests WHERE id=?", (s["id"],))
-                    if row and self._gate(s["id"], row[0][0], row[0][1], pp).get("available"):
-                        nxt.append(brief(s))
-            out["progress"] = {"available": True, "done": states.count("done"), "total": len(steps),
-                               "target": me["progress"],
-                               "in_log": [brief(s) for s in steps if s["progress"] in ("in_log", "in_log_complete")],
-                               "available_now": nxt[:3]}
-            if not pp["have_done_list"]:
-                out["progress"]["note"] = "프로필에 완료 목록이 없어 완료 여부를 알 수 없는 단계가 있다."
+            out["progress"] = self._series_progress(steps, m["members"], pp, me["n"])
         if me.get("progress") != "done":
-            out["series_use"] = SERIES_USE
+            out["series_use"] = SERIES_USE_CUT if m["anc_cut"] else SERIES_USE
         if cur:
             out["curated"] = cur
         out["steps"] = steps
@@ -5326,24 +5382,32 @@ class LocalServer:
         if cands:
             out["candidates"] = [{k: c[k] for k in ("id", "name_ko", "name_en") if k in c} for c in cands]
         if len(_dump(out).encode("utf-8")) > MAX_TEXT_BYTES:
-            # 단계를 자르지 않고 덜 중요한 필드부터 뺀다(보상 → 완료 지점 좌표 → 위키 단계 설명)
+            # 단계를 자르지 않고 덜 중요한 필드부터 뺀다(보상 → 완료 지점 좌표 → 위키 단계 설명 → 단계 지점의 지도 이름)
             for s in out["steps"]:
                 s.pop("rewards", None)
             out["compact"] = "응답 12KB 한도 때문에 단계 보상(rewards)을 뺐다. 단계별 보상은 local_quest(id)로 본다."
             if len(_dump(out).encode("utf-8")) > MAX_TEXT_BYTES:
                 for s in out["steps"]:
                     if isinstance(s.get("end"), dict):
-                        s["end"] = {k: s["end"][k] for k in ("kind", "id", "name", "map_name") if k in s["end"]}
+                        s["end"] = {k: s["end"][k] for k in ("kind", "id", "name_ko", "name_en", "map_name") if k in s["end"]}
                 for s in (out.get("curated") or {}).get("steps") or []:
                     for k in ("notes", "objective", "rewards", "requires", "alt_locations"):
                         s.pop(k, None)
             if len(_dump(out).encode("utf-8")) > MAX_TEXT_BYTES:      # 지도 이름은 route 에 있다
                 for s in out["steps"]:
                     if isinstance(s.get("start"), dict):
-                        s["start"] = {k: v for k, v in s["start"].items() if k not in ("kind", "map_name")}
+                        s["start"] = {k: v for k, v in s["start"].items() if k != "map_name"}
                     if isinstance(s.get("end"), dict):
-                        s["end"] = {k: v for k, v in s["end"].items() if k in ("id", "name")}
+                        s["end"] = {k: v for k, v in s["end"].items() if k in ("kind", "id", "name_ko", "name_en")}
                 out["compact"] += " 단계의 지도 이름은 route 로 본다."
+            if len(_dump(out).encode("utf-8")) > MAX_TEXT_BYTES:      # 진영은 start·target 기준, 완료 지점은 id·이름만
+                for s in out["steps"]:
+                    s.pop("faction", None)
+                    if isinstance(s.get("start"), dict):
+                        s["start"].pop("kind", None)
+                    if isinstance(s.get("end"), dict):
+                        s["end"] = {k: v for k, v in s["end"].items() if k in ("id", "name_ko", "name_en")}
+                out["compact"] += " 단계별 진영 표기를 뺐다."
         return fit(out)
 
     # ---- 조건 목록(local_list). m1 진단 B 유형: 가진 데이터를 목록으로 내보낸다(새 수집 없음)
