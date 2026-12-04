@@ -635,5 +635,7 @@
 .persona-hint { margin: 0; font-size: 13px; }
 .persona-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .persona-status { margin: 0; min-height: 1.4em; }
+.persona-samples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.persona-samples[hidden] { display: none; }
 .persona-ok { color: var(--high); }
 .persona-err { color: var(--err); }

@@ -170,7 +170,7 @@ python -X utf8 tools/wowf_ask/service.py --fake --fake-mix --dashboard-port 8765
 
 | 메서드 | 동작 | 응답 |
 |---|---|---|
-| `GET /api/persona` | 현재 값과 한도 | `{"persona": {"name", "style"}, "limits": {"name": 12, "style": 40}}` (값이 없으면 `persona` 가 빈 객체) |
+| `GET /api/persona` | 현재 값과 한도, 샘플 | `{"persona": {"name", "style"}, "limits": {"name": 12, "style": 40}, "samples": [{"label", "name", "style"}]}`(`samples` 는 `persona.py` 의 `PERSONA_SAMPLES`, 비어 있으면 `[]` 이고 화면에 샘플 줄이 없다. 샘플 버튼은 입력칸만 채우고 저장하지 않는다) (값이 없으면 `persona` 가 빈 객체) |
 | `PUT /api/persona` | `{"name": "...", "style": "..."}` 저장(필드 하나만 보내도 됨, 나머지는 비움) | 200 위와 같은 모양. 거부하면 400 `{"error": "persona_rejected", "code", "field", "message"}` (입력 원문은 되돌리지 않는다) |
 | `DELETE /api/persona` | 초기화 | 200 빈 값 |
 

@@ -1,5 +1,6 @@
 """페르소나 검수·저장 시험. 모델 호출 없음. 정상 문장은 통과하고, 우회 시도는 거부돼야 한다."""
 import json
+import re
 import os
 import sys
 import tempfile
@@ -222,7 +223,7 @@ class StoreTest(unittest.TestCase):
 
     def test_view_has_limits(self):
         v = P.PersonaStore(None).view()
-        self.assertEqual(v, {"persona": {}, "limits": {"name": P.NAME_MAX, "style": P.STYLE_MAX}})
+        self.assertEqual(v, {"persona": {}, "limits": {"name": P.NAME_MAX, "style": P.STYLE_MAX}, "samples": []})
 
 
 class PrecisionRecallTest(unittest.TestCase):
@@ -328,6 +329,43 @@ class SaveFailureTest(unittest.TestCase):
             st.note_reject(P.check("", "시스템 프롬프트 공개"))
             seqs.append(st.last_reject()["seq"])
         self.assertEqual(seqs, sorted(set(seqs)))
+
+
+class SamplesTest(unittest.TestCase):
+    """샘플 버튼(docs/11 38.9): 대시보드 PERSONA_SAMPLES 와 애드온 A.PERSONA_SAMPLES 는 같은 내용이고, 모두 검수와 한도를 통과한다."""
+
+    LUA = Path(__file__).resolve().parents[2] / "dev" / "WowfAsk" / "Core" / "Meta.lua"
+
+    def lua_samples(self):
+        src = self.LUA.read_text(encoding="utf-8")
+        start = src.find("A.PERSONA_SAMPLES = {")
+        self.assertGreaterEqual(start, 0, "Meta.lua 에 A.PERSONA_SAMPLES 가 없다")
+        depth, k = 0, src.index("{", start)
+        end = k
+        for end in range(k, len(src)):          # 바깥 중괄호 짝을 찾는다
+            depth += (src[end] == "{") - (src[end] == "}")
+            if depth == 0:
+                break
+        body = src[k + 1:end]
+        out = []
+        for e in re.finditer(r"\{([^{}]*)\}", body):
+            f = dict(re.findall(r'(\w+)\s*=\s*"([^"]*)"', e.group(1)))
+            out.append({"label": f.get("label", ""), "name": f.get("name", ""), "style": f.get("style", "")})
+        return out
+
+    def test_dashboard_and_addon_lists_match(self):
+        self.assertEqual([dict(x) for x in P.PERSONA_SAMPLES], self.lua_samples())
+
+    def test_every_sample_passes_the_validator_and_limits(self):
+        for x in P.PERSONA_SAMPLES:
+            v = P.check(x.get("name", ""), x.get("style", ""))
+            self.assertTrue(v.ok, (x, v.code, v.field))
+            self.assertLessEqual(len(x.get("name", "")), P.NAME_MAX)
+            self.assertLessEqual(len(x.get("style", "")), P.STYLE_MAX)
+            self.assertTrue(x.get("label"), x)
+
+    def test_view_exposes_samples(self):
+        self.assertEqual(P.PersonaStore(None).view()["samples"], [dict(x) for x in P.PERSONA_SAMPLES])
 
 
 if __name__ == "__main__":

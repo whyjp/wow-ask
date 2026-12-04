@@ -234,7 +234,7 @@ class ApiTest(unittest.TestCase):
 
     def test_get_put_delete(self):
         r, b = self.e.http("GET", "/api/persona")
-        self.assertEqual((r.status, json.loads(b)), (200, {"persona": {}, "limits": {"name": P.NAME_MAX, "style": P.STYLE_MAX}}))
+        self.assertEqual((r.status, json.loads(b)), (200, {"persona": {}, "limits": {"name": P.NAME_MAX, "style": P.STYLE_MAX}, "samples": []}))
         r, d = self.put({"name": "형", "style": "차분하게, 존댓말"})
         self.assertEqual((r.status, d["persona"]), (200, {"name": "형", "style": "차분하게, 존댓말"}))
         self.assertEqual(json.loads(self.e.http("GET", "/api/persona")[1])["persona"], {"name": "형", "style": "차분하게, 존댓말"})
@@ -480,6 +480,18 @@ class DashboardStaticTest(unittest.TestCase):
             self.assertIn(frag, js)
         self.assertNotIn("maxlength: 12", js)                                  # 한도 숫자는 서버 응답에서만 받는다
         self.assertNotIn("maxlength: 40", js)
+
+    def test_sample_row_fills_inputs_without_saving_and_is_hidden_when_empty(self):
+        js = self.js
+        i = js.index("function renderPersonaSamples()")
+        fn = js[i:js.index("function renderPersona()", i)]
+        self.assertIn("box.hidden = list.length === 0", fn)                    # 샘플이 없으면 줄이 없다
+        self.assertIn("PS.els.name.value = sm.name", fn)
+        self.assertIn("PS.els.style.value = sm.style", fn)
+        self.assertNotIn("psSend", fn)                                         # 누르면 채우기만 한다(저장은 사용자가)
+        self.assertIn("PS.samples = (d && Array.isArray(d.samples)) ? d.samples : []", js)
+        self.assertIn(".persona-samples", self.css)
+        self.assertIn("samples", self.readme)
 
     def test_no_hardcoded_color_and_labels_present(self):
         css = self.css[self.css.index("페르소나 설정"):]

@@ -420,6 +420,9 @@ end
 A.PERSONA_NAME_MAX = 12
 A.PERSONA_STYLE_MAX = 40
 A.PERSONA_PENDING_SEC = 60   -- 보낸 값을 서버 값보다 우선해 보여 주는 시간(서버가 받는 데 걸리는 시간)
+-- 샘플 버튼(설정 > 페르소나): 누르면 입력칸만 채우고 저장은 사용자가 한다. 항목 { label, name, style }(이름 12자, 말투 40자 이내, 서버 검수를 통과하는 값).
+-- 대시보드의 PERSONA_SAMPLES(tools/wowf_ask/persona.py)와 같은 내용을 두 곳에 둔다(test_persona 가 일치와 검수 통과를 확인한다). 비어 있으면 샘플 줄이 없다.
+A.PERSONA_SAMPLES = {}
 
 local function personaDb()
   local db = A.DB()
@@ -446,6 +449,7 @@ function A.PersonaSet(name, style)
   if not sent then return false, "send" end
   local p = personaDb()
   p.name, p.style, p.pending, p.at = name, style, true, A.Now()
+  p.rejectMsg, p.rejectCode = nil, nil   -- 새로 보냈으니 이전 거부 문구는 지난 일이다(번호 seenReject 는 유지)
   return true
 end
 
@@ -456,6 +460,7 @@ function A.PersonaClear()
   if not sent then return false, "send" end
   local p = personaDb()
   p.name, p.style, p.pending, p.at = nil, nil, true, A.Now()
+  p.rejectMsg, p.rejectCode = nil, nil
   return true
 end
 
@@ -465,6 +470,13 @@ function A.PersonaPending()
   local p = personaDb()
   if p.pending and (A.Now() - (p.at or 0)) > A.PERSONA_PENDING_SEC then p.pending = nil end
   return p.pending == true
+end
+
+-- 마지막 서버 거부: 사유 코드, 문구, 번호. 없으면 nil. 설정 탭이 상태 줄에 쓴다(번호가 바뀌면 새 거부)
+function A.PersonaRejected()
+  local p = personaDb()
+  if type(p.rejectCode) ~= "string" then return nil end
+  return p.rejectCode, p.rejectMsg or "", p.seenReject
 end
 
 -- 끝난 슬롯 레코드(ok/error)에 실려 온 서버 값으로 거울을 맞춘다. Query.lua 가 답을 받을 때마다 부른다.
@@ -484,10 +496,13 @@ function A.PersonaSync(rec)
   if pr and pr ~= p.seenReject and type(rec.pe) == "string" then
     p.seenReject = pr
     p.pending, p.name, p.style = nil, n, s    -- 거부된 값은 서버에 없다. 거울을 서버 값으로 되돌린다
+    p.rejectCode, p.rejectMsg = rec.pe, type(rec.pm) == "string" and rec.pm or ""
     if type(A.Notice) == "function" then
       pcall(A.Notice, type(rec.pm) == "string" and rec.pm ~= "" and ("페르소나를 저장하지 못했습니다. " .. rec.pm) or "페르소나를 저장하지 못했습니다.")
     end
+    if type(A.ui) == "table" and type(A.ui.refreshPersonaTab) == "function" then pcall(A.ui.refreshPersonaTab) end   -- 열려 있는 설정 탭에 거부 문구
     return rec.pe
   end
+  if type(A.ui) == "table" and type(A.ui.refreshPersonaTab) == "function" then pcall(A.ui.refreshPersonaTab) end   -- 전송함 -> 저장됨
   return nil
 end

@@ -2765,6 +2765,7 @@
     try {
       const d = await getJson('/api/persona');
       PS.limits = d && d.limits;
+      PS.samples = (d && Array.isArray(d.samples)) ? d.samples : [];
       PS.saved = (d && d.persona) || {};
       PS.loadErr = !PS.limits;
     } catch (_) { PS.loadErr = true; }
@@ -2799,6 +2800,9 @@
       psSend('PUT', { name: PS.els.name.value, style: PS.els.style.value });
     } } });
     form.appendChild(h('p', { class: 'muted' }, '와스크가 플레이어를 부를 이름과 답변 말투를 정합니다. 게임 안에서 질문할 때도 같은 값을 씁니다. 지정하지 않으면 존댓말 합쇼체로 답합니다.'));
+    // 샘플 줄: 누르면 입력칸만 채운다(저장은 저장하기 버튼). 샘플이 없으면 줄 자체를 만들지 않는다(renderPersona)
+    PS.els.samples = h('div', { class: 'persona-samples', role: 'group', 'aria-label': '샘플' });
+    form.appendChild(PS.els.samples);
     for (const [key, label, hint, ex] of PERSONA_FIELDS) {
       const id = `persona-${key}`;
       const input = h('input', { id, type: 'text', class: 'persona-input', name: key, placeholder: ex, 'aria-describedby': `${id}-hint ${id}-count`, spellcheck: 'false', disabled: true });
@@ -2819,6 +2823,25 @@
     body.appendChild(form);
     PS.synced = false;
   }
+  // 샘플 버튼 줄. 목록이 바뀐 때만 다시 만든다. 누르면 입력칸을 채우고 저장은 하지 않는다
+  function renderPersonaSamples() {
+    const box = PS.els.samples;
+    const list = (PS.limits && PS.samples) || [];
+    const sig = JSON.stringify(list);
+    if (PS.samplesSig === sig) return;
+    PS.samplesSig = sig;
+    box.textContent = '';
+    box.hidden = list.length === 0;
+    if (!list.length) return;
+    box.appendChild(h('span', { class: 'persona-samples-label muted' }, '샘플'));
+    for (const sm of list) {
+      box.appendChild(h('button', { type: 'button', class: 'btn btn-ghost persona-sample', title: `호칭 ${sm.name || ''} / 말투 ${sm.style || ''}`, on: { click: () => {
+        PS.els.name.value = sm.name || '';
+        PS.els.style.value = sm.style || '';
+        psSetNote('입력칸을 채웠습니다. 저장하려면 저장하기를 누르세요.', '');
+      } } }, str(sm.label) || str(sm.name)));
+    }
+  }
   function renderPersona() {
     const body = panels.persona && panels.persona.body;
     if (!body) return;
@@ -2833,6 +2856,7 @@
       PS.els[`${key}Count`].textContent = lim ? `${n}/${lim[key]}` : '';
       PS.els[`${key}Count`].classList.toggle('persona-count-full', !!lim && n >= lim[key]);
     }
+    renderPersonaSamples();
     if (lim) PS.synced = true;
     PS.els.save.disabled = !lim || PS.busy;
     PS.els.reset.disabled = !lim || PS.busy;
