@@ -777,3 +777,5 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
   - 응답: `local_npc`는 판매 목록이 있으면 `rep_discount`(진영, 할인율 표, 프로필 평판이 있으면 플레이어 단계·할인율)와 1골드 이상 client 가격의 `price_by_standing`, 프로필 단계가 있으면 `price_viewer_text`. 교관이면 `rep_discount.applies_to`. 관측가(observed)는 이미 할인됐을 수 있어 표를 붙이지 않는다. `local_ability`는 짧은 `rep_discount_note`(사전 조회 6KB 상한 때문에 단계별 합계는 넣지 않음), `local_catalog kind=trainer`·`local_recipe`는 `cost_by_standing`, `kind=mount`는 판매 NPC 진영이 있으면 `price_by_standing`·`discount_faction`.
   - 프로필 평판: 범주 `reputation`(애드온 State.lua, GetFactionInfo 의 standing 1~8)이 있으면 쓴다. 지금 서비스 로그에는 이 범주 수신 기록이 없다 `[관찰]`.
   - 승마 교관(예: 5026 Horse Riding Trainer)은 FactionTemplate 35(일반 '아군', 평판 없음)라 어느 도시 평판으로 할인되는지 정하지 못한다 `[미검증]`. 승마 비용은 계속 노출하지 않는다. QuestieDB 가정 주석의 NPC 265756 값 1,052,631 코퍼는 1,000,000 / 0.95 = 1,052,631.6 과 같아, 100골드 상품을 5% 할인가로 거꾸로 계산한 값일 수 있다 `[추정]`.
+
+- 보스별 대표 드롭(2026-12-04, docs/26 2.3절): `local_dungeon.encounters[]`마다 같은 영어 이름 NPC(`npc_ids`)의 드롭을 붙인다(`loot`, 고급 이상, 품질·forever-db 확률 순, 보스가 많으면 보스마다 2~5개로 줄여 12KB 안에서 보스 목록을 지킨다). DungeonEncounter 에 NPC id 가 없어 이름으로 맞춘 근사다 `[관찰]` 359명 중 338명 매칭. 보스 전용 전리품표가 아니다.

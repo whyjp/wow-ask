@@ -2200,10 +2200,73 @@ class LocalServer:
             if not ents:
                 r["status"], r["status_note"] = OM_STATUS, OM_NOTE
                 r.pop("level_note", None)
+        self._add_boss_loot(r)
         out = self._wout("dungeon", r, cands)
         if ents:
             out = out.replace(WAGO_SOURCE, f"{WAGO_SOURCE} + {self._om_source()}", 1)
         return out
+
+    BOSS_LOOT_MAX = 5
+
+    def _boss_npcs(self, name_en: str | None) -> list[int]:
+        if not name_en:
+            return []
+        return [x[0] for x in self.db.q("SELECT id FROM npcs WHERE name_en = ? COLLATE NOCASE ORDER BY id", (name_en,))]
+
+    def _boss_loot_items(self, npc_ids: list[int], cap: int = BOSS_LOOT_MAX) -> list[dict]:
+        """보스 NPC(들) → 대표 드롭(고급 이상 우선, forever-db 확률이 있으면 확률 순). npc_drops 역색인 + fdb_drop_rates."""
+        found: dict = {}
+        for nid in npc_ids:
+            for it in self.db.q("SELECT id, name_ko, name_en, quality, item_level, npc_drops FROM items WHERE npc_drops LIKE ? ESCAPE '\\'",
+                                (f"%{_like(str(nid))}%",)):
+                if nid in json.loads(it["npc_drops"] or "[]"):
+                    found.setdefault(it["id"], dict(it))
+            if self._has("fdb_drop_rates"):
+                for fr in self.db.q("SELECT item_id, sources FROM fdb_drop_rates WHERE source_kind='npc' AND sources LIKE ?",
+                                    (f"%[{nid},%",)):
+                    ch = next((c for sid, c in json.loads(fr["sources"]) if sid == nid), None)
+                    if ch is None:
+                        continue
+                    if fr["item_id"] not in found:
+                        it = self.db.q("SELECT id, name_ko, name_en, quality, item_level FROM items WHERE id=?", (fr["item_id"],))
+                        if not it:
+                            continue
+                        found[fr["item_id"]] = dict(it[0])
+                    found[fr["item_id"]]["chance_pct"] = max(found[fr["item_id"]].get("chance_pct") or 0, round(ch / 100, 2))
+        rows = [x for x in found.values() if (x.get("quality") or 0) >= 2] or list(found.values())
+        rows.sort(key=lambda x: (-(x.get("quality") or 0), -(x.get("chance_pct") or 0), -(x.get("item_level") or 0), x["id"]))
+        return [{k: v for k, v in {"id": x["id"], "name_ko": x.get("name_ko"), "name_en": x.get("name_en"),
+                                   "quality": x.get("quality"), "chance_pct": x.get("chance_pct")}.items() if v is not None}
+                for x in rows[:cap]] + ([{"more": len(rows) - cap}] if len(rows) > cap else [])
+
+    def _add_boss_loot(self, r: dict) -> None:
+        """던전 보스(encounters)별 대표 드롭. 보스와 NPC 는 영어 이름으로 맞춘 근사다(DungeonEncounter 에 NPC id 가 없다)."""
+        enc = r.get("encounters")
+        if isinstance(enc, str):
+            try:
+                enc = json.loads(enc)
+            except ValueError:
+                return
+        if not isinstance(enc, list) or not enc:
+            return
+        matched = 0
+        cap = max(2, min(self.BOSS_LOOT_MAX, 40 // max(1, len(enc))))   # 보스가 많으면 보스마다 줄여 12KB 안에서 보스 목록을 지킨다
+        for e in enc:
+            if not isinstance(e, dict):
+                continue
+            ids = self._boss_npcs(e.get("name_en"))
+            if not ids:
+                e["loot_note"] = "같은 영어 이름의 NPC 가 없어 전리품을 잇지 못했다."
+                continue
+            matched += 1
+            e["npc_ids"] = ids[:3]
+            loot = self._boss_loot_items(ids, cap)
+            if loot:
+                e["loot"] = loot
+        r["encounters"] = enc
+        r["loot_note"] = (f"보스 {len(enc)}명 중 {matched}명을 영어 이름으로 NPC 와 맞춘 근사다. loot 는 그 NPC 의 드롭(QuestieDB npc_drops, "
+                          f"forever-db 확률 chance_pct) 중 고급 이상을 품질·확률 순으로 보스마다 최대 {cap}개, more 는 나머지 수. 보스 전용 전리품표가 아니라 "
+                          "같은 이름 NPC 의 드롭이다.")
 
     def _leatrix_dungeons(self, r: dict, ents, query: str | None) -> list:
         """Leatrix 지점(던전/레이드/복합 입구) 중 이 던전과 이름이 같거나 질의에 걸리는 것. 최대 6개."""

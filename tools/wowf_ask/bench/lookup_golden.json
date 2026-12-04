@@ -3096,6 +3096,49 @@
      "ranks[2].ko_basis.horde"
     ]
    ]
+  },
+  {
+   "id": "dungeon-boss-loot-deadmines",
+   "trap": "보스별 대표 드롭(이름 근사): 죽음의 폐광 라크조르 → 라크조르의 해머",
+   "tool": "local_dungeon",
+   "args": {
+    "name": "죽음의 폐광"
+   },
+   "expect": [
+    [
+     "has",
+     "encounters[].loot[].name_ko",
+     "라크조르의 해머"
+    ],
+    [
+     "contains",
+     "loot_note",
+     "근사"
+    ]
+   ]
+  },
+  {
+   "id": "dungeon-boss-loot-brd-not-truncated",
+   "trap": "보스가 많은 던전(검은바위 나락 21명)도 보스 목록이 잘리지 않는다",
+   "tool": "local_dungeon",
+   "args": {
+    "name": "검은바위 나락"
+   },
+   "expect": [
+    [
+     "nokey",
+     "truncated"
+    ],
+    [
+     "ge",
+     "encounters",
+     20
+    ],
+    [
+     "exists",
+     "encounters[0].loot"
+    ]
+   ]
   }
  ]
 }
