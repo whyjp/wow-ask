@@ -17,7 +17,7 @@ local FONT_BTN_W, FONT_BTN_H = 290, 24
 local FONT_SECTION_H = 64    -- buildFontSection 이 쓰는 높이(제목 줄 + 버튼 줄 + 안내 한 줄)
 local FONT_CHOICES = {
   { id = "wask", label = "와스크 글꼴(Wanted Sans, 대시보드와 같음)", tip = "대시보드와 같은 Wanted Sans(OFL 1.1)로 표시합니다. 기본값입니다." },
-  { id = "game", label = "전체 공통 글꼴(게임 전역 글꼴 따르기)", tip = "게임 전역 글꼴(STANDARD_TEXT_FONT)을 따릅니다. 글꼴을 바꾸는 다른 애드온(갓존슨 등)의 설정이 그대로 반영됩니다." },
+  { id = "game", label = "전체 공통 글꼴(게임 전역 글꼴 따르기)", tip = "게임의 공통 글꼴(GameFontNormal 이 쓰는 글꼴, 읽지 못하면 STANDARD_TEXT_FONT)을 따릅니다. 다른 애드온이 공통 글꼴을 바꿨으면 그 글꼴로 표시됩니다." },
 }
 
 local function statusColor(kind)
@@ -57,7 +57,7 @@ local function buildFontSection(parent, y)
   call(note, "SetPoint", "TOPLEFT", parent, "TOPLEFT", 12, -(y + 46))
   call(note, "SetWidth", SET_PW - 24 - 90)   -- 오른쪽 아래의 닫기 버튼 자리를 비운다
   call(note, "SetWordWrap", false)
-  call(note, "SetText", "새 글꼴 파일은 클라이언트를 완전히 다시 시작해야 로드됩니다 (/reload 로는 부족).")
+  call(note, "SetText", "새 글꼴 파일은 클라이언트를 완전히 다시 시작해야 로드될 수 있습니다.")
   return FONT_SECTION_H
 end
 
@@ -205,7 +205,7 @@ end
 -- /wask 글꼴 [wask|game]: 값이 없으면 상태와 사용법
 function A.FontSlash(arg)
   if arg == nil or arg == "" then
-    A.Print("글꼴 - " .. K.fontStatusText() .. " | 사용법: /wask 글꼴 wask(와스크 글꼴, 기본) | game(게임 전역 글꼴) | 새 글꼴 파일은 클라이언트를 완전히 다시 시작해야 로드됩니다")
+    A.Print("글꼴 - " .. K.fontStatusText() .. " | 사용법: /wask 글꼴 wask(와스크 글꼴, 기본) | game(게임 공통 글꼴) | 새 글꼴 파일은 클라이언트를 완전히 다시 시작해야 로드될 수 있습니다")
     return
   end
   local v = K.parseFontChoice(arg)

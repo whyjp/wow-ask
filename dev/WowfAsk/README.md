@@ -81,10 +81,10 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 - 의미 색이라서 팔레트 밖에 둔 것: 오류 말풍선, 경고, 주의, 링크, 금·은·동, 머리말, 항목 표지, 참조 종류, 완료 퀘스트 틴트. 채팅 창에 찍는 `와스크` 접두 색(`Core/Core.lua`)도 종족과 무관하다.
 
 ## v13.8 글꼴 (계약 35절) — 새 Lua 파일 없음, 새 폴더 `Fonts/`
-- **기본은 와스크 글꼴**: `Fonts/WantedSans-Regular.ttf`(Wanted Sans Regular, OFL 1.1, 대시보드와 같음, 약 2.2MB)와 `OFL.txt`, `NOTICE.txt`(출처, 원본 sha256, 변경 내용). 설정 `글꼴` 에서 `전체 공통 글꼴`(게임 전역 `STANDARD_TEXT_FONT`)로 바꿀 수 있고 저장값은 `WowfAskDB.font`(`"game"` 또는 없음)다.
-- **글꼴 결정은 `UI/Kit.lua` 한 곳**(`fontPaths`, `applyFont`, `setFont`). 와스크 글꼴 -> 게임 글꼴 -> 글꼴 객체 순으로 `SetFont` 를 시도한다. 입력창과 버튼 글자도 같은 경로를 쓴다. `◀ ▶` 접기 탭은 Wanted Sans 에 없는 기호라 `makeText(..., symbol=true)` 로 항상 게임 글꼴이다.
+- **기본은 와스크 글꼴**: `Fonts/WantedSans-Regular.ttf`(Wanted Sans Regular, OFL 1.1, 대시보드와 같음, 약 2.2MB)와 `OFL.txt`, `NOTICE.txt`(출처, 원본 sha256, 변경 내용). 설정 `글꼴` 에서 `전체 공통 글꼴`(게임 공통 글꼴: `GameFontNormal:GetFont()` 경로, 읽지 못하면 `STANDARD_TEXT_FONT`)로 바꿀 수 있고 저장값은 `WowfAskDB.font`(`"game"` 또는 없음)다.
+- **글꼴 결정은 `UI/Kit.lua` 한 곳**(`fontPaths`, `applyFont`, `setFont`). 와스크 글꼴 -> 게임 공통 글꼴 -> 글꼴 객체 순으로 `SetFont` 를 시도한다. 입력창, 이름 바꾸기 입력창, 버튼 글자도 같은 경로를 쓴다. `◀ ▶` 접기 탭은 Wanted Sans 에 없는 기호라 `makeText(..., symbol=true)` 로 항상 게임 글꼴이다.
 - **즉시 반영**: `Kit.setFontSetting(v)` -> `Kit.refont()` 가 등록된 글자 칸(`fonts` 약한 키 표, 크기와 대체 객체 보관)을 다시 `SetFont` 하고 `A.Layout()`, `A.OnThemeChanged()` 로 다시 배치한다. 창을 다시 열 필요가 없다. 설정 구역은 `UI/Settings.lua` 의 `buildFontSection(parent, y)`, 슬래시는 `/wask 글꼴 [wask|game]`(`font` 도 같음).
-- **설치**: `install.ps1` 이 폴더를 junction 으로 연결하므로 `Fonts/` 가 따라간다. 글꼴 파일을 새로 설치한 뒤에는 클라이언트를 완전히 다시 시작해야 로드될 수 있다(`/reload` 로 부족, `[미검증]`).
+- **설치**: `install.ps1` 이 폴더를 junction 으로 연결하므로 `Fonts/` 가 따라간다. 글꼴 파일을 새로 설치한 뒤에는 클라이언트를 완전히 다시 시작해야 로드될 수 있다(`/reload` 로 부족할 수 있다, `[미검증]`).
 - **생성과 검사**: `python -X utf8 tools/gen_addon_fonts.py --src <WantedSans-Regular.otf>`, 검사는 `--check`. 인게임 렌더링은 확인하지 못했다. 확인 항목은 계약 35.7절.
 
 ## v13.0 퀘스트 제목 수집 COLLECT (계약 27절) — 새 파일 `Query/Collect.lua`

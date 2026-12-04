@@ -6227,7 +6227,11 @@ def sc_font():
     check("font: 설정 화면에 글꼴 구역(버튼 둘, 현재 선택은 대괄호, 상태 한 줄)", sorted(u.fontBtns.keys()) == ["game", "wask"]
           and text(u.fontBtns.wask.btn).startswith("[와스크 글꼴(Wanted Sans, 대시보드와 같음)") and text(u.fontBtns.game.btn) == "전체 공통 글꼴(게임 전역 글꼴 따르기)"
           and st == "지금: 와스크 글꼴 (Wanted Sans, 대시보드와 같음)", f"{text(u.fontBtns.wask.btn)} | {st}")
-    check("font: 설정 패널이 창 안(최소 크기 기준 높이 상한)에 들어감", u.setH <= u.h - 30 and u.settings._shown is True, f"{u.setH} {u.h}")
+    # 기본 창 크기(860x720)에서는 패널 위치(HEADER_H=64)를 포함해 창 안에 들어간다.
+    # 최소 창(640x520)에서는 64 + setH(490) - 520 = 34px 넘친다. 이것은 문서화된 한계(계약 35.7절 9번)이며 설정 창을 탭 구조로 바꿀 때 해소한다.
+    # 그래서 여기서는 기본 크기 기준만 단언하고, 넘침 크기를 값으로 고정해 늘어나면 알아챈다(아래 단언).
+    check("font: 설정 패널이 기본 창 크기에서 HEADER_H(64)를 포함해 창 안에 들어간다", u.h >= 720 and 64 + u.setH <= u.h and u.settings._shown is True, f"{u.setH} {u.h}")
+    check("font: 알려진 한계 - 최소 창(520)에서 패널 아래쪽 넘침이 34px 이하(늘어나면 실패)", 64 + u.setH - A(m).MIN_H <= 34, f"{u.setH} {A(m).MIN_H}")
     # 게임 글꼴 선택: 즉시 반영, 저장
     g = u.fontBtns.game.btn
     g.Click(g)
@@ -6242,6 +6246,33 @@ def sc_font():
     m.slash("글꼴 wask")
     p3 = font_probe(u)
     check("font: /wask 글꼴 wask -> 와스크 글꼴로 복귀, 기본값은 저장하지 않음(font 키 없음)", all(f == FONT_WASK for _, f, _ in p3) and "font" not in db_of(m), str((p3, db_of(m).get("font"))))
+    check("font: 이름 바꾸기 입력창도 같은 글꼴 경로(와스크 글꼴)", U(u.thrEdit._font) == FONT_WASK, str(u.thrEdit._font))
+    # 게임 공통 글꼴 경로: GameFontNormal:GetFont() 가 먼저, 비정상이면 STANDARD_TEXT_FONT(위에서 바꾼 값), 그것도 아니면 글꼴 객체
+    ark = "Fonts" + chr(92) + "ARKai_T.ttf"
+    m.lua.execute('MOCK.gameFont = "Fonts/GJ.ttf"')
+    m.slash("font game")
+    check("font: 전체 공통 글꼴은 GameFontNormal:GetFont() 경로를 쓴다(STANDARD_TEXT_FONT 보다 우선), 이름 바꾸기 입력창 포함",
+          all(f == "Fonts/GJ.ttf" for _, f, _ in font_probe(u)) and U(u.thrEdit._font) == "Fonts/GJ.ttf", str(font_probe(u)))
+    m.lua.execute('MOCK.gameFont = 7')
+    m.slash("font game")
+    check("font: GetFont 반환이 숫자면 STANDARD_TEXT_FONT 로 대체", U(u.title._font) == ark, str(u.title._font))
+    m.lua.execute('MOCK.gameFont = ""')
+    m.slash("font game")
+    check("font: GetFont 반환이 빈 문자열이면 STANDARD_TEXT_FONT 로 대체", U(u.title._font) == ark, str(u.title._font))
+    m.lua.execute('MOCK.gameFont = "Fonts/GJ.ttf"; GameFontNormal = { GetFont = function() error("boom") end }')
+    m.slash("font game")
+    check("font: GetFont 호출이 오류를 내도 대체(예외 없음)", U(u.title._font) == ark, str(u.title._font))
+    m.lua.execute('GameFontNormal = nil')
+    m.slash("font game")
+    check("font: GameFontNormal 이 없으면 STANDARD_TEXT_FONT", U(u.title._font) == ark, str(u.title._font))
+    m.lua.execute('MOCK.gameFont = "Fonts/GJ.ttf"; GameFontNormal = { GetFont = function() return MOCK.gameFont, 14, "" end }')
+    m.slash("font wask")
+    check("font: 와스크 글꼴 모드로 돌아오면 와스크 TTF(공통 글꼴 경로는 대체용)", U(u.title._font) == FONT_WASK and U(u.thrEdit._font) == FONT_WASK)
+    m.lua.execute('MOCK.fontFail = {["%s"]=true}' % FONT_WASK.replace(chr(92), chr(92) * 2))
+    u.kit.refont()
+    check("font: 와스크 글꼴 실패 시 대체 경로는 GameFontNormal 의 글꼴", U(u.title._font) == "Fonts/GJ.ttf", str(u.title._font))
+    m.lua.execute("MOCK.fontFail = nil; MOCK.gameFont = nil")
+    u.kit.refont()
     m.slash("font")
     check("font: /wask font 만 치면 상태와 사용법(변경 없음)", "사용법" in m.chat[-1] and "wask" in m.chat[-1] and U(u.title._font) == FONT_WASK, m.chat[-1])
     m.slash("font bogus")

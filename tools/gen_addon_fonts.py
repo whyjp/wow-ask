@@ -33,16 +33,34 @@ HANGUL = range(0xAC00, 0xD7A4)
 RANGES = [
     range(0x0020, 0x007F),   # ASCII
     range(0x00A0, 0x0100),   # Latin-1
+    range(0x0100, 0x0250),   # 라틴 확장 A, B
+    range(0x0250, 0x0370),   # IPA, 수정 문자, 결합 부호
+    range(0x1D00, 0x1DC0),   # 음성 확장
+    range(0x1E00, 0x1F00),   # 라틴 확장 추가
     range(0x2000, 0x2070),   # 일반 문장부호
+    range(0x2070, 0x20A0),   # 위·아래 첨자
+    range(0x20A0, 0x20D0),   # 통화 기호(원, 유로)
+    range(0x20D0, 0x2100),   # 기호용 결합 부호
+    range(0x2100, 0x2190),   # 문자형 기호(™, ℃), 분수
     range(0x2190, 0x2200),   # 화살표
     range(0x2200, 0x2300),   # 수학 기호
+    range(0x2460, 0x2500),   # 원 숫자(① ❶ 등)
     range(0x25A0, 0x2600),   # 도형
+    range(0x2600, 0x27C0),   # 기타 기호, 딩뱃(★ ☆ ♥ ⚠ ✓ ✗)
+    range(0x2C60, 0x2C80),   # 라틴 확장 C
+    range(0x2E00, 0x2E80),   # 보조 문장부호
     range(0x3000, 0x3040),   # CJK 기호
     range(0x3130, 0x3190),   # 한글 호환 자모
+    range(0x3200, 0x3300),   # 괄호·원 한글/CJK
     HANGUL,
+    range(0xFB00, 0xFB50),   # 라틴 합자
     range(0xFF00, 0xFFF0),   # 전각
     [0x20A9],                # 원 기호
 ]
+
+
+# 응답 본문에 자주 나올 만한 기호(원본에 있는 것). 없으면 --check 가 실패한다.
+SAMPLE_SYMBOLS = "★☆♥⚠✓✗①❶™€℃°±×÷≈≠→←↑↓●○■□·…“”‘’"
 
 
 def wanted_codepoints() -> list[int]:
@@ -178,7 +196,7 @@ def build(src: Path, ofl: Path, out: Path) -> dict:
         "",
         "변경 내용(OFL 의 파생본 표시): 필요한 글자만 남긴 서브셋, CFF 3차 윤곽을 TrueType 2차 윤곽으로 변환(fontTools cu2qu, 최대 오차 1 단위),",
         "  힌팅과 OpenType 레이아웃 표(GSUB, GPOS, GDEF) 제거, 글리프 이름 제거(post 3.0). 글리프 모양, 폭, 이름·라이선스 문구는 유지했다.",
-        f"글자: ASCII, Latin-1, 일반 문장부호, 화살표, 수학 기호, 도형, CJK 기호, 한글 호환 자모, 한글 음절 {len(HANGUL)}자 전부, 전각 (원본에 있는 것만, 총 {len(cm2)}자, 글리프 {len(chk.getGlyphOrder())}개)",
+        f"글자: ASCII, Latin-1, 라틴 확장, 위·아래 첨자, 통화·문자형 기호, 화살표, 수학 기호, 원 숫자, 도형, 기타 기호·딩뱃, CJK 기호, 한글 호환 자모, 한글 음절 {len(HANGUL)}자 전부, 전각 (원본에 있는 것만, 총 {len(cm2)}자, 글리프 {len(chk.getGlyphOrder())}개)",
         f"줄 높이(hhea, em={upm}): ascent {h.ascent}, descent {h.descent}, lineGap {h.lineGap}",
         f"결과 {TTF_NAME}: {ttf.stat().st_size} 바이트, sha256 {sha256(ttf.read_bytes())}",
         f"생성: python -X utf8 tools/gen_addon_fonts.py --src <WantedSans-Regular.otf> (fontTools {ft_version})",
@@ -212,6 +230,9 @@ def check(out: Path = OUT_DIR) -> list[str]:
     gone = [c for c in HANGUL if c not in cm]
     if gone:
         errors.append(f"한글 음절 {len(gone)}자 없음 (예: U+{gone[0]:04X})")
+    lost = [c for c in SAMPLE_SYMBOLS if ord(c) not in cm]
+    if lost:
+        errors.append("기호 누락: " + "".join(lost))
     glyf = f["glyf"]
     empty = [c for c in HANGUL if c in cm and glyf[cm[c]].numberOfContours == 0]
     if empty:

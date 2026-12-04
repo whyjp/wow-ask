@@ -5,6 +5,12 @@ import sys
 import unittest
 from pathlib import Path
 
+try:
+    import fontTools  # noqa: F401
+    HAVE_FONTTOOLS = True
+except ImportError:
+    HAVE_FONTTOOLS = False
+
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "tools" / "gen_addon_fonts.py"
 ADDON = ROOT / "dev" / "WowfAsk"
@@ -13,6 +19,7 @@ MAX_BYTES = 3 * 1024 * 1024
 SYMBOL_ONLY = {"◀", "▶"}   # Wanted Sans 에 없는 기호. Kit.makeText 의 symbol=true(게임 글꼴) 칸에서만 쓴다
 
 
+@unittest.skipUnless(HAVE_FONTTOOLS, "fonttools 가 없다 (python -m pip install fonttools)")
 class AddonFontTest(unittest.TestCase):
     def test_check_command_passes(self):
         r = subprocess.run([sys.executable, "-X", "utf8", str(SCRIPT), "--check"], capture_output=True, text=True, encoding="utf-8", timeout=120)
@@ -36,6 +43,12 @@ class AddonFontTest(unittest.TestCase):
         root_notice = (ROOT / "NOTICE.md").read_text(encoding="utf-8")
         self.assertIn("1944767d948318570793eda00986d463e07017d9dcc7cef3bd7e77fe032fd2fb", root_notice)
         self.assertIn("dev/WowfAsk/Fonts", root_notice)
+
+    def test_common_symbols_are_in_the_font(self):
+        from fontTools.ttLib import TTFont
+        cmap = TTFont(str(FONTS / "WantedSans-Regular.ttf"), recalcTimestamp=False).getBestCmap()
+        for ch in "★☆♥⚠✓✗①❶™€℃ĀŁ":
+            self.assertIn(ord(ch), cmap, ch)
 
     def test_toc_does_not_list_fonts(self):
         toc = (ADDON / "WowfAsk.toc").read_text(encoding="utf-8")

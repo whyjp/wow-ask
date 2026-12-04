@@ -108,7 +108,7 @@ local function tintButton(b)
   end
 end
 
--- 글꼴 결정은 이 구역 한 곳이다. 저장값 WowfAskDB.font: "wask"(기본, 대시보드와 같은 Wanted Sans, 계약 35절) | "game"(게임 전역 글꼴 STANDARD_TEXT_FONT).
+-- 글꼴 결정은 이 구역 한 곳이다. 저장값 WowfAskDB.font: "wask"(기본, 대시보드와 같은 Wanted Sans, 계약 35절) | "game"(게임 공통 글꼴: GameFontNormal 의 글꼴, 읽지 못하면 STANDARD_TEXT_FONT).
 -- Lua 에서는 글꼴 파일이 있는지 알 수 없으므로 후보 경로를 차례로 SetFont 해 보고, 모두 안 되면 글꼴 객체로 떨어진다.
 A.FONT_WASK = "Interface\\AddOns\\WowfAsk\\Fonts\\WantedSans-Regular.ttf"
 local fontUsed = nil          -- 마지막으로 적용된 단계: "wask" | "game" | "object" (설정 화면 상태 문구용)
@@ -120,7 +120,11 @@ local function fontSetting()
   return "wask"
 end
 
+-- 게임 공통 글꼴 경로: 공통 글꼴 객체(GameFontNormal)가 지금 쓰는 글꼴을 먼저 읽고(글꼴 애드온은 전역 STANDARD_TEXT_FONT 보다 글꼴 객체를 바꾼다),
+-- 못 읽으면 STANDARD_TEXT_FONT, 그것도 없으면 기본 글꼴. 갓존슨 소스는 STANDARD_TEXT_FONT 를 읽기만 하고 대입하지 않는다 [관찰].
 local function gameFontPath()
+  local ok, path = call(A.G("GameFontNormal"), "GetFont")
+  if ok and type(path) == "string" and path ~= "" then return path end
   local s = A.G("STANDARD_TEXT_FONT")
   if type(s) == "string" and s ~= "" then return s end
   return "Fonts\\2002.TTF"
