@@ -112,6 +112,14 @@ MAX_ENTRANCES = 8
 CLIENT_LEVELS_NOTE = ("content_tuning_level 은 클라이언트 DB2 ContentTuning 의 던전 조율 레벨(권장 범위의 최솟값과 다를 수 있다), "
                       "entry_level 은 MapDifficulty 입장 안내 문구의 최소 레벨이다. 둘 다 클라이언트 값, level_range 는 커뮤니티 값이다.")
 # 아이템 속성 표시(F1). 번호는 클라이언트 열거값(ItemSparse.Bonding/InventoryType/DamageType), 이름은 안내용
+AUCTION_BONDS = (0, 2, 3)                       # 귀속 없음, 착용 시 귀속, 사용 시 귀속: 귀속 전이면 경매장 거래 후보(획득 시 귀속 1, 퀘스트 4 는 불가)
+RARE_DROP_PCT = 1.0                            # 최고 드롭 확률이 이 값(%) 미만이면 drop 에 rare:true(1% 이상은 표기 안 함)
+SKILLUP_NOTE = "skillup_low~high 는 숙련도 색 구간 경계값이다. 배우는 데 필요한 숙련도가 아니다(local_recipe 로 확인)."
+_AH_TAIL = " 시세는 이 도구에 없다. 게임 내 경매장에서 확인한다."
+AUCTION_NOTES = {0: "귀속 없음이라 경매장 거래 후보다(귀속 유형 기준, 실제 등록 가능 여부는 미확인)." + _AH_TAIL,
+                 2: "착용 시 귀속이라 착용 전에만 거래할 수 있는 후보다(귀속 유형 기준)." + _AH_TAIL,
+                 3: "사용 시 귀속이라 사용 전에만 거래할 수 있는 후보다(귀속 유형 기준)." + _AH_TAIL}
+QUEST_ITEM_CLASS = 12                          # 퀘스트 아이템 분류는 귀속 열이 0 이어도 경매장 후보에서 뺀다
 BONDING_KO = {0: "귀속 없음", 1: "획득 시 귀속", 2: "착용 시 귀속", 3: "사용 시 귀속", 4: "퀘스트 아이템"}
 INVTYPE_KO = {1: "머리", 2: "목", 3: "어깨", 4: "셔츠", 5: "가슴", 6: "허리", 7: "다리", 8: "발", 9: "손목", 10: "손",
               11: "손가락", 12: "장신구", 13: "한손", 14: "방패", 15: "원거리(활)", 16: "등", 17: "양손", 18: "가방",
@@ -726,6 +734,81 @@ class LocalServer:
             out.append({k: v for k, v in d.items() if v is not None})
         return out
 
+    ROAM_NOTE = "순찰 NPC라 위치가 움직인다. 한 점 좌표(loc·locations)는 경로 위 또는 근처의 한 점일 뿐이니 route(구역·대표 점)로 안내한다."
+    ROAM_NOTE_OTHER_MAP = ("순찰 NPC라 위치가 움직인다. 정적 좌표(loc·locations)는 이 순찰 경로와 다른 지도의 점이라 "
+                           "맞지 않을 수 있으니 route(지도·구역·대표 점)로 안내한다.")
+
+    @staticmethod
+    def _pattern_ko(kind: str, share, far_yd) -> str:
+        """패턴 설명. far_point 는 시작점에서 가장 먼 점이고 거리는 직선거리다(걸은 길이는 length_yards). 되돌아오는 구간이 나가는
+        구간과 겹치는 비율(share)이 0.4~0.8 인 경로는 순환/왕복 판정이 애매해 단정하지 않는다."""
+        far = f"far_point 는 직선거리 약 {round(far_yd)}야드" if far_yd else "far_point"
+        amb = isinstance(share, (int, float)) and 0.4 <= share < 0.8
+        if kind == "out_and_back":
+            return (f"왕복 추정(애매): 시작점에서 {far} 지점까지 갔다 대체로 같은 길로 돌아옴, 일부는 다른 길일 수 있음" if amb
+                    else f"왕복: 시작점에서 {far} 지점까지 갔다 같은 길로 돌아옴")
+        if kind == "loop":
+            return (f"순환 추정(애매): 한 바퀴 돌아 시작점으로 오지만 일부는 같은 길을 되돌아올 수 있음({far})" if amb
+                    else f"순환: 한 바퀴 돌아 시작점으로({far})")
+        return f"편도: 시작점에서 {far} 쪽으로 가고 되돌아오지 않음"
+
+    def _roam_info(self, kind: str, eid) -> dict | None:
+        """순찰(로밍) NPC 의 경로 요약. 정적 좌표는 순찰 경로 위 한 점이라 NPC 를 추적하지 못한다. 로밍이 아니거나 표가 없으면 None.
+        반환 키는 roaming, route, roaming_note 순서(호출부가 응답 맨 끝에 붙인다)."""
+        if kind != "npc" or not isinstance(eid, int):
+            return None
+        if getattr(self, "_roam_tab", None) is None:
+            self._roam_tab = self._has("roaming")
+        if not self._roam_tab:
+            return None
+        rows = self.db.q("SELECT * FROM roaming "
+                         "WHERE kind=? AND id=? ORDER BY length DESC, path LIMIT 1", (kind, eid))
+        if not rows:
+            return None
+        r = rows[0]
+        route = {"ui_map_id": r["ui_map_id"]}
+        if r["ui_map_id"] is not None and self._has("areas"):
+            nm = self.db.q("SELECT name_ko, name_en FROM areas WHERE kind='uimap' AND id=?", (r["ui_map_id"],))
+            if nm and (nm[0]["name_ko"] or nm[0]["name_en"]):
+                route["map_name"] = nm[0]["name_ko"] or nm[0]["name_en"]
+        route.update({"x_range": [r["x_min"], r["x_max"]], "y_range": [r["y_min"], r["y_max"]],
+                      "points": json.loads(r["rep"]), "closed": bool(r["closed"]), "length_pct": r["length"]})
+        if "path_kind" in r.keys() and r["path_kind"]:           # 패턴 요약(야드 기준, 옛 DB 에는 없다). 걷는 속도 자료가 없어 소요 시간은 없다
+            route.update({"path_kind": r["path_kind"], "pattern_ko": self._pattern_ko(r["path_kind"], r["retrace_share"] if "retrace_share" in r.keys() else None,
+                                                          r["far_yd"]),
+                          "start": [r["start_x"], r["start_y"]], "far_point": [r["far_x"], r["far_y"]],
+                          "far_bearing": r["far_bearing"], "far_yards": r["far_yd"], "length_yards": r["length_yd"],
+                          "legs": json.loads(r["legs"] or "[]")})
+        if route["ui_map_id"] is None:
+            route.pop("ui_map_id")
+            route["area_id"] = r["area_id"]
+        static = {x["ui_map_id"] for x in self.db.q("SELECT DISTINCT ui_map_id FROM locations WHERE kind=? AND id=? AND role='spawn' "
+                                                    "AND ui_map_id IS NOT NULL", (kind, eid))}
+        other = bool(static) and r["ui_map_id"] not in static           # 정적 spawn 이 다른 지도에만 있다(844, 2714, 7050, 10182, 15553 형)
+        return {"roaming": True, "route": route, "roaming_note": self.ROAM_NOTE_OTHER_MAP if other else self.ROAM_NOTE}
+
+    OBJ_NPC_MAX = 6
+
+    def _roaming_objective_npcs(self, qid: int) -> list[dict]:
+        """퀘스트 목표 NPC(처치·말 걸기 creature, killcredit, 퀘스트 아이템을 특정하게 떨구는 item_drop) 중 순찰 NPC 만 참조로."""
+        if getattr(self, "_roam_tab", None) is None:
+            self._roam_tab = self._has("roaming")
+        if not self._roam_tab or not self._has("quest_objective_npcs"):
+            return []
+        out = []
+        for r in self.db.q("SELECT npc_id, kind, item_id FROM quest_objective_npcs WHERE quest_id=? AND npc_id IN "
+                           "(SELECT id FROM roaming WHERE kind='npc') ORDER BY CASE kind WHEN 'creature' THEN 0 WHEN 'killcredit' THEN 1 "
+                           "ELSE 2 END, npc_id", (qid,)):
+            if self._excluded("npc", r["npc_id"]):
+                continue
+            d = self._ref("npc", r["npc_id"], with_loc=True)
+            d["objective_kind"] = r["kind"]
+            if r["item_id"]:
+                d["via_item_id"] = r["item_id"]
+            if len(out) < self.OBJ_NPC_MAX:
+                out.append(d)
+        return out
+
     def _loc_body(self, body: dict, kind: str, eid: int) -> None:
         """locations(최대 MAX_LOCS)와 전체 개수. 좌표가 한도보다 많으면 지도마다 골고루 뽑고 지도별 요약(개수·대표 점)을 붙인다.
         앞에서부터 자르면 일부 지역이 통째로 빠져 '그 지역엔 없다'로 오독된다(m1 진단 CQ-043)."""
@@ -780,6 +863,10 @@ class LocalServer:
                 d["loc"] = locs
         if r and kind in ("quest", "npc"):
             self._mark(d, kind, eid)
+        if with_loc and kind == "npc":
+            roam = self._roam_info(kind, eid)
+            if roam:
+                d.update(roam)                              # 새 키는 맨 끝(기존 키 순서 불변)
         return d
 
     def _refs(self, kind: str, ids, with_loc: bool = False) -> list[dict]:
@@ -960,6 +1047,7 @@ class LocalServer:
         if kind in ("npc", "object"):
             self._loc_body(row, kind, eid)
         self._mark(row, kind, eid)                       # id 직접 조회: 제외하지 않고 표기만
+        row.update(self._roam_info(kind, eid) or {})
         return self._wrap(kind, {"data": row})
 
     def local_quest(self, args) -> str:
@@ -993,7 +1081,11 @@ class LocalServer:
             body["trigger_locations"] = trig
         if r.get("exclusive_to"):                # 택일(상호 배타) 퀘스트: 하나를 받거나 끝내면 나머지는 받을 수 없다(Questie exclusiveTo, 대칭화)
             body["exclusive_with"] = self._refs("quest", r["exclusive_to"])
-        return self._wrap("quest", body, cands)
+        obj = self._roaming_objective_npcs(qid)
+        if obj:                                  # 순찰 NPC 인 목표 NPC 가 있을 때만(없으면 응답 불변). 새 키는 맨 끝
+            body["objective_npcs"] = obj
+        acq = self._quest_acquire(qid)
+        return self._wrap("quest", body, cands, {"acquire": acq} if acq else None)   # 대안 획득 경로가 있는 수집 목표만. 맨 끝
 
     def local_npc(self, args) -> str:
         nid, cands = self._find("npc", args)
@@ -1025,6 +1117,7 @@ class LocalServer:
                                          "min_copper": g[0]["min_copper"], "max_copper": g[0]["max_copper"],
                                          "kills": g[0]["kills"], "source": self._fdb_source()}
         tail.update(self._same_role(nid, r))
+        tail.update(self._roam_info("npc", nid) or {})
         return self._wrap("npc", body, cands, tail)
 
     SAME_ROLE_MAX = 5
@@ -1221,7 +1314,7 @@ class LocalServer:
         return {"id": r[0]["id"], "name": r[0]["name_ko"] or r[0]["name_en"]}
 
     def _viewer_standing(self, faction_id: int):
-        """프로필 평판(범주 reputation, standing 은 GetFactionInfo 의 1~8)에서 그 진영 단계(STANDING_KO 키). 모르면 None."""
+        """프로필 평판(범주 reputation, 애드온이 C_Reputation 우선·구형 GetFactionInfo 폴백으로 수집한 standing 1~8)에서 그 진영 단계(STANDING_KO 키). 모르면 None."""
         if self.profile_path is None:
             return None
         try:
@@ -1371,7 +1464,109 @@ class LocalServer:
             if ro["total"] > len(ro["items"]):
                 body["reward_of_total"] = ro["total"]
             body["reward_of"] = ro["items"]      # reward_of 가 항상 맨 끝(reward_of_total 은 그 앞)
-        return self._wrap("item", body, cands)
+        acq = self._acquire(iid) if self._objective_item(iid) else None
+        return self._wrap("item", body, cands, {"acquire": acq} if acq else None)   # acquire 는 그 뒤 맨 끝(퀘스트 수집 목표 아이템만)
+
+    # ---- 획득 방법 비교(acquire). 가격·시세는 로컬에 없으므로 만들지 않는다. 거래 가능 여부는 귀속 유형으로만 판정한다.
+    ACQUIRE_MAX_ITEMS = 6
+
+    def _item_cols(self) -> set:
+        if getattr(self, "_icols", None) is None:
+            self._icols = {c["name"] for c in self.db.q("PRAGMA table_info(items)")}
+        return self._icols
+
+    def _objective_item(self, iid: int) -> bool:
+        """퀘스트 수집 목표(quest_objective_npcs kind=item_drop)에 든 아이템인가. 표가 없는 구 DB 는 False."""
+        return self._has("quest_objective_npcs") and bool(self.db.q(
+            "SELECT 1 FROM quest_objective_npcs WHERE kind='item_drop' AND item_id=? LIMIT 1", (iid,)))
+
+    def _quest_acquire(self, qid: int) -> list | None:
+        """수집 목표 아이템 중 드롭 말고 다른 길(거래 가능, 제작, 상점)이 있는 것만. 없으면 None(응답 불변)."""
+        if not self._has("quest_objective_npcs") or "bonding" not in self._item_cols():
+            return None
+        ids = [r[0] for r in self.db.q("SELECT DISTINCT item_id FROM quest_objective_npcs WHERE quest_id=? AND kind='item_drop' "
+                                       "AND item_id IS NOT NULL ORDER BY item_id", (qid,))]
+        out = []
+        for iid in ids:
+            a = self._acquire(iid)
+            if a:
+                out.append(dict({"item": self._acq_ref("item", iid)}, **a))
+            if len(out) >= self.ACQUIRE_MAX_ITEMS:
+                break
+        return out or None
+
+    def _acq_ref(self, kind: str, eid: int) -> dict:
+        """acquire 안의 짧은 참조(종류 id 이름). 위치·아이콘은 local_item/local_npc 로 따로 본다."""
+        r = self.db.q(f"SELECT name_ko, name_en FROM {TABLE[kind]} WHERE id=?", (eid,))
+        d = {} if kind == "item" else {"kind": kind}
+        d["id"] = eid
+        if r:
+            d.update({k: r[0][k] for k in ("name_ko", "name_en") if r[0][k] is not None})
+        else:
+            d["missing"] = True
+        return d
+
+    def _acquire(self, iid: int) -> dict | None:
+        """아이템 하나의 획득 방법 요약: methods = drop | craft | vendor | auction_tradable. 드롭 말고 대안이 없으면 None."""
+        cols = self._item_cols()
+        if "bonding" not in cols:                                         # 귀속 열이 없는 구 DB
+            return None
+        r = _row((self.db.q("SELECT * FROM items WHERE id=?", (iid,)) or [None])[0])
+        if r is None:
+            return None
+        methods = []
+        best, n_fdb = None, 0
+        if self._has("fdb_drop_rates"):
+            for d in self.db.q("SELECT source_kind, sources FROM fdb_drop_rates WHERE item_id=?", (iid,)):
+                if d["source_kind"] not in ("npc", "object"):         # 상자·꾸러미(item) 원천은 세지 않는다
+                    continue
+                for sid, ch in json.loads(d["sources"] or "[]"):
+                    n_fdb += 1
+                    if best is None or ch > best[2]:
+                        best = (d["source_kind"], sid, ch)
+        n_q = len(r.get("npc_drops") or []) + len(r.get("object_drops") or [])
+        if n_fdb or n_q:
+            # source_count 와 best_chance_pct 는 같은 원천(forever-db 드롭 기록)이다. forever-db 기록이 없을 때만 QuestieDB 목록 건수를 쓴다
+            m = {"method": "drop", "source_count": n_fdb or n_q,
+                 "source_basis": "forever-db 드롭 기록(npc·object)" if n_fdb else "QuestieDB 드롭 목록(확률 없음)"}
+            if best:
+                m.update(best_chance_pct=round(best[2] / 100, 2), best_source=self._acq_ref(best[0], best[1]))
+                if m["best_chance_pct"] < RARE_DROP_PCT:
+                    m["rare"] = True                                  # 최고 확률이 1% 미만: 드롭으로 모으기 어렵다
+            methods.append(m)
+        crafts = []
+        if self._has("recipes"):
+            crafts = self.db.q("SELECT name_ko, profession_ko, trivial_low, trivial_high, reagents, taught_by_items FROM recipes "
+                               "WHERE product_item_id=? ORDER BY trivial_low LIMIT 2", (iid,))
+        for c in crafts:
+            m = {"method": "craft", "profession_ko": c["profession_ko"], "skillup_low": c["trivial_low"],
+                 "skillup_high": c["trivial_high"], "skill_note": SKILLUP_NOTE,
+                 "reagents": [dict(self._acq_ref("item", i), count=n) for i, n in json.loads(c["reagents"] or "[]")][:4],
+                 "needs_pattern": bool(json.loads(c["taught_by_items"] or "[]"))}
+            methods.append({k: v for k, v in m.items() if v is not None})
+        vend = [v for v in (r.get("vendors") or []) if isinstance(v, int)]
+        priced = []
+        if self._has("fdb_vendor_items"):
+            rows = self.db.q("SELECT npc_id, price FROM fdb_vendor_items WHERE item_id=?", (iid,))
+            vend = sorted(set(vend) | {x["npc_id"] for x in rows})
+            priced = [x["price"] for x in rows if x["price"]]
+        kept = self._filtered                                            # 제외 건수 집계는 본 응답 몫이라 여기서는 올리지 않는다
+        vend = [v for v in vend if not self._excluded("npc", v)]
+        self._filtered = kept
+        if vend:
+            m = {"method": "vendor", "vendor_count": len(vend), "vendors": [self._acq_ref("npc", v) for v in vend[:2]]}
+            if priced:
+                m["price_text"] = _money_ko(min(priced))         # 상점 구매가(관측값). 경매장 시세가 아니다
+            methods.append(m)
+        tradable = r.get("bonding") in AUCTION_BONDS and r.get("class_id") != QUEST_ITEM_CLASS
+        if tradable:
+            methods.append({"method": "auction_tradable", "bonding_ko": BONDING_KO.get(r.get("bonding"))})
+        if not (tradable or crafts or vend):
+            return None
+        out = {"methods": methods}
+        if tradable:
+            out["auction_note"] = AUCTION_NOTES[r.get("bonding")]
+        return out
 
     REWARD_OF_MAX = 5
 
@@ -2849,6 +3044,10 @@ class LocalServer:
             locs = self._locs(kind, eid, 1)
             if locs and locs[0].get("ui_map_id") is not None and locs[0].get("x") is not None:
                 d.update({k: locs[0][k] for k in ("ui_map_id", "x", "y")})
+            roam = self._roam_info(kind, eid)
+            if roam:
+                roam.pop("roaming_note")                    # 목록에서는 응답 끝에 한 번만(local_zone_quests)
+                d.update(roam)
         return d
 
     @staticmethod
@@ -3181,6 +3380,8 @@ class LocalServer:
             res["note"] = "이 지역의 퀘스트는 플레이어 진영/종족/직업 필터로 모두 제외됐다(faction_filtered 등 건수 참고)."
         elif total == 0:
             res["note"] = "이 지역에 연결된 퀘스트가 로컬 DB 에 없다. 없다고 단정하지 말고 local_place 로 지명을 확인하고 local_find_text 로 퀘스트 문장을 찾아 본다."
+        if any((q.get(w) or {}).get("roaming") for q in res["key_quests"] for w in ("starter", "ender")):
+            res["roaming_note"] = self.ROAM_NOTE
         return fit(res)
 
     # ---- 목록 조회(local_catalog): 탈것, 직업 퀘스트, 교관. docs/26 1절 공백 우선순위

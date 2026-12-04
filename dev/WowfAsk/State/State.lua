@@ -620,20 +620,151 @@ cat("stats", "능력치", 1, function()
   return out
 end)
 
--- reputation: factionID,standing,value,max
-cat("reputation", "평판", 1, function()
-  local out = {}
-  if A.G("GetNumFactions") and A.G("GetFactionInfo") then
-    local n = int(ret1(A.CallG("GetNumFactions"))) or 0
-    for i = 1, math.min(n, 200) do
-      local ok, name, _, standing, bmin, bmax, value, _, _, isHeader, _, _, _, _, factionID = A.CallG("GetFactionInfo", i)
-      if ok and not (isHeader == true or isHeader == 1) and int(factionID) then
-        out[#out+1] = { int(factionID), int(standing) or 0, (int(value) or 0) - (int(bmin) or 0), (int(bmax) or 0) - (int(bmin) or 0) }
-      end
+-- reputation: factionID,standing,value,max,name,grade,total,parent,flags  (앞 4개는 기존 형식)
+--   standing = 단계 1~8(증오~공경), value = 단계 안에서 쌓은 값, max = 그 단계의 폭, total = 절대 평판 수치,
+--   grade = 게임 UI 와 같은 단계 이름(FACTION_STANDING_LABELn), parent = 평판 창의 머리글, flags = w(전쟁 중) i(비활성)
+--   x,<전체 진영 수>,<보낸 수> 한 줄은 상한 때문에 잘렸다는 표시(맨 끝). 행이 없거나 읽을 수 있는 진영이 0개면 보내지 않는다(저장된 값을 빈 목록으로 덮지 않음).
+-- API: C_Reputation.GetNumFactions/GetFactionDataByIndex(포에버 클라이언트 형태, 갓존슨·Questie 가 쓰는 쪽)를 먼저 쓰고,
+--      없으면 구형 전역 GetNumFactions/GetFactionInfo. 접힌 머리글은 펼쳐 읽고 읽은 뒤 원래대로 접는다.
+A.REP_MAX = 120               -- 보내는 진영 상한(넘으면 높은 단계, 높은 값 순으로 남김)
+A.REP_ROWS = 600              -- 평판 창 행 순회 상한
+A.REP_GUILD_ID = 1168         -- 길드 평판은 길드 이름이 들어가므로 제외
+local REP_STANDING_KO = { "증오", "적대적", "약간 적대적", "중립", "약간 우호적", "우호적", "매우 우호적", "확고한 동맹" }   -- 전역 문자열이 없을 때만 [미검증]
+
+local function repStanding(id, female)
+  if not id or id < 1 or id > 8 then return "" end
+  local s
+  if female then s = str(A.G("FACTION_STANDING_LABEL" .. id .. "_FEMALE")) end
+  return s or str(A.G("FACTION_STANDING_LABEL" .. id)) or REP_STANDING_KO[id]
+end
+
+local function repCount()
+  if fexists("C_Reputation.GetNumFactions") then
+    local n = int(ret1(A.CallP("C_Reputation.GetNumFactions")))
+    if n then return n end
+  end
+  if A.G("GetNumFactions") then return int(ret1(A.CallG("GetNumFactions"))) end
+  return nil
+end
+
+local function isTrue(v) return v == true or v == 1 end
+
+-- 평판 창 한 행. 없거나 읽을 수 없으면 nil
+local function repRow(i)
+  if fexists("C_Reputation.GetFactionDataByIndex") then
+    local ok, d = A.CallP("C_Reputation.GetFactionDataByIndex", i)
+    if ok and type(d) == "table" then
+      return { name = str(A.Field(d, "name")), standing = int(A.Field(d, "reaction")),
+               bmin = int(A.Field(d, "currentReactionThreshold")), bmax = int(A.Field(d, "nextReactionThreshold")),
+               value = int(A.Field(d, "currentStanding")), atWar = isTrue(A.Field(d, "atWarWith")),
+               header = isTrue(A.Field(d, "isHeader")), collapsed = isTrue(A.Field(d, "isCollapsed")),
+               hasRep = isTrue(A.Field(d, "isHeaderWithRep")), id = int(A.Field(d, "factionID")) }
     end
-    return out
+    if ok then return nil end
+  end
+  if A.G("GetFactionInfo") then
+    local ok, name, _, standing, bmin, bmax, value, atWar, _, isHeader, isCollapsed, hasRep, _, _, factionID = A.CallG("GetFactionInfo", i)
+    if ok and (str(name) or int(factionID)) then
+      return { name = str(name), standing = int(standing), bmin = int(bmin), bmax = int(bmax), value = int(value),
+               atWar = isTrue(atWar), header = isTrue(isHeader), collapsed = isTrue(isCollapsed), hasRep = isTrue(hasRep),
+               id = int(factionID) }
+    end
   end
   return nil
+end
+
+local function repInactive(i)
+  if fexists("C_Reputation.IsFactionActive") then
+    local ok, v = A.CallP("C_Reputation.IsFactionActive", i)
+    return ok and v == false
+  end
+  if A.G("IsFactionInactive") then
+    local ok, v = A.CallG("IsFactionInactive", i)
+    return ok and isTrue(v)
+  end
+  return false
+end
+
+local function repCanCollapse()
+  return fexists("C_Reputation.CollapseFactionHeader") or type(A.G("CollapseFactionHeader")) == "function"
+end
+
+-- 머리글 펼침/접힘. 성공 여부
+local function repToggle(expand, i)
+  local fn = expand and "ExpandFactionHeader" or "CollapseFactionHeader"
+  if fexists("C_Reputation." .. fn) then return (A.CallP("C_Reputation." .. fn, i)) end
+  if A.G(fn) then return (A.CallG(fn, i)) end
+  return false
+end
+
+local function repKey(r) return (r.id or 0) .. ":" .. (r.name or "") end
+
+-- expanded: 펼친 머리글 기록(호출자가 만든 표). 도중에 에러가 나도 호출자가 이 표로 복원한다.
+local function repScan(expanded)
+  local n = repCount()
+  if not n or n <= 0 then return nil end
+  local female = ret1(A.CallG("UnitSex", "player")) == 3
+  local recs, parent, total = {}, "", 0
+  local i = 1
+  while i <= n and i <= A.REP_ROWS do
+    local r = repRow(i)
+    if r then
+      if r.header then
+        parent = r.name or parent
+        if r.collapsed and repCanCollapse() and repToggle(true, i) then   -- 다시 접을 수 없으면 펼치지 않는다
+          expanded[#expanded+1] = { i = i, key = repKey(r) }
+          n = repCount() or n
+        end
+      end
+      if r.id and r.id ~= A.REP_GUILD_ID and r.name and r.value and r.bmin and r.bmax and (not r.header or r.hasRep) then   -- 읽을 수 없는(시크릿) 값은 건너뜀
+        local st = r.standing or 0
+        local base = r.bmin
+        local flags = (r.atWar and "w" or "") .. (repInactive(i) and "i" or "")
+        total = total + 1
+        recs[#recs+1] = { st = st, v = r.value - base, idx = total,
+                          rec = { r.id, st, r.value - base, r.bmax - base, r.name, repStanding(st, female),
+                                  r.value, r.header and "" or parent, flags } }
+      end
+    end
+    i = i + 1
+  end
+  return recs, total
+end
+
+-- 펼친 머리글을 뒤에서부터 접는다(앞쪽 행 번호가 바뀌지 않고, 안쪽 머리글이 바깥보다 먼저 접힌다).
+-- 한 머리글에서 에러가 나도 나머지를 계속하고, 첫 에러를 돌려준다.
+local function repRestore(expanded)
+  local firstErr
+  for k = #expanded, 1, -1 do
+    local e = expanded[k]
+    local okE, errE = pcall(function()
+      local r = repRow(e.i)
+      if r and r.header and not r.collapsed and repKey(r) == e.key then repToggle(false, e.i) end
+    end)
+    if not okE and firstErr == nil then firstErr = errE end
+  end
+  return firstErr
+end
+
+cat("reputation", "평판", 1, function()
+  A.repBusy = true                 -- 펼침/접힘이 쏘는 UPDATE_FACTION 이 다시 수집을 부르지 않게
+  local expanded = {}
+  local ok, recs, total = pcall(repScan, expanded)
+  local okR, errR = pcall(repRestore, expanded)   -- 스캔이 에러로 끝나도 펼친 머리글은 되돌린다
+  A.repBusy = false                                -- 어떤 경로에서도 해제
+  if #expanded > 0 then A.repMuteUntil = A.Now() + 1 end   -- 펼침/접힘 이벤트가 늦게 도착하는 클라이언트 대비
+  if not ok then error(recs, 0) end
+  if not okR or errR ~= nil then error(errR, 0) end
+  if not recs or #recs == 0 then return nil end  -- API 없음, 아직 준비 전(로그인 직후), 읽을 수 있는 진영 0개: 보내지 않고 want/UPDATE_FACTION 으로 다시
+  table.sort(recs, function(a, b)
+    if a.st ~= b.st then return a.st > b.st end
+    if a.v ~= b.v then return a.v > b.v end
+    return a.idx < b.idx
+  end)
+  local out = {}
+  for k = 1, math.min(#recs, A.REP_MAX) do out[k] = recs[k].rec end
+  if total > #out then out[#out+1] = { "x", total, #out } end
+  return out
 end)
 
 -- group: n,<인원> / raid,<0|1> / class,<직업 토큰> (이름 제외)
@@ -1236,6 +1367,7 @@ function A.StateMapMoved()
 end
 
 function A.StateOnEvent(event, arg1)
+  if event == "UPDATE_FACTION" and (A.repBusy or A.Now() < (A.repMuteUntil or 0)) then return end   -- 수집이 일으킨 이벤트
   if event == "ZONE_CHANGED_NEW_AREA" or event == "NEW_WMO_CHUNK" then A.StateMapMoved(); return end
   if event == "TAXIMAP_OPENED" then A.CollectTaxi(); return end
   if event == "TRADE_SKILL_SHOW" then A.CollectRecipes(); return end

@@ -2375,6 +2375,7 @@ class AskService:
         """러너 스트림 스레드에서 질의당 최대 1회. 토큰 확정(원격 조회 없이)·autolink·강등·근거 검증을 거쳐
         최종 ok 레코드를 먼저 쓴다. 최종 결과의 lines 가 같으면 _finish 는 슬롯을 다시 쓰지 않는다."""
         qid = job.qid
+        t_ready = time.time()    # 스트림에서 lines 가 닫힌 시각(파이프라인 화면의 본문 흐름 선의 출발점)
         try:
             with self.lock:
                 if qid in self.giveups:
@@ -2414,6 +2415,12 @@ class AskService:
                 if qid in self._early:
                     self._early[qid]["written"] = written
             if rec is not None:
+                # 시점 표시(접수 기준 초): lines_ready 는 스트림에서 lines 가 닫힌 시각, lines_written 은 슬롯 파일에 쓴 시각이다.
+                # 게임이 그 파일을 읽은 시각은 서비스가 모른다. timing.lines_ms 는 접수 기준이지만 최종 결과가 오면 러너의 값(실행 시작 기준)으로 바뀐다.
+                mk = rec.setdefault("marks", {})
+                mk.setdefault("lines_ready", round(t_ready - job.t_recv, 2))
+                if written:
+                    mk.setdefault("lines_written", round(time.time() - job.t_recv, 2))
                 rec["lines_ms"] = ms
                 rec.setdefault("timing", {})["lines_ms"] = ms
                 rec["lines"], rec["conf"] = list(out["lines"]), out["conf"]

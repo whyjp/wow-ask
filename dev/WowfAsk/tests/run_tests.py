@@ -1403,6 +1403,360 @@ def sc_godjohnson():
           and "## OptionalDeps: GodJohnsonGoldBorder" in toc)
 
 
+QUESTIE_LUA = """
+MOCK.loaded["Questie"] = true
+MOCK.watched = {}
+MOCK.addret = true
+Questie = { API = { isReady = true } }
+C_QuestLog.GetQuestWatchType = function(id) return MOCK.watched[id] end
+C_QuestLog.AddQuestWatch = function(id)
+  MOCK.calls[#MOCK.calls + 1] = "AddQuestWatch:" .. id
+  if MOCK.addret == "error" then error("boom") end
+  if MOCK.addret then MOCK.watched[id] = 0 end
+  return MOCK.addret
+end
+C_AddOns.GetAddOnMetadata = function(name, key) if name == "Questie" and key == "Version" then return "12.18.0" end return nil end
+"""
+LEATRIX_LUA = """
+MOCK.loaded["Leatrix_Maps"] = true
+LeaMapsDB = {}
+SlashCmdList = SlashCmdList or {}
+SlashCmdList["Leatrix_Maps"] = function(m) MOCK.calls[#MOCK.calls + 1] = "LTM:" .. tostring(m) end
+"""
+Q_CLICK = ["OpenQuest:103", "SuperTrackQuest:103"]
+QUESTIE_SW = """
+MOCK.logged = { [103] = 1, [7777] = 2 }
+C_QuestLog.GetLogIndexForQuestID = function(id) return MOCK.logged[id] end
+C_QuestLog.RemoveQuestWatch = function(id) MOCK.calls[#MOCK.calls + 1] = "RemoveQuestWatch:" .. id MOCK.watched[id] = nil end
+"""
+
+
+def sc_map_fallback():
+    print("[map_fallback] 갓존슨 없음 + Questie/Leatrix: 퀘스트 칩 추적 연동, 우선순위, 끄기, 오류 격리, 연속 클릭")
+    # 1. 아무 애드온도 없음: 기존 동작
+    m = npc_mock("mf_none")
+    q = chip_of(m, "q", 103)
+    q._scripts.OnClick(q)
+    check("mf 없음: 표준만(AddQuestWatch 호출 없음), 문구 불변", calls(m)[-2:] == Q_CLICK and "AddQuestWatch:103" not in calls(m) and ui(m, "notice").startswith("퀘스트 보기") and "연동" not in ui(m, "notice"), str(calls(m)))
+    m.slash("questie")
+    check("mf 없음: /wask questie = 없음 안내", "없거나 활성 상태가 아닙니다" in m.chat[-1], m.chat[-1])
+    m.slash("leatrix")
+    check("mf 없음: /wask leatrix = 없음 안내", "없거나 활성 상태가 아닙니다" in m.chat[-1], m.chat[-1])
+    common("mf_none", m)
+    # 2. Questie 있음, 갓존슨 없음
+    m = npc_mock("mf_q", lua=QUESTIE_LUA)
+    q = chip_of(m, "q", 103)
+    q._scripts.OnClick(q)
+    check("mf Questie: 표준(열기+SuperTrack) 뒤에 AddQuestWatch 1회", calls(m)[-3:] == Q_CLICK + ["AddQuestWatch:103"], str(calls(m)))
+    check("mf Questie: 상태 줄 '· Questie 추적 연동'", ui(m, "notice").endswith(" · Questie 추적 연동") and ui(m, "notice").startswith("퀘스트 보기"), ui(m, "notice"))
+    n0 = len(calls(m))
+    q._scripts.OnClick(q)
+    q._scripts.OnClick(q)
+    check("mf 연속 클릭: 이미 추적 중이면 AddQuestWatch 재호출 없음(표준 동작만 반복), 표기 유지",
+          [c for c in calls(m)[n0:] if c.startswith("AddQuestWatch")] == [] and ui(m, "notice").endswith(" · Questie 추적 중"), str(calls(m)[n0:]))
+    m.slash("questie")
+    check("mf Questie: /wask questie = 사용 중 v12.18.0", "Questie 연동: 사용 중 v12.18.0" in m.chat[-1], m.chat[-1])
+    # 지도 칩은 Questie 공개 함수가 없어 표준만
+    g = chip_of(m, "g", 246)
+    n0 = len(calls(m))
+    g._scripts.OnClick(g)
+    check("mf Questie: 지도(NPC) 칩은 표준 웨이포인트만, 연동 표기 없음", calls(m)[n0:] == GJ_STD and ui(m, "notice") == "지도에 표시했습니다: 엘윈 숲 34.5, 84.2", str(calls(m)[n0:]))
+    # 설정 끔 / 켬
+    m.slash("questie off")
+    check("mf 끄기: 설정 저장 + 상태 안내", m.to_py(m.g.WowfAskDB)["integrations"]["questie"] is False and "꺼짐" in m.chat[-1], m.chat[-1])
+    m.lua.execute("MOCK.watched = {}")
+    n0 = len(calls(m))
+    q._scripts.OnClick(q)
+    check("mf 끄기: AddQuestWatch 호출 없음, 표기 없음", calls(m)[n0:] == Q_CLICK and "연동" not in ui(m, "notice"), str(calls(m)[n0:]))
+    m.slash("questie on")
+    n0 = len(calls(m))
+    q._scripts.OnClick(q)
+    check("mf 켜기: 다시 연동", calls(m)[n0:] == Q_CLICK + ["AddQuestWatch:103"], str(calls(m)[n0:]))
+    # 전투 중에는 호출 안 함 (직접 어댑터)
+    I = A(m).Integrations
+    m.lua.execute("MOCK.watched = {}")
+    n0 = len(calls(m))
+    m.mock.combat = True
+    I.TrackQuest(103)
+    m.mock.combat = False
+    check("mf 전투: TrackQuest 호출 안 함", calls(m)[n0:] == [], str(calls(m)[n0:]))
+    for bad in (0, -1, 103.5, None, "103"):
+        I.TrackQuest(bad)
+    check("mf 인자 검증: 잘못된 questID 는 호출 안 함", calls(m)[n0:] == [], str(calls(m)[n0:]))
+    common("mf_q", m)
+    # 3. Questie 준비 안 됨 / API 없음(스텁) / 비활성
+    m = npc_mock("mf_q_notready", lua=QUESTIE_LUA + "Questie.API.isReady = false")
+    q = chip_of(m, "q", 103)
+    q._scripts.OnClick(q)
+    m.slash("questie")
+    check("mf Questie 준비 전: 호출 없음 + 'nofunc' 안내", "AddQuestWatch:103" not in calls(m) and "준비 중" in m.chat[-1], m.chat[-1])
+    common("mf_q_notready", m)
+    m = npc_mock("mf_q_stub", lua=QUESTIE_LUA + "Questie = nil")
+    q = chip_of(m, "q", 103)
+    q._scripts.OnClick(q)
+    check("mf Questie 전역 없음(Interface 0 스텁 등): 호출 없음", "AddQuestWatch:103" not in calls(m) and calls(m)[-2:] == Q_CLICK)
+    common("mf_q_stub", m)
+    m = npc_mock("mf_q_inactive", lua=QUESTIE_LUA + 'MOCK.loaded["Questie"] = nil')
+    q = chip_of(m, "q", 103)
+    q._scripts.OnClick(q)
+    check("mf Questie 비활성(IsAddOnLoaded false): 호출 없음", "AddQuestWatch:103" not in calls(m))
+    common("mf_q_inactive", m)
+    m = npc_mock("mf_q_nofn", lua=QUESTIE_LUA + "C_QuestLog.AddQuestWatch = nil")
+    q = chip_of(m, "q", 103)
+    q._scripts.OnClick(q)
+    check("mf AddQuestWatch 없음: 표준만, 에러 없음", calls(m)[-2:] == Q_CLICK and "연동" not in ui(m, "notice"))
+    common("mf_q_nofn", m)
+    # 4. 호출 오류 격리 / false
+    m = npc_mock("mf_q_err", lua=QUESTIE_LUA + 'MOCK.addret = "error"')
+    q = chip_of(m, "q", 103)
+    q._scripts.OnClick(q)
+    check("mf 오류: pcall 격리, 표준 동작·문구 불변", calls(m)[-3:] == Q_CLICK + ["AddQuestWatch:103"] and ui(m, "notice").startswith("퀘스트 보기") and "연동" not in ui(m, "notice"), str(calls(m)))
+    common("mf_q_err", m)
+    m = npc_mock("mf_q_false", lua=QUESTIE_LUA + "MOCK.addret = false")
+    q = chip_of(m, "q", 103)
+    q._scripts.OnClick(q)
+    check("mf false(추적 한도 등): 표기 없음", "연동" not in ui(m, "notice"))
+    common("mf_q_false", m)
+    # 5. 갓존슨 활성이면 우선: Questie 가 있어도 AddQuestWatch 호출 없음(기존 동작 그대로)
+    m = npc_mock("mf_gj_first", lua=GJ_LUA + QUESTIE_LUA)
+    q = chip_of(m, "q", 103)
+    q._scripts.OnClick(q)
+    check("mf 갓존슨 우선: 훅만(GJHook), AddQuestWatch 없음, 문구 불변", calls(m)[-3:] == Q_CLICK + ["GJHook:103"] and "AddQuestWatch:103" not in calls(m) and "연동" not in ui(m, "notice"), str(calls(m)))
+    # 갓존슨 끔 -> Questie 가 이어받음
+    m.slash("gj off")
+    n0 = len(calls(m))
+    q._scripts.OnClick(q)
+    check("mf /wask gj off: Questie 가 이어받음", calls(m)[n0:] == ["OpenQuest:103", "SuperTrackQuest:103", "GJHook:103", "AddQuestWatch:103"] and ui(m, "notice").endswith(" · Questie 추적 연동"), str(calls(m)[n0:]))
+    common("mf_gj_first", m)
+    # 갓존슨 활성 + IsOriginalAddonActive('Questie') 참: 갓존슨이 SuperTrack 을 따라가지 않으므로 Questie 가 이어받음
+    OA = 'GJCompanion.IsOriginalAddonActive = function(n) MOCK.calls[#MOCK.calls + 1] = "OA:" .. n return MOCK.oa end '
+    m = npc_mock("mf_gj_oa_true", lua=GJ_LUA + QUESTIE_LUA + "MOCK.oa = true " + OA)
+    q = chip_of(m, "q", 103)
+    q._scripts.OnClick(q)
+    check("mf 갓존슨+원본 Questie 활성: Questie 호출 1회, 갓존슨 길안내 호출(GJ:) 없음",
+          calls(m)[-4:] == ["SuperTrackQuest:103", "GJHook:103", "OA:Questie", "AddQuestWatch:103"] and not [c for c in calls(m) if c.startswith("GJ:")] and ui(m, "notice").endswith(" · Questie 추적 연동"), str(calls(m)))
+    common("mf_gj_oa_true", m)
+    m = npc_mock("mf_gj_oa_false", lua=GJ_LUA + QUESTIE_LUA + "MOCK.oa = false " + OA)
+    q = chip_of(m, "q", 103)
+    q._scripts.OnClick(q)
+    check("mf 갓존슨+IsOriginalAddonActive false: 기존 동작(갓존슨 우선, AddQuestWatch 없음)", "AddQuestWatch:103" not in calls(m) and calls(m)[-1] == "GJHook:103" or ("AddQuestWatch:103" not in calls(m) and "GJHook:103" in calls(m)), str(calls(m)))
+    common("mf_gj_oa_false", m)
+    m = npc_mock("mf_gj_oa_err", lua=GJ_LUA + QUESTIE_LUA + 'GJCompanion.IsOriginalAddonActive = function() error("boom") end')
+    q = chip_of(m, "q", 103)
+    q._scripts.OnClick(q)
+    check("mf IsOriginalAddonActive 오류: 기존 판정 유지(갓존슨 우선)", "AddQuestWatch:103" not in calls(m) and "GJHook:103" in calls(m), str(calls(m)))
+    common("mf_gj_oa_err", m)
+    # 갓존슨 비활성(IsAddOnLoaded false) + Questie
+    m = npc_mock("mf_gj_inactive", lua=GJ_LUA + QUESTIE_LUA + 'MOCK.loaded["GodJohnsonGoldBorder"] = nil')
+    q = chip_of(m, "q", 103)
+    q._scripts.OnClick(q)
+    check("mf 갓존슨 비활성 + Questie: Questie 연동", "AddQuestWatch:103" in calls(m))
+    common("mf_gj_inactive", m)
+    # 6. Leatrix: 상태만, 호출 없음(슬래시 직접 호출 안 함)
+    m = npc_mock("mf_ltm", lua=LEATRIX_LUA)
+    q = chip_of(m, "q", 103)
+    q._scripts.OnClick(q)
+    g = chip_of(m, "g", 246)
+    g._scripts.OnClick(g)
+    check("mf Leatrix: 퀘스트/지도 칩 모두 표준만(슬래시·추가 호출 없음), 표기 없음",
+          calls(m) == Q_CLICK + GJ_STD and ui(m, "notice") == "지도에 표시했습니다: 엘윈 숲 34.5, 84.2", str(calls(m)))
+    m.slash("leatrix")
+    check("mf Leatrix: /wask leatrix = 감지 + 인터페이스 없음 안내", "Leatrix Maps 연동: Leatrix Maps" in m.chat[-1] and "공개 인터페이스가 없어" in m.chat[-1], m.chat[-1])
+    m.slash("leatrix off")
+    check("mf Leatrix: 끄기 저장(효과는 없지만 설정 일관)", m.to_py(m.g.WowfAskDB)["integrations"]["leatrix"] is False and "꺼짐" in m.chat[-1], m.chat[-1])
+    common("mf_ltm", m)
+    # 7. Questie + Leatrix 같이
+    m = npc_mock("mf_both", lua=QUESTIE_LUA + LEATRIX_LUA)
+    q = chip_of(m, "q", 103)
+    q._scripts.OnClick(q)
+    check("mf Questie+Leatrix: Questie 만 호출", calls(m)[-3:] == Q_CLICK + ["AddQuestWatch:103"] and not any(c.startswith("LTM") for c in calls(m)), str(calls(m)))
+    common("mf_both", m)
+    # 8. 단일 추적 전환
+    m = npc_mock("mf_switch", lua=QUESTIE_LUA + QUESTIE_SW)
+    q1, q2 = chip_of(m, "q", 103), chip_of(m, "q", 7777)
+    q1._scripts.OnClick(q1)
+    n0 = len(calls(m))
+    q2._scripts.OnClick(q2)
+    check("mf 전환: 새 퀘스트 추적 시 와스크가 추가한 이전 퀘스트 해제 후 추가", calls(m)[n0:] == ["OpenQuest:7777", "SuperTrackQuest:7777", "RemoveQuestWatch:103", "AddQuestWatch:7777"], str(calls(m)[n0:]))
+    n0 = len(calls(m))
+    q2._scripts.OnClick(q2)
+    check("mf 전환: 같은 퀘스트 재클릭은 해제·재추가 없이 유지", not any(c.startswith(("RemoveQuestWatch", "AddQuestWatch")) for c in calls(m)[n0:]) and ui(m, "notice").endswith(" · Questie 추적 중"), str(calls(m)[n0:]))
+    n0 = len(calls(m))
+    q1._scripts.OnClick(q1)
+    check("mf 전환: 되돌아가면 7777 해제 + 103 추가", calls(m)[n0:] == Q_CLICK + ["RemoveQuestWatch:7777", "AddQuestWatch:103"], str(calls(m)[n0:]))
+    # 사용자 원래 추적 보호
+    m = npc_mock("mf_switch_user", lua=QUESTIE_LUA + QUESTIE_SW + "MOCK.watched[103] = 0")
+    q1, q2 = chip_of(m, "q", 103), chip_of(m, "q", 7777)
+    q1._scripts.OnClick(q1)
+    q2._scripts.OnClick(q2)
+    check("mf 사용자 원래 추적(103)은 해제하지 않음, 7777 만 추가", "RemoveQuestWatch:103" not in calls(m) and "AddQuestWatch:103" not in calls(m) and "AddQuestWatch:7777" in calls(m), str(calls(m)))
+    q1._scripts.OnClick(q1)
+    check("mf 사용자 추적 보호: 되돌아가면 와스크가 추가한 7777 만 해제", calls(m)[-1:] == ["RemoveQuestWatch:7777"] or "RemoveQuestWatch:7777" in calls(m)[-2:], str(calls(m)[-3:]))
+    # 로그에서 사라진 이전 퀘스트는 조용히 건너뜀
+    m = npc_mock("mf_switch_gone", lua=QUESTIE_LUA + QUESTIE_SW)
+    q1, q2 = chip_of(m, "q", 103), chip_of(m, "q", 7777)
+    q1._scripts.OnClick(q1)
+    m.lua.execute("MOCK.logged[103] = nil")
+    n0 = len(calls(m))
+    q2._scripts.OnClick(q2)
+    check("mf 이전 퀘스트가 로그에서 사라짐: 해제 호출 없이 새 퀘스트만 추가", "RemoveQuestWatch:103" not in calls(m)[n0:] and "AddQuestWatch:7777" in calls(m)[n0:], str(calls(m)[n0:]))
+    # 사용자가 이미 해제한 이전 퀘스트도 건너뜀
+    m = npc_mock("mf_switch_unwatched", lua=QUESTIE_LUA + QUESTIE_SW)
+    q1, q2 = chip_of(m, "q", 103), chip_of(m, "q", 7777)
+    q1._scripts.OnClick(q1)
+    m.lua.execute("MOCK.watched[103] = nil")
+    q2._scripts.OnClick(q2)
+    check("mf 이전 퀘스트를 사용자가 이미 해제: 해제 호출 없음", "RemoveQuestWatch:103" not in calls(m), str(calls(m)))
+    # 설정 끔: 추가도 해제도 없음
+    m = npc_mock("mf_switch_off", lua=QUESTIE_LUA + QUESTIE_SW)
+    q1, q2 = chip_of(m, "q", 103), chip_of(m, "q", 7777)
+    q1._scripts.OnClick(q1)
+    m.slash("questie off")
+    n0 = len(calls(m))
+    q2._scripts.OnClick(q2)
+    check("mf 설정 끔: 해제도 추가도 없음", calls(m)[n0:] == ["OpenQuest:7777", "SuperTrackQuest:7777"], str(calls(m)[n0:]))
+    # 갓존슨 우선: 전환 로직 미동작
+    m = npc_mock("mf_switch_gj", lua=GJ_LUA + QUESTIE_LUA + QUESTIE_SW)
+    q1, q2 = chip_of(m, "q", 103), chip_of(m, "q", 7777)
+    q1._scripts.OnClick(q1)
+    q2._scripts.OnClick(q2)
+    check("mf 갓존슨 우선: AddQuestWatch/RemoveQuestWatch 모두 없음", not any(c.startswith(("AddQuestWatch", "RemoveQuestWatch")) for c in calls(m)), str(calls(m)))
+    # 전투 중: 호출 없음
+    m = npc_mock("mf_switch_combat", lua=QUESTIE_LUA + QUESTIE_SW)
+    q1 = chip_of(m, "q", 103)
+    q1._scripts.OnClick(q1)
+    n0 = len(calls(m))
+    m.mock.combat = True
+    A(m).Integrations.TrackQuest(7777)
+    m.mock.combat = False
+    check("mf 전투 중 전환 호출 없음", calls(m)[n0:] == [], str(calls(m)[n0:]))
+    # TOC
+    toc = open(os.path.join(ADDON, "WowfAsk.toc"), encoding="utf-8").read()
+    check("mf TOC: OptionalDeps 에 갓존슨, Questie, Leatrix_Maps 폴더명", "## OptionalDeps: GodJohnsonGoldBorder, Questie, Leatrix_Maps" in toc)
+
+
+def SROWS(u):
+    return [u.setRows[i] for i in (1, 2, 3)]
+
+
+def sc_settings():
+    print("[settings] 설정 > 연동: 화면 생성/열기/닫기, 세 행 상태, 토글-저장-슬래시 일치, 미설치 미리 설정, 이후 적용, Leatrix 효과 없음, 전투 중 열기")
+    # 1. 아무 애드온도 없음 (+ DoesAddOnExist 로 미설치 구분)
+    m = npc_mock("set_none", lua='C_AddOns.DoesAddOnExist = function(n) return n == "Questie" end')
+    check("settings: 버튼 존재, 처음엔 화면 없음", A(m).ui.setBtn is not None and A(m).ui.settings is None)
+    m.slash("설정")
+    u = A(m).ui
+    check("settings: /wask 설정 -> 화면 열림, 행 3개(갓존슨, Questie, Leatrix Maps)", u.settings._shown is True and [text(r.name) for r in SROWS(u)] == ["갓존슨", "Questie", "Leatrix Maps"], str([text(r.name) for r in SROWS(u)]))
+    st = [text(r.status) for r in SROWS(u)]
+    check("settings: 상태 문구(미설치 / 설치됨 꺼져 있음 / 미설치+효과 없음), 연동 켜짐 기본",
+          st[0] == "연동 켜짐 · 미설치" and st[1] == "연동 켜짐 · 설치됨, 꺼져 있음" and st[2] == "연동 켜짐 · 미설치 · 효과 없음", str(st))
+    check("settings: 기본 체크 켜짐(저장값 없음=켜짐), 한 줄 설명 3개", all(r.check._checked is True for r in SROWS(u)) and all(text(r.desc) != "" for r in SROWS(u)), str([r.check._checked for r in SROWS(u)]))
+    check("settings: 층 표 일치", not z_table_errors(m), str(z_table_errors(m)[:3]))
+    # 2. 토글 -> 저장 -> 슬래시와 일치 (애드온 없어도 미리 설정)
+    q = u.setRows[2]
+    q.check.Click(q.check)
+    db = m.to_py(m.g.WowfAskDB)
+    check("settings: 미설치 상태에서 끄기 -> integrations.questie=false 저장, 행 상태 갱신", db["integrations"]["questie"] is False and text(q.status).startswith("연동 꺼짐"), str(db.get("integrations")))
+    m.slash("questie")
+    check("settings: 슬래시 /wask questie 도 같은 값(꺼짐)", "꺼짐" in m.chat[-1], m.chat[-1])
+    m.slash("questie on")
+    check("settings: 슬래시로 켜면 화면도 즉시 갱신(체크·문구)", q.check._checked is True and text(q.status).startswith("연동 켜짐"), text(q.status))
+    g = u.setRows[1]
+    g.check.Click(g.check)
+    m.slash("gj")
+    check("settings: 갓존슨 끄기 -> /wask gj 와 일치", m.to_py(m.g.WowfAskDB)["integrations"]["godjohnson"] is False and "꺼짐" in m.chat[-1], m.chat[-1])
+    lx = u.setRows[3]
+    lx.check.Click(lx.check)
+    check("settings: Leatrix 토글 저장 + '효과 없음' 유지", m.to_py(m.g.WowfAskDB)["integrations"]["leatrix"] is False and "효과 없음" in text(lx.status), text(lx.status))
+    # 3. 닫기 / 다시 열기 / options 별칭 / 기억 패널 배타
+    u.setClose.Click(u.setClose)
+    check("settings: 닫기 버튼", u.settings._shown is False)
+    m.slash("options")
+    check("settings: /wask options 로 다시 열림, 열 때 상태 갱신(체크 반영)", u.settings._shown is True and u.setRows[1].check._checked is False and u.setRows[2].check._checked is True)
+    A(m).ToggleMemory()
+    check("settings: 기억 패널을 열면 설정 화면은 닫힘", u.settings._shown is False and u.mem._shown is True)
+    m.slash("설정")
+    check("settings: 설정을 열면 기억 패널은 닫힘", u.settings._shown is True and u.mem._shown is False)
+    u.setBtn.Click(u.setBtn)
+    check("settings: 제목 줄 버튼으로 닫힘", u.settings._shown is False)
+    common("settings_none", m)
+    # 4. 미리 켜 둔 설정이 애드온이 생긴 뒤 적용된다: 끈 채로 시작 -> 나중에 Questie 가 준비됨
+    m = npc_mock("set_later")
+    m.slash("설정")
+    u = A(m).ui
+    q = u.setRows[2]
+    q.check.Click(q.check)
+    qc = chip_of(m, "q", 103)
+    m.lua.execute(QUESTIE_LUA)
+    qc._scripts.OnClick(qc)
+    check("settings: 미설치 때 끈 설정은 Questie 가 생겨도 유지(호출 없음)", "AddQuestWatch:103" not in calls(m))
+    u.settings and m.slash("설정")
+    m.slash("설정")
+    check("settings: 화면 다시 열면 Questie 활성 + 연동 꺼짐 표기", text(u.setRows[2].status) == "연동 꺼짐 · 활성", text(u.setRows[2].status))
+    q.check.Click(q.check)
+    qc._scripts.OnClick(qc)
+    check("settings: 화면에서 켜면 바로 적용(AddQuestWatch)", "AddQuestWatch:103" in calls(m) and text(u.setRows[2].status) == "연동 켜짐 · 활성", str(calls(m)[-3:]))
+    # 5. 처음부터 켜진 채(저장값 true)와 갓존슨 활성 표시
+    m = npc_mock("set_gj", lua=GJ_LUA + QUESTIE_LUA)
+    m.slash("설정")
+    u = A(m).ui
+    check("settings: 갓존슨/Questie 활성 표시, Leatrix 미설치", text(u.setRows[1].status) == "연동 켜짐 · 활성" and text(u.setRows[2].status) == "연동 켜짐 · 활성", str([text(r.status) for r in SROWS(u)]))
+    # 6. Leatrix 감지됨: 효과 없음
+    m = npc_mock("set_ltm", lua=LEATRIX_LUA)
+    m.slash("설정")
+    u = A(m).ui
+    check("settings: Leatrix 감지 -> 지원 안 함 사유 + 효과 없음", "지원 안 함" in text(u.setRows[3].status) and "효과 없음" in text(u.setRows[3].status), text(u.setRows[3].status))
+    # 8. 레이아웃 가정: 안내문 2줄 이하, 첫 행이 안내문 아래, 상태 문구가 칸 폭 안, 설명이 행 높이 안, 핵심(연동 켜짐/꺼짐)이 앞
+    def fw(fs):
+        return fs.GetStringWidth(fs)
+    for tag, lua in (("none", None), ("gj_q", GJ_LUA + QUESTIE_LUA), ("ltm", LEATRIX_LUA), ("q_notready", QUESTIE_LUA + "Questie.API.isReady = false")):
+        m = npc_mock("set_lay_" + tag, lua=lua)
+        m.slash("설정")
+        u = A(m).ui
+        nh = u.setNote.GetStringHeight(u.setNote)
+        first_y = -u.setRows[1].check._point[5]
+        check("settings 레이아웃(%s): 안내문 2줄 이하, 첫 행이 안내문 아래" % tag, nh <= 2 * 16 and first_y >= 34 + nh + 10, f"nh={nh} y={first_y}")
+        bad = []
+        for r in SROWS(u):
+            t = text(r.status)
+            if fw(r.status) > u.setStatusW:
+                bad.append(("status", t, fw(r.status)))
+            if r.desc.GetStringHeight(r.desc) > 2 * 16:
+                bad.append(("desc", text(r.desc)))
+            if not t.startswith("연동 켜짐") and not t.startswith("연동 꺼짐"):
+                bad.append(("front", t))
+        check("settings 레이아웃(%s): 상태 문구 폭 <= %s, 설명 2줄 이하, '연동 켜짐/꺼짐' 앞쪽" % (tag, 378), not bad, str(bad))
+        for r in SROWS(u):   # 끈 상태가 가장 길 수 있으므로 한 번 더
+            r.check.Click(r.check)
+        check("settings 레이아웃(%s): 끈 상태도 폭 안" % tag, all(fw(r.status) <= u.setStatusW for r in SROWS(u)), str([(text(r.status), fw(r.status)) for r in SROWS(u)]))
+        panel_bottom = -u.settings._point[5] + u.setH
+        check("settings 레이아웃(%s): 패널이 창 안에 들어감" % tag, u.setH <= u.h - 30, f"{u.setH} {u.h}")
+    # 9. ESC 로 닫힘, 창을 닫은 뒤 /wask 설정 은 창과 설정을 함께 연다
+    m = npc_mock("set_esc")
+    m.slash("설정")
+    u = A(m).ui
+    esc(m)
+    check("settings: ESC 로 닫히고 가림막도 사라짐", u.settings._shown is False and u.memShield._shown is False)
+    m.slash("설정")
+    u.frame.Hide(u.frame)
+    check("settings: 설정을 연 채 창을 X 로 닫음(창 숨김)", u.frame._shown is False)
+    m.slash("설정")
+    check("settings: 창이 숨겨져 있었으면 /wask 설정 은 창을 열고 설정도 연다(닫지 않음)", u.frame._shown is True and u.settings._shown is True)
+    m.slash("설정")
+    check("settings: 이어서 /wask 설정 은 설정을 닫음(토글)", u.settings._shown is False and u.frame._shown is True)
+    u.frame.Hide(u.frame)
+    m.slash("설정")
+    check("settings: 설정이 닫힌 채 창이 숨겨져 있어도 /wask 설정 은 창+설정 열기", u.frame._shown is True and u.settings._shown is True)
+    common("settings_esc", m)
+    # 7. 전투 중 열기
+    m = npc_mock("set_combat")
+    m.mock.combat = True
+    m.slash("설정")
+    check("settings: 전투 중에도 열림(보호 프레임 아님)", A(m).ui.settings._shown is True)
+    m.mock.combat = False
+    common("settings_combat", m)
+
+
 def sc_waypoint_fallback():
     print("[waypoint_fallback] 웨이포인트 API 없음 -> OpenWorldMap, 둘 다 없음 -> 좌표 출력, 일부 없음")
     m = npc_mock("wp_owm", remove=("UiMapPoint",))
@@ -1537,7 +1891,7 @@ def sc_state_push():
     check("state: quests_done 범위 압축", state_data(m, "quests_done") == [["100-103"], ["150"], ["200-201"]], str(state_data(m, "quests_done")))
     eq = state_data(m, "equipment")
     check("state: equipment 슬롯/아이템/인챈트/보석 + ilvl", ["16", "2493", "1897", "41"] in eq and ["ilvl", "31", "", ""] in eq, str(eq))
-    check("state: stats/reputation/spells/buffs/group", ["sta", "23"] in state_data(m, "stats") and ["76", "5", "1500", "6000"] in state_data(m, "reputation")
+    check("state: stats/reputation/spells/buffs/group", ["sta", "23"] in state_data(m, "stats") and any(r[:4] == ["76", "5", "1500", "6000"] for r in state_data(m, "reputation"))
           and ["6603"] in state_data(m, "spells") and ["2001", "d"] in state_data(m, "buffs") and ["n", "0"] in state_data(m, "group"),
           str(state_data(m, "reputation")))
     check("state: 2단계(bags/money) 기본 꺼짐, GetMoney 미호출", not state_frames(m, "bags") and "GetMoney" not in list(m.mock.forbidden.values()))
@@ -1939,6 +2293,141 @@ def sc_state_budget():
     pid = fnv1a("Player-4321-0A1B2C3D")
     check("preview: 캐릭터 구분 해시 + 상태 버전 N종", f"캐릭터 구분 해시 {pid}" in pv and "상태 버전 12종" in pv, pv)
     common("state_budget", m)
+
+
+# ---------------------------------------------------------------------------- 평판 수집 (fix/rep-collect)
+REP_LABELS = ('FACTION_STANDING_LABEL4 = "중립"; FACTION_STANDING_LABEL5 = "약간 우호적"; FACTION_STANDING_LABEL6 = "우호적"; ')
+REP_FIX = ('MOCK.rep = { headers = { '
+           '{ name = "호드", collapsed = false, kids = { {id=76,name="오그리마",standing=5,min=3000,max=9000,value=4500}, '
+           '{id=530,name="센진 부족",standing=4,min=0,max=3000,value=1200}, '
+           '{id=21,name="빌지워터 무역 회사",standing=4,min=0,max=3000,value=0,inactive=true} } }, '
+           '{ name = "전장", collapsed = true, kids = { {id=729,name="서리늑대 부대",standing=6,min=9000,max=21000,value=10000,war=true}, '
+           '{id=1168,name="비밀 길드",standing=4,min=0,max=3000,value=5} } } } }; ')
+REP_WANT = [["729", "6", "1000", "12000", "서리늑대 부대", "우호적", "10000", "전장", "w"],
+            ["76", "5", "1500", "6000", "오그리마", "약간 우호적", "4500", "호드", ""],
+            ["530", "4", "1200", "3000", "센진 부족", "중립", "1200", "호드", ""],
+            ["21", "4", "0", "3000", "빌지워터 무역 회사", "중립", "0", "호드", "i"]]
+
+
+def rep_mock(name, mode, fixture=REP_FIX, extra="", wait=60):
+    m = new_mock(name, Backend(default={"delay": 0.5}))
+    m.lua.execute(L(REP_LABELS + fixture + "MOCK.RepInstall('" + mode + "'); " + extra))
+    boot(m)
+    m.advance(wait)
+    return m
+
+
+def rep_ver(m):
+    return m.to_py(m.g.WowfAskDB)["chars"][fnv1a("Player-4321-0A1B2C3D")]["ver"].get("reputation")
+
+
+def sc_reputation():
+    print("[reputation] 평판 수집: C_Reputation(현대형)/구형 전역/둘 다/없음, 접힌 머리글 펼침 후 복원, 자기 이벤트 무시, 상한, 시크릿, 단계 이름")
+    for mode in ("modern", "legacy", "both"):
+        m = rep_mock("rep_" + mode, mode)
+        rec = state_data(m, "reputation")
+        check(f"rep_{mode}: 접힌 머리글 아래 진영까지 수집, 길드 제외, 높은 단계 순, 필드(id,단계,값,폭,이름,단계명,절대,머리글,플래그)",
+              rec == REP_WANT, str(rec))
+        check(f"rep_{mode}: 접힌 머리글은 펼쳐 읽고 원래대로 접음(펼침 1, 접음 1)",
+              m.to_py(m.g.MOCK.repCalls) == {"expand": 1, "collapse": 1} and m.g.MOCK.rep.headers[2].collapsed is True,
+              str(m.to_py(m.g.MOCK.repCalls)))
+        check(f"rep_{mode}: 수집이 일으킨 UPDATE_FACTION 은 버전을 올리지 않음", rep_ver(m) in (None, 0), str(rep_ver(m)))
+        m.mock.Fire("UPDATE_FACTION")
+        m.advance(1.5)
+        check(f"rep_{mode}: 실제 UPDATE_FACTION 은 버전 +1", rep_ver(m) == 1, str(rep_ver(m)))
+        # 사용자가 이미 펼쳐 둔 상태는 접지 않는다
+        m.lua.execute("MOCK.rep.headers[2].collapsed = false; MOCK.repCalls.expand = 0; MOCK.repCalls.collapse = 0")
+        A(m).HandleWant(m.lua.table_from({1: "reputation"}))
+        m.advance(3)
+        check(f"rep_{mode}: 펼쳐진 머리글은 그대로(호출 없음)", m.to_py(m.g.MOCK.repCalls) == {"expand": 0, "collapse": 0}
+              and m.g.MOCK.rep.headers[2].collapsed is False, str(m.to_py(m.g.MOCK.repCalls)))
+        common("rep_" + mode, m)
+    # API 없음: 조용히 생략, 에러 없음
+    m = rep_mock("rep_none", "none")
+    check("rep_none: API 가 없으면 reputation 을 보내지 않음(다른 카테고리는 그대로)", not state_frames(m, "reputation") and state_frames(m, "quests"))
+    common("rep_none", m)
+    # 아직 준비 전(행 0개): 보내지 않고, 준비된 뒤 want 로 수집
+    m = rep_mock("rep_late", "modern", "MOCK.rep = { headers = {} }; ")
+    check("rep_late: 행이 0개(로그인 직후)면 빈 목록을 보내지 않음", not state_frames(m, "reputation"))
+    m.lua.execute(L(REP_FIX))
+    A(m).HandleWant(m.lua.table_from({1: "reputation"}))
+    m.advance(3)
+    check("rep_late: 준비된 뒤 want 로 수집", state_data(m, "reputation") == REP_WANT, str(state_data(m, "reputation")))
+    common("rep_late", m)
+    # 성별 단계 이름
+    m = rep_mock("rep_female", "modern", extra='UnitSex = function() return 3 end; FACTION_STANDING_LABEL5_FEMALE = "약간 우호적(여)"; ')
+    rec = state_data(m, "reputation")
+    check("rep_female: 여성 캐릭터는 _FEMALE 단계 이름, 없는 단계는 기본 이름", [r[5] for r in rec] == ["우호적", "약간 우호적(여)", "중립", "중립"], str(rec))
+    # 전역 문자열이 없으면 한국어 표 폴백
+    m = rep_mock("rep_nolabel", "modern", extra='FACTION_STANDING_LABEL4 = nil; FACTION_STANDING_LABEL5 = nil; FACTION_STANDING_LABEL6 = nil; ')
+    check("rep_nolabel: FACTION_STANDING_LABEL 이 없으면 내장 한국어 표", [r[5] for r in state_data(m, "reputation")] == ["우호적", "약간 우호적", "중립", "중립"],
+          str(state_data(m, "reputation")))
+    # 시크릿: 값/이름을 못 읽는 진영은 건너뜀
+    m = rep_mock("rep_secret", "modern", extra='MOCK.S["repname76"] = "secret"; MOCK.S["repvalue"] = "secret"; ')
+    check("rep_secret: 읽을 수 있는 진영이 0개면 보내지 않음(저장된 값을 빈 목록으로 덮지 않음), 에러 없음", not state_frames(m, "reputation"))
+    common("rep_secret", m)
+    m = rep_mock("rep_secret1", "legacy", extra='MOCK.S["repname76"] = "secret"; ')
+    check("rep_secret1: 이름만 시크릿이면 그 진영만 빠짐", [r[0] for r in state_data(m, "reputation")] == ["729", "530", "21"], str(state_data(m, "reputation")))
+    common("rep_secret1", m)
+    # 펼침/접힘 이벤트가 늦게 도착하는 클라이언트(0.1초 뒤): 자기 이벤트로 버전이 오르지 않음
+    m = rep_mock("rep_defer", "modern", extra="MOCK.repDefer = 0.1; ")
+    check("rep_defer: 늦게 도착한 UPDATE_FACTION 도 무시(버전 그대로), 수집은 정상", rep_ver(m) in (None, 0) and state_data(m, "reputation") == REP_WANT,
+          str(rep_ver(m)))
+    common("rep_defer", m)
+    # 접는 함수가 없으면 펼치지 않는다(사용자 창을 되돌릴 수 없으므로): 접힌 머리글 아래는 생략
+    m = rep_mock("rep_nocollapse", "modern", extra="C_Reputation.CollapseFactionHeader = nil; ")
+    check("rep_nocollapse: Collapse 가 없으면 펼치지 않고 보이는 진영만", sorted(r[0] for r in state_data(m, "reputation")) == ["21", "530", "76"]
+          and m.to_py(m.g.MOCK.repCalls)["expand"] == 0 and m.g.MOCK.rep.headers[2].collapsed is True, str(m.to_py(m.g.MOCK.repCalls)))
+    common("rep_nocollapse", m)
+    # 접힌 머리글 3개 + 중첩: 복원은 뒤쪽 행부터(앞에서부터 접으면 뒤 머리글의 행 번호가 밀려 복원이 빠진다)
+    nest = ('MOCK.rep = { headers = { '
+            '{ name = "가", collapsed = true, kids = { {id=101,name="가1",standing=4,min=0,max=3000,value=10}, '
+            '{ name = "가-안쪽", collapsed = true, kids = { {id=102,name="가2",standing=4,min=0,max=3000,value=20} } } } }, '
+            '{ name = "나", collapsed = true, kids = { {id=201,name="나1",standing=4,min=0,max=3000,value=30} } }, '
+            '{ name = "다", collapsed = true, kids = { {id=301,name="다1",standing=4,min=0,max=3000,value=40} } } } }; ')
+    nest_state = ("{ MOCK.rep.headers[1].collapsed, MOCK.rep.headers[1].kids[2].collapsed, MOCK.rep.headers[2].collapsed, MOCK.rep.headers[3].collapsed }")
+    for mode in ("modern", "legacy"):
+        m = rep_mock("rep_nest_" + mode, mode, nest)
+        ids = sorted(int(r[0]) for r in state_data(m, "reputation"))
+        st = m.to_py(m.lua.eval(nest_state))
+        calls = m.to_py(m.g.MOCK.repCalls)
+        check(f"rep_nest_{mode}: 접힌 머리글 4개(중첩 포함) 아래 진영 모두 수집", ids == [101, 102, 201, 301], str(ids))
+        check(f"rep_nest_{mode}: 뒤쪽 행부터 복원 -> 4개 모두 원래대로 접힘(펼침 4, 접음 4)",
+              list(st.values()) == [True, True, True, True] and calls == {"expand": 4, "collapse": 4}, str((st, calls)))
+        common("rep_nest_" + mode, m)
+    # 스캔이 펼친 뒤에 에러로 끝나도: 접어 두고, repBusy 해제, 에러는 보고, 전송 없음
+    def fail_at(n):
+        return ('MOCK.repReads = 0; local _cp = WowfAsk.CallP; WowfAsk.CallP = function(path, ...) '
+                'if path == "C_Reputation.GetFactionDataByIndex" and MOCK.repReads + 1 == ' + str(n) + ' then MOCK.repReads = MOCK.repReads + 1; error("boom") end '
+                'return _cp(path, ...) end; ')
+    base = rep_mock("rep_reads", "modern", nest)
+    total_reads = int(base.g.MOCK.repReads)            # 정상 수집 1회의 행 읽기 수(스캔 + 복원 4)
+    m = rep_mock("rep_scanerr", "modern", nest, wait=0)
+    m.lua.execute(L(fail_at(7)))                       # 스캔 7번째 읽기(머리글 3개를 펼친 뒤)에서 터뜨림
+    A(m).HandleWant(m.lua.table_from({1: "reputation"}))
+    m.advance(5)
+    st = m.to_py(m.lua.eval(nest_state))
+    check("rep_scanerr: 스캔 도중 에러여도 이미 펼친 머리글은 접고 repBusy 해제, 전송 없음",
+          list(st.values()) == [True, True, True, True] and A(m).repBusy is False and not state_frames(m, "reputation"), str((st, A(m).repBusy)))
+    check("rep_scanerr: 에러는 보고됨", len(list(A(m).errors.values())) >= 1 or len(m.lua_errors) >= 1)
+    # 복원 루프 안에서 에러(복원 읽기 2번째): repBusy 는 풀리고 나머지 머리글은 복원, 에러 보고
+    m = rep_mock("rep_resterr", "modern", nest, wait=0)
+    m.lua.execute(L(fail_at(total_reads - 2)))
+    A(m).HandleWant(m.lua.table_from({1: "reputation"}))
+    m.advance(5)
+    st = list(m.to_py(m.lua.eval(nest_state)).values())
+    check("rep_resterr: 복원 중 에러여도 repBusy 해제, 나머지 3개는 접힘, 전송 없음, 에러 보고",
+          A(m).repBusy is False and st.count(True) == 3 and not state_frames(m, "reputation")
+          and (len(list(A(m).errors.values())) >= 1 or len(m.lua_errors) >= 1), str((st, A(m).repBusy)))
+    # 상한: 150개 -> 120개(높은 단계 우선) + 개수 표기
+    big = ('MOCK.rep = { headers = { { name = "많음", collapsed = true, kids = {} } } }; '
+           'for i = 1, 150 do MOCK.rep.headers[1].kids[i] = { id = 2000 + i, name = "진영" .. i, standing = (i % 8) + 1, min = 0, max = 1000, value = i } end; ')
+    m = rep_mock("rep_cap", "modern", big)
+    rec = state_data(m, "reputation")
+    check("rep_cap: 150개 중 120개 + 'x,전체,보낸 수'", len(rec) == 121 and rec[-1] == ["x", "150", "120"], str((len(rec), rec[-1])))
+    check("rep_cap: 높은 단계 우선(공경 8 먼저, 남은 건 낮은 단계)", rec[0][1] == "8" and all(int(r[1]) >= 2 for r in rec[:-1]) and rec[0][0] != "x", str(rec[:2]))
+    check("rep_cap: 접힌 머리글 복원", m.g.MOCK.rep.headers[1].collapsed is True)
+    common("rep_cap", m)
 
 
 # ---------------------------------------------------------------------------- 1Q-N답
@@ -4874,10 +5363,10 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("icon_priority", sc_icon_priority), ("locale_en", sc_locale_en), ("single_lang", sc_single_lang_ko),
              ("icon_fallback", sc_icon_fallback), ("chips_always", sc_chips_always), ("quest_view", sc_quest_view), ("quest_tip", sc_quest_tip), ("quest_alt", sc_quest_alt), ("quest_target", sc_quest_target), ("mappoint", sc_mappoint), ("items", sc_items), ("progress", sc_progress),
              ("quest_pois", sc_quest_pois), ("scrollbar", sc_scrollbar), ("npc", sc_npc),
-             ("waypoint_fallback", sc_waypoint_fallback), ("godjohnson", sc_godjohnson), ("long_answer", sc_long_answer),
+             ("waypoint_fallback", sc_waypoint_fallback), ("godjohnson", sc_godjohnson), ("map_fallback", sc_map_fallback), ("settings", sc_settings), ("long_answer", sc_long_answer),
              ("state_push", sc_state_push), ("state_split", sc_state_split), ("state_combat_want", sc_state_combat_want),
              ("state_taxi", sc_state_taxi), ("state_dirty", sc_state_dirty), ("state_panel", sc_state_panel),
-             ("rpc_rules", sc_rpc_rules), ("rpc_exec", sc_rpc_exec), ("rpc_guard", sc_rpc_guard), ("state_budget", sc_state_budget),
+             ("rpc_rules", sc_rpc_rules), ("rpc_exec", sc_rpc_exec), ("rpc_guard", sc_rpc_guard), ("state_budget", sc_state_budget), ("reputation", sc_reputation),
              ("multi_fast_deep", sc_multi_fast_deep), ("multi_variants", sc_multi_variants), ("window", sc_window),
              ("localdb", sc_localdb), ("zorder", sc_zorder), ("drag", sc_drag), ("threads", sc_threads), ("threads_limits", sc_threads_limits), ("thread_panel", sc_thread_panel), ("ghost", sc_ghost), ("ghost_readonly", sc_ghost_readonly),
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),

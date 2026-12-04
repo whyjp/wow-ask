@@ -49,17 +49,17 @@ KEY_TABLE = {"quest": "questKeys", "npc": "npcKeys", "object": "objectKeys", "it
 USED = {
     "quest": ("name", "startedBy", "finishedBy", "requiredLevel", "questLevel", "requiredRaces", "requiredClasses",
               "objectivesText", "triggerEnd", "sourceItemId", "preQuestGroup", "preQuestSingle", "nextQuestInChain",
-              "zoneOrSort", "requiredMaxLevel", "specialFlags", "exclusiveTo"),
+              "zoneOrSort", "requiredMaxLevel", "specialFlags", "exclusiveTo", "objectives"),
     "npc": ("name", "subName", "minLevel", "maxLevel", "zoneID", "spawns", "rank", "friendlyToFaction", "npcFlags",
-            "questStarts", "questEnds", "factionID"),
-    "object": ("name", "zoneID", "spawns", "questStarts", "questEnds"),
+            "questStarts", "questEnds", "factionID", "waypoints"),
+    "object": ("name", "zoneID", "spawns", "questStarts", "questEnds", "waypoints"),
     "item": ("name", "itemLevel", "requiredLevel", "class", "subClass", "startQuest", "npcDrops", "objectDrops",
              "itemDrops", "vendors", "questRewards", "teachesSpell"),
 }
 # 표 필드의 모양: list(ID 목록), groups(종류별 ID 목록 묶음), zonemap({zone: [[x,y],...]}), record(원자 값)
 SHAPE = {
     "startedBy": "groups", "finishedBy": "groups", "preQuestGroup": "list", "preQuestSingle": "list", "exclusiveTo": "list",
-    "triggerEnd": "record", "objectivesText": "record",
+    "triggerEnd": "record", "objectivesText": "record", "objectives": "record",
     "questStarts": "list", "questEnds": "list", "spawns": "zonemap",
     "npcDrops": "list", "objectDrops": "list", "itemDrops": "list", "vendors": "list", "questRewards": "list",
 }
@@ -353,8 +353,10 @@ class Unresolved(Exception):
     pass
 
 
-def resolve(v, sym: dict, miss: dict):
-    """원시 값 안의 `$ref`/`$expr`/`@키` 를 숫자로. 못 풀면 miss[심볼]+=1 하고 Unresolved."""
+def resolve(v, sym: dict, miss: dict, lenient: bool = False):
+    """원시 값 안의 `$ref`/`$expr`/`@키` 를 숫자로. 못 풀면 miss[심볼]+=1 하고 Unresolved.
+    lenient=True 면 못 푸는 `$ref`(아이콘 종류 `Questie.ICON_TYPE_*` 같은 심볼)만 None(nil)으로 두고 나머지 숫자는 살린다
+    (objectives 필드 전용: 아이콘 심볼 하나 때문에 목표 NPC 전체를 잃지 않게)."""
     if isinstance(v, dict):
         if "$ref" in v:
             a, _, b = v["$ref"].partition(".")
@@ -362,6 +364,8 @@ def resolve(v, sym: dict, miss: dict):
             if tbl is not None and b in tbl:
                 return tbl[b]
             miss[v["$ref"]] = miss.get(v["$ref"], 0) + 1
+            if lenient:
+                return None
             raise Unresolved(v["$ref"])
         if "$expr" in v:
             parts = v["$expr"].split(" ")
@@ -376,14 +380,14 @@ def resolve(v, sym: dict, miss: dict):
         out = {}
         for k, x in v.items():
             if k == "$array":
-                out[k] = [resolve(i, sym, miss) for i in x]
+                out[k] = [resolve(i, sym, miss, lenient) for i in x]
                 continue
             if isinstance(k, str) and k.startswith("@"):
                 k = str(resolve({"$ref": k[1:]}, sym, miss))
-            out[k] = resolve(x, sym, miss)
+            out[k] = resolve(x, sym, miss, lenient)
         return out
     if isinstance(v, list):
-        return [resolve(x, sym, miss) for x in v]
+        return [resolve(x, sym, miss, lenient) for x in v]
     return v
 
 
@@ -550,7 +554,7 @@ def apply_layers(raw: dict, data: dict, fields: dict, log=print) -> dict:
                             ignored[fname] = ignored.get(fname, 0) + 1
                             continue
                         try:
-                            val = resolve(raw_v, sym, miss)
+                            val = resolve(raw_v, sym, miss, lenient=(fname == "objectives"))
                         except Unresolved:
                             continue
                         if op:
