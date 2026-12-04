@@ -1349,6 +1349,17 @@ def collect_name_tokens(res: dict) -> list[tuple[str, str]]:
     return out
 
 
+def _tidy_after_drop(t: str) -> str:
+    """지운 토큰이 남긴 빈 괄호·떠도는 쉼표를 정리한다: '(진주 2개, )' -> '(진주 2개)', '( , 가)' -> '(가)'."""
+    t = re.sub(r"[ \t]*\([ \t,，、]*\)", "", t)
+    t = re.sub(r"\([ \t]*[,，、][ \t]*", "(", t)
+    t = re.sub(r"[ \t]*[,，、][ \t]*\)", ")", t)
+    t = re.sub(r"\([ \t]+", "(", t)
+    t = re.sub(r"[ \t]+\)", ")", t)
+    t = re.sub(r"([,，、])[ \t]*(?:[,，、][ \t]*)+", r"\1 ", t)
+    return re.sub(r"[ \t]{2,}", " ", t).strip()
+
+
 def finalize_refs(res: dict, meta: dict | None = None, ko: dict | None = None, resolver=None,
                   level: int | None = None) -> dict:
     """모델이 쓴 참조 토큰을 확정한다.
@@ -1372,6 +1383,7 @@ def finalize_refs(res: dict, meta: dict | None = None, ko: dict | None = None, r
         if e.get("n"):
             by_name.setdefault((e["k"], e["n"].lower()), []).append(k)
     used_lines, used_all = [], []
+    removed = [0]                                          # 지운 숫자 토큰 수(잔여 구두점 정리 여부 판단)
 
     def make_sub(target):
         def sub(m):
@@ -1382,6 +1394,7 @@ def finalize_refs(res: dict, meta: dict | None = None, ko: dict | None = None, r
             if val.isdigit():
                 key = f"{kind}:{int(val)}"
                 if key not in ents:
+                    removed[0] += 1
                     return ""
             else:
                 cand_keys = by_name.get((kind, val.lower())) or []
@@ -1408,13 +1421,18 @@ def finalize_refs(res: dict, meta: dict | None = None, ko: dict | None = None, r
 
     lines = []
     for ln in res.get("lines") or []:
-        t = dedupe_refs(re.sub(r"[ \t]{2,}", " ", TOKEN_RE.sub(make_sub(used_lines), ln)).strip())   # 이름 토큰이 같은 ID 로 풀려 생긴 중복도 정리
+        r0 = removed[0]
+        t = dedupe_refs(re.sub(r"[ \t]{2,}", " ", TOKEN_RE.sub(make_sub(used_lines), ln)).strip())
+        if removed[0] != r0:
+            t = _tidy_after_drop(t)   # 이름 토큰이 같은 ID 로 풀려 생긴 중복도 정리
         if t:
             lines.append(t)
     res["lines"] = lines
     if res.get("report"):
         def rep_fn(text):
-            return re.sub(r"[ \t]{2,}", " ", TOKEN_RE.sub(make_sub([]), text)).strip()
+            r0 = removed[0]
+            t = re.sub(r"[ \t]{2,}", " ", TOKEN_RE.sub(make_sub([]), text)).strip()
+            return _tidy_after_drop(t) if removed[0] != r0 else t
         res["report"] = _map_strings(res["report"], rep_fn)
     for key, name in (ko or {}).items():
         if key in ents and isinstance(name, str) and name:
