@@ -1,4 +1,5 @@
 """답 서식 규칙(계약 v13.4): 세 개 이상 나열은 '· ' 항목 줄로, 후처리가 목록 줄을 합치거나 깨뜨리지 않는다. 표준 라이브러리만 쓴다."""
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -73,6 +74,18 @@ class EmptyItemTest(unittest.TestCase):
         for t in ("· 가", "1) 가", "문장", "-5 레벨", ">= 10", "[소제목]", "·가"):
             self.assertFalse(is_empty_item(t), repr(t))
         self.assertFalse(is_empty_item(None))
+
+
+
+class StatusLabelParityTest(unittest.TestCase):
+    def test_dashboard_and_addon_share_status_labels(self):
+        root = Path(__file__).resolve().parent
+        js = (root / "dashboard" / "app.js").read_text(encoding="utf-8")
+        lua = (root.parent.parent / "dev" / "WowfAsk" / "UI" / "Wrap.lua").read_text(encoding="utf-8")
+        mj = re.search(r"STATUS_LABELS = new Set\(\[(.*?)\]\)", js, re.S)
+        ml = re.search(r"A\.STATUS_LABELS = \{(.*?)\n\}", lua.replace("\r\n", "\n"), re.S)
+        self.assertTrue(mj and ml)
+        self.assertEqual(set(re.findall(r"'([^']+)'", mj.group(1))), set(re.findall(r'\["([^"]+)"\]', ml.group(1))))
 
 
 if __name__ == "__main__":

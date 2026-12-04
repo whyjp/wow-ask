@@ -23,6 +23,10 @@ A.COLOR_MARK = "ffc8a24a"   -- 항목 표지(불릿, 번호)
 A.COLOR_HEAD = "ffffd100"   -- '[소제목]' 머리말
 A.COLOR_GOLD, A.COLOR_SILVER, A.COLOR_COPPER = "ffffd100", "ffc7c7cf", "ffeda55f"   -- 게임 화폐 글자색
 A.HEAD_MAX_CHARS = 24       -- 머리말로 보는 대괄호 안 글자 수 상한(대시보드 lineKind 와 같다)
+A.STATUS_LABELS = {          -- 줄 머리 상태 표지(머리말 아님). 대시보드 app.js STATUS_LABELS 와 같게 유지
+  ["진행 중"] = true, ["완료"] = true, ["완료 가능"] = true, ["받을 수 있음"] = true, ["지금 받을 수 있음"] = true,
+  ["받을 수 없음"] = true, ["대기"] = true, ["레벨이 모자라 대기"] = true, ["선행 필요"] = true, ["불가"] = true,
+}
 
 -- 줄 머리 '>' -> (단계, 나머지)
 function A.ParseLevel(line)
@@ -59,16 +63,34 @@ function A.SplitHeading(s)
   local n = 0
   for _ in string.gmatch(label, "[%z\1-\127\194-\244][\128-\191]*") do n = n + 1 end
   if n > A.HEAD_MAX_CHARS then return nil end
+  -- 줄 머리 상태 표지는 머리말이 아니다: '[진행 중] {q:1}' 처럼 라벨 바로 뒤에 참조 토큰이 오거나, 라벨이 알려진 상태 낱말이면 제외(대시보드 lineKind 와 같은 규칙)
+  if string.sub(tail, 1, 1) == "{" or A.STATUS_LABELS[label] then return nil end
   return label, tail
 end
 
--- 금액('3골드', '30실버', '5코퍼', '1,200골드') 강조. 색, 링크, 아이콘 구간 밖의 평문에만 적용하고, 단위마다 따로 색을 여닫는다(어절 단위 줄바꿈이 공백에서 끊을 수 있게).
+-- 금액('3골드', '30실버', '5코퍼', '1,200골드', '1.5골드', '25-30골드') 강조. 색, 링크, 아이콘 구간 밖의 평문에만 적용하고, 단위마다 따로 색을 여닫는다(어절 단위 줄바꿈이 공백에서 끊을 수 있게).
 local MONEY = { { "골드", "COLOR_GOLD" }, { "실버", "COLOR_SILVER" }, { "코퍼", "COLOR_COPPER" } }
 function A.EmphasizeMoney(s)
   if type(s) ~= "string" or not string.find(s, "%d") then return s end
+  -- 숫자 덩어리(쉼표, 소수점, 범위 '-' '~' 포함)를 단위와 함께 한 번에 칠한다: 1.5골드, 25-30골드, 1,200골드
   local function plain(run)
     for _, u in ipairs(MONEY) do
-      run = string.gsub(run, "(%d[%d,]*)" .. u[1], function(d) return "|c" .. A[u[2]] .. d .. u[1] .. "|r" end)
+      local parts, pos = {}, 1
+      while true do
+        local s1, e1 = string.find(run, u[1], pos, true)
+        if not s1 then break end
+        local b = s1
+        while b > pos and string.find(string.sub(run, b - 1, b - 1), "[%d,%.~%-]") do b = b - 1 end
+        while b < s1 and not string.find(string.sub(run, b, b), "%d") do b = b + 1 end   -- 앞쪽 '-', '.', ',' 는 금액이 아니다
+        if b < s1 then
+          parts[#parts+1] = string.sub(run, pos, b - 1) .. "|c" .. A[u[2]] .. string.sub(run, b, e1) .. "|r"
+        else
+          parts[#parts+1] = string.sub(run, pos, e1)
+        end
+        pos = e1 + 1
+      end
+      parts[#parts+1] = string.sub(run, pos)
+      run = table.concat(parts)
     end
     return run
   end

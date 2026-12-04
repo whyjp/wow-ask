@@ -5544,7 +5544,7 @@ def sc_indent_guard():
     common("indent_guard", m)
 
 
-# ---------------------------------------------------------------------------- 답 서식(목록·머리말·금액) 폴리싱 (계약 v13.3)
+# ---------------------------------------------------------------------------- 답 서식(목록·머리말·금액) 폴리싱 (계약 v13.4)
 # 사용자 질문 예시 '다음 레벨 성장' 답을 새 형식으로 쓴 것(모델이 쓰는 원형: 나열은 '- ' 줄). 백엔드 정규화를 거쳐 슬롯으로 간다.
 FORMAT_RAW = [
     "28레벨에 새로 배우는 주문은 여섯 개입니다.",
@@ -5567,7 +5567,7 @@ def format_mock(name, raw=FORMAT_RAW):
 
 
 def sc_format():
-    print("[format] 답 서식: '- ' 목록 -> 금색 불릿 + 걸이식, 머리말 색·위 간격, 목록 뒤 문장 간격, 번호 색, 금액 강조, 링크·칩·툴팁 유지")
+    print("[format] 답 서식: '- ' 목록 -> 금색 불릿 + 걸이식, 머리말 색·위 간격, 목록 뒤 문장 간격, 번호 색, 금액 강조, 링크·버튼·툴팁 유지")
     m, lines = format_mock("format")
     # 백엔드: '- ' 는 표준 '· ' 로(두 번째 목록 경로를 만들지 않는다)
     check("format: 백엔드 정규화 '- ' -> '· '(중첩 없음, 나머지 줄 불변)", lines[2:8] == ["· " + r[2:] for r in FORMAT_RAW[2:8]] and lines[0] == FORMAT_RAW[0]
@@ -5610,10 +5610,10 @@ def sc_format():
           "|c" + A(m).COLOR_SILVER + "55실버|r" in raw and "|c" + A(m).COLOR_GOLD + "3골드|r" in raw and "|c" + A(m).COLOR_SILVER + "30실버|r" in raw
           and "|c" + A(m).COLOR_COPPER + "5코퍼|r" in raw, raw[-300:])
     check("format: 색 코드가 줄을 넘지 않음(줄마다 |c 와 |r 개수 같음)", all(r.count("|c") == r.count("|r") for r in rrows))
-    # 링크: 불릿 줄 안 토큰도 하이퍼링크, 칩 줄, 툴팁
+    # 링크: 불릿 줄 안 토큰도 하이퍼링크, 버튼 줄, 툴팁
     check("format: 불릿/번호 줄 안의 링크 토큰이 하이퍼링크로(끊기지 않음)", any(r.startswith(mark) and "|Hwfa:s:116|h" in r and r.count("|H") * 2 == r.count("|h") for r in rrows)
           and any("|Hwfa:i:2589|h" in r and r.count("|H") * 2 == r.count("|h") for r in rrows))
-    check("format: 링크 아이콘 칩 줄은 그대로(참조 개수만큼 칩)", b.chips is not None and len(b.chips) == len(REFS))
+    check("format: 링크 아이콘 버튼 줄은 그대로(참조 개수만큼 버튼)", b.chips is not None and len(b.chips) == len(REFS))
     fr = b.frame
     fr._scripts.OnHyperlinkEnter(fr, "wfa:s:116")
     tt = [U(x) for x in m.mock.tt.values()]
@@ -5715,6 +5715,37 @@ def sc_format_growth():
         print("---- RAW"); print(raw); print("---- PLAIN"); print("\n".join(rows)); print(f"bodyH={b.bodyH} bodyW={b.body._w}")
 
 
+def sc_format_status():
+    print("[format_status] 줄 머리 상태 표지는 머리말이 아니다(빈 줄·금색 없음), 진짜 머리말은 그대로. 소수·범위 금액")
+    raw = ["[진행 중] {q:7777}", "[지금 받을 수 있음] {q:8888}", "[레벨이 모자라 대기] {q:7777}", "[완료] 디딤돌", "[대기]",
+           "[가는 길] 엘윈 숲으로 가세요", "[새로 배우는 주문]", "- 눈보라 2레벨"]
+    m, lines = format_mock("format_status", raw)
+    b = last_bubble(m, ("bot",))
+    rawbody = text(b.body)
+    rows = unstyle(rawbody).split("\n")
+    head = "|c" + A(m).COLOR_HEAD + "["
+    check("format_status: 상태 표지 줄 5개는 연달아 붙고(빈 줄 없음) 금색 머리말이 아니다", [i for i, r in enumerate(rows) if r == ""] == [5, 7]
+          and rows[6].startswith("[가는 길]") and rows[8] == "[새로 배우는 주문]" and rows[9].startswith("· 눈보라") and sum(1 for r in rawbody.split("\n") if r.startswith(head)) == 2, str(rows))
+    check("format_status: 진짜 머리말 둘(가는 길, 새로 배우는 주문)만 줄 머리 금색", [r for r in rawbody.split("\n") if r.startswith(head)] == [head + "가는 길]|r 엘윈 숲으로 가세요", head + "새로 배우는 주문]|r"])
+    check("format_status: 상태 표지 줄의 토큰 링크는 그대로", rawbody.count("|Hwfa:q:7777|h") == 2 and rawbody.count("|Hwfa:q:8888|h") == 1)
+    sh = A(m).SplitHeading
+    def hd(x):
+        r = sh(L(x))
+        return None if r is None else U(r[0])
+    check("format_status: SplitHeading 판정(상태 낱말, 라벨 뒤 토큰은 제외 / 일반 라벨은 머리말)",
+          hd("[진행 중] {q:1}") is None and hd("[완료]") is None and hd("[대기] 문장") is None and hd("[아무거나] {g:5}") is None
+          and hd("[가는 길] 문장") == "가는 길" and hd("[진행 중인 퀘스트] 문장") == "진행 중인 퀘스트" and hd("[새로 배우는 주문]") == "새로 배우는 주문")
+    em = A(m).EmphasizeMoney
+    g, s_, c = "|c" + A(m).COLOR_GOLD, "|c" + A(m).COLOR_SILVER, "|c" + A(m).COLOR_COPPER
+    def mo(x):
+        return U(em(L(x)))
+    check("format_status: 소수·범위 금액은 숫자 전체를 한 덩어리로", mo("1.5골드") == g + "1.5골드|r" and mo("25-30골드") == g + "25-30골드|r"
+          and mo("5~10실버") == s_ + "5~10실버|r" and mo("1,200골드") == g + "1,200골드|r" and mo("약 3.5코퍼입니다") == "약 " + c + "3.5코퍼|r입니다", mo("25-30골드"))
+    check("format_status: 앞쪽 부호·마침표와 숫자 없는 단위는 칠하지 않음, 두 단위 연속",
+          mo("-골드") == "-골드" and mo("끝.골드") == "끝.골드" and mo("3골드 30실버") == g + "3골드|r " + s_ + "30실버|r", mo("3골드 30실버"))
+    common("format_status", m)
+
+
 SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt_growth), ("cache", sc_cache),
              ("timeout", sc_timeout), ("error", sc_error), ("exhaust", sc_exhaust), ("reload", sc_reload),
              ("combat", sc_combat), ("api_missing", sc_api_missing), ("ask", sc_ask), ("meta_off", sc_meta_off),
@@ -5735,7 +5766,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
              ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules),
              ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard),
-             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth)]
+             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status)]
 
 
 def main():

@@ -60,7 +60,7 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collec
 - 머리말 라벨은 금색이고 첫 줄이 아니면 위에 빈 줄 하나, 목록이 끝나고 이어지는 문장 위에도 빈 줄 하나가 들어간다. 항목 사이에는 빈 줄이 없다.
 - `3골드`, `30실버`, `5코퍼` 같은 금액은 단위마다 화폐 색(링크·색 구간 안은 제외)이다.
 - 색은 렌더 시점에만 붙고 저장·슬롯 텍스트는 평문이다. 불릿 글리프는 `WowfAsk.BULLET`(기본 `·`)이라 게임에서 `/run WowfAsk.BULLET = "•"` 로 바꿔 볼 수 있다(`•` 글꼴 지원은 `[미검증]`).
-- 서식 함수가 실패하면 줄을 그대로 잇는 기존 경로로 돌아간다. 시험: `format`, `format_edge`, `format_growth`(오프라인 테스트 절).
+- 서식 함수가 실패하면 줄을 그대로 잇는 기존 경로로 돌아간다. 시험: `format`, `format_edge`, `format_growth`, `format_status`(오프라인 테스트 절).
 
 ## v13.0 퀘스트 제목 수집 COLLECT (계약 27절) — 새 파일 `Query/Collect.lua`
 - 백엔드가 요청하는 **고정 수집 루틴**이다(전용 동사 COLLECT, 슬롯 레코드 `status="collect"`). 임의 API 실행 통로가 아니고 일반 RPC 규칙(`Rpc.lua`, `Request*` 거부)은 그대로다. 호출 API 는 `C_QuestLine.RequestQuestLinesForMap`, `GetAvailableQuestLines`, `GetQuestLineQuests`, `C_QuestLog.GetQuestsOnMap`, `RequestLoadQuestByID`, `GetTitleForQuestID` 6개뿐(`A.COLLECT_API` 하드코딩, 존재 검사 뒤 `pcall`).
@@ -453,4 +453,4 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collec
   - fallback(모던 API가 없을 때 폴백 경로), secret(감춘 값을 버리고 필드 생략, 감춘 값을 연결·비교하면 mock이 에러를 낸다)
   - widgets(BackdropTemplate, WHITE8X8, UIPanelCloseButton, 위젯 템플릿)
   - zorder(UI 층 순서: 모든 프레임의 strata/level이 `A.Z`와 일치, 기억 패널 > 말풍선·대화 영역, 패널 자식 > 패널, 패널이 열린 동안 늦게 생긴 말풍선도 아래, 가림막의 마우스·휠 흡수와 덮는 범위, 닫기 3경로, 창 크기·UIParent 크기 무관). mock은 strata 상속, 생성 시 부모 level+1, 부모 level 비전파, `SetScrollChild`의 level 상승, 템플릿 하위 프레임(`MOCK.templateSub`)을 흉내 낸다.
-  - indent, indent_plain, indent_guard(v13.2 들여쓰기·걸이식 줄바꿈), format, format_edge, format_growth(v13.4 답 서식: 목록·머리말·금액 색, 빈 줄 간격, 링크·칩·투명 모드·창 크기 유지)
+  - indent, indent_plain, indent_guard(v13.2 들여쓰기·걸이식 줄바꿈), format, format_edge, format_growth, format_status(v13.4 답 서식: 목록·머리말·금액 색, 빈 줄 간격, 링크·버튼·투명 모드·창 크기 유지)
