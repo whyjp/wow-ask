@@ -277,6 +277,38 @@
     if (k === 's' && num(e.rk) !== null) out.push(`랭크 ${e.rk}`);
     return out;
   }
+  // NPC 종류(nk, docs/11 33절): 아이콘은 종류별 마스크 SVG(style.css), 글자는 title 과 참조 목록 값 칩. 모르는 값은 일반 NPC.
+  const NPC_KIND = { boss: '보스', flight: '비행 조련사', inn: '여관주인', bank: '은행원', trainer: '교관', vendor: '상인' };
+  const NPC_GRADE = { 1: '엘리트', 2: '희귀 엘리트', 3: '보스', 4: '희귀' };
+  function npcKind(e) {
+    const nk = str(e && e.nk);
+    return Object.prototype.hasOwnProperty.call(NPC_KIND, nk) ? nk : '';
+  }
+  // NPC 값 칩(전부 선택 필드, 없으면 건너뜀). full=false 면 본문 한 줄용: 보스 표지와 레벨만.
+  function npcValues(e, full) {
+    const out = [];
+    if (!e) return out;
+    if (npcKind(e) === 'boss') out.push('보스');
+    const lv = num(e.lv);
+    const lx = num(e.lx);
+    if (lv !== null && lv >= 1 && lv <= 100) out.push(lx !== null && lx > lv ? `Lv ${lv}-${lx}` : `Lv ${lv}`);
+    if (!full) return out;
+    const cl = num(e.cl);
+    if (cl !== null && NPC_GRADE[cl] && !(cl === 3 && out.includes('보스'))) out.push(NPC_GRADE[cl]);
+    const sub = str(e.sub).trim();
+    if (sub) out.push(`<${sub}>`);
+    const dg = str(e.dg).trim();
+    if (dg) out.push(`${str(e.dk) === 'raid' ? '레이드' : '던전'} ${dg}`);
+    return out;
+  }
+  // 마우스 올림 설명(title): 여러 줄(줄바꿈). NPC 는 종류, 값, 위치(좌표가 던전 입구면 '입구')
+  function refTitle(e, k) {
+    if (k !== 'g') return KIND[k];
+    const loc = entLocation(e);
+    const kind = NPC_KIND[npcKind(e)];
+    return [kind ? `${KIND.g} (${kind})` : KIND.g, ...npcValues(e, true).filter((v) => v !== '보스'),
+      loc ? `${str(e && e.loc) === 'entrance' ? '입구' : '위치'}: ${loc}` : ''].filter(Boolean).join('\n');
+  }
   // NPC 위치: `지역 (x, y)`. 지역은 zone_ko 가 있으면 한글만, 없으면 영어 zone 만(병기 금지)
   function entLocation(e, bare) {
     if (!e) return '';
@@ -414,7 +446,11 @@
   })();
   function iconBox(e, k, size, alt) {
     const box = h('span', { class: `ic ic-${size} ic-${k}`, 'aria-hidden': 'true' });
-    const fallback = () => { clear(box); box.classList.add('ic-fallback'); box.textContent = KIND_CHAR[k]; };
+    const fallback = () => {
+      clear(box);
+      if (k === 'g') box.classList.add('ic-npc', `ic-npc-${npcKind(e) || 'npc'}`);   // NPC: 글자 대신 종류 아이콘(마스크 SVG)
+      else { box.classList.add('ic-fallback'); box.textContent = KIND_CHAR[k]; }
+    };
     const src = iconSrc(e, k, alt);
     if (!src) { fallback(); return box; }
     box.dataset.src = src;
@@ -426,25 +462,23 @@
   // 대시보드 본문용 인라인 참조: [표지][아이콘] 이름 [값칩]
   function refInline(k, id, ents) {
     const e = lookup(ents, k, id);
-    const loc = k === 'g' ? entLocation(e) : '';
-    return h('span', { class: `ref ref-${k}`, title: loc ? `${KIND[k]} · ${loc}` : KIND[k] },
+    return h('span', { class: `ref ref-${k}${k === 'g' && npcKind(e) ? ` ref-nk-${npcKind(e)}` : ''}`, title: refTitle(e, k) },
       h('span', { class: 'ref-kind' }, KIND[k]),
       h('span', { class: 'ref-head' }, iconBox(e, k, 24), nameNode(e, k, id, 'ref-name')),
-      entValues(e, k).map((v) => h('span', { class: 'ref-val' }, v)));
+      (k === 'g' ? npcValues(e, false) : entValues(e, k)).map((v) => h('span', { class: 'ref-val' }, v)));
   }
   // 제목·핵심 한 줄용: 아이콘 + 이름만 (값은 참조 목록과 title)
   function refCompact(k, id, ents) {
     const e = lookup(ents, k, id);
-    const tip = [KIND[k], ...entValues(e, k), ...(k === 'g' && entLocation(e) ? [entLocation(e)] : [])].join(', ');
-    return h('span', { class: `ref ref-compact ref-${k}`, title: tip },
+    const tip = k === 'g' ? refTitle(e, k) : [KIND[k], ...entValues(e, k)].join(', ');
+    return h('span', { class: `ref ref-compact ref-${k}${k === 'g' && npcKind(e) ? ` ref-nk-${npcKind(e)}` : ''}`, title: tip },
       h('span', { class: 'ref-head' }, iconBox(e, k, 22), nameNode(e, k, id, 'ref-name')));
   }
   // 인게임 상자용: 게임 말풍선처럼 [아이콘16] 색 이름 (Lv N)
   function refGame(k, id, ents) {
     const e = lookup(ents, k, id);
     const vals = k === 'g' ? [] : entValues(e, k);       // NPC 위치는 본문에 쓰지 않는다: 툴팁(title)으로
-    const loc = k === 'g' ? entLocation(e) : '';
-    return h('span', { class: `gref gref-${k}`, title: loc ? `${KIND[k]} · ${loc}` : KIND[k] },
+    return h('span', { class: `gref gref-${k}${k === 'g' && npcKind(e) ? ` gref-nk-${npcKind(e)}` : ''}`, title: refTitle(e, k) },
       h('span', { class: 'ref-head' }, iconBox(e, k, 16), h('span', { class: 'gref-name' }, entName(e, k, id))),
       vals.length ? h('span', { class: 'gref-val' }, ` (${vals.join(', ')})`) : null);
   }
@@ -1738,7 +1772,7 @@
     const order = { s: 0, q: 1, g: 2, i: 3 };
     list.sort((a, b) => order[a.k] - order[b.k]);
     const tbody = h('tbody', null, list.map((e) => {
-      const vals = e.k === 'g' ? [] : entValues(e, e.k);
+      const vals = e.k === 'g' ? npcValues(e, true) : entValues(e, e.k);
       if (e.k === 'q' && num(e.min) !== null) vals.push(`최소 Lv ${e.min}`);
       const url = wowdbUrl(e);
       return h('tr', null,
@@ -1746,7 +1780,7 @@
         h('td', { class: 'ref-ic-cell' }, iconBox(e, e.k, 24)),
         h('th', { scope: 'row', class: `ref-${e.k}` }, h('span', { class: 'ref-name' }, entName(e, e.k, e.id))),
         h('td', null, vals.map((v) => h('span', { class: 'ref-val' }, v))),
-        h('td', { class: 'ref-loc' }, e.k === 'g' ? entLocation(e) : ''),
+        h('td', { class: 'ref-loc' }, e.k === 'g' ? `${str(e.loc) === 'entrance' && entLocation(e) ? '입구 ' : ''}${entLocation(e)}` : ''),
         h('td', null, url ? h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, 'wowdb에서 보기') : ''));
     }));
     return h('div', { class: 'block' },
