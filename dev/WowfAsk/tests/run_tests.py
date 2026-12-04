@@ -6194,6 +6194,84 @@ def sc_race_theme():
 
 
 
+FONT_WASK = "Interface\\AddOns\\WowfAsk\\Fonts\\WantedSans-Regular.ttf"
+FONT_GAME = "Fonts\\2002.TTF"   # mock 의 STANDARD_TEXT_FONT
+
+
+def font_probe(u):
+    """글꼴이 적용돼야 하는 글자 칸들의 (이름, 현재 글꼴, 크기) 목록."""
+    bots = [b for b in (u.bubbles[k] for k in u.bubbles) if b is not None and b.body is not None]
+    items = [("title", u.title), ("subtitle", u.subtitle), ("input", u.input), ("send", u.send._fs), ("chip", u.chips.hunt._fs), ("bubble", bots[0].body)]
+    return [(n, U(o._font) if o._font is not None else None, o._size) for n, o in items]
+
+
+def font_fail(m, *paths):
+    lit = ",".join('["%s"]=true' % p.replace("\\", "\\\\") for p in paths)
+    m.lua.execute("MOCK.fontFail = {%s}" % lit if paths else "MOCK.fontFail = nil")
+
+
+def sc_font():
+    print("[font] 글꼴: 기본 와스크, 게임 글꼴 선택, 파일 없음/SetFont 실패 대체, 즉시 반영(크기 보존), 설정 화면, 슬래시, 잘못된 저장값")
+    m = npc_mock("font_a")
+    u = A(m).ui
+    p = font_probe(u)
+    check("font: 기본은 와스크 글꼴(제목, 부제, 입력창, 버튼 글자, 말풍선 본문 모두)", all(f == FONT_WASK for _, f, _ in p), str(p))
+    check("font: 크기는 그대로(제목 18, 입력창 16, 말풍선 16, 부제 13), 버튼은 템플릿 크기 유지", dict((n, s) for n, _, s in p if n != "send" and n != "chip") == {"title": 18, "subtitle": 13, "input": 16, "bubble": 16}
+          and p[3][2] == 12 and p[4][2] == 12, str(p))
+    check("font: Kit.fontPath() 는 후보 중 앞선 것(와스크)", U(u.kit.fontPath()) == FONT_WASK)
+    check("font: ◀ ▶ 접기 탭은 Wanted Sans 에 없는 기호라 게임 글꼴", U(u.thrToggle.waLabel._font) == FONT_GAME, str(u.thrToggle.waLabel._font))
+    check("font: 위젯 호출 누락 없음(GetFont 등)", not [x for x in m.mock.missing.values() if ":SetBackdrop" not in x], str(list(m.mock.missing.values())[:5]))
+    # 설정 화면
+    m.slash("설정")
+    st = text(u.fontStatus)
+    check("font: 설정 화면에 글꼴 구역(버튼 둘, 현재 선택은 대괄호, 상태 한 줄)", sorted(u.fontBtns.keys()) == ["game", "wask"]
+          and text(u.fontBtns.wask.btn).startswith("[와스크 글꼴(Wanted Sans, 대시보드와 같음)") and text(u.fontBtns.game.btn) == "전체 공통 글꼴(게임 전역 글꼴 따르기)"
+          and st == "지금: 와스크 글꼴 (Wanted Sans, 대시보드와 같음)", f"{text(u.fontBtns.wask.btn)} | {st}")
+    check("font: 설정 패널이 창 안(최소 크기 기준 높이 상한)에 들어감", u.setH <= u.h - 30 and u.settings._shown is True, f"{u.setH} {u.h}")
+    # 게임 글꼴 선택: 즉시 반영, 저장
+    g = u.fontBtns.game.btn
+    g.Click(g)
+    p2 = font_probe(u)
+    db = db_of(m)
+    check("font: 전체 공통 글꼴 버튼 -> 모든 글자 칸이 STANDARD_TEXT_FONT, 크기 보존, 저장 font='game'", all(f == FONT_GAME for _, f, _ in p2) and [s for _, _, s in p2] == [s for _, _, s in p] and db.get("font") == "game", str(p2))
+    check("font: 상태 문구와 대괄호가 게임 글꼴로 갱신", text(u.fontStatus) == "지금: 전체 공통 글꼴 (게임 전역 글꼴을 따름)" and text(u.fontBtns.game.btn).startswith("[전체 공통 글꼴")
+          and not text(u.fontBtns.wask.btn).startswith("["), f"{text(u.fontStatus)}")
+    m.lua.execute('STANDARD_TEXT_FONT = "Fonts\\\\ARKai_T.ttf"')
+    m.slash("font game")
+    check("font: STANDARD_TEXT_FONT 를 다른 애드온이 바꾸면 다시 적용할 때 그 값을 쓴다", U(u.title._font) == "Fonts\\ARKai_T.ttf", str(u.title._font))
+    m.slash("글꼴 wask")
+    p3 = font_probe(u)
+    check("font: /wask 글꼴 wask -> 와스크 글꼴로 복귀, 기본값은 저장하지 않음(font 키 없음)", all(f == FONT_WASK for _, f, _ in p3) and "font" not in db_of(m), str((p3, db_of(m).get("font"))))
+    m.slash("font")
+    check("font: /wask font 만 치면 상태와 사용법(변경 없음)", "사용법" in m.chat[-1] and "wask" in m.chat[-1] and U(u.title._font) == FONT_WASK, m.chat[-1])
+    m.slash("font bogus")
+    check("font: 알 수 없는 값은 거절하고 그대로", "알 수 없는 값" in m.chat[-1] and U(u.title._font) == FONT_WASK and "font" not in db_of(m), m.chat[-1])
+    check("font: Kit.setFontSetting 은 잘못된 값이면 false", u.kit.setFontSetting("bogus") is False and u.kit.setFontSetting(None) is False and "font" not in db_of(m))
+    # 파일 없음 / SetFont 실패 대체
+    m2 = npc_mock("font_b", lua='MOCK.fontFail = {["%s"]=true}' % FONT_WASK.replace("\\", "\\\\"))
+    u2 = A(m2).ui
+    p4 = font_probe(u2)
+    check("font: 와스크 글꼴이 로드되지 않으면(SetFont false) 게임 글꼴로 대체, 입력창 포함", all(f == FONT_GAME for _, f, _ in p4), str(p4))
+    m2.slash("설정")
+    check("font: 대체 중이면 상태 문구가 알려 준다", text(u2.fontStatus) == "지금: 와스크 글꼴을 읽지 못해 게임 글꼴을 쓰는 중", text(u2.fontStatus))
+    font_fail(m2)   # 글꼴 파일이 생겼다고 가정(클라이언트 재시작을 흉내)
+    u2.fontBtns.wask.btn.Click(u2.fontBtns.wask.btn)
+    check("font: 다시 적용하면 와스크 글꼴로 올라간다(설정 버튼으로 재시도)", all(f == FONT_WASK for _, f, _ in font_probe(u2)) and text(u2.fontStatus) == "지금: 와스크 글꼴 (Wanted Sans, 대시보드와 같음)", text(u2.fontStatus))
+    m3 = npc_mock("font_c", lua='MOCK.fontFail = {["%s"]=true, ["%s"]=true}' % (FONT_WASK.replace("\\", "\\\\"), FONT_GAME.replace("\\", "\\\\")))
+    u3 = A(m3).ui
+    check("font: 게임 글꼴도 안 되면 글꼴 객체(제목 GameFontHighlight, 입력창 ChatFontNormal)", U(u3.title._fontObj) == "GameFontHighlight" and U(u3.input._fontObj) == "ChatFontNormal",
+          str((u3.title._fontObj, u3.input._fontObj)))
+    # 저장값 방어
+    for tag, sv, want in (("bogus", 'WowfAskDB = { font = "bogus" }', FONT_WASK), ("number", "WowfAskDB = { font = 7 }", FONT_WASK), ("game", 'WowfAskDB = { font = "game" }', FONT_GAME), ("table", "WowfAskDB = { font = {} }", FONT_WASK)):
+        mm = theme_mock("font_sv_" + tag, sv=sv)
+        mm.slash("")
+        uu = A(mm).ui
+        check(f"font: 저장값 {tag} -> {want.split(chr(92))[-1]}", U(uu.title._font) == want and U(uu.kit.fontSetting()) == ("game" if want == FONT_GAME else "wask"), str(uu.title._font))
+    # 글꼴을 바꿔도 창과 말풍선이 그대로 배치된다
+    nb = len([k for k in u.bubbles])
+    check("font: 글꼴 전환 뒤에도 말풍선 유지, 층 표 일치", len([k for k in u.bubbles]) == nb and not z_table_errors(m), str(z_table_errors(m)[:3]))
+
+
 SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt_growth), ("cache", sc_cache),
              ("timeout", sc_timeout), ("error", sc_error), ("exhaust", sc_exhaust), ("reload", sc_reload),
              ("combat", sc_combat), ("api_missing", sc_api_missing), ("ask", sc_ask), ("meta_off", sc_meta_off),
@@ -6214,7 +6292,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
              ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules),
              ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard),
-             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme)]
+             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("font", sc_font)]
 
 
 def main():

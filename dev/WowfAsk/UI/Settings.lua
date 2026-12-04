@@ -11,12 +11,61 @@ local PAD, C = K.PAD, K.C
 local SET_ROW_H = 62   -- 이름 줄 + 설명 최대 2줄(y-26 부터 32px)
 local SET_TOP = 78          -- 안내문 2줄(약 28px) 아래 첫 행 시작(실제 높이가 더 크면 동적으로 내린다)
 local THEME_COLS, THEME_BTN_W = 4, 120   -- 종족 색 선택 버튼 격자(4열 x 3줄)
-local SET_STATUS_X = 150     -- 상태 칸 시작 x (이름 칸 40~150, 폭 = 540-150-12 = 378)
+local SET_PW = 600           -- 설정 패널 폭(창 최소 폭 640 안에 들어간다). 글꼴 버튼 두 개가 나란히 들어가는 폭
+local SET_STATUS_X = 150     -- 상태 칸 시작 x (이름 칸 40~150, 폭 = SET_PW-150-12 = 438)
+local FONT_BTN_W, FONT_BTN_H = 290, 24
+local FONT_SECTION_H = 64    -- buildFontSection 이 쓰는 높이(제목 줄 + 버튼 줄 + 안내 한 줄)
+local FONT_CHOICES = {
+  { id = "wask", label = "와스크 글꼴(Wanted Sans, 대시보드와 같음)", tip = "대시보드와 같은 Wanted Sans(OFL 1.1)로 표시합니다. 기본값입니다." },
+  { id = "game", label = "전체 공통 글꼴(게임 전역 글꼴 따르기)", tip = "게임 전역 글꼴(STANDARD_TEXT_FONT)을 따릅니다. 글꼴을 바꾸는 다른 애드온(갓존슨 등)의 설정이 그대로 반영됩니다." },
+}
 
 local function statusColor(kind)
   if kind == "ok" then return C.ok[1], C.ok[2], C.ok[3] end
   if kind == "warn" then return C.warn[1], C.warn[2], C.warn[3] end
   return C.dim[1], C.dim[2], C.dim[3]
+end
+
+-- 글꼴 선택 구역(독립 구역): parent 의 좌상단 기준 y(아래로 양수)에서 FONT_SECTION_H 만큼 쓴다.
+-- 제목 줄(제목 + 현재 상태), 버튼 두 개(와스크 글꼴 / 전체 공통 글꼴), 안내 한 줄. 저장과 반영은 K.setFontSetting 한 곳.
+-- 상태 문구와 현재 선택 표시는 A.RefreshFontSection 이 갱신한다(A.RefreshSettings 가 부른다).
+local function buildFontSection(parent, y)
+  local t = makeText(parent, FONT)
+  call(t, "SetPoint", "TOPLEFT", parent, "TOPLEFT", 12, -y)
+  call(t, "SetText", "설정 > 화면: 글꼴")
+  U.fontStatus = makeText(parent, FONT_SMALL, "dim")
+  call(U.fontStatus, "SetPoint", "TOPLEFT", parent, "TOPLEFT", SET_STATUS_X + 40, -(y + 3))
+  call(U.fontStatus, "SetWidth", SET_PW - SET_STATUS_X - 40 - 12)
+  call(U.fontStatus, "SetWordWrap", false)
+  U.fontBtns = {}
+  for i, ch in ipairs(FONT_CHOICES) do
+    local b = makeButton(parent, "WowfAskFont_" .. ch.id, ch.label, FONT_BTN_W, FONT_BTN_H)
+    call(b, "SetPoint", "TOPLEFT", parent, "TOPLEFT", 12 + (i - 1) * (FONT_BTN_W + 8), -(y + 18))
+    call(b, "SetScript", "OnClick", function() K.setFontSetting(ch.id) end)   -- 바뀌면 Kit 이 글자 칸을 다시 적용하고 이 화면도 갱신한다
+    call(b, "SetScript", "OnEnter", function(self)
+      local g = A.G("GameTooltip")
+      if g then
+        call(g, "SetOwner", self, "ANCHOR_TOP")
+        call(g, "SetText", ch.tip)
+        call(g, "Show")
+      end
+    end)
+    call(b, "SetScript", "OnLeave", function() call(A.G("GameTooltip"), "Hide") end)
+    U.fontBtns[ch.id] = { btn = b, label = ch.label }
+  end
+  local note = makeText(parent, FONT_SMALL, "dim")
+  call(note, "SetPoint", "TOPLEFT", parent, "TOPLEFT", 12, -(y + 46))
+  call(note, "SetWidth", SET_PW - 24 - 90)   -- 오른쪽 아래의 닫기 버튼 자리를 비운다
+  call(note, "SetWordWrap", false)
+  call(note, "SetText", "새 글꼴 파일은 클라이언트를 완전히 다시 시작해야 로드됩니다 (/reload 로는 부족).")
+  return FONT_SECTION_H
+end
+
+function A.RefreshFontSection()
+  if not U.fontBtns then return end
+  local cur = K.fontSetting()
+  for id, e in pairs(U.fontBtns) do K.setBtnText(e.btn, id == cur and ("[" .. e.label .. "]") or e.label) end
+  call(U.fontStatus, "SetText", "지금: " .. K.fontStatusText())
 end
 
 function A.BuildSettings()
@@ -41,7 +90,7 @@ function A.BuildSettings()
   local usf = A.G("UISpecialFrames")
   if type(usf) == "table" then pcall(table.insert, usf, "WowfAskSettingsPanel") end   -- ESC 로 닫힘
   local ads = A.Integrations.adapters
-  local pw = 540
+  local pw = SET_PW
   local t = makeText(p, FONT)
   call(t, "SetPoint", "TOPLEFT", p, "TOPLEFT", 12, -10)
   call(t, "SetText", "설정 > 연동")
@@ -107,7 +156,8 @@ function A.BuildSettings()
     call(b, "SetScript", "OnLeave", function() call(A.G("GameTooltip"), "Hide") end)
     U.themeBtns[ch.id] = b
   end
-  local ph = sy + 46 + 3 * 30 + 12
+  local ph = sy + 46 + 3 * 30 + 6 + FONT_SECTION_H + 12
+  buildFontSection(p, sy + 46 + 3 * 30 + 6)   -- 글꼴 선택(독립 구역)
   U.setW, U.setH, U.setStatusW = pw, ph, pw - SET_STATUS_X - 12
   call(p, "SetSize", pw, ph)
   call(p, "SetPoint", "TOPRIGHT", U.frame, "TOPRIGHT", -PAD, -HEADER_H)
@@ -136,6 +186,7 @@ function A.RefreshSettings()
     end
   end
   call(U.themeStatus, "SetText", "지금: " .. A.Theme.StatusText())
+  A.RefreshFontSection()
 end
 
 -- /wask 종족색 [auto|off|종족]: 값이 없으면 상태와 사용법
@@ -149,6 +200,18 @@ function A.ThemeSlash(arg)
   if not id then A.Print("알 수 없는 값입니다: " .. arg .. " (auto, off, 종족 키 또는 한글 이름)"); return end
   T.SetSetting(id)
   A.Print("종족 색 - " .. T.StatusText())
+end
+
+-- /wask 글꼴 [wask|game]: 값이 없으면 상태와 사용법
+function A.FontSlash(arg)
+  if arg == nil or arg == "" then
+    A.Print("글꼴 - " .. K.fontStatusText() .. " | 사용법: /wask 글꼴 wask(와스크 글꼴, 기본) | game(게임 전역 글꼴) | 새 글꼴 파일은 클라이언트를 완전히 다시 시작해야 로드됩니다")
+    return
+  end
+  local v = K.parseFontChoice(arg)
+  if not v then A.Print("알 수 없는 값입니다: " .. arg .. " (wask 또는 game)"); return end
+  K.setFontSetting(v)
+  A.Print("글꼴 - " .. K.fontStatusText())
 end
 
 function A.ToggleSettings()

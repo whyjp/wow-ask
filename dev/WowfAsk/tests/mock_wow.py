@@ -90,8 +90,9 @@ local function strict(methods)
 end
 
 local FS = {}
-function FS:SetFont(path, size, flags) if type(path) ~= "string" then error("SetFont") end self._font = path; self._size = size; return true end
+function FS:SetFont(path, size, flags) if type(path) ~= "string" then error("SetFont") end if MOCK.fontFail and MOCK.fontFail[path] then return false end self._font = path; self._size = size; return true end
 function FS:SetFontObject(o) self._fontObj = o end
+function FS:GetFont() return self._font or "Fonts/FRIZQT__.TTF", self._size or 12, "" end
 function FS:SetText(t) self._text = t end
 function FS:GetText() return self._text end
 function FS:SetPoint(...) self._points = { ... } end

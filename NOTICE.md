@@ -258,10 +258,11 @@ SOFTWARE.
 - `wiki/guides/*.md`가 원문 문장을 옮기지 않았는지는 작성 규칙과 출처 표기로 관리하며, 원문 전체와의 자동 대조는 하지 않았다.
 - 제3자 라이선스 해석은 법률 자문이 아니다. 권리자가 문제를 제기하면 해당 내용을 내리고 고친다(`SECURITY.md`의 비공개 신고 경로 또는 이슈).
 
-## Wanted Sans (대시보드 글꼴)
+## Wanted Sans (대시보드·인게임 글꼴)
 
 - 출처: https://github.com/wanteddev/wanted-sans , npm 패키지 `wanted-sans` 1.0.3 (jsdelivr 미러에서 내려받음, 확인일 2026-12-03)
 - 라이선스: SIL Open Font License 1.1, `Copyright 2024 The Wanted Sans Project Authors`. 전문은 `tools/wowf_ask/dashboard/assets/fonts/OFL.txt`
 - 저장소에 들어간 것: Regular, Bold, ExtraBold 세 웨이트를 한글 KS X 1001 2350자와 라틴, 기본 기호만 남긴 woff2 서브셋(`WantedSans-*.subset.woff2`, 각 약 195KB, 합계 약 590KB). 글꼴을 단독으로 팔지 않고 OFL 전문과 함께 둔다. 서브셋 생성은 `tools/brand/make_ui_fonts.py`(재현 가능, 원본 sha256 출력)
 - 원본 sha256(otf): Regular `1944767d948318570793eda00986d463e07017d9dcc7cef3bd7e77fe032fd2fb`, Bold `bf29dc540812833b954ae2531a119256305849530d8e191def07f4a9cdeea5c7`, ExtraBold `9289a05774bca91bc11687b3a23c763404c712480a52897add693403ba73bea1`
 - 서브셋 산출물 sha256: Regular `9782de702f6bb233c71e0bca9a7049b4fc2926852c943041b72b77f5ec680ef6`, Bold `b76b544afa3bcfa24923e799cc7c0e721aef65a2f89fa32d1f7832ba4d5d0db9`, ExtraBold `1906dbc30de8101f3b6c3903da006d73ce89607a0b532968963c6bab182abfb6`
+- 인게임(애드온) 글꼴: `dev/WowfAsk/Fonts/WantedSans-Regular.ttf` 한 개(약 2.2MB). WoW 클라이언트가 woff2 를 읽지 못하므로 Regular otf 를 서브셋하고 TrueType 윤곽으로 변환했다(힌팅과 GSUB/GPOS 제거, 한글 음절 11172자 전부). 원본 otf 는 저장소에 넣지 않고 위 sha256(Regular)으로만 확인한다. OFL 전문과 파생본 표시는 같은 폴더의 `OFL.txt`, `NOTICE.txt`. 생성은 `tools/gen_addon_fonts.py`(결과 sha256 은 `dev/WowfAsk/Fonts/NOTICE.txt`).

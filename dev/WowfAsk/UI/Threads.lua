@@ -39,7 +39,7 @@ function A.BuildThreadBar(parent)
   call(U.thrToggle, "SetSize", A.THR_TAB_W, 48)
   backdrop(U.thrToggle, "bar", "border")
   call(U.thrToggle, "EnableMouse", true)
-  U.thrToggle.waLabel = makeText(U.thrToggle, 11, "text")
+  U.thrToggle.waLabel = makeText(U.thrToggle, 11, "text", true)   -- ◀ ▶ 는 Wanted Sans 에 없어 게임 글꼴로 둔다
   call(U.thrToggle.waLabel, "SetPoint", "CENTER", U.thrToggle, "CENTER", 0, 0)
   call(U.thrToggle.waLabel, "SetText", "◀")
   call(U.thrToggle, "SetScript", "OnClick", function() A.ToggleThreadPanel() end)

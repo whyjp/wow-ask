@@ -3,7 +3,7 @@ local A = WowfAsk
 local S = A.state
 local U = A.ui
 local K = U.kit
-local call, has, fontPath, makeText, makeFrame, backdrop, makeButton, setEnabled, show, num, FONT = K.call, K.has, K.fontPath, K.makeText, K.makeFrame, K.backdrop, K.makeButton, K.setEnabled, K.show, K.num, K.FONT
+local call, has, makeText, makeFrame, backdrop, makeButton, setEnabled, show, num, FONT = K.call, K.has, K.makeText, K.makeFrame, K.backdrop, K.makeButton, K.setEnabled, K.show, K.num, K.FONT
 local FONT_TITLE, FONT_SMALL, WHITE, HEADER_H, SHIELD_TOP, PAD, Y_STATUS, Y_OPT, Y_INPUT, Y_CHIPS = K.FONT_TITLE, K.FONT_SMALL, K.WHITE, K.HEADER_H, K.SHIELD_TOP, K.PAD, K.Y_STATUS, K.Y_OPT, K.Y_INPUT, K.Y_CHIPS
 local Y_PREVIEW, ROW_STATUS, ROW_INPUT, ROW_CHIPS, ROW_PREVIEW, C = K.Y_PREVIEW, K.ROW_STATUS, K.ROW_INPUT, K.ROW_CHIPS, K.ROW_PREVIEW, K.C
 
@@ -242,8 +242,7 @@ local function buildInputRow(f)
   if U.input then
     call(U.input, "SetAutoFocus", false)
     call(U.input, "SetMaxLetters", A.TEXT_MAX_CHARS)
-    local okf = call(U.input, "SetFont", fontPath(), FONT, "")
-    if not okf then call(U.input, "SetFontObject", "ChatFontNormal") end
+    K.setFont(U.input, FONT, "ChatFontNormal")   -- 글꼴 결정은 Kit 한 곳(와스크 글꼴 -> 게임 글꼴 -> 글꼴 객체)
     call(U.input, "SetScript", "OnEnterPressed", function() A.OnSendClick() end)
     call(U.input, "SetScript", "OnEscapePressed", function(self) call(self, "ClearFocus") end)
     call(U.input, "SetScript", "OnTextChanged", function() A.RefreshSafe() end)
