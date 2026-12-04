@@ -18,11 +18,34 @@ end
 
 local CONF_KO = { high = "높음", mid = "보통", low = "낮음" }
 
-local function bubbleText(m)
+-- 본문 줄바꿈용 폭 측정기: 본문과 같은 글꼴의 줄바꿈 없는 FontString (숨겨 둔다)
+local function measurer()
+  if U.measureFS == nil then
+    U.measureFS = false
+    if U.content then
+      local fs = makeText(U.content, FONT, nil)
+      if fs then call(fs, "SetWordWrap", false); call(fs, "Hide"); U.measureFS = fs end
+    end
+  end
+  return U.measureFS or nil
+end
+
+local function bubbleText(m, wrapW)
   if m.role == "user" then return m.text or "" end
   if m.role == "bot" then
     A.renderLocalHit = false
-    local t = A.RenderTokens(table.concat(m.lines or {}, "\n"), m.refs)   -- 참조 토큰 치환 (13.3)
+    local t
+    local fs = wrapW and measurer()
+    if fs then   -- 들여쓰기 단계와 걸이식 줄바꿈 (UI/Wrap.lua)
+      local okL, res = pcall(A.LayoutAnswerLines, m.lines, function(s) return A.RenderTokens(s, m.refs) end, wrapW, function(s)
+        call(fs, "SetText", s)
+        return num(call(fs, "GetStringWidth")) or 0
+      end)
+      if okL and type(res) == "string" then t = res end
+    end
+    if not t then   -- 폭 측정기가 없거나 줄바꿈 계산이 실패하면 기존 경로(엔진 줄바꿈)
+      t = A.RenderTokens(table.concat(m.lines or {}, "\n"), m.refs)   -- 참조 토큰 치환 (13.3)
+    end
     m.localHit = A.renderLocalHit   -- 로컬 DB 로 해석한 항목이 있으면 출처 줄 (19.4)
     return t
   end
@@ -128,9 +151,11 @@ end
 -- 반환: 폭, 높이(링크 제외), 링크 높이, 재측정 필요
 local function measureBubble(b, m, maxW)
   local inner = maxW - 2 * BUBBLE_PAD
-  local text = bubbleText(m)
+  -- 도우미 답은 한 줄이 너무 길어지지 않게 폭 상한(A.LINE_COLS 한글 자 폭)을 둔다
+  local wrapW = (m.role == "bot") and math.min(inner, A.LINE_COLS * FONT) or nil
+  local text = bubbleText(m, wrapW)
   if m.role == "pending" then text = A.PendingText(m) end
-  call(b.body, "SetWidth", inner)
+  call(b.body, "SetWidth", wrapW or inner)
   call(b.body, "SetText", text)
   local want = textWidth(b.body)
   local meta = metaText(m)
@@ -142,7 +167,7 @@ local function measureBubble(b, m, maxW)
   if b.warn then want = math.max(want, textWidth(b.warn)) end
   if b.label then want = math.max(want, textWidth(b.label)) end
   if b.chips then want = math.max(want, #b.chips * (CHIP + 4)) end
-  local innerW = math.max(60, math.min(math.ceil(want) + 2, inner))
+  local innerW = math.max(60, math.min(math.ceil(want) + 2, wrapW or inner))   -- 도우미 답은 폭 상한까지만(GetStringWidth 가 줄바꿈 전 폭을 줘도 상한을 넘지 않게)
   if m.role ~= "user" then innerW = math.max(innerW, math.min(inner, 220)) end
   call(b.body, "SetWidth", innerW)
   local bh = num(call(b.body, "GetStringHeight"))

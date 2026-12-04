@@ -19,6 +19,7 @@ Query\Rpc.lua
 Query\Collect.lua
 UI\Kit.lua
 UI\Window.lua
+UI\Wrap.lua
 UI\Bubbles.lua
 UI\Refs.lua
 UI\Scroll.lua

@@ -4008,6 +4008,132 @@ def sc_collect_rules():
     check("collect_rules: 일반 RPC 가 COLLECT 를 시작하지 않음", m2.g.WowfAsk.collect.state == "idle" and not frames(m2, "QT"))
     common("collect_rules_rpc", m2)
 
+# ---------------------------------------------------------------------------- 들여쓰기·걸이식 줄바꿈
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(HERE))), "tools", "wowf_ask"))
+
+# 모델이 쓰는 원형(들여쓰기는 공백 두 칸/네 칸/탭, 표지 변형 섞음) -> 백엔드 정규화 -> 슬롯 -> 애드온
+INDENT_RAW = [
+    "먼저 {s:116} 로 시작하세요.",
+    "[사냥터] 레벨 구간별로 추천하는 곳입니다",
+    "1) 엘윈 숲 북쪽의 늑대 사냥터에서 {q:7777} 를 마치고 나서 레벨 10까지 경험치를 꾸준히 쌓으면 다음 지역으로 넘어갈 준비가 됩니다",
+    "  - 재료는 {i:2589} 를 모으고 남는 것은 경매장에 팔아 다음 지역에서 쓸 금화를 마련해 두면 좋습니다",
+    "    1. 가장 깊은 단계의 세부 항목도 길게 쓰면 이어진 줄이 마커 뒤 글자에 맞춰 정렬되어야 합니다",
+    "· 나열 항목은 짧게",
+    "\t· 탭으로 들여쓴 세부",
+]
+
+
+def indent_mock(name, raw=INDENT_RAW, refs=REFS):
+    import claude_runner as cr
+    lines = cr.clamp_lines(list(raw))
+    m = new_mock(name, Backend(default={"delay": 0.5, "lines": lines, "refs": refs}))
+    boot(m)
+    m.slash("")
+    ask_click(m, "hunt")
+    m.run_until(lambda mm: not S(mm).busy, 30)
+    return m, lines
+
+
+def meas(m, s):
+    fs = A(m).ui.measureFS
+    fs.SetText(fs, L(s))
+    return fs.GetStringWidth(fs)
+
+
+def lead_spaces(s):
+    return len(s) - len(s.lstrip(" "))
+
+
+def sc_indent():
+    print("[indent] 하위 항목 들여쓰기: 백엔드 표준형('>' 접두) -> 슬롯 -> 말풍선, 걸이식 줄바꿈, 폭 상한, 토큰 보존")
+    import claude_runner as cr
+    import slots as slotmod
+    m, lines = indent_mock("indent")
+    check("indent: 백엔드 표준형 ('>' 접두, 표지 정규화)", lines[2:7] == [
+        INDENT_RAW[2], ">· 재료는 {i:2589} 를 모으고 남는 것은 경매장에 팔아 다음 지역에서 쓸 금화를 마련해 두면 좋습니다",
+        ">>1) 가장 깊은 단계의 세부 항목도 길게 쓰면 이어진 줄이 마커 뒤 글자에 맞춰 정렬되어야 합니다", "· 나열 항목은 짧게",
+        ">>· 탭으로 들여쓴 세부"], str(lines))
+    # 슬롯 왕복: 실제 슬롯 인코더(slots.render_data) -> Lua 실행 -> 줄이 바이트 그대로
+    data = slotmod.render_data(1, {"status": "ok", "lines": lines})
+    lua = lua51.LuaRuntime(unpack_returned_tuples=True)
+    lua.execute("WowfAskSlotData = {}")
+    lua.execute(data)
+    got = [lua.eval("WowfAskSlotData['001'].lines[%d]" % i) for i in range(1, len(lines) + 1)]
+    check("indent: 슬롯 인코딩(Data.lua) 왕복에서 '>' 접두 줄 바이트 보존", got == lines)
+    msg = last_msg(m, ("bot",))
+    check("indent: 애드온 CleanLines 후에도 '>' 접두 보존", [U(msg.lines[i]) for i in range(1, len(lines) + 1)] == lines)
+    b = last_bubble(m, ("bot",))
+    body = text(b.body)
+    rows = body.split("\n")
+    check("indent: 헤딩/문장/단계 0 항목 줄은 전과 같음(첫 줄, 헤딩)", rows[0].startswith("먼저 ") and "[사냥터] 레벨 구간별로 추천하는 곳입니다" in rows,
+          str(rows[:3]))
+    i1 = next(i for i, r in enumerate(rows) if r.startswith("1) 엘윈"))
+    i2 = next(i for i, r in enumerate(rows) if "· 재료는" in r)
+    i3 = next(i for i, r in enumerate(rows) if "1) 가장" in r)
+    check("indent: 단계 0 < 단계 1 < 단계 2 앞 공백", lead_spaces(rows[i1]) == 0 and 0 < lead_spaces(rows[i2]) < lead_spaces(rows[i3]),
+          str([lead_spaces(rows[i]) for i in (i1, i2, i3)]))
+    cap = A(m).LINE_COLS * 16
+    wmax = max(meas(m, r) for r in rows[2:])      # 앞 두 줄은 문장/헤딩(엔진이 본문 폭으로 줄바꿈)
+    check("indent: 항목 줄 폭과 본문 폭이 상한(한글 38자) 이하", wmax <= cap and b.body._w <= cap and len(rows) > 7, f"{wmax} <= {cap}, {len(rows)} rows")
+    # 걸이식: i1 항목의 이어진 줄 앞 공백 폭 == '1) ' 마커 폭(공백 폭 단위 오차)
+    sp = meas(m, "가 가") - meas(m, "가가")
+    cont = rows[i2 + 1] if lead_spaces(rows[i2 + 1]) > lead_spaces(rows[i2]) else None
+    mk_w = meas(m, rows[i2][:lead_spaces(rows[i2])] + "· 가") - meas(m, "가")
+    check("indent: 이어진 줄이 마커 뒤 글자에 맞춰 정렬(걸이식, 오차 공백 반 칸)",
+          cont is not None and abs(lead_spaces(cont) * sp - mk_w) <= sp / 2 + 0.01, f"{cont!r} {mk_w} {sp}")
+    check("indent: 하이퍼링크/아이콘 덩어리는 줄 중간에서 끊기지 않음",
+          all(r.count("|H") == r.count("|h") // 2 and r.count("|c") == r.count("|r") for r in rows) and "|Hwfa:i:2589|h" in body,
+          str([r for r in rows if r.count("|H") * 2 != r.count("|h")]))
+    check("indent: 색 코드가 줄을 넘지 않음(줄마다 |c 와 |r 개수 같음)", all(r.count("|c") == r.count("|r") for r in rows))
+    check("indent: 높이 = 실제 줄 수 기준(GetStringHeight)", abs(b.bodyH - (len(rows) * 20 + (len(rows) - 1) * 3)) < 0.5, f"{b.bodyH} {len(rows)}")
+    # 같은 줄 폭 상한: 큰 창에서도 상한 적용, 좁은 창에서는 말풍선 폭
+    u = A(m).ui
+    u.frame.SetSize(u.frame, 1500, 900)
+    A(m).LayoutChat()
+    body2 = text(last_bubble(m, ("bot",)).body)
+    wmax2 = max(meas(m, r) for r in body2.split("\n")[2:])
+    check("indent: 큰 창에서도 줄 폭 상한 유지", wmax2 <= cap and last_bubble(m, ("bot",)).body._w <= cap, f"{wmax2} <= {cap}")
+    u.frame.SetSize(u.frame, 640, 520)
+    A(m).LayoutChat()
+    lay = u.layout[len(u.layout)]
+    body3 = text(last_bubble(m, ("bot",)).body)
+    wmax3 = max(meas(m, r) for r in body3.split("\n")[2:])
+    check("indent: 좁은 창에서는 말풍선 안쪽 폭 이하", wmax3 <= lay.w - 20, f"{wmax3} <= {lay.w - 20}")
+    layout_check("indent", m)
+    common("indent", m)
+
+
+def sc_indent_plain():
+    print("[indent_plain] 들여쓰기를 쓰지 않는 답은 전과 같다(회귀 없음), 폭을 못 재면 평문")
+    plain = ["핵심 답 한 문장입니다.", "[소제목] 요점 한 문장", "1) 첫째 {i:2589}", "2) 둘째", "· 불릿"]
+    m, lines = indent_mock("indent_plain", plain)
+    check("indent_plain: 줄이 그대로 슬롯으로(표준형 불변)", lines == plain)
+    body = text(last_bubble(m, ("bot",)).body)
+    check("indent_plain: 짧은 줄은 줄바꿈/공백 추가 없이 전과 같은 모양", body.split("\n")[0] == plain[0] and body.split("\n")[1] == plain[1]
+          and body.split("\n")[3] == "2) 둘째" and body.split("\n")[4] == "· 불릿" and len(body.split("\n")) == 5, body)
+    common("indent_plain", m)
+
+
+
+def sc_indent_guard():
+    print("[indent_guard] '>' 로 시작하는 문장은 원문 유지, 줄바꿈 계산이 실패하면 기존 경로로 폴백")
+    lines = [">= 10레벨 이상", "> 5이면 됩니다", ">>>>· 깊은 항목", "1) 번호"]
+    m = new_mock("indent_guard", Backend(default={"delay": 0.5, "lines": lines, "refs": []}))
+    boot(m)
+    m.slash("")
+    ask_click(m, "hunt")
+    m.run_until(lambda mm: not S(mm).busy, 30)
+    rows = bot_body(m).split("\n")
+    check("indent_guard: '>=', '> ' 로 시작하는 문장은 '>' 유지(단계 아님)", rows[0] == ">= 10레벨 이상" and rows[1] == "> 5이면 됩니다", str(rows))
+    check("indent_guard: '>' 4개 이상 + 표지는 2단계로 상한", rows[2].lstrip(" ").startswith("· 깊은") and lead_spaces(rows[2]) > 0, str(rows))
+    m.lua.execute(L("WowfAsk.LayoutAnswerLines = function() error('boom') end"))
+    A(m).LayoutChat()
+    body = bot_body(m)
+    check("indent_guard: LayoutAnswerLines 가 에러를 던지면 줄을 그대로 이은 기존 경로", body == "\n".join(lines), body)
+    check("indent_guard: 폴백에서도 Lua 에러 없음(말풍선 배치 계속)", not m.lua_errors and A(m).ui.layout[len(A(m).ui.layout)].h > 0)
+    common("indent_guard", m)
+
+
 SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt_growth), ("cache", sc_cache),
              ("timeout", sc_timeout), ("error", sc_error), ("exhaust", sc_exhaust), ("reload", sc_reload),
              ("combat", sc_combat), ("api_missing", sc_api_missing), ("ask", sc_ask), ("meta_off", sc_meta_off),
@@ -4026,7 +4152,8 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("multi_fast_deep", sc_multi_fast_deep), ("multi_variants", sc_multi_variants), ("window", sc_window),
              ("localdb", sc_localdb), ("zorder", sc_zorder), ("threads", sc_threads), ("threads_limits", sc_threads_limits), ("thread_panel", sc_thread_panel), ("ghost", sc_ghost), ("ghost_readonly", sc_ghost_readonly),
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
-             ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules)]
+             ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules),
+             ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard)]
 
 
 def main():
