@@ -170,6 +170,14 @@ EVIDENCE_PROMPT = (
     "질문에 답하는 데 쓰이지 않는 진행 중 퀘스트나 상태 정보는 언급하지 않는다. "
     "conf 보정: 답의 핵심 사실을 도구 결과로 확인했으면 mid 또는 high, 도구 근거 없이 기억으로 말한 사실이 하나라도 있으면 low로 둔다."
 )
+# 기본 어투(docs/11 37절): 답을 만드는 모든 시스템 프롬프트(깊은 답, 빠른 답, salvage)의 **맨 끝**에 한 번씩 넣는다.
+# 시스템 프롬프트와 범주 하네스, 부재·전문기술 안내문이 모두 해라체(~한다)라서, 어투를 정하지 않거나 정해도 앞쪽에 두면 모델이
+# 가장 가까운 문장(조건부 꼬리인 하네스)의 어조를 따라 답이 해라체로 끌려간다. 그래서 하네스 뒤에 둔다. 하네스는 질문 범주마다 다른
+# 꼬리라 접두 캐시 범위 밖이고, 이 문장은 접두를 바꾸지 않고 꼬리 끝에만 붙는다(test_tone).
+TONE_PROMPT = (
+    " 어투: 답변 문장(lines, report 의 문장)은 존댓말 합쇼체(~습니다, ~입니다)로 쓴다. 위 지시문과 예시 문구, 도구 결과의 어체(~다)를 따라 하지 않는다. "
+    "고유 이름, 토큰, JSON 키는 바꾸지 않는다."
+)
 # 계약 23: 사전 병렬 조회 결과 사용 규칙(깊은 답 전체)
 PREFETCH_PROMPT = (
     " 사전 조회 규칙: 질문 끝의 [사전 조회 결과] 블록은 서버가 질문의 이름으로 로컬 DB, 위키, 저장된 정보를 미리 조회한 도구 결과다"
@@ -477,7 +485,7 @@ def validate_query(q: dict) -> dict:
     return res
 
 # ---------------------------------------------------------------- 스레드 메모리(L1) 입력 (계약 26.1~26.2, docs/19 5.3)
-THREAD_TURNS = 4             # 이전 대화 4턴. 10 은 스레드 수(LRU)이고 턴 수가 아니다
+THREAD_TURNS = 4             # 이전 대화 4턴. 스레드 수 상한(LRU)은 memory.THREADS_MAX 이고 턴 수와 별개다
 THREAD_RECENT_FULL = 4       # 4턴 모두 질문 200자 + 답 요약 400자
 THREAD_Q, THREAD_A = 200, 400
 THREAD_Q_OLD, THREAD_A_OLD = 80, 120   # (THREAD_RECENT_FULL 보다 앞선 턴이 있을 때만 쓰인다. 4턴 기준에서는 쓰이지 않음)
@@ -771,6 +779,12 @@ FAST_LOCAL_PROMPT += (f" 질문에 지명이 있으면 {PLACE_TOOL} 한 번으�
 FAST_LOCAL_PROMPT += CHAIN_PROMPT
 
 
+def fast_system_prompt(*, state_mcp: bool = False, local_mcp: bool = False, wiki_mcp: bool = False) -> str:
+    """빠른 답 시스템 프롬프트. 어투 문장(TONE_PROMPT)은 맨 끝."""
+    return (FAST_PROMPT + (FAST_STATE_PROMPT if state_mcp else "") + (FAST_LOCAL_PROMPT if local_mcp else "")
+            + (FAST_WIKI_PROMPT if wiki_mcp else "") + TONE_PROMPT)
+
+
 def build_cmd_fast(prompt: str, *, model: str = MODEL, budget: float | None = None,
                    state_mcp: dict | None = None, local_mcp: dict | None = None,
                    wiki_mcp: dict | None = None) -> list[str]:
@@ -783,8 +797,7 @@ def build_cmd_fast(prompt: str, *, model: str = MODEL, budget: float | None = No
     tools = [*(FAST_STATE_TOOLS if state_mcp else []), *(LOCAL_TOOLS if local_mcp else []),
              *(WIKI_TOOLS if wiki_mcp else [])]
     cmd = ["claude", "-p", prompt, "--model", model,
-           "--system-prompt", FAST_PROMPT + (FAST_STATE_PROMPT if state_mcp else "") + (FAST_LOCAL_PROMPT if local_mcp else "")
-           + (FAST_WIKI_PROMPT if wiki_mcp else ""),
+           "--system-prompt", fast_system_prompt(state_mcp=bool(state_mcp), local_mcp=bool(local_mcp), wiki_mcp=bool(wiki_mcp)),
            "--tools", "", *(["--allowedTools", *tools] if tools else []),
            "--mcp-config", json.dumps({"mcpServers": servers}),
            "--strict-mcp-config", "--disable-slash-commands", "--setting-sources", "",
@@ -832,9 +845,13 @@ SALVAGE_PROMPT = (
 )
 
 
+def salvage_system_prompt() -> str:
+    return SALVAGE_PROMPT + TONE_PROMPT
+
+
 def build_cmd_salvage(prompt: str, *, model: str = MODEL) -> list[str]:
     """salvage: 도구 없음(--tools ""), MCP 없음, 스키마 lines/conf/src."""
-    return ["claude", "-p", prompt, "--model", model, "--system-prompt", SALVAGE_PROMPT,
+    return ["claude", "-p", prompt, "--model", model, "--system-prompt", salvage_system_prompt(),
             "--tools", "", "--mcp-config", json.dumps({"mcpServers": {}}), "--strict-mcp-config",
             "--disable-slash-commands", "--setting-sources", "", "--no-chrome", "--exclude-dynamic-system-prompt-sections",
             "--output-format", "json", "--no-session-persistence", "--max-turns", "3",
@@ -910,11 +927,12 @@ LOCAL_ONLY_PROMPT = (
 
 def deep_system_prompt(*, state_mcp: bool = False, game_mcp: bool = False, local_mcp: bool = False,
                        wowdb: bool = True, wiki_mcp: bool = False, local_only: bool = False, harness: str = "") -> str:
-    """깊은 답 시스템 프롬프트: 공통 + 정책(계약 21) + 붙은 도구별 안내. wowgame 안내는 도구가 붙을 때만."""
+    """깊은 답 시스템 프롬프트: 공통 + 정책(계약 21) + 붙은 도구별 안내. wowgame 안내는 도구가 붙을 때만.
+    어투 문장(TONE_PROMPT)은 범주 하네스 뒤, 맨 끝(docs/11 37절)."""
     return (SYSTEM_PROMPT + DEEP_POLICY_PROMPT + EVIDENCE_PROMPT + MEMORY_PROMPT + PREFETCH_PROMPT + (WIKI_PROMPT if wiki_mcp else "")
             + (LOCAL_PROMPT if local_mcp else "")
             + (STATE_PROMPT if state_mcp else "") + (GAME_PROMPT if game_mcp else "")
-            + (LOCAL_ONLY_PROMPT if local_only else ("" if wowdb else WOWDB_DOWN_PROMPT)) + harness)
+            + (LOCAL_ONLY_PROMPT if local_only else ("" if wowdb else WOWDB_DOWN_PROMPT)) + harness + TONE_PROMPT)
 
 
 def build_cmd(prompt: str, *, model: str = MODEL, budget: float | None = None,

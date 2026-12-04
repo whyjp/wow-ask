@@ -257,20 +257,14 @@ end
 ---------------------------------------------------------------------------
 -- 질의 테이블 -> Q 프레임 필드 / 미리보기 (같은 테이블)
 ---------------------------------------------------------------------------
-function A.IncludeMeta()
-  local db = A.DB()
-  if db.includeMeta == nil then db.includeMeta = true end
-  return db.includeMeta and true or false
-end
-
--- 반환: info = { intent, text?, player={race,faction,class,level,locale}, meta={...} 또는 nil }
+-- 반환: info = { intent, text?, player={race,faction,class,level,locale}, meta={...} }. 위치·상태 메타는 항상 넣는다
 function A.CollectQuery(intent, text)
   local info = { intent = intent, player = A.PlayerQuery() }
   if intent == "ask" then
     local t = A.CleanText(text)
     if t ~= "" then info.text = t end
   end
-  if A.IncludeMeta() then info.meta = A.CollectMeta() end
+  info.meta = A.CollectMeta()
   -- 24.3: 대화 구분(tid)과 스레드 내 턴 번호(tn). 대화 구분 전송이 꺼지면 둘 다 넣지 않는다
   if type(A.ThreadQueryInfo) == "function" then A.ThreadQueryInfo(info, A.activeTid) end
   return info
@@ -314,7 +308,7 @@ function A.QueryFields(info, qid, slot)
   if info.tid then f[#f+1] = { "tid", info.tid } end
   if info.tid and info.tn then f[#f+1] = { "tn", info.tn } end
   if info.nomem then f[#f+1] = { "nomem", 1 } end   -- 26.2 대화 기억 끔
-  -- 계약 17.2 / 17.4: pid, sv (메타 체크와 무관한 식별/버전 요약)
+  -- 계약 17.2 / 17.4: pid, sv (위치·상태 메타와 별개인 식별/버전 요약)
   if type(A.Pid) == "function" and A.Pid() then f[#f+1] = { "pid", A.Pid() } end
   if type(A.StateSv) == "function" then
     local sv = A.StateSv()
@@ -391,8 +385,6 @@ function A.PreviewText(info)
     if m.ilvl then parts[#parts+1] = "장비 템렙 " .. m.ilvl end
     if m.items then parts[#parts+1] = "착용 " .. #m.items .. "부위" end
     if m.profs then parts[#parts+1] = "전문기술 " .. #m.profs .. "개" end
-  else
-    parts[#parts+1] = "위치·상태 정보 없음"
   end
   -- 식별·버전·호출 허용도 보내는 정보이므로 표시한다 (QueryFields 와 같은 함수)
   if type(A.Pid) == "function" and A.Pid() then parts[#parts+1] = "캐릭터 구분 해시 " .. A.Pid() end
