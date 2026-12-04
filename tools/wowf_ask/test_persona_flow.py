@@ -53,19 +53,6 @@ class PromptTest(unittest.TestCase):
         self.assertEqual(cr.fast_system_prompt().count(cr.TONE_PROMPT), 1)
         self.assertEqual(cr.salvage_system_prompt().count(cr.TONE_PROMPT), 1)
 
-    def test_tone_sentence_wording(self):
-        t = cr.TONE_PROMPT
-        self.assertIn("존댓말 합쇼체(~습니다, ~입니다)", t)
-        self.assertIn("예시 문구", t)                                  # 지침 안의 해라체 예시를 그대로 옮기지 않게
-        self.assertIn("토큰, 고유명사, JSON 키는 그대로", t)
-        self.assertLessEqual(len(t), 130)
-
-    def test_tone_sits_in_stable_prefix_before_state(self):
-        base = cr.deep_system_prompt(local_mcp=True, wiki_mcp=True)
-        withstate = cr.deep_system_prompt(local_mcp=True, wiki_mcp=True, state_mcp=True, harness="[하네스] x")
-        self.assertTrue(withstate.startswith(base))
-        self.assertTrue(base.endswith(cr.TONE_PROMPT))
-
     def test_no_persona_means_no_persona_bytes(self):
         a = cr.build_prompt(cr.validate_query(Q))
         self.assertNotIn("[페르소나", a)
@@ -110,8 +97,7 @@ class PromptTest(unittest.TestCase):
         d = deep_cmd({**Q, "persona": PERSONA})
         sp = system_of(d)
         h = K.harness_for(cr.validate_query(Q))
-        self.assertTrue(sp.endswith(pp + h))                                    # 페르소나 문장은 범주 하네스 바로 앞
-        self.assertLess(sp.index(cr.TONE_PROMPT), sp.index(pp))                 # 기본 어투가 먼저, 우선순위 문장이 뒤
+        self.assertTrue(sp.endswith(h + cr.TONE_PROMPT + pp))                   # 하네스, 기본 어투, 페르소나 문장 순(우선순위 문장이 맨 끝)
 
     def test_persona_only_changes_the_tail(self):
         base = system_of(deep_cmd(Q))

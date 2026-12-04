@@ -172,12 +172,13 @@ EVIDENCE_PROMPT = (
     "질문에 답하는 데 쓰이지 않는 진행 중 퀘스트나 상태 정보는 언급하지 않는다. "
     "conf 보정: 답의 핵심 사실을 도구 결과로 확인했으면 mid 또는 high, 도구 근거 없이 기억으로 말한 사실이 하나라도 있으면 low로 둔다."
 )
-# 기본 어투(docs/11 37절): 답을 만드는 모든 프롬프트(깊은 답, 빠른 답, salvage)에 이 상수를 한 번씩 넣는다.
-# 지시문이 해라체라 어투를 정하지 않으면 모델이 프롬프트와 하네스의 어조를 따라 답이 흔들린다. 프롬프트 안의 예시 문구
-# ('확인하지 못했다고 답한다' 같은)도 그대로 옮겨 쓰는 경향이 있어 따로 알린다.
+# 기본 어투(docs/11 37절): 답을 만드는 모든 시스템 프롬프트(깊은 답, 빠른 답, salvage)의 **맨 끝**에 한 번씩 넣는다.
+# 시스템 프롬프트와 범주 하네스, 부재·전문기술 안내문이 모두 해라체(~한다)라서, 어투를 정하지 않거나 정해도 앞쪽에 두면 모델이
+# 가장 가까운 문장(조건부 꼬리인 하네스)의 어조를 따라 답이 해라체로 끌려간다. 그래서 하네스 뒤에 둔다. 하네스는 질문 범주마다 다른
+# 꼬리라 접두 캐시 범위 밖이고, 이 문장은 접두를 바꾸지 않고 꼬리 끝에만 붙는다(test_tone).
 TONE_PROMPT = (
-    " 어투: 답 문장(lines, report 의 문장)은 존댓말 합쇼체(~습니다, ~입니다)로 쓴다. 이 지침의 예시 문구도 답에서는 합쇼체로 바꾼다. "
-    "토큰, 고유명사, JSON 키는 그대로 둔다."
+    " 어투: 답변 문장(lines, report 의 문장)은 존댓말 합쇼체(~습니다, ~입니다)로 쓴다. 위 지시문과 예시 문구, 도구 결과의 어체(~다)를 따라 하지 않는다. "
+    "고유 이름, 토큰, JSON 키는 바꾸지 않는다."
 )
 # 페르소나가 있을 때만 붙는다(docs/11 38절). 값 자체는 사용자 프롬프트의 [페르소나] 블록에 있다
 PERSONA_PROMPT = (
@@ -794,7 +795,7 @@ FAST_LOCAL_PROMPT += CHAIN_PROMPT
 
 def fast_system_prompt(*, state_mcp: bool = False, local_mcp: bool = False, wiki_mcp: bool = False,
                        persona: bool = False) -> str:
-    """빠른 답 시스템 프롬프트. 어투 문장은 안정 접두 끝, 페르소나 문장은 있을 때만 맨 끝."""
+    """빠른 답 시스템 프롬프트. 어투 문장(TONE_PROMPT) 뒤, 맨 끝에 페르소나 문장(있을 때만)."""
     return (FAST_PROMPT + (FAST_STATE_PROMPT if state_mcp else "") + (FAST_LOCAL_PROMPT if local_mcp else "")
             + (FAST_WIKI_PROMPT if wiki_mcp else "") + TONE_PROMPT + (PERSONA_PROMPT if persona else ""))
 
@@ -944,12 +945,12 @@ def deep_system_prompt(*, state_mcp: bool = False, game_mcp: bool = False, local
                        wowdb: bool = True, wiki_mcp: bool = False, local_only: bool = False, harness: str = "",
                        persona: bool = False) -> str:
     """깊은 답 시스템 프롬프트: 공통 + 정책(계약 21) + 붙은 도구별 안내. wowgame 안내는 도구가 붙을 때만.
-    어투 문장(TONE_PROMPT)은 안정 접두의 끝(저장 상태 안내 앞)에, 페르소나 문장은 있을 때만 범주 하네스 바로 앞에 둔다."""
+    어투 문장(TONE_PROMPT)은 범주 하네스 뒤, 그 뒤 맨 끝에 페르소나 문장(있을 때만)을 둔다(docs/11 37절, 38절)."""
     return (SYSTEM_PROMPT + DEEP_POLICY_PROMPT + EVIDENCE_PROMPT + MEMORY_PROMPT + PREFETCH_PROMPT + (WIKI_PROMPT if wiki_mcp else "")
-            + (LOCAL_PROMPT if local_mcp else "") + TONE_PROMPT
+            + (LOCAL_PROMPT if local_mcp else "")
             + (STATE_PROMPT if state_mcp else "") + (GAME_PROMPT if game_mcp else "")
             + (LOCAL_ONLY_PROMPT if local_only else ("" if wowdb else WOWDB_DOWN_PROMPT))
-            + (PERSONA_PROMPT if persona else "") + harness)
+            + harness + TONE_PROMPT + (PERSONA_PROMPT if persona else ""))
 
 
 def build_cmd(prompt: str, *, model: str = MODEL, budget: float | None = None,
