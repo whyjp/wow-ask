@@ -228,7 +228,8 @@ def harvest(o):
 class RecipeHarvestTest(unittest.TestCase):
     def test_id_mode(self):
         st = harvest(RECIPE_ID)
-        self.assertEqual(st["s:1257410"], {"k": "s", "id": 1257410, "src": "local", "n": "Pearly Gown", "ko": "진줏빛 화장복"})
+        self.assertEqual(st["s:1257410"], {"k": "s", "id": 1257410, "src": "local", "n": "Pearly Gown", "ko": "진줏빛 화장복",
+                                         "_rc": True})
         self.assertNotIn("lv", st["s:1257410"])                       # 제작 숙련 level 은 주문 레벨이 아니다
         for k in ("i:253969", "i:5498", "i:4305", "i:253970"):
             self.assertIn(k, st)
@@ -307,6 +308,37 @@ class RecipeExtraHarvestTest(unittest.TestCase):
         out = finalize_refs({"lines": ["{g:248202}에게서 {i:253970}을, 드롭은 {i:5187}"],
                              "entities": {**harvest(RECIPE_LEARN), **harvest(DUNGEON)}})
         self.assertEqual(out["lines"], ["{g:248202}에게서 {i:253970}을, 드롭은 {i:5187}"])
+
+
+class RecipeNameCollisionTest(unittest.TestCase):
+    LINES = ["진줏빛 화장복은 재봉술로 만듭니다."]
+
+    def test_item_wins_over_recipe_spell(self):
+        st = harvest(RECIPE_ID)
+        self.assertTrue(st["s:1257410"].get("_rc"))
+        c = al.build_candidates(entities=st)
+        self.assertEqual(c["진줏빛 화장복"][0], "i:253969")
+        t, added = al.link_text(self.LINES[0], c)
+        self.assertEqual((t, added), ("{i:253969}은 재봉술로 만듭니다.", ["i:253969"]))
+        out = al.apply({"lines": list(self.LINES), "entities_used": {}}, entities=st)
+        self.assertEqual(out["lines"], ["{i:253969}은 재봉술로 만듭니다."])
+        self.assertTrue(all("_rc" not in r for r in out["refs"]))
+
+    def test_recipe_spell_alone_still_links_without_marker(self):
+        st = harvest({**RECIPE_ID, "product": None, "reagents": [], "taught_by_items": [], "learn": None})
+        c = al.build_candidates(entities=st)
+        self.assertEqual(c["진줏빛 화장복"][0], "s:1257410")
+        self.assertNotIn("_rc", c["진줏빛 화장복"][1])
+
+    def test_other_collisions_unchanged(self):
+        ss = {"s:1": {"k": "s", "id": 1, "ko": "가나다", "_rc": True}, "s:2": {"k": "s", "id": 2, "ko": "가나다"},
+              "i:3": {"k": "i", "id": 3, "ko": "가나다"}}
+        self.assertNotIn("가나다", al.build_candidates(entities=ss))                 # 일반 s 가 섞이면 모호
+        ii = {"i:3": {"k": "i", "id": 3, "ko": "라마바"}, "i:4": {"k": "i", "id": 4, "ko": "라마바"},
+              "s:5": {"k": "s", "id": 5, "ko": "라마바", "_rc": True}}
+        self.assertNotIn("라마바", al.build_candidates(entities=ii))                 # i·i 충돌은 그대로
+        plain = {"s:1": {"k": "s", "id": 1, "ko": "사아자"}, "i:3": {"k": "i", "id": 3, "ko": "사아자"}}
+        self.assertNotIn("사아자", al.build_candidates(entities=plain))              # 표식 없는 s·i 는 그대로
 
 
 class DropTidyTest(unittest.TestCase):

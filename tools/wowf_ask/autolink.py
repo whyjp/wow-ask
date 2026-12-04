@@ -72,9 +72,12 @@ def _recipe_ents(x: dict):
     """local_recipe 응답(kind:"recipe")의 엔티티. ID 필드가 spell_id 이고 product/reagents/taught_by_items/
     learn.teach_item 은 kind 없는 {id, name_ko} 라 부모 키 이름으로 종류를 정한다.
     모드: id·이름(본문 + candidates[{spell_id,..}]), profession 목록(recipes[], training_ranks[].teach_item)."""
-    def sp(d):
+    def sp(d, rc=False):          # rc: 제작법 주문 표식(_rc). build_candidates 가 같은 이름의 결과 아이템에 양보시킨다
         if isinstance(d, dict) and isinstance(d.get("spell_id"), int):
-            return _ent_from({**{k: v for k, v in d.items() if k != "level"}, "id": d["spell_id"]}, "spell")
+            e = _ent_from({**{k: v for k, v in d.items() if k != "level"}, "id": d["spell_id"]}, "spell")
+            if e and rc:
+                e["_rc"] = True
+            return e
 
     def it(d):
         if isinstance(d, dict) and not d.get("missing"):
@@ -84,9 +87,9 @@ def _recipe_ents(x: dict):
         if isinstance(ident, int) and not isinstance(ident, bool):
             return _ent_from({"id": ident, **{k: v for k, v in (d or {}).items() if k in ("name_ko", "name_en")}}, kind)
 
-    out = [sp(x)]
+    out = [sp(x, True)]
     for key in ("recipes", "candidates"):
-        out += [sp(r) for r in x.get(key) or [] if isinstance(r, dict)]
+        out += [sp(r, True) for r in x.get(key) or [] if isinstance(r, dict)]
     for r in x.get("recipes") or []:                       # profession 목록: 이름 없는 product_item_id
         if isinstance(r, dict):
             out.append(brief("item", r.get("product_item_id")))
@@ -230,9 +233,13 @@ def build_candidates(log_quests=(), entities: dict | None = None, gear=(), bags=
     block = set()
     for name, prios in by_name.items():
         best = prios[min(prios)]
+        if len(best) > 1:      # 제작법 주문(_rc)과 같은 이름의 결과 아이템이 겹치면 아이템을 우선한다(다른 충돌은 그대로 모호)
+            rest = {k: e for k, e in best.items() if not (k.startswith("s:") and e.get("_rc"))}
+            if len(rest) < len(best) and any(k.startswith("i:") for k in rest):
+                best = rest
         if len(best) == 1:               # 유일하게 매핑될 때만
             (key, ent), = best.items()
-            out[name] = (key, ent)
+            out[name] = (key, {a: b for a, b in ent.items() if a != "_rc"} if "_rc" in ent else ent)
         else:
             block.add(name)
     out.blockers = frozenset(block)

@@ -1384,7 +1384,7 @@ def finalize_refs(res: dict, meta: dict | None = None, ko: dict | None = None, r
       해석하지 못하면 이름 글자만 남긴다(문장이 깨지지 않게 하는 마지막 폴백).
     res["refs"]: 게임으로 보낼 참조(최대 8, lines 에 나온 순서). res["entities_used"]: 대시보드용(lines+report 전체).
     ko: {"s:116": "서리 화살"} 같은 한글 이름 사전(게임 클라이언트에서 배운 값)."""
-    ents = {k: {a: b for a, b in v.items() if a != "_lp"} for k, v in (res.get("entities") or {}).items()}
+    ents = {k: {a: b for a, b in v.items() if a not in ("_lp", "_rc")} for k, v in (res.get("entities") or {}).items()}
     for qq in (meta or {}).get("quests") or []:
         if qq.get("id"):
             e = ents.setdefault(f"q:{qq['id']}", _ent("q", qq["id"], qq.get("title", ""), qq.get("lv")))
