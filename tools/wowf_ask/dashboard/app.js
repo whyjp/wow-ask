@@ -1919,9 +1919,7 @@
     }
     if (!r.has_text && QUESTION_PRESET[r.intent]) return { kind: 'preset', text: QUESTION_PRESET[r.intent], src: 'preset', fold: false };
     if (!loaded) return { kind: 'loading', text: '', src: '', fold: false };
-    const why = missing ? '서비스에 이 질의의 상세가 남아 있지 않아 원문을 볼 수 없습니다.'
-      : r.restored ? '이 질의는 원문이 저장되지 않았습니다. 서비스 재시작 전 기록은 질문 원문을 보관하지 않습니다.'
-        : '이 질의는 원문이 저장되지 않았습니다.';
+    const why = missing ? '서비스에 이 질의의 상세가 남아 있지 않아 원문을 볼 수 없습니다.' : '이 질의는 원문이 저장되지 않았습니다.';
     return { kind: 'missing', text: why, src: '', fold: false };
   }
   // 보고서 제목이 질문과 사실상 같은지(공백·문장부호·대소문자 무시). 같으면 화면은 제목을 생략한다(같은 말을 두 번 쓰지 않음).
@@ -1947,7 +1945,7 @@
     const open = S.qOpen.has(qid);
     const text = h('p', { class: `q-orig-text${v.fold && !open ? ' q-orig-folded' : ''}` }, v.text);   // h()는 문자열을 텍스트 노드로 넣는다
     const label = v.kind === 'preset' ? '질문 (버튼)' : '질문';
-    const note = v.src === 'thread' ? h('span', { class: 'q-orig-src', title: '재시작 전 기록이라 대화 기록(스레드)에 남은 질문으로 보충했습니다' }, '대화 기록에서 찾음') : null;
+    const note = v.src === 'thread' ? h('span', { class: 'q-orig-src', title: '이 기록에는 질문 필드가 없어 대화 기록(스레드)에 남은 질문으로 보충했습니다' }, '대화 기록에서 찾음') : null;
     const sec = h('section', { class: `q-orig${v.kind === 'preset' ? ' q-orig-preset' : ''}`, 'aria-label': '질문 원문' },
       h('div', { class: 'q-orig-label' }, label, note), text);
     if (v.fold) {
@@ -2047,7 +2045,7 @@
     append(card, [refList(ents)]);
     if (rec.restored) {
       card.appendChild(h('p', { class: 'muted note' },
-        '서비스 재시작 전 기록입니다. 보고서 본문은 보관하지 않고 줄, 구간, 비용, 로그만 남깁니다.'));
+        '서비스 재시작 전 기록입니다. 보고서 본문은 보관하지 않고 질문, 줄, 구간, 비용, 로그만 남깁니다.'));
     } else if (!report && rec.status === 'done' && (!S.details.get(qid) || S.details.get(qid).missing)) {
       const d = S.details.get(qid);
       card.appendChild(h('p', { class: 'muted note' }, d && d.missing

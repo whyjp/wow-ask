@@ -1,7 +1,8 @@
 """질의 ID로 다시 찾기: 영구 질의 기록(최근 N건), 서비스 로그 링 버퍼, ID 해석.
 
 - 질의 기록 `data/ask/queries.jsonl`(gitignore): 끝난 질의의 **화이트리스트 필드만** 한 줄씩 덧붙인다.
-  질문 원문, 맥락 문장(좌표 포함 가능), 게임 호출 결과, 근거 문장, 사실 본문은 넣지 않는다.
+  질문 원문(`question`, QUESTION_MAX자 이하, 줄바꿈 평탄화)은 남긴다(사용자 결정: 이 PC 로컬에만 저장).
+  맥락 문장(좌표 포함 가능), 게임 호출 결과, 근거 문장, 사실 본문은 넣지 않는다.
   줄 수가 상한의 2배를 넘으면 최근 N건으로 다시 쓴다. 한 줄은 REC_MAX_BYTES 이하.
 - 로그 링: `_say` 한 줄을 (시각, 수준, 콘솔 문장, 대시보드 문장)으로 최근 LOG_MAX 줄 보관(메모리 전용).
 - ID: 대시보드 ID `<sid 앞 6자>-<n>`(충돌하면 뒤에 b, c… 접미사), 로그·비용 ID `<sid 해시 6자>-<n>`,
@@ -21,9 +22,10 @@ PERSIST_MAX = 200
 REC_MAX_BYTES = 32 * 1024
 LOG_MAX = 2000
 REC_LOG_MAX = 40
+QUESTION_MAX = 200   # claude_runner.MAX_TEXT_CHARS 와 같다(검증을 거친 값이라 보통 이미 이 안이다)
 
-# 영구 기록에 남기는 필드(질문 원문·맥락 문장·rpc·facts·steps·evidence_index·report 본문은 제외)
-PERSIST_KEYS = ("qid", "base_id", "log_id", "n", "intent", "status", "cached", "conf", "t_recv", "t_done", "ms", "cost_usd",
+# 영구 기록에 남기는 필드(맥락 문장·rpc·facts·steps·evidence_index·report 본문은 제외)
+PERSIST_KEYS = ("question", "qid", "base_id", "log_id", "n", "intent", "status", "cached", "conf", "t_recv", "t_done", "ms", "cost_usd",
                 "lines", "headline", "zone", "level", "class", "race", "faction", "has_text", "err", "answers",
                 "ttfa_ms", "ttff_ms", "demoted", "salvaged", "stall", "stages", "tools", "key_hash", "turn",
                 "history_turns", "tier_runs", "progress_log", "timing", "calls", "plan", "marks", "stage_limits",
@@ -47,10 +49,16 @@ def grounding_summary(g) -> dict | None:
 
 
 def persist_view(rec: dict) -> dict:
-    """영구 기록용 사본: 화이트리스트 필드만, 근거 검증은 요약만, rpc 는 건수만."""
+    """영구 기록용 사본: 화이트리스트 필드만, 근거 검증은 요약만, rpc 는 건수만, 질문은 정리·상한."""
     out = {k: rec.get(k) for k in PERSIST_KEYS if rec.get(k) is not None}
     if "grounding" in out:
         out["grounding"] = grounding_summary(out["grounding"])
+    if "question" in out:   # 방어: 문자열만, 줄바꿈·제어문자는 공백, 상한 QUESTION_MAX
+        q = re.sub(r"\s+", " ", re.sub(r"[\x00-\x1f\x7f]", " ", str(out["question"]))).strip()[:QUESTION_MAX]
+        if q:
+            out["question"] = q
+        else:
+            del out["question"]
     if isinstance(rec.get("rpc"), list):
         out["rpc_n"] = len(rec["rpc"])
     if isinstance(out.get("answers"), list):   # noted(상태 메모) 등은 남기지 않는다
@@ -71,7 +79,7 @@ def _fit(rec: dict, limit: int = REC_MAX_BYTES) -> str:
             line = json.dumps(rec, ensure_ascii=False)
     if len(line.encode("utf-8")) > limit:   # 그래도 크면 핵심 필드만
         rec = {k: rec.get(k) for k in ("qid", "log_id", "n", "intent", "status", "t_recv", "t_done", "ms",
-                                         "err", "cost_usd", "cached", "conf")}
+                                         "err", "cost_usd", "cached", "conf", "question", "has_text") if k in rec}
         rec["trimmed"] = True
         line = json.dumps(rec, ensure_ascii=False)
     return line

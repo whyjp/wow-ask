@@ -9,7 +9,7 @@ ID 는 대시보드나 게임 답변창 아래에 보이는 `AbCd12-3` 형식(�
 응답이 없으면 `data/ask/queries.jsonl`(끝난 질의 최근 200건)과 `data/ask/costs.jsonl`을 직접 읽는다.
 
 개인 정보: 화이트리스트 필드만 담는다. 정확한 좌표, 캐릭터 이름, 맥락 문장, 게임 호출 결과, 근거 문장은 넣지 않는다.
-질문 원문은 서비스 메모리에 있을 때만(재시작 전) 리포트에 보이고, 어떤 로그에도 새로 쓰지 않는다.
+질문 원문은 레코드에 있으면(서비스 메모리 또는 queries.jsonl) 리포트에 보이고, 어떤 로그에도 새로 쓰지 않는다.
 """
 from __future__ import annotations
 
@@ -94,7 +94,7 @@ def build_report(rec: dict, costs: list | None = None, log: list | None = None, 
         "t_recv_utc": _utc(rec.get("t_recv")), "t_done_utc": _utc(rec.get("t_done")), "ms": rec.get("ms"),
         "question": {"has_text": bool(rec.get("has_text")),
                      "chars": len(q_text) if q_text else None,
-                     "text": q_text or None,   # 서비스 메모리에 있을 때만(재시작 후에는 없음)
+                     "text": q_text or None,   # 레코드에 있을 때만(질문 필드가 없는 옛 기록은 None)
                      "turn": rec.get("turn"), "history_turns": rec.get("history_turns")},
         "context": {"race": rec.get("race"), "faction": rec.get("faction"), "class": rec.get("class"),
                     "level": rec.get("level"), "zone": rec.get("zone") or None},
@@ -159,7 +159,7 @@ def render_md(rep: dict, full: bool = False) -> str:
     if q["text"]:
         L.append(f"- 질문({q['chars']}자): {q['text'][:120]}")
     else:
-        L.append(f"- 질문: {'있음(원문 미보관)' if q['has_text'] else '없음(버튼 질의)'}"
+        L.append(f"- 질문: {'있음(원문 없는 기록)' if q['has_text'] else '없음(버튼 질의)'}"
                  f"{', 대화 ' + str(q['turn']) + '턴째' if q['turn'] else ''}")
     plan = rep["plan"] or {}
     if plan:

@@ -986,7 +986,7 @@ class QueryStore:
         self.file = file
         if file is not None:
             for r in file.load():
-                r["restored"] = True        # 재시작 전 기록(질문 원문 없음)
+                r["restored"] = True        # 재시작 전 기록(질문 원문은 있으면 복원, 보고서 본문 없음)
                 self.data[r["qid"]] = r
             while len(self.data) > self.maxlen:
                 self.data.popitem(last=False)
@@ -1717,16 +1717,16 @@ class AskService:
 
     def get_query(self, qid: str) -> dict | None:
         d = self.store.get(qid)
-        if d and d.get("restored") and d.get("has_text") and not d.get("question"):
+        if d and d.get("restored") and d.get("has_text") and not d.get("question"):   # 질문 필드가 없는 옛 기록만
             q = self._thread_question(d)
-            if q:   # 재시작 전 기록은 원문이 없다: 스레드 턴(같은 대시보드 ID, 같은 시간대)에 남은 질문으로 보충
+            if q:   # 원문 필드가 없는 기록: 스레드 턴(같은 대시보드 ID, 같은 시간대)에 남은 질문으로 보충
                 d["question"], d["question_src"] = q, "thread"
         return d
 
     THREAD_Q_SLACK_S = 5   # 스레드 턴 시각(정수 초)이 접수~완료 구간 밖으로 벗어나도 되는 여유
 
     def _thread_question(self, d: dict) -> str:
-        """재시작 전 질의의 질문을 L1 스레드 턴에서 찾는다(파일 하나에 최근 4턴, 스레드 10개라 범위가 좁다).
+        """질문 필드가 없는 옛 기록의 질문을 L1 스레드 턴에서 찾는다(파일 하나에 최근 4턴, 스레드 10개라 범위가 좁다).
         같은 대시보드 ID 를 재사용할 수 있으므로 턴 시각이 접수~완료 구간 안인 것만 쓴다. 못 찾으면 ''."""
         if self.threads is None or not d.get("qid") or not isinstance(d.get("t_recv"), (int, float)):
             return ""
@@ -3013,7 +3013,7 @@ class AskService:
         self.bus.publish("answer", detail(dash))
         dash["log"] = self.logring.find((dash.get("qid"), dash.get("log_id")))   # 이 질의 ID 가 든 로그 줄
         try:
-            self.store.persist(dash)   # 영구 기록(화이트리스트 필드만, 질문 원문 없음)
+            self.store.persist(dash)   # 영구 기록(화이트리스트 필드만, 질문 원문 포함, 맥락 문장·보고서 본문 없음)
         except OSError as e:
             self._say(f"오류: 질의 기록 저장 실패 {type(e).__name__}", level="error")
         self._persist_after_exit(dash)
@@ -3183,7 +3183,7 @@ def main(argv=None) -> int:
     ap.add_argument("--no-dashboard", action="store_true")
     ap.add_argument("--no-icon-fetch", action="store_true", help="대시보드 아이콘(?f=)을 받지 않고 디스크 캐시만 사용")
     ap.add_argument("--no-query-records", action="store_true",
-                    help="data/ask/queries.jsonl(끝난 질의 최근 200건, 질문 원문 없음) 기록 끔")
+                    help="data/ask/queries.jsonl(끝난 질의 최근 200건, 질문 원문 포함, 이 PC 로컬) 기록 끔")
     ap.add_argument("--keep-history", action="store_true",
                     help="data/ask/history.jsonl에 질문·컨텍스트·report 보관 (기본 꺼짐)")
     a = ap.parse_args(argv)

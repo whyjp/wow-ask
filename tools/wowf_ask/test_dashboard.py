@@ -561,7 +561,7 @@ class ThemeLogicNodeTests(unittest.TestCase):
         return json.loads(r.stdout)
 
     def test_question_view_states(self):
-        """질문 상세 맨 위 블록: 원문 있음/버튼 질문/상세 받기 전/원문 없음(재시작 전, 상세 없음)/스레드 보충."""
+        """질문 상세 맨 위 블록: 원문 있음/버튼 질문/상세 받기 전/원문 없음(질문 필드 없는 옛 기록, 상세 없음)/스레드 보충."""
         qv = lambda rec, loaded=True, missing=False: self._q(f"questionView({json.dumps(rec)}, {json.dumps(loaded)}, {json.dumps(missing)})")  # noqa: E731
         v = qv({"intent": "ask", "has_text": True, "question": "장의사의 신부 퀘는 내가 했어?"})
         self.assertEqual((v["kind"], v["text"], v["src"], v["fold"]), ("text", "장의사의 신부 퀘는 내가 했어?", "record", False))
@@ -572,8 +572,9 @@ class ThemeLogicNodeTests(unittest.TestCase):
         self.assertEqual(qv({"intent": "ask", "has_text": True}, loaded=False)["kind"], "loading")      # 받기 전에는 "원문 없음"을 띄우지 않는다
         v = qv({"intent": "ask", "has_text": True, "question": None, "restored": True})
         self.assertEqual(v["kind"], "missing")
-        self.assertIn("이 질의는 원문이 저장되지 않았습니다.", v["text"])
-        self.assertIn("재시작 전", v["text"])
+        self.assertEqual(v["text"], "이 질의는 원문이 저장되지 않았습니다.")
+        v = qv({"intent": "ask", "has_text": True, "question": "복원된 원문", "restored": True})   # 재시작 뒤에도 원문이 있으면 그대로
+        self.assertEqual((v["kind"], v["text"], v["src"]), ("text", "복원된 원문", "record"))
         self.assertEqual(qv({"intent": "ask", "has_text": True, "question": ""})["text"], "이 질의는 원문이 저장되지 않았습니다.")
         self.assertIn("상세가 남아 있지 않아", qv({"intent": "ask"}, missing=True)["text"])
         self.assertEqual(qv({"intent": "ask", "question": "   "})["kind"], "missing")   # 공백뿐인 원문은 없음으로
