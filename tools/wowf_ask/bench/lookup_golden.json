@@ -3067,6 +3067,35 @@
      "평판 할인 미반영"
     ]
    ]
+  },
+  {
+   "id": "pvp-rank-sergeant-horde",
+   "trap": "3계급 호드 한국어 이름은 '근위병'이 아니라 '수호병'(업적 문장엔 이름이 하나, 계급 아이템 판매 NPC 진영으로 확인)",
+   "tool": "local_list",
+   "args": {
+    "kind": "pvp_rank"
+   },
+   "expect": [
+    [
+     "eq",
+     "ranks[2].horde_ko",
+     "수호병"
+    ],
+    [
+     "eq",
+     "ranks[2].alliance_ko",
+     "근위병"
+    ],
+    [
+     "eq",
+     "ranks[2].ko_one_name",
+     true
+    ],
+    [
+     "exists",
+     "ranks[2].ko_basis.horde"
+    ]
+   ]
   }
  ]
 }

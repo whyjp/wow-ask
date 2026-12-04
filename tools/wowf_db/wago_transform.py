@@ -195,7 +195,9 @@ _PVP_TITLE = re.compile(r"^(?:Hidden: )?Rank (\d+)$")
 
 def pvp_ranks(ach_en: dict, ach_ko: dict) -> list[dict]:
     """명예 계급 1~14 의 진영별 이름(영어·한국어). 원천은 클라이언트 업적 'Rank N'/'Hidden: Rank N' 의 설명 문장
-    ('Reach the rank of 얼라이언스 or 호드 in ...'). 이름이 하나면 두 진영이 같다. 한국어가 하나로 합쳐진 경우도 그대로 둘 다에 쓴다."""
+    ('Reach the rank of 얼라이언스 or 호드 in ...'). 영어 이름이 하나면 두 진영이 같다.
+    한국어 문장에 이름이 하나뿐이면(3·10·11계급) 어느 진영 이름인지 문장만으로는 알 수 없어 두 진영 모두 비워 두고(ko_single_name),
+    pvp_rank_ko_from_items 가 계급 아이템 이름으로 확인되는 쪽만 채운다."""
     out: dict = {}
     for k, r in sorted(ach_en.items()):
         m, d = _PVP_TITLE.match(_s(r.get("Title_lang")) or ""), _PVP_EN.match(_s(r.get("Description_lang")) or "")
@@ -207,10 +209,55 @@ def pvp_ranks(ach_en: dict, ach_ko: dict) -> list[dict]:
         en = [x.strip() for x in d.group(1).split(" or ")]
         mk = _PVP_KO.search(_s(ach_ko.get(k, {}).get("Description_lang")) or "")
         ko = [x.strip() for x in mk.group(1).split(" 또는 ")] if mk else []
+        two = len(ko) >= 2
         out[rank] = {"rank": rank, "item_rank_value": rank + PVP_ITEM_RANK_OFFSET,
                      "alliance_en": en[0], "horde_en": en[-1],
-                     "alliance_ko": ko[0] if ko else None, "horde_ko": ko[-1] if ko else None, "achievement_id": k}
+                     "alliance_ko": ko[0] if two else None, "horde_ko": ko[-1] if two else None,
+                     "alliance_ko_basis": "achievement" if two else None, "horde_ko_basis": "achievement" if two else None,
+                     "ko_single_name": ko[0] if len(ko) == 1 else None, "achievement_id": k}
     return [out[r] for r in sorted(out)]
+
+
+def pvp_rank_ko_from_items(con) -> dict:
+    """한국어 업적 문장에 이름이 하나뿐인 계급: 그 계급이 있어야 사는 아이템(required_pvp_rank)의 한국어 이름 앞부분('<계급>의 …')으로
+    진영별 이름을 정한다. 진영은 영어 이름이 진영별로 다르면 그 영어 접두('<영어 계급>'s …')로, 같으면 판매 NPC 진영(QuestieDB 판매 NPC 가
+    모두 한 진영)으로 가른다. 근거가 없는 쪽은 비워 둔다. 반환: 채운 칸 수."""
+    if not con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='items'").fetchone():
+        return {}
+    cols = {c[1] for c in con.execute("PRAGMA table_info(items)")}
+    if not {"required_pvp_rank", "vendors"} <= cols:
+        return {}
+    side_of = {}
+    if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='npcs'").fetchone():
+        side_of = {r[0]: r[1] for r in con.execute("SELECT id, friendly_to FROM npcs")}
+    filled = 0
+    for rk in con.execute("SELECT rank, item_rank_value, alliance_en, horde_en FROM pvp_ranks WHERE ko_single_name IS NOT NULL").fetchall():
+        rank, val, a_en, h_en = rk
+        votes = {"alliance": {}, "horde": {}}
+        for iid, en, ko, vend in con.execute("SELECT id, name_en, name_ko, vendors FROM items WHERE required_pvp_rank=? AND "
+                                             "name_ko LIKE '%의 %' ORDER BY id", (val,)):
+            pre = ko.split("의 ", 1)[0].strip()
+            name = (en or "").replace("-", " ")          # 업적 'Lieutenant-Commander' 대 아이템 'Lieutenant Commander's'
+            sides = []
+            if a_en != h_en:
+                sides = [s for s, e in (("alliance", a_en), ("horde", h_en)) if name.startswith(e.replace("-", " ") + "'s ")]
+            elif name.startswith(a_en.replace("-", " ") + "'s "):
+                f = {side_of.get(n) for n in json.loads(vend or "[]") if isinstance(n, int)}
+                f -= {None, "AH"}                         # 양 진영 상인은 근거가 아니다
+                if f == {"A"}:
+                    sides = ["alliance"]
+                elif f == {"H"}:
+                    sides = ["horde"]
+            for s_ in sides:
+                votes[s_].setdefault(pre, []).append(iid)
+        for s_ in ("alliance", "horde"):
+            if len(votes[s_]) != 1:
+                continue                                  # 근거가 없거나 갈리면 비워 둔다
+            pre, ids = next(iter(votes[s_].items()))
+            basis = f"items:{','.join(map(str, ids[:3]))}" + ("(판매 NPC 진영)" if a_en == h_en else "(영어 계급 접두)")
+            con.execute(f"UPDATE pvp_ranks SET {s_}_ko=?, {s_}_ko_basis=? WHERE rank=?", (pre, basis, rank))
+            filled += 1
+    return {"filled_from_items": filled}
 
 
 CLIENT_NAME_TABLES = (("npcs", "Creature"), ("objects", "GameObjects"))
@@ -916,7 +963,7 @@ CREATE INDEX talent_nodes_tree ON talent_nodes(tree_id); CREATE INDEX talent_tre
 CREATE TABLE enchants(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, effects TEXT, required_skill_id INTEGER,
   required_skill_rank INTEGER, min_level INTEGER, max_level INTEGER, icon_file_id INTEGER, source_spells TEXT);
 CREATE TABLE pvp_ranks(rank INTEGER PRIMARY KEY, item_rank_value INTEGER, alliance_en TEXT, horde_en TEXT, alliance_ko TEXT,
-  horde_ko TEXT, achievement_id INTEGER);
+  horde_ko TEXT, alliance_ko_basis TEXT, horde_ko_basis TEXT, ko_single_name TEXT, achievement_id INTEGER);
 CREATE TABLE achievements(id INTEGER PRIMARY KEY, title_ko TEXT, title_en TEXT, description_ko TEXT, reward_ko TEXT,
   faction TEXT, category_id INTEGER, category_ko TEXT, category_en TEXT, parent_category_id INTEGER, points INTEGER,
   icon_file_id INTEGER);
@@ -1062,10 +1109,11 @@ def write(db_path: Path, res: dict, lock_wago: dict) -> dict:
                 "wago_acquired": lock_wago.get("acquired"), "wago_source": SRC,
                 "wago_report": json.dumps(res["report"], ensure_ascii=False)}
         con.executemany("INSERT OR REPLACE INTO meta VALUES(?,?)", list(meta.items()))
+        pvp_fill = pvp_rank_ko_from_items(con)
         bid = (con.execute("SELECT value FROM meta WHERE key='generated_at'").fetchone() or [None])[0]
         client_fill = fill_client_names(con, t.get("client_names") or {}, f"wago@{BUILD_SHORT}", bid)
         con.commit()
-        stats = {"client_name_ko": client_fill, "items_updated": upd, "items_inserted": ins, "items_icon_only_filled": icon_upd,
+        stats = {"pvp_rank_ko": pvp_fill, "client_name_ko": client_fill, "items_updated": upd, "items_inserted": ins, "items_icon_only_filled": icon_upd,
                  "items_attrs_updated": attr_upd, "items_inventory_type_from_item": inv_upd,
                  "quality_null_before_attrs": quality_before, "quality_null_after_attrs": quality_after,
                  "level_overrides": level_audit, "class_overrides": class_audit,

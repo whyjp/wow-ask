@@ -3567,8 +3567,12 @@ class LocalServer:
         for r in self.db.q("SELECT * FROM pvp_ranks ORDER BY rank"):
             d = {"rank": r["rank"], "alliance_ko": r["alliance_ko"], "horde_ko": r["horde_ko"],
                  "alliance_en": r["alliance_en"], "horde_en": r["horde_en"]}
-            if r["alliance_ko"] and r["alliance_ko"] == r["horde_ko"] and r["alliance_en"] != r["horde_en"]:
-                d["ko_one_name"] = True              # 한국어 클라이언트 문장에 이름이 하나뿐(영어는 진영별로 다름)
+            keys = r.keys()
+            if "ko_single_name" in keys and r["ko_single_name"]:
+                d["ko_one_name"] = True              # 한국어 업적 문장에 이름이 하나뿐: 진영별 이름은 계급 아이템 이름에서(근거 표기)
+                d["ko_basis"] = {k: r[f"{k}_ko_basis"] for k in ("alliance", "horde") if r[f"{k}_ko_basis"]}
+            elif r["alliance_ko"] and r["alliance_ko"] == r["horde_ko"] and r["alliance_en"] != r["horde_en"]:
+                d["ko_one_name"] = True              # 예전 표(근거 열 없음)
             if "required_pvp_rank" in cols:
                 items = self.db.q("SELECT id, name_ko, name_en, inventory_type FROM items WHERE required_pvp_rank=? "
                                   "ORDER BY quality DESC, item_level DESC, id", (r["item_rank_value"],))
@@ -3578,7 +3582,8 @@ class LocalServer:
                                         for x in items[:3]]
             out.append({k: v for k, v in d.items() if v is not None})
         return {"count": len(out), "ranks": out, "source": f"{WAGO_SOURCE} 업적(Rank N) 문장",
-                "note": "계급 번호와 진영별 이름. 아이템의 required_pvp_rank 값은 계급 + 4 다(예 18 = 14계급). "
+                "note": "계급 번호와 진영별 이름. ko_one_name 계급은 한국어 업적 문장에 이름이 하나뿐이라 진영별 이름을 계급 아이템 이름"
+                        "(ko_basis)에서 정했고, 근거가 없는 쪽은 비어 있다. 아이템의 required_pvp_rank 값은 계급 + 4 다(예 18 = 14계급). "
                         "계급에 필요한 명예 점수·주간 순위 규칙은 로컬 원천에 없다 [미검증]. 한국어 '장군'은 13계급(Warlord)이고 "
                         "영어 General 은 12계급(전투사령관)이다."}
 
