@@ -27,6 +27,11 @@ _HEAD_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 _TOKEN_RE = re.compile(r"[가-힣]+|[a-z0-9]+")
 TABLE_HEAD = ("순서", "퀘스트", "ID", "지역", "좌표", "등급")
 CHAIN_OMITTED = "(chain 블록 생략: 진행 계산은 wowlocal 의 local_chain 을 쓴다)"
+FOREVER_RE = re.compile(r"^```forever[ \t]*\n(.*?)\n```[ \t]*$", re.S | re.M)
+FOREVER_OMITTED = "(forever 블록 생략: 도구 응답의 forever_note 로 전달된다)"
+FOREVER_KINDS = ("quest", "npc")
+FOREVER_TEXT_MAX = 300
+FOREVER_MAX_REFS = 6
 
 
 class WikiError(ValueError):
@@ -77,7 +82,8 @@ def parse_frontmatter(text: str) -> tuple[dict, str]:
 
 
 def strip_chain(body: str) -> str:
-    return CHAIN_RE.sub(CHAIN_OMITTED, body)
+    """기계용 펜스 블록(chain, forever)을 한 줄 안내로 바꾼다(읽기·색인·분량 계산용)."""
+    return FOREVER_RE.sub(FOREVER_OMITTED, CHAIN_RE.sub(CHAIN_OMITTED, body))
 
 
 def chain_blocks(body: str) -> list[dict]:
@@ -87,6 +93,20 @@ def chain_blocks(body: str) -> list[dict]:
             out.append(json.loads(m.group(1)))
         except ValueError as e:
             raise WikiError(f"chain 블록 JSON 오류: {e}") from None
+    return out
+
+
+def forever_blocks(body: str) -> list:
+    """```forever 블록(JSON 목록) → 항목 목록. 블록이 여럿이면 이어 붙인다."""
+    out = []
+    for m in FOREVER_RE.finditer(body):
+        try:
+            v = json.loads(m.group(1))
+        except ValueError as e:
+            raise WikiError(f"forever 블록 JSON 오류: {e}") from None
+        if not isinstance(v, list):
+            raise WikiError("forever 블록은 JSON 목록이어야 함")
+        out += v
     return out
 
 
@@ -118,6 +138,7 @@ class Page:
     meta: dict
     body: str
     chains: list = field(default_factory=list)
+    forever: list = field(default_factory=list)
     errors: list = field(default_factory=list)
 
     @property
@@ -153,6 +174,10 @@ def load_page(path: Path, root: Path) -> Page | None:
     p = Page(path, rel, meta, body)
     try:
         p.chains = chain_blocks(body)
+    except WikiError as e:
+        p.errors.append(str(e))
+    try:
+        p.forever = forever_blocks(body)
     except WikiError as e:
         p.errors.append(str(e))
     p.errors += check_page(p)
@@ -261,6 +286,52 @@ def validate_chain(c: dict, n_sources: int) -> list[str]:
     return e
 
 
+def validate_forever(items: list, n_sources: int) -> list[str]:
+    """forever 블록 항목 검사(포에버 차이 메모, docs/14 35절). 오류 문장 목록(빈 목록이면 통과)."""
+    e = []
+    if not 1 <= len(items) <= 30:
+        return ["forever 블록은 1~30개 항목"]
+    seen = set()
+    for i, it in enumerate(items):
+        tag = f"forever[{i}]"
+        if not isinstance(it, dict):
+            e.append(f"{tag} 객체 아님")
+            continue
+        nid = it.get("id")
+        if not isinstance(nid, str) or not SLUG_RE.match(nid):
+            e.append(f"{tag}.id 는 영소문자/숫자/- 64자 이하")
+        elif nid in seen:
+            e.append(f"{tag}.id {nid} 중복")
+        seen.add(nid)
+        refs = it.get("refs")
+        if not isinstance(refs, list) or not 1 <= len(refs) <= FOREVER_MAX_REFS:
+            e.append(f"{tag}.refs 는 1~{FOREVER_MAX_REFS}개 목록")
+        else:
+            pairs = set()
+            for r in refs:
+                ok = (isinstance(r, dict) and set(r) == {"kind", "id"} and r["kind"] in FOREVER_KINDS
+                      and isinstance(r["id"], int) and not isinstance(r["id"], bool) and 1 <= r["id"] <= 2147483647)
+                if not ok:
+                    e.append(f"{tag}.refs 항목은 {{kind: quest|npc, id: 양의 정수}}")
+                    break
+                if (r["kind"], r["id"]) in pairs:
+                    e.append(f"{tag}.refs 중복 {r['kind']} {r['id']}")
+                pairs.add((r["kind"], r["id"]))
+        t = it.get("text")
+        if not isinstance(t, str) or not 1 <= len(t) <= FOREVER_TEXT_MAX:
+            e.append(f"{tag}.text 는 1~{FOREVER_TEXT_MAX}자 문자열")
+        if it.get("status") not in STATUSES:
+            e.append(f"{tag}.status 는 {'|'.join(STATUSES)}")
+        si = it.get("source_idx")
+        if not isinstance(si, list) or not 1 <= len(si) <= 6 or any(
+                isinstance(x, bool) or not isinstance(x, int) or not 0 <= x < n_sources for x in si):
+            e.append(f"{tag}.source_idx 는 frontmatter sources 범위의 정수 1~6개 목록")
+        extra = set(it) - {"id", "refs", "text", "status", "source_idx"}
+        if extra:
+            e.append(f"{tag}: 모르는 필드 {sorted(extra)}")
+    return e
+
+
 def _coord(loc: dict) -> str:
     if loc.get("x") is None:
         return "-"
@@ -289,6 +360,8 @@ def check_page(p: Page) -> list[str]:
         e.append(f"본문(chain 블록 제외)이 {MAX_BODY_BYTES} 바이트를 넘음")
     if len(p.chains) > 1:
         e.append("chain 블록은 페이지당 하나")
+    if p.forever:
+        e += validate_forever(p.forever, len(p.sources))
     for c in p.chains[:1]:
         e += validate_chain(c, len(p.sources))
         if m.get("chain") and c.get("chain") != m.get("chain"):

@@ -36,6 +36,7 @@
 | **Leatrix Maps** | `zone_levels`의 leatrix 행, `map_pois` | repo 안 추출 파일 `tools/wowf_db/vendor/leatrix/leatrix_extract.json` | All Rights Reserved. 로컬 전용이고 허락은 확인하지 않았다(`docs/14` 15절) |
 | **갓존슨 계열**(설치 애드온) | 데이터로는 쓰지 않는다. 교차 검증 입력으로만 쓴다(`godjohnson_item_catalog`, `godjohnson_cooking_trainers`) | 설치본을 그 자리에서 읽는다(`--game-root`) | 분류 A~D 판단은 [26-godjohnson-data-inventory](26-godjohnson-data-inventory.md) 2.4절. D 분류(고유 작성)는 쓰지 않는다 |
 | **위키 큐레이션 체인**(`wiki/`의 chain 블록) | `chains`, `chain_steps` | repo 안에 있다 | 우리 작성 |
+| **위키 포에버 차이 메모**(`wiki/`의 forever 블록, 첫 항목 국왕 알현 396) | `forever_notes`. 기반 데이터 값은 고치지 않고 도구 응답 맨 끝 `forever_note` 로 덧붙인다 | repo 안에 있다. 추가 절차는 `wiki/README.md` 의 포에버 차이 항목 작성법, 구조는 `docs/14` 35절 | 우리 작성. 사실만 자기 표현으로 정리하고 출처를 적는다. 새 데이터 원천을 추가하지 않는다 |
 | **QuestieDB 퀘스트 경험치**(`support/Forever/QuestXP/*.lua` 둘, 고정 sha 와 같은 저장소) | `quest_xp`(classic 위에 traces 를 덮음, 4,745행). 캐시만 있으면 `build --questxp` 로 표만 다시 만든다 | 전체 build 의 QuestieDB 단계에서 같이 받는다 | QuestieDB(GPLv3 의도, 혼합 기여 라이선스). 값은 클래식 기준과 플레이어 관찰 집계라 Forever 지급량과 같다는 확인은 없다 `[미검증]` |
 | **클라이언트 사이드카**(`data/db/collected/*.json`) | `quest_titles_ko.json` → `quest_titles_ko`(1,824행 `[관찰]`)와 델타 퀘스트 한국어 제목. `quest_lines_ko.json`은 수집기(`collect.py`)가 쓴다 | git 제외(로컬 수집물). 전체 build 끝에서 병합한다 | 게임에서 이 PC가 본 값. 배포하지 않는다 |
 | **웹 조사 노트**(`docs/results/eval/sources/*.md`) | DB 에는 넣지 않는다. 문서와 응답 문구의 근거로만 쓴다(예: 평판 할인 확신도) | 문서 파일 | 출처 URL 은 노트 안에. 웹 조사는 Aside 에 맡긴다 |
@@ -117,7 +118,7 @@
   - 표가 그 빌드에 없으면 HTTP 400이 난다. 그 표만 `WAGO_TABLES`에서 빼거나 원인을 본다.
 - [ ] **전체 빌드:** `python -X utf8 tools/wowf_db/build.py build`.
   - 전체 build 는 wago 단계를 캐시만으로(오프라인) 다시 적용한다. 잠금에 적힌 파일이 캐시에 하나라도 없으면 wago 를 건너뛴다(`wago 캐시 없음`) `[관찰]`(`build.apply_wago`). 그래서 `--wago`로 먼저 받아 두고 전체 build 를 돌린다.
-  - 전체 build 는 QuestieDB 단계로 기본 표를 다시 만들고 `[추정]`, 그 위에 wago → wowsims → forever-db → What's Training → OpenMap → Leatrix → 이동망 → 위키 체인 → 사이드카 → 교차 검증 순서로 올린다.
+  - 전체 build 는 QuestieDB 단계로 기본 표를 다시 만들고 `[추정]`, 그 위에 wago → wowsims → forever-db → What's Training → OpenMap → Leatrix → 이동망 → 위키 체인과 포에버 차이 메모(같은 단계) → 사이드카 → 교차 검증 순서로 올린다.
 - [ ] **사이드카를 확인한다.** `data/db/collected/quest_titles_ko.json`이 있어야 한다. 없이 돌리면 델타 퀘스트 한국어 제목이 빠지고 골든 `quest-delta-origin`, `search-same-name-quests`가 실패한다 `[관찰]`. 새 작업 폴더에서는 본 저장소의 `data/db/collected/`를 복사한다.
 - [ ] **점검:** `python -X utf8 tools/wowf_db/build.py check`. 잠금 sha 와 DB `meta`의 일치, 정책 파일 오류, 교차 검증을 본다.
 - [ ] **시험(포그라운드):**
@@ -200,6 +201,7 @@
 | `local_search`, `local_get` | `names_ko`, 엔터티 표, `locations`(좌표 요약) | QuestieDB, wago, forever-db, 클라이언트 이름 |
 | `local_quest`, `local_zone_quests`, `local_chain` | `quests`(`exclusive_to` 택일, `docs/14` 28절), `quest_titles_ko`, `chains`·`chain_steps` | QuestieDB(+델타), 사이드카, 위키 |
 | `local_zone_xp` | `quests`, `quest_xp`(퀘스트별 기본 경험치, `docs/14` 31절), `areas`, 플레이어 프로필(완료·진행 중) | QuestieDB `support/Forever/QuestXP/xpDB-classic.lua`·`xpDB-traces.lua`(같은 고정 sha), 애드온 `xpc`·`xpm`(현재 경험치) |
+| 위 도구 전부(퀘스트·NPC 가 응답에 나오면) | `forever_notes`(`docs/14` 35절) | 위키 forever 블록 |
 | `local_npc_absent` | `npcs`, `locations`, `roaming`, `quests`(시작·종료), `quest_objective_npcs`(새 표 없음, `docs/14` 33절) | QuestieDB(+델타), 이미 적재한 순찰 경로 |
 | `local_npc` | `npcs`, `locations`, `items`(드롭·판매), `fdb_vendor_items`, `fdb_npc_gold`, `faction_templates`·`factions`(평판 할인) | QuestieDB, forever-db, wago |
 | `local_item` | `items`, `fdb_drop_rates`, `fdb_vendor_items`, `pvp_ranks`, `item_sets`·`item_set_spells` | wago, QuestieDB, wowsims, forever-db |

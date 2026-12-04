@@ -204,7 +204,10 @@ def _compact(body: str) -> str:
         if isinstance(x, list):
             return [strip(v, d + 1) for v in x]
         return x
-    return json.dumps(strip(o), ensure_ascii=False, separators=(",", ":"))
+    o = strip(o)
+    if isinstance(o, dict) and "forever_note" in o:      # 맨 끝 키라 글자 수 예산(_cut)이 모자라면 먼저 잘린다. 블록에서는 앞으로 옮긴다
+        o = {**{k: o[k] for k in ("forever_note_use", "forever_note") if k in o}, **{k: v for k, v in o.items() if not k.startswith("forever_note")}}
+    return json.dumps(o, ensure_ascii=False, separators=(",", ":"))
 
 
 def _cut(s: str, cap: int) -> str:

@@ -23,6 +23,7 @@ if str(ASK_DIR) not in sys.path:
     sys.path.insert(0, str(ASK_DIR))
 
 import wiki as W  # noqa: E402
+import forever_notes as FN  # noqa: E402
 
 WIKI_DIR = REPO_ROOT / "wiki"
 DB_PATH = REPO_ROOT / "data" / "db" / "local.sqlite"
@@ -88,12 +89,13 @@ def step_rows(chain_id: str, faction: str, page: W.Page, block: dict) -> list[tu
 
 
 def apply(db_path: Path = DB_PATH, wiki_dir: Path = WIKI_DIR, log=print) -> dict:
-    """chains/chain_steps 를 지우고 위키에서 다시 채운다(한 트랜잭션). DB 파일이 없으면 건너뜀."""
+    """chains/chain_steps(와 forever_notes)를 지우고 위키에서 다시 채운다(한 트랜잭션). DB 파일이 없으면 건너뜀."""
     db_path = Path(db_path)
     if not db_path.is_file():
         return {"skipped": "local.sqlite 없음"}
     chains, errors = collect(wiki_dir)
-    for rel, errs in errors.items():
+    notes, note_errors = FN.collect(wiki_dir)               # 포에버 차이 메모(forever 블록, docs/14 35절). 같은 트랜잭션에서 다시 만든다
+    for rel, errs in {**note_errors, **errors}.items():
         log(f"  위키 페이지 건너뜀 {rel}: {'; '.join(errs[:3])}")
     con = sqlite3.connect(str(db_path), timeout=30)
     try:
@@ -112,11 +114,13 @@ def apply(db_path: Path = DB_PATH, wiki_dir: Path = WIKI_DIR, log=print) -> dict
                     rows = step_rows(cid, fac, page, block)
                     con.executemany(f"INSERT INTO chain_steps VALUES({','.join('?' * 24)})", rows)
                     n_steps += len(rows)
+            n_notes = FN.write(con, notes)
             con.execute("CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT)")
             con.execute("INSERT OR REPLACE INTO meta VALUES('curated_applied', ?)", (time.strftime("%Y-%m-%dT%H:%M:%S"),))
     finally:
         con.close()
-    return {"chains": len(chains), "chain_steps": n_steps, "pages_skipped": len(errors),
+    errors = {**note_errors, **errors}
+    return {"chains": len(chains), "chain_steps": n_steps, "forever_notes": n_notes, "pages_skipped": len(errors),
             "errors": {k: v[:3] for k, v in errors.items()}}
 
 
@@ -131,9 +135,12 @@ def counts(con: sqlite3.Connection) -> dict:
 
 def check(wiki_dir: Path = WIKI_DIR) -> tuple[bool, list[str]]:
     chains, errors = collect(wiki_dir)
+    _rows, note_errors = FN.collect(wiki_dir)
+    errors = {**note_errors, **errors}
     msgs = [f"오류 {rel}: {e}" for rel, errs in errors.items() for e in errs]
     for cid, ch in sorted(chains.items()):
         msgs.append(f"체인 {cid}: " + ", ".join(f"{f} {len(b['steps'])}단계" for f, (_p, b) in sorted(ch["factions"].items())))
+    msgs += [m for m in FN.check(wiki_dir)[1] if m.startswith("포에버 메모")]
     return not errors, msgs
 
 

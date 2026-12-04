@@ -1111,3 +1111,57 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 1. 전문(Artisan) 책 입수처: 퀘스트 보상인지, 판매인지 forever-db 작성자에게 요청하거나 게임에서 확인. 독립 확인 `[관찰]`: forever-db `forever.json.gz`(2026.12.03.70)의 퀘스트 보상 표 `qrw` 는 6622, 6624, 6623, 6625 모두 `[0, 금액, None, None]`(6622·6624 3900, 6623·6625 950)이라 아이템 보상이 없다. 이 후보 원천은 이미 소진됐다. 남은 후보: QuestieDB 포에버 델타(`Base + Traces + Fixes`, 라이선스는 "GPL-3.0 의도, 혼합 기여자 라이선스 단서", 3절), 게임 안 확인. 결정 전까지 응답은 모른다고 답한다.
 2. 게임 안 확인 목록: (a) 고급 응급치료서 판매 NPC 두 명의 위치와 가격 1골드, (b) 책을 사용(우클릭)하면 최대 숙련도 225로 열리는지, (c) 전문 퀘스트 최소 레벨 35와 시작 NPC 위치, (d) 퀘스트 완료 뒤 전문 단계가 자동으로 열리는지 책을 따로 읽는지, (e) 낚시 수습·전문 단계의 최대 숙련도 값, (f) 대도시 상급자 교관에게서 숙련 단계를 못 배운다는 것(주의: 아이언포지 교관 5150, 1454 지도 교관 3373 은 전문 단계 후속 퀘스트 6625·6623 을 시작하는 NPC 라고 DB 에 있다. "교관에게서 배울 수 없다"와 "교관이 퀘스트를 시작한다"는 양립하며, 후속 퀘스트가 전문 단계에 필수인지는 (g)에서 본다), (g) 응급의학회 퀘스트(6625·6623)를 먼저 해야 6624·6622 를 받을 수 있는지.
 3. 하위 지역 이름은 `areas` 에 있지만 NPC 좌표→하위 지역 연결이 없다. 지금은 상위 지역 이름과 좌표로만 안내한다. 연결하려면 지역 경계 자료(예: OpenMap)가 필요하다(후보, 미조사).
+
+## 35. 기반 데이터와 포에버가 다른 곳: 위키 포에버 차이 메모 `forever_notes`와 도구 응답 `forever_note` (사용자 보고 2026-12-05, `feat/forever-diffs`)
+
+### 35.1 보고와 조사 결과
+사용자 보고: 31레벨 퀘스트 "국왕 알현"(396)에서 와스크 답이 보고서를 국왕 바리안 린에게 전달한다고 했다. 사용자는 포에버에서는 여군주 카트리나(DB 표기 카트라나)가 받는다고 했고, 이 퀘스트는 다른 사람이 진행 중이면 진행할 수 없었다고 했다. 클래식 자료(인벤)가 바리안 린이라고 한다는 점도 전했다.
+
+| 질문 | 확인 `[관찰]` | 원천 |
+|---|---|---|
+| 396 완료 NPC | NPC 1749 여군주 카트라나 프레스톨(Lady Katrana Prestor) 하나. 스톰윈드 왕궁 80.1, 38.17. NPC 1749 의 `quest_ends` 는 396 | 로컬 DB `quests.enders`, forever-db 2026.12.03.70 `qe["396"] = ["c1749"]`, QuestieDB e185058 `foreverQuestDB.lua` `[396]` 완료 `{{1749}}`. 셋 모두 `origin: base`, 포에버 델타·트레이스 변경 없음 |
+| 목표문 | "국왕 바리안 린에게 … 보고서를 전달" (한국어, 영어 모두). 국왕 바리안 린은 NPC 11699 이고 396 의 시작·완료 NPC 가 아니다 | 같은 세 곳 |
+| 클래식 기준 자료 | 인벤 퀘스트 DB 396 의 공략정보 설명: 국왕은 외교 업무로 부재중이라 여군주 카트라나 프레스톨에게 보고하면 완료된다. 같은 페이지의 목표 문장은 국왕 바리안 린 | 2026-12-05 접근(웹 요약 도구가 준 문장, 원문 대조 안 함) |
+| 와스크의 기존 답 | 질의 기록에서 이 퀘스트를 물은 건은 prefetch 한 `local_quest`·`player_state` 만 썼고, "목표 문구와 NPC 이름이 다르니 완료 대화 시 확인"이라고 답했다. 옳은 답의 근거는 로컬 DB 완료 NPC | `data/ask/queries.jsonl` |
+
+따라서 **불일치는 포에버에서만 생긴 것이 아니라 목표문 표기와 완료 NPC 데이터 사이**에 있고 기반 자료에도 있다. 포에버에서 완료 NPC 가 바뀌었다는 근거는 찾지 못했다 `[미검증]`. 이 퀘스트의 사용자 설명(카트라나가 받는다)은 로컬 DB 값과 같다.
+
+"다른 사람이 진행 중이라 진행할 수 없다"는 원천에서 확인하지 못했다. forever-db 에서 퀘스트 396, NPC 1749 에 해당하는 `qinfo`, `qmiss`, `qgreet`, `note`, `resp`, `enc`, `legacy`, `nyi` 항목이 없고 QuestieDB 포에버 보정(`src/corrections/Forever`)에도 396·1749 항목이 없다. 사용자 인게임 관찰 한 건(2026-12-05)이라 `unverified` 로 적었다. wowdb 레코드는 이 작업에서 조회하지 못했고 로컬 캐시에도 없다 `[미검증]`.
+
+### 35.2 선례와의 관계
+- 값을 바꾸는 선례: `override_policy.json`(클라이언트 값 우선, 감사 표 `value_overrides`, 19절)과 `quest_reward_links.json`(사용자 승인 보상 연결, 첫 항목 하이잘 우편 가방). 이들은 **기반 데이터의 값을 고치고** 감사 행을 남긴다.
+- 이번 구조는 값을 고치지 않는다. 396 의 완료 NPC 데이터는 이미 맞고 틀린 쪽은 목표문 문장이라, 원천 문자열을 보존하고 메모를 덧붙인다. 값 교정이 필요한 항목이 생기면 위의 정책 경로(사용자 승인, 감사 표)로 따로 처리한다.
+- 위키 관리: 13절 `chain` 블록과 같은 방식이다(위키 페이지의 구조화 펜스 → `curated.py` 와 같은 단계에서 SQLite 로, 검사는 `wiki.py`). NPC 가 자리에 없는 질문의 일반론은 33절 `local_npc_absent` 가 이미 준다. 이 메모는 그 일반론에 이 NPC 의 관찰 한 건을 더한다.
+
+### 35.3 구조
+```
+wiki/guides/forever-differences.md 의 ```forever JSON 목록
+  └ wiki.py validate_forever (id 고유, refs, text ≤ 300자, status 열거형, source_idx 범위, 모르는 필드 거부)
+     └ tools/wowf_db/forever_notes.py collect/write  ─  curated.apply 와 같은 트랜잭션(build --curated, 일반 build 마지막 단계)
+        └ local.sqlite forever_notes ─ local_mcp.LocalServer._forever_attach (tools/call 응답 후처리) ─ 응답 맨 끝 forever_note
+```
+- 표 `forever_notes(note_id, kind, id, ord, note, status, source, page)`. 기본 키 `(note_id, kind, id)`. 항목 하나가 대상 여러 개(`refs`)를 가지면 대상마다 한 행이다. `source` 는 `sources` 항목의 `title (accessed)` 를 `; ` 로 이은 문자열.
+- 도구 응답: 응답에 나온 퀘스트·NPC(루트 `kind`/`id`, 중첩된 `kind` 가 quest·npc 인 참조, `local_npc_absent` 의 `npc`·`quests`·`requested_quest`)에 대응하는 항목을 나온 순서로 모아 같은 `note_id` 는 한 번만, 최대 3항목을 붙인다. 키는 맨 끝의 `forever_note_use`(한 문장 사용 규칙), `forever_note`(`[{about, status, text, page}]`) 두 개다. 대상이 없거나 표가 없는 DB 는 응답이 한 바이트도 달라지지 않는다(표가 없거나 읽지 못하면 빈 표로 본다). 중첩 참조도 세므로 396 의 앞 퀘스트(395)나 시작 NPC(1646)를 물어도 396 메모가 붙는다(`about` 이 어느 대상인지 보인다).
+- 항목 키는 `text`다(`note`, `sources`, `pages` 는 prefetch 의 `_DROP` 키라 블록에서 지워진다). `prefetch._compact` 는 `forever_note*` 를 블록 맨 앞으로 옮겨 글자 수 예산(`_cut`)에 잘리지 않게 한다.
+- 12KB: 본문이 이미 한도에 가까우면 메모 바이트를 먼저 남기고 `fit(res, reserve)` 가 본문의 긴 목록을 줄인다. 바이트 단위로 잘린 응답(JSON 이 아닌 것)에는 붙이지 않는다.
+- 도구 정의(`TOOLS`)와 `SYSTEM_PROMPT` 는 바꾸지 않았다. 그래서 앞 도구 정의 해시(`test_sells_list`)도 그대로다.
+
+### 35.4 하네스 문장을 응답에 넣은 이유
+`QUEST_HARNESS` 는 994자로 모듈 상한 1000자(`test_prompt_budget`)에 6자 남아 문장을 더할 수 없고, 기존 문장을 줄이면 범주 골든(`test_categories_golden.json`) 해시가 바뀐다. 그래서 규칙 문장을 `forever_note_use` 로 메모와 함께 응답에 둔다(`ABS_MUST_STATE`, `repeatable_note`, `preceded_by_note` 와 같은 방식, 메모가 없는 응답에는 나가지 않아 일반 질의 비용이 없다). 문장: 기반 데이터와 다르면 메모를 따르고 등급을 함께 밝히며 `unverified` 는 원인이나 규칙으로 단정하지 않는다.
+
+### 35.5 시험
+`test_forever_note.py`(25건): 항목 검사 12개 위반 유형과 300자 경계, 위키 페이지 파싱·읽기에서 블록 생략, 대상마다 행과 출처 문자열, 잘못된 페이지 통째 건너뜀과 페이지 간 id 중복 거부, 저장소 위키 검사(396 두 항목 등급 `verified`/`unverified`), `curated.apply` 의 같은 패스 적용·멱등·위키에서 지우면 표도 비움·단독 적용, `local_quest`·`local_npc`·`local_get`·`local_search` 응답 맨 끝 키, 대상 없는 응답과 표 없는 옛 DB 의 응답 불변, 오류 응답 불변, 최대 3항목과 순서, 12KB 예산, 도구 정의 불변, prefetch 압축·6호출 블록에서 메모 보존, 위키 검색 9개 질의(국왕 알현, 바리안 린, 카트라나, 카트리나, An Audience with the King, 다른 사람이 진행 중 등)가 모두 이 페이지를 1위로 반환, 실제 DB 복사본에 적용 후 읽기(원천 값 `enders`, 목표문 불변). 전체 결과: `tools/wowf_ask` 1,443건 통과(건너뜀 3, 예상 실패 1, 실제 DB 복사본을 둔 상태, 약 650초), `tools/wowf_db` 238건 통과(약 15초). 기존 `test_sells_list`(도구 정의 해시), `test_prompt_budget`, `test_categories`(골든), `test_prefetch`, `test_wiki`, `test_curated` 포함.
+
+### 35.6 병합 후 적용 `[관찰]`
+```
+python -X utf8 tools/wowf_db/build.py build --curated     # 위키 chain 블록과 forever 블록만 로컬 DB 에 다시 적용(네트워크 없음, 다시 빌드 아님)
+python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항목 목록(선택)
+```
+일반 `build` 도 마지막 단계에서 같은 적용을 한다. 서비스(8777) 재시작이 필요한지는 확인하지 않았다 `[미검증]`.
+
+### 35.7 남은 위험과 미검증 `[미검증]`
+1. 목표문(국왕 바리안 린)과 완료 NPC(1749)가 어긋난 이유와, 포에버 클라이언트가 보고서 전달 대화에서 실제로 무엇을 보여 주는지는 게임에서 확인하지 않았다.
+2. "다른 플레이어가 진행 중이면 진행할 수 없다"는 사용자 관찰 한 건이다. 장면이 한 명씩만 진행되는 구조인지, NPC 상태가 바뀌는지, 대기 시간은 원천에 없다.
+3. 인벤 문장은 웹 요약 도구가 돌려준 것이고 원문 대조는 하지 않았다.
+4. 중첩 참조(예: 앞 퀘스트, 보상 아이템 응답 안의 396 참조)도 메모를 붙인다. 소음이 크면 루트와 시작·완료 NPC 로 좁힌다.
+5. `forever_note` 가 12KB 한도 때문에 본문 목록을 줄일 수 있다(`truncated: true`). 바이트 단위로 잘린 응답에는 메모가 붙지 않는다.
