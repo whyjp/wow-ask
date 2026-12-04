@@ -96,7 +96,7 @@ class MarksTest(unittest.TestCase):
     def test_dashboard_splits_llm_time_with_marks_and_falls_back_to_one_run(self):
         js = (DASH / "app.js").read_text(encoding="utf-8")
         for frag in ("function llmTurns(deep, pre, tools, marks)", "CLI·MCP 기동", "답 작성(LLM)", "후처리", "num(m.compose_start)", "const runsEff = runs.length ? runs",
-                     "synthetic: true", "num(m.first_output)", "줄 선전달"):
+                     "synthetic: true", "num(m.first_output)", "본문 전달"):
             self.assertIn(frag, js)
 
 

@@ -1130,10 +1130,12 @@
     const ttfa = num(rec.ttfa_ms) !== null ? rec.ttfa_ms / 1000 : null;
     const linesMs = rec.timing && num(rec.timing.lines_ms) !== null ? rec.timing.lines_ms / 1000 : null;     // lines 가 닫혀 게임으로 먼저 나간 시점(실행 시작 기준)
     const linesAt = linesMs !== null && num(marks.spawn) !== null ? num(marks.spawn) + linesMs : null;
-    if (linesAt !== null && (ttfa === null || Math.abs(linesAt - ttfa) > 0.5)) outNodes.push({ id: 'out:lines', t0: linesAt, t1: linesAt, text: '줄 선전달', cls: 'out marker', marker: true });
+    if (linesAt !== null && (ttfa === null || Math.abs(linesAt - ttfa) > 0.5)) outNodes.push({ id: 'out:lines', t0: linesAt, t1: linesAt, text: '본문 전달', cls: 'out marker', marker: true });
     if (ttfa !== null) outNodes.push({ id: 'out:first', t0: ttfa, t1: ttfa, text: '첫 답 전달', cls: 'out marker', marker: true });
-    if (finished) outNodes.push({ id: 'out:end', t0: endSec, t1: endSec, text: rec.status === 'error' ? '오류로 끝남' : '완료', cls: `out marker${rec.status === 'error' ? ' fail' : ''}`, marker: true });
+    // 완료는 요청을 낸 애드온 쪽(접수 행)의 응답 완료이므로 접수 행에 둔다. 전달 행에는 게임으로 나간 본문과 첫 답만 둔다.
+    const endNode = finished ? ({ id: 'out:end', t0: endSec, t1: endSec, text: rec.status === 'error' ? '오류로 끝남' : '완료', cls: `out marker${rec.status === 'error' ? ' fail' : ''}`, marker: true }) : null;
     const outRow = addRow('전달', outNodes);
+    if (endNode) rows[recvRow].nodes.push(endNode);
 
     // 선: 접수 → 사전 조회, 접수 → 답 단계, 사전 조회 끝 → 자세한 답, 자세한 답 → 도구 호출, 답 단계 끝 → 전달
     const rowOf = new Map();
@@ -1150,9 +1152,9 @@
       const deepStart = X(runNodes.find((n) => n.tier === 'deep').t0);
       for (const i of toolRows) for (const c of rows[i].nodes) edge(deepStart, deepRow, X(c.t0), i, 'tool');
     }
-    for (const n of outNodes) {
+    for (const n of (endNode ? outNodes.concat([endNode]) : outNodes)) {
       const src = n.id === 'out:first' ? (runRowOf.fast !== undefined ? runRowOf.fast : deepRow) : (deepRow !== undefined ? deepRow : runRowOf.fast);
-      if (src !== undefined) edge(X(rows[src].nodes[0].t1), src, X(n.t0), outRow, n.id === 'out:end' && rec.status === 'error' ? 'fail' : 'out');
+      if (src !== undefined) edge(X(rows[src].nodes[0].t1), src, X(n.t0), n.id === 'out:end' ? recvRow : outRow, n.id === 'out:end' && rec.status === 'error' ? 'fail' : 'out');
     }
 
     // 요약 칩
