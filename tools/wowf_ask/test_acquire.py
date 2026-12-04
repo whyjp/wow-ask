@@ -21,7 +21,10 @@ ITEMS = [(100, "시험 청동관", "Test Tube", 0, 7, "[6229]", "[19019]", "[445
          (103, "시험 퀘스트분류", "Test QClass", 0, 12, "[6229]", "[]", "[]"),
          (104, "시험 귀속모름", "Test Unknown", None, 7, "[6229]", "[]", "[]"),
          (105, "시험 착용귀속", "Test BoE", 2, 4, "[6229]", "[]", "[]"),
-         (106, "시험 장비", "Test Gear", 0, 4, "[6229]", "[]", "[]")]
+         (106, "시험 장비", "Test Gear", 0, 4, "[6229]", "[]", "[]"),
+         (107, "시험 희귀 0.99", "Test Rare", 0, 7, "[6229]", "[]", "[]"),     # 최고 드롭 0.99%: rare
+         (108, "시험 경계 1.00", "Test Edge", 0, 7, "[6229]", "[]", "[]"),     # 최고 드롭 1.00%: rare 아님
+         (109, "시험 사용귀속", "Test BoU", 3, 7, "[6229]", "[]", "[]")]
 
 
 def build_db(path: Path, objective=True, bonding=True) -> None:
@@ -53,23 +56,30 @@ def build_db(path: Path, objective=True, bonding=True) -> None:
     c.execute("INSERT INTO items(id,name_ko,name_en,npc_drops,object_drops,vendors,item_drops,quest_rewards"
               + (",bonding,class_id" if bonding else "") + ") VALUES(200,'청동 주괴','Bronze Bar','[]','[]','[]','[]','[]'"
               + (",0,7" if bonding else "") + ")")
-    c.executemany("INSERT INTO npcs(id,name_ko,name_en) VALUES(?,?,?)", [(6229, "시험 몹", "Test Mob"), (4453, "시험 상인", "Test Vendor")])
+    c.executemany("INSERT INTO npcs(id,name_ko,name_en,quest_starts,quest_ends,friendly_to) VALUES(?,?,?,?,?,?)", [(6229, "시험 몹", "Test Mob", "[]", "[]", None), (4453, "시험 상인", "Test Vendor", "[]", "[]", "A"),
+                                                                    (4454, "시험 호드상인", "Test Horde Vendor", "[]", "[]", "H")])
     c.execute("INSERT INTO objects VALUES(19019,'부품 상자','Parts Box')")
     c.execute("INSERT INTO recipes VALUES(3938,'시험 청동관','Test Tube',202,'기계공학','Engineering',1,105,155,0,100,1.0,'[[200,2]]','[]',NULL)")
-    c.execute("INSERT INTO fdb_drop_rates VALUES(100,'npc','[[6229,1200],[6230,300]]',1,1)")
+    c.execute("INSERT INTO fdb_drop_rates VALUES(100,'npc','[[6229,1200],[6230,300],[6231,50]]',1,1)")
     c.execute("INSERT INTO fdb_drop_rates VALUES(101,'npc','[[6229,500]]',1,1)")
+    c.execute("INSERT INTO fdb_drop_rates VALUES(100,'item','[[6352,9000]]',1,1)")      # 꾸러미 원천은 세지 않는다
+    c.execute("INSERT INTO fdb_drop_rates VALUES(107,'npc','[[6229,99]]',1,1)")
+    c.execute("INSERT INTO fdb_drop_rates VALUES(108,'npc','[[6229,100]]',1,1)")
     c.execute("INSERT INTO fdb_vendor_items VALUES(100,4453,800,1,NULL,1)")
+    c.execute("INSERT INTO fdb_vendor_items VALUES(100,4454,NULL,NULL,NULL,1)")         # 호드 전용 상인
     # 퀘스트 1: 수집 목표 100(대안 많음)·101·102(대안 없음) / 퀘스트 2: 101·102·103·104·105 만(대안 없는 목표만)
     c.executemany("INSERT INTO quests(id,name_ko,name_en,level,zone_id,race_mask,pre_quest_group,pre_quest_single,reward_items) "
                   "VALUES(?,?,?,?,?,?,?,?,?)", [(1, "시험 퀘스트", "Test Q", 10, 1, 0, "[]", "[]", "[]"),
                                                   (2, "대안 없는 퀘스트", "No Alt Q", 10, 1, 0, "[]", "[]", "[]"),
-                                                  (3, "목표 없는 퀘스트", "No Obj Q", 10, 1, 0, "[]", "[]", "[]")])
+                                                  (3, "목표 없는 퀘스트", "No Obj Q", 10, 1, 0, "[]", "[]", "[]"),
+                                                  (5, "희귀 경계 퀘스트", "Rare Q", 10, 1, 0, "[]", "[]", "[]")])
     c.execute("UPDATE quests SET class_mask=0")
     if objective:
         c.execute("CREATE TABLE quest_objective_npcs(quest_id INTEGER NOT NULL, npc_id INTEGER NOT NULL, kind TEXT NOT NULL, item_id INTEGER)")
         rows = [(1, 6229, "item_drop", 100), (1, 6229, "item_drop", 101), (1, 6229, "item_drop", 102),
                 (2, 6229, "item_drop", 101), (2, 6229, "item_drop", 102), (2, 6229, "item_drop", 104),
-                (2, 6229, "item_drop", 103), (2, 6229, "creature", None), (3, 6229, "creature", None)]
+                (2, 6229, "item_drop", 103), (2, 6229, "creature", None), (3, 6229, "creature", None),
+                (5, 6229, "item_drop", 107), (5, 6229, "item_drop", 108), (5, 6229, "item_drop", 109)]
         c.executemany("INSERT INTO quest_objective_npcs VALUES(?,?,?,?)", rows)
     c.commit()
     c.close()
@@ -107,15 +117,20 @@ class AcquireTest(unittest.TestCase):
         m = self.methods(e)
         self.assertEqual(set(m), {"drop", "craft", "vendor", "auction_tradable"})
         self.assertEqual(m["drop"]["best_chance_pct"], 12.0)             # 1200 → 12%
-        self.assertEqual(m["drop"]["source_count"], 2)
+        self.assertEqual(m["drop"]["source_count"], 3)                   # forever-db npc 3곳(QuestieDB 목록은 2곳, 꾸러미 원천은 안 센다)
+        self.assertIn("forever-db", m["drop"]["source_basis"])
+        self.assertNotIn("rare", m["drop"])
         self.assertEqual(m["drop"]["best_source"]["id"], 6229)
         self.assertEqual(m["craft"]["profession_ko"], "기계공학")
-        self.assertEqual((m["craft"]["trivial_low"], m["craft"]["trivial_high"]), (105, 155))
+        self.assertEqual((m["craft"]["skillup_low"], m["craft"]["skillup_high"]), (105, 155))
+        self.assertNotIn("trivial_low", m["craft"])
+        self.assertIn("배우는 데 필요한 숙련도가 아니다", m["craft"]["skill_note"])        # 구간 값은 습득 요구치가 아니다
         self.assertEqual(m["craft"]["reagents"], [{"id": 200, "name_ko": "청동 주괴", "name_en": "Bronze Bar", "count": 2}])
         self.assertFalse(m["craft"]["needs_pattern"])
-        self.assertEqual(m["vendor"]["vendor_count"], 1)                   # 상점 4453 (QuestieDB 와 forever-db 가 겹쳐도 한 번)
+        self.assertEqual(m["vendor"]["vendor_count"], 2)                   # 4453(QuestieDB 와 forever-db 가 겹쳐도 한 번) + 4454
         self.assertEqual(m["vendor"]["price_text"], LM._money_ko(800))
         self.assertEqual(m["auction_tradable"]["bonding_ko"], "귀속 없음")
+        self.assertIn("귀속 없음이라 경매장 거래 후보", e["auction_note"])
         self.assertIn("시세는 이 도구에 없다", e["auction_note"])
         self.assertIn("경매장에서 확인", e["auction_note"])
 
@@ -177,6 +192,82 @@ class AcquireTest(unittest.TestCase):
             s._acquire = lambda i: None
             s._quest_acquire = lambda q: None
             self.assertEqual(getattr(s, tool)(args), t)
+
+    def test_rare_drop_boundary_one_percent(self):
+        s = LM.LocalServer(self.db)
+        s._begin({})
+        d107 = self.methods(s._acquire(107))["drop"]
+        d108 = self.methods(s._acquire(108))["drop"]
+        self.assertEqual(d107["best_chance_pct"], 0.99)
+        self.assertTrue(d107["rare"])                                      # 확률은 그대로 두고 rare 만 붙는다
+        self.assertEqual(d108["best_chance_pct"], 1.0)
+        self.assertNotIn("rare", d108)                                     # 정확히 1% 는 rare 가 아니다
+
+    def test_drop_basis_falls_back_to_questie_without_fdb_rows(self):
+        s = LM.LocalServer(self.db)
+        s._begin({})
+        d = self.methods(s._acquire(105))["drop"]
+        self.assertEqual(d["source_count"], 1)
+        self.assertIn("QuestieDB", d["source_basis"])
+        self.assertNotIn("best_chance_pct", d)
+
+    def test_auction_note_by_bonding(self):
+        s = LM.LocalServer(self.db)
+        s._begin({})
+        self.assertIn("귀속 없음", s._acquire(100)["auction_note"])
+        self.assertIn("착용 전에만 거래", s._acquire(105)["auction_note"])
+        self.assertIn("사용 전에만 거래", s._acquire(109)["auction_note"])
+        for i in (100, 105, 109):
+            n = s._acquire(i)["auction_note"]
+            self.assertIn("시세는 이 도구에 없다", n)
+            self.assertNotRegex(n, r"\d+ ?(골드|실버|코퍼)")
+
+    def test_vendor_count_respects_faction_filter(self):
+        s = LM.LocalServer(self.db, faction="Alliance")
+        s._begin({})
+        before = s._filtered
+        m = self.methods(s._acquire(100))
+        self.assertEqual(m["vendor"]["vendor_count"], 1)                   # 호드 전용 상인 4454 제외
+        self.assertEqual([v["id"] for v in m["vendor"]["vendors"]], [4453])
+        self.assertEqual(s._filtered, before)                              # 제외 건수 집계는 본 응답 몫이라 acquire 가 올리지 않는다
+        h = LM.LocalServer(self.db, faction="Horde")
+        h._begin({})
+        self.assertEqual([v["id"] for v in self.methods(h._acquire(100))["vendor"]["vendors"]], [4454])
+
+    def test_acquire_key_after_objective_npcs(self):
+        """순찰 목표 NPC(objective_npcs)와 acquire 가 같이 있으면 acquire 가 맨 끝."""
+        s = LM.LocalServer(self.db)
+        s._begin({"id": 1})
+        s._roaming_objective_npcs = lambda q: [{"id": 6229, "objective_kind": "item_drop", "via_item_id": 100}]
+        keys = list(json.loads(s.local_quest({"id": 1})))
+        self.assertEqual(keys[-2:], ["objective_npcs", "acquire"])
+
+    def test_rare_quest_items(self):
+        _, b = self.call("local_quest", {"id": 5})
+        self.assertEqual([e["item"]["id"] for e in b["acquire"]], [107, 108, 109])
+
+    # 변경 전 코드(master 4a424df)로 같은 합성 DB 에서 구한 응답 sha256 앞 16자. acquire 가 해당 없는 응답과 구 DB 응답은 글자 하나 달라지지 않는다.
+    PRE_CHANGE_SHA = {("local_item", 106, "a"): "fa53a52d77a25b0d", ("local_item", 101, "a"): "f599946c48483f47",
+                      ("local_quest", 2, "a"): "162ff0295ba76b13", ("local_quest", 3, "a"): "02e3d440111b25ad",
+                      ("local_item", 100, "o"): "e4d0c1e7a5f8b7f9", ("local_quest", 1, "o"): "3560d99b5fb14918"}
+
+    def test_responses_match_pre_change_golden_hashes(self):
+        import hashlib
+        for (tool, i, which), want in self.PRE_CHANGE_SHA.items():
+            text, _ = self.call(tool, {"id": i}, self.db if which == "a" else self.old)
+            self.assertEqual(hashlib.sha256(text.encode()).hexdigest()[:16], want, (tool, i, which))
+
+    def test_applicable_response_is_old_response_plus_one_tail_key(self):
+        """acquire 가 붙는 응답도 키만 맨 끝에 더해질 뿐 나머지 본문은 변경 전과 같다."""
+        for tool, i in (("local_item", 100), ("local_quest", 1)):
+            _, new = self.call(tool, {"id": i})
+            s = LM.LocalServer(self.db)
+            s._begin({"id": i})
+            s._acquire = lambda x: None
+            s._quest_acquire = lambda q: None
+            old = json.loads(getattr(s, tool)({"id": i}))
+            self.assertEqual({k: v for k, v in new.items() if k != "acquire"}, old)
+            self.assertEqual(list(new)[:-1], list(old))
 
 
 class ToolDefinitionTest(unittest.TestCase):

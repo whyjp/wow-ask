@@ -113,6 +113,12 @@ CLIENT_LEVELS_NOTE = ("content_tuning_level 은 클라이언트 DB2 ContentTunin
                       "entry_level 은 MapDifficulty 입장 안내 문구의 최소 레벨이다. 둘 다 클라이언트 값, level_range 는 커뮤니티 값이다.")
 # 아이템 속성 표시(F1). 번호는 클라이언트 열거값(ItemSparse.Bonding/InventoryType/DamageType), 이름은 안내용
 AUCTION_BONDS = (0, 2, 3)                       # 귀속 없음, 착용 시 귀속, 사용 시 귀속: 귀속 전이면 경매장 거래 후보(획득 시 귀속 1, 퀘스트 4 는 불가)
+RARE_DROP_PCT = 1.0                            # 최고 드롭 확률이 이 값(%) 미만이면 drop 에 rare:true(1% 이상은 표기 안 함)
+SKILLUP_NOTE = "skillup_low~high 는 숙련도 색 구간 경계값이다. 배우는 데 필요한 숙련도가 아니다(local_recipe 로 확인)."
+_AH_TAIL = " 시세는 이 도구에 없다. 게임 내 경매장에서 확인한다."
+AUCTION_NOTES = {0: "귀속 없음이라 경매장 거래 후보다(귀속 유형 기준, 실제 등록 가능 여부는 미확인)." + _AH_TAIL,
+                 2: "착용 시 귀속이라 착용 전에만 거래할 수 있는 후보다(귀속 유형 기준)." + _AH_TAIL,
+                 3: "사용 시 귀속이라 사용 전에만 거래할 수 있는 후보다(귀속 유형 기준)." + _AH_TAIL}
 QUEST_ITEM_CLASS = 12                          # 퀘스트 아이템 분류는 귀속 열이 0 이어도 경매장 후보에서 뺀다
 BONDING_KO = {0: "귀속 없음", 1: "획득 시 귀속", 2: "착용 시 귀속", 3: "사용 시 귀속", 4: "퀘스트 아이템"}
 INVTYPE_KO = {1: "머리", 2: "목", 3: "어깨", 4: "셔츠", 5: "가슴", 6: "허리", 7: "다리", 8: "발", 9: "손목", 10: "손",
@@ -1463,7 +1469,6 @@ class LocalServer:
 
     # ---- 획득 방법 비교(acquire). 가격·시세는 로컬에 없으므로 만들지 않는다. 거래 가능 여부는 귀속 유형으로만 판정한다.
     ACQUIRE_MAX_ITEMS = 6
-    AUCTION_NOTE = "거래 가능 아이템(귀속 유형 기준). 시세는 이 도구에 없다. 게임 내 경매장에서 확인한다."
 
     def _item_cols(self) -> set:
         if getattr(self, "_icols", None) is None:
@@ -1510,25 +1515,32 @@ class LocalServer:
         if r is None:
             return None
         methods = []
-        n_drop = len(r.get("npc_drops") or []) + len(r.get("object_drops") or [])
-        best = None
+        best, n_fdb = None, 0
         if self._has("fdb_drop_rates"):
             for d in self.db.q("SELECT source_kind, sources FROM fdb_drop_rates WHERE item_id=?", (iid,)):
+                if d["source_kind"] not in ("npc", "object"):         # 상자·꾸러미(item) 원천은 세지 않는다
+                    continue
                 for sid, ch in json.loads(d["sources"] or "[]"):
-                    if d["source_kind"] in ("npc", "object") and (best is None or ch > best[2]):
+                    n_fdb += 1
+                    if best is None or ch > best[2]:
                         best = (d["source_kind"], sid, ch)
-        if n_drop or best:
-            m = {"method": "drop", "source_count": n_drop}
+        n_q = len(r.get("npc_drops") or []) + len(r.get("object_drops") or [])
+        if n_fdb or n_q:
+            # source_count 와 best_chance_pct 는 같은 원천(forever-db 드롭 기록)이다. forever-db 기록이 없을 때만 QuestieDB 목록 건수를 쓴다
+            m = {"method": "drop", "source_count": n_fdb or n_q,
+                 "source_basis": "forever-db 드롭 기록(npc·object)" if n_fdb else "QuestieDB 드롭 목록(확률 없음)"}
             if best:
                 m.update(best_chance_pct=round(best[2] / 100, 2), best_source=self._acq_ref(best[0], best[1]))
+                if m["best_chance_pct"] < RARE_DROP_PCT:
+                    m["rare"] = True                                  # 최고 확률이 1% 미만: 드롭으로 모으기 어렵다
             methods.append(m)
         crafts = []
         if self._has("recipes"):
             crafts = self.db.q("SELECT name_ko, profession_ko, trivial_low, trivial_high, reagents, taught_by_items FROM recipes "
                                "WHERE product_item_id=? ORDER BY trivial_low LIMIT 2", (iid,))
         for c in crafts:
-            m = {"method": "craft", "profession_ko": c["profession_ko"], "trivial_low": c["trivial_low"],
-                 "trivial_high": c["trivial_high"],
+            m = {"method": "craft", "profession_ko": c["profession_ko"], "skillup_low": c["trivial_low"],
+                 "skillup_high": c["trivial_high"], "skill_note": SKILLUP_NOTE,
                  "reagents": [dict(self._acq_ref("item", i), count=n) for i, n in json.loads(c["reagents"] or "[]")][:4],
                  "needs_pattern": bool(json.loads(c["taught_by_items"] or "[]"))}
             methods.append({k: v for k, v in m.items() if v is not None})
@@ -1553,7 +1565,7 @@ class LocalServer:
             return None
         out = {"methods": methods}
         if tradable:
-            out["auction_note"] = self.AUCTION_NOTE
+            out["auction_note"] = AUCTION_NOTES[r.get("bonding")]
         return out
 
     REWARD_OF_MAX = 5
