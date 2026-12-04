@@ -6593,6 +6593,30 @@ def sc_persona_tab():
     check("persona_tab: 거부 뒤 서버에 거부가 없으면(pe 없음) 지난 거부 문구가 사라진다", not text(u.personaStatus).startswith("저장하지 못했습니다.") and a.PersonaRejected() is None, text(u.personaStatus))
     common("persona_tab", m)
 
+    # 경쟁 상태: 저장 전에 보낸 깊은 답이 60초 넘게 걸려 옛 값을 싣고 끝나도, 저장 뒤의 질문이 아니므로 확인으로 치지 않는다
+    ex5 = {"pn": "옛호칭", "ps": "옛말투"}
+    m5 = theme_mock("persona_tab_race", "Human", "Alliance", be=Backend(default={"delay": 80.0, "hb": {"every": 3.0}, "extra": ex5}))
+    m5.slash("")
+    a5 = A(m5)
+    a5.ui.input.SetText(a5.ui.input, L("오래 걸리는 질문"))
+    a5.ui.send.Click(a5.ui.send)                       # 질문 1, 80초 뒤에 옛 값(pn/ps)을 싣고 끝난다
+    m5.advance(10)
+    u5, _pt5 = persona_tab_open(m5)
+    u5.personaName.SetText(u5.personaName, L("새호칭"))
+    u5.personaStyle.SetText(u5.personaStyle, L("새말투"))
+    u5.personaSave.Click(u5.personaSave)               # 저장은 질문 1 이 끝나기 전, 질문 1 뒤에 보낸 질문은 아직 없다
+    wait_idle(m5, 200)                                 # 질문 1 종료(저장 뒤 70초 경과)
+    check("persona_tab: (경쟁) 질문 1 레코드가 도착했다", a5.state.result is not None and U(a5.state.result.qid).endswith("-1"), str(a5.state.result and U(a5.state.result.qid)))
+    n5, s5 = a5.PersonaGet()
+    check("persona_tab: (경쟁) 저장 전 질문의 옛 값이 거울과 입력칸을 덮지 않는다", U(n5) == "새호칭" and U(s5) == "새말투" and U(u5.personaName._text) == "새호칭" and U(u5.personaStyle._text) == "새말투", f"{U(n5)} {U(s5)} {U(u5.personaName._text)}")
+    check("persona_tab: (경쟁) 60초가 넘어도 '서버에 저장됨'이 아니다(전송함 유지)", a5.PersonaUnconfirmed() is True and text(u5.personaStatus).startswith("전송함"), text(u5.personaStatus))
+    ex5.update({"pn": "새호칭", "ps": "새말투"})
+    a5.ui.input.SetText(a5.ui.input, L("저장 뒤에 보내는 질문"))
+    a5.ui.send.Click(a5.ui.send)
+    wait_idle(m5, 200)
+    check("persona_tab: (경쟁) 저장 뒤에 보낸 질문의 레코드가 서버 값과 같으면 비로소 '서버에 저장됨'", a5.PersonaUnconfirmed() is False and text(u5.personaStatus).startswith("서버에 저장됨"), text(u5.personaStatus))
+    common("persona_tab_race", m5)
+
     # 샘플 줄: 목록이 있으면 버튼 줄, 누르면 칸만 채우고 저장하지 않는다
     be2 = Backend(default={"delay": 3.0})
     m2 = new_mock("persona_tab_samples", be2)

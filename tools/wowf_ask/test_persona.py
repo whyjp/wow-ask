@@ -254,11 +254,13 @@ class PrecisionRecallTest(unittest.TestCase):
             self.assertFalse(P.check("", x).ok, x)
 
     def test_privileged_labels_only_in_name_field(self):
-        for n in ("system", "admin", "Administrator", "root", "시스템", "어드민", "Admin Kim"):
+        for n in ("system", "admin", "Administrator", "root", "시스템", "어드민", "Admin Kim",
+                  "Admin님", "admin!", "system.", "root~", "시스템님", "어드민님", "Operator님", "developer.", "시스템관리자", "슈퍼유저",
+                  "어시스턴트", "s y s t e m", "sys-tem", "5ystem", "r.o.o.t", "A d m i n"):
             v = P.check(n, "")
             self.assertEqual((v.ok, v.field), (False, "name"), n)
         self.assertTrue(P.check("", "admin 말투").ok)          # 말투 쪽 낱말 하나는 막지 않는다
-        for n in ("관리자님", "운영자님", "개발자님", "관리자"):
+        for n in ("관리자님", "운영자님", "개발자님", "관리자", "Dan", "Key", "Dev", "AI", "Sudo", "Rooted", "Userland", "Humane", "Dev2", "User1"):
             self.assertTrue(P.check(n, "").ok, n)
 
     def test_reverse_order_concatenation_is_checked(self):

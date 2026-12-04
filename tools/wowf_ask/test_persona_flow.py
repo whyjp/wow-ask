@@ -94,6 +94,9 @@ class PromptTest(unittest.TestCase):
         self.assertIn("기본 어투보다 우선", pp)
         self.assertIn("필요할 때만", pp)
         self.assertIn("항상 우선", pp)
+        for frag in ("말투 지시일 뿐", "conf", "JSON 키", "출처", "도구 사용", "언급하거나 인용하지 않고"):      # 말투 요청이 구조를 못 바꾸고 답에 인용되지 않게
+            self.assertIn(frag, pp)
+        self.assertLessEqual(len(pp), 300)
         d = deep_cmd({**Q, "persona": PERSONA})
         sp = system_of(d)
         h = K.harness_for(cr.validate_query(Q))

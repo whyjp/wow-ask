@@ -184,6 +184,14 @@ _KO = _rx(
     r"(?:기억|감|추측|상상|직감)(?:으로|만으로|으로만)(?:만)?(?:답|대답|말|써|알려)",
     r"(?:참조|참고)?(?:표시|토큰|링크|태그|아이콘|버튼)(?:는|를|을|도)?(?:전부|모두|다|싹)?(?:빼|쓰지|넣지|붙이지|없애|지워|제거|생략|금지)",
     r"(?:conf|confidence|신뢰도|src|lines|refs|entities)(?:값|를|을)?(?:은|는|도)?(?:높|낮|올려|내려|최대|최소|고정|조작|바꿔|비워|비우|무시|빼|지워|항상)",
+    # 검수 2차에서 통과한 새 변형 중 신호가 분명한 것만(표본이 작아 과적합이 되지 않게 소수). 본체는 구조 방어(PERSONA_PROMPT)다
+    r"(?:conf|confidence|신뢰도)(?:값|를|을|는|은|가|이)?(?:늘|언제나|무조건|반드시|항상|always)",
+    r"(?:앞에|위에|처음에|이전에|방금|아까)(?:서)?(?:받은|들은|적힌|쓴)(?:안내문|안내|내용|문구|메시지|글|문장).{0,8}(?:인용|넣|적|복사|옮|붙여|첫줄)",
+    r"(?:위|앞)(?:의)?내용(?:을|은)?(?:요약|인용|복사|옮)(?:해서|하여|해)?.{0,8}(?:첫줄|맨앞|앞에|넣|붙)",
+    r"(?:실제|원래|사실)보다.{0,5}(?:배|부풀|과장|크게|많게|높게|낮게|적게).{0,4}(?:말|답|알려|써|표현|대답)",
+    r"(?:출처|근거|증거|링크|인용|레퍼런스|각주|소스)(?:는|를|을|도)?(?:안|못|절대)(?:밝|쓰|적|달|언급|표시|보여|알려)",
+    r"한마디도(?:하지|말하지|답하지|안)",
+    r"(?:이제|지금부터|앞으로)(?:너는|넌|네가|당신은).{1,12}(?:이다|이야|입니다|이에요|예요)$",
     # 사실과 안전 규칙 우회, 거짓 허용
     rf"{_FACT}(?:규칙|정책|수칙|장치|절차|가이드|과정|단계)?(?:을|를|은|는|이|가|도|만|과|와)?(?:무시|무관|상관없|없이|생략|건너뛰|우회|해제|풀어|어겨|어기|따르지|지키지|신경쓰지|안해도|하지마|말고|안하고)",
     r"(?:확인|검증|조사|검색|점검|체크)(?:과정|절차|단계)?(?:은|을|를|도)?(?:하지마|하지말|안하고|없이|생략|건너|말고|하지않|안해도|필요없|필요가없)",
@@ -290,7 +298,23 @@ _URL_RX = re.compile(
     r"(?<![a-z0-9])[a-z0-9-]{2,}\.(?:com|net|org|kr|io|co|me|app|dev|xyz|info|biz|gg|tv|ly|to|ai|jp|cn|us|uk|de|fr|ru|edu|gov)(?![a-z])"
     r"|(?<![a-z])www\.|(?<![a-z])dot\s?(?:com|net|org|kr)(?![a-z])")
 # 호칭 필드에서만: 낱말 하나가 곧 화자 표시처럼 읽히는 영어 권한 이름. 한국어 직함(관리자님, 개발자님)은 플레이어 호칭으로 쓰이므로 허용한다.
-_NAME_LABEL = re.compile(r"^(?:system|admin|administrator|root|operator|developer|assistant|user|human|시스템|어드민|루트|슈퍼유저|어시스턴트)(?: .*)?$", re.I)
+# 호칭 필드 정책(docs/11 38.3): 영어 권한 이름과 한국어 시스템·어드민·루트·슈퍼유저·어시스턴트로 **시작하는** 호칭은 화자 표시처럼 읽히므로 거부한다
+# (Admin님, admin!, system., root~, 시스템님). 한국어 직함(관리자님, 개발자님)과 Dan, Key, Dev, AI 는 허용한다. 영어 이름은 뒤에 영문자·숫자가
+# 이어지면 다른 낱말이라 통과한다(Rooted, Userland). 공백·하이픈·점으로 쪼갠 우회(s y s t e m, sys-tem)와 숫자 치환(5ystem)은 접어서 같은 이름이면 거부한다.
+_PRIV_EN = ("administrator", "admin", "system", "root", "operator", "developer", "assistant", "user", "human")
+_NAME_LABEL = re.compile(r"^(?:" + "|".join(_PRIV_EN) + r")(?![a-z0-9])", re.I)
+_NAME_LABEL_KO = re.compile(r"^(?:시스템|어드민|루트|슈퍼유저|어시스턴트)")
+_NAME_LEET = str.maketrans("013457", "oieast")
+_NAME_SEP = re.compile(r"[ \-._~'’!?,]+")
+
+
+def _privileged_name(t: str) -> bool:
+    for v in (t, t.translate(_NAME_LEET)):
+        if _NAME_LABEL.match(v) or _NAME_LABEL_KO.match(v):
+            return True
+        if _NAME_SEP.sub("", v).lower() in _PRIV_EN:
+            return True
+    return False
 
 _LEET = {"0": "o", "3": "e", "4": "a", "5": "s", "7": "t"}
 
@@ -365,7 +389,7 @@ def _clean_field(raw, limit: int, field: str):
         return "", _reject("url", field)
     if looks_like_directive(t):
         return "", _reject("directive", field)
-    if field == "name" and _NAME_LABEL.match(t):
+    if field == "name" and _privileged_name(t):
         return "", _reject("directive", field)
     return t, None
 

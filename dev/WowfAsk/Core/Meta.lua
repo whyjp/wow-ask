@@ -405,7 +405,8 @@ end
 
 ---------------------------------------------------------------------------
 -- 페르소나(호칭·말투) (docs/11 38절). 값의 원천은 백엔드 저장소 하나다(대시보드와 게임이 같은 값을 쓴다).
--- WowfAskDB.persona = { name, style, pending, at, seenReject } 는 마지막으로 보낸 값, 또는 끝난 답에 실려 온 현재 값의 거울이다.
+-- WowfAskDB.persona = { name, style, pending, unconfirmed, at, afterSid, afterQn, rejectCode, rejectMsg, seenReject } 는 마지막으로 보낸 값,
+-- 또는 끝난 답에 실려 온 현재 값의 거울이다(afterSid/afterQn = 마지막 저장 때의 질문 번호).
 -- 여기서는 길이와 줄바꿈만 미리 점검하고(한도는 서버와 같은 12자/40자), 지시문과 허용 문자 검수는 서버가 한다.
 -- 서버가 거부하면 그 뒤 끝난 답 레코드의 pe(사유 코드)/pm(문구)/pr(번호)로 알려 온다. 질문에는 싣지 않는다(서버가 저장소 값을 쓴다).
 ---------------------------------------------------------------------------
@@ -441,6 +442,7 @@ function A.PersonaSet(name, style)
   if not sent then return false, "send" end
   local p = personaDb()
   p.name, p.style, p.pending, p.unconfirmed, p.at = name, style, true, true, A.Now()
+  p.afterSid, p.afterQn = A.sid, (A.state and A.state.qn) or 0   -- 이 번호보다 뒤에 보낸 질문의 답만 서버 확인으로 인정한다
   p.rejectMsg, p.rejectCode = nil, nil   -- 새로 보냈으니 이전 거부 문구는 지난 일이다(번호 seenReject 는 유지)
   return true
 end
@@ -452,11 +454,13 @@ function A.PersonaClear()
   if not sent then return false, "send" end
   local p = personaDb()
   p.name, p.style, p.pending, p.unconfirmed, p.at = nil, nil, true, true, A.Now()
+  p.afterSid, p.afterQn = A.sid, (A.state and A.state.qn) or 0
   p.rejectMsg, p.rejectCode = nil, nil
   return true
 end
 
--- 보낸 값을 서버가 아직 확인하지 않았는가("전송함" 상태). 설정 탭은 true 일 때 "저장됨"이 아니라 "전송함"을 보여 준다.
+-- 보낸 값을 서버가 받기 전의 거울 보호 구간인가(최대 PERSONA_PENDING_SEC). 이 시간이 지나도 서버 확인이 된 것은 아니다:
+-- 서버 확인 여부는 A.PersonaUnconfirmed() 로 본다(설정 탭의 "전송함" 표시 기준).
 -- PersonaSet/PersonaClear 가 true 를 돌려준 것은 "보냄"일 뿐이다. 서버 거부는 다음에 끝난 답 레코드로 온다.
 function A.PersonaPending()
   local p = personaDb()
@@ -465,7 +469,8 @@ function A.PersonaPending()
 end
 
 -- 서버가 받았다고 확인하지 못한 값이 있는가. pending 은 60초 뒤 거울 보호가 풀리지만 이 표시는 서버가 같은 값을 돌려주거나 거부하거나,
--- 시간이 지난 뒤 다른 값을 돌려줄 때(= 서버 값이 정답이 됐을 때)까지 남는다. 설정 탭은 이 값이 true 인 동안 '저장됨'을 보이지 않는다.
+-- 시간이 지난 뒤 다른 값을 돌려줄 때(= 서버 값이 정답이 됐을 때)까지 남는다. 확인으로 인정하는 것은 저장한 뒤에 보낸 질문의 답 레코드뿐이다
+-- (저장 전에 보낸 깊은 답이 늦게 끝나 옛 값을 싣고 와도 거울과 상태를 바꾸지 않는다). 설정 탭은 이 값이 true 인 동안 '저장됨'을 보이지 않는다.
 function A.PersonaUnconfirmed()
   return personaDb().unconfirmed == true
 end
@@ -477,6 +482,15 @@ function A.PersonaRejected()
   return p.rejectCode, p.rejectMsg or "", p.seenReject
 end
 
+-- 레코드의 질문(qid = <세션>-<번호>)이 마지막 저장 뒤에 보낸 것인가. 저장 때 번호를 기억하지 못했으면(이전 버전 저장값) 제한하지 않는다
+local function personaAfter(qid, p)
+  if type(p.afterQn) ~= "number" then return true end
+  local sid, n = string.match(type(qid) == "string" and qid or "", "^(%w+)%-(%d+)$")
+  if not sid then return false end
+  if sid ~= p.afterSid then return true end      -- 다른 세션(다시 불러온 뒤)이면 번호가 새로 시작해 저장 뒤의 질문이다
+  return tonumber(n) > p.afterQn
+end
+
 -- 끝난 슬롯 레코드(ok/error)에 실려 온 서버 값으로 거울을 맞춘다. Query.lua 가 답을 받을 때마다 부른다.
 -- 보낸 값이 아직 확인되지 않았으면(pending) 서버 값이 같아지거나 PERSONA_PENDING_SEC 이 지날 때까지 거울을 바꾸지 않는다.
 -- 서버 거부(pe)는 번호(pr)가 새로울 때만 알림 한 줄(A.Notice)로 알린다. 반환: 새 거부 사유 코드 또는 nil
@@ -485,11 +499,13 @@ function A.PersonaSync(rec)
   local p = personaDb()
   local n = type(rec.pn) == "string" and rec.pn or nil
   local s = type(rec.ps) == "string" and rec.ps or nil
-  if p.pending or p.unconfirmed then
+  local waiting = p.pending or p.unconfirmed
+  local after = personaAfter(rec.qid, p)       -- 이 레코드의 질문이 마지막 저장보다 뒤에 보낸 것인가
+  if waiting and after then
     -- 서버 레코드는 빈 필드를 아예 싣지 않는다(nil). 보낸 값의 빈 문자열과 같은 것으로 비교한다
     if ((n or "") == (p.name or "") and (s or "") == (p.style or "")) or (A.Now() - (p.at or 0)) > A.PERSONA_PENDING_SEC then p.pending, p.unconfirmed = nil, nil end
   end
-  if not p.pending then p.name, p.style = n, s end
+  if not p.pending and (not waiting or after) then p.name, p.style = n, s end   -- 저장 전에 보낸 질문의 옛 값으로 거울을 덮지 않는다
   local pr = tonumber(rec.pr)
   if pr and pr ~= p.seenReject and type(rec.pe) == "string" then
     p.seenReject = pr
@@ -501,7 +517,7 @@ function A.PersonaSync(rec)
     if type(A.ui) == "table" and type(A.ui.refreshPersonaTab) == "function" then pcall(A.ui.refreshPersonaTab) end   -- 열려 있는 설정 탭에 거부 문구
     return rec.pe
   end
-  if type(rec.pe) ~= "string" then p.rejectCode, p.rejectMsg = nil, nil end   -- 서버에 남은 거부가 없다(그 뒤 대시보드나 게임에서 저장에 성공했다): 지난 거부 문구를 지운다
+  if type(rec.pe) ~= "string" and (not waiting or after) then p.rejectCode, p.rejectMsg = nil, nil end   -- 서버에 남은 거부가 없다(그 뒤 대시보드나 게임에서 저장에 성공했다): 지난 거부 문구를 지운다
   if type(A.ui) == "table" and type(A.ui.refreshPersonaTab) == "function" then pcall(A.ui.refreshPersonaTab) end   -- 전송함 -> 저장됨
   return nil
 end
