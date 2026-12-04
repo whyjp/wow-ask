@@ -270,22 +270,54 @@ class TestToolResponses(DbCase):
 
 
 class TestPrefetch(unittest.TestCase):
-    def body(self, n_bytes=0):
-        d = {"source": "QuestieDB@x", "kind": "quest", "id": 7, "name_ko": "표본", "objectives_ko": ["가" * n_bytes],
-             "forever_note_use": LM.FOREVER_USE,
-             "forever_note": [{"about": "quest 7", "status": "verified", "text": "표본 메모 문장.", "page": "guides/forever-test.md"}]}
+    NOTE = [{"about": "quest 396", "status": "verified", "text": "표본 메모 문장. " + "가" * 250, "page": "guides/forever-test.md"},
+            {"about": "quest 396", "status": "unverified", "text": "표본 관찰 문장. " + "나" * 250, "page": "guides/forever-test.md"}]
+
+    def body(self, qid, n_bytes=0, with_note=True):
+        d = {"source": "QuestieDB@x", "kind": "quest", "id": qid, "name_ko": f"표본{qid}",
+             "objectives_ko": [f"목표문{qid} " + "가" * n_bytes], "enders": [{"kind": "npc", "id": 1749, "name_ko": "완료NPC"}],
+             "pre_quests": [{"kind": "quest", "id": qid - 1, "name_ko": "선행"}]}
+        if with_note:
+            d.update({"forever_note_use": LM.FOREVER_USE, "forever_note": self.NOTE})
         return json.dumps(d, ensure_ascii=False)
 
-    def test_note_keys_survive_compaction_and_come_first(self):
-        c = PF._compact(self.body())
-        self.assertTrue(c.startswith('{"forever_note_use"'))
-        for k in ("status", "text", "page", "about"):
-            self.assertIn(f'"{k}"', c)
+    def test_compact_without_notes_arg_keeps_everything(self):
+        c = json.loads(PF._compact(self.body(396)))
+        self.assertEqual(len(c["forever_note"]), 2)
 
-    def test_note_survives_the_per_call_cut_and_six_call_block(self):
-        calls = [PF.Call("mcp__wowlocal__local_quest", {"id": i}, f"e{i}", ok=True, body=self.body(1500), done=True) for i in range(6)]
+    def test_compact_with_notes_arg_moves_them_out(self):
+        notes = []
+        c = json.loads(PF._compact(self.body(396), notes))
+        self.assertNotIn("forever_note", c)
+        self.assertNotIn("forever_note_use", c)
+        self.assertEqual(len(notes), 2)
+
+    def test_five_calls_show_note_once_and_keep_every_body(self):
+        calls = [PF.Call("mcp__wowlocal__local_quest", {"id": i}, f"e{i}", ok=True, body=self.body(i, 60), done=True) for i in (395, 396, 397)]
+        calls += [PF.Call("mcp__wowlocal__local_npc", {"id": i}, f"e{i}", ok=True, body=self.body(i, 60), done=True) for i in (1646, 1749)]
         blk = PF.PrefetchResult(calls=calls).prompt_block()
-        self.assertEqual(blk.count("표본 메모 문장."), 6, blk[:200])
+        self.assertEqual(blk.count("표본 메모 문장."), 1)               # 같은 메모는 한 번만
+        self.assertEqual(blk.count("표본 관찰 문장."), 1)
+        self.assertEqual(blk.count(PF.NOTES_HEAD), 1)
+        self.assertNotIn("…[잘림]", blk)                                # 본문(목표문, 완료 NPC, 선행)이 잘리지 않는다
+        for i in (395, 396, 397, 1646, 1749):
+            self.assertIn(f"목표문{i}", blk)
+        self.assertEqual(blk.count("완료NPC"), 5)
+        self.assertEqual(blk.count("선행"), 5)
+        self.assertLessEqual(len(blk.encode("utf-8")), PF.MAX_BLOCK_BYTES)
+
+    def test_body_comes_first_when_budget_is_tight(self):
+        calls = [PF.Call("mcp__wowlocal__local_quest", {"id": i}, f"e{i}", ok=True, body=self.body(i, 1400), done=True) for i in range(390, 396)]
+        blk = PF.PrefetchResult(calls=calls).prompt_block()
+        self.assertLessEqual(len(blk.encode("utf-8")), PF.MAX_BLOCK_BYTES)
+        self.assertIn("표본 메모 문장.", blk)                           # 메모는 따로 떼어 둔 몫 안에서 한 번 들어간다
+        self.assertEqual(blk.count("표본 메모 문장."), 1)
+        self.assertLess(blk.index("목표문390"), blk.index("표본 메모 문장."))   # 본문이 앞
+
+    def test_block_without_notes_is_unchanged(self):
+        calls = [PF.Call("mcp__wowlocal__local_quest", {"id": i}, f"e{i}", ok=True, body=self.body(i, 300, False), done=True) for i in (395, 396)]
+        blk = PF.PrefetchResult(calls=calls).prompt_block()
+        self.assertNotIn("포에버 확인 메모", blk)
 
 
 class TestWikiSearch(unittest.TestCase):
@@ -328,11 +360,29 @@ class TestRealDb(unittest.TestCase):
                                          "params": {"name": "local_quest", "arguments": {"id": 396}}})["result"]["content"][0]["text"])
                 self.assertEqual([e["id"] for e in q["enders"]], [1749])          # 원천 값은 고치지 않았다
                 self.assertIn("국왕 바리안 린", json.dumps(q["objectives_ko"], ensure_ascii=False))
+                self._prefetch_five_calls(s)
             finally:
                 if s.db._con is not None:
                     s.db._con.close()
         finally:
             shutil.rmtree(d, ignore_errors=True)
+
+    def _prefetch_five_calls(self, s):
+        """실제 DB: local_quest 395·396, local_npc 1646·1749, local_npc_absent 를 prefetch 블록에 넣어도 본문이 남고 메모는 한 번이다."""
+        specs = [("local_quest", {"id": 395}), ("local_quest", {"id": 396}), ("local_npc", {"id": 1646}), ("local_npc", {"id": 1749}),
+                 ("local_npc_absent", {"id": 1749, "quest": 396})]
+        calls = []
+        for name, args in specs:
+            r = s.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}})
+            calls.append(PF.Call("mcp__wowlocal__" + name, args, name, ok=True, body=r["result"]["content"][0]["text"], done=True))
+        blk = PF.PrefetchResult(calls=calls).prompt_block()
+        self.assertEqual(blk.count(PF.NOTES_HEAD), 1)
+        self.assertEqual(blk.count("스톰윈드 왕궁의 카트라나에게"), 1)               # 같은 메모는 한 번만
+        self.assertEqual(blk.count("다른 플레이어가 이 퀘스트를 진행 중이라"), 1)
+        line396 = [x for x in blk.split(chr(10)) if x.startswith('- wowlocal.local_quest({"id": 396})')][0]
+        for must in ("국왕 바리안 린", '"enders":[{"kind":"npc","id":1749', '"pre_quests":[{"kind":"quest","id":395'):
+            self.assertIn(must, line396)                                 # 목표문, 완료 NPC, 선행이 잘리지 않는다
+        self.assertLessEqual(len(blk.encode("utf-8")), PF.MAX_BLOCK_BYTES)
 
 
 if __name__ == "__main__":

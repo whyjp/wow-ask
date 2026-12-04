@@ -1114,19 +1114,22 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 
 ## 35. 기반 데이터와 포에버가 다른 곳: 위키 포에버 차이 메모 `forever_notes`와 도구 응답 `forever_note` (사용자 보고 2026-12-05, `feat/forever-diffs`)
 
+이 절의 목적: 기반 데이터(클래식 기반)와 포에버가 다른 곳을 위키로 계속 비교해 채우고, 찾은 차이를 도구 응답으로 자동 전달해 정합성을 높인다. 지속 작업 정의는 `docs/13-backlog.md`, 항목 작성법과 비교 현황은 `wiki/README.md`, `wiki/guides/forever-differences.md` 다.
+
 ### 35.1 보고와 조사 결과
 사용자 보고: 31레벨 퀘스트 "국왕 알현"(396)에서 와스크 답이 보고서를 국왕 바리안 린에게 전달한다고 했다. 사용자는 포에버에서는 여군주 카트리나(DB 표기 카트라나)가 받는다고 했고, 이 퀘스트는 다른 사람이 진행 중이면 진행할 수 없었다고 했다. 클래식 자료(인벤)가 바리안 린이라고 한다는 점도 전했다.
 
 | 질문 | 확인 `[관찰]` | 원천 |
 |---|---|---|
-| 396 완료 NPC | NPC 1749 여군주 카트라나 프레스톨(Lady Katrana Prestor) 하나. 스톰윈드 왕궁 80.1, 38.17. NPC 1749 의 `quest_ends` 는 396 | 로컬 DB `quests.enders`, forever-db 2026.12.03.70 `qe["396"] = ["c1749"]`, QuestieDB e185058 `foreverQuestDB.lua` `[396]` 완료 `{{1749}}`. 셋 모두 `origin: base`, 포에버 델타·트레이스 변경 없음 |
+| 396 완료 NPC | NPC 1749 여군주 카트라나 프레스톨(Lady Katrana Prestor) 하나. 스톰윈드 왕궁 80.1, 38.17. NPC 1749 의 `quest_ends` 는 396 | 로컬 DB `quests.enders`, forever-db 2026.12.03.70 `qe["396"] = ["c1749"]`, QuestieDB e185058 `foreverQuestDB.lua` `[396]` 완료 `{{1749}}`. 셋 모두 `origin: base`, 포에버 델타·트레이스 변경 없음. **세 원천은 독립 확인이 아니다**(로컬 DB 는 QuestieDB 로 만들었고 forever-db `sourceList` 에도 questie 가 있다) |
 | 목표문 | "국왕 바리안 린에게 … 보고서를 전달" (한국어, 영어 모두). 국왕 바리안 린은 NPC 11699 이고 396 의 시작·완료 NPC 가 아니다 | 같은 세 곳 |
+| forever-db 완료 대사 | `qtext["396"].c`: 화자가 국왕이 외교 임무로 자리를 비워 직접 보상을 주지 못한다고 말한다(요지만 정리, 대사 미복사) | forever-db 2026.12.03.70 |
 | 클래식 기준 자료 | 인벤 퀘스트 DB 396 의 공략정보 설명: 국왕은 외교 업무로 부재중이라 여군주 카트라나 프레스톨에게 보고하면 완료된다. 같은 페이지의 목표 문장은 국왕 바리안 린 | 2026-12-05 접근(웹 요약 도구가 준 문장, 원문 대조 안 함) |
-| 와스크의 기존 답 | 질의 기록에서 이 퀘스트를 물은 건은 prefetch 한 `local_quest`·`player_state` 만 썼고, "목표 문구와 NPC 이름이 다르니 완료 대화 시 확인"이라고 답했다. 옳은 답의 근거는 로컬 DB 완료 NPC | `data/ask/queries.jsonl` |
+| 질의 기록 한 건의 답 | 이 퀘스트를 물은 건은 prefetch 한 `local_quest`·`player_state` 만 근거로 하고 "목표 문구와 NPC 이름이 다르니 완료 대화 시 확인"이라고 답한다. 옳은 답의 근거는 로컬 DB 완료 NPC | `data/ask/queries.jsonl` |
 
 따라서 **불일치는 포에버에서만 생긴 것이 아니라 목표문 표기와 완료 NPC 데이터 사이**에 있고 기반 자료에도 있다. 포에버에서 완료 NPC 가 바뀌었다는 근거는 찾지 못했다 `[미검증]`. 이 퀘스트의 사용자 설명(카트라나가 받는다)은 로컬 DB 값과 같다.
 
-"다른 사람이 진행 중이라 진행할 수 없다"는 원천에서 확인하지 못했다. forever-db 에서 퀘스트 396, NPC 1749 에 해당하는 `qinfo`, `qmiss`, `qgreet`, `note`, `resp`, `enc`, `legacy`, `nyi` 항목이 없고 QuestieDB 포에버 보정(`src/corrections/Forever`)에도 396·1749 항목이 없다. 사용자 인게임 관찰 한 건(2026-12-05)이라 `unverified` 로 적었다. wowdb 레코드는 이 작업에서 조회하지 못했고 로컬 캐시에도 없다 `[미검증]`.
+"다른 사람이 진행 중이라 진행할 수 없다"는 원천에서 확인하지 못했다. forever-db 에서 퀘스트 396, NPC 1749 에 해당하는 `qinfo`, `qmiss`, `qgreet`, `note`, `resp`, `enc`, `legacy`, `nyi` 항목이 없고 QuestieDB 포에버 보정(`src/corrections/Forever`)에는 실효(적용되는) 항목이 없고 `foreverQuestRelationTraces.lua:1920` 에 주석 처리된 396 선행 추정만 있다. 사용자 인게임 관찰 한 건(2026-12-05)이라 `unverified` 로 적었다. wowdb 레코드는 이 작업에서 조회하지 못했고 로컬 캐시에도 없다 `[미검증]`.
 
 ### 35.2 선례와의 관계
 - 값을 바꾸는 선례: `override_policy.json`(클라이언트 값 우선, 감사 표 `value_overrides`, 19절)과 `quest_reward_links.json`(사용자 승인 보상 연결, 첫 항목 하이잘 우편 가방). 이들은 **기반 데이터의 값을 고치고** 감사 행을 남긴다.
@@ -1142,7 +1145,8 @@ wiki/guides/forever-differences.md 의 ```forever JSON 목록
 ```
 - 표 `forever_notes(note_id, kind, id, ord, note, status, source, page)`. 기본 키 `(note_id, kind, id)`. 항목 하나가 대상 여러 개(`refs`)를 가지면 대상마다 한 행이다. `source` 는 `sources` 항목의 `title (accessed)` 를 `; ` 로 이은 문자열.
 - 도구 응답: 응답에 나온 퀘스트·NPC(루트 `kind`/`id`, 중첩된 `kind` 가 quest·npc 인 참조, `local_npc_absent` 의 `npc`·`quests`·`requested_quest`)에 대응하는 항목을 나온 순서로 모아 같은 `note_id` 는 한 번만, 최대 3항목을 붙인다. 키는 맨 끝의 `forever_note_use`(한 문장 사용 규칙), `forever_note`(`[{about, status, text, page}]`) 두 개다. 대상이 없거나 표가 없는 DB 는 응답이 한 바이트도 달라지지 않는다(표가 없거나 읽지 못하면 빈 표로 본다). 중첩 참조도 세므로 396 의 앞 퀘스트(395)나 시작 NPC(1646)를 물어도 396 메모가 붙는다(`about` 이 어느 대상인지 보인다).
-- 항목 키는 `text`다(`note`, `sources`, `pages` 는 prefetch 의 `_DROP` 키라 블록에서 지워진다). `prefetch._compact` 는 `forever_note*` 를 블록 맨 앞으로 옮겨 글자 수 예산(`_cut`)에 잘리지 않게 한다.
+- 메모가 붙지 않는 곳: `local_chain`(단계에 `kind` 키가 없다)과 `local_zone_quests` 의 `candidates`(`kind` 없음). `local_zone_quests` 는 `key_quests`(최대 15개, `kind` 있음)에 대상 퀘스트가 들어 있을 때만 붙는다. 스톰윈드 레벨 28·31·35 호출의 `key_quests` 에는 396 이 없었다 `[관찰]`.
+- 항목 키는 `text`다(`note`, `sources`, `pages` 는 prefetch 의 `_DROP` 키라 블록에서 지워진다). prefetch 블록(`prompt_block`)에서는 호출마다 반복하지 않고, 같은 `about`+`text` 메모와 `forever_note_use` 를 블록 맨 끝에 **한 줄로 한 번만** 싣는다. 본문이 먼저 예산을 받고(메모 몫으로 250B 만 미리 뗀다) 메모는 본문 뒤 블록의 남은 예산(6,000B 한도) 안에서만 들어간다. 블록에는 `forever_note_use` 대신 한 줄 머리말(`NOTES_HEAD`)을 쓰고 `page` 는 뺀다. 같은 `text` 는 대상(`about`)이 달라도 한 번만 싣는다(5호출 395·396·1646·1749·`local_npc_absent` 에서도 목표문·완료 NPC·선행이 잘리지 않는다, 시험 `TestPrefetch`).
 - 12KB: 본문이 이미 한도에 가까우면 메모 바이트를 먼저 남기고 `fit(res, reserve)` 가 본문의 긴 목록을 줄인다. 바이트 단위로 잘린 응답(JSON 이 아닌 것)에는 붙이지 않는다.
 - 도구 정의(`TOOLS`)와 `SYSTEM_PROMPT` 는 바꾸지 않았다. 그래서 앞 도구 정의 해시(`test_sells_list`)도 그대로다.
 
@@ -1150,7 +1154,7 @@ wiki/guides/forever-differences.md 의 ```forever JSON 목록
 `QUEST_HARNESS` 는 994자로 모듈 상한 1000자(`test_prompt_budget`)에 6자 남아 문장을 더할 수 없고, 기존 문장을 줄이면 범주 골든(`test_categories_golden.json`) 해시가 바뀐다. 그래서 규칙 문장을 `forever_note_use` 로 메모와 함께 응답에 둔다(`ABS_MUST_STATE`, `repeatable_note`, `preceded_by_note` 와 같은 방식, 메모가 없는 응답에는 나가지 않아 일반 질의 비용이 없다). 문장: 기반 데이터와 다르면 메모를 따르고 등급을 함께 밝히며 `unverified` 는 원인이나 규칙으로 단정하지 않는다.
 
 ### 35.5 시험
-`test_forever_note.py`(25건): 항목 검사 12개 위반 유형과 300자 경계, 위키 페이지 파싱·읽기에서 블록 생략, 대상마다 행과 출처 문자열, 잘못된 페이지 통째 건너뜀과 페이지 간 id 중복 거부, 저장소 위키 검사(396 두 항목 등급 `verified`/`unverified`), `curated.apply` 의 같은 패스 적용·멱등·위키에서 지우면 표도 비움·단독 적용, `local_quest`·`local_npc`·`local_get`·`local_search` 응답 맨 끝 키, 대상 없는 응답과 표 없는 옛 DB 의 응답 불변, 오류 응답 불변, 최대 3항목과 순서, 12KB 예산, 도구 정의 불변, prefetch 압축·6호출 블록에서 메모 보존, 위키 검색 9개 질의(국왕 알현, 바리안 린, 카트라나, 카트리나, An Audience with the King, 다른 사람이 진행 중 등)가 모두 이 페이지를 1위로 반환, 실제 DB 복사본에 적용 후 읽기(원천 값 `enders`, 목표문 불변). 전체 결과: `tools/wowf_ask` 1,443건 통과(건너뜀 3, 예상 실패 1, 실제 DB 복사본을 둔 상태, 약 650초), `tools/wowf_db` 238건 통과(약 15초). 기존 `test_sells_list`(도구 정의 해시), `test_prompt_budget`, `test_categories`(골든), `test_prefetch`, `test_wiki`, `test_curated` 포함.
+`test_forever_note.py`(28건): 항목 검사 12개 위반 유형과 300자 경계, 위키 페이지 파싱·읽기에서 블록 생략, 대상마다 행과 출처 문자열, 잘못된 페이지 통째 건너뜀과 페이지 간 id 중복 거부, 저장소 위키 검사(396 두 항목 등급 `verified`/`unverified`), `curated.apply` 의 같은 패스 적용·멱등·위키에서 지우면 표도 비움·단독 적용, `local_quest`·`local_npc`·`local_get`·`local_search` 응답 맨 끝 키, 대상 없는 응답과 표 없는 옛 DB 의 응답 불변, 오류 응답 불변, 최대 3항목과 순서, 12KB 예산, 도구 정의 불변, prefetch 블록에서 메모 한 번만 싣기·본문(목표문, 완료 NPC, 선행) 보존(합성 5호출과 실제 DB 5호출), 위키 검색 9개 질의(국왕 알현, 바리안 린, 카트라나, 카트리나, An Audience with the King, 다른 사람이 진행 중 등)가 모두 이 페이지를 1위로 반환, 실제 DB 복사본에 적용 후 읽기(원천 값 `enders`, 목표문 불변). 전체 결과: `tools/wowf_ask` 1,446건(건너뜀 3, 예상 실패 1, 실제 DB 복사본을 둔 상태, 약 520초), `tools/wowf_db` 238건 통과. wowdb 프록시 시간 초과 시험 1건(`test_wowdb_proxy`, 이 변경과 무관)은 전체 실행에서 한 번 실패했고 단독 실행과 이전 전체 실행에서는 통과했다. 기존 `test_sells_list`(도구 정의 해시), `test_prompt_budget`, `test_categories`(골든), `test_prefetch`, `test_wiki`, `test_curated` 포함.
 
 ### 35.6 병합 후 적용 `[관찰]`
 ```

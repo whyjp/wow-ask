@@ -124,6 +124,7 @@
 - [ ] **시험(포그라운드):**
   - 골든: `python -X utf8 tools/wowf_ask/bench/lookup_golden.py --db data/db/local.sqlite`
   - 전체 시험: `tools/wowf_db`, `tools/wowf_ask`에서 각각 `python -X utf8 -m unittest discover -p "test_*.py"`
+- [ ] **위키 포에버 차이 항목을 다시 확인한다.** 새 빌드나 새 원천 sha 로 `python -X utf8 tools/wowf_db/forever_notes.py check` 와 `build.py build --curated` 를 돌리고, 항목의 퀘스트·NPC 값이 바뀌었는지(목표문, 완료 NPC, 이름) 읽기 전용으로 대조한다. 원천이 확인해 주는 항목은 등급을 올리고, 틀려진 항목은 고친다(`wiki/README.md`, 기반 데이터와 포에버 비교는 지속 작업 `docs/13`).
 - [ ] **달라진 id 를 확인한다.**
   - 새 빌드 DB 와 이전 DB 를 읽기 전용으로 열어 표별 행 수와 빈 이름 수를 비교한다(2.1·2.2절의 쿼리).
   - 골든 실패 메시지에는 항목 id, 함정(trap), 실제 값이 나온다. 기대값이 바뀐 것인지 회귀인지 이걸로 가른다.

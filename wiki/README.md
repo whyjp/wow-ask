@@ -1,5 +1,19 @@
 # wiki: 백엔드 에이전트가 읽는 LLM 위키
 
+## 이 위키의 존재 이유
+
+핵심 목적은 **정합성 보강**이다. 로컬 DB, QuestieDB, 갓존슨, wago 같은 기반 데이터는 클래식 기반이라 포에버 실제와 다른 부분이 있다(퀘스트 목표문, NPC, 지역·지명, 보상, 진행 조건 등). 위키는 그 차이를 계속 비교해 채우고, 찾은 차이를 항목(`forever` 블록)으로 남긴다. 항목은 로컬 DB `forever_notes` 로 옮겨져, 해당 퀘스트나 NPC 가 질의에 나오면 `wowlocal` 도구 응답의 `forever_note` 로 자동 전달된다. 모델이 위키를 우연히 검색해 주길 기대하지 않는다.
+
+위키의 다른 용도와 구분한다.
+
+| 용도 | 형식 | 목적 |
+|---|---|---|
+| 정합성 보강(핵심) | `guides/forever-differences.md` 등의 `forever` 블록과 "비교 현황" 표 | 기반 데이터와 포에버의 차이, 포에버에서만 알려진 진행 팁을 도구 응답에 전달 |
+| 공략·체인 | `chain` 블록 | 포에버 신규 퀘스트 체인의 단계와 진행 대조(`local_chain`) |
+| 한국어 은어 | `korean-slang*.md` 와 `aliases/` | 속칭을 정식 이름과 로컬 DB 참조로 연결 |
+
+비교 현황(찾은 차이와 아직 비교하지 못한 영역)은 `guides/forever-differences.md` 에 있다. 지속 작업 정의는 `docs/13-backlog.md` 의 "클래식 대 포에버 정합성 비교·보강", 구조는 `docs/14-local-db.md` 35절이다.
+
 이 폴더의 Markdown 페이지는 백엔드 에이전트가 MCP `wowwiki`(`tools/wowf_ask/wiki_mcp.py`)로 검색해 읽는다. 같은 페이지의 `chain` 블록은 `tools/wowf_db/curated.py`가 로컬 DB(`chains`, `chain_steps`)로 옮기고, `wowlocal`의 `local_chain`이 플레이어 진행 상태와 대조한다. `forever` 블록(포에버 차이 항목)은 같은 단계에서 `forever_notes` 로 옮겨져 `wowlocal` 도구 응답에 자동으로 붙는다(아래 포에버 차이 항목 작성법). 이 폴더는 커밋 대상이다.
 
 ## 폴더
