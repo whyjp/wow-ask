@@ -125,6 +125,13 @@ class ExportTest(unittest.TestCase):
         for k in ("acc", "speed", "remote_total", "avoidable_remote", "cache_hit_ratio"):
             self.assertIn(k, X.COLUMNS["scores"])
 
+    def test_runs_carry_scorer_version_3_and_set_hash_label(self):
+        """채점기 판 3·세트 v5 이후 실행도 내보내기가 깨지지 않고, 판(scorer)과 세트 해시 접두가 표에 남는다."""
+        row = dict(hist("base-01", 50, 40, set_hash="v5ab9999"), scorer=C.SCORER_VERSION, acc=50.5, n=2)
+        self.put([row])
+        r = X.build(self.st, self.root)["tables"]["runs"]["rows"][0]
+        self.assertEqual((r["scorer"], r["set_label"]), (int(C.SCORER_VERSION), "2문항 · v5ab"))
+
     def test_cli_writes_default_path(self):
         self.put([hist("base-01", 50, 40)], {"base-01": 60})
         self.assertEqual(X.main(["--eval-root", str(self.root), "--set", str(self.tmp / "set.json")]), 0)
