@@ -37,7 +37,7 @@ _GR_KEYS = ("ratio", "sentence_ratio", "n_claims", "n_supported", "n_unsupported
 # 질의 ID(계약 28절) `<스레드 코드>-<일련번호>`: 대문자·숫자 6~7자, 3자리 이상 번호. 서비스 전체가 이 정규식 하나를 쓴다.
 # 알파벳은 애드온 한 곳(Chat/MsgId.lua A.MSGID_ALPHABET)에서 정하고 여기서는 모양만 본다.
 THREAD_CODE = r"[A-Z0-9]{6,7}"   # 스레드 코드 = 대화 식별자(tid). memory.TID_RE 도 이 모양을 쓴다
-MSG_ID_RE = re.compile(r"^" + THREAD_CODE + r"-\d{3,9}$")
+MSG_ID_RE = re.compile(r"^" + THREAD_CODE + r"-\d{3,9}\Z")   # \Z: 끝 개행을 받지 않는다
 
 
 def sid_hash(sid: str) -> str:

@@ -887,7 +887,7 @@ Q: 러너(`ask_stream` watchdog, 단계별 한도, 이벤트 훅, salvage 프롬
 - Q·GIVEUP 의 `qid` 와 Q·THREAD 의 `tid` 는 대문자·숫자와 `-`뿐이라 `A.Escape` 대상 문자가 없다. `A.FitQuery`(3500바이트)는 질의 ID 길이를 포함해 계산하고, 미리보기 최악 조건은 `XXXXXXX-99999` 로 잡는다. 슬롯 레코드와 `Data.lua` 키는 질의 ID 를 위한 필드가 따로 없다.
 - 서비스는 모양이 맞지 않는 `qid` 의 Q·GIVEUP, 모양이 맞지 않는 `tid` 의 THREAD 를 버린다. 레코드 필드 `n` 은 일련번호(정수)다. `tid` 는 대문자로 맞춰 받는다.
 - 조회(`/api/query/<ID>`, 리포트, `report.py`)는 입력을 대문자로 맞춰 같은 ID 하나만 찾는다. 비용 행은 같은 ID 와 접수 시각 범위(접수 5초 전부터 완료 15분 뒤까지)로 고른다. 레코드·리포트의 로그 줄은 접수 시각 이후 줄만 쓴다.
-- 읽기: `data/ask/queries.jsonl` 에서 질의 ID 모양이 아닌 줄은 예외 없이 건너뛴다. `costs.jsonl` 의 그런 줄은 조회에 쓰이지 않는다. `data/ask/threads/` 에서 스레드 코드 모양이 아닌 이름의 파일은 목록·조립·보관 정리에 나오지 않는다. 이런 파일은 `python -X utf8 tools/wowf_ask/service.py --forget all`(모든 스레드 메모리 파일, 코드 모양이 아닌 파일 포함)로 지우거나 서비스를 끄고 손으로 지운다. 대화 하나는 `--forget-thread <코드>` 로 지운다. 서비스는 이 파일들을 스스로 지우지 않는다.
+- 읽기: `data/ask/queries.jsonl` 에서 질의 ID 모양이 아닌 줄은 예외 없이 건너뛴다. `costs.jsonl` 의 그런 줄은 조회에 쓰이지 않는다. `data/ask/threads/` 에서 이름이 스레드 코드 모양이 아닌 파일(`msgIdV` 로 버린 대화의 8자리 16진 tid 파일 등)은 목록·조립·LRU 상한에 나오지 않는다. 보관 정리(`retention.prune_threads`)가 스레드와 같은 일수(30일)를 파일 수정 시각으로 재어 지우고(`memory.ThreadStore.prune_other_files`), `--forget <pid>` 는 파일 안의 `pids`·턴 `pid4` 가 그 pid 인 것을, `--forget all` 은 전부 바로 지운다. 대화 하나는 `--forget-thread <코드>` 로 지운다. 대시보드 대화 메모리 탭의 ID 칸은 tid 전체(스레드 코드)를 보인다.
 
 ### 28.4 같은 ID 가 다시 올 때
 - 애드온이 같은 ID를 다시 내는 경우는 비정상 종료로 SavedVariables 가 저장되지 않아 `mseq` 가 되감긴 때뿐이다(정상 종료·`/reload` 는 저장된다). 애드온은 서비스가 가진 ID를 모르므로 코드 발번(28.2)으로만 피한다.

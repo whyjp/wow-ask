@@ -7377,6 +7377,22 @@ def sc_msg_id():
     gv = [g["fields"].get("qid") for g in frames(m, "GIVEUP")]
     check("msg_id: 오류·다시 시도·취소 뒤에도 번호 증가(002~005), GIVEUP 도 같은 질의 ID",
           tail == [f"{c2}-00{i}" for i in (2, 3, 4, 5)] and f"{c2}-004" in gv, f"{tail} {gv}")
+    # 무응답(25초 무활동)과 시간 초과(절대 300초) 말풍선도 본문 문구는 그대로, 아래 줄에 'ID <질의 ID>'
+    be.default = {"none": True}
+    A(m).Ask("ask", L("무응답 질문"))
+    wait_idle(m, 120)
+    eb = last_bubble(m, ("error",))
+    check("msg_id: 무응답 말풍선 본문 = A.IDLE_TEXT, 아래 줄 'ID <질의 ID>'(006)",
+          eb is not None and text(eb.body) == U(A(m).IDLE_TEXT) and text(eb.meta) == f"ID {c2}-006",
+          f"{text(eb.body) if eb else None} / {text(eb.meta) if eb and eb.meta else None}")
+    be.default = {"parts": [{"at": 1, "status": "part", "progress": {"n": 1}}], "hb": {"every": 3.0, "until": 400.0}}
+    A(m).Ask("ask", L("오래 걸리는 질문"))
+    wait_idle(m, 400)
+    eb = last_bubble(m, ("error",))
+    check("msg_id: 시간 초과 말풍선 본문 '응답 시간이 초과되었습니다', 아래 줄 'ID <질의 ID>'(007)",
+          eb is not None and text(eb.body) == "응답 시간이 초과되었습니다" and text(eb.meta) == f"ID {c2}-007",
+          f"{text(eb.body) if eb else None} / {text(eb.meta) if eb and eb.meta else None}")
+    be.default = {"delay": 0.5}
     # /reload 뒤 이어서 증가, 저장된 턴의 말풍선도 같은 ID 를 보인다
     sv = sv_source(m)
     m2 = new_mock("msg_id", be, keep_work=True, slots=False)

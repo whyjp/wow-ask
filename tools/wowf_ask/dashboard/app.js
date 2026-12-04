@@ -649,6 +649,13 @@
   function isNewRun(prev, q) {
     return !!(prev && q && prev.t_recv != null && q.t_recv != null && prev.t_recv !== q.t_recv);
   }
+  // 한 질의 ID 의 화면 상태를 비운다. maps: qid 를 키로 쓰는 Map 들, sets: `${qid}#n`·`${qid}@n`·`${qid}~…` 키를 담는 Set 들
+  function clearQidState(qid, maps, sets) {
+    for (const m of maps) m.delete(qid);
+    for (const set of sets) {
+      for (const k of [...set]) if (k.startsWith(`${qid}#`) || k.startsWith(`${qid}@`) || k.startsWith(`${qid}~`)) set.delete(k);
+    }
+  }
   // </qid-pure>
   // 같은 대화의 질의는 코드가 같다: 코드는 기본 색, 일련번호는 보조 색으로 나눠 보인다
   function idLabel(b, qid) {
@@ -814,15 +821,9 @@
     if (ev.qid === currentQid() || S.follow) mark('report');
   }
 
-  // 한 질의 ID 의 화면 상태(답 타임라인, 진행, 상세, 실시간 단계, 로그 중복 표시)를 비운다
+  // 한 질의 ID 의 화면 상태(답 타임라인, 진행, 상세, 상세 실패 시각, 실시간 단계, 로그 중복 표시)를 비운다
   function resetQid(qid) {
-    ANSWERS.delete(qid);
-    PROG.delete(qid);
-    S.details.delete(qid);
-    S.live.delete(qid);
-    for (const set of [loggedParts, loggedSteps]) {
-      for (const k of [...set]) if (k.startsWith(`${qid}#`) || k.startsWith(`${qid}@`) || k.startsWith(`${qid}~`)) set.delete(k);
-    }
+    clearQidState(qid, [ANSWERS, PROG, S.details, S.detailFail, S.live], [loggedParts, loggedSteps]);
   }
   function onQuery(q) {
     if (!q || !q.qid) return;
@@ -1992,7 +1993,7 @@
     return !!f(a) && f(a) === f(b);
   }
   // 재시작 전 기록(restored) 안내문
-  const RESTORED_NOTE = '서비스 재시작 전 기록입니다. 보고서 본문은 보관하지 않고 줄, 구간, 비용, 로그를 남깁니다. 질문 원문은 원문 저장 이후의 기록에만 있고, 그 전 기록은 대화 기록에서 찾으면 보충합니다.';
+  const RESTORED_NOTE = '서비스 재시작 전 기록입니다. 보고서 본문은 보관하지 않고 줄, 구간, 비용, 로그를 남깁니다. 질문 원문은 기록에 있을 때만 보입니다.';
   // @pure-end question
 
   function questionBlock(rec, qid) {
@@ -2742,7 +2743,7 @@
       const on = x.tid === T.tid;
       const left = daysLeft(x);
       const tr = h('tr', { tabindex: '0', class: on ? 'sel' : null, 'aria-selected': on ? 'true' : 'false', title: '눌러서 대화 내용을 봅니다' },
-        h('td', { class: 'num' }, str(x.tid).slice(0, 4)),
+        h('td', { class: 'num' }, str(x.tid)),   // tid = 스레드 코드 전체(질의 ID 앞부분과 같다, --forget-thread <tid>)
         h('th', { scope: 'row' }, str(x.title) || '제목 없음'),
         h('td', { class: 'num' }, `${num(x.turns) ?? '-'}턴`),
         h('td', null, ago(x.updated)),

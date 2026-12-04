@@ -148,6 +148,17 @@ class QueryIdTest(unittest.TestCase):
         self.e.settle()
         self.assertEqual(self.e.svc.get_query(QID)["question"], "첫")
 
+    def test_worker_idle_wakes_at_most_ten_per_second(self):
+        # 빈 큐에서는 조건 변수로 기다린다(0.1초마다 한 번만 깸). 작업이 들어오면 바로 깨운다
+        import time as _t
+        w0 = self.e.svc._idle_wakes
+        _t.sleep(1.0)
+        self.assertLessEqual(self.e.svc._idle_wakes - w0, 12)
+        t0 = _t.time()
+        self.q()
+        self.assertLess(_t.time() - t0, 3.0)
+        self.assertEqual(self.e.svc.get_query(QID)["status"], "done")
+
     def test_giveup_shape_checked(self):
         self.e.frame("GIVEUP", sid=SID, qid="AbCd1234-1", reason="cancel")
         self.e.frame("GIVEUP", sid=SID, qid=QID, reason="cancel")
@@ -437,10 +448,19 @@ class DashboardMsgIdJsTest(unittest.TestCase):
         r = self.run_js("""console.log(JSON.stringify([isNewRun({t_recv: 1}, {t_recv: 2}), isNewRun({t_recv: 1}, {t_recv: 1}),
   isNewRun(undefined, {t_recv: 1}), isNewRun({}, {t_recv: 1})]));""")
         self.assertEqual(r, [True, False, False, False])
+        # 동작: 같은 qid 의 답·진행·상세·상세 실패·실시간 단계·로그 중복 키를 비우고 다른 qid 는 그대로
+        r = self.run_js("""
+const Q = 'K7R4XQ-001', O = 'M3NPAD-001';
+const maps = ['answers', 'prog', 'details', 'detailFail', 'live'].map(() => new Map([[Q, 1], [O, 2]]));
+const parts = new Set([`${Q}#1`, `${Q}#2`, `${O}#1`]), steps = new Set([`${Q}@1`, `${Q}~wowdb`, `${O}@1`, 'K7R4XQ-0010#1']);
+clearQidState(Q, maps, [parts, steps]);
+console.log(JSON.stringify({ maps: maps.map((m) => [...m.keys()]), parts: [...parts], steps: [...steps].sort() }));""")
+        self.assertEqual(r["maps"], [["M3NPAD-001"]] * 5)
+        self.assertEqual(r["parts"], ["M3NPAD-001#1"])
+        self.assertEqual(r["steps"], ["K7R4XQ-0010#1", "M3NPAD-001@1"])   # 접두가 같은 다른 ID(-0010)는 남는다
         js = (HERE / "dashboard" / "app.js").read_text(encoding="utf-8")
         body = js[js.index("function resetQid("):js.index("function onQuery(")]
-        for k in ("ANSWERS.delete(qid)", "PROG.delete(qid)", "S.details.delete(qid)", "S.live.delete(qid)"):
-            self.assertIn(k, body)
+        self.assertIn("clearQidState(qid, [ANSWERS, PROG, S.details, S.detailFail, S.live], [loggedParts, loggedSteps]);", body)
         self.assertIn("if (isNewRun(prev, q)) { resetQid(q.qid);", js)
 
     def test_url_qid_adopts_server_id(self):

@@ -69,6 +69,10 @@ class ThreadStoreTest(unittest.TestCase):
         self.assertIsNone(memory.norm_tid("ab12cd34"))            # 8자리 16진은 스레드 코드가 아니다
         self.assertIsNone(memory.norm_tid("../x"))
         self.assertIsNone(memory.norm_tid("K7R4X"))
+        self.assertEqual(memory.norm_tid("DEFAULT"), "default")
+        # valid_tid 는 norm_tid 가 돌려주는 값만: 끝 개행, 대문자 DEFAULT 는 받지 않는다
+        self.assertEqual([memory.valid_tid(x) for x in ("K7R4XQ", "default", "DEFAULT", "K7R4XQ\n", "default\n", "k7r4xq")],
+                         [True, True, False, False, False, False])
         self.assertFalse(self.st.ensure("../../etc"))
 
     def test_turns_digest_entities_caps(self):
@@ -207,6 +211,29 @@ class RetentionTest(unittest.TestCase):
         st = r.state()
         self.assertEqual(set(st), {"last_run", "enabled", "size_bytes", "deleted", "days"})
         self.assertEqual(set(st["deleted"]), {"threads", "cache", "rpc", "profiles", "history"})
+
+    def test_other_named_thread_files(self):
+        """이름이 스레드 코드 모양이 아닌 스레드 파일(msgIdV 로 버린 대화의 8자리 16진 tid 등, 계약 28.3):
+        목록에는 나오지 않지만 보관 정리가 같은 일수(30일)를 파일 수정 시각으로 지우고, --forget <pid>·all 도 지운다."""
+        self.st.record("K7R4XQ", q="새", a="a", conf="mid")
+        root = self.root / "threads"
+        old, new, mine = root / "a1b2c3d4.json", root / "0f0f0f0f.json", root / "deadbeef.json"
+        for p in (old, new):
+            p.write_text(json.dumps({"tid": p.stem, "turns": [{"q": "옛 질문", "pid4": "ffff"}]}), encoding="utf-8")
+        mine.write_text(json.dumps({"tid": "deadbeef", "pids": [PID], "turns": [{"q": "옛 질문"}]}), encoding="utf-8")
+        os.utime(old, (self.clock.t - 31 * 86400, self.clock.t - 31 * 86400))
+        os.utime(new, (self.clock.t - 29 * 86400, self.clock.t - 29 * 86400))
+        os.utime(mine, (self.clock.t, self.clock.t))
+        self.assertEqual(self.st.tids(), ["K7R4XQ"])
+        self.assertEqual(retention.THREAD_DAYS, 30)                   # 대시보드의 '삭제까지 N일' 과 같은 일수
+        r = retention.Retention(threads=self.st, clock=self.clock)
+        self.assertEqual(r.run("threads")["threads"], 1)
+        self.assertFalse(old.exists())
+        self.assertTrue(new.exists() and mine.exists())
+        self.assertEqual(self.st.forget_pid(PID), 1)                  # 파일 안 pids 로 판정
+        self.assertFalse(mine.exists())
+        self.assertEqual(self.st.forget_all(), 2)                     # 코드 tid 하나 + 남은 다른 이름 파일 하나
+        self.assertEqual(sorted(p.name for p in root.glob("*.json")), [])
 
     def test_disabled(self):
         self.st.record("T00001", q="old", a="a", conf="mid")

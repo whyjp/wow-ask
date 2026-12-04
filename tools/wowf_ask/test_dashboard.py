@@ -618,7 +618,7 @@ class ThemeLogicNodeTests(unittest.TestCase):
         """재시작 전 기록 안내문(질문 블록의 '원문 없음' 과 모순되지 않게 보관 목록에 질문을 넣지 않는다)."""
         self.assertEqual(self._q("RESTORED_NOTE"),
                          "서비스 재시작 전 기록입니다. 보고서 본문은 보관하지 않고 줄, 구간, 비용, 로그를 남깁니다. "
-                         "질문 원문은 원문 저장 이후의 기록에만 있고, 그 전 기록은 대화 기록에서 찾으면 보충합니다.")
+                         "질문 원문은 기록에 있을 때만 보입니다.")
         self.assertIn("RESTORED_NOTE));", self.js)   # 화면이 이 상수를 쓴다
 
     def _q(self, expr):

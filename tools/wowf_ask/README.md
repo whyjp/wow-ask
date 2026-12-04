@@ -54,7 +54,7 @@ service 옵션:
   - `HELLO`가 오면 **모든 sid의 이력**을 지운다. 게임 세션은 하나뿐이라 이전 sid 이력도 쓸모가 없다고 보았다.
 - 기록 범위: 질문 텍스트와 퀘스트 제목은 콘솔, 대시보드 `log`, `costs.jsonl`에 남기지 않는다(글자 수와 이력 턴 수만 남긴다).
   대시보드 상세에는 `context`(메모리 전용), `question`, `turn`, `history_turns`가 있다.
-  `question`(200자 이하)은 대시보드 질문 상세 맨 위에 보이고 `data/ask/queries.jsonl` 에도 남아 재시작 뒤에도 보인다(사용자 결정: 데이터는 이 PC 로컬에만 저장하고, 게임 데이터의 LLM 질의는 동의한 것으로 간주한다). `queries.jsonl` 은 끝난 질의 최근 200건을 기간 제한 없이 둔다. 질문 원문의 삭제 범위 [관찰: `service.py` `--forget`·`--forget-thread`·`on_thread`, `retention.py` `CATS`·`PROFILE_DAYS`]: `--forget all|PID` 는 프로필, 스레드 파일(전부 또는 그 PID 가 낀 것), 게임 호출 캐시를 지운다. `--forget-thread` 와 애드온 `THREAD del` 은 스레드 파일 하나만 지운다. 보관 정리는 스레드를 30일 미사용 시, 프로필을 180일 갱신 없을 때 지운다. 어느 경로도 `queries.jsonl` 은 건드리지 않는다. `nomem=1` 질의도 스레드에 기록되지 않을 뿐 `queries.jsonl` 에는 질문이 남는다. 이 범위는 사용자 방침(로컬 저장, 동의 간주)에 따른 것이고, 삭제 경로를 넓힐지는 사용자 결정을 기다린다. `queries.jsonl` 을 지우려면 서비스를 끈 뒤 파일을 지운다. `--no-query-records` 는 새 기록만 끄고 이미 있는 `queries.jsonl` 은 지우지 않는다. 질문 필드가 없는 옛 기록은 상세를 열 때 `data/ask/threads/` 턴(같은 `qid`, 접수~완료 시각)에서 찾으면 `question` 과 `question_src: "thread"` 로 보충한다(docs/11 26.4).
+  `question`(200자 이하)은 대시보드 질문 상세 맨 위에 보이고 `data/ask/queries.jsonl` 에도 남아 재시작 뒤에도 보인다(사용자 결정: 데이터는 이 PC 로컬에만 저장하고, 게임 데이터의 LLM 질의는 동의한 것으로 간주한다). `queries.jsonl` 은 끝난 질의 최근 200건을 기간 제한 없이 둔다. 질문 원문의 삭제 범위 [관찰: `service.py` `--forget`·`--forget-thread`·`on_thread`, `retention.py` `CATS`·`PROFILE_DAYS`]: `--forget all|PID` 는 프로필, 스레드 파일(전부 또는 그 PID 가 낀 것), 게임 호출 캐시를 지운다. `--forget-thread` 와 애드온 `THREAD del` 은 스레드 파일 하나만 지운다. 보관 정리는 스레드를 30일 미사용 시, 프로필을 180일 갱신 없을 때 지운다. 어느 경로도 `queries.jsonl` 은 건드리지 않는다. `nomem=1` 질의도 스레드에 기록되지 않을 뿐 `queries.jsonl` 에는 질문이 남는다. 이 범위는 사용자 방침(로컬 저장, 동의 간주)에 따른 것이고, 삭제 경로를 넓힐지는 사용자 결정을 기다린다. `queries.jsonl` 을 지우려면 서비스를 끈 뒤 파일을 지운다. `--no-query-records` 는 새 기록만 끄고 이미 있는 `queries.jsonl` 은 지우지 않는다. 질문 필드가 없는 기록은 원문을 보충하지 않는다(`question: null`, docs/11 26.4).
 
 ## 참조 토큰과 한글 이름 (계약 13)
 - **토큰 검증:** 성공 응답이 오면 `claude_runner.finalize_refs(res, meta, ko=names_ko)`로 토큰을 검증한다.
@@ -255,7 +255,7 @@ service 옵션:
 python -X utf8 tools/wowf_ask/report.py K7R4XQ-003        # 한 화면 요약
 python -X utf8 tools/wowf_ask/report.py K7R4XQ-003 --full # 전부 (--json, --offline)
 ```
-같은 내용이 `GET /api/query/<ID>/report`(JSON, `?format=md`)로도 나온다. 서비스를 재시작해도 끝난 질의 최근 200건은 `data/ask/queries.jsonl`에 남아 ID로 다시 열린다(질문 원문은 200자 이하로 남기고, 좌표·맥락 문장·게임 호출 결과는 남기지 않음, `--no-query-records`로 끔). 리포트의 질문 원문은 레코드에 있으면 보인다. 질문 필드가 없는 옛 기록은 대시보드 질문 상세만 스레드 턴에서 보충한다(리포트는 보충하지 않는다).
+같은 내용이 `GET /api/query/<ID>/report`(JSON, `?format=md`)로도 나온다. 서비스를 재시작해도 끝난 질의 최근 200건은 `data/ask/queries.jsonl`에 남아 ID로 다시 열린다(질문 원문은 200자 이하로 남기고, 좌표·맥락 문장·게임 호출 결과는 남기지 않음, `--no-query-records`로 끔). 리포트의 질문 원문은 레코드에 있으면 보인다. 질문 필드가 없는 기록은 원문을 보충하지 않는다.
 
 ## 대시보드 (docs/12, 서버만 B)
 - 서비스와 함께 `http://127.0.0.1:8765/`가 켜진다(`--dashboard-port N`, `--no-dashboard`). 화면 파일은 D 소유의 `dashboard/` 폴더에 있고, 폴더가 없으면 `/`와 `/static/*`는 404를 돌려준다.

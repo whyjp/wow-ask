@@ -1386,6 +1386,8 @@ class AskService:
         self.jobs: queue.Queue = queue.Queue()
         self.current: Job | None = None
         self.lock = threading.Lock()
+        self._jobs_cv = threading.Condition(self.lock)   # 작업이 들어오면 작업 스레드를 깨운다(유휴 때 0.1초마다만 깸)
+        self._idle_wakes = 0                             # 빈 큐에서 깬 횟수(시험용)
         self.stop_event = threading.Event()
         self.stats = {"lines": 0, "frames": 0, "pump": 0, "dup": 0, "hello": 0, "q": 0, "giveup": 0,
                       "cache_hit": 0, "calls": 0, "errors": 0, "decode_errors": 0, "slot_errors": 0}
@@ -2261,13 +2263,19 @@ class AskService:
         if q["intent"] == "ask":  # 계약 22: 질의 시작 즉시(첫 폴링 전) '질문 분석' 진행 레코드, 윈도우 WINDOW_MULTI칸
             self._win_by_qid[qid] = WINDOW_MULTI
             self._beats[qid] = HeartBeat(self, qid, q["intent"], slot, t_recv, rec)   # 즉시 plan 레코드 + 3초 하트비트
-        self.jobs.put(Job(qid, fr.sid, q, key, slot, t_recv))
+        with self._jobs_cv:
+            self.jobs.put(Job(qid, fr.sid, q, key, slot, t_recv))
+            self._jobs_cv.notify()
 
     # ---------- 작업 스레드 ----------
     def _work(self):
         while not self.stop_event.is_set():
-            # 큐에서 꺼내는 것과 진행 중 표시(current)를 한 잠금 안에서 한다: on_q 의 같은 질의 ID 판정(28.4)에 빈틈이 없게
-            with self.lock:
+            # 큐에서 꺼내는 것과 진행 중 표시(current)를 한 잠금 안에서 한다: on_q 의 같은 질의 ID 판정(28.4)에 빈틈이 없게.
+            # 큐가 비었으면 조건 변수로 기다린다(넣을 때 깨우고, 못 받은 알림에 대비해 0.1초마다 한 번 확인)
+            with self._jobs_cv:
+                if self.jobs.empty():
+                    self._jobs_cv.wait(0.1)
+                    self._idle_wakes += 1
                 try:
                     job = self.jobs.get_nowait()
                 except queue.Empty:
@@ -2275,7 +2283,6 @@ class AskService:
                 else:
                     self.current = job
             if job is None:
-                self.stop_event.wait(0.01)
                 continue
             try:
                 with self.lock:

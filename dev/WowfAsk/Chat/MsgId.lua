@@ -91,8 +91,9 @@ function A.NextMsgId(tid)
 end
 
 -- 저장 형식 확인(A.ChatLoad 맨 앞, 한 곳): msgIdV 가 다른 저장값의 대화 기록(threads, order, activeTid, chat)은 옮기지 않고
--- 버린다. 설정(global 의 sendTid·memory 등, 페르소나, 창 위치, 캐릭터 상태)은 그대로 둔다. 서비스의 스레드 메모리 파일은
--- 그 tid 를 다시 쓰지 않으므로 보관 정리(LRU)나 `--forget` 으로 지운다(28.3).
+-- 버린다. 설정(global 의 sendTid·memory 등, 페르소나, 창 위치, 캐릭터 상태)은 그대로 둔다. 버린 대화의 서비스 스레드 메모리
+-- 파일은 이름이 스레드 코드 모양이 아니어서 목록에 나오지 않고, 서비스 보관 정리가 파일 수정 시각 30일 기준으로 지운다
+-- (`--forget <pid>`·`--forget all` 은 바로 지운다, 28.3).
 function A.MsgIdStoreCheck(db)
   if db.global.msgIdV == A.MSGID_V then return false end
   db.threads, db.order, db.activeTid = {}, {}, nil

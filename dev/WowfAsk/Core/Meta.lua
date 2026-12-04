@@ -420,6 +420,7 @@ A.PERSONA_SAMPLES = {}
 local function personaDb()
   local db = A.DB()
   if type(db.persona) ~= "table" then db.persona = {} end
+  db.persona.afterSid, db.persona.afterQn = nil, nil   -- 질의 번호 기준 판정에 쓰던 키(읽는 곳 없음): 버린다. 지금은 beforeQid
   return db.persona
 end
 
