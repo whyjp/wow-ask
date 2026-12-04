@@ -21,6 +21,11 @@ ROAM_MIN_POINTS = 3         # 로밍 판정: 중복 제거 뒤 최소 점 수
 ROAM_CANDIDATE_PCT = 0.5    # transform 후보: 경로 bbox 대각선(지도 %) 하한(야드 판정 전 거름. 지도 1% >= 15야드 보다 충분히 낮게)
 ROAM_FALLBACK_PCT = 2.0     # 지도 경계가 없는 지도의 로밍 기준(지도 %)
 ROAM_MIN_YARDS = 30.0       # 로밍 판정: 경로 bbox 대각선(야드) 하한. 근거 docs/14 29.2절
+CLOSE_MIN_YD = 25.0         # 패턴: 처음·끝 점이 이 거리(야드)와 길이의 CLOSE_FRAC 중 큰 값 이하면 닫힌 경로
+CLOSE_FRAC = 0.08
+RETRACE_MIN_YD = 8.0        # 패턴: 되돌아오는 구간이 나가는 구간과 겹친다고 볼 거리(야드) = max(이 값, 길이 * RETRACE_FRAC)
+RETRACE_FRAC = 0.01
+RETRACE_SHARE = 0.6         # 패턴: 되돌아오는 구간 점의 이 비율 이상이 나가는 구간 근처면 왕복
 REP_POINTS = 4              # 도구 응답에 싣는 대표 점 수
 CLOSED_GAP = 1.5            # 처음과 끝 점 사이 거리(지도 %)가 이 이하면 순환 경로
 
@@ -93,6 +98,64 @@ def is_roaming_yards(pts, h: float, w: float) -> bool:
     return len(pts) >= ROAM_MIN_POINTS and yard_extent(pts, h, w) >= ROAM_MIN_YARDS
 
 
+def _en(pts, h: float, w: float):
+    """지도 % 점 → (동쪽 야드, 북쪽 야드). x% 는 동쪽(월드 Y 구간 h), y% 는 남쪽(월드 X 구간 w)."""
+    return [(x * h / 100, -y * w / 100) for x, y in pts]
+
+
+def bearing_ko(de: float, dn: float) -> str:
+    names = ("북", "북동", "동", "남동", "남", "남서", "서", "북서")
+    return names[int(((math.degrees(math.atan2(de, dn)) % 360) + 22.5) // 45) % 8]
+
+
+def _seg_dist(p, a, b) -> float:
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    L2 = dx * dx + dy * dy
+    t = 0.0 if L2 == 0 else max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2))
+    return math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy))
+
+
+def _poly_dist(p, poly) -> float:
+    if len(poly) == 1:
+        return math.dist(p, poly[0])
+    return min(_seg_dist(p, a, b) for a, b in zip(poly, poly[1:]))
+
+
+def analyze(pts, h: float, w: float, rep: list | None = None) -> dict:
+    """경로 패턴과 설명용 요약(야드 기준). path_kind: loop 순환 | out_and_back 왕복 | one_way 편도 | wander 제자리 맴돌이.
+    알고리즘(KISS): 시작점에서 가장 먼 점(far)까지를 나가는 구간, 나머지를 되돌아오는 구간으로 본다.
+    되돌아오는 구간 점의 RETRACE_SHARE 이상이 나가는 구간에서 max(8야드, 길이 1%) 이내면 왕복, 아니면 처음·끝이 가까우면(닫힘) 순환, 아니면 편도.
+    경로 대각선이 ROAM_MIN_YARDS 미만이면 wander. 걷는 속도 자료가 없어 소요 시간은 내지 않는다."""
+    P = _en(pts, h, w)
+    L = sum(math.dist(a, b) for a, b in zip(P, P[1:]))
+    d0 = [math.dist(P[0], q) for q in P]
+    k = max(range(len(P)), key=d0.__getitem__)
+    gap = math.dist(P[0], P[-1])
+    closed = len(P) >= ROAM_MIN_POINTS and gap <= max(CLOSE_MIN_YD, CLOSE_FRAC * L)
+    out, back = P[: k + 1], P[k + 1:]
+    tol = max(RETRACE_MIN_YD, RETRACE_FRAC * L)
+    share = (sum(1 for q in back if _poly_dist(q, out) <= tol) / len(back)) if back else 0.0
+    diag = yard_extent(pts, h, w)
+    if diag < ROAM_MIN_YARDS:
+        kind = "wander"
+    elif share >= RETRACE_SHARE and len(back) >= 2:
+        kind = "out_and_back"
+    elif closed:
+        kind = "loop"
+    else:
+        kind = "one_way"
+    rp = _en(rep if rep else pts, h, w)
+    legs = [[bearing_ko(b[0] - a[0], b[1] - a[1]), round(math.dist(a, b))] for a, b in zip(rp, rp[1:]) if math.dist(a, b) >= 1]
+    if kind == "out_and_back" and d0[k] >= 1:                    # 왕복: 가는 길과 같은 길로 돌아오므로 두 구간으로 요약
+        o = bearing_ko(P[k][0] - P[0][0], P[k][1] - P[0][1])
+        legs = [[o, round(d0[k])], [bearing_ko(P[0][0] - P[k][0], P[0][1] - P[k][1]), round(d0[k])]]
+    if kind == "loop" and len(rp) > 1 and math.dist(rp[-1], rp[0]) >= 1:
+        legs.append([bearing_ko(rp[0][0] - rp[-1][0], rp[0][1] - rp[-1][1]), round(math.dist(rp[-1], rp[0]))])
+    return {"path_kind": kind, "start": pts[0], "far": pts[k], "far_yd": round(d0[k], 1),
+            "far_bearing": bearing_ko(P[k][0] - P[0][0], P[k][1] - P[0][1]) if d0[k] >= 1 else None,
+            "length_yd": round(L, 1), "diag_yd": round(diag, 1), "retrace_share": round(share, 2), "legs": legs}
+
+
 def apply_yards(db_path) -> dict:
     """roaming 후보에 야드(diag_yd, length_yd)를 채우고 임계 미만을 지운다. 여러 번 실행해도 같은 결과(지운 행은 후보에서 이미 빠짐).
     지도 경계가 없는 지도는 지도 % 옛 기준(ROAM_FALLBACK_PCT)으로 거른다."""
@@ -113,8 +176,14 @@ def apply_yards(db_path) -> dict:
             if ui in bounds:
                 h, w = bounds[ui]
                 ok = is_roaming_yards(pts, h, w)
-                con.execute("UPDATE roaming SET diag_yd=?, length_yd=? WHERE kind=? AND id=? AND path=? AND ui_map_id IS ?",
-                            (round(yard_extent(pts, h, w), 1), round(yard_length(pts, h, w), 1), kind, eid, path, ui))
+                rp = json.loads(con.execute("SELECT rep FROM roaming WHERE kind=? AND id=? AND path=? AND ui_map_id IS ?",
+                                            (kind, eid, path, ui)).fetchone()[0] or "[]")
+                a = analyze(pts, h, w, [tuple(q) for q in rp])
+                con.execute("UPDATE roaming SET diag_yd=?, length_yd=?, path_kind=?, start_x=?, start_y=?, far_x=?, far_y=?, far_yd=?, "
+                            "far_bearing=?, legs=? WHERE kind=? AND id=? AND path=? AND ui_map_id IS ?",
+                            (a["diag_yd"], a["length_yd"], a["path_kind"], a["start"][0], a["start"][1], a["far"][0], a["far"][1],
+                             a["far_yd"], a["far_bearing"], json.dumps(a["legs"], ensure_ascii=False, separators=(",", ":")),
+                             kind, eid, path, ui))
             else:
                 nob += 1
                 ok = len(pts) >= ROAM_MIN_POINTS and extent(pts) >= ROAM_FALLBACK_PCT

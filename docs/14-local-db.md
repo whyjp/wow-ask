@@ -70,7 +70,7 @@ QuestieDB `LICENSE.md`(고정 sha) 원문 인용:
 | `names_ko` | `kind, id, name_ko, name_en, in_data` (검색 색인. `in_data=0`은 한국어 표에만 있고 엔티티 데이터에는 없는 ID) |
 | `locations` | `kind, id, role(spawn/trigger), area_id, ui_map_id, x, y, zone_name_ko, status` |
 | `sources` | `entity_kind, entity_id, source, sha, license` (엔티티마다 원천 파일 경로와 sha) |
-| `waypoints`, `roaming` | 순찰 경로 점과 로밍 요약(29절). `waypoints(kind, id, area_id, ui_map_id, path, seq, x, y, status)`, `roaming(kind, id, area_id, ui_map_id, status, path, points, x_min, x_max, y_min, y_max, length, closed, rep, diag_yd, length_yd)` |
+| `waypoints`, `roaming` | 순찰 경로 점과 로밍 요약(29절). `waypoints(kind, id, area_id, ui_map_id, path, seq, x, y, status)`, `roaming(kind, id, area_id, ui_map_id, status, path, points, x_min, x_max, y_min, y_max, length, closed, rep, diag_yd, length_yd, path_kind, start_x, start_y, far_x, far_y, far_yd, far_bearing, legs)`, `quest_objective_npcs(quest_id, npc_id, kind, item_id)` |
 
 - 색인: `names_ko(name_ko)`, `names_ko(name_en COLLATE NOCASE)`, `locations(kind, id)`.
 - 목록 값(`starters`, `reward_items`, `npc_drops` 등)은 JSON 문자열이다. `starters = {"npc":[..],"object":[..],"item":[..]}`이고 `starter_kind/id`는 그중 첫 번째다(npc → object → item 순).
@@ -858,3 +858,16 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
   2. forever-db `nyi`가 "포에버에 아직 구현되지 않음"인지, 그렇다면 311개 판매 쌍(286개 아이템)을 `vendors`에서 뺄지.
   3. 포에버 델타 NPC 1,097개의 rank(엘리트 여부)와 레벨 ±1: QuestieDB 새 커밋과의 차이가 갱신인지 오류인지.
   4. 퀘스트 `level`이 -1인 forever-db 값 5건(우리 20, 예 1472·1476·1507)이 가변 레벨 표기인지.
+
+### 29.6 퀘스트 목표 NPC와 경로 패턴 (사용자 지시 2026-12-04, 단계 2)
+**목표 NPC 적재**(`quest_objective_npcs`): 퀘스트 필드 `objectives`(필드 10)와 포에버 보정 계층(`delta.USED`에 `objectives` 추가, 보정 계층 값이 기본을 교체)에서 퀘스트별 목표 NPC를 읽는다. 종류: `creature`(처치·말 걸기 대상, 1,014행·902명), `killcredit`(처치로 인정되는 NPC, 14행), `item_drop`(퀘스트 아이템 목표를 **떨구는 NPC가 12명 이하**인 경우만, 5,408행·2,398명. 리넨 옷감 같은 흔한 재료는 특정 목표 NPC가 아니라 뺀다, 처음 상한 없이 넣었을 때 93,750행이었다). 원본·보정이 심볼(`Questie.ICON_TYPE_EVENT` 등)을 쓰는 `objectives` 값은 해석하지 못해 건너뛴다 `[한계]`.
+- NPC 550(데피아즈단 전령, 서부 몰락지대 지도 1436)은 퀘스트 시작·종료 NPC도 아니고 `creature`·`killcredit` 목표도 아니다 `[관찰]`. **퀘스트 142의 아이템 1381을 떨구는 NPC**(`item_drop`)로만 연결된다. 퀘스트 진행 중 대상으로 보이는 다른 연결은 원천에 없다.
+- NPC 467(데피아즈단 변절자)은 퀘스트 155의 시작 NPC이고 경로 데이터가 **없다**(`waypoints` 0, `roaming` 없음). 에스코트형 이동은 원천에 없어 "수락 후 이동" 같은 서술은 근거가 없다 `[추정]`. 하네스 9번이 route 없는 NPC의 이동을 지어내지 않도록 한다.
+
+**경로 패턴**(`roaming.analyze`, `apply_yards`가 `roaming`에 채움): 시작점에서 가장 먼 점(far)까지를 나가는 구간, 나머지를 되돌아오는 구간으로 본다. 되돌아오는 구간 점의 60% 이상이 나가는 구간에서 max(8야드, 길이 1%) 이내면 `out_and_back`(왕복), 아니면 처음·끝 점 간격이 max(25야드, 길이 8%) 이하이면 `loop`(순환), 아니면 `one_way`(편도). 대각선이 30야드 미만이면 `wander`(제자리 맴돌이, 로밍 표에는 없음). 걷는 속도 자료가 없어 소요 시간은 내지 않는다. 열: `path_kind`, `start_x/y`(첫 점), `far_x/y`(가장 먼 점=반환점), `far_yd`, `far_bearing`(8방위), `legs`(대표 점 구간의 [방위, 야드], 왕복은 갔다 오는 2구간, 순환은 닫는 구간 포함), `diag_yd`, `length_yd`(경로 총 길이).
+- 분포 `[관찰]`(경계가 있는 경로 573개): 순환 240, 왕복 192, 편도 50, 맴돌이 91. 로밍 표(30야드 이상, 483경로)는 순환 237, 왕복 192, 편도 48, 경계 없는 지도 6(패턴 없음). 되돌아오는 겹침 비율 분포는 양쪽이 몰려 있다(0.0 135, 1.0 114, 0.4~0.8 구간 84경로가 애매한 판정 후보).
+- 사례: **550은 순환이 아니라 왕복**이다(겹침 0.97). 시작 (45.1,69.33)에서 북쪽 약 1,195야드 지점 (45.86,18.13)까지 갔다 같은 길로 돌아오며 총 길이 약 3,959야드다. 1721은 순환(겹침 0.10, 총 길이 327야드, 시작에서 가장 먼 점은 남동 102야드). 표본: 3547 왕복 1.0, 5124 순환 0.0, 7044 순환 0.14, 840 왕복 1.0, 14402 순환 0.17, 1271 순환 0.57(경계 근처), 10202 왕복 0.98, 869 왕복 1.0.
+- 오분류 후보: 겹침 0.4~0.8 구간(예: 468, 848, 936, 1140, 1271 순환 0.4~0.57, 519·844·797·864 왕복 0.69~0.78)은 길의 일부만 되돌아오는 경로라 순환/왕복 경계가 모호하다. 원천에 방향·반복 순서 정보가 없어 이 구간은 `[추정]`이다. 실제 이동 확인은 웹/관찰 필요.
+- 도구: `route`에 `path_kind`, `pattern_ko`, `start`, `far_point`, `far_bearing`, `far_yards`, `length_yards`, `legs`가 기존 `route` 키 뒤에 붙는다. `local_quest`는 시작·종료와 별개로 **목표 NPC가 순찰 NPC일 때만** 응답 맨 끝에 `objective_npcs`(최대 6, `objective_kind`, 아이템이면 `via_item_id`)를 더한다(없으면 응답 불변). 옛 DB(표·열이 없음)에서는 키가 붙지 않는다. 애드온 쪽 표시는 범위 밖.
+- 하네스(`QUEST_HARNESS` 9번)를 시작·종료·목표 NPC, 지역·패턴(순환/왕복/편도)·시작점·반환점 설명, 시간대별 위치 변화, route 없는 NPC 이동 단정 금지로 고쳤다.
+

@@ -730,6 +730,9 @@ class LocalServer:
     ROAM_NOTE_OTHER_MAP = ("순찰 NPC라 위치가 움직인다. 정적 좌표(loc·locations)는 이 순찰 경로와 다른 지도의 점이라 "
                            "맞지 않을 수 있으니 route(지도·구역·대표 점)로 안내한다.")
 
+    PATTERN_KO = {"loop": "순환(한 바퀴 돌아 시작점으로)", "out_and_back": "왕복(far_point 까지 갔다 같은 길로 돌아옴)",
+                  "one_way": "편도(시작점에서 far_point 쪽으로 가고 되돌아오지 않음)"}
+
     def _roam_info(self, kind: str, eid) -> dict | None:
         """순찰(로밍) NPC 의 경로 요약. 정적 좌표는 순찰 경로 위 한 점이라 NPC 를 추적하지 못한다. 로밍이 아니거나 표가 없으면 None.
         반환 키는 roaming, route, roaming_note 순서(호출부가 응답 맨 끝에 붙인다)."""
@@ -739,7 +742,7 @@ class LocalServer:
             self._roam_tab = self._has("roaming")
         if not self._roam_tab:
             return None
-        rows = self.db.q("SELECT ui_map_id, area_id, path, points, x_min, x_max, y_min, y_max, length, closed, rep FROM roaming "
+        rows = self.db.q("SELECT * FROM roaming "
                          "WHERE kind=? AND id=? ORDER BY length DESC, path LIMIT 1", (kind, eid))
         if not rows:
             return None
@@ -751,6 +754,11 @@ class LocalServer:
                 route["map_name"] = nm[0]["name_ko"] or nm[0]["name_en"]
         route.update({"x_range": [r["x_min"], r["x_max"]], "y_range": [r["y_min"], r["y_max"]],
                       "points": json.loads(r["rep"]), "closed": bool(r["closed"]), "length_pct": r["length"]})
+        if "path_kind" in r.keys() and r["path_kind"]:           # 패턴 요약(야드 기준, 옛 DB 에는 없다). 걷는 속도 자료가 없어 소요 시간은 없다
+            route.update({"path_kind": r["path_kind"], "pattern_ko": self.PATTERN_KO.get(r["path_kind"]),
+                          "start": [r["start_x"], r["start_y"]], "far_point": [r["far_x"], r["far_y"]],
+                          "far_bearing": r["far_bearing"], "far_yards": r["far_yd"], "length_yards": r["length_yd"],
+                          "legs": json.loads(r["legs"] or "[]")})
         if route["ui_map_id"] is None:
             route.pop("ui_map_id")
             route["area_id"] = r["area_id"]
@@ -758,6 +766,28 @@ class LocalServer:
                                                     "AND ui_map_id IS NOT NULL", (kind, eid))}
         other = bool(static) and r["ui_map_id"] not in static           # 정적 spawn 이 다른 지도에만 있다(844, 2714, 7050, 10182 형)
         return {"roaming": True, "route": route, "roaming_note": self.ROAM_NOTE_OTHER_MAP if other else self.ROAM_NOTE}
+
+    OBJ_NPC_MAX = 6
+
+    def _roaming_objective_npcs(self, qid: int) -> list[dict]:
+        """퀘스트 목표 NPC(처치·말 걸기 creature, killcredit, 퀘스트 아이템을 특정하게 떨구는 item_drop) 중 순찰 NPC 만 참조로."""
+        if getattr(self, "_roam_tab", None) is None:
+            self._roam_tab = self._has("roaming")
+        if not self._roam_tab or not self._has("quest_objective_npcs"):
+            return []
+        out = []
+        for r in self.db.q("SELECT npc_id, kind, item_id FROM quest_objective_npcs WHERE quest_id=? AND npc_id IN "
+                           "(SELECT id FROM roaming WHERE kind='npc') ORDER BY CASE kind WHEN 'creature' THEN 0 WHEN 'killcredit' THEN 1 "
+                           "ELSE 2 END, npc_id", (qid,)):
+            if self._excluded("npc", r["npc_id"]):
+                continue
+            d = self._ref("npc", r["npc_id"], with_loc=True)
+            d["objective_kind"] = r["kind"]
+            if r["item_id"]:
+                d["via_item_id"] = r["item_id"]
+            if len(out) < self.OBJ_NPC_MAX:
+                out.append(d)
+        return out
 
     def _loc_body(self, body: dict, kind: str, eid: int) -> None:
         """locations(최대 MAX_LOCS)와 전체 개수. 좌표가 한도보다 많으면 지도마다 골고루 뽑고 지도별 요약(개수·대표 점)을 붙인다.
@@ -1031,6 +1061,9 @@ class LocalServer:
             body["trigger_locations"] = trig
         if r.get("exclusive_to"):                # 택일(상호 배타) 퀘스트: 하나를 받거나 끝내면 나머지는 받을 수 없다(Questie exclusiveTo, 대칭화)
             body["exclusive_with"] = self._refs("quest", r["exclusive_to"])
+        obj = self._roaming_objective_npcs(qid)
+        if obj:                                  # 순찰 NPC 인 목표 NPC 가 있을 때만(없으면 응답 불변). 새 키는 맨 끝
+            body["objective_npcs"] = obj
         return self._wrap("quest", body, cands)
 
     def local_npc(self, args) -> str:

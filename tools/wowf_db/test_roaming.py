@@ -93,13 +93,14 @@ class TestRoamingUnit(unittest.TestCase):
             con.executescript("""
 CREATE TABLE waypoints(kind TEXT, id INTEGER, area_id INTEGER, ui_map_id INTEGER, path INTEGER, seq INTEGER, x REAL, y REAL, status TEXT);
 CREATE TABLE roaming(kind TEXT, id INTEGER, area_id INTEGER, ui_map_id INTEGER, status TEXT, path INTEGER, points INTEGER,
-  x_min REAL, x_max REAL, y_min REAL, y_max REAL, length REAL, closed INTEGER, rep TEXT, diag_yd REAL, length_yd REAL);
+  x_min REAL, x_max REAL, y_min REAL, y_max REAL, length REAL, closed INTEGER, rep TEXT, diag_yd REAL, length_yd REAL,
+  path_kind TEXT, start_x REAL, start_y REAL, far_x REAL, far_y REAL, far_yd REAL, far_bearing TEXT, legs TEXT);
 CREATE TABLE ui_map_bounds(ui_map_id INTEGER PRIMARY KEY, continent_id INTEGER, x0 REAL, x1 REAL, y0 REAL, y1 REAL, map_type INTEGER);
 INSERT INTO ui_map_bounds VALUES (1, 0, 0, 1000, 0, 1000, 3), (2, 0, 0, 200, 0, 200, 3);""")
             for nid, ui, ex in ((1, 1, 5.0), (2, 2, 5.0), (3, 99, 3.0), (4, 99, 1.0)):   # 1: 50야드, 2: 10야드, 3·4: 경계 없는 지도
                 for k, (x, y) in enumerate([(10.0, 10.0), (10.0 + ex, 10.0), (10.0 + ex, 10.0)]):
                     con.execute("INSERT INTO waypoints VALUES('npc',?,1,?,0,?,?,?,'ok')", (nid, ui, k, x, y))
-                con.execute("INSERT INTO roaming VALUES('npc',?,1,?,'ok',0,3,0,0,0,0,0,0,'[]',NULL,NULL)", (nid, ui))
+                con.execute("INSERT INTO roaming(kind,id,area_id,ui_map_id,status,path,points,closed,rep) VALUES('npc',?,1,?,'ok',0,3,0,'[]')", (nid, ui))
             con.commit()
             con.close()
             res = R.apply_yards(p)
@@ -123,6 +124,81 @@ INSERT INTO ui_map_bounds VALUES (1, 0, 0, 1000, 0, 1000, 3), (2, 0, 0, 200, 0, 
         far = R.check_observation([path], 5, 3)
         self.assertFalse(far["on_path"])
         self.assertEqual(far["distance"], 3.0)
+
+
+class TestPattern(unittest.TestCase):
+    """경로 패턴(순환/왕복/편도/맴돌이). 지도 100x100야드(1% = 1야드)로 환산, 지도 y% 는 남쪽."""
+    H = W = 100
+
+    def kind(self, pts):
+        return R.analyze(pts, self.H, self.W)["path_kind"]
+
+    def test_loop(self):
+        sq = [(0.0, 0.0), (50.0, 0.0), (50.0, 50.0), (0.0, 50.0), (2.0, 1.0)]       # 한 바퀴, 끝이 시작 근처
+        a = R.analyze(sq, self.H, self.W)
+        self.assertEqual(a["path_kind"], "loop")
+        self.assertLess(a["retrace_share"], R.RETRACE_SHARE)
+        self.assertEqual(a["legs"][-1][0], "북서")                                    # 닫는 구간: 마지막 점(2,1)에서 시작점(0,0) 쪽
+
+    def test_out_and_back(self):
+        road = [(0.0, 0.0), (20.0, 0.0), (40.0, 5.0), (60.0, 5.0), (40.0, 5.5), (20.0, 0.5), (1.0, 0.0)]
+        a = R.analyze(road, self.H, self.W)
+        self.assertEqual(a["path_kind"], "out_and_back")
+        self.assertEqual((a["far"], a["far_bearing"]), ((60.0, 5.0), "동"))
+        self.assertEqual([l[0] for l in a["legs"]], ["동", "서"])
+
+    def test_one_way(self):
+        self.assertEqual(self.kind([(0.0, 0.0), (30.0, 10.0), (60.0, 30.0), (90.0, 30.0)]), "one_way")
+
+    def test_wander(self):
+        self.assertEqual(self.kind([(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (1.0, 1.0)]), "wander")      # 대각선 14야드
+
+    def test_bearing(self):
+        self.assertEqual([R.bearing_ko(*v) for v in ((0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1), (-1, 0), (-1, 1))],
+                         ["북", "북동", "동", "남동", "남", "남서", "서", "북서"])
+
+    def test_closure_gap_boundary(self):
+        base = [(0.0, 0.0), (80.0, 0.0), (80.0, 80.0), (0.0, 80.0)]
+        near = R.analyze(base + [(0.0, 25.0)], self.H, self.W)                        # 끝이 시작에서 55야드? (남쪽 25야드는 y 가 아래라 25야드)
+        self.assertEqual(near["path_kind"], "loop")                                   # 간격 25야드 = CLOSE_MIN_YD 이하
+        self.assertEqual(R.analyze(base + [(0.0, 40.0)], self.H, self.W)["path_kind"], "one_way")
+
+    def test_real_550_is_out_and_back(self):
+        db = Path(__file__).resolve().parents[2] / "data" / "db" / "local.sqlite"
+        if not db.is_file():
+            self.skipTest("로컬 DB 없음")
+        con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True)
+        try:
+            if not con.execute("SELECT 1 FROM sqlite_master WHERE name='roaming'").fetchone():
+                self.skipTest("roaming 표 없음")
+            r = con.execute("SELECT path_kind, far_yd, length_yd FROM roaming WHERE id=550").fetchone()
+            r1721 = con.execute("SELECT path_kind FROM roaming WHERE id=1721").fetchone()
+        finally:
+            con.close()
+        if r is None or r[0] is None:
+            self.skipTest("패턴 열이 없는 옛 DB")
+        self.assertEqual(r[0], "out_and_back")                                        # 데피아즈단 전령: 북쪽 약 1,195야드까지 갔다 같은 길로 돌아옴
+        self.assertAlmostEqual(r[1], 1195, delta=5)
+        self.assertEqual(r1721[0], "loop")
+
+
+class TestObjectiveNpcs(unittest.TestCase):
+    def test_kinds_and_item_drop_cap(self):
+        drops = {900: [5, 6], 901: list(range(100, 100 + B.ITEM_DROP_MAX)), 902: list(range(200, 200 + B.ITEM_DROP_MAX + 1))}
+        obj = [[[10, "t"], [11]], None, [[900], [901], [902]], None, [[[20, 21], 22, "t"]]]
+        got = B.objective_npcs(obj, drops)
+        self.assertEqual([(n, k) for n, k, _ in got if k != "item_drop"], [(10, "creature"), (11, "creature"), (20, "killcredit"), (21, "killcredit")])
+        ids = {n for n, k, _ in got if k == "item_drop"}
+        self.assertEqual(len(ids), 2 + B.ITEM_DROP_MAX)                               # 902 는 상한 초과라 제외(정확히 12명은 포함)
+        self.assertEqual(B.objective_npcs(None, drops), [])
+        self.assertEqual(B.objective_npcs([[[7]]], {}), [(7, "creature", None)])
+
+    def test_transform_loads_quest_objectives(self):
+        raw = dict(RAW2)
+        raw["data/Forever/foreverQuestDB.lua"] = TB.QUEST_DB.replace(
+            "[9] = {\"Bad\"", '[21] = {"Kill Roamer",{{197}},{{197}},1,2,nil,nil,nil,nil,{{{1721}}},nil,nil,nil,nil,nil,nil,12},\n[9] = {"Bad"')
+        t = B.transform(raw, log=lambda *a: None)
+        self.assertIn((21, 1721, "creature", None), t["quest_objective_npcs"])
 
 
 class TestRoamingBuild(unittest.TestCase):

@@ -236,8 +236,7 @@ class ScopeSignalTest(unittest.TestCase):
 
 _QUEST_8 = ("8) 출처: status=community 값은 '포에버 확인 전 커뮤니티 집계'라고 쓰고 DB 표기와 실제 게임이 다를 수 있다고 한다. "
             "'포에버에서 바뀌었다'는 확인된 출처가 있을 때만 쓴다. ")
-_QUEST_9 = ("9) 순찰: 시작·종료 NPC 가 roaming:true 면 한 점 좌표로 단정하지 말고 route 의 지역과 순찰 경로(대표 점)로 알리고, "
-            "순찰 NPC라 위치가 움직인다고 덧붙인다. ")
+_QUEST_9 = ("9) 순찰: roaming:true NPC는 한 점으로 단정하지 말고 route 의 패턴(순환/왕복/편도)·시작점·반환점으로 설명하며 시간대별 위치가 다름을 알린다. route 없으면 이동을 지어내지 않는다. ")
 
 
 class ScopeNoticeTest(unittest.TestCase):
@@ -296,7 +295,7 @@ class QuestSourceSentenceTest(unittest.TestCase):
 
     def test_quest_harness_roaming_sentence(self):
         self.assertLessEqual(len(_QUEST_9), 400)
-        for frag in ("roaming:true", "route", "순찰", "단정하지 말고"):
+        for frag in ("roaming:true", "route", "순찰", "단정하지 말고", "순환/왕복/편도", "시작점·반환점", "지어내지 않는다"):
             self.assertIn(frag, _QUEST_9)
         self.assertNotIn(_QUEST_9, C.GROWTH_HARNESS + C.LOCATION_HARNESS)  # 퀘스트 범주에만 붙는다
 

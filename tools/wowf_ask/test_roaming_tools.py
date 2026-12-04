@@ -18,16 +18,17 @@ sys.path.insert(0, str(DB_TOOLS))
 import build as B  # noqa: E402
 import local_mcp as LM  # noqa: E402
 import test_build as TB  # noqa: E402
+import roaming as RM  # noqa: E402
 import test_roaming as TR  # noqa: E402
 from test_sells_list import TOOLS_SHA256  # noqa: E402
 
-QID, PLAIN_QID = 20, 7        # 20: 시작·종료가 순찰 NPC 1721 / 7: 코볼트 소탕(NPC 197, 정적)
+QID, PLAIN_QID, OBJ_QID = 20, 7, 21        # 20: 시작·종료가 순찰 NPC 1721 / 7: 코볼트 소탕(NPC 197, 정적)
 
 
 def build_db(path: Path, with_roaming_table: bool = True) -> None:
     raw = dict(TR.RAW2)
     raw["data/Forever/foreverQuestDB.lua"] = TB.QUEST_DB.replace(
-        "[9] = {\"Bad\"", '[20] = {"Roam Quest",{{1721}},{{1721}},1,2,nil,nil,nil,nil,nil,nil,nil,nil,nil,nil,nil,12},\n[9] = {"Bad"')
+        "[9] = {\"Bad\"", '[20] = {"Roam Quest",{{1721}},{{1721}},1,2,nil,nil,nil,nil,nil,nil,nil,nil,nil,nil,nil,12},\n[21] = {"Kill Roamer",{{197}},{{197}},1,2,nil,nil,nil,nil,{{{1721}}},nil,nil,nil,nil,nil,nil,12},\n[9] = {"Bad"')
     t = B.transform(raw, log=lambda *a: None)
     if not with_roaming_table:
         t = dict(t, waypoints=[], roaming=[])
@@ -35,6 +36,13 @@ def build_db(path: Path, with_roaming_table: bool = True) -> None:
     con = sqlite3.connect(path)
     if not with_roaming_table:
         con.executescript("DROP TABLE roaming; DROP TABLE waypoints;")
+    if with_roaming_table:                      # 지도 경계(이동망 단계가 만드는 표)를 넣고 야드·패턴을 채운다
+        con.execute("CREATE TABLE ui_map_bounds(ui_map_id INTEGER PRIMARY KEY, continent_id INTEGER NOT NULL, x0 REAL NOT NULL, "
+                    "x1 REAL NOT NULL, y0 REAL NOT NULL, y1 REAL NOT NULL, map_type INTEGER)")
+        con.execute("INSERT INTO ui_map_bounds VALUES(1429, 0, 0, 1000, 0, 1000, 3)")
+        con.commit()
+        RM.apply_yards(path)
+        con = sqlite3.connect(path)
     con.execute("CREATE TABLE areas(kind TEXT, id INTEGER, name_ko TEXT, name_en TEXT, parent_id INTEGER, continent_id INTEGER, "
                 "exploration_level INTEGER, faction_group_mask INTEGER, flags INTEGER, PRIMARY KEY(kind, id))")
     con.execute("INSERT INTO areas VALUES('area', 12, '엘윈 숲', 'Elwynn Forest', NULL, 0, 1, 0, 0)")
@@ -124,6 +132,31 @@ class Roaming(Base):
         self.assertEqual(self.call("local_npc", {"id": 1721})["roaming_note"], LM.LocalServer.ROAM_NOTE)
         self.assertIn("경로 위 또는 근처", LM.LocalServer.ROAM_NOTE)
         self.assertNotIn("경로 위 한 점", LM.LocalServer.ROAM_NOTE)
+
+    def test_route_has_pattern_fields(self):
+        rt = self.call("local_npc", {"id": 1721})["route"]
+        self.assertEqual(rt["path_kind"], "loop")
+        self.assertIn("순환", rt["pattern_ko"])
+        self.assertEqual(list(rt)[-4:], ["far_bearing", "far_yards", "length_yards", "legs"])     # 기존 route 키 뒤에만 추가
+        self.assertGreater(rt["length_yards"], rt["far_yards"])
+        self.assertNotIn("walk_time", json.dumps(rt))                                       # 걷는 속도 자료가 없어 소요 시간 없음
+
+    def test_quest_objective_roaming_npc(self):
+        d = self.call("local_quest", {"id": OBJ_QID})
+        self.assertEqual(list(d)[-1], "objective_npcs")
+        o = d["objective_npcs"][0]
+        self.assertEqual((o["id"], o["objective_kind"], o["roaming"]), (1721, "creature", True))
+        self.assertIn("path_kind", o["route"])
+
+    def test_quest_without_roaming_objective_has_no_key(self):
+        self.assertNotIn("objective_npcs", self.call("local_quest", {"id": PLAIN_QID}))
+        self.assertNotIn("objective_npcs", self.call("local_quest", {"id": QID}))             # 시작·종료만 로밍, 목표 NPC 없음
+
+    def test_old_db_objective_compat(self):
+        self.assertNotIn("objective_npcs", json.loads(self.raw(self.old, "local_quest", {"id": OBJ_QID})))
+        con = sqlite3.connect(self.db)                                                    # 새 DB 에서 패턴 열만 없는 옛 형태
+        self.assertTrue(con.execute("SELECT COUNT(*) FROM quest_objective_npcs WHERE quest_id=?", (OBJ_QID,)).fetchone()[0])
+        con.close()
 
     def test_old_db_without_table_no_roaming(self):
         d = json.loads(self.raw(self.old, "local_npc", {"id": 1721}))

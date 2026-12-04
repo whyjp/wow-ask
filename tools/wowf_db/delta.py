@@ -49,7 +49,7 @@ KEY_TABLE = {"quest": "questKeys", "npc": "npcKeys", "object": "objectKeys", "it
 USED = {
     "quest": ("name", "startedBy", "finishedBy", "requiredLevel", "questLevel", "requiredRaces", "requiredClasses",
               "objectivesText", "triggerEnd", "sourceItemId", "preQuestGroup", "preQuestSingle", "nextQuestInChain",
-              "zoneOrSort", "requiredMaxLevel", "specialFlags", "exclusiveTo"),
+              "zoneOrSort", "requiredMaxLevel", "specialFlags", "exclusiveTo", "objectives"),
     "npc": ("name", "subName", "minLevel", "maxLevel", "zoneID", "spawns", "rank", "friendlyToFaction", "npcFlags",
             "questStarts", "questEnds", "factionID", "waypoints"),
     "object": ("name", "zoneID", "spawns", "questStarts", "questEnds", "waypoints"),
@@ -59,7 +59,7 @@ USED = {
 # 표 필드의 모양: list(ID 목록), groups(종류별 ID 목록 묶음), zonemap({zone: [[x,y],...]}), record(원자 값)
 SHAPE = {
     "startedBy": "groups", "finishedBy": "groups", "preQuestGroup": "list", "preQuestSingle": "list", "exclusiveTo": "list",
-    "triggerEnd": "record", "objectivesText": "record",
+    "triggerEnd": "record", "objectivesText": "record", "objectives": "record",
     "questStarts": "list", "questEnds": "list", "spawns": "zonemap",
     "npcDrops": "list", "objectDrops": "list", "itemDrops": "list", "vendors": "list", "questRewards": "list",
 }

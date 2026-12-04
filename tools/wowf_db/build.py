@@ -418,6 +418,32 @@ def _spawns(v) -> list[tuple[int, list]]:
     return out
 
 
+ITEM_DROP_MAX = 12     # 퀘스트 아이템 하나를 떨구는 NPC 가 이보다 많으면(리넨 옷감 같은 흔한 재료) 특정 목표 NPC 로 보지 않는다
+
+
+def objective_npcs(obj, item_drops: dict) -> list[tuple[int, str, int | None]]:
+    """QuestieDB questKeys.objectives 에서 목표 NPC. 모양: {creature{{id,text}}, object, item{{id,text}}, reputation, killCredit{{{ids},baseId,text}}}.
+    creature = 처치·말 걸기 대상, killcredit = 이 NPC 들을 처치하면 인정, item_drop = 퀘스트 아이템(item 목표)을 떨구는 NPC.
+    반환 (npc_id, kind, 근거 item_id) 중복 없이 순서대로."""
+    out: dict[tuple[int, str], int | None] = {}
+
+    def ent(group):
+        return [e for e in (group if isinstance(group, list) else []) if isinstance(e, list)]
+
+    for e in ent(at(obj, 1)):
+        if e and isinstance(e[0], (int, float)) and not isinstance(e[0], bool):
+            out.setdefault((int(e[0]), "creature"), None)
+    for e in ent(at(obj, 5)):
+        for n in _ids(e[0] if e else None):
+            out.setdefault((n, "killcredit"), None)
+    for e in ent(at(obj, 3)):
+        if e and isinstance(e[0], (int, float)) and not isinstance(e[0], bool):
+            src = item_drops.get(int(e[0]), [])
+            for n in (src if len(src) <= ITEM_DROP_MAX else []):
+                out.setdefault((n, "item_drop"), int(e[0]))
+    return [(n, k, v) for (n, k), v in out.items()]
+
+
 def transform(raw: dict, log=print) -> dict:
     """raw: {path: str(내용)} → 표 행들과 보고서. 네트워크/파일 접근 없음(테스트 대상)."""
     report: dict = {"parse_failures": {}}
@@ -488,8 +514,12 @@ def transform(raw: dict, log=print) -> dict:
         for qid in _ids(at(r, fi["questRewards"])):
             quest_rewards.setdefault(qid, []).append(iid)
 
+    item_drops = {iid: _ids(at(r, fi["npcDrops"])) for iid, r in data["item"].items()}
+    quest_obj_npcs: list[tuple] = []
     fq = fields["quest"]
     for qid, r in sorted(data["quest"].items()):
+        if "objectives" in fq:
+            quest_obj_npcs += [(qid, n, k, it) for n, k, it in objective_npcs(at(r, fq["objectives"]), item_drops)]
         kq = ko["quest"].get(qid)
         name_ko = _str(at(kq, 1)) if isinstance(kq, list) else _str(kq)
         obj_ko = at(kq, 2) if isinstance(kq, list) else None
@@ -611,7 +641,7 @@ def transform(raw: dict, log=print) -> dict:
                            "roaming_entities": len({(w[0], w[1]) for w in roam_rows})}
     report["location_status"] = dict(sorted(loc_stats.items()))
     report["conversion_sha256_check"] = conversion_check(raw, conv)
-    return {"rows": rows, "locations": locations, "waypoints": waypoints, "roaming": roam_rows, "names": names, "report": report,
+    return {"rows": rows, "locations": locations, "quest_objective_npcs": quest_obj_npcs, "waypoints": waypoints, "roaming": roam_rows, "names": names, "report": report,
             "overrides": delta["overrides"] + l10n_over}
 
 
@@ -677,8 +707,12 @@ CREATE TABLE waypoints(kind TEXT NOT NULL, id INTEGER NOT NULL, area_id INTEGER,
   seq INTEGER NOT NULL, x REAL, y REAL, status TEXT);
 CREATE INDEX waypoints_kid ON waypoints(kind, id);
 CREATE TABLE roaming(kind TEXT NOT NULL, id INTEGER NOT NULL, area_id INTEGER, ui_map_id INTEGER, status TEXT, path INTEGER NOT NULL,
-  points INTEGER, x_min REAL, x_max REAL, y_min REAL, y_max REAL, length REAL, closed INTEGER, rep TEXT, diag_yd REAL, length_yd REAL);
+  points INTEGER, x_min REAL, x_max REAL, y_min REAL, y_max REAL, length REAL, closed INTEGER, rep TEXT, diag_yd REAL, length_yd REAL,
+  path_kind TEXT, start_x REAL, start_y REAL, far_x REAL, far_y REAL, far_yd REAL, far_bearing TEXT, legs TEXT);
 CREATE INDEX roaming_kid ON roaming(kind, id);
+CREATE TABLE quest_objective_npcs(quest_id INTEGER NOT NULL, npc_id INTEGER NOT NULL, kind TEXT NOT NULL, item_id INTEGER);
+CREATE INDEX qon_npc ON quest_objective_npcs(npc_id);
+CREATE INDEX qon_quest ON quest_objective_npcs(quest_id);
 """
 TABLE_OF = {"quest": "quests", "npc": "npcs", "item": "items", "object": "objects"}
 
@@ -709,8 +743,10 @@ def write_sqlite(t: dict, meta: dict, path: Path = DB_PATH) -> None:
         org = {(k, r["id"]): r["origin"] for k in KINDS for r in t["rows"][k]}
         con.executemany("INSERT INTO locations VALUES(?,?,?,?,?,?,?,?,?,?)",
                         [(*loc, org.get((loc[0], loc[1]), "base")) for loc in t["locations"]])
+        con.executemany("INSERT INTO quest_objective_npcs VALUES(?,?,?,?)", t.get("quest_objective_npcs", []))
         con.executemany("INSERT INTO waypoints VALUES(?,?,?,?,?,?,?,?,?)", t.get("waypoints", []))
-        con.executemany("INSERT INTO roaming VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,NULL)", t.get("roaming", []))
+        con.executemany("INSERT INTO roaming(kind, id, area_id, ui_map_id, status, path, points, x_min, x_max, y_min, y_max, length, closed, rep) "
+                        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)", t.get("roaming", []))
         con.executemany("INSERT INTO meta VALUES(?,?)", [(k, str(v)) for k, v in meta.items()])
         con.commit()
     finally:
