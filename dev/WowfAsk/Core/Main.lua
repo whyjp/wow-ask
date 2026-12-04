@@ -80,8 +80,12 @@ function A.Slash(msg)
     if arg == "off" then A.CollectSetEnabled(false); A.Print("제목 수집을 껐습니다 (/wfa collect on 으로 켭니다)")
     elseif arg == "on" then A.CollectSetEnabled(true); A.Print("제목 수집을 켰습니다")
     else A.Print(A.CollectStatusText()) end
-  elseif cmd == "설정" or cmd == "options" or cmd == "settings" then
-    A.ToggleSettings()   -- 설정 화면(연동 구역)
+  elseif string.match(cmd, "^(%S+)") == "설정" or string.match(cmd, "^(%S+)") == "options" or string.match(cmd, "^(%S+)") == "settings" then
+    -- 설정 창. 탭 이름을 주면 그 탭으로 연다: /wfa 설정 연동 (기본, 페르소나, 연동, 기억)
+    local arg = A.Trim(string.match(cmd, "^%S+%s*(.*)$") or "")
+    if arg == "" then A.ToggleSettings()
+    elseif A.SettingsTabId(arg) then A.ToggleSettings(A.SettingsTabId(arg))
+    else A.Print("알 수 없는 탭입니다: " .. arg .. " (기본, 페르소나, 연동, 기억)") end
   elseif A.Integrations.Get(string.match(cmd, "^(%S+)") or "") then
     -- 외부 애드온 연동 상태/켜기/끄기: gj, questie, leatrix
     A.Integrations.Slash(A.Integrations.Get(string.match(cmd, "^(%S+)")), A.Trim(string.match(cmd, "^%S+%s*(.*)$") or ""))
@@ -94,7 +98,7 @@ function A.Slash(msg)
   elseif cmd == "status" then
     A.Print(string.format("%s · 다음 슬롯 %d · 남은 슬롯 %d", S.statusText or "", S.nextSlot, A.SlotsLeft()))
   else
-    A.Print("와스크(Wask) 사용법: /wask 또는 /wfa (창 열기/닫기) | hunt | growth | new (새 채팅) | ghost 또는 투명 (투명 모드 토글) | clearall (모든 대화 지우기) | cancel | status | poi | collect (off/on) | 설정 또는 options (설정 화면) | theme 또는 종족색 (종족 색 auto/off/종족) | font 또는 글꼴 (wask/game) | gj (갓존슨 연동 상태, on/off) | questie (Questie 연동, on/off) | leatrix (Leatrix Maps 상태) | dragdebug (창 이동·크기 진단 출력 on/off)")
+    A.Print("와스크(Wask) 사용법: /wask 또는 /wfa (창 열기/닫기) | hunt | growth | new (새 채팅) | ghost 또는 투명 (투명 모드 토글) | clearall (모든 대화 지우기) | cancel | status | poi | collect (off/on) | 설정 또는 options (설정 창: 기본, 페르소나, 연동, 기억 탭. 예: 설정 연동) | theme 또는 종족색 (종족 색 auto/off/공통/종족) | font 또는 글꼴 (wask/game) | gj (갓존슨 연동 상태, on/off) | questie (Questie 연동, on/off) | leatrix (Leatrix Maps 상태) | dragdebug (창 이동·크기 진단 출력 on/off)")
   end
 end
 

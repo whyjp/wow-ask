@@ -1,5 +1,8 @@
--- WowfAsk UI/Settings: 설정 화면. 지금은 '연동' 구역(갓존슨, Questie, Leatrix Maps)만 둔다.
--- 켜기/끄기는 슬래시(/wask gj|questie|leatrix on|off)와 같은 저장소·함수(A.Integrations.SetEnabled/Enabled)를 쓴다(단일 진실).
+-- WowfAsk UI/Settings: 설정 창. 탭 4개: 기본 / 페르소나 / 연동 / 기억. 창 하나(U.settings)에 탭 버튼 줄과 탭별 본문 프레임이 들어 있고, 한 번에 한 탭만 보인다.
+--   기본: 구역 목록(A.SettingsBasicSections)을 위에서 아래로 쌓는다. 지금은 '화면: 종족 색' 하나. 새 구역은 목록에 { build, refresh } 를 하나 더하면 붙는다.
+--   페르소나: 연결 구멍 U.buildPersonaTab(parent) 하나. 함수가 없으면 안내 한 줄만 보인다.
+--   연동: 갓존슨, Questie, Leatrix Maps 체크박스. 켜기/끄기는 슬래시(/wask gj|questie|leatrix on|off)와 같은 저장소·함수(A.Integrations.SetEnabled/Enabled)를 쓴다(단일 진실).
+--   기억: UI/Memory.lua 가 본문을 채운다. 상단 '기억' 버튼은 이 창을 기억 탭으로 연다.
 -- 애드온이 없거나 꺼져 있어도 미리 설정할 수 있고, 나중에 애드온이 켜지면 그 설정이 적용된다.
 -- 보호 프레임이 아니므로 전투 중에도 열 수 있다. 외부 호출(감지)은 어댑터 안에서 pcall 로 격리된다.
 local A = WowfAsk
@@ -8,17 +11,23 @@ local K = U.kit
 local call, makeText, makeFrame, backdrop, makeButton, show, FONT, FONT_SMALL, HEADER_H = K.call, K.makeText, K.makeFrame, K.backdrop, K.makeButton, K.show, K.FONT, K.FONT_SMALL, K.HEADER_H
 local PAD, C = K.PAD, K.C
 
-local SET_ROW_H = 62   -- 이름 줄 + 설명 최대 2줄(y-26 부터 32px)
-local SET_TOP = 78          -- 안내문 2줄(약 28px) 아래 첫 행 시작(실제 높이가 더 크면 동적으로 내린다)
-local THEME_COLS, THEME_BTN_W = 4, 120   -- 종족 색 선택 버튼 격자(4열 x 3줄)
-local SET_PW = 600           -- 설정 패널 폭(창 최소 폭 640 안에 들어간다). 글꼴 버튼 두 개가 나란히 들어가는 폭
-local SET_STATUS_X = 150     -- 상태 칸 시작 x (이름 칸 40~150, 폭 = SET_PW-150-12 = 438)
-local FONT_BTN_W, FONT_BTN_H = 290, 24
-local FONT_SECTION_H = 64    -- buildFontSection 이 쓰는 높이(제목 줄 + 버튼 줄 + 안내 한 줄)
+local PW = 540                  -- 창 폭
+local TAB_TOP, TAB_BTN_W, TAB_BTN_H, TAB_GAP = 6, 96, 24, 6   -- 탭 버튼 줄: 위 여백, 버튼 크기, 간격
+local TAB_H = 36                -- 탭 줄이 차지하는 높이(본문은 이 아래). 선택 표시 줄(3px)이 버튼 바로 아래에 들어간다
+local FOOT_H = 36               -- 본문 맨 아래 닫기 버튼 줄
+local SET_ROW_H = 62            -- 연동 행: 이름 줄 + 설명 최대 2줄(y-26 부터 32px)
+local SET_TOP = 78              -- 안내문 2줄(약 28px) 아래 첫 행 시작(실제 높이가 더 크면 동적으로 내린다)
+local THEME_COLS, THEME_BTN_W = 4, 120   -- 종족 색 선택 버튼 격자(4열)
+local SET_STATUS_X = 150        -- 상태 칸 시작 x (이름 칸 40~150, 폭 = 540-150-12 = 378)
+local SECTION_GAP = 14          -- 기본 탭 구역 사이 간격
+local FONT_BTN_W, FONT_BTN_H, FONT_BTN_GAP = PW - 24, 24, 6   -- 글꼴 버튼 둘은 세로로 쌓는다: 긴 문구(와스크 글꼴(Wanted Sans, 대시보드와 같음))가 어느 글꼴에서도 잘리지 않는 전체 폭
 local FONT_CHOICES = {
   { id = "wask", label = "와스크 글꼴(Wanted Sans, 대시보드와 같음)", tip = "대시보드와 같은 Wanted Sans(OFL 1.1)로 표시합니다. 기본값입니다." },
   { id = "game", label = "전체 공통 글꼴(게임 전역 글꼴 따르기)", tip = "게임의 공통 글꼴(GameFontNormal 이 쓰는 글꼴, 읽지 못하면 STANDARD_TEXT_FONT)을 따릅니다. 다른 애드온이 공통 글꼴을 바꿨으면 그 글꼴로 표시됩니다." },
 }
+local PERSONA_H = 80            -- 페르소나 탭 안내 한 줄 + 여백(연결 함수가 높이를 안 돌려줄 때의 기본 높이)
+-- 연결 함수가 돌려주는 내용 높이의 상한: 최소 창 높이 - 제목 줄 - 탭 줄 - 닫기 줄. 넘기면 이 값으로 줄인다(창이 최소 크기에서도 창 안에 들어간다)
+local PERSONA_MAX_H = A.MIN_H - HEADER_H - 36 - 36
 
 local function statusColor(kind)
   if kind == "ok" then return C.ok[1], C.ok[2], C.ok[3] end
@@ -26,22 +35,99 @@ local function statusColor(kind)
   return C.dim[1], C.dim[2], C.dim[3]
 end
 
--- 글꼴 선택 구역(독립 구역): parent 의 좌상단 기준 y(아래로 양수)에서 FONT_SECTION_H 만큼 쓴다.
--- 제목 줄(제목 + 현재 상태), 버튼 두 개(와스크 글꼴 / 전체 공통 글꼴), 안내 한 줄. 저장과 반영은 K.setFontSetting 한 곳.
--- 상태 문구와 현재 선택 표시는 A.RefreshFontSection 이 갱신한다(A.RefreshSettings 가 부른다).
-local function buildFontSection(parent, y)
-  local t = makeText(parent, FONT)
-  call(t, "SetPoint", "TOPLEFT", parent, "TOPLEFT", 12, -y)
+---------------------------------------------------------------------------
+-- 기본 탭: 구역 목록. 구역 = { id, build(body, y) -> 구역 아래 y (양수), refresh() 선택 }.
+-- 다른 기능(예: 글꼴)은 이 표에 구역을 하나 더하면 된다(BuildSettings 가 처음 불리기 전에).
+---------------------------------------------------------------------------
+A.SettingsBasicSections = A.SettingsBasicSections or {}   -- 이 파일보다 먼저 로드된 파일이 구역을 넣어 둘 수도 있다
+
+-- 종족 색: 자동, 끄기, 진영 공통, 이 진영의 종족. 버튼은 모든 선택에 대해 한 번 만들고, 지금 캐릭터의 진영에서 고를 수 있는 것만 보인다.
+-- 저장과 반영은 A.Theme.SetSetting 한 곳.
+local function themeTip(ch)
+  local T = A.Theme
+  if ch.id == "auto" then return "캐릭터의 종족에 맞춥니다. 종족을 못 읽으면 진영, 그것도 못 읽으면 기본 색입니다." end
+  if ch.id == "off" then return "종족 색을 쓰지 않고 기본 얼라이언스 색으로 둡니다." end
+  if T.BASE[ch.id] then return "종족 강조색 없이 " .. (T.FACTION_KO[ch.id] or ch.id) .. " 기본 색으로 둡니다." end
+  return "창 색을 " .. ch.label .. " 색으로 직접 고릅니다. 캐릭터 종족과 상관없이 적용됩니다."
+end
+
+local function maxThemeChoices()
+  local n = 0
+  for _, f in ipairs(A.Theme.FACTIONS) do n = math.max(n, #A.Theme.ChoicesFor(f)) end
+  return n
+end
+
+local function layoutThemeButtons()
+  local vis = {}
+  for i, ch in ipairs(A.Theme.Choices()) do
+    vis[ch.id] = true
+    local b = U.themeBtns[ch.id]
+    local col, row = (i - 1) % THEME_COLS, math.floor((i - 1) / THEME_COLS)
+    call(b, "ClearAllPoints")
+    call(b, "SetPoint", "TOPLEFT", U.themeBody, "TOPLEFT", 12 + col * (THEME_BTN_W + 8), -(U.themeBtnTop + row * 30))
+    show(b, true)
+  end
+  for id, b in pairs(U.themeBtns) do
+    if not vis[id] then show(b, false) end
+  end
+end
+
+local function buildRaceTheme(body, y)
+  U.themeBody = body
+  local tt = makeText(body, FONT)
+  call(tt, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -y)
+  call(tt, "SetText", "설정 > 화면: 종족 색")
+  U.themeStatus = makeText(body, FONT_SMALL, "dim")
+  call(U.themeStatus, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -(y + 24))
+  call(U.themeStatus, "SetWidth", PW - 24)
+  call(U.themeStatus, "SetWordWrap", false)
+  U.themeBtnTop = y + 46
+  U.themeBtns = {}
+  for _, ch in ipairs(A.Theme.AllChoices()) do
+    local b = makeButton(body, "WowfAskTheme_" .. ch.id, ch.label, THEME_BTN_W, 24)
+    call(b, "SetScript", "OnClick", function() A.Theme.SetSetting(ch.id) end)   -- 바뀌면 Kit 이 창 전체를 다시 칠하고 이 화면도 갱신한다
+    call(b, "SetScript", "OnEnter", function(self)
+      local g = A.G("GameTooltip")
+      if g then
+        call(g, "SetOwner", self, "ANCHOR_TOP")
+        call(g, "SetText", themeTip(ch))
+        call(g, "Show")
+      end
+    end)
+    call(b, "SetScript", "OnLeave", function() call(A.G("GameTooltip"), "Hide") end)
+    U.themeBtns[ch.id] = b
+  end
+  layoutThemeButtons()
+  return U.themeBtnTop + math.ceil(maxThemeChoices() / THEME_COLS) * 30
+end
+
+local function refreshRaceTheme()
+  layoutThemeButtons()
+  -- 현재 선택은 대괄호로 표시(색만으로 구분하지 않는다)
+  local cur = A.Theme.Setting()
+  for _, ch in ipairs(A.Theme.AllChoices()) do
+    K.setBtnText(U.themeBtns[ch.id], ch.id == cur and ("[" .. ch.label .. "]") or ch.label)
+  end
+  call(U.themeStatus, "SetText", "지금: " .. A.Theme.StatusText())
+end
+
+A.SettingsBasicSections[#A.SettingsBasicSections + 1] = { id = "theme", build = buildRaceTheme, refresh = refreshRaceTheme }
+
+-- 글꼴 구역: 제목, 상태 한 줄, 버튼 둘(세로), 안내 한 줄. 저장과 반영은 K.setFontSetting 한 곳(바뀌면 Kit 이 글자 칸을 다시 적용하고 이 화면도 갱신한다).
+-- 상태 문구와 현재 선택 표시는 refreshFont 가 갱신한다(A.RefreshSettings -> 구역 refresh).
+local function buildFont(body, y)
+  local t = makeText(body, FONT)
+  call(t, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -y)
   call(t, "SetText", "설정 > 화면: 글꼴")
-  U.fontStatus = makeText(parent, FONT_SMALL, "dim")
-  call(U.fontStatus, "SetPoint", "TOPLEFT", parent, "TOPLEFT", SET_STATUS_X + 40, -(y + 3))
-  call(U.fontStatus, "SetWidth", SET_PW - SET_STATUS_X - 40 - 12)
+  U.fontStatus = makeText(body, FONT_SMALL, "dim")
+  call(U.fontStatus, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -(y + 24))
+  call(U.fontStatus, "SetWidth", PW - 24)
   call(U.fontStatus, "SetWordWrap", false)
   U.fontBtns = {}
   for i, ch in ipairs(FONT_CHOICES) do
-    local b = makeButton(parent, "WowfAskFont_" .. ch.id, ch.label, FONT_BTN_W, FONT_BTN_H)
-    call(b, "SetPoint", "TOPLEFT", parent, "TOPLEFT", 12 + (i - 1) * (FONT_BTN_W + 8), -(y + 18))
-    call(b, "SetScript", "OnClick", function() K.setFontSetting(ch.id) end)   -- 바뀌면 Kit 이 글자 칸을 다시 적용하고 이 화면도 갱신한다
+    local b = makeButton(body, "WowfAskFont_" .. ch.id, ch.label, FONT_BTN_W, FONT_BTN_H)
+    call(b, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -(y + 46 + (i - 1) * (FONT_BTN_H + FONT_BTN_GAP)))
+    call(b, "SetScript", "OnClick", function() K.setFontSetting(ch.id) end)
     call(b, "SetScript", "OnEnter", function(self)
       local g = A.G("GameTooltip")
       if g then
@@ -53,19 +139,172 @@ local function buildFontSection(parent, y)
     call(b, "SetScript", "OnLeave", function() call(A.G("GameTooltip"), "Hide") end)
     U.fontBtns[ch.id] = { btn = b, label = ch.label }
   end
-  local note = makeText(parent, FONT_SMALL, "dim")
-  call(note, "SetPoint", "TOPLEFT", parent, "TOPLEFT", 12, -(y + 46))
-  call(note, "SetWidth", SET_PW - 24 - 90)   -- 오른쪽 아래의 닫기 버튼 자리를 비운다
+  local ny = y + 46 + #FONT_CHOICES * (FONT_BTN_H + FONT_BTN_GAP)
+  local note = makeText(body, FONT_SMALL, "dim")
+  call(note, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -ny)
+  call(note, "SetWidth", PW - 24)
   call(note, "SetWordWrap", false)
   call(note, "SetText", "새 글꼴 파일은 클라이언트를 완전히 다시 시작해야 로드될 수 있습니다.")
-  return FONT_SECTION_H
+  return ny + 18
 end
 
-function A.RefreshFontSection()
+local function refreshFont()
   if not U.fontBtns then return end
   local cur = K.fontSetting()
   for id, e in pairs(U.fontBtns) do K.setBtnText(e.btn, id == cur and ("[" .. e.label .. "]") or e.label) end
   call(U.fontStatus, "SetText", "지금: " .. K.fontStatusText())
+end
+
+A.SettingsBasicSections[#A.SettingsBasicSections + 1] = { id = "font", build = buildFont, refresh = refreshFont }
+
+local function buildBasic(body)
+  local y = 10
+  for i, sec in ipairs(A.SettingsBasicSections) do
+    if i > 1 then y = y + SECTION_GAP end
+    y = sec.build(body, y)
+  end
+  return y + 4 + FOOT_H
+end
+
+local function refreshBasic()
+  for _, sec in ipairs(A.SettingsBasicSections) do
+    if sec.refresh then pcall(sec.refresh) end
+  end
+end
+
+---------------------------------------------------------------------------
+-- 페르소나 탭: 입력 화면은 다른 곳에서 만든다. U.buildPersonaTab(parent) -> (선택) 내용 높이(닫기 줄 제외, 상한 PERSONA_MAX_H). parent 는 탭 본문 안의 전용 상자.
+-- 함수가 없거나 오류를 내면 안내 한 줄. U.refreshPersonaTab() 이 있으면 설정을 열고 바꿀 때마다 불린다.
+---------------------------------------------------------------------------
+local function buildPersona(body)
+  local h
+  if type(U.buildPersonaTab) == "function" then
+    -- 연결 함수는 전용 상자(host)에 만든다: 오류가 나면 상자를 통째로 숨겨 반쯤 만든 위젯이 남지 않게 한다
+    local host = makeFrame("Frame", nil, body, {})
+    call(host, "SetPoint", "TOPLEFT", body, "TOPLEFT", 0, 0)
+    call(host, "SetSize", PW, PERSONA_MAX_H)
+    local ok, ret = pcall(U.buildPersonaTab, host)
+    if ok then
+      h = (type(ret) == "number" and ret == ret and ret > 0) and math.min(ret, PERSONA_MAX_H) or PERSONA_H
+      U.personaHost = host
+    else
+      call(host, "Hide")
+      U.personaHost = nil
+    end
+  end
+  if not h then
+    local t = makeText(body, FONT)
+    call(t, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -10)
+    call(t, "SetText", "설정 > 페르소나")
+    U.personaNote = makeText(body, FONT_SMALL, "dim")
+    call(U.personaNote, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -34)
+    call(U.personaNote, "SetWidth", PW - 24)
+    call(U.personaNote, "SetWordWrap", true)
+    call(U.personaNote, "SetText", "페르소나 설정은 준비 중입니다")
+    h = PERSONA_H
+  end
+  return h + FOOT_H
+end
+
+local function refreshPersona()
+  if type(U.refreshPersonaTab) == "function" then pcall(U.refreshPersonaTab) end
+end
+
+---------------------------------------------------------------------------
+-- 연동 탭: 갓존슨, Questie, Leatrix Maps
+---------------------------------------------------------------------------
+local function buildIntegrations(body)
+  local ads = A.Integrations.adapters
+  local t = makeText(body, FONT)
+  call(t, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -10)
+  call(t, "SetText", "설정 > 연동")
+  local note = makeText(body, FONT_SMALL, "dim")
+  U.setNote = note
+  call(note, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -34)
+  call(note, "SetWidth", PW - 24)
+  call(note, "SetWordWrap", true)
+  call(note, "SetText", "애드온이 없어도 미리 켜고 끌 수 있고, 나중에 켜지면 적용됩니다." .. "\n" .. "슬래시 /wask gj, questie, leatrix 와 같은 설정입니다.")
+  -- 첫 행 위치: 안내문 실제 높이(GetStringHeight)를 읽어 겹치지 않게 정한다(읽지 못하면 2줄 기준 SET_TOP)
+  local nh = K.num(call(note, "GetStringHeight"))
+  local top = math.max(SET_TOP, 34 + (nh or 0) + 14)
+  U.setRows = {}
+  for i, ad in ipairs(ads) do
+    local y = -(top + (i - 1) * SET_ROW_H)
+    local cb = makeFrame("CheckButton", nil, body, { "UICheckButtonTemplate" })
+    call(cb, "SetSize", 22, 22)
+    call(cb, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, y)
+    call(cb, "SetScript", "OnClick", function(self)
+      local ok, v = call(self, "GetChecked")
+      A.Integrations.SetEnabled(ad.id, (ok and v) and true or false)   -- SetEnabled 가 화면도 갱신한다
+      A.RefreshSettings()
+    end)
+    local name = makeText(body, FONT)
+    call(name, "SetPoint", "TOPLEFT", body, "TOPLEFT", 40, y - 3)
+    call(name, "SetText", ad.name)
+    local st = makeText(body, FONT_SMALL)
+    call(st, "SetPoint", "TOPLEFT", body, "TOPLEFT", SET_STATUS_X, y - 5)
+    call(st, "SetWidth", PW - SET_STATUS_X - 12)
+    call(st, "SetWordWrap", false)
+    local desc = makeText(body, FONT_SMALL, "dim")
+    call(desc, "SetPoint", "TOPLEFT", body, "TOPLEFT", 40, y - 26)
+    call(desc, "SetWidth", PW - 52)
+    call(desc, "SetWordWrap", true)
+    call(desc, "SetText", ad.desc or "")
+    U.setRows[#U.setRows + 1] = { ad = ad, check = cb, name = name, status = st, desc = desc }
+  end
+  U.setStatusW = PW - SET_STATUS_X - 12
+  return top + #ads * SET_ROW_H + 6 + FOOT_H
+end
+
+local function refreshIntegrations()
+  for _, r in ipairs(U.setRows or {}) do
+    call(r.check, "SetChecked", A.Integrations.Enabled(r.ad.id))
+    local text, kind = A.Integrations.RowStatus(r.ad)
+    call(r.status, "SetText", text)
+    call(r.status, "SetTextColor", statusColor(kind))
+  end
+end
+
+---------------------------------------------------------------------------
+-- 탭 목록 (순서 = 화면 순서). build(body) -> 본문 높이(닫기 줄 포함), refresh()
+---------------------------------------------------------------------------
+local TAB_SPECS = {
+  { id = "basic", label = "기본", build = buildBasic, refresh = refreshBasic },
+  { id = "persona", label = "페르소나", build = buildPersona, refresh = refreshPersona },
+  { id = "integrations", label = "연동", build = buildIntegrations, refresh = refreshIntegrations },
+  { id = "memory", label = "기억", build = function(body) return A.BuildMemoryTab(body) end, refresh = function() A.RefreshMemory() end },
+}
+local TAB_FALLBACK_H = 120
+
+-- 슬래시 인자(한글 이름, 영문 id) -> 탭 id. 모르면 nil
+local TAB_ALIAS = { ["기본"] = "basic", basic = "basic", ["페르소나"] = "persona", persona = "persona",
+  ["연동"] = "integrations", integrations = "integrations", ["기억"] = "memory", memory = "memory" }
+function A.SettingsTabId(s)
+  return TAB_ALIAS[string.lower(tostring(s or ""))]
+end
+
+local function tabById(id)
+  for _, t in ipairs(U.setTabs or {}) do if t.id == id then return t end end
+  return nil
+end
+
+-- 탭을 고른다: 본문 하나만 보이고, 선택한 탭 버튼은 대괄호와 강조색 줄로 표시, 창 높이는 그 탭 본문에 맞춘다
+function A.SelectSettingsTab(id)
+  local p = U.settings
+  if not p then return false end
+  local tab = tabById(id) or U.setTabs[1]
+  for _, t in ipairs(U.setTabs) do
+    show(t.body, t == tab)
+    K.setBtnText(t.btn, t == tab and ("[" .. t.label .. "]") or t.label)
+  end
+  U.setTab = tab.id
+  call(U.setTabMark, "ClearAllPoints")
+  call(U.setTabMark, "SetPoint", "TOPLEFT", p, "TOPLEFT", 12 + (tab.index - 1) * (TAB_BTN_W + TAB_GAP), -(TAB_TOP + TAB_BTN_H + 1))
+  show(U.setTabMark, true)
+  U.setH = TAB_H + tab.h
+  call(p, "SetSize", PW, U.setH)
+  pcall(tab.refresh)
+  return true
 end
 
 function A.BuildSettings()
@@ -82,124 +321,90 @@ function A.BuildSettings()
     call(U.confirm, "Hide")
     show(U.memShield, true)
     call(U.input, "ClearFocus")
+    A.SelectSettingsTab("basic")   -- 닫았다 열면 기본 탭(ToggleSettings 가 탭을 지정하면 바로 뒤에 그 탭으로 옮긴다)
     A.ReapplyZ()
   end)
-  call(p, "SetScript", "OnHide", function()
-    if not (U.mem and select(2, call(U.mem, "IsShown")) == true) then show(U.memShield, false) end
-  end)
+  call(p, "SetScript", "OnHide", function() show(U.memShield, false) end)
   local usf = A.G("UISpecialFrames")
   if type(usf) == "table" then pcall(table.insert, usf, "WowfAskSettingsPanel") end   -- ESC 로 닫힘
-  local ads = A.Integrations.adapters
-  local pw = SET_PW
-  local t = makeText(p, FONT)
-  call(t, "SetPoint", "TOPLEFT", p, "TOPLEFT", 12, -10)
-  call(t, "SetText", "설정 > 연동")
-  local note = makeText(p, FONT_SMALL, "dim")
-  U.setNote = note
-  call(note, "SetPoint", "TOPLEFT", p, "TOPLEFT", 12, -34)
-  call(note, "SetWidth", pw - 24)
-  call(note, "SetWordWrap", true)
-  call(note, "SetText", "애드온이 없어도 미리 켜고 끌 수 있고, 나중에 켜지면 적용됩니다." .. "\n" .. "슬래시 /wask gj, questie, leatrix 와 같은 설정입니다.")
-  -- 첫 행 위치: 안내문 실제 높이(GetStringHeight)를 읽어 겹치지 않게 정한다(읽지 못하면 2줄 기준 SET_TOP)
-  local nh = K.num(call(note, "GetStringHeight"))
-  local top = math.max(SET_TOP, 34 + (nh or 0) + 14)
-  U.setRows = {}
-  for i, ad in ipairs(ads) do
-    local y = -(top + (i - 1) * SET_ROW_H)
-    local cb = makeFrame("CheckButton", nil, p, { "UICheckButtonTemplate" })
-    call(cb, "SetSize", 22, 22)
-    call(cb, "SetPoint", "TOPLEFT", p, "TOPLEFT", 12, y)
-    call(cb, "SetScript", "OnClick", function(self)
-      local ok, v = call(self, "GetChecked")
-      A.Integrations.SetEnabled(ad.id, (ok and v) and true or false)   -- SetEnabled 가 화면도 갱신한다
-      A.RefreshSettings()
-    end)
-    local name = makeText(p, FONT)
-    call(name, "SetPoint", "TOPLEFT", p, "TOPLEFT", 40, y - 3)
-    call(name, "SetText", ad.name)
-    local st = makeText(p, FONT_SMALL)
-    call(st, "SetPoint", "TOPLEFT", p, "TOPLEFT", SET_STATUS_X, y - 5)
-    call(st, "SetWidth", pw - SET_STATUS_X - 12)
-    call(st, "SetWordWrap", false)
-    local desc = makeText(p, FONT_SMALL, "dim")
-    call(desc, "SetPoint", "TOPLEFT", p, "TOPLEFT", 40, y - 26)
-    call(desc, "SetWidth", pw - 52)
-    call(desc, "SetWordWrap", true)
-    call(desc, "SetText", ad.desc or "")
-    U.setRows[#U.setRows + 1] = { ad = ad, check = cb, name = name, status = st, desc = desc }
+  U.setW = PW
+  U.setTabs = {}
+  for i, spec in ipairs(TAB_SPECS) do
+    local tab = { id = spec.id, label = spec.label, index = i, refresh = spec.refresh }
+    tab.btn = makeButton(p, "WowfAskSettingsTab_" .. spec.id, spec.label, TAB_BTN_W, TAB_BTN_H)
+    call(tab.btn, "SetPoint", "TOPLEFT", p, "TOPLEFT", 12 + (i - 1) * (TAB_BTN_W + TAB_GAP), -TAB_TOP)
+    call(tab.btn, "SetScript", "OnClick", function() A.SelectSettingsTab(spec.id) end)
+    tab.body = makeFrame("Frame", "WowfAskSettingsTab_" .. spec.id .. "_Body", p, {})
+    call(tab.body, "SetPoint", "TOPLEFT", p, "TOPLEFT", 0, -TAB_H)
+    tab.h = spec.build(tab.body) or TAB_FALLBACK_H
+    call(tab.body, "SetSize", PW, tab.h)
+    call(tab.body, "Hide")
+    U.setTabs[i] = tab
   end
-  -- 화면 구역: 종족 색 선택 (자동, 끄기, 종족). 저장과 반영은 A.Theme.SetSetting 한 곳.
-  local sy = top + #ads * SET_ROW_H + 6
-  local tt = makeText(p, FONT)
-  call(tt, "SetPoint", "TOPLEFT", p, "TOPLEFT", 12, -sy)
-  call(tt, "SetText", "설정 > 화면: 종족 색")
-  U.themeStatus = makeText(p, FONT_SMALL, "dim")
-  call(U.themeStatus, "SetPoint", "TOPLEFT", p, "TOPLEFT", 12, -(sy + 24))
-  call(U.themeStatus, "SetWidth", pw - 24)
-  call(U.themeStatus, "SetWordWrap", false)
-  U.themeBtns = {}
-  for i, ch in ipairs(A.Theme.Choices()) do
-    local col, row = (i - 1) % THEME_COLS, math.floor((i - 1) / THEME_COLS)
-    local b = makeButton(p, "WowfAskTheme_" .. ch.id, ch.label, THEME_BTN_W, 24)
-    call(b, "SetPoint", "TOPLEFT", p, "TOPLEFT", 12 + col * (THEME_BTN_W + 8), -(sy + 46 + row * 30))
-    call(b, "SetScript", "OnClick", function() A.Theme.SetSetting(ch.id) end)   -- 바뀌면 Kit 이 창 전체를 다시 칠하고 이 화면도 갱신한다
-    call(b, "SetScript", "OnEnter", function(self)
-      local g = A.G("GameTooltip")
-      if g then
-        call(g, "SetOwner", self, "ANCHOR_TOP")
-        call(g, "SetText", ch.id == "auto" and "캐릭터의 종족에 맞춥니다. 종족을 못 읽으면 진영, 그것도 못 읽으면 기본 색입니다."
-          or ch.id == "off" and "종족 색을 쓰지 않고 기본 얼라이언스 색으로 둡니다."
-          or ("창 색을 " .. ch.label .. " 색으로 직접 고릅니다. 캐릭터 종족과 상관없이 적용됩니다."))
-        call(g, "Show")
-      end
-    end)
-    call(b, "SetScript", "OnLeave", function() call(A.G("GameTooltip"), "Hide") end)
-    U.themeBtns[ch.id] = b
-  end
-  local ph = sy + 46 + 3 * 30 + 6 + FONT_SECTION_H + 12
-  buildFontSection(p, sy + 46 + 3 * 30 + 6)   -- 글꼴 선택(독립 구역)
-  U.setW, U.setH, U.setStatusW = pw, ph, pw - SET_STATUS_X - 12
-  call(p, "SetSize", pw, ph)
-  call(p, "SetPoint", "TOPRIGHT", U.frame, "TOPRIGHT", -PAD, -HEADER_H)
+  U.setTabMark = makeFrame("Frame", nil, p, { "BackdropTemplate" })   -- 선택한 탭 아래 강조색 줄
+  call(U.setTabMark, "SetSize", TAB_BTN_W, 3)
+  backdrop(U.setTabMark, "accent", "accent")
   U.setClose = makeButton(p, "WowfAskSettingsClose", "닫기", 70, 24)
   call(U.setClose, "SetPoint", "BOTTOMRIGHT", p, "BOTTOMRIGHT", -12, 10)
   call(U.setClose, "SetScript", "OnClick", function() call(U.settings, "Hide") end)
+  call(p, "SetPoint", "TOPRIGHT", U.frame, "TOPRIGHT", -PAD, -HEADER_H)
+  A.SelectSettingsTab("basic")
   call(p, "Hide")
   A.Layout()
   return p
 end
 
--- 상태는 화면을 열 때와 토글할 때 갱신한다
+-- 상태는 화면을 열 때와 토글할 때 갱신한다(모든 탭)
 function A.RefreshSettings()
   if not U.settings then return end
-  for _, r in ipairs(U.setRows or {}) do
-    call(r.check, "SetChecked", A.Integrations.Enabled(r.ad.id))
-    local text, kind = A.Integrations.RowStatus(r.ad)
-    call(r.status, "SetText", text)
-    call(r.status, "SetTextColor", statusColor(kind))
-  end
-  -- 종족 색: 현재 선택은 대괄호로 표시(색만으로 구분하지 않는다)
-  local cur = A.Theme.Setting()
-  for id, b in pairs(U.themeBtns or {}) do
-    for _, ch in ipairs(A.Theme.Choices()) do
-      if ch.id == id then K.setBtnText(b, id == cur and ("[" .. ch.label .. "]") or ch.label) end
-    end
-  end
-  call(U.themeStatus, "SetText", "지금: " .. A.Theme.StatusText())
-  A.RefreshFontSection()
+  for _, t in ipairs(U.setTabs or {}) do pcall(t.refresh) end
 end
 
--- /wask 종족색 [auto|off|종족]: 값이 없으면 상태와 사용법
+-- /wask 종족색 [auto|off|공통|종족]: 값이 없으면 상태와 사용법
 function A.ThemeSlash(arg)
   local T = A.Theme
   if arg == nil or arg == "" then
-    A.Print("종족 색 - " .. T.StatusText() .. " | 사용법: /wask 종족색 auto | off | Human, Dwarf, NightElf, Gnome, Orc, Scourge, Tauren, Troll, Skyborne (한글 이름도 가능)")
+    local ids = {}
+    for _, ch in ipairs(T.Choices()) do
+      if ch.id ~= "auto" and ch.id ~= "off" then ids[#ids + 1] = ch.id end
+    end
+    A.Print("종족 색 - " .. T.StatusText() .. " | 사용법: /wask 종족색 auto | off" .. (#ids > 0 and (" | " .. table.concat(ids, ", ")) or "") .. " (한글 이름도 가능, 이 캐릭터의 진영에서 고를 수 있는 것만)")
     return
   end
   local id = T.ParseChoice(arg)
-  if not id then A.Print("알 수 없는 값입니다: " .. arg .. " (auto, off, 종족 키 또는 한글 이름)"); return end
-  T.SetSetting(id)
+  if not id then A.Print("알 수 없는 값입니다: " .. arg .. " (auto, off, 이 진영의 종족 키 또는 한글 이름)"); return end
+  local ok, why = T.SetSetting(id)
+  if not ok then
+    if why == "nofaction" then A.Print("진영을 확인한 뒤 고를 수 있습니다.")
+    elseif why == "faction" then A.Print(T.BASE[id] and "이 캐릭터의 진영에서는 고를 수 없는 선택입니다." or "이 캐릭터의 진영에서는 고를 수 없는 종족입니다.")
+    else A.Print("알 수 없는 값입니다: " .. arg) end
+    return
+  end
   A.Print("종족 색 - " .. T.StatusText())
+end
+
+-- 설정 창 토글. tab(탭 id)을 주면 그 탭으로 연다: 닫혀 있으면 그 탭으로 열고, 다른 탭이 열려 있으면 그 탭으로 옮기고, 같은 탭이면 닫는다
+function A.ToggleSettings(tab)
+  if U.ghost then return end   -- 고스트 중에는 본문이 마우스를 받지 않으므로 열지 않는다
+  local f = A.BuildWindow()
+  if not f then return end
+  local _, winShown = call(f, "IsShown")
+  local p = A.BuildSettings()
+  if not p then return end
+  if not winShown then
+    -- 창이 숨겨져 있었으면 창만 열고 설정도 연다(설정이 열린 채 창이 닫혔어도 토글로 닫지 않는다)
+    call(f, "Show")
+  else
+    local ok, sh = call(p, "IsShown")
+    if ok and sh then
+      if tab and U.setTab ~= tab then A.SelectSettingsTab(tab); return end
+      call(p, "Hide")
+      return
+    end
+  end
+  call(p, "Show")
+  A.SelectSettingsTab(tab or "basic")   -- 창만 다시 열린 경우처럼 OnShow 가 안 불려도 탭을 정한다
+  A.RefreshSettings()
 end
 
 -- /wask 글꼴 [wask|game]: 값이 없으면 상태와 사용법
@@ -212,23 +417,4 @@ function A.FontSlash(arg)
   if not v then A.Print("알 수 없는 값입니다: " .. arg .. " (wask 또는 game)"); return end
   K.setFontSetting(v)
   A.Print("글꼴 - " .. K.fontStatusText())
-end
-
-function A.ToggleSettings()
-  if U.ghost then return end   -- 고스트 중에는 본문이 마우스를 받지 않으므로 열지 않는다
-  local f = A.BuildWindow()
-  if not f then return end
-  local _, winShown = call(f, "IsShown")
-  local p = A.BuildSettings()
-  if not p then return end
-  if not winShown then
-    -- 창이 숨겨져 있었으면 창만 열고 설정도 연다(설정이 열린 채 창이 닫혔어도 토글로 닫지 않는다)
-    call(f, "Show")
-  else
-    local ok, sh = call(p, "IsShown")
-    if ok and sh then call(p, "Hide"); return end
-  end
-  call(U.mem, "Hide")
-  call(p, "Show")
-  A.RefreshSettings()
 end

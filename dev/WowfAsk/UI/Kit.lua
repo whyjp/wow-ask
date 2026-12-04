@@ -14,7 +14,7 @@ local WHITE = "Interface\\Buttons\\WHITE8X8"
 -- 브랜드 아이콘 텍스처(경로 상수는 이 한 곳, 확장자 없음). 64x64 wask-icon.tga, 큰 것은 wask-icon-128.tga
 A.BRAND_ICON = "Interface\\AddOns\\WowfAsk\\Media\\wask-icon"
 local HEADER_H = 64
-local SHIELD_TOP = 33   -- 기억 패널 가림막의 위쪽 끝: 제목 줄(1 + 30)과 닫기 X(UIPanelCloseButton 기본 32px) 아래
+local SHIELD_TOP = 33   -- 설정 창 가림막의 위쪽 끝: 제목 줄(1 + 30)과 닫기 X(UIPanelCloseButton 기본 32px) 아래
 local PAD = 12
 local CHIP = 24   -- 참조 칩(24x24 아이콘 버튼)
 A.SLOT_WARN = 24   -- 남은 슬롯 경고 기준: 1Q-N답(20.3) 중간 답 폴링이 질문당 슬롯을 더 써서 약 두 질문분
