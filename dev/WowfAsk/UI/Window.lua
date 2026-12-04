@@ -4,7 +4,7 @@ local S = A.state
 local U = A.ui
 local K = U.kit
 local call, has, makeText, makeFrame, backdrop, makeButton, setEnabled, show, num, FONT = K.call, K.has, K.makeText, K.makeFrame, K.backdrop, K.makeButton, K.setEnabled, K.show, K.num, K.FONT
-local FONT_TITLE, FONT_SMALL, WHITE, HEADER_H, SHIELD_TOP, PAD, Y_STATUS, Y_OPT, Y_INPUT, Y_CHIPS = K.FONT_TITLE, K.FONT_SMALL, K.WHITE, K.HEADER_H, K.SHIELD_TOP, K.PAD, K.Y_STATUS, K.Y_OPT, K.Y_INPUT, K.Y_CHIPS
+local FONT_TITLE, FONT_SMALL, WHITE, HEADER_H, SHIELD_TOP, PAD, Y_STATUS, Y_INPUT, Y_CHIPS = K.FONT_TITLE, K.FONT_SMALL, K.WHITE, K.HEADER_H, K.SHIELD_TOP, K.PAD, K.Y_STATUS, K.Y_INPUT, K.Y_CHIPS
 local Y_PREVIEW, ROW_STATUS, ROW_INPUT, ROW_CHIPS, ROW_PREVIEW, C = K.Y_PREVIEW, K.ROW_STATUS, K.ROW_INPUT, K.ROW_CHIPS, K.ROW_PREVIEW, K.C
 
 ---------------------------------------------------------------------------
@@ -386,19 +386,6 @@ local function buildInputRow(f)
   U.send = makeButton(f, "WowfAskSendButton", "전송", 90, ROW_INPUT, "controls")
   call(U.send, "SetScript", "OnClick", function() A.OnSendClick() end)
   U.count = makeText(f, FONT_SMALL, "dim")
-
-  U.check = makeFrame("CheckButton", "WowfAskMetaCheck", f, { "UICheckButtonTemplate" }, "controls")
-  if U.check then
-    call(U.check, "SetSize", 24, 24)
-    call(U.check, "SetChecked", A.IncludeMeta())
-    call(U.check, "SetScript", "OnClick", function(self)
-      local ok, v = call(self, "GetChecked")
-      A.DB().includeMeta = (ok and v) and true or false
-      A.RefreshSafe()
-    end)
-  end
-  U.checkLabel = makeText(f, FONT_SMALL)
-  call(U.checkLabel, "SetText", "위치·상태 정보 포함")
   U.info = makeButton(f, "WowfAskInfoButton", "i", 26, 22, "controls")
   call(U.info, "SetScript", "OnClick", function()
     U.previewOpen = not U.previewOpen
@@ -552,25 +539,20 @@ function A.Layout()
     call(b, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", pos.x, Y_CHIPS + (rows - pos.row) * (ROW_CHIPS + CHIP_ROW_GAP))
     show(b, not U.ghost)
   end
-  -- 입력 줄
-  local countW, sendW = 70, 90
-  local inputW = w - 2 * PAD - sendW - countW - 16 - 8
+  -- 입력 줄: 입력 칸, 전송, i(전송 미리보기 펼치기), 글자 수
+  local countW, sendW, infoW = 70, 90, 26
+  local inputW = w - 2 * PAD - sendW - infoW - countW - 16 - 8 - 8
+  local sendX = PAD + 8 + inputW + 8
   call(U.input, "ClearAllPoints")
   call(U.input, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", PAD + 8, Y_INPUT)   -- InputBoxTemplate 왼쪽 테두리 여백
   call(U.input, "SetSize", inputW, ROW_INPUT)
   call(U.send, "ClearAllPoints")
-  call(U.send, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", PAD + 8 + inputW + 8, Y_INPUT)
-  call(U.count, "ClearAllPoints")
-  call(U.count, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", PAD + 8 + inputW + 8 + sendW + 8, Y_INPUT + 6)
-  call(U.count, "SetWidth", countW)
-  -- 옵션 줄
-  call(U.check, "ClearAllPoints")
-  call(U.check, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", PAD, Y_OPT)
-  call(U.checkLabel, "ClearAllPoints")
-  call(U.checkLabel, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", PAD + 28, Y_OPT + 5)
-  call(U.checkLabel, "SetWidth", 170)
+  call(U.send, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", sendX, Y_INPUT)
   call(U.info, "ClearAllPoints")
-  call(U.info, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", PAD + 28 + 176, Y_OPT + 2)
+  call(U.info, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", sendX + sendW + 8, Y_INPUT + 3)
+  call(U.count, "ClearAllPoints")
+  call(U.count, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", sendX + sendW + 8 + infoW + 8, Y_INPUT + 6)
+  call(U.count, "SetWidth", countW)
   -- 상태 줄
   call(U.slots, "ClearAllPoints")
   call(U.slots, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", PAD, Y_STATUS + 5)
@@ -647,7 +629,6 @@ function A.Refresh()
   local text = A.InputText()
   setEnabled(U.send, can and A.CleanText(text) ~= "")
   call(U.count, "SetText", A.Utf8Len(text) .. "/" .. A.TEXT_MAX_CHARS)
-  call(U.check, "SetChecked", A.IncludeMeta())
   show(U.recover, left == 0 and not S.busy and not U.ghost)
   A.RefreshMemory()
   A.RefreshThreads()

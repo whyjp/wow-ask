@@ -276,6 +276,7 @@ function F:RegisterForClicks(...) self._clicks = { ... } end
 MOCK.shift = false
 function IsShiftKeyDown() return MOCK.shift end
 function F:Disable() self._enabled = false end
+function F:SetMotionScriptsWhileDisabled(v) self._motionWhileDisabled = v and true or false end   -- 꺼진 버튼도 OnEnter/OnLeave(툴팁)
 function F:IsEnabled() return self._enabled end
 function F:SetText(t) self._text = t; if self._type == "EditBox" then MOCK.Script(self, "OnTextChanged", true) end end
 function F:GetText() return self._text or "" end
@@ -316,7 +317,7 @@ local ALLOWED = {
             "SetHyperlinksEnabled","GetEffectiveScale","GetTop","SetToplevel","Raise","GetLeft","GetBottom","SetScale","GetScale","IsClampedToScreen","GetClampRectInsets","GetName","GetObjectType" },
   ScrollFrame = { "SetScrollChild","SetVerticalScroll","GetVerticalScroll" },
   GameTooltip = { "SetOwner","ClearLines","SetHyperlink" },
-  Button = { "Enable","Disable","IsEnabled","SetText","GetText","Click","RegisterForClicks","GetNormalTexture","GetPushedTexture","GetDisabledTexture","GetFontString" },
+  Button = { "Enable","Disable","IsEnabled","SetText","GetText","Click","RegisterForClicks","GetNormalTexture","GetPushedTexture","GetDisabledTexture","GetFontString","SetMotionScriptsWhileDisabled" },
   EditBox = { "SetText","GetText","SetAutoFocus","SetMaxLetters","SetFont","SetFontObject","ClearFocus","SetFocus","Enable","Disable" },
   CheckButton = { "SetChecked","GetChecked","Click","Enable","Disable" },
 }

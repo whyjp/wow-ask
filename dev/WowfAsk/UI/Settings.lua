@@ -21,9 +21,9 @@ local THEME_COLS, THEME_BTN_W = 4, 120   -- 종족 색 선택 버튼 격자(4열
 local SET_STATUS_X = 150        -- 상태 칸 시작 x (이름 칸 40~150, 폭 = 540-150-12 = 378)
 local SECTION_GAP = 14          -- 기본 탭 구역 사이 간격
 local FONT_BTN_W, FONT_BTN_H, FONT_BTN_GAP = PW - 24, 24, 6   -- 글꼴 버튼 둘은 세로로 쌓는다: 긴 문구(와스크 글꼴(Wanted Sans, 대시보드와 같음))가 어느 글꼴에서도 잘리지 않는 전체 폭
-local FONT_CHOICES = {
-  { id = "wask", label = "와스크 글꼴(Wanted Sans, 대시보드와 같음)", tip = "대시보드와 같은 Wanted Sans(OFL 1.1)로 표시합니다. 기본값입니다." },
-  { id = "game", label = "전체 공통 글꼴(게임 전역 글꼴 따르기)", tip = "게임의 공통 글꼴(GameFontNormal 이 쓰는 글꼴, 읽지 못하면 STANDARD_TEXT_FONT)을 따릅니다. 다른 애드온이 공통 글꼴을 바꿨으면 그 글꼴로 표시됩니다." },
+local FONT_CHOICES = {   -- 기본값(game)을 위에 둔다
+  { id = "game", label = "전체 공통 글꼴(게임 전역 글꼴 따르기)", tip = "게임의 공통 글꼴(GameFontNormal 이 쓰는 글꼴, 읽지 못하면 STANDARD_TEXT_FONT)을 따릅니다. 다른 애드온이 공통 글꼴을 바꿨으면 그 글꼴로 표시됩니다. 기본값입니다." },
+  { id = "wask", label = "와스크 글꼴(Wanted Sans, 대시보드와 같음)", tip = "대시보드와 같은 Wanted Sans(OFL 1.1)로 표시합니다." },
 }
 local PERSONA_H = 80            -- 페르소나 탭 안내 한 줄 + 여백(연결 함수가 높이를 안 돌려줄 때의 기본 높이)
 -- 연결 함수가 돌려주는 내용 높이의 상한: 최소 창 높이 - 제목 줄 - 탭 줄 - 닫기 줄. 넘기면 이 값으로 줄인다(창이 최소 크기에서도 창 안에 들어간다)
@@ -113,7 +113,7 @@ end
 
 A.SettingsBasicSections[#A.SettingsBasicSections + 1] = { id = "theme", build = buildRaceTheme, refresh = refreshRaceTheme }
 
--- 글꼴 구역: 제목, 상태 한 줄, 버튼 둘(세로), 안내 한 줄. 저장과 반영은 K.setFontSetting 한 곳(바뀌면 Kit 이 글자 칸을 다시 적용하고 이 화면도 갱신한다).
+-- 글꼴 구역: 제목, 상태 한 줄, 버튼 둘(세로, 기본인 전체 공통 글꼴이 위). 저장과 반영은 K.setFontSetting 한 곳(바뀌면 Kit 이 글자 칸을 다시 적용하고 이 화면도 갱신한다).
 -- 상태 문구와 현재 선택 표시는 refreshFont 가 갱신한다(A.RefreshSettings -> 구역 refresh).
 local function buildFont(body, y)
   local t = makeText(body, FONT)
@@ -139,13 +139,7 @@ local function buildFont(body, y)
     call(b, "SetScript", "OnLeave", function() call(A.G("GameTooltip"), "Hide") end)
     U.fontBtns[ch.id] = { btn = b, label = ch.label }
   end
-  local ny = y + 46 + #FONT_CHOICES * (FONT_BTN_H + FONT_BTN_GAP)
-  local note = makeText(body, FONT_SMALL, "dim")
-  call(note, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -ny)
-  call(note, "SetWidth", PW - 24)
-  call(note, "SetWordWrap", false)
-  call(note, "SetText", "새 글꼴 파일은 클라이언트를 완전히 다시 시작해야 로드될 수 있습니다.")
-  return ny + 18
+  return y + 46 + #FONT_CHOICES * (FONT_BTN_H + FONT_BTN_GAP)
 end
 
 local function refreshFont()
@@ -407,14 +401,14 @@ function A.ToggleSettings(tab)
   A.RefreshSettings()
 end
 
--- /wask 글꼴 [wask|game]: 값이 없으면 상태와 사용법
+-- /wask 글꼴 [game|wask]: 값이 없으면 상태와 사용법
 function A.FontSlash(arg)
   if arg == nil or arg == "" then
-    A.Print("글꼴 - " .. K.fontStatusText() .. " | 사용법: /wask 글꼴 wask(와스크 글꼴, 기본) | game(게임 공통 글꼴) | 새 글꼴 파일은 클라이언트를 완전히 다시 시작해야 로드될 수 있습니다")
+    A.Print("글꼴 - " .. K.fontStatusText() .. " | 사용법: /wask 글꼴 game(게임 공통 글꼴, 기본) | wask(와스크 글꼴)")
     return
   end
   local v = K.parseFontChoice(arg)
-  if not v then A.Print("알 수 없는 값입니다: " .. arg .. " (wask 또는 game)"); return end
+  if not v then A.Print("알 수 없는 값입니다: " .. arg .. " (game 또는 wask)"); return end
   K.setFontSetting(v)
   A.Print("글꼴 - " .. K.fontStatusText())
 end

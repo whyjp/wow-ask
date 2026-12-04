@@ -476,8 +476,8 @@ def sc_api_missing():
         m.g[r] = None
     boot(m)
     m.slash("")
-    check("api_missing: 템플릿 없이 창/버튼/입력/체크박스 생성", A(m).ui.frame is not None and A(m).ui.chips.hunt is not None
-          and A(m).ui.input is not None and A(m).ui.check is not None and A(m).ui.template is None)
+    check("api_missing: 템플릿 없이 창/버튼/입력/정보 버튼 생성", A(m).ui.frame is not None and A(m).ui.chips.hunt is not None
+          and A(m).ui.input is not None and A(m).ui.info is not None and A(m).ui.template is None)
     ask_click(m, "hunt")
     wait_idle(m)
     q = frames(m, "Q")[0]["fields"]
@@ -532,23 +532,28 @@ def sc_ask():
     common("ask", m)
 
 
-def sc_meta_off():
-    print("[meta_off] 체크박스 끄기: 메타 전무, SV 저장")
+def sc_meta_always():
+    print("[meta_always] 위치·상태 메타는 항상 보낸다: 켜고 끄는 체크박스 없음, 저장값 includeMeta=false 는 무시하고 지움")
     be = Backend(default={"delay": 3.0})
-    m = new_mock("meta_off", be)
+    m = new_mock("meta_always", be)
+    m.lua.execute(L("WowfAskDB = { includeMeta = false }"))
     boot(m)
     m.slash("")
-    check("meta_off: 기본 켜짐", A(m).ui.check._checked is True)
-    A(m).ui.check.Click(A(m).ui.check)
-    check("meta_off: SV includeMeta=false", m.to_py(m.g.WowfAskDB)["includeMeta"] is False)
-    A(m).ui.info.Click(A(m).ui.info)
-    check("meta_off: 미리보기 '위치·상태 정보 없음'", "위치·상태 정보 없음" in ui(m, "preview"), ui(m, "preview"))
+    u = A(m).ui
+    check("meta_always: 메타 체크박스와 라벨 없음, 전역 WowfAskMetaCheck 없음",
+          u.check is None and u.checkLabel is None and m.g.WowfAskMetaCheck is None and A(m).IncludeMeta is None)
+    check("meta_always: 저장값 includeMeta=false 는 로드 때 지워진다", "includeMeta" not in m.to_py(m.g.WowfAskDB))
+    u.info.Click(u.info)
+    pv = ui(m, "preview")
+    check("meta_always: 미리보기에 위치·퀘스트·장비가 있고 '위치·상태 정보 없음' 문구 없음",
+          "위치·상태 정보 없음" not in pv and "듀로타" in pv and "퀘스트 3개" in pv and "장비 템렙 31" in pv, pv)
     ask_click(m, "hunt")
     qf = frames(m, "Q")[0]["fields"]
-    meta_keys = {"zone", "subzone", "mapid", "x", "y", "xp", "xpc", "xpm", "talents", "spec", "group", "combat", "profs", "quests", "ilvl", "items"}
-    check("meta_off: Q 에 메타 필드 없음", not (meta_keys & set(qf)), str(set(qf)))
+    check("meta_always: Q 에 메타 필드(zone, mapid, x, y, quests, profs, ilvl, items)",
+          all(k in qf for k in ("zone", "mapid", "x", "y", "quests", "profs", "ilvl", "items")), str(set(qf)))
     wait_idle(m)
-    common("meta_off", m)
+    check("meta_always: 질의 뒤에도 includeMeta 를 쓰지 않는다", "includeMeta" not in m.to_py(m.g.WowfAskDB))
+    common("meta_always", m)
 
 
 def sc_size():
@@ -644,8 +649,9 @@ def sc_widgets():
     check("widgets: UIPanelCloseButton 닫기", u.closeX is not None and u.closeX._template == "UIPanelCloseButton")
     u.closeX.Click(u.closeX)
     check("widgets: X 로 닫힘", u.frame._shown is False)
-    check("widgets: 버튼/입력/체크박스 템플릿", u.chips.hunt._template == "UIPanelButtonTemplate" and u.input._template == "InputBoxTemplate"
-          and u.check._template == "UICheckButtonTemplate")
+    m.slash("설정")
+    check("widgets: 버튼/입력/체크박스(설정 창 행) 템플릿", u.chips.hunt._template == "UIPanelButtonTemplate" and u.input._template == "InputBoxTemplate"
+          and u.setRows[1].check._template == "UICheckButtonTemplate")
     common("widgets", m)
 
 
@@ -673,7 +679,7 @@ def layout_check(tag, m):
     u = A(m).ui
     W, H = u.w, u.h
     items = {}
-    for k in ("input", "send", "count", "check", "checkLabel", "info", "slots", "notice"):
+    for k in ("input", "send", "count", "info", "slots", "notice"):
         if u[k] is not None:
             items[k] = u[k]
     if u.recover._shown:
@@ -890,7 +896,7 @@ def sc_resize():
     check("resize: 최소 폭에서 칩 4개 모두 표시, 2줄로 줄바꿈, 창 안", u.chipRows == 2
           and all(u.chips[k]._shown is True and rect_of(m, u.chips[k], u.h)[2] <= u.w for k in ("hunt", "growth", "ex1", "ex2"))
           and rect_of(m, u.chips.ex2, u.h)[1] < rect_of(m, u.chips.hunt, u.h)[1])
-    check("resize: 칩 줄이 늘어난 만큼 대화 영역 축소", abs(u.chatH - (520 - 64 - 142 - 34 - 6)) < 0.5, str(u.chatH))
+    check("resize: 칩 줄이 늘어난 만큼 대화 영역 축소", abs(u.chatH - (520 - 64 - 110 - 34 - 6)) < 0.5, str(u.chatH))
     check("resize: (이전 단언 유지) 칩이 창 폭 안", all(rect_of(m, u.chips[k], u.h)[2] <= u.w for k in ("hunt", "growth", "ex1", "ex2")
                                                if u.chips[k]._shown))
     u.frame.SetSize(u.frame, 5000, 5000)
@@ -2802,7 +2808,7 @@ def z_order_errors(m):
     u = A(m).ui
     bad = []
     pk, sk = zkey(m, u.settings), zkey(m, u.memShield)
-    below = [f for k in ("scroll", "newBtn", "input", "send", "check", "info", "recover", "grip") for f in z_subtree(u[k])]
+    below = [f for k in ("scroll", "newBtn", "input", "send", "info", "recover", "grip") for f in z_subtree(u[k])]
     below += [f for c in lua_list(u.chipOrder) for f in z_subtree(u.chips[c.key])]
     below += z_subtree(u.frame)[:1]
     for f in below:
@@ -2888,7 +2894,7 @@ def sc_zorder():
     sr = rect_of(m, sh, H)
     sp = u.scroll._point
     rects = {"chat": (sp[4], H + sp[5] - u.scroll._h, sp[4] + u.scroll._w, H + sp[5])}
-    for k in ("input", "send", "check", "info", "recover", "newBtn"):
+    for k in ("input", "send", "info", "recover", "newBtn"):
         r = rect_of(m, u[k], H)
         if r is not None:
             rects[k] = r
@@ -4024,7 +4030,7 @@ def thr_rows(m):
 
 
 def sc_thread_panel():
-    print("[thread_panel] 좌측 세로 대화 패널: 10개 표시, 클릭 전환, 이름 바꾸기, 삭제 확인, 새 채팅 빈 대화 규칙, 접기 저장, 폭 재계산")
+    print("[thread_panel] 좌측 세로 대화 패널: 10개 표시(상한 15, 넘치면 휠), 클릭 전환, 이름 바꾸기, 삭제 확인, 새 채팅 빈 대화 규칙, 접기 저장, 폭 재계산")
     be = Backend(default={"delay": 0.5})
     m = new_mock("thread_panel", be)
     boot(m)
@@ -4036,9 +4042,9 @@ def sc_thread_panel():
     wait_idle(m)
     ids = [t0] + [U(A(m).ThreadCreate(L(f"대화 {i}"), True)) for i in range(1, 10)]
     db = db_of(m)
-    check("panel: 스레드 10개(최근 사용 순 상한)", len(db["threads"]) == 10 and len(db["order"]) == 10)
+    check("panel: 스레드 10개(상한 15 아래라 삭제 없음)", len(db["threads"]) == 10 and len(db["order"]) == 10 and A(m).THREAD_MAX == 15)
     rows = thr_rows(m)
-    check("panel: 10개 항목이 모두 표시(스크롤 없음), 안내 '최근 사용 순 10/10'", len(rows) == 10 and text(u.thrHint) == "최근 사용 순 10/10", text(u.thrHint))
+    check("panel: 기본 창에서 10개 항목이 모두 표시(스크롤 없음), 안내 '최근 사용 순 10/15'", len(rows) == 10 and text(u.thrHint) == "최근 사용 순 10/15", text(u.thrHint))
     check("panel: 최근 사용 순(새로 만든 대화가 앞, t0 가 맨 끝), 활성(t0) 항목만 강조 배경", text(rows[0].title) == "대화 9" and text(rows[-1].title) == "첫 대화 질문"
           and text(rows[0].when) == "방금" and rows[-1].frame._bdcolor[4] > 0.5 and rows[0].frame._bdcolor[4] == 0)
     # 배치: 패널은 대화 영역 왼쪽, 대화 영역은 오른쪽으로 폭을 줄임, 입력 줄 앵커는 그대로
@@ -4096,8 +4102,8 @@ def sc_thread_panel():
     check("panel: 취소 -> 유지", u.confirm._shown is False and r2_tid in db_of(m)["threads"] and len(thread_frames(m, "del")) == nd)
     r2["del"].Click(r2["del"])
     u.confirmOk.Click(u.confirmOk)
-    check("panel: 수락 -> THREAD del, 9개로, 안내 9/10", thread_frames(m, "del")[-1]["tid"] == r2_tid and r2_tid not in db_of(m)["threads"]
-          and len(thr_rows(m)) == 9 and text(u.thrHint) == "최근 사용 순 9/10")
+    check("panel: 수락 -> THREAD del, 9개로, 안내 9/15", thread_frames(m, "del")[-1]["tid"] == r2_tid and r2_tid not in db_of(m)["threads"]
+          and len(thr_rows(m)) == 9 and text(u.thrHint) == "최근 사용 순 9/15")
     # 새 채팅: 빈 대화면 그대로 + 알림
     A(m).SwitchThread(L(t0))
     A(m).NewChat()
@@ -4152,8 +4158,198 @@ def sc_thread_panel():
     check("panel: 층 표 일치(접기/펼치기/크기 변경 뒤)", not z_table_errors(m2), str(z_table_errors(m2)[:3]))
     u2.memBtn.Click(u2.memBtn)
     check("panel: 기억 패널을 열면 가림막이 대화 패널 위", zkey(m2, m2.g.WowfAskMemoryShield) > zkey(m2, u2.thr))
+    # 상한 15개까지 채우면(펼친 m2, 최소 창): 다 안 들어가는 만큼 휠로 넘김(한 화면 항목 수 = (패널 높이 - 위·아래 예약) / 항목 높이)
+    while len(db_of(m2)["order"]) < A(m2).THREAD_MAX:
+        A(m2).ThreadCreate(L(f"추가 {len(db_of(m2)['order'])}"), True)
+    cap = min(A(m2).THREAD_MAX, int((u2.thr._h - A(m2).THR_TOP - A(m2).THR_BOTTOM) // A(m2).THR_ROW))
+    rows = thr_rows(m2)
+    check("panel: 15개 -> 한 화면 항목 수만 표시, 안내 '최근 사용 순 15/15 · 휠'",
+          len(db_of(m2)["threads"]) == 15 and len(rows) == cap and cap < 15
+          and text(u2.thrHint) == "최근 사용 순 15/15 · 휠", f"{len(rows)} {cap} {text(u2.thrHint)}")
+    for _ in range(15):
+        u2.thr._scripts.OnMouseWheel(u2.thr, -1)
+    last_tid = [db_of(m2)["order"][k] for k in sorted(db_of(m2)["order"])][-1]
+    check("panel: 휠로 끝까지 넘기면 가장 오래 사용한 대화가 마지막 줄", U(thr_rows(m2)[-1].tid) == last_tid)
     common("thread_panel", m)
     common("thread_panel2", m2)
+
+
+def btn_label(b):
+    return text(b.waLabel) if b.waLabel is not None else (U(b._text) if b._text is not None else "")
+
+
+def confirm_fit(tag, m, n_lines):
+    """확인 팝업 높이 계산 단언: 잰 문구 높이와, 재지 못할 때의 최악(줄마다 두 줄로 접힘) 높이가 모두 버튼 위에 들어간다."""
+    u = A(m).ui
+    pad, line_h = A(m).CONFIRM_PAD_H, A(m).CONFIRM_LINE_H
+    measured = u.confirmText.GetStringHeight(u.confirmText)
+    check(f"{tag}: 잰 문구 높이 + 여백(위 16, 간격 8, 버튼 26, 아래 14) <= 팝업 높이", measured > 0 and measured + pad <= u.confirm._h,
+          f"{measured} + {pad} vs {u.confirm._h}")
+    worst = A(m).ConfirmHeightFor(n_lines, 0)
+    check(f"{tag}: 재지 못하면(0) 최악 {n_lines}줄 x 2 x 줄 높이 {line_h} + 여백이 높이 안", n_lines * 2 * line_h + pad <= worst
+          and worst >= A(m).ConfirmHeightFor(n_lines, measured), f"{worst}")
+
+
+def sc_thread_clear_all():
+    print("[thread_clear_all] 대화 목록 맨 아래 '모든 대화 삭제' (24.6): 빈 목록 비활성, 확인 팝업(취소=원복, 수락=삭제), THREAD del 수, 진행 중 질의 취소, 범위 밖 저장값 유지, 최소 창 배치")
+    be = Backend(default={"delay": 0.5})
+    m = new_mock("thread_clear_all", be)
+    boot(m)
+    m.slash("")
+    u = A(m).ui
+    b = u.thrClearAll
+    tt = m.g.GameTooltip
+    pt = b._point
+    check("clear_all: 버튼 '모든 대화 삭제', 패널 맨 아래 고정(BOTTOMLEFT 4,4), 폭 패널-8, 높이 THR_CLEAR_H",
+          btn_label(b) == "모든 대화 삭제" and m.lua.eval("WowfAsk.ui.thrClearAll._parent == WowfAsk.ui.thr") is True and U(pt[1]) == "BOTTOMLEFT" and pt[4] == 4 and pt[5] == 4
+          and b._w == A(m).THR_PW - 8 and b._h == A(m).THR_CLEAR_H, str((btn_label(b), U(pt[1]), pt[4], pt[5], b._w, b._h)))
+    hp = u.thrHint._points   # FontString:SetPoint(point, rel, relPoint, x, y)
+    check("clear_all: 안내 줄은 버튼 바로 위(겹치지 않음), 아래 예약 높이 THR_BOTTOM 안",
+          U(hp[1]) == "BOTTOMLEFT" and hp[5] >= 4 + A(m).THR_CLEAR_H and hp[5] + 14 <= A(m).THR_BOTTOM, str((U(hp[1]), hp[4], hp[5])))
+    # 빈 목록(빈 새 대화 하나뿐) -> 비활성 + 툴팁
+    check("clear_all: 처음(빈 대화 하나) -> 비활성(회색)", b._enabled is False and len(db_of(m)["order"]) == 1)
+    b._scripts.OnEnter(b)
+    check("clear_all: 비활성 툴팁 '삭제할 대화가 없습니다'", U(tt._text) == "삭제할 대화가 없습니다", U(tt._text or ""))
+    b._scripts.OnLeave(b)
+    n_del0 = len(thread_frames(m, "del"))
+    b._scripts.OnClick(b, L("LeftButton"))   # 비활성 버튼의 스크립트를 직접 불러도 아무 일 없음
+    check("clear_all: 비활성에서 눌러도 팝업·삭제 없음", u.confirm is None or u.confirm._shown is False)
+    check("clear_all: 비활성에서 THREAD del 없음", len(thread_frames(m, "del")) == n_del0)
+    # 내용 있는 대화 3개 + 빈 대화 1개
+    A(m).Ask("ask", L("첫 질문"))
+    wait_idle(m)
+    for i in range(2):
+        A(m).SwitchThread(A(m).ThreadCreate(None, True))
+        A(m).Ask("ask", L(f"질문 {i}"))
+        wait_idle(m)
+    A(m).NewChat()
+    m.lua.execute(L('WowfAskDB.includeMeta = false; WowfAskDB.persona = { name = "시험 페르소나" }; WowfAskDB.global.memory = false; '
+                    'WowfAskDB.size = { w = 900, h = 700 }; WowfAskDB.chars = WowfAskDB.chars or {}; WowfAskDB.chars.p1 = { x = 1 }'))
+    before = db_of(m)
+    old_tids = [before["order"][k] for k in sorted(before["order"])]
+    check("clear_all: 대화 4개(내용 3 + 빈 새 채팅 1) -> 버튼 켜짐", len(old_tids) == 4 and b._enabled is True)
+    b._scripts.OnEnter(b)
+    check("clear_all: 켜진 툴팁에 범위 명시('대화 목록의 모든 대화만 삭제', 설정·페르소나·기억 그대로)",
+          "대화 목록의 모든 대화만 삭제" in U(tt._text) and "페르소나" in U(tt._text) and "그대로" in U(tt._text), U(tt._text))
+    b._scripts.OnLeave(b)
+    # 1단계: 첫 클릭은 확인 팝업만
+    nd = len(thread_frames(m, "del"))
+    b.Click(b)
+    check("clear_all: 첫 클릭 -> 확인 팝업 '정말 지울까요? 대화 3개를 모두 삭제합니다.'(N = 내용 있는 대화, 빈 새 채팅 제외) + 범위 + 되돌릴 수 없음, 버튼 '모두 삭제'",
+          u.confirm._shown is True and "정말 지울까요? 대화 3개를 모두 삭제합니다." in text(u.confirmText)
+          and "설정, 페르소나, 기억 탭 정보는 그대로 둡니다." in text(u.confirmText) and "되돌릴 수 없습니다" in text(u.confirmText)
+          and "진행 중인 질문" not in text(u.confirmText) and btn_label(u.confirmOk) == "모두 삭제", text(u.confirmText))
+    confirm_fit("clear_all(3줄)", m, 3)
+    check("clear_all: 첫 클릭만으로는 아무것도 지우지 않음", len(thread_frames(m, "del")) == nd and len(db_of(m)["threads"]) == 4)
+    u.confirmCancel.Click(u.confirmCancel)
+    check("clear_all: 취소 -> 원복(팝업 닫힘, 4개 그대로, THREAD del 없음, 버튼 켜짐)",
+          u.confirm._shown is False and len(db_of(m)["threads"]) == 4 and len(thread_frames(m, "del")) == nd and b._enabled is True)
+    m.lua.execute(L("MOCK.lazyHeight = 1"))   # 클라이언트가 글자 높이를 아직 못 재는 경우(0)
+    b.Click(b)
+    check("clear_all: 문구 높이를 못 재면 팝업은 최악 줄 수 기준 높이", u.confirm._h == A(m).ConfirmHeightFor(3, 0) and u.confirm._h > 132, str(u.confirm._h))
+    u.confirmCancel.Click(u.confirmCancel)
+    # 취소 뒤 개별 삭제 팝업은 원래 문구·버튼으로 (모드가 남지 않음)
+    t_del = [r for r in thr_rows(m) if r["del"]._shown][0]
+    t_del["del"].Click(t_del["del"])
+    check("clear_all: 그 뒤 개별 삭제 팝업은 원래 '삭제' 버튼과 한 대화 문구", btn_label(u.confirmOk) == "삭제" and "대화를 삭제할까요?" in text(u.confirmText)
+          and u.confirm._h == 132, text(u.confirmText))
+    u.confirmCancel.Click(u.confirmCancel)
+    check("clear_all: 개별 삭제도 취소 -> 4개 그대로", len(db_of(m)["threads"]) == 4)
+    # 2단계: 수락
+    n_new = len(thread_frames(m, "new"))
+    b.Click(b)
+    u.confirmOk.Click(u.confirmOk)
+    after = db_of(m)
+    dels = [f["tid"] for f in thread_frames(m, "del")][nd:]
+    check("clear_all: 수락 -> THREAD del 프레임 수 == 지운 대화 수(4), 지운 tid 전부", len(dels) == 4 and sorted(dels) == sorted(old_tids), str(dels))
+    new_tid = U(A(m).activeTid)
+    check("clear_all: 빈 새 대화 하나(THREAD new 1개)로 시작, 이전 tid 없음, 활성 = 새 대화",
+          len(after["threads"]) == 1 and new_tid not in old_tids and list(after["threads"]) == [new_tid]
+          and after["activeTid"] == new_tid and len(thread_frames(m, "new")) == n_new + 1)
+    check("clear_all: 말풍선 0, 목록 1행, 안내 '최근 사용 순 1/15', 버튼 다시 비활성",
+          len(A(m).chat) == 0 and len(u.layout) == 0 and len(thr_rows(m)) == 1 and text(u.thrHint) == "최근 사용 순 1/15"
+          and b._enabled is False, f"{len(u.layout)} {text(u.thrHint)}")
+    check("clear_all: 완료 알림 '대화 3개를 삭제했습니다.'(빈 새 채팅은 세지 않음, THREAD del 은 4개)", ui(m, "notice") == "대화 3개를 삭제했습니다.", ui(m, "notice"))
+    check("clear_all: 범위 밖 저장값 불변(includeMeta, persona, global.memory, size, chars, thrCollapsed)",
+          after["includeMeta"] is False and after["persona"] == {"name": "시험 페르소나"} and after["global"]["memory"] is False
+          and after["global"]["schema"] == before["global"]["schema"] and after["size"] == before["size"]
+          and after["chars"]["p1"] == {"x": 1} and after.get("thrCollapsed") == before.get("thrCollapsed"))
+    check("clear_all: 메시지 색인 정리(threadChat 은 새 대화만)", len([k for k in m.to_py(A(m).threadChat)]) <= 1)
+    A(m).Ask("ask", L("삭제 뒤 새 질문"))
+    wait_idle(m)
+    q = frames(m, "Q")[-1]["fields"]
+    check("clear_all: 삭제 뒤 새 대화에서 바로 질문 가능(tid = 새 대화, tn=1), 버튼 다시 켜짐",
+          q.get("tid") == new_tid and q.get("tn") == "1" and b._enabled is True and len(A(m).chat) == 2, str(q))
+    # 진행 중 질의: 팝업에 안내, 수락하면 먼저 GIVEUP 그다음 THREAD del (서비스가 취소 질의를 스레드에 쓰지 않음)
+    be.default = {"delay": 30.0}
+    A(m).SwitchThread(A(m).ThreadCreate(L("다른 대화"), True))
+    A(m).Ask("ask", L("오래 걸리는 질문"))
+    m.advance(1.0)
+    busy_tid = U(A(m).state.q.tid)
+    check("clear_all: 질의 진행 중", A(m).state.busy is True)
+    b.Click(b)
+    check("clear_all: 진행 중이면 팝업에 '진행 중인 질문은 취소됩니다.'(4줄), N=2", "진행 중인 질문은 취소됩니다." in text(u.confirmText)
+          and "대화 2개를" in text(u.confirmText), text(u.confirmText))
+    confirm_fit("clear_all(4줄, 질의 중)", m, 4)
+    mark = len(m.lines)
+    order_n = len(db_of(m)["order"])
+    u.confirmOk.Click(u.confirmOk)
+    tail = [f for f in (parse(ln) for ln in m.lines[mark:]) if f]
+    kinds = [f["kind"] for f in tail]
+    del_tids = [f["fields"]["tid"] for f in tail if f["kind"] == "THREAD" and f["fields"].get("op") == "del"]
+    check("clear_all: 진행 중 -> GIVEUP 먼저, 그다음 THREAD del(진행 중 대화 포함 전부), 질의 끝남",
+          "GIVEUP" in kinds and kinds.index("GIVEUP") < kinds.index("THREAD") and busy_tid in del_tids
+          and len(del_tids) == order_n and A(m).state.busy is False, str(kinds))
+    check("clear_all: 진행 중 삭제 뒤에도 빈 새 대화 하나, 알림에 지운 수", len(db_of(m)["threads"]) == 1
+          and order_n == 2 and ui(m, "notice") == "대화 2개를 삭제했습니다.", ui(m, "notice"))
+    m.advance(35.0)
+    check("clear_all: 취소한 질의의 늦은 결과가 새 대화에 들어오지 않음", len(A(m).chat) == 0 and len(db_of(m)["threads"]) == 1)
+    # /wfa clearall 은 확인 없이 같은 동작
+    be.default = {"delay": 0.5}
+    A(m).Ask("ask", L("슬래시 시험"))
+    wait_idle(m)
+    nd2 = len(thread_frames(m, "del"))
+    m.slash("clearall")
+    check("clear_all: /wfa clearall -> 팝업 없이 삭제, THREAD del 1개", (u.confirm._shown is False) and len(thread_frames(m, "del")) == nd2 + 1
+          and len(db_of(m)["threads"]) == 1 and ui(m, "notice") == "대화 1개를 삭제했습니다.", ui(m, "notice"))
+    m.slash("clearall")
+    check("clear_all: 내용 있는 대화가 없을 때 /wfa clearall -> 알림 '삭제할 대화가 없습니다', 동작은 그대로(THREAD del 1개, 빈 대화 1개)",
+          ui(m, "notice") == "삭제할 대화가 없습니다" and len(thread_frames(m, "del")) == nd2 + 2 and len(db_of(m)["threads"]) == 1, ui(m, "notice"))
+    layout_check("clear_all", m)
+    check("clear_all: 층 표 일치", not z_table_errors(m), str(z_table_errors(m)[:3]))
+    common("thread_clear_all", m)
+    # 최소 창(640x520): 칩 줄이 가장 많이 접히고 미리보기를 연 상태에서도 패널(항목 1줄 이상 + 안내 + 버튼)이 대화 영역 높이 안
+    m2 = new_mock("thread_clear_all_min", Backend(default={"delay": 0.2}))
+    boot(m2)
+    m2.slash("")
+    u2 = A(m2).ui
+    for i in range(A(m2).THREAD_MAX):
+        A(m2).SwitchThread(A(m2).ThreadCreate(L(f"대화 {i}"), True))
+        A(m2).Ask("ask", L(f"질문 {i}"))
+        wait_idle(m2)
+    u2.frame.SetSize(u2.frame, A(m2).MIN_W, A(m2).MIN_H)
+    A(m2).OnResized()
+    TOP, BOT, ROW, CH = A(m2).THR_TOP, A(m2).THR_BOTTOM, A(m2).THR_ROW, A(m2).THR_CLEAR_H
+    for tag in ("미리보기 닫힘", "미리보기 열림"):
+        if tag == "미리보기 열림":
+            u2.info.Click(u2.info)
+        ph = u2.thr._h
+        rows = thr_rows(m2)
+        lr = rows[-1].frame
+        last_bottom = -lr._point[5] + lr._h   # 실제 배치된 마지막 항목의 아래 끝(패널 위에서부터)
+        check(f"clear_all(최소 창, {tag}): 대화 영역 높이 >= 위 예약 + 항목 1줄 + 아래 예약(안내+버튼) -> 패널이 대화 영역을 넘지 않음",
+              u2.chatH >= TOP + ROW + BOT and ph <= u2.chatH + 0.5 and -u2.thr._point[5] + ph <= u2.h,
+              f"chatH={u2.chatH} ph={ph} need={TOP + ROW + BOT}")
+        check(f"clear_all(최소 창, {tag}): 보이는 마지막 항목이 버튼·안내 영역 위에서 끝남, 버튼은 패널 안",
+              len(rows) >= 1 and last_bottom <= ph - BOT and 4 + CH <= ph, f"rows={len(rows)} last={last_bottom} limit={ph - BOT}")
+        check(f"clear_all(최소 창, {tag}): 항목이 다 안 들어가면 '휠', 버튼은 켜짐", (len(rows) == A(m2).THREAD_MAX or "휠" in text(u2.thrHint))
+              and u2.thrClearAll._enabled is True and u2.thrClearAll._shown is not False, text(u2.thrHint))
+    for _ in range(A(m2).THREAD_MAX):
+        u2.thr._scripts.OnMouseWheel(u2.thr, -1)
+    check("clear_all(최소 창): 휠로 끝까지 넘겨도 버튼 위치 그대로(맨 아래 고정)", U(u2.thrClearAll._point[1]) == "BOTTOMLEFT" and u2.thrClearAll._point[5] == 4
+          and text(thr_rows(m2)[-1].title) == "대화 0")
+    layout_check("clear_all(최소)", m2)
+    common("thread_clear_all_min", m2)
 
 
 def all_frames_under(f):
@@ -4297,13 +4493,12 @@ def sc_ghost_readonly():
     u = A(m).ui
     A(m).Ask("ask", L("읽기 전용 전 질문"))
     wait_idle(m)
-    hide_names = ["thr", "thrToggle", "input", "send", "count", "check", "checkLabel", "info", "slots", "notice", "recover", "grip"]
+    hide_names = ["thr", "thrToggle", "input", "send", "count", "info", "slots", "notice", "recover", "grip"]
 
     def shown(k):
         return u[k]._shown is not False
-    # 입력/옵션 상태를 바꿔 둔다: 초안, 정보 체크, 미리보기 열기
+    # 입력 상태를 바꿔 둔다: 초안, 미리보기 열기
     u.input.SetText(u.input, L("보내지 않은 초안"))
-    m.lua.execute(L("WowfAskDB.includeMeta = false"))
     u.info.Click(u.info)
     A(m).RefreshSafe()
     open_w, open_h = u.chatW, u.chatH
@@ -4340,7 +4535,7 @@ def sc_ghost_readonly():
           and u.preview._shown is not False, str([k for k in hide_names if not shown(k)]))
     check("ro: OFF -> 대화 영역 폭/높이 원래대로, 접힘 저장값 변화 없음", abs(u.chatW - open_w) < 0.5 and abs(u.chatH - open_h) < 0.5
           and not db.get("thrCollapsed"))
-    check("ro: OFF -> 입력 초안/체크 상태/미리보기 유지", U(u.input._text) == "보내지 않은 초안" and A(m).IncludeMeta() is False)
+    check("ro: OFF -> 입력 초안/미리보기 펼침 유지", U(u.input._text) == "보내지 않은 초안" and u.previewOpen is True)
     # 접힌 상태에서 ON -> OFF: 접힌 채 유지, 저장값 보존
     u.thrToggle.Click(u.thrToggle)
     collapsed_w = u.chatW
@@ -4388,32 +4583,33 @@ def sc_threads_limits():
     A(m).NewChat()
     A(m).SwitchThread(L(tid))
     check("ten: 대화별 스크롤 위치 유지(맨 위 -> 돌아와도 맨 위)", A(m).ui.scrollPos == 0 and A(m).ui.maxScroll > 0)
-    # LRU 10개 (24.2): 질문하거나 열면 맨 앞, 11개째 생성 시 가장 오래 사용하지 않은 것 삭제(활성·진행 중 제외)
-    check("lru: 상수 THREAD_MAX=10, 화면 표시 턴 THREAD_TURNS_SHOWN=10, 모델 전송 상한 HIST_SEND_MAX=4",
-          (A(m).THREAD_MAX, A(m).THREAD_TURNS_SHOWN, A(m).HIST_SEND_MAX) == (10, 10, 4))
+    # LRU 15개 (24.2): 질문하거나 열면 맨 앞, 16개째 생성 시 가장 오래 사용하지 않은 것 삭제(활성·진행 중 제외)
+    check("lru: 상수 THREAD_MAX=15(스레드 수), 화면 표시 턴 THREAD_TURNS_SHOWN=10(그대로), 모델 전송 상한 HIST_SEND_MAX=4",
+          (A(m).THREAD_MAX, A(m).THREAD_TURNS_SHOWN, A(m).HIST_SEND_MAX) == (15, 10, 4))
     for other in [k for k in db_of(m)["threads"] if k != tid]:   # 스크롤 시험에서 만든 빈 대화 정리
         A(m).ThreadDelete(L(other))
     nd0 = len(thread_frames(m, "del"))
-    c = [U(A(m).ThreadCreate(L(f"대화 {i}"), True)) for i in range(9)]
+    c = [U(A(m).ThreadCreate(L(f"대화 {i}"), True)) for i in range(14)]
     db = db_of(m)
-    check("lru: 10개까지는 삭제 없음, 활성 대화가 가장 오래 사용한 자리(맨 끝)", len(db["threads"]) == 10 and len(thread_frames(m, "del")) == nd0
+    check("lru: 15개까지는 삭제 없음, 활성 대화가 가장 오래 사용한 자리(맨 끝)", len(db["threads"]) == 15 and len(thread_frames(m, "del")) == nd0
           and [db["order"][k] for k in sorted(db["order"])][-1] == tid)
-    c.append(U(A(m).ThreadCreate(L("대화 9"), True)))
+    c.append(U(A(m).ThreadCreate(L("대화 14"), True)))
     db = db_of(m)
-    check("lru: 11개째 -> 활성 대화(맨 끝)는 보호, 그다음 오래된 대화 삭제 + THREAD del + 알림 한 줄",
-          len(db["threads"]) == 10 and tid in db["threads"] and c[0] not in db["threads"]
-          and thread_frames(m, "del")[-1]["tid"] == c[0] and "가장 오래 사용하지 않은 대화를 지웠습니다: 대화 0" in ui(m, "notice"), ui(m, "notice"))
+    check("lru: 16개째 -> 활성 대화(맨 끝)는 보호, 그다음 오래된 대화(대화 0) 하나만 삭제 + THREAD del + 알림 한 줄(상한 15)",
+          len(db["threads"]) == 15 and tid in db["threads"] and c[0] not in db["threads"] and all(x in db["threads"] for x in c[1:])
+          and len(thread_frames(m, "del")) == nd0 + 1
+          and thread_frames(m, "del")[-1]["tid"] == c[0] and "대화가 15개를 넘어 가장 오래 사용하지 않은 대화를 지웠습니다: 대화 0" in ui(m, "notice"), ui(m, "notice"))
     A(m).SwitchThread(L(c[1]))   # 열기만 해도 우선순위 상승
     db = db_of(m)
     check("lru: 열면 목록 맨 앞으로", db["order"][1] == c[1])
-    A(m).ThreadCreate(L("대화 10"), True)
-    A(m).ThreadCreate(L("대화 11"), True)
+    A(m).ThreadCreate(L("대화 15"), True)
+    A(m).ThreadCreate(L("대화 16"), True)
     db = db_of(m)
     dels = [f["tid"] for f in thread_frames(m, "del")]
-    check("lru: 연 대화(c1)는 남고 그다음 오래된 것(이전 활성 tid, c2) 순서로 삭제", len(db["threads"]) == 10 and c[1] in db["threads"]
+    check("lru: 연 대화(c1)는 남고 그다음 오래된 것(이전 활성 tid, c2) 순서로 삭제", len(db["threads"]) == 15 and c[1] in db["threads"]
           and tid not in db["threads"] and c[2] not in db["threads"] and dels[-2:] == [tid, c[2]], str(dels))
-    check("lru: 목록 안내 '최근 사용 순 10/10', 첫 항목은 방금 만든 대화", text(A(m).ui.thrHint).startswith("최근 사용 순 10/10")
-          and text(A(m).ui.thrRows[1].title) == "대화 11", text(A(m).ui.thrHint))
+    check("lru: 목록 안내 '최근 사용 순 15/15', 첫 항목은 방금 만든 대화", text(A(m).ui.thrHint).startswith("최근 사용 순 15/15")
+          and text(A(m).ui.thrRows[1].title) == "대화 16", text(A(m).ui.thrHint))
     common("threads_ten", m)
 
     big = ["가" * 700, "나" * 700, "다" * 700]   # 2100바이트 x 3 = 6300 > 3KB
@@ -4431,7 +4627,7 @@ def sc_threads_limits():
     common("threads_cap", m)
 
     m = new_mock("threads_migrate", Backend())
-    m.lua.execute(L('WowfAskDB = { includeMeta = false, chat = { { r = "u", t = "옛 질문" }, { r = "b", lines = { "옛 답 {s:116}" }, '
+    m.lua.execute(L('WowfAskDB = { font = "game", chat = { { r = "u", t = "옛 질문" }, { r = "b", lines = { "옛 답 {s:116}" }, '
                     'refs = { { k = "s", id = 116, n = "Frostbolt" } } }, { r = "e", t = "오류" }, { r = "u", t = "옛 질문2" } } }'))
     boot(m)
     m.slash("")
@@ -4440,7 +4636,7 @@ def sc_threads_limits():
     th = db["threads"][tid]
     check("migrate: 이전 chat -> 스레드 '이전 대화' 하나(턴 2), 원본 chat 유지, 설정 유지", len(db["threads"]) == 1 and th["title"] == "이전 대화"
           and [th["turns"][k]["q"] for k in sorted(th["turns"])] == ["옛 질문", "옛 질문2"] and len(db["chat"]) == 4
-          and db["includeMeta"] is False and db["global"]["migratedChat"] is True, str(th))
+          and db["font"] == "game" and db["global"]["migratedChat"] is True, str(th))
     check("migrate: 복원 말풍선(질문/답/질문) + 답 링크(refs 있음)", chat_roles(m) == ["user", "bot", "user"] and len(A(m).ui.layout) == 3
           and "|Hwfa:s:116|h" in text(A(m).ui.bubbles[A(m).chat[2].id].body), f"{chat_roles(m)} {len(A(m).ui.layout)}")
     check("migrate: 이전 때 THREAD 프레임 없음", not thread_frames(m))
@@ -4463,10 +4659,10 @@ def sc_threads_limits():
     check("notid: 대화 구분 전송 끔 -> Q 에 tid/tn 없음, THREAD 없음, 미리보기 '대화 구분' 없음, RESET 없음",
           "tid" not in q and "tn" not in q and not thread_frames(m) and "대화 구분" not in ui(m, "preview")
           and not frames(m, "RESET"), str(q))
-    m.lua.execute(L("WowfAskDB.includeMeta = false"))
+    m.lua.execute(L('WowfAskDB.font = "game"'))
     A(m).ChatClearAll()
     db = db_of(m)
-    check("clearall: 모든 대화 지움 -> 새 스레드 1개, 설정(includeMeta, global)과 chars 유지", len(db["threads"]) == 1 and db["includeMeta"] is False
+    check("clearall: 모든 대화 지움 -> 새 스레드 1개, 설정(font, global)과 chars 유지", len(db["threads"]) == 1 and db["font"] == "game"
           and db["global"]["sendTid"] is False and "chars" in db and len(A(m).chat) == 0)
     common("threads_notid", m)
 
@@ -4715,7 +4911,7 @@ def sc_thread_memory():
     A(m).ToggleMemory()
     check("thread_memory: 기억 패널 '대화 기억'/'대화 구분 전송' 체크(켜짐) + 보관 안내",
           u.threadMemCheck._checked is True and u.sendTidCheck._checked is True and text(u.threadMemLabel) == "대화 기억"
-          and text(u.threadMemNote) == "켜면 같은 대화의 최근 4턴(질문과 답 요약)이 답변 생성을 위해 전송되고, 대화는 최근 사용한 10개만 이 PC에 최대 30일 저장됩니다. 원격 저장소로 올리지 않습니다.")
+          and text(u.threadMemNote) == "켜면 같은 대화의 최근 4턴(질문과 답 요약)이 답변 생성을 위해 전송되고, 대화는 최근 사용한 15개만 이 PC에 최대 30일 저장됩니다. 원격 저장소로 올리지 않습니다.")
     check("thread_memory: 패널 층 표 일치", not z_table_errors(m), str(z_table_errors(m)[:3]))
     u.threadMemCheck.Click(u.threadMemCheck)
     A(m).ToggleMemory()
@@ -6535,48 +6731,57 @@ def font_fail(m, *paths):
 
 
 def sc_font():
-    print("[font] 글꼴: 기본 와스크, 게임 글꼴 선택, 파일 없음/SetFont 실패 대체, 즉시 반영(크기 보존), 설정 화면, 슬래시, 잘못된 저장값")
+    print("[font] 글꼴: 기본 전체 공통 글꼴, 와스크 글꼴 선택, 파일 없음/SetFont 실패 대체, 즉시 반영(크기 보존), 설정 화면, 슬래시, 저장값 읽기 규칙, 재시작 안내 없음")
     m = npc_mock("font_a")
     u = A(m).ui
     p = font_probe(u)
-    check("font: 기본은 와스크 글꼴(제목, 부제, 입력창, 버튼 글자, 말풍선 본문 모두)", all(f == FONT_WASK for _, f, _ in p), str(p))
+    check("font: 기본은 전체 공통 글꼴(제목, 부제, 입력창, 버튼 글자, 말풍선 본문 모두), 저장 키 없음", all(f == FONT_GAME for _, f, _ in p) and "font" not in db_of(m), str(p))
     check("font: 크기는 그대로(제목 18, 입력창 16, 말풍선 16, 부제 13), 버튼은 템플릿 크기 유지", dict((n, s) for n, _, s in p if n != "send" and n != "chip") == {"title": 18, "subtitle": 13, "input": 16, "bubble": 16}
           and p[3][2] == 12 and p[4][2] == 12, str(p))
-    check("font: Kit.fontPath() 는 후보 중 앞선 것(와스크)", U(u.kit.fontPath()) == FONT_WASK)
-    check("font: ◀ ▶ 접기 탭은 Wanted Sans 에 없는 기호라 게임 글꼴", U(u.thrToggle.waLabel._font) == FONT_GAME, str(u.thrToggle.waLabel._font))
+    check("font: Kit.fontPath() 는 후보 중 앞선 것(게임 공통 글꼴)", U(u.kit.fontPath()) == FONT_GAME and U(u.kit.fontSetting()) == "game")
     check("font: 위젯 호출 누락 없음(GetFont 등)", not [x for x in m.mock.missing.values() if ":SetBackdrop" not in x], str(list(m.mock.missing.values())[:5]))
     # 설정 화면
     m.slash("설정")
     st = text(u.fontStatus)
-    check("font: 설정 화면에 글꼴 구역(버튼 둘, 현재 선택은 대괄호, 상태 한 줄)", sorted(u.fontBtns.keys()) == ["game", "wask"]
-          and text(u.fontBtns.wask.btn).startswith("[와스크 글꼴(Wanted Sans, 대시보드와 같음)") and text(u.fontBtns.game.btn) == "전체 공통 글꼴(게임 전역 글꼴 따르기)"
-          and st == "지금: 와스크 글꼴 (Wanted Sans, 대시보드와 같음)", f"{text(u.fontBtns.wask.btn)} | {st}")
+    check("font: 설정 화면에 글꼴 구역(버튼 둘, 현재 선택은 대괄호, 상태 한 줄), 기본은 전체 공통 글꼴", sorted(u.fontBtns.keys()) == ["game", "wask"]
+          and text(u.fontBtns.game.btn) == "[전체 공통 글꼴(게임 전역 글꼴 따르기)]" and text(u.fontBtns.wask.btn) == "와스크 글꼴(Wanted Sans, 대시보드와 같음)"
+          and st == "지금: 전체 공통 글꼴 (게임 전역 글꼴을 따름)", f"{text(u.fontBtns.game.btn)} | {st}")
     # 설정 창은 탭 구조이고 글꼴 구역은 기본 탭 안에 있다: 기본 창과 최소 창(640x520) 모두 HEADER_H(64)를 포함해 창 안에 들어간다.
     check("font: 설정 창(기본 탭, 글꼴 구역 포함)이 기본 창 크기에서 HEADER_H(64)를 포함해 창 안에 들어간다", u.h >= 720 and 64 + u.setH <= u.h and u.settings._shown is True and u.setTab == "basic", f"{u.setH} {u.h}")
     check("font: 최소 창(520)에서도 넘치지 않는다(64 + 창 높이 <= 520, 모든 탭)", 64 + u.setH <= A(m).MIN_H and all(64 + 36 + t.h <= A(m).MIN_H for t in lua_list(u.setTabs)), f"{u.setH} {A(m).MIN_H} {[t.h for t in lua_list(u.setTabs)]}")
-    # 글꼴 버튼 문구는 버튼 폭 안(와스크 글꼴 크기 13 기준, 양쪽 여백 20): 세로로 쌓아 전체 폭을 쓴다
+    # 안내 줄을 뺀 높이: 글꼴 구역 106(제목·상태 46 + 버튼 2 x 30), 기본 탭 본문 276, 창 312 (계약 36.1)
+    check("font: 기본 탭 본문 276, 설정 창 312(글꼴 구역 106, 안내 줄 없음)", lua_list(u.setTabs)[0].h == 276 and u.setH == 312, f"{lua_list(u.setTabs)[0].h} {u.setH}")
+    # 글꼴 버튼 문구는 버튼 폭 안(크기 13 기준, 양쪽 여백 20): 세로로 쌓아 전체 폭을 쓴다
     fws = {k: u.fontBtns[k].btn._fs.GetStringWidth(u.fontBtns[k].btn._fs) for k in ("wask", "game")}
-    check("font: 글꼴 버튼 문구가 버튼 폭(PW - 24 = 516)에서 잘리지 않고 둘 다 폭 안, 상태 문구와 안내문도 본문 폭 안",
+    check("font: 글꼴 버튼 문구가 버튼 폭(PW - 24 = 516)에서 잘리지 않고 둘 다 폭 안, 상태 문구도 본문 폭 안",
           all(w + 20 <= u.fontBtns[k].btn._w for k, w in fws.items()) and u.fontBtns.wask.btn._w == u.setW - 24
           and u.fontStatus._w <= u.setW - 24 and all(w <= u.fontStatus._w for w in (u.fontStatus.GetStringWidth(u.fontStatus),)), str((fws, u.fontBtns.wask.btn._w)))
     wb, gb = u.fontBtns.wask.btn, u.fontBtns.game.btn
-    check("font: 글꼴 버튼 둘은 세로로 쌓이고 겹치지 않으며 종족 색 구역 아래에 있다",
-          -gb._point[5] >= -wb._point[5] + wb._h and -wb._point[5] > u.themeBtnTop + 30, str((wb._point, gb._point, u.themeBtnTop)))
-    # 게임 글꼴 선택: 즉시 반영, 저장
-    g = u.fontBtns.game.btn
-    g.Click(g)
+    check("font: 글꼴 버튼 둘은 세로로 쌓이고(기본인 전체 공통 글꼴이 위) 겹치지 않으며 종족 색 구역 아래에 있다",
+          -wb._point[5] >= -gb._point[5] + gb._h and -gb._point[5] > u.themeBtnTop + 30, str((wb._point, gb._point, u.themeBtnTop)))
+    # 툴팁: 기본값 표기는 전체 공통 글꼴에만
+    tips = {}
+    for k in ("game", "wask"):
+        b = u.fontBtns[k].btn
+        b._scripts.OnEnter(b)
+        tips[k] = U(m.g.GameTooltip._text)
+    check("font: 툴팁의 '기본값입니다.' 는 전체 공통 글꼴에만", tips["game"].endswith("기본값입니다.") and "기본값" not in tips["wask"], str(tips))
+    # 와스크 글꼴 선택: 즉시 반영, "wask" 로 저장
+    wb.Click(wb)
     p2 = font_probe(u)
     db = db_of(m)
-    check("font: 전체 공통 글꼴 버튼 -> 모든 글자 칸이 STANDARD_TEXT_FONT, 크기 보존, 저장 font='game'", all(f == FONT_GAME for _, f, _ in p2) and [s for _, _, s in p2] == [s for _, _, s in p] and db.get("font") == "game", str(p2))
-    check("font: 상태 문구와 대괄호가 게임 글꼴로 갱신", text(u.fontStatus) == "지금: 전체 공통 글꼴 (게임 전역 글꼴을 따름)" and text(u.fontBtns.game.btn).startswith("[전체 공통 글꼴")
-          and not text(u.fontBtns.wask.btn).startswith("["), f"{text(u.fontStatus)}")
+    check("font: 와스크 글꼴 버튼 -> 모든 글자 칸이 와스크 TTF, 크기 보존, 저장 font='wask'", all(f == FONT_WASK for _, f, _ in p2) and [s for _, _, s in p2] == [s for _, _, s in p] and db.get("font") == "wask", str(p2))
+    check("font: 상태 문구와 대괄호가 와스크 글꼴로 갱신", text(u.fontStatus) == "지금: 와스크 글꼴 (Wanted Sans, 대시보드와 같음)" and text(u.fontBtns.wask.btn).startswith("[와스크 글꼴")
+          and not text(u.fontBtns.game.btn).startswith("["), f"{text(u.fontStatus)}")
+    check("font: ◀ ▶ 접기 탭은 와스크 글꼴 모드에서도 게임 글꼴(Wanted Sans 에 없는 기호)", U(u.thrToggle.waLabel._font) == FONT_GAME, str(u.thrToggle.waLabel._font))
+    check("font: 이름 바꾸기 입력창도 같은 글꼴 경로(와스크 글꼴)", U(u.thrEdit._font) == FONT_WASK, str(u.thrEdit._font))
     m.lua.execute('STANDARD_TEXT_FONT = "Fonts\\\\ARKai_T.ttf"')
     m.slash("font game")
-    check("font: STANDARD_TEXT_FONT 를 다른 애드온이 바꾸면 다시 적용할 때 그 값을 쓴다", U(u.title._font) == "Fonts\\ARKai_T.ttf", str(u.title._font))
+    check("font: /wask font game -> 기본으로 복귀, 기본값은 저장하지 않음(font 키 없음), 다른 애드온이 바꾼 STANDARD_TEXT_FONT 를 쓴다",
+          U(u.title._font) == "Fonts\\ARKai_T.ttf" and "font" not in db_of(m), str((u.title._font, db_of(m).get("font"))))
     m.slash("글꼴 wask")
-    p3 = font_probe(u)
-    check("font: /wask 글꼴 wask -> 와스크 글꼴로 복귀, 기본값은 저장하지 않음(font 키 없음)", all(f == FONT_WASK for _, f, _ in p3) and "font" not in db_of(m), str((p3, db_of(m).get("font"))))
-    check("font: 이름 바꾸기 입력창도 같은 글꼴 경로(와스크 글꼴)", U(u.thrEdit._font) == FONT_WASK, str(u.thrEdit._font))
+    m.slash("글꼴 기본")
+    check("font: /wask 글꼴 기본 -> 전체 공통 글꼴(font 키 없음)", U(u.kit.fontSetting()) == "game" and "font" not in db_of(m), str(db_of(m).get("font")))
     # 게임 공통 글꼴 경로: GameFontNormal:GetFont() 가 먼저, 비정상이면 STANDARD_TEXT_FONT(위에서 바꾼 값), 그것도 아니면 글꼴 객체
     ark = "Fonts" + chr(92) + "ARKai_T.ttf"
     m.lua.execute('MOCK.gameFont = "Fonts/GJ.ttf"')
@@ -6597,37 +6802,50 @@ def sc_font():
     check("font: GameFontNormal 이 없으면 STANDARD_TEXT_FONT", U(u.title._font) == ark, str(u.title._font))
     m.lua.execute('MOCK.gameFont = "Fonts/GJ.ttf"; GameFontNormal = { GetFont = function() return MOCK.gameFont, 14, "" end }')
     m.slash("font wask")
-    check("font: 와스크 글꼴 모드로 돌아오면 와스크 TTF(공통 글꼴 경로는 대체용)", U(u.title._font) == FONT_WASK and U(u.thrEdit._font) == FONT_WASK)
+    check("font: 와스크 글꼴 모드로 바꾸면 와스크 TTF(공통 글꼴 경로는 대체용)", U(u.title._font) == FONT_WASK and U(u.thrEdit._font) == FONT_WASK)
     m.lua.execute('MOCK.fontFail = {["%s"]=true}' % FONT_WASK.replace(chr(92), chr(92) * 2))
     u.kit.refont()
     check("font: 와스크 글꼴 실패 시 대체 경로는 GameFontNormal 의 글꼴", U(u.title._font) == "Fonts/GJ.ttf", str(u.title._font))
     m.lua.execute("MOCK.fontFail = nil; MOCK.gameFont = nil")
     u.kit.refont()
     m.slash("font")
-    check("font: /wask font 만 치면 상태와 사용법(변경 없음)", "사용법" in m.chat[-1] and "wask" in m.chat[-1] and U(u.title._font) == FONT_WASK, m.chat[-1])
+    usage = m.chat[-1]
+    check("font: /wask font 만 치면 상태와 사용법(변경 없음), 기본 표기는 game 쪽", "사용법" in usage and "game(게임 공통 글꼴, 기본)" in usage and "wask(와스크 글꼴)" in usage
+          and U(u.title._font) == FONT_WASK, usage)
     m.slash("font bogus")
-    check("font: 알 수 없는 값은 거절하고 그대로", "알 수 없는 값" in m.chat[-1] and U(u.title._font) == FONT_WASK and "font" not in db_of(m), m.chat[-1])
-    check("font: Kit.setFontSetting 은 잘못된 값이면 false", u.kit.setFontSetting("bogus") is False and u.kit.setFontSetting(None) is False and "font" not in db_of(m))
-    # 파일 없음 / SetFont 실패 대체
-    m2 = npc_mock("font_b", lua='MOCK.fontFail = {["%s"]=true}' % FONT_WASK.replace("\\", "\\\\"))
+    bogus = m.chat[-1]
+    check("font: 알 수 없는 값은 거절하고 그대로(저장값 wask 유지)", "알 수 없는 값" in bogus and U(u.title._font) == FONT_WASK and db_of(m).get("font") == "wask", bogus)
+    check("font: Kit.setFontSetting 은 잘못된 값이면 false(저장값 그대로)", u.kit.setFontSetting("bogus") is False and u.kit.setFontSetting(None) is False and db_of(m).get("font") == "wask")
+    # 재시작·reload 안내가 없다: 설정 화면 문구, 툴팁, 슬래시 출력, 글꼴 구역 소스
+    m.slash("font game")
+    said = [usage, bogus, m.chat[-1], text(u.fontStatus), text(u.fontBtns.game.btn), text(u.fontBtns.wask.btn)] + list(tips.values())
+    src = open(os.path.join(ADDON, "UI", "Settings.lua"), encoding="utf-8").read()
+    font_src = src[src.index("local function buildFont"):src.index('id = "font"')] + src[src.index("function A.FontSlash"):]
+    bad = [w for w in ("재시작", "다시 시작", "reload", "로드될") if any(w in x for x in said) or w in font_src]
+    check("font: 글꼴 설정 화면·툴팁·슬래시 출력·글꼴 구역 소스에 재시작/reload 안내가 없다", not bad, str(bad))
+    # 파일 없음 / SetFont 실패 대체 (와스크 글꼴을 고른 사용자)
+    m2 = npc_mock("font_b", lua='WowfAskDB = { font = "wask" }; MOCK.fontFail = {["%s"]=true}' % FONT_WASK.replace("\\", "\\\\"))
     u2 = A(m2).ui
     p4 = font_probe(u2)
-    check("font: 와스크 글꼴이 로드되지 않으면(SetFont false) 게임 글꼴로 대체, 입력창 포함", all(f == FONT_GAME for _, f, _ in p4), str(p4))
+    check("font: 와스크 글꼴이 로드되지 않으면(SetFont false) 게임 글꼴로 대체, 입력창 포함", U(u2.kit.fontSetting()) == "wask" and all(f == FONT_GAME for _, f, _ in p4), str(p4))
     m2.slash("설정")
     check("font: 대체 중이면 상태 문구가 알려 준다", text(u2.fontStatus) == "지금: 와스크 글꼴을 읽지 못해 게임 글꼴을 쓰는 중", text(u2.fontStatus))
-    font_fail(m2)   # 글꼴 파일이 생겼다고 가정(클라이언트 재시작을 흉내)
+    font_fail(m2)   # 글꼴 파일을 읽을 수 있게 된 경우
     u2.fontBtns.wask.btn.Click(u2.fontBtns.wask.btn)
     check("font: 다시 적용하면 와스크 글꼴로 올라간다(설정 버튼으로 재시도)", all(f == FONT_WASK for _, f, _ in font_probe(u2)) and text(u2.fontStatus) == "지금: 와스크 글꼴 (Wanted Sans, 대시보드와 같음)", text(u2.fontStatus))
-    m3 = npc_mock("font_c", lua='MOCK.fontFail = {["%s"]=true, ["%s"]=true}' % (FONT_WASK.replace("\\", "\\\\"), FONT_GAME.replace("\\", "\\\\")))
-    u3 = A(m3).ui
-    check("font: 게임 글꼴도 안 되면 글꼴 객체(제목 GameFontHighlight, 입력창 ChatFontNormal)", U(u3.title._fontObj) == "GameFontHighlight" and U(u3.input._fontObj) == "ChatFontNormal",
-          str((u3.title._fontObj, u3.input._fontObj)))
-    # 저장값 방어
-    for tag, sv, want in (("bogus", 'WowfAskDB = { font = "bogus" }', FONT_WASK), ("number", "WowfAskDB = { font = 7 }", FONT_WASK), ("game", 'WowfAskDB = { font = "game" }', FONT_GAME), ("table", "WowfAskDB = { font = {} }", FONT_WASK)):
+    fail_both = 'MOCK.fontFail = {["%s"]=true, ["%s"]=true}' % (FONT_WASK.replace("\\", "\\\\"), FONT_GAME.replace("\\", "\\\\"))
+    for tag, pre in (("game", ""), ("wask", 'WowfAskDB = { font = "wask" }; ')):
+        m3 = npc_mock("font_c_" + tag, lua=pre + fail_both)
+        u3 = A(m3).ui
+        check(f"font: ({tag}) 와스크·게임 글꼴이 모두 안 되면 글꼴 객체(제목 GameFontHighlight, 입력창 ChatFontNormal)", U(u3.title._fontObj) == "GameFontHighlight" and U(u3.input._fontObj) == "ChatFontNormal",
+              str((u3.title._fontObj, u3.input._fontObj)))
+    # 저장값 읽기 규칙: "wask" 만 와스크 글꼴, 나머지(없음, "game", 알 수 없는 문자열, 숫자, 표)는 전체 공통 글꼴
+    for tag, sv, want in (("none", "WowfAskDB = {}", FONT_GAME), ("bogus", 'WowfAskDB = { font = "bogus" }', FONT_GAME), ("number", "WowfAskDB = { font = 7 }", FONT_GAME),
+                          ("game", 'WowfAskDB = { font = "game" }', FONT_GAME), ("table", "WowfAskDB = { font = {} }", FONT_GAME), ("wask", 'WowfAskDB = { font = "wask" }', FONT_WASK)):
         mm = theme_mock("font_sv_" + tag, sv=sv)
         mm.slash("")
         uu = A(mm).ui
-        check(f"font: 저장값 {tag} -> {want.split(chr(92))[-1]}", U(uu.title._font) == want and U(uu.kit.fontSetting()) == ("game" if want == FONT_GAME else "wask"), str(uu.title._font))
+        check(f"font: 저장값 {tag} -> {want.split(chr(92))[-1]}", U(uu.title._font) == want and U(uu.kit.fontSetting()) == ("wask" if want == FONT_WASK else "game"), str(uu.title._font))
     # 글꼴을 바꿔도 창과 말풍선이 그대로 배치된다
     nb = len([k for k in u.bubbles])
     check("font: 글꼴 전환 뒤에도 말풍선 유지, 층 표 일치", len([k for k in u.bubbles]) == nb and not z_table_errors(m), str(z_table_errors(m)[:3]))
@@ -6865,7 +7083,7 @@ def sc_scale_step():
 
 SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt_growth), ("cache", sc_cache),
              ("timeout", sc_timeout), ("error", sc_error), ("exhaust", sc_exhaust), ("reload", sc_reload),
-             ("combat", sc_combat), ("api_missing", sc_api_missing), ("ask", sc_ask), ("meta_off", sc_meta_off),
+             ("combat", sc_combat), ("api_missing", sc_api_missing), ("ask", sc_ask), ("meta_always", sc_meta_always),
              ("size", sc_size), ("cancel", sc_cancel), ("fallback", sc_fallback), ("secret", sc_secret),
              ("widgets", sc_widgets), ("bubbles", sc_bubbles), ("lazy_height", sc_lazy_height),
              ("scroll", sc_scroll), ("pending", sc_pending_cancel_retry), ("reset_restore", sc_reset_restore),
@@ -6879,7 +7097,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("state_taxi", sc_state_taxi), ("state_dirty", sc_state_dirty), ("state_panel", sc_state_panel),
              ("rpc_rules", sc_rpc_rules), ("rpc_exec", sc_rpc_exec), ("rpc_guard", sc_rpc_guard), ("state_budget", sc_state_budget), ("reputation", sc_reputation),
              ("multi_fast_deep", sc_multi_fast_deep), ("multi_variants", sc_multi_variants), ("window", sc_window),
-             ("localdb", sc_localdb), ("zorder", sc_zorder), ("drag", sc_drag), ("threads", sc_threads), ("threads_limits", sc_threads_limits), ("thread_panel", sc_thread_panel), ("ghost", sc_ghost), ("ghost_readonly", sc_ghost_readonly),
+             ("localdb", sc_localdb), ("zorder", sc_zorder), ("drag", sc_drag), ("threads", sc_threads), ("threads_limits", sc_threads_limits), ("thread_panel", sc_thread_panel), ("thread_clear_all", sc_thread_clear_all),("ghost", sc_ghost), ("ghost_readonly", sc_ghost_readonly),
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
              ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules),
              ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard),
