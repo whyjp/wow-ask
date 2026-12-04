@@ -24,7 +24,7 @@ A.KIND_ICON = {
 -- 경로 근거: UI-TargetingFrame-Skull 은 설치된 GodJohnsonGoldBorder(DungeonPortrait221.lua)와 Leatrix_Maps 소스에, INV_Misc_Bone_Skull_02 는 Leatrix_Maps 소스에 있다 [관찰: 소스에 경로가 있음, 클라이언트 파일 존재 자체는 게임에서 보기 전까지 미확인].
 -- GossipFrame 의 Taxi/Binder/Banker/Trainer/Vendor 는 기본 UI 이름이지만 이 클라이언트에 있는지는 게임에서 보기 전까지 [미검증]이라 후보 하나뿐이고 없으면 g 기본으로 떨어진다.
 A.NPC_KIND = {
-  boss    = { color = "|cffff6a5a", icons = { "Interface\\TargetingFrame\\UI-TargetingFrame-Skull", "Interface\\Icons\\INV_Misc_Bone_Skull_02" } },
+  boss    = { color = COLOR.boss, icons = { "Interface\\TargetingFrame\\UI-TargetingFrame-Skull", "Interface\\Icons\\INV_Misc_Bone_Skull_02" } },
   flight  = { icons = { "Interface\\GossipFrame\\TaxiGossipIcon" } },
   inn     = { icons = { "Interface\\GossipFrame\\BinderGossipIcon" } },
   bank    = { icons = { "Interface\\GossipFrame\\BankerGossipIcon" } },

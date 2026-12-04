@@ -9,6 +9,7 @@
     "uiMin": 3.0,
     "compose": "bg 는 흰 세계 위(최악), sel 은 chatBg 위에 합성해서 잰다"
   },
+  "cssMapNote": "cssMap 은 웹이 재사용할 값 표다(대시보드 faction-horde.css 변수 이름과 1:1 이 아님, docs/11 34.5절).",
   "cssMap": {
     "accent": "--accent",
     "bar": "--bar",
@@ -59,6 +60,7 @@
       "stall": "#ff8020"
     },
     "ref": {
+      "boss": "#ff6a5a",
       "g": "#ffa64d",
       "i": "#9de89d",
       "m": "#4fd8c8",
@@ -420,6 +422,14 @@
             "fg": "ref.m",
             "bg": "bot",
             "ratio": 8.04,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "보스 NPC 참조 / 답 말풍선",
+            "fg": "ref.boss",
+            "bg": "bot",
+            "ratio": 5.0,
             "min": 4.5,
             "pass": true
           },
@@ -788,6 +798,14 @@
             "fg": "ref.m",
             "bg": "bot",
             "ratio": 9.97,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "보스 NPC 참조 / 답 말풍선",
+            "fg": "ref.boss",
+            "bg": "bot",
+            "ratio": 6.2,
             "min": 4.5,
             "pass": true
           },
@@ -1173,6 +1191,14 @@
                 "pass": true
               },
               {
+                "name": "보스 NPC 참조 / 답 말풍선",
+                "fg": "ref.boss",
+                "bg": "bot",
+                "ratio": 5.0,
+                "min": 4.5,
+                "pass": true
+              },
+              {
                 "name": "활성(ok) / 패널",
                 "fg": "ok",
                 "bg": "panelBg",
@@ -1549,6 +1575,14 @@
                 "fg": "ref.m",
                 "bg": "bot",
                 "ratio": 8.04,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보스 NPC 참조 / 답 말풍선",
+                "fg": "ref.boss",
+                "bg": "bot",
+                "ratio": 5.0,
                 "min": 4.5,
                 "pass": true
               },
@@ -1933,6 +1967,14 @@
                 "pass": true
               },
               {
+                "name": "보스 NPC 참조 / 답 말풍선",
+                "fg": "ref.boss",
+                "bg": "bot",
+                "ratio": 5.0,
+                "min": 4.5,
+                "pass": true
+              },
+              {
                 "name": "활성(ok) / 패널",
                 "fg": "ok",
                 "bg": "panelBg",
@@ -2309,6 +2351,14 @@
                 "fg": "ref.m",
                 "bg": "bot",
                 "ratio": 8.04,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보스 NPC 참조 / 답 말풍선",
+                "fg": "ref.boss",
+                "bg": "bot",
+                "ratio": 5.0,
                 "min": 4.5,
                 "pass": true
               },
@@ -2693,6 +2743,14 @@
                 "pass": true
               },
               {
+                "name": "보스 NPC 참조 / 답 말풍선",
+                "fg": "ref.boss",
+                "bg": "bot",
+                "ratio": 6.2,
+                "min": 4.5,
+                "pass": true
+              },
+              {
                 "name": "활성(ok) / 패널",
                 "fg": "ok",
                 "bg": "panelBg",
@@ -3069,6 +3127,14 @@
                 "fg": "ref.m",
                 "bg": "bot",
                 "ratio": 9.97,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보스 NPC 참조 / 답 말풍선",
+                "fg": "ref.boss",
+                "bg": "bot",
+                "ratio": 6.2,
                 "min": 4.5,
                 "pass": true
               },
@@ -3453,6 +3519,14 @@
                 "pass": true
               },
               {
+                "name": "보스 NPC 참조 / 답 말풍선",
+                "fg": "ref.boss",
+                "bg": "bot",
+                "ratio": 6.2,
+                "min": 4.5,
+                "pass": true
+              },
+              {
                 "name": "활성(ok) / 패널",
                 "fg": "ok",
                 "bg": "panelBg",
@@ -3829,6 +3903,14 @@
                 "fg": "ref.m",
                 "bg": "bot",
                 "ratio": 9.97,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보스 NPC 참조 / 답 말풍선",
+                "fg": "ref.boss",
+                "bg": "bot",
+                "ratio": 6.2,
                 "min": 4.5,
                 "pass": true
               },
@@ -4214,6 +4296,14 @@
                 "pass": true
               },
               {
+                "name": "보스 NPC 참조 / 답 말풍선",
+                "fg": "ref.boss",
+                "bg": "bot",
+                "ratio": 5.0,
+                "min": 4.5,
+                "pass": true
+              },
+              {
                 "name": "활성(ok) / 패널",
                 "fg": "ok",
                 "bg": "panelBg",
@@ -4577,6 +4667,14 @@
                 "fg": "ref.m",
                 "bg": "bot",
                 "ratio": 9.97,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보스 NPC 참조 / 답 말풍선",
+                "fg": "ref.boss",
+                "bg": "bot",
+                "ratio": 6.2,
                 "min": 4.5,
                 "pass": true
               },
@@ -4961,6 +5059,14 @@
                 "pass": true
               },
               {
+                "name": "보스 NPC 참조 / 답 말풍선",
+                "fg": "ref.boss",
+                "bg": "bot",
+                "ratio": 6.2,
+                "min": 4.5,
+                "pass": true
+              },
+              {
                 "name": "활성(ok) / 패널",
                 "fg": "ok",
                 "bg": "panelBg",
@@ -5337,6 +5443,14 @@
                 "fg": "ref.m",
                 "bg": "bot",
                 "ratio": 8.04,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보스 NPC 참조 / 답 말풍선",
+                "fg": "ref.boss",
+                "bg": "bot",
+                "ratio": 5.0,
                 "min": 4.5,
                 "pass": true
               },

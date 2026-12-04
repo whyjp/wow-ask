@@ -67,7 +67,7 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 
 | 구분 | 위치 | 내용 |
 |---|---|---|
-| 진영 기본 | `Theme.BASE.Alliance` / `.Horde` | Alliance = 종족 색 도입 전 값 그대로(끄기 = 이 값), Horde = 오그리마 불꽃(바탕 `#0e0a07`, 제목 줄 `#98390c`→`#451606`, 틀 `#f0a468` `#c4672c` `#8a3f18`, 제목 `#ff9a3c`, 버튼 `#a93c0e`→`#5e1d06`) |
+| 진영 기본 | `Theme.BASE.Alliance` / `.Horde` | Alliance = 종족 색 도입 전 값 그대로(끄기 = 이 값), Horde = 오그리마 불꽃(바탕 `#0e0a07`, 제목 줄 `#98390c`→`#451606`, 틀 `#f0a468` `#c4672c` `#8a3f18`, 제목 `#ff9a3c`, 버튼 `#a1390d`→`#5e1d06`. 지정 `#a93c0e` 는 기본 금색 글자 `#ffd100` 대비가 4.3 이라 4.63 이 되게 조금 어둡게 했다) |
 | 종족 강조 | `Theme.RACE[raceFile]` | `accent`(제목 글자, 제목 줄 선, 본인 말풍선 테두리, 선택 항목 글자, 스크롤 썸, 크기 손잡이)와 `btnHi`/`btnLo`(버튼 평소/눌림). 선택 항목 배경은 강조색을 대화 영역 색에 25% 섞어 만든다 |
 | 의미 색 | `Theme.SEMANTIC` | 오류, 경고, 주의, 링크, 금·은·동, 머리말, 항목 표지, 참조 종류, 가림막, 완료 퀘스트 틴트. **종족과 상관없이 같다** |
 | 웹 매핑 | `Theme.CSS` | Lua 토큰 -> CSS 변수(`--gold`, `--title`, `--link`, `--btn-hi`, `--btn-lo`, `--accent` …) |

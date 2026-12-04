@@ -94,13 +94,16 @@ local function tintButton(b)
       elseif k == "GetDisabledTexture" then tintOne(t, C.disabledTint)
       else tintOne(t, C.btnHi) end
     end
+    -- 글자색은 켜진 버튼에만 칠한다. 꺼진 버튼은 클라이언트의 비활성 회색 글자를 그대로 둔다(setEnabled 가 켤 때 다시 칠함)
+    local oke, enabled = call(b, "IsEnabled")
     local okf, fs = call(b, "GetFontString")
-    if okf and fs and C.btnText then call(fs, "SetTextColor", C.btnText[1], C.btnText[2], C.btnText[3]) end
+    if okf and fs and C.btnText and not (oke and enabled == false) then call(fs, "SetTextColor", C.btnText[1], C.btnText[2], C.btnText[3]) end
     b.waTinted = true
   elseif b.waTinted then
     for _, t in pairs(buttonTextures(b)) do tintOne(t, nil) end
+    local oke, enabled = call(b, "IsEnabled")
     local okf, fs = call(b, "GetFontString")
-    if okf and fs then local n = T.Parse(T.BASE.Alliance.btnText); call(fs, "SetTextColor", n[1], n[2], n[3]) end   -- 기본 버튼 글자색(금색)으로 되돌린다
+    if okf and fs and not (oke and enabled == false) then local n = T.Parse(T.BASE.Alliance.btnText); call(fs, "SetTextColor", n[1], n[2], n[3]) end   -- 기본 버튼 글자색(금색)으로 되돌린다
     b.waTinted = nil
   end
 end
@@ -193,6 +196,8 @@ end
 local function setEnabled(b, on)
   if not b then return end
   if on then call(b, "Enable") else call(b, "Disable") end
+  local fn = skins[b]
+  if fn then pcall(fn, b) end   -- 틴트 버튼의 글자색을 켜짐 상태에 맞춰 다시 정한다
 end
 
 local function show(o, on) if o then if on then call(o, "Show") else call(o, "Hide") end end end

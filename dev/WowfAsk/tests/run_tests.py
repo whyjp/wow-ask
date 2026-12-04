@@ -6025,11 +6025,13 @@ def sc_race_theme():
     mm.slash("종족색 나이트엘프")
     mm.slash("종족색 휴먼")
     human_alias = U(A(mm).Theme.Resolve().race) == "Human"
+    mm.slash("theme Night Elf")
+    night_space = U(A(mm).Theme.Resolve().race) == "NightElf"
     mm.slash("종족색 노움")
     mm.slash("종족색 하늘색")
     mm.slash("종족색")
-    check("race_theme: 슬래시 theme/종족색(대소문자 무시, 한글 이름, 공백 무시), 모르는 값은 안내, 인자 없음은 상태",
-          human_alias and U(A(mm).Theme.Resolve().race) == "Gnome" and "알 수 없는 값입니다: 하늘색" in " ".join(mm.chat[n_chat:]) and "사용법: /wask 종족색" in mm.chat[-1], str(mm.chat[n_chat:]))
+    check("race_theme: 슬래시 theme/종족색(대소문자 무시, 한글 이름, 영문 이름 공백 무시: Night Elf), 모르는 값은 안내, 인자 없음은 상태",
+          human_alias and night_space and U(A(mm).Theme.Resolve().race) == "Gnome" and "알 수 없는 값입니다: 하늘색" in " ".join(mm.chat[n_chat:]) and "사용법: /wask 종족색" in mm.chat[-1], str(mm.chat[n_chat:]))
     check("race_theme: 한국어 문구에 '칩' 없음(Theme.lua, 상태 문구)", "칩" not in open(os.path.join(ADDON, "Core", "Theme.lua"), encoding="utf-8").read()
           and "칩" not in U(A(mm).Theme.StatusText()))
     common("race_theme_setting", mm)
@@ -6059,6 +6061,15 @@ def sc_race_theme():
           t0[0] is True and [round(x, 3) for x in (t0[1] or [])[:3]] == [round(min(1, int(pj["btnHi"][i:i + 2], 16) / 255 * 2), 3) for i in (1, 3, 5)]
           and [round(x, 3) for x in (t0[2] or [])[:3]] == [round(min(1, int(pj["btnLo"][i:i + 2], 16) / 255 * 2), 3) for i in (1, 3, 5)]
           and rgbh(u.send._fs._tc) == pj["btnText"] and u.send._tx.disabled._desat is True, str(t0))
+    # 꺼진 버튼은 글자색을 건드리지 않는다(비활성 회색 유지), Kit.setEnabled 로 켜면 다시 틴트 글자색
+    u.kit.setEnabled(u.send, False)
+    u.send._fs.SetTextColor(u.send._fs, 0.5, 0.5, 0.5)   # 클라이언트가 칠하는 비활성 회색 흉내
+    u.themeBtns["Dwarf"].Click(u.themeBtns["Dwarf"])
+    dis_ok = [round(x, 2) for x in u.send._fs._tc.values()][:3] == [0.5, 0.5, 0.5]
+    u.kit.setEnabled(u.send, True)
+    en_ok = rgbh(u.send._fs._tc) == data["races"]["Dwarf"]["palettes"]["Alliance"]["tokens"]["btnText"]
+    u.themeBtns["auto"].Click(u.themeBtns["auto"])
+    check("race_theme: 꺼진 버튼은 테마를 바꿔도 글자색(비활성 회색)을 안 건드리고, 다시 켜면 틴트 글자색", dis_ok and en_ok, str((dis_ok, en_ok)))
     check("race_theme: 설정 화면 - 종족 색 버튼 11개(자동, 끄기, 종족 9), 현재 선택은 대괄호, 상태 한 줄", len(list(u.themeBtns.values())) == 11
           and text(u.themeBtns["auto"]) == "[자동]" and text(u.themeBtns["Human"]) == "인간" and text(u.themeStatus) == "지금: 자동: 인간 (얼라이언스 바탕)", text(u.themeStatus))
     frame_before = (u.frame, u.title, u.titleBar, u.send, bots[0].frame)
@@ -6090,11 +6101,12 @@ def sc_race_theme():
     u.themeBtns["Dwarf"].Click(u.themeBtns["Dwarf"])
     check("race_theme: 창 크기를 바꾼 뒤 테마를 바꿔도 크기·배치 유지, 오류 없음", A(m).ui.w == 760 and A(m).ui.h == 600 and U(A(m).Theme.Resolve().race) == "Dwarf" and not z_table_errors(m), str(z_table_errors(m)[:2]))
     # 끄기: 틴트 해제 + 제목 줄 선 숨김 + 버튼 글자색 원래대로
+    u.send.Enable(u.send)   # 꺼진 버튼은 글자색을 건드리지 않으므로(위 시험) 켠 상태에서 확인
     u.themeBtns["off"].Click(u.themeBtns["off"])
     t2 = tinted(u.send)
     check("race_theme: 끄기 -> 버튼 틴트 해제(원래 그림, 흰 곱셈), 제목 줄 선 숨김, 버튼 글자 금색, 제목 글자 흰색",
           t2[0] is False and [round(x, 3) for x in (t2[1] or [])] == [1, 1, 1, 1] and u.titleLine._shown is False and [round(x, 3) for x in u.send._fs._tc.values()] == [1, 0.82, 0]
-          and rgbh(u.title._tc) == "#ffffff", str((t2, u.titleLine._shown)))
+          and rgbh(u.title._tc) == "#ffffff", str((t2, u.titleLine._shown, u.send._enabled, list(u.send._fs._tc.values()), rgbh(u.title._tc))))
     # 투명 모드 중 바꾸기
     u.themeBtns["Orc"].Click(u.themeBtns["Orc"])
     u.settings.Hide(u.settings)
@@ -6123,7 +6135,7 @@ def sc_race_theme():
                     sem_bad.append((key, name))
     check("race_theme: 의미 색(오류, 경고, 주의, 링크, 금·은·동, 머리말, 항목 표지)은 모든 종족·진영에서 같고 옛 값과 같다", sem_ok
           and (sem["text"]["gold"], sem["text"]["silver"], sem["text"]["copper"], sem["text"]["head"], sem["text"]["mark"]) == ("#ffd100", "#c7c7cf", "#eda55f", "#ffd100", "#c8a24a")
-          and sem["ref"] == {"g": "#ffa64d", "i": "#9de89d", "m": "#4fd8c8", "q": "#ffd100", "s": "#71d5ff"}, str(sem_bad[:4]))
+          and sem["ref"] == {"g": "#ffa64d", "i": "#9de89d", "m": "#4fd8c8", "q": "#ffd100", "s": "#71d5ff", "boss": "#ff6a5a"}, str(sem_bad[:4]))
     common("race_theme_live", m)
     # --- 7. 대비비: 런타임 팔레트로 직접 계산(JSON 값을 믿지 않는다) -----------------------------------------------------------
     worst, fails = 99, []

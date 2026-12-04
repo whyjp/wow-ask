@@ -6,6 +6,10 @@
 
 Lua 표를 lupa(Lua 5.1)로 읽어 진영 기본 팔레트 2개와 종족별 팔레트를 만들고, 웹 CSS 토큰 매핑과 대비비 결과를 함께 담는다.
 게임 클라이언트·다른 파일은 읽지 않는다. 대시보드(웹)가 이 JSON 을 가져다 쓴다.
+
+cssMap 은 "웹이 재사용할 값 표"이지 faction-horde.css 와 1:1 이 아니다: --link, --warn, --ink, --muted, --surface, --surface-2 는 값이 다르고,
+--bar/--bar-hi/--bar-lo/--ink-body/--bubble-*/--surface-edge/--hot/--sel/--sel-ink 는 웹에 없는 이름이다(웹은 --top-hi/--top-lo).
+웹 이름에 맞추는 일은 후속 대시보드 작업에서 한다.
 """
 from __future__ import annotations
 
@@ -67,6 +71,7 @@ PAIRS = [
     ("참조 퀘스트(q) / 답 말풍선", "ref.q", "bot", TEXT_MIN),
     ("참조 NPC(g) / 답 말풍선", "ref.g", "bot", TEXT_MIN),
     ("참조 지도(m) / 답 말풍선", "ref.m", "bot", TEXT_MIN),
+    ("보스 NPC 참조 / 답 말풍선", "ref.boss", "bot", TEXT_MIN),
     ("활성(ok) / 패널", "ok", "panelBg", TEXT_MIN),
 ]
 
@@ -174,6 +179,7 @@ def build() -> dict:
         "note": "값은 Lua 표에서 생성한다. 직접 고치지 말고 Theme.lua 를 고친 뒤 생성기를 다시 돌린다. 종족 키는 UnitRace 의 raceFile 과 같다(웹 data-race 속성).",
         "colorFormat": "tokens 는 #rrggbb(불투명 부분), 알파는 alpha 에 따로(없으면 1). barLine 은 제목 줄 아래 선 색(없으면 null).",
         "contrastRule": {"textMin": TEXT_MIN, "uiMin": UI_MIN, "compose": "bg 는 흰 세계 위(최악), sel 은 chatBg 위에 합성해서 잰다"},
+        "cssMapNote": "cssMap 은 웹이 재사용할 값 표다(대시보드 faction-horde.css 변수 이름과 1:1 이 아님, docs/11 34.5절).",
         "cssMap": css,
         "semantic": sem,
         "factions": {},

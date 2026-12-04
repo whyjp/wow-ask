@@ -31,7 +31,7 @@ T.SEMANTIC = {
     stall = "#ff8020",                        -- 멈춤 후보 줄
   },
   tint = { done = { 0.35, 1, 0.35 } },        -- 완료한 퀘스트 아이콘 틴트(0~1 실수: 본문 인라인 |T 가 정수로 내림해서 쓴다)
-  ref = { s = "#71d5ff", i = "#9de89d", q = "#ffd100", g = "#ffa64d", m = "#4fd8c8" },   -- 참조 종류(기술, 아이템, 퀘스트, NPC, 지도)
+  ref = { s = "#71d5ff", i = "#9de89d", q = "#ffd100", g = "#ffa64d", m = "#4fd8c8", boss = "#ff6a5a" },   -- 참조 종류(기술, 아이템, 퀘스트, NPC, 지도)와 보스 NPC
 }
 
 ---------------------------------------------------------------------------
@@ -246,9 +246,9 @@ function T.ParseChoice(s)
   if na then return na end
   local flat = string.gsub(s, "%s", "")
   for _, k in ipairs(T.ORDER) do
-    if string.lower(k) == s or string.gsub(T.RACE[k].name, "%s", "") == flat then return k end
+    if string.lower(k) == flat or string.gsub(T.RACE[k].name, "%s", "") == flat then return k end
   end
-  for alias, k in pairs(T.ALIAS) do if string.lower(alias) == s then return k end end
+  for alias, k in pairs(T.ALIAS) do if string.lower(alias) == flat then return k end end
   return nil
 end
 
