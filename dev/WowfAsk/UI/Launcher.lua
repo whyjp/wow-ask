@@ -30,14 +30,33 @@ function A.BuildLauncher()
   else
     backdrop(b, { 0.12, 0.1, 0.05, 0.95 }, C.border)
   end
-  call(b, "SetClampedToScreen", true)
+  if type(A.DragBegin) ~= "function" then call(b, "SetClampedToScreen", true) end   -- Drag.lua 가 있으면 화면 보정은 직접(A.EnsureOnScreen)
   call(b, "SetMovable", true)
   call(b, "EnableMouse", true)
   call(b, "RegisterForDrag", "LeftButton")
-  call(b, "SetScript", "OnDragStart", function(self) call(self, "StartMoving") end)
+  -- 이동도 창과 같은 커서 델타 헬퍼(UI/Drag.lua). 클릭(OnClick)과 구분되도록 시작은 엔진 OnDragStart 로 하되 기준 커서는 누른 시점의 좌표를 쓴다.
+  -- 헬퍼가 시작하지 못하면(커서/스케일을 읽을 수 없음) 예전 StartMoving 으로 폴백한다.
+  call(b, "SetScript", "OnMouseDown", function()
+    local ok, x, y = A.CallG("GetCursorPosition")
+    U.launcherPress = (ok and type(x) == "number" and type(y) == "number") and { x = x, y = y } or nil
+  end)
+  call(b, "SetScript", "OnDragStart", function(self)
+    if U.engineLauncher then call(self, "StopMovingOrSizing"); U.engineLauncher = nil end
+    local helper = type(A.DragBegin) == "function"   -- Drag.lua 는 새 TOC 파일: /reload 만 한 경우엔 없다
+    if not (helper and A.DragBegin(self, "move", function() A.SaveLauncherPos() end, true, U.launcherPress, "launcher")) then
+      U.engineLauncher = true
+      call(self, "SetClampedToScreen", true)
+      call(self, "StartMoving")
+      if helper then A.DragDebugNote("launcher 폴백(StartMoving)", self) end
+    end
+  end)
   call(b, "SetScript", "OnDragStop", function(self)
-    call(self, "StopMovingOrSizing")
-    A.SaveLauncherPos()
+    if U.drag and U.drag.f == self and type(A.DragEnd) == "function" then A.DragEnd()
+    else
+      call(self, "StopMovingOrSizing")
+      U.engineLauncher = nil
+      A.SaveLauncherPos()
+    end
   end)
   call(b, "RegisterForClicks", "LeftButtonUp", "RightButtonUp")
   -- 왼쪽: 창 열기/닫기 (고스트 중에는 고스트 해제), 오른쪽: 고스트 토글
@@ -57,6 +76,7 @@ function A.BuildLauncher()
   end)
   call(b, "SetScript", "OnLeave", function() call(A.G("GameTooltip"), "Hide") end)
   A.PlaceLauncher()
+  if type(A.EnsureOnScreen) == "function" then A.EnsureOnScreen(b) end
   call(b, "Show")
   return b
 end
