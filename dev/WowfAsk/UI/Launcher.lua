@@ -17,7 +17,7 @@ function A.BuildLauncher()
   U.launcher = b
   call(b, "SetSize", 40, 40)
   -- 아이콘 텍스처가 곧 버튼 모양. 텍스처를 못 읽으면(파일 목록 캐시 등) 글자 WA 와 테두리로 폴백
-  local t = makeText(b, FONT, { 1, 0.85, 0.4 })
+  local t = makeText(b, FONT, "launcherText")
   call(t, "SetPoint", "CENTER", b, "CENTER", 0, 0)
   call(t, "SetText", "WA")
   b.waLabel = t
@@ -25,10 +25,10 @@ function A.BuildLauncher()
   if oki and icon then
     call(icon, "SetAllPoints", b)
     local okt, res = call(icon, "SetTexture", A.BRAND_ICON)
-    if okt and res ~= false then call(t, "SetText", "") else backdrop(b, { 0.12, 0.1, 0.05, 0.95 }, C.border); call(icon, "Hide") end
+    if okt and res ~= false then call(t, "SetText", "") else backdrop(b, "launcherBg", "border"); call(icon, "Hide") end
     b.waIcon = icon
   else
-    backdrop(b, { 0.12, 0.1, 0.05, 0.95 }, C.border)
+    backdrop(b, "launcherBg", "border")
   end
   if type(A.DragBegin) ~= "function" then call(b, "SetClampedToScreen", true) end   -- Drag.lua 가 있으면 화면 보정은 직접(A.EnsureOnScreen)
   call(b, "SetMovable", true)

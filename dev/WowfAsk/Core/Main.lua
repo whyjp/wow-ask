@@ -22,6 +22,7 @@ if ok and ev then
         A.DB()   -- SavedVariables 는 이 시점에 로드돼 있다
         A.IncludeMeta()
         A.ChatLoad()   -- 최근 대화 복원 (계약 12.2)
+        A.Theme.Reload()   -- 저장된 종족 색 선택 반영(파일 로드 때는 SavedVariables 가 아직 없다)
       elseif event == "GET_ITEM_INFO_RECEIVED" or event == "ITEM_DATA_LOAD_RESULT" then
         if A.Pub(arg1) then A.OnNameData("i", arg1) end
       elseif event == "QUEST_DATA_LOAD_RESULT" then
@@ -35,6 +36,7 @@ if ok and ev then
         A.RefreshSafe()
       elseif event == "PLAYER_ENTERING_WORLD" then
         if type(A.CollectOnWorld) == "function" then A.CollectOnWorld(true) end   -- 로딩이 끝날 때마다(27절)
+        A.Theme.Reload()   -- 플레이어 종족·진영은 월드 진입 뒤에야 읽히는 경우가 있어 다시 고른다(바뀐 때만 다시 칠함)
         if A.started then return end     -- 로딩 화면마다 오므로 1회만
         A.started = true
         A.EnsureSid()
@@ -83,12 +85,14 @@ function A.Slash(msg)
   elseif A.Integrations.Get(string.match(cmd, "^(%S+)") or "") then
     -- 외부 애드온 연동 상태/켜기/끄기: gj, questie, leatrix
     A.Integrations.Slash(A.Integrations.Get(string.match(cmd, "^(%S+)")), A.Trim(string.match(cmd, "^%S+%s*(.*)$") or ""))
+  elseif string.match(cmd, "^(%S+)") == "theme" or string.match(cmd, "^(%S+)") == "종족색" then
+    A.ThemeSlash(A.Trim(string.match(cmd, "^%S+%s*(.*)$") or ""))   -- 종족 색 (auto | off | 종족 키)
   elseif cmd == "cancel" then
     if not A.Cancel() then A.Print("진행 중인 조회가 없습니다") end
   elseif cmd == "status" then
     A.Print(string.format("%s · 다음 슬롯 %d · 남은 슬롯 %d", S.statusText or "", S.nextSlot, A.SlotsLeft()))
   else
-    A.Print("와스크(Wask) 사용법: /wask 또는 /wfa (창 열기/닫기) | hunt | growth | new (새 채팅) | ghost 또는 투명 (투명 모드 토글) | clearall (모든 대화 지우기) | cancel | status | poi | collect (off/on) | 설정 또는 options (설정 화면) | gj (갓존슨 연동 상태, on/off) | questie (Questie 연동, on/off) | leatrix (Leatrix Maps 상태) | dragdebug (창 이동·크기 진단 출력 on/off)")
+    A.Print("와스크(Wask) 사용법: /wask 또는 /wfa (창 열기/닫기) | hunt | growth | new (새 채팅) | ghost 또는 투명 (투명 모드 토글) | clearall (모든 대화 지우기) | cancel | status | poi | collect (off/on) | 설정 또는 options (설정 화면) | theme 또는 종족색 (종족 색 auto/off/종족) | gj (갓존슨 연동 상태, on/off) | questie (Questie 연동, on/off) | leatrix (Leatrix Maps 상태) | dragdebug (창 이동·크기 진단 출력 on/off)")
   end
 end
 

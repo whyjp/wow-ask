@@ -19,9 +19,10 @@ A.MAX_LEVEL = 2
 -- 불릿 글리프. 기본은 가운뎃점('·', 라틴-1 이라 어느 글꼴에나 있다). 게임 글꼴에 '•'(U+2022)가 있으면
 -- /run WowfAsk.BULLET = "•" 로 바꿔 크기를 비교해 볼 수 있다(다음 배치부터 적용) [미검증: 실제 글꼴 확인 필요]
 A.BULLET = "\194\183"
-A.COLOR_MARK = "ffc8a24a"   -- 항목 표지(불릿, 번호)
-A.COLOR_HEAD = "ffffd100"   -- '[소제목]' 머리말
-A.COLOR_GOLD, A.COLOR_SILVER, A.COLOR_COPPER = "ffffd100", "ffc7c7cf", "ffeda55f"   -- 게임 화폐 글자색
+local TH = A.Theme.SEMANTIC.text   -- 값은 Core/Theme.lua 의 의미 색 표
+A.COLOR_MARK = A.Theme.Esc(TH.mark)   -- 항목 표지(불릿, 번호)
+A.COLOR_HEAD = A.Theme.Esc(TH.head)   -- '[소제목]' 머리말
+A.COLOR_GOLD, A.COLOR_SILVER, A.COLOR_COPPER = A.Theme.Esc(TH.gold), A.Theme.Esc(TH.silver), A.Theme.Esc(TH.copper)   -- 게임 화폐 글자색
 A.HEAD_MAX_CHARS = 24       -- 머리말로 보는 대괄호 안 글자 수 상한(대시보드 lineKind 와 같다)
 A.STATUS_LABELS = {          -- 줄 머리 상태 표지(머리말 아님). 대시보드 app.js STATUS_LABELS 와 같게 유지
   ["진행 중"] = true, ["완료"] = true, ["완료 가능"] = true, ["받을 수 있음"] = true, ["지금 받을 수 있음"] = true,

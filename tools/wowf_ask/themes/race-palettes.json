@@ -1,0 +1,5360 @@
+{
+  "schema": 1,
+  "source": "dev/WowfAsk/Core/Theme.lua",
+  "generator": "tools/gen_race_palettes.py",
+  "note": "값은 Lua 표에서 생성한다. 직접 고치지 말고 Theme.lua 를 고친 뒤 생성기를 다시 돌린다. 종족 키는 UnitRace 의 raceFile 과 같다(웹 data-race 속성).",
+  "colorFormat": "tokens 는 #rrggbb(불투명 부분), 알파는 alpha 에 따로(없으면 1). barLine 은 제목 줄 아래 선 색(없으면 null).",
+  "contrastRule": {
+    "textMin": 4.5,
+    "uiMin": 3.0,
+    "compose": "bg 는 흰 세계 위(최악), sel 은 chatBg 위에 합성해서 잰다"
+  },
+  "cssMap": {
+    "accent": "--accent",
+    "bar": "--bar",
+    "barHi": "--bar-hi",
+    "barLo": "--bar-lo",
+    "bg": "--bg",
+    "body": "--ink-body",
+    "border": "--gold",
+    "bot": "--bubble-bot",
+    "botBorder": "--bubble-bot-edge",
+    "btnHi": "--btn-hi",
+    "btnLo": "--btn-lo",
+    "chatBg": "--surface-2",
+    "chatBorder": "--surface-edge",
+    "dim": "--muted",
+    "frameHi": "--gold-hi",
+    "frameLo": "--gold-lo",
+    "hot": "--hot",
+    "link": "--link",
+    "panelBg": "--surface",
+    "sel": "--sel",
+    "selText": "--sel-ink",
+    "text": "--ink",
+    "title": "--title",
+    "user": "--bubble-me",
+    "userBorder": "--bubble-me-edge",
+    "warn": "--warn"
+  },
+  "semantic": {
+    "ui": {
+      "disabledTint": "#454545",
+      "err": "#381717",
+      "errBorder": "#d94040",
+      "hot": "#ff8026",
+      "link": "#73b8ff",
+      "ok": "#66ff66",
+      "salvage": "#ffa859",
+      "shade": "#0000008c",
+      "warn": "#ffd133"
+    },
+    "text": {
+      "copper": "#eda55f",
+      "gold": "#ffd100",
+      "gray": "#9d9d9d",
+      "head": "#ffd100",
+      "mark": "#c8a24a",
+      "silver": "#c7c7cf",
+      "stall": "#ff8020"
+    },
+    "ref": {
+      "g": "#ffa64d",
+      "i": "#9de89d",
+      "m": "#4fd8c8",
+      "q": "#ffd100",
+      "s": "#71d5ff"
+    }
+  },
+  "factions": {
+    "Alliance": {
+      "tokens": {
+        "accent": "#ffd133",
+        "avatarBg": "#73591f",
+        "bar": "#2e240f",
+        "barHi": "#2e240f",
+        "barLine": null,
+        "barLo": "#2e240f",
+        "bg": "#0d0d12",
+        "body": "#ebebeb",
+        "border": "#8c7333",
+        "bot": "#2b2b30",
+        "botBorder": "#5c5c66",
+        "btnHi": "#a8281d",
+        "btnLo": "#5a0e08",
+        "btnText": "#ffd100",
+        "chatBg": "#141419",
+        "chatBorder": "#404047",
+        "chipBg": "#1a1a1f",
+        "dim": "#b8b8bf",
+        "disabledTint": "#454545",
+        "err": "#381717",
+        "errBorder": "#d94040",
+        "frameHi": "#c8a24a",
+        "frameLo": "#5c4a1c",
+        "grip": "#8c7333",
+        "hot": "#ff8026",
+        "launcherBg": "#1f1a0d",
+        "launcherText": "#ffd966",
+        "link": "#73b8ff",
+        "ok": "#66ff66",
+        "panelBg": "#0f0f14",
+        "salvage": "#ffa859",
+        "sbThumb": "#b39959",
+        "sbTrack": "#33333b",
+        "sel": "#4d401a",
+        "selText": "#ffd133",
+        "shade": "#000000",
+        "text": "#ffffff",
+        "title": "#ffffff",
+        "user": "#1c3d73",
+        "userBorder": "#4d80d9",
+        "warn": "#ffd133"
+      },
+      "alpha": {
+        "bg": 0.9412,
+        "grip": 0.8,
+        "launcherBg": 0.949,
+        "sbThumb": 0.902,
+        "sbTrack": 0.6,
+        "sel": 0.8,
+        "shade": 0.549
+      },
+      "flags": {
+        "btnTint": false
+      },
+      "contrast": {
+        "min": 3.77,
+        "pass": true,
+        "pairs": [
+          {
+            "name": "창 글자 / 창 바탕",
+            "fg": "text",
+            "bg": "bg",
+            "ratio": 17.15,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "보조 글자 / 창 바탕",
+            "fg": "dim",
+            "bg": "bg",
+            "ratio": 8.7,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "링크·알림 글자 / 창 바탕",
+            "fg": "link",
+            "bg": "bg",
+            "ratio": 8.19,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "제목 글자 / 제목 줄",
+            "fg": "title",
+            "bg": "bar",
+            "ratio": 15.27,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "부제(보조) / 제목 줄",
+            "fg": "dim",
+            "bg": "bar",
+            "ratio": 7.74,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "대화 영역 글자 / 대화 영역",
+            "fg": "text",
+            "bg": "chatBg",
+            "ratio": 18.36,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "보조 글자 / 대화 영역",
+            "fg": "dim",
+            "bg": "chatBg",
+            "ratio": 9.31,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "링크 글자 / 대화 영역",
+            "fg": "link",
+            "bg": "chatBg",
+            "ratio": 8.77,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "답 말풍선 본문 / 답 말풍선",
+            "fg": "body",
+            "bg": "bot",
+            "ratio": 11.81,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "보조 글자 / 답 말풍선",
+            "fg": "dim",
+            "bg": "bot",
+            "ratio": 7.14,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "내 말풍선 글자 / 내 말풍선",
+            "fg": "text",
+            "bg": "user",
+            "ratio": 10.69,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "오류 말풍선 본문 / 오류 말풍선",
+            "fg": "body",
+            "bg": "err",
+            "ratio": 13.52,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "패널 글자 / 패널",
+            "fg": "text",
+            "bg": "panelBg",
+            "ratio": 19.11,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "보조 글자 / 패널",
+            "fg": "dim",
+            "bg": "panelBg",
+            "ratio": 9.69,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "선택 항목 글자 / 선택 항목",
+            "fg": "selText",
+            "bg": "sel",
+            "ratio": 8.04,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "항목 시각(보조) / 선택 항목",
+            "fg": "dim",
+            "bg": "sel",
+            "ratio": 5.94,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "버튼 글자 / 버튼 위(btnHi)",
+            "fg": "btnText",
+            "bg": "btnHi",
+            "ratio": 4.81,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "버튼 기본 글자(금색) / 버튼 위(btnHi)",
+            "fg": "btnNative",
+            "bg": "btnHi",
+            "ratio": 4.81,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "버튼 기본 글자(금색) / 버튼 아래(btnLo)",
+            "fg": "btnNative",
+            "bg": "btnLo",
+            "ratio": 9.57,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "버튼 글자 / 버튼 아래(btnLo)",
+            "fg": "btnText",
+            "bg": "btnLo",
+            "ratio": 9.57,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "강조선 / 제목 줄 (비글자)",
+            "fg": "accent",
+            "bg": "bar",
+            "ratio": 10.48,
+            "min": 3.0,
+            "pass": true
+          },
+          {
+            "name": "본인 말풍선 테두리 / 대화 영역 (비글자)",
+            "fg": "userBorder",
+            "bg": "chatBg",
+            "ratio": 4.73,
+            "min": 3.0,
+            "pass": true
+          },
+          {
+            "name": "창 테두리 / 창 바탕 (비글자)",
+            "fg": "border",
+            "bg": "bg",
+            "ratio": 3.77,
+            "min": 3.0,
+            "pass": true
+          },
+          {
+            "name": "경고 / 답 말풍선",
+            "fg": "warn",
+            "bg": "bot",
+            "ratio": 9.67,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "주의(hot) / 답 말풍선",
+            "fg": "hot",
+            "bg": "bot",
+            "ratio": 5.61,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "일부 확인(salvage) / 답 말풍선",
+            "fg": "salvage",
+            "bg": "bot",
+            "ratio": 7.38,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "항목 표지 / 답 말풍선",
+            "fg": "mark",
+            "bg": "bot",
+            "ratio": 5.85,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "머리말·금(gold) / 답 말풍선",
+            "fg": "head",
+            "bg": "bot",
+            "ratio": 9.64,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "은(silver) / 답 말풍선",
+            "fg": "silver",
+            "bg": "bot",
+            "ratio": 8.38,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "동(copper) / 답 말풍선",
+            "fg": "copper",
+            "bg": "bot",
+            "ratio": 6.81,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "회색(gray) / 답 말풍선",
+            "fg": "gray",
+            "bg": "bot",
+            "ratio": 5.19,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "멈춤 줄(stall) / 답 말풍선",
+            "fg": "stall",
+            "bg": "bot",
+            "ratio": 5.61,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "참조 기술(s) / 답 말풍선",
+            "fg": "ref.s",
+            "bg": "bot",
+            "ratio": 8.49,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "참조 아이템(i) / 답 말풍선",
+            "fg": "ref.i",
+            "bg": "bot",
+            "ratio": 9.7,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "참조 퀘스트(q) / 답 말풍선",
+            "fg": "ref.q",
+            "bg": "bot",
+            "ratio": 9.64,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "참조 NPC(g) / 답 말풍선",
+            "fg": "ref.g",
+            "bg": "bot",
+            "ratio": 7.25,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "참조 지도(m) / 답 말풍선",
+            "fg": "ref.m",
+            "bg": "bot",
+            "ratio": 8.04,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "활성(ok) / 패널",
+            "fg": "ok",
+            "bg": "panelBg",
+            "ratio": 14.62,
+            "min": 4.5,
+            "pass": true
+          }
+        ]
+      },
+      "nameKo": "얼라이언스"
+    },
+    "Horde": {
+      "tokens": {
+        "accent": "#ff9a3c",
+        "avatarBg": "#5a2a10",
+        "bar": "#5a2008",
+        "barHi": "#98390c",
+        "barLine": "#f0a468",
+        "barLo": "#451606",
+        "bg": "#0e0a07",
+        "body": "#f0e6dc",
+        "border": "#c4672c",
+        "bot": "#231712",
+        "botBorder": "#5a3822",
+        "btnHi": "#a1390d",
+        "btnLo": "#5e1d06",
+        "btnText": "#fff0c0",
+        "chatBg": "#130d09",
+        "chatBorder": "#4a2a18",
+        "chipBg": "#1c120d",
+        "dim": "#c9b49f",
+        "disabledTint": "#454545",
+        "err": "#381717",
+        "errBorder": "#d94040",
+        "frameHi": "#f0a468",
+        "frameLo": "#8a3f18",
+        "grip": "#c4672c",
+        "hot": "#ff8026",
+        "launcherBg": "#1c0f08",
+        "launcherText": "#ffb067",
+        "link": "#73b8ff",
+        "ok": "#66ff66",
+        "panelBg": "#150e0a",
+        "salvage": "#ffa859",
+        "sbThumb": "#c4672c",
+        "sbTrack": "#3a2214",
+        "sel": "#4a2410",
+        "selText": "#ffb878",
+        "shade": "#000000",
+        "text": "#fff4e6",
+        "title": "#ff9a3c",
+        "user": "#3d1708",
+        "userBorder": "#c4672c",
+        "warn": "#ffd133"
+      },
+      "alpha": {
+        "bg": 0.9412,
+        "grip": 0.8,
+        "launcherBg": 0.949,
+        "sbThumb": 0.902,
+        "sbTrack": 0.6,
+        "sel": 0.8,
+        "shade": 0.549
+      },
+      "flags": {
+        "btnTint": true
+      },
+      "contrast": {
+        "min": 4.47,
+        "pass": true,
+        "pairs": [
+          {
+            "name": "창 글자 / 창 바탕",
+            "fg": "text",
+            "bg": "bg",
+            "ratio": 16.23,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "보조 글자 / 창 바탕",
+            "fg": "dim",
+            "bg": "bg",
+            "ratio": 8.82,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "링크·알림 글자 / 창 바탕",
+            "fg": "link",
+            "bg": "bg",
+            "ratio": 8.42,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "제목 글자 / 제목 줄",
+            "fg": "title",
+            "bg": "bar",
+            "ratio": 6.04,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "부제(보조) / 제목 줄",
+            "fg": "dim",
+            "bg": "bar",
+            "ratio": 6.39,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "대화 영역 글자 / 대화 영역",
+            "fg": "text",
+            "bg": "chatBg",
+            "ratio": 17.75,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "보조 글자 / 대화 영역",
+            "fg": "dim",
+            "bg": "chatBg",
+            "ratio": 9.65,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "링크 글자 / 대화 영역",
+            "fg": "link",
+            "bg": "chatBg",
+            "ratio": 9.21,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "답 말풍선 본문 / 답 말풍선",
+            "fg": "body",
+            "bg": "bot",
+            "ratio": 14.18,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "보조 글자 / 답 말풍선",
+            "fg": "dim",
+            "bg": "bot",
+            "ratio": 8.74,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "내 말풍선 글자 / 내 말풍선",
+            "fg": "text",
+            "bg": "user",
+            "ratio": 14.6,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "오류 말풍선 본문 / 오류 말풍선",
+            "fg": "body",
+            "bg": "err",
+            "ratio": 13.09,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "패널 글자 / 패널",
+            "fg": "text",
+            "bg": "panelBg",
+            "ratio": 17.59,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "보조 글자 / 패널",
+            "fg": "dim",
+            "bg": "panelBg",
+            "ratio": 9.56,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "선택 항목 글자 / 선택 항목",
+            "fg": "selText",
+            "bg": "sel",
+            "ratio": 8.75,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "항목 시각(보조) / 선택 항목",
+            "fg": "dim",
+            "bg": "sel",
+            "ratio": 7.43,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "버튼 글자 / 버튼 위(btnHi)",
+            "fg": "btnText",
+            "bg": "btnHi",
+            "ratio": 5.95,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "버튼 기본 글자(금색) / 버튼 위(btnHi)",
+            "fg": "btnNative",
+            "bg": "btnHi",
+            "ratio": 4.63,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "버튼 기본 글자(금색) / 버튼 아래(btnLo)",
+            "fg": "btnNative",
+            "bg": "btnLo",
+            "ratio": 8.69,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "버튼 글자 / 버튼 아래(btnLo)",
+            "fg": "btnText",
+            "bg": "btnLo",
+            "ratio": 11.17,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "강조선 / 제목 줄 (비글자)",
+            "fg": "accent",
+            "bg": "bar",
+            "ratio": 6.04,
+            "min": 3.0,
+            "pass": true
+          },
+          {
+            "name": "본인 말풍선 테두리 / 대화 영역 (비글자)",
+            "fg": "userBorder",
+            "bg": "chatBg",
+            "ratio": 4.89,
+            "min": 3.0,
+            "pass": true
+          },
+          {
+            "name": "창 테두리 / 창 바탕 (비글자)",
+            "fg": "border",
+            "bg": "bg",
+            "ratio": 4.47,
+            "min": 3.0,
+            "pass": true
+          },
+          {
+            "name": "경고 / 답 말풍선",
+            "fg": "warn",
+            "bg": "bot",
+            "ratio": 11.99,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "주의(hot) / 답 말풍선",
+            "fg": "hot",
+            "bg": "bot",
+            "ratio": 6.96,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "일부 확인(salvage) / 답 말풍선",
+            "fg": "salvage",
+            "bg": "bot",
+            "ratio": 9.14,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "항목 표지 / 답 말풍선",
+            "fg": "mark",
+            "bg": "bot",
+            "ratio": 7.25,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "머리말·금(gold) / 답 말풍선",
+            "fg": "head",
+            "bg": "bot",
+            "ratio": 11.95,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "은(silver) / 답 말풍선",
+            "fg": "silver",
+            "bg": "bot",
+            "ratio": 10.39,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "동(copper) / 답 말풍선",
+            "fg": "copper",
+            "bg": "bot",
+            "ratio": 8.44,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "회색(gray) / 답 말풍선",
+            "fg": "gray",
+            "bg": "bot",
+            "ratio": 6.44,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "멈춤 줄(stall) / 답 말풍선",
+            "fg": "stall",
+            "bg": "bot",
+            "ratio": 6.95,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "참조 기술(s) / 답 말풍선",
+            "fg": "ref.s",
+            "bg": "bot",
+            "ratio": 10.53,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "참조 아이템(i) / 답 말풍선",
+            "fg": "ref.i",
+            "bg": "bot",
+            "ratio": 12.02,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "참조 퀘스트(q) / 답 말풍선",
+            "fg": "ref.q",
+            "bg": "bot",
+            "ratio": 11.95,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "참조 NPC(g) / 답 말풍선",
+            "fg": "ref.g",
+            "bg": "bot",
+            "ratio": 8.99,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "참조 지도(m) / 답 말풍선",
+            "fg": "ref.m",
+            "bg": "bot",
+            "ratio": 9.97,
+            "min": 4.5,
+            "pass": true
+          },
+          {
+            "name": "활성(ok) / 패널",
+            "fg": "ok",
+            "bg": "panelBg",
+            "ratio": 14.61,
+            "min": 4.5,
+            "pass": true
+          }
+        ]
+      },
+      "nameKo": "호드"
+    }
+  },
+  "races": {
+    "Human": {
+      "name": "인간",
+      "listed": true,
+      "faction": "Alliance",
+      "factions": [
+        "Alliance"
+      ],
+      "accent": "#ffe27a",
+      "btnHi": "#1d4ba3",
+      "btnLo": "#0e2658",
+      "palettes": {
+        "Alliance": {
+          "tokens": {
+            "accent": "#ffe27a",
+            "avatarBg": "#73591f",
+            "bar": "#2e240f",
+            "barHi": "#2e240f",
+            "barLine": "#ffe27a",
+            "barLo": "#2e240f",
+            "bg": "#0d0d12",
+            "body": "#ebebeb",
+            "border": "#8c7333",
+            "bot": "#2b2b30",
+            "botBorder": "#5c5c66",
+            "btnHi": "#1d4ba3",
+            "btnLo": "#0e2658",
+            "btnText": "#fff0c0",
+            "chatBg": "#141419",
+            "chatBorder": "#404047",
+            "chipBg": "#1a1a1f",
+            "dim": "#b8b8bf",
+            "disabledTint": "#454545",
+            "err": "#381717",
+            "errBorder": "#d94040",
+            "frameHi": "#c8a24a",
+            "frameLo": "#5c4a1c",
+            "grip": "#ffe27a",
+            "hot": "#ff8026",
+            "launcherBg": "#1f1a0d",
+            "launcherText": "#ffd966",
+            "link": "#73b8ff",
+            "ok": "#66ff66",
+            "panelBg": "#0f0f14",
+            "salvage": "#ffa859",
+            "sbThumb": "#ffe27a",
+            "sbTrack": "#33333b",
+            "sel": "#4f4831",
+            "selText": "#ffe27a",
+            "shade": "#000000",
+            "text": "#ffffff",
+            "title": "#ffe27a",
+            "user": "#1c3d73",
+            "userBorder": "#ffe27a",
+            "warn": "#ffd133"
+          },
+          "alpha": {
+            "bg": 0.9412,
+            "grip": 0.8,
+            "launcherBg": 0.949,
+            "sbThumb": 0.9,
+            "sbTrack": 0.6,
+            "sel": 0.85,
+            "shade": 0.549
+          },
+          "flags": {
+            "btnTint": true
+          },
+          "contrast": {
+            "min": 3.77,
+            "pass": true,
+            "pairs": [
+              {
+                "name": "창 글자 / 창 바탕",
+                "fg": "text",
+                "bg": "bg",
+                "ratio": 17.15,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 창 바탕",
+                "fg": "dim",
+                "bg": "bg",
+                "ratio": 8.7,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "링크·알림 글자 / 창 바탕",
+                "fg": "link",
+                "bg": "bg",
+                "ratio": 8.19,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "제목 글자 / 제목 줄",
+                "fg": "title",
+                "bg": "bar",
+                "ratio": 11.93,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "부제(보조) / 제목 줄",
+                "fg": "dim",
+                "bg": "bar",
+                "ratio": 7.74,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "대화 영역 글자 / 대화 영역",
+                "fg": "text",
+                "bg": "chatBg",
+                "ratio": 18.36,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 대화 영역",
+                "fg": "dim",
+                "bg": "chatBg",
+                "ratio": 9.31,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "링크 글자 / 대화 영역",
+                "fg": "link",
+                "bg": "chatBg",
+                "ratio": 8.77,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "답 말풍선 본문 / 답 말풍선",
+                "fg": "body",
+                "bg": "bot",
+                "ratio": 11.81,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 답 말풍선",
+                "fg": "dim",
+                "bg": "bot",
+                "ratio": 7.14,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "내 말풍선 글자 / 내 말풍선",
+                "fg": "text",
+                "bg": "user",
+                "ratio": 10.69,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "오류 말풍선 본문 / 오류 말풍선",
+                "fg": "body",
+                "bg": "err",
+                "ratio": 13.52,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "패널 글자 / 패널",
+                "fg": "text",
+                "bg": "panelBg",
+                "ratio": 19.11,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 패널",
+                "fg": "dim",
+                "bg": "panelBg",
+                "ratio": 9.69,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "선택 항목 글자 / 선택 항목",
+                "fg": "selText",
+                "bg": "sel",
+                "ratio": 8.08,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "항목 시각(보조) / 선택 항목",
+                "fg": "dim",
+                "bg": "sel",
+                "ratio": 5.24,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 글자 / 버튼 위(btnHi)",
+                "fg": "btnText",
+                "bg": "btnHi",
+                "ratio": 7.14,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 기본 글자(금색) / 버튼 위(btnHi)",
+                "fg": "btnNative",
+                "bg": "btnHi",
+                "ratio": 5.55,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 기본 글자(금색) / 버튼 아래(btnLo)",
+                "fg": "btnNative",
+                "bg": "btnLo",
+                "ratio": 10.0,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 글자 / 버튼 아래(btnLo)",
+                "fg": "btnText",
+                "bg": "btnLo",
+                "ratio": 12.86,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "강조선 / 제목 줄 (비글자)",
+                "fg": "accent",
+                "bg": "bar",
+                "ratio": 11.93,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "본인 말풍선 테두리 / 대화 영역 (비글자)",
+                "fg": "userBorder",
+                "bg": "chatBg",
+                "ratio": 14.35,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "창 테두리 / 창 바탕 (비글자)",
+                "fg": "border",
+                "bg": "bg",
+                "ratio": 3.77,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "경고 / 답 말풍선",
+                "fg": "warn",
+                "bg": "bot",
+                "ratio": 9.67,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "주의(hot) / 답 말풍선",
+                "fg": "hot",
+                "bg": "bot",
+                "ratio": 5.61,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "일부 확인(salvage) / 답 말풍선",
+                "fg": "salvage",
+                "bg": "bot",
+                "ratio": 7.38,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "항목 표지 / 답 말풍선",
+                "fg": "mark",
+                "bg": "bot",
+                "ratio": 5.85,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "머리말·금(gold) / 답 말풍선",
+                "fg": "head",
+                "bg": "bot",
+                "ratio": 9.64,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "은(silver) / 답 말풍선",
+                "fg": "silver",
+                "bg": "bot",
+                "ratio": 8.38,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "동(copper) / 답 말풍선",
+                "fg": "copper",
+                "bg": "bot",
+                "ratio": 6.81,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "회색(gray) / 답 말풍선",
+                "fg": "gray",
+                "bg": "bot",
+                "ratio": 5.19,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "멈춤 줄(stall) / 답 말풍선",
+                "fg": "stall",
+                "bg": "bot",
+                "ratio": 5.61,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 기술(s) / 답 말풍선",
+                "fg": "ref.s",
+                "bg": "bot",
+                "ratio": 8.49,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 아이템(i) / 답 말풍선",
+                "fg": "ref.i",
+                "bg": "bot",
+                "ratio": 9.7,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 퀘스트(q) / 답 말풍선",
+                "fg": "ref.q",
+                "bg": "bot",
+                "ratio": 9.64,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 NPC(g) / 답 말풍선",
+                "fg": "ref.g",
+                "bg": "bot",
+                "ratio": 7.25,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 지도(m) / 답 말풍선",
+                "fg": "ref.m",
+                "bg": "bot",
+                "ratio": 8.04,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "활성(ok) / 패널",
+                "fg": "ok",
+                "bg": "panelBg",
+                "ratio": 14.62,
+                "min": 4.5,
+                "pass": true
+              }
+            ]
+          }
+        }
+      }
+    },
+    "Dwarf": {
+      "name": "드워프",
+      "listed": true,
+      "faction": "Alliance",
+      "factions": [
+        "Alliance"
+      ],
+      "accent": "#c99a5b",
+      "btnHi": "#46586a",
+      "btnLo": "#26303b",
+      "palettes": {
+        "Alliance": {
+          "tokens": {
+            "accent": "#c99a5b",
+            "avatarBg": "#73591f",
+            "bar": "#2e240f",
+            "barHi": "#2e240f",
+            "barLine": "#c99a5b",
+            "barLo": "#2e240f",
+            "bg": "#0d0d12",
+            "body": "#ebebeb",
+            "border": "#8c7333",
+            "bot": "#2b2b30",
+            "botBorder": "#5c5c66",
+            "btnHi": "#46586a",
+            "btnLo": "#26303b",
+            "btnText": "#fff0c0",
+            "chatBg": "#141419",
+            "chatBorder": "#404047",
+            "chipBg": "#1a1a1f",
+            "dim": "#b8b8bf",
+            "disabledTint": "#454545",
+            "err": "#381717",
+            "errBorder": "#d94040",
+            "frameHi": "#c8a24a",
+            "frameLo": "#5c4a1c",
+            "grip": "#c99a5b",
+            "hot": "#ff8026",
+            "launcherBg": "#1f1a0d",
+            "launcherText": "#ffd966",
+            "link": "#73b8ff",
+            "ok": "#66ff66",
+            "panelBg": "#0f0f14",
+            "salvage": "#ffa859",
+            "sbThumb": "#c99a5b",
+            "sbTrack": "#33333b",
+            "sel": "#41352a",
+            "selText": "#c99a5b",
+            "shade": "#000000",
+            "text": "#ffffff",
+            "title": "#c99a5b",
+            "user": "#1c3d73",
+            "userBorder": "#c99a5b",
+            "warn": "#ffd133"
+          },
+          "alpha": {
+            "bg": 0.9412,
+            "grip": 0.8,
+            "launcherBg": 0.949,
+            "sbThumb": 0.9,
+            "sbTrack": 0.6,
+            "sel": 0.85,
+            "shade": 0.549
+          },
+          "flags": {
+            "btnTint": true
+          },
+          "contrast": {
+            "min": 3.77,
+            "pass": true,
+            "pairs": [
+              {
+                "name": "창 글자 / 창 바탕",
+                "fg": "text",
+                "bg": "bg",
+                "ratio": 17.15,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 창 바탕",
+                "fg": "dim",
+                "bg": "bg",
+                "ratio": 8.7,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "링크·알림 글자 / 창 바탕",
+                "fg": "link",
+                "bg": "bg",
+                "ratio": 8.19,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "제목 글자 / 제목 줄",
+                "fg": "title",
+                "bg": "bar",
+                "ratio": 6.0,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "부제(보조) / 제목 줄",
+                "fg": "dim",
+                "bg": "bar",
+                "ratio": 7.74,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "대화 영역 글자 / 대화 영역",
+                "fg": "text",
+                "bg": "chatBg",
+                "ratio": 18.36,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 대화 영역",
+                "fg": "dim",
+                "bg": "chatBg",
+                "ratio": 9.31,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "링크 글자 / 대화 영역",
+                "fg": "link",
+                "bg": "chatBg",
+                "ratio": 8.77,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "답 말풍선 본문 / 답 말풍선",
+                "fg": "body",
+                "bg": "bot",
+                "ratio": 11.81,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 답 말풍선",
+                "fg": "dim",
+                "bg": "bot",
+                "ratio": 7.14,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "내 말풍선 글자 / 내 말풍선",
+                "fg": "text",
+                "bg": "user",
+                "ratio": 10.69,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "오류 말풍선 본문 / 오류 말풍선",
+                "fg": "body",
+                "bg": "err",
+                "ratio": 13.52,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "패널 글자 / 패널",
+                "fg": "text",
+                "bg": "panelBg",
+                "ratio": 19.11,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 패널",
+                "fg": "dim",
+                "bg": "panelBg",
+                "ratio": 9.69,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "선택 항목 글자 / 선택 항목",
+                "fg": "selText",
+                "bg": "sel",
+                "ratio": 5.06,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "항목 시각(보조) / 선택 항목",
+                "fg": "dim",
+                "bg": "sel",
+                "ratio": 6.52,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 글자 / 버튼 위(btnHi)",
+                "fg": "btnText",
+                "bg": "btnHi",
+                "ratio": 6.45,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 기본 글자(금색) / 버튼 위(btnHi)",
+                "fg": "btnNative",
+                "bg": "btnHi",
+                "ratio": 5.02,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 기본 글자(금색) / 버튼 아래(btnLo)",
+                "fg": "btnNative",
+                "bg": "btnLo",
+                "ratio": 9.16,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 글자 / 버튼 아래(btnLo)",
+                "fg": "btnText",
+                "bg": "btnLo",
+                "ratio": 11.78,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "강조선 / 제목 줄 (비글자)",
+                "fg": "accent",
+                "bg": "bar",
+                "ratio": 6.0,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "본인 말풍선 테두리 / 대화 영역 (비글자)",
+                "fg": "userBorder",
+                "bg": "chatBg",
+                "ratio": 7.22,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "창 테두리 / 창 바탕 (비글자)",
+                "fg": "border",
+                "bg": "bg",
+                "ratio": 3.77,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "경고 / 답 말풍선",
+                "fg": "warn",
+                "bg": "bot",
+                "ratio": 9.67,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "주의(hot) / 답 말풍선",
+                "fg": "hot",
+                "bg": "bot",
+                "ratio": 5.61,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "일부 확인(salvage) / 답 말풍선",
+                "fg": "salvage",
+                "bg": "bot",
+                "ratio": 7.38,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "항목 표지 / 답 말풍선",
+                "fg": "mark",
+                "bg": "bot",
+                "ratio": 5.85,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "머리말·금(gold) / 답 말풍선",
+                "fg": "head",
+                "bg": "bot",
+                "ratio": 9.64,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "은(silver) / 답 말풍선",
+                "fg": "silver",
+                "bg": "bot",
+                "ratio": 8.38,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "동(copper) / 답 말풍선",
+                "fg": "copper",
+                "bg": "bot",
+                "ratio": 6.81,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "회색(gray) / 답 말풍선",
+                "fg": "gray",
+                "bg": "bot",
+                "ratio": 5.19,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "멈춤 줄(stall) / 답 말풍선",
+                "fg": "stall",
+                "bg": "bot",
+                "ratio": 5.61,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 기술(s) / 답 말풍선",
+                "fg": "ref.s",
+                "bg": "bot",
+                "ratio": 8.49,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 아이템(i) / 답 말풍선",
+                "fg": "ref.i",
+                "bg": "bot",
+                "ratio": 9.7,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 퀘스트(q) / 답 말풍선",
+                "fg": "ref.q",
+                "bg": "bot",
+                "ratio": 9.64,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 NPC(g) / 답 말풍선",
+                "fg": "ref.g",
+                "bg": "bot",
+                "ratio": 7.25,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 지도(m) / 답 말풍선",
+                "fg": "ref.m",
+                "bg": "bot",
+                "ratio": 8.04,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "활성(ok) / 패널",
+                "fg": "ok",
+                "bg": "panelBg",
+                "ratio": 14.62,
+                "min": 4.5,
+                "pass": true
+              }
+            ]
+          }
+        }
+      }
+    },
+    "NightElf": {
+      "name": "나이트 엘프",
+      "listed": true,
+      "faction": "Alliance",
+      "factions": [
+        "Alliance"
+      ],
+      "accent": "#8fe3d8",
+      "btnHi": "#1a6565",
+      "btnLo": "#0d3a3c",
+      "palettes": {
+        "Alliance": {
+          "tokens": {
+            "accent": "#8fe3d8",
+            "avatarBg": "#73591f",
+            "bar": "#2e240f",
+            "barHi": "#2e240f",
+            "barLine": "#8fe3d8",
+            "barLo": "#2e240f",
+            "bg": "#0d0d12",
+            "body": "#ebebeb",
+            "border": "#8c7333",
+            "bot": "#2b2b30",
+            "botBorder": "#5c5c66",
+            "btnHi": "#1a6565",
+            "btnLo": "#0d3a3c",
+            "btnText": "#fff0c0",
+            "chatBg": "#141419",
+            "chatBorder": "#404047",
+            "chipBg": "#1a1a1f",
+            "dim": "#b8b8bf",
+            "disabledTint": "#454545",
+            "err": "#381717",
+            "errBorder": "#d94040",
+            "frameHi": "#c8a24a",
+            "frameLo": "#5c4a1c",
+            "grip": "#8fe3d8",
+            "hot": "#ff8026",
+            "launcherBg": "#1f1a0d",
+            "launcherText": "#ffd966",
+            "link": "#73b8ff",
+            "ok": "#66ff66",
+            "panelBg": "#0f0f14",
+            "salvage": "#ffa859",
+            "sbThumb": "#8fe3d8",
+            "sbTrack": "#33333b",
+            "sel": "#334849",
+            "selText": "#8fe3d8",
+            "shade": "#000000",
+            "text": "#ffffff",
+            "title": "#8fe3d8",
+            "user": "#1c3d73",
+            "userBorder": "#8fe3d8",
+            "warn": "#ffd133"
+          },
+          "alpha": {
+            "bg": 0.9412,
+            "grip": 0.8,
+            "launcherBg": 0.949,
+            "sbThumb": 0.9,
+            "sbTrack": 0.6,
+            "sel": 0.85,
+            "shade": 0.549
+          },
+          "flags": {
+            "btnTint": true
+          },
+          "contrast": {
+            "min": 3.77,
+            "pass": true,
+            "pairs": [
+              {
+                "name": "창 글자 / 창 바탕",
+                "fg": "text",
+                "bg": "bg",
+                "ratio": 17.15,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 창 바탕",
+                "fg": "dim",
+                "bg": "bg",
+                "ratio": 8.7,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "링크·알림 글자 / 창 바탕",
+                "fg": "link",
+                "bg": "bg",
+                "ratio": 8.19,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "제목 글자 / 제목 줄",
+                "fg": "title",
+                "bg": "bar",
+                "ratio": 10.29,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "부제(보조) / 제목 줄",
+                "fg": "dim",
+                "bg": "bar",
+                "ratio": 7.74,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "대화 영역 글자 / 대화 영역",
+                "fg": "text",
+                "bg": "chatBg",
+                "ratio": 18.36,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 대화 영역",
+                "fg": "dim",
+                "bg": "chatBg",
+                "ratio": 9.31,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "링크 글자 / 대화 영역",
+                "fg": "link",
+                "bg": "chatBg",
+                "ratio": 8.77,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "답 말풍선 본문 / 답 말풍선",
+                "fg": "body",
+                "bg": "bot",
+                "ratio": 11.81,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 답 말풍선",
+                "fg": "dim",
+                "bg": "bot",
+                "ratio": 7.14,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "내 말풍선 글자 / 내 말풍선",
+                "fg": "text",
+                "bg": "user",
+                "ratio": 10.69,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "오류 말풍선 본문 / 오류 말풍선",
+                "fg": "body",
+                "bg": "err",
+                "ratio": 13.52,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "패널 글자 / 패널",
+                "fg": "text",
+                "bg": "panelBg",
+                "ratio": 19.11,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 패널",
+                "fg": "dim",
+                "bg": "panelBg",
+                "ratio": 9.69,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "선택 항목 글자 / 선택 항목",
+                "fg": "selText",
+                "bg": "sel",
+                "ratio": 7.34,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "항목 시각(보조) / 선택 항목",
+                "fg": "dim",
+                "bg": "sel",
+                "ratio": 5.52,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 글자 / 버튼 위(btnHi)",
+                "fg": "btnText",
+                "bg": "btnHi",
+                "ratio": 5.97,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 기본 글자(금색) / 버튼 위(btnHi)",
+                "fg": "btnNative",
+                "bg": "btnHi",
+                "ratio": 4.65,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 기본 글자(금색) / 버튼 아래(btnLo)",
+                "fg": "btnNative",
+                "bg": "btnLo",
+                "ratio": 8.52,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 글자 / 버튼 아래(btnLo)",
+                "fg": "btnText",
+                "bg": "btnLo",
+                "ratio": 10.95,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "강조선 / 제목 줄 (비글자)",
+                "fg": "accent",
+                "bg": "bar",
+                "ratio": 10.29,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "본인 말풍선 테두리 / 대화 영역 (비글자)",
+                "fg": "userBorder",
+                "bg": "chatBg",
+                "ratio": 12.37,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "창 테두리 / 창 바탕 (비글자)",
+                "fg": "border",
+                "bg": "bg",
+                "ratio": 3.77,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "경고 / 답 말풍선",
+                "fg": "warn",
+                "bg": "bot",
+                "ratio": 9.67,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "주의(hot) / 답 말풍선",
+                "fg": "hot",
+                "bg": "bot",
+                "ratio": 5.61,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "일부 확인(salvage) / 답 말풍선",
+                "fg": "salvage",
+                "bg": "bot",
+                "ratio": 7.38,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "항목 표지 / 답 말풍선",
+                "fg": "mark",
+                "bg": "bot",
+                "ratio": 5.85,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "머리말·금(gold) / 답 말풍선",
+                "fg": "head",
+                "bg": "bot",
+                "ratio": 9.64,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "은(silver) / 답 말풍선",
+                "fg": "silver",
+                "bg": "bot",
+                "ratio": 8.38,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "동(copper) / 답 말풍선",
+                "fg": "copper",
+                "bg": "bot",
+                "ratio": 6.81,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "회색(gray) / 답 말풍선",
+                "fg": "gray",
+                "bg": "bot",
+                "ratio": 5.19,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "멈춤 줄(stall) / 답 말풍선",
+                "fg": "stall",
+                "bg": "bot",
+                "ratio": 5.61,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 기술(s) / 답 말풍선",
+                "fg": "ref.s",
+                "bg": "bot",
+                "ratio": 8.49,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 아이템(i) / 답 말풍선",
+                "fg": "ref.i",
+                "bg": "bot",
+                "ratio": 9.7,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 퀘스트(q) / 답 말풍선",
+                "fg": "ref.q",
+                "bg": "bot",
+                "ratio": 9.64,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 NPC(g) / 답 말풍선",
+                "fg": "ref.g",
+                "bg": "bot",
+                "ratio": 7.25,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 지도(m) / 답 말풍선",
+                "fg": "ref.m",
+                "bg": "bot",
+                "ratio": 8.04,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "활성(ok) / 패널",
+                "fg": "ok",
+                "bg": "panelBg",
+                "ratio": 14.62,
+                "min": 4.5,
+                "pass": true
+              }
+            ]
+          }
+        }
+      }
+    },
+    "Gnome": {
+      "name": "노움",
+      "listed": true,
+      "faction": "Alliance",
+      "factions": [
+        "Alliance"
+      ],
+      "accent": "#f07a3a",
+      "btnHi": "#11656f",
+      "btnLo": "#0a3a41",
+      "palettes": {
+        "Alliance": {
+          "tokens": {
+            "accent": "#f07a3a",
+            "avatarBg": "#73591f",
+            "bar": "#2e240f",
+            "barHi": "#2e240f",
+            "barLine": "#f07a3a",
+            "barLo": "#2e240f",
+            "bg": "#0d0d12",
+            "body": "#ebebeb",
+            "border": "#8c7333",
+            "bot": "#2b2b30",
+            "botBorder": "#5c5c66",
+            "btnHi": "#11656f",
+            "btnLo": "#0a3a41",
+            "btnText": "#fff0c0",
+            "chatBg": "#141419",
+            "chatBorder": "#404047",
+            "chipBg": "#1a1a1f",
+            "dim": "#b8b8bf",
+            "disabledTint": "#454545",
+            "err": "#381717",
+            "errBorder": "#d94040",
+            "frameHi": "#c8a24a",
+            "frameLo": "#5c4a1c",
+            "grip": "#f07a3a",
+            "hot": "#ff8026",
+            "launcherBg": "#1f1a0d",
+            "launcherText": "#ffd966",
+            "link": "#73b8ff",
+            "ok": "#66ff66",
+            "panelBg": "#0f0f14",
+            "salvage": "#ffa859",
+            "sbThumb": "#f07a3a",
+            "sbTrack": "#33333b",
+            "sel": "#4b2e21",
+            "selText": "#f07a3a",
+            "shade": "#000000",
+            "text": "#ffffff",
+            "title": "#f07a3a",
+            "user": "#1c3d73",
+            "userBorder": "#f07a3a",
+            "warn": "#ffd133"
+          },
+          "alpha": {
+            "bg": 0.9412,
+            "grip": 0.8,
+            "launcherBg": 0.949,
+            "sbThumb": 0.9,
+            "sbTrack": 0.6,
+            "sel": 0.85,
+            "shade": 0.549
+          },
+          "flags": {
+            "btnTint": true
+          },
+          "contrast": {
+            "min": 3.77,
+            "pass": true,
+            "pairs": [
+              {
+                "name": "창 글자 / 창 바탕",
+                "fg": "text",
+                "bg": "bg",
+                "ratio": 17.15,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 창 바탕",
+                "fg": "dim",
+                "bg": "bg",
+                "ratio": 8.7,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "링크·알림 글자 / 창 바탕",
+                "fg": "link",
+                "bg": "bg",
+                "ratio": 8.19,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "제목 글자 / 제목 줄",
+                "fg": "title",
+                "bg": "bar",
+                "ratio": 5.49,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "부제(보조) / 제목 줄",
+                "fg": "dim",
+                "bg": "bar",
+                "ratio": 7.74,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "대화 영역 글자 / 대화 영역",
+                "fg": "text",
+                "bg": "chatBg",
+                "ratio": 18.36,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 대화 영역",
+                "fg": "dim",
+                "bg": "chatBg",
+                "ratio": 9.31,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "링크 글자 / 대화 영역",
+                "fg": "link",
+                "bg": "chatBg",
+                "ratio": 8.77,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "답 말풍선 본문 / 답 말풍선",
+                "fg": "body",
+                "bg": "bot",
+                "ratio": 11.81,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 답 말풍선",
+                "fg": "dim",
+                "bg": "bot",
+                "ratio": 7.14,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "내 말풍선 글자 / 내 말풍선",
+                "fg": "text",
+                "bg": "user",
+                "ratio": 10.69,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "오류 말풍선 본문 / 오류 말풍선",
+                "fg": "body",
+                "bg": "err",
+                "ratio": 13.52,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "패널 글자 / 패널",
+                "fg": "text",
+                "bg": "panelBg",
+                "ratio": 19.11,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 패널",
+                "fg": "dim",
+                "bg": "panelBg",
+                "ratio": 9.69,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "선택 항목 글자 / 선택 항목",
+                "fg": "selText",
+                "bg": "sel",
+                "ratio": 4.75,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "항목 시각(보조) / 선택 항목",
+                "fg": "dim",
+                "bg": "sel",
+                "ratio": 6.69,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 글자 / 버튼 위(btnHi)",
+                "fg": "btnText",
+                "bg": "btnHi",
+                "ratio": 5.93,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 기본 글자(금색) / 버튼 위(btnHi)",
+                "fg": "btnNative",
+                "bg": "btnHi",
+                "ratio": 4.61,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 기본 글자(금색) / 버튼 아래(btnLo)",
+                "fg": "btnNative",
+                "bg": "btnLo",
+                "ratio": 8.48,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 글자 / 버튼 아래(btnLo)",
+                "fg": "btnText",
+                "bg": "btnLo",
+                "ratio": 10.9,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "강조선 / 제목 줄 (비글자)",
+                "fg": "accent",
+                "bg": "bar",
+                "ratio": 5.49,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "본인 말풍선 테두리 / 대화 영역 (비글자)",
+                "fg": "userBorder",
+                "bg": "chatBg",
+                "ratio": 6.6,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "창 테두리 / 창 바탕 (비글자)",
+                "fg": "border",
+                "bg": "bg",
+                "ratio": 3.77,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "경고 / 답 말풍선",
+                "fg": "warn",
+                "bg": "bot",
+                "ratio": 9.67,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "주의(hot) / 답 말풍선",
+                "fg": "hot",
+                "bg": "bot",
+                "ratio": 5.61,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "일부 확인(salvage) / 답 말풍선",
+                "fg": "salvage",
+                "bg": "bot",
+                "ratio": 7.38,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "항목 표지 / 답 말풍선",
+                "fg": "mark",
+                "bg": "bot",
+                "ratio": 5.85,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "머리말·금(gold) / 답 말풍선",
+                "fg": "head",
+                "bg": "bot",
+                "ratio": 9.64,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "은(silver) / 답 말풍선",
+                "fg": "silver",
+                "bg": "bot",
+                "ratio": 8.38,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "동(copper) / 답 말풍선",
+                "fg": "copper",
+                "bg": "bot",
+                "ratio": 6.81,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "회색(gray) / 답 말풍선",
+                "fg": "gray",
+                "bg": "bot",
+                "ratio": 5.19,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "멈춤 줄(stall) / 답 말풍선",
+                "fg": "stall",
+                "bg": "bot",
+                "ratio": 5.61,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 기술(s) / 답 말풍선",
+                "fg": "ref.s",
+                "bg": "bot",
+                "ratio": 8.49,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 아이템(i) / 답 말풍선",
+                "fg": "ref.i",
+                "bg": "bot",
+                "ratio": 9.7,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 퀘스트(q) / 답 말풍선",
+                "fg": "ref.q",
+                "bg": "bot",
+                "ratio": 9.64,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 NPC(g) / 답 말풍선",
+                "fg": "ref.g",
+                "bg": "bot",
+                "ratio": 7.25,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 지도(m) / 답 말풍선",
+                "fg": "ref.m",
+                "bg": "bot",
+                "ratio": 8.04,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "활성(ok) / 패널",
+                "fg": "ok",
+                "bg": "panelBg",
+                "ratio": 14.62,
+                "min": 4.5,
+                "pass": true
+              }
+            ]
+          }
+        }
+      }
+    },
+    "Orc": {
+      "name": "오크",
+      "listed": true,
+      "faction": "Horde",
+      "factions": [
+        "Horde"
+      ],
+      "accent": "#ff7048",
+      "btnHi": "#565a62",
+      "btnLo": "#2a2c31",
+      "palettes": {
+        "Horde": {
+          "tokens": {
+            "accent": "#ff7048",
+            "avatarBg": "#5a2a10",
+            "bar": "#5a2008",
+            "barHi": "#98390c",
+            "barLine": "#ff7048",
+            "barLo": "#451606",
+            "bg": "#0e0a07",
+            "body": "#f0e6dc",
+            "border": "#c4672c",
+            "bot": "#231712",
+            "botBorder": "#5a3822",
+            "btnHi": "#565a62",
+            "btnLo": "#2a2c31",
+            "btnText": "#fff0c0",
+            "chatBg": "#130d09",
+            "chatBorder": "#4a2a18",
+            "chipBg": "#1c120d",
+            "dim": "#c9b49f",
+            "disabledTint": "#454545",
+            "err": "#381717",
+            "errBorder": "#d94040",
+            "frameHi": "#f0a468",
+            "frameLo": "#8a3f18",
+            "grip": "#ff7048",
+            "hot": "#ff8026",
+            "launcherBg": "#1c0f08",
+            "launcherText": "#ffb067",
+            "link": "#73b8ff",
+            "ok": "#66ff66",
+            "panelBg": "#150e0a",
+            "salvage": "#ffa859",
+            "sbThumb": "#ff7048",
+            "sbTrack": "#3a2214",
+            "sel": "#4e2619",
+            "selText": "#ff7048",
+            "shade": "#000000",
+            "text": "#fff4e6",
+            "title": "#ff7048",
+            "user": "#3d1708",
+            "userBorder": "#ff7048",
+            "warn": "#ffd133"
+          },
+          "alpha": {
+            "bg": 0.9412,
+            "grip": 0.8,
+            "launcherBg": 0.949,
+            "sbThumb": 0.9,
+            "sbTrack": 0.6,
+            "sel": 0.85,
+            "shade": 0.549
+          },
+          "flags": {
+            "btnTint": true
+          },
+          "contrast": {
+            "min": 4.47,
+            "pass": true,
+            "pairs": [
+              {
+                "name": "창 글자 / 창 바탕",
+                "fg": "text",
+                "bg": "bg",
+                "ratio": 16.23,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 창 바탕",
+                "fg": "dim",
+                "bg": "bg",
+                "ratio": 8.82,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "링크·알림 글자 / 창 바탕",
+                "fg": "link",
+                "bg": "bg",
+                "ratio": 8.42,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "제목 글자 / 제목 줄",
+                "fg": "title",
+                "bg": "bar",
+                "ratio": 4.66,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "부제(보조) / 제목 줄",
+                "fg": "dim",
+                "bg": "bar",
+                "ratio": 6.39,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "대화 영역 글자 / 대화 영역",
+                "fg": "text",
+                "bg": "chatBg",
+                "ratio": 17.75,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 대화 영역",
+                "fg": "dim",
+                "bg": "chatBg",
+                "ratio": 9.65,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "링크 글자 / 대화 영역",
+                "fg": "link",
+                "bg": "chatBg",
+                "ratio": 9.21,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "답 말풍선 본문 / 답 말풍선",
+                "fg": "body",
+                "bg": "bot",
+                "ratio": 14.18,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 답 말풍선",
+                "fg": "dim",
+                "bg": "bot",
+                "ratio": 8.74,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "내 말풍선 글자 / 내 말풍선",
+                "fg": "text",
+                "bg": "user",
+                "ratio": 14.6,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "오류 말풍선 본문 / 오류 말풍선",
+                "fg": "body",
+                "bg": "err",
+                "ratio": 13.09,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "패널 글자 / 패널",
+                "fg": "text",
+                "bg": "panelBg",
+                "ratio": 17.59,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 패널",
+                "fg": "dim",
+                "bg": "panelBg",
+                "ratio": 9.56,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "선택 항목 글자 / 선택 항목",
+                "fg": "selText",
+                "bg": "sel",
+                "ratio": 5.13,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "항목 시각(보조) / 선택 항목",
+                "fg": "dim",
+                "bg": "sel",
+                "ratio": 7.04,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 글자 / 버튼 위(btnHi)",
+                "fg": "btnText",
+                "bg": "btnHi",
+                "ratio": 6.09,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 기본 글자(금색) / 버튼 위(btnHi)",
+                "fg": "btnNative",
+                "bg": "btnHi",
+                "ratio": 4.74,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 기본 글자(금색) / 버튼 아래(btnLo)",
+                "fg": "btnNative",
+                "bg": "btnLo",
+                "ratio": 9.56,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 글자 / 버튼 아래(btnLo)",
+                "fg": "btnText",
+                "bg": "btnLo",
+                "ratio": 12.29,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "강조선 / 제목 줄 (비글자)",
+                "fg": "accent",
+                "bg": "bar",
+                "ratio": 4.66,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "본인 말풍선 테두리 / 대화 영역 (비글자)",
+                "fg": "userBorder",
+                "bg": "chatBg",
+                "ratio": 7.04,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "창 테두리 / 창 바탕 (비글자)",
+                "fg": "border",
+                "bg": "bg",
+                "ratio": 4.47,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "경고 / 답 말풍선",
+                "fg": "warn",
+                "bg": "bot",
+                "ratio": 11.99,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "주의(hot) / 답 말풍선",
+                "fg": "hot",
+                "bg": "bot",
+                "ratio": 6.96,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "일부 확인(salvage) / 답 말풍선",
+                "fg": "salvage",
+                "bg": "bot",
+                "ratio": 9.14,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "항목 표지 / 답 말풍선",
+                "fg": "mark",
+                "bg": "bot",
+                "ratio": 7.25,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "머리말·금(gold) / 답 말풍선",
+                "fg": "head",
+                "bg": "bot",
+                "ratio": 11.95,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "은(silver) / 답 말풍선",
+                "fg": "silver",
+                "bg": "bot",
+                "ratio": 10.39,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "동(copper) / 답 말풍선",
+                "fg": "copper",
+                "bg": "bot",
+                "ratio": 8.44,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "회색(gray) / 답 말풍선",
+                "fg": "gray",
+                "bg": "bot",
+                "ratio": 6.44,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "멈춤 줄(stall) / 답 말풍선",
+                "fg": "stall",
+                "bg": "bot",
+                "ratio": 6.95,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 기술(s) / 답 말풍선",
+                "fg": "ref.s",
+                "bg": "bot",
+                "ratio": 10.53,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 아이템(i) / 답 말풍선",
+                "fg": "ref.i",
+                "bg": "bot",
+                "ratio": 12.02,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 퀘스트(q) / 답 말풍선",
+                "fg": "ref.q",
+                "bg": "bot",
+                "ratio": 11.95,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 NPC(g) / 답 말풍선",
+                "fg": "ref.g",
+                "bg": "bot",
+                "ratio": 8.99,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 지도(m) / 답 말풍선",
+                "fg": "ref.m",
+                "bg": "bot",
+                "ratio": 9.97,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "활성(ok) / 패널",
+                "fg": "ok",
+                "bg": "panelBg",
+                "ratio": 14.61,
+                "min": 4.5,
+                "pass": true
+              }
+            ]
+          }
+        }
+      }
+    },
+    "Scourge": {
+      "name": "언데드",
+      "listed": true,
+      "faction": "Horde",
+      "factions": [
+        "Horde"
+      ],
+      "accent": "#b5dc96",
+      "btnHi": "#3f5a2c",
+      "btnLo": "#1f2d15",
+      "palettes": {
+        "Horde": {
+          "tokens": {
+            "accent": "#b5dc96",
+            "avatarBg": "#5a2a10",
+            "bar": "#5a2008",
+            "barHi": "#98390c",
+            "barLine": "#b5dc96",
+            "barLo": "#451606",
+            "bg": "#0e0a07",
+            "body": "#f0e6dc",
+            "border": "#c4672c",
+            "bot": "#231712",
+            "botBorder": "#5a3822",
+            "btnHi": "#3f5a2c",
+            "btnLo": "#1f2d15",
+            "btnText": "#fff0c0",
+            "chatBg": "#130d09",
+            "chatBorder": "#4a2a18",
+            "chipBg": "#1c120d",
+            "dim": "#c9b49f",
+            "disabledTint": "#454545",
+            "err": "#381717",
+            "errBorder": "#d94040",
+            "frameHi": "#f0a468",
+            "frameLo": "#8a3f18",
+            "grip": "#b5dc96",
+            "hot": "#ff8026",
+            "launcherBg": "#1c0f08",
+            "launcherText": "#ffb067",
+            "link": "#73b8ff",
+            "ok": "#66ff66",
+            "panelBg": "#150e0a",
+            "salvage": "#ffa859",
+            "sbThumb": "#b5dc96",
+            "sbTrack": "#3a2214",
+            "sel": "#3c412c",
+            "selText": "#b5dc96",
+            "shade": "#000000",
+            "text": "#fff4e6",
+            "title": "#b5dc96",
+            "user": "#3d1708",
+            "userBorder": "#b5dc96",
+            "warn": "#ffd133"
+          },
+          "alpha": {
+            "bg": 0.9412,
+            "grip": 0.8,
+            "launcherBg": 0.949,
+            "sbThumb": 0.9,
+            "sbTrack": 0.6,
+            "sel": 0.85,
+            "shade": 0.549
+          },
+          "flags": {
+            "btnTint": true
+          },
+          "contrast": {
+            "min": 4.47,
+            "pass": true,
+            "pairs": [
+              {
+                "name": "창 글자 / 창 바탕",
+                "fg": "text",
+                "bg": "bg",
+                "ratio": 16.23,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 창 바탕",
+                "fg": "dim",
+                "bg": "bg",
+                "ratio": 8.82,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "링크·알림 글자 / 창 바탕",
+                "fg": "link",
+                "bg": "bg",
+                "ratio": 8.42,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "제목 글자 / 제목 줄",
+                "fg": "title",
+                "bg": "bar",
+                "ratio": 8.29,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "부제(보조) / 제목 줄",
+                "fg": "dim",
+                "bg": "bar",
+                "ratio": 6.39,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "대화 영역 글자 / 대화 영역",
+                "fg": "text",
+                "bg": "chatBg",
+                "ratio": 17.75,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 대화 영역",
+                "fg": "dim",
+                "bg": "chatBg",
+                "ratio": 9.65,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "링크 글자 / 대화 영역",
+                "fg": "link",
+                "bg": "chatBg",
+                "ratio": 9.21,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "답 말풍선 본문 / 답 말풍선",
+                "fg": "body",
+                "bg": "bot",
+                "ratio": 14.18,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 답 말풍선",
+                "fg": "dim",
+                "bg": "bot",
+                "ratio": 8.74,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "내 말풍선 글자 / 내 말풍선",
+                "fg": "text",
+                "bg": "user",
+                "ratio": 14.6,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "오류 말풍선 본문 / 오류 말풍선",
+                "fg": "body",
+                "bg": "err",
+                "ratio": 13.09,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "패널 글자 / 패널",
+                "fg": "text",
+                "bg": "panelBg",
+                "ratio": 17.59,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 패널",
+                "fg": "dim",
+                "bg": "panelBg",
+                "ratio": 9.56,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "선택 항목 글자 / 선택 항목",
+                "fg": "selText",
+                "bg": "sel",
+                "ratio": 7.7,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "항목 시각(보조) / 선택 항목",
+                "fg": "dim",
+                "bg": "sel",
+                "ratio": 5.93,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 글자 / 버튼 위(btnHi)",
+                "fg": "btnText",
+                "bg": "btnHi",
+                "ratio": 6.82,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 기본 글자(금색) / 버튼 위(btnHi)",
+                "fg": "btnNative",
+                "bg": "btnHi",
+                "ratio": 5.3,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 기본 글자(금색) / 버튼 아래(btnLo)",
+                "fg": "btnNative",
+                "bg": "btnLo",
+                "ratio": 9.95,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 글자 / 버튼 아래(btnLo)",
+                "fg": "btnText",
+                "bg": "btnLo",
+                "ratio": 12.79,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "강조선 / 제목 줄 (비글자)",
+                "fg": "accent",
+                "bg": "bar",
+                "ratio": 8.29,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "본인 말풍선 테두리 / 대화 영역 (비글자)",
+                "fg": "userBorder",
+                "bg": "chatBg",
+                "ratio": 12.53,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "창 테두리 / 창 바탕 (비글자)",
+                "fg": "border",
+                "bg": "bg",
+                "ratio": 4.47,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "경고 / 답 말풍선",
+                "fg": "warn",
+                "bg": "bot",
+                "ratio": 11.99,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "주의(hot) / 답 말풍선",
+                "fg": "hot",
+                "bg": "bot",
+                "ratio": 6.96,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "일부 확인(salvage) / 답 말풍선",
+                "fg": "salvage",
+                "bg": "bot",
+                "ratio": 9.14,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "항목 표지 / 답 말풍선",
+                "fg": "mark",
+                "bg": "bot",
+                "ratio": 7.25,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "머리말·금(gold) / 답 말풍선",
+                "fg": "head",
+                "bg": "bot",
+                "ratio": 11.95,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "은(silver) / 답 말풍선",
+                "fg": "silver",
+                "bg": "bot",
+                "ratio": 10.39,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "동(copper) / 답 말풍선",
+                "fg": "copper",
+                "bg": "bot",
+                "ratio": 8.44,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "회색(gray) / 답 말풍선",
+                "fg": "gray",
+                "bg": "bot",
+                "ratio": 6.44,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "멈춤 줄(stall) / 답 말풍선",
+                "fg": "stall",
+                "bg": "bot",
+                "ratio": 6.95,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 기술(s) / 답 말풍선",
+                "fg": "ref.s",
+                "bg": "bot",
+                "ratio": 10.53,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 아이템(i) / 답 말풍선",
+                "fg": "ref.i",
+                "bg": "bot",
+                "ratio": 12.02,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 퀘스트(q) / 답 말풍선",
+                "fg": "ref.q",
+                "bg": "bot",
+                "ratio": 11.95,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 NPC(g) / 답 말풍선",
+                "fg": "ref.g",
+                "bg": "bot",
+                "ratio": 8.99,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 지도(m) / 답 말풍선",
+                "fg": "ref.m",
+                "bg": "bot",
+                "ratio": 9.97,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "활성(ok) / 패널",
+                "fg": "ok",
+                "bg": "panelBg",
+                "ratio": 14.61,
+                "min": 4.5,
+                "pass": true
+              }
+            ]
+          }
+        }
+      }
+    },
+    "Tauren": {
+      "name": "타우렌",
+      "listed": true,
+      "faction": "Horde",
+      "factions": [
+        "Horde"
+      ],
+      "accent": "#e6c27a",
+      "btnHi": "#7a5230",
+      "btnLo": "#3e2916",
+      "palettes": {
+        "Horde": {
+          "tokens": {
+            "accent": "#e6c27a",
+            "avatarBg": "#5a2a10",
+            "bar": "#5a2008",
+            "barHi": "#98390c",
+            "barLine": "#e6c27a",
+            "barLo": "#451606",
+            "bg": "#0e0a07",
+            "body": "#f0e6dc",
+            "border": "#c4672c",
+            "bot": "#231712",
+            "botBorder": "#5a3822",
+            "btnHi": "#7a5230",
+            "btnLo": "#3e2916",
+            "btnText": "#fff0c0",
+            "chatBg": "#130d09",
+            "chatBorder": "#4a2a18",
+            "chipBg": "#1c120d",
+            "dim": "#c9b49f",
+            "disabledTint": "#454545",
+            "err": "#381717",
+            "errBorder": "#d94040",
+            "frameHi": "#f0a468",
+            "frameLo": "#8a3f18",
+            "grip": "#e6c27a",
+            "hot": "#ff8026",
+            "launcherBg": "#1c0f08",
+            "launcherText": "#ffb067",
+            "link": "#73b8ff",
+            "ok": "#66ff66",
+            "panelBg": "#150e0a",
+            "salvage": "#ffa859",
+            "sbThumb": "#e6c27a",
+            "sbTrack": "#3a2214",
+            "sel": "#483a25",
+            "selText": "#e6c27a",
+            "shade": "#000000",
+            "text": "#fff4e6",
+            "title": "#e6c27a",
+            "user": "#3d1708",
+            "userBorder": "#e6c27a",
+            "warn": "#ffd133"
+          },
+          "alpha": {
+            "bg": 0.9412,
+            "grip": 0.8,
+            "launcherBg": 0.949,
+            "sbThumb": 0.9,
+            "sbTrack": 0.6,
+            "sel": 0.85,
+            "shade": 0.549
+          },
+          "flags": {
+            "btnTint": true
+          },
+          "contrast": {
+            "min": 4.47,
+            "pass": true,
+            "pairs": [
+              {
+                "name": "창 글자 / 창 바탕",
+                "fg": "text",
+                "bg": "bg",
+                "ratio": 16.23,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 창 바탕",
+                "fg": "dim",
+                "bg": "bg",
+                "ratio": 8.82,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "링크·알림 글자 / 창 바탕",
+                "fg": "link",
+                "bg": "bg",
+                "ratio": 8.42,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "제목 글자 / 제목 줄",
+                "fg": "title",
+                "bg": "bar",
+                "ratio": 7.52,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "부제(보조) / 제목 줄",
+                "fg": "dim",
+                "bg": "bar",
+                "ratio": 6.39,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "대화 영역 글자 / 대화 영역",
+                "fg": "text",
+                "bg": "chatBg",
+                "ratio": 17.75,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 대화 영역",
+                "fg": "dim",
+                "bg": "chatBg",
+                "ratio": 9.65,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "링크 글자 / 대화 영역",
+                "fg": "link",
+                "bg": "chatBg",
+                "ratio": 9.21,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "답 말풍선 본문 / 답 말풍선",
+                "fg": "body",
+                "bg": "bot",
+                "ratio": 14.18,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 답 말풍선",
+                "fg": "dim",
+                "bg": "bot",
+                "ratio": 8.74,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "내 말풍선 글자 / 내 말풍선",
+                "fg": "text",
+                "bg": "user",
+                "ratio": 14.6,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "오류 말풍선 본문 / 오류 말풍선",
+                "fg": "body",
+                "bg": "err",
+                "ratio": 13.09,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "패널 글자 / 패널",
+                "fg": "text",
+                "bg": "panelBg",
+                "ratio": 17.59,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 패널",
+                "fg": "dim",
+                "bg": "panelBg",
+                "ratio": 9.56,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "선택 항목 글자 / 선택 항목",
+                "fg": "selText",
+                "bg": "sel",
+                "ratio": 7.21,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "항목 시각(보조) / 선택 항목",
+                "fg": "dim",
+                "bg": "sel",
+                "ratio": 6.14,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 글자 / 버튼 위(btnHi)",
+                "fg": "btnText",
+                "bg": "btnHi",
+                "ratio": 6.0,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 기본 글자(금색) / 버튼 위(btnHi)",
+                "fg": "btnNative",
+                "bg": "btnHi",
+                "ratio": 4.67,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 기본 글자(금색) / 버튼 아래(btnLo)",
+                "fg": "btnNative",
+                "bg": "btnLo",
+                "ratio": 9.37,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 글자 / 버튼 아래(btnLo)",
+                "fg": "btnText",
+                "bg": "btnLo",
+                "ratio": 12.05,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "강조선 / 제목 줄 (비글자)",
+                "fg": "accent",
+                "bg": "bar",
+                "ratio": 7.52,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "본인 말풍선 테두리 / 대화 영역 (비글자)",
+                "fg": "userBorder",
+                "bg": "chatBg",
+                "ratio": 11.35,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "창 테두리 / 창 바탕 (비글자)",
+                "fg": "border",
+                "bg": "bg",
+                "ratio": 4.47,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "경고 / 답 말풍선",
+                "fg": "warn",
+                "bg": "bot",
+                "ratio": 11.99,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "주의(hot) / 답 말풍선",
+                "fg": "hot",
+                "bg": "bot",
+                "ratio": 6.96,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "일부 확인(salvage) / 답 말풍선",
+                "fg": "salvage",
+                "bg": "bot",
+                "ratio": 9.14,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "항목 표지 / 답 말풍선",
+                "fg": "mark",
+                "bg": "bot",
+                "ratio": 7.25,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "머리말·금(gold) / 답 말풍선",
+                "fg": "head",
+                "bg": "bot",
+                "ratio": 11.95,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "은(silver) / 답 말풍선",
+                "fg": "silver",
+                "bg": "bot",
+                "ratio": 10.39,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "동(copper) / 답 말풍선",
+                "fg": "copper",
+                "bg": "bot",
+                "ratio": 8.44,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "회색(gray) / 답 말풍선",
+                "fg": "gray",
+                "bg": "bot",
+                "ratio": 6.44,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "멈춤 줄(stall) / 답 말풍선",
+                "fg": "stall",
+                "bg": "bot",
+                "ratio": 6.95,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 기술(s) / 답 말풍선",
+                "fg": "ref.s",
+                "bg": "bot",
+                "ratio": 10.53,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 아이템(i) / 답 말풍선",
+                "fg": "ref.i",
+                "bg": "bot",
+                "ratio": 12.02,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 퀘스트(q) / 답 말풍선",
+                "fg": "ref.q",
+                "bg": "bot",
+                "ratio": 11.95,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 NPC(g) / 답 말풍선",
+                "fg": "ref.g",
+                "bg": "bot",
+                "ratio": 8.99,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 지도(m) / 답 말풍선",
+                "fg": "ref.m",
+                "bg": "bot",
+                "ratio": 9.97,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "활성(ok) / 패널",
+                "fg": "ok",
+                "bg": "panelBg",
+                "ratio": 14.61,
+                "min": 4.5,
+                "pass": true
+              }
+            ]
+          }
+        }
+      }
+    },
+    "Troll": {
+      "name": "트롤",
+      "listed": true,
+      "faction": "Horde",
+      "factions": [
+        "Horde"
+      ],
+      "accent": "#52d8bb",
+      "btnHi": "#106757",
+      "btnLo": "#083a31",
+      "palettes": {
+        "Horde": {
+          "tokens": {
+            "accent": "#52d8bb",
+            "avatarBg": "#5a2a10",
+            "bar": "#5a2008",
+            "barHi": "#98390c",
+            "barLine": "#52d8bb",
+            "barLo": "#451606",
+            "bg": "#0e0a07",
+            "body": "#f0e6dc",
+            "border": "#c4672c",
+            "bot": "#231712",
+            "botBorder": "#5a3822",
+            "btnHi": "#106757",
+            "btnLo": "#083a31",
+            "btnText": "#fff0c0",
+            "chatBg": "#130d09",
+            "chatBorder": "#4a2a18",
+            "chipBg": "#1c120d",
+            "dim": "#c9b49f",
+            "disabledTint": "#454545",
+            "err": "#381717",
+            "errBorder": "#d94040",
+            "frameHi": "#f0a468",
+            "frameLo": "#8a3f18",
+            "grip": "#52d8bb",
+            "hot": "#ff8026",
+            "launcherBg": "#1c0f08",
+            "launcherText": "#ffb067",
+            "link": "#73b8ff",
+            "ok": "#66ff66",
+            "panelBg": "#150e0a",
+            "salvage": "#ffa859",
+            "sbThumb": "#52d8bb",
+            "sbTrack": "#3a2214",
+            "sel": "#234035",
+            "selText": "#52d8bb",
+            "shade": "#000000",
+            "text": "#fff4e6",
+            "title": "#52d8bb",
+            "user": "#3d1708",
+            "userBorder": "#52d8bb",
+            "warn": "#ffd133"
+          },
+          "alpha": {
+            "bg": 0.9412,
+            "grip": 0.8,
+            "launcherBg": 0.949,
+            "sbThumb": 0.9,
+            "sbTrack": 0.6,
+            "sel": 0.85,
+            "shade": 0.549
+          },
+          "flags": {
+            "btnTint": true
+          },
+          "contrast": {
+            "min": 4.47,
+            "pass": true,
+            "pairs": [
+              {
+                "name": "창 글자 / 창 바탕",
+                "fg": "text",
+                "bg": "bg",
+                "ratio": 16.23,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 창 바탕",
+                "fg": "dim",
+                "bg": "bg",
+                "ratio": 8.82,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "링크·알림 글자 / 창 바탕",
+                "fg": "link",
+                "bg": "bg",
+                "ratio": 8.42,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "제목 글자 / 제목 줄",
+                "fg": "title",
+                "bg": "bar",
+                "ratio": 7.23,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "부제(보조) / 제목 줄",
+                "fg": "dim",
+                "bg": "bar",
+                "ratio": 6.39,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "대화 영역 글자 / 대화 영역",
+                "fg": "text",
+                "bg": "chatBg",
+                "ratio": 17.75,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 대화 영역",
+                "fg": "dim",
+                "bg": "chatBg",
+                "ratio": 9.65,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "링크 글자 / 대화 영역",
+                "fg": "link",
+                "bg": "chatBg",
+                "ratio": 9.21,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "답 말풍선 본문 / 답 말풍선",
+                "fg": "body",
+                "bg": "bot",
+                "ratio": 14.18,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 답 말풍선",
+                "fg": "dim",
+                "bg": "bot",
+                "ratio": 8.74,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "내 말풍선 글자 / 내 말풍선",
+                "fg": "text",
+                "bg": "user",
+                "ratio": 14.6,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "오류 말풍선 본문 / 오류 말풍선",
+                "fg": "body",
+                "bg": "err",
+                "ratio": 13.09,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "패널 글자 / 패널",
+                "fg": "text",
+                "bg": "panelBg",
+                "ratio": 17.59,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 패널",
+                "fg": "dim",
+                "bg": "panelBg",
+                "ratio": 9.56,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "선택 항목 글자 / 선택 항목",
+                "fg": "selText",
+                "bg": "sel",
+                "ratio": 7.13,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "항목 시각(보조) / 선택 항목",
+                "fg": "dim",
+                "bg": "sel",
+                "ratio": 6.3,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 글자 / 버튼 위(btnHi)",
+                "fg": "btnText",
+                "bg": "btnHi",
+                "ratio": 5.96,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 기본 글자(금색) / 버튼 위(btnHi)",
+                "fg": "btnNative",
+                "bg": "btnHi",
+                "ratio": 4.64,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 기본 글자(금색) / 버튼 아래(btnLo)",
+                "fg": "btnNative",
+                "bg": "btnLo",
+                "ratio": 8.66,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 글자 / 버튼 아래(btnLo)",
+                "fg": "btnText",
+                "bg": "btnLo",
+                "ratio": 11.13,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "강조선 / 제목 줄 (비글자)",
+                "fg": "accent",
+                "bg": "bar",
+                "ratio": 7.23,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "본인 말풍선 테두리 / 대화 영역 (비글자)",
+                "fg": "userBorder",
+                "bg": "chatBg",
+                "ratio": 10.92,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "창 테두리 / 창 바탕 (비글자)",
+                "fg": "border",
+                "bg": "bg",
+                "ratio": 4.47,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "경고 / 답 말풍선",
+                "fg": "warn",
+                "bg": "bot",
+                "ratio": 11.99,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "주의(hot) / 답 말풍선",
+                "fg": "hot",
+                "bg": "bot",
+                "ratio": 6.96,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "일부 확인(salvage) / 답 말풍선",
+                "fg": "salvage",
+                "bg": "bot",
+                "ratio": 9.14,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "항목 표지 / 답 말풍선",
+                "fg": "mark",
+                "bg": "bot",
+                "ratio": 7.25,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "머리말·금(gold) / 답 말풍선",
+                "fg": "head",
+                "bg": "bot",
+                "ratio": 11.95,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "은(silver) / 답 말풍선",
+                "fg": "silver",
+                "bg": "bot",
+                "ratio": 10.39,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "동(copper) / 답 말풍선",
+                "fg": "copper",
+                "bg": "bot",
+                "ratio": 8.44,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "회색(gray) / 답 말풍선",
+                "fg": "gray",
+                "bg": "bot",
+                "ratio": 6.44,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "멈춤 줄(stall) / 답 말풍선",
+                "fg": "stall",
+                "bg": "bot",
+                "ratio": 6.95,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 기술(s) / 답 말풍선",
+                "fg": "ref.s",
+                "bg": "bot",
+                "ratio": 10.53,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 아이템(i) / 답 말풍선",
+                "fg": "ref.i",
+                "bg": "bot",
+                "ratio": 12.02,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 퀘스트(q) / 답 말풍선",
+                "fg": "ref.q",
+                "bg": "bot",
+                "ratio": 11.95,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 NPC(g) / 답 말풍선",
+                "fg": "ref.g",
+                "bg": "bot",
+                "ratio": 8.99,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 지도(m) / 답 말풍선",
+                "fg": "ref.m",
+                "bg": "bot",
+                "ratio": 9.97,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "활성(ok) / 패널",
+                "fg": "ok",
+                "bg": "panelBg",
+                "ratio": 14.61,
+                "min": 4.5,
+                "pass": true
+              }
+            ]
+          }
+        }
+      }
+    },
+    "Skyborne": {
+      "name": "스카이본",
+      "listed": true,
+      "faction": null,
+      "factions": [
+        "Alliance",
+        "Horde"
+      ],
+      "accent": "#7fc4ff",
+      "btnHi": "#275e91",
+      "btnLo": "#153454",
+      "palettes": {
+        "Alliance": {
+          "tokens": {
+            "accent": "#7fc4ff",
+            "avatarBg": "#73591f",
+            "bar": "#2e240f",
+            "barHi": "#2e240f",
+            "barLine": "#7fc4ff",
+            "barLo": "#2e240f",
+            "bg": "#0d0d12",
+            "body": "#ebebeb",
+            "border": "#8c7333",
+            "bot": "#2b2b30",
+            "botBorder": "#5c5c66",
+            "btnHi": "#275e91",
+            "btnLo": "#153454",
+            "btnText": "#fff0c0",
+            "chatBg": "#141419",
+            "chatBorder": "#404047",
+            "chipBg": "#1a1a1f",
+            "dim": "#b8b8bf",
+            "disabledTint": "#454545",
+            "err": "#381717",
+            "errBorder": "#d94040",
+            "frameHi": "#c8a24a",
+            "frameLo": "#5c4a1c",
+            "grip": "#7fc4ff",
+            "hot": "#ff8026",
+            "launcherBg": "#1f1a0d",
+            "launcherText": "#ffd966",
+            "link": "#73b8ff",
+            "ok": "#66ff66",
+            "panelBg": "#0f0f14",
+            "salvage": "#ffa859",
+            "sbThumb": "#7fc4ff",
+            "sbTrack": "#33333b",
+            "sel": "#2f4052",
+            "selText": "#7fc4ff",
+            "shade": "#000000",
+            "text": "#ffffff",
+            "title": "#7fc4ff",
+            "user": "#1c3d73",
+            "userBorder": "#7fc4ff",
+            "warn": "#ffd133"
+          },
+          "alpha": {
+            "bg": 0.9412,
+            "grip": 0.8,
+            "launcherBg": 0.949,
+            "sbThumb": 0.9,
+            "sbTrack": 0.6,
+            "sel": 0.85,
+            "shade": 0.549
+          },
+          "flags": {
+            "btnTint": true
+          },
+          "contrast": {
+            "min": 3.77,
+            "pass": true,
+            "pairs": [
+              {
+                "name": "창 글자 / 창 바탕",
+                "fg": "text",
+                "bg": "bg",
+                "ratio": 17.15,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 창 바탕",
+                "fg": "dim",
+                "bg": "bg",
+                "ratio": 8.7,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "링크·알림 글자 / 창 바탕",
+                "fg": "link",
+                "bg": "bg",
+                "ratio": 8.19,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "제목 글자 / 제목 줄",
+                "fg": "title",
+                "bg": "bar",
+                "ratio": 8.17,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "부제(보조) / 제목 줄",
+                "fg": "dim",
+                "bg": "bar",
+                "ratio": 7.74,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "대화 영역 글자 / 대화 영역",
+                "fg": "text",
+                "bg": "chatBg",
+                "ratio": 18.36,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 대화 영역",
+                "fg": "dim",
+                "bg": "chatBg",
+                "ratio": 9.31,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "링크 글자 / 대화 영역",
+                "fg": "link",
+                "bg": "chatBg",
+                "ratio": 8.77,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "답 말풍선 본문 / 답 말풍선",
+                "fg": "body",
+                "bg": "bot",
+                "ratio": 11.81,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 답 말풍선",
+                "fg": "dim",
+                "bg": "bot",
+                "ratio": 7.14,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "내 말풍선 글자 / 내 말풍선",
+                "fg": "text",
+                "bg": "user",
+                "ratio": 10.69,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "오류 말풍선 본문 / 오류 말풍선",
+                "fg": "body",
+                "bg": "err",
+                "ratio": 13.52,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "패널 글자 / 패널",
+                "fg": "text",
+                "bg": "panelBg",
+                "ratio": 19.11,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 패널",
+                "fg": "dim",
+                "bg": "panelBg",
+                "ratio": 9.69,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "선택 항목 글자 / 선택 항목",
+                "fg": "selText",
+                "bg": "sel",
+                "ratio": 6.3,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "항목 시각(보조) / 선택 항목",
+                "fg": "dim",
+                "bg": "sel",
+                "ratio": 5.97,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 글자 / 버튼 위(btnHi)",
+                "fg": "btnText",
+                "bg": "btnHi",
+                "ratio": 5.97,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 기본 글자(금색) / 버튼 위(btnHi)",
+                "fg": "btnNative",
+                "bg": "btnHi",
+                "ratio": 4.64,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 기본 글자(금색) / 버튼 아래(btnLo)",
+                "fg": "btnNative",
+                "bg": "btnLo",
+                "ratio": 8.7,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 글자 / 버튼 아래(btnLo)",
+                "fg": "btnText",
+                "bg": "btnLo",
+                "ratio": 11.19,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "강조선 / 제목 줄 (비글자)",
+                "fg": "accent",
+                "bg": "bar",
+                "ratio": 8.17,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "본인 말풍선 테두리 / 대화 영역 (비글자)",
+                "fg": "userBorder",
+                "bg": "chatBg",
+                "ratio": 9.83,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "창 테두리 / 창 바탕 (비글자)",
+                "fg": "border",
+                "bg": "bg",
+                "ratio": 3.77,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "경고 / 답 말풍선",
+                "fg": "warn",
+                "bg": "bot",
+                "ratio": 9.67,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "주의(hot) / 답 말풍선",
+                "fg": "hot",
+                "bg": "bot",
+                "ratio": 5.61,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "일부 확인(salvage) / 답 말풍선",
+                "fg": "salvage",
+                "bg": "bot",
+                "ratio": 7.38,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "항목 표지 / 답 말풍선",
+                "fg": "mark",
+                "bg": "bot",
+                "ratio": 5.85,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "머리말·금(gold) / 답 말풍선",
+                "fg": "head",
+                "bg": "bot",
+                "ratio": 9.64,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "은(silver) / 답 말풍선",
+                "fg": "silver",
+                "bg": "bot",
+                "ratio": 8.38,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "동(copper) / 답 말풍선",
+                "fg": "copper",
+                "bg": "bot",
+                "ratio": 6.81,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "회색(gray) / 답 말풍선",
+                "fg": "gray",
+                "bg": "bot",
+                "ratio": 5.19,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "멈춤 줄(stall) / 답 말풍선",
+                "fg": "stall",
+                "bg": "bot",
+                "ratio": 5.61,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 기술(s) / 답 말풍선",
+                "fg": "ref.s",
+                "bg": "bot",
+                "ratio": 8.49,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 아이템(i) / 답 말풍선",
+                "fg": "ref.i",
+                "bg": "bot",
+                "ratio": 9.7,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 퀘스트(q) / 답 말풍선",
+                "fg": "ref.q",
+                "bg": "bot",
+                "ratio": 9.64,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 NPC(g) / 답 말풍선",
+                "fg": "ref.g",
+                "bg": "bot",
+                "ratio": 7.25,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 지도(m) / 답 말풍선",
+                "fg": "ref.m",
+                "bg": "bot",
+                "ratio": 8.04,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "활성(ok) / 패널",
+                "fg": "ok",
+                "bg": "panelBg",
+                "ratio": 14.62,
+                "min": 4.5,
+                "pass": true
+              }
+            ]
+          }
+        },
+        "Horde": {
+          "tokens": {
+            "accent": "#7fc4ff",
+            "avatarBg": "#5a2a10",
+            "bar": "#5a2008",
+            "barHi": "#98390c",
+            "barLine": "#7fc4ff",
+            "barLo": "#451606",
+            "bg": "#0e0a07",
+            "body": "#f0e6dc",
+            "border": "#c4672c",
+            "bot": "#231712",
+            "botBorder": "#5a3822",
+            "btnHi": "#275e91",
+            "btnLo": "#153454",
+            "btnText": "#fff0c0",
+            "chatBg": "#130d09",
+            "chatBorder": "#4a2a18",
+            "chipBg": "#1c120d",
+            "dim": "#c9b49f",
+            "disabledTint": "#454545",
+            "err": "#381717",
+            "errBorder": "#d94040",
+            "frameHi": "#f0a468",
+            "frameLo": "#8a3f18",
+            "grip": "#7fc4ff",
+            "hot": "#ff8026",
+            "launcherBg": "#1c0f08",
+            "launcherText": "#ffb067",
+            "link": "#73b8ff",
+            "ok": "#66ff66",
+            "panelBg": "#150e0a",
+            "salvage": "#ffa859",
+            "sbThumb": "#7fc4ff",
+            "sbTrack": "#3a2214",
+            "sel": "#2e3b46",
+            "selText": "#7fc4ff",
+            "shade": "#000000",
+            "text": "#fff4e6",
+            "title": "#7fc4ff",
+            "user": "#3d1708",
+            "userBorder": "#7fc4ff",
+            "warn": "#ffd133"
+          },
+          "alpha": {
+            "bg": 0.9412,
+            "grip": 0.8,
+            "launcherBg": 0.949,
+            "sbThumb": 0.9,
+            "sbTrack": 0.6,
+            "sel": 0.85,
+            "shade": 0.549
+          },
+          "flags": {
+            "btnTint": true
+          },
+          "contrast": {
+            "min": 4.47,
+            "pass": true,
+            "pairs": [
+              {
+                "name": "창 글자 / 창 바탕",
+                "fg": "text",
+                "bg": "bg",
+                "ratio": 16.23,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 창 바탕",
+                "fg": "dim",
+                "bg": "bg",
+                "ratio": 8.82,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "링크·알림 글자 / 창 바탕",
+                "fg": "link",
+                "bg": "bg",
+                "ratio": 8.42,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "제목 글자 / 제목 줄",
+                "fg": "title",
+                "bg": "bar",
+                "ratio": 6.83,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "부제(보조) / 제목 줄",
+                "fg": "dim",
+                "bg": "bar",
+                "ratio": 6.39,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "대화 영역 글자 / 대화 영역",
+                "fg": "text",
+                "bg": "chatBg",
+                "ratio": 17.75,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 대화 영역",
+                "fg": "dim",
+                "bg": "chatBg",
+                "ratio": 9.65,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "링크 글자 / 대화 영역",
+                "fg": "link",
+                "bg": "chatBg",
+                "ratio": 9.21,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "답 말풍선 본문 / 답 말풍선",
+                "fg": "body",
+                "bg": "bot",
+                "ratio": 14.18,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 답 말풍선",
+                "fg": "dim",
+                "bg": "bot",
+                "ratio": 8.74,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "내 말풍선 글자 / 내 말풍선",
+                "fg": "text",
+                "bg": "user",
+                "ratio": 14.6,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "오류 말풍선 본문 / 오류 말풍선",
+                "fg": "body",
+                "bg": "err",
+                "ratio": 13.09,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "패널 글자 / 패널",
+                "fg": "text",
+                "bg": "panelBg",
+                "ratio": 17.59,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 패널",
+                "fg": "dim",
+                "bg": "panelBg",
+                "ratio": 9.56,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "선택 항목 글자 / 선택 항목",
+                "fg": "selText",
+                "bg": "sel",
+                "ratio": 6.78,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "항목 시각(보조) / 선택 항목",
+                "fg": "dim",
+                "bg": "sel",
+                "ratio": 6.34,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 글자 / 버튼 위(btnHi)",
+                "fg": "btnText",
+                "bg": "btnHi",
+                "ratio": 5.97,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 기본 글자(금색) / 버튼 위(btnHi)",
+                "fg": "btnNative",
+                "bg": "btnHi",
+                "ratio": 4.64,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 기본 글자(금색) / 버튼 아래(btnLo)",
+                "fg": "btnNative",
+                "bg": "btnLo",
+                "ratio": 8.7,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 글자 / 버튼 아래(btnLo)",
+                "fg": "btnText",
+                "bg": "btnLo",
+                "ratio": 11.19,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "강조선 / 제목 줄 (비글자)",
+                "fg": "accent",
+                "bg": "bar",
+                "ratio": 6.83,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "본인 말풍선 테두리 / 대화 영역 (비글자)",
+                "fg": "userBorder",
+                "bg": "chatBg",
+                "ratio": 10.32,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "창 테두리 / 창 바탕 (비글자)",
+                "fg": "border",
+                "bg": "bg",
+                "ratio": 4.47,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "경고 / 답 말풍선",
+                "fg": "warn",
+                "bg": "bot",
+                "ratio": 11.99,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "주의(hot) / 답 말풍선",
+                "fg": "hot",
+                "bg": "bot",
+                "ratio": 6.96,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "일부 확인(salvage) / 답 말풍선",
+                "fg": "salvage",
+                "bg": "bot",
+                "ratio": 9.14,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "항목 표지 / 답 말풍선",
+                "fg": "mark",
+                "bg": "bot",
+                "ratio": 7.25,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "머리말·금(gold) / 답 말풍선",
+                "fg": "head",
+                "bg": "bot",
+                "ratio": 11.95,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "은(silver) / 답 말풍선",
+                "fg": "silver",
+                "bg": "bot",
+                "ratio": 10.39,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "동(copper) / 답 말풍선",
+                "fg": "copper",
+                "bg": "bot",
+                "ratio": 8.44,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "회색(gray) / 답 말풍선",
+                "fg": "gray",
+                "bg": "bot",
+                "ratio": 6.44,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "멈춤 줄(stall) / 답 말풍선",
+                "fg": "stall",
+                "bg": "bot",
+                "ratio": 6.95,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 기술(s) / 답 말풍선",
+                "fg": "ref.s",
+                "bg": "bot",
+                "ratio": 10.53,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 아이템(i) / 답 말풍선",
+                "fg": "ref.i",
+                "bg": "bot",
+                "ratio": 12.02,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 퀘스트(q) / 답 말풍선",
+                "fg": "ref.q",
+                "bg": "bot",
+                "ratio": 11.95,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 NPC(g) / 답 말풍선",
+                "fg": "ref.g",
+                "bg": "bot",
+                "ratio": 8.99,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 지도(m) / 답 말풍선",
+                "fg": "ref.m",
+                "bg": "bot",
+                "ratio": 9.97,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "활성(ok) / 패널",
+                "fg": "ok",
+                "bg": "panelBg",
+                "ratio": 14.61,
+                "min": 4.5,
+                "pass": true
+              }
+            ]
+          }
+        }
+      }
+    },
+    "BloodElf": {
+      "name": "블러드 엘프",
+      "listed": false,
+      "faction": "Horde",
+      "factions": [
+        "Horde"
+      ],
+      "accent": "#f0b6a0",
+      "btnHi": "#a31535",
+      "btnLo": "#55091c",
+      "palettes": {
+        "Horde": {
+          "tokens": {
+            "accent": "#f0b6a0",
+            "avatarBg": "#5a2a10",
+            "bar": "#5a2008",
+            "barHi": "#98390c",
+            "barLine": "#f0b6a0",
+            "barLo": "#451606",
+            "bg": "#0e0a07",
+            "body": "#f0e6dc",
+            "border": "#c4672c",
+            "bot": "#231712",
+            "botBorder": "#5a3822",
+            "btnHi": "#a31535",
+            "btnLo": "#55091c",
+            "btnText": "#fff0c0",
+            "chatBg": "#130d09",
+            "chatBorder": "#4a2a18",
+            "chipBg": "#1c120d",
+            "dim": "#c9b49f",
+            "disabledTint": "#454545",
+            "err": "#381717",
+            "errBorder": "#d94040",
+            "frameHi": "#f0a468",
+            "frameLo": "#8a3f18",
+            "grip": "#f0b6a0",
+            "hot": "#ff8026",
+            "launcherBg": "#1c0f08",
+            "launcherText": "#ffb067",
+            "link": "#73b8ff",
+            "ok": "#66ff66",
+            "panelBg": "#150e0a",
+            "salvage": "#ffa859",
+            "sbThumb": "#f0b6a0",
+            "sbTrack": "#3a2214",
+            "sel": "#4a372f",
+            "selText": "#f0b6a0",
+            "shade": "#000000",
+            "text": "#fff4e6",
+            "title": "#f0b6a0",
+            "user": "#3d1708",
+            "userBorder": "#f0b6a0",
+            "warn": "#ffd133"
+          },
+          "alpha": {
+            "bg": 0.9412,
+            "grip": 0.8,
+            "launcherBg": 0.949,
+            "sbThumb": 0.9,
+            "sbTrack": 0.6,
+            "sel": 0.85,
+            "shade": 0.549
+          },
+          "flags": {
+            "btnTint": true
+          },
+          "contrast": {
+            "min": 4.47,
+            "pass": true,
+            "pairs": [
+              {
+                "name": "창 글자 / 창 바탕",
+                "fg": "text",
+                "bg": "bg",
+                "ratio": 16.23,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 창 바탕",
+                "fg": "dim",
+                "bg": "bg",
+                "ratio": 8.82,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "링크·알림 글자 / 창 바탕",
+                "fg": "link",
+                "bg": "bg",
+                "ratio": 8.42,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "제목 글자 / 제목 줄",
+                "fg": "title",
+                "bg": "bar",
+                "ratio": 7.24,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "부제(보조) / 제목 줄",
+                "fg": "dim",
+                "bg": "bar",
+                "ratio": 6.39,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "대화 영역 글자 / 대화 영역",
+                "fg": "text",
+                "bg": "chatBg",
+                "ratio": 17.75,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 대화 영역",
+                "fg": "dim",
+                "bg": "chatBg",
+                "ratio": 9.65,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "링크 글자 / 대화 영역",
+                "fg": "link",
+                "bg": "chatBg",
+                "ratio": 9.21,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "답 말풍선 본문 / 답 말풍선",
+                "fg": "body",
+                "bg": "bot",
+                "ratio": 14.18,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 답 말풍선",
+                "fg": "dim",
+                "bg": "bot",
+                "ratio": 8.74,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "내 말풍선 글자 / 내 말풍선",
+                "fg": "text",
+                "bg": "user",
+                "ratio": 14.6,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "오류 말풍선 본문 / 오류 말풍선",
+                "fg": "body",
+                "bg": "err",
+                "ratio": 13.09,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "패널 글자 / 패널",
+                "fg": "text",
+                "bg": "panelBg",
+                "ratio": 17.59,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 패널",
+                "fg": "dim",
+                "bg": "panelBg",
+                "ratio": 9.56,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "선택 항목 글자 / 선택 항목",
+                "fg": "selText",
+                "bg": "sel",
+                "ratio": 6.99,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "항목 시각(보조) / 선택 항목",
+                "fg": "dim",
+                "bg": "sel",
+                "ratio": 6.17,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 글자 / 버튼 위(btnHi)",
+                "fg": "btnText",
+                "bg": "btnHi",
+                "ratio": 6.8,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 기본 글자(금색) / 버튼 위(btnHi)",
+                "fg": "btnNative",
+                "bg": "btnHi",
+                "ratio": 5.29,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 기본 글자(금색) / 버튼 아래(btnLo)",
+                "fg": "btnNative",
+                "bg": "btnLo",
+                "ratio": 9.97,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 글자 / 버튼 아래(btnLo)",
+                "fg": "btnText",
+                "bg": "btnLo",
+                "ratio": 12.81,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "강조선 / 제목 줄 (비글자)",
+                "fg": "accent",
+                "bg": "bar",
+                "ratio": 7.24,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "본인 말풍선 테두리 / 대화 영역 (비글자)",
+                "fg": "userBorder",
+                "bg": "chatBg",
+                "ratio": 10.93,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "창 테두리 / 창 바탕 (비글자)",
+                "fg": "border",
+                "bg": "bg",
+                "ratio": 4.47,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "경고 / 답 말풍선",
+                "fg": "warn",
+                "bg": "bot",
+                "ratio": 11.99,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "주의(hot) / 답 말풍선",
+                "fg": "hot",
+                "bg": "bot",
+                "ratio": 6.96,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "일부 확인(salvage) / 답 말풍선",
+                "fg": "salvage",
+                "bg": "bot",
+                "ratio": 9.14,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "항목 표지 / 답 말풍선",
+                "fg": "mark",
+                "bg": "bot",
+                "ratio": 7.25,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "머리말·금(gold) / 답 말풍선",
+                "fg": "head",
+                "bg": "bot",
+                "ratio": 11.95,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "은(silver) / 답 말풍선",
+                "fg": "silver",
+                "bg": "bot",
+                "ratio": 10.39,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "동(copper) / 답 말풍선",
+                "fg": "copper",
+                "bg": "bot",
+                "ratio": 8.44,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "회색(gray) / 답 말풍선",
+                "fg": "gray",
+                "bg": "bot",
+                "ratio": 6.44,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "멈춤 줄(stall) / 답 말풍선",
+                "fg": "stall",
+                "bg": "bot",
+                "ratio": 6.95,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 기술(s) / 답 말풍선",
+                "fg": "ref.s",
+                "bg": "bot",
+                "ratio": 10.53,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 아이템(i) / 답 말풍선",
+                "fg": "ref.i",
+                "bg": "bot",
+                "ratio": 12.02,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 퀘스트(q) / 답 말풍선",
+                "fg": "ref.q",
+                "bg": "bot",
+                "ratio": 11.95,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 NPC(g) / 답 말풍선",
+                "fg": "ref.g",
+                "bg": "bot",
+                "ratio": 8.99,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 지도(m) / 답 말풍선",
+                "fg": "ref.m",
+                "bg": "bot",
+                "ratio": 9.97,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "활성(ok) / 패널",
+                "fg": "ok",
+                "bg": "panelBg",
+                "ratio": 14.61,
+                "min": 4.5,
+                "pass": true
+              }
+            ]
+          }
+        }
+      }
+    },
+    "Draenei": {
+      "name": "드레나이",
+      "listed": false,
+      "faction": "Alliance",
+      "factions": [
+        "Alliance"
+      ],
+      "accent": "#f0e2a8",
+      "btnHi": "#185f90",
+      "btnLo": "#0d3857",
+      "palettes": {
+        "Alliance": {
+          "tokens": {
+            "accent": "#f0e2a8",
+            "avatarBg": "#73591f",
+            "bar": "#2e240f",
+            "barHi": "#2e240f",
+            "barLine": "#f0e2a8",
+            "barLo": "#2e240f",
+            "bg": "#0d0d12",
+            "body": "#ebebeb",
+            "border": "#8c7333",
+            "bot": "#2b2b30",
+            "botBorder": "#5c5c66",
+            "btnHi": "#185f90",
+            "btnLo": "#0d3857",
+            "btnText": "#fff0c0",
+            "chatBg": "#141419",
+            "chatBorder": "#404047",
+            "chipBg": "#1a1a1f",
+            "dim": "#b8b8bf",
+            "disabledTint": "#454545",
+            "err": "#381717",
+            "errBorder": "#d94040",
+            "frameHi": "#c8a24a",
+            "frameLo": "#5c4a1c",
+            "grip": "#f0e2a8",
+            "hot": "#ff8026",
+            "launcherBg": "#1f1a0d",
+            "launcherText": "#ffd966",
+            "link": "#73b8ff",
+            "ok": "#66ff66",
+            "panelBg": "#0f0f14",
+            "salvage": "#ffa859",
+            "sbThumb": "#f0e2a8",
+            "sbTrack": "#33333b",
+            "sel": "#4b483d",
+            "selText": "#f0e2a8",
+            "shade": "#000000",
+            "text": "#ffffff",
+            "title": "#f0e2a8",
+            "user": "#1c3d73",
+            "userBorder": "#f0e2a8",
+            "warn": "#ffd133"
+          },
+          "alpha": {
+            "bg": 0.9412,
+            "grip": 0.8,
+            "launcherBg": 0.949,
+            "sbThumb": 0.9,
+            "sbTrack": 0.6,
+            "sel": 0.85,
+            "shade": 0.549
+          },
+          "flags": {
+            "btnTint": true
+          },
+          "contrast": {
+            "min": 3.77,
+            "pass": true,
+            "pairs": [
+              {
+                "name": "창 글자 / 창 바탕",
+                "fg": "text",
+                "bg": "bg",
+                "ratio": 17.15,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 창 바탕",
+                "fg": "dim",
+                "bg": "bg",
+                "ratio": 8.7,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "링크·알림 글자 / 창 바탕",
+                "fg": "link",
+                "bg": "bg",
+                "ratio": 8.19,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "제목 글자 / 제목 줄",
+                "fg": "title",
+                "bg": "bar",
+                "ratio": 11.74,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "부제(보조) / 제목 줄",
+                "fg": "dim",
+                "bg": "bar",
+                "ratio": 7.74,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "대화 영역 글자 / 대화 영역",
+                "fg": "text",
+                "bg": "chatBg",
+                "ratio": 18.36,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 대화 영역",
+                "fg": "dim",
+                "bg": "chatBg",
+                "ratio": 9.31,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "링크 글자 / 대화 영역",
+                "fg": "link",
+                "bg": "chatBg",
+                "ratio": 8.77,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "답 말풍선 본문 / 답 말풍선",
+                "fg": "body",
+                "bg": "bot",
+                "ratio": 11.81,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 답 말풍선",
+                "fg": "dim",
+                "bg": "bot",
+                "ratio": 7.14,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "내 말풍선 글자 / 내 말풍선",
+                "fg": "text",
+                "bg": "user",
+                "ratio": 10.69,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "오류 말풍선 본문 / 오류 말풍선",
+                "fg": "body",
+                "bg": "err",
+                "ratio": 13.52,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "패널 글자 / 패널",
+                "fg": "text",
+                "bg": "panelBg",
+                "ratio": 19.11,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "보조 글자 / 패널",
+                "fg": "dim",
+                "bg": "panelBg",
+                "ratio": 9.69,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "선택 항목 글자 / 선택 항목",
+                "fg": "selText",
+                "bg": "sel",
+                "ratio": 7.96,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "항목 시각(보조) / 선택 항목",
+                "fg": "dim",
+                "bg": "sel",
+                "ratio": 5.25,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 글자 / 버튼 위(btnHi)",
+                "fg": "btnText",
+                "bg": "btnHi",
+                "ratio": 6.0,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 기본 글자(금색) / 버튼 위(btnHi)",
+                "fg": "btnNative",
+                "bg": "btnHi",
+                "ratio": 4.67,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 기본 글자(금색) / 버튼 아래(btnLo)",
+                "fg": "btnNative",
+                "bg": "btnLo",
+                "ratio": 8.35,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "버튼 글자 / 버튼 아래(btnLo)",
+                "fg": "btnText",
+                "bg": "btnLo",
+                "ratio": 10.74,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "강조선 / 제목 줄 (비글자)",
+                "fg": "accent",
+                "bg": "bar",
+                "ratio": 11.74,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "본인 말풍선 테두리 / 대화 영역 (비글자)",
+                "fg": "userBorder",
+                "bg": "chatBg",
+                "ratio": 14.12,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "창 테두리 / 창 바탕 (비글자)",
+                "fg": "border",
+                "bg": "bg",
+                "ratio": 3.77,
+                "min": 3.0,
+                "pass": true
+              },
+              {
+                "name": "경고 / 답 말풍선",
+                "fg": "warn",
+                "bg": "bot",
+                "ratio": 9.67,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "주의(hot) / 답 말풍선",
+                "fg": "hot",
+                "bg": "bot",
+                "ratio": 5.61,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "일부 확인(salvage) / 답 말풍선",
+                "fg": "salvage",
+                "bg": "bot",
+                "ratio": 7.38,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "항목 표지 / 답 말풍선",
+                "fg": "mark",
+                "bg": "bot",
+                "ratio": 5.85,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "머리말·금(gold) / 답 말풍선",
+                "fg": "head",
+                "bg": "bot",
+                "ratio": 9.64,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "은(silver) / 답 말풍선",
+                "fg": "silver",
+                "bg": "bot",
+                "ratio": 8.38,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "동(copper) / 답 말풍선",
+                "fg": "copper",
+                "bg": "bot",
+                "ratio": 6.81,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "회색(gray) / 답 말풍선",
+                "fg": "gray",
+                "bg": "bot",
+                "ratio": 5.19,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "멈춤 줄(stall) / 답 말풍선",
+                "fg": "stall",
+                "bg": "bot",
+                "ratio": 5.61,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 기술(s) / 답 말풍선",
+                "fg": "ref.s",
+                "bg": "bot",
+                "ratio": 8.49,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 아이템(i) / 답 말풍선",
+                "fg": "ref.i",
+                "bg": "bot",
+                "ratio": 9.7,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 퀘스트(q) / 답 말풍선",
+                "fg": "ref.q",
+                "bg": "bot",
+                "ratio": 9.64,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 NPC(g) / 답 말풍선",
+                "fg": "ref.g",
+                "bg": "bot",
+                "ratio": 7.25,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "참조 지도(m) / 답 말풍선",
+                "fg": "ref.m",
+                "bg": "bot",
+                "ratio": 8.04,
+                "min": 4.5,
+                "pass": true
+              },
+              {
+                "name": "활성(ok) / 패널",
+                "fg": "ok",
+                "bg": "panelBg",
+                "ratio": 14.62,
+                "min": 4.5,
+                "pass": true
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "aliases": {
+    "Undead": "Scourge"
+  }
+}

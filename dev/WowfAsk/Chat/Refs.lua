@@ -9,7 +9,9 @@ A.REF_MAX = 16   -- 계약 16.1
 A.UNKNOWN_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 
 -- 종류별 색과 아이콘(한 표): 칩, 본문 인라인 링크, 툴팁 머리가 같이 쓴다. 지도 지점(m)은 청록.
-local COLOR = { s = "|cff71d5ff", i = "|cff9de89d", q = "|cffffd100", g = "|cffffa64d", m = "|cff4fd8c8" }
+local SEM = A.Theme.SEMANTIC   -- 의미 색은 Core/Theme.lua 한 곳(종족·진영과 무관)
+local COLOR = {}
+for k, v in pairs(SEM.ref) do COLOR[k] = "|c" .. A.Theme.Esc(v) end
 -- 갓존슨이 이 빌드에서 쓰는 경로만 (GossipFrame\GossipGossipIcon, Icons\INV_Misc_Map_01)
 A.KIND_ICON = {
   q = "Interface\\GossipFrame\\AvailableQuestIcon",   -- 퀘스트 "!"
@@ -22,7 +24,7 @@ A.KIND_ICON = {
 A.QUEST_STATE_ICON = {
   todo   = { tex = "Interface\\GossipFrame\\IncompleteQuestIcon" },
   active = { tex = "Interface\\GossipFrame\\AvailableQuestIcon" },
-  done   = { tex = "Interface\\GossipFrame\\AvailableQuestIcon", tint = { 0.35, 1, 0.35 } },
+  done   = { tex = "Interface\\GossipFrame\\AvailableQuestIcon", tint = A.Theme.SEMANTIC.tint.done },
 }
 A.QUEST_ICON_INLINE_TINT = true
 
@@ -46,7 +48,7 @@ function A.InlineIcon(r, ic)
   end
   return "|T" .. ic .. ":16:16:0:0|t "
 end
-local GRAY = "|cff9d9d9d"
+local GRAY = "|c" .. A.Theme.Esc(SEM.text.gray)
 
 A.refPending = {}     -- "i2589" = true : 비동기 이름 대기 중
 A.questRequested = {} -- RequestLoadQuestByID 를 이미 부른 퀘스트

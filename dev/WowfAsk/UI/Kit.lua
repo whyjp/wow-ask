@@ -23,15 +23,14 @@ A.THR_PW, A.THR_GAP, A.THR_TAB_W = 160, 16, 12   -- 좌측 대화 목록 패널 
 local Y_STATUS, Y_OPT, Y_INPUT, Y_CHIPS, Y_PREVIEW = 10, 40, 72, 108, 142
 local ROW_STATUS, ROW_INPUT, ROW_CHIPS, ROW_PREVIEW = 24, 28, 28, 44
 
--- 색 토큰
-local C = {
-  bg = { 0.05, 0.05, 0.07, 0.94 }, border = { 0.55, 0.45, 0.2, 1 }, bar = { 0.18, 0.14, 0.06, 1 },
-  chatBg = { 0.08, 0.08, 0.1, 1 }, chatBorder = { 0.25, 0.25, 0.28, 1 },
-  user = { 0.11, 0.24, 0.45, 1 }, userBorder = { 0.3, 0.5, 0.85, 1 },
-  bot = { 0.17, 0.17, 0.19, 1 }, botBorder = { 0.36, 0.36, 0.4, 1 },
-  err = { 0.22, 0.09, 0.09, 1 }, errBorder = { 0.85, 0.25, 0.25, 1 },
-  text = { 1, 1, 1 }, dim = { 0.72, 0.72, 0.75 }, warn = { 1, 0.82, 0.2 }, salvage = { 1, 0.66, 0.35 }, link = { 0.45, 0.72, 1 }, hot = { 1, 0.5, 0.15 },
-}
+-- 색 토큰: 값은 Core/Theme.lua 의 표 한 곳에서 온다. C 는 표 하나로 유지하고(다른 파일이 참조를 들고 있다) 테마가 바뀌면 안의 값만 바꾼다.
+local T = A.Theme
+local C = {}
+local function fillC(pal)
+  for k in pairs(C) do C[k] = nil end
+  for k, v in pairs(pal) do C[k] = v end
+end
+fillC((T.Current()))
 
 local function call(obj, method, ...)
   if obj == nil then return false end
@@ -43,6 +42,67 @@ end
 local function has(obj, method)
   local ok, f = pcall(function() return rawget(obj, method) or obj[method] end)
   return ok and type(f) == "function"
+end
+
+-- 테마가 바뀌면 다시 칠해야 하는 위젯 표(약한 키: 위젯이 사라지면 같이 사라진다). 위젯마다 칠하는 함수 하나.
+-- 색은 토큰 이름(문자열, 예 "bg")으로 주면 C[이름] 을 칠할 때마다 읽는다. 고정 색은 { r, g, b, a } 표로 준다.
+local skins = setmetatable({}, { __mode = "k" })
+
+local function skin(obj, fn)
+  if obj == nil then return end
+  skins[obj] = fn
+  pcall(fn, obj)
+end
+
+local function colorOf(v)
+  if type(v) == "string" then return C[v] end
+  return v
+end
+
+-- 종족 색 버튼 틴트: 버튼 그림을 흑백으로 만든 뒤 버튼 색을 곱한다(곱셈이라 흑백 그림이 필요하다). 틴트 없는 팔레트(Alliance 기본)는 원래 그림으로 되돌린다.
+-- 접근 경로가 클라이언트마다 다를 수 있어(Left/Middle/Right 하위 텍스처, Get*Texture) 닿는 것만 칠하고, 하나도 못 찾으면 아무것도 하지 않는다 [미검증].
+local function buttonTextures(b)
+  local out = {}
+  for _, m in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetDisabledTexture" }) do
+    local ok, t = call(b, m)
+    if ok and type(t) == "table" then out[m] = t end
+  end
+  for _, k in ipairs({ "Left", "Middle", "Right" }) do
+    local ok, t = pcall(function() return b[k] end)
+    if ok and type(t) == "table" then out[k] = t end
+  end
+  return out
+end
+
+local function tintOne(t, c)
+  if not t then return end
+  if c then
+    local g = T.BTN_GAIN
+    call(t, "SetDesaturated", true)
+    call(t, "SetVertexColor", math.min(1, c[1] * g), math.min(1, c[2] * g), math.min(1, c[3] * g), 1)
+  else
+    call(t, "SetDesaturated", false)
+    call(t, "SetVertexColor", 1, 1, 1, 1)
+  end
+end
+
+local function tintButton(b)
+  if C.btnTint then
+    local tx = buttonTextures(b)
+    for k, t in pairs(tx) do
+      if k == "GetPushedTexture" then tintOne(t, C.btnLo)
+      elseif k == "GetDisabledTexture" then tintOne(t, C.disabledTint)
+      else tintOne(t, C.btnHi) end
+    end
+    local okf, fs = call(b, "GetFontString")
+    if okf and fs and C.btnText then call(fs, "SetTextColor", C.btnText[1], C.btnText[2], C.btnText[3]) end
+    b.waTinted = true
+  elseif b.waTinted then
+    for _, t in pairs(buttonTextures(b)) do tintOne(t, nil) end
+    local okf, fs = call(b, "GetFontString")
+    if okf and fs then local n = T.Parse(T.BASE.Alliance.btnText); call(fs, "SetTextColor", n[1], n[2], n[3]) end   -- 기본 버튼 글자색(금색)으로 되돌린다
+    b.waTinted = nil
+  end
 end
 
 local function fontPath()
@@ -61,7 +121,11 @@ local function makeText(parent, size, color)
   if not ok or not fs then return nil end
   setFont(fs, size)
   call(fs, "SetJustifyH", "LEFT")
-  if color then call(fs, "SetTextColor", color[1], color[2], color[3]) end
+  if type(color) == "string" then
+    skin(fs, function(o) local c = C[color]; if c then call(o, "SetTextColor", c[1], c[2], c[3]) end end)
+  elseif color then
+    call(fs, "SetTextColor", color[1], color[2], color[3])
+  end
   return fs
 end
 
@@ -83,10 +147,20 @@ local function makeFrame(ftype, name, parent, templates, layer, offset)
   return nil
 end
 
+-- bg, border: 토큰 이름(문자열) 또는 { r, g, b, a } 표. 토큰이면 테마가 바뀔 때 다시 칠한다.
 local function backdrop(f, bg, border)
   call(f, "SetBackdrop", { bgFile = WHITE, edgeFile = WHITE, edgeSize = 1, insets = { left = 1, right = 1, top = 1, bottom = 1 } })
-  if bg then call(f, "SetBackdropColor", bg[1], bg[2], bg[3], bg[4] or 1) end
-  if border then call(f, "SetBackdropBorderColor", border[1], border[2], border[3], border[4] or 1) end
+  local function paint(o)
+    local b, e = colorOf(bg), colorOf(border)
+    if b then call(o, "SetBackdropColor", b[1], b[2], b[3], b[4] or 1) end
+    if e then call(o, "SetBackdropBorderColor", e[1], e[2], e[3], e[4] or 1) end
+  end
+  if type(bg) == "string" or type(border) == "string" then skin(f, paint) else paint(f) end
+end
+
+-- 배경색만 있는 프레임(제목 줄, 스크롤바 등)에 토큰 색을 칠하고 테마를 따르게 한다
+local function skinBg(f, key)
+  skin(f, function(o) local c = C[key]; if c then call(o, "SetBackdropColor", c[1], c[2], c[3], c[4] or 1) end end)
 end
 
 local function makeButton(parent, name, text, w, h, layer, offset)
@@ -99,6 +173,7 @@ local function makeButton(parent, name, text, w, h, layer, offset)
     local fs = makeText(b, FONT_SMALL)
     if fs then call(fs, "SetPoint", "CENTER", b, "CENTER", 0, 0); call(fs, "SetText", text); b.waLabel = fs end
   end
+  if tpl then skin(b, tintButton) end   -- 기본 버튼 그림이 있을 때만(직접 만든 버튼는 그림이 없다)
   return b
 end
 
@@ -106,7 +181,7 @@ end
 local function makeLink(parent, text, onClick)
   local b = makeFrame("Button", nil, parent, {})
   if not b then return nil end
-  local fs = makeText(b, FONT_SMALL, C.link)
+  local fs = makeText(b, FONT_SMALL, "link")
   call(fs, "SetPoint", "LEFT", b, "LEFT", 0, 0)
   call(fs, "SetText", text)
   b.waLabel = fs
@@ -156,6 +231,9 @@ U.kit = {
   makeText = makeText,
   makeFrame = makeFrame,
   backdrop = backdrop,
+  skin = skin,
+  skinBg = skinBg,
+  colorOf = colorOf,
   makeButton = makeButton,
   makeLink = makeLink,
   setEnabled = setEnabled,
@@ -183,3 +261,12 @@ U.kit = {
   C = C,
   CHIP = CHIP,
 }
+
+-- 테마가 바뀌면(설정, 종족·진영을 뒤늦게 읽음) C 를 새 값으로 채우고 등록된 위젯을 다시 칠한다.
+-- 그 뒤 창이 보여 주는 값(투명 모드 알파, 선택 항목, 슬롯 글자 색 등)은 A.OnThemeChanged(Window.lua)가 다시 그린다.
+function U.kit.retheme()
+  fillC((T.Current()))
+  for obj, fn in pairs(skins) do pcall(fn, obj) end
+  if type(A.OnThemeChanged) == "function" then pcall(A.OnThemeChanged) end
+end
+T.OnChange(function() U.kit.retheme() end)

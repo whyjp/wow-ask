@@ -10,7 +10,7 @@ function A.MakeRefChip(r)
   if not c then return nil end
   c.waRef = r
   call(c, "SetSize", CHIP, CHIP)
-  backdrop(c, { 0.1, 0.1, 0.12, 1 }, C.botBorder)
+  backdrop(c, "chipBg", "botBorder")
   local ok, tex = call(c, "CreateTexture", nil, "ARTWORK")
   if ok and tex then
     call(tex, "SetPoint", "TOPLEFT", c, "TOPLEFT", 2, -2)
@@ -18,10 +18,10 @@ function A.MakeRefChip(r)
     c.waTex = tex
   end
   -- 아이콘을 못 얻었을 때 자리 유지용 종류 글자 (기/템/퀘)
-  c.waLetter = makeText(c, FONT_SMALL, C.dim)
+  c.waLetter = makeText(c, FONT_SMALL, "dim")
   call(c.waLetter, "SetPoint", "CENTER", c, "CENTER", 0, 0)
   if r.k == "i" and r.eq then   -- 장비: 아이콘 아래쪽에 작은 '착용' 글자
-    c.waEq = makeText(c, 9, C.text)
+    c.waEq = makeText(c, 9, "text")
     call(c.waEq, "SetPoint", "BOTTOM", c, "BOTTOM", 0, 1)
     call(c.waEq, "SetText", "착용")
   end
