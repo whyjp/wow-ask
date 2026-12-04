@@ -5,14 +5,19 @@ local U = A.ui
 local K = U.kit
 local call, makeText, makeFrame, backdrop, makeButton, show, ago, dot, setBtnText, FONT, FONT_SMALL = K.call, K.makeText, K.makeFrame, K.backdrop, K.makeButton, K.show, K.ago, K.dot, K.setBtnText, K.FONT, K.FONT_SMALL
 local WHITE, HEADER_H, PAD, C = K.WHITE, K.HEADER_H, K.PAD, K.C
+local setEnabled = K.setEnabled
 
 ---------------------------------------------------------------------------
 -- 대화 스레드 UI (24.4): 창 좌측 세로 패널(항상 표시, 접기 가능, controls 층). 최근 사용 순 최대 A.THREAD_MAX 개.
--- 항목: 읽지 않음 점, 제목, 마지막 시각, 삭제(한 번 더 눌러 확인). 클릭 = 전환, 오른쪽 클릭/더블클릭 = 이름 바꾸기(항목 위 입력).
--- 접기 탭(◀/▶)은 패널 바로 옆에 있고 접힘 상태는 WowfAskDB.thrCollapsed 에 저장한다. 모든 대화 지우기는 /wfa clearall.
+-- 항목: 읽지 않음 점, 제목, 마지막 시각, 삭제(확인 팝업). 클릭 = 전환, 오른쪽 클릭/더블클릭 = 이름 바꾸기(항목 위 입력).
+-- 접기 탭(◀/▶)은 패널 바로 옆에 있고 접힘 상태는 WowfAskDB.thrCollapsed 에 저장한다.
+-- 패널 맨 아래 고정 `모든 대화 삭제` 버튼(24.6): 같은 확인 팝업을 거쳐 A.ClearAllThreads. /wfa clearall 은 확인 없이 같은 동작.
 ---------------------------------------------------------------------------
-local THR_ROW = 36            -- 항목 높이: 제목 줄 + (시각, 삭제) 줄
-local THR_TOP, THR_BOTTOM = 32, 22   -- 패널 위(새 채팅 버튼), 아래(안내) 예약 높이
+A.THR_ROW = 36                             -- 항목 높이: 제목 줄 + (시각, 삭제) 줄
+A.THR_TOP = 32                             -- 패널 위 예약 높이(새 채팅 버튼)
+A.THR_CLEAR_H = 22                         -- 맨 아래 `모든 대화 삭제` 버튼 높이
+A.THR_BOTTOM = 4 + A.THR_CLEAR_H + 26      -- 패널 아래 예약 높이: 버튼(아래 여백 4) + 안내 줄
+local THR_ROW, THR_TOP, THR_BOTTOM = A.THR_ROW, A.THR_TOP, A.THR_BOTTOM
 
 -- 설정 창(기억 탭 포함)이 쓰는 가림막 (헤더 아래 창 전체, 마우스·휠 흡수)
 function A.EnsureShield()
@@ -56,7 +61,10 @@ function A.BuildThreadBar(parent)
   call(U.thrDot, "SetPoint", "TOP", U.thrToggle, "TOP", 0, -3)
 end
 
--- 좌측 패널: 새 채팅 버튼(위), 항목 최대 THREAD_MAX 개, 안내(아래)
+local CLEAR_TIP_ON = "대화 목록의 모든 대화만 삭제합니다.\n설정, 페르소나, 기억 탭의 정보는 그대로 둡니다."
+local CLEAR_TIP_OFF = "삭제할 대화가 없습니다"
+
+-- 좌측 패널: 새 채팅 버튼(위), 항목 최대 THREAD_MAX 개, 안내와 `모든 대화 삭제` 버튼(아래 고정)
 function A.BuildThreadPanel(f)
   if U.thr then return U.thr end
   local p = makeFrame("Frame", "WowfAskThreadPanel", f, { "BackdropTemplate" }, "controls")
@@ -73,8 +81,22 @@ function A.BuildThreadPanel(f)
   U.thrNew = makeButton(p, "WowfAskThreadNew", "새 채팅", pw - 8, 24)
   call(U.thrNew, "SetPoint", "TOPLEFT", p, "TOPLEFT", 4, -4)
   call(U.thrNew, "SetScript", "OnClick", function() A.NewChat() end)
+  -- 맨 아래 고정: 목록을 휠로 넘겨도 항목 영역 밖이라 늘 보인다
+  U.thrClearAll = makeButton(p, "WowfAskThreadClearAll", "모든 대화 삭제", pw - 8, A.THR_CLEAR_H)
+  call(U.thrClearAll, "SetPoint", "BOTTOMLEFT", p, "BOTTOMLEFT", 4, 4)
+  call(U.thrClearAll, "SetScript", "OnClick", function() A.OnClearAllClick() end)
+  call(U.thrClearAll, "SetMotionScriptsWhileDisabled", true)   -- 꺼진(회색) 상태에서도 툴팁 `삭제할 대화가 없습니다` 를 띄운다
+  call(U.thrClearAll, "SetScript", "OnEnter", function(self)
+    local tt = A.G("GameTooltip")
+    if tt then
+      call(tt, "SetOwner", self, "ANCHOR_RIGHT")
+      call(tt, "SetText", A.ThreadsHaveContent() and CLEAR_TIP_ON or CLEAR_TIP_OFF)
+      call(tt, "Show")
+    end
+  end)
+  call(U.thrClearAll, "SetScript", "OnLeave", function() call(A.G("GameTooltip"), "Hide") end)
   U.thrHint = makeText(p, 11, "dim")
-  call(U.thrHint, "SetPoint", "BOTTOMLEFT", p, "BOTTOMLEFT", 8, 6)
+  call(U.thrHint, "SetPoint", "BOTTOMLEFT", p, "BOTTOMLEFT", 8, 4 + A.THR_CLEAR_H + 8)
   call(U.thrHint, "SetWidth", pw - 16)
   -- 이름 바꾸기 입력: 바꿀 항목 제목 자리에 겹쳐 놓는다 (Enter 저장, Esc 취소)
   U.thrEdit = makeFrame("EditBox", "WowfAskThreadRename", p, { "InputBoxTemplate", "BackdropTemplate" })
@@ -181,6 +203,14 @@ local function threadEmpty(tid)
   return t ~= nil and #(t.turns or {}) == 0 and #A.ThreadMsgs(tid) == 0
 end
 
+-- 지울 내용이 있는 대화가 하나라도 있는지 (`모든 대화 삭제` 버튼 켜짐 조건). 목록은 늘 빈 대화 하나 이상을 갖는다.
+function A.ThreadsHaveContent()
+  for _, tid in ipairs(A.ThreadStore().order) do
+    if not threadEmpty(tid) then return true end
+  end
+  return false
+end
+
 -- 읽지 않은 다른 대화가 있는지
 local function anyUnreadElsewhere()
   for _, tid in ipairs(A.ThreadStore().order) do
@@ -236,6 +266,7 @@ function A.RefreshThreads()
     end
   end
   call(U.thrHint, "SetText", "최근 사용 순 " .. #order .. "/" .. A.THREAD_MAX .. ((maxOff > 0) and " · 휠" or ""))
+  setEnabled(U.thrClearAll, A.ThreadsHaveContent())
 end
 
 function A.SelectThread(tid)
@@ -264,6 +295,7 @@ function A.BuildConfirm()
   end)
   call(p, "SetScript", "OnHide", function()
     U.confirmTid = nil
+    U.confirmAll = nil
     if not (U.settings and select(2, call(U.settings, "IsShown")) == true) then show(U.memShield, false) end
   end)
   local usf = A.G("UISpecialFrames")
@@ -289,16 +321,48 @@ function A.ConfirmDeleteThread(tid)
   local p = A.BuildConfirm()
   if not p then return end
   A.EndRename()
+  U.confirmAll = nil
   U.confirmTid = tid
   local named = (t.auto == false) and t.title and t.title ~= "" and t.title ~= A.NEW_TITLE
   local head = named and ("'" .. A.Utf8Truncate(t.title, 14) .. "' 대화를 삭제할까요?") or "이 대화를 삭제할까요?"
   call(U.confirmText, "SetText", head .. "\n삭제하면 되돌릴 수 없습니다.")
+  call(p, "SetSize", CONFIRM_W, CONFIRM_H)
+  setBtnText(U.confirmOk, "삭제")
   call(p, "Show")
 end
 
+-- 모든 대화 삭제 확인 (24.6): 개별 삭제와 같은 팝업. N = 목록의 대화 수(안내 `최근 사용 순 N/…` 의 N)
+local CONFIRM_ALL_H = 168
+function A.ConfirmDeleteAll()
+  if U.ghost or not A.ThreadsHaveContent() then return end
+  local p = A.BuildConfirm()
+  if not p then return end
+  A.EndRename()
+  U.confirmTid = nil
+  U.confirmAll = true
+  local n = #A.ThreadStore().order
+  local lines = { "정말 지울까요? 대화 " .. n .. "개를 모두 삭제합니다.",
+                  "대화 목록의 대화만 삭제하고 설정, 페르소나, 기억 탭의 정보는 그대로 둡니다." }
+  if S.busy then lines[#lines+1] = "진행 중인 질문은 취소됩니다." end
+  lines[#lines+1] = "삭제하면 되돌릴 수 없습니다."
+  call(U.confirmText, "SetText", table.concat(lines, "\n"))
+  call(p, "SetSize", CONFIRM_W, CONFIRM_ALL_H)
+  setBtnText(U.confirmOk, "모두 삭제")
+  call(p, "Show")
+end
+
+function A.OnClearAllClick()
+  if not A.ThreadsHaveContent() then return end
+  A.ConfirmDeleteAll()
+end
+
 function A.ConfirmDeleteAccept()
-  local tid = U.confirmTid
+  local tid, all = U.confirmTid, U.confirmAll
   call(U.confirm, "Hide")
+  if all then
+    A.ClearAllThreads()
+    return
+  end
   if tid and A.Thread(tid) then A.ThreadDelete(tid) end   -- 서비스에는 THREAD del 로 알린다
   A.RefreshSafe()
 end
@@ -342,14 +406,17 @@ function A.NewChat()
   A.RefreshSafe()
 end
 
+-- 모든 대화 삭제 실행 (24.6): 스레드마다 THREAD del, 빈 새 대화 하나로 시작. 설정·페르소나·기억 탭 정보는 그대로.
 function A.ClearAllThreads()
-  U.thrConfirmAll = nil
   A.EndRename()
-  A.ChatClearAll()
+  local n = A.ChatClearAll() or 0
+  U.thrOffset = 0
+  U.scrollByTid = {}
   S.status = "idle"
   S.statusText = "대기"
-  A.Notice("모든 대화를 지웠습니다 (설정과 기억 정보는 유지)")
+  A.Notice("대화 " .. n .. "개를 삭제했습니다.")
   A.RefreshSafe()
+  return n
 end
 
 -- Chat/Chat.lua 알림
