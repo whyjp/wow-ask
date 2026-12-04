@@ -192,7 +192,7 @@
 | 도구 | 주로 읽는 표 | 출처 |
 |---|---|---|
 | `local_search`, `local_get` | `names_ko`, 엔터티 표, `locations`(좌표 요약) | QuestieDB, wago, forever-db, 클라이언트 이름 |
-| `local_quest`, `local_zone_quests`, `local_chain` | `quests`, `quest_titles_ko`, `chains`·`chain_steps` | QuestieDB(+델타), 사이드카, 위키 |
+| `local_quest`, `local_zone_quests`, `local_chain` | `quests`(`exclusive_to` 택일, `docs/14` 28절), `quest_titles_ko`, `chains`·`chain_steps` | QuestieDB(+델타), 사이드카, 위키 |
 | `local_npc` | `npcs`, `locations`, `items`(드롭·판매), `fdb_vendor_items`, `fdb_npc_gold`, `faction_templates`·`factions`(평판 할인) | QuestieDB, forever-db, wago |
 | `local_item` | `items`, `fdb_drop_rates`, `fdb_vendor_items`, `pvp_ranks`, `item_sets`·`item_set_spells` | wago, QuestieDB, wowsims, forever-db |
 | `local_spell`, `local_ability`, `local_talent` | `spells`, `spell_effects`, `abilities`, `talent_*`, `trainer_spells`, `quest_spells` | wago, What's Training |

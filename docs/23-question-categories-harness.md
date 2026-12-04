@@ -13,7 +13,7 @@
 | `preQuestSingle` | 대체 선행 퀘스트들. **하나만** 끝내면 된다 | `gate.requires_any` |
 | `nextQuestInChain` | 이 퀘스트가 진행 중이거나 끝나면 앞 퀘스트는 더 받을 수 없다 | `next_quest`(이미 있음), 하네스 규칙 |
 | `parentQuest` | 부모 퀘스트가 진행 중이어야 받는다 | 로컬 DB 열 없음 `[미검증]` |
-| `exclusiveTo` | 서로 배타적인 퀘스트 | 로컬 DB 열 없음 `[미검증]` |
+| `exclusiveTo` | 서로 배타적인 퀘스트 | `exclusive_to`(`docs/14` 28절) |
 | `requiredRaces`, `requiredClasses`, `requiredLevel` | 진영, 종족, 직업, 최소 레벨 | 기존 필터와 `min_level` |
 | `sourceItemId` | 아이템을 얻어야 시작되는 퀘스트 | 하네스 규칙 |
 
@@ -48,7 +48,7 @@
   `excluded_zones`(반대 진영, 동떨어진 레벨대)는 권하지 않기, 질문에 나온 지역의 레벨대가 안 맞으면 밝히고 비슷한 이름을 뜻했는지 확인,
   `travel=unknown`이면 이동 수단을 모른다고 말하기, 경험치 수치는 말하지 않기.
 - 데이터 공백: 퀘스트별 경험치 없음(wago `QuestXP`는 레벨×난이도 표이고 퀘스트별 난이도 열이 클라이언트 DB2에 없다), 반복·정예·상호 배타 퀘스트를 거르지 못함
-  (`questFlags`, `exclusiveTo` 미적재), 지역 인접 정보 없음. 비행 경로와 배·비행선·포털은 빌드의 이동망 단계(`travel.py`, `docs/14` 23절)가 만드는 `taxi_nodes`, `taxi_paths`, `travel_links`를 쓴다
+  (`questFlags` 미적재. 상호 배타는 `exclusive_to`로 적재, `docs/14` 28절), 지역 인접 정보 없음. 비행 경로와 배·비행선·포털은 빌드의 이동망 단계(`travel.py`, `docs/14` 23절)가 만드는 `taxi_nodes`, `taxi_paths`, `travel_links`를 쓴다
   (노드 지역은 이름 접미사 휴리스틱). 평가 문항: `tools/wowf_ask/bench/eval_capability_route.json`(RT-001~007).
 
 ## 4. 좌표는 본문에 쓰지 않는다 (사용자 결정 2026-12-03)

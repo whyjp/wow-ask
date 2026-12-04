@@ -18,7 +18,7 @@ A.KIND_ICON = {
 }
 -- 퀘스트 상태별 아이콘(한 표): todo = 로그에 없고 미완료(아직 안 받음, 회색 ?), active = 로그에 있음(받음, 노란 !),
 -- done = 완료(노란 ! + 초록 틴트). tint 는 칩 텍스처에는 SetVertexColor, 본문/툴팁 인라인 |T 에는 r:g:b 확장 인자로 준다
--- (클라이언트가 인라인 색을 못 받으면 A.QUEST_ICON_INLINE_TINT = false 로 끈다). 상태는 A.QuestInLog / A.QuestDone 만 쓴다.
+-- (클라이언트가 인라인 색을 못 받으면 A.QUEST_ICON_INLINE_TINT = false 로 끈다). 상태는 A.QuestInLog / A.QuestDone 만 쓴다(같은 목표의 택일 퀘스트가 로그에 있거나 완료면 그쪽 기준, UI/Refs.lua A.QuestLogId).
 A.QUEST_STATE_ICON = {
   todo   = { tex = "Interface\\GossipFrame\\IncompleteQuestIcon" },
   active = { tex = "Interface\\GossipFrame\\AvailableQuestIcon" },

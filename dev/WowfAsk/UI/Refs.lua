@@ -158,15 +158,23 @@ function A.ShowRefTooltip(owner, r)
     end
   else
     local name = A.RefName(r) or ("퀘스트 " .. r.id)
-    local inLog = A.QuestInLog(r.id)
-    local done = (not inLog) and A.QuestDone(r.id)
+    local src = A.QuestLogId(r.id)               -- 로그에 있는 쪽 퀘스트 (자신 또는 택일)
+    local inLog = src ~= nil
+    local doneId = (not inLog) and A.QuestDoneId(r.id) or nil
+    local done = doneId ~= nil
+    local function altLine(prefix, id, r, g, b)     -- 택일 퀘스트가 기준일 때 어느 퀘스트인지 밝힘
+      local an = A.RefName({ k = "q", id = id }) or ("퀘스트 " .. id)
+      call(tt, "AddLine", prefix .. an .. " (같은 목표의 택일 퀘스트)", r, g, b)
+    end
     call(tt, "SetText", head(name .. (inLog and "" or (done and " (완료)" or " (진행 중 아님)"))), 1, 0.82, 0)
     if done then call(tt, "AddLine", "완료한 퀘스트", 0.4, 1, 0.4) end
+    if done and doneId ~= r.id then altLine("완료: ", doneId, 0.4, 1, 0.4) end
     if r.lv then
       call(tt, "AddLine", "레벨 " .. r.lv .. (r.min and (" (최소 레벨 " .. r.min .. ")") or ""), 1, 1, 1)
     end
     if inLog then
-      local qp = A.QuestProgress(r.id)
+      if src ~= r.id then altLine("진행 중: ", src, 1, 0.82, 0) end
+      local qp = A.QuestProgress(src)
       if qp then
         call(tt, "AddLine", qp.status, qp.sr, qp.sg, qp.sb)
         for _, o in ipairs(qp.lines) do
@@ -200,10 +208,40 @@ function A.ShowRefTooltip(owner, r)
 end
 
 -- 완료한 퀘스트인가 (서버 완료 플래그, 팝업 불필요)
-function A.QuestDone(id)
+local function flaggedDone(id)
   local ok, v = A.CallP("C_QuestLog.IsQuestFlaggedCompleted", id)
   return ok and v == true
 end
+
+-- 택일(상호 배타) 퀘스트 중 같은 목표인 것들: 로컬 DB q[id][8] = { 상대 id, ... } (Questie exclusiveTo 를 대칭화해 걸러낸 표, docs/14).
+-- 한쪽이 로그에 있으면 다른 쪽은 받을 수 없으므로, 칩 상태는 로그에 있는 쪽을 기준으로 보인다 (Questie 와 같은 판정). 자료가 없으면 nil.
+function A.QuestAlts(id)
+  local D = A.LocalDB and A.LocalDB()
+  local row = D and type(D.q) == "table" and D.q[id]
+  local alts = type(row) == "table" and row[8]
+  if type(alts) ~= "table" then return nil end
+  return alts
+end
+
+-- 퀘스트 로그에 있는 퀘스트 ID: 자기 자신이 먼저, 없으면 택일 퀘스트 중 로그에 있는 것. 없으면 nil.
+function A.QuestLogId(id)
+  if A.QuestInLogOwn(id) then return id end
+  for _, alt in ipairs(A.QuestAlts(id) or {}) do
+    if type(alt) == "number" and A.QuestInLogOwn(alt) then return alt end
+  end
+  return nil
+end
+
+-- 완료한 퀘스트 ID: 자기 자신이 먼저, 없으면 택일 퀘스트 중 완료한 것. 없으면 nil.
+function A.QuestDoneId(id)
+  if flaggedDone(id) then return id end
+  for _, alt in ipairs(A.QuestAlts(id) or {}) do
+    if type(alt) == "number" and flaggedDone(alt) then return alt end
+  end
+  return nil
+end
+
+function A.QuestDone(id) return A.QuestDoneId(id) ~= nil end
 
 -- 진행 중 퀘스트의 상태와 목표 진행도 (툴팁용, 퀘스트 하나만 조회). 읽을 수 없으면 nil (기존 툴팁 유지).
 -- 반환: { status = "진행 중"|"완료 (제출 가능)"|"실패", sr, sg, sb, lines = { {text=, done=} ... } }
@@ -269,13 +307,17 @@ function A.QuestProgress(id)
   return { status = status, sr = r, sg = g, sb = b, lines = lines }
 end
 
-function A.QuestInLog(id)
+-- 이 퀘스트 자체가 로그에 있는가 (택일 퀘스트는 보지 않음)
+function A.QuestInLogOwn(id)
   local ok, idx = A.CallP("C_QuestLog.GetLogIndexForQuestID", id)
   if ok and type(idx) == "number" and idx > 0 then return true end
   local ids = A.DB().questIds
   if type(ids) == "table" then for _, q in ipairs(ids) do if q == id then return true end end end
   return false
 end
+
+-- 칩의 퀘스트(또는 같은 목표의 택일 퀘스트)가 로그에 있는가
+function A.QuestInLog(id) return A.QuestLogId(id) ~= nil end
 
 -- 참조 칩 클릭 (하드웨어 이벤트, 비전투일 때만). 월드맵은 사용자 클릭 때만 연다(자동 호출 금지).
 -- 퀘스트 보기 (로그에 있는 퀘스트): 퀘스트 로그(지도 퀘스트 상세) 열기 + 추적. 비전투·사용자 클릭 때만.
@@ -300,7 +342,8 @@ function A.OnRefChipClick(r)
   if r.k ~= "g" and r.k ~= "q" and r.k ~= "m" then return end   -- 기술/아이템은 툴팁(마우스 올림)만
   if A.InCombat() then A.Notice("전투 중에는 사용할 수 없습니다"); return end
   if r.k == "q" then
-    if A.QuestInLog(r.id) then return A.OpenQuestView(r) end
+    local src = A.QuestLogId(r.id)
+    if src then return A.OpenQuestView(src == r.id and r or { k = "q", id = src }) end
     if r.map and r.x and r.y then return A.MapToRef(r) end   -- 진행 중 아님 + 목표 좌표: 지도
     local st = A.QuestStarterRef(r.id)
     if st and A.RefCoords(st) then return A.OnRefChipClick(st) end   -- 진행 중 아님: 시작 NPC 위치로 지도 바로가기
