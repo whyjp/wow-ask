@@ -398,7 +398,7 @@ class ServiceExitPersistTest(unittest.TestCase):
             e.svc.ask_fn = ask
             e.frame("HELLO", build="71139", slots="64", ver="1")
             e.pump()
-            e.frame("Q", **ts.BASE_Q, qid=f"{ts.SID}-1", slot="1")
+            e.frame("Q", **ts.BASE_Q, qid=f"{ts.QC}-001", slot="1")
             e.pump()
             e.settle()
 
@@ -438,7 +438,7 @@ class ServiceExitPersistTest(unittest.TestCase):
             e.svc.ask_fn = ask
             e.frame("HELLO", build="71139", slots="64", ver="1")
             e.pump()
-            e.frame("Q", **ts.BASE_Q, qid=f"{ts.SID}-1", slot="1")
+            e.frame("Q", **ts.BASE_Q, qid=f"{ts.QC}-001", slot="1")
             e.pump()
             e.settle()
             time.sleep(0.5)
@@ -449,7 +449,7 @@ class ServiceExitPersistTest(unittest.TestCase):
 
 class OldConsumerTest(unittest.TestCase):
     def rec_with(self, timing):
-        return {"qid": "AbCd12-1", "intent": "ask", "status": "done", "t_recv": 1.0, "t_done": 2.0, "ms": 1000,
+        return {"qid": "K7R4XQ-001", "intent": "ask", "status": "done", "t_recv": 1.0, "t_done": 2.0, "ms": 1000,
                 "lines": ["답"], "marks": {"spawn": 0.1, "first_output": 1.0}, "timing": timing}
 
     def test_persist_and_report_ignore_new_keys(self):
@@ -460,19 +460,19 @@ class OldConsumerTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             rf = qhistory.RecordFile(Path(d) / "q.jsonl")
             rf.append(self.rec_with(new))
-            rf.append({**self.rec_with({"lines_ms": 1, "done_ms": 2}), "qid": "AbCd12-2"})     # 구형
+            rf.append({**self.rec_with({"lines_ms": 1, "done_ms": 2}), "qid": "K7R4XQ-002"})     # 구형
             got = {r["qid"]: r for r in rf.load()}
-        self.assertEqual(got["AbCd12-1"]["timing"]["init_ms"], 1200)
-        self.assertEqual(got["AbCd12-2"]["timing"], {"lines_ms": 1, "done_ms": 2})
+        self.assertEqual(got["K7R4XQ-001"]["timing"]["init_ms"], 1200)
+        self.assertEqual(got["K7R4XQ-002"]["timing"], {"lines_ms": 1, "done_ms": 2})
         import report
-        rep = report.build_report(got["AbCd12-1"])
+        rep = report.build_report(got["K7R4XQ-001"])
         self.assertEqual(rep["timing"]["init_ms"], 1200)
         self.assertEqual(rep["timing"]["exit"]["wait_ms"], 800)
         self.assertEqual(rep["marks"], {"spawn": 0.1, "first_output": 1.0})        # 기존 marks 는 그대로
         md = report.render_md(rep)
         self.assertIn("timing:", md)
         self.assertIn("init_ms=1200", md)
-        old = report.build_report(got["AbCd12-2"])                                  # 새 키 없는 옛 기록
+        old = report.build_report(got["K7R4XQ-002"])                                  # 새 키 없는 옛 기록
         self.assertEqual(old["timing"], {"lines_ms": 1, "done_ms": 2})
         report.render_md(old)
 
@@ -500,7 +500,7 @@ class OldConsumerTest(unittest.TestCase):
             EXIT_PERSIST_WAIT_S = 5.0
             store = type("St", (), {"persist": lambda self, rec: calls.append(rec["qid"])})()
         ex = cr.new_exit_info("early")
-        dash = {"qid": "AbCd12-1", "timing": {"exit": ex}}
+        dash = {"qid": "K7R4XQ-001", "timing": {"exit": ex}}
         service.AskService._persist_after_exit(S(), dash)
         time.sleep(0.3)
         self.assertEqual(calls, [])
@@ -508,11 +508,11 @@ class OldConsumerTest(unittest.TestCase):
         deadline = time.monotonic() + 3
         while not calls and time.monotonic() < deadline:
             time.sleep(0.05)
-        self.assertEqual(calls, ["AbCd12-1"])
+        self.assertEqual(calls, ["K7R4XQ-001"])
         for d in ({"qid": "x"}, {"qid": "x", "timing": {"done_ms": 1}}, {"qid": "x", "timing": {"exit": {"done": True}}}):
             service.AskService._persist_after_exit(S(), d)
         time.sleep(0.3)
-        self.assertEqual(calls, ["AbCd12-1"])
+        self.assertEqual(calls, ["K7R4XQ-001"])
 
 
 if __name__ == "__main__":

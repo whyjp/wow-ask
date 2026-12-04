@@ -4,8 +4,8 @@
     python -X utf8 tools/wowf_ask/report.py <ID> --full     # 구간·호출·로그 전부
     python -X utf8 tools/wowf_ask/report.py <ID> --json     # JSON
 
-ID 는 대시보드나 게임 답변창 아래에 보이는 `AbCd12-3` 형식(대소문자 무시). 로그·비용 기록의 `<해시 6자>-<n>`,
-애드온 원본 `<sid 8자>-<n>` 도 된다. 먼저 실행 중인 서비스(`/api/query/<ID>/report`, 진행 중 질의 포함)를 묻고,
+ID 는 게임 답변창 아래와 대시보드에 보이는 질의 ID `<스레드 코드>-<일련번호>`(예: `K7R4XQ-003`, 대소문자 무시,
+docs/11 28절)다. 비용 기록과 로그도 같은 ID 를 쓴다. 먼저 실행 중인 서비스(`/api/query/<ID>/report`, 진행 중 질의 포함)를 묻고,
 응답이 없으면 `data/ask/queries.jsonl`(끝난 질의 최근 200건)과 `data/ask/costs.jsonl`을 직접 읽는다.
 
 개인 정보: 화이트리스트 필드만 담는다. 정확한 좌표, 캐릭터 이름, 맥락 문장, 게임 호출 결과, 근거 문장은 넣지 않는다.
@@ -39,9 +39,9 @@ def _utc(t) -> str | None:
     return datetime.fromtimestamp(t, tz=timezone.utc).strftime("%Y-%m-%d %H:%M:%SZ")
 
 
-def cost_rows(path: Path | str | None, log_id: str | None, t0=None, t1=None) -> list[dict]:
-    """costs.jsonl 에서 이 질의(로그 ID)의 줄. 접수 시각 앞뒤로 범위를 좁혀 다른 세션의 같은 ID 를 거른다."""
-    if not path or not log_id:
+def cost_rows(path: Path | str | None, qid: str | None, t0=None, t1=None) -> list[dict]:
+    """costs.jsonl 에서 이 질의 ID 의 줄. 접수 시각 앞뒤로 범위를 좁혀 같은 ID 를 다시 쓴 다른 질의(28.4)를 거른다."""
+    if not path or not qid:
         return []
     try:
         raw = Path(path).read_text(encoding="utf-8", errors="replace").splitlines()
@@ -55,7 +55,7 @@ def cost_rows(path: Path | str | None, log_id: str | None, t0=None, t1=None) -> 
             r = json.loads(ln)
         except ValueError:
             continue
-        if not isinstance(r, dict) or r.get("qid") != log_id:
+        if not isinstance(r, dict) or r.get("qid") != qid:
             continue
         t = r.get("t")
         if lo is not None and isinstance(t, (int, float)) and not (lo <= t <= hi):
@@ -79,7 +79,7 @@ def _problems(rec: dict) -> dict:
             "link_conflict": len(rec.get("link_conflict") or [])}
 
 
-def build_report(rec: dict, costs: list | None = None, log: list | None = None, others: list | None = None,
+def build_report(rec: dict, costs: list | None = None, log: list | None = None,
                  service: dict | None = None, port: int = DEFAULT_PORT) -> dict:
     """레코드(서비스 원본 또는 영구 기록) → 리포트. 화이트리스트로만 만든다(좌표·이름·맥락 문장 없음)."""
     qid = rec.get("qid")
@@ -87,7 +87,7 @@ def build_report(rec: dict, costs: list | None = None, log: list | None = None, 
              for c in rec.get("calls") or [] if isinstance(c, dict)]
     q_text = rec.get("question") if isinstance(rec.get("question"), str) else None
     rep = {
-        "id": qid, "log_id": rec.get("log_id"), "also_matched": list(others or []),
+        "id": qid,
         "restored": bool(rec.get("restored")),
         "status": rec.get("status"), "intent": rec.get("intent"), "conf": rec.get("conf"),
         "cached": bool(rec.get("cached")), "err": rec.get("err") or None,
@@ -150,10 +150,7 @@ def render_md(rep: dict, full: bool = False) -> str:
     head += ", 캐시 적중" if rep["cached"] else ""
     head += ", 재시작 전 기록" if rep["restored"] else ""
     L.append(head + ")")
-    if rep["also_matched"]:
-        L.append(f"- 같은 ID 로 풀린 다른 질의: {', '.join(rep['also_matched'])} (가장 최근 것을 표시)")
-    L.append(f"- 접수 {rep['t_recv_utc'] or '-'} / 완료 {rep['t_done_utc'] or '-'} / 전체 {_ms(rep['ms'])}"
-             f" / 로그 ID {rep['log_id'] or '-'}")
+    L.append(f"- 접수 {rep['t_recv_utc'] or '-'} / 완료 {rep['t_done_utc'] or '-'} / 전체 {_ms(rep['ms'])}")
     who = ", ".join(str(x) for x in (ctx["race"], ctx["faction"], ctx["class"]) if x)
     L.append(f"- 맥락: {who or '-'}, 레벨 {ctx['level'] if ctx['level'] is not None else '-'}, 지역 {ctx['zone'] or '-'}")
     if q["text"]:
@@ -225,12 +222,12 @@ def render_md(rep: dict, full: bool = False) -> str:
 def offline_report(key: str, repo: Path = REPO) -> dict | None:
     rf = qhistory.RecordFile(repo / "data" / "ask" / "queries.jsonl")
     recs = rf.load()
-    hit, others = qhistory.resolve(recs, key)
+    hit = qhistory.resolve(recs, key)
     if hit is None:
         return None
     rec = dict(hit, restored=True)
-    costs = cost_rows(repo / "data" / "ask" / "costs.jsonl", rec.get("log_id"), rec.get("t_recv"), rec.get("t_done"))
-    return build_report(rec, costs, None, others)
+    costs = cost_rows(repo / "data" / "ask" / "costs.jsonl", rec.get("qid"), rec.get("t_recv"), rec.get("t_done"))
+    return build_report(rec, costs, None)
 
 
 def fetch_report(key: str, port: int = DEFAULT_PORT, timeout: float = 3.0):
@@ -248,7 +245,7 @@ def fetch_report(key: str, port: int = DEFAULT_PORT, timeout: float = 3.0):
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="질의 ID 디버깅 리포트")
-    ap.add_argument("id", help="대시보드·게임에 보이는 질의 ID (예: AbCd12-3)")
+    ap.add_argument("id", help="대시보드·게임에 보이는 질의 ID (예: K7R4XQ-003)")
     ap.add_argument("--full", action="store_true", help="구간·호출·로그 전부")
     ap.add_argument("--json", action="store_true", help="JSON 출력")
     ap.add_argument("--port", type=int, default=DEFAULT_PORT, help="서비스 대시보드 포트")
@@ -256,7 +253,7 @@ def main(argv=None) -> int:
     ap.add_argument("--repo", default=str(REPO))
     a = ap.parse_args(argv)
     if not qhistory.valid_id(a.id):
-        print("ID 형식이 아닙니다 (영문, 숫자, -, _ 40자 이하)", file=sys.stderr)
+        print("질의 ID 형식이 아닙니다 (<대문자·숫자 6~7자>-<3자리 이상 번호>, 예: K7R4XQ-003)", file=sys.stderr)
         return 2
     rep, live = (None, False) if a.offline else fetch_report(a.id, a.port)
     src = "서비스" if rep else None

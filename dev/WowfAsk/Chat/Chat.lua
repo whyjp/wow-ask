@@ -1,10 +1,10 @@
 -- WowfAsk Chat: 대화 스레드와 메시지 모델, 저장 (계약 12.2, 24절). 표시는 UI/ 아래 파일들.
 -- 메시지: { id, role = "user"|"bot"|"pending"|"error", text?, lines?, refs?, conf?, src?, cached?, ms?, retry?, t0? }
 -- 스레드: WowfAskDB.threads[tid] = { id, title, created, updated, unread, auto, tn, code, mseq, turns = { {q, lines, refs, conf, src, ts, qid}, ... } }
---         code/mseq: 메시지 ID 의 스레드 코드와 마지막 일련번호(Chat/MsgId.lua). 턴의 qid 는 그 답의 메시지 ID.
+--         code/mseq: 질의 ID 의 스레드 코드와 마지막 일련번호(Chat/MsgId.lua). 턴의 qid 는 그 답의 질의 ID.
 --         WowfAskDB.order = { tid, ... } (최근 갱신 순), WowfAskDB.activeTid.
 -- 메시지(세션)는 스레드별 목록 A.threadChat[tid] 에 있고, A.chat 은 활성 스레드 목록을 가리킨다.
--- 저장은 턴 단위(화면 표시용 최근 A.THREAD_TURNS_SHOWN 턴), 스레드는 최근 사용한 A.THREAD_MAX 개(LRU). 캐릭터명·메타는 넣지 않는다. 이전 형식 WowfAskDB.chat 은 지우지 않고 한 번 이전한다.
+-- 저장은 턴 단위(화면 표시용 최근 A.THREAD_TURNS_SHOWN 턴), 스레드는 최근 사용한 A.THREAD_MAX 개(LRU). 캐릭터명·메타는 넣지 않는다. 질의 ID 형식 이전의 대화 기록은 A.MsgIdStoreCheck 가 버린다(28절).
 local A = WowfAsk
 
 local CHAT_MEM = 60
@@ -125,7 +125,7 @@ function A.ThreadCreate(title, send)
   local tid = A.NewTid()
   local now = A.Epoch()
   db.threads[tid] = { id = tid, title = cleanTitle(title) or A.NEW_TITLE, created = now, updated = now, unread = false,
-                      auto = (title == nil), turns = {} }
+                      auto = (title == nil), turns = {}, code = A.NewMsgCode(), mseq = 0 }   -- code: 질의 ID 스레드 코드(28절)
   table.insert(db.order, 1, tid)
   A.threadChat[tid] = nil   -- 메시지 목록은 처음 볼 때 저장 턴에서 만든다(이전 때 턴을 나중에 채우므로)
   -- 10개 상한(LRU): 가장 오래 사용하지 않은 스레드(활성·진행 중 질의 제외)를 지우고 알림 + THREAD del
@@ -193,7 +193,7 @@ local function buildFromTurns(tid)
       if type(turn.lines) == "table" and #turn.lines > 0 then
         A.chatSeq = A.chatSeq + 1
         list[#list+1] = { id = A.chatSeq, role = "bot", lines = A.CleanLines(turn.lines), refs = A.CopyRefs(turn.refs),
-                          conf = turn.conf, src = turn.src, qid = turn.qid, qref = turn.qid, truncated = turn.cut }
+                          conf = turn.conf, src = turn.src, qid = turn.qid, truncated = turn.cut }
         A.msgTid[A.chatSeq] = tid
       end
     end
@@ -339,7 +339,7 @@ function A.ChatSave(tid)
       local lines, cut = capLines(A.CleanLines(m.lines))
       local refs = A.CopyRefs(m.refs)
       while #refs > A.TURN_REFS do table.remove(refs) end
-      cur.lines, cur.refs, cur.conf, cur.src, cur.qid, cur.cut = lines, refs, m.conf, m.src, m.qref or m.qid, (cut or m.truncated) and true or nil   -- qid: 메시지 ID(28절)
+      cur.lines, cur.refs, cur.conf, cur.src, cur.qid, cur.cut = lines, refs, m.conf, m.src, m.qid, (cut or m.truncated) and true or nil   -- qid: 질의 ID(28절)
     end
   end
   while #turns > A.THREAD_TURNS_SHOWN do table.remove(turns, 1) end
@@ -413,40 +413,13 @@ function A.SwitchThread(tid)
   return true
 end
 
--- 이전 형식(WowfAskDB.chat: {r="u",t}/{r="b",lines,...}) -> 스레드 "이전 대화" (원본은 지우지 않는다)
-local function migrate(db)
-  local old = db.chat
-  if type(old) ~= "table" or #old == 0 then return nil end
-  local tid = A.ThreadCreate("이전 대화", false)
-  local t = db.threads[tid]
-  t.auto = false
-  local turns = {}
-  local cur
-  for _, e in ipairs(old) do
-    if type(e) == "table" then
-      if e.r == "u" and type(e.t) == "string" then
-        cur = { q = e.t, ts = A.Epoch() }
-        turns[#turns+1] = cur
-      elseif e.r == "b" and cur then
-        cur.lines, cur.refs, cur.conf, cur.src = A.CleanLines(e.lines), A.CopyRefs(e.refs), e.conf, e.src
-      end
-    end
-  end
-  while #turns > A.THREAD_TURNS_SHOWN do table.remove(turns, 1) end
-  t.turns = turns
-  db.global.migratedChat = true
-  return tid
-end
-
 function A.ChatLoad()
   local db = store()
+  A.MsgIdStoreCheck(db)   -- 28절: 질의 ID 형식 이전의 대화 기록은 버린다(설정은 유지)
   A.threadChat, A.msgTid = {}, {}
   local first = (next(db.threads) == nil)
   local active = db.activeTid
-  if first then
-    active = (not db.global.migratedChat) and migrate(db) or nil
-    if not active then active = A.ThreadCreate(nil, false) end
-  end
+  if first then active = A.ThreadCreate(nil, false) end
   if not A.Thread(active) then active = db.order[1] end
   if not active then active = A.ThreadCreate(nil, false) end
   -- order 정리(없는 tid 제거, 빠진 tid 추가)

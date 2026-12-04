@@ -15,7 +15,7 @@ import memory  # noqa: E402
 import retention  # noqa: E402
 import rpc_bridge  # noqa: E402
 import service as sv  # noqa: E402
-from test_service import BASE_Q, SID, Env, read_slot  # noqa: E402
+from test_service import BASE_Q, SID, QC, Env, read_slot  # noqa: E402
 
 ASK = {**BASE_Q, "intent": "ask"}
 TID = "ab12cd34"
@@ -239,7 +239,7 @@ class ServiceMemoryTest(unittest.TestCase):
 
     def q(self, text, slot, **extra):
         self.n += 1
-        self.e.frame("Q", **ASK, text=text, qid=f"{SID}-{self.n}", slot=str(slot), pid=PID, **extra)
+        self.e.frame("Q", **ASK, text=text, qid=f"{QC}-{self.n:03d}", slot=str(slot), pid=PID, **extra)
         self.e.settle()
         return self.e.qs[-1] if self.e.qs else None
 
@@ -298,7 +298,7 @@ class ServiceMemoryTest(unittest.TestCase):
     def test_error_goes_to_unresolved(self):
         self.e.svc.ask_fn = lambda q, **_kw: {"ok": False, "error": "timeout"}
         self.n += 1
-        self.e.frame("Q", **ASK, text="실패 질문", qid=f"{SID}-{self.n}", slot="1", tid=TID)
+        self.e.frame("Q", **ASK, text="실패 질문", qid=f"{QC}-{self.n:03d}", slot="1", tid=TID)
         self.e.settle()
         th = self.st.load(TID)
         self.assertEqual(th["turns"], [])
@@ -393,9 +393,9 @@ class OnLinesTest(unittest.TestCase):
                     "report": {"headline": "요약", "sections": []}, "sources": [{"url": "https://x"}],
                     "timing": {"lines_ms": 5, "done_ms": 9}}
         self.e.svc.ask_fn = ask_fn
-        self.e.frame("Q", **ASK, text="질문", qid=f"{SID}-1", slot="1")
+        self.e.frame("Q", **ASK, text="질문", qid=f"{QC}-001", slot="1")
         self.e.settle()
-        return self.e.svc.get_query("AbCd12-1")
+        return self.e.svc.get_query("K7R4XQ-001")
 
     def test_early_then_same_final(self):
         d = self.run_q(["먼저 나온 답"])
@@ -436,7 +436,7 @@ class OnLinesTest(unittest.TestCase):
         self.e.svc.threads = memory.ThreadStore(tmpdir() / "threads")
         self.e.svc.threads.record(TID, q="이전 질문 비밀", a="이전 답 비밀", conf="mid")
         self.e.svc.ask_fn = lambda q, on_event=None, **_kw: {"ok": True, "lines": ["답"], "conf": "low"}
-        self.e.frame("Q", **ASK, text="질문", qid=f"{SID}-1", slot="1", tid=TID)
+        self.e.frame("Q", **ASK, text="질문", qid=f"{QC}-001", slot="1", tid=TID)
         self.e.settle()
         if "ctx" in got:
             self.assertNotIn("thread", got["ctx"])

@@ -637,11 +637,11 @@
     return ok;
   }
   // <qid-pure> DOM 없이 도는 순수 계산(시험이 이 구간만 잘라 node 로 돌린다)
-  // 메시지 ID(계약 28절) `<스레드 코드>-<일련번호>[충돌 접미사]` 를 나눈다. 호환 형식(`AbCd12-3`)이면 null.
-  const MSG_ID_RE = /^([A-Z0-9]{1,6})-(\d{3,9})([a-z]?)$/;
+  // 질의 ID(계약 28절) `<스레드 코드 6~7자>-<일련번호>` 를 나눈다. 이 모양이 아니면 null.
+  const MSG_ID_RE = /^([A-Z0-9]{6,7})-(\d{3,9})$/;
   function qidParts(qid) {
     const m = MSG_ID_RE.exec(String(qid || ''));
-    return m ? { code: m[1], seq: `-${m[2]}${m[3]}` } : null;
+    return m ? { code: m[1], seq: `-${m[2]}` } : null;
   }
   // </qid-pure>
   // 같은 대화의 질의는 코드가 같다: 코드는 기본 색, 일련번호는 보조 색으로 나눠 보인다
@@ -905,7 +905,7 @@
         const body = await r.json();
         if (body && typeof body === 'object') {
           S.details.set(qid, body);
-          // 주소의 ?qid= 가 대소문자만 다르거나 별칭(로그 ID, 전송 키)이면 서버가 고른 대시보드 ID 로 맞춘다(docs/12 2.4)
+          // 주소의 ?qid= 를 소문자로 적었으면 서버가 돌려준 질의 ID 로 맞춘다(docs/12 2.4)
           if (typeof body.qid === 'string' && body.qid && body.qid !== qid && S.selected === qid) {
             S.selected = body.qid;
             S.details.set(body.qid, body);

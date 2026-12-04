@@ -9,7 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import service as sv  # noqa: E402
-from test_service import BASE_Q, SID, Env, LuaRuntime, lua_load, read_slot  # noqa: E402
+from test_service import BASE_Q, SID, QC, Env, LuaRuntime, lua_load, read_slot  # noqa: E402
 
 ASK = {**BASE_Q, "intent": "ask"}
 
@@ -40,7 +40,7 @@ class HeartbeatTest(unittest.TestCase):
         self.addCleanup(self.e.close)
 
     def ask(self, n=1, slot_n=1):
-        self.e.frame("Q", **ASK, text="질문", qid=f"{SID}-{n}", slot=str(slot_n))
+        self.e.frame("Q", **ASK, text="질문", qid=f"{QC}-{n:03d}", slot=str(slot_n))
         self.e.svc.poll_once()
 
     def test_hb_increases_and_stops_on_finish(self):
@@ -69,7 +69,7 @@ class HeartbeatTest(unittest.TestCase):
         time.sleep(0.5)                                                # 최종 뒤에는 하트비트가 덮어쓰지 않는다
         self.assertEqual(slot(self.e, 1)["status"], "ok")
         self.assertEqual(self.e.svc._beats, {})
-        d = self.e.svc.get_query("AbCd12-1")
+        d = self.e.svc.get_query("K7R4XQ-001")
         self.assertIn("last_hb_age_s", d["heartbeat"])
 
     def test_hb_stops_when_worker_dead(self):
@@ -77,7 +77,7 @@ class HeartbeatTest(unittest.TestCase):
         self.e.svc.ask_fn = lambda q, on_event=None, **_kw: (gate.wait(3), {"ok": True, "lines": ["답"]})[1]
         self.ask()
         time.sleep(0.4)
-        b = self.e.svc._beats.get(f"{SID}-1")
+        b = self.e.svc._beats.get(f"{QC}-001")
         self.assertIsNotNone(b)
         self.e.svc.stop_event.set()                                    # 서비스 종료 → hb 멈춤
         time.sleep(0.4)
@@ -149,7 +149,7 @@ class StallSalvageTest(unittest.TestCase):
         return ask_fn
 
     def run_q(self):
-        self.e.frame("Q", **ASK, text="질문", qid=f"{SID}-1", slot="1")
+        self.e.frame("Q", **ASK, text="질문", qid=f"{QC}-001", slot="1")
         self.e.settle()
 
     def test_stall_then_salvage(self):
@@ -162,7 +162,7 @@ class StallSalvageTest(unittest.TestCase):
         self.assertIn('status = "ok"', txt)
         self.assertIn("salvaged = true", txt)
         self.assertIn('conf = "mid"', txt)                               # conf 최대 mid
-        d = self.e.svc.get_query("AbCd12-1")
+        d = self.e.svc.get_query("K7R4XQ-001")
         self.assertTrue(d["salvaged"])
         self.assertEqual(d["stall_events"][0]["tool"], "mcp__wowdb__search")
         st = self.e.svc.state()
@@ -197,7 +197,7 @@ class StallSalvageTest(unittest.TestCase):
         txt = read_slot(self.e.store.root, 1)
         self.assertIn('status = "error"', txt)
         self.assertIn("wowdb 응답이 없어 중단했습니다", txt)
-        self.assertEqual(self.e.svc.get_query("AbCd12-1")["err"], "stall")
+        self.assertEqual(self.e.svc.get_query("K7R4XQ-001")["err"], "stall")
 
     def test_no_salvage_option(self):
         self.e.svc.salvage_enabled = False
@@ -212,10 +212,10 @@ class WindowAndWriteTest(unittest.TestCase):
         e = Env()
         try:
             e.svc.ask_fn = lambda q, **_kw: {"ok": True, "lines": ["답"], "conf": "low"}
-            e.frame("Q", **ASK, text="질문", qid=f"{SID}-1", slot="250")   # 풀 경계: 250..256
+            e.frame("Q", **ASK, text="질문", qid=f"{QC}-001", slot="250")   # 풀 경계: 250..256
             e.settle()
             self.assertIn('status = "ok"', read_slot(e.store.root, 256))
-            e.frame("Q", **BASE_Q, qid=f"{SID}-2", slot="100")
+            e.frame("Q", **BASE_Q, qid=f"{QC}-002", slot="100")
             e.settle()
             self.assertIn('status = "ok"', read_slot(e.store.root, 111))
             self.assertIn('status = "empty"', read_slot(e.store.root, 112))
@@ -242,7 +242,7 @@ class WindowAndWriteTest(unittest.TestCase):
                 return {"ok": True, "lines": ["끝"], "conf": "low"}
             e.svc._pass_events = True
             e.svc.ask_fn = ask_fn
-            e.frame("Q", **ASK, text="질문", qid=f"{SID}-1", slot="1")
+            e.frame("Q", **ASK, text="질문", qid=f"{QC}-001", slot="1")
             e.settle()
             stop.set()
             time.sleep(0.1)

@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import service as sv  # noqa: E402
 import slots as sl  # noqa: E402
-from test_service import BASE_Q, SID, Env, LuaRuntime, lua_load, read_slot  # noqa: E402
+from test_service import BASE_Q, SID, QC, Env, LuaRuntime, lua_load, read_slot  # noqa: E402
 
 ASK = {**BASE_Q, "intent": "ask"}
 FACT = {"text": "아우버다인: 어둠의 해안의 얼라이언스 마을 (자료: 로컬 DB)", "kind": "place", "src": "local",
@@ -59,7 +59,7 @@ class ProgressTest(unittest.TestCase):
         sv.facts_from_tool_result = self._orig
 
     def ask(self, n=1, slot_n=1):
-        self.e.frame("Q", **ASK, text="아우버다인 어디", qid=f"{SID}-{n}", slot=str(slot_n))
+        self.e.frame("Q", **ASK, text="아우버다인 어디", qid=f"{QC}-{n:03d}", slot=str(slot_n))
 
     def test_default_single_and_initial_plan_record(self):
         self.assertFalse(self.e.svc.fast_enabled)
@@ -102,7 +102,7 @@ class ProgressTest(unittest.TestCase):
             self.assertEqual(last["factrefs"][0]["k"], "m")
             self.assertIn(last["progress"]["stage"], ("lookup", "web", "think"))
             self.assertTrue(last["steps"])
-        d = self.e.svc.get_query("AbCd12-1")
+        d = self.e.svc.get_query("K7R4XQ-001")
         # 진행 기록은 질문 분석(plan)부터 시작하고, 도구 결과가 돌아온 뒤의 모델 추론(think)은 도구 단계와 따로 기록된다
         stages = [x["stage"] for x in d["progress_log"]]
         self.assertEqual(stages[0], "plan")
@@ -162,11 +162,11 @@ class ProgressTest(unittest.TestCase):
         self.ask()
         self.e.settle()
         self.assertIn('conf = "low"', read_slot(self.e.store.root, 1))
-        self.assertTrue(self.e.svc.get_query("AbCd12-1")["demoted"])
+        self.assertTrue(self.e.svc.get_query("K7R4XQ-001")["demoted"])
         self.e.svc.ask_fn = make_ask([("WebSearch", 0.01)], {"ok": True, "lines": ["근거 있음"], "conf": "high"})
         self.e.frame("RESET")
         self.e.svc.poll_once()
-        self.e.frame("Q", **ASK, text="다른 질문", qid=f"{SID}-2", slot="30")
+        self.e.frame("Q", **ASK, text="다른 질문", qid=f"{QC}-002", slot="30")
         self.e.settle()
         self.assertIn('conf = "high"', read_slot(self.e.store.root, 30))
 

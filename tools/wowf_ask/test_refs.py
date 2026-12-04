@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import dashboard_server as ds  # noqa: E402
 import service as sv  # noqa: E402
-from test_service import BASE_Q, SID, Env, LuaRuntime, lua_load, read_slot  # noqa: E402
+from test_service import BASE_Q, SID, QC, Env, LuaRuntime, lua_load, read_slot  # noqa: E402
 
 WEBP = b"RIFF\x10\x00\x00\x00WEBPVP8 " + b"\x00" * 20
 ICON = "/assets/forever/icons/135846-1a2b3c4d5e6f.webp"
@@ -28,7 +28,7 @@ class TokenSlotTest(unittest.TestCase):
         self.e.close()
 
     def q(self, n, slot, **kw):
-        self.e.frame("Q", **{**BASE_Q, **kw}, qid=f"{SID}-{n}", slot=str(slot))
+        self.e.frame("Q", **{**BASE_Q, **kw}, qid=f"{QC}-{n:03d}", slot=str(slot))
         self.e.settle()
 
     def test_tokens_validated_and_refs_written(self):
@@ -45,7 +45,7 @@ class TokenSlotTest(unittest.TestCase):
             self.assertEqual((refs[0]["n"], refs[0]["lv"], refs[0]["ic"], refs[0]["rk"]), ("Frostbolt", 4, 135846, 1))
             self.assertEqual(refs[2]["ko"], "디딤돌")   # 플레이어 퀘스트 로그 제목
             self.assertNotIn("ko", refs[0])
-        d = self.e.svc.get_query("AbCd12-1")
+        d = self.e.svc.get_query("K7R4XQ-001")
         keys = {(x["k"], x["id"]) for x in d["entities"].values()}
         self.assertTrue({("s", 116), ("s", 120), ("i", 2589), ("q", 7777)} <= keys)  # report 토큰 포함
         self.assertTrue(all("ip" in x for x in d["entities"].values() if x["k"] == "s"))
@@ -60,7 +60,7 @@ class TokenSlotTest(unittest.TestCase):
         self.q(2, 13)                    # 같은 구간 → 캐시 적중, ko는 최신 사전으로
         self.assertIn("cached = true", read_slot(self.e.store.root, 13))
         self.assertIn('ko = "서리 화살"', read_slot(self.e.store.root, 13))
-        ents = {(x["k"], x["id"]): x for x in self.e.svc.get_query("AbCd12-2")["entities"].values()}
+        ents = {(x["k"], x["id"]): x for x in self.e.svc.get_query("K7R4XQ-002")["entities"].values()}
         self.assertEqual(ents[("i", 2589)]["ko"], "리넨 천")
         cache = (self.e.tmp / "cache.json").read_text(encoding="utf-8")
         self.assertIn('"refs"', cache)
@@ -74,7 +74,7 @@ class TokenSlotTest(unittest.TestCase):
     def test_history_detokenized(self):
         self.e.svc.names.update({"s:116": "서리 화살"})
         self.q(1, 1)                                  # 프리셋 턴
-        self.e.frame("Q", **{**BASE_Q, "intent": "ask"}, text="후속", qid=f"{SID}-2", slot="13")
+        self.e.frame("Q", **{**BASE_Q, "intent": "ask"}, text="후속", qid=f"{QC}-002", slot="13")
         self.e.settle()
         a = self.e.qs[-1]["history"][0]["a"]
         self.assertIn("서리 화살", a)                  # ko 우선
@@ -170,13 +170,13 @@ class EntitiesShapeTest(unittest.TestCase):
         self.e.close()
 
     def q(self, n, slot, **kw):
-        self.e.frame("Q", **{**BASE_Q, **kw}, qid=f"{SID}-{n}", slot=str(slot))
+        self.e.frame("Q", **{**BASE_Q, **kw}, qid=f"{QC}-{n:03d}", slot=str(slot))
         self.e.settle()
 
     def test_entities_is_keyed_object(self):
         """대시보드 화면은 entities 를 {"s:116": {...}} 객체로 읽는다(목록이면 아이콘과 이름을 못 찾는다)."""
         self.q(1, 1)
-        ents = self.e.svc.get_query("AbCd12-1")["entities"]
+        ents = self.e.svc.get_query("K7R4XQ-001")["entities"]
         self.assertIsInstance(ents, dict)
         for k, v in ents.items():
             self.assertEqual(k, f"{v['k']}:{v['id']}")
@@ -200,11 +200,11 @@ class EntitiesShapeTest(unittest.TestCase):
         self.assertIn("Made Up Spell", txt)                        # 해석 실패 이름은 글자만
         self.assertNotIn("hp =", txt)
         self.assertNotIn("zone_ko", txt)
-        ents = self.e.svc.get_query("AbCd12-1")["entities"]
+        ents = self.e.svc.get_query("K7R4XQ-001")["entities"]
         self.assertEqual(ents["g:246"]["zone_ko"], "엘윈 숲")      # koKR + names m:1429
         self.assertEqual(ents["g:246"]["hp"], "/forever/quests/givers/auntie-bernice-stonefield")
         self.q(2, 13, locale="enUS", **{"class": "MAGE"})
-        ents = self.e.svc.get_query("AbCd12-2")["entities"]
+        ents = self.e.svc.get_query("K7R4XQ-002")["entities"]
         self.assertNotIn("zone_ko", ents["g:246"])                 # enUS 에는 넣지 않음
 
     def test_slot_24kb_trim(self):

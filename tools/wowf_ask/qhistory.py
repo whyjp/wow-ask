@@ -4,8 +4,8 @@
   질문 원문, 맥락 문장(좌표 포함 가능), 게임 호출 결과, 근거 문장, 사실 본문은 넣지 않는다.
   줄 수가 상한의 2배를 넘으면 최근 N건으로 다시 쓴다. 한 줄은 REC_MAX_BYTES 이하.
 - 로그 링: `_say` 한 줄을 (시각, 수준, 콘솔 문장, 대시보드 문장)으로 최근 LOG_MAX 줄 보관(메모리 전용).
-- ID: 대시보드 ID `<sid 앞 6자>-<n>`(충돌하면 뒤에 b, c… 접미사), 로그·비용 ID `<sid 해시 6자>-<n>`,
-  애드온 원본 `<sid 8자>-<n>` 모두 같은 레코드로 풀린다(대소문자 무시).
+- ID: 질의 ID 는 메시지 ID `<스레드 코드>-<일련번호>` 하나다(계약 28절). 애드온 전송 키, 서비스 내부 키, 대시보드,
+  이 기록, 비용 기록, 로그가 모두 같은 값을 쓴다. 이 모양이 아닌 줄은 읽을 때 건너뛴다.
 """
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ LOG_MAX = 2000
 REC_LOG_MAX = 40
 
 # 영구 기록에 남기는 필드(질문 원문·맥락 문장·rpc·facts·steps·evidence_index·report 본문은 제외)
-PERSIST_KEYS = ("qid", "base_id", "log_id", "n", "intent", "status", "cached", "conf", "t_recv", "t_done", "ms", "cost_usd",
+PERSIST_KEYS = ("qid", "n", "intent", "status", "cached", "conf", "t_recv", "t_done", "ms", "cost_usd",
                 "lines", "headline", "zone", "level", "class", "race", "faction", "has_text", "err", "answers",
                 "ttfa_ms", "ttff_ms", "demoted", "salvaged", "stall", "stages", "tools", "key_hash", "turn",
                 "history_turns", "tier_runs", "progress_log", "timing", "calls", "plan", "marks", "stage_limits",
@@ -32,11 +32,9 @@ PERSIST_KEYS = ("qid", "base_id", "log_id", "n", "intent", "status", "cached", "
 _SHRINK = ("calls", "progress_log", "stage_limits", "log", "answers", "lines")
 _ANSWER_KEYS = ("n", "tier", "ms", "cost_usd", "conf", "lines")
 _GR_KEYS = ("ratio", "sentence_ratio", "n_claims", "n_supported", "n_unsupported", "n_contradicted", "ms")
-_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
-# 메시지 ID(계약 28절) `<스레드 코드>-<일련번호>`: 대문자·숫자 1~6자, 3자리 이상 번호. 알파벳은 애드온 한 곳
-# (Chat/MsgId.lua A.MSGID_ALPHABET)에서 정하고 여기서는 모양만 본다(알파벳을 바꿔도 서비스는 그대로).
-MSG_ID_RE = re.compile(r"^[A-Z0-9]{1,6}-\d{3,9}$")
-_MSG_KEY_RE = re.compile(r"^([A-Za-z0-9]{1,6})-(\d{3,9})([A-Za-z]?)$")
+# 질의 ID(계약 28절) `<스레드 코드>-<일련번호>`: 대문자·숫자 6~7자, 3자리 이상 번호. 서비스 전체가 이 정규식 하나를 쓴다.
+# 알파벳은 애드온 한 곳(Chat/MsgId.lua A.MSGID_ALPHABET)에서 정하고 여기서는 모양만 본다.
+MSG_ID_RE = re.compile(r"^[A-Z0-9]{6,7}-\d{3,9}$")
 
 
 def sid_hash(sid: str) -> str:
@@ -74,7 +72,7 @@ def _fit(rec: dict, limit: int = REC_MAX_BYTES) -> str:
             rec["trimmed"] = True
             line = json.dumps(rec, ensure_ascii=False)
     if len(line.encode("utf-8")) > limit:   # 그래도 크면 핵심 필드만
-        rec = {k: rec.get(k) for k in ("qid", "log_id", "n", "intent", "status", "t_recv", "t_done", "ms",
+        rec = {k: rec.get(k) for k in ("qid", "n", "intent", "status", "t_recv", "t_done", "ms",
                                          "err", "cost_usd", "cached", "conf")}
         rec["trimmed"] = True
         line = json.dumps(rec, ensure_ascii=False)
@@ -103,7 +101,7 @@ class RecordFile:
                 r = json.loads(ln)
             except ValueError:
                 continue
-            if isinstance(r, dict) and isinstance(r.get("qid"), str):
+            if isinstance(r, dict) and MSG_ID_RE.match(str(r.get("qid") or "")):   # 다른 모양의 줄은 건너뛴다
                 recs.pop(r["qid"], None)
                 recs[r["qid"]] = r
         return list(recs.values())[-self.maxn:]
@@ -159,53 +157,19 @@ class LogRing:
         return out[-limit:]
 
 
-def norm_msg_id(key: str) -> str:
-    """메시지 ID 모양의 입력을 정규 표기로: 코드는 대문자, 충돌 접미사(b, c, …)는 소문자. 그 밖은 그대로."""
-    m = _MSG_KEY_RE.match((key or "").strip())
-    if not m:
-        return (key or "").strip()
-    return f"{m.group(1).upper()}-{m.group(2)}{m.group(3).lower()}"
-
-
-def candidates(key: str) -> tuple[str, set]:
-    """조회 문자열 → (키, 같은 질의를 가리킬 수 있는 소문자 별칭들).
-    애드온 원본 `<sid 8자>-<n>` 이면 대시보드 ID `<앞 6자>-<n>` 과 로그 ID `<해시 6자>-<n>` 도 넣는다."""
-    k = (key or "").strip()
-    alts = {k.lower()}
-    m = re.match(r"^([A-Za-z0-9]{7,})-(\d+)$", k)
-    if m:
-        alts.add(f"{m.group(1)[:6]}-{m.group(2)}".lower())
-        alts.add(f"{sid_hash(m.group(1))}-{m.group(2)}")
-    return k, alts
+def norm_id(key: str) -> str:
+    """조회 입력 → 질의 ID 표기(앞뒤 공백 제거, 대문자). ID 는 대문자·숫자와 `-` 뿐이라 대문자로 맞추면 그대로 비교된다."""
+    return (key or "").strip().upper()
 
 
 def valid_id(key: str) -> bool:
-    return bool(_ID_RE.match(key or ""))
+    return bool(MSG_ID_RE.match(norm_id(key)))
 
 
-def resolve(records, key: str) -> tuple[dict | None, list[str]]:
-    """ID → (레코드, 같은 ID 로 풀린 다른 대시보드 ID). 규칙:
-    - 접미사가 붙은 ID(`AbCd12-1b`)를 정확히 주면 그 레코드.
-    - 그 밖(접미사 없는 ID, 로그 ID, 애드온 원본 qid, 대소문자 차이)은 일치하는 것 중 **가장 최근** 레코드, 나머지는 목록으로.
-      게임 화면은 접미사를 모르므로 `AbCd12-1` 은 접미사 형제(`AbCd12-1b` …)까지 후보에 넣는다."""
-    k, alts = candidates(key)
-    recs = [r for r in records if isinstance(r, dict)]
-    # 대소문자: 적힌 그대로 → 메시지 ID 정규 표기(코드 대문자) → 대소문자 무시 순. 호환 형식 ID 는 대소문자가 섞여
-    # 있어(`AbCd12-1` 과 `abcd12-1` 은 다른 세션일 수 있다) 적힌 그대로 맞는 것이 먼저다.
-    keys = [k] + ([norm_msg_id(k)] if norm_msg_id(k) != k else [])
-    for kk in keys:
-        for r in recs:
-            if r.get("qid") == kk and r.get("base_id") and r.get("base_id") != kk:
-                return r, []
-    hits = []
-    for kk in keys:
-        hits = [r for r in recs if kk in (r.get("qid"), r.get("log_id"), r.get("base_id"))]
-        if hits:
-            break
+def resolve(records, key: str) -> dict | None:
+    """ID → 레코드(같은 ID 가 여럿이면 가장 최근 접수)."""
+    k = norm_id(key)
+    hits = [r for r in records if isinstance(r, dict) and r.get("qid") == k]
     if not hits:
-        hits = [r for r in recs if str(r.get("qid") or "").lower() in alts or str(r.get("log_id") or "").lower() in alts
-                or str(r.get("base_id") or "").lower() in alts]
-    if not hits:
-        return None, []
-    hits.sort(key=lambda r: r.get("t_recv") or 0)
-    return hits[-1], [r.get("qid") for r in hits[:-1]]
+        return None
+    return max(hits, key=lambda r: r.get("t_recv") or 0)

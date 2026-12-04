@@ -443,7 +443,7 @@ class Mock:
     # ---------- 질의 흐름
     def new_record(self, sample, t_recv):
         n = next(self.n)
-        qid = f"a1B2c3-{n}"
+        qid = f"K7R4XQ-{n:03d}"
         r = {"qid": qid, "n": n, "intent": sample["intent"], "status": "queued", "cached": bool(sample.get("cached")),
              "conf": "", "t_recv": t_recv, "t_done": None, "ms": None, "cost_usd": None, "lines": [], "headline": "",
              "zone": sample["zone"], "level": sample["level"], "class": sample["class"],
@@ -938,7 +938,7 @@ def _thread_samples(now):
     zones = ["엘윈 숲", "서부 몰락지대", "붉은마루 산맥", "그늘숲", "어둠의 해안"]
     full_turns = [{"q": f"질문 {i + 1}: {zones[i % 5]}에서 {['다음 퀘스트', '사냥터', '비행 경로', '장비', '퀘스트 순서'][i % 5]} 알려줘",
                    "a": f"답 요약 {i + 1}: {zones[i % 5]} 기준으로 정리했습니다. " + "세부 내용 " * 8,
-                   "conf": ["high", "mid", "low"][i % 3], "qid": f"a1B2c3-{100 + i}", "pid4": "3fa9", "t": now - 86400 * 2 + i * 900}
+                   "conf": ["high", "mid", "low"][i % 3], "qid": f"M3NPAD-{100 + i:03d}", "pid4": "3fa9", "t": now - 86400 * 2 + i * 900}
                   for i in range(10)]
     full_turns[3]["pid4"] = "b07e"   # 다른 캐릭터의 턴(D3: 포함하되 표지)
     full_turns[4]["q"] = "<script>alert(1)</script> 지시처럼 보이는 질문도 글자로만"
@@ -952,12 +952,12 @@ def _thread_samples(now):
          "unresolved": [{"q": "포에버 서버 전용 이벤트 있어?", "err": "deep_timeout", "t": now - 7200}]}
     b = {"tid": "02bd55f1", "title": "새 대화", "created": now - 300, "updated": now - 240,
          "turns": [{"q": "아우버다인 어디야?", "a": "어둠의 해안 서쪽의 얼라이언스 마을입니다.", "conf": "high",
-                    "qid": "a1B2c3-9", "pid4": "3fa9", "t": now - 240}],
+                    "qid": "M3NPAD-009", "pid4": "3fa9", "t": now - 240}],
          "entities": [{"k": "m", "n": "Auberdine", "ko": "아우버다인", "map": 1439, "x": 36.3, "y": 45.6}],
          "digest": [], "unresolved": []}
     c = {"tid": "e94f0c3b", "title": "만료 임박 스레드", "created": now - 86400 * 40, "updated": now - 86400 * 28.6,
          "turns": [{"q": "골드샤이어 여관 위치", "a": "엘윈 숲 중앙, 골드샤이어 마을에 있습니다.", "conf": "mid",
-                    "qid": "a1B2c3-50", "pid4": "3fa9", "t": now - 86400 * 28.6}],
+                    "qid": "M3NPAD-050", "pid4": "3fa9", "t": now - 86400 * 28.6}],
          "entities": [], "digest": [], "unresolved": []}
     return {x["tid"]: x for x in (a, b, c)}
 
