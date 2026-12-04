@@ -250,7 +250,7 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collec
   | talents | `t,<트리 이름>,<미사용 포인트>` 1개 + `n,<nodeID>,<rank>` 여러 개 |
   | equipment | `slot,itemID,enchant,gems(공백 구분)` + `ilvl,<평균>,,` |
   | stats | `name,value` (str, agi, sta, int, spi, ap, armor, hpmax, powmax) |
-  | reputation | `factionID,standing,value,max` (value와 max는 현재 단계 기준) |
+  | reputation | `factionID,standing,value,max,name,grade,total,parent,flags` (value와 max는 현재 단계 기준, grade는 클라이언트 단계 이름, total은 절대 수치, flags w=전쟁 i=비활성, 상한 120개에 `x,전체,보낸 수`) |
   | group | `n,<인원>` / `raid,<0/1>` / `class,<직업 토큰>` (이름 없음) |
   | buffs | `spellID,b|d` |
   | bags | `itemID,count` (2단계) |
@@ -262,7 +262,7 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collec
 - **수집 API**: 존재 확인, pcall, 시크릿 검사를 거친다. API가 없으면 그 카테고리는 조용히 생략한다(mock에서는 talents가 이렇게 생략된다).
   - quests: `C_QuestLog.GetInfo`가 1순위이고, 없으면 `GetQuestLogTitle`. 목표는 `C_QuestLog.GetQuestObjectives`로 얻는다.
   - spells: `C_SpellBook`이 1순위이고, 없으면 `GetSpellTabInfo` + `GetSpellBookItemInfo`.
-  - reputation: `GetFactionInfo`(14번째 반환이 factionID)를 쓴다.
+  - reputation: `C_Reputation.GetNumFactions/GetFactionDataByIndex`가 1순위(갓존슨·Questie 와 같은 쪽)이고, 없으면 구형 `GetNumFactions/GetFactionInfo`. 접힌 머리글은 `ExpandFactionHeader`로 펼쳐 읽고 `CollapseFactionHeader`로 되돌린다(접는 함수가 없으면 펼치지 않는다). 수집이 쏜 `UPDATE_FACTION`은 버전을 올리지 않는다.
 - **비행 경로**:
   - `TAXIMAP_OPENED`에서 현재 맵과 `FlightMapFrame`/`TaxiFrame`의 `GetMapID`를 모은다.
   - `C_TaxiMap.GetAllTaxiNodes(map)` 중 `state`가 `Enum.FlightPathState.Current`/`Reachable`인 노드를 저장한다.

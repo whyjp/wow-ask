@@ -511,6 +511,69 @@ function GetFactionInfo(i)
   local f = MOCK.factions[i]
   return f[1], "", f[3], f[4], f[5], f[6], false, false, f[2], false, false, false, false, f[7]
 end
+-- 평판 창 모의(접힌 머리글 포함). MOCK.rep = { headers = { { name, id?, rep?, collapsed, kids = { {id,name,standing,min,max,value,war?,inactive?} } } } }
+-- MOCK.RepInstall(mode): "modern"(C_Reputation 만) | "legacy"(구형 전역만) | "both" | "none". 펼침/접힘은 UPDATE_FACTION 을 즉시 쏜다(실제 클라이언트처럼).
+function MOCK.RepRows()
+  local rows = {}
+  for _, h in ipairs(MOCK.rep.headers) do
+    rows[#rows + 1] = { h = h }
+    if not h.collapsed then for _, k in ipairs(h.kids) do rows[#rows + 1] = { f = k, parent = h } end end
+  end
+  return rows
+end
+function MOCK.RepInstall(mode)
+  MOCK.repCalls = { expand = 0, collapse = 0 }
+  local function toggle(i, want)
+    local r = MOCK.RepRows()[i]
+    if r and r.h and r.h.collapsed == want then
+      r.h.collapsed = not want
+      if want then MOCK.repCalls.expand = MOCK.repCalls.expand + 1 else MOCK.repCalls.collapse = MOCK.repCalls.collapse + 1 end
+      if MOCK.repDefer then C_Timer.After(MOCK.repDefer, function() MOCK.Fire("UPDATE_FACTION") end) else MOCK.Fire("UPDATE_FACTION") end
+    end
+  end
+  local function fields(i)
+    local r = MOCK.RepRows()[i]
+    if not r then return nil end
+    if r.h then
+      return { name = r.h.name, header = true, collapsed = r.h.collapsed, hasRep = r.h.rep or false, id = r.h.id or 0,
+               standing = 4, min = 0, max = 3000, value = 0 }
+    end
+    local f = r.f
+    return { name = MOCK.sv("repname" .. f.id, f.name), header = false, collapsed = false, hasRep = false, id = f.id,
+             standing = f.standing, min = f.min, max = f.max, value = MOCK.sv("repvalue", f.value), war = f.war or false }
+  end
+  local function inactive(i) local r = MOCK.RepRows()[i] return r ~= nil and r.f ~= nil and r.f.inactive == true end
+  local function count() return #MOCK.RepRows() end
+  local modern = (mode == "modern" or mode == "both")
+  local legacy = (mode == "legacy" or mode == "both")
+  C_Reputation = nil
+  GetNumFactions, GetFactionInfo, ExpandFactionHeader, CollapseFactionHeader, IsFactionInactive = nil, nil, nil, nil, nil
+  if modern then
+    C_Reputation = {
+      GetNumFactions = count,
+      GetFactionDataByIndex = function(i)
+        local d = fields(i)
+        if not d then return nil end
+        return { name = d.name, factionID = d.id, reaction = d.standing, currentReactionThreshold = d.min, nextReactionThreshold = d.max,
+                 currentStanding = d.value, atWarWith = d.war, isHeader = d.header, isCollapsed = d.collapsed, isHeaderWithRep = d.hasRep }
+      end,
+      ExpandFactionHeader = function(i) toggle(i, true) end,
+      CollapseFactionHeader = function(i) toggle(i, false) end,
+      IsFactionActive = function(i) return not inactive(i) end,
+    }
+  end
+  if legacy then
+    GetNumFactions = count
+    GetFactionInfo = function(i)
+      local d = fields(i)
+      if not d then return nil end
+      return d.name, "", d.standing, d.min, d.max, d.value, d.war, false, d.header and 1 or nil, d.collapsed and 1 or nil, d.hasRep, false, false, d.id
+    end
+    ExpandFactionHeader = function(i) toggle(i, true) end
+    CollapseFactionHeader = function(i) toggle(i, false) end
+    IsFactionInactive = function(i) return inactive(i) end
+  end
+end
 MOCK.groupN = 0
 function GetNumGroupMembers() return MOCK.groupN end
 local _UnitClass = UnitClass
