@@ -50,7 +50,7 @@
   3. QuestieDB l10n.
   4. forever-db koKR: 규칙 `ko_fill_foreverdb_delta_only`. 클래식 원천에 없는 델타 전용 id만 쓴다. `[관찰]` 4,199행.
   - 두 채움 규칙 모두 `fill_only`이고 `value_fills`에 행마다 기록한다.
-- **결정권자:** 정책의 결정권자는 사용자다. 규칙의 `decided_by`에는 `user` 또는 `기존 구현: …`만 쓴다(`test_overrides`가 검사한다). `ko_fill_client_db2`는 "사용자 확인 대기"로 적어 두었다.
+- **결정권자:** 정책의 결정권자는 사용자다. 규칙의 `decided_by`에는 `user` 또는 `기존 구현: …`만 쓴다(`test_overrides`가 검사한다). `ko_fill_client_db2`는 기존 사용자 규칙의 구현이라고 사용자가 2026-12-04에 확인했다.
 - **교차 검증:** `cross_checks` 17개가 빌드 끝에서 돈다. 결과는 `meta.validation_report`와 `value_conflicts`(2,928행 `[관찰]`)에 남는다. 해석은 3.3절을 본다.
 
 ## 2. 현황

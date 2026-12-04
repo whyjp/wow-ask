@@ -270,7 +270,7 @@
       ],
       "rule": "fill_only",
       "reason": "우리 한국어 이름이 비었거나 forever-db 로 채운 값일 때, 같은 id 의 클라이언트 DB2 영어 이름이 우리 name_en 과 같으면 클라이언트 한국어 이름을 쓴다. 클라이언트 값이라 클래식 번역이 섞이지 않고, 영어가 다르면(포에버에서 바뀐 NPC) 쓰지 않는다. 채운 행은 ko_source='wago:<표>@71139'. (근거 결정일 2026-12-03, 구현 2026-12-04)",
-      "decided_by": "기존 구현: 사용자 규칙 ko_fill_foreverdb_delta_only의 1순위 '클라이언트' 출처 구현(사용자 확인 대기)",
+      "decided_by": "기존 구현: 사용자 규칙 ko_fill_foreverdb_delta_only의 1순위 '클라이언트' 출처 구현(사용자 확인 2026-12-04)",
       "date": "2026-12-03",
       "impl": [
         "tools/wowf_db/wago_transform.py fill_client_names",
