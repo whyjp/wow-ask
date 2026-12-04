@@ -236,7 +236,7 @@ class ScopeSignalTest(unittest.TestCase):
 
 _QUEST_8 = ("8) 출처: status=community 값은 '포에버 확인 전 커뮤니티 집계'라고 쓰고 DB 표기와 실제 게임이 다를 수 있다고 한다. "
             "'포에버에서 바뀌었다'는 확인된 출처가 있을 때만 쓴다. ")
-_QUEST_9 = ("9) 순찰: roaming:true NPC는 한 점으로 단정하지 말고 route 의 패턴(순환/왕복/편도)·시작점·반환점으로 설명하며 시간대별 위치가 다름을 알린다. route 없으면 이동을 지어내지 않는다. ")
+_QUEST_9 = ("9) 순찰: roaming:true NPC는 한 점으로 단정하지 말고 route 의 패턴(순환/왕복/편도)·시작점·반환점으로 설명해 시점에 따라 위치가 다름을 알린다. 경로 없으면 이동을 지어내지 않는다. ")
 
 
 class ScopeNoticeTest(unittest.TestCase):

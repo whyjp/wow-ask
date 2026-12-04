@@ -519,7 +519,9 @@ def transform(raw: dict, log=print) -> dict:
     fq = fields["quest"]
     for qid, r in sorted(data["quest"].items()):
         if "objectives" in fq:
-            quest_obj_npcs += [(qid, n, k, it) for n, k, it in objective_npcs(at(r, fq["objectives"]), item_drops)]
+            # npcs 표에 없는 id(예: 퀘스트 7786 의 230949)는 이름·위치를 못 찾는 고아 행이라 싣지 않는다
+            quest_obj_npcs += [(qid, n, k, it) for n, k, it in objective_npcs(at(r, fq["objectives"]), item_drops)
+                               if n in data["npc"]]
         kq = ko["quest"].get(qid)
         name_ko = _str(at(kq, 1)) if isinstance(kq, list) else _str(kq)
         obj_ko = at(kq, 2) if isinstance(kq, list) else None
@@ -708,7 +710,7 @@ CREATE TABLE waypoints(kind TEXT NOT NULL, id INTEGER NOT NULL, area_id INTEGER,
 CREATE INDEX waypoints_kid ON waypoints(kind, id);
 CREATE TABLE roaming(kind TEXT NOT NULL, id INTEGER NOT NULL, area_id INTEGER, ui_map_id INTEGER, status TEXT, path INTEGER NOT NULL,
   points INTEGER, x_min REAL, x_max REAL, y_min REAL, y_max REAL, length REAL, closed INTEGER, rep TEXT, diag_yd REAL, length_yd REAL,
-  path_kind TEXT, start_x REAL, start_y REAL, far_x REAL, far_y REAL, far_yd REAL, far_bearing TEXT, legs TEXT);
+  path_kind TEXT, start_x REAL, start_y REAL, far_x REAL, far_y REAL, far_yd REAL, far_bearing TEXT, legs TEXT, retrace_share REAL);
 CREATE INDEX roaming_kid ON roaming(kind, id);
 CREATE TABLE quest_objective_npcs(quest_id INTEGER NOT NULL, npc_id INTEGER NOT NULL, kind TEXT NOT NULL, item_id INTEGER);
 CREATE INDEX qon_npc ON quest_objective_npcs(npc_id);

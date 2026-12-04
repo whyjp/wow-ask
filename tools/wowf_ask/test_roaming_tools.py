@@ -133,6 +133,16 @@ class Roaming(Base):
         self.assertIn("경로 위 또는 근처", LM.LocalServer.ROAM_NOTE)
         self.assertNotIn("경로 위 한 점", LM.LocalServer.ROAM_NOTE)
 
+    def test_pattern_ko_softens_ambiguous_overlap(self):
+        f = LM.LocalServer._pattern_ko
+        self.assertIn("대체로 같은 길", f("out_and_back", 0.7, 1200))
+        self.assertIn("애매", f("out_and_back", 0.7, 1200))
+        self.assertNotIn("대체로", f("out_and_back", 0.95, 1200))
+        self.assertIn("직선거리 약 1200야드", f("out_and_back", 0.95, 1200))
+        self.assertIn("애매", f("loop", 0.5, 300))
+        self.assertNotIn("애매", f("loop", 0.1, 300))
+        self.assertIn("직선거리", f("one_way", 0.0, 80))
+
     def test_route_has_pattern_fields(self):
         rt = self.call("local_npc", {"id": 1721})["route"]
         self.assertEqual(rt["path_kind"], "loop")

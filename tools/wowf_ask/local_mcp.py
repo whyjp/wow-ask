@@ -730,8 +730,19 @@ class LocalServer:
     ROAM_NOTE_OTHER_MAP = ("순찰 NPC라 위치가 움직인다. 정적 좌표(loc·locations)는 이 순찰 경로와 다른 지도의 점이라 "
                            "맞지 않을 수 있으니 route(지도·구역·대표 점)로 안내한다.")
 
-    PATTERN_KO = {"loop": "순환(한 바퀴 돌아 시작점으로)", "out_and_back": "왕복(far_point 까지 갔다 같은 길로 돌아옴)",
-                  "one_way": "편도(시작점에서 far_point 쪽으로 가고 되돌아오지 않음)"}
+    @staticmethod
+    def _pattern_ko(kind: str, share, far_yd) -> str:
+        """패턴 설명. far_point 는 시작점에서 가장 먼 점이고 거리는 직선거리다(걸은 길이는 length_yards). 되돌아오는 구간이 나가는
+        구간과 겹치는 비율(share)이 0.4~0.8 인 경로는 순환/왕복 판정이 애매해 단정하지 않는다."""
+        far = f"far_point 는 직선거리 약 {round(far_yd)}야드" if far_yd else "far_point"
+        amb = isinstance(share, (int, float)) and 0.4 <= share < 0.8
+        if kind == "out_and_back":
+            return (f"왕복 추정(애매): 시작점에서 {far} 지점까지 갔다 대체로 같은 길로 돌아옴, 일부는 다른 길일 수 있음" if amb
+                    else f"왕복: 시작점에서 {far} 지점까지 갔다 같은 길로 돌아옴")
+        if kind == "loop":
+            return (f"순환 추정(애매): 한 바퀴 돌아 시작점으로 오지만 일부는 같은 길을 되돌아올 수 있음({far})" if amb
+                    else f"순환: 한 바퀴 돌아 시작점으로({far})")
+        return f"편도: 시작점에서 {far} 쪽으로 가고 되돌아오지 않음"
 
     def _roam_info(self, kind: str, eid) -> dict | None:
         """순찰(로밍) NPC 의 경로 요약. 정적 좌표는 순찰 경로 위 한 점이라 NPC 를 추적하지 못한다. 로밍이 아니거나 표가 없으면 None.
@@ -755,7 +766,8 @@ class LocalServer:
         route.update({"x_range": [r["x_min"], r["x_max"]], "y_range": [r["y_min"], r["y_max"]],
                       "points": json.loads(r["rep"]), "closed": bool(r["closed"]), "length_pct": r["length"]})
         if "path_kind" in r.keys() and r["path_kind"]:           # 패턴 요약(야드 기준, 옛 DB 에는 없다). 걷는 속도 자료가 없어 소요 시간은 없다
-            route.update({"path_kind": r["path_kind"], "pattern_ko": self.PATTERN_KO.get(r["path_kind"]),
+            route.update({"path_kind": r["path_kind"], "pattern_ko": self._pattern_ko(r["path_kind"], r["retrace_share"] if "retrace_share" in r.keys() else None,
+                                                          r["far_yd"]),
                           "start": [r["start_x"], r["start_y"]], "far_point": [r["far_x"], r["far_y"]],
                           "far_bearing": r["far_bearing"], "far_yards": r["far_yd"], "length_yards": r["length_yd"],
                           "legs": json.loads(r["legs"] or "[]")})
@@ -764,7 +776,7 @@ class LocalServer:
             route["area_id"] = r["area_id"]
         static = {x["ui_map_id"] for x in self.db.q("SELECT DISTINCT ui_map_id FROM locations WHERE kind=? AND id=? AND role='spawn' "
                                                     "AND ui_map_id IS NOT NULL", (kind, eid))}
-        other = bool(static) and r["ui_map_id"] not in static           # 정적 spawn 이 다른 지도에만 있다(844, 2714, 7050, 10182 형)
+        other = bool(static) and r["ui_map_id"] not in static           # 정적 spawn 이 다른 지도에만 있다(844, 2714, 7050, 10182, 15553 형)
         return {"roaming": True, "route": route, "roaming_note": self.ROAM_NOTE_OTHER_MAP if other else self.ROAM_NOTE}
 
     OBJ_NPC_MAX = 6

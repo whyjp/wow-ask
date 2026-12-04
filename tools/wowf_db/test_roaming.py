@@ -61,7 +61,7 @@ class TestRoamingUnit(unittest.TestCase):
         self.assertEqual(R.parse_paths(v), [(1519, [[(1.0, 2.0), (3.0, 4.0)]])])
 
     def test_is_roaming_threshold(self):
-        self.assertFalse(R.is_roaming([[(10, 10), (10.2, 10.1), (10.1, 10.3)]]))
+        self.assertFalse(R.is_roaming([[(10, 10), (10.05, 10.02), (10.03, 10.06)]]))
         self.assertFalse(R.is_roaming([[(10, 10), (40, 40)]]))                       # 점 2개
         self.assertTrue(R.is_roaming([[(10, 10), (12, 10), (12, 12)]]))               # 후보 판정(지도 %)
 
@@ -94,7 +94,7 @@ class TestRoamingUnit(unittest.TestCase):
 CREATE TABLE waypoints(kind TEXT, id INTEGER, area_id INTEGER, ui_map_id INTEGER, path INTEGER, seq INTEGER, x REAL, y REAL, status TEXT);
 CREATE TABLE roaming(kind TEXT, id INTEGER, area_id INTEGER, ui_map_id INTEGER, status TEXT, path INTEGER, points INTEGER,
   x_min REAL, x_max REAL, y_min REAL, y_max REAL, length REAL, closed INTEGER, rep TEXT, diag_yd REAL, length_yd REAL,
-  path_kind TEXT, start_x REAL, start_y REAL, far_x REAL, far_y REAL, far_yd REAL, far_bearing TEXT, legs TEXT);
+  path_kind TEXT, start_x REAL, start_y REAL, far_x REAL, far_y REAL, far_yd REAL, far_bearing TEXT, legs TEXT, retrace_share REAL);
 CREATE TABLE ui_map_bounds(ui_map_id INTEGER PRIMARY KEY, continent_id INTEGER, x0 REAL, x1 REAL, y0 REAL, y1 REAL, map_type INTEGER);
 INSERT INTO ui_map_bounds VALUES (1, 0, 0, 1000, 0, 1000, 3), (2, 0, 0, 200, 0, 200, 3);""")
             for nid, ui, ex in ((1, 1, 5.0), (2, 2, 5.0), (3, 99, 3.0), (4, 99, 1.0)):   # 1: 50야드, 2: 10야드, 3·4: 경계 없는 지도
@@ -200,6 +200,31 @@ class TestObjectiveNpcs(unittest.TestCase):
         t = B.transform(raw, log=lambda *a: None)
         self.assertIn((21, 1721, "creature", None), t["quest_objective_npcs"])
 
+    def test_orphan_objective_npc_excluded(self):
+        raw = dict(RAW2)
+        raw["data/Forever/foreverQuestDB.lua"] = TB.QUEST_DB.replace(
+            "[9] = {\"Bad\"", '[22] = {"Orphan",{{197}},{{197}},1,2,nil,nil,nil,nil,{{{1721},{987654}}},nil,nil,nil,nil,nil,nil,12},'+chr(10)+'[9] = {"Bad"')
+        t = B.transform(raw, log=lambda *a: None)
+        self.assertIn((22, 1721, "creature", None), t["quest_objective_npcs"])
+        self.assertFalse([r for r in t["quest_objective_npcs"] if r[1] == 987654])      # npcs 표에 없는 id 는 싣지 않는다(7786/230949 형)
+
+    def test_symbol_element_skipped_numeric_kept(self):
+        import delta as D
+        sym, miss = {}, {}
+        v = [[[1737, "t"]], None, None, None, [[[1739, 1742], 1737, "t", {"$ref": "Questie.ICON_TYPE_EVENT"}]]]
+        out = D.resolve(v, sym, miss, lenient=True)
+        self.assertEqual(out[4][0][3], None)                                          # 심볼 칸만 비고
+        self.assertEqual(B.objective_npcs(out, {}), [(1737, "creature", None), (1739, "killcredit", None), (1742, "killcredit", None)])
+        with self.assertRaises(D.Unresolved):
+            D.resolve(v, sym, {})                                                    # 다른 필드는 기존대로 필드 통째 건너뜀
+
+    def test_candidate_threshold_keeps_large_map_patrol(self):
+        # 0.15% 대각선은 옛 후보 기준(0.5%)에서 탈락했지만 큰 지도에선 30야드를 넘는다(NPC 7307·15552 형)
+        pts = [(50.0, 50.0), (50.1, 50.05), (50.1, 50.1), (50.0, 50.1)]
+        self.assertGreaterEqual(R.extent(pts), 0.1)
+        self.assertLess(R.extent(pts), 0.5)
+        self.assertTrue(R.is_roaming([pts]))
+
 
 class TestRoamingBuild(unittest.TestCase):
     @classmethod
@@ -225,7 +250,7 @@ class TestRoamingBuild(unittest.TestCase):
         self.assertEqual(len(__import__("json").loads(r[13])), R.REP_POINTS)
 
     def test_pace_and_two_point_not_roaming(self):
-        self.assertEqual({r[1] for r in self.t["roaming"]}, {1721})
+        self.assertEqual({r[1] for r in self.t["roaming"]}, {1721, 1800})        # 후보는 0.1% 이상이면 넣고, 30야드 미만 걸러내기는 apply_yards 몫
         self.assertTrue(any(w[1] == 1800 for w in self.t["waypoints"]))              # 점은 적재, 로밍 표시만 안 함
 
     def test_1721_observation_on_path(self):

@@ -18,7 +18,7 @@ import math
 
 MAX_PATH_POINTS = 100       # 경로 하나의 저장 점 상한
 ROAM_MIN_POINTS = 3         # 로밍 판정: 중복 제거 뒤 최소 점 수
-ROAM_CANDIDATE_PCT = 0.5    # transform 후보: 경로 bbox 대각선(지도 %) 하한(야드 판정 전 거름. 지도 1% >= 15야드 보다 충분히 낮게)
+ROAM_CANDIDATE_PCT = 0.1    # transform 후보: 경로 bbox 대각선(지도 %) 하한(야드 판정 전 거름). 0.1% = 가장 큰 지도(약 3만 야드)에서도 30야드 이하라 임계 근처 NPC 를 잃지 않는다
 ROAM_FALLBACK_PCT = 2.0     # 지도 경계가 없는 지도의 로밍 기준(지도 %)
 ROAM_MIN_YARDS = 30.0       # 로밍 판정: 경로 bbox 대각선(야드) 하한. 근거 docs/14 29.2절
 CLOSE_MIN_YD = 25.0         # 패턴: 처음·끝 점이 이 거리(야드)와 길이의 CLOSE_FRAC 중 큰 값 이하면 닫힌 경로
@@ -180,10 +180,10 @@ def apply_yards(db_path) -> dict:
                                             (kind, eid, path, ui)).fetchone()[0] or "[]")
                 a = analyze(pts, h, w, [tuple(q) for q in rp])
                 con.execute("UPDATE roaming SET diag_yd=?, length_yd=?, path_kind=?, start_x=?, start_y=?, far_x=?, far_y=?, far_yd=?, "
-                            "far_bearing=?, legs=? WHERE kind=? AND id=? AND path=? AND ui_map_id IS ?",
+                            "far_bearing=?, legs=?, retrace_share=? WHERE kind=? AND id=? AND path=? AND ui_map_id IS ?",
                             (a["diag_yd"], a["length_yd"], a["path_kind"], a["start"][0], a["start"][1], a["far"][0], a["far"][1],
                              a["far_yd"], a["far_bearing"], json.dumps(a["legs"], ensure_ascii=False, separators=(",", ":")),
-                             kind, eid, path, ui))
+                             a["retrace_share"], kind, eid, path, ui))
             else:
                 nob += 1
                 ok = len(pts) >= ROAM_MIN_POINTS and extent(pts) >= ROAM_FALLBACK_PCT
