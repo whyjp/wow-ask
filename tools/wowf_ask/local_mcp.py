@@ -444,6 +444,11 @@ def _dump(obj) -> str:
     return json.dumps(_clean(obj), ensure_ascii=False, separators=(",", ":"))
 
 
+def _norm_sub(s: str) -> str:
+    """부제 비교용 정규화: NBSP·연속 공백을 한 칸으로."""
+    return " ".join((s or "").replace(" ", " ").split())
+
+
 def _like(s: str) -> str:
     return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
@@ -505,6 +510,49 @@ def _longest_list(obj, path=()):
         for i, v in enumerate(obj):
             best = max(best, _longest_list(v, path + (i,)), key=lambda t: t[0])
     return best
+
+
+def _sells_omitted(rows: list) -> dict:
+    """응답에서 빠진 판매 행 요약: 개수, 품질 3 이상 개수, 품질별·부위별 개수."""
+    by_q: dict = {}
+    by_slot: dict = {}
+    for d in rows:
+        q = d.get("quality")
+        k = "미상" if q is None else str(q)
+        by_q[k] = by_q.get(k, 0) + 1
+        sl = d.get("slot_ko") or "기타"
+        by_slot[sl] = by_slot.get(sl, 0) + 1
+    top = sorted(by_slot.items(), key=lambda kv: (-kv[1], kv[0]))
+    slots = dict(top[:6])
+    if len(top) > 6:
+        slots["그 밖"] = sum(n for _, n in top[6:])
+    return {"count": len(rows), "quality_ge3": sum(1 for d in rows if (d.get("quality") or 0) >= 3),
+            "by_quality": dict(sorted(by_q.items())), "by_slot": slots}
+
+
+def _fit_sells(res: dict) -> None:
+    """응답이 12KB 를 넘으면 sells 를 뒤에서부터 덜어내 바이트 예산까지 채운다(이분 탐색). 덜어낸 행은 sells_omitted 로 요약."""
+    full = res["sells"]
+    if len(_dump(res).encode("utf-8")) <= MAX_TEXT_BYTES:
+        return
+    note0 = res.get("sells_note", "")
+
+    def trial(n: int) -> dict:
+        r = dict(res)
+        r["sells"] = full[:n]
+        r["sells_omitted"] = _sells_omitted(full[n:])
+        r["sells_note"] = (note0 + f" 응답 12KB 한도 때문에 판매 {len(full)}행 중 앞 {n}행만 보였다. 빠진 행은 sells_omitted"
+                           "(품질·부위별 개수). 정렬은 장비·탈것·평판·계급 보상이 앞이라 뒤쪽 행이 덜 중요하다는 뜻이 아니다.").strip()
+        return r
+
+    lo, hi = 0, len(full) - 1                       # 최대 hi(=전부 빼면 sells 없음)를 넘지 않는 가장 큰 n
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if len(_dump(trial(mid)).encode("utf-8")) <= MAX_TEXT_BYTES:
+            lo = mid
+        else:
+            hi = mid - 1
+    res.update(trial(lo))
 
 
 def fit(res: dict) -> str:
@@ -811,14 +859,62 @@ class LocalServer:
             else:
                 d["in_data"] = True
             out.append({k: v for k, v in d.items() if v is not None})
+        if kind == "npc" and len(out) < limit:      # 이름 일치 뒤에만(후순위): 부제 정확 일치 NPC(CQ-046 '스톰파이크 병참장교')
+            seen = {d["id"] for d in out}
+            out += [h for h in self._subname_hits(query, min(self.SUBNAME_MAX, limit - len(out))) if h["id"] not in seen]
         return out
 
-    def _wrap(self, kind: str, body: dict, candidates=None) -> str:
+    SUBNAME_MAX = 6           # 부제 일치로 덧붙는 후보 상한(일반 직함 '상인' 같은 입력이 후보를 폭증시키지 않게)
+
+    def _subname_hits(self, query: str, room: int) -> list[dict]:
+        """npcs.subname_ko/en 이 입력과 정확히 같은(공백·NBSP 정규화, 영어는 대소문자 무시) NPC. 부분 일치는 하지 않는다.
+        상한을 넘으면 판매 행이 있는 NPC를 먼저 남긴다. 결과 match='subname'."""
+        qn = _norm_sub(query)
+        if room <= 0 or len(qn) < 2:
+            return []
+        rows = self.db.q("SELECT id, name_ko, name_en, subname_ko, subname_en FROM npcs WHERE "
+                         "replace(subname_ko, char(160), ' ') = ? OR replace(subname_en, char(160), ' ') = ? COLLATE NOCASE "
+                         "ORDER BY id", (qn, qn))
+        if not rows:
+            return []
+        if len(rows) > 1:
+            cnt = self._sells_counts([r["id"] for r in rows])
+            rows = sorted(rows, key=lambda r: (-(cnt.get(r["id"]) or 0), r["id"]))
+        return [{k: v for k, v in (("kind", "npc"), ("id", r["id"]), ("name_ko", r["name_ko"]), ("name_en", r["name_en"]),
+                                  ("subname_ko", (r["subname_ko"] or "").replace(" ", " ") or None), ("match", "subname"),
+                                  ("in_data", True)) if v is not None} for r in rows[:room]]
+
+    def _vendor_index(self) -> dict:
+        """NPC id → 판매 아이템 id 집합(QuestieDB items.vendors + forever-db fdb_vendor_items). 서버 인스턴스에서 한 번만 만든다."""
+        if getattr(self, "_vidx", None) is None:
+            idx: dict = {}
+            for r in self.db.q("SELECT id, vendors FROM items WHERE vendors IS NOT NULL AND vendors != '[]'"):
+                try:
+                    for n in json.loads(r["vendors"]):
+                        if isinstance(n, int):
+                            idx.setdefault(n, set()).add(r["id"])
+                except ValueError:
+                    continue
+            if self._has("fdb_vendor_items"):
+                for r in self.db.q("SELECT npc_id, item_id FROM fdb_vendor_items"):
+                    idx.setdefault(r["npc_id"], set()).add(r["item_id"])
+            self._vidx = idx
+        return self._vidx
+
+    def _sells_counts(self, ids) -> dict:
+        idx = self._vendor_index()
+        return {i: len(idx.get(i, ())) for i in ids}
+
+    def _wrap(self, kind: str, body: dict, candidates=None, tail: dict | None = None) -> str:
         res = {"source": self.db.source(), "kind": kind}
         res.update(self._faction_info())
         res.update(body)
         if candidates:
             res["candidates"] = [{k: c[k] for k in ("id", "name_ko", "name_en") if k in c} for c in candidates]
+        if tail:
+            res.update(tail)                            # 새 키는 항상 맨 끝(기존 키 순서 불변)
+        if isinstance(res.get("sells"), list):
+            _fit_sells(res)                             # sells 는 일반 반 자르기가 아니라 자기 바이트 예산으로 먼저 맞춘다
         return fit(res)
 
     def _faction_info(self) -> dict:
@@ -915,7 +1011,7 @@ class LocalServer:
         ids = [d["id"] for d in drops if nid in json.loads(d["npc_drops"] or "[]")]
         if ids:
             body["drops"] = self._refs("item", ids)
-        self._npc_sells(body, nid)
+        tail = self._npc_sells(body, nid) or {}
         if "rep_discount" not in body and (r.get("npc_flags") or 0) & 16:   # 교관: 그 진영 평판으로 훈련비가 할인된다
             fac = self._npc_rep_faction(nid)
             if fac:
@@ -926,14 +1022,45 @@ class LocalServer:
                 body["gold_per_kill"] = {"avg_text": _money_ko(g[0]["avg_copper"]), "avg_copper": g[0]["avg_copper"],
                                          "min_copper": g[0]["min_copper"], "max_copper": g[0]["max_copper"],
                                          "kills": g[0]["kills"], "source": self._fdb_source()}
-        return self._wrap("npc", body, cands)
+        tail.update(self._same_role(nid, r))
+        return self._wrap("npc", body, cands, tail)
 
-    SELLS_MAX = 60
+    SAME_ROLE_MAX = 5
+
+    def _same_role(self, nid: int, r: dict) -> dict:
+        """같은 부제(공백 정규화 정확 일치)이면서 판매 행이 있는 다른 NPC. 출처 없는 서술은 만들지 않고 id·이름·진영·판매 행 수만."""
+        sub = _norm_sub(r.get("subname_ko") or r.get("subname_en") or "")
+        if len(sub) < 2:
+            return {}
+        rows = self.db.q("SELECT id, name_ko, name_en FROM npcs WHERE id != ? AND (replace(subname_ko, char(160), ' ') = ? OR "
+                         "replace(subname_en, char(160), ' ') = ? COLLATE NOCASE) ORDER BY id", (nid, sub, sub))
+        cnt = self._sells_counts([x["id"] for x in rows])
+        sellers = [x for x in rows if cnt.get(x["id"])]
+        if not sellers:
+            return {}
+        me = self._me
+
+        def opp(x):
+            return is_opposite(self._faction_of("npc", x["id"]) or "", me)
+        sellers.sort(key=lambda x: (opp(x), -cnt[x["id"]], x["id"]))      # 내 진영과 맞는 NPC 먼저
+        out = []
+        for x in sellers[:self.SAME_ROLE_MAX]:
+            d = {"id": x["id"], "name": x["name_ko"] or x["name_en"], "faction": self._faction_of("npc", x["id"]),
+                 "sells_count": cnt[x["id"]]}
+            out.append({k: v for k, v in d.items() if v is not None})
+        res = {"same_role": out}
+        if len(sellers) > len(out):
+            res["same_role_total"] = len(sellers)
+        return res
+
     BIG_SELLS = 20
 
     STANDING_TABLE_MIN = 10000                       # 판매 목록에서 단계별 가격표를 붙이는 최소 기본가(코퍼)
 
-    def _npc_sells(self, body: dict, nid: int) -> None:
+    STANDING_GAP_NOTE = ("평판 요구 단계는 로컬 데이터에 없음(클라이언트 ItemSparse·ItemExtendedCost 의 MinFactionID 가 비어 있다). "
+                         "required_reputation 이 없는 행의 단계를 추측하지 말고, 모른다고 밝히거나 외부 출처로 확인한다.")
+
+    def _npc_sells(self, body: dict, nid: int) -> dict | None:
         """판매 목록(CQ-046): QuestieDB items.vendors + forever-db fdb_vendor_items 합집합. 가격은 상점 관측값이 있으면 그 값,
         없으면 클라이언트 구매가(items.buy_price, 평판 할인 전). 평판·명예 계급 요구는 아이템 행에서."""
         ids: dict = {}
@@ -951,9 +1078,10 @@ class LocalServer:
                 if v["requirements"]:
                     d["requirements"] = json.loads(v["requirements"])
         if not ids:
-            return
+            return None
         cols = {r[1] for r in self.db.q("PRAGMA table_info(items)")}
-        opt = [c for c in ("buy_price", "min_faction_id", "min_reputation", "required_pvp_rank", "inventory_type") if c in cols]
+        opt = [c for c in ("buy_price", "min_faction_id", "min_reputation", "required_pvp_rank", "inventory_type",
+                           "class_id", "subclass_id") if c in cols]
         fac = {r["id"]: (r["name_ko"] or r["name_en"]) for r in self.db.q("SELECT id, name_ko, name_en FROM factions")} \
             if self._has("factions") else {}
         rows = {r["id"]: r for r in self.db.q(
@@ -961,10 +1089,17 @@ class LocalServer:
             % ",".join(str(int(i)) for i in ids))}
         out = []
         lv = lambda i: rows[i]["required_level"] or 0 if i in rows else 0
-        # 목록이 길면(> BIG_SELLS) 요구 레벨 높은 것부터: 응답 크기 제한(fit)이 뒤쪽 절반을 자르므로 소모품 수십 개가 평판 보상
-        # 장비·탈것(요구 레벨 55~60, CQ-046 가엘덴 해머스미스)을 밀어내지 않게 한다. 짧은 목록은 예전처럼 낮은 순.
         big = len(ids) > self.BIG_SELLS
-        for iid in sorted(ids, key=(lambda i: (-lv(i), i)) if big else (lambda i: (lv(i), i))):
+        # 목록이 길면(> BIG_SELLS) 장비·탈것·평판·계급 보상 묶음을 먼저(그 안에서 평판·계급 행 → 품질 → 요구 레벨 높은 순), 그다음 나머지
+        # (품질 높은 순, 같으면 비소모품 → 소모품, 요구 레벨 높은 순). quality NULL(약 22%)은 장비면 2, 그 밖은 1로 본다.
+        # 짧은 목록은 예전처럼 요구 레벨 낮은 순.
+        order = sorted(ids, key=(lambda i: self._sells_rank(rows.get(i), opt, lv(i), i)) if big else (lambda i: (lv(i), i)))
+        quality_ge3 = consumable = quality_unknown = 0
+        seen_rank: set = set()
+        rank_deduped = False
+        standing_gap = False                         # 평판 상점으로 보이는데(진영 평판 있음) 단계가 없는 고품질 행이 있다
+        rep_vendor = self._npc_rep_faction(nid) is not None
+        for iid in order:
             src, r = ids[iid], rows.get(iid)
             d = {"id": iid}
             if r is not None:
@@ -976,7 +1111,11 @@ class LocalServer:
                                                 "standing_ko": STANDING_KO.get(r["min_reputation"])}
                 if "required_pvp_rank" in opt and r["required_pvp_rank"]:
                     d["required_pvp_rank"] = r["required_pvp_rank"]
-                    d["required_pvp_rank_info"] = self._pvp_rank(r["required_pvp_rank"])
+                    if big and r["required_pvp_rank"] in seen_rank:      # 긴 목록: 같은 계급 설명은 첫 행에만(바이트 예산)
+                        rank_deduped = True
+                    else:
+                        seen_rank.add(r["required_pvp_rank"])
+                        d["required_pvp_rank_info"] = self._pvp_rank(r["required_pvp_rank"])
             if src.get("price") is not None:
                 d["price_text"], d["price_basis"] = _money_ko(src["price"]), "observed"
             elif r is not None and "buy_price" in opt and r["buy_price"]:
@@ -984,6 +1123,16 @@ class LocalServer:
             for k in ("stack", "requirements"):
                 if src.get(k):
                     d[k] = src[k]
+            q = d.get("quality")
+            if q is None:
+                quality_unknown += 1
+            elif q >= 3:
+                quality_ge3 += 1
+            if r is not None and "class_id" in opt and r["class_id"] == 0:
+                consumable += 1
+            rr = d.get("required_reputation")
+            if (rr is not None and rr.get("standing_ko") is None) or (rep_vendor and (q or 0) >= 3 and rr is None):
+                standing_gap = True
             out.append({k: v for k, v in d.items() if v is not None})
         fac = self._npc_rep_faction(nid)
         if fac:                                      # client(기본가) 행만 단계별 가격. observed(관측가)는 이미 할인됐을 수 있다
@@ -1001,10 +1150,33 @@ class LocalServer:
                                      "price_by_standing 은 1골드 이상 client 가격에만 붙인다(목록이 길면 생략: price_viewer_text 와 단계별 할인율 사용).")
             body["rep_discount"] = info
         body["sells_count"] = len(out)
-        body["sells"] = out[:self.SELLS_MAX]
-        body["sells_note"] = ("판매 목록(QuestieDB 판매 NPC + " + self._fdb_source() + "). price_basis: observed=상점 관측가, "
-                              "client=클라이언트 구매가(평판 할인 전). required_reputation 은 구매에 필요한 평판 단계."
-                              + (" 목록이 길어 요구 레벨 높은 순." if big else ""))
+        body["sells"] = out
+        note = ("판매 목록(QuestieDB 판매 NPC + " + self._fdb_source() + "). price_basis: observed=상점 관측가, "
+                "client=클라이언트 구매가(평판 할인 전). required_reputation 은 구매에 필요한 평판 단계."
+                + (" 목록이 길어 장비·탈것·평판·계급 보상 우선, 이후 품질·요구 레벨 높은 순." if big else ""))
+        if rank_deduped:
+            note += " required_pvp_rank_info 는 같은 계급의 첫 행에만 있다(required_pvp_rank 값이 같으면 같은 계급)."
+        if big and quality_ge3 == 0:
+            note += (" 고품질(품질 3 이상) 판매 행 없음." if quality_unknown == 0 else
+                     f" 품질 3 이상으로 확인된 판매 행 없음(품질 미상 {quality_unknown}행은 장비일 수 있다).")
+        if standing_gap:
+            note += " " + self.STANDING_GAP_NOTE
+        body["sells_note"] = note
+        return {"sells_summary": {"quality_ge3": quality_ge3, "consumable": consumable, "total": len(out),
+                                  **({"quality_unknown": quality_unknown} if quality_unknown else {})}}
+
+    @staticmethod
+    def _sells_rank(r, opt: list, level: int, iid: int) -> tuple:
+        """긴 판매 목록의 정렬 키(작을수록 앞). 장비·탈것·평판·계급 보상 묶음 → 그 밖."""
+        g = (lambda c: r[c] if r is not None and c in opt else None)
+        cls, sub, inv = g("class_id"), g("subclass_id"), g("inventory_type")
+        gear = cls in (2, 4) or (cls == 15 and sub == 5) or (cls is None and bool(inv))
+        gated = bool(g("min_faction_id")) or bool(g("required_pvp_rank"))
+        q = r["quality"] if r is not None else None
+        qe = q if q is not None else (2 if gear else 1)
+        if gear or gated:
+            return (0, 0 if gated else 1, -qe, 0, -level, iid)
+        return (1, 0, -qe, 1 if cls == 0 else 0, -level, iid)
 
     def _npc_rep_faction(self, nid) -> dict | None:
         """NPC → 평판 할인 대상 진영 {id, name}. FactionTemplate 의 Faction 이 평판이 있는 진영(reputation_index >= 0)일 때만."""
@@ -1159,6 +1331,11 @@ class LocalServer:
         if r.get("start_quest"):
             body["starts_quest"] = self._ref("quest", r["start_quest"])
         self._fdb_item(iid, body)
+        if (r.get("quality") or 0) >= 3 and r.get("vendors") and "required_reputation" not in body and any(
+                isinstance(n, int) and self._npc_rep_faction(n) for n in r["vendors"]):
+            body["standing_note"] = self.STANDING_GAP_NOTE     # 평판 상점 판매품인데 단계 데이터가 없다(공백을 알린다. 단계를 만들지 않는다)
+        elif body.get("required_reputation") and body["required_reputation"].get("standing_ko") is None:
+            body["standing_note"] = self.STANDING_GAP_NOTE
         ro = self._reward_of(iid)
         if ro:                                   # 맨 끝 키: 이 아이템을 보상으로 주는 퀘스트(quests.reward_items 역색인, 최대 5건)
             if ro["total"] > len(ro["items"]):

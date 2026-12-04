@@ -3473,6 +3473,240 @@
      93197
     ]
    ]
+  },
+  {
+   "id": "sells-subname-search",
+   "trap": "이름 검색이 부제를 맞추지 않아 12096 만 열고 같은 부제 13216·13217 을 놓침(CQ-046). 이름 일치가 먼저, 부제 정확 일치는 뒤",
+   "tool": "local_search",
+   "args": {
+    "query": "스톰파이크 병참장교",
+    "kind": "npc"
+   },
+   "expect": [
+    [
+     "eq",
+     "results[0].id",
+     12096
+    ],
+    [
+     "hasall",
+     "results[].id",
+     [
+      12096,
+      13216,
+      13217
+     ]
+    ],
+    [
+     "has",
+     "results[].match",
+     "subname"
+    ]
+   ]
+  },
+  {
+   "id": "sells-12096-consumables",
+   "trap": "12096 은 소모품 상인: 고품질 행 0, 소모품이 앞 6행에 없고 '고품질 없음'을 알린다",
+   "tool": "local_npc",
+   "args": {
+    "id": 12096
+   },
+   "expect": [
+    [
+     "eq",
+     "sells_summary.quality_ge3",
+     0
+    ],
+    [
+     "eq",
+     "sells_summary.total",
+     58
+    ],
+    [
+     "eq",
+     "sells_count",
+     58
+    ],
+    [
+     "len_eq",
+     "sells[]",
+     58
+    ],
+    [
+     "nokey",
+     "sells_omitted"
+    ],
+    [
+     "contains",
+     "sells_note",
+     "고품질(품질 3 이상) 판매 행 없음"
+    ],
+    [
+     "nokey",
+     "same_role"
+    ]
+   ]
+  },
+  {
+   "id": "sells-13216-reward-vendor",
+   "trap": "같은 부제 13216 이 알터랙 보상 상인: 고품질 26행, same_role 로 13217, 평판 단계 공백 고지",
+   "tool": "local_npc",
+   "args": {
+    "id": 13216
+   },
+   "expect": [
+    [
+     "eq",
+     "sells_summary.quality_ge3",
+     26
+    ],
+    [
+     "eq",
+     "sells_summary.total",
+     37
+    ],
+    [
+     "eq",
+     "sells[0].id",
+     19030
+    ],
+    [
+     "has",
+     "same_role[].id",
+     13217
+    ],
+    [
+     "contains",
+     "sells_note",
+     "평판 요구 단계는 로컬 데이터에 없음"
+    ]
+   ]
+  },
+  {
+   "id": "sells-12777-rank-items-first",
+   "trap": "266행(품질 NULL 218)에서 계급 아이템(품질 3)이 상한에서 밀리던 문제: 계급 행이 앞, 나머지는 sells_omitted",
+   "tool": "local_npc",
+   "args": {
+    "id": 12777
+   },
+   "expect": [
+    [
+     "eq",
+     "sells_count",
+     266
+    ],
+    [
+     "eq",
+     "sells_summary.quality_ge3",
+     48
+    ],
+    [
+     "exists",
+     "sells[0].required_pvp_rank"
+    ],
+    [
+     "exists",
+     "sells[19].required_pvp_rank"
+    ],
+    [
+     "ge",
+     "sells_omitted.count",
+     1
+    ],
+    [
+     "contains",
+     "sells_note",
+     "sells_omitted"
+    ],
+    [
+     "nokey",
+     "truncated"
+    ]
+   ]
+  },
+  {
+   "id": "sells-5520-fill-budget",
+   "trap": "59행 NPC 가 29행(절반 자르기)이 아니라 바이트 예산까지(45행 이상) 오고 빠진 행은 sells_omitted",
+   "tool": "local_npc",
+   "args": {
+    "id": 5520
+   },
+   "expect": [
+    [
+     "eq",
+     "sells_count",
+     59
+    ],
+    [
+     "ge",
+     "sells",
+     45
+    ],
+    [
+     "exists",
+     "sells_omitted.count"
+    ],
+    [
+     "nokey",
+     "truncated"
+    ]
+   ]
+  },
+  {
+   "id": "sells-230319-high-quality",
+   "trap": "144행 전부 고품질: 절반 자르기(30행)가 아니라 예산까지, 빠진 행은 품질·부위별 요약",
+   "tool": "local_npc",
+   "args": {
+    "id": 230319
+   },
+   "expect": [
+    [
+     "eq",
+     "sells_summary.quality_ge3",
+     144
+    ],
+    [
+     "ge",
+     "sells",
+     40
+    ],
+    [
+     "exists",
+     "sells_omitted.by_quality"
+    ],
+    [
+     "exists",
+     "sells_omitted.by_slot"
+    ],
+    [
+     "nokey",
+     "truncated"
+    ]
+   ]
+  },
+  {
+   "id": "sells-item-19030-standing-gap",
+   "trap": "전투산양 고삐: 평판 상점 판매품인데 단계 데이터가 로컬에 없다는 것을 알린다(단계를 만들지 않음)",
+   "tool": "local_item",
+   "args": {
+    "id": 19030
+   },
+   "expect": [
+    [
+     "contains",
+     "standing_note",
+     "평판 요구 단계는 로컬 데이터에 없음"
+    ],
+    [
+     "nokey",
+     "required_reputation"
+    ],
+    [
+     "has",
+     "sold_by[].id",
+     13216
+    ]
+   ]
   }
  ]
 }
