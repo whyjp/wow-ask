@@ -621,21 +621,26 @@ cat("stats", "능력치", 1, function()
 end)
 
 -- reputation: factionID,standing,value,max,name,grade,total,parent,flags  (앞 4개는 기존 형식)
---   standing = 단계 1~8(증오~공경), value = 단계 안에서 쌓은 값, max = 그 단계의 폭, total = 절대 평판 수치,
---   grade = 게임 UI 와 같은 단계 이름(FACTION_STANDING_LABELn), parent = 평판 창의 머리글, flags = w(전쟁 중) i(비활성)
+--   standing = 단계 번호 1~8(내부 비교용, 낮음 ... 8=확고한 동맹), value = 단계 안에서 쌓은 값, max = 그 단계의 폭, total = 절대 평판 수치,
+--   grade = 게임 UI 와 같은 단계 이름(FACTION_STANDING_LABELn), parent = 평판 창의 머리글,
+--   flags = w(전쟁 중) i(비활성) f(grade 가 클라이언트 문자열이 아니라 아래 내장 표. 백엔드가 fallback 으로 표시)
 --   x,<전체 진영 수>,<보낸 수> 한 줄은 상한 때문에 잘렸다는 표시(맨 끝). 행이 없거나 읽을 수 있는 진영이 0개면 보내지 않는다(저장된 값을 빈 목록으로 덮지 않음).
 -- API: C_Reputation.GetNumFactions/GetFactionDataByIndex(포에버 클라이언트 형태, 갓존슨·Questie 가 쓰는 쪽)를 먼저 쓰고,
 --      없으면 구형 전역 GetNumFactions/GetFactionInfo. 접힌 머리글은 펼쳐 읽고 읽은 뒤 원래대로 접는다.
 A.REP_MAX = 120               -- 보내는 진영 상한(넘으면 높은 단계, 높은 값 순으로 남김)
 A.REP_ROWS = 600              -- 평판 창 행 순회 상한
 A.REP_GUILD_ID = 1168         -- 길드 평판은 길드 이름이 들어가므로 제외
-local REP_STANDING_KO = { "증오", "적대적", "약간 적대적", "중립", "약간 우호적", "우호적", "매우 우호적", "확고한 동맹" }   -- 전역 문자열이 없을 때만 [미검증]
+-- 전역 문자열이 없을 때만 쓰는 한국어 표. 값은 tools/wowf_ask/rep_standing.py STANDING_KO 와 같아야 한다(시험이 대조). 출처: 갓존슨 단계 표 [관찰], 1~3 과 4 는 [미검증]
+local REP_STANDING_KO = { "매우 적대적", "적대적", "약간 적대적", "중립적", "약간 우호적", "우호적", "매우 우호적", "확고한 동맹" }
 
+-- 단계 이름과 출처(true = 클라이언트 문자열이 아니라 내장 표)
 local function repStanding(id, female)
-  if not id or id < 1 or id > 8 then return "" end
+  if not id or id < 1 or id > 8 then return "", false end
   local s
   if female then s = str(A.G("FACTION_STANDING_LABEL" .. id .. "_FEMALE")) end
-  return s or str(A.G("FACTION_STANDING_LABEL" .. id)) or REP_STANDING_KO[id]
+  s = s or str(A.G("FACTION_STANDING_LABEL" .. id))
+  if s then return s, false end
+  return REP_STANDING_KO[id], true
 end
 
 local function repCount()
@@ -719,10 +724,11 @@ local function repScan(expanded)
       if r.id and r.id ~= A.REP_GUILD_ID and r.name and r.value and r.bmin and r.bmax and (not r.header or r.hasRep) then   -- 읽을 수 없는(시크릿) 값은 건너뜀
         local st = r.standing or 0
         local base = r.bmin
-        local flags = (r.atWar and "w" or "") .. (repInactive(i) and "i" or "")
+        local grade, fallback = repStanding(st, female)
+        local flags = (r.atWar and "w" or "") .. (repInactive(i) and "i" or "") .. (fallback and "f" or "")
         total = total + 1
         recs[#recs+1] = { st = st, v = r.value - base, idx = total,
-                          rec = { r.id, st, r.value - base, r.bmax - base, r.name, repStanding(st, female),
+                          rec = { r.id, st, r.value - base, r.bmax - base, r.name, grade,
                                   r.value, r.header and "" or parent, flags } }
       end
     end

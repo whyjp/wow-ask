@@ -21,6 +21,8 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))      # profiles.py(진행 상태 읽기 재사용)
 
+import rep_standing as rs  # noqa: E402  평판 단계 이름의 단일 출처(인게임 한국어 표기)
+
 PROTOCOL = "2025-03-26"
 SERVER_INFO = {"name": "wowlocal", "version": "1.0.0"}
 MAX_TEXT_BYTES = 12 * 1024
@@ -141,14 +143,16 @@ GEAR_STATS = {"힘": "Strength", "민첩": "Agility", "민첩성": "Agility", "�
               "방어 숙련": "DefenseRating", "회피": "DodgeRating", "무기 막기": "ParryRating", "막기": "BlockValue",
               "마나 회복": "MP5", "원거리 전투력": "RangedAttackPower"}
 NPC_RANK_KO = {1: "정예", 2: "희귀 정예", 3: "보스", 4: "희귀"}
-# 평판 할인(상인·교관 가격). 표 값은 클래식 사다리(약간 우호 5%, 우호 10%, 매우 우호 15%, 확고한 동맹 20%).
-# 웹 조사(docs/results/eval/sources/rep-discount-riding-aside.md): 우호(Honored) 10% 는 여러 가이드·핫픽스 문구가 일치(게임 내 미확인),
-# 약간 우호(Friendly)·매우 우호(Revered)·확고한 동맹(Exalted)은 자료가 상충한다(추가 할인이 없다는 보고도 있음). 모두 [미검증].
-# 키는 STANDING_KO 단계(0=증오 … 7=확고한 동맹). 할인가 = 기본가 x (100 - 할인율) / 100, 코퍼 아래는 버린다(내림, [미검증]).
+# 평판 할인(상인·교관 가격). 표 값은 클래식 사다리(약간 우호적 5%, 우호적 10%, 매우 우호적 15%, 확고한 동맹 20%).
+# 웹 조사(docs/results/eval/sources/rep-discount-riding-aside.md): 우호적(Honored) 10% 는 여러 가이드·핫픽스 문구가 일치(게임 내 미확인),
+# 약간 우호적(Friendly)·매우 우호적(Revered)·확고한 동맹(Exalted)은 자료가 상충한다(추가 할인이 없다는 보고도 있음). 모두 [미검증].
+# 키는 items.min_reputation 과 같은 0 기반 단계(0=가장 낮음 … 7=확고한 동맹). 이름은 rep_standing.name0 한 곳에서만 만든다.
+# 할인가 = 기본가 x (100 - 할인율) / 100, 코퍼 아래는 버린다(내림, [미검증]).
 REP_DISCOUNT_PCT = {3: 0, 4: 5, 5: 10, 6: 15, 7: 20}
 REP_DISCOUNT_CONFIDENCE = {4: "conflicting", 5: "web_agreed", 6: "conflicting", 7: "conflicting"}
-REP_DISCOUNT_NOTE = ("우호(Honored) 10% 는 웹 가이드 다수 일치(게임 내 미확인), 약간 우호(Friendly) 5%·매우 우호(Revered) 15%·"
-                     "확고한 동맹(Exalted) 20% 는 자료 상충(10% 뒤 추가 할인이 없다는 보고도 있음) [미검증]. confidence_by_standing 참고. "
+REP_DISCOUNT_NOTE = (f"{rs.name(6)}({rs.STANDING_EN[5]}) 10% 는 웹 가이드 다수 일치(게임 내 미확인), {rs.name(5)}({rs.STANDING_EN[4]}) 5%·"
+                     f"{rs.name(7)}({rs.STANDING_EN[6]}) 15%·{rs.name(8)}({rs.STANDING_EN[7]}) 20% 는 자료 상충(10% 뒤 추가 할인이 없다는 보고도 있음) "
+                     "[미검증]. 단계는 키의 인게임 이름 그대로 말한다. confidence_by_standing 참고. "
                      "할인 대상은 상인·교관 NPC 가 속한 진영(FactionTemplate → Faction)의 평판이다. 코퍼 아래는 버림.")
 
 
@@ -157,7 +161,6 @@ def discounted(copper: int, pct: int) -> int:
     return copper * (100 - pct) // 100
 
 
-STANDING_KO = {0: "증오", 1: "적대", 2: "약간 적대", 3: "중립", 4: "약간 우호", 5: "우호", 6: "매우 우호", 7: "확고한 동맹"}
 DAMAGE_SCHOOL_KO = {0: "물리", 1: "신성", 2: "화염", 3: "자연", 4: "냉기", 5: "암흑", 6: "비전"}
 WOWSIMS_NOTE = ("stats(능력치)와 weapon_*(무기 피해·속도)는 wowsims/forever(MIT, 포에버 클라이언트 DB2 에서 생성, 빌드 미확인)의 "
                 "기본 수치다. random_suffix=1 이면 '…의 ○○' 접미사 능력치는 빠져 있다.")
@@ -1046,6 +1049,8 @@ class LocalServer:
             raise ToolError(f"{kind} {eid} 가 로컬 DB 에 없습니다.")
         if kind in ("npc", "object"):
             self._loc_body(row, kind, eid)
+        if kind == "item":
+            self._add_required_rep(row, row)             # 0 기반 min_reputation 숫자 옆에 인게임 단계 이름(local_item 과 같은 형식)
         self._mark(row, kind, eid)                       # id 직접 조회: 제외하지 않고 표기만
         row.update(self._roam_info(kind, eid) or {})
         return self._wrap(kind, {"data": row})
@@ -1203,7 +1208,7 @@ class LocalServer:
                     d["slot_ko"] = INVTYPE_KO[r["inventory_type"]]
                 if "min_faction_id" in opt and r["min_faction_id"]:
                     d["required_reputation"] = {"faction": fac.get(r["min_faction_id"], r["min_faction_id"]),
-                                                "standing_ko": STANDING_KO.get(r["min_reputation"])}
+                                                "standing_ko": rs.name0(r["min_reputation"])}
                 if "required_pvp_rank" in opt and r["required_pvp_rank"]:
                     d["required_pvp_rank"] = r["required_pvp_rank"]
                     if big and r["required_pvp_rank"] in seen_rank:      # 긴 목록: 같은 계급 설명은 첫 행에만(바이트 예산)
@@ -1314,7 +1319,8 @@ class LocalServer:
         return {"id": r[0]["id"], "name": r[0]["name_ko"] or r[0]["name_en"]}
 
     def _viewer_standing(self, faction_id: int):
-        """프로필 평판(범주 reputation, 애드온이 C_Reputation 우선·구형 GetFactionInfo 폴백으로 수집한 standing 1~8)에서 그 진영 단계(STANDING_KO 키). 모르면 None."""
+        """프로필 평판(범주 reputation, 애드온이 C_Reputation 우선·구형 GetFactionInfo 폴백으로 수집한 standing 1~8)에서
+        그 진영 (단계 0 기반 번호, 인게임 단계 이름, 이름 출처 client|fallback). 모르면 None. 이름은 클라이언트 문자열(grade)을 우선한다."""
         if self.profile_path is None:
             return None
         try:
@@ -1324,25 +1330,28 @@ class LocalServer:
             return None
         for r in (((prof or {}).get("cats") or {}).get("reputation") or {}).get("data") or []:
             if isinstance(r, dict) and r.get("factionID") == faction_id and isinstance(r.get("standing"), int) and r["standing"] >= 1:
-                return r["standing"] - 1
+                g, src = rs.grade_of(r)
+                return r["standing"] - 1, g or None, src
         return None
 
     def _by_standing(self, copper) -> dict | None:
         """기본가 → {단계: 가격 글} (중립·약간 우호·우호·매우 우호·확고한 동맹)."""
         if not isinstance(copper, int) or copper <= 0:
             return None
-        return {STANDING_KO[k]: _money_ko(discounted(copper, v)) for k, v in sorted(REP_DISCOUNT_PCT.items())}
+        return {rs.name0(k): _money_ko(discounted(copper, v)) for k, v in sorted(REP_DISCOUNT_PCT.items())}
 
     def _rep_discount_info(self, faction: dict | None) -> dict:
         """응답 공통 블록: 할인율 표, 대상 진영(알면), 플레이어 단계(프로필에 있으면)."""
-        d = {"discount_pct_by_standing": {STANDING_KO[k]: v for k, v in sorted(REP_DISCOUNT_PCT.items())},
-             "confidence_by_standing": {STANDING_KO[k]: v for k, v in sorted(REP_DISCOUNT_CONFIDENCE.items())},
+        d = {"discount_pct_by_standing": {rs.name0(k): v for k, v in sorted(REP_DISCOUNT_PCT.items())},
+             "confidence_by_standing": {rs.name0(k): v for k, v in sorted(REP_DISCOUNT_CONFIDENCE.items())},
              "note": REP_DISCOUNT_NOTE}
         if faction:
             d["faction"] = faction
-            st = self._viewer_standing(faction["id"])
-            if st is not None:
-                d["viewer_standing_ko"] = STANDING_KO.get(st)
+            v = self._viewer_standing(faction["id"])
+            if v is not None:
+                st, d["viewer_standing_ko"], src = v
+                if src == "fallback":
+                    d["viewer_standing_src"] = "fallback"        # 클라이언트 문자열이 아니라 내장 표 이름(미검증)
                 d["viewer_discount_pct"] = REP_DISCOUNT_PCT.get(st, 0) if st >= 3 else 0
         return d
 
@@ -1392,6 +1401,21 @@ class LocalServer:
             if priced or extra:
                 body["vendor_note"] = "vendor_prices 는 상점에서 관측한 가격, sold_by_extra 는 QuestieDB 에 없는 판매 NPC. " + self._fdb_source()
 
+    MIN_REP_NOTE = "min_reputation 은 0 기반 내부 번호다. 말할 때는 required_reputation.standing_ko(인게임 단계 이름)만 쓴다."
+
+    def _add_required_rep(self, body: dict, r: dict) -> None:
+        """아이템 행 r 의 평판 요구를 body["required_reputation"] 에 넣는다(local_item, local_get 공통).
+        min_reputation 숫자는 TOOLS 설명이 약속한 필드라 그대로 두되, 이름(standing_ko)을 함께 주고 숫자는 말하지 말라는 note 를 붙인다."""
+        if not r.get("min_faction_id"):
+            return
+        f = self.db.q("SELECT name_ko, name_en FROM factions WHERE id=?", (r["min_faction_id"],)) if self._has("factions") else []
+        rr = {k: v for k, v in (
+            ("standing_ko", rs.name0(r.get("min_reputation"))), ("faction_id", r["min_faction_id"]),
+            ("faction_ko", f[0]["name_ko"] if f else None), ("faction_en", f[0]["name_en"] if f else None)) if v is not None}
+        body["required_reputation"] = rr
+        if rr.get("standing_ko"):
+            body["min_reputation_note"] = self.MIN_REP_NOTE
+
     def local_item(self, args) -> str:
         iid, cands = self._find("item", args)
         r = _row((self.db.q("SELECT * FROM items WHERE id=?", (iid,)) or [None])[0])
@@ -1413,12 +1437,7 @@ class LocalServer:
         if "sell_price" in r:                    # F1(ItemSparse) 열이 있는 DB: 귀속·판매가를 읽기 쉬운 말로도 준다
             body["bonding_ko"] = BONDING_KO.get(r.get("bonding"))
             body["sell_price_text"] = _money_ko(r.get("sell_price")) or ("팔 수 없음" if r.get("sell_price") == 0 else None)
-            if r.get("min_faction_id"):          # 평판 요구(ItemSparse.MinFactionID/MinReputation)
-                f = self.db.q("SELECT name_ko, name_en FROM factions WHERE id=?", (r["min_faction_id"],))                     if self._has("factions") else []
-                body["required_reputation"] = {k: v for k, v in (
-                    ("faction_id", r["min_faction_id"]), ("faction_ko", f[0]["name_ko"] if f else None),
-                    ("faction_en", f[0]["name_en"] if f else None), ("standing", r.get("min_reputation")),
-                    ("standing_ko", STANDING_KO.get(r.get("min_reputation")))) if v is not None}
+            self._add_required_rep(body, r)      # 평판 요구(ItemSparse.MinFactionID/MinReputation)
             if r.get("weapon_delay_ms"):
                 body["damage_school_ko"] = DAMAGE_SCHOOL_KO.get(r.get("damage_type"))
             body = {k: v for k, v in body.items() if v is not None}
@@ -2013,7 +2032,8 @@ class LocalServer:
             body["train_source"] = (f"What's Training(MIT, whatstraining@{src[0][0][:7]}) 교관 기본 가격, 평판 할인 미반영"
                                     if src else "What's Training(MIT) 교관 기본 가격, 평판 할인 미반영")
             if total:                                # 교관은 도시마다 달라 진영을 하나로 정하지 않는다. 사전 조회 6KB 안에 들게 짧게
-                body["rep_discount_note"] = "교관 진영 평판 할인: 우호(Honored) 10%는 웹 가이드 일치, 약간 우호 5%·매우 우호 15%·확고 20%는 상충 [미검증]"
+                body["rep_discount_note"] = (f"교관 진영 평판 할인: {rs.name(6)} 10%는 웹 가이드 일치, {rs.name(5)} 5%·{rs.name(7)} 15%·"
+                                             f"{rs.name(8)} 20%는 상충 [미검증]")
 
     # ---- 특성: Trait 트리(talent_*) + 플레이어 프로필 대조 (docs/14 11.4, 11.8)
     def _resolve_class_arg(self, args) -> None:
@@ -2304,7 +2324,7 @@ class LocalServer:
 
     # ---- 전문기술 습득(What's Training Camelot, profession_spells). 표가 없으면 아무것도 붙이지 않는다
     PROF_NOTE = ("What's Training(MIT) 포에버 전문기술 데이터. cost 는 교관 기본 가격(평판 할인 전)이고 1차 원천과 대조하지 못했다 [미검증]. "
-                 "cost_by_standing 은 교관 진영 평판 단계별 할인가(우호 10%만 웹 가이드 일치, 나머지 단계는 상충 [미검증]). "
+                 f"cost_by_standing 은 교관 진영 평판 단계별 할인가({rs.name(6)} 10%만 웹 가이드 일치, 나머지 단계는 상충 [미검증]). "
                  "required_skill 은 배우는 데 필요한 숙련도. 초급(Apprentice) 단계 비용은 원천에 없다. "
                  "단계 이름은 클라이언트 한국어(수습=Journeyman, 숙련=Expert, 전문=Artisan, 대가=Master)다. 질문의 '숙련 단계'는 rank=Expert 행이다.")
     # 클라이언트 한국어(npcs.subname_ko '숙련 연금술사'=Expert, '전문 연금술사'=Artisan, spells.rank_ko 와 일치). 질문의 '숙련 단계'는 Expert 다
@@ -2437,12 +2457,12 @@ class LocalServer:
         r["reward_items_count"] = len(rows)
         by: dict = {}
         for x in rows:
-            k = STANDING_KO.get(x["min_reputation"], str(x["min_reputation"]))
+            k = rs.name0(x["min_reputation"]) or "단계 이름 미상"
             by[k] = by.get(k, 0) + 1
         r["reward_items_by_standing"] = by            # 높은 단계부터(삽입 순서)
         r["reward_items"] = [{k: v for k, v in {"id": x["id"], "name_ko": x["name_ko"], "name_en": x["name_en"],
                                                 "quality": x["quality"], "required_level": x["required_level"] or None,
-                                                "standing_ko": STANDING_KO.get(x["min_reputation"]),
+                                                "standing_ko": rs.name0(x["min_reputation"]),
                                                 "slot_ko": INVTYPE_KO.get(x["inventory_type"])}.items() if v is not None}
                              for x in rows[:40]]
         if len(rows) > 40:
@@ -3432,7 +3452,7 @@ class LocalServer:
                     d["discount_faction"] = dfac["name"]
             if "min_faction_id" in opt and r["min_faction_id"]:
                 d["required_reputation"] = {"faction": fac.get(r["min_faction_id"], r["min_faction_id"]),
-                                            "standing_ko": STANDING_KO.get(r["min_reputation"])}
+                                            "standing_ko": rs.name0(r["min_reputation"])}
             if "required_pvp_rank" in opt and r["required_pvp_rank"]:
                 d["required_pvp_rank"] = r["required_pvp_rank"]
                 d["required_pvp_rank_info"] = self._pvp_rank(r["required_pvp_rank"])

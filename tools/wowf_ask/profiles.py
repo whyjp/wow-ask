@@ -22,6 +22,8 @@ import time
 import uuid
 from pathlib import Path
 
+import rep_standing as rs
+
 # ---------------------------------------------------------------- 카탈로그
 # 필드 정의: (이름, 형식 "int"|"str", 필수 여부). 선택 필드가 없거나 비면 int=0, str="". 스키마보다 많은 필드는 무시.
 _SCHEMA: dict[str, list[tuple[str, str, bool]]] = {
@@ -38,8 +40,9 @@ _SCHEMA: dict[str, list[tuple[str, str, bool]]] = {
     "equipment": [("slot", "int", True), ("itemID", "int", True), ("ench", "int", False),
                   ("gem1", "int", False), ("gem2", "int", False), ("gem3", "int", False), ("gem4", "int", False)],
     "stats": [("name", "str", True), ("value", "int", True)],
-    # standing=단계 1~8(증오~공경), value=단계 안에서 쌓은 값, max=그 단계 폭, grade=게임 UI 단계 이름, total=절대 수치,
-    # parent=평판 창 머리글, flags=w(전쟁 중) i(비활성). 앞 4개는 구형 애드온 호환(뒤쪽 필드가 없으면 빈 값/0).
+    # standing=단계 번호 1~8(내부 비교용, 이름은 rep_standing.STANDING_KO), value=단계 안에서 쌓은 값, max=그 단계 폭,
+    # grade=게임 UI 단계 이름, total=절대 수치, parent=평판 창 머리글,
+    # flags=w(전쟁 중) i(비활성) f(grade 가 클라이언트 문자열이 아니라 애드온 내장 표). 앞 4개는 구형 애드온 호환(뒤쪽 필드가 없으면 빈 값/0).
     "reputation": [("factionID", "int", True), ("standing", "int", False), ("value", "int", False),
                    ("max", "int", False), ("name", "str", False), ("grade", "str", False), ("total", "int", False),
                    ("parent", "str", False), ("flags", "str", False)],
@@ -410,7 +413,8 @@ def category_from(prof: dict | None, cat: str, now: float, contains=None, limit=
             res["status"] = "no_old"
             return res
     c = _stamp(dict(c))
-    data = c.get("data") or []
+    ann = (lambda lst: [rs.annotate(r) for r in lst or []]) if cat == "reputation" else (lambda lst: lst)
+    data = ann(c.get("data") or [])      # 평판: grade 를 항상 채우고 fallback 표시(저장된 레코드는 그대로)
     res.update(n=int(c.get("n") or len(data)), t=c.get("t"), received=c.get("received"), v=c.get("v"),
                status="previous" if which == "old" else cat_state(c, cat, now))
     for k in ("t_utc", "received_utc", "changed_utc"):
@@ -419,9 +423,11 @@ def category_from(prof: dict | None, cat: str, now: float, contains=None, limit=
     if which != "old" and isinstance(cur.get("old"), dict) and cur["old"].get("data") is not None:
         old = _stamp(dict(cur["old"]))
         res["old"] = {k: old.get(k) for k in ("n", "t_utc", "received_utc", "changed_utc") if old.get(k) is not None}
-        res["changes"] = diff_records(cat, old.get("data"), cur.get("data"))
+        res["changes"] = diff_records(cat, ann(old.get("data")), ann(cur.get("data")))
     if c.get("meta"):
         res["meta"] = c["meta"]
+    if cat == "reputation":
+        res["note"] = rs.GRADE_NOTE
     if c.get("trimmed"):
         res["trimmed"] = True
     q = clean_str(contains or "", 60).casefold()

@@ -127,8 +127,16 @@ class TestLocalItems(unittest.TestCase):
     def test_required_reputation(self):
         it = self.item(19030)
         self.assertEqual(it["required_reputation"], {"faction_id": 730, "faction_ko": "스톰파이크 경비대",
-                                                     "faction_en": "Stormpike Guard", "standing": 7,
+                                                     "faction_en": "Stormpike Guard",
                                                      "standing_ko": "확고한 동맹"})
+        it = self.item(19030)
+        self.assertEqual(it["min_reputation"], 7)                        # TOOLS 설명이 약속한 필드는 유지하고, 이름과 note 를 함께 준다
+        self.assertIn("standing_ko", it["min_reputation_note"])
+        g = json.loads(LM.LocalServer(self.db).local_get({"kind": "item", "id": 19030}))["data"]
+        self.assertEqual(g["required_reputation"]["standing_ko"], "확고한 동맹")   # local_get 도 숫자만 내지 않는다
+        self.assertEqual((g["min_reputation"], g["required_reputation"]["faction_id"]), (7, 730))
+        self.assertIn("min_reputation_note", g)
+        self.assertNotIn("required_reputation", json.loads(LM.LocalServer(self.db).local_get({"kind": "item", "id": 3041}))["data"])
         self.assertNotIn("required_reputation", self.item(3041))
         self.assertIn("required_pvp_rank", LM.TOOLS[[t["name"] for t in LM.TOOLS].index("local_item")]["description"])
 

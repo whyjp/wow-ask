@@ -72,7 +72,7 @@
     talents: '특성 노드별로 찍은 단계입니다.',
     equipment: '착용 중인 장비와 마법부여, 보석입니다.',
     stats: '힘, 민첩, 체력 같은 능력치 수치입니다.',
-    reputation: '진영별 평판 단계와 수치입니다.',
+    reputation: '진영별 평판 단계 이름(게임 표기)과 수치입니다.',
     group: '현재 파티 구성 정보입니다.',
     buffs: '적용 중인 버프 목록입니다.',
     bags: '가방에 든 아이템과 개수입니다.',
@@ -2235,11 +2235,18 @@
     ench: '마법부여', gem1: '보석 1', gem2: '보석 2', gem3: '보석 3', gem4: '보석 4', copper: '소지금(코퍼)',
     total: '전체 수', owned: '보유 수', points: '업적 점수', key: '항목', diff: '난이도', reset: '초기화까지(초)', locked: '잠김',
     done: '완료', title: '제목', zone: '지역', obj: '목표', slot: '슬롯', lv: '레벨',
-    grade: '단계 이름', parent: '머리글', flags: '표시(w 전쟁, i 비활성)',
+    grade: '단계 이름', grade_src: '이름 출처', parent: '머리글', flags: '표시(w 전쟁, i 비활성)',
   };
-  // 카테고리마다 뜻이 다른 필드는 여기서 덮어쓴다(평판의 total 은 절대 평판 수치, 펫의 total 은 전체 수)
-  const FIELD_NAME_BY_CAT = { reputation: { total: '절대 평판 수치' } };
+  // 카테고리마다 뜻이 다른 필드는 여기서 덮어쓴다(평판의 total 은 절대 평판 수치, 펫의 total 은 전체 수).
+  // 평판: 사람이 읽는 단계는 게임 표기 이름(grade)이고 standing 은 1~8 내부 비교용 번호다.
+  const FIELD_NAME_BY_CAT = { reputation: { total: '절대 평판 수치', standing: '단계 번호(내부용)', grade: '단계 이름(게임 표기)' } };
   const fname = (cat, k) => (FIELD_NAME_BY_CAT[cat] && FIELD_NAME_BY_CAT[cat][k]) || FIELD_NAME[k] || k;
+  // 값 표시 덮어쓰기: grade_src=fallback 은 클라이언트 문자열이 아니라 내장 한국어 표로 채운 이름(미검증)
+  const FIELD_VALUE_BY_CAT = { reputation: { grade_src: { fallback: '내장 표(미검증)' } } };
+  const fval = (cat, k, v) => {
+    const m = FIELD_VALUE_BY_CAT[cat] && FIELD_VALUE_BY_CAT[cat][k];
+    return m && Object.prototype.hasOwnProperty.call(m, v) ? m[v] : v;
+  };
   const PID_RE = /^[0-9a-f]{8}$/;
   const M = { profiles: [], pid: null, prof: null, cat: null, rec: null, error: '' };
   const catName = (c) => CAT_NAME[c] || `자료 종류(${str(c)})`;
@@ -2349,14 +2356,14 @@
       return h('div', { class: 'table-wrap' }, h('table', { class: `rtable mtable mtable-${cat}` },
         h('thead', null, h('tr', null, h('th', { scope: 'col' }, '항목'), h('th', { scope: 'col' }, '값'))),
         h('tbody', null, Object.keys(one).map((k) => h('tr', null, h('th', { scope: 'row' }, fname(cat, k)),
-          h('td', { class: 'num' }, one[k] !== null && typeof one[k] === 'object' ? JSON.stringify(one[k]) : str(one[k])))))));
+          h('td', { class: 'num' }, one[k] !== null && typeof one[k] === 'object' ? JSON.stringify(one[k]) : str(fval(cat, k, one[k]))))))));
     } else {
       const keys = [];
       for (const r of rows) if (r && typeof r === 'object') for (const k of Object.keys(r)) if (!keys.includes(k)) keys.push(k);
       cols = keys.length ? keys.map((k) => fname(cat, k)) : ['값'];
       cells = (r) => (keys.length ? keys.map((k) => {
         const v = r && typeof r === 'object' ? r[k] : '';
-        return v !== null && typeof v === 'object' ? JSON.stringify(v) : str(v);
+        return v !== null && typeof v === 'object' ? JSON.stringify(v) : str(fval(cat, k, v));
       }) : [str(r)]);
     }
     return h('div', { class: 'table-wrap', tabindex: '0', role: 'region', 'aria-label': `${catName(cat)} 기록` },

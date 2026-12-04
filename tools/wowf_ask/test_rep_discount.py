@@ -48,7 +48,7 @@ class Discount(unittest.TestCase):
         con.close()
         cls.prof = cls.dir / "p.json"
         cls.prof.write_text(json.dumps({"cats": {"reputation": {"data": [{"factionID": 72, "standing": 6, "value": 100}]}}}),
-                            encoding="utf-8")                                    # standing 6(GetFactionInfo) = 우호
+                            encoding="utf-8")                                    # standing 6(GetFactionInfo) = 우호적. grade 가 비어 있으면(구형 애드온) 내장 표 이름으로 채우고 fallback 표시
 
     @classmethod
     def tearDownClass(cls):
@@ -78,16 +78,29 @@ class Discount(unittest.TestCase):
         self.assertEqual(by[12]["price_basis"], "observed")
         self.assertNotIn("viewer_standing_ko", d["rep_discount"])
         conf = d["rep_discount"]["confidence_by_standing"]
-        self.assertEqual(conf, {"약간 우호": "conflicting", "우호": "web_agreed", "매우 우호": "conflicting", "확고한 동맹": "conflicting"})
-        self.assertIn("우호(Honored) 10%", d["rep_discount"]["note"])                # 값은 그대로, 문구만 웹 조사 결과로 정밀화
+        self.assertEqual(conf, {"약간 우호적": "conflicting", "우호적": "web_agreed", "매우 우호적": "conflicting", "확고한 동맹": "conflicting"})
+        self.assertIn("우호적(Honored) 10%", d["rep_discount"]["note"])                # 값은 그대로, 문구만 웹 조사 결과로 정밀화
         self.assertEqual(d["rep_discount"]["discount_pct_by_standing"]["확고한 동맹"], 20)
 
     def test_viewer_standing_from_profile(self):
         err, d = self.call("local_npc", {"id": 1}, profile=self.prof)
-        self.assertEqual((d["rep_discount"]["viewer_standing_ko"], d["rep_discount"]["viewer_discount_pct"]), ("우호", 10))
+        self.assertEqual((d["rep_discount"]["viewer_standing_ko"], d["rep_discount"]["viewer_discount_pct"]), ("우호적", 10))
+        self.assertEqual(d["rep_discount"]["viewer_standing_src"], "fallback")         # grade 가 비어 내장 표로 채운 이름
         by = {x["id"]: x for x in d["sells"]}
         self.assertEqual(by[10]["price_viewer_text"], LM._money_ko(900000))
         self.assertEqual(by[11]["price_viewer_text"], LM._money_ko(89))             # 99 x 0.9 = 89.1 → 89
+
+    def test_viewer_standing_prefers_client_grade(self):
+        prof = self.dir / "p2.json"
+        for rec, src in (({"factionID": 72, "standing": 6, "grade": "우호적", "flags": ""}, None),
+                         ({"factionID": 72, "standing": 6, "grade": "우호적", "flags": "wf"}, "fallback")):
+            prof.write_text(json.dumps({"cats": {"reputation": {"data": [rec]}}}), encoding="utf-8")
+            err, d = self.call("local_npc", {"id": 1}, profile=prof)
+            self.assertEqual((d["rep_discount"]["viewer_standing_ko"], d["rep_discount"].get("viewer_standing_src")), ("우호적", src))
+        prof.write_text(json.dumps({"cats": {"reputation": {"data": [{"factionID": 72, "standing": 6, "grade": "클라이언트표기"}]}}}), encoding="utf-8")
+        err, d = self.call("local_npc", {"id": 1}, profile=prof)                      # 클라이언트 문자열이 표와 달라도 그대로(게임 표기가 우선)
+        self.assertEqual(d["rep_discount"]["viewer_standing_ko"], "클라이언트표기")
+        self.assertEqual(d["rep_discount"]["viewer_discount_pct"], 10)                 # 할인은 번호로 계산
 
     def test_trainer_and_generic_faction(self):
         err, d = self.call("local_npc", {"id": 2})
