@@ -65,6 +65,20 @@ QUESTS = [
     (6003, "진영 셋", 15, 10, [], [6001], None, 9001, 9001, ALLY, None, [], []),
     (6004, "진영 넷", 15, 10, [], [6003], None, 9001, 9001, ALLY, None, [], []),
 ]
+# any 합류(하나만 끝내면 되는 선행): 시작 선택지 다섯(9801~9805) → 9800 → 9806, 선택지 둘(9811, 9812) → 9810(꼬리 없음)
+QUESTS += [(i, f"선택지 {i}", 12, 10, [], [], None, 9001, 9001, ALLY, None, [], []) for i in (9801, 9802, 9803, 9804, 9805, 9811, 9812)]
+QUESTS += [(9800, "선택 합류", 12, 10, [], [9801, 9802, 9803, 9804, 9805], None, 9001, 9001, ALLY, None, [], []),
+           (9806, "선택 합류 뒤", 12, 10, [], [9800], None, 9001, 9001, ALLY, None, [], []),
+           (9810, "둘 중 하나", 12, 10, [], [9811, 9812], None, 9001, 9001, ALLY, None, [], [])]
+# 사슬이 있는 대안 옆의 시작 대안: 9821 → 9822, 9823 은 9822 또는 9824 중 하나
+QUESTS += [(9821, "사슬 앞", 14, 10, [], [], 9822, 9001, 9001, ALLY, None, [], []),
+           (9822, "사슬 끝", 14, 10, [], [9821], None, 9001, 9001, ALLY, None, [], []),
+           (9824, "홀로 대안", 14, 10, [], [], None, 9001, 9001, ALLY, None, [], []),
+           (9823, "사슬 합류", 14, 10, [], [9822, 9824], None, 9001, 9001, ALLY, None, [], [])]
+# all 합류 공동 선행 10개(9851~9860) → 9850 → 9849: 공동 선행 상한(SERIES_CO_MAX=8)을 넘는다
+QUESTS += [(i, f"모두 필요 {i}", 16, 10, [], [], None, 9001, 9001, ALLY, None, [], []) for i in range(9851, 9861)]
+QUESTS += [(9850, "전부 합류", 16, 10, list(range(9851, 9861)), [], None, 9001, 9001, ALLY, None, [], []),
+           (9849, "전부 합류 뒤", 16, 10, [], [9850], None, 9001, 9001, ALLY, None, [], [])]
 LONG = list(range(7001, 7041))           # 40단계 선형(상한 25 시험)
 
 
@@ -529,6 +543,51 @@ class Synthetic(unittest.TestCase):
         self.assertEqual(st["g:9002"]["ko"], "나 NPC")
         self.assertEqual((st["g:9002"]["map"], st["g:9002"]["x"]), (1432, 30.5))
 
+    # ---- any 합류(대안 선행)와 all 합류(공동 선행)
+    def test_any_join_alternatives_share_one_step(self):
+        d = self.s(9801)
+        self.assertEqual(self.ids(d), [9801, 9802, 9803, 9804, 9800, 9806])
+        self.assertEqual((d["length"], d["position"], d["is_series"]), (3, "1/3", True))     # 대안은 길이·위치를 늘리지 않는다
+        by = {x["id"]: x for x in d["steps"]}
+        self.assertEqual([by[i].get("alt") for i in (9801, 9802, 9803, 9804)], [None, True, True, True])
+        self.assertEqual({by[i]["n"] for i in (9801, 9802, 9803, 9804)}, {1})
+        self.assertEqual(by[9800]["alternatives_more"], 1)               # 대안은 합류마다 3개까지, 나머지는 수만
+        d = self.s(9806)                                                # 꼬리로 물어도 같은 길이: 다섯 선택지가 한 칸
+        self.assertEqual((d["length"], d["position"]), (3, "3/3"))
+        self.assertTrue(all(x.get("alt") for x in d["steps"] if x["id"] in range(9801, 9806)))
+        d = self.s(9811)                                                # 독립 수집 퀘스트 + 합류 하나: 연퀘가 아니다(78124 계열)
+        self.assertEqual((d["length"], d["is_series"]), (2, False))
+        err, lq = call(self.db, "local_quest", {"id": 9811}, faction="Alliance")
+        self.assertNotIn("series_hint", lq)
+
+    def test_chained_alternative_keeps_start_alternative_slotless(self):
+        d = self.s(9823)                                                # 9824 는 사슬 9821→9822 의 대안: 칸 없이 alt
+        by = {x["id"]: x for x in d["steps"]}
+        self.assertEqual((d["length"], by[9824].get("alt"), by[9824]["n"]), (3, True, None))
+        self.assertEqual(self.s(9822)["length"], 3)
+        d = self.s(9824)                                                # 대안 쪽에서 물으면 사슬의 조상은 따라가지 않는다: 머리이자 1번
+        self.assertEqual((d["length"], d["position"], d["is_series"]), (2, "1/2", False))
+
+    def test_all_join_co_prereq_cap_is_reported(self):
+        d = self.s(9851)
+        self.assertEqual(d["co_prereq_omitted"], 1)                     # 공동 선행 9개 중 8개만 단계로
+        self.assertIs(d["length_exact"], False)
+        self.assertEqual(d["length"], 11)                               # 9851 + 9850·9849 + 공동 선행 8
+        self.assertIs(d["start_is_head"], False)
+        self.assertIn("확인하지 못함", d["start"])
+        self.assertEqual(d["series_use"], LM.SERIES_USE_CUT)
+        self.assertIn("length_exact", LM.SERIES_USE_CUT)
+        err, lq = call(self.db, "local_quest", {"id": 9851}, faction="Alliance")
+        self.assertEqual(lq["series_hint"]["length"], "11+")             # 최소값 표기
+        self.assertNotIn("co_prereq_omitted", self.s(2004))
+
+    def test_repeatable_target_in_log_anchors_progress(self):
+        p = profile(self.dir / "prep.json", done=[], log=[5102])       # 반복 퀘스트 대상이 진행 중, 완료 목록은 비어 있음
+        d = self.s(5102, profile=p)
+        by = {x["id"]: x for x in d["steps"]}
+        self.assertTrue(by[5101].get("implied_done"))
+        self.assertEqual(d["progress"]["available_now"], [])           # 앞 단계(5101)를 받을 수 있다고 하지 않는다
+
     # ---- 등록
     def test_tool_registered_last_and_allowed(self):
         t = LM.TOOLS[-1]
@@ -633,7 +692,8 @@ class RealDb(unittest.TestCase):
                     d = self.s(q, faction=fac)
                     self.assertEqual(key0(d), key0(d0), (fac, rq, q))
                     ids = [x["id"] for x in d["steps"]]
-                    self.assertEqual(d["position"], f"{ids.index(q) + 1}/{len(ids)}", (fac, rq, q))
+                    nq = next(x["n"] for x in d["steps"] if x["id"] == q)
+                    self.assertEqual(d["position"], f"{nq}/{max(x['n'] or 0 for x in d['steps'])}", (fac, rq, q))
                     if d["length"] >= LM.SERIES_MIN:
                         err, lq = call(REAL, "local_quest", {"id": q}, faction=fac)
                         self.assertEqual((lq["series_hint"]["position"], lq["series_hint"]["head"]), (d["position"], ids[0]), (fac, rq, q))
@@ -665,7 +725,7 @@ class RealDb(unittest.TestCase):
 
     def test_members_are_target_line_only_and_truncation_stable(self):
         """전수(양 진영): 멤버는 대상의 조상, 자손, 자손(과 대상)의 조상(공동 선행)뿐이다. 형제 갈래·허브의 다른 후속은 없다.
-        상한에 걸리는 퀘스트 수는 조상 ∪ 자손 정의(e66ed46)와 같다(얼라이언스 127, 호드 143, 2026-12-05 DB)."""
+        상한에 걸리는 퀘스트 수는 얼라이언스 127, 호드 143 이다(2026-12-05 DB, 공동 선행·대안은 상한 판정에 넣지 않는다)."""
         pred, succ, _rep = LM.LocalServer(REAL)._series_graph()
 
         def clos(starts, adj):
@@ -694,6 +754,53 @@ class RealDb(unittest.TestCase):
                 self.assertLessEqual(m["members"], allowed, (fac, q))
             trunc[fac] = n
         self.assertEqual(trunc, {"Alliance": 127, "Horde": 143})
+
+    def test_any_join_collection_quests_are_not_series(self):
+        """97286 은 수집 퀘스트 40개 중 하나만 끝내면 된다(pre_quest_single). 그 40개는 각각 연퀘가 아니다."""
+        import sqlite3
+        con = sqlite3.connect(f"file:{REAL.resolve().as_posix()}?mode=ro", uri=True)
+        ids = json.loads(con.execute("SELECT pre_quest_single FROM quests WHERE id=97286").fetchone()[0])
+        con.close()
+        self.assertEqual(len(ids), 40)
+        for q in ids:
+            d = self.s(q)
+            self.assertFalse(d["is_series"], q)
+        pf = PF.Prefetcher(REAL, faction="Alliance", race="Human", klass="MAGE", budget=10)
+        r = pf.run("나르탈라스 연감 퀘스트", {"level": 28})
+        self.assertNotIn("local_quest_series", [c.tool.split("__")[-1] for c in r.calls])
+        self.assertNotIn("series_hint", r.prompt_block())
+        d = self.s(4023)                                                # 선행 없는 4023: 대안 4022 의 사슬이 앞에 붙지 않는다
+        self.assertEqual(d["position"], "1/2")
+        self.assertIn(4023, [h["id"] for h in d["heads"]])
+        self.assertEqual([x["id"] for x in d["steps"]], [4022, 4023, 4024])          # 4022 는 대안(사슬 3441~ 없이)
+
+    def test_co_prereq_omitted_on_real_db(self):
+        for q, omitted, length in ((8733, 8, 16), (8286, 5, 19)):
+            d = self.s(q)
+            self.assertEqual((d["co_prereq_omitted"], d["length"], d["length_exact"], d["start_is_head"]), (omitted, length, False, False), q)
+
+    def test_repeatable_targets_in_log_imply_previous_steps(self):
+        """반복 퀘스트 대상이 퀘스트 로그에 있으면(완료 목록 비어 있음) 그 앞 단계는 implied_done 이고 available_now 에 없다. 양 진영 전수."""
+        n = 0
+        with tempfile.TemporaryDirectory() as t:
+            for fac in ("Alliance", "Horde"):
+                srv = LM.LocalServer(REAL, faction=fac)
+                srv._begin({})
+                _p, _s, rep = srv._series_graph()
+                for q in sorted(rep):
+                    if srv._quiet_excluded(q):
+                        continue
+                    m, _ep, _es, _o = srv._series_layout(q)
+                    if m["length"] < LM.SERIES_MIN:
+                        continue
+                    d = self.s(q, faction=fac, profile=profile(Path(t) / f"{q}.json", done=[], log=[q]))
+                    before = {x["id"] for x in d["target_between"]["before"]}
+                    by = {x["id"]: x for x in d["steps"]}
+                    for b in before:
+                        self.assertTrue(by[b].get("implied_done"), (fac, q, b))
+                    self.assertFalse(before & {x["id"] for x in d["progress"].get("available_now", [])}, (fac, q))
+                    n += 1
+        self.assertGreater(n, 50)
 
     def test_253_as_horde_is_restricted_series(self):
         d = self.s(253, faction="Horde")

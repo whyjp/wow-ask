@@ -383,7 +383,7 @@ _SERIES_RE = re.compile(r"연퀘|연속 ?퀘|연계 ?퀘|연쇄 ?퀘|선행 ?퀘
                         r"|전체 ?단계|몇 ?단계|시작(?:하는)? ?(?:방법|법)|퀘 ?루트|퀘스트 ?루트")
 SERIES_NOTICE = (
     " [연퀘 안내] 연퀘·전체 단계·시작 방법 질문은 퀘스트 id 로 local_quest_series 를 읽고 단계 개요, 현재 위치(progress, 없으면 player_state), "
-    "시작 유의점, 지역별 루트, 보상 요약 순으로 답한다. ")
+    "시작 유의점, 지역별 루트, 보상 요약 순으로 답한다. co_prereq_omitted 가 있으면 길이는 최소값, alt 는 하나만 하면 되는 대안이다. ")
 
 
 def series_signal(text: str) -> bool:

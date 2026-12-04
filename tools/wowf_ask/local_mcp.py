@@ -489,11 +489,12 @@ TOOLS += [
 SERIES_MIN, SERIES_MAX = 3, 25          # 시리즈로 보는 최소 단계 수, 응답에 싣는 최대 단계 수(허브 퀘스트는 후속이 100개를 넘는다)
 SERIES_SOURCE = "derived(QuestieDB pre/next)"
 SERIES_REWARDS = 3
-SERIES_CO_MAX = 8                       # 공동 선행(합류하는 다른 선행과 그 조상) 몫 상한
+SERIES_CO_MAX = 8                       # 공동 선행(all 합류: 전부 필요한 다른 선행과 그 조상) 몫 상한
+SERIES_ALT_MAX = 3                      # any 합류 단계마다 싣는 대안 선행 수
 SERIES_REWARD_STEPS = 5                 # 응답 rewards 요약에 싣는 단계 수(뒤 단계부터)
 SERIES_USE_RESTRICTED = ("플레이어가 받을 수 없는 반대 진영(또는 다른 종족·직업) 전용 연퀘다. 받을 수 없다고 먼저 밝히고 "
                          "시작 위치·루트 안내는 하지 않는다.")
-SERIES_USE_CUT = ("미완료 연퀘 답 순서: 보인 단계와 전체 길이, 현재 위치(progress), 시작 위치는 상한 때문에 확인하지 못함(start), "
+SERIES_USE_CUT = ("미완료 연퀘 답 순서: 보인 단계와 전체 길이(length_exact=false 면 최소값), 현재 위치(progress), 시작 위치는 확인하지 못함(start), "
                   "지역별 루트(route), 보상 요약(rewards). 도구에 없는 단계 정보는 '확인하지 못함'으로 쓴다.")
 SERIES_USE = ("미완료 연퀘 답 순서: 몇 단계이고 어디서 시작해 어디서 끝나는지, 현재 위치(progress), 시작 유의점(start, 이미 시작했으면 생략), "
               "지역별 루트(route), 보상 요약(rewards). 도구에 없는 단계 정보는 '확인하지 못함'으로 쓴다.")
@@ -1214,7 +1215,7 @@ class LocalServer:
         if z["total"] < SERIES_MIN:
             return None
         # 분모는 local_quest_series 와 같은 '보인 단계 수'. 상한에 걸리면 길이는 '25+'(허브의 108 같은 수가 서술을 끌지 않게)
-        return {"length": f"{SERIES_MAX}+" if z["truncated"] else z["total"],
+        return {"length": f"{SERIES_MAX}+" if z["truncated"] else z["total"] if z["length_exact"] else f"{z['total']}+",
                 "position": f"{z['position']}/{z['shown']}" if z["position"] else None,      # 반복 퀘스트 대상은 단계가 아니라 None
                 "head": z["head"], "use": "연퀘다. 전체 단계·시작 조건·루트는 local_quest_series(id)로 본다."}
 
@@ -5066,11 +5067,13 @@ class LocalServer:
         return None
 
     def _series_members(self, qid: int) -> dict:
-        """시리즈 멤버 = 대상의 조상(선행을 거슬러) ∪ 자손(후속을 따라) ∪ 공동 선행(멤버의 직접 선행 중 멤버가 아닌 것과 그 조상).
-        공동 선행은 둘 이상의 선행이 한 단계로 모이는 합류(예: 2998·3681 → 1641)를 어느 멤버로 물어도 같게 보이려는 것이고,
-        조상의 다른 자식(형제 갈래)과 허브의 다른 후속은 넣지 않는다(그런 갈래는 other_series, next_branches 로 알린다).
-        반복 퀘스트는 단계에서 빼되 지나가고(가상 간선은 _series_layout), 다른 진영·종족·직업 전용 단계에서는 멈춘다. 대상이 반복
-        퀘스트면 대상도 단계에서 빼서 이웃 단계로 물었을 때와 같은 시리즈가 된다. 상한을 넘으면 조상 → 가까운 자손 → 공동 선행 순으로 남긴다."""
+        """시리즈 멤버 = 대상의 조상(선행을 거슬러) ∪ 자손(후속을 따라) ∪ 공동 선행 ∪ 대안 선행.
+        - 공동 선행(all 합류): 자손(과 대상)의 직접 선행 중 멤버가 아니고 pre_quest_group(전부 필요)에 든 것과 그 조상. 길이에 센다.
+        - 대안 선행(any 합류): pre_quest_single·next_quest 처럼 하나만 끝내면 되는 직접 선행. 조상은 따라가지 않고 합류 단계마다
+          SERIES_ALT_MAX 개까지만 싣는다(alt). 길이·위치·상한 판정에는 따로 세지 않는다(_series_layout 의 칸 규칙).
+        조상의 다른 자식(형제 갈래)과 허브의 다른 후속은 넣지 않는다. 반복 퀘스트는 단계에서 빼되 지나가고(가상 간선),
+        다른 진영·종족·직업 전용 단계에서는 멈춘다. 대상이 반복 퀘스트면 대상도 단계에서 뺀다.
+        상한을 넘으면 조상 → 가까운 자손 → 공동 선행 순으로 남긴다."""
         pred, succ, rep = self._series_graph()
         excluded = {"repeatable": 0, "restricted": 0}
         counted: set = set()
@@ -5100,44 +5103,81 @@ class LocalServer:
         anc = walk(pred, [qid], set())
         desc = [d for d in walk(succ, [qid], set()) if d not in set(anc)]     # 순환이면 조상이자 자손: 한 번만 센다
         core = {qid, *anc, *desc}
-        co: list[int] = []                                   # 공동 선행: 자손(과 대상)의 직접 선행 중 core 밖인 것, 그 조상까지
+        co: list[int] = []
+        alt: dict[int, list[int]] = {}                       # 합류 단계 → 대안 선행(전부, 순서대로)
         for x in [qid, *desc]:
-            for p in walk(pred, [x], core | set(co)):
-                if p not in core and p not in co and x in self._eff_succ_one(p, core | set(co) | {p}, pred, succ, rep):
+            for p in sorted(self._eff_preds(x, rep)):
+                if p in core or p in co or self._series_skip(p, rep):
+                    continue
+                if self._pred_mode(x, p, rep) == "all":
                     co.append(p)
                     co.extend(a for a in walk(pred, [p], core | set(co)) if a not in co)
+                else:
+                    alt.setdefault(x, []).append(p)
         own = 0 if target_rep else 1
         room = SERIES_MAX - own
         n_desc = min(len(desc), room // 2) if len(anc) + len(desc) > room else len(desc)
         n_anc = min(len(anc), room - n_desc)
         n_desc = min(len(desc), room - n_anc)
         n_co = min(len(co), SERIES_CO_MAX, room - n_anc - n_desc)
-        members = set(anc[:n_anc]) | set(desc[:n_desc]) | set(co[:n_co]) | (set() if target_rep else {qid})
-        # 공동 선행은 SERIES_CO_MAX 까지만 단계로 싣고, 넘친 것은 길이·상한 판정에 넣지 않는다(그 단계의 pre_outside 에 남는다).
-        # 하나만 끝내면 되는 선행이 수십 개인 합류(예: 78124 의 선행 39개)가 시리즈 길이를 부풀리지 않게
-        return {"members": members, "full": core | set(co), "excluded": excluded, "target_rep": target_rep,
-                "total": own + len(anc) + len(desc) + n_co, "co_omitted": len(co) - n_co, "anc_cut": n_anc < len(anc),
-                "truncated": n_anc < len(anc) or n_desc < len(desc)}
+        counted_m = set(anc[:n_anc]) | set(desc[:n_desc]) | set(co[:n_co]) | (set() if target_rep else {qid})
+        alts: set = set()
+        alt_more: dict[int, int] = {}
+        budget = SERIES_MAX - len(counted_m)                 # 대안은 남는 자리에만(응답 단계 수는 SERIES_MAX 이하)
+        for x, ps in alt.items():
+            if x not in counted_m and x != qid:
+                continue
+            ps = [p for p in ps if p not in counted_m and p not in alts]
+            take = ps[:max(0, min(SERIES_ALT_MAX, budget))]
+            alts |= set(take)
+            budget -= len(take)
+            if len(ps) > len(take):
+                alt_more[x] = len(ps) - len(take)
+        return {"members": counted_m | alts, "alts": alts, "alt_more": alt_more, "full": core | set(co) | {p for v in alt.values() for p in v},
+                "excluded": excluded, "target_rep": target_rep, "hidden": (len(anc) - n_anc) + (len(desc) - n_desc),
+                "co_omitted": len(co) - n_co, "anc_cut": n_anc < len(anc), "truncated": n_anc < len(anc) or n_desc < len(desc)}
 
-    @staticmethod
-    def _eff_succ_one(p: int, members: set, pred: dict, succ: dict, rep: set) -> set:
-        """p 의 유효 후속(반복 퀘스트를 건너) 중 members 에 있는 것."""
-        out, seen, stack = set(), {p}, list(succ.get(p, ()))
+    def _eff_preds(self, x: int, rep: set) -> set:
+        """x 의 유효 선행(반복 퀘스트는 건너 그 선행으로)."""
+        pred = self._series_graph()[0]
+        out, seen, stack = set(), {x}, list(pred.get(x, ()))
         while stack:
             y = stack.pop()
             if y in seen:
                 continue
             seen.add(y)
-            if y in members:
+            if y in rep:
+                stack.extend(pred.get(y, ()))
+            else:
                 out.add(y)
-            elif y in rep:
-                stack.extend(succ.get(y, ()))
         return out
 
+    def _group_list(self, q: int) -> list:
+        g = getattr(self, "_group_cache", None)
+        if g is None:
+            g = self._group_cache = {r["id"]: self._ids(r["pre_quest_group"]) for r in
+                                     self.db.q("SELECT id, pre_quest_group FROM quests WHERE pre_quest_group NOT IN ('[]', '')")}
+        return g.get(q, [])
+
+    def _pred_mode(self, x: int, p: int, rep: set) -> str:
+        """p 가 x 로 가는 합류 방식: x 의 pre_quest_group(전부 필요)에 들면 all, pre_quest_single·next_quest 면 any.
+        반복 퀘스트 r 을 건너면 r 이 x 에 꼭 필요하고(x 의 group 에 있거나 x 의 유일한 선행) p 가 r 의 group 에 있어야 all
+        (예: 8315 ← 8314(반복, group [8309, 8310]) 이면 8309·8310 은 둘 다 필요)."""
+        pred = self._series_graph()[0]
+        gx = self._group_list(x)
+        if p in pred.get(x, ()):
+            return "all" if p in gx else "any"
+        for r in pred.get(x, ()):
+            if r in rep and p in self._eff_preds(r, rep) | {r}:
+                need_r = r in gx or len(pred.get(x, ())) == 1
+                return "all" if need_r and p in self._group_list(r) else "any"
+        return "any"
+
     def _series_layout(self, qid: int) -> tuple[dict, dict, dict, list]:
-        """(멤버 정보, 유효 선행, 유효 후속, 순서). 단계에서 뺀 반복 퀘스트는 건너 이어 준다(가상 간선): 멤버의 선행이 반복 퀘스트면
-        그 반복 퀘스트의 선행을 따라 올라가 만나는 멤버를 선행으로 본다(후속도 같다). 대상이 반복 퀘스트면 m["target_pred"]·
-        m["target_succ"] 에 대상의 앞뒤 멤버를 둔다."""
+        """(멤버 정보, 유효 선행, 유효 후속, 순서). 반복 퀘스트는 건너 이어 준다(가상 간선). 순서와 함께 m["slot"](단계 번호 n),
+        m["alt_flag"], m["length"], m["target_pred"]/["target_succ"](반복 퀘스트 대상의 앞뒤)를 채운다.
+        칸 규칙: any 합류 단계 J 의 선행 중 선행이 없는 시작 선택지(대안 포함)가 둘 이상이면 한 칸(같은 n)이다. 그 밖의 대안
+        선행은 칸이 없다(n 없음). 그래서 대안은 길이·위치를 늘리지 않고, 2998 로 물을 때 3681 이 대안으로 보여도 길이는 1642 로 물을 때와 같다."""
         m = self._series_members(qid)
         pred, succ, rep = self._series_graph()
         mem = m["members"]
@@ -5158,7 +5198,48 @@ class LocalServer:
         esucc = {q: eff(q, succ) for q in mem}
         if m["target_rep"]:
             m["target_pred"], m["target_succ"] = eff(qid, pred), eff(qid, succ)
-        return m, epred, esucc, self._series_order(mem, epred, esucc)
+        order0 = self._series_order(mem, epred, esucc)
+        group_of: dict[int, int] = {}
+        loose: set = set()                               # 선행 사슬이 있는 대안 옆의 시작 대안: 칸 없이 alt
+        for j in order0 + ([qid] if m["target_rep"] else []):
+            ps = epred.get(j) if j in mem else m.get("target_pred", set())
+            anyp = [p for p in (ps or ()) if self._pred_mode(j, p, rep) == "any"]
+            opts = sorted(p for p in anyp if not epred.get(p) and p not in group_of)
+            if len(anyp) >= 2 and len(opts) < len(anyp):
+                loose |= {p for p in opts if p != qid}
+            elif len(opts) >= 2:
+                for p in opts:
+                    group_of[p] = j
+        alt_flag = set(m["alts"]) | {p for p in group_of if p != qid} | loose
+        # 같은 칸(그룹)은 마지막 멤버 자리에 모아 둔다(앞 멤버를 먼저 두면 그 조상보다 앞설 수 있다)
+        last = {}
+        for i, x in enumerate(order0):
+            if x in group_of:
+                last[group_of[x]] = i
+        order, done = [], set()
+        for i, x in enumerate(order0):
+            if x in group_of:
+                g = group_of[x]
+                if i == last[g]:
+                    order += sorted(y for y in order0 if group_of.get(y) == g and y not in done)     # 같은 칸은 id 순(누구로 물어도 같게)
+                    done |= {y for y in order0 if group_of.get(y) == g}
+                continue
+            order.append(x)
+        slot, n, gslot = {}, 0, {}
+        for x in order:
+            if x in group_of:
+                g = group_of[x]
+                if g not in gslot:
+                    n += 1
+                    gslot[g] = n
+                slot[x] = gslot[g]
+            elif x in m["alts"] or x in loose:
+                slot[x] = None
+            else:
+                n += 1
+                slot[x] = n
+        m.update(slot=slot, alt_flag=alt_flag, shown_slots=n, length=n + m["hidden"])
+        return m, epred, esucc, order
 
     @contextmanager
     def _unfiltered(self):
@@ -5172,7 +5253,7 @@ class LocalServer:
 
     @staticmethod
     def _series_order(members: set, pred: dict, succ: dict) -> list[int]:
-        """위상 정렬. 준비된 단계 중 방금 넣은 단계의 후속을 먼저(갈래가 섞이지 않게), 그다음 id 순."""
+        """위상 정렬. 준비된 단계 중 방금 넣은 단계의 후속을 먼저(갈래가 섞이지 않게), 그다음 id 순. 대상과 무관해 누구로 물어도 같다."""
         indeg = {m: len(pred.get(m, set()) & members) for m in members}
         ready = sorted(m for m, d in indeg.items() if d == 0)
         order: list[int] = []
@@ -5321,6 +5402,8 @@ class LocalServer:
         """단계 순서대로 시작·완료 지도가 바뀌는 곳마다 한 구간: {ui_map_id, map_name, steps:[처음 n, 끝 n]}."""
         legs: list[dict] = []
         for s in steps:
+            if not s.get("n"):                          # 칸이 없는 대안 선행은 루트에 넣지 않는다
+                continue
             for p in (s.get("start"), s.get("end")):
                 if not isinstance(p, dict) or p.get("ui_map_id") is None:
                     continue
@@ -5354,15 +5437,16 @@ class LocalServer:
         """{total, position, shown, head, truncated}. local_quest 의 series_hint 와 사전 조회용(단계 내용은 만들지 않는다).
         position·shown 은 local_quest_series 응답과 같은 기준(보인 단계)이다."""
         m, _ep, _es, order = self._series_layout(qid)
-        return {"total": m["total"], "position": order.index(qid) + 1 if qid in m["members"] else None,
-                "shown": len(order), "head": order[0] if order else None, "truncated": m["truncated"]}
+        return {"total": m["length"], "position": m["slot"].get(qid), "shown": m["shown_slots"],
+                "head": order[0] if order else None, "truncated": m["truncated"], "length_exact": not m["co_omitted"]}
 
-    def _series_progress(self, steps: list[dict], members: set, pp: dict, target_state: str, epred: dict) -> dict:
+    def _series_progress(self, steps: list[dict], members: set, pp: dict, target_state: str, epred: dict,
+                         target_pred: set | None = None) -> dict:
         """단계별 진행 요약. 가장 뒤에서 확인된(완료·진행 중) 단계의 조상은 지난 것으로 본다(implied_done, _chain_progress 와 같은 앵커 규칙).
         완료 목록이 없으면 '지금 받을 수 있는 단계'(available_now)는 내지 않는다."""
         hard = [s for s in steps if s["progress"] in PROGRESS_HARD]
-        anc: set = set()
-        stack = [s["id"] for s in hard]
+        anc: set = set(target_pred or ()) if target_state in PROGRESS_HARD else set()   # 반복 퀘스트 대상이 진행 중이면 그 앞 단계도 지났다
+        stack = [s["id"] for s in hard] + list(anc)
         while stack:
             for p in epred.get(stack.pop(), set()):
                 if p not in anc:
@@ -5378,8 +5462,9 @@ class LocalServer:
                "in_log": [brief(s) for s in steps if s["progress"] in ("in_log", "in_log_complete")]}
         if pp["have_done_list"]:
             nxt = []
-            for s in steps:
-                if s["progress"] == "todo" and not s.get("implied_done"):
+            settled_n = {s["n"] for s in steps if s.get("n") and (s["progress"] in PROGRESS_HARD or s.get("implied_done"))}
+            for s in steps:                               # 같은 칸(대안)에서 하나라도 했거나 진행 중이면 나머지는 권하지 않는다
+                if s["progress"] == "todo" and not s.get("implied_done") and not (s.get("alt") and s.get("n") in settled_n):
                     row = self.db.q("SELECT pre_quest_group, pre_quest_single FROM quests WHERE id=?", (s["id"],))
                     if row and self._gate(s["id"], row[0][0], row[0][1], pp).get("available"):
                         nxt.append(brief(s))
@@ -5403,8 +5488,14 @@ class LocalServer:
         m, epred, esucc, order = self._series_layout(qid)
         pos = {x: i for i, x in enumerate(order)}
         pp = self._player_progress()
-        steps = [self._series_step(i + 1, x, m["members"], pos, order[i - 1] if i else None, pp, epred, esucc, m["full"])
-                 for i, x in enumerate(order)]
+        steps = []
+        for i, x in enumerate(order):
+            st = self._series_step(m["slot"][x], x, m["members"], pos, order[i - 1] if i else None, pp, epred, esucc, m["full"])
+            if x in m["alt_flag"]:
+                st["alt"] = True                         # 하나만 끝내면 되는 대안 선행: 길이·위치에 따로 세지 않는다
+            if x in m["alt_more"]:
+                st["alternatives_more"] = m["alt_more"][x]   # 싣지 않은 대안 선행 수
+            steps.append(st)
         heads = [s for s in steps if not epred.get(s["id"])]
         tails = [s for s in steps if not esucc.get(s["id"])]
         if m["target_rep"]:                              # 반복 퀘스트 대상: 단계에는 없고 앞뒤 이웃만 알린다
@@ -5414,12 +5505,12 @@ class LocalServer:
                 me["progress"] = self._quest_state(qid, pp)
         else:
             me = steps[pos[qid]]
-        brief = lambda s: {k: s[k] for k in ("n", "id", "name_ko", "name_en") if k in s}            # noqa: E731
+        brief = lambda s: {k: s[k] for k in ("n", "id", "name_ko", "name_en", "alt") if s.get(k) is not None}            # noqa: E731
         ends = lambda lst: [brief(s) for s in lst[:5]] + ([{"more": len(lst) - 5}] if len(lst) > 5 else [])   # noqa: E731
         out = {"source": SERIES_SOURCE, **finfo, "kind": "quest_series",
                "target": {"kind": "quest", "id": qid, **{k: me[k] for k in ("name_ko", "name_en") if k in me}, "n": me["n"]},
-               "is_series": m["total"] >= SERIES_MIN, "length": m["total"],
-               "position": f"{me['n']}/{len(steps)}" if me["n"] else None,
+               "is_series": m["length"] >= SERIES_MIN, "length": m["length"],
+               "position": f"{me['n']}/{m['shown_slots']}" if me["n"] else None,
                "shape": "linear" if len(heads) == 1 and len(tails) == 1 and not any("next_branches" in s for s in steps) else "branched",
                "heads": ends(heads), "tails": ends(tails)}
         if m["target_rep"]:
@@ -5431,22 +5522,25 @@ class LocalServer:
             out["restricted_target"] = {"faction": quest_faction(self._mask_of(qid)),
                                         "series_note": "질문한 퀘스트는 플레이어의 진영·종족·직업으로 받을 수 없는 전용 퀘스트다. 아래 단계는 필터 없이 본 모양이다."}
         if m["truncated"]:
-            out["series_truncated"] = {"shown": len(steps), "total": m["total"],
+            out["series_truncated"] = {"shown": m["shown_slots"], "total": m["length"],
                                        "cut_note": f"이어진 단계가 {SERIES_MAX}개를 넘어 대상에 가까운 단계만 보였다. heads 는 보인 범위의 처음이다."}
         if any(m["excluded"].values()):
             out["excluded"] = {k: v for k, v in m["excluded"].items() if v}
-        if m["co_omitted"]:
-            out["co_prereq_omitted"] = m["co_omitted"]       # 합류하는 다른 선행 중 단계로 싣지 않은 수(단계의 pre_outside 참고)
+        if m["co_omitted"]:                               # 전부 필요한 다른 선행 중 싣지 않은 수: length 는 최소값, 머리는 확인하지 못한다
+            out["length_exact"] = False
+            out["co_prereq_omitted"] = m["co_omitted"]
         cur = self._series_curated(qid) if out["is_series"] else None
         out["order_source"] = CHAIN_SOURCE if cur else SERIES_SOURCE
         if not out["is_series"]:
             out["series_note"] = f"선행·후속으로 이어진 단계가 {SERIES_MIN}개 미만이라 연퀘(시리즈)로 보지 않는다. 퀘스트 상세는 local_quest."
             out["steps"] = steps
             return self._wrap_series(out, cands)
-        if m["anc_cut"]:                                  # 보인 첫 단계는 실제 머리가 아니다
+        head_unknown = m["anc_cut"] or bool(m["co_omitted"])
+        if head_unknown:                                  # 보인 첫 단계가 실제 머리가 아닐 수 있다
             out["start_is_head"] = False
             out["start"] = (f"확인하지 못함(상한): 실제 시작 단계는 보인 {SERIES_MAX}단계보다 앞에 있다. "
-                            f"local_quest_series(id={order[0]})로 앞 단계를 이어 본다.")
+                            f"local_quest_series(id={order[0]})로 앞 단계를 이어 본다." if m["anc_cut"] else
+                            f"확인하지 못함: 전부 필요한 선행 {m['co_omitted']}개를 싣지 않아 시작 단계가 더 있을 수 있다(단계의 pre_outside).")
         else:
             out["start"] = [self._series_start(h["id"], h) for h in heads[:3]]
         out["start_unknown"] = "평판·소지 아이템 요구는 로컬 DB 에 없어 확인하지 못한다."
@@ -5457,9 +5551,9 @@ class LocalServer:
         if pp is None:
             out["progress"] = {"available": False, "progress_note": "프로필이 없어 단계별 완료는 player_state 로 대조한다."}
         else:
-            out["progress"] = self._series_progress(steps, m["members"], pp, me.get("progress"), epred)
+            out["progress"] = self._series_progress(steps, m["members"], pp, me.get("progress"), epred, m.get("target_pred"))
         if me.get("progress") != "done":
-            out["series_use"] = SERIES_USE_RESTRICTED if restricted else SERIES_USE_CUT if m["anc_cut"] else SERIES_USE
+            out["series_use"] = SERIES_USE_RESTRICTED if restricted else SERIES_USE_CUT if head_unknown else SERIES_USE
         if cur:
             out["curated"] = cur
         out["steps"] = steps

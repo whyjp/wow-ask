@@ -270,7 +270,8 @@ class SeriesNoticeTest(unittest.TestCase):
 
     def test_notice_short_and_points_to_tool(self):
         self.assertLessEqual(len(C.SERIES_NOTICE), 200)
-        for w in ("local_quest_series", "progress", "player_state", "시작 유의점", "지역별 루트", "보상 요약"):
+        for w in ("local_quest_series", "progress", "player_state", "시작 유의점", "지역별 루트", "보상 요약",
+                  "co_prereq_omitted", "최소값", "alt", "대안"):
             self.assertIn(w, C.SERIES_NOTICE)
         h = C.harness_for({"text": "장의사의 신부 연퀘 처음부터 알려줘"})
         self.assertIn("[퀘스트 하네스]", h)
