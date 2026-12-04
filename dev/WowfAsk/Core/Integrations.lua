@@ -1,7 +1,10 @@
 -- WowfAsk 외부 애드온 연동 어댑터 (docs/31-godjohnson-integration.md).
 -- 원칙: 표준 동작(웨이포인트, SetSuperTrackedQuestID)이 항상 먼저다. 연동은 그 뒤에 덧붙는 선택 기능이고,
 -- 모든 외부 호출은 pcall 로 격리하며 실패해도 표준 동작은 그대로다. 상대 애드온 코드는 복사하지 않고 공개 전역만 호출한다.
--- 어댑터 표: { id, alias(슬래시), name, addon(애드온 폴더명), state() -> "none"|"nofunc"|"active", detail(), navigateMap(map,x,y,name) }
+-- 어댑터 표: { id, alias(슬래시), name, addon(애드온 폴더명), state() -> "none"|"nofunc"|"active", detail(), navigateMap(map,x,y,name),
+--   followsQuest(퀘스트 추적을 스스로 따라가는 어댑터: 활성이면 다른 어댑터의 trackQuest 를 부르지 않는다),
+--   trackQuest(questID) -> true|false, statusOnly(상태 표시만, 켜기/끄기 없음), nofuncText, activeText }
+-- 우선순위는 등록 순서다: 갓존슨 > Questie > Leatrix.
 WowfAsk = WowfAsk or {}
 local A = WowfAsk
 
@@ -52,17 +55,36 @@ function I.NavigateMap(map, x, y, name)
   return used
 end
 
+-- 로그에 있는 퀘스트를 추적할 때의 연동. 표준 추적(SetSuperTrackedQuestID)은 호출자가 이미 했다.
+-- 갓존슨처럼 추적을 스스로 따라가는 어댑터가 활성이면 아무것도 하지 않는다(중복 안내 금지).
+-- 반환: 호출에 성공한 어댑터 이름 목록(없으면 nil)
+function I.TrackQuest(questID)
+  if A.InCombat() then return nil end
+  if type(questID) ~= "number" or questID <= 0 or questID % 1 ~= 0 then return nil end
+  for _, ad in ipairs(I.adapters) do
+    if ad.followsQuest and I.State(ad) == "active" then return nil end
+  end
+  for _, ad in ipairs(I.adapters) do
+    if type(ad.trackQuest) == "function" and I.State(ad) == "active" then
+      local ok, res = pcall(ad.trackQuest, questID)
+      if ok and res == true then return { ad.name } end
+    end
+  end
+  return nil
+end
+
 function I.StatusText(ad)
   local st = I.State(ad)
   if st == "off" then return ad.name .. " 연동: 꺼짐 (/wask " .. ad.alias .. " on 으로 켭니다)" end
   if st == "none" then return ad.name .. " 연동: " .. ad.name .. " 애드온이 없거나 활성 상태가 아닙니다 (없어도 와스크는 그대로 동작합니다)" end
   local okd, ver = pcall(ad.detail)
   local v = (okd and type(ver) == "string" and ver ~= "") and (" v" .. ver) or ""
-  if st == "nofunc" then return ad.name .. " 연동: " .. ad.name .. v .. " 감지, 지도 안내 함수를 찾지 못해 연동하지 않습니다" end
-  return ad.name .. " 연동: 사용 중" .. v .. " (지도 칩 클릭 시 " .. ad.name .. " 길안내도 함께 켭니다)"
+  if st == "nofunc" then return ad.name .. " 연동: " .. ad.name .. v .. " 감지, " .. (ad.nofuncText or "지도 안내 함수를 찾지 못해 연동하지 않습니다") end
+  return ad.name .. " 연동: 사용 중" .. v .. " (" .. (ad.activeText or ("지도 칩 클릭 시 " .. ad.name .. " 길안내도 함께 켭니다")) .. ")"
 end
 
 function I.Slash(ad, arg)
+  if ad.statusOnly then A.Print(I.StatusText(ad)); return end
   if arg == "on" then I.SetEnabled(ad.id, true); A.Print(ad.name .. " 연동을 켰습니다")
   elseif arg == "off" then I.SetEnabled(ad.id, false); A.Print(ad.name .. " 연동을 껐습니다 (/wask " .. ad.alias .. " on 으로 켭니다)")
   end
@@ -96,7 +118,7 @@ local function gjFunc()
 end
 
 I.Register({
-  id = "godjohnson", alias = "gj", name = "갓존슨", addon = GJ_ADDON,
+  id = "godjohnson", alias = "gj", name = "갓존슨", addon = GJ_ADDON, followsQuest = true,
   state = function()
     if not gjLoaded() or not gjTable() then return "none" end
     if not gjFunc() then return "nofunc" end
@@ -111,5 +133,79 @@ I.Register({
     if type(name) ~= "string" or name == "" then name = nil end
     local ok, res = A.Filter(pcall(f, map, x / 100, y / 100, name))
     return ok and res == true
+  end,
+})
+
+---------------------------------------------------------------------------
+-- Questie 어댑터 (폴더 Questie, Forever 판 Questie_Forever.toc, 전역 Questie)
+-- 공개 인터페이스(Questie.API)에는 추적/지도 핀 함수가 없다(이벤트·준비 확인·유닛 아이콘뿐, docs/31 3절).
+-- 그래서 표준 API 로만 연동한다: C_QuestLog.AddQuestWatch(questID). Questie 가 Forever 에서 이 함수를
+-- hooksecurefunc 로 따라가 추적창/지도 핀을 갱신한다 (QuestieTracker.lua:1270-1277).
+-- 감지: IsAddOnLoaded("Questie") + 전역 Questie.API 표 + Questie.API.isReady == true (Interface 0 스텁은 이 표를 만들지 않는다).
+---------------------------------------------------------------------------
+local QUESTIE_ADDON = "Questie"
+
+local function addonLoaded(name)
+  local ok, v = A.CallP("C_AddOns.IsAddOnLoaded", name)
+  if not ok then ok, v = A.CallG("IsAddOnLoaded", name) end
+  return ok and v == true
+end
+
+local function questieApi()
+  local q = A.G("Questie")
+  if type(q) ~= "table" then return nil end
+  local api = A.Field(q, "API")
+  if type(api) == "table" then return api end
+  return nil
+end
+
+local function addWatchFunc()
+  local f = A.Lookup("C_QuestLog.AddQuestWatch")
+  if type(f) == "function" then return f end
+  return nil
+end
+
+I.Register({
+  id = "questie", alias = "questie", name = "Questie", addon = QUESTIE_ADDON,
+  nofuncText = "아직 준비 중이거나 퀘스트 추적 함수(C_QuestLog.AddQuestWatch)가 없어 연동하지 않습니다",
+  activeText = "퀘스트 칩 클릭 시 퀘스트 로그 추적에 추가해 Questie 추적창·지도 핀이 따라오게 합니다",
+  state = function()
+    if not addonLoaded(QUESTIE_ADDON) then return "none" end
+    local api = questieApi()
+    if not api then return "none" end
+    if A.Field(api, "isReady") ~= true or not addWatchFunc() then return "nofunc" end
+    return "active"
+  end,
+  detail = function()
+    local ok, v = A.CallP("C_AddOns.GetAddOnMetadata", QUESTIE_ADDON, "Version")
+    if ok and type(v) == "string" then return v end
+    return nil
+  end,
+  -- 이미 추적 중이면 다시 부르지 않는다(연속 클릭 안전). 이 애드온은 추적을 해제하지 않는다.
+  trackQuest = function(questID)
+    if not addWatchFunc() then return false end
+    local okw, wt = A.CallP("C_QuestLog.GetQuestWatchType", questID)
+    if okw and wt ~= nil then return true end
+    local ok, res = A.CallP("C_QuestLog.AddQuestWatch", questID)
+    return ok and res ~= false
+  end,
+})
+
+---------------------------------------------------------------------------
+-- Leatrix Maps 어댑터 (폴더 Leatrix_Maps): 상태 표시 전용.
+-- 공개 전역 함수/API 가 없고 슬래시 /ltm setmap <id> 는 C_Map.OpenWorldMap(id) 한 줄이다(Leatrix_Maps.lua:13318-13327).
+-- 와스크 표준 동작이 이미 같은 API 를 쓰므로(UI/Refs.lua A.MapToRef) 호출할 것이 없다. 사용자 웨이포인트·퀘스트 추적 훅도 없다.
+---------------------------------------------------------------------------
+I.Register({
+  id = "leatrix", alias = "leatrix", name = "Leatrix Maps", addon = "Leatrix_Maps", statusOnly = true,
+  nofuncText = "추적/길안내 공개 인터페이스가 없어 연동하지 않습니다 (표준 웨이포인트와 지도 열기는 그대로 Leatrix 지도에 표시됩니다)",
+  state = function()
+    if not addonLoaded("Leatrix_Maps") then return "none" end
+    return "nofunc"
+  end,
+  detail = function()
+    local ok, v = A.CallP("C_AddOns.GetAddOnMetadata", "Leatrix_Maps", "Version")
+    if ok and type(v) == "string" then return v end
+    return nil
   end,
 })

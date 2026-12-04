@@ -6,7 +6,7 @@
 ## IconTexture: Interface\AddOns\WowfAsk\Media\wask-icon
 ## Author: wow-f
 ## Version: 1
-## OptionalDeps: GodJohnsonGoldBorder
+## OptionalDeps: GodJohnsonGoldBorder, Questie, Leatrix_Maps
 ## SavedVariables: WowfAskDB
 
 Core\Core.lua

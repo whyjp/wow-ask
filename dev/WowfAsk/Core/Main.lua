@@ -72,14 +72,15 @@ function A.Slash(msg)
     if arg == "off" then A.CollectSetEnabled(false); A.Print("제목 수집을 껐습니다 (/wfa collect on 으로 켭니다)")
     elseif arg == "on" then A.CollectSetEnabled(true); A.Print("제목 수집을 켰습니다")
     else A.Print(A.CollectStatusText()) end
-  elseif cmd == "gj" or string.sub(cmd, 1, 3) == "gj " then
-    A.Integrations.Slash(A.Integrations.Get("gj"), A.Trim(string.sub(cmd, 4)))   -- 갓존슨 연동 상태/켜기/끄기
+  elseif A.Integrations.Get(string.match(cmd, "^(%S+)") or "") then
+    -- 외부 애드온 연동 상태/켜기/끄기: gj, questie, leatrix
+    A.Integrations.Slash(A.Integrations.Get(string.match(cmd, "^(%S+)")), A.Trim(string.match(cmd, "^%S+%s*(.*)$") or ""))
   elseif cmd == "cancel" then
     if not A.Cancel() then A.Print("진행 중인 조회가 없습니다") end
   elseif cmd == "status" then
     A.Print(string.format("%s · 다음 슬롯 %d · 남은 슬롯 %d", S.statusText or "", S.nextSlot, A.SlotsLeft()))
   else
-    A.Print("와스크(Wask) 사용법: /wask 또는 /wfa (창 열기/닫기) | hunt | growth | new (새 채팅) | ghost 또는 투명 (투명 모드 토글) | clearall (모든 대화 지우기) | cancel | status | poi | collect (off/on) | gj (갓존슨 연동 상태, on/off)")
+    A.Print("와스크(Wask) 사용법: /wask 또는 /wfa (창 열기/닫기) | hunt | growth | new (새 채팅) | ghost 또는 투명 (투명 모드 토글) | clearall (모든 대화 지우기) | cancel | status | poi | collect (off/on) | gj (갓존슨 연동 상태, on/off) | questie (Questie 연동, on/off) | leatrix (Leatrix Maps 상태)")
   end
 end
 
