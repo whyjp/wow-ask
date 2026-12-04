@@ -204,5 +204,95 @@ class ServiceAutolinkTest(unittest.TestCase):
             e.close()
 
 
+# ---------------------------------------------------------------- local_recipe 응답 수집 (kind:"recipe", ID 필드 spell_id)
+WAGO = "wago.tools DB2@71139"
+RECIPE_ID = {"source": WAGO, "kind": "recipe", "spell_id": 1257410, "name_ko": "진줏빛 화장복", "name_en": "Pearly Gown",
+             "trivial_low": 130, "min_skill_line_rank": 1, "learn_skill_rank": 110,
+             "reagents": [{"id": 4305, "name_ko": "푸른 비단 두루마리", "count": 12}, {"id": 5498, "name_ko": "작은 진주", "count": 6},
+                          {"id": 9999999, "missing": True, "count": 1}],
+             "product": {"id": 253969, "name_ko": "진줏빛 화장복", "name_en": "Pearly Gown", "quality": 2},
+             "taught_by_items": [{"id": 253970, "name_ko": "도안: 진줏빛 화장복"}],
+             "learn": {"teach_item": {"id": 253970, "name_ko": "도안: 진줏빛 화장복"}, "level": 40}}
+RECIPE_NAME = {**RECIPE_ID, "candidates": [{"spell_id": 777, "name_ko": "다른 화장복", "name_en": "Other Gown"}]}
+RECIPE_PROF = {"source": WAGO, "kind": "recipe", "profession": "재봉술", "count": 1,
+               "training_ranks": [{"spell_id": 3908, "level": 5, "teach_item": {"id": 555, "name_ko": "교본"}}],
+               "recipes": [{"spell_id": 1257410, "name_ko": "진줏빛 화장복", "trivial_low": 130, "product_item_id": 253969}]}
+
+
+def harvest(o):
+    st = {}
+    al.harvest_local(json.dumps(o, ensure_ascii=False), st)
+    return st
+
+
+class RecipeHarvestTest(unittest.TestCase):
+    def test_id_mode(self):
+        st = harvest(RECIPE_ID)
+        self.assertEqual(st["s:1257410"], {"k": "s", "id": 1257410, "src": "local", "n": "Pearly Gown", "ko": "진줏빛 화장복"})
+        self.assertNotIn("lv", st["s:1257410"])                       # 제작 숙련 level 은 주문 레벨이 아니다
+        for k in ("i:253969", "i:5498", "i:4305", "i:253970"):
+            self.assertIn(k, st)
+        self.assertEqual(st["i:5498"]["ko"], "작은 진주")
+        self.assertEqual(sorted(st), ["i:253969", "i:253970", "i:4305", "i:5498", "s:1257410"])   # missing 항목은 제외
+
+    def test_name_mode_candidates(self):
+        st = harvest(RECIPE_NAME)
+        self.assertIn("s:777", st)
+        self.assertIn("s:1257410", st)
+
+    def test_profession_mode(self):
+        st = harvest(RECIPE_PROF)
+        self.assertEqual(st["s:1257410"]["ko"], "진줏빛 화장복")
+        self.assertIn("i:555", st)                                     # 단계 교본
+        self.assertNotIn("s:3908", st)                                 # training_ranks spell_id 는 이번 범위 밖
+        self.assertNotIn("i:253969", st)                               # 목록의 product_item_id 는 id 만이라 수집 안 함
+
+    def test_other_tools_unchanged(self):
+        st = harvest({"source": WAGO, "kind": "spell", "id": 818, "name_ko": "작은 모닥불", "name_en": "Basic Campfire",
+                      "reagents": [{"id": 1, "name_ko": "가나다"}], "product": {"id": 2, "name_ko": "라마바"}})
+        self.assertEqual(sorted(st), ["s:818"])
+
+    def test_finalize_keeps_harvested_tokens(self):
+        from claude_runner import finalize_refs
+        res = {"lines": ["제작법 {s:1257410}: 재료 {i:5498} 6개, 결과 {i:253969}."], "entities": harvest(RECIPE_ID)}
+        out = finalize_refs(res)
+        self.assertEqual(out["lines"], ["제작법 {s:1257410}: 재료 {i:5498} 6개, 결과 {i:253969}."])
+        self.assertEqual([r["id"] for r in out["refs"]], [1257410, 5498, 253969])
+
+    def test_unharvested_id_still_dropped_and_punct_tidied(self):
+        from claude_runner import finalize_refs
+        res = {"lines": ["재료는 진주 2개({i:5498}, {i:42}), 끝.", "( {i:42} ) 시작 {i:5498}", "그냥 문장, (괄호) 유지."],
+               "entities": harvest(RECIPE_ID)}
+        out = finalize_refs(res)
+        self.assertEqual(out["lines"][0], "재료는 진주 2개({i:5498}), 끝.")
+        self.assertEqual(out["lines"][1], "시작 {i:5498}")
+        self.assertEqual(out["lines"][2], "그냥 문장, (괄호) 유지.")        # 토큰이 없는 문장은 불변
+        out = finalize_refs({"lines": ["진주 2개({i:42}, ), 끝", "가({i:42})나"], "entities": {}})
+        self.assertEqual(out["lines"], ["진주 2개, 끝", "가나"])
+
+
+REAL_DB = Path(__file__).resolve().parent.parent.parent / "data" / "db" / "local.sqlite"
+
+
+@unittest.skipUnless(REAL_DB.is_file(), "data/db/local.sqlite 없음")
+class RecipeRealDbTest(unittest.TestCase):
+    def test_pearly_gown_three_modes(self):
+        import local_mcp
+        srv = local_mcp.LocalServer(REAL_DB)
+        try:
+            for args in ({"id": 1257410}, {"name": "진줏빛 화장복"}, {"profession": "재봉술"}):
+                body = json.loads(srv.local_recipe(args))
+                st = harvest(body)
+                if "profession" in args:                       # 목록은 400건 제한이라 특정 제작법이 없을 수 있다
+                    ids = {r["spell_id"] for r in body["recipes"]}
+                    self.assertTrue(ids and {int(k[2:]) for k in st if k.startswith("s:")} >= ids)
+                    continue
+                self.assertIn("s:1257410", st, args)
+                for k in ("i:253969", "i:5498"):
+                    self.assertIn(k, st, args)
+        finally:
+            pass
+
+
 if __name__ == "__main__":
     unittest.main()

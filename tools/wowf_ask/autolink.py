@@ -68,6 +68,29 @@ def _ent_from(d: dict, kind: str):
     return e
 
 
+def _recipe_ents(x: dict):
+    """local_recipe 응답(kind:"recipe")의 엔티티. ID 필드가 spell_id 이고 product/reagents/taught_by_items/
+    learn.teach_item 은 kind 없는 {id, name_ko} 라 부모 키 이름으로 종류를 정한다.
+    모드: id·이름(본문 + candidates[{spell_id,..}]), profession 목록(recipes[], training_ranks[].teach_item)."""
+    def sp(d):
+        if isinstance(d, dict) and isinstance(d.get("spell_id"), int):
+            return _ent_from({**{k: v for k, v in d.items() if k != "level"}, "id": d["spell_id"]}, "spell")
+
+    def it(d):
+        if isinstance(d, dict) and not d.get("missing"):
+            return _ent_from({k: v for k, v in d.items() if k != "level"}, "item")
+
+    out = [sp(x)]
+    for key in ("recipes", "candidates"):
+        out += [sp(r) for r in x.get(key) or [] if isinstance(r, dict)]
+    out.append(it(x.get("product")))
+    for key in ("reagents", "taught_by_items"):
+        out += [it(r) for r in x.get(key) or []]
+    out.append(it((x.get("learn") or {}).get("teach_item") if isinstance(x.get("learn"), dict) else None))
+    out += [it(r.get("teach_item")) for r in x.get("training_ranks") or [] if isinstance(r, dict)]
+    return [e for e in out if e]
+
+
 def harvest_local(body, store: dict) -> None:
     """wowlocal(local_mcp.py) 도구 결과(JSON 문자열)에서 퀘스트/NPC/아이템을 store(`q:<id>`, `g:<id>`, `i:<id>`)에
     모은다. 이미 있는 항목은 빈 필드만 채운다(wowdb 값을 덮지 않는다). 다른 형식이면 아무것도 하지 않는다."""
@@ -99,6 +122,9 @@ def harvest_local(body, store: dict) -> None:
         elif isinstance(x, dict):
             seen[0] += 1
             kind = x.get("kind")
+            if kind == "recipe" and depth == 0:
+                for e in _recipe_ents(x):
+                    put(e)
             if kind in _KIND and isinstance(x.get("data"), dict):   # local_get: {kind, data:{...}}
                 e = _ent_from(x["data"], kind)
                 if e:
