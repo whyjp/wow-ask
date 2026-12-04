@@ -702,8 +702,8 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - 도구: `local_ability`가 주문마다 `train_cost`, `train_cost_text`, `train_level`과 목록 합계 `train_cost_total(_text)`, 출처 `train_source`(평판 할인 미반영)를 준다. 이름 조회는 `learned_by_quest`(퀘스트로 배우는 경우)도 준다.
 - 하지 않은 것: 무기 숙련 교관 비용(`Classes/WeaponSkills.lua`), 흑마법사 소환수 교본, 사냥꾼 소환수 기술. 같은 저장소에 있으나 이번 범위에서 받지 않았다. 크기: DB +약 0.2 MB.
 - 전문기술(2026-12-04 추가, m1 진단 CQ-073/045): 같은 고정 커밋의 `Crafting/Recipes/Camelot/<전문기술>.lua` 12개 → `profession_spells(skill_line, spell_id, required_skill, rank_name, level, cost, sources, creates_item, creates_count, teach_item, bound, reputation, quests, vendors, …)`.
-  - `[관찰]` 2,195행. 숙련 단계는 36개(12개 전문기술마다 수습·전문가·장인)다. 초급(Apprentice) 단계는 원천에 없다. 비용이 있는 행은 499개다.
-  - 수습 5실버(레벨 10), 전문가 50실버(레벨 20), 장인 5골드(레벨 35)다. 요리·응급치료·낚시의 전문가는 책(판매)으로 배우고, 장인은 퀘스트로 배운다.
+  - `[관찰]` 2,195행. 숙련 단계는 36개(12개 전문기술마다 수습·숙련·전문)다. 초급(Apprentice) 단계는 원천에 없다. 비용이 있는 행은 499개다.
+  - 수습(Journeyman) 5실버(레벨 10), 숙련(Expert) 50실버(레벨 20), 전문(Artisan) 5골드(레벨 35)다. 요리·응급치료·낚시의 숙련은 책(판매)으로 배우고, 전문은 퀘스트로 배운다. 단계 이름은 클라이언트 한국어 기준이다.
   - 교차 검증 `profession_creates_vs_recipe_product`: 만드는 아이템이 `recipes.product_item_id`와 1,984건 모두 같다. 비용과 요구 숙련도는 대조할 1차 원천이 없다 `[미검증]`.
   - 도구 응답(키만 추가): `local_catalog kind=trainer profession=…` → `training_ranks`. `local_recipe` 목록 → `training_ranks`, 단건 → `learn`(배우는 방법, 요구 숙련도, 비용, 도안 아이템, 판매 NPC·퀘스트. 반대 진영 표시가 붙은 것은 뺀다).
   - wago.tools 의 `Trainer`/`TrainerSpell`/`NPCTrainer`는 빌드 1.60.1.71139 CSV 끝점이 HTTP 400을 돌려준다. 없는 표 이름과 같은 응답이라 클라이언트 DB2 가 아니다 `[관찰]`.
