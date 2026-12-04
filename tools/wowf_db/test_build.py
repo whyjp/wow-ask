@@ -46,7 +46,7 @@ QuestieDB.questKeys = {
 }
 QuestieDB.questData = [[return {
 [7] = {"Kobold Camp Cleanup",{{197}},{{197}},1,2,4294967373,nil,{"Kill 10 Kobold Vermin."},nil,nil,nil,nil,{783},nil,nil,nil,9},
-[8] = {'A Rogue\\'s Deal',{nil,{31}},{nil,{32}},1,5,nil,nil,nil,{"Find it",{[12]={{50.5,60.25}}}},nil,nil,{5},nil,nil,nil,nil,12,nil,nil,nil,nil,9},
+[8] = {'A Rogue\\'s Deal',{nil,{31}},{nil,{32}},1,5,nil,nil,nil,{"Find it",{[12]={{50.5,60.25}}}},nil,nil,{5},nil,nil,nil,{7,999,8},12,nil,nil,nil,nil,9},
 [9] = {"Bad",{{Foo.Bar}}},
 this line is broken
 }]]
@@ -261,6 +261,29 @@ class TestTransform(unittest.TestCase):
         self.assertEqual((q8["starter_kind"], q8["starter_id"], q8["ender_kind"]), ("object", 31, "object"))
         self.assertEqual(q8["next_quest"], 9)
         self.assertIsNone(q8["max_level"])
+
+    def test_exclusive_to_symmetric_and_filtered(self):
+        # 8 의 exclusiveTo {7, 999(없는 퀘스트), 8(자기 자신)} -> 8 은 [7], 한쪽에만 적힌 7 도 대칭으로 [8]
+        self.assertEqual(json.loads(self.row("quest", 8)["exclusive_to"]), [7])
+        self.assertEqual(json.loads(self.row("quest", 7)["exclusive_to"]), [8])
+
+    def test_lua_val_list_and_addon_exclusive_field(self):
+        self.assertEqual(B.lua_val([324, 526]), "{324,526}")
+        self.assertEqual(B.lua_row(["이름", None, None, None, None, None, None, [526]]), '{"이름",nil,nil,nil,nil,nil,nil,{526}}')
+        self.assertEqual(B.ADDON_FIELDS["q"][-1], "alt_quests")
+
+    def test_same_goal_exclusive_only_same_name_or_objective(self):
+        con = sqlite3.connect(":memory:")
+        con.execute("CREATE TABLE quests(id INTEGER, name_ko TEXT, name_en TEXT, objectives_ko TEXT, objectives_en TEXT, exclusive_to TEXT)")
+        con.executemany("INSERT INTO quests VALUES(?,?,?,?,?,?)", [
+            (324, "사라진 주괴", "The Lost Ingots", '["주괴 5개를 모으세요."]', '["Gather 5 Lightforge Ingots, then return."]', "[526]"),
+            (526, "라이트포지 주괴", "Lightforge Ingots", '["주괴 5개를 모으세요."]', '["Gather 5 lightforge ingots, then return."]', "[324]"),
+            (994, "무력 탈출", "Escape Force", '["가"]', '["a"]', "[995]"),
+            (995, "은밀한 탈출", "Escape Stealth", '["나"]', '["b"]', "[994]"),
+            (1000, "새 땅", "New Land", None, None, "[1004]"),
+            (1004, "새 땅", "New Land B", None, None, "[1000, 777]"),
+            (1, "무관", "None", None, None, "[]")])
+        self.assertEqual(B.same_goal_exclusive(con), {324: [526], 526: [324], 1000: [1004], 1004: [1000]})
 
     def test_locations(self):
         locs = [l for l in self.t["locations"] if l[0] == "npc"]

@@ -63,7 +63,7 @@ QuestieDB `LICENSE.md`(고정 sha) 원문 인용:
 | 표 | 열 |
 |---|---|
 | `meta(key, value)` | `source`, `source_repo`, `source_sha`, `acquired`, `license`, `schema`, `build`(이 PC 클라이언트 빌드), `data_target_build`(QuestieDB 변환 대상 빌드), `generated_at`, `report`(JSON) |
-| `quests` | `id, name_ko, name_en, level, min_level, max_level, race_mask, class_mask, zone_id, ui_map_id, starter_kind, starter_id, ender_kind, ender_id, starters, enders, objectives_ko, objectives_en, pre_quest_group, pre_quest_single, next_quest, source_item_id, reward_items` |
+| `quests` | `id, name_ko, name_en, level, min_level, max_level, race_mask, class_mask, zone_id, ui_map_id, starter_kind, starter_id, ender_kind, ender_id, starters, enders, objectives_ko, objectives_en, pre_quest_group, pre_quest_single, next_quest, source_item_id, reward_items, exclusive_to` |
 | `npcs` | `id, name_ko, name_en, subname_ko, subname_en, level_min, level_max, rank, zone_id, ui_map_id, friendly_to, npc_flags, quest_starts, quest_ends` |
 | `items` | `id, name_ko, name_en, quality, icon_file_id, item_level, required_level, class_id, subclass_id, start_quest, npc_drops, object_drops, item_drops, vendors, quest_rewards, teaches_spell` |
 | `objects` | `id, name_ko, name_en, zone_id, ui_map_id, quest_starts, quest_ends` |
@@ -90,7 +90,7 @@ WowfAskData = {
   meta  = { source="QuestieDB", source_sha="<40자>", acquired="YYYY-MM-DD", license="GPLv3 intent; ...", schema=1,
             wago_build="1.60.1.71139", wago_acquired="YYYY-MM-DD" },   -- wago 항목은 wago 단계가 있을 때만
   parts = { meta, ... },          -- 분할 애드온마다 하나씩
-  q = { [questId]  = { name_ko, level, min_level, starter_kind, starter_id, ender_kind, ender_id } },
+  q = { [questId]  = { name_ko, level, min_level, starter_kind, starter_id, ender_kind, ender_id, alt_quests } },   -- alt_quests: 같은 목표의 택일 퀘스트 ID 목록(없으면 nil), 28절
   n = { [npcId]    = { name_ko, level_min, level_max, ui_map_id, x, y } },
   o = { [objectId] = { name_ko, ui_map_id, x, y } },
   i = { [itemId]   = { name_ko, quality, icon_file_id } },   -- quality/icon 은 wago(없으면 nil)
@@ -788,3 +788,10 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - 보스별 대표 드롭(2026-12-04, docs/26 2.3절): `local_dungeon.encounters[]`마다 같은 영어 이름 NPC(`npc_ids`)의 드롭을 붙인다(`loot`, 고급 이상, 품질·forever-db 확률 순, 보스가 많으면 보스마다 2~5개로 줄여 12KB 안에서 보스 목록을 지킨다). DungeonEncounter 에 NPC id 가 없어 이름으로 맞춘 근사다 `[관찰]` 359명 중 338명 매칭. 보스 전용 전리품표가 아니다. 정렬은 품질 → forever-db 확률이 있는 것 먼저(월드 드롭·델타 NPC 드롭 표시는 뒤) → 확률이고, 맞췄는데 드롭 기록이 없는 보스에도 `loot_note`를 단다. 사전 조회 블록에서는 `loot`를 빼고 `loot_hint` 한 줄만 둔다(6KB 상한). 메모: 혈투의 전장(동·서·북)·검은바위 첨탑(하층·상층)처럼 날개가 지도를 공유하는 던전은 `dungeons.encounters`가 날개마다 겹쳐 같은 보스가 여러 날개에 나온다(기존 표 구조 문제, 이번에 고치지 않음).
 
 - 아이템 세트(2026-12-04, docs/26 2.2절): wago `ItemSet`(koKR·enUS)·`ItemSetSpell`을 받아 `item_sets`(545개, 구성품 ID 목록)·`item_set_spells`(1,505행, 필요 개수 → 효과 주문)를 만든다 `[관찰]`. `local_item.item_set`은 세트 이름, 구성품, 효과(필요 개수, 수치를 채운 주문 설명)를 준다. `items.item_set_id`가 비어 있어도 구성품 목록으로 찾는다(전에는 세트 164개만 연결).
+
+## 28. 택일(상호 배타) 퀘스트 `quests.exclusive_to` (2026-12-04)
+
+- 열 `quests.exclusive_to`는 JSON 배열(퀘스트 ID)이다. QuestieDB `exclusiveTo`(필드 16)를 델타 계층(`foreverQuestFixes.lua` 등)까지 적용해 읽고, 한쪽에만 적힌 관계도 양쪽에 적도록 대칭화한다. 없는 퀘스트와 자기 자신은 뺀다. 없으면 `[]`. `[관찰]` 543행, 쌍 1,850개. 원천에 없으면 열이 비어 있다.
+- 의미(Questie 와 같음): 배열의 퀘스트를 받았거나 끝냈으면 이 퀘스트는 받을 수 없다. 예: 324 사라진 주괴 ↔ 526 라이트포지 주괴(`foreverQuestFixes.lua`가 양쪽에 `exclusiveTo`를 적는다). 포에버 클라이언트에서 둘 중 하나만 실제로 열리는지는 `[미검증]`.
+- `local_quest.exclusive_with`(맨 끝 키, 이름 참조 목록)와 `local_zone_quests` 행의 `exclusive_with`(맨 끝 키, ID 최대 4개)로 노출한다. 두 퀘스트가 같은 목표면 하나만 소개하고 다른 하나는 택일이라고 말한다.
+- 애드온 데이터 팩 `q[id][8]`(`alt_quests`)에는 택일 중 **같은 목표**(한국어·영어 이름이 같거나 목표 문장이 같은 것)만 싣는다(444행, 데이터 팩 +9.5KB `[관찰]`). 목표가 다른 택일(994 무력 탈출 ↔ 995 은밀한 탈출 등)은 싣지 않는다. 링크 칩이 로그에 있는 쪽 퀘스트의 상태·목표를 대신 보이는 데만 쓴다(`dev/WowfAsk/UI/Refs.lua` `A.QuestLogId`). 기존 데이터 팩(8번째 값 없음)에서는 예전처럼 동작한다.

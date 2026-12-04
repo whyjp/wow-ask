@@ -505,7 +505,9 @@ def transform(raw: dict, log=print) -> dict:
             "reward_items": json.dumps(sorted(quest_rewards.get(qid, []))),
             # QuestieDB specialFlags 비트 1 = 반복 가능(포에버 fixes 가 183개를 REPEATABLE 로 정정). 일일/주간 여부는 원천에 없다
             "repeatable": repeatable(r, fq),
+            "exclusive_to": _ids(at(r, fq["exclusiveTo"])) if "exclusiveTo" in fq else [],
         })
+    symmetrize_exclusive(rows["quest"])
 
     fn = fields["npc"]
     for nid, r in sorted(data["npc"].items()):
@@ -588,6 +590,18 @@ def transform(raw: dict, log=print) -> dict:
             "overrides": delta["overrides"] + l10n_over}
 
 
+def symmetrize_exclusive(qrows: list[dict]) -> None:
+    """QuestieDB exclusiveTo 는 한쪽에만 적힌 경우가 있다(324 -> 526 은 양쪽, 일부는 한쪽). 상호 배타 관계라 대칭으로 만들고
+    없는 퀘스트 ID/자기 자신은 뺀 뒤 JSON 배열 문자열로 저장한다. 행은 제자리에서 바꾼다."""
+    ids = {r["id"] for r in qrows}
+    ex = {r["id"]: {x for x in r["exclusive_to"] if x in ids and x != r["id"]} for r in qrows}
+    for a, bs in list(ex.items()):
+        for b in bs:
+            ex[b].add(a)
+    for r in qrows:
+        r["exclusive_to"] = json.dumps(sorted(ex[r["id"]]))
+
+
 def repeatable(r, fq: dict) -> int | None:
     """QuestieDB specialFlags 비트 1(REPEATABLE) → 1, 아니면 NULL. 필드 순서에 specialFlags 가 없으면 NULL."""
     return 1 if "specialFlags" in fq and (_int(at(r, fq["specialFlags"])) or 0) & 1 else None
@@ -611,7 +625,8 @@ CREATE TABLE quests(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, level IN
   max_level INTEGER, race_mask INTEGER, class_mask INTEGER, zone_id INTEGER, ui_map_id INTEGER,
   starter_kind TEXT, starter_id INTEGER, ender_kind TEXT, ender_id INTEGER, starters TEXT, enders TEXT,
   objectives_ko TEXT, objectives_en TEXT, pre_quest_group TEXT, pre_quest_single TEXT, next_quest INTEGER,
-  source_item_id INTEGER, reward_items TEXT, origin TEXT, layers TEXT, repeatable INTEGER);
+  source_item_id INTEGER, reward_items TEXT, origin TEXT, layers TEXT, repeatable INTEGER,
+  exclusive_to TEXT);
 CREATE TABLE npcs(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, subname_ko TEXT, subname_en TEXT,
   level_min INTEGER, level_max INTEGER, rank INTEGER, zone_id INTEGER, ui_map_id INTEGER, friendly_to TEXT,
   npc_flags INTEGER, quest_starts TEXT, quest_ends TEXT, origin TEXT, layers TEXT, faction_template INTEGER);
@@ -712,6 +727,8 @@ def lua_val(v) -> str:
         return str(int(v)) if v.is_integer() else repr(round(v, 2))
     if isinstance(v, str):
         return lua_str(v)
+    if isinstance(v, (list, tuple)):          # 정수 목록(예: 택일 퀘스트 ID)
+        return "{" + ",".join(lua_val(x) for x in v) + "}"
     raise TypeError(type(v))
 
 
@@ -723,7 +740,7 @@ def lua_row(vals: list) -> str:
 
 # 애드온 필드 순서(문서 docs/14-local-db.md 와 함께 바꾼다)
 ADDON_FIELDS = {
-    "q": ["name_ko", "level", "min_level", "starter_kind", "starter_id", "ender_kind", "ender_id"],
+    "q": ["name_ko", "level", "min_level", "starter_kind", "starter_id", "ender_kind", "ender_id", "alt_quests"],
     "n": ["name_ko", "level_min", "level_max", "ui_map_id", "x", "y"],
     "o": ["name_ko", "ui_map_id", "x", "y"],
     "i": ["name_ko", "quality", "icon_file_id"],
@@ -753,6 +770,42 @@ def _has_col(con, table: str, col: str) -> bool:
     return any(r[1] == col for r in con.execute(f"PRAGMA table_info({table})"))
 
 
+def _goal_key(text) -> str | None:
+    """목표 문장 비교용: JSON 배열이면 이어 붙이고, 글자와 숫자만 남겨 대소문자를 무시한다."""
+    if not text:
+        return None
+    try:
+        v = json.loads(text)
+        text = "".join(x for x in v if isinstance(x, str)) if isinstance(v, list) else text
+    except ValueError:
+        pass
+    k = re.sub(r"[\W_]+", "", text).casefold()
+    return k or None
+
+
+def same_goal_exclusive(con) -> dict[int, list[int]]:
+    """택일(exclusive_to) 퀘스트 중 같은 목표인 쌍만 {id: [상대 id...]}. 같은 목표 = 한국어/영어 이름이 같거나 목표 문장이 같다.
+    애드온 링크 칩이 로그에 있는 쪽 퀘스트의 진행을 대신 보여 주는 데 쓴다. 목표가 다른 택일(994 무력 탈출 / 995 은밀한 탈출)은 뺀다."""
+    q = {r[0]: r[1:] for r in con.execute(
+        "SELECT id, name_ko, name_en, objectives_ko, objectives_en, exclusive_to FROM quests WHERE exclusive_to NOT IN ('[]','')")}
+    allq = {r[0]: r[1:] for r in con.execute("SELECT id, name_ko, name_en, objectives_ko, objectives_en FROM quests")}
+
+    def same(a, b) -> bool:
+        na, nb = allq[a], allq[b]
+        if na[0] and na[0] == nb[0]:
+            return True
+        if na[1] and nb[1] and na[1].casefold() == nb[1].casefold():
+            return True
+        return any(ka and ka == _goal_key(nb[i]) for i, ka in ((2, _goal_key(na[2])), (3, _goal_key(na[3]))))
+
+    out = {}
+    for a, (_n, _e, _ok, _oe, ex) in q.items():
+        ids = sorted(b for b in json.loads(ex) if b in allq and same(a, b))
+        if ids:
+            out[a] = ids
+    return out
+
+
 def addon_rows_db(db_path: Path = DB_PATH) -> dict[str, list[tuple[int, list]]]:
     """애드온 행을 SQLite(QuestieDB 단계 + 있으면 wago 단계)에서 만든다."""
     con = sqlite3.connect(f"file:{Path(db_path).resolve().as_posix()}?mode=ro", uri=True)
@@ -760,9 +813,10 @@ def addon_rows_db(db_path: Path = DB_PATH) -> dict[str, list[tuple[int, list]]]:
         pts = best_points(con.execute("SELECT kind, id, role, area_id, ui_map_id, x, y, zone_name_ko, status "
                                       "FROM locations ORDER BY rowid"))
         out: dict[str, list] = {k: [] for k in ADDON_KEYS}
+        alts = same_goal_exclusive(con) if _has_col(con, "quests", "exclusive_to") else {}
         for (qid, nk, lv, ml, sk, sid, ek, eid) in con.execute(
                 "SELECT id, name_ko, level, min_level, starter_kind, starter_id, ender_kind, ender_id FROM quests"):
-            out["q"].append((qid, [nk, lv, ml, KIND_CODE.get(sk), sid, KIND_CODE.get(ek), eid]))
+            out["q"].append((qid, [nk, lv, ml, KIND_CODE.get(sk), sid, KIND_CODE.get(ek), eid, alts.get(qid)]))
         for (nid, nk, lo, hi) in con.execute("SELECT id, name_ko, level_min, level_max FROM npcs"):
             ui, x, y = pts.get(("npc", nid), (None, None, None))
             if nk is not None or ui is not None:
@@ -818,7 +872,7 @@ def addon_chunks(rows: dict, meta: dict) -> list[tuple[str, str]]:
             consts, body = set(), []
 
         for eid, vals in rows.get(key, []):
-            new = {eid, *(v for v in vals if v is not None)}
+            new = {eid, *(x for v in vals if v is not None for x in (v if isinstance(v, (list, tuple)) else (v,)))}
             if len(consts) + len(new - consts) > MAX_CONSTANTS_PER_FILE:
                 flush()
             consts |= new
