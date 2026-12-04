@@ -1,4 +1,4 @@
-"""wowf.io(와우 포에버 비공식 팬 사이트) 질문별 소량 조회. 표준 라이브러리만 쓴다. docs/results/mount-cost-audit.md 9절, NOTICE.md.
+"""wowf.io(와우 포에버 비공식 팬 사이트) 질문별 소량 조회. 표준 라이브러리만 쓴다. docs/results/mount-cost-audit.md 8절, NOTICE.md.
 
 - 용도: 로컬 DB 와 forever_note 에 근거가 없을 때 한 페이지에서 사실 몇 줄(수치, 이름)을 읽어 출처(URL, 조회 시각)와 함께 돌려준다.
   탈것·타기 훈련비(/ko/level-up/mounts)와 포에버 전용 정보(새 소식, 아이템·퀘스트 도감)의 교차 확인과 보강에 쓴다.
@@ -20,8 +20,8 @@ from pathlib import Path
 
 BASE = "https://wowf.io"
 UA = "wowf-ask/1.0 (wow-f personal addon backend)"
-TIMEOUT_S = 8.0
-MIN_INTERVAL_S = 3.0             # 같은 PC 에서 연속 요청 사이 최소 간격(프로세스 사이도 캐시 폴더의 기록 파일로 지킨다)
+TIMEOUT_S = 4.5               # 간격 대기 + 시간 제한이 워치독 wowlocal 한도(8초)보다 짧아야 정직한 오류가 모델에 간다
+MIN_INTERVAL_S = 2.0             # 같은 PC 에서 연속 요청 사이 최소 간격(프로세스 사이도 캐시 폴더의 기록 파일로 지킨다)
 TTL_S = 24 * 3600                # 성공 응답 캐시
 FAIL_TTL_S = 600                 # 실패(404 등) 캐시
 MAX_BODY_BYTES = 2 * 1024 * 1024

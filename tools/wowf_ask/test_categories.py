@@ -332,7 +332,7 @@ class MountCostGoldenTest(unittest.TestCase):
             self.assertTrue(h := C.harness_for({"text": t}), t)
             self.assertIn("[탈것 비용 안내]", h, t)
         # 사건 HCAa1p-1 유형: 소지금 질문에는 탈것 낱말이 없어 안내가 켜지지 않는다(도구 응답의 종류 키가 이 경우를 맡는다)
-        self.assertNotIn("[탈것 비용 안내]", C.harness_for({"text": "28레벨인데 소지금 5골드면 적은 편이야?"}))
+        self.assertNotIn("[탈것 비용 안내]", C.harness_for({"text": "30레벨인데 소지금 7골드면 적은 편이야?"}))
 
 
 class QuestSourceSentenceTest(unittest.TestCase):

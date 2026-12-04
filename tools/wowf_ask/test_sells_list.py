@@ -25,7 +25,7 @@ TOOLS_SHA256_WITH_NPC_ABSENT = "28f0888163adb890c16900381ace511e5685590b51615102
 # local_recipe_range 를 그 뒤 맨 끝에 하나 더한 전체 해시(feat/profession-tiers, cursor 인자 포함 정의). 앞의 세 해시는 그대로다.
 TOOLS_SHA256_WITH_RECIPE_RANGE = "8d06958bc7b266c2f62f0256dbc178e107942b36df5f785f373b802f636a00ad"
 # wowf_io_lookup(wowf.io 질문별 소량 조회)을 그 뒤 맨 끝에 하나 더한 전체 해시(2026-12-05, fix/mount-cost-harness). 앞의 네 해시는 그대로다.
-TOOLS_SHA256_WITH_WOWF_IO = "de62be991ca12c0017b5c5d94265aaff0bf7f44c1c40e8014f21f7a3f1e782a2"
+TOOLS_SHA256_WITH_WOWF_IO = "3567640eae264000ea9029ffef00bf41965d62ad92c95e7a1bce3283a11e007a"
 
 SCHEMA = """
 CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT); INSERT INTO meta VALUES('source_sha','abcdef0');

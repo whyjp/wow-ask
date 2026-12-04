@@ -158,7 +158,7 @@ class MountCostHarnessTest(unittest.TestCase):
            "40렙 되면 탈것 사려면 돈 얼마?", "타기 기술 배우는 데 얼마야", "riding 비용", "에픽 탈것 1000골드 맞아?")
     NEG = ("탈것 타고 어디로 가?", "골드 모으려면 채광이랑 약초 중에 뭐가 나아?", "말 걸면 골드 주나?", "탈것 타고 싸우면 내려져?",
            "알터랙 평판 확고 됐어. 병참장교 무기, 반지랑 탈것 중에 뭐부터 사?", "천골마가 흑마 에픽 탈것 말하는 거임? 그 퀘 몇 렙부터 돼?",
-           "소지금 5골드인데 정상이야?", "Mountain 가격", "")
+           "소지금 7골드인데 정상이야?", "Mountain 가격", "")
 
     def test_signal(self):
         for t in self.POS:
@@ -209,10 +209,12 @@ class MountPrefetchTest(unittest.TestCase):
             pf = P.Prefetcher(db, faction="Alliance", vocab={}, lex=gr.Lexicon(), budget=5)
             _i, matches, calls, _s = pf.plan("탈것 몇 렙부터고 얼마 있어야 돼?", {"level": 42})
             self.assertEqual([(c.tool, c.args) for c in calls], [("mcp__wowlocal__local_catalog", {"kind": "mount"})])
-            self.assertIn(("mount_cost", "탈것 비용"), matches)
-            _i, _m, calls, _s = pf.plan("소지금 5골드인데 정상이야?", {"level": 28})
+            self.assertEqual(matches, [])                                       # 이름 일치가 아니다: 로컬 우선 모드로 바뀌지 않는다
+            _i, _m, calls, _s = pf.plan("소지금 7골드인데 정상이야?", {"level": 30})
             self.assertEqual(calls, [])
             res = pf.run("말 타려면 골드 얼마 필요해?", {"level": 42})
+            import claude_runner as cr
+            self.assertFalse(cr.local_sufficient(res, {"text": "말 타려면 골드 얼마 필요해?"}))   # 웹·wowf.io 를 빼지 않는다
             block = res.prompt_block()
             self.assertLessEqual(len(block.encode("utf-8")), P.MAX_BLOCK_BYTES)
             self.assertIn('"price_kind":"item_buy"', block)

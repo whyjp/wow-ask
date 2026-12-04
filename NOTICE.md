@@ -244,7 +244,7 @@ SOFTWARE.
 - 우리의 사용 방식:
   - 백엔드 도구 `wowf_io_lookup`(`tools/wowf_ask/wowf_io.py`)은 로컬 DB 와 위키 메모에 근거가 없을 때만 질문당 한 페이지를 읽는다. 원격을 허용하는 깊은 답에서만 열린다.
   - 허용 경로 목록(`/ko/level-up/mounts`, `/ko/items/<id>`, `/ko/quests/<id>`, `/ko/news/<slug>`, `/ko/races`, `/ko/zones`, `/ko/legacy`, `/ko/professions`, `/ko/pvp` 아래)만 열고 `/players/` 는 거부한다.
-  - 요청 사이 3초 간격, 성공 24시간·실패 10분 디스크 캐시(`data/cache/wowf_io/`, 커밋 안 함), 8초 시간 제한을 둔다. User-Agent 에는 프로젝트 이름만 넣는다.
+  - 요청 사이 2초 간격, 성공 24시간·실패 10분 디스크 캐시(`data/cache/wowf_io/`, 커밋 안 함), 4.5초 시간 제한을 둔다. User-Agent 에는 프로젝트 이름만 넣는다.
   - 응답은 본문 앞부분의 짧은 사실 줄(최대 3,000바이트)과 출처 URL, 조회 시각이다. 답에는 수치와 이름 같은 사실만 쓰고 출처를 밝힌다. 문장과 구성은 복제하지 않는다.
   - 사이트를 훑거나 로컬 DB 에 적재하지 않는다. 저장소에는 데이터 사본이 없다.
   - 위키 `forever` 항목의 출처로 쓸 때는 URL 과 접근일을 적는다. 등급은 `community` 로 시작하고, 클라이언트 원문 기반 값(이름, 수치)이 로컬 DB·forever-db 와 일치할 때만 `verified` 로 올린다(`wiki/README.md`).

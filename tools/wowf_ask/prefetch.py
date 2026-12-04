@@ -367,8 +367,8 @@ class Prefetcher:
             calls.append(ac)
         if categories_mount_signal(text) and not any(c.tool.endswith("local_catalog") for c in calls):
             # 탈것 비용 질문: 교관 훈련비(riding)와 아이템 구매가(price_tiers)를 한 번에(블록에는 가격 묶음만, 약 2KB)
+            # matches 에는 넣지 않는다: 이름 일치가 아니라서 local_sufficient(로컬 우선 모드 전환)가 켜지면 안 된다(훈련비는 로컬에 없다)
             calls.insert(0, Call("mcp__wowlocal__local_catalog", {"kind": "mount"}, "탈것 비용"))
-            matches.append(("mount_cost", "탈것 비용"))
         intent = self._intent(matches, text)
         return intent, matches, calls[:MAX_CALLS], skipped
 

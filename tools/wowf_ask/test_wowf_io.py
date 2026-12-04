@@ -122,6 +122,10 @@ class Fetching(unittest.TestCase):
             self.client().lookup("/ko/players/guilds")
         self.assertEqual(self.calls, [])
 
+    def test_wait_plus_timeout_under_watchdog(self):
+        import watchdog
+        self.assertLess(W.MIN_INTERVAL_S + W.TIMEOUT_S, watchdog.DEFAULT_LIMITS["mcp__wowlocal__"])   # 멈춤 처리 전에 도구 오류가 간다
+
     def test_user_agent_has_no_personal_data(self):
         self.assertNotIn("@", W.UA)
         self.assertTrue(W.UA.startswith("wowf-ask/"))

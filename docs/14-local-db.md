@@ -1188,11 +1188,11 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
 - 하네스: `categories.mount_cost_signal`(탈것 낱말과 비용 낱말이 함께 있을 때)이 켜지면 `MOUNT_COST_NOTICE`(438자)를 범주 하네스 뒤, 범위 밖 고지 앞에 붙인다. 두 비용을 나눠 쓰라는 내용이고, 근거가 있는 항목을 "확인하지 못했다"고 쓰지 말라고 한다. 로컬 DB·메모에 훈련비가 없을 때만 wowf.io 를 한 번 쓰라고 안내한다. 평가 세트에서 켜지는 문항은 CQ-035 하나다.
 - 선조회: 신호가 켜지면 `local_catalog {"kind":"mount"}` 를 먼저 부르고, 블록에는 `mounts`·`rep_discount` 를 빼고 가격 묶음·기술·메모만 싣는다(약 3.2KB).
 - wowf.io 조회 도구 `wowf_io_lookup(path)`: `TOOLS` 맨 끝에 붙였다. 구현은 `tools/wowf_ask/wowf_io.py`.
-  - 허용 경로 목록만 열고 `/players/` 는 거부한다. 요청 간격 3초, 디스크 캐시(성공 24시간, 실패 10분, `data/cache/wowf_io/`), 시간 제한 8초.
+  - 허용 경로 목록만 열고 `/players/` 는 거부한다. 요청 간격 2초, 디스크 캐시(성공 24시간, 실패 10분, `data/cache/wowf_io/`), 시간 제한 4.5초(간격 대기와 합쳐 워치독 wowlocal 한도 8초 안).
   - 결과는 `<main>` 본문의 짧은 사실 줄(최대 3,000B), `source: wowf.io`, URL, 조회 시각, `status: community`, 인용 규칙(`use`)이다.
   - 원격을 허용하는 깊은 답에서만 허용한다(`claude_runner.NET_LOCAL_TOOLS`). 빠른 답과 로컬 우선 모드에서는 빠진다.
   - 이용 조건과 사용 방식은 `NOTICE.md` 의 wowf.io 절, 위키 출처 등급 규칙은 `wiki/README.md`.
-- 도구 정의 해시: `TOOLS[:-1]` 은 `8d06958b…`(local_recipe_range 까지) 그대로다. 전체는 `de62be99…` 로 바뀌었다(`test_sells_list.TOOLS_SHA256_WITH_WOWF_IO`, 새 도구 하나를 끝에 더한 것).
+- 도구 정의 해시: `TOOLS[:-1]` 은 `8d06958b…`(local_recipe_range 까지) 그대로다. 전체는 `3567640e…` 로 바뀌었다(`test_sells_list.TOOLS_SHA256_WITH_WOWF_IO`, 새 도구 하나를 끝에 더한 것).
 - 시험: `test_mount_cost.py`(합성 DB 와 실제 DB 사본), `test_wowf_io.py`(가짜 네트워크), `test_categories.MountCostGoldenTest`.
 
 남은 것 `[미검증]`:
