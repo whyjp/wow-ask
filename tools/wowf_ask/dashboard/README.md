@@ -5,12 +5,14 @@
 ## 파일
 | 파일 | 역할 |
 |---|---|
-| `index.html` | 뼈대. `/static/style.css`, `/static/app.js`만 불러온다(인라인 스크립트·스타일 없음) |
+| `index.html` | 뼈대. `/static/wow.css`, `style.css`, `faction-horde.css`, `app.js`만 불러온다(인라인 스크립트·스타일 없음) |
 | `app.js` | 바닐라 JS. SSE(`/api/stream`) 구독, 보기 렌더, SVG 차트 |
 | `wow.css` | 디자인 토큰(색, 글꼴), 기본 요소, 상단 바·탭·버튼·패널 틀·칩·스크롤바. 다크가 `:root` 기본, 라이트(양피지)는 `prefers-color-scheme: light` 와 `data-theme="light"` |
 | `style.css` | 보기별 컴포넌트(정리, 이력, 통계, 콘솔, 메모리, 표, 차트). 색은 토큰만 쓴다 |
 | `assets/*.svg` | 직접 그린 UI 에셋(아래). `tools/brand/make_ui_assets.py` 로 생성 |
 | `assets/fonts/` | Wanted Sans(OFL) 서브셋 woff2 3종 + `OFL.txt`. `tools/brand/make_ui_fonts.py` 로 생성 |
+| `faction-horde.css` | 호드 진영 색(방향 B 오그리마 불꽃). `<html data-faction="horde">` 일 때만 걸리고 토큰과 하드코딩 색만 덮어쓴다. 팔레트는 `docs/brand.md` 의 "호드 변형" |
+| `wask-icon.svg`, `wask-icon-horde.svg` | 로고(파비콘, 상단 바). 진영 색에 따라 `app.js` 가 고른다. `tools/brand/make_icons.py` 로 생성 |
 | `dev_mock.py` | 서버 없이 화면을 개발하는 가짜 API/SSE (표준 라이브러리) |
 
 ## 보기
@@ -92,6 +94,8 @@ Wanted Sans 1.0.3 공식 릴리스를 내려받아 한글(KS X 1001 2350자)+라
 패널 높이는 내용에 맞추고 페이지가 스크롤한다(고정 높이 + 안쪽 스크롤 금지). 안쪽 스크롤은 목록·로그·통계 패널의 `.panel-body` 뿐이며, 이 영역은 금색 틀에서 7px 안쪽에 두고 `scrollbar-gutter: stable`, 스크롤바 10px, 바닥 여백 + 흐려지는 끝으로 항목이 잘려 보이지 않게 한다. 이력 표는 패널이 좁으면(컨테이너 760px 이하) 의도·비용·시간·캐시·핵심 열을 숨기고, 이력 보기(`?view=queries`)는 최대 1240px 로 넓힌다.
 
 테마는 상단 `테마` 버튼으로 자동 → 밝게 → 어둡게 순환(브라우저 `localStorage`에 창 공통으로 기억).
+
+진영/종족 색은 그 옆의 `색상` 버튼으로 자동(기본) → 얼라이언스 → 호드 순환한다. 자동은 가장 최근 질문 상세의 캐릭터 종족, 없으면 진영, 그것도 없으면 얼라이언스다. `<html>` 에 `data-faction`(alliance|horde)과 `data-race`(종족을 알 때만)가 독립 속성으로 달리고, 지금 CSS 가 있는 것은 `data-faction="horde"` 뿐이다. 종족 판별은 `app.js` 의 `resolveRaceTheme` 한 곳. 계약은 `docs/12` 4.4절. 화면 확인은 `dev_mock.py --faction Horde` 또는 `--race Orc` 로 가짜 질문 상세의 값을 바꿔 본다.
 
 ## 화면 개발 (서버 없이)
 ```

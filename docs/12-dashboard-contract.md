@@ -26,7 +26,7 @@ ok, lines[≤3], src, conf("high"|"mid"|"low"), report{title, headline, sections
 | 경로 | 내용 |
 |---|---|
 | `/` | `dashboard/index.html` |
-| `/static/app.js`, `/static/style.css` | 정적 파일(`dashboard/` 폴더에서만 서빙, 경로 탈출 금지) |
+| `/static/app.js`, `/static/style.css` 등 | 정적 파일(`dashboard/` 폴더에서만 서빙, 경로 탈출 금지). 진영 색용 `faction-horde.css`, `wask-icon-horde.svg` 도 같은 규칙(4.4절) |
 | `/api/state` | `{version, started_at, uptime_s, session:{sid6, build, slots_total, last_hello_t}, queue:{running, pending}, cost:{today_usd, total_usd, count}, cache:{entries, hits, misses}, log:{frames, pump_frames, last_frame_age_s}, game:{connected:bool}}` (`game.connected`는 최근 120초 안에 프레임이 있었는지) |
 | `/api/queries?limit=50` | 최신순 요약 배열(2.1) |
 | `/api/query/<qid>` | 상세 1건(2.2). 없으면 404 |
@@ -101,6 +101,17 @@ ok, lines[≤3], src, conf("high"|"mid"|"low"), report{title, headline, sections
 - **옵션** `service.py --no-icon-fetch`: 네트워크 없이 디스크 캐시만.
 - **프리페치 없음**. 선택 기능 `python -X utf8 tools/wowf_ask/iconstore.py warm --from-profile <pid> [--max 60] [--dry-run]`은 사용자가 실행할 때만 장비/가방/기술 아이콘을 순차로 받는다.
 - **고지**: 아이콘 이미지 권리는 Blizzard Entertainment에 있다. 개인 PC 로컬 캐시이며 배포·커밋하지 않는다(`data/ask/`는 gitignore). `[관찰]` 2026-12-03 `/api/casc` 응답은 `application/octet-stream` BLP2(64x64 DXT1, 3,916바이트)였다. `/apis/` 문서는 JS로 그려지는 페이지라 인자 목록과 PNG 변환 옵션 유무는 `[미검증]`(문서 번들 `/build/` 경로는 robots 비허용이라 받지 않았다).
+
+## 4.4 진영/종족 색 (2026-12-04)
+상단 바 `테마` 버튼 옆의 `색상` 버튼이 `자동`(기본) -> `얼라이언스` -> `호드` 순으로 바뀐다(종족별 항목은 후속 작업에서 같은 목록에 더한다). 선택값은 브라우저 `localStorage` 의 `wowf-faction` 에 `auto|alliance|horde` 로 둔다. 모든 접근은 try/catch 이고 저장하지 못해도 이번 창에는 적용된다.
+- **속성(서로 독립)**: `<html data-faction="alliance|horde" data-race="orc|…">`. `data-faction` 은 항상 달고 CSS(`faction-horde.css`)는 `horde` 만 정의한다(`alliance` 와 속성 없음은 `wow.css` 그대로이므로 기본 동작은 바뀌지 않는다). `data-race` 는 종족을 아는 자동 모드에서만 달며 지금은 CSS 가 없다. 종족별 강조색은 `feat/race-theme` 병합 뒤 후속 작업이 `data-race` 로 얹는다. 진영 CSS 와 종족 CSS 는 서로의 속성을 건드리지 않는다.
+- **깜빡임 없음**: 속성은 `app.js` 맨 위에서 적용한다(`<script blocking="render">`, CSP 때문에 인라인 스크립트는 못 쓰므로 이 방식이 기존 테마 초기화와 같다). `faction-horde.css` 는 항상 링크하며(약 14KB, 질감과 모서리는 data URI 라 외부 요청 없음, CSP `style-src 'self'`, `img-src data:` 호환), 규칙이 전부 `[data-faction="horde"]` 안이라 속성이 없으면 아무것도 걸리지 않는다.
+- **로고와 파비콘**: 같은 시점에 `.brand-logo` 의 `src` 와 `<link rel="icon">` 의 `href` 를 `wask-icon.svg` 또는 `wask-icon-horde.svg` 로 바꾼다(속성별 CSS 가 아니라 JS 한 곳).
+- **자동 판별 순서**: 유저 캐릭터의 종족 -> 진영 -> 얼라이언스. 판별 지점은 `app.js` 의 `resolveRaceTheme(detail)` 한 함수다(알려진 종족 토큰 8개 -> 진영 표 `RACE_FACTION`, 모르면 null).
+- **자료 위치 `[관찰]`(코드 확인)**: 종족과 진영은 **질문 상세**(`GET /api/query/<qid>` 와 SSE `answer`)의 `race`(애드온이 보낸 raceFile 토큰: `Human`, `NightElf`, `Scourge` …)와 `faction`(`Alliance`/`Horde`/`Neutral`)에만 있다(`service.py` 의 `DETAIL_KEYS`). `/api/state` 와 `/api/queries` 요약에는 없다. 그래서 새 서버 필드 없이, 화면이 이미 받는 질문 상세에서 읽는다. 자동일 때 화면은 시작하면서 가장 최근에 끝난 질문의 상세를 한 번 읽고(기존 읽기 전용 GET), 이후 `answer` 이벤트를 받을 때마다 갱신한다. 질문이 아직 없으면 얼라이언스 색이다. 서버가 `state` 에 캐릭터 종족을 직접 싣는 것은 후속 백엔드 작업이다(첫 질문 전에도 색이 맞게 하려면 필요).
+- **저장하는 값**: 선택값, 마지막에 본 진영(`wowf-faction-seen`), 마지막에 본 종족 토큰(`wowf-race-seen`, 소문자) 뿐이다. 캐릭터명, 질문, 맥락 문장은 저장하지 않는다. 수동으로 얼라이언스나 호드를 고르면 종족은 쓰지 않는다(`data-race` 없음).
+- **인게임 아이콘은 이번 범위 밖(후속)**: 게임 안 애드온 아이콘은 `dev/WowfAsk/Media/wask-icon.tga`(64x64), `wask-icon-128.tga` 와 `WowfAsk.toc` 의 `## IconTexture`, `dev/WowfAsk/UI/Kit.lua` 의 `A.BRAND_ICON` 이고 모두 얼라이언스 색 하나다. 호드 TGA 를 만들려면 `tools/brand/make_icons.py` 의 `_render`(Pillow, 색 상수가 `NAVY_*`, `GOLD*`, `CREAM` 로 고정)에 팔레트 인자를 주어야 하고, 게임이 캐릭터 진영에 따라 텍스처를 고르는 방식(런처 버튼, 창 제목)도 정해야 한다. 지금은 대시보드 SVG 만 호드 변형이 있다.
+- **시험**: `test_dashboard.py` 의 `FactionThemeTests`: HTML 에 속성 없음, 호드 CSS 의 모든 규칙이 호드 속성 안, 기본 로고, 토큰 누락(wow.css 의 색 토큰 중 의도적으로 안 덮는 목록 외 전부 덮음), 호드 CSS 에 외부 주소·`@import`·`@font-face` 없음과 data URI 만 사용, 자산 파일 존재, 호드 로고가 마스터와 같은 도형인지, 대비 4.5:1(글자)과 로고 가시성(3:1).
 
 ## 5. 테스트
 - B: `test_dashboard.py`(unittest, 실제 `ThreadingHTTPServer`를 임시 포트로): `/api/state`, `/api/queries`, `/api/query/<qid>`, 404/405/421, 정적 경로 탈출 차단, 헤더(CSP 등), SSE(연결 시 스냅샷, 질의 흐름의 `query`/`stage`/`answer`/`log`, keepalive는 시간 주입으로), 느린 클라이언트 큐 상한, `log`에 질문 텍스트가 없는지, `--keep-history` 꺼짐 기본.

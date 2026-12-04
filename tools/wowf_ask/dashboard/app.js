@@ -5,6 +5,73 @@
 'use strict';
 
 (() => {
+  // ------------------------------------------------------------------ 진영/종족 색 (가장 먼저 실행)
+  // 이 스크립트는 blocking="render" 라서 첫 그림 전에 속성이 정해진다(번쩍임 없음).
+  // <html data-faction="alliance|horde" data-race="orc|…"> 두 속성은 서로 독립이다.
+  //   data-faction: 항상 달린다. CSS 는 'horde' 만 정의한다(faction-horde.css). 'alliance' 와 속성 없음은 wow.css 그대로.
+  //   data-race: 종족을 알 때만 달린다(자동일 때). 종족별 CSS 는 후속 작업(feat/race-theme 병합 뒤)이 data-race 로 얹는다. 지금은 CSS 가 없다.
+  // 값 우선순위(자동): 유저 캐릭터의 종족 -> 진영 -> 얼라이언스. 수동 선택(얼라이언스, 호드)이면 종족은 쓰지 않는다.
+  // localStorage 에는 선택값과, 자동용으로 마지막에 본 진영·종족 토큰(캐릭터명 아님)만 둔다. 접근은 모두 try/catch.
+  const COLOR_CHOICES = [['auto', '자동'], ['alliance', '얼라이언스'], ['horde', '호드']];   // 종족별 선택 항목은 후속 작업에서 여기에 더한다
+  const COLOR_KEY = 'wowf-faction';             // 선택값 auto|alliance|horde
+  const FACTION_SEEN_KEY = 'wowf-faction-seen'; // alliance|horde
+  const RACE_SEEN_KEY = 'wowf-race-seen';       // raceFile 토큰을 소문자로(orc, nightelf, scourge …)
+  const FACTION_ICON = { alliance: '/static/wask-icon.svg', horde: '/static/wask-icon-horde.svg' };
+  const FACTION_NAME = { alliance: '얼라이언스', horde: '호드' };
+  // 게임 종족 토큰(UnitRace 의 둘째 값, 질문 상세의 race) -> 진영
+  const RACE_FACTION = {
+    human: 'alliance', dwarf: 'alliance', nightelf: 'alliance', gnome: 'alliance',
+    orc: 'horde', scourge: 'horde', tauren: 'horde', troll: 'horde',
+  };
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (_) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (_) { /* 저장 못 해도 이번 창에는 적용 */ } }
+  function lsDel(k) { try { localStorage.removeItem(k); } catch (_) { /* 무시 */ } }
+  function colorChoice() { const v = lsGet(COLOR_KEY); return COLOR_CHOICES.some(([k]) => k === v) ? v : 'auto'; }
+  // 종족 판별 지점(한 곳). 질문 상세 d 에서 알려진 종족 토큰(소문자)을 돌려주고, 모르면 null.
+  // 자료 위치: /api/query/<qid> 와 SSE answer 의 race(애드온이 보낸 raceFile 토큰), 같은 곳의 faction.
+  // /api/state, /api/queries 요약에는 없다. 종족 판별을 바꾸거나 넓히려면 이 함수만 고친다.
+  function resolveRaceTheme(d) {
+    const r = d && typeof d.race === 'string' ? d.race.toLowerCase() : '';
+    return Object.prototype.hasOwnProperty.call(RACE_FACTION, r) ? r : null;
+  }
+  function resolveColor(choice) {
+    if (choice === 'alliance' || choice === 'horde') return { faction: choice, race: null };
+    const raw = lsGet(RACE_SEEN_KEY);
+    const race = Object.prototype.hasOwnProperty.call(RACE_FACTION, raw) ? raw : null;
+    const seen = lsGet(FACTION_SEEN_KEY);
+    const faction = race ? RACE_FACTION[race] : seen === 'horde' ? 'horde' : 'alliance';
+    return { faction, race };
+  }
+  function applyColor(choice) {
+    const { faction, race } = resolveColor(choice);
+    const root = document.documentElement;
+    root.setAttribute('data-faction', faction);
+    if (race) root.setAttribute('data-race', race); else root.removeAttribute('data-race');
+    const fav = document.querySelector('link[rel="icon"]');
+    if (fav && fav.getAttribute('href') !== FACTION_ICON[faction]) fav.setAttribute('href', FACTION_ICON[faction]);
+    const logo = document.querySelector('.brand-logo');
+    if (logo && logo.getAttribute('src') !== FACTION_ICON[faction]) logo.setAttribute('src', FACTION_ICON[faction]);
+    const btn = document.getElementById('faction');
+    if (btn) {
+      const label = (COLOR_CHOICES.find(([k]) => k === choice) || COLOR_CHOICES[0])[1];
+      btn.textContent = `색상: ${label}`;
+      btn.setAttribute('aria-label', `진영과 종족 색 ${label}${choice === 'auto' ? `(지금은 ${FACTION_NAME[faction]})` : ''}. 눌러서 바꿉니다`);
+      btn.title = '진영과 종족 색. 자동은 가장 최근 질문의 캐릭터 종족을 따르고, 없으면 진영, 그것도 없으면 얼라이언스 색입니다.';
+    }
+  }
+  // 질문 상세(detail)를 받을 때마다 자동 판별 값을 갱신한다. 모르는 값은 무시한다.
+  function noteColor(d) {
+    if (!d || typeof d !== 'object') return;
+    const race = resolveRaceTheme(d);
+    const faction = race ? RACE_FACTION[race] : d.faction === 'Horde' ? 'horde' : d.faction === 'Alliance' ? 'alliance' : null;
+    if (!race && !faction) return;
+    if (lsGet(FACTION_SEEN_KEY) === faction && (race ? lsGet(RACE_SEEN_KEY) === race : lsGet(RACE_SEEN_KEY) === null)) return;
+    lsSet(FACTION_SEEN_KEY, faction);
+    if (race) lsSet(RACE_SEEN_KEY, race); else lsDel(RACE_SEEN_KEY);
+    if (colorChoice() === 'auto') applyColor('auto');
+  }
+  applyColor(colorChoice());
+
   // ------------------------------------------------------------------ 상수/사전
   const VIEWS = [
     ['', '대시보드'], ['report', '질문 상세'], ['console', '콘솔'], ['queries', '질문 이력'], ['stats', '통계'], ['memory', '메모리'],
@@ -706,6 +773,7 @@
   function onAnswer(d) {
     if (!d || !d.qid) return;
     S.details.set(d.qid, d);
+    noteColor(d);
     rememberEntities(d.entities);
     mergeAnswers(d.qid, d.answers);
     mergeProgress(d.qid, d);
@@ -769,6 +837,7 @@
         const body = await r.json();
         if (body && typeof body === 'object') {
           S.details.set(qid, body);
+          noteColor(body);
           rememberEntities(body.entities);
           mergeAnswers(qid, body.answers);
           mergeProgress(qid, body);
@@ -2687,6 +2756,11 @@
         fetch('/api/queries?limit=50', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)),
       ]);
       if (Array.isArray(qs)) for (const q of qs) if (q && q.qid && !S.queries.has(q.qid)) S.queries.set(q.qid, q);
+      // 진영 색이 자동이면 가장 최근 끝난 질문의 상세(기존 읽기 전용 GET)에서 진영을 한 번 확인한다
+      if (colorChoice() === 'auto' && Array.isArray(qs)) {
+        const last = qs.find((q) => q && q.qid && q.status === 'done');
+        if (last) ensureDetail(last.qid);
+      }
       if (st) {
         S.state = st;
         if (num(st.started_at) !== null && num(st.uptime_s) !== null) S.offset = st.started_at + st.uptime_s - Date.now() / 1000;
@@ -2718,6 +2792,16 @@
       try { localStorage.setItem('wowf-theme', cur); } catch (_) { /* 저장 못 해도 이번 창에는 적용 */ }
       applyTheme(cur);
     });
+  }
+
+  function initColor() {
+    $('faction').addEventListener('click', () => {
+      const i = COLOR_CHOICES.findIndex(([k]) => k === colorChoice());
+      const next = COLOR_CHOICES[(i + 1) % COLOR_CHOICES.length][0];
+      lsSet(COLOR_KEY, next);
+      applyColor(next);
+    });
+    applyColor(colorChoice());   // 버튼 라벨(스크립트 첫 실행 때와 같은 값, 버튼이 늦게 생긴 경우 대비)
   }
 
   // ------------------------------------------------------------------ 탭 전환 스냅샷
@@ -2769,6 +2853,7 @@
   // ------------------------------------------------------------------ 시작
   function start() {
     initTheme();
+    initColor();
     buildNav();
     buildLayout();
     loadSnap();

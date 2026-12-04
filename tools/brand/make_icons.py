@@ -4,7 +4,7 @@
 - SVG 는 표준 라이브러리만으로 쓴다(항상 생성).
 - PNG/TGA 는 Pillow 가 있을 때만 만든다(4배 슈퍼샘플링 후 축소).
 출력: docs/brand/*.svg, docs/brand/*.png, dev/WowfAsk/Media/*.tga,
-      tools/wowf_ask/dashboard/wask-icon.svg (대시보드 정적 서빙용 사본)
+      tools/wowf_ask/dashboard/wask-icon.svg, wask-icon-horde.svg (대시보드 정적 서빙용 사본)
 
 디자인: 말풍선(질문) 모양의 둥근 사각 배경 + 금색 W + 윗봉우리 위의 물음표.
 Blizzard 의 로고/에셋/폰트를 쓰지 않는 직접 그린 도형이다.
@@ -27,6 +27,9 @@ NAVY_TOP, NAVY_BOT = "#1d3470", "#0b1534"
 GOLD, GOLD_HI, GOLD_LO = "#e0b043", "#f6d77f", "#b9852a"
 CREAM = "#fbefc4"
 INK = "#14224a"
+# 호드 변형(docs/brand.md "호드 변형", 방향 B 오그리마 불꽃): 같은 도형, 색만 바꾼다. 문장·도끼 같은 도안은 쓰지 않는다.
+HORDE = {"bg_top": "#4a1c0a", "bg_bot": "#1c0a03", "edge": "#f0a468", "w_hi": "#ffc27a", "w_lo": "#d9651c", "cream": "#fff0d2"}
+ALLIANCE = {"bg_top": NAVY_TOP, "bg_bot": NAVY_BOT, "edge": GOLD, "w_hi": GOLD_HI, "w_lo": GOLD_LO, "cream": CREAM}
 
 # ---- 기하 (viewBox 256) ----
 BUBBLE_D = ("M64 16H192A48 48 0 0 1 240 64V160A48 48 0 0 1 192 208H112"
@@ -89,22 +92,22 @@ def letter_d(parts):
 WORD_D = "".join(letter_d(p) for p in LETTERS.values())
 
 
-def icon_body(defs_prefix="w"):
+def icon_body(defs_prefix="w", pal=ALLIANCE):
     g = defs_prefix
     return f"""<defs>
-    <linearGradient id="{g}bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{NAVY_TOP}"/><stop offset="1" stop-color="{NAVY_BOT}"/></linearGradient>
-    <linearGradient id="{g}gd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{GOLD_HI}"/><stop offset="1" stop-color="{GOLD_LO}"/></linearGradient>
+    <linearGradient id="{g}bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{pal['bg_top']}"/><stop offset="1" stop-color="{pal['bg_bot']}"/></linearGradient>
+    <linearGradient id="{g}gd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{pal['w_hi']}"/><stop offset="1" stop-color="{pal['w_lo']}"/></linearGradient>
   </defs>
-  <path d="{BUBBLE_D}" fill="url(#{g}bg)" stroke="{GOLD}" stroke-width="8" stroke-linejoin="round"/>
+  <path d="{BUBBLE_D}" fill="url(#{g}bg)" stroke="{pal['edge']}" stroke-width="8" stroke-linejoin="round"/>
   <path d="{poly_d(W_PTS)}" fill="none" stroke="url(#{g}gd)" stroke-width="{W_STROKE}" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="{q_arc_path()}" fill="none" stroke="{CREAM}" stroke-width="{Q_STROKE}" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="{Q_DOT[0]}" cy="{Q_DOT[1]}" r="{Q_DOT[2]}" fill="{CREAM}"/>"""
+  <path d="{q_arc_path()}" fill="none" stroke="{pal['cream']}" stroke-width="{Q_STROKE}" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="{Q_DOT[0]}" cy="{Q_DOT[1]}" r="{Q_DOT[2]}" fill="{pal['cream']}"/>"""
 
 
-def svg_icon():
+def svg_icon(pal=ALLIANCE):
     return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Wask">
   <title>Wask</title>
-  {icon_body()}
+  {icon_body(pal=pal)}
 </svg>
 """
 
@@ -243,7 +246,9 @@ def main():
     (BRAND / "wask-icon.svg").write_text(svg_icon(), encoding="utf-8")
     (BRAND / "wask-icon-mono.svg").write_text(svg_mono(), encoding="utf-8")
     (BRAND / "wask-logo.svg").write_text(svg_logo(), encoding="utf-8")
+    (BRAND / "wask-icon-horde.svg").write_text(svg_icon(HORDE), encoding="utf-8")
     shutil.copyfile(BRAND / "wask-icon.svg", DASH / "wask-icon.svg")
+    shutil.copyfile(BRAND / "wask-icon-horde.svg", DASH / "wask-icon-horde.svg")
     print("svg: ok")
     try:
         from PIL import Image, ImageDraw

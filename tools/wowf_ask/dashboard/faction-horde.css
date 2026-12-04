@@ -1,0 +1,248 @@
+/* 호드 진영 색 (오그리마 불꽃). docs/brand.md "호드 변형" 의 팔레트와 같은 값.
+   그을린 갈색 바탕, 불꽃 주황 제목, 녹슨 구리 틀, 링크는 주황과 겹치지 않는 청록.
+   적용: <html data-faction="horde"> (app.js 가 설정). 속성이 없으면 이 파일의 규칙은 하나도 걸리지 않아 얼라이언스 색 그대로다.
+   라이트/다크는 기존 data-theme 과 prefers-color-scheme 규칙을 그대로 따른다(아래 세 블록).
+   wow.css, style.css 보다 뒤에 읽는다. 토큰 덮어쓰기와 하드코딩 색 패치만 있고 레이아웃은 바꾸지 않는다.
+   외부 요청 없음: 질감과 모서리 장식은 data URI(CSP img-src 'self' data: 에서 허용). 호드 문장 도안은 쓰지 않는다.
+   이 파일의 토큰 목록은 test_dashboard.py 의 누락 검사가 지킨다. 새 토큰을 wow.css 에 더하면 여기도 같이 더한다. */
+/* 다크(기본): data-theme 이 light 가 아니고 시스템이 라이트가 아닐 때, 그리고 수동 다크일 때 */
+:root[data-faction="horde"] {
+  --bg: #0e0a07;
+  --surface: #1a120c;
+  --surface-2: #120c08;
+  --surface-3: #2a1b11;
+  --tip-bg: #0c0806;
+  --tip-edge: #8a6a55;
+  --head-bg: #24160d;
+  --sel-bg: #3a2010;
+  --main-bg: #1e150e;
+  --tab-bg: #100a06;
+  --tab-ink: #c0a88f;
+  --tab-edge: #4a2f1c;
+  --ink: #f2e4d0;
+  --muted: #bfa78e;
+  --head-ink: #e8955a;
+  --title: #ff9a3c;
+  --link: #7fd3cc;
+  --gold-hi: #f0a468;
+  --gold: #c4672c;
+  --gold-lo: #8a3f18;
+  --gold-dim: #5a2c14;
+  --line: #45291a;
+  --accent: #ff9a3c;
+  --accent-soft: #331a08;
+  --focus: #ffb15e;
+  --top-hi: #98390c;
+  --top-lo: #451606;
+  --top-ink: #fbe8d0;
+  --top-muted: #f0cfae;
+  --top-title: #ffd27a;
+  --btn-hi: #a93c0e;
+  --btn-lo: #5e1d06;
+  --btn-edge: #1c0a03;
+  --btn-ink: #fff0d2;
+  --tog-ink: #140a05;
+  --tex: url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' width='192' height='192' viewBox='0 0 192 192'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' seed='11' stitchTiles='stitch' result='t'/%3E%3CfeColorMatrix in='t' type='matrix' values='0 0 0 0 0.9  0 0 0 0 0.7  0 0 0 0 0.5  0 0 0 1.1 -.5'/%3E%3C/filter%3E%3Cfilter id='m' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.035 .05' numOctaves='2' seed='4' stitchTiles='stitch' result='t'/%3E%3CfeColorMatrix in='t' type='matrix' values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1.3 -.5'/%3E%3C/filter%3E%3Crect width='192' height='192' filter='url(%23m)' opacity='.55'/%3E%3Crect width='192' height='192' filter='url(%23n)' opacity='.16'/%3E%3C/svg%3E");
+  --high: #1eff00;
+  --high-bg: #142c07;
+  --mid: #4da6ff;
+  --mid-bg: #0d2a48;
+  --low: #c4c4c4;
+  --low-bg: #25201d;
+  --err: #ff6a5a;
+  --err-bg: #4b130c;
+  --warn: #f2cf6a;
+  --warn-bg: #37270c;
+  --warn-line: #a8802a;
+  --ref-s: #71d5ff;
+  --ref-s-bg: #1d2426;
+  --ref-q: #ffd100;
+  --ref-q-bg: #2e2407;
+  --ref-i: #1eff00;
+  --ref-i-bg: #142c07;
+  --ref-g: #ff8000;
+  --ref-g-bg: #381f07;
+  --ref-m: #5ee6d8;
+  --ref-m-bg: #1b2621;
+  --ask: #ff9a3c;
+  --btn-hov-hi: #af4a1f;
+  --btn-hov-lo: #682b15;
+  --btn-act: #421404;
+  --ghost-ink: #f0a468;
+  --ghost-hi: #302218;
+  --ghost-lo: #160f0a;
+  --ghost-hov-hi: #3d3026;
+  --ghost-hov-lo: #211913;
+  --tog-hi: #f0a468;
+  --tog-lo: #c4672c;
+  --tog-edge: #45200c;
+  --tog-hov-hi: #f4bb8e;
+  --tog-hov-lo: #cb7945;
+  --sb-hover: #f8d2b4;
+  --step-ink: #fff0d2;
+  --em: #f0a468;
+}
+
+/* 라이트: 시스템이 라이트이고 수동으로 다크를 고르지 않았을 때 */
+@media (prefers-color-scheme: light) {
+  :root[data-faction="horde"]:not([data-theme="dark"]) {
+    --bg: #d9cfc2;
+    --surface: #e8e1d5;
+    --surface-2: #d8cdbd;
+    --surface-3: #cbbca8;
+    --tip-bg: #f1ebe1;
+    --tip-edge: #85644a;
+    --head-bg: #cbbca8;
+    --sel-bg: #e4c9a6;
+    --edge: #2c1608;
+    --ink: #36200f;
+    --muted: #583c2a;
+    --title: #8c2f02;
+    --head-ink: #74300a;
+    --link: #0a5450;
+    --gold-hi: #c8743a;
+    --gold: #9a4a1c;
+    --gold-lo: #6e3010;
+    --gold-dim: #b08a6a;
+    --line: #bfae98;
+    --accent: #8c2f02;
+    --accent-soft: #e9d3bb;
+    --focus: #8c2f02;
+    --main-bg: #d3c8b8;
+    --tab-bg: #cdbea9;
+    --tab-ink: #46291a;
+    --tab-edge: #7e5a3c;
+    --drop: rgba(90, 45, 15, 0.35);
+    --inset-shade: rgba(90, 45, 15, 0.18);
+    --tex: url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' width='256' height='256' viewBox='0 0 256 256'%3E%3Cfilter id='f' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' seed='23' stitchTiles='stitch' result='t'/%3E%3CfeColorMatrix in='t' type='matrix' values='0 0 0 0 0.33  0 0 0 0 0.27  0 0 0 0 0.22  0 0 0 1.2 -.5'/%3E%3C/filter%3E%3Cfilter id='b' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .018' numOctaves='3' seed='9' stitchTiles='stitch' result='t'/%3E%3CfeColorMatrix in='t' type='matrix' values='0 0 0 0 0.45  0 0 0 0 0.36  0 0 0 0 0.28  0 0 0 1.4 -.55'/%3E%3C/filter%3E%3Crect width='256' height='256' filter='url(%23b)' opacity='.3'/%3E%3Crect width='256' height='256' filter='url(%23f)' opacity='.28'/%3E%3C/svg%3E");
+    --high: #15600e;
+    --high-bg: #c7d5ac;
+    --mid: #0b57a8;
+    --mid-bg: #ced2d2;
+    --low: #5e5648;
+    --low-bg: #d3ccbf;
+    --err: #9b1c14;
+    --err-bg: #e4beb0;
+    --warn: #6b4a00;
+    --warn-bg: #e6d09f;
+    --warn-line: #a47a1e;
+    --ref-s: #0b57a8;
+    --ref-s-bg: #ced2d2;
+    --ref-q: #6b4a00;
+    --ref-q-bg: #e6d6a2;
+    --ref-i: #15600e;
+    --ref-i-bg: #c7d5ac;
+    --ref-g: #8f3d00;
+    --ref-g-bg: #e6c9ac;
+    --ref-m: #0a6660;
+    --ref-m-bg: #ccd7cb;
+    --ask: #8c2f02;
+    --em: #8c2f02;
+    --hunt: #2c7a1c;
+    --growth: #0b57a8;
+    --bar-ok: #2c7a1c;
+    --q-poor: #5e5648;
+    --q-common: #36200f;
+    --q-uncommon: #15600e;
+    --q-rare: #0b57a8;
+    --q-epic: #7a2bb5;
+    --q-legend: #a14500;
+    --q-rare-t: #0b57a8;
+    --q-epic-t: #7a2bb5;
+    --head-shadow: none;
+    --text-shadow: none;
+  }
+}
+
+/* 라이트: 수동 선택 */
+:root[data-faction="horde"][data-theme="light"] {
+  --bg: #d9cfc2;
+  --surface: #e8e1d5;
+  --surface-2: #d8cdbd;
+  --surface-3: #cbbca8;
+  --tip-bg: #f1ebe1;
+  --tip-edge: #85644a;
+  --head-bg: #cbbca8;
+  --sel-bg: #e4c9a6;
+  --edge: #2c1608;
+  --ink: #36200f;
+  --muted: #583c2a;
+  --title: #8c2f02;
+  --head-ink: #74300a;
+  --link: #0a5450;
+  --gold-hi: #c8743a;
+  --gold: #9a4a1c;
+  --gold-lo: #6e3010;
+  --gold-dim: #b08a6a;
+  --line: #bfae98;
+  --accent: #8c2f02;
+  --accent-soft: #e9d3bb;
+  --focus: #8c2f02;
+  --main-bg: #d3c8b8;
+  --tab-bg: #cdbea9;
+  --tab-ink: #46291a;
+  --tab-edge: #7e5a3c;
+  --drop: rgba(90, 45, 15, 0.35);
+  --inset-shade: rgba(90, 45, 15, 0.18);
+  --tex: url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' width='256' height='256' viewBox='0 0 256 256'%3E%3Cfilter id='f' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' seed='23' stitchTiles='stitch' result='t'/%3E%3CfeColorMatrix in='t' type='matrix' values='0 0 0 0 0.33  0 0 0 0 0.27  0 0 0 0 0.22  0 0 0 1.2 -.5'/%3E%3C/filter%3E%3Cfilter id='b' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .018' numOctaves='3' seed='9' stitchTiles='stitch' result='t'/%3E%3CfeColorMatrix in='t' type='matrix' values='0 0 0 0 0.45  0 0 0 0 0.36  0 0 0 0 0.28  0 0 0 1.4 -.55'/%3E%3C/filter%3E%3Crect width='256' height='256' filter='url(%23b)' opacity='.3'/%3E%3Crect width='256' height='256' filter='url(%23f)' opacity='.28'/%3E%3C/svg%3E");
+  --high: #15600e;
+  --high-bg: #c7d5ac;
+  --mid: #0b57a8;
+  --mid-bg: #ced2d2;
+  --low: #5e5648;
+  --low-bg: #d3ccbf;
+  --err: #9b1c14;
+  --err-bg: #e4beb0;
+  --warn: #6b4a00;
+  --warn-bg: #e6d09f;
+  --warn-line: #a47a1e;
+  --ref-s: #0b57a8;
+  --ref-s-bg: #ced2d2;
+  --ref-q: #6b4a00;
+  --ref-q-bg: #e6d6a2;
+  --ref-i: #15600e;
+  --ref-i-bg: #c7d5ac;
+  --ref-g: #8f3d00;
+  --ref-g-bg: #e6c9ac;
+  --ref-m: #0a6660;
+  --ref-m-bg: #ccd7cb;
+  --ask: #8c2f02;
+  --em: #8c2f02;
+  --hunt: #2c7a1c;
+  --growth: #0b57a8;
+  --bar-ok: #2c7a1c;
+  --q-poor: #5e5648;
+  --q-common: #36200f;
+  --q-uncommon: #15600e;
+  --q-rare: #0b57a8;
+  --q-epic: #7a2bb5;
+  --q-legend: #a14500;
+  --q-rare-t: #0b57a8;
+  --q-epic-t: #7a2bb5;
+  --head-shadow: none;
+  --text-shadow: none;
+}
+
+/* ---- 토큰으로 못 닿는 하드코딩 색의 덮어쓰기 (구조는 그대로, 색만) ----
+   버튼 호버/눌림, 보조 버튼, 켜진 토글, 스크롤바 호버는 wow.css 에 색이 직접 적혀 있어 여기서 토큰으로 바꿔 칠한다. */
+:root[data-faction="horde"] .icon-btn:hover, :root[data-faction="horde"] .btn:hover { background: linear-gradient(var(--btn-hov-hi), var(--btn-hov-lo)); color: var(--btn-ink); }
+:root[data-faction="horde"] .icon-btn:active, :root[data-faction="horde"] .btn:active { background: linear-gradient(var(--btn-lo), var(--btn-act)); }
+:root[data-faction="horde"] .btn-ghost { background: linear-gradient(var(--ghost-hi), var(--ghost-lo)); color: var(--ghost-ink); }
+:root[data-faction="horde"] .btn-ghost:hover { background: linear-gradient(var(--ghost-hov-hi), var(--ghost-hov-lo)); color: var(--ghost-ink); }
+:root[data-faction="horde"] .toggle[aria-pressed="true"] { background: linear-gradient(var(--tog-hi), var(--tog-lo)); color: var(--tog-ink); border-color: var(--tog-edge); }
+:root[data-faction="horde"] .toggle[aria-pressed="true"]:hover { background: linear-gradient(var(--tog-hov-hi), var(--tog-hov-lo)); color: var(--tog-ink); }
+:root[data-faction="horde"] ::-webkit-scrollbar-thumb:hover { background: linear-gradient(90deg, var(--sb-hover), var(--gold)); }
+:root[data-faction="horde"] .diagram .d-step text { fill: var(--step-ink); }
+:root[data-faction="horde"] .diagram figcaption b { color: var(--em); }
+/* 모서리 장식과 구분선: assets/corner-*.svg, divider.svg 를 구리색으로 다시 칠해 data URI 로 내장한다.
+   .panel 은 대시보드 패널. main.main > section[id] 와 .diagram 은 사용 가이드 페이지용이라 이 저장소의 대시보드에는 해당 요소가 아직 없다(가이드가 병합되면 적용됨). */
+:root[data-faction="horde"] .panel, :root[data-faction="horde"] main.main > section[id] {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23f0a468'/%3E%3Cstop offset='1' stop-color='%238a3f18'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg transform='translate(0 0) scale(1 1)' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h12v2H2v10H0z' fill='%23000' opacity='.65'/%3E%3Cpath d='M0 0h11v1H1v10H0z' fill='url(%23g)'/%3E%3Cpath d='M2 2h6v1H3v5H2z' fill='%238a3f18'/%3E%3Cpath d='M4 4h3v3H4z' fill='url(%23g)'/%3E%3Cpath d='M5 5h1v1H5z' fill='%230e0a06'/%3E%3Cpath d='M11 0h2v1h-2zM0 11h1v2H0z' fill='%23f0a468'/%3E%3C/g%3E%3C/svg%3E") left 2px top 2px / 18px 18px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23f0a468'/%3E%3Cstop offset='1' stop-color='%238a3f18'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg transform='translate(16 0) scale(-1 1)' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h12v2H2v10H0z' fill='%23000' opacity='.65'/%3E%3Cpath d='M0 0h11v1H1v10H0z' fill='url(%23g)'/%3E%3Cpath d='M2 2h6v1H3v5H2z' fill='%238a3f18'/%3E%3Cpath d='M4 4h3v3H4z' fill='url(%23g)'/%3E%3Cpath d='M5 5h1v1H5z' fill='%230e0a06'/%3E%3Cpath d='M11 0h2v1h-2zM0 11h1v2H0z' fill='%23f0a468'/%3E%3C/g%3E%3C/svg%3E") right 2px top 2px / 18px 18px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23f0a468'/%3E%3Cstop offset='1' stop-color='%238a3f18'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg transform='translate(0 16) scale(1 -1)' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h12v2H2v10H0z' fill='%23000' opacity='.65'/%3E%3Cpath d='M0 0h11v1H1v10H0z' fill='url(%23g)'/%3E%3Cpath d='M2 2h6v1H3v5H2z' fill='%238a3f18'/%3E%3Cpath d='M4 4h3v3H4z' fill='url(%23g)'/%3E%3Cpath d='M5 5h1v1H5z' fill='%230e0a06'/%3E%3Cpath d='M11 0h2v1h-2zM0 11h1v2H0z' fill='%23f0a468'/%3E%3C/g%3E%3C/svg%3E") left 2px bottom 2px / 18px 18px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23f0a468'/%3E%3Cstop offset='1' stop-color='%238a3f18'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg transform='translate(16 16) scale(-1 -1)' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h12v2H2v10H0z' fill='%23000' opacity='.65'/%3E%3Cpath d='M0 0h11v1H1v10H0z' fill='url(%23g)'/%3E%3Cpath d='M2 2h6v1H3v5H2z' fill='%238a3f18'/%3E%3Cpath d='M4 4h3v3H4z' fill='url(%23g)'/%3E%3Cpath d='M5 5h1v1H5z' fill='%230e0a06'/%3E%3Cpath d='M11 0h2v1h-2zM0 11h1v2H0z' fill='%23f0a468'/%3E%3C/g%3E%3C/svg%3E") right 2px bottom 2px / 18px 18px no-repeat,
+    var(--tex), var(--surface);
+}
+:root[data-faction="horde"] .panel-head, :root[data-faction="horde"] main.main > section[id] > h2 { background: url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' width='640' height='14' viewBox='0 0 640 14' preserveAspectRatio='xMidYMid meet'%3E%3Cdefs%3E%3ClinearGradient id='l' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%23c4672c' stop-opacity='0'/%3E%3Cstop offset='.18' stop-color='%23c4672c'/%3E%3Cstop offset='.5' stop-color='%23f0a468'/%3E%3Cstop offset='.82' stop-color='%23c4672c'/%3E%3Cstop offset='1' stop-color='%23c4672c' stop-opacity='0'/%3E%3C/linearGradient%3E%3ClinearGradient id='d' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23f0a468'/%3E%3Cstop offset='1' stop-color='%238a3f18'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg shape-rendering='crispEdges'%3E%3Crect x='0' y='6' width='640' height='1' fill='url(%23l)'/%3E%3Crect x='0' y='8' width='640' height='1' fill='url(%23l)' opacity='.4'/%3E%3Crect x='296' y='5' width='48' height='4' fill='%23000' opacity='.55'/%3E%3Cpath d='M320 0l7 7-7 7-7-7z' fill='url(%23d)'/%3E%3Cpath d='M320 3l4 4-4 4-4-4z' fill='%230e0a06'/%3E%3Cpath d='M320 5l2 2-2 2-2-2z' fill='%23f0a468'/%3E%3Cpath d='M300 6h8v2h-8zM332 6h8v2h-8z' fill='%23f0a468'/%3E%3C/g%3E%3C/svg%3E") center bottom / 640px 14px no-repeat; }
+

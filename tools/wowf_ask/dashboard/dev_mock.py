@@ -25,7 +25,10 @@ from urllib.parse import parse_qs, urlparse
 
 HERE = Path(__file__).resolve().parent
 STATIC = {"app.js": "text/javascript; charset=utf-8", "style.css": "text/css; charset=utf-8", "wask-icon.svg": "image/svg+xml",
-          "wow.css": "text/css; charset=utf-8"}
+          "wow.css": "text/css; charset=utf-8",
+          "faction-horde.css": "text/css; charset=utf-8", "wask-icon-horde.svg": "image/svg+xml"}
+RACE_OVERRIDE = ""      # --race Orc 처럼 raceFile 토큰으로 질문 상세의 race 를 덮어쓴다(종족 자동 판별 확인용)
+FACTION_OVERRIDE = ""   # --faction Horde|Alliance 로 모든 가짜 질문 상세의 faction 을 덮어쓴다(진영 색 자동 확인용)
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; "
        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
@@ -438,7 +441,9 @@ class Mock:
              "conf": "", "t_recv": t_recv, "t_done": None, "ms": None, "cost_usd": None, "lines": [], "headline": "",
              "zone": sample["zone"], "level": sample["level"], "class": sample["class"],
              "has_text": bool(sample["question"]), "err": "", "question": sample["question"],
-             "context": sample["context"], "report": None, "sources": [], "tools": {},
+             "context": sample["context"], "race": RACE_OVERRIDE or (re.search(r"종족 (\w+)", sample["context"]) or [None, ""])[1],
+             "faction": FACTION_OVERRIDE or (re.search(r"진영 (\w+)", sample["context"]) or [None, "Alliance"])[1],
+             "report": None, "sources": [], "tools": {},
              "stages": [{"name": "queued", "t": 0.0}], "slots": None, "entities": {}, "answers": [],
              "steps": [], "facts": [], "progress_log": [], "progress": None, "ttff_ms": None, "demoted": False,
              "tiers_pending": [], "ttfa_ms": None, "key_hash": f"{random.getrandbits(40):010x}"}
@@ -1173,12 +1178,16 @@ def main():
     ap.add_argument("--port", type=int, default=8799)
     ap.add_argument("--interval", type=float, default=6.0, help="새 질의 간격(초)")
     ap.add_argument("--icon-fail", action="store_true", help="deadbeef 아이콘을 404로 (숨김 동작 확인용)")
+    ap.add_argument("--faction", choices=("Alliance", "Horde"), default="", help="가짜 질문 상세의 faction 값(진영 색 자동 확인용)")
+    ap.add_argument("--race", default="", help="가짜 질문 상세의 race 토큰(예: Orc, NightElf)")
     ap.add_argument("--no-retention", action="store_true", help="보관 정리 꺼짐 상태를 흉내 낸다")
     a = ap.parse_args()
     if a.no_retention:
         RETENTION["enabled"] = False
-    global ICON_FAIL
+    global ICON_FAIL, FACTION_OVERRIDE, RACE_OVERRIDE
     ICON_FAIL = a.icon_fail
+    FACTION_OVERRIDE = a.faction
+    RACE_OVERRIDE = a.race
     MOCK.seed()
     threading.Thread(target=MOCK.simulate, args=(a.interval,), daemon=True).start()
     threading.Thread(target=MOCK.ticker, daemon=True).start()
