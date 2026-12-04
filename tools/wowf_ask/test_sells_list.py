@@ -20,6 +20,8 @@ TOOLS_SHA256 = "7442b79bafc8b44028d271fb6ebeaee36d91567a62e8d8895409692fb282a3bf
 # local_zone_xp 를 맨 끝에 하나 더한 전체 해시(2026-12-04, feat/zone-quest-xp). 앞의 기존 도구 정의 바이트는 위 값 그대로다.
 # 새 도구는 끝에만 붙인다: 앞 도구들의 접두 캐시가 유지되고, 도구 정의 한 번 바뀌는 비용은 첫 질의에서만 낸다(docs/28 캐시 원칙).
 TOOLS_SHA256_WITH_ZONE_XP = "bb2f8c4f9a40bc18441fc1be7c4609aa2b4bb8c4071d06d4f85e91a84ee7551f"
+# local_recipe_range 를 맨 끝에 하나 더한 전체 해시(2026-12-04, feat/profession-tiers). 앞 도구 정의 바이트는 위 두 값 그대로다.
+TOOLS_SHA256_WITH_RECIPE_RANGE = "ac5a448886e743fd8f3616dabe3ad5bae499a2861a9b97f8342393f78a7778fc"
 
 SCHEMA = """
 CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT); INSERT INTO meta VALUES('source_sha','abcdef0');
@@ -136,9 +138,10 @@ class ToolsUnchanged(unittest.TestCase):
     def test_tools_definition_bytes_identical_to_master(self):
         def sha(tools):
             return hashlib.sha256(json.dumps(tools, ensure_ascii=False, sort_keys=False).encode()).hexdigest()
-        self.assertEqual(LM.TOOLS[-1]["name"], "local_zone_xp")
-        self.assertEqual(sha(LM.TOOLS[:-1]), TOOLS_SHA256, "기존 TOOLS 설명·스키마·순서를 바꾸면 안 된다(docs/28 캐시 원칙)")
-        self.assertEqual(sha(LM.TOOLS), TOOLS_SHA256_WITH_ZONE_XP, "local_zone_xp 정의가 바뀌었다: 의도했다면 해시와 docs/14 를 함께 갱신")
+        self.assertEqual([t["name"] for t in LM.TOOLS[-2:]], ["local_zone_xp", "local_recipe_range"])
+        self.assertEqual(sha(LM.TOOLS[:-2]), TOOLS_SHA256, "기존 TOOLS 설명·스키마·순서를 바꾸면 안 된다(docs/28 캐시 원칙)")
+        self.assertEqual(sha(LM.TOOLS[:-1]), TOOLS_SHA256_WITH_ZONE_XP, "local_zone_xp 정의가 바뀌었다: 의도했다면 해시와 docs/14 를 함께 갱신")
+        self.assertEqual(sha(LM.TOOLS), TOOLS_SHA256_WITH_RECIPE_RANGE, "local_recipe_range 정의가 바뀌었다: 의도했다면 해시와 docs/14 를 함께 갱신")
 
 
 class SubnameSearch(Base):

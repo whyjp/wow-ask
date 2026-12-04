@@ -17,7 +17,7 @@
 | [11-mvp-contract](11-mvp-contract.md) | 애드온 ↔ 백엔드 계약 (v1.0 ~ v13.6, 계약 변경 이력 = 기능 이력). 29절 들여쓰기·걸이식 줄바꿈, 31절 답 텍스트 서식 규칙(대시보드 대 인게임 렌더 비교표, 목록·머리말·금액 서식), 33절 NPC 종류 아이콘과 툴팁 |
 | [12-dashboard-contract](12-dashboard-contract.md) | 대시보드(로컬 웹 콘솔) 계약. 4.5절 진영/종족 색(`색상` 버튼, 호드 변형, 자동 판별 자료 위치) |
 | [13-backlog](13-backlog.md) | 백로그: 응답 시간, 기능 후보 |
-| [14-local-db](14-local-db.md) | 로컬 DB: QuestieDB·wago 원천, 라이선스 단서, 스키마, 필터, 지명, 체인, 던전 보스·몬스터 기술 조사와 보스 위치·몬스터 목록(32절) |
+| [14-local-db](14-local-db.md) | 로컬 DB: QuestieDB·wago 원천, 라이선스 단서, 스키마, 필터, 지명, 체인, 던전 보스·몬스터 기술 조사와 보스 위치·몬스터 목록(32절), 전문기술 숙련 단계 상한(150 이상) 질문과 `local_recipe_range`(34절) |
 | [15-wiki-rag-plan](15-wiki-rag-plan.md) | LLM 위키와 RAG 확장 계획 (설계 메모) |
 | [16-grounding](16-grounding.md) | 답변의 문장 단위 근거 검증 설계와 74문항 기준선 |
 | [17-ontology-cq](17-ontology-cq.md) | 질의 온톨로지, 역량 질문(CQ), 질문 분석 하네스 검토 |
