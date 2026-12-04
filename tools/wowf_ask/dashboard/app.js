@@ -2502,7 +2502,7 @@
   function memoryEmpty(body) {
     body.appendChild(h('div', { class: 'empty' },
       h('p', { class: 'empty-title' }, '아직 기억한 플레이어 정보가 없습니다'),
-      h('p', null, '게임 애드온의 기억 패널에서 카테고리를 켜면, 접속하거나 질문할 때 이 PC의 백엔드에 저장됩니다.')));
+      h('p', null, '게임 애드온의 설정 창 기억 탭에서 카테고리를 켜면, 접속하거나 질문할 때 이 PC의 백엔드에 저장됩니다.')));
   }
   function renderMemoryCompact(body) {
     if (M.error) { body.appendChild(h('p', { class: 'muted' }, M.error)); return; }

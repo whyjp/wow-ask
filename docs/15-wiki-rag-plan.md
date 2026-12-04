@@ -1,6 +1,6 @@
 # 15. LLM 위키와 RAG 확장 계획 (설계 메모, 미구현)
 
-현재 구현: 커밋 대상 위키 `wiki/`(규칙 `wiki/README.md`) + 읽기 전용 MCP `wowwiki`(`tools/wowf_ask/wiki_mcp.py`, 검색 모듈 `wiki.py`) + 위키 chain 블록 → 로컬 DB `chains/chain_steps` → `wowlocal local_chain`(진행 대조, docs/14 13절). 이 문서는 다음 단계인 **백엔드 에이전트 + 사용자 데이터 누적 LLM 위키 RAG**의 인터페이스 자리만 적는다.
+현재 구현: 커밋 대상 위키 `wiki/`(규칙 `wiki/README.md`) + 읽기 전용 MCP `wowwiki`(`tools/wowf_ask/wiki_mcp.py`, 검색 모듈 `wiki.py`) + 위키 chain 블록 → 로컬 DB `chains/chain_steps` → `wowlocal local_chain`(진행 대조, docs/14 13절) + 위키 forever 블록 → 로컬 DB `forever_notes` → 도구 응답 `forever_note`(포에버와 기반 데이터가 다른 곳의 메모, docs/14 35절). 위키의 핵심 목적은 기반 데이터(클래식 기반)와 포에버의 차이를 계속 비교해 채우는 정합성 보강이다(`wiki/README.md`, 지속 작업은 `docs/13-backlog.md`). 이 문서는 다음 단계인 **백엔드 에이전트 + 사용자 데이터 누적 LLM 위키 RAG**의 인터페이스 자리만 적는다.
 
 ## 1. 교체 지점
 | 지점 | 지금 | 이후 |

@@ -161,12 +161,19 @@ class PrefetchResult:
         if not ok:
             return ""
         head = BLOCK_HEAD + "\n" + (CAND_NOTE + "\n" if self.from_candidates else "")
-        per = max(300, (cap - len(head.encode("utf-8"))) // len(ok) - 80)
+        notes: list = []                                  # 포에버 차이 메모(forever_note)는 호출마다 반복하지 않고 블록 끝에 한 번만 싣는다
+        bodies = [_compact(c.body, notes) for c in ok]
+        notes_line = _notes_line(notes)
+        reserve = min(len(notes_line.encode("utf-8")) + 1, NOTES_RESERVE) if notes_line else 0
+        per = max(300, (cap - len(head.encode("utf-8")) - reserve) // len(ok) - 80)
         parts = []
-        for c in ok:
+        for c, body in zip(ok, bodies):
             line = f"- {c.tool.replace('mcp__', '').replace('__', '.')}({json.dumps(c.args, ensure_ascii=False)}): " \
-                   f"{_cut(_compact(c.body), per)}"
+                   f"{_cut(body, per)}"
             parts.append(line)
+        if notes_line:                                    # 본문 뒤, 블록의 남은 예산 안에서만(본문이 먼저)
+            left = cap - len((head + "\n".join(parts)).encode("utf-8")) - 1
+            parts.append(_cut(notes_line, max(left, reserve - 1)))
         text = head + "\n".join(parts)
         return _cut(text, cap)
 
@@ -190,7 +197,23 @@ class PrefetchResult:
                 "ms": self.ms, "tools": [c.tool.split("__")[-1] for c in self.calls], "from_candidates": self.from_candidates}
 
 
-def _compact(body: str) -> str:
+NOTES_HEAD = "- 포에버 확인 메모(위 조회 전체에 해당, 한 번만 표시. 기반 데이터와 다르면 메모를 따르고 등급을 함께 밝힌다): "
+NOTES_RESERVE = 250        # 본문 예산에서 메모 몫으로 먼저 떼어 두는 바이트(본문은 나머지를 나눠 쓰고, 메모는 블록의 남은 예산까지 쓴다)
+
+
+def _notes_line(notes: list) -> str:
+    """`_compact` 가 모은 메모 (use, 항목) 를 같은 text 는 한 번만(대상 about 이 달라도)해 블록 끝 한 줄로. 없으면 ""."""
+    items, seen = [], set()
+    for _use, it in notes:
+        key = it.get("text") if isinstance(it, dict) else json.dumps(it, ensure_ascii=False)
+        if key not in seen:
+            seen.add(key)
+            items.append({k: v for k, v in it.items() if k != "page"} if isinstance(it, dict) else it)
+    return NOTES_HEAD + json.dumps(items, ensure_ascii=False, separators=(",", ":")) if items else ""
+
+
+def _compact(body: str, notes: list | None = None) -> str:
+    """notes 목록을 주면 forever_note* 키를 본문에서 빼 (use, 항목) 으로 목록에 넣는다(블록에서 한 번만 싣기 위함). 안 주면 그대로 둔다."""
     try:
         o = json.loads(body)
     except (TypeError, ValueError):
@@ -204,7 +227,11 @@ def _compact(body: str) -> str:
         if isinstance(x, list):
             return [strip(v, d + 1) for v in x]
         return x
-    return json.dumps(strip(o), ensure_ascii=False, separators=(",", ":"))
+    o = strip(o)
+    if notes is not None and isinstance(o, dict) and "forever_note" in o:
+        use = o.pop("forever_note_use", None)
+        notes.extend((use, it) for it in (o.pop("forever_note") or []))
+    return json.dumps(o, ensure_ascii=False, separators=(",", ":"))
 
 
 def _cut(s: str, cap: int) -> str:

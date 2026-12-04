@@ -607,13 +607,14 @@ def _fit_sells(res: dict) -> None:
     res.update(trial(lo))
 
 
-def fit(res: dict) -> str:
-    """12KB 이하가 될 때까지 가장 긴 목록을 반으로 줄인다. 그래도 크면 바이트 단위로 자른다."""
+def fit(res: dict, reserve: int = 0) -> str:
+    """12KB(reserve 바이트를 따로 남기면 그만큼 적게) 이하가 될 때까지 가장 긴 목록을 반으로 줄인다. 그래도 크면 바이트 단위로 자른다."""
+    limit = MAX_TEXT_BYTES - reserve
     text = _dump(res)
-    while len(text.encode("utf-8")) > MAX_TEXT_BYTES:
+    while len(text.encode("utf-8")) > limit:
         n, path = _longest_list(res)
         if not path or n <= 1:
-            raw = text.encode("utf-8")[:MAX_TEXT_BYTES - 40].decode("utf-8", "ignore")
+            raw = text.encode("utf-8")[:limit - 40].decode("utf-8", "ignore")
             return raw + " …[잘림]"
         ref = res
         for k in path[:-1]:
@@ -622,6 +623,44 @@ def fit(res: dict) -> str:
         res["truncated"] = True
         text = _dump(res)
     return text
+
+
+# ---- 포에버 차이 메모(forever_notes, docs/14 35절). 위키 forever 블록이 기반 데이터(QuestieDB)와 다른 점을 도구 응답 맨 끝에 붙인다.
+FOREVER_MAX_NOTES = 3
+FOREVER_USE = ("포에버 확인 메모다. 기반 데이터(목표문, 이름 등)와 다르면 메모를 따르고 status(verified, community, conflict, unverified)를 함께 밝힌다. "
+               "unverified 는 한 건의 관찰이라 원인이나 규칙으로 단정하지 않는다.")
+
+
+def _forever_refs(res: dict) -> list[tuple]:
+    """응답에서 메모 대상이 될 (kind, id) 를 나온 순서대로(루트 먼저). kind 가 quest/npc 인 참조와 local_npc_absent 의 npc/quests 만 센다."""
+    out: list[tuple] = []
+
+    def add(kind, eid):
+        if kind in ("quest", "npc") and isinstance(eid, int) and not isinstance(eid, bool) and (kind, eid) not in out:
+            out.append((kind, eid))
+
+    add(res.get("kind"), res.get("id"))
+    if isinstance(res.get("data"), dict):                       # local_get
+        add(res.get("kind"), res["data"].get("id"))
+    if isinstance(res.get("npc"), dict):                        # local_npc_absent
+        add("npc", res["npc"].get("id"))
+    if isinstance(res.get("requested_quest"), dict):
+        add("quest", res["requested_quest"].get("id"))
+
+    def walk(x):
+        if isinstance(x, dict):
+            add(x.get("kind"), x.get("id"))
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+    walk(res)
+    if isinstance(res.get("quests"), list):                     # local_npc_absent 의 퀘스트 목록(kind 키가 없다)
+        for q in res["quests"]:
+            if isinstance(q, dict):
+                add("quest", q.get("id"))
+    return out
 
 
 class LocalDb:
@@ -5158,6 +5197,53 @@ class LocalServer:
             body["zone_candidates"] = cands
         return body
 
+    # ---- 포에버 차이 메모
+    def _forever_table(self) -> dict:
+        """{(kind, id): [(ord, note_id, note, status, page)]}. 표가 없거나 비어 있으면 {}(옛 DB 호환). 서버 객체에 캐시."""
+        t = getattr(self, "_forever_cache", None)
+        if t is None:
+            t = {}
+            try:
+                if self._has("forever_notes"):
+                    for r in self.db.q("SELECT kind, id, ord, note_id, note, status, page FROM forever_notes ORDER BY ord"):
+                        t.setdefault((r["kind"], r["id"]), []).append((r["ord"], r["note_id"], r["note"], r["status"], r["page"]))
+            except (sqlite3.Error, ToolError):
+                t = {}
+            self._forever_cache = t
+        return t
+
+    def _forever_attach(self, text: str) -> str:
+        """응답에 대상(퀘스트·NPC)의 포에버 메모가 있으면 맨 끝 키 `forever_note_use`, `forever_note` 로 붙인다.
+        메모가 없거나 응답이 JSON 객체가 아니면(오류, 바이트 잘림) 그대로 돌려준다. 12KB 는 본문 쪽을 줄여 지킨다."""
+        table = self._forever_table()
+        if not table:
+            return text
+        try:
+            res = json.loads(text)
+        except ValueError:
+            return text
+        if not isinstance(res, dict):
+            return text
+        picked, seen = [], set()
+        for ref in _forever_refs(res):
+            for ord_, nid, note, status, page in table.get(ref, ()):
+                if nid not in seen:
+                    seen.add(nid)
+                    picked.append((ord_, ref, {"about": f"{ref[0]} {ref[1]}", "status": status, "text": note, "page": page}))
+        if not picked:
+            return text
+        items = [it for _o, _r, it in sorted(picked, key=lambda x: x[0])][:FOREVER_MAX_NOTES]
+        tail = {"forever_note_use": FOREVER_USE, "forever_note": items}
+        extra = len(_dump(tail).encode("utf-8")) + 2
+        if len(text.encode("utf-8")) + extra > MAX_TEXT_BYTES:
+            cut = fit(res, reserve=extra)
+            try:
+                res = json.loads(cut)
+            except ValueError:                                  # 바이트 단위로 잘린 응답이라 메모를 못 붙인다
+                return cut
+        res.update(tail)
+        return _dump(res)
+
     # ---- JSON-RPC (state_mcp 와 같은 규약)
     def handle(self, msg):
         if not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0" or not isinstance(msg.get("method"), str):
@@ -5187,7 +5273,7 @@ class LocalServer:
                 return _ok(mid, _result("arguments 는 객체여야 합니다.", True))
             try:
                 self._begin(args)
-                return _ok(mid, _result(fn(args), False))
+                return _ok(mid, _result(self._forever_attach(fn(args)), False))
             except ToolError as e:
                 return _ok(mid, _result(str(e), True))
             except sqlite3.Error:

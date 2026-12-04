@@ -3,7 +3,7 @@ local A = WowfAsk
 local S = A.state
 local U = A.ui
 local K = U.kit
-local call, has, fontPath, makeText, makeFrame, backdrop, makeButton, setEnabled, show, num, FONT = K.call, K.has, K.fontPath, K.makeText, K.makeFrame, K.backdrop, K.makeButton, K.setEnabled, K.show, K.num, K.FONT
+local call, has, makeText, makeFrame, backdrop, makeButton, setEnabled, show, num, FONT = K.call, K.has, K.makeText, K.makeFrame, K.backdrop, K.makeButton, K.setEnabled, K.show, K.num, K.FONT
 local FONT_TITLE, FONT_SMALL, WHITE, HEADER_H, SHIELD_TOP, PAD, Y_STATUS, Y_OPT, Y_INPUT, Y_CHIPS = K.FONT_TITLE, K.FONT_SMALL, K.WHITE, K.HEADER_H, K.SHIELD_TOP, K.PAD, K.Y_STATUS, K.Y_OPT, K.Y_INPUT, K.Y_CHIPS
 local Y_PREVIEW, ROW_STATUS, ROW_INPUT, ROW_CHIPS, ROW_PREVIEW, C = K.Y_PREVIEW, K.ROW_STATUS, K.ROW_INPUT, K.ROW_CHIPS, K.ROW_PREVIEW, K.C
 
@@ -172,11 +172,11 @@ local function buildTitleBar(f)
   call(U.closeX, "SetScript", "OnClick", function() call(U.frame, "Hide") end)
   -- 대화 스레드 (24.4): 목록 접기 탭(패널 옆, 창 직속; 목록 패널은 대화 영역 옆에서 만든다)
   A.BuildThreadBar(f)
-  -- 기억 버튼 (계약 17.6)
+  -- 기억 버튼 (계약 17.6): 설정 창의 기억 탭을 연다
   U.memBtn = makeButton(bar or f, "WowfAskMemoryButton", "기억", 60, 22, "header", 1)
   call(U.memBtn, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", -36, -4)
   call(U.memBtn, "SetScript", "OnClick", function() A.ToggleMemory() end)
-  -- 설정 버튼: 설정 화면(연동 구역)
+  -- 설정 버튼: 설정 창(기본 탭)
   U.setBtn = makeButton(bar or f, "WowfAskSettingsButton", "설정", 48, 22, "header", 1)
   call(U.setBtn, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", -36 - 60 - 4 - 84 - 4, -4)
   call(U.setBtn, "SetScript", "OnClick", function() A.ToggleSettings() end)
@@ -213,7 +213,7 @@ local function buildChatArea(f)
   call(U.scroll, "SetScript", "OnMouseWheel", function(_, delta) A.ScrollBy(-(delta or 0) * 48) end)
   U.scrollPos, U.maxScroll = 0, 0
   A.BuildThreadPanel(f)   -- 좌측 세로 대화 목록 (controls 층)
-  -- 스크롤바 (직접 만든 얇은 트랙 + 썸, controls 층: 말풍선 위, 기억 패널/가림막 아래)
+  -- 스크롤바 (직접 만든 얇은 트랙 + 썸, controls 층: 말풍선 위, 설정 창/가림막 아래)
   A.BuildScrollBar(f)
   U.newBtn = makeButton(f, "WowfAskNewButton", "↓ 새 답변", 110, 22, "float")
   call(U.newBtn, "SetScript", "OnClick", function() A.ScrollToBottom() end)
@@ -242,8 +242,7 @@ local function buildInputRow(f)
   if U.input then
     call(U.input, "SetAutoFocus", false)
     call(U.input, "SetMaxLetters", A.TEXT_MAX_CHARS)
-    local okf = call(U.input, "SetFont", fontPath(), FONT, "")
-    if not okf then call(U.input, "SetFontObject", "ChatFontNormal") end
+    K.setFont(U.input, FONT, "ChatFontNormal")   -- 글꼴 결정은 Kit 한 곳(와스크 글꼴 -> 게임 글꼴 -> 글꼴 객체)
     call(U.input, "SetScript", "OnEnterPressed", function() A.OnSendClick() end)
     call(U.input, "SetScript", "OnEscapePressed", function(self) call(self, "ClearFocus") end)
     call(U.input, "SetScript", "OnTextChanged", function() A.RefreshSafe() end)
@@ -447,7 +446,7 @@ function A.Layout()
   call(U.notice, "ClearAllPoints")
   call(U.notice, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", nx, Y_STATUS + 5)
   call(U.notice, "SetSize", math.max(60, w - nx - PAD - 20), 16)
-  -- 기억 패널 가림막: 제목 줄(기억/X) 아래 창 전체
+  -- 설정 창 가림막: 제목 줄(기억/X) 아래 창 전체
   if U.memShield then
     call(U.memShield, "ClearAllPoints")
     call(U.memShield, "SetPoint", "TOPLEFT", f, "TOPLEFT", 1, -SHIELD_TOP)

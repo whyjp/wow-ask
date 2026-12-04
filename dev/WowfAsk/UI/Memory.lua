@@ -1,46 +1,27 @@
--- WowfAsk UI/Memory: 기억 패널. 공용 도구(call, makeFrame, 색 표 등)는 UI/Kit.lua 가 A.ui.kit 으로 내놓는다.
+-- WowfAsk UI/Memory: 기억 탭(설정 창의 탭 본문). 공용 도구(call, makeFrame, 색 표 등)는 UI/Kit.lua 가 A.ui.kit 으로 내놓는다.
 local A = WowfAsk
 local U = A.ui
 local K = U.kit
-local call, makeText, makeFrame, backdrop, makeButton, setEnabled, show, ago, FONT, FONT_SMALL, HEADER_H = K.call, K.makeText, K.makeFrame, K.backdrop, K.makeButton, K.setEnabled, K.show, K.ago, K.FONT, K.FONT_SMALL, K.HEADER_H
-local PAD, C = K.PAD, K.C
+local call, makeText, makeFrame, makeButton, setEnabled, ago, FONT_SMALL = K.call, K.makeText, K.makeFrame, K.makeButton, K.setEnabled, K.ago, K.FONT_SMALL
 
 ---------------------------------------------------------------------------
--- 기억 패널 (계약 17.6): 카테고리 체크박스, 마지막 전송 시각, 지금 모두 보내기, 안내
+-- 기억 탭 (계약 17.6): 카테고리 체크박스, 마지막 전송 시각, 지금 모두 보내기, 안내.
+-- 설정 창(UI/Settings.lua)의 '기억' 탭 본문이다. 설정 창이 만든 본문 프레임(body)에 채워 넣고 필요한 높이를 돌려준다.
+-- 가림막, ESC, 닫기 버튼은 설정 창이 맡는다(상단 '기억' 버튼은 설정 창을 이 탭으로 연다).
 ---------------------------------------------------------------------------
-local MEM_ROW = 24
+local MEM_ROW = 22   -- 행 간격(체크 상자 22). 최소 창 높이(520)에서 탭 줄 36 + 본문이 창 안에 들어가도록 줄였다
 local MEM_THREAD_H = 66   -- 대화 기억/대화 구분 전송 줄 + 안내 두 줄
-function A.BuildMemory()
-  if U.mem then return U.mem end
-  if not U.frame or not A.STATE_CATS then return nil end
-  -- 가림막: 패널이 열린 동안 아래 대화/칩/입력이 마우스·휠을 받지 않게 덮는다 (반투명)
-  A.EnsureShield()
-  -- 자식은 모두 makeFrame 으로 만들어 overlay 층 +1 이상을 물려받는다
-  local p = makeFrame("Frame", "WowfAskMemoryPanel", U.frame, { "BackdropTemplate" }, "overlay")
-  if not p then return nil end
+function A.BuildMemoryTab(body)
+  if U.mem then return U.memH end
+  if not body or not A.STATE_CATS then return nil end
+  -- 자식은 모두 makeFrame 으로 만들어 body 의 층 +1 이상을 물려받는다
+  local p = body
   U.mem = p
-  backdrop(p, "panelBg", "border")   -- 불투명: 아래 말풍선이 비치지 않게
-  call(p, "EnableMouse", true)
-  call(p, "SetScript", "OnShow", function()
-    A.EndRename()
-    call(U.confirm, "Hide")
-    show(U.memShield, true)
-    call(U.input, "ClearFocus")
-    A.ReapplyZ()
-  end)
-  call(p, "SetScript", "OnHide", function() show(U.memShield, false) end)
-  local usf = A.G("UISpecialFrames")
-  if type(usf) == "table" then pcall(table.insert, usf, "WowfAskMemoryPanel") end   -- ESC 로 닫힘
   local half = math.ceil(#A.STATE_CATS / 2)
-  local pw, ph = 540, 96 + half * MEM_ROW + 44 + MEM_THREAD_H
+  local pw, ph = 540, 54 + half * MEM_ROW + 44 + MEM_THREAD_H   -- 안내문 + 행들 + 아래 줄(보내기, 대화 기억 체크, 안내)
   U.memW, U.memH = pw, ph
-  call(p, "SetSize", pw, ph)
-  call(p, "SetPoint", "TOPRIGHT", U.frame, "TOPRIGHT", -PAD, -HEADER_H)
-  local t = makeText(p, FONT)
-  call(t, "SetPoint", "TOPLEFT", p, "TOPLEFT", 12, -10)
-  call(t, "SetText", "기억할 정보")
   local note = makeText(p, FONT_SMALL, "dim")
-  call(note, "SetPoint", "TOPLEFT", p, "TOPLEFT", 12, -34)
+  call(note, "SetPoint", "TOPLEFT", p, "TOPLEFT", 12, -8)
   call(note, "SetWidth", pw - 24)
   call(note, "SetWordWrap", true)
   call(note, "SetText", "선택한 정보만 이 PC의 백엔드에 저장되어 AI 답변에 쓰입니다.\n비행 경로는 비행 관리인에게 말을 걸면 갱신됩니다.")
@@ -48,7 +29,7 @@ function A.BuildMemory()
   for i, c in ipairs(A.STATE_CATS) do
     local col = (i <= half) and 0 or 1
     local row = (i <= half) and (i - 1) or (i - half - 1)
-    local x, y = 12 + col * 264, -(82 + row * MEM_ROW)
+    local x, y = 12 + col * 264, -(44 + row * MEM_ROW)
     local cb = makeFrame("CheckButton", nil, p, { "UICheckButtonTemplate" })
     call(cb, "SetSize", 22, 22)
     call(cb, "SetPoint", "TOPLEFT", p, "TOPLEFT", x, y)
@@ -111,12 +92,7 @@ function A.BuildMemory()
   call(U.threadMemNote, "SetWidth", pw - 24)
   call(U.threadMemNote, "SetWordWrap", true)
   call(U.threadMemNote, "SetText", "켜면 같은 대화의 최근 4턴(질문과 답 요약)이 답변 생성을 위해 전송되고, 대화는 최근 사용한 10개만 이 PC에 최대 30일 저장됩니다. 원격 저장소로 올리지 않습니다.")
-  U.memClose = makeButton(p, "WowfAskMemoryClose", "닫기", 70, 24)
-  call(U.memClose, "SetPoint", "BOTTOMRIGHT", p, "BOTTOMRIGHT", -12, 10)
-  call(U.memClose, "SetScript", "OnClick", function() call(U.mem, "Hide") end)
-  call(p, "Hide")
-  A.Layout()
-  return p
+  return ph
 end
 
 function A.RefreshMemory()
@@ -132,14 +108,8 @@ function A.RefreshMemory()
   call(U.sendTidCheck, "SetChecked", A.SendTid())
 end
 
-function A.ToggleMemory()
-  if U.ghost then return end   -- 고스트 중에는 본문이 마우스를 받지 않으므로 기억 패널을 열지 않는다
-  local p = A.BuildMemory()
-  if not p then return end
-  call(U.settings, "Hide")
-  local ok, shown = call(p, "IsShown")
-  if ok and shown then call(p, "Hide") else call(p, "Show"); A.RefreshMemory() end
-end
+-- 상단 '기억' 버튼: 설정 창을 기억 탭으로 연다(이미 기억 탭이면 닫는다)
+function A.ToggleMemory() A.ToggleSettings("memory") end
 
 function A.OnStateSent() A.RefreshMemory() end
 

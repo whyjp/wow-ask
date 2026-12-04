@@ -6,6 +6,8 @@
 3. **TOC 콘솔 깨짐** — PowerShell/cp949 에서 한글이 mojibake. 파일 자체는 정상 UTF-8 (스캔으로 확인). 항상 `python -X utf8` / `utf-8-sig`.
 4. 갓존슨 본체 OptionalDeps(`Prat-3.0`, `Questie`, `Leatrix_Maps`, `GodJohnsonFont`)는 미설치이며 정상(선택)이다.
 
+5. 기반 데이터(QuestieDB 기본)와 포에버가 다르거나 목표문과 데이터가 어긋난 퀘스트·NPC 는 위키 `forever` 블록으로 적는다(`wiki/README.md` 포에버 차이 항목 작성법, `docs/14` 35절). 첫 항목 국왕 알현 396: 목표문은 국왕 바리안 린, 완료 NPC 데이터는 1749 여군주 카트라나 프레스톨 `[관찰]`.
+
 ## 의문/모순
 - AddOns.txt 명시 vs SV 존재 불일치 → `04` 해석 참고.
 - `Interface: 16001,120105` 의 두 번째 값 의미.
