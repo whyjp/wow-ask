@@ -272,17 +272,25 @@ class TestTransform(unittest.TestCase):
         self.assertEqual(B.lua_row(["이름", None, None, None, None, None, None, [526]]), '{"이름",nil,nil,nil,nil,nil,nil,{526}}')
         self.assertEqual(B.ADDON_FIELDS["q"][-1], "alt_quests")
 
-    def test_same_goal_exclusive_only_same_name_or_objective(self):
+    def test_same_goal_exclusive_specific_goal_or_name_ender_goal(self):
         con = sqlite3.connect(":memory:")
-        con.execute("CREATE TABLE quests(id INTEGER, name_ko TEXT, name_en TEXT, objectives_ko TEXT, objectives_en TEXT, exclusive_to TEXT)")
-        con.executemany("INSERT INTO quests VALUES(?,?,?,?,?,?)", [
-            (324, "사라진 주괴", "The Lost Ingots", '["주괴 5개를 모으세요."]', '["Gather 5 Lightforge Ingots, then return."]', "[526]"),
-            (526, "라이트포지 주괴", "Lightforge Ingots", '["주괴 5개를 모으세요."]', '["Gather 5 lightforge ingots, then return."]', "[324]"),
-            (994, "무력 탈출", "Escape Force", '["가"]', '["a"]', "[995]"),
-            (995, "은밀한 탈출", "Escape Stealth", '["나"]', '["b"]', "[994]"),
-            (1000, "새 땅", "New Land", None, None, "[1004]"),
-            (1004, "새 땅", "New Land B", None, None, "[1000, 777]"),
-            (1, "무관", "None", None, None, "[]")])
+        con.execute("CREATE TABLE quests(id INTEGER, name_ko TEXT, name_en TEXT, objectives_ko TEXT, objectives_en TEXT, "
+                    "ender_kind TEXT, ender_id INTEGER, exclusive_to TEXT)")
+        long_en = '["Gather 5 Lightforge Ingots, then return to Glorin."]'
+        rows = [
+            (324, "사라진 주괴", "The Lost Ingots", '["주괴를 모으세요."]', long_en, "npc", 1217, "[526]"),       # 영문 목표 문장 일치, 이름은 다름
+            (526, "라이트포지 주괴", "Lightforge Ingots", '["주괴를 모으세요!"]', long_en.lower(), "npc", 1217, "[324]"),
+            (994, "무력 탈출", "Escape Force", '["가나다"]', '["Protect Volcor until the road."]', "npc", 1, "[995]"),      # 목표 다름
+            (995, "은밀한 탈출", "Escape Stealth", '["라마바"]', '["Escape the Wailing Caverns."]', "npc", 1, "[994]"),
+            (1000, "새 땅", "New Land", '["찾아가 대화하세요, 장로의 봉우리."]', '["a"]', "npc", 7, "[1004]"),            # 이름·완료 NPC·한국어 목표 일치
+            (1004, "새 땅", "New Land B", '["찾아가 대화하세요 장로의 봉우리"]', '["b"]', "npc", 7, "[1000, 777]"),
+            (98731, "살쾡이의 축복", "Cat A", '["긴 한국어 목표 문장 하나입니다."]', '["Speak to Dendrite."]', "npc", 11802, "[98739, 98738]"),  # 짧은 일반 문구
+            (98739, "살쾡이의 축복", "Cat B", '["다른 문장입니다."]', '["Speak to Dendrite."]', "npc", 11802, "[98731, 98738]"),
+            (98738, "표범의 축복", "Cat C", '["또 다른 문장입니다."]', '["Speak to Dendrite."]', "npc", 11802, "[98731, 98739]"),
+            (1516, "대지의 부름", "Call A", '["가"]', '["Go A"]', "npc", 10, "[1519]"),                                        # 이름만 같은 변형
+            (1519, "대지의 부름", "Call B", '["나"]', '["Go B"]', "npc", 11, "[1516]"),
+            (1, "무관", "None", None, None, None, None, "[]")]
+        con.executemany("INSERT INTO quests VALUES(?,?,?,?,?,?,?,?)", rows)
         self.assertEqual(B.same_goal_exclusive(con), {324: [526], 526: [324], 1000: [1004], 1004: [1000]})
 
     def test_locations(self):

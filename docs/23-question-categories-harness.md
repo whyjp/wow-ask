@@ -48,7 +48,7 @@
   `excluded_zones`(반대 진영, 동떨어진 레벨대)는 권하지 않기, 질문에 나온 지역의 레벨대가 안 맞으면 밝히고 비슷한 이름을 뜻했는지 확인,
   `travel=unknown`이면 이동 수단을 모른다고 말하기, 경험치 수치는 말하지 않기.
 - 데이터 공백: 퀘스트별 경험치 없음(wago `QuestXP`는 레벨×난이도 표이고 퀘스트별 난이도 열이 클라이언트 DB2에 없다), 반복·정예·상호 배타 퀘스트를 거르지 못함
-  (`questFlags` 미적재. 상호 배타는 `exclusive_to`로 적재), 지역 인접 정보 없음. 비행 경로와 배·비행선·포털은 빌드의 이동망 단계(`travel.py`, `docs/14` 23절)가 만드는 `taxi_nodes`, `taxi_paths`, `travel_links`를 쓴다
+  (`questFlags` 미적재. 상호 배타는 `exclusive_to`로 적재, `docs/14` 28절), 지역 인접 정보 없음. 비행 경로와 배·비행선·포털은 빌드의 이동망 단계(`travel.py`, `docs/14` 23절)가 만드는 `taxi_nodes`, `taxi_paths`, `travel_links`를 쓴다
   (노드 지역은 이름 접미사 휴리스틱). 평가 문항: `tools/wowf_ask/bench/eval_capability_route.json`(RT-001~007).
 
 ## 4. 좌표는 본문에 쓰지 않는다 (사용자 결정 2026-12-03)

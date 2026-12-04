@@ -791,7 +791,8 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 
 ## 28. 택일(상호 배타) 퀘스트 `quests.exclusive_to` (2026-12-04)
 
-- 열 `quests.exclusive_to`는 JSON 배열(퀘스트 ID)이다. QuestieDB `exclusiveTo`(필드 16)를 델타 계층(`foreverQuestFixes.lua` 등)까지 적용해 읽고, 한쪽에만 적힌 관계도 양쪽에 적도록 대칭화한다. 없는 퀘스트와 자기 자신은 뺀다. 없으면 `[]`. `[관찰]` 543행, 쌍 1,850개. 원천에 없으면 열이 비어 있다.
-- 의미(Questie 와 같음): 배열의 퀘스트를 받았거나 끝냈으면 이 퀘스트는 받을 수 없다. 예: 324 사라진 주괴 ↔ 526 라이트포지 주괴(`foreverQuestFixes.lua`가 양쪽에 `exclusiveTo`를 적는다). 포에버 클라이언트에서 둘 중 하나만 실제로 열리는지는 `[미검증]`.
+- 열 `quests.exclusive_to`는 JSON 배열(퀘스트 ID)이다. QuestieDB `exclusiveTo`는 세 곳에서 온다. 기본 표 `foreverQuestDB.lua`의 필드 16, 포에버 델타 계층 가운데 트레이스(`traces/foreverQuestRelationTraces.lua`)와 보정(`foreverQuestFixes.lua`)이다. 빌드(`delta.py`의 `USED`/`SHAPE`)가 이 계층 순서대로 적용하고, 한쪽에만 적힌 관계는 양쪽에 적도록 대칭화한다. 없는 퀘스트와 자기 자신은 뺀다. 없으면 `[]`. `[관찰]` 543행, 퀘스트 쌍 925개(방향 합계 1,850).
+- 324 ↔ 526: 기본 표 두 행의 필드 16은 nil이다. 관계는 보정 파일 `src/corrections/Forever/foreverQuestFixes.lua`가 준다(`[324]` 103~105행 `[questKeys.exclusiveTo] = {526}`, `[526]` 180~184행 `exclusiveTo = {324}`). 이 두 행의 `layers`는 `base,fixes`다 `[관찰]`.
+- 의미(Questie 와 같음): 배열의 퀘스트를 받았거나 끝냈으면 이 퀘스트는 받을 수 없다. 포에버 클라이언트에서 둘 중 하나만 실제로 열리는지는 `[미검증]`.
 - `local_quest.exclusive_with`(맨 끝 키, 이름 참조 목록)와 `local_zone_quests` 행의 `exclusive_with`(맨 끝 키, ID 최대 4개)로 노출한다. 두 퀘스트가 같은 목표면 하나만 소개하고 다른 하나는 택일이라고 말한다.
-- 애드온 데이터 팩 `q[id][8]`(`alt_quests`)에는 택일 중 **같은 목표**(한국어·영어 이름이 같거나 목표 문장이 같은 것)만 싣는다(444행, 데이터 팩 +9.5KB `[관찰]`). 목표가 다른 택일(994 무력 탈출 ↔ 995 은밀한 탈출 등)은 싣지 않는다. 링크 칩이 로그에 있는 쪽 퀘스트의 상태·목표를 대신 보이는 데만 쓴다(`dev/WowfAsk/UI/Refs.lua` `A.QuestLogId`). 기존 데이터 팩(8번째 값 없음)에서는 예전처럼 동작한다.
+- 애드온 데이터 팩 `q[id][8]`(`alt_quests`)에는 택일 중 **같은 목표**인 쌍만 싣는다(`build.same_goal_exclusive`). 같은 목표 = (가) 충분히 구체적인 목표 문장이 같다(글자·숫자만 남긴 길이 20 이상, 그 문장을 가진 퀘스트가 전체에서 2개 이하) 또는 (나) 이름, 완료 NPC, 한국어 목표 문장이 모두 같다. 이름만 같은 종족·직업 변형(대지의 부름 1516/1519/92466/94373)과 목표가 다른 택일(994 ↔ 995), 일반 문구('Speak to Dendrite.' 98731/98738/98739)는 싣지 않는다. 링크 칩이 로그에 있는 쪽 퀘스트의 상태·목표를 대신 보이는 데만 쓴다(`dev/WowfAsk/UI/Refs.lua` `A.QuestLogId`). 기존 데이터 팩(8번째 값 없음)에서는 예전처럼 동작한다.
