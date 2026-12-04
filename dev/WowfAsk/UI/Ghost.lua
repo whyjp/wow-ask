@@ -36,7 +36,7 @@ local function ghostWalk(f)
 end
 
 -- 루트 프레임 알파는 1 그대로(제목 줄이 같이 흐려지지 않게). 본문 최상위 프레임들의 알파와 루트 배경 알파를 낮춘다.
-local BODY_TEXTS = { "char", "slots", "notice", "count", "checkLabel", "preview" }
+local BODY_TEXTS = { "char", "slots", "notice", "count", "preview" }
 function A.GhostApplyAlpha()
   local f = U.frame
   if not (U.ghost and f) then return end
@@ -51,8 +51,8 @@ function A.GhostApplyAlpha()
 end
 
 -- 투명 모드에서 숨기는 입력/조작 요소 (읽기 전용이라 쓸 수 없다). 칩/미리보기/복구 버튼/패널은 Layout·Refresh 가 모드에 맞춰 정한다.
-local GHOST_HIDE = { "input", "send", "count", "check", "checkLabel", "info", "preview", "slots", "notice", "recover", "grip" }
-local GHOST_SHOW = { "input", "send", "count", "check", "checkLabel", "info", "slots", "notice", "grip" }
+local GHOST_HIDE = { "input", "send", "count", "info", "preview", "slots", "notice", "recover", "grip" }
+local GHOST_SHOW = { "input", "send", "count", "info", "slots", "notice", "grip" }
 
 function A.GhostChrome(on)
   for _, k in ipairs(on and GHOST_HIDE or GHOST_SHOW) do show(U[k], not on) end

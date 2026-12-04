@@ -476,8 +476,8 @@ def sc_api_missing():
         m.g[r] = None
     boot(m)
     m.slash("")
-    check("api_missing: 템플릿 없이 창/버튼/입력/체크박스 생성", A(m).ui.frame is not None and A(m).ui.chips.hunt is not None
-          and A(m).ui.input is not None and A(m).ui.check is not None and A(m).ui.template is None)
+    check("api_missing: 템플릿 없이 창/버튼/입력/정보 버튼 생성", A(m).ui.frame is not None and A(m).ui.chips.hunt is not None
+          and A(m).ui.input is not None and A(m).ui.info is not None and A(m).ui.template is None)
     ask_click(m, "hunt")
     wait_idle(m)
     q = frames(m, "Q")[0]["fields"]
@@ -532,23 +532,28 @@ def sc_ask():
     common("ask", m)
 
 
-def sc_meta_off():
-    print("[meta_off] 체크박스 끄기: 메타 전무, SV 저장")
+def sc_meta_always():
+    print("[meta_always] 위치·상태 메타는 항상 보낸다: 켜고 끄는 체크박스 없음, 저장값 includeMeta=false 는 무시하고 지움")
     be = Backend(default={"delay": 3.0})
-    m = new_mock("meta_off", be)
+    m = new_mock("meta_always", be)
+    m.lua.execute(L("WowfAskDB = { includeMeta = false }"))
     boot(m)
     m.slash("")
-    check("meta_off: 기본 켜짐", A(m).ui.check._checked is True)
-    A(m).ui.check.Click(A(m).ui.check)
-    check("meta_off: SV includeMeta=false", m.to_py(m.g.WowfAskDB)["includeMeta"] is False)
-    A(m).ui.info.Click(A(m).ui.info)
-    check("meta_off: 미리보기 '위치·상태 정보 없음'", "위치·상태 정보 없음" in ui(m, "preview"), ui(m, "preview"))
+    u = A(m).ui
+    check("meta_always: 메타 체크박스와 라벨 없음, 전역 WowfAskMetaCheck 없음",
+          u.check is None and u.checkLabel is None and m.g.WowfAskMetaCheck is None and A(m).IncludeMeta is None)
+    check("meta_always: 저장값 includeMeta=false 는 로드 때 지워진다", "includeMeta" not in m.to_py(m.g.WowfAskDB))
+    u.info.Click(u.info)
+    pv = ui(m, "preview")
+    check("meta_always: 미리보기에 위치·퀘스트·장비가 있고 '위치·상태 정보 없음' 문구 없음",
+          "위치·상태 정보 없음" not in pv and "듀로타" in pv and "퀘스트 3개" in pv and "장비 템렙 31" in pv, pv)
     ask_click(m, "hunt")
     qf = frames(m, "Q")[0]["fields"]
-    meta_keys = {"zone", "subzone", "mapid", "x", "y", "xp", "xpc", "xpm", "talents", "spec", "group", "combat", "profs", "quests", "ilvl", "items"}
-    check("meta_off: Q 에 메타 필드 없음", not (meta_keys & set(qf)), str(set(qf)))
+    check("meta_always: Q 에 메타 필드(zone, mapid, x, y, quests, profs, ilvl, items)",
+          all(k in qf for k in ("zone", "mapid", "x", "y", "quests", "profs", "ilvl", "items")), str(set(qf)))
     wait_idle(m)
-    common("meta_off", m)
+    check("meta_always: 질의 뒤에도 includeMeta 를 쓰지 않는다", "includeMeta" not in m.to_py(m.g.WowfAskDB))
+    common("meta_always", m)
 
 
 def sc_size():
@@ -644,8 +649,9 @@ def sc_widgets():
     check("widgets: UIPanelCloseButton 닫기", u.closeX is not None and u.closeX._template == "UIPanelCloseButton")
     u.closeX.Click(u.closeX)
     check("widgets: X 로 닫힘", u.frame._shown is False)
-    check("widgets: 버튼/입력/체크박스 템플릿", u.chips.hunt._template == "UIPanelButtonTemplate" and u.input._template == "InputBoxTemplate"
-          and u.check._template == "UICheckButtonTemplate")
+    m.slash("설정")
+    check("widgets: 버튼/입력/체크박스(설정 창 행) 템플릿", u.chips.hunt._template == "UIPanelButtonTemplate" and u.input._template == "InputBoxTemplate"
+          and u.setRows[1].check._template == "UICheckButtonTemplate")
     common("widgets", m)
 
 
@@ -673,7 +679,7 @@ def layout_check(tag, m):
     u = A(m).ui
     W, H = u.w, u.h
     items = {}
-    for k in ("input", "send", "count", "check", "checkLabel", "info", "slots", "notice"):
+    for k in ("input", "send", "count", "info", "slots", "notice"):
         if u[k] is not None:
             items[k] = u[k]
     if u.recover._shown:
@@ -890,7 +896,7 @@ def sc_resize():
     check("resize: 최소 폭에서 칩 4개 모두 표시, 2줄로 줄바꿈, 창 안", u.chipRows == 2
           and all(u.chips[k]._shown is True and rect_of(m, u.chips[k], u.h)[2] <= u.w for k in ("hunt", "growth", "ex1", "ex2"))
           and rect_of(m, u.chips.ex2, u.h)[1] < rect_of(m, u.chips.hunt, u.h)[1])
-    check("resize: 칩 줄이 늘어난 만큼 대화 영역 축소", abs(u.chatH - (520 - 64 - 142 - 34 - 6)) < 0.5, str(u.chatH))
+    check("resize: 칩 줄이 늘어난 만큼 대화 영역 축소", abs(u.chatH - (520 - 64 - 110 - 34 - 6)) < 0.5, str(u.chatH))
     check("resize: (이전 단언 유지) 칩이 창 폭 안", all(rect_of(m, u.chips[k], u.h)[2] <= u.w for k in ("hunt", "growth", "ex1", "ex2")
                                                if u.chips[k]._shown))
     u.frame.SetSize(u.frame, 5000, 5000)
@@ -2802,7 +2808,7 @@ def z_order_errors(m):
     u = A(m).ui
     bad = []
     pk, sk = zkey(m, u.settings), zkey(m, u.memShield)
-    below = [f for k in ("scroll", "newBtn", "input", "send", "check", "info", "recover", "grip") for f in z_subtree(u[k])]
+    below = [f for k in ("scroll", "newBtn", "input", "send", "info", "recover", "grip") for f in z_subtree(u[k])]
     below += [f for c in lua_list(u.chipOrder) for f in z_subtree(u.chips[c.key])]
     below += z_subtree(u.frame)[:1]
     for f in below:
@@ -2888,7 +2894,7 @@ def sc_zorder():
     sr = rect_of(m, sh, H)
     sp = u.scroll._point
     rects = {"chat": (sp[4], H + sp[5] - u.scroll._h, sp[4] + u.scroll._w, H + sp[5])}
-    for k in ("input", "send", "check", "info", "recover", "newBtn"):
+    for k in ("input", "send", "info", "recover", "newBtn"):
         r = rect_of(m, u[k], H)
         if r is not None:
             rects[k] = r
@@ -4297,13 +4303,12 @@ def sc_ghost_readonly():
     u = A(m).ui
     A(m).Ask("ask", L("읽기 전용 전 질문"))
     wait_idle(m)
-    hide_names = ["thr", "thrToggle", "input", "send", "count", "check", "checkLabel", "info", "slots", "notice", "recover", "grip"]
+    hide_names = ["thr", "thrToggle", "input", "send", "count", "info", "slots", "notice", "recover", "grip"]
 
     def shown(k):
         return u[k]._shown is not False
-    # 입력/옵션 상태를 바꿔 둔다: 초안, 정보 체크, 미리보기 열기
+    # 입력 상태를 바꿔 둔다: 초안, 미리보기 열기
     u.input.SetText(u.input, L("보내지 않은 초안"))
-    m.lua.execute(L("WowfAskDB.includeMeta = false"))
     u.info.Click(u.info)
     A(m).RefreshSafe()
     open_w, open_h = u.chatW, u.chatH
@@ -4340,7 +4345,7 @@ def sc_ghost_readonly():
           and u.preview._shown is not False, str([k for k in hide_names if not shown(k)]))
     check("ro: OFF -> 대화 영역 폭/높이 원래대로, 접힘 저장값 변화 없음", abs(u.chatW - open_w) < 0.5 and abs(u.chatH - open_h) < 0.5
           and not db.get("thrCollapsed"))
-    check("ro: OFF -> 입력 초안/체크 상태/미리보기 유지", U(u.input._text) == "보내지 않은 초안" and A(m).IncludeMeta() is False)
+    check("ro: OFF -> 입력 초안/미리보기 펼침 유지", U(u.input._text) == "보내지 않은 초안" and u.previewOpen is True)
     # 접힌 상태에서 ON -> OFF: 접힌 채 유지, 저장값 보존
     u.thrToggle.Click(u.thrToggle)
     collapsed_w = u.chatW
@@ -4431,7 +4436,7 @@ def sc_threads_limits():
     common("threads_cap", m)
 
     m = new_mock("threads_migrate", Backend())
-    m.lua.execute(L('WowfAskDB = { includeMeta = false, chat = { { r = "u", t = "옛 질문" }, { r = "b", lines = { "옛 답 {s:116}" }, '
+    m.lua.execute(L('WowfAskDB = { font = "game", chat = { { r = "u", t = "옛 질문" }, { r = "b", lines = { "옛 답 {s:116}" }, '
                     'refs = { { k = "s", id = 116, n = "Frostbolt" } } }, { r = "e", t = "오류" }, { r = "u", t = "옛 질문2" } } }'))
     boot(m)
     m.slash("")
@@ -4440,7 +4445,7 @@ def sc_threads_limits():
     th = db["threads"][tid]
     check("migrate: 이전 chat -> 스레드 '이전 대화' 하나(턴 2), 원본 chat 유지, 설정 유지", len(db["threads"]) == 1 and th["title"] == "이전 대화"
           and [th["turns"][k]["q"] for k in sorted(th["turns"])] == ["옛 질문", "옛 질문2"] and len(db["chat"]) == 4
-          and db["includeMeta"] is False and db["global"]["migratedChat"] is True, str(th))
+          and db["font"] == "game" and db["global"]["migratedChat"] is True, str(th))
     check("migrate: 복원 말풍선(질문/답/질문) + 답 링크(refs 있음)", chat_roles(m) == ["user", "bot", "user"] and len(A(m).ui.layout) == 3
           and "|Hwfa:s:116|h" in text(A(m).ui.bubbles[A(m).chat[2].id].body), f"{chat_roles(m)} {len(A(m).ui.layout)}")
     check("migrate: 이전 때 THREAD 프레임 없음", not thread_frames(m))
@@ -4463,10 +4468,10 @@ def sc_threads_limits():
     check("notid: 대화 구분 전송 끔 -> Q 에 tid/tn 없음, THREAD 없음, 미리보기 '대화 구분' 없음, RESET 없음",
           "tid" not in q and "tn" not in q and not thread_frames(m) and "대화 구분" not in ui(m, "preview")
           and not frames(m, "RESET"), str(q))
-    m.lua.execute(L("WowfAskDB.includeMeta = false"))
+    m.lua.execute(L('WowfAskDB.font = "game"'))
     A(m).ChatClearAll()
     db = db_of(m)
-    check("clearall: 모든 대화 지움 -> 새 스레드 1개, 설정(includeMeta, global)과 chars 유지", len(db["threads"]) == 1 and db["includeMeta"] is False
+    check("clearall: 모든 대화 지움 -> 새 스레드 1개, 설정(font, global)과 chars 유지", len(db["threads"]) == 1 and db["font"] == "game"
           and db["global"]["sendTid"] is False and "chars" in db and len(A(m).chat) == 0)
     common("threads_notid", m)
 
@@ -6635,7 +6640,7 @@ def sc_font():
 
 SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt_growth), ("cache", sc_cache),
              ("timeout", sc_timeout), ("error", sc_error), ("exhaust", sc_exhaust), ("reload", sc_reload),
-             ("combat", sc_combat), ("api_missing", sc_api_missing), ("ask", sc_ask), ("meta_off", sc_meta_off),
+             ("combat", sc_combat), ("api_missing", sc_api_missing), ("ask", sc_ask), ("meta_always", sc_meta_always),
              ("size", sc_size), ("cancel", sc_cancel), ("fallback", sc_fallback), ("secret", sc_secret),
              ("widgets", sc_widgets), ("bubbles", sc_bubbles), ("lazy_height", sc_lazy_height),
              ("scroll", sc_scroll), ("pending", sc_pending_cancel_retry), ("reset_restore", sc_reset_restore),
