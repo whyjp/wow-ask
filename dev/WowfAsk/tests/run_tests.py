@@ -6349,7 +6349,8 @@ def sc_settings_tabs():
     u = A(m).ui
     pt = lua_list(u.setTabs)[1]
     check("settings_tabs: 페르소나 연결 함수가 있으면 그 본문 프레임을 받아 호출되고 안내 한 줄은 없다, 높이 = 100 + 닫기 줄 36",
-          m.g.WowfAsk_personaParent is not None and m.g.rawequal(m.g.WowfAsk_personaParent, pt.body) and u.personaNote is None and pt.h == 136 and u.setTab == "persona", str((pt.h, u.personaNote)))
+          m.g.WowfAsk_personaParent is not None and m.g.rawequal(m.g.WowfAsk_personaParent, u.personaHost) and m.g.rawequal(u.personaHost._parent, pt.body)
+          and u.personaNote is None and pt.h == 136 and u.setTab == "persona", str((pt.h, u.personaNote)))
     n_ref = u.personaRefreshed
     m.slash("설정")
     m.slash("설정 페르소나")
@@ -6357,9 +6358,22 @@ def sc_settings_tabs():
     common("settings_tabs_persona", m)
     m = theme_mock("set_tabs_persona_err", "Human", "Alliance")
     m.slash("")
-    m.lua.execute(L("WowfAsk.ui.buildPersonaTab = function(parent) error('boom') end"))
+    m.lua.execute(L("""WowfAsk.ui.buildPersonaTab = function(parent)
+      WowfAsk_personaHalf = CreateFrame("Frame", nil, parent); WowfAsk_personaFs = parent:CreateFontString(nil, "OVERLAY"); WowfAsk_personaFs:SetText("반쯤 만든 글")
+      error('boom') end"""))
     m.slash("설정 페르소나")
-    check("settings_tabs: 페르소나 연결 함수가 오류를 내도 안내 한 줄로 대체(창은 계속 동작)", text(A(m).ui.personaNote) == "페르소나 설정은 준비 중입니다" and A(m).ui.settings._shown is True)
+    check("settings_tabs: 페르소나 연결 함수가 오류를 내면 만들던 상자를 숨기고(남은 위젯 없음) 안내 한 줄로 대체, 창은 계속 동작",
+          text(A(m).ui.personaNote) == "페르소나 설정은 준비 중입니다" and A(m).ui.settings._shown is True and A(m).ui.personaHost is None
+          and m.g.WowfAsk_personaHalf._parent is not None and m.g.WowfAsk_personaHalf._parent._shown is False and lua_list(A(m).ui.setTabs)[1].h == 116)
+    # 높이 상한: 최소 창 높이 - 제목 64 - 탭 줄 36 - 닫기 줄 36 = 384(닫기 줄 포함 본문 420)
+    for ret, want, why in (("999", 420, "상한 초과"), ("-5", 116, "음수"), ("'abc'", 116, "숫자 아님"), ("0/0", 116, "NaN"), ("200", 236, "정상")):
+        mp = theme_mock("set_tabs_persona_h", "Human", "Alliance")
+        mp.slash("")
+        mp.lua.execute(L("WowfAsk.ui.buildPersonaTab = function(parent) return %s end" % ret))
+        mp.slash("설정 페르소나")
+        up = A(mp).ui
+        pth = lua_list(up.setTabs)[1].h
+        check(f"settings_tabs: 페르소나 연결 함수 높이 {why}({ret}) -> 본문 높이 {want}, 창 높이가 최소 창 높이 안", pth == want and 36 + pth <= A(mp).MIN_H - 64, str((pth, want)))
     # 기본 탭 구역 목록: 구역을 하나 더하면 아래에 붙고 높이가 늘어난다
     m0 = theme_mock("set_tabs_sec0", "Human", "Alliance")
     m0.slash("")
@@ -6461,7 +6475,25 @@ def sc_race_faction():
     m.slash("종족색 인간")
     m.slash("종족색 얼라 공통")
     m.slash("종족색 off")
-    check("race_faction: 진영을 모르면 종족/공통 거부, 끄기는 가능", sum(1 for x in m.chat[n:] if REFUSE_R in x) == 1 and sum(1 for x in m.chat[n:] if REFUSE_C in x) == 1 and db_of(m)["raceTheme"] == "off")
+    check("race_faction: 진영을 모르면 종족/공통은 '진영을 확인한 뒤 고를 수 있습니다.' 로 거부(반대 진영 문구 아님), 끄기는 가능",
+          sum(1 for x in m.chat[n:] if "진영을 확인한 뒤 고를 수 있습니다." in x) == 2 and not any(REFUSE_R in x or REFUSE_C in x for x in m.chat[n:]) and db_of(m)["raceTheme"] == "off", str(m.chat[n:]))
+    ok, why = A(m).Theme.SetSetting("Human")
+    check("race_faction: 진영을 모를 때 Theme.SetSetting(종족) = false, 이유 nofaction", ok is False and U(why) == "nofaction")
+    # 저장값 '끄기'/직접 선택 중에 진영이 늦게 읽혀도 열린 설정 화면의 선택 목록이 바뀐다(팔레트가 같아도 알림)
+    for sv_val, why in ("off", "끄기"), ("Human", "저장된 종족(진영 모름 동안 자동으로 해석)"):
+        ml = theme_mock("race_fac_late", "Human", "Alliance", sv='WowfAskDB = { raceTheme = "%s" }' % sv_val, noFaction=True)
+        ml.slash("")
+        ml.slash("설정")
+        ul = A(ml).ui
+        before = sorted(vis_theme(ul))
+        ml.mock.noFaction = False
+        A(ml).Theme.Reload()
+        check(f"race_faction: {why} - 진영이 늦게 읽히면 열린 설정 화면의 버튼이 자동, 끄기 -> 얼라이언스 선택 8개로 바뀐다",
+              before == ["auto", "off"] and sorted(vis_theme(ul)) == sorted(ALLI), str((before, vis_theme(ul))))
+        ml.mock.faction = "Horde"
+        ml.mock.raceFile = "Orc"
+        A(ml).Theme.Reload()
+        check(f"race_faction: {why} - 진영이 호드로 바뀌어도 갱신", sorted(vis_theme(ul)) == sorted(HORD), str(vis_theme(ul)))
     common("race_faction_n", m)
     # 저장값: 반대 진영, 모르는 값 -> 자동으로 해석, 저장값은 지우지 않는다. 진영이 같아지면 다시 적용
     m = theme_mock("race_fac_sv", "Human", "Alliance", sv='WowfAskDB = { raceTheme = "Tauren" }')

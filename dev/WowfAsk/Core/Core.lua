@@ -241,7 +241,7 @@ end
 -- UI 층 순서 (strata / level). 모든 UI 프레임의 기준은 이 표 한 곳. README "UI 층 순서" 참고.
 -- 규칙: 프레임 level = 층 level + offset. 층에 등록되지 않은 하위 프레임(템플릿이 만든 것 포함)은 부모 level+1
 -- 로 재귀 설정한다. 층 사이 간격(10)은 한 층 안의 최대 깊이보다 커야 한다(대화 층: 스크롤 0, 내용 +1, 말풍선 +2,
--- 말풍선의 하위 +3). 오버레이(기억 패널)와 가림막은 strata 를 한 단계 위로 올려 level 이 흔들려도 대화 위에 있다.
+-- 말풍선의 하위 +3). 오버레이(설정 창)와 가림막은 strata 를 한 단계 위로 올려 level 이 흔들려도 대화 위에 있다.
 ---------------------------------------------------------------------------
 A.Z = {
   launcher = { strata = "MEDIUM", level = 10 },            -- 실행 아이콘 (UIParent 직속)
@@ -252,8 +252,8 @@ A.Z = {
   alert    = { strata = "DIALOG", level = 42 },            -- 슬롯 소진 복구 버튼
   grip     = { strata = "DIALOG", level = 44 },            -- 크기 조절 손잡이
   header   = { strata = "DIALOG", level = 50 },            -- 제목 줄(+0), 기억/투명 모드/X(+1)
-  modal    = { strata = "FULLSCREEN_DIALOG", level = 10 }, -- 기억 패널 가림막 (헤더 아래 창 전체, 마우스·휠 흡수)
-  overlay  = { strata = "FULLSCREEN_DIALOG", level = 20 }, -- 기억 패널·설정 패널(+0)과 그 자식(+1~)
+  modal    = { strata = "FULLSCREEN_DIALOG", level = 10 }, -- 설정 창 가림막 (헤더 아래 창 전체, 마우스·휠 흡수)
+  overlay  = { strata = "FULLSCREEN_DIALOG", level = 20 }, -- 설정 창(기억 탭 포함, +0)과 그 자식(+1~)
   tooltip  = { strata = "TOOLTIP" },                       -- GameTooltip (클라이언트 기본값, 건드리지 않음)
 }
 A.zFrames = {}   -- ApplyZ 를 거친 프레임 (적용 순서 = 생성 순서; ReapplyZ 가 같은 순서로 다시 적용)

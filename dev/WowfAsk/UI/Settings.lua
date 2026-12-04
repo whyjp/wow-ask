@@ -21,6 +21,8 @@ local THEME_COLS, THEME_BTN_W = 4, 120   -- 종족 색 선택 버튼 격자(4열
 local SET_STATUS_X = 150        -- 상태 칸 시작 x (이름 칸 40~150, 폭 = 540-150-12 = 378)
 local SECTION_GAP = 14          -- 기본 탭 구역 사이 간격
 local PERSONA_H = 80            -- 페르소나 탭 안내 한 줄 + 여백(연결 함수가 높이를 안 돌려줄 때의 기본 높이)
+-- 연결 함수가 돌려주는 내용 높이의 상한: 최소 창 높이 - 제목 줄 - 탭 줄 - 닫기 줄. 넘기면 이 값으로 줄인다(창이 최소 크기에서도 창 안에 들어간다)
+local PERSONA_MAX_H = A.MIN_H - HEADER_H - 36 - 36
 
 local function statusColor(kind)
   if kind == "ok" then return C.ok[1], C.ok[2], C.ok[3] end
@@ -122,14 +124,24 @@ local function refreshBasic()
 end
 
 ---------------------------------------------------------------------------
--- 페르소나 탭: 입력 화면은 다른 곳에서 만든다. U.buildPersonaTab(parent) -> (선택) 내용 높이(닫기 줄 제외).
+-- 페르소나 탭: 입력 화면은 다른 곳에서 만든다. U.buildPersonaTab(parent) -> (선택) 내용 높이(닫기 줄 제외, 상한 PERSONA_MAX_H). parent 는 탭 본문 안의 전용 상자.
 -- 함수가 없거나 오류를 내면 안내 한 줄. U.refreshPersonaTab() 이 있으면 설정을 열고 바꿀 때마다 불린다.
 ---------------------------------------------------------------------------
 local function buildPersona(body)
   local h
   if type(U.buildPersonaTab) == "function" then
-    local ok, ret = pcall(U.buildPersonaTab, body)
-    if ok then h = type(ret) == "number" and ret or PERSONA_H end
+    -- 연결 함수는 전용 상자(host)에 만든다: 오류가 나면 상자를 통째로 숨겨 반쯤 만든 위젯이 남지 않게 한다
+    local host = makeFrame("Frame", nil, body, {})
+    call(host, "SetPoint", "TOPLEFT", body, "TOPLEFT", 0, 0)
+    call(host, "SetSize", PW, PERSONA_MAX_H)
+    local ok, ret = pcall(U.buildPersonaTab, host)
+    if ok then
+      h = (type(ret) == "number" and ret == ret and ret > 0) and math.min(ret, PERSONA_MAX_H) or PERSONA_H
+      U.personaHost = host
+    else
+      call(host, "Hide")
+      U.personaHost = nil
+    end
   end
   if not h then
     local t = makeText(body, FONT)
@@ -314,7 +326,8 @@ function A.ThemeSlash(arg)
   if not id then A.Print("알 수 없는 값입니다: " .. arg .. " (auto, off, 이 진영의 종족 키 또는 한글 이름)"); return end
   local ok, why = T.SetSetting(id)
   if not ok then
-    if why == "faction" then A.Print(T.BASE[id] and "이 캐릭터의 진영에서는 고를 수 없는 선택입니다." or "이 캐릭터의 진영에서는 고를 수 없는 종족입니다.")
+    if why == "nofaction" then A.Print("진영을 확인한 뒤 고를 수 있습니다.")
+    elseif why == "faction" then A.Print(T.BASE[id] and "이 캐릭터의 진영에서는 고를 수 없는 선택입니다." or "이 캐릭터의 진영에서는 고를 수 없는 종족입니다.")
     else A.Print("알 수 없는 값입니다: " .. arg) end
     return
   end

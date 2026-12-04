@@ -18,7 +18,7 @@ T.SEMANTIC = {
     warn = "#ffd133",                         -- 근거가 약합니다, 경고
     salvage = "#ffa859",                      -- 일부 확인된 사실만
     hot = "#ff8026",                          -- 슬롯 부족, 안 읽은 점, 멈춤 후보
-    shade = "#0000008c",                      -- 기억 패널 가림막(검정 55%)
+    shade = "#0000008c",                      -- 설정 창 가림막(검정 55%)
     disabledTint = "#454545",                 -- 틴트한 버튼의 비활성 그림 곱셈 색
     link = "#73b8ff",                         -- 취소, 다시 시도, 알림 글(클릭할 수 있음 = 파랑)
     ok = "#66ff66",                           -- 설정 화면 '활성'
@@ -195,21 +195,21 @@ function T.Setting()
   return effective(faction)
 end
 
--- 결과 { race=키|nil, faction=진영, source="off"|"common"|"manual"|"race"|"faction"|"default", setting=유효 선택 }
+-- 결과 { race=키|nil, faction=팔레트 바탕 진영, detected=플레이어 진영|nil, source="off"|"common"|"manual"|"race"|"faction"|"default", setting=유효 선택 }
 function T.Resolve()
   local race, faction = T.Detect()
   local setting = effective(faction)
-  if setting == "off" then return { faction = T.DEFAULT_FACTION, source = "off", setting = setting } end
-  if T.BASE[setting] then return { faction = setting, source = "common", setting = setting } end
+  if setting == "off" then return { faction = T.DEFAULT_FACTION, detected = faction, source = "off", setting = setting } end
+  if T.BASE[setting] then return { faction = setting, detected = faction, source = "common", setting = setting } end
   local key, source
   if setting ~= "auto" then key, source = setting, "manual"
   elseif race and T.RACE[race] then key, source = race, "race" end
   if key then
     local r = T.RACE[key]
-    return { race = key, faction = r.faction or faction or T.DEFAULT_FACTION, source = source, setting = setting }
+    return { race = key, faction = r.faction or faction or T.DEFAULT_FACTION, detected = faction, source = source, setting = setting }
   end
-  if faction then return { faction = faction, source = "faction", setting = setting } end
-  return { faction = T.DEFAULT_FACTION, source = "default", setting = setting }
+  if faction then return { faction = faction, detected = faction, source = "faction", setting = setting } end
+  return { faction = T.DEFAULT_FACTION, detected = faction, source = "default", setting = setting }
 end
 
 ---------------------------------------------------------------------------
@@ -218,7 +218,8 @@ end
 local listeners = {}
 function T.OnChange(fn) listeners[#listeners + 1] = fn end
 
-local function infoKey(i) return (i.faction or "") .. "|" .. (i.race or "") end
+-- 팔레트가 같아도 플레이어 진영(detected)이 바뀌면 알린다: 설정 화면의 선택 목록이 진영에 따라 달라진다(끄기, 직접 선택 중에도)
+local function infoKey(i) return (i.faction or "") .. "|" .. (i.race or "") .. "|" .. (i.detected or "") end
 
 -- 현재 { palette, info }. 처음 부르면 계산한다.
 function T.Current()
@@ -243,12 +244,12 @@ function T.Reload(force)
 end
 
 -- 저장하고 즉시 반영. v = "auto" | "off" | 진영 키(공통) | 종족 키.
--- 실패하면 false, 이유: "unknown"(모르는 값) | "faction"(이 캐릭터의 진영에서 고를 수 없음)
+-- 실패하면 false, 이유: "unknown"(모르는 값) | "faction"(이 캐릭터의 진영에서 고를 수 없음) | "nofaction"(진영을 읽지 못해 고를 수 없음)
 function T.SetSetting(v)
   if T.ALIAS[v] then v = T.ALIAS[v] end
   if not (v == "auto" or v == "off" or T.BASE[v] or (T.RACE[v] and T.RACE[v].listed)) then return false, "unknown" end
   local _, faction = T.Detect()
-  if not T.Allowed(v, faction) then return false, "faction" end
+  if not T.Allowed(v, faction) then return false, (faction == "Alliance" or faction == "Horde") and "faction" or "nofaction" end
   local db = A.DB()
   db.raceTheme = (v ~= "auto") and v or nil
   T.Reload(true)

@@ -213,7 +213,7 @@ local function buildChatArea(f)
   call(U.scroll, "SetScript", "OnMouseWheel", function(_, delta) A.ScrollBy(-(delta or 0) * 48) end)
   U.scrollPos, U.maxScroll = 0, 0
   A.BuildThreadPanel(f)   -- 좌측 세로 대화 목록 (controls 층)
-  -- 스크롤바 (직접 만든 얇은 트랙 + 썸, controls 층: 말풍선 위, 기억 패널/가림막 아래)
+  -- 스크롤바 (직접 만든 얇은 트랙 + 썸, controls 층: 말풍선 위, 설정 창/가림막 아래)
   A.BuildScrollBar(f)
   U.newBtn = makeButton(f, "WowfAskNewButton", "↓ 새 답변", 110, 22, "float")
   call(U.newBtn, "SetScript", "OnClick", function() A.ScrollToBottom() end)
