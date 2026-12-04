@@ -1887,7 +1887,7 @@ def sc_state_push():
     check("state: quests_done 범위 압축", state_data(m, "quests_done") == [["100-103"], ["150"], ["200-201"]], str(state_data(m, "quests_done")))
     eq = state_data(m, "equipment")
     check("state: equipment 슬롯/아이템/인챈트/보석 + ilvl", ["16", "2493", "1897", "41"] in eq and ["ilvl", "31", "", ""] in eq, str(eq))
-    check("state: stats/reputation/spells/buffs/group", ["sta", "23"] in state_data(m, "stats") and ["76", "5", "1500", "6000"] in state_data(m, "reputation")
+    check("state: stats/reputation/spells/buffs/group", ["sta", "23"] in state_data(m, "stats") and any(r[:4] == ["76", "5", "1500", "6000"] for r in state_data(m, "reputation"))
           and ["6603"] in state_data(m, "spells") and ["2001", "d"] in state_data(m, "buffs") and ["n", "0"] in state_data(m, "group"),
           str(state_data(m, "reputation")))
     check("state: 2단계(bags/money) 기본 꺼짐, GetMoney 미호출", not state_frames(m, "bags") and "GetMoney" not in list(m.mock.forbidden.values()))
@@ -2289,6 +2289,141 @@ def sc_state_budget():
     pid = fnv1a("Player-4321-0A1B2C3D")
     check("preview: 캐릭터 구분 해시 + 상태 버전 N종", f"캐릭터 구분 해시 {pid}" in pv and "상태 버전 12종" in pv, pv)
     common("state_budget", m)
+
+
+# ---------------------------------------------------------------------------- 평판 수집 (fix/rep-collect)
+REP_LABELS = ('FACTION_STANDING_LABEL4 = "중립"; FACTION_STANDING_LABEL5 = "약간 우호적"; FACTION_STANDING_LABEL6 = "우호적"; ')
+REP_FIX = ('MOCK.rep = { headers = { '
+           '{ name = "호드", collapsed = false, kids = { {id=76,name="오그리마",standing=5,min=3000,max=9000,value=4500}, '
+           '{id=530,name="센진 부족",standing=4,min=0,max=3000,value=1200}, '
+           '{id=21,name="빌지워터 무역 회사",standing=4,min=0,max=3000,value=0,inactive=true} } }, '
+           '{ name = "전장", collapsed = true, kids = { {id=729,name="서리늑대 부대",standing=6,min=9000,max=21000,value=10000,war=true}, '
+           '{id=1168,name="비밀 길드",standing=4,min=0,max=3000,value=5} } } } }; ')
+REP_WANT = [["729", "6", "1000", "12000", "서리늑대 부대", "우호적", "10000", "전장", "w"],
+            ["76", "5", "1500", "6000", "오그리마", "약간 우호적", "4500", "호드", ""],
+            ["530", "4", "1200", "3000", "센진 부족", "중립", "1200", "호드", ""],
+            ["21", "4", "0", "3000", "빌지워터 무역 회사", "중립", "0", "호드", "i"]]
+
+
+def rep_mock(name, mode, fixture=REP_FIX, extra="", wait=60):
+    m = new_mock(name, Backend(default={"delay": 0.5}))
+    m.lua.execute(L(REP_LABELS + fixture + "MOCK.RepInstall('" + mode + "'); " + extra))
+    boot(m)
+    m.advance(wait)
+    return m
+
+
+def rep_ver(m):
+    return m.to_py(m.g.WowfAskDB)["chars"][fnv1a("Player-4321-0A1B2C3D")]["ver"].get("reputation")
+
+
+def sc_reputation():
+    print("[reputation] 평판 수집: C_Reputation(현대형)/구형 전역/둘 다/없음, 접힌 머리글 펼침 후 복원, 자기 이벤트 무시, 상한, 시크릿, 단계 이름")
+    for mode in ("modern", "legacy", "both"):
+        m = rep_mock("rep_" + mode, mode)
+        rec = state_data(m, "reputation")
+        check(f"rep_{mode}: 접힌 머리글 아래 진영까지 수집, 길드 제외, 높은 단계 순, 필드(id,단계,값,폭,이름,단계명,절대,머리글,플래그)",
+              rec == REP_WANT, str(rec))
+        check(f"rep_{mode}: 접힌 머리글은 펼쳐 읽고 원래대로 접음(펼침 1, 접음 1)",
+              m.to_py(m.g.MOCK.repCalls) == {"expand": 1, "collapse": 1} and m.g.MOCK.rep.headers[2].collapsed is True,
+              str(m.to_py(m.g.MOCK.repCalls)))
+        check(f"rep_{mode}: 수집이 일으킨 UPDATE_FACTION 은 버전을 올리지 않음", rep_ver(m) in (None, 0), str(rep_ver(m)))
+        m.mock.Fire("UPDATE_FACTION")
+        m.advance(1.5)
+        check(f"rep_{mode}: 실제 UPDATE_FACTION 은 버전 +1", rep_ver(m) == 1, str(rep_ver(m)))
+        # 사용자가 이미 펼쳐 둔 상태는 접지 않는다
+        m.lua.execute("MOCK.rep.headers[2].collapsed = false; MOCK.repCalls.expand = 0; MOCK.repCalls.collapse = 0")
+        A(m).HandleWant(m.lua.table_from({1: "reputation"}))
+        m.advance(3)
+        check(f"rep_{mode}: 펼쳐진 머리글은 그대로(호출 없음)", m.to_py(m.g.MOCK.repCalls) == {"expand": 0, "collapse": 0}
+              and m.g.MOCK.rep.headers[2].collapsed is False, str(m.to_py(m.g.MOCK.repCalls)))
+        common("rep_" + mode, m)
+    # API 없음: 조용히 생략, 에러 없음
+    m = rep_mock("rep_none", "none")
+    check("rep_none: API 가 없으면 reputation 을 보내지 않음(다른 카테고리는 그대로)", not state_frames(m, "reputation") and state_frames(m, "quests"))
+    common("rep_none", m)
+    # 아직 준비 전(행 0개): 보내지 않고, 준비된 뒤 want 로 수집
+    m = rep_mock("rep_late", "modern", "MOCK.rep = { headers = {} }; ")
+    check("rep_late: 행이 0개(로그인 직후)면 빈 목록을 보내지 않음", not state_frames(m, "reputation"))
+    m.lua.execute(L(REP_FIX))
+    A(m).HandleWant(m.lua.table_from({1: "reputation"}))
+    m.advance(3)
+    check("rep_late: 준비된 뒤 want 로 수집", state_data(m, "reputation") == REP_WANT, str(state_data(m, "reputation")))
+    common("rep_late", m)
+    # 성별 단계 이름
+    m = rep_mock("rep_female", "modern", extra='UnitSex = function() return 3 end; FACTION_STANDING_LABEL5_FEMALE = "약간 우호적(여)"; ')
+    rec = state_data(m, "reputation")
+    check("rep_female: 여성 캐릭터는 _FEMALE 단계 이름, 없는 단계는 기본 이름", [r[5] for r in rec] == ["우호적", "약간 우호적(여)", "중립", "중립"], str(rec))
+    # 전역 문자열이 없으면 한국어 표 폴백
+    m = rep_mock("rep_nolabel", "modern", extra='FACTION_STANDING_LABEL4 = nil; FACTION_STANDING_LABEL5 = nil; FACTION_STANDING_LABEL6 = nil; ')
+    check("rep_nolabel: FACTION_STANDING_LABEL 이 없으면 내장 한국어 표", [r[5] for r in state_data(m, "reputation")] == ["우호적", "약간 우호적", "중립", "중립"],
+          str(state_data(m, "reputation")))
+    # 시크릿: 값/이름을 못 읽는 진영은 건너뜀
+    m = rep_mock("rep_secret", "modern", extra='MOCK.S["repname76"] = "secret"; MOCK.S["repvalue"] = "secret"; ')
+    check("rep_secret: 읽을 수 있는 진영이 0개면 보내지 않음(저장된 값을 빈 목록으로 덮지 않음), 에러 없음", not state_frames(m, "reputation"))
+    common("rep_secret", m)
+    m = rep_mock("rep_secret1", "legacy", extra='MOCK.S["repname76"] = "secret"; ')
+    check("rep_secret1: 이름만 시크릿이면 그 진영만 빠짐", [r[0] for r in state_data(m, "reputation")] == ["729", "530", "21"], str(state_data(m, "reputation")))
+    common("rep_secret1", m)
+    # 펼침/접힘 이벤트가 늦게 도착하는 클라이언트(0.1초 뒤): 자기 이벤트로 버전이 오르지 않음
+    m = rep_mock("rep_defer", "modern", extra="MOCK.repDefer = 0.1; ")
+    check("rep_defer: 늦게 도착한 UPDATE_FACTION 도 무시(버전 그대로), 수집은 정상", rep_ver(m) in (None, 0) and state_data(m, "reputation") == REP_WANT,
+          str(rep_ver(m)))
+    common("rep_defer", m)
+    # 접는 함수가 없으면 펼치지 않는다(사용자 창을 되돌릴 수 없으므로): 접힌 머리글 아래는 생략
+    m = rep_mock("rep_nocollapse", "modern", extra="C_Reputation.CollapseFactionHeader = nil; ")
+    check("rep_nocollapse: Collapse 가 없으면 펼치지 않고 보이는 진영만", sorted(r[0] for r in state_data(m, "reputation")) == ["21", "530", "76"]
+          and m.to_py(m.g.MOCK.repCalls)["expand"] == 0 and m.g.MOCK.rep.headers[2].collapsed is True, str(m.to_py(m.g.MOCK.repCalls)))
+    common("rep_nocollapse", m)
+    # 접힌 머리글 3개 + 중첩: 복원은 뒤쪽 행부터(앞에서부터 접으면 뒤 머리글의 행 번호가 밀려 복원이 빠진다)
+    nest = ('MOCK.rep = { headers = { '
+            '{ name = "가", collapsed = true, kids = { {id=101,name="가1",standing=4,min=0,max=3000,value=10}, '
+            '{ name = "가-안쪽", collapsed = true, kids = { {id=102,name="가2",standing=4,min=0,max=3000,value=20} } } } }, '
+            '{ name = "나", collapsed = true, kids = { {id=201,name="나1",standing=4,min=0,max=3000,value=30} } }, '
+            '{ name = "다", collapsed = true, kids = { {id=301,name="다1",standing=4,min=0,max=3000,value=40} } } } }; ')
+    nest_state = ("{ MOCK.rep.headers[1].collapsed, MOCK.rep.headers[1].kids[2].collapsed, MOCK.rep.headers[2].collapsed, MOCK.rep.headers[3].collapsed }")
+    for mode in ("modern", "legacy"):
+        m = rep_mock("rep_nest_" + mode, mode, nest)
+        ids = sorted(int(r[0]) for r in state_data(m, "reputation"))
+        st = m.to_py(m.lua.eval(nest_state))
+        calls = m.to_py(m.g.MOCK.repCalls)
+        check(f"rep_nest_{mode}: 접힌 머리글 4개(중첩 포함) 아래 진영 모두 수집", ids == [101, 102, 201, 301], str(ids))
+        check(f"rep_nest_{mode}: 뒤쪽 행부터 복원 -> 4개 모두 원래대로 접힘(펼침 4, 접음 4)",
+              list(st.values()) == [True, True, True, True] and calls == {"expand": 4, "collapse": 4}, str((st, calls)))
+        common("rep_nest_" + mode, m)
+    # 스캔이 펼친 뒤에 에러로 끝나도: 접어 두고, repBusy 해제, 에러는 보고, 전송 없음
+    def fail_at(n):
+        return ('MOCK.repReads = 0; local _cp = WowfAsk.CallP; WowfAsk.CallP = function(path, ...) '
+                'if path == "C_Reputation.GetFactionDataByIndex" and MOCK.repReads + 1 == ' + str(n) + ' then MOCK.repReads = MOCK.repReads + 1; error("boom") end '
+                'return _cp(path, ...) end; ')
+    base = rep_mock("rep_reads", "modern", nest)
+    total_reads = int(base.g.MOCK.repReads)            # 정상 수집 1회의 행 읽기 수(스캔 + 복원 4)
+    m = rep_mock("rep_scanerr", "modern", nest, wait=0)
+    m.lua.execute(L(fail_at(7)))                       # 스캔 7번째 읽기(머리글 3개를 펼친 뒤)에서 터뜨림
+    A(m).HandleWant(m.lua.table_from({1: "reputation"}))
+    m.advance(5)
+    st = m.to_py(m.lua.eval(nest_state))
+    check("rep_scanerr: 스캔 도중 에러여도 이미 펼친 머리글은 접고 repBusy 해제, 전송 없음",
+          list(st.values()) == [True, True, True, True] and A(m).repBusy is False and not state_frames(m, "reputation"), str((st, A(m).repBusy)))
+    check("rep_scanerr: 에러는 보고됨", len(list(A(m).errors.values())) >= 1 or len(m.lua_errors) >= 1)
+    # 복원 루프 안에서 에러(복원 읽기 2번째): repBusy 는 풀리고 나머지 머리글은 복원, 에러 보고
+    m = rep_mock("rep_resterr", "modern", nest, wait=0)
+    m.lua.execute(L(fail_at(total_reads - 2)))
+    A(m).HandleWant(m.lua.table_from({1: "reputation"}))
+    m.advance(5)
+    st = list(m.to_py(m.lua.eval(nest_state)).values())
+    check("rep_resterr: 복원 중 에러여도 repBusy 해제, 나머지 3개는 접힘, 전송 없음, 에러 보고",
+          A(m).repBusy is False and st.count(True) == 3 and not state_frames(m, "reputation")
+          and (len(list(A(m).errors.values())) >= 1 or len(m.lua_errors) >= 1), str((st, A(m).repBusy)))
+    # 상한: 150개 -> 120개(높은 단계 우선) + 개수 표기
+    big = ('MOCK.rep = { headers = { { name = "많음", collapsed = true, kids = {} } } }; '
+           'for i = 1, 150 do MOCK.rep.headers[1].kids[i] = { id = 2000 + i, name = "진영" .. i, standing = (i % 8) + 1, min = 0, max = 1000, value = i } end; ')
+    m = rep_mock("rep_cap", "modern", big)
+    rec = state_data(m, "reputation")
+    check("rep_cap: 150개 중 120개 + 'x,전체,보낸 수'", len(rec) == 121 and rec[-1] == ["x", "150", "120"], str((len(rec), rec[-1])))
+    check("rep_cap: 높은 단계 우선(공경 8 먼저, 남은 건 낮은 단계)", rec[0][1] == "8" and all(int(r[1]) >= 2 for r in rec[:-1]) and rec[0][0] != "x", str(rec[:2]))
+    check("rep_cap: 접힌 머리글 복원", m.g.MOCK.rep.headers[1].collapsed is True)
+    common("rep_cap", m)
 
 
 # ---------------------------------------------------------------------------- 1Q-N답
@@ -4814,7 +4949,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("waypoint_fallback", sc_waypoint_fallback), ("godjohnson", sc_godjohnson), ("map_fallback", sc_map_fallback), ("settings", sc_settings), ("long_answer", sc_long_answer),
              ("state_push", sc_state_push), ("state_split", sc_state_split), ("state_combat_want", sc_state_combat_want),
              ("state_taxi", sc_state_taxi), ("state_dirty", sc_state_dirty), ("state_panel", sc_state_panel),
-             ("rpc_rules", sc_rpc_rules), ("rpc_exec", sc_rpc_exec), ("rpc_guard", sc_rpc_guard), ("state_budget", sc_state_budget),
+             ("rpc_rules", sc_rpc_rules), ("rpc_exec", sc_rpc_exec), ("rpc_guard", sc_rpc_guard), ("state_budget", sc_state_budget), ("reputation", sc_reputation),
              ("multi_fast_deep", sc_multi_fast_deep), ("multi_variants", sc_multi_variants), ("window", sc_window),
              ("localdb", sc_localdb), ("zorder", sc_zorder), ("drag", sc_drag), ("threads", sc_threads), ("threads_limits", sc_threads_limits), ("thread_panel", sc_thread_panel), ("ghost", sc_ghost), ("ghost_readonly", sc_ghost_readonly),
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),

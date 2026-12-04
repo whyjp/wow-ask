@@ -38,8 +38,11 @@ _SCHEMA: dict[str, list[tuple[str, str, bool]]] = {
     "equipment": [("slot", "int", True), ("itemID", "int", True), ("ench", "int", False),
                   ("gem1", "int", False), ("gem2", "int", False), ("gem3", "int", False), ("gem4", "int", False)],
     "stats": [("name", "str", True), ("value", "int", True)],
+    # standing=단계 1~8(증오~공경), value=단계 안에서 쌓은 값, max=그 단계 폭, grade=게임 UI 단계 이름, total=절대 수치,
+    # parent=평판 창 머리글, flags=w(전쟁 중) i(비활성). 앞 4개는 구형 애드온 호환(뒤쪽 필드가 없으면 빈 값/0).
     "reputation": [("factionID", "int", True), ("standing", "int", False), ("value", "int", False),
-                   ("max", "int", False)],
+                   ("max", "int", False), ("name", "str", False), ("grade", "str", False), ("total", "int", False),
+                   ("parent", "str", False), ("flags", "str", False)],
     "group": [("key", "str", True), ("value", "str", False)],
     "buffs": [("id", "int", True), ("kind", "str", False)],
     # 2단계
@@ -102,7 +105,8 @@ MAX_META = 10
 # 다시 요청하는 최소 간격을 늘린다(지수 백오프와 비교해 더 긴 쪽).
 _AGENT_TTL_ONLY = {"quest_pois"}
 _MIN_REPEAT = {"quest_pois": 60}
-_FIELD_CAP = {"obj": 120, "title": 120, "text": 120, "name": 80, "zone": 80, "key": 40, "kind": 20, "diff": 40}
+_FIELD_CAP = {"obj": 120, "title": 120, "text": 120, "name": 80, "zone": 80, "key": 40, "kind": 20, "diff": 40,
+              "grade": 20, "parent": 60, "flags": 4}
 
 _CTRL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f  ]")
 _WS_RE = re.compile(r"\s+")
@@ -169,7 +173,16 @@ def _pre_equipment(vals, meta):
     return vals[:3] + gems[:4]
 
 
-_PRE = {"talents": _pre_talents, "equipment": _pre_equipment}
+def _pre_reputation(vals, meta):
+    # 애드온: 진영 레코드 + 상한으로 잘렸을 때 맨 끝에 "x,<전체 진영 수>,<보낸 수>"
+    if vals[0].strip() == "x":
+        meta["total"] = _to_int(vals[1] if len(vals) > 1 else "") or 0
+        meta["shown"] = _to_int(vals[2] if len(vals) > 2 else "") or 0
+        return None
+    return vals
+
+
+_PRE = {"talents": _pre_talents, "equipment": _pre_equipment, "reputation": _pre_reputation}
 
 
 def parse_records(cat: str, data: str) -> tuple[list, dict]:
