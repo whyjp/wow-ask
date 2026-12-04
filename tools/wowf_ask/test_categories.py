@@ -261,9 +261,11 @@ class SeriesNoticeTest(unittest.TestCase):
         self.assertEqual({i for i, t in self.qs.items() if C.series_signal(t)}, _SERIES_POSITIVE)
 
     def test_signal_words(self):
-        for t in ("이 퀘 연퀘야?", "연속 퀘스트 전체 단계 알려줘", "퀘스트 체인 어디서 시작해", "이거 시작하는 방법", "퀘스트 루트 짜줘"):
+        for t in ("이 퀘 연퀘야?", "연속 퀘스트 전체 단계 알려줘", "퀘스트 체인 어디서 시작해", "이거 시작하는 방법", "퀘스트 루트 짜줘",
+                  "선행퀘 뭐야", "후속 퀘스트 있어?", "이어지는 퀘스트 알려줘", "연쇄 퀘스트야?"):
             self.assertTrue(C.series_signal(t), t)
-        for t in ("던전 루팅 순서", "장의사의 신부 완료했어?", "오늘 점심 뭐 먹지", "몇 레벨부터 가?"):
+        for t in ("던전 루팅 순서", "장의사의 신부 완료했어?", "오늘 점심 뭐 먹지", "몇 레벨부터 가?",
+                  "다음 퀘스트 뭐 하면 돼?", "레벨 20인데 다음 퀘 추천", "다음 퀘스트까지 경험치 얼마나 남았어"):   # '다음 퀘' 단독은 연퀘 신호가 아니다
             self.assertFalse(C.series_signal(t), t)
 
     def test_notice_short_and_points_to_tool(self):

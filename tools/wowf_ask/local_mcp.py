@@ -490,6 +490,8 @@ SERIES_MIN, SERIES_MAX = 3, 25          # 시리즈로 보는 최소 단계 수,
 SERIES_SOURCE = "derived(QuestieDB pre/next)"
 SERIES_REWARDS = 3
 SERIES_REWARD_STEPS = 5                 # 응답 rewards 요약에 싣는 단계 수(뒤 단계부터)
+SERIES_USE_RESTRICTED = ("플레이어가 받을 수 없는 반대 진영(또는 다른 종족·직업) 전용 연퀘다. 받을 수 없다고 먼저 밝히고 "
+                         "시작 위치·루트 안내는 하지 않는다.")
 SERIES_USE_CUT = ("미완료 연퀘 답 순서: 보인 단계와 전체 길이, 현재 위치(progress), 시작 위치는 상한 때문에 확인하지 못함(start), "
                   "지역별 루트(route), 보상 요약(rewards). 도구에 없는 단계 정보는 '확인하지 못함'으로 쓴다.")
 SERIES_USE = ("미완료 연퀘 답 순서: 몇 단계이고 어디서 시작해 어디서 끝나는지, 현재 위치(progress), 시작 유의점(start, 이미 시작했으면 생략), "
@@ -5062,41 +5064,72 @@ class LocalServer:
         return None
 
     def _series_members(self, qid: int) -> dict:
-        """대상의 조상(선행을 거슬러)과 자손(후속을 따라)만 모은다(무방향 연결 성분은 허브 퀘스트로 부풀어 쓰지 않는다).
-        방문 집합으로 순환을 막고, 합계가 SERIES_MAX 를 넘으면 대상에 가까운 것부터 남긴다. 반복 퀘스트는 단계에서 빼되 그 뒤로는
-        계속 따라간다(반복 퀘스트 뒤 비반복 후속, 예: 1641→1642). 다른 진영·종족·직업 전용 단계에서는 멈춘다."""
+        """대상과 선행·후속으로 이어진 퀘스트(연결 성분)를 가까운 것부터(무방향 BFS 거리, 같은 거리면 id 순) 모은다.
+        방향을 가리지 않으므로 하나만 끝내면 되는 선행 두 갈래(예: 2998·3681 → 1641)도 같은 시리즈가 되어, 어느 단계로 물어도
+        같은 단계 집합이 나온다(SERIES_MAX 이하일 때). 반복 퀘스트는 단계에서 빼되 지나가고(예: 1641→1642), 다른 진영·종족·직업
+        전용 단계에서는 멈춘다. 방문 집합으로 순환을 막고, SERIES_MAX 를 넘으면 가까운 것만 남긴다."""
         pred, succ, rep = self._series_graph()
         excluded = {"repeatable": 0, "restricted": 0}
-        seen = {qid}
+        seen, comp, frontier = {qid}, [], [qid]
+        while frontier:
+            nxt = []
+            for x in frontier:
+                for y in sorted(pred.get(x, set()) | succ.get(x, set())):
+                    if y in seen:
+                        continue
+                    seen.add(y)
+                    why = self._series_skip(y, rep)
+                    if why:
+                        excluded[why] += 1
+                        if why == "repeatable":
+                            nxt.append(y)                # 단계에는 넣지 않고 지나간다
+                        continue
+                    comp.append(y)
+                    nxt.append(y)
+            frontier = nxt
+        members = {qid, *comp[:SERIES_MAX - 1]}
+        return {"members": members, "component": {qid, *comp}, "excluded": excluded, "total": 1 + len(comp),
+                "truncated": len(comp) > SERIES_MAX - 1}
 
-        def bfs(adj) -> list[int]:
-            out, frontier = [], [qid]
-            while frontier:
-                nxt = []
-                for x in frontier:
-                    for y in sorted(adj.get(x, ())):
-                        if y in seen:
-                            continue
-                        seen.add(y)
-                        why = self._series_skip(y, rep)
-                        if why:
-                            excluded[why] += 1
-                            if why == "repeatable":
-                                nxt.append(y)            # 단계에는 넣지 않고 지나간다
-                            continue
-                        out.append(y)
-                        nxt.append(y)
-                frontier = nxt
-            return out                                   # 가까운 것부터(BFS 거리 순)
-        anc, desc = bfs(pred), bfs(succ)
-        room = SERIES_MAX - 1
-        n_desc = min(len(desc), room // 2) if len(anc) + len(desc) > room else len(desc)
-        n_anc = min(len(anc), room - n_desc)
-        n_desc = min(len(desc), room - n_anc)
-        members = {qid, *anc[:n_anc], *desc[:n_desc]}
-        return {"members": members, "excluded": excluded, "total": 1 + len(anc) + len(desc),
-                "ancestors_total": len(anc), "descendants_total": len(desc), "anc_cut": n_anc < len(anc),
-                "truncated": n_anc < len(anc) or n_desc < len(desc)}
+    def _series_layout(self, qid: int) -> tuple[dict, dict, dict, list]:
+        """(멤버 정보, 유효 선행, 유효 후속, 순서). 단계에서 뺀 반복 퀘스트는 건너 이어 준다(가상 간선): 멤버의 선행이 반복 퀘스트면
+        그 반복 퀘스트의 선행을 따라 올라가 만나는 멤버를 선행으로 본다(후속도 같다). 그래서 어느 멤버로 물어도 순서·머리·꼬리가 같다."""
+        m = self._series_members(qid)
+        pred, succ, rep = self._series_graph()
+        mem = m["members"]
+
+        def eff(q, adj) -> set:
+            out, seen, stack = set(), {q}, list(adj.get(q, ()))
+            while stack:
+                y = stack.pop()
+                if y in seen:
+                    continue
+                seen.add(y)
+                if y in mem:
+                    out.add(y)
+                elif y in rep:
+                    stack.extend(adj.get(y, ()))
+            return out
+        epred = {q: eff(q, pred) for q in mem}
+        esucc = {q: eff(q, succ) for q in mem}
+        order = self._series_order(mem, epred, esucc)
+        # 보인 머리가 실제 머리인가: 상한에 걸려 머리의 선행(같은 성분)이 빠졌으면 아니다
+        comp = m["component"]
+
+        def outside_pred(h) -> bool:
+            seen, stack = {h}, list(pred.get(h, ()))
+            while stack:
+                y = stack.pop()
+                if y in seen:
+                    continue
+                seen.add(y)
+                if y in comp and y not in mem:
+                    return True
+                if y in rep and y not in mem:
+                    stack.extend(pred.get(y, ()))
+            return False
+        m["anc_cut"] = m["truncated"] and any(outside_pred(h) for h in mem if not epred[h])
+        return m, epred, esucc, order
 
     @contextmanager
     def _unfiltered(self):
@@ -5169,8 +5202,9 @@ class LocalServer:
                 return k, ids[0]
         return None
 
-    def _series_step(self, n: int, qid: int, members: set, order_pos: dict, prev: int | None, pp) -> dict:
-        pred, succ, _rep = self._series_graph()
+    def _series_step(self, n: int, qid: int, members: set, order_pos: dict, prev: int | None, pp,
+                     epred: dict, esucc: dict) -> dict:
+        _pred, succ, rep = self._series_graph()
         r = _row((self.db.q("SELECT * FROM quests WHERE id=?", (qid,)) or [None])[0]) or {}
         st = {"n": n, "kind": "quest", "id": qid, **(self._names(r.get("name_ko"), r.get("name_en")) or {"name_en": f"퀘스트 {qid}"})}
         if not r:
@@ -5187,19 +5221,34 @@ class LocalServer:
         e = self._first_ref(r.get("enders"), ("npc", "object"))
         if e:
             st["end"] = "same_as_start" if s and tuple(s) == tuple(e) else self._series_point(*e)
-        inside = sorted(pred.get(qid, set()) & members, key=lambda x: order_pos.get(x, 0))
+        inside = sorted(epred.get(qid, set()), key=lambda x: order_pos.get(x, 0))
         if inside and inside != [prev]:
             st["pre"] = inside
         if len(inside) > 1:
-            st["pre_mode"] = "all" if r.get("pre_quest_group") else "any"
+            mode_row = r
+            direct = self._ids(r.get("pre_quest_group")) + self._ids(r.get("pre_quest_single"))
+            bridge = [x for x in direct if x in rep and x not in members]
+            if len(bridge) == 1 and len(direct) == 1:          # 빠진 반복 퀘스트 하나를 건너면 그 퀘스트의 선행 방식
+                mode_row = _row((self.db.q("SELECT pre_quest_group FROM quests WHERE id=?", (bridge[0],)) or [None])[0]) or {}
+            st["pre_mode"] = "all" if mode_row.get("pre_quest_group") else "any"
         outside = [x for x in self._ids(r.get("pre_quest_group")) + self._ids(r.get("pre_quest_single")) if x not in members]
         if outside:
             st["pre_outside"] = [{"id": x, "name": self._qname(x)} for x in outside[:self.GATE_NAMES]]
             st["pre_outside_mode"] = "all" if r.get("pre_quest_group") else "any"
-        nxt = sorted(succ.get(qid, set()) & members, key=lambda x: order_pos.get(x, 0))
+        nxt = sorted(esucc.get(qid, set()), key=lambda x: order_pos.get(x, 0))
         if len(nxt) > 1:
             st["next_branches"] = nxt
-        other = len(succ.get(qid, set()) - members)
+        def bridges(y) -> bool:                           # 빠진 반복 퀘스트를 건너 이 시리즈 멤버로 이어지는가
+            seen, stack = {y}, [y]
+            while stack:
+                for z in succ.get(stack.pop(), ()):
+                    if z in members:
+                        return True
+                    if z in rep and z not in seen:
+                        seen.add(z)
+                        stack.append(z)
+            return False
+        other = sum(1 for y in succ.get(qid, set()) - members if not (y in rep and bridges(y)))
         if other:
             st["other_series"] = other                   # 이 단계에서 이 시리즈 밖으로 이어지는 후속(다른 시리즈, 반복 퀘스트 포함)
         if r.get("exclusive_to"):
@@ -5275,21 +5324,18 @@ class LocalServer:
     def _series_size(self, qid: int) -> dict:
         """{total, position, shown, head, truncated}. local_quest 의 series_hint 와 사전 조회용(단계 내용은 만들지 않는다).
         position·shown 은 local_quest_series 응답과 같은 기준(보인 단계)이다."""
-        m = self._series_members(qid)
-        pred, succ, _rep = self._series_graph()
-        order = self._series_order(m["members"], pred, succ)
+        m, _ep, _es, order = self._series_layout(qid)
         return {"total": m["total"], "position": order.index(qid) + 1, "shown": len(order), "head": order[0],
                 "truncated": m["truncated"]}
 
-    def _series_progress(self, steps: list[dict], members: set, pp: dict, target_n: int) -> dict:
+    def _series_progress(self, steps: list[dict], members: set, pp: dict, target_n: int, epred: dict) -> dict:
         """단계별 진행 요약. 가장 뒤에서 확인된(완료·진행 중) 단계의 조상은 지난 것으로 본다(implied_done, _chain_progress 와 같은 앵커 규칙).
         완료 목록이 없으면 '지금 받을 수 있는 단계'(available_now)는 내지 않는다."""
-        pred, _succ, _rep = self._series_graph()
         hard = [s for s in steps if s["progress"] in PROGRESS_HARD]
         anc: set = set()
         stack = [s["id"] for s in hard]
         while stack:
-            for p in pred.get(stack.pop(), set()) & members:
+            for p in epred.get(stack.pop(), set()):
                 if p not in anc:
                     anc.add(p)
                     stack.append(p)
@@ -5319,24 +5365,24 @@ class LocalServer:
         if not self.db.q("SELECT 1 FROM quests WHERE id=?", (qid,)):
             raise ToolError(f"퀘스트 {qid} 가 로컬 DB 에 없습니다.")
         restricted = self._series_skip(qid, set()) == "restricted"
+        finfo = self._faction_info()                      # 필터를 끄기 전의 시청자 진영·종족·직업
         if restricted:                                    # 반대 진영(다른 종족·직업) 전용 퀘스트: 필터 없이 모양만 보이고 그렇다고 밝힌다
             with self._unfiltered():
-                return self._series_body(qid, cands, restricted=True)
-        return self._series_body(qid, cands)
+                return self._series_body(qid, cands, finfo, restricted=True)
+        return self._series_body(qid, cands, finfo)
 
-    def _series_body(self, qid: int, cands, restricted: bool = False) -> str:
-        m = self._series_members(qid)
-        pred, succ, _rep = self._series_graph()
-        order = self._series_order(m["members"], pred, succ)
+    def _series_body(self, qid: int, cands, finfo: dict, restricted: bool = False) -> str:
+        m, epred, esucc, order = self._series_layout(qid)
         pos = {x: i for i, x in enumerate(order)}
         pp = self._player_progress()
-        steps = [self._series_step(i + 1, x, m["members"], pos, order[i - 1] if i else None, pp) for i, x in enumerate(order)]
-        heads = [s for s in steps if not (pred.get(s["id"], set()) & m["members"])]
-        tails = [s for s in steps if not (succ.get(s["id"], set()) & m["members"])]
+        steps = [self._series_step(i + 1, x, m["members"], pos, order[i - 1] if i else None, pp, epred, esucc)
+                 for i, x in enumerate(order)]
+        heads = [s for s in steps if not epred.get(s["id"])]
+        tails = [s for s in steps if not esucc.get(s["id"])]
         me = steps[pos[qid]]
         brief = lambda s: {k: s[k] for k in ("n", "id", "name_ko", "name_en") if k in s}            # noqa: E731
         ends = lambda lst: [brief(s) for s in lst[:5]] + ([{"more": len(lst) - 5}] if len(lst) > 5 else [])   # noqa: E731
-        out = {"source": SERIES_SOURCE, **self._faction_info(), "kind": "quest_series",
+        out = {"source": SERIES_SOURCE, **finfo, "kind": "quest_series",
                "target": {"kind": "quest", "id": qid, **{k: me[k] for k in ("name_ko", "name_en") if k in me}, "n": me["n"]},
                "is_series": m["total"] >= SERIES_MIN, "length": m["total"], "position": f"{me['n']}/{len(steps)}",
                "shape": "linear" if len(heads) == 1 and len(tails) == 1 and not any("next_branches" in s for s in steps) else "branched",
@@ -5345,9 +5391,8 @@ class LocalServer:
             out["restricted_target"] = {"faction": quest_faction(self._mask_of(qid)),
                                         "series_note": "질문한 퀘스트는 플레이어의 진영·종족·직업으로 받을 수 없는 전용 퀘스트다. 아래 단계는 필터 없이 본 모양이다."}
         if m["truncated"]:
-            out["series_truncated"] = {"shown": len(steps), "ancestors_total": m["ancestors_total"],
-                                       "descendants_total": m["descendants_total"],
-                                       "cut_note": f"단계가 {SERIES_MAX}개를 넘어 대상에 가까운 단계만 보였다. heads 는 보인 범위의 처음이다."}
+            out["series_truncated"] = {"shown": len(steps), "total": m["total"],
+                                       "cut_note": f"이어진 단계가 {SERIES_MAX}개를 넘어 대상에 가까운 단계만 보였다. heads 는 보인 범위의 처음이다."}
         if any(m["excluded"].values()):
             out["excluded"] = {k: v for k, v in m["excluded"].items() if v}
         cur = self._series_curated(qid) if out["is_series"] else None
@@ -5370,9 +5415,9 @@ class LocalServer:
         if pp is None:
             out["progress"] = {"available": False, "progress_note": "프로필이 없어 단계별 완료는 player_state 로 대조한다."}
         else:
-            out["progress"] = self._series_progress(steps, m["members"], pp, me["n"])
+            out["progress"] = self._series_progress(steps, m["members"], pp, me["n"], epred)
         if me.get("progress") != "done":
-            out["series_use"] = SERIES_USE_CUT if m["anc_cut"] else SERIES_USE
+            out["series_use"] = SERIES_USE_RESTRICTED if restricted else SERIES_USE_CUT if m["anc_cut"] else SERIES_USE
         if cur:
             out["curated"] = cur
         out["steps"] = steps
