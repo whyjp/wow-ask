@@ -847,8 +847,10 @@ class LocalServer:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MAX_LIMIT:
             raise ToolError(f"limit 는 1~{MAX_LIMIT} 정수여야 합니다.")
         hits = self._search(q.strip(), kind, limit)
-        return fit({"source": self.db.source(), **self._faction_info(), "query": q.strip(), "count": len(hits),
-                    "results": hits})
+        res = {"source": self.db.source(), **self._faction_info(), "query": q.strip(), "count": len(hits), "results": hits}
+        if kind == "quest" and self._area_named(q) is not None:      # 퀘스트 이름이 아니라 지역 이름이 맞는다
+            res["notes"] = ["지역 이름이면 local_zone_quests 사용"]
+        return fit(res)
 
     def local_get(self, args) -> str:
         kind = args.get("kind")
@@ -1156,7 +1158,40 @@ class LocalServer:
         if r.get("start_quest"):
             body["starts_quest"] = self._ref("quest", r["start_quest"])
         self._fdb_item(iid, body)
+        ro = self._reward_of(iid)
+        if ro:                                   # 맨 끝 키: 이 아이템을 보상으로 주는 퀘스트(quests.reward_items 역색인, 최대 5건)
+            body["reward_of"] = ro["items"]
+            if ro["total"] > len(ro["items"]):
+                body["reward_of_total"] = ro["total"]
         return self._wrap("item", body, cands)
+
+    REWARD_OF_MAX = 5
+
+    def _reward_of(self, iid: int) -> dict | None:
+        """quests.reward_items 에 iid 가 든 퀘스트(id, 이름, 레벨, 지역). 선행 체인은 싣지 않는다(퀘스트 id 로 local_quest)."""
+        if not self._has("quests"):
+            return None
+        have = {c["name"] for c in self.db.q("PRAGMA table_info(quests)")}
+        if "reward_items" not in have:                           # 예전 DB
+            return None
+        sel = ", ".join(c if c in have else f"NULL AS {c}" for c in ("id", "name_ko", "name_en", "level", "zone_id"))
+        rows = [r for r in self.db.q(f"SELECT {sel}, reward_items FROM quests WHERE reward_items LIKE ? ORDER BY id",
+                                     (f"%{iid}%",))
+                if iid in self._ids(r["reward_items"])]
+        rows = [r for r in rows if not self._quiet_excluded(r["id"])]     # 제외 건수는 reward_of_quests 쪽에서만 센다
+        if not rows:
+            return None
+        out = []
+        for r in rows[:self.REWARD_OF_MAX]:
+            nm, miss = self._disp(r["name_ko"], r["name_en"])
+            d = {"id": r["id"], "name": nm, "level": r["level"] or None}
+            if r["zone_id"] and r["zone_id"] > 0 and self._has("areas"):
+                a = self._area(r["zone_id"])
+                if a:
+                    d["zone_id"] = a["id"]
+                    d["zone"] = a.get("name_ko") or a.get("name_en")
+            out.append({k: v for k, v in d.items() if v is not None})
+        return {"items": out, "total": len(rows)}
 
     # ---- wago.tools DB2 도구 (계약 19.6). 표가 없으면 오류.
     def _need(self, table: str) -> None:
@@ -3475,6 +3510,89 @@ class LocalServer:
             steps.append(st)
         return steps
 
+    ZC_MAX, ZC_STEPS, ZC_MIN = 5, 8, 3
+
+    def _area_named(self, q: str) -> dict | None:
+        """q 가 지역 이름과 정확히 같거나 그 앞부분이면 그 지역(없으면 None). 지역 해석은 local_zone_quests 와 같다(_zq_area)."""
+        q = (q or "").strip()
+        if not q or q.isdigit() or not self._has("areas"):
+            return None
+        try:
+            a, _ = self._zq_area({"zone": q})
+        except ToolError:
+            return None
+        low = q.casefold()
+        if any(isinstance(a.get(k), str) and a[k].casefold().startswith(low) for k in ("name_ko", "name_en")):
+            return a
+        return None
+
+    def _zone_chains(self, name: str) -> dict | None:
+        """큐레이션 체인이 없을 때 폴백: name 이 지역 이름이면 그 지역(하위 지역 포함)에서 선행 관계가 이어진 퀘스트 3개 이상 체인 후보.
+        큐레이션이 아니라 DB 의 선행·후속 관계로 구성한 추정이다. 보상 아이템이 연결된 체인을 앞에 둔다."""
+        a = self._area_named(name)
+        if a is None:
+            return None
+        rows = {r["id"]: r for r in self.db.q(
+            f"SELECT id, name_ko, name_en, level, reward_items FROM quests WHERE zone_id > 0 AND zone_id IN {self._ZONE_TREE}",
+            (a["id"],))}
+        _, succ = self._chain_graph()
+        zs = {q: {x for x in succ.get(q, ()) if x in rows} for q in rows}          # 지역 안의 연결만
+        has_pred = {x for v in zs.values() for x in v}
+        memo: dict = {}
+        cands = []
+        for qid in sorted(rows):
+            if qid in has_pred or not zs[qid]:
+                continue
+            n = self._chain_len(qid, zs, memo)
+            if n < self.ZC_MIN:
+                continue
+            path, seen = [qid], {qid}
+            while len(path) < 40:
+                nxt = [x for x in sorted(zs[path[-1]]) if x not in seen]
+                if not nxt:
+                    break
+                path.append(max(nxt, key=lambda x: (memo.get(x, 1), -x)))
+                seen.add(path[-1])
+            if len(path) < self.ZC_MIN:
+                continue
+            if any(self._quiet_excluded(x) for x in path):
+                self._filtered += 1
+                continue
+            rew = []
+            for x in path:
+                for i in self._ids(rows[x]["reward_items"]):
+                    if i not in rew:
+                        rew.append(i)
+            cands.append((path, rew))
+        cands.sort(key=lambda c: (0 if c[1] else 1, -len(c[0]), c[0][0]))
+        chains = []
+        for path, rew in cands[:self.ZC_MAX]:
+            steps = []
+            for x in path[:self.ZC_STEPS]:
+                nm, _m = self._disp(rows[x]["name_ko"], rows[x]["name_en"])
+                steps.append({k: v for k, v in {"quest_id": x, "name": nm, "level": rows[x]["level"] or None}.items() if v is not None})
+            d = {"start_quest_id": path[0], "length": len(path), "steps": steps}
+            if len(path) > self.ZC_STEPS:
+                d["steps_truncated"] = True
+            if rew:
+                d["reward_items"] = [self._ref("item", i) for i in rew[:3]]
+            chains.append(d)
+        zone = {k: v for k, v in {"id": a["id"], "name_ko": a.get("name_ko"), "name_en": a.get("name_en")}.items() if v is not None}
+        res = {"source": "zone_chains", "db": self.db.source(), **self._faction_info(), "query": name, "zone": zone,
+               "count": len(chains), "candidates_total": len(cands), "chains": chains,
+               "note": "큐레이션 체인이 아니라 DB 의 선행·후속 퀘스트 관계로 구성한 추정이다(지역 안에서 이어진 퀘스트 "
+                       f"{self.ZC_MIN}개 이상, 보상 아이템이 연결된 체인 우선). 퀘스트별 상세는 local_quest(id), 지역 전체는 local_zone_quests."}
+        if not chains:
+            res["note"] = (f"이 지역에서 선행 관계로 이어진 퀘스트 {self.ZC_MIN}개 이상 체인을 찾지 못했다(0건은 정상 결과). "
+                           "지역 퀘스트 전체는 local_zone_quests 로 본다.")
+        return res
+
+    def _quiet_excluded(self, qid: int) -> bool:
+        """_excluded 와 같은 판정이지만 제외 건수를 세지 않는다."""
+        if self._me is not None and is_opposite(self._faction_of("quest", qid), self._me):
+            return True
+        return self._race_bit is not None and race_ok(self._mask_of(qid), self._race_bit) is False
+
     def local_chain(self, args) -> str:
         if not self.db.q("SELECT 1 FROM sqlite_master WHERE type='table' AND name='chain_steps'"):
             raise ToolError("로컬 DB 에 큐레이션 체인 표가 없습니다(tools/wowf_db/curated.py apply). wiki_search 를 쓰세요.")
@@ -3501,6 +3619,9 @@ class LocalServer:
             hit = self.db.q("SELECT chain_id AS id FROM chain_steps WHERE name_ko LIKE ? ESCAPE '\\' "
                             "OR name_en LIKE ? ESCAPE '\\' ORDER BY chain_id LIMIT 1", (pat, pat))
         if not hit:
+            zc = self._zone_chains(name)
+            if zc is not None:
+                return fit(zc)
             raise ToolError("그 이름의 큐레이션 체인이 없습니다. wiki_search 나 local_quest 를 쓰세요.")
         cid = hit[0]["id"]
         c = self.db.q("SELECT * FROM chains WHERE id=?", (cid,))[0]

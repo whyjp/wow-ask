@@ -3267,6 +3267,158 @@
      "item_set_note"
     ]
    ]
+  },
+  {
+   "id": "item-reward-of-hyjal-bag",
+   "trap": "하이잘 우편 가방(260307)은 연락 복구 체인 마지막 퀘스트 93269 의 보상이다. 퀘스트 제목에 '하이잘'이 없어 이름 검색으로는 못 찾으므로 아이템 쪽 역색인(reward_of)으로 답한다",
+   "tool": "local_item",
+   "args": {
+    "id": 260307
+   },
+   "expect": [
+    [
+     "has",
+     "reward_of[].id",
+     93269
+    ],
+    [
+     "has",
+     "reward_of[].zone",
+     "하이잘 산"
+    ],
+    [
+     "has",
+     "reward_of[].name",
+     "우편의 정상"
+    ],
+    [
+     "ge",
+     "reward_of[].level",
+     58
+    ]
+   ]
+  },
+  {
+   "id": "item-reward-of-hyjal-clasp",
+   "trap": "하이잘 우편 장신구(260308)도 같은 퀘스트 93269 의 보상(평판 요건은 연결하지 않음, 상충 [미검증])",
+   "tool": "local_item",
+   "args": {
+    "id": 260308
+   },
+   "expect": [
+    [
+     "has",
+     "reward_of[].id",
+     93269
+    ],
+    [
+     "has",
+     "reward_of_quests[].id",
+     93269
+    ]
+   ]
+  },
+  {
+   "id": "chain-zone-fallback-hyjal",
+   "trap": "큐레이션 체인이 없는 지역 이름('하이잘')은 실패하지 말고 지역 안 선행 관계 체인 후보(추정)를 준다. 하이잘 우편 가방 체인 93197->93406->93269 가 보상 연결 덕에 후보에 든다",
+   "tool": "local_chain",
+   "args": {
+    "name": "하이잘"
+   },
+   "expect": [
+    [
+     "eq",
+     "source",
+     "zone_chains"
+    ],
+    [
+     "eq",
+     "zone.id",
+     616
+    ],
+    [
+     "has",
+     "chains[].start_quest_id",
+     93197
+    ],
+    [
+     "hasall",
+     "chains[].steps[].quest_id",
+     [
+      93197,
+      93406,
+      93269
+     ]
+    ],
+    [
+     "has",
+     "chains[].reward_items[].id",
+     260307
+    ],
+    [
+     "le",
+     "chains",
+     5
+    ],
+    [
+     "contains",
+     "note",
+     "추정"
+    ]
+   ]
+  },
+  {
+   "id": "chain-zone-fallback-hyjal-full-name",
+   "trap": "'하이잘 산'(지역 정식 이름)도 같은 폴백. 반대 진영 전용 체인은 빠진다",
+   "tool": "local_chain",
+   "args": {
+    "name": "하이잘 산"
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human"
+   },
+   "expect": [
+    [
+     "eq",
+     "source",
+     "zone_chains"
+    ],
+    [
+     "has",
+     "chains[].start_quest_id",
+     93197
+    ],
+    [
+     "ge",
+     "candidates_total",
+     3
+    ]
+   ]
+  },
+  {
+   "id": "search-quest-zone-name-hint",
+   "trap": "퀘스트 검색어가 퀘스트 이름이 아니라 지역 이름이면 local_zone_quests 힌트를 notes 에 준다(기존 키는 그대로)",
+   "tool": "local_search",
+   "args": {
+    "query": "하이잘",
+    "kind": "quest"
+   },
+   "expect": [
+    [
+     "has",
+     "notes[]",
+     "지역 이름이면 local_zone_quests 사용"
+    ],
+    [
+     "exists",
+     "results"
+    ],
+    [
+     "exists",
+     "count"
+    ]
+   ]
   }
  ]
 }
