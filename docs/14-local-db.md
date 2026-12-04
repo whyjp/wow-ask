@@ -703,7 +703,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - `[관찰]` 2026-12-03: 교관 주문 1,401행(드루이드 184, 사냥꾼 169, 마법사 173, 성기사 147, 사제 203, 도적 112, 주술사 165, 흑마법사 147, 전사 101), 모두 우리 `spells`에 있다. 퀘스트 주문 119행. 비용 10 코퍼 ~ 6골드, 전체 합 1,960골드 58실버 90코퍼.
 - 교차 검증(20절 규칙 `trainer_level_vs_spell_level`): 클라이언트 `SpellLevels.BaseLevel`이 0 이 아닌 1,272개 모두 교관 레벨과 같다(불일치 0). 129개는 클라이언트 레벨이 0 이라 비교하지 않는다. 비용은 비교할 1차 원천이 없다 `[미검증]`.
 - 도구: `local_ability`가 주문마다 `train_cost`, `train_cost_text`, `train_level`과 목록 합계 `train_cost_total(_text)`, 출처 `train_source`(평판 할인 미반영)를 준다. 이름 조회는 `learned_by_quest`(퀘스트로 배우는 경우)도 준다.
-- 답 표시(2026-12-04, 계약 v13.3): 주문 목록(`local_ability`의 여섯 개 등)은 쉼표 문장이 아니라 한 줄에 하나씩 `· 이름 (Lv N) M레벨` 항목으로 쓰도록 프롬프트가 안내하고, 게임 말풍선은 항목 표지와 `55실버`, `3골드 30실버` 금액을 색으로 구분한다. 도구가 준 `train_cost_text`·`train_cost_total_text` 문구는 그대로 인용되며 서식은 애드온이 입힌다([docs/11 30절](11-mvp-contract.md)).
+- 답 표시(2026-12-04, 계약 v13.4): 주문 목록(`local_ability`의 여섯 개 등)은 쉼표 문장이 아니라 한 줄에 하나씩 `· 이름 (Lv N) M레벨` 항목으로 쓰도록 프롬프트가 안내하고, 게임 말풍선은 항목 표지와 `55실버`, `3골드 30실버` 금액을 색으로 구분한다. 도구가 준 `train_cost_text`·`train_cost_total_text` 문구는 그대로 인용되며 서식은 애드온이 입힌다([docs/11 31절](11-mvp-contract.md)).
 - 하지 않은 것: 무기 숙련 교관 비용(`Classes/WeaponSkills.lua`), 흑마법사 소환수 교본, 사냥꾼 소환수 기술. 같은 저장소에 있으나 이번 범위에서 받지 않았다. 크기: DB +약 0.2 MB.
 - 전문기술(2026-12-04 추가, m1 진단 CQ-073/045): 같은 고정 커밋의 `Crafting/Recipes/Camelot/<전문기술>.lua` 12개 → `profession_spells(skill_line, spell_id, required_skill, rank_name, level, cost, sources, creates_item, creates_count, teach_item, bound, reputation, quests, vendors, …)`.
   - `[관찰]` 2,195행. 숙련 단계는 36개(12개 전문기술마다 수습·숙련·전문)다. 초급(Apprentice) 단계는 원천에 없다. 비용이 있는 행은 499개다.
