@@ -57,7 +57,7 @@ KISS 로 두 개만 제안한다. 와스크가 합의되면 `_G.WowfAskAPI` 표�
 
 ## 5. 갓존슨이 없을 때: Questie / Leatrix Maps 대체 연동
 
-우선순위: 갓존슨 > Questie > Leatrix. 갓존슨이 활성(`/wask gj` 가 "사용 중")이면 아래 연동은 일절 하지 않는다(중복 안내 금지). 갓존슨이 없거나, 비활성이거나, `/wask gj off` 이거나, 함수가 없을 때만 Questie 로 넘어간다. 근거 표기는 이 PC 코드를 읽은 `[관찰: 파일:줄]` 이다(경로 기준: `Interface/AddOns/Questie`, `Interface/AddOns/Leatrix_Maps`). 조사는 읽기 전용이었고 상대 코드는 복사하지 않았다.
+우선순위: 갓존슨 > Questie > Leatrix. 갓존슨이 퀘스트를 따라가는 동안(`/wask gj` 가 "사용 중"이고 `GJCompanion.IsOriginalAddonActive("Questie")` 가 참이 아닐 때) 아래 연동은 하지 않는다(중복 안내 금지). 갓존슨이 없거나, 비활성이거나, `/wask gj off` 이거나, 함수가 없거나, 갓존슨이 `IsOriginalAddonActive("Questie")` 참으로 SuperTrack 을 따라가지 않을 때 Questie 로 넘어간다. 근거 표기는 이 PC 코드를 읽은 `[관찰: 파일:줄]` 이다(경로 기준: `Interface/AddOns/Questie`, `Interface/AddOns/Leatrix_Maps`). 조사는 읽기 전용이었고 상대 코드는 복사하지 않았다.
 
 ### 5.1 Questie (v12.18.0) 조사 결과
 - 활성 형태: `Questie_Forever.toc` 가 `## Interface: 16001` 로 이 클라이언트에서 로드된다 `[관찰: Questie_Forever.toc:1]`. `Questie.toc` 는 `Interface: 00000` 지원 불가 스텁으로 `Modules\GameVersionError.lua` 만 싣는다 `[관찰: Questie.toc:4,8]`. 같은 폴더 이름 `Questie` 이므로 `IsAddOnLoaded("Questie")` 만으로는 스텁과 구분되지 않아, 전역 `Questie.API` 표와 `isReady` 를 함께 본다. `QuestieDB`, `QuestieTrace` 는 별도 데이터/진단 애드온이다.
@@ -80,7 +80,7 @@ KISS 로 두 개만 제안한다. 와스크가 합의되면 `_G.WowfAskAPI` 표�
 2. 갓존슨 어댑터(`followsQuest`)가 활성이면 하지 않는다(갓존슨 훅이 따라감, 기존 동작 그대로).
 3. Questie 가 설정 켜짐 + 활성이면: 감지 = `IsAddOnLoaded("Questie")` + 전역 `Questie.API` 표 + `Questie.API.isReady == true` + `C_QuestLog.AddQuestWatch` 존재. 이미 추적 중(`C_QuestLog.GetQuestWatchType(id) ~= nil`)이면 호출하지 않고, 아니면 `pcall(C_QuestLog.AddQuestWatch, id)` 1회. 성공하면 상태 줄 끝에 ` · Questie 추적 연동`, 이미 추적 중이라 호출하지 않았으면 ` · Questie 추적 중`. 에러/`false`(추적 한도 등)여도 표준 결과는 그대로다. 해제는 5.5절의 전환 때만 한다.
 4. 지도 칩 `A.MapToRef`: Questie 에는 호출할 공개 지도 함수가 없고 Leatrix 도 없으므로 기존 표준 웨이포인트만 한다(변경 없음).
-5. 설정: `WowfAskDB.integrations.questie`(기본 `true`). `/wask questie` 상태, `/wask questie on|off`. `/wask leatrix` 는 감지 상태만 출력(설정 없음).
+5. 설정: `WowfAskDB.integrations.questie`(기본 `true`). `/wask questie` 상태, `/wask questie on|off`. `/wask leatrix [on|off]` 도 같은 방식으로 저장되지만 연동할 기능이 없어 효과는 없다(감지 상태만 출력).
 6. TOC `OptionalDeps: GodJohnsonGoldBorder, Questie, Leatrix_Maps` (로드 순서만, 필수 아님). Notes 문구는 바꾸지 않았다.
 
 ### 5.4 한계
@@ -96,10 +96,12 @@ KISS 로 두 개만 제안한다. 와스크가 합의되면 `_G.WowfAskAPI` 표�
 - 새 퀘스트를 추적할 때: 기억한 이전 퀘스트가 있고 다른 id 이며, 아직 로그에 있고(`GetLogIndexForQuestID > 0`) 추적 중(`GetQuestWatchType ~= nil`)이면 `pcall(C_QuestLog.RemoveQuestWatch, 이전)`. 로그에서 사라졌거나(완료 제출·포기) 이미 추적 해제됐으면 조용히 건너뛴다.
 - 새 퀘스트가 클릭 직전에 이미 추적 중이었으면(사용자가 원래 추적하던 것) 기억하지 않는다. 즉 사용자가 원래 추적하던 퀘스트는 절대 해제하지 않는다.
 - 같은 퀘스트를 다시 클릭하면 해제하지 않고 유지한다.
-- 갓존슨이 활성이면 이 경로 전체가 동작하지 않는다(갓존슨 경로 영향 없음). 설정을 끄면 호출도 해제도 없다. 전투 중에는 호출하지 않는다. 와스크를 다시 로드하면 기억이 없으므로 이전 항목은 그대로 남는다(비영속의 한계).
+- 갓존슨이 퀘스트를 따라가는 동안(5.3절 조건)에는 이 경로 전체가 동작하지 않는다(갓존슨 경로 영향 없음). `IsOriginalAddonActive("Questie")` 가 참이면 갓존슨이 따라가지 않으므로 Questie 가 이어받는다. 설정을 끄면 호출도 해제도 없다. 전투 중에는 호출하지 않는다. 와스크를 다시 로드하면 기억이 없으므로 이전 항목은 그대로 남는다(비영속의 한계).
 
 ### 5.6 설정 화면 (설정 > 연동)
 - 열기: 제목 줄 `설정` 버튼, `/wask 설정`, `/wask options`(`/wask settings`). 같은 방법으로 닫는다(ESC 포함). 기억 패널과 동시에 열리지 않는다. 보호 프레임이 아니라 전투 중에도 열린다. 투명 모드에서는 열지 않는다.
-- 행: 갓존슨, Questie, Leatrix Maps(어댑터 등록 순서). 체크박스 = `Integrations.Enabled(id)`, 상태 문구 = `Integrations.RowStatus`(어댑터 `state()` 를 pcall 로 감지하고 연동 설정과 분리해 표기: 미설치 / 설치됨, 꺼져 있음 / 활성 / 감지됨 사유 / `· 효과 없음` + `· 연동 켜짐|꺼짐`). 설치 여부는 `C_AddOns.DoesAddOnExist` 로 구분하고 없으면 "없음 또는 꺼져 있음".
+- 행: 갓존슨, Questie, Leatrix Maps(어댑터 등록 순서). 체크박스 = `Integrations.Enabled(id)`, 상태 문구 = `Integrations.RowStatus`(어댑터 `state()` 를 pcall 로 감지하고 연동 설정과 분리해 표기: `연동 켜짐|꺼짐 · ` 뒤에 미설치 / 설치됨, 꺼져 있음 / 활성 / 감지됨 사유 / `· 효과 없음`; 핵심을 앞에 두어 칸이 좁아도 잘리지 않는다).
+- 레이아웃: 안내문은 2줄이고 첫 행 위치는 `max(78, 34 + 안내문 높이 + 14)` 로 정한다. 상태 칸은 x=150, 폭 378.
+- 창을 닫은 채 `/wask 설정` 을 하면 창을 열고 설정도 연다(설정이 열린 채 창이 닫혔던 경우 포함). 설치 여부는 `C_AddOns.DoesAddOnExist` 로 구분하고 없으면 "없음 또는 꺼져 있음".
 - 저장: 슬래시와 같은 `Integrations.SetEnabled(id, on)` 이며 값은 `WowfAskDB.integrations.<godjohnson|questie|leatrix>` 불리언(저장값이 없으면 켜짐). 기존 SavedVariables 와 호환을 위해 `integrations.<이름>.enabled` 중첩 구조로 바꾸지 않았다. 애드온이 없어도 미리 저장되고, 나중에 애드온이 켜지면 그 값이 적용된다. 슬래시로 바꾸면 열린 화면도 즉시 갱신된다.
 - Leatrix Maps 행은 토글은 저장하지만 연동할 기능이 없어(5.2) "효과 없음"으로 표시한다.

@@ -1530,7 +1530,7 @@ def sc_map_fallback():
     q = chip_of(m, "q", 103)
     q._scripts.OnClick(q)
     check("mf 갓존슨+원본 Questie 활성: Questie 호출 1회, 갓존슨 길안내 호출(GJ:) 없음",
-          "AddQuestWatch:103" in calls(m) and not any(c.startswith("GJ:") for c in calls(m)) and ui(m, "notice").endswith(" · Questie 추적 연동"), str(calls(m)))
+          calls(m)[-4:] == ["SuperTrackQuest:103", "GJHook:103", "OA:Questie", "AddQuestWatch:103"] and not [c for c in calls(m) if c.startswith("GJ:")] and ui(m, "notice").endswith(" · Questie 추적 연동"), str(calls(m)))
     common("mf_gj_oa_true", m)
     m = npc_mock("mf_gj_oa_false", lua=GJ_LUA + QUESTIE_LUA + "MOCK.oa = false " + OA)
     q = chip_of(m, "q", 103)
@@ -1645,18 +1645,18 @@ def sc_settings():
     check("settings: /wask 설정 -> 화면 열림, 행 3개(갓존슨, Questie, Leatrix Maps)", u.settings._shown is True and [text(r.name) for r in SROWS(u)] == ["갓존슨", "Questie", "Leatrix Maps"], str([text(r.name) for r in SROWS(u)]))
     st = [text(r.status) for r in SROWS(u)]
     check("settings: 상태 문구(미설치 / 설치됨 꺼져 있음 / 미설치+효과 없음), 연동 켜짐 기본",
-          st[0] == "미설치 · 연동 켜짐" and st[1].startswith("설치됨, 꺼져 있음") and st[1].endswith("연동 켜짐") and st[2] == "미설치 · 효과 없음 · 연동 켜짐", str(st))
+          st[0] == "연동 켜짐 · 미설치" and st[1] == "연동 켜짐 · 설치됨, 꺼져 있음" and st[2] == "연동 켜짐 · 미설치 · 효과 없음", str(st))
     check("settings: 기본 체크 켜짐(저장값 없음=켜짐), 한 줄 설명 3개", all(r.check._checked is True for r in SROWS(u)) and all(text(r.desc) != "" for r in SROWS(u)), str([r.check._checked for r in SROWS(u)]))
     check("settings: 층 표 일치", not z_table_errors(m), str(z_table_errors(m)[:3]))
     # 2. 토글 -> 저장 -> 슬래시와 일치 (애드온 없어도 미리 설정)
     q = u.setRows[2]
     q.check.Click(q.check)
     db = m.to_py(m.g.WowfAskDB)
-    check("settings: 미설치 상태에서 끄기 -> integrations.questie=false 저장, 행 상태 갱신", db["integrations"]["questie"] is False and text(q.status).endswith("연동 꺼짐"), str(db.get("integrations")))
+    check("settings: 미설치 상태에서 끄기 -> integrations.questie=false 저장, 행 상태 갱신", db["integrations"]["questie"] is False and text(q.status).startswith("연동 꺼짐"), str(db.get("integrations")))
     m.slash("questie")
     check("settings: 슬래시 /wask questie 도 같은 값(꺼짐)", "꺼짐" in m.chat[-1], m.chat[-1])
     m.slash("questie on")
-    check("settings: 슬래시로 켜면 화면도 즉시 갱신(체크·문구)", q.check._checked is True and text(q.status).endswith("연동 켜짐"), text(q.status))
+    check("settings: 슬래시로 켜면 화면도 즉시 갱신(체크·문구)", q.check._checked is True and text(q.status).startswith("연동 켜짐"), text(q.status))
     g = u.setRows[1]
     g.check.Click(g.check)
     m.slash("gj")
@@ -1688,20 +1688,62 @@ def sc_settings():
     check("settings: 미설치 때 끈 설정은 Questie 가 생겨도 유지(호출 없음)", "AddQuestWatch:103" not in calls(m))
     u.settings and m.slash("설정")
     m.slash("설정")
-    check("settings: 화면 다시 열면 Questie 활성 + 연동 꺼짐 표기", text(u.setRows[2].status) == "활성 · 연동 꺼짐", text(u.setRows[2].status))
+    check("settings: 화면 다시 열면 Questie 활성 + 연동 꺼짐 표기", text(u.setRows[2].status) == "연동 꺼짐 · 활성", text(u.setRows[2].status))
     q.check.Click(q.check)
     qc._scripts.OnClick(qc)
-    check("settings: 화면에서 켜면 바로 적용(AddQuestWatch)", "AddQuestWatch:103" in calls(m) and text(u.setRows[2].status) == "활성 · 연동 켜짐", str(calls(m)[-3:]))
+    check("settings: 화면에서 켜면 바로 적용(AddQuestWatch)", "AddQuestWatch:103" in calls(m) and text(u.setRows[2].status) == "연동 켜짐 · 활성", str(calls(m)[-3:]))
     # 5. 처음부터 켜진 채(저장값 true)와 갓존슨 활성 표시
     m = npc_mock("set_gj", lua=GJ_LUA + QUESTIE_LUA)
     m.slash("설정")
     u = A(m).ui
-    check("settings: 갓존슨/Questie 활성 표시, Leatrix 미설치", text(u.setRows[1].status) == "활성 · 연동 켜짐" and text(u.setRows[2].status) == "활성 · 연동 켜짐", str([text(r.status) for r in SROWS(u)]))
+    check("settings: 갓존슨/Questie 활성 표시, Leatrix 미설치", text(u.setRows[1].status) == "연동 켜짐 · 활성" and text(u.setRows[2].status) == "연동 켜짐 · 활성", str([text(r.status) for r in SROWS(u)]))
     # 6. Leatrix 감지됨: 효과 없음
     m = npc_mock("set_ltm", lua=LEATRIX_LUA)
     m.slash("설정")
     u = A(m).ui
-    check("settings: Leatrix 감지 -> 지원 안 함 사유 + 효과 없음", "연동할 인터페이스 없음" in text(u.setRows[3].status) and "효과 없음" in text(u.setRows[3].status), text(u.setRows[3].status))
+    check("settings: Leatrix 감지 -> 지원 안 함 사유 + 효과 없음", "지원 안 함" in text(u.setRows[3].status) and "효과 없음" in text(u.setRows[3].status), text(u.setRows[3].status))
+    # 8. 레이아웃 가정: 안내문 2줄 이하, 첫 행이 안내문 아래, 상태 문구가 칸 폭 안, 설명이 행 높이 안, 핵심(연동 켜짐/꺼짐)이 앞
+    def fw(fs):
+        return fs.GetStringWidth(fs)
+    for tag, lua in (("none", None), ("gj_q", GJ_LUA + QUESTIE_LUA), ("ltm", LEATRIX_LUA), ("q_notready", QUESTIE_LUA + "Questie.API.isReady = false")):
+        m = npc_mock("set_lay_" + tag, lua=lua)
+        m.slash("설정")
+        u = A(m).ui
+        nh = u.setNote.GetStringHeight(u.setNote)
+        first_y = -u.setRows[1].check._point[5]
+        check("settings 레이아웃(%s): 안내문 2줄 이하, 첫 행이 안내문 아래" % tag, nh <= 2 * 16 and first_y >= 34 + nh + 10, f"nh={nh} y={first_y}")
+        bad = []
+        for r in SROWS(u):
+            t = text(r.status)
+            if fw(r.status) > u.setStatusW:
+                bad.append(("status", t, fw(r.status)))
+            if r.desc.GetStringHeight(r.desc) > 2 * 16:
+                bad.append(("desc", text(r.desc)))
+            if not t.startswith("연동 켜짐") and not t.startswith("연동 꺼짐"):
+                bad.append(("front", t))
+        check("settings 레이아웃(%s): 상태 문구 폭 <= %s, 설명 2줄 이하, '연동 켜짐/꺼짐' 앞쪽" % (tag, 378), not bad, str(bad))
+        for r in SROWS(u):   # 끈 상태가 가장 길 수 있으므로 한 번 더
+            r.check.Click(r.check)
+        check("settings 레이아웃(%s): 끈 상태도 폭 안" % tag, all(fw(r.status) <= u.setStatusW for r in SROWS(u)), str([(text(r.status), fw(r.status)) for r in SROWS(u)]))
+        panel_bottom = -u.settings._point[5] + u.setH
+        check("settings 레이아웃(%s): 패널이 창 안에 들어감" % tag, u.setH <= u.h - 30, f"{u.setH} {u.h}")
+    # 9. ESC 로 닫힘, 창을 닫은 뒤 /wask 설정 은 창과 설정을 함께 연다
+    m = npc_mock("set_esc")
+    m.slash("설정")
+    u = A(m).ui
+    esc(m)
+    check("settings: ESC 로 닫히고 가림막도 사라짐", u.settings._shown is False and u.memShield._shown is False)
+    m.slash("설정")
+    u.frame.Hide(u.frame)
+    check("settings: 설정을 연 채 창을 X 로 닫음(창 숨김)", u.frame._shown is False)
+    m.slash("설정")
+    check("settings: 창이 숨겨져 있었으면 /wask 설정 은 창을 열고 설정도 연다(닫지 않음)", u.frame._shown is True and u.settings._shown is True)
+    m.slash("설정")
+    check("settings: 이어서 /wask 설정 은 설정을 닫음(토글)", u.settings._shown is False and u.frame._shown is True)
+    u.frame.Hide(u.frame)
+    m.slash("설정")
+    check("settings: 설정이 닫힌 채 창이 숨겨져 있어도 /wask 설정 은 창+설정 열기", u.frame._shown is True and u.settings._shown is True)
+    common("settings_esc", m)
     # 7. 전투 중 열기
     m = npc_mock("set_combat")
     m.mock.combat = True

@@ -103,7 +103,7 @@ function I.RowStatus(ad)
   local text, kind
   if st == "none" then
     local ins = installed(ad.addon)
-    text = (ins == true and "설치됨, 꺼져 있음 (켜면 적용됩니다)") or (ins == false and "미설치") or "없음 또는 꺼져 있음"
+    text = (ins == true and "설치됨, 꺼져 있음") or (ins == false and "미설치") or "없음 또는 꺼져 있음"
     kind = "dim"
   elseif st == "nofunc" then
     text = ad.nofuncShort or "감지됨, 연동 함수 없음"
@@ -113,7 +113,7 @@ function I.RowStatus(ad)
     kind = "ok"
   end
   if ad.noEffect then text = text .. " · 효과 없음" end
-  return text .. " · 연동 " .. (on and "켜짐" or "꺼짐"), kind
+  return "연동 " .. (on and "켜짐" or "꺼짐") .. " · " .. text, kind   -- 핵심(연동 켜짐/꺼짐)을 앞에 둔다
 end
 
 function I.StatusText(ad)
@@ -161,7 +161,7 @@ end
 
 I.Register({
   id = "godjohnson", alias = "gj", name = "갓존슨", addon = GJ_ADDON,
-  desc = "지도 칩 클릭 시 갓존슨 길안내를 함께 켭니다 (퀘스트는 갓존슨이 알아서 따라옵니다)", nofuncShort = "감지됨, 지도 안내 함수 없음",
+  desc = "지도 칩 길안내를 함께 켭니다. 퀘스트는 갓존슨이 따라옵니다 (원본 Questie 활성 시 Questie 가 이어받음)", nofuncShort = "감지됨, 지도 안내 함수 없음",
   -- 갓존슨은 GJCompanion.IsOriginalAddonActive('Questie') 가 참이면 SuperTrack 훅을 달지 않는다(Navigation.lua:1443, 1462).
   -- 그때는 퀘스트를 따라가지 않는 것으로 보고 Questie 어댑터가 이어받게 한다. 함수가 없거나 오류면 따라가는 것으로 본다.
   followsQuest = function()
@@ -219,7 +219,7 @@ end
 
 I.Register({
   id = "questie", alias = "questie", name = "Questie", addon = QUESTIE_ADDON,
-  desc = "퀘스트 칩 클릭 시 퀘스트 로그 추적에 등록해 Questie 가 따라오게 합니다 (하나씩 전환, 갓존슨이 활성이면 쓰지 않음)", nofuncShort = "감지됨, 아직 준비 중이거나 추적 함수 없음",
+  desc = "퀘스트 칩 클릭 시 추적에 등록해 Questie 가 따라오게 합니다 (하나씩 전환)", nofuncShort = "감지됨, 준비 중 또는 추적 함수 없음",
   nofuncText = "아직 준비 중이거나 퀘스트 추적 함수(C_QuestLog.AddQuestWatch)가 없어 연동하지 않습니다",
   activeText = "퀘스트 칩 클릭 시 퀘스트 로그 추적에 추가(이전에 와스크가 추가한 퀘스트는 전환)해 Questie 가 따라오게 합니다(추적창, 추적창을 껐다면 지도 핀만)",
   state = function()
@@ -263,7 +263,7 @@ I.Register({
 ---------------------------------------------------------------------------
 I.Register({
   id = "leatrix", alias = "leatrix", name = "Leatrix Maps", addon = "Leatrix_Maps", noEffect = true,
-  desc = "공개 인터페이스가 없어 연동할 기능이 없습니다 (감지만 합니다)", nofuncShort = "감지됨, 연동할 인터페이스 없음(지원 안 함)",
+  desc = "공개 인터페이스가 없어 연동할 기능이 없습니다 (감지만 합니다)", nofuncShort = "감지됨, 지원 안 함",
   nofuncText = "추적/길안내 공개 인터페이스가 없어 연동하지 않습니다 (표준 웨이포인트와 지도 열기는 그대로 Leatrix 지도에 표시됩니다)",
   state = function()
     if not addonLoaded("Leatrix_Maps") then return "none" end

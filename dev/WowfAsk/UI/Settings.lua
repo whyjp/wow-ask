@@ -8,8 +8,9 @@ local K = U.kit
 local call, makeText, makeFrame, backdrop, makeButton, show, FONT, FONT_SMALL, HEADER_H = K.call, K.makeText, K.makeFrame, K.backdrop, K.makeButton, K.show, K.FONT, K.FONT_SMALL, K.HEADER_H
 local PAD, C = K.PAD, K.C
 
-local SET_ROW_H = 58
-local SET_TOP = 78
+local SET_ROW_H = 62   -- 이름 줄 + 설명 최대 2줄(y-26 부터 32px)
+local SET_TOP = 78          -- 안내문 2줄(약 28px) 아래 첫 행 시작(실제 높이가 더 크면 동적으로 내린다)
+local SET_STATUS_X = 150     -- 상태 칸 시작 x (이름 칸 40~150, 폭 = 540-150-12 = 378)
 
 local function statusColor(kind)
   if kind == "ok" then return 0.4, 1, 0.4 end
@@ -39,21 +40,22 @@ function A.BuildSettings()
   local usf = A.G("UISpecialFrames")
   if type(usf) == "table" then pcall(table.insert, usf, "WowfAskSettingsPanel") end   -- ESC 로 닫힘
   local ads = A.Integrations.adapters
-  local pw, ph = 540, SET_TOP + #ads * SET_ROW_H + 44
-  U.setW, U.setH = pw, ph
-  call(p, "SetSize", pw, ph)
-  call(p, "SetPoint", "TOPRIGHT", U.frame, "TOPRIGHT", -PAD, -HEADER_H)
+  local pw = 540
   local t = makeText(p, FONT)
   call(t, "SetPoint", "TOPLEFT", p, "TOPLEFT", 12, -10)
   call(t, "SetText", "설정 > 연동")
   local note = makeText(p, FONT_SMALL, C.dim)
+  U.setNote = note
   call(note, "SetPoint", "TOPLEFT", p, "TOPLEFT", 12, -34)
   call(note, "SetWidth", pw - 24)
   call(note, "SetWordWrap", true)
-  call(note, "SetText", "다른 애드온과의 연동을 켜고 끕니다. 애드온이 없거나 꺼져 있어도 미리 설정할 수 있고, 나중에 켜지면 적용됩니다.\n우선순위: 갓존슨 > Questie. 슬래시 /wask gj, /wask questie, /wask leatrix 와 같은 설정입니다.")
+  call(note, "SetText", "애드온이 없어도 미리 켜고 끌 수 있고, 나중에 켜지면 적용됩니다." .. "\n" .. "슬래시 /wask gj, questie, leatrix 와 같은 설정입니다.")
+  -- 첫 행 위치: 안내문 실제 높이(GetStringHeight)를 읽어 겹치지 않게 정한다(읽지 못하면 2줄 기준 SET_TOP)
+  local nh = K.num(call(note, "GetStringHeight"))
+  local top = math.max(SET_TOP, 34 + (nh or 0) + 14)
   U.setRows = {}
   for i, ad in ipairs(ads) do
-    local y = -(SET_TOP + (i - 1) * SET_ROW_H)
+    local y = -(top + (i - 1) * SET_ROW_H)
     local cb = makeFrame("CheckButton", nil, p, { "UICheckButtonTemplate" })
     call(cb, "SetSize", 22, 22)
     call(cb, "SetPoint", "TOPLEFT", p, "TOPLEFT", 12, y)
@@ -66,8 +68,8 @@ function A.BuildSettings()
     call(name, "SetPoint", "TOPLEFT", p, "TOPLEFT", 40, y - 3)
     call(name, "SetText", ad.name)
     local st = makeText(p, FONT_SMALL)
-    call(st, "SetPoint", "TOPLEFT", p, "TOPLEFT", 170, y - 5)
-    call(st, "SetWidth", pw - 182)
+    call(st, "SetPoint", "TOPLEFT", p, "TOPLEFT", SET_STATUS_X, y - 5)
+    call(st, "SetWidth", pw - SET_STATUS_X - 12)
     call(st, "SetWordWrap", false)
     local desc = makeText(p, FONT_SMALL, C.dim)
     call(desc, "SetPoint", "TOPLEFT", p, "TOPLEFT", 40, y - 26)
@@ -76,6 +78,10 @@ function A.BuildSettings()
     call(desc, "SetText", ad.desc or "")
     U.setRows[#U.setRows + 1] = { ad = ad, check = cb, name = name, status = st, desc = desc }
   end
+  local ph = top + #ads * SET_ROW_H + 44
+  U.setW, U.setH, U.setStatusW = pw, ph, pw - SET_STATUS_X - 12
+  call(p, "SetSize", pw, ph)
+  call(p, "SetPoint", "TOPRIGHT", U.frame, "TOPRIGHT", -PAD, -HEADER_H)
   U.setClose = makeButton(p, "WowfAskSettingsClose", "닫기", 70, 24)
   call(U.setClose, "SetPoint", "BOTTOMRIGHT", p, "BOTTOMRIGHT", -12, 10)
   call(U.setClose, "SetScript", "OnClick", function() call(U.settings, "Hide") end)
@@ -99,12 +105,16 @@ function A.ToggleSettings()
   if U.ghost then return end   -- 고스트 중에는 본문이 마우스를 받지 않으므로 열지 않는다
   local f = A.BuildWindow()
   if not f then return end
-  local _, shown = call(f, "IsShown")
-  if not shown then call(f, "Show") end
+  local _, winShown = call(f, "IsShown")
   local p = A.BuildSettings()
   if not p then return end
-  local ok, sh = call(p, "IsShown")
-  if ok and sh then call(p, "Hide"); return end
+  if not winShown then
+    -- 창이 숨겨져 있었으면 창만 열고 설정도 연다(설정이 열린 채 창이 닫혔어도 토글로 닫지 않는다)
+    call(f, "Show")
+  else
+    local ok, sh = call(p, "IsShown")
+    if ok and sh then call(p, "Hide"); return end
+  end
   call(U.mem, "Hide")
   call(p, "Show")
   A.RefreshSettings()
