@@ -13,21 +13,21 @@
 
 세 번째만 빠지면 "감지됐으나 함수 없음"으로 연동하지 않는다(버전 차이 대비).
 
-### 1.2 지도 길안내 (지도 칩 `{m:}`, NPC 칩, 좌표가 있는 퀘스트 칩)
+### 1.2 지도 길안내 (지도 버튼 `{m:}`, NPC 버튼, 좌표가 있는 퀘스트 버튼)
 호출 순서는 항상 다음과 같다.
 1. 표준 동작: `C_Map.SetUserWaypoint` + `SetSuperTrackedUserWaypoint(true)` (없으면 `OpenWorldMap`). 갓존슨 유무와 무관하다.
 2. 그 뒤에 `GJCompanion.NavigateMapLocation(uiMapID, x, y, name)` 를 도트 호출(self 없음)로 한 번.
    - `uiMapID`: 양의 정수. 아니면 호출하지 않는다 `[관찰: Navigation.lua:608-609 이 같은 조건으로 false]`.
    - `x`, `y`: 와스크 좌표(0~100)를 100으로 나눈 0~1. 범위를 벗어나면 호출하지 않는다(보정하지 않는다).
-   - `name`: 문자열(칩 이름). 없거나 빈 문자열이면 `nil` (갓존슨은 nil 을 허용 `[관찰: 같은 조건식]`).
+   - `name`: 문자열(버튼 이름). 없거나 빈 문자열이면 `nil` (갓존슨은 nil 을 허용 `[관찰: 같은 조건식]`).
    - 5번째 인자 `questOffer` 는 쓰지 않는다.
    - 반환 `true` 이면 상태 줄 끝에 ` · 갓존슨 길안내 연동`을 붙인다. `false`/에러여도 표준 결과와 문구는 그대로다.
-3. 호출은 `pcall` 로 격리하고, 전투 중(`InCombatLockdown`)에는 호출하지 않는다(칩 클릭 자체도 기존 가드가 전투 중에는 막는다).
+3. 호출은 `pcall` 로 격리하고, 전투 중(`InCombatLockdown`)에는 호출하지 않는다(버튼 클릭 자체도 기존 가드가 전투 중에는 막는다).
 
 갓존슨 쪽 동작 `[관찰: Navigation.lua:608-609, 597-607]`: `NavigateMapLocation` 은 `{id=map, loc={x*100,y*100}, source='guide'}` 목적지를 만들어 `C.ActivateNavigation` 으로 지도 핀과 HUD 를 켠다. 갓존슨은 사용자 웨이포인트를 만들거나 훅하지 않는다(`Navigation.lua:1311` 주석). 그래서 와스크 표준 웨이포인트(블리자드 화살표)와 갓존슨 핀/HUD 가 같은 지점에 둘 다 생긴다. 화면이 혼란스러우면 `/wask gj off` 로 끈다(`[미검증]`: 인게임에서 어느 쪽이 거슬리는지 확인 후 갓존슨 사용 시 표준 웨이포인트를 생략하는 선택지를 검토).
 
-### 1.3 퀘스트 칩: 추가 호출 없음 (결정과 근거)
-퀘스트 칩(로그에 있음)은 기존대로 `QuestMapFrame_OpenToQuestDetails` + `C_SuperTrack.SetSuperTrackedQuestID(로그 기준 id)` 만 한다. 갓존슨은 이를 이미 따라간다.
+### 1.3 퀘스트 버튼: 추가 호출 없음 (결정과 근거)
+퀘스트 버튼(로그에 있음)은 기존대로 `QuestMapFrame_OpenToQuestDetails` + `C_SuperTrack.SetSuperTrackedQuestID(로그 기준 id)` 만 한다. 갓존슨은 이를 이미 따라간다.
 - `C_SuperTrack.SetSuperTrackedQuestID` 에 `hooksecurefunc(api, key, C.OnNativeQuestTrackingSet)` `[관찰: Navigation.lua:1484-1488]` → `C.QueueQuestTrackingChange(id)` 로 길안내가 따라온다 `[관찰: Navigation.lua:1442-1457]`.
 - 명시 호출 후보 `C.Navigate(q)` 는 `q` 가 갓존슨 내부 퀘스트 표 항목(table)이어야 하고, 이미 같은 퀘스트를 안내 중이면 취소(토글)한다 `[관찰: Navigation.lua:1270-1273]`. 훅과 함께 부르면 이중 안내 또는 즉시 취소가 될 수 있어 부르지 않는다.
 - 택일 퀘스트는 와스크가 `A.QuestLogId` 로 로그 기준 id 를 고르고, 훅이 받는 id 도 같은 값이다(시험으로 확인).
@@ -63,10 +63,10 @@ KISS 로 두 개만 제안한다. 와스크가 합의되면 `_G.WowfAskAPI` 표�
 - 활성 형태: `Questie_Forever.toc` 가 `## Interface: 16001` 로 이 클라이언트에서 로드된다 `[관찰: Questie_Forever.toc:1]`. `Questie.toc` 는 `Interface: 00000` 지원 불가 스텁으로 `Modules\GameVersionError.lua` 만 싣는다 `[관찰: Questie.toc:4,8]`. 같은 폴더 이름 `Questie` 이므로 `IsAddOnLoaded("Questie")` 만으로는 스텁과 구분되지 않아, 전역 `Questie.API` 표와 `isReady` 를 함께 본다. `QuestieDB`, `QuestieTrace` 는 별도 데이터/진단 애드온이다.
 - 전역 `Questie` 는 Ace 애드온 객체이고 `Questie.API = { isReady = false }` 를 만든다 `[관찰: Modules/VersionCheck.lua:45-49]`. 초기화가 끝나면 `Questie.API.isReady = true` `[관찰: Modules/QuestieInit.lua:390]`.
 - 공개 인터페이스(`Public/README.md:3` "Everything that is exposed via `Questie.API` should be considered stable") 는 네 가지뿐이다: `Questie.API.isReady`, `RegisterOnReady(cb)` `[Public/RegisterOnReady.lua:10]`, `RegisterForQuestUpdates(cb)` `[Public/RegisterForQuestUpdates.lua:10]`(퀘스트 갱신 알림 수신), `GetQuestObjectiveIconForUnit(guid)` `[Public/GetQuestObjectiveIconForUnit.lua:8]`. **퀘스트를 추적하거나 지도 핀을 강조/표시하는 공개 함수는 없다.** 핀을 그리는 `QuestieMap`, 추적창 `QuestieTracker`, 초점 `TrackerUtils:FocusQuest` 는 `QuestieLoader:ImportModule` 로 얻는 비공개 모듈이라 전역이 아니다. 와스크는 이것들을 호출하지 않는다.
-- 슬래시 `/questie`, `/questieclassic`, `/q` `[Modules/QuestieSlash.lua:35-37]`: 하위 명령은 `doable flex help journey minimap search tracker toggle tomap options` `[Modules/QuestieSlash.lua:69]`. 지도 핀과 관련된 것은 `tomap`(NPC/오브젝트 id 나 이름으로 마커를 추가하고 `reset` 으로만 지움)이다. 퀘스트 id 로 핀을 강조하는 명령은 없고, `tomap` 은 사용자 지도에 남는 마커를 만들며 NPC id 를 확정할 수 없는 칩이 있어 쓰지 않는다.
+- 슬래시 `/questie`, `/questieclassic`, `/q` `[Modules/QuestieSlash.lua:35-37]`: 하위 명령은 `doable flex help journey minimap search tracker toggle tomap options` `[Modules/QuestieSlash.lua:69]`. 지도 핀과 관련된 것은 `tomap`(NPC/오브젝트 id 나 이름으로 마커를 추가하고 `reset` 으로만 지움)이다. 퀘스트 id 로 핀을 강조하는 명령은 없고, `tomap` 은 사용자 지도에 남는 마커를 만들며 NPC id 를 확정할 수 없는 버튼이 있어 쓰지 않는다.
 - 표준 API 후킹 `[관찰]`: Forever 에서 `hooksecurefunc(C_QuestLog, "AddQuestWatch", ...)` 가 `QuestieTracker:AQW_Insert` 로 추적창에 퀘스트를 넣고 `Questie.db.char.TrackedQuests`/`AutoUntrackedQuests` 를 갱신한다 `[Modules/Tracker/QuestieTracker.lua:1270-1277, 1405-1460]`. `RemoveQuestWatch` 도 따라간다 `[:1278-1290]`. 추적창을 꺼 둔 경우에는 같은 두 함수에 지도 아이콘 갱신 훅이 달린다 `[:189-191]`. 따라서 **`C_QuestLog.AddQuestWatch(questID)` 가 Questie 추적창(추적창을 끈 경우 지도 핀 표시만)이 따라오는 표준 경로**다. 조건: 퀘스트가 로그에 있어야 한다(`AQW_Insert` 는 `QuestEventHandler.IsQuestAccepted(questId)` 를 확인 `[:1414]`).
 - `C_SuperTrack.SetSuperTrackedQuestID` 는 Questie 가 후킹하지 않는다. `OnSuperTrackingChanged` 는 옵션 `trackerFollowSuperTracking`(기본 `false` `[Modules/Options/QuestieOptionsDefaults.lua:114]`)이 켜진 때만 반응한다 `[Modules/Tracker/TrackerSuperTrack.lua:32-35]`. 그래서 SuperTrack 만으로는 기본 설정의 Questie 가 따라오지 않고, 블리자드 화살표만 움직인다.
-- `C_Map.SetUserWaypoint` 후킹: 없음(Questie 전체에서 `SetUserWaypoint` 문자열 없음). 지도 칩 쪽에는 Questie 연동 경로가 없다. TomTom 연동 코드(`TrackerUtils:SetTomTomTarget`)는 있으나 이 PC 에 TomTom 이 없다.
+- `C_Map.SetUserWaypoint` 후킹: 없음(Questie 전체에서 `SetUserWaypoint` 문자열 없음). 지도 버튼 쪽에는 Questie 연동 경로가 없다. TomTom 연동 코드(`TrackerUtils:SetTomTomTarget`)는 있으나 이 PC 에 TomTom 이 없다.
 
 ### 5.2 Leatrix Maps (1.60.39) 조사 결과
 - 폴더 `Leatrix_Maps` 있음, `Interface: 16001` `[Leatrix_Maps.toc:1]`.
@@ -75,17 +75,17 @@ KISS 로 두 개만 제안한다. 와스크가 합의되면 `_G.WowfAskAPI` 표�
 - 결론: Leatrix Maps 로 자동 추적하는 경로는 **없다**(지원 안 함). 표준 웨이포인트는 블리자드 지도에 찍히고 Leatrix 는 그 지도 창을 꾸밀 뿐이다 `[미검증: 인게임에서 Leatrix 지도에도 웨이포인트 핀이 보이는지]`.
 
 ### 5.3 구현 (Core/Integrations.lua, UI/Refs.lua `A.OpenQuestView`)
-퀘스트 칩(로그에 있는 퀘스트) 클릭 순서: 표준(`QuestMapFrame_OpenToQuestDetails` + `SetSuperTrackedQuestID`) -> `Integrations.TrackQuest(logId)`.
+퀘스트 버튼(로그에 있는 퀘스트) 클릭 순서: 표준(`QuestMapFrame_OpenToQuestDetails` + `SetSuperTrackedQuestID`) -> `Integrations.TrackQuest(logId)`.
 1. 전투 중이거나 id 가 양의 정수가 아니면 하지 않는다.
 2. 갓존슨 어댑터(`followsQuest`)가 활성이면 하지 않는다(갓존슨 훅이 따라감, 기존 동작 그대로).
 3. Questie 가 설정 켜짐 + 활성이면: 감지 = `IsAddOnLoaded("Questie")` + 전역 `Questie.API` 표 + `Questie.API.isReady == true` + `C_QuestLog.AddQuestWatch` 존재. 이미 추적 중(`C_QuestLog.GetQuestWatchType(id) ~= nil`)이면 호출하지 않고, 아니면 `pcall(C_QuestLog.AddQuestWatch, id)` 1회. 성공하면 상태 줄 끝에 ` · Questie 추적 연동`, 이미 추적 중이라 호출하지 않았으면 ` · Questie 추적 중`. 에러/`false`(추적 한도 등)여도 표준 결과는 그대로다. 해제는 5.5절의 전환 때만 한다.
-4. 지도 칩 `A.MapToRef`: Questie 에는 호출할 공개 지도 함수가 없고 Leatrix 도 없으므로 기존 표준 웨이포인트만 한다(변경 없음).
+4. 지도 버튼 `A.MapToRef`: Questie 에는 호출할 공개 지도 함수가 없고 Leatrix 도 없으므로 기존 표준 웨이포인트만 한다(변경 없음).
 5. 설정: `WowfAskDB.integrations.questie`(기본 `true`). `/wask questie` 상태, `/wask questie on|off`. `/wask leatrix [on|off]` 도 같은 방식으로 저장되지만 연동할 기능이 없어 효과는 없다(감지 상태만 출력).
 6. TOC `OptionalDeps: GodJohnsonGoldBorder, Questie, Leatrix_Maps` (로드 순서만, 필수 아님). Notes 문구는 바꾸지 않았다.
 
 ### 5.4 한계
 - 사용자 추적 목록(블리자드 퀘스트 로그 추적)이 바뀐다. 그래서 끌 수 있게 했다. 단일 추적 전환(5.5절)으로 와스크가 추가한 항목만 다음 추적 때 해제된다.
-- 로그에 없는 퀘스트(미수락)는 Questie 에 넘길 공개 함수가 없어 기존 동작(지도 칩이면 표준 웨이포인트, 아니면 안내 문구)만 한다.
+- 로그에 없는 퀘스트(미수락)는 Questie 에 넘길 공개 함수가 없어 기존 동작(지도 버튼이면 표준 웨이포인트, 아니면 안내 문구)만 한다.
 - Questie 의 "초점"(`FocusQuest`)과 `trackerFollowSuperTracking` 은 Questie 내부/사용자 옵션이라 건드리지 않는다. 옵션을 켠 사용자는 SuperTrack 도 따라간다.
 - 갓존슨과 Questie 가 둘 다 활성일 때: 갓존슨은 Questie 가 활성이면 SuperTrack 훅을 달지 않으므로(1.3절) `GJCompanion.IsOriginalAddonActive('Questie')` 가 참이면 갓존슨의 `followsQuest` 를 거짓으로 취급해(pcall, 함수가 없거나 오류면 기존대로 따라가는 것으로 봄) Questie 어댑터가 이어받는다 `[관찰: OriginalAddonPriority.lua:28, Navigation.lua:1443, 1462]`. 이때 갓존슨 안내 호출은 와스크가 추가로 하지 않는다. 이 PC 는 현재 WTF AddOns.txt 에서 Questie/Leatrix_Maps 가 disabled 라 Questie 를 켠 뒤에만 효과가 있다.
 - 추적창을 끈 경우(`trackerEnabled=false`)에는 Questie 가 지도 핀 표시만 갱신한다(`QuestieTracker.lua:189-191`). 추적은 하나씩 전환되므로 목록이 계속 늘지 않는다(5.5절).

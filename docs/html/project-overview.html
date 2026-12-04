@@ -174,8 +174,8 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:v
 
   <figure class="shot" style="margin-top:18px">
     <img src="../img/addon-answer-links.png" loading="lazy" width="1204" height="946"
-      alt="와스크 인게임 창. '이 직업의 다음 목표' 질문에 대한 9줄 답변 속에 주문 이름은 하늘색, 퀘스트 이름은 노란색 링크로 아이콘과 함께 표시되고, 답변 아래에 아이콘 칩 줄과 '신뢰도 보통 · 로컬 DB, 게임 클라이언트 · 46초' 줄, 오른쪽에 금색 스크롤바가 있다.">
-    <figcaption><b>현재 답변 화면.</b> <code>이 직업의 다음 목표</code> 칩 하나로 받은 답이다. 주문(하늘색)과 퀘스트(노란색)가 아이콘 링크로 바뀌고, 말풍선 아래 칩 줄과 <code>신뢰도 · 근거 출처 · 걸린 시간</code> 줄이 붙는다. 오른쪽 금색 막대는 대화 스크롤바다. 창 제목이 아직 <code>포에버 도우미</code>인 것은 와스크 브랜딩(계약 24.4) 이전 캡처이기 때문이다.</figcaption>
+      alt="와스크 인게임 창. '이 직업의 다음 목표' 질문에 대한 9줄 답변 속에 주문 이름은 하늘색, 퀘스트 이름은 노란색 링크로 아이콘과 함께 표시되고, 답변 아래에 아이콘 버튼 줄과 '신뢰도 보통 · 로컬 DB, 게임 클라이언트 · 46초' 줄, 오른쪽에 금색 스크롤바가 있다.">
+    <figcaption><b>현재 답변 화면.</b> <code>이 직업의 다음 목표</code> 버튼 하나로 받은 답이다. 주문(하늘색)과 퀘스트(노란색)가 아이콘 링크로 바뀌고, 말풍선 아래 버튼 줄과 <code>신뢰도 · 근거 출처 · 걸린 시간</code> 줄이 붙는다. 오른쪽 금색 막대는 대화 스크롤바다. 창 제목이 아직 <code>포에버 도우미</code>인 것은 와스크 브랜딩(계약 24.4) 이전 캡처이기 때문이다.</figcaption>
   </figure>
 </section>
 
@@ -201,7 +201,7 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:v
       <text x="40" y="214" font-size="12" class="mut">① 질문 입력</text>
       <text x="40" y="234" font-size="12" class="mut">   상태 수집</text>
       <text x="40" y="274" font-size="12" class="mut">⑧ 말풍선·링크·</text>
-      <text x="40" y="294" font-size="12" class="mut">   칩·툴팁 표시</text>
+      <text x="40" y="294" font-size="12" class="mut">   버튼·툴팁 표시</text>
       <text x="40" y="334" font-size="12" class="mut">게임 API 실행기</text>
       <text x="40" y="354" font-size="12" class="mut">(Query/Rpc.lua)</text>
       <path class="sep" d="M300 72 L300 578"/>
@@ -369,7 +369,7 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:v
     <li><b>⑤</b> 질의 처리: 캐시, 사전 조회, 격리 <code>claude -p</code> 실행. 모델은 stdio MCP 서버로만 자료를 본다.</li>
     <li><b>⑥</b> 슬롯 쓰기: 서비스가 슬롯 <code>Data.lua</code> 윈도우에 답을 원자적으로 쓴다.</li>
     <li><b>⑦</b> <code>LoadAddOn</code>: 애드온이 다음 슬롯 로드를 요청하면 엔진 로더가 디스크에서 그 슬롯을 한 번 읽어 돌려준다.</li>
-    <li><b>⑧</b> 말풍선: 애드온이 토큰을 링크·칩·툴팁으로 바꿔 표시한다. 퀘스트 아이콘은 상태별로 아직 안 받음 회색 <code>?</code>, 받음 노란 <code>!</code>, 완료 초록 <code>!</code>.</li>
+    <li><b>⑧</b> 말풍선: 애드온이 토큰을 링크·버튼·툴팁으로 바꿔 표시한다. 퀘스트 아이콘은 상태별로 아직 안 받음 회색 <code>?</code>, 받음 노란 <code>!</code>, 완료 초록 <code>!</code>.</li>
   </ol>
 
   <h3 class="h">구성요소</h3>
@@ -585,17 +585,17 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:v
   <div class="tw"><table>
     <thead><tr><th>기능</th><th>설명</th><th>상태</th><th>근거</th></tr></thead>
     <tbody>
-      <tr><td class="k">대화 말풍선</td><td>사용자 오른쪽, 와스크 왼쪽. 추천 질문 칩 4개, 200자 입력, <code>생각하는 중</code> 말풍선과 <code>취소</code></td><td><span class="badge b-ok">인게임 확인</span></td><td>계약 12, 캡처</td></tr>
-      <tr><td class="k">링크와 종류별 아이콘</td><td>본문 토큰을 <code>|Hwfa:…|h</code> 하이퍼링크로 바꾸고 종류별 아이콘·색을 붙인다. 답 아래 참조 칩 줄</td><td><span class="badge b-ok">인게임 확인</span></td><td>계약 13·14·16, 캡처</td></tr>
+      <tr><td class="k">대화 말풍선</td><td>사용자 오른쪽, 와스크 왼쪽. 추천 질문 버튼 4개, 200자 입력, <code>생각하는 중</code> 말풍선과 <code>취소</code></td><td><span class="badge b-ok">인게임 확인</span></td><td>계약 12, 캡처</td></tr>
+      <tr><td class="k">링크와 종류별 아이콘</td><td>본문 토큰을 <code>|Hwfa:…|h</code> 하이퍼링크로 바꾸고 종류별 아이콘·색을 붙인다. 답 아래 참조 버튼 줄</td><td><span class="badge b-ok">인게임 확인</span></td><td>계약 13·14·16, 캡처</td></tr>
       <tr><td class="k">툴팁, 장비 툴팁</td><td>주문·아이템은 게임 툴팁. 착용 장비는 <code>SetInventoryItem</code>과 <code>착용 중</code>, Shift 비교. 진행 중이 아닌 퀘스트는 시작 NPC 위치</td><td><span class="badge b-test">오프라인 테스트</span></td><td><code>dev/WowfAsk/README.md</code></td></tr>
       <tr><td class="k">퀘스트 보기</td><td>로그에 있는 퀘스트 클릭 시 퀘스트 상세를 열고 추적(비전투, 사용자 클릭 때만)</td><td><span class="badge b-test">오프라인 테스트</span></td><td>같은 문서</td></tr>
       <tr><td class="k">지도 바로가기</td><td>NPC, 지도 지점, 퀘스트 목표 좌표: 웨이포인트 → 월드맵 → 좌표 출력. 전투 중 거부</td><td><span class="badge b-test">오프라인 테스트</span></td><td>계약 16.3, 21.2</td></tr>
       <tr><td class="k">대화 스크롤바</td><td>직접 만든 8px 트랙과 썸. 드래그, 트랙 클릭, 휠</td><td><span class="badge b-ok">인게임 확인</span></td><td>캡처</td></tr>
       <tr><td class="k">기억 패널</td><td>상태 카테고리 체크(1단계 켜짐, 2단계 꺼짐), 마지막 전송 시각, <code>지금 모두 보내기</code>, <code>게임 API 호출 허용</code></td><td><span class="badge b-ok">인게임 확인</span></td><td>계약 17.6, 캡처</td></tr>
-      <tr><td class="k">진행 말풍선</td><td>현재 단계 라벨과 경과 초, 끝난 단계 체크, <code>확인됨</code> 사실 줄과 출처, 사실 칩</td><td><span class="badge b-test">오프라인 테스트</span></td><td>계약 22.3</td></tr>
+      <tr><td class="k">진행 말풍선</td><td>현재 단계 라벨과 경과 초, 끝난 단계 체크, <code>확인됨</code> 사실 줄과 출처, 사실 버튼</td><td><span class="badge b-test">오프라인 테스트</span></td><td>계약 22.3</td></tr>
       <tr><td class="k">UI 층 체계</td><td>모든 프레임의 strata/level을 <code>Core/Core.lua</code>의 표 <code>A.Z</code> 하나로 정한다. 기억 패널과 가림막은 <code>FULLSCREEN_DIALOG</code></td><td><span class="badge b-test">오프라인 테스트</span></td><td>README <code>UI 층 순서</code>, zorder 테스트</td></tr>
       <tr><td class="k">슬롯 복구</td><td>남은 슬롯 경고와 <code>리로드로 슬롯 복구</code> 버튼</td><td><span class="badge b-test">오프라인 테스트</span></td><td>계약 9 슬롯 복구 UI</td></tr>
-      <tr><td class="k">다중 대화 스레드</td><td>스레드는 최근 사용한 10개만 유지(LRU), 이전 대화는 최근 4턴 전송. 좌측 세로 패널(항상 표시, 접기 가능)에서 새 채팅, 전환, 이름 바꾸기, 삭제, 읽지 않음 표시. <code>THREAD</code> 프레임 전송. 투명 모드(제목 줄 <code>투명 모드</code> 버튼 또는 <code>/wfa ghost</code>)는 읽기 전용이다. 제목 줄과 현재 대화만 반투명하게 보이고 클릭이 통과해 이동하며 읽을 수 있으며, 입력줄·스레드 목록·칩은 숨긴다. 대화 지우기 버튼은 없애고 스레드 삭제로 대체했다. 대화 목록 접기 탭은 패널 바로 옆에 있다</td><td><span class="badge b-unk">진행 중</span></td><td>계약 24 (애드온 <code>Chat/Chat.lua</code>에 구현 중, 백엔드 미처리)</td></tr>
+      <tr><td class="k">다중 대화 스레드</td><td>스레드는 최근 사용한 10개만 유지(LRU), 이전 대화는 최근 4턴 전송. 좌측 세로 패널(항상 표시, 접기 가능)에서 새 채팅, 전환, 이름 바꾸기, 삭제, 읽지 않음 표시. <code>THREAD</code> 프레임 전송. 투명 모드(제목 줄 <code>투명 모드</code> 버튼 또는 <code>/wfa ghost</code>)는 읽기 전용이다. 제목 줄과 현재 대화만 반투명하게 보이고 클릭이 통과해 이동하며 읽을 수 있으며, 입력줄·스레드 목록·추천 질문 버튼은 숨긴다. 대화 지우기 버튼은 없애고 스레드 삭제로 대체했다. 대화 목록 접기 탭은 패널 바로 옆에 있다</td><td><span class="badge b-unk">진행 중</span></td><td>계약 24 (애드온 <code>Chat/Chat.lua</code>에 구현 중, 백엔드 미처리)</td></tr>
       <tr><td class="k">와스크 브랜딩</td><td>TOC <code>Title</code> <code>Wow Ask</code>(koKR <code>와스크</code>), 애드온 Lua 문구에서 <code>포에버 도우미</code> 제거. 내부 이름 <code>WowfAsk</code>, <code>WFA</code>는 유지</td><td><span class="badge b-test">오프라인 테스트</span></td><td>계약 24.4. 저장소 <code>README.md</code>와 애드온 README 제목은 아직 옛 이름</td></tr>
     </tbody>
   </table></div>
@@ -715,8 +715,8 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:v
     </figure>
     <figure class="shot">
       <img src="../img/answer-quest-links.png" loading="lazy" width="1185" height="676"
-        alt="퀘스트와 NPC가 노란색·주황색 링크와 느낌표 아이콘으로 표시된 6줄 답변, 아래 칩 줄 3개, 오른쪽 금색 스크롤바.">
-      <figcaption><b>링크화 직후.</b> 퀘스트·NPC 링크, 종류별 아이콘, 칩 줄, 스크롤바가 들어갔다. 다만 토큰 뒤에 모델이 쓴 같은 이름과 좌표가 괄호로 한 번 더 붙었다(<code>[수사 팩스턴] (Lv 24)(수사 팩스턴)</code>). 이 중복은 이후 <code>autolink</code>의 중복 정보 정리 규칙으로 없앴다. 4번 줄은 위치 칩이 다르나서스를 가리키는데 문장은 스톰윈드에 있다고 말한다. 도구 결과와 다른 모델 오류 사례이고, 근거 검증(<code>docs/16</code>)이 잡으려는 종류다.</figcaption>
+        alt="퀘스트와 NPC가 노란색·주황색 링크와 느낌표 아이콘으로 표시된 6줄 답변, 아래 버튼 줄 3개, 오른쪽 금색 스크롤바.">
+      <figcaption><b>링크화 직후.</b> 퀘스트·NPC 링크, 종류별 아이콘, 버튼 줄, 스크롤바가 들어갔다. 다만 토큰 뒤에 모델이 쓴 같은 이름과 좌표가 괄호로 한 번 더 붙었다(<code>[수사 팩스턴] (Lv 24)(수사 팩스턴)</code>). 이 중복은 이후 <code>autolink</code>의 중복 정보 정리 규칙으로 없앴다. 4번 줄은 위치 버튼이 다르나서스를 가리키는데 문장은 스톰윈드에 있다고 말한다. 도구 결과와 다른 모델 오류 사례이고, 근거 검증(<code>docs/16</code>)이 잡으려는 종류다.</figcaption>
     </figure>
     <figure class="shot">
       <img src="../img/ui-bug-memory-panel.png" loading="lazy" width="794" height="707"
@@ -745,8 +745,8 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:v
 
   <figure class="shot" style="margin-top:14px">
     <img src="../img/addon-answer-links.png" loading="lazy" width="1204" height="946"
-      alt="현재 답변 화면. 주문은 하늘색, 퀘스트는 노란색 아이콘 링크로 표시되고 답 아래 칩 줄과 신뢰도·출처·시간 줄이 있다.">
-    <figcaption><b>현재 최종 UI.</b> 위 사례들의 수정이 합쳐진 상태다. 주문·퀘스트 링크와 종류별 아이콘(계약 13·14·16), 칩 줄, 대화 스크롤바, <code>신뢰도 보통 · 로컬 DB, 게임 클라이언트 · 46초</code> 출처 줄. 개요(1절)와 같은 캡처다.</figcaption>
+      alt="현재 답변 화면. 주문은 하늘색, 퀘스트는 노란색 아이콘 링크로 표시되고 답 아래 버튼 줄과 신뢰도·출처·시간 줄이 있다.">
+    <figcaption><b>현재 최종 UI.</b> 위 사례들의 수정이 합쳐진 상태다. 주문·퀘스트 링크와 종류별 아이콘(계약 13·14·16), 버튼 줄, 대화 스크롤바, <code>신뢰도 보통 · 로컬 DB, 게임 클라이언트 · 46초</code> 출처 줄. 개요(1절)와 같은 캡처다.</figcaption>
   </figure>
 
   <h3 class="h">대시보드 (개발용 모의 데이터)</h3>
