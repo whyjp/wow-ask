@@ -34,7 +34,7 @@ TABLE = {"quest": "quests", "npc": "npcs", "item": "items", "object": "objects"}
 JSON_COLS = {"starters", "enders", "objectives_ko", "objectives_en", "pre_quest_group", "pre_quest_single",
              "reward_items", "quest_starts", "quest_ends", "npc_drops", "object_drops", "item_drops", "vendors",
              "quest_rewards", "reagents", "taught_by_items", "ranks", "prereqs", "effects", "source_spells",
-             "encounters"}
+             "encounters", "exclusive_to"}
 _CTRL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 
 # ---- 진영 (docs/14-local-db.md 9절)
@@ -895,6 +895,8 @@ class LocalServer:
         trig = self._locs("quest", qid, 5, "trigger")
         if trig:
             body["trigger_locations"] = trig
+        if r.get("exclusive_to"):                # 택일(상호 배타) 퀘스트: 하나를 받거나 끝내면 나머지는 받을 수 없다(Questie exclusiveTo, 대칭화)
+            body["exclusive_with"] = self._refs("quest", r["exclusive_to"])
         return self._wrap("quest", body, cands)
 
     def local_npc(self, args) -> str:
@@ -2807,8 +2809,10 @@ class LocalServer:
         if "zone_id" not in cols:
             raise ToolError("로컬 DB 에 퀘스트 지역 정보(zone_id)가 없습니다.")
         org = "origin" if "origin" in cols else "'base'"
+        exc = "exclusive_to" if "exclusive_to" in cols else "NULL"
         sql = (f"SELECT id, name_ko, name_en, level, min_level, race_mask, class_mask, starter_kind, starter_id, ender_kind, "
-               f"ender_id, next_quest, objectives_en, objectives_ko, pre_quest_group, pre_quest_single, {org} AS origin FROM quests "
+               f"ender_id, next_quest, objectives_en, objectives_ko, pre_quest_group, pre_quest_single, {org} AS origin, "
+               f"{exc} AS exclusive_to FROM quests "
                f"WHERE zone_id > 0 AND zone_id IN {self._ZONE_TREE} ORDER BY id")
         rows = self.db.q(sql, (a["id"],))
         scope = None
@@ -2926,6 +2930,9 @@ class LocalServer:
                         n["name_ko"] = nko
                     n["display_name"] = nn
                 d["next_quest"] = n
+            ex = json.loads(r["exclusive_to"]) if r["exclusive_to"] not in (None, "", "[]") else []
+            if ex:                                   # 택일 퀘스트 id(최대 4): 같은 목표의 택일 쌍을 따로 소개하지 않도록 알린다
+                d["exclusive_with"] = ex[:4]
             out_items.append({k: v for k, v in d.items() if v is not None})
         by_origin: dict[str, int] = {}
         for it in items:

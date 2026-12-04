@@ -80,6 +80,8 @@ class TestZoneQuests(unittest.TestCase):
         INSERT INTO zone_levels VALUES (2999, 777, 'Testlands', '시험 땅', 10, 30, NULL, NULL, 'openmap@abc1234');
         """)
         con.execute("UPDATE quests SET name_ko='시험 직접 3' WHERE id=93003")      # 한국어 이름이 있는 하나
+        con.execute("UPDATE quests SET exclusive_to='[93005]' WHERE id=93004")     # 택일 쌍(대칭)
+        con.execute("UPDATE quests SET exclusive_to='[93004]' WHERE id=93005")
         con.commit()
         con.close()
 
@@ -112,6 +114,25 @@ class TestZoneQuests(unittest.TestCase):
         self.assertFalse(ids & {96000, 96001, 96002})
         self.assertEqual(b["level_range"], {"min": 10, "max": 30, "source": "openmap@abc1234", "status": "community"})
         self.assertEqual(b["quest_level_range"], {"min": 10, "max": 44})
+
+    def test_exclusive_with_only_on_rows_that_have_it(self):
+        b, _, _ = self.zq({"zone": "Testlands", "limit": 30})
+        q = {x["id"]: x for x in b["key_quests"]}
+        self.assertEqual(q[93004]["exclusive_with"], [93005])
+        self.assertEqual(q[93005]["exclusive_with"], [93004])
+        self.assertNotIn("exclusive_with", q[93003])
+        self.assertEqual(list(q[93004])[-1], "exclusive_with")                    # 기존 키 순서는 그대로, 맨 끝에 추가
+
+    def test_local_quest_exclusive_with_last_key(self):
+        srv = LM.LocalServer(self.db, None, None)
+        r = srv.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                        "params": {"name": "local_quest", "arguments": {"id": 93004}}})["result"]
+        body = json.loads(r["content"][0]["text"])
+        self.assertEqual([x["id"] for x in body["exclusive_with"]], [93005])
+        self.assertEqual(list(body)[-1], "exclusive_with")
+        r = srv.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                        "params": {"name": "local_quest", "arguments": {"id": 93003}}})["result"]
+        self.assertNotIn("exclusive_with", json.loads(r["content"][0]["text"]))
 
     def test_english_fallback_display_and_korean(self):
         b, _, _ = self.zq({"zone": "Testlands", "limit": 30})
