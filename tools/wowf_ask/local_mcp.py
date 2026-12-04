@@ -1867,8 +1867,16 @@ class LocalServer:
     # ---- 전문기술 습득(What's Training Camelot, profession_spells). 표가 없으면 아무것도 붙이지 않는다
     PROF_NOTE = ("What's Training(MIT) 포에버 전문기술 데이터. cost 는 교관 기본 가격(평판 할인 전)이고 1차 원천과 대조하지 못했다 [미검증]. "
                  "cost_by_standing 은 교관 진영 평판 단계별 할인가(우호 10%만 웹 가이드 일치, 나머지 단계는 상충 [미검증]). "
-                 "required_skill 은 배우는 데 필요한 숙련도. 초급(Apprentice) 단계 비용은 원천에 없다.")
-    RANK_KO = {"Journeyman": "수습", "Expert": "전문가", "Artisan": "장인"}
+                 "required_skill 은 배우는 데 필요한 숙련도. 초급(Apprentice) 단계 비용은 원천에 없다. "
+                 "단계 이름은 클라이언트 한국어(수습=Journeyman, 숙련=Expert, 전문=Artisan, 대가=Master)다. 질문의 '숙련 단계'는 rank=Expert 행이다.")
+    # 클라이언트 한국어(npcs.subname_ko '숙련 연금술사'=Expert, '전문 연금술사'=Artisan, spells.rank_ko 와 일치). 질문의 '숙련 단계'는 Expert 다
+    RANK_KO = {"Apprentice": "초급", "Journeyman": "수습", "Expert": "숙련", "Artisan": "전문", "Master": "대가"}
+
+    @classmethod
+    def _rank_fields(cls, rank_name) -> dict:
+        """rank(영어), rank_ko(한국어), rank_en(화면용 '숙련(Expert)'). 영어 이름이 없으면 빈 dict."""
+        ko = cls.RANK_KO.get(rank_name)
+        return {"rank": rank_name, "rank_ko": ko, "rank_en": f"{ko}({rank_name})" if ko else None}
 
     def _prof_side_ok(self, e) -> bool:
         return not (isinstance(e, dict) and is_opposite(e.get("faction"), self._me))
@@ -1883,7 +1891,7 @@ class LocalServer:
         d = {"sources": json.loads(r["sources"]) if r["sources"] else None, "required_skill": r["required_skill"],
              "level": r["level"] or None, "cost_copper": r["cost"], "cost_text": _money_ko(r["cost"]) if r["cost"] else None,
              "cost_by_standing": self._by_standing(r["cost"]),
-             "rank": r["rank_name"], "rank_ko": self.RANK_KO.get(r["rank_name"])}
+             **self._rank_fields(r["rank_name"])}
         if r["teach_item"]:
             d["teach_item"] = self._item_brief(r["teach_item"])
         for k in ("vendors", "quests"):
@@ -1902,7 +1910,7 @@ class LocalServer:
         out = []
         for r in self.db.q("SELECT spell_id, rank_name, required_skill, level, cost, sources, teach_item, quests FROM profession_spells "
                            "WHERE skill_line=? AND rank_name IS NOT NULL ORDER BY required_skill", (skill_line,)):
-            d = {"rank": r["rank_name"], "rank_ko": self.RANK_KO.get(r["rank_name"]), "spell_id": r["spell_id"],
+            d = {**self._rank_fields(r["rank_name"]), "spell_id": r["spell_id"],
                  "required_skill": r["required_skill"], "level": r["level"] or None,
                  "cost_text": _money_ko(r["cost"]) if r["cost"] else None, "cost_copper": r["cost"],
                  "cost_by_standing": self._by_standing(r["cost"]),
@@ -1929,7 +1937,7 @@ class LocalServer:
             body = {"profession": prof.strip(), "count": len(rows)}
             sl = self.db.q("SELECT skill_line FROM recipes WHERE spell_id=?", (rows[0]["spell_id"],))
             ranks = self._prof_ranks(sl[0][0]) if sl and sl[0][0] else []
-            if ranks:                                # 숙련 단계(수습·전문가·장인) 요구 숙련도·레벨·비용
+            if ranks:                                # 숙련 단계(수습·숙련·전문) 요구 숙련도·레벨·비용
                 body.update(training_ranks=ranks, training_note=self.PROF_NOTE)
             body["recipes"] = [_row(r) for r in rows]
             return self._wout("recipe", body)
@@ -3336,6 +3344,11 @@ class LocalServer:
         if self._me is None:
             out["faction_note"] = "진영을 몰라 반대 진영 지역과 퀘스트를 거르지 않았다."
         out.update(res)
+        cz = out.get("current_zone") or {}
+        if (cz.get("community") or any(c.get("community") for c in out.get("candidates") or [])
+                or any(q.get("status") == "community" for c in [cz, *(out.get("candidates") or [])]
+                       for q in c.get("now_sample") or [])):
+            out["status_note"] = DELTA_NOTE      # local_zone_quests 와 같은 문구: community(QuestieDB 델타) 퀘스트가 섞였다
         return fit(out)
 
     # ---- 큐레이션 체인 (docs/14 13절): 위키 chain 블록 → chains/chain_steps, 프로필과 진행 대조

@@ -82,13 +82,24 @@ class Training(unittest.TestCase):
         err, d = self.call("local_catalog", {"kind": "trainer", "profession": "요리"}, faction="Alliance")
         self.assertFalse(err)
         rk = {x["rank"]: x for x in d["training_ranks"]}
-        self.assertEqual([x["rank_ko"] for x in d["training_ranks"]], ["수습", "전문가", "장인"])
+        self.assertEqual([x["rank_ko"] for x in d["training_ranks"]], ["수습", "숙련", "전문"])
+        self.assertEqual([x["rank_en"] for x in d["training_ranks"]], ["수습(Journeyman)", "숙련(Expert)", "전문(Artisan)"])
         self.assertEqual((rk["Journeyman"]["cost_text"], rk["Journeyman"]["required_skill"]), (LM._money_ko(500), 50))
-        self.assertEqual(rk["Expert"]["teach_item"]["id"], 16072)                    # 전문가 요리는 책으로
+        self.assertEqual(rk["Expert"]["teach_item"]["id"], 16072)                    # 숙련(Expert) 요리는 책으로
         self.assertNotIn("cost_text", rk["Expert"])
         self.assertEqual(rk["Artisan"]["quests"][0]["id"], 6610)
         self.assertIn("미검증", d["training_note"])
         self.assertIn("초급(Apprentice) 단계 비용은 원천에 없다", d["training_note"])
+        self.assertIn("숙련=Expert", d["training_note"])
+
+    def test_rank_names_match_client(self):
+        self.assertEqual(LM.LocalServer.RANK_KO, {"Apprentice": "초급", "Journeyman": "수습", "Expert": "숙련",
+                                                  "Artisan": "전문", "Master": "대가"})
+        err, d = self.call("local_recipe", {"profession": "요리"})
+        self.assertFalse(err)
+        ex = next(x for x in d["training_ranks"] if x["rank"] == "Expert")
+        self.assertEqual((ex["rank_ko"], ex["rank_en"], ex["required_skill"]), ("숙련", "숙련(Expert)", 125))
+        self.assertNotIn("전문가", json.dumps(d, ensure_ascii=False).replace("전문가 ", ""))
 
     def test_catalog_trainer_profession_names(self):
         for q, want in (("요리", "Cooking"), ("가죽", "Leatherworking"), ("가죽세공", "Leatherworking"), ("기공", "Engineering"),
