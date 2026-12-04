@@ -133,11 +133,15 @@ GEAR_STATS = {"힘": "Strength", "민첩": "Agility", "민첩성": "Agility", "�
               "방어 숙련": "DefenseRating", "회피": "DodgeRating", "무기 막기": "ParryRating", "막기": "BlockValue",
               "마나 회복": "MP5", "원거리 전투력": "RangedAttackPower"}
 NPC_RANK_KO = {1: "정예", 2: "희귀 정예", 3: "보스", 4: "희귀"}
-# 평판 할인(상인·교관 가격). 클래식 규칙 가정: 약간 우호 5%, 우호 10%, 매우 우호 15%, 확고한 동맹 20%. 포에버 값은 [미검증].
+# 평판 할인(상인·교관 가격). 표 값은 클래식 사다리(약간 우호 5%, 우호 10%, 매우 우호 15%, 확고한 동맹 20%).
+# 웹 조사(docs/results/eval/sources/rep-discount-riding-aside.md): 우호(Honored) 10% 는 여러 가이드·핫픽스 문구가 일치(게임 내 미확인),
+# 약간 우호(Friendly)·매우 우호(Revered)·확고한 동맹(Exalted)은 자료가 상충한다(추가 할인이 없다는 보고도 있음). 모두 [미검증].
 # 키는 STANDING_KO 단계(0=증오 … 7=확고한 동맹). 할인가 = 기본가 x (100 - 할인율) / 100, 코퍼 아래는 버린다(내림, [미검증]).
 REP_DISCOUNT_PCT = {3: 0, 4: 5, 5: 10, 6: 15, 7: 20}
-REP_DISCOUNT_NOTE = ("평판 할인은 클래식 규칙(약간 우호 5%, 우호 10%, 매우 우호 15%, 확고한 동맹 20%)을 가정한 계산이고 포에버 값은 확인하지 "
-                     "못했다 [미검증]. 할인 대상은 상인·교관 NPC 가 속한 진영(FactionTemplate → Faction)의 평판이다. 코퍼 아래는 버림.")
+REP_DISCOUNT_CONFIDENCE = {4: "conflicting", 5: "web_agreed", 6: "conflicting", 7: "conflicting"}
+REP_DISCOUNT_NOTE = ("우호(Honored) 10% 는 웹 가이드 다수 일치(게임 내 미확인), 약간 우호(Friendly) 5%·매우 우호(Revered) 15%·"
+                     "확고한 동맹(Exalted) 20% 는 자료 상충(10% 뒤 추가 할인이 없다는 보고도 있음) [미검증]. confidence_by_standing 참고. "
+                     "할인 대상은 상인·교관 NPC 가 속한 진영(FactionTemplate → Faction)의 평판이다. 코퍼 아래는 버림.")
 
 
 def discounted(copper: int, pct: int) -> int:
@@ -1027,6 +1031,7 @@ class LocalServer:
     def _rep_discount_info(self, faction: dict | None) -> dict:
         """응답 공통 블록: 할인율 표, 대상 진영(알면), 플레이어 단계(프로필에 있으면)."""
         d = {"discount_pct_by_standing": {STANDING_KO[k]: v for k, v in sorted(REP_DISCOUNT_PCT.items())},
+             "confidence_by_standing": {STANDING_KO[k]: v for k, v in sorted(REP_DISCOUNT_CONFIDENCE.items())},
              "note": REP_DISCOUNT_NOTE}
         if faction:
             d["faction"] = faction
@@ -1563,7 +1568,7 @@ class LocalServer:
             body["train_source"] = (f"What's Training(MIT, whatstraining@{src[0][0][:7]}) 교관 기본 가격, 평판 할인 미반영"
                                     if src else "What's Training(MIT) 교관 기본 가격, 평판 할인 미반영")
             if total:                                # 교관은 도시마다 달라 진영을 하나로 정하지 않는다. 사전 조회 6KB 안에 들게 짧게
-                body["rep_discount_note"] = "교관 도시 진영 평판 할인 약간 우호 5%·우호 10%·매우 우호 15%·확고 20%(클래식 가정 [미검증])"
+                body["rep_discount_note"] = "교관 진영 평판 할인: 우호(Honored) 10%는 웹 가이드 일치, 약간 우호 5%·매우 우호 15%·확고 20%는 상충 [미검증]"
 
     # ---- 특성: Trait 트리(talent_*) + 플레이어 프로필 대조 (docs/14 11.4, 11.8)
     def _resolve_class_arg(self, args) -> None:
@@ -1854,7 +1859,7 @@ class LocalServer:
 
     # ---- 전문기술 습득(What's Training Camelot, profession_spells). 표가 없으면 아무것도 붙이지 않는다
     PROF_NOTE = ("What's Training(MIT) 포에버 전문기술 데이터. cost 는 교관 기본 가격(평판 할인 전)이고 1차 원천과 대조하지 못했다 [미검증]. "
-                 "cost_by_standing 은 교관 진영 평판 단계별 할인가(클래식 할인율 가정 [미검증]). "
+                 "cost_by_standing 은 교관 진영 평판 단계별 할인가(우호 10%만 웹 가이드 일치, 나머지 단계는 상충 [미검증]). "
                  "required_skill 은 배우는 데 필요한 숙련도. 초급(Apprentice) 단계 비용은 원천에 없다.")
     RANK_KO = {"Journeyman": "수습", "Expert": "전문가", "Artisan": "장인"}
 
