@@ -3096,6 +3096,102 @@
      "ranks[2].ko_basis.horde"
     ]
    ]
+  },
+  {
+   "id": "dungeon-boss-loot-deadmines",
+   "trap": "보스별 대표 드롭(이름 근사): 죽음의 폐광 라크조르 → 라크조르의 해머",
+   "tool": "local_dungeon",
+   "args": {
+    "name": "죽음의 폐광"
+   },
+   "expect": [
+    [
+     "has",
+     "encounters[].loot[].name_ko",
+     "라크조르의 해머"
+    ],
+    [
+     "contains",
+     "loot_note",
+     "근사"
+    ]
+   ]
+  },
+  {
+   "id": "dungeon-boss-loot-brd-not-truncated",
+   "trap": "보스가 많은 던전(검은바위 나락 21명)도 보스 목록이 잘리지 않는다",
+   "tool": "local_dungeon",
+   "args": {
+    "name": "검은바위 나락"
+   },
+   "expect": [
+    [
+     "nokey",
+     "truncated"
+    ],
+    [
+     "ge",
+     "encounters",
+     20
+    ],
+    [
+     "exists",
+     "encounters[0].loot"
+    ]
+   ]
+  },
+  {
+   "id": "item-set-might",
+   "trap": "아이템 세트 구성품과 세트 효과(wago ItemSet·ItemSetSpell): 투지의 전투장비 8부위, 3/5/8 효과",
+   "tool": "local_item",
+   "args": {
+    "id": 16866
+   },
+   "expect": [
+    [
+     "eq",
+     "item_set.name_en",
+     "Battlegear of Might"
+    ],
+    [
+     "len_eq",
+     "item_set.pieces[]",
+     8
+    ],
+    [
+     "hasall",
+     "item_set.bonuses[].pieces",
+     [
+      3,
+      5,
+      8
+     ]
+    ]
+   ]
+  },
+  {
+   "id": "item-multi-set",
+   "trap": "여러 세트에 든 아이템(221785: 세트 1664·1700)은 세트를 모두 준다",
+   "tool": "local_item",
+   "args": {
+    "id": 221785
+   },
+   "expect": [
+    [
+     "eq",
+     "item_set.id",
+     1664
+    ],
+    [
+     "has",
+     "other_sets[].id",
+     1700
+    ],
+    [
+     "exists",
+     "item_set_note"
+    ]
+   ]
   }
  ]
 }

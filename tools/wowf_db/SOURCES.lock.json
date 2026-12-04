@@ -1040,6 +1040,30 @@
         "sha256": "c77f5a93d845d25c08a35358bb554ec31e13ee6d35f6cc6286f35c6ee5b30d50",
         "size": 211358,
         "lines": 1526
+      },
+      {
+        "table": "ItemSet",
+        "locale": "koKR",
+        "url": "https://wago.tools/db2/ItemSet/csv?build=1.60.1.71139&locale=koKR",
+        "sha256": "27b5cffdaf5399e609608207a56d0201f6ccf27e545bac2f24aa9d90129ffa81",
+        "size": 54207,
+        "lines": 545
+      },
+      {
+        "table": "ItemSet",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/ItemSet/csv?build=1.60.1.71139",
+        "sha256": "227cea07f3595d34662640c5c761e56c6a3ea2867b84ec5ef53cceccab3298db",
+        "size": 52567,
+        "lines": 545
+      },
+      {
+        "table": "ItemSetSpell",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/ItemSetSpell/csv?build=1.60.1.71139",
+        "sha256": "5249b13157f5cce2bad1e7aabd0231c289907323c03fc84ea877b02725be6b2e",
+        "size": 33535,
+        "lines": 1505
       }
     ],
     "user_agent": "wowf-db/1.0 (personal use)",

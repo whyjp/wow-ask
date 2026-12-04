@@ -179,6 +179,33 @@ class TestPrefetchPlan(unittest.TestCase):
                 blk = r.prompt_block()
                 self.assertNotIn("잘림", blk, (klass, lv, len(blk.encode())))
 
+    def test_dungeon_block_fits_for_every_dungeon(self):
+        """보스별 드롭(loot)이 사전 조회 6KB 블록을 넘기지 않는다: 던전 표 전수(이름 조회)에서 잘림 없음, 보스 목록은 남는다."""
+        import json as _json
+        import sqlite3 as _sq
+        import prefetch as P
+        con = _sq.connect(f"file:{Path(self.pf.db).as_posix()}?mode=ro", uri=True)
+        try:
+            names = [r[0] for r in con.execute("SELECT coalesce(name_ko, name_en) FROM dungeons ORDER BY id")]
+        finally:
+            con.close()
+        self.assertGreaterEqual(len(names), 70)
+        pf = P.Prefetcher(self.pf.db, faction="Alliance", race="Human")
+        sizes = []
+        for n in names:
+            c = pf._exec(P.Call("mcp__wowlocal__local_dungeon", {"name": n}, n))
+            if not c.ok:
+                continue
+            res = P.PrefetchResult()
+            res.calls = [c]
+            blk = res.prompt_block()
+            sizes.append(len(blk.encode()))
+            self.assertNotIn("잘림", blk, (n, sizes[-1]))
+            self.assertLessEqual(sizes[-1], P.MAX_BLOCK_BYTES, n)
+            d = _json.loads(c.body)
+            self.assertFalse(any("loot" in e for e in d.get("encounters") or []), n)   # 사전 조회에서는 드롭을 뺀다
+        self.assertGreaterEqual(len(sizes), 60)
+
     def test_slang_topics_get_a_local_followup(self):
         """속칭(확고, 0.5티어, 보기)을 위키로만 풀고 끝내지 않고 로컬 후속 조회를 하나 붙인다(블록은 6KB 안)."""
         import prefetch as P
