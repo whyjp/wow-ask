@@ -866,13 +866,13 @@ Q: 러너(`ask_stream` watchdog, 단계별 한도, 이벤트 훅, salvage 프롬
 - 유일성: 새 코드가 지금 저장된 모든 스레드 코드, 최근 발번한 코드 200개(`WowfAskDB.global.msgCodes`, 지운 대화 포함), 이 세션 코드와 겹치면 다시 뽑는다. 6자로 `A.MSGID_TRIES`(20)번 안에 피하지 못하면 7자로 늘려 같은 방식으로 뽑는다. 8자 이상으로는 늘리지 않는다.
 - 번호는 `A.Ask` 에서 Q 를 보내기 **전에** 올리고 되돌리지 않는다. 오류·취소·다시 시도(새 질의로 보낸다)·삭제된 메시지로 번호를 재사용하지 않는다.
 - 대화 구분 전송(`sendTid`)이 꺼져 있거나 활성 스레드가 없으면 대화 코드를 쓰지 않고 **이 세션에서만 쓰는 코드** 하나와 001부터의 번호를 쓴다. 서비스에 대화 묶음을 알리지 않기로 한 설정을 지키기 위해서다. [관찰] 모든 질의(자유 질문, 사냥·성장 버튼, 다시 시도)는 `A.Ask` 를 거치고 `A.activeTid` 를 쓴다. `A.ChatLoad` 가 시작할 때 스레드를 만들어 두므로 평소에는 활성 스레드가 있다.
-- **저장 형식 버전**: `WowfAskDB.global.msgIdV`(지금 1). 값이 다르면(이 형식 이전의 저장값) `A.ChatLoad` 맨 앞의 `A.MsgIdStoreCheck` 가 대화 기록(`threads`, `order`, `activeTid`, 옛 `chat`)을 옮기지 않고 버린다. 설정(`global` 의 `sendTid`·`memory`, 페르소나, 창 위치, 캐릭터 상태)은 그대로 둔다.
+- **저장 형식 버전**: `WowfAskDB.global.msgIdV`(지금 1). 값이 다르면 `A.ChatLoad` 맨 앞의 `A.MsgIdStoreCheck` 가 대화 기록(`threads`, `order`, `activeTid`, `chat`)을 옮기지 않고 버린다. 설정(`global` 의 `sendTid`·`memory`, 페르소나, 창 위치, 캐릭터 상태)은 그대로 둔다.
 
 ### 28.3 프레임과 서비스
 - Q 와 GIVEUP 의 `qid` 가 질의 ID다(대문자·숫자와 `-`뿐이라 `A.Escape` 대상 문자가 없다). `A.FitQuery`(3500바이트)는 질의 ID 길이를 포함해 계산하고, 미리보기 최악 조건은 `XXXXXXX-99999` 로 잡는다. 슬롯 레코드와 `Data.lua` 키는 바꾸지 않았다.
 - 서비스는 모양이 맞지 않는 `qid` 의 Q 를 버린다(`오류: qid 형식이 잘못된 질의를 버림`). 레코드 필드 `n` 은 일련번호(정수)다.
 - 조회(`/api/query/<ID>`, 리포트, `report.py`)는 입력을 대문자로 맞춰 같은 ID 하나만 찾는다. 비용 행은 같은 ID 와 접수 시각 범위(접수 5초 전부터 완료 15분 뒤까지)로 고른다.
-- 읽기: `data/ask/queries.jsonl` 에서 질의 ID 모양이 아닌 줄은 예외 없이 건너뛴다. 이 형식 이전에 쌓인 `queries.jsonl`, `costs.jsonl`, `threads/*.json` 은 쓰지 않으므로 필요하면 손으로 지운다(서비스는 지우지 않는다).
+- 읽기: `data/ask/queries.jsonl` 에서 질의 ID 모양이 아닌 줄은 예외 없이 건너뛴다. 질의 ID 모양이 아닌 `qid` 가 든 `queries.jsonl`·`costs.jsonl` 줄은 조회에 쓰이지 않는다. `msgIdV` 로 버린 대화의 `threads/<tid>.json` 은 애드온이 그 tid 를 다시 쓰지 않아 보관 정리(26.4 retention)로 지워질 때까지 대시보드 기억 화면에 남을 수 있다. 서비스는 이 파일들을 지우지 않으므로 필요하면 서비스를 끄고 손으로 지운다.
 
 ### 28.4 같은 ID 가 다시 올 때
 - 애드온이 같은 ID를 다시 내는 경우는 비정상 종료로 SavedVariables 가 저장되지 않아 `mseq` 가 되감긴 때뿐이다(정상 종료·`/reload` 는 저장된다). 애드온은 서비스가 가진 ID를 모르므로 코드 발번(28.2)으로만 피한다.

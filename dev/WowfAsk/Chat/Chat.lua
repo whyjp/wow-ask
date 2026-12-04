@@ -4,7 +4,7 @@
 --         code/mseq: 질의 ID 의 스레드 코드와 마지막 일련번호(Chat/MsgId.lua). 턴의 qid 는 그 답의 질의 ID.
 --         WowfAskDB.order = { tid, ... } (최근 갱신 순), WowfAskDB.activeTid.
 -- 메시지(세션)는 스레드별 목록 A.threadChat[tid] 에 있고, A.chat 은 활성 스레드 목록을 가리킨다.
--- 저장은 턴 단위(화면 표시용 최근 A.THREAD_TURNS_SHOWN 턴), 스레드는 최근 사용한 A.THREAD_MAX 개(LRU). 캐릭터명·메타는 넣지 않는다. 질의 ID 형식 이전의 대화 기록은 A.MsgIdStoreCheck 가 버린다(28절).
+-- 저장은 턴 단위(화면 표시용 최근 A.THREAD_TURNS_SHOWN 턴), 스레드는 최근 사용한 A.THREAD_MAX 개(LRU). 캐릭터명·메타는 넣지 않는다. 저장 형식 버전(global.msgIdV)이 다른 대화 기록은 A.MsgIdStoreCheck 가 버린다(28절).
 local A = WowfAsk
 
 local CHAT_MEM = 60
@@ -392,7 +392,7 @@ function A.ThreadQueryInfo(info, tid)
 end
 
 ---------------------------------------------------------------------------
--- 활성 스레드 전환 / 로드(이전 형식 이전)
+-- 활성 스레드 전환 / 로드
 ---------------------------------------------------------------------------
 function A.SwitchThread(tid)
   if not A.Thread(tid) then return false end
@@ -415,7 +415,7 @@ end
 
 function A.ChatLoad()
   local db = store()
-  A.MsgIdStoreCheck(db)   -- 28절: 질의 ID 형식 이전의 대화 기록은 버린다(설정은 유지)
+  A.MsgIdStoreCheck(db)   -- 28절: 저장 형식 버전이 다르면 대화 기록만 버린다(설정은 유지)
   A.threadChat, A.msgTid = {}, {}
   local first = (next(db.threads) == nil)
   local active = db.activeTid

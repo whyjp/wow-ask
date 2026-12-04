@@ -84,7 +84,7 @@ function A.NextMsgId(tid)
   return A.msgSession.code .. "-" .. A.MsgSerial(A.msgSession.n)
 end
 
--- 저장 형식 확인(A.ChatLoad 맨 앞, 한 곳): 질의 ID 형식 이전의 대화 기록(threads, order, activeTid, 옛 chat)은 옮기지 않고
+-- 저장 형식 확인(A.ChatLoad 맨 앞, 한 곳): msgIdV 가 다른 저장값의 대화 기록(threads, order, activeTid, chat)은 옮기지 않고
 -- 버린다. 설정(global 의 sendTid·memory 등, 페르소나, 창 위치, 캐릭터 상태)은 그대로 둔다.
 function A.MsgIdStoreCheck(db)
   if db.global.msgIdV == A.MSGID_V then return false end

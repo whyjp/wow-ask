@@ -271,7 +271,7 @@ python -X utf8 tools/wowf_ask/report.py K7R4XQ-003 --full # 전부 (--json, --of
   - `report`, `sources`는 캐시 엔트리와 대시보드 레코드에만 저장하고 슬롯에는 쓰지 않는다.
   - 질의 레코드는 메모리 링 버퍼(200건)에만 있다. `--keep-history`를 주면 `data/ask/history.jsonl`에도 추가한다(기본 꺼짐).
   - 대시보드 `qid`는 애드온이 보낸 질의 ID 그대로다. sid 는 어디에도 표시하지 않는다(콘솔의 세션 표시는 sid 해시 6자).
-  - 질의 ID 형식 이전에 쌓인 `data/ask/queries.jsonl`, `costs.jsonl`, `threads/*.json` 은 쓰지 않는다. `queries.jsonl` 의 다른 모양 줄은 읽을 때 건너뛴다. 정리하려면 서비스를 끄고 손으로 지운다.
+  - `data/ask/queries.jsonl` 에서 질의 ID 모양이 아닌 줄은 읽을 때 건너뛴다. `costs.jsonl` 의 그런 줄과 애드온이 버린 대화의 `threads/<tid>.json` 은 조회에 쓰이지 않는다(기억 화면에는 보관 정리 전까지 남을 수 있다). 정리하려면 서비스를 끄고 손으로 지운다.
 - `log` 이벤트에는 질문, 지역, 퀘스트, 종족·직업·레벨을 넣지 않는다. 의도, 질문 글자 수, 상태만 넣는다.
   콘솔 로그에는 직업과 레벨이 남지만, 대시보드에는 별도 문장(`pub`)을 보낸다.
 - `--fake --fake-mix`: 호출마다 conf high/mid를 돌려 쓰고, 4번째마다 low, 5번째마다 timeout을 낸다.

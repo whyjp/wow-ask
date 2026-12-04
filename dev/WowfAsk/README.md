@@ -33,7 +33,7 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 - **진행 질의 1개**(busy 규칙 그대로). 질의 중 다른 대화로 옮겨도 폴링·진행 말풍선·타이머는 계속되고 결과는 질의를 시작한 대화(`q.tid`)에 들어간다. 보고 있지 않은 대화에 답이 오면 그 대화에 읽지 않음 표시.
 - **화면**: 대화를 바꾸면 말풍선 영역을 다시 그린다. 다른 대화의 말풍선 프레임은 숨겨 두었다가 돌아올 때 다시 쓰고, 지워진 메시지 것만 버린다. 스크롤 위치는 대화별로 기억한다(맨 아래였으면 맨 아래).
 - **저장**: `WowfAskDB.global`(대화 설정 `sendTid`, `memory`, `schema=10`, 저장 형식 버전 `msgIdV`, 최근 코드 `msgCodes`), `threads[tid] = {id, title, created, updated, unread, auto, tn, code, mseq, turns = {{q, lines, refs, conf, src, ts, qid, cut}} ≤10}`(`code`·`mseq`: 질의 ID의 스레드 코드와 마지막 일련번호, 턴의 `qid`: 그 답의 질의 ID, 계약 28절), `order`(최근 사용 순, LRU: 그 대화에서 질문하거나 대화를 열면 맨 앞), `activeTid`. 기존 설정 키(`includeMeta`, `state`, `size`, `pos2` …)와 `chars[pid]` 는 제자리 유지. 상수는 `Chat/Chat.lua` 한 곳. 상한: 스레드 `A.THREAD_MAX`=10개(최근 사용한 10개만 유지; 새 대화로 11개째가 되면 가장 오래 사용하지 않은 대화를 지우고 알림 한 줄 + `THREAD del`, 활성 대화와 진행 중 질의의 대화는 지우지 않는다), **화면 표시용** 턴 `A.THREAD_TURNS_SHOWN`=10개(영속 저장 턴 수, 사용자 지정이 없어 기존값; 11번째 질문이 생기면 가장 오래된 턴 삭제, 화면에서도. 모델로 보내는 이전 대화 4턴과 무관), 턴의 답 줄 합 3KB(넘으면 잘라 저장하고 끝에 `…`, `cut=true`), refs 8, 스레드 40KB, 전체 400KB. 시간 초과 폴백·중간 답·오류는 턴으로 저장하지 않는다. 복원된 답은 저장된 refs 만큼 링크, 없으면 평문.
-- **저장 형식 버전**: `global.msgIdV` 가 다르면 대화 기록(`threads`, `order`, `activeTid`, 옛 `chat`)을 옮기지 않고 버린다. 설정은 유지한다(`Chat/MsgId.lua` `A.MsgIdStoreCheck`, 계약 28.2).
+- **저장 형식 버전**: `global.msgIdV` 가 다르면 대화 기록(`threads`, `order`, `activeTid`, `chat`)을 옮기지 않고 버린다. 설정은 유지한다(`Chat/MsgId.lua` `A.MsgIdStoreCheck`, 계약 28.2).
 - **대화 지우기 제거**: 제목 줄의 `대화 지우기` 버튼과 `/wfa clear`(`A.ResetChat`, `A.ChatClear`)는 없앴다. 대화는 스레드 단위이므로 좌측 패널의 `삭제`(확인 팝업)이 그 역할을 하고, 서비스에는 `THREAD del`로 알린다. 빈 스레드에서 새 채팅은 기존 규칙(`새 채팅입니다`)대로다. **모든 대화 지우기**(`/wfa clearall`) = 모든 스레드만 지우고 설정·`chars` 는 그대로, 스레드마다 `THREAD del`.
 - **설정(설정 창 기억 탭)**: `대화 기억`(기본 켜짐; 끄면 Q 에 `nomem=1`) + 안내 `켜면 같은 대화의 최근 4턴(질문과 답 요약)이 답변 생성을 위해 전송되고, 대화는 최근 사용한 10개만 이 PC에 최대 30일 저장됩니다. 원격 저장소로 올리지 않습니다.`, `대화 구분 전송`(기본 켜짐; 끄면 Q 에 tid/tn 을 넣지 않고 THREAD 를 보내지 않으며 RESET 은 빈 payload).
 - 이전 대화 본문은 Q 로 보내지 않는다. 서비스가 이 PC 의 스레드 메모리(L1)에서 최근 4턴을 조립한다(26.1~26.2). 애드온은 미리보기에 `이전 대화 N턴 포함`(대화 기억 켜짐, N = min(그 대화의 저장 턴 수, `A.HIST_SEND_MAX`=4)) 또는 `대화 기억 끔` 을 보인다.
@@ -113,7 +113,7 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 | `Core/Meta.lua` | 질의 수집(`CollectQuery`), Q 필드 생성, 3500바이트 맞추기(`FitQuery`), 한국어 미리보기 |
 | `Core/Integrations.lua` | 외부 애드온 연동 어댑터(`A.Integrations`). 갓존슨 어댑터: 지도 버튼 클릭 시 표준 웨이포인트 뒤에 `GJCompanion.NavigateMapLocation` 호출, `/wask gj`. Questie 어댑터(갓존슨이 없거나 꺼졌을 때): 퀘스트 버튼 클릭 시 `C_QuestLog.AddQuestWatch`, `/wask questie`. Leatrix Maps 는 감지만(`/wask leatrix [on|off]` 저장, 효과 없음). 설정 화면은 `UI/Settings.lua`. 계약은 `docs/31-godjohnson-integration.md` |
 | `Query/Query.lua` | 슬롯 API, 시작 시 슬롯 스캔, HELLO, 질의·적응형 폴링·GIVEUP, history/medianMs, reloadProbe |
-| `Chat/Chat.lua` | 대화 스레드(v10.0)와 메시지 모델(user/bot/pending/error), 스레드별 턴 10개 저장·복원, 이전 형식 이전 |
+| `Chat/Chat.lua` | 대화 스레드(v10.0)와 메시지 모델(user/bot/pending/error), 스레드별 턴 10개 저장·복원 |
 | `Chat/Refs.lua` | 참조 토큰 `{s:ID}/{i:ID}/{q:ID}` 치환, 한글 이름 해석(비동기), NAMES 프레임, 이름 사전 |
 | `State/State.lua` | **v5.0 신규(TOC 추가 → 게임 재시작 필요)**. pid, 상태 카테고리 수집기, STATE 프레임, 이벤트 버전, 접속 밀기, want, 비행 경로 누적 |
 | `Query/RpcDeny.lua` | **생성 파일**(`python -X utf8 tools/wowf_ask/gen_rpc_deny.py`, 입력 `data/ask/api/deny_extra.json`). R10 대체 거부 목록(`WowfAsk.RPC_DENY`). TOC에서 `Query/Rpc.lua` 앞 → 게임 재시작 필요 |
