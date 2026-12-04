@@ -2925,7 +2925,7 @@ class AskService:
                             "tier": None if cached else "deep", **cost_fields(cost, res),
                             "ms": gen_ms if gen_ms is not None else ms, "err": rec.get("err")})
 
-    EXIT_PERSIST_WAIT_S = 12.0
+    EXIT_PERSIST_WAIT_S = 15.0   # 러너 정리 스레드 최악 시간(grace 5 + 강제 종료 뒤 대기 5 + 배출 join 2×2 = 14초)보다 길게
 
     def _persist_after_exit(self, dash: dict) -> None:
         """결과 즉시 반환(docs/32 3.3)으로 러너가 먼저 돌아오면 timing.exit(result→프로세스 종료 기록)가 아직 비어 있다.

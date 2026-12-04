@@ -873,7 +873,7 @@ Q: 러너(`ask_stream` watchdog, 단계별 한도, 이벤트 훅, salvage 프롬
 - stream-json 에서 `result` 이벤트를 받으면 stdout 종료와 프로세스 종료를 기다리지 않고 반환한다. 기본 켜짐이고 환경변수 `WOWF_RESULT_RETURN=0`(또는 `off`, `false`, `no`)이면 옛 동작이다. 서비스를 다시 시작하면 반영된다. 호출 인자 `ask_stream(early_return=...)` 가 환경변수보다 앞선다.
 - `result` 는 단일 `-p` 실행의 마지막 이벤트로 본다. 그 뒤에 오는 줄은 처리하지 않고(결과, usage, 로그에 반영하지 않음) 개수와 종류만 `timing.exit.post_events`, `post_types`(최대 4종)에 센다. 이 값이 0이 아니면 가정이 어긋난 것이다.
 - 결과 판정은 `result` 이벤트(`is_error`, `subtype`, `structured_output`)로만 한다. 프로세스 종료 코드는 `result` 없이 끝난 경로(`no result (exit N)`)에서만 쓰이고, 그 경로는 이전처럼 종료를 기다린다. 멈춤(`stalled`, `timeout`)과 거부된 구조화 출력 확정(`accepted`) 경로도 그대로다.
-- 반환 뒤 정리는 `wowf-reaper` 데몬 스레드가 한다. stdout, stderr 를 끝까지 읽어 버려(안 읽으면 자식이 파이프가 차서 멈춘다) 프로세스가 스스로 끝나기를 `WOWF_REAP_GRACE_S`초(기본 5) 기다린다. 못 끝나면 Windows 는 `taskkill /PID <pid> /T /F` 로 claude 와 MCP stdio 자식 트리를 끝내고 그 밖의 플랫폼은 `kill()` 한다. 정리 스레드의 예외는 기록(`exit.error`)만 하고 질의 결과에 영향을 주지 않는다. 프로세스가 스스로 끝난 뒤의 MCP 자식 정리는 이전처럼 claude 에 맡긴다(Job Object 는 Rust 이관 범위, docs/32 5.5).
+- 반환 뒤 정리는 `wowf-reaper` 데몬 스레드가 한다. stdout, stderr 를 끝까지 읽어 버려(안 읽으면 자식이 파이프가 차서 멈춘다) 프로세스가 스스로 끝나기를 `WOWF_REAP_GRACE_S`초(기본 5) 기다린다. 못 끝나면 Windows 는 `taskkill /PID <pid> /T /F` 로 claude 와 MCP stdio 자식 트리를 끝내고 그 밖의 플랫폼은 `kill()` 한다. 이미 끝난 프로세스(`poll()` 이 값을 줌)에는 `kill_tree` 가 `taskkill` 도 `kill()` 도 부르지 않는다. 정리 스레드의 예외는 기록(`exit.error`)만 하고 질의 결과에 영향을 주지 않는다. 프로세스가 스스로 끝난 뒤의 MCP 자식 정리는 이전처럼 claude 에 맡긴다(Job Object 는 Rust 이관 범위, docs/32 5.5).
 - 서비스 쪽 영향: 반환 시점에 claude 와 MCP 자식이 평균 0.4~0.8초 더 살아 있다. 이 시간에 RPC 폴더(`wowgame --rpc-dir`)가 닫힐 수 있으나 자식은 이미 일을 끝낸 상태다 `[추정]`.
 
 ### 30.2 계측 키 (`timing`, 모두 선택)
@@ -895,7 +895,7 @@ Q: 러너(`ask_stream` watchdog, 단계별 한도, 이벤트 훅, salvage 프롬
 | `exit` | dict | result 수신부터 프로세스 종료까지(아래). `result` 를 받은 실행에만 있다 |
 
 `exit` 의 키: `mode`(`early` 반환 뒤 정리, `wait` 옛 방식), `eof_ms`(result→stdout 종료), `wait_ms`(result→프로세스 종료), `code`(종료 코드), `killed`(grace 를 넘겨 강제 종료함), `post_events`, `post_types`, `post_stderr_bytes`, `pipe_open`(프로세스 종료 뒤에도 파이프가 열려 있음, 파이프를 쥔 자식이 남았다는 신호), `error`, `done`.
-- `mode=early` 인 `exit` 는 반환 시점에 `done=false`, 나머지 값 null 이다. 정리 스레드가 **같은 dict 를 제자리에서** 채우고 `done` 을 마지막에 true 로 바꾼다(키는 처음부터 있어 직렬화 중 크기가 변하지 않는다). 서비스는 `done` 이 false 인 채로 질의 기록을 저장했으면, 끝난 뒤 같은 `qid` 로 한 줄을 더 저장한다(최대 12초 기다리고, 끝나지 않으면 더하지 않는다). 읽는 쪽은 같은 `qid` 의 **마지막 줄**을 쓴다(`qhistory.RecordFile.load`). `queries.jsonl` 을 줄 단위로 직접 집계하는 스크립트는 qid 로 중복을 거른다.
+- `mode=early` 인 `exit` 는 반환 시점에 `done=false`, 나머지 값 null 이다. 정리 스레드가 **같은 dict 를 제자리에서** 채우고 `done` 을 마지막에 true 로 바꾼다(키는 처음부터 있어 직렬화 중 크기가 변하지 않는다). 서비스는 `done` 이 false 인 채로 질의 기록을 저장했으면, 끝난 뒤 같은 `qid` 로 한 줄을 더 저장한다(최대 15초 기다리고, 끝나지 않으면 더하지 않는다. 정리 스레드의 최악 시간은 grace 5초 + 강제 종료 뒤 대기 5초 + 파이프 배출 join 2초×2 = 14초다). 읽는 쪽은 같은 `qid` 의 **마지막 줄**을 쓴다(`qhistory.RecordFile.load`). `queries.jsonl` 을 줄 단위로 직접 집계하는 스크립트는 qid 로 중복을 거른다.
 - `done_ms` 의미 변경: 즉시 반환이 켜져 있으면 프로세스 종료 대기를 포함하지 않는다. 옛 기록과 `WOWF_RESULT_RETURN=0` 기록은 포함한다. 두 값을 비교할 때 `exit.mode` 로 구분한다.
 - 한계: MCP 서버별 연결 시각은 스트림에 없어 기록하지 못한다(init 한 시점의 상태만). 유휴 구간의 CPU 부하와 `claude` 프로세스 수는 기록하지 않는다. 반환 후 정리가 끝나기 전에 서비스가 종료되면 그 한 줄은 `done=false` 로 남는다.
 

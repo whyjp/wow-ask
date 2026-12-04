@@ -1622,7 +1622,15 @@ def new_exit_info(mode: str) -> dict:
 
 
 def kill_tree(proc) -> None:
-    """claude 와 그 자식(MCP stdio 서버)을 끝낸다. Windows 는 taskkill /T /F 로 트리 전체, 아니면 proc.kill()."""
+    """claude 와 그 자식(MCP stdio 서버)을 끝낸다. Windows 는 taskkill /T /F 로 트리 전체, 아니면 proc.kill().
+    이미 끝난 프로세스(poll() 이 값을 줌)는 건드리지 않는다(pid 재사용 때문에 엉뚱한 프로세스를 끝내지 않도록)."""
+    poll = getattr(proc, "poll", None)
+    if callable(poll):
+        try:
+            if poll() is not None:
+                return
+        except Exception:
+            pass
     pid = getattr(proc, "pid", None)
     if sys.platform == "win32" and isinstance(pid, int) and pid > 0:
         try:

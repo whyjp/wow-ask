@@ -325,6 +325,128 @@ class InstrumentationTest(StubCase):
         self.assertEqual((ex["post_events"], ex["code"]), (1, 0))
 
 
+class KillTreeGuardTest(unittest.TestCase):
+    class P:
+        pid = 4242
+
+        def __init__(self, polled):
+            self.polled, self.killed = polled, 0
+
+        def poll(self):
+            return self.polled
+
+        def kill(self):
+            self.killed += 1
+
+    def test_finished_process_is_left_alone(self):
+        p = self.P(0)
+        with mock.patch.object(cr.subprocess, "run") as run:
+            cr.kill_tree(p)
+        run.assert_not_called()
+        self.assertEqual(p.killed, 0)
+
+    def test_running_process_is_killed(self):
+        p = self.P(None)
+        with mock.patch.object(cr.subprocess, "run") as run:
+            cr.kill_tree(p)
+        self.assertEqual(p.killed, 1)
+        if sys.platform == "win32":
+            self.assertEqual(run.call_args[0][0][:3], ["taskkill", "/PID", "4242"])
+        else:
+            run.assert_not_called()
+
+    def test_poll_error_still_kills_and_fake_without_poll_works(self):
+        class Bad(self.P):
+            def poll(self):
+                raise OSError("x")
+        b = Bad(None)
+        with mock.patch.object(cr.subprocess, "run"):
+            cr.kill_tree(b)
+        self.assertEqual(b.killed, 1)
+
+        class NoPoll:
+            killed = 0
+
+            def kill(self):
+                NoPoll.killed += 1
+        cr.kill_tree(NoPoll())
+        self.assertEqual(NoPoll.killed, 1)
+
+    def test_real_finished_process_not_killed(self):
+        p = subprocess.Popen([sys.executable, "-c", "pass"])
+        p.wait()
+        with mock.patch.object(cr.subprocess, "run") as run:
+            cr.kill_tree(p)
+        run.assert_not_called()
+
+
+class ServiceExitPersistTest(unittest.TestCase):
+    def test_complete_record_then_second_line_after_exit(self):
+        """_complete_record 가 exit.done=false 인 채로 한 줄을 저장하고, 종료가 끝나면 같은 qid 로 한 줄을 더 저장한다."""
+        import test_service as ts
+        e = ts.Env()
+        try:
+            rec_file = qhistory.RecordFile(e.tmp / "queries.jsonl")
+            e.svc.store.file = rec_file
+            fake = service.make_fake_ask(delay=0.0, fail=None, conf="mid", cost=0.0)
+            ex = cr.new_exit_info("early")
+
+            def ask(q, on_event=None, tier="deep", proc_holder=None, timeout=None, **_kw):
+                res = dict(fake(q))
+                res["timing"] = {"done_ms": 5, "init_ms": 1100, "exit": ex}
+                return res
+            e.svc.ask_fn = ask
+            e.frame("HELLO", build="71139", slots="64", ver="1")
+            e.pump()
+            e.frame("Q", **ts.BASE_Q, qid=f"{ts.SID}-1", slot="1")
+            e.pump()
+            e.settle()
+
+            def lines():
+                p = e.tmp / "queries.jsonl"
+                return [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines()] if p.exists() else []
+            first = lines()
+            self.assertEqual(len(first), 1)
+            self.assertIs(first[0]["timing"]["exit"]["done"], False)
+            self.assertEqual(first[0]["timing"]["init_ms"], 1100)
+            ex.update(wait_ms=700, code=0, done=True)      # 러너의 정리 스레드가 끝낸 것처럼
+            deadline = time.monotonic() + 5
+            while len(lines()) < 2 and time.monotonic() < deadline:
+                time.sleep(0.05)
+            got = lines()
+            self.assertEqual(len(got), 2)
+            self.assertEqual(got[0]["qid"], got[1]["qid"])
+            self.assertIs(got[1]["timing"]["exit"]["done"], True)
+            self.assertEqual(got[1]["timing"]["exit"]["wait_ms"], 700)
+            loaded = rec_file.load()
+            self.assertEqual(len(loaded), 1)                  # 읽을 때는 마지막 줄 하나
+            self.assertIs(loaded[0]["timing"]["exit"]["done"], True)
+        finally:
+            e.close()
+
+    def test_no_second_line_when_exit_already_done(self):
+        import test_service as ts
+        e = ts.Env()
+        try:
+            e.svc.store.file = qhistory.RecordFile(e.tmp / "queries.jsonl")
+            fake = service.make_fake_ask(delay=0.0, fail=None, conf="mid", cost=0.0)
+            ex = cr.new_exit_info("wait")
+            ex["done"] = True
+
+            def ask(q, on_event=None, tier="deep", proc_holder=None, timeout=None, **_kw):
+                return {**fake(q), "timing": {"done_ms": 5, "exit": ex}}
+            e.svc.ask_fn = ask
+            e.frame("HELLO", build="71139", slots="64", ver="1")
+            e.pump()
+            e.frame("Q", **ts.BASE_Q, qid=f"{ts.SID}-1", slot="1")
+            e.pump()
+            e.settle()
+            time.sleep(0.5)
+            self.assertEqual(len((e.tmp / "queries.jsonl").read_text(encoding="utf-8").splitlines()), 1)
+        finally:
+            e.close()
+
+
 class OldConsumerTest(unittest.TestCase):
     def rec_with(self, timing):
         return {"qid": "AbCd12-1", "intent": "ask", "status": "done", "t_recv": 1.0, "t_done": 2.0, "ms": 1000,
@@ -343,9 +465,16 @@ class OldConsumerTest(unittest.TestCase):
         self.assertEqual(got["AbCd12-1"]["timing"]["init_ms"], 1200)
         self.assertEqual(got["AbCd12-2"]["timing"], {"lines_ms": 1, "done_ms": 2})
         import report
-        rep = report.build_report(got["AbCd12-1"]) if hasattr(report, "build_report") else None
-        if rep is not None:
-            self.assertIn("timing", rep)
+        rep = report.build_report(got["AbCd12-1"])
+        self.assertEqual(rep["timing"]["init_ms"], 1200)
+        self.assertEqual(rep["timing"]["exit"]["wait_ms"], 800)
+        self.assertEqual(rep["marks"], {"spawn": 0.1, "first_output": 1.0})        # 기존 marks 는 그대로
+        md = report.render_md(rep)
+        self.assertIn("timing:", md)
+        self.assertIn("init_ms=1200", md)
+        old = report.build_report(got["AbCd12-2"])                                  # 새 키 없는 옛 기록
+        self.assertEqual(old["timing"], {"lines_ms": 1, "done_ms": 2})
+        report.render_md(old)
 
     def test_late_exit_appends_same_qid_line_last_wins(self):
         with tempfile.TemporaryDirectory() as d:
@@ -358,6 +487,11 @@ class OldConsumerTest(unittest.TestCase):
             loaded = rf.load()
         self.assertEqual(len(loaded), 1)
         self.assertTrue(loaded[0]["timing"]["exit"]["done"])
+
+    def test_persist_wait_covers_reaper_worst_case(self):
+        """서비스가 기다리는 시간은 정리 스레드의 최악 시간(grace + 강제 종료 뒤 대기 5초 + join 2초 x 2)보다 길어야 한다."""
+        worst = cr.REAP_GRACE_S + 5.0 + 2.0 * 2
+        self.assertGreater(service.AskService.EXIT_PERSIST_WAIT_S, worst)
 
     def test_service_persists_again_after_exit_done(self):
         calls = []
