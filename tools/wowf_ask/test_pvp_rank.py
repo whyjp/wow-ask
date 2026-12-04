@@ -74,7 +74,7 @@ class PvpRank(unittest.TestCase):
 
     def test_schema_last_tool_only(self):
         names = [t["name"] for t in LM.TOOLS]
-        self.assertEqual(names[-2:], ["local_list", "local_zone_xp"])        # local_zone_xp 가 맨 끝에 붙었다(docs/14 31절)
+        self.assertEqual(names[-3:], ["local_list", "local_zone_xp", "local_npc_absent"])        # local_zone_xp(docs/14 31절), local_npc_absent(33절)가 맨 끝에 붙었다
         lst = LM.TOOLS[names.index("local_list")]
         self.assertIn("pvp_rank", lst["inputSchema"]["properties"]["kind"]["enum"])
         self.assertLess(len(lst["description"]), 220)

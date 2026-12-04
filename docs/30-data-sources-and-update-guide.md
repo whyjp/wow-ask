@@ -200,6 +200,7 @@
 | `local_search`, `local_get` | `names_ko`, 엔터티 표, `locations`(좌표 요약) | QuestieDB, wago, forever-db, 클라이언트 이름 |
 | `local_quest`, `local_zone_quests`, `local_chain` | `quests`(`exclusive_to` 택일, `docs/14` 28절), `quest_titles_ko`, `chains`·`chain_steps` | QuestieDB(+델타), 사이드카, 위키 |
 | `local_zone_xp` | `quests`, `quest_xp`(퀘스트별 기본 경험치, `docs/14` 31절), `areas`, 플레이어 프로필(완료·진행 중) | QuestieDB `support/Forever/QuestXP/xpDB-classic.lua`·`xpDB-traces.lua`(같은 고정 sha), 애드온 `xpc`·`xpm`(현재 경험치) |
+| `local_npc_absent` | `npcs`, `locations`, `roaming`, `quests`(시작·종료), `quest_objective_npcs`(새 표 없음, `docs/14` 33절) | QuestieDB(+델타), 이미 적재한 순찰 경로 |
 | `local_npc` | `npcs`, `locations`, `items`(드롭·판매), `fdb_vendor_items`, `fdb_npc_gold`, `faction_templates`·`factions`(평판 할인) | QuestieDB, forever-db, wago |
 | `local_item` | `items`, `fdb_drop_rates`, `fdb_vendor_items`, `pvp_ranks`, `item_sets`·`item_set_spells` | wago, QuestieDB, wowsims, forever-db |
 | `local_spell`, `local_ability`, `local_talent` | `spells`, `spell_effects`, `abilities`, `talent_*`, `trainer_spells`, `quest_spells` | wago, What's Training |

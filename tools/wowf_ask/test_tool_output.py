@@ -185,7 +185,7 @@ class ListTool(Base):
         names = [t["name"] for t in LM.TOOLS]
         i = names.index("local_list")
         self.assertEqual(names[i - 2:i], ["local_distance", "local_route"])          # 기존 도구 위치 불변
-        self.assertEqual(names[i + 1:], ["local_zone_xp"])                            # 그 뒤에 local_zone_xp 만 더해졌다
+        self.assertEqual(names[i + 1:], ["local_zone_xp", "local_npc_absent"])                # 그 뒤에 local_zone_xp, local_npc_absent 만 더해졌다
         self.assertLess(len(LM.TOOLS[i]["description"]), 220)
 
     def test_dungeons_by_level(self):

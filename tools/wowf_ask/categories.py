@@ -294,9 +294,33 @@ SCOPE_NOTICE = (
     "게임 정보로 답할 수 있는 부분은 이어서 짧게 답한다. ")
 
 
+# ---------------------------------------------------------------- NPC 부재(자리 이탈) 신호와 안내(범주와 독립, docs/14 33절)
+# 약한 표현(안 보여, 못 찾아, 사라졌다)은 퀘스트 아이템·보상·목록에도 쓰이므로 NPC를 가리키는 낱말이 있어야 켠다.
+# 'NPC가 자리를 비웠다'류는 NPC 낱말과, '어디 갔어'류는 퀘스트 맥락 낱말과 함께일 때 켠다. 일상 위치 질문('어디 있어')은 켜지 않는다.
+_ABSENT_NPC = re.compile(r"NPC|엔피씨|말 ?(?:을 )?걸|대화|장군|사령관|대장|단장|경비병|[가-힣]{2,}(?:에게|한테)")
+_ABSENT_CTX = re.compile(r"퀘스트|퀘 |제출|완료|받으러|" + _ABSENT_NPC.pattern)
+_ABSENT_VACANT = re.compile(r"자리(?:를|가|에)? ?(?:비[웠우운]|이탈|떠|없)|NPC ?가 ?없")
+_ABSENT_WENT = re.compile(r"(?:어디|어딜|어디로) ?(?:갔(?:어|나|지|는|죠|을|냐)|가버)")
+_ABSENT_WEAK = re.compile(r"(?:없어|사라)(?:졌|진)|안 ?(?:보여|보이|보임|나와|나타)|(?:보이|나타나|찾을 ?수 ?있)지 ?(?:가 )?않|못 ?찾")
+ABSENT_NOTICE = (
+    " [NPC 부재 안내] 퀘스트 NPC가 제자리에 없다는 질문은 local_npc_absent(NPC, 가능하면 quest)를 먼저 부르고 답을 '확인된 것', '[일반론]', '모르는 것'으로 나눈다. "
+    "확인된 것은 도구가 준 spawn·patrol·alternates·quests 만 쓰고, 이유는 confirmed_reasons 에 있을 때만 사실로 말한다. "
+    "비어 있으면 이 NPC의 이유는 확인된 자료에 없다고 쓰고 general_causes 는 일반적으로 ~일 수 있다고만 쓴다. 대기 장소·시간·복귀 시각은 지어내지 않는다. ")
+
+
+def npc_absent_signal(text: str) -> bool:
+    """'퀘스트 NPC가 자리에 없다' 류 질문인지(키워드, 모델 호출 없음). 순수 함수."""
+    t = str(text or "")
+    npc = bool(_ABSENT_NPC.search(t))
+    return bool((npc and (_ABSENT_VACANT.search(t) or _ABSENT_WEAK.search(t)))
+                or (_ABSENT_WENT.search(t) and _ABSENT_CTX.search(t)))
+
+
 def harness_for(q: dict) -> str:
     """질문 dict 에서 하네스 문자열을 만든다(자유 질문과 프리셋 모두). 범위 밖 신호가 있으면 범주와 무관하게 SCOPE_NOTICE 를 끝에 한 번 덧붙인다."""
     text = (q or {}).get("text", "")
     p = plan_for(text, (q or {}).get("intent"))
     out = harness_prompt(p.categories, p.mode)
+    if npc_absent_signal(text):
+        out += ABSENT_NOTICE
     return out + SCOPE_NOTICE if scope_signals(text) else out
