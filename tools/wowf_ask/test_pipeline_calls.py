@@ -71,7 +71,7 @@ class ServiceWiringTest(unittest.TestCase):
     def test_calls_exposed_in_query_detail_and_structured_output_not_recorded(self):
         e = td.Env()
         try:
-            e.frame("Q", **td.Q, qid=f"{td.SID}-1", slot="1")
+            e.frame("Q", **td.Q, qid=f"{td.QC}-001", slot="1")
             e.settle()
             svc = e.svc
             rec = next(iter(svc._recs.values()))

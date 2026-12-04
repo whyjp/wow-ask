@@ -1,14 +1,16 @@
 -- WowfAsk Chat: 대화 스레드와 메시지 모델, 저장 (계약 12.2, 24절). 표시는 UI/ 아래 파일들.
 -- 메시지: { id, role = "user"|"bot"|"pending"|"error", text?, lines?, refs?, conf?, src?, cached?, ms?, retry?, t0? }
--- 스레드: WowfAskDB.threads[tid] = { id, title, created, updated, unread, auto, turns = { {q, lines, refs, conf, src, ts, qid}, ... } }
+-- 스레드: WowfAskDB.threads[tid] = { id, title, created, updated, unread, auto, tn, mseq, turns = { {q, lines, refs, conf, src, ts, qid}, ... } }
+--         tid 는 질의 ID 의 스레드 코드(대문자·숫자 6~7자, Chat/MsgId.lua)이고 mseq 는 마지막 일련번호. 턴의 qid 는 그 답의 질의 ID.
 --         WowfAskDB.order = { tid, ... } (최근 갱신 순), WowfAskDB.activeTid.
 -- 메시지(세션)는 스레드별 목록 A.threadChat[tid] 에 있고, A.chat 은 활성 스레드 목록을 가리킨다.
--- 저장은 턴 단위(화면 표시용 최근 A.THREAD_TURNS_SHOWN 턴), 스레드는 최근 사용한 A.THREAD_MAX 개(LRU). 캐릭터명·메타는 넣지 않는다. 이전 형식 WowfAskDB.chat 은 지우지 않고 한 번 이전한다.
+-- 저장은 턴 단위(화면 표시용 최근 A.THREAD_TURNS_SHOWN 턴), 스레드는 최근 사용한 A.THREAD_MAX 개(LRU). 캐릭터명·메타는 넣지 않는다. 저장 형식 버전(global.msgIdV)이 다른 대화 기록은 A.MsgIdStoreCheck 가 버린다(28절).
 local A = WowfAsk
 
 local CHAT_MEM = 60
--- 상수 (24.2): "10" 은 스레드 수(LRU)다. 모델로 보내는 이전 대화(4턴)와 화면 표시용 턴은 별개.
-A.THREAD_MAX = 10            -- 채팅 스레드는 최근 사용한 10개만 유지(LRU: 질문하거나 열면 맨 앞으로)
+-- 상수 (24.2): THREAD_MAX 는 스레드 수(LRU)다. 모델로 보내는 이전 대화(4턴)와 화면 표시용 턴(10)은 별개.
+-- 서비스 쪽 같은 값은 tools/wowf_ask/memory.py THREADS_MAX 이고, 두 값이 같은지 tools/wowf_ask/test_memory.py 가 확인한다.
+A.THREAD_MAX = 15            -- 채팅 스레드는 최근 사용한 15개만 유지(LRU: 질문하거나 열면 맨 앞으로)
 A.THREAD_TURNS_SHOWN = 10    -- 스레드 안 화면 표시용 이력(영속 저장 턴 수). 모델 전송 맥락과 무관
 A.HIST_SEND_MAX = 4          -- 서비스가 모델에 보내는 이전 대화 턴 수(미리보기 N 상한). 애드온은 본문을 보내지 않는다
 A.TURN_LINES_BYTES = 3072
@@ -75,19 +77,6 @@ function A.SendTid()
   return store().global.sendTid ~= false
 end
 
-function A.NewTid()
-  local db = store()
-  for _ = 1, 20 do
-    local seed = math.floor((A.Ms() * 7919) % 2147483647) + A.Epoch() + A.chatSeq * 104729
-    local okr, r = pcall(math.random, 0, 65535)
-    local v = ((okr and r or 0) * 65536 + seed) % 4294967296
-    local tid = string.format("%08x", v)
-    if not db.threads[tid] then return tid end
-    A.chatSeq = A.chatSeq + 1
-  end
-  return string.format("%08x", (A.Epoch() * 31 + A.chatSeq) % 4294967296)
-end
-
 local function orderRemove(tid)
   local order = store().order
   for i = #order, 1, -1 do if order[i] == tid then table.remove(order, i) end end
@@ -121,13 +110,13 @@ end
 -- 새 스레드. send=false 면 THREAD new 를 보내지 않는다(처음 실행·이전 때)
 function A.ThreadCreate(title, send)
   local db = store()
-  local tid = A.NewTid()
+  local tid = A.NewMsgCode()   -- 스레드 식별자 = 질의 ID 의 스레드 코드(28절)
   local now = A.Epoch()
   db.threads[tid] = { id = tid, title = cleanTitle(title) or A.NEW_TITLE, created = now, updated = now, unread = false,
-                      auto = (title == nil), turns = {} }
+                      auto = (title == nil), turns = {}, mseq = 0 }   -- mseq: 이 대화의 마지막 질의 번호(28절)
   table.insert(db.order, 1, tid)
   A.threadChat[tid] = nil   -- 메시지 목록은 처음 볼 때 저장 턴에서 만든다(이전 때 턴을 나중에 채우므로)
-  -- 10개 상한(LRU): 가장 오래 사용하지 않은 스레드(활성·진행 중 질의 제외)를 지우고 알림 + THREAD del
+  -- THREAD_MAX 상한(LRU): 가장 오래 사용하지 않은 스레드(활성·진행 중 질의 제외)를 지우고 알림 + THREAD del
   while #db.order > A.THREAD_MAX do
     local victim
     for i = #db.order, 1, -1 do
@@ -277,9 +266,11 @@ function A.ChatRemove(id)
   if tid == A.activeTid then changedActive(nil) end
 end
 
--- 전체 지우기: 모든 스레드만 (설정·캐릭터 상태는 그대로)
+-- 전체 지우기 (24.6): 대화 목록의 모든 스레드만 (설정·페르소나·캐릭터 상태는 그대로). 지운 스레드 수를 돌려준다.
+-- 진행 중 질의는 개별 삭제와 같이 먼저 취소(GIVEUP)하고 지운다. 서비스는 취소된 질의의 턴을 스레드에 기록하지 않는다.
 function A.ChatClearAll()
   local db = store()
+  local n = #db.order
   if A.state and A.state.busy and type(A.Cancel) == "function" then A.Cancel() end
   for _, tid in ipairs(db.order) do A.SendThreadFrame("del", tid) end
   db.threads, db.order = {}, {}
@@ -288,6 +279,7 @@ function A.ChatClearAll()
   local tid = A.ThreadCreate(nil, true)
   A.SwitchThread(tid)
   threadsChanged()
+  return n
 end
 
 ---------------------------------------------------------------------------
@@ -338,7 +330,7 @@ function A.ChatSave(tid)
       local lines, cut = capLines(A.CleanLines(m.lines))
       local refs = A.CopyRefs(m.refs)
       while #refs > A.TURN_REFS do table.remove(refs) end
-      cur.lines, cur.refs, cur.conf, cur.src, cur.qid, cur.cut = lines, refs, m.conf, m.src, m.qid, (cut or m.truncated) and true or nil
+      cur.lines, cur.refs, cur.conf, cur.src, cur.qid, cur.cut = lines, refs, m.conf, m.src, m.qid, (cut or m.truncated) and true or nil   -- qid: 질의 ID(28절)
     end
   end
   while #turns > A.THREAD_TURNS_SHOWN do table.remove(turns, 1) end
@@ -391,7 +383,7 @@ function A.ThreadQueryInfo(info, tid)
 end
 
 ---------------------------------------------------------------------------
--- 활성 스레드 전환 / 로드(이전 형식 이전)
+-- 활성 스레드 전환 / 로드
 ---------------------------------------------------------------------------
 function A.SwitchThread(tid)
   if not A.Thread(tid) then return false end
@@ -412,40 +404,13 @@ function A.SwitchThread(tid)
   return true
 end
 
--- 이전 형식(WowfAskDB.chat: {r="u",t}/{r="b",lines,...}) -> 스레드 "이전 대화" (원본은 지우지 않는다)
-local function migrate(db)
-  local old = db.chat
-  if type(old) ~= "table" or #old == 0 then return nil end
-  local tid = A.ThreadCreate("이전 대화", false)
-  local t = db.threads[tid]
-  t.auto = false
-  local turns = {}
-  local cur
-  for _, e in ipairs(old) do
-    if type(e) == "table" then
-      if e.r == "u" and type(e.t) == "string" then
-        cur = { q = e.t, ts = A.Epoch() }
-        turns[#turns+1] = cur
-      elseif e.r == "b" and cur then
-        cur.lines, cur.refs, cur.conf, cur.src = A.CleanLines(e.lines), A.CopyRefs(e.refs), e.conf, e.src
-      end
-    end
-  end
-  while #turns > A.THREAD_TURNS_SHOWN do table.remove(turns, 1) end
-  t.turns = turns
-  db.global.migratedChat = true
-  return tid
-end
-
 function A.ChatLoad()
   local db = store()
+  A.MsgIdStoreCheck(db)   -- 28절: 저장 형식 버전이 다르면 대화 기록만 버린다(설정은 유지)
   A.threadChat, A.msgTid = {}, {}
   local first = (next(db.threads) == nil)
   local active = db.activeTid
-  if first then
-    active = (not db.global.migratedChat) and migrate(db) or nil
-    if not active then active = A.ThreadCreate(nil, false) end
-  end
+  if first then active = A.ThreadCreate(nil, false) end
   if not A.Thread(active) then active = db.order[1] end
   if not active then active = A.ThreadCreate(nil, false) end
   -- order 정리(없는 tid 제거, 빠진 tid 추가)

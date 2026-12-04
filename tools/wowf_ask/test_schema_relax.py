@@ -399,7 +399,7 @@ class ServiceIntegration(unittest.TestCase):
     def test_tier_runs_and_cost_rows(self):
         import service as sv
         from test_multi import ASK, wait
-        from test_service import SID, Env
+        from test_service import SID, QC, Env
         base = sv.make_fake_ask(delay=0.3, fast_delay=0.05, cost=0.02)
 
         def ask_fn(query, on_event=None, tier="deep", proc_holder=None, timeout=None, **kw):
@@ -414,10 +414,10 @@ class ServiceIntegration(unittest.TestCase):
         self.addCleanup(e.close)
         e.svc.ask_fn, e.svc._pass_events, e.svc.fast_enabled = ask_fn, True, True
         e.svc.fast_timeout, e.svc.deep_timeout = 2.0, 3.0
-        e.frame("Q", **ASK, text="질문", qid=f"{SID}-1", slot="1")
+        e.frame("Q", **ASK, text="질문", qid=f"{QC}-001", slot="1")
         e.svc.poll_once()
         e.svc.jobs.join()
-        d = wait(lambda: (lambda q: q if q and q.get("status") == "done" else None)(e.svc.get_query(f"{SID}-1")))
+        d = wait(lambda: (lambda q: q if q and q.get("status") == "done" else None)(e.svc.get_query(f"{QC}-001")))
         runs = {r["tier"]: r for r in d["tier_runs"]}
         self.assertEqual(runs["deep"]["schema_rejects"], 1)
         self.assertTrue(runs["deep"]["schema_accepted"])

@@ -89,7 +89,7 @@ class ServiceLogTest(unittest.TestCase):
     def test_progress_log_uses_transition_times_not_write_times(self):
         e = td.Env()
         try:
-            e.frame("Q", **td.Q, qid=f"{td.SID}-1", slot="1")
+            e.frame("Q", **td.Q, qid=f"{td.QC}-001", slot="1")
             e.settle()
             svc = e.svc
             rec = next(iter(svc._recs.values()))

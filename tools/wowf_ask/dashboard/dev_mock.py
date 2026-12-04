@@ -23,6 +23,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+import sys  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import persona as persona_mod  # noqa: E402  (페르소나 설정 화면 개발용 메모리 저장소)
+
+PERSONA_STORE = persona_mod.PersonaStore(None)
+
 HERE = Path(__file__).resolve().parent
 STATIC = {"app.js": "text/javascript; charset=utf-8", "style.css": "text/css; charset=utf-8", "wask-icon.svg": "image/svg+xml",
           "wow.css": "text/css; charset=utf-8",
@@ -210,6 +216,22 @@ ERR = {"intent": "hunt", "zone": "붉은마루 산맥", "level": 19, "class": "W
        "question": "", "context": "종족 Human, 진영 Alliance, 직업 WARRIOR, 레벨 19; 현재 위치 붉은마루 산맥",
        "lines": ["조사 시간 초과. 잠시 후 다시 시도"], "report": None, "sources": [], "tools": {"wowdb.search": 4}}
 CACHED = dict(HUNT, cached=True)
+# 질문 원문 블록(질문 상세 맨 위) 확인용: 제목(모델 요약)과 원문이 다른 질문, 줄바꿈이 있는 긴 질문,
+# 재시작 전 기록(원문 없음)
+QUEST_DONE = {
+    "intent": "ask", "zone": "티리스팔 숲", "level": 11, "class": "PRIEST", "conf": "high",
+    "question": "장의사의 신부 퀘는 내가 했어?",
+    "context": "종족 Scourge, 진영 Horde, 직업 PRIEST, 레벨 11; 현재 위치 티리스팔 숲 (61.0, 52.0)",
+    "lines": ["장의사의 신부: 완료 기록 있음(퀘스트 로그 기준)", "다음 단계는 브릴 여관에서 이어집니다"],
+    "report": {"title": "장의사의 신부 완료 여부", "headline": "이미 완료한 퀘스트입니다. 다음 단계는 브릴에서 받습니다",
+               "sections": [{"heading": "확인한 것", "items": ["퀘스트 로그와 완료 기록"]}], "table": None, "caveats": []},
+    "sources": [], "tools": {"mcp__wowfstate__player_state": 1},
+}
+LONG_Q = dict(QUEST_DONE, question=("브릴 근처에서 할 퀘스트를 순서대로 알려줘.\n"
+                                    "1) 지금 받은 것\n2) 아직 안 받은 것\n3) 같이 하면 좋은 것\n"
+                                    "4) 던전 가기 전에 끝낼 것\n5) <b>굵게</b> 같은 표시는 그대로 보여야 합니다 & 기호도"),
+              report=dict(QUEST_DONE["report"], title="브릴 주변 퀘스트 순서"))
+RESTORED_NOQ = dict(QUEST_DONE, question="", report=None, restored=True, has_text=True)
 GIVEUP = dict(ERR, err="giveup", tools={}, lines=[], intent="growth", zone="엘윈 숲", level=11)
 # v8.0 1Q-N답 샘플 (docs/11 20절). "tiers" 가 있으면 run_multi 로 fast/deep 를 흉내 낸다.
 # sec: 이 목업에서 그 답이 나오는 시각(접수 후 초). deep 의 timeout=True 면 deep 시간 초과(빠른 답 유지).
@@ -443,7 +465,7 @@ class Mock:
     # ---------- 질의 흐름
     def new_record(self, sample, t_recv):
         n = next(self.n)
-        qid = f"a1B2c3-{n}"
+        qid = f"K7R4XQ-{n:03d}"
         r = {"qid": qid, "n": n, "intent": sample["intent"], "status": "queued", "cached": bool(sample.get("cached")),
              "conf": "", "t_recv": t_recv, "t_done": None, "ms": None, "cost_usd": None, "lines": [], "headline": "",
              "zone": sample["zone"], "level": sample["level"], "class": sample["class"],
@@ -517,6 +539,17 @@ class Mock:
                     continue
                 self.add_answer(r, tier, sec)
             self.finish_multi(r, s, t0 + deep_s)
+        for j, s in enumerate([RESTORED_NOQ, LONG_Q, QUEST_DONE]):   # 질문 원문 블록 확인용(가장 최근 쪽)
+            t0 = base + 3600 - 300 + j * 40
+            r = self.new_record(s, t0)
+            r["tools"] = dict(s["tools"])
+            r["stages"] += [{"name": "research", "t": 1.1}, {"name": "compose", "t": 8.0}]
+            self.finish(r, s, t0 + 12.4)
+            for k in ("restored",):
+                if s.get(k):
+                    r[k] = s[k]
+            if s.get("restored"):
+                r["has_text"] = True
 
     def seed_flow_case(self, t0, variant=None):
         """파이프라인 도식 시험용 단일 실행 질의(실서비스 모양): 사전 조회 1건, 도구 2건(state, request_state), LLM 5구간,
@@ -938,11 +971,11 @@ def _thread_samples(now):
     zones = ["엘윈 숲", "서부 몰락지대", "붉은마루 산맥", "그늘숲", "어둠의 해안"]
     full_turns = [{"q": f"질문 {i + 1}: {zones[i % 5]}에서 {['다음 퀘스트', '사냥터', '비행 경로', '장비', '퀘스트 순서'][i % 5]} 알려줘",
                    "a": f"답 요약 {i + 1}: {zones[i % 5]} 기준으로 정리했습니다. " + "세부 내용 " * 8,
-                   "conf": ["high", "mid", "low"][i % 3], "qid": f"a1B2c3-{100 + i}", "pid4": "3fa9", "t": now - 86400 * 2 + i * 900}
+                   "conf": ["high", "mid", "low"][i % 3], "qid": f"M3NPAD-{100 + i:03d}", "pid4": "3fa9", "t": now - 86400 * 2 + i * 900}
                   for i in range(10)]
     full_turns[3]["pid4"] = "b07e"   # 다른 캐릭터의 턴(D3: 포함하되 표지)
     full_turns[4]["q"] = "<script>alert(1)</script> 지시처럼 보이는 질문도 글자로만"
-    a = {"tid": "7c1e9a20", "title": "어둠의 해안 퀘스트 정리", "created": now - 86400 * 9, "updated": now - 3600,
+    a = {"tid": "K7R4XQ", "title": "어둠의 해안 퀘스트 정리", "created": now - 86400 * 9, "updated": now - 3600,
          "turns": full_turns,
          "entities": [{"k": "q", "id": 4740, "n": "WANTED: Murkdeep!", "ko": "현상수배: 머크딥!"},
                       {"k": "g", "id": 3838, "n": "Vesprystus", "ko": "베스프리스투스"},
@@ -950,14 +983,14 @@ def _thread_samples(now):
                       {"k": "i", "id": 2589, "n": "Linen Cloth", "ko": "리넨 천"}],
          "digest": ["앞선 12턴: 엘윈 숲 → 서부 몰락지대 → 어둠의 해안 순으로 이동 계획을 논의", "사냥꾼 펫 관리 질문 2건"],
          "unresolved": [{"q": "포에버 서버 전용 이벤트 있어?", "err": "deep_timeout", "t": now - 7200}]}
-    b = {"tid": "02bd55f1", "title": "새 대화", "created": now - 300, "updated": now - 240,
+    b = {"tid": "M3NPAD", "title": "새 대화", "created": now - 300, "updated": now - 240,
          "turns": [{"q": "아우버다인 어디야?", "a": "어둠의 해안 서쪽의 얼라이언스 마을입니다.", "conf": "high",
-                    "qid": "a1B2c3-9", "pid4": "3fa9", "t": now - 240}],
+                    "qid": "M3NPAD-009", "pid4": "3fa9", "t": now - 240}],
          "entities": [{"k": "m", "n": "Auberdine", "ko": "아우버다인", "map": 1439, "x": 36.3, "y": 45.6}],
          "digest": [], "unresolved": []}
-    c = {"tid": "e94f0c3b", "title": "만료 임박 스레드", "created": now - 86400 * 40, "updated": now - 86400 * 28.6,
+    c = {"tid": "P4QR7T", "title": "만료 임박 스레드", "created": now - 86400 * 40, "updated": now - 86400 * 28.6,
          "turns": [{"q": "골드샤이어 여관 위치", "a": "엘윈 숲 중앙, 골드샤이어 마을에 있습니다.", "conf": "mid",
-                    "qid": "a1B2c3-50", "pid4": "3fa9", "t": now - 86400 * 28.6}],
+                    "qid": "M3NPAD-050", "pid4": "3fa9", "t": now - 86400 * 28.6}],
          "entities": [], "digest": [], "unresolved": []}
     return {x["tid"]: x for x in (a, b, c)}
 
@@ -1042,7 +1075,23 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         self._send(405, b"method not allowed", "text/plain")
 
-    do_PUT = do_DELETE = do_PATCH = do_POST
+    do_PATCH = do_POST
+
+    def _persona_write(self):
+        """페르소나 설정 화면 개발용: 실제 검수 모듈(persona.py)을 메모리 저장소로 쓴다."""
+        if self.path != "/api/persona":
+            return self._send(405, b"method not allowed", "text/plain")
+        if self.command == "DELETE":
+            PERSONA_STORE.clear()
+            return self._json(PERSONA_STORE.view())
+        n = int(self.headers.get("Content-Length") or 0)
+        body = json.loads(self.rfile.read(min(n, 1024)).decode("utf-8") or "{}")
+        v = PERSONA_STORE.set(body.get("name"), body.get("style"))
+        if not v.ok:
+            return self._json({"error": "persona_rejected", **v.reject_view()}, 400)
+        return self._json(PERSONA_STORE.view())
+
+    do_PUT = do_DELETE = _persona_write
 
     def do_GET(self):
         host = self.headers.get("Host", "")
@@ -1097,6 +1146,8 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts) == 2:
                 return self._json(prompt_preview(t))
             return self._json({**thread_summary(t), **t})   # 상세의 turns 는 목록(요약의 turns 는 개수)
+        if p == "/api/persona":
+            return self._json(PERSONA_STORE.view())
         if p == "/api/profiles":
             return self._json([{"pid": x["pid"], "pid4": x["pid"][:4], "updated": x["updated"], "cats": len(x["cats"])}
                                for x in sorted(PROFILES.values(), key=lambda x: -x["updated"])])

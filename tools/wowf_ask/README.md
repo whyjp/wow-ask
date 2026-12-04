@@ -13,7 +13,7 @@ python -X utf8 tools/wowf_ask/service.py --no-claude --fake-delay 3          # �
 python -X utf8 -m unittest discover -s tools/wowf_ask -p "test_*.py"
 ```
 service 옵션:
-- 경로: `--cache data/ask/cache.json`, `--costs data/ask/costs.jsonl`(상대 경로는 `--repo` 기준), `--slots-root`, `--from-start`
+- 경로: `--cache data/ask/cache.json`, `--costs data/ask/costs.jsonl`, `--persona data/ask/persona.json`(페르소나 호칭·말투 한 벌, 상대 경로는 `--repo` 기준, git 제외; 계약 `docs/11` 38절), `--slots-root`, `--from-start`
 - 비용·호출: `--daily-usd`, `--budget`(요청당 `--max-budget-usd`), `--model`, `--timeout 120`
 - 가짜 runner: `--no-claude`/`--fake`, `--fake-delay`, `--fake-conf`, `--fake-fail <err>`
 - 테스트용: `--max-seconds`
@@ -53,7 +53,8 @@ service 옵션:
   - `RESET` 프레임(payload 없음)이 오면 그 sid의 이력을 지운다.
   - `HELLO`가 오면 **모든 sid의 이력**을 지운다. 게임 세션은 하나뿐이라 이전 sid 이력도 쓸모가 없다고 보았다.
 - 기록 범위: 질문 텍스트와 퀘스트 제목은 콘솔, 대시보드 `log`, `costs.jsonl`에 남기지 않는다(글자 수와 이력 턴 수만 남긴다).
-  대시보드 상세의 `context`와 `question`은 메모리 전용 필드라 남는다. 상세에는 `turn`, `history_turns`도 있다.
+  대시보드 상세에는 `context`(메모리 전용), `question`, `turn`, `history_turns`가 있다.
+  `question`(200자 이하)은 대시보드 질문 상세 맨 위에 보이고 `data/ask/queries.jsonl` 에도 남아 재시작 뒤에도 보인다(사용자 결정: 데이터는 이 PC 로컬에만 저장하고, 게임 데이터의 LLM 질의는 동의한 것으로 간주한다). `queries.jsonl` 은 끝난 질의 최근 200건을 기간 제한 없이 둔다. 질문 원문의 삭제 범위 [관찰: `service.py` `--forget`·`--forget-thread`·`on_thread`, `retention.py` `CATS`·`PROFILE_DAYS`]: `--forget all|PID` 는 프로필, 스레드 파일(전부 또는 그 PID 가 낀 것), 게임 호출 캐시를 지운다. `--forget-thread` 와 애드온 `THREAD del` 은 스레드 파일 하나만 지운다. 보관 정리는 스레드를 30일 미사용 시, 프로필을 180일 갱신 없을 때 지운다. 어느 경로도 `queries.jsonl` 은 건드리지 않는다. `nomem=1` 질의도 스레드에 기록되지 않을 뿐 `queries.jsonl` 에는 질문이 남는다. 이 범위는 사용자 방침(로컬 저장, 동의 간주)에 따른 것이고, 삭제 경로를 넓힐지는 사용자 결정을 기다린다. `queries.jsonl` 을 지우려면 서비스를 끈 뒤 파일을 지운다. `--no-query-records` 는 새 기록만 끄고 이미 있는 `queries.jsonl` 은 지우지 않는다. 질문 필드가 없는 기록은 원문을 보충하지 않는다(`question: null`, docs/11 26.4).
 
 ## 참조 토큰과 한글 이름 (계약 13)
 - **토큰 검증:** 성공 응답이 오면 `claude_runner.finalize_refs(res, meta, ko=names_ko)`로 토큰을 검증한다.
@@ -115,6 +116,7 @@ service 옵션:
 - **질의 입력과 캐시:** `index_strings`를 `state_index`로 질의에 넣는다.
   - 프로필 파일이 있으면 `ask_fn(..., state_mcp={"command": python, "args": [state_mcp.py, "--profile", 경로, "--wants", 경로]})`로 호출한다.
   - `state_index`가 있는 ask는 캐시 조회와 저장을 하지 않는다. 프리셋은 그대로 캐시를 쓴다.
+- **페르소나 API(`/api/persona`, 대시보드가 쓰기를 받는 유일한 경로):** `GET`/`PUT`/`DELETE`. 검수는 `persona.py` 한 곳(규칙 기반, LLM 아님), 게임의 `PERSONA` 프레임도 같은 검수·같은 저장소를 쓴다. 자세한 규칙과 시험은 `docs/11` 38절, 화면과 응답 모양은 `dashboard/README.md`. 시험: `test_persona.py`(검수 규칙), `test_persona_flow.py`(프롬프트 합성, 캐시 키, API, 프레임, 새어 나감).
 - **대시보드 API(GET):**
   - `/api/profiles`: `pid`, `pid4`, `updated`, 카테고리 수.
   - `/api/profile/<pid>`: `{pid, pid4, updated, cats: {cat: {v, t, n, received, status: fresh|stale|off, label}}, notes, wants}`. 데이터 본문은 넣지 않는다.
@@ -228,12 +230,12 @@ service 옵션:
 - 모니터링: 결과 `timing`(실패 결과 포함)에 `schema_rejects`(횟수), `schema_errors`(거부마다 오류 종류와 JSON 경로만, 예 `max_items /lines, type /report/table`, 최대 3개, 각 200자 이하), `schema_accepted`를 남긴다. JSON 파싱 실패 문구는 모델 출력 앞 200바이트를 인용하므로 `parse`만, 모르는 형식은 종류만 남긴다. 오류 원문은 저장하지 않는다. 서비스는 이를 `tier_runs` 항목에 붙이고(0회도 `schema_rejects: 0`으로 남겨 미기록과 구분), 대시보드 파이프라인 요약 칩에 "구조화 출력 거부 N회"로 보인다.
 
 ## 스레드 메모리와 보관 정리 (계약 26, `memory.py`, `retention.py`)
-- **저장:** `data/ask/threads/<tid>.json`(L1). 턴 ≤4(질문 200자, 답 400자, conf, qid(익명), pid4, t; 5번째가 생기면 가장 오래된 턴을 요지 줄로), 대상 ≤24(답의 refs ID와 사전 일치 지역), 밀려난 턴 요지 ≤10줄(질문 앞 60자), 미해결 ≤5(오류·시간 초과 폴백). 읽을 때는 그 tid 파일 하나만 연다. `--thread-memory disk|ram|off`(기본 disk, off면 기존 세션 이력 4턴 경로).
+- **저장:** `data/ask/threads/<tid>.json`(L1). 턴 ≤4(질문 200자, 답 400자, conf, qid(질의 ID), pid4, t; 5번째가 생기면 가장 오래된 턴을 요지 줄로), 대상 ≤24(답의 refs ID와 사전 일치 지역), 밀려난 턴 요지 ≤10줄(질문 앞 60자), 미해결 ≤5(오류·시간 초과 폴백). 읽을 때는 그 tid 파일 하나만 연다. `--thread-memory disk|ram|off`(기본 disk, off면 기존 세션 이력 4턴 경로).
 - **프로토콜:** `Q`의 `tid`(없으면 `default`), `tn`, `nomem=1`(맥락을 보내지도 저장하지도 않음). 처음 보는 tid는 Q에서 만든다. `THREAD op=new|del|ren`(ren 제목 ≤24자), `RESET tid=`(그 스레드 비우기, 빈 값이면 default). `HELLO`는 스레드 메모리를 지우지 않는다.
 - **러너 입력:** ask 질의에 `q["thread"]={turns(최근 4), digest, entities, unresolved}`를 넣는다(애드온은 이전 대화를 보내지 않는다). 다른 캐릭터(pid4 다름)의 턴은 `other=1`. thread가 붙은 질의는 캐시하지 않는다. ask_fn이 `thread` 인자를 이름으로 선언했을 때만 키워드로도 넘긴다.
 - **기록:** 답을 슬롯에 쓴 뒤 기록한다(모델 호출 없음). 로그에는 tid와 건수만 남긴다. 슬롯에는 선택 필드 `noted`(문자열 또는 목록)를 둔다. 2단계 노트에서 채운다.
-- **보관 정리:** 서비스 시작 시 1회, 6시간마다, 스레드 기록 직후(스레드만) 실행한다. 스레드는 30일(`--retention-days`)이 지나면 지운다. 최근 사용한 10개 상한(LRU: 질문에 쓰일 때 `updated`가 갱신되고, 11개 이상이면 가장 오래 사용하지 않은 것부터 지운다. 진행 중 질의의 스레드는 지우지 않는다. 애드온이 `THREAD del`로 먼저 정리하므로 서비스 쪽은 안전망이다)과 4MB 상한도 지킨다. 응답 캐시와 게임 호출 캐시는 만료 항목을 지운다. 프로필은 180일 동안 갱신이 없으면, `history.jsonl`은 30일이 지나면 지운다. `--no-retention`으로 끈다.
-- **삭제 CLI:** `--forget <pid|all>`은 프로필, 그 pid가 낀 스레드, 게임 호출 캐시를 지운다. `--forget-thread <tid>`는 스레드 하나를 지운다.
+- **보관 정리:** 서비스 시작 시 1회, 6시간마다, 스레드 기록 직후(스레드만) 실행한다. 스레드는 30일(`--retention-days`)이 지나면 지운다. 최근 사용한 15개 상한(`memory.THREADS_MAX`, 애드온 `A.THREAD_MAX` 와 같은 값. LRU: 질문에 쓰일 때 `updated`가 갱신되고, 16개 이상이면 가장 오래 사용하지 않은 것부터 지운다. 진행 중 질의의 스레드는 지우지 않는다. 애드온이 `THREAD del`로 먼저 정리하므로 서비스 쪽은 안전망이다. 애드온의 `모든 대화 삭제`도 스레드마다 같은 `THREAD del` 을 보낸다)과 4MB 상한도 지킨다. 응답 캐시와 게임 호출 캐시는 만료 항목을 지운다. 프로필은 180일 동안 갱신이 없으면, `history.jsonl`은 30일이 지나면 지운다. `--no-retention`으로 끈다.
+- **삭제 CLI:** `--forget <pid|all>`은 프로필, 그 pid가 낀 스레드, 게임 호출 캐시를 지운다. `--forget-thread <tid>`는 스레드 하나를 지운다(`tid` = 스레드 코드, 계약 28절). `--forget all` 은 스레드 코드 모양이 아닌 이름의 스레드 파일도 지운다.
 - **대시보드(읽기 전용):** `/api/threads`(`lru_rank` 1=가장 최근 포함), `/api/thread/<tid>`, `/api/thread/<tid>/prompt-preview`(`{text, chars, max_chars}`, max_chars는 러너의 4턴 기준 블록 상한), `/api/state.retention`(`{last_run, enabled, size_bytes, deleted:{threads,cache,rpc,profiles,history}}`), `/api/state.memory`.
 - **원격 업로드 없음:** 메모리와 보관 모듈은 네트워크 코드를 쓰지 않는다. 밖으로 나가는 것은 Anthropic 프롬프트에 들어가는 맥락 블록뿐이다.
 
@@ -247,13 +249,13 @@ service 옵션:
 - 개인정보: 받는 항목은 questID, 제목, uiMapID, questLineID, 퀘스트라인 이름, 빌드, 시각뿐이다(퀘스트 진행·완료는 애드온이 읽지 않으며 백엔드 파서도 그 밖의 항목을 버린다).
 - 게임 안에서 끄기: `/wfa collect off`.
 ## 디버깅 요청: 질의 ID 하나로 (docs/12 2.4)
-질의마다 ID(`AbCd12-3` 형식)가 붙는다. 게임 답변 말풍선 아래 줄 끝(`… · ID AbCd12-3`)과 대시보드 질문 상세 머리, 이력 표에 보이고 대시보드에서는 눌러서 복사한다.
-문제가 있으면 "ID `AbCd12-3` 봐 줘"라고만 알려 주면 된다. 담당자는 다음 한 번으로 결과, 구간 시간, 호출, 비용, 캐시, 오류, 로그 줄, 재현 방법을 본다.
+질의마다 ID `<스레드 코드>-<일련번호>`(예: `K7R4XQ-003`, docs/11 28절)가 붙는다. 같은 대화의 질의는 앞의 코드가 같고 번호만 001, 002, … 로 늘어난다. 애드온이 보내는 `qid`, 서비스 내부 키, 대시보드, `queries.jsonl`, `costs.jsonl`, 로그가 모두 이 값 하나를 쓴다. 게임 답변 말풍선 아래 줄 끝(`… · ID K7R4XQ-003`)과 대시보드 질문 상세 머리, 이력 표에 보이고 대시보드에서는 눌러서 복사한다. 조회는 대소문자를 가리지 않는다.
+문제가 있으면 "ID `K7R4XQ-003` 봐 줘"라고만 알려 주면 된다. 담당자는 다음 한 번으로 결과, 구간 시간, 호출, 비용, 캐시, 오류, 로그 줄, 재현 방법을 본다.
 ```
-python -X utf8 tools/wowf_ask/report.py AbCd12-3          # 한 화면 요약
-python -X utf8 tools/wowf_ask/report.py AbCd12-3 --full   # 전부 (--json, --offline)
+python -X utf8 tools/wowf_ask/report.py K7R4XQ-003        # 한 화면 요약
+python -X utf8 tools/wowf_ask/report.py K7R4XQ-003 --full # 전부 (--json, --offline)
 ```
-같은 내용이 `GET /api/query/<ID>/report`(JSON, `?format=md`)로도 나온다. 서비스를 재시작해도 끝난 질의 최근 200건은 `data/ask/queries.jsonl`에 남아 ID로 다시 열린다(질문 원문·좌표·게임 호출 결과는 남기지 않음, `--no-query-records`로 끔). 질문 원문은 서비스가 켜져 있는 동안만 리포트에 보인다.
+같은 내용이 `GET /api/query/<ID>/report`(JSON, `?format=md`)로도 나온다. 서비스를 재시작해도 끝난 질의 최근 200건은 `data/ask/queries.jsonl`에 남아 ID로 다시 열린다(질문 원문은 200자 이하로 남기고, 좌표·맥락 문장·게임 호출 결과는 남기지 않음, `--no-query-records`로 끔). 리포트의 질문 원문은 레코드에 있으면 보인다. 질문 필드가 없는 기록은 원문을 보충하지 않는다.
 
 ## 대시보드 (docs/12, 서버만 B)
 - 서비스와 함께 `http://127.0.0.1:8765/`가 켜진다(`--dashboard-port N`, `--no-dashboard`). 화면 파일은 D 소유의 `dashboard/` 폴더에 있고, 폴더가 없으면 `/`와 `/static/*`는 404를 돌려준다.
@@ -270,7 +272,8 @@ python -X utf8 tools/wowf_ask/report.py AbCd12-3 --full   # 전부 (--json, --of
 - 데이터 저장 위치:
   - `report`, `sources`는 캐시 엔트리와 대시보드 레코드에만 저장하고 슬롯에는 쓰지 않는다.
   - 질의 레코드는 메모리 링 버퍼(200건)에만 있다. `--keep-history`를 주면 `data/ask/history.jsonl`에도 추가한다(기본 꺼짐).
-  - 대시보드 `qid`는 `<sid 앞 6자>-<n>`이다. 전체 sid는 어디에도 표시하지 않는다.
+  - 대시보드 `qid`는 애드온이 보낸 질의 ID 그대로다. sid 는 어디에도 표시하지 않는다(콘솔의 세션 표시는 sid 해시 6자).
+  - `data/ask/queries.jsonl` 에서 질의 ID 모양이 아닌 줄은 읽을 때 건너뛴다. `costs.jsonl` 의 그런 줄은 조회에 쓰이지 않는다. `threads/` 에서 스레드 코드 모양이 아닌 이름의 파일은 목록·조립·보관 정리에 나오지 않으며 `--forget all` 로 지운다(계약 28.3).
 - `log` 이벤트에는 질문, 지역, 퀘스트, 종족·직업·레벨을 넣지 않는다. 의도, 질문 글자 수, 상태만 넣는다.
   콘솔 로그에는 직업과 레벨이 남지만, 대시보드에는 별도 문장(`pub`)을 보낸다.
 - `--fake --fake-mix`: 호출마다 conf high/mid를 돌려 쓰고, 4번째마다 low, 5번째마다 timeout을 낸다.
@@ -283,10 +286,10 @@ python -X utf8 tools/wowf_ask/report.py AbCd12-3 --full   # 전부 (--json, --of
 - 사용자가 쓴 질문(후속 질문이면 같은 스레드의 최근 4턴: 턴마다 질문 200자와 답 요약 400자 이내. 다른 스레드의 내용은 보내지 않는다, 계약 9.7)
 - 같은 스레드의 앞부분 요지, 언급된 대상(게임 ID와 이름), 미해결 질문(계약 26.2). 대화 기억을 끄면(`nomem=1`) 보내지도 저장하지도 않는다
 
-스레드 메모리는 이 PC의 `data/ask/threads/`에만 저장한다(질문 원문 일부와 답 요약 포함). 원격 저장소나 외부 서비스로 올리지 않는다. 30일 동안 쓰지 않으면 지우고, 사용자가 스레드를 삭제하면 즉시 지운다(계약 9.7, 26.4).
+스레드 메모리는 이 PC의 `data/ask/threads/`에만 저장한다(질문 원문 일부와 답 요약 포함). 원격 저장소나 외부 서비스로 올리지 않는다. 30일 동안 쓰지 않으면 지우고, 사용자가 스레드를 삭제하면 그 스레드 파일을 즉시 지운다(계약 9.7, 26.4). 질의 기록 `data/ask/queries.jsonl` 의 질문 원문은 이 삭제 범위 밖이라 남는다.
 - 진행 중 퀘스트의 ID·레벨·제목, 장비의 평균 템렙과 아이템 ID(11.1절)
-- 저장된 플레이어 상태 카테고리(퀘스트, 비행 경로, 장비 등; 17절. 에이전트가 wowfstate MCP로 필요한 것만 읽는다)
-- 게임 API 호출 결과(허용된 읽기 전용 API만; 18절. 설정 `게임 API 호출 허용`을 켠 경우)
+- 저장된 플레이어 상태 카테고리(퀘스트, 비행 경로, 장비, 골드, 가방 등; 17절. 1·2단계 모두 기본 켜짐, 사용자 동의 간주(사용자 결정). 에이전트가 wowfstate MCP로 필요한 것만 읽는다)
+- 게임 API 호출 결과(허용된 읽기 전용 API만; 18절. 설정 `게임 API 호출 허용`이 켜진 경우, 기본 켜짐)
 
 그 밖에 백엔드가 직접 보내는 외부 요청이 두 가지 있다:
 - **wowdb 이름 조회**(`https://azeroth.wiki/api/mcp`): 게임 엔티티 영어 이름(기술·아이템·퀘스트)만 보낸다. 질문 텍스트와 캐릭터 정보는 보내지 않는다.

@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import service as sv  # noqa: E402
 import wowdb as wd  # noqa: E402
-from test_service import BASE_Q, SID, Env, LuaRuntime, lua_load, read_slot  # noqa: E402
+from test_service import BASE_Q, SID, QC, Env, LuaRuntime, lua_load, read_slot  # noqa: E402
 
 
 def ability(name, ranks, icon="/assets/forever/icons/135846-deb65f180e2e.webp"):
@@ -173,9 +173,9 @@ class ServiceResolveTest(unittest.TestCase):
     def test_resolved_name_token_and_logs(self):
         e, sub = self.make(FakeClient())
         try:
-            e.frame("Q", **BASE_Q, qid=f"{SID}-1", slot="1")
+            e.frame("Q", **BASE_Q, qid=f"{QC}-001", slot="1")
             e.settle()
-            d = e.svc.get_query("AbCd12-1")
+            d = e.svc.get_query("K7R4XQ-001")
             rep = json.dumps(d["report"], ensure_ascii=False)
             self.assertIn("{s:9999}", rep)                # 이름 → wowdb 로 ID 확정
             self.assertIn("{s:120}", rep)                 # 수집된 엔티티 이름(Cone of Cold)
@@ -206,13 +206,13 @@ class ServiceResolveTest(unittest.TestCase):
         e, sub = self.make(FakeClient())
         try:
             e.svc.names.update({"s:116": "서리 화살", "i:2589": "리넨 천"})
-            e.frame("Q", **{**BASE_Q, "locale": "enUS"}, quests="7777,24,0,Stepping Stones", qid=f"{SID}-1", slot="1")
+            e.frame("Q", **{**BASE_Q, "locale": "enUS"}, quests="7777,24,0,Stepping Stones", qid=f"{QC}-001", slot="1")
             e.settle()
             txt = read_slot(e.store.root, 1)
             self.assertIn("refs = {", txt)
             self.assertNotIn("ko =", txt)                 # enUS: ko 없음
-            self.assertTrue(all("ko" not in x for x in e.svc.get_query("AbCd12-1")["entities"].values()))
-            e.frame("Q", **BASE_Q, quests="7777,24,0,디딤돌", qid=f"{SID}-2", slot="13")  # koKR (캐시 적중)
+            self.assertTrue(all("ko" not in x for x in e.svc.get_query("K7R4XQ-001")["entities"].values()))
+            e.frame("Q", **BASE_Q, quests="7777,24,0,디딤돌", qid=f"{QC}-002", slot="13")  # koKR (캐시 적중)
             e.settle()
             txt = read_slot(e.store.root, 13)
             self.assertIn("cached = true", txt)
@@ -221,7 +221,7 @@ class ServiceResolveTest(unittest.TestCase):
             if LuaRuntime:
                 refs = lua_load(e.store.root / "WowfAskSlot013" / "Data.lua", "013")["refs"]
                 self.assertEqual(refs[0]["ko"], "서리 화살")
-            e.frame("Q", **{**BASE_Q, "locale": "enUS", "level": "13"}, qid=f"{SID}-3", slot="25")  # enUS 캐시 적중
+            e.frame("Q", **{**BASE_Q, "locale": "enUS", "level": "13"}, qid=f"{QC}-003", slot="25")  # enUS 캐시 적중
             e.settle()
             self.assertNotIn("ko =", read_slot(e.store.root, 25))
         finally:

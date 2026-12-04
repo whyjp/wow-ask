@@ -277,7 +277,8 @@ def run_scenario(name: str, model: str, port: int | None, keep: bool, fake: bool
         glog.frame("STATE", pid=sc["pid"], cat="quest_pois", v="1", t=now, part="1/1", data=POIS_STATE)
     time.sleep(1.5)
     t0 = time.time()
-    glog.frame("Q", qid=f"{sid}-1", intent="ask", text=sc["text"], race="Human", faction="Alliance", **{"class": "MAGE"},
+    glog.frame("Q", qid="EVALQL-001",   # 질의 ID 형식(계약 28절)
+               intent="ask", text=sc["text"], race="Human", faction="Alliance", **{"class": "MAGE"},
                level="25", locale="koKR", slot="1", turn="1", t_epoch=now, pid=sc["pid"], rpc=sc["rpc"],
                zone="돌발톱 산맥", subzone="그물누비 고개", mapid=str(MAP), x=CUR[0], y=CUR[1], spec="냉기", xp="36",
                talents="0", quests=QUESTS_Q, ilvl="14", sv="quests:1")

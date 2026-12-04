@@ -11,6 +11,9 @@
 | R3 | 함수 이름(점 뒤 조각, 점이 없으면 전체)이 `Get`, `Is`, `Has`, `Can`, `Does`, `Find`, `Num`, `Count`, `Lookup`, `Unit`, `RequestLoad` 중 하나로 시작해야 한다(대소문자 구분, 단순 접두 비교). | 함수 이름 | `name_pattern` | 18.2-1 |
 | R4 | 차단 접두 목록(아래) 중 하나로 시작하면 거부한다. **전체 이름과 함수 이름 양쪽에** 비교한다(`C_Foo.GetGuildX`도 차단). | 전체 이름, 함수 이름 | `blocked:<접두>` | 18.2-3. 함수 이름에도 적용하는 것은 F 추가분이다. |
 | R5 | 함수 이름이 `Unit`로 시작하고 `Name`을 포함하면 거부한다(`UnitPVPName` 등). | 함수 이름 | `unit_name` | 18.2-3 |
+| R5b | 함수 이름이 `Get`, `Find`, `Lookup`으로 시작하고 `Guild`, `Realm`, `Leader`, `Roster`, `Applicant`, `Owner`, `Author`, `Sender`, `Petition`, `Neighborhood`, `AutoComplete`, `Inspect` 중 하나를 포함하면 거부한다(대소문자 구분). 카탈로그 유무와 무관하다. 카탈로그에 없는 전역 함수(`GetAutoCompleteResults`, `GetInspectGuildInfo`, `C_LFGList.GetApplicantMemberInfo`)를 막는 구조 규칙이다. `Is`/`Has`/`Can`(불리언)은 대상이 아니다. | 함수 이름 | `ident_name` | 18.2-3 식별 계통(재검수) |
+| R5c | 함수 이름이 `GetCVar`로 시작하고 인자 목록이 있으면 첫 인자(소문자)가 허용 목록 `CVAR_ALLOW`(애드온 `A.RPC_CVAR_ALLOW`, 같은 집합)에 있어야 한다. `accountName`, `realmName`, `lastCharacterIndex`, `portal`은 목록에 없다. | 인자 1 | `cvar_not_allowed` | 18.2-3 식별 계통 |
+| R10b | 생성 목록 `api_deny_ident.json`(애드온 `RPC_DENY_IDENT`)에 있거나 카탈로그 항목의 `flags.identityFields`가 참이면 거부한다. 목록은 `gen_rpc_deny.py`가 카탈로그 반환 구조를 구조체까지 따라가 만든다(`api_catalog.identity_fields`): 문자열 필드 이름에 `guild`, `realm`, `leader`, `owner`, `member`, `comment`, `author`, `sender`, `player`, `target`가 있거나, 필드 이름에 `realm`이 있거나(숫자 `realmID` 포함), 문자열 필드 `name`/`fullName`의 상위 필드나 함수 이름에 그 낱말이 있으면 해당한다. 오탐은 `IDENT_FIELD_EXCEPT`에 근거와 함께 둔다(종족 이름, 조건 안내문, 지도 층 이름 등). | 카탈로그, 생성 목록 | `identity_field` | 18.2-3 식별 계통(재검수) |
 | R6 | 카탈로그 항목이 있고 `HasRestrictions = true`이면 거부한다. | 카탈로그 | `restricted` | 18.2-2 |
 | R7 | 카탈로그 항목이 있고 `Environment`(함수별 값, 없으면 시스템 값, 없으면 `All`)가 `All`/`Client`가 아니면 거부한다(예: `SecureOnly`, `Glue`). | 카탈로그 | `environment:<값>` | 18.2-2 |
 | R10 | **(백엔드 전용, 카탈로그 필요)** 반환값 어디에든(구조체 필드를 재귀로, `InnerType` 포함) `WOWGUID`가 있거나, 인자 형식이 `WOWGUID`/`PlayerLocation`이거나, 인자 이름(소문자)에 `unitname`, `playername`, `charactername`, `fullname`, `guid`, `playerlocation`이 들어가면 거부한다. R7 다음, R8 앞에 검사한다. | 카탈로그 | `guid_or_player` | 18.2-3 확장(코디네이터 결정) |
@@ -31,11 +34,13 @@
 7. 나머지는 통과한다.
 | — | 모두 통과: 카탈로그 항목이 있으면 `ok`, 없으면 `ok:uncataloged`(클라이언트 고유 함수, 실제 존재 여부는 애드온이 `nofunc`로 판단). | | 허용 | |
 
-R6, R7, R10, R9b는 카탈로그 항목이 있을 때만 검사한다. 애드온은 카탈로그를 갖고 있지 않으므로 R6·R7·R9b를 생략하고, **R10 대신 `data/ask/api/deny_extra.json`(빌드가 만드는 정렬된 full 이름 배열, R1~R7을 통과하고 R10에만 걸린 함수)을 정적 상수로 넣어 R7 자리에서 `guid_or_player`로 거부한다.** 빌드할 때마다 목록이 바뀔 수 있으므로 애드온 상수도 같이 갱신한다. 나머지는 같은 순서로 검사한다. 차단 접두에 `C_`로 시작하는 네임스페이스 이름이 있어 R4를 전체 이름에 비교해야 하는데, Lua에서는 `full:sub(1, #p) == p`로 비교하면 된다(정규식 교대 없이 표현할 수 있다).
+검사 순서는 R1~R5, R5b, R5c, R10b, R6, R7, R10, R8~R9c다. R6, R7, R10, R9b는 카탈로그 항목이 있을 때만 검사한다. R10b는 생성 목록 덕분에 카탈로그 없이도 같다. **한계**: 차단은 목록과 낱말 방식이라 새로 발견되는 식별 API가 통과할 수 있다. 목록은 카탈로그 반환 필드 기준으로 만들었고 `[관찰]`, 실제 클라이언트가 돌려주는 값은 `[미검증]`이다. 새로 발견되면 접두나 예외를 고치고 `gen_rpc_deny.py`를 다시 돌린다. 애드온은 카탈로그를 갖고 있지 않으므로 R6·R7·R9b를 생략하고, **R10 대신 `data/ask/api/deny_extra.json`(빌드가 만드는 정렬된 full 이름 배열, R1~R7을 통과하고 R10에만 걸린 함수)을 정적 상수로 넣어 R7 자리에서 `guid_or_player`로 거부한다.** 빌드할 때마다 목록이 바뀔 수 있으므로 애드온 상수도 같이 갱신한다. 나머지는 같은 순서로 검사한다. 차단 접두에 `C_`로 시작하는 네임스페이스 이름이 있어 R4를 전체 이름에 비교해야 하는데, Lua에서는 `full:sub(1, #p) == p`로 비교하면 된다(정규식 교대 없이 표현할 수 있다).
 
 ## R4 차단 접두 목록 (18.2-3 원문 순서)
 
 `UnitName`, `UnitFullName`, `GetUnitName`, `UnitGUID`, `GetRealmName`, `GetNormalizedRealmName`, `GetGuild`, `GuildRoster`, `C_GuildInfo`, `C_FriendList`, `C_BattleNet`, `BNGet`, `GetFriendInfo`, `GetInbox`, `GetSendMail`, `C_Mail`, `C_ChatInfo`, `GetChat`, `ChatFrame`, `GetAuction`, `C_AuctionHouse`, `GetTrade`, `C_Club`, `C_Calendar`, `GetPlayerInfoByGUID`, `GetAccount`, `C_Social`, `C_AccountInfo`, `GetNumFriends`, `C_Contacts`, `C_LFGList.GetSearchResultInfo`, `GetBattlefield`, `GetPlayerFacing`
+
+식별 계통 확장분: `GetRaidRoster`, `GetMasterLoot`, `GetSummonConfirm`, `GetPetition`, `GetWho`, `GetIgnore`, `C_LootHistory.GetPlayerInfo`, `GetMacro`, `GetChannel`, `C_TooltipInfo`, `C_LFGList.GetSearchResult`, `C_LFGList.GetActiveEntryInfo`, `C_MythicPlus.GetWeeklyBestForMap`, `C_MythicPlus.GetSeasonBestForMap`, `GetArenaTeam`, `GetEquipmentSetInfo`, `C_EditMode.GetLayouts`, `GetGMTicket`(파티·공격대원·다른 플레이어 이름, 사용자가 쓴 설명과 이름, 매크로, 채널, 툴팁 제작자 이름).
 
 확장분(코디네이터 결정, 다른 플레이어 정보 노출 방지): `C_PvP`, `C_RecentAllies`, `C_Commentator`, `C_PartyInfo`, `C_LFGInfo`, `C_ClubFinder`, `C_SocialQueue`, `C_Reporting`, `C_TTSSettings`, `C_VoiceChat`, `C_WowTokenPublic`, `C_StoreSecure`. `C_EncounterJournal`은 넣지 않는다(허용 유지). `C_ClubFinder`와 `C_SocialQueue`는 원문 `C_Club`, `C_Social` 접두에 먼저 걸리므로 reason은 `blocked:C_Club`, `blocked:C_Social`로 나온다(목록 순서대로 처음 맞는 접두).
 
@@ -51,6 +56,9 @@ R6, R7, R10, R9b는 카탈로그 항목이 있을 때만 검사한다. 애드온
 | `name_pattern` | 읽기 전용 접두가 아님(`Set*`, `C_Timer.After` 등) |
 | `blocked:<접두>` | 개인·사회·통신 정보 차단 목록 |
 | `unit_name` | `Unit*Name*` |
+| `ident_name` | R5b: 조회 함수 이름에 식별 낱말 |
+| `cvar_not_allowed` | R5c: 허용 목록 밖 CVar |
+| `identity_field` | R10b: 반환 필드가 식별 계통(생성 목록) |
 | `restricted` | 문서의 `HasRestrictions = true` |
 | `guid_or_player` | R10: GUID 반환 또는 이름/GUID/PlayerLocation 인자(애드온은 `deny_extra.json` 목록) |
 | `environment:<값>` | 문서 `Environment`가 All/Client가 아님 |

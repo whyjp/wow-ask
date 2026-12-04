@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import dashboard_server as ds  # noqa: E402
 import profiles  # noqa: E402
 import service as sv  # noqa: E402
-from test_service import BASE_Q, SID, Env, LuaRuntime, lua_load, read_slot  # noqa: E402
+from test_service import BASE_Q, SID, QC, Env, LuaRuntime, lua_load, read_slot  # noqa: E402
 
 PID = "1a2b3c4d"
 SECRET_TITLE = "비밀퀘스트제목XYZ"
@@ -67,7 +67,7 @@ class StateTest(unittest.TestCase):
         self.e.svc.poll_once()
         profiles.add_wants_file(self.link.wants_path(PID), ["reputation"])   # 에이전트 request_state
         self.e.frame("Q", **{**BASE_Q, "intent": "ask"}, text="질문", pid=PID, sv="quests:3,taxi:1,bad",
-                     qid=f"{SID}-1", slot="1")
+                     qid=f"{QC}-001", slot="1")
         self.e.settle()
         want = ["reputation", "quests_done", "taxi", "skills"]     # 에이전트 요청 > 저장된 적 없음
         txt = read_slot(self.e.store.root, 1)
@@ -84,7 +84,7 @@ class StateTest(unittest.TestCase):
                                             "--wants", str(self.root / f"{PID}.wants.json")])
         self.assertFalse(any(k.startswith("ask|") for k in self.e.cache.data))   # state_index 있는 ask 는 캐시 안 함
         # 30초 안 같은 카테고리 반복 요청 없음
-        self.e.frame("Q", **{**BASE_Q, "intent": "ask"}, text="질문", pid=PID, qid=f"{SID}-2", slot="13")
+        self.e.frame("Q", **{**BASE_Q, "intent": "ask"}, text="질문", pid=PID, qid=f"{QC}-002", slot="13")
         self.e.settle()
         self.assertEqual(len(self.seen_kw), 2)
         w2 = lua_load(self.e.store.root / "WowfAskSlot013" / "Data.lua", "013").get("want") if LuaRuntime else None
@@ -93,7 +93,7 @@ class StateTest(unittest.TestCase):
         self.assertNotIn(SECRET_TITLE, self.logs())
 
     def test_no_profile_file_no_mcp_and_preset_cache(self):
-        self.e.frame("Q", **BASE_Q, pid=PID, qid=f"{SID}-1", slot="1")
+        self.e.frame("Q", **BASE_Q, pid=PID, qid=f"{QC}-001", slot="1")
         self.e.settle()
         self.assertIsNone(self.seen_kw[-1]["state_mcp"])            # 프로필 파일 없음 → MCP 없음
         self.assertNotIn("state_index", self.seen_kw[-1]["q"])
@@ -102,7 +102,7 @@ class StateTest(unittest.TestCase):
 
     def test_hello_pid_carries_to_q(self):
         self.e.frame("HELLO", build="1", slots="64", pid=PID.upper())
-        self.e.frame("Q", **BASE_Q, qid=f"{SID}-1", slot="1")        # Q 에 pid 가 없어도 HELLO 의 pid 사용
+        self.e.frame("Q", **BASE_Q, qid=f"{QC}-001", slot="1")        # Q 에 pid 가 없어도 HELLO 의 pid 사용
         self.e.settle()
         self.assertIn("want = {", read_slot(self.e.store.root, 1))
 

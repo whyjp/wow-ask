@@ -43,7 +43,7 @@ def wiki_cfg():
     return {"command": sys.executable, "args": [str(C.ASK / "wiki_mcp.py"), "--wiki-dir", str(C.WIKI)]}
 
 
-def q_frame_fields(text: str, slot: int = 1, qid: str = "BENCH-1", tid: str | None = None) -> dict:
+def q_frame_fields(text: str, slot: int = 1, qid: str = "BENCHQ-001", tid: str | None = None) -> dict:
     f = {"qid": qid, "intent": "ask", "text": text, "race": "Human", "faction": "Alliance", "class": "MAGE",
          "level": "25", "locale": "koKR", "slot": str(slot), "turn": "1", "t_epoch": str(int(time.time())),
          "zone": "엘윈 숲", "subzone": "골드샤인", "mapid": "1429", "x": "42.1", "y": "65.3", "spec": "냉기",
@@ -283,12 +283,12 @@ def b_slots(tmp: Path, n: int) -> dict:
     C.guard_write(root)
     st = SlotStore(root, n_slots=64)
     st.init()
-    final = {"status": "ok", "qid": "BENCH-1", "intent": "ask", "cached": False, "t": int(time.time()), "ms": 21000,
+    final = {"status": "ok", "qid": "BENCHQ-001", "intent": "ask", "cached": False, "t": int(time.time()), "ms": 21000,
              "lines": answer_lines(["스톰윈드", "골드샤인", "호숫골"]) * 2,
              "src": "로컬 DB", "conf": "high",
              "refs": [{"k": "g", "id": 1000 + i, "n": f"NPC {i}", "ko": f"엔피시 {i}", "map": 1429, "x": 42.5, "y": 65.1}
                       for i in range(16)]}
-    part = {"status": "part", "qid": "BENCH-1", "intent": "ask", "t": int(time.time()), "ms": 9000, "hb": 3, "el": 9.0,
+    part = {"status": "part", "qid": "BENCHQ-001", "intent": "ask", "t": int(time.time()), "ms": 9000, "hb": 3, "el": 9.0,
             "progress": {"stage": "lookup", "label": "로컬 DB에서 스톰윈드 확인", "n": 2, "ms": 9000},
             "steps": ["질문 분석", "미리 확인"],
             "facts": [{"text": "스톰윈드: 엘윈 숲의 얼라이언스 도시, 비행 조련사 (자료: 로컬 DB)", "kind": "place", "src": "local"}] * 6}
@@ -451,10 +451,10 @@ def b_service_e2e(tmp: Path, qs: list[dict], n: int) -> dict:
             if runs >= n:
                 break
             current["stream"] = streams[item["id"]]
-            qid = f"BENCHSID-{runs + 1}"
+            qid = f"BENCHQ-{runs + 1:03d}"   # 질의 ID 형식(계약 28절)
             path = slots_root / f"WowfAskSlot{slot:03d}" / "Data.lua"
             t0 = time.perf_counter()
-            frame("Q", **q_frame_fields(item["text"], slot=slot, qid=qid, tid="ab12cd34"))
+            frame("Q", **q_frame_fields(item["text"], slot=slot, qid=qid, tid="BENCHT"))
             t_part = t_ok = None
             deadline = time.perf_counter() + 20
             while time.perf_counter() < deadline:

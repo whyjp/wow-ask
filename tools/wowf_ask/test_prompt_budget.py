@@ -57,19 +57,22 @@ class DeterminismTest(unittest.TestCase):
 
 class OrderTest(unittest.TestCase):
     def test_stable_prefix_then_variable_then_harness(self):
-        pre = base_prompt()
+        """안정 접두 → 상태 안내 → 범주 하네스 → 어투 문장(맨 끝, docs/11 37절). 하네스가 달라도 접두는 같다."""
+        tone = cr.TONE_PROMPT
+        self.assertTrue(base_prompt().endswith(tone))
+        pre = base_prompt()[:-len(tone)]
         for cat, mod in K.HARNESS.items():
             h = K.harness_prompt([cat])
             for state in (False, True):
                 p = base_prompt(state_mcp=state, harness=h)
                 self.assertTrue(p.startswith(pre), (cat, state))       # 안정 접두가 앞
-                self.assertTrue(p.endswith(h), (cat, state))           # 범주 하네스가 맨 끝
+                self.assertTrue(p.endswith(h + tone), (cat, state))    # 범주 하네스 뒤, 어투 문장이 맨 끝
 
     def test_harness_for_real_classification_is_suffix(self):
         q = cr.validate_query(Q)
         h = K.harness_for(q)
         self.assertTrue(h)
-        self.assertTrue(system_of(DeterminismTest.cmd(self)).endswith(h))
+        self.assertTrue(system_of(DeterminismTest.cmd(self)).endswith(h + cr.TONE_PROMPT))
 
     @unittest.expectedFailure
     def test_tool_set_does_not_depend_on_state(self):

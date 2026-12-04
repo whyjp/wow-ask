@@ -57,11 +57,11 @@ class ServiceTest(unittest.TestCase):
             e.svc.ask_fn = self._ask(ev)
             e.frame("HELLO", build="71139", slots="64", ver="1")
             e.pump()
-            e.frame("Q", **ts.BASE_Q, qid=f"{ts.SID}-1", slot="1")
+            e.frame("Q", **ts.BASE_Q, qid=f"{ts.QC}-001", slot="1")
             e.pump()
             e.settle()
             first = ts.read_slot(e.store.root, 12)
-            e.frame("Q", **ts.BASE_Q, qid=f"{ts.SID}-2", slot="13")   # 같은 키 → 캐시 적중
+            e.frame("Q", **ts.BASE_Q, qid=f"{ts.QC}-002", slot="13")   # 같은 키 → 캐시 적중
             e.settle()
             second = ts.read_slot(e.store.root, 24)
             cached = list(e.cache.data.values())[0]
