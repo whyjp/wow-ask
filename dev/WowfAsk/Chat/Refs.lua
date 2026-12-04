@@ -16,7 +16,7 @@ A.KIND_ICON = {
   g = "Interface\\GossipFrame\\GossipGossipIcon",     -- NPC (대화 말풍선)
   m = "Interface\\Icons\\INV_Misc_Map_01",            -- 지도 지점
 }
--- NPC 종류(nk, 백엔드가 로컬 DB npc_flags/rank/던전 보스 목록으로 정한다, 계약 31절)별 색과 아이콘 후보. 이 표 한 곳만 고치면 버튼,
+-- NPC 종류(nk, 백엔드가 로컬 DB npc_flags/rank/던전 보스 목록으로 정한다, 계약 33절)별 색과 아이콘 후보. 이 표 한 곳만 고치면 버튼,
 -- 본문 링크, 툴팁 머리가 함께 바뀐다(A.KindIcon, A.KindColor). icons 는 앞쪽부터 클라이언트에 있는 첫 경로를 쓰고(A.TextureUsable),
 -- 하나도 없거나 nk 가 없는 일반 NPC 는 KIND_ICON.g(대화 말풍선)다. 색이 없으면 g 기본 주황.
 -- 경로 근거: UI-TargetingFrame-Skull 은 설치된 GodJohnsonGoldBorder(DungeonPortrait221.lua)와 Leatrix_Maps 소스에, INV_Misc_Bone_Skull_02 는 Leatrix_Maps 소스에 있다 [관찰: 소스에 경로가 있음, 클라이언트 파일 존재 자체는 게임에서 보기 전까지 미확인].
@@ -112,7 +112,7 @@ function A.CopyRefs(refs)
         c.bag = (r.bag == 1 or r.bag == true) and true or nil
       end
       if r.k == "g" then
-        -- NPC 종류와 툴팁 선택 필드(계약 31절): 없거나 모르는 값이면 키를 두지 않는다(일반 NPC 로 폴백)
+        -- NPC 종류와 툴팁 선택 필드(계약 33절): 없거나 모르는 값이면 키를 두지 않는다(일반 NPC 로 폴백)
         c.nk = (type(r.nk) == "string" and A.NPC_KIND[r.nk]) and r.nk or nil
         local cl, lx = num(r.cl), num(r.lx)
         c.cl = (cl and cl <= 4) and cl or nil
@@ -120,7 +120,7 @@ function A.CopyRefs(refs)
         c.lx = (lx and lx <= 100) and lx or nil
         c.sub, c.dg = str(r.sub) and cleanName(r.sub) or nil, str(r.dg) and cleanName(r.dg) or nil
         c.dk = (r.dk == "raid") and "raid" or nil
-        if type(r.ab) == "table" then   -- 보스 기술 이름(예약, 계약 31.4): 지금 툴팁은 쓰지 않는다(A.NPC_TIP_ROWS 에 한 줄 더하면 보인다)
+        if type(r.ab) == "table" then   -- 보스 기술 이름(예약, 계약 33.4): 지금 툴팁은 쓰지 않는다(A.NPC_TIP_ROWS 에 한 줄 더하면 보인다)
           local ab = {}
           for j = 1, math.min(#r.ab, 6) do if str(r.ab[j]) then ab[#ab+1] = cleanName(r.ab[j]) end end
           c.ab = #ab > 0 and ab or nil
@@ -452,7 +452,7 @@ function A.RefPlace(r)
   return zone or xy
 end
 
--- NPC 툴팁 줄(계약 31절): 이름 머리 아래에 위에서부터 한 줄씩. 각 행은 f(r) -> 글자, [r, g, b] 이고 nil 이면 그 줄을 건너뛴다
+-- NPC 툴팁 줄(계약 33절): 이름 머리 아래에 위에서부터 한 줄씩. 각 행은 f(r) -> 글자, [r, g, b] 이고 nil 이면 그 줄을 건너뛴다
 -- (필드가 없는 NPC 는 위치 줄만 남는다). 줄을 더하려면(보스 기술 "기술: 가, 나" 등) 이 목록에 행 하나를 끼워 넣으면 된다.
 -- 지도 클릭 안내 줄은 UI/Refs.lua 가 맨 끝에 따로 붙인다.
 function A.NpcTipTitleColor(r)

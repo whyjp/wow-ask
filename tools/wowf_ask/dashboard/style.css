@@ -280,7 +280,7 @@
 .ic-fallback.ic-g { background: var(--ref-g); color: var(--surface); }
 .gref-g .gref-name { color: #ffb070; }
 .game-box .ic-fallback.ic-g { color: #ffb070; }
-/* NPC 종류 아이콘 (docs/11 31절): 12x12 마스크 SVG, 색은 토큰. 보스는 --err(붉은 주황)로 눈에 띄게. 상자는 .ic 의 어두운 바탕을 그대로 쓴다 */
+/* NPC 종류 아이콘 (docs/11 33절): 12x12 마스크 SVG, 색은 토큰. 보스는 --err(붉은 주황)로 눈에 띄게. 상자는 .ic 의 어두운 바탕을 그대로 쓴다 */
 .ic-npc { --npc-ic: url("/static/assets/ic-npc.svg"); --npc-c: var(--ref-g); }
 .ic-npc::before {
   content: ""; display: block; width: 76%; height: 76%; background: var(--npc-c);

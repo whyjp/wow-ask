@@ -426,7 +426,7 @@ class LocalDb:
                 continue
         return out
 
-    # ---------- NPC 종류·툴팁 필드 (docs/11 31절) ----------
+    # ---------- NPC 종류·툴팁 필드 (docs/11 33절) ----------
     NPC_INFO_MAX = 64
     NPC_SUB_MAX = 24
     NPC_DG_MAX = 24

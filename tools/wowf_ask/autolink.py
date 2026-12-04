@@ -493,7 +493,7 @@ def apply(res: dict, log_quests=(), entities: dict | None = None, limit: int = R
     return res
 
 
-# ---------------------------------------------------------------- NPC 종류·툴팁 필드 (docs/11 31절)
+# ---------------------------------------------------------------- NPC 종류·툴팁 필드 (docs/11 33절)
 NPC_FIELDS = ("nk", "cl", "lx", "sub", "dg", "dk")      # 선택 필드. 값이 없으면 키를 싣지 않는다
 NPC_ENTRANCE_LOC = "entrance"                           # 던전 보스에 좌표가 없을 때 입구를 좌표로 쓰면 loc 가 이 값(툴팁이 '입구'라고 쓴다)
 

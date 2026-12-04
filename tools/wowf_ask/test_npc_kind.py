@@ -1,4 +1,4 @@
-"""NPC 종류·툴팁 필드(docs/11 31절): localdb.npc_info, autolink.enrich_npc_refs, strip_ko, 슬롯 크기. 합성 DB."""
+"""NPC 종류·툴팁 필드(docs/11 33절): localdb.npc_info, autolink.enrich_npc_refs, strip_ko, 슬롯 크기. 합성 DB."""
 from __future__ import annotations
 
 import json
