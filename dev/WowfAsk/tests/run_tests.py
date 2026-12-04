@@ -4061,6 +4061,41 @@ def sc_collect_ids():
     common("collect_ids_bad", m2)
 
 
+def sc_drag():
+    print("[drag] 제목 줄 이동: 핸들러 공유, 시작 전 앵커 절대화, 층 불변, 시작 뒤 SetPoint 없음, 위치 저장")
+    m = zorder_mock("drag")
+    a = A(m)
+    u = a.ui
+    f, bar = u.frame, u.titleBar
+    # 층 규칙: 제목 줄은 겹칠 수 있는 모든 형제 프레임보다 level 이 높고 같은 strata
+    bl, fl = bar.GetFrameLevel(bar), f.GetFrameLevel(f)
+    over = [u.scroll, u.thr, u.thrToggle, u.grip]
+    check("drag: 제목 줄 level > 창 및 겹치는 형제(스크롤/스레드 패널/토글)",
+          bl > fl and all(bl > c.GetFrameLevel(c) for c in over) and bl == a.Z.header.level, f"bar={bl} win={fl}")
+    check("drag: 제목 줄 strata = header 층, 창과 같은 strata", bar.GetFrameStrata(bar) == a.Z.header.strata == f.GetFrameStrata(f))
+    check("drag: 창 SetToplevel(false)", f._toplevel is False)
+    snap = (f.GetFrameStrata(f), fl, bl)
+    # 제목 줄 드래그 시작: 앵커가 BOTTOMLEFT 절대 좌표로 바뀌고 StartMoving 호출
+    bar._scripts["OnDragStart"](bar)
+    check("drag: 제목 줄 OnDragStart -> f:StartMoving 1회", f._startMoving == 1 and f._moving is True)
+    check("drag: 시작 전 앵커가 BOTTOMLEFT 절대 좌표", f._point and f._point[1] == "BOTTOMLEFT" and f._point[4] == 800 - u.w / 2)
+    pt = (f._point[1], f._point[4], f._point[5])
+    # 시작 뒤 레이아웃/크기 이벤트가 와도 f 의 SetPoint/ClearAllPoints 는 다시 불리지 않는다
+    f._scripts["OnSizeChanged"](f)
+    a.Layout()
+    check("drag: 이동 중 Layout/OnSizeChanged 가 창 앵커를 건드리지 않음", (f._point[1], f._point[4], f._point[5]) == pt)
+    bar._scripts["OnDragStart"](bar)
+    check("drag: 이동 중 중복 시작 무시", f._startMoving == 1)
+    f.SetPoint(f, "BOTTOMLEFT", None, "BOTTOMLEFT", 100, 200)
+    bar._scripts["OnDragStop"](bar)
+    check("drag: 정지 -> 이동 끝, 위치 저장", f._moving is False and a.DB().pos and a.DB().pos.x == 100 and a.DB().pos.y == 200)
+    # 창 본체(제목 줄 밖 빈틈)도 같은 핸들러
+    f._scripts["OnDragStart"](f)
+    check("drag: 창 본체 OnDragStart 도 StartMoving", f._startMoving == 2)
+    f._scripts["OnDragStop"](f)
+    check("drag: 드래그가 strata/level/Raise 를 바꾸지 않음",
+          snap == (f.GetFrameStrata(f), f.GetFrameLevel(f), bar.GetFrameLevel(bar)) and not f._raised and not bar._raised)
+
 def sc_collect_rules():
     print("[collect_rules] 일반 RPC 규칙은 그대로: Request* 거부, COLLECT 는 일반 호출로 못 부른다")
     m = new_mock("collect_rules", Backend())
@@ -4224,7 +4259,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("state_taxi", sc_state_taxi), ("state_dirty", sc_state_dirty), ("state_panel", sc_state_panel),
              ("rpc_rules", sc_rpc_rules), ("rpc_exec", sc_rpc_exec), ("rpc_guard", sc_rpc_guard), ("state_budget", sc_state_budget),
              ("multi_fast_deep", sc_multi_fast_deep), ("multi_variants", sc_multi_variants), ("window", sc_window),
-             ("localdb", sc_localdb), ("zorder", sc_zorder), ("threads", sc_threads), ("threads_limits", sc_threads_limits), ("thread_panel", sc_thread_panel), ("ghost", sc_ghost), ("ghost_readonly", sc_ghost_readonly),
+             ("localdb", sc_localdb), ("zorder", sc_zorder), ("drag", sc_drag), ("threads", sc_threads), ("threads_limits", sc_threads_limits), ("thread_panel", sc_thread_panel), ("ghost", sc_ghost), ("ghost_readonly", sc_ghost_readonly),
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
              ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules),
              ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard)]
