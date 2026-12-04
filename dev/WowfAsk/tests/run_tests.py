@@ -3430,6 +3430,14 @@ def sc_npc_kinds():
     A(m).ShowRefTooltip(c, ab_ref)
     tt = [U(x) for x in m.mock.tt.values()]
     check("npc_kinds: 행 하나만 더하면 '기술' 줄이 툴팁에 들어감(확장 지점)", "line:기술: 맹독, 냉기" in tt, str(tt))
+    # 자리표시 레벨(9999)은 CopyRefs 가 버리고, 저장된 대화(SavedVariables)에도 새 필드가 남아 /reload 뒤에도 해골이 유지된다
+    lvref = A(m).CopyRefs(m.lua.eval(L("{ { k = 'g', id = 1, nk = 'boss', lv = 9999, lx = 9999 } }")))[1]
+    check("npc_kinds: CopyRefs 가 자리표시 레벨 9999 를 버림(보스 종류는 유지)", lvref.lv is None and lvref.lx is None and U(lvref.nk) == "boss", str((lvref.lv, lvref.lx)))
+    saved = [e for e in saved_chat(m.to_py(m.g.WowfAskDB)).values() if e.get("refs")]
+    sr = saved[-1]["refs"] if saved else {}
+    first = next((v for v in sr.values() if isinstance(v, dict) and v.get("id") == 3671), None) if isinstance(sr, dict) else None
+    check("npc_kinds: 저장된 대화의 refs 에 nk/sub/dg/loc 가 남음(SavedVariables)",
+          bool(first) and first.get("nk") == "boss" and first.get("sub") == "송곳니 군주" and first.get("dg") == "통곡의 동굴" and first.get("loc") == "entrance", str(first))
     common("npc_kinds", m)
     # 텍스처 폴백: 해골 1순위가 없으면 2순위, 둘 다 없으면 대화 말풍선(물음표 아님), 비행 아이콘이 없으면 대화 말풍선
     m2 = local_mock("npc_kinds_missing", NK_REFS, NK_LINES, db=False)

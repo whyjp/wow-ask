@@ -291,7 +291,7 @@
     if (npcKind(e) === 'boss') out.push('보스');
     const lv = num(e.lv);
     const lx = num(e.lx);
-    if (lv !== null) out.push(lx !== null && lx > lv ? `Lv ${lv}-${lx}` : `Lv ${lv}`);
+    if (lv !== null && lv >= 1 && lv <= 100) out.push(lx !== null && lx > lv ? `Lv ${lv}-${lx}` : `Lv ${lv}`);
     if (!full) return out;
     const cl = num(e.cl);
     if (cl !== null && NPC_GRADE[cl] && !(cl === 3 && out.includes('보스'))) out.push(NPC_GRADE[cl]);

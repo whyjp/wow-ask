@@ -19,7 +19,7 @@ A.KIND_ICON = {
 -- NPC 종류(nk, 백엔드가 로컬 DB npc_flags/rank/던전 보스 목록으로 정한다, 계약 31절)별 색과 아이콘 후보. 이 표 한 곳만 고치면 버튼,
 -- 본문 링크, 툴팁 머리가 함께 바뀐다(A.KindIcon, A.KindColor). icons 는 앞쪽부터 클라이언트에 있는 첫 경로를 쓰고(A.TextureUsable),
 -- 하나도 없거나 nk 가 없는 일반 NPC 는 KIND_ICON.g(대화 말풍선)다. 색이 없으면 g 기본 주황.
--- 경로 근거: UI-TargetingFrame-Skull 은 갓존슨이 이 빌드에서 쓰고 [관찰], INV_Misc_Bone_Skull_02 는 Leatrix_Maps 가 쓴다 [관찰].
+-- 경로 근거: UI-TargetingFrame-Skull 은 설치된 GodJohnsonGoldBorder(DungeonPortrait221.lua)와 Leatrix_Maps 소스에, INV_Misc_Bone_Skull_02 는 Leatrix_Maps 소스에 있다 [관찰: 소스에 경로가 있음, 클라이언트 파일 존재 자체는 게임에서 보기 전까지 미확인].
 -- GossipFrame 의 Taxi/Binder/Banker/Trainer/Vendor 는 기본 UI 이름이지만 이 클라이언트에 있는지는 게임에서 보기 전까지 [미검증]이라 후보 하나뿐이고 없으면 g 기본으로 떨어진다.
 A.NPC_KIND = {
   boss    = { color = "|cffff6a5a", icons = { "Interface\\TargetingFrame\\UI-TargetingFrame-Skull", "Interface\\Icons\\INV_Misc_Bone_Skull_02" } },
@@ -116,6 +116,7 @@ function A.CopyRefs(refs)
         c.nk = (type(r.nk) == "string" and A.NPC_KIND[r.nk]) and r.nk or nil
         local cl, lx = num(r.cl), num(r.lx)
         c.cl = (cl and cl <= 4) and cl or nil
+        if c.lv and c.lv > 100 then c.lv = nil end   -- 자리표시 레벨(9999)은 버린다
         c.lx = (lx and lx <= 100) and lx or nil
         c.sub, c.dg = str(r.sub) and cleanName(r.sub) or nil, str(r.dg) and cleanName(r.dg) or nil
         c.dk = (r.dk == "raid") and "raid" or nil

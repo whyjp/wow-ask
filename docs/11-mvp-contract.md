@@ -932,7 +932,7 @@ Q: 러너(`ask_stream` watchdog, 단계별 한도, 이벤트 훅, salvage 프롬
 
 ### 31.3 백엔드
 - `localdb.LocalDb.npc_info(ids)`(읽기 전용, 한 번에 최대 64개): 위 필드를 계산한다. 열이 없는 옛/시험 스키마는 있는 열로만 계산하고 예외를 내지 않는다(`PRAGMA table_info` 로 확인).
-- **보스 판정**: `dungeons`(던전/레이드 행만, 전장·지역 행 제외)의 `encounters[].name_en` 과 NPC `name_en` 이 같고(대소문자 무시, `local_mcp._boss_npcs` 와 같은 근사) rank 가 1~3 이거나, rank 가 3 이면 `nk=boss`. rank 0 인 같은 이름 NPC 는 보스가 아니다.
+- **보스 판정**: `dungeons`(던전/레이드 행만, 전장·지역 행 제외)의 `encounters[].name_en` 과 NPC `name_en` 이 같고(대소문자 무시, `local_mcp._boss_npcs` 와 같은 근사) rank 가 1~3 이면 `nk=boss`(`friendly_to=AH` 인 던전 보스 14건 포함 `[관찰]`). 던전 목록에 없는 rank 3 은 `friendly_to` 가 없고 한국어 이름이 있을 때만 보스다. `[관찰]` rank 3 223건 중 던전 보스 목록과 맞은 것은 47건이고 나머지 176건에는 진영 지도자(스랄, 제이나, 마그니), 시험용 더미, 우호 용족이 섞여 있어 rank 3 만으로는 보스라 할 수 없다(우호 rank 3 은 등급 글자 `cl` 도 싣지 않는다). rank 0 인 같은 이름 NPC 는 보스가 아니다.
 - **소속 던전**: 후보 던전이 하나면 그 이름, 둘 이상이면 같은 인스턴스 지도를 공유하는 날개일 때만 지도 이름(`map_ko`), 그 밖에 모호하면 `dg` 를 싣지 않는다(이름을 지어내지 않는다).
 - **우선순위**: boss > flight > inn > bank > trainer > vendor(여관주인이 상인으로 보이지 않게). 비트 표는 `localdb.NPC_FLAG_KINDS` 이며 `local_mcp.PLACE_FLAGS` 와 같은지 시험이 본다.
 - **채우는 자리는 한 곳**: `autolink.enrich_npc_refs(res, lookup)` 가 `autolink.apply` 의 맨 끝에서 `refs` 와 `entities_used` 의 NPC 를 채운다(빈 칸만). `service._link_sources` 가 `npc_lookup=local.npc_info` 를 넘긴다(두 호출 자리 모두). 확인된 사실(`factrefs`)의 NPC 는 `AskService.enrich_fact_ref` 가 담을 때 채운다. NPC 참조는 `_ent_from`, `localdb.entity`, wowdb giver, local_place 등 여러 곳에서 만들어지므로 만드는 곳마다 고치지 않고 이 한 곳에서 채운다.
@@ -945,7 +945,7 @@ Q: 러너(`ask_stream` watchdog, 단계별 한도, 이벤트 훅, salvage 프롬
 
 | nk | 후보 경로 | 근거 |
 |---|---|---|
-| boss | `Interface\TargetingFrame\UI-TargetingFrame-Skull` -> `Interface\Icons\INV_Misc_Bone_Skull_02` | 앞은 갓존슨이 이 빌드에서 쓰는 경로 `[관찰]`, 뒤는 Leatrix_Maps 가 쓰는 경로 `[관찰]`. 게임 안에서 실제로 보이는지는 `[미검증]` |
+| boss | `Interface\TargetingFrame\UI-TargetingFrame-Skull` -> `Interface\Icons\INV_Misc_Bone_Skull_02` | 앞은 설치된 GodJohnsonGoldBorder(`DungeonPortrait221.lua`)와 Leatrix_Maps 소스에, 뒤는 Leatrix_Maps 소스에 경로가 있다 `[관찰]`. 클라이언트에 그 파일이 있는지, 게임 안에서 어떻게 보이는지는 `[미검증]` |
 | flight | `Interface\GossipFrame\TaxiGossipIcon` | 기본 UI 이름, 이 클라이언트에 있는지 `[미검증]` |
 | inn | `Interface\GossipFrame\BinderGossipIcon` | `[미검증]` |
 | bank | `Interface\GossipFrame\BankerGossipIcon` | `[미검증]` |

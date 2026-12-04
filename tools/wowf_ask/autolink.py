@@ -501,10 +501,13 @@ NPC_ENTRANCE_LOC = "entrance"                           # 던전 보스에 좌�
 def enrich_npc_refs(res: dict, lookup) -> dict:
     """res 의 refs 와 entities_used 안 NPC(k='g')에 종류(nk)·등급(cl)·최대 레벨(lx)·직책(sub)·던전(dg, dk)과 레벨(lv, 없을 때만),
     좌표가 없는 던전 보스의 입구 좌표(map/x/y, loc='entrance')를 채운다. lookup(ids) -> {id: info} (localdb.npc_info).
-    이미 있는 값은 덮지 않고, 유효하지 않은 lv(1~100 밖)는 버린다. lookup 이 없거나 실패하면 아무것도 바꾸지 않는다."""
+    이미 있는 값은 덮지 않고, 유효하지 않은 lv(1~100 밖)는 lookup 과 무관하게 버린다. lookup 이 없거나 실패하면 그 밖에는 아무것도 바꾸지 않는다."""
+    ents = [e for e in res.get("refs") or [] if isinstance(e, dict)] +         [e for e in (res.get("entities_used") or {}).values() if isinstance(e, dict)]
+    for e in ents:     # 자리표시 레벨(9999)은 lookup 이 없어도 버린다
+        if e.get("k") == "g" and "lv" in e and not (isinstance(e["lv"], int) and 1 <= e["lv"] <= 100):
+            e.pop("lv")
     if lookup is None:
         return res
-    ents = [e for e in res.get("refs") or [] if isinstance(e, dict)] +         [e for e in (res.get("entities_used") or {}).values() if isinstance(e, dict)]
     ids = {e["id"] for e in ents if e.get("k") == "g" and isinstance(e.get("id"), int) and not isinstance(e.get("id"), bool)}
     if not ids:
         return res
@@ -516,10 +519,8 @@ def enrich_npc_refs(res: dict, lookup) -> dict:
         if e.get("k") != "g" or not isinstance(info.get(e.get("id")), dict):
             continue
         inf = info[e["id"]]
-        if not (isinstance(e.get("lv"), int) and 1 <= e["lv"] <= 100):
-            e.pop("lv", None)
-            if "lv" in inf:
-                e["lv"] = inf["lv"]
+        if "lv" not in e and "lv" in inf:
+            e["lv"] = inf["lv"]
         for f in NPC_FIELDS:
             if f in inf and f not in e:
                 e[f] = inf[f]

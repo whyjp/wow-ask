@@ -35,21 +35,24 @@ INSERT INTO dungeons VALUES(7, '전장', 'battleground', '{json.dumps(ENC1[:1], 
 CREATE TABLE dungeon_entrances(id INTEGER PRIMARY KEY, dungeon_id INTEGER, instance_map_id INTEGER, ui_map_id INTEGER, x REAL, y REAL);
 INSERT INTO dungeon_entrances VALUES(1, NULL, 100, 1413, 47.71, 35.04), (2, 1, 100, 1414, 10.0, 10.0), (3, 4, 300, NULL, NULL, NULL);
 CREATE TABLE npcs(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, subname_ko TEXT, level_min INTEGER, level_max INTEGER,
-  rank INTEGER, npc_flags INTEGER);
-INSERT INTO npcs VALUES(10, '보스 갑', 'Boss A', '송곳니{chr(160)}군주', 20, 20, 1, 0);
-INSERT INTO npcs VALUES(11, '보스 갑(복사본)', 'Boss A', NULL, 9999, 9999, 1, NULL);
-INSERT INTO npcs VALUES(12, '이름만 같은 쫄', 'Boss A', NULL, 5, 5, 0, 0);
-INSERT INTO npcs VALUES(20, '날개 보스', 'Wing Boss', NULL, 30, 30, 1, 0);
-INSERT INTO npcs VALUES(30, '레이드 보스', 'Raid Boss', NULL, 63, 63, 3, 0);
-INSERT INTO npcs VALUES(31, '월드 보스', 'World Boss', NULL, 60, 60, 3, 0);
-INSERT INTO npcs VALUES(40, '모호 보스', 'Ambiguous Boss', NULL, 40, 40, 1, 0);
-INSERT INTO npcs VALUES(50, '여관주인', 'Innkeeper', '여관주인', 30, 30, 0, 135);
-INSERT INTO npcs VALUES(51, '상인', 'Vendor', '무기제작자', 10, 12, 0, 16388);
-INSERT INTO npcs VALUES(52, '교관', 'Trainer', '상급{chr(160)}마법사', 5, 5, 0, 19);
-INSERT INTO npcs VALUES(53, '비행 조련사', 'Flight', '그리핀 조련사', 55, 55, 1, 11);
-INSERT INTO npcs VALUES(54, '은행원', 'Banker', '은행원', 45, 45, 0, 257);
-INSERT INTO npcs VALUES(55, '일반 NPC', 'Plain', NULL, 1, 2, 0, 0);
-INSERT INTO npcs VALUES(56, '희귀 NPC', 'Rare', NULL, 11, 11, 4, 0);
+  rank INTEGER, npc_flags INTEGER, friendly_to TEXT);
+INSERT INTO npcs VALUES(10, '보스 갑', 'Boss A', '송곳니{chr(160)}군주', 20, 20, 1, 0, NULL);
+INSERT INTO npcs VALUES(11, '보스 갑(복사본)', 'Boss A', NULL, 9999, 9999, 1, NULL, NULL);
+INSERT INTO npcs VALUES(12, '이름만 같은 쫄', 'Boss A', NULL, 5, 5, 0, 0, NULL);
+INSERT INTO npcs VALUES(20, '날개 보스', 'Wing Boss', NULL, 30, 30, 1, 0, NULL);
+INSERT INTO npcs VALUES(30, '레이드 보스', 'Raid Boss', NULL, 63, 63, 3, 0, NULL);
+INSERT INTO npcs VALUES(31, '월드 보스', 'World Boss', NULL, 60, 60, 3, 0, NULL);
+INSERT INTO npcs VALUES(32, '진영 지도자', 'Warchief', NULL, 63, 63, 3, 3, 'H');
+INSERT INTO npcs VALUES(33, NULL, 'Test Dummy', NULL, 63, 63, 3, 0, NULL);
+INSERT INTO npcs VALUES(34, '중립 던전 보스', 'Boss A', NULL, 20, 20, 1, 0, 'AH');
+INSERT INTO npcs VALUES(40, '모호 보스', 'Ambiguous Boss', NULL, 40, 40, 1, 0, NULL);
+INSERT INTO npcs VALUES(50, '여관주인', 'Innkeeper', '여관주인', 30, 30, 0, 135, NULL);
+INSERT INTO npcs VALUES(51, '상인', 'Vendor', '무기제작자', 10, 12, 0, 16388, NULL);
+INSERT INTO npcs VALUES(52, '교관', 'Trainer', '상급{chr(160)}마법사', 5, 5, 0, 19, NULL);
+INSERT INTO npcs VALUES(53, '비행 조련사', 'Flight', '그리핀 조련사', 55, 55, 1, 11, NULL);
+INSERT INTO npcs VALUES(54, '은행원', 'Banker', '은행원', 45, 45, 0, 257, NULL);
+INSERT INTO npcs VALUES(55, '일반 NPC', 'Plain', NULL, 1, 2, 0, 0, NULL);
+INSERT INTO npcs VALUES(56, '희귀 NPC', 'Rare', NULL, 11, 11, 4, 0, NULL);
 """
 
 
@@ -63,7 +66,7 @@ class NpcInfo(unittest.TestCase):
         con.commit()
         con.close()
         cls.db = localdb.LocalDb(cls.path)
-        cls.info = cls.db.npc_info([10, 11, 12, 20, 30, 31, 40, 50, 51, 52, 53, 54, 55, 56, 999])
+        cls.info = cls.db.npc_info([10, 11, 12, 20, 30, 31, 32, 33, 34, 40, 50, 51, 52, 53, 54, 55, 56, 999])
 
     @classmethod
     def tearDownClass(cls):
@@ -93,6 +96,12 @@ class NpcInfo(unittest.TestCase):
         self.assertNotIn("entr", self.info[30])             # 입구 행에 좌표가 없다
         self.assertEqual(self.info[31]["nk"], "boss")       # 던전 목록에 없어도 rank 3 은 보스
         self.assertNotIn("dg", self.info[31])
+
+    def test_rank3_leaders_and_dummies_are_not_bosses(self):
+        for nid in (32, 33):                                 # 진영 지도자(우호), 시험용 더미(한국어 이름 없음) [관찰: 실제 DB 에 있다]
+            self.assertNotIn("nk", self.info.get(nid, {}), nid)
+        self.assertNotIn("cl", self.info[32])                # 우호 rank 3 은 '보스' 등급 글자도 싣지 않는다
+        self.assertEqual(self.info[34]["nk"], "boss")        # 던전 보스 목록과 맞으면 friendly_to=AH 여도 보스(크레쉬 등)
 
     def test_service_kinds_and_order(self):
         kinds = {i: self.info[i].get("nk") for i in (50, 51, 52, 53, 54, 55, 56)}
@@ -154,9 +163,9 @@ class Enrich(unittest.TestCase):
 
     def test_no_lookup_or_failure_is_noop(self):
         for lk in (None, lambda ids: 1 / 0):
-            res = {"refs": [{"k": "g", "id": 10, "lv": 9999}]}
+            res = {"refs": [{"k": "g", "id": 10, "lv": 9999, "n": "A"}, {"k": "q", "id": 1, "lv": 9999}]}
             al.enrich_npc_refs(res, lk)
-            self.assertEqual(res["refs"], [{"k": "g", "id": 10, "lv": 9999}])
+            self.assertEqual(res["refs"], [{"k": "g", "id": 10, "n": "A"}, {"k": "q", "id": 1, "lv": 9999}])   # NPC 자리표시 레벨만 버린다
 
     def test_apply_passes_npc_lookup(self):
         res = {"lines": ["{g:10} 에게 가세요"], "refs": [{"k": "g", "id": 10, "n": "A", "ko": "가"}], "entities_used": {}}

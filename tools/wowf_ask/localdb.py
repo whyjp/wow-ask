@@ -500,14 +500,15 @@ class LocalDb:
 
     def npc_info(self, ids) -> dict:
         """NPC id → 툴팁·아이콘용 선택 필드 {id: {nk?, cl?, lv?, lx?, sub?, dg?, dk?, entr?}} (없는 값은 키 자체가 없다).
-        nk 종류: boss(던전/레이드 보스 또는 rank 3) > flight > inn > bank > trainer > vendor, 그 밖의 일반 NPC 는 nk 없음.
+        nk 종류: boss(던전/레이드 보스, 또는 던전 목록에 없는 적대 rank 3) > flight > inn > bank > trainer > vendor, 그 밖의 일반 NPC 는 nk 없음.
         cl = rank(1 엘리트, 2 희귀 엘리트, 3 보스, 4 희귀, 0 은 생략). lv/lx = 레벨 범위(1~100 만; 9999 같은 자리표시는 버림).
         dg/dk = 소속 던전 이름과 종류(레이드면 'raid'), entr = 던전 입구 (ui_map_id, x, y). 필요한 열이 없는 DB 는 있는 열로만."""
         want = sorted({i for i in ids if isinstance(i, int) and not isinstance(i, bool) and i > 0})[: self.NPC_INFO_MAX]
         cols = self._cols("npcs")
         if not want or "id" not in cols:
             return {}
-        pick = ["id"] + [c for c in ("name_en", "level_min", "level_max", "rank", "subname_ko", "npc_flags") if c in cols]
+        pick = ["id"] + [c for c in ("name_en", "name_ko", "level_min", "level_max", "rank", "subname_ko", "npc_flags", "friendly_to")
+                         if c in cols]
         try:
             rows = self._q(f"SELECT {', '.join(pick)} FROM npcs WHERE id IN ({','.join('?' * len(want))})", want)
         except sqlite3.Error:
@@ -517,19 +518,23 @@ class LocalDb:
         for row in rows:
             d = dict(zip(pick, row))
             rank, flags = d.get("rank"), d.get("npc_flags")
+            # rank 3 만으로 보스라 하지 않는다: 진영 지도자(스랄, 제이나), 시험용 더미도 rank 3 이다 [관찰]. 던전 보스 목록에 없는 rank 3 은
+            # 적대(friendly_to 없음)이고 한국어 이름이 있을 때만 월드·레이드 보스로 본다. 우호 NPC 의 rank 3 은 등급 글자도 싣지 않는다.
+            lone_boss = rank == 3 and not d.get("friendly_to") and bool(d.get("name_ko"))
+            friendly_leader = rank == 3 and bool(d.get("friendly_to")) and not enc.get((d.get("name_en") or "").strip().lower())
             info: dict = {}
             lo, hi = d.get("level_min"), d.get("level_max")
             if isinstance(lo, int) and 1 <= lo <= 100:
                 info["lv"] = lo
                 if isinstance(hi, int) and lo < hi <= 100:
                     info["lx"] = hi
-            if isinstance(rank, int) and 1 <= rank <= 4:
+            if isinstance(rank, int) and 1 <= rank <= 4 and not friendly_leader:
                 info["cl"] = rank
             sub = re.sub(r"\s+", " ", (d.get("subname_ko") or "").replace("\xa0", " ")).strip()
             if sub:
                 info["sub"] = sub[: self.NPC_SUB_MAX]
             cands = enc.get((d.get("name_en") or "").strip().lower(), []) if rank in (1, 2, 3) else []
-            if cands or rank == 3:
+            if cands or lone_boss:
                 info["nk"] = "boss"
             elif isinstance(flags, int):
                 kind = next((k for k, bit in NPC_FLAG_KINDS if flags & bit), None)
