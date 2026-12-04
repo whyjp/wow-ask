@@ -4,19 +4,28 @@
   "listNote": "읽기 전용 목록입니다. 마우스 휠은 한 항목씩, 이전·다음 버튼은 한 쪽씩 넘깁니다. 출처 칸을 눌러 Ctrl+C 로 복사하세요.",
   "footer": "법률 자문이 아닙니다. 항목에 마우스를 올리면 전문 위치가 나옵니다.",
   "footerSection": "한계",
-  "footerTerms": ["법률 자문이 아니다"],
+  "footerTerms": [
+    "법률 자문이 아니다"
+  ],
   "entries": [
     {
       "id": "wask",
       "name": "와스크(Wow Ask) 자체",
       "use": "이 애드온과 백엔드 코드",
       "license": "GPL-3.0",
-      "cond": "GPL-3.0으로 배포(저장소 LICENSE 파일)",
+      "cond": "GPL-3.0 배포(LICENSE), 일부 원천은 아래 항목",
       "src": "저장소 wow-ask 의 LICENSE 파일",
-      "tip": "와스크의 코드는 GPL-3.0으로 배포합니다. 병합 데이터(forever-db)가 GPL-3.0이라 와스크 배포도 GPL-3.0으로 엽니다(사용자 결정 2026-12-03). ",
-      "files": ["LICENSE", "dev/WowfAskData/Licenses/GPL-3.0.md"],
+      "tip": "와스크의 코드는 GPL-3.0으로 배포합니다. 병합 데이터(forever-db)가 GPL-3.0이라 와스크 배포도 GPL-3.0으로 엽니다(프로젝트 결정). Leatrix Maps 같은 일부 원천은 허락이나 조건이 다르니 아래 항목을 참고하세요.",
+      "files": [
+        "LICENSE",
+        "dev/WowfAskData/Licenses/GPL-3.0.md"
+      ],
       "section": "머리말",
-      "terms": ["GPL-3.0", "LICENSE"]
+      "terms": [
+        "코드는 GPL-3.0으로 배포한다",
+        "`LICENSE`"
+      ],
+      "licenseLine": "코드는 GPL-3.0으로 배포한다"
     },
     {
       "id": "wanted-sans",
@@ -26,9 +35,19 @@
       "cond": "OFL 전문과 함께 두고 글꼴만 따로 팔지 않음",
       "src": "https://github.com/wanteddev/wanted-sans",
       "tip": "Copyright 2024 The Wanted Sans Project Authors. 인게임은 Regular TTF 한 개(필요한 글자만 남긴 서브셋, TrueType 윤곽으로 변환, 파생본 표시는 Fonts 폴더의 NOTICE.txt), 대시보드는 Regular, Bold, ExtraBold woff2 서브셋입니다. 인게임 글꼴은 기본이 게임 공통 글꼴이고, 설정 > 기본의 글꼴에서 와스크 글꼴을 고르면 Wanted Sans 로 표시합니다.",
-      "files": ["dev/WowfAsk/Fonts/OFL.txt", "dev/WowfAsk/Fonts/NOTICE.txt", "tools/wowf_ask/dashboard/assets/fonts/OFL.txt"],
+      "files": [
+        "dev/WowfAsk/Fonts/OFL.txt",
+        "dev/WowfAsk/Fonts/NOTICE.txt",
+        "tools/wowf_ask/dashboard/assets/fonts/OFL.txt"
+      ],
       "section": "Wanted Sans (대시보드·인게임 글꼴)",
-      "terms": ["SIL Open Font License 1.1", "Copyright 2024 The Wanted Sans Project Authors", "WantedSans-Regular.ttf", "글꼴을 단독으로 팔지 않고"]
+      "terms": [
+        "SIL Open Font License 1.1",
+        "Copyright 2024 The Wanted Sans Project Authors",
+        "WantedSans-Regular.ttf",
+        "글꼴을 단독으로 팔지 않고"
+      ],
+      "licenseLine": "SIL Open Font License 1.1"
     },
     {
       "id": "questie",
@@ -38,22 +57,45 @@
       "cond": "GPL-3.0 확정 아님, Wowhead 유래분 확인 필요",
       "src": "https://github.com/Questie/QuestieDB",
       "tip": "로컬 DB 생성 원천입니다. QuestieDB 는 과거 기여자 100여 명의 동의를 다 받지 못해 데이터를 GPL-3.0으로 확정하지 않습니다. 포에버 델타의 항목에는 Wowhead 페이지 주석이 붙어 있어 Wowhead 유래 데이터의 재배포 권리를 확인해야 합니다. Questie 이름과 로고는 쓰지 않습니다.",
-      "files": ["dev/WowfAskData/Licenses/QuestieDB-LICENSE.md", "dev/WowfAskData/Licenses/Questie-LICENSE.md", "dev/WowfAskData/Licenses/CHANGES.txt", "dev/WowfAskData/Licenses/THIRD_PARTY.txt"],
+      "files": [
+        "dev/WowfAskData/Licenses/QuestieDB-LICENSE.md",
+        "dev/WowfAskData/Licenses/Questie-LICENSE.md",
+        "dev/WowfAskData/Licenses/CHANGES.txt",
+        "dev/WowfAskData/Licenses/THIRD_PARTY.txt"
+      ],
       "section": "QuestieDB와 Questie",
-      "terms": ["GPL-3.0 의도", "all rights reserved", "Wowhead", "[미검증]"],
-      "check": true
+      "terms": [
+        "GPL-3.0 의도",
+        "all rights reserved",
+        "Wowhead",
+        "[미검증]"
+      ],
+      "check": true,
+      "licenseLine": "GPLv3 의도, 과거 기여분 불균일",
+      "row": "QuestieDB"
     },
     {
       "id": "wago",
       "name": "wago.tools DB2",
       "use": "주문, 아이템, 지역, 종족 등 게임 데이터",
       "license": "Blizzard 게임 데이터",
-      "cond": "오픈소스 아님, 권리는 Blizzard, 생성 데이터는 저장소에 없음",
+      "cond": "Blizzard 데이터, 개인 사용 목적, 재배포 확인 필요",
       "src": "https://wago.tools",
-      "tip": "wago.tools 의 DB2 공개 CSV 내보내기(제품 wowf, 빌드 1.60.1.71139)로 로컬 DB를 만듭니다. Blizzard Entertainment 게임 데이터이며 오픈소스 라이선스를 주장하지 않습니다. 대시보드 아이콘은 실행 중 필요할 때 받아 로컬 캐시에만 둡니다.",
-      "files": ["dev/WowfAskData/Licenses/Blizzard-WagoDB2.txt"],
+      "tip": "wago.tools 의 DB2 공개 CSV 내보내기(제품 wowf, 빌드 1.60.1.71139)로 로컬 DB와 이 PC의 WowfAskData 애드온 데이터(Data_*.lua)를 만듭니다. Blizzard Entertainment 게임 데이터이며 오픈소스 라이선스를 주장하지 않고, 저장소에는 생성 데이터를 올리지 않습니다. 고지 전문에는 개인 사용 목적이라고 적혀 있습니다. 와스크를 GPL-3.0으로 공개 배포할 때 Blizzard 데이터를 다시 배포해도 되는지는 확인하지 못했습니다.",
+      "files": [
+        "dev/WowfAskData/Licenses/Blizzard-WagoDB2.txt"
+      ],
       "section": "wago.tools DB2 (Blizzard 게임 데이터)",
-      "terms": ["Blizzard Entertainment", "오픈소스 라이선스를 주장하지 않으며", "생성 데이터는 저장소에 넣지 않는다"]
+      "terms": [
+        "Blizzard Entertainment",
+        "오픈소스 라이선스를 주장하지 않으며",
+        "생성 데이터는 저장소에 넣지 않는다",
+        "개인 사용 목적",
+        "[미검증]"
+      ],
+      "licenseLine": "오픈소스 라이선스 없음(Blizzard 게임 데이터)",
+      "row": "wago.tools",
+      "check": true
     },
     {
       "id": "openmap",
@@ -63,10 +105,17 @@
       "cond": "MIT 고지 유지, 위키 유래 값 라이선스 확인 필요",
       "src": "https://github.com/openmap-world/openmap",
       "tip": "Copyright (c) 2026 OpenMap contributors, MIT. 라이선스는 OpenMap 의 코드, 데이터 표, 도구에 적용되고 Blizzard 아트로 만든 텍스처와 지도 아트는 제외이며 와스크는 그것을 쓰지 않습니다. 레벨대와 보스 위치 값이 옮겨 온 상류 자료(Warcraft Wiki 표, 모험 안내서, 플레이어 제보)의 라이선스는 확인하지 못했습니다.",
-      "files": ["tools/wowf_db/licenses/OpenMap-MIT.txt"],
+      "files": [
+        "tools/wowf_db/licenses/OpenMap-MIT.txt"
+      ],
       "section": "OpenMap (지역 레벨대와 던전 입구)",
-      "terms": ["Copyright (c) 2026 OpenMap contributors", "Blizzard", "[미검증]"],
-      "check": true
+      "terms": [
+        "라이선스: MIT, `Copyright (c) 2026 OpenMap contributors`",
+        "Blizzard",
+        "[미검증]"
+      ],
+      "check": true,
+      "licenseLine": "MIT, `Copyright (c) 2026 OpenMap contributors`"
     },
     {
       "id": "wowsims",
@@ -76,9 +125,14 @@
       "cond": "MIT 고지 유지(wowsims team 저작권)",
       "src": "https://github.com/wowsims/forever",
       "tip": "Copyright (c) 2022 wowsims team, MIT. 아이템 데이터 파일과 능력치 이름 정의만 받아 값을 읽었고, wowsims 자체 판단 값은 쓰지 않습니다.",
-      "files": ["tools/wowf_db/licenses/wowsims-forever-MIT.txt"],
+      "files": [
+        "tools/wowf_db/licenses/wowsims-forever-MIT.txt"
+      ],
       "section": "wowsims/forever (아이템 능력치와 무기 피해)",
-      "terms": ["Copyright (c) 2022 wowsims team", "MIT"]
+      "terms": [
+        "라이선스: MIT, `Copyright (c) 2022 wowsims team`"
+      ],
+      "licenseLine": "MIT, `Copyright (c) 2022 wowsims team`"
     },
     {
       "id": "whatstraining",
@@ -88,9 +142,14 @@
       "cond": "MIT 고지 유지",
       "src": "https://github.com/fusionpit/WhatsTraining",
       "tip": "Copyright (c) 2019, MIT. 직업 교관 주문의 배우는 레벨과 훈련 비용, 퀘스트로 배우는 직업 주문, 전문기술 숙련 단계와 제조법 데이터(포에버 Camelot)를 읽었습니다.",
-      "files": ["tools/wowf_db/licenses/WhatsTraining-MIT.txt"],
+      "files": [
+        "tools/wowf_db/licenses/WhatsTraining-MIT.txt"
+      ],
       "section": "What's Training (직업 교관 훈련 비용)",
-      "terms": ["Copyright (c) 2019", "MIT"]
+      "terms": [
+        "라이선스: MIT, `Copyright (c) 2019`"
+      ],
+      "licenseLine": "MIT, `Copyright (c) 2019`"
     },
     {
       "id": "foreverdb",
@@ -100,10 +159,21 @@
       "cond": "GPL-3.0으로 배포, 원천별 고지 유지, Wowhead 유래 확인 필요",
       "src": "https://github.com/foreverfraddons/forever-db",
       "tip": "병합 데이터 전체가 GPL-3.0이고 원천은 QuestieDB, VMaNGOS, cMaNGOS, AllTheThings(MIT), pfQuest(MIT), LegacyForever, Shortest Path Forever, Drop Tables(CC BY-SA 4.0) 등입니다. Drop Tables 자료는 Drop Tables contributors(CC BY-SA 4.0)로 표기합니다. Wowhead 유래 부분을 포함한 것으로 추정되어 확인이 필요합니다.",
-      "files": ["tools/wowf_db/licenses/ForeverDB-LICENSE-DATA.txt", "tools/wowf_db/licenses/ForeverDB-LICENSE-AllTheThings.txt", "tools/wowf_db/licenses/ForeverDB-LICENSE-pfQuest.txt", "tools/wowf_db/licenses/ForeverDB-LICENSE-DropTables.txt"],
+      "files": [
+        "tools/wowf_db/licenses/ForeverDB-LICENSE-DATA.txt",
+        "tools/wowf_db/licenses/ForeverDB-LICENSE-AllTheThings.txt",
+        "tools/wowf_db/licenses/ForeverDB-LICENSE-pfQuest.txt",
+        "tools/wowf_db/licenses/ForeverDB-LICENSE-DropTables.txt"
+      ],
       "section": "forever-db (ForeverDB 병합 DB)",
-      "terms": ["병합 데이터 전체가 GPL-3.0", "CC BY-SA 4.0", "Drop Tables contributors", "[추정]"],
-      "check": true
+      "terms": [
+        "병합 데이터 전체가 GPL-3.0",
+        "CC BY-SA 4.0",
+        "Drop Tables contributors",
+        "[추정]"
+      ],
+      "check": true,
+      "licenseLine": "병합 데이터 전체가 GPL-3.0이다"
     },
     {
       "id": "leatrix",
@@ -113,10 +183,19 @@
       "cond": "저작자 허락 확인 필요, 출처 표기, 요청 시 제거",
       "src": "https://www.curseforge.com/wow/addons/leatrix-maps",
       "tip": "작성자 Leatrix. CurseForge 표기는 All Rights Reserved이고 저작자 허락은 아직 확인하지 못했습니다. 사용자가 설치한 Leatrix Maps 에서 값만 추출해 포함하며 Lua 코드, 번역, 그림은 없습니다. 답에 쓰이면 말풍선 출처 줄에 '리트릭스맵 (Leatrix)'을 표시합니다. 저작자나 권리자가 요청하면 추출 폴더와 DB 행을 지웁니다.",
-      "files": ["tools/wowf_db/vendor/leatrix/NOTICE.txt", "docs/results/leatrix-permission-request.md"],
+      "files": [
+        "tools/wowf_db/vendor/leatrix/NOTICE.txt",
+        "docs/results/leatrix-permission-request.md"
+      ],
       "section": "Leatrix Maps (지역 레벨과 지도 지점)",
-      "terms": ["All Rights Reserved", "저작자 허락 상태: 미확인", "리트릭스맵 (Leatrix)", "요청하면"],
-      "check": true
+      "terms": [
+        "All Rights Reserved",
+        "저작자 허락 상태: 미확인",
+        "리트릭스맵 (Leatrix)",
+        "요청하면"
+      ],
+      "check": true,
+      "licenseLine": "CurseForge 표기 **All Rights Reserved**"
     },
     {
       "id": "blizzard",
@@ -128,7 +207,13 @@
       "tip": "실행할 때 Gethe/wow-ui-source 의 forever 브랜치 API 문서를 받아 로컬에서 허용 API 목록을 만듭니다. 저장소에는 함수 이름 상수 하나만 있고 문서 본문은 없습니다. 설명은 공개 문서(Warcraft Wiki, UI 소스 미러)를 읽고 요약한 것입니다. World of Warcraft와 관련 이름은 Blizzard Entertainment, Inc.의 상표 또는 등록 상표입니다.",
       "files": [],
       "section": "Blizzard UI 문서와 API",
-      "terms": ["Gethe/wow-ui-source", "Blizzard Entertainment, Inc.", "함수 이름만 담고 문서 본문은 담지 않는다"]
+      "terms": [
+        "Gethe/wow-ui-source",
+        "Blizzard Entertainment, Inc.",
+        "함수 이름만 담고 문서 본문은 담지 않는다"
+      ],
+      "licenseLine": "Blizzard 권리",
+      "row": "Blizzard UI 소스 미러"
     },
     {
       "id": "azeroth-wiki",
@@ -140,19 +225,42 @@
       "tip": "백엔드가 질문마다 필요한 엔티티 몇 건만 azeroth.wiki 에 조회하고 외부로는 게임 엔티티 이름만 보냅니다. 약관 검토 결과 대량 수집과 재배포는 하지 않으며 그 사이트의 데이터 사본은 저장소에 없습니다.",
       "files": [],
       "section": "azeroth.wiki (구 wowdb.wiki)",
-      "terms": ["게임 엔티티 이름만", "대량 수집과 재배포는 하지 않는다"]
+      "terms": [
+        "게임 엔티티 이름만",
+        "대량 수집과 재배포는 하지 않는다"
+      ],
+      "licenseLine": "데이터 라이선스 없음",
+      "row": "azeroth.wiki"
     },
     {
       "id": "llm-wiki",
       "name": "LLM 위키의 출처",
-      "use": "공략 글 요약(인벤, 티스토리, 위키)",
+      "use": "공략 글과 위키 요약(인벤, 디시, 게임메카 등)",
       "license": "각 작성자 권리",
       "cond": "사실만 자기 표현으로 요약, 글마다 출처 표기",
       "src": "https://warcraft.wiki.gg",
-      "tip": "wiki 폴더의 요약은 커뮤니티 공략 글(인벤, 티스토리)과 Warcraft Wiki 에서 사실(퀘스트 이름, 순서, 위치, 좌표, 조건, 보상)만 골라 자기 표현으로 쓴 것입니다. 페이지마다 출처 URL, 제목, 작성자, 작성일, 접근일을 적고, 원 작성자가 삭제나 수정을 요청하면 따릅니다.",
+      "tip": "wiki 폴더의 요약은 커뮤니티 공략 글과 위키(인벤, 티스토리 블로그, 디시인사이드 포에버 마이너 갤러리, 게임메카, wow.gg, Warcraft Tavern, Blizzard 뉴스, Wowhead, WCLBox, Forever Campfire, games.gg, Warcraft Wiki, azeroth.wiki)에서 사실(퀘스트 이름, 순서, 위치, 좌표, 조건, 보상)만 골라 자기 표현으로 쓴 것입니다. 페이지마다 출처 URL, 제목, 작성자, 작성일, 접근일을 적고, 원 작성자가 삭제나 수정을 요청하면 따릅니다. 그 밖의 글과 위키의 권리는 각 작성자에게 있습니다.",
       "files": [],
       "section": "LLM 위키(`wiki/`)의 출처",
-      "terms": ["인벤", "티스토리", "Warcraft Wiki", "자기 표현", "삭제나 수정을 요청하면 따른다"]
+      "terms": [
+        "인벤",
+        "티스토리 블로그",
+        "디시인사이드 포에버 마이너 갤러리",
+        "게임메카",
+        "wow.gg",
+        "Warcraft Tavern",
+        "Blizzard 뉴스",
+        "Wowhead",
+        "WCLBox",
+        "Forever Campfire",
+        "games.gg",
+        "Warcraft Wiki",
+        "azeroth.wiki",
+        "자기 표현",
+        "삭제나 수정을 요청하면 따른다"
+      ],
+      "licenseLine": "각 작성자 권리",
+      "row": "커뮤니티 공략 글"
     },
     {
       "id": "godjohnson",
@@ -164,7 +272,13 @@
       "tip": "이 PC에 설치된 갓존슨 애드온(CurseForge 배포)의 폴더 구조, TOC 메타데이터, 로드 방식, 라이선스 표기를 관찰해 요약했습니다. 그 애드온의 코드, 데이터, 미디어, UI 캡처는 저장소에 복사하지 않았습니다.",
       "files": [],
       "section": "갓존슨(GodJohnson) 통합 애드온",
-      "terms": ["출처 문서로만 참고", "복사하지 않았다", "CurseForge 배포"]
+      "terms": [
+        "출처 문서로만 참고",
+        "복사하지 않았다",
+        "CurseForge 배포"
+      ],
+      "licenseLine": "해당 애드온 고지 참고",
+      "row": "갓존슨"
     },
     {
       "id": "wow-ai",
@@ -176,7 +290,11 @@
       "tip": "Copyright (c) 2026 chelinho139, MIT. 설계 아이디어(LoadOnDemand 슬롯 애드온 풀, 최신 상태 스냅숏, 전투 중 리로드 회피)만 참고했고 코드는 복사하지 않았습니다. 설계의 출처를 밝히려고 원 저작권 표시와 허락 문구를 NOTICE.md 에 그대로 싣습니다.",
       "files": [],
       "section": "wow-ai",
-      "terms": ["Copyright (c) 2026 chelinho139", "MIT", "코드를 복사하지 않았으므로 MIT 고지 의무는 생기지 않는다"]
+      "terms": [
+        "라이선스: MIT, `Copyright (c) 2026 chelinho139`",
+        "코드를 복사하지 않았으므로 MIT 고지 의무는 생기지 않는다"
+      ],
+      "licenseLine": "MIT, `Copyright (c) 2026 chelinho139`"
     },
     {
       "id": "wow-forever-codex",
@@ -188,7 +306,11 @@
       "tip": "README 와 architecture 문서를 읽고 글꼴 메트릭 채널과 화면 셀 인코딩을 비교했습니다. GitHub API 기준 라이선스 파일이 없어 코드와 자료를 복사하지 않았고, 이 저장소에 그 프로젝트의 코드나 자료는 없습니다.",
       "files": [],
       "section": "wow-forever-codex",
-      "terms": ["라이선스 파일이 없다", "복사하지 않는다"]
+      "terms": [
+        "라이선스 파일이 없다",
+        "복사하지 않는다"
+      ],
+      "licenseLine": "라이선스 파일이 없다"
     },
     {
       "id": "research",
@@ -200,7 +322,13 @@
       "tip": "pfQuest 등은 로컬 DB 확장 후보로 이용 조건만 조사했고 쓰지 않습니다. wow-agent 는 통신 방식 비교를 위해 문서만 읽었습니다.",
       "files": [],
       "section": "조사만 한 원천",
-      "terms": ["pfQuest", "wow-agent", "문서만 읽었다"]
+      "terms": [
+        "pfQuest",
+        "wow-agent",
+        "문서만 읽었다"
+      ],
+      "licenseLine": "각자",
+      "row": "pfQuest"
     }
   ]
 }

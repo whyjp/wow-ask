@@ -261,6 +261,28 @@ local function refreshIntegrations()
 end
 
 ---------------------------------------------------------------------------
+local TAB_FALLBACK_H = 120
+
+-- 라이선스 탭: 연결 함수가 오류를 내도 설정 창 전체를 못 만들지 않게 전용 상자(host)에 만들고, 오류면 상자를 숨기고 보고한 뒤 안내 한 줄만 보인다
+local function buildLicense(body)
+  local host = makeFrame("Frame", nil, body, {})
+  call(host, "SetPoint", "TOPLEFT", body, "TOPLEFT", 0, 0)
+  call(host, "SetSize", PW, TAB_FALLBACK_H)
+  local ok, ret = pcall(A.BuildLicenseTab, host)
+  if ok and type(ret) == "number" and ret == ret and ret > 0 then
+    call(host, "SetSize", PW, ret)
+    return ret
+  end
+  if not ok then A.ReportError(ret) end
+  call(host, "Hide")
+  U.licBody, U.licRows = nil, nil   -- 반쯤 만들어졌어도 새로고침이 건드리지 않게
+  local t = makeText(body, FONT_SMALL, "dim")
+  call(t, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -10)
+  call(t, "SetText", "라이선스 목록을 불러오지 못했습니다. NOTICE.md 에서 확인하세요.")
+  return TAB_FALLBACK_H
+end
+
+---------------------------------------------------------------------------
 -- 탭 목록 (순서 = 화면 순서). build(body) -> 본문 높이(닫기 줄 포함), refresh()
 ---------------------------------------------------------------------------
 local TAB_SPECS = {
@@ -268,9 +290,8 @@ local TAB_SPECS = {
   { id = "persona", label = "페르소나", build = buildPersona, refresh = refreshPersona },
   { id = "integrations", label = "연동", build = buildIntegrations, refresh = refreshIntegrations },
   { id = "memory", label = "기억", build = function(body) return A.BuildMemoryTab(body) end, refresh = function() A.RefreshMemory() end },
-  { id = "license", label = "라이선스", build = function(body) return A.BuildLicenseTab(body) end, refresh = function() A.RefreshLicense() end },
+  { id = "license", label = "라이선스", build = buildLicense, refresh = function() A.RefreshLicense() end },
 }
-local TAB_FALLBACK_H = 120
 
 -- 슬래시 인자(한글 이름, 영문 id) -> 탭 id. 모르면 nil
 local TAB_ALIAS = { ["기본"] = "basic", basic = "basic", ["페르소나"] = "persona", persona = "persona",

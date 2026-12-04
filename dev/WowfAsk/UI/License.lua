@@ -1,5 +1,5 @@
 -- WowfAsk UI/License: 설정 창의 라이선스 탭 본문(읽기 전용 목록). 공용 도구(call, makeFrame, 색 표 등)는 UI/Kit.lua 가 A.ui.kit 으로 내놓는다.
--- 항목은 Core/LicenseData.lua(생성 파일, A.LICENSES)에서 온다: 이름, 쓰는 곳, 라이선스, 조건 한 줄, 출처, 마우스를 올리면 자세한 설명과 전문 위치.
+-- 항목은 Core/LicenseData.lua(생성 파일, A.LICENSES)에서 온다: 이름, 쓰는 곳, 라이선스, 조건 한 줄, 출처, 마우스를 올리면 자세한 설명과 전문 위치(AddOns 폴더 안 경로와 저장소 경로를 나눠 적는다).
 -- 한 번에 LIC_ROWS 개를 보이고 마우스 휠(한 항목씩)이나 이전/다음 버튼(한 쪽씩)으로 넘긴다. 게임 안에서는 URL 을 누를 수 없어 출처는 읽기 전용 입력칸에 넣는다(눌러서 Ctrl+C).
 -- 설정 창이 만든 본문 프레임(body)에 채워 넣고 필요한 높이(닫기 줄 포함)를 돌려준다. 가림막, ESC, 닫기 버튼은 설정 창이 맡는다.
 local A = WowfAsk
@@ -54,8 +54,10 @@ local function showTip(row)
   call(g, "SetOwner", row, "ANCHOR_TOP")
   call(g, "SetText", e.name)
   call(g, "AddLine", e.tip, 1, 1, 1, true)
-  local where = (#e.files > 0) and table.concat(e.files, ", ") or "NOTICE.md (저장소 루트)"
-  call(g, "AddLine", "전문 위치: " .. where, 0.5, 0.8, 1, true)
+  -- 전문 위치: 설치한 AddOns 폴더 안의 파일과 저장소에만 있는 파일을 구분해 적는다(저장소 경로는 게임 폴더에 없다)
+  if #e.files > 0 then call(g, "AddLine", "전문 위치(AddOns 폴더 안): " .. table.concat(e.files, ", "), 0.5, 0.8, 1, true) end
+  local repo = (#e.repo > 0) and table.concat(e.repo, ", ") or ((#e.files == 0) and "NOTICE.md" or nil)
+  if repo then call(g, "AddLine", "전문 위치(저장소 경로, 게임 폴더에는 없음): " .. repo, 0.5, 0.8, 1, true) end
   call(g, "Show")
 end
 

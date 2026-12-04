@@ -19,7 +19,7 @@ Wow Ask(와스크, 저장소 `wow-ask`)의 코드는 GPL-3.0으로 배포한다(
 | [wago.tools](https://wago.tools) DB2 내보내기 | 로컬 DB 생성 원천 | 고지문만. 생성 데이터는 커밋하지 않음 | 오픈소스 라이선스 없음(Blizzard 게임 데이터) |
 | Blizzard UI 소스 미러([Gethe/wow-ui-source](https://github.com/Gethe/wow-ui-source) `forever` 브랜치), [Warcraft Wiki](https://warcraft.wiki.gg) | API 문서 참고, 실행 시 API 목록 내려받기 | 파생 상수 1개(`dev/WowfAsk/Query/RpcDeny.lua`, API 이름 목록). 테스트 표본은 손으로 쓴 모양 흉내 | Blizzard 권리. 위키 라이선스는 각 페이지 표기 참고 |
 | [azeroth.wiki](https://azeroth.wiki)(구 wowdb.wiki) | 질문 단위 실시간 조회 | 없음(대량 수집 안 함) | 데이터 라이선스 없음 |
-| 커뮤니티 공략 글(인벤, 티스토리), Warcraft Wiki | LLM 위키(`wiki/`) 요약의 출처 | 자기 표현 요약과 출처 표기 | 각 작성자 권리 |
+| 커뮤니티 공략 글과 위키(인벤, 티스토리, 디시인사이드, 게임메카, Warcraft Wiki 등 13곳, 아래 목록) | LLM 위키(`wiki/`) 요약의 출처 | 자기 표현 요약과 출처 표기 | 각 작성자 권리 |
 | 갓존슨(GodJohnson) 통합 애드온 | 이 PC에 설치된 애드온을 출처 문서로만 참고 | 없음 | 해당 애드온 고지 참고 |
 | pfQuest 등 데이터 원천 후보 | 조사만 함 | 없음 | 각자 |
 
@@ -86,6 +86,7 @@ SOFTWARE.
 
 - 쓰는 것: wago.tools의 DB2 공개 CSV 내보내기(제품 `wowf`, 빌드 `1.60.1.71139`, 취득 2026-12-03)에서 주문, 직업 기술 랭크, 특성, 제작법, 마법부여, 업적, 평판, 종족, 직업, 던전, 지역 이름, 아이템 품질과 아이콘, 아이템 속성(판매가, 귀속, 착용 부위, 중첩 등), 던전 조율 레벨(ContentTuning, MapDifficulty), 비행 지점과 경로(TaxiNodes, TaxiPath), 클라이언트 NPC·고정 오브젝트 이름(Creature, GameObjects: 빈 한국어 이름 채우기, 2026-12-04), 아이템 세트 구성품과 세트 효과(ItemSet, ItemSetSpell, 2026-12-04), 주문 수치(재사용 대기시간, 지속시간, 사거리, 비용, 시전 시간, 효과 값과 설명 변수 정의)를 받아 로컬 DB를 만든다. 주문 설명의 `$` 변수는 같은 빌드 값으로 푼 사본을 따로 둔다. 파일 79개의 SHA-256은 `SOURCES.lock.json`의 `wago` 항목에 있다. CSV 경로만 테이블·로케일당 1회 순차로 받았고, 웹 UI나 코드는 쓰지 않았다. 클라이언트에 등록된 항목이 서버에서 개방되었다는 뜻은 아니다.
 - 권리: Blizzard Entertainment 게임 데이터다. 오픈소스 라이선스를 주장하지 않으며 권리는 각 권리자에게 있다. 생성 데이터는 저장소에 넣지 않는다. 고지 전문은 `dev/WowfAskData/Licenses/Blizzard-WagoDB2.txt`에 있다.
+- 배포 단서 `[미검증]`: 생성 데이터는 저장소에는 없지만 이 데이터로 만든 `Data_*.lua`(LoD 애드온 `WowfAskData`)는 설치한 사용자 PC의 애드온 폴더에서 쓰인다. 고지 전문(`Blizzard-WagoDB2.txt`)에는 "개인 사용 목적"이라고 적혀 있고, 와스크를 GPL-3.0으로 공개 배포할 때 Blizzard 게임 데이터를 다시 배포해도 되는지는 확인하지 못했다.
 - 대시보드 아이콘은 실행 중 필요할 때 wago.tools에서 받아 로컬 캐시(`data/ask/icons/`)에만 두며 배포하지 않는다.
 
 ## OpenMap (지역 레벨대와 던전 입구)
@@ -238,7 +239,8 @@ SOFTWARE.
 
 ## LLM 위키(`wiki/`)의 출처
 
-- 커뮤니티 공략 글(인벤, 티스토리)과 Warcraft Wiki에서 사실(퀘스트 이름, 순서, 위치, 좌표, 조건, 보상)만 골라 자기 표현으로 요약했다. 원문 문장은 옮기지 않는 것이 규칙이다(`wiki/README.md`).
+- 커뮤니티 공략 글과 위키에서 사실(퀘스트 이름, 순서, 위치, 좌표, 조건, 보상)만 골라 자기 표현으로 요약했다.
+- 출처 사이트(`wiki/**/*.md` frontmatter 의 출처 URL 도메인, 2026-12-05 직접 열거 `[관찰]`): 인벤(`inven.co.kr`, `wow.inven.co.kr`), 티스토리 블로그(`green909.tistory.com`), 디시인사이드 포에버 마이너 갤러리(`gall.dcinside.com`), 게임메카(`gamemeca.com`), wow.gg, Warcraft Tavern(`warcrafttavern.com`), Blizzard 뉴스(`news.blizzard.com`), Wowhead(`wowhead.com`), WCLBox(`wowforever.wclbox.com`), Forever Campfire(`forevercampfire.com`), games.gg, Warcraft Wiki(`warcraft.wiki.gg`), azeroth.wiki(`wowdb.wiki`). 같은 frontmatter 에 forever-db 와 QuestieDB 의 GitHub 주소도 있다(위 항목). 그 밖의 커뮤니티 글과 위키의 권리는 각 작성자에게 있다. 새 페이지가 다른 사이트를 쓰면 이 목록에 더한다(시험 `tools/wowf_ask/test_addon_licenses.py` 가 frontmatter 의 도메인이 이 절에 있는지 검사한다). 원문 문장은 옮기지 않는 것이 규칙이다(`wiki/README.md`).
 - 페이지마다 frontmatter에 출처 URL, 제목, 작성자, 작성일, 접근일과 신뢰 등급을 적는다.
 - 원 작성자가 삭제나 수정을 요청하면 따른다.
 

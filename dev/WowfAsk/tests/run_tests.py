@@ -7741,7 +7741,7 @@ def sc_license_tab():
     check("license_tab: Wanted Sans, Leatrix, QuestieDB, wago, 갓존슨, 와스크 자체 항목이 있다", all(k in ids for k in ("wanted-sans", "leatrix", "questie", "wago", "godjohnson", "wask")), str(ids))
     by = {U(e.id): e for e in lic}
     check("license_tab: Wanted Sans = SIL OFL 1.1, 출처와 전문 위치(Fonts/OFL.txt) 포함", U(by["wanted-sans"].license) == "SIL OFL 1.1" and "wanteddev/wanted-sans" in U(by["wanted-sans"].src)
-          and any(U(f).endswith("Fonts/OFL.txt") for f in lua_list(by["wanted-sans"].files)))
+          and any(U(f) == "WowfAsk/Fonts/OFL.txt" for f in lua_list(by["wanted-sans"].files)) and any(U(f).startswith("tools/") for f in lua_list(by["wanted-sans"].repo)))
     check("license_tab: Leatrix = All Rights Reserved + '확인 필요', QuestieDB 도 '확인 필요'(NOTICE 의 단서를 그대로)", U(by["leatrix"].license) == "All Rights Reserved" and "확인 필요" in U(by["leatrix"].cond)
           and by["leatrix"].check is True and "확인 필요" in U(by["questie"].cond) and by["questie"].check is True)
     check("license_tab: 사용자 문구에 [미검증]/[추정]/[관찰]/칩 없음, 확인 필요는 사용자 말로", not any(w in U(getattr(e, f)) for e in lic for f in ("name", "use", "license", "cond", "tip") for w in ("[미검증]", "[추정]", "[관찰]", "칩")))
@@ -7837,7 +7837,29 @@ def sc_license_tab():
     wrow = [r for r in rows if text(r.name) == "wago.tools DB2"][0]
     wrow.frame._scripts.OnEnter(wrow.frame)
     tt = [U(x) for x in lua_list(m.mock.tt)] if m.mock.tt is not None else []
-    check("license_tab: 항목에 마우스를 올리면 이름, 설명, 전문 위치(Blizzard-WagoDB2.txt)", any("text:wago.tools DB2" == x for x in tt) and any("전문 위치:" in x and "Blizzard-WagoDB2.txt" in x for x in tt), str(tt[:4]))
+    check("license_tab: 항목에 마우스를 올리면 이름, 설명, 전문 위치(AddOns 폴더 안 WowfAskData/Licenses/Blizzard-WagoDB2.txt, 저장소 경로 줄 없음)",
+          any("text:wago.tools DB2" == x for x in tt) and any("전문 위치(AddOns 폴더 안):" in x and "WowfAskData/Licenses/Blizzard-WagoDB2.txt" in x and "dev/" not in x for x in tt)
+          and not any("저장소 경로" in x for x in tt), str(tt[:4]))
+    # 저장소에만 있는 전문(tools/...)은 '저장소 경로, 게임 폴더에는 없음' 으로 구분하고, 같은 항목 안에 둘이 섞이면 둘 다 적는다
+    ws = [r for r in rows if text(r.name) == "wowsims/forever"]
+    if not ws:
+        u.licOffset = 5
+        a.RefreshLicense()
+        ws = [r for r in rows if text(r.name) == "wowsims/forever"]
+    ws[0].frame._scripts.OnEnter(ws[0].frame)
+    tt2 = [U(x) for x in lua_list(m.mock.tt)]
+    check("license_tab: 저장소에만 있는 전문은 '전문 위치(저장소 경로, 게임 폴더에는 없음)' 로 구분", any("전문 위치(저장소 경로, 게임 폴더에는 없음):" in x and "tools/wowf_db/licenses/wowsims-forever-MIT.txt" in x for x in tt2)
+          and not any("AddOns 폴더 안" in x for x in tt2), str(tt2))
+    wk = by["wask"]
+    check("license_tab: 와스크 항목은 Leatrix 등 일부 원천이 아래 항목에 있음을 알리고 날짜 있는 사용자 결정 표현 없음, 끝 공백 없음, 전문 위치 둘(AddOns 폴더 + 저장소 LICENSE)",
+          "아래 항목" in U(wk.cond) and "Leatrix" in U(wk.tip) and "2026-12-03" not in U(wk.tip) and "사용자 결정" not in U(wk.tip) and U(wk.tip) == U(wk.tip).strip()
+          and list(map(U, lua_list(wk.repo))) == ["LICENSE"] and list(map(U, lua_list(wk.files))) == ["WowfAskData/Licenses/GPL-3.0.md"])
+    wg = by["wago"]
+    check("license_tab: wago 항목은 개인 사용 목적과 재배포 허락 미확인을 '확인 필요' 경고로 알림(저장소에 생성 데이터 없음과 사용자 PC 생성도 사실대로)",
+          wg.check is True and "확인 필요" in U(wg.cond) and "개인 사용 목적" in U(wg.cond) and "개인 사용 목적" in U(wg.tip) and "Data_*.lua" in U(wg.tip) and "저장소에는 생성 데이터를 올리지 않" in U(wg.tip)
+          and "저장소에 없음" not in U(wg.cond), U(wg.cond))
+    lw = by["llm-wiki"]
+    check("license_tab: LLM 위키 항목이 frontmatter 의 실제 출처(디시인사이드, 게임메카, wow.gg, Warcraft Tavern 등)를 포함", all(k in U(lw.tip) for k in ("디시인사이드", "게임메카", "wow.gg", "Warcraft Tavern", "인벤", "티스토리", "Warcraft Wiki")), U(lw.tip))
     # 슬래시와 별칭
     u.settings.Hide(u.settings)
     m.slash("설정 라이센스")
@@ -7864,6 +7886,19 @@ def sc_license_tab():
     check("license_tab: 탭 버튼 5개가 창 폭(540) 안에 겹침 없이 들어간다", right_edge <= u.setW and all(tabs[i].btn._point[4] + tabs[i].btn._w <= tabs[i + 1].btn._point[4] for i in range(4)), str(right_edge))
     check("license_tab: 층 표 일치", not z_table_errors(m), str(z_table_errors(m)[:3]))
     common("license_tab", m)
+    # 연결 함수가 오류를 내도 설정 창 전체는 만들어진다: 라이선스 탭만 안내 한 줄, 오류는 보고
+    mf = theme_mock("lic_fail", "Human", "Alliance")
+    mf.lua.execute(L("WowfAsk.BuildLicenseTab = function() error('lic boom') end"))
+    mf.slash("")
+    mf.slash("설정 라이선스")
+    uf, af = A(mf).ui, A(mf)
+    tabsf = lua_list(uf.setTabs)
+    check("license_tab: BuildLicenseTab 오류 -> 설정 창은 5개 탭으로 만들어지고 라이선스 탭은 안내 한 줄(높이 120), 오류는 A.errors 에 보고, 새로고침도 오류 없음",
+          uf.settings is not None and len(tabsf) == 5 and tabsf[4].h == 120 and uf.licBody is None and any("lic boom" in str(U(x)) for x in af.errors.values())
+          and any("불러오지 못했습니다" in text(f) for f in lua_list(mf.mock.fstrings)) and uf.setTab == "license" and uf.settings._shown is True, str((len(tabsf), uf.licBody, list(af.errors.values())[:2])))
+    mf.slash("설정 기본")
+    check("license_tab: 오류 뒤에도 다른 탭 전환과 새로고침이 동작", uf.setTab == "basic" and tab_visible(uf) == ["basic"])
+
 
 
 SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt_growth), ("cache", sc_cache),

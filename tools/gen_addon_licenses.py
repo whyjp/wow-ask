@@ -4,7 +4,9 @@
     python -X utf8 tools/gen_addon_licenses.py --check    # 쓰지 않고 검증 + 커밋된 파일이 최신인지만 확인(다르면 종료 코드 1)
 
 입력은 tools/addon_licenses.json(인게임에 맞춰 줄인 문구)이고 사실의 근거는 NOTICE.md 다.
-JSON 항목마다 section(NOTICE.md 의 `##` 제목, 머리말은 "머리말")과 terms(그 절에 그대로 있어야 하는 문구)를 적어 두어,
+JSON 항목마다 section(NOTICE.md 의 `##` 제목, 머리말은 "머리말")과 terms(그 절의 한 줄 안에 그대로 있어야 하는 문구)를 적어 두고,
+라이선스는 licenseLine(그 절의 `- 라이선스:` 줄, 요약 표의 해당 행, 머리말 줄 중 한 줄 안에 있어야 하는 문구)으로 따로 묶는다.
+표시용 license 값의 라이선스 이름(MIT, GPL-3.0, All Rights Reserved, OFL)은 licenseLine 에 같은 이름이 있어야 한다.
 NOTICE.md 의 사실이 바뀌면 이 검사가 실패해 인게임 문구를 다시 맞추게 한다. NOTICE.md 전체의 해시에는 묶지 않는다(문서를 고칠 때마다 깨지지 않게).
 data/ 는 gitignore 대상이라 JSON 은 tools/ 에 둔다.
 """
@@ -52,6 +54,30 @@ def sections(text: str) -> dict[str, str]:
     return {k: "\n".join(v) for k, v in out.items()}
 
 
+_LIC_TOKENS = (("GPL3", r"GPL-?v?3(?:\.0)?"), ("GPL2", r"GPL-?v?2(?:\.0)?"), ("MIT", r"\bMIT\b"), ("ARR", r"All Rights Reserved"), ("OFL", r"\bOFL\b|Open Font License"),
+               ("CC", r"CC0|CC BY"), ("Apache", r"Apache"), ("BSD", r"\bBSD\b"))
+
+
+def license_tokens(s: str) -> set[str]:
+    """라이선스 이름을 비교용 표기로 줄인다(GPL-3.0 = GPLv3, OFL = Open Font License)."""
+    return {name for name, rx in _LIC_TOKENS if re.search(rx, s)}
+
+
+def license_lines(secs: dict[str, str], section: str, row: str | None) -> list[str]:
+    """항목의 라이선스를 적은 NOTICE 줄들: 그 절의 `- 라이선스:` 줄, 요약 표에서 첫 칸에 row 가 있는 행, 머리말 절이면 머리말 전체 줄."""
+    out: list[str] = []
+    body = secs.get(section, "")
+    for ln in body.splitlines():
+        if ln.startswith("- 라이선스:") or section == PREAMBLE:
+            out.append(ln)
+    if row:
+        for ln in secs.get("요약", "").splitlines():
+            cells = ln.split("|")
+            if ln.startswith("|") and len(cells) > 2 and row in cells[1]:
+                out.append(ln)
+    return out
+
+
 def validate(data: dict, notice_text: str, root: Path = ROOT) -> list[str]:
     errs: list[str] = []
     secs = sections(notice_text)
@@ -95,11 +121,24 @@ def validate(data: dict, notice_text: str, root: Path = ROOT) -> list[str]:
             errs.append(f"{eid}: NOTICE.md 에 절이 없다: {sec}")
         else:
             covered.add(sec)
+            lines = body.splitlines()
             for t in e.get("terms") or []:
-                if t not in body:
-                    errs.append(f"{eid}: 절 '{sec}' 에 문구가 없다: {t}")
+                if not any(t in ln for ln in lines):   # 절 안의 다른 줄(라이선스 전문 등)에 우연히 있어도 한 줄 안에서만 인정
+                    errs.append(f"{eid}: 절 '{sec}' 의 한 줄 안에 문구가 없다: {t}")
             if not e.get("terms"):
                 errs.append(f"{eid}: terms 가 비었다")
+            ll = e.get("licenseLine")
+            if not isinstance(ll, str) or not ll:
+                errs.append(f"{eid}: licenseLine 이 없다")
+            else:
+                cand = license_lines(secs, sec, e.get("row"))
+                if not any(ll in ln for ln in cand):
+                    errs.append(f"{eid}: 라이선스 줄이 NOTICE.md 에 없다(절 '{sec}' 의 `- 라이선스:` 줄 또는 요약 표 행 '{e.get('row')}'): {ll}")
+                disp = license_tokens(str(e.get("license", "")))
+                if not disp <= license_tokens(ll):
+                    errs.append(f"{eid}: 표시 라이선스 {e.get('license')} 의 이름 {sorted(disp - license_tokens(ll))} 이 NOTICE 줄에 없다")
+            if e.get("check") and not any(m in body for m in ("[미검증]", "미확인", "[추정]")):
+                errs.append(f"{eid}: check 항목인데 NOTICE.md 절 '{sec}' 에 [미검증]/미확인/[추정] 단서가 없다")
         src = e.get("src", "")
         if isinstance(src, str) and src.startswith("http") and src not in notice_text:
             errs.append(f"{eid}: 출처 URL 이 NOTICE.md 에 없다: {src}")
@@ -138,10 +177,21 @@ def lua_str(s: str) -> str:
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
+def split_files(files: list[str]) -> tuple[list[str], list[str]]:
+    """전문 파일을 (설치한 AddOns 폴더 안 경로, 저장소 경로)로 나눈다. dev/WowfAsk/ 와 dev/WowfAskData/ 는 AddOns 폴더에 연결되므로 dev/ 를 뗀 경로로 보이고, 나머지(docs/, tools/, NOTICE.md, LICENSE)는 게임 폴더에 없다."""
+    inst, repo = [], []
+    for f in files:
+        if f.startswith("dev/WowfAsk/") or f.startswith("dev/WowfAskData/"):
+            inst.append(f[len("dev/"):])
+        else:
+            repo.append(f)
+    return inst, repo
+
+
 def render(data: dict) -> str:
     lines = [
         "-- WowfAsk Core/LicenseData: 설정 > 라이선스 탭의 항목 목록. 생성 파일이라 직접 고치지 않는다.",
-        "-- 원본 tools/addon_licenses.json, 사실의 근거 NOTICE.md. 다시 만들기: python -X utf8 tools/gen_addon_licenses.py (검사: --check). UI 는 UI/License.lua.",
+        "-- files 는 설치한 AddOns 폴더 안 경로, repo 는 저장소에만 있는 경로. 원본 tools/addon_licenses.json, 사실의 근거 NOTICE.md. 다시 만들기: python -X utf8 tools/gen_addon_licenses.py (검사: --check). UI 는 UI/License.lua.",
         "local A = WowfAsk",
         "",
         f"A.LICENSE_NOTE = {lua_str(data['listNote'])}",
@@ -149,11 +199,11 @@ def render(data: dict) -> str:
         "A.LICENSES = {",
     ]
     for e in data["entries"]:
-        files = ", ".join(lua_str(f) for f in e.get("files") or [])
+        inst, repo = split_files(e.get("files") or [])
         lines.append(
-            "  { id = %s, name = %s, use = %s, license = %s, cond = %s, src = %s, tip = %s, files = { %s }, check = %s },"
+            "  { id = %s, name = %s, use = %s, license = %s, cond = %s, src = %s, tip = %s, files = { %s }, repo = { %s }, check = %s },"
             % (lua_str(e["id"]), lua_str(e["name"]), lua_str(e["use"]), lua_str(e["license"]), lua_str(e["cond"]), lua_str(e["src"]),
-               lua_str(e["tip"]), files, "true" if e.get("check") else "false"))
+               lua_str(e["tip"]), ", ".join(lua_str(f) for f in inst), ", ".join(lua_str(f) for f in repo), "true" if e.get("check") else "false"))
     lines.append("}")
     return "\n".join(lines) + "\n"
 
@@ -165,9 +215,10 @@ def load() -> dict:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--check", action="store_true", help="검증하고 커밋된 LicenseData.lua 가 최신인지만 본다")
+    ap.add_argument("--notice", type=Path, default=NOTICE, help="대조할 NOTICE.md (시험이 고친 사본으로 검사할 때)")
     args = ap.parse_args()
     data = load()
-    errs = validate(data, NOTICE.read_text(encoding="utf-8"))
+    errs = validate(data, args.notice.read_text(encoding="utf-8"))
     for e in errs:
         print("FAIL", e)
     if errs:

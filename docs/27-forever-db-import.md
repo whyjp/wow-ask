@@ -3,7 +3,7 @@
 작성 2026-12-03. 브랜치 `feat/db-foreverdb`(기준 `feat/db-items` 2f65d3c). 표기: `[관찰]` 이 PC에서 확인, `[추정]`, `[미검증]`.
 관련: `docs/14` 18~20절(아이템 속성, override 정책, 교차 검증), `docs/24`(원격 공백), `docs/26`(갓존슨 인벤토리).
 
-사용자 결정(2026-12-03): 와스크 배포도 소스·데이터를 모두 GPL-3.0으로 연다. 그래서 GPL-3.0과 CC BY-SA 출처를 넣을 수 있다. 출처 표기(NOTICE, LICENSE-DATA 사본)는 유지한다. Leatrix(All Rights Reserved)와 갓존슨 D류는 계속 제외한다. 주간 소요 시간(`qwk`)은 가져오지 않는다.
+사용자 결정(2026-12-03): 와스크 배포도 소스·데이터를 모두 GPL-3.0으로 연다. 그래서 GPL-3.0과 CC BY-SA 출처를 넣을 수 있다. 출처 표기(NOTICE, LICENSE-DATA 사본)는 유지한다. 갓존슨 D류는 계속 제외한다. Leatrix(All Rights Reserved)는 forever-db 병합 데이터에는 섞지 않고, 값만 최소 추출해 표기와 함께 따로 포함한다(`tools/wowf_db/vendor/leatrix/`, 저작자 허락 미확인, `NOTICE.md` 의 Leatrix Maps 절과 `docs/release-audit.md` 11항). 주간 소요 시간(`qwk`)은 가져오지 않는다.
 
 ## 0. 요약 `[관찰]`
 
