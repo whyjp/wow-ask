@@ -396,6 +396,19 @@ def mount_cost_signal(text: str) -> bool:
     """탈것 비용 질문인지(키워드, 모델 호출 없음). 순수 함수."""
     t = str(text or "")
     return bool(_MOUNT_WORD.search(t) and _MOUNT_COST.search(t))
+# ---------------------------------------------------------------- 연퀘(퀘스트 시리즈) 신호와 안내(docs/14 36절)
+# 퀘스트 하네스는 1000자 예산이 거의 찼다(994자). 연퀘 규약은 local_quest_series 도구 설명에 두고, 질문에 연퀘 낱말이 있을 때만 이 한 문장을 붙인다.
+# 연퀘 낱말이 없는 질문('○○ 완료했어?')은 사전 조회(local_quest_series)와 local_quest 의 series_hint 가 데이터로 이끈다.
+_SERIES_RE = re.compile(r"연퀘|연속 ?퀘|연계 ?퀘|연쇄 ?퀘|선행 ?퀘|후속 ?퀘|이어지는 ?퀘|퀘스트 ?(?:시리즈|체인)|시리즈 ?퀘|체인 ?퀘"
+                        r"|전체 ?단계|몇 ?단계|시작(?:하는)? ?(?:방법|법)|퀘 ?루트|퀘스트 ?루트")
+SERIES_NOTICE = (
+    " [연퀘 안내] 연퀘·전체 단계·시작 방법 질문은 퀘스트 id 로 local_quest_series 를 읽고 단계 개요, 현재 위치(progress, 없으면 player_state), "
+    "시작 유의점, 지역별 루트, 보상 요약 순으로 답한다. co_prereq_omitted 가 있으면 길이는 최소값, alt 는 하나만 하면 되는 대안이다. ")
+
+
+def series_signal(text: str) -> bool:
+    """연퀘(퀘스트 시리즈) 단계·시작·루트를 묻는 질문인지(키워드, 모델 호출 없음). 순수 함수."""
+    return bool(_SERIES_RE.search(str(text or "")))
 
 
 def harness_for(q: dict) -> str:
@@ -405,6 +418,8 @@ def harness_for(q: dict) -> str:
     out = harness_prompt(p.categories, p.mode)
     if npc_absent_signal(text):
         out += ABSENT_NOTICE
+    if "quest" in p.categories and series_signal(text):          # 특성·전문기술의 '몇 단계', '시작하는 방법'은 연퀘가 아니다
+        out += SERIES_NOTICE
     if mount_cost_signal(text):
         out += MOUNT_COST_NOTICE
     return out + SCOPE_NOTICE if scope_signals(text) else out

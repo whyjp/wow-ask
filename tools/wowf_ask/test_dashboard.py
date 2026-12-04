@@ -16,6 +16,7 @@ import service as sv  # noqa: E402
 import slots as sl  # noqa: E402
 
 SID = "AbCd1234"
+QC = "K7R4XQ"   # 질의 ID 스레드 코드(계약 28절): 시험 질의 ID 는 f"{QC}-001" 모양
 Q = {"intent": "hunt", "race": "Human", "faction": "Alliance", "class": "HUNTER", "level": "12", "locale": "koKR"}
 SECRET = "비밀질문텍스트XYZ"
 ZONE = "엘윈 숲"
@@ -161,15 +162,15 @@ class ApiTest(unittest.TestCase):
         self.assertNotIn(SID, json.dumps(st))
 
     def test_queries_and_detail(self):
-        self.run_q(qid=f"{SID}-1", slot="7", zone=ZONE)
+        self.run_q(qid=f"{QC}-001", slot="7", zone=ZONE)
         r, b = self.e.get("/api/queries?limit=50")
         lst = json.loads(b)
         self.assertEqual(len(lst), 1)
         s = lst[0]
         self.assertEqual((s["qid"], s["n"], s["status"], s["intent"], s["zone"], s["level"], s["class"]),
-                         ("AbCd12-1", 1, "done", "hunt", ZONE, 12, "HUNTER"))
+                         ("K7R4XQ-001", 1, "done", "hunt", ZONE, 12, "HUNTER"))
         self.assertTrue(s["headline"] and s["lines"] and s["cost_usd"] == 0.02)
-        d = json.loads(self.e.get("/api/query/AbCd12-1")[1])
+        d = json.loads(self.e.get("/api/query/K7R4XQ-001")[1])
         self.assertEqual([x["name"] for x in d["stages"]], ["queued", "research", "compose", "done"])
         self.assertEqual(d["tools"], {"wowdb.search": 2, "wowdb.get_entity": 1, "WebSearch": 1, "WebFetch": 1})
         self.assertEqual((d["slots"]["start"], d["slots"]["end"]), (7, 18))
@@ -183,13 +184,13 @@ class ApiTest(unittest.TestCase):
         self.assertNotIn("https://", slot)
         self.assertEqual(self.e.get("/api/query/nope-1")[0].status, 404)
         # 캐시 적중에도 report 표시
-        self.run_q(qid=f"{SID}-2", slot="19", zone=ZONE)
-        d2 = json.loads(self.e.get("/api/query/AbCd12-2")[1])
+        self.run_q(qid=f"{QC}-002", slot="19", zone=ZONE)
+        d2 = json.loads(self.e.get("/api/query/K7R4XQ-002")[1])
         self.assertTrue(d2["cached"])
         self.assertEqual(d2["report"], d["report"])
         self.assertEqual([x["name"] for x in d2["stages"]], ["queued", "done"])
         lst = json.loads(self.e.get("/api/queries?limit=1")[1])
-        self.assertEqual([x["qid"] for x in lst], ["AbCd12-2"])  # 최신순
+        self.assertEqual([x["qid"] for x in lst], ["K7R4XQ-002"])  # 최신순
 
     def test_405_421_404(self):
         r, _ = self.e.get("/api/state", method="POST")
@@ -313,7 +314,7 @@ class SseTest(unittest.TestCase):
     def test_stream_flow_and_keepalive(self):
         e = Env(delay=0.2)
         try:
-            e.frame("Q", **Q, qid=f"{SID}-1", slot="1")
+            e.frame("Q", **Q, qid=f"{QC}-001", slot="1")
             e.settle()
             c = SSE(e.port)
             txt = c.read_until(lambda t: "event: state" in t)
@@ -321,16 +322,16 @@ class SseTest(unittest.TestCase):
             self.assertIn("Cache-Control: no-cache", txt.split("\r\n\r\n")[0])
             evs = c.events()
             self.assertEqual(evs[0][0], "query")  # 연결 직후 스냅샷
-            self.assertEqual(evs[0][1]["qid"], "AbCd12-1")
+            self.assertEqual(evs[0][1]["qid"], "K7R4XQ-001")
             self.assertEqual(evs[-1][0], "state")
-            e.frame("Q", **{**Q, "intent": "ask"}, text=SECRET, zone=ZONE, quests=QUEST, qid=f"{SID}-2", slot="13")
+            e.frame("Q", **{**Q, "intent": "ask"}, text=SECRET, zone=ZONE, quests=QUEST, qid=f"{QC}-002", slot="13")
             e.svc.poll_once()
             c.read_until(lambda t: "event: answer" in t, timeout=5)
             evs = c.events()
             kinds = [k for k, _ in evs]
             for k in ("query", "stage", "answer", "log"):
                 self.assertIn(k, kinds)
-            st = [d for k, d in evs if k == "query" and d["qid"] == "AbCd12-2"]
+            st = [d for k, d in evs if k == "query" and d["qid"] == "K7R4XQ-002"]
             seq = [x["status"] for x in st]
             seq = [s for i, s in enumerate(seq) if i == 0 or s != seq[i - 1]]   # 하트비트 재전송(계약 25.5)은 같은 상태 반복
             self.assertEqual(seq[:2], ["queued", "running"])
@@ -397,7 +398,7 @@ class HistoryTest(unittest.TestCase):
         import argparse  # noqa: F401
         e = Env()
         try:
-            e.frame("Q", **{**Q, "intent": "ask"}, text=SECRET, qid=f"{SID}-1", slot="1")
+            e.frame("Q", **{**Q, "intent": "ask"}, text=SECRET, qid=f"{QC}-001", slot="1")
             e.settle()
             self.assertFalse(list(e.tmp.glob("**/history.jsonl")))
             self.assertIsNone(e.svc.history_path)
@@ -405,7 +406,7 @@ class HistoryTest(unittest.TestCase):
             e.close()
         e = Env(history=True)
         try:
-            e.frame("Q", **{**Q, "intent": "ask"}, text=SECRET, qid=f"{SID}-1", slot="1")
+            e.frame("Q", **{**Q, "intent": "ask"}, text=SECRET, qid=f"{QC}-001", slot="1")
             e.settle()
             rows = [json.loads(x) for x in (e.tmp / "history.jsonl").read_text(encoding="utf-8").splitlines()]
             self.assertEqual(rows[0]["question"], SECRET)
@@ -505,7 +506,7 @@ class ThemeLogicNodeTests(unittest.TestCase):
         import subprocess
         if not self.node:
             self.skipTest("node 없음")
-        self.assertEqual(set(self.blocks), {"color", "mode"})
+        self.assertEqual(set(self.blocks), {"color", "mode", "question", "detail"})
         script = (
             "const store = %s;\n"
             "const localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };\n"
@@ -546,6 +547,135 @@ class ThemeLogicNodeTests(unittest.TestCase):
         self.assertEqual(r[2], {"faction": "alliance", "race": "human"})
         self.assertEqual(self._run({"wowf-faction": "zzz"}, "colorChoice()"), "auto")
         self.assertEqual(self._run({}, "(lsSet('wowf-faction', 'horde'), colorChoice())"), "horde")
+
+    def _detail(self, body):
+        """detail 구간(makeDetailFetcher)을 가짜 fetch·시계·타이머로 실행한다. body: async 함수 본문(JS), 결과를 return."""
+        import subprocess
+        if not self.node:
+            self.skipTest("node 없음")
+        script = (self.blocks["detail"] + "\n"
+                  "const clock = { t: 100000 }; const timers = []; const calls = [];\n"
+                  "let respond = () => ({ status: 500, ok: false, json: async () => ({}) });\n"
+                  "const st = { details: new Map(), queries: new Map(), inflight: new Set(), fail: new Map(), timers: new Set() };\n"
+                  "const ev = { body: 0, settled: 0, retry: 0 };\n"
+                  "const ensure = makeDetailFetcher(Object.assign(st, {\n"
+                  "  fetch: async (u) => { calls.push(u); return respond(); }, now: () => clock.t,\n"
+                  "  setTimer: (fn, ms) => timers.push({ at: clock.t + ms, fn }),\n"
+                  "  onBody: () => { ev.body++; }, onSettled: () => { ev.settled++; }, onRetry: () => { ev.retry++; } }));\n"
+                  "const fire = () => { const due = timers.filter((x) => x.at <= clock.t); for (const x of due) { timers.splice(timers.indexOf(x), 1); x.fn(); } };\n"
+                  "(async () => { const out = await (async () => {" + body + "})();\n"
+                  "process.stdout.write(JSON.stringify(out)); })().catch((e) => { console.error(e); process.exit(1); });\n")
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "case.js"
+            p.write_text(script, encoding="utf-8")
+            r = subprocess.run([self.node, str(p)], cwd=d, capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_detail_failure_is_throttled_without_detail(self):
+        """상세가 없을 때 500·연결 끊김·깨진 JSON: 5초 안에는 다시 요청하지 않고, 재시도 예약은 하나뿐, 5초 뒤 다시 요청한다."""
+        for kind in ("500", "throw", "badjson"):
+            resp = {"500": "() => ({ status: 500, ok: false, json: async () => ({}) })",
+                    "throw": "() => { throw new Error('net'); }",
+                    "badjson": "() => ({ status: 200, ok: true, json: async () => { throw new SyntaxError('bad'); } })"}[kind]
+            out = self._detail(f"""
+              respond = {resp};
+              st.queries.set('A-1', {{ qid: 'A-1', status: 'done', answers: [] }});
+              await ensure('A-1');
+              for (let i = 0; i < 20; i++) {{ clock.t += 200; await ensure('A-1'); }}   // 4초 동안 다시 그리기 20번
+              const before = calls.length, timersBefore = timers.length, failed = st.fail.has('A-1');
+              clock.t += 1100; fire();                                                 // 5초 지남: 재시도 예약이 다시 그리기를 부른다
+              await ensure('A-1');
+              return {{ before, timersBefore, failed, after: calls.length, retry: ev.retry, detail: st.details.has('A-1') }};""")
+            self.assertEqual(out["before"], 1, kind)          # 실패 직후 반복 요청 없음
+            self.assertEqual(out["timersBefore"], 1, kind)    # 재시도 예약은 하나
+            self.assertTrue(out["failed"], kind)              # 깨진 JSON 도 실패로 남는다(ok 가 먼저 켜지지 않음)
+            self.assertEqual((out["after"], out["retry"], out["detail"]), (2, 1, False), kind)
+
+    def test_detail_failure_is_throttled_with_existing_detail(self):
+        """진행 중 상세를 받은 뒤 SSE 로 답이 늘어(moreAnswers) 다시 받아야 할 때 실패해도 5초 안에 반복 요청하지 않는다."""
+        out = self._detail("""
+          st.queries.set('A-1', { qid: 'A-1', status: 'running', answers: [{ n: 1 }, { n: 2 }] });
+          st.details.set('A-1', { qid: 'A-1', status: 'running', answers: [{ n: 1 }] });
+          await ensure('A-1');
+          for (let i = 0; i < 20; i++) { clock.t += 200; await ensure('A-1'); }
+          const before = calls.length, timersBefore = timers.length;
+          clock.t += 1100; fire();
+          respond = () => ({ status: 200, ok: true, json: async () => ({ qid: 'A-1', status: 'running', answers: [{ n: 1 }, { n: 2 }] }) });
+          await ensure('A-1');
+          return { before, timersBefore, after: calls.length, body: ev.body, failed: st.fail.has('A-1'), n: st.details.get('A-1').answers.length };""")
+        self.assertEqual((out["before"], out["timersBefore"]), (1, 1))
+        self.assertEqual((out["after"], out["body"], out["failed"], out["n"]), (2, 1, False, 2))   # 성공하면 실패 기록을 지운다
+
+    def test_detail_404_is_missing_not_failure(self):
+        out = self._detail("""
+          respond = () => ({ status: 404, ok: false, json: async () => ({}) });
+          await ensure('A-9'); await ensure('A-9');
+          return { calls: calls.length, missing: !!(st.details.get('A-9') || {}).missing, failed: st.fail.has('A-9'), timers: timers.length };""")
+        self.assertEqual(out, {"calls": 1, "missing": True, "failed": False, "timers": 0})
+
+    def test_restored_note_text(self):
+        """재시작 전 기록 안내문(질문 블록의 '원문 없음' 과 모순되지 않게 보관 목록에 질문을 넣지 않는다)."""
+        self.assertEqual(self._q("RESTORED_NOTE"),
+                         "서비스 재시작 전 기록입니다. 보고서 본문은 보관하지 않고 줄, 구간, 비용, 로그를 남깁니다. "
+                         "질문 원문은 기록에 있을 때만 보입니다.")
+        self.assertIn("RESTORED_NOTE));", self.js)   # 화면이 이 상수를 쓴다
+
+    def _q(self, expr):
+        """question 구간만 실행한다(다른 구간과 독립)."""
+        import subprocess
+        if not self.node:
+            self.skipTest("node 없음")
+        script = "%s\nprocess.stdout.write(JSON.stringify(%s));\n" % (self.blocks["question"], expr)
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "case.js"
+            f.write_text(script, encoding="utf-8")
+            r = subprocess.run([self.node, str(f)], cwd=d, capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_question_view_states(self):
+        """질문 상세 맨 위 블록: 원문 있음/버튼 질문/상세 받기 전/원문 없음(질문 필드 없는 기록, 상세 없음)."""
+        qv = lambda rec, loaded=True, missing=False, failed=False: self._q(  # noqa: E731
+            f"questionView({json.dumps(rec)}, {json.dumps(loaded)}, {json.dumps(missing)}, {json.dumps(failed)})")
+        v = qv({"intent": "ask", "has_text": True, "question": "장의사의 신부 퀘는 내가 했어?"})
+        self.assertEqual((v["kind"], v["text"], v["src"], v["fold"]), ("text", "장의사의 신부 퀘는 내가 했어?", "record", False))
+        v = qv({"intent": "ask", "has_text": True, "question": "다음 퀘는?", "restored": True})   # 재시작 전 기록도 레코드의 원문
+        self.assertEqual((v["kind"], v["src"]), ("text", "record"))
+        self.assertEqual(qv({"intent": "hunt", "has_text": False, "question": ""})["text"], "추천 사냥터")
+        self.assertEqual(qv({"intent": "growth", "has_text": False}, loaded=False)["kind"], "preset")   # 버튼 질문은 상세 전에도 이름을 안다
+        self.assertEqual(qv({"intent": "ask", "has_text": True}, loaded=False)["kind"], "loading")      # 받기 전에는 "원문 없음"을 띄우지 않는다
+        v = qv({"intent": "ask", "has_text": True}, loaded=False, failed=True)                           # 500·연결 끊김: 불러오는 중에 머물지 않는다
+        self.assertEqual((v["kind"], v["text"]), ("failed", "질문을 불러오지 못했습니다. 잠시 뒤 다시 시도합니다."))
+        self.assertEqual(qv({"intent": "ask", "has_text": True, "question": "있음"}, loaded=False, failed=True)["kind"], "text")
+        self.assertEqual(qv({"intent": "ask", "has_text": True, "question": ""}, loaded=True, failed=True)["kind"], "missing")
+        v = qv({"intent": "ask", "has_text": True, "question": None, "restored": True})
+        self.assertEqual(v["kind"], "missing")
+        self.assertEqual(v["text"], "이 질의는 원문이 저장되지 않았습니다.")
+        v = qv({"intent": "ask", "has_text": True, "question": "복원된 원문", "restored": True})   # 재시작 뒤에도 원문이 있으면 그대로
+        self.assertEqual((v["kind"], v["text"], v["src"]), ("text", "복원된 원문", "record"))
+        self.assertEqual(qv({"intent": "ask", "has_text": True, "question": ""})["text"], "이 질의는 원문이 저장되지 않았습니다.")
+        self.assertIn("상세가 남아 있지 않아", qv({"intent": "ask"}, missing=True)["text"])
+        self.assertEqual(qv({"intent": "ask", "question": "   "})["kind"], "missing")   # 공백뿐인 원문은 없음으로
+
+    def test_question_view_text_kept_verbatim_and_folds(self):
+        """원문은 바꾸지 않는다(HTML 문자 그대로, 줄바꿈 보존, \\r\\n 정규화). 4줄 초과나 240자 초과면 접는다."""
+        html = "<script>alert(1)</script> & <b>굵게</b>"
+        v = self._q(f"questionView({json.dumps({'question': html})}, true, false)")
+        self.assertEqual(v["text"], html)   # 이스케이프는 DOM 텍스트 노드가 한다. 문자열을 고치지 않는다
+        v = self._q(f"questionView({json.dumps({'question': 'a' + chr(13) + chr(10) + 'b' + chr(10) + 'c'})}, true, false)")
+        self.assertEqual((v["text"], v["fold"]), ("a\nb\nc", False))
+        four = "\n".join(["줄"] * 4)
+        five = "\n".join(["줄"] * 5)
+        self.assertFalse(self._q(f"questionView({json.dumps({'question': four})}, true, false).fold"))
+        self.assertTrue(self._q(f"questionView({json.dumps({'question': five})}, true, false).fold"))
+        self.assertFalse(self._q(f"questionView({json.dumps({'question': '가' * 240})}, true, false).fold"))
+        v = self._q(f"questionView({json.dumps({'question': '가' * 5000})}, true, false)")
+        self.assertEqual((len(v["text"]), v["fold"]), (5000, True))   # 접어도 원문은 자르지 않는다("더 보기"로 전부)
+
+    def test_same_question_ignores_spacing_and_punctuation(self):
+        self.assertEqual(self._q("[sameQuestion('추천 사냥터', '추천사냥터'), sameQuestion('장의사의 신부 완료 여부', '장의사의 신부 퀘는 내가 했어?'), "
+                                 "sameQuestion('', ''), sameQuestion('어디야?', '어디야')]"), [True, False, False, True])
 
     def test_mode_transitions(self):
         """아이콘 버튼 누름 결과: 보이는 모드의 반대로 가되, 시스템 설정과 같은 쪽이면 auto 로 돌아간다."""

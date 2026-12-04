@@ -9,6 +9,16 @@ local U = A.ui
 
 -- 크기 / 글꼴 (계약 11.2: 기본 860x720, 최소 640x520, 최대 화면 90%, 글꼴 한 단계 크게; UI 스케일 0.70 감안)
 A.WIN_W, A.WIN_H, A.MIN_W, A.MIN_H = 860, 720, 640, 520
+-- 창 크기 단계(계약 11.2): 메인 창 SetScale 배율. 순환 순서 = 표 순서(소 -> 중 -> 대 -> 소). 중(1.0)이 기본이다. 배율은 이 표만 바꾸면 된다.
+-- 픽셀 환산: UIParent 높이는 768 / UI 스케일 단위라 1080p·UI 스케일 0.7 에서 1단위 ≈ 0.98px. 본문 16 은 중 ≈15.7px, 대 ≈19.7px, 보조 13 은 소 ≈11.5px.
+-- 대 1.25: UIParent 90% 높이는 691 / UI 스케일 단위라 대의 최대 창 높이는 553 / UI 스케일. 1.5 는 UI 스케일 1.0 에서 최소 창(520 x 1.5 = 780)도 화면 90% 를 넘는다.
+A.SCALE_STEPS = {
+  { id = "s", label = "소", factor = 0.9 },
+  { id = "m", label = "중", factor = 1.0 },
+  { id = "l", label = "대", factor = 1.25 },
+}
+A.SCALE_DEFAULT = "m"
+A.SCALE_BTN_W, A.SCALE_BTN_GAP = 76, 6   -- 제목 줄 크기 단계 버튼 폭(문구 `크기: 중` + 여백), 설정 버튼과의 간격
 local FONT, FONT_TITLE, FONT_SMALL = 16, 18, 13
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 -- 브랜드 아이콘 텍스처(경로 상수는 이 한 곳, 확장자 없음). 64x64 wask-icon.tga, 큰 것은 wask-icon-128.tga
@@ -20,7 +30,7 @@ local CHIP = 24   -- 참조 칩(24x24 아이콘 버튼)
 A.SLOT_WARN = 24   -- 남은 슬롯 경고 기준: 1Q-N답(20.3) 중간 답 폴링이 질문당 슬롯을 더 써서 약 두 질문분
 A.THR_PW, A.THR_GAP, A.THR_TAB_W = 160, 16, 12   -- 좌측 대화 목록 패널 폭, 대화 영역과의 간격(접기 탭이 들어간다), 접기 탭 폭 (24.4)
 -- 하단 줄 y (창 아래에서)
-local Y_STATUS, Y_OPT, Y_INPUT, Y_CHIPS, Y_PREVIEW = 10, 40, 72, 108, 142
+local Y_STATUS, Y_INPUT, Y_CHIPS, Y_PREVIEW = 10, 40, 76, 110
 local ROW_STATUS, ROW_INPUT, ROW_CHIPS, ROW_PREVIEW = 24, 28, 28, 44
 
 -- 색 토큰: 값은 Core/Theme.lua 의 표 한 곳에서 온다. C 는 표 하나로 유지하고(다른 파일이 참조를 들고 있다) 테마가 바뀌면 안의 값만 바꾼다.
@@ -108,16 +118,17 @@ local function tintButton(b)
   end
 end
 
--- 글꼴 결정은 이 구역 한 곳이다. 저장값 WowfAskDB.font: "wask"(기본, 대시보드와 같은 Wanted Sans, 계약 35절) | "game"(게임 공통 글꼴: GameFontNormal 의 글꼴, 읽지 못하면 STANDARD_TEXT_FONT).
+-- 글꼴 결정은 이 구역 한 곳이다. 저장값 WowfAskDB.font: 없음(기본, 게임 공통 글꼴: GameFontNormal 의 글꼴, 읽지 못하면 STANDARD_TEXT_FONT) | "wask"(대시보드와 같은 Wanted Sans, 계약 35절).
+-- 다른 UI 글꼴과 섞여 이질감이 없도록 기본은 게임 공통 글꼴이다. "wask" 만 와스크 글꼴이고 그 밖의 값은 모두 게임 공통 글꼴로 읽는다.
 -- Lua 에서는 글꼴 파일이 있는지 알 수 없으므로 후보 경로를 차례로 SetFont 해 보고, 모두 안 되면 글꼴 객체로 떨어진다.
 A.FONT_WASK = "Interface\\AddOns\\WowfAsk\\Fonts\\WantedSans-Regular.ttf"
 local fontUsed = nil          -- 마지막으로 적용된 단계: "wask" | "game" | "object" (설정 화면 상태 문구용)
 local fonts = setmetatable({}, { __mode = "k" })   -- 글꼴이 바뀌면 다시 적용할 글자 칸 표(약한 키): { size, fallback, symbol }
 
 local function fontSetting()
-  local db = A.G("WowfAskDB")   -- 읽기만 한다(T.Setting 과 같음). 알 수 없는 값은 기본(wask)
-  if type(db) == "table" and db.font == "game" then return "game" end
-  return "wask"
+  local db = A.G("WowfAskDB")   -- 읽기만 한다(T.Setting 과 같음). 알 수 없는 값은 기본(game)
+  if type(db) == "table" and db.font == "wask" then return "wask" end
+  return "game"
 end
 
 -- 게임 공통 글꼴 경로: 공통 글꼴 객체(GameFontNormal)가 지금 쓰는 글꼴을 먼저 읽고(글꼴 애드온은 전역 STANDARD_TEXT_FONT 보다 글꼴 객체를 바꾼다),
@@ -310,7 +321,6 @@ U.kit = {
   SHIELD_TOP = SHIELD_TOP,
   PAD = PAD,
   Y_STATUS = Y_STATUS,
-  Y_OPT = Y_OPT,
   Y_INPUT = Y_INPUT,
   Y_CHIPS = Y_CHIPS,
   Y_PREVIEW = Y_PREVIEW,
@@ -339,10 +349,10 @@ function U.kit.refont()
   if type(A.OnThemeChanged) == "function" then pcall(A.OnThemeChanged) end   -- 상태 줄과 설정 화면 문구 갱신
 end
 
--- 글꼴 선택(저장 + 즉시 반영). v = "wask" | "game". 잘못된 값이면 false. 기본값(wask)은 저장하지 않는다.
+-- 글꼴 선택(저장 + 즉시 반영). v = "wask" | "game". 잘못된 값이면 false. 기본값(game)은 저장하지 않는다.
 function U.kit.setFontSetting(v)
   if v ~= "wask" and v ~= "game" then return false end
-  A.DB().font = (v == "game") and "game" or nil
+  A.DB().font = (v == "wask") and "wask" or nil
   U.kit.refont()
   return true
 end
@@ -352,8 +362,8 @@ function U.kit.fontSetting() return fontSetting() end
 -- 슬래시 입력 -> "wask" | "game" | nil
 function U.kit.parseFontChoice(s)
   s = string.lower(string.gsub(tostring(s or ""), "%s", ""))
-  if s == "wask" or s == "와스크" or s == "wanted" or s == "default" or s == "기본" then return "wask" end
-  if s == "game" or s == "게임" or s == "전체" or s == "공통" or s == "전체공통" then return "game" end
+  if s == "wask" or s == "와스크" or s == "wanted" then return "wask" end
+  if s == "game" or s == "게임" or s == "전체" or s == "공통" or s == "전체공통" or s == "default" or s == "기본" then return "game" end
   return nil
 end
 

@@ -39,7 +39,9 @@ def size(text: str) -> dict:
 
 def stable_prefix(cr) -> str:
     """평가·서비스 기본 구성(wowdb, wowlocal, wowwiki)에서 저장 상태와 하네스가 없을 때의 시스템 프롬프트."""
-    return cr.deep_system_prompt(local_mcp=True, wiki_mcp=True, wowdb=True)
+    full = cr.deep_system_prompt(local_mcp=True, wiki_mcp=True, wowdb=True)
+    assert full.endswith(cr.TONE_PROMPT), "시스템 프롬프트 끝이 어투 문장이 아니다"
+    return full[:-len(cr.TONE_PROMPT)]       # 어투 문장은 하네스 뒤 맨 끝(docs/11 37절)이라 접두에 들어가지 않는다
 
 
 def measure(st: dict) -> dict:
@@ -48,7 +50,7 @@ def measure(st: dict) -> dict:
     import eval_state as S
     pre = stable_prefix(cr)
     parts = [(n, getattr(cr, n)) for n in ("SYSTEM_PROMPT", "DEEP_POLICY_PROMPT", "EVIDENCE_PROMPT", "MEMORY_PROMPT",
-                                            "PREFETCH_PROMPT", "WIKI_PROMPT", "LOCAL_PROMPT")]
+                                            "PREFETCH_PROMPT", "WIKI_PROMPT", "LOCAL_PROMPT", "TONE_PROMPT")]
     by_cat: dict = {}
     order_ok = True
     for it in st["questions"]:
@@ -62,7 +64,7 @@ def measure(st: dict) -> dict:
                                "state_index": [f"{c} N건" for c in cats]})
         harness = K.harness_for(q)
         sysp = cr.deep_system_prompt(local_mcp=True, wiki_mcp=True, wowdb=True, state_mcp=bool(cats), harness=harness)
-        order_ok &= sysp.startswith(pre) and sysp.endswith(harness)
+        order_ok &= sysp.startswith(pre) and sysp.endswith(harness + cr.TONE_PROMPT)   # 하네스 뒤 맨 끝이 어투 문장(docs/11 37절)
         var = sysp[len(pre):] if sysp.startswith(pre) else sysp
         cat = str(it["category"]).split(":")[0]
         d = by_cat.setdefault(cat, {"n": 0, "system": [], "variable": [], "harness": [], "state": 0, "user": []})
@@ -91,11 +93,11 @@ def render(m: dict) -> str:
            "토큰 수는 글자 수에서 어림한 값이다[추정](한글 1.2자, 그 밖 3.5자당 1토큰). 실제 값은 러너 결과의 `usage`로 본다.", "",
            "## 순서", "",
            "시스템 프롬프트 = **안정 접두**(공통 규칙, 정책, 근거, 대화 맥락, 사전 조회, 위키, 로컬 DB 안내) → 가변: 저장 상태 안내(프로필이 있을 때) "
-           "→ (게임 RPC 안내, 원격 끔/wowdb 장애 안내) → **범주 하네스(맨 끝)**. 사용자 프롬프트 = [캐릭터] → [저장된 플레이어 정보] → 대화 맥락 → "
+           "→ (게임 RPC 안내, 원격 끔/wowdb 장애 안내) → 범주 하네스 → **어투 문장(맨 끝)**. 사용자 프롬프트 = [캐릭터] → [저장된 플레이어 정보] → 대화 맥락 → "
            "[질문] → [사전 조회 결과].", "",
            f"- 안정 접두: {t(m['prefix'])}",
            f"- 구조화 출력 스키마(--json-schema): {t(m['schema'])}",
-           f"- 모든 문항에서 접두가 같고 하네스가 맨 끝에 붙는가: {'예' if m['order_ok'] else '아니오'} [관찰]", "",
+           f"- 모든 문항에서 접두가 같고 하네스 뒤 맨 끝이 어투 문장인가: {'예' if m['order_ok'] else '아니오'} [관찰]", "",
            "| 안정 접두 조각 | 크기 |", "|---|---|"]
     out += [f"| {n} | {t(s)} |" for n, s in m["parts"]]
     out += ["", "| 가변 조각 | 크기 | 붙는 조건 |", "|---|---|---|"]

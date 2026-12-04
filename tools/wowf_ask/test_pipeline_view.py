@@ -207,7 +207,7 @@ class SalvageSpanTest(unittest.TestCase):
     def test_salvage_run_is_recorded_as_a_tier_run(self):
         e = td.Env()
         try:
-            e.frame("Q", **td.Q, qid=f"{td.SID}-1", slot="1")
+            e.frame("Q", **td.Q, qid=f"{td.QC}-001", slot="1")
             e.settle()
             svc = e.svc
             rec = next(iter(svc._recs.values()))
@@ -227,7 +227,7 @@ class MarksTest(unittest.TestCase):
     def test_service_records_marks_once_and_compose_start(self):
         e = td.Env()
         try:
-            e.frame("Q", **td.Q, qid=f"{td.SID}-1", slot="1")
+            e.frame("Q", **td.Q, qid=f"{td.QC}-001", slot="1")
             e.settle()
             svc = e.svc
             rec = next(iter(svc._recs.values()))
@@ -249,7 +249,7 @@ class MarksTest(unittest.TestCase):
     def test_on_lines_records_lines_ready_and_written_marks(self):
         e = td.Env()
         try:
-            e.frame("Q", **td.Q, qid=f"{td.SID}-1", slot="1")
+            e.frame("Q", **td.Q, qid=f"{td.QC}-001", slot="1")
             e.settle()
             svc = e.svc
             rec = next(iter(svc._recs.values()))

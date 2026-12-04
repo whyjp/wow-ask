@@ -57,7 +57,7 @@ def b_data_addon() -> dict:
 
 def b_slots() -> dict:
     lines = [("가" * 60) + f" 줄 {i}" for i in range(16)]
-    final = {"status": "ok", "qid": "ABCDEFGH-12", "intent": "ask", "cached": False, "t": 1796240000, "ms": 21000,
+    final = {"status": "ok", "qid": "K7R4XQ-012", "intent": "ask", "cached": False, "t": 1796240000, "ms": 21000,
              "lines": lines[:8], "src": "로컬 DB", "conf": "high",
              "refs": [{"k": "g", "id": 1000 + i, "n": f"NPC {i}", "ko": f"엔피시 {i}", "map": 1429, "x": 42.5, "y": 65.1}
                       for i in range(16)]}
@@ -77,7 +77,7 @@ def b_slots() -> dict:
 
 
 def b_log() -> dict:
-    q = service.encode_frame("ABCDEFGH", 12, "Q", {"qid": "ABCDEFGH-12", "intent": "ask", "text": "가" * 60,
+    q = service.encode_frame("ABCDEFGH", 12, "Q", {"qid": "K7R4XQ-012", "intent": "ask", "text": "가" * 60,
                                                    "race": "Human", "faction": "Alliance", "class": "MAGE",
                                                    "level": "25", "locale": "koKR", "slot": "1", "quests": "x" * 300})
     pump = 14 * (len("WFA|1|ABCDEFGH|13|PUMP|") + 3900)
@@ -92,7 +92,7 @@ def b_savedvars() -> dict:
     turn = {"q": "가" * 66, "lines": ["나" * 160] * 6,
             "refs": [{"k": "g", "id": 1234, "n": "이름", "map": 1429, "x": 42.5, "y": 65.1}] * 8,
             "conf": "high", "src": "로컬 DB",
-            "ts": 1796240000, "qid": "ABCDEFGH-12"}
+            "ts": 1796240000, "qid": "K7R4XQ-012"}
     th = {"id": "ab12cd34", "title": "제목" * 6, "created": 1796240000, "updated": 1796240000, "unread": False,
           "turns": [turn] * 10}
     db = {"global": {"settings": {"collect": True, "rpc": True, "w": 520, "h": 600}},

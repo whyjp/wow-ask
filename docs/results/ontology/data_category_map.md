@@ -68,7 +68,7 @@
 | `explored` | 2 | map, count | 없음 | state | `areas` |
 | `bind` | 2 | name | 없음 | state | - |
 
-2단계 카테고리는 기본으로 꺼져 있다. CQ 카탈로그에서 이 카테고리에만 의존하는 문항은 `gap_reason`에 `state:` 접두를 달았다.
+2단계 카테고리는 기본 켜짐이다(계약 17.4, 기억 탭에서 끌 수 있음). CQ 카탈로그에서 이 카테고리에만 의존하는 문항의 `gap_reason` `state:` 접두는 2단계를 끈 측정 조건에서 붙였다.
 
 `[캐릭터]` 블록(질의마다 오는 값): 종족, 진영, 직업, 레벨, 지역/하위 지역, 좌표, 지도 ID, 경험치 %, 특성 트리, 미사용 특성 포인트, 그룹 상태, 전문기술, 장비 요약, 진행 중 퀘스트. 이 값만으로 풀리는 문항은 카탈로그에서 `needs_player_state=false`, 원천 `ctx`로 적었다.
 
@@ -77,7 +77,7 @@
 | 원천 | 규모 | 답할 수 있는 CQ 유형 | 한계 |
 |---|---|---|---|
 | 위키 `wowwiki` | 공략 페이지 3개(체인 1개) | procedure, troubleshoot(자주 묻는 질문), location | 주제가 1개뿐 |
-| 게임 API `wowgame` | 카탈로그 5,147개 중 허용 2,671개 `[관찰]`. 이 클라이언트에 실제로 있는지는 `[미검증]` | location(진행 중 퀘스트 목표), state(현재 값) | 왕복 3~8초, 질문당 2라운드 24호출, 설정 기본 꺼짐, 전투 중 불가 |
+| 게임 API `wowgame` | 카탈로그 5,147개 중 허용 2,671개 `[관찰]`. 이 클라이언트에 실제로 있는지는 `[미검증]` | location(진행 중 퀘스트 목표), state(현재 값) | 왕복 3~8초, 질문당 2라운드 24호출, 설정 기본 켜짐, 전투 중 불가 |
 | wowdb | 종류 15개(item, recipe, ability, spell, enchant, talent, legacy, race, quest, giver, camp, dungeon, achievement, faction, guide) | 로컬 공백 보충: 가이드(recommend, explain), 신규 퀘스트(location), 아이템 판매가(fact), 던전(fact) | 대량 수집 금지(질문 단위 조회만). 한국어는 preview만. 응답 지연과 중단 사례(서킷 브레이커) |
 | 웹 | - | 판본 사실, 이동 경로, 평판, 공략 | 판본 혼동 위험이 가장 크다 |
 

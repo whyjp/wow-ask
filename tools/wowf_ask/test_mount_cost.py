@@ -161,7 +161,8 @@ class MountCostResponseTest(unittest.TestCase):
     def test_tool_definitions_unchanged(self):
         def sha(tools):
             return hashlib.sha256(json.dumps(tools, ensure_ascii=False, sort_keys=False).encode()).hexdigest()
-        self.assertEqual(sha(LM.TOOLS[:-1]), TS.TOOLS_SHA256_WITH_RECIPE_RANGE)   # local_catalog 는 응답만 바꿨다. 앞 도구 정의(캐시 접두)는 그대로
+        self.assertEqual(sha(LM.TOOLS[:-2]), TS.TOOLS_SHA256_WITH_RECIPE_RANGE)   # local_catalog 는 응답만 바꿨다. 앞 도구 정의(캐시 접두)는 그대로
+        self.assertEqual(sha(LM.TOOLS[:-1]), TS.TOOLS_SHA256_WITH_QUEST_SERIES)   # 연퀘 도구(36절)까지 불변
         self.assertEqual(sha(LM.TOOLS), TS.TOOLS_SHA256_WITH_WOWF_IO)              # wowf_io_lookup 만 맨 끝에 더했다
         self.assertEqual(LM.TOOLS[-1]["name"], "wowf_io_lookup")
 
@@ -396,6 +397,53 @@ class RealDbMountReproTest(unittest.TestCase):
                             self.assertIn(m, block, (fac, q))                   # 메모가 잘리지 않는다
         finally:
             cr.LOCAL_FIRST = old
+
+
+class MountSeriesNoticeOrderTest(unittest.TestCase):
+    def test_series_then_mount_then_scope(self):
+        t = "은둔자 연퀘 몇 단계고 탈것 값 얼마야? 결제 오류도 났어"
+        h = C.harness_for({"text": t})
+        self.assertIn("quest", C.plan_for(t).categories)
+        i, j = h.index(C.SERIES_NOTICE), h.index(C.MOUNT_COST_NOTICE)
+        self.assertLess(i, j)                                                  # 연퀘 안내 → 탈것 비용 안내
+        self.assertEqual((h.count(C.SERIES_NOTICE), h.count(C.MOUNT_COST_NOTICE)), (1, 1))
+        self.assertTrue(h.endswith(C.SCOPE_NOTICE))                            # 범위 밖 고지는 맨 끝
+
+
+@unittest.skipUnless(REAL.is_file(), "로컬 DB 사본이 있어야 한다")
+class MountSeriesTogetherTest(unittest.TestCase):
+    """연퀘 시리즈 선조회(docs/14 36절)와 탈것 비용 선조회(37절)가 겹칠 때. 시리즈 조회는 '퀘스트 하나만 조회할 때만' 붙으므로
+    탈것 조회(lead)가 있으면 붙지 않고, 붙을 때는 목록 맨 끝이다. 블록 6,000B 이하, MAX_CALLS, dropped 집계를 본다."""
+
+    def setUp(self):
+        con = sqlite3.connect(f"file:{REAL.as_posix()}?mode=ro", uri=True)
+        try:
+            ok = con.execute("SELECT name_ko FROM quests WHERE id=165").fetchone() == ("은둔자",)
+        finally:
+            con.close()
+        if not ok:
+            self.skipTest("퀘스트 165(은둔자)가 없는 DB")
+        wiki = HERE.parents[1] / "wiki"
+        self.pf = P.Prefetcher(REAL, faction="Alliance", race="Human", wiki_root=wiki if wiki.is_dir() else None, budget=10)
+
+    def tools(self, res):
+        return [c.tool.split("__")[-1] for c in res.calls]
+
+    def test_series_alone_without_mount_signal(self):
+        res = self.pf.run("은둔자 퀘스트 완료했어?", {"level": 25})
+        self.assertEqual(self.tools(res)[-1], "local_quest_series")             # 시리즈 조회는 맨 끝
+        self.assertNotIn("local_catalog", self.tools(res))
+
+    def test_mount_signal_suppresses_series_and_stays_in_budget(self):
+        for q in ("은둔자 퀘스트 하고 탈것 사려면 골드 얼마?", "은둔자 연퀘 몇 단계고 탈것 값 얼마야?"):
+            _i, _m, calls, _s = self.pf.plan(q, {"level": 25})
+            self.assertEqual(calls[0].tool, "mcp__wowlocal__local_catalog", q)  # 탈것 조회가 맨 앞
+            self.assertNotIn("mcp__wowlocal__local_quest_series", [c.tool for c in calls], q)
+            self.assertLessEqual(len(calls), P.MAX_CALLS)
+            self.assertEqual(self.pf._plan_dropped, 0, q)
+            res = self.pf.run(q, {"level": 25})
+            self.assertEqual(res.dropped, 0, q)
+            self.assertLessEqual(len(res.prompt_block().encode("utf-8")), P.MAX_BLOCK_BYTES, q)
 
 
 if __name__ == "__main__":
