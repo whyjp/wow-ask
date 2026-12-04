@@ -37,7 +37,7 @@ def dedupe_refs(line):
 MAX_LEVEL = 2
 _BULLET = re.compile(r"^[·•●○▪◦‣∙*\-–][ \t\u00a0\u3000]+(?=\S)|^[·•●▪](?=[^\s·•●▪])")
 _NUMBER = re.compile(r"^\(?(\d{1,2})(?:\)[ \t\u00a0\u3000]*|\.[ \t\u00a0\u3000]+)(?=\S)")
-_LEAD_GT = re.compile(r"^(>{1,3})[ \t]*")
+_LEAD_GT = re.compile(r"^(>+)(?=(?:\d{1,2}\)|·))")   # 표준형 접두: 바로 뒤에 표준 표지가 올 때만 단계로 읽는다(">= 10", "> 5" 같은 문장은 원문 유지). 4개 이상은 2단계로 상한
 _LEAD_WS = re.compile(r"^[ \t\u00a0\u3000]*")
 
 
@@ -71,7 +71,7 @@ def normalize_indent(lines):
     - 항목 줄(표지가 있는 줄)만 단계를 갖는다. 앞 공백 폭을 답 전체의 항목 줄끼리 오름차순으로 순위를 매겨 0, 1, 2단계로 본다
       (탭, 두 칸, 네 칸, 섞어 쓰기 모두 같은 결과). 가장 얕은 항목 줄이 0단계라 모든 항목이 같은 깊이로 들여쓰였으면 단계는 0이다.
     - 이미 표준형('>' 접두)인 줄은 그 단계를 따른다(캐시된 답, 두 번 정리).
-    - 표지 변형('-', '*', '•', '1.', '(1)' 등)은 '· ' 와 'N) ' 로 고친다. 헤딩과 문장 줄은 앞 공백, 인용 '>' 만 걷고 내용은 그대로 둔다.
+    - 표지 변형('-', '*', '•', '1.', '(1)' 등)은 '· ' 와 'N) ' 로 고친다. 헤딩과 문장 줄은 원문 그대로 둔다('>' 로 시작해도 바로 뒤에 표준 표지가 없으면 단계로 읽지 않는다).
     """
     if not isinstance(lines, list):
         return lines
@@ -89,7 +89,7 @@ def normalize_indent(lines):
         body = rest[ws.end():]
         mk = _split_marker(body)
         if mk is None:
-            parsed.append((raw if not g else rest.strip(), None, 0, None, None))      # 문장, 헤딩: 앞 '>' 와 공백만 걷는다(없으면 원문 그대로)
+            parsed.append((raw, None, 0, None, None))      # 문장, 헤딩: 원문 그대로
             continue
         if explicit is None:
             widths.add(width)

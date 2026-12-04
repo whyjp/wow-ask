@@ -56,7 +56,8 @@ class IndentTest(unittest.TestCase):
 
     def test_plain_lines_never_indented(self):
         self.assertEqual(normalize_indent(["  들여쓴 문장", "  [소제목] 요점"]), ["  들여쓴 문장", "  [소제목] 요점"])
-        self.assertEqual(cr.clamp_lines(["  들여쓴 문장", "> 인용문"]), ["들여쓴 문장", "인용문"])
+        self.assertEqual(cr.clamp_lines(["  들여쓴 문장", "> 인용문", ">= 10레벨 이상", "> 5이면"]), ["들여쓴 문장", "> 인용문", ">= 10레벨 이상", "> 5이면"])
+        self.assertEqual(normalize_indent([">>>>· b", ">>1) c", "> · d"]), [">>· b", ">>1) c", "> · d"])   # 4개 이상은 2단계 상한, 표지가 바로 안 오면 원문
 
     def test_idempotent_and_cached_lines(self):
         once = normalize_indent(["1) a", "  - b", "    - c"])
