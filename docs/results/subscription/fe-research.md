@@ -2,6 +2,8 @@
 
 접속·시험일: 2026-12-03. 범위: `tools/wowf_ask/dashboard`(바닐라 JS `app.js` 2,616줄, CSS 약 900줄, 웹폰트 WantedWow)를 **디자인과 코드를 바꾸지 않고** Rust 바이너리의 웹뷰에서 서빙하는 방법. 로컬 HTTP 서버는 쓰지 않는다(docs/22 S12). 후보는 Tauri v2와 bare wry+tao 둘이다. 네이티브 위젯 UI, JS 프레임워크 재작성, Electron·CEF는 범위 밖이다(사용자가 현재 웹 디자인을 유지하기로 했고, Electron·CEF는 Rust 단일 바이너리가 아니다).
 
+**상태(2026-12-05)**: Tauri 셸 채택은 Rust 전환과 함께 **보류**됐다. 지금의 FE는 Python 서비스의 로컬 HTTP를 `--app` 창으로 여는 형태다([docs/33](../../33-distribution-and-fe-shell.md) D3, D4). 이 문서의 시험 결과는 Rust 이행을 재검토할 때 그대로 재사용한다.
+
 태그: `[관찰]` 이 PC에서 직접 실행·측정, `[인용]` 소스 코드 또는 crates.io에서 확인, `[추정]` 근거를 붙인 판단, `[미검증]` 확인하지 못함.
 
 ## 0. 결론

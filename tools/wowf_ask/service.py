@@ -3205,7 +3205,7 @@ def main(argv=None) -> int:
                     help="저장된 플레이어 상태와 그 pid 가 낀 스레드 메모리, 게임 호출 캐시 삭제 후 종료")
     ap.add_argument("--forget-thread", default=None, metavar="TID", help="스레드 메모리 하나 삭제 후 종료")
     ap.add_argument("--thread-memory", choices=("disk", "ram", "off"), default="disk",
-                    help="스레드 메모리(계약 26.1, 최근 4턴·스레드 10개 LRU): disk=data/ask/threads, ram=종료 시 사라짐, off=기존 세션 이력 4턴")
+                    help="스레드 메모리(계약 26.1, 최근 4턴·스레드 15개 LRU): disk=data/ask/threads, ram=종료 시 사라짐, off=기존 세션 이력 4턴")
     ap.add_argument("--retention-days", type=float, default=retention_mod.THREAD_DAYS,
                     help="스레드 메모리 보관 일수(마지막 갱신 기준, 기본 30)")
     ap.add_argument("--no-retention", action="store_true", help="보관 기간 정리 끔(계약 26.4)")
