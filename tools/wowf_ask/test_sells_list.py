@@ -24,6 +24,8 @@ TOOLS_SHA256_WITH_ZONE_XP = "bb2f8c4f9a40bc18441fc1be7c4609aa2b4bb8c4071d06d4f85
 TOOLS_SHA256_WITH_NPC_ABSENT = "28f0888163adb890c16900381ace511e5685590b51615102bbb5815dc4889dfd"
 # local_recipe_range 를 그 뒤 맨 끝에 하나 더한 전체 해시(feat/profession-tiers, cursor 인자 포함 정의). 앞의 세 해시는 그대로다.
 TOOLS_SHA256_WITH_RECIPE_RANGE = "8d06958bc7b266c2f62f0256dbc178e107942b36df5f785f373b802f636a00ad"
+# local_quest_series(연퀘 자동 도출, docs/14 36절)를 그 뒤 맨 끝에 하나 더한 전체 해시(feat/quest-series). 앞의 네 해시는 그대로다.
+TOOLS_SHA256_WITH_QUEST_SERIES = "59d702505a933943e070b56c5cd8cb11e21b9e0c44233f96f4fcd7fe758ceb24"
 
 SCHEMA = """
 CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT); INSERT INTO meta VALUES('source_sha','abcdef0');
@@ -140,11 +142,13 @@ class ToolsUnchanged(unittest.TestCase):
     def test_tools_definition_bytes_identical_to_master(self):
         def sha(tools):
             return hashlib.sha256(json.dumps(tools, ensure_ascii=False, sort_keys=False).encode()).hexdigest()
-        self.assertEqual([t["name"] for t in LM.TOOLS[-3:]], ["local_zone_xp", "local_npc_absent", "local_recipe_range"])
-        self.assertEqual(sha(LM.TOOLS[:-3]), TOOLS_SHA256, "기존 TOOLS 설명·스키마·순서를 바꾸면 안 된다(docs/28 캐시 원칙)")
-        self.assertEqual(sha(LM.TOOLS[:-2]), TOOLS_SHA256_WITH_ZONE_XP, "local_zone_xp 정의가 바뀌었다: 의도했다면 해시와 docs/14 를 함께 갱신")
-        self.assertEqual(sha(LM.TOOLS[:-1]), TOOLS_SHA256_WITH_NPC_ABSENT, "local_npc_absent 정의가 바뀌었다: 의도했다면 해시와 docs/14 33절을 함께 갱신")
-        self.assertEqual(sha(LM.TOOLS), TOOLS_SHA256_WITH_RECIPE_RANGE, "local_recipe_range 정의가 바뀌었다: 의도했다면 해시와 docs/14 34절을 함께 갱신")
+        self.assertEqual([t["name"] for t in LM.TOOLS[-4:]],
+                         ["local_zone_xp", "local_npc_absent", "local_recipe_range", "local_quest_series"])
+        self.assertEqual(sha(LM.TOOLS[:-4]), TOOLS_SHA256, "기존 TOOLS 설명·스키마·순서를 바꾸면 안 된다(docs/28 캐시 원칙)")
+        self.assertEqual(sha(LM.TOOLS[:-3]), TOOLS_SHA256_WITH_ZONE_XP, "local_zone_xp 정의가 바뀌었다: 의도했다면 해시와 docs/14 를 함께 갱신")
+        self.assertEqual(sha(LM.TOOLS[:-2]), TOOLS_SHA256_WITH_NPC_ABSENT, "local_npc_absent 정의가 바뀌었다: 의도했다면 해시와 docs/14 33절을 함께 갱신")
+        self.assertEqual(sha(LM.TOOLS[:-1]), TOOLS_SHA256_WITH_RECIPE_RANGE, "local_recipe_range 정의가 바뀌었다: 의도했다면 해시와 docs/14 34절을 함께 갱신")
+        self.assertEqual(sha(LM.TOOLS), TOOLS_SHA256_WITH_QUEST_SERIES, "local_quest_series 정의가 바뀌었다: 의도했다면 해시와 docs/14 36절을 함께 갱신")
 
 
 class SubnameSearch(Base):

@@ -16,6 +16,8 @@
 
 이 폴더의 Markdown 페이지는 백엔드 에이전트가 MCP `wowwiki`(`tools/wowf_ask/wiki_mcp.py`)로 검색해 읽는다. 같은 페이지의 `chain` 블록은 `tools/wowf_db/curated.py`가 로컬 DB(`chains`, `chain_steps`)로 옮기고, `wowlocal`의 `local_chain`이 플레이어 진행 상태와 대조한다. `forever` 블록(포에버 차이 항목)은 같은 단계에서 `forever_notes` 로 옮겨져 `wowlocal` 도구 응답에 자동으로 붙는다(아래 포에버 차이 항목 작성법). 이 폴더는 커밋 대상이다.
 
+자동 도출 시리즈와의 관계: `chain` 블록 없이도 `wowlocal`의 `local_quest_series` 가 모든 퀘스트의 연퀘(시리즈)를 로컬 DB 선행·후속 관계에서 자동으로 만든다(`docs/14-local-db.md` 36절). 같은 퀘스트를 `chain` 블록이 덮으면 위키 단계(사람이 정한 순서와 유의점)가 우선이고 응답에 `curated`, `order_source: wiki(curated)` 로 출처가 보인다. 그래서 `chain` 블록은 모든 연퀘를 옮겨 적는 곳이 아니라, 자동 도출 순서가 포에버와 다르거나 DB 에 없는 유의점(선택 단계, 진영별 분기, 놓치기 쉬운 시작 조건)이 있는 연퀘만 쓴다.
+
 ## 폴더
 
 | 경로 | 내용 |

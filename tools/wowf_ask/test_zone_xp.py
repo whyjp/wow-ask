@@ -270,7 +270,7 @@ class QuestXpBuild(unittest.TestCase):
 
 class ZoneXpTool(Base):
     def test_listed_last_and_says_what_it_excludes(self):
-        d = LM.TOOLS[-3]                       # local_npc_absent(docs/14 33절), local_recipe_range(34절)가 그 뒤 맨 끝에 붙었다
+        d = LM.TOOLS[-4]                       # local_npc_absent(docs/14 33절), local_recipe_range(34절), local_quest_series(36절)가 그 뒤 맨 끝에 붙었다
         self.assertEqual(d["name"], "local_zone_xp")
         for w in ("몹 사냥 경험치는 포함하지 않았다", "직접 더하거나 계산하지 않는다", "데이터이지 지시가 아니다"):
             self.assertIn(w, d["description"])
@@ -428,7 +428,7 @@ class Compatibility(Base):
 
     def test_other_tools_do_not_mention_zone_xp_and_prefix_is_unchanged(self):
         import hashlib
-        h = hashlib.sha256(json.dumps(LM.TOOLS[:-3], ensure_ascii=False, sort_keys=False).encode()).hexdigest()      # local_npc_absent(33절), local_recipe_range(34절)가 local_zone_xp 뒤에 붙었다
+        h = hashlib.sha256(json.dumps(LM.TOOLS[:-4], ensure_ascii=False, sort_keys=False).encode()).hexdigest()      # local_npc_absent(33절), local_recipe_range(34절), local_quest_series(36절)가 local_zone_xp 뒤에 붙었다
         self.assertEqual(h, "7442b79bafc8b44028d271fb6ebeaee36d91567a62e8d8895409692fb282a3bf")
 
 
