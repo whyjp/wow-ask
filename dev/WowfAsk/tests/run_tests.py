@@ -1272,6 +1272,133 @@ def sc_npc():
     common("npc", m)
 
 
+GJ_LUA = """
+MOCK.loaded["GodJohnsonGoldBorder"] = true
+MOCK.gjret = true
+GJCompanion = { version = "6.0.1" }
+GJCompanion.NavigateMapLocation = function(map, x, y, name)
+  MOCK.calls[#MOCK.calls + 1] = "GJ:" .. tostring(map) .. ":" .. tostring(x) .. ":" .. tostring(y) .. ":" .. tostring(name)
+  if MOCK.gjret == "error" then error("boom") end
+  return MOCK.gjret
+end
+-- 갓존슨의 SetSuperTrackedQuestID 훅 흉내: 호출되면 기록만 한다
+local _orig = C_SuperTrack.SetSuperTrackedQuestID
+C_SuperTrack.SetSuperTrackedQuestID = function(id) _orig(id) MOCK.calls[#MOCK.calls + 1] = "GJHook:" .. id end
+"""
+GJ_STD = ["SetUserWaypoint:1429:0.345:0.842", "SuperTrackWaypoint:true"]
+GJ_CALL = "GJ:1429:0.345:0.842:버니스 스톤필드 아줌마"
+
+
+def sc_godjohnson():
+    print("[godjohnson] 갓존슨 연동: 없음/비활성/함수 누락/true·false·에러/전투/토글/좌표 변환/표준 먼저/퀘스트 이중 안내 없음/TOC")
+    base = "지도에 표시했습니다: 엘윈 숲 34.5, 84.2"
+    # 1. 갓존슨 없음
+    m = npc_mock("gj_none")
+    g = chip_of(m, "g", 246)
+    g._scripts.OnClick(g)
+    check("gj 없음: 표준 동작만(웨이포인트 2회 호출), 안내 문구 불변", calls(m) == GJ_STD and ui(m, "notice") == base, str(calls(m)))
+    m.slash("gj")
+    check("gj 없음: /wask gj = 감지 안 됨 안내", "없거나 활성 상태가 아닙니다" in m.chat[-1], m.chat[-1])
+    common("gj_none", m)
+    # 2. 있으나 비활성 (IsAddOnLoaded false)
+    m = npc_mock("gj_inactive", lua=GJ_LUA + 'MOCK.loaded["GodJohnsonGoldBorder"] = nil')
+    g = chip_of(m, "g", 246)
+    g._scripts.OnClick(g)
+    check("gj 비활성: 전역 테이블이 있어도 IsAddOnLoaded false 면 호출 안 함", calls(m) == GJ_STD and ui(m, "notice") == base, str(calls(m)))
+    common("gj_inactive", m)
+    # 3. 함수 누락
+    m = npc_mock("gj_nofunc", lua=GJ_LUA + "GJCompanion.NavigateMapLocation = nil")
+    g = chip_of(m, "g", 246)
+    g._scripts.OnClick(g)
+    m.slash("gj")
+    check("gj 함수 누락: 표준만 + 상태 'nofunc' 안내(버전 표시)", calls(m) == GJ_STD and "지도 안내 함수를 찾지 못해" in m.chat[-1] and "v6.0.1" in m.chat[-1], m.chat[-1])
+    common("gj_nofunc", m)
+    m = npc_mock("gj_nottable", lua=GJ_LUA + 'GJCompanion = "x"')
+    g = chip_of(m, "g", 246)
+    g._scripts.OnClick(g)
+    check("gj 전역이 테이블이 아님: 표준만, 에러 없음", calls(m) == GJ_STD)
+    common("gj_nottable", m)
+    # 4. true: 표준이 먼저, 좌표 0~100 -> 0~1 변환, 이름 전달
+    m = npc_mock("gj_ok", lua=GJ_LUA)
+    g = chip_of(m, "g", 246)
+    g._scripts.OnClick(g)
+    check("gj true: 표준 웨이포인트 2회 뒤에 NavigateMapLocation(1429, 0.345, 0.842, 이름)", calls(m) == GJ_STD + [GJ_CALL], str(calls(m)))
+    check("gj true: 상태 줄에 연동 표기", ui(m, "notice") == base + " · 갓존슨 길안내 연동", ui(m, "notice"))
+    m.slash("gj")
+    check("gj true: /wask gj = 사용 중 v6.0.1", "갓존슨 연동: 사용 중 v6.0.1" in m.chat[-1], m.chat[-1])
+    # 5. 퀘스트 칩: 이중 안내 없음 (훅 1회, NavigateMapLocation 호출 없음)
+    n0 = len(calls(m))
+    q = chip_of(m, "q", 103)
+    q._scripts.OnClick(q)
+    check("gj 퀘스트 칩: SetSuperTrackedQuestID 1회(갓존슨 훅이 따라감), 추가 갓존슨 호출 없음", calls(m)[n0:] == ["OpenQuest:103", "SuperTrackQuest:103", "GJHook:103"], str(calls(m)[n0:]))
+    # 9. 인자 검증 (직접 어댑터)
+    n0 = len(calls(m))
+    I = A(m).Integrations
+    for args in [(0, 5, 5, "a"), (1429.5, 5, 5, "a"), (-1, 5, 5, "a"), (None, 5, 5, "a"), (1429, 100.5, 5, "a"), (1429, 5, -1, "a"), (1429, "5", 5, "a"), (1429, None, 5, "a")]:
+        I.NavigateMap(*args)
+    check("gj 인자 검증: 잘못된 map/좌표는 호출하지 않음", calls(m)[n0:] == [], str(calls(m)[n0:]))
+    I.NavigateMap(1429, 100, 0, None)
+    I.NavigateMap(1429, 50, 50, "")
+    check("gj 인자: 경계 0/100 허용, 이름 없음·빈 문자열은 nil 로", calls(m)[n0:] == ["GJ:1429:1:0:nil", "GJ:1429:0.5:0.5:nil"], str(calls(m)[n0:]))
+    # 전투 중
+    n0 = len(calls(m))
+    m.mock.combat = True
+    g._scripts.OnClick(g)
+    I.NavigateMap(1429, 50, 50, "a")
+    check("gj 전투 중: 칩 클릭도 직접 호출도 갓존슨을 부르지 않음", len(calls(m)) == n0, str(calls(m)[n0:]))
+    m.mock.combat = False
+    # 8. 토글 off
+    m.slash("gj off")
+    check("gj 끄기: 설정 저장 + 상태 안내", m.to_py(m.g.WowfAskDB)["integrations"]["godjohnson"] is False and "꺼짐" in m.chat[-1], m.chat[-1])
+    n0 = len(calls(m))
+    g._scripts.OnClick(g)
+    check("gj 끄기: 표준만 호출, 상태 줄 불변", calls(m)[n0:] == GJ_STD and ui(m, "notice") == base, str(calls(m)[n0:]))
+    m.slash("gj on")
+    n0 = len(calls(m))
+    g._scripts.OnClick(g)
+    check("gj 켜기: 다시 연동", calls(m)[n0:] == GJ_STD + [GJ_CALL], str(calls(m)[n0:]))
+    common("gj_ok", m)
+    # 6. false / 에러
+    m = npc_mock("gj_false", lua=GJ_LUA + "MOCK.gjret = false")
+    g = chip_of(m, "g", 246)
+    g._scripts.OnClick(g)
+    check("gj false: 호출은 하되 표준 결과 불변(연동 표기 없음)", calls(m) == GJ_STD + [GJ_CALL] and ui(m, "notice") == base, str(calls(m)))
+    common("gj_false", m)
+    m = npc_mock("gj_err", lua=GJ_LUA + 'MOCK.gjret = "error"')
+    g = chip_of(m, "g", 246)
+    g._scripts.OnClick(g)
+    check("gj 에러: pcall 로 격리, 표준 동작·문구 불변, 와스크 에러 없음", calls(m) == GJ_STD + [GJ_CALL] and ui(m, "notice") == base, str(calls(m)))
+    common("gj_err", m)
+    # 표준 웨이포인트가 없는 클라이언트: OpenWorldMap 이 먼저
+    m = npc_mock("gj_owm", remove=("UiMapPoint",), lua=GJ_LUA)
+    g = chip_of(m, "g", 246)
+    g._scripts.OnClick(g)
+    check("gj + 웨이포인트 없음: OpenWorldMap 뒤에 갓존슨", calls(m) == ["OpenWorldMap:1429", GJ_CALL], str(calls(m)))
+    common("gj_owm", m)
+    # 택일 퀘스트: 로그 기준 id(324)로 추적, 갓존슨은 그 id 를 훅으로 받음
+    refs = [{"k": "q", "id": 526, "n": "Lightforge Ingots", "lv": 29}, {"k": "q", "id": 324, "n": "The Lost Ingots", "lv": 29}]
+    m = local_mock("gj_alt", refs, ["{q:526} {q:324}"])
+    m.lua.execute(L("WowfAskData.q[324] = { '사라진 주괴', 29, 20, 2, 2734, 1, 1217, { 526 } } "
+                    "WowfAskData.q[526] = { '라이트포지 주괴', 29, 20, 1, 1217, 1, 1217, { 324 } } "
+                    "MOCK.logged = { [324] = 4 } C_QuestLog.GetLogIndexForQuestID = function(id) return MOCK.logged[id] end "
+                    "C_QuestLog.IsComplete = function(id) return false end "
+                    "C_QuestLog.GetQuestObjectives = function(id) return {} end" + GJ_LUA))
+    ask_click(m, "hunt")
+    wait_idle(m)
+    m.advance(1)
+    n0 = len(calls(m))
+    c = chip_of(m, "q", 526)
+    c._scripts.OnClick(c)
+    check("gj 택일: 526 칩 -> 로그 id 324 로 추적, 갓존슨 훅도 324 (이중 안내 없음)", calls(m)[n0:] == ["OpenQuest:324", "SuperTrackQuest:324", "GJHook:324"], str(calls(m)[n0:]))
+    common("gj_alt", m)
+    # TOC / 문서
+    toc = open(os.path.join(ADDON, "WowfAsk.toc"), encoding="utf-8").read()
+    check("gj TOC: Notes 영문/한글 문구 + OptionalDeps",
+          "Optimized to work together with the GodJohnson addon." in toc
+          and "이 애드온은 갓존슨 애드온과 연동에 최적화되어 있습니다" in toc
+          and "## OptionalDeps: GodJohnsonGoldBorder" in toc)
+
+
 def sc_waypoint_fallback():
     print("[waypoint_fallback] 웨이포인트 API 없음 -> OpenWorldMap, 둘 다 없음 -> 좌표 출력, 일부 없음")
     m = npc_mock("wp_owm", remove=("UiMapPoint",))
@@ -4330,7 +4457,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("icon_priority", sc_icon_priority), ("locale_en", sc_locale_en), ("single_lang", sc_single_lang_ko),
              ("icon_fallback", sc_icon_fallback), ("chips_always", sc_chips_always), ("quest_view", sc_quest_view), ("quest_tip", sc_quest_tip), ("quest_alt", sc_quest_alt), ("quest_target", sc_quest_target), ("mappoint", sc_mappoint), ("items", sc_items), ("progress", sc_progress),
              ("quest_pois", sc_quest_pois), ("scrollbar", sc_scrollbar), ("npc", sc_npc),
-             ("waypoint_fallback", sc_waypoint_fallback), ("long_answer", sc_long_answer),
+             ("waypoint_fallback", sc_waypoint_fallback), ("godjohnson", sc_godjohnson), ("long_answer", sc_long_answer),
              ("state_push", sc_state_push), ("state_split", sc_state_split), ("state_combat_want", sc_state_combat_want),
              ("state_taxi", sc_state_taxi), ("state_dirty", sc_state_dirty), ("state_panel", sc_state_panel),
              ("rpc_rules", sc_rpc_rules), ("rpc_exec", sc_rpc_exec), ("rpc_guard", sc_rpc_guard), ("state_budget", sc_state_budget),
