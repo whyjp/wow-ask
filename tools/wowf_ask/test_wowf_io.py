@@ -68,6 +68,17 @@ class Extract(unittest.TestCase):
             self.assertNotIn(bad, joined)
         self.assertLessEqual(sum(len(f.encode()) for f in facts), W.MAX_FACT_BYTES)
 
+    def test_unclosed_blocks_are_linear(self):
+        import time
+        page = "<main><h1>제목</h1><p>앞줄</p>" + "<script x>" * 8000 + "</main>"
+        t0 = time.perf_counter()
+        _t, facts, _tr = W.extract(page)
+        self.assertLess(time.perf_counter() - t0, 0.2)                 # 정규식 [\s\S]*? 방식은 8,000개에서 약 4초(2차 시간)
+        self.assertEqual(facts, ["제목", "앞줄"])                         # 닫히지 않은 블록 뒤는 버린다
+        _t, facts, _tr = W.extract("<main><h1>제목</h1><p>앞줄</p><SCRIPT>숨김</script><p>뒷줄</p><style>스타일</style>"
+                                   "<svg><path/></svg><noscript>노</noscript><p>끝줄</p></main>")
+        self.assertEqual(facts, ["제목", "앞줄", "뒷줄", "끝줄"])
+
     def test_attribute_order_and_class_independent(self):
         page = ('<main><h1>t</h1><table><tr><td>초급 타기</td><td><span role="img" data-x="1" aria-label="90g">'
                 '<span class="flex gap-1">90 <img alt="" src="/i/coin-gold.png"></span></span></td></tr></table></main>')
@@ -136,6 +147,39 @@ class Fetching(unittest.TestCase):
             self.client(exc=TimeoutError()).lookup("/ko/items/5")
         self.assertIn("TimeoutError", str(cm.exception))
         self.assertIn("확인하지 못했다고", str(cm.exception))
+
+    def test_timeout_is_failure_cached(self):
+        with self.assertRaises(W.WowfIoError):
+            self.client(exc=TimeoutError()).lookup("/ko/items/6")
+        with self.assertRaises(W.WowfIoError) as cm:
+            self.client().lookup("/ko/items/6")                        # 10분 안에는 다시 기다리지 않는다(간격 2초 + 시간 제한 4.5초 반복 방지)
+        self.assertIn("TimeoutError", str(cm.exception))
+        self.assertEqual(len(self.calls), 1)
+
+    def test_per_question_fetch_cap_counts_only_real_requests(self):
+        c = self.client()
+        c.lookup("/ko/items/1")
+        c.lookup("/ko/items/1")                                         # 캐시 적중은 세지 않는다
+        c.lookup("/ko/items/2")
+        self.assertEqual((c.fetches, len(self.calls)), (W.MAX_FETCHES, 2))
+        with self.assertRaises(W.WowfIoError) as cm:
+            c.lookup("/ko/items/3")
+        self.assertIn(f"질문당 {W.MAX_FETCHES}번", str(cm.exception))
+        self.assertEqual(len(self.calls), 2)                            # 상한을 넘으면 요청하지 않는다
+        self.assertTrue(c.lookup("/ko/items/2")["cached"])              # 상한 뒤에도 캐시 적중은 된다
+        fresh = self.client()                                           # 새 도구 서버(다음 질문)는 다시 센다
+        fresh.lookup("/ko/items/4")
+        self.assertEqual(fresh.fetches, 1)
+
+    def test_failed_request_counts_toward_cap(self):
+        c = self.client(exc=ConnectionError())
+        for path in ("/ko/items/7", "/ko/items/8"):
+            with self.assertRaises(W.WowfIoError):
+                c.lookup(path)
+        with self.assertRaises(W.WowfIoError) as cm:
+            c.lookup("/ko/items/9")
+        self.assertIn("질문당", str(cm.exception))
+        self.assertEqual(len(self.calls), 2)
 
     def test_parse_failure_is_honest_tool_error(self):
         with self.assertRaises(W.WowfIoError) as cm:

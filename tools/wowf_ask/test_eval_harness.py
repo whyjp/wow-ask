@@ -729,5 +729,31 @@ class ReportTest(unittest.TestCase):
         self.assertTrue((self.root / "report.html").is_file())
 
 
+
+class WowfIoIsRemote(unittest.TestCase):
+    """wowf_io_lookup 은 wowlocal 접두지만 외부 사이트(wowf.io) 요청이다: 원격으로 세고 로컬 증거로 분류하지 않는다(docs/14 37절)."""
+    NAME = "mcp__wowlocal__wowf_io_lookup"
+
+    def test_eval_speed_counts_remote(self):
+        r = {"calls": [self.NAME, "mcp__wowlocal__local_catalog"], "tool_events": [{"name": self.NAME, "input": '{"path":"/ko/level-up/mounts"}'}]}
+        pm = SP.process_metrics(r, {"expected_gap": "data"}, True)
+        self.assertEqual((pm["remote_total"], pm["remote_wowf_io"], pm["remote_web"], pm["remote_wowdb"]), (1, 1, 0, 0))
+        self.assertFalse(pm["local_only"])
+        self.assertTrue(pm["avoidable_remote"])
+        self.assertEqual([c["name"] for c in pm["remote_calls"]], ["wowf.io"])
+        pm = SP.process_metrics({"calls": ["mcp__wowlocal__local_catalog"]}, {"expected_gap": "data"}, True)
+        self.assertEqual((pm["remote_total"], pm["remote_wowf_io"]), (0, 0))
+
+    def test_sources_and_grounding_and_progress(self):
+        import bench_sources as BS
+        import grounding as gr
+        import progress as PG
+        for src_of in (BS.src_of, gr.src_of):
+            self.assertEqual(src_of(self.NAME), "wowf.io")
+            self.assertEqual(src_of("mcp__wowlocal__local_quest"), "local")
+        self.assertEqual(PG._stage_of(self.NAME), ("web", "wowf.io 확인"))
+        self.assertEqual(PG._stage_of("mcp__wowlocal__local_quest")[1], "로컬 DB 조회")
+
+
 if __name__ == "__main__":
     unittest.main()

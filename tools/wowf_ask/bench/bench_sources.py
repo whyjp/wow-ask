@@ -19,6 +19,8 @@ import _common as C  # noqa: E402
 
 
 def src_of(tool: str) -> str:
+    if tool.endswith("__wowf_io_lookup"):          # wowlocal 안이지만 외부 사이트 조회(community 등급): 로컬 증거가 아니다
+        return "wowf.io"
     if tool.startswith("mcp__wowlocal__"):
         return "local"
     if tool.startswith("mcp__wowwiki__"):

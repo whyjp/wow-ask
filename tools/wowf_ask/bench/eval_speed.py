@@ -23,6 +23,7 @@ INPUT_CHARS = 60
 WEB = ("WebSearch", "WebFetch")
 WOWDB = "mcp__wowdb__"
 GAME = "mcp__wowgame__"
+WOWF_IO = "wowf_io_lookup"      # wowlocal 안의 도구지만 외부 사이트(wowf.io)를 부른다: 원격으로 센다(docs/14 37절)
 
 
 def band(v, bands) -> float:
@@ -42,19 +43,31 @@ def _is_wowdb(name: str) -> bool:
     return WOWDB in name or name.startswith("wowdb.")
 
 
+def _is_wowf_io(name: str) -> bool:
+    return name.endswith(WOWF_IO)
+
+
+def _is_remote(name: str) -> bool:
+    return _is_web(name) or _is_wowdb(name) or _is_wowf_io(name)
+
+
+def _short(name: str) -> str:
+    return "wowf.io" if _is_wowf_io(name) else name.replace("mcp__wowdb__", "wowdb.")
+
+
 def remote_calls(row: dict) -> list[dict]:
-    """원격 호출(웹, wowdb) 목록 [{name, input}]. 입력은 60자로 줄인다. 결과 없이 끝난 호출도 이름은 남긴다."""
+    """원격 호출(웹, wowdb, wowf.io) 목록 [{name, input}]. 입력은 60자로 줄인다. 결과 없이 끝난 호출도 이름은 남긴다."""
     out, seen = [], {}
     for e in row.get("tool_events") or []:
         n = str(e.get("name") or "")
-        if _is_web(n) or _is_wowdb(n):
-            out.append({"name": n.replace("mcp__wowdb__", "wowdb."), "input": str(e.get("input") or "")[:INPUT_CHARS]})
+        if _is_remote(n):
+            out.append({"name": _short(n), "input": str(e.get("input") or "")[:INPUT_CHARS]})
             seen[n] = seen.get(n, 0) + 1
     for n in row.get("calls") or []:
-        if (_is_web(n) or _is_wowdb(n)) and seen.get(n, 0) > 0:
+        if _is_remote(n) and seen.get(n, 0) > 0:
             seen[n] -= 1
-        elif _is_web(n) or _is_wowdb(n):
-            out.append({"name": n.replace("mcp__wowdb__", "wowdb."), "input": ""})
+        elif _is_remote(n):
+            out.append({"name": _short(n), "input": ""})
     return out
 
 
@@ -88,8 +101,9 @@ def process_metrics(row: dict, item: dict | None, needs_ok: bool | None) -> dict
     calls = row.get("calls") or []
     web = sum(1 for c in calls if _is_web(c))
     wd = sum(1 for c in calls if _is_wowdb(c))
+    wio = sum(1 for c in calls if _is_wowf_io(c))
     game = sum(1 for c in calls if GAME in c)
-    rem = web + wd
+    rem = web + wd + wio
     gap = (item or {}).get("expected_gap")
     usage = row.get("usage") if isinstance(row.get("usage"), dict) else None
     return {"remote_web": web, "remote_wowdb": wd, "remote_total": rem, "game_rpc": game,
@@ -98,7 +112,7 @@ def process_metrics(row: dict, item: dict | None, needs_ok: bool | None) -> dict
             "schema_rejects": schema_rejects(row), "turns": row.get("turns"),
             "infra_retries": int(row.get("infra_retries") or 0),
             "first_compose_ms": first_compose_ms(row), "usage": usage, "cache_hit_ratio": cache_ratio(usage),
-            "remote_calls": remote_calls(row)}
+            "remote_calls": remote_calls(row), "remote_wowf_io": wio}
 
 
 def speed_score(row: dict, pm: dict, c_rate: float) -> tuple[float, dict]:

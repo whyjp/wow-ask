@@ -5,8 +5,8 @@ kind: guide
 factions: [Alliance, Horde]
 tags: [포에버 차이, 탈것 비용, 승마 비용, 마운트 가격, 타기 기술, 초급 타기, 수습 타기, Apprentice Riding, Journeyman Riding, 첫 번째 말, 검은 전투군마, 명예 계급 탈것]
 sources:
-  - {"url": "https://www.wowhead.com/forever/guide/unlocking-riding-skill-mounts", "title": "Wowhead 포에버 가이드: 타기 기술과 탈것(레벨 40 훈련비 100골드·첫 탈것 포함·추가 20골드, 레벨 60 1,000골드·첫 에픽 포함·추가 200골드). Aside 위임 조사가 페이지를 직접 열어 확인(가이드 갱신일 2026-11-21)", "accessed": "2026-12-05"}
-  - {"url": "https://www.wowhead.com/forever/item=18241/black-war-steed-bridle", "title": "Wowhead 포에버 아이템 18241 검은 전투군마 마구(레벨 40, 명예 계급 11 요구). Aside 위임 조사가 직접 확인", "accessed": "2026-12-05"}
+  - {"url": "https://www.wowhead.com/forever/guide/unlocking-riding-skill-mounts", "title": "Wowhead 포에버 가이드: 타기 기술과 탈것(레벨 40 훈련비 100골드·첫 탈것 포함·추가 20골드, 레벨 60 1,000골드·첫 에픽 포함·추가 200골드). 가이드 갱신일 2026-11-21", "accessed": "2026-12-05"}
+  - {"url": "https://www.wowhead.com/forever/item=18241/black-war-steed-bridle", "title": "Wowhead 포에버 아이템 18241 검은 전투군마 마구(레벨 40, 명예 계급 11 요구)", "accessed": "2026-12-05"}
   - {"url": "https://www.wowhead.com/classic/guide/mounts-classic-wow", "title": "Wowhead 클래식 탈것 가이드(클래식 기준 자료: 타기 기술 20골드, 일반 탈것 80골드)", "accessed": "2026-12-05"}
   - {"url": "https://github.com/Questie/QuestieDB", "title": "QuestieDB e185058 src/corrections/Forever/foreverQuestFixes.lua(첫 탈것 퀘스트 97045 등 요구 주문 33388, An Epic Ride 99210 등 요구 33391), generated/foreverBaseNpc.lua(NPC 265756 trainingcost=1052631 가정 주석)", "accessed": "2026-12-05"}
   - {"url": "local:data/db/raw/wago/1.60.1.71139/ItemSparse.enUS.csv", "title": "wago.tools DB2 ItemSparse 1.60.1.71139: 2411 BuyPrice 200000, 18241 BuyPrice 1000000·RequiredPVPRank 0, 18776 BuyPrice 2000000", "accessed": "2026-12-05"}
@@ -14,8 +14,8 @@ sources:
   - {"url": "local:data/db/local.sqlite", "title": "로컬 DB items(class 15/5 탈것 126행), quests 첫 탈것 퀘스트 13개(exclusive_to 한 묶음), spells 33388·33391, npcs 타기 교관 9명", "accessed": "2026-12-05"}
   - {"url": "https://wowf.io/ko/level-up/mounts", "title": "wowf.io 40레벨 탈것(비공식 팬 사이트): 종족별 타기 교관과 초급 타기 90골드·수습 타기 900골드, 성기사·흑마법사 직업 탈것 퀘스트", "accessed": "2026-12-05"}
   - {"url": "https://wowf.io/ko/items/2411", "title": "wowf.io 아이템 도감 흑마 마구(획득처: 저습지 40레벨 퀘스트 보상, 가격 표기 없음)", "accessed": "2026-12-05"}
-  - {"url": "https://begchi.com", "title": "비공식센터 '와우 포에버 탈것 가격 | 40·60레벨 타기 비용과 할인'(2026-11-15, 2026년 11월 기준, CC BY-NC-ND, 사용자 제공): 훈련비·할인·추가 색상 수치. 사실만 인용", "accessed": "2026-12-05"}
-  - {"url": "https://games.gg", "title": "games.gg 포에버 탈것 가이드(2026-11-16 게시, 11-25 수정, 사용자 제공): 훈련비·첫 탈것·직업 탈것·핫픽스 귀속 서술", "accessed": "2026-12-05"}
+  - {"url": "https://begchi.com", "title": "비공식센터 '와우 포에버 탈것 가격 | 40·60레벨 타기 비용과 할인'(2026-11-15, 2026년 11월 기준, CC BY-NC-ND): 훈련비·할인·추가 색상 수치. 사실만 인용", "accessed": "2026-12-05"}
+  - {"url": "https://games.gg", "title": "games.gg 포에버 탈것 가이드(2026-11-16 게시, 11-25 수정): 훈련비·첫 탈것·직업 탈것·핫픽스 귀속 서술", "accessed": "2026-12-05"}
   - {"url": "https://worldofwarcraft.blizzard.com/en-us/news/24303313/world-of-warcraft-forever-deep-dive-panel-recap", "title": "블리자드 WoW Forever deep dive panel recap(9월 13일, 연도 표기 없음): 불타는 성전식 탈것 비용 방식, 금액 없음", "accessed": "2026-12-05"}
 status: community
 updated: 2026-12-05
@@ -37,7 +37,7 @@ game_build: 1.60.1.71139
 
 | ID | 대상 | 기반 데이터가 말하는 것 | 확인된 것 | 등급 |
 |---|---|---|---|---|
-| `riding-fee-forever` | 타기 교관 NPC 9명(3690, 4732, 4752, 4753, 4772, 4773, 7953, 7954, 265756) | 훈련비 없음. 탈것 아이템 구매가만 있다 | 웹 자료 넷(Wowhead, 비공식센터, games.gg, wowf.io): 레벨 40 100골드(할인 90), 레벨 60 1,000골드(할인 900), 첫 탈것 퀘스트 무료, 추가 색상 20골드, 빠른 탈것 200골드 | community |
+| `riding-fee-forever` | 타기 교관 NPC 9명(3690, 4732, 4752, 4753, 4772, 4773, 7953, 7954, 265756) | 훈련비 없음. 탈것 아이템 구매가만 있다 | 웹 자료 넷(Wowhead, 비공식센터, games.gg, wowf.io): 레벨 40 100골드(할인 90), 레벨 60 1,000골드(할인 900), 첫 탈것 퀘스트 무료, 추가 색상 20골드, 빠른 탈것 200골드. 금액 근거는 이 넷이고, 블리자드 패널 요약은 방식(훈련비에 탈것 포함)의 근거일 뿐 금액 근거가 아니다 | community |
 | `black-war-mount-rank` | 판매 NPC 12783, 12796 | 레벨 40, 100골드, 계급 요구 없음 | Wowhead 포에버 툴팁은 명예 계급 11(사령관) 요구 | conflict |
 
 ## 기반 데이터가 말하는 것
@@ -85,7 +85,7 @@ game_build: 1.60.1.71139
 [
   {"id": "riding-fee-forever", "refs": [{"kind": "npc", "id": 3690}, {"kind": "npc", "id": 4732}, {"kind": "npc", "id": 4752}, {"kind": "npc", "id": 4753}, {"kind": "npc", "id": 4772}, {"kind": "npc", "id": 4773}, {"kind": "npc", "id": 7953}, {"kind": "npc", "id": 7954}, {"kind": "npc", "id": 265756}],
    "text": "타기 교관 훈련비(웹 자료, 게임 안 미확인): 초급 타기(레벨 40) 100골드, 자기 종족 진영 평판 할인 10%면 90골드. 첫 종족 탈것은 훈련 뒤 탈것 상인 퀘스트로 무료로 받고, 추가 색상 탈것은 하나 20골드다. 수습 타기(레벨 60) 1,000골드(할인 900), 빠른 탈것 하나 200골드. 성기사·흑마법사는 40레벨 직업 퀘스트로 탈것을 받는다.",
-   "status": "community", "source_idx": [0, 9, 10, 11, 7, 3]},
+   "status": "community", "source_idx": [0, 9, 10, 7, 3]},
   {"id": "black-war-mount-rank", "refs": [{"kind": "npc", "id": 12783}, {"kind": "npc", "id": 12796}],
    "text": "검은 전투 탈것(18241~18248, 100골드)은 Wowhead 포에버 툴팁 기준 명예 계급 11(사령관) 이상이 필요하다. 클라이언트 표에는 계급 요구가 없다(서버 확인 전).",
    "status": "conflict", "source_idx": [1, 4, 5]}
