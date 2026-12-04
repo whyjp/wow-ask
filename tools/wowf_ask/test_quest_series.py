@@ -168,7 +168,7 @@ class Synthetic(unittest.TestCase):
         self.assertEqual([h["id"] for h in d["heads"]], [1001])
         self.assertEqual([t["id"] for t in d["tails"]], [1004])
         self.assertEqual(d["order_source"], LM.SERIES_SOURCE)
-        self.assertNotIn("truncated", d)
+        self.assertNotIn("series_truncated", d)
         s1 = d["steps"][0]
         self.assertEqual((s1["n"], s1["kind"], s1["level"], s1["min_level"]), (1, "quest", 10, 8))
         self.assertEqual({k: s1["start"][k] for k in ("id", "name", "ui_map_id", "map_name", "x", "y")},
@@ -241,8 +241,8 @@ class Synthetic(unittest.TestCase):
         d = self.s(7020)
         self.assertEqual(d["length"], 40)
         self.assertEqual(len(d["steps"]), LM.SERIES_MAX)
-        self.assertEqual(d["truncated"]["ancestors_total"], 19)
-        self.assertEqual(d["truncated"]["descendants_total"], 20)
+        self.assertEqual(d["series_truncated"]["ancestors_total"], 19)
+        self.assertEqual(d["series_truncated"]["descendants_total"], 20)
         ids = self.ids(d)
         self.assertIn(7020, ids)
         self.assertEqual(ids, sorted(ids))
@@ -280,6 +280,19 @@ class Synthetic(unittest.TestCase):
         self.assertIn("위키 체인을 따른다", c["use"])
         self.assertEqual(self.ids(d), [1001, 1002, 1003, 1004])         # 자동 도출 단계(DB 좌표)도 함께
         self.assertNotIn("curated", self.s(2004, db=self.cur))           # 위키 체인이 덮지 않는 시리즈는 그대로
+
+    def test_curated_only_when_target_is_in_wiki_chain(self):
+        db = self.dir / "cur2.sqlite"
+        shutil.copy(self.db, db)
+        add_curated(db)
+        con = sqlite3.connect(db)
+        con.execute("DELETE FROM chain_steps WHERE quest_id IN (1003, 1004)")      # 위키 체인이 1001·1002 만 덮는다
+        con.commit()
+        con.close()
+        d = self.s(1004, db=db)
+        self.assertNotIn("curated", d)                                  # 대상이 위키 체인에 없으면 자동 도출 순서
+        self.assertEqual(d["order_source"], LM.SERIES_SOURCE)
+        self.assertEqual(self.s(1002, db=db)["order_source"], LM.CHAIN_SOURCE)
 
     def test_local_chain_unchanged_by_series(self):
         err, d = call(self.cur, "local_chain", {"name": "시험 체인"}, faction="Alliance")
@@ -351,6 +364,7 @@ class Synthetic(unittest.TestCase):
         self.assertLessEqual(len(blk.encode("utf-8")), PF.MAX_BLOCK_BYTES)
         self.assertNotIn("…[잘림]", blk)
         self.assertEqual(blk.count("포에버 확인 메모"), 1)                # forever_note 는 블록 끝에 한 번만
+        self.assertIn("시험 메모: 1002 완료 NPC가 다르다.", blk)           # 시리즈가 예산을 빌려가도 메모 본문은 남는다
 
     def test_lend_only_moves_slack(self):
         self.assertEqual(PF._lend(1000, [1500, 1600, 1700]), [1000, 1000, 1000])     # 남는 몫이 없으면 예전과 같다
@@ -358,6 +372,7 @@ class Synthetic(unittest.TestCase):
         caps = PF._lend(1000, [100, 1500, 3000])
         self.assertEqual(caps, [1000, 1450, 1450])                                  # 남는 900을 넘는 본문 둘이 고르게
         self.assertEqual(sum(caps), 3 * 1000 + 900)
+        self.assertEqual(PF._lend(1000, [200, 900, 2500], keep=500), [1000, 1000, 1400])   # 메모 줄 몫은 빌려주지 않는다
 
     # ---- 등록
     def test_tool_registered_last_and_allowed(self):
@@ -386,7 +401,7 @@ class RealDb(unittest.TestCase):
         d = self.s(253)
         self.assertEqual([x["id"] for x in d["steps"]], self.CHAIN_253)
         self.assertEqual((d["length"], d["position"], d["shape"], d["is_series"]), (15, "15/15", "linear", True))
-        self.assertNotIn("truncated", d)
+        self.assertNotIn("series_truncated", d)
         self.assertEqual(d["start"][0]["quest"], 165)
         self.assertEqual(d["start"][0]["min_level"], 17)
         self.assertEqual(d["start"][0]["start"]["id"], 633)
@@ -411,8 +426,27 @@ class RealDb(unittest.TestCase):
     def test_hub_quest_truncated_within_limit(self):
         d = self.s(783)
         self.assertEqual(len(d["steps"]), LM.SERIES_MAX)
-        self.assertIn("truncated", d)
+        self.assertEqual(d["tails"][-1], {"more": 9})
+        with tempfile.TemporaryDirectory() as t:              # 프로필·종족·직업 필터로 단계 필드가 늘어도 단계 수는 줄지 않는다(fit 반 자르기 없음)
+            p = profile(Path(t) / "p.json", done=[783, 7])
+            d = self.s(783, race="Human", klass="MAGE", profile=p)
+            self.assertEqual(len(d["steps"]), LM.SERIES_MAX)
+            self.assertNotIn("truncated", d)
+            self.assertIn("compact", d)
+        self.assertIn("series_truncated", d)
         self.assertEqual(d["shape"], "branched")
+
+    def test_396_forever_notes_survive_series_prefetch(self):
+        """396(국왕 알현)은 12단계 연퀘라 시리즈도 사전 조회된다. 포에버 메모 두 항목이 블록에서 잘리지 않는다(docs/14 35절)."""
+        pf = PF.Prefetcher(REAL, faction="Alliance")
+        q = PF.Call("mcp__wowlocal__local_quest", {"id": 396}, "국왕 알현")
+        sc = pf._series_call([q])
+        self.assertIsNotNone(sc)
+        blk = PF.PrefetchResult(calls=[pf._exec(q), pf._exec(sc)]).prompt_block()
+        self.assertNotIn("…[잘림]", blk)
+        self.assertEqual(blk.count("포에버 확인 메모"), 1)
+        self.assertEqual(blk.count('"about":"quest 396"'), 2)
+        self.assertIn("카트라나", blk)
 
     def test_prefetch_series_for_253(self):
         pf = PF.Prefetcher(REAL, faction="Alliance")

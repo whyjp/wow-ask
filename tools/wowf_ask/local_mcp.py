@@ -5234,16 +5234,16 @@ class LocalServer:
                                                 ("steps", [s["n"], s["n"]])) if v is not None})
         return legs
 
-    def _series_curated(self, members: set) -> dict | None:
-        """위키 체인(chain_steps)이 시리즈 퀘스트를 덮으면 그 체인의 단계(큐레이션 순서·유의점)와 진행. 없으면 None."""
-        if not members or not self._has("chain_steps"):
+    def _series_curated(self, qid: int) -> dict | None:
+        """위키 체인(chain_steps)이 대상 퀘스트를 덮으면 그 체인의 단계(큐레이션 순서·유의점)와 진행. 없으면 None.
+        시리즈의 다른 단계만 덮는 체인은 대상의 순서를 말하지 않으므로 붙이지 않는다."""
+        if not self._has("chain_steps"):
             return None
-        ids = ",".join(str(int(x)) for x in sorted(members))
-        hits = self.db.q(f"SELECT chain_id, faction FROM chain_steps WHERE quest_id IN ({ids}) ORDER BY chain_id, faction")
+        hits = self.db.q("SELECT chain_id, faction FROM chain_steps WHERE quest_id=? ORDER BY chain_id, faction", (qid,))
         if not hits:
             return None
-        facs = [h["faction"] for h in hits]
         cid = hits[0]["chain_id"]
+        facs = [h["faction"] for h in hits if h["chain_id"] == cid]
         fac = self._me if self._me in facs else facs[0]
         c = self.db.q("SELECT * FROM chains WHERE id=?", (cid,))
         srcs = (json.loads(c[0]["sources_json"] or "{}").get(fac) or []) if c else []
@@ -5275,18 +5275,19 @@ class LocalServer:
         tails = [s for s in steps if not (succ.get(s["id"], set()) & m["members"])]
         me = steps[pos[qid]]
         brief = lambda s: {k: s[k] for k in ("n", "id", "name") if k in s}            # noqa: E731
+        ends = lambda lst: [brief(s) for s in lst[:5]] + ([{"more": len(lst) - 5}] if len(lst) > 5 else [])   # noqa: E731
         out = {"source": SERIES_SOURCE, **self._faction_info(), "kind": "quest_series",
                "target": {"kind": "quest", "id": qid, "name": me["name"], "n": me["n"]},
                "is_series": m["total"] >= SERIES_MIN, "length": m["total"], "position": f"{me['n']}/{len(steps)}",
                "shape": "linear" if len(heads) == 1 and len(tails) == 1 and not any("next_branches" in s for s in steps) else "branched",
-               "heads": [brief(s) for s in heads], "tails": [brief(s) for s in tails]}
+               "heads": ends(heads), "tails": ends(tails)}
         if m["truncated"]:
-            out["truncated"] = {"shown": len(steps), "ancestors_total": m["ancestors_total"],
+            out["series_truncated"] = {"shown": len(steps), "ancestors_total": m["ancestors_total"],
                                 "descendants_total": m["descendants_total"],
                                 "note": f"단계가 {SERIES_MAX}개를 넘어 대상에 가까운 단계만 보였다. heads 는 보인 범위의 처음이다."}
         if any(m["excluded"].values()):
             out["excluded"] = {k: v for k, v in m["excluded"].items() if v}
-        cur = self._series_curated(m["members"]) if out["is_series"] else None
+        cur = self._series_curated(qid) if out["is_series"] else None
         out["order_source"] = CHAIN_SOURCE if cur else SERIES_SOURCE
         if not out["is_series"]:
             out["note"] = f"선행·후속으로 이어진 단계가 {SERIES_MIN}개 미만이라 연퀘(시리즈)로 보지 않는다. 퀘스트 상세는 local_quest."
@@ -5336,6 +5337,13 @@ class LocalServer:
                 for s in (out.get("curated") or {}).get("steps") or []:
                     for k in ("notes", "objective", "rewards", "requires", "alt_locations"):
                         s.pop(k, None)
+            if len(_dump(out).encode("utf-8")) > MAX_TEXT_BYTES:      # 지도 이름은 route 에 있다
+                for s in out["steps"]:
+                    if isinstance(s.get("start"), dict):
+                        s["start"] = {k: v for k, v in s["start"].items() if k not in ("kind", "map_name")}
+                    if isinstance(s.get("end"), dict):
+                        s["end"] = {k: v for k, v in s["end"].items() if k in ("id", "name")}
+                out["compact"] += " 단계의 지도 이름은 route 로 본다."
         return fit(out)
 
     # ---- 조건 목록(local_list). m1 진단 B 유형: 가진 데이터를 목록으로 내보낸다(새 수집 없음)

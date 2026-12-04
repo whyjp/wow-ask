@@ -397,6 +397,6 @@ def harness_for(q: dict) -> str:
     out = harness_prompt(p.categories, p.mode)
     if npc_absent_signal(text):
         out += ABSENT_NOTICE
-    if series_signal(text):
+    if "quest" in p.categories and series_signal(text):          # 특성·전문기술의 '몇 단계', '시작하는 방법'은 연퀘가 아니다
         out += SERIES_NOTICE
     return out + SCOPE_NOTICE if scope_signals(text) else out

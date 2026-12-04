@@ -1209,41 +1209,42 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
 | 새 도구만 | +1,952B(JSON, 설명 435자). `TOOLS` 끝이라 앞 해시 불변, 한 번 캐시된다 | 253 시리즈 6,354B | 모델이 알아채야 +1 |
 | **채택**: 새 도구 `local_quest_series` + `local_quest` 의 `series_hint` + 사전 조회 | +1,952B | `local_quest` 는 미완료 연퀘(3단계 이상)일 때만 약 150B 증가. 사전 조회 블록의 시리즈 본문은 단계 한 줄 압축으로 약 2.8KB | 사전 조회되면 0, 아니면 힌트를 보고 +1 |
 
-- **시리즈 정의.** 대상의 조상(선행을 거슬러)과 자손(후속을 따라)만 모은다. 무방향 연결 성분은 허브 퀘스트를 거쳐 100개 넘게 부푼다. 간선은 `pre_quest_group`·`pre_quest_single`(선행 → 대상)과 `next_quest`(대상 → 다음)다. 방문 집합으로 순환을 막는다(DB 에 순환은 0개지만 합성 시험으로 막는다). 상한 `SERIES_MAX=25` 단계, 넘으면 대상에 가까운 순(BFS 거리)으로 남기고 자손 몫은 최대 절반이다(`truncated` 에 조상·자손 총수). `SERIES_MIN=3` 단계 미만이면 시리즈가 아니다(`is_series: false`).
+- **시리즈 정의.** 대상의 조상(선행을 거슬러)과 자손(후속을 따라)만 모은다. 무방향 연결 성분은 허브 퀘스트를 거쳐 100개 넘게 부푼다. 간선은 `pre_quest_group`·`pre_quest_single`(선행 → 대상)과 `next_quest`(대상 → 다음)다. 방문 집합으로 순환을 막는다(DB 에 순환은 0개지만 합성 시험으로 막는다). 상한 `SERIES_MAX=25` 단계, 넘으면 대상에 가까운 순(BFS 거리)으로 남기고 자손 몫은 최대 절반이다(`series_truncated` 에 조상·자손 총수). `SERIES_MIN=3` 단계 미만이면 시리즈가 아니다(`is_series: false`).
 - **정렬.** 위상 정렬이고, 준비된 단계 중 방금 넣은 단계의 후속을 먼저 둬 갈래가 섞이지 않게 한다. 대상 위치는 `position: n/N`(N 은 보인 단계 수, 전체는 `length`).
 - **제외.** `repeatable` 단계와 서버 필터(진영·종족·직업)에 맞지 않는 단계를 빼고 그 뒤로는 잇지 않는다. 건수는 `excluded`. 로컬 원천에는 일일·주간 구분이 없어(`repeatable` 하나) 주간 퀘스트 제외 방침을 반복 퀘스트 제외로 대신한다. 일일·주간 퀘스트가 모두 `repeatable` 로 표시됐는지는 확인하지 않았다 `[미검증]`.
 - **여러 시리즈에 걸친 퀘스트.** 조상과 자손만 담으므로 형제 갈래는 들어가지 않는다. 대신 단계마다 이 시리즈 밖으로 이어지는 후속 수(`other_series`)와 시리즈 밖 선행(`pre_outside`, `pre_outside_mode` all/any)을 적는다.
-- **위키 체인 우선.** 시리즈의 퀘스트가 `chain_steps` 에 있으면 `curated`(위키 단계, 진행, 출처 `wiki(curated)`)를 붙이고 `order_source` 를 `wiki(curated)` 로 둔다. `curated` 는 `local_chain` 과 같은 함수(`_chain_steps`, `_chain_progress`)로 만들고 `local_chain` 동작은 바꾸지 않았다.
+- **위키 체인 우선.** 대상 퀘스트가 `chain_steps` 에 있으면 `curated`(위키 단계, 진행, 출처 `wiki(curated)`)를 붙이고 `order_source` 를 `wiki(curated)` 로 둔다. `curated` 는 `local_chain` 과 같은 함수(`_chain_steps`, `_chain_progress`)로 만들고 `local_chain` 동작은 바꾸지 않았다. 시리즈의 다른 단계만 위키 체인에 있으면 대상의 순서를 말해 주지 않으므로 붙이지 않는다.
 - **진행 상태.** 작업 요청은 "이 도구는 플레이어 상태를 모른다"였지만, `LocalServer` 는 `--profile` 을 읽기 전용으로 받아 `local_quest.gate` 와 `local_chain` 진행을 이미 계산한다(사전 조회도 같은 프로필을 쓴다). 그래서 같은 `_player_progress` 로 단계별 `progress`(done, in_log, in_log_complete, todo, unknown)와 요약(`done`, `total`, `target`, `in_log`, `available_now`)을 붙였다. 프로필이 없을 때만 `player_state` 로 대조하라고 쓴다. 사건에서 모델은 `player_state` 를 2회 더 불렀다.
 - **스키마 변경 없음.** 표를 더하지 않고 `quests` 에서 런타임으로 계산한다. 선행·후속 그래프는 프로세스당 한 번 만들고 (DB 경로, 수정 시각)으로 캐시한다. 253 첫 호출 약 80ms(그래프 생성 포함), 이후 수 ms `[관찰]`. `tools/wowf_db/build.py` 는 바꾸지 않았다.
 
 ### 36.3 응답 `local_quest_series(id|name)`
-- 키 순서(고정): `source`(`derived(QuestieDB pre/next)`), 진영·종족·직업 필터 정보, `kind`(`quest_series`), `target{kind, id, name, n}`, `is_series`, `length`, `position`, `shape`(linear | branched), `heads`, `tails`, [`truncated`], [`excluded`], `order_source`, `start`, `start_unknown`, `route`, [`rewards`], `progress`, [`series_use`], [`curated`], `steps`, [`forever_note_use`, `forever_note`]. `rewards` 는 보상이 있는 단계의 요약(뒤 단계부터 최대 5개, 사전 조회 블록은 단계 줄에서 보상을 빼므로 따로 둔다), `series_use` 는 대상이 완료가 아닐 때만 붙는 답 순서 한 문장(143자)이다.
+- 키 순서(고정): `source`(`derived(QuestieDB pre/next)`), 진영·종족·직업 필터 정보, `kind`(`quest_series`), `target{kind, id, name, n}`, `is_series`, `length`, `position`, `shape`(linear | branched), `heads`, `tails`(각 최대 5개, 넘으면 `{more: n}`), [`series_truncated`], [`excluded`], `order_source`, `start`, `start_unknown`, `route`, [`rewards`], `progress`, [`series_use`], [`curated`], `steps`, [`forever_note_use`, `forever_note`]. `rewards` 는 보상이 있는 단계의 요약(뒤 단계부터 최대 5개, 사전 조회 블록은 단계 줄에서 보상을 빼므로 따로 둔다), `series_use` 는 대상이 완료가 아닐 때만 붙는 답 순서 한 문장(143자)이다.
 - `steps[]`: `n, kind(quest), id, name, level, min_level, faction, start{kind, id, name, ui_map_id, map_name, x, y}, end(같은 대상이면 "same_as_start"), pre(바로 앞 단계 하나가 아닐 때), pre_mode, pre_outside, pre_outside_mode, next_branches, other_series, exclusive_with, rewards(최대 3개 이름 + '외 n개'), progress`. 좌표는 DB 첫 위치 값이다.
 - `start[]`(시작 유의점, 머리 퀘스트마다 최대 3개): 최소 레벨, 레벨, 진영, 직업 제한, 종족 가능 여부, 시작 NPC·오브젝트·아이템과 좌표, 시리즈 밖 선행. `start_unknown`: 평판·소지 아이템 요구는 로컬 DB 에 없어 확인하지 못한다. 위키 `forever_note` 가 단계 퀘스트나 시작 NPC 에 있으면 35절 규칙대로 응답 맨 끝에 붙는다(가운데 단계 메모도 잡힌다).
 - `route[]`: 단계 순서대로 시작·완료 지점의 지도가 바뀌는 곳마다 `{ui_map_id, map_name, steps:[처음 n, 끝 n]}`. 253 은 한 구간(그늘숲 1~15)이다.
-- 12KB: 넘으면 단계는 자르지 않고 보상 → 완료 지점 좌표 → 위키 단계 설명 순으로 뺀다(`compact`). 허브 퀘스트 783 은 25단계로 11,850B `[관찰]`.
+- 12KB: 넘으면 단계는 자르지 않고 보상 → 완료 지점 좌표와 위키 단계 설명 → 단계 지점의 지도 이름 순으로 뺀다(`compact`). 허브 퀘스트 783 은 프로필·종족·직업 필터가 있어도 25단계 12,071B 다 `[관찰]`. 그래도 넘으면 `fit()` 이 단계 목록을 반으로 줄이고 `truncated: true` 를 붙인다(시리즈 상한 표시는 `series_truncated` 로 이름을 나눴다).
 - `local_quest` 의 `series_hint`(`acquire` 뒤 맨 끝): 대상이 완료(`gate.state=done`)가 아니고 시리즈가 3단계 이상일 때만 `{length, position, head, use}`. 잘린 시리즈의 위치는 조상 수로 센다.
 - 도구 응답 규약(질문 퀘스트가 미완료이고 `length` 3 이상이면 단계 개요, 현재 위치, 시작 유의점, 지역별 루트, 보상 요약을 답하고, 도구에 없는 정보는 '확인하지 못함')은 도구 설명에 있다.
 
 ### 36.4 하네스와 사전 조회
-- `QUEST_HARNESS` 는 994자라 1000자 모듈 예산(`test_prompt_budget`)에 문장을 더할 수 없다. 규약은 도구 설명(`TOOLS` 끝, 캐시 접두 뒤)에 두고, 질문에 연퀘 낱말(연퀘, 연속 퀘, 연계 퀘, 퀘스트 시리즈·체인, 전체 단계, 몇 단계, 시작 방법, 퀘스트 루트)이 있을 때만 `categories.SERIES_NOTICE`(134자)를 하네스 끝에 붙인다. 평가 세트 156문항 중 켜지는 문항은 CQ-057(하이잘 연퀘 시작 위치) 하나이고, 범주 골든 시험은 이 문장을 빼고 비교한다. 기본 시스템 프롬프트는 바꾸지 않았다.
+- `QUEST_HARNESS` 는 994자라 1000자 모듈 예산(`test_prompt_budget`)에 문장을 더할 수 없다. 규약은 도구 설명(`TOOLS` 끝, 캐시 접두 뒤)에 두고, 질문에 연퀘 낱말(연퀘, 연속 퀘, 연계 퀘, 퀘스트 시리즈·체인, 전체 단계, 몇 단계, 시작 방법, 퀘스트 루트)이 있고 범주에 퀘스트가 있을 때만 `categories.SERIES_NOTICE`(134자)를 하네스 끝에 붙인다(특성 "몇 단계", 전문기술 "시작하는 방법"에는 붙지 않는다). 평가 세트 156문항 중 켜지는 문항은 CQ-057(하이잘 연퀘 시작 위치) 하나이고, 범주 골든 시험은 이 문장을 빼고 비교한다. 기본 시스템 프롬프트는 바꾸지 않았다.
 - 사전 조회(`prefetch.py`): 질문에서 퀘스트 하나가 id 로 정해지고(`local_quest {id}` 하나) 그 시리즈가 3단계 이상이며 프로필 완료 목록에 대상이 없으면 `local_quest_series` 를 한 번 더 부른다. 연퀘 낱말이 없어도 켜진다. 엔티티당 2개 상한과 별도이고 전체 6개 상한 안이다. 블록에서는 단계를 한 줄씩 줄인다(`1. 은둔자(165) Lv25/17 일레인 카레빈@그늘숲 75.34,48.75 → 에이버크롬비 [done]`, 완료 NPC 좌표와 보상은 빼고 `steps_hint` 로 알린다).
-- 블록 예산: 6,000B 를 호출 수로 똑같이 나눈 몫이 기본이고, 짧은 본문이 남긴 몫은 긴 본문에 빌려준다(`_lend`). 남는 몫이 없거나 넘는 본문이 없으면 모든 호출이 기본 몫을 쓴다. 253 모의 실행(가짜 프로필, `local_quest`·`player_state`·`local_quest_series` 3호출) 블록 5,288B, 잘림 없음. 포에버 차이 메모가 블록 끝에 한 번만 실리는 구조(35절)는 그대로다.
-- 그래프 생성 시간이 사전 조회 예산(1.0초) 안에 든다. 모의 실행 전체 약 0.4~0.5초(어휘 적재 제외, 첫 호출) `[관찰]`.
+- 블록 예산: 6,000B 를 호출 수로 똑같이 나눈 몫이 기본이고, 짧은 본문이 남긴 몫은 긴 본문에 빌려준다(`_lend`). 남는 몫이 없거나 넘는 본문이 없으면 모든 호출이 기본 몫을 쓴다. 포에버 메모 줄 전체 크기는 빌려주지 않고 남긴다(시험: 396 시리즈를 함께 사전 조회해도 메모 두 항목이 잘리지 않는다). 이 배분은 시리즈만이 아니라 여러 호출이 있는 모든 사전 조회 블록에 적용된다. 253 모의 실행(가짜 프로필, `local_quest`·`player_state`·`local_quest_series` 3호출) 블록 5,288B, 잘림 없음. 포에버 차이 메모가 블록 끝에 한 번만 실리는 구조(35절)는 그대로다.
+- 비용: 미완료 연퀘 퀘스트를 id 로 묻는 질문은 의도와 상관없이 블록에 시리즈 본문 약 2~3KB 가 더 실린다(253 은 약 2.8KB).
+- 시간: 같은 프로세스에서 3호출 사전 조회는 첫 실행 57ms(그래프 생성 포함), 이후 15~17ms 다(어휘 적재 제외) `[관찰]`. 사전 조회 예산은 1.0초다.
 
 ### 36.5 시험
-`test_quest_series.py`(합성 DB 20건, 실제 DB 5건): 선형(키 순서, 단계 필드, 시작 유의점, 지도 구간 루트, 보상 요약, 완료한 대상에는 `series_use` 없음), 어느 단계로 물어도 같은 시리즈, 분기·합류(`next_branches`, `pre_mode=all`, 택일), 형제 갈래는 `other_series`·`pre_outside`, 순환 종료, 단일·둘짜리는 시리즈 아님, 반복 단계 제외, 다른 진영 단계 제외, 40단계 상한(25단계, 조상 19·자손 20), 이름 조회, 프로필 진행(`available_now`), 위키 체인 우선과 `local_chain` 불변, `forever_note` 맨 끝과 가운데 단계 메모, `series_hint`(미완료·3단계 이상만, 잘린 시리즈 위치), 사전 조회 추가 조건 4가지, 블록에서 시리즈가 잘리지 않음, `_lend`, 도구 등록. 실제 DB: 253 시리즈 15단계 순서·루트·보상, 165·159·252 로 물어도 같은 시리즈, 253 힌트, 175 위키 체인 우선(`stars-darkshire`), 783 상한, 253 사전 조회 블록. 그 밖에 도구 정의 해시(`test_sells_list` 앞 네 해시 불변, 전체 해시 `59d70250…` 추가), 도구 순서 단언(`test_roaming_tools`, `test_zone_xp`, `test_npc_absent`, `test_profession_tiers`, `test_forever_note`, `test_pvp_rank`, `test_tool_output`, 인덱스만 한 칸 옮기고 단언은 그대로), `test_categories`(연퀘 신호 4건과 골든 carve-out).
+`test_quest_series.py`(합성 DB 21건, 실제 DB 6건): 선형(키 순서, 단계 필드, 시작 유의점, 지도 구간 루트, 보상 요약, 완료한 대상에는 `series_use` 없음), 어느 단계로 물어도 같은 시리즈, 분기·합류(`next_branches`, `pre_mode=all`, 택일), 형제 갈래는 `other_series`·`pre_outside`, 순환 종료, 단일·둘짜리는 시리즈 아님, 반복 단계 제외, 다른 진영 단계 제외, 40단계 상한(25단계, 조상 19·자손 20), 이름 조회, 프로필 진행(`available_now`), 위키 체인 우선(대상이 위키 체인에 있을 때만)과 `local_chain` 불변, `forever_note` 맨 끝과 가운데 단계 메모, `series_hint`(미완료·3단계 이상만, 잘린 시리즈 위치), 사전 조회 추가 조건 4가지, 블록에서 시리즈가 잘리지 않음, `_lend`, 도구 등록. 실제 DB: 253 시리즈 15단계 순서·루트·보상, 165·159·252 로 물어도 같은 시리즈, 253 힌트, 175 위키 체인 우선(`stars-darkshire`), 783 상한(필터·프로필이 있어도 25단계), 396 사전 조회에서 포에버 메모 두 항목 보존, 253 사전 조회 블록. 그 밖에 도구 정의 해시(`test_sells_list` 앞 네 해시 불변, 전체 해시 `59d70250…` 추가), 도구 순서 단언(`test_roaming_tools`, `test_zone_xp`, `test_npc_absent`, `test_profession_tiers`, `test_forever_note`, `test_pvp_rank`, `test_tool_output`, 인덱스만 한 칸 옮기고 단언은 그대로), `test_categories`(연퀘 신호 4건과 골든 carve-out).
 
-### 36.6 모델 확인(구독 호출 2회) `[관찰]`
-`claude_runner.ask` 를 직접 2번 불렀다(서비스 8777 미사용, 실제 DB 복사본, 가짜 프로필, wowdb 끔). 질문은 연퀘 낱말이 없는 문장이다.
-1. "장의사의 신부 완료했어?"(1~12단계 완료, 401 완료 대기 프로필, `rewards`·`series_use` 추가 전 코드): 사전 조회가 시리즈를 함께 실었고, 답이 15단계 중 12단계까지 끝냈다는 것, 13단계 401 은 보고만 남았다는 것, 14단계 252 다음 253 순서를 단계 번호로 말했다. 추가 `player_state` 호출 없이 18.3초. 보상 요약은 없었다.
-2. "장의사의 신부 받을 수 있어?"(시리즈 단계 완료 없음 프로필, 최종 코드): 선행 252, 최소 레벨 20 충족, 165 로 시작하는 15단계 연퀘, 시작 NPC 633(그늘숲), 12~15단계 NPC 순서, 401 대기 조건은 '확인하지 못함'을 답했다. 27.7초. 보상 요약과 지역별 루트 문장은 따로 없었다(모든 단계가 그늘숲이다).
+### 36.6 모델 확인(구독 호출 2회)
+`claude_runner.ask` 를 직접 2번 불렀다(서비스 8777 미사용, 실제 DB 복사본, 가짜 프로필, wowdb 끔). 질문은 연퀘 낱말이 없는 문장이다. 답 문장은 `[관찰]`, 도구 경로는 아래처럼 `[미검증]` 이다.
+1. "장의사의 신부 완료했어?"(1~12단계 완료, 401 완료 대기 프로필, `rewards`·`series_use` 추가 전 코드): 답이 15단계 중 12단계까지 끝냈다는 것, 13단계 401 은 보고만 남았다는 것, 14단계 252 다음 253 순서를 단계 번호로 말했다. 18.3초. 보상 요약은 없었다. 결과에 도구 호출 수와 사전 조회 요약이 남지 않아(`tool_counts`, `prefetch` 가 비어 있다) 사전 조회가 시리즈를 실었는지, `player_state` 를 더 불렀는지는 확인하지 못했다 `[미검증]`. 답의 단계 번호와 진행 수는 시리즈 응답에만 있는 값이다.
+2. "장의사의 신부 받을 수 있어?"(시리즈 단계 완료 없음 프로필, `rewards`·`series_use` 추가 뒤 코드): 선행 252, 최소 레벨 20 충족, 165 로 시작하는 15단계 연퀘, 시작 NPC 633(그늘숲), 12~15단계 NPC 순서, 401 대기 조건은 '확인하지 못함'을 답했다. 27.7초. 보상 요약과 지역별 루트 문장은 따로 없었다(모든 단계가 그늘숲이다). 이 호출 뒤에 고친 것(대상 한정 `curated`, 메모 몫 보존, 퀘스트 범주 한정 안내, 압축 3단계)은 이 질문의 응답을 바꾸지 않는다.
 보상 요약을 빼는 경향은 2건으로는 판단할 수 없다. 점수 평가 세트에 연퀘 문항을 넣어 측정하는 일은 남았다.
 
 ### 36.7 한계 `[미검증]`
 1. 원천의 선행·후속 관계가 포에버 실제 진행 순서와 같은지는 게임에서 확인하지 않았다. 253 시리즈의 15단계 순서도 DB 값이다.
 2. 일일·주간 구분이 원천에 없어 반복 퀘스트 전체를 뺀다. 반복 표시가 없는 일일·주간 퀘스트가 있으면 시리즈에 들어간다.
 3. 평판 요구와 소지 아이템 요구는 로컬 DB 에 없다. 시작 유의점에서 '확인하지 못함'으로 둔다.
-4. 허브 퀘스트(후속이 수십 개인 시작 지역 퀘스트)는 시리즈라기보다 지역 진행 나무다. `shape=branched`, `truncated` 로 알리지만 답 품질은 확인하지 않았다.
+4. 허브 퀘스트(후속이 수십 개인 시작 지역 퀘스트)는 시리즈라기보다 지역 진행 나무다. `shape=branched`, `series_truncated` 로 알리지만 답 품질은 확인하지 않았다.
 5. 절 번호 36 은 다른 브랜치와 겹칠 수 있다. 병합할 때 정리한다.

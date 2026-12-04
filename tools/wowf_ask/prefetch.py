@@ -215,7 +215,8 @@ class PrefetchResult:
         notes_line = _notes_line(notes)
         reserve = min(len(notes_line.encode("utf-8")) + 1, NOTES_RESERVE) if notes_line else 0
         per = max(300, (cap - len(head.encode("utf-8")) - reserve) // len(ok) - 80)
-        caps = _lend(per, [len(b.encode("utf-8")) for b in bodies])
+        keep = max(0, len(notes_line.encode("utf-8")) + 1 - reserve) if notes_line else 0     # 메모 줄 전체는 빌려주지 않는다
+        caps = _lend(per, [len(b.encode("utf-8")) for b in bodies], keep)
         parts = []
         for c, body, cap_i in zip(ok, bodies, caps):
             line = f"- {c.tool.replace('mcp__', '').replace('__', '.')}({json.dumps(c.args, ensure_ascii=False)}): " \
@@ -251,10 +252,10 @@ NOTES_HEAD = "- 포에버 확인 메모(위 조회 전체에 해당, 한 번만 
 NOTES_RESERVE = 250        # 본문 예산에서 메모 몫으로 먼저 떼어 두는 바이트(본문은 나머지를 나눠 쓰고, 메모는 블록의 남은 예산까지 쓴다)
 
 
-def _lend(per: int, sizes: list) -> list:
+def _lend(per: int, sizes: list, keep: int = 0) -> list:
     """호출마다 본문 상한. 기본은 똑같이 per 이고, per 보다 짧은 본문이 남긴 몫을 per 를 넘는 본문에 작은 것부터 고르게 빌려준다.
     넘는 본문이 없거나 남는 몫이 없으면 모두 per 다(연퀘 시리즈처럼 긴 본문이 짧은 조회 옆에서 잘리지 않게)."""
-    slack = sum(max(0, per - n) for n in sizes)
+    slack = max(0, sum(max(0, per - n) for n in sizes) - keep)          # keep: 남는 몫 중 빌려주지 않고 남길 바이트(포에버 메모 줄)
     caps = [per] * len(sizes)
     big = sorted((i for i, n in enumerate(sizes) if n > per), key=lambda i: sizes[i])
     for k, i in enumerate(big):

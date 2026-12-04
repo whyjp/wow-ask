@@ -274,6 +274,8 @@ class SeriesNoticeTest(unittest.TestCase):
         self.assertIn("[퀘스트 하네스]", h)
         self.assertTrue(h.endswith(C.SERIES_NOTICE))
         self.assertNotIn(C.SERIES_NOTICE, C.harness_for({"text": "장의사의 신부 완료했어?"}))
+        for t in ("냉기 특성 몇 단계까지 찍어?", "재봉 숙련 올리기 시작하는 방법"):     # 퀘스트 범주가 아니면 붙이지 않는다
+            self.assertNotIn(C.SERIES_NOTICE, C.harness_for({"text": t}), t)
 
     def test_quest_harness_unchanged_within_budget(self):
         self.assertNotIn("local_quest_series", C.QUEST_HARNESS)          # 1000자 예산(994자)이라 퀘스트 하네스는 그대로 둔다
