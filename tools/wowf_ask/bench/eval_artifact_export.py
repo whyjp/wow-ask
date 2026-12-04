@@ -4,9 +4,11 @@
     python -X utf8 tools/wowf_ask/bench/eval_artifact_export.py --out <파일>      # 다른 곳에 쓰기
 
 점수 힐클라임은 중단했고, 페이지는 두 축(데이터 보강, 하네스 개선)을 보인다. 담는 표:
-- 평가: info, questions, checks, runs(보일 실행만), scores, check_results, noise(잡음 추정)
-- 로컬 DB: db_meta, db_tables, db_sources, db_checks (data/db/local.sqlite 를 읽기 전용으로 연다)
-- 손으로 관리하는 서술: gaps, harness_evidence, harness_items (eval_artifact_curated.json)
+- 평가: info, questions, checks, runs(보일 실행만), scores, check_results, noise(잡음 추정),
+  compare(두 실행 비교), recount(세트 v2·v3 라벨로 센 피할 수 있던 원격)
+- 로컬 DB: db_meta, db_tables, db_sources, db_checks (data/db/local.sqlite 를 읽기 전용으로 열고, 교차 검증은
+  build.check_validation 으로 지금 DB 에서 다시 계산한다. 못 돌리면 DB 의 마지막 빌드 보고서를 쓴다)
+- 손으로 관리하는 서술: gaps, harness_evidence, harness_items, tools (eval_artifact_curated.json)
 
 아티팩트를 열 수 있는 사람은 이 파일 전체를 읽을 수 있다. 그래서 필드를 하나씩 골라 담는다(허용 목록):
 질문 문구, 범주·난이도·분할, 필요 도구, 검증 항목 설명, 합성 상태 요약(종족/진영/직업/레벨/지역 이름, 개수),
@@ -33,6 +35,7 @@ if str(BENCH) not in sys.path:
     sys.path.insert(0, str(BENCH))
 
 import eval_common as C  # noqa: E402
+import eval_gap_compare as GC  # noqa: E402
 import eval_report_html as H  # noqa: E402
 import eval_score as SC  # noqa: E402
 
@@ -46,8 +49,9 @@ COLUMNS = {
     "questions": ["id", "category", "category_full", "difficulty", "split", "question", "needs", "source",
                   "expected_gap", "state", "n_checks"],
     "checks": ["key", "qid", "check_id", "type", "desc"],
-    "runs": ["tag", "seq", "utc", "commit", "note", "set_label", "n", "reps", "acc", "speed", "remote_mean",
-             "turns_mean", "cache_hit_mean", "cost_total", "cost_per_answer", "wall_s"],
+    "runs": ["tag", "seq", "utc", "commit", "note", "set_label", "scorer", "n", "reps", "acc", "speed", "remote_mean",
+             "local_only_pct", "remote_q", "avoidable_v3", "turns_mean", "cache_hit_mean", "cost_total",
+             "cost_per_answer", "wall_s"],
     "scores": ["key", "tag", "qid", "total", "sd", "n", *PARTS, "n_pass", "n_fail", "n_unclear", "failed_run",
                "pass_ids", "fail_ids", "unclear_ids", "infra_error", "acc", "speed", "remote_total", "remote_web",
                "remote_wowdb", "game_rpc", "local_only", "avoidable_remote", "schema_rejects", "turns", "cache_hit_ratio"],
@@ -58,9 +62,13 @@ COLUMNS = {
     "db_tables": ["table", "label", "rows"],
     "db_sources": ["key", "name", "ref", "license", "files", "provides", "added", "applied_at"],
     "db_checks": ["rule_id", "label", "severity", "klass", "compared", "disagree", "status"],
+    "db_build": ["key", "item", "result", "ok"],
+    "compare": ["key", "metric", "from_tag", "to_tag", "a", "b", "delta", "nd", "unit", "better", "tone", "note", "label"],
+    "recount": ["key", "tag", "n", "remote_q", "v2", "v3", "stored", "scorer"],
     "gaps": ["key", "area", "state", "evidence", "remaining", "doc", "label"],
     "harness_evidence": ["key", "item", "value", "unit", "note", "label"],
     "harness_items": ["key", "item", "aim", "metric", "risk", "state", "state_note", "label"],
+    "tools": ["key", "name", "grp", "state", "what", "aim", "label"],
 }
 
 
@@ -156,6 +164,43 @@ def noise_rows(root: Path, cur: dict) -> list:
     return out
 
 
+def fresh_rules(db_path: Path) -> list | None:
+    """build.py check 와 같은 교차 검증을 지금 DB 에서 다시 계산한다(DB 를 쓰지 않음). 못 돌리면 None."""
+    try:
+        wowf_db = str(C.REPO / "tools" / "wowf_db")
+        if wowf_db not in sys.path:
+            sys.path.insert(0, wowf_db)
+        import build as B  # noqa: E402
+        _ok, _msgs, report = B.check_validation(db_path=db_path)
+        return report or None
+    except Exception:  # 검증기를 못 불러도 내보내기는 계속한다(DB 의 마지막 빌드 보고서로 대신)
+        return None
+
+
+_CHECK_LINE = re.compile(r"^(.+?) (일치.*)$")
+
+
+def build_check_rows(db_path: Path) -> list:
+    """`build.py check` 를 읽기 전용으로 돌려 점검 줄(원천별 일치 여부)을 표로 만든다. 교차 검증 줄은 db_checks 가 따로 담는다."""
+    import subprocess
+    try:
+        p = subprocess.run([sys.executable, "-X", "utf8", str(C.REPO / "tools" / "wowf_db" / "build.py"), "check"],
+                           capture_output=True, text=True, encoding="utf-8", timeout=300, cwd=str(C.REPO))
+    except (OSError, subprocess.SubprocessError):
+        return []
+    rows = []
+    for line in p.stdout.splitlines():
+        line = line.strip()
+        if not line or line.startswith("교차 검증"):
+            continue
+        m = _CHECK_LINE.match(line)
+        item, result = (m.group(1), m.group(2)) if m else (line.split(" ")[0], line[len(line.split(" ")[0]):].strip())
+        rows.append({"key": f"b{len(rows) + 1:02d}", "item": item, "result": result, "ok": "일치" in result or p.returncode == 0})
+    rows.append({"key": f"b{len(rows) + 1:02d}", "item": "종료 코드", "result": f"{p.returncode}" + (" (통과)" if p.returncode == 0 else " (실패)"),
+                 "ok": p.returncode == 0})
+    return rows
+
+
 def db_tables(db_path: Path, cur: dict) -> dict:
     """로컬 DB 규모와 병합 출처, 교차 검증 결과. 읽기 전용으로만 연다. 값 내용은 읽지 않고 행 수와 meta 의 보고서만 쓴다."""
     import sqlite3
@@ -171,9 +216,11 @@ def db_tables(db_path: Path, cur: dict) -> dict:
     labels = cur.get("db_table_labels") or {}
     tables = [{"table": n, "label": labels.get(n, ""), "rows": c} for n, c in counts]
     rep = json.loads(meta.get("validation_report") or "{}")
+    fresh = fresh_rules(db_path)
+    rep_rules = fresh if fresh else (rep.get("rules") or [])
     rules = [{"rule_id": r["rule_id"], "label": (cur.get("db_check_labels") or {}).get(r["rule_id"], r["rule_id"]),
               "severity": r.get("severity"), "klass": r.get("other_class"), "compared": r.get("compared"),
-              "disagree": r.get("disagree"), "status": r.get("status")} for r in rep.get("rules") or []]
+              "disagree": r.get("disagree"), "status": r.get("status")} for r in rep_rules]
     stat = [x["status"] for x in rules]
 
     def when(key: str, note: str) -> str:
@@ -196,13 +243,61 @@ def db_tables(db_path: Path, cur: dict) -> dict:
              "size_mb": _r(db_path.stat().st_size / 1_000_000, 1), "n_tables": len(tables),
              "total_rows": sum(t["rows"] for t in tables), "n_sources": len(sources), "n_rules": len(rules),
              "n_pass": stat.count("pass"), "n_warn": stat.count("warn"), "n_fail": stat.count("fail")}]
-    return {"db_meta": info, "db_tables": tables, "db_sources": sources, "db_checks": rules}
+    return {"db_meta": info, "db_tables": tables, "db_sources": sources, "db_checks": rules, "db_build": build_check_rows(db_path)}
+
+
+def _gap_counts(sd_rows: list, gaps_new: dict, gaps_old: dict, reps: int) -> dict | None:
+    """저장된 scores.json 행의 remote_total 로, 지금 세트(v3)와 이전 라벨(gap_prev, v2)로 피할 수 있던 원격을 다시 센다.
+    문항 전체를 한 번씩 돌린 실행에만 센다(반복·일부 문항 실행은 None)."""
+    if reps != 1 or not sd_rows or {r.get("id") for r in sd_rows} != set(gaps_new):
+        return None
+    a, b = GC.recount(sd_rows, gaps_old), GC.recount(sd_rows, gaps_new)
+    return {"remote_q": b["remote"], "v2": a["avoidable"], "v3": b["avoidable"]}
+
+
+def compare_rows(cur: dict, history: dict, counts: dict) -> list:
+    """curated.compare 의 두 실행을 같은 지표로 나란히 놓는다. 방향(better)과 의미 있는 변화인지(tone)는 여기서 정한다."""
+    cfg = cur.get("compare") or {}
+    ta, tb = cfg.get("from"), cfg.get("to")
+    ha, hb = history.get(ta), history.get(tb)
+    if not (ha and hb):
+        return []
+    ca, cb = counts.get(ta) or {}, counts.get(tb) or {}
+    notes = cfg.get("notes") or {}
+    spec = [   # key, 이름, 값(a, b), 소수 자리, 단위, 낮을수록 좋음(lower)·높을수록 좋음(higher)·의미 없음(none)
+        ("avoidable_v3", "피할 수 있던 원격(세트 v3 라벨)", (ca.get("v3"), cb.get("v3")), 0, "문항", "lower"),
+        ("remote_q", "원격을 쓴 문항", (ca.get("remote_q"), cb.get("remote_q")), 0, "문항", "lower"),
+        ("remote_mean", "원격 호출", (ha.get("remote_mean"), hb.get("remote_mean")), 2, "회 / 질문", "lower"),
+        ("local_only", "로컬만으로 푼 문항", tuple(None if h.get("local_only_ratio") is None else h["local_only_ratio"] * 100
+                                                 for h in (ha, hb)), 1, "%", "higher"),
+        ("speed", "speed", (ha.get("speed"), hb.get("speed")), 1, "점", "higher"),
+        ("turns_mean", "턴", (ha.get("turns_mean"), hb.get("turns_mean")), 2, "턴 / 질문", "lower"),
+        ("acc", "acc", (ha.get("acc"), hb.get("acc")), 2, "점", "none"),
+    ]
+    out = []
+    for key, name, (a, b), nd, unit, better in spec:
+        if a is None or b is None:
+            continue
+        d = round(b - a, nd)
+        good = (d < 0) if better == "lower" else (d > 0)
+        tone = "flat" if better == "none" or d == 0 else ("good" if good else "bad")
+        out.append({"key": key, "metric": name, "from_tag": ta, "to_tag": tb, "a": round(a, nd), "b": round(b, nd),
+                    "delta": d, "nd": nd, "unit": unit, "better": better, "tone": tone,
+                    "note": notes.get(key, ""), "label": cfg.get("labels", {}).get(key, "관찰")})
+    return out
 
 
 def build(st: dict, root: Path, db_path: Path | None = None) -> dict:
     cur = load_curated()
     shown = cur["shown_tags"]
     history = {r["tag"]: r for r in SC.read_history(root) if isinstance(r.get("tag"), str)}
+    try:   # load_set 이 gap_prev 를 떨어뜨리므로 세트 파일에서 직접 읽는다
+        raw_set = json.loads(Path(st["path"]).read_text(encoding="utf-8")).get("questions") or []
+    except (OSError, ValueError, KeyError):
+        raw_set = []
+    gaps_new = {it["id"]: it.get("expected_gap") for it in st["questions"]}
+    gaps_old = {it["id"]: it.get("gap_prev", it.get("expected_gap")) for it in raw_set} or dict(gaps_new)
+    counts: dict = {}
     runs, scores, verdicts = [], [], []
     for i, tag in enumerate(shown):
         r = history.get(tag)
@@ -216,12 +311,17 @@ def build(st: dict, root: Path, db_path: Path | None = None) -> dict:
             except (OSError, ValueError):
                 sd = {}
         reps = max([int(x.get("rep", 0)) for x in sd.get("rows") or []] or [0]) + 1
+        counts[tag] = _gap_counts(sd.get("rows") or [], gaps_new, gaps_old, reps)
         n = r.get("n") or 0
         usd = (r.get("answer_usd") or 0) + (r.get("judge_usd") or 0)
         runs.append({"tag": tag, "seq": i + 1, "utc": r.get("utc"), "commit": r.get("commit"),
-                     "note": str(r.get("note") or "")[:200], "set_label": set_label(r, reps), "n": n, "reps": reps,
+                     "note": str(r.get("note") or "")[:200], "set_label": set_label(r, reps),
+                     "scorer": None if r.get("scorer") is None else int(r["scorer"]), "n": n, "reps": reps,
                      "acc": _r(r.get("acc")), "speed": _r(r.get("speed")),
-                     "remote_mean": _r(r.get("remote_mean"), 2), "turns_mean": _r(r.get("turns_mean"), 2),
+                     "remote_mean": _r(r.get("remote_mean"), 2),
+                     "local_only_pct": None if r.get("local_only_ratio") is None else _r(r["local_only_ratio"] * 100, 1),
+                     "remote_q": (counts.get(tag) or {}).get("remote_q"), "avoidable_v3": (counts.get(tag) or {}).get("v3"),
+                     "turns_mean": _r(r.get("turns_mean"), 2),
                      "cache_hit_mean": _r(r.get("cache_hit_mean"), 3), "cost_total": _r(usd, 2),
                      "cost_per_answer": _r(usd / (n * reps), 4) if n else None,
                      "wall_s": None if r.get("wall_s") is None else int(round(float(r["wall_s"])))})
@@ -229,6 +329,18 @@ def build(st: dict, root: Path, db_path: Path | None = None) -> dict:
             s, v = score_tables(tag, sd)
             scores += s
             verdicts += v
+    recount = []
+    for tag in cur.get("recount_tags") or []:
+        r = history.get(tag)
+        try:
+            rows = json.loads((root / tag / "scores.json").read_text(encoding="utf-8")).get("rows") or []
+        except (OSError, ValueError):
+            rows = []
+        c = counts.get(tag) or _gap_counts(rows, gaps_new, gaps_old, 1)
+        if r is None or c is None:
+            continue
+        recount.append({"key": tag, "tag": tag, "n": len(rows), "remote_q": c["remote_q"], "v2": c["v2"], "v3": c["v3"],
+                        "stored": r.get("avoidable_remote"), "scorer": None if r.get("scorer") is None else int(r["scorer"])})
     questions, checks = [], []
     for it in st["questions"]:
         questions.append({"id": it["id"], "category": SC.cat_key(it["category"]), "category_full": it["category"],
@@ -244,8 +356,10 @@ def build(st: dict, root: Path, db_path: Path | None = None) -> dict:
              "question_base": cur["question_base"], "question_latest": cur["question_latest"]}]
     tables = {"info": info, "questions": questions, "checks": checks, "runs": runs, "scores": scores,
               "check_results": verdicts, "noise": noise_rows(root, cur),
+              "compare": compare_rows(cur, history, counts), "recount": recount,
               **db_tables(db_path or C.default_db(), cur),
-              "gaps": cur["gaps"], "harness_evidence": cur["harness_evidence"], "harness_items": cur["harness_items"]}
+              "gaps": cur["gaps"], "harness_evidence": cur["harness_evidence"], "harness_items": cur["harness_items"],
+              "tools": cur.get("tools") or []}
     code = Path(__file__).read_text(encoding="utf-8")
     meta = [{"label": "eval_artifact_export.py", "value": code, "type": "code", "lang": "python"},
             {"label": "입력", "value": "평가 루트의 history.jsonl, <tag>/scores.json, 문항 세트 " + st["path"].name

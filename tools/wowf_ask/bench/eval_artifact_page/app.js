@@ -12,9 +12,13 @@ dash.loader('db_meta', { description: '내보내기 파일의 db_meta 표(로컬
 dash.loader('db_tables', { description: '내보내기 파일의 db_tables 표(로컬 DB 표별 행 수)', fn: ({ answer }) => { const t = answer && answer.tables && answer.tables.db_tables; if (!t) throw new Error('내보내기 파일에 db_tables 표가 없다'); return { columns: t.columns, data: t.rows, meta: answer.meta || [] }; } });
 dash.loader('db_sources', { description: '내보내기 파일의 db_sources 표(병합한 출처)', fn: ({ answer }) => { const t = answer && answer.tables && answer.tables.db_sources; if (!t) throw new Error('내보내기 파일에 db_sources 표가 없다'); return { columns: t.columns, data: t.rows, meta: answer.meta || [] }; } });
 dash.loader('db_checks', { description: '내보내기 파일의 db_checks 표(교차 검증 규칙별 결과)', fn: ({ answer }) => { const t = answer && answer.tables && answer.tables.db_checks; if (!t) throw new Error('내보내기 파일에 db_checks 표가 없다'); return { columns: t.columns, data: t.rows, meta: answer.meta || [] }; } });
+dash.loader('db_build', { description: '내보내기 파일의 db_build 표(build.py check 의 점검 줄)', fn: ({ answer }) => { const t = answer && answer.tables && answer.tables.db_build; if (!t) throw new Error('내보내기 파일에 db_build 표가 없다'); return { columns: t.columns, data: t.rows, meta: answer.meta || [] }; } });
+dash.loader('compare', { description: '내보내기 파일의 compare 표(두 실행의 같은 지표, 방향과 변화의 의미)', fn: ({ answer }) => { const t = answer && answer.tables && answer.tables.compare; if (!t) throw new Error('내보내기 파일에 compare 표가 없다'); return { columns: t.columns, data: t.rows, meta: answer.meta || [] }; } });
+dash.loader('recount', { description: '내보내기 파일의 recount 표(실행별 피할 수 있던 원격 호출을 세트 v2·v3 라벨로 센 값)', fn: ({ answer }) => { const t = answer && answer.tables && answer.tables.recount; if (!t) throw new Error('내보내기 파일에 recount 표가 없다'); return { columns: t.columns, data: t.rows, meta: answer.meta || [] }; } });
 dash.loader('gaps', { description: '내보내기 파일의 gaps 표(데이터 공백과 채움 상태, 손으로 관리)', fn: ({ answer }) => { const t = answer && answer.tables && answer.tables.gaps; if (!t) throw new Error('내보내기 파일에 gaps 표가 없다'); return { columns: t.columns, data: t.rows, meta: answer.meta || [] }; } });
 dash.loader('harness_evidence', { description: '내보내기 파일의 harness_evidence 표(하네스 근거 수치, 손으로 관리)', fn: ({ answer }) => { const t = answer && answer.tables && answer.tables.harness_evidence; if (!t) throw new Error('내보내기 파일에 harness_evidence 표가 없다'); return { columns: t.columns, data: t.rows, meta: answer.meta || [] }; } });
 dash.loader('harness_items', { description: '내보내기 파일의 harness_items 표(하네스 개선별 상태, 손으로 관리)', fn: ({ answer }) => { const t = answer && answer.tables && answer.tables.harness_items; if (!t) throw new Error('내보내기 파일에 harness_items 표가 없다'); return { columns: t.columns, data: t.rows, meta: answer.meta || [] }; } });
+dash.loader('tools', { description: '내보내기 파일의 tools 표(wowlocal 도구 목록, 손으로 관리)', fn: ({ answer }) => { const t = answer && answer.tables && answer.tables.tools; if (!t) throw new Error('내보내기 파일에 tools 표가 없다'); return { columns: t.columns, data: t.rows, meta: answer.meta || [] }; } });
 
 // ---------------------------------------------------------------- 계산
 dash.calc('gap_summary', {
@@ -24,6 +28,26 @@ dash.calc('gap_summary', {
   fn: (gaps) => {
     const n = (s) => gaps.filter((g) => g.state === s).length;
     return [{ key: 'all', filled: n('채움'), partial: n('일부 남음'), remote: n('원격 유지'), skipped: n('하지 않음') }];
+  },
+});
+
+dash.calc('harness_summary', {
+  inputs: ['harness_items'],
+  title: '하네스 개선 상태별 개수',
+  description: '개선별 상태 표에서 완료, 측정만, 그 밖의 줄 수',
+  fn: (items) => {
+    const n = (s) => items.filter((h) => h.state === s).length;
+    return [{ key: 'all', done: n('완료'), measured: n('측정만'), other: items.length - n('완료') - n('측정만') }];
+  },
+});
+
+dash.calc('tool_summary', {
+  inputs: ['tools'],
+  title: '로컬 도구 개수',
+  description: '도구 표의 전체 줄 수와 iter-03 대비 신규 줄 수, 그 차이(기존)',
+  fn: (tools) => {
+    const nNew = tools.filter((t) => t.state === '신규').length;
+    return [{ key: 'all', n: tools.length, n_new: nNew, n_old: tools.length - nNew }];
   },
 });
 
@@ -53,12 +77,14 @@ window.hc = {
     usd2: (v) => '$' + d3.format(',.2f')(v), usd3: (v) => '$' + d3.format('.4f')(v),
     text: (v) => String(v), time: (v) => String(v).slice(0, 16).replace('T', ' '),
     auto: (v) => (Number.isInteger(v) ? d3.format(',')(v) : d3.format(',.3~f')(v)),
+    ban: (v) => '판 ' + v,
   },
   f1: (v) => (v === null || v === undefined ? '—' : Number(v).toFixed(1)),
   sign: (v) => (v === null || v === undefined ? '—' : (v > 0 ? '+' : '') + Number(v).toFixed(1)),
   tone: (v) => (v === null || v === undefined || Math.abs(v) < 0.05 ? 'hc-flat' : v > 0 ? 'hc-up' : 'hc-down'),
   settle: (el, st) => { if (st !== 'loading') el.classList.remove('dash-skeleton'); },
   stateTone: { '채움': 'hc-s-ok', '일부 남음': 'hc-s-warn', '남음': 'hc-s-bad', '원격 유지': 'hc-s-mute', '하지 않음': 'hc-s-mute',
+    '신규': 'hc-s-info', '기존': 'hc-s-mute',
     '완료': 'hc-s-ok', '일부 병합': 'hc-s-warn', '진행 중': 'hc-s-warn', '설계 완료': 'hc-s-info', '측정만': 'hc-s-mute', '미착수': 'hc-s-mute' },
   statusText: { pass: '통과', warn: '경고', fail: '실패' },
   statusTone: { pass: 'hc-s-ok', warn: 'hc-s-warn', fail: 'hc-s-bad' },
@@ -144,6 +170,16 @@ dash.draw('rows', (tb) => {
         td.appendChild(chip);
       } else if (c.fmt === 'sev') {
         td.textContent = hc.sevText[v] || String(v);
+      } else if (c.fmt === 'okb') {
+        const chip = document.createElement('span');
+        chip.className = 'hc-chip ' + (v ? 'hc-s-ok' : 'hc-s-bad');
+        chip.textContent = v ? '✓ 통과' : '✕ 실패';
+        td.appendChild(chip);
+      } else if ((c.fmt === 'ndv' || c.fmt === 'ndsign') && typeof v === 'number') {
+        // 소수 자리는 행이 정한다(nd). 변화 열은 부호를 붙이고, 색은 행의 tone(good, bad, flat)을 따른다
+        const nd = Number.isInteger(r.nd) ? r.nd : 1;
+        td.textContent = (c.fmt === 'ndsign' && v > 0 ? '+' : '') + d3.format(',.' + nd + 'f')(v);
+        if (c.fmt === 'ndsign') td.classList.add(r.tone === 'good' ? 'hc-up' : r.tone === 'bad' ? 'hc-down' : 'hc-flat');
       } else if (v === null || v === undefined || v === '') {
         td.textContent = '—';
       } else {

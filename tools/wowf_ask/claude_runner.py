@@ -1531,7 +1531,7 @@ def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = 
         for c in pf.calls:
             tool_events.append({"name": PREFIX_PREFETCH + c.tool, "body": c.body, "ok": bool(c.ok), "ms": c.ms,
                                 "input": json.dumps(c.args, ensure_ascii=False)[:240]})
-    wdog = _wdg.Watchdog(stall_limits, hard_cap=timeout, clock=clock)
+    wdog = _wdg.Watchdog(stall_limits, hard_cap=timeout, clock=clock, trace=bool(os.environ.get("WOWF_WATCHDOG_TRACE")))
     stalled: list = []
     stop_watch = threading.Event()
 
@@ -1680,6 +1680,8 @@ def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = 
     now = clock()
     wd = wd_calls + [{"ok": False, "ms": int((now - t) * 1000), "pending": True} for t in wd_started.values()]
     sch = {"schema_rejects": len(schema_errs), "schema_errors": schema_errs[:3], "schema_accepted": bool(accepted)}
+    if wdog.trace_on:                # 진단(WOWF_WATCHDOG_TRACE=1): 이벤트 종류·시각·message.id 만
+        sch["watchdog_trace"] = wdog.trace
     if stalled and not accepted:   # 멈춘 wowdb 호출은 wd 에 pending 으로 남아 서킷 브레이커가 실패로 센다
         st = dict(stalled[0])
         st.pop("tool_use_id", None)

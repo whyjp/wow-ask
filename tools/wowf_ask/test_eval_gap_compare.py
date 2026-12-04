@@ -21,7 +21,7 @@ class TestRecount(unittest.TestCase):
 
     def test_set_v3_relabels_web_questions_and_keeps_history(self):
         doc = json.loads(SET.read_text(encoding="utf-8"))
-        self.assertEqual(doc["version"], 3)
+        self.assertGreaterEqual(doc["version"], 3)   # v4 이후도 v3 의 재분류를 유지
         by = {q["id"]: q for q in doc["questions"]}
         for i in WEB_IDS:
             self.assertEqual((by[i]["expected_gap"], by[i]["gap_prev"]), ("web", "data"), i)

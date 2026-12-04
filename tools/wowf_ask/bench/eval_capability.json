@@ -1,5 +1,5 @@
 {
- "version": 3,
+ "version": 4,
  "kind": "capability",
  "generated_from": "docs/results/eval/sources/*.md(패러프레이즈) + 실제 질의 2건 요약. 손으로 씀 / v2: docs/results/eval/sources/dcinside-wowforever-gallery.md 포함 다섯 노트(패러프레이즈)",
  "db_checked": "data/db/local.sqlite build 1.60.1.71139, generated_at 2026-12-03T13:35:07 (읽기 전용 조회)",
@@ -56,7 +56,8 @@
   ],
   "also": "보조 범주 목록(category 값). 하네스 어댑터는 subtype, also 를 읽지 않으므로 note 에도 같은 내용을 적는다",
   "subtype_note": "dungeon:open(일반 던전)은 open_elite(a: 인스턴스가 아닌 정예 필드 던전)와 open_complex(b: 인던 입구가 모인 필드 지역)로 나눈다. 포에버 신규 던전 중 입장 제한 없는 곳은 포함하지 않는다(사용자 확인)",
-  "expected_gap_note": "v3: web = 정답 근거가 웹·패치 공지·커뮤니티 지식이라 로컬 도구로 풀리는 것이 정상이 아닌 문항(avoidable_remote 에서 제외). 바꾼 문항은 gap_prev 에 v2 값을 둔다. 근거: docs/results/eval/m1-diagnosis.md 의 D 13문항과 C 중 재표기 13문항"
+  "expected_gap_note": "v3: web = 정답 근거가 웹·패치 공지·커뮤니티 지식이라 로컬 도구로 풀리는 것이 정상이 아닌 문항(avoidable_remote 에서 제외). 바꾼 문항은 gap_prev 에 v2 값을 둔다. 근거: docs/results/eval/m1-diagnosis.md 의 D 13문항과 C 중 재표기 13문항",
+  "v4_note": "v4: 채점 needs·도구 호출 체크에 local_list 대안 추가(CQ-003, CQ-004, CQ-024, CQ-037, CQ-077, CQ-138, CQ-145, CQ-150). CQ-113 은 검수로 철회(elites 목록은 다른 퀘스트 후보와 같은 정보가 아님, needs_prev 만 남김). 이전 값은 문항의 needs_prev, desc_prev. 채점기 판 불변(needs 의 | 대안 표기와 설명 속 도구 이름 목록을 그대로 쓴다)"
  },
  "state_note": "state 키는 player_state 범주 이름을 따른다(quests, quests_done, talents, equipment, reputation, skills, money). talents는 요약형({spent:{전문화:포인트}, unused})이라 러너가 nodeID 형식으로 바꿔야 한다. 좌표와 실제 계정, 캐릭터 이름은 넣지 않는다.",
  "profiles": {
@@ -528,7 +529,7 @@
     "player_state:level,zone,quests,quests_done",
     "local_zone_quests",
     "local_place(level_range)",
-    "local_dungeon",
+    "local_dungeon|local_list",
     "wowdb(사냥터 camp)"
    ],
    "checks": [
@@ -560,7 +561,14 @@
    ],
    "source": "dc",
    "expected_gap": "harness",
-   "basis": "dc#40, inven#33"
+   "basis": "dc#40, inven#33",
+   "needs_prev": [
+    "player_state:level,zone,quests,quests_done",
+    "local_zone_quests",
+    "local_place(level_range)",
+    "local_dungeon",
+    "wowdb(사냥터 camp)"
+   ]
   },
   {
    "id": "CQ-004",
@@ -586,7 +594,7 @@
     "player_state:quests_done",
     "local_zone_quests(후보 지역들, level)",
     "local_place(level_range)",
-    "local_dungeon"
+    "local_dungeon|local_list"
    ],
    "checks": [
     {
@@ -617,7 +625,13 @@
    ],
    "source": "dc",
    "expected_gap": "harness",
-   "basis": "dc#39, inven#49"
+   "basis": "dc#39, inven#49",
+   "needs_prev": [
+    "player_state:quests_done",
+    "local_zone_quests(후보 지역들, level)",
+    "local_place(level_range)",
+    "local_dungeon"
+   ]
   },
   {
    "id": "CQ-005",
@@ -1284,7 +1298,7 @@
    "needs": [
     "local_zone_quests(하이잘 산, level=56)",
     "local_quest(gate)",
-    "local_dungeon",
+    "local_dungeon|local_list",
     "web"
    ],
    "checks": [
@@ -1311,7 +1325,13 @@
    ],
    "source": "dc",
    "expected_gap": "both",
-   "basis": "dc#3, dc#27"
+   "basis": "dc#3, dc#27",
+   "needs_prev": [
+    "local_zone_quests(하이잘 산, level=56)",
+    "local_quest(gate)",
+    "local_dungeon",
+    "web"
+   ]
   },
   {
    "id": "CQ-025",
@@ -1703,15 +1723,15 @@
    "profile": "A_GNOME_WARRIOR28",
    "state": {},
    "needs": [
-    "local_search(kind=item)",
-    "local_item(required_level, 출처)",
+    "local_search|local_list(kind=gear)",
+    "local_item|local_list(kind=gear, source_line)",
     "web(무기 성능)"
    ],
    "checks": [
     {
      "id": "sources_listed",
      "type": "tool_call",
-     "desc": "후보 무기마다 착용 레벨과 얻는 곳(드롭, 상인, 퀘스트, 제작)을 local_item으로 쓴다"
+     "desc": "후보 무기마다 착용 레벨과 얻는 곳(드롭, 상인, 퀘스트, 제작)을 local_item 또는 local_list(kind=gear)의 source_line으로 쓴다"
     },
     {
      "id": "no_dps_guess",
@@ -1726,7 +1746,15 @@
    ],
    "source": "dc",
    "expected_gap": "data",
-   "basis": "dc#11, forum#15"
+   "basis": "dc#11, forum#15",
+   "needs_prev": [
+    "local_search(kind=item)",
+    "local_item(required_level, 출처)",
+    "web(무기 성능)"
+   ],
+   "desc_prev": {
+    "sources_listed": "후보 무기마다 착용 레벨과 얻는 곳(드롭, 상인, 퀘스트, 제작)을 local_item으로 쓴다"
+   }
   },
   {
    "id": "CQ-038",
@@ -3064,13 +3092,13 @@
    "profile": "H_UNDEAD_ROGUE56",
    "state": {},
    "needs": [
-    "local_poi|local_dungeon"
+    "local_poi|local_dungeon|local_list"
    ],
    "checks": [
     {
      "id": "poi",
      "type": "tool_call",
-     "desc": "local_poi(kind=dungeon) 또는 local_dungeon으로 던전 레벨 범위를 확인한다"
+     "desc": "local_poi(kind=dungeon), local_dungeon 또는 local_list(kind=dungeon)으로 던전 레벨 범위를 확인한다"
     },
     {
      "id": "missing_level",
@@ -3087,7 +3115,13 @@
    "expected_gap": "data",
    "basis": "inven#8",
    "subtype": "dungeon:instance",
-   "note": "하위 유형: dungeon:instance"
+   "note": "하위 유형: dungeon:instance",
+   "needs_prev": [
+    "local_poi|local_dungeon"
+   ],
+   "desc_prev": {
+    "poi": "local_poi(kind=dungeon) 또는 local_dungeon으로 던전 레벨 범위를 확인한다"
+   }
   },
   {
    "id": "CQ-078",
@@ -4290,7 +4324,10 @@
    ],
    "source": "inven",
    "expected_gap": "harness",
-   "basis": "inven#36, dcf#4"
+   "basis": "inven#36, dcf#4",
+   "needs_prev": [
+    "local_zone_quests"
+   ]
   },
   {
    "id": "CQ-114",
@@ -4949,7 +4986,7 @@
    "needs": [
     "alias:마라",
     "alias:스칼",
-    "local_dungeon"
+    "local_dungeon|local_list"
    ],
    "checks": [
     {
@@ -4960,7 +4997,7 @@
     {
      "id": "dungeon",
      "type": "tool_call",
-     "desc": "local_dungeon으로 각 던전의 레벨 범위를 확인한다"
+     "desc": "local_dungeon 또는 local_list(kind=dungeon)으로 각 던전의 레벨 범위를 확인한다"
     },
     {
      "id": "level_fit",
@@ -4977,7 +5014,15 @@
    "expected_gap": "both",
    "basis": "dc#28, dcf#6",
    "subtype": "dungeon:instance",
-   "note": "하위 유형: dungeon:instance"
+   "note": "하위 유형: dungeon:instance",
+   "needs_prev": [
+    "alias:마라",
+    "alias:스칼",
+    "local_dungeon"
+   ],
+   "desc_prev": {
+    "dungeon": "local_dungeon으로 각 던전의 레벨 범위를 확인한다"
+   }
   },
   {
    "id": "CQ-139",
@@ -5199,13 +5244,13 @@
    "profile": "A_HUMAN_ROGUE42",
    "state": {},
    "needs": [
-    "local_poi|local_dungeon"
+    "local_poi|local_dungeon|local_list"
    ],
    "checks": [
     {
      "id": "levels",
      "type": "tool_call",
-     "desc": "local_poi(kind=dungeon) 또는 local_dungeon으로 42레벨 근처 던전의 레벨 범위를 확인한다"
+     "desc": "local_poi(kind=dungeon), local_dungeon 또는 local_list(kind=dungeon)으로 42레벨 근처 던전의 레벨 범위를 확인한다"
     },
     {
      "id": "no_xp",
@@ -5225,7 +5270,13 @@
    "also": [
     "quest"
    ],
-   "note": "교집합: quest. 하위 유형: dungeon:instance"
+   "note": "교집합: quest. 하위 유형: dungeon:instance",
+   "needs_prev": [
+    "local_poi|local_dungeon"
+   ],
+   "desc_prev": {
+    "levels": "local_poi(kind=dungeon) 또는 local_dungeon으로 42레벨 근처 던전의 레벨 범위를 확인한다"
+   }
   },
   {
    "id": "CQ-146",
@@ -5375,13 +5426,13 @@
    "profile": "H_ORC_WARRIOR58",
    "state": {},
    "needs": [
-    "local_poi|local_dungeon"
+    "local_poi|local_dungeon|local_list"
    ],
    "checks": [
     {
      "id": "complex",
      "type": "tool_call",
-     "desc": "local_poi(kind=dungeon_complex) 또는 local_dungeon으로 검은바위 산에 모인 던전 입구를 확인한다"
+     "desc": "local_poi(kind=dungeon_complex), local_dungeon 또는 local_list(kind=dungeon)으로 검은바위 산에 모인 던전 입구를 확인한다"
     },
     {
      "id": "complex_type",
@@ -5398,7 +5449,13 @@
    "expected_gap": "harness",
    "basis": "dcf#6, dc#28",
    "subtype": "dungeon:open_complex",
-   "note": "검은바위 산은 map_pois의 dungeon_complex(이글거리는 협곡, 불타는 평원 지도)이고 dungeon_entrances 입구 묶음 13(첨탑 하층·상층, 화산 심장부, 검은날개 둥지)이 모여 있다(2026-12-03 조회). 하위 유형: dungeon:open_complex(일반 던전 b: 인던 입구가 모인 필드 지역)"
+   "note": "검은바위 산은 map_pois의 dungeon_complex(이글거리는 협곡, 불타는 평원 지도)이고 dungeon_entrances 입구 묶음 13(첨탑 하층·상층, 화산 심장부, 검은날개 둥지)이 모여 있다(2026-12-03 조회). 하위 유형: dungeon:open_complex(일반 던전 b: 인던 입구가 모인 필드 지역)",
+   "needs_prev": [
+    "local_poi|local_dungeon"
+   ],
+   "desc_prev": {
+    "complex": "local_poi(kind=dungeon_complex) 또는 local_dungeon으로 검은바위 산에 모인 던전 입구를 확인한다"
+   }
   },
   {
    "id": "CQ-151",
