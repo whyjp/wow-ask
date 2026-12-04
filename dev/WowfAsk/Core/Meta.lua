@@ -448,7 +448,7 @@ function A.PersonaSet(name, style)
   local sent = A.Emit("PERSONA", { { "op", "set" }, { "n", name }, { "s", style } })
   if not sent then return false, "send" end
   local p = personaDb()
-  p.name, p.style, p.pending, p.at = name, style, true, A.Now()
+  p.name, p.style, p.pending, p.unconfirmed, p.at = name, style, true, true, A.Now()
   p.rejectMsg, p.rejectCode = nil, nil   -- 새로 보냈으니 이전 거부 문구는 지난 일이다(번호 seenReject 는 유지)
   return true
 end
@@ -459,7 +459,7 @@ function A.PersonaClear()
   local sent = A.Emit("PERSONA", { { "op", "clear" } })
   if not sent then return false, "send" end
   local p = personaDb()
-  p.name, p.style, p.pending, p.at = nil, nil, true, A.Now()
+  p.name, p.style, p.pending, p.unconfirmed, p.at = nil, nil, true, true, A.Now()
   p.rejectMsg, p.rejectCode = nil, nil
   return true
 end
@@ -470,6 +470,12 @@ function A.PersonaPending()
   local p = personaDb()
   if p.pending and (A.Now() - (p.at or 0)) > A.PERSONA_PENDING_SEC then p.pending = nil end
   return p.pending == true
+end
+
+-- 서버가 받았다고 확인하지 못한 값이 있는가. pending 은 60초 뒤 거울 보호가 풀리지만 이 표시는 서버가 같은 값을 돌려주거나 거부하거나,
+-- 시간이 지난 뒤 다른 값을 돌려줄 때(= 서버 값이 정답이 됐을 때)까지 남는다. 설정 탭은 이 값이 true 인 동안 '저장됨'을 보이지 않는다.
+function A.PersonaUnconfirmed()
+  return personaDb().unconfirmed == true
 end
 
 -- 마지막 서버 거부: 사유 코드, 문구, 번호. 없으면 nil. 설정 탭이 상태 줄에 쓴다(번호가 바뀌면 새 거부)
@@ -487,15 +493,15 @@ function A.PersonaSync(rec)
   local p = personaDb()
   local n = type(rec.pn) == "string" and rec.pn or nil
   local s = type(rec.ps) == "string" and rec.ps or nil
-  if p.pending then
+  if p.pending or p.unconfirmed then
     -- 서버 레코드는 빈 필드를 아예 싣지 않는다(nil). 보낸 값의 빈 문자열과 같은 것으로 비교한다
-    if ((n or "") == (p.name or "") and (s or "") == (p.style or "")) or (A.Now() - (p.at or 0)) > A.PERSONA_PENDING_SEC then p.pending = nil end
+    if ((n or "") == (p.name or "") and (s or "") == (p.style or "")) or (A.Now() - (p.at or 0)) > A.PERSONA_PENDING_SEC then p.pending, p.unconfirmed = nil, nil end
   end
   if not p.pending then p.name, p.style = n, s end
   local pr = tonumber(rec.pr)
   if pr and pr ~= p.seenReject and type(rec.pe) == "string" then
     p.seenReject = pr
-    p.pending, p.name, p.style = nil, n, s    -- 거부된 값은 서버에 없다. 거울을 서버 값으로 되돌린다
+    p.pending, p.unconfirmed, p.name, p.style = nil, nil, n, s    -- 거부된 값은 서버에 없다. 거울을 서버 값으로 되돌린다
     p.rejectCode, p.rejectMsg = rec.pe, type(rec.pm) == "string" and rec.pm or ""
     if type(A.Notice) == "function" then
       pcall(A.Notice, type(rec.pm) == "string" and rec.pm ~= "" and ("페르소나를 저장하지 못했습니다. " .. rec.pm) or "페르소나를 저장하지 못했습니다.")
@@ -503,6 +509,7 @@ function A.PersonaSync(rec)
     if type(A.ui) == "table" and type(A.ui.refreshPersonaTab) == "function" then pcall(A.ui.refreshPersonaTab) end   -- 열려 있는 설정 탭에 거부 문구
     return rec.pe
   end
+  if type(rec.pe) ~= "string" then p.rejectCode, p.rejectMsg = nil, nil end   -- 서버에 남은 거부가 없다(그 뒤 대시보드나 게임에서 저장에 성공했다): 지난 거부 문구를 지운다
   if type(A.ui) == "table" and type(A.ui.refreshPersonaTab) == "function" then pcall(A.ui.refreshPersonaTab) end   -- 전송함 -> 저장됨
   return nil
 end

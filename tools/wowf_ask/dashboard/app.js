@@ -2819,7 +2819,7 @@
     PS.els.reset = h('button', { type: 'button', class: 'btn btn-ghost', on: { click: () => psSend('DELETE') } }, '초기화하기');
     PS.els.status = h('p', { class: 'persona-status', role: 'status', 'aria-live': 'polite' });
     form.appendChild(h('div', { class: 'persona-actions' }, PS.els.save, PS.els.reset, PS.els.status));
-    form.appendChild(h('p', { class: 'muted persona-hint' }, '지시문, 기호(괄호, 따옴표, 슬래시 등), 주소는 서버가 검수해서 저장하지 않습니다. 한글, 영문, 숫자와 ~ ! ? . , \' 만 쓸 수 있습니다.'));
+    form.appendChild(h('p', { class: 'muted persona-hint' }, '지시문, 기호(괄호, 따옴표, 슬래시 등), 주소는 서버가 검수해서 저장하지 않습니다. 한글, 영문, 숫자와 ~ ! ? . , - \' 만 쓸 수 있습니다.'));
     body.appendChild(form);
     PS.synced = false;
   }

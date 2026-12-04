@@ -1,7 +1,7 @@
 -- WowfAsk UI/Persona: 설정 > 페르소나 탭 본문 (docs/11 38.9). 호칭(12자)과 말투(40자) 입력칸, 글자 수, 저장, 초기화, 샘플 버튼 줄, 상태 줄.
 -- 값의 원천은 백엔드 저장소 하나다. 이 화면은 A.PersonaGet/Set/Clear(Core/Meta.lua)만 부르고 서버 검수 결과는 거울(WowfAskDB.persona)로 받는다.
 -- "보냄 != 저장됨": 저장 버튼은 PERSONA 프레임을 보낼 뿐이다. 서버가 받았는지는 다음 질문의 답 레코드로 확인되므로,
---   그 전에는 '전송함', 서버 값과 같아지면 '서버에 저장됨', 서버가 거부하면 거부 문구를 보여 준다(A.PersonaPending / A.PersonaRejected).
+--   그 전에는 '전송함', 서버 값과 같아지면 '서버에 저장됨', 서버가 거부하면 거부 문구를 보여 준다(A.PersonaUnconfirmed / A.PersonaRejected).
 -- Settings.lua 가 U.buildPersonaTab(parent) 를 부르고(parent 폭 540, 내용 높이 상한 384), 설정을 열거나 거울이 바뀔 때마다 U.refreshPersonaTab() 을 부른다.
 local A = WowfAsk
 local U = A.ui
@@ -65,7 +65,7 @@ local function statusLine()
   if code then
     return "저장하지 못했습니다. " .. (msg ~= "" and msg or "내용을 바꿔 다시 시도해 주세요."), "warn"
   end
-  if A.PersonaPending() then return "전송함. 다음 질문의 답이 오면 서버에 저장됐는지 확인합니다.", "dim" end
+  if A.PersonaUnconfirmed() then return "전송함. 다음 질문의 답이 오면 서버에 저장됐는지 확인합니다.", "dim" end   -- 60초가 지나도 서버 확인 전에는 저장됨이라 하지 않는다
   local n, s = A.PersonaGet()
   if n ~= "" or s ~= "" then
     if U.personaDirty then return "수정 중입니다. 저장하려면 저장 버튼을 누르세요.", "dim" end
