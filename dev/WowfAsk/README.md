@@ -99,7 +99,7 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collec
 
 ## 사용
 - 이 애드온은 갓존슨 애드온과 연동에 최적화되어 있습니다. 갓존슨이 켜져 있으면 지도 칩({m}, NPC, 좌표가 있는 퀘스트)을 눌렀을 때 갓존슨 길안내도 함께 켠다. `/wask gj` 로 감지 상태 확인, `/wask gj off|on` 으로 끄고 켠다(기본 켜짐). 갓존슨이 없어도 와스크는 그대로 동작한다.
-- 갓존슨이 없거나 꺼져 있고(`/wask gj off` 포함) Questie 가 활성이면, 로그에 있는 퀘스트 칩을 누를 때 퀘스트 로그 추적에 추가(`C_QuestLog.AddQuestWatch`)해 Questie 추적창·지도 핀이 따라오게 한다. 사용자 추적 목록이 바뀌므로 `/wask questie off` 로 끌 수 있다(기본 켜짐). 갓존슨이 활성이면 이 연동은 일절 하지 않는다. Leatrix Maps 는 연동할 공개 인터페이스가 없어 상태 표시만 한다. 근거와 한계는 `docs/31-godjohnson-integration.md` 5절.
+- 갓존슨이 없거나 꺼져 있고(`/wask gj off` 포함) Questie 가 활성이면, 로그에 있는 퀘스트 칩을 누를 때 퀘스트 로그 추적에 추가(`C_QuestLog.AddQuestWatch`)해 Questie 가 따라오게 한다(추적창이 켜져 있으면 추적창, 꺼져 있으면 지도 핀만 갱신). 이미 추적 중이면 `· Questie 추적 중`으로 표기한다. 추적 목록이 계속 늘고 블리자드 한도(약 25개)가 있다. 사용자 추적 목록이 바뀌므로 `/wask questie off` 로 끌 수 있다(기본 켜짐). 갓존슨이 활성이면 이 연동은 일절 하지 않는다. Leatrix Maps 는 연동할 공개 인터페이스가 없어 상태 표시만 한다. 근거와 한계는 `docs/31-godjohnson-integration.md` 5절.
 - `/wowfask` 또는 `/wask`: 창 열기/닫기. 화면 오른쪽의 `WA` 버튼으로도 연다(드래그로 이동하며 위치는 SV에 저장된다).
 - `/wask hunt`, `/wask growth`: 프리셋 질의. `/wask cancel`: 조회 취소(GIVEUP cancel). `/wask status`: 상태 출력.
 - `/wask ghost`(별칭 `/wask 투명`): 투명 모드 토글(반투명 + 클릭 통과), `/wask ghost 0.3` 투명도 지정. 아래 `투명 모드` 항목 참고.

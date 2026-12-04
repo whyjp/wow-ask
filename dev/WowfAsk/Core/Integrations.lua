@@ -62,12 +62,20 @@ function I.TrackQuest(questID)
   if A.InCombat() then return nil end
   if type(questID) ~= "number" or questID <= 0 or questID % 1 ~= 0 then return nil end
   for _, ad in ipairs(I.adapters) do
-    if ad.followsQuest and I.State(ad) == "active" then return nil end
+    if ad.followsQuest and I.State(ad) == "active" then
+      -- followsQuest 는 함수일 수 있다(예: 갓존슨이 Questie 활성이라 SuperTrack 을 따라가지 않는 경우 false)
+      local follows = ad.followsQuest
+      if type(follows) == "function" then
+        local okf, rf = pcall(follows)
+        follows = not okf or rf ~= false
+      end
+      if follows then return nil end
+    end
   end
   for _, ad in ipairs(I.adapters) do
     if type(ad.trackQuest) == "function" and I.State(ad) == "active" then
       local ok, res = pcall(ad.trackQuest, questID)
-      if ok and res == true then return { ad.name } end
+      if ok and (res == true or res == "tracked") then return { ad.name }, res == "tracked" end
     end
   end
   return nil
@@ -118,7 +126,16 @@ local function gjFunc()
 end
 
 I.Register({
-  id = "godjohnson", alias = "gj", name = "갓존슨", addon = GJ_ADDON, followsQuest = true,
+  id = "godjohnson", alias = "gj", name = "갓존슨", addon = GJ_ADDON,
+  -- 갓존슨은 GJCompanion.IsOriginalAddonActive('Questie') 가 참이면 SuperTrack 훅을 달지 않는다(Navigation.lua:1443, 1462).
+  -- 그때는 퀘스트를 따라가지 않는 것으로 보고 Questie 어댑터가 이어받게 한다. 함수가 없거나 오류면 따라가는 것으로 본다.
+  followsQuest = function()
+    local f = A.Field(gjTable(), "IsOriginalAddonActive")
+    if type(f) ~= "function" then return true end
+    local ok, res = A.Filter(pcall(f, "Questie"))
+    if ok and res == true then return false end
+    return true
+  end,
   state = function()
     if not gjLoaded() or not gjTable() then return "none" end
     if not gjFunc() then return "nofunc" end
@@ -140,7 +157,7 @@ I.Register({
 -- Questie 어댑터 (폴더 Questie, Forever 판 Questie_Forever.toc, 전역 Questie)
 -- 공개 인터페이스(Questie.API)에는 추적/지도 핀 함수가 없다(이벤트·준비 확인·유닛 아이콘뿐, docs/31 3절).
 -- 그래서 표준 API 로만 연동한다: C_QuestLog.AddQuestWatch(questID). Questie 가 Forever 에서 이 함수를
--- hooksecurefunc 로 따라가 추적창/지도 핀을 갱신한다 (QuestieTracker.lua:1270-1277).
+-- hooksecurefunc 로 따라가 추적창을 갱신한다(추적창을 끈 경우 지도 핀만) (QuestieTracker.lua:1270-1277).
 -- 감지: IsAddOnLoaded("Questie") + 전역 Questie.API 표 + Questie.API.isReady == true (Interface 0 스텁은 이 표를 만들지 않는다).
 ---------------------------------------------------------------------------
 local QUESTIE_ADDON = "Questie"
@@ -168,7 +185,7 @@ end
 I.Register({
   id = "questie", alias = "questie", name = "Questie", addon = QUESTIE_ADDON,
   nofuncText = "아직 준비 중이거나 퀘스트 추적 함수(C_QuestLog.AddQuestWatch)가 없어 연동하지 않습니다",
-  activeText = "퀘스트 칩 클릭 시 퀘스트 로그 추적에 추가해 Questie 추적창·지도 핀이 따라오게 합니다",
+  activeText = "퀘스트 칩 클릭 시 퀘스트 로그 추적에 추가해 Questie 가 따라오게 합니다(추적창, 추적창을 껐다면 지도 핀만)",
   state = function()
     if not addonLoaded(QUESTIE_ADDON) then return "none" end
     local api = questieApi()
@@ -185,14 +202,14 @@ I.Register({
   trackQuest = function(questID)
     if not addWatchFunc() then return false end
     local okw, wt = A.CallP("C_QuestLog.GetQuestWatchType", questID)
-    if okw and wt ~= nil then return true end
+    if okw and wt ~= nil then return "tracked" end
     local ok, res = A.CallP("C_QuestLog.AddQuestWatch", questID)
     return ok and res ~= false
   end,
 })
 
 ---------------------------------------------------------------------------
--- Leatrix Maps 어댑터 (폴더 Leatrix_Maps): 상태 표시 전용.
+-- Leatrix Maps 어댑터 (폴더 Leatrix_Maps): 감지만 하고 호출할 기능은 없다(설정은 저장되지만 효과 없음).
 -- 공개 전역 함수/API 가 없고 슬래시 /ltm setmap <id> 는 C_Map.OpenWorldMap(id) 한 줄이다(Leatrix_Maps.lua:13318-13327).
 -- 와스크 표준 동작이 이미 같은 API 를 쓰므로(UI/Refs.lua A.MapToRef) 호출할 것이 없다. 사용자 웨이포인트·퀘스트 추적 훅도 없다.
 ---------------------------------------------------------------------------

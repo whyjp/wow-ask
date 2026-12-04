@@ -1444,7 +1444,7 @@ def sc_map_fallback():
     q._scripts.OnClick(q)
     q._scripts.OnClick(q)
     check("mf 연속 클릭: 이미 추적 중이면 AddQuestWatch 재호출 없음(표준 동작만 반복), 표기 유지",
-          [c for c in calls(m)[n0:] if c.startswith("AddQuestWatch")] == [] and ui(m, "notice").endswith(" · Questie 추적 연동"), str(calls(m)[n0:]))
+          [c for c in calls(m)[n0:] if c.startswith("AddQuestWatch")] == [] and ui(m, "notice").endswith(" · Questie 추적 중"), str(calls(m)[n0:]))
     m.slash("questie")
     check("mf Questie: /wask questie = 사용 중 v12.18.0", "Questie 연동: 사용 중 v12.18.0" in m.chat[-1], m.chat[-1])
     # 지도 칩은 Questie 공개 함수가 없어 표준만
@@ -1519,6 +1519,24 @@ def sc_map_fallback():
     q._scripts.OnClick(q)
     check("mf /wask gj off: Questie 가 이어받음", calls(m)[n0:] == ["OpenQuest:103", "SuperTrackQuest:103", "GJHook:103", "AddQuestWatch:103"] and ui(m, "notice").endswith(" · Questie 추적 연동"), str(calls(m)[n0:]))
     common("mf_gj_first", m)
+    # 갓존슨 활성 + IsOriginalAddonActive('Questie') 참: 갓존슨이 SuperTrack 을 따라가지 않으므로 Questie 가 이어받음
+    OA = 'GJCompanion.IsOriginalAddonActive = function(n) MOCK.calls[#MOCK.calls + 1] = "OA:" .. n return MOCK.oa end '
+    m = npc_mock("mf_gj_oa_true", lua=GJ_LUA + QUESTIE_LUA + "MOCK.oa = true " + OA)
+    q = chip_of(m, "q", 103)
+    q._scripts.OnClick(q)
+    check("mf 갓존슨+원본 Questie 활성: Questie 호출 1회, 갓존슨 길안내 호출(GJ:) 없음",
+          "AddQuestWatch:103" in calls(m) and not any(c.startswith("GJ:") for c in calls(m)) and ui(m, "notice").endswith(" · Questie 추적 연동"), str(calls(m)))
+    common("mf_gj_oa_true", m)
+    m = npc_mock("mf_gj_oa_false", lua=GJ_LUA + QUESTIE_LUA + "MOCK.oa = false " + OA)
+    q = chip_of(m, "q", 103)
+    q._scripts.OnClick(q)
+    check("mf 갓존슨+IsOriginalAddonActive false: 기존 동작(갓존슨 우선, AddQuestWatch 없음)", "AddQuestWatch:103" not in calls(m) and calls(m)[-1] == "GJHook:103" or ("AddQuestWatch:103" not in calls(m) and "GJHook:103" in calls(m)), str(calls(m)))
+    common("mf_gj_oa_false", m)
+    m = npc_mock("mf_gj_oa_err", lua=GJ_LUA + QUESTIE_LUA + 'GJCompanion.IsOriginalAddonActive = function() error("boom") end')
+    q = chip_of(m, "q", 103)
+    q._scripts.OnClick(q)
+    check("mf IsOriginalAddonActive 오류: 기존 판정 유지(갓존슨 우선)", "AddQuestWatch:103" not in calls(m) and "GJHook:103" in calls(m), str(calls(m)))
+    common("mf_gj_oa_err", m)
     # 갓존슨 비활성(IsAddOnLoaded false) + Questie
     m = npc_mock("mf_gj_inactive", lua=GJ_LUA + QUESTIE_LUA + 'MOCK.loaded["GodJohnsonGoldBorder"] = nil')
     q = chip_of(m, "q", 103)

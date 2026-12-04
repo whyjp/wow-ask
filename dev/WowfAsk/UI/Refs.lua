@@ -334,8 +334,8 @@ function A.OpenQuestView(r)
   local tracked = false
   if caps.sq then tracked = A.CallP("C_SuperTrack.SetSuperTrackedQuestID", r.id) and true or false end
   -- 표준 동작 뒤의 연동: 갓존슨이 활성이면 아무것도 안 하고(훅이 따라감), 아니면 Questie 가 따라오도록 추적 목록에 추가
-  local used = A.Integrations.TrackQuest(r.id)
-  local tail = used and (" · " .. table.concat(used, ", ") .. " 추적 연동") or ""
+  local used, already = A.Integrations.TrackQuest(r.id)
+  local tail = used and (" · " .. table.concat(used, ", ") .. (already and " 추적 중" or " 추적 연동")) or ""
   if opened then A.Notice("퀘스트 보기: " .. name .. tail)
   elseif tracked then A.Notice("퀘스트를 추적합니다: " .. name .. tail)
   else A.Notice("이 클라이언트에서는 퀘스트를 열 수 없습니다: " .. name .. tail) end
