@@ -49,6 +49,7 @@ _JOSA_AFTER = re.compile(r"\{[siqgm]:[^{}\n]{1,60}\}(을|를|이|가|은|는|와
 _ASSERT = re.compile(r"무조건|반드시\s*(찍|가|해|사|하)|최고의|최적의?|정답은|가장 좋|베스트")
 _GATE_WORDS = re.compile(r"선행|먼저|끝내|끝낸|완료해야|완료한 (뒤|후)|받을 수 없|아직 받")
 _TOOL_IN_DESC = re.compile(r"(?<![A-Za-z0-9_])(local_[a-z_]*[a-z]|wiki_search|wiki_read|wiki_list|player_state(?:_index)?|WebSearch|WebFetch)(?![A-Za-z0-9_])")
+_NEG_AFTER_TOOL = re.compile(r"빼므로|빼고|빼서|제외|대신|말고|아니라|안 ?쓰|못 ?쓰")
 STATE_CATS = None
 # checks.type 12종의 채점 방식(docs/results/eval/capability-questions.md 6절 열거형).
 #   rule        : 결정적 검사만 (category: 분류 결과 plan.categories 가 비지 않음)
@@ -128,8 +129,21 @@ def check_category(chk: dict, row: dict) -> dict:
             "reason": ("분류: " + ", ".join(map(str, cats))) if cats else "분류가 비었다(categories=[])"}
 
 
+def desc_tools(desc: str) -> list[str]:
+    """체크 설명 속 도구 이름 중 필수로 읽을 것(이 중 하나라도 불렀으면 통과). 부정·대비 문맥의 이름은 뺀다.
+    이름 뒤에서 같은 절(쉼표·괄호·마침표·다음 도구 이름 앞까지)에 '빼므로·제외·대신·말고·아니라' 같은 말이 있으면 '쓰지 않는/안 맞는 도구'를 설명하는 것으로 본다
+    (예: 'local_zone_quests는 직업 퀘스트를 빼므로 다른 경로가 필요'). 필수로 요구할 도구는 설명에 긍정으로 쓰거나 needs 의 | 대안으로 적는다(채점기 판 3)."""
+    found, seen = list(_TOOL_IN_DESC.finditer(desc)), []
+    for i, m in enumerate(found):
+        end = found[i + 1].start() if i + 1 < len(found) else len(desc)
+        tail = re.split(r"[,.;()]", desc[m.end():end], maxsplit=1)[0]
+        if not _NEG_AFTER_TOOL.search(tail) and m.group(1) not in seen:
+            seen.append(m.group(1))
+    return seen
+
+
 def check_tool_desc(chk: dict, calls: list) -> dict | None:
-    tools = list(dict.fromkeys(_TOOL_IN_DESC.findall(chk["desc"])))
+    tools = desc_tools(chk["desc"])
     if not tools:
         return None
     hit = [t for t in tools if called(calls, t)]
