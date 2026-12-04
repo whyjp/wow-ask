@@ -247,7 +247,8 @@ function F:GetAlpha() return self._alpha or 1 end
 function F:IsMouseEnabled() return self._mouse and true or false end
 function F:IsMouseWheelEnabled() return self._wheel and true or false end
 function F:IsHyperlinksEnabled() return self._hyper and true or false end
-function F:CreateFontString() local fs = setmetatable({ _type = "FontString" }, FSmeta); return fs end
+MOCK.fstrings = {}
+function F:CreateFontString() local fs = setmetatable({ _type = "FontString", _owner = self }, FSmeta); MOCK.fstrings[#MOCK.fstrings + 1] = fs; return fs end   -- 시험이 프레임 아래 글자 칸 문구를 훑는다
 local TX = {}
 MOCK.missingTextures = {}
 function TX:SetTexture(t) self._texture = t; if MOCK.missingTextures[t] then return false end return true end
