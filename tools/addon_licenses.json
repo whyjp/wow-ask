@@ -233,13 +233,33 @@
       "row": "azeroth.wiki"
     },
     {
+      "id": "wowf-io",
+      "name": "wowf.io (비공식 팬 사이트)",
+      "use": "질문 단위 조회, 위키 포에버 차이 출처",
+      "license": "라이선스 고지 없음",
+      "cond": "질문에 필요할 때만 소량 조회, 출처 표기, 대량 수집 안 함",
+      "src": "https://wowf.io/ko",
+      "tip": "개인이 운영하는 한국어 비공식 팬 사이트입니다. 백엔드 도구가 로컬 DB와 위키 메모에 근거가 없을 때만 질문당 한 페이지를 읽고, 수치와 이름 같은 사실만 출처와 함께 답에 씁니다. 이용약관은 출처를 밝힌 인용을 허용하고 통째 복제와 자동 대량 수집을 금지하므로 사이트를 훑거나 저장소에 사본을 두지 않습니다. 운영자가 삭제나 중단을 요청하면 따릅니다.",
+      "files": [],
+      "section": "wowf.io (와우 포에버 비공식 팬 사이트)",
+      "terms": [
+        "로컬 DB 와 위키 메모에 근거가 없을 때만 질문당 한 페이지를 읽는다",
+        "사이트를 훑거나 로컬 DB 에 적재하지 않는다",
+        "삭제나 중단을 요청하면 따른다",
+        "문장과 구성은 복제하지 않는다",
+        "통째로 복제하거나 자동 프로그램으로 대량 수집"
+      ],
+      "licenseLine": "라이선스 고지 없음",
+      "row": "wowf.io"
+    },
+    {
       "id": "llm-wiki",
       "name": "LLM 위키의 출처",
       "use": "공략 글과 위키 요약(인벤, 디시, 게임메카 등)",
       "license": "각 작성자 권리",
       "cond": "사실만 자기 표현으로 요약, 글마다 출처 표기",
       "src": "https://warcraft.wiki.gg",
-      "tip": "wiki 폴더의 요약은 커뮤니티 공략 글과 위키(인벤, 티스토리 블로그, 디시인사이드 포에버 마이너 갤러리, 게임메카, wow.gg, Warcraft Tavern, Blizzard 뉴스, Wowhead, WCLBox, Forever Campfire, games.gg, Warcraft Wiki, azeroth.wiki)에서 사실(퀘스트 이름, 순서, 위치, 좌표, 조건, 보상)만 골라 자기 표현으로 쓴 것입니다. 페이지마다 출처 URL, 제목, 작성자, 작성일, 접근일을 적고, 원 작성자가 삭제나 수정을 요청하면 따릅니다. 그 밖의 글과 위키의 권리는 각 작성자에게 있습니다.",
+      "tip": "wiki 폴더의 요약은 커뮤니티 공략 글과 위키(인벤, 티스토리 블로그, 디시인사이드 포에버 마이너 갤러리, 게임메카, wow.gg, Warcraft Tavern, Blizzard 뉴스와 공식 사이트, Wowhead, 비공식센터, wowf.io, WCLBox, Forever Campfire, games.gg, Warcraft Wiki, azeroth.wiki)에서 사실(퀘스트 이름, 순서, 위치, 좌표, 조건, 보상)만 골라 자기 표현으로 쓴 것입니다. 페이지마다 출처 URL, 제목, 작성자, 작성일, 접근일을 적고, 원 작성자가 삭제나 수정을 요청하면 따릅니다. 그 밖의 글과 위키의 권리는 각 작성자에게 있습니다(비공식센터 글은 CC BY-NC-ND 이라 출처를 밝히고 수치 사실만 씁니다).",
       "files": [],
       "section": "LLM 위키(`wiki/`)의 출처",
       "terms": [
@@ -257,7 +277,12 @@
         "Warcraft Wiki",
         "azeroth.wiki",
         "자기 표현",
-        "삭제나 수정을 요청하면 따른다"
+        "삭제나 수정을 요청하면 따른다",
+        "비공식센터",
+        "begchi.com",
+        "worldofwarcraft.blizzard.com",
+        "wowf.io",
+        "CC BY-NC-ND"
       ],
       "licenseLine": "각 작성자 권리",
       "row": "커뮤니티 공략 글"

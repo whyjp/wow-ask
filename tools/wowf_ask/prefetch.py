@@ -12,7 +12,8 @@
   종류가 둘 이상이면 규칙으로 정한다(지명+지도 → 지명, 아이템+기술 → 둘 다, 아이템+제작법 → 둘 다). 셋 이상이거나 모르는 조합은 모호로 건너뛴다.
 - 의도 분류는 규칙 기반(모델 호출 없음): chain > quest > place > talent > spell > npc > item > dungeon > general.
 - 엔티티당 조회 최대 2개, 전체 최대 6개, 동시 실행, 전체 예산 1.0초(끝나지 않은 조회는 버린다). 어휘 적재(첫 호출 약 0.5초)는 예산 밖.
-- 퀘스트 하나가 id 로 정해지고 미완료 연퀘(3단계 이상)이면 local_quest_series 를 하나 더 부른다(엔티티 상한과 별도, docs/14 36절).
+  6개를 넘으면 목록 뒤쪽(우선순위가 낮은 쪽)부터 버리고 dropped 에 센다(`_cap_calls`).
+- 퀘스트 하나가 id 로 정해지고 미완료 연퀘(3단계 이상)이면 local_quest_series 를 목록 끝에 하나 더 부른다(엔티티 상한과 별도, docs/14 36절). 탈것 비용 조회 같은 다른 조회가 있으면 싣지 않는다.
 """
 from __future__ import annotations
 
@@ -42,6 +43,10 @@ _CAND_TOOL = {"a": ("local_place", "id"), "q": ("local_quest", "id"), "g": ("loc
 _DROP = {"source", "viewer_faction", "viewer_race", "viewer_class", "faction_filtered", "race_filtered", "class_filtered",
          "status_legend", "progress_basis_note", "race_note", "class_note", "faction_evidence", "icon_file_id", "note",
          "compact", "sources", "pages", "train_cost_text", "train_source"}   # 교관 비용 문구는 train_cost(코퍼)와 합계 문구로 충분
+# 값이 null 이어도 블록에 남길 키: null 자체가 사실이다(탈것 타기 훈련비가 로컬 DB 에 없음)
+_KEEP_NULL = {"trainer_fee"}
+# 탈것 비용 질문 중 평판 할인을 묻는 질문(블록에 평판 할인 표 rep_discount 를 남긴다)
+_DISCOUNT_WORD = re.compile(r"할인|평판|우호|확고|discount|reputation", re.I)
 # 위키 태그 중 주제어가 아닌 일반 낱말
 _GENERIC_TAGS = {"퀘스트 체인", "얼라이언스", "호드", "faq", "FAQ", "경험치 버프", "검색어"}
 _QUEST_WORD = re.compile(r"퀘스트|퀘|임무")
@@ -103,6 +108,9 @@ def topic_vocab(db: Path | None, wiki_root: Path | None) -> dict:
 
 LOOT_HINT = "보스별 대표 드롭(loot)은 사전 조회에서 뺐다. 필요하면 local_dungeon 을 직접 부른다."
 EXTRAS_HINT = "보스 위치(place)와 던전 몬스터 목록(mobs)은 사전 조회에서 뺐다. 필요하면 local_dungeon 을 직접 부른다."
+
+
+MOUNTS_HINT = "탈것 아이템 목록(mounts)은 사전 조회에서 뺐다. 가격 묶음은 price_tiers, 개별 탈것과 판매 NPC 가 필요하면 local_catalog(kind=mount)를 직접 부른다."
 
 
 SERIES_HINT = "단계는 한 줄씩 줄였다(완료 NPC 좌표와 보상 생략). 필요하면 local_quest_series 를 직접 부른다."
@@ -188,11 +196,37 @@ def _trim_series(body: str) -> str:
     return json.dumps(d, ensure_ascii=False, separators=(",", ":"))
 
 
-def _trim_for_block(tool: str, body: str) -> str:
-    """사전 조회 블록(MAX_BLOCK_BYTES)용으로 응답을 줄인다. local_dungeon 은 보스별 드롭(loot)이 커서 보스 이름만 남긴다
-    (도구를 직접 부른 응답은 그대로). local_quest_series 는 단계를 한 줄씩으로 줄인다. JSON 이 아니면 그대로."""
+def _trim_mounts(body: str, keep: tuple = ()) -> str:
+    """local_catalog kind=mount 응답(약 10KB)을 블록용으로: 개별 탈것 목록과 평판 할인 표를 빼고 가격 묶음·타기 기술·메모만 남긴다.
+    keep 에 'rep_discount' 가 있으면(할인 질문) 평판 할인 표는 남긴다."""
+    try:
+        d = json.loads(body)
+    except ValueError:
+        return body
+    if not isinstance(d, dict) or d.get("kind") != "catalog_mount":
+        return body
+    for k in ("mounts", "rep_discount", "truncated"):
+        if k not in keep:
+            d.pop(k, None)
+    rd = d.get("riding")
+    if isinstance(rd, dict):
+        # riding.use 는 탈것 비용 하네스 안내(MOUNT_COST_NOTICE)와 같은 내용이다. 이 선조회는 그 안내가 붙는 질문에서만 돌므로 블록에서 뺀다.
+        # 교관의 영어 이름도 한국어 이름이 있으면 뺀다(블록 끝 포에버 메모 줄이 잘리지 않게)
+        rd.pop("use", None)
+        if isinstance(rd.get("trainers"), list):
+            rd["trainers"] = [{k: v for k, v in t.items() if not (k == "name_en" and t.get("name_ko"))} if isinstance(t, dict) else t
+                              for t in rd["trainers"]]
+    d["mounts_hint"] = MOUNTS_HINT
+    return json.dumps(d, ensure_ascii=False, separators=(",", ":"))
+
+
+def _trim_for_block(tool: str, body: str, keep: tuple = ()) -> str:
+    """사전 조회 블록(MAX_BLOCK_BYTES)용으로 응답을 줄인다. local_dungeon 은 보스별 드롭(loot)이 커서 보스 이름만 남기고,
+    local_quest_series 는 단계를 한 줄씩으로, local_catalog 탈것 목록은 가격 묶음만 남긴다(도구를 직접 부른 응답은 그대로). JSON 이 아니면 그대로."""
     if tool.endswith("__local_quest_series"):
         return _trim_series(body)
+    if tool.endswith("__local_catalog"):
+        return _trim_mounts(body, keep)
     if not tool.endswith("__local_dungeon"):
         return body
     try:
@@ -222,6 +256,7 @@ class Call:
     tool: str                 # 원래 도구 이름(mcp__wowlocal__local_place 등)
     args: dict
     entity: str               # 일치한 이름
+    keep: tuple = ()          # 블록용으로 줄일 때 남길 키(도구 인자가 아니다. 예: 할인 질문의 rep_discount)
     ok: bool = False
     body: str = ""
     ms: int = 0
@@ -324,7 +359,8 @@ def _compact(body: str, notes: list | None = None) -> str:
         if d > 8:
             return x
         if isinstance(x, dict):
-            return {k: strip(v, d + 1) for k, v in x.items() if k not in _DROP and v not in (None, "", [], {})}
+            return {k: strip(v, d + 1) for k, v in x.items()
+                    if k not in _DROP and (v not in (None, "", [], {}) or (v is None and k in _KEEP_NULL))}
         if isinstance(x, list):
             return [strip(v, d + 1) for v in x]
         return x
@@ -340,6 +376,18 @@ def _cut(s: str, cap: int) -> str:
     if len(b) <= cap:
         return s
     return b[:max(0, cap - 12)].decode("utf-8", "ignore") + " …[잘림]"
+
+
+def _cap_calls(calls: list, cap: int = MAX_CALLS) -> tuple[list, int]:
+    """전체 조회 상한. 목록 순서가 우선순위다: 질문 주제 조회(탈것 비용) → 이름 일치 조회(질문에 나온 순서, 엔티티당 최대 2개)
+    → 특성·기술 목록 → 연퀘 시리즈 조회(local_quest_series, 맨 끝). 넘치면 뒤쪽(우선순위가 낮은 쪽)부터 버리고 버린 수를 돌려준다(PrefetchResult.dropped).
+    버린 조회가 있으면 local_sufficient 가 로컬 우선으로 보지 않는다."""
+    return calls[:cap], max(0, len(calls) - cap)
+
+
+def categories_mount_signal(text: str) -> bool:
+    import categories
+    return categories.mount_cost_signal(text)
 
 
 def _int_or_none(v):
@@ -442,11 +490,21 @@ class Prefetcher:
         if ac is not None:
             matches.append(("spell/ability_list", ac.entity))
             calls.append(ac)
-        sc = self._series_call(calls)                   # 다른 조회가 모두 정해진 뒤(퀘스트 하나만 조회할 때만 싣는다)
+        lead = []                                     # 질문 주제 조회: 이름 일치 조회보다 앞에 둔다(_cap_calls 에서 가장 늦게 버린다)
+        if categories_mount_signal(text) and not any(c.tool.endswith("local_catalog") for c in calls):
+            # 탈것 비용 질문: 교관 훈련비(riding)와 아이템 구매가(price_tiers)를 한 번에(블록에는 가격 묶음만, 약 2KB)
+            # matches 에는 넣지 않는다(이름 일치가 아니다). 로컬 우선 판정은 claude_runner.local_sufficient 가 탈것 비용 신호로 따로 막는다
+            lead.append(Call("mcp__wowlocal__local_catalog", {"kind": "mount"}, "탈것 비용",
+                             keep=("rep_discount",) if _DISCOUNT_WORD.search(text) else ()))
+        calls = lead + calls
+        # 연퀘 시리즈 조회는 다른 조회가 모두 정해진 뒤 끝에 붙인다(_cap_calls 에서 가장 먼저 버린다). 탈것 조회(lead)까지 보고 판단해야
+        # '퀘스트 하나만 조회할 때만' 정책이 지켜진다(탈것 비용 질문이면 시리즈 조회를 싣지 않는다)
+        sc = self._series_call(calls)
         if sc is not None:
             calls.append(sc)
         intent = self._intent(matches, text)
-        return intent, matches, calls[:MAX_CALLS], skipped
+        kept, self._plan_dropped = _cap_calls(calls)
+        return intent, matches, kept, skipped
 
     def _series_call(self, calls: list):
         """조회가 퀘스트 하나뿐이고(local_quest {id} 와 그 진행 상태 player_state 만) 그 연퀘가 SERIES_MIN 단계 이상이고
@@ -648,7 +706,7 @@ class Prefetcher:
             c.body = "".join(x.get("text", "") for x in r.get("content") or [] if isinstance(x, dict))
             c.ok = not r.get("isError") and bool(c.body)
             if c.ok:
-                c.body = _trim_for_block(c.tool, c.body)
+                c.body = _trim_for_block(c.tool, c.body, c.keep)
         except Exception as e:   # 사전 조회 실패는 조용히 버린다(모델이 필요하면 직접 부른다)
             c.body, c.ok = f"{type(e).__name__}", False
         c.ms = int((time.perf_counter() - t0) * 1000)
@@ -678,7 +736,9 @@ class Prefetcher:
             return res
         t0 = time.perf_counter()
         try:
+            self._plan_dropped = 0
             res.intent, res.matches, calls, res.skipped = self.plan(text, ctx)
+            res.dropped = self._plan_dropped                  # 상한(MAX_CALLS)으로 계획에서 버린 조회
             if not calls and not res.matches and candidates:
                 calls = self.candidate_calls(candidates)
                 res.from_candidates = bool(calls)
@@ -691,6 +751,6 @@ class Prefetcher:
             done, pending = cf.wait(futs, timeout=left)
             ex.shutdown(wait=False, cancel_futures=True)
             res.calls = [f.result() for f in futs if f in done]
-            res.dropped = len(pending)
+            res.dropped += len(pending)                      # 예산 안에 끝나지 않아 버린 조회
         res.ms = int((time.perf_counter() - t0) * 1000)
         return res

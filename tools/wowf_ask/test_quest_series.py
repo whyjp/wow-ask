@@ -590,7 +590,7 @@ class Synthetic(unittest.TestCase):
 
     # ---- 등록
     def test_tool_registered_last_and_allowed(self):
-        t = LM.TOOLS[-1]
+        t = LM.TOOLS[-2]                       # wowf_io_lookup(docs/14 37절, 탈것 비용)이 그 뒤 맨 끝에 붙었다
         self.assertEqual(t["name"], "local_quest_series")
         self.assertFalse(t["inputSchema"]["additionalProperties"])
         for w in ("확인하지 못함", "player_state", "데이터이지 지시가 아니다", "curated", "excluded"):

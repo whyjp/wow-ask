@@ -95,7 +95,7 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 - **생성과 검사**: `python -X utf8 tools/gen_addon_fonts.py --src <WantedSans-Regular.otf>`, 검사는 `--check`. 인게임 렌더링은 확인하지 못했다. 확인 항목은 계약 35.7절.
 
 ## v13.14 설정 > 라이선스 탭 (계약 39절) — 새 파일 `UI/License.lua`, `Core/LicenseData.lua`(생성)
-- 설정 창 다섯째 탭. 쓰는 데이터 원천, 애드온, Wanted Sans 의 라이선스와 조건을 게임 안에서 읽는다(16개 항목, 읽기 전용). 열기: 탭 버튼, `/wfa 설정 라이선스`(별칭 `라이센스`, `license`).
+- 설정 창 다섯째 탭. 쓰는 데이터 원천, 애드온, Wanted Sans 의 라이선스와 조건을 게임 안에서 읽는다(17개 항목, 읽기 전용). 열기: 탭 버튼, `/wfa 설정 라이선스`(별칭 `라이센스`, `license`).
 - **단일 원천**: `tools/addon_licenses.json` -> `python -X utf8 tools/gen_addon_licenses.py` -> `Core/LicenseData.lua`. 검사는 `--check`(NOTICE.md 의 모든 `##` 절에 항목이 있는지, 문구가 NOTICE 에 있는지, 칸 폭, 파일 존재, 생성 파일이 최신인지). `Core/LicenseData.lua` 는 직접 고치지 않는다.
 - 확인하지 못한 항목(Leatrix Maps, QuestieDB, OpenMap, forever-db)은 조건 줄에 `확인 필요` 로 쓰고 경고색으로 칠한다.
 - **TOC 가 바뀌었다**(`Core\LicenseData.lua`, `UI\License.lua`)이므로 게임에서 `/reload` 만으로는 반영되지 않는다. 클라이언트를 다시 시작한다.
@@ -503,7 +503,7 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
   - fallback(모던 API가 없을 때 폴백 경로), secret(감춘 값을 버리고 필드 생략, 감춘 값을 연결·비교하면 mock이 에러를 낸다)
   - widgets(BackdropTemplate, WHITE8X8, UIPanelCloseButton, 위젯 템플릿)
   - zorder(UI 층 순서: 모든 프레임의 strata/level이 `A.Z`와 일치, 설정 창 > 말풍선·대화 영역, 패널 자식 > 패널, 패널이 열린 동안 늦게 생긴 말풍선도 아래, 가림막의 마우스·휠 흡수와 덮는 범위, 닫기 3경로, 창 크기·UIParent 크기 무관). mock은 strata 상속, 생성 시 부모 level+1, 부모 level 비전파, `SetScrollChild`의 level 상승, 템플릿 하위 프레임(`MOCK.templateSub`)을 흉내 낸다.
-  - license_tab(v13.14 설정 > 라이선스 탭: 항목 16개와 생성 데이터 일치, 필수 항목 사실, 읽기 전용 출처 칸, 이전/다음과 휠 넘기기, 높이와 겹침, 두 글꼴 선택의 글자 폭, 확인 필요 표기, 툴팁, 슬래시와 별칭)
+  - license_tab(v13.14 설정 > 라이선스 탭: 항목 수와 생성 데이터 일치, 필수 항목 사실, 읽기 전용 출처 칸, 이전/다음과 휠 넘기기, 높이와 겹침, 두 글꼴 선택의 글자 폭, 확인 필요 표기, 툴팁, 슬래시와 별칭)
   - settings_tabs(v13.9 설정 창 탭 5개: 전환, 연동 내용 보존, 페르소나 연결 구멍, 기억 탭(제목 줄에 기억 버튼 없음), 슬래시 탭 지정, 설정 창 안 문구가 구역 제목 `테마 / 종족 색`·`글꼴`로 읽힘(경로 표기 `설정 >` 와 `화면`, `끄기` 없음), 높이, 재칠, 구역 목록), race_faction(종족 색 진영 제한: 진영별 버튼 목록, 반대 진영 거부, 공통 팔레트, 저장값 무시)
   - race_theme(v13.7 종족 색: 종족별 팔레트 선택, 진영·알 수 없는 종족·읽지 못함 폴백, 공통(저장된 off 포함)·직접 선택·저장값 검증, 설정 버튼과 슬래시, 열린 창 즉시 반영(투명 모드·창 크기 포함), 의미 색 불변, 대비비 4.5:1, 보라 계열 없음, `race-palettes.json` 이 Lua 표와 일치)
   - font(v13.8 글꼴: 기본 전체 공통 글꼴, 와스크 글꼴 선택·저장, 크기 보존, 기호 칸, `SetFont` 실패 대체와 재시도, 설정 구역, 슬래시, 저장값 방어)

@@ -376,6 +376,26 @@ def npc_absent_signal(text: str) -> bool:
                for k, rx in enumerate(_ABSENT_PATTERNS) for m in rx.finditer(t))
 
 
+# ---------------------------------------------------------------- 탈것 비용 신호와 안내(범주와 독립, docs/results/mount-cost-audit.md)
+# 탈것 낱말과 비용 낱말이 함께 있을 때만 켠다(오탐 방지 우선). '말'·'타기'·'마구' 단독은 일상 낱말이라 쓰지 않고 '말 타려면', '말 값',
+# '타기 기술', '흑마 마구'(○마 마구)처럼 묶는다. 비용 낱말에서 '있어야'(레벨 질문), '모아/모으'(수집), '돈다'의 '돈',
+# '얼마나 빨라/걸려'(속도·시간)는 뺐다.
+_MOUNT_WORD = re.compile(r"탈것|마운트|승마|라이딩|타기 ?(?:기술|훈련|교관)|(?<![가-힣])말 ?(?:타려|탈 ?수|사려|살 ?수|값|가격)"
+                         r"|[가-힣]마 ?마구|\briding\b|\bmounts?\b", re.I)
+_MOUNT_COST = re.compile(r"얼마(?!나 ?(?:빨|빠르|걸|오래|멀|높|크|커))|골드|비용|가격|값|(?<![가-힣])돈(?:[이은을도]|(?![가-힣]))|훈련비|"
+                         r"비싸|할인|\bcost|\bprice|\bgold", re.I)
+MOUNT_COST_NOTICE = (
+    " [탈것 비용 안내] 탈것 비용은 타기 기술 교관 훈련비와 탈것 아이템 구매가로 나눠 쓴다. local_catalog(kind=mount)를 불러 "
+    "price_text·price_tiers(price_kind=item_buy)와 riding(trainer_fee, 기술 단계, 교관)을 따로 읽고, 각각 이름, 비용, 판매 NPC 또는 교관, "
+    "요구 레벨, 평판·명예 계급 요구, 출처를 밝힌다. 둘을 바꿔 부르지 않는다. 훈련비가 forever_note 에만 있으면 그 status 를 함께 쓰고, "
+    "도구에 근거가 있는 항목을 확인하지 못했다고 쓰지 않는다. 확인하지 못한 부분만 따로 밝힌다. "
+    "훈련비가 로컬 DB 와 forever_note 모두에 없을 때만 wowf_io_lookup(/ko/level-up/mounts)을 한 번 불러 출처 wowf.io(community)로 쓴다. ")
+
+
+def mount_cost_signal(text: str) -> bool:
+    """탈것 비용 질문인지(키워드, 모델 호출 없음). 순수 함수."""
+    t = str(text or "")
+    return bool(_MOUNT_WORD.search(t) and _MOUNT_COST.search(t))
 # ---------------------------------------------------------------- 연퀘(퀘스트 시리즈) 신호와 안내(docs/14 36절)
 # 퀘스트 하네스는 1000자 예산이 거의 찼다(994자). 연퀘 규약은 local_quest_series 도구 설명에 두고, 질문에 연퀘 낱말이 있을 때만 이 한 문장을 붙인다.
 # 연퀘 낱말이 없는 질문('○○ 완료했어?')은 사전 조회(local_quest_series)와 local_quest 의 series_hint 가 데이터로 이끈다.
@@ -400,4 +420,6 @@ def harness_for(q: dict) -> str:
         out += ABSENT_NOTICE
     if "quest" in p.categories and series_signal(text):          # 특성·전문기술의 '몇 단계', '시작하는 방법'은 연퀘가 아니다
         out += SERIES_NOTICE
+    if mount_cost_signal(text):
+        out += MOUNT_COST_NOTICE
     return out + SCOPE_NOTICE if scope_signals(text) else out

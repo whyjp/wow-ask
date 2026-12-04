@@ -64,7 +64,7 @@ class AddonLicensesTest(unittest.TestCase):
         self.assertIn("GPL", self.by["wask"]["license"])
         self.assertIn("BLIZZARD", (ROOT / "dev/WowfAskData/Licenses/Blizzard-WagoDB2.txt").read_text(encoding="utf-8").upper())
         self.assertEqual(len(self.by), len(self.data["entries"]))
-        self.assertEqual(len(self.data["entries"]), 16)
+        self.assertEqual(len(self.data["entries"]), 17)   # NOTICE.md 의 `##` 절(요약, 한계 제외) 하나에 항목 하나
 
     def test_research_only_entry_is_last_and_marked(self):
         last = self.data["entries"][-1]
@@ -195,7 +195,7 @@ class AddonLicensesTest(unittest.TestCase):
 
     def test_llm_wiki_entry_names_the_real_sources(self):
         tip = self.by["llm-wiki"]["tip"]
-        for k in ("디시인사이드", "게임메카", "wow.gg", "Warcraft Tavern", "Blizzard 뉴스", "Wowhead", "WCLBox", "Forever Campfire", "games.gg", "인벤", "티스토리", "Warcraft Wiki", "azeroth.wiki"):
+        for k in ("디시인사이드", "게임메카", "wow.gg", "Warcraft Tavern", "Blizzard 뉴스", "Wowhead", "WCLBox", "Forever Campfire", "games.gg", "인벤", "티스토리", "Warcraft Wiki", "azeroth.wiki", "비공식센터", "wowf.io", "공식 사이트"):
             self.assertIn(k, tip)
         sec = GEN.sections(NOTICE)[WIKI_SEC]
         for k in self.by["llm-wiki"]["terms"]:

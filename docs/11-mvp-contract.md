@@ -1469,11 +1469,12 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 
 ### 39.1 항목과 근거
 
-- 항목은 `NOTICE.md` 의 `##` 절마다 하나씩 16개다: 와스크(GPL-3.0), Wanted Sans(SIL OFL 1.1), QuestieDB·Questie, wago.tools DB2, OpenMap, wowsims/forever, What's Training, forever-db, Leatrix Maps, Blizzard UI 문서·API, azeroth.wiki, LLM 위키 출처, 갓존슨, wow-ai, wow-forever-codex, 조사만 한 원천(사용 안 함). 각 항목은 이름, 쓰는 곳, 라이선스, 조건 한 줄, 출처(이름 또는 URL), 자세한 설명(툴팁), 전문 파일 위치를 가진다.
+- 항목은 `NOTICE.md` 의 `##` 절마다 하나씩 17개다: 와스크(GPL-3.0), Wanted Sans(SIL OFL 1.1), QuestieDB·Questie, wago.tools DB2, OpenMap, wowsims/forever, What's Training, forever-db, Leatrix Maps, Blizzard UI 문서·API, azeroth.wiki, wowf.io, LLM 위키 출처, 갓존슨, wow-ai, wow-forever-codex, 조사만 한 원천(사용 안 함). 각 항목은 이름, 쓰는 곳, 라이선스, 조건 한 줄, 출처(이름 또는 URL), 자세한 설명(툴팁), 전문 파일 위치를 가진다.
 - 사실은 `NOTICE.md` 와 `dev/WowfAskData/Licenses/` 파일에서만 가져온다. 확인하지 못한 것은 조건 줄에 `확인 필요` 로 쓰고 경고색으로 칠한다(Leatrix Maps 의 All Rights Reserved, QuestieDB 와 OpenMap, forever-db 의 라이선스 확인 대기, wago.tools 의 재배포 허락).
 - wago.tools(Blizzard 게임 데이터): 저장소에는 생성 데이터가 없지만 이 데이터로 만든 `Data_*.lua`(`WowfAskData`)는 설치한 사용자 PC 의 애드온 폴더에서 쓰이고, 고지 전문에 `개인 사용 목적`이 적혀 있으며, 와스크를 GPL-3.0으로 공개 배포할 때 Blizzard 데이터 재배포 허락은 확인하지 못했다(`NOTICE.md` 의 `[미검증]`).
 - 와스크 항목은 GPL-3.0 배포만 말하고 단정하지 않는다: Leatrix Maps 같은 일부 원천은 허락이나 조건이 달라 아래 항목을 보게 한다. NOTICE.md 는 Leatrix 추출 값(`tools/wowf_db/vendor/leatrix/`, 저작자 허락 미확인)이 저장소에 있다고 적고 코드도 그렇다(`git ls-files`, 빌드의 Leatrix 단계). `docs/27` 의 서술은 이에 맞춰 고쳤다.
-- LLM 위키 출처는 `wiki/**/*.md` frontmatter 의 실제 출처 사이트 13곳(인벤, 티스토리 블로그, 디시인사이드 포에버 마이너 갤러리, 게임메카, wow.gg, Warcraft Tavern, Blizzard 뉴스, Wowhead, WCLBox, Forever Campfire, games.gg, Warcraft Wiki, azeroth.wiki)을 NOTICE.md 에 열거하고 탭 항목이 같은 이름을 쓴다. 시험이 frontmatter 의 도메인이 NOTICE 절에 있는지 검사한다. 사용자 문구에는 문서용 표기(`[미검증]`, `[추정]`, `[관찰]`)를 쓰지 않는다.
+- wowf.io(NOTICE.md 의 자체 절)는 별도 항목이다: 질문에 필요할 때만 소량 조회(`wowf_io_lookup`), 사실만 출처와 함께 쓰고, 통째 복제와 대량 수집은 하지 않는다. 문구는 NOTICE 절과 같은 `terms` 로 묶는다.
+- LLM 위키 출처는 `wiki/**/*.md` frontmatter 의 실제 출처 사이트 16곳(인벤, 티스토리 블로그, 디시인사이드 포에버 마이너 갤러리, 게임메카, wow.gg, Warcraft Tavern, Blizzard 뉴스와 공식 사이트, Wowhead, 비공식센터, wowf.io, WCLBox, Forever Campfire, games.gg, Warcraft Wiki, azeroth.wiki)을 NOTICE.md 에 열거하고 탭 항목이 같은 이름을 쓴다. 시험이 frontmatter 의 도메인이 NOTICE 절에 있는지 검사한다. 사용자 문구에는 문서용 표기(`[미검증]`, `[추정]`, `[관찰]`)를 쓰지 않는다.
 - Wanted Sans: 인게임 선택 글꼴과 대시보드 글꼴로 쓰고, SIL OFL 1.1, 출처 `https://github.com/wanteddev/wanted-sans`, 전문 `dev/WowfAsk/Fonts/OFL.txt`, 서브셋 결과의 해시는 `dev/WowfAsk/Fonts/NOTICE.txt` 에 있다.
 
 ### 39.2 단일 원천과 검사

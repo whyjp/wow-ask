@@ -31,7 +31,7 @@ FOREVER_RE = re.compile(r"^```forever[ \t]*\n(.*?)\n```[ \t]*$", re.S | re.M)
 FOREVER_OMITTED = "(forever 블록 생략: 도구 응답의 forever_note 로 전달된다)"
 FOREVER_KINDS = ("quest", "npc")
 FOREVER_TEXT_MAX = 300
-FOREVER_MAX_REFS = 6
+FOREVER_MAX_REFS = 12       # 타기 교관처럼 같은 사실이 진영·종족별 NPC 여럿에 붙는 메모(탈것 훈련비 9명)
 
 
 class WikiError(ValueError):

@@ -39,6 +39,12 @@ class SufficiencyTest(unittest.TestCase):
         for text in ("마법사 빌드 추천해줘", "26레벨 사냥터 공략", "냉기와 화염 비교", "최고의 장비 팁", "이 퀘스트 어떻게 하면 빨라?"):
             self.assertFalse(cr.local_sufficient(pf(), {"text": text}), text)
 
+    def test_mount_cost_questions_are_never_local_only(self):
+        # 탈것 비용 안내(MOUNT_COST_NOTICE)가 원격 도구 wowf_io_lookup 을 부르라고 하고, 훈련비는 로컬 DB 에 없다(docs/14 37절)
+        for text in ("마운트 가격", "탈것 타기 기술 훈련비 얼마야", "검은 전투군마 마구 얼마", "탈것 값 할인 받으려면 평판 얼마나"):
+            self.assertFalse(cr.local_sufficient(pf(matches=(("item", "검은 전투군마 마구"),)), {"text": text}), text)
+        self.assertTrue(cr.local_sufficient(pf(), {"text": "탈것 타려면 레벨 몇 있어야 돼?"}))   # 비용이 아닌 탈것 질문은 그대로
+
     def test_missing_text_is_fine(self):
         self.assertTrue(cr.local_sufficient(pf(), {}))
 

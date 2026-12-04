@@ -27,6 +27,7 @@
 - 모든 청크는 페이지 frontmatter의 `status`와 `sources`를 물려받는다. 사용자 위키는 `unverified`로 시작한다.
 - 공용 위키에 사실을 올리는 경로: 사용자 위키 → 사람이 검토 → `wiki/guides/`(출처와 등급 표기).
 - 에이전트 응답 규칙(현재 러너 프롬프트와 같음): `community`/`conflict`면 `공략 글 기준(포에버 확인 필요)` 한 줄과 출처.
+- 탈것 비용 출처: 아이템 구매가는 wago `ItemSparse.BuyPrice`(로컬 DB), 타기 교관 훈련비는 로컬 원천이 없어 위키 `guides/forever-mount-costs.md` 의 `forever` 메모(Wowhead 가이드, wowf.io)로 전달한다(`docs/results/mount-cost-audit.md`). wowf.io 는 비공식 팬 사이트라 `community` 로 시작한다(`wiki/README.md`).
 
 ## 5. 남은 결정
 - 사용자 위키를 질의 에이전트에 붙일 때 진영/캐릭터 필터(같은 pid 안에서만).

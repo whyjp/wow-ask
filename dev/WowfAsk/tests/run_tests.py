@@ -7800,15 +7800,16 @@ LIC_JSON = os.path.join(REPO_ROOT, "tools", "addon_licenses.json")
 
 
 def sc_license_tab():
-    print("[license_tab] 설정 > 라이선스 탭: 항목 16개(생성 데이터), 읽기 전용 출처 칸, 휠과 이전/다음 넘기기, 높이와 최소 창, 글자 폭, 확인 필요 표기, 슬래시")
+    print("[license_tab] 설정 > 라이선스 탭: 항목 수는 생성 데이터를 따름, 읽기 전용 출처 칸, 휠과 이전/다음 넘기기, 높이와 최소 창, 글자 폭, 확인 필요 표기, 슬래시")
     data = json.load(open(LIC_JSON, encoding="utf-8"))
     want = data["entries"]
+    N = len(want)   # 항목 수는 데이터가 정한다(NOTICE 절과 1:1)
     m = theme_mock("lic_tab", "Human", "Alliance")
     m.slash("")
     u = A(m).ui
     a = A(m)
     lic = lua_list(a.LICENSES)
-    check("license_tab: 생성 데이터(Core/LicenseData.lua)의 항목이 JSON 과 같은 수와 순서", len(lic) == len(want) == 16 and [U(e.id) for e in lic] == [e["id"] for e in want],
+    check("license_tab: 생성 데이터(Core/LicenseData.lua)의 항목이 JSON 과 같은 수와 순서", len(lic) == len(want) == N and [U(e.id) for e in lic] == [e["id"] for e in want],
           str(([U(e.id) for e in lic], len(want))))
     ids = [U(e.id) for e in lic]
     check("license_tab: Wanted Sans, Leatrix, QuestieDB, wago, 갓존슨, 와스크 자체 항목이 있다", all(k in ids for k in ("wanted-sans", "leatrix", "questie", "wago", "godjohnson", "wask")), str(ids))
@@ -7824,7 +7825,7 @@ def sc_license_tab():
     check("license_tab: /wfa 설정 라이선스 -> 라이선스 탭(다섯째)이 열림, 본문 하나만 보임", u.settings._shown is True and u.setTab == "license" and tab_visible(u) == ["license"] and U(tabs[4].label) == "라이선스"
           and text(tabs[4].btn) == "[라이선스]", str((u.setTab, tab_visible(u))))
     rows = lua_list(u.licRows)
-    check("license_tab: 한 번에 4항목, 처음은 1-4 / 16, 이전 버튼 꺼짐 다음 버튼 켜짐", len(rows) == 4 and text(u.licPos) == "1-4 / 16" and u.licPrev._enabled is False and u.licNext._enabled is not False and u.licOffset == 0, text(u.licPos))
+    check(f"license_tab: 한 번에 4항목, 처음은 1-4 / {N}, 이전 버튼 꺼짐 다음 버튼 켜짐", len(rows) == 4 and text(u.licPos) == f"1-4 / {N}" and u.licPrev._enabled is False and u.licNext._enabled is not False and u.licOffset == 0, text(u.licPos))
     def shown():
         return [(text(r.name), text(r.lic), text(r.use), text(r.cond), U(r.src._text)) for r in rows if r.frame._shown]
     first = shown()
@@ -7838,30 +7839,29 @@ def sc_license_tab():
     eb._scripts.OnEditFocusGained(eb)
     eb._scripts.OnEscapePressed(eb)
     check("license_tab: 포커스를 받으면 전체 선택(HighlightText), ESC 로 포커스 해제", (eb._highlighted or 0) == n0 + 1 and eb._focus is False)
-    # 넘기기: 다음 버튼은 한 쪽(4)씩, 휠은 한 항목씩, 끝에서 멈춤
-    pages = [first]
-    for _ in range(3):
+    # 넘기기: 다음 버튼은 한 쪽(4)씩, 휠은 한 항목씩, 끝에서 멈춤(항목 수 N 에 따라 마지막 쪽은 앞 쪽과 겹칠 수 있다)
+    seen_names = [x[0] for x in first]
+    for _ in range(-(-N // 4) - 1):
         u.licNext.Click(u.licNext)
-        pages.append(shown())
-    flat = [x for pg in pages for x in pg]
-    check("license_tab: 다음 버튼 3번 -> 16개 항목이 순서대로 모두 나온다(와스크 자체가 맨 앞, 조사만 한 원천이 맨 끝)", [x[0] for x in flat] == [w["name"] for w in want] and flat[0][0].startswith("와스크") and "조사만" in flat[-1][0],
-          str([x[0] for x in flat]))
-    check("license_tab: 마지막 쪽 13-16 / 16, 다음 버튼 꺼짐 이전 버튼 켜짐", text(u.licPos) == "13-16 / 16" and u.licNext._enabled is False and u.licPrev._enabled is not False, text(u.licPos))
+        seen_names += [x[0] for x in shown() if x[0] not in seen_names]
+    check(f"license_tab: 다음 버튼을 끝까지 -> {N}개 항목이 순서대로 모두 나온다(와스크 자체가 맨 앞, 조사만 한 원천이 맨 끝)", seen_names == [w["name"] for w in want] and seen_names[0].startswith("와스크") and "조사만" in seen_names[-1],
+          str(seen_names))
+    check(f"license_tab: 마지막 쪽 {N - 3}-{N} / {N}, 다음 버튼 꺼짐 이전 버튼 켜짐", text(u.licPos) == f"{N - 3}-{N} / {N}" and u.licNext._enabled is False and u.licPrev._enabled is not False, text(u.licPos))
     u.licNext.Click(u.licNext)
-    check("license_tab: 끝에서 다음을 눌러도 그대로", u.licOffset == 12 and text(u.licPos) == "13-16 / 16")
+    check("license_tab: 끝에서 다음을 눌러도 그대로", u.licOffset == N - 4 and text(u.licPos) == f"{N - 3}-{N} / {N}")
     u.licPrev.Click(u.licPrev)
-    check("license_tab: 이전 버튼은 한 쪽 뒤로(9-12)", u.licOffset == 8 and text(u.licPos) == "9-12 / 16", text(u.licPos))
+    check("license_tab: 이전 버튼은 한 쪽 뒤로", u.licOffset == N - 8 and text(u.licPos) == f"{N - 7}-{N - 4} / {N}", text(u.licPos))
     r0 = rows[0].frame
     r0._scripts.OnMouseWheel(r0, -1)
-    check("license_tab: 휠 아래로 -> 한 항목 앞으로(10-13)", u.licOffset == 9 and text(u.licPos) == "10-13 / 16", text(u.licPos))
+    check("license_tab: 휠 아래로 -> 한 항목 앞으로", u.licOffset == N - 7 and text(u.licPos) == f"{N - 6}-{N - 3} / {N}", text(u.licPos))
     u.licBody._scripts.OnMouseWheel(u.licBody, 1)
-    check("license_tab: 본문 위(휠 위로)도 같은 규칙, 한 항목 뒤로", u.licOffset == 8)
-    for _ in range(30):
+    check("license_tab: 본문 위(휠 위로)도 같은 규칙, 한 항목 뒤로", u.licOffset == N - 8)
+    for _ in range(40):
         r0._scripts.OnMouseWheel(r0, 1)
     top_ok = u.licOffset == 0
-    for _ in range(30):
+    for _ in range(40):
         r0._scripts.OnMouseWheel(r0, -1)
-    check("license_tab: 휠은 처음과 끝에서 멈춘다(0, 12)", top_ok and u.licOffset == 12, str(u.licOffset))
+    check(f"license_tab: 휠은 처음과 끝에서 멈춘다(0, {N - 4})", top_ok and u.licOffset == N - 4, str(u.licOffset))
     check("license_tab: 휠과 본문 모두 마우스 휠을 받는다(가림막 위에서도 동작하도록 자기 처리)", u.licBody._wheel is True and all(r.frame._wheel is True for r in rows))
     # 높이: 최소 창 안, 목록과 아래 줄이 본문 안에서 겹치지 않음
     t5 = tabs[4]
@@ -7874,12 +7874,12 @@ def sc_license_tab():
     rf = r.frame
     check("license_tab: 행 안 배치(이름, 쓰는 곳, 조건, 출처 칸이 위에서 아래로 겹치지 않음, 행 높이 안)",
           r.name._points[5] > r.use._points[5] > r.cond._points[5] > r.srcLabel._points[5] and -r.src._point[5] + r.src._h <= rf._h and r.src._w <= rf._w - 44 - 4, str((r.name._points, r.src._point, rf._h)))
-    # 글자 폭: 모든 항목(16)을 넘겨 가며 실제 글자 칸의 폭(mock 모델)을 잰다. 두 글꼴 선택 모두에서(모델은 글꼴 경로를 보지 않으므로 실제 폭은 게임 안에서 확인 [미검증])
+    # 글자 폭: 모든 항목을 넘겨 가며 실제 글자 칸의 폭(mock 모델)을 잰다. 두 글꼴 선택 모두에서(모델은 글꼴 경로를 보지 않으므로 실제 폭은 게임 안에서 확인 [미검증])
     over = []
     for font in ("game", "wask"):
         m.slash("font " + font)
         u.licOffset = 0
-        for off in range(0, 13):
+        for off in range(0, N - 3):
             u.licOffset = off
             a.RefreshLicense()
             for r in rows:
@@ -7953,7 +7953,7 @@ def sc_license_tab():
     # 종족 색을 바꿔도(재칠) 그대로 동작
     m.slash("설정 라이선스")
     m.slash("종족색 노움")
-    check("license_tab: 종족 색을 바꿔도 목록이 유지되고 오류 없음", text(u.licPos) == "3-6 / 16" and tab_visible(u) == ["license"], text(u.licPos))
+    check("license_tab: 종족 색을 바꿔도 목록이 유지되고 오류 없음", text(u.licPos) == f"3-6 / {N}" and tab_visible(u) == ["license"], text(u.licPos))
     # 5개 탭 버튼이 설정 창 폭 안
     right_edge = max(-t.btn._point[4] * 0 + t.btn._point[4] + t.btn._w for t in tabs)
     check("license_tab: 탭 버튼 5개가 창 폭(540) 안에 겹침 없이 들어간다", right_edge <= u.setW and all(tabs[i].btn._point[4] + tabs[i].btn._w <= tabs[i + 1].btn._point[4] for i in range(4)), str(right_edge))
