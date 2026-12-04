@@ -50,7 +50,9 @@ end
 
 function A.DragStart()
   local f = U.frame
-  if not f or U.dragging then return end
+  if not f then return end
+  -- 이전 이동의 OnDragStop 이 오지 않아 플래그가 남았어도 드래그가 영구히 막히지 않게, 남은 이동을 먼저 끝내고 다시 시작한다
+  if U.dragging then call(f, "StopMovingOrSizing") end
   U.dragging = true
   normalizeAnchor(f)
   call(f, "StartMoving")

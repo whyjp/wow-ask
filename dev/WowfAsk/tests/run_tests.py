@@ -4288,13 +4288,13 @@ def sc_drag():
     a.Layout()
     check("drag: 이동 중 Layout/OnSizeChanged 가 창 앵커를 건드리지 않음", (f._point[1], f._point[4], f._point[5]) == pt)
     bar._scripts["OnDragStart"](bar)
-    check("drag: 이동 중 중복 시작 무시", f._startMoving == 1)
+    check("drag: 정지 없이 다시 시작해도 막히지 않고 이동을 다시 시작(플래그 고착 방지)", f._startMoving == 2 and f._moving is True)
     f.SetPoint(f, "BOTTOMLEFT", None, "BOTTOMLEFT", 100, 200)
     bar._scripts["OnDragStop"](bar)
     check("drag: 정지 -> 이동 끝, 위치 저장", f._moving is False and a.DB().pos and a.DB().pos.x == 100 and a.DB().pos.y == 200)
     # 창 본체(제목 줄 밖 빈틈)도 같은 핸들러
     f._scripts["OnDragStart"](f)
-    check("drag: 창 본체 OnDragStart 도 StartMoving", f._startMoving == 2)
+    check("drag: 창 본체 OnDragStart 도 StartMoving", f._startMoving == 3)
     f._scripts["OnDragStop"](f)
     check("drag: 드래그가 strata/level/Raise 를 바꾸지 않음",
           snap == (f.GetFrameStrata(f), f.GetFrameLevel(f), bar.GetFrameLevel(bar)) and not f._raised and not bar._raised)
