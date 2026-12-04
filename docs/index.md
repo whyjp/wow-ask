@@ -44,6 +44,7 @@
 | [poc-20261202-1](results/poc-20261202-1.md), [poc-20261202-2](results/poc-20261202-2.md) | PoC 1·2차 인게임 측정 |
 | [data-source-wowdb](results/data-source-wowdb.md) | wowdb(azeroth.wiki) 이용 조건: 대량 수집 금지 판정 |
 | [data-source-matrix](results/data-source-matrix.md) | 로컬 DB 확장용 공개 원천과 이용 조건 |
+| [mount-cost-audit](results/mount-cost-audit.md) | 탈것 비용 감사(HCAa1p-1): 타기 훈련비 대 탈것 아이템 구매가, 출처 체인, wowf.io 교차 확인, 하네스 보강 |
 | [ontology/](results/ontology/data_category_map.md) | 17 부속: 데이터 범주 지도, [CQ 카탈로그](results/ontology/competency_questions.csv), [출처](results/ontology/sources.md) |
 | [web-search/](results/web-search/benchmark.md) | 18 부속: 웹 검색 실측, [출처](results/web-search/sources.md) |
 | [memory/](results/memory/comparison.md) | 19 부속: 메모리 후보 비교, [출처](results/memory/sources.md) |

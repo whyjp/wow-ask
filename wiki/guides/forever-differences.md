@@ -45,6 +45,8 @@ game_build: 1.60.1.71139
 | 지역 레벨대 | OpenMap 대 `areas.exploration_level` | 비교한 42개 지역 중 21곳이 다르다. 두 값의 기준이 달라(탐험 경험치 기준 레벨 대 지역 권장 레벨대) 어느 쪽이 맞다는 뜻은 아니다 | 둘 다 표시 | 미판정 |
 | 신규 체인 | 아늑한 침낭 | 자료끼리 값이 다른 곳 4개(디딤돌 방향, 레벨, 독수리의 주먹 경로, 12칸 가방 보상 단계) | `chain` 블록 `conflict` | conflict |
 | 신규 체인 | 별 관측 | 포에버 전용 신규 단계는 확인되지 않았다 | `chain` 블록 | verified |
+| 탈것 비용 구조 | 타기 기술 훈련비 대 탈것 아이템 구매가 | 클래식은 기술 20골드 + 탈것 80골드, 포에버는 훈련비 90~100골드에 첫 탈것 포함(Wowhead 가이드, wowf.io). 상세는 `forever-mount-costs.md` | `forever` 메모 `riding-fee-forever` | conflict |
+| 탈것 구매 요구 | 검은 전투 탈것 8종 | 클라이언트 표는 명예 계급 요구 0, Wowhead 포에버 툴팁은 11계급 | `forever` 메모 `black-war-mount-rank` | conflict |
 
 아직 비교하지 못한 영역 `[미검증]`:
 - 지명 한국어 이름과 NPC 의 하위 지역 소속(NPC 좌표에서 하위 지역으로 가는 연결이 DB 에 없다).

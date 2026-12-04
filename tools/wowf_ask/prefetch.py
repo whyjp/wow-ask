@@ -104,9 +104,28 @@ LOOT_HINT = "보스별 대표 드롭(loot)은 사전 조회에서 뺐다. 필요
 EXTRAS_HINT = "보스 위치(place)와 던전 몬스터 목록(mobs)은 사전 조회에서 뺐다. 필요하면 local_dungeon 을 직접 부른다."
 
 
+MOUNTS_HINT = "탈것 아이템 목록(mounts)은 사전 조회에서 뺐다. 가격 묶음은 price_tiers, 개별 탈것과 판매 NPC 가 필요하면 local_catalog(kind=mount)를 직접 부른다."
+
+
+def _trim_mounts(body: str) -> str:
+    """local_catalog kind=mount 응답(약 10KB)을 블록용으로: 개별 탈것 목록과 평판 할인 표를 빼고 가격 묶음·타기 기술·메모만 남긴다."""
+    try:
+        d = json.loads(body)
+    except ValueError:
+        return body
+    if not isinstance(d, dict) or d.get("kind") != "catalog_mount":
+        return body
+    for k in ("mounts", "rep_discount", "truncated"):
+        d.pop(k, None)
+    d["mounts_hint"] = MOUNTS_HINT
+    return json.dumps(d, ensure_ascii=False, separators=(",", ":"))
+
+
 def _trim_for_block(tool: str, body: str) -> str:
-    """사전 조회 블록(MAX_BLOCK_BYTES)용으로 응답을 줄인다. local_dungeon 은 보스별 드롭(loot)이 커서 보스 이름만 남긴다
-    (도구를 직접 부른 응답은 그대로). JSON 이 아니면 그대로."""
+    """사전 조회 블록(MAX_BLOCK_BYTES)용으로 응답을 줄인다. local_dungeon 은 보스별 드롭(loot)이 커서 보스 이름만 남기고,
+    local_catalog 탈것 목록은 가격 묶음만 남긴다(도구를 직접 부른 응답은 그대로). JSON 이 아니면 그대로."""
+    if tool.endswith("__local_catalog"):
+        return _trim_mounts(body)
     if not tool.endswith("__local_dungeon"):
         return body
     try:
@@ -241,6 +260,11 @@ def _cut(s: str, cap: int) -> str:
     return b[:max(0, cap - 12)].decode("utf-8", "ignore") + " …[잘림]"
 
 
+def categories_mount_signal(text: str) -> bool:
+    import categories
+    return categories.mount_cost_signal(text)
+
+
 def _int_or_none(v):
     try:
         return int(v)
@@ -341,6 +365,10 @@ class Prefetcher:
         if ac is not None:
             matches.append(("spell/ability_list", ac.entity))
             calls.append(ac)
+        if categories_mount_signal(text) and not any(c.tool.endswith("local_catalog") for c in calls):
+            # 탈것 비용 질문: 교관 훈련비(riding)와 아이템 구매가(price_tiers)를 한 번에(블록에는 가격 묶음만, 약 2KB)
+            calls.insert(0, Call("mcp__wowlocal__local_catalog", {"kind": "mount"}, "탈것 비용"))
+            matches.append(("mount_cost", "탈것 비용"))
         intent = self._intent(matches, text)
         return intent, matches, calls[:MAX_CALLS], skipped
 

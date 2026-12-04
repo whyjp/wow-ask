@@ -69,6 +69,8 @@ OPTIONAL_LOCAL_TOOLS = ("local_place", "local_chain", "local_poi", "local_zone_q
                         "local_catalog", "local_distance", "local_route", "local_list", "local_zone_xp", "local_npc_absent",
                         "local_recipe_range")
 LOCAL_TOOLS += [f"mcp__{LOCAL_NAME}__{t}" for t in OPTIONAL_LOCAL_TOOLS if _local_has(t)]
+# wowlocal 안에서 이 PC 밖으로 나가는 도구(wowf.io 질문별 소량 조회). 깊은 답에서 원격을 허용할 때만 연다(빠른 답·로컬 우선 모드 제외)
+NET_LOCAL_TOOLS = [f"mcp__{LOCAL_NAME}__{t}" for t in ("wowf_io_lookup",) if _local_has(t)]
 HAS_LOCAL_PLACE = f"mcp__{LOCAL_NAME}__local_place" in LOCAL_TOOLS  # 지명/지역 조회
 PLACE_TOOL = "local_place" if HAS_LOCAL_PLACE else "local_search"
 LOCAL_PROMPT = (
@@ -933,7 +935,8 @@ def build_cmd(prompt: str, *, model: str = MODEL, budget: float | None = None,
     web = ["WebSearch", "WebFetch"] if remote else []
     use_wowdb = bool(wowdb and remote)
     allowed = [*web, *(MCP_TOOLS if use_wowdb else []), *(STATE_TOOLS if state_mcp else []), *(GAME_TOOLS if game_mcp else []),
-               *(LOCAL_TOOLS if local_mcp else []), *(WIKI_TOOLS if wiki_mcp else [])]
+               *(LOCAL_TOOLS if local_mcp else []), *(NET_LOCAL_TOOLS if local_mcp and remote else []),
+               *(WIKI_TOOLS if wiki_mcp else [])]
     cmd = ["claude", "-p", prompt, "--model", model,
            "--system-prompt", deep_system_prompt(state_mcp=bool(state_mcp), game_mcp=bool(game_mcp),
                                                  local_mcp=bool(local_mcp), wowdb=use_wowdb, wiki_mcp=bool(wiki_mcp),

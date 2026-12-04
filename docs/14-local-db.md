@@ -1169,3 +1169,34 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
 3. 인벤 문장은 웹 요약 도구가 돌려준 것이고 원문 대조는 하지 않았다.
 4. 중첩 참조(예: 앞 퀘스트, 보상 아이템 응답 안의 396 참조)도 메모를 붙인다. 소음이 크면 루트와 시작·완료 NPC 로 좁힌다.
 5. `forever_note` 가 12KB 한도 때문에 본문 목록을 줄일 수 있다(`truncated: true`). 바이트 단위로 잘린 응답에는 메모가 붙지 않는다.
+
+## 36. 탈것 비용: 타기 교관 훈련비와 탈것 아이템 구매가, wowf.io 질문별 조회 (사용자 보고 2026-12-05 HCAa1p-1, `fix/mount-cost-harness`)
+
+절 번호는 이 브랜치 기준이다. 다른 브랜치가 같은 번호를 쓰면 병합할 때 정리한다. 상세 감사는 `docs/results/mount-cost-audit.md`.
+
+- 사건 `[관찰]`: 소지금 질문(범주 `situation`, 선조회 없음)에서 모델이 `local_catalog {"kind":"mount","level_max":40}`(11,338B, 잘림 없음)을 불렀다. 20골드는 일반 탈것, 100골드는 검은 전투 탈것의 아이템 구매가(`items.buy_price`, wago `ItemSparse.BuyPrice`)다. 훈련비는 로컬 DB 에 없어(`trainer_spells` 에 33388·33391 행 0) "확인하지 못했다"고 썼다. 실제 결함은 세 가지였다. 검은 전투 탈것의 명예 계급 요구가 클라이언트 표에 없고(0, Wowhead 툴팁은 11), 웹에서 확인되는 훈련비 구조를 도구가 전하지 못했고, 응답에 두 비용을 구분하는 종류 키가 없었다.
+- 사용자 관찰(20골드가 기술 비용, 100골드가 탈것 비용)은 클래식 1.12 구조(기술 20 + 탈것 80)와 같다. 포에버 자료(Wowhead 가이드: 훈련비 100골드에 첫 탈것 포함, 추가 탈것 20골드. wowf.io: 훈련비 90골드)와는 반대라 등급을 올리지 않았다 `[미검증]`.
+- `local_catalog kind=mount` 응답 끝에 새 키를 붙였다(기존 키 순서 불변):
+  - `price_kind: "item_buy"`
+  - `price_tiers`: 판매 NPC 가 있는 행만 (요구 레벨, 품질, 가격)으로 묶은 개수와 대표 예.
+  - `riding`: `fee_kind: "trainer_fee"`, `trainer_fee: null`, `trainer_fee_status: "not_in_local_db"`, 기술 단계 33388·33391, 진영별 타기 교관 refs, `use`.
+  - `sold_by` 의 영어 이름은 한국어 이름이 없을 때만 싣는다.
+  - `forever_note` 는 `riding.trainers` 와 `sold_by` 의 NPC 로도 붙는다.
+- 위키 `wiki/guides/forever-mount-costs.md` 의 `forever` 메모 두 개:
+  - `riding-fee-forever`(`conflict`: Wowhead 100골드 대 wowf.io 90골드, 첫 탈것 포함, 추가 20·200골드): 타기 교관 6명에 붙는다.
+  - `black-war-mount-rank`(`conflict`: 클라이언트 계급 요구 0 대 툴팁 11): 판매 NPC 12783, 12796 에 붙는다.
+- 하네스: `categories.mount_cost_signal`(탈것 낱말과 비용 낱말이 함께 있을 때)이 켜지면 `MOUNT_COST_NOTICE`(438자)를 범주 하네스 뒤, 범위 밖 고지 앞에 붙인다. 두 비용을 나눠 쓰라는 내용이고, 근거가 있는 항목을 "확인하지 못했다"고 쓰지 말라고 한다. 로컬 DB·메모에 훈련비가 없을 때만 wowf.io 를 한 번 쓰라고 안내한다. 평가 세트에서 켜지는 문항은 CQ-035 하나다.
+- 선조회: 신호가 켜지면 `local_catalog {"kind":"mount"}` 를 먼저 부르고, 블록에는 `mounts`·`rep_discount` 를 빼고 가격 묶음·기술·메모만 싣는다(약 3.2KB).
+- wowf.io 조회 도구 `wowf_io_lookup(path)`: `TOOLS` 맨 끝에 붙였다. 구현은 `tools/wowf_ask/wowf_io.py`.
+  - 허용 경로 목록만 열고 `/players/` 는 거부한다. 요청 간격 3초, 디스크 캐시(성공 24시간, 실패 10분, `data/cache/wowf_io/`), 시간 제한 8초.
+  - 결과는 `<main>` 본문의 짧은 사실 줄(최대 3,000B), `source: wowf.io`, URL, 조회 시각, `status: community`, 인용 규칙(`use`)이다.
+  - 원격을 허용하는 깊은 답에서만 허용한다(`claude_runner.NET_LOCAL_TOOLS`). 빠른 답과 로컬 우선 모드에서는 빠진다.
+  - 이용 조건과 사용 방식은 `NOTICE.md` 의 wowf.io 절, 위키 출처 등급 규칙은 `wiki/README.md`.
+- 도구 정의 해시: `TOOLS[:-1]` 은 `8d06958b…`(local_recipe_range 까지) 그대로다. 전체는 `de62be99…` 로 바뀌었다(`test_sells_list.TOOLS_SHA256_WITH_WOWF_IO`, 새 도구 하나를 끝에 더한 것).
+- 시험: `test_mount_cost.py`(합성 DB 와 실제 DB 사본), `test_wowf_io.py`(가짜 네트워크), `test_categories.MountCostGoldenTest`.
+
+남은 것 `[미검증]`:
+1. 게임 안 교관 창의 훈련비(90 또는 100골드)와 첫 탈것 퀘스트.
+2. 검은 전투 탈것의 계급 요구와 실제 판매가.
+3. 클라이언트 표에 없는 서버 측 구매 요구(계급, 평판)의 전수 검사.
+4. 탈것 목록의 종족 필터(`AllowableRace`).

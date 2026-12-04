@@ -376,6 +376,24 @@ def npc_absent_signal(text: str) -> bool:
                for k, rx in enumerate(_ABSENT_PATTERNS) for m in rx.finditer(t))
 
 
+# ---------------------------------------------------------------- 탈것 비용 신호와 안내(범주와 독립, docs/results/mount-cost-audit.md)
+# 탈것 낱말과 비용 낱말이 함께 있을 때만 켠다. '말'·'타기' 단독은 일상 낱말이라 쓰지 않고 '말 타려면', '타기 기술'처럼 묶는다.
+_MOUNT_WORD = re.compile(r"탈것|마운트|승마|라이딩|타기 ?(?:기술|훈련|교관)|(?<![가-힣])말 ?(?:타려|탈 ?수|사려|살 ?수)|\briding\b|\bmounts?\b", re.I)
+_MOUNT_COST = re.compile(r"얼마|골드|비용|가격|값|돈|훈련비|모아|모으|있어야|비싸|할인|cost|price|gold", re.I)
+MOUNT_COST_NOTICE = (
+    " [탈것 비용 안내] 탈것 비용은 타기 기술 교관 훈련비와 탈것 아이템 구매가로 나눠 쓴다. local_catalog(kind=mount)를 불러 "
+    "price_text·price_tiers(price_kind=item_buy)와 riding(trainer_fee, 기술 단계, 교관)을 따로 읽고, 각각 이름, 비용, 판매 NPC 또는 교관, "
+    "요구 레벨, 평판·명예 계급 요구, 출처를 밝힌다. 둘을 바꿔 부르지 않는다. 훈련비가 forever_note 에만 있으면 그 status 를 함께 쓰고, "
+    "도구에 근거가 있는 항목을 확인하지 못했다고 쓰지 않는다. 확인하지 못한 부분만 따로 밝힌다. "
+    "훈련비가 로컬 DB 와 forever_note 모두에 없을 때만 wowf_io_lookup(/ko/level-up/mounts)을 한 번 불러 출처 wowf.io(community)로 쓴다. ")
+
+
+def mount_cost_signal(text: str) -> bool:
+    """탈것 비용 질문인지(키워드, 모델 호출 없음). 순수 함수."""
+    t = str(text or "")
+    return bool(_MOUNT_WORD.search(t) and _MOUNT_COST.search(t))
+
+
 def harness_for(q: dict) -> str:
     """질문 dict 에서 하네스 문자열을 만든다(자유 질문과 프리셋 모두). 범위 밖 신호가 있으면 범주와 무관하게 SCOPE_NOTICE 를 끝에 한 번 덧붙인다."""
     text = (q or {}).get("text", "")
@@ -383,4 +401,6 @@ def harness_for(q: dict) -> str:
     out = harness_prompt(p.categories, p.mode)
     if npc_absent_signal(text):
         out += ABSENT_NOTICE
+    if mount_cost_signal(text):
+        out += MOUNT_COST_NOTICE
     return out + SCOPE_NOTICE if scope_signals(text) else out

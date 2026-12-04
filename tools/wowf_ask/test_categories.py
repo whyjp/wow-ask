@@ -279,6 +279,10 @@ class ScopeNoticeTest(unittest.TestCase):
                 continue
             h = C.harness_for({"text": t})
             p = C.plan_for(t)
+            if C.mount_cost_signal(t):          # 탈것 비용 안내(범주와 독립 꼬리, CQ-035 하나). 빼면 변경 전과 같아야 한다
+                self.assertEqual(cid, "CQ-035")
+                self.assertTrue(h.endswith(C.MOUNT_COST_NOTICE), cid)
+                h = h[:-len(C.MOUNT_COST_NOTICE)]
             self.assertEqual(h, C.harness_prompt(p.categories, p.mode), cid)
             if "quest" in p.categories:     # 4-3: 변경 전 해시 + QUEST_HARNESS 8번 문장만 추가. 그 문장을 빼면 변경 전과 같아야 한다
                 self.assertEqual(h.count(_QUEST_8), 1, cid)
@@ -307,6 +311,28 @@ class ScopeNoticeTest(unittest.TestCase):
             n += 1
         self.assertEqual(n, 146)
         self.assertGreater(nq, 30)
+
+
+class MountCostGoldenTest(unittest.TestCase):
+    """탈것 비용 사례(HCAa1p-1 재조사). 평가 세트에서 신호가 켜지는 문항은 CQ-035 하나다(CQ-046 평판 상인, CQ-065 직업 탈것 퀘스트는 비용 질문이 아니다)."""
+
+    @classmethod
+    def setUpClass(cls):
+        d = json.loads(_EVAL_SET.read_text(encoding="utf-8"))
+        cls.qs = {q["id"]: q["question"] for q in d["questions"]}
+
+    def test_eval_set_hits(self):
+        self.assertEqual(sorted(i for i, t in self.qs.items() if C.mount_cost_signal(t)), ["CQ-035"])
+
+    def test_cases(self):
+        h = C.harness_for({"text": self.qs["CQ-035"]})
+        self.assertIn("성장 하네스", h)                                   # 범주는 그대로, 안내는 꼬리
+        self.assertTrue(h.endswith(C.MOUNT_COST_NOTICE))
+        for t in ("말 타려면 골드 얼마?", "승마 훈련 비용 알려줘", "마운트 가격 얼마야", "탈것 사려면 얼마 모아야 돼?"):
+            self.assertTrue(h := C.harness_for({"text": t}), t)
+            self.assertIn("[탈것 비용 안내]", h, t)
+        # 사건 HCAa1p-1 유형: 소지금 질문에는 탈것 낱말이 없어 안내가 켜지지 않는다(도구 응답의 종류 키가 이 경우를 맡는다)
+        self.assertNotIn("[탈것 비용 안내]", C.harness_for({"text": "28레벨인데 소지금 5골드면 적은 편이야?"}))
 
 
 class QuestSourceSentenceTest(unittest.TestCase):
