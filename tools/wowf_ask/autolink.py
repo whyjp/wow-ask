@@ -80,14 +80,42 @@ def _recipe_ents(x: dict):
         if isinstance(d, dict) and not d.get("missing"):
             return _ent_from({k: v for k, v in d.items() if k != "level"}, "item")
 
+    def brief(kind, ident, d=None):          # {id, name_ko, name_en} 만 쓴다(level 등은 종류 의미가 달라 제외)
+        if isinstance(ident, int) and not isinstance(ident, bool):
+            return _ent_from({"id": ident, **{k: v for k, v in (d or {}).items() if k in ("name_ko", "name_en")}}, kind)
+
     out = [sp(x)]
     for key in ("recipes", "candidates"):
         out += [sp(r) for r in x.get(key) or [] if isinstance(r, dict)]
+    for r in x.get("recipes") or []:                       # profession 목록: 이름 없는 product_item_id
+        if isinstance(r, dict):
+            out.append(brief("item", r.get("product_item_id")))
+    learn = x.get("learn") if isinstance(x.get("learn"), dict) else {}
+    for v in learn.get("vendors") or []:                   # 도안 판매 NPC: {npc: id, name_ko, name_en}
+        if isinstance(v, dict):
+            out.append(brief("npc", v.get("npc"), v))
+    for q in learn.get("quests") or []:
+        if isinstance(q, dict):
+            out.append(brief("quest", q.get("id"), q))
     out.append(it(x.get("product")))
     for key in ("reagents", "taught_by_items"):
         out += [it(r) for r in x.get(key) or []]
     out.append(it((x.get("learn") or {}).get("teach_item") if isinstance(x.get("learn"), dict) else None))
-    out += [it(r.get("teach_item")) for r in x.get("training_ranks") or [] if isinstance(r, dict)]
+    for r in x.get("training_ranks") or []:                # 숙련 단계: 단계 주문, 교본, 퀘스트
+        if isinstance(r, dict):
+            out += [sp(r), it(r.get("teach_item"))]
+            out += [brief("quest", q.get("id"), q) for q in r.get("quests") or [] if isinstance(q, dict)]
+    return [e for e in out if e]
+
+
+def _dungeon_ents(x: dict):
+    """local_dungeon 응답의 encounters[].loot[]({id, name_ko, ...}, kind 없음)을 아이템으로. encounters[].id 는
+    인카운터 id, npc_ids 는 이름 없는 id 라 수집하지 않는다."""
+    out = []
+    for enc in x.get("encounters") or []:
+        for it in (enc.get("loot") or []) if isinstance(enc, dict) else []:
+            if isinstance(it, dict):
+                out.append(_ent_from({k: v for k, v in it.items() if k != "level"}, "item"))
     return [e for e in out if e]
 
 
@@ -124,6 +152,9 @@ def harvest_local(body, store: dict) -> None:
             kind = x.get("kind")
             if kind == "recipe" and depth == 0:
                 for e in _recipe_ents(x):
+                    put(e)
+            if kind == "dungeon" and depth == 0:
+                for e in _dungeon_ents(x):
                     put(e)
             if kind in _KIND and isinstance(x.get("data"), dict):   # local_get: {kind, data:{...}}
                 e = _ent_from(x["data"], kind)

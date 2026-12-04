@@ -244,8 +244,8 @@ class RecipeHarvestTest(unittest.TestCase):
         st = harvest(RECIPE_PROF)
         self.assertEqual(st["s:1257410"]["ko"], "진줏빛 화장복")
         self.assertIn("i:555", st)                                     # 단계 교본
-        self.assertNotIn("s:3908", st)                                 # training_ranks spell_id 는 이번 범위 밖
-        self.assertNotIn("i:253969", st)                               # 목록의 product_item_id 는 id 만이라 수집 안 함
+        self.assertIn("s:3908", st)                                    # 숙련 단계 주문
+        self.assertIn("i:253969", st)                                  # 목록의 product_item_id(이름 없이 id 만)
 
     def test_other_tools_unchanged(self):
         st = harvest({"source": WAGO, "kind": "spell", "id": 818, "name_ko": "작은 모닥불", "name_en": "Basic Campfire",
@@ -271,6 +271,63 @@ class RecipeHarvestTest(unittest.TestCase):
         self.assertEqual(out["lines"], ["진주 2개, 끝", "가나"])
 
 
+RECIPE_LEARN = {**RECIPE_ID, "learn": {"teach_item": {"id": 253970, "name_ko": "도안: 진줏빛 화장복"}, "level": 40,
+                                       "vendors": [{"npc": 248202, "area": 17, "faction": "Horde", "name_ko": "짐베크", "name_en": "Jim'bek"}],
+                                       "quests": [{"npc": 5, "id": 6610, "area": 1, "level": 30}]},
+                "training_ranks": [{"spell_id": 3909, "rank_ko": "수습", "level": 10, "teach_item": {"id": 555, "name_ko": "교본"},
+                                    "quests": [{"kind": "quest", "id": 6611, "name_ko": "조개 별미", "name_en": "Clamlette"}]}]}
+DUNGEON = {"source": WAGO + " + openmap@x", "kind": "dungeon", "id": 36, "name_ko": "죽음의 폐광",
+           "encounters": [{"id": 2741, "name_ko": "라크조르", "name_en": "Rhahk'Zor", "npc_ids": [644, 274298],
+                           "loot": [{"id": 5187, "name_ko": "라크조르의 해머", "name_en": "Rhahk'Zor's Hammer", "quality": 3, "chance_pct": 95.0},
+                                    {"id": 5191, "name_ko": "코발트 철퇴", "level": 99}]}]}
+
+
+class RecipeExtraHarvestTest(unittest.TestCase):
+    def test_learn_and_ranks(self):
+        st = harvest(RECIPE_LEARN)
+        self.assertEqual((st["g:248202"]["ko"], st["g:248202"]["n"]), ("짐베크", "Jim'bek"))
+        self.assertEqual(st["q:6610"], {"k": "q", "id": 6610, "src": "local"})          # 이름 없이도 수집, level 은 퀘스트 레벨이 아님
+        self.assertEqual(st["q:6611"]["ko"], "조개 별미")
+        self.assertEqual(st["s:3909"]["id"], 3909)
+        self.assertIn("i:555", st)
+
+    def test_profession_product_item_id(self):
+        st = harvest(RECIPE_PROF)
+        self.assertEqual(st["i:253969"], {"k": "i", "id": 253969, "src": "local"})      # 이름 없는 목록 항목
+
+    def test_dungeon_loot_only(self):
+        st = harvest(DUNGEON)
+        self.assertEqual(sorted(st), ["i:5187", "i:5191"])                               # 인카운터 id·npc_ids·던전 id 는 제외
+        self.assertEqual(st["i:5187"]["ko"], "라크조르의 해머")
+        self.assertNotIn("lv", st["i:5191"])
+        self.assertEqual(harvest({**DUNGEON, "kind": "place"}), {})                      # 다른 kind 는 불변
+
+    def test_finalize_keeps_vendor_and_loot(self):
+        from claude_runner import finalize_refs
+        out = finalize_refs({"lines": ["{g:248202}에게서 {i:253970}을, 드롭은 {i:5187}"],
+                             "entities": {**harvest(RECIPE_LEARN), **harvest(DUNGEON)}})
+        self.assertEqual(out["lines"], ["{g:248202}에게서 {i:253970}을, 드롭은 {i:5187}"])
+
+
+class DropTidyTest(unittest.TestCase):
+    def fin(self, *lines, ents=None):
+        from claude_runner import finalize_refs
+        return finalize_refs({"lines": list(lines), "entities": ents or {}})["lines"]
+
+    def test_separators_around_dropped(self):
+        self.assertEqual(self.fin("재료: {i:1}, {i:2}, 천."), ["재료: 천."])
+        self.assertEqual(self.fin("재료는 {i:1}·{i:2}·{i:3}, 결과는 끝"), ["재료는, 결과는 끝"])
+        self.assertEqual(self.fin("[ {i:1} ] 참고"), ["참고"])
+        self.assertEqual(self.fin("진주 2개({i:1}, ), 끝", "가({i:1})나", "( {i:1}, 가)", "천, {i:1}."),
+                         ["진주 2개, 끝", "가나", "(가)", "천."])
+        self.assertEqual(self.fin("1개, {i:1}, 끝"), ["1개, 끝"])
+
+    def test_unrelated_text_untouched(self):
+        line = "가격 1 ,000 골드, f(a ,b), 3 . 5골드, (주) ,"
+        self.assertEqual(self.fin(line + " {i:1}"), [line])                              # 지운 자리 밖은 그대로
+        self.assertEqual(self.fin(line + " {i:5498}", ents={"i:5498": {"k": "i", "id": 5498}}), [line + " {i:5498}"])
+
+
 REAL_DB = Path(__file__).resolve().parent.parent.parent / "data" / "db" / "local.sqlite"
 
 
@@ -292,6 +349,21 @@ class RecipeRealDbTest(unittest.TestCase):
                     self.assertIn(k, st, args)
         finally:
             pass
+
+
+@unittest.skipUnless(REAL_DB.is_file(), "data/db/local.sqlite 없음")
+class ExtraRealDbTest(unittest.TestCase):
+    def test_dungeon_loot_and_vendors(self):
+        import local_mcp
+        srv = local_mcp.LocalServer(REAL_DB)
+        st = harvest(json.loads(srv.local_dungeon({"name": "죽음의 폐광"})))
+        self.assertIn("i:5187", st)
+        self.assertGreaterEqual(sum(1 for k in st if k.startswith("i:")), 20)
+        self.assertEqual(sorted({k[0] for k in st}), ["i"])
+        st = harvest(json.loads(srv.local_recipe({"name": "진줏빛 화장복"})))
+        self.assertTrue({"g:248202", "g:256735"} <= set(st))                              # 도안 판매 NPC
+        st = harvest(json.loads(srv.local_recipe({"profession": "재봉술"})))
+        self.assertTrue({"s:3909", "s:3910", "s:12180"} <= set(st))                       # 숙련 단계 주문
 
 
 if __name__ == "__main__":
