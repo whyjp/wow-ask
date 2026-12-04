@@ -29,6 +29,15 @@
 - 시험: 결정적 시험(LLM 없음) — 알려진 지점 쌍의 거리 허용 오차, 비행 경로 구간, 대륙 횡단 `unknown`.
 - 담당 배정: `db-items-dungeons`(데이터·도구) + `diag-iter03`(라우팅). `zone-route` 정리 뒤 착수.
 
+## 순찰(로밍) NPC 후속 (사용자 지시 2026-12-04, `feat/roam-npc`, docs/14 29절)
+- 구현됨: 순찰 경로 적재(`waypoints`, `roaming`), 도구 응답의 `roaming`·`route`, 퀘스트 하네스 9번, 관찰 좌표 판정 CLI(`roaming.py check`), 출처 간 정합성 측정(`consistency.py`).
+- 남은 일(우선순위 순):
+  1. `autolink.py`의 `{g:ID}` 핀과 `local_route`/`local_distance`의 `{npc}` 지점이 순찰 NPC 에서 정적 spawn 한 점을 쓴다. 경로 대표 점 또는 가장 가까운 경로 점으로 바꿀지 결정.
+  2. 웹 확인(Aside 위임): 관찰 좌표가 필요한 퀘스트 NPC 8명(5082, 10182, 11625, 11626, 15563, 15570, 15576, 15895), forever-db `nyi` 의미(311개 판매 쌍), 델타 NPC rank 1,097건과 레벨 ±1. 결과로 확정되면 `value_overrides`에 원본값을 남기며 정책 규칙을 더한다.
+  3. 에스코트형 NPC(예: 467 데피아즈단 변절자, 경로 데이터 없음)는 별도 설계가 필요하다. 수락 후 이동하는 경로는 원천에 없다. 퀘스트 진행 중 대상(목표 NPC)의 애드온 쪽 표시는 범위 밖.
+  4. 순환/왕복 판정의 애매한 구간(겹침 0.4~0.8, 84경로)과 550처럼 100점 상한으로 솎은 경로의 모양은 관찰로 확인한다.
+  5. 경로 없는 순찰·무작위 이동 NPC(경로가 원천에 없는 것)는 알 수 없다. 사용자 관찰 좌표가 쌓이면 `roaming.py check` 로 경로 위 여부를 보고 경로 보강 후보로 모은다.
+
 ## 점수 못 올린 문항 검토 후속: 4·5번 (사용자 지시, 2026-12-04)
 근거: `docs/results/eval/missed-points-review.md` 12절 우선순위 4번·5번. 이 절은 조사와 계획만이고 구현은 하지 않았다. 재생은 본 저장소 `data/db/local.sqlite`를 `mode=ro`로 열고 master의 `local_mcp` 도구 함수를 불러 확인했다(`[관찰]`). 점수는 m1/m2/m3 전체 실행의 문항 acc.
 진행 중 브랜치와 겹치는 파일: `feat/rank-note`(`tools/wowf_ask/local_mcp.py`의 `RANK_KO` 부근, `bench/lookup_golden.json`, `test_profession_training.py`), `feat/scorer-v3`(`bench/eval_score.py`, `eval_common.py`, `eval_rule_rescore.py`, `eval_capability.json`, `test_eval_artifact_export.py`). 아래 항목 중 `local_mcp.py`의 `_npc_sells` 와 `lookup_golden.json` 은 rank-note 병합 뒤에 시작하고, `categories.py`는 두 브랜치와 겹치지 않는다.

@@ -726,6 +726,81 @@ class LocalServer:
             out.append({k: v for k, v in d.items() if v is not None})
         return out
 
+    ROAM_NOTE = "순찰 NPC라 위치가 움직인다. 한 점 좌표(loc·locations)는 경로 위 또는 근처의 한 점일 뿐이니 route(구역·대표 점)로 안내한다."
+    ROAM_NOTE_OTHER_MAP = ("순찰 NPC라 위치가 움직인다. 정적 좌표(loc·locations)는 이 순찰 경로와 다른 지도의 점이라 "
+                           "맞지 않을 수 있으니 route(지도·구역·대표 점)로 안내한다.")
+
+    @staticmethod
+    def _pattern_ko(kind: str, share, far_yd) -> str:
+        """패턴 설명. far_point 는 시작점에서 가장 먼 점이고 거리는 직선거리다(걸은 길이는 length_yards). 되돌아오는 구간이 나가는
+        구간과 겹치는 비율(share)이 0.4~0.8 인 경로는 순환/왕복 판정이 애매해 단정하지 않는다."""
+        far = f"far_point 는 직선거리 약 {round(far_yd)}야드" if far_yd else "far_point"
+        amb = isinstance(share, (int, float)) and 0.4 <= share < 0.8
+        if kind == "out_and_back":
+            return (f"왕복 추정(애매): 시작점에서 {far} 지점까지 갔다 대체로 같은 길로 돌아옴, 일부는 다른 길일 수 있음" if amb
+                    else f"왕복: 시작점에서 {far} 지점까지 갔다 같은 길로 돌아옴")
+        if kind == "loop":
+            return (f"순환 추정(애매): 한 바퀴 돌아 시작점으로 오지만 일부는 같은 길을 되돌아올 수 있음({far})" if amb
+                    else f"순환: 한 바퀴 돌아 시작점으로({far})")
+        return f"편도: 시작점에서 {far} 쪽으로 가고 되돌아오지 않음"
+
+    def _roam_info(self, kind: str, eid) -> dict | None:
+        """순찰(로밍) NPC 의 경로 요약. 정적 좌표는 순찰 경로 위 한 점이라 NPC 를 추적하지 못한다. 로밍이 아니거나 표가 없으면 None.
+        반환 키는 roaming, route, roaming_note 순서(호출부가 응답 맨 끝에 붙인다)."""
+        if kind != "npc" or not isinstance(eid, int):
+            return None
+        if getattr(self, "_roam_tab", None) is None:
+            self._roam_tab = self._has("roaming")
+        if not self._roam_tab:
+            return None
+        rows = self.db.q("SELECT * FROM roaming "
+                         "WHERE kind=? AND id=? ORDER BY length DESC, path LIMIT 1", (kind, eid))
+        if not rows:
+            return None
+        r = rows[0]
+        route = {"ui_map_id": r["ui_map_id"]}
+        if r["ui_map_id"] is not None and self._has("areas"):
+            nm = self.db.q("SELECT name_ko, name_en FROM areas WHERE kind='uimap' AND id=?", (r["ui_map_id"],))
+            if nm and (nm[0]["name_ko"] or nm[0]["name_en"]):
+                route["map_name"] = nm[0]["name_ko"] or nm[0]["name_en"]
+        route.update({"x_range": [r["x_min"], r["x_max"]], "y_range": [r["y_min"], r["y_max"]],
+                      "points": json.loads(r["rep"]), "closed": bool(r["closed"]), "length_pct": r["length"]})
+        if "path_kind" in r.keys() and r["path_kind"]:           # 패턴 요약(야드 기준, 옛 DB 에는 없다). 걷는 속도 자료가 없어 소요 시간은 없다
+            route.update({"path_kind": r["path_kind"], "pattern_ko": self._pattern_ko(r["path_kind"], r["retrace_share"] if "retrace_share" in r.keys() else None,
+                                                          r["far_yd"]),
+                          "start": [r["start_x"], r["start_y"]], "far_point": [r["far_x"], r["far_y"]],
+                          "far_bearing": r["far_bearing"], "far_yards": r["far_yd"], "length_yards": r["length_yd"],
+                          "legs": json.loads(r["legs"] or "[]")})
+        if route["ui_map_id"] is None:
+            route.pop("ui_map_id")
+            route["area_id"] = r["area_id"]
+        static = {x["ui_map_id"] for x in self.db.q("SELECT DISTINCT ui_map_id FROM locations WHERE kind=? AND id=? AND role='spawn' "
+                                                    "AND ui_map_id IS NOT NULL", (kind, eid))}
+        other = bool(static) and r["ui_map_id"] not in static           # 정적 spawn 이 다른 지도에만 있다(844, 2714, 7050, 10182, 15553 형)
+        return {"roaming": True, "route": route, "roaming_note": self.ROAM_NOTE_OTHER_MAP if other else self.ROAM_NOTE}
+
+    OBJ_NPC_MAX = 6
+
+    def _roaming_objective_npcs(self, qid: int) -> list[dict]:
+        """퀘스트 목표 NPC(처치·말 걸기 creature, killcredit, 퀘스트 아이템을 특정하게 떨구는 item_drop) 중 순찰 NPC 만 참조로."""
+        if getattr(self, "_roam_tab", None) is None:
+            self._roam_tab = self._has("roaming")
+        if not self._roam_tab or not self._has("quest_objective_npcs"):
+            return []
+        out = []
+        for r in self.db.q("SELECT npc_id, kind, item_id FROM quest_objective_npcs WHERE quest_id=? AND npc_id IN "
+                           "(SELECT id FROM roaming WHERE kind='npc') ORDER BY CASE kind WHEN 'creature' THEN 0 WHEN 'killcredit' THEN 1 "
+                           "ELSE 2 END, npc_id", (qid,)):
+            if self._excluded("npc", r["npc_id"]):
+                continue
+            d = self._ref("npc", r["npc_id"], with_loc=True)
+            d["objective_kind"] = r["kind"]
+            if r["item_id"]:
+                d["via_item_id"] = r["item_id"]
+            if len(out) < self.OBJ_NPC_MAX:
+                out.append(d)
+        return out
+
     def _loc_body(self, body: dict, kind: str, eid: int) -> None:
         """locations(최대 MAX_LOCS)와 전체 개수. 좌표가 한도보다 많으면 지도마다 골고루 뽑고 지도별 요약(개수·대표 점)을 붙인다.
         앞에서부터 자르면 일부 지역이 통째로 빠져 '그 지역엔 없다'로 오독된다(m1 진단 CQ-043)."""
@@ -780,6 +855,10 @@ class LocalServer:
                 d["loc"] = locs
         if r and kind in ("quest", "npc"):
             self._mark(d, kind, eid)
+        if with_loc and kind == "npc":
+            roam = self._roam_info(kind, eid)
+            if roam:
+                d.update(roam)                              # 새 키는 맨 끝(기존 키 순서 불변)
         return d
 
     def _refs(self, kind: str, ids, with_loc: bool = False) -> list[dict]:
@@ -960,6 +1039,7 @@ class LocalServer:
         if kind in ("npc", "object"):
             self._loc_body(row, kind, eid)
         self._mark(row, kind, eid)                       # id 직접 조회: 제외하지 않고 표기만
+        row.update(self._roam_info(kind, eid) or {})
         return self._wrap(kind, {"data": row})
 
     def local_quest(self, args) -> str:
@@ -993,6 +1073,9 @@ class LocalServer:
             body["trigger_locations"] = trig
         if r.get("exclusive_to"):                # 택일(상호 배타) 퀘스트: 하나를 받거나 끝내면 나머지는 받을 수 없다(Questie exclusiveTo, 대칭화)
             body["exclusive_with"] = self._refs("quest", r["exclusive_to"])
+        obj = self._roaming_objective_npcs(qid)
+        if obj:                                  # 순찰 NPC 인 목표 NPC 가 있을 때만(없으면 응답 불변). 새 키는 맨 끝
+            body["objective_npcs"] = obj
         return self._wrap("quest", body, cands)
 
     def local_npc(self, args) -> str:
@@ -1025,6 +1108,7 @@ class LocalServer:
                                          "min_copper": g[0]["min_copper"], "max_copper": g[0]["max_copper"],
                                          "kills": g[0]["kills"], "source": self._fdb_source()}
         tail.update(self._same_role(nid, r))
+        tail.update(self._roam_info("npc", nid) or {})
         return self._wrap("npc", body, cands, tail)
 
     SAME_ROLE_MAX = 5
@@ -2849,6 +2933,10 @@ class LocalServer:
             locs = self._locs(kind, eid, 1)
             if locs and locs[0].get("ui_map_id") is not None and locs[0].get("x") is not None:
                 d.update({k: locs[0][k] for k in ("ui_map_id", "x", "y")})
+            roam = self._roam_info(kind, eid)
+            if roam:
+                roam.pop("roaming_note")                    # 목록에서는 응답 끝에 한 번만(local_zone_quests)
+                d.update(roam)
         return d
 
     @staticmethod
@@ -3181,6 +3269,8 @@ class LocalServer:
             res["note"] = "이 지역의 퀘스트는 플레이어 진영/종족/직업 필터로 모두 제외됐다(faction_filtered 등 건수 참고)."
         elif total == 0:
             res["note"] = "이 지역에 연결된 퀘스트가 로컬 DB 에 없다. 없다고 단정하지 말고 local_place 로 지명을 확인하고 local_find_text 로 퀘스트 문장을 찾아 본다."
+        if any((q.get(w) or {}).get("roaming") for q in res["key_quests"] for w in ("starter", "ender")):
+            res["roaming_note"] = self.ROAM_NOTE
         return fit(res)
 
     # ---- 목록 조회(local_catalog): 탈것, 직업 퀘스트, 교관. docs/26 1절 공백 우선순위
