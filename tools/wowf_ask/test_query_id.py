@@ -228,7 +228,7 @@ class MsgIdTest(unittest.TestCase):
 
 
 class DashboardMsgIdJsTest(unittest.TestCase):
-    """app.js 의 qid-pure 구간(메시지 ID 나누기·주소 정규화)을 node 로 돌린다. node 가 없으면 건너뛴다."""
+    """app.js 의 qid-pure 구간(메시지 ID 나누기)을 node 로 돌린다. node 가 없으면 건너뛴다."""
 
     def run_js(self, script):
         import shutil
@@ -245,12 +245,18 @@ class DashboardMsgIdJsTest(unittest.TestCase):
     def test_parts_and_norm(self):
         r = self.run_js("""console.log(JSON.stringify({
   a: qidParts('K7R4XQ-001'), b: qidParts('K7R4XQ-1000b'), c: qidParts('AbCd12-3'), d: qidParts(''),
-  n: ['k7r4xq-001', 'K7R4XQ-001B', ' m3npad-1000 ', 'AbCd12-3', 'abcd12-3b'].map(normQid) }));""")
+  e: qidParts('AbCd12-100'), f: qidParts('k7r4xq-001') }));""")
         self.assertEqual(r["a"], {"code": "K7R4XQ", "seq": "-001"})
         self.assertEqual(r["b"], {"code": "K7R4XQ", "seq": "-1000b"})
-        self.assertIsNone(r["c"])
-        self.assertIsNone(r["d"])
-        self.assertEqual(r["n"], ["K7R4XQ-001", "K7R4XQ-001b", "M3NPAD-1000", "AbCd12-3", "abcd12-3b"])
+        for k in ("c", "d", "e", "f"):   # 호환 형식(대소문자 섞임)과 소문자는 나누지 않는다
+            self.assertIsNone(r[k], k)
+
+    def test_url_qid_adopts_server_id(self):
+        # 주소 ?qid= 는 적힌 그대로 서버에 묻고(서버가 대소문자·별칭을 푼다) 돌려받은 대시보드 ID 로 맞춘다.
+        # 호환 형식 `AbCd12-100` 을 화면에서 대문자로 바꾸지 않는다(다른 세션 `ABCD12-100` 과 섞이지 않게).
+        js = (Path(__file__).resolve().parent / "dashboard" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("selected: params.get('qid') || null,", js)
+        self.assertIn("S.selected = body.qid;", js)
 
 
 class RecordFileTest(unittest.TestCase):

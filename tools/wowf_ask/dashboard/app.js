@@ -187,7 +187,7 @@
     inflight: new Set(),
     state: null,
     offset: 0,            // 서버시각 - 로컬시각 (초)
-    selected: params.get('qid') ? normQid(params.get('qid')) : null,
+    selected: params.get('qid') || null,
     follow: !params.get('qid'),
     snapshotDone: false,
     connected: false,
@@ -643,12 +643,6 @@
     const m = MSG_ID_RE.exec(String(qid || ''));
     return m ? { code: m[1], seq: `-${m[2]}${m[3]}` } : null;
   }
-  // 주소 ?qid= 입력 정규화: 메시지 ID 모양이면 코드는 대문자, 접미사는 소문자. 호환 형식은 적힌 그대로
-  function normQid(qid) {
-    const s = String(qid || '').trim();
-    const m = /^([A-Za-z0-9]{1,6})-(\d{3,9})([A-Za-z]?)$/.exec(s);
-    return m ? `${m[1].toUpperCase()}-${m[2]}${m[3].toLowerCase()}` : s;
-  }
   // </qid-pure>
   // 같은 대화의 질의는 코드가 같다: 코드는 기본 색, 일련번호는 보조 색으로 나눠 보인다
   function idLabel(b, qid) {
@@ -911,6 +905,11 @@
         const body = await r.json();
         if (body && typeof body === 'object') {
           S.details.set(qid, body);
+          // 주소의 ?qid= 가 대소문자만 다르거나 별칭(로그 ID, 전송 키)이면 서버가 고른 대시보드 ID 로 맞춘다(docs/12 2.4)
+          if (typeof body.qid === 'string' && body.qid && body.qid !== qid && S.selected === qid) {
+            S.selected = body.qid;
+            S.details.set(body.qid, body);
+          }
           rememberEntities(body.entities);
           mergeAnswers(qid, body.answers);
           mergeProgress(qid, body);
