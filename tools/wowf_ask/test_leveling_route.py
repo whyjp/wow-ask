@@ -146,7 +146,7 @@ class Plan(unittest.TestCase):
     def test_explain_mentions_return(self):
         res = R.plan(synth(), level=15, zone_area_id=1, faction="Alliance", eligible=ALL, done={1, 2})
         self.assertIn("17레벨", res["explain"])
-        self.assertIn("경험치 수치는 데이터가 없다", res["explain"])
+        self.assertIn("경험치 수치는 이 응답에 없다", res["explain"])
 
 
 class TaxiTransform(unittest.TestCase):

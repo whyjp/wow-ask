@@ -103,3 +103,11 @@ def normalize_indent(lines):
         lv = explicit if explicit is not None else rank.get(width, 0)
         out.append(">" * lv + marker + body)
     return out
+
+
+_EMPTY_ITEM = re.compile(r"^>*(?:[·•-]|\d{1,2}\))?\s*$")
+
+
+def is_empty_item(line) -> bool:
+    """내용 없이 항목 표지만 남은 줄('·', '>· ', '2)')이거나 빈 줄이면 True. 참조 토큰이 지워진 자리에서 생긴다."""
+    return isinstance(line, str) and bool(_EMPTY_ITEM.match(line.strip()))
