@@ -406,7 +406,7 @@ wowdb의 아이콘 파일 ID(`ic`)가 포에버 클라이언트의 파일 ID와 
 | `instances` | 귀속된 던전, 레이드 | `GetSavedInstanceInfo`? |
 | `mounts`, `pets`, `achievements`, `explored`, `bind`(귀환석 위치) | 각각 API가 있을 때만 | `C_MountJournal`?, `C_PetJournal`?, `GetAchievementInfo`?, `C_MapExplorationInfo`?, `GetBindLocation`? |
 - **기본값**: 1·2단계 모두 기본 켜짐이다. 근거는 사용자 결정(게임 데이터는 이 PC 로컬 백엔드에만 저장하고, 게임 API로 얻는 데이터의 LLM 질의는 사용자 동의로 간주)이다. 2단계의 `bags`(아이템 ID와 개수), `money`(코퍼), `currency`(ID, 수량, 이름)도 기본으로 보낸다. 원격 저장소로 올리지 않는다.
-- **저장된 선택** `[관찰]`: `A.StateSettings()`는 `WowfAskDB.state.enabled`에 값이 없는 카테고리만 `true`로 채우고 SavedVariables에 저장한다. 저장된 `true`/`false`는 바꾸지 않는다. 저장된 `false`가 사용자가 끈 값인지 초기화가 채운 값인지 구분할 수 없으므로 일괄로 켜지 않는다. 2단계가 `false`로 저장된 설치본은 기억 탭에서 켠다.
+- **저장된 선택** `[관찰]`: `A.StateSettings()`는 `WowfAskDB.state.enabled`에 값이 없는 카테고리만 `true`로 채우고 SavedVariables에 저장한다. 저장된 `true`/`false`는 바꾸지 않는다. 저장된 `false`는 어떻게 저장됐든 그대로 쓰고 일괄로 켜지 않는다(사용자가 끈 값을 덮어쓰지 않기 위해서). 2단계가 `false`로 저장된 설치본은 기억 탭에서 켠다.
 - **수집하지 않는 것**: 캐릭터명, 서버명, 길드명, 파티원 이름, 친구, 채팅, 우편, 경매, 계정 ID, GUID 원문, 인증 정보, API 키. 22개 수집기 중 이 값을 읽는 것은 없다 `[관찰]`. `instances`는 던전 이름, `bind`는 귀환석 지역 이름, `currency`는 화폐 이름을 보낸다(게임 데이터).
 - 카테고리별 로컬 버전 `WowfAskDB.chars[pid].ver[cat]`은 관련 이벤트(퀘스트 수락, 완료, 포기, 스킬 변경, 장비 변경, 특성 변경, 평판 변경, 비행 관리인 창 열림, 가방 변경 등)에서 올린다(디바운스 1초).
 - `Q` 프레임에 `sv` 추가: `quests:12,taxi:3,skills:5` (현재 로컬 버전 요약, 1단계 카테고리만, 길이 300바이트 이하).

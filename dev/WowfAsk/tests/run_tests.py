@@ -2322,6 +2322,9 @@ def sc_rpc_guard():
     common("rpc_off", m)
     calls = [{"id": "c1", "api": "C_Map.GetBestMapForUnit", "args": ["player"]}, {"id": "c2", "api": "UnitName", "args": ["player"]},
              {"id": "c4", "api": "GetItemInfo", "args": ["x" * 90]}, {"id": "c9", "api": "C_QuestLine.RequestQuestLinesForMap", "args": [2548]}]
+    ident = [("i1", "UnitGUID", ["player"]), ("i2", "GetRealmName", []), ("i3", "GetNormalizedRealmName", []),
+             ("i4", "UnitFullName", ["player"]), ("i5", "GetGuildInfo", ["player"]), ("i6", "BNGetInfo", [])]
+    calls += [{"id": i, "api": a, "args": g} for i, a, g in ident]
     m, be = rpc_mock("rpc_default", calls=calls, enabled=None)
     ask_click(m, "hunt")
     wait_idle(m)
@@ -2331,6 +2334,9 @@ def sc_rpc_guard():
           rpc_result(be, "c1") == {"ok": True, "data": "[1411]", "trunc": False, "n": 1, "ms": rpc_result(be, "c1")["ms"]}
           and rpc_result(be, "c2") == {"ok": False, "err": "denied"} and rpc_result(be, "c9") == {"ok": False, "err": "denied"}
           and rpc_result(be, "c4") == {"ok": False, "err": "badargs"}, str([rpc_result(be, c["id"]) for c in calls]))
+    check("rpc_default: 식별자 계통(UnitGUID, 렐름, 전체 이름, 길드, BNet)은 기본 켜짐에서도 실행 안 함",
+          all(rpc_result(be, i) is not None and rpc_result(be, i)["ok"] is False for i, _, _ in ident),
+          str([(i, rpc_result(be, i)) for i, _, _ in ident]))
     common("rpc_default", m)
     m, be = rpc_mock("rpc_combat", calls=PROBE_CALL)
     m.mock.combat = True
