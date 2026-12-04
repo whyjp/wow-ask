@@ -233,6 +233,8 @@ LIST_KEYS = ("sample", "results", "npcs", "steps", "ranks", "quests", "candidate
 
 
 def src_of(tool: str) -> str:
+    if str(tool or "").endswith("__wowf_io_lookup"):   # wowlocal 접두여도 외부 사이트(wowf.io, community) 조회: 로컬 증거로 세지 않는다
+        return "wowf.io"
     for pre, s in TOOL_SRC:
         if str(tool or "").startswith(pre):
             return s

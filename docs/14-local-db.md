@@ -1265,6 +1265,7 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
 8. 공동 선행 상한(8)과 대안 표시 상한(3) 때문에 같은 시리즈라도 묻는 멤버에 따라 보이는 선행이 다를 수 있다(측정: 얼라이언스 7개, 호드 0개). 이때 길이는 최소값 표기(`length_exact: false`)나 `alternatives_more` 로 알린다.
 9. 사전 조회 블록의 단계는 한 줄 문자열이라 `autolink` 링크 후보가 되지 않는다(대상, 시작 유의점, 진행 중 단계만 된다). 모델이 도구를 직접 부르면 모든 단계가 후보가 된다.
 10. 절 번호 36 은 이 브랜치가 먼저 `master` 에 들어가는 순서로 유지한다. 뒤 브랜치(`fix/mount-cost-harness`)가 37절과 도구 순서·해시를 맞춘다.
+
 ## 37. 탈것 비용: 타기 교관 훈련비와 탈것 아이템 구매가, wowf.io 질문별 조회 (사용자 보고 2026-12-05 HCAa1p-1, `fix/mount-cost-harness`)
 
 상세 감사는 `docs/results/mount-cost-audit.md`.
@@ -1288,7 +1289,8 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
 - 연퀘 시리즈 선조회(36절)와 함께: 시리즈 조회는 탈것 조회까지 포함한 목록을 보고 '퀘스트 하나만 조회할 때만' 붙으므로 탈것 비용 질문에서는 붙지 않는다. 붙을 때는 목록 맨 끝이다. 하네스 꼬리 순서는 연퀘 안내(`SERIES_NOTICE`) → 탈것 비용 안내(`MOUNT_COST_NOTICE`) → 범위 밖 고지(맨 끝)다.
 - 선조회 상한: 전체 6개(`MAX_CALLS`)를 넘으면 목록 뒤쪽(우선순위가 낮은 이름 조회·보조 조회)부터 버리고 `dropped` 에 센다(`prefetch._cap_calls`). 탈것 비용 조회는 맨 앞이라 가장 늦게 버린다.
 - wowf.io 조회 도구 `wowf_io_lookup(path)`: `TOOLS` 맨 끝에 붙였다. 구현은 `tools/wowf_ask/wowf_io.py`.
-  - 허용 경로 목록만 열고 `/players/` 는 거부한다. 요청 간격 2초, 디스크 캐시(성공 24시간, 실패 10분, `data/cache/wowf_io/`), 시간 제한 4.5초(간격 대기와 합쳐 워치독 wowlocal 한도 8초 안).
+  - 코드가 보장하는 것: 허용 경로 목록만 열고 `/players/` 는 거부한다. 요청 간격 2초, 질문당 실제 요청 최대 2회(`MAX_FETCHES`, 도구 서버 한 번의 수명 기준, 캐시 적중은 세지 않음, 넘으면 도구 오류), 디스크 캐시(성공 24시간, 실패 10분: HTTP 오류·구조 오류·시간 초과·연결 실패, `data/cache/wowf_io/`), 시간 제한 4.5초(간격 대기와 합쳐 워치독 wowlocal 한도 8초 안). 도구 설명의 '질문당 한 번'은 모델 지시다.
+  - 원격으로 센다: 힐클라임 지표(`eval_speed` 의 `remote_total`·`remote_wowf_io`), 출처 분류(`bench_sources`·`grounding` 의 `src_of` = `wowf.io`), 진행 단계 'wowf.io 확인'. wowlocal 접두라도 로컬 증거가 아니다.
   - 결과는 `<main>` 본문의 짧은 사실 줄(최대 3,000B, 잘리면 `facts_truncated`), `source: wowf.io`, 실제로 읽은 URL, 조회 시각, `status: community`, 인용 규칙(`use`)이다. 리다이렉트는 같은 호스트(https)의 허용 경로로만 따라간다. `<main>` 이 없거나 금액 표기를 읽지 못하면 파싱 실패 도구 오류다.
   - 원격을 허용하는 깊은 답에서만 `--allowedTools` 에 넣는다(`claude_runner.NET_LOCAL_TOOLS`). 빠른 답과 로컬 우선 모드에서는 wowlocal 의 `tools/list` 에 보이지만 호출이 거부된다.
   - 이용 조건과 사용 방식은 `NOTICE.md` 의 wowf.io 절, 위키 출처 등급 규칙은 `wiki/README.md`.

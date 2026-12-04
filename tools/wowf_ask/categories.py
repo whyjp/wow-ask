@@ -396,6 +396,8 @@ def mount_cost_signal(text: str) -> bool:
     """탈것 비용 질문인지(키워드, 모델 호출 없음). 순수 함수."""
     t = str(text or "")
     return bool(_MOUNT_WORD.search(t) and _MOUNT_COST.search(t))
+
+
 # ---------------------------------------------------------------- 연퀘(퀘스트 시리즈) 신호와 안내(docs/14 36절)
 # 퀘스트 하네스는 1000자 예산이 거의 찼다(994자). 연퀘 규약은 local_quest_series 도구 설명에 두고, 질문에 연퀘 낱말이 있을 때만 이 한 문장을 붙인다.
 # 연퀘 낱말이 없는 질문('○○ 완료했어?')은 사전 조회(local_quest_series)와 local_quest 의 series_hint 가 데이터로 이끈다.

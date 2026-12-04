@@ -44,6 +44,8 @@ def _stage_of(name: str) -> tuple[str, str]:
         return "lookup", "미리 확인"
     if name == "StructuredOutput":
         return "compose", "답변을 정리하는 중"
+    if name.endswith("__wowf_io_lookup"):   # wowlocal 안의 외부 사이트 조회
+        return "web", "wowf.io 확인"
     if name.startswith("mcp__wowlocal__"):
         return "lookup", "로컬 DB 조회"
     if name.startswith("wowdb.") or name.startswith("mcp__wowdb__"):

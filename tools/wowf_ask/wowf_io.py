@@ -3,7 +3,8 @@
 - 용도: 로컬 DB 와 forever_note 에 근거가 없을 때 한 페이지에서 사실 몇 줄(수치, 이름)을 읽어 출처(URL, 조회 시각)와 함께 돌려준다.
   탈것·타기 훈련비(/ko/level-up/mounts)와 포에버 전용 정보(새 소식, 아이템·퀘스트 도감)의 교차 확인과 보강에 쓴다.
 - 이용 조건(2026-12-05 확인): robots.txt 는 /players/ 아래만 막는다. 이용약관은 출처를 밝힌 인용은 허용하고, 통째 복제와 자동 대량 수집·재게시,
-  짧은 시간의 많은 요청을 금지한다. 그래서 허용 경로 목록만 열고, /players/ 는 거부하고, 요청 간격(MIN_INTERVAL_S)과 디스크 캐시(TTL_S)를 두고,
+  짧은 시간의 많은 요청을 금지한다. 그래서 허용 경로 목록만 열고, /players/ 는 거부하고, 요청 간격(MIN_INTERVAL_S), 질문당 요청 상한(MAX_FETCHES),
+  성공·실패 디스크 캐시(TTL_S, FAIL_TTL_S)를 두고,
   결과는 본문 앞부분의 짧은 사실 줄로 자른다(MAX_FACT_BYTES). 사이트를 훑거나 DB 에 적재하지 않는다.
 - User-Agent 에는 프로젝트 이름만 넣는다(개인 정보, 연락처 없음).
 """
@@ -23,7 +24,8 @@ UA = "wowf-ask/1.0 (wow-f personal addon backend)"
 TIMEOUT_S = 4.5               # 간격 대기 + 시간 제한이 워치독 wowlocal 한도(8초)보다 짧아야 정직한 오류가 모델에 간다
 MIN_INTERVAL_S = 2.0             # 같은 PC 에서 연속 요청 사이 최소 간격(프로세스 사이도 캐시 폴더의 기록 파일로 지킨다)
 TTL_S = 24 * 3600                # 성공 응답 캐시
-FAIL_TTL_S = 600                 # 실패(404 등) 캐시
+FAIL_TTL_S = 600                 # 실패 캐시(404 등 HTTP 오류, 시간 초과·연결 실패, 구조를 읽지 못함)
+MAX_FETCHES = 2                  # 한 인스턴스(= wowlocal 도구 서버 한 번의 수명 = 질문 한 번의 claude 실행)당 실제 요청 상한. 캐시 적중은 세지 않는다
 MAX_BODY_BYTES = 2 * 1024 * 1024
 MAX_FACT_BYTES = 3000
 MAX_FACT_LINES = 60
@@ -75,6 +77,29 @@ class ParseError(ValueError):
     """페이지 구조가 예상과 달라 사실 줄을 믿을 수 없다(사이트 마크업 변경)."""
 
 
+_BLOCK_OPEN = re.compile(r"<(script|style|svg|noscript)\b", re.I)
+
+
+def _strip_blocks(body: str) -> str:
+    """<script>·<style>·<svg>·<noscript> 블록을 뺀다. 선형 시간: 여는 태그를 앞에서부터 찾고 닫는 태그는 그 뒤에서 한 번만 찾는다.
+    닫는 태그가 없으면 그 뒤는 모두 블록 안이라 남은 본문을 버리고 멈춘다(닫히지 않은 태그가 많아도 다시 훑지 않는다)."""
+    low = body.lower()
+    out, pos = [], 0
+    while True:
+        m = _BLOCK_OPEN.search(body, pos)
+        if not m:
+            out.append(body[pos:])
+            break
+        out.append(body[pos:m.start()])
+        close = "</" + m.group(1).lower() + ">"
+        j = low.find(close, m.end())
+        if j < 0:
+            break
+        out.append(" ")
+        pos = j + len(close)
+    return "".join(out)
+
+
 _COIN_SPAN = re.compile(r"<span\b[^>]*>\s*\d+\s*<img\b[^>]*coin-\w+\.png[^>]*>\s*</span>", re.ASCII)
 _IMG_SPAN = re.compile(r"<span\b([^>]*)>")
 
@@ -98,7 +123,7 @@ def extract(page: str) -> tuple[str | None, list[str], bool]:
     if not 0 <= i < j:
         raise ParseError("본문(<main>)을 찾지 못했다")
     body = page[i:j]
-    body = re.sub(r"<(script|style|svg|noscript)[\s\S]*?</\1>", " ", body)
+    body = _strip_blocks(body)
     body = _COIN_SPAN.sub("", body)
     body = _IMG_SPAN.sub(_money_span, body)
     if re.search(r"coin-\w+\.png", body):
@@ -167,12 +192,14 @@ class WowfIo:
     """허용 경로 한 페이지 조회. get(url, timeout) -> (status, html[, 최종 URL]) 와 clock, sleep 은 시험에서 바꾼다."""
 
     def __init__(self, cache_dir: Path | None = None, get=None, clock=time.time, sleep=time.sleep,
-                 min_interval: float = MIN_INTERVAL_S, ttl: float = TTL_S, timeout: float = TIMEOUT_S):
+                 min_interval: float = MIN_INTERVAL_S, ttl: float = TTL_S, timeout: float = TIMEOUT_S,
+                 max_fetches: int = MAX_FETCHES):
         self.cache_dir = Path(cache_dir) if cache_dir else None
         self.get = get or _default_get
         self.clock, self.sleep = clock, sleep
         self.min_interval, self.ttl, self.timeout = min_interval, ttl, timeout
         self._last = 0.0
+        self.max_fetches, self.fetches = max_fetches, 0
 
     def _cache_file(self, path: str) -> Path | None:
         return self.cache_dir / (hashlib.sha256(path.encode()).hexdigest()[:24] + ".json") if self.cache_dir else None
@@ -213,12 +240,17 @@ class WowfIo:
                     return {**c["res"], "cached": True}
             except (OSError, ValueError, KeyError, TypeError):
                 pass
+        if self.fetches >= self.max_fetches:            # 질문당 상한: 지시가 아니라 코드로 막는다(캐시 적중은 위에서 이미 돌아갔다)
+            raise WowfIoError(f"wowf.io 는 질문당 {self.max_fetches}번까지만 조회합니다. 이미 읽은 결과로 답하고, 나머지는 확인하지 못했다고 답합니다.")
         with _lock:
+            self.fetches += 1
             self._wait_turn()
             try:
                 got = self.get(url, self.timeout)
-            except Exception as e:                       # 시간 초과·연결 실패는 정직하게 '확인하지 못함'
-                raise WowfIoError(f"wowf.io 를 확인하지 못했습니다({type(e).__name__}). 이 출처로는 확인하지 못했다고 답합니다.")
+            except Exception as e:                       # 시간 초과·연결 실패도 실패 캐시(10분)에 넣어 같은 경로를 곧바로 다시 기다리지 않는다
+                err = f"wowf.io 를 확인하지 못했습니다({type(e).__name__}). 이 출처로는 확인하지 못했다고 답합니다."
+                self._save(cf, {"t": now, "ok": False, "err": err})
+                raise WowfIoError(err)
         status, page = got[0], got[1]
         final = got[2] if len(got) > 2 and got[2] else url
         if final != url and not redirect_ok(final):      # 허용되지 않은 곳(http, 다른 호스트, 허용 밖 경로)으로 옮겨졌다
