@@ -20,7 +20,7 @@ if ok and ev then
     local okh, err = pcall(function()
       if event == "ADDON_LOADED" and arg1 == ADDON then
         A.DB()   -- SavedVariables 는 이 시점에 로드돼 있다
-        A.IncludeMeta()
+        A.DB().includeMeta = nil   -- 쓰지 않는 키: 위치·상태 메타는 항상 보낸다(남은 저장값은 지운다)
         A.ChatLoad()   -- 최근 대화 복원 (계약 12.2)
         A.Theme.Reload()   -- 저장된 종족 색 선택 반영(파일 로드 때는 SavedVariables 가 아직 없다)
       elseif event == "GET_ITEM_INFO_RECEIVED" or event == "ITEM_DATA_LOAD_RESULT" then
