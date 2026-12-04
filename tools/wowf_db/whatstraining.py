@@ -8,7 +8,7 @@
   두고 Interface 16001 을 선언한다. 데이터에 포에버 주문 ID(예 1296017)와 스카이본 종족(95, 96)이 있다.
 - Lua 는 실행하지 않는다. `class.spellsByLevel = {...}`, `local QuestSpells = {...}` 리터럴 표 하나씩만 `api_catalog._Parser` 로
   읽는다. 지역 변수 참조가 섞인 다른 표(overriddenGroups 등)는 읽지 않는다.
-- 비용은 교관 기본 가격이다. 평판 할인은 반영하지 않는다 `[미검증]`.
+- 비용은 교관 기본 가격이다(평판 할인 전). 단계별 할인가는 도구가 계산한다(local_mcp.REP_DISCOUNT_PCT, 클래식 할인율 가정 `[미검증]`).
 - 전문기술(2026-12-04 추가): `Crafting/Recipes/Camelot/<전문기술>.lua` 12개(`ns.Recipes[skillLine] = {...}`) → `profession_spells`.
   숙련 단계 주문(rank: Journeyman/Expert/Artisan, 요구 숙련도·레벨·비용)과 제조법(요구 숙련도, 교관 비용, 획득처 종류,
   만드는 아이템, 도안 아이템, 퀘스트·판매 NPC). 초급(Apprentice) 단계는 원천에 없다.

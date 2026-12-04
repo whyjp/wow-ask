@@ -133,6 +133,18 @@ GEAR_STATS = {"힘": "Strength", "민첩": "Agility", "민첩성": "Agility", "�
               "방어 숙련": "DefenseRating", "회피": "DodgeRating", "무기 막기": "ParryRating", "막기": "BlockValue",
               "마나 회복": "MP5", "원거리 전투력": "RangedAttackPower"}
 NPC_RANK_KO = {1: "정예", 2: "희귀 정예", 3: "보스", 4: "희귀"}
+# 평판 할인(상인·교관 가격). 클래식 규칙 가정: 약간 우호 5%, 우호 10%, 매우 우호 15%, 확고한 동맹 20%. 포에버 값은 [미검증].
+# 키는 STANDING_KO 단계(0=증오 … 7=확고한 동맹). 할인가 = 기본가 x (100 - 할인율) / 100, 코퍼 아래는 버린다(내림, [미검증]).
+REP_DISCOUNT_PCT = {3: 0, 4: 5, 5: 10, 6: 15, 7: 20}
+REP_DISCOUNT_NOTE = ("평판 할인은 클래식 규칙(약간 우호 5%, 우호 10%, 매우 우호 15%, 확고한 동맹 20%)을 가정한 계산이고 포에버 값은 확인하지 "
+                     "못했다 [미검증]. 할인 대상은 상인·교관 NPC 가 속한 진영(FactionTemplate → Faction)의 평판이다. 코퍼 아래는 버림.")
+
+
+def discounted(copper: int, pct: int) -> int:
+    """할인가(코퍼, 내림). 정수 연산이라 결정적이다."""
+    return copper * (100 - pct) // 100
+
+
 STANDING_KO = {0: "증오", 1: "적대", 2: "약간 적대", 3: "중립", 4: "약간 우호", 5: "우호", 6: "매우 우호", 7: "확고한 동맹"}
 DAMAGE_SCHOOL_KO = {0: "물리", 1: "신성", 2: "화염", 3: "자연", 4: "냉기", 5: "암흑", 6: "비전"}
 WOWSIMS_NOTE = ("stats(능력치)와 weapon_*(무기 피해·속도)는 wowsims/forever(MIT, 포에버 클라이언트 DB2 에서 생성, 빌드 미확인)의 "
@@ -883,6 +895,10 @@ class LocalServer:
         if ids:
             body["drops"] = self._refs("item", ids)
         self._npc_sells(body, nid)
+        if "rep_discount" not in body and (r.get("npc_flags") or 0) & 16:   # 교관: 그 진영 평판으로 훈련비가 할인된다
+            fac = self._npc_rep_faction(nid)
+            if fac:
+                body["rep_discount"] = dict(self._rep_discount_info(fac), applies_to="이 교관의 훈련 비용")
         if self._has("fdb_npc_gold"):           # forever-db(Drop Tables 처치 기록): 처치당 골드
             g = self.db.q("SELECT avg_copper, min_copper, max_copper, kills FROM fdb_npc_gold WHERE npc_id=?", (nid,))
             if g and g[0]["avg_copper"] is not None:
@@ -892,6 +908,8 @@ class LocalServer:
         return self._wrap("npc", body, cands)
 
     SELLS_MAX = 60
+
+    STANDING_TABLE_MIN = 10000                       # 판매 목록에서 단계별 가격표를 붙이는 최소 기본가(코퍼)
 
     def _npc_sells(self, body: dict, nid: int) -> None:
         """판매 목록(CQ-046): QuestieDB items.vendors + forever-db fdb_vendor_items 합집합. 가격은 상점 관측값이 있으면 그 값,
@@ -941,10 +959,68 @@ class LocalServer:
                 if src.get(k):
                     d[k] = src[k]
             out.append({k: v for k, v in d.items() if v is not None})
+        fac = self._npc_rep_faction(nid)
+        if fac:                                      # client(기본가) 행만 단계별 가격. observed(관측가)는 이미 할인됐을 수 있다
+            info = self._rep_discount_info(fac)
+            pct = info.get("viewer_discount_pct")
+            for d in out:
+                if d.get("price_basis") == "client":
+                    base = rows[d["id"]]["buy_price"] if d["id"] in rows and "buy_price" in opt else None
+                    if base and base >= self.STANDING_TABLE_MIN:   # 싼 물건(1골드 미만)은 표를 빼 응답을 줄인다(할인율 표로 계산)
+                        d["price_by_standing"] = self._by_standing(base)
+                    if pct and base:
+                        d["price_viewer_text"] = _money_ko(discounted(base, pct))
+            info["observed_note"] = ("price_basis=observed 는 관측한 실제 가격이라 관측자의 평판 할인이 이미 들어 있을 수 있다. "
+                                     "price_by_standing 은 1골드 이상 client 가격에만 붙인다.")
+            body["rep_discount"] = info
         body["sells_count"] = len(out)
         body["sells"] = out[:self.SELLS_MAX]
         body["sells_note"] = ("판매 목록(QuestieDB 판매 NPC + " + self._fdb_source() + "). price_basis: observed=상점 관측가, "
                               "client=클라이언트 구매가(평판 할인 전). required_reputation 은 구매에 필요한 평판 단계.")
+
+    def _npc_rep_faction(self, nid) -> dict | None:
+        """NPC → 평판 할인 대상 진영 {id, name}. FactionTemplate 의 Faction 이 평판이 있는 진영(reputation_index >= 0)일 때만."""
+        if not isinstance(nid, int) or not self._has("faction_templates") or not self._has("factions"):
+            return None
+        if "faction_template" not in {c[1] for c in self.db.q("PRAGMA table_info(npcs)")}:
+            return None
+        r = self.db.q("SELECT f.id, f.name_ko, f.name_en, f.reputation_index FROM npcs n JOIN faction_templates t ON "
+                      "t.id=n.faction_template JOIN factions f ON f.id=t.faction_id WHERE n.id=?", (nid,))
+        if not r or r[0]["reputation_index"] is None or r[0]["reputation_index"] < 0:
+            return None
+        return {"id": r[0]["id"], "name": r[0]["name_ko"] or r[0]["name_en"]}
+
+    def _viewer_standing(self, faction_id: int):
+        """프로필 평판(범주 reputation, standing 은 GetFactionInfo 의 1~8)에서 그 진영 단계(STANDING_KO 키). 모르면 None."""
+        if self.profile_path is None:
+            return None
+        try:
+            import profiles as P
+            prof = P.ProfileFile(self.profile_path).load()
+        except Exception:
+            return None
+        for r in (((prof or {}).get("cats") or {}).get("reputation") or {}).get("data") or []:
+            if isinstance(r, dict) and r.get("factionID") == faction_id and isinstance(r.get("standing"), int) and r["standing"] >= 1:
+                return r["standing"] - 1
+        return None
+
+    def _by_standing(self, copper) -> dict | None:
+        """기본가 → {단계: 가격 글} (중립·약간 우호·우호·매우 우호·확고한 동맹)."""
+        if not isinstance(copper, int) or copper <= 0:
+            return None
+        return {STANDING_KO[k]: _money_ko(discounted(copper, v)) for k, v in sorted(REP_DISCOUNT_PCT.items())}
+
+    def _rep_discount_info(self, faction: dict | None) -> dict:
+        """응답 공통 블록: 할인율 표, 대상 진영(알면), 플레이어 단계(프로필에 있으면)."""
+        d = {"discount_pct_by_standing": {STANDING_KO[k]: v for k, v in sorted(REP_DISCOUNT_PCT.items())},
+             "note": REP_DISCOUNT_NOTE}
+        if faction:
+            d["faction"] = faction
+            st = self._viewer_standing(faction["id"])
+            if st is not None:
+                d["viewer_standing_ko"] = STANDING_KO.get(st)
+                d["viewer_discount_pct"] = REP_DISCOUNT_PCT.get(st, 0) if st >= 3 else 0
+        return d
 
     def _pvp_rank(self, value) -> dict | None:
         """아이템 required_pvp_rank 값(계급 + 4) → {rank, name_ko, name_en, …}. 진영을 알면 그 진영 이름, 모르면 둘 다."""
@@ -1428,6 +1504,8 @@ class LocalServer:
             src = self.db.q("SELECT value FROM meta WHERE key='whatstraining_sha'") if self._has("meta") else []
             body["train_source"] = (f"What's Training(MIT, whatstraining@{src[0][0][:7]}) 교관 기본 가격, 평판 할인 미반영"
                                     if src else "What's Training(MIT) 교관 기본 가격, 평판 할인 미반영")
+            if total:                                # 교관은 도시마다 달라 진영을 하나로 정하지 않는다. 사전 조회 6KB 안에 들게 짧게
+                body["rep_discount_note"] = "교관 도시 진영 평판 할인 약간 우호 5%·우호 10%·매우 우호 15%·확고 20%(클래식 가정 [미검증])"
 
     # ---- 특성: Trait 트리(talent_*) + 플레이어 프로필 대조 (docs/14 11.4, 11.8)
     def _resolve_class_arg(self, args) -> None:
@@ -1718,6 +1796,7 @@ class LocalServer:
 
     # ---- 전문기술 습득(What's Training Camelot, profession_spells). 표가 없으면 아무것도 붙이지 않는다
     PROF_NOTE = ("What's Training(MIT) 포에버 전문기술 데이터. cost 는 교관 기본 가격(평판 할인 전)이고 1차 원천과 대조하지 못했다 [미검증]. "
+                 "cost_by_standing 은 교관 진영 평판 단계별 할인가(클래식 할인율 가정 [미검증]). "
                  "required_skill 은 배우는 데 필요한 숙련도. 초급(Apprentice) 단계 비용은 원천에 없다.")
     RANK_KO = {"Journeyman": "수습", "Expert": "전문가", "Artisan": "장인"}
 
@@ -1733,6 +1812,7 @@ class LocalServer:
         r = r[0]
         d = {"sources": json.loads(r["sources"]) if r["sources"] else None, "required_skill": r["required_skill"],
              "level": r["level"] or None, "cost_copper": r["cost"], "cost_text": _money_ko(r["cost"]) if r["cost"] else None,
+             "cost_by_standing": self._by_standing(r["cost"]),
              "rank": r["rank_name"], "rank_ko": self.RANK_KO.get(r["rank_name"])}
         if r["teach_item"]:
             d["teach_item"] = self._item_brief(r["teach_item"])
@@ -1755,6 +1835,7 @@ class LocalServer:
             d = {"rank": r["rank_name"], "rank_ko": self.RANK_KO.get(r["rank_name"]), "spell_id": r["spell_id"],
                  "required_skill": r["required_skill"], "level": r["level"] or None,
                  "cost_text": _money_ko(r["cost"]) if r["cost"] else None, "cost_copper": r["cost"],
+                 "cost_by_standing": self._by_standing(r["cost"]),
                  "sources": json.loads(r["sources"]) if r["sources"] else None}
             if r["teach_item"]:
                 d["teach_item"] = self._item_brief(r["teach_item"])
@@ -2751,6 +2832,10 @@ class LocalServer:
                  "required_level": r["required_level"]}
             if "buy_price" in opt and r["buy_price"]:
                 d["price_text"] = _money_ko(r["buy_price"])
+                dfac = next((f for f in (self._npc_rep_faction(x.get("id")) for x in sold[:3]) if f), None)
+                if dfac:                             # 판매 NPC 진영의 평판 할인(예: 종족 탈것 상인은 그 도시 진영)
+                    d["price_by_standing"] = self._by_standing(r["buy_price"])
+                    d["discount_faction"] = dfac["name"]
             if "min_faction_id" in opt and r["min_faction_id"]:
                 d["required_reputation"] = {"faction": fac.get(r["min_faction_id"], r["min_faction_id"]),
                                             "standing_ko": STANDING_KO.get(r["min_reputation"])}
@@ -2761,7 +2846,7 @@ class LocalServer:
                 d["sold_by"] = [{k: v for k, v in x.items() if k in ("id", "name_ko", "name_en", "faction")} for x in sold[:3]]
             out.append({k: v for k, v in d.items() if v is not None})
         return {"count": len(out), "mounts": out[:self.CATALOG_MAX], "level_range": [lo, hi],
-                "faction_filtered_items": filtered,
+                "faction_filtered_items": filtered, "rep_discount": self._rep_discount_info(None),
                 "note": "탈것 타기 기술 훈련 비용과 레벨 규칙은 교관(서버) 값이라 로컬에 없다."}
 
     def _catalog_class_quests(self, lo: int, hi: int) -> dict:

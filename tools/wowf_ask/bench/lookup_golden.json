@@ -2995,6 +2995,78 @@
      "오래된 해안길"
     ]
    ]
+  },
+  {
+   "id": "rep-discount-vendor-faction",
+   "trap": "상인 평판 할인: 스톰윈드 상인은 스톰윈드 평판(FactionTemplate → Faction), 단계별 할인율",
+   "tool": "local_npc",
+   "args": {
+    "id": 1286
+   },
+   "expect": [
+    [
+     "eq",
+     "rep_discount.faction.id",
+     72
+    ],
+    [
+     "eq",
+     "rep_discount.discount_pct_by_standing.확고한 동맹",
+     20
+    ],
+    [
+     "contains",
+     "rep_discount.note",
+     "미검증"
+    ]
+   ]
+  },
+  {
+   "id": "rep-discount-profession-rank",
+   "trap": "전문기술 숙련 비용의 단계별 할인가(수습 5실버 → 확고 4실버)",
+   "tool": "local_catalog",
+   "args": {
+    "kind": "trainer",
+    "profession": "연금술"
+   },
+   "expect": [
+    [
+     "eq",
+     "training_ranks[0].cost_by_standing.확고한 동맹",
+     "4실버"
+    ],
+    [
+     "eq",
+     "training_ranks[0].cost_by_standing.중립",
+     "5실버"
+    ]
+   ]
+  },
+  {
+   "id": "rep-discount-train-total",
+   "trap": "직업 기술 훈련비 목록에 평판 할인 안내(사전 조회 6KB 안에 들게 짧은 문장)",
+   "tool": "local_ability",
+   "args": {
+    "level_min": 20,
+    "level_max": 22
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "MAGE"
+   },
+   "expect": [
+    [
+     "contains",
+     "rep_discount_note",
+     "확고 20%"
+    ],
+    [
+     "contains",
+     "train_source",
+     "평판 할인 미반영"
+    ]
+   ]
   }
  ]
 }
