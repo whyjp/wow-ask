@@ -2782,7 +2782,7 @@
         PS.saved = d.persona || {};
         if (PS.els) for (const [k] of PERSONA_FIELDS) PS.els[k].value = PS.saved[k] || '';
         psSetNote(method === 'DELETE' ? '초기화했습니다. 이제 기본 어투로 답합니다.' : '저장했습니다. 다음 질문부터 적용됩니다.', 'ok');
-      } else if (d && d.error === 'persona_rejected') {
+      } else if (d && (d.error === 'persona_rejected' || d.error === 'persona_save_failed')) {
         psSetNote(str(d.message) || '이 내용은 저장할 수 없습니다.', 'err');
       } else {
         psSetNote(`저장하지 못했습니다(${r.status}).`, 'err');

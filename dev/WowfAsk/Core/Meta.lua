@@ -412,7 +412,7 @@ function A.PreviewText(info)
 end
 
 ---------------------------------------------------------------------------
--- 페르소나(호칭·말투) (docs/11 36절). 값의 원천은 백엔드 저장소 하나다(대시보드와 게임이 같은 값을 쓴다).
+-- 페르소나(호칭·말투) (docs/11 38절). 값의 원천은 백엔드 저장소 하나다(대시보드와 게임이 같은 값을 쓴다).
 -- WowfAskDB.persona = { name, style, pending, at, seenReject } 는 마지막으로 보낸 값, 또는 끝난 답에 실려 온 현재 값의 거울이다.
 -- 여기서는 길이와 줄바꿈만 미리 점검하고(한도는 서버와 같은 12자/40자), 지시문과 허용 문자 검수는 서버가 한다.
 -- 서버가 거부하면 그 뒤 끝난 답 레코드의 pe(사유 코드)/pm(문구)/pr(번호)로 알려 온다. 질문에는 싣지 않는다(서버가 저장소 값을 쓴다).
@@ -459,6 +459,14 @@ function A.PersonaClear()
   return true
 end
 
+-- 보낸 값을 서버가 아직 확인하지 않았는가("전송함" 상태). 설정 탭은 true 일 때 "저장됨"이 아니라 "전송함"을 보여 준다.
+-- PersonaSet/PersonaClear 가 true 를 돌려준 것은 "보냄"일 뿐이다. 서버 거부는 다음에 끝난 답 레코드로 온다.
+function A.PersonaPending()
+  local p = personaDb()
+  if p.pending and (A.Now() - (p.at or 0)) > A.PERSONA_PENDING_SEC then p.pending = nil end
+  return p.pending == true
+end
+
 -- 끝난 슬롯 레코드(ok/error)에 실려 온 서버 값으로 거울을 맞춘다. Query.lua 가 답을 받을 때마다 부른다.
 -- 보낸 값이 아직 확인되지 않았으면(pending) 서버 값이 같아지거나 PERSONA_PENDING_SEC 이 지날 때까지 거울을 바꾸지 않는다.
 -- 서버 거부(pe)는 번호(pr)가 새로울 때만 알림 한 줄(A.Notice)로 알린다. 반환: 새 거부 사유 코드 또는 nil
@@ -468,7 +476,8 @@ function A.PersonaSync(rec)
   local n = type(rec.pn) == "string" and rec.pn or nil
   local s = type(rec.ps) == "string" and rec.ps or nil
   if p.pending then
-    if (n == p.name and s == p.style) or (A.Now() - (p.at or 0)) > A.PERSONA_PENDING_SEC then p.pending = nil end
+    -- 서버 레코드는 빈 필드를 아예 싣지 않는다(nil). 보낸 값의 빈 문자열과 같은 것으로 비교한다
+    if ((n or "") == (p.name or "") and (s or "") == (p.style or "")) or (A.Now() - (p.at or 0)) > A.PERSONA_PENDING_SEC then p.pending = nil end
   end
   if not p.pending then p.name, p.style = n, s end
   local pr = tonumber(rec.pr)

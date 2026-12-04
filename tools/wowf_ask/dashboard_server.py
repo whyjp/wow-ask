@@ -142,7 +142,7 @@ class Handler(BaseHTTPRequestHandler):
 
     do_POST = do_PATCH = do_OPTIONS = do_HEAD = do_TRACE = do_CONNECT = _not_allowed
 
-    # ---------- 페르소나 쓰기 (docs/11 36절) ----------
+    # ---------- 페르소나 쓰기 (docs/11 38절) ----------
     def _origin_ok(self) -> bool:
         """브라우저가 보낸 Origin 은 이 서버 자신이어야 한다(다른 사이트에서 오는 쓰기를 막는다). 헤더가 없으면(CLI, 시험) 통과."""
         o = (self.headers.get("Origin") or "").strip().lower()
@@ -162,6 +162,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._reject_unread(404, "not found")
         if not self._origin_ok():
             return self._reject_unread(403, "forbidden origin")
+        if self.headers.get("Transfer-Encoding"):      # chunked 본문은 길이를 미리 알 수 없어 받지 않는다
+            return self._reject_unread(400, "transfer-encoding not supported")
         try:
             n = int(self.headers.get("Content-Length") or 0)
         except ValueError:
@@ -169,7 +171,8 @@ class Handler(BaseHTTPRequestHandler):
         if method == "DELETE":
             if n:
                 return self._reject_unread(400, "no body expected")
-            return self._json(200, svc.persona_delete())
+            code, out = svc.persona_delete()
+            return self._json(code, out)
         if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
             return self._reject_unread(415, "application/json required")
         if n <= 0:

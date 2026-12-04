@@ -14,7 +14,7 @@
 | [08-beyond-wow-ai-architecture](08-beyond-wow-ai-architecture.md) | wow-ai를 넘는 준실시간 채널 연구: C_Log→General.log tail, 글꼴 이름 풀, 실험 X0~X4 |
 | [09-poc-contract](09-poc-contract.md) | PoC 계약: WowfProbe ↔ wowf_poc (코드는 저장소 밖 보관, 결과는 `results/poc-*`) |
 | [10-mvp-design](10-mvp-design.md) | MVP 설계: 인게임 질의 → `claude -p` → 표시, 전송 경로 확정 |
-| [11-mvp-contract](11-mvp-contract.md) | 애드온 ↔ 백엔드 계약 (v1.0 ~ v13.9, 계약 변경 이력 = 기능 이력). 29절 들여쓰기·걸이식 줄바꿈, 31절 답 텍스트 서식 규칙(대시보드 대 인게임 렌더 비교표, 목록·머리말·금액 서식), 33절 NPC 종류 아이콘과 툴팁, 34절 인게임 창 종족 색(v13.7: 색 표 `Core/Theme.lua`, 종족별 팔레트와 대비비, 웹 재사용 JSON `tools/wowf_ask/themes/race-palettes.json`), 35절 기본 어투 고정과 어투 변경 조사(v13.8), 36절 페르소나(호칭·말투) 계약: 백엔드 저장소 단일 원천, 규칙 기반 검수, `PERSONA` 프레임, 대시보드 `/api/persona`, 슬롯 필드 `pn`/`ps`/`pe`/`pm`/`pr`, 애드온 함수, 인게임 `[미검증]` 목록(v13.9) |
+| [11-mvp-contract](11-mvp-contract.md) | 애드온 ↔ 백엔드 계약 (v1.0 ~ v13.11, 계약 변경 이력 = 기능 이력). 29절 들여쓰기·걸이식 줄바꿈, 31절 답 텍스트 서식 규칙(대시보드 대 인게임 렌더 비교표, 목록·머리말·금액 서식), 33절 NPC 종류 아이콘과 툴팁, 34절 인게임 창 종족 색(v13.7: 색 표 `Core/Theme.lua`, 종족별 팔레트와 대비비, 웹 재사용 JSON `tools/wowf_ask/themes/race-palettes.json`), 37절 기본 어투 고정과 어투 변경 조사(v13.10), 38절 페르소나(호칭·말투) 계약: 백엔드 저장소 단일 원천, 규칙 기반 검수, `PERSONA` 프레임, 대시보드 `/api/persona`, 슬롯 필드 `pn`/`ps`/`pe`/`pm`/`pr`, 애드온 함수, 인게임 `[미검증]` 목록(v13.11) |
 | [12-dashboard-contract](12-dashboard-contract.md) | 대시보드(로컬 웹 콘솔) 계약. 4.5절 진영/종족 색(라이트/다크 아이콘 버튼, `테마` 세그먼트 자동·호드·얼라이언스, 호드 변형, 자동 판별 자료 위치) |
 | [13-backlog](13-backlog.md) | 백로그: 응답 시간, 기능 후보 |
 | [14-local-db](14-local-db.md) | 로컬 DB: QuestieDB·wago 원천, 라이선스 단서, 스키마, 필터, 지명, 체인, 던전 보스·몬스터 기술 조사와 보스 위치·몬스터 목록(32절), 퀘스트 NPC가 자리에 없을 때의 조사와 `local_npc_absent`(33절), 전문기술 숙련 단계 상한(150 이상) 질문과 `local_recipe_range`(34절) |

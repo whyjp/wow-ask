@@ -13,7 +13,7 @@ python -X utf8 tools/wowf_ask/service.py --no-claude --fake-delay 3          # �
 python -X utf8 -m unittest discover -s tools/wowf_ask -p "test_*.py"
 ```
 service 옵션:
-- 경로: `--cache data/ask/cache.json`, `--costs data/ask/costs.jsonl`, `--persona data/ask/persona.json`(페르소나 호칭·말투 한 벌, 상대 경로는 `--repo` 기준, git 제외; 계약 `docs/11` 36절), `--slots-root`, `--from-start`
+- 경로: `--cache data/ask/cache.json`, `--costs data/ask/costs.jsonl`, `--persona data/ask/persona.json`(페르소나 호칭·말투 한 벌, 상대 경로는 `--repo` 기준, git 제외; 계약 `docs/11` 38절), `--slots-root`, `--from-start`
 - 비용·호출: `--daily-usd`, `--budget`(요청당 `--max-budget-usd`), `--model`, `--timeout 120`
 - 가짜 runner: `--no-claude`/`--fake`, `--fake-delay`, `--fake-conf`, `--fake-fail <err>`
 - 테스트용: `--max-seconds`
@@ -115,7 +115,7 @@ service 옵션:
 - **질의 입력과 캐시:** `index_strings`를 `state_index`로 질의에 넣는다.
   - 프로필 파일이 있으면 `ask_fn(..., state_mcp={"command": python, "args": [state_mcp.py, "--profile", 경로, "--wants", 경로]})`로 호출한다.
   - `state_index`가 있는 ask는 캐시 조회와 저장을 하지 않는다. 프리셋은 그대로 캐시를 쓴다.
-- **페르소나 API(`/api/persona`, 대시보드가 쓰기를 받는 유일한 경로):** `GET`/`PUT`/`DELETE`. 검수는 `persona.py` 한 곳(규칙 기반, LLM 아님), 게임의 `PERSONA` 프레임도 같은 검수·같은 저장소를 쓴다. 자세한 규칙과 시험은 `docs/11` 36절, 화면과 응답 모양은 `dashboard/README.md`. 시험: `test_persona.py`(검수 규칙), `test_persona_flow.py`(프롬프트 합성, 캐시 키, API, 프레임, 새어 나감).
+- **페르소나 API(`/api/persona`, 대시보드가 쓰기를 받는 유일한 경로):** `GET`/`PUT`/`DELETE`. 검수는 `persona.py` 한 곳(규칙 기반, LLM 아님), 게임의 `PERSONA` 프레임도 같은 검수·같은 저장소를 쓴다. 자세한 규칙과 시험은 `docs/11` 38절, 화면과 응답 모양은 `dashboard/README.md`. 시험: `test_persona.py`(검수 규칙), `test_persona_flow.py`(프롬프트 합성, 캐시 키, API, 프레임, 새어 나감).
 - **대시보드 API(GET):**
   - `/api/profiles`: `pid`, `pid4`, `updated`, 카테고리 수.
   - `/api/profile/<pid>`: `{pid, pid4, updated, cats: {cat: {v, t, n, received, status: fresh|stale|off, label}}, notes, wants}`. 데이터 본문은 넣지 않는다.

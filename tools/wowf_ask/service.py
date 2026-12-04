@@ -38,7 +38,7 @@ import memory  # noqa: E402  (계약 26 L1 스레드 메모리)
 import retention as retention_mod  # noqa: E402  (계약 26.4 보관 정리)
 import collect as collect_mod  # noqa: E402  (계약 27 퀘스트 제목 수집)
 import qhistory  # noqa: E402  (질의 ID: 영구 기록, 로그 링, ID 해석)
-import persona as persona_mod  # noqa: E402  (페르소나 검수·저장, docs/11 36절)
+import persona as persona_mod  # noqa: E402  (페르소나 검수·저장, docs/11 38절)
 
 try:  # 진행 단계·확인된 사실 (계약 22, Q 소유 progress.py). 없으면 같은 시그니처의 최소 스텁
     from progress import StageTracker, facts_from_tool_result  # noqa: E402
@@ -1376,7 +1376,7 @@ class AskService:
                  threads: "memory.ThreadStore | None" = None, retention: "retention_mod.Retention | None" = None,
                  collect: "collect_mod.CollectManager | None" = None, cache_epoch: str | None = None,
                  records: "qhistory.RecordFile | None" = None, persona: "persona_mod.PersonaStore | None" = None):
-        # 페르소나(docs/11 36절): 백엔드 저장소 하나가 유일한 원천이다. 대시보드 API 와 게임의 PERSONA 프레임이 같은 setter 를 쓴다
+        # 페르소나(docs/11 38절): 백엔드 저장소 하나가 유일한 원천이다. 대시보드 API 와 게임의 PERSONA 프레임이 같은 setter 를 쓴다
         self.persona = persona if persona is not None else persona_mod.PersonaStore(None)
         slots.decorate = self._persona_echo
         self.cache_epoch = cache_epoch      # None 이면 지문 검사를 하지 않는다(시험, 구버전 호환)
@@ -1943,14 +1943,18 @@ class AskService:
                   f"caps {' '.join(f'{k}{v}' for k, v in self.session['caps'].items()) or '없음'}) "
                   f"→ 슬롯 {N_SLOTS}개 리셋 ({n}개 변경)")
 
-    # ---------- 페르소나 (docs/11 36절) ----------
+    # ---------- 페르소나 (docs/11 38절) ----------
     def on_persona(self, fr: Frame):
         """게임에서 온 페르소나 저장/초기화(op=set|clear, n=호칭, s=말투). 같은 검수를 거치고, 값은 로그에 쓰지 않는다."""
         p = fr.payload
         op = str(p.get("op", ""))
         if op == "clear":
-            self.persona.clear()
-            self._say("PERSONA 초기화(게임)")
+            v = self.persona.clear()
+            if v.ok:
+                self._say("PERSONA 초기화(게임)")
+            else:
+                self.persona.note_reject(v)
+                self._say(f"PERSONA 초기화 실패(게임) 사유 {v.code}", level="warn")
         elif op == "set":
             v = self.persona.set(p.get("n", ""), p.get("s", ""))
             if v.ok:
@@ -1968,14 +1972,20 @@ class AskService:
         """대시보드 PUT. (HTTP 코드, 본문). 거부하면 저장하지 않고 사유만 돌려준다(입력 원문 없음)."""
         v = self.persona.set(name, style)
         if not v.ok:
+            if v.code == "save":     # 검수는 통과했지만 파일을 쓰지 못함: 서버 쪽 사정이라 500 계열
+                self._say("PERSONA 저장 실패(대시보드): 파일을 쓰지 못함", level="warn")
+                return 500, {"error": "persona_save_failed", **v.reject_view()}
             return 400, {"error": "persona_rejected", **v.reject_view()}
         self._say(f"PERSONA 저장(대시보드) 호칭 {len(v.name)}자 말투 {len(v.style)}자")
         return 200, self.persona.view()
 
-    def persona_delete(self) -> dict:
-        self.persona.clear()
+    def persona_delete(self) -> tuple[int, dict]:
+        v = self.persona.clear()
+        if not v.ok:
+            self._say("PERSONA 초기화 실패(대시보드): 파일을 지우지 못함", level="warn")
+            return 500, {"error": "persona_save_failed", **v.reject_view()}
         self._say("PERSONA 초기화(대시보드)")
-        return self.persona.view()
+        return 200, self.persona.view()
 
     def _persona_echo(self, record: dict) -> dict:
         """끝난 레코드(ok/error)에 현재 페르소나 값과 마지막 거부 사유를 싣는다(애드온이 거울로 쓴다). 슬롯 파일에만 간다."""
