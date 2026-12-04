@@ -664,7 +664,8 @@ class RealDb(unittest.TestCase):
 
     def test_8985_ancestors_cut_start_not_head(self):
         d = self.s(8985)
-        self.assertEqual((d["length"], d["position"]), (63, "13/25"))
+        self.assertEqual((d["length"], d["position"]), (56, "13/25"))         # 길이는 상한 밖까지 같은 칸 규칙으로 센 값
+        self.assertEqual((d["series_truncated"]["shown"], d["series_truncated"]["total"]), (25, 56))
         self.assertIs(d["start_is_head"], False)
         self.assertIsInstance(d["start"], str)                          # 보인 첫 단계(8951)를 머리처럼 시작 유의점으로 내지 않는다
         self.assertEqual(d["series_use"], LM.SERIES_USE_CUT)
@@ -773,6 +774,35 @@ class RealDb(unittest.TestCase):
         self.assertEqual(d["position"], "1/2")
         self.assertIn(4023, [h["id"] for h in d["heads"]])
         self.assertEqual([x["id"] for x in d["steps"]], [4022, 4023, 4024])          # 4022 는 대안(사슬 3441~ 없이)
+
+    def test_any_join_counts_match_in_97286(self):
+        """97286: 수집 퀘스트 40개 중 하나 + 97286. 상한 때문에 선택지 일부만 실어도 길이·위치·전체 칸 수는 칸 기준으로 같다."""
+        d = self.s(97286)
+        self.assertEqual((d["length"], d["position"], d["is_series"]), (2, "2/2", False))
+        self.assertNotIn("series_truncated", d)
+        by = {x["id"]: x for x in d["steps"]}
+        self.assertEqual(by[97286]["alternatives_more"] + sum(1 for x in d["steps"] if x["id"] != 97286), 40)
+        err, lq = call(REAL, "local_quest", {"id": 97286}, faction="Alliance")
+        self.assertNotIn("series_hint", lq)
+
+    def test_prefetch_block_marks_alternatives(self):
+        """사전 조회 블록: 칸 없는 대안은 번호 대신 '대안.', 같은 칸 대안은 '[대안]'. 'None.' 줄은 없다."""
+        pf = PF.Prefetcher(REAL, faction="Alliance")
+        for q, want in ((3441, "대안. 화염의 맛(4023)"), (1643, "1. 신앙의 고서(3681) [대안]")):
+            calls = [pf._exec(PF.Call("mcp__wowlocal__local_quest", {"id": q}, "x"))]
+            sc = pf._series_call(calls)
+            self.assertIsNotNone(sc, q)
+            blk = PF.PrefetchResult(calls=calls + [pf._exec(sc)]).prompt_block()
+            self.assertNotIn("None", blk, q)
+            self.assertIn(want, blk, q)
+        line = PF._series_line({"n": 2, "id": 1, "name_ko": "합류", "alternatives_more": 4})
+        self.assertIn("[외 4개 대안]", line)
+
+    def test_done_alternative_removes_other_from_available_now(self):
+        with tempfile.TemporaryDirectory() as t:                      # 2998 을 끝냈으면 같은 칸의 3681 은 지금 받을 단계로 권하지 않는다
+            d = self.s(1643, profile=profile(Path(t) / "p.json", done=[2998]))
+        ids = [x["id"] for x in d["progress"]["available_now"]]
+        self.assertNotIn(3681, ids)
 
     def test_co_prereq_omitted_on_real_db(self):
         for q, omitted, length in ((8733, 8, 16), (8286, 5, 19)):

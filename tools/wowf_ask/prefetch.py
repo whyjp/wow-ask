@@ -113,11 +113,13 @@ def _nm(d: dict) -> str:
 
 
 def _series_line(s: dict) -> str:
-    """시리즈 단계 한 줄: '1. 이름(id) Lv25/17 시작NPC@지도 x,y → 완료NPC [progress] 선행[...] 갈래[...]'."""
+    """시리즈 단계 한 줄: '1. 이름(id) Lv25/17 시작NPC@지도 x,y → 완료NPC [progress] 선행[...] 갈래[...]'.
+    하나만 하면 되는 대안은 같은 칸이면 '[대안]', 칸이 없으면 번호 대신 '대안.' 이고, 싣지 않은 대안 수는 '[외 N개 대안]'."""
     if not isinstance(s, dict):
         return str(s)
     lv = "/".join(str(s[k]) for k in ("level", "min_level") if s.get(k) is not None)
-    out = f"{s.get('n')}. {_nm(s)}({s.get('id')})" + (f" Lv{lv}" if lv else "")
+    n = s.get("n")
+    out = (f"{n}. " if n else "대안. ") + f"{_nm(s)}({s.get('id')})" + (" [대안]" if s.get("alt") and n else "") + (f" Lv{lv}" if lv else "")
     st, en = s.get("start"), s.get("end")
     if isinstance(st, dict):
         out += f" {_nm(st) or st.get('kind')}"
@@ -127,11 +129,14 @@ def _series_line(s: dict) -> str:
         out += f" → {_nm(en) or en.get('kind')}" + (f"@{en['map_name']}" if en.get("map_name") and
                                                               en.get("map_name") != (st or {}).get("map_name") else "")
     for k, label in (("progress", ""), ("pre", "선행"), ("pre_mode", ""), ("pre_outside", "밖선행"), ("next_branches", "갈래"),
-                     ("exclusive_with", "택일"), ("other_series", "다른시리즈")):
+                     ("exclusive_with", "택일"), ("other_series", "다른시리즈"), ("alternatives_more", "외")):
         v = s.get(k)
         if v not in (None, [], ""):
             if k == "pre_outside":
                 v = [x.get("id") for x in v if isinstance(x, dict)]
+            if k == "alternatives_more":
+                out += f" [외 {v}개 대안]"
+                continue
             out += f" [{label}{json.dumps(v, ensure_ascii=False, separators=(',', ':')).strip(chr(34))}]"
     return out
 

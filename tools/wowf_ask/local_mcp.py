@@ -5133,8 +5133,10 @@ class LocalServer:
             budget -= len(take)
             if len(ps) > len(take):
                 alt_more[x] = len(ps) - len(take)
-        return {"members": counted_m | alts, "alts": alts, "alt_more": alt_more, "full": core | set(co) | {p for v in alt.values() for p in v},
-                "excluded": excluded, "target_rep": target_rep, "hidden": (len(anc) - n_anc) + (len(desc) - n_desc),
+        core_full = set(anc) | set(desc) | set(co[:n_co]) | (set() if target_rep else {qid})     # 상한 없이 센 칸 수 계산용
+        return {"members": counted_m | alts, "alts": alts, "alt_more": alt_more, "core_full": core_full,
+                "full": core | set(co) | {p for v in alt.values() for p in v},
+                "excluded": excluded, "target_rep": target_rep,
                 "co_omitted": len(co) - n_co, "anc_cut": n_anc < len(anc), "truncated": n_anc < len(anc) or n_desc < len(desc)}
 
     def _eff_preds(self, x: int, rep: set) -> set:
@@ -5179,8 +5181,24 @@ class LocalServer:
         칸 규칙: any 합류 단계 J 의 선행 중 선행이 없는 시작 선택지(대안 포함)가 둘 이상이면 한 칸(같은 n)이다. 그 밖의 대안
         선행은 칸이 없다(n 없음). 그래서 대안은 길이·위치를 늘리지 않고, 2998 로 물을 때 3681 이 대안으로 보여도 길이는 1642 로 물을 때와 같다."""
         m = self._series_members(qid)
+        a = self._arrange(qid, m["members"], m["alts"], m["target_rep"])
+        if m["target_rep"]:
+            m["target_pred"], m["target_succ"] = a["tpred"], a["tsucc"]
+        n_full = a["n"]
+        if m["truncated"]:                               # 상한 밖까지 같은 칸 규칙으로 센 전체 길이(any 시작 선택지는 칸 하나)
+            f = self._arrange(qid, m["core_full"] | m["alts"], m["alts"], m["target_rep"])
+            n_full = max(f["n"], a["n"])
+            for p, j in f["group_of"].items():          # 상한 때문에 싣지 못한 같은 칸 선택지는 그 합류 단계의 alternatives_more 로
+                if p not in m["members"] and j in m["members"]:
+                    m["alt_more"][j] = m["alt_more"].get(j, 0) + 1
+            m["truncated"] = n_full > a["n"]
+            m["anc_cut"] = m["anc_cut"] and n_full > a["n"]
+        m.update(slot=a["slot"], alt_flag=a["alt_flag"], shown_slots=a["n"], length=n_full)
+        return m, a["epred"], a["esucc"], a["order"]
+
+    def _arrange(self, qid: int, mem: set, alts: set, target_rep: bool) -> dict:
+        """멤버 집합의 유효 간선(반복 퀘스트를 건너), 순서, 칸(slot)과 대안 표시. _series_layout 이 보인 멤버와 상한 없는 멤버에 쓴다."""
         pred, succ, rep = self._series_graph()
-        mem = m["members"]
 
         def eff(q, adj) -> set:
             out, seen, stack = set(), {q}, list(adj.get(q, ()))
@@ -5196,13 +5214,12 @@ class LocalServer:
             return out
         epred = {q: eff(q, pred) for q in mem}
         esucc = {q: eff(q, succ) for q in mem}
-        if m["target_rep"]:
-            m["target_pred"], m["target_succ"] = eff(qid, pred), eff(qid, succ)
+        tpred, tsucc = (eff(qid, pred), eff(qid, succ)) if target_rep else (set(), set())
         order0 = self._series_order(mem, epred, esucc)
         group_of: dict[int, int] = {}
         loose: set = set()                               # 선행 사슬이 있는 대안 옆의 시작 대안: 칸 없이 alt
-        for j in order0 + ([qid] if m["target_rep"] else []):
-            ps = epred.get(j) if j in mem else m.get("target_pred", set())
+        for j in order0 + ([qid] if target_rep else []):
+            ps = epred.get(j) if j in mem else tpred
             anyp = [p for p in (ps or ()) if self._pred_mode(j, p, rep) == "any"]
             opts = sorted(p for p in anyp if not epred.get(p) and p not in group_of)
             if len(anyp) >= 2 and len(opts) < len(anyp):
@@ -5210,7 +5227,7 @@ class LocalServer:
             elif len(opts) >= 2:
                 for p in opts:
                     group_of[p] = j
-        alt_flag = set(m["alts"]) | {p for p in group_of if p != qid} | loose
+        alt_flag = set(alts) | {p for p in group_of if p != qid} | loose
         # 같은 칸(그룹)은 마지막 멤버 자리에 모아 둔다(앞 멤버를 먼저 두면 그 조상보다 앞설 수 있다)
         last = {}
         for i, x in enumerate(order0):
@@ -5233,13 +5250,13 @@ class LocalServer:
                     n += 1
                     gslot[g] = n
                 slot[x] = gslot[g]
-            elif x in m["alts"] or x in loose:
+            elif x in alts or x in loose:
                 slot[x] = None
             else:
                 n += 1
                 slot[x] = n
-        m.update(slot=slot, alt_flag=alt_flag, shown_slots=n, length=n + m["hidden"])
-        return m, epred, esucc, order
+        return {"epred": epred, "esucc": esucc, "order": order, "slot": slot, "group_of": group_of, "alt_flag": alt_flag,
+                "n": n, "tpred": tpred, "tsucc": tsucc}
 
     @contextmanager
     def _unfiltered(self):
@@ -5523,7 +5540,8 @@ class LocalServer:
                                         "series_note": "질문한 퀘스트는 플레이어의 진영·종족·직업으로 받을 수 없는 전용 퀘스트다. 아래 단계는 필터 없이 본 모양이다."}
         if m["truncated"]:
             out["series_truncated"] = {"shown": m["shown_slots"], "total": m["length"],
-                                       "cut_note": f"이어진 단계가 {SERIES_MAX}개를 넘어 대상에 가까운 단계만 보였다. heads 는 보인 범위의 처음이다."}
+                                       "cut_note": f"이어진 단계가 {SERIES_MAX}개를 넘어 대상에 가까운 단계만 보였다. shown·total 은 칸 수다(하나만 하면 되는 "
+                                                   "대안 선택지는 칸 하나). heads 는 보인 범위의 처음이다."}
         if any(m["excluded"].values()):
             out["excluded"] = {k: v for k, v in m["excluded"].items() if v}
         if m["co_omitted"]:                               # 전부 필요한 다른 선행 중 싣지 않은 수: length 는 최소값, 머리는 확인하지 못한다
