@@ -728,7 +728,7 @@
   function onLog(l) {
     if (!l) return;
     const lvl = LEVEL[l.level] ? l.level : 'info';
-    pushLog({ t: num(l.t) ?? nowSrv(), level: lvl, msg: str(l.msg), src: '서버' });
+    pushLog({ t: num(l.t) ?? nowSrv(), level: lvl, msg: str(l.msg), src: '서비스' });
   }
 
   // 질문 상태 변화 → 콘솔 한 줄(접수·단계·완료)
@@ -912,9 +912,9 @@
     const st = S.state;
     const conn = $('conn');
     const wait = !S.connected && S.connecting;
-    conn.textContent = S.connected ? '서버 연결됨 ●' : wait ? '연결 중' : '서버 연결 끊김 ○';
+    conn.textContent = S.connected ? '와스크 서비스 연결됨 ●' : wait ? '연결 중' : '와스크 서비스 연결 끊김 ○';
     conn.className = `badge ${S.connected ? 'badge-on' : 'badge-off'}`;
-    conn.title = S.connected ? '서버와 실시간 연결 중' : wait ? '서버에 연결하는 중입니다' : '서버와 연결이 끊겼습니다. 자동으로 다시 연결합니다';
+    conn.title = S.connected ? '서비스와 실시간 연결 중' : wait ? '서비스에 연결하는 중입니다' : '서비스와 연결이 끊겼습니다. 자동으로 다시 연결합니다';
     const game = $('game');
     if (st && st.game) {
       game.textContent = st.game.connected ? '게임 연결됨' : '게임 응답 없음';
@@ -926,7 +926,7 @@
     }
   }
   function tick() {
-    $('clock').textContent = `서버 ${fmtClock(nowSrv())}`;
+    $('clock').textContent = `서비스 ${fmtClock(nowSrv())}`;
     for (let i = tickers.length - 1; i >= 0; i--) {
       const tk = tickers[i];
       if (!tk.el.isConnected) { tickers.splice(i, 1); continue; }
@@ -1764,7 +1764,7 @@
     } else if (!report && rec.status === 'done' && (!S.details.get(qid) || S.details.get(qid).missing)) {
       const d = S.details.get(qid);
       card.appendChild(h('p', { class: 'muted note' }, d && d.missing
-        ? '서버에 상세가 남아 있지 않습니다(서버 재시작 또는 보관 한도 초과). 게임 요약만 볼 수 있습니다.'
+        ? '서비스에 상세가 남아 있지 않습니다(서비스 재시작 또는 보관 한도 초과). 게임 요약만 볼 수 있습니다.'
         : '질문 상세를 불러오는 중입니다.'));
     }
     append(card, [sourceList(rec.sources)]);
@@ -2101,7 +2101,7 @@
     if (num(lg.frames) !== null) slotItems.push(['받은 신호(프레임)', `${lg.frames}`]);
     if (num(lg.last_frame_age_s) !== null) slotItems.push(['마지막 신호 수신', `${fmtDur(lg.last_frame_age_s)} 전`]);
     if (num(cache.entries) !== null) slotItems.push(['저장된 답 개수', `${cache.entries}개`]);
-    if (num(st.uptime_s) !== null) slotItems.push(['서버 가동 시간', fmtDur(st.uptime_s)]);
+    if (num(st.uptime_s) !== null) slotItems.push(['서비스 가동 시간', fmtDur(st.uptime_s)]);
 
     const block = h('div', { class: 'block' }, h('h3', { class: 'block-title', title: '게임으로 답을 보낼 때 쓰는 슬롯의 사용 현황과 현재 세션 정보입니다' }, '슬롯과 세션'));
     if (total !== null && left !== null && total > 0) {
@@ -2115,7 +2115,7 @@
       svg('rect', { x: 0, y: 0, width: Math.max(2, W * used), height: 14, rx: 4, class: 'bar meter-fill' })));
     }
     block.appendChild(h('dl', { class: 'kv' }, slotItems.map(([k, v]) => [h('dt', null, k), h('dd', null, v)])));
-    if (!slotItems.length) block.appendChild(h('p', { class: 'muted' }, '서버 상태를 기다리는 중입니다.'));
+    if (!slotItems.length) block.appendChild(h('p', { class: 'muted' }, '서비스 상태를 기다리는 중입니다.'));
     body.appendChild(block);
   }
 
@@ -2134,7 +2134,11 @@
     ench: '마법부여', gem1: '보석 1', gem2: '보석 2', gem3: '보석 3', gem4: '보석 4', copper: '소지금(코퍼)',
     total: '전체 수', owned: '보유 수', points: '업적 점수', key: '항목', diff: '난이도', reset: '초기화까지(초)', locked: '잠김',
     done: '완료', title: '제목', zone: '지역', obj: '목표', slot: '슬롯', lv: '레벨',
+    grade: '단계 이름', parent: '머리글', flags: '표시(w 전쟁, i 비활성)',
   };
+  // 카테고리마다 뜻이 다른 필드는 여기서 덮어쓴다(평판의 total 은 절대 평판 수치, 펫의 total 은 전체 수)
+  const FIELD_NAME_BY_CAT = { reputation: { total: '절대 평판 수치' } };
+  const fname = (cat, k) => (FIELD_NAME_BY_CAT[cat] && FIELD_NAME_BY_CAT[cat][k]) || FIELD_NAME[k] || k;
   const PID_RE = /^[0-9a-f]{8}$/;
   const M = { profiles: [], pid: null, prof: null, cat: null, rec: null, error: '' };
   const catName = (c) => CAT_NAME[c] || `자료 종류(${str(c)})`;
@@ -2177,7 +2181,7 @@
       }
       if (M.pid) await loadProfile();
     } catch (_) {
-      M.error = '서버에서 메모리를 읽지 못했습니다. 서비스가 이 기능을 지원하는 버전인지 확인하세요.';
+      M.error = '서비스에서 메모리를 읽지 못했습니다. 서비스가 이 기능을 지원하는 버전인지 확인하세요.';
     }
     mark('memory');
   }
@@ -2243,12 +2247,12 @@
       const one = rows[0];
       return h('div', { class: 'table-wrap' }, h('table', { class: `rtable mtable mtable-${cat}` },
         h('thead', null, h('tr', null, h('th', { scope: 'col' }, '항목'), h('th', { scope: 'col' }, '값'))),
-        h('tbody', null, Object.keys(one).map((k) => h('tr', null, h('th', { scope: 'row' }, FIELD_NAME[k] || k),
+        h('tbody', null, Object.keys(one).map((k) => h('tr', null, h('th', { scope: 'row' }, fname(cat, k)),
           h('td', { class: 'num' }, one[k] !== null && typeof one[k] === 'object' ? JSON.stringify(one[k]) : str(one[k])))))));
     } else {
       const keys = [];
       for (const r of rows) if (r && typeof r === 'object') for (const k of Object.keys(r)) if (!keys.includes(k)) keys.push(k);
-      cols = keys.length ? keys.map((k) => FIELD_NAME[k] || k) : ['값'];
+      cols = keys.length ? keys.map((k) => fname(cat, k)) : ['값'];
       cells = (r) => (keys.length ? keys.map((k) => {
         const v = r && typeof r === 'object' ? r[k] : '';
         return v !== null && typeof v === 'object' ? JSON.stringify(v) : str(v);
@@ -2309,7 +2313,7 @@
       if (T.tid) await loadThread(T.tid);
     } catch (_) {
       T.list = T.list || [];
-      T.error = '서버에서 대화 메모리를 읽지 못했습니다. 서비스가 이 기능을 지원하는 버전인지 확인하세요.';
+      T.error = '서비스에서 대화 메모리를 읽지 못했습니다. 서비스가 이 기능을 지원하는 버전인지 확인하세요.';
     }
     mark('memory');
   }
@@ -2532,7 +2536,7 @@
     if (S.connected === on && !first) return;
     S.connected = on;
     renderTopbar();
-    pushLog({ t: nowSrv(), level: on ? 'info' : 'warn', msg: on ? '서버에 연결했습니다' : '서버 연결이 끊겼습니다. 다시 연결합니다', src: '화면' });
+    pushLog({ t: nowSrv(), level: on ? 'info' : 'warn', msg: on ? '서비스에 연결했습니다' : '서비스 연결이 끊겼습니다. 다시 연결합니다', src: '화면' });
   }
   function armWatchdog() {
     clearTimeout(watchdog);

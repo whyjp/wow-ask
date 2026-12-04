@@ -253,7 +253,7 @@ A.Z = {
   grip     = { strata = "DIALOG", level = 44 },            -- 크기 조절 손잡이
   header   = { strata = "DIALOG", level = 50 },            -- 제목 줄(+0), 기억/투명 모드/X(+1)
   modal    = { strata = "FULLSCREEN_DIALOG", level = 10 }, -- 기억 패널 가림막 (헤더 아래 창 전체, 마우스·휠 흡수)
-  overlay  = { strata = "FULLSCREEN_DIALOG", level = 20 }, -- 기억 패널(+0)과 그 자식(+1~), 향후 설정 팝업
+  overlay  = { strata = "FULLSCREEN_DIALOG", level = 20 }, -- 기억 패널·설정 패널(+0)과 그 자식(+1~)
   tooltip  = { strata = "TOOLTIP" },                       -- GameTooltip (클라이언트 기본값, 건드리지 않음)
 }
 A.zFrames = {}   -- ApplyZ 를 거친 프레임 (적용 순서 = 생성 순서; ReapplyZ 가 같은 순서로 다시 적용)

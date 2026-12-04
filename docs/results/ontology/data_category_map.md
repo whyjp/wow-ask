@@ -54,7 +54,7 @@
 | `talents` | 1 | nodeID, rank (+트리, 미사용 포인트) | 없음 | state | `talents`와의 ID 대응은 `[미검증]` |
 | `equipment` | 1 | slot, itemID, ench, gem1~4 (+ilvl) | 10분 | state, compare(약한 부위) | `items.item_level`, `enchants` |
 | `stats` | 1 | name, value | 10분 | state | 판단 기준치 원천 없음 |
-| `reputation` | 1 | factionID, standing, value, max | 없음 | state | `factions` |
+| `reputation` | 1 | factionID, standing, value, max, name, grade, total, parent, flags | 없음 | state | `factions` |
 | `group` | 1 | key, value | 없음 | state, recommend | - |
 | `buffs` | 1 | id, kind | 없음 | state | `spells` |
 | `bags` | 2 | itemID, count | 없음 | state, count | `items`, `recipes.reagents` |

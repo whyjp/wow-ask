@@ -136,6 +136,7 @@ function A.ToggleMemory()
   if U.ghost then return end   -- 고스트 중에는 본문이 마우스를 받지 않으므로 기억 패널을 열지 않는다
   local p = A.BuildMemory()
   if not p then return end
+  call(U.settings, "Hide")
   local ok, shown = call(p, "IsShown")
   if ok and shown then call(p, "Hide") else call(p, "Show"); A.RefreshMemory() end
 end
