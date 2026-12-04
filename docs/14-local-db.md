@@ -779,3 +779,5 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
   - 승마 교관(예: 5026 Horse Riding Trainer)은 FactionTemplate 35(일반 '아군', 평판 없음)라 어느 도시 평판으로 할인되는지 정하지 못한다 `[미검증]`. 승마 비용은 계속 노출하지 않는다. QuestieDB 가정 주석의 NPC 265756 값 1,052,631 코퍼는 1,000,000 / 0.95 = 1,052,631.6 과 같아, 100골드 상품을 5% 할인가로 거꾸로 계산한 값일 수 있다 `[추정]`.
 
 - 보스별 대표 드롭(2026-12-04, docs/26 2.3절): `local_dungeon.encounters[]`마다 같은 영어 이름 NPC(`npc_ids`)의 드롭을 붙인다(`loot`, 고급 이상, 품질·forever-db 확률 순, 보스가 많으면 보스마다 2~5개로 줄여 12KB 안에서 보스 목록을 지킨다). DungeonEncounter 에 NPC id 가 없어 이름으로 맞춘 근사다 `[관찰]` 359명 중 338명 매칭. 보스 전용 전리품표가 아니다.
+
+- 아이템 세트(2026-12-04, docs/26 2.2절): wago `ItemSet`(koKR·enUS)·`ItemSetSpell`을 받아 `item_sets`(545개, 구성품 ID 목록)·`item_set_spells`(1,505행, 필요 개수 → 효과 주문)를 만든다 `[관찰]`. `local_item.item_set`은 세트 이름, 구성품, 효과(필요 개수, 수치를 채운 주문 설명)를 준다. `items.item_set_id`가 비어 있어도 구성품 목록으로 찾는다(전에는 세트 164개만 연결).

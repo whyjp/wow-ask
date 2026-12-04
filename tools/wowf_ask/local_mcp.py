@@ -1091,6 +1091,9 @@ class LocalServer:
                                                          "quest_rewards", "start_quest", "stats_source")}
         if r.get("inventory_type") in INVTYPE_KO:   # ItemSparse 에 없어도 Item.InventoryType 으로 채운 행이 있다
             body["slot_ko"] = INVTYPE_KO.get(r["inventory_type"])
+        st = self._item_set(iid, r.get("item_set_id"))
+        if st:                                   # 세트 구성품·세트 효과(wago ItemSet·ItemSetSpell)
+            body["item_set"] = st
         pr = self._pvp_rank(r.get("required_pvp_rank"))
         if pr:                                   # 명예 계급 요구: 값(계급+4)을 계급 번호와 이름으로(CQ-109)
             body["required_pvp_rank_info"] = pr
@@ -1190,6 +1193,30 @@ class LocalServer:
             r.pop("_rk", None)
         cands = [{k: r.get(k) for k in (key, ko, en) if r.get(k) is not None} for r in rows[1:11]]
         return rows[0], cands
+
+    def _item_set(self, iid: int, set_id) -> dict | None:
+        """아이템 세트: item_set_id 가 있으면 그 세트, 없으면 ItemSet 구성품 목록에서 이 아이템을 찾는다. 표가 없으면 None."""
+        if not self._has("item_sets"):
+            return None
+        r = self.db.q("SELECT * FROM item_sets WHERE id=?", (set_id,)) if set_id else []
+        if not r:
+            r = [x for x in self.db.q("SELECT * FROM item_sets WHERE items LIKE ?", (f"%{iid}%",)) if iid in json.loads(x["items"] or "[]")]
+        if not r:
+            return None
+        r = r[0]
+        pieces = [dict(self._item_brief(i)) for i in json.loads(r["items"] or "[]")]
+        for x in pieces:
+            x.pop("icon_file_id", None)
+        bonuses = []
+        if self._has("item_set_spells"):
+            cols = {c[1] for c in self.db.q("PRAGMA table_info(spells)")}
+            desc = "coalesce(s.description_resolved_ko, s.description_ko)" if "description_resolved_ko" in cols else "s.description_ko"
+            for b in self.db.q(f"SELECT t.threshold, t.spell_id, s.name_ko, {desc} AS d FROM item_set_spells t LEFT JOIN spells s "
+                               "ON s.id=t.spell_id WHERE t.set_id=? ORDER BY t.threshold, t.spell_id", (r["id"],)):
+                bonuses.append({k: v for k, v in {"pieces": b["threshold"], "spell_id": b["spell_id"], "name_ko": b["name_ko"],
+                                                  "effect_ko": b["d"]}.items() if v is not None})
+        return {k: v for k, v in {"id": r["id"], "name_ko": r["name_ko"], "name_en": r["name_en"], "pieces": pieces,
+                                  "bonuses": bonuses or None, "source": f"{WAGO_SOURCE} ItemSet·ItemSetSpell"}.items() if v is not None}
 
     def _spell_brief(self, sid) -> dict:
         r = self.db.q("SELECT id, name_ko, name_en, rank_ko, icon_file_id, base_level FROM spells WHERE id=?", (sid,))

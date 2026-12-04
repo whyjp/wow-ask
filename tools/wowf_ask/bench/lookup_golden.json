@@ -3139,6 +3139,35 @@
      "encounters[0].loot"
     ]
    ]
+  },
+  {
+   "id": "item-set-might",
+   "trap": "아이템 세트 구성품과 세트 효과(wago ItemSet·ItemSetSpell): 투지의 전투장비 8부위, 3/5/8 효과",
+   "tool": "local_item",
+   "args": {
+    "id": 16866
+   },
+   "expect": [
+    [
+     "eq",
+     "item_set.name_en",
+     "Battlegear of Might"
+    ],
+    [
+     "len_eq",
+     "item_set.pieces[]",
+     8
+    ],
+    [
+     "hasall",
+     "item_set.bonuses[].pieces",
+     [
+      3,
+      5,
+      8
+     ]
+    ]
+   ]
   }
  ]
 }
