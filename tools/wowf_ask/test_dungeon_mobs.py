@@ -99,6 +99,8 @@ class BossFacts(Base):
         self.assertNotIn("place", enc["Nobody"])
         self.assertIn("OpenMap", d["place_note"])
         self.assertIn("{m:}", d["place_note"])
+        self.assertIn("포에버에서 확인되기 전", d["place_note"])                       # 위치는 포에버 확인 전 값이라고 답에 밝히게 한다
+        self.assertIn("층 번호", d["place_note"])
 
     def test_place_is_per_instance_map(self):
         d = self.dungeon(self.make("b", _schema()), id=1)
@@ -142,6 +144,32 @@ class Mobs(Base):
             self.assertNotIn(banned, json.dumps(d["mobs"], ensure_ascii=False))
         self.assertIn("기술 정보는 없다", d["mobs_note"])
 
+    def test_bosses_with_spelling_differences_and_transform_npcs_are_not_mobs(self):
+        # 인카운터 이름 Ras Frostwhisperer 와 NPC 이름 Ras Frostwhisper(철자 차이), 변신 전 보스 NPC(id 10812), 레벨대에서 벗어난 행
+        enc = ENC + [{"id": 4, "name_ko": "라스", "name_en": "Ras Frostwhisperer", "order": 3}]
+        sql = _schema() + """
+INSERT INTO npcs VALUES(50, '라스 프로스트위스퍼', 'Ras Frostwhisper', 28, 28, 1, 500), (10812, '십자군사령관', 'Grand Crusader Dathrohan', 28, 28, 1, 500),
+  (60, NULL, 'Grunt', 41, 41, 1, 500), (61, '레벨 넘친 몹', 'Overlevel', 41, 41, 1, 500),
+  (62, '낮은 몹', 'Lowbie', 3, 3, 0, 500);
+INSERT INTO locations(kind, id, area_id, status) VALUES('npc',50,500,'instance'),('npc',10812,500,'instance'),('npc',60,500,'instance'),
+  ('npc',61,500,'instance'),('npc',62,500,'instance');
+"""
+        d = self.dungeon(self.make("t", sql, enc=enc), id=1)
+        names = {m.get("name_ko") or m["name_en"] for m in d["mobs"]}
+        self.assertFalse({"라스 프로스트위스퍼", "Ras Frostwhisper", "십자군사령관", "레벨 넘친 몹", "낮은 몹"} & names, names)
+        grunt = next(m for m in d["mobs"] if m.get("name_ko") == "쫄 갑")
+        self.assertEqual(grunt["level"], "21-23")                                   # 델타 행(41)은 합산하지 않는다
+        self.assertIn("보스·변신 NPC", d["mobs_note"])
+        self.assertIn("레벨대", d["mobs_note"])
+
+    def test_same_boss_name_tolerates_small_spelling_differences(self):
+        same = LM.LocalServer._same_boss_name
+        self.assertTrue(same("ras frostwhisper", {"ras frostwhisperer"}))
+        self.assertTrue(same("lord cobrahn", {"lord cobrahn"}))
+        self.assertFalse(same("grunt", {"boss a"}))
+        self.assertFalse(same("scarlet monk", {"scarlet commander mograine"}))
+        self.assertFalse(same("rat", {"rattlegore"}))                              # 짧은 이름은 앞부분 일치를 보지 않는다
+
     def test_area_from_bosses_when_map_area_missing(self):
         d = self.dungeon(self.make("n", _schema(), map_area=None), id=1)           # dungeons.map_area_id 가 NULL 이어도 보스 NPC 의 지역으로 잇는다
         self.assertEqual(d["mobs_total"], 3)
@@ -176,8 +204,8 @@ class Mobs(Base):
 
     def test_extras_shrink_before_trimming_original_keys(self):
         # 보스가 많은 던전: 기존 encounters 를 fit() 이 자르지 않도록 몬스터 수부터 줄인다(몬스터 12 → 일부)
-        d = self._crowded("q", 28)
-        self.assertEqual(len(d["encounters"]), 28)
+        d = self._crowded("q", 26)
+        self.assertEqual(len(d["encounters"]), 26)
         self.assertNotIn("truncated", d)
         self.assertTrue(0 < len(d["mobs"]) < LM.LocalServer.MOBS_MAX)
         self.assertEqual(d["mobs_total"], 65)         # 일부러 만든 60종 + 시험 DB 의 기본 몬스터 5종
@@ -188,7 +216,7 @@ class Mobs(Base):
         self.assertEqual(len(d["encounters"]), 32)
         self.assertNotIn("truncated", d)
         self.assertNotIn("mobs", d)
-        self.assertIn("65종 중 정예·레벨 순 0종", d["mobs_note"])
+        self.assertIn("65종 중 0종", d["mobs_note"])
         self.assertIn("monster_spells", d)                                          # 기술 없음 안내는 마지막까지 남는다
 
 
@@ -208,7 +236,8 @@ class Gating(Base):
         d = self.dungeon(self.make("h", _schema()), id=1)
         keys = list(d)
         self.assertEqual(keys[:3], ["source", "kind", "monster_spells"])           # 사전 조회 블록이 뒤를 잘라도 남는 자리
-        self.assertIn("기술을 묻는 질문일 때만", d["monster_spells"])                  # 레벨·입구 질문마다 원격을 부르게 하지 않는다
+        self.assertIn("기술을 직접 묻는 질문일 때만", d["monster_spells"])             # 레벨·입구 질문마다 원격을 부르게 하지 않는다
+        self.assertIn("레벨·입구·위치", d["monster_spells"])
 
     def test_prefetch_block_drops_extras_but_keeps_note_and_bosses(self):
         d = self.dungeon(self.make("i", _schema()), id=1)
@@ -247,6 +276,12 @@ class Routing(unittest.TestCase):
             h = K.harness_for({"text": q})
             self.assertIn("monster_spells", h, q)
             self.assertNotIn("성장 하네스", h, q)                                       # 플레이어 직업 기술 하네스가 같이 붙지 않는다
+
+    def test_location_harness_stays_short_and_tells_boss_place_is_unconfirmed(self):
+        self.assertLessEqual(len(K.LOCATION_HARNESS), 1000)
+        self.assertIn("포에버 확인 전", K.LOCATION_MONSTER_NOTE)
+        self.assertIn("직접 묻는 질문에서만", K.LOCATION_MONSTER_NOTE)              # 레벨·입구 질문이 원격 wowdb 호출을 부르지 않는다
+        self.assertIn(K.LOCATION_MONSTER_NOTE, K.LOCATION_HARNESS)
 
     def test_player_ability_questions_unchanged(self):
         for q in ("어떤 기술 배워?", "힐 스킬 뭐 써", "냉기 특성 뭐 찍어?", "법사 새로 배울 기술", "몹 잡는 스킬 뭐가 좋아", "광역 기술로 몹 몰이",

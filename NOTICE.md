@@ -94,6 +94,7 @@ SOFTWARE.
 - 라이선스: MIT, `Copyright (c) 2026 OpenMap contributors`. 이 라이선스는 OpenMap의 코드, 데이터 표, 도구에 적용되며 World of Warcraft 아트로 만든 텍스처와 손으로 고친 지도 아트(Blizzard 소유)는 제외한다고 `LICENSE`가 밝힌다. 와스크는 그 텍스처와 아트를 쓰지 않는다. 라이선스 전문은 OpenMap `LICENSE` 그대로 `tools/wowf_db/licenses/OpenMap-MIT.txt`에 있고 아래에도 싣는다.
 - 변경 고지: 원본 Lua는 실행하지 않고 값만 파싱했다. 지역 레벨대는 uiMapID로 `areas`와 맞춰 한국어 이름을 붙였고, 던전 입구는 대륙 월드 좌표를 wago `UiMapAssignment` 존 경계로 존 지도 좌표(근사)로 바꿨다. 이름이 맞지 않는 항목은 한국어 이름을 비워 뒀다.
 - 상류 `[인용]`: `Levels.lua` 머리말은 레벨대를 Warcraft Wiki "Zones by level (original)" 표에서 손으로 옮겼다고 적는다. 위키 콘텐츠의 라이선스는 이 작업에서 확인하지 않았다 `[미검증]`. MIT로 배포된 파일이 위키 표를 옮긴 것이라는 점만 밝힌다.
+- 상류 `[인용]`: `DungeonBosses.lua` 머리말은 위치가 게임 안 입력, MoP 클래식과 리테일 모험 안내서(JournalEncounter), 플레이어 제보에서 왔다고 적는다. 그 원천들의 라이선스는 이 작업에서 확인하지 않았다 `[미검증]`. 값은 포에버 클라이언트로 확인한 것이 아니다. MIT로 배포된 파일이 그 자료를 옮긴 것이라는 점만 밝힌다.
 - 같은 목적의 Leatrix Maps 데이터는 아래 Leatrix 항목을 본다(별도 행으로 추출 포함, 허락 미확인).
 - 생성 데이터는 저장소에 넣지 않는다(`.gitignore`).
 

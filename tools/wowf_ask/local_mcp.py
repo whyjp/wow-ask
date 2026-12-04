@@ -144,8 +144,9 @@ GEAR_STATS = {"힘": "Strength", "민첩": "Agility", "민첩성": "Agility", "�
               "마나 회복": "MP5", "원거리 전투력": "RangedAttackPower"}
 NPC_RANK_KO = {1: "정예", 2: "희귀 정예", 3: "보스", 4: "희귀"}
 # local_dungeon.monster_spells: 몬스터 기술은 허용된 원천(클라이언트 DB2, QuestieDB, forever-db, OpenMap, wowsims)에 NPC→주문 연결이 없다(docs/14 32절)
-MONSTER_SPELLS_NOTE = ("확인된 기술 데이터가 없다: 로컬 DB 에 보스·몬스터 기술 표가 없다. 기술을 묻는 질문일 때만 wowdb 던전 레코드(search kind=dungeon → "
-                       "get_entity 의 encounters[].abilities, stages[].trash)를 한 번 확인하고, 거기에도 없으면 모른다고 답한다. 기술을 지어내지 않는다.")
+MONSTER_SPELLS_NOTE = ("확인된 기술 데이터가 없다: 로컬 DB 에 보스·몬스터 기술 표가 없다. 보스·몬스터 기술을 직접 묻는 질문일 때만 wowdb 던전 레코드(search kind=dungeon → "
+                       "get_entity 의 encounters[].abilities, stages[].trash)를 한 번 확인하고(레벨·입구·위치·보스 이름 질문에는 부르지 않는다), "
+                       "거기에도 없으면 모른다고 답한다. 기술을 지어내지 않는다.")
 # 평판 할인(상인·교관 가격). 표 값은 클래식 사다리(약간 우호적 5%, 우호적 10%, 매우 우호적 15%, 확고한 동맹 20%).
 # 웹 조사(docs/results/eval/sources/rep-discount-riding-aside.md): 우호적(Honored) 10% 는 여러 가이드·핫픽스 문구가 일치(게임 내 미확인),
 # 약간 우호적(Friendly)·매우 우호적(Revered)·확고한 동맹(Exalted)은 자료가 상충한다(추가 할인이 없다는 보고도 있음). 모두 [미검증].
@@ -2826,6 +2827,20 @@ class LocalServer:
     MOBS_MAX = 12
     MOB_NAME_SKIP = re.compile(r"\[|\(|visual|marker|trigger|dummy|invisible|\bDND\b|unused|\btest\b", re.I)
 
+    # 변신 전 모습이라 인카운터 이름·NPC id 로 거를 수 없는 보스 NPC: 10812 십자군사령관 다스로한(스트라솔름 발나자르가 변신해 나타난다)
+    TRANSFORM_BOSS_NPC_IDS = frozenset({10812})
+    MOB_LEVEL_MARGIN = 2          # 던전 레벨대에서 이만큼보다 더 벗어난 NPC 행(포에버 델타 행, 지역 겹침)은 몬스터 목록에서 뺀다
+
+    @staticmethod
+    def _same_boss_name(key: str, boss_keys) -> bool:
+        """인카운터 이름과 NPC 영어 이름의 철자 차이를 흡수한다(공백 제거 후 같거나, 한쪽이 다른 쪽의 앞부분이고 3글자 이내 차이: Frostwhisperer/Frostwhisper)."""
+        a = key.replace(" ", "")
+        for b in boss_keys:
+            b = b.replace(" ", "")
+            if a == b or (min(len(a), len(b)) >= 6 and (a.startswith(b) or b.startswith(a)) and abs(len(a) - len(b)) <= 3):
+                return True
+        return False
+
     @staticmethod
     def _boss_key(name: str | None) -> str:
         """tools/wowf_db/openmap.norm_name 과 같은 정규화(시험이 두 함수의 결과를 대조한다)."""
@@ -2873,8 +2888,9 @@ class LocalServer:
                 e["place"] = {"floor": pl["floor"], "x": pl["x"], "y": pl["y"]}
                 placed += 1
         if placed:
-            r["place_note"] = ("place 는 OpenMap(MIT, community: 포에버 확인 전)의 던전 지도 그림 위 위치다. floor 는 그 지도의 층 번호, x(가로)·y(세로)는 "
-                               "0~1 비율이라 게임 지도 좌표나 {m:} 토큰으로 쓰지 않는다. 날개가 지도를 공유하는 던전은 날개 구분이 없다.")
+            r["place_note"] = ("place 는 OpenMap(MIT, community)의 던전 지도 그림 위 위치로 포에버에서 확인되기 전 데이터다. 보스 위치를 말할 때 '포에버 확인 전 위치'라고 "
+                               "밝히고, floor(그 지도의 층 번호)와 그림 기준 대략적인 방향(왼쪽·오른쪽, 위·아래 정도)만 쓴다. x(가로)·y(세로)는 그림 위 0~1 비율이라 "
+                               "숫자로 읽어 주거나 게임 지도 좌표·{m:} 토큰으로 쓰지 않는다. 날개가 지도를 공유하는 던전은 날개 구분이 없다.")
 
     def _dungeon_area(self, r: dict, enc: list | None) -> int | None:
         """던전 안 NPC 가 몰린 지역 id: 보스 NPC 들의 대표 지역(zone_id) 중 최빈값이 우선, 없으면 dungeons.map_area_id. 인스턴스 위치 행이 있어야 한다."""
@@ -2902,15 +2918,24 @@ class LocalServer:
         if area is None:
             r["mobs_note"] = "이 던전의 몬스터 목록을 로컬 DB 에서 잇지 못했다(던전 지역의 인스턴스 위치 기록이 없다). 몬스터 이름을 지어내지 않는다."
             return
-        boss_ids = {i for e in (enc or []) if isinstance(e, dict) for i in (e.get("npc_ids") or [])}
-        boss_names = {self._boss_key(e.get("name_en")) for e in (enc or []) if isinstance(e, dict)}
+        boss_ids = {i for e in (enc or []) if isinstance(e, dict) for i in (e.get("npc_ids") or [])} | self.TRANSFORM_BOSS_NPC_IDS
+        boss_names = {k for k in (self._boss_key(e.get("name_en")) for e in (enc or []) if isinstance(e, dict)) if k}
+        lr = r.get("level_range") if isinstance(r.get("level_range"), dict) else {}
+        if not lr and r.get("id") is not None:             # OpenMap 레벨대가 없으면 dungeons 표의 레벨대
+            try:
+                row = self.db.q("SELECT level_min, level_max FROM dungeons WHERE id=?", (r["id"],))
+                lr = {"min": row[0][0], "max": row[0][1]} if row else {}
+            except Exception:
+                lr = {}
+        band =(lr["min"] - self.MOB_LEVEL_MARGIN, lr["max"] + self.MOB_LEVEL_MARGIN) if lr.get("min") and lr.get("max") else None
         rows = self.db.q("SELECT id, name_ko, name_en, level_min, level_max, rank FROM npcs WHERE id IN "
                          "(SELECT id FROM locations WHERE kind='npc' AND status='instance' AND area_id=?) AND name_en IS NOT NULL", (area,))
         groups: dict = {}
         for n in rows:
             key = self._boss_key(n["name_en"])
             lv = self._level_text(n["level_min"], n["level_max"])
-            if n["id"] in boss_ids or key in boss_names or self.MOB_NAME_SKIP.search(n["name_en"]) or lv is None:
+            if (n["id"] in boss_ids or self.MOB_NAME_SKIP.search(n["name_en"]) or lv is None or self._same_boss_name(key, boss_names)
+                    or (band and (n["level_max"] < band[0] or n["level_min"] > band[1]))):
                 continue
             g = groups.setdefault(key, {"name_ko": n["name_ko"], "name_en": n["name_en"], "lo": n["level_min"], "hi": n["level_max"],
                                         "rank": n["rank"] or 0})
@@ -2927,7 +2952,19 @@ class LocalServer:
 
     def _fit_dungeon_extras(self, r: dict, cands, source: str) -> None:
         """보스 사실·몬스터 목록을 더한 응답이 12KB 안에 들도록 덜 중요한 것부터 덜어낸다(원래 키는 건드리지 않는다): 몬스터 수 → 보스 위치 → 보스 레벨."""
+        def set_mobs_note() -> None:
+            # 몬스터 목록 안내는 보이는 종 수에 따라 바뀌므로 한도 계산 전에 현재 값으로 채운다(안내 자체가 응답 크기에 든다)
+            if r.get("mobs_total") == 0:
+                r["mobs_note"] = "던전 지역에 인스턴스 위치 기록이 있는 일반 몬스터가 로컬 DB 에 없다. 몬스터 이름을 지어내지 않는다."
+            elif r.get("mobs_total") is not None and not r.get("mobs"):
+                r["mobs_note"] = f"몬스터 {r['mobs_total']}종 중 0종: 응답 크기 한도 때문에 목록을 싣지 못했다. 기술 정보는 없다."
+            elif r.get("mobs_total") is not None:
+                r["mobs_note"] = (f"몬스터 {r['mobs_total']}종 중 정예·레벨 순 {len(r.get('mobs') or [])}종. 던전 지역에 인스턴스 위치 기록이 있는 QuestieDB NPC 를 "
+                                  "이름별로 묶은 근사라 다른 날개 몬스터가 섞이거나 빠질 수 있고, 보스·변신 NPC 가 섞일 수 있다. 레벨은 던전 레벨대에서 "
+                                  f"{self.MOB_LEVEL_MARGIN}레벨 넘게 벗어난 NPC 행(포에버 델타 행 등)을 뺀 값이다. 기술 정보는 없다.")
+
         def fits() -> bool:
+            set_mobs_note()
             res = {"source": source, "kind": "dungeon", **self._faction_info(), **r}
             if cands:
                 res["candidates"] = cands[:10]
@@ -2947,12 +2984,7 @@ class LocalServer:
                     e.pop(k, None)
             if note:
                 r.pop(note, None)
-        if r.get("mobs_total") == 0:
-            r["mobs_note"] = "던전 지역에 인스턴스 위치 기록이 있는 일반 몬스터가 로컬 DB 에 없다. 몬스터 이름을 지어내지 않는다."
-        elif r.get("mobs_total") is not None:
-            shown = len(r.get("mobs") or [])
-            r["mobs_note"] = (f"몬스터 {r['mobs_total']}종 중 정예·레벨 순 {shown}종. 던전 지역에 인스턴스 위치 기록이 있는 QuestieDB NPC 를 이름별로 묶은 "
-                              "근사라 다른 날개 몬스터가 섞이거나 빠질 수 있다. 기술 정보는 없다.")
+        set_mobs_note()
 
     def _leatrix_dungeons(self, r: dict, ents, query: str | None) -> list:
         """Leatrix 지점(던전/레이드/복합 입구) 중 이 던전과 이름이 같거나 질의에 걸리는 것. 최대 6개."""
