@@ -120,7 +120,7 @@ function FS:GetStringHeight()
     local per = self._w or 1e9
     lines = lines + math.max(1, math.ceil(w / per))
   end
-  return lines * math.floor(size * 1.25) + (lines - 1) * (self._spacing or 0)
+  return lines * (MOCK.lineH or math.floor(size * 1.25)) + (lines - 1) * (self._spacing or 0)   -- MOCK.lineH: 시험이 줄 높이를 작게 고정할 때(줄 수 하한 시험)
 end
 function FS:SetWidth(w) self._w = w end
 function FS:SetHeight(h) self._h = h end
@@ -157,10 +157,25 @@ function F:SetResizeBounds(a, b, c, d) self._bounds = { a, b, c, d } end
 function F:StartSizing(p) self._sizing = p end
 function F:EnableMouseWheel(v) self._wheel = v end
 function F:SetHyperlinksEnabled(v) self._hyper = v end
-function F:GetEffectiveScale() return 1 end
-function F:GetTop() return self._absTop end
+-- 스케일 모델: 유효 스케일 = 자기 스케일 x 부모 유효 스케일 (UIParent 의 _scale 이 UI 스케일, 기본 1)
+function F:SetScale(v) self._scale = v end
+function F:GetScale() return self._scale or 1 end
+function F:GetEffectiveScale()
+  local s = self._scale or 1
+  if self._parent then s = s * self._parent:GetEffectiveScale() end
+  return s
+end
 MOCK.cursorX, MOCK.cursorY = 0, 0
 function GetCursorPosition() return MOCK.cursorX, MOCK.cursorY end
+-- 왼쪽 마우스 버튼 상태 (기본 눌림). MOCK.mouseDown = false 로 '마우스 업을 놓친' 상황을 만든다.
+MOCK.mouseDown = true
+-- 마우스 포커스/화면 정보 (dragdebug 시험용). MOCK.focus = 프레임 또는 nil
+function GetMouseFoci() if MOCK.focus then return { MOCK.focus } end return {} end
+function GetCVar(n) if n == "uiScale" then return MOCK.uiScaleCVar or "0.7" end return nil end
+function GetScreenWidth() return UIParent._w end
+function GetScreenHeight() return UIParent._h end
+function GetPhysicalScreenSize() return 1920, 1080 end
+function IsMouseButtonDown(b) if MOCK.noMouseApi then return nil end return MOCK.mouseDown end
 -- ScrollChild 는 실제 클라이언트에서 ScrollFrame 보다 높은 level 로 잡히는 경우가 있다 (비관 모델: +4)
 function F:SetScrollChild(c) self._child = c; if c then c._level = (self._level or 0) + 4 end end
 function F:SetVerticalScroll(v) self._vscroll = v end
@@ -187,23 +202,40 @@ function F:SetFrameLevel(l) if type(l) ~= "number" then error("SetFrameLevel") e
 function F:GetFrameLevel() return self._level or 0 end
 function F:GetParent() return self._parent end
 function F:GetChildren() return unpack(self._children) end
-function F:SetClampedToScreen() end
+function F:SetClampedToScreen(v) self._clamped = v and true or false end
+function F:IsClampedToScreen() return self._clamped and true or false end
+function F:GetClampRectInsets() return 0, 0, 0, 0 end
+function F:GetName() return self._name end
+function F:GetObjectType() return self._type end
 function F:SetMovable(v) self._movable = v end
 function F:EnableMouse(v) self._mouse = v and true or false end
 function F:RegisterForDrag() end
 function F:StartMoving() self._moving = true; self._startMoving = (self._startMoving or 0) + 1 end
 function F:SetToplevel(v) self._toplevel = v and true or false end
 function F:Raise() self._raised = (self._raised or 0) + 1 end
--- 화면 1600x1000 의 UIParent 기준 간이 좌표 (CENTER / BOTTOMLEFT 앵커만)
-function F:GetLeft()
-  local p = self._point if not p then return nil end
-  if p[1] == "BOTTOMLEFT" then return p[4] end
-  if p[1] == "CENTER" then return 800 - (self._w or 0) / 2 + p[4] end
+-- 좌표 모델: UIParent 크기(_w x _h, UIParent 단위)와 스케일에서 프레임 단위 (left, bottom) 를 계산한다.
+-- 앵커는 UIParent 에 대한 9점 앵커만 지원 (오프셋은 프레임 자신의 스케일 단위)
+local function screenUnits(self)
+  local ui = UIParent
+  local fe = self:GetEffectiveScale()
+  return ui._w * ui:GetEffectiveScale() / fe, ui._h * ui:GetEffectiveScale() / fe
 end
-function F:GetBottom()
+local FRAC = { BOTTOMLEFT = { 0, 0 }, TOPLEFT = { 0, 1 }, TOPRIGHT = { 1, 1 }, BOTTOMRIGHT = { 1, 0 }, CENTER = { .5, .5 },
+               LEFT = { 0, .5 }, RIGHT = { 1, .5 }, TOP = { .5, 1 }, BOTTOM = { .5, 0 } }
+local function rectOf(self)
   local p = self._point if not p then return nil end
-  if p[1] == "BOTTOMLEFT" then return p[5] end
-  if p[1] == "CENTER" then return 500 - (self._h or 0) / 2 + p[5] end
+  local sw, sh = screenUnits(self)
+  local me, rel = FRAC[p[1]], FRAC[p[3] or p[1]]
+  if not me or not rel then return nil end
+  local x, y, w, h = rel[1] * sw + p[4] + (self._shiftX or 0), rel[2] * sh + p[5], self._w or 0, self._h or 0   -- _shiftX: 엔진이 위치를 밀어 놓은 상황 모사(시험용)
+  return x - me[1] * w, y - me[2] * h, w, h
+end
+function F:GetLeft() local l = rectOf(self) return l end
+function F:GetBottom() local _, b = rectOf(self) return b end
+function F:GetTop()
+  if self._absTop then return self._absTop end
+  local _, b, _, h = rectOf(self)
+  if b then return b + h end
 end
 function F:StopMovingOrSizing()
   self._moving = false
@@ -269,7 +301,7 @@ local ALLOWED = {
             "RegisterForDrag","StartMoving","StopMovingOrSizing","SetAlpha","CreateFontString",
             "SetFrameLevel","GetFrameLevel","GetFrameStrata","GetParent","GetChildren","GetAlpha","IsMouseEnabled","IsMouseWheelEnabled","IsHyperlinksEnabled",
             "GetWidth","GetHeight","SetResizable","SetResizeBounds","StartSizing","EnableMouseWheel","CreateTexture",
-            "SetHyperlinksEnabled","GetEffectiveScale","GetTop","SetToplevel","Raise","GetLeft","GetBottom" },
+            "SetHyperlinksEnabled","GetEffectiveScale","GetTop","SetToplevel","Raise","GetLeft","GetBottom","SetScale","GetScale","IsClampedToScreen","GetClampRectInsets","GetName","GetObjectType" },
   ScrollFrame = { "SetScrollChild","SetVerticalScroll","GetVerticalScroll" },
   GameTooltip = { "SetOwner","ClearLines","SetHyperlink" },
   Button = { "Enable","Disable","IsEnabled","SetText","GetText","Click","RegisterForClicks" },
@@ -303,7 +335,7 @@ function CreateFrame(ftype, name, parent, template)
   if MOCK.templateSub and (template == "UICheckButtonTemplate" or template == "UIPanelButtonTemplate") then
     f._sub = CreateFrame("Frame", nil, f)
   end
-  if type(name) == "string" then _G[name] = f end
+  if type(name) == "string" then _G[name] = f; f._name = name end
   if ftype == "GameTooltip" and type(name) == "string" then
     f._left1 = setmetatable({ _type = "FontString" }, FSmeta)
     _G[name .. "TextLeft1"] = f._left1
