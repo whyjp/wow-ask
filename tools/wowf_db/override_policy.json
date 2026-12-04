@@ -299,6 +299,24 @@
       ],
       "audit": false,
       "audit_reason": "덮어쓰기가 아니라 빈 칸 채움이라 value_overrides 대신 value_fills 에 행마다 남긴다(policy_id 이 규칙)."
+    },
+    {
+      "id": "quest_reward_manual_link",
+      "table": "quests, items",
+      "field": "quests.reward_items, items.quest_rewards",
+      "sources_in_priority_order": [
+        "tools/wowf_db/quest_reward_links.json (사용자 승인 목록)",
+        "QuestieDB questRewards 역색인 (items 의 quest_rewards)"
+      ],
+      "rule": "override_file_then_fill",
+      "reason": "사용자 승인 2026-12-04, 근거: 사용자가 제시한 웹 검색 요약(외부, 평판 요건 상충 [미검증]). QuestieDB 역색인에 없는 보상(하이잘 우편 가방 260307, 장신구 260308 -> 퀘스트 93269)을 합집합으로 더한다. 평판 요건은 연결하지 않고 상충을 노트로 남긴다.",
+      "decided_by": "user",
+      "date": "2026-12-04",
+      "impl": [
+        "tools/wowf_db/reward_links.py apply"
+      ],
+      "audit": true,
+      "audit_via": "reward_links.apply 가 value_overrides(policy_id=quest_reward_manual_link)에 직접 기록"
     }
   ],
   "cross_checks": [
