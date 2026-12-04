@@ -1357,6 +1357,7 @@ def _tidy_after_drop(t: str) -> str:
     t = re.sub(r"\([ \t]+", "(", t)
     t = re.sub(r"[ \t]+\)", ")", t)
     t = re.sub(r"([,，、])[ \t]*(?:[,，、][ \t]*)+", r"\1 ", t)
+    t = re.sub(r"[ \t]+([.,!?。，])", r"\1", t)
     return re.sub(r"[ \t]{2,}", " ", t).strip()
 
 
