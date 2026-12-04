@@ -91,7 +91,7 @@ function A.BuildMemoryTab(body)
   call(U.threadMemNote, "SetPoint", "BOTTOMLEFT", p, "BOTTOMLEFT", 12, 70)
   call(U.threadMemNote, "SetWidth", pw - 24)
   call(U.threadMemNote, "SetWordWrap", true)
-  call(U.threadMemNote, "SetText", "켜면 같은 대화의 최근 4턴(질문과 답 요약)이 답변 생성을 위해 전송되고, 대화는 최근 사용한 10개만 이 PC에 최대 30일 저장됩니다. 원격 저장소로 올리지 않습니다.")
+  call(U.threadMemNote, "SetText", "켜면 같은 대화의 최근 4턴(질문과 답 요약)이 답변 생성을 위해 전송되고, 대화는 최근 사용한 " .. A.THREAD_MAX .. "개만 이 PC에 최대 30일 저장됩니다. 원격 저장소로 올리지 않습니다.")
   return ph
 end
 

@@ -173,6 +173,8 @@ class Backend:
                             "cached": mode.get("cached", False), "t": 1796200000, "ms": int(mode.get("delay", 0) * 1000)})
                 if "want" in mode:
                     rec["want"] = mode["want"]
+                if "extra" in mode:   # 페르소나 거울(pn/ps/pe/pr/pm) 같은 추가 필드
+                    rec.update(mode["extra"])
                 if "refs" in mode:
                     rec["refs"] = mode["refs"]
             else:

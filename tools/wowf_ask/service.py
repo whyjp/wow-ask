@@ -38,6 +38,7 @@ import memory  # noqa: E402  (계약 26 L1 스레드 메모리)
 import retention as retention_mod  # noqa: E402  (계약 26.4 보관 정리)
 import collect as collect_mod  # noqa: E402  (계약 27 퀘스트 제목 수집)
 import qhistory  # noqa: E402  (질의 ID: 영구 기록, 로그 링, ID 해석)
+import persona as persona_mod  # noqa: E402  (페르소나 검수·저장, docs/11 38절)
 
 try:  # 진행 단계·확인된 사실 (계약 22, Q 소유 progress.py). 없으면 같은 시그니처의 최소 스텁
     from progress import StageTracker, facts_from_tool_result  # noqa: E402
@@ -76,7 +77,7 @@ except ImportError:  # pragma: no cover
 REPO = HERE.parent.parent
 DEFAULT_GAME_ROOT = r"C:\World of Warcraft\_forever_"
 MARKER = "WFA|1|"
-KINDS = ("HELLO", "Q", "GIVEUP", "PUMP", "RESET", "NAMES", "STATE", "RPC", "THREAD", "CP", "QT", "QS")   # CP/QT/QS: 계약 27
+KINDS = ("HELLO", "Q", "GIVEUP", "PUMP", "RESET", "NAMES", "STATE", "RPC", "THREAD", "CP", "QT", "QS", "PERSONA")   # CP/QT/QS: 계약 27
 PID_RE = re.compile(r"^[0-9a-f]{8}$")      # 계약 17.2: UnitGUID 의 8자리 16진 해시
 CAT_RE = re.compile(r"^[a-z_]{1,20}$")
 WANT_MAX = 4
@@ -893,6 +894,7 @@ DETAIL_KEYS = SUMMARY_KEYS + ("question", "context", "report", "sources", "tools
                               "progress_log", "steps", "facts", "grounding", "evidence_index", "stage_limits",
                               "stall_events", "timing", "calls", "local_only", "plan", "marks")
 DETAIL_KEYS += ("base_id", "log_id", "race", "faction", "restored", "log", "rpc_n")   # 질의 ID 리포트(docs/12 2.4)
+# question_src: 상세 응답에서만 붙는다. "thread" 면 재시작 전 기록의 질문을 스레드 턴에서 보충한 것(AskService.get_query)
 
 
 def _hb_view(rec: dict):
@@ -985,7 +987,7 @@ class QueryStore:
         self.file = file
         if file is not None:
             for r in file.load():
-                r["restored"] = True        # 재시작 전 기록(질문 원문 없음)
+                r["restored"] = True        # 재시작 전 기록(질문 원문은 있으면 복원, 보고서 본문 없음)
                 self.data[r["qid"]] = r
             while len(self.data) > self.maxlen:
                 self.data.popitem(last=False)
@@ -1374,7 +1376,10 @@ class AskService:
                  wiki_mcp: dict | None = None, lexicon=None, grounding_slot: bool = False,
                  threads: "memory.ThreadStore | None" = None, retention: "retention_mod.Retention | None" = None,
                  collect: "collect_mod.CollectManager | None" = None, cache_epoch: str | None = None,
-                 records: "qhistory.RecordFile | None" = None):
+                 records: "qhistory.RecordFile | None" = None, persona: "persona_mod.PersonaStore | None" = None):
+        # 페르소나(docs/11 38절): 백엔드 저장소 하나가 유일한 원천이다. 대시보드 API 와 게임의 PERSONA 프레임이 같은 setter 를 쓴다
+        self.persona = persona if persona is not None else persona_mod.PersonaStore(None)
+        slots.decorate = self._persona_echo
         self.cache_epoch = cache_epoch      # None 이면 지문 검사를 하지 않는다(시험, 구버전 호환)
         # 계약 27: 퀘스트 제목 수집(없으면 CP/QT/QS 프레임을 무시)
         self.collect = collect
@@ -1715,7 +1720,32 @@ class AskService:
         return self.store.latest(limit)
 
     def get_query(self, qid: str) -> dict | None:
-        return self.store.get(qid)
+        d = self.store.get(qid)
+        if d and d.get("restored") and d.get("has_text") and not d.get("question"):   # 질문 필드가 없는 옛 기록만
+            q = self._thread_question(d)
+            if q:   # 원문 필드가 없는 기록: 스레드 턴(같은 대시보드 ID, 같은 시간대)에 남은 질문으로 보충
+                d["question"], d["question_src"] = q, "thread"
+        return d
+
+    THREAD_Q_SLACK_S = 5   # 스레드 턴 시각(정수 초)이 접수~완료 구간 밖으로 벗어나도 되는 여유
+
+    def _thread_question(self, d: dict) -> str:
+        """질문 필드가 없는 옛 기록의 질문을 L1 스레드 턴에서 찾는다(파일 하나에 최근 4턴, 스레드는 최대
+        memory.THREADS_MAX 개라 범위가 좁다). qid 는 문자열 그대로 비교한다(형식을 가정하지 않는다). 같은 ID 를 재사용할 수 있으므로
+        턴 시각이 접수~완료 구간 안인 것만 쓴다. 못 찾으면 ''."""
+        if self.threads is None or not d.get("qid") or not isinstance(d.get("t_recv"), (int, float)):
+            return ""
+        lo = d["t_recv"] - self.THREAD_Q_SLACK_S
+        hi = (d["t_done"] if isinstance(d.get("t_done"), (int, float)) else d["t_recv"] + DEEP_TIMEOUT) + self.THREAD_Q_SLACK_S
+        try:
+            for tid in self.threads.tids():
+                for t in (self.threads.load(tid) or {}).get("turns") or []:
+                    if (t.get("qid") == d["qid"] and isinstance(t.get("t"), (int, float)) and lo <= t["t"] <= hi
+                            and isinstance(t.get("q"), str) and t["q"]):
+                        return t["q"]
+        except Exception:
+            return ""   # 스레드를 못 읽어도 상세 응답은 그대로
+        return ""
 
     # ---------- 대시보드: 플레이어 메모리 (17.7, 읽기 전용) ----------
     def list_profiles(self) -> list[dict]:
@@ -1914,7 +1944,7 @@ class AskService:
         {"HELLO": self.on_hello, "Q": self.on_q, "GIVEUP": self.on_giveup, "RESET": self.on_reset,
          "NAMES": self.on_names, "STATE": self.on_state,
          "RPC": self.on_rpc, "THREAD": self.on_thread,
-         "CP": self.on_cp, "QT": self.on_qt, "QS": self.on_qs}[fr.kind](fr)
+         "CP": self.on_cp, "QT": self.on_qt, "QS": self.on_qs, "PERSONA": self.on_persona}[fr.kind](fr)
         return True
 
     def on_hello(self, fr: Frame):
@@ -1938,6 +1968,65 @@ class AskService:
                   f"slots_loaded {fr.payload.get('slots_loaded', '?')}, "
                   f"caps {' '.join(f'{k}{v}' for k, v in self.session['caps'].items()) or '없음'}) "
                   f"→ 슬롯 {N_SLOTS}개 리셋 ({n}개 변경)")
+
+    # ---------- 페르소나 (docs/11 38절) ----------
+    def on_persona(self, fr: Frame):
+        """게임에서 온 페르소나 저장/초기화(op=set|clear, n=호칭, s=말투). 같은 검수를 거치고, 값은 로그에 쓰지 않는다."""
+        p = fr.payload
+        op = str(p.get("op", ""))
+        if op == "clear":
+            v = self.persona.clear()
+            if v.ok:
+                self._say("PERSONA 초기화(게임)")
+            else:
+                self.persona.note_reject(v)
+                self._say(f"PERSONA 초기화 실패(게임) 사유 {v.code}", level="warn")
+        elif op == "set":
+            v = self.persona.set(p.get("n", ""), p.get("s", ""))
+            if v.ok:
+                self._say(f"PERSONA 저장(게임) 호칭 {len(v.name)}자 말투 {len(v.style)}자")
+            else:
+                self.persona.note_reject(v)
+                self._say(f"PERSONA 저장 거부(게임) 사유 {v.code}", level="warn")
+        else:
+            self._say("오류: PERSONA 형식이 잘못된 프레임을 버림", level="warn")
+
+    def persona_view(self) -> dict:
+        return self.persona.view()
+
+    def persona_put(self, name, style) -> tuple[int, dict]:
+        """대시보드 PUT. (HTTP 코드, 본문). 거부하면 저장하지 않고 사유만 돌려준다(입력 원문 없음)."""
+        v = self.persona.set(name, style)
+        if not v.ok:
+            if v.code == "save":     # 검수는 통과했지만 파일을 쓰지 못함: 서버 쪽 사정이라 500 계열
+                self._say("PERSONA 저장 실패(대시보드): 파일을 쓰지 못함", level="warn")
+                return 500, {"error": "persona_save_failed", **v.reject_view()}
+            return 400, {"error": "persona_rejected", **v.reject_view()}
+        self._say(f"PERSONA 저장(대시보드) 호칭 {len(v.name)}자 말투 {len(v.style)}자")
+        return 200, self.persona.view()
+
+    def persona_delete(self) -> tuple[int, dict]:
+        v = self.persona.clear()
+        if not v.ok:
+            self._say("PERSONA 초기화 실패(대시보드): 파일을 지우지 못함", level="warn")
+            return 500, {"error": "persona_save_failed", **v.reject_view()}
+        self._say("PERSONA 초기화(대시보드)")
+        return 200, self.persona.view()
+
+    def _persona_echo(self, record: dict) -> dict:
+        """끝난 레코드(ok/error)에 현재 페르소나 값과 마지막 거부 사유를 싣는다(애드온이 거울로 쓴다). 슬롯 파일에만 간다."""
+        if record.get("status") not in ("ok", "error"):
+            return record
+        out = dict(record)
+        cur = self.persona.get() or {}
+        if cur.get("name"):
+            out["pn"] = cur["name"]
+        if cur.get("style"):
+            out["ps"] = cur["style"]
+        rj = self.persona.last_reject()
+        if rj:
+            out["pe"], out["pr"], out["pm"] = rj["code"], rj["seq"], rj["message"]
+        return out
 
     def on_state(self, fr: Frame):
         """STATE 조각 → 프로필 저장소. 로그에는 카테고리 이름과 건수만(레코드 내용 금지)."""
@@ -2119,6 +2208,9 @@ class AskService:
             self._rpc_on.add(qid)
         intent = p.get("intent", "")
         qi = query_input(p)
+        pers = self.persona.get()          # 저장소가 유일한 원천. 프레임의 값은 읽지 않는다. validate_query 가 한 번 더 검수한다
+        if pers:
+            qi["persona"] = pers
         pid = str(p.get("pid", "")).lower()
         pid = pid if PID_RE.match(pid) else self.sid_pid.get(fr.sid, "")
         if pid:
@@ -2988,7 +3080,7 @@ class AskService:
         self.bus.publish("answer", detail(dash))
         dash["log"] = self.logring.find((dash.get("qid"), dash.get("log_id")))   # 이 질의 ID 가 든 로그 줄
         try:
-            self.store.persist(dash)   # 영구 기록(화이트리스트 필드만, 질문 원문 없음)
+            self.store.persist(dash)   # 영구 기록(화이트리스트 필드만, 질문 원문 포함, 맥락 문장·보고서 본문 없음)
         except OSError as e:
             self._say(f"오류: 질의 기록 저장 실패 {type(e).__name__}", level="error")
         self._persist_after_exit(dash)
@@ -3113,6 +3205,7 @@ def main(argv=None) -> int:
     ap.add_argument("--slots-root", default=None, help="기본 <repo>/dev/WowfAskSlots")
     ap.add_argument("--cache", default="data/ask/cache.json", help="상대 경로는 --repo 기준")
     ap.add_argument("--costs", default="data/ask/costs.jsonl")
+    ap.add_argument("--persona", default="data/ask/persona.json", help="페르소나(호칭·말투) 저장 파일(상대 경로는 --repo 기준, git 제외)")
     ap.add_argument("--from-start", action="store_true")
     ap.add_argument("--daily-usd", type=float, default=None)
     ap.add_argument("--budget", type=float, default=None, help="요청당 --max-budget-usd (기본 없음)")
@@ -3138,7 +3231,7 @@ def main(argv=None) -> int:
                     help="저장된 플레이어 상태와 그 pid 가 낀 스레드 메모리, 게임 호출 캐시 삭제 후 종료")
     ap.add_argument("--forget-thread", default=None, metavar="TID", help="스레드 메모리 하나 삭제 후 종료")
     ap.add_argument("--thread-memory", choices=("disk", "ram", "off"), default="disk",
-                    help="스레드 메모리(계약 26.1, 최근 4턴·스레드 10개 LRU): disk=data/ask/threads, ram=종료 시 사라짐, off=기존 세션 이력 4턴")
+                    help="스레드 메모리(계약 26.1, 최근 4턴·스레드 15개 LRU): disk=data/ask/threads, ram=종료 시 사라짐, off=기존 세션 이력 4턴")
     ap.add_argument("--retention-days", type=float, default=retention_mod.THREAD_DAYS,
                     help="스레드 메모리 보관 일수(마지막 갱신 기준, 기본 30)")
     ap.add_argument("--no-retention", action="store_true", help="보관 기간 정리 끔(계약 26.4)")
@@ -3158,7 +3251,7 @@ def main(argv=None) -> int:
     ap.add_argument("--no-dashboard", action="store_true")
     ap.add_argument("--no-icon-fetch", action="store_true", help="대시보드 아이콘(?f=)을 받지 않고 디스크 캐시만 사용")
     ap.add_argument("--no-query-records", action="store_true",
-                    help="data/ask/queries.jsonl(끝난 질의 최근 200건, 질문 원문 없음) 기록 끔")
+                    help="data/ask/queries.jsonl(끝난 질의 최근 200건, 질문 원문 포함, 이 PC 로컬) 기록 끔")
     ap.add_argument("--keep-history", action="store_true",
                     help="data/ask/history.jsonl에 질문·컨텍스트·report 보관 (기본 꺼짐)")
     a = ap.parse_args(argv)
@@ -3254,7 +3347,8 @@ def main(argv=None) -> int:
                      lexicon=load_lexicon(db_path) if (local is not None and not a.no_grounding) else None,
                      grounding_slot=a.grounding_slot, threads=threads,
                      cache_epoch=compute_cache_epoch(repo, db_path if not a.no_local else None),
-                     records=None if a.no_query_records else qhistory.RecordFile(repo / "data" / "ask" / "queries.jsonl"))
+                     records=None if a.no_query_records else qhistory.RecordFile(repo / "data" / "ask" / "queries.jsonl"),
+                     persona=persona_mod.PersonaStore(_resolve(a.persona, repo)))
     svc.retention = retention_mod.Retention(
         threads=threads, cache=svc.cache, rpc_cache=svc.rpc.cache if svc.rpc is not None else None,
         profiles_dir=repo / "data" / "ask" / "profiles", history_path=repo / "data" / "ask" / "history.jsonl",
