@@ -1168,10 +1168,13 @@ class LocalServer:
                    "이벤트가 끝나면 NPC는 보통 제자리로 돌아오거나 리스폰을 기다린다. 걸리는 시간은 NPC마다 다르다.",
                    "순찰 NPC는 경로를 따라 움직여 같은 자리에 없을 수 있다.",
                    "퀘스트 단계에 따라 NPC의 위치나 나타나는 방식이 다른 퀘스트도 있다.")
+    ABS_PATROL_IDX = 2
+    ABS_AMBIGUOUS = "여러 NPC가 이름에 일치해 하나를 골랐다(candidates). 이름이 맞는지 확인한다. "
     ABS_TRY = ("잠시 기다렸다가 다시 말을 걸어 본다.", "근처에서 이벤트를 진행하는 다른 플레이어가 있는지 본다.")
     ABS_MUST_STATE = ("자리에 없는 이유는 confirmed_reasons 에 있는 것만 사실로 말한다. 비어 있으면 '이 NPC가 자리를 비우는 이유는 확인된 자료에 없다'고 쓰고, "
                       "general_causes 는 '일반적으로 ~일 수 있다'로만 쓴다(이 NPC의 이유로 단정 금지). 대기 장소·시간·복귀 시각·이벤트 이름은 지어내지 않는다.")
-    ABS_LIMITS = ("로컬 DB의 고정 스폰 좌표는 NPC가 서 있는 기본 자리다. 이벤트 중 이동·소환·퀘스트 단계별 변경은 QuestieDB 필드에 표현이 없다 [관찰].",
+    ABS_LIMITS = ("로컬 DB의 고정 스폰 좌표는 NPC가 서 있는 기본 자리다. 이벤트 중 이동·소환·퀘스트 단계별 변경은 로컬 DB에 적재된 필드에 표현이 없다"
+                  "(원천 쪽 specialFlags 비트 2 와 STAY_ALIVE 는 적재하지 않았고 뜻이 [미검증]).",
                   "alternates 는 같은 퀘스트의 다른 시작·완료 NPC 기록이다. 포에버에서 실제로 쓸 수 있는지는 게임에서 확인하지 않았다 [미검증].")
 
     def _abs_text(self, r: dict) -> str | None:
@@ -1284,9 +1287,10 @@ class LocalServer:
                                                               ("via_item_id", x["item_id"])) if v} for x in links]
         res["confirmed_reasons"] = confirmed
         res["unknown"] = list(self.ABS_UNKNOWN)
-        res["general_causes"] = {"label": "일반론: 이 NPC에 대해 확인된 것이 아니다", "items": list(self.ABS_GENERAL)}
+        items = [g for i, g in enumerate(self.ABS_GENERAL) if i != self.ABS_PATROL_IDX or roam]        # 순찰 자료가 없는 NPC 에는 순찰 일반론을 내지 않는다
+        res["general_causes"] = {"label": "일반론: 이 NPC에 대해 확인된 것이 아니다", "items": items}
         res["try_general"] = list(self.ABS_TRY)
-        res["must_state"] = self.ABS_MUST_STATE
+        res["must_state"] = (self.ABS_AMBIGUOUS if cands else "") + self.ABS_MUST_STATE
         res["limits"] = list(self.ABS_LIMITS)
         return self._wrap("npc_absent", res, cands)
 

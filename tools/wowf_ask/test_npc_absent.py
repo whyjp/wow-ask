@@ -48,6 +48,10 @@ class Base(unittest.TestCase):
                         "VALUES(?, '소환형 시험 NPC', 'Summoned Test NPC', 10, 10, '[20]', '[]')", (NO_SPAWN_NPC,))
             con.execute("INSERT INTO names_ko(kind, id, name_ko, name_en, in_data) VALUES('npc', ?, '소환형 시험 NPC', 'Summoned Test NPC', 1)",
                         (NO_SPAWN_NPC,))
+            con.execute("INSERT INTO npcs(id, name_ko, name_en, level_min, level_max, quest_starts, quest_ends) "
+                        "VALUES(?, '소환형 시험 NPC 둘', 'Summoned Test NPC Two', 10, 10, '[]', '[]')", (NO_SPAWN_NPC + 1,))
+            con.execute("INSERT INTO names_ko(kind, id, name_ko, name_en, in_data) VALUES('npc', ?, '소환형 시험 NPC 둘', 'Summoned Test NPC Two', 1)",
+                        (NO_SPAWN_NPC + 1,))
             con.commit()
             con.close()
         con = sqlite3.connect(cls.db)           # 퀘스트 7 의 종료 NPC 를 197 과 1721 둘로: 대신 완료할 NPC(alternates) 사례
@@ -94,6 +98,36 @@ class ToolOnSyntheticDb(Base):
         self.assertIn("route", d["patrol"])
         self.assertTrue(d["patrol"]["route"]["points"])
         self.assertEqual(len(d["unknown"]), 4)                # 순찰이 확인돼도 이벤트 이탈 여부는 여전히 모른다
+
+    def test_patrol_general_cause_only_when_patrol_data_exists(self):
+        has = lambda d: any("순찰" in x for x in d["general_causes"]["items"])
+        self.assertFalse(has(call(self.db, {"id": 197})[1]))              # 순찰 자료가 없는 NPC 에는 순찰 일반론을 내지 않는다
+        self.assertFalse(has(call(self.db, {"id": NO_SPAWN_NPC})[1]))
+        self.assertTrue(has(call(self.db, {"id": 1721})[1]))
+        self.assertEqual(len(call(self.db, {"id": 197})[1]["general_causes"]["items"]), 3)
+
+    def test_ambiguous_name_is_signalled(self):
+        err, d = call(self.db, {"name": "소환형 시험 NPC"})
+        self.assertFalse(err)
+        self.assertTrue(d["candidates"])
+        self.assertTrue(d["must_state"].startswith("여러 NPC가 이름에 일치해 하나를 골랐다"))
+        self.assertIn("확인된 자료에 없다", d["must_state"])               # 원래 문구는 그대로 뒤에 붙는다
+        _, by_id = call(self.db, {"id": 197})
+        self.assertNotIn("candidates", by_id)
+        self.assertTrue(by_id["must_state"].startswith("자리에 없는 이유는"))
+
+    def test_opposite_faction_is_marked_like_local_npc(self):
+        _, a = call(self.db, {"id": 1721}, faction="Horde")
+        _, n = call(self.db, {"id": 1721}, name="local_npc", faction="Horde")
+        self.assertTrue(a["npc"]["opposite_faction"])
+        self.assertEqual((a["npc"]["faction"], a["npc"].get("opposite_faction")), (n["faction"], n.get("opposite_faction")))   # local_npc 와 같은 표기
+        self.assertEqual(a["viewer_faction"], "Horde")
+
+    def test_limits_state_what_is_not_loaded(self):
+        _, d = call(self.db, {"id": 197})
+        self.assertIn("적재", d["limits"][0])
+        self.assertIn("[미검증]", d["limits"][0])
+        self.assertNotIn("QuestieDB 필드에 표현이 없다", d["limits"][0])
 
     def test_old_db_without_roaming_tables_still_answers(self):
         err, d = call(self.old, {"id": 1721})
@@ -198,16 +232,25 @@ class MarcusJonathanRealDb(unittest.TestCase):
 
 class HarnessSignal(unittest.TestCase):
     POS = ("장군 마커스 조나단에게 말 걸어야 하는데 NPC가 자리에 없어요", "퀘스트 완료하러 왔는데 마커스 조나단이 어디 갔어요?",
-           "퀘스트 NPC가 안 보여요", "대장이 자리를 비웠는데 왜 그래요", "퀘스트 NPC 사라졌어", "마커스 조나단에게 제출해야 하는데 안 나타나요")
+           "퀘스트 NPC가 안 보여요", "대장이 자리를 비웠는데 왜 그래요", "퀘스트 NPC 사라졌어", "마커스 조나단에게 제출해야 하는데 안 나타나요",
+           # 호칭(한글 이름·직함)만 있는 사용자 문장
+           "장군 마커스 조나단이 없어요", "마커스 조나단이 자리에 없어요", "마커스 조나단이 사라졌어요", "마커스 조나단이 안 나타나요",
+           "마커스 조나단 어디 간 거예요", "상인이 안 보여", "길드장이 자리에 없어")
     NEG = ("마커스 조나단 어디 있어?", "퀘스트 선행이 뭐야", "스톰윈드 대장장이 위치", "안 보이는 아이템 어디서 구해", "이 퀘스트 받으러 어디 가요",
            "냉기 특성 뭐 찍어?", "눈보라 몇 레벨에 배워", "퀘스트 아이템을 못 찾겠어", "퀘스트 완료했는데 보상이 안 나와", "퀘스트가 목록에서 사라졌어",
-           "퀘스트 하다가 잠깐 자리를 비웠어", "장비가 안 보여요", "퀘스트 로그에 안 보여")
+           "퀘스트 하다가 잠깐 자리를 비웠어", "장비가 안 보여요", "퀘스트 로그에 안 보여",
+           "친구가 어디 갔어 퀘스트 하러", "아이템이 사라졌어요 NPC한테 샀는데", "대화창이 안 보여요 NPC한테 말 걸었는데",
+           "골드가 없어요", "파티 자리가 없어요", "내 캐릭터가 안 보여", "이 퀘스트가 안 보여요", "비행 경로 목록에서 하나가 안 보여")
 
     def test_signal_positive_and_negative(self):
         for t in self.POS:
             self.assertTrue(C.npc_absent_signal(t), t)
         for t in self.NEG:
             self.assertFalse(C.npc_absent_signal(t), t)
+
+    def test_daily_sentences_have_no_signal(self):
+        import test_categories as TC
+        self.assertEqual([t for t in TC._DAILY if C.npc_absent_signal(t)], [])
 
     def test_eval_set_has_no_signal(self):
         """기존 평가 문항 어느 것도 이 신호를 켜지 않는다(범주 하네스 골든 불변)."""
@@ -221,6 +264,12 @@ class HarnessSignal(unittest.TestCase):
         self.assertLessEqual(len(C.ABSENT_NOTICE), 600)
         for w in ("local_npc_absent", "확인된 것", "[일반론]", "모르는 것", "confirmed_reasons", "지어내지 않는다"):
             self.assertIn(w, C.ABSENT_NOTICE)
+        n = C.ABSENT_NOTICE        # 세 부분 순서: 확인된 것 → [일반론] → 모르는 것, 그리고 확인 근거는 도구 필드로 한정
+        self.assertLess(n.index("'확인된 것'"), n.index("'[일반론]'"))
+        self.assertLess(n.index("'[일반론]'"), n.index("'모르는 것'"))
+        self.assertIn("confirmed_reasons 에 있을 때만 사실로", n)
+        self.assertIn("확인된 자료에 없다고 쓰고", n)
+        self.assertIn("일반적으로 ~일 수 있다고만", n)
         self.assertEqual(C.harness_for({"text": self.NEG[0]}), C.harness_prompt(C.plan_for(self.NEG[0]).categories,
                                                                                  C.plan_for(self.NEG[0]).mode))
 
@@ -230,7 +279,7 @@ class HarnessSignal(unittest.TestCase):
         self.assertTrue(h.endswith(C.SCOPE_NOTICE))
         self.assertLess(h.index("[NPC 부재 안내]"), h.index("[범위 밖 고지]"))
 
-    def test_category_modules_not_changed(self):
+    def test_category_harness_modules_stay_within_length_budget(self):        # 길이만 본다. 내용 불변은 test_categories 의 골든 해시가 맡는다
         for k, v in C.HARNESS.items():
             self.assertLessEqual(len(v), 1000, k)
 
