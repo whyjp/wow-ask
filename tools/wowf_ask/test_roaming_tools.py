@@ -32,11 +32,14 @@ def build_db(path: Path, with_roaming_table: bool = True) -> None:
     if not with_roaming_table:
         t = dict(t, waypoints=[], roaming=[])
     B.write_sqlite(t, {"schema": 5, "source_sha": "abcdef0"}, path)
+    con = sqlite3.connect(path)
     if not with_roaming_table:
-        con = sqlite3.connect(path)
         con.executescript("DROP TABLE roaming; DROP TABLE waypoints;")
-        con.commit()
-        con.close()
+    con.execute("CREATE TABLE areas(kind TEXT, id INTEGER, name_ko TEXT, name_en TEXT, parent_id INTEGER, continent_id INTEGER, "
+                "exploration_level INTEGER, faction_group_mask INTEGER, flags INTEGER, PRIMARY KEY(kind, id))")
+    con.execute("INSERT INTO areas VALUES('area', 12, '엘윈 숲', 'Elwynn Forest', NULL, 0, 1, 0, 0)")
+    con.commit()
+    con.close()
 
 
 class Base(unittest.TestCase):
@@ -96,6 +99,31 @@ class Roaming(Base):
         for name, args in (("local_npc", {"id": 197}), ("local_npc", {"id": 240}), ("local_get", {"kind": "npc", "id": 197}),
                            ("local_quest", {"id": PLAIN_QID}), ("local_get", {"kind": "object", "id": 31})):
             self.assertEqual(self.raw(self.db, name, args), self.raw(self.old, name, args), (name, args))
+
+    def test_zone_quests_marks_roaming(self):
+        d = self.call("local_zone_quests", {"zone": "Elwynn Forest", "level": 2})
+        q = next(x for x in d["key_quests"] if x["id"] == QID)
+        self.assertTrue(q.get("ender_same_as_starter") or q["ender"]["roaming"])
+        self.assertTrue(q["starter"]["roaming"])
+        self.assertNotIn("roaming_note", q["starter"])                                 # 목록에서는 응답 끝에 한 번만
+        self.assertEqual(list(d)[-1], "roaming_note")
+        self.assertEqual(d["roaming_note"], LM.LocalServer.ROAM_NOTE)
+        plain = next((x for x in d["key_quests"] if x["id"] == PLAIN_QID), None)
+        if plain:
+            self.assertNotIn("roaming", plain.get("starter", {}))
+
+    def test_note_when_static_loc_on_other_map(self):
+        other = self.dir / "other.sqlite"
+        shutil.copy(self.db, other)
+        con = sqlite3.connect(other)
+        con.execute("UPDATE locations SET ui_map_id=1426 WHERE kind='npc' AND id=1721 AND role='spawn'")
+        con.commit()
+        con.close()
+        d = json.loads(self.raw(other, "local_npc", {"id": 1721}))
+        self.assertEqual(d["roaming_note"], LM.LocalServer.ROAM_NOTE_OTHER_MAP)
+        self.assertEqual(self.call("local_npc", {"id": 1721})["roaming_note"], LM.LocalServer.ROAM_NOTE)
+        self.assertIn("경로 위 또는 근처", LM.LocalServer.ROAM_NOTE)
+        self.assertNotIn("경로 위 한 점", LM.LocalServer.ROAM_NOTE)
 
     def test_old_db_without_table_no_roaming(self):
         d = json.loads(self.raw(self.old, "local_npc", {"id": 1721}))

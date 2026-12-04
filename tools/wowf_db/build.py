@@ -677,7 +677,7 @@ CREATE TABLE waypoints(kind TEXT NOT NULL, id INTEGER NOT NULL, area_id INTEGER,
   seq INTEGER NOT NULL, x REAL, y REAL, status TEXT);
 CREATE INDEX waypoints_kid ON waypoints(kind, id);
 CREATE TABLE roaming(kind TEXT NOT NULL, id INTEGER NOT NULL, area_id INTEGER, ui_map_id INTEGER, status TEXT, path INTEGER NOT NULL,
-  points INTEGER, x_min REAL, x_max REAL, y_min REAL, y_max REAL, length REAL, closed INTEGER, rep TEXT);
+  points INTEGER, x_min REAL, x_max REAL, y_min REAL, y_max REAL, length REAL, closed INTEGER, rep TEXT, diag_yd REAL, length_yd REAL);
 CREATE INDEX roaming_kid ON roaming(kind, id);
 """
 TABLE_OF = {"quest": "quests", "npc": "npcs", "item": "items", "object": "objects"}
@@ -710,7 +710,7 @@ def write_sqlite(t: dict, meta: dict, path: Path = DB_PATH) -> None:
         con.executemany("INSERT INTO locations VALUES(?,?,?,?,?,?,?,?,?,?)",
                         [(*loc, org.get((loc[0], loc[1]), "base")) for loc in t["locations"]])
         con.executemany("INSERT INTO waypoints VALUES(?,?,?,?,?,?,?,?,?)", t.get("waypoints", []))
-        con.executemany("INSERT INTO roaming VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)", t.get("roaming", []))
+        con.executemany("INSERT INTO roaming VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,NULL)", t.get("roaming", []))
         con.executemany("INSERT INTO meta VALUES(?,?)", [(k, str(v)) for k, v in meta.items()])
         con.commit()
     finally:
@@ -1311,6 +1311,7 @@ def apply_travel(lock: dict, raw_dir: Path, db_path: Path, log=print) -> dict:
         res["bounds"] = []
     rep = TR.write(db_path, res, src)
     rep["ui_map_bounds"] = len(res["bounds"])
+    rep["roaming_yards"] = RM.apply_yards(db_path)                # 순찰 후보를 야드 기준으로 거른다(roaming.py)
     rep["seconds"] = round(time.time() - t0, 1)
     if rep["nodes_unmatched"]:
         log(f"  travel: 지역을 못 정한 비행 지점 {len(rep['nodes_unmatched'])}개")

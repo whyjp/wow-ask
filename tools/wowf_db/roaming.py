@@ -6,8 +6,10 @@
 정책(측정 근거는 docs/14-local-db.md 29절):
 - 연속 중복점(같은 좌표 반복)은 하나로 줄인다. 경로 순서·모양은 유지한다(KISS: 단순화 알고리즘 없음).
 - 경로 하나의 점은 MAX_PATH_POINTS 를 넘으면 균등 간격으로 솎는다(처음과 끝 유지). 저장 크기 상한이다.
-- 로밍 판정: 정리 뒤 점 >= ROAM_MIN_POINTS 이고 경로 범위(bbox 대각선) >= ROAM_MIN_EXTENT 지도%.
-  그보다 짧은 경로는 제자리 서성임(수 야드)이라 정적 좌표로 충분하다.
+- 로밍 판정(야드 기준): 정리 뒤 점 >= ROAM_MIN_POINTS 이고 경로 bbox 대각선이 ROAM_MIN_YARDS 야드 이상.
+  지도 %는 지도마다 크기가 달라(도시 1%는 수 야드, 야외는 수십 야드) 지도 경계(ui_map_bounds)로 야드로 환산한다.
+  경계는 이동망 단계가 만들므로 build 의 transform 은 후보(지도 % ROAM_CANDIDATE_PCT 이상)만 roaming 에 넣고,
+  apply_yards 가 야드를 채워 임계 미만을 지운다. 지도 경계가 없는 지도는 옛 기준(ROAM_FALLBACK_PCT)을 쓴다.
 """
 from __future__ import annotations
 
@@ -16,7 +18,9 @@ import math
 
 MAX_PATH_POINTS = 100       # 경로 하나의 저장 점 상한
 ROAM_MIN_POINTS = 3         # 로밍 판정: 중복 제거 뒤 최소 점 수
-ROAM_MIN_EXTENT = 2.0       # 로밍 판정: 경로 bbox 대각선(지도 %) 하한
+ROAM_CANDIDATE_PCT = 0.5    # transform 후보: 경로 bbox 대각선(지도 %) 하한(야드 판정 전 거름. 지도 1% >= 15야드 보다 충분히 낮게)
+ROAM_FALLBACK_PCT = 2.0     # 지도 경계가 없는 지도의 로밍 기준(지도 %)
+ROAM_MIN_YARDS = 30.0       # 로밍 판정: 경로 bbox 대각선(야드) 하한. 근거 docs/14 29.2절
 REP_POINTS = 4              # 도구 응답에 싣는 대표 점 수
 CLOSED_GAP = 1.5            # 처음과 끝 점 사이 거리(지도 %)가 이 이하면 순환 경로
 
@@ -71,7 +75,58 @@ def extent(pts) -> float:
 
 
 def is_roaming(paths: list[list[tuple[float, float]]]) -> bool:
-    return any(len(p) >= ROAM_MIN_POINTS and extent(p) >= ROAM_MIN_EXTENT for p in paths)
+    """transform 후보 판정(지도 %). 최종 판정은 apply_yards 의 야드 기준."""
+    return any(len(p) >= ROAM_MIN_POINTS and extent(p) >= ROAM_CANDIDATE_PCT for p in paths)
+
+
+def yard_extent(pts, h: float, w: float) -> float:
+    """경로 bbox 대각선(야드). h = 지도 x% 가 가로지르는 월드 길이(|y1-y0|), w = y% 쪽(|x1-x0|)(routing_geo.to_world)."""
+    x0, x1, y0, y1 = bbox(pts)
+    return math.hypot((x1 - x0) * h / 100, (y1 - y0) * w / 100)
+
+
+def yard_length(pts, h: float, w: float) -> float:
+    return sum(math.hypot((a[0] - b[0]) * h / 100, (a[1] - b[1]) * w / 100) for a, b in zip(pts, pts[1:]))
+
+
+def is_roaming_yards(pts, h: float, w: float) -> bool:
+    return len(pts) >= ROAM_MIN_POINTS and yard_extent(pts, h, w) >= ROAM_MIN_YARDS
+
+
+def apply_yards(db_path) -> dict:
+    """roaming 후보에 야드(diag_yd, length_yd)를 채우고 임계 미만을 지운다. 여러 번 실행해도 같은 결과(지운 행은 후보에서 이미 빠짐).
+    지도 경계가 없는 지도는 지도 % 옛 기준(ROAM_FALLBACK_PCT)으로 거른다."""
+    import sqlite3
+    con = sqlite3.connect(str(db_path))
+    try:
+        have = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if "roaming" not in have or "waypoints" not in have:
+            return {"skipped": "roaming 표 없음"}
+        bounds = {r[0]: (abs(r[1]), abs(r[2])) for r in con.execute(
+            "SELECT ui_map_id, y1 - y0, x1 - x0 FROM ui_map_bounds")} if "ui_map_bounds" in have else {}
+        if not bounds:
+            return {"skipped": "ui_map_bounds 없음(후보 그대로 둔다)"}
+        kept = dropped = nob = 0
+        for kind, eid, ui, path in con.execute("SELECT kind, id, ui_map_id, path FROM roaming").fetchall():
+            pts = con.execute("SELECT x, y FROM waypoints WHERE kind=? AND id=? AND path=? AND ui_map_id IS ? ORDER BY seq",
+                              (kind, eid, path, ui)).fetchall()
+            if ui in bounds:
+                h, w = bounds[ui]
+                ok = is_roaming_yards(pts, h, w)
+                con.execute("UPDATE roaming SET diag_yd=?, length_yd=? WHERE kind=? AND id=? AND path=? AND ui_map_id IS ?",
+                            (round(yard_extent(pts, h, w), 1), round(yard_length(pts, h, w), 1), kind, eid, path, ui))
+            else:
+                nob += 1
+                ok = len(pts) >= ROAM_MIN_POINTS and extent(pts) >= ROAM_FALLBACK_PCT
+            if ok:
+                kept += 1
+            else:
+                dropped += 1
+                con.execute("DELETE FROM roaming WHERE kind=? AND id=? AND path=? AND ui_map_id IS ?", (kind, eid, path, ui))
+        con.commit()
+    finally:
+        con.close()
+    return {"kept": kept, "dropped": dropped, "no_bounds": nob, "min_yards": ROAM_MIN_YARDS}
 
 
 def representative(pts, n: int = REP_POINTS) -> list[tuple[float, float]]:

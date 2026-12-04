@@ -726,7 +726,9 @@ class LocalServer:
             out.append({k: v for k, v in d.items() if v is not None})
         return out
 
-    ROAM_NOTE = "순찰 NPC라 위치가 움직인다. 한 점 좌표(loc·locations)는 경로 위 한 점일 뿐이니 route(구역·대표 점)로 안내한다."
+    ROAM_NOTE = "순찰 NPC라 위치가 움직인다. 한 점 좌표(loc·locations)는 경로 위 또는 근처의 한 점일 뿐이니 route(구역·대표 점)로 안내한다."
+    ROAM_NOTE_OTHER_MAP = ("순찰 NPC라 위치가 움직인다. 정적 좌표(loc·locations)는 이 순찰 경로와 다른 지도의 점이라 "
+                           "맞지 않을 수 있으니 route(지도·구역·대표 점)로 안내한다.")
 
     def _roam_info(self, kind: str, eid) -> dict | None:
         """순찰(로밍) NPC 의 경로 요약. 정적 좌표는 순찰 경로 위 한 점이라 NPC 를 추적하지 못한다. 로밍이 아니거나 표가 없으면 None.
@@ -752,7 +754,10 @@ class LocalServer:
         if route["ui_map_id"] is None:
             route.pop("ui_map_id")
             route["area_id"] = r["area_id"]
-        return {"roaming": True, "route": route, "roaming_note": self.ROAM_NOTE}
+        static = {x["ui_map_id"] for x in self.db.q("SELECT DISTINCT ui_map_id FROM locations WHERE kind=? AND id=? AND role='spawn' "
+                                                    "AND ui_map_id IS NOT NULL", (kind, eid))}
+        other = bool(static) and r["ui_map_id"] not in static           # 정적 spawn 이 다른 지도에만 있다(844, 2714, 7050, 10182 형)
+        return {"roaming": True, "route": route, "roaming_note": self.ROAM_NOTE_OTHER_MAP if other else self.ROAM_NOTE}
 
     def _loc_body(self, body: dict, kind: str, eid: int) -> None:
         """locations(최대 MAX_LOCS)와 전체 개수. 좌표가 한도보다 많으면 지도마다 골고루 뽑고 지도별 요약(개수·대표 점)을 붙인다.

@@ -23,7 +23,7 @@ N1721 = ('[1721] = {"Nikova Raskol",102,102,5,5,0,{[1519]={{73.78,54.65}}},{[151
          '{71.23,59.18},{70.5,57.92},{71.18,56.68},{72.37,55.29},{72.88,54.95},{73.26,55.51},{73.26,55.51},{73.68,55.04}}}},'
          '1519,{388},{388},12,"A",nil,2},\n')
 # 제자리 서성임(범위 < ROAM_MIN_EXTENT) 과 점 2개짜리
-N_PACE = '[1800] = {"Pacer",1,1,5,5,0,{[12]={{10,10}}},{[12]={{{10,10},{10.5,10.2},{10.2,10.4},{10,10}}}},12,nil,nil,12,"A",nil,0},\n'
+N_PACE = '[1800] = {"Pacer",1,1,5,5,0,{[12]={{10,10}}},{[12]={{{10,10},{10.2,10.1},{10.1,10.3},{10,10}}}},12,nil,nil,12,"A",nil,0},\n'
 N_TWO = '[1801] = {"Two",1,1,5,5,0,{[12]={{10,10}}},{[12]={{{10,10},{40,40}}}},12,nil,nil,12,"A",nil,0},\n'
 
 RAW2 = dict(TB.RAW)
@@ -61,9 +61,54 @@ class TestRoamingUnit(unittest.TestCase):
         self.assertEqual(R.parse_paths(v), [(1519, [[(1.0, 2.0), (3.0, 4.0)]])])
 
     def test_is_roaming_threshold(self):
-        self.assertFalse(R.is_roaming([[(10, 10), (10.5, 10.2), (10.2, 10.4)]]))
+        self.assertFalse(R.is_roaming([[(10, 10), (10.2, 10.1), (10.1, 10.3)]]))
         self.assertFalse(R.is_roaming([[(10, 10), (40, 40)]]))                       # 점 2개
-        self.assertTrue(R.is_roaming([[(10, 10), (12, 10), (12, 12)]]))
+        self.assertTrue(R.is_roaming([[(10, 10), (12, 10), (12, 12)]]))               # 후보 판정(지도 %)
+
+    def test_yard_threshold_boundary(self):
+        """임계(야드) 정확히 30 은 로밍, 그 아래는 아니다. 지도 가로·세로 100야드(1% = 1야드)로 환산."""
+        at = [(0.0, 0.0), (18.0, 24.0), (18.0, 24.0)]                                 # 대각선 정확히 30야드
+        self.assertEqual(R.yard_extent(at, 100, 100), 30.0)
+        self.assertTrue(R.is_roaming_yards(at, 100, 100))
+        self.assertFalse(R.is_roaming_yards([(0.0, 0.0), (17.99, 24.0), (17.99, 24.0)], 100, 100))
+        self.assertFalse(R.is_roaming_yards([(0.0, 0.0), (30.0, 0.0)], 100, 100))     # 점 2개
+        # 같은 지도 % 도 지도 크기에 따라 판정이 갈린다(도시 16야드 대 야외 131야드 사례)
+        big = [(0.0, 0.0), (5.0, 0.0), (5.0, 0.0)]
+        self.assertTrue(R.is_roaming_yards(big, 1000, 1000))                          # 50야드
+        self.assertFalse(R.is_roaming_yards(big, 200, 200))                           # 10야드
+
+    def test_cap_boundary_100(self):
+        for n, want in ((99, 99), (100, 100), (101, 100)):
+            pts = [(float(i), 0.0) for i in range(n)]
+            c = R.clean(pts)
+            self.assertEqual(len(c), want, n)
+            self.assertEqual((c[0], c[-1]), (pts[0], pts[-1]))
+        self.assertEqual(R.clean([(float(i), 0.0) for i in range(100)]), [(float(i), 0.0) for i in range(100)])   # 100점은 그대로
+
+    def test_apply_yards_filters_by_map_size(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "y.sqlite"
+            con = sqlite3.connect(p)
+            con.executescript("""
+CREATE TABLE waypoints(kind TEXT, id INTEGER, area_id INTEGER, ui_map_id INTEGER, path INTEGER, seq INTEGER, x REAL, y REAL, status TEXT);
+CREATE TABLE roaming(kind TEXT, id INTEGER, area_id INTEGER, ui_map_id INTEGER, status TEXT, path INTEGER, points INTEGER,
+  x_min REAL, x_max REAL, y_min REAL, y_max REAL, length REAL, closed INTEGER, rep TEXT, diag_yd REAL, length_yd REAL);
+CREATE TABLE ui_map_bounds(ui_map_id INTEGER PRIMARY KEY, continent_id INTEGER, x0 REAL, x1 REAL, y0 REAL, y1 REAL, map_type INTEGER);
+INSERT INTO ui_map_bounds VALUES (1, 0, 0, 1000, 0, 1000, 3), (2, 0, 0, 200, 0, 200, 3);""")
+            for nid, ui, ex in ((1, 1, 5.0), (2, 2, 5.0), (3, 99, 3.0), (4, 99, 1.0)):   # 1: 50야드, 2: 10야드, 3·4: 경계 없는 지도
+                for k, (x, y) in enumerate([(10.0, 10.0), (10.0 + ex, 10.0), (10.0 + ex, 10.0)]):
+                    con.execute("INSERT INTO waypoints VALUES('npc',?,1,?,0,?,?,?,'ok')", (nid, ui, k, x, y))
+                con.execute("INSERT INTO roaming VALUES('npc',?,1,?,'ok',0,3,0,0,0,0,0,0,'[]',NULL,NULL)", (nid, ui))
+            con.commit()
+            con.close()
+            res = R.apply_yards(p)
+            con = sqlite3.connect(p)
+            self.assertEqual({r[0] for r in con.execute("SELECT id FROM roaming")}, {1, 3})
+            self.assertEqual(con.execute("SELECT diag_yd FROM roaming WHERE id=1").fetchone()[0], 50.0)
+            con.close()
+            self.assertEqual((res["kept"], res["dropped"], res["no_bounds"]), (2, 2, 2))
+            self.assertEqual(R.apply_yards(p)["dropped"], 0)                           # 다시 실행해도 같다
 
     def test_representative_points(self):
         pts = [(float(i), 0.0) for i in range(41)]

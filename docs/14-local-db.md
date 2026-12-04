@@ -70,7 +70,7 @@ QuestieDB `LICENSE.md`(고정 sha) 원문 인용:
 | `names_ko` | `kind, id, name_ko, name_en, in_data` (검색 색인. `in_data=0`은 한국어 표에만 있고 엔티티 데이터에는 없는 ID) |
 | `locations` | `kind, id, role(spawn/trigger), area_id, ui_map_id, x, y, zone_name_ko, status` |
 | `sources` | `entity_kind, entity_id, source, sha, license` (엔티티마다 원천 파일 경로와 sha) |
-| `waypoints`, `roaming` | 순찰 경로 점과 로밍 요약(29절). `waypoints(kind, id, area_id, ui_map_id, path, seq, x, y, status)`, `roaming(kind, id, area_id, ui_map_id, status, path, points, x_min, x_max, y_min, y_max, length, closed, rep)` |
+| `waypoints`, `roaming` | 순찰 경로 점과 로밍 요약(29절). `waypoints(kind, id, area_id, ui_map_id, path, seq, x, y, status)`, `roaming(kind, id, area_id, ui_map_id, status, path, points, x_min, x_max, y_min, y_max, length, closed, rep, diag_yd, length_yd)` |
 
 - 색인: `names_ko(name_ko)`, `names_ko(name_en COLLATE NOCASE)`, `locations(kind, id)`.
 - 목록 값(`starters`, `reward_items`, `npc_drops` 등)은 JSON 문자열이다. `starters = {"npc":[..],"object":[..],"item":[..]}`이고 `starter_kind/id`는 그중 첫 번째다(npc → object → item 순).
@@ -803,7 +803,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 사용자 지시: "npc 가 퀘스트를 주는데 로밍형이거나 하면 로밍 경로를 알려줘야 합니다. 좌표 절대값으로는 npc 를 추적할 수 없습니다." 계기는 와스크 답변 A3FvFc-5(스톰윈드 지하감옥 추가 퀘스트)의 니코바 라스콜(NPC 1721) 좌표 어긋남이다. 관찰 위치는 (73.4, 62.3)이었다. 표기: `[관찰]` 이 PC에서 확인, `[추정]`, `[미검증]`.
 
 ### 29.1 NPC 1721 원인 `[관찰]`
-- 원본 `foreverNpcDB.lua` [1721]은 `spawns {[1519]={{73.78,54.65}}}`와 `waypoints`(필드 8) 한 경로 27점(연속 중복 4쌍 포함, 정리 뒤 23점, 순환)을 가진다. 경로 범위는 x 70.5~76.6, y 54.95~63.67(지도 1453 스톰윈드)이고 총 길이 약 23.4%다.
+- 원본 `foreverNpcDB.lua` [1721]은 `spawns {[1519]={{73.78,54.65}}}`와 `waypoints`(필드 8) 한 경로 27점(연속 중복 4쌍 포함, 정리 뒤 23점, 순환)을 가진다. 경로 범위는 x 70.5~76.6, y 54.95~63.67(지도 1453 스톰윈드, 대각선 약 146야드)이고 총 길이 약 23.4%다.
 - 관찰 위치 (73.4, 62.3)은 경로의 (74.81,62.88)–(72.92,62.09) 구간 위다(거리 0.009%). 정적 spawn 점 (73.78,54.65)과는 7.7% 떨어져 있다. 그래서 **좌표 오류가 아니라 순찰 경로 미적재**였다. 빌드가 필드 8을 읽지 않았다. 정적 좌표는 덮어쓰지 않는다.
 - forever-db `spz`(1/10 % 정수)의 1721 점 두 개 (76.4,63.7), (76.6,60.4)도 경로 꼭짓점이다. 두 출처 모두 한 점이 NPC 위치를 대표하지 못한다는 같은 사실을 보여 준다.
 - 관찰 좌표 판정 도구: `python -X utf8 tools/wowf_db/roaming.py check 1721 73.4 62.3 [--tol 0.5] [--map ID]`(DB 읽기 전용, 경로 위면 종료 코드 0). 새 관찰이 경로에서 멀면(`on_path:false`) 좌표 오류 후보이므로 29.5절 웹 확인 목록으로 보낸다.
@@ -815,23 +815,25 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 | `locations`에 `role='waypoint'` 행 | 표 추가 없음 | `local_mcp`의 `locations` 조회 중 role 필터가 없는 곳이 있다(NPC `location_count`, 거리 계산 `_pos` 등)과 `build.best_points`·`export_lua`·`localdb.py`가 영향을 받는다. 점이 17,639개라 행이 2.1배 |
 
 - 애드온 데이터 팩(`export_lua`)은 `locations`의 `role='spawn'`만 읽으므로 **경로를 싣지 않는다**(`Data*.lua`와 애드온 시험 불변).
-- 필드 읽기: `delta.USED`에 `waypoints`를 더했다. 포에버 보정 계층(fixes > traces > delta > 기본)이 같은 필드를 바꾸면 따른다. 현재 fixes가 기본 경로를 **비우는** NPC가 9개(예: 464 경비병 파커), 새로 더하는 NPC가 2개다. 비움 보정이 `waypoints={}`일 때 spawns를 한 점으로 고치는 것과 함께 오는 경우가 있다. 오브젝트 필드 7(`waypoints`)은 원본에 값이 없다 `[관찰]`.
-- 연속 중복점 제거: 좌표를 소수 둘째 자리로 맞추고 연속 같은 점을 하나로(경로 모양·순서 유지, 단순화 알고리즘 없음). 효과는 작아 22,934점 → 22,570점(1.6%)이다. 저장 상한은 경로당 100점(균등 간격, 처음·끝 유지): 원본 경로 587개 중 106개가 60점을 넘고 최대 281점이라 `[관찰]` 상한은 크기 보호용이다. 도구 응답은 대표 점 4개만 낸다.
-- 로밍 판정(`tools/wowf_db/roaming.py`): 정리 뒤 점 ≥ 3이고 경로 bbox 대각선 ≥ 2.0%(지도 %). 지도 1%는 지역에 따라 수 야드에서 수십 야드라 2% 미만은 제자리 서성임으로 본다. 기준은 아래 분포에서 정했다 `[추정]`: 기준을 1.5%로 낮추면 NPC 391·퀘스트 NPC 52, 3%면 330·42, 5%면 273·35다.
+- 필드 읽기: `delta.USED`에 `waypoints`를 더했다. 포에버 보정 계층(fixes > traces > delta > 기본)이 같은 필드를 바꾸면 따른다. 현재 fixes가 기본 경로를 **비우는** NPC가 9개(예: 464 경비병 파커), 기본 경로를 **다른 경로로 교체하는** NPC가 2개(10880, 14842)다. 비움 보정은 spawns를 한 점으로 고치는 것과 함께 오는 경우가 있다. 오브젝트 필드 7(`waypoints`)은 원본에 값이 없다 `[관찰]`.
+- 점 수 `[관찰]`(보정 계층 반영 후, 검수 재현): 원본 경로 23,184점 → 연속 중복 제거 22,822점 → 경로당 100점 상한 적용 후 **20,378점 저장**(`waypoints` 행, NPC 496명, 경로 579개). 보정 계층을 빼고 기본 표만 세면 22,934 → 22,570 → 20,389다.
+- 연속 중복점 제거: 좌표를 소수 둘째 자리로 맞추고 연속 같은 점을 하나로(경로 모양·순서 유지, 단순화 알고리즘 없음). 효과는 작다(1.6%). 저장 상한은 경로당 **100점**(균등 간격, 처음·끝 유지): 100점은 그대로, 101점부터 100점으로 솎는다(시험으로 고정). 크기 보호용이고 도구 응답은 대표 점 4개만 낸다.
+- 로밍 판정(`tools/wowf_db/roaming.py`, 2026-12-04 야드 기준으로 변경): 정리 뒤 점 ≥ 3이고 경로 bbox 대각선이 **30야드 이상**(정확히 30은 로밍, 시험). 지도 %로는 지도 크기가 달라 같은 값이 도시에서는 수 야드, 야외에서는 수십 야드라서(NPC 2790 도시 범위 14.6야드가 로밍으로 잡히고 14873 야외 139.8야드는 로밍이 아니던 사례) 지도 경계 `ui_map_bounds`로 환산한다(`routing_geo.to_world`와 같은 식: 지도 x%는 월드 Y 구간, y%는 월드 X 구간). 경계는 이동망 단계가 만들므로 `transform`은 후보(지도 0.5% 이상)만 `roaming`에 넣고, `apply_travel` 끝의 `roaming.apply_yards`가 `diag_yd`, `length_yd`를 채우고 30야드 미만을 지운다(다시 실행해도 같다). 경계가 없는 지도(6개 경로)는 옛 기준(지도 2% 이상)을 쓴다. 지도 경계 표가 비어 있으면 후보를 그대로 둔다(`--only sqlite` 같은 부분 빌드).
+- 임계 근거 `[관찰]`: 점 3개 이상 경로 NPC 496명의 대각선(야드) 분포는 중앙값 약 190, 하위 10%가 26 이하이고 뚜렷한 틈은 없다(10야드 구간 막대가 20~30에서 26개, 30~40에서 15개). 30야드는 서성임(상인·경비·광부, 임계 근처 22~29야드 표본: 개빈 그날트리 23, 다시 24, 니사 아가맨드 29.4 등)을 빼고 순찰 NPC의 시야 안 이동을 넘는 값으로 골랐다 `[추정]`. 임계별 NPC 수(퀘스트 NPC): 20야드 436(60), 30야드 410(53), 50야드 381(49), 100야드 321(36). 위 사례의 분류: 2790(14.6야드)·11833(20.0야드) 비로밍, 11406(31.5야드)·14374(105.4야드)·14873(139.8야드)·1721(146.4야드) 로밍. 경계 근처 11406(31.5야드)처럼 임계에서 몇 야드 차이로 갈리는 NPC가 있어 임계를 옮기면 이런 NPC가 바뀐다.
 
-### 29.3 분포 `[관찰]` (2026-12-04 작업 폴더 빌드, 기준 2.0%)
+### 29.3 분포 `[관찰]` (2026-12-04 작업 폴더 빌드, 기준 30야드)
 | 항목 | 수 |
 |---|---:|
 | 전체 NPC | 15,837 |
-| 경로가 있는 NPC(`waypoints`) | 496 (경로 579개, 17,639점) |
-| 로밍 NPC(`roaming`) | 365 (경로 428개) |
+| 경로가 있는 NPC(`waypoints`) | 496 (경로 579개, 20,378점) |
+| 로밍 NPC(`roaming`) | 414 (경로 483개). 옛 지도 2% 기준은 365 (경로 428개) |
 | 퀘스트 시작·종료 NPC | 2,274 |
-| 그중 로밍 | 48 (시작 NPC만 보면 1,989명 중 47) |
-| 시작·종료에 로밍 NPC가 낀 퀘스트 | 173 / 6,361 |
-| DB 크기 | 83,750,912 → 85,037,056 B(+1.29 MB, 이 값에는 같은 시점 다른 표 변동이 섞여 있을 수 있음) |
+| 그중 로밍 | 53 (옛 기준 48). 시작 NPC만 보면 1,989명 중 51 |
+| 시작·종료에 로밍 NPC가 낀 퀘스트 | 176 / 6,361 (옛 기준 173) |
+| DB 크기 | 약 85.06 MB(이 변경 전 85.04 MB, `roaming`에 열 2개) |
 
 ### 29.4 도구
-- `local_npc`, `local_get(npc)`, `local_quest`의 시작·종료 NPC(`starters[]`, `enders[]`), 판매·교관·드롭 참조(`_ref`)가 로밍 NPC면 맨 끝에 `roaming:true`, `route{ui_map_id, map_name, x_range, y_range, points(대표 점 4개), closed, length_pct}`, `roaming_note`를 더한다. `local_zone_quests`는 시작·종료 NPC에 `roaming`, `route`를 붙이고 응답 맨 끝에 `roaming_note` 한 번이다. 로밍이 아닌 응답은 키 순서·바이트가 그대로다(시험으로 고정). 기존 정적 좌표(`loc`, `locations`)는 그대로 둔다. `TOOLS` 정의 불변.
+- `local_npc`, `local_get(npc)`, `local_quest`의 시작·종료 NPC(`starters[]`, `enders[]`), 판매·교관·드롭 참조(`_ref`)가 로밍 NPC면 맨 끝에 `roaming:true`, `route{ui_map_id, map_name, x_range, y_range, points(대표 점 4개), closed, length_pct}`, `roaming_note`를 더한다. `roaming_note`는 "정적 좌표는 경로 위 또는 근처의 한 점"이라고 쓰고, 정적 spawn 이 경로와 다른 지도에만 있는 NPC(844, 2714, 7050, 10182)에는 "다른 지도의 점이라 맞지 않을 수 있다"는 문구(`ROAM_NOTE_OTHER_MAP`)를 쓴다. 정적 spawn 이 경로에서 0.5% 넘게 벗어난 NPC가 14명 더 있어 "경로 위"로 단정하지 않는다. `local_zone_quests`는 시작·종료 NPC에 `roaming`, `route`를 붙이고 응답 맨 끝에 `roaming_note` 한 번이다. 로밍이 아닌 응답은 키 순서·바이트가 그대로다(시험으로 고정). 기존 정적 좌표(`loc`, `locations`)는 그대로 둔다. `TOOLS` 정의 불변.
 - 위치 토큰 `{m:이름@x,y}`·`{g:ID}`: 하네스(`QUEST_HARNESS` 9번)가 로밍 NPC를 한 점으로 단정하지 말고 `route`의 대표 점·구역으로 알리라고 한다. `autolink.py`의 `{g}` 핀은 여전히 첫 정적 spawn 점이다(경로 위 한 점) `[한계]`.
 - `local_route`/`local_distance`의 지점 `{npc}`는 정적 spawn 점을 쓴다(순찰 경로 반영 안 함) `[한계]`.
 
