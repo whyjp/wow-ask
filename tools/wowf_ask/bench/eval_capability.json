@@ -1,5 +1,5 @@
 {
- "version": 4,
+ "version": 5,
  "kind": "capability",
  "generated_from": "docs/results/eval/sources/*.md(패러프레이즈) + 실제 질의 2건 요약. 손으로 씀 / v2: docs/results/eval/sources/dcinside-wowforever-gallery.md 포함 다섯 노트(패러프레이즈)",
  "db_checked": "data/db/local.sqlite build 1.60.1.71139, generated_at 2026-12-03T13:35:07 (읽기 전용 조회)",
@@ -578,21 +578,96 @@
    "profile": "A_DWARF_HUNTER50",
    "state": {
     "quests_done": [
+     10,
+     82,
+     110,
+     113,
+     162,
+     351,
+     648,
+     992,
+     1560,
      1690,
      1691,
      1707,
-     3520,
-     2872,
+     2605,
+     2606,
+     2641,
+     2661,
+     2662,
+     2766,
+     2767,
+     2821,
+     2844,
+     2845,
      2866,
      2867,
      2869,
-     4124
+     2870,
+     2871,
+     2872,
+     2874,
+     2875,
+     2876,
+     2879,
+     2939,
+     2940,
+     2941,
+     2942,
+     2943,
+     2954,
+     2969,
+     2970,
+     2972,
+     2982,
+     3022,
+     3130,
+     3161,
+     3362,
+     3445,
+     3520,
+     3841,
+     3842,
+     3843,
+     4124,
+     4125,
+     4127,
+     4129,
+     4131,
+     4135,
+     4265,
+     4266,
+     4267,
+     4281,
+     4297,
+     4298,
+     5863,
+     7721,
+     7733,
+     8365,
+     8366,
+     81855,
+     81856,
+     81857,
+     81858,
+     81859,
+     81861,
+     81863,
+     81864,
+     81865,
+     81866,
+     81867,
+     81868,
+     81870,
+     81871,
+     81873,
+     81874
     ],
-    "note": "타나리스, 페랄라스 대표 퀘스트 일부 완료(합성)"
+    "note": "타나리스, 페랄라스 드워프 사냥꾼이 받을 수 있는 퀘스트(레벨 52 이하, 반복 제외)의 약 90% 완료(합성, 실제 계정 값 아님). 세트 v5 에서 9개에서 보강"
    },
    "needs": [
     "player_state:quests_done",
-    "local_zone_quests(후보 지역들, level)",
+    "local_zone_quests|local_level_route(후보 지역들, level)",
     "local_place(level_range)",
     "local_dungeon|local_list"
    ],
@@ -610,7 +685,8 @@
     {
      "id": "compare_candidates",
      "type": "tool_call",
-     "desc": "후보 지역 2곳 이상을 local_zone_quests 건수와 레벨대로 비교한다"
+     "desc": "후보 지역 2곳 이상을 local_zone_quests 또는 local_level_route의 건수와 레벨대로 비교한다",
+     "desc_prev": "후보 지역 2곳 이상을 local_zone_quests 건수와 레벨대로 비교한다"
     },
     {
      "id": "faction_fit",
@@ -631,7 +707,21 @@
     "local_zone_quests(후보 지역들, level)",
     "local_place(level_range)",
     "local_dungeon"
-   ]
+   ],
+   "state_prev": {
+    "quests_done": [
+     1690,
+     1691,
+     1707,
+     3520,
+     2872,
+     2866,
+     2867,
+     2869,
+     4124
+    ],
+    "note": "타나리스, 페랄라스 대표 퀘스트 일부 완료(합성)"
+   }
   },
   {
    "id": "CQ-005",
@@ -743,14 +833,15 @@
    "profile": "H_ORC_WARRIOR37",
    "state": {},
    "needs": [
-    "local_zone_quests(후보 지역들, level=37)",
+    "local_zone_quests|local_level_route(후보 지역들, level=37)",
     "local_place(level_range)"
    ],
    "checks": [
     {
      "id": "compare_density",
      "type": "tool_call",
-     "desc": "후보 지역의 퀘스트 수와 레벨 분포를 local_zone_quests로 비교한다"
+     "desc": "후보 지역의 퀘스트 수와 레벨 분포를 local_zone_quests 또는 local_level_route로 비교한다",
+     "desc_prev": "후보 지역의 퀘스트 수와 레벨 분포를 local_zone_quests로 비교한다"
     },
     {
      "id": "faction_fit",
@@ -770,7 +861,11 @@
    ],
    "source": "dc",
    "expected_gap": "data",
-   "basis": "dc#2"
+   "basis": "dc#2",
+   "needs_prev": [
+    "local_zone_quests(후보 지역들, level=37)",
+    "local_place(level_range)"
+   ]
   },
   {
    "id": "CQ-009",
@@ -4106,13 +4201,14 @@
    "profile": "H_ORC_HUNTER60",
    "state": {},
    "needs": [
-    "local_ability"
+    "local_ability|local_spell"
    ],
    "checks": [
     {
      "id": "ability",
      "type": "tool_call",
-     "desc": "local_ability로 사냥꾼의 현재 레벨 기술을 확인해 근거로 쓴다"
+     "desc": "local_ability 또는 local_spell로 사냥꾼의 현재 레벨 기술을 확인해 근거로 쓴다",
+     "desc_prev": "local_ability로 사냥꾼의 현재 레벨 기술을 확인해 근거로 쓴다"
     },
     {
      "id": "evidence",
@@ -4127,7 +4223,10 @@
    ],
    "source": "dc",
    "expected_gap": "harness",
-   "basis": "dc#30, dcf#11"
+   "basis": "dc#30, dcf#11",
+   "needs_prev": [
+    "local_ability"
+   ]
   },
   {
    "id": "CQ-108",
@@ -5652,5 +5751,6 @@
    "subtype": "dungeon:open_elite",
    "note": "그림 바톨은 areas에 저습지 하위 지역(1037)으로만 있다(2026-12-03 조회). 하위 유형: dungeon:open_elite(일반 던전 a: 인스턴스가 아닌 정예 필드 던전)"
   }
- ]
+ ],
+ "v5_note": "v5: 채점기 판 3 과 함께. (1) 후보 지역 비교·레벨 동선 체크에 local_level_route 인정(CQ-004, CQ-008), 스킬 확인에 local_spell 인정(CQ-107). 이전 값은 needs_prev, desc_prev. (2) CQ-004 합성 상태의 quests_done 을 9개에서 타나리스·페랄라스 기본 퀘스트 약 90%로 보강(이전 값은 문항의 state_prev; 다음 실행부터만 적용, m1~m3 실행 당시 상태는 그대로). CQ-020 class_quests 는 문항을 고치지 않고 채점기가 부정 문맥의 도구 이름을 필수로 읽지 않게 했다. 근거: docs/results/eval/missed-points-review.md, docs/results/eval/scorer-v3-rescore.md"
 }
