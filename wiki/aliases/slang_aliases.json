@@ -1205,10 +1205,7 @@
     {
       "alias": [
         "별 관측",
-        "별관측",
-        "look to the stars",
-        "빅토리 퀘스트",
-        "청동관 퀘스트"
+        "look to the stars"
       ],
       "canonical": "별 관측",
       "kind": "chain",
