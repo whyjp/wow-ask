@@ -68,6 +68,60 @@ def _ent_from(d: dict, kind: str):
     return e
 
 
+def _recipe_ents(x: dict):
+    """local_recipe 응답(kind:"recipe")의 엔티티. ID 필드가 spell_id 이고 product/reagents/taught_by_items/
+    learn.teach_item 은 kind 없는 {id, name_ko} 라 부모 키 이름으로 종류를 정한다.
+    모드: id·이름(본문 + candidates[{spell_id,..}]), profession 목록(recipes[], training_ranks[].teach_item)."""
+    def sp(d, rc=False):          # rc: 제작법 주문 표식(_rc). build_candidates 가 같은 이름의 결과 아이템에 양보시킨다
+        if isinstance(d, dict) and isinstance(d.get("spell_id"), int):
+            e = _ent_from({**{k: v for k, v in d.items() if k != "level"}, "id": d["spell_id"]}, "spell")
+            if e and rc:
+                e["_rc"] = True
+            return e
+
+    def it(d):
+        if isinstance(d, dict) and not d.get("missing"):
+            return _ent_from({k: v for k, v in d.items() if k != "level"}, "item")
+
+    def brief(kind, ident, d=None):          # {id, name_ko, name_en} 만 쓴다(level 등은 종류 의미가 달라 제외)
+        if isinstance(ident, int) and not isinstance(ident, bool):
+            return _ent_from({"id": ident, **{k: v for k, v in (d or {}).items() if k in ("name_ko", "name_en")}}, kind)
+
+    out = [sp(x, True)]
+    for key in ("recipes", "candidates"):
+        out += [sp(r, True) for r in x.get(key) or [] if isinstance(r, dict)]
+    for r in x.get("recipes") or []:                       # profession 목록: 이름 없는 product_item_id
+        if isinstance(r, dict):
+            out.append(brief("item", r.get("product_item_id")))
+    learn = x.get("learn") if isinstance(x.get("learn"), dict) else {}
+    for v in learn.get("vendors") or []:                   # 도안 판매 NPC: {npc: id, name_ko, name_en}
+        if isinstance(v, dict):
+            out.append(brief("npc", v.get("npc"), v))
+    for q in learn.get("quests") or []:
+        if isinstance(q, dict):
+            out.append(brief("quest", q.get("id"), q))
+    out.append(it(x.get("product")))
+    for key in ("reagents", "taught_by_items"):
+        out += [it(r) for r in x.get(key) or []]
+    out.append(it((x.get("learn") or {}).get("teach_item") if isinstance(x.get("learn"), dict) else None))
+    for r in x.get("training_ranks") or []:                # 숙련 단계: 단계 주문, 교본, 퀘스트
+        if isinstance(r, dict):
+            out += [sp(r), it(r.get("teach_item"))]
+            out += [brief("quest", q.get("id"), q) for q in r.get("quests") or [] if isinstance(q, dict)]
+    return [e for e in out if e]
+
+
+def _dungeon_ents(x: dict):
+    """local_dungeon 응답의 encounters[].loot[]({id, name_ko, ...}, kind 없음)을 아이템으로. encounters[].id 는
+    인카운터 id, npc_ids 는 이름 없는 id 라 수집하지 않는다."""
+    out = []
+    for enc in x.get("encounters") or []:
+        for it in (enc.get("loot") or []) if isinstance(enc, dict) else []:
+            if isinstance(it, dict):
+                out.append(_ent_from({k: v for k, v in it.items() if k != "level"}, "item"))
+    return [e for e in out if e]
+
+
 def harvest_local(body, store: dict) -> None:
     """wowlocal(local_mcp.py) 도구 결과(JSON 문자열)에서 퀘스트/NPC/아이템을 store(`q:<id>`, `g:<id>`, `i:<id>`)에
     모은다. 이미 있는 항목은 빈 필드만 채운다(wowdb 값을 덮지 않는다). 다른 형식이면 아무것도 하지 않는다."""
@@ -99,6 +153,12 @@ def harvest_local(body, store: dict) -> None:
         elif isinstance(x, dict):
             seen[0] += 1
             kind = x.get("kind")
+            if kind == "recipe" and depth == 0:
+                for e in _recipe_ents(x):
+                    put(e)
+            if kind == "dungeon" and depth == 0:
+                for e in _dungeon_ents(x):
+                    put(e)
             if kind in _KIND and isinstance(x.get("data"), dict):   # local_get: {kind, data:{...}}
                 e = _ent_from(x["data"], kind)
                 if e:
@@ -173,9 +233,13 @@ def build_candidates(log_quests=(), entities: dict | None = None, gear=(), bags=
     block = set()
     for name, prios in by_name.items():
         best = prios[min(prios)]
+        if len(best) > 1:      # 제작법 주문(_rc)과 같은 이름의 결과 아이템이 겹치면 아이템을 우선한다(다른 충돌은 그대로 모호)
+            rest = {k: e for k, e in best.items() if not (k.startswith("s:") and e.get("_rc"))}
+            if len(rest) < len(best) and any(k.startswith("i:") for k in rest):
+                best = rest
         if len(best) == 1:               # 유일하게 매핑될 때만
             (key, ent), = best.items()
-            out[name] = (key, ent)
+            out[name] = (key, {a: b for a, b in ent.items() if a != "_rc"} if "_rc" in ent else ent)
         else:
             block.add(name)
     out.blockers = frozenset(block)

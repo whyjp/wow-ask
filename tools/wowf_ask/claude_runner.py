@@ -1349,6 +1349,33 @@ def collect_name_tokens(res: dict) -> list[tuple[str, str]]:
     return out
 
 
+_DROP = "\ue000"      # finalize_refs 가 지운 숫자 토큰 자리 표시(정리 뒤 모두 사라진다)
+_SEP = r"[,，、·]"
+_B_OPEN, _B_CLOSE = r"[(\[（]", r"[)\]）]"
+_P_AFTER = r"(?=[.,!?。，])"
+_DROP_RULES = [
+    (_DROP + r"(?:[ \t]*" + _SEP + r"[ \t]*" + _DROP + r")+", _DROP),                        # 이어진 지운 자리를 하나로
+    (r"[ \t]*" + _B_OPEN + r"[ \t]*" + _DROP + r"[ \t]*(?:" + _SEP + r"[ \t]*)?" + _B_CLOSE + r"[ \t]*" + _P_AFTER, ""),   # 빈 괄호와 구두점 앞 공백
+    (r"[ \t]*" + _B_OPEN + r"[ \t]*" + _DROP + r"[ \t]*(?:" + _SEP + r"[ \t]*)?" + _B_CLOSE, ""),
+    (r"(" + _B_OPEN + r")[ \t]*" + _DROP + r"[ \t]*(?:" + _SEP + r"[ \t]*)?", r"\1"),         # ( X, 가) -> (가)
+    (r"[ \t]*(?:" + _SEP + r"[ \t]*)?" + _DROP + r"[ \t]*(" + _B_CLOSE + r")", r"\1"),        # (가, X) -> (가)
+    (r"(" + _SEP + r")[ \t]*" + _DROP + r"[ \t]*" + _SEP + r"[ \t]*", r"\1 "),                # 가, X, 나 -> 가, 나
+    (r"[ \t]*" + _SEP + r"[ \t]*" + _DROP + r"(?=[ \t]*[.!?。])", ""),                        # 가, X. -> 가. (줄 끝 쉼표는 그대로)
+    (r"(^|[:：])[ \t]*" + _DROP + r"[ \t]*" + _SEP + r"[ \t]*", r"\1 "),                      # 재료: X, 천 -> 재료: 천
+    (r"[ \t]*" + _DROP + r"[ \t]*" + _P_AFTER, ""),
+    (r"[ \t]*" + _DROP, ""),
+]
+
+
+def _tidy_drops(t: str) -> str:
+    """지운 숫자 토큰 자리(_DROP) 주변의 빈 괄호·떠도는 쉼표/가운뎃점/공백만 정리하고 표시를 없앤다. 다른 부분은 건드리지 않는다."""
+    if _DROP not in t:
+        return t
+    for pat, rep in _DROP_RULES:
+        t = re.sub(pat, rep, t)
+    return t.replace(_DROP, "").strip()
+
+
 def finalize_refs(res: dict, meta: dict | None = None, ko: dict | None = None, resolver=None,
                   level: int | None = None) -> dict:
     """모델이 쓴 참조 토큰을 확정한다.
@@ -1357,7 +1384,7 @@ def finalize_refs(res: dict, meta: dict | None = None, ko: dict | None = None, r
       해석하지 못하면 이름 글자만 남긴다(문장이 깨지지 않게 하는 마지막 폴백).
     res["refs"]: 게임으로 보낼 참조(최대 8, lines 에 나온 순서). res["entities_used"]: 대시보드용(lines+report 전체).
     ko: {"s:116": "서리 화살"} 같은 한글 이름 사전(게임 클라이언트에서 배운 값)."""
-    ents = {k: {a: b for a, b in v.items() if a != "_lp"} for k, v in (res.get("entities") or {}).items()}
+    ents = {k: {a: b for a, b in v.items() if a not in ("_lp", "_rc")} for k, v in (res.get("entities") or {}).items()}
     for qq in (meta or {}).get("quests") or []:
         if qq.get("id"):
             e = ents.setdefault(f"q:{qq['id']}", _ent("q", qq["id"], qq.get("title", ""), qq.get("lv")))
@@ -1382,7 +1409,7 @@ def finalize_refs(res: dict, meta: dict | None = None, ko: dict | None = None, r
             if val.isdigit():
                 key = f"{kind}:{int(val)}"
                 if key not in ents:
-                    return ""
+                    return _DROP          # 지운 자리는 _tidy_drops 가 주변만 정리한다
             else:
                 cand_keys = by_name.get((kind, val.lower())) or []
                 if cand_keys:
@@ -1408,13 +1435,13 @@ def finalize_refs(res: dict, meta: dict | None = None, ko: dict | None = None, r
 
     lines = []
     for ln in res.get("lines") or []:
-        t = dedupe_refs(re.sub(r"[ \t]{2,}", " ", TOKEN_RE.sub(make_sub(used_lines), ln)).strip())   # 이름 토큰이 같은 ID 로 풀려 생긴 중복도 정리
+        t = dedupe_refs(re.sub(r"[ \t]{2,}", " ", _tidy_drops(TOKEN_RE.sub(make_sub(used_lines), ln))).strip())   # 이름 토큰이 같은 ID 로 풀려 생긴 중복도 정리
         if t:
             lines.append(t)
     res["lines"] = lines
     if res.get("report"):
         def rep_fn(text):
-            return re.sub(r"[ \t]{2,}", " ", TOKEN_RE.sub(make_sub([]), text)).strip()
+            return re.sub(r"[ \t]{2,}", " ", _tidy_drops(TOKEN_RE.sub(make_sub([]), text))).strip()
         res["report"] = _map_strings(res["report"], rep_fn)
     for key, name in (ko or {}).items():
         if key in ents and isinstance(name, str) and name:
