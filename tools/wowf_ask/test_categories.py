@@ -220,8 +220,22 @@ class ScopeSignalTest(unittest.TestCase):
         self.assertEqual(C.scope_signals(""), [])
         self.assertEqual(C.scope_signals(None), [])
 
+    def test_review_false_positives_stay_negative(self):
+        for t in ("북미 서버 시세 비교는?", "북미 시간대로 레이드 시작은 몇 시?", "결제 수단 없이 골드로 살 수 있는 탈것은?",
+                  "결제 오류 없이 우편으로 아이템 보내기"):
+            self.assertEqual(C.scope_signals(t), [], t)
+
+    def test_review_misses_are_positive(self):
+        for t, k in (("런처가 업데이트하다 멈춰", "launcher"), ("파티장이 아이템 안 주고 나갔는데 신고 방법", "dispute"),
+                     ("결제가 안 돼요", "account"), ("결제는 안 됨", "account")):
+            self.assertIn(k, C.scope_signals(t), t)
+
     def test_game_word_guard(self):
         self.assertEqual(C.scope_signals("던전 접속 오류가 났을 때 보스가 안 나와"), [])
+
+
+_QUEST_8 = ("8) 출처: status=community 값은 '포에버 확인 전 커뮤니티 집계'라고 쓰고 DB 표기와 실제 게임이 다를 수 있다고 한다. "
+            "'포에버에서 바뀌었다'는 확인된 출처가 있을 때만 쓴다. ")
 
 
 class ScopeNoticeTest(unittest.TestCase):
@@ -251,17 +265,21 @@ class ScopeNoticeTest(unittest.TestCase):
     def test_no_signal_unchanged_vs_golden(self):
         """신호 없는 146문항: harness_for 가 notice 없이 harness_prompt 와 같고, 퀘스트 하네스가 없는 문항은 변경 전 sha256 과 같다."""
         golden = json.loads(_GOLDEN.read_text(encoding="utf-8"))
-        n = 0
+        n = nq = 0
         for cid, t in self.qs.items():
             if cid in _POSITIVE:
                 continue
             h = C.harness_for({"text": t})
             p = C.plan_for(t)
             self.assertEqual(h, C.harness_prompt(p.categories, p.mode), cid)
-            if "quest" not in p.categories:     # 퀘스트 하네스는 4-3 에서 한 문장이 늘었으므로 골든 제외
-                self.assertEqual(hashlib.sha256(h.encode()).hexdigest()[:16], golden[cid], cid)
-                n += 1
-        self.assertGreater(n, 100)
+            if "quest" in p.categories:     # 4-3: 변경 전 해시 + QUEST_HARNESS 8번 문장만 추가. 그 문장을 빼면 변경 전과 같아야 한다
+                self.assertEqual(h.count(_QUEST_8), 1, cid)
+                h = h.replace(_QUEST_8, "")
+                nq += 1
+            self.assertEqual(hashlib.sha256(h.encode()).hexdigest()[:16], golden[cid], cid)
+            n += 1
+        self.assertEqual(n, 146)
+        self.assertGreater(nq, 30)
 
 
 class QuestSourceSentenceTest(unittest.TestCase):
