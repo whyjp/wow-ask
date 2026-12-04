@@ -2900,6 +2900,202 @@
      "초급(Apprentice)"
     ]
    ]
+  },
+  {
+   "id": "pvp-rank-list-warlord",
+   "trap": "명예 계급 이름(CQ-109): 한국어 '장군'은 13계급, 계급별 보상 수",
+   "tool": "local_list",
+   "args": {
+    "kind": "pvp_rank"
+   },
+   "expect": [
+    [
+     "eq",
+     "count",
+     14
+    ],
+    [
+     "eq",
+     "ranks[12].horde_ko",
+     "장군"
+    ],
+    [
+     "eq",
+     "ranks[12].rank",
+     13
+    ],
+    [
+     "eq",
+     "ranks[11].horde_en",
+     "General"
+    ],
+    [
+     "ge",
+     "ranks[13].reward_items_count",
+     40
+    ]
+   ]
+  },
+  {
+   "id": "item-pvp-rank-name",
+   "trap": "아이템 required_pvp_rank(계급+4)를 계급 번호·이름으로",
+   "tool": "local_item",
+   "args": {
+    "name": "Warlord's Plate Armor"
+   },
+   "server": {
+    "faction": "Horde",
+    "race": "Orc"
+   },
+   "expect": [
+    [
+     "eq",
+     "required_pvp_rank_info.rank",
+     13
+    ],
+    [
+     "eq",
+     "required_pvp_rank_info.name_ko",
+     "장군"
+    ]
+   ]
+  },
+  {
+   "id": "npc-ko-from-client-db2",
+   "trap": "빈 NPC 한국어 이름을 클라이언트 Creature koKR 로(영어 이름 같을 때만)",
+   "tool": "local_npc",
+   "args": {
+    "id": 15356
+   },
+   "expect": [
+    [
+     "eq",
+     "name_ko",
+     "푸른 아기 멀록"
+    ],
+    [
+     "eq",
+     "ko_source",
+     "wago:Creature@71139"
+    ]
+   ]
+  },
+  {
+   "id": "object-ko-from-client-db2",
+   "trap": "빈 오브젝트 한국어 이름을 클라이언트 GameObjects koKR 로",
+   "tool": "local_get",
+   "args": {
+    "kind": "object",
+    "id": 80
+   },
+   "expect": [
+    [
+     "eq",
+     "data.name_ko",
+     "오래된 해안길"
+    ]
+   ]
+  },
+  {
+   "id": "rep-discount-vendor-faction",
+   "trap": "상인 평판 할인: 스톰윈드 상인은 스톰윈드 평판(FactionTemplate → Faction), 단계별 할인율",
+   "tool": "local_npc",
+   "args": {
+    "id": 1286
+   },
+   "expect": [
+    [
+     "eq",
+     "rep_discount.faction.id",
+     72
+    ],
+    [
+     "eq",
+     "rep_discount.discount_pct_by_standing.확고한 동맹",
+     20
+    ],
+    [
+     "contains",
+     "rep_discount.note",
+     "미검증"
+    ]
+   ]
+  },
+  {
+   "id": "rep-discount-profession-rank",
+   "trap": "전문기술 숙련 비용의 단계별 할인가(수습 5실버 → 확고 4실버)",
+   "tool": "local_catalog",
+   "args": {
+    "kind": "trainer",
+    "profession": "연금술"
+   },
+   "expect": [
+    [
+     "eq",
+     "training_ranks[0].cost_by_standing.확고한 동맹",
+     "4실버"
+    ],
+    [
+     "eq",
+     "training_ranks[0].cost_by_standing.중립",
+     "5실버"
+    ]
+   ]
+  },
+  {
+   "id": "rep-discount-train-total",
+   "trap": "직업 기술 훈련비 목록에 평판 할인 안내(사전 조회 6KB 안에 들게 짧은 문장)",
+   "tool": "local_ability",
+   "args": {
+    "level_min": 20,
+    "level_max": 22
+   },
+   "server": {
+    "faction": "Alliance",
+    "race": "Human",
+    "class": "MAGE"
+   },
+   "expect": [
+    [
+     "contains",
+     "rep_discount_note",
+     "확고 20%"
+    ],
+    [
+     "contains",
+     "train_source",
+     "평판 할인 미반영"
+    ]
+   ]
+  },
+  {
+   "id": "pvp-rank-sergeant-horde",
+   "trap": "3계급 호드 한국어 이름은 '근위병'이 아니라 '수호병'(업적 문장엔 이름이 하나, 계급 아이템 판매 NPC 진영으로 확인)",
+   "tool": "local_list",
+   "args": {
+    "kind": "pvp_rank"
+   },
+   "expect": [
+    [
+     "eq",
+     "ranks[2].horde_ko",
+     "수호병"
+    ],
+    [
+     "eq",
+     "ranks[2].alliance_ko",
+     "근위병"
+    ],
+    [
+     "eq",
+     "ranks[2].ko_one_name",
+     true
+    ],
+    [
+     "exists",
+     "ranks[2].ko_basis.horde"
+    ]
+   ]
   }
  ]
 }

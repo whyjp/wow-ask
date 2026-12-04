@@ -1008,6 +1008,38 @@
         "sha256": "3e5c18b53621ca7cd2618447e12498874e6aba7aa7f1f6bfda9a7977979da179",
         "size": 4568,
         "lines": 328
+      },
+      {
+        "table": "Creature",
+        "locale": "koKR",
+        "url": "https://wago.tools/db2/Creature/csv?build=1.60.1.71139&locale=koKR",
+        "sha256": "3c4f18fd902fed9f6a9f472077848a5b4e7f99bc10fd3995c591624767c2a729",
+        "size": 12782,
+        "lines": 189
+      },
+      {
+        "table": "Creature",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/Creature/csv?build=1.60.1.71139",
+        "sha256": "9f7ee232d46f648743f31001956e5c83632314ebf977e324e1fae2ff3319b58a",
+        "size": 11970,
+        "lines": 189
+      },
+      {
+        "table": "GameObjects",
+        "locale": "koKR",
+        "url": "https://wago.tools/db2/GameObjects/csv?build=1.60.1.71139&locale=koKR",
+        "sha256": "b62da27f993f2c04c0b9f39ded237b25b29fab3f785664da62a761e26678c023",
+        "size": 216758,
+        "lines": 1526
+      },
+      {
+        "table": "GameObjects",
+        "locale": "enUS",
+        "url": "https://wago.tools/db2/GameObjects/csv?build=1.60.1.71139",
+        "sha256": "c77f5a93d845d25c08a35358bb554ec31e13ee6d35f6cc6286f35c6ee5b30d50",
+        "size": 211358,
+        "lines": 1526
       }
     ],
     "user_agent": "wowf-db/1.0 (personal use)",

@@ -96,7 +96,9 @@ REQ = {
     "MapDifficulty": ["ID", "MapID", "DifficultyID", "ContentTuningID", "Message_lang"],
     "ItemExtendedCost": ["ID"],
     "TaxiNodes": ["ID", "Name_lang", "ContinentID", "Pos_0", "Pos_1", "MountCreatureID_0", "MountCreatureID_1"],
-    "TaxiPath": ["ID", "FromTaxiNode", "ToTaxiNode", "Cost"],                     # 받기·고정만(열 확인 전). 변환은 아직 없음
+    "TaxiPath": ["ID", "FromTaxiNode", "ToTaxiNode", "Cost"],
+    "Creature": ["ID", "Name_lang"],
+    "GameObjects": ["ID", "Name_lang"],                     # 받기·고정만(열 확인 전). 변환은 아직 없음
 }
 
 
@@ -183,6 +185,139 @@ def _ko_or_null(ko: str | None, en: str | None) -> str | None:
     if ko is None or (en is not None and ko == en and not re.search(r"[가-힣]", ko)):
         return None
     return ko
+
+
+PVP_ITEM_RANK_OFFSET = 4      # ItemSparse.RequiredPVPRank = 계급 + 4 [관찰: Grand Marshal's 장비 18, Private's 5, Sergeant's 7]
+_PVP_EN = re.compile(r"^Reach the rank of (.+?) in the Player vs\. Player Honor System\.?$")
+_PVP_KO = re.compile(r"명예 시스템에서 (.+?) 등급")
+_PVP_TITLE = re.compile(r"^(?:Hidden: )?Rank (\d+)$")
+
+
+def pvp_ranks(ach_en: dict, ach_ko: dict) -> list[dict]:
+    """명예 계급 1~14 의 진영별 이름(영어·한국어). 원천은 클라이언트 업적 'Rank N'/'Hidden: Rank N' 의 설명 문장
+    ('Reach the rank of 얼라이언스 or 호드 in ...'). 영어 이름이 하나면 두 진영이 같다.
+    한국어 문장에 이름이 하나뿐이면(3·10·11계급) 어느 진영 이름인지 문장만으로는 알 수 없어 두 진영 모두 비워 두고(ko_single_name),
+    pvp_rank_ko_from_items 가 계급 아이템 이름으로 확인되는 쪽만 채운다."""
+    out: dict = {}
+    for k, r in sorted(ach_en.items()):
+        m, d = _PVP_TITLE.match(_s(r.get("Title_lang")) or ""), _PVP_EN.match(_s(r.get("Description_lang")) or "")
+        if not m or not d:
+            continue
+        rank = int(m.group(1))
+        if rank in out:
+            continue
+        en = [x.strip() for x in d.group(1).split(" or ")]
+        mk = _PVP_KO.search(_s(ach_ko.get(k, {}).get("Description_lang")) or "")
+        ko = [x.strip() for x in mk.group(1).split(" 또는 ")] if mk else []
+        two = len(ko) >= 2
+        out[rank] = {"rank": rank, "item_rank_value": rank + PVP_ITEM_RANK_OFFSET,
+                     "alliance_en": en[0], "horde_en": en[-1],
+                     "alliance_ko": ko[0] if two else None, "horde_ko": ko[-1] if two else None,
+                     "alliance_ko_basis": "achievement" if two else None, "horde_ko_basis": "achievement" if two else None,
+                     "ko_single_name": ko[0] if len(ko) == 1 else None, "achievement_id": k}
+    return [out[r] for r in sorted(out)]
+
+
+def pvp_rank_ko_from_items(con) -> dict:
+    """한국어 업적 문장에 이름이 하나뿐인 계급: 그 계급이 있어야 사는 아이템(required_pvp_rank)의 한국어 이름 앞부분('<계급>의 …')으로
+    진영별 이름을 정한다. 진영은 영어 이름이 진영별로 다르면 그 영어 접두('<영어 계급>'s …')로, 같으면 판매 NPC 진영(QuestieDB 판매 NPC 가
+    모두 한 진영)으로 가른다. 근거가 없는 쪽은 비워 둔다. 반환: 채운 칸 수."""
+    if not con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='items'").fetchone():
+        return {}
+    cols = {c[1] for c in con.execute("PRAGMA table_info(items)")}
+    if not {"required_pvp_rank", "vendors"} <= cols:
+        return {}
+    side_of = {}
+    if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='npcs'").fetchone():
+        side_of = {r[0]: r[1] for r in con.execute("SELECT id, friendly_to FROM npcs")}
+    filled = 0
+    for rk in con.execute("SELECT rank, item_rank_value, alliance_en, horde_en FROM pvp_ranks WHERE ko_single_name IS NOT NULL").fetchall():
+        rank, val, a_en, h_en = rk
+        votes = {"alliance": {}, "horde": {}}
+        for iid, en, ko, vend in con.execute("SELECT id, name_en, name_ko, vendors FROM items WHERE required_pvp_rank=? AND "
+                                             "name_ko LIKE '%의 %' ORDER BY id", (val,)):
+            pre = ko.split("의 ", 1)[0].strip()
+            name = (en or "").replace("-", " ")          # 업적 'Lieutenant-Commander' 대 아이템 'Lieutenant Commander's'
+            sides = []
+            if a_en != h_en:
+                sides = [s for s, e in (("alliance", a_en), ("horde", h_en)) if name.startswith(e.replace("-", " ") + "'s ")]
+            elif name.startswith(a_en.replace("-", " ") + "'s "):
+                f = {side_of.get(n) for n in json.loads(vend or "[]") if isinstance(n, int)}
+                f -= {None, "AH"}                         # 양 진영 상인은 근거가 아니다
+                if f == {"A"}:
+                    sides = ["alliance"]
+                elif f == {"H"}:
+                    sides = ["horde"]
+            for s_ in sides:
+                votes[s_].setdefault(pre, []).append(iid)
+        for s_ in ("alliance", "horde"):
+            if len(votes[s_]) != 1:
+                continue                                  # 근거가 없거나 갈리면 비워 둔다
+            pre, ids = next(iter(votes[s_].items()))
+            basis = f"items:{','.join(map(str, ids[:3]))}" + ("(판매 NPC 진영)" if a_en == h_en else "(영어 계급 접두)")
+            con.execute(f"UPDATE pvp_ranks SET {s_}_ko=?, {s_}_ko_basis=? WHERE rank=?", (pre, basis, rank))
+            filled += 1
+    return {"filled_from_items": filled}
+
+
+CLIENT_NAME_TABLES = (("npcs", "Creature"), ("objects", "GameObjects"))
+KO_CLIENT_POLICY = "ko_fill_client_db2"
+_HANGUL = re.compile("[가-힣]")
+
+
+def client_names(L) -> dict:
+    """클라이언트 DB2 의 이름(영어, 한국어). 캐시가 없으면(예전 잠금) 빈 dict."""
+    out = {}
+    for table, db2 in CLIENT_NAME_TABLES:
+        try:
+            en, ko = L.by_id(db2), L.by_id(db2, "koKR")
+        except W.WagoError:
+            continue
+        out[table] = [(k, _s(r.get("Name_lang")), _s(ko.get(k, {}).get("Name_lang"))) for k, r in en.items()]
+    return out
+
+
+def _norm_en(v) -> str:
+    return " ".join((v or "").split()).casefold()
+
+
+def fill_client_names(con, names: dict, tag: str, build_id=None) -> dict:
+    """빈 한국어 이름(또는 forever-db 로 채운 이름)을 같은 id 의 클라이언트 DB2 koKR 이름으로 채운다.
+    영어 이름이 우리 name_en 과 같을 때만(포에버에서 바뀐 NPC 에 클래식 이름이 섞이지 않게). 다시 돌리면 이 단계가 채운 값을 비우고
+    다시 판단한다. 기록: ko_source=<tag>, value_fills(policy ko_fill_client_db2)."""
+    con.execute("CREATE TABLE IF NOT EXISTS value_fills(table_name TEXT NOT NULL, row_id INTEGER NOT NULL, field TEXT NOT NULL, "
+                "value TEXT, source TEXT, policy_id TEXT, build_id TEXT)")
+    con.execute("DELETE FROM value_fills WHERE policy_id=?", (KO_CLIENT_POLICY,))
+    stats = {}
+    for table, db2 in CLIENT_NAME_TABLES:
+        if table not in names or not con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
+            continue
+        cols = {c[1] for c in con.execute(f"PRAGMA table_info({table})")}
+        if "ko_source" not in cols:
+            con.execute(f"ALTER TABLE {table} ADD COLUMN ko_source TEXT")
+        con.execute(f"UPDATE {table} SET name_ko=NULL, ko_source=NULL WHERE ko_source LIKE 'wago:%'")
+        ours = {r[0]: (r[1], r[2], r[3]) for r in con.execute(f"SELECT id, name_en, name_ko, ko_source FROM {table}")}
+        fill, en_diff, over = [], 0, 0
+        for k, en, ko in names[table]:
+            if k not in ours or not ko or not _HANGUL.search(ko):
+                continue
+            our_en, our_ko, src = ours[k]
+            if our_ko is not None and not (src or "").startswith("foreverdb@"):
+                continue                                  # 이미 있는 값(QuestieDB l10n 등)은 건드리지 않는다
+            if _norm_en(en) != _norm_en(our_en):
+                en_diff += 1                              # 영어가 다르면(포에버에서 바뀐 NPC 등) 쓰지 않는다
+                continue
+            over += our_ko is not None
+            fill.append((k, ko.strip()))
+        src_tag = f"{tag.split('@')[0]}:{db2}@{tag.split('@')[1]}" if "@" in tag else f"{tag}:{db2}"
+        con.executemany(f"UPDATE {table} SET name_ko=?, ko_source=? WHERE id=?", [(v, src_tag, k) for k, v in fill])
+        con.executemany("INSERT INTO value_fills VALUES(?,?,?,?,?,?,?)",
+                        [(table, k, "name_ko", v, src_tag + " koKR", KO_CLIENT_POLICY, build_id) for k, v in fill])
+        if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='names_ko'").fetchone():
+            kind = {"npcs": "npc", "objects": "object"}[table]
+            con.executemany("UPDATE names_ko SET name_ko=? WHERE kind=? AND id=?", [(v, kind, k) for k, v in fill])
+        stats[table] = {"filled": len(fill), "replaced_foreverdb": over, "skipped_en_differs": en_diff}
+    return stats
 
 
 def transform(raw_dir: Path, build: str = W.WAGO_BUILD) -> dict:
@@ -403,6 +538,8 @@ def transform(raw_dir: Path, build: str = W.WAGO_BUILD) -> dict:
                     "parent_category_id": _nz(cats.get(c, {}).get("Parent")) if c in cats else None,
                     "points": _i(r["Points"]), "icon_file_id": _nz(r["IconFileID"])})
     out["achievements"] = ach
+    out["pvp_ranks"] = pvp_ranks(L.by_id("Achievement"), a_ko)
+    out["client_names"] = client_names(L)
 
     # ---- 평판(진영)
     f_ko = L.by_id("Faction", "koKR")
@@ -793,6 +930,7 @@ DROP TABLE IF EXISTS spells; DROP TABLE IF EXISTS skill_lines; DROP TABLE IF EXI
 DROP TABLE IF EXISTS recipes; DROP TABLE IF EXISTS talent_tabs; DROP TABLE IF EXISTS talents;
 DROP TABLE IF EXISTS traits_raw; DROP TABLE IF EXISTS talent_trees; DROP TABLE IF EXISTS talent_nodes;
 DROP TABLE IF EXISTS talent_entries; DROP TABLE IF EXISTS talent_edges; DROP TABLE IF EXISTS enchants; DROP TABLE IF EXISTS achievements;
+DROP TABLE IF EXISTS pvp_ranks;
 DROP TABLE IF EXISTS factions; DROP TABLE IF EXISTS faction_templates; DROP TABLE IF EXISTS races;
 DROP TABLE IF EXISTS classes; DROP TABLE IF EXISTS dungeons; DROP TABLE IF EXISTS areas;
 CREATE TABLE spells(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, rank_ko TEXT, description_ko TEXT,
@@ -824,6 +962,8 @@ CREATE TABLE talent_edges(tree_id INTEGER, from_node INTEGER, to_node INTEGER, e
 CREATE INDEX talent_nodes_tree ON talent_nodes(tree_id); CREATE INDEX talent_trees_class ON talent_trees(class_mask);
 CREATE TABLE enchants(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, effects TEXT, required_skill_id INTEGER,
   required_skill_rank INTEGER, min_level INTEGER, max_level INTEGER, icon_file_id INTEGER, source_spells TEXT);
+CREATE TABLE pvp_ranks(rank INTEGER PRIMARY KEY, item_rank_value INTEGER, alliance_en TEXT, horde_en TEXT, alliance_ko TEXT,
+  horde_ko TEXT, alliance_ko_basis TEXT, horde_ko_basis TEXT, ko_single_name TEXT, achievement_id INTEGER);
 CREATE TABLE achievements(id INTEGER PRIMARY KEY, title_ko TEXT, title_en TEXT, description_ko TEXT, reward_ko TEXT,
   faction TEXT, category_id INTEGER, category_ko TEXT, category_en TEXT, parent_category_id INTEGER, points INTEGER,
   icon_file_id INTEGER);
@@ -875,8 +1015,8 @@ def write(db_path: Path, res: dict, lock_wago: dict) -> dict:
         t = res["tables"]
         for name in ("spells", "skill_lines", "abilities", "recipes", "talent_tabs", "talents", "traits_raw",
                      "talent_trees", "talent_nodes", "talent_entries", "talent_edges", "enchants", "achievements",
-                     "factions", "faction_templates", "races", "classes", "dungeons", "areas"):
-            rows = t[name]
+                     "pvp_ranks", "factions", "faction_templates", "races", "classes", "dungeons", "areas"):
+            rows = t.get(name) or []          # 예전 변환 결과(표가 없던 때)도 받는다
             if not rows:
                 continue
             cols = list(rows[0].keys())
@@ -969,8 +1109,11 @@ def write(db_path: Path, res: dict, lock_wago: dict) -> dict:
                 "wago_acquired": lock_wago.get("acquired"), "wago_source": SRC,
                 "wago_report": json.dumps(res["report"], ensure_ascii=False)}
         con.executemany("INSERT OR REPLACE INTO meta VALUES(?,?)", list(meta.items()))
+        pvp_fill = pvp_rank_ko_from_items(con)
+        bid = (con.execute("SELECT value FROM meta WHERE key='generated_at'").fetchone() or [None])[0]
+        client_fill = fill_client_names(con, t.get("client_names") or {}, f"wago@{BUILD_SHORT}", bid)
         con.commit()
-        stats = {"items_updated": upd, "items_inserted": ins, "items_icon_only_filled": icon_upd,
+        stats = {"pvp_rank_ko": pvp_fill, "client_name_ko": client_fill, "items_updated": upd, "items_inserted": ins, "items_icon_only_filled": icon_upd,
                  "items_attrs_updated": attr_upd, "items_inventory_type_from_item": inv_upd,
                  "quality_null_before_attrs": quality_before, "quality_null_after_attrs": quality_after,
                  "level_overrides": level_audit, "class_overrides": class_audit,

@@ -260,11 +260,31 @@
       "audit_reason": "덮어쓰기가 없다(origin='foreverdb' 행만 지우고 다시 넣음)."
     },
     {
+      "id": "ko_fill_client_db2",
+      "table": "npcs, objects",
+      "field": "npcs.name_ko, objects.name_ko",
+      "sources_in_priority_order": [
+        "클라이언트 DB2 koKR: wago Creature, GameObjects(포에버 빌드 71139)",
+        "QuestieDB l10n koKR(고정 sha, 이미 있는 값은 건드리지 않음)",
+        "forever-db koKR(이 규칙이 승격해 덮어쓸 수 있음)"
+      ],
+      "rule": "fill_only",
+      "reason": "우리 한국어 이름이 비었거나 forever-db 로 채운 값일 때, 같은 id 의 클라이언트 DB2 영어 이름이 우리 name_en 과 같으면 클라이언트 한국어 이름을 쓴다. 클라이언트 값이라 클래식 번역이 섞이지 않고, 영어가 다르면(포에버에서 바뀐 NPC) 쓰지 않는다. 채운 행은 ko_source='wago:<표>@71139'. (근거 결정일 2026-12-03, 구현 2026-12-04)",
+      "decided_by": "기존 구현: 사용자 규칙 ko_fill_foreverdb_delta_only의 1순위 '클라이언트' 출처 구현(사용자 확인 대기)",
+      "date": "2026-12-03",
+      "impl": [
+        "tools/wowf_db/wago_transform.py fill_client_names",
+        "tools/wowf_db/wago_transform.py client_names"
+      ],
+      "audit": false,
+      "audit_reason": "빈 칸 채움(또는 forever-db 채움 값의 출처 승격)이라 value_fills 에 행마다 남긴다(policy_id 이 규칙)."
+    },
+    {
       "id": "ko_fill_foreverdb_delta_only",
       "table": "npcs, quests, objects, items",
       "field": "npcs.name_ko, quests.objectives_ko, objects.name_ko, items.name_ko(2026-12-04 추가)",
       "sources_in_priority_order": [
-        "클라이언트 캐시(WDB)·클라이언트 API 수집값(앞으로 생기면)",
+        "클라이언트 DB2 koKR(wago, 포에버 빌드; 규칙 ko_fill_client_db2)·클라이언트 캐시(WDB)·클라이언트 API 수집값",
         "QuestieDB l10n koKR(고정 sha)",
         "forever-db koKR(포에버 델타 전용 id 만)"
       ],
@@ -512,6 +532,50 @@
         "tools/wowf_db/validate.py chk_fdb_fields"
       ],
       "reason": "같은 이유."
+    },
+    {
+      "id": "client_npc_name_ko",
+      "check": "client_name_ko",
+      "table": "npcs",
+      "db2": "Creature",
+      "field": "name_ko",
+      "stored": "QuestieDB l10n koKR(또는 forever-db koKR)",
+      "other": "클라이언트 DB2 Creature koKR(wago, 빌드 71139)",
+      "other_class": "first_party",
+      "tolerance": {
+        "kind": "text_norm",
+        "ignore": "spaces"
+      },
+      "severity": "warn",
+      "min_source_rows": 100,
+      "store_other": true,
+      "optional": true,
+      "impl": [
+        "tools/wowf_db/validate.py chk_client_name_ko"
+      ],
+      "reason": "영어 이름이 같은 id 에서 우리 한국어 이름이 클라이언트와 같은지 본다. ko_fill_client_db2 로 채운 행은 비교하지 않는다."
+    },
+    {
+      "id": "client_object_name_ko",
+      "check": "client_name_ko",
+      "table": "objects",
+      "db2": "GameObjects",
+      "field": "name_ko",
+      "stored": "QuestieDB l10n koKR(또는 forever-db koKR)",
+      "other": "클라이언트 DB2 GameObjects koKR(wago, 빌드 71139)",
+      "other_class": "first_party",
+      "tolerance": {
+        "kind": "text_norm",
+        "ignore": "spaces"
+      },
+      "severity": "warn",
+      "min_source_rows": 100,
+      "store_other": true,
+      "optional": true,
+      "impl": [
+        "tools/wowf_db/validate.py chk_client_name_ko"
+      ],
+      "reason": "영어 이름이 같은 id 에서 우리 한국어 이름이 클라이언트와 같은지 본다. ko_fill_client_db2 로 채운 행은 비교하지 않는다."
     },
     {
       "other": "forever-db 병합 릴리스(GPL-3.0, 클라이언트 표 + AllTheThings + QuestieDB 포에버 + VMaNGOS/cMaNGOS/pfQuest + 녹화)",

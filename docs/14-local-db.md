@@ -750,6 +750,8 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
   - questcache 2,065건. 제목 필드 위치를 확정하지 않아 퀘스트 수치는 믿기 어렵다.
   - 정책(`ko_fill_foreverdb_delta_only`)상 WDB는 forever-db보다 앞 순위라, 쓰게 되면 `ko_source='client-wdb'`로 덮어쓸 수 있다. 파서는 아직 만들지 않았다.
 
+- 클라이언트 DB2 로 채움(2026-12-04, 정책 `ko_fill_client_db2`): wago `Creature`(189행)·`GameObjects`(1,526행, 표지판 같은 고정 배치 오브젝트) koKR 이름을, 같은 id 의 영어 이름이 우리 `name_en`과 같을 때만 빈 칸(또는 forever-db 로 채운 값)에 쓴다. `[관찰]` NPC 87행(새로 12, forever-db 값 승격 75, 값은 모두 같음), 오브젝트 639행을 채웠고 영어가 달라 뺀 NPC 23행(예: Arctic Hare 대 Spotted Rabbit). 빈 칸은 NPC 4,884→4,872, 오브젝트 7,214→6,575. `ItemSearchName`은 빈 아이템을 더 채우지 못한다(0). 퀘스트 제목 표는 클라이언트 DB2 에 없다. 남은 forever-db koKR 후보는 모두 클래식 원천에도 있는 id 라 규칙상 쓰지 않는다.
+
 ## 26. 거리·경로 `local_distance`, `local_route` (2026-12-04, `docs/29`)
 
 - 빌드 이동망 단계가 `ui_map_bounds`(클라이언트 `UiMapAssignment`의 지도 월드 경계, 55행)와 `travel_teleports`(forever-db `Teleports` 중 도착 좌표가 있는 7행)를 같이 만든다. `travel_links`에는 정박지·포털의 월드 좌표 열이 붙는다.
@@ -767,3 +769,11 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - 효과 검색: `local_find_text kind=item`은 수치를 채운 `effect_resolved_ko`로 찾는다. 한글 한 글자 낱말('힘')은 2자 이상 낱말과 함께 쓰면 받는다.
 - 새 도구 `local_list`(TOOLS 끝, 선택 도구 허용 목록 끝): `kind=dungeon`(레벨대와 겹치는 던전·레이드, 생략하면 플레이어 레벨), `kind=gear`(slot, armor, stat, 요구 레벨, 허용 직업. 획득처 기록이 없는 행은 뺀다. 판매·퀘스트로만 얻는 장비는 그 NPC·퀘스트가 모두 반대 진영이면 뺀다. 레벨을 모르면 요구 레벨 전체. 능력치, 무기 DPS, 아이템 레벨 순), `kind=elites`(존 단위 정예·희귀 NPC. 아군은 뺀다. NPC 위치가 존 단위라 하위 지역으로는 좁히지 못한다). 기존 도구의 설명과 스키마는 바꾸지 않았다(프롬프트 접두 캐시 유지).
 - 훈련 비용: 전문기술 숙련 단계와 제조법의 비용은 21절을 본다(What's Training 전문기술 파일). 탈것 타기(초급 타기 33388 등) 비용은 원천을 확인하지 못했다 `[미검증]`. What's Training, forever-db, wago 어디에도 없다. wago `Trainer`/`TrainerSpell`은 클라이언트 DB2 가 아니다. `local_catalog kind=mount`는 이 공백을 note로 밝힌다.
+
+- 명예 계급 `pvp_ranks` (2026-12-04, CQ-109): 빌드 wago 단계가 클라이언트 업적 'Rank N'/'Hidden: Rank N'(`Achievement` enUS·koKR, 이미 받는 표)의 설명 문장에서 1~14계급의 진영별 영어·한국어 이름을 뽑는다. 아이템 `required_pvp_rank`는 계급 + 4 다 `[관찰]`(Grand Marshal's 장비 18, Private's 5, Sergeant's 7). `local_item`·판매 목록·탈것 목록은 `required_pvp_rank_info`(계급, 이름)를 붙이고, `local_list kind=pvp_rank`는 계급표와 계급별 보상 수·예시를 준다. 한국어 클라이언트에서 '장군'은 13계급(Warlord), 영어 General 은 12계급(전투사령관)이다. 3·10·11계급은 한국어 문장에 이름이 하나뿐이라 문장만으로는 진영을 알 수 없다. 이 계급은 계급 아이템(required_pvp_rank)의 한국어 이름 앞부분('<계급>의 …')으로 진영별 이름을 정한다. 영어 계급 이름이 진영별로 다르면 영어 접두로, 같으면(3계급 Sergeant) QuestieDB 판매 NPC 가 한 진영뿐인 아이템으로 가른다(근거는 `alliance_ko_basis`/`horde_ko_basis`). `[관찰]` 3계급 얼라이언스 '근위병'(Sergeant's Cape 16342 등), 호드 '수호병'(Sergeant's Cloak 16341 등), 10계급 두 진영 '부사령관', 11계급 두 진영 '사령관'. 근거가 없는 쪽은 비운다. 계급에 필요한 명예 점수·주간 순위 규칙은 로컬 원천에 없다 `[미검증]`(wago `PvpRank`/`HonorRank`는 HTTP 400, `CharTitles`에는 포에버 칭호만 있다).
+
+- 평판 할인(2026-12-04, 사용자 요청): 상인·교관 가격의 단계별 할인가를 계산해 준다. 할인율은 `local_mcp.REP_DISCOUNT_PCT` 한 곳(약간 우호 5%, 우호 10%, 매우 우호 15%, 확고한 동맹 20%, 클래식 규칙 가정, 포에버 값 `[미검증]`), 할인가 = 기본가 x (100 - 할인율) / 100, 코퍼 아래 버림 `[미검증]`.
+  - 대상 진영: `npcs.faction_template`(QuestieDB factionID, 빌드가 새로 담는 열) → `faction_templates.faction_id` → `factions`(평판이 있는 진영만, reputation_index >= 0). `[관찰]` 판매·교관 NPC 1,702명 중 1,417명에 템플릿이 있다. 예: 스톰윈드 요리 교관 3087 → 스톰윈드(72).
+  - 응답: `local_npc`는 판매 목록이 있으면 `rep_discount`(진영, 할인율 표, 프로필 평판이 있으면 플레이어 단계·할인율)와 1골드 이상 client 가격의 `price_by_standing`, 프로필 단계가 있으면 `price_viewer_text`. 교관이면 `rep_discount.applies_to`. 관측가(observed)는 이미 할인됐을 수 있어 표를 붙이지 않는다. `local_ability`는 짧은 `rep_discount_note`(사전 조회 6KB 상한 때문에 단계별 합계는 넣지 않음), `local_catalog kind=trainer`·`local_recipe`는 `cost_by_standing`, `kind=mount`는 판매 NPC 진영이 있으면 `price_by_standing`·`discount_faction`.
+  - 프로필 평판: 범주 `reputation`(애드온 State.lua, GetFactionInfo 의 standing 1~8)이 있으면 쓴다. 지금 서비스 로그에는 이 범주 수신 기록이 없다 `[관찰]`.
+  - 승마 교관(예: 5026 Horse Riding Trainer)은 FactionTemplate 35(일반 '아군', 평판 없음)라 어느 도시 평판으로 할인되는지 정하지 못한다 `[미검증]`. 승마 비용은 계속 노출하지 않는다. QuestieDB 가정 주석의 NPC 265756 값 1,052,631 코퍼는 1,000,000 / 0.95 = 1,052,631.6 과 같아, 100골드 상품을 5% 할인가로 거꾸로 계산한 값일 수 있다 `[추정]`.
