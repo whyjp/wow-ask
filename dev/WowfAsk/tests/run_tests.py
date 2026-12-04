@@ -4030,7 +4030,7 @@ def thr_rows(m):
 
 
 def sc_thread_panel():
-    print("[thread_panel] 좌측 세로 대화 패널: 10개 표시, 클릭 전환, 이름 바꾸기, 삭제 확인, 새 채팅 빈 대화 규칙, 접기 저장, 폭 재계산")
+    print("[thread_panel] 좌측 세로 대화 패널: 10개 표시(상한 15, 넘치면 휠), 클릭 전환, 이름 바꾸기, 삭제 확인, 새 채팅 빈 대화 규칙, 접기 저장, 폭 재계산")
     be = Backend(default={"delay": 0.5})
     m = new_mock("thread_panel", be)
     boot(m)
@@ -4042,9 +4042,9 @@ def sc_thread_panel():
     wait_idle(m)
     ids = [t0] + [U(A(m).ThreadCreate(L(f"대화 {i}"), True)) for i in range(1, 10)]
     db = db_of(m)
-    check("panel: 스레드 10개(최근 사용 순 상한)", len(db["threads"]) == 10 and len(db["order"]) == 10)
+    check("panel: 스레드 10개(상한 15 아래라 삭제 없음)", len(db["threads"]) == 10 and len(db["order"]) == 10 and A(m).THREAD_MAX == 15)
     rows = thr_rows(m)
-    check("panel: 10개 항목이 모두 표시(스크롤 없음), 안내 '최근 사용 순 10/10'", len(rows) == 10 and text(u.thrHint) == "최근 사용 순 10/10", text(u.thrHint))
+    check("panel: 기본 창에서 10개 항목이 모두 표시(스크롤 없음), 안내 '최근 사용 순 10/15'", len(rows) == 10 and text(u.thrHint) == "최근 사용 순 10/15", text(u.thrHint))
     check("panel: 최근 사용 순(새로 만든 대화가 앞, t0 가 맨 끝), 활성(t0) 항목만 강조 배경", text(rows[0].title) == "대화 9" and text(rows[-1].title) == "첫 대화 질문"
           and text(rows[0].when) == "방금" and rows[-1].frame._bdcolor[4] > 0.5 and rows[0].frame._bdcolor[4] == 0)
     # 배치: 패널은 대화 영역 왼쪽, 대화 영역은 오른쪽으로 폭을 줄임, 입력 줄 앵커는 그대로
@@ -4102,8 +4102,8 @@ def sc_thread_panel():
     check("panel: 취소 -> 유지", u.confirm._shown is False and r2_tid in db_of(m)["threads"] and len(thread_frames(m, "del")) == nd)
     r2["del"].Click(r2["del"])
     u.confirmOk.Click(u.confirmOk)
-    check("panel: 수락 -> THREAD del, 9개로, 안내 9/10", thread_frames(m, "del")[-1]["tid"] == r2_tid and r2_tid not in db_of(m)["threads"]
-          and len(thr_rows(m)) == 9 and text(u.thrHint) == "최근 사용 순 9/10")
+    check("panel: 수락 -> THREAD del, 9개로, 안내 9/15", thread_frames(m, "del")[-1]["tid"] == r2_tid and r2_tid not in db_of(m)["threads"]
+          and len(thr_rows(m)) == 9 and text(u.thrHint) == "최근 사용 순 9/15")
     # 새 채팅: 빈 대화면 그대로 + 알림
     A(m).SwitchThread(L(t0))
     A(m).NewChat()
@@ -4158,8 +4158,198 @@ def sc_thread_panel():
     check("panel: 층 표 일치(접기/펼치기/크기 변경 뒤)", not z_table_errors(m2), str(z_table_errors(m2)[:3]))
     u2.memBtn.Click(u2.memBtn)
     check("panel: 기억 패널을 열면 가림막이 대화 패널 위", zkey(m2, m2.g.WowfAskMemoryShield) > zkey(m2, u2.thr))
+    # 상한 15개까지 채우면(펼친 m2, 최소 창): 다 안 들어가는 만큼 휠로 넘김(한 화면 항목 수 = (패널 높이 - 위·아래 예약) / 항목 높이)
+    while len(db_of(m2)["order"]) < A(m2).THREAD_MAX:
+        A(m2).ThreadCreate(L(f"추가 {len(db_of(m2)['order'])}"), True)
+    cap = min(A(m2).THREAD_MAX, int((u2.thr._h - A(m2).THR_TOP - A(m2).THR_BOTTOM) // A(m2).THR_ROW))
+    rows = thr_rows(m2)
+    check("panel: 15개 -> 한 화면 항목 수만 표시, 안내 '최근 사용 순 15/15 · 휠'",
+          len(db_of(m2)["threads"]) == 15 and len(rows) == cap and cap < 15
+          and text(u2.thrHint) == "최근 사용 순 15/15 · 휠", f"{len(rows)} {cap} {text(u2.thrHint)}")
+    for _ in range(15):
+        u2.thr._scripts.OnMouseWheel(u2.thr, -1)
+    last_tid = [db_of(m2)["order"][k] for k in sorted(db_of(m2)["order"])][-1]
+    check("panel: 휠로 끝까지 넘기면 가장 오래 사용한 대화가 마지막 줄", U(thr_rows(m2)[-1].tid) == last_tid)
     common("thread_panel", m)
     common("thread_panel2", m2)
+
+
+def btn_label(b):
+    return text(b.waLabel) if b.waLabel is not None else (U(b._text) if b._text is not None else "")
+
+
+def confirm_fit(tag, m, n_lines):
+    """확인 팝업 높이 계산 단언: 잰 문구 높이와, 재지 못할 때의 최악(줄마다 두 줄로 접힘) 높이가 모두 버튼 위에 들어간다."""
+    u = A(m).ui
+    pad, line_h = A(m).CONFIRM_PAD_H, A(m).CONFIRM_LINE_H
+    measured = u.confirmText.GetStringHeight(u.confirmText)
+    check(f"{tag}: 잰 문구 높이 + 여백(위 16, 간격 8, 버튼 26, 아래 14) <= 팝업 높이", measured > 0 and measured + pad <= u.confirm._h,
+          f"{measured} + {pad} vs {u.confirm._h}")
+    worst = A(m).ConfirmHeightFor(n_lines, 0)
+    check(f"{tag}: 재지 못하면(0) 최악 {n_lines}줄 x 2 x 줄 높이 {line_h} + 여백이 높이 안", n_lines * 2 * line_h + pad <= worst
+          and worst >= A(m).ConfirmHeightFor(n_lines, measured), f"{worst}")
+
+
+def sc_thread_clear_all():
+    print("[thread_clear_all] 대화 목록 맨 아래 '모든 대화 삭제' (24.6): 빈 목록 비활성, 확인 팝업(취소=원복, 수락=삭제), THREAD del 수, 진행 중 질의 취소, 범위 밖 저장값 유지, 최소 창 배치")
+    be = Backend(default={"delay": 0.5})
+    m = new_mock("thread_clear_all", be)
+    boot(m)
+    m.slash("")
+    u = A(m).ui
+    b = u.thrClearAll
+    tt = m.g.GameTooltip
+    pt = b._point
+    check("clear_all: 버튼 '모든 대화 삭제', 패널 맨 아래 고정(BOTTOMLEFT 4,4), 폭 패널-8, 높이 THR_CLEAR_H",
+          btn_label(b) == "모든 대화 삭제" and m.lua.eval("WowfAsk.ui.thrClearAll._parent == WowfAsk.ui.thr") is True and U(pt[1]) == "BOTTOMLEFT" and pt[4] == 4 and pt[5] == 4
+          and b._w == A(m).THR_PW - 8 and b._h == A(m).THR_CLEAR_H, str((btn_label(b), U(pt[1]), pt[4], pt[5], b._w, b._h)))
+    hp = u.thrHint._points   # FontString:SetPoint(point, rel, relPoint, x, y)
+    check("clear_all: 안내 줄은 버튼 바로 위(겹치지 않음), 아래 예약 높이 THR_BOTTOM 안",
+          U(hp[1]) == "BOTTOMLEFT" and hp[5] >= 4 + A(m).THR_CLEAR_H and hp[5] + 14 <= A(m).THR_BOTTOM, str((U(hp[1]), hp[4], hp[5])))
+    # 빈 목록(빈 새 대화 하나뿐) -> 비활성 + 툴팁
+    check("clear_all: 처음(빈 대화 하나) -> 비활성(회색)", b._enabled is False and len(db_of(m)["order"]) == 1)
+    b._scripts.OnEnter(b)
+    check("clear_all: 비활성 툴팁 '삭제할 대화가 없습니다'", U(tt._text) == "삭제할 대화가 없습니다", U(tt._text or ""))
+    b._scripts.OnLeave(b)
+    n_del0 = len(thread_frames(m, "del"))
+    b._scripts.OnClick(b, L("LeftButton"))   # 비활성 버튼의 스크립트를 직접 불러도 아무 일 없음
+    check("clear_all: 비활성에서 눌러도 팝업·삭제 없음", u.confirm is None or u.confirm._shown is False)
+    check("clear_all: 비활성에서 THREAD del 없음", len(thread_frames(m, "del")) == n_del0)
+    # 내용 있는 대화 3개 + 빈 대화 1개
+    A(m).Ask("ask", L("첫 질문"))
+    wait_idle(m)
+    for i in range(2):
+        A(m).SwitchThread(A(m).ThreadCreate(None, True))
+        A(m).Ask("ask", L(f"질문 {i}"))
+        wait_idle(m)
+    A(m).NewChat()
+    m.lua.execute(L('WowfAskDB.includeMeta = false; WowfAskDB.persona = { name = "시험 페르소나" }; WowfAskDB.global.memory = false; '
+                    'WowfAskDB.size = { w = 900, h = 700 }; WowfAskDB.chars = WowfAskDB.chars or {}; WowfAskDB.chars.p1 = { x = 1 }'))
+    before = db_of(m)
+    old_tids = [before["order"][k] for k in sorted(before["order"])]
+    check("clear_all: 대화 4개(내용 3 + 빈 새 채팅 1) -> 버튼 켜짐", len(old_tids) == 4 and b._enabled is True)
+    b._scripts.OnEnter(b)
+    check("clear_all: 켜진 툴팁에 범위 명시('대화 목록의 모든 대화만 삭제', 설정·페르소나·기억 그대로)",
+          "대화 목록의 모든 대화만 삭제" in U(tt._text) and "페르소나" in U(tt._text) and "그대로" in U(tt._text), U(tt._text))
+    b._scripts.OnLeave(b)
+    # 1단계: 첫 클릭은 확인 팝업만
+    nd = len(thread_frames(m, "del"))
+    b.Click(b)
+    check("clear_all: 첫 클릭 -> 확인 팝업 '정말 지울까요? 대화 3개를 모두 삭제합니다.'(N = 내용 있는 대화, 빈 새 채팅 제외) + 범위 + 되돌릴 수 없음, 버튼 '모두 삭제'",
+          u.confirm._shown is True and "정말 지울까요? 대화 3개를 모두 삭제합니다." in text(u.confirmText)
+          and "설정, 페르소나, 기억 탭 정보는 그대로 둡니다." in text(u.confirmText) and "되돌릴 수 없습니다" in text(u.confirmText)
+          and "진행 중인 질문" not in text(u.confirmText) and btn_label(u.confirmOk) == "모두 삭제", text(u.confirmText))
+    confirm_fit("clear_all(3줄)", m, 3)
+    check("clear_all: 첫 클릭만으로는 아무것도 지우지 않음", len(thread_frames(m, "del")) == nd and len(db_of(m)["threads"]) == 4)
+    u.confirmCancel.Click(u.confirmCancel)
+    check("clear_all: 취소 -> 원복(팝업 닫힘, 4개 그대로, THREAD del 없음, 버튼 켜짐)",
+          u.confirm._shown is False and len(db_of(m)["threads"]) == 4 and len(thread_frames(m, "del")) == nd and b._enabled is True)
+    m.lua.execute(L("MOCK.lazyHeight = 1"))   # 클라이언트가 글자 높이를 아직 못 재는 경우(0)
+    b.Click(b)
+    check("clear_all: 문구 높이를 못 재면 팝업은 최악 줄 수 기준 높이", u.confirm._h == A(m).ConfirmHeightFor(3, 0) and u.confirm._h > 132, str(u.confirm._h))
+    u.confirmCancel.Click(u.confirmCancel)
+    # 취소 뒤 개별 삭제 팝업은 원래 문구·버튼으로 (모드가 남지 않음)
+    t_del = [r for r in thr_rows(m) if r["del"]._shown][0]
+    t_del["del"].Click(t_del["del"])
+    check("clear_all: 그 뒤 개별 삭제 팝업은 원래 '삭제' 버튼과 한 대화 문구", btn_label(u.confirmOk) == "삭제" and "대화를 삭제할까요?" in text(u.confirmText)
+          and u.confirm._h == 132, text(u.confirmText))
+    u.confirmCancel.Click(u.confirmCancel)
+    check("clear_all: 개별 삭제도 취소 -> 4개 그대로", len(db_of(m)["threads"]) == 4)
+    # 2단계: 수락
+    n_new = len(thread_frames(m, "new"))
+    b.Click(b)
+    u.confirmOk.Click(u.confirmOk)
+    after = db_of(m)
+    dels = [f["tid"] for f in thread_frames(m, "del")][nd:]
+    check("clear_all: 수락 -> THREAD del 프레임 수 == 지운 대화 수(4), 지운 tid 전부", len(dels) == 4 and sorted(dels) == sorted(old_tids), str(dels))
+    new_tid = U(A(m).activeTid)
+    check("clear_all: 빈 새 대화 하나(THREAD new 1개)로 시작, 이전 tid 없음, 활성 = 새 대화",
+          len(after["threads"]) == 1 and new_tid not in old_tids and list(after["threads"]) == [new_tid]
+          and after["activeTid"] == new_tid and len(thread_frames(m, "new")) == n_new + 1)
+    check("clear_all: 말풍선 0, 목록 1행, 안내 '최근 사용 순 1/15', 버튼 다시 비활성",
+          len(A(m).chat) == 0 and len(u.layout) == 0 and len(thr_rows(m)) == 1 and text(u.thrHint) == "최근 사용 순 1/15"
+          and b._enabled is False, f"{len(u.layout)} {text(u.thrHint)}")
+    check("clear_all: 완료 알림 '대화 3개를 삭제했습니다.'(빈 새 채팅은 세지 않음, THREAD del 은 4개)", ui(m, "notice") == "대화 3개를 삭제했습니다.", ui(m, "notice"))
+    check("clear_all: 범위 밖 저장값 불변(includeMeta, persona, global.memory, size, chars, thrCollapsed)",
+          after["includeMeta"] is False and after["persona"] == {"name": "시험 페르소나"} and after["global"]["memory"] is False
+          and after["global"]["schema"] == before["global"]["schema"] and after["size"] == before["size"]
+          and after["chars"]["p1"] == {"x": 1} and after.get("thrCollapsed") == before.get("thrCollapsed"))
+    check("clear_all: 메시지 색인 정리(threadChat 은 새 대화만)", len([k for k in m.to_py(A(m).threadChat)]) <= 1)
+    A(m).Ask("ask", L("삭제 뒤 새 질문"))
+    wait_idle(m)
+    q = frames(m, "Q")[-1]["fields"]
+    check("clear_all: 삭제 뒤 새 대화에서 바로 질문 가능(tid = 새 대화, tn=1), 버튼 다시 켜짐",
+          q.get("tid") == new_tid and q.get("tn") == "1" and b._enabled is True and len(A(m).chat) == 2, str(q))
+    # 진행 중 질의: 팝업에 안내, 수락하면 먼저 GIVEUP 그다음 THREAD del (서비스가 취소 질의를 스레드에 쓰지 않음)
+    be.default = {"delay": 30.0}
+    A(m).SwitchThread(A(m).ThreadCreate(L("다른 대화"), True))
+    A(m).Ask("ask", L("오래 걸리는 질문"))
+    m.advance(1.0)
+    busy_tid = U(A(m).state.q.tid)
+    check("clear_all: 질의 진행 중", A(m).state.busy is True)
+    b.Click(b)
+    check("clear_all: 진행 중이면 팝업에 '진행 중인 질문은 취소됩니다.'(4줄), N=2", "진행 중인 질문은 취소됩니다." in text(u.confirmText)
+          and "대화 2개를" in text(u.confirmText), text(u.confirmText))
+    confirm_fit("clear_all(4줄, 질의 중)", m, 4)
+    mark = len(m.lines)
+    order_n = len(db_of(m)["order"])
+    u.confirmOk.Click(u.confirmOk)
+    tail = [f for f in (parse(ln) for ln in m.lines[mark:]) if f]
+    kinds = [f["kind"] for f in tail]
+    del_tids = [f["fields"]["tid"] for f in tail if f["kind"] == "THREAD" and f["fields"].get("op") == "del"]
+    check("clear_all: 진행 중 -> GIVEUP 먼저, 그다음 THREAD del(진행 중 대화 포함 전부), 질의 끝남",
+          "GIVEUP" in kinds and kinds.index("GIVEUP") < kinds.index("THREAD") and busy_tid in del_tids
+          and len(del_tids) == order_n and A(m).state.busy is False, str(kinds))
+    check("clear_all: 진행 중 삭제 뒤에도 빈 새 대화 하나, 알림에 지운 수", len(db_of(m)["threads"]) == 1
+          and order_n == 2 and ui(m, "notice") == "대화 2개를 삭제했습니다.", ui(m, "notice"))
+    m.advance(35.0)
+    check("clear_all: 취소한 질의의 늦은 결과가 새 대화에 들어오지 않음", len(A(m).chat) == 0 and len(db_of(m)["threads"]) == 1)
+    # /wfa clearall 은 확인 없이 같은 동작
+    be.default = {"delay": 0.5}
+    A(m).Ask("ask", L("슬래시 시험"))
+    wait_idle(m)
+    nd2 = len(thread_frames(m, "del"))
+    m.slash("clearall")
+    check("clear_all: /wfa clearall -> 팝업 없이 삭제, THREAD del 1개", (u.confirm._shown is False) and len(thread_frames(m, "del")) == nd2 + 1
+          and len(db_of(m)["threads"]) == 1 and ui(m, "notice") == "대화 1개를 삭제했습니다.", ui(m, "notice"))
+    m.slash("clearall")
+    check("clear_all: 내용 있는 대화가 없을 때 /wfa clearall -> 알림 '삭제할 대화가 없습니다', 동작은 그대로(THREAD del 1개, 빈 대화 1개)",
+          ui(m, "notice") == "삭제할 대화가 없습니다" and len(thread_frames(m, "del")) == nd2 + 2 and len(db_of(m)["threads"]) == 1, ui(m, "notice"))
+    layout_check("clear_all", m)
+    check("clear_all: 층 표 일치", not z_table_errors(m), str(z_table_errors(m)[:3]))
+    common("thread_clear_all", m)
+    # 최소 창(640x520): 칩 줄이 가장 많이 접히고 미리보기를 연 상태에서도 패널(항목 1줄 이상 + 안내 + 버튼)이 대화 영역 높이 안
+    m2 = new_mock("thread_clear_all_min", Backend(default={"delay": 0.2}))
+    boot(m2)
+    m2.slash("")
+    u2 = A(m2).ui
+    for i in range(A(m2).THREAD_MAX):
+        A(m2).SwitchThread(A(m2).ThreadCreate(L(f"대화 {i}"), True))
+        A(m2).Ask("ask", L(f"질문 {i}"))
+        wait_idle(m2)
+    u2.frame.SetSize(u2.frame, A(m2).MIN_W, A(m2).MIN_H)
+    A(m2).OnResized()
+    TOP, BOT, ROW, CH = A(m2).THR_TOP, A(m2).THR_BOTTOM, A(m2).THR_ROW, A(m2).THR_CLEAR_H
+    for tag in ("미리보기 닫힘", "미리보기 열림"):
+        if tag == "미리보기 열림":
+            u2.info.Click(u2.info)
+        ph = u2.thr._h
+        rows = thr_rows(m2)
+        lr = rows[-1].frame
+        last_bottom = -lr._point[5] + lr._h   # 실제 배치된 마지막 항목의 아래 끝(패널 위에서부터)
+        check(f"clear_all(최소 창, {tag}): 대화 영역 높이 >= 위 예약 + 항목 1줄 + 아래 예약(안내+버튼) -> 패널이 대화 영역을 넘지 않음",
+              u2.chatH >= TOP + ROW + BOT and ph <= u2.chatH + 0.5 and -u2.thr._point[5] + ph <= u2.h,
+              f"chatH={u2.chatH} ph={ph} need={TOP + ROW + BOT}")
+        check(f"clear_all(최소 창, {tag}): 보이는 마지막 항목이 버튼·안내 영역 위에서 끝남, 버튼은 패널 안",
+              len(rows) >= 1 and last_bottom <= ph - BOT and 4 + CH <= ph, f"rows={len(rows)} last={last_bottom} limit={ph - BOT}")
+        check(f"clear_all(최소 창, {tag}): 항목이 다 안 들어가면 '휠', 버튼은 켜짐", (len(rows) == A(m2).THREAD_MAX or "휠" in text(u2.thrHint))
+              and u2.thrClearAll._enabled is True and u2.thrClearAll._shown is not False, text(u2.thrHint))
+    for _ in range(A(m2).THREAD_MAX):
+        u2.thr._scripts.OnMouseWheel(u2.thr, -1)
+    check("clear_all(최소 창): 휠로 끝까지 넘겨도 버튼 위치 그대로(맨 아래 고정)", U(u2.thrClearAll._point[1]) == "BOTTOMLEFT" and u2.thrClearAll._point[5] == 4
+          and text(thr_rows(m2)[-1].title) == "대화 0")
+    layout_check("clear_all(최소)", m2)
+    common("thread_clear_all_min", m2)
 
 
 def all_frames_under(f):
@@ -4393,32 +4583,33 @@ def sc_threads_limits():
     A(m).NewChat()
     A(m).SwitchThread(L(tid))
     check("ten: 대화별 스크롤 위치 유지(맨 위 -> 돌아와도 맨 위)", A(m).ui.scrollPos == 0 and A(m).ui.maxScroll > 0)
-    # LRU 10개 (24.2): 질문하거나 열면 맨 앞, 11개째 생성 시 가장 오래 사용하지 않은 것 삭제(활성·진행 중 제외)
-    check("lru: 상수 THREAD_MAX=10, 화면 표시 턴 THREAD_TURNS_SHOWN=10, 모델 전송 상한 HIST_SEND_MAX=4",
-          (A(m).THREAD_MAX, A(m).THREAD_TURNS_SHOWN, A(m).HIST_SEND_MAX) == (10, 10, 4))
+    # LRU 15개 (24.2): 질문하거나 열면 맨 앞, 16개째 생성 시 가장 오래 사용하지 않은 것 삭제(활성·진행 중 제외)
+    check("lru: 상수 THREAD_MAX=15(스레드 수), 화면 표시 턴 THREAD_TURNS_SHOWN=10(그대로), 모델 전송 상한 HIST_SEND_MAX=4",
+          (A(m).THREAD_MAX, A(m).THREAD_TURNS_SHOWN, A(m).HIST_SEND_MAX) == (15, 10, 4))
     for other in [k for k in db_of(m)["threads"] if k != tid]:   # 스크롤 시험에서 만든 빈 대화 정리
         A(m).ThreadDelete(L(other))
     nd0 = len(thread_frames(m, "del"))
-    c = [U(A(m).ThreadCreate(L(f"대화 {i}"), True)) for i in range(9)]
+    c = [U(A(m).ThreadCreate(L(f"대화 {i}"), True)) for i in range(14)]
     db = db_of(m)
-    check("lru: 10개까지는 삭제 없음, 활성 대화가 가장 오래 사용한 자리(맨 끝)", len(db["threads"]) == 10 and len(thread_frames(m, "del")) == nd0
+    check("lru: 15개까지는 삭제 없음, 활성 대화가 가장 오래 사용한 자리(맨 끝)", len(db["threads"]) == 15 and len(thread_frames(m, "del")) == nd0
           and [db["order"][k] for k in sorted(db["order"])][-1] == tid)
-    c.append(U(A(m).ThreadCreate(L("대화 9"), True)))
+    c.append(U(A(m).ThreadCreate(L("대화 14"), True)))
     db = db_of(m)
-    check("lru: 11개째 -> 활성 대화(맨 끝)는 보호, 그다음 오래된 대화 삭제 + THREAD del + 알림 한 줄",
-          len(db["threads"]) == 10 and tid in db["threads"] and c[0] not in db["threads"]
-          and thread_frames(m, "del")[-1]["tid"] == c[0] and "가장 오래 사용하지 않은 대화를 지웠습니다: 대화 0" in ui(m, "notice"), ui(m, "notice"))
+    check("lru: 16개째 -> 활성 대화(맨 끝)는 보호, 그다음 오래된 대화(대화 0) 하나만 삭제 + THREAD del + 알림 한 줄(상한 15)",
+          len(db["threads"]) == 15 and tid in db["threads"] and c[0] not in db["threads"] and all(x in db["threads"] for x in c[1:])
+          and len(thread_frames(m, "del")) == nd0 + 1
+          and thread_frames(m, "del")[-1]["tid"] == c[0] and "대화가 15개를 넘어 가장 오래 사용하지 않은 대화를 지웠습니다: 대화 0" in ui(m, "notice"), ui(m, "notice"))
     A(m).SwitchThread(L(c[1]))   # 열기만 해도 우선순위 상승
     db = db_of(m)
     check("lru: 열면 목록 맨 앞으로", db["order"][1] == c[1])
-    A(m).ThreadCreate(L("대화 10"), True)
-    A(m).ThreadCreate(L("대화 11"), True)
+    A(m).ThreadCreate(L("대화 15"), True)
+    A(m).ThreadCreate(L("대화 16"), True)
     db = db_of(m)
     dels = [f["tid"] for f in thread_frames(m, "del")]
-    check("lru: 연 대화(c1)는 남고 그다음 오래된 것(이전 활성 tid, c2) 순서로 삭제", len(db["threads"]) == 10 and c[1] in db["threads"]
+    check("lru: 연 대화(c1)는 남고 그다음 오래된 것(이전 활성 tid, c2) 순서로 삭제", len(db["threads"]) == 15 and c[1] in db["threads"]
           and tid not in db["threads"] and c[2] not in db["threads"] and dels[-2:] == [tid, c[2]], str(dels))
-    check("lru: 목록 안내 '최근 사용 순 10/10', 첫 항목은 방금 만든 대화", text(A(m).ui.thrHint).startswith("최근 사용 순 10/10")
-          and text(A(m).ui.thrRows[1].title) == "대화 11", text(A(m).ui.thrHint))
+    check("lru: 목록 안내 '최근 사용 순 15/15', 첫 항목은 방금 만든 대화", text(A(m).ui.thrHint).startswith("최근 사용 순 15/15")
+          and text(A(m).ui.thrRows[1].title) == "대화 16", text(A(m).ui.thrHint))
     common("threads_ten", m)
 
     big = ["가" * 700, "나" * 700, "다" * 700]   # 2100바이트 x 3 = 6300 > 3KB
@@ -4720,7 +4911,7 @@ def sc_thread_memory():
     A(m).ToggleMemory()
     check("thread_memory: 기억 패널 '대화 기억'/'대화 구분 전송' 체크(켜짐) + 보관 안내",
           u.threadMemCheck._checked is True and u.sendTidCheck._checked is True and text(u.threadMemLabel) == "대화 기억"
-          and text(u.threadMemNote) == "켜면 같은 대화의 최근 4턴(질문과 답 요약)이 답변 생성을 위해 전송되고, 대화는 최근 사용한 10개만 이 PC에 최대 30일 저장됩니다. 원격 저장소로 올리지 않습니다.")
+          and text(u.threadMemNote) == "켜면 같은 대화의 최근 4턴(질문과 답 요약)이 답변 생성을 위해 전송되고, 대화는 최근 사용한 15개만 이 PC에 최대 30일 저장됩니다. 원격 저장소로 올리지 않습니다.")
     check("thread_memory: 패널 층 표 일치", not z_table_errors(m), str(z_table_errors(m)[:3]))
     u.threadMemCheck.Click(u.threadMemCheck)
     A(m).ToggleMemory()
@@ -6676,7 +6867,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("state_taxi", sc_state_taxi), ("state_dirty", sc_state_dirty), ("state_panel", sc_state_panel),
              ("rpc_rules", sc_rpc_rules), ("rpc_exec", sc_rpc_exec), ("rpc_guard", sc_rpc_guard), ("state_budget", sc_state_budget), ("reputation", sc_reputation),
              ("multi_fast_deep", sc_multi_fast_deep), ("multi_variants", sc_multi_variants), ("window", sc_window),
-             ("localdb", sc_localdb), ("zorder", sc_zorder), ("drag", sc_drag), ("threads", sc_threads), ("threads_limits", sc_threads_limits), ("thread_panel", sc_thread_panel), ("ghost", sc_ghost), ("ghost_readonly", sc_ghost_readonly),
+             ("localdb", sc_localdb), ("zorder", sc_zorder), ("drag", sc_drag), ("threads", sc_threads), ("threads_limits", sc_threads_limits), ("thread_panel", sc_thread_panel), ("thread_clear_all", sc_thread_clear_all),("ghost", sc_ghost), ("ghost_readonly", sc_ghost_readonly),
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
              ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules),
              ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard),

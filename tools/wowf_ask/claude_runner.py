@@ -477,7 +477,7 @@ def validate_query(q: dict) -> dict:
     return res
 
 # ---------------------------------------------------------------- 스레드 메모리(L1) 입력 (계약 26.1~26.2, docs/19 5.3)
-THREAD_TURNS = 4             # 이전 대화 4턴. 10 은 스레드 수(LRU)이고 턴 수가 아니다
+THREAD_TURNS = 4             # 이전 대화 4턴. 스레드 수 상한(LRU)은 memory.THREADS_MAX 이고 턴 수와 별개다
 THREAD_RECENT_FULL = 4       # 4턴 모두 질문 200자 + 답 요약 400자
 THREAD_Q, THREAD_A = 200, 400
 THREAD_Q_OLD, THREAD_A_OLD = 80, 120   # (THREAD_RECENT_FULL 보다 앞선 턴이 있을 때만 쓰인다. 4턴 기준에서는 쓰이지 않음)
