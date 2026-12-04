@@ -12,6 +12,7 @@
   종류가 둘 이상이면 규칙으로 정한다(지명+지도 → 지명, 아이템+기술 → 둘 다, 아이템+제작법 → 둘 다). 셋 이상이거나 모르는 조합은 모호로 건너뛴다.
 - 의도 분류는 규칙 기반(모델 호출 없음): chain > quest > place > talent > spell > npc > item > dungeon > general.
 - 엔티티당 조회 최대 2개, 전체 최대 6개, 동시 실행, 전체 예산 1.0초(끝나지 않은 조회는 버린다). 어휘 적재(첫 호출 약 0.5초)는 예산 밖.
+- 퀘스트 하나가 id 로 정해지고 미완료 연퀘(3단계 이상)이면 local_quest_series 를 하나 더 부른다(엔티티 상한과 별도, docs/14 36절).
 """
 from __future__ import annotations
 
@@ -104,9 +105,57 @@ LOOT_HINT = "보스별 대표 드롭(loot)은 사전 조회에서 뺐다. 필요
 EXTRAS_HINT = "보스 위치(place)와 던전 몬스터 목록(mobs)은 사전 조회에서 뺐다. 필요하면 local_dungeon 을 직접 부른다."
 
 
+SERIES_HINT = "단계는 한 줄씩 줄였다(완료 NPC 좌표와 보상 생략). 필요하면 local_quest_series 를 직접 부른다."
+
+
+def _series_line(s: dict) -> str:
+    """시리즈 단계 한 줄: '1. 이름(id) Lv25/17 시작NPC@지도 x,y → 완료NPC [progress] 선행[...] 갈래[...]'."""
+    if not isinstance(s, dict):
+        return str(s)
+    lv = "/".join(str(s[k]) for k in ("level", "min_level") if s.get(k) is not None)
+    out = f"{s.get('n')}. {s.get('name')}({s.get('id')})" + (f" Lv{lv}" if lv else "")
+    st, en = s.get("start"), s.get("end")
+    if isinstance(st, dict):
+        out += f" {st.get('name') or st.get('kind')}"
+        if st.get("x") is not None:
+            out += f"@{st.get('map_name') or st.get('ui_map_id')} {st['x']},{st['y']}"
+    if isinstance(en, dict):
+        out += f" → {en.get('name') or en.get('kind')}" + (f"@{en['map_name']}" if en.get("map_name") and
+                                                              en.get("map_name") != (st or {}).get("map_name") else "")
+    for k, label in (("progress", ""), ("pre", "선행"), ("pre_mode", ""), ("pre_outside", "밖선행"), ("next_branches", "갈래"),
+                     ("exclusive_with", "택일"), ("other_series", "다른시리즈")):
+        v = s.get(k)
+        if v not in (None, [], ""):
+            if k == "pre_outside":
+                v = [x.get("id") for x in v if isinstance(x, dict)]
+            out += f" [{label}{json.dumps(v, ensure_ascii=False, separators=(',', ':')).strip(chr(34))}]"
+    return out
+
+
+def _trim_series(body: str) -> str:
+    try:
+        d = json.loads(body)
+    except ValueError:
+        return body
+    if not isinstance(d, dict) or not isinstance(d.get("steps"), list):
+        return body
+    d["steps"] = [_series_line(s) for s in d["steps"]]
+    for st in d.get("start") or []:
+        if isinstance(st, dict) and isinstance(st.get("start"), dict):
+            st["start"].pop("kind", None)
+    cur = d.get("curated")
+    if isinstance(cur, dict) and isinstance(cur.get("steps"), list):        # 위키 체인 단계는 순서·이름·진행·요구 조건만
+        cur["steps"] = [{k: x.get(k) for k in ("ordinal", "quest_id", "name_ko", "requires", "progress", "branches")
+                         if x.get(k) not in (None, "")} for x in cur["steps"] if isinstance(x, dict)]
+    d["steps_hint"] = SERIES_HINT
+    return json.dumps(d, ensure_ascii=False, separators=(",", ":"))
+
+
 def _trim_for_block(tool: str, body: str) -> str:
     """사전 조회 블록(MAX_BLOCK_BYTES)용으로 응답을 줄인다. local_dungeon 은 보스별 드롭(loot)이 커서 보스 이름만 남긴다
-    (도구를 직접 부른 응답은 그대로). JSON 이 아니면 그대로."""
+    (도구를 직접 부른 응답은 그대로). local_quest_series 는 단계를 한 줄씩으로 줄인다. JSON 이 아니면 그대로."""
+    if tool.endswith("__local_quest_series"):
+        return _trim_series(body)
     if not tool.endswith("__local_dungeon"):
         return body
     try:
@@ -166,10 +215,11 @@ class PrefetchResult:
         notes_line = _notes_line(notes)
         reserve = min(len(notes_line.encode("utf-8")) + 1, NOTES_RESERVE) if notes_line else 0
         per = max(300, (cap - len(head.encode("utf-8")) - reserve) // len(ok) - 80)
+        caps = _lend(per, [len(b.encode("utf-8")) for b in bodies])
         parts = []
-        for c, body in zip(ok, bodies):
+        for c, body, cap_i in zip(ok, bodies, caps):
             line = f"- {c.tool.replace('mcp__', '').replace('__', '.')}({json.dumps(c.args, ensure_ascii=False)}): " \
-                   f"{_cut(body, per)}"
+                   f"{_cut(body, cap_i)}"
             parts.append(line)
         if notes_line:                                    # 본문 뒤, 블록의 남은 예산 안에서만(본문이 먼저)
             left = cap - len((head + "\n".join(parts)).encode("utf-8")) - 1
@@ -199,6 +249,19 @@ class PrefetchResult:
 
 NOTES_HEAD = "- 포에버 확인 메모(위 조회 전체에 해당, 한 번만 표시. 기반 데이터와 다르면 메모를 따르고 등급을 함께 밝힌다): "
 NOTES_RESERVE = 250        # 본문 예산에서 메모 몫으로 먼저 떼어 두는 바이트(본문은 나머지를 나눠 쓰고, 메모는 블록의 남은 예산까지 쓴다)
+
+
+def _lend(per: int, sizes: list) -> list:
+    """호출마다 본문 상한. 기본은 똑같이 per 이고, per 보다 짧은 본문이 남긴 몫을 per 를 넘는 본문에 작은 것부터 고르게 빌려준다.
+    넘는 본문이 없거나 남는 몫이 없으면 모두 per 다(연퀘 시리즈처럼 긴 본문이 짧은 조회 옆에서 잘리지 않게)."""
+    slack = sum(max(0, per - n) for n in sizes)
+    caps = [per] * len(sizes)
+    big = sorted((i for i, n in enumerate(sizes) if n > per), key=lambda i: sizes[i])
+    for k, i in enumerate(big):
+        give = min(sizes[i] - per, slack // (len(big) - k))
+        caps[i] += give
+        slack -= give
+    return caps
 
 
 def _notes_line(notes: list) -> str:
@@ -333,6 +396,9 @@ class Prefetcher:
                 continue
             matches.append(("/".join(sorted(kinds)), name))
             calls += ent[:MAX_PER_ENTITY]
+        sc = self._series_call(calls)
+        if sc is not None:
+            calls.append(sc)
         tc = self._talent_call(text, calls)
         if tc is not None:
             matches.append(("talent", tc.entity))
@@ -343,6 +409,28 @@ class Prefetcher:
             calls.append(ac)
         intent = self._intent(matches, text)
         return intent, matches, calls[:MAX_CALLS], skipped
+
+    def _series_call(self, calls: list):
+        """퀘스트 하나가 id 로 확정됐고(local_quest {id}) 그 연퀘가 SERIES_MIN 단계 이상이며 아직 완료하지 않았으면 local_quest_series 한 번.
+        질문에 '연퀘' 같은 낱말이 없어도(예: '○○ 완료했어?') 미완료 연퀘면 전체 단계를 함께 본다(docs/14 36절). 엔티티당 2개 상한과 별도."""
+        qs = [c for c in calls if c.tool.endswith("__local_quest") and isinstance(c.args.get("id"), int)]
+        if len(qs) != 1 or len(calls) >= MAX_CALLS or not self.db:
+            return None
+        try:
+            import local_mcp
+            srv = local_mcp.LocalServer(self.db, faction=self.faction, race=self.race, klass=self.klass,
+                                        profile=self.profile, level=self.level)
+            srv._begin({})
+            qid = qs[0].args["id"]
+            total, _pos, _head = srv._series_size(qid)
+            if total < local_mcp.SERIES_MIN:
+                return None
+            pp = srv._player_progress()
+            if pp is not None and qid in pp["done"]:
+                return None
+        except Exception:
+            return None
+        return Call("mcp__wowlocal__local_quest_series", {"id": qid}, qs[0].entity)
 
     def _slang_calls(self, word: str, text: str, calls: list) -> list:
         """주제어(속칭)가 위키에서 풀린 뒤 로컬 도구로 이어 볼 한 번. 해당 없으면 빈 목록."""

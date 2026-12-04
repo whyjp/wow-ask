@@ -246,6 +246,40 @@ _QUEST_9 = '9) 순찰: roaming:true NPC는 한 점으로 단정하지 말고 rou
 _QUEST_10 = '10) 제출 아이템: acquire 의 거래 가능·제작·드롭률로 빠른 길을 말하고 시세·경매장 관행은 출처 없이 단정하지 않는다. '
 
 
+_SERIES_POSITIVE = {"CQ-057"}       # 평가 세트에서 연퀘 신호가 켜지는 유일한 문항(하이잘 연퀘 시작 위치 질문)
+
+
+class SeriesNoticeTest(unittest.TestCase):
+    """연퀘 신호(series_signal)와 안내(SERIES_NOTICE): 범주 하네스와 독립, 평가 세트에서는 CQ-057 하나만 켜진다."""
+
+    @classmethod
+    def setUpClass(cls):
+        d = json.loads(_EVAL_SET.read_text(encoding="utf-8"))
+        cls.qs = {q["id"]: q["question"] for q in d["questions"]}
+
+    def test_only_expected_eval_questions_hit(self):
+        self.assertEqual({i for i, t in self.qs.items() if C.series_signal(t)}, _SERIES_POSITIVE)
+
+    def test_signal_words(self):
+        for t in ("이 퀘 연퀘야?", "연속 퀘스트 전체 단계 알려줘", "퀘스트 체인 어디서 시작해", "이거 시작하는 방법", "퀘스트 루트 짜줘"):
+            self.assertTrue(C.series_signal(t), t)
+        for t in ("던전 루팅 순서", "장의사의 신부 완료했어?", "오늘 점심 뭐 먹지", "몇 레벨부터 가?"):
+            self.assertFalse(C.series_signal(t), t)
+
+    def test_notice_short_and_points_to_tool(self):
+        self.assertLessEqual(len(C.SERIES_NOTICE), 200)
+        for w in ("local_quest_series", "progress", "player_state", "시작 유의점", "지역별 루트", "보상 요약"):
+            self.assertIn(w, C.SERIES_NOTICE)
+        h = C.harness_for({"text": "장의사의 신부 연퀘 처음부터 알려줘"})
+        self.assertIn("[퀘스트 하네스]", h)
+        self.assertTrue(h.endswith(C.SERIES_NOTICE))
+        self.assertNotIn(C.SERIES_NOTICE, C.harness_for({"text": "장의사의 신부 완료했어?"}))
+
+    def test_quest_harness_unchanged_within_budget(self):
+        self.assertNotIn("local_quest_series", C.QUEST_HARNESS)          # 1000자 예산(994자)이라 퀘스트 하네스는 그대로 둔다
+        self.assertLessEqual(len(C.QUEST_HARNESS), 1000)
+
+
 class ScopeNoticeTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -279,6 +313,10 @@ class ScopeNoticeTest(unittest.TestCase):
                 continue
             h = C.harness_for({"text": t})
             p = C.plan_for(t)
+            if cid in _SERIES_POSITIVE:     # 연퀘 안내(docs/14 36절)는 연퀘 낱말 질문 끝에 한 번만 붙는다. 빼면 변경 전과 같아야 한다
+                self.assertTrue(h.endswith(C.SERIES_NOTICE), cid)
+                self.assertEqual(h.count(C.SERIES_NOTICE), 1, cid)
+                h = h[: -len(C.SERIES_NOTICE)]
             self.assertEqual(h, C.harness_prompt(p.categories, p.mode), cid)
             if "quest" in p.categories:     # 4-3: 변경 전 해시 + QUEST_HARNESS 8번 문장만 추가. 그 문장을 빼면 변경 전과 같아야 한다
                 self.assertEqual(h.count(_QUEST_8), 1, cid)

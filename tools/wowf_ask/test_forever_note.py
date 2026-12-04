@@ -261,7 +261,7 @@ class TestToolResponses(DbCase):
 
     def test_tool_definitions_unchanged(self):
         self.assertNotIn("forever_note", json.dumps(LM.TOOLS, ensure_ascii=False))
-        self.assertEqual(LM.TOOLS[-1]["name"], "local_recipe_range")
+        self.assertEqual(LM.TOOLS[-1]["name"], "local_quest_series")          # docs/14 36절. 연퀘 도구 설명에도 메모 문구는 없다
 
     def test_table_is_read_once_and_cached(self):
         s = self.srv(self.with_notes)

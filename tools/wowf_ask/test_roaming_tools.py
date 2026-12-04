@@ -76,8 +76,9 @@ class Base(unittest.TestCase):
 
 class Roaming(Base):
     def test_tools_definition_unchanged(self):
-        h = hashlib.sha256(json.dumps(LM.TOOLS[:-3], ensure_ascii=False, sort_keys=False).encode()).hexdigest()
-        self.assertEqual([t["name"] for t in LM.TOOLS[-3:]], ["local_zone_xp", "local_npc_absent", "local_recipe_range"])      # 새 도구는 맨 끝에만 붙는다(docs/28)
+        h = hashlib.sha256(json.dumps(LM.TOOLS[:-4], ensure_ascii=False, sort_keys=False).encode()).hexdigest()
+        self.assertEqual([t["name"] for t in LM.TOOLS[-4:]], ["local_zone_xp", "local_npc_absent", "local_recipe_range",
+                                                             "local_quest_series"])      # 새 도구는 맨 끝에만 붙는다(docs/28)
         self.assertEqual(h, TOOLS_SHA256)
 
     def test_npc_roaming_keys_at_end(self):

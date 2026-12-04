@@ -376,6 +376,20 @@ def npc_absent_signal(text: str) -> bool:
                for k, rx in enumerate(_ABSENT_PATTERNS) for m in rx.finditer(t))
 
 
+# ---------------------------------------------------------------- 연퀘(퀘스트 시리즈) 신호와 안내(docs/14 36절)
+# 퀘스트 하네스는 1000자 예산이 거의 찼다(994자). 연퀘 규약은 local_quest_series 도구 설명에 두고, 질문에 연퀘 낱말이 있을 때만 이 한 문장을 붙인다.
+# 연퀘 낱말이 없는 질문('○○ 완료했어?')은 사전 조회(local_quest_series)와 local_quest 의 series_hint 가 데이터로 이끈다.
+_SERIES_RE = re.compile(r"연퀘|연속 ?퀘|연계 ?퀘|퀘스트 ?(?:시리즈|체인)|시리즈 ?퀘|체인 ?퀘|전체 ?단계|몇 ?단계|시작(?:하는)? ?(?:방법|법)|퀘 ?루트|퀘스트 ?루트")
+SERIES_NOTICE = (
+    " [연퀘 안내] 연퀘·전체 단계·시작 방법 질문은 퀘스트 id 로 local_quest_series 를 읽고 단계 개요, 현재 위치(progress, 없으면 player_state), "
+    "시작 유의점, 지역별 루트, 보상 요약 순으로 답한다. ")
+
+
+def series_signal(text: str) -> bool:
+    """연퀘(퀘스트 시리즈) 단계·시작·루트를 묻는 질문인지(키워드, 모델 호출 없음). 순수 함수."""
+    return bool(_SERIES_RE.search(str(text or "")))
+
+
 def harness_for(q: dict) -> str:
     """질문 dict 에서 하네스 문자열을 만든다(자유 질문과 프리셋 모두). 범위 밖 신호가 있으면 범주와 무관하게 SCOPE_NOTICE 를 끝에 한 번 덧붙인다."""
     text = (q or {}).get("text", "")
@@ -383,4 +397,6 @@ def harness_for(q: dict) -> str:
     out = harness_prompt(p.categories, p.mode)
     if npc_absent_signal(text):
         out += ABSENT_NOTICE
+    if series_signal(text):
+        out += SERIES_NOTICE
     return out + SCOPE_NOTICE if scope_signals(text) else out

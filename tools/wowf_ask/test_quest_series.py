@@ -1,0 +1,428 @@
+"""연퀘(퀘스트 시리즈) 자동 도출 시험(docs/14 36절): local_quest_series 도구, local_quest 의 series_hint, 사전 조회, 하네스 신호.
+
+합성 DB(tools/wowf_db/build.py 스키마에 시험용 퀘스트를 넣는다)로 선형·분기·순환·단일·위키 체인 우선·반복 제외·길이 상한을 보고,
+실제 DB(data/db/local.sqlite 또는 WOWF_REAL_DB, gitignore)가 있으면 퀘스트 253 시리즈(그늘숲 15단계)를 읽기 전용으로 본다.
+네트워크·LLM 없음.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import sqlite3
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent / "wowf_db"))
+
+import build as B  # noqa: E402
+import claude_runner as cr  # noqa: E402
+import local_mcp as LM  # noqa: E402
+import prefetch as PF  # noqa: E402
+import test_build as TB  # noqa: E402
+
+LIMIT = 12 * 1024
+REAL = Path(os.environ.get("WOWF_REAL_DB") or HERE.parents[1] / "data" / "db" / "local.sqlite")
+ALLY, HORDE = 1, 2                       # race_mask: 인간, 오크
+
+# 시험 퀘스트: (id, 이름, 레벨, 최소 레벨, pre_group, pre_single, next, 시작 NPC, 완료 NPC, race_mask, 반복, 택일, 보상)
+QUESTS = [
+    # 선형 1001→1002→1003→1004 (1003 부터 지도가 바뀐다)
+    (1001, "선형 하나", 10, 8, [], [], 1002, 9001, 9001, ALLY, None, [], [5001]),
+    (1002, "선형 둘", 11, 8, [], [1001], None, 9001, 9002, ALLY, None, [], []),
+    (1003, "선형 셋", 12, 9, [], [1002], 1004, 9002, 9002, ALLY, None, [], []),
+    (1004, "선형 넷", 12, 9, [], [1003], None, 9002, 9001, ALLY, None, [], [5001, 5002, 5003, 5004]),
+    # 분기: 2001 → 2002, 2003(택일 아님, 둘 다) → 2004(둘 다 필요)
+    (2001, "분기 머리", 20, 18, [], [], None, 9001, 9001, ALLY, None, [], []),
+    (2002, "분기 왼쪽", 20, 18, [], [2001], None, 9001, 9001, ALLY, None, [2003], []),
+    (2003, "분기 오른쪽", 20, 18, [], [2001], None, 9001, 9001, ALLY, None, [2002], []),
+    (2004, "분기 합류", 21, 18, [2002, 2003], [], None, 9001, 9001, ALLY, None, [], []),
+    # 순환(원천 오류): 3001 → 3002 → 3003 → 3001
+    (3001, "순환 하나", 30, 25, [], [3003], 3002, 9001, 9001, ALLY, None, [], []),
+    (3002, "순환 둘", 30, 25, [], [3001], 3003, 9001, 9001, ALLY, None, [], []),
+    (3003, "순환 셋", 30, 25, [], [3002], 3001, 9001, 9001, ALLY, None, [], []),
+    # 단일 퀘스트와 둘짜리
+    (4001, "혼자", 5, 1, [], [], None, 9001, 9001, ALLY, None, [], []),
+    (4002, "둘 하나", 5, 1, [], [], 4003, 9001, 9001, ALLY, None, [], []),
+    (4003, "둘 둘", 5, 1, [], [4002], None, 9001, 9001, ALLY, None, [], []),
+    # 반복 퀘스트(일일·주간 구분은 원천에 없다)가 중간에 있으면 그 뒤로 이어지지 않는다
+    (5101, "반복 앞", 40, 35, [], [], 5102, 9001, 9001, ALLY, None, [], []),
+    (5102, "반복 가운데", 40, 35, [], [5101], 5103, 9001, 9001, ALLY, 1, [], []),
+    (5103, "반복 뒤", 40, 35, [], [5102], None, 9001, 9001, ALLY, None, [], []),
+    # 다른 진영 전용 단계는 뺀다
+    (6001, "진영 하나", 15, 10, [], [], 6002, 9001, 9001, ALLY, None, [], []),
+    (6002, "진영 호드", 15, 10, [], [6001], None, 9001, 9001, HORDE, None, [], []),
+    (6003, "진영 셋", 15, 10, [], [6001], None, 9001, 9001, ALLY, None, [], []),
+    (6004, "진영 넷", 15, 10, [], [6003], None, 9001, 9001, ALLY, None, [], []),
+]
+LONG = list(range(7001, 7041))           # 40단계 선형(상한 25 시험)
+
+
+def _row(q):
+    qid, name, lv, mn, grp, sgl, nxt, st, en, rm, rep, exc, rew = q
+    return (qid, name, name + " EN", lv, mn, rm, 10, 1429, "npc", st, "npc", en,
+            json.dumps({"npc": [st], "object": [], "item": []}), json.dumps({"npc": [en], "object": []}),
+            json.dumps(grp), json.dumps(sgl), nxt, json.dumps(rew), rep, json.dumps(exc))
+
+
+def build_db(path: Path) -> None:
+    t = B.transform(dict(TB.RAW), log=lambda *a: None)
+    B.write_sqlite(t, {"source": "QuestieDB", "source_sha": TB.SHA, "schema": 1}, path)
+    con = sqlite3.connect(path)
+    cols = "id, name_ko, name_en, level, min_level, race_mask, zone_id, ui_map_id, starter_kind, starter_id, ender_kind, ender_id, " \
+           "starters, enders, pre_quest_group, pre_quest_single, next_quest, reward_items, repeatable, exclusive_to"
+    rows = [_row(q) for q in QUESTS]
+    for i, qid in enumerate(LONG):
+        rows.append(_row((qid, f"긴 {i + 1}", 50, 45, [], [qid - 1] if i else [], qid + 1 if i + 1 < len(LONG) else None,
+                          9001, 9001, ALLY, None, [], [])))
+    con.executemany(f"INSERT INTO quests({cols}) VALUES({','.join('?' * 20)})", rows)
+    con.executemany("INSERT INTO names_ko(kind, id, name_ko, name_en, in_data) VALUES('quest', ?, ?, ?, 1)",
+                    [(r[0], r[1], r[2]) for r in rows])
+    for nid, nm in ((9001, "가 NPC"), (9002, "나 NPC")):
+        con.execute("INSERT INTO npcs(id, name_ko, name_en, friendly_to) VALUES(?, ?, ?, 'AH')", (nid, nm, nm + " EN"))
+    con.execute("INSERT INTO locations(kind, id, ui_map_id, x, y, area_id, status, role) VALUES('npc', 9001, 1431, 10.5, 20.5, 10, 'ok', 'spawn')")
+    con.execute("INSERT INTO locations(kind, id, ui_map_id, x, y, area_id, status, role) VALUES('npc', 9002, 1432, 30.5, 40.5, 38, 'ok', 'spawn')")
+    for iid in (5001, 5002, 5003, 5004):
+        con.execute("INSERT OR IGNORE INTO items(id, name_ko, name_en) VALUES(?, ?, ?)", (iid, f"보상 {iid}", f"Reward {iid}"))
+    con.execute("CREATE TABLE IF NOT EXISTS areas(kind TEXT, id INTEGER, name_ko TEXT, name_en TEXT, parent_id INTEGER, "
+                "continent_id INTEGER, exploration_level INTEGER, faction_group_mask INTEGER, flags INTEGER, PRIMARY KEY(kind, id))")
+    con.execute("INSERT OR REPLACE INTO areas(kind, id, name_ko, name_en) VALUES('uimap', 1431, '그늘숲', 'Duskwood')")
+    con.execute("INSERT OR REPLACE INTO areas(kind, id, name_ko, name_en) VALUES('uimap', 1432, '모단 호수', 'Loch Modan')")
+    con.execute("CREATE TABLE IF NOT EXISTS forever_notes(kind TEXT, id INTEGER, ord INTEGER, note_id TEXT, note TEXT, status TEXT, page TEXT)")
+    con.execute("INSERT INTO forever_notes VALUES('quest', 1002, 1, 'q1002', '시험 메모: 1002 완료 NPC가 다르다.', 'unverified', 'guides/t.md')")
+    con.commit()
+    con.close()
+
+
+def add_curated(path: Path) -> None:
+    con = sqlite3.connect(path)
+    con.execute("CREATE TABLE IF NOT EXISTS chains(id TEXT PRIMARY KEY, name_ko TEXT, name_en TEXT, summary TEXT, sources_json TEXT, "
+                "updated TEXT, pages_json TEXT)")
+    con.execute("CREATE TABLE IF NOT EXISTS chain_steps(chain_id TEXT NOT NULL, faction TEXT NOT NULL, ordinal INTEGER NOT NULL, "
+                "quest_id INTEGER, name_ko TEXT, name_en TEXT, giver_kind TEXT, giver_id INTEGER, giver_name TEXT, zone TEXT, map_id INTEGER, "
+                "x REAL, y REAL, objective TEXT, requires TEXT, rewards TEXT, notes TEXT, status TEXT, source_idx INTEGER, "
+                "branches_json TEXT, segment TEXT, repeatable INTEGER, alt_locations_json TEXT, page TEXT, PRIMARY KEY(chain_id, faction, ordinal))")
+    con.execute("INSERT INTO chains VALUES('test-chain', '시험 체인', 'Test Chain', '요약', '{}', '2026-12-05', '[]')")
+    for i, qid in enumerate((1001, 1002, 1003, 1004), 1):
+        con.execute("INSERT INTO chain_steps(chain_id, faction, ordinal, quest_id, name_ko, requires, notes, status) "
+                    "VALUES('test-chain', 'Alliance', ?, ?, ?, ?, ?, 'verified')", (i, qid, f"위키 {i}", "레벨 8 이상" if i == 1 else None,
+                                                                                    "사람이 쓴 유의점" if i == 1 else None))
+    con.commit()
+    con.close()
+
+
+def profile(path: Path, done=(), log=()) -> Path:
+    path.write_text(json.dumps({"pid": "abcd1234", "created": 1, "updated": 1, "notes": [], "wants": [],
+                                "cats": {"quests_done": {"v": 1, "t": 1, "n": len(done), "received": 1, "data": list(done)},
+                                         "quests": {"v": 1, "t": 1, "n": len(log), "received": 1,
+                                                    "data": [{"id": q, "lv": 10, "done": 0, "zone": "", "obj": ""} for q in log]}}},
+                               ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+def call(db, name, args, **kw):
+    r = LM.LocalServer(db, **kw).handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                         "params": {"name": name, "arguments": args}})["result"]
+    t = r["content"][0]["text"]
+    assert len(t.encode("utf-8")) <= LIMIT, len(t.encode("utf-8"))
+    return r["isError"], (t if r["isError"] else json.loads(t))
+
+
+KEYS = ["source", "viewer_faction", "faction_filtered", "kind", "target", "is_series", "length", "position", "shape", "heads", "tails"]
+
+
+class Synthetic(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = Path(tempfile.mkdtemp(prefix="wowf_series_"))
+        cls.db, cls.cur = cls.dir / "s.sqlite", cls.dir / "cur.sqlite"
+        build_db(cls.db)
+        shutil.copy(cls.db, cls.cur)
+        add_curated(cls.cur)
+        LM._SERIES_GRAPHS.clear()
+
+    @classmethod
+    def tearDownClass(cls):
+        LM._SERIES_GRAPHS.clear()
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def s(self, qid, db=None, **kw):
+        kw.setdefault("faction", "Alliance")
+        err, d = call(db or self.db, "local_quest_series", {"id": qid}, **kw)
+        self.assertFalse(err, d)
+        return d
+
+    def ids(self, d):
+        return [x["id"] for x in d["steps"]]
+
+    # ---- 모양
+    def test_linear(self):
+        d = self.s(1003)
+        self.assertEqual(list(d)[:len(KEYS)], KEYS)                    # 키 순서 불변
+        self.assertEqual(self.ids(d), [1001, 1002, 1003, 1004])
+        self.assertEqual((d["is_series"], d["length"], d["position"], d["shape"]), (True, 4, "3/4", "linear"))
+        self.assertEqual([h["id"] for h in d["heads"]], [1001])
+        self.assertEqual([t["id"] for t in d["tails"]], [1004])
+        self.assertEqual(d["order_source"], LM.SERIES_SOURCE)
+        self.assertNotIn("truncated", d)
+        s1 = d["steps"][0]
+        self.assertEqual((s1["n"], s1["kind"], s1["level"], s1["min_level"]), (1, "quest", 10, 8))
+        self.assertEqual({k: s1["start"][k] for k in ("id", "name", "ui_map_id", "map_name", "x", "y")},
+                         {"id": 9001, "name": "가 NPC", "ui_map_id": 1431, "map_name": "그늘숲", "x": 10.5, "y": 20.5})
+        self.assertEqual(s1["end"], "same_as_start")
+        self.assertEqual(s1["rewards"], ["보상 5001"])
+        self.assertEqual(d["steps"][3]["rewards"], ["보상 5001", "보상 5002", "보상 5003", "외 1개"])
+        self.assertNotIn("pre", d["steps"][1])                          # 바로 앞 단계가 유일한 선행이면 생략
+        # 시작 유의점: 머리 퀘스트의 최소 레벨·진영·시작 NPC 좌표. 평판·소지 아이템은 DB 에 없다고 밝힌다
+        st = d["start"][0]
+        self.assertEqual((st["quest"], st["min_level"], st["faction"], st["start"]["id"]), (1001, 8, "Alliance", 9001))
+        self.assertIn("확인하지 못한다", d["start_unknown"])
+        # 루트: 단계 순서대로 지도가 바뀌는 곳마다 한 구간(완료 지점 포함)
+        self.assertEqual(d["route"], [{"ui_map_id": 1431, "map_name": "그늘숲", "steps": [1, 2]},
+                                      {"ui_map_id": 1432, "map_name": "모단 호수", "steps": [2, 4]},
+                                      {"ui_map_id": 1431, "map_name": "그늘숲", "steps": [4, 4]}])
+        self.assertFalse(d["progress"]["available"])
+        self.assertIn("player_state", d["progress"]["note"])
+
+    def test_same_series_from_any_member(self):
+        for q in (1001, 1002, 1004):
+            self.assertEqual(self.ids(self.s(q)), [1001, 1002, 1003, 1004], q)
+
+    def test_branch_and_join(self):
+        d = self.s(2004)
+        self.assertEqual(self.ids(d), [2001, 2002, 2003, 2004])
+        self.assertEqual(d["shape"], "branched")
+        by = {x["id"]: x for x in d["steps"]}
+        self.assertEqual(by[2001]["next_branches"], [2002, 2003])
+        self.assertEqual((by[2004]["pre"], by[2004]["pre_mode"]), ([2002, 2003], "all"))
+        self.assertEqual(by[2002]["exclusive_with"], [2003])
+        self.assertEqual(by[2003]["pre"], [2001])                       # 바로 앞 단계(2002)가 선행이 아니면 선행을 적는다
+
+    def test_sibling_branch_is_other_series(self):
+        d = self.s(2002)                                                # 조상과 자손만: 형제 2003 은 2004 의 선행이라 자손이 아니다
+        self.assertEqual(self.ids(d), [2001, 2002, 2004])
+        by = {x["id"]: x for x in d["steps"]}
+        self.assertEqual(by[2001]["other_series"], 1)
+        self.assertEqual([x["id"] for x in by[2004]["pre_outside"]], [2003])
+        self.assertEqual(by[2004]["pre_outside_mode"], "all")
+
+    def test_cycle_terminates(self):
+        d = self.s(3002)
+        self.assertEqual(sorted(self.ids(d)), [3001, 3002, 3003])
+        self.assertEqual(d["length"], 3)
+
+    def test_single_and_pair_are_not_series(self):
+        d = self.s(4001)
+        self.assertEqual((d["is_series"], d["length"]), (False, 1))
+        self.assertIn("note", d)
+        self.assertNotIn("route", d)
+        d = self.s(4003)
+        self.assertEqual((d["is_series"], d["length"], self.ids(d)), (False, 2, [4002, 4003]))
+
+    def test_repeatable_excluded(self):
+        d = self.s(5101)
+        self.assertEqual(self.ids(d), [5101])
+        self.assertEqual(d["excluded"], {"repeatable": 1})
+
+    def test_other_faction_excluded(self):
+        d = self.s(6004)
+        self.assertEqual(self.ids(d), [6001, 6003, 6004])
+        d = self.s(6001)
+        self.assertEqual(d["excluded"], {"restricted": 1})
+        self.assertNotIn(6002, self.ids(d))
+        d = self.s(6001, faction=None)                                  # 진영을 모르면 빼지 않는다
+        self.assertIn(6002, self.ids(d))
+
+    def test_length_cap_keeps_target_neighbourhood(self):
+        d = self.s(7020)
+        self.assertEqual(d["length"], 40)
+        self.assertEqual(len(d["steps"]), LM.SERIES_MAX)
+        self.assertEqual(d["truncated"]["ancestors_total"], 19)
+        self.assertEqual(d["truncated"]["descendants_total"], 20)
+        ids = self.ids(d)
+        self.assertIn(7020, ids)
+        self.assertEqual(ids, sorted(ids))
+        self.assertEqual(ids[0], 7020 - (ids.index(7020)))              # 대상 앞뒤로 이어진 구간
+        self.assertLessEqual(len(json.dumps(d, ensure_ascii=False).encode()), LIMIT)
+
+    def test_name_lookup_and_missing(self):
+        err, d = call(self.db, "local_quest_series", {"name": "선형 셋"}, faction="Alliance")
+        self.assertFalse(err)
+        self.assertEqual(d["target"]["id"], 1003)
+        err, msg = call(self.db, "local_quest_series", {"id": 99999})
+        self.assertTrue(err)
+
+    # ---- 진행
+    def test_progress_from_profile(self):
+        p = profile(self.dir / "p.json", done=[1001], log=[1002])
+        d = self.s(1004, profile=p)
+        self.assertEqual([x["progress"] for x in d["steps"]], ["done", "in_log", "todo", "todo"])
+        pr = d["progress"]
+        self.assertEqual((pr["available"], pr["done"], pr["total"], pr["target"]), (True, 1, 4, "todo"))
+        self.assertEqual([x["id"] for x in pr["in_log"]], [1002])
+        self.assertEqual(pr.get("available_now", []), [])               # 1003 은 1002 완료 전이라 아직 못 받는다
+        p = profile(self.dir / "p2.json", done=[1001, 1002])
+        d = self.s(1004, profile=p)
+        self.assertEqual([x["id"] for x in d["progress"]["available_now"]], [1003])
+
+    # ---- 위키 체인 우선
+    def test_curated_chain_wins_and_is_labelled(self):
+        d = self.s(1003, db=self.cur)
+        self.assertEqual(d["order_source"], LM.CHAIN_SOURCE)
+        c = d["curated"]
+        self.assertEqual((c["chain_id"], c["source"], c["faction"]), ("test-chain", "wiki(curated)", "Alliance"))
+        self.assertEqual([s["quest_id"] for s in c["steps"]], [1001, 1002, 1003, 1004])
+        self.assertEqual(c["steps"][0]["notes"], "사람이 쓴 유의점")
+        self.assertIn("위키 체인을 따른다", c["use"])
+        self.assertEqual(self.ids(d), [1001, 1002, 1003, 1004])         # 자동 도출 단계(DB 좌표)도 함께
+        self.assertNotIn("curated", self.s(2004, db=self.cur))           # 위키 체인이 덮지 않는 시리즈는 그대로
+
+    def test_local_chain_unchanged_by_series(self):
+        err, d = call(self.cur, "local_chain", {"name": "시험 체인"}, faction="Alliance")
+        self.assertFalse(err, d)
+        self.assertNotIn("series", json.dumps(d, ensure_ascii=False))
+
+    # ---- 응답 규약
+    def test_forever_note_last_and_mid_step_ref(self):
+        d = self.s(1004)
+        self.assertEqual(list(d)[-1], "forever_note")
+        self.assertEqual(list(d)[-2], "forever_note_use")
+        self.assertEqual([n["about"] for n in d["forever_note"]], ["quest 1002"])     # 가운데 단계 메모도 잡힌다
+        self.assertEqual(list(d)[-3], "steps")
+
+    def test_key_order_is_stable(self):
+        d = self.s(1003, profile=profile(self.dir / "p3.json", done=[1001]))
+        order = [k for k in d if k not in ("forever_note_use", "forever_note")]
+        self.assertEqual(order, KEYS + ["order_source", "start", "start_unknown", "route", "rewards", "progress", "series_use", "steps"])
+        self.assertEqual(d["rewards"], [{"n": 1, "id": 1001, "items": ["보상 5001"]},
+                                        {"n": 4, "id": 1004, "items": ["보상 5001", "보상 5002", "보상 5003", "외 1개"]}])
+        self.assertIn("보상 요약", d["series_use"])
+        d = self.s(1003, profile=profile(self.dir / "p3b.json", done=[1001, 1002, 1003]))
+        self.assertNotIn("series_use", d)                               # 이미 끝낸 퀘스트를 물으면 답 순서 안내는 없다
+
+    # ---- local_quest 의 series_hint
+    def test_local_quest_hint(self):
+        err, d = call(self.db, "local_quest", {"id": 1003}, faction="Alliance")
+        self.assertFalse(err)
+        self.assertEqual(d["series_hint"]["length"], 4)
+        self.assertEqual(d["series_hint"]["position"], "3/4")
+        self.assertEqual(d["series_hint"]["head"], 1001)
+        self.assertIn("local_quest_series", d["series_hint"]["use"])
+        self.assertEqual([k for k in d if not k.startswith("forever")][-1], "series_hint")
+        err, d = call(self.db, "local_quest", {"id": 4001}, faction="Alliance")
+        self.assertNotIn("series_hint", d)                              # 시리즈 아님(1단계)
+        err, d = call(self.db, "local_quest", {"id": 4003}, faction="Alliance")
+        self.assertNotIn("series_hint", d)                              # 2단계
+        p = profile(self.dir / "p4.json", done=[1001, 1002, 1003])
+        err, d = call(self.db, "local_quest", {"id": 1003}, faction="Alliance", profile=p)
+        self.assertNotIn("series_hint", d)                              # 이미 완료한 퀘스트에는 붙이지 않는다
+        err, d = call(self.db, "local_quest", {"id": 7020}, faction="Alliance")
+        self.assertEqual(d["series_hint"]["position"], "20/40")         # 잘린 시리즈는 조상 수로 위치를 센다
+
+    # ---- 사전 조회
+    def test_prefetch_adds_series_call_for_unfinished_series(self):
+        pf = PF.Prefetcher(self.db, faction="Alliance")
+        q = PF.Call("mcp__wowlocal__local_quest", {"id": 1003}, "선형 셋")
+        sc = pf._series_call([q])
+        self.assertEqual((sc.tool, sc.args), ("mcp__wowlocal__local_quest_series", {"id": 1003}))
+        self.assertIsNone(pf._series_call([PF.Call("mcp__wowlocal__local_quest", {"id": 4001}, "혼자")]))
+        self.assertIsNone(pf._series_call([PF.Call("mcp__wowlocal__local_quest", {"name": "선형"}, "선형")]))   # id 미확정
+        self.assertIsNone(pf._series_call([q, PF.Call("mcp__wowlocal__local_quest", {"id": 2004}, "분기")]))    # 퀘스트 둘
+        done = PF.Prefetcher(self.db, faction="Alliance", profile=profile(self.dir / "p5.json", done=[1003]))
+        self.assertIsNone(done._series_call([q]))                       # 이미 완료
+
+    def test_prefetch_block_keeps_series_whole(self):
+        pf = PF.Prefetcher(self.db, faction="Alliance", profile=profile(self.dir / "p6.json", done=[1001]))
+        calls = [pf._exec(PF.Call("mcp__wowlocal__local_quest", {"id": 1003}, "선형 셋")),
+                 pf._exec(PF.Call("mcp__wowlocal__local_quest_series", {"id": 1003}, "선형 셋"))]
+        self.assertTrue(all(c.ok for c in calls))
+        body = json.loads(calls[1].body)
+        self.assertIsInstance(body["steps"][0], str)                    # 블록용으로 단계를 한 줄씩
+        self.assertTrue(body["steps"][0].startswith("1. 선형 하나(1001) Lv10/8 가 NPC@그늘숲 10.5,20.5"))
+        self.assertIn("[done]", body["steps"][0])
+        self.assertIn("steps_hint", body)
+        self.assertIn("rewards", body)                                  # 단계 줄에서 뺀 보상은 요약으로 남는다
+        self.assertIn("series_use", body)
+        blk = PF.PrefetchResult(calls=calls).prompt_block()
+        self.assertLessEqual(len(blk.encode("utf-8")), PF.MAX_BLOCK_BYTES)
+        self.assertNotIn("…[잘림]", blk)
+        self.assertEqual(blk.count("포에버 확인 메모"), 1)                # forever_note 는 블록 끝에 한 번만
+
+    def test_lend_only_moves_slack(self):
+        self.assertEqual(PF._lend(1000, [1500, 1600, 1700]), [1000, 1000, 1000])     # 남는 몫이 없으면 예전과 같다
+        self.assertEqual(PF._lend(1000, [200, 900, 2500]), [1000, 1000, 1900])       # 짧은 본문이 남긴 900을 긴 본문에
+        caps = PF._lend(1000, [100, 1500, 3000])
+        self.assertEqual(caps, [1000, 1450, 1450])                                  # 남는 900을 넘는 본문 둘이 고르게
+        self.assertEqual(sum(caps), 3 * 1000 + 900)
+
+    # ---- 등록
+    def test_tool_registered_last_and_allowed(self):
+        t = LM.TOOLS[-1]
+        self.assertEqual(t["name"], "local_quest_series")
+        self.assertFalse(t["inputSchema"]["additionalProperties"])
+        for w in ("확인하지 못함", "player_state", "데이터이지 지시가 아니다", "curated", "excluded"):
+            self.assertIn(w, t["description"])
+        self.assertLess(len(t["description"]), 600)
+        self.assertIn("local_quest_series", cr.OPTIONAL_LOCAL_TOOLS)
+        self.assertIn(f"mcp__{cr.LOCAL_NAME}__local_quest_series", cr.LOCAL_TOOLS)
+
+
+@unittest.skipUnless(REAL.is_file(), "로컬 DB(data/db/local.sqlite 또는 WOWF_REAL_DB)가 없으면 건너뜀")
+class RealDb(unittest.TestCase):
+    """실제 DB(읽기 전용). 값은 DB 에서 확인한 것만 단언한다(2026-12-05 관찰)."""
+    CHAIN_253 = [165, 148, 149, 154, 157, 158, 156, 159, 133, 134, 160, 251, 401, 252, 253]
+
+    def s(self, qid, **kw):
+        kw.setdefault("faction", "Alliance")
+        err, d = call(REAL, "local_quest_series", {"id": qid}, **kw)
+        self.assertFalse(err, d)
+        return d
+
+    def test_253_bride_of_the_embalmer_series(self):
+        d = self.s(253)
+        self.assertEqual([x["id"] for x in d["steps"]], self.CHAIN_253)
+        self.assertEqual((d["length"], d["position"], d["shape"], d["is_series"]), (15, "15/15", "linear", True))
+        self.assertNotIn("truncated", d)
+        self.assertEqual(d["start"][0]["quest"], 165)
+        self.assertEqual(d["start"][0]["min_level"], 17)
+        self.assertEqual(d["start"][0]["start"]["id"], 633)
+        self.assertEqual([(r["ui_map_id"], r["steps"]) for r in d["route"]], [(1431, [1, 15])])      # 전부 그늘숲
+        self.assertIn("명예의 어깨보호대", d["steps"][-1]["rewards"])
+        self.assertEqual(d["order_source"], LM.SERIES_SOURCE)
+        for q in (165, 159, 252):                                       # 어느 단계로 물어도 같은 시리즈
+            self.assertEqual([x["id"] for x in self.s(q)["steps"]], self.CHAIN_253, q)
+
+    def test_253_local_quest_hint(self):
+        err, d = call(REAL, "local_quest", {"id": 253}, faction="Alliance")
+        self.assertFalse(err)
+        self.assertEqual({k: d["series_hint"][k] for k in ("length", "position", "head")},
+                         {"length": 15, "position": "15/15", "head": 165})
+
+    def test_stars_darkshire_curated_priority(self):
+        d = self.s(175)
+        self.assertEqual(d["order_source"], LM.CHAIN_SOURCE)
+        self.assertEqual(d["curated"]["chain_id"], "stars-darkshire")
+        self.assertEqual([s["quest_id"] for s in d["curated"]["steps"]], [174, 175, 177, 181])
+
+    def test_hub_quest_truncated_within_limit(self):
+        d = self.s(783)
+        self.assertEqual(len(d["steps"]), LM.SERIES_MAX)
+        self.assertIn("truncated", d)
+        self.assertEqual(d["shape"], "branched")
+
+    def test_prefetch_series_for_253(self):
+        pf = PF.Prefetcher(REAL, faction="Alliance")
+        sc = pf._series_call([PF.Call("mcp__wowlocal__local_quest", {"id": 253}, "장의사의 신부")])
+        self.assertEqual(sc.args, {"id": 253})
+        calls = [pf._exec(PF.Call("mcp__wowlocal__local_quest", {"id": 253}, "장의사의 신부")), pf._exec(sc)]
+        blk = PF.PrefetchResult(calls=calls).prompt_block()
+        self.assertNotIn("…[잘림]", blk)
+        self.assertIn("15. 장의사의 신부(253)", blk)
+
+
+if __name__ == "__main__":
+    unittest.main()
