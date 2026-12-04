@@ -563,6 +563,68 @@ class FactionThemeTests(unittest.TestCase):
         # 첫 그림 전에 적용: 적용 호출이 IIFE 맨 위(상수·사전 앞)
         self.assertLess(self.js.index("applyColor(colorChoice());"), self.js.index("const VIEWS = ["))
 
+    def test_theme_control_markup(self):
+        """상단 바: `테마` 라벨의 라디오 그룹(자동, 호드, 얼라이언스 순, 정확히 셋)과 라이트/다크 아이콘 버튼. 글자 버튼(색상/테마)은 없다."""
+        import re
+        h = self.html
+        self.assertRegex(h, r'<span class="ctl-label" id="theme-label">테마</span>')
+        m = re.search(r'<div class="seg" id="faction" role="radiogroup" aria-labelledby="theme-label">(.*?)</div>', h, re.S)
+        self.assertIsNotNone(m)
+        radios = re.findall(r'<button type="button" class="seg-btn" role="radio" aria-checked="false" tabindex="-1" data-choice="(\w+)">([^<]+)</button>', m.group(1))
+        self.assertEqual(radios, [("auto", "자동"), ("horde", "호드"), ("alliance", "얼라이언스")])
+        self.assertEqual(h.count('class="seg-btn"'), 3)
+        mode = re.search(r'<button type="button" class="mode-btn" id="mode"[^>]*>(.*?)</button>', h, re.S)
+        self.assertIsNotNone(mode)
+        tag = mode.group(0)
+        self.assertIn('aria-label="라이트 모드로 전환"', tag)
+        self.assertIn('title="라이트 모드로 전환"', tag)
+        self.assertEqual(len(re.findall(r'<svg class="mode-(?:sun|moon)"[^>]*aria-hidden="true"', tag)), 2)   # 해, 달 아이콘
+        self.assertNotRegex(re.sub(r"<svg.*?</svg>", "", mode.group(1), flags=re.S).strip(), r"\S")   # 버튼 안에 글자 없음
+        self.assertNotIn(">색상<", h)
+        self.assertNotIn('id="theme"', h)
+        self.assertNotIn("style=", h)   # CSP style-src 'self'
+        # 표시 값은 JS 가 넣는다: 라벨/aria/title 문구, 해석된 진영 표시
+        self.assertIn("COLOR_CHOICES = [['auto', '자동'], ['horde', '호드'], ['alliance', '얼라이언스']]", self.js)
+        self.assertIn("b.textContent = `${label} (${FACTION_NAME[faction]})`", self.js)   # "자동 (호드)"
+        self.assertIn("b.setAttribute('aria-checked', on ? 'true' : 'false')", self.js)
+        self.assertIn("b.tabIndex = on ? 0 : -1", self.js)
+        for k in ("ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp", "Home", "End"):
+            self.assertIn(f"'{k}'", self.js)
+        self.assertIn("`${next} 모드로 전환`", self.js)
+        self.assertNotIn("눌러서 바꿉니다", self.js)
+
+    def test_mode_button_keeps_saved_theme_semantics(self):
+        """라이트/다크 저장값(wowf-theme)은 auto|light|dark 그대로. 누르면 반대 모드, 시스템 설정과 같아지면 auto 로 돌아간다."""
+        js = self.js
+        self.assertEqual(js.count("localStorage.setItem('wowf-theme', cur)"), 1)
+        self.assertIn("const THEMES = [['auto', '자동'], ['light', '밝게'], ['dark', '어둡게']]", js)
+        self.assertIn("cur = target === systemMode() ? 'auto' : target;", js)
+        self.assertIn("window.matchMedia('(prefers-color-scheme: light)')", js)
+        self.assertIn("if (t === 'auto') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', t);", js)
+        self.assertIn("if (!THEMES.some(([k]) => k === cur)) cur = 'auto';", js)   # 알 수 없는 저장값은 auto
+        # 색 선택 저장값 키와 값은 그대로(wowf-faction: auto|alliance|horde)
+        self.assertIn("COLOR_KEY = 'wowf-faction'", js)
+        self.assertIn("COLOR_CHOICES.some(([k]) => k === v) ? v : 'auto'", js)
+
+    def test_theme_control_css(self):
+        """아이콘 버튼은 해/달 중 현재 모드 하나만 보이고, 세그먼트의 고른 항목은 두 진영 모두 글자 4.5:1 이상, 호드는 토글과 같은 구리 색."""
+        import re
+        self.assertIn('.mode-btn[data-mode="dark"] .mode-sun, .mode-btn[data-mode="light"] .mode-moon { display: none; }', self.wow)
+        self.assertNotIn("data-faction", self.wow)
+        sel = re.search(r'\.seg-btn\[aria-checked="true"\] \{ background: linear-gradient\((#\w+), (#\w+)\); color: (#\w+);', self.wow)
+        hov = re.search(r'\.seg-btn\[aria-checked="true"\]:hover \{ background: linear-gradient\((#\w+), (#\w+)\)', self.wow)
+        self.assertIsNotNone(sel)
+        self.assertIsNotNone(hov)
+        for bg in (sel.group(1), sel.group(2), hov.group(1), hov.group(2)):
+            self.assertGreaterEqual(self._cr(sel.group(3), bg), 4.5, f"얼라이언스 고른 항목 {bg}")
+        # 호드: 고른 항목은 --tog-* (COMMON_PAIRS 의 tog-ink 대비 검사가 이미 지킨다), 호드 규칙은 모두 호드 속성 안
+        self.assertIn(':root[data-faction="horde"] .seg-btn[aria-checked="true"] { background: linear-gradient(var(--tog-hi), var(--tog-lo)); color: var(--tog-ink); }', self.horde)
+        # 안 고른 항목과 아이콘 버튼은 상단 바 위: 글자(top-ink, top-title)가 바탕(검은 38% 덧칠한 top-hi/top-lo)에서 4.5:1 이상
+        for tokens, name in ((self.dark, "horde"), (self.base, "alliance")):
+            for fg in ("top-ink", "top-title", "top-muted"):
+                for bg in ("top-hi", "top-lo"):
+                    self.assertGreaterEqual(self._cr(tokens[fg], tokens[bg]), 4.5, f"{name} {fg}/{bg}")
+
     def test_dark_tokens_cover_wow_css(self):
         missing = set(self.base) - set(self.h_dark) - self.KEEP_DARK
         self.assertEqual(sorted(missing), [], "호드 다크가 덮지 않은 wow.css 토큰(의도면 KEEP_DARK 에 추가)")

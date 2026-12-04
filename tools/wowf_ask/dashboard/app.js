@@ -12,7 +12,7 @@
   //   data-race: 종족을 알 때만 달린다(자동일 때). 종족별 CSS 는 후속 작업(feat/race-theme 병합 뒤)이 data-race 로 얹는다. 지금은 CSS 가 없다.
   // 값 우선순위(자동): 유저 캐릭터의 종족 -> 진영 -> 얼라이언스. 수동 선택(얼라이언스, 호드)이면 종족은 쓰지 않는다.
   // localStorage 에는 선택값과, 자동용으로 마지막에 본 진영·종족 토큰(캐릭터명 아님)만 둔다. 접근은 모두 try/catch.
-  const COLOR_CHOICES = [['auto', '자동'], ['alliance', '얼라이언스'], ['horde', '호드']];   // 종족별 선택 항목은 후속 작업에서 여기에 더한다
+  const COLOR_CHOICES = [['auto', '자동'], ['horde', '호드'], ['alliance', '얼라이언스']];   // 화면의 테마 선택 순서. 종족별 선택 항목은 후속 작업에서 여기에 더한다
   const COLOR_KEY = 'wowf-faction';             // 선택값 auto|alliance|horde
   const FACTION_SEEN_KEY = 'wowf-faction-seen'; // alliance|horde
   const RACE_SEEN_KEY = 'wowf-race-seen';       // raceFile 토큰을 소문자로(orc, nightelf, scourge …)
@@ -51,13 +51,27 @@
     if (fav && fav.getAttribute('href') !== FACTION_ICON[faction]) fav.setAttribute('href', FACTION_ICON[faction]);
     const logo = document.querySelector('.brand-logo');
     if (logo && logo.getAttribute('src') !== FACTION_ICON[faction]) logo.setAttribute('src', FACTION_ICON[faction]);
-    const btn = document.getElementById('faction');
-    if (btn) {
-      const label = (COLOR_CHOICES.find(([k]) => k === choice) || COLOR_CHOICES[0])[1];
-      btn.textContent = `색상: ${label}`;
-      btn.setAttribute('aria-label', `진영과 종족 색 ${label}${choice === 'auto' ? `(지금은 ${FACTION_NAME[faction]})` : ''}. 눌러서 바꿉니다`);
-      btn.title = '진영과 종족 색. 자동은 가장 최근 질문의 캐릭터 종족을 따르고, 없으면 진영, 그것도 없으면 얼라이언스 색입니다.';
-    }
+    renderColorControl(choice, faction);
+  }
+  // 테마 선택(자동 | 호드 | 얼라이언스) 표시. 고른 항목은 aria-checked, 자동이면 실제로 해석된 진영을 라벨에 같이 보인다("자동 (호드)").
+  function renderColorControl(choice, faction) {
+    const group = document.getElementById('faction');
+    if (!group) return;
+    group.querySelectorAll('.seg-btn').forEach((b) => {
+      const key = b.getAttribute('data-choice');
+      const on = key === choice;
+      const label = (COLOR_CHOICES.find(([k]) => k === key) || [key, key])[1];
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+      b.tabIndex = on ? 0 : -1;
+      if (key === 'auto') {
+        b.textContent = `${label} (${FACTION_NAME[faction]})`;
+        b.setAttribute('aria-label', `${label}, 지금은 ${FACTION_NAME[faction]}`);
+        b.title = '자동: 가장 최근 질문의 캐릭터 종족을 따르고, 없으면 진영, 그것도 없으면 얼라이언스 색입니다.';
+      } else {
+        b.textContent = label;
+        b.title = `${label} 색으로 고정`;
+      }
+    });
   }
   // 자동 판별 값을 갱신한다. 모르는 값은 무시한다. 부르는 곳은 두 군데뿐이다: SSE answer(onAnswer)와 시작할 때 가장 최근 끝난 질문 조회.
   // 사용자가 연 오래된 질문 상세(ensureDetail)나 이력 프리패치에서는 부르지 않는다(응답 순서에 따라 색이 뒤바뀌므로). 시험이 이를 고정한다.
@@ -2813,20 +2827,34 @@
   function applyTheme(t) {
     const root = document.documentElement;
     if (t === 'auto') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', t);
-    const label = (THEMES.find(([k]) => k === t) || THEMES[0])[1];
-    const btn = $('theme');
-    btn.textContent = `테마: ${label}`;
-    btn.setAttribute('aria-label', `테마 ${label}. 눌러서 바꿉니다`);
+    renderModeButton(t);
+  }
+  // 라이트/다크 아이콘 버튼. 지금 보이는 모드를 아이콘(다크=달, 라이트=해)으로 보이고, 라벨은 눌렀을 때 가는 쪽을 말한다.
+  // 저장값은 auto(시스템 설정 따름)|light|dark. 처음에는 auto 이고, 누르면 반대 모드로 바뀐다.
+  // 바뀐 쪽이 시스템 설정과 같으면 auto 로 돌아가 시스템을 다시 따른다(그래서 아이콘 버튼 하나로 자동으로 돌아올 수 있다).
+  const lightMQ = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
+  function systemMode() { return lightMQ && lightMQ.matches ? 'light' : 'dark'; }
+  function shownMode(t) { return t === 'light' || t === 'dark' ? t : systemMode(); }
+  function renderModeButton(t) {
+    const btn = $('mode');
+    if (!btn) return;
+    const mode = shownMode(t);
+    const next = mode === 'dark' ? '라이트' : '다크';
+    btn.setAttribute('data-mode', mode);
+    btn.setAttribute('aria-label', `${next} 모드로 전환`);
+    btn.title = `${next} 모드로 전환${t === 'auto' ? ' (지금은 시스템 설정을 따름)' : ''}`;
   }
   function initTheme() {
     let cur = loadTheme();
+    if (!THEMES.some(([k]) => k === cur)) cur = 'auto';
     applyTheme(cur);
-    $('theme').addEventListener('click', () => {
-      const i = THEMES.findIndex(([k]) => k === cur);
-      cur = THEMES[(i + 1) % THEMES.length][0];
+    $('mode').addEventListener('click', () => {
+      const target = shownMode(cur) === 'dark' ? 'light' : 'dark';
+      cur = target === systemMode() ? 'auto' : target;
       try { localStorage.setItem('wowf-theme', cur); } catch (_) { /* 저장 못 해도 이번 창에는 적용 */ }
       applyTheme(cur);
     });
+    if (lightMQ && lightMQ.addEventListener) lightMQ.addEventListener('change', () => { if (cur === 'auto') renderModeButton(cur); });
   }
 
   let colorLive = false;   // SSE answer 로 이미 색을 정했으면 늦게 온 시작 조회가 덮어쓰지 않는다
@@ -2837,13 +2865,29 @@
     } catch (_) { /* 연결 끊김이면 이전에 본 값 그대로 */ }
   }
   function initColor() {
-    $('faction').addEventListener('click', () => {
-      const i = COLOR_CHOICES.findIndex(([k]) => k === colorChoice());
-      const next = COLOR_CHOICES[(i + 1) % COLOR_CHOICES.length][0];
-      lsSet(COLOR_KEY, next);
-      applyColor(next);
+    const group = $('faction');
+    const buttons = () => [...group.querySelectorAll('.seg-btn')];
+    const choose = (key) => { lsSet(COLOR_KEY, key); applyColor(key); };
+    group.addEventListener('click', (e) => {
+      const b = e.target.closest('.seg-btn');
+      if (b) choose(b.getAttribute('data-choice'));
     });
-    applyColor(colorChoice());   // 버튼 라벨(스크립트 첫 실행 때와 같은 값, 버튼이 늦게 생긴 경우 대비)
+    // 라디오 그룹 키보드: 방향키는 이웃 항목을 고르고 포커스를 옮기며(처음과 끝은 이어짐), Home/End 는 양 끝. Tab 은 고른 항목에만 멈춘다.
+    group.addEventListener('keydown', (e) => {
+      const list = buttons();
+      const i = list.indexOf(document.activeElement);
+      if (i < 0) return;
+      let j = null;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') j = (i + 1) % list.length;
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') j = (i - 1 + list.length) % list.length;
+      else if (e.key === 'Home') j = 0;
+      else if (e.key === 'End') j = list.length - 1;
+      if (j === null) return;
+      e.preventDefault();
+      choose(list[j].getAttribute('data-choice'));
+      list[j].focus();
+    });
+    applyColor(colorChoice());   // 선택 표시(스크립트 첫 실행 때와 같은 값, 버튼이 늦게 생긴 경우 대비)
   }
 
   // ------------------------------------------------------------------ 탭 전환 스냅샷

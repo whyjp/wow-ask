@@ -231,6 +231,10 @@
 :root[data-faction="horde"] .btn-ghost { background: linear-gradient(var(--ghost-hi), var(--ghost-lo)); color: var(--ghost-ink); }
 :root[data-faction="horde"] .btn-ghost:hover { background: linear-gradient(var(--ghost-hov-hi), var(--ghost-hov-lo)); color: var(--ghost-ink); }
 :root[data-faction="horde"] .toggle[aria-pressed="true"] { background: linear-gradient(var(--tog-hi), var(--tog-lo)); color: var(--tog-ink); border-color: var(--tog-edge); }
+/* 테마 세그먼트의 고른 항목은 켜진 토글과 같은 구리 색 */
+:root[data-faction="horde"] .seg-btn[aria-checked="true"] { background: linear-gradient(var(--tog-hi), var(--tog-lo)); color: var(--tog-ink); }
+:root[data-faction="horde"] .seg-btn[aria-checked="true"]:hover { background: linear-gradient(var(--tog-hov-hi), var(--tog-hov-lo)); color: var(--tog-ink); }
+:root[data-faction="horde"] .seg-btn[aria-checked="true"]:focus-visible { outline-color: var(--tog-ink); }
 :root[data-faction="horde"] .toggle[aria-pressed="true"]:hover { background: linear-gradient(var(--tog-hov-hi), var(--tog-hov-lo)); color: var(--tog-ink); }
 :root[data-faction="horde"] ::-webkit-scrollbar-thumb:hover { background: linear-gradient(90deg, var(--sb-hover), var(--gold)); }
 :root[data-faction="horde"] .game-box .ic-fallback.ic-g { background: #15120c; }   /* style.css 에서 .ic-fallback.ic-g 가 게임 상자 바탕보다 뒤에 있어 주황 칸 위 밝은 주황 글자(4.1:1)가 되는 것을 호드에서 바로잡는다 */

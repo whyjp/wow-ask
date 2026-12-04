@@ -250,6 +250,31 @@ body { --page-w: 1240px; }   /* 모든 보기가 같은 폭의 본문 틀을 쓴
   background: linear-gradient(var(--btn-lo), #430a06); transform: translateY(1px);
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.7);
 }
+/* 상단 바 오른쪽 조작부: "테마" 라벨 + 세그먼트(자동 | 호드 | 얼라이언스) 와 라이트/다크 아이콘 버튼. 둘은 간격과 구분선으로 떨어뜨린다 */
+.theme-ctl { display: inline-flex; align-items: center; gap: 7px; }
+.ctl-label { color: var(--top-muted); font: 700 13px/1 var(--font-title); }
+.seg { display: inline-flex; border: 1px solid var(--btn-edge); border-radius: var(--radius-s); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.5); overflow: hidden; }
+.seg-btn {
+  height: 26px; padding: 0 9px; border: 0; border-left: 1px solid var(--btn-edge); border-radius: 0; cursor: pointer; white-space: nowrap;
+  background: rgba(0, 0, 0, 0.38); color: var(--top-ink); font: 800 13px/1 var(--font-title); text-shadow: 1px 1px 0 #000;
+}
+.seg-btn:first-child { border-left: 0; min-width: 104px; }   /* "자동 (얼라이언스)" 까지 들어가 해석 결과가 바뀌어도 폭이 같다 */
+.seg-btn:hover { background: rgba(255, 255, 255, 0.14); }
+.seg-btn[aria-checked="true"] { background: linear-gradient(#f0c860, #c99a38); color: #1a1004; text-shadow: none; }
+.seg-btn[aria-checked="true"]:hover { background: linear-gradient(#f8dc8c, #d8a640); }
+.seg-btn:focus-visible { outline: 2px dotted var(--focus); outline-offset: -4px; }
+.seg-btn[aria-checked="true"]:focus-visible { outline-color: #1a1004; }
+.mode-btn {
+  display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 26px; padding: 0; margin-left: 4px; cursor: pointer;
+  border: 1px solid var(--btn-edge); border-radius: var(--radius-s);
+  background: rgba(0, 0, 0, 0.38); color: var(--top-title);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
+}
+.mode-btn:hover { background: rgba(255, 255, 255, 0.14); color: #fff3b0; }
+.mode-btn:active { transform: translateY(1px); }
+.mode-btn:focus-visible { outline: 2px dotted #fff3b0; outline-offset: 2px; }   /* 상단 바(남색, 호드는 구리) 위라 밝은 색 */
+.mode-btn[data-mode="dark"] .mode-sun, .mode-btn[data-mode="light"] .mode-moon { display: none; }
+.mode-btn svg { display: block; }
 .btn-ghost { background: linear-gradient(#2a2118, #16110b); color: var(--gold-hi); border-color: #000; box-shadow: inset 0 1px 0 rgba(224, 176, 67, 0.3), 0 1px 0 rgba(0, 0, 0, 0.5); }
 .btn-ghost:hover { background: linear-gradient(#3a2e1e, #1e1710); color: #fff3b0; }
 .btn-sm { padding: 1px 9px; font-size: 13px; }
