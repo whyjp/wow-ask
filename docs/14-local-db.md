@@ -649,6 +649,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 | `zone_level_range_side_by_side` | zone_levels | OpenMap, Leatrix 행을 따로 저장 | side_by_side | 아니오(덮어쓰기 없음) | `openmap.apply`, `leatrix.apply`, `local_mcp._level_range` |
 | `area_uimap_override` | 지역→지도 변환 | areaIdToUiMapIdOverride > areaIdToUiMapId | override_file_then_fill | 아니오(입력 변환 표) | `build.parse_zone_map` |
 | `dungeon_map_id_resolution` | dungeons.map_id | MapID > 이름 > ContentTuning > 정규화 > 접두 | source_selection | 아니오(빈 칸만, `map_match`에 방법) | `wago_transform.dungeon_map_links` |
+| `quest_reward_manual_link` | quests.reward_items, items.quest_rewards | `tools/wowf_db/quest_reward_links.json`(사용자 승인 목록) > QuestieDB 역색인 | override_file_then_fill(합집합) | 예(`value_overrides` 직접 기록) | `reward_links.apply`(`build`·`build --wago`·`--foreverdb` 끝). 첫 항목: 퀘스트 93269 -> 하이잘 우편 가방 260307·장신구 260308(사용자 승인 2026-12-04, 근거: 사용자가 제시한 웹 검색 요약(외부). 평판 요건은 연결하지 않음: 커뮤니티 노트의 '나무껍질 땅굴 평판 우호' 주장과 상충 `[미검증]`) |
 
 - 코드에서 찾은 규칙만 옮겼다. 평판(factions)에는 덮어쓰기 규칙이 없다 `[관찰]`.
 - 같은 원칙과 맞지 않는 기존 규칙 하나는 그대로 두었다: `items.name_ko`는 QuestieDB l10n 이 wago koKR 보다 먼저다(빈 칸만 wago). 바꿀지는 사용자 결정 대상이다.
@@ -781,6 +782,8 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
   - 웹 조사 결과(2026-12-04, Aside 위임, `docs/results/eval/sources/rep-discount-riding-aside.md`, 모두 웹 보고 `[미검증]`): 우호(Honored) 10%는 여러 가이드와 핫픽스 문구가 일치하고 상인 물건·직업 훈련·승마 훈련·탈것에 적용된다고 한다(게임 내 미확인). 약간 우호(Friendly) 5%, 매우 우호(Revered) 15%, 확고한 동맹(Exalted) 20%는 자료가 상충한다(10% 뒤 추가 할인이 없다는 포럼·가이드 보고가 있다). 표 값(`REP_DISCOUNT_PCT`)은 그대로 두고, 응답 `rep_discount.confidence_by_standing`(우호 `web_agreed`, 나머지 `conflicting`)과 note 문구로 이 차이를 밝힌다. 조사 문서의 단계 이름(우호=Friendly, 매우 우호=Honored, 존경=Revered)은 우리 `STANDING_KO`(약간 우호=Friendly, 우호=Honored, 매우 우호=Revered)와 한 칸씩 다르다. 비교는 영어 단계로 한다.
   - 승마 웹 보고: 레벨 40 수습 타기 100골드(첫 탈것 포함), 레벨 60 전문 타기 1,000골드(첫 에픽 탈것 포함), 자기 종족 진영 우호(Honored)에서 90·900골드. 웹 가이드뿐이라 DB·응답에는 계속 넣지 않는다(웹 답이 정답 경로).
   - 모순 메모: 웹 보고는 할인이 '상인·교관이 속한 진영'(승마는 '자기 종족 진영') 평판을 따른다고 하는데, 우리 DB 의 승마 교관은 FactionTemplate 35(일반 '아군', 평판 없음)다. 어느 하나가 틀렸다기보다, 클라이언트 표의 교관 템플릿만으로는 할인 진영을 알 수 없고 서버가 종족 진영을 따로 적용하는 것으로 보인다 `[추정]`. 그래서 승마 교관에는 할인 진영을 붙이지 않는다.
+
+- 보상 역색인·지역 체인 폴백(2026-12-04, 하이잘 우편 가방 질문): `local_item.reward_of`(맨 끝 키, `quests.reward_items` 역색인, 최대 5건 id·이름·레벨·지역, 더 있으면 `reward_of_total`), `local_chain(name)`이 큐레이션 체인에 없고 지역 이름(정확·앞부분 일치)이면 `source:"zone_chains"` 폴백(지역 안 선행·후속으로 이어진 퀘스트 3개 이상 체인 최대 5개, 보상 아이템이 연결된 체인 우선, 큐레이션이 아니라 DB 관계로 구성한 `[추정]`), `local_search(kind=quest)`가 지역 이름이면 `notes`에 local_zone_quests 힌트. 도구 설명·스키마는 그대로, 응답 필드만 늘었다.
 
 - 보스별 대표 드롭(2026-12-04, docs/26 2.3절): `local_dungeon.encounters[]`마다 같은 영어 이름 NPC(`npc_ids`)의 드롭을 붙인다(`loot`, 고급 이상, 품질·forever-db 확률 순, 보스가 많으면 보스마다 2~5개로 줄여 12KB 안에서 보스 목록을 지킨다). DungeonEncounter 에 NPC id 가 없어 이름으로 맞춘 근사다 `[관찰]` 359명 중 338명 매칭. 보스 전용 전리품표가 아니다. 정렬은 품질 → forever-db 확률이 있는 것 먼저(월드 드롭·델타 NPC 드롭 표시는 뒤) → 확률이고, 맞췄는데 드롭 기록이 없는 보스에도 `loot_note`를 단다. 사전 조회 블록에서는 `loot`를 빼고 `loot_hint` 한 줄만 둔다(6KB 상한). 메모: 혈투의 전장(동·서·북)·검은바위 첨탑(하층·상층)처럼 날개가 지도를 공유하는 던전은 `dungeons.encounters`가 날개마다 겹쳐 같은 보스가 여러 날개에 나온다(기존 표 구조 문제, 이번에 고치지 않음).
 
