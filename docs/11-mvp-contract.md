@@ -1451,3 +1451,31 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 - 거울에 `rejectCode`, `rejectMsg` 를 더했다(`A.PersonaRejected()` → 사유 코드, 문구, 번호). 새로 보내면(저장 또는 초기화) 지운다. `PersonaSync` 는 거울이 바뀔 때마다 `U.refreshPersonaTab()` 을 부른다.
 - **창 높이**: 내용 높이 = 샘플이 없으면 250, 샘플이 있으면 `272 + 줄 수 × 30 + 4`(3줄 366). 창 높이 = 탭 줄 36 + 내용 + 닫기 줄 36 = 322(샘플 없음), 최대 438(3줄). 제목 64 를 더한 502 는 최소 창(520) 안이다(`persona_tab` 시험이 계산한다). 샘플이 12개를 넘으면 12개까지만 보인다.
 - 시험: `run_tests.py --only persona_tab`(입력칸 한도와 글자 수, 저장 프레임, 전송함에서 서버에 저장됨으로의 전환, 고치는 중 보호, 서버 거부 문구와 칸 보존, 사전 점검 실패, 초기화, 샘플 줄(없음, 5개, 20개)과 클릭 동작, 창 높이). `settings_tabs` 는 연결을 뗀 상태에서 안내 한 줄을 확인한다.
+
+## 39. 개정 v13.14: 설정 > 라이선스 탭 (2026-12-05, 프로토콜·슬롯 필드 변경 없음)
+
+설정 창에 다섯째 탭 `라이선스`를 더한다(탭 순서 기본, 페르소나, 연동, 기억, 라이선스). 쓰는 데이터 출처와 애드온, 글꼴의 라이선스와 조건을 게임 안에서 읽는 목록이다. 읽기 전용이며 저장하는 값이 없다.
+
+### 39.1 항목과 근거
+
+- 항목은 `NOTICE.md` 의 `##` 절마다 하나씩 16개다: 와스크(GPL-3.0), Wanted Sans(SIL OFL 1.1), QuestieDB·Questie, wago.tools DB2, OpenMap, wowsims/forever, What's Training, forever-db, Leatrix Maps, Blizzard UI 문서·API, azeroth.wiki, LLM 위키 출처, 갓존슨, wow-ai, wow-forever-codex, 조사만 한 원천(사용 안 함). 각 항목은 이름, 쓰는 곳, 라이선스, 조건 한 줄, 출처(이름 또는 URL), 자세한 설명(툴팁), 전문 파일 위치를 가진다.
+- 사실은 `NOTICE.md` 와 `dev/WowfAskData/Licenses/` 파일에서만 가져온다. 확인하지 못한 것은 조건 줄에 `확인 필요` 로 쓰고 경고색으로 칠한다(Leatrix Maps 의 All Rights Reserved, QuestieDB 와 OpenMap, forever-db 의 라이선스 확인 대기). 사용자 문구에는 문서용 표기(`[미검증]`, `[추정]`, `[관찰]`)를 쓰지 않는다.
+- Wanted Sans: 인게임 선택 글꼴과 대시보드 글꼴로 쓰고, SIL OFL 1.1, 출처 `https://github.com/wanteddev/wanted-sans`, 전문 `dev/WowfAsk/Fonts/OFL.txt`, 서브셋 결과의 해시는 `dev/WowfAsk/Fonts/NOTICE.txt` 에 있다.
+
+### 39.2 단일 원천과 검사
+
+- 원본은 `tools/addon_licenses.json`(`data/` 는 gitignore 대상이라 `tools/` 에 둔다)이고 `python -X utf8 tools/gen_addon_licenses.py` 가 `dev/WowfAsk/Core/LicenseData.lua` 를 만든다(`--check` 는 검증과 최신 여부만 본다). 생성 파일은 직접 고치지 않는다.
+- 인게임 문구는 좁은 칸에 맞게 줄여 써야 하므로 `NOTICE.md` 를 그대로 옮기지 않는다. 대신 JSON 항목마다 `section`(NOTICE 의 `##` 제목)과 `terms`(그 절에 그대로 있어야 하는 문구)를 적고, 생성기가 다음을 검사한다. NOTICE 의 모든 `##` 절(요약과 한계 제외)에 항목이 있다. `terms` 가 해당 절에 있다. 출처 URL 이 NOTICE 에 있다. 전문 파일이 실제로 있다. `check` 표시와 조건의 `확인 필요` 가 맞는다. 칸 폭 예산(이름 17em, 라이선스 14em, 쓰는 곳과 조건 38em, 출처 34em)을 넘지 않는다. `|` 와 `--` 를 쓰지 않는다. 필수 항목(Wanted Sans, Leatrix, QuestieDB, wago, 갓존슨, 와스크)이 있다.
+- 생성 파일의 글자는 와스크 글꼴 서브셋에 있어야 한다(애드온 시험 `font` 의 글자 포함 검사가 코드 안의 비 ASCII 글자를 훑는다).
+
+### 39.3 화면
+
+- 파일: `UI/License.lua`(`A.BuildLicenseTab(body)`, `A.RefreshLicense()`, `A.LicenseScroll(d)`), 데이터 `Core/LicenseData.lua`. TOC 에서 `Core\LicenseData.lua` 는 `Core\Integrations.lua` 뒤, `UI\License.lua` 는 `UI\Settings.lua` 앞이다(TOC 변경이라 클라이언트를 다시 시작해야 반영).
+- 한 번에 4항목(높이 74, 간격 76)을 보이고, 마우스 휠은 한 항목씩, `이전`/`다음` 버튼은 4항목(한 쪽)씩 넘긴다. 위치는 `1-4 / 16` 으로 보인다. 휠은 목록 항목과 본문 모두에서 받는다. 탭 본문 높이는 안내문 2줄(8) + 목록 304(44부터) + 아래 한 줄 + 닫기 줄 36 = 408 이하이고 창 높이 = 36 + 본문 이라 `64 + 36 + 본문 <= 520`(최소 창), 본문 `<= 420` 을 지킨다.
+- 항목 한 칸: 이름(크기 16, 왼쪽)과 라이선스(크기 13, 오른쪽)가 첫 줄, 쓰는 곳과 조건이 다음 두 줄(줄바꿈 없음), 마지막 줄에 `출처` 라벨과 읽기 전용 입력칸. 게임 안에서는 링크를 누를 수 없으므로 출처는 입력칸에 넣어 눌러서 전체 선택 후 복사(Ctrl+C)하게 한다. 입력칸은 사용자가 고쳐도 원래 문구로 되돌린다(`OnTextChanged` 의 사용자 입력 플래그와 재진입 방지). 칸에 마우스를 올리면 툴팁에 자세한 설명과 `전문 위치` 를 보인다.
+- 열기: 탭 버튼, `/wfa 설정 라이선스`(별칭 `라이센스`, `license`, `licenses`). 알 수 없는 탭 안내에 `라이선스` 가 들어간다.
+
+### 39.4 시험과 확인
+
+- 시험: `run_tests.py --only license_tab`(항목 수와 순서, 필수 항목 사실, 첫 쪽 내용, 읽기 전용 입력칸, 넘기기, 휠, 높이와 겹침, 두 글꼴 선택에서의 글자 폭, 확인 필요 표기, 툴팁, 슬래시와 별칭, 탭 버튼 5개의 폭), `settings_tabs`(5개 탭), `font`(글꼴 버튼 폭 검사를 버튼의 `_text` 기준으로 고쳐 두 선택 상태를 모두 본다). `python -X utf8 -m unittest tools.wowf_ask.test_addon_licenses`(NOTICE 와 JSON, 생성 파일, TOC 순서 일치).
+- `[미검증]` 인게임 확인 항목(오프라인 mock 은 글꼴 경로를 보지 않고 글자 폭을 근사한다): (1) 와스크 글꼴과 게임 공통 글꼴 두 선택에서 이름, 라이선스, 쓰는 곳, 조건 줄이 칸 안에서 잘리거나 겹치지 않는지, (2) 출처 입력칸을 눌러 Ctrl+C 로 복사가 되고 고쳐지지 않는지, (3) 마우스 휠이 목록 위에서 한 항목씩 움직이는지, (4) 툴팁 위치와 길이, (5) 최소 창(640x520)에서 탭 본문이 넘치지 않는지, (6) 탭 버튼 5개가 겹치지 않는지.

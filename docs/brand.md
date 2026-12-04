@@ -103,7 +103,7 @@ GitHub 저장소 설명 문구 초안(제안만, 실제 변경은 하지 않았�
 본문 14px 이상, 라벨 12px 이상. 본문 대비 4.5:1 이상(다크 최저 5.9, 라이트 최저 4.9, 칩 글자와 칸 색 기준으로 계산). 포커스 링은 금색 점선 2px.
 
 ### 타이포그래피 (자체 호스팅, 외부 글꼴·CDN 금지)
-선정 글꼴은 **Wanted Sans**(OFL 1.1, 서브셋 woff2 자체 호스팅, 출처와 해시는 `NOTICE.md`). 세리프(Batang)는 쓰지 않는다.
+선정 글꼴은 **Wanted Sans**(OFL 1.1, 서브셋 woff2 자체 호스팅, 출처와 해시는 `NOTICE.md`). 세리프(Batang)는 쓰지 않는다. 인게임 설정 > 라이선스 탭에도 Wanted Sans 의 라이선스(SIL OFL 1.1)와 출처가 표기된다(계약 39절).
 
 인게임 애드온의 기본은 게임 전역 글꼴(전체 공통 글꼴)이다. 와스크 글꼴이 다른 UI 글꼴과 섞여 보이는 이질감을 피하려는 선택이다. 설정에서 같은 Wanted Sans(Regular 한 웨이트)로 바꿀 수 있고, WoW 가 woff2 를 읽지 못해 TrueType(.ttf)으로 변환한 `dev/WowfAsk/Fonts/WantedSans-Regular.ttf` 를 쓴다(`docs/11-mvp-contract.md` 35절). 인게임에서는 굵기를 쓰지 않으므로 위 웨이트 표는 대시보드에만 적용된다.
 

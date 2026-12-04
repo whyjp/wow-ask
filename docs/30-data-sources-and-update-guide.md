@@ -170,6 +170,7 @@
   - `NOTICE.md`에 무엇을 쓰는지, 고정 커밋, 취득일, 라이선스를 적는다.
   - 라이선스 사본을 `tools/wowf_db/licenses/`에 둔다.
   - 빌드 산출 고지(`dev/WowfAskData/Licenses/`)는 빌드가 다시 쓴다. 그 변경도 커밋한다.
+  - 인게임 설정 > 라이선스 탭에도 같은 출처를 더한다: `tools/addon_licenses.json` 에 항목을 쓰고(`section` 은 NOTICE.md 의 `##` 제목) `python -X utf8 tools/gen_addon_licenses.py` 로 `dev/WowfAsk/Core/LicenseData.lua` 를 다시 만든다. NOTICE.md 의 모든 절에 항목이 있어야 `--check` 와 시험이 통과한다(계약 39절).
 - [ ] **정책:**
   - 저장값을 바꾸는 출처는 `override_policy.json`에 규칙을 더하고 `value_overrides`에 감사 행을 남긴다.
   - 빈 칸만 채우는 출처는 `fill_only` 규칙과 `value_fills` 기록을 쓴다.
