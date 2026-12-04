@@ -166,7 +166,7 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:v
       <ul>
         <li><b>근거 우선</b>: 고유명사 사실은 도구 결과, 캐릭터 정보, 저장된 상태에 근거가 있을 때만 단정한다(계약 22.4).</li>
         <li><b>게임·CurseForge 폴더 읽기 전용</b>: 서비스가 쓰는 곳은 저장소의 슬롯 폴더와 <code>data/ask/</code>뿐이다.</li>
-        <li><b>개인정보 최소</b>: 캐릭터명, 서버, 길드, 채팅, 골드는 읽지도 보내지도 않는다. 캐릭터는 GUID 해시 <code>pid</code>로만 구분한다.</li>
+        <li><b>개인정보 최소</b>: 캐릭터명, 서버, 길드, 채팅, 계정 식별자, API 키는 읽지도 보내지도 않는다. 캐릭터는 GUID 해시 <code>pid</code>로만 구분한다. 골드·가방 같은 게임 데이터는 상태 카테고리로 기본 전송하고 이 PC의 로컬 백엔드에만 저장한다(사용자 동의 간주, 사용자 결정).</li>
         <li><b>출처 명시</b>: 말풍선 아래 <code>신뢰도 · 근거 출처 · 시간</code>, 로컬 자료는 <code>자료: QuestieDB@08d2eaa</code>, 제3자 데이터는 라이선스 단서와 함께 고지한다.</li>
       </ul>
     </div>
@@ -543,7 +543,7 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:v
     <thead><tr><th>구분</th><th>카테고리</th></tr></thead>
     <tbody>
       <tr><td class="k">기본 켜짐</td><td><code>quests</code>, <code>quest_pois</code>, <code>quests_done</code>, <code>taxi</code>, <code>skills</code>, <code>spells</code>, <code>talents</code>, <code>equipment</code>, <code>stats</code>, <code>reputation</code>, <code>group</code>, <code>buffs</code></td></tr>
-      <tr><td class="k">기본 꺼짐</td><td><code>bags</code>, <code>money</code>, <code>currency</code>, <code>recipes</code>, <code>instances</code>, <code>mounts</code>, <code>pets</code>, <code>achievements</code>, <code>explored</code>, <code>bind</code></td></tr>
+      <tr><td class="k">2단계(기본 켜짐)</td><td><code>bags</code>, <code>money</code>, <code>currency</code>, <code>recipes</code>, <code>instances</code>, <code>mounts</code>, <code>pets</code>, <code>achievements</code>, <code>explored</code>, <code>bind</code></td></tr>
       <tr><td class="k">수집 안 함</td><td>캐릭터명, 서버명, 길드명, 파티원 이름, 친구, 채팅, 우편, 경매, 계정</td></tr>
     </tbody>
   </table></div>
@@ -553,7 +553,7 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:v
   <div class="grid g2">
     <div class="card">
       <h3>구조</h3>
-      <p>에이전트가 <code>wowgame</code>의 <code>wow_batch</code>로 호출을 묶으면 서비스가 <code>call</code> 슬롯에 싣고, 애드온 실행기가 실행해 <code>RPC</code> 프레임으로 돌려준다. 왕복은 캐시 적중이 아니면 3~8초다. 질문당 최대 2라운드, 24호출, 호출당 15초. 설정 <code>게임 API 호출 허용</code>은 기본 꺼짐이고 전투 중에는 실행하지 않는다.</p>
+      <p>에이전트가 <code>wowgame</code>의 <code>wow_batch</code>로 호출을 묶으면 서비스가 <code>call</code> 슬롯에 싣고, 애드온 실행기가 실행해 <code>RPC</code> 프레임으로 돌려준다. 왕복은 캐시 적중이 아니면 3~8초다. 질문당 최대 2라운드, 24호출, 호출당 15초. 설정 <code>게임 API 호출 허용</code>은 기본 켜짐이고(끄면 모두 <code>denied</code>), 전투 중에는 실행하지 않는다.</p>
     </div>
     <div class="card">
       <h3>허용과 차단</h3>
@@ -591,7 +591,7 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:v
       <tr><td class="k">퀘스트 보기</td><td>로그에 있는 퀘스트 클릭 시 퀘스트 상세를 열고 추적(비전투, 사용자 클릭 때만)</td><td><span class="badge b-test">오프라인 테스트</span></td><td>같은 문서</td></tr>
       <tr><td class="k">지도 바로가기</td><td>NPC, 지도 지점, 퀘스트 목표 좌표: 웨이포인트 → 월드맵 → 좌표 출력. 전투 중 거부</td><td><span class="badge b-test">오프라인 테스트</span></td><td>계약 16.3, 21.2</td></tr>
       <tr><td class="k">대화 스크롤바</td><td>직접 만든 8px 트랙과 썸. 드래그, 트랙 클릭, 휠</td><td><span class="badge b-ok">인게임 확인</span></td><td>캡처</td></tr>
-      <tr><td class="k">기억 탭(설정 창)</td><td>상태 카테고리 체크(1단계 켜짐, 2단계 꺼짐), 마지막 전송 시각, <code>지금 모두 보내기</code>, <code>게임 API 호출 허용</code></td><td><span class="badge b-test">오프라인 테스트</span></td><td>계약 17.6, 캡처</td></tr>
+      <tr><td class="k">기억 탭(설정 창)</td><td>상태 카테고리 체크(1·2단계 모두 기본 켜짐), 마지막 전송 시각, <code>지금 모두 보내기</code>, <code>게임 API 호출 허용</code></td><td><span class="badge b-test">오프라인 테스트</span></td><td>계약 17.6, 캡처</td></tr>
       <tr><td class="k">진행 말풍선</td><td>현재 단계 라벨과 경과 초, 끝난 단계 체크, <code>확인됨</code> 사실 줄과 출처, 사실 버튼</td><td><span class="badge b-test">오프라인 테스트</span></td><td>계약 22.3</td></tr>
       <tr><td class="k">UI 층 체계</td><td>모든 프레임의 strata/level을 <code>Core/Core.lua</code>의 표 <code>A.Z</code> 하나로 정한다. 설정 창(기억 탭 포함)과 가림막은 <code>FULLSCREEN_DIALOG</code></td><td><span class="badge b-test">오프라인 테스트</span></td><td>README <code>UI 층 순서</code>, zorder 테스트</td></tr>
       <tr><td class="k">슬롯 복구</td><td>남은 슬롯 경고와 <code>리로드로 슬롯 복구</code> 버튼</td><td><span class="badge b-test">오프라인 테스트</span></td><td>계약 9 슬롯 복구 UI</td></tr>
@@ -895,7 +895,7 @@ python -X utf8 tools\wowf_ask\service.py --forget &lt;pid|all&gt;   # 저장된 
   <div class="grid g2" style="margin-top:14px">
     <div class="card">
       <h3>개인정보와 외부 전송</h3>
-      <p>Anthropic API로 나갈 수 있는 것: 종족, 진영, 직업, 레벨, (선택) 지역과 좌표, 경험치, 특성, 파티 형태, 전문기술, 진행 중 퀘스트, 평균 템렙과 착용 아이템 ID, 질문, 후속 질문의 이전 4턴 요약. 설정을 켠 경우에만, 에이전트가 조회한 만큼: 저장된 플레이어 상태, 게임 API 결과, 에이전트 메모(계약 9.5, 9.6). 캐릭터명과 계정 정보는 나가지 않는다. 서비스가 직접 보내는 외부 요청은 wowdb 이름 조회(엔티티 영어 이름만)와 아이콘 요청뿐이다.</p>
+      <p>Anthropic API로 나갈 수 있는 것: 종족, 진영, 직업, 레벨, (선택) 지역과 좌표, 경험치, 특성, 파티 형태, 전문기술, 진행 중 퀘스트, 평균 템렙과 착용 아이템 ID, 질문, 후속 질문의 이전 4턴 요약. 설정이 켜져 있을 때(모두 기본 켜짐, 기억 탭에서 끌 수 있음) 에이전트가 조회한 만큼: 저장된 플레이어 상태(골드·가방 포함), 게임 API 결과, 에이전트 메모(계약 9.5, 9.6). 캐릭터명과 계정 정보는 나가지 않는다. 서비스가 직접 보내는 외부 요청은 wowdb 이름 조회(엔티티 영어 이름만)와 아이콘 요청뿐이다.</p>
     </div>
     <div class="card">
       <h3>제3자 데이터와 라이선스</h3>

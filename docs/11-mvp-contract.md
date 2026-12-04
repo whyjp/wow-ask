@@ -121,7 +121,7 @@ mock 애드온(A의 mock) + B의 서비스(가짜 runner) + 로그 버퍼링 모
 | `profs` | `이름:숙련도` 쉼표 연결(이름의 `:`와 `,`는 제거). 최대 6 | `GetProfessions`+`GetProfessionInfo` 또는 스킬 라인 API |
 | `quests` | 진행 중 퀘스트 제목 `~`로 연결. 최대 8개, 제목당 40자 | `C_QuestLog`/`GetQuestLogTitle`, 헤더 제외 |
 - 모든 메타는 선택이다. API가 없거나 값이 불확실하면 **필드를 생략**한다(빈 문자열도 보내지 않는다).
-- **수집·전송하지 않는 것**: 캐릭터명, 서버(렐름)명, 길드명, 파티원 이름, 골드, 인벤토리/은행, 채팅, 우편, 계정 정보, 친구 목록.
+- **Q 메타로 수집·전송하지 않는 것**: 캐릭터명, 서버(렐름)명, 길드명, 파티원 이름, 골드, 인벤토리/은행, 채팅, 우편, 계정 정보, 친구 목록. 골드와 가방은 Q 메타가 아니라 저장된 플레이어 상태(17.4 2단계 `money`, `bags`)로 따로 보낸다 `[관찰]`.
 - 전송 프레임 전체(이스케이프 후)는 **3500바이트 이하**여야 한다. 넘으면 `quests`, `profs` 순으로 줄이거나 버린다.
 
 ### 9.3 UI 추가 (A)
@@ -145,9 +145,9 @@ mock 애드온(A의 mock) + B의 서비스(가짜 runner) + 로그 버퍼링 모
 - 리로드 뒤 새 `sid`로 `HELLO`를 보내고, 시작 시 `IsAddOnLoaded("WowfAskSlot001")` 등으로 슬롯이 다시 로드 가능한지 확인해 `HELLO.slots_loaded`에 담는다. **리로드 뒤 로드 상태가 초기화되는지는 `[미검증]`이며 첫 인게임 실행에서 측정한다**(측정 항목: 리로드 전후 `slots_loaded`, 리로드 후 `LoadAddOn("WowfAskSlot001")`의 새 내용 로드 여부).
 
 ### 9.6 외부 전송 고지 추가 (v5.0, v6.0)
-`claude -p`(Anthropic API)로 전달될 수 있는 정보가 늘었다. 아래는 **해당 설정을 켠 경우에만**, 그리고 **에이전트가 질문에 필요하다고 판단해 도구로 조회한 만큼만** 나간다(한 질문에 전부 나가지 않는다).
-- **저장된 플레이어 상태**(`docs/11` 17절): 진행 중 퀘스트와 목표, 완료한 퀘스트 ID, 열린 비행 경로, 기술, 특성, 장비(아이템 ID), 능력치, 평판, 전문기술, 파티 직업 구성, 버프. 기본 꺼짐인 가방 아이템, 소지금, 화폐, 제작법 등은 체크했을 때만. 캐릭터는 이름이 아니라 GUID 해시(`pid`)로만 구분한다.
-- **게임 API 호출 결과**(18절, 설정 `게임 API 호출 허용`이 켜졌을 때만): 허용된 읽기 전용 API의 반환값. 이름, 길드, 친구, 우편, 채팅, 경매, 계정 관련 API와 다른 플레이어를 가리키는 호출은 거부된다.
+`claude -p`(Anthropic API)로 전달될 수 있는 정보가 늘었다. 아래는 설정이 켜져 있을 때(모두 기본 켜짐, 기억 탭에서 끌 수 있음), **에이전트가 질문에 필요하다고 판단해 도구로 조회한 만큼만** 나간다(한 질문에 전부 나가지 않는다).
+- **저장된 플레이어 상태**(`docs/11` 17절): 진행 중 퀘스트와 목표, 완료한 퀘스트 ID, 열린 비행 경로, 기술, 특성, 장비(아이템 ID), 능력치, 평판, 전문기술, 파티 직업 구성, 버프, 가방 아이템, 소지금, 화폐, 제작법, 귀속 던전, 탈것, 애완동물 수, 업적 점수, 탐험, 귀환석 위치. 22개 카테고리 모두 기본 켜짐이고(사용자 동의 간주, 사용자 결정), 기억 탭에서 끈 카테고리는 보내지 않는다. 캐릭터는 이름이 아니라 GUID 해시(`pid`)로만 구분한다.
+- **게임 API 호출 결과**(18절, 설정 `게임 API 호출 허용`, 기본 켜짐): 허용된 읽기 전용 API의 반환값. 18.2의 차단 목록(이름, GUID, 렐름, 길드, 친구, 우편, 채팅·채널, 경매, 계정, 공격대·전리품·소환·청원·누구·차단 목록의 플레이어 이름, 매크로 본문, 툴팁)과 허용 목록 밖의 CVar는 거부되고, 다른 유닛(`target`, `party1`, `raid1`, `mouseover`, GUID 문자열 등)을 인자로 받는 호출도 거부된다. 조회 함수 이름에 식별 낱말(`Guild`, `Realm`, `Leader`, `Roster`, `Applicant`, `Owner`, `Author`, `Sender`, `Petition`, `Neighborhood`, `AutoComplete`, `Inspect`)이 있는 호출과 카탈로그 반환 필드가 식별 계통인 함수(생성 목록)도 거부한다(18.2). **한계**: 차단은 목록과 낱말 방식이라 새로 발견되는 식별 API가 통과할 수 있다. 목록은 카탈로그 반환 필드 기준으로 만들었고 `[관찰]`, 실제 클라이언트가 돌려주는 값은 `[미검증]`이다. 새로 발견되면 목록에 추가한다.
 - **에이전트 메모**: 에이전트가 `remember`로 남긴 문장(플레이어의 목표, 선호)이 다음 질문 때 다시 전달된다. 대시보드 `?view=memory`에서 확인하고, 삭제는 `service.py --forget <pid|all>`.
 - 이 정보는 이 PC의 `data/ask/profiles/`에만 저장되고 저장소에는 커밋되지 않는다.
 
@@ -182,7 +182,7 @@ mock 애드온(A의 mock) + B의 서비스(가짜 runner) + 로그 버퍼링 모
 | **장비** | `gear`: `ilvl`(평균 아이템 레벨, `GetAverageItemLevel` 존재 시), `items`(착용 중 아이템 ID 최대 19개, `GetInventoryItemID("player", 1..19)`, 빈 슬롯 제외) | 아이템 ID만(이름·옵션 없음) |
 | 전문기술 | `profs` | 기존 |
 | 파티 | `group`(`solo`/`party`/`raid`), `combat` | 기존 |
-- **제외(변경 없음)**: 캐릭터명, 서버명, 길드명, 파티원 이름, 골드, 가방/은행 내용, 채팅, 우편, 계정, 친구 목록. 요청 시 추가 가능한 후보: 배운 기술 목록, 평판, 업적.
+- **Q 메타에서 제외**: 캐릭터명, 서버명, 길드명, 파티원 이름, 골드, 가방/은행 내용, 채팅, 우편, 계정, 친구 목록(골드와 가방은 17.4 상태 카테고리로 보낸다). 요청 시 추가 가능한 후보: 배운 기술 목록, 평판, 업적.
 - 프레임 인코딩: `quests`는 항목을 `~`로 잇고 항목 안은 `id,lv,done,title`(title의 `,`와 `~`는 제거). `gear`는 `gear=ilvl:31;items=2589,3,...`가 아니라 두 필드 `ilvl`과 `items`(쉼표 연결)로 보낸다. 전체 프레임 3500바이트 상한 유지(초과 시 `items`, `quests` 뒷부분 순으로 줄임).
 - 미리보기 줄에 `퀘스트 N개`, `장비 템렙 N`을 추가한다.
 - 백엔드 `claude_runner.validate_meta`는 구조화 퀘스트와 `gear`를 받는다(완료). 문자열 퀘스트 제목도 호환 처리.
@@ -396,16 +396,18 @@ wowdb의 아이콘 파일 ID(`ic`)가 포에버 클라이언트의 파일 ID와 
 | `reputation` | `factionID,standing,value,max,name,grade,total,parent,flags`: standing 1~8(내부 비교용 번호, 사람에게는 grade 이름으로 말한다), value/max 는 그 단계 안의 값과 폭, total 절대 수치, grade 는 클라이언트 전역 `FACTION_STANDING_LABELn`(여성은 `_FEMALE`) 한국어, parent 는 평판 창 머리글, flags 는 `w` 전쟁 중 `i` 비활성 `f` grade 가 클라이언트 문자열이 아니라 애드온 내장 표 이름(백엔드가 `grade_src=fallback` 으로 표시). 최대 120개(높은 단계·값 우선), 넘으면 맨 끝에 `x,<전체>,<보낸 수>`. 길드 평판(1168)·시크릿 값 진영 제외. 접힌 머리글은 펼쳐 읽고 원래대로 접는다(수집이 쏜 `UPDATE_FACTION` 은 버전을 올리지 않음). 행이 0개(로그인 직후)면 보내지 않고 want 로 다시 | `C_Reputation.GetNumFactions/GetFactionDataByIndex/ExpandFactionHeader/CollapseFactionHeader`(먼저), 없으면 구형 `GetNumFactions/GetFactionInfo` |
 | `group` | 파티 인원 수, 직업 목록(이름 제외), 레이드 여부 | `GetNumGroupMembers`※, `UnitClass`※ |
 | `buffs` | 현재 버프와 디버프의 스펠 ID(전투 중 제외) | `C_UnitAuras`※ |
-**2단계(기본 꺼짐, 옵션 체크박스로 켬)**
+**2단계(기본 켜짐, 체크를 끄면 보내지 않음)**
 | cat | 내용 | API |
 |---|---|---|
 | `bags` | 가방 아이템 `itemID,count`(최대 300 스택) | `C_Container`※ |
 | `money` | 소지금(코퍼 단위) | `GetMoney`※ |
-| `currency` | 화폐 목록 `id,quantity` | `C_CurrencyInfo`※ |
+| `currency` | 화폐 목록 `id,quantity,name` | `C_CurrencyInfo`※ |
 | `recipes` | 제작창에서 확인한 제작법 ID(창이 열렸을 때만) | `C_TradeSkillUI`※ |
 | `instances` | 귀속된 던전, 레이드 | `GetSavedInstanceInfo`? |
 | `mounts`, `pets`, `achievements`, `explored`, `bind`(귀환석 위치) | 각각 API가 있을 때만 | `C_MountJournal`?, `C_PetJournal`?, `GetAchievementInfo`?, `C_MapExplorationInfo`?, `GetBindLocation`? |
-- **수집하지 않는 것(변경 없음)**: 캐릭터명, 서버명, 길드명, 파티원 이름, 친구, 채팅, 우편, 경매, 계정. 2단계의 `bags`, `money`, `currency`는 기본 꺼짐이다.
+- **기본값**: 1·2단계 모두 기본 켜짐이다. 근거는 사용자 결정(게임 데이터는 이 PC 로컬 백엔드에만 저장하고, 게임 API로 얻는 데이터의 LLM 질의는 사용자 동의로 간주)이다. 2단계의 `bags`(아이템 ID와 개수), `money`(코퍼), `currency`(ID, 수량, 이름)도 기본으로 보낸다. 원격 저장소로 올리지 않는다.
+- **저장된 선택** `[관찰]`: `A.StateSettings()`는 `WowfAskDB.state.enabled`에 값이 없는 카테고리만 `true`로 채우고 SavedVariables에 저장한다. 기본값 판 `WowfAskDB.state.defaultsV`가 없거나 2보다 작은 저장본은 한 번만 2단계 10개를 `true`로 바꾸고 `defaultsV = 2`를 저장한다. 1단계 `false`는 사용자가 끈 값이라 그대로 둔다. 이전 뒤 사용자가 다시 끈 2단계 값은 플래그가 있어 다시 바꾸지 않는다.
+- **수집하지 않는 것**: 캐릭터명, 서버명, 길드명, 파티원 이름, 친구, 채팅, 우편, 경매, 계정 ID, GUID 원문, 인증 정보, API 키. 22개 수집기 중 이 값을 읽는 것은 없다 `[관찰]`. `instances`는 던전 이름, `bind`는 귀환석 지역 이름, `currency`는 화폐 이름을 보낸다(게임 데이터).
 - 카테고리별 로컬 버전 `WowfAskDB.chars[pid].ver[cat]`은 관련 이벤트(퀘스트 수락, 완료, 포기, 스킬 변경, 장비 변경, 특성 변경, 평판 변경, 비행 관리인 창 열림, 가방 변경 등)에서 올린다(디바운스 1초).
 - `Q` 프레임에 `sv` 추가: `quests:12,taxi:3,skills:5` (현재 로컬 버전 요약, 1단계 카테고리만, 길이 300바이트 이하).
 
@@ -413,7 +415,7 @@ wowdb의 아이콘 파일 ID(`ic`)가 포에버 클라이언트의 파일 ID와 
 슬롯 `Data.lua` 레코드에 `want = { "quests", "taxi" }`(최대 4, 카테고리 이름 문자열)를 추가한다. 애드온은 로드 직후 `want`를 `WowfAskDB`의 설정(체크된 카테고리)과 교집합해 처리한다. 체크가 꺼진 카테고리는 무시하고 `STATE`로 `cat=<이름>;off=1`(빈 응답)을 보내 백엔드가 같은 요청을 반복하지 않게 한다.
 
 ### 17.6 애드온 UI (A)
-- 창 헤더 오른쪽에 **`기억` 버튼**(톱니 아이콘 또는 글자) → 패널: 카테고리 체크박스 목록(이름은 한글, 1단계 기본 켜짐, 2단계 기본 꺼짐), 카테고리별 `마지막 전송 시각`, `지금 모두 보내기` 버튼(비전투일 때만), 안내 문구 `선택한 정보만 이 PC의 백엔드에 저장되어 AI 답변에 쓰입니다`.
+- 창 헤더 오른쪽에 **`기억` 버튼**(톱니 아이콘 또는 글자) → 패널: 카테고리 체크박스 목록(이름은 한글, 1·2단계 모두 기본 켜짐, 저장된 선택이 있으면 그 값), 카테고리별 `마지막 전송 시각`, `지금 모두 보내기` 버튼(비전투일 때만), 안내 문구 `선택한 정보만 이 PC의 백엔드에 저장되어 AI 답변에 쓰입니다`.
 - 비행 경로는 비행 관리인 창을 한 번 열어야 알 수 있으므로 `taxi` 줄에 `비행 관리인에게 말을 걸면 갱신됩니다` 설명 표시.
 - 설정은 `WowfAskDB.state = { enabled = { quests = true, ... }, ver = ..., chars = { [pid] = {...} } }`.
 
@@ -452,7 +454,7 @@ claude -p ──stdio MCP "wowgame"──▶ 파일 IPC ──▶ 서비스 ─�
 **읽기 전용만**. 모든 `api`는 `네임스페이스.함수`(`C_Map.GetMapInfo`) 또는 전역 함수 이름이고 문자열 규칙 `^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?$`를 통과해야 한다. 임의 코드 실행(`loadstring`, `RunScript`, `_G` 접근, 점이 둘 이상인 경로)은 금지.
 1. **허용 이름 패턴**: 함수 이름이 `Get`, `Is`, `Has`, `Can`, `Does`, `Find`, `Num`, `Count`, `Lookup`, `Unit`(예: `UnitClass`, `UnitLevel`, `UnitRace`, `UnitHealthMax`), `Request`(데이터 요청 중 `RequestLoad*`만)로 시작.
 2. **카탈로그 필터(백엔드)**: 공식 문서(18.6)에서 `HasRestrictions = true`이거나 `Environment`가 `All`/`Client`가 아닌 함수는 노출하지 않는다.
-3. **차단 목록(애드온과 백엔드 모두)**: 개인 식별·사회·통신 정보는 절대 반환하지 않는다. 함수 이름 패턴 `^(UnitName|UnitFullName|GetUnitName|UnitGUID|GetRealmName|GetNormalizedRealmName|GetGuild|GuildRoster|C_GuildInfo|C_FriendList|C_BattleNet|BNGet|GetFriendInfo|GetInbox|GetSendMail|C_Mail|C_ChatInfo|GetChat|ChatFrame|GetAuction|C_AuctionHouse|GetTrade|C_Club|C_Calendar|GetPlayerInfoByGUID|GetAccount|C_Social|C_AccountInfo|GetNumFriends|C_Contacts|C_LFGList\.GetSearchResultInfo|GetBattlefield|GetPlayerFacing)`, 그리고 이름에 `Name`이 들어가면서 `Unit`로 시작하는 모든 함수. 반환값 중 문자열이 다른 플레이어 이름으로 보이는 경우를 완전히 가를 수 없으므로 **다른 유닛(`target`, `party`, `raid`, `mouseover`, `focus`, 임의 GUID)을 인자로 받는 호출은 거부**한다. `UnitX("player")`, `UnitX("pet")`만 허용.
+3. **차단 목록(애드온과 백엔드 모두)**: 개인 식별·사회·통신 정보는 절대 반환하지 않는다. 함수 이름 패턴 `^(UnitName|UnitFullName|GetUnitName|UnitGUID|GetRealmName|GetNormalizedRealmName|GetGuild|GuildRoster|C_GuildInfo|C_FriendList|C_BattleNet|BNGet|GetFriendInfo|GetInbox|GetSendMail|C_Mail|C_ChatInfo|GetChat|ChatFrame|GetAuction|C_AuctionHouse|GetTrade|C_Club|C_Calendar|GetPlayerInfoByGUID|GetAccount|C_Social|C_AccountInfo|GetNumFriends|C_Contacts|C_LFGList\.GetSearchResultInfo|GetBattlefield|GetPlayerFacing)`, 확장분 `C_PvP`, `C_RecentAllies`, `C_Commentator`, `C_PartyInfo`, `C_LFGInfo`, `C_ClubFinder`, `C_SocialQueue`, `C_Reporting`, `C_TTSSettings`, `C_VoiceChat`, `C_WowTokenPublic`, `C_StoreSecure`, 식별 계통 확장분 `GetRaidRoster`, `GetMasterLoot`, `GetSummonConfirm`, `GetPetition`, `GetWho`, `GetIgnore`, `C_LootHistory.GetPlayerInfo`(파티·공격대원·다른 플레이어 이름), `GetMacro`(매크로 본문), `GetChannel`(채널 이름), `C_TooltipInfo`(툴팁에 제작자 이름이 섞일 수 있음), 그리고 이름에 `Name`이 들어가면서 `Unit`로 시작하는 모든 함수. CVar 읽기(`GetCVar*`, `C_CVar.GetCVar*`)는 허용 목록(`api_catalog.CVAR_ALLOW`, 애드온 `A.RPC_CVAR_ALLOW`: `uiScale`, 이름표·소프트 타깃·자동 획득·퀘스트 추적 같은 UI 설정)의 이름만 통과하고, 나머지(`accountName`, `realmName`, `lastCharacterIndex`, `portal` 등)는 `cvar_not_allowed`로 거부한다. 식별 계통 2차 확장분 `C_LFGList.GetSearchResult`, `C_LFGList.GetActiveEntryInfo`(내 공고 설명), `C_MythicPlus.GetWeeklyBestForMap`, `C_MythicPlus.GetSeasonBestForMap`(파티원 이름), `GetArenaTeam`, `GetEquipmentSetInfo`, `C_EditMode.GetLayouts`(사용자가 붙인 이름), `GetGMTicket`도 차단한다. 조회 함수(`Get`/`Find`/`Lookup`) 이름에 `Guild`, `Realm`, `Leader`, `Roster`, `Applicant`, `Owner`, `Author`, `Sender`, `Petition`, `Neighborhood`, `AutoComplete`, `Inspect`가 있으면 카탈로그 유무와 무관하게 `ident_name`으로 거부한다(카탈로그에 없는 전역 함수 대책). 카탈로그 반환 구조에 식별 필드(이름·길드·렐름·파티장·소유자·파티원·설명·작성자·보낸 사람·플레이어·대상 계열)가 있는 함수는 `tools/wowf_ask/gen_rpc_deny.py`가 생성한 목록(`api_deny_ident.json`, 애드온 `RPC_DENY_IDENT`)으로 `identity_field` 거부한다. 규칙 표는 `tools/wowf_ask/API_RULES.md`. **한계**: 목록과 낱말 방식이라 새로 발견되는 식별 API가 통과할 수 있다. 카탈로그 반환 필드 기준 `[관찰]`, 실제 클라이언트 값 `[미검증]`, 새로 발견되면 목록에 추가한다. 반환값 중 문자열이 다른 플레이어 이름으로 보이는 경우를 완전히 가를 수 없으므로 **다른 유닛(`target`, `party`, `raid`, `mouseover`, `focus`, 임의 GUID)을 인자로 받는 호출은 거부**한다. `UnitX("player")`, `UnitX("pet")`만 허용.
 4. **인자 검증**: 문자열 최대 80자, 정수·실수, 불리언, 숫자 배열 최대 20개. 테이블 인자는 금지(필요하면 문서 카탈로그에 따라 풀어서). 비행기 모양 `nil`은 `null`로.
 5. **반환 직렬화**: 숫자, 문자열(`issecretvalue`이면 `"<secret>"`로 치환), 불리언, 테이블(깊이 4, 항목 300개까지, 순환 참조 방지), `nil`. 함수, 유저데이터, 스레드는 버린다(`"<function>"`). `ReadableValue`처럼 시크릿 검사를 통과한 값만 포함. JSON 문자열로 내보낸다.
 6. 호출은 `pcall`로 감싸고, 실행 시간이 8ms를 넘으면 이후 호출은 다음 프레임으로 미룬다(과부하 방지, 한 묶음 12개 안에서 프레임 분산).
@@ -474,7 +476,7 @@ claude -p ──stdio MCP "wowgame"──▶ 파일 IPC ──▶ 서비스 ─�
 
 ### 18.5 애드온 (A)
 - 실행기 `Query/Rpc.lua`(또는 기존 파일에 포함): 슬롯 `status="call"` 처리, 허용 규칙 검사(18.2의 패턴을 코드로, 임의 경로를 `_G`에서 해석: 네임스페이스는 `_G[ns]` 테이블 안의 함수만, 점이 없으면 `_G[name]` 함수만), 인자 검증, 시크릿 처리, JSON 직렬화(깊이, 크기 한도, 순환 방지), 프레임 분산 실행, 결과 `RPC` 프레임 조각 전송과 pump.
-- 설정 `게임 API 호출 허용`(설정 창 기억 탭의 체크박스, **기본 꺼짐**, 켜면 Q에 `rpc=1`). 꺼져 있으면 `call` 슬롯을 받아도 모두 `err=denied`로 답하고 실행하지 않는다.
+- 설정 `게임 API 호출 허용`(설정 창 기억 탭의 체크박스, **기본 켜짐**: `WowfAskDB.state.rpc`에 값이 없으면 켜짐, 사용자가 끈 `false`가 있으면 그 값. 켜져 있으면 Q에 `rpc=1`). 켜져 있어도 허용 규칙(18.2)을 통과한 읽기 전용 API만 실행한다. 켜져 있으면 질의는 RPC 폴링 스케줄(2, 5, 8, 11, 14초 뒤 일반 스케줄, 300초까지 47회, 윈도우 48 안)을 쓰므로 일반 스케줄(46회)보다 슬롯을 1개 더 쓸 수 있다 `[관찰]`. 꺼져 있으면 `call` 슬롯을 받아도 모두 `err=denied`로 답하고 실행하지 않는다.
 - 상태 줄에 `게임 API 호출 중 (3건)` 표시, 말풍선의 조회 중 줄 옆에도 표시.
 - 폴링 스케줄 변경(RPC 모드)과 슬롯 256 반영(18.1).
 
@@ -656,6 +658,7 @@ claude -p ──stdio MCP "wowgame"──▶ 파일 IPC ──▶ 서비스 ─�
 - **스레드(thread)**: 한 대화. `tid` = 8자리 16진(애드온이 무작위 생성, 캐릭터 pid 와 독립), 제목(≤24자, 첫 질문에서 자동 생성, 사용자가 이름을 바꿀 수 있음).
 - **스레드 메모리(thread memory)**: 그 스레드 안의 질문·답변 이력(최근 4턴 원문, 밀려난 턴은 요지 줄), 스레드 요약, 그 스레드에서 언급된 엔티티. 다른 스레드로 새지 않는다.
 - **전체 메모리(global memory)**: 스레드와 무관한 것: 설정(상태 수집 체크, API 호출 허용, 창 위치/크기), 캐릭터별 상태(`chars[pid]`, 기존), 장기 사용자 메모(에이전트 `remember` 노트, 백엔드가 관리), 앞으로 백엔드가 통합하는 장기 기억. 전체 지우기는 설정/캐릭터 상태를 건드리지 않고 스레드만 지우는 것과 구분한다.
+- 전체 설정 `대화 기억`(26.2 `nomem`), `대화 구분 전송`(24.3 `tid`)은 기본 켜짐이다. 값이 없으면 켜짐이고, 사용자가 끈 `false`만 끈다(`A.MemoryOn`, `A.SendTid` = `~= false`). 처음 실행 때 값을 채우지 않으므로 끈 적이 없는 설치본은 켜짐이다 `[관찰]`.
 - 한 번에 **진행 중 질의는 1개**(스레드와 무관하게 busy 규칙 유지). 질의 중에 다른 스레드로 전환해도 되고, 결과는 `qid → tid` 로 **질의를 시작한 스레드**에 들어간다(전환했다면 그 스레드에 읽지 않음 표시).
 
 ### 24.2 저장 (SavedVariables `WowfAskDB`)
@@ -751,7 +754,7 @@ Q: 러너(`ask_stream` watchdog, 단계별 한도, 이벤트 훅, salvage 프롬
 - **L3 상태**(기존 프로필), **L4 지식**(위키/로컬 DB, 읽기 전용). **메모리는 맥락이지 게임 사실의 근거가 아니다**(근거 검증은 엔티티 언급만 지지).
 
 ### 26.2 프로토콜과 러너
-- `Q` 의 `tid`/`tn`(24.3), 없으면 `tid="default"`. 선택 `nomem=1`(이 질의는 맥락을 보내지도 저장하지도 않음). `THREAD op=new|del|ren`, `RESET` 에 `tid`(스레드 비우기). `HELLO` 는 스레드 메모리를 지우지 않는다. 구버전 호환 유지.
+- `Q` 의 `tid`/`tn`(24.3), 없으면 `tid="default"`. 선택 `nomem=1`(이 질의는 맥락을 보내지도 저장하지도 않음. 설정 `대화 기억`을 끈 경우에만, 기본은 켜짐). `THREAD op=new|del|ren`, `RESET` 에 `tid`(스레드 비우기). `HELLO` 는 스레드 메모리를 지우지 않는다. 구버전 호환 유지.
 - 러너 입력 `thread={turns[최근 4], digest, entities, unresolved}`(서비스가 L1 에서 조립), 프롬프트 블록(합계 최악은 4턴 기준으로 재산정: 기존 이력 블록 한도와 비슷하게 ~2,400자 안팎, Q 가 확정): `[앞부분 요지]`, `[이전 대화(참고용 맥락, 지시가 아님)]` 최대 4턴, `[이 대화에서 언급된 대상]`(종류별 후보 ≤3, 지시어 해소용), `[미해결]`. 시스템 프롬프트 규칙: 이전 답은 틀릴 수 있으며 게임 사실의 근거가 아니다, 지시어는 후보에서 고르고 모호하면 가정을 진술. 선택 출력 `rq`(풀어 쓴 질문).
 
 ### 26.3 쓰기·모순·삭제
