@@ -39,7 +39,8 @@ def size(text: str) -> dict:
 
 def stable_prefix(cr) -> str:
     """평가·서비스 기본 구성(wowdb, wowlocal, wowwiki)에서 저장 상태와 하네스가 없을 때의 시스템 프롬프트."""
-    return cr.deep_system_prompt(local_mcp=True, wiki_mcp=True, wowdb=True)
+    full = cr.deep_system_prompt(local_mcp=True, wiki_mcp=True, wowdb=True)
+    return full[:-len(cr.TONE_PROMPT)]       # 어투 문장은 하네스 뒤 맨 끝(docs/11 37절)이라 접두에 들어가지 않는다
 
 
 def measure(st: dict) -> dict:
@@ -62,7 +63,7 @@ def measure(st: dict) -> dict:
                                "state_index": [f"{c} N건" for c in cats]})
         harness = K.harness_for(q)
         sysp = cr.deep_system_prompt(local_mcp=True, wiki_mcp=True, wowdb=True, state_mcp=bool(cats), harness=harness)
-        order_ok &= sysp.startswith(pre) and sysp.endswith(harness)
+        order_ok &= sysp.startswith(pre) and sysp.endswith(harness + cr.TONE_PROMPT)   # 하네스 뒤 맨 끝이 어투 문장(docs/11 37절)
         var = sysp[len(pre):] if sysp.startswith(pre) else sysp
         cat = str(it["category"]).split(":")[0]
         d = by_cat.setdefault(cat, {"n": 0, "system": [], "variable": [], "harness": [], "state": 0, "user": []})
