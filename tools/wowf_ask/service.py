@@ -2925,6 +2925,28 @@ class AskService:
                             "tier": None if cached else "deep", **cost_fields(cost, res),
                             "ms": gen_ms if gen_ms is not None else ms, "err": rec.get("err")})
 
+    EXIT_PERSIST_WAIT_S = 12.0
+
+    def _persist_after_exit(self, dash: dict) -> None:
+        """결과 즉시 반환(docs/32 3.3)으로 러너가 먼저 돌아오면 timing.exit(result→프로세스 종료 기록)가 아직 비어 있다.
+        러너의 정리 스레드가 그 dict 를 제자리에서 채우므로(dash["timing"] 이 같은 객체를 가리킨다), 끝나면 같은 qid 로 한 줄 더
+        저장한다(RecordFile.load 는 같은 qid 중 마지막 줄을 쓴다). 끝나지 않으면 더하지 않는다."""
+        ex = (dash.get("timing") or {}).get("exit") if isinstance(dash.get("timing"), dict) else None
+        if not isinstance(ex, dict) or ex.get("done") is not False:
+            return
+
+        def run():
+            end = time.monotonic() + self.EXIT_PERSIST_WAIT_S
+            while time.monotonic() < end:
+                if ex.get("done"):
+                    try:
+                        self.store.persist(dash)
+                    except Exception:
+                        pass
+                    return
+                time.sleep(0.1)
+        threading.Thread(target=run, daemon=True, name="wowf-exit-persist").start()
+
     def _complete_record(self, dash, res, ok, cached, cost, rec, written):
         now = time.time()
         rp = res.get("report") or {}
@@ -2951,6 +2973,7 @@ class AskService:
             self.store.persist(dash)   # 영구 기록(화이트리스트 필드만, 질문 원문 없음)
         except OSError as e:
             self._say(f"오류: 질의 기록 저장 실패 {type(e).__name__}", level="error")
+        self._persist_after_exit(dash)
         if self.history_path:  # --keep-history: 질문, 컨텍스트, report 보관 (기본 꺼짐)
             try:
                 self.history_path.parent.mkdir(parents=True, exist_ok=True)
