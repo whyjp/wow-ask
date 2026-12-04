@@ -489,7 +489,7 @@ class ScoreTest(unittest.TestCase):
         self.assertFalse(SC.check_needs(["player_state:skills"], ["mcp__wowlocal__local_recipe"])["pass"])
         # 채점기 판 2: 완료 퀘스트 상태는 local_level_route 로도 대조한다
         self.assertTrue(SC.check_needs(["player_state:quests_done"], ["mcp__wowlocal__local_level_route"])["pass"])
-        self.assertEqual(C.SCORER_VERSION, "2")
+        self.assertEqual(C.SCORER_VERSION, "3")
 
     def test_gate_ignores_non_prereq_and_non_quest_tools(self):
         lvl = json.dumps({"key_quests": [{"id": 9, "available": False, "reason": "level"}]})
@@ -517,6 +517,39 @@ class ScoreTest(unittest.TestCase):
         self.assertTrue(SC.check_tool_desc(chk, ["mcp__wowlocal__local_search"])["pass"])
         self.assertFalse(SC.check_tool_desc(chk, ["WebSearch"])["pass"])
         self.assertIsNone(SC.check_tool_desc({"id": "x", "type": "tool_call", "desc": "도구를 쓴다"}, []))
+
+    def test_negated_tool_names_in_desc_are_not_required(self):
+        """채점기 판 3: '~는 ~를 빼므로' 같은 부정·대비 문맥의 도구 이름은 필수 호출로 읽지 않는다."""
+        d = "직업 퀘스트를 찾는다(local_zone_quests는 직업 퀘스트를 빼므로 다른 경로가 필요)"
+        self.assertEqual(SC.desc_tools(d), [])
+        self.assertIsNone(SC.check_tool_desc({"id": "c", "type": "tool_call", "desc": d}, []))
+        self.assertEqual(SC.desc_tools("local_zone_quests 대신 local_level_route로 비교한다"), ["local_level_route"])
+        self.assertEqual(SC.desc_tools("local_zone_quests 또는 local_level_route로 비교한다"), ["local_zone_quests", "local_level_route"])
+        # 긍정 문맥 뒤의 '없으면' 같은 말은 부정으로 읽지 않는다
+        self.assertEqual(SC.desc_tools("local_dungeon으로 레벨 범위를 확인하고, 없으면 없다고 말한다"), ["local_dungeon"])
+        # 부정 문맥 하나가 같은 설명의 다른 긍정 도구를 가리지 않는다
+        r = SC.check_tool_desc({"id": "c", "type": "tool_call", "desc": "local_quest로 찾는다(local_zone_quests는 빼므로 쓰지 않는다)"},
+                               ["mcp__wowlocal__local_zone_quests"])
+        self.assertFalse(r["pass"])
+
+    def test_filter_verbs_after_tool_name_stay_required(self):
+        """'제외'·'대신' 이 필터 동사·부사로 같은 절에 와도(이름 바로 뒤가 는/은·대신·말고 꼴이 아니면) 필수 도구가 사라지지 않는다."""
+        self.assertEqual(SC.desc_tools("local_zone_quests로 완료 퀘스트를 제외한 건수를 센다"), ["local_zone_quests"])
+        self.assertEqual(SC.desc_tools("local_level_route로 지역을 대신 골라 비교한다"), ["local_level_route"])
+        r = SC.check_tool_desc({"id": "c", "type": "tool_call", "desc": "local_zone_quests로 완료 퀘스트를 제외한 건수를 센다"}, [])
+        self.assertFalse(r["pass"])
+        # CQ-020 현행 동작 유지
+        self.assertEqual(SC.desc_tools("직업 퀘스트를 찾는다(local_zone_quests는 직업 퀘스트를 빼므로 다른 경로가 필요)"), [])
+
+    def test_every_set_desc_reads_same_tools_except_cq020(self):
+        """세트의 모든 tool_call 체크 중 부정 문맥 규칙으로 필수 도구 목록이 줄어드는 것은 CQ-020 class_quests 하나뿐이다."""
+        doc = json.loads((HERE / "bench" / "eval_capability.json").read_text(encoding="utf-8"))
+        changed = []
+        for q in doc["questions"]:
+            for c in q["checks"]:
+                if list(dict.fromkeys(SC._TOOL_IN_DESC.findall(c["desc"]))) != SC.desc_tools(c["desc"]):
+                    changed.append((q["id"], c["id"]))
+        self.assertEqual(changed, [("CQ-020", "class_quests")])
 
     def test_check_type_routing(self):
         self.assertEqual(set(SC.CHECK_ROUTE), {"tool_call", "gate", "level_fit", "faction_fit", "state_first", "provenance",
