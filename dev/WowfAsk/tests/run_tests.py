@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import argparse
+import collections
 import json
 import os
 import re
@@ -3932,7 +3933,7 @@ def sc_threads():
     db = db_of(m)
     t1 = U(A(m).activeTid)
     check("threads: 첫 실행 스레드 1개(8자리 16진, '새 채팅'), THREAD 프레임 없음, 원래 대화 없음",
-          re.fullmatch(r"[0-9a-f]{8}", t1) is not None and len(db["threads"]) == 1 and db["threads"][t1]["title"] == "새 채팅"
+          MSGID_RE.match(t1 + "-001") is not None and len(db["threads"]) == 1 and db["threads"][t1]["title"] == "새 채팅"
           and db["activeTid"] == t1 and not thread_frames(m) and db.get("global", {}).get("schema") == 10, str(db.get("threads")))
     check("threads: 제목 '와스크' + 부제 'Wow Ask', 제목 줄에 접기 토글(◀), 좌측 패널에 새 채팅(예전 '이전 대화 ▼'/제목 줄 새 채팅 없음)",
           text(u.title) == "와스크" and text(u.subtitle) == "Wow Ask" and u.thrToggle is not None and text(u.thrToggle.waLabel) == "◀"
@@ -4432,11 +4433,11 @@ def sc_threads_limits():
     check("cap: 화면의 답은 그대로(자르기는 저장분만)", len(A(m).chat[2].lines) == 3)
     common("threads_cap", m)
 
-    # 계약 28절: 질의 ID 형식 이전 저장값(msgIdV 없음)의 대화 기록은 옮기지 않고 버린다. 설정은 그대로.
-    # (옛 chat -> '이전 대화' 이전 시험은 이전 코드를 지워서 함께 지웠다)
+    # 계약 28.2: 저장 형식 버전(msgIdV)이 다른 저장값의 대화 기록(threads, order, activeTid, chat)은 옮기지 않고 버린다.
+    # 설정(글꼴, 창 위치, global 의 대화 설정)은 그대로.
     m = new_mock("threads_discard", Backend())
-    m.lua.execute(L('WowfAskDB = { includeMeta = false, pos2 = { point = "LEFT", relPoint = "LEFT", x = 12, y = 120 }, '
-                    'chat = { { r = "u", t = "옛 질문" } }, global = { schema = 10, sendTid = true, memory = false, migratedChat = true }, '
+    m.lua.execute(L('WowfAskDB = { font = "game", pos2 = { point = "LEFT", relPoint = "LEFT", x = 12, y = 120 }, '
+                    'chat = { { r = "u", t = "옛 질문" } }, global = { schema = 10, sendTid = true, memory = false, migratedChat = true, msgIdV = 1 }, '
                     'threads = { aaaaaaaa = { id = "aaaaaaaa", title = "옛 대화", created = 1, updated = 1, turns = { { q = "옛", qid = "AbCd12-1" } } } }, '
                     'order = { "aaaaaaaa" }, activeTid = "aaaaaaaa" }'))
     boot(m)
@@ -4444,10 +4445,10 @@ def sc_threads_limits():
     db = db_of(m)
     tid = U(A(m).activeTid)
     th = db["threads"][tid]
-    check("discard: 옛 대화·옛 chat 을 버리고 새 대화 하나(코드 있음, 턴 없음), 설정 유지",
-          list(db["threads"]) == [tid] and tid != "aaaaaaaa" and not th.get("turns") and MSGID_RE.match(th["code"] + "-001") is not None
-          and "chat" not in db and db["includeMeta"] is False and db["pos2"]["x"] == 12 and db["global"]["memory"] is False
-          and db["global"]["sendTid"] is True and db["global"]["msgIdV"] == 1 and "migratedChat" not in db["global"], str(db.get("threads")))
+    check("discard: 다른 버전의 대화·chat 을 버리고 새 대화 하나(tid = 스레드 코드, 턴 없음), 설정 유지",
+          list(db["threads"]) == [tid] and tid != "aaaaaaaa" and not th.get("turns") and MSGID_RE.match(tid + "-001") is not None
+          and th["id"] == tid and "chat" not in db and db["font"] == "game" and db["pos2"]["x"] == 12 and db["global"]["memory"] is False
+          and db["global"]["sendTid"] is True and db["global"]["msgIdV"] == 2 and "migratedChat" not in db["global"], str(db.get("threads")))
     check("discard: 버릴 때 THREAD 프레임 없음, 말풍선 없음", not thread_frames(m) and len(A(m).chat) == 0)
     sv = sv_source(m)
     m2 = new_mock("threads_discard", Backend(), keep_work=True, slots=False)
@@ -6658,10 +6659,10 @@ def sc_msg_id():
           [U(A(m).MsgSerial(n)) for n in (1, 9, 10, 99, 100, 999, 1000, 1001, 12345)]
           == ["001", "009", "010", "099", "100", "999", "1000", "1001", "12345"])
     db = db_of(m)
-    code = db["threads"][t1].get("code", "")
-    check("msg_id: 대화를 만들 때 코드 발번(6자, mseq=0), 최근 코드에 기록, 저장 형식 버전 1",
+    code = t1   # 스레드 식별자 = 스레드 코드(28.1)
+    check("msg_id: 대화를 만들 때 코드 발번(tid = 6자 코드, mseq=0, code 필드 없음), 최근 코드에 기록, 저장 형식 버전 2",
           MSGID_RE.match(code + "-001") is not None and len(code) == 6 and db["threads"][t1].get("mseq") == 0
-          and code in db["global"]["msgCodes"].values() and db["global"]["msgIdV"] == 1, str(db["threads"][t1]))
+          and "code" not in db["threads"][t1] and code in db["global"]["msgCodes"].values() and db["global"]["msgIdV"] == 2, str(db["threads"][t1]))
     ids = []
     for i in (1, 2):
         A(m).Ask("ask", L(f"질문 {i}"))
@@ -6683,12 +6684,20 @@ def sc_msg_id():
     be.default = {"delay": 1.0, "status": "error", "err": "budget"}
     A(m).Ask("ask", L("오류 질문"))
     wait_idle(m)
+    eb = last_bubble(m, ("error",))
+    check("msg_id: 서버 오류 말풍선 본문은 오류 문구 그대로, 아래 줄은 'ID <질의 ID>'",
+          eb is not None and text(eb.body) == U(A(m).ErrorText("budget")) and text(eb.meta) == f"ID {c2}-002",
+          f"{text(eb.body) if eb else None} / {text(eb.meta) if eb and eb.meta else None}")
     A(m).Retry(last_msg(m).id)
     wait_idle(m)
     be.default = {"delay": 6.0}
     A(m).Ask("ask", L("취소할 질문"))
     m.advance(1)
     A(m).Cancel()
+    eb = last_bubble(m, ("error",))
+    check("msg_id: 취소 말풍선 본문 '취소했습니다', 아래 줄 'ID <질의 ID>'",
+          eb is not None and text(eb.body) == "취소했습니다" and text(eb.meta) == f"ID {c2}-004",
+          f"{text(eb.body) if eb else None} / {text(eb.meta) if eb and eb.meta else None}")
     be.default = {"delay": 0.5}
     A(m).Ask("ask", L("마지막"))
     wait_idle(m)
@@ -6709,7 +6718,7 @@ def sc_msg_id():
     wait_idle(m2)
     r4 = frames(m2, "Q")[-1]["fields"].get("qid", "")
     check("msg_id: 다시 시작 뒤 같은 대화는 같은 코드로 003 (이어서 증가)", r4 == f"{code}-003", r4)
-    codes = [t.get("code") for t in db_of(m2)["threads"].values()]
+    codes = list(db_of(m2)["threads"])
     check("msg_id: 대화마다 코드가 있고 서로 다름", all(codes) and len(set(codes)) == len(codes), str(codes))
     st = A(m2).ThreadStore()
     st.threads[t1].mseq = 998
@@ -6730,6 +6739,15 @@ def sc_msg_id():
     check("msg_id: 최대 길이(7자에 해당)보다 길게 늘리지 않는다", len(got) == 2, got)
     a2.MSGID_ALPHABET, a2.MSGID_LEN, a2.MSGID_LEN_MAX, a2.MSGID_TRIES = L(MSGID_ALPHA), 6, 7, 20
     st["global"].msgCodes = ring0
+    # math.random 을 쓸 수 없을 때의 대체 수열(Park-Miller): 26글자가 고르게 나오고 홀짝이 치우치지 않는다
+    m2.lua.execute("WFA_SAVED_RANDOM = math.random; math.random = nil")
+    draws = "".join(U(a2.MsgIdDraw(6)) for _ in range(1000))
+    m2.lua.execute("math.random = WFA_SAVED_RANDOM")
+    cnt = collections.Counter(draws)
+    odd = sum(v for k, v in cnt.items() if MSGID_ALPHA.index(k) % 2 == 0)
+    check("msg_id: 대체 난수 6000글자에서 26글자 모두 나오고(각 150~320) 홀짝 위치 비율 0.45~0.55",
+          len(cnt) == 26 and min(cnt.values()) >= 150 and max(cnt.values()) <= 320 and 0.45 <= odd / len(draws) <= 0.55,
+          f"{len(cnt)} {min(cnt.values()) if cnt else 0} {max(cnt.values()) if cnt else 0} {odd / max(1, len(draws)):.3f}")
     # 대화 구분 전송을 끄면 대화 코드를 쓰지 않고 이 세션 코드(001 부터)
     st["global"].sendTid = False
     s1, s2 = U(a2.NextMsgId(L(t1))), U(a2.NextMsgId(None))

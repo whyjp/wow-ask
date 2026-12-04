@@ -104,6 +104,11 @@ class QueryIdTest(unittest.TestCase):
         self.assertIn(f'qid = "{QID}"', read_slot(self.e.store.root, 30))
         rows = report.cost_rows(self.e.tmp / "costs.jsonl", QID, rec["t_recv"], rec["t_done"])
         self.assertEqual(len(rows), 1)   # 앞 질의의 비용 행은 접수 시각 범위로 거른다
+        # 레코드·리포트의 로그 줄은 새 접수 시각 이후 것만(앞 질의의 'GIVEUP 수신' 줄이 섞이지 않는다)
+        self.assertTrue(rec["log"] and all(x["t"] >= round(rec["t_recv"], 3) - 0.001 for x in rec["log"]))
+        self.assertFalse(any("GIVEUP" in x["msg"] for x in rec["log"]))
+        rep = json.loads(self.e.get(f"/api/query/{QID}/report")[1])
+        self.assertFalse(any("GIVEUP" in x["msg"] for x in rep["log"]))
 
     def test_same_id_while_running_is_dropped(self):
         # 같은 ID 의 작업이 아직 대기·실행 중이면 새 Q 를 버린다(이전 답이 새 질문 슬롯에 들어가지 않게)
@@ -119,6 +124,36 @@ class QueryIdTest(unittest.TestCase):
                     self.e.svc.current = None
         self.assertEqual(self.ids(), [])
         self.assertTrue(any("같은 질의 ID 가 아직 처리 중이라 버림" in x for x in self.e.out))
+
+    def test_same_id_while_worker_holds_job(self):
+        # 실제 작업 스레드가 같은 ID 를 들고 있는 동안(큐에서 꺼낸 직후 포함) 온 Q 는 버리고 하트비트도 덮어쓰지 않는다
+        import threading
+        gate = threading.Event()
+        started = threading.Event()
+
+        def slow_ask(query, on_event=None, **_kw):
+            started.set()
+            gate.wait(5)
+            return {"ok": True, "lines": ["첫 답"], "conf": "mid", "src": "x"}
+        self.e.svc.ask_fn = slow_ask
+        self.e.frame("Q", sid=SID, **{**Q, "intent": "ask", "text": "첫", "qid": QID, "slot": "7"})
+        self.e.svc.poll_once()
+        self.assertTrue(started.wait(5))
+        beat = self.e.svc._beats.get(QID)
+        self.e.frame("Q", sid=SID2, **{**Q, "intent": "ask", "text": "둘", "qid": QID, "slot": "30"})
+        self.e.svc.poll_once()
+        self.assertIs(self.e.svc._beats.get(QID), beat)
+        self.assertTrue(any("같은 질의 ID 가 아직 처리 중이라 버림" in x for x in self.e.out))
+        gate.set()
+        self.e.settle()
+        self.assertEqual(self.e.svc.get_query(QID)["question"], "첫")
+
+    def test_giveup_shape_checked(self):
+        self.e.frame("GIVEUP", sid=SID, qid="AbCd1234-1", reason="cancel")
+        self.e.frame("GIVEUP", sid=SID, qid=QID, reason="cancel")
+        self.e.svc.poll_once()
+        self.assertEqual(self.e.svc.giveups, {QID})
+        self.assertTrue(any("qid 형식이 잘못된 GIVEUP 을 버림" in x for x in self.e.out))
 
     def test_report_api_json_md_and_privacy(self):
         self.q(text=SECRET, x=X, y=Y, subzone=SUBZ, intent="ask")
@@ -228,6 +263,13 @@ class RecordFileTest(unittest.TestCase):
         self.assertLessEqual(len(line.encode("utf-8")), qhistory.REC_MAX_BYTES)
         self.assertTrue(json.loads(line)["trimmed"])
 
+    def test_log_ring_since(self):
+        ring = qhistory.LogRing()
+        ring.add(1.0, "info", "GIVEUP 수신 K7R4XQ-001")
+        ring.add(5.0, "info", "질의 수신 K7R4XQ-001")
+        self.assertEqual([x["msg"] for x in ring.find((QID,), since=5.0)], ["질의 수신 K7R4XQ-001"])
+        self.assertEqual(len(ring.find((QID,))), 2)
+
     def test_log_ring_word_boundary(self):
         ring = qhistory.LogRing()
         ring.add(1.0, "info", "완료 K7R4XQ-001 100ms")
@@ -271,6 +313,16 @@ class DashboardMsgIdJsTest(unittest.TestCase):
         self.assertEqual(r[0], {"code": "K7R4XQ", "seq": "-001"})
         self.assertEqual(r[1], {"code": "K7R4XQA", "seq": "-1000"})
         self.assertEqual(r[2:], [None] * 5)
+
+    def test_new_run_resets(self):
+        r = self.run_js("""console.log(JSON.stringify([isNewRun({t_recv: 1}, {t_recv: 2}), isNewRun({t_recv: 1}, {t_recv: 1}),
+  isNewRun(undefined, {t_recv: 1}), isNewRun({}, {t_recv: 1})]));""")
+        self.assertEqual(r, [True, False, False, False])
+        js = (HERE / "dashboard" / "app.js").read_text(encoding="utf-8")
+        body = js[js.index("function resetQid("):js.index("function onQuery(")]
+        for k in ("ANSWERS.delete(qid)", "PROG.delete(qid)", "S.details.delete(qid)", "S.live.delete(qid)"):
+            self.assertIn(k, body)
+        self.assertIn("if (isNewRun(prev, q)) { resetQid(q.qid);", js)
 
     def test_url_qid_adopts_server_id(self):
         # 주소 ?qid= 는 적힌 그대로 서버에 묻고(서버가 대문자로 맞춘다) 돌려받은 질의 ID 로 선택을 맞춘다

@@ -26,7 +26,7 @@ CTYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=
           ".json": "application/json; charset=utf-8", ".woff2": "font/woff2"}
 _STATIC_NAME = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,80}$")
 _PID_RE = re.compile(r"^[0-9a-f]{8}$")
-_TID_RE = re.compile(r"^(?:[0-9a-f]{8}|default)$")
+from memory import TID_RE as _TID_RE  # noqa: E402  대화 식별자(스레드 코드 또는 default)
 _CAT_RE = re.compile(r"^[a-z_]{1,20}$")
 SSE_SNAPSHOT = 30
 STATE_EVERY = 5.0

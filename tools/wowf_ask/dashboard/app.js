@@ -643,6 +643,10 @@
     const m = MSG_ID_RE.exec(String(qid || ''));
     return m ? { code: m[1], seq: `-${m[2]}` } : null;
   }
+  // 같은 질의 ID 가 새 접수(다른 t_recv)로 다시 왔는지(계약 28.4: 끝난 질의와 같은 ID 를 서비스가 새 질의로 받은 경우)
+  function isNewRun(prev, q) {
+    return !!(prev && q && prev.t_recv != null && q.t_recv != null && prev.t_recv !== q.t_recv);
+  }
   // </qid-pure>
   // 같은 대화의 질의는 코드가 같다: 코드는 기본 색, 일련번호는 보조 색으로 나눠 보인다
   function idLabel(b, qid) {
@@ -808,9 +812,20 @@
     if (ev.qid === currentQid() || S.follow) mark('report');
   }
 
+  // 한 질의 ID 의 화면 상태(답 타임라인, 진행, 상세, 실시간 단계, 로그 중복 표시)를 비운다
+  function resetQid(qid) {
+    ANSWERS.delete(qid);
+    PROG.delete(qid);
+    S.details.delete(qid);
+    S.live.delete(qid);
+    for (const set of [loggedParts, loggedSteps]) {
+      for (const k of [...set]) if (k.startsWith(`${qid}#`) || k.startsWith(`${qid}@`) || k.startsWith(`${qid}~`)) set.delete(k);
+    }
+  }
   function onQuery(q) {
     if (!q || !q.qid) return;
-    const prev = S.queries.get(q.qid);
+    let prev = S.queries.get(q.qid);
+    if (isNewRun(prev, q)) { resetQid(q.qid); prev = undefined; }   // 이전 질의의 답·진행이 겹치지 않게
     S.queries.set(q.qid, q);
     mergeAnswers(q.qid, q.answers);
     logParts(q.qid);

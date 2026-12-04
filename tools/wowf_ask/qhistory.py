@@ -34,7 +34,8 @@ _ANSWER_KEYS = ("n", "tier", "ms", "cost_usd", "conf", "lines")
 _GR_KEYS = ("ratio", "sentence_ratio", "n_claims", "n_supported", "n_unsupported", "n_contradicted", "ms")
 # 질의 ID(계약 28절) `<스레드 코드>-<일련번호>`: 대문자·숫자 6~7자, 3자리 이상 번호. 서비스 전체가 이 정규식 하나를 쓴다.
 # 알파벳은 애드온 한 곳(Chat/MsgId.lua A.MSGID_ALPHABET)에서 정하고 여기서는 모양만 본다.
-MSG_ID_RE = re.compile(r"^[A-Z0-9]{6,7}-\d{3,9}$")
+THREAD_CODE = r"[A-Z0-9]{6,7}"   # 스레드 코드 = 대화 식별자(tid). memory.TID_RE 도 이 모양을 쓴다
+MSG_ID_RE = re.compile(r"^" + THREAD_CODE + r"-\d{3,9}$")
 
 
 def sid_hash(sid: str) -> str:
@@ -145,15 +146,17 @@ class LogRing:
         with self.lock:
             self.buf.append((t, level, msg, pub))
 
-    def find(self, ids, limit: int = REC_LOG_MAX) -> list[dict]:
-        """ID 가 들어간 줄. 대시보드 문장(pub)이 있으면 그것을 쓴다(대시보드 ID 표기)."""
+    def find(self, ids, limit: int = REC_LOG_MAX, since: float | None = None) -> list[dict]:
+        """ID 가 들어간 줄. 대시보드 문장(pub)이 있으면 그것을 쓴다(개인 정보를 덜어 낸 문장).
+        since: 이 시각(질의 접수 시각) 이후 줄만. 같은 질의 ID 를 다시 받은 경우(28.4) 이전 질의의 줄을 섞지 않는다."""
         pat = id_pattern(ids)
         if pat is None:
             return []
         with self.lock:
             rows = list(self.buf)
         out = [{"t": round(t, 3), "level": lv, "msg": pub if pub is not None else msg}
-               for t, lv, msg, pub in rows if pat.search(msg) or (pub is not None and pat.search(pub))]
+               for t, lv, msg, pub in rows if (since is None or t >= since)
+               and (pat.search(msg) or (pub is not None and pat.search(pub)))]
         return out[-limit:]
 
 

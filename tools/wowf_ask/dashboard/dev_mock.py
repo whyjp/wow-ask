@@ -942,7 +942,7 @@ def _thread_samples(now):
                   for i in range(10)]
     full_turns[3]["pid4"] = "b07e"   # 다른 캐릭터의 턴(D3: 포함하되 표지)
     full_turns[4]["q"] = "<script>alert(1)</script> 지시처럼 보이는 질문도 글자로만"
-    a = {"tid": "7c1e9a20", "title": "어둠의 해안 퀘스트 정리", "created": now - 86400 * 9, "updated": now - 3600,
+    a = {"tid": "K7R4XQ", "title": "어둠의 해안 퀘스트 정리", "created": now - 86400 * 9, "updated": now - 3600,
          "turns": full_turns,
          "entities": [{"k": "q", "id": 4740, "n": "WANTED: Murkdeep!", "ko": "현상수배: 머크딥!"},
                       {"k": "g", "id": 3838, "n": "Vesprystus", "ko": "베스프리스투스"},
@@ -950,12 +950,12 @@ def _thread_samples(now):
                       {"k": "i", "id": 2589, "n": "Linen Cloth", "ko": "리넨 천"}],
          "digest": ["앞선 12턴: 엘윈 숲 → 서부 몰락지대 → 어둠의 해안 순으로 이동 계획을 논의", "사냥꾼 펫 관리 질문 2건"],
          "unresolved": [{"q": "포에버 서버 전용 이벤트 있어?", "err": "deep_timeout", "t": now - 7200}]}
-    b = {"tid": "02bd55f1", "title": "새 대화", "created": now - 300, "updated": now - 240,
+    b = {"tid": "M3NPAD", "title": "새 대화", "created": now - 300, "updated": now - 240,
          "turns": [{"q": "아우버다인 어디야?", "a": "어둠의 해안 서쪽의 얼라이언스 마을입니다.", "conf": "high",
                     "qid": "M3NPAD-009", "pid4": "3fa9", "t": now - 240}],
          "entities": [{"k": "m", "n": "Auberdine", "ko": "아우버다인", "map": 1439, "x": 36.3, "y": 45.6}],
          "digest": [], "unresolved": []}
-    c = {"tid": "e94f0c3b", "title": "만료 임박 스레드", "created": now - 86400 * 40, "updated": now - 86400 * 28.6,
+    c = {"tid": "P4QR7T", "title": "만료 임박 스레드", "created": now - 86400 * 40, "updated": now - 86400 * 28.6,
          "turns": [{"q": "골드샤이어 여관 위치", "a": "엘윈 숲 중앙, 골드샤이어 마을에 있습니다.", "conf": "mid",
                     "qid": "M3NPAD-050", "pid4": "3fa9", "t": now - 86400 * 28.6}],
          "entities": [], "digest": [], "unresolved": []}

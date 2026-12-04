@@ -1,7 +1,7 @@
 -- WowfAsk Chat: 대화 스레드와 메시지 모델, 저장 (계약 12.2, 24절). 표시는 UI/ 아래 파일들.
 -- 메시지: { id, role = "user"|"bot"|"pending"|"error", text?, lines?, refs?, conf?, src?, cached?, ms?, retry?, t0? }
--- 스레드: WowfAskDB.threads[tid] = { id, title, created, updated, unread, auto, tn, code, mseq, turns = { {q, lines, refs, conf, src, ts, qid}, ... } }
---         code/mseq: 질의 ID 의 스레드 코드와 마지막 일련번호(Chat/MsgId.lua). 턴의 qid 는 그 답의 질의 ID.
+-- 스레드: WowfAskDB.threads[tid] = { id, title, created, updated, unread, auto, tn, mseq, turns = { {q, lines, refs, conf, src, ts, qid}, ... } }
+--         tid 는 질의 ID 의 스레드 코드(대문자·숫자 6~7자, Chat/MsgId.lua)이고 mseq 는 마지막 일련번호. 턴의 qid 는 그 답의 질의 ID.
 --         WowfAskDB.order = { tid, ... } (최근 갱신 순), WowfAskDB.activeTid.
 -- 메시지(세션)는 스레드별 목록 A.threadChat[tid] 에 있고, A.chat 은 활성 스레드 목록을 가리킨다.
 -- 저장은 턴 단위(화면 표시용 최근 A.THREAD_TURNS_SHOWN 턴), 스레드는 최근 사용한 A.THREAD_MAX 개(LRU). 캐릭터명·메타는 넣지 않는다. 저장 형식 버전(global.msgIdV)이 다른 대화 기록은 A.MsgIdStoreCheck 가 버린다(28절).
@@ -76,19 +76,6 @@ function A.SendTid()
   return store().global.sendTid ~= false
 end
 
-function A.NewTid()
-  local db = store()
-  for _ = 1, 20 do
-    local seed = math.floor((A.Ms() * 7919) % 2147483647) + A.Epoch() + A.chatSeq * 104729
-    local okr, r = pcall(math.random, 0, 65535)
-    local v = ((okr and r or 0) * 65536 + seed) % 4294967296
-    local tid = string.format("%08x", v)
-    if not db.threads[tid] then return tid end
-    A.chatSeq = A.chatSeq + 1
-  end
-  return string.format("%08x", (A.Epoch() * 31 + A.chatSeq) % 4294967296)
-end
-
 local function orderRemove(tid)
   local order = store().order
   for i = #order, 1, -1 do if order[i] == tid then table.remove(order, i) end end
@@ -122,10 +109,10 @@ end
 -- 새 스레드. send=false 면 THREAD new 를 보내지 않는다(처음 실행·이전 때)
 function A.ThreadCreate(title, send)
   local db = store()
-  local tid = A.NewTid()
+  local tid = A.NewMsgCode()   -- 스레드 식별자 = 질의 ID 의 스레드 코드(28절)
   local now = A.Epoch()
   db.threads[tid] = { id = tid, title = cleanTitle(title) or A.NEW_TITLE, created = now, updated = now, unread = false,
-                      auto = (title == nil), turns = {}, code = A.NewMsgCode(), mseq = 0 }   -- code: 질의 ID 스레드 코드(28절)
+                      auto = (title == nil), turns = {}, mseq = 0 }   -- mseq: 이 대화의 마지막 질의 번호(28절)
   table.insert(db.order, 1, tid)
   A.threadChat[tid] = nil   -- 메시지 목록은 처음 볼 때 저장 턴에서 만든다(이전 때 턴을 나중에 채우므로)
   -- 10개 상한(LRU): 가장 오래 사용하지 않은 스레드(활성·진행 중 질의 제외)를 지우고 알림 + THREAD del

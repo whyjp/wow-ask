@@ -1761,7 +1761,7 @@ class AskService:
         rec = self.store.resolve(key)
         if rec is None:
             return None
-        live = self.logring.find((rec.get("qid"),))
+        live = self.logring.find((rec.get("qid"),), since=rec.get("t_recv"))
         costs = report.cost_rows(self.costs.path, rec.get("qid"), rec.get("t_recv"), rec.get("t_done"))
         return report.build_report(rec, costs, live or rec.get("log") or [],
                                    service={"stale_rejected": self.cache.stale}, port=port or report.DEFAULT_PORT)
@@ -1785,6 +1785,7 @@ class AskService:
                "progress": None, "progress_log": [], "steps": [], "facts": [], "demoted": False, "ttff_ms": None,
                "gr": None, "grounding": None, "evidence_index": [], "stall": None, "salvaged": False,
                "heartbeat": None, "stage_limits": [], "stall_events": [], "calls": [], "marks": {}}
+        self._recs.pop(qid, None)   # 같은 ID 를 다시 받으면 맨 뒤로(아래 정리에서 진행 중 레코드를 지우지 않게)
         self._recs[qid] = rec
         if len(self._recs) > HISTORY_MAX * 2:
             for k in list(self._recs)[:HISTORY_MAX]:
@@ -1998,8 +1999,8 @@ class AskService:
     def on_thread(self, fr: Frame):
         """THREAD op=new|del|ren (계약 24.3, 26.2). 로그에는 op 와 tid 만(제목 내용 금지)."""
         p = fr.payload
-        op, tid = str(p.get("op", "")), str(p.get("tid", "")).lower()
-        if op not in ("new", "del", "ren") or not memory.valid_tid(tid):
+        op, tid = str(p.get("op", "")), memory.norm_tid(p.get("tid")) if p.get("tid") else None
+        if op not in ("new", "del", "ren") or not tid:
             self._say("오류: THREAD 형식이 잘못된 프레임을 버림", level="warn")
             return
         if self.threads is None:
@@ -2061,6 +2062,9 @@ class AskService:
     def on_giveup(self, fr: Frame):
         self.stats["giveup"] += 1
         qid = fr.payload.get("qid", "")
+        if not _QID_RE.match(qid):   # 질의 ID 모양만 받는다(Q 와 같은 정규식)
+            self._say("오류: qid 형식이 잘못된 GIVEUP 을 버림")
+            return
         with self.lock:
             self.giveups.add(qid)
         self._kill_active(qid)
@@ -2196,9 +2200,16 @@ class AskService:
     # ---------- 작업 스레드 ----------
     def _work(self):
         while not self.stop_event.is_set():
-            try:
-                job = self.jobs.get(timeout=0.1)
-            except queue.Empty:
+            # 큐에서 꺼내는 것과 진행 중 표시(current)를 한 잠금 안에서 한다: on_q 의 같은 질의 ID 판정(28.4)에 빈틈이 없게
+            with self.lock:
+                try:
+                    job = self.jobs.get_nowait()
+                except queue.Empty:
+                    job = None
+                else:
+                    self.current = job
+            if job is None:
+                self.stop_event.wait(0.01)
                 continue
             try:
                 with self.lock:
@@ -2214,7 +2225,6 @@ class AskService:
                             self._stage(rec, "error")
                             self.bus.publish("query", summary(rec))
                         continue
-                    self.current = job
                 self.stats["calls"] += 1
                 rec = self._recs.get(job.qid)
                 if rec:
@@ -2966,7 +2976,7 @@ class AskService:
             dash["slots"] = {"start": written[0], "end": written[-1], "written_t": now}
         self.bus.publish("query", summary(dash))
         self.bus.publish("answer", detail(dash))
-        dash["log"] = self.logring.find((dash.get("qid"),))   # 이 질의 ID 가 든 로그 줄
+        dash["log"] = self.logring.find((dash.get("qid"),), since=dash.get("t_recv"))   # 이 질의 ID 가 든 로그 줄
         try:
             self.store.persist(dash)   # 영구 기록(화이트리스트 필드만, 질문 원문 없음)
         except OSError as e:
@@ -3178,9 +3188,9 @@ def main(argv=None) -> int:
     profiles = None if a.no_profiles else load_profiles(repo / "data" / "ask" / "profiles")
     threads_root = repo / "data" / "ask" / "threads"
     if a.forget_thread:
-        tid = a.forget_thread.lower()
-        if not memory.valid_tid(tid):
-            print("[ask] 오류: --forget-thread 값은 8자리 16진 tid 또는 default")
+        tid = memory.norm_tid(a.forget_thread)
+        if not tid:
+            print("[ask] 오류: --forget-thread 값은 스레드 코드(대문자·숫자 6~7자, 계약 28절) 또는 default")
             return 2
         ok = memory.ThreadStore(threads_root).delete(tid)
         print(f"[ask] 스레드 메모리 삭제: {1 if ok else 0}개")

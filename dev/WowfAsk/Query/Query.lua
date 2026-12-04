@@ -320,15 +320,15 @@ local function resolveBubble(q, status, rec, text)
     msg.refs = A.CopyRefs(rec.refs)   -- 토큰 원문 + refs 를 그대로 보관 (계약 13.3)
     msg.noted = notedOf(rec.noted)
   elseif status == "error" then
-    msg = { role = "error", text = A.ErrorText(rec and rec.err), retry = retry }
+    msg = { role = "error", text = A.ErrorText(rec and rec.err), retry = retry, qid = q.qid }
   elseif status == "timeout" then
-    msg = { role = "error", text = "응답 시간이 초과되었습니다", retry = retry }
+    msg = { role = "error", text = "응답 시간이 초과되었습니다", retry = retry, qid = q.qid }
   elseif status == "idle" then
-    msg = { role = "error", text = A.IDLE_TEXT, retry = retry }
+    msg = { role = "error", text = A.IDLE_TEXT, retry = retry, qid = q.qid }
   elseif status == "cancel" then
-    msg = { role = "error", text = "취소했습니다", retry = retry }
+    msg = { role = "error", text = "취소했습니다", retry = retry, qid = q.qid }
   else
-    msg = { role = "error", text = text or "오류" }
+    msg = { role = "error", text = text or "오류", qid = q.qid }
   end
   A.ChatReplace(q.pendingId, msg)
   if msg.refs and #msg.refs > 0 then A.LearnNames(msg.refs) end   -- 새 한글 이름 -> NAMES (13.4)

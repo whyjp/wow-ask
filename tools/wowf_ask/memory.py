@@ -14,7 +14,9 @@ import threading
 import time
 from pathlib import Path
 
-TID_RE = re.compile(r"^(?:[0-9a-f]{8}|default)$")
+from qhistory import THREAD_CODE  # noqa: E402  대화 식별자 = 질의 ID 의 스레드 코드(계약 28절)
+
+TID_RE = re.compile(r"^(?:" + THREAD_CODE + r"|default)$")
 DEFAULT_TID = "default"
 TURNS_MAX = 4                 # 계약 26.1: 이전 대화는 최근 4턴(5번째부터 요지 줄로)
 try:  # 러너(Q) 상수와 맞춘다: claude_runner.THREAD_TURNS
@@ -39,9 +41,10 @@ def valid_tid(tid) -> bool:
 
 def norm_tid(tid) -> str | None:
     """Q 프레임의 tid 를 정규화한다. 없거나 빈 값이면 default, 형식이 틀리면 None."""
-    t = str(tid or "").strip().lower()
-    if not t:
+    t = str(tid or "").strip()
+    if not t or t.lower() == DEFAULT_TID:
         return DEFAULT_TID
+    t = t.upper()
     return t if TID_RE.match(t) else None
 
 
@@ -285,7 +288,17 @@ class ThreadStore:
         return n
 
     def forget_all(self) -> int:
-        return sum(self.delete(t) for t in self.tids())
+        """--forget all: 스레드 메모리 파일을 전부 지운다. 스레드 코드 모양이 아닌 이름의 파일(tids() 에 나오지 않는 파일)도 포함."""
+        n = sum(self.delete(t) for t in self.tids())
+        with self.lock:
+            for p in self.root.glob("*.json"):
+                if not valid_tid(p.stem):
+                    try:
+                        p.unlink()
+                        n += 1
+                    except OSError:
+                        pass
+        return n
 
     def record(self, tid: str, *, q: str, a: str = "", ok: bool = True, err: str | None = None,
                conf: str | None = None, qid: str = "", pid: str = "", tn: int | None = None, rq: str = "",

@@ -454,7 +454,7 @@ def b_service_e2e(tmp: Path, qs: list[dict], n: int) -> dict:
             qid = f"BENCHQ-{runs + 1:03d}"   # 질의 ID 형식(계약 28절)
             path = slots_root / f"WowfAskSlot{slot:03d}" / "Data.lua"
             t0 = time.perf_counter()
-            frame("Q", **q_frame_fields(item["text"], slot=slot, qid=qid, tid="ab12cd34"))
+            frame("Q", **q_frame_fields(item["text"], slot=slot, qid=qid, tid="BENCHT"))
             t_part = t_ok = None
             deadline = time.perf_counter() + 20
             while time.perf_counter() < deadline:

@@ -18,7 +18,7 @@ import service as sv  # noqa: E402
 from test_service import BASE_Q, SID, QC, Env, read_slot  # noqa: E402
 
 ASK = {**BASE_Q, "intent": "ask"}
-TID = "ab12cd34"
+TID = "K7R4XQ"   # 대화 식별자 = 스레드 코드(계약 28절)
 PID = "0f3a9c21"
 SECRET_Q = "비밀질문 디딤돌 어디서 받아"
 SECRET_A = "비밀답변 아우버다인 여관"
@@ -53,9 +53,11 @@ class ThreadStoreTest(unittest.TestCase):
     def test_tid_rules(self):
         self.assertEqual(memory.norm_tid(None), "default")
         self.assertEqual(memory.norm_tid(""), "default")
-        self.assertEqual(memory.norm_tid("AB12CD34"), "ab12cd34")
+        self.assertEqual(memory.norm_tid("k7r4xq"), "K7R4XQ")     # 대문자로 맞춘다
+        self.assertEqual(memory.norm_tid("K7R4XQA"), "K7R4XQA")   # 7자 코드
+        self.assertIsNone(memory.norm_tid("ab12cd34"))            # 8자리 16진은 스레드 코드가 아니다
         self.assertIsNone(memory.norm_tid("../x"))
-        self.assertIsNone(memory.norm_tid("ab12cd3"))
+        self.assertIsNone(memory.norm_tid("K7R4X"))
         self.assertFalse(self.st.ensure("../../etc"))
 
     def test_turns_digest_entities_caps(self):
@@ -113,7 +115,7 @@ class ThreadStoreTest(unittest.TestCase):
 
     def test_isolation_clear_delete_rename(self):
         self.st.record(TID, q="A 스레드 질문", a="답", conf="mid")
-        self.st.record("11112222", q="B 스레드 질문", a="답", conf="mid")
+        self.st.record("M3NPAD", q="B 스레드 질문", a="답", conf="mid")
         self.assertNotIn("B 스레드", json.dumps(self.st.assemble(TID), ensure_ascii=False))
         self.assertTrue(self.st.rename(TID, "새 제목" + "x" * 40))
         self.assertLessEqual(len(self.st.load(TID)["title"]), 24)
@@ -122,13 +124,13 @@ class ThreadStoreTest(unittest.TestCase):
         self.assertIsNone(self.st.assemble(TID))
         self.assertTrue(self.st.delete(TID))
         self.assertFalse(self.st.exists(TID))
-        self.assertTrue(self.st.exists("11112222"))
+        self.assertTrue(self.st.exists("M3NPAD"))
 
     def test_forget_pid_and_listing_detail(self):
         self.st.record(TID, q="q1", a="a1", conf="mid", pid=PID, qid="h-1")
-        self.st.record("11112222", q="q2", a="a2", conf="mid", pid="99998888")
+        self.st.record("M3NPAD", q="q2", a="a2", conf="mid", pid="99998888")
         ls = self.st.listing(30)
-        self.assertEqual({x["tid"] for x in ls}, {TID, "11112222"})
+        self.assertEqual({x["tid"] for x in ls}, {TID, "M3NPAD"})
         self.assertEqual(set(ls[0]), {"tid", "title", "turns", "updated", "lru_rank", "expires_in_days"})
         self.assertEqual([x["lru_rank"] for x in ls], [1, 2])
         self.assertEqual(ls[0]["expires_in_days"], 30)
@@ -136,7 +138,7 @@ class ThreadStoreTest(unittest.TestCase):
         self.assertEqual(set(d), {"tid", "title", "created", "updated", "turns", "entities", "digest", "unresolved"})
         self.assertEqual(set(d["turns"][0]), {"q", "a", "conf", "qid", "pid4", "t"})
         self.assertEqual(self.st.forget_pid(PID), 1)
-        self.assertEqual(self.st.tids(), ["11112222"])
+        self.assertEqual(self.st.tids(), ["M3NPAD"])
         self.assertEqual(self.st.forget_all(), 1)
 
     def test_ram_mode_no_files(self):
@@ -168,21 +170,21 @@ class RetentionTest(unittest.TestCase):
         self.st = memory.ThreadStore(self.root / "threads", clock=self.clock)
 
     def test_threads_age_count_size(self):
-        self.st.record("00000001", q="old", a="a", conf="mid")
+        self.st.record("T00001", q="old", a="a", conf="mid")
         self.clock.t += 31 * 86400
         for i in range(2, 15):
             self.clock.t += 1
-            self.st.record(f"{i:08x}", q=f"q{i}", a="a", conf="mid")
+            self.st.record(f"T{i:05d}", q=f"q{i}", a="a", conf="mid")
         self.clock.t += 1
-        self.st.touch("00000002")                                 # 사용하면 LRU 순위가 올라간다
+        self.st.touch("T00002")                                 # 사용하면 LRU 순위가 올라간다
         r = retention.Retention(threads=self.st, clock=self.clock)
-        r.busy = lambda: {"00000003"}                             # 진행 중 질의의 스레드는 지우지 않는다
+        r.busy = lambda: {"T00003"}                             # 진행 중 질의의 스레드는 지우지 않는다
         got = r.run("threads")
         self.assertEqual(got["threads"], 1 + 3)                  # 30일 지난 1개 + 10개 상한 초과 3개
         self.assertEqual(len(self.st.tids()), 10)
-        self.assertIn("00000002", self.st.tids())
-        self.assertIn("00000003", self.st.tids())
-        self.assertNotIn("00000004", self.st.tids())              # 가장 오래 사용하지 않은 것부터
+        self.assertIn("T00002", self.st.tids())
+        self.assertIn("T00003", self.st.tids())
+        self.assertNotIn("T00004", self.st.tids())              # 가장 오래 사용하지 않은 것부터
         self.assertEqual(r.state()["deleted"]["threads"], 4)
         r2 = retention.Retention(threads=self.st, clock=self.clock, thread_bytes=1)
         r2.run("threads")
@@ -192,12 +194,12 @@ class RetentionTest(unittest.TestCase):
         self.assertEqual(set(st["deleted"]), {"threads", "cache", "rpc", "profiles", "history"})
 
     def test_disabled(self):
-        self.st.record("00000001", q="old", a="a", conf="mid")
+        self.st.record("T00001", q="old", a="a", conf="mid")
         self.clock.t += 400 * 86400
         r = retention.Retention(threads=self.st, clock=self.clock, enabled=False)
         self.assertEqual(r.run(), {})
         self.assertFalse(r.due())
-        self.assertEqual(self.st.tids(), ["00000001"])
+        self.assertEqual(self.st.tids(), ["T00001"])
 
     def test_cache_rpc_profiles_history(self):
         now = time.time()
@@ -252,9 +254,9 @@ class ServiceMemoryTest(unittest.TestCase):
         q2 = self.q("두번째 질문", 60, tid=TID, tn="2")
         self.assertEqual(q2["thread"]["turns"][0]["q"], "첫 질문")
         self.assertNotIn("history", q2)
-        q3 = self.q("다른 스레드", 120, tid="11112222", tn="1")       # 처음 보는 tid → 생성, 다른 스레드 내용 없음
+        q3 = self.q("다른 스레드", 120, tid="M3NPAD", tn="1")       # 처음 보는 tid → 생성, 다른 스레드 내용 없음
         self.assertNotIn("thread", q3)
-        self.assertTrue(self.st.exists("11112222"))
+        self.assertTrue(self.st.exists("M3NPAD"))
         q4 = self.q("tid 없음", 180)                                  # 구버전: default
         self.assertNotIn("thread", q4)
         self.assertTrue(self.st.exists("default"))
@@ -269,12 +271,12 @@ class ServiceMemoryTest(unittest.TestCase):
         self.assertEqual(self.e.svc.state()["memory"]["nomem"], 1)
 
     def test_thread_frames_and_reset(self):
-        self.e.frame("THREAD", op="new", tid="33334444")
-        self.e.frame("THREAD", op="ren", tid="33334444", title="사냥 계획")
-        self.e.frame("THREAD", op="bad", tid="33334444")
+        self.e.frame("THREAD", op="new", tid="P4QR7T")
+        self.e.frame("THREAD", op="ren", tid="P4QR7T", title="사냥 계획")
+        self.e.frame("THREAD", op="bad", tid="P4QR7T")
         self.e.frame("THREAD", op="new", tid="../x")
         self.e.svc.poll_once()
-        self.assertEqual(self.st.load("33334444")["title"], "사냥 계획")
+        self.assertEqual(self.st.load("P4QR7T")["title"], "사냥 계획")
         self.q("질문", 1, tid=TID)
         self.e.frame("RESET", tid=TID)
         self.e.svc.poll_once()
@@ -284,9 +286,9 @@ class ServiceMemoryTest(unittest.TestCase):
         self.e.frame("RESET")                                         # tid 없음 → default 비움
         self.e.svc.poll_once()
         self.assertEqual(self.st.load("default")["turns"], [])
-        self.e.frame("THREAD", op="del", tid="33334444")
+        self.e.frame("THREAD", op="del", tid="P4QR7T")
         self.e.svc.poll_once()
-        self.assertFalse(self.st.exists("33334444"))
+        self.assertFalse(self.st.exists("P4QR7T"))
         self.assertFalse(any("사냥 계획" in x for x in self.e.out))  # 제목 내용은 로그에 없음
 
     def test_hello_keeps_memory_and_giveup_skips(self):
@@ -360,7 +362,7 @@ class ServiceMemoryTest(unittest.TestCase):
         code, pv = get(f"/api/thread/{TID}/prompt-preview")
         self.assertEqual((code, pv["max_chars"]), (200, memory.prompt_max_chars()))
         self.assertEqual(get("/api/thread/..%2Fx")[0], 400)
-        self.assertEqual(get("/api/thread/99998888")[0], 404)
+        self.assertEqual(get("/api/thread/W9X8Y7")[0], 404)
         self.assertEqual(get(f"/api/thread/{TID}/x")[0], 404)
         code, st = get("/api/state")
         self.assertIn("retention", st)
