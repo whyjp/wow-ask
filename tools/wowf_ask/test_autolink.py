@@ -225,6 +225,46 @@ def harvest(o):
     return st
 
 
+RANGE_BODY = {"source": WAGO, "kind": "recipe_range", "profession": "응급치료", "window": {"skill_from": 150, "skill_to": 300},
+              "training_ranks": [
+                  {"spell_id": 7924, "rank": "Expert", "teach_item": {"id": 16084, "name_ko": "고급 응급치료서"},
+                   "vendors": [{"npc": 2805, "name_ko": "데네브 워커", "name_en": "Deneb Walker",
+                                "loc": [{"ui_map_id": 1417, "x": 26.97, "y": 58.83}], "faction": "Alliance"}]},
+                  {"spell_id": 10846, "rank": "Artisan", "book_item": {"id": 16085, "name_ko": "전문 응급치료서"},
+                   "quests": [{"id": 6624, "name_ko": "응급 치료", "level": 45,
+                               "starters": [{"npc": 12939, "name_ko": "의사 구스타프 밴하우젠",
+                                             "loc": [{"ui_map_id": 1445, "x": 67.76, "y": 48.97}]}],
+                               "preceded_by": [{"id": 6625, "name_ko": "얼라이언스 응급의학회",
+                                                "starters": [{"npc": 5150, "name_ko": "니사 파이어스톤",
+                                                              "loc": [{"ui_map_id": 1455, "x": 55.09, "y": 58.26}]}]}]}]}],
+              "recipes": [{"spell_id": 7929, "name_ko": "두꺼운 비단 붕대", "trivial_low": 180, "product_item_id": 6451,
+                           "reagents": [[4306, 2]], "taught_by_items": [16112]}]}
+
+
+class RecipeRangeHarvestTest(unittest.TestCase):
+    def test_range_and_tier_npcs_with_locations(self):
+        st = harvest(RANGE_BODY)
+        self.assertEqual(st["g:2805"]["ko"], "데네브 워커")
+        self.assertEqual((st["g:2805"]["map"], st["g:2805"]["x"], st["g:2805"]["y"]), (1417, 27.0, 58.8))   # 책 판매 NPC 위치
+        self.assertEqual(st["g:12939"]["map"], 1445)                                                        # 퀘스트 시작 NPC
+        self.assertEqual(st["g:5150"]["ko"], "니사 파이어스톤")                                                # 앞 퀘스트 시작 NPC(교관)
+        for k in ("q:6624", "q:6625", "i:16084", "i:16085", "i:6451", "i:16112", "s:7929", "s:7924", "s:10846"):
+            self.assertIn(k, st, k)
+        self.assertEqual(st["q:6624"]["ko"], "응급 치료")
+        self.assertNotIn("i:4306", st)                                    # 이름 없는 재료 id 는 수집하지 않는다
+
+    def test_local_recipe_tiers_use_same_keys(self):
+        body = {"source": WAGO, "kind": "recipe", "profession": "응급치료", "count": 0,
+                "training_ranks": RANGE_BODY["training_ranks"], "recipes": []}
+        st = harvest(body)
+        self.assertTrue({"g:2805", "g:12939", "g:5150", "q:6624", "q:6625", "i:16084", "i:16085"} <= set(st))
+
+    def test_learn_vendors_keep_location(self):
+        body = {**RECIPE_ID, "learn": {"vendors": [{"npc": 2805, "name_ko": "데네브 워커",
+                                                    "loc": [{"ui_map_id": 1417, "x": 26.97, "y": 58.83}]}]}}
+        self.assertEqual(harvest(body)["g:2805"]["map"], 1417)
+
+
 class RecipeHarvestTest(unittest.TestCase):
     def test_id_mode(self):
         st = harvest(RECIPE_ID)
@@ -396,6 +436,13 @@ class ExtraRealDbTest(unittest.TestCase):
         self.assertTrue({"g:248202", "g:256735"} <= set(st))                              # 도안 판매 NPC
         st = harvest(json.loads(srv.local_recipe({"profession": "재봉술"})))
         self.assertTrue({"s:3909", "s:3910", "s:12180"} <= set(st))                       # 숙련 단계 주문
+        srv = local_mcp.LocalServer(REAL_DB, faction="Alliance")
+        r = srv.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+            "name": "local_recipe_range", "arguments": {"profession": "응급치료", "skill_from": 150, "skill_to": 300}}})
+        st = harvest(json.loads(r["result"]["content"][0]["text"]))
+        self.assertTrue({"g:2805", "g:12939", "g:5150", "q:6624", "q:6625", "i:16084", "i:16085"} <= set(st))
+        self.assertEqual(st["g:2805"]["map"], 1417)
+        self.assertNotIn("g:13476", st)                                                    # 반대 진영 판매 NPC
 
 
 if __name__ == "__main__":

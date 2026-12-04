@@ -21,7 +21,7 @@ TOOLS_SHA256 = "7442b79bafc8b44028d271fb6ebeaee36d91567a62e8d8895409692fb282a3bf
 # 새 도구는 끝에만 붙인다: 앞 도구들의 접두 캐시가 유지되고, 도구 정의 한 번 바뀌는 비용은 첫 질의에서만 낸다(docs/28 캐시 원칙).
 TOOLS_SHA256_WITH_ZONE_XP = "bb2f8c4f9a40bc18441fc1be7c4609aa2b4bb8c4071d06d4f85e91a84ee7551f"
 # local_recipe_range 를 맨 끝에 하나 더한 전체 해시(2026-12-04, feat/profession-tiers). 앞 도구 정의 바이트는 위 두 값 그대로다.
-TOOLS_SHA256_WITH_RECIPE_RANGE = "ac5a448886e743fd8f3616dabe3ad5bae499a2861a9b97f8342393f78a7778fc"
+TOOLS_SHA256_WITH_RECIPE_RANGE = "2f67392c0b8b0bad4e4b079e3da4872c74272e2f1b2844de609e8eeb88556d7d"
 
 SCHEMA = """
 CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT); INSERT INTO meta VALUES('source_sha','abcdef0');

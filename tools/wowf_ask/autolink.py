@@ -87,16 +87,29 @@ def _recipe_ents(x: dict):
         if isinstance(ident, int) and not isinstance(ident, bool):
             return _ent_from({"id": ident, **{k: v for k, v in (d or {}).items() if k in ("name_ko", "name_en")}}, kind)
 
+    def npc(d):                 # {npc: id, name_ko, name_en, loc:[{ui_map_id,x,y}]}: 위치까지 수집(local_recipe_range, training_ranks)
+        if isinstance(d, dict) and isinstance(d.get("npc"), int) and not isinstance(d.get("npc"), bool):
+            return _ent_from({"id": d["npc"], **{k: v for k, v in d.items() if k in ("name_ko", "name_en", "loc")}}, "npc")
+
+    def quest_tree(q):          # 단계 습득 퀘스트와 앞 퀘스트(preceded_by), 그 시작 NPC(starters)
+        out = [brief("quest", q.get("id"), q)]
+        out += [npc(n) for n in q.get("starters") or []]
+        for pq in q.get("preceded_by") or []:
+            if isinstance(pq, dict):
+                out += quest_tree(pq)
+        return out
+
     out = [sp(x, True)]
     for key in ("recipes", "candidates"):
         out += [sp(r, True) for r in x.get(key) or [] if isinstance(r, dict)]
-    for r in x.get("recipes") or []:                       # profession 목록: 이름 없는 product_item_id
+    for r in x.get("recipes") or []:                       # profession 목록: 이름 없는 product_item_id, 구간 도구의 도안 id
         if isinstance(r, dict):
             out.append(brief("item", r.get("product_item_id")))
+            for tid in r.get("taught_by_items") or []:
+                out.append(brief("item", tid))
     learn = x.get("learn") if isinstance(x.get("learn"), dict) else {}
-    for v in learn.get("vendors") or []:                   # 도안 판매 NPC: {npc: id, name_ko, name_en}
-        if isinstance(v, dict):
-            out.append(brief("npc", v.get("npc"), v))
+    for v in learn.get("vendors") or []:                   # 도안 판매 NPC: {npc: id, name_ko, name_en, loc}
+        out.append(npc(v))
     for q in learn.get("quests") or []:
         if isinstance(q, dict):
             out.append(brief("quest", q.get("id"), q))
@@ -106,8 +119,11 @@ def _recipe_ents(x: dict):
     out.append(it((x.get("learn") or {}).get("teach_item") if isinstance(x.get("learn"), dict) else None))
     for r in x.get("training_ranks") or []:                # 숙련 단계: 단계 주문, 교본, 퀘스트
         if isinstance(r, dict):
-            out += [sp(r), it(r.get("teach_item"))]
-            out += [brief("quest", q.get("id"), q) for q in r.get("quests") or [] if isinstance(q, dict)]
+            out += [sp(r), it(r.get("teach_item")), it(r.get("book_item"))]
+            out += [npc(v) for v in r.get("vendors") or []]            # 책 판매 NPC(위치 포함)
+            for q in r.get("quests") or []:                            # 퀘스트, 시작 NPC, 앞 퀘스트
+                if isinstance(q, dict):
+                    out += quest_tree(q)
     return [e for e in out if e]
 
 
@@ -153,7 +169,7 @@ def harvest_local(body, store: dict) -> None:
         elif isinstance(x, dict):
             seen[0] += 1
             kind = x.get("kind")
-            if kind == "recipe" and depth == 0:
+            if kind in ("recipe", "recipe_range") and depth == 0:
                 for e in _recipe_ents(x):
                     put(e)
             if kind == "dungeon" and depth == 0:
