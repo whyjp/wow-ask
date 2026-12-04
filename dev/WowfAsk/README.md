@@ -62,6 +62,13 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 - 색은 렌더 시점에만 붙고 저장·슬롯 텍스트는 평문이다. 불릿 글리프는 `WowfAsk.BULLET`(기본 `·`)이라 게임에서 `/run WowfAsk.BULLET = "•"` 로 바꿔 볼 수 있다(`•` 글꼴 지원은 `[미검증]`).
 - 서식 함수가 실패하면 줄을 그대로 잇는 기존 경로로 돌아간다. 시험: `format`, `format_edge`, `format_growth`, `format_status`(오프라인 테스트 절).
 
+## v13.9 페르소나 저장·전송 (계약 36절) — 새 Lua 파일 없음, 설정 화면 UI 는 없음
+`Core/Meta.lua` 끝에 함수만 있다. 설정 탭 UI 는 `feat/settings-tabs` 가 `U.buildPersonaTab(parent)` 로 꽂는다(이 브랜치는 `UI/Settings.lua`, `UI/Window.lua` 를 건드리지 않았다).
+- 값의 원천은 백엔드 저장소 하나다(대시보드와 같은 값). 질문(`Q`)에는 싣지 않는다. 게임에서 저장하면 `PERSONA` 프레임(`op=set|clear`, `n`, `s`)을 보내고, 서버가 같은 검수를 한다. 프레임은 pump 없이 다음 질문의 pump 와 함께 나간다.
+- `A.PersonaGet()` → `name, style`(거울). `A.PersonaSet(name, style)` → `true` 또는 `false, code`(`newline`, `too_long`, `empty`, `send`; 한도 `A.PERSONA_NAME_MAX`=12, `A.PERSONA_STYLE_MAX`=40, `A.Utf8Len` 기준). `A.PersonaClear()`. `A.PersonaSync(rec)` 는 `Query.lua` 가 끝난 레코드마다 부른다(`pn`/`ps` 로 거울, `pe`/`pm`/`pr` 이면 `A.Notice` 한 줄).
+- 저장: `WowfAskDB.persona = { name, style, pending, at, seenReject }`(거울, 원천이 아님).
+- 시험: `run_tests.py --only persona`(사전 점검, 프레임 필드와 순서, Q 에 값이 없음, 거울 동기화, 거부 알림 한 번, 초기화). `[미검증]` 목록은 `docs/11` 36.8.
+
 ## v13.7 종족 색 (계약 34절) — 새 Lua 파일 `Core/Theme.lua`
 창 색을 캐릭터 종족에 맞춘다. **색 표는 `Core/Theme.lua` 한 곳**이다(진영 기본 팔레트 2개 + 종족별 강조색 + 의미 색). 창 색을 칠하는 UI 파일은 색 숫자 대신 토큰 이름(`"bg"`, `"userBorder"` …)만 쓴다. 숫자로 남은 곳은 두 종류뿐이다: 게임 툴팁 줄 색(`UI/Refs.lua`, `UI/Window.lua`, `UI/Launcher.lua` 의 하늘색 안내·회색 보조·종류별 제목)과 채팅 창 `와스크` 접두 색(`Core/Core.lua`). 둘 다 종족과 무관한 의미 색이라 옮기지 않았다.
 

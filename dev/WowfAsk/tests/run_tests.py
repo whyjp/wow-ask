@@ -6194,6 +6194,71 @@ def sc_race_theme():
 
 
 
+def sc_persona():
+    print("[persona] 페르소나: 사전 점검, PERSONA 프레임, 서버 값 거울, 거부 알림 (질문에는 싣지 않는다)")
+    extra = {"pn": "형", "ps": "짧게"}
+    be = Backend(default={"delay": 3.0, "extra": extra})
+    m = new_mock("persona", be)
+    boot(m)
+    m.slash("")
+    a = A(m)
+    n0, s0 = a.PersonaGet()
+    check("persona: 처음엔 빈 값", U(n0) == "" and U(s0) == "")
+    check("persona: 한도 12/40", a.PERSONA_NAME_MAX == 12 and a.PERSONA_STYLE_MAX == 40)
+    r = a.PersonaSet(L("가" * 13), L(""))
+    check("persona: 호칭 13자 사전 거부 too_long", r[0] is False and U(r[1]) == "too_long", str(r))
+    r = a.PersonaSet(L(""), L("가" * 41))
+    check("persona: 말투 41자 사전 거부 too_long", r[0] is False and U(r[1]) == "too_long", str(r))
+    r = a.PersonaSet(L("형\n"), L(""))
+    check("persona: 줄바꿈 사전 거부 newline", r[0] is False and U(r[1]) == "newline", str(r))
+    r = a.PersonaSet(L("  "), L(""))
+    check("persona: 비어 있으면 거부 empty", r[0] is False and U(r[1]) == "empty", str(r))
+    check("persona: 거부된 값은 거울을 바꾸지 않는다", U(a.PersonaGet()[0]) == "")
+    r = a.PersonaSet(L("형"), L("짧게"))
+    check("persona: 정상 저장 true", r is True or (isinstance(r, tuple) and r[0] is True), str(r))
+    n1, s1 = a.PersonaGet()
+    check("persona: 보낸 값이 거울에 보인다", U(n1) == "형" and U(s1) == "짧게")
+    ui_ = a.ui
+    ui_.input.SetText(ui_.input, L("냉기 특성 뭐 찍어?"))
+    ui_.send.Click(ui_.send)
+    pf, qf = frames(m, "PERSONA"), frames(m, "Q")
+    check("persona: PERSONA 프레임 1개 op=set n=형 s=짧게", len(pf) == 1 and pf[0]["fields"] == {"op": "set", "n": "형", "s": "짧게"}, str(pf))
+    check("persona: PERSONA 가 Q 보다 먼저 나간다", bool(pf and qf) and pf[0]["seq"] < qf[0]["seq"], str((pf, qf)))
+    check("persona: Q 필드에 페르소나가 없다(서버가 저장소 값을 쓴다)",
+          bool(qf) and not any(k in qf[0]["fields"] for k in ("pn", "ps", "persona", "name", "style", "n", "s")) and "짧게" not in qf[0]["payload"],
+          str(qf[0]["fields"]) if qf else "")
+    wait_idle(m)
+    n2, s2 = a.PersonaGet()
+    check("persona: 서버가 돌려준 값(pn/ps)과 같으면 확인 완료", U(n2) == "형" and U(s2) == "짧게" and not m.to_py(m.g.WowfAskDB)["persona"].get("pending"))
+    # 서버(대시보드)가 값을 바꿔서 다음 답에 새 값이 실려 오면 거울이 따라간다
+    extra.update({"pn": "누나", "ps": "다정하게"})
+    ui_.input.SetText(ui_.input, L("두 번째 질문입니다"))
+    ui_.send.Click(ui_.send)
+    wait_idle(m)
+    n3, s3 = a.PersonaGet()
+    check("persona: 대시보드에서 바꾼 값이 거울에 반영", U(n3) == "누나" and U(s3) == "다정하게", f"{U(n3)} {U(s3)}")
+    # 서버 거부: 번호(pr)가 새로울 때 한 번만 알린다
+    extra.update({"pe": "directive", "pr": 1, "pm": "말투: 지시문처럼 보이는 표현은 쓸 수 없습니다."})
+    ui_.input.SetText(ui_.input, L("세 번째 질문입니다"))
+    ui_.send.Click(ui_.send)
+    wait_idle(m)
+    check("persona: 거부 알림 한 줄(문구는 서버가 보낸 것, 입력 원문 없음)",
+          ui(m, "notice").startswith("페르소나를 저장하지 못했습니다.") and "지시문처럼" in ui(m, "notice"), ui(m, "notice"))
+    n_prev = ui(m, "notice")
+    a.Notice(L(""))
+    ui_.input.SetText(ui_.input, L("같은 번호 거부는 다시 알리지 않는다"))
+    ui_.send.Click(ui_.send)
+    wait_idle(m)
+    check("persona: 같은 거부 번호(pr)는 다시 알리지 않는다", ui(m, "notice") == "" or "페르소나를 저장하지" not in ui(m, "notice"), ui(m, "notice"))
+    r = a.PersonaClear()
+    check("persona: 초기화 true", r is True or (isinstance(r, tuple) and r[0] is True))
+    check("persona: 초기화 뒤 거울이 비어 있다", U(a.PersonaGet()[0]) == "" and U(a.PersonaGet()[1]) == "")
+    ui_.input.SetText(ui_.input, L("네 번째 질문입니다"))
+    ui_.send.Click(ui_.send)
+    cf = [f["fields"] for f in frames(m, "PERSONA")]
+    check("persona: 초기화 프레임 op=clear", cf and cf[-1] == {"op": "clear"}, str(cf))
+
+
 SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt_growth), ("cache", sc_cache),
              ("timeout", sc_timeout), ("error", sc_error), ("exhaust", sc_exhaust), ("reload", sc_reload),
              ("combat", sc_combat), ("api_missing", sc_api_missing), ("ask", sc_ask), ("meta_off", sc_meta_off),
@@ -6214,7 +6279,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
              ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules),
              ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard),
-             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme)]
+             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("persona", sc_persona)]
 
 
 def main():

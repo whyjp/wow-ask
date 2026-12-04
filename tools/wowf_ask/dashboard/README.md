@@ -26,6 +26,7 @@
 | `/?view=queries` | 이력 표. 행을 누르면 열린 정리 창(같은 브라우저)이 그 질의로 바뀐다. 정리 창이 없으면 이 창이 정리 보기로 이동. `새 창` 버튼은 그 질의를 팝업으로 연다 |
 | `/?view=console` | 서버 `log` + 화면이 만든 흐름 줄(접수·조사 시작·정리 중·완료/오류). 위로 스크롤하면 자동 스크롤이 멈춘다 |
 | `/?view=memory` | 플레이어 메모리(docs/11 17.8, 읽기 전용): 프로필 선택(`pid` 앞 4자만), 카테고리 표(건수, 마지막 갱신, 최신/오래됨/꺼짐), 메모, 선택 카테고리 레코드(퀘스트, 비행 경로, 장비, 기술, 그 밖 일반 표). 아이템·기술 ID는 그 창이 받은 entities에 있을 때만 이름·아이콘. 15초마다 다시 읽음. 지우기는 CLI `--forget` |
+| `/?view=persona` | 페르소나 설정: 와스크가 플레이어를 부르는 호칭(12자)과 말투/성격(40자) 입력칸 두 개, 글자 수 카운터, 저장하기·초기화하기 버튼, 서버가 거부했을 때의 사유 문구. 한도 숫자는 `GET /api/persona` 응답의 `limits` 에서 받아 `maxlength` 로 건다(화면에 숫자를 따로 두지 않는다). 게임 안에서 저장한 값도 같은 저장소라 창으로 돌아오면 다시 읽는다 |
 | `/?view=stats` | 오늘 비용, 질의 수, 캐시 적중률, 평균/p95, 의도별 막대, 응답 시간 스파크라인, 슬롯·세션 |
 
 ## 용어집
@@ -163,3 +164,16 @@ python -X utf8 tools/wowf_ask/service.py --fake --fake-mix --dashboard-port 8765
 
 ## 오류 문구
 `err` 코드는 한국어로 풀어 보인다: `giveup`(취소됨), `timeout`, `budget`/`error_max_budget_usd`(요청당 예산), `daily_budget`, `bad_query`, `claude CLI not found`. 모르는 코드는 원문 코드를 그대로 붙여 보인다.
+
+## 페르소나 API (쓰기 가능한 유일한 경로)
+이 서버는 읽기 전용이지만 `/api/persona` 만 쓰기를 받는다. 계약과 검수 규칙은 `docs/11-mvp-contract.md` 36절(기본 어투는 35절).
+
+| 메서드 | 동작 | 응답 |
+|---|---|---|
+| `GET /api/persona` | 현재 값과 한도 | `{"persona": {"name", "style"}, "limits": {"name": 12, "style": 40}}` (값이 없으면 `persona` 가 빈 객체) |
+| `PUT /api/persona` | `{"name": "...", "style": "..."}` 저장(필드 하나만 보내도 됨, 나머지는 비움) | 200 위와 같은 모양. 거부하면 400 `{"error": "persona_rejected", "code", "field", "message"}` (입력 원문은 되돌리지 않는다) |
+| `DELETE /api/persona` | 초기화 | 200 빈 값 |
+
+- 검수는 서버가 한 곳(`persona.py`)에서 규칙으로 한다. 화면의 `maxlength` 는 편의일 뿐이고 API 를 직접 불러도 같은 검사를 거친다.
+- 본문은 `application/json`, 1024바이트 이하(넘으면 413, 형식이 다르면 415). `Origin` 헤더가 있으면 이 서버 자신이어야 한다(아니면 403). `Host` 검사(421)는 그대로다.
+- 다른 경로의 PUT, DELETE, POST 는 405 이다(`Allow: GET`).

@@ -38,6 +38,7 @@ import memory  # noqa: E402  (계약 26 L1 스레드 메모리)
 import retention as retention_mod  # noqa: E402  (계약 26.4 보관 정리)
 import collect as collect_mod  # noqa: E402  (계약 27 퀘스트 제목 수집)
 import qhistory  # noqa: E402  (질의 ID: 영구 기록, 로그 링, ID 해석)
+import persona as persona_mod  # noqa: E402  (페르소나 검수·저장, docs/11 36절)
 
 try:  # 진행 단계·확인된 사실 (계약 22, Q 소유 progress.py). 없으면 같은 시그니처의 최소 스텁
     from progress import StageTracker, facts_from_tool_result  # noqa: E402
@@ -76,7 +77,7 @@ except ImportError:  # pragma: no cover
 REPO = HERE.parent.parent
 DEFAULT_GAME_ROOT = r"C:\World of Warcraft\_forever_"
 MARKER = "WFA|1|"
-KINDS = ("HELLO", "Q", "GIVEUP", "PUMP", "RESET", "NAMES", "STATE", "RPC", "THREAD", "CP", "QT", "QS")   # CP/QT/QS: 계약 27
+KINDS = ("HELLO", "Q", "GIVEUP", "PUMP", "RESET", "NAMES", "STATE", "RPC", "THREAD", "CP", "QT", "QS", "PERSONA")   # CP/QT/QS: 계약 27
 PID_RE = re.compile(r"^[0-9a-f]{8}$")      # 계약 17.2: UnitGUID 의 8자리 16진 해시
 CAT_RE = re.compile(r"^[a-z_]{1,20}$")
 WANT_MAX = 4
@@ -1374,7 +1375,10 @@ class AskService:
                  wiki_mcp: dict | None = None, lexicon=None, grounding_slot: bool = False,
                  threads: "memory.ThreadStore | None" = None, retention: "retention_mod.Retention | None" = None,
                  collect: "collect_mod.CollectManager | None" = None, cache_epoch: str | None = None,
-                 records: "qhistory.RecordFile | None" = None):
+                 records: "qhistory.RecordFile | None" = None, persona: "persona_mod.PersonaStore | None" = None):
+        # 페르소나(docs/11 36절): 백엔드 저장소 하나가 유일한 원천이다. 대시보드 API 와 게임의 PERSONA 프레임이 같은 setter 를 쓴다
+        self.persona = persona if persona is not None else persona_mod.PersonaStore(None)
+        slots.decorate = self._persona_echo
         self.cache_epoch = cache_epoch      # None 이면 지문 검사를 하지 않는다(시험, 구버전 호환)
         # 계약 27: 퀘스트 제목 수집(없으면 CP/QT/QS 프레임을 무시)
         self.collect = collect
@@ -1914,7 +1918,7 @@ class AskService:
         {"HELLO": self.on_hello, "Q": self.on_q, "GIVEUP": self.on_giveup, "RESET": self.on_reset,
          "NAMES": self.on_names, "STATE": self.on_state,
          "RPC": self.on_rpc, "THREAD": self.on_thread,
-         "CP": self.on_cp, "QT": self.on_qt, "QS": self.on_qs}[fr.kind](fr)
+         "CP": self.on_cp, "QT": self.on_qt, "QS": self.on_qs, "PERSONA": self.on_persona}[fr.kind](fr)
         return True
 
     def on_hello(self, fr: Frame):
@@ -1938,6 +1942,55 @@ class AskService:
                   f"slots_loaded {fr.payload.get('slots_loaded', '?')}, "
                   f"caps {' '.join(f'{k}{v}' for k, v in self.session['caps'].items()) or '없음'}) "
                   f"→ 슬롯 {N_SLOTS}개 리셋 ({n}개 변경)")
+
+    # ---------- 페르소나 (docs/11 36절) ----------
+    def on_persona(self, fr: Frame):
+        """게임에서 온 페르소나 저장/초기화(op=set|clear, n=호칭, s=말투). 같은 검수를 거치고, 값은 로그에 쓰지 않는다."""
+        p = fr.payload
+        op = str(p.get("op", ""))
+        if op == "clear":
+            self.persona.clear()
+            self._say("PERSONA 초기화(게임)")
+        elif op == "set":
+            v = self.persona.set(p.get("n", ""), p.get("s", ""))
+            if v.ok:
+                self._say(f"PERSONA 저장(게임) 호칭 {len(v.name)}자 말투 {len(v.style)}자")
+            else:
+                self.persona.note_reject(v)
+                self._say(f"PERSONA 저장 거부(게임) 사유 {v.code}", level="warn")
+        else:
+            self._say("오류: PERSONA 형식이 잘못된 프레임을 버림", level="warn")
+
+    def persona_view(self) -> dict:
+        return self.persona.view()
+
+    def persona_put(self, name, style) -> tuple[int, dict]:
+        """대시보드 PUT. (HTTP 코드, 본문). 거부하면 저장하지 않고 사유만 돌려준다(입력 원문 없음)."""
+        v = self.persona.set(name, style)
+        if not v.ok:
+            return 400, {"error": "persona_rejected", **v.reject_view()}
+        self._say(f"PERSONA 저장(대시보드) 호칭 {len(v.name)}자 말투 {len(v.style)}자")
+        return 200, self.persona.view()
+
+    def persona_delete(self) -> dict:
+        self.persona.clear()
+        self._say("PERSONA 초기화(대시보드)")
+        return self.persona.view()
+
+    def _persona_echo(self, record: dict) -> dict:
+        """끝난 레코드(ok/error)에 현재 페르소나 값과 마지막 거부 사유를 싣는다(애드온이 거울로 쓴다). 슬롯 파일에만 간다."""
+        if record.get("status") not in ("ok", "error"):
+            return record
+        out = dict(record)
+        cur = self.persona.get() or {}
+        if cur.get("name"):
+            out["pn"] = cur["name"]
+        if cur.get("style"):
+            out["ps"] = cur["style"]
+        rj = self.persona.last_reject()
+        if rj:
+            out["pe"], out["pr"], out["pm"] = rj["code"], rj["seq"], rj["message"]
+        return out
 
     def on_state(self, fr: Frame):
         """STATE 조각 → 프로필 저장소. 로그에는 카테고리 이름과 건수만(레코드 내용 금지)."""
@@ -2119,6 +2172,9 @@ class AskService:
             self._rpc_on.add(qid)
         intent = p.get("intent", "")
         qi = query_input(p)
+        pers = self.persona.get()          # 저장소가 유일한 원천. 프레임의 값은 읽지 않는다. validate_query 가 한 번 더 검수한다
+        if pers:
+            qi["persona"] = pers
         pid = str(p.get("pid", "")).lower()
         pid = pid if PID_RE.match(pid) else self.sid_pid.get(fr.sid, "")
         if pid:
@@ -3113,6 +3169,7 @@ def main(argv=None) -> int:
     ap.add_argument("--slots-root", default=None, help="기본 <repo>/dev/WowfAskSlots")
     ap.add_argument("--cache", default="data/ask/cache.json", help="상대 경로는 --repo 기준")
     ap.add_argument("--costs", default="data/ask/costs.jsonl")
+    ap.add_argument("--persona", default="data/ask/persona.json", help="페르소나(호칭·말투) 저장 파일(상대 경로는 --repo 기준, git 제외)")
     ap.add_argument("--from-start", action="store_true")
     ap.add_argument("--daily-usd", type=float, default=None)
     ap.add_argument("--budget", type=float, default=None, help="요청당 --max-budget-usd (기본 없음)")
@@ -3254,7 +3311,8 @@ def main(argv=None) -> int:
                      lexicon=load_lexicon(db_path) if (local is not None and not a.no_grounding) else None,
                      grounding_slot=a.grounding_slot, threads=threads,
                      cache_epoch=compute_cache_epoch(repo, db_path if not a.no_local else None),
-                     records=None if a.no_query_records else qhistory.RecordFile(repo / "data" / "ask" / "queries.jsonl"))
+                     records=None if a.no_query_records else qhistory.RecordFile(repo / "data" / "ask" / "queries.jsonl"),
+                     persona=persona_mod.PersonaStore(_resolve(a.persona, repo)))
     svc.retention = retention_mod.Retention(
         threads=threads, cache=svc.cache, rpc_cache=svc.rpc.cache if svc.rpc is not None else None,
         profiles_dir=repo / "data" / "ask" / "profiles", history_path=repo / "data" / "ask" / "history.jsonl",

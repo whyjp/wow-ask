@@ -1,6 +1,6 @@
 """WowfAsk 로컬 대시보드 서버 (docs/12 2·3절). 표준 라이브러리(http.server)만.
 
-읽기 전용 GET만 제공한다. 127.0.0.1에만 바인딩하고, Host 헤더가 127.0.0.1:<port>/localhost:<port>가
+읽기 전용 GET과, 페르소나 설정 하나(`/api/persona` 의 PUT·DELETE)만 제공한다. 127.0.0.1에만 바인딩하고, Host 헤더가 127.0.0.1:<port>/localhost:<port>가
 아니면 421(DNS 리바인딩 방어). 정적 파일은 tools/wowf_ask/dashboard/ 에서만 서빙한다(없으면 404).
 
 `svc`는 다음을 제공하면 된다: state(), list_queries(limit), get_query(qid), bus(EventBus).
@@ -28,6 +28,7 @@ _STATIC_NAME = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,80}$")
 _PID_RE = re.compile(r"^[0-9a-f]{8}$")
 _TID_RE = re.compile(r"^(?:[0-9a-f]{8}|default)$")
 _CAT_RE = re.compile(r"^[a-z_]{1,20}$")
+PERSONA_BODY_MAX = 1024   # PUT 본문 상한(바이트). 호칭 12자 + 말투 40자는 JSON 으로도 이보다 훨씬 작다
 SSE_SNAPSHOT = 30
 STATE_EVERY = 5.0
 KEEPALIVE_EVERY = 15.0
@@ -136,9 +137,59 @@ class Handler(BaseHTTPRequestHandler):
     def _not_allowed(self):
         if not self._host_ok():
             return self._error(421, "misdirected request")
-        self._error(405, "method not allowed", {"Allow": "GET"})
+        allow = "GET, PUT, DELETE" if urlsplit(self.path).path == "/api/persona" else "GET"
+        self._error(405, "method not allowed", {"Allow": allow})
 
-    do_POST = do_PUT = do_DELETE = do_PATCH = do_OPTIONS = do_HEAD = do_TRACE = do_CONNECT = _not_allowed
+    do_POST = do_PATCH = do_OPTIONS = do_HEAD = do_TRACE = do_CONNECT = _not_allowed
+
+    # ---------- 페르소나 쓰기 (docs/11 36절) ----------
+    def _origin_ok(self) -> bool:
+        """브라우저가 보낸 Origin 은 이 서버 자신이어야 한다(다른 사이트에서 오는 쓰기를 막는다). 헤더가 없으면(CLI, 시험) 통과."""
+        o = (self.headers.get("Origin") or "").strip().lower()
+        return not o or o in {f"http://{h}" for h in self.server.allowed_hosts}
+
+    def _reject_unread(self, code: int, msg: str, extra: dict | None = None):
+        self.close_connection = True       # 본문을 읽지 않았으니 같은 연결을 이어 쓰지 않는다
+        self._error(code, msg, {"Connection": "close", **(extra or {})})
+
+    def _persona_write(self, method: str):
+        if not self._host_ok():
+            return self._reject_unread(421, "misdirected request")
+        if urlsplit(self.path).path != "/api/persona" or urlsplit(self.path).query:
+            return self._reject_unread(405, "method not allowed", {"Allow": "GET"})
+        svc = self.server.svc
+        if not hasattr(svc, "persona_put"):
+            return self._reject_unread(404, "not found")
+        if not self._origin_ok():
+            return self._reject_unread(403, "forbidden origin")
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return self._reject_unread(400, "bad content-length")
+        if method == "DELETE":
+            if n:
+                return self._reject_unread(400, "no body expected")
+            return self._json(200, svc.persona_delete())
+        if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
+            return self._reject_unread(415, "application/json required")
+        if n <= 0:
+            return self._reject_unread(411, "content-length required")
+        if n > PERSONA_BODY_MAX:
+            return self._reject_unread(413, "body too large")
+        try:
+            body = json.loads(self.rfile.read(n).decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            return self._error(400, "bad json")
+        if not isinstance(body, dict) or set(body) - {"name", "style"}:
+            return self._error(400, "bad body")
+        code, out = svc.persona_put(body.get("name"), body.get("style"))
+        return self._json(code, out)
+
+    def do_PUT(self):
+        self._persona_write("PUT")
+
+    def do_DELETE(self):
+        self._persona_write("DELETE")
 
     def do_GET(self):
         if not self._host_ok():
@@ -187,6 +238,9 @@ class Handler(BaseHTTPRequestHandler):
                     fn = getattr(svc, "get_profile", None)
                     d = fn(parts[0]) if fn else None
                 return self._json(200, d) if d is not None else self._error(404, "not found")
+            if path == "/api/persona":   # 페르소나(호칭·말투)와 글자 수 한도. 값은 검수를 통과한 것뿐이다
+                fn = getattr(self.server.svc, "persona_view", None)
+                return self._json(200, fn()) if fn else self._error(404, "not found")
             if path == "/api/threads":   # 계약 26: 스레드 메모리(읽기 전용)
                 fn = getattr(self.server.svc, "list_threads", None)
                 return self._json(200, fn() if fn else [])

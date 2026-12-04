@@ -92,9 +92,9 @@
 
   // ------------------------------------------------------------------ 상수/사전
   const VIEWS = [
-    ['', '대시보드'], ['report', '질문 상세'], ['console', '콘솔'], ['queries', '질문 이력'], ['stats', '통계'], ['memory', '메모리'],
+    ['', '대시보드'], ['report', '질문 상세'], ['console', '콘솔'], ['queries', '질문 이력'], ['stats', '통계'], ['memory', '메모리'], ['persona', '페르소나'],
   ];
-  const PANEL_TITLE = { report: '질문 상세', console: '콘솔', queries: '질문 이력', stats: '통계', memory: '플레이어 메모리' };
+  const PANEL_TITLE = { report: '질문 상세', console: '콘솔', queries: '질문 이력', stats: '통계', memory: '플레이어 메모리', persona: '페르소나 설정' };
   const INTENT = { hunt: '사냥터', growth: '성장', ask: '자유 질문' };
   const INTENT_TITLE = { hunt: '추천 사냥터', growth: '다음 성장', ask: '질문 답변' };
   const CONF = {
@@ -2753,7 +2753,94 @@
     }
   }
 
-  const RENDER = { report: renderReport, queries: renderQueries, console: () => {}, stats: renderStats, memory: renderMemory };
+  // ------------------------------------------------------------------ 페르소나(호칭·말투) 설정
+  // 값은 서버 저장소 하나가 원천이고(게임 안에서 저장해도 같은 값), 검수는 서버가 한다. 이 화면은 글자 수 한도도 서버 응답에서 받는다.
+  const PS = { limits: null, saved: {}, els: null, note: '', noteKind: '', busy: false, loadErr: false };
+  const PERSONA_FIELDS = [
+    ['name', '호칭', '와스크가 플레이어를 부를 이름', '예: 형, 대장님'],
+    ['style', '말투/성격', '답변 어투나 성격(한 줄)', '예: 차분하고 간결하게, 존댓말'],
+  ];
+  function psCount(v) { return Array.from(v || '').length; }
+  async function loadPersona() {
+    try {
+      const d = await getJson('/api/persona');
+      PS.limits = d && d.limits;
+      PS.saved = (d && d.persona) || {};
+      PS.loadErr = !PS.limits;
+    } catch (_) { PS.loadErr = true; }
+    mark('persona');
+  }
+  function psSetNote(text, kind) { PS.note = text || ''; PS.noteKind = kind || ''; mark('persona'); }
+  async function psSend(method, payload) {
+    PS.busy = true; mark('persona');
+    try {
+      const init = { method, cache: 'no-store' };
+      if (payload) { init.headers = { 'Content-Type': 'application/json' }; init.body = JSON.stringify(payload); }
+      const r = await fetch('/api/persona', init);
+      const d = await r.json().catch(() => ({}));
+      if (r.ok) {
+        PS.saved = d.persona || {};
+        if (PS.els) for (const [k] of PERSONA_FIELDS) PS.els[k].value = PS.saved[k] || '';
+        psSetNote(method === 'DELETE' ? '초기화했습니다. 이제 기본 어투로 답합니다.' : '저장했습니다. 다음 질문부터 적용됩니다.', 'ok');
+      } else if (d && d.error === 'persona_rejected') {
+        psSetNote(str(d.message) || '이 내용은 저장할 수 없습니다.', 'err');
+      } else {
+        psSetNote(`저장하지 못했습니다(${r.status}).`, 'err');
+      }
+    } catch (_) {
+      psSetNote('서비스에 연결하지 못했습니다.', 'err');
+    }
+    PS.busy = false; mark('persona');
+  }
+  function buildPersonaForm(body) {
+    PS.els = {};
+    const form = h('form', { class: 'persona-form', autocomplete: 'off', on: { submit: (e) => {
+      e.preventDefault();
+      psSend('PUT', { name: PS.els.name.value, style: PS.els.style.value });
+    } } });
+    form.appendChild(h('p', { class: 'muted' }, '와스크가 플레이어를 부를 이름과 답변 말투를 정합니다. 게임 안에서 질문할 때도 같은 값을 씁니다. 지정하지 않으면 존댓말 합쇼체로 답합니다.'));
+    for (const [key, label, hint, ex] of PERSONA_FIELDS) {
+      const id = `persona-${key}`;
+      const input = h('input', { id, type: 'text', class: 'persona-input', name: key, placeholder: ex, 'aria-describedby': `${id}-hint ${id}-count`, spellcheck: 'false', disabled: true });
+      const count = h('span', { id: `${id}-count`, class: 'persona-count', 'aria-live': 'off' }, '0');
+      input.addEventListener('input', () => { mark('persona'); });
+      PS.els[key] = input;
+      PS.els[`${key}Count`] = count;
+      form.appendChild(h('div', { class: 'persona-field' },
+        h('label', { for: id, class: 'persona-label' }, label),
+        h('div', { class: 'persona-row' }, input, count),
+        h('p', { id: `${id}-hint`, class: 'muted persona-hint' }, hint)));
+    }
+    PS.els.save = h('button', { type: 'submit', class: 'btn' }, '저장하기');
+    PS.els.reset = h('button', { type: 'button', class: 'btn btn-ghost', on: { click: () => psSend('DELETE') } }, '초기화하기');
+    PS.els.status = h('p', { class: 'persona-status', role: 'status', 'aria-live': 'polite' });
+    form.appendChild(h('div', { class: 'persona-actions' }, PS.els.save, PS.els.reset, PS.els.status));
+    form.appendChild(h('p', { class: 'muted persona-hint' }, '지시문, 기호(괄호, 따옴표, 슬래시 등), 주소는 서버가 검수해서 저장하지 않습니다. 한글, 영문, 숫자와 ~ ! ? . , \' 만 쓸 수 있습니다.'));
+    body.appendChild(form);
+    PS.synced = false;
+  }
+  function renderPersona() {
+    const body = panels.persona && panels.persona.body;
+    if (!body) return;
+    if (!PS.els) buildPersonaForm(body);
+    const lim = PS.limits;
+    for (const [key] of PERSONA_FIELDS) {
+      const input = PS.els[key];
+      if (lim && !PS.synced) { input.value = PS.saved[key] || ''; }
+      if (lim) input.setAttribute('maxlength', String(lim[key]));
+      input.disabled = !lim || PS.busy;
+      const n = psCount(input.value);
+      PS.els[`${key}Count`].textContent = lim ? `${n}/${lim[key]}` : '';
+      PS.els[`${key}Count`].classList.toggle('persona-count-full', !!lim && n >= lim[key]);
+    }
+    if (lim) PS.synced = true;
+    PS.els.save.disabled = !lim || PS.busy;
+    PS.els.reset.disabled = !lim || PS.busy;
+    PS.els.status.textContent = PS.loadErr ? '서비스에서 페르소나를 읽지 못했습니다. 서비스가 이 기능을 지원하는 버전인지 확인하세요.' : PS.note;
+    PS.els.status.className = `persona-status${PS.noteKind ? ` persona-${PS.noteKind}` : ''}`;
+  }
+
+  const RENDER = { report: renderReport, queries: renderQueries, console: () => {}, stats: renderStats, memory: renderMemory, persona: renderPersona };
 
   // ------------------------------------------------------------------ SSE
   let es = null;
@@ -2962,6 +3049,15 @@
     setInterval(tick, 1000);
     bootstrap();
     connect();
+    if (panels.persona) {
+      renderPersona();
+      loadPersona();
+      // 게임 안에서 저장했을 수 있으니 창으로 돌아오면 다시 읽는다(입력 중인 값은 건드리지 않는다)
+      document.addEventListener('visibilitychange', () => {
+        const clean = PS.els && PERSONA_FIELDS.every(([k]) => PS.els[k].value === (PS.saved[k] || ''));
+        if (!document.hidden && clean && !PS.busy) { PS.synced = false; loadPersona(); }
+      });
+    }
     if (panels.memory) {
       if (VIEW === 'memory') {
         // 장비·기술 ID에 이름과 아이콘을 붙이려고 최근 질문 상세(entities)를 미리 받아 둔다

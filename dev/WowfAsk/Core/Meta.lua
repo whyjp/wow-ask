@@ -410,3 +410,75 @@ function A.PreviewText(info)
   elseif info.hist and info.hist > 0 then parts[#parts+1] = "이전 대화 " .. info.hist .. "턴 포함" end   -- 9.7
   return "전송: " .. table.concat(parts, " · ")
 end
+
+---------------------------------------------------------------------------
+-- 페르소나(호칭·말투) (docs/11 36절). 값의 원천은 백엔드 저장소 하나다(대시보드와 게임이 같은 값을 쓴다).
+-- WowfAskDB.persona = { name, style, pending, at, seenReject } 는 마지막으로 보낸 값, 또는 끝난 답에 실려 온 현재 값의 거울이다.
+-- 여기서는 길이와 줄바꿈만 미리 점검하고(한도는 서버와 같은 12자/40자), 지시문과 허용 문자 검수는 서버가 한다.
+-- 서버가 거부하면 그 뒤 끝난 답 레코드의 pe(사유 코드)/pm(문구)/pr(번호)로 알려 온다. 질문에는 싣지 않는다(서버가 저장소 값을 쓴다).
+---------------------------------------------------------------------------
+A.PERSONA_NAME_MAX = 12
+A.PERSONA_STYLE_MAX = 40
+A.PERSONA_PENDING_SEC = 60   -- 보낸 값을 서버 값보다 우선해 보여 주는 시간(서버가 받는 데 걸리는 시간)
+
+local function personaDb()
+  local db = A.DB()
+  if type(db.persona) ~= "table" then db.persona = {} end
+  return db.persona
+end
+
+-- 반환: name, style (없으면 빈 문자열). 설정 탭이 입력칸을 채울 때 쓴다
+function A.PersonaGet()
+  local p = personaDb()
+  return type(p.name) == "string" and p.name or "", type(p.style) == "string" and p.style or ""
+end
+
+-- 반환: ok, code. code = "newline" | "too_long" | "empty" | "send". 통과한 값만 PERSONA 프레임으로 보낸다(서버가 다시 검수)
+function A.PersonaSet(name, style)
+  name = type(name) == "string" and name or ""
+  style = type(style) == "string" and style or ""
+  if string.find(name .. style, "[\r\n\v\f]") then return false, "newline" end
+  name, style = trim(name), trim(style)
+  if A.Utf8Len(name) > A.PERSONA_NAME_MAX or A.Utf8Len(style) > A.PERSONA_STYLE_MAX then return false, "too_long" end
+  if name == "" and style == "" then return false, "empty" end
+  if not A.CanSend() then return false, "send" end
+  local sent = A.Emit("PERSONA", { { "op", "set" }, { "n", name }, { "s", style } })
+  if not sent then return false, "send" end
+  local p = personaDb()
+  p.name, p.style, p.pending, p.at = name, style, true, A.Now()
+  return true
+end
+
+-- 초기화(서버 저장소를 비운다). 반환: ok, code
+function A.PersonaClear()
+  if not A.CanSend() then return false, "send" end
+  local sent = A.Emit("PERSONA", { { "op", "clear" } })
+  if not sent then return false, "send" end
+  local p = personaDb()
+  p.name, p.style, p.pending, p.at = nil, nil, true, A.Now()
+  return true
+end
+
+-- 끝난 슬롯 레코드(ok/error)에 실려 온 서버 값으로 거울을 맞춘다. Query.lua 가 답을 받을 때마다 부른다.
+-- 보낸 값이 아직 확인되지 않았으면(pending) 서버 값이 같아지거나 PERSONA_PENDING_SEC 이 지날 때까지 거울을 바꾸지 않는다.
+-- 서버 거부(pe)는 번호(pr)가 새로울 때만 알림 한 줄(A.Notice)로 알린다. 반환: 새 거부 사유 코드 또는 nil
+function A.PersonaSync(rec)
+  if type(rec) ~= "table" then return nil end
+  local p = personaDb()
+  local n = type(rec.pn) == "string" and rec.pn or nil
+  local s = type(rec.ps) == "string" and rec.ps or nil
+  if p.pending then
+    if (n == p.name and s == p.style) or (A.Now() - (p.at or 0)) > A.PERSONA_PENDING_SEC then p.pending = nil end
+  end
+  if not p.pending then p.name, p.style = n, s end
+  local pr = tonumber(rec.pr)
+  if pr and pr ~= p.seenReject and type(rec.pe) == "string" then
+    p.seenReject = pr
+    p.pending, p.name, p.style = nil, n, s    -- 거부된 값은 서버에 없다. 거울을 서버 값으로 되돌린다
+    if type(A.Notice) == "function" then
+      pcall(A.Notice, type(rec.pm) == "string" and rec.pm ~= "" and ("페르소나를 저장하지 못했습니다. " .. rec.pm) or "페르소나를 저장하지 못했습니다.")
+    end
+    return rec.pe
+  end
+  return nil
+end
