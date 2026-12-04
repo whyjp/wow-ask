@@ -100,6 +100,30 @@ def topic_vocab(db: Path | None, wiki_root: Path | None) -> dict:
     return out
 
 
+LOOT_HINT = "보스별 대표 드롭(loot)은 사전 조회에서 뺐다. 필요하면 local_dungeon 을 직접 부른다."
+
+
+def _trim_for_block(tool: str, body: str) -> str:
+    """사전 조회 블록(MAX_BLOCK_BYTES)용으로 응답을 줄인다. local_dungeon 은 보스별 드롭(loot)이 커서 보스 이름만 남긴다
+    (도구를 직접 부른 응답은 그대로). JSON 이 아니면 그대로."""
+    if not tool.endswith("__local_dungeon"):
+        return body
+    try:
+        d = json.loads(body)
+    except ValueError:
+        return body
+    if not isinstance(d, dict) or not isinstance(d.get("encounters"), list):
+        return body
+    trimmed = False
+    for e in d["encounters"]:
+        if isinstance(e, dict):
+            for k in ("loot", "npc_ids", "loot_note"):
+                trimmed |= e.pop(k, None) is not None
+    if d.pop("loot_note", None) is not None or trimmed:
+        d["loot_hint"] = LOOT_HINT
+    return json.dumps(d, ensure_ascii=False, separators=(",", ":"))
+
+
 @dataclass
 class Call:
     tool: str                 # 원래 도구 이름(mcp__wowlocal__local_place 등)
@@ -459,6 +483,8 @@ class Prefetcher:
             r = (srv.handle(msg) or {}).get("result") or {}
             c.body = "".join(x.get("text", "") for x in r.get("content") or [] if isinstance(x, dict))
             c.ok = not r.get("isError") and bool(c.body)
+            if c.ok:
+                c.body = _trim_for_block(c.tool, c.body)
         except Exception as e:   # 사전 조회 실패는 조용히 버린다(모델이 필요하면 직접 부른다)
             c.body, c.ok = f"{type(e).__name__}", False
         c.ms = int((time.perf_counter() - t0) * 1000)
