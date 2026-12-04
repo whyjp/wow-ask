@@ -3344,6 +3344,11 @@ class LocalServer:
         if self._me is None:
             out["faction_note"] = "진영을 몰라 반대 진영 지역과 퀘스트를 거르지 않았다."
         out.update(res)
+        cz = out.get("current_zone") or {}
+        if (cz.get("community") or any(c.get("community") for c in out.get("candidates") or [])
+                or any(q.get("status") == "community" for c in [cz, *(out.get("candidates") or [])]
+                       for q in c.get("now_sample") or [])):
+            out["status_note"] = DELTA_NOTE      # local_zone_quests 와 같은 문구: community(QuestieDB 델타) 퀘스트가 섞였다
         return fit(out)
 
     # ---- 큐레이션 체인 (docs/14 13절): 위키 chain 블록 → chains/chain_steps, 프로필과 진행 대조

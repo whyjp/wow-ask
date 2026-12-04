@@ -323,6 +323,28 @@ class McpTool(unittest.TestCase):
         self.assertEqual(body["current_zone"]["return_at_level"], 16)
         self.assertTrue(body["source"].startswith("QuestieDB@"))
 
+    def test_status_note_only_with_community(self):
+        """community(QuestieDB 델타) 퀘스트가 섞일 때만 local_zone_quests 와 같은 status_note. 12KB 상한 유지."""
+        import leveling_route as LR
+        srv = M.LocalServer(_real_db(), faction="Alliance", race="Human", klass="WARRIOR")
+        r = self.call(srv, {"zone": "엘윈 숲", "level": 5})
+        text = r["content"][0]["text"]
+        body = json.loads(text)
+        self.assertGreater(body["current_zone"]["community"], 0)
+        self.assertEqual(body["status_note"], M.DELTA_NOTE)
+        self.assertLessEqual(len(text.encode("utf-8")), M.MAX_TEXT_BYTES)
+        real = LR.plan
+        try:
+            LR.plan = lambda *a, **k: {"kind": "level_route", "current_zone": {"community": 0, "now_sample": [{"id": 1}]},
+                                       "candidates": [{"community": 0, "now_sample": []}]}
+            self.assertNotIn("status_note", json.loads(self.call(srv, {"zone": "엘윈 숲", "level": 5})["content"][0]["text"]))
+            LR.plan = lambda *a, **k: {"kind": "level_route", "current_zone": None,
+                                       "candidates": [{"community": 0, "now_sample": [{"id": 2, "status": "community"}]}]}
+            self.assertEqual(json.loads(self.call(srv, {"zone": "엘윈 숲", "level": 5})["content"][0]["text"])["status_note"],
+                             M.DELTA_NOTE)
+        finally:
+            LR.plan = real
+
     def test_level_required(self):
         srv = M.LocalServer(_real_db(), faction="Alliance")
         r = self.call(srv, {"zone": "서부 몰락지대"})
