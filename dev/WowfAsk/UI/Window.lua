@@ -129,7 +129,7 @@ local function buildTitleBar(f)
     call(bar, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", -1, -1)
     call(bar, "SetHeight", 30)
     call(bar, "SetBackdrop", { bgFile = WHITE })
-    call(bar, "SetBackdropColor", C.bar[1], C.bar[2], C.bar[3], 1)
+    K.skinBg(bar, "bar")
     call(bar, "EnableMouse", true)
     call(bar, "RegisterForDrag", "LeftButton")
     call(bar, "SetScript", "OnMouseDown", function(_, button) if button == "LeftButton" then A.DragStart(false, "bar") end end)
@@ -137,6 +137,19 @@ local function buildTitleBar(f)
     call(bar, "SetScript", "OnDragStart", function() A.DragStart(true, "bar") end)
     call(bar, "SetScript", "OnDragStop", function() A.DragStop() end)
     U.titleBar = bar
+  end
+  -- 제목 줄 아래 선(2px): 종족·진영 강조색. 색이 없는 팔레트(Alliance 기본)에서는 숨긴다.
+  local okb, line = call(bar or f, "CreateTexture", nil, "OVERLAY")
+  if okb and line then
+    call(line, "SetPoint", "BOTTOMLEFT", bar or f, "BOTTOMLEFT", 0, 0)
+    call(line, "SetPoint", "BOTTOMRIGHT", bar or f, "BOTTOMRIGHT", 0, 0)
+    call(line, "SetHeight", 2)
+    call(line, "SetTexture", WHITE)
+    K.skin(line, function(o)
+      local c = C.barLine
+      if c then call(o, "SetVertexColor", c[1], c[2], c[3], c[4] or 1); call(o, "Show") else call(o, "Hide") end
+    end)
+    U.titleLine = line
   end
   -- 제목 줄 왼쪽 24px 로고 (텍스처가 없으면 숨김)
   local okl, logo = call(bar or f, "CreateTexture", nil, "ARTWORK")
@@ -147,11 +160,11 @@ local function buildTitleBar(f)
     if okt and res == false then call(logo, "Hide") end
     U.logo = logo
   end
-  U.title = makeText(bar or f, FONT_TITLE)
+  U.title = makeText(bar or f, FONT_TITLE, "title")
   call(U.title, "SetPoint", "TOPLEFT", f, "TOPLEFT", PAD + 2 + 24 + 4, -7)
   call(U.title, "SetText", "와스크")
   -- 부제 (24.4): 작은 글씨 Wow Ask
-  U.subtitle = makeText(bar or f, FONT_SMALL, C.dim)
+  U.subtitle = makeText(bar or f, FONT_SMALL, "dim")
   call(U.subtitle, "SetPoint", "BOTTOMLEFT", U.title, "BOTTOMRIGHT", 6, 1)
   call(U.subtitle, "SetText", "Wow Ask")
   U.closeX = makeFrame("Button", "WowfAskCloseX", bar or f, { "UIPanelCloseButton" }, "header", 1)
@@ -185,14 +198,14 @@ local function buildTitleBar(f)
     end
   end)
   call(U.ghostBtn, "SetScript", "OnLeave", function() call(A.G("GameTooltip"), "Hide") end)
-  U.char = makeText(f, FONT_SMALL, C.dim)
+  U.char = makeText(f, FONT_SMALL, "dim")
   call(U.char, "SetPoint", "TOPLEFT", f, "TOPLEFT", PAD + 2, -40)
 end
 
 -- 대화 영역(스크롤), 스레드 패널, 스크롤바, '새 답변' 버튼
 local function buildChatArea(f)
   U.scroll = makeFrame("ScrollFrame", "WowfAskScroll", f, { "BackdropTemplate" }, "chat")
-  backdrop(U.scroll, C.chatBg, C.chatBorder)
+  backdrop(U.scroll, "chatBg", "chatBorder")
   U.content = makeFrame("Frame", "WowfAskScrollContent", U.scroll, {})
   call(U.scroll, "SetScrollChild", U.content)
   A.ApplyZ(U.content, "chat", 1)   -- SetScrollChild 가 level 을 바꿀 수 있어 다시 고정 (말풍선은 이 층의 +2)
@@ -237,7 +250,7 @@ local function buildInputRow(f)
   end
   U.send = makeButton(f, "WowfAskSendButton", "전송", 90, ROW_INPUT, "controls")
   call(U.send, "SetScript", "OnClick", function() A.OnSendClick() end)
-  U.count = makeText(f, FONT_SMALL, C.dim)
+  U.count = makeText(f, FONT_SMALL, "dim")
 
   U.check = makeFrame("CheckButton", "WowfAskMetaCheck", f, { "UICheckButtonTemplate" }, "controls")
   if U.check then
@@ -257,7 +270,7 @@ local function buildInputRow(f)
     A.Layout()
     A.RefreshSafe()
   end)
-  U.preview = makeText(f, FONT_SMALL, C.dim)
+  U.preview = makeText(f, FONT_SMALL, "dim")
   call(U.preview, "SetWordWrap", true)
   call(U.preview, "SetJustifyV", "TOP")
 end
@@ -265,7 +278,7 @@ end
 -- 상태 줄과 크기 조절 손잡이
 local function buildStatusRow(f)
   U.slots = makeText(f, FONT_SMALL)
-  U.notice = makeText(f, FONT_SMALL, C.link)
+  U.notice = makeText(f, FONT_SMALL, "link")
   U.recover = makeButton(f, "WowfAskRecoverButton", "리로드로 슬롯 복구", 176, ROW_STATUS, "alert")
   call(U.recover, "SetScript", "OnClick", function() A.OnRecoverClick() end)
   call(U.recover, "Hide")
@@ -275,7 +288,7 @@ local function buildStatusRow(f)
     call(U.grip, "SetSize", 16, 16)
     call(U.grip, "SetPoint", "BOTTOMRIGHT", f, "BOTTOMRIGHT", -2, 2)
     call(U.grip, "SetBackdrop", { bgFile = WHITE })
-    call(U.grip, "SetBackdropColor", 0.55, 0.45, 0.2, 0.8)
+    K.skinBg(U.grip, "grip")
     call(U.grip, "EnableMouse", true)
     call(U.grip, "SetScript", "OnMouseDown", function(_, button) if button == nil or button == "LeftButton" then A.SizeStart() end end)
     call(U.grip, "SetScript", "OnMouseUp", function() A.SizeStop() end)
@@ -307,7 +320,7 @@ function A.BuildWindow()
   call(f, "SetScript", "OnDragStart", function() A.DragStart(true, "f") end)
   call(f, "SetScript", "OnDragStop", function() A.DragStop() end)
   call(f, "SetScript", "OnSizeChanged", function() A.OnResized() end)
-  backdrop(f, C.bg, C.border)
+  backdrop(f, "bg", "border")
   call(f, "Hide")
   local usf = A.G("UISpecialFrames")
   if type(usf) == "table" then pcall(table.insert, usf, "WowfAskFrame") end
@@ -442,6 +455,13 @@ function A.Layout()
   end
   A.LayoutThreadPanel()
   A.LayoutChat()
+end
+
+-- 테마가 바뀐 뒤(Kit 의 retheme 가 위젯을 다시 칠한 다음) 색이 값에서 오는 곳을 다시 그린다: 투명 모드 알파, 설정 화면, 선택 항목·슬롯 글자 색
+function A.OnThemeChanged()
+  if U.ghost and type(A.GhostApplyAlpha) == "function" then A.GhostApplyAlpha() end
+  if type(A.RefreshSettings) == "function" then A.RefreshSettings() end
+  if U.frame then A.RefreshSafe() end
 end
 
 -- 상태 줄 알림 (지도 바로가기 결과 등)

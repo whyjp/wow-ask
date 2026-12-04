@@ -12,7 +12,7 @@
 WowfAsk/                  폴더 이름은 그대로(게임이 읽는 애드온 이름)
 ├── WowfAsk.toc           파일 선언과 로드 순서(하위 폴더는 백슬래시: Core\Core.lua)
 ├── README.md
-├── Core/                 기반: 안전 접근·시계·`Emit`/`Pump`·층 표(`Core.lua`), 질의 수집(`Meta.lua`), 이벤트·슬래시(`Main.lua`)
+├── Core/                 기반: 안전 접근·시계·`Emit`/`Pump`·층 표(`Core.lua`), 색 표·종족 색 선택(`Theme.lua`), 질의 수집(`Meta.lua`), 이벤트·슬래시(`Main.lua`)
 ├── Query/                질의 경로: 슬롯 API·HELLO·폴링(`Query.lua`), 게임 API 프록시(`Rpc.lua`), 제목 수집 루틴(`Collect.lua`), 생성 거부 목록(`RpcDeny.lua`)
 ├── Chat/                 대화: 스레드와 메시지 모델(`Chat.lua`), 참조 토큰·이름 해석(`Refs.lua`)
 ├── State/                상태 수집과 STATE 프레임(`State.lua`)
@@ -23,7 +23,7 @@ WowfAsk/                  폴더 이름은 그대로(게임이 읽는 애드온 
 └── tests/                lupa mock, 가짜 백엔드, 시나리오 테스트
 ```
 
-TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collect, UI(Kit, Window, Bubbles, Refs, Scroll, Launcher, Memory, Ghost, Threads), Main` 이다(앞 파일이 만든 `WowfAsk` 전역을 뒤 파일이 쓴다). 폴더는 읽기 쉽게 나눈 것이고 파일 분할은 하지 않았다.
+TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collect, UI(Kit, Window, Bubbles, Refs, Scroll, Launcher, Memory, Ghost, Threads), Main` 이다(앞 파일이 만든 `WowfAsk` 전역을 뒤 파일이 쓴다). 폴더는 읽기 쉽게 나눈 것이고 파일 분할은 하지 않았다.
 **파일 위치를 바꾸면 TOC 의 파일 목록이 달라지므로 게임에서 `/reload` 만으로는 반영되지 않는다. 클라이언트를 다시 시작해야 한다.**
 
 ## v10.0 대화 스레드와 메모리 분리 (계약 24절, 26.2, 9.7) — 새 Lua 파일 없음
@@ -62,6 +62,23 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collec
 - 색은 렌더 시점에만 붙고 저장·슬롯 텍스트는 평문이다. 불릿 글리프는 `WowfAsk.BULLET`(기본 `·`)이라 게임에서 `/run WowfAsk.BULLET = "•"` 로 바꿔 볼 수 있다(`•` 글꼴 지원은 `[미검증]`).
 - 서식 함수가 실패하면 줄을 그대로 잇는 기존 경로로 돌아간다. 시험: `format`, `format_edge`, `format_growth`, `format_status`(오프라인 테스트 절).
 
+## v13.7 종족 색 (계약 34절) — 새 Lua 파일 `Core/Theme.lua`
+창 색을 캐릭터 종족에 맞춘다. **색 표는 `Core/Theme.lua` 한 곳**이다(진영 기본 팔레트 2개 + 종족별 강조색 + 의미 색). 창 색을 칠하는 UI 파일은 색 숫자 대신 토큰 이름(`"bg"`, `"userBorder"` …)만 쓴다. 숫자로 남은 곳은 두 종류뿐이다: 게임 툴팁 줄 색(`UI/Refs.lua`, `UI/Window.lua`, `UI/Launcher.lua` 의 하늘색 안내·회색 보조·종류별 제목)과 채팅 창 `와스크` 접두 색(`Core/Core.lua`). 둘 다 종족과 무관한 의미 색이라 옮기지 않았다.
+
+| 구분 | 위치 | 내용 |
+|---|---|---|
+| 진영 기본 | `Theme.BASE.Alliance` / `.Horde` | Alliance = 종족 색 도입 전 값 그대로(끄기 = 이 값), Horde = 오그리마 불꽃(바탕 `#0e0a07`, 제목 줄 `#98390c`→`#451606`, 틀 `#f0a468` `#c4672c` `#8a3f18`, 제목 `#ff9a3c`, 버튼 `#a1390d`→`#5e1d06`. 지정 `#a93c0e` 는 기본 금색 글자 `#ffd100` 대비가 4.3 이라 4.63 이 되게 조금 어둡게 했다) |
+| 종족 강조 | `Theme.RACE[raceFile]` | `accent`(제목 글자, 제목 줄 선, 본인 말풍선 테두리, 선택 항목 글자, 스크롤 썸, 크기 손잡이)와 `btnHi`/`btnLo`(버튼 평소/눌림). 선택 항목 배경은 강조색을 대화 영역 색에 25% 섞어 만든다 |
+| 의미 색 | `Theme.SEMANTIC` | 오류, 경고, 주의, 링크, 금·은·동, 머리말, 항목 표지, 참조 종류, 가림막, 완료 퀘스트 틴트. **종족과 상관없이 같다** |
+| 웹 매핑 | `Theme.CSS` | Lua 토큰 -> CSS 변수(`--gold`, `--title`, `--link`, `--btn-hi`, `--btn-lo`, `--accent` …) |
+
+- **선택 규칙**: 설정 `자동`(기본) = `UnitRace("player")` 두 번째 반환값(raceFile)으로 종족 팔레트, 모르는 종족이면 `UnitFactionGroup` 으로 진영 기본, 둘 다 못 읽으면(또는 비밀 값) 기본 Alliance(현재 색). `끄기` = 항상 기본 Alliance. 직접 선택 = 그 종족 팔레트(바탕 진영은 그 종족의 진영, Skyborne 는 캐릭터 진영). 별칭 `Undead` = `Scourge`. 종족·진영은 월드 진입(`PLAYER_ENTERING_WORLD`)마다 다시 읽어 바뀐 때만 다시 칠한다.
+- **설정**: 설정 화면 아래 구역 `설정 > 화면: 종족 색`의 버튼(자동, 끄기, 종족 9개: 인간, 드워프, 나이트 엘프, 노움, 오크, 언데드, 타우렌, 트롤, 스카이본. 현재 선택은 `[대괄호]`)이나 슬래시 `/wask 종족색 [auto|off|Human|휴먼|…]`(`/wask theme …`)로 바꾼다. 저장은 `WowfAskDB.raceTheme`(`"off"` 또는 종족 키, 자동이면 키 없음). 저장값은 알려진 키만 받고 나머지는 자동으로 본다.
+- **즉시 반영**: `A.Theme.SetSetting` -> `Theme.Reload` -> `Kit.retheme` 가 `C` 표를 새 값으로 채우고 등록된 위젯(`skin` 표, 약한 키)을 다시 칠한다. 창을 다시 열 필요가 없고 프레임은 새로 만들지 않는다. 투명 모드 알파, 선택 항목, 슬롯 글자 색은 `A.OnThemeChanged` 가 다시 그린다. 레이아웃과 글꼴 크기는 건드리지 않는다.
+- **버튼 틴트**: 기본 버튼 그림(`UIPanelButtonTemplate`)을 흑백으로 만든 뒤 `btnHi`(눌림은 `btnLo`)를 곱한다. 닿는 텍스처(`Left/Middle/Right`, `GetNormal/Pushed/DisabledTexture`)만 칠하고 못 찾으면 아무것도 하지 않는다. 얼라이언스 기본과 `끄기`는 틴트가 없다(그림 그대로). `[미검증]` 게임에서 눈으로 확인할 것(`Theme.BTN_GAIN`).
+- **색을 늘리거나 바꿀 때**: `Theme.lua` 만 고치고 `python -X utf8 tools/gen_race_palettes.py` 로 `tools/wowf_ask/themes/race-palettes.json` 을 다시 만든다(웹 대시보드·가이드가 같은 값을 쓴다). 시험 `race_theme` 이 JSON 일치, 대비비(글자 4.5:1, 선 3:1), 종족별 선택·폴백·끄기·즉시 반영·의미 색 불변을 고정한다.
+- 의미 색이라서 팔레트 밖에 둔 것: 오류 말풍선, 경고, 주의, 링크, 금·은·동, 머리말, 항목 표지, 참조 종류, 완료 퀘스트 틴트. 채팅 창에 찍는 `와스크` 접두 색(`Core/Core.lua`)도 종족과 무관하다.
+
 ## v13.0 퀘스트 제목 수집 COLLECT (계약 27절) — 새 파일 `Query/Collect.lua`
 - 백엔드가 요청하는 **고정 수집 루틴**이다(전용 동사 COLLECT, 슬롯 레코드 `status="collect"`). 임의 API 실행 통로가 아니고 일반 RPC 규칙(`Rpc.lua`, `Request*` 거부)은 그대로다. 호출 API 는 `C_QuestLine.RequestQuestLinesForMap`, `GetAvailableQuestLines`, `GetQuestLineQuests`, `C_QuestLog.GetQuestsOnMap`, `RequestLoadQuestByID`, `GetTitleForQuestID` 6개뿐(`A.COLLECT_API` 하드코딩, 존재 검사 뒤 `pcall`).
 - 흐름: HELLO 뒤 `A.CollectSchedule()` 가 12초/10분/30분에 `CP` 프레임(수집 확인, 슬롯 1~2칸)을 보내고, 백엔드 응답에 `maps`(≤40)가 있으면 지도마다 요청 → 읽기 → 제목 `nil` 은 `RequestLoadQuestByID` 최대 3회 → `QT`(제목 조각 ≤2800바이트)·`QS`(진행) 프레임으로 스트리밍한다. 질문 중·전투 중·로딩 화면·월드 진입 8초 동안은 호출하지 않고 일시 중지한다. 지도 20초, 전체 600초 한도.
@@ -84,6 +101,7 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collec
 |---|---|
 | `WowfAsk.toc` | Interface 16001, `SavedVariables: WowfAskDB`, 모든 파일 선언 |
 | `Core/Core.lua` | 안전 접근, 시계, 이스케이프, `Emit`(WFA 프레임), `Pump`(14×3900), 타이머(C_Timer, 없으면 OnUpdate) |
+| `Core/Theme.lua` | **신규(TOC 추가 → 게임 재시작 필요)**. 색 표 한 곳(진영 기본 2 + 종족 강조 + 의미 색), 종족·진영 선택 규칙, 변경 알림(`A.Theme`) |
 | `Core/Meta.lua` | 질의 수집(`CollectQuery`), Q 필드 생성, 3500바이트 맞추기(`FitQuery`), 한국어 미리보기 |
 | `Core/Integrations.lua` | 외부 애드온 연동 어댑터(`A.Integrations`). 갓존슨 어댑터: 지도 버튼 클릭 시 표준 웨이포인트 뒤에 `GJCompanion.NavigateMapLocation` 호출, `/wask gj`. Questie 어댑터(갓존슨이 없거나 꺼졌을 때): 퀘스트 버튼 클릭 시 `C_QuestLog.AddQuestWatch`, `/wask questie`. Leatrix Maps 는 감지만(`/wask leatrix [on|off]` 저장, 효과 없음). 설정 화면은 `UI/Settings.lua`. 계약은 `docs/31-godjohnson-integration.md` |
 | `Query/Query.lua` | 슬롯 API, 시작 시 슬롯 스캔, HELLO, 질의·적응형 폴링·GIVEUP, history/medianMs, reloadProbe |
@@ -92,7 +110,7 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collec
 | `State/State.lua` | **v5.0 신규(TOC 추가 → 게임 재시작 필요)**. pid, 상태 카테고리 수집기, STATE 프레임, 이벤트 버전, 접속 밀기, want, 비행 경로 누적 |
 | `Query/RpcDeny.lua` | **생성 파일**(`python -X utf8 tools/wowf_ask/gen_rpc_deny.py`, 입력 `data/ask/api/deny_extra.json`). R10 대체 거부 목록(`WowfAsk.RPC_DENY`). TOC에서 `Query/Rpc.lua` 앞 → 게임 재시작 필요 |
 | `Query/Rpc.lua` | **v6.0 신규(TOC 추가 → 게임 재시작 필요)**. 게임 API 프록시 실행기: 허용 규칙, `_G` 해석, 인자 검증, JSON 직렬화, RPC 프레임 |
-| `UI/Kit.lua` | UI 공용 도구(`call`, `makeFrame`, `makeButton` …), 크기·색 상수, `A.ui`/`A.ui.kit` |
+| `UI/Kit.lua` | UI 공용 도구(`call`, `makeFrame`, `makeButton` …), 크기 상수, 색 표 `C`(값은 `Theme` 에서), 테마 변경 때 다시 칠하는 `skin`/`retheme`, `A.ui`/`A.ui.kit` |
 | `UI/Drag.lua` | **신규(TOC 추가 → 게임 재시작 필요)**. 창·아이콘 이동과 크기조절을 커서 델타로 직접 구현(`A.DragBegin/DragTick/DragEnd`), 화면 보정(`A.ClampPos`), `/wask dragdebug` |
 | `UI/Window.lua` | 창 골격(헤더, 입력 줄, 옵션, 상태 줄, 크기 조절), 레이아웃(`A.Layout`, `A.ChatRect`), `A.Refresh`, 열기·전송 핸들러 |
 | `UI/Bubbles.lua` | 말풍선 생성·측정·배치(`A.LayoutChat`), 진행 말풍선 |
@@ -420,7 +438,7 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collec
 - 기억 패널과 가림막은 strata를 FULLSCREEN_DIALOG로 한 단계 올렸다. 대화 영역의 level이 클라이언트 사정으로 바뀌어도 패널이 위에 남는다. 가림막은 제목 줄을 덮지 않아서 `기억` 재클릭과 X가 동작한다. 패널은 닫기 버튼, `기억` 재클릭, ESC(`UISpecialFrames`에 `WowfAskMemoryPanel` 등록)로 닫히고, 닫히면 가림막도 함께 숨는다.
 
 ## SavedVariables `WowfAskDB`
-`pos`(런처 위치), `medianMs`, `history`(최근 20건 `{intent, ms, slotsUsed, ok}`), `last`(최근 결과 1건), `includeMeta`, `reloadProbe`, `lastError`. 질문 텍스트는 저장하지 않는다.
+`pos`(런처 위치), `medianMs`, `history`(최근 20건 `{intent, ms, slotsUsed, ok}`), `last`(최근 결과 1건), `includeMeta`, `reloadProbe`, `lastError`, `raceTheme`(종족 색 선택: `"off"` 또는 종족 키, 자동이면 없음). 질문 텍스트는 저장하지 않는다.
 
 ## 가정 / 계약과 다른 점
 1. **PUMP 길이**: "payload 길이 합이 3900"을 줄마다 payload(`n=<i>;pad=…`)가 3900바이트인 것으로 해석했다.
@@ -456,4 +474,5 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collec
   - fallback(모던 API가 없을 때 폴백 경로), secret(감춘 값을 버리고 필드 생략, 감춘 값을 연결·비교하면 mock이 에러를 낸다)
   - widgets(BackdropTemplate, WHITE8X8, UIPanelCloseButton, 위젯 템플릿)
   - zorder(UI 층 순서: 모든 프레임의 strata/level이 `A.Z`와 일치, 기억 패널 > 말풍선·대화 영역, 패널 자식 > 패널, 패널이 열린 동안 늦게 생긴 말풍선도 아래, 가림막의 마우스·휠 흡수와 덮는 범위, 닫기 3경로, 창 크기·UIParent 크기 무관). mock은 strata 상속, 생성 시 부모 level+1, 부모 level 비전파, `SetScrollChild`의 level 상승, 템플릿 하위 프레임(`MOCK.templateSub`)을 흉내 낸다.
+  - race_theme(v13.7 종족 색: 종족별 팔레트 선택, 진영·알 수 없는 종족·읽지 못함 폴백, 끄기·직접 선택·저장값 검증, 설정 버튼과 슬래시, 열린 창 즉시 반영(투명 모드·창 크기 포함), 의미 색 불변, 대비비 4.5:1, 보라 계열 없음, `race-palettes.json` 이 Lua 표와 일치)
   - indent, indent_plain, indent_guard(v13.2 들여쓰기·걸이식 줄바꿈), format, format_edge, format_growth, format_status(v13.4 답 서식: 목록·머리말·금액 색, 빈 줄 간격, 링크·버튼·투명 모드·창 크기 유지)

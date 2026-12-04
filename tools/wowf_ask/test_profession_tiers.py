@@ -108,6 +108,25 @@ class Base(unittest.TestCase):
         return r["isError"], (t if r["isError"] else json.loads(t))
 
 
+class HarnessInteraction(unittest.TestCase):
+    """feat/npc-absent 의 신호 고지(ABSENT_NOTICE, 끝에 덧붙음)와 이 브랜치의 범주 문장(PROFESSION_TIER_NOTE)은 서로 영향이 없다."""
+
+    def test_notices_are_independent(self):
+        import categories as C
+        q1 = "응급치료 숙련 150이상 올리는곳은?"
+        h = C.harness_for({"text": q1})
+        self.assertEqual(h.count(C.PROFESSION_TIER_NOTE), 1)
+        self.assertNotIn(C.ABSENT_NOTICE, h)                                   # 부재 신호가 없으면 붙지 않는다
+        q2 = "응급치료 책 파는 NPC 가 자리에 없어 숙련 150 이상 올리려는데 어떡해?"
+        h2 = C.harness_for({"text": q2})
+        self.assertEqual(h2.count(C.PROFESSION_TIER_NOTE), 1)
+        self.assertTrue(h2.endswith(C.ABSENT_NOTICE))                          # 신호 고지는 끝에 한 번
+        self.assertEqual(h2.count(C.ABSENT_NOTICE), 1)
+        self.assertEqual(h2, C.harness_prompt(C.plan_for(q2).categories, C.plan_for(q2).mode) + C.ABSENT_NOTICE)
+        self.assertNotIn(C.PROFESSION_TIER_NOTE, C.harness_for({"text": "장군 마커스 조나선이 없어"}))
+        self.assertLessEqual(len(C.PROFESSION_HARNESS), 1000)
+
+
 class Tiers(Base):
     def ranks(self, **kw):
         err, d = self.call("local_recipe", {"profession": "응급치료"}, **kw)

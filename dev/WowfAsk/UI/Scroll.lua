@@ -26,7 +26,7 @@ function A.BuildScrollBar(f)
   if not tr then return end
   U.sbTrack = tr
   call(tr, "SetBackdrop", { bgFile = WHITE })
-  call(tr, "SetBackdropColor", 0.2, 0.2, 0.23, 0.6)
+  K.skinBg(tr, "sbTrack")
   call(tr, "EnableMouse", true)
   call(tr, "EnableMouseWheel", true)
   call(tr, "SetScript", "OnMouseWheel", function(_, delta) A.ScrollBy(-(delta or 0) * 48) end)
@@ -44,7 +44,7 @@ function A.BuildScrollBar(f)
   local th = makeFrame("Button", "WowfAskScrollThumb", tr, { "BackdropTemplate" })
   U.sbThumb = th
   call(th, "SetBackdrop", { bgFile = WHITE })
-  call(th, "SetBackdropColor", 0.7, 0.6, 0.35, 0.9)
+  K.skinBg(th, "sbThumb")
   call(th, "SetWidth", A.SB_W)
   call(th, "EnableMouse", true)
   call(th, "EnableMouseWheel", true)
