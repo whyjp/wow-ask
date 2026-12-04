@@ -216,6 +216,24 @@ ERR = {"intent": "hunt", "zone": "붉은마루 산맥", "level": 19, "class": "W
        "question": "", "context": "종족 Human, 진영 Alliance, 직업 WARRIOR, 레벨 19; 현재 위치 붉은마루 산맥",
        "lines": ["조사 시간 초과. 잠시 후 다시 시도"], "report": None, "sources": [], "tools": {"wowdb.search": 4}}
 CACHED = dict(HUNT, cached=True)
+# 질문 원문 블록(질문 상세 맨 위) 확인용: 제목(모델 요약)과 원문이 다른 질문, 줄바꿈이 있는 긴 질문,
+# 재시작 전 기록(원문 없음), 재시작 전 기록이지만 스레드 턴에서 원문을 보충한 경우(question_src="thread")
+QUEST_DONE = {
+    "intent": "ask", "zone": "티리스팔 숲", "level": 11, "class": "PRIEST", "conf": "high",
+    "question": "장의사의 신부 퀘는 내가 했어?",
+    "context": "종족 Scourge, 진영 Horde, 직업 PRIEST, 레벨 11; 현재 위치 티리스팔 숲 (61.0, 52.0)",
+    "lines": ["장의사의 신부: 완료 기록 있음(퀘스트 로그 기준)", "다음 단계는 브릴 여관에서 이어집니다"],
+    "report": {"title": "장의사의 신부 완료 여부", "headline": "이미 완료한 퀘스트입니다. 다음 단계는 브릴에서 받습니다",
+               "sections": [{"heading": "확인한 것", "items": ["퀘스트 로그와 완료 기록"]}], "table": None, "caveats": []},
+    "sources": [], "tools": {"mcp__wowfstate__player_state": 1},
+}
+LONG_Q = dict(QUEST_DONE, question=("브릴 근처에서 할 퀘스트를 순서대로 알려줘.\n"
+                                    "1) 지금 받은 것\n2) 아직 안 받은 것\n3) 같이 하면 좋은 것\n"
+                                    "4) 던전 가기 전에 끝낼 것\n5) <b>굵게</b> 같은 표시는 그대로 보여야 합니다 & 기호도"),
+              report=dict(QUEST_DONE["report"], title="브릴 주변 퀘스트 순서"))
+RESTORED_NOQ = dict(QUEST_DONE, question="", report=None, restored=True, has_text=True)
+RESTORED_THREAD = dict(QUEST_DONE, question="장의사의 신부 다음 퀘는 어디서 받아?", question_src="thread",
+                       report=None, restored=True, has_text=True)
 GIVEUP = dict(ERR, err="giveup", tools={}, lines=[], intent="growth", zone="엘윈 숲", level=11)
 # v8.0 1Q-N답 샘플 (docs/11 20절). "tiers" 가 있으면 run_multi 로 fast/deep 를 흉내 낸다.
 # sec: 이 목업에서 그 답이 나오는 시각(접수 후 초). deep 의 timeout=True 면 deep 시간 초과(빠른 답 유지).
@@ -523,6 +541,17 @@ class Mock:
                     continue
                 self.add_answer(r, tier, sec)
             self.finish_multi(r, s, t0 + deep_s)
+        for j, s in enumerate([RESTORED_NOQ, RESTORED_THREAD, LONG_Q, QUEST_DONE]):   # 질문 원문 블록 확인용(가장 최근 쪽)
+            t0 = base + 3600 - 300 + j * 40
+            r = self.new_record(s, t0)
+            r["tools"] = dict(s["tools"])
+            r["stages"] += [{"name": "research", "t": 1.1}, {"name": "compose", "t": 8.0}]
+            self.finish(r, s, t0 + 12.4)
+            for k in ("restored", "question_src"):
+                if s.get(k):
+                    r[k] = s[k]
+            if s.get("restored"):
+                r["has_text"] = True
 
     def seed_flow_case(self, t0, variant=None):
         """파이프라인 도식 시험용 단일 실행 질의(실서비스 모양): 사전 조회 1건, 도구 2건(state, request_state), LLM 5구간,

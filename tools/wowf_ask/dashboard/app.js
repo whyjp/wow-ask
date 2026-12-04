@@ -193,6 +193,8 @@
     connected: false,
     connecting: true,     // 첫 연결 시도 중에는 '끊김'(빨강)이 아니라 '연결 중'(중립)으로 보인다
     ctxOpen: new Set(),
+    qOpen: new Set(),     // 긴 질문 원문을 펼친 qid(다시 그려도 유지)
+    detailFail: new Map(), // 상세 요청이 실패한 qid -> 시각(ms). 질문 블록이 '불러오지 못함'을 보이고, 잠시 뒤 다시 시도
     consolePaused: false,
   };
   const panels = {};      // name -> {body, head, ...}
@@ -876,33 +878,59 @@
   }
 
   // ------------------------------------------------------------------ 상세 가져오기
-  async function ensureDetail(qid) {
-    if (!qid || S.inflight.has(qid)) return;
-    const s = S.queries.get(qid);
-    const d = S.details.get(qid);
-    const moreAnswers = d && !d.missing && s && arr(s.answers).length > arr(d.answers).length;
-    if (d && !moreAnswers && (d.missing || !s || d.status === s.status || (s.status !== 'done' && s.status !== 'error'))) return;
-    S.inflight.add(qid);
-    try {
-      const r = await fetch(`/api/query/${encodeURIComponent(qid)}`, { cache: 'no-store' });
-      if (r.status === 404) S.details.set(qid, { missing: true });
-      else if (r.ok) {
-        const body = await r.json();
-        if (body && typeof body === 'object') {
-          S.details.set(qid, body);
-          rememberEntities(body.entities);
-          mergeAnswers(qid, body.answers);
-          mergeProgress(qid, body);
-          if (!S.queries.has(qid)) S.queries.set(qid, body);
-          mark('queries', 'memory');
+  // @pure-start detail  (test_dashboard.py 가 이 구간을 node 로 실행해 검사한다. fetch·시계·타이머는 주입받는다)
+  // 질의 상세 가져오기. 실패(500, 연결 끊김, 깨진 JSON)하면 qid 별 실패 시각을 남기고, DETAIL_RETRY_MS 안에는 다시 요청하지 않으며
+  // 다시 그리기를 한 번만 예약한다(상세가 이미 있고 답이 늘어 다시 받아야 하는 경우도 같다).
+  const DETAIL_RETRY_MS = 5000;
+  function makeDetailFetcher(o) {
+    const n = (x) => (Array.isArray(x) ? x.length : 0);
+    return async function ensureDetail(qid) {
+      if (!qid || o.inflight.has(qid)) return;
+      const s = o.queries.get(qid);
+      const d = o.details.get(qid);
+      const moreAnswers = d && !d.missing && s && n(s.answers) > n(d.answers);
+      if (d && !moreAnswers && (d.missing || !s || d.status === s.status || (s.status !== 'done' && s.status !== 'error'))) return;
+      const failedAt = o.fail.get(qid);
+      if (failedAt !== undefined && o.now() - failedAt < DETAIL_RETRY_MS) return;   // 실패 직후 다시 그릴 때마다 재요청하지 않는다
+      o.inflight.add(qid);
+      let ok = false;
+      try {
+        const r = await o.fetch(`/api/query/${encodeURIComponent(qid)}`, { cache: 'no-store' });
+        if (r.status === 404) { o.details.set(qid, { missing: true }); ok = true; }
+        else if (r.ok) {
+          const body = await r.json();   // 깨진 JSON 이면 여기서 던져 실패로 남는다
+          if (body && typeof body === 'object') { o.details.set(qid, body); o.onBody(qid, body); }
+          ok = true;
         }
+      } catch (_) { /* 연결 끊김·깨진 JSON: 실패로 기록하고 잠시 뒤 다시 시도 */ }
+      finally {
+        if (ok) o.fail.delete(qid);
+        else {
+          o.fail.set(qid, o.now());
+          if (!o.timers.has(qid)) {      // 재시도 예약은 qid 마다 하나만
+            o.timers.add(qid);
+            o.setTimer(() => { o.timers.delete(qid); o.onRetry(qid); }, DETAIL_RETRY_MS + 50);
+          }
+        }
+        o.inflight.delete(qid);
+        o.onSettled(qid);
       }
-    } catch (_) { /* 연결 끊김은 배지로 표시, 재연결 후 다시 시도 */ }
-    finally {
-      S.inflight.delete(qid);
-      if (qid === currentQid()) mark('report');
-    }
+    };
   }
+  // @pure-end detail
+  const ensureDetail = makeDetailFetcher({
+    details: S.details, queries: S.queries, inflight: S.inflight, fail: S.detailFail, timers: new Set(),
+    fetch: (u, opt) => fetch(u, opt), now: () => Date.now(), setTimer: (fn, ms) => setTimeout(fn, ms),
+    onBody: (qid, body) => {
+      rememberEntities(body.entities);
+      mergeAnswers(qid, body.answers);
+      mergeProgress(qid, body);
+      if (!S.queries.has(qid)) S.queries.set(qid, body);
+      mark('queries', 'memory');
+    },
+    onSettled: (qid) => { if (qid === currentQid()) mark('report'); },
+    onRetry: (qid) => { if (qid === currentQid()) mark('report'); },
+  });
 
   // ------------------------------------------------------------------ 렌더 스케줄
   function mark(...names) {
@@ -1902,15 +1930,75 @@
     return h('div', { class: 'block' }, h('h3', { class: 'block-title' }, '출처'), ul);
   }
 
+  // @pure-start question  (test_dashboard.py 가 이 구간을 node 로 실행해 검사한다. DOM 을 쓰지 않는다)
+  // 질문 상세 맨 위 "질문" 블록의 상태. 원문은 화면에 textContent 로만 넣는다(토큰·HTML 해석 없음).
+  const QUESTION_PRESET = { hunt: '추천 사냥터', growth: '다음 레벨 성장' };   // 서비스 PRESET_NAMES 와 같은 이름
+  const QUESTION_FOLD_LINES = 4;     // 이 줄 수를 넘으면 접고 "더 보기"
+  const QUESTION_FOLD_CHARS = 240;   // 줄바꿈이 없어도 이 글자 수를 넘으면 접는다
+  // rec: 합친 질의 레코드, loaded: 상세 응답을 받았는지(받기 전에는 "원문 없음"을 띄우지 않는다), missing: 상세가 404 였는지,
+  // failed: 상세 요청이 오류(500, 연결 끊김)로 끝났는지(받기 전일 때만 의미가 있다)
+  function questionView(rec, loaded, missing, failed) {
+    const r = rec || {};
+    const text = typeof r.question === 'string' ? r.question.replace(/\r\n?/g, '\n') : '';
+    if (text.trim()) {
+      const lines = text.split('\n').length;
+      return { kind: 'text', text, src: r.question_src === 'thread' ? 'thread' : 'record',
+        fold: lines > QUESTION_FOLD_LINES || text.length > QUESTION_FOLD_CHARS };
+    }
+    if (!r.has_text && QUESTION_PRESET[r.intent]) return { kind: 'preset', text: QUESTION_PRESET[r.intent], src: 'preset', fold: false };
+    if (!loaded && failed) return { kind: 'failed', text: '질문을 불러오지 못했습니다. 잠시 뒤 다시 시도합니다.', src: '', fold: false };
+    if (!loaded) return { kind: 'loading', text: '', src: '', fold: false };
+    const why = missing ? '서비스에 이 질의의 상세가 남아 있지 않아 원문을 볼 수 없습니다.' : '이 질의는 원문이 저장되지 않았습니다.';
+    return { kind: 'missing', text: why, src: '', fold: false };
+  }
+  // 보고서 제목이 질문과 사실상 같은지(공백·문장부호·대소문자 무시). 같으면 화면은 제목을 생략한다(같은 말을 두 번 쓰지 않음).
+  function sameQuestion(a, b) {
+    const f = (s) => String(s || '').replace(/[\s?!.,~…'"]+/g, '').toLowerCase();
+    return !!f(a) && f(a) === f(b);
+  }
+  // 재시작 전 기록(restored) 안내문
+  const RESTORED_NOTE = '서비스 재시작 전 기록입니다. 보고서 본문은 보관하지 않고 줄, 구간, 비용, 로그를 남깁니다. 질문 원문은 원문 저장 이후의 기록에만 있고, 그 전 기록은 대화 기록에서 찾으면 보충합니다.';
+  // @pure-end question
+
+  function questionBlock(rec, qid) {
+    const d = S.details.get(qid);
+    const v = questionView(rec, !!d, !!(d && d.missing), S.detailFail.has(qid));
+    if (v.kind === 'loading') {
+      return h('section', { class: 'q-orig q-orig-wait', 'aria-label': '질문 원문' },
+        h('div', { class: 'q-orig-label' }, '질문'),
+        h('p', { class: 'q-orig-text' }, '질문을 불러오는 중입니다.'));
+    }
+    if (v.kind === 'missing' || v.kind === 'failed') {
+      return h('section', { class: 'q-orig q-orig-none', 'aria-label': '질문 원문' },
+        h('div', { class: 'q-orig-label' }, '질문'),
+        h('p', { class: 'q-orig-text' }, v.text));
+    }
+    const open = S.qOpen.has(qid);
+    const text = h('p', { class: `q-orig-text${v.fold && !open ? ' q-orig-folded' : ''}` }, v.text);   // h()는 문자열을 텍스트 노드로 넣는다
+    const label = v.kind === 'preset' ? '질문 (버튼)' : '질문';
+    const note = v.src === 'thread' ? h('span', { class: 'q-orig-src', title: '이 기록에는 질문 필드가 없어 대화 기록(스레드)에 남은 질문으로 보충했습니다' }, '대화 기록에서 찾음') : null;
+    const sec = h('section', { class: `q-orig${v.kind === 'preset' ? ' q-orig-preset' : ''}`, 'aria-label': '질문 원문' },
+      h('div', { class: 'q-orig-label' }, label, note), text);
+    if (v.fold) {
+      const btn = h('button', { type: 'button', class: 'btn btn-ghost btn-sm q-orig-more', 'aria-expanded': open ? 'true' : 'false' }, open ? '접기' : '더 보기');
+      btn.addEventListener('click', () => {
+        if (S.qOpen.has(qid)) S.qOpen.delete(qid); else S.qOpen.add(qid);
+        const now = S.qOpen.has(qid);
+        text.classList.toggle('q-orig-folded', !now);
+        btn.textContent = now ? '접기' : '더 보기';
+        btn.setAttribute('aria-expanded', now ? 'true' : 'false');
+      });
+      sec.appendChild(btn);
+    }
+    return sec;
+  }
+
   function contextFold(rec) {
-    const q = str(rec.question);
     const c = str(rec.context);
-    if (!q && !c) return null;
+    if (!c) return null;
     const det = h('details', { class: 'ctx' },
       h('summary', null, '질문과 함께 전달된 정보'),
-      h('dl', null,
-        q ? [h('dt', null, '질문'), h('dd', null, q)] : null,
-        c ? [h('dt', null, '함께 전달된 정보'), h('dd', null, c)] : null));
+      h('dl', null, h('dt', null, '함께 전달된 정보'), h('dd', null, c)));
     if (S.ctxOpen.has(rec.qid)) det.open = true;
     det.addEventListener('toggle', () => {
       if (det.open) S.ctxOpen.add(rec.qid); else S.ctxOpen.delete(rec.qid);
@@ -1935,6 +2023,7 @@
     const done = rec.status === 'done' || rec.status === 'error';
     const card = h('article', { class: 'report' });
 
+    card.appendChild(questionBlock(rec, qid));   // 사용자가 실제로 입력한 질문이 맨 위(제목은 모델이 붙인 요약)
     if (!done) card.appendChild(progressBar(rec, true));
     if (rec.conf === 'low') {
       card.appendChild(h('div', { class: 'banner-low', role: 'note' },
@@ -1945,9 +2034,13 @@
     const ents = rec.entities && typeof rec.entities === 'object' ? rec.entities : null;
     const lvl = num(rec.level) !== null ? `${rec.level}레벨` : '';
     const where = [str(rec.zone), lvl, className(rec.class)].filter(Boolean).join(' ');
+    // 제목은 모델이 붙인 요약(없으면 의도 이름). 맨 위 질문과 사실상 같으면 같은 말을 두 번 쓰지 않게 제목을 뺀다.
+    const titleText = report && report.title ? report.title : INTENT_TITLE[rec.intent] || '질문';
+    const qv = questionView(rec, true, false, false);
+    const dupTitle = (qv.kind === 'text' || qv.kind === 'preset') && sameQuestion(plain(titleText, ents), qv.text);
     card.appendChild(h('header', { class: 'r-head' },
-      h('h2', { class: 'r-title' },
-        report && report.title ? rich(report.title, ents, refCompact) : INTENT_TITLE[rec.intent] || '질문'),
+      dupTitle ? null : h('h2', { class: 'r-title', title: report && report.title ? '답변 요약 제목' : null },
+        report && report.title ? rich(report.title, ents, refCompact) : titleText),
       h('div', { class: 'chips' },
         idChip(rec.qid, false),
         chip(INTENT[rec.intent] || str(rec.intent) || '질문', 'intent'),
@@ -1983,7 +2076,7 @@
     append(card, [refList(ents)]);
     if (rec.restored) {
       card.appendChild(h('p', { class: 'muted note' },
-        '서비스 재시작 전 기록입니다. 질문 원문과 보고서 본문은 보관하지 않고 줄, 구간, 비용, 로그만 남깁니다.'));
+        RESTORED_NOTE));
     } else if (!report && rec.status === 'done' && (!S.details.get(qid) || S.details.get(qid).missing)) {
       const d = S.details.get(qid);
       card.appendChild(h('p', { class: 'muted note' }, d && d.missing
