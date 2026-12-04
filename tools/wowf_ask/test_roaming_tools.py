@@ -1,0 +1,110 @@
+"""순찰(로밍) NPC 표기 시험: 퀘스트 시작/종료·NPC 응답에 roaming 경로 요약이 붙고, 로밍이 아닌 응답은 바이트 그대로다. 합성 DB."""
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+import sqlite3
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+DB_TOOLS = HERE.parent / "wowf_db"
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(DB_TOOLS))
+
+import build as B  # noqa: E402
+import local_mcp as LM  # noqa: E402
+import test_build as TB  # noqa: E402
+import test_roaming as TR  # noqa: E402
+from test_sells_list import TOOLS_SHA256  # noqa: E402
+
+QID, PLAIN_QID = 20, 7        # 20: 시작·종료가 순찰 NPC 1721 / 7: 코볼트 소탕(NPC 197, 정적)
+
+
+def build_db(path: Path, with_roaming_table: bool = True) -> None:
+    raw = dict(TR.RAW2)
+    raw["data/Forever/foreverQuestDB.lua"] = TB.QUEST_DB.replace(
+        "[9] = {\"Bad\"", '[20] = {"Roam Quest",{{1721}},{{1721}},1,2,nil,nil,nil,nil,nil,nil,nil,nil,nil,nil,nil,12},\n[9] = {"Bad"')
+    t = B.transform(raw, log=lambda *a: None)
+    if not with_roaming_table:
+        t = dict(t, waypoints=[], roaming=[])
+    B.write_sqlite(t, {"schema": 5, "source_sha": "abcdef0"}, path)
+    if not with_roaming_table:
+        con = sqlite3.connect(path)
+        con.executescript("DROP TABLE roaming; DROP TABLE waypoints;")
+        con.commit()
+        con.close()
+
+
+class Base(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = Path(tempfile.mkdtemp(prefix="wowf_roam_"))
+        cls.db, cls.old = cls.dir / "new.sqlite", cls.dir / "old.sqlite"
+        build_db(cls.db)
+        build_db(cls.old, with_roaming_table=False)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def raw(self, db, name, args):
+        r = LM.LocalServer(db).handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                       "params": {"name": name, "arguments": args}})["result"]
+        t = r["content"][0]["text"]
+        self.assertFalse(r["isError"], t)
+        self.assertLessEqual(len(t.encode("utf-8")), 12 * 1024)
+        return t
+
+    def call(self, name, args):
+        return json.loads(self.raw(self.db, name, args))
+
+
+class Roaming(Base):
+    def test_tools_definition_unchanged(self):
+        h = hashlib.sha256(json.dumps(LM.TOOLS, ensure_ascii=False, sort_keys=False).encode()).hexdigest()
+        self.assertEqual(h, TOOLS_SHA256)
+
+    def test_npc_roaming_keys_at_end(self):
+        d = self.call("local_npc", {"id": 1721})
+        keys = list(d)
+        self.assertEqual(keys[-3:], ["roaming", "route", "roaming_note"])
+        self.assertIs(d["roaming"], True)
+        rt = d["route"]
+        self.assertEqual((rt["x_range"], rt["y_range"]), ([70.5, 76.6], [54.95, 63.67]))
+        self.assertTrue(rt["closed"])
+        self.assertTrue(3 <= len(rt["points"]) <= 5)
+        self.assertEqual(d["locations"], [{"ui_map_id": 1429, "x": 73.78, "y": 54.65}])      # 정적 좌표는 그대로(덮어쓰기 없음)
+
+    def test_get_npc_has_roaming(self):
+        d = self.call("local_get", {"kind": "npc", "id": 1721})
+        self.assertTrue(d["data"]["roaming"])
+
+    def test_quest_starter_and_ender_roaming(self):
+        d = self.call("local_quest", {"id": QID})
+        for k in ("starters", "enders"):
+            self.assertEqual(len(d[k]), 1)
+            self.assertTrue(d[k][0]["roaming"])
+            self.assertEqual(list(d[k][0])[-3:], ["roaming", "route", "roaming_note"])
+            self.assertIn("loc", d[k][0])
+
+    def test_non_roaming_responses_byte_identical(self):
+        """로밍 표가 있는 DB 와 없는 옛 DB 의 응답이 로밍 아닌 NPC·퀘스트에서 바이트까지 같다(키 순서 불변)."""
+        for name, args in (("local_npc", {"id": 197}), ("local_npc", {"id": 240}), ("local_get", {"kind": "npc", "id": 197}),
+                           ("local_quest", {"id": PLAIN_QID}), ("local_get", {"kind": "object", "id": 31})):
+            self.assertEqual(self.raw(self.db, name, args), self.raw(self.old, name, args), (name, args))
+
+    def test_old_db_without_table_no_roaming(self):
+        d = json.loads(self.raw(self.old, "local_npc", {"id": 1721}))
+        self.assertNotIn("roaming", d)
+
+    def test_pace_npc_not_roaming(self):
+        self.assertNotIn("roaming", self.call("local_npc", {"id": 1800}))
+        self.assertNotIn("roaming", self.call("local_npc", {"id": 1801}))
+
+
+if __name__ == "__main__":
+    unittest.main()
