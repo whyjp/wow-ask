@@ -1597,6 +1597,7 @@ RULE_VECTORS = [
 
 
 QI = "|TInterface\\GossipFrame\\IncompleteQuestIcon:16:16:0:0|t "   # 로그에 없고 미완료(아직 안 받음) 퀘스트 머리 아이콘
+QI_ACT = "|TInterface\\GossipFrame\\AvailableQuestIcon:16:16:0:0|t "   # 로그에 있는 퀘스트 머리 아이콘
 QI_DONE = "|TInterface\\GossipFrame\\AvailableQuestIcon:16:16:0:0:64:64:0:64:0:64:89:255:89|t "
 GI = "|TInterface\\GossipFrame\\GossipGossipIcon:16:16:0:0|t "
 
@@ -2510,6 +2511,59 @@ def sc_quest_tip():
     tt, _ = tip(7777)
     check("quest_tip: 완료 퀘스트 '완료한 퀘스트' 유지, 목표 줄 없음", tt[0].endswith("디딤돌 (완료)") and "line:완료한 퀘스트" in tt
           and not any("늑대" in x for x in tt), str(tt))
+
+
+def sc_quest_alt():
+    print("[quest_alt] 택일 퀘스트(같은 목표): 칩 526 이 로그의 324 를 기준으로 상태·목표·클릭, 택일 없는 퀘스트 불변, 자료 없음 폴백")
+    refs = [{"k": "q", "id": 526, "n": "Lightforge Ingots", "lv": 29}, {"k": "q", "id": 324, "n": "The Lost Ingots", "lv": 29},
+            {"k": "q", "id": 7777, "n": "Stepping Stones", "lv": 24}]
+    m = local_mock("quest_alt", refs, ["{q:526} {q:324} {q:7777}"])
+    m.lua.execute(L("WowfAskData.q[324] = { '사라진 주괴', 29, 20, 2, 2734, 1, 1217, { 526 } } "
+                    "WowfAskData.q[526] = { '라이트포지 주괴', 29, 20, 1, 1217, 1, 1217, { 324 } } "
+                    "MOCK.logged = {} C_QuestLog.GetLogIndexForQuestID = function(id) return MOCK.logged[id] end "
+                    "C_QuestLog.IsComplete = function(id) return false end "
+                    "C_QuestLog.GetQuestObjectives = function(id) return { { text = '라이트포지 주괴: 2/5', finished = false, "
+                    "numFulfilled = 2, numRequired = 5 } } end"))
+    ask_click(m, "hunt")
+    wait_idle(m)
+    m.advance(1)
+
+    def tip(qid):
+        c = chip_of(m, "q", qid)
+        c._scripts.OnEnter(c)
+        return [U(m.mock.tt[i]) for i in range(1, len(m.mock.tt) + 1)]
+
+    tt = tip(526)
+    check("quest_alt: 둘 다 로그에 없음 -> 기존 '(진행 중 아님)'", tt[0] == "text:" + QI + "라이트포지 주괴 (진행 중 아님)"
+          and not any("택일" in x for x in tt), str(tt))
+    m.lua.execute(L("MOCK.logged[324] = 4"))
+    check("quest_alt: QuestLogId(526) = 324, 324 = 324, 7777 = nil", [A(m).QuestLogId(526), A(m).QuestLogId(324), A(m).QuestLogId(7777)] == [324, 324, None])
+    A(m).OnChatRefsChanged()
+    tt = tip(526)
+    check("quest_alt: 526 툴팁 = 진행 중 표기 없음 + 로그에 있는 택일 퀘스트 이름 + 324 의 목표 진행도",
+          tt[0] == "text:" + QI_ACT + "라이트포지 주괴" and "line:진행 중: 사라진 주괴 (같은 목표의 택일 퀘스트)" in tt
+          and "line:진행 중" in tt and "line:라이트포지 주괴: 2/5" in tt and "line:클릭: 퀘스트 보기 (로그 열기 + 추적)" in tt, str(tt))
+    tt = tip(324)
+    check("quest_alt: 324(로그 본인) 툴팁에는 택일 줄 없음", not any("택일" in x for x in tt) and "line:라이트포지 주괴: 2/5" in tt, str(tt))
+    tt = tip(7777)
+    check("quest_alt: 택일 없는 7777 불변", tt[0] == "text:" + QI + "디딤돌 (진행 중 아님)" and not any("택일" in x for x in tt), str(tt))
+    check("quest_alt: 칩 아이콘 = 받음(노란 !), 7777 = 아직 안 받음", U(chip_of(m, "q", 526).waTex._texture) == "Interface\\GossipFrame\\AvailableQuestIcon"
+          and U(chip_of(m, "q", 7777).waTex._texture) == "Interface\\GossipFrame\\IncompleteQuestIcon")
+    n0 = len(calls(m))
+    c = chip_of(m, "q", 526)
+    c._scripts.OnClick(c)
+    check("quest_alt: 526 칩 클릭 -> 로그의 324 를 열고 추적", calls(m)[n0:] == ["OpenQuest:324", "SuperTrackQuest:324"], str(calls(m)[n0:]))
+    # 로그에서 사라지고 택일 쪽을 완료
+    m.lua.execute(L("MOCK.logged[324] = nil MOCK.flagged = { [324] = true }"))
+    tt = tip(526)
+    check("quest_alt: 택일 완료 -> 526 '(완료)' + 완료한 택일 퀘스트 줄", tt[0].endswith("라이트포지 주괴 (완료)")
+          and "line:완료: 사라진 주괴 (같은 목표의 택일 퀘스트)" in tt, str(tt))
+    m.lua.execute(L("MOCK.flagged = nil WowfAskData.q[526][8] = nil MOCK.logged[324] = 4"))
+    tt = tip(526)
+    check("quest_alt: 택일 자료가 없으면(옛 데이터 팩) 기존 동작 '(진행 중 아님)'", tt[0].endswith("(진행 중 아님)") and not any("택일" in x for x in tt), str(tt))
+    m.lua.execute(L("WowfAskData = nil"))
+    check("quest_alt: 데이터 팩 표가 통째로 없어도 오류 없이 택일 없음", A(m).QuestAlts(526) is None)
+    common("quest_alt", m)
 
 
 def sc_quest_target():
@@ -4274,7 +4328,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("resize", sc_resize), ("launcher", sc_launcher), ("refs", sc_refs),
              ("refs_priority", sc_refs_priority), ("names_cap", sc_names_cap),
              ("icon_priority", sc_icon_priority), ("locale_en", sc_locale_en), ("single_lang", sc_single_lang_ko),
-             ("icon_fallback", sc_icon_fallback), ("chips_always", sc_chips_always), ("quest_view", sc_quest_view), ("quest_tip", sc_quest_tip), ("quest_target", sc_quest_target), ("mappoint", sc_mappoint), ("items", sc_items), ("progress", sc_progress),
+             ("icon_fallback", sc_icon_fallback), ("chips_always", sc_chips_always), ("quest_view", sc_quest_view), ("quest_tip", sc_quest_tip), ("quest_alt", sc_quest_alt), ("quest_target", sc_quest_target), ("mappoint", sc_mappoint), ("items", sc_items), ("progress", sc_progress),
              ("quest_pois", sc_quest_pois), ("scrollbar", sc_scrollbar), ("npc", sc_npc),
              ("waypoint_fallback", sc_waypoint_fallback), ("long_answer", sc_long_answer),
              ("state_push", sc_state_push), ("state_split", sc_state_split), ("state_combat_want", sc_state_combat_want),
