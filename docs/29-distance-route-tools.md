@@ -65,9 +65,12 @@
           {"mode": "flight", "from": "감시의 언덕", "to": "사우스쇼어", "legs": 3, "seconds": 404, "basis": "forever-db SPF"},
           {"mode": "boat", "route": "route 11167", "from": "힐스브래드 구릉지", "to": "어둠의 해안", "ride_seconds": 84, "wait_expected_seconds": 243, "basis": "forever-db SPF"}],
  "total_seconds": 1200, "total_minutes": 20.0, "partial": false,
- "alternatives": [최대 2개: 다른 수단 조합],
  "assumptions": [...], "unknown": null}
 ```
+- 구현은 `alternatives`를 내지 않는다(다익스트라 최적 경로 하나만 `legs`로 준다). 같은 이동 수단을 "대안"으로 한 번 더 내면 비행 경로가 둘로 보여 혼란이므로 의도적으로 뺐다(2026-12-04 `fix/route-dup`).
+- 지역 이름만 준 도착(`{place}`, `to.basis=map_center`): 지도 중심은 길 없는 한복판이라, 그 지역 지도에 진영이 쓸 수 있는 비행 지점(`taxi_nodes.ui_map_id`)이 있으면 그 지점으로 도착하는 경로를 낸다(`to.basis=zone_flight_node`, 비행 구간은 하나로 합쳐 `hops`). 프로필에 그 지점이 없으면 중심 도착을 그대로 두고 `zone_flight: {name, known: false}` 한 줄만 붙인다. 지점이 없는 지역(도시 포함)은 응답이 이전과 바이트까지 같다.
+- 비행 구간 시간은 방향마다 다르다(`taxi_paths` 행의 from→to). 반대 방향 행이 없는 쌍만 같은 시간으로 채운다(전에는 반대 행이 먼저 나오면 그 시간이 새어 스톰윈드→아이언포지가 259초 대신 210초로 나왔다).
+- 지점 이름에는 내부 지도 번호를 쓰지 않는다(`{ui_map_id}` 입력의 이름은 지도 이름). `local_distance(nearest)` 결과에는 `map_name`(지역 이름)이 붙고, 결과 NPC는 `{g:ID}` 토큰으로 풀린다(`autolink.harvest_local`).
 - 대륙을 넘는데 근거 간선이 없으면 `legs: [], unknown: "no_cross_continent_link"`이다. 지어내지 않는다.
 
 ### 3.3 도구 설명

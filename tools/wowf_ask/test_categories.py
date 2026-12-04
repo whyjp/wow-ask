@@ -281,6 +281,9 @@ class ScopeNoticeTest(unittest.TestCase):
                 self.assertEqual(h.count(_QUEST_10), 1, cid)
                 h = h.replace(_QUEST_8 + _QUEST_9 + _QUEST_10, "")      # 8~10번 문장은 이어 붙어 있다. 셋을 빼면 골든과 같다(골든은 acquire 문장 추가와 앞 문장 단축 때 한 번 갱신)
                 nq += 1
+            if "location" in p.categories:      # 이동 질문 문장(local_route legs·map_name)만 추가. 빼면 변경 전과 같아야 한다
+                self.assertEqual(h.count(C.LOCATION_ROUTE_NOTE), 1, cid)
+                h = h.replace(C.LOCATION_ROUTE_NOTE, "")
             if "reputation" in p.categories:    # 평판 수집 수정: 현재 평판을 player_state 로 읽으라는 두 문장만 추가. 빼면 변경 전과 같아야 한다
                 self.assertEqual(h.count(_REP_READ), 1, cid)
                 h = h.replace(_REP_READ, "")
