@@ -77,6 +77,10 @@ class Discount(unittest.TestCase):
         self.assertNotIn("price_by_standing", by[12])                             # 관측가는 이미 할인됐을 수 있다
         self.assertEqual(by[12]["price_basis"], "observed")
         self.assertNotIn("viewer_standing_ko", d["rep_discount"])
+        conf = d["rep_discount"]["confidence_by_standing"]
+        self.assertEqual(conf, {"약간 우호": "conflicting", "우호": "web_agreed", "매우 우호": "conflicting", "확고한 동맹": "conflicting"})
+        self.assertIn("우호(Honored) 10%", d["rep_discount"]["note"])                # 값은 그대로, 문구만 웹 조사 결과로 정밀화
+        self.assertEqual(d["rep_discount"]["discount_pct_by_standing"]["확고한 동맹"], 20)
 
     def test_viewer_standing_from_profile(self):
         err, d = self.call("local_npc", {"id": 1}, profile=self.prof)

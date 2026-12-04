@@ -3018,6 +3018,16 @@
      "contains",
      "rep_discount.note",
      "미검증"
+    ],
+    [
+     "eq",
+     "rep_discount.confidence_by_standing.우호",
+     "web_agreed"
+    ],
+    [
+     "eq",
+     "rep_discount.confidence_by_standing.확고한 동맹",
+     "conflicting"
     ]
    ]
   },
@@ -3059,7 +3069,7 @@
     [
      "contains",
      "rep_discount_note",
-     "확고 20%"
+     "우호(Honored) 10%"
     ],
     [
      "contains",
