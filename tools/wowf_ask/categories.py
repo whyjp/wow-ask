@@ -215,7 +215,7 @@ PROFESSION_HARNESS = (
 REPUTATION_HARNESS = (
     " [평판 하네스] 평판은 진영 이름과 현재 단계, 다음 단계에 필요한 수치를 쓰고, 올리는 방법(퀘스트, 처치, 아이템 제출)을 구분한다. 반대 진영 전용 평판은 말하지 않는다. "
     "플레이어의 현재 평판은 player_state(category=reputation, contains=진영 이름 일부)로 읽는다(grade 단계 이름, value/max 단계 안 수치, total 절대 수치, 만점은 확고한 동맹). "
-    "단계는 grade(인게임 표기)를 그대로 말하고 숫자 단계(단계 N)와 응답에 없는 이름(존경 같은 클래식 용어)은 쓰지 않으며, 수치는 현재값/구간최대(value/max)로 병기한다. "
+    "단계는 grade 값을 글자 그대로 옮겨 쓰고, standing 번호는 말하지 않는다. grade 가 없으면 이름 없이 수치(value/max)만 쓰고, 수치는 현재값/구간최대로 병기한다. "
     "contains 로 안 나오면 contains 없이 다시 읽고, 데이터가 없거나 비어 있으면 모른다고 밝힌다. ")
 SITUATION_HARNESS = (
     " [상황 하네스] 상태(레벨, 진영, 지역, 완료)를 되묻지 말고 local_level_route 를 먼저 부른다. "

@@ -1041,6 +1041,8 @@ class LocalServer:
             raise ToolError(f"{kind} {eid} 가 로컬 DB 에 없습니다.")
         if kind in ("npc", "object"):
             self._loc_body(row, kind, eid)
+        if kind == "item":
+            self._add_required_rep(row, row)             # 0 기반 min_reputation 숫자 옆에 인게임 단계 이름(local_item 과 같은 형식)
         self._mark(row, kind, eid)                       # id 직접 조회: 제외하지 않고 표기만
         row.update(self._roam_info(kind, eid) or {})
         return self._wrap(kind, {"data": row})
@@ -1390,6 +1392,21 @@ class LocalServer:
             if priced or extra:
                 body["vendor_note"] = "vendor_prices 는 상점에서 관측한 가격, sold_by_extra 는 QuestieDB 에 없는 판매 NPC. " + self._fdb_source()
 
+    MIN_REP_NOTE = "min_reputation 은 0 기반 내부 번호다. 말할 때는 required_reputation.standing_ko(인게임 단계 이름)만 쓴다."
+
+    def _add_required_rep(self, body: dict, r: dict) -> None:
+        """아이템 행 r 의 평판 요구를 body["required_reputation"] 에 넣는다(local_item, local_get 공통).
+        min_reputation 숫자는 TOOLS 설명이 약속한 필드라 그대로 두되, 이름(standing_ko)을 함께 주고 숫자는 말하지 말라는 note 를 붙인다."""
+        if not r.get("min_faction_id"):
+            return
+        f = self.db.q("SELECT name_ko, name_en FROM factions WHERE id=?", (r["min_faction_id"],)) if self._has("factions") else []
+        rr = {k: v for k, v in (
+            ("standing_ko", rs.name0(r.get("min_reputation"))), ("faction_id", r["min_faction_id"]),
+            ("faction_ko", f[0]["name_ko"] if f else None), ("faction_en", f[0]["name_en"] if f else None)) if v is not None}
+        body["required_reputation"] = rr
+        if rr.get("standing_ko"):
+            body["min_reputation_note"] = self.MIN_REP_NOTE
+
     def local_item(self, args) -> str:
         iid, cands = self._find("item", args)
         r = _row((self.db.q("SELECT * FROM items WHERE id=?", (iid,)) or [None])[0])
@@ -1411,14 +1428,7 @@ class LocalServer:
         if "sell_price" in r:                    # F1(ItemSparse) 열이 있는 DB: 귀속·판매가를 읽기 쉬운 말로도 준다
             body["bonding_ko"] = BONDING_KO.get(r.get("bonding"))
             body["sell_price_text"] = _money_ko(r.get("sell_price")) or ("팔 수 없음" if r.get("sell_price") == 0 else None)
-            if r.get("min_faction_id"):          # 평판 요구(ItemSparse.MinFactionID/MinReputation)
-                f = self.db.q("SELECT name_ko, name_en FROM factions WHERE id=?", (r["min_faction_id"],))                     if self._has("factions") else []
-                body["required_reputation"] = {k: v for k, v in (
-                    ("faction_id", r["min_faction_id"]), ("faction_ko", f[0]["name_ko"] if f else None),
-                    ("faction_en", f[0]["name_en"] if f else None),
-                    ("standing_ko", rs.name0(r.get("min_reputation")))) if v is not None}
-                if body["required_reputation"].get("standing_ko"):
-                    body.pop("min_reputation", None)    # 0 기반 번호는 플레이어 평판의 standing(1 기반)과 어긋나 말이 섞이므로 이름만 준다
+            self._add_required_rep(body, r)      # 평판 요구(ItemSparse.MinFactionID/MinReputation)
             if r.get("weapon_delay_ms"):
                 body["damage_school_ko"] = DAMAGE_SCHOOL_KO.get(r.get("damage_type"))
             body = {k: v for k, v in body.items() if v is not None}

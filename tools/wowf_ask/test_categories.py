@@ -235,7 +235,7 @@ class ScopeSignalTest(unittest.TestCase):
 
 
 _REP_READ = ("플레이어의 현재 평판은 player_state(category=reputation, contains=진영 이름 일부)로 읽는다(grade 단계 이름, value/max 단계 안 수치, total 절대 수치, 만점은 확고한 동맹). "
-             "단계는 grade(인게임 표기)를 그대로 말하고 숫자 단계(단계 N)와 응답에 없는 이름(존경 같은 클래식 용어)은 쓰지 않으며, 수치는 현재값/구간최대(value/max)로 병기한다. "
+             "단계는 grade 값을 글자 그대로 옮겨 쓰고, standing 번호는 말하지 않는다. grade 가 없으면 이름 없이 수치(value/max)만 쓰고, 수치는 현재값/구간최대로 병기한다. "
              "contains 로 안 나오면 contains 없이 다시 읽고, 데이터가 없거나 비어 있으면 모른다고 밝힌다. ")
 _QUEST_8 = ("8) 출처: status=community 값은 '포에버 확인 전 커뮤니티 집계'라고 쓰고 DB 표기와 실제 게임이 다를 수 있다고 한다. "
             "'포에버에서 바뀌었다'는 확인된 출처가 있을 때만 쓴다. ")

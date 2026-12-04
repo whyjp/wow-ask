@@ -3086,7 +3086,7 @@
     ],
     [
      "eq",
-     "rep_discount.confidence_by_standing.우호",
+     "rep_discount.confidence_by_standing.우호적",
      "web_agreed"
     ],
     [
@@ -3112,7 +3112,7 @@
     ],
     [
      "eq",
-     "training_ranks[0].cost_by_standing.중립",
+     "training_ranks[0].cost_by_standing.중립적",
      "5실버"
     ]
    ]
@@ -3134,7 +3134,7 @@
     [
      "contains",
      "rep_discount_note",
-     "우호(Honored) 10%"
+     "우호적 10%"
     ],
     [
      "contains",
