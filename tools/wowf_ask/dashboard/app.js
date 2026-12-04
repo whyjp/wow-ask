@@ -1561,7 +1561,7 @@
   // 하위 항목은 줄 머리 '>' 개수가 단계다(백엔드 lines_clean.normalize_indent 표준형, 최대 2단계). 걷어 내고 level 로 돌려준다.
   function splitLevel(text) {
     const t = str(text);
-    const m = /^(>{1,3})(.*)$/s.exec(t);
+    const m = /^(>+)((?:\d{1,2}\)|·).*)$/s.exec(t);   // 바로 뒤에 표준 표지가 올 때만 단계(`>= 10` 같은 문장은 그대로)
     return m ? { level: Math.min(m[1].length, 2), text: m[2] } : { level: 0, text: t };
   }
   function lineKind(text) {

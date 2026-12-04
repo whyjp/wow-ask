@@ -37,11 +37,13 @@ local function bubbleText(m, wrapW)
     local t
     local fs = wrapW and measurer()
     if fs then   -- 들여쓰기 단계와 걸이식 줄바꿈 (UI/Wrap.lua)
-      t = A.LayoutAnswerLines(m.lines, function(s) return A.RenderTokens(s, m.refs) end, wrapW, function(s)
+      local okL, res = pcall(A.LayoutAnswerLines, m.lines, function(s) return A.RenderTokens(s, m.refs) end, wrapW, function(s)
         call(fs, "SetText", s)
         return num(call(fs, "GetStringWidth")) or 0
       end)
-    else
+      if okL and type(res) == "string" then t = res end
+    end
+    if not t then   -- 폭 측정기가 없거나 줄바꿈 계산이 실패하면 기존 경로(엔진 줄바꿈)
       t = A.RenderTokens(table.concat(m.lines or {}, "\n"), m.refs)   -- 참조 토큰 치환 (13.3)
     end
     m.localHit = A.renderLocalHit   -- 로컬 DB 로 해석한 항목이 있으면 출처 줄 (19.4)

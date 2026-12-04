@@ -4052,7 +4052,7 @@ def sc_indent():
     check("indent: 백엔드 표준형 ('>' 접두, 표지 정규화)", lines[2:7] == [
         INDENT_RAW[2], ">· 재료는 {i:2589} 를 모으고 남는 것은 경매장에 팔아 다음 지역에서 쓸 금화를 마련해 두면 좋습니다",
         ">>1) 가장 깊은 단계의 세부 항목도 길게 쓰면 이어진 줄이 마커 뒤 글자에 맞춰 정렬되어야 합니다", "· 나열 항목은 짧게",
-        ">>· 탭으로 들여쓴 세부"] or lines[3].startswith(">· ") and lines[4].startswith(">>1) ") and lines[6].startswith(">"), str(lines))
+        ">>· 탭으로 들여쓴 세부"], str(lines))
     # 슬롯 왕복: 실제 슬롯 인코더(slots.render_data) -> Lua 실행 -> 줄이 바이트 그대로
     data = slotmod.render_data(1, {"status": "ok", "lines": lines})
     lua = lua51.LuaRuntime(unpack_returned_tuples=True)
@@ -4115,6 +4115,25 @@ def sc_indent_plain():
 
 
 
+def sc_indent_guard():
+    print("[indent_guard] '>' 로 시작하는 문장은 원문 유지, 줄바꿈 계산이 실패하면 기존 경로로 폴백")
+    lines = [">= 10레벨 이상", "> 5이면 됩니다", ">>>>· 깊은 항목", "1) 번호"]
+    m = new_mock("indent_guard", Backend(default={"delay": 0.5, "lines": lines, "refs": []}))
+    boot(m)
+    m.slash("")
+    ask_click(m, "hunt")
+    m.run_until(lambda mm: not S(mm).busy, 30)
+    rows = bot_body(m).split("\n")
+    check("indent_guard: '>=', '> ' 로 시작하는 문장은 '>' 유지(단계 아님)", rows[0] == ">= 10레벨 이상" and rows[1] == "> 5이면 됩니다", str(rows))
+    check("indent_guard: '>' 4개 이상 + 표지는 2단계로 상한", rows[2].lstrip(" ").startswith("· 깊은") and lead_spaces(rows[2]) > 0, str(rows))
+    m.lua.execute(L("WowfAsk.LayoutAnswerLines = function() error('boom') end"))
+    A(m).LayoutChat()
+    body = bot_body(m)
+    check("indent_guard: LayoutAnswerLines 가 에러를 던지면 줄을 그대로 이은 기존 경로", body == "\n".join(lines), body)
+    check("indent_guard: 폴백에서도 Lua 에러 없음(말풍선 배치 계속)", not m.lua_errors and A(m).ui.layout[len(A(m).ui.layout)].h > 0)
+    common("indent_guard", m)
+
+
 SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt_growth), ("cache", sc_cache),
              ("timeout", sc_timeout), ("error", sc_error), ("exhaust", sc_exhaust), ("reload", sc_reload),
              ("combat", sc_combat), ("api_missing", sc_api_missing), ("ask", sc_ask), ("meta_off", sc_meta_off),
@@ -4134,7 +4153,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("localdb", sc_localdb), ("zorder", sc_zorder), ("threads", sc_threads), ("threads_limits", sc_threads_limits), ("thread_panel", sc_thread_panel), ("ghost", sc_ghost), ("ghost_readonly", sc_ghost_readonly),
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
              ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules),
-             ("indent", sc_indent), ("indent_plain", sc_indent_plain)]
+             ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard)]
 
 
 def main():

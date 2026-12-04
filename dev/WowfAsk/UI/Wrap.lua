@@ -19,8 +19,9 @@ A.MAX_LEVEL = 2
 function A.ParseLevel(line)
   line = tostring(line or "")
   local gts = string.match(line, "^(>+)") or ""
-  local lv = math.min(#gts, A.MAX_LEVEL)
-  return lv, string.sub(line, #gts + 1)
+  local rest = string.sub(line, #gts + 1)
+  if #gts == 0 or not A.SplitMarker(rest) then return 0, line end   -- 바로 뒤에 항목 표지가 없으면 단계가 아니라 문장의 일부(">= 10레벨")
+  return math.min(#gts, A.MAX_LEVEL), rest
 end
 
 -- 항목 표지 분리: '· ', 'N) ' (표준형), 'N. ', '- ', '• ' 도 받는다. -> 표지(뒤 공백 포함), 본문 | nil
