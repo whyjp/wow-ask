@@ -331,8 +331,23 @@ function A.ConfirmDeleteThread(tid)
   call(p, "Show")
 end
 
--- 모든 대화 삭제 확인 (24.6): 개별 삭제와 같은 팝업. N = 목록의 대화 수(안내 `최근 사용 순 N/…` 의 N)
-local CONFIRM_ALL_H = 168
+-- 모든 대화 삭제 확인 (24.6): 개별 삭제와 같은 팝업. N = 내용 있는 대화 수(빈 새 채팅은 세지 않는다)
+-- 팝업 높이: 문구 위 16 + 문구 + 간격 8 + 버튼(26, 아래 14). 문구 높이는 GetStringHeight 로 재고, 재지 못하면(0) 줄마다 두 줄로 접힌다고 보고 잡는다.
+A.CONFIRM_LINE_H = math.ceil(FONT * 1.25)
+A.CONFIRM_PAD_H = 16 + 8 + 26 + 14
+function A.ConfirmHeightFor(nLines, measured)
+  local th = (type(measured) == "number" and measured > 0) and measured or (nLines * 2 * A.CONFIRM_LINE_H)
+  return math.max(CONFIRM_H, math.ceil(th) + A.CONFIRM_PAD_H)
+end
+
+function A.ThreadsContentCount()
+  local n = 0
+  for _, tid in ipairs(A.ThreadStore().order) do
+    if not threadEmpty(tid) then n = n + 1 end
+  end
+  return n
+end
+
 function A.ConfirmDeleteAll()
   if U.ghost or not A.ThreadsHaveContent() then return end
   local p = A.BuildConfirm()
@@ -340,13 +355,13 @@ function A.ConfirmDeleteAll()
   A.EndRename()
   U.confirmTid = nil
   U.confirmAll = true
-  local n = #A.ThreadStore().order
-  local lines = { "정말 지울까요? 대화 " .. n .. "개를 모두 삭제합니다.",
-                  "대화 목록의 대화만 삭제하고 설정, 페르소나, 기억 탭의 정보는 그대로 둡니다." }
+  local lines = { "정말 지울까요? 대화 " .. A.ThreadsContentCount() .. "개를 모두 삭제합니다.",
+                  "설정, 페르소나, 기억 탭 정보는 그대로 둡니다." }
   if S.busy then lines[#lines+1] = "진행 중인 질문은 취소됩니다." end
   lines[#lines+1] = "삭제하면 되돌릴 수 없습니다."
   call(U.confirmText, "SetText", table.concat(lines, "\n"))
-  call(p, "SetSize", CONFIRM_W, CONFIRM_ALL_H)
+  local ok, th = call(U.confirmText, "GetStringHeight")
+  call(p, "SetSize", CONFIRM_W, A.ConfirmHeightFor(#lines, ok and th or nil))
   setBtnText(U.confirmOk, "모두 삭제")
   call(p, "Show")
 end
@@ -409,12 +424,13 @@ end
 -- 모든 대화 삭제 실행 (24.6): 스레드마다 THREAD del, 빈 새 대화 하나로 시작. 설정·페르소나·기억 탭 정보는 그대로.
 function A.ClearAllThreads()
   A.EndRename()
-  local n = A.ChatClearAll() or 0
+  local n = A.ThreadsContentCount()   -- 알림의 N 은 내용 있는 대화 수. 실행은 빈 대화까지 모두 지운다(대화마다 THREAD del)
+  A.ChatClearAll()
   U.thrOffset = 0
   U.scrollByTid = {}
   S.status = "idle"
   S.statusText = "대기"
-  A.Notice("대화 " .. n .. "개를 삭제했습니다.")
+  A.Notice(n > 0 and ("대화 " .. n .. "개를 삭제했습니다.") or "삭제할 대화가 없습니다")
   A.RefreshSafe()
   return n
 end

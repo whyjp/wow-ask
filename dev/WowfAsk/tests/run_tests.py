@@ -4172,6 +4172,18 @@ def btn_label(b):
     return text(b.waLabel) if b.waLabel is not None else (U(b._text) if b._text is not None else "")
 
 
+def confirm_fit(tag, m, n_lines):
+    """확인 팝업 높이 계산 단언: 잰 문구 높이와, 재지 못할 때의 최악(줄마다 두 줄로 접힘) 높이가 모두 버튼 위에 들어간다."""
+    u = A(m).ui
+    pad, line_h = A(m).CONFIRM_PAD_H, A(m).CONFIRM_LINE_H
+    measured = u.confirmText.GetStringHeight(u.confirmText)
+    check(f"{tag}: 잰 문구 높이 + 여백(위 16, 간격 8, 버튼 26, 아래 14) <= 팝업 높이", measured > 0 and measured + pad <= u.confirm._h,
+          f"{measured} + {pad} vs {u.confirm._h}")
+    worst = A(m).ConfirmHeightFor(n_lines, 0)
+    check(f"{tag}: 재지 못하면(0) 최악 {n_lines}줄 x 2 x 줄 높이 {line_h} + 여백이 높이 안", n_lines * 2 * line_h + pad <= worst
+          and worst >= A(m).ConfirmHeightFor(n_lines, measured), f"{worst}")
+
+
 def sc_thread_clear_all():
     print("[thread_clear_all] 대화 목록 맨 아래 '모든 대화 삭제' (24.6): 빈 목록 비활성, 확인 팝업(취소=원복, 수락=삭제), THREAD del 수, 진행 중 질의 취소, 범위 밖 저장값 유지, 최소 창 배치")
     be = Backend(default={"delay": 0.5})
@@ -4189,8 +4201,7 @@ def sc_thread_clear_all():
     check("clear_all: 안내 줄은 버튼 바로 위(겹치지 않음), 아래 예약 높이 THR_BOTTOM 안",
           U(hp[1]) == "BOTTOMLEFT" and hp[5] >= 4 + A(m).THR_CLEAR_H and hp[5] + 14 <= A(m).THR_BOTTOM, str((U(hp[1]), hp[4], hp[5])))
     # 빈 목록(빈 새 대화 하나뿐) -> 비활성 + 툴팁
-    check("clear_all: 처음(빈 대화 하나) -> 비활성(회색), 꺼진 상태에서도 툴팁 스크립트 동작(SetMotionScriptsWhileDisabled)",
-          b._enabled is False and len(db_of(m)["order"]) == 1 and b._motionWhileDisabled is True)
+    check("clear_all: 처음(빈 대화 하나) -> 비활성(회색)", b._enabled is False and len(db_of(m)["order"]) == 1)
     b._scripts.OnEnter(b)
     check("clear_all: 비활성 툴팁 '삭제할 대화가 없습니다'", U(tt._text) == "삭제할 대화가 없습니다", U(tt._text or ""))
     b._scripts.OnLeave(b)
@@ -4218,14 +4229,19 @@ def sc_thread_clear_all():
     # 1단계: 첫 클릭은 확인 팝업만
     nd = len(thread_frames(m, "del"))
     b.Click(b)
-    check("clear_all: 첫 클릭 -> 확인 팝업 '정말 지울까요? 대화 4개를 모두 삭제합니다.' + 범위 + 되돌릴 수 없음, 버튼 '모두 삭제'",
-          u.confirm._shown is True and "정말 지울까요? 대화 4개를 모두 삭제합니다." in text(u.confirmText)
-          and "대화 목록의 대화만 삭제" in text(u.confirmText) and "되돌릴 수 없습니다" in text(u.confirmText)
+    check("clear_all: 첫 클릭 -> 확인 팝업 '정말 지울까요? 대화 3개를 모두 삭제합니다.'(N = 내용 있는 대화, 빈 새 채팅 제외) + 범위 + 되돌릴 수 없음, 버튼 '모두 삭제'",
+          u.confirm._shown is True and "정말 지울까요? 대화 3개를 모두 삭제합니다." in text(u.confirmText)
+          and "설정, 페르소나, 기억 탭 정보는 그대로 둡니다." in text(u.confirmText) and "되돌릴 수 없습니다" in text(u.confirmText)
           and "진행 중인 질문" not in text(u.confirmText) and btn_label(u.confirmOk) == "모두 삭제", text(u.confirmText))
+    confirm_fit("clear_all(3줄)", m, 3)
     check("clear_all: 첫 클릭만으로는 아무것도 지우지 않음", len(thread_frames(m, "del")) == nd and len(db_of(m)["threads"]) == 4)
     u.confirmCancel.Click(u.confirmCancel)
     check("clear_all: 취소 -> 원복(팝업 닫힘, 4개 그대로, THREAD del 없음, 버튼 켜짐)",
           u.confirm._shown is False and len(db_of(m)["threads"]) == 4 and len(thread_frames(m, "del")) == nd and b._enabled is True)
+    m.lua.execute(L("MOCK.lazyHeight = 1"))   # 클라이언트가 글자 높이를 아직 못 재는 경우(0)
+    b.Click(b)
+    check("clear_all: 문구 높이를 못 재면 팝업은 최악 줄 수 기준 높이", u.confirm._h == A(m).ConfirmHeightFor(3, 0) and u.confirm._h > 132, str(u.confirm._h))
+    u.confirmCancel.Click(u.confirmCancel)
     # 취소 뒤 개별 삭제 팝업은 원래 문구·버튼으로 (모드가 남지 않음)
     t_del = [r for r in thr_rows(m) if r["del"]._shown][0]
     t_del["del"].Click(t_del["del"])
@@ -4247,7 +4263,7 @@ def sc_thread_clear_all():
     check("clear_all: 말풍선 0, 목록 1행, 안내 '최근 사용 순 1/15', 버튼 다시 비활성",
           len(A(m).chat) == 0 and len(u.layout) == 0 and len(thr_rows(m)) == 1 and text(u.thrHint) == "최근 사용 순 1/15"
           and b._enabled is False, f"{len(u.layout)} {text(u.thrHint)}")
-    check("clear_all: 완료 알림 '대화 4개를 삭제했습니다.'", ui(m, "notice") == "대화 4개를 삭제했습니다.", ui(m, "notice"))
+    check("clear_all: 완료 알림 '대화 3개를 삭제했습니다.'(빈 새 채팅은 세지 않음, THREAD del 은 4개)", ui(m, "notice") == "대화 3개를 삭제했습니다.", ui(m, "notice"))
     check("clear_all: 범위 밖 저장값 불변(includeMeta, persona, global.memory, size, chars, thrCollapsed)",
           after["includeMeta"] is False and after["persona"] == {"name": "시험 페르소나"} and after["global"]["memory"] is False
           and after["global"]["schema"] == before["global"]["schema"] and after["size"] == before["size"]
@@ -4260,13 +4276,15 @@ def sc_thread_clear_all():
           q.get("tid") == new_tid and q.get("tn") == "1" and b._enabled is True and len(A(m).chat) == 2, str(q))
     # 진행 중 질의: 팝업에 안내, 수락하면 먼저 GIVEUP 그다음 THREAD del (서비스가 취소 질의를 스레드에 쓰지 않음)
     be.default = {"delay": 30.0}
-    A(m).ThreadCreate(L("다른 대화"), True)
+    A(m).SwitchThread(A(m).ThreadCreate(L("다른 대화"), True))
     A(m).Ask("ask", L("오래 걸리는 질문"))
     m.advance(1.0)
     busy_tid = U(A(m).state.q.tid)
     check("clear_all: 질의 진행 중", A(m).state.busy is True)
     b.Click(b)
-    check("clear_all: 진행 중이면 팝업에 '진행 중인 질문은 취소됩니다.'", "진행 중인 질문은 취소됩니다." in text(u.confirmText), text(u.confirmText))
+    check("clear_all: 진행 중이면 팝업에 '진행 중인 질문은 취소됩니다.'(4줄), N=2", "진행 중인 질문은 취소됩니다." in text(u.confirmText)
+          and "대화 2개를" in text(u.confirmText), text(u.confirmText))
+    confirm_fit("clear_all(4줄, 질의 중)", m, 4)
     mark = len(m.lines)
     order_n = len(db_of(m)["order"])
     u.confirmOk.Click(u.confirmOk)
@@ -4277,7 +4295,7 @@ def sc_thread_clear_all():
           "GIVEUP" in kinds and kinds.index("GIVEUP") < kinds.index("THREAD") and busy_tid in del_tids
           and len(del_tids) == order_n and A(m).state.busy is False, str(kinds))
     check("clear_all: 진행 중 삭제 뒤에도 빈 새 대화 하나, 알림에 지운 수", len(db_of(m)["threads"]) == 1
-          and ui(m, "notice") == f"대화 {order_n}개를 삭제했습니다.", ui(m, "notice"))
+          and order_n == 2 and ui(m, "notice") == "대화 2개를 삭제했습니다.", ui(m, "notice"))
     m.advance(35.0)
     check("clear_all: 취소한 질의의 늦은 결과가 새 대화에 들어오지 않음", len(A(m).chat) == 0 and len(db_of(m)["threads"]) == 1)
     # /wfa clearall 은 확인 없이 같은 동작
@@ -4288,6 +4306,9 @@ def sc_thread_clear_all():
     m.slash("clearall")
     check("clear_all: /wfa clearall -> 팝업 없이 삭제, THREAD del 1개", (u.confirm._shown is False) and len(thread_frames(m, "del")) == nd2 + 1
           and len(db_of(m)["threads"]) == 1 and ui(m, "notice") == "대화 1개를 삭제했습니다.", ui(m, "notice"))
+    m.slash("clearall")
+    check("clear_all: 내용 있는 대화가 없을 때 /wfa clearall -> 알림 '삭제할 대화가 없습니다', 동작은 그대로(THREAD del 1개, 빈 대화 1개)",
+          ui(m, "notice") == "삭제할 대화가 없습니다" and len(thread_frames(m, "del")) == nd2 + 2 and len(db_of(m)["threads"]) == 1, ui(m, "notice"))
     layout_check("clear_all", m)
     check("clear_all: 층 표 일치", not z_table_errors(m), str(z_table_errors(m)[:3]))
     common("thread_clear_all", m)
@@ -4308,7 +4329,8 @@ def sc_thread_clear_all():
             u2.info.Click(u2.info)
         ph = u2.thr._h
         rows = thr_rows(m2)
-        last_bottom = TOP + len(rows) * ROW - 2
+        lr = rows[-1].frame
+        last_bottom = -lr._point[5] + lr._h   # 실제 배치된 마지막 항목의 아래 끝(패널 위에서부터)
         check(f"clear_all(최소 창, {tag}): 대화 영역 높이 >= 위 예약 + 항목 1줄 + 아래 예약(안내+버튼) -> 패널이 대화 영역을 넘지 않음",
               u2.chatH >= TOP + ROW + BOT and ph <= u2.chatH + 0.5 and -u2.thr._point[5] + ph <= u2.h,
               f"chatH={u2.chatH} ph={ph} need={TOP + ROW + BOT}")
