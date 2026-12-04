@@ -353,28 +353,32 @@ function A.OnRefChipClick(r)
   return A.MapToRef(r)
 end
 
--- 지도 바로가기 (NPC, 좌표가 있는 퀘스트 공통): 웨이포인트 -> OpenWorldMap -> 좌표 출력
+-- 지도 바로가기 (NPC, 좌표가 있는 퀘스트 공통): 웨이포인트 -> (OpenWorldMap) -> 외부 애드온 연동(갓존슨 등) -> 안내
+-- 표준 동작이 항상 먼저다. 연동은 그 뒤에 덧붙고 실패해도 표준 결과를 바꾸지 않는다 (Core/Integrations.lua).
 function A.MapToRef(r)
   local where = A.RefPlace(r) or ""
   local caps = A.Caps()
   local map, x, y = A.RefCoords(r)   -- refs 에 좌표가 없으면 로컬 n[id] (19.4)
+  local msg
   if caps.wp and map and x and y then
     local okp, point = A.CallP("UiMapPoint.CreateFromCoordinates", map, x / 100, y / 100)
     if okp and point ~= nil then
       local okw = A.CallP("C_Map.SetUserWaypoint", point)
       if okw then
         A.CallP("C_SuperTrack.SetSuperTrackedUserWaypoint", true)
-        A.Notice("지도에 표시했습니다: " .. where)
-        return
+        msg = "지도에 표시했습니다: " .. where
       end
     end
   end
-  if caps.owm and map then
+  if not msg and caps.owm and map then
     local oko = A.CallG("OpenWorldMap", map)
-    if oko then A.Notice("지도를 열었습니다: " .. where); return end
+    if oko then msg = "지도를 열었습니다: " .. where end
   end
+  local used = (map and x and y) and A.Integrations.NavigateMap(map, x, y, A.RefName(r)) or nil
+  local tail = used and (" · " .. table.concat(used, ", ") .. " 길안내 연동") or ""
+  if msg then A.Notice(msg .. tail); return end
   A.Print(where)
-  A.Notice("좌표만 표시합니다: " .. where)
+  A.Notice("좌표만 표시합니다: " .. where .. tail)
 end
 
 -- 비동기 이름 도착: 다시 그린다(맨 아래였으면 유지)
