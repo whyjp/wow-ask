@@ -18,6 +18,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 try:   # 같은 폴더의 모듈(서비스, 시험, 모듈 실행 모두에서 가져올 수 있게)
@@ -1490,18 +1491,291 @@ def normalize_events(ev: dict) -> list[dict]:
     return out
 
 
+# ---------------------------------------------------------------- 결과 즉시 반환과 기동 계측 (docs/32 2.5, 3.3, 7.1)
+EARLY_RETURN = True      # result 이벤트를 받으면 프로세스 종료를 기다리지 않고 반환한다(환경변수 WOWF_RESULT_RETURN=0 이면 끔)
+REAP_GRACE_S = 5.0       # 반환 뒤 프로세스가 스스로 끝나기를 기다리는 한도. 넘으면 자식 트리까지 강제 종료(WOWF_REAP_GRACE_S)
+_MAX_MSG_MARKS = 16      # timing.msg_start_ms 상한(질의 기록 한 줄 32KB 한도, qhistory 가 timing 은 줄이지 않는다)
+_MAX_MCP = 8
+_REAPERS: list = []      # 살아 있는 정리 스레드(시험이 join_reapers 로 끝을 기다린다)
+_REAPERS_LOCK = threading.Lock()
+
+
+def early_return_enabled() -> bool:
+    v = os.environ.get("WOWF_RESULT_RETURN")
+    if v is not None and v.strip():
+        return v.strip().lower() not in ("0", "off", "false", "no")
+    return bool(EARLY_RETURN)
+
+
+def reap_grace_s() -> float:
+    try:
+        v = float(os.environ.get("WOWF_REAP_GRACE_S", ""))
+        return v if v > 0 else REAP_GRACE_S
+    except ValueError:
+        return REAP_GRACE_S
+
+
+def _int(v, default=0) -> int:
+    return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else default
+
+
+def _cpu_times():
+    """(유휴, 전체) 시스템 CPU 시간(100ns). Windows 의 GetSystemTimes 만 쓴다(프로세스를 띄우지 않음). 불가하면 None."""
+    if sys.platform != "win32":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+        a, b, c = wintypes.FILETIME(), wintypes.FILETIME(), wintypes.FILETIME()
+        if not ctypes.windll.kernel32.GetSystemTimes(ctypes.byref(a), ctypes.byref(b), ctypes.byref(c)):
+            return None
+        v = [(x.dwHighDateTime << 32) | x.dwLowDateTime for x in (a, b, c)]
+        return v[0], v[1] + v[2]       # 커널 시간에 유휴가 들어 있다
+    except Exception:
+        return None
+
+
+def _cpu_pct(t0, t1):
+    if not t0 or not t1 or t1[1] <= t0[1]:
+        return None
+    busy = 1.0 - (t1[0] - t0[0]) / (t1[1] - t0[1])
+    return max(0, min(100, int(round(busy * 100))))
+
+
+def _result_usage(ev: dict):
+    """result 이벤트의 usage(질의 전체 합). 정수 필드만, 1시간/5분 캐시 구분이 있으면 함께."""
+    u = ev.get("usage")
+    if not isinstance(u, dict):
+        return None
+    out = {k: _int(u.get(k)) for k in UsageTally.KEYS}
+    cc = u.get("cache_creation")
+    if isinstance(cc, dict):
+        out["cache_1h_tokens"] = _int(cc.get("ephemeral_1h_input_tokens"))
+        out["cache_5m_tokens"] = _int(cc.get("ephemeral_5m_input_tokens"))
+    return out
+
+
+class RunInstr:
+    """한 번의 claude 실행에서 계측값을 모은다. 내용(질문, 답, 도구 입출력)은 보지 않는다. 시각은 실행 시작 기준 ms."""
+
+    def __init__(self):
+        self.first_out_ms = None
+        self.init_ms = None
+        self.result_ms = None
+        self.msg_start_ms: list = []
+        self.msgs = 0
+        self.mcp: list = []
+        self.mcp_failed = 0
+        self.usage = None
+        self.cpu0 = _cpu_times()
+        self.cpu_pct = None
+
+    def first_out(self, ms: int) -> None:
+        if self.first_out_ms is None:
+            self.first_out_ms = ms
+
+    def feed(self, ev: dict, ms: int) -> None:
+        t = ev.get("type")
+        if t == "system" and ev.get("subtype") == "init" and self.init_ms is None:
+            self.init_ms = ms
+            self.cpu_pct = _cpu_pct(self.cpu0, _cpu_times())
+            servers = ev.get("mcp_servers")
+            for sv in (servers if isinstance(servers, list) else [])[:_MAX_MCP]:
+                if isinstance(sv, dict):
+                    st = str(sv.get("status") or "?")[:16]
+                    self.mcp.append({"name": str(sv.get("name") or "?")[:24], "status": st})
+                    if st != "connected":
+                        self.mcp_failed += 1
+        elif t == "stream_event":
+            if (ev.get("event") or {}).get("type") == "message_start":
+                self.msgs += 1
+                if len(self.msg_start_ms) < _MAX_MSG_MARKS:
+                    self.msg_start_ms.append(ms)
+        elif t == "result" and self.result_ms is None:
+            self.result_ms = ms
+            self.usage = _result_usage(ev)
+
+    def timing(self, exit_info=None, boot_stalled: bool = False, tally: "UsageTally | None" = None, boot_extra=None) -> dict:
+        """timing 에 끝에 덧붙일 키. 모두 선택 키이며 옛 소비자는 무시한다."""
+        out = {"init_ms": self.init_ms, "result_ms": self.result_ms, "first_out_ms": self.first_out_ms,
+               "msg_start_ms": list(self.msg_start_ms), "msgs": self.msgs, "mcp": list(self.mcp),
+               "mcp_failed": self.mcp_failed, "boot_stalled": bool(boot_stalled)}
+        usage = self.usage
+        if usage is None and tally is not None and tally.msgs:
+            usage = tally.totals()
+        if usage is not None:
+            out["usage"] = usage
+        if self.cpu_pct is not None:
+            out["host_cpu_pct"] = self.cpu_pct
+        if boot_extra:
+            out.update(boot_extra)
+        if exit_info is not None:
+            out["exit"] = exit_info
+        return out
+
+
+def new_exit_info(mode: str) -> dict:
+    """result 수신부터 프로세스 종료까지의 기록. 키를 처음에 모두 만들어 두고 값만 바꾼다(반환 뒤 정리 스레드가 채우는 동안
+    다른 스레드가 json 으로 직렬화해도 안전하도록). mode: early(반환 뒤 뒤쪽에서 정리) | wait(옛 방식, 종료까지 기다림)."""
+    return {"mode": mode, "eof_ms": None, "wait_ms": None, "code": None, "killed": False, "post_events": 0,
+            "post_types": [], "post_stderr_bytes": 0, "pipe_open": False, "error": None, "done": False}
+
+
+def kill_tree(proc) -> None:
+    """claude 와 그 자식(MCP stdio 서버)을 끝낸다. Windows 는 taskkill /T /F 로 트리 전체, 아니면 proc.kill().
+    이미 끝난 프로세스(poll() 이 값을 줌)는 건드리지 않는다(pid 재사용 때문에 엉뚱한 프로세스를 끝내지 않도록)."""
+    poll = getattr(proc, "poll", None)
+    if callable(poll):
+        try:
+            if poll() is not None:
+                return
+        except Exception:
+            pass
+    pid = getattr(proc, "pid", None)
+    if sys.platform == "win32" and isinstance(pid, int) and pid > 0:
+        try:
+            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=5,
+                           creationflags=0x08000000)      # CREATE_NO_WINDOW
+        except Exception:
+            pass
+    try:
+        proc.kill()
+    except Exception:
+        pass
+
+
+def _wait(proc, timeout: float):
+    try:
+        return proc.wait(timeout=timeout)
+    except TypeError:       # timeout 을 받지 않는 가짜 프로세스
+        return proc.wait()
+
+
+def _reap(proc, info: dict, t_res: float, grace: float) -> None:
+    """result 를 받아 반환한 뒤 프로세스를 정리한다(뒤 스레드). 예외는 밖으로 내지 않는다.
+    1) stdout 과 stderr 를 끝까지 읽어 버린다(안 읽으면 자식이 파이프가 차서 멈출 수 있다). result 뒤 이벤트는 개수와 종류만 센다.
+    2) grace 안에 스스로 끝나기를 기다린다. 못 끝나면 kill_tree 로 자식까지 종료한다."""
+    import threading
+    import time as _time
+
+    def since() -> int:
+        return int((_time.monotonic() - t_res) * 1000)
+
+    def drain_out():
+        try:
+            for line in iter(proc.stdout):
+                line = line.strip()
+                if not line:
+                    continue
+                info["post_events"] += 1
+                try:
+                    t = str(json.loads(line).get("type") or "?")[:24]
+                except (ValueError, AttributeError):
+                    t = "?"
+                if t not in info["post_types"] and len(info["post_types"]) < 4:
+                    info["post_types"].append(t)
+        except Exception:
+            pass
+        finally:
+            info["eof_ms"] = since()
+
+    def drain_err():
+        try:
+            while True:
+                chunk = proc.stderr.read(4096)
+                if not chunk:
+                    break
+                info["post_stderr_bytes"] += len(chunk)
+        except Exception:
+            pass
+
+    t_out = threading.Thread(target=drain_out, daemon=True, name="wowf-drain-out")
+    t_err = threading.Thread(target=drain_err, daemon=True, name="wowf-drain-err")
+    try:
+        t_out.start()
+        t_err.start()
+        try:
+            rc = _wait(proc, max(0.0, grace - (_time.monotonic() - t_res)))
+        except subprocess.TimeoutExpired:
+            info["killed"] = True
+            kill_tree(proc)
+            try:
+                rc = _wait(proc, 5.0)
+            except subprocess.TimeoutExpired:
+                rc = None
+        info["wait_ms"] = since()
+        info["code"] = rc if isinstance(rc, int) else None
+        t_out.join(2.0)
+        t_err.join(2.0)
+        info["pipe_open"] = t_out.is_alive() or t_err.is_alive()
+        if not info["pipe_open"]:      # 읽기가 끝났으니 핸들을 닫는다(읽는 중에 닫으면 막힐 수 있어 끝난 뒤에만)
+            for st in (proc.stdout, proc.stderr):
+                try:
+                    st.close()
+                except Exception:
+                    pass
+    except Exception as e:      # 정리 실패가 질의 결과에 영향을 주지 않는다
+        info["error"] = type(e).__name__
+        try:
+            kill_tree(proc)
+        except Exception:
+            pass
+    finally:
+        info["done"] = True
+
+
+def start_reaper(proc, info: dict, t_res: float, grace: float):
+    th = threading.Thread(target=_reap, args=(proc, info, t_res, grace), daemon=True, name="wowf-reaper")
+    with _REAPERS_LOCK:
+        _REAPERS[:] = [t for t in _REAPERS if t.is_alive()]
+        _REAPERS.append(th)
+    th.start()
+    return th
+
+
+def join_reapers(timeout: float = 10.0) -> bool:
+    """(시험용) 정리 스레드가 모두 끝나기를 기다린다. 모두 끝났으면 True."""
+    import time as _time
+    end = _time.monotonic() + timeout
+    for th in list(_REAPERS):
+        th.join(max(0.0, end - _time.monotonic()))
+    return not any(t.is_alive() for t in _REAPERS)
+
+
+def _stderr_len(proc, wait_s: float = 1.0):
+    """기동 멈춤 진단용 stderr 길이(내용 없음). 자식이 파이프를 쥐고 있어도 막히지 않게 별도 스레드에서 읽고 wait_s 만 기다린다."""
+    import threading
+    box = [None]
+
+    def rd():
+        try:
+            box[0] = len(proc.stderr.read() or "")
+        except Exception:
+            pass
+    th = threading.Thread(target=rd, daemon=True, name="wowf-stderr-len")
+    th.start()
+    th.join(wait_s)
+    return box[0]
+
+
+
 def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = None, timeout: float = 180,
                popen=subprocess.Popen, state_mcp: dict | None = None, game_mcp: dict | None = None,
                tier: str = "deep", proc_holder: list | None = None, local_mcp: dict | None = None,
                wowdb: bool = True, clock=None, max_turns: int | None = -1, wiki_mcp: dict | None = None,
                prefetch: bool = True, on_lines=None, stall_limits: dict | None = None, evidence: list | None = None,
-               watch_poll: float = 0.5) -> dict:
+               watch_poll: float = 0.5, early_return: bool | None = None, reap_grace: float | None = None) -> dict:
     """스트리밍 호출. 이벤트는 on_event(dict)로 즉시 전달하고, 최종 결과는 ask()와 같은 형식으로 돌려준다.
     결과의 "wowdb" 에는 wowdb 도구 호출마다 {"ok", "ms"}(+답이 오기 전에 끝났으면 "pending")를 남긴다(서킷 브레이커 근거,
     내용 없음). 시간 초과나 실패로 끝나도 남긴다.
     계약 25.1: 전체 시간 대신 watchdog 으로 단계별 멈춤을 본다(timeout 은 하드 상한, 기본 180초). 멈추면 프로세스를 끝내고
     {"ok": False, "error": "stalled"|"timeout", "stalled": {tool, phase, waited_s, limit_s}, "tool_events": [...]}를 돌려준다.
-    tool_events = 수집된 도구 결과 [{name, body, ok, ms, input}](사전 조회 포함, salvage 증거). 성공해도 결과에 싣는다."""
+    tool_events = 수집된 도구 결과 [{name, body, ok, ms, input}](사전 조회 포함, salvage 증거). 성공해도 결과에 싣는다.
+    결과 즉시 반환(docs/32 3.3, 계약 30): result 이벤트가 오면 stdout 종료와 프로세스 종료를 기다리지 않고 바로 반환한다.
+    early_return=None 이면 환경변수 WOWF_RESULT_RETURN(기본 켜짐, 0 이면 끔)을 따른다. 반환 뒤 프로세스 정리는 뒤 스레드가 하고
+    (reap_grace 초 안에 안 끝나면 자식 트리까지 강제 종료) 그 기록은 timing["exit"] 에 채워진다.
+    result 뒤에 오는 줄은 처리하지 않고 개수와 종류만 센다(단일 -p 실행에서 result 가 마지막 이벤트다).
+    timing 의 계측 키(init_ms, result_ms, msg_start_ms, mcp, usage, boot_stalled, exit 등)는 RunInstr.timing 이 만든다."""
     import threading
     import time as _time
     clock = clock or _time.monotonic
@@ -1528,6 +1802,9 @@ def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = 
     schema_errs: list = []    # 구조화 출력 거부마다 오류 종류(reject_kind, 내용 없음)
     accepted: list = []       # 거부된 시도로 결과를 확정했으면 그 tool_use id
     usage = UsageTally()      # result 이벤트 없이 끝낼 때 턴 수와 비용 추정
+    instr = RunInstr()        # 기동·턴·MCP·사용량 계측(내용 없음)
+    do_early = early_return_enabled() if early_return is None else bool(early_return)
+    t_res_real = None         # result 를 받은 실제 시각(time.monotonic). 종료 대기 계측용(주입 시계와 무관)
     try:
         proc = popen(cmd, cwd=str(sandbox_dir()), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                      text=True, encoding="utf-8", env=claude_env())
@@ -1600,6 +1877,7 @@ def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = 
             if not first_out:
                 first_out = True
                 _mark("first_output")
+                instr.first_out(int((clock() - t_run0) * 1000))
             try:
                 ev = json.loads(line)
             except ValueError:
@@ -1607,6 +1885,7 @@ def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = 
                 continue
             wdog.on_raw(ev)
             usage.feed(ev)
+            instr.feed(ev, int((clock() - t_run0) * 1000))
             if ev.get("type") == "stream_event":   # 부분 메시지(--include-partial-messages 일 때만 온다)
                 _se = ev.get("event") or {}
                 _cb = _se.get("content_block") or {}
@@ -1695,15 +1974,37 @@ def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = 
                     if data is not None:
                         final = {**ev, "is_error": False, "subtype": "accepted_after_error",
                                  "error_subtype": ev.get("subtype"), "structured_output": data}
+                t_res_real = _time.monotonic()
+                if do_early:
+                    break   # result 가 마지막 이벤트다: 종료를 기다리지 않는다(남은 줄과 프로세스 정리는 뒤 스레드, 아래)
+        t_eof_real = _time.monotonic()
         if accepted:
             stop_watch.set()   # 워치독이 이 kill 을 멈춤으로 기록하지 않게 먼저 멈춘다
             try:
                 proc.kill()
             except Exception:
                 pass
-        proc.wait()
+        if not (do_early and t_res_real is not None and not accepted):
+            proc.wait()
     finally:
         stop_watch.set()
+    exit_info = None
+    if t_res_real is not None and not accepted:
+        if do_early:    # 반환 뒤 정리: 프로세스가 스스로 끝나기를 grace 만큼 기다리고, 못 끝나면 트리 종료
+            exit_info = new_exit_info("early")
+            start_reaper(proc, exit_info, t_res_real, reap_grace if reap_grace else reap_grace_s())
+        else:           # 옛 방식: 위에서 proc.wait() 로 끝까지 기다렸다
+            exit_info = new_exit_info("wait")
+            rc = getattr(proc, "returncode", None)
+            exit_info.update(eof_ms=int((t_eof_real - t_res_real) * 1000),
+                             wait_ms=int((_time.monotonic() - t_res_real) * 1000),
+                             code=rc if isinstance(rc, int) else None, done=True)
+    boot_stalled = bool(stalled and not accepted and instr.init_ms is None)
+    boot_extra = None
+    if boot_stalled:    # 첫 출력(init) 전에 끊겼다: 종료 코드와 stderr 길이만(내용 없음)
+        rc = getattr(proc, "returncode", None)
+        boot_extra = {"boot_exit_code": rc if isinstance(rc, int) else None, "boot_stderr_len": _stderr_len(proc)}
+    ins = instr.timing(exit_info, boot_stalled, usage, boot_extra)
     now = clock()
     wd = wd_calls + [{"ok": False, "ms": int((now - t) * 1000), "pending": True} for t in wd_started.values()]
     sch = {"schema_rejects": len(schema_errs), "schema_errors": schema_errs[:3], "schema_accepted": bool(accepted)}
@@ -1715,7 +2016,7 @@ def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = 
         return {"ok": False, "error": "timeout" if st["phase"] == "hard_cap" else "stalled", "stalled": st,
                 "key": key, "wowdb": wd, "tool_counts": tc, "prefetch": pf.summary() if pf else None,
                 "tool_events": tool_events, "entities": entities, "tier": tier,
-                "timing": {"done_ms": int((now - t_run0) * 1000), **sch}}
+                "timing": {"done_ms": int((now - t_run0) * 1000), **sch, **ins}}
     if final is None:
         err = ""
         try:
@@ -1723,12 +2024,12 @@ def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = 
         except Exception:
             pass
         return {"ok": False, "error": f"no result (exit {proc.returncode}) {err}".strip(), "key": key, "wowdb": wd, "tool_counts": tc, "prefetch": pf.summary() if pf else None,
-                "tool_events": tool_events, "timing": {"done_ms": int((now - t_run0) * 1000), **sch}}
+                "tool_events": tool_events, "timing": {"done_ms": int((now - t_run0) * 1000), **sch, **ins}}
     try:
         res = parse_output(json.dumps(final), tier)
     except ValueError as e:
         return {"ok": False, "error": f"bad json: {e}", "key": key, "wowdb": wd, "tool_counts": tc, "prefetch": pf.summary() if pf else None,
-                "timing": {"done_ms": int((now - t_run0) * 1000), **sch}}
+                "timing": {"done_ms": int((now - t_run0) * 1000), **sch, **ins}}
     if isinstance(res.get("meta"), dict):
         res["meta"]["schema_rejects"] = len(schema_errs)
         if accepted:   # result 이벤트 전에 끝냈다: 경과 시간, 턴 수, 사용량 기반 추정 비용으로 채운다
@@ -1745,7 +2046,7 @@ def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = 
     res["local_only"] = local_only            # 로컬 우선 모드로 웹과 wowdb 없이 답했는지(대시보드 표시용)
     res["plan"] = categories.plan_for(q.get("text", ""), q.get("intent")).summary()   # 질문 범주와 답하는 방식(대시보드 표시용)
     res["timing"] = {"lines_ms": lines_fired[0] if lines_fired else None, "done_ms": int((clock() - t_run0) * 1000), **sch,
-                     "lines_truncated": int(res.pop("lines_truncated", 0) or 0)}
+                     "lines_truncated": int(res.pop("lines_truncated", 0) or 0), **ins}
     res["tool_events"] = tool_events
     if tier == "salvage":   # 계약 25.2: conf 최대 mid, 표시
         if res.get("conf") == "high":

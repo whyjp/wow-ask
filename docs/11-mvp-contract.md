@@ -717,6 +717,7 @@ Q: 러너(`ask_stream` watchdog, 단계별 한도, 이벤트 훅, salvage 프롬
 - `tools/wowf_ask/watchdog.py`: `Watchdog(limits=None, hard_cap=180, clock=time.monotonic)`의 `on_raw(ev)`, `check() -> None|{tool, phase(tool|model|hard_cap), waited_s, limit_s}`, `candidate() -> None|{tool, waited_s, limit_s, label}`(한도의 절반을 넘으면 `wowdb 응답 대기 12초`), `merge_limits({"wowdb": 20, "model": 25, "web": 25, …})`.
 - **묶음 시계** [관찰]: 같은 assistant 메시지에서 시작한 도구들은 CLI가 차례로 실행할 수 있다. 실측에서 40초 지연 wowdb와 같은 턴의 로컬 조회가 8.4초에 8초 한도를 넘었다고 잘못 판정됐다. 그래서 묶음 하나를 시계 하나로 보고, 묶음 안 도구 중 가장 큰 한도를 쓰며, 원인 후보는 아직 끝나지 않은 도구 중 한도가 가장 큰 것으로 한다.
 - `claude_runner.ask_stream(..., timeout=180(하드 상한), stall_limits=None, watch_poll=0.5)`: 늘 `--include-partial-messages`를 쓴다(긴 최종 생성 중에도 이벤트가 와서 모델 멈춤을 잘못 판정하지 않는다). 멈추면 프로세스를 끝내고 `{"ok": False, "error": "stalled"|"timeout", "stalled": {...}, "tool_events": [...], "wowdb": [...pending]}`를 돌려준다. 진행 이벤트는 `{"type": "stall_candidate", label, …}`와 `{"type": "stall_clear"}`다. 결과에는 성공·실패와 관계없이 `tool_events=[{name, body, ok, ms, input}]`(사전 조회 포함)를 싣는다.
+- 2026-12-04: `result` 수신 시 즉시 반환과 반환 뒤 프로세스 정리, 계측 키는 30절.
 - `MCP_TOOL_TIMEOUT` 18초: 워치독 wowdb 멈춤 한도 20초보다 먼저 CLI가 그 도구만 오류로 끊어 모델이 계속 일하게 한다(실측: wowdb 20초 경합 사례에서 질의가 66.6초에 정상 완료).
 - salvage: `ask(q, tier="salvage", evidence=tool_events)`는 도구 없음, MCP 없음, 스키마 `lines/conf(mid|low)/src`, 하드 상한 20초, 모델 멈춤 10초, conf는 최대 mid(서버가 강제), `salvaged=True`. 증거 블록은 `claude_runner.build_evidence_digest(tool_events, max_bytes=12000)`(오류·메모 도구·중복 제외, 도구별로 균등하게 자름).
 - 실측 [관찰](40초 지연 가짜 wowdb MCP): 멈춤 감지 후 14.4초에 종료됐고, salvage가 11.9초 걸려 총 26.3초였다(conf low, 사전 조회 증거로 시설·좌표 안내). 예전 55초 전체 한도라면 같은 질문이 게임에 아무것도 보내지 못했다.
@@ -863,3 +864,41 @@ Q: 러너(`ask_stream` watchdog, 단계별 한도, 이벤트 훅, salvage 프롬
 - **애드온**(`UI/Wrap.lua`, `Bubbles.lua`): '>' 개수가 단계(한 단계 = 한글 1.5자 폭). 단계가 있거나 항목 표지가 있는 줄만 `GetStringWidth` 측정으로 어절 단위로 직접 줄을 바꾸고, 이어진 줄은 마커 폭만큼 공백을 붙여 마커 뒤 글자에 맞춘다(걸이식). 링크, 색, 아이콘이 든 어절은 통째로 한 덩어리라 줄 중간에서 끊지 않으며 색 코드가 줄을 넘지 않는다. 헤딩과 문장 줄은 전과 같이 엔진이 줄바꿈한다. 도우미 말풍선 본문 폭 = min(말풍선 안쪽 폭, 한글 38자 폭 `A.LINE_COLS`). 폭을 재지 못하면 줄바꿈 없이 단계 들여쓰기만 한다.
 - **대시보드**: 게임 줄 상자와 답 타임라인이 같은 '>' 를 읽어 들여쓴다(`splitLevel`).
 - **한계**: 걸이식 정렬은 공백 폭 단위(반 칸 오차)다. 이어진 줄 앞 공백이 게임 FontString 에서 보존되는지는 실제 게임에서 확인해야 한다 [미검증]. FAST 프롬프트에는 들여쓰기 지시를 넣지 않았다(2~5줄 답).
+
+## 30. 개정 v13.3: 결과 즉시 반환과 기동 계측 (2026-12-04, 프로토콜 변경 없음)
+
+사용자 결정(docs/32 7.6 A1): `result` 에서 바로 반환하는 것과 계측을 Rust 이관 전에 Python 러너에 넣는다. 슬롯 필드, 프레임, 대시보드 API 는 바뀌지 않는다. 질의 기록의 `timing` 에 선택 키가 늘고, 기존 키(`lines_ms`, `done_ms`, `schema_*`, `lines_truncated`)는 그대로다. 새 키는 모두 끝에 붙고 옛 소비자(대시보드, 리포트, `qhistory`)는 모르는 키를 무시한다. 시점 표시(`marks`)는 건드리지 않았다.
+
+### 30.1 결과 즉시 반환 (`claude_runner.ask_stream`)
+- stream-json 에서 `result` 이벤트를 받으면 stdout 종료와 프로세스 종료를 기다리지 않고 반환한다. 기본 켜짐이고 환경변수 `WOWF_RESULT_RETURN=0`(또는 `off`, `false`, `no`)이면 옛 동작이다. 서비스를 다시 시작하면 반영된다. 호출 인자 `ask_stream(early_return=...)` 가 환경변수보다 앞선다.
+- `result` 는 단일 `-p` 실행의 마지막 이벤트로 본다. 그 뒤에 오는 줄은 처리하지 않고(결과, usage, 로그에 반영하지 않음) 개수와 종류만 `timing.exit.post_events`, `post_types`(최대 4종)에 센다. 이 값이 0이 아니면 가정이 어긋난 것이다.
+- 결과 판정은 `result` 이벤트(`is_error`, `subtype`, `structured_output`)로만 한다. 프로세스 종료 코드는 `result` 없이 끝난 경로(`no result (exit N)`)에서만 쓰이고, 그 경로는 이전처럼 종료를 기다린다. 멈춤(`stalled`, `timeout`)과 거부된 구조화 출력 확정(`accepted`) 경로도 그대로다.
+- 반환 뒤 정리는 `wowf-reaper` 데몬 스레드가 한다. stdout, stderr 를 끝까지 읽어 버려(안 읽으면 자식이 파이프가 차서 멈춘다) 프로세스가 스스로 끝나기를 `WOWF_REAP_GRACE_S`초(기본 5) 기다린다. 못 끝나면 Windows 는 `taskkill /PID <pid> /T /F` 로 claude 와 MCP stdio 자식 트리를 끝내고 그 밖의 플랫폼은 `kill()` 한다. 이미 끝난 프로세스(`poll()` 이 값을 줌)에는 `kill_tree` 가 `taskkill` 도 `kill()` 도 부르지 않는다. 정리 스레드의 예외는 기록(`exit.error`)만 하고 질의 결과에 영향을 주지 않는다. 프로세스가 스스로 끝난 뒤의 MCP 자식 정리는 이전처럼 claude 에 맡긴다(Job Object 는 Rust 이관 범위, docs/32 5.5).
+- 서비스 쪽 영향: 반환 시점에 claude 와 MCP 자식이 평균 0.4~0.8초 더 살아 있다. 이 시간에 RPC 폴더(`wowgame --rpc-dir`)가 닫힐 수 있으나 자식은 이미 일을 끝낸 상태다 `[추정]`.
+
+### 30.2 계측 키 (`timing`, 모두 선택)
+시각은 실행 시작(`ask_stream` 이 프로세스를 띄우기 직전) 기준 ms 이고 내용(질문, 답, 도구 입출력)은 담지 않는다.
+
+| 키 | 타입 | 의미 |
+| --- | --- | --- |
+| `init_ms` | int 또는 null | `system/init` 수신 시각. spawn→init 구간(CLI 초기화와 MCP 연결). 끝내 init 이 없으면 null |
+| `result_ms` | int 또는 null | `result` 수신 시각 |
+| `first_out_ms` | int 또는 null | 첫 stdout 줄 시각 |
+| `msg_start_ms` | int 목록(최대 16) | 모델 메시지(턴)마다 `message_start` 시각 |
+| `msgs` | int | `message_start` 총 개수(목록은 16에서 잘린다) |
+| `mcp` | `{name, status}` 목록(최대 8) | init 의 `mcp_servers`. 서버 이름과 상태만 |
+| `mcp_failed` | int | `status` 가 `connected` 가 아닌 서버 수 |
+| `boot_stalled` | bool | 워치독이 init 전에 끊었다(첫 출력 전 멈춤, docs/32 2.2 `iter-01` 유형). `stalled.phase` 는 그대로 `model` 이다 |
+| `boot_exit_code`, `boot_stderr_len` | int 또는 null, int 또는 null | `boot_stalled` 일 때만. 종료 코드와 stderr 길이(내용 없음. stderr 는 1초 안에 읽은 것만) |
+| `usage` | dict(int) | `result.usage`(질의 전체 합): `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`, 그리고 `cache_creation` 이 있으면 `cache_1h_tokens`, `cache_5m_tokens`. `result` 가 없으면 메시지별 사용량 합으로 대신하고 1시간/5분 구분은 없다 |
+| `host_cpu_pct` | int(0~100), 없을 수 있음 | spawn→init 동안의 시스템 전체 CPU 사용률. Windows 의 `GetSystemTimes` 로 구하고(프로세스를 띄우지 않음) 다른 플랫폼은 키가 없다 |
+| `exit` | dict | result 수신부터 프로세스 종료까지(아래). `result` 를 받은 실행에만 있다 |
+
+`exit` 의 키: `mode`(`early` 반환 뒤 정리, `wait` 옛 방식), `eof_ms`(result→stdout 종료), `wait_ms`(result→프로세스 종료), `code`(종료 코드), `killed`(grace 를 넘겨 강제 종료함), `post_events`, `post_types`, `post_stderr_bytes`, `pipe_open`(프로세스 종료 뒤에도 파이프가 열려 있음, 파이프를 쥔 자식이 남았다는 신호), `error`, `done`.
+- `mode=early` 인 `exit` 는 반환 시점에 `done=false`, 나머지 값 null 이다. 정리 스레드가 **같은 dict 를 제자리에서** 채우고 `done` 을 마지막에 true 로 바꾼다(키는 처음부터 있어 직렬화 중 크기가 변하지 않는다). 서비스는 `done` 이 false 인 채로 질의 기록을 저장했으면, 끝난 뒤 같은 `qid` 로 한 줄을 더 저장한다(최대 15초 기다리고, 끝나지 않으면 더하지 않는다. 정리 스레드의 최악 시간은 grace 5초 + 강제 종료 뒤 대기 5초 + 파이프 배출 join 2초×2 = 14초다). 읽는 쪽은 같은 `qid` 의 **마지막 줄**을 쓴다(`qhistory.RecordFile.load`). `queries.jsonl` 을 줄 단위로 직접 집계하는 스크립트는 qid 로 중복을 거른다.
+- `done_ms` 의미 변경: 즉시 반환이 켜져 있으면 프로세스 종료 대기를 포함하지 않는다. 옛 기록과 `WOWF_RESULT_RETURN=0` 기록은 포함한다. 두 값을 비교할 때 `exit.mode` 로 구분한다.
+- 한계: MCP 서버별 연결 시각은 스트림에 없어 기록하지 못한다(init 한 시점의 상태만). 유휴 구간의 CPU 부하와 `claude` 프로세스 수는 기록하지 않는다. 반환 후 정리가 끝나기 전에 서비스가 종료되면 그 한 줄은 `done=false` 로 남는다.
+
+### 30.3 담당과 시험
+- Q: `claude_runner.py`(`RunInstr`, `_reap`, `kill_tree`, `new_exit_info`), B: `service.py`(`_persist_after_exit`).
+- `tools/wowf_ask/test_boot_instr.py`: 스트림 JSON 을 내보내는 스텁 스크립트를 진짜 프로세스로 띄워(`popen` 주입, 실제 `claude` 호출 없음) 즉시 반환(경과 시간 < 지연 종료), 자식 프로세스 트리 정리(grace 초과 시 손자까지 종료, 생존 여부는 OS 핸들로 확인), 파이프 폭주 배출, result 뒤 줄 계수, 플래그 끔, result 없는 종료(종료 코드 판정), 계측 키 타입, 기동 중 끊김 플래그, 구형 consumer(영구 기록 읽기, 같은 qid 마지막 줄 우선)를 본다.
