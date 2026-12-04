@@ -811,11 +811,11 @@ class LocalServer:
             raise ToolError(f"로컬 DB 에 그 이름의 {kind} 가 없습니다(0건은 정상 결과). 표기·띄어쓰기를 바꿔 local_search 로 한 번 더 찾으세요.")
         return hits[0]["id"], hits[1:]
 
-    def _search(self, query: str, kind: str | None, limit: int) -> list[dict]:
+    def _search(self, query: str, kind: str | None, limit: int, subname: bool = False) -> list[dict]:
         """이름 검색. 진영이 정해져 있으면 넉넉히(최대 500건) 훑으며 반대 진영 전용을 빼고 limit 개를 채운다."""
         window = limit if self._me is None and self._race_bit is None else 500
         out = []
-        for d in self._search_raw(query, kind, window):
+        for d in self._search_raw(query, kind, window, subname):
             if d.get("in_data") and d["kind"] in ("quest", "npc"):
                 if self._excluded(d["kind"], d["id"]):
                     continue
@@ -830,7 +830,7 @@ class LocalServer:
                 break
         return out
 
-    def _search_raw(self, query: str, kind: str | None, limit: int) -> list[dict]:
+    def _search_raw(self, query: str, kind: str | None, limit: int, subname: bool = False) -> list[dict]:
         pat = "%" + _like(query) + "%"
         pre = _like(query) + "%"
         sql = ("SELECT kind, id, name_ko, name_en, in_data, "
@@ -859,7 +859,7 @@ class LocalServer:
             else:
                 d["in_data"] = True
             out.append({k: v for k, v in d.items() if v is not None})
-        if kind == "npc" and len(out) < limit:      # 이름 일치 뒤에만(후순위): 부제 정확 일치 NPC(CQ-046 '스톰파이크 병참장교')
+        if subname and kind == "npc" and len(out) < limit:      # local_search 전용(이름 해석 _find 는 끔). 이름 일치 뒤에만(후순위): 부제 정확 일치 NPC(CQ-046 '스톰파이크 병참장교')
             seen = {d["id"] for d in out}
             out += [h for h in self._subname_hits(query, min(self.SUBNAME_MAX, limit - len(out))) if h["id"] not in seen]
         return out
@@ -942,7 +942,7 @@ class LocalServer:
         limit = args.get("limit", 20)
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MAX_LIMIT:
             raise ToolError(f"limit 는 1~{MAX_LIMIT} 정수여야 합니다.")
-        hits = self._search(q.strip(), kind, limit)
+        hits = self._search(q.strip(), kind, limit, subname=True)
         res = {"source": self.db.source(), **self._faction_info(), "query": q.strip(), "count": len(hits), "results": hits}
         area, exact = self._area_lookup(q) if kind == "quest" else (None, False)
         if area is not None and (exact or len(hits) <= 2):      # 지역 이름과 정확히 같거나, 줄임 이름인데 검색 결과가 적을 때만
@@ -1131,7 +1131,8 @@ class LocalServer:
             if r is not None and "class_id" in opt and r["class_id"] == 0:
                 consumable += 1
             rr = d.get("required_reputation")
-            if (rr is not None and rr.get("standing_ko") is None) or (rep_vendor and (q or 0) >= 3 and rr is None):
+            if (rr is not None and rr.get("standing_ko") is None) or (rep_vendor and rr is None and r is not None
+                                                                       and self._rep_reward_row(r, opt + ["quality"])):
                 standing_gap = True
             out.append({k: v for k, v in d.items() if v is not None})
         fac = self._npc_rep_faction(nid)
@@ -1164,6 +1165,33 @@ class LocalServer:
         body["sells_note"] = note
         return {"sells_summary": {"quality_ge3": quality_ge3, "consumable": consumable, "total": len(out),
                                   **({"quality_unknown": quality_unknown} if quality_unknown else {})}}
+
+    @staticmethod
+    def _rep_reward_row(r, opt: list, mounts: bool = False) -> bool:
+        """평판 보상 성격의 판매 행: 품질 3 이상이고 PvP 계급 행(required_pvp_rank)이나 평판 열(min_faction_id)이 이미 있는 행이 아니다.
+        mounts=False 이면 탈것·마구(class 15)도 뺀다(계급 장비는 required_pvp_rank_info 가 따로 있고, 종족 탈것은 평판 단계와 무관).
+        opt 에 든 열만 본다(없는 열은 None)."""
+        g = (lambda c: r[c] if c in opt else None)
+        return ((g("quality") or 0) >= 3 and not g("required_pvp_rank") and not g("min_faction_id")
+                and (mounts or g("class_id") != 15))
+
+    def _is_rep_shop(self, nid) -> bool:
+        """진짜 평판 상점: NPC 진영에 평판이 있고, 판매 품목에 평판 보상 성격 행(_rep_reward_row)이 하나라도 있다."""
+        cache = self.__dict__.setdefault("_rep_shop", {})
+        if nid in cache:
+            return cache[nid]
+        ok = False
+        ids = self._vendor_index().get(nid) if isinstance(nid, int) else None
+        if ids and self._npc_rep_faction(nid):
+            cols = {c[1] for c in self.db.q("PRAGMA table_info(items)")}
+            opt = [c for c in ("quality", "class_id", "required_pvp_rank", "min_faction_id") if c in cols]
+            for r in self.db.q(f"SELECT {', '.join(opt) or 'id'} FROM items WHERE id IN (%s)"
+                               % ",".join(str(int(i)) for i in ids)):
+                if self._rep_reward_row(r, opt):
+                    ok = True
+                    break
+        cache[nid] = ok
+        return ok
 
     @staticmethod
     def _sells_rank(r, opt: list, level: int, iid: int) -> tuple:
@@ -1331,8 +1359,8 @@ class LocalServer:
         if r.get("start_quest"):
             body["starts_quest"] = self._ref("quest", r["start_quest"])
         self._fdb_item(iid, body)
-        if (r.get("quality") or 0) >= 3 and r.get("vendors") and "required_reputation" not in body and any(
-                isinstance(n, int) and self._npc_rep_faction(n) for n in r["vendors"]):
+        if "required_reputation" not in body and r.get("vendors") and self._rep_reward_row(r, list(r), mounts=True) and any(
+                self._is_rep_shop(n) for n in r["vendors"]):
             body["standing_note"] = self.STANDING_GAP_NOTE     # 평판 상점 판매품인데 단계 데이터가 없다(공백을 알린다. 단계를 만들지 않는다)
         elif body.get("required_reputation") and body["required_reputation"].get("standing_ko") is None:
             body["standing_note"] = self.STANDING_GAP_NOTE

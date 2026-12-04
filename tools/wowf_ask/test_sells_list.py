@@ -88,6 +88,11 @@ def build(path: Path) -> None:
         rank = (k % 6) + 5 if k < 12 else None
         items.append((5000 + k, f"긴 이름의 계급 장비 아이템 이름이 길다 {k}", f"Long Named Rank Gear Item Name {k}",
                       3 if rank else None, 58 if rank else 60, 4, 4, None, "[200]", 40000 + k, 7, None, None, rank))
+    # 240: 평판 진영 NPC, 품질 3 계급 장비만(required_pvp_rank) / 241: 평판 진영 NPC, 품질 4 탈것(class 15)만
+    npc(240, "계급만 파는 평판 NPC", "Rank only", None, None, 1217)
+    npc(241, "탈것 상인", "Mount seller", None, None, 1217)
+    items.append((7000, "계급 장비", "Rank gear", 3, 58, 4, 4, None, "[240]", 100, 7, None, None, 7))
+    items.append((7500, "탈것", "Mount", 4, 40, 15, 5, None, "[241]", 100, 0, None, None, None))
     # 210: 소모품만 30행(고품질 없음) / 220: 20행 이하 짧은 목록
     npc(210, "소모품 상인", "Consumables", None, None, 35)
     for k in range(30):
@@ -145,10 +150,14 @@ class SubnameSearch(Base):
         err, d = self.call("local_search", {"query": "stormpike supply officer", "kind": "npc"})
         self.assertTrue({101, 102}.issubset({x["id"] for x in d["results"]}))
 
-    def test_find_by_name_lists_subname_npcs_as_candidates(self):
+    def test_name_resolution_ignores_subnames(self):
+        """부제 확장은 local_search 전용. local_npc{name} 이름 해석은 master 와 같다(부제만 맞으면 '없음' 오류, candidates 에 부제 NPC 안 섞임)."""
+        err, d = self.call("local_npc", {"name": "방어구 병참장교"})
+        self.assertTrue(err)
+        self.assertIn("없습니다", d)
         err, d = self.call("local_npc", {"name": "스톰파이크 병참장교"})
         self.assertEqual(d["id"], 100)
-        self.assertTrue({101, 102}.issubset({c["id"] for c in d["candidates"]}))
+        self.assertNotIn("candidates", d)
 
     def test_only_exact_subname_and_other_kinds_untouched(self):
         err, d = self.call("local_search", {"query": "스톰파이크", "kind": "npc"})
@@ -258,6 +267,15 @@ class SellsOrderAndBudget(Base):
 
 
 class StandingGap(Base):
+    def test_gap_note_not_for_pvp_rank_or_mount_rows(self):
+        for nid in (240, 241):           # 240: 평판 진영 NPC 인데 계급 장비만, 241: 탈것만
+            err, d = self.call("local_npc", {"id": nid})
+            self.assertNotIn("평판 요구 단계", d["sells_note"], nid)
+        for iid in (7000, 7500):
+            err, d = self.call("local_item", {"id": iid})
+            self.assertNotIn("standing_note", d, iid)
+
+
     def test_local_item_notes_missing_standing(self):
         err, d = self.call("local_item", {"id": 2000})
         self.assertIn("평판 요구 단계는 로컬 데이터에 없음", d["standing_note"])
@@ -294,6 +312,28 @@ class RealDb(unittest.TestCase):
         finally:
             con.close()
         self.assertNotIn(0, classes)
+
+    def test_name_resolution_matches_master_for_subname_strings(self):
+        for nm in ("식료품 상인", "일용품 상인", "상급 사냥꾼"):
+            err, t = self.call("local_npc", {"name": nm})
+            self.assertTrue(err, nm)
+            self.assertIn("없습니다", t, nm)
+        err, t = self.call("local_npc", {"name": "땅다람쥐"})
+        self.assertNotIn(12383, [c["id"] for c in json.loads(t).get("candidates", [])])
+
+    def test_standing_gap_note_is_narrow(self):
+        srv = LM.LocalServer(self.db)
+        got = set()
+        for n in srv._vendor_index():
+            if not srv.db.q("SELECT 1 FROM npcs WHERE id=?", (n,)):
+                continue
+            if "평판 요구 단계는" in json.loads(LM.LocalServer(self.db).local_npc({"id": n}))["sells_note"]:
+                got.add(n)
+        self.assertEqual(got, {13216, 13217, 13218, 13219, 14753, 14754, 14828, 14846})
+        err, t = self.call("local_item", {"id": 19030})
+        self.assertIn("standing_note", json.loads(t))
+        err, t = self.call("local_item", {"id": 5655})            # 적토마 마구(종족 탈것 장비): 평판 단계와 무관
+        self.assertNotIn("standing_note", json.loads(t))
 
     def test_every_npc_with_more_than_20_sells_fits_12kb(self):
         srv = LM.LocalServer(self.db)
