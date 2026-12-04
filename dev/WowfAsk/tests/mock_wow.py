@@ -120,7 +120,7 @@ function FS:GetStringHeight()
     local per = self._w or 1e9
     lines = lines + math.max(1, math.ceil(w / per))
   end
-  return lines * math.floor(size * 1.25) + (lines - 1) * (self._spacing or 0)
+  return lines * (MOCK.lineH or math.floor(size * 1.25)) + (lines - 1) * (self._spacing or 0)   -- MOCK.lineH: 시험이 줄 높이를 작게 고정할 때(줄 수 하한 시험)
 end
 function FS:SetWidth(w) self._w = w end
 function FS:SetHeight(h) self._h = h end
