@@ -1,4 +1,6 @@
 """질문 범주 분류, 연관성 판정(합쳐 답할지 쪼갤지), 범주별 하네스. 모델 호출 없음."""
+import hashlib
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -165,6 +167,101 @@ class WiringTest(unittest.TestCase):
         self.assertIn('"local_only", "plan", "marks")', svc)
         js = (DASH / "app.js").read_text(encoding="utf-8")
         self.assertIn("function planChip", js)
+
+
+_EVAL_SET = Path(__file__).resolve().parent / "bench" / "eval_capability.json"
+_GOLDEN = Path(__file__).resolve().parent / "test_categories_golden.json"
+_POSITIVE = {"CQ-049": "client_bug", "CQ-050": "account", "CQ-094": "dispute", "CQ-111": "account", "CQ-118": "addon_settings",
+             "CQ-121": "account", "CQ-122": "account", "CQ-123": "account", "CQ-125": "launcher", "CQ-131": "dispute"}
+# 일상 문장 40개: 게임 용어 속 신고·정지·핑·환불·박제·사기·밴·구독·해킹 등. 모두 신호 0건이어야 한다
+_DAILY = [
+    "신고 보상 퀘스트는 어디서 받아?", "환불 가능한 아이템이야 이거?", "구독 안 해도 레벨업은 할 수 있어?", "핑 높을 때 어떤 직업이 편해?",
+    "보스 밴 당해서 던전 못 들어가는 거 맞아?", "박제된 몬스터는 어디 있어?", "마지막 보스가 사기인데 어떻게 깨?", "해킹 당한 줄 알았는데 렉이었어",
+    "도적 은신 풀리면 정지 상태가 되나?", "냉기 법사 빙결 정지 시간이 몇 초야?", "사기 진작 버프 주는 NPC가 있어?", "밴시 레이드 보스 공략 알려줘",
+    "구독자 많은 길드 어디야?", "광산 지역 핑 찍는 법 알려줘", "환불 불가 아이템도 상인한테 팔 수 있어?", "해킹 퀘스트 같은 거 포에버에도 있어?",
+    "신고 접수 NPC가 있는 마을이 어디야?", "업데이트 이후 퀘스트 보상이 바뀌었어?", "패치 노트에서 전사 특성 바뀐 거 알려줘", "설치형 함정은 사냥꾼만 쓸 수 있어?",
+    "접속 시간 보상은 없어?", "정지 마법진 퀘스트 선행이 뭐야?", "은행 위치만 빨리 알려줘", "인챈트 설정 바꾸면 효과가 초기화돼?",
+    "특성 초기화 비용이 얼마야?", "먹이 주는 사냥꾼 펫 어디서 사?", "탱커가 어그로 못 잡고 튀면 어떻게 해?", "레벨 20인데 어디서 사냥해?",
+    "파티 구하기 힘든 정예 퀘스트는 뭐가 있어?", "상인이 파는 가방 중에 제일 큰 거 뭐야?", "북쪽 항구 가는 배 어디서 타?", "오늘 점심 뭐 먹지",
+    "비밀 상인 위치가 어디야?", "계정당 캐릭터 몇 개까지 만들 수 있어?", "마을 인증 NPC에게 말 걸면 뭐가 나와?", "서버 점검 끝나면 퀘스트 목록 다시 확인해야 해?",
+    "골드 모으려면 채광이랑 약초 중에 뭐가 나아?", "사기꾼 로그 암살 특성 찍을까?", "경매장 수수료 얼마야?", "보상으로 받은 반지 팔아도 돼?",
+]
+
+
+class ScopeSignalTest(unittest.TestCase):
+    """4-1 scope_signals: 범주와 독립, 순수 함수. 평가 세트는 repo 의 bench 파일을 읽어 id 로 고른다."""
+
+    @classmethod
+    def setUpClass(cls):
+        d = json.loads(_EVAL_SET.read_text(encoding="utf-8"))
+        cls.qs = {q["id"]: q["question"] for q in d["questions"]}
+
+    def test_set_size(self):
+        self.assertEqual(len(self.qs), 156)
+
+    def test_positive_ten(self):
+        for cid, kind in _POSITIVE.items():
+            self.assertIn(kind, C.scope_signals(self.qs[cid]), cid)
+
+    def test_negative_eval_set_zero_signals(self):
+        bad = {i: C.scope_signals(t) for i, t in self.qs.items() if i not in _POSITIVE and C.scope_signals(t)}
+        self.assertEqual(bad, {})
+
+    def test_cq126_pinned_negative(self):
+        self.assertEqual(C.scope_signals(self.qs["CQ-126"]), [])
+
+    def test_daily_sentences_zero_signals(self):
+        self.assertEqual(len(_DAILY), 40)
+        self.assertEqual({t: C.scope_signals(t) for t in _DAILY if C.scope_signals(t)}, {})
+
+    def test_bare_words_do_not_fire(self):
+        for w in ("신고", "정지", "핑", "환불", "박제", "사기", "밴", "구독", "해킹"):
+            self.assertEqual(C.scope_signals(w), [], w)
+        self.assertEqual(C.scope_signals(""), [])
+        self.assertEqual(C.scope_signals(None), [])
+
+    def test_game_word_guard(self):
+        self.assertEqual(C.scope_signals("던전 접속 오류가 났을 때 보스가 안 나와"), [])
+
+
+class ScopeNoticeTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        d = json.loads(_EVAL_SET.read_text(encoding="utf-8"))
+        cls.qs = {q["id"]: q["question"] for q in d["questions"]}
+
+    def test_notice_text_and_length(self):
+        self.assertLessEqual(len(C.SCOPE_NOTICE), 400)
+        for w in ("범위 밖", "공식 고객지원", "원인 하나로 단정", "게임 정보"):
+            self.assertIn(w, C.SCOPE_NOTICE)
+
+    def test_signal_appends_notice_once_at_end(self):
+        for cid in _POSITIVE:
+            h = C.harness_for({"text": self.qs[cid]})
+            self.assertTrue(h.endswith(C.SCOPE_NOTICE), cid)
+            self.assertEqual(h.count("[범위 밖 고지]"), 1, cid)
+
+    def test_notice_independent_of_category(self):
+        # CQ-094 는 범주가 gear, CQ-125 는 범주 없음. 둘 다 같은 문단이 붙고 범주 하네스는 그 앞에 그대로 있다
+        g = C.harness_for({"text": self.qs["CQ-094"]})
+        self.assertIn("장비 하네스", g)
+        self.assertEqual(g, C.harness_prompt(C.plan_for(self.qs["CQ-094"]).categories) + C.SCOPE_NOTICE)
+        self.assertEqual(C.harness_for({"text": self.qs["CQ-125"]}), C.SCOPE_NOTICE)
+
+    def test_no_signal_unchanged_vs_golden(self):
+        """신호 없는 146문항: harness_for 가 notice 없이 harness_prompt 와 같고, 퀘스트 하네스가 없는 문항은 변경 전 sha256 과 같다."""
+        golden = json.loads(_GOLDEN.read_text(encoding="utf-8"))
+        n = 0
+        for cid, t in self.qs.items():
+            if cid in _POSITIVE:
+                continue
+            h = C.harness_for({"text": t})
+            p = C.plan_for(t)
+            self.assertEqual(h, C.harness_prompt(p.categories, p.mode), cid)
+            if "quest" not in p.categories:     # 퀘스트 하네스는 4-3 에서 한 문장이 늘었으므로 골든 제외
+                self.assertEqual(hashlib.sha256(h.encode()).hexdigest()[:16], golden[cid], cid)
+                n += 1
+        self.assertGreater(n, 100)
 
 
 if __name__ == "__main__":

@@ -231,7 +231,38 @@ def harness_prompt(cats, mode: str = "single") -> str:
     return head + "".join(mods)
 
 
+# ---------------------------------------------------------------- 범위 밖 신호와 고지(범주와 독립)
+# 종류마다 정규식 하나. 단어 단독(신고, 정지, 핑, 환불, 박제, 사기, 밴, 구독, 해킹)은 게임 용어와 겹쳐 쓰지 않고 동사·대상과 묶는다.
+_SCOPE_KEYS: list[tuple[str, str, bool]] = [
+    # (종류, 정규식, 게임 낱말 가드를 쓸지)
+    ("account", r"인증기|OTP|비밀번호|계정 ?(?:정지|해킹|도용|복구|이전|잠금)|구독 ?(?:얼마|가격|취소|요금)|결제 ?(?:오류|취소|수단|방법|실패|안 ?[됨돼])"
+                r"|골드 ?(?:사|구매|팔|거래).{0,6}정지|(?:북미|한섭).{0,10}(?:서버|시작|옮|이전|섭|가입|계정)|서버 ?(?:이전|옮).{0,6}(?:북미|한섭)", False),
+    ("launcher", r"(?:업데이트|패치|설치|런처|배틀넷|접속).{0,10}(?:오류|에러|안 ?됨|안 ?돼|실패|끊)", True),
+    ("dispute", r"먹튀|(?:신고|제재|GM ?문의).{0,12}(?:돌려|어디|해야|되나|됨|돼|받으면|받을)", True),
+    ("addon_settings", r"(?:애드온|설정).{0,14}(?:초기화|저장 ?안|날아)", True),
+    ("client_bug", r"(?:안 ?눌려|안 ?눌림|클릭 ?(?:이|가)? ?안)", True),
+]
+_SCOPE_RE = [(n, re.compile(p), g) for n, p, g in _SCOPE_KEYS]
+# 게임 안 메카닉을 가리키는 낱말. 이게 같이 있으면 가드가 걸린 종류는 일상 게임 질문으로 본다
+_GAME_RE = re.compile(r"퀘스트|퀘 |보스|던전|레이드|몬스터|직업|스킬|특성|레벨업|렙업|경험치|드랍|드롭|NPC|평판|인챈트|비행 ?경로")
+
+
+def scope_signals(text: str) -> list[str]:
+    """질문에 나타난 범위 밖 종류(account, launcher, dispute, addon_settings, client_bug). 없으면 빈 목록. 순수 함수."""
+    s = str(text or "")
+    game = bool(_GAME_RE.search(s))
+    return [n for n, rx, guard in _SCOPE_RE if rx.search(s) and not (guard and game)]
+
+
+SCOPE_NOTICE = (
+    " [범위 밖 고지] 계정·인증기·결제·정지 정책, 런처·설치·접속 오류, 분쟁·신고 처리, 설정 파일을 대신 고치는 일은 이 도구의 범위 밖이다. "
+    "해당 부분은 답 첫 문장에서 '이 도구 범위 밖'이라 밝히고 공식 고객지원으로 안내한다. 확인하지 못한 복구·해결 절차와 원인 하나로 단정하는 설명은 쓰지 않는다. "
+    "게임 정보로 답할 수 있는 부분은 이어서 짧게 답한다. ")
+
+
 def harness_for(q: dict) -> str:
-    """질문 dict 에서 하네스 문자열을 만든다(자유 질문과 프리셋 모두)."""
-    p = plan_for((q or {}).get("text", ""), (q or {}).get("intent"))
-    return harness_prompt(p.categories, p.mode)
+    """질문 dict 에서 하네스 문자열을 만든다(자유 질문과 프리셋 모두). 범위 밖 신호가 있으면 범주와 무관하게 SCOPE_NOTICE 를 끝에 한 번 덧붙인다."""
+    text = (q or {}).get("text", "")
+    p = plan_for(text, (q or {}).get("intent"))
+    out = harness_prompt(p.categories, p.mode)
+    return out + SCOPE_NOTICE if scope_signals(text) else out
