@@ -45,20 +45,34 @@ function A.NextScaleStep(id)
   return A.SCALE_STEPS[i % #A.SCALE_STEPS + 1].id
 end
 
--- 크기 버튼 중심의 위치: 창 오른쪽 끝·위쪽 끝에서 잰 거리(프레임 단위). 실제 앵커(설정 버튼 TOPRIGHT -> 창, 크기 버튼 TOPRIGHT -> 설정 버튼 TOPLEFT)와
--- 폭에서 계산한다. 하나라도 못 읽으면 창 오른쪽 위 모서리(0, 0).
-function A.ScaleButtonCenter()
+-- 크기 버튼 고정점: 버튼 오른쪽 끝(세로는 가운데)의 위치를 창 오른쪽 끝·위쪽 끝에서 잰 거리(프레임 단위)로 돌려준다.
+-- 실제 앵커(설정 버튼 TOPRIGHT -> 창, 크기 버튼 TOPRIGHT -> 설정 버튼 TOPLEFT)와 폭에서 계산한다. 하나라도 못 읽으면 창 오른쪽 위 모서리(0, 0).
+-- 오른쪽 끝을 고정하면 배율이 바뀌어도 버튼 위 지점은 오른쪽(설정 버튼 쪽)으로 움직이지 않는다: 확대에서는 모두 버튼 위에 남고, 축소에서는 버튼 위에 남거나 왼쪽 제목 줄로 간다.
+function A.ScaleButtonAnchor()
   local sb, cb = U.setBtn, U.scaleBtn
   local ok1, _, _, _, sx, sy = call(sb, "GetPoint", 1)
   local ok2, _, _, _, cx, cy = call(cb, "GetPoint", 1)
-  local sw, cw, ch = num(call(sb, "GetWidth")), num(call(cb, "GetWidth")), num(call(cb, "GetHeight"))
-  if not (ok1 and ok2 and type(sx) == "number" and type(sy) == "number" and type(cx) == "number" and type(cy) == "number" and sw and cw and ch) then return 0, 0 end
-  return -sx + sw - cx + cw / 2, -sy - cy + ch / 2
+  local sw, ch = num(call(sb, "GetWidth")), num(call(cb, "GetHeight"))
+  if not (ok1 and ok2 and type(sx) == "number" and type(sy) == "number" and type(cx) == "number" and type(cy) == "number" and sw and ch) then return 0, 0 end
+  return -sx + sw - cx, -sy - cy + ch / 2
 end
 
--- 단계를 창에 반영한다. 크기 버튼 중심을 화면에서 제자리에 두어(연달아 눌러도 커서가 다른 버튼으로 넘어가지 않게) 앵커를 다시 잡고,
--- 최대 크기를 새 단위로 다시 맞춘 뒤 화면 밖이면 안으로 옮기고 위치를 새 단위로 저장한다. Layout/OnShow/Refresh 에서는 부르지 않는다.
+-- 단계를 창에 반영한다. 크기 버튼 오른쪽 끝을 화면에서 제자리에 두어(연달아 눌러도 커서가 설정 버튼으로 넘어가지 않게) 앵커를 다시 잡고,
+-- 최대 크기를 새 단위로 다시 맞춘 뒤 화면 밖이면 안으로 옮기고 위치를 새 단위로 저장한다(화면 끝에 닿으면 보정이 고정점보다 우선). Layout/OnShow/Refresh 에서는 부르지 않는다.
 -- 화면에 맞춰 줄이는 것은 표시만 한다: 저장 크기(WowfAskDB.size)는 그대로 두고, 단계를 바꿀 때마다 저장 크기에서 다시 맞춘다.
+-- U.scaleFit 은 배율·한계·크기를 바꾸는 동안(엔진이 OnSizeChanged 를 동기로 쏠 수 있는 구간 전체) 켜고, 오류가 나도 반드시 끈다.
+local function fitScale(f, s1)
+  call(f, "SetScale", s1)
+  local mw, mh = A.MaxSize()
+  if has(f, "SetResizeBounds") then call(f, "SetResizeBounds", A.MIN_W, A.MIN_H, mw, mh)
+  else call(f, "SetMaxResize", mw, mh) end
+  local cw, ch = A.SavedSize()
+  if cw ~= U.w or ch ~= U.h then
+    call(f, "SetSize", cw, ch)
+    A.OnResized()
+  end
+end
+
 function A.ApplyScale()
   local f = U.frame
   if not f then return end
@@ -72,20 +86,13 @@ function A.ApplyScale()
     local pos = A.DB().pos
     if type(pos) == "table" and type(pos.x) == "number" and type(pos.y) == "number" then l, b = pos.x, pos.y end
   end
-  local rx, ty = A.ScaleButtonCenter()
-  call(f, "SetScale", s1)
-  local mw, mh = A.MaxSize()
-  if has(f, "SetResizeBounds") then call(f, "SetResizeBounds", A.MIN_W, A.MIN_H, mw, mh)
-  else call(f, "SetMaxResize", mw, mh) end
-  local cw, ch = A.SavedSize()
-  if cw ~= U.w or ch ~= U.h then
-    U.scaleFit = true   -- OnResized 가 이 크기를 저장하지 않게
-    call(f, "SetSize", cw, ch)
-    A.OnResized()
-    U.scaleFit = nil
-  end
+  local rx, ty = A.ScaleButtonAnchor()
+  U.scaleFit = true   -- OnResized 가 화면에 맞춘 크기를 저장하지 않게
+  local ok, err = pcall(fitScale, f, s1)
+  U.scaleFit = nil
+  if not ok then A.ReportError(err) end
   if l and b and w0 and h0 then
-    -- 크기 버튼 중심의 UIParent 좌표(= 프레임 좌표 x 배율)를 유지
+    -- 크기 버튼 오른쪽 끝의 UIParent 좌표(= 프레임 좌표 x 배율)를 유지
     local px, py = (l + w0 - rx) * s0, (b + h0 - ty) * s0
     local x, y = px / s1 - U.w + rx, py / s1 - U.h + ty
     local sw, sh = A.ScreenSize(f)
@@ -300,7 +307,7 @@ local function buildTitleBar(f)
   U.setBtn = makeButton(bar or f, "WowfAskSettingsButton", "설정", 48, 22, "header", 1)
   call(U.setBtn, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", -36 - 60 - 4 - 84 - 4, -4)
   call(U.setBtn, "SetScript", "OnClick", function() A.ToggleSettings() end)
-  -- 크기 단계 버튼: 설정 버튼 바로 왼쪽 6px(대 -> 소로 줄 때 버튼 오른쪽 끝을 누르던 커서가 설정 버튼에 닿지 않는 간격. 설정 버튼 기준 상대 앵커라 다른 제목 줄 버튼이 빠져도 따라간다). 누를 때마다 소 -> 중 -> 대 -> 소
+  -- 크기 단계 버튼: 설정 버튼 바로 왼쪽 6px(설정 버튼 기준 상대 앵커라 다른 제목 줄 버튼이 빠져도 따라간다). 누를 때마다 소 -> 중 -> 대 -> 소
   U.scaleBtn = makeButton(bar or f, "WowfAskScaleButton", scaleLabel(), A.SCALE_BTN_W, 22, "header", 1)
   call(U.scaleBtn, "SetPoint", "TOPRIGHT", U.setBtn, "TOPLEFT", -A.SCALE_BTN_GAP, 0)
   call(U.scaleBtn, "SetScript", "OnClick", function() A.CycleScaleStep() end)
