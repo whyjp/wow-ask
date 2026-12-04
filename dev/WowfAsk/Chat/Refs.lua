@@ -16,6 +16,20 @@ A.KIND_ICON = {
   g = "Interface\\GossipFrame\\GossipGossipIcon",     -- NPC (대화 말풍선)
   m = "Interface\\Icons\\INV_Misc_Map_01",            -- 지도 지점
 }
+-- NPC 종류(nk, 백엔드가 로컬 DB npc_flags/rank/던전 보스 목록으로 정한다, 계약 31절)별 색과 아이콘 후보. 이 표 한 곳만 고치면 버튼,
+-- 본문 링크, 툴팁 머리가 함께 바뀐다(A.KindIcon, A.KindColor). icons 는 앞쪽부터 클라이언트에 있는 첫 경로를 쓰고(A.TextureUsable),
+-- 하나도 없거나 nk 가 없는 일반 NPC 는 KIND_ICON.g(대화 말풍선)다. 색이 없으면 g 기본 주황.
+-- 경로 근거: UI-TargetingFrame-Skull 은 갓존슨이 이 빌드에서 쓰고 [관찰], INV_Misc_Bone_Skull_02 는 Leatrix_Maps 가 쓴다 [관찰].
+-- GossipFrame 의 Taxi/Binder/Banker/Trainer/Vendor 는 기본 UI 이름이지만 이 클라이언트에 있는지는 게임에서 보기 전까지 [미검증]이라 후보 하나뿐이고 없으면 g 기본으로 떨어진다.
+A.NPC_KIND = {
+  boss    = { color = "|cffff6a5a", icons = { "Interface\\TargetingFrame\\UI-TargetingFrame-Skull", "Interface\\Icons\\INV_Misc_Bone_Skull_02" } },
+  flight  = { icons = { "Interface\\GossipFrame\\TaxiGossipIcon" } },
+  inn     = { icons = { "Interface\\GossipFrame\\BinderGossipIcon" } },
+  bank    = { icons = { "Interface\\GossipFrame\\BankerGossipIcon" } },
+  trainer = { icons = { "Interface\\GossipFrame\\TrainerGossipIcon" } },
+  vendor  = { icons = { "Interface\\GossipFrame\\VendorGossipIcon" } },
+}
+A.NPC_GRADE = { [1] = "엘리트", [2] = "희귀 엘리트", [3] = "보스", [4] = "희귀" }   -- refs.cl (Questie rank)
 -- 퀘스트 상태별 아이콘(한 표): todo = 로그에 없고 미완료(아직 안 받음, 회색 ?), active = 로그에 있음(받음, 노란 !),
 -- done = 완료(노란 ! + 초록 틴트). tint 는 칩 텍스처에는 SetVertexColor, 본문/툴팁 인라인 |T 에는 r:g:b 확장 인자로 준다
 -- (클라이언트가 인라인 색을 못 받으면 A.QUEST_ICON_INLINE_TINT = false 로 끈다). 상태는 A.QuestInLog / A.QuestDone 만 쓴다(같은 목표의 택일 퀘스트가 로그에 있거나 완료면 그쪽 기준, UI/Refs.lua A.QuestLogId).
@@ -96,6 +110,20 @@ function A.CopyRefs(refs)
         c.slot = (sl and sl <= 19) and sl or nil
         c.eq = (r.eq == 1 or r.eq == true) and true or nil
         c.bag = (r.bag == 1 or r.bag == true) and true or nil
+      end
+      if r.k == "g" then
+        -- NPC 종류와 툴팁 선택 필드(계약 31절): 없거나 모르는 값이면 키를 두지 않는다(일반 NPC 로 폴백)
+        c.nk = (type(r.nk) == "string" and A.NPC_KIND[r.nk]) and r.nk or nil
+        local cl, lx = num(r.cl), num(r.lx)
+        c.cl = (cl and cl <= 4) and cl or nil
+        c.lx = (lx and lx <= 100) and lx or nil
+        c.sub, c.dg = str(r.sub) and cleanName(r.sub) or nil, str(r.dg) and cleanName(r.dg) or nil
+        c.dk = (r.dk == "raid") and "raid" or nil
+        if type(r.ab) == "table" then   -- 보스 기술 이름(예약, 계약 31.4): 지금 툴팁은 쓰지 않는다(A.NPC_TIP_ROWS 에 한 줄 더하면 보인다)
+          local ab = {}
+          for j = 1, math.min(#r.ab, 6) do if str(r.ab[j]) then ab[#ab+1] = cleanName(r.ab[j]) end end
+          c.ab = #ab > 0 and ab or nil
+        end
       end
       if r.k == "g" or r.k == "q" or r.k == "m" then
         -- NPC 위치, 퀘스트 목표 위치(백엔드가 게임 API 로 얻은 값 등). loc = "game" | "local" | "wowdb" ...
@@ -192,7 +220,49 @@ end
 local function tex(ok, v) if ok and (num(v) or str(v)) then return v end return nil end
 local function tenth(ok, ...) if not ok then return nil end return (select(10, ...)) end
 
-local function apiIcon(k, id)
+-- 텍스처 경로가 이 클라이언트에 있는가: 숨은 텍스처에 SetTexture 해 보고 false 를 돌려주면 없는 것(UI/Refs.lua 의 칩 폴백과 같은 가정 [미검증]).
+-- 반환값이 없거나 호출이 실패하면 있다고 본다(확인 못 한 경로를 막지는 않는다). 경로마다 한 번만 확인한다.
+A.texProbe = {}
+function A.TextureUsable(path)
+  if type(path) ~= "string" or path == "" then return false end
+  local c = A.texProbe[path]
+  if c ~= nil then return c end
+  local usable = true
+  if not A.probeTex then
+    local okp, t = wcall(A.G("UIParent"), "CreateTexture", nil, "BACKGROUND")
+    if okp and t then
+      wcall(t, "SetSize", 1, 1)
+      wcall(t, "Hide")
+      A.probeTex = t
+    end
+  end
+  if A.probeTex then
+    local ok, res = wcall(A.probeTex, "SetTexture", path)
+    if ok and res == false then usable = false end
+  end
+  A.texProbe[path] = usable
+  return usable
+end
+
+-- 참조의 종류 아이콘(퀘스트 제외, 퀘스트는 상태별 A.QuestIconInfo). NPC 는 종류(nk)별 첫 사용 가능 경로, 없으면 KIND_ICON.g.
+-- 버튼, 본문 링크, 툴팁 머리가 모두 이 함수 하나를 쓴다.
+function A.KindIcon(r)
+  if r and r.k == "g" then
+    local e = A.NPC_KIND[r.nk]
+    for _, p in ipairs(e and e.icons or {}) do
+      if A.TextureUsable(p) then return p end
+    end
+  end
+  return r and A.KIND_ICON[r.k] or nil
+end
+
+-- 이름 글자색(|c..): NPC 종류 색(보스 붉은 주황 등), 없으면 종류 기본색
+function A.KindColor(r)
+  local e = r.k == "g" and A.NPC_KIND[r.nk] or nil
+  return (e and e.color) or COLOR[r.k] or ""
+end
+
+local function apiIcon(k, id, r)
   if k == "s" then
     return tex(A.CallP("C_Spell.GetSpellTexture", id)) or tex(A.CallG("GetSpellTexture", id))
   elseif k == "i" then
@@ -207,7 +277,7 @@ local function apiIcon(k, id)
   elseif k == "q" then
     return (A.QuestIconInfo(id))   -- 상태별 (아직 안 받음 ? / 받음 ! / 완료 초록 !)
   elseif A.KIND_ICON[k] then
-    return A.KIND_ICON[k]
+    return A.KindIcon(r or { k = k })
   end
   return nil
 end
@@ -310,7 +380,7 @@ end
 
 -- 클라이언트 API -> refs.ic (퀘스트는 전용 텍스처). 없으면 nil (호출자가 종류 글자로 자리 유지)
 function A.RefIcon(r)
-  local ic = apiIcon(r.k, r.id)
+  local ic = apiIcon(r.k, r.id, r)
   if ic then return ic end
   return r.ic
 end
@@ -356,7 +426,7 @@ function A.FormatRef(r)
   end
   -- 본문 링크(퀘스트 보기 등): |Hwfa:<k>:<id>|h ... |h 로 감싸 말풍선 프레임의 OnHyperlinkClick 으로 받는다.
   -- 이름은 칩과 같은 색의 [대괄호] 하이퍼링크 모양으로 plain text 가 남지 않게 한다.
-  local color = COLOR[r.k] or ""
+  local color = A.KindColor(r)
   if r.k == "i" then
     color = A.QualityColor(A.ItemQuality(r)) or color
     if r.eq then s = s .. GRAY .. "착용|r " end   -- 장비: 아이콘 옆 작은 '착용' 표식(글자)
@@ -380,6 +450,30 @@ function A.RefPlace(r)
   if zone and xy then return zone .. " " .. xy end
   return zone or xy
 end
+
+-- NPC 툴팁 줄(계약 31절): 이름 머리 아래에 위에서부터 한 줄씩. 각 행은 f(r) -> 글자, [r, g, b] 이고 nil 이면 그 줄을 건너뛴다
+-- (필드가 없는 NPC 는 위치 줄만 남는다). 줄을 더하려면(보스 기술 "기술: 가, 나" 등) 이 목록에 행 하나를 끼워 넣으면 된다.
+-- 지도 클릭 안내 줄은 UI/Refs.lua 가 맨 끝에 따로 붙인다.
+function A.NpcTipTitleColor(r)
+  if r.nk == "boss" then return 1, 0.42, 0.35 end
+  return 1, 0.65, 0.3
+end
+
+A.NPC_TIP_ROWS = {
+  function(r) if r.sub then return "<" .. r.sub .. ">", 0.75, 0.75, 0.75 end end,                -- 직책
+  function(r)                                                                                      -- 레벨, 등급
+    local parts = {}
+    if r.lv then parts[#parts+1] = "레벨 " .. r.lv .. ((r.lx and r.lx > r.lv) and ("-" .. r.lx) or "") end
+    if r.nk == "boss" and r.cl ~= 3 then parts[#parts+1] = "보스" end
+    if A.NPC_GRADE[r.cl] then parts[#parts+1] = A.NPC_GRADE[r.cl] end
+    if #parts > 0 then return table.concat(parts, ", "), 1, 1, 1 end
+  end,
+  function(r) if r.dg then return (r.dk == "raid" and "레이드: " or "던전: ") .. r.dg, 1, 0.82, 0 end end,   -- 소속 던전
+  function(r)                                                                                      -- 위치 (던전 보스의 좌표는 입구)
+    local where = A.RefPlace(r)
+    if where then return (r.loc == "entrance" and "입구: " or "") .. where, 1, 1, 1 end
+  end,
+}
 
 -- 문자열 안의 토큰 치환. refs 에 없는 ID 는 방어적으로 API 이름만 시도, 없으면 지운다.
 -- {m:이름@x,y} -> refs 의 같은 이름 지도 지점(좌표가 가장 가까운 것). 없으면 링크 없이 색과 아이콘만.

@@ -102,6 +102,13 @@ ok, lines[≤3], src, conf("high"|"mid"|"low"), report{title, headline, sections
 - **프리페치 없음**. 선택 기능 `python -X utf8 tools/wowf_ask/iconstore.py warm --from-profile <pid> [--max 60] [--dry-run]`은 사용자가 실행할 때만 장비/가방/기술 아이콘을 순차로 받는다.
 - **고지**: 아이콘 이미지 권리는 Blizzard Entertainment에 있다. 개인 PC 로컬 캐시이며 배포·커밋하지 않는다(`data/ask/`는 gitignore). `[관찰]` 2026-12-03 `/api/casc` 응답은 `application/octet-stream` BLP2(64x64 DXT1, 3,916바이트)였다. `/apis/` 문서는 JS로 그려지는 페이지라 인자 목록과 PNG 변환 옵션 유무는 `[미검증]`(문서 번들 `/build/` 경로는 robots 비허용이라 받지 않았다).
 
+## 4.4 NPC 종류 아이콘 (docs/11 31절, 2026-12-04)
+- 엔티티 `k="g"` 는 선택 필드 `nk`(boss, flight, inn, bank, trainer, vendor), `cl`(등급 1~4), `lv`/`lx`, `sub`(직책), `dg`/`dk`(소속 던전, 레이드), `loc="entrance"`(좌표가 던전 입구)를 가질 수 있다. 모두 선택이며 모르는 `nk` 는 일반 NPC 로 그린다. 화면은 값을 문자열로만 쓰고(`textContent`) 종류 이름은 고정 표(`NPC_KIND`)에서만 꺼낸다.
+- **아이콘**: NPC 상자는 `ic ic-<크기> ic-g ic-npc ic-npc-<nk|npc>` 클래스의 빈 `span` 이고, `::before` 가 `assets/ic-npc*.svg`(12x12 픽셀, 직접 그림) 마스크를 `--npc-c` 색으로 칠한다. 일반은 `--ref-g`, 보스는 `--err`. 이모지 아이콘, Blizzard 에셋은 쓰지 않는다. 에셋은 `/static/assets/` 한 단계만 서빙한다(기존 규칙).
+- **적용 자리**(모두 `iconBox` 한 곳): 본문 인라인 참조, 제목과 핵심 한 줄(compact), 인게임 상자(game), 참조 목록, 확인된 사실의 배지. 이전의 `지` 글자 상자는 `ip` 이미지가 없을 때의 NPC 폴백이 이 아이콘으로 바뀐 것이다.
+- **참조 목록**: 값 칸 = `보스`, `Lv N`(범위는 `Lv a-b`), 등급, `<직책>`, `던전 이름`(레이드는 `레이드 이름`). 위치 칸 = 좌표가 던전 입구면 `입구 지역 (x, y)`. 마우스 올림(`title`)은 같은 정보를 줄바꿈으로 보인다.
+- `dev_mock.py` 의 긴 답변 샘플에 던전 보스(`g:3671`), 비행 조련사(`g:352`), 여관주인(`g:295`)이 있다.
+
 ## 5. 테스트
 - B: `test_dashboard.py`(unittest, 실제 `ThreadingHTTPServer`를 임시 포트로): `/api/state`, `/api/queries`, `/api/query/<qid>`, 404/405/421, 정적 경로 탈출 차단, 헤더(CSP 등), SSE(연결 시 스냅샷, 질의 흐름의 `query`/`stage`/`answer`/`log`, keepalive는 시간 주입으로), 느린 클라이언트 큐 상한, `log`에 질문 텍스트가 없는지, `--keep-history` 꺼짐 기본.
 - D: `dev_mock.py`로 서버를 띄우고(정적 + 가짜 API/SSE, 사냥터/성장/자유 질문 샘플 report, 오류, low 신뢰도, 캐시 적중 포함) Playwright로 각 view 스크린샷을 찍어 확인. 스크린샷은 repo에 두지 말고 scratchpad에만 둔다. 콘솔 오류 0(파비콘 404 제외: `<link rel="icon" href="data:,">`로 제거)과 `innerHTML` 미사용을 grep으로 확인.

@@ -408,7 +408,7 @@ def link_english(text: str, en_cands: dict) -> tuple[str, list]:
 
 def apply(res: dict, log_quests=(), entities: dict | None = None, limit: int = REFS_MAX,
           map_index: dict | None = None, cur_map=None, gear=(), bags=(), local_lookup=None, chain=(),
-          en_lookup=None, cur_zone=None) -> dict:
+          en_lookup=None, cur_zone=None, npc_lookup=None) -> dict:
     """lines 에 엔티티 자동 링크(영어 이름, 철자 오류, 한글 이름), 토큰과 중복되는 이름·레벨·좌표 정리,
     지역(좌표) 지도 링크를 적용하고 refs(lines 등장 순, 최대 limit)와 entities_used 를 다시 만든다."""
     if not res.get("lines"):
@@ -489,6 +489,43 @@ def apply(res: dict, log_quests=(), entities: dict | None = None, limit: int = R
             if key not in order and (key in old or key in used):
                 order.append(key)
     res["refs"] = [dict(old.get(k) or used[k]) for k in order][:limit]
+    enrich_npc_refs(res, npc_lookup)
+    return res
+
+
+# ---------------------------------------------------------------- NPC 종류·툴팁 필드 (docs/11 31절)
+NPC_FIELDS = ("nk", "cl", "lx", "sub", "dg", "dk")      # 선택 필드. 값이 없으면 키를 싣지 않는다
+NPC_ENTRANCE_LOC = "entrance"                           # 던전 보스에 좌표가 없을 때 입구를 좌표로 쓰면 loc 가 이 값(툴팁이 '입구'라고 쓴다)
+
+
+def enrich_npc_refs(res: dict, lookup) -> dict:
+    """res 의 refs 와 entities_used 안 NPC(k='g')에 종류(nk)·등급(cl)·최대 레벨(lx)·직책(sub)·던전(dg, dk)과 레벨(lv, 없을 때만),
+    좌표가 없는 던전 보스의 입구 좌표(map/x/y, loc='entrance')를 채운다. lookup(ids) -> {id: info} (localdb.npc_info).
+    이미 있는 값은 덮지 않고, 유효하지 않은 lv(1~100 밖)는 버린다. lookup 이 없거나 실패하면 아무것도 바꾸지 않는다."""
+    if lookup is None:
+        return res
+    ents = [e for e in res.get("refs") or [] if isinstance(e, dict)] +         [e for e in (res.get("entities_used") or {}).values() if isinstance(e, dict)]
+    ids = {e["id"] for e in ents if e.get("k") == "g" and isinstance(e.get("id"), int) and not isinstance(e.get("id"), bool)}
+    if not ids:
+        return res
+    try:
+        info = lookup(sorted(ids)) or {}
+    except Exception:
+        return res
+    for e in ents:
+        if e.get("k") != "g" or not isinstance(info.get(e.get("id")), dict):
+            continue
+        inf = info[e["id"]]
+        if not (isinstance(e.get("lv"), int) and 1 <= e["lv"] <= 100):
+            e.pop("lv", None)
+            if "lv" in inf:
+                e["lv"] = inf["lv"]
+        for f in NPC_FIELDS:
+            if f in inf and f not in e:
+                e[f] = inf[f]
+        entr = inf.get("entr")
+        if entr and not any(f in e for f in ("map", "x", "y")):     # 좌표는 묶음으로만(지도 섞임 방지)
+            e["map"], e["x"], e["y"], e["loc"] = entr[0], entr[1], entr[2], NPC_ENTRANCE_LOC
     return res
 
 

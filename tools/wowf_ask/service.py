@@ -570,10 +570,13 @@ def detokenize(text: str, ents: dict) -> str:
     return re.sub(r"[ \t]{2,}", " ", claude_runner.TOKEN_RE.sub(sub, text)).strip()
 
 
+KO_ONLY_FIELDS = ("ko", "sub", "dg")   # 한국어 문자열 필드: koKR 이 아니면 싣지 않는다(sub = NPC 직책, dg = 소속 던전)
+
+
 def strip_ko(res: dict) -> dict:
     """계약 15.3: koKR 이 아니면 refs/entities 에 ko 를 넣지 않는다(단일 언어 표기)."""
-    res["refs"] = [{a: b for a, b in e.items() if a != "ko"} for e in res.get("refs") or []]
-    res["entities_used"] = {k: {a: b for a, b in e.items() if a != "ko"}
+    res["refs"] = [{a: b for a, b in e.items() if a not in KO_ONLY_FIELDS} for e in res.get("refs") or []]
+    res["entities_used"] = {k: {a: b for a, b in e.items() if a not in KO_ONLY_FIELDS}
                             for k, e in (res.get("entities_used") or {}).items()}
     return res
 
@@ -1232,6 +1235,7 @@ class DeepProgress:
                     continue
                 self.facts.append({"text": text, "kind": f.get("kind", ""), "src": f.get("src", "")})
                 for r in (f.get("refs") or ([f["ref"]] if isinstance(f.get("ref"), dict) else [])):
+                    r = self.svc.enrich_fact_ref(r) if isinstance(r, dict) else r
                     if isinstance(r, dict) and len(self.factrefs) < REFS_MAX and r not in self.factrefs:
                         self.factrefs.append(r)
                 added = True
@@ -2714,7 +2718,16 @@ class AskService:
                 "chain": chain,
                 "bags": bags,
                 "local_lookup": (lambda ph: self.local.lookup_phrases(ph, cls, lv)) if self.local is not None else None,
-                "en_lookup": self.local.lookup_english if self.local is not None else None}
+                "en_lookup": self.local.lookup_english if self.local is not None else None,
+                "npc_lookup": self.local.npc_info if self.local is not None else None}
+
+    def enrich_fact_ref(self, r: dict) -> dict:
+        """확인된 사실의 NPC 참조에 종류·툴팁 필드를 채운 사본(NPC 가 아니거나 로컬 DB 가 없으면 그대로)."""
+        if self.local is None or r.get("k") != "g":
+            return r
+        tmp = {"refs": [dict(r)]}
+        autolink.enrich_npc_refs(tmp, self.local.npc_info)
+        return tmp["refs"][0]
 
     def _keep_quest_ids(self, res: dict, q: dict, pid: str | None) -> None:
         """숫자 퀘스트 토큰 {q:ID} 가 로컬/wowdb 에 없어도 플레이어 퀘스트 로그(프로필 포함)나 위키 체인 단계에서 이름이

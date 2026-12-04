@@ -119,7 +119,7 @@ function A.ShowRefTooltip(owner, r)
   A.renderLocalHit = false
   -- 툴팁 머리: 칩·본문과 같은 종류별 아이콘
   local function head(text)
-    local ic = (r.k == "q") and (A.QuestIconInfo(r.id)) or A.KIND_ICON[r.k]
+    local ic = (r.k == "q") and (A.QuestIconInfo(r.id)) or A.KindIcon(r)
     return ic and (A.InlineIcon(r, ic) .. text) or text
   end
   if r.k == "m" then
@@ -129,11 +129,18 @@ function A.ShowRefTooltip(owner, r)
     if zone then call(tt, "AddLine", zone, 1, 1, 1) end
     call(tt, "AddLine", "클릭: 지도에 표시", 0.5, 0.8, 1)
   elseif r.k == "g" then
-    call(tt, "SetText", head(A.RefName(r) or ("NPC " .. r.id)), 1, 0.65, 0.3)
-    local where = A.RefPlace(r)
-    if where then call(tt, "AddLine", where, 1, 1, 1) end
-    if A.Caps().wp or A.Caps().owm then call(tt, "AddLine", "클릭하면 지도에 표시합니다", 0.5, 0.8, 1)
-    else call(tt, "AddLine", "이 클라이언트에서는 좌표만 표시합니다", 0.7, 0.7, 0.7) end
+    call(tt, "SetText", head(A.RefName(r) or ("NPC " .. r.id)), A.NpcTipTitleColor(r))
+    -- 직책, 레벨·등급, 소속 던전, 위치: A.NPC_TIP_ROWS (필드가 없으면 그 줄은 없다). 한 줄이 실패해도 나머지는 보인다.
+    for _, row in ipairs(A.NPC_TIP_ROWS) do
+      local okr, text, cr, cg, cb = pcall(row, r)
+      if okr and type(text) == "string" and text ~= "" then call(tt, "AddLine", text, cr or 1, cg or 1, cb or 1) end
+    end
+    -- 지도 클릭 안내는 지도 좌표(또는 지도)가 있을 때만: 좌표가 없는 던전 보스에는 약속하지 않는다
+    local mapId, cx, cy = A.RefCoords(r)
+    if mapId or (cx and cy) then
+      if A.Caps().wp or A.Caps().owm then call(tt, "AddLine", "클릭하면 지도에 표시합니다", 0.5, 0.8, 1)
+      else call(tt, "AddLine", "이 클라이언트에서는 좌표만 표시합니다", 0.7, 0.7, 0.7) end
+    end
   elseif r.k == "s" then
     call(tt, "SetSpellByID", r.id)
   elseif r.k == "i" then
@@ -362,6 +369,10 @@ function A.MapToRef(r)
   local where = A.RefPlace(r) or ""
   local caps = A.Caps()
   local map, x, y = A.RefCoords(r)   -- refs 에 좌표가 없으면 로컬 n[id] (19.4)
+  if where == "" and not map then   -- 위치를 전혀 모르는 NPC(좌표 없는 던전 보스 등): 빈 지도 안내를 내지 않는다
+    A.Notice("위치 정보가 없습니다: " .. (A.RefName(r) or tostring(r.id)))
+    return
+  end
   local msg
   if caps.wp and map and x and y then
     local okp, point = A.CallP("UiMapPoint.CreateFromCoordinates", map, x / 100, y / 100)

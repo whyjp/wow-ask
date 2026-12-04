@@ -14,7 +14,7 @@
 | [08-beyond-wow-ai-architecture](08-beyond-wow-ai-architecture.md) | wow-ai를 넘는 준실시간 채널 연구: C_Log→General.log tail, 글꼴 이름 풀, 실험 X0~X4 |
 | [09-poc-contract](09-poc-contract.md) | PoC 계약: WowfProbe ↔ wowf_poc (코드는 저장소 밖 보관, 결과는 `results/poc-*`) |
 | [10-mvp-design](10-mvp-design.md) | MVP 설계: 인게임 질의 → `claude -p` → 표시, 전송 경로 확정 |
-| [11-mvp-contract](11-mvp-contract.md) | 애드온 ↔ 백엔드 계약 (v1.0 ~ v11.0, 계약 변경 이력 = 기능 이력) |
+| [11-mvp-contract](11-mvp-contract.md) | 애드온 ↔ 백엔드 계약 (v1.0 ~ v13.4, 계약 변경 이력 = 기능 이력. 31절: NPC 종류 아이콘과 툴팁) |
 | [12-dashboard-contract](12-dashboard-contract.md) | 대시보드(로컬 웹 콘솔) 계약 |
 | [13-backlog](13-backlog.md) | 백로그: 응답 시간, 기능 후보 |
 | [14-local-db](14-local-db.md) | 로컬 DB: QuestieDB·wago 원천, 라이선스 단서, 스키마, 필터, 지명, 체인 |

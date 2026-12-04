@@ -5,12 +5,16 @@ QuestieDB 파생이라 퀘스트(q)·NPC(g)·아이템(i)만 있다. 기술(s)�
 """
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
 import threading
 from pathlib import Path
 
 KINDS = {"q": "quests", "g": "npcs", "i": "items"}
+# NPC 역할 아이콘 종류와 npc_flags 비트(QuestieDB 값, local_mcp.PLACE_FLAGS 와 같다. test_npc_kind 가 어긋남을 잡는다).
+# 위에서부터 먼저 맞는 것: 여관주인은 상인 비트(4)도 갖고 있어 inn 이 vendor 보다 앞이다.
+NPC_FLAG_KINDS = (("flight", 8), ("inn", 128), ("bank", 256), ("trainer", 16), ("vendor", 4))
 # UnitClass 토큰 → class_mask(1 << (ClassID-1)). classes 표가 없을 때만 쓰는 추정 [미검증]
 CLASS_BITS = {"WARRIOR": 1, "PALADIN": 2, "HUNTER": 4, "ROGUE": 8, "PRIEST": 16, "DEATHKNIGHT": 32, "SHAMAN": 64,
               "MAGE": 128, "WARLOCK": 256, "MONK": 512, "DRUID": 1024}
@@ -420,6 +424,128 @@ class LocalDb:
                             e["ko"] = ko                      # 클라이언트 API 제목이 우선(사용자 결정 2026-12-03)
             except sqlite3.Error:
                 continue
+        return out
+
+    # ---------- NPC 종류·툴팁 필드 (docs/11 31절) ----------
+    NPC_INFO_MAX = 64
+    NPC_SUB_MAX = 24
+    NPC_DG_MAX = 24
+
+    def _cols(self, table: str) -> frozenset:
+        """표의 실제 열(옛 스키마·시험용 최소 스키마에서 없는 열을 건너뛰기 위해). 표가 없으면 빈 집합."""
+        key = "cols:" + table
+        if key not in self._tables_cache:
+            try:
+                self._tables_cache[key] = frozenset(r[1] for r in self._q(f"PRAGMA table_info({table})"))
+            except sqlite3.Error:
+                self._tables_cache[key] = frozenset()
+        return self._tables_cache[key]
+
+    def _encounter_index(self) -> dict:
+        """{영어 이름 소문자: [(던전 id, 이름, 지도 id, 지도 이름, 'dungeon'|'raid')]} — dungeons.encounters 의 보스.
+        local_mcp._boss_npcs 와 같은 근사(DungeonEncounter 에 NPC id 가 없어 영어 이름으로 맞춘다). 던전/레이드 행만."""
+        if "enc_index" in self._tables_cache:
+            return self._tables_cache["enc_index"]
+        idx: dict = {}
+        cols = self._cols("dungeons")
+        if {"id", "name_ko", "instance_kind", "encounters"} <= cols:
+            sel = "id, name_ko, instance_kind, encounters, " + ("map_id" if "map_id" in cols else "NULL") + ", " + \
+                  ("map_ko" if "map_ko" in cols else "NULL")
+            try:
+                for did, ko, kind, enc, mid, mko in self._q(
+                        f"SELECT {sel} FROM dungeons WHERE instance_kind IN ('dungeon', 'raid')"):
+                    try:
+                        bosses = json.loads(enc or "[]")
+                    except ValueError:
+                        continue
+                    for b in bosses if isinstance(bosses, list) else []:
+                        en = b.get("name_en") if isinstance(b, dict) else None
+                        if isinstance(en, str) and en.strip():
+                            idx.setdefault(en.strip().lower(), []).append((did, ko, mid, mko, kind))
+            except sqlite3.Error:
+                idx = {}
+        self._tables_cache["enc_index"] = idx
+        return idx
+
+    @staticmethod
+    def _dungeon_of(cands: list):
+        """보스가 속한 던전 하나. 후보가 하나면 그 던전, 같은 지도를 공유하는 날개(검은바위 첨탑 하층/상층)면 지도 이름,
+        그 밖에 모호하면 None(던전 이름을 지어내지 않는다)."""
+        if not cands:
+            return None
+        dids = {c[0] for c in cands}
+        if len(dids) == 1:
+            _did, ko, mid, _mko, kind = cands[0]
+            return {"ids": dids, "maps": {mid} - {None}, "name": ko, "kind": kind}
+        maps = {c[2] for c in cands}
+        mko = {c[3] for c in cands}
+        if len(maps) == 1 and None not in maps and len(mko) == 1 and next(iter(mko)):
+            return {"ids": dids, "maps": maps, "name": next(iter(mko)), "kind": cands[0][4]}
+        return None
+
+    def _entrance(self, dg: dict):
+        """던전 입구 (ui_map_id, x, y): dungeon_entrances 에서 이 던전(또는 같은 인스턴스 지도) 행 하나. 없으면 None."""
+        if not {"id", "dungeon_id", "instance_map_id", "ui_map_id", "x", "y"} <= self._cols("dungeon_entrances"):
+            return None
+        ids, maps = sorted(dg["ids"]), sorted(dg["maps"])
+        where = " OR ".join([f"dungeon_id IN ({','.join('?' * len(ids))})"] +
+                            ([f"instance_map_id IN ({','.join('?' * len(maps))})"] if maps else []))
+        try:
+            r = self._q(f"SELECT ui_map_id, x, y FROM dungeon_entrances WHERE ({where}) AND ui_map_id IS NOT NULL "
+                        f"AND x IS NOT NULL AND y IS NOT NULL ORDER BY (dungeon_id IN ({','.join('?' * len(ids))})) DESC, id "
+                        f"LIMIT 1", ids + maps + ids)
+        except sqlite3.Error:
+            return None
+        return (int(r[0][0]), round(float(r[0][1]), 1), round(float(r[0][2]), 1)) if r else None
+
+    def npc_info(self, ids) -> dict:
+        """NPC id → 툴팁·아이콘용 선택 필드 {id: {nk?, cl?, lv?, lx?, sub?, dg?, dk?, entr?}} (없는 값은 키 자체가 없다).
+        nk 종류: boss(던전/레이드 보스 또는 rank 3) > flight > inn > bank > trainer > vendor, 그 밖의 일반 NPC 는 nk 없음.
+        cl = rank(1 엘리트, 2 희귀 엘리트, 3 보스, 4 희귀, 0 은 생략). lv/lx = 레벨 범위(1~100 만; 9999 같은 자리표시는 버림).
+        dg/dk = 소속 던전 이름과 종류(레이드면 'raid'), entr = 던전 입구 (ui_map_id, x, y). 필요한 열이 없는 DB 는 있는 열로만."""
+        want = sorted({i for i in ids if isinstance(i, int) and not isinstance(i, bool) and i > 0})[: self.NPC_INFO_MAX]
+        cols = self._cols("npcs")
+        if not want or "id" not in cols:
+            return {}
+        pick = ["id"] + [c for c in ("name_en", "level_min", "level_max", "rank", "subname_ko", "npc_flags") if c in cols]
+        try:
+            rows = self._q(f"SELECT {', '.join(pick)} FROM npcs WHERE id IN ({','.join('?' * len(want))})", want)
+        except sqlite3.Error:
+            return {}
+        enc = self._encounter_index() if "name_en" in pick else {}
+        out: dict = {}
+        for row in rows:
+            d = dict(zip(pick, row))
+            rank, flags = d.get("rank"), d.get("npc_flags")
+            info: dict = {}
+            lo, hi = d.get("level_min"), d.get("level_max")
+            if isinstance(lo, int) and 1 <= lo <= 100:
+                info["lv"] = lo
+                if isinstance(hi, int) and lo < hi <= 100:
+                    info["lx"] = hi
+            if isinstance(rank, int) and 1 <= rank <= 4:
+                info["cl"] = rank
+            sub = re.sub(r"\s+", " ", (d.get("subname_ko") or "").replace("\xa0", " ")).strip()
+            if sub:
+                info["sub"] = sub[: self.NPC_SUB_MAX]
+            cands = enc.get((d.get("name_en") or "").strip().lower(), []) if rank in (1, 2, 3) else []
+            if cands or rank == 3:
+                info["nk"] = "boss"
+            elif isinstance(flags, int):
+                kind = next((k for k, bit in NPC_FLAG_KINDS if flags & bit), None)
+                if kind:
+                    info["nk"] = kind
+            dg = self._dungeon_of(cands)
+            if dg:
+                if dg["name"]:
+                    info["dg"] = dg["name"][: self.NPC_DG_MAX]
+                    if dg["kind"] == "raid":
+                        info["dk"] = "raid"
+                entr = self._entrance(dg)
+                if entr:
+                    info["entr"] = entr
+            if info:
+                out[d["id"]] = info
         return out
 
     def ko(self, k: str, ident: int) -> str | None:

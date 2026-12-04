@@ -280,6 +280,21 @@
 .ic-fallback.ic-g { background: var(--ref-g); color: var(--surface); }
 .gref-g .gref-name { color: #ffb070; }
 .game-box .ic-fallback.ic-g { color: #ffb070; }
+/* NPC 종류 아이콘 (docs/11 31절): 12x12 마스크 SVG, 색은 토큰. 보스는 --err(붉은 주황)로 눈에 띄게. 상자는 .ic 의 어두운 바탕을 그대로 쓴다 */
+.ic-npc { --npc-ic: url("/static/assets/ic-npc.svg"); --npc-c: var(--ref-g); }
+.ic-npc::before {
+  content: ""; display: block; width: 76%; height: 76%; background: var(--npc-c);
+  -webkit-mask: var(--npc-ic) center / contain no-repeat; mask: var(--npc-ic) center / contain no-repeat;
+}
+.ic-npc-boss { --npc-ic: url("/static/assets/ic-npc-boss.svg"); --npc-c: var(--err); }
+.ic-npc-flight { --npc-ic: url("/static/assets/ic-npc-flight.svg"); }
+.ic-npc-inn { --npc-ic: url("/static/assets/ic-npc-inn.svg"); }
+.ic-npc-bank { --npc-ic: url("/static/assets/ic-npc-bank.svg"); }
+.ic-npc-trainer { --npc-ic: url("/static/assets/ic-npc-trainer.svg"); }
+.ic-npc-vendor { --npc-ic: url("/static/assets/ic-npc-vendor.svg"); }
+.ref-nk-boss { color: var(--err); }
+.ref-nk-boss .ref-kind { color: var(--err); }
+.gref-nk-boss .gref-name { color: #ff8a7a; }
 .ref-link { color: inherit; text-decoration: underline dotted 1px; text-underline-offset: 3px; }
 .ref-link:hover { text-decoration-style: solid; }
 .reftable .ref-loc { white-space: nowrap; font-family: var(--font-mono); }
