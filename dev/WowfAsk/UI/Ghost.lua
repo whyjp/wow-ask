@@ -84,6 +84,7 @@ function A.SetGhost(on, quiet)
     A.EndRename()
     call(U.input, "ClearFocus")   -- 이동 키가 입력줄에 먹히지 않게
     call(U.mem, "Hide")
+    call(U.settings, "Hide")
     call(U.confirm, "Hide")
     local wasBottom = A.AtBottom()
     U.ghost, U.ghostSaved = true, {}

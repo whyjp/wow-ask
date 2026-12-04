@@ -3,7 +3,7 @@
 -- 모든 외부 호출은 pcall 로 격리하며 실패해도 표준 동작은 그대로다. 상대 애드온 코드는 복사하지 않고 공개 전역만 호출한다.
 -- 어댑터 표: { id, alias(슬래시), name, addon(애드온 폴더명), state() -> "none"|"nofunc"|"active", detail(), navigateMap(map,x,y,name),
 --   followsQuest(퀘스트 추적을 스스로 따라가는 어댑터: 활성이면 다른 어댑터의 trackQuest 를 부르지 않는다),
---   trackQuest(questID) -> true|false, statusOnly(상태 표시만, 켜기/끄기 없음), nofuncText, activeText }
+--   trackQuest(questID) -> true|false, noEffect(효과 없음 표기), desc, nofuncShort(설정 화면용), nofuncText, activeText }
 -- 우선순위는 등록 순서다: 갓존슨 > Questie > Leatrix.
 WowfAsk = WowfAsk or {}
 local A = WowfAsk
@@ -31,6 +31,7 @@ function I.SetEnabled(id, on)
   local db = A.DB()
   if type(db.integrations) ~= "table" then db.integrations = {} end
   db.integrations[id] = on and true or false
+  if type(A.RefreshSettings) == "function" then pcall(A.RefreshSettings) end   -- 설정 화면과 슬래시는 같은 저장소(단일 진실)
 end
 
 -- "off" 설정 꺼짐 | "none" 상대 애드온 없음/비활성 | "nofunc" 감지됐으나 필요한 함수 없음 | "active"
@@ -81,6 +82,40 @@ function I.TrackQuest(questID)
   return nil
 end
 
+-- 설정 화면용: 연동 설정과 무관한 감지 상태. 미리 설정할 수 있도록 설정이 꺼져 있어도 실제 감지 결과를 돌려준다.
+function I.Detect(ad)
+  local ok, st = pcall(ad.state)
+  if not ok or type(st) ~= "string" then return "none" end
+  return st
+end
+
+-- 설치 여부: 설치돼 있으면 true, 아니면 false, 알 수 없으면 nil
+local function installed(name)
+  local ok, v = A.CallP("C_AddOns.DoesAddOnExist", name)
+  if ok and type(v) == "boolean" then return v end
+  return nil
+end
+
+-- 설정 화면 한 행의 상태 문구와 색 종류("ok"|"dim"|"warn")
+function I.RowStatus(ad)
+  local st = I.Detect(ad)
+  local on = I.Enabled(ad.id)
+  local text, kind
+  if st == "none" then
+    local ins = installed(ad.addon)
+    text = (ins == true and "설치됨, 꺼져 있음 (켜면 적용됩니다)") or (ins == false and "미설치") or "없음 또는 꺼져 있음"
+    kind = "dim"
+  elseif st == "nofunc" then
+    text = ad.nofuncShort or "감지됨, 연동 함수 없음"
+    kind = "warn"
+  else
+    text = "활성"
+    kind = "ok"
+  end
+  if ad.noEffect then text = text .. " · 효과 없음" end
+  return text .. " · 연동 " .. (on and "켜짐" or "꺼짐"), kind
+end
+
 function I.StatusText(ad)
   local st = I.State(ad)
   if st == "off" then return ad.name .. " 연동: 꺼짐 (/wask " .. ad.alias .. " on 으로 켭니다)" end
@@ -92,7 +127,6 @@ function I.StatusText(ad)
 end
 
 function I.Slash(ad, arg)
-  if ad.statusOnly then A.Print(I.StatusText(ad)); return end
   if arg == "on" then I.SetEnabled(ad.id, true); A.Print(ad.name .. " 연동을 켰습니다")
   elseif arg == "off" then I.SetEnabled(ad.id, false); A.Print(ad.name .. " 연동을 껐습니다 (/wask " .. ad.alias .. " on 으로 켭니다)")
   end
@@ -127,6 +161,7 @@ end
 
 I.Register({
   id = "godjohnson", alias = "gj", name = "갓존슨", addon = GJ_ADDON,
+  desc = "지도 칩 클릭 시 갓존슨 길안내를 함께 켭니다 (퀘스트는 갓존슨이 알아서 따라옵니다)", nofuncShort = "감지됨, 지도 안내 함수 없음",
   -- 갓존슨은 GJCompanion.IsOriginalAddonActive('Questie') 가 참이면 SuperTrack 훅을 달지 않는다(Navigation.lua:1443, 1462).
   -- 그때는 퀘스트를 따라가지 않는 것으로 보고 Questie 어댑터가 이어받게 한다. 함수가 없거나 오류면 따라가는 것으로 본다.
   followsQuest = function()
@@ -184,6 +219,7 @@ end
 
 I.Register({
   id = "questie", alias = "questie", name = "Questie", addon = QUESTIE_ADDON,
+  desc = "퀘스트 칩 클릭 시 퀘스트 로그 추적에 등록해 Questie 가 따라오게 합니다 (하나씩 전환, 갓존슨이 활성이면 쓰지 않음)", nofuncShort = "감지됨, 아직 준비 중이거나 추적 함수 없음",
   nofuncText = "아직 준비 중이거나 퀘스트 추적 함수(C_QuestLog.AddQuestWatch)가 없어 연동하지 않습니다",
   activeText = "퀘스트 칩 클릭 시 퀘스트 로그 추적에 추가(이전에 와스크가 추가한 퀘스트는 전환)해 Questie 가 따라오게 합니다(추적창, 추적창을 껐다면 지도 핀만)",
   state = function()
@@ -226,7 +262,8 @@ I.Register({
 -- 와스크 표준 동작이 이미 같은 API 를 쓰므로(UI/Refs.lua A.MapToRef) 호출할 것이 없다. 사용자 웨이포인트·퀘스트 추적 훅도 없다.
 ---------------------------------------------------------------------------
 I.Register({
-  id = "leatrix", alias = "leatrix", name = "Leatrix Maps", addon = "Leatrix_Maps", statusOnly = true,
+  id = "leatrix", alias = "leatrix", name = "Leatrix Maps", addon = "Leatrix_Maps", noEffect = true,
+  desc = "공개 인터페이스가 없어 연동할 기능이 없습니다 (감지만 합니다)", nofuncShort = "감지됨, 연동할 인터페이스 없음(지원 안 함)",
   nofuncText = "추적/길안내 공개 인터페이스가 없어 연동하지 않습니다 (표준 웨이포인트와 지도 열기는 그대로 Leatrix 지도에 표시됩니다)",
   state = function()
     if not addonLoaded("Leatrix_Maps") then return "none" end

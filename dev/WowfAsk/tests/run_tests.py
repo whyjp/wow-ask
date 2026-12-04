@@ -1559,7 +1559,7 @@ def sc_map_fallback():
     m.slash("leatrix")
     check("mf Leatrix: /wask leatrix = 감지 + 인터페이스 없음 안내", "Leatrix Maps 연동: Leatrix Maps" in m.chat[-1] and "공개 인터페이스가 없어" in m.chat[-1], m.chat[-1])
     m.slash("leatrix off")
-    check("mf Leatrix: on/off 없음(상태만, 설정 저장 안 함)", "integrations" not in m.to_py(m.g.WowfAskDB) or "leatrix" not in m.to_py(m.g.WowfAskDB)["integrations"], str(m.to_py(m.g.WowfAskDB).get("integrations")))
+    check("mf Leatrix: 끄기 저장(효과는 없지만 설정 일관)", m.to_py(m.g.WowfAskDB)["integrations"]["leatrix"] is False and "꺼짐" in m.chat[-1], m.chat[-1])
     common("mf_ltm", m)
     # 7. Questie + Leatrix 같이
     m = npc_mock("mf_both", lua=QUESTIE_LUA + LEATRIX_LUA)
@@ -1629,6 +1629,86 @@ def sc_map_fallback():
     # TOC
     toc = open(os.path.join(ADDON, "WowfAsk.toc"), encoding="utf-8").read()
     check("mf TOC: OptionalDeps 에 갓존슨, Questie, Leatrix_Maps 폴더명", "## OptionalDeps: GodJohnsonGoldBorder, Questie, Leatrix_Maps" in toc)
+
+
+def SROWS(u):
+    return [u.setRows[i] for i in (1, 2, 3)]
+
+
+def sc_settings():
+    print("[settings] 설정 > 연동: 화면 생성/열기/닫기, 세 행 상태, 토글-저장-슬래시 일치, 미설치 미리 설정, 이후 적용, Leatrix 효과 없음, 전투 중 열기")
+    # 1. 아무 애드온도 없음 (+ DoesAddOnExist 로 미설치 구분)
+    m = npc_mock("set_none", lua='C_AddOns.DoesAddOnExist = function(n) return n == "Questie" end')
+    check("settings: 버튼 존재, 처음엔 화면 없음", A(m).ui.setBtn is not None and A(m).ui.settings is None)
+    m.slash("설정")
+    u = A(m).ui
+    check("settings: /wask 설정 -> 화면 열림, 행 3개(갓존슨, Questie, Leatrix Maps)", u.settings._shown is True and [text(r.name) for r in SROWS(u)] == ["갓존슨", "Questie", "Leatrix Maps"], str([text(r.name) for r in SROWS(u)]))
+    st = [text(r.status) for r in SROWS(u)]
+    check("settings: 상태 문구(미설치 / 설치됨 꺼져 있음 / 미설치+효과 없음), 연동 켜짐 기본",
+          st[0] == "미설치 · 연동 켜짐" and st[1].startswith("설치됨, 꺼져 있음") and st[1].endswith("연동 켜짐") and st[2] == "미설치 · 효과 없음 · 연동 켜짐", str(st))
+    check("settings: 기본 체크 켜짐(저장값 없음=켜짐), 한 줄 설명 3개", all(r.check._checked is True for r in SROWS(u)) and all(text(r.desc) != "" for r in SROWS(u)), str([r.check._checked for r in SROWS(u)]))
+    check("settings: 층 표 일치", not z_table_errors(m), str(z_table_errors(m)[:3]))
+    # 2. 토글 -> 저장 -> 슬래시와 일치 (애드온 없어도 미리 설정)
+    q = u.setRows[2]
+    q.check.Click(q.check)
+    db = m.to_py(m.g.WowfAskDB)
+    check("settings: 미설치 상태에서 끄기 -> integrations.questie=false 저장, 행 상태 갱신", db["integrations"]["questie"] is False and text(q.status).endswith("연동 꺼짐"), str(db.get("integrations")))
+    m.slash("questie")
+    check("settings: 슬래시 /wask questie 도 같은 값(꺼짐)", "꺼짐" in m.chat[-1], m.chat[-1])
+    m.slash("questie on")
+    check("settings: 슬래시로 켜면 화면도 즉시 갱신(체크·문구)", q.check._checked is True and text(q.status).endswith("연동 켜짐"), text(q.status))
+    g = u.setRows[1]
+    g.check.Click(g.check)
+    m.slash("gj")
+    check("settings: 갓존슨 끄기 -> /wask gj 와 일치", m.to_py(m.g.WowfAskDB)["integrations"]["godjohnson"] is False and "꺼짐" in m.chat[-1], m.chat[-1])
+    lx = u.setRows[3]
+    lx.check.Click(lx.check)
+    check("settings: Leatrix 토글 저장 + '효과 없음' 유지", m.to_py(m.g.WowfAskDB)["integrations"]["leatrix"] is False and "효과 없음" in text(lx.status), text(lx.status))
+    # 3. 닫기 / 다시 열기 / options 별칭 / 기억 패널 배타
+    u.setClose.Click(u.setClose)
+    check("settings: 닫기 버튼", u.settings._shown is False)
+    m.slash("options")
+    check("settings: /wask options 로 다시 열림, 열 때 상태 갱신(체크 반영)", u.settings._shown is True and u.setRows[1].check._checked is False and u.setRows[2].check._checked is True)
+    A(m).ToggleMemory()
+    check("settings: 기억 패널을 열면 설정 화면은 닫힘", u.settings._shown is False and u.mem._shown is True)
+    m.slash("설정")
+    check("settings: 설정을 열면 기억 패널은 닫힘", u.settings._shown is True and u.mem._shown is False)
+    u.setBtn.Click(u.setBtn)
+    check("settings: 제목 줄 버튼으로 닫힘", u.settings._shown is False)
+    common("settings_none", m)
+    # 4. 미리 켜 둔 설정이 애드온이 생긴 뒤 적용된다: 끈 채로 시작 -> 나중에 Questie 가 준비됨
+    m = npc_mock("set_later")
+    m.slash("설정")
+    u = A(m).ui
+    q = u.setRows[2]
+    q.check.Click(q.check)
+    qc = chip_of(m, "q", 103)
+    m.lua.execute(QUESTIE_LUA)
+    qc._scripts.OnClick(qc)
+    check("settings: 미설치 때 끈 설정은 Questie 가 생겨도 유지(호출 없음)", "AddQuestWatch:103" not in calls(m))
+    u.settings and m.slash("설정")
+    m.slash("설정")
+    check("settings: 화면 다시 열면 Questie 활성 + 연동 꺼짐 표기", text(u.setRows[2].status) == "활성 · 연동 꺼짐", text(u.setRows[2].status))
+    q.check.Click(q.check)
+    qc._scripts.OnClick(qc)
+    check("settings: 화면에서 켜면 바로 적용(AddQuestWatch)", "AddQuestWatch:103" in calls(m) and text(u.setRows[2].status) == "활성 · 연동 켜짐", str(calls(m)[-3:]))
+    # 5. 처음부터 켜진 채(저장값 true)와 갓존슨 활성 표시
+    m = npc_mock("set_gj", lua=GJ_LUA + QUESTIE_LUA)
+    m.slash("설정")
+    u = A(m).ui
+    check("settings: 갓존슨/Questie 활성 표시, Leatrix 미설치", text(u.setRows[1].status) == "활성 · 연동 켜짐" and text(u.setRows[2].status) == "활성 · 연동 켜짐", str([text(r.status) for r in SROWS(u)]))
+    # 6. Leatrix 감지됨: 효과 없음
+    m = npc_mock("set_ltm", lua=LEATRIX_LUA)
+    m.slash("설정")
+    u = A(m).ui
+    check("settings: Leatrix 감지 -> 지원 안 함 사유 + 효과 없음", "연동할 인터페이스 없음" in text(u.setRows[3].status) and "효과 없음" in text(u.setRows[3].status), text(u.setRows[3].status))
+    # 7. 전투 중 열기
+    m = npc_mock("set_combat")
+    m.mock.combat = True
+    m.slash("설정")
+    check("settings: 전투 중에도 열림(보호 프레임 아님)", A(m).ui.settings._shown is True)
+    m.mock.combat = False
+    common("settings_combat", m)
 
 
 def sc_waypoint_fallback():
@@ -4689,7 +4769,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("icon_priority", sc_icon_priority), ("locale_en", sc_locale_en), ("single_lang", sc_single_lang_ko),
              ("icon_fallback", sc_icon_fallback), ("chips_always", sc_chips_always), ("quest_view", sc_quest_view), ("quest_tip", sc_quest_tip), ("quest_alt", sc_quest_alt), ("quest_target", sc_quest_target), ("mappoint", sc_mappoint), ("items", sc_items), ("progress", sc_progress),
              ("quest_pois", sc_quest_pois), ("scrollbar", sc_scrollbar), ("npc", sc_npc),
-             ("waypoint_fallback", sc_waypoint_fallback), ("godjohnson", sc_godjohnson), ("map_fallback", sc_map_fallback), ("long_answer", sc_long_answer),
+             ("waypoint_fallback", sc_waypoint_fallback), ("godjohnson", sc_godjohnson), ("map_fallback", sc_map_fallback), ("settings", sc_settings), ("long_answer", sc_long_answer),
              ("state_push", sc_state_push), ("state_split", sc_state_split), ("state_combat_want", sc_state_combat_want),
              ("state_taxi", sc_state_taxi), ("state_dirty", sc_state_dirty), ("state_panel", sc_state_panel),
              ("rpc_rules", sc_rpc_rules), ("rpc_exec", sc_rpc_exec), ("rpc_guard", sc_rpc_guard), ("state_budget", sc_state_budget),
