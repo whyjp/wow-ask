@@ -106,6 +106,7 @@
     follow: !params.get('qid'),
     snapshotDone: false,
     connected: false,
+    connecting: true,     // 첫 연결 시도 중에는 '끊김'(빨강)이 아니라 '연결 중'(중립)으로 보인다
     ctxOpen: new Set(),
     consolePaused: false,
   };
@@ -910,9 +911,10 @@
   function renderTopbar() {
     const st = S.state;
     const conn = $('conn');
-    conn.textContent = S.connected ? '서버 연결됨 ●' : '서버 연결 끊김 ○';
+    const wait = !S.connected && S.connecting;
+    conn.textContent = S.connected ? '서버 연결됨 ●' : wait ? '연결 중' : '서버 연결 끊김 ○';
     conn.className = `badge ${S.connected ? 'badge-on' : 'badge-off'}`;
-    conn.title = S.connected ? '서버와 실시간 연결 중' : '서버와 연결이 끊겼습니다. 자동으로 다시 연결합니다';
+    conn.title = S.connected ? '서버와 실시간 연결 중' : wait ? '서버에 연결하는 중입니다' : '서버와 연결이 끊겼습니다. 자동으로 다시 연결합니다';
     const game = $('game');
     if (st && st.game) {
       game.textContent = st.game.connected ? '게임 연결됨' : '게임 응답 없음';
@@ -2525,7 +2527,9 @@
   let watchdog = null;
   let reconnectTimer = null;
   function setConnected(on) {
-    if (S.connected === on) return;
+    const first = !on && S.connecting;
+    if (!on) S.connecting = false;
+    if (S.connected === on && !first) return;
     S.connected = on;
     renderTopbar();
     pushLog({ t: nowSrv(), level: on ? 'info' : 'warn', msg: on ? '서버에 연결했습니다' : '서버 연결이 끊겼습니다. 다시 연결합니다', src: '화면' });
@@ -2603,11 +2607,61 @@
     });
   }
 
+  // ------------------------------------------------------------------ 탭 전환 스냅샷
+  // 보기(탭)를 바꾸면 페이지를 새로 읽는다. 직전 화면의 상태·질문 목록을 sessionStorage 에 넘겨 두면
+  // 첫 그림부터 내용이 차 있고(빈 틀 → 채움 번쩍임, 연결 배지 빨강 → 초록 번쩍임 제거) 이어서 서버가 최신 값으로 바로잡는다.
+  const SNAP_KEY = 'wowf-snap';
+  const SNAP_TTL_MS = 60000;
+  function saveSnap() {
+    try {
+      const qid = currentQid();
+      const d = qid ? S.details.get(qid) : null;
+      let detail = d && !d.missing ? [qid, d] : null;
+      let mem = M.pid && M.prof ? { pid: M.pid, prof: M.prof } : null;
+      if (!detail || !mem) {   // 질문 상세·메모리가 없는 보기(콘솔·통계 등)를 거쳐도 직전 값을 이어 넘긴다
+        const old = JSON.parse(sessionStorage.getItem(SNAP_KEY) || 'null');
+        if (!detail && old && old.detail && old.detail[0] === qid) detail = old.detail;
+        if (!mem && old && old.mem) mem = old.mem;
+      }
+      sessionStorage.setItem(SNAP_KEY, JSON.stringify({
+        at: Date.now(), connected: S.connected, state: S.state, offset: S.offset,
+        queries: [...S.queries.values()].slice(-50),
+        detail,
+        mem,
+      }));
+    } catch (_) { /* 저장 못 해도 화면은 정상: 다음 보기가 빈 틀에서 시작할 뿐 */ }
+  }
+  function loadSnap() {
+    try {
+      const snap = JSON.parse(sessionStorage.getItem(SNAP_KEY) || 'null');
+      if (!snap || Date.now() - snap.at > SNAP_TTL_MS) return;
+      if (snap.state) S.state = snap.state;
+      if (num(snap.offset) !== null) S.offset = snap.offset;
+      S.connected = snap.connected === true;
+      for (const q of arr(snap.queries)) if (q && q.qid) S.queries.set(q.qid, q);
+      if (snap.detail && snap.detail[0]) {
+        S.details.set(snap.detail[0], snap.detail[1]);
+        rememberEntities(snap.detail[1].entities);
+        mergeAnswers(snap.detail[0], snap.detail[1].answers);
+        mergeProgress(snap.detail[0], snap.detail[1]);
+      }
+      if (snap.mem && PID_RE.test(str(snap.mem.pid)) && snap.mem.prof && typeof snap.mem.prof === 'object') {
+        M.pid = snap.mem.pid; M.prof = snap.mem.prof;
+      }
+      // rAF 로 미루지 않고 바로 그린다: 첫 그림이 빈 틀이면 내용이 채워지며 아래 패널이 밀리는(레이아웃 시프트) 번쩍임이 생긴다
+      for (const n of ['report', 'queries', 'stats', 'memory']) if (panels[n]) RENDER[n]();
+    } catch (_) { /* 깨진 스냅샷은 무시 */ }
+  }
+
   // ------------------------------------------------------------------ 시작
   function start() {
     initTheme();
     buildNav();
     buildLayout();
+    loadSnap();
+    // 탭을 누르는 순간 저장한다: 페이지를 떠나면 브라우저가 SSE 를 먼저 끊어 pagehide 시점엔 '끊김'으로 보이기 때문
+    $('views').addEventListener('click', saveSnap);
+    window.addEventListener('pagehide', () => { if (S.connected) saveSnap(); });
     renderTopbar();
     tick();
     setInterval(tick, 1000);

@@ -247,7 +247,19 @@ class Handler(BaseHTTPRequestHandler):
         ctype = CTYPES.get(p.suffix.lower())
         if not ctype:
             return self._error(404, "not found")
-        self._send(200, p.read_bytes(), ctype, api=False, extra={"Cache-Control": "no-cache"})
+        data = p.read_bytes()
+        # 탭(보기)을 바꾸면 페이지를 새로 읽으므로 글꼴(590KB)·질감 SVG 를 매번 다시 받지 않게 한다.
+        # 화면 코드(html/js/css)는 ETag 재검증(304), 글꼴과 에셋은 1시간 캐시(글꼴 교체·질감 늦게 깔림으로 번쩍이는 것을 막음)
+        etag = '"%x-%x"' % (p.stat().st_mtime_ns, len(data))
+        cc = "max-age=3600" if sub else "no-cache"
+        if self.headers.get("If-None-Match") == etag:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", cc)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        self._send(200, data, ctype, api=False, extra={"Cache-Control": cc, "ETag": etag})
 
     # ---------- 이름 조회 ----------
     def _names(self, q: dict):
