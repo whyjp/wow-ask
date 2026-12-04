@@ -3168,6 +3168,30 @@
      ]
     ]
    ]
+  },
+  {
+   "id": "item-multi-set",
+   "trap": "여러 세트에 든 아이템(221785: 세트 1664·1700)은 세트를 모두 준다",
+   "tool": "local_item",
+   "args": {
+    "id": 221785
+   },
+   "expect": [
+    [
+     "eq",
+     "item_set.id",
+     1664
+    ],
+    [
+     "has",
+     "other_sets[].id",
+     1700
+    ],
+    [
+     "exists",
+     "item_set_note"
+    ]
+   ]
   }
  ]
 }
