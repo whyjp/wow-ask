@@ -848,7 +848,8 @@ class LocalServer:
             raise ToolError(f"limit 는 1~{MAX_LIMIT} 정수여야 합니다.")
         hits = self._search(q.strip(), kind, limit)
         res = {"source": self.db.source(), **self._faction_info(), "query": q.strip(), "count": len(hits), "results": hits}
-        if kind == "quest" and self._area_named(q) is not None:      # 퀘스트 이름이 아니라 지역 이름이 맞는다
+        area, exact = self._area_lookup(q) if kind == "quest" else (None, False)
+        if area is not None and (exact or len(hits) <= 2):      # 지역 이름과 정확히 같거나, 줄임 이름인데 검색 결과가 적을 때만
             res["notes"] = ["지역 이름이면 local_zone_quests 사용"]
         return fit(res)
 
@@ -1160,9 +1161,9 @@ class LocalServer:
         self._fdb_item(iid, body)
         ro = self._reward_of(iid)
         if ro:                                   # 맨 끝 키: 이 아이템을 보상으로 주는 퀘스트(quests.reward_items 역색인, 최대 5건)
-            body["reward_of"] = ro["items"]
             if ro["total"] > len(ro["items"]):
                 body["reward_of_total"] = ro["total"]
+            body["reward_of"] = ro["items"]      # reward_of 가 항상 맨 끝(reward_of_total 은 그 앞)
         return self._wrap("item", body, cands)
 
     REWARD_OF_MAX = 5
@@ -3512,19 +3513,68 @@ class LocalServer:
 
     ZC_MAX, ZC_STEPS, ZC_MIN = 5, 8, 3
 
+    # 지역 이름 별칭: 한국어 첫 낱말이 이 어미로 끝나면 수식어('죽음의', '불모의')라 지역 이름으로 보지 않는다
+    _ALIAS_KO_BAD_END = "의은는진운인한된"
+    _ALIAS_EN_STOP = {"eastern", "western", "northern", "southern", "burning", "searing", "blasted", "sunken", "drowned",
+                      "thousand", "molten", "wailing", "forgotten", "scarlet", "ancient"}
+    ALIAS_MIN = 3
+
+    def _area_names(self) -> list[dict]:
+        c = getattr(self, "_area_name_cache", None)
+        if c is None:
+            cnt = {r[0]: r[1] for r in self.db.q("SELECT zone_id, COUNT(*) FROM quests WHERE zone_id > 0 GROUP BY zone_id")}
+            c = [{"id": r["id"], "ko": (r["name_ko"] or "").strip(), "en": (r["name_en"] or "").strip(),
+                  "quests": cnt.get(r["id"], 0)}
+                 for r in self.db.q("SELECT id, name_ko, name_en FROM areas WHERE kind='area' ORDER BY id")]
+            self._area_name_cache = c
+        return c
+
+    @classmethod
+    def _alias_keys(cls, a: dict) -> set:
+        """정확 일치 말고 줄여 부르는 이름: 한국어 이름의 첫 낱말(3자 이상, 수식어 어미 아님), 영어 이름의 첫 낱말
+        ('Mount '·'The ' 뺀 뒤, 5자 이상, 방위·수식어 제외)과 'Mount ' 뺀 이름 전체(Hyjal)."""
+        keys = set()
+        ko = a["ko"].split()
+        if len(ko) > 1 and len(ko[0]) >= cls.ALIAS_MIN and ko[0][-1] not in cls._ALIAS_KO_BAD_END and ":" not in ko[0]:
+            keys.add(ko[0].casefold())
+        en = a["en"]
+        for pre in ("Mount ", "The "):
+            if en.startswith(pre):
+                en = en[len(pre):]
+        if en and en != a["en"]:
+            keys.add(en.casefold())
+        w = en.split()
+        if len(w) > 1 and len(w[0]) >= 5 and w[0].casefold() not in cls._ALIAS_EN_STOP and ":" not in w[0]:
+            keys.add(w[0].casefold())
+        return keys
+
     def _area_named(self, q: str) -> dict | None:
-        """q 가 지역 이름과 정확히 같거나 그 앞부분이면 그 지역(없으면 None). 지역 해석은 local_zone_quests 와 같다(_zq_area)."""
+        return self._area_lookup(q)[0]
+
+    def _area_lookup(self, q: str) -> tuple[dict | None, bool]:
+        """(지역, 정확 일치 여부). q 가 지역 이름이면 그 지역, 아니면 None. 정확 일치(대소문자 무시, 한국어·영어)가 먼저고, 없으면 별칭
+        (_alias_keys: 3자 이상, 퀘스트가 붙은 지역이 하나뿐일 때만). 짧은 입력('산', '숲')이나 모호한 입력은 지역으로 보지 않는다.
+        찾은 지역 행은 local_place/local_zone_quests 와 같은 areas 표(_area)다."""
         q = (q or "").strip()
         if not q or q.isdigit() or not self._has("areas"):
-            return None
-        try:
-            a, _ = self._zq_area({"zone": q})
-        except ToolError:
-            return None
+            return None, False
         low = q.casefold()
-        if any(isinstance(a.get(k), str) and a[k].casefold().startswith(low) for k in ("name_ko", "name_en")):
-            return a
-        return None
+        names = self._area_names()
+        cand = [a for a in names if low in (a["ko"].casefold(), a["en"].casefold())]
+        exact = bool(cand)
+        if cand:
+            withq = [a for a in cand if a["quests"] > 0]
+            if len(withq) > 1:
+                return None, False                                # 같은 이름에 퀘스트가 붙은 지역이 둘 이상: 모호
+            pick = withq[0] if withq else cand[0]
+        else:
+            if len(q.replace(" ", "")) < self.ALIAS_MIN:
+                return None, False
+            cand = [a for a in names if a["quests"] > 0 and low in self._alias_keys(a)]
+            if len(cand) != 1:
+                return None, False
+            pick = cand[0]
+        return self._area(pick["id"]), exact
 
     def _zone_chains(self, name: str) -> dict | None:
         """큐레이션 체인이 없을 때 폴백: name 이 지역 이름이면 그 지역(하위 지역 포함)에서 선행 관계가 이어진 퀘스트 3개 이상 체인 후보.
