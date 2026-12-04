@@ -194,18 +194,18 @@ mock 애드온(A의 mock) + B의 서비스(가짜 runner) + 로그 버퍼링 모
 
 ## 12. 개정 v2.0: 에이전트다운 말풍선 채팅 UI와 대화 이어가기
 
-목표 형태: ChatGPT/Claude 같은 **대화 스레드**. 사용자 말풍선은 오른쪽, 도우미 말풍선은 왼쪽, 아래에 입력 칸. 프리셋 버튼은 "추천 질문 칩"이 된다.
+목표 형태: ChatGPT/Claude 같은 **대화 스레드**. 사용자 말풍선은 오른쪽, 도우미 말풍선은 왼쪽, 아래에 입력 칸. 프리셋 버튼은 "추천 질문" 버튼으로 바뀐다.
 
 ### 12.1 화면 구성 (A)
 위에서 아래로:
 1. **헤더**: 제목 `포에버 도우미`, 오른쪽에 `대화 지우기`(작은 글자 버튼)와 닫기 X. 아래 한 줄에 캐릭터 요약(`고등 마법원 스카이본 · 마법사 · 25레벨 · 얼라이언스` 같은 표시용 문자열)과 현재 위치.
 2. **대화 영역**(스크롤): 말풍선이 쌓인다. 마우스 휠로 스크롤, 새 메시지가 오면 맨 아래로 자동 스크롤(사용자가 위로 올려 둔 상태면 유지하고 `↓ 새 답변` 버튼 표시).
-3. **추천 질문 칩**(대화 영역 위나 입력 칸 바로 위의 가로 줄): `추천 사냥터`, `다음 레벨 성장`, 그리고 대화가 비어 있을 때만 보이는 예시 칩 2~3개(`지금 위치에서 할 퀘스트`, `이 직업의 다음 목표` 등, 누르면 그 문장이 `ask`로 전송).
+3. **추천 질문 버튼**(대화 영역 위나 입력 칸 바로 위의 가로 줄): `추천 사냥터`, `다음 레벨 성장`, 그리고 대화가 비어 있을 때만 보이는 예시 버튼 2~3개(`지금 위치에서 할 퀘스트`, `이 직업의 다음 목표` 등, 누르면 그 문장이 `ask`로 전송).
 4. **입력 줄**: 한 줄 EditBox + `전송` 버튼, Enter 전송, 200자 제한과 글자 수 표시. 빈 입력이면 비활성. `위치·상태 정보 포함` 체크박스와 `i` 버튼(전송 정보 미리보기 펼치기/접기, 기본 접힘).
 5. **상태 줄**: `슬롯 남음 N/64`, 슬롯 복구 버튼(필요할 때).
 
 ### 12.2 말풍선 (A)
-- **사용자 말풍선**: 오른쪽 정렬, 포인트 색 배경(어두운 파랑 계열), 흰 글자. 프리셋 칩으로 보낸 경우 칩 이름이 질문 문장이 된다(`추천 사냥터`, `다음 레벨 성장`).
+- **사용자 말풍선**: 오른쪽 정렬, 포인트 색 배경(어두운 파랑 계열), 흰 글자. 프리셋 버튼으로 보낸 경우 버튼 이름이 질문 문장이 된다(`추천 사냥터`, `다음 레벨 성장`).
 - **도우미 말풍선**: 왼쪽 정렬, 어두운 회색 배경, 왼쪽 위에 작은 아바타 사각형(`WF` 글자 또는 게임 아이콘 텍스처). 본문은 백엔드가 준 `lines` 최대 3줄(줄바꿈 유지). 아래에 작은 글씨 `신뢰도 높음 · wowdb · 캐시 · 12초` 같은 한 줄. `conf=low`이면 `근거가 약합니다` 한 줄을 노란 글씨로.
 - **조회 중 말풍선**: 도우미 말풍선 자리에 `생각하는 중` + 점 세 개가 순환(`.`, `..`, `...`, 0.4초 간격) + 경과 초. 말풍선 아래에 `취소` 링크 글자.
 - **오류 말풍선**: 도우미 말풍선이되 붉은 계열 테두리, 한국어 오류 문구와 `다시 시도` 링크(같은 질문을 재전송).
@@ -248,7 +248,7 @@ refs = {
 - **인라인 치환**: 말풍선 본문의 토큰을 `|T<ic>:16:16:0:0|t 이름`으로 바꾼다(`ic`가 없으면 아이콘 없이 이름만). 색: 기술 파랑(`|cff71d5ff`), 아이템 품질 색 없이 연한 초록, 퀘스트 노랑. 치환 뒤 값 표기 `(Lv 4)`, 퀘스트는 `(Lv 24)`, 아이템은 `(템렙 5)`를 이름 뒤에 작은 회색으로.
 - **한글 이름 얻는 순서**: `refs.ko` → 애드온 이름 사전(`WowfAskDB.names["s116"]`) → 클라이언트 API → `refs.n`(영어). 클라이언트 API: 기술 `C_Spell.GetSpellName(id)`(없으면 `GetSpellInfo`), 아이템 `C_Item.GetItemNameByID(id)`(없으면 `GetItemInfo`; 비동기라 `GET_ITEM_INFO_RECEIVED`에서 말풍선을 다시 그림), 퀘스트 `C_QuestLog.GetTitleForQuestID(id)`(없으면 `C_QuestLog.RequestLoadQuestByID(id)`를 부르고 `QUEST_DATA_LOAD_RESULT`에서 다시 그림). 아이콘은 `ic`가 없을 때 기술 `C_Spell.GetSpellTexture(id)`, 아이템 `C_Item.GetItemIconByID(id)`.
 - 모든 반환값은 시크릿 값 검사 통과 후 사용(10절). 말풍선 높이는 치환 후 다시 계산.
-- **참조 칩 줄**: 도우미 말풍선 아래에 `refs` 아이콘 버튼들(24x24, 퀘스트는 `!` 모양 텍스처 `Interface\GossipFrame\AvailableQuestIcon`). 마우스를 올리면 `GameTooltip`: 기술 `SetSpellByID(id)`, 아이템 `SetItemByID(id)`(`SetHyperlink("item:id")` 폴백), 퀘스트는 한글 제목, `레벨 N (최소 레벨 M)`, 영어 원제 한 줄. 툴팁 호출은 pcall. **진행 중(퀘스트 로그에 있음) 퀘스트**는 레벨 줄 다음에 상태 줄(`진행 중` 노랑 / `완료 (제출 가능)` 초록 / `실패` 빨강)과 목표별 줄(클라이언트 `text` 우선, 진행 수치가 없고 `numRequired`가 2 이상이면 `: n/m` 보충, 완료 목표 초록·미완료 회백, wrap)을 넣는다. 목표는 최대 8줄(넘으면 7줄 + `… 외 N개`), 목표가 없는 퀘스트는 상태 줄만. 조회는 마우스오버 때 그 퀘스트 하나만: `C_QuestLog.GetQuestObjectives(id)`, 없으면 `GetQuestLogIndexByID`/`C_QuestLog.GetLogIndexForQuestID` + `GetNumQuestLeaderBoards`/`GetQuestLogLeaderBoard`; 상태는 `C_QuestLog.IsComplete`/`IsFailed`(없으면 `GetQuestLogTitle`의 isComplete). 모두 pcall + 시크릿 값 필터, 읽지 못하면 이 구역 없이 기존 툴팁 그대로. 진행 중이 아니거나 완료한 퀘스트의 툴팁은 변하지 않는다.
+- **참조 버튼 줄**: 도우미 말풍선 아래에 `refs` 아이콘들(24x24, 퀘스트는 `!` 모양 텍스처 `Interface\GossipFrame\AvailableQuestIcon`). 마우스를 올리면 `GameTooltip`: 기술 `SetSpellByID(id)`, 아이템 `SetItemByID(id)`(`SetHyperlink("item:id")` 폴백), 퀘스트는 한글 제목, `레벨 N (최소 레벨 M)`, 영어 원제 한 줄. 툴팁 호출은 pcall. **진행 중(퀘스트 로그에 있음) 퀘스트**는 레벨 줄 다음에 상태 줄(`진행 중` 노랑 / `완료 (제출 가능)` 초록 / `실패` 빨강)과 목표별 줄(클라이언트 `text` 우선, 진행 수치가 없고 `numRequired`가 2 이상이면 `: n/m` 보충, 완료 목표 초록·미완료 회백, wrap)을 넣는다. 목표는 최대 8줄(넘으면 7줄 + `… 외 N개`), 목표가 없는 퀘스트는 상태 줄만. 조회는 마우스오버 때 그 퀘스트 하나만: `C_QuestLog.GetQuestObjectives(id)`, 없으면 `GetQuestLogIndexByID`/`C_QuestLog.GetLogIndexForQuestID` + `GetNumQuestLeaderBoards`/`GetQuestLogLeaderBoard`; 상태는 `C_QuestLog.IsComplete`/`IsFailed`(없으면 `GetQuestLogTitle`의 isComplete). 모두 pcall + 시크릿 값 필터, 읽지 못하면 이 구역 없이 기존 툴팁 그대로. 진행 중이 아니거나 완료한 퀘스트의 툴팁은 변하지 않는다.
 - 슬롯 로드 직후 이름을 얻을 수 있는 것은 즉시, 나머지는 비동기 갱신. 끝까지 못 얻으면 영어 `n`.
 - 대화 저장(`WowfAskDB.chat`)에는 토큰이 든 원문과 refs를 저장하고 복원 때 다시 치환한다.
 
@@ -278,7 +278,7 @@ wowdb의 아이콘 파일 ID(`ic`)가 포에버 클라이언트의 파일 ID와 
 - **아이템**: `C_Item.GetItemIconByID(id)` 또는 `GetItemIcon(id)` → `C_Item.GetItemInfo(id)`/`GetItemInfo(id)`의 아이콘 → 없으면 `ic`. 아이템 데이터는 `C_Item.RequestLoadItemDataByID(id)`로 요청하고 `GET_ITEM_INFO_RECEIVED`와 `ITEM_DATA_LOAD_RESULT` 둘 다에서 다시 그린다.
 - **퀘스트**: 퀘스트 전용 텍스처(없으면 `ic`). 퀘스트 아이콘은 상태별: 로그에 없고 미완료(아직 안 받음) = 회색 `?`(`GossipFrame\IncompleteQuestIcon`), 로그에 있음(받음) = 노란 `!`(`AvailableQuestIcon`), 완료(`C_QuestLog.IsQuestFlaggedCompleted`) = 노란 `!`에 초록 틴트. 표는 `Chat/Refs.lua`의 `A.QUEST_STATE_ICON` 한 곳, 상태는 `A.QuestInLog`/`A.QuestDone`만 쓰고 다음 레이아웃에서 갱신된다.
 - 인라인은 `|T<텍스처>:16:16:0:0|t`, 텍스처는 파일 ID(숫자) 또는 경로 문자열 둘 다 허용. 아이콘을 끝까지 못 얻으면 물음표 대신 **아이콘 자리를 비우지 말고** 종류 글자(`기`, `템`, `퀘`)를 작은 사각형에 그려 자리를 유지한다.
-- 칩 줄의 아이콘 버튼도 같은 우선순위. 아이콘이 늦게 도착하면 말풍선과 칩을 다시 그린다.
+- 버튼 줄의 아이콘도 같은 우선순위. 아이콘이 늦게 도착하면 말풍선과 버튼을 다시 그린다.
 
 ### 14.2 이름은 로케일 하나만 표기 (영문 병기 금지)
 - 표기 언어는 `GetLocale()`(= 질의의 `locale`)을 따른다. **`koKR`이면 한글만**, 영어 로케일이면 영어만. 한글 이름 옆에 영어 원제를 괄호나 작은 글씨로 함께 쓰지 않는다. 툴팁에도 영어 원제 줄을 넣지 않는다(게임 툴팁이 이미 현지화돼 있음).
@@ -332,10 +332,10 @@ wowdb의 아이콘 파일 ID(`ic`)가 포에버 클라이언트의 파일 ID와 
 - 해석기(`wowdb.py`)는 종류 `g`를 `giver`로 매핑한다.
 
 ### 16.3 애드온: 아이콘, 툴팁, 지도 바로가기 (A)
-- **NPC 참조 칩** `g`: 칩 아이콘은 퀘스트 말풍선 텍스처(`Interface\GossipFrame\AvailableQuestIcon`)에 종류 글자 `지`(지도)를 겹치거나, 아이콘 불가면 `지` 사각형. 인라인 이름은 클라이언트 현지화 이름(`GameTooltip:SetHyperlink("unit:Creature-0-0-0-0-<id>-0")`의 첫 줄을 pcall로 시도, 안 되면 `refs.n`)으로 단일 언어 표기. 값 표기 `(지역 이름 x, y)`: 지역 이름은 `C_Map.GetMapInfo(map).name`(클라이언트가 현지화).
+- **NPC 참조 버튼** `g`: 버튼 아이콘은 퀘스트 말풍선 텍스처(`Interface\GossipFrame\AvailableQuestIcon`)에 종류 글자 `지`(지도)를 겹치거나, 아이콘 불가면 `지` 사각형. 인라인 이름은 클라이언트 현지화 이름(`GameTooltip:SetHyperlink("unit:Creature-0-0-0-0-<id>-0")`의 첫 줄을 pcall로 시도, 안 되면 `refs.n`)으로 단일 언어 표기. 값 표기 `(지역 이름 x, y)`: 지역 이름은 `C_Map.GetMapInfo(map).name`(클라이언트가 현지화).
 - **툴팁**: NPC 이름, `지역 이름 (x, y)`, 안내 줄 `클릭하면 지도에 표시합니다`(웨이포인트 API가 있을 때) 또는 `이 클라이언트에서는 좌표만 표시합니다`.
 - **클릭 동작(하드웨어 이벤트, 비전투일 때만)**: 1순위 `C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(map, x/100, y/100))` 후 `C_SuperTrack.SetSuperTrackedUserWaypoint(true)`. 둘 중 하나라도 없으면 2순위로 `OpenWorldMap(map)`(가능할 때만, 전투 중 금지). 모두 pcall. 둘 다 안 되면 시스템 메시지로 `지역 이름 (x, y)`만 출력. 갓존슨 소스에 "애드온이 월드맵을 열면 전투 직전에 맵 값을 쓰는 오염 위험"이라는 주석이 있으므로 월드맵 열기는 **사용자 클릭 때만**, 자동 호출 금지. 결과(`지도에 표시했습니다`, `좌표만 표시합니다`, `전투 중에는 사용할 수 없습니다`)를 상태 줄에 한 줄로 알린다.
-- **퀘스트 칩**: 진행 중인 퀘스트(`WowfAskDB`의 현재 퀘스트 로그에 ID가 있음)이면 클릭 시 `C_SuperTrack.SetSuperTrackedQuestID(id)`(갓존슨이 같은 API를 사용). 없으면 툴팁만.
+- **퀘스트 버튼**: 진행 중인 퀘스트(`WowfAskDB`의 현재 퀘스트 로그에 ID가 있음)이면 클릭 시 `C_SuperTrack.SetSuperTrackedQuestID(id)`(갓존슨이 같은 API를 사용). 없으면 툴팁만.
 - **지역 이름 학습**: `refs`의 `map`에 대해 클라이언트가 준 지역 이름(`C_Map.GetMapInfo(map).name`)을 `NAMES` 프레임에 `m<map>=지역명`으로 보낸다(13.4와 같은 규칙, 영어와 다를 때만, `koKR`에서만).
 - **능력 보고**: `HELLO`에 `caps` 필드 추가: 비트 문자열 `wp`(SetUserWaypoint와 UiMapPoint 존재), `owm`(OpenWorldMap 존재), `sq`(SetSuperTrackedQuestID 존재), `un`(GameTooltip.SetHyperlink 존재) 각각 0/1, 예: `caps=wp1;owm1;sq1;un1`. 백엔드는 대시보드 상태에 기록한다.
 
@@ -392,7 +392,7 @@ wowdb의 아이콘 파일 ID(`ic`)가 포에버 클라이언트의 파일 ID와 
 | `talents` | 특성 트리 이름, 투자한 노드 `nodeID,rank` 최대 300, 미사용 포인트 | `C_ClassTalents`※, `C_Traits.GetConfigInfo`※, `C_SpecializationInfo`※ |
 | `equipment` | 슬롯 1~19의 아이템 ID와 아이템 링크의 인챈트·보석 ID, 평균 아이템 레벨 | `GetInventoryItemID/Link`※, `GetAverageItemLevel`? |
 | `stats` | 힘, 민첩, 체력, 지능, 정신, 공격력, 방어력, 최대 체력과 자원 | `UnitStat`※, `UnitAttackPower`※, `UnitArmor`※, `UnitHealthMax`, `UnitPowerMax` |
-| `reputation` | `factionID,standing,value,max,name,grade,total,parent,flags`: standing 1~8, value/max 는 그 단계 안의 값과 폭, total 절대 수치, grade 는 클라이언트 전역 `FACTION_STANDING_LABELn`(여성은 `_FEMALE`) 한국어, parent 는 평판 창 머리글, flags 는 `w` 전쟁 중 `i` 비활성. 최대 120개(높은 단계·값 우선), 넘으면 맨 끝에 `x,<전체>,<보낸 수>`. 길드 평판(1168)·시크릿 값 진영 제외. 접힌 머리글은 펼쳐 읽고 원래대로 접는다(수집이 쏜 `UPDATE_FACTION` 은 버전을 올리지 않음). 행이 0개(로그인 직후)면 보내지 않고 want 로 다시 | `C_Reputation.GetNumFactions/GetFactionDataByIndex/ExpandFactionHeader/CollapseFactionHeader`(먼저), 없으면 구형 `GetNumFactions/GetFactionInfo` |
+| `reputation` | `factionID,standing,value,max,name,grade,total,parent,flags`: standing 1~8(내부 비교용 번호, 사람에게는 grade 이름으로 말한다), value/max 는 그 단계 안의 값과 폭, total 절대 수치, grade 는 클라이언트 전역 `FACTION_STANDING_LABELn`(여성은 `_FEMALE`) 한국어, parent 는 평판 창 머리글, flags 는 `w` 전쟁 중 `i` 비활성 `f` grade 가 클라이언트 문자열이 아니라 애드온 내장 표 이름(백엔드가 `grade_src=fallback` 으로 표시). 최대 120개(높은 단계·값 우선), 넘으면 맨 끝에 `x,<전체>,<보낸 수>`. 길드 평판(1168)·시크릿 값 진영 제외. 접힌 머리글은 펼쳐 읽고 원래대로 접는다(수집이 쏜 `UPDATE_FACTION` 은 버전을 올리지 않음). 행이 0개(로그인 직후)면 보내지 않고 want 로 다시 | `C_Reputation.GetNumFactions/GetFactionDataByIndex/ExpandFactionHeader/CollapseFactionHeader`(먼저), 없으면 구형 `GetNumFactions/GetFactionInfo` |
 | `group` | 파티 인원 수, 직업 목록(이름 제외), 레이드 여부 | `GetNumGroupMembers`※, `UnitClass`※ |
 | `buffs` | 현재 버프와 디버프의 스펠 ID(전투 중 제외) | `C_UnitAuras`※ |
 **2단계(기본 꺼짐, 옵션 체크박스로 켬)**
@@ -502,7 +502,7 @@ claude -p ──stdio MCP "wowgame"──▶ 파일 IPC ──▶ 서비스 ─�
 - 도구: `local_search(query, kind?)`(한국어, 영어 이름 접두/부분 일치), `local_get(kind, id)`, `local_quest(id|name)`(시작/종료 NPC, 좌표, 보상, 선행), `local_npc(id|name)`(위치, 퀘스트), `local_item(id|name)`(드롭 출처가 있으면). 결과에 `source: "QuestieDB@<sha7>"` 필드.
 - `claude_runner`: `local_mcp` 인자(`state_mcp`, `game_mcp`와 같은 방식)와 프롬프트 지침 "이 PC의 로컬 DB(wowlocal)를 먼저 쓰고 없을 때만 wowdb를 쓴다. 기술(주문) 랭크는 wowdb". DB 파일이 없으면 붙이지 않는다. 이름 해석기(`Resolver`)도 로컬 DB를 먼저 보고 없을 때만 wowdb.
 ### 19.4 애드온 사용
-- LoD 데이터 애드온에서 이름 토큰(`{q:}` `{g:}` `{i:}`)의 한국어 이름과 좌표를 **백엔드 NAMES 왕복 없이** 먼저 해석(없으면 기존 경로). 말풍선/툴팁/지도 칩 출처 줄에 `자료: QuestieDB` 표시.
+- LoD 데이터 애드온에서 이름 토큰(`{q:}` `{g:}` `{i:}`)의 한국어 이름과 좌표를 **백엔드 NAMES 왕복 없이** 먼저 해석(없으면 기존 경로). 말풍선/툴팁/지도 버튼 출처 줄에 `자료: QuestieDB` 표시.
 ### 19.5 검증
 - 생성기 테스트(고정 소형 표본으로 파서/변환/색인), `local_mcp` 테스트(subprocess), 실제 sha에서 1회 빌드해 건수와 용량과 소요 시간 보고, 갓존슨 폴더를 읽지 않았음을 grep으로 확인.
 
@@ -532,7 +532,7 @@ claude -p ──stdio MCP "wowgame"──▶ 파일 IPC ──▶ 서비스 ─�
 
 ### 20.3 애드온 (A)
 - 폴링: 첫 답을 받은 뒤에도 `status=="part"`이면 **3초 간격**으로 계속 폴링(전체 60초 한도와 윈도우 한도 안에서), `ok/error`가 오면 종료. GIVEUP/타임아웃 판정은 `status=="part"` 중에는 `GIVEUP`을 내지 않고 60초에서만 한다(이미 답이 있으면 답은 유지하고 상태 줄에 `자세한 답을 기다리다 시간이 지나 마쳤습니다`).
-- 표시: `answers[n]` 중 아직 표시하지 않은 것을 순서대로 **새 말풍선**(같은 질문 아래)으로 추가. `tier=="fast"`는 머리에 `빠른 답`, 이후 답은 `자세히 확인한 결과`. 상태 줄/진행 표시: 첫 답 후 `자세한 답 확인 중…`(작은 점 애니메이션), 종료 시 사라짐. 각 답은 기존 한도·칩·툴팁·지도 바로가기 규칙 그대로. 대화 기록(history)에는 **마지막(최종) 답만** 다음 질문 맥락으로 보낸다.
+- 표시: `answers[n]` 중 아직 표시하지 않은 것을 순서대로 **새 말풍선**(같은 질문 아래)으로 추가. `tier=="fast"`는 머리에 `빠른 답`, 이후 답은 `자세히 확인한 결과`. 상태 줄/진행 표시: 첫 답 후 `자세한 답 확인 중…`(작은 점 애니메이션), 종료 시 사라짐. 각 답은 기존 한도·버튼·툴팁·지도 바로가기 규칙 그대로. 대화 기록(history)에는 **마지막(최종) 답만** 다음 질문 맥락으로 보낸다.
 - 같은 `qid`에 대해 `n`으로 중복 표시 방지. 이전 질문의 늦은 레코드는 기존 qid 검사로 무시.
 - 미리보기 정책 변화 없음(질문 한 건의 전송 내용 동일).
 
@@ -574,7 +574,7 @@ claude -p ──stdio MCP "wowgame"──▶ 파일 IPC ──▶ 서비스 ─�
 - 수집 대상: `GetNextWaypoint(questID)` → `[mapID, x, y]`(우선순위 2), `GetNextWaypointForMap(questID, uiMapID)` → `[x, y]`(1), `GetQuestsOnMap(uiMapID)` → `[[{questID, mapID, x, y}...]]`(0). 높은 우선순위가 낮은 것을 덮고 반대는 아니다. `trunc`, `ok=false`, `args` 없음, null, `0,0`은 버린다.
 - 좌표 변환: 게임 API의 x, y는 **0~1 비율**이다 [관찰: Blizzard UI 소스 `Blizzard_SharedMapDataProviders/QuestDataProvider.lua`가 `GetNextWaypointForMap`의 x, y를 그대로 `pin:SetPosition(x, y)`(정규화 좌표)에 넘긴다. 16.3의 클릭 동작이 `x/100`으로 되돌리는 것과 짝. 포에버 1.60.1 실기 반환값은 [미검증]] → `round(v*100, 1)`. 1 초과 100 이하면 이미 백분율로 보고 그대로. 그 밖은 버린다. mapID는 1~100000 정수.
 - 결과는 엔티티 `q:<id>`에 `map`, `x`, `y`, `loc="game"`으로 병합된다. 뒤에 온 wowdb `quest` 레코드는 이 필드를 덮지 않는다. `finalize_refs`가 퀘스트 로그의 제목/레벨로 `n`, `ko`, `lv`를 채우고, 내부 필드 `_lp`는 내보내지 않는다. 슬롯 `refs` 예: `{ k = "q", id = 79192, n = "디딤돌", ko = "디딤돌", lv = 24, loc = "game", map = 1442, x = 43.7, y = 61.2 }`. 서비스(`service.py`)는 변경 없음(기존 refs 경로가 그대로 실어 나른다. 대시보드 `entities`의 `zone_ko`도 `map`으로 붙는다).
-- 애드온(A, 후속): 현재 `A.CopyRefs`는 `g`만 `map/x/y`를 복사한다. `q` 참조에 `loc="game"`과 좌표가 있으면 NPC 칩과 같은 지도 바로가기(16.3)를 붙이는 것은 애드온 담당 후속 작업.
+- 애드온(A, 후속): 현재 `A.CopyRefs`는 `g`만 `map/x/y`를 복사한다. `q` 참조에 `loc="game"`과 좌표가 있으면 NPC 버튼과 같은 지도 바로가기(16.3)를 붙이는 것은 애드온 담당 후속 작업.
 
 ### 21.2a MCP 도구 한도
 - 러너가 `claude` 프로세스 환경에 `MCP_TOOL_TIMEOUT=20000`(ms, 이미 설정돼 있으면 그 값)을 넣는다(`claude_env()`). 원격 wowdb가 멈추면(2026-12-03 `azeroth.wiki` MCP가 60초 뒤 504 [관찰]) 도구 하나가 55초 한도를 다 먹던 문제를 줄인다. wowgame 호출당 한도 15초(18.1)보다 길다. 실측 [관찰]: 40초 걸리는 가짜 stdio MCP 서버로 `claude -p`(haiku)를 1회 돌리자 `MCP_TOOL_TIMEOUT=20000`에서 도구 결과가 정확히 20.0초에 `is_error=true`(`MCP server "slow" tool "slow_lookup" timed out after 20s`)로 돌아왔다. http 형식 서버(wowdb)에 같은 한도가 걸리는지는 [미검증](rpc_off 재실행에서 wowdb 검색이 시간 초과로 끝나고 답이 54초에 완료된 것이 간접 근거). 원격 도구가 3번 연속 멈추면 여전히 55초를 넘을 수 있다.
@@ -609,7 +609,7 @@ claude -p ──stdio MCP "wowgame"──▶ 파일 IPC ──▶ 서비스 ─�
 - 기존 필드 유지(`qid, intent, t, ms`). `answers`는 비어 있거나 없다.
 - `progress = { stage = "lookup", label = "로컬 DB에서 지명을 확인하는 중", n = 3, ms = 8200 }` — `stage`는 `plan|lookup|state|web|game|wiki|compose`, `label` 은 한국어 60자 이하(사용자 질문 원문이나 개인 정보를 넣지 않는다. 도구 이름/종류와 대상 이름(퀘스트/지명)만).
 - `steps = { "질문 분석", "로컬 DB 조회", "저장된 내 정보 확인" }` — 지금까지 끝난 단계 라벨(최대 6, 최근 순서대로). 같은 라벨이 떨어져서 다시 나올 수 있다(도구 사이마다 `확인한 자료로 추론·답 작성`). 애드온은 이력을 그대로 보이되, 마지막 끝난 단계가 현재 제목과 같을 때만 그 한 개를 뺀다.
-- `facts = { { text = "아우버다인: 어둠의 해안의 얼라이언스 마을 (자료: 로컬 DB)", kind = "place", src = "local" }, ... }` — 최대 6개, 각 160자 이하, **도구 결과 템플릿만**(모델 생성 문장 금지), 한 번 나온 사실은 유지(누적), 진영/종족 필터를 통과한 것만, 확신이 약한 값(`unknown`)은 사실로 만들지 않는다. `refs`가 있으면 같은 규칙(≤16)으로 칩 생성에 쓰이게 `factrefs = { ... }` 에 넣는다.
+- `facts = { { text = "아우버다인: 어둠의 해안의 얼라이언스 마을 (자료: 로컬 DB)", kind = "place", src = "local" }, ... }` — 최대 6개, 각 160자 이하, **도구 결과 템플릿만**(모델 생성 문장 금지), 한 번 나온 사실은 유지(누적), 진영/종족 필터를 통과한 것만, 확신이 약한 값(`unknown`)은 사실로 만들지 않는다. `refs`가 있으면 같은 규칙(≤16)으로 버튼 생성에 쓰이게 `factrefs = { ... }` 에 넣는다.
 - 라벨 매핑: wowlocal 계열 → `로컬 DB 조회`(대상 이름 있으면 `로컬 DB에서 <이름> 확인`), wowdb → `wowdb에서 확인`, WebSearch → `웹에서 검색`, WebFetch → `웹 페이지 확인`, wowgame → `게임에서 직접 확인`, wowfstate → `저장된 내 정보 확인`, wowwiki → `위키 확인`, 도구 호출이 끝나고 답 생성 중 → `답변을 정리하는 중`.
 
 ### 22.3 역할 분담
@@ -677,7 +677,7 @@ WowfAskDB.chars[pid]  -- 기존(캐릭터 상태, 변경 없음)
 ### 24.4 UI (애드온 와스크)
 - 제목 줄: 왼쪽 24px 로고 + `와스크` + 작은 부제 `Wow Ask`(표기 규칙은 `docs/brand.md`; 이전 부제 `WoW Ask` 는 `Wow Ask` 로 바뀜). 상태 요약 줄 유지. 창, 런처 툴팁, 상태 줄 알림, 슬롯 경고 문구, 슬래시 명령 안내, TOC `Title`/`Notes` 의 표기를 **와스크** 로 통일(`포에버 도우미` 문구 제거). 슬래시 명령은 `/wask`(기존)와 `/wfa`(별칭) 유지, `/와스크` 별칭은 지원되는 경우만. **내부 이름(폴더 `WowfAsk`, SavedVariables `WowfAskDB`, 슬롯 폴더, 프로토콜 `WFA`)은 바꾸지 않는다**(junction, 저장 데이터, 슬롯 호환).
 - 스레드 선택: **좌측 세로 패널(항상 표시, 접기 가능)**. 폭 약 160px, 최근 사용 순 최대 10개 항목(제목, 마지막 시각, 읽지 않음 점, 활성 항목 강조), 클릭으로 전환, 오른쪽 클릭 또는 더블클릭으로 이름 바꾸기, 항목의 `삭제` 버튼(내용이 있는 대화에만 표시, 누르면 확인 팝업 `이 대화를 삭제할까요? 삭제하면 되돌릴 수 없습니다.` + 삭제/취소), 패널 위 `새 채팅` 버튼(현재 대화가 비어 있으면 새로 만들지 않고 `새 채팅입니다` 알림), 아래 `최근 사용 순 N/10` 안내. 패널 바로 옆의 세로 접기 탭 `◀`/`▶`(펼침: 패널과 대화 영역 사이, 접힘: 창 좌측 가장자리)으로 접으면 대화 영역이 전체 폭을 쓰고 접힘 상태는 `WowfAskDB.thrCollapsed` 에 저장한다. 항목이 창 높이에 다 안 들어가면 휠로 넘긴다. 목록 검색은 생략. 제목 줄의 `대화 지우기` 버튼과 `/wfa clear` 는 **제거됨: 스레드 단위 삭제로 대체**(좌측 패널의 `삭제` → 확인 팝업, 서비스에는 `THREAD del`로 알린다. `RESET` 은 애드온이 더 이상 보내지 않으며 서비스 쪽 처리는 호환을 위해 둔다).
-- 투명 모드(내부 이름 ghost, 이동하며 읽기, **읽기 전용**): 제목 줄 `투명 모드` 버튼(켜진 동안 라벨 `투명 해제`), `/wfa ghost`(별칭 `/wfa 투명`; 토글, `on`/`off`, 투명도 `0.2~0.8` 또는 `20~80`), 실행 아이콘 오른쪽 클릭으로 켠다. 툴팁: `창을 반투명하게 하고 클릭이 창을 통과합니다. 이동하며 글을 읽을 때 쓰세요.` / `해제: 이 버튼(제목 줄) 또는 /wfa ghost`. **제목 줄과 현재 대화만 보인다**: 제목 줄은 원래대로(알파 1, 마우스 켜짐, 드래그 이동·닫기 X·`투명 해제` 동작), 대화 영역은 알파를 `WowfAskDB.ghostAlpha`(기본 0.45)로 낮추고 마우스를 꺼서 클릭이 창을 통과한다. 입력이 불가능하므로 좌측 스레드 목록과 접기 탭, 입력줄·전송·글자 수·`위치·상태 정보 포함`·`i`·빠른 질문 칩·전송 미리보기·슬롯/알림 줄·크기 손잡이는 숨기고(입력줄 포커스도 푼다), 대화 영역은 그 자리까지 넓혀 현재 대화를 크게 보인다(레이아웃은 `A.ChatRect` 한 곳). 대화 오류는 말풍선으로 남으므로 상태 줄은 숨긴다. 새 답과 진행 말풍선은 그대로 갱신되고 자동 스크롤된다. 해제하면 숨긴 요소와 폭이 그대로 돌아오고 접힘 상태(`thrCollapsed`)는 건드리지 않는다. 투명 중 `기억` 패널은 열리지 않는다. 켤 때 채팅창에 `투명 모드: 제목 줄의 `투명 해제` 버튼 또는 /wfa ghost 로 해제` 한 줄. 해제: 제목 줄 `투명 해제`, `/wfa ghost`, 실행 아이콘 왼쪽 클릭, 창 닫기. 켠 상태는 저장하지 않아 로그인과 `/reload` 는 항상 해제 상태로 시작한다. 키 바인딩은 `Bindings.xml` 없이는 쓸 수 없어 두지 않는다.
+- 투명 모드(내부 이름 ghost, 이동하며 읽기, **읽기 전용**): 제목 줄 `투명 모드` 버튼(켜진 동안 라벨 `투명 해제`), `/wfa ghost`(별칭 `/wfa 투명`; 토글, `on`/`off`, 투명도 `0.2~0.8` 또는 `20~80`), 실행 아이콘 오른쪽 클릭으로 켠다. 툴팁: `창을 반투명하게 하고 클릭이 창을 통과합니다. 이동하며 글을 읽을 때 쓰세요.` / `해제: 이 버튼(제목 줄) 또는 /wfa ghost`. **제목 줄과 현재 대화만 보인다**: 제목 줄은 원래대로(알파 1, 마우스 켜짐, 드래그 이동·닫기 X·`투명 해제` 동작), 대화 영역은 알파를 `WowfAskDB.ghostAlpha`(기본 0.45)로 낮추고 마우스를 꺼서 클릭이 창을 통과한다. 입력이 불가능하므로 좌측 스레드 목록과 접기 탭, 입력줄·전송·글자 수·`위치·상태 정보 포함`·`i`·빠른 질문 버튼·전송 미리보기·슬롯/알림 줄·크기 손잡이는 숨기고(입력줄 포커스도 푼다), 대화 영역은 그 자리까지 넓혀 현재 대화를 크게 보인다(레이아웃은 `A.ChatRect` 한 곳). 대화 오류는 말풍선으로 남으므로 상태 줄은 숨긴다. 새 답과 진행 말풍선은 그대로 갱신되고 자동 스크롤된다. 해제하면 숨긴 요소와 폭이 그대로 돌아오고 접힘 상태(`thrCollapsed`)는 건드리지 않는다. 투명 중 `기억` 패널은 열리지 않는다. 켤 때 채팅창에 `투명 모드: 제목 줄의 `투명 해제` 버튼 또는 /wfa ghost 로 해제` 한 줄. 해제: 제목 줄 `투명 해제`, `/wfa ghost`, 실행 아이콘 왼쪽 클릭, 창 닫기. 켠 상태는 저장하지 않아 로그인과 `/reload` 는 항상 해제 상태로 시작한다. 키 바인딩은 `Bindings.xml` 없이는 쓸 수 없어 두지 않는다.
 - 층 규칙(A.Z/ApplyZ) 준수, UI 모듈은 `UI/` 아래 여러 파일로 나누어도 된다(공용 도구는 `A.ui.kit`), 기존 934+ 테스트 유지/갱신.
 
 ### 24.5 후속(범위 밖 이번 작업)
@@ -717,6 +717,7 @@ Q: 러너(`ask_stream` watchdog, 단계별 한도, 이벤트 훅, salvage 프롬
 - `tools/wowf_ask/watchdog.py`: `Watchdog(limits=None, hard_cap=180, clock=time.monotonic)`의 `on_raw(ev)`, `check() -> None|{tool, phase(tool|model|hard_cap), waited_s, limit_s}`, `candidate() -> None|{tool, waited_s, limit_s, label}`(한도의 절반을 넘으면 `wowdb 응답 대기 12초`), `merge_limits({"wowdb": 20, "model": 25, "web": 25, …})`.
 - **묶음 시계** [관찰]: 같은 assistant 메시지에서 시작한 도구들은 CLI가 차례로 실행할 수 있다. 실측에서 40초 지연 wowdb와 같은 턴의 로컬 조회가 8.4초에 8초 한도를 넘었다고 잘못 판정됐다. 그래서 묶음 하나를 시계 하나로 보고, 묶음 안 도구 중 가장 큰 한도를 쓰며, 원인 후보는 아직 끝나지 않은 도구 중 한도가 가장 큰 것으로 한다.
 - `claude_runner.ask_stream(..., timeout=180(하드 상한), stall_limits=None, watch_poll=0.5)`: 늘 `--include-partial-messages`를 쓴다(긴 최종 생성 중에도 이벤트가 와서 모델 멈춤을 잘못 판정하지 않는다). 멈추면 프로세스를 끝내고 `{"ok": False, "error": "stalled"|"timeout", "stalled": {...}, "tool_events": [...], "wowdb": [...pending]}`를 돌려준다. 진행 이벤트는 `{"type": "stall_candidate", label, …}`와 `{"type": "stall_clear"}`다. 결과에는 성공·실패와 관계없이 `tool_events=[{name, body, ok, ms, input}]`(사전 조회 포함)를 싣는다.
+- 2026-12-04: `result` 수신 시 즉시 반환과 반환 뒤 프로세스 정리, 계측 키는 30절.
 - `MCP_TOOL_TIMEOUT` 18초: 워치독 wowdb 멈춤 한도 20초보다 먼저 CLI가 그 도구만 오류로 끊어 모델이 계속 일하게 한다(실측: wowdb 20초 경합 사례에서 질의가 66.6초에 정상 완료).
 - salvage: `ask(q, tier="salvage", evidence=tool_events)`는 도구 없음, MCP 없음, 스키마 `lines/conf(mid|low)/src`, 하드 상한 20초, 모델 멈춤 10초, conf는 최대 mid(서버가 강제), `salvaged=True`. 증거 블록은 `claude_runner.build_evidence_digest(tool_events, max_bytes=12000)`(오류·메모 도구·중복 제외, 도구별로 균등하게 자름).
 - 실측 [관찰](40초 지연 가짜 wowdb MCP): 멈춤 감지 후 14.4초에 종료됐고, salvage가 11.9초 걸려 총 26.3초였다(conf low, 사전 조회 증거로 시설·좌표 안내). 예전 55초 전체 한도라면 같은 질문이 게임에 아무것도 보내지 못했다.
@@ -863,6 +864,44 @@ Q: 러너(`ask_stream` watchdog, 단계별 한도, 이벤트 훅, salvage 프롬
 - **애드온**(`UI/Wrap.lua`, `Bubbles.lua`): '>' 개수가 단계(한 단계 = 한글 1.5자 폭). 단계가 있거나 항목 표지가 있는 줄만 `GetStringWidth` 측정으로 어절 단위로 직접 줄을 바꾸고, 이어진 줄은 마커 폭만큼 공백을 붙여 마커 뒤 글자에 맞춘다(걸이식). 링크, 색, 아이콘이 든 어절은 통째로 한 덩어리라 줄 중간에서 끊지 않으며 색 코드가 줄을 넘지 않는다. 헤딩과 문장 줄은 전과 같이 엔진이 줄바꿈한다. 도우미 말풍선 본문 폭 = min(말풍선 안쪽 폭, 한글 38자 폭 `A.LINE_COLS`). 폭을 재지 못하면 줄바꿈 없이 단계 들여쓰기만 한다.
 - **대시보드**: 게임 줄 상자와 답 타임라인이 같은 '>' 를 읽어 들여쓴다(`splitLevel`).
 - **한계**: 걸이식 정렬은 공백 폭 단위(반 칸 오차)다. 이어진 줄 앞 공백이 게임 FontString 에서 보존되는지는 실제 게임에서 확인해야 한다 [미검증]. FAST 프롬프트에는 들여쓰기 지시를 넣지 않았다(2~5줄 답).
+
+## 30. 개정 v13.3: 결과 즉시 반환과 기동 계측 (2026-12-04, 프로토콜 변경 없음)
+
+사용자 결정(docs/32 7.6 A1): `result` 에서 바로 반환하는 것과 계측을 Rust 이관 전에 Python 러너에 넣는다. 슬롯 필드, 프레임, 대시보드 API 는 바뀌지 않는다. 질의 기록의 `timing` 에 선택 키가 늘고, 기존 키(`lines_ms`, `done_ms`, `schema_*`, `lines_truncated`)는 그대로다. 새 키는 모두 끝에 붙고 옛 소비자(대시보드, 리포트, `qhistory`)는 모르는 키를 무시한다. 시점 표시(`marks`)는 건드리지 않았다.
+
+### 30.1 결과 즉시 반환 (`claude_runner.ask_stream`)
+- stream-json 에서 `result` 이벤트를 받으면 stdout 종료와 프로세스 종료를 기다리지 않고 반환한다. 기본 켜짐이고 환경변수 `WOWF_RESULT_RETURN=0`(또는 `off`, `false`, `no`)이면 옛 동작이다. 서비스를 다시 시작하면 반영된다. 호출 인자 `ask_stream(early_return=...)` 가 환경변수보다 앞선다.
+- `result` 는 단일 `-p` 실행의 마지막 이벤트로 본다. 그 뒤에 오는 줄은 처리하지 않고(결과, usage, 로그에 반영하지 않음) 개수와 종류만 `timing.exit.post_events`, `post_types`(최대 4종)에 센다. 이 값이 0이 아니면 가정이 어긋난 것이다.
+- 결과 판정은 `result` 이벤트(`is_error`, `subtype`, `structured_output`)로만 한다. 프로세스 종료 코드는 `result` 없이 끝난 경로(`no result (exit N)`)에서만 쓰이고, 그 경로는 이전처럼 종료를 기다린다. 멈춤(`stalled`, `timeout`)과 거부된 구조화 출력 확정(`accepted`) 경로도 그대로다.
+- 반환 뒤 정리는 `wowf-reaper` 데몬 스레드가 한다. stdout, stderr 를 끝까지 읽어 버려(안 읽으면 자식이 파이프가 차서 멈춘다) 프로세스가 스스로 끝나기를 `WOWF_REAP_GRACE_S`초(기본 5) 기다린다. 못 끝나면 Windows 는 `taskkill /PID <pid> /T /F` 로 claude 와 MCP stdio 자식 트리를 끝내고 그 밖의 플랫폼은 `kill()` 한다. 이미 끝난 프로세스(`poll()` 이 값을 줌)에는 `kill_tree` 가 `taskkill` 도 `kill()` 도 부르지 않는다. 정리 스레드의 예외는 기록(`exit.error`)만 하고 질의 결과에 영향을 주지 않는다. 프로세스가 스스로 끝난 뒤의 MCP 자식 정리는 이전처럼 claude 에 맡긴다(Job Object 는 Rust 이관 범위, docs/32 5.5).
+- 서비스 쪽 영향: 반환 시점에 claude 와 MCP 자식이 평균 0.4~0.8초 더 살아 있다. 이 시간에 RPC 폴더(`wowgame --rpc-dir`)가 닫힐 수 있으나 자식은 이미 일을 끝낸 상태다 `[추정]`.
+
+### 30.2 계측 키 (`timing`, 모두 선택)
+시각은 실행 시작(`ask_stream` 이 프로세스를 띄우기 직전) 기준 ms 이고 내용(질문, 답, 도구 입출력)은 담지 않는다.
+
+| 키 | 타입 | 의미 |
+| --- | --- | --- |
+| `init_ms` | int 또는 null | `system/init` 수신 시각. spawn→init 구간(CLI 초기화와 MCP 연결). 끝내 init 이 없으면 null |
+| `result_ms` | int 또는 null | `result` 수신 시각 |
+| `first_out_ms` | int 또는 null | 첫 stdout 줄 시각 |
+| `msg_start_ms` | int 목록(최대 16) | 모델 메시지(턴)마다 `message_start` 시각 |
+| `msgs` | int | `message_start` 총 개수(목록은 16에서 잘린다) |
+| `mcp` | `{name, status}` 목록(최대 8) | init 의 `mcp_servers`. 서버 이름과 상태만 |
+| `mcp_failed` | int | `status` 가 `connected` 가 아닌 서버 수 |
+| `boot_stalled` | bool | 워치독이 init 전에 끊었다(첫 출력 전 멈춤, docs/32 2.2 `iter-01` 유형). `stalled.phase` 는 그대로 `model` 이다 |
+| `boot_exit_code`, `boot_stderr_len` | int 또는 null, int 또는 null | `boot_stalled` 일 때만. 종료 코드와 stderr 길이(내용 없음. stderr 는 1초 안에 읽은 것만) |
+| `usage` | dict(int) | `result.usage`(질의 전체 합): `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`, 그리고 `cache_creation` 이 있으면 `cache_1h_tokens`, `cache_5m_tokens`. `result` 가 없으면 메시지별 사용량 합으로 대신하고 1시간/5분 구분은 없다 |
+| `host_cpu_pct` | int(0~100), 없을 수 있음 | spawn→init 동안의 시스템 전체 CPU 사용률. Windows 의 `GetSystemTimes` 로 구하고(프로세스를 띄우지 않음) 다른 플랫폼은 키가 없다 |
+| `exit` | dict | result 수신부터 프로세스 종료까지(아래). `result` 를 받은 실행에만 있다 |
+
+`exit` 의 키: `mode`(`early` 반환 뒤 정리, `wait` 옛 방식), `eof_ms`(result→stdout 종료), `wait_ms`(result→프로세스 종료), `code`(종료 코드), `killed`(grace 를 넘겨 강제 종료함), `post_events`, `post_types`, `post_stderr_bytes`, `pipe_open`(프로세스 종료 뒤에도 파이프가 열려 있음, 파이프를 쥔 자식이 남았다는 신호), `error`, `done`.
+- `mode=early` 인 `exit` 는 반환 시점에 `done=false`, 나머지 값 null 이다. 정리 스레드가 **같은 dict 를 제자리에서** 채우고 `done` 을 마지막에 true 로 바꾼다(키는 처음부터 있어 직렬화 중 크기가 변하지 않는다). 서비스는 `done` 이 false 인 채로 질의 기록을 저장했으면, 끝난 뒤 같은 `qid` 로 한 줄을 더 저장한다(최대 15초 기다리고, 끝나지 않으면 더하지 않는다. 정리 스레드의 최악 시간은 grace 5초 + 강제 종료 뒤 대기 5초 + 파이프 배출 join 2초×2 = 14초다). 읽는 쪽은 같은 `qid` 의 **마지막 줄**을 쓴다(`qhistory.RecordFile.load`). `queries.jsonl` 을 줄 단위로 직접 집계하는 스크립트는 qid 로 중복을 거른다.
+- `done_ms` 의미 변경: 즉시 반환이 켜져 있으면 프로세스 종료 대기를 포함하지 않는다. 옛 기록과 `WOWF_RESULT_RETURN=0` 기록은 포함한다. 두 값을 비교할 때 `exit.mode` 로 구분한다.
+- 한계: MCP 서버별 연결 시각은 스트림에 없어 기록하지 못한다(init 한 시점의 상태만). 유휴 구간의 CPU 부하와 `claude` 프로세스 수는 기록하지 않는다. 반환 후 정리가 끝나기 전에 서비스가 종료되면 그 한 줄은 `done=false` 로 남는다.
+
+### 30.3 담당과 시험
+- Q: `claude_runner.py`(`RunInstr`, `_reap`, `kill_tree`, `new_exit_info`), B: `service.py`(`_persist_after_exit`).
+- `tools/wowf_ask/test_boot_instr.py`: 스트림 JSON 을 내보내는 스텁 스크립트를 진짜 프로세스로 띄워(`popen` 주입, 실제 `claude` 호출 없음) 즉시 반환(경과 시간 < 지연 종료), 자식 프로세스 트리 정리(grace 초과 시 손자까지 종료, 생존 여부는 OS 핸들로 확인), 파이프 폭주 배출, result 뒤 줄 계수, 플래그 끔, result 없는 종료(종료 코드 판정), 계측 키 타입, 기동 중 끊김 플래그, 구형 consumer(영구 기록 읽기, 같은 qid 마지막 줄 우선)를 본다.
 
 ## 31. 개정 v13.4: 답 텍스트 서식 규칙과 인게임 폴리싱 (2026-12-04, 프로토콜·슬롯 필드 변경 없음)
 

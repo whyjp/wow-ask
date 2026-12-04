@@ -595,7 +595,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - `[관찰]` 2026-12-03 빌드: 속성 18,806/25,845행(ItemSparse 19,403행이 덮는 범위). `inventory_type` 25,826행(Item 보강 7,020). 판매가가 0 보다 큰 것 11,548. 표본 `docs/24`: 3041(Bonding 2, SellPrice 3769), 4338(SellPrice 250) 일치.
 - 템렙·요구 레벨은 클라이언트(ItemSparse) 값이 우선이다(사용자 결정 2026-12-03, 19절). ItemSparse 가 덮는 18,806행 중 QuestieDB 값과 달랐던 템렙 232행, 요구 레벨 418행을 클라이언트 값으로 바꾸고 원본을 `value_overrides`에 남겼다.
 
-- 평판·명예 계급 요구(2026-12-03 추가): `min_faction_id`, `min_reputation`(0 증오 ~ 7 확고한 동맹, 진영이 있을 때만), `required_pvp_rank`. `[관찰]` 값이 있는 행은 각각 468, 449(예: 12698 도면: 새벽지기의 어깨보호구는 은빛 여명회 매우 우호). 평판 상인이 상점에서만 거는 조건(예: 19030 스톰파이크 전투산양 고삐)은 클라이언트 표에 없다. `local_item`은 `required_reputation{faction_ko, standing_ko}`로 낸다.
+- 평판·명예 계급 요구(2026-12-03 추가): `min_faction_id`, `min_reputation`(0 기반 번호 0~7, 진영이 있을 때만. 이름은 아래 평판 단계 이름 규칙), `required_pvp_rank`. `[관찰]` 값이 있는 행은 각각 468, 449(예: 12698 도면: 새벽지기의 어깨보호구는 은빛 여명회 매우 우호적). 평판 상인이 상점에서만 거는 조건(예: 19030 스톰파이크 전투산양 고삐)은 클라이언트 표에 없다. `local_item`은 `required_reputation{faction_ko, standing_ko}`로 낸다(`standing` 숫자는 뺐다. `min_reputation` 0 기반 숫자는 TOOLS 설명이 약속한 필드라 유지하되 `required_reputation.standing_ko` 를 앞에 두고 `min_reputation_note` 로 "숫자는 말하지 말고 이름을 쓴다"를 붙인다. `local_get(kind=item)` 도 같은 형식).
 
 - 반복 퀘스트(2026-12-03 추가): `quests.repeatable` = QuestieDB `specialFlags` 비트 1. 델타 계층이 `specialFlags`도 읽게 했다(`delta.USED`). `[관찰]` 791개(기본 608, 포에버 fixes 의 REPEATABLE 정정 183). 일일·주간 비트는 원천에 0개라 구분하지 않는다. `local_quest`는 `repeatable: true`와 그 단서를 낸다.
 
@@ -761,6 +761,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - 빌드 이동망 단계가 `ui_map_bounds`(클라이언트 `UiMapAssignment`의 지도 월드 경계, 55행)와 `travel_teleports`(forever-db `Teleports` 중 도착 좌표가 있는 7행)를 같이 만든다. `travel_links`에는 정박지·포털의 월드 좌표 열이 붙는다.
 - `tools/wowf_ask/routing_geo.py`: 지도 좌표 ↔ 월드 야드, 직선 거리, 다익스트라 경로. 속도 상수 `SPEEDS`(걷기 7.0, 60% 11.2, 100% 14.0, 클래식 규칙 `[미검증]`)는 이 파일 한 곳에만 둔다.
 - 도구: `local_distance(from, to | nearest)`, `local_route(from, to, modes?, mount?)`. 선택 도구 허용 목록에 넣었고 `LOCAL_PROMPT`는 그대로다.
+- 2026-12-04 `fix/route-dup`: `{place}` 도착은 그 지역의 간선 있는 비행 지점들 중 총 시간 최소로 도착한다(`to.basis=zone_flight_node`, 프로필에 하나도 없으면 `zone_flight.known=false`). 비행 시간은 방향별 행을 먼저 쓴다. `nearest` 결과에 `map_name`, 점 이름에서 지도 번호 제거. 자세한 규칙은 `docs/29` 3.2절.
 
 ## 27. 도구 응답 확장 (2026-12-04, m1 진단 `docs/results/eval/m1-diagnosis.md` B 유형)
 
@@ -776,13 +777,13 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 
 - 명예 계급 `pvp_ranks` (2026-12-04, CQ-109): 빌드 wago 단계가 클라이언트 업적 'Rank N'/'Hidden: Rank N'(`Achievement` enUS·koKR, 이미 받는 표)의 설명 문장에서 1~14계급의 진영별 영어·한국어 이름을 뽑는다. 아이템 `required_pvp_rank`는 계급 + 4 다 `[관찰]`(Grand Marshal's 장비 18, Private's 5, Sergeant's 7). `local_item`·판매 목록·탈것 목록은 `required_pvp_rank_info`(계급, 이름)를 붙이고, `local_list kind=pvp_rank`는 계급표와 계급별 보상 수·예시를 준다. 한국어 클라이언트에서 '장군'은 13계급(Warlord), 영어 General 은 12계급(전투사령관)이다. 3·10·11계급은 한국어 문장에 이름이 하나뿐이라 문장만으로는 진영을 알 수 없다. 이 계급은 계급 아이템(required_pvp_rank)의 한국어 이름 앞부분('<계급>의 …')으로 진영별 이름을 정한다. 영어 계급 이름이 진영별로 다르면 영어 접두로, 같으면(3계급 Sergeant) QuestieDB 판매 NPC 가 한 진영뿐인 아이템으로 가른다(근거는 `alliance_ko_basis`/`horde_ko_basis`). `[관찰]` 3계급 얼라이언스 '근위병'(Sergeant's Cape 16342 등), 호드 '수호병'(Sergeant's Cloak 16341 등), 10계급 두 진영 '부사령관', 11계급 두 진영 '사령관'. 근거가 없는 쪽은 비운다. 계급에 필요한 명예 점수·주간 순위 규칙은 로컬 원천에 없다 `[미검증]`(wago `PvpRank`/`HonorRank`는 HTTP 400, `CharTitles`에는 포에버 칭호만 있다).
 
-- 평판 할인(2026-12-04, 사용자 요청): 상인·교관 가격의 단계별 할인가를 계산해 준다. 할인율은 `local_mcp.REP_DISCOUNT_PCT` 한 곳(약간 우호 5%, 우호 10%, 매우 우호 15%, 확고한 동맹 20%, 클래식 규칙 가정, 포에버 값 `[미검증]`), 할인가 = 기본가 x (100 - 할인율) / 100, 코퍼 아래 버림 `[미검증]`.
+- 평판 할인(2026-12-04, 사용자 요청): 상인·교관 가격의 단계별 할인가를 계산해 준다. 할인율은 `local_mcp.REP_DISCOUNT_PCT` 한 곳(약간 우호적 5%, 우호적 10%, 매우 우호적 15%, 확고한 동맹 20%, 클래식 규칙 가정, 포에버 값 `[미검증]`), 할인가 = 기본가 x (100 - 할인율) / 100, 코퍼 아래 버림 `[미검증]`.
   - 대상 진영: `npcs.faction_template`(QuestieDB factionID, 빌드가 새로 담는 열) → `faction_templates.faction_id` → `factions`(평판이 있는 진영만, reputation_index >= 0). `[관찰]` 판매·교관 NPC 1,702명 중 1,417명에 템플릿이 있다. 예: 스톰윈드 요리 교관 3087 → 스톰윈드(72).
   - 응답: `local_npc`는 판매 목록이 있으면 `rep_discount`(진영, 할인율 표, 프로필 평판이 있으면 플레이어 단계·할인율)와 1골드 이상 client 가격의 `price_by_standing`, 프로필 단계가 있으면 `price_viewer_text`. 교관이면 `rep_discount.applies_to`. 관측가(observed)는 이미 할인됐을 수 있어 표를 붙이지 않는다. `local_ability`는 짧은 `rep_discount_note`(사전 조회 6KB 상한 때문에 단계별 합계는 넣지 않음), `local_catalog kind=trainer`·`local_recipe`는 `cost_by_standing`, `kind=mount`는 판매 NPC 진영이 있으면 `price_by_standing`·`discount_faction`.
   - 메모: 아주 싼 물건은 내림 계산으로 할인가가 0코퍼가 될 수 있다(예 1코퍼 × 80% → 0). 클래식에 최소 1코퍼 규칙이 있는지는 확인하지 못해 코드는 그대로 둔다 `[미검증]`.
-  - 프로필 평판: 범주 `reputation`(애드온 State.lua, `C_Reputation` 우선·구형 `GetFactionInfo` 폴백으로 수집한 standing 1~8, 진영 이름·단계 이름·절대 수치 포함, fix/rep-collect)이 있으면 쓴다. 수집 수정 전에는 이 범주 수신 기록이 없었다 `[관찰]`(구형 전역만 쓰던 수집기가 매번 생략됨). 수정 후 수신은 게임에서 `/reload` 로 확인해야 한다 `[미검증]`.
+  - 프로필 평판: 범주 `reputation`(애드온 State.lua, `C_Reputation` 우선·구형 `GetFactionInfo` 폴백으로 수집한 standing 1~8, 진영 이름·단계 이름·절대 수치 포함, fix/rep-collect)이 있으면 쓴다. 플레이어 단계 이름은 레코드의 `grade`(클라이언트 문자열)를 우선하고, 내장 표 이름이면 `viewer_standing_src=fallback` 을 붙인다. 수집 수정 전에는 이 범주 수신 기록이 없었다 `[관찰]`(구형 전역만 쓰던 수집기가 매번 생략됨). 수정 후 수신은 게임에서 `/reload` 로 확인해야 한다 `[미검증]`.
   - 승마 교관(예: 5026 Horse Riding Trainer)은 FactionTemplate 35(일반 '아군', 평판 없음)라 어느 도시 평판으로 할인되는지 정하지 못한다 `[미검증]`. 승마 비용은 계속 노출하지 않는다. QuestieDB 가정 주석의 NPC 265756 값 1,052,631 코퍼는 1,000,000 / 0.95 = 1,052,631.6 과 같아, 100골드 상품을 5% 할인가로 거꾸로 계산한 값일 수 있다 `[추정]`.
-  - 웹 조사 결과(2026-12-04, Aside 위임, `docs/results/eval/sources/rep-discount-riding-aside.md`, 모두 웹 보고 `[미검증]`): 우호(Honored) 10%는 여러 가이드와 핫픽스 문구가 일치하고 상인 물건·직업 훈련·승마 훈련·탈것에 적용된다고 한다(게임 내 미확인). 약간 우호(Friendly) 5%, 매우 우호(Revered) 15%, 확고한 동맹(Exalted) 20%는 자료가 상충한다(10% 뒤 추가 할인이 없다는 포럼·가이드 보고가 있다). 표 값(`REP_DISCOUNT_PCT`)은 그대로 두고, 응답 `rep_discount.confidence_by_standing`(우호 `web_agreed`, 나머지 `conflicting`)과 note 문구로 이 차이를 밝힌다. 조사 문서의 단계 이름(우호=Friendly, 매우 우호=Honored, 존경=Revered)은 우리 `STANDING_KO`(약간 우호=Friendly, 우호=Honored, 매우 우호=Revered)와 한 칸씩 다르다. 비교는 영어 단계로 한다.
+  - 웹 조사 결과(2026-12-04, Aside 위임, `docs/results/eval/sources/rep-discount-riding-aside.md`, 모두 웹 보고 `[미검증]`): 우호적(Honored) 10%는 여러 가이드와 핫픽스 문구가 일치하고 상인 물건·직업 훈련·승마 훈련·탈것에 적용된다고 한다(게임 내 미확인). 약간 우호적(Friendly) 5%, 매우 우호적(Revered) 15%, 확고한 동맹(Exalted) 20%는 자료가 상충한다(10% 뒤 추가 할인이 없다는 포럼·가이드 보고가 있다). 표 값(`REP_DISCOUNT_PCT`)은 그대로 두고, 응답 `rep_discount.confidence_by_standing`(우호적 `web_agreed`, 나머지 `conflicting`)과 note 문구로 이 차이를 밝힌다. 조사 문서의 한국어 단계 이름(우호=Friendly, 매우 우호=Honored, 존경=Revered)은 인게임 표기(약간 우호적=Friendly, 우호적=Honored, 매우 우호적=Revered)와 한 칸씩 다르다. 한국어 이름끼리 비교하지 말고 영어 단계나 아래 규칙의 인게임 이름으로 비교한다.
   - 승마 웹 보고: 레벨 40 수습 타기 100골드(첫 탈것 포함), 레벨 60 전문 타기 1,000골드(첫 에픽 탈것 포함), 자기 종족 진영 우호(Honored)에서 90·900골드. 웹 가이드뿐이라 DB·응답에는 계속 넣지 않는다(웹 답이 정답 경로).
   - 모순 메모: 웹 보고는 할인이 '상인·교관이 속한 진영'(승마는 '자기 종족 진영') 평판을 따른다고 하는데, 우리 DB 의 승마 교관은 FactionTemplate 35(일반 '아군', 평판 없음)다. 어느 하나가 틀렸다기보다, 클라이언트 표의 교관 템플릿만으로는 할인 진영을 알 수 없고 서버가 종족 진영을 따로 적용하는 것으로 보인다 `[추정]`. 그래서 승마 교관에는 할인 진영을 붙이지 않는다.
 
@@ -792,13 +793,21 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 
 - 아이템 세트(2026-12-04, docs/26 2.2절): wago `ItemSet`(koKR·enUS)·`ItemSetSpell`을 받아 `item_sets`(545개, 구성품 ID 목록)·`item_set_spells`(1,505행, 필요 개수 → 효과 주문)를 만든다 `[관찰]`. `local_item.item_set`은 세트 이름, 구성품, 효과(필요 개수, 수치를 채운 주문 설명)를 준다. `items.item_set_id`가 비어 있어도 구성품 목록으로 찾는다(전에는 세트 164개만 연결).
 
+- 평판 단계 이름 규칙(2026-12-04, 사용자 요청 "평판의 단계를 숫자보다 인게임 용어로"; fix/rep-terms): 답변이 "단계 6", "존경", "약간 우호 시작"처럼 숫자와 모델이 임의로 쓴 이름을 섞었다. 평판 단계는 인게임 이름으로만 말한다.
+  - 단일 출처: `tools/wowf_ask/rep_standing.py` 의 `STANDING_KO`(standing 1~8). `local_mcp` 의 예전 0 기반 별도 표(`우호`, `약간 우호` 같은 줄임말)는 없앴다. `State.lua` 의 내장 표만 Lua 라 복제하고, 시험이 일치를 확인한다.
+  - 이름표(standing → 이름): 1 매우 적대적, 2 적대적, 3 약간 적대적, 4 중립적, 5 약간 우호적, 6 우호적, 7 매우 우호적, 8 확고한 동맹. 근거의 강도가 다르다. `[관찰]` 5(약간 우호적)·6(우호적)만 포에버 koKR 퀘스트 본문·업적 문구(로컬 DB)에서 단계 이름으로 직접 확인했고 갓존슨 단계 표와 일치한다. 7·8 은 갓존슨 `RewardCatalog416.lua`·`ProfessionGuide472.lua` 의 단계 표 근거(간접)다 `[미검증]`. 4 는 퀘스트 본문의 단계 이름 용법이 '중립적 이상의 평판' 꼴이고 단독 '중립'은 나오지 않으며, 관찰된 5·6 이 '-적' 꼴이라는 일관성으로 '중립적'을 택했다(갓존슨 표는 '중립') `[미검증]`. 1~3 은 갓존슨 `RewardCatalog416.lua` 표 한 곳뿐이다 `[미검증]`. `FACTION_STANDING_LABELn` 전역 자체는 이 PC 에서 읽지 못했다(게임 실행 없음). 구 내장 표의 '증오'(1)는 갓존슨 데이터에서 아이템·지명으로만 나오고 단계 이름으로는 나오지 않아 '매우 적대적'으로 바꿨다.
+  - 응답: `player_state(category=reputation)` 은 레코드마다 `grade`(게임 표기 이름)를 항상 채우고, 클라이언트 문자열이 아니라 내장 표로 채운 이름이면 `grade_src=fallback` 을 붙인다(애드온이 flags 에 `f` 를 붙이거나, 구형 애드온처럼 grade 가 비어 백엔드가 채운 경우). 최상위 `note` 에 "grade 가 인게임 단계 이름이고 standing 은 1~8 내부 비교용 번호", 단계 순서(낮음→높음)를 한 번 적는다. 저장된 레코드는 그대로이고 읽을 때만 채운다(구형 4필드 호환). `changes`·`which=old` 도 같다. 도구 정의(TOOLS)는 건드리지 않는다(docs/28 캐시 원칙).
+  - `local_*`: 단계를 말하는 곳(`required_reputation.standing_ko`, `reward_items_by_standing`, `price_by_standing`·`cost_by_standing`·`discount_pct_by_standing` 의 키, `viewer_standing_ko`)은 모두 같은 이름이다. `viewer_standing_ko` 는 프로필 레코드의 `grade`(클라이언트 문자열)를 우선한다. 평판 요구는 이름(`standing_ko`)을 우선 주고, 0 기반 `min_reputation` 숫자는 TOOLS 정의 해시(docs/28 캐시 원칙) 때문에 설명을 못 바꾸므로 응답에 남기되 note 로 플레이어 standing(1 기반)과 섞이지 않게 한다.
+  - 하네스: `REPUTATION_HARNESS` 가 "단계는 grade 값을 글자 그대로 옮겨 쓰고, standing 번호는 말하지 않는다. grade 가 없으면 이름 없이 수치(value/max)만 쓴다"를 지시한다. 모델이 아는 다른 체계 이름을 부정 예시로 들면 오히려 그 이름을 떠올리게 하므로 예시는 넣지 않는다. 지시 문구의 존재만 시험하고, 모델이 실제로 따르는지는 게임에서 질문으로 확인해야 한다 `[미검증]`.
+  - 한계: 클라이언트 `FACTION_STANDING_LABEL` 문자열이 위 이름과 다르면 그 문자열이 맞다(응답은 클라이언트 문자열을 우선). 그 경우 `local_*` 의 표 키 이름과 `grade` 가 어긋날 수 있으나 `grade_src` 로 구분된다.
+
 ## 28. 택일(상호 배타) 퀘스트 `quests.exclusive_to` (2026-12-04)
 
 - 열 `quests.exclusive_to`는 JSON 배열(퀘스트 ID)이다. QuestieDB `exclusiveTo`는 세 곳에서 온다. 기본 표 `foreverQuestDB.lua`의 필드 16, 포에버 델타 계층 가운데 트레이스(`traces/foreverQuestRelationTraces.lua`)와 보정(`foreverQuestFixes.lua`)이다. 빌드(`delta.py`의 `USED`/`SHAPE`)가 이 계층 순서대로 적용하고, 한쪽에만 적힌 관계는 양쪽에 적도록 대칭화한다. 없는 퀘스트와 자기 자신은 뺀다. 없으면 `[]`. `[관찰]` 543행, 퀘스트 쌍 925개(방향 합계 1,850).
 - 324 ↔ 526: 기본 표 두 행의 필드 16은 nil이다. 관계는 보정 파일 `src/corrections/Forever/foreverQuestFixes.lua`가 준다(`[324]` 103~105행 `[questKeys.exclusiveTo] = {526}`, `[526]` 180~184행 `exclusiveTo = {324}`). 이 두 행의 `layers`는 `base,fixes`다 `[관찰]`.
 - 의미(Questie 와 같음): 배열의 퀘스트를 받았거나 끝냈으면 이 퀘스트는 받을 수 없다. 포에버 클라이언트에서 둘 중 하나만 실제로 열리는지는 `[미검증]`.
 - `local_quest.exclusive_with`(맨 끝 키, 이름 참조 목록)와 `local_zone_quests` 행의 `exclusive_with`(맨 끝 키, ID 최대 4개)로 노출한다. 두 퀘스트가 같은 목표면 하나만 소개하고 다른 하나는 택일이라고 말한다.
-- 애드온 데이터 팩 `q[id][8]`(`alt_quests`)에는 택일 중 **같은 목표**인 쌍만 싣는다(`build.same_goal_exclusive`). 같은 목표 = (가) 충분히 구체적인 목표 문장이 같다(글자·숫자만 남긴 길이 20 이상, 그 문장을 가진 퀘스트가 전체에서 2개 이하) 또는 (나) 이름, 완료 NPC, 한국어 목표 문장이 모두 같다. 이름만 같은 종족·직업 변형(대지의 부름 1516/1519/92466/94373)과 목표가 다른 택일(994 ↔ 995), 일반 문구('Speak to Dendrite.' 98731/98738/98739)는 싣지 않는다. 링크 칩이 로그에 있는 쪽 퀘스트의 상태·목표를 대신 보이는 데만 쓴다(`dev/WowfAsk/UI/Refs.lua` `A.QuestLogId`). 기존 데이터 팩(8번째 값 없음)에서는 예전처럼 동작한다.
+- 애드온 데이터 팩 `q[id][8]`(`alt_quests`)에는 택일 중 **같은 목표**인 쌍만 싣는다(`build.same_goal_exclusive`). 같은 목표 = (가) 충분히 구체적인 목표 문장이 같다(글자·숫자만 남긴 길이 20 이상, 그 문장을 가진 퀘스트가 전체에서 2개 이하) 또는 (나) 이름, 완료 NPC, 한국어 목표 문장이 모두 같다. 이름만 같은 종족·직업 변형(대지의 부름 1516/1519/92466/94373)과 목표가 다른 택일(994 ↔ 995), 일반 문구('Speak to Dendrite.' 98731/98738/98739)는 싣지 않는다. 링크 버튼이 로그에 있는 쪽 퀘스트의 상태·목표를 대신 보이는 데만 쓴다(`dev/WowfAsk/UI/Refs.lua` `A.QuestLogId`). 기존 데이터 팩(8번째 값 없음)에서는 예전처럼 동작한다.
 
 ## 29. 순찰(로밍) NPC 경로 `waypoints`, `roaming`과 출처 간 정합성 (사용자 지시 2026-12-04)
 

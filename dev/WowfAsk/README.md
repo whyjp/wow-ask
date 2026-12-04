@@ -17,7 +17,7 @@ WowfAsk/                  폴더 이름은 그대로(게임이 읽는 애드온 
 ├── Chat/                 대화: 스레드와 메시지 모델(`Chat.lua`), 참조 토큰·이름 해석(`Refs.lua`)
 ├── State/                상태 수집과 STATE 프레임(`State.lua`)
 ├── UI/                   창과 화면(공용 도구는 `Kit.lua` 가 `A.ui.kit` 으로 내놓는다)
-│                         `Kit.lua` 도구·상수 · `Drag.lua` 창 이동·크기조절·dragdebug · `Window.lua` 창 골격·레이아웃·갱신 · `Bubbles.lua` 말풍선 · `Refs.lua` 참조 칩·링크·툴팁
+│                         `Kit.lua` 도구·상수 · `Drag.lua` 창 이동·크기조절·dragdebug · `Window.lua` 창 골격·레이아웃·갱신 · `Bubbles.lua` 말풍선 · `Refs.lua` 참조 버튼·링크·툴팁
 │                         `Scroll.lua` 스크롤바 · `Launcher.lua` 실행 아이콘 · `Memory.lua` 기억 패널 · `Ghost.lua` 투명 모드 · `Threads.lua` 스레드 패널·삭제 확인
 ├── Media/                아이콘 TGA
 └── tests/                lupa mock, 가짜 백엔드, 시나리오 테스트
@@ -28,7 +28,7 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collec
 
 ## v10.0 대화 스레드와 메모리 분리 (계약 24절, 26.2, 9.7) — 새 Lua 파일 없음
 - **스레드**: `tid` = 8자리 16진(무작위, pid 와 독립). 제목 ≤24자, 첫 질문에서 자동, 이름 바꾸기(항목 오른쪽 클릭 또는 더블클릭). 창 좌측에 **세로 대화 패널**(폭 160, `controls` 층)을 항상 보이고, 패널 바로 옆의 세로 접기 탭 `◀`/`▶`(펼침: 패널과 대화 영역 사이, 접힘: 창 좌측 가장자리)로 접을 수 있다(`WowfAskDB.thrCollapsed` 에 저장, 접히면 대화 영역이 전체 폭, 읽지 않은 다른 대화가 있으면 토글에 주황 점). 패널 위 `새 채팅`(빈 대화면 `새 채팅입니다` 알림만), 항목은 **최근 사용 순**(안내 `최근 사용 순 N/10`) = 읽지 않음 점, 제목, 마지막 시각, `삭제`(내용이 있는 대화에만 표시, 누르면 자체 확인 팝업 `WowfAskConfirm`: 삭제/취소. 블리자드 StaticPopup 은 애드온이 항목을 넣으면 기본 UI 가 오염될 수 있어 쓰지 않았다. 문구에는 이름을 직접 바꾼 제목만 넣는다), 활성 항목 강조, 창이 낮아 10개가 다 안 들어가면 휠로 넘김. 모든 대화 지우기는 `/wfa clearall`.
-- **투명 모드**(내부 이름 ghost, 읽기 전용): 제목 줄 `투명 모드` 버튼(켜지면 `투명 해제`로 바뀐다) 또는 `/wask ghost`(= `/wfa ghost`, 별칭 `/wfa 투명`; 인자 `on`, `off`, `0.2~0.8`)로 켠다. **제목 줄과 현재 대화만 보인다.** 제목 줄은 그대로(알파 1, 마우스 켜짐, 제목 줄 자체가 `OnDragStart` 로 창을 옮긴다). 루트 프레임 알파는 건드리지 않고, 루트 배경 알파와 대화 영역의 알파만 낮추며, 제목 줄과 그 하위를 뺀 모든 프레임의 `EnableMouse`/휠/하이퍼링크를 끈다(원래 값은 기억해 두었다가 복원). 쓸 수 없는 UI는 숨긴다: 좌측 스레드 목록·접기 탭, 입력줄·`전송`·글자 수·`위치·상태 정보 포함`·`i`·빠른 질문 칩 4개·전송 미리보기·슬롯/알림 줄·`리로드로 슬롯 복구`·크기 손잡이(`A.GhostChrome`; 칩·미리보기·패널은 `A.Layout` 이 모드에 맞춰 정한다). 대화 영역은 `A.ChatRect` 에서 투명 모드이면 x=PAD, 아래 여백=PAD 로 계산해 그 자리까지 넓힌다(말풍선 폭·스크롤바·진행 말풍선은 같은 `U.chatW/chatH` 를 따른다). 상태 줄은 숨긴다: 오류는 대화 안의 오류 말풍선으로 남고, 슬롯 경고는 전송할 수 없는 모드에서 의미가 없다. 숨긴 입력줄은 포커스를 갖지 않는다(켤 때 `ClearFocus`, 투명 중 `/wfa new` 도 `SetFocus` 안 함). 해제하면 숨긴 요소와 폭이 그대로 돌아오고 접힘 저장값(`thrCollapsed`)은 바꾸지 않는다. 투명 중 `기억` 패널은 열리지 않는다. 켤 때 채팅창에 `투명 모드: 제목 줄의 `투명 해제` 버튼 또는 /wfa ghost 로 해제`. 해제: 제목 줄 `투명 해제`, `/wfa ghost`, 실행 아이콘 왼쪽 클릭(오른쪽 클릭은 토글), 창 닫기. 켠 상태는 저장하지 않고 알파만 `WowfAskDB.ghostAlpha`(0.2~0.8로 보정)에 둔다. 보호 프레임이 아니라 전투 중에도 동작한다. 키 바인딩은 `Bindings.xml` 없이는 불가해 생략.
+- **투명 모드**(내부 이름 ghost, 읽기 전용): 제목 줄 `투명 모드` 버튼(켜지면 `투명 해제`로 바뀐다) 또는 `/wask ghost`(= `/wfa ghost`, 별칭 `/wfa 투명`; 인자 `on`, `off`, `0.2~0.8`)로 켠다. **제목 줄과 현재 대화만 보인다.** 제목 줄은 그대로(알파 1, 마우스 켜짐, 제목 줄 자체가 `OnDragStart` 로 창을 옮긴다). 루트 프레임 알파는 건드리지 않고, 루트 배경 알파와 대화 영역의 알파만 낮추며, 제목 줄과 그 하위를 뺀 모든 프레임의 `EnableMouse`/휠/하이퍼링크를 끈다(원래 값은 기억해 두었다가 복원). 쓸 수 없는 UI는 숨긴다: 좌측 스레드 목록·접기 탭, 입력줄·`전송`·글자 수·`위치·상태 정보 포함`·`i`·빠른 질문 버튼 4개·전송 미리보기·슬롯/알림 줄·`리로드로 슬롯 복구`·크기 손잡이(`A.GhostChrome`; 빠른 질문 버튼·미리보기·패널은 `A.Layout` 이 모드에 맞춰 정한다). 대화 영역은 `A.ChatRect` 에서 투명 모드이면 x=PAD, 아래 여백=PAD 로 계산해 그 자리까지 넓힌다(말풍선 폭·스크롤바·진행 말풍선은 같은 `U.chatW/chatH` 를 따른다). 상태 줄은 숨긴다: 오류는 대화 안의 오류 말풍선으로 남고, 슬롯 경고는 전송할 수 없는 모드에서 의미가 없다. 숨긴 입력줄은 포커스를 갖지 않는다(켤 때 `ClearFocus`, 투명 중 `/wfa new` 도 `SetFocus` 안 함). 해제하면 숨긴 요소와 폭이 그대로 돌아오고 접힘 저장값(`thrCollapsed`)은 바꾸지 않는다. 투명 중 `기억` 패널은 열리지 않는다. 켤 때 채팅창에 `투명 모드: 제목 줄의 `투명 해제` 버튼 또는 /wfa ghost 로 해제`. 해제: 제목 줄 `투명 해제`, `/wfa ghost`, 실행 아이콘 왼쪽 클릭(오른쪽 클릭은 토글), 창 닫기. 켠 상태는 저장하지 않고 알파만 `WowfAskDB.ghostAlpha`(0.2~0.8로 보정)에 둔다. 보호 프레임이 아니라 전투 중에도 동작한다. 키 바인딩은 `Bindings.xml` 없이는 불가해 생략.
 - **진행 질의 1개**(busy 규칙 그대로). 질의 중 다른 대화로 옮겨도 폴링·진행 말풍선·타이머는 계속되고 결과는 질의를 시작한 대화(`q.tid`)에 들어간다. 보고 있지 않은 대화에 답이 오면 그 대화에 읽지 않음 표시.
 - **화면**: 대화를 바꾸면 말풍선 영역을 다시 그린다. 다른 대화의 말풍선 프레임은 숨겨 두었다가 돌아올 때 다시 쓰고, 지워진 메시지 것만 버린다. 스크롤 위치는 대화별로 기억한다(맨 아래였으면 맨 아래).
 - **저장**: `WowfAskDB.global`(대화 설정 `sendTid`, `memory`, `schema=10`, `migratedChat`), `threads[tid] = {id, title, created, updated, unread, auto, tn, turns = {{q, lines, refs, conf, src, ts, qid, cut}} ≤10}`, `order`(최근 사용 순, LRU: 그 대화에서 질문하거나 대화를 열면 맨 앞), `activeTid`. 기존 설정 키(`includeMeta`, `state`, `size`, `pos2` …)와 `chars[pid]` 는 제자리 유지. 상수는 `Chat/Chat.lua` 한 곳. 상한: 스레드 `A.THREAD_MAX`=10개(최근 사용한 10개만 유지; 새 대화로 11개째가 되면 가장 오래 사용하지 않은 대화를 지우고 알림 한 줄 + `THREAD del`, 활성 대화와 진행 중 질의의 대화는 지우지 않는다), **화면 표시용** 턴 `A.THREAD_TURNS_SHOWN`=10개(영속 저장 턴 수, 사용자 지정이 없어 기존값; 11번째 질문이 생기면 가장 오래된 턴 삭제, 화면에서도. 모델로 보내는 이전 대화 4턴과 무관), 턴의 답 줄 합 3KB(넘으면 잘라 저장하고 끝에 `…`, `cut=true`), refs 8, 스레드 40KB, 전체 400KB. 시간 초과 폴백·중간 답·오류는 턴으로 저장하지 않는다. 복원된 답은 저장된 refs 만큼 링크, 없으면 평문.
@@ -85,7 +85,7 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collec
 | `WowfAsk.toc` | Interface 16001, `SavedVariables: WowfAskDB`, 모든 파일 선언 |
 | `Core/Core.lua` | 안전 접근, 시계, 이스케이프, `Emit`(WFA 프레임), `Pump`(14×3900), 타이머(C_Timer, 없으면 OnUpdate) |
 | `Core/Meta.lua` | 질의 수집(`CollectQuery`), Q 필드 생성, 3500바이트 맞추기(`FitQuery`), 한국어 미리보기 |
-| `Core/Integrations.lua` | 외부 애드온 연동 어댑터(`A.Integrations`). 갓존슨 어댑터: 지도 칩 클릭 시 표준 웨이포인트 뒤에 `GJCompanion.NavigateMapLocation` 호출, `/wask gj`. Questie 어댑터(갓존슨이 없거나 꺼졌을 때): 퀘스트 칩 클릭 시 `C_QuestLog.AddQuestWatch`, `/wask questie`. Leatrix Maps 는 감지만(`/wask leatrix [on|off]` 저장, 효과 없음). 설정 화면은 `UI/Settings.lua`. 계약은 `docs/31-godjohnson-integration.md` |
+| `Core/Integrations.lua` | 외부 애드온 연동 어댑터(`A.Integrations`). 갓존슨 어댑터: 지도 버튼 클릭 시 표준 웨이포인트 뒤에 `GJCompanion.NavigateMapLocation` 호출, `/wask gj`. Questie 어댑터(갓존슨이 없거나 꺼졌을 때): 퀘스트 버튼 클릭 시 `C_QuestLog.AddQuestWatch`, `/wask questie`. Leatrix Maps 는 감지만(`/wask leatrix [on|off]` 저장, 효과 없음). 설정 화면은 `UI/Settings.lua`. 계약은 `docs/31-godjohnson-integration.md` |
 | `Query/Query.lua` | 슬롯 API, 시작 시 슬롯 스캔, HELLO, 질의·적응형 폴링·GIVEUP, history/medianMs, reloadProbe |
 | `Chat/Chat.lua` | 대화 스레드(v10.0)와 메시지 모델(user/bot/pending/error), 스레드별 턴 10개 저장·복원, 이전 형식 이전 |
 | `Chat/Refs.lua` | 참조 토큰 `{s:ID}/{i:ID}/{q:ID}` 치환, 한글 이름 해석(비동기), NAMES 프레임, 이름 사전 |
@@ -97,7 +97,7 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collec
 | `UI/Window.lua` | 창 골격(헤더, 입력 줄, 옵션, 상태 줄, 크기 조절), 레이아웃(`A.Layout`, `A.ChatRect`), `A.Refresh`, 열기·전송 핸들러 |
 | `UI/Bubbles.lua` | 말풍선 생성·측정·배치(`A.LayoutChat`), 진행 말풍선 |
 | `UI/Wrap.lua` | 답 줄 서식(v13.4): 항목·번호 표지 색, `[소제목]` 머리말 색과 위 간격, 금액 색, 들여쓰기 단계와 걸이식 줄바꿈(v13.2) |
-| `UI/Refs.lua` | 참조 칩, 본문 링크, 툴팁, 퀘스트 상태 아이콘·지도 바로가기 |
+| `UI/Refs.lua` | 참조 버튼, 본문 링크, 툴팁, 퀘스트 상태 아이콘·지도 바로가기 |
 | `UI/Scroll.lua` | 대화 스크롤과 스크롤바, 대화 변경 알림 |
 | `UI/Launcher.lua` | 실행 아이콘 |
 | `UI/Memory.lua` | 기억 패널 |
@@ -107,8 +107,8 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collec
 | `tests/` | lupa mock + 가짜 백엔드 + 시나리오 테스트 |
 
 ## 사용
-- 이 애드온은 갓존슨 애드온과 연동에 최적화되어 있습니다. 갓존슨이 켜져 있으면 지도 칩({m}, NPC, 좌표가 있는 퀘스트)을 눌렀을 때 갓존슨 길안내도 함께 켠다. `/wask gj` 로 감지 상태 확인, `/wask gj off|on` 으로 끄고 켠다(기본 켜짐). 갓존슨이 없어도 와스크는 그대로 동작한다.
-- 갓존슨이 없거나 꺼져 있고(`/wask gj off` 포함) Questie 가 활성이면, 로그에 있는 퀘스트 칩을 누를 때 퀘스트 로그 추적에 추가(`C_QuestLog.AddQuestWatch`)해 Questie 가 따라오게 한다(추적창이 켜져 있으면 추적창, 꺼져 있으면 지도 핀만 갱신). 이미 추적 중이면 `· Questie 추적 중`으로 표기한다. 추적은 갓존슨처럼 하나씩 전환된다: 와스크가 추가한 이전 퀘스트는 다음 추적 때 해제하고, 사용자가 원래 추적하던 퀘스트는 건드리지 않는다. 사용자 추적 목록이 바뀌므로 `/wask questie off` 로 끌 수 있다(기본 켜짐). 갓존슨이 퀘스트를 따라가는 동안에는 이 연동을 하지 않지만, 갓존슨이 `IsOriginalAddonActive("Questie")` 참으로 SuperTrack 을 따라가지 않을 때는 Questie 가 이어받는다. Leatrix Maps 는 연동할 공개 인터페이스가 없어 감지만 하고 `/wask leatrix on|off` 는 저장되지만 효과가 없다. 근거와 한계는 `docs/31-godjohnson-integration.md` 5절.
+- 이 애드온은 갓존슨 애드온과 연동에 최적화되어 있습니다. 갓존슨이 켜져 있으면 지도 버튼({m}, NPC, 좌표가 있는 퀘스트)을 눌렀을 때 갓존슨 길안내도 함께 켠다. `/wask gj` 로 감지 상태 확인, `/wask gj off|on` 으로 끄고 켠다(기본 켜짐). 갓존슨이 없어도 와스크는 그대로 동작한다.
+- 갓존슨이 없거나 꺼져 있고(`/wask gj off` 포함) Questie 가 활성이면, 로그에 있는 퀘스트 버튼을 누를 때 퀘스트 로그 추적에 추가(`C_QuestLog.AddQuestWatch`)해 Questie 가 따라오게 한다(추적창이 켜져 있으면 추적창, 꺼져 있으면 지도 핀만 갱신). 이미 추적 중이면 `· Questie 추적 중`으로 표기한다. 추적은 갓존슨처럼 하나씩 전환된다: 와스크가 추가한 이전 퀘스트는 다음 추적 때 해제하고, 사용자가 원래 추적하던 퀘스트는 건드리지 않는다. 사용자 추적 목록이 바뀌므로 `/wask questie off` 로 끌 수 있다(기본 켜짐). 갓존슨이 퀘스트를 따라가는 동안에는 이 연동을 하지 않지만, 갓존슨이 `IsOriginalAddonActive("Questie")` 참으로 SuperTrack 을 따라가지 않을 때는 Questie 가 이어받는다. Leatrix Maps 는 연동할 공개 인터페이스가 없어 감지만 하고 `/wask leatrix on|off` 는 저장되지만 효과가 없다. 근거와 한계는 `docs/31-godjohnson-integration.md` 5절.
 - **설정 화면**: 제목 줄 `설정` 버튼 또는 `/wask 설정`(`/wask options`)으로 연다. `설정 > 연동`에 갓존슨, Questie, Leatrix Maps 세 행이 있고 각 행은 체크박스(켜기/끄기), 감지 상태(미설치 / 설치됨, 꺼져 있음 / 활성 / 준비 중 / 지원 안 함 사유 + 연동 켜짐·꺼짐), 한 줄 설명이다. 애드온이 없거나 꺼져 있어도 미리 설정할 수 있고 값은 `WowfAskDB.integrations.<godjohnson|questie|leatrix>`(없으면 켜짐)에 저장돼 나중에 애드온이 켜지면 적용된다. 슬래시 `/wask gj|questie|leatrix [on|off]` 와 같은 저장소·함수를 쓴다. Leatrix Maps 는 연동할 기능이 없어 '효과 없음'으로 표시한다. 구현은 `UI/Settings.lua`.
 - `/wowfask` 또는 `/wask`: 창 열기/닫기. 화면 오른쪽의 `WA` 버튼으로도 연다(드래그로 이동하며 위치는 SV에 저장된다).
 - `/wask hunt`, `/wask growth`: 프리셋 질의. `/wask cancel`: 조회 취소(GIVEUP cancel). `/wask status`: 상태 출력.
@@ -131,34 +131,34 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collec
 - **메타 필드**: zone, subzone, mapid, x, y, xp, talents, spec, group, combat, profs, quests. 값이 없거나 불확실하면 필드를 생략한다(빈 문자열도 보내지 않는다). 프레임이 3500바이트를 넘으면 quests, profs, text 순으로 줄인다.
 
 ## 퀘스트 보기, 본문 링크, 스크롤바 — 새 Lua 파일 없음
-- **본문 링크**: 토큰을 `|Hwfa:<k>:<id>|h<아이콘> |cff..[이름]|r|h`로 바꿔 칩과 같은 색의 대괄호 하이퍼링크로 보인다(plain text 이름이 남지 않는다).
+- **본문 링크**: 토큰을 `|Hwfa:<k>:<id>|h<아이콘> |cff..[이름]|r|h`로 바꿔 버튼과 같은 색의 대괄호 하이퍼링크로 보인다(plain text 이름이 남지 않는다).
   - 도우미 말풍선 프레임에 `EnableMouse` + `SetHyperlinksEnabled(true)`를 켜고 `OnHyperlinkClick`/`OnHyperlinkEnter`/`OnHyperlinkLeave`를 단다. 갓존슨이 이 빌드에서 같은 방식을 쓴다. FontString은 클릭을 받지 못한다.
-  - 왼쪽 클릭은 칩 클릭과 같은 동작이고, 마우스를 올리면 칩과 같은 툴팁이 뜬다. `wfa:`가 아니거나 형식이 틀린 링크와 오른쪽 클릭은 무시한다.
-- **칩**: 모든 refs가 refs 순서대로 칩을 가진다(퀘스트, NPC `지`, 아이템, 기술).
+  - 왼쪽 클릭은 버튼 클릭과 같은 동작이고, 마우스를 올리면 버튼과 같은 툴팁이 뜬다. `wfa:`가 아니거나 형식이 틀린 링크와 오른쪽 클릭은 무시한다.
+- **참조 버튼**: 모든 refs가 refs 순서대로 버튼을 가진다(퀘스트, NPC `지`, 아이템, 기술).
 - **퀘스트 보기**: 로그에 있는 퀘스트(`C_QuestLog.GetLogIndexForQuestID` 또는 `WowfAskDB.questIds`)를 클릭하면 `QuestMapFrame_OpenToQuestDetails(id)`(로그/지도 퀘스트 상세 열기, pcall) 다음 `C_SuperTrack.SetSuperTrackedQuestID(id)`를 부른다.
   - 상태 줄 알림은 `퀘스트 보기: 이름`이다.
   - 열기 함수가 없으면 추적만 하고(`퀘스트를 추적합니다`), 둘 다 없으면 안내만 띄운다.
   - 비전투·사용자 클릭일 때만 동작한다. 블리자드 지도 함수를 애드온이 부르면 taint 위험이 있어 전투 중에는 부르지 않는다.
   - caps `ql`은 `QuestMapFrame_OpenToQuestDetails`가 있는지다.
 - **퀘스트 목표 좌표**: refs의 q 항목에 `map/x/y/loc`가 있으면 `A.CopyRefs`가 함께 복사한다(16개 한도는 그대로).
-  - 칩은 하나뿐이다. 왼쪽 클릭은 퀘스트 보기이고, **오른쪽 클릭이나 Shift+왼쪽 클릭은 목표 위치 지도**다(NPC와 같은 경로: 웨이포인트 → OpenWorldMap → 좌표 출력, 전투 중 거부). 칩은 `RegisterForClicks("LeftButtonUp","RightButtonUp")`로 오른쪽 클릭을 받는다.
+  - 버튼은 하나뿐이다. 왼쪽 클릭은 퀘스트 보기이고, **오른쪽 클릭이나 Shift+왼쪽 클릭은 목표 위치 지도**다(NPC와 같은 경로: 웨이포인트 → OpenWorldMap → 좌표 출력, 전투 중 거부). 버튼은 `RegisterForClicks("LeftButtonUp","RightButtonUp")`로 오른쪽 클릭을 받는다.
   - 본문 링크의 오른쪽 클릭도 같다. 진행 중이 아닌 퀘스트에 좌표가 있으면 왼쪽 클릭도 지도다.
   - 툴팁에 `목표 위치: <C_Map.GetMapInfo(map).name> (x, y) · 출처: 게임 클라이언트`(`loc=="game"`)를 붙인다. `loc=="local"`이면 `· 자료: QuestieDB@sha7`, `wowdb`이면 `· 출처: wowdb`다.
-- **종류별 아이콘·색(한 표)**: `A.KIND_ICON`(q 는 상태별이라 `A.QUEST_STATE_ICON` 이 대신한다, g `GossipFrame\GossipGossipIcon`, m `Icons\INV_Misc_Map_01`, 모두 갓존슨이 이 빌드에서 쓰는 경로)과 `A.KIND_COLOR`(기술 파랑, 아이템 품질 색, 퀘스트 노랑, NPC 주황, 지도 지점 청록)를 칩, 본문 링크, 툴팁 머리(아이콘 접두)가 함께 쓴다.
+- **종류별 아이콘·색(한 표)**: `A.KIND_ICON`(q 는 상태별이라 `A.QUEST_STATE_ICON` 이 대신한다, g `GossipFrame\GossipGossipIcon`, m `Icons\INV_Misc_Map_01`, 모두 갓존슨이 이 빌드에서 쓰는 경로)과 `A.KIND_COLOR`(기술 파랑, 아이템 품질 색, 퀘스트 노랑, NPC 주황, 지도 지점 청록)를 버튼, 본문 링크, 툴팁 머리(아이콘 접두)가 함께 쓴다.
   - 아이템과 기술은 고유 아이콘(클라이언트 API → refs `ic`)이다.
-  - 칩 `SetTexture`가 false를 돌려주면 물음표 아이콘으로 폴백한다. 글자 겹침은 없앴고, 아이콘을 아예 못 얻을 때만 종류 글자(퀘/인/지/템/기)를 쓴다.
+  - 버튼 `SetTexture`가 false를 돌려주면 물음표 아이콘으로 폴백한다. 글자 겹침은 없앴고, 아이콘을 아예 못 얻을 때만 종류 글자(퀘/인/지/템/기)를 쓴다.
 - **지도 지점 `{m:이름@x,y}`**: refs `{k="m", n, ko, map, x, y}`를 받으면 refs 안 위치(1~16)를 id로 삼는다. 본문은 `|Hwfa:m:<위치>|h<지도 아이콘> [이름 (x, y)]|h`(청록, 좌표 소수 1자리)이다.
   - 이름은 한국어 로케일이면 `ko`, 아니면 `n`이다. refs에 같은 이름이 없으면 링크 없이 아이콘과 색만 붙인다.
   - 클릭은 NPC와 같은 지도 경로(웨이포인트 → OpenWorldMap → 좌표 출력, 전투 중 거부)다.
   - 툴팁은 `이름 (x, y)` / 지역 이름(`C_Map.GetMapInfo`) / `클릭: 지도에 표시`다.
 - **아이템**: refs의 `q`(품질), `slot`, `eq`, `bag`을 복사한다.
   - 품질은 `C_Item.GetItemQualityByID`가 먼저이고 없으면 refs `q`다. 색은 `ITEM_QUALITY_COLORS`(hex 또는 r/g/b)를 쓰고, 없으면 내장 표를 쓴다. 본문 `[이름]`이 품질 색이다.
-  - 장비(`eq`)는 본문 아이콘 옆에 회색 `착용`, 칩 아래에 작은 `착용` 글자를 붙인다.
+  - 장비(`eq`)는 본문 아이콘 옆에 회색 `착용`, 버튼 아래에 작은 `착용` 글자를 붙인다.
   - 툴팁: 장비이고 `GetInventoryItemID("player", slot)`이 같으면 `SetInventoryItem("player", slot)` + `착용 중`이다. 다르면 `SetItemByID` 폴백이다. 가방 아이템은 `SetItemByID` + `가방에 있음`이다.
   - Shift를 누르면 `GameTooltip_ShowCompareItem`이 있을 때 비교를 붙인다. 전투 중에도 툴팁은 허용한다.
   - 미적재 아이템은 기존 `RequestLoadItemDataByID`·이벤트 경로로 갱신한다.
   - `착용 중`은 툴팁 첫 줄이 아니라 마지막 줄에 붙는다(SetInventoryItem 뒤에는 머리를 바꿀 수 없음).
-- **진행 중 아닌 퀘스트**: 툴팁 제목에 `(진행 중 아님)`을 붙이고, 로컬 DB에 시작 NPC가 있으면 `시작: NPC (지역 x, y)`를 보인다. 클릭하면 그 NPC 위치로 지도 바로가기를 하고, 시작 정보가 없으면 안내만 띄운다. 서버 완료 플래그(`C_QuestLog.IsQuestFlaggedCompleted`)가 참이면 `(완료)`와 초록 `완료한 퀘스트` 줄, 칩 클릭 안내는 `완료한 퀘스트입니다: 이름`(퀘스트 로그에 있으면 그대로).
+- **진행 중 아닌 퀘스트**: 툴팁 제목에 `(진행 중 아님)`을 붙이고, 로컬 DB에 시작 NPC가 있으면 `시작: NPC (지역 x, y)`를 보인다. 클릭하면 그 NPC 위치로 지도 바로가기를 하고, 시작 정보가 없으면 안내만 띄운다. 서버 완료 플래그(`C_QuestLog.IsQuestFlaggedCompleted`)가 참이면 `(완료)`와 초록 `완료한 퀘스트` 줄, 버튼 클릭 안내는 `완료한 퀘스트입니다: 이름`(퀘스트 로그에 있으면 그대로).
 - **NPC와 아이템**: NPC는 기존 지도 바로가기, 아이템과 기술은 툴팁(클릭 동작 없음)이다.
 - **스크롤바**: 대화 영역 오른쪽 안쪽에 8px 트랙(`WowfAskScrollTrack`)과 썸(`WowfAskScrollThumb`)을 둔다. 층은 `controls`(말풍선 위, 기억 패널·가림막 아래)이고, 말풍선은 오른쪽 `A.SB_RESERVE`(14px)를 비워 둔다.
   - 내용이 보이는 영역보다 길 때만 표시한다. 썸 높이는 트랙 × 보이는 높이 ÷ 내용 높이(최소 24px)이고, 위치는 스크롤 비율이다.
@@ -171,7 +171,7 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collec
 - **로드 시점**: HELLO 직전(첫 PEW+2초)이다. HELLO `caps`에 `db1`/`db0`을 넣고, 성공하면 `db_sha7` 필드를 붙인다. 계약의 "로드 성공" 보고를 위해 이렇게 했으며, 그 결과 사용하지 않아도 접속 때 한 번 로드된다(약 1.7MB). 이미 로드됐으면 질의 때 다시 로드하지 않는다.
 - **이름 순서**: 한국어 로케일은 `refs.ko` → 이름 사전 → 클라이언트 API(스캔 툴팁, GetItemNameByID 등) → **로컬 `name_ko`** → `refs.n`(영어) 순이다. 영어 로케일은 로컬을 쓰지 않는다. 로컬의 `name_ko`가 nil이면 로컬에서 영어를 만들지 않는다. 로컬 이름은 NAMES로 보내지 않는다.
 - **NPC 좌표**: refs에 `map/x/y`가 없으면 로컬 `n[id]`의 `ui_map_id, x, y`(위치 인덱스 4~6, nil 허용)로 위치를 표기하고 웨이포인트를 찍는다.
-- **출처**: 로컬 표로 이름이나 좌표를 해석한 항목이 있으면, 말풍선 메타 아래 줄과 해당 칩 툴팁에 `자료: QuestieDB@<sha7>`를 표시한다.
+- **출처**: 로컬 표로 이름이나 좌표를 해석한 항목이 있으면, 말풍선 메타 아래 줄과 해당 버튼 툴팁에 `자료: QuestieDB@<sha7>`를 표시한다.
 
 ## v9.0 빠른 답 폐지, 진행 단계와 확인된 사실 (계약 22) — 새 Lua 파일 없음
 - `status="part"`인데 `answers`가 없거나 비어 있으면 **진행 말풍선**(조회 중 말풍선 자리)을 같은 말풍선 그대로 갱신한다. 새 말풍선은 추가하지 않는다.
@@ -180,7 +180,7 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collec
   - 단계 표시 순서와 현재 단계: 백엔드 `steps`는 끝난 단계를 시간 순으로 주고 도구 사이마다 `확인한 자료로 추론·답 작성`이 반복된다. 현재 단계(`progress.label`)는 첫 줄에만 있고 체크가 없다. 끝난 단계 이력은 백엔드 순서 그대로 모두 보이고(같은 도구를 두 번 부른 이력, 중간 추론 구간 포함, 합치지 않는다), 예외는 하나다: 마지막 끝난 단계가 지금 보이는 제목(`A.PendingHead`; 자세한 답 대기 말풍선은 `자세한 답 확인 중`)과 같을 때만 그 한 개를 뺀다(`A.DoneSteps`).
   - 크기와 줄바꿈: 말풍선 폭·높이는 점 3개·초 자릿수만 같은 측정 문자열(`A.PendingText(m, true)`)로 정하고, 0.4초 틱(`A.UpdatePending`)은 글자만 바꾼다. 측정 문자열이 달라질 때(초·호출 건수 자릿수, 단계·사실 목록, 멈춤 줄 유무)만 다시 배치하고, 맨 아래를 보고 있었으면 배치 뒤에도 맨 아래를 따라간다. 높이는 `GetStringHeight`와 줄 수 하한 중 큰 값에 아래 여유 4를 더한다. 제목 줄(점 3개+초)이 폭에 안 들어가면 `N초`를 통째로 다음 줄로 보낸다(한글은 글자 사이에서도 끊겨 `11`과 `초`가 갈라지기 때문).
   - 확인된 사실(`facts`, 최대 6개, 160자, **누적**: 한 번 나온 사실은 유지): 회색 `확인됨` + 토큰 해석된 사실 + `(자료: 로컬 DB|wowdb|게임|웹|저장된 내 정보|위키)`.
-  - `factrefs`는 진행 말풍선 아래 칩 줄과 사실 속 링크에 쓴다. 칩이 갱신될 때마다 다시 만든다. `취소` 링크는 칩 줄 아래에 둔다.
+  - `factrefs`는 진행 말풍선 아래 버튼 줄과 사실 속 링크에 쓴다. 버튼이 갱신될 때마다 다시 만든다. `취소` 링크는 버튼 줄 아래에 둔다.
   - 갱신 때 스크롤은 맨 아래에 있었을 때만 따라 내려간다(강제 스크롤 없음).
   - 세부 출처 툴팁은 아직 없고 출처 종류만 표기한다.
 - answers가 없는 part도 part로 처리한다(4초 폴링, GIVEUP은 60초에서만). 진행만 있다가 60초가 되면 기존 시간 초과(오류 말풍선)다. 최종 `ok`가 오면 진행 말풍선을 같은 자리에서 답 말풍선으로 교체한다(라벨 없음).
@@ -199,7 +199,7 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collec
 - **표시**:
   - `tier=="fast"` 말풍선 머리에 작고 옅은 라벨 `빠른 답`을 붙이고, 그 뒤의 답에는 `자세히 확인한 결과`를 붙인다. 자세한 답 하나만 오면 라벨이 없다.
   - 중간 답 뒤에는 진행 말풍선 `자세한 답 확인 중...`(기존 점 애니메이션, 경과 초)을 두고, 상태 줄 알림에도 `자세한 답 확인 중…`을 띄운다. 끝나면 둘 다 없앤다.
-  - 각 답의 칩, 툴팁, 토큰 해석, 한도는 그 답의 `refs`/`lines` 기준이다. NAMES 학습도 답 단위로 한다.
+  - 각 답의 버튼, 툴팁, 토큰 해석, 한도는 그 답의 `refs`/`lines` 기준이다. NAMES 학습도 답 단위로 한다.
 - **저장/이력**: 뒤따른 답이 있는 중간 답에는 `superseded` 표시를 하고 `WowfAskDB.chat`에 저장하지 않는다(최종 답만). `history`(통계)는 질문당 1건이다. 라벨은 저장하지 않는다.
 - **윈도우 상수**(`Core/Core.lua`): `A.WINDOW_SINGLE = 12`(프리셋/캐시 단일 답), `A.WINDOW_MULTI = 20`(ask 멀티 앤서, 백엔드 slot..slot+19, 256에서 잘림).
   - 다음 질의의 시작 슬롯은 모든 질의(ask와 프리셋)에서 **실제로 읽은 가장 큰 슬롯 + 1**이다. 읽지 않은 윈도우 잔여 칸은 다음 질의가 재사용한다.
@@ -264,7 +264,7 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collec
   | talents | `t,<트리 이름>,<미사용 포인트>` 1개 + `n,<nodeID>,<rank>` 여러 개 |
   | equipment | `slot,itemID,enchant,gems(공백 구분)` + `ilvl,<평균>,,` |
   | stats | `name,value` (str, agi, sta, int, spi, ap, armor, hpmax, powmax) |
-  | reputation | `factionID,standing,value,max,name,grade,total,parent,flags` (value와 max는 현재 단계 기준, grade는 클라이언트 단계 이름, total은 절대 수치, flags w=전쟁 i=비활성, 상한 120개에 `x,전체,보낸 수`) |
+  | reputation | `factionID,standing,value,max,name,grade,total,parent,flags` (value와 max는 현재 단계 기준, grade는 클라이언트 단계 이름(인게임 표기, 문자열이 없으면 내장 한국어 표 이름이고 flags에 f), standing 1~8은 내부 비교용 번호, total은 절대 수치, flags w=전쟁 i=비활성 f=내장 표 이름, 상한 120개에 `x,전체,보낸 수`) |
   | group | `n,<인원>` / `raid,<0/1>` / `class,<직업 토큰>` (이름 없음) |
   | buffs | `spellID,b|d` |
   | bags | `itemID,count` (2단계) |
@@ -294,21 +294,21 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collec
 - **NPC 토큰 `{g:ID}`**:
   - 이름은 숨은 스캔 툴팁(`CreateFrame("GameTooltip","WowfAskScanTip",nil,"GameTooltipTemplate")`)에 `unit:Creature-0-0-0-0-<id>-0`을 걸고 첫 줄을 읽는다. 단일 언어 규칙은 14.2와 같다.
   - 인라인은 퀘스트 텍스처 + 주황 이름 + 회색 `(지역 x, y)`이다. 지역은 `C_Map.GetMapInfo(map).name`, 없으면 `refs.zone`을 쓴다.
-- **NPC 칩**:
+- **NPC 버튼**:
   - 퀘스트 텍스처에 `지`를 겹친다.
   - 툴팁: 이름, `지역 x, y`, 그리고 `클릭하면 지도에 표시합니다` 또는 `이 클라이언트에서는 좌표만 표시합니다`
   - 클릭은 비전투일 때만 동작한다. 1순위는 `UiMapPoint.CreateFromCoordinates` + `C_Map.SetUserWaypoint`, 이어서 `C_SuperTrack.SetSuperTrackedUserWaypoint(true)`(있으면)다. 2순위는 `OpenWorldMap(map)`이고 사용자가 클릭했을 때만 부른다. 둘 다 안 되면 좌표를 채팅창에 출력한다.
   - 결과는 상태 줄 알림(`U.notice`)에 한 줄로 보인다.
-- **퀘스트 칩**: 현재 로그에 있는 퀘스트(`C_QuestLog.GetLogIndexForQuestID` 또는 `WowfAskDB.questIds`)이면 클릭할 때 `C_SuperTrack.SetSuperTrackedQuestID`를 부른다.
+- **퀘스트 버튼**: 현재 로그에 있는 퀘스트(`C_QuestLog.GetLogIndexForQuestID` 또는 `WowfAskDB.questIds`)이면 클릭할 때 `C_SuperTrack.SetSuperTrackedQuestID`를 부른다.
 - **NAMES**: `g<id>`(NPC)와 `m<map>`(지역, 영어 zone과 다를 때만)을 추가했다. koKR에서만 보낸다.
 - **HELLO `caps`**: `wp<0|1>;owm<0|1>;sq<0|1>;un<0|1>` 형식이며, payload 이스케이프 때문에 `;`는 `%3B`로 나간다. `wp`는 SetUserWaypoint와 UiMapPoint가 둘 다 있으면 1이다.
 
 ## v3.1 아이콘 우선순위·단일 언어 (계약 14절)
 - **아이콘**: 클라이언트 API가 1순위다.
   - 기술: `C_Spell.GetSpellTexture` → `GetSpellTexture` → `ic`
-  - 아이템: `C_Item.GetItemIconByID` → `GetItemIcon` → `C_Item.GetItemInfo`/`GetItemInfo`의 10번째 값 → `ic`. 아이콘이 없으면 `C_Item.RequestLoadItemDataByID`를 1회 부르고, `GET_ITEM_INFO_RECEIVED`와 `ITEM_DATA_LOAD_RESULT` 양쪽에서 말풍선과 칩을 다시 그린다.
+  - 아이템: `C_Item.GetItemIconByID` → `GetItemIcon` → `C_Item.GetItemInfo`/`GetItemInfo`의 10번째 값 → `ic`. 아이콘이 없으면 `C_Item.RequestLoadItemDataByID`를 1회 부르고, `GET_ITEM_INFO_RECEIVED`와 `ITEM_DATA_LOAD_RESULT` 양쪽에서 말풍선과 버튼을 다시 그린다.
   - 퀘스트: 퀘스트 아이콘은 상태별: 로그에 없고 미완료(아직 안 받음) = 회색 `?`(`GossipFrame\IncompleteQuestIcon`), 로그에 있음(받음) = 노란 `!`(`AvailableQuestIcon`), 완료(`C_QuestLog.IsQuestFlaggedCompleted`) = 노란 `!`에 초록 틴트. 표는 `Chat/Refs.lua`의 `A.QUEST_STATE_ICON` 한 곳, 상태는 `A.QuestInLog`/`A.QuestDone`만 쓰고 다음 레이아웃에서 갱신된다.
-  - 텍스처는 숫자 파일 ID와 경로 문자열을 모두 받는다. 끝까지 못 얻으면 인라인은 회색 `[기]`/`[템]`/`[퀘]`, 칩은 텍스처를 숨기고 종류 글자를 보여 자리를 유지한다(물음표 아이콘은 쓰지 않는다).
+  - 텍스처는 숫자 파일 ID와 경로 문자열을 모두 받는다. 끝까지 못 얻으면 인라인은 회색 `[기]`/`[템]`/`[퀘]`, 버튼은 텍스처를 숨기고 종류 글자를 보여 자리를 유지한다(물음표 아이콘은 쓰지 않는다).
 - **이름**: 한 언어로만 표기한다.
   - `GetLocale()=="koKR"`이면 `ko` → 사전 → API → `n` 순서이고, 그 외 로케일은 API → `n`이다(ko와 사전은 무시).
   - 툴팁의 영어 원제 줄을 없앴다. NAMES 학습은 koKR에서만 한다.
@@ -325,7 +325,7 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collec
   - 아이템: `C_Item.GetItemNameByID`, 없으면 `GetItemInfo`. 결과가 nil이면 대기 표시를 하고 `GET_ITEM_INFO_RECEIVED`에서 다시 그린다.
   - 퀘스트: `C_QuestLog.GetTitleForQuestID`가 nil이면 `RequestLoadQuestByID`를 id당 1회만 부르고 `QUEST_DATA_LOAD_RESULT`에서 다시 그린다.
   - 모든 반환값은 시크릿 필터를 거친다. 이름에서 `|`와 제어문자를 지우고 30자로 자른다.
-- **참조 칩 줄**: 도우미 말풍선 아래에 24x24 아이콘 버튼을 둔다. 퀘스트 칩은 `Interface\GossipFrame\AvailableQuestIcon`이다.
+- **참조 버튼 줄**: 도우미 말풍선 아래에 24x24 아이콘을 둔다. 퀘스트 버튼은 `Interface\GossipFrame\AvailableQuestIcon`이다.
   - 툴팁: 기술은 `SetSpellByID`, 아이템은 `SetItemByID`(실패하면 `SetHyperlink("item:id")`)
   - 퀘스트 툴팁: 한글 제목, `레벨 N (최소 레벨 M)`, 영어 원제
 - **NAMES 프레임**: 클라이언트 API로 새로 확인한 이름 중 `n`과 다른 것만 보낸다. `ko`나 사전에서 얻은 이름은 보내지 않는다.
@@ -349,11 +349,11 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collec
     - 폴백: `GetCursorPosition`/유효 스케일/사각형을 읽지 못하면 예전 방식(앵커를 `BOTTOMLEFT` 절대 좌표로 바꾼 뒤 `StartMoving`, 손잡이는 `StartSizing("BOTTOMRIGHT")`)으로 동작한다.
     - **`/wask dragdebug`**: 켜면(다시 입력하면 끔, `on`/`off` 지정 가능; 저장하지 않으므로 `/reload` 하면 꺼진다) 이동·크기조절 시작/끝과 드래그 중 0.1초 간격 샘플 5회가 채팅창에 `dragdebug [move 시작|move #1~#5|move 끝|size 시작|size #n|size 끝|… 폴백(…)] cursor=원시x,y uiEff=UIParent유효스케일 fEff=창유효스케일 fScale=창스케일 left= bottom= w= h= pt1=앵커/상대앵커 x,y ui=UIParent너비xUIParent높이` 한 줄씩 나온다. 샘플 줄은 끝에 `d=커서델타(프레임 단위) target=적용한 목표 좌표(이동: x,y / 크기: w,h)` 가 붙는다. 개인정보(캐릭터명·계정)는 출력하지 않는다. 모든 줄에 `clamped=`(엔진 `IsClampedToScreen`, 와스크 직접 구현 경로에서는 `false` 가 정상), `시작` 줄에는 시작한 핸들러 `by=bar|f|grip|launcher` 와 환경 값(`clampInsets=`, `physical=`, `uiScaleCVar=`, `screen=`; API 가 없으면 생략), 샘플 줄에는 `delta=`(실제 `GetLeft/GetBottom`(크기조절은 `GetWidth/GetHeight`) − 방금 적용한 target)과 `focus=`(마우스를 받는 프레임 이름)가 붙는다. 또 dragdebug 가 켜져 있는 동안은 와스크 드래그와 무관하게 왼쪽 버튼을 누를 때마다 `dragdebug [클릭] focus=… cursor=… win=left,bottom,w,h inWin=true|false` 한 줄이 나온다(누가 마우스를 받았는지 기록; 켜져 있을 때만 `OnUpdate` 를 건다). 증상이 재발하면 이 줄들을 붙여 넣는다. 해석은 세 갈래다: (1) 누를 때 `시작` 줄이 아예 안 나오면 마우스 이벤트가 제목 줄·창에 도달하지 않는 것(다른 프레임이 가로챔, 층·마우스 설정 문제; 좌표 문제 아님). 이때 `[클릭]` 줄의 `focus=` 가 와스크 프레임(`WowfAskFrame` 등)이 아니면 그 프레임이 마우스를 받은 것이고, `inWin=true` 인데 와스크 프레임이 아니라면 창 위를 가린 다른 프레임이다. `focus=` 가 와스크 프레임인데 `시작` 줄이 없으면 핸들러가 안 불린 것, (2) `시작` 줄은 나오는데 샘플의 `left/bottom` 이 `target` 과 다르면 엔진 클램프나 다른 코드가 위치를 덮어쓰는 것, (3) `d` 가 실제 커서 이동과 안 맞거나 `uiEff`/`fEff` 가 예상(UI 스케일 0.7이면 0.700)과 다르면 스케일 문제. `시작` 줄의 `pt1` 은 앵커를 절대 좌표로 바꾸기 전의 원래 앵커다. **`UI/Drag.lua` 는 TOC 에 새로 추가된 파일이라 `/reload` 로는 로드되지 않고 클라이언트를 완전히 재시작해야 한다**(재시작 전에는 폴백 경로로 동작).
   - 글꼴은 본문 16, 제목 18, 보조 13이다. 이전 14보다 한 단계 키운 값이며, UI 스케일 0.70이면 실제로는 약 11px로 보인다.
-  - 모든 좌표는 창 크기에서 계산한다. 폭이 모자라면 칩을 줄바꿈한다.
+  - 모든 좌표는 창 크기에서 계산한다. 폭이 모자라면 버튼을 줄바꿈한다.
 - **화면 구성(위에서 아래로)**:
   - 헤더: 제목, `투명 모드`, `기억`, 닫기 X, 캐릭터·위치 줄
   - 스크롤 대화 영역: 마우스 휠로 스크롤한다. 새 메시지가 오면 맨 아래로 자동 스크롤하고, 사용자가 위로 올려 둔 상태면 위치를 유지한 채 `↓ 새 답변` 버튼을 보인다.
-  - 추천 칩: `추천 사냥터`, `다음 레벨 성장`, 예시 칩 2개(누르면 ask로 전송). **4개 모두 항상 표시**한다(사용자 검수로 계약 12.1의 "대화가 비었을 때만"을 바꿨다). 폭이 모자라면 칩을 숨기지 않고 다음 줄로 넘기며, 늘어난 줄만큼 미리보기와 대화 영역을 위로 올린다.
+  - 추천 버튼: `추천 사냥터`, `다음 레벨 성장`, 예시 버튼 2개(누르면 ask로 전송). **4개 모두 항상 표시**한다(사용자 검수로 계약 12.1의 "대화가 비었을 때만"을 바꿨다). 폭이 모자라면 버튼을 숨기지 않고 다음 줄로 넘기며, 늘어난 줄만큼 미리보기와 대화 영역을 위로 올린다.
   - 입력 줄: EditBox, `전송`, 글자 수 `N/200`
   - 옵션 줄: 체크박스와 `i`(미리보기 펼치기/접기, 기본 접힘)
   - 상태 줄: `슬롯 남음`, 복구 버튼
@@ -398,8 +398,8 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collec
 |---|---|---|---|
 | `launcher` | MEDIUM | 10 | 실행 아이콘 |
 | `window` | DIALOG | 10 | 메인 창 배경 (캐릭터 줄·미리보기·상태 글자는 이 프레임의 FontString) |
-| `chat` | DIALOG | 20 | 대화 스크롤(+0), 스크롤 내용(+1), 말풍선·아바타·참조 칩·`취소`/`다시 시도` 링크(+2), 그 하위(+3) |
-| `controls` | DIALOG | 30 | 입력, `전송`, 추천 칩, 위치·상태 체크박스, `i`, 대화 스크롤바(트랙 +0, 썸 +1), 좌측 대화 패널(+0)과 항목·`새 채팅`·이름 입력·접기 탭(+1) |
+| `chat` | DIALOG | 20 | 대화 스크롤(+0), 스크롤 내용(+1), 말풍선·아바타·참조 버튼·`취소`/`다시 시도` 링크(+2), 그 하위(+3) |
+| `controls` | DIALOG | 30 | 입력, `전송`, 추천 버튼, 위치·상태 체크박스, `i`, 대화 스크롤바(트랙 +0, 썸 +1), 좌측 대화 패널(+0)과 항목·`새 채팅`·이름 입력·접기 탭(+1) |
 | `float` | DIALOG | 40 | `↓ 새 답변` (대화 영역 위에 뜬다) |
 | `alert` | DIALOG | 42 | 슬롯 소진 복구 버튼 |
 | `grip` | DIALOG | 44 | 크기 조절 손잡이 |
@@ -409,7 +409,7 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collec
 | `tooltip` | TOOLTIP | - | GameTooltip (클라이언트 기본값, 애드온이 바꾸지 않는다) |
 
 규칙:
-- **새 프레임은 반드시 층을 거친다.** UI/ 아래 파일에서는(`UI/Kit.lua`의 `A.ui.kit`) `makeFrame(ftype, name, parent, templates, layer, offset)`/`makeButton(..., layer, offset)`으로 만든다. `layer`를 주면 그 층에 두고, 생략하면 부모 층의 offset+1을 물려받는다(말풍선·참조 칩·링크·패널 자식). 다른 경로로 만든 프레임은 생성 직후 `A.ApplyZ(frame, layer, offset)`을 호출한다. `SetFrameStrata`/`SetFrameLevel`을 직접 부르지 않는다.
+- **새 프레임은 반드시 층을 거친다.** UI/ 아래 파일에서는(`UI/Kit.lua`의 `A.ui.kit`) `makeFrame(ftype, name, parent, templates, layer, offset)`/`makeButton(..., layer, offset)`으로 만든다. `layer`를 주면 그 층에 두고, 생략하면 부모 층의 offset+1을 물려받는다(말풍선·참조 버튼·링크·패널 자식). 다른 경로로 만든 프레임은 생성 직후 `A.ApplyZ(frame, layer, offset)`을 호출한다. `SetFrameStrata`/`SetFrameLevel`을 직접 부르지 않는다.
 - `A.ApplyZ`는 층이 없는 하위 프레임(템플릿이 만든 것 포함)을 `GetChildren` 재귀로 부모 level+1에 맞춘다. 부모의 `SetFrameLevel`은 자식에게 전파되지 않으므로 이 재귀가 필요하다. 자기 층이 있는 자식은 건너뛴다.
 - `SetScrollChild`는 내용 프레임 level을 바꿀 수 있어서, 그 뒤에 `A.ApplyZ(U.content, "chat", 1)`로 다시 고정한다.
 - 창과 기억 패널이 열릴 때 `A.ReapplyZ()`가 등록된 모든 프레임에 같은 순서로 다시 적용한다.

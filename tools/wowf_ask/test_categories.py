@@ -234,8 +234,9 @@ class ScopeSignalTest(unittest.TestCase):
         self.assertEqual(C.scope_signals("던전 접속 오류가 났을 때 보스가 안 나와"), [])
 
 
-_REP_READ = ("플레이어의 현재 평판은 player_state(category=reputation, contains=진영 이름 일부)로 읽는다(grade 단계, value/max 단계 안 수치, total 절대 수치, 만점은 확고한 동맹). "
-             "contains 로 안 나오면 contains 없이 다시 읽고, 데이터가 없거나 비어 있으면 현재 평판은 모른다고 밝힌다. ")
+_REP_READ = ("플레이어의 현재 평판은 player_state(category=reputation, contains=진영 이름 일부)로 읽는다(grade 단계 이름, value/max 단계 안 수치, total 절대 수치, 만점은 확고한 동맹). "
+             "단계는 grade 값을 글자 그대로 옮겨 쓰고, standing 번호는 말하지 않는다. grade 가 없으면 이름 없이 수치(value/max)만 쓰고, 수치는 현재값/구간최대로 병기한다. "
+             "contains 로 안 나오면 contains 없이 다시 읽고, 데이터가 없거나 비어 있으면 모른다고 밝힌다. ")
 _QUEST_8 = "8) 출처: status=community 는 '포에버 확인 전 커뮤니티 집계'라 쓰고 DB 표기와 게임이 다를 수 있다고 한다. '포에버에서 바뀌었다'는 확인된 출처가 있을 때만 쓴다. "
 _QUEST_9 = '9) 순찰: roaming:true NPC는 한 점으로 단정하지 말고 route 의 패턴(순환/왕복/편도)·시작점·반환점으로 설명해 시점에 따라 위치가 다름을 알린다. 경로 없으면 이동을 지어내지 않는다. '
 _QUEST_10 = '10) 제출 아이템: acquire 의 거래 가능·제작·드롭률로 빠른 길을 말하고 시세·경매장 관행은 출처 없이 단정하지 않는다. '
@@ -281,6 +282,9 @@ class ScopeNoticeTest(unittest.TestCase):
                 self.assertEqual(h.count(_QUEST_10), 1, cid)
                 h = h.replace(_QUEST_8 + _QUEST_9 + _QUEST_10, "")      # 8~10번 문장은 이어 붙어 있다. 셋을 빼면 골든과 같다(골든은 acquire 문장 추가와 앞 문장 단축 때 한 번 갱신)
                 nq += 1
+            if "location" in p.categories:      # 이동 질문 문장(local_route legs·map_name)만 추가. 빼면 변경 전과 같아야 한다
+                self.assertEqual(h.count(C.LOCATION_ROUTE_NOTE), 1, cid)
+                h = h.replace(C.LOCATION_ROUTE_NOTE, "")
             if "reputation" in p.categories:    # 평판 수집 수정: 현재 평판을 player_state 로 읽으라는 두 문장만 추가. 빼면 변경 전과 같아야 한다
                 self.assertEqual(h.count(_REP_READ), 1, cid)
                 h = h.replace(_REP_READ, "")

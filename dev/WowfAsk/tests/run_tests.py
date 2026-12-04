@@ -2296,7 +2296,7 @@ def sc_state_budget():
 
 
 # ---------------------------------------------------------------------------- 평판 수집 (fix/rep-collect)
-REP_LABELS = ('FACTION_STANDING_LABEL4 = "중립"; FACTION_STANDING_LABEL5 = "약간 우호적"; FACTION_STANDING_LABEL6 = "우호적"; ')
+REP_LABELS = ('FACTION_STANDING_LABEL4 = "중립적"; FACTION_STANDING_LABEL5 = "약간 우호적"; FACTION_STANDING_LABEL6 = "우호적"; ')
 REP_FIX = ('MOCK.rep = { headers = { '
            '{ name = "호드", collapsed = false, kids = { {id=76,name="오그리마",standing=5,min=3000,max=9000,value=4500}, '
            '{id=530,name="센진 부족",standing=4,min=0,max=3000,value=1200}, '
@@ -2305,8 +2305,8 @@ REP_FIX = ('MOCK.rep = { headers = { '
            '{id=1168,name="비밀 길드",standing=4,min=0,max=3000,value=5} } } } }; ')
 REP_WANT = [["729", "6", "1000", "12000", "서리늑대 부대", "우호적", "10000", "전장", "w"],
             ["76", "5", "1500", "6000", "오그리마", "약간 우호적", "4500", "호드", ""],
-            ["530", "4", "1200", "3000", "센진 부족", "중립", "1200", "호드", ""],
-            ["21", "4", "0", "3000", "빌지워터 무역 회사", "중립", "0", "호드", "i"]]
+            ["530", "4", "1200", "3000", "센진 부족", "중립적", "1200", "호드", ""],
+            ["21", "4", "0", "3000", "빌지워터 무역 회사", "중립적", "0", "호드", "i"]]
 
 
 def rep_mock(name, mode, fixture=REP_FIX, extra="", wait=60):
@@ -2357,11 +2357,27 @@ def sc_reputation():
     # 성별 단계 이름
     m = rep_mock("rep_female", "modern", extra='UnitSex = function() return 3 end; FACTION_STANDING_LABEL5_FEMALE = "약간 우호적(여)"; ')
     rec = state_data(m, "reputation")
-    check("rep_female: 여성 캐릭터는 _FEMALE 단계 이름, 없는 단계는 기본 이름", [r[5] for r in rec] == ["우호적", "약간 우호적(여)", "중립", "중립"], str(rec))
+    check("rep_female: 여성 캐릭터는 _FEMALE 단계 이름, 없는 단계는 기본 이름", [r[5] for r in rec] == ["우호적", "약간 우호적(여)", "중립적", "중립적"], str(rec))
     # 전역 문자열이 없으면 한국어 표 폴백
     m = rep_mock("rep_nolabel", "modern", extra='FACTION_STANDING_LABEL4 = nil; FACTION_STANDING_LABEL5 = nil; FACTION_STANDING_LABEL6 = nil; ')
-    check("rep_nolabel: FACTION_STANDING_LABEL 이 없으면 내장 한국어 표", [r[5] for r in state_data(m, "reputation")] == ["우호적", "약간 우호적", "중립", "중립"],
+    check("rep_nolabel: FACTION_STANDING_LABEL 이 없으면 내장 한국어 표", [r[5] for r in state_data(m, "reputation")] == ["우호적", "약간 우호적", "중립적", "중립적"],
           str(state_data(m, "reputation")))
+    check("rep_nolabel: 내장 표로 채운 행은 flags 에 f(백엔드가 fallback 으로 표시), 기존 w/i 는 유지",
+          [r[8] for r in state_data(m, "reputation")] == ["wf", "f", "f", "if"], str(state_data(m, "reputation")))
+    # 일부 단계만 문자열이 없으면 그 행만 f
+    m = rep_mock("rep_halflabel", "modern", extra='FACTION_STANDING_LABEL5 = nil; ')
+    check("rep_halflabel: 문자열이 없는 단계(5)만 내장 표 + f, 나머지는 클라이언트 문자열 그대로",
+          [(r[5], r[8]) for r in state_data(m, "reputation")] == [("우호적", "w"), ("약간 우호적", "f"), ("중립적", ""), ("중립적", "i")],
+          str(state_data(m, "reputation")))
+    # 정상(클라이언트 문자열 있음)이면 f 가 없다
+    m = rep_mock("rep_withlabel", "modern")
+    check("rep_withlabel: 클라이언트 문자열이 있으면 flags 에 f 없음", all("f" not in r[8] for r in state_data(m, "reputation")),
+          str(state_data(m, "reputation")))
+    # 내장 표 8개는 백엔드 단일 출처(rep_standing.STANDING_KO)와 같아야 한다
+    lua_tbl = re.search(r"local REP_STANDING_KO = \{([^}]*)\}", open(os.path.join(ADDON, "State", "State.lua"), encoding="utf-8").read())
+    names = re.findall(r'"([^"]+)"', lua_tbl.group(1)) if lua_tbl else []
+    import rep_standing as _rs
+    check("rep_table: State.lua 내장 단계 표 == rep_standing.STANDING_KO(인게임 이름 단일 출처)", tuple(names) == _rs.STANDING_KO, str(names))
     # 시크릿: 값/이름을 못 읽는 진영은 건너뜀
     m = rep_mock("rep_secret", "modern", extra='MOCK.S["repname76"] = "secret"; MOCK.S["repvalue"] = "secret"; ')
     check("rep_secret: 읽을 수 있는 진영이 0개면 보내지 않음(저장된 값을 빈 목록으로 덮지 않음), 에러 없음", not state_frames(m, "reputation"))
@@ -2425,7 +2441,7 @@ def sc_reputation():
     m = rep_mock("rep_cap", "modern", big)
     rec = state_data(m, "reputation")
     check("rep_cap: 150개 중 120개 + 'x,전체,보낸 수'", len(rec) == 121 and rec[-1] == ["x", "150", "120"], str((len(rec), rec[-1])))
-    check("rep_cap: 높은 단계 우선(공경 8 먼저, 남은 건 낮은 단계)", rec[0][1] == "8" and all(int(r[1]) >= 2 for r in rec[:-1]) and rec[0][0] != "x", str(rec[:2]))
+    check("rep_cap: 높은 단계 우선(확고한 동맹 8 먼저, 남은 건 낮은 단계)", rec[0][1] == "8" and all(int(r[1]) >= 2 for r in rec[:-1]) and rec[0][0] != "x", str(rec[:2]))
     check("rep_cap: 접힌 머리글 복원", m.g.MOCK.rep.headers[1].collapsed is True)
     common("rep_cap", m)
 

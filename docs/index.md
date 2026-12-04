@@ -30,7 +30,7 @@
 | [24-remote-data-gap](24-remote-data-gap.md) | 원격 wowdb 대 로컬 DB 공백 분석, 1차 출처 채움 계획(승인 전), 원격 호출 줄이기 설계 |
 | [26-godjohnson-data-inventory](26-godjohnson-data-inventory.md) | 갓존슨·Questie·Leatrix 설치본 데이터 인벤토리(라이선스, 우리 DB 대비 공백·충돌), 공백 우선순위, 취합 교차 검증 설계(승인 전) |
 | [30-data-sources-and-update-guide](30-data-sources-and-update-guide.md) | 로컬 DB 데이터 출처(고정·라이선스·신뢰 순위), 표별 현황·한국어 빈 칸·알려진 공백, 새 빌드·새 출처 갱신 절차와 흔한 실패, 표↔도구 응답 연결 |
-| [31-godjohnson-integration](31-godjohnson-integration.md) | 와스크의 갓존슨 연동(지도 칩 길안내 호출 계약, 퀘스트는 훅으로 충분한 이유, 설정·진단), 갓존슨 작성자에게 보내는 협업 요청, 라이선스·표기 |
+| [31-godjohnson-integration](31-godjohnson-integration.md) | 와스크의 갓존슨 연동(지도 버튼 길안내 호출 계약, 퀘스트는 훅으로 충분한 이유, 설정·진단), 갓존슨 작성자에게 보내는 협업 요청, 라이선스·표기 |
 | [27-forever-db-import](27-forever-db-import.md) | forever-db(ForeverDB, GPL-3.0) 릴리스 가져오기: 형식, 겹침·충돌, 우선순위(덮어쓰지 않음), 드롭 확률·판매처·이동망·포에버 전용 행, 교차 검증 |
 | [29-distance-route-tools](29-distance-route-tools.md) | 거리·이동 경로 도구 설계 메모(`local_distance`, `local_route`): 지도 좌표→야드(UiMapAssignment), 비행·배·포털·순간이동 그래프, 속도 상수, 시험 |
 | [brand](brand.md) | 와스크 브랜딩: 이름 표기 규칙, 로고 파일, 색상 |

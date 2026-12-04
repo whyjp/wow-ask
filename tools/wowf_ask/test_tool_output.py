@@ -273,7 +273,7 @@ class FactionRewards(Base):
     def test_high_standing_kept_under_cap(self):
         err, d = self.call("local_faction", {"id": 732})                          # 우호 45개 + 확고한 동맹 3개(상한 40)
         self.assertEqual(d["reward_items_count"], 48)
-        self.assertEqual(d["reward_items_by_standing"], {"확고한 동맹": 3, "우호": 45})
+        self.assertEqual(d["reward_items_by_standing"], {"확고한 동맹": 3, "우호적": 45})
         self.assertEqual([x["standing_ko"] for x in d["reward_items"][:3]], ["확고한 동맹"] * 3)
         self.assertEqual(len(d["reward_items"]), 40)
         self.assertTrue(d["reward_items_truncated"])

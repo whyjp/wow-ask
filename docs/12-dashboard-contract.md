@@ -48,6 +48,8 @@ ok, lines[≤3], src, conf("high"|"mid"|"low"), report{title, headline, sections
  "slots":{"start":7,"end":18,"written_t":1796200030.6},"key_hash":"a1b2c3d4e5"}
 ```
 `stages[].t`는 `t_recv` 기준 경과 초.
+
+질의 상세와 `queries.jsonl`의 `timing`에는 선택 키가 더 있을 수 있다(2026-12-04, `docs/11` 30절): `init_ms`, `result_ms`, `first_out_ms`, `msg_start_ms`, `msgs`, `mcp`, `mcp_failed`, `boot_stalled`, `usage`, `host_cpu_pct`, `exit`. 화면은 이 키를 아직 쓰지 않으므로 모르는 키는 무시한다. `exit` 는 반환 뒤에 채워지는 중첩 dict 라서(`done=false` 인 동안은 값이 null), 같은 `qid` 가 `queries.jsonl` 에 두 줄 있으면 마지막 줄이 기준이다. 대시보드 표시는 후속 작업이다.
 ### 2.3 SSE (`/api/stream`)
 `Content-Type: text/event-stream`, `Cache-Control: no-cache`. 연결 직후 최근 30건 요약을 `query` 이벤트로 보내고 `state`를 한 번 보낸다. 이후 실시간. 15초마다 `: keepalive` 주석 줄. 이벤트 `event:` 이름과 `data:`(JSON 한 줄):
 | event | data |
