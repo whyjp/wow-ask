@@ -225,7 +225,7 @@ function A.QuestProgress(id)
         local f, n = A.Field(o, "numFulfilled"), A.Field(o, "numRequired")
         local fin = A.Field(o, "finished")
         t = type(t) == "string" and t or ""
-        if t ~= "" and not t:find("%d+%s*/%s*%d+") and type(f) == "number" and type(n) == "number" and n > 1 then
+        if t ~= "" and not t:find("%d+%s*/%s*%d+") and not t:find("%d+%%") and type(f) == "number" and type(n) == "number" and n > 1 then
           t = t .. ": " .. f .. "/" .. n
         elseif t == "" and type(f) == "number" and type(n) == "number" and n > 0 then
           t = f .. "/" .. n

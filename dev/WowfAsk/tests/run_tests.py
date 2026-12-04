@@ -2480,6 +2480,28 @@ def sc_quest_tip():
     tt, _ = tip(103)
     obj = [x for x in tt if x.startswith("line:목표 ") or x.startswith("line:… 외")]
     check("quest_tip: 목표 12개 -> 8줄(7개 + '… 외 5개')", len(obj) == 8 and obj[-1] == "line:… 외 5개", str(obj))
+    # 보강: 목표 8개 / 9개 / 퍼센트 / 목표 없음 (정확한 줄 목록)
+    def objset(n, extra=""):
+        return "C_QuestLog.GetQuestObjectives = function(id) return { " + ",".join("{ text = '목표 %d: 0/9', finished = false }" % i for i in range(1, n + 1)) + extra + " } end"
+    head = ["line:레벨 10", "line:진행 중"]
+    tail = ["line:클릭: 퀘스트 보기 (로그 열기 + 추적)", "line:오른쪽 클릭 또는 Shift+클릭: 목표 위치를 지도에 표시"]
+    m.lua.execute(L(objset(8)))
+    tt, _ = tip(103)
+    check("quest_tip: 목표 8개는 전부 표시, '외 N개' 없음", tt[1:3] == head and tt[3:11] == ["line:목표 %d: 0/9" % i for i in range(1, 9)]
+          and not any("외" in x for x in tt), str(tt))
+    m.lua.execute(L(objset(9)))
+    tt, _ = tip(103)
+    check("quest_tip: 목표 9개는 7줄 + '… 외 2개'", tt[3:11] == ["line:목표 %d: 0/9" % i for i in range(1, 8)] + ["line:… 외 2개"], str(tt))
+    m.lua.execute(L("C_QuestLog.GetQuestObjectives = function(id) return { "
+                    "{ text = '진행도 (55%)', finished = false, numFulfilled = 55, numRequired = 100 },"
+                    " { text = '40%', finished = false, numFulfilled = 40, numRequired = 100 },"
+                    " { text = '횃불 점화', finished = false, numFulfilled = 1, numRequired = 3 } } end"))
+    tt, _ = tip(103)
+    check("quest_tip: 퍼센트 목표는 수치 보충 없음(중복 없음), 텍스트 없는 수치만 보충",
+          tt[1:3] == head and tt[3:6] == ["line:진행도 (55%)", "line:40%", "line:횃불 점화: 1/3"], str(tt))
+    m.lua.execute(L("C_QuestLog.GetQuestObjectives = function(id) return {} end"))
+    tt, _ = tip(103)
+    check("quest_tip: 목표 없는 퀘스트는 상태 줄만(정확한 줄 목록)", tt[1:] == head + tail[:1], str(tt))
     # 진행 중 아님 / 완료: 목표 줄 없이 기존 그대로
     m.lua.execute(L("C_QuestLog.GetQuestObjectives = function(id) return { { text = '늑대 처치: 3/8', finished = false } } end"))
     tt, _ = tip(7777)
