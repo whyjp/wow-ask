@@ -2134,6 +2134,7 @@
     ench: '마법부여', gem1: '보석 1', gem2: '보석 2', gem3: '보석 3', gem4: '보석 4', copper: '소지금(코퍼)',
     total: '전체 수', owned: '보유 수', points: '업적 점수', key: '항목', diff: '난이도', reset: '초기화까지(초)', locked: '잠김',
     done: '완료', title: '제목', zone: '지역', obj: '목표', slot: '슬롯', lv: '레벨',
+    grade: '단계 이름', parent: '머리글', flags: '표시(w 전쟁, i 비활성)',
   };
   const PID_RE = /^[0-9a-f]{8}$/;
   const M = { profiles: [], pid: null, prof: null, cat: null, rec: null, error: '' };
