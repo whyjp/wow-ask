@@ -485,6 +485,9 @@ class Mock:
             if not r["cached"]:
                 r["stages"] += [{"name": "research", "t": 1.2}, {"name": "compose", "t": 14.0 + i}]
             self.finish(r, s, t0 + (0.3 if r["cached"] else 18 + i * 3))
+        self.seed_flow_case(base + 3600 - 1500)
+        self.seed_flow_case(base + 3600 - 1400, "err")
+        self.seed_flow_case(time.time(), "live")
         for j, smp in enumerate([STALL_SALV, STALL_ERR, LONG_OK, STALL_SALV]):
             self.seed_stall(smp, base + 3600 - 1200 + j * 100)
         for j, (smp, scale) in enumerate([(PROG_OK, 3.2), (PROG_TO, 4.0), (PROG_DEM, 3.0), (PROG_OK, 2.6)]):
@@ -502,6 +505,39 @@ class Mock:
                     continue
                 self.add_answer(r, tier, sec)
             self.finish_multi(r, s, t0 + deep_s)
+
+    def seed_flow_case(self, t0, variant=None):
+        """파이프라인 도식 시험용 단일 실행 질의(실서비스 모양): 사전 조회 1건, 도구 2건(state, request_state), LLM 5구간,
+        답 작성 도중 본문(lines)이 먼저 슬롯에 쓰인 경우. 시각은 접수 기준 초. 캐릭터 이름은 없다."""
+        s = ASK
+        r = self.new_record(s, t0)
+        r["tools"] = {"mcp__wowfstate__player_state": 1, "mcp__wowfstate__request_state": 1}
+        r["stages"] += [{"name": "research", "t": 2.3}, {"name": "compose", "t": 5.9}]
+        r["calls"] = [
+            {"id": "p0", "name": "prefetch.mcp__wowwiki__wiki_search", "tier": "prefetch", "pf": True, "t0": 0.05, "t1": 0.55, "ok": True},
+            {"id": "t0", "name": "mcp__wowfstate__player_state", "tier": "deep", "t0": 3.8, "t1": 4.0, "ok": True},
+            {"id": "t1", "name": "mcp__wowfstate__request_state", "tier": "deep", "t0": 3.8, "t1": 4.0, "ok": True}]
+        r["tier_runs"] = [{"tier": "deep", "ms": 9100, "ok": True, "single": True, "t0": 0.1, "t1": 9.2, "nlines": 3, "schema_rejects": 0}]
+        # 기동 0.6~2.1, 도구 3.8~4.0, 답 작성 5.9~8.6, 줄이 7.2초에 닫혀 7.3초에 슬롯에 쓰임, 후처리 8.6~9.2
+        r["marks"] = {"spawn": 0.6, "first_output": 2.1, "compose_start": 5.9, "compose": 8.6, "lines_ready": 7.2, "lines_written": 7.3}
+        r["timing"] = {"lines_ms": 6600, "done_ms": 8600, "schema_rejects": 0, "lines_truncated": 0}
+        if variant == "err":     # 오류로 끝남: 줄을 쓰기 전에 멈춤, 두 번째 도구는 끝나지 않음
+            r["marks"] = {"spawn": 0.6, "first_output": 2.1}
+            r["calls"][2].update(t1=None, ok=None)
+            r["tier_runs"][0].update(ok=False, t1=6.0, ms=5900, err="stalled")
+            r["timing"] = {"done_ms": 5900}
+            self.finish(r, dict(s, err="stalled"), t0 + 6.2)
+            return r
+        if variant == "live":    # 진행 중: 도구 하나가 아직 도는 중
+            r["t_recv"] = time.time() - 4.4
+            r["marks"] = {"spawn": 0.6, "first_output": 2.1}
+            r["calls"][2].update(t1=None, ok=None)
+            r["tier_runs"], r["timing"], r["status"] = [], {}, "running"
+            return r
+        self.finish(r, s, t0 + 9.3)
+        r["cost_usd"] = 0.0312
+        r["ttfa_ms"] = None
+        return r
 
     def run_one(self, sample):
         r = self.new_record(sample, time.time())

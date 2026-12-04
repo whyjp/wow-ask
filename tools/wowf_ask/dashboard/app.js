@@ -1031,6 +1031,17 @@
     for (let t = 0; t <= T + 1e-6; t += step) out.push(t);
     return out;
   }
+  // <flow-pure> DOM 없이 도는 순수 계산(시험이 이 구간만 잘라 node 로 돌린다)
+  // 도구 호출을 묶음으로: 겹치거나 맞닿은 호출은 한 묶음이다(모델은 묶음의 결과가 모두 돌아온 뒤에 다음 호출을 한다).
+  function toolBatches(tools) {
+    const batches = [];
+    for (const c of [...tools].sort((a, b) => a.t0 - b.t0)) {
+      const last = batches[batches.length - 1];
+      if (last && c.t0 <= last.t1 + 0.05) { last.t1 = Math.max(last.t1, c.t1); last.calls.push(c); }
+      else batches.push({ t0: c.t0, t1: c.t1, calls: [c] });
+    }
+    return batches;
+  }
   // 자세한 답 안의 LLM 구간. 도구가 한 번에 나가고 돌아오는 묶음 사이의 틈이 모델이 생각하는 구간이다(도구를 기다리는 동안은 모델이 쉰다).
   // 시점 표시(marks)가 있으면 더 나눈다: 실행 시작~첫 출력은 CLI와 MCP 서버 기동, 마지막 도구 결과~최종 답 작성 시작은 결과를 읽고 정리하는 턴,
   // 최종 답 작성 시작~끝은 구조화된 답(lines, report)을 쓰는 시간이다.
@@ -1045,15 +1056,11 @@
     const boot = spawn !== null && first !== null && first > spawn + 0.05;
     if (boot) segs.push({ t0: spawn, t1: first, kind: 'boot', label: 'CLI·MCP 기동' });
     const start = first !== null ? first : Math.max(deep.t0, ...pre.map((c) => c.t1));
-    // 추론 턴은 답 작성 시작(없으면 답 완성)까지, 답 작성은 시작부터 완성까지, 그 뒤는 후처리(링크, 근거 검증, 전달 준비)다.
+    // 추론 턴은 답 작성 시작(없으면 답 완성)까지, 답 작성은 시작부터 완성까지, 그 뒤는 후처리다. 후처리는 답 메시지가 완성된 뒤 실행이 끝나기까지다(추정: CLI 마무리로 보이나 StructuredOutput 의 tool_result 뒤 모델이 한 번 더 응답하는지는 미검증).
+    // 서비스의 링크 확정과 근거 검증은 이 구간 밖이다(본문을 먼저 쓸 때는 쓰기 전에, 아니면 실행이 끝난 뒤 '후처리·전달' 빈 구간에서 한다).
     const reasonEnd = Math.min(cstart !== null ? cstart : compose !== null ? compose : deep.t1, deep.t1);
     const end = reasonEnd > start ? reasonEnd : deep.t1;
-    const batches = [];
-    for (const c of [...tools].sort((a, b) => a.t0 - b.t0)) {
-      const last = batches[batches.length - 1];
-      if (last && c.t0 <= last.t1 + 0.05) last.t1 = Math.max(last.t1, c.t1);
-      else batches.push({ t0: c.t0, t1: c.t1 });
-    }
+    const batches = toolBatches(tools);
     const turns = [];
     let cur = Math.min(start, end);
     for (const b of batches) {
@@ -1065,9 +1072,43 @@
     const composeEnd = compose !== null ? Math.min(compose, deep.t1) : deep.t1;
     if (cstart !== null && composeEnd > cstart + 0.05) segs.push({ t0: cstart, t1: composeEnd, kind: 'final', label: '답 작성(LLM)' });
     if (compose !== null && deep.t1 > compose + 0.3) segs.push({ t0: compose, t1: deep.t1, kind: 'post', label: '후처리' });
-    return segs.map((g, i) => ({ id: `llm:${i}`, t0: g.t0, t1: g.t1, text: `${g.label} ${fmtDur(g.t1 - g.t0)}`,
+    return segs.map((g, i) => ({ id: `llm:${i}`, t0: g.t0, t1: g.t1, label: g.label, text: `${g.label} ${fmtDur(g.t1 - g.t0)}`,
       cls: `llm${g.kind === 'boot' ? ' boot' : g.kind === 'final' ? ' final' : g.kind === 'post' ? ' post' : ''}${deep.open && i === segs.length - 1 ? ' open' : ''}`, open: false, kind: g.kind }));
   }
+  // 데이터가 들어가는 LLM 호출. 사전 조회는 프롬프트에 붙어 첫 LLM 호출의 입력이 되고(깊은 답만), 도구 결과는 그 묶음의 결과가 모두
+  // 돌아온 뒤 시작하는 첫 LLM 호출의 입력이 된다(도구 호출 -> 결과 -> 다음 모델 호출 순서). 그런 호출이 없으면 null(확인 불가).
+  // seg.n 은 LLM 호출(턴과 답 작성)의 순번이다. 기동과 후처리는 LLM 호출이 아니다.
+  function llmInputs(segs, pre, tools) {
+    const cand = segs.filter((g) => g.kind === 'turn' || g.kind === 'final');
+    cand.forEach((g, i) => { g.n = i + 1; });
+    const out = { pre: pre.length && cand.length ? cand[0] : null, tool: new Map() };
+    for (const b of toolBatches(tools)) {
+      const seg = cand.find((g) => g.t0 >= b.t1 - 0.06) || null;
+      for (const c of b.calls) out.tool.set(c, seg);
+    }
+    return out;
+  }
+  // 본문(lines)을 게임으로 보낸 시각. 새 기록은 marks.lines_written(슬롯 파일에 쓴 시각)과 marks.lines_ready(스트림에서 lines 가 닫힌 시각)를 쓴다.
+  // 옛 기록은 timing.lines_ms 로 추정한다: 러너가 쓴 값(done_ms 가 같이 있음)은 실행 시작 기준이라 spawn 을 더하고, 서비스가 줄을 쓸 때 남긴 값은 접수 기준이다.
+  function lineDelivery(marks, timing) {
+    const m = marks || {};
+    const w = num(m.lines_written);
+    const rd = num(m.lines_ready);
+    if (w !== null) return { at: w, ready: rd !== null ? Math.min(rd, w) : w, est: false };
+    const lm = timing ? num(timing.lines_ms) : null;
+    if (lm === null) return null;
+    if (num(timing.done_ms) === null) return { at: lm / 1000, ready: lm / 1000, est: true };
+    const sp = num(m.spawn);
+    return sp === null ? null : { at: sp + lm / 1000, ready: sp + lm / 1000, est: true };
+  }
+  // 본문이 나온 LLM 구간과 그 안의 위치: lines 가 닫힌 시각을 품은 구간(없으면 그 앞의 마지막 구간).
+  function bodySource(segs, ready) {
+    const cand = segs.filter((g) => g.kind === 'turn' || g.kind === 'final');
+    const inside = cand.filter((g) => ready >= g.t0 - 0.05 && ready <= g.t1 + 0.05);
+    const seg = inside.length ? inside[inside.length - 1] : [...cand].reverse().find((g) => g.t1 <= ready) || null;
+    return seg ? { seg, t: Math.min(Math.max(ready, seg.t0), seg.t1) } : null;
+  }
+  // </flow-pure>
   // 아무 답 단계도 돌지 않는 구간: 접수 뒤 시작 전 대기, 마지막 답 단계가 끝난 뒤 후처리와 전달.
   function flowGaps(runs, endSec) {
     if (!runs.length) return [];
@@ -1123,40 +1164,92 @@
     for (const n of runNodes) { n.id = `r:${n.tier}`; runRowOf[n.tier] = addRow(runRowOf[n.tier] === undefined ? TL[n.tier] : '', [n]); }
     const toolCalls = spans.filter((c) => !c.pf);
     const deepNode = runNodes.find((n) => n.tier === 'deep');
-    const turns = llmTurns(deepNode, preCalls, toolCalls, marks);
+    // LLM 구간은 자세한 답(deep)만 그린다. 빠른 답이나 정리 단계의 호출은 이 구간을 나누지도, 연결되지도 않는다.
+    const deepTools = toolCalls.filter((c) => !c.tier || c.tier === 'deep');
+    const turns = llmTurns(deepNode, preCalls, deepTools, marks);
     if (turns.length) addRow('LLM 구간', turns);
-    const toolRows = packRows(toolCalls).map((row, i) => addRow(i === 0 ? '도구 호출' : '', row.map((c) => ({ id: `c:${c.id}`, ...c, text: callLabel(c), cls: `tool${c.ok === false ? ' fail' : ''}${c.open ? ' open' : ''}` }))));
+    // 데이터 전달 근거: 사전 조회는 프롬프트에 붙어 첫 LLM 호출로, 도구 결과는 그 뒤 처음 시작하는 LLM 호출로 간다(llmInputs). 근거 없으면 선도 안내도 없다.
+    const inputs = llmInputs(turns, preCalls, deepTools);
+    const llmName = (g) => `${g.n}번째 LLM 구간(${g.label})`;
+    const nodeOfCall = new Map();
+    const toolRows = packRows(toolCalls).map((row, i) => addRow(i === 0 ? '도구 호출' : '', row.map((c) => {
+      const to = inputs.tool.get(c);
+      const node = { id: `c:${c.id}`, ...c, text: callLabel(c), cls: `tool${c.ok === false ? ' fail' : ''}${c.open ? ' open' : ''}`,
+        note: !turns.length ? '' : !inputs.tool.has(c) ? '자세한 답이 아닌 단계의 호출이라 LLM 구간과 잇지 않음'
+          : to ? `이 도구 결과가 ${llmName(to)}의 입력` : '이 도구 결과를 받은 LLM 호출을 확인할 수 없음' };
+      nodeOfCall.set(c, node);
+      return node;
+    })));
+    for (const g of turns) {   // LLM 구간 툴팁: 이 호출의 입력이 된 데이터
+      if (g.kind === 'post') g.note = '추정: 답 메시지가 완성된 뒤 실행이 끝나기까지(CLI 마무리로 보이나, 구조화된 답의 tool_result 뒤 모델이 한 번 더 응답하는지는 확인하지 못함). 링크 확정과 근거 검증은 포함하지 않음(코드 기준)';
+      const ins = [];
+      if (inputs.pre === g) ins.push(`사전 조회 ${preCalls.length}건`);
+      const fed = deepTools.filter((c) => inputs.tool.get(c) === g);
+      if (fed.length) ins.push(`도구 결과 ${fed.map(callLabel).join(', ')}`);
+      if (ins.length) g.note = `입력: ${ins.join(' + ')}`;
+    }
+    const preNodeOf = new Map();
+    preRows.forEach((i, k) => { preNodeOf.set(preCalls[k], rows[i].nodes[0]); });
+    if (inputs.pre) for (const n of preNodeOf.values()) n.note = `프롬프트에 삽입되어 ${llmName(inputs.pre)}의 입력`;
     const gaps = flowGaps(runNodes, endSec);
     if (gaps.length) addRow('대기·후처리', gaps);
     const outNodes = [];
     const ttfa = num(rec.ttfa_ms) !== null ? rec.ttfa_ms / 1000 : null;
-    const linesMs = rec.timing && num(rec.timing.lines_ms) !== null ? rec.timing.lines_ms / 1000 : null;     // lines 가 닫혀 게임으로 먼저 나간 시점(실행 시작 기준)
-    const linesAt = linesMs !== null && num(marks.spawn) !== null ? num(marks.spawn) + linesMs : null;
-    if (linesAt !== null && (ttfa === null || Math.abs(linesAt - ttfa) > 0.5)) outNodes.push({ id: 'out:lines', t0: linesAt, t1: linesAt, text: '본문 전달', cls: 'out marker', marker: true });
+    // 본문 전달: 답 작성 중 lines 필드가 닫히면 링크 확정과 근거 검증을 거쳐 게임이 읽는 슬롯에 먼저 쓴다(나머지 필드는 LLM 이 계속 쓴다). 그래서 답 작성(LLM)이 끝나기 전에 찍힐 수 있다.
+    const dl = lineDelivery(marks, rec.timing);
+    const finalSeg0 = turns.find((t) => t.kind === 'final');
+    const early = !!(dl && finalSeg0 && dl.at < finalSeg0.t1 - 0.05);
+    const bodySrc = dl && turns.length ? bodySource(turns, dl.ready) : null;
+    if (dl && (ttfa === null || Math.abs(dl.at - ttfa) > 0.5)) {
+      outNodes.push({ id: 'out:lines', t0: dl.at, t1: dl.at, text: `본문 전달${early ? '(먼저)' : ''}`, cls: 'out marker', marker: true,
+        note: `${dl.est ? '추정, ' : ''}게임이 읽는 슬롯에 쓴 시각(게임이 읽은 시각은 알 수 없음)${early ? ` · 답 작성(LLM)이 끝나기 전에 lines 만 먼저 씀(${dl.ready.toFixed(1)}초에 닫힘, 링크 확정·근거 검증 뒤 전달)` : ''}` });
+    }
     if (ttfa !== null) outNodes.push({ id: 'out:first', t0: ttfa, t1: ttfa, text: '첫 답 전달', cls: 'out marker', marker: true });
     // 완료는 요청을 낸 애드온 쪽(접수 행)의 응답 완료이므로 접수 행에 둔다. 전달 행에는 게임으로 나간 본문과 첫 답만 둔다.
-    const endNode = finished ? ({ id: 'out:end', t0: endSec, t1: endSec, text: rec.status === 'error' ? '오류로 끝남' : '완료', cls: `out marker${rec.status === 'error' ? ' fail' : ''}`, marker: true }) : null;
+    const endNode = finished ? ({ id: 'out:end', t0: endSec, t1: endSec, text: rec.status === 'error' ? '오류로 끝남' : '완료', cls: `out marker${rec.status === 'error' ? ' fail' : ''}`, marker: true,
+      note: rec.status === 'error' ? '오류로 끝남: 자세한 답 실행이 끝난 시각에서 이어져 종료(원인은 오류 항목 참고)' : '마지막 LLM 구간 뒤 서비스의 링크 확정·근거 검증 등 후처리를 거쳐 응답이 끝난 시각' }) : null;
     const outRow = addRow('전달', outNodes);
     if (endNode) rows[recvRow].nodes.push(endNode);
 
-    // 선: 접수 → 사전 조회, 접수 → 답 단계, 사전 조회 끝 → 자세한 답, 자세한 답 → 도구 호출, 답 단계 끝 → 전달
+    // 선: 호출·순서(가는 선: 접수 → 사전 조회·답 단계, 자세한 답 → 도구 호출) / 데이터 전달(사전 조회와 도구 결과 → 입력으로 쓴 LLM 호출) /
+    //     본문 흐름(답 작성 → 본문 전달, 후처리 → 완료). 근거(시점 표시)가 없는 옛 기록의 데이터 선은 점선(추정)이다.
     const rowOf = new Map();
     rows.forEach((r, i) => r.nodes.forEach((n) => rowOf.set(n, i)));
     const cy = (i) => i * FLOW_ROW + FLOW_ROW / 2;
     const edges = [];
-    const edge = (x1, i1, x2, i2, cls) => edges.push({ x1, y1: cy(i1), x2, y2: cy(i2), cls });
+    const edge = (x1, i1, x2, i2, cls) => edges.push({ x1: Math.min(x1, x2), y1: cy(i1), x2, y2: cy(i2), cls });   // 선은 오른쪽(나중)으로만 간다
     const recvEnd = X(rows[recvRow].nodes[0].t1);
     for (const i of preRows) edge(recvEnd, recvRow, X(rows[i].nodes[0].t0), i, 'pre');
     for (const n of runNodes) edge(recvEnd, recvRow, X(n.t0), rowOf.get(n), n.tier);
     const deepRow = runRowOf.deep;
+    const dataCls = num(marks.first_output) === null ? 'data est' : 'data';
+    const llmRow = turns.length ? rowOf.get(turns[0]) : undefined;
+    let estEdges = false;
     if (deepRow !== undefined) {
-      for (const i of preRows) edge(X(rows[i].nodes[0].t1), i, X(rows[i].nodes[0].t1), deepRow, 'pre');
       const deepStart = X(runNodes.find((n) => n.tier === 'deep').t0);
       for (const i of toolRows) for (const c of rows[i].nodes) edge(deepStart, deepRow, X(c.t0), i, 'tool');
+      if (inputs.pre) {
+        for (const [c, n] of preNodeOf) edge(X(n.t1), rowOf.get(n), X(inputs.pre.t0), llmRow, dataCls);
+      } else for (const i of preRows) edge(X(rows[i].nodes[0].t1), i, X(rows[i].nodes[0].t1), deepRow, 'pre');
+      for (const [c, to] of inputs.tool) {
+        if (to) edge(X(nodeOfCall.get(c).t1), rowOf.get(nodeOfCall.get(c)), X(to.t0), llmRow, dataCls);
+      }
+      estEdges = dataCls !== 'data' && (!!inputs.pre || [...inputs.tool.values()].some(Boolean));
     }
-    for (const n of (endNode ? outNodes.concat([endNode]) : outNodes)) {
-      const src = n.id === 'out:first' ? (runRowOf.fast !== undefined ? runRowOf.fast : deepRow) : (deepRow !== undefined ? deepRow : runRowOf.fast);
-      if (src !== undefined) edge(X(rows[src].nodes[0].t1), src, X(n.t0), n.id === 'out:end' ? recvRow : outRow, n.id === 'out:end' && rec.status === 'error' ? 'fail' : 'out');
+    const failEnd = rec.status === 'error';
+    const lastLlm = turns.length ? turns[turns.length - 1] : null;
+    const runSrc = deepRow !== undefined ? deepRow : runRowOf.fast;
+    for (const n of outNodes) {
+      if (n.id === 'out:lines' && bodySrc) edge(X(bodySrc.t), rowOf.get(bodySrc.seg), X(n.t0), outRow, 'flow');
+      else if (runSrc !== undefined) {   // 본문 위치를 모르는 경우: 실행 막대 안의 같은 시각에서 내려온다(막대 끝에서 되돌아가지 않는다)
+        const src = n.id === 'out:first' && runRowOf.fast !== undefined ? runRowOf.fast : runSrc;
+        const bar = rows[src].nodes[0];
+        edge(X(Math.min(bar.t1, Math.max(bar.t0, n.t0))), src, X(n.t0), outRow, 'out');
+      }
+    }
+    if (endNode) {   // 오류로 끝나면 마지막 LLM 구간이 아니라 자세한 답 실행이 끝난 시각에서 이어진다(그 뒤는 서비스의 오류 처리)
+      if (lastLlm && !failEnd) edge(X(lastLlm.t1), rowOf.get(lastLlm), X(endNode.t0), recvRow, 'flow');
+      else if (runSrc !== undefined) edge(X(rows[runSrc].nodes[0].t1), runSrc, X(endNode.t0), recvRow, failEnd ? 'fail' : 'out');
     }
 
     // 요약 칩
@@ -1197,7 +1290,8 @@
       for (const n of r.nodes) {
         const w = n.fixedW || n.marker ? 0 : Math.max(0.7, X(n.t1) - X(n.t0));
         const text = n.text;
-        const tip = n.marker ? `${text} ${n.t0.toFixed(1)}초` : `${text}${n.t0 !== undefined ? ` · ${n.t0.toFixed(1)}초 시작, ${(n.t1 - n.t0).toFixed(1)}초` : ''}${n.ok === false ? ' · 실패' : ''}${n.open ? ' · 진행 중' : ''}`;
+        let tip = n.marker ? `${text} ${n.t0.toFixed(1)}초` : `${text}${n.t0 !== undefined ? ` · ${n.t0.toFixed(1)}초 시작, ${(n.t1 - n.t0).toFixed(1)}초` : ''}${n.ok === false ? ' · 실패' : ''}${n.open ? ' · 진행 중' : ''}`;
+        if (n.note) tip += ` · ${n.note}`;
         const bar = h('span', { class: `fnode fn-${n.cls.replace(/ /g, ' fn-')}${n.marker ? ' fn-marker' : ''}`, role: 'listitem', title: tip, 'data-full': text },
           n.marker ? h('span', { class: 'fn-dot', 'aria-hidden': 'true' }) : null,
           h('span', { class: 'fn-text' }, text));
@@ -1215,16 +1309,23 @@
       return `M ${e.x1.toFixed(2)} ${e.y1} C ${xm.toFixed(2)} ${e.y1}, ${xm.toFixed(2)} ${e.y2}, ${e.x2.toFixed(2)} ${e.y2}`;
     };
     const edgeSvg = svg('svg', { class: 'flow-edges', viewBox: `0 0 100 ${H}`, preserveAspectRatio: 'none', 'aria-hidden': 'true' },
-      ...edges.map((e) => svg('path', { d: path(e), class: `fedge fedge-${e.cls}`, fill: 'none', 'vector-effect': 'non-scaling-stroke' })));
+      ...edges.map((e) => svg('path', { d: path(e), class: `fedge ${e.cls.split(' ').map((c) => `fedge-${c}`).join(' ')}`, fill: 'none', 'vector-effect': 'non-scaling-stroke' })));
     const axis = h('div', { class: 'flow-axis', 'aria-hidden': 'true' }, h('span', { class: 'flow-name' }),
       h('div', { class: 'flow-ticks' }, flowTicks(T).map((t) => {
         const tk = h('span', { class: 'flow-tick' }, `${t % 1 ? t.toFixed(1) : t}초`);
         tk.style.left = `${X(t)}%`;
         return tk;
       })));
+    // 선 범례: 선의 뜻은 색과 모양으로 구분한다. 점선은 근거(시점 표시)가 없는 추정이다.
+    const legendItem = (cls, text, tip) => h('span', { class: 'flow-legend-item', title: tip }, h('span', { class: `flow-sw flow-sw-${cls}`, 'aria-hidden': 'true' }), text);
+    const legend = h('div', { class: 'flow-legend', 'aria-label': '선의 뜻' },
+      legendItem('call', '호출·순서', '접수에서 단계와 조회로, 자세한 답에서 도구 호출로 이어지는 순서'),
+      turns.length ? legendItem('data', '데이터 전달', '사전 조회와 도구 결과가 입력으로 들어간 LLM 호출로 가는 선. 막대 위에 올리면 어느 LLM 호출인지 나옵니다') : null,
+      dl || endNode ? legendItem('flow', '본문 흐름', '답 작성에서 본문 전달로, 후처리에서 완료로 이어지는 선') : null,
+      estEdges ? legendItem('est', '추정', '시점 표시가 없는 옛 기록이라 구간 경계로 짐작한 연결') : null);
     const body = h('div', { class: 'flow-body' }, axis, h('div', { class: 'flow-canvas' }, edgeSvg, grid));
     const section = h('section', { class: 'block flow', 'aria-label': '답변 파이프라인 타임라인' },
-      h('h3', { class: 'block-title' }, '파이프라인'), chips, body);
+      h('h3', { class: 'block-title' }, '파이프라인'), chips, legend, body);
     // 글자 위치는 실제 폭을 잰 뒤에 정한다(붙은 다음 프레임). 창 크기가 바뀌면 다시 정한다.
     requestAnimationFrame(() => requestAnimationFrame(() => layoutFlow(section)));
     return section;
