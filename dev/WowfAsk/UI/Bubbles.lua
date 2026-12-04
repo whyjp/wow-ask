@@ -246,15 +246,20 @@ function A.SyncProgressChips(b, m)
   b.chipsKey = key
 end
 
--- 끝난 단계 표시 목록 (22.2): 백엔드 steps 는 끝난 단계를 시간 순으로 준다. 같은 라벨이 '끝난 단계'와 '현재 단계'에 함께 나오면
--- (도구 사이마다 '확인한 자료로 추론·답 작성'이 반복) 아직 진행 중인 단계가 체크 완료로도 보이므로, 현재 라벨과 같은 끝난 단계는 뺀다.
--- 그렇게 이웃이 된 같은 라벨은 하나로 합친다. 나머지 순서는 백엔드 순서 그대로다.
+-- 화면에 보이는 제목(현재 단계 라벨). 자세한 답 대기 말풍선(waitDeep)은 progress.label 이 있어도 제목을 덮어쓴다(20.3).
+function A.PendingHead(m)
+  if m and m.waitDeep then return "자세한 답 확인 중" end
+  if m and m.progress and m.progress.label then return m.progress.label end   -- 22.2 현재 단계 라벨
+  return "생각하는 중"
+end
+
+-- 끝난 단계 표시 목록 (22.2): 백엔드 steps 는 끝난 단계를 시간 순으로 주고(연속 같은 라벨은 백엔드가 이미 거른다) 이력은 그대로 둔다.
+-- 예외 하나: 마지막 끝난 단계가 지금 보이는 제목과 같을 때만 그 한 개를 뺀다. 그 경우는 제목이 이미 그 단계를 말하고 있어
+-- (직전 단계가 같은 라벨로 다시 시작) 진행 중인 단계가 체크 완료로도 보이기 때문이다. 앞선 같은 라벨(도구 두 번 호출, 중간 추론 구간)은 남는다.
 function A.DoneSteps(m)
-  local cur = m and m.progress and m.progress.label
   local out = {}
-  for _, st in ipairs(m and m.steps or {}) do
-    if st ~= cur and out[#out] ~= st then out[#out+1] = st end
-  end
+  for _, st in ipairs(m and m.steps or {}) do out[#out+1] = st end
+  if #out > 0 and out[#out] == A.PendingHead(m) then out[#out] = nil end
   return out
 end
 
@@ -264,9 +269,7 @@ function A.PendingText(m, sizing, timeOwnLine)
   local t0 = (m and m.t0) or A.Now()
   local el = math.max(0, A.Now() - t0)
   local dots = sizing and "..." or string.rep(".", (math.floor(el / 0.4 + 0.001) % 3) + 1)
-  local head = "생각하는 중"
-  if m and m.progress and m.progress.label then head = m.progress.label end   -- 22.2 현재 단계 라벨
-  if m and m.waitDeep then head = "자세한 답 확인 중" end   -- 20.3
+  local head = A.PendingHead(m)
   local secs = tostring(math.floor(el))
   if sizing then secs = string.rep("0", #secs) end
   local s = head .. dots .. (timeOwnLine and "\n" or "  ") .. secs .. "초"
@@ -285,7 +288,11 @@ function A.PendingText(m, sizing, timeOwnLine)
       s = s .. "\n|cff9d9d9d확인됨|r " .. A.RenderTokens(f.text, m.factrefs) .. (src and (" |cff9d9d9d(" .. src .. ")|r") or "")
     end
   end
-  if S.q and (S.q.rpcCalls or 0) > 0 then s = s .. " · 게임 API 호출 중 (" .. S.q.rpcCalls .. "건)" end
+  if S.q and (S.q.rpcCalls or 0) > 0 then
+    local n = tostring(S.q.rpcCalls)
+    if sizing then n = string.rep("0", #n) end   -- 호출 건수 숫자도 자릿수만 (건수가 바뀔 때마다 재배치하지 않는다)
+    s = s .. " · 게임 API 호출 중 (" .. n .. "건)"
+  end
   return s
 end
 
@@ -296,8 +303,8 @@ function A.OnRpcProgress()
   A.UpdatePending()
 end
 
--- 조회 중 말풍선 글자만 갱신. 폭·줄 수에 영향을 주는 것(초 자릿수, 단계·사실 수, 멈춤 줄, 호출 건수)이 바뀐 때만 다시 배치한다.
--- 점 개수는 측정 문자열이 최대 3개로 고정이라 배치와 무관하다.
+-- 조회 중 말풍선 글자만 갱신. 폭·줄 수에 영향을 주는 것(초·호출 건수의 자릿수, 단계·사실 목록, 멈춤 줄 유무)이 바뀐 때만 다시 배치한다.
+-- 점 개수는 측정 문자열이 최대 3개로 고정이라 배치와 무관하다. 맨 아래를 보고 있었으면 재배치 뒤에도 맨 아래를 따라간다(A.OnChatRefsChanged 와 같다).
 function A.UpdatePending()
   local relayout = false
   for _, m in ipairs(A.chat) do
@@ -309,7 +316,11 @@ function A.UpdatePending()
       end
     end
   end
-  if relayout then A.LayoutChat() end
+  if relayout then
+    local wasBottom = A.AtBottom()
+    A.LayoutChat()
+    if wasBottom then A.ScrollToBottom() end
+  end
 end
 
 function A.LayoutChat()

@@ -3380,6 +3380,10 @@ def sc_progress_layout():
          "steps": ["질문 분석", "로컬 DB 조회", think, "저장된 내 정보 확인"], "facts": []},
         {"at": 8, "status": "part", "progress": {"stage": "lookup", "label": long_label}, "steps": seq[:4] + ["위키 확인", "웹에서 검색"],
          "facts": [{"text": "아우버다인: 어둠의 해안의 얼라이언스 마을 " + "가" * 30, "kind": "place", "src": "local"}]},
+        {"at": 16, "status": "part", "progress": {"stage": "web", "label": "웹에서 검색"}, "steps": seq,
+         "facts": [{"text": "아우버다인: 어둠의 해안의 얼라이언스 마을 " + "가" * 30, "kind": "place", "src": "local"},
+                   {"text": "디딤돌: 레벨 10, 시작 " + "나" * 25, "kind": "quest", "src": "local"},
+                   {"text": "또 다른 사실 " + "다" * 40, "kind": "place", "src": "wiki"}]},
         {"at": 30, "status": "ok", "tier": "deep", "lines": ["최종 답"]},
     ])
     u = A(m).ui
@@ -3421,32 +3425,126 @@ def sc_progress_layout():
                 if a.y < c.y + c.h and c.y < a.y + a.h:
                     bad.append(f"{tag}: 말풍선 겹침 {a.id}x{c.id}")
 
+    def at_bottom():
+        return (u.scrollPos or 0) >= (u.maxScroll or 0) - 4
+
     shot = {}
+    shot_last = {}
+    follow_bad = []
+    scrolled = False   # 말풍선이 대화 영역보다 커져 스크롤이 실제로 필요했던 적이 있는가
+    digits_changed = False
+    prev_digits = None
     for k in range(80):   # 0.4초 간격 32초: 초 자릿수(9->10), 단계·사실 증가, 점 1~3개 순환 포함
+        was = at_bottom()
         m.advance(0.4)
         inv(f"t{k}")
         p = pend()
-        if p is not None and p.steps is not None:
-            n = len(p.steps)
-            shot.setdefault(n, text(A(m).ui.bubbles[p.id].body))
+        if p is not None:
+            body = text(A(m).ui.bubbles[p.id].body)
+            d = len(re.search(r"(\d+)초", body).group(1))
+            digits_changed = digits_changed or (prev_digits is not None and d != prev_digits)
+            prev_digits = d
+            scrolled = scrolled or (u.maxScroll or 0) > 0
+            if was and not at_bottom():   # 맨 아래를 보고 있었으면 재배치 뒤에도 맨 아래(마지막 줄이 잘리지 않음)
+                follow_bad.append(f"t{k}: scrollPos {u.scrollPos} < maxScroll {u.maxScroll}")
+            if p.steps is not None:
+                shot.setdefault(len(p.steps), body)
+            if body.startswith("웹에서 검색"):
+                shot_last["text"] = body
     check("progress_layout: 모든 틱에서 말풍선 높이가 본문을 감쌈, 제목 줄 시간 문구 분리 없음, 겹침 없음", not bad, str(bad[:4]))
+    check("progress_layout: 초 자릿수(9->10) 변화와 단계·사실 증가 재배치 뒤에도 맨 아래를 따라감(스크롤이 실제로 필요했던 구간 포함)",
+          not follow_bad and scrolled and digits_changed, f"{follow_bad[:3]} scrolled={scrolled} digits={digits_changed}")
     check("progress_layout: 단계 0/4/6개 구간을 모두 지남", {0, 4, 6} <= set(shot), str(sorted(shot)))
     t4 = shot.get(4, "")
     done4 = re.findall(r"UI-CheckBox-Check:14:14:0:0\|t (.+)", t4)
-    check("progress_layout: 현재 단계(추론)와 같은 끝난 단계는 체크 목록에서 빠지고 나머지 순서는 백엔드 순서", t4.startswith(think)
-          and done4 == ["질문 분석", "로컬 DB 조회", "저장된 내 정보 확인"], f"{t4!r}")
+    check("progress_layout: 보고 상황 [분석,로컬DB,추론,저장된내정보]+현재 추론: 마지막 끝난 단계가 '저장된 내 정보'라 제외 없음, 두 번째까지의 추론 구간 이력 보존",
+          t4.startswith(think) and done4 == ["질문 분석", "로컬 DB 조회", think, "저장된 내 정보 확인"], f"{t4!r}")
     t6 = shot.get(6, "")
     done6 = re.findall(r"UI-CheckBox-Check:14:14:0:0\|t (.+)", t6)
     check("progress_layout: 6단계 + 긴 라벨 + 긴 사실: 끝난 단계 6개 체크, 순서 유지, 현재 단계 라벨은 체크 없이 제목",
           done6 == seq and t6.startswith(long_label) and long_label not in done6, f"{t6!r}")
     check("progress_layout: 긴 제목 줄은 시간 문구를 다음 줄로(숫자와 '초' 한 덩어리)", re.search(r"\.\.\.\n\d+초\n", t6) is not None, f"{t6!r}")
-    # DoneSteps 단위: 같은 라벨 반복, 현재 라벨 없음
+    # 마지막 끝난 단계 == 현재 제목인 구간(20초 부근): 그 한 개만 빠지고 앞선 이력은 그대로
+    tl = shot_last.get("text", "")
+    donel = re.findall(r"UI-CheckBox-Check:14:14:0:0\|t (.+)", tl)
+    check("progress_layout: 마지막 끝난 단계('웹에서 검색') == 현재 제목이면 그 1개만 제외, 앞선 5개 이력 보존", tl.startswith("웹에서 검색")
+          and donel == seq[:5], f"{tl!r}")
+    # DoneSteps 단위
     ds = m.lua.eval("function(m) return WowfAsk.DoneSteps(m) end")
-    pm = m.lua.eval("{progress={label='B'}, steps={'A','B','A','A','C'}}")
-    check("progress_layout: DoneSteps: 현재 라벨 'B' 제거 뒤 이웃이 된 같은 라벨 합침 -> A, C", [U(x) for x in m.to_py(ds(pm)).values()] == ["A", "C"])
+
+    def done_of(lua_tbl):
+        return list(m.to_py(ds(m.lua.eval(L(lua_tbl)))).values())
+
+    check("progress_layout: DoneSteps: 마지막 끝난 단계가 현재와 다르면 이력 전부 유지(같은 라벨 반복 포함, 합치지 않음)",
+          done_of("{progress={label='B'}, steps={'A','B','A','A','C'}}") == ["A", "B", "A", "A", "C"])
+    check("progress_layout: DoneSteps: 같은 도구를 두 번 부른 이력 보존",
+          done_of("{progress={label='추론'}, steps={'로컬 DB 조회','위키 확인','로컬 DB 조회'}}") == ["로컬 DB 조회", "위키 확인", "로컬 DB 조회"])
+    check("progress_layout: DoneSteps: 마지막 끝난 단계 == 현재일 때만 그 1개 제외(앞선 같은 라벨은 남음)",
+          done_of("{progress={label='B'}, steps={'A','B','A','B'}}") == ["A", "B", "A"])
+    check("progress_layout: DoneSteps: waitDeep 은 보이는 제목('자세한 답 확인 중') 기준: progress.label 과 같아도 제외 안 함",
+          done_of("{waitDeep=true, progress={label='C'}, steps={'A','C'}}") == ["A", "C"]
+          and done_of("{waitDeep=true, progress={label='C'}, steps={'A','자세한 답 확인 중'}}") == ["A"])
+    check("progress_layout: DoneSteps: steps 없음/비어 있음", done_of("{}") == [] and done_of("{steps={}}") == [])
     wait_idle(m, 60)
     check("progress_layout: 최종 답으로 교체", len(bot_msgs(m)) == 1 and pend() is None)
     common("progress_layout", m)
+
+
+def sc_progress_tail():
+    print("[progress_tail] 진행 말풍선: 멈춤 줄 출현 때 맨 아래 따라가기, 줄 수 하한(GetStringHeight 가 작을 때)")
+    steps6 = ["질문 분석", "로컬 DB 조회", "추론", "저장된 내 정보 확인", "위키 확인", "웹에서 검색"]
+    facts = [{"text": f"사실 {i} " + "가" * 30, "kind": "place", "src": "local"} for i in range(3)]
+    m = multi_mock("progress_tail", [
+        {"at": 1, "status": "part", "progress": {"n": 1, "label": "wowdb 조회"}, "steps": steps6, "facts": facts},
+        {"at": 40, "status": "ok", "salvaged": True, "conf": "mid", "lines": ["모은 자료로 정리한 답"]},
+    ], hb={"every": 3.0, "stall_from": 10.0})
+    u = A(m).ui
+    u.frame.SetSize(u.frame, 640, 520)
+    A(m).Ask("ask", L("멈추는 긴 진행"))
+
+    def at_bottom():
+        return (u.scrollPos or 0) >= (u.maxScroll or 0) - 4
+
+    bad, saw_stall, scrolled = [], False, False
+    for k in range(60):
+        was = at_bottom()
+        m.advance(0.4)
+        p = pend_msg(m)
+        if p is None:
+            break
+        b = A(m).ui.bubbles[p.id]
+        body = text(b.body)
+        hot = "응답 대기 중" in body
+        stall_new = hot and not saw_stall
+        saw_stall = saw_stall or hot
+        scrolled = scrolled or (u.maxScroll or 0) > 0
+        if was and not at_bottom():
+            bad.append(f"t{k}{'(멈춤 줄 출현)' if stall_new else ''}: scrollPos {u.scrollPos} < maxScroll {u.maxScroll}")
+        if b.frame._h < b.body.GetStringHeight(b.body) + 20 - 0.01:
+            bad.append(f"t{k}: 높이 {b.frame._h} < 본문")
+    check("progress_tail: 멈춤 줄(주황)이 생겨 줄이 늘어도 맨 아래를 따라가고 높이가 본문을 감쌈", not bad and saw_stall and scrolled,
+          f"{bad[:3]} stall={saw_stall} scrolled={scrolled}")
+    wait_idle(m, 80)
+    common("progress_tail", m)
+
+    # 줄 수 하한: mock 줄 높이(20)가 하한(FONT+3=19)보다 커서 평소엔 하한이 안 쓰인다. 줄 높이를 10 으로 낮추면 하한이 쓰여야 한다.
+    m = multi_mock("progress_floor", [
+        {"at": 1, "status": "part", "progress": {"n": 1, "label": "위키 확인"}, "steps": steps6[:4], "facts": []},
+        {"at": 30, "status": "ok", "tier": "deep", "lines": ["끝"]},
+    ])
+    m.mock.lineH = 10
+    A(m).Ask("ask", L("줄 높이 하한"))
+    m.run_until(lambda mm: pend_msg(mm) is not None and pend_msg(mm).steps is not None and len(pend_msg(mm).steps) == 4, 20)
+    m.advance(0.5)
+    p = pend_msg(m)
+    b = A(m).ui.bubbles[p.id]
+    n_lines = text(b.body).count("\n") + 1
+    bh = b.body.GetStringHeight(b.body)
+    check("progress_floor: GetStringHeight 가 작아도 말풍선 높이는 줄 수*(FONT+3)+패딩20+여유4 이상", n_lines == 5
+          and bh + 20 < b.frame._h and b.frame._h >= n_lines * 19 + 24 - 0.01, f"lines={n_lines} bh={bh} fh={b.frame._h}")
+    m.mock.lineH = None
+    wait_idle(m, 60)
+    common("progress_floor", m)
 
 
 def sc_progress():
@@ -5025,7 +5123,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("resize", sc_resize), ("launcher", sc_launcher), ("refs", sc_refs),
              ("refs_priority", sc_refs_priority), ("names_cap", sc_names_cap),
              ("icon_priority", sc_icon_priority), ("locale_en", sc_locale_en), ("single_lang", sc_single_lang_ko),
-             ("icon_fallback", sc_icon_fallback), ("chips_always", sc_chips_always), ("quest_view", sc_quest_view), ("quest_tip", sc_quest_tip), ("quest_alt", sc_quest_alt), ("quest_target", sc_quest_target), ("mappoint", sc_mappoint), ("items", sc_items), ("progress", sc_progress), ("progress_layout", sc_progress_layout),
+             ("icon_fallback", sc_icon_fallback), ("chips_always", sc_chips_always), ("quest_view", sc_quest_view), ("quest_tip", sc_quest_tip), ("quest_alt", sc_quest_alt), ("quest_target", sc_quest_target), ("mappoint", sc_mappoint), ("items", sc_items), ("progress", sc_progress), ("progress_layout", sc_progress_layout), ("progress_tail", sc_progress_tail),
              ("quest_pois", sc_quest_pois), ("scrollbar", sc_scrollbar), ("npc", sc_npc),
              ("waypoint_fallback", sc_waypoint_fallback), ("godjohnson", sc_godjohnson), ("map_fallback", sc_map_fallback), ("settings", sc_settings), ("long_answer", sc_long_answer),
              ("state_push", sc_state_push), ("state_split", sc_state_split), ("state_combat_want", sc_state_combat_want),
