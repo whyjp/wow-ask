@@ -1429,7 +1429,7 @@
             nl !== null ? chip(`${nl}줄`, 'plain') : null,
             num(a.cost_usd) !== null ? chip(fmtUsd(a.cost_usd), 'plain', '비용') : null)),
         lines
-          ? h('ol', { class: 'ans-lines' }, lines.map((l) => h('li', null, rich(l, ents, refCompact))))
+          ? h('ol', { class: 'ans-lines' }, lines.map((l) => { const sl = splitLevel(l); return h('li', { class: `ans-lv${sl.level}` }, rich(sl.text, ents, refCompact)); }))
           : h('p', { class: 'muted note' }, '본문을 불러오는 중입니다.')));
     }
     for (const t of pending) {
@@ -1558,15 +1558,21 @@
 
   // 게임으로 보낸 줄의 구조: 단락 요점 줄("[소제목] 요점"), 번호 항목("1) ", "2. "), 나열 항목("· ", "- "), 그 밖의 문장.
   // 답변 줄은 문장과 목록이 섞여 있으므로 줄 번호 칸을 따로 두지 않고 줄마다 제 표지만 보인다. 원문은 바꾸지 않는다.
-  function lineKind(text) {
+  // 하위 항목은 줄 머리 '>' 개수가 단계다(백엔드 lines_clean.normalize_indent 표준형, 최대 2단계). 걷어 내고 level 로 돌려준다.
+  function splitLevel(text) {
     const t = str(text);
+    const m = /^(>{1,3})(.*)$/s.exec(t);
+    return m ? { level: Math.min(m[1].length, 2), text: m[2] } : { level: 0, text: t };
+  }
+  function lineKind(text) {
+    const { level, text: t } = splitLevel(text);
     let m = /^\s*(\d{1,2})[.)]\s+(.*)$/s.exec(t);
-    if (m) return { kind: 'ol', mark: `${m[1]}.`, body: m[2] };
+    if (m) return { kind: 'ol', mark: `${m[1]}.`, body: m[2], level };
     m = /^\s*[·•\-*]\s+(.*)$/s.exec(t);
-    if (m) return { kind: 'ul', mark: '·', body: m[1] };
+    if (m) return { kind: 'ul', mark: '·', body: m[1], level };
     m = /^\s*\[([^\]\r\n]{1,24})\]\s*(.*)$/s.exec(t);
-    if (m) return { kind: 'head', label: m[1], body: m[2] };
-    return { kind: 'p', body: t };
+    if (m) return { kind: 'head', label: m[1], body: m[2], level: 0 };
+    return { kind: 'p', body: t, level };
   }
 
   function gameBox(lines, ents) {
@@ -1578,7 +1584,7 @@
       const body = rich(k.body, ents, refGame);
       let li;
       if (k.kind === 'ol' || k.kind === 'ul') {
-        li = h('li', { class: `gl gl-${k.kind}`, 'data-ln': String(i) }, h('span', { class: 'gl-mark', 'aria-hidden': 'true' }, k.mark), h('span', null, body));
+        li = h('li', { class: `gl gl-${k.kind} gl-lv${k.level}`, 'data-ln': String(i) }, h('span', { class: 'gl-mark', 'aria-hidden': 'true' }, k.mark), h('span', null, body));
       } else if (k.kind === 'head') {
         li = h('li', { class: 'gl gl-head', 'data-ln': String(i) }, h('span', { class: 'gl-label' }, k.label), h('span', null, body));
       } else {

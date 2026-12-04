@@ -73,6 +73,11 @@
 .game-lines .game-empty { color: var(--game-num); }
 /* 번호/나열 항목은 자기 표지만 보인다(줄 번호 칸 없음). 단락 요점 줄은 소제목 표지와 위쪽 구분선으로 단락을 나눈다. */
 .game-lines .gl-ol, .game-lines .gl-ul { display: grid; grid-template-columns: 1.8em 1fr; gap: 6px; }
+/* 하위 항목 들여쓰기(게임 말풍선의 단계와 같다) */
+.game-lines .gl-lv1 { margin-left: 1.6em; }
+.game-lines .gl-lv2 { margin-left: 3.2em; }
+.ans-lines .ans-lv1 { margin-left: 1.6em; }
+.ans-lines .ans-lv2 { margin-left: 3.2em; }
 .game-lines .gl-mark { color: var(--game-num); text-align: right; font-variant-numeric: tabular-nums; }
 .game-lines .gl-head { margin-top: 12px; padding-top: 8px; border-top: 1px dashed var(--game-edge); }
 .game-lines .gl-head:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
