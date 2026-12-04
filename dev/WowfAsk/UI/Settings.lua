@@ -353,7 +353,7 @@ function A.RefreshSettings()
   for _, t in ipairs(U.setTabs or {}) do pcall(t.refresh) end
 end
 
--- /wask theme|테마|종족색 [auto|공통|종족]: 값이 없으면 상태와 사용법(예전 값 off 도 받는다: 진영 공통)
+-- /wask theme|테마|종족색 [auto|공통|종족]: 값이 없으면 상태와 사용법. 공통 = 이 캐릭터 진영의 공통(off 도 받지만 안내하지 않는다)
 function A.ThemeSlash(arg)
   local T = A.Theme
   if arg == nil or arg == "" then

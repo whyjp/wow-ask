@@ -163,7 +163,7 @@ function T.Detect()
   return race, faction
 end
 
--- 저장된 선택(원본): "auto"(기본, 저장 안 함), 진영 키(공통 팔레트), 종족 키, 또는 예전에 저장된 "off". 알 수 없는 값은 auto.
+-- 저장된 선택(원본): "auto"(기본, 저장 안 함), 진영 키(공통 팔레트), 종족 키, 또는 저장된 "off". 알 수 없는 값은 auto.
 -- "off"(끄기 버튼은 없다)는 읽을 때 플레이어 진영의 공통으로 해석한다(effective). 저장 키 이름은 바꾸지 않는다.
 -- 진영 제한은 여기서 보지 않는다(T.Allowed 가 읽을 때 건다: 저장값은 지우지 않고 무시만 한다).
 local function stored()
@@ -175,7 +175,7 @@ local function stored()
   return "auto"
 end
 
--- 이 진영의 플레이어가 v 를 고를 수 있는가. 자동(과 예전 저장값 off)은 항상, 진영 공통은 자기 진영만, 종족은 그 종족의 진영(faction=nil 이면 양 진영)만.
+-- 이 진영의 플레이어가 v 를 고를 수 있는가. 자동(과 저장값 off)은 항상, 진영 공통은 자기 진영만, 종족은 그 종족의 진영(faction=nil 이면 양 진영)만.
 -- 진영을 모르면(nil) 자동만 된다. 종족의 진영은 T.RACE[키].faction 이 단일 출처다.
 function T.Allowed(v, faction)
   if v == "auto" or v == "off" then return true end
@@ -294,6 +294,10 @@ function T.ParseChoice(s)
   if s == "auto" or s == "자동" then return "auto" end
   if s == "off" or s == "끄기" or s == "끔" then return "off" end
   local flat = string.gsub(s, "%s", "")
+  if flat == "공통" or flat == "common" then   -- 이 캐릭터 진영의 공통. 진영을 모르면 아무 진영 키나 돌려 SetSetting 이 nofaction 으로 거절한다
+    local _, fac = T.Detect()
+    return (fac == "Alliance" or fac == "Horde") and fac or T.FACTIONS[1]
+  end
   for _, f in ipairs(T.FACTIONS) do
     if flat == string.lower(f) or flat == string.gsub(T.COMMON_LABEL[f], "%s", "") or flat == (T.FACTION_KO[f] .. "공통") then return f end
   end

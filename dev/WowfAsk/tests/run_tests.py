@@ -1691,10 +1691,10 @@ def sc_settings():
     check("settings: 닫기 버튼", u.settings._shown is False)
     m.slash("options")
     check("settings: /wask options 로 다시 열림, 열 때 상태 갱신(체크 반영)", u.settings._shown is True and u.setRows[1].check._checked is False and u.setRows[2].check._checked is True)
-    A(m).ToggleMemory()
-    check("settings: 열린 설정 창에서 기억 탭으로(ToggleMemory) -> 같은 창이 기억 탭으로 바뀜(닫히지 않음)", u.settings._shown is True and u.setTab == "memory" and u.mem._shown is True)
-    A(m).ToggleMemory()
-    check("settings: 기억 탭이 열린 채 ToggleMemory 를 다시 부르면 창이 닫힘", u.settings._shown is False)
+    A(m).ToggleSettings("memory")
+    check("settings: 열린 설정 창에서 기억 탭으로(ToggleSettings 기억) -> 같은 창이 기억 탭으로 바뀜(닫히지 않음)", u.settings._shown is True and u.setTab == "memory" and u.mem._shown is True)
+    A(m).ToggleSettings("memory")
+    check("settings: 기억 탭이 열린 채 ToggleSettings 기억 를 다시 부르면 창이 닫힘", u.settings._shown is False)
     m.slash("설정")
     check("settings: 닫았다 /wask 설정 으로 열면 기본 탭", u.settings._shown is True and u.setTab == "basic" and u.mem._shown is False)
     u.setBtn.Click(u.setBtn)
@@ -2063,7 +2063,7 @@ def sc_state_panel():
     boot(m)
     m.slash("")
     u = A(m).ui
-    A(m).ToggleMemory()
+    A(m).ToggleSettings("memory")
     check("state_panel: 패널 열림, 카테고리 22줄(1단계 12 + 2단계 10)", u.mem._shown is True and len(u.memRows) == 22)
     rows = {U(r.cat.name): r for r in [u.memRows[i] for i in range(1, len(u.memRows) + 1)]}
     check("state_panel: 1단계 켜짐, 2단계(money)도 기본 켜짐", rows["quests"].check._checked is True and rows["money"].check._checked is True)
@@ -2090,7 +2090,7 @@ def sc_memory_defaults():
     boot(m)
     m.slash("")
     u = A(m).ui
-    A(m).ToggleMemory()
+    A(m).ToggleSettings("memory")
     rows = {U(r.cat.name): r for r in [u.memRows[i] for i in range(1, len(u.memRows) + 1)]}
     tier2 = [U(c.name) for c in [A(m).STATE_CATS[i] for i in range(1, len(A(m).STATE_CATS) + 1)] if c.tier == 2]
     check("memory_defaults: 2단계 10개 = bags money currency recipes instances mounts pets achievements explored bind",
@@ -2107,7 +2107,7 @@ def sc_memory_defaults():
           str((st.get("rpc"), st.get("defaultsV"))))
     g = db_of(m).get("global") or {}
     check("memory_defaults: 대화 기억/구분 전송은 SV 에 값을 채우지 않음(값이 없으면 켜짐)", "memory" not in g and "sendTid" not in g, str(g))
-    A(m).ToggleMemory()
+    A(m).ToggleSettings("memory")
     u.info.Click(u.info)
     ask_click(m, "hunt")
     q = frames(m, "Q")[0]["fields"]
@@ -2137,7 +2137,7 @@ def sc_memory_defaults():
     m2.advance(60)
     m2.slash("")
     u2 = A(m2).ui
-    A(m2).ToggleMemory()
+    A(m2).ToggleSettings("memory")
     rows2 = {U(r.cat.name): r for r in [u2.memRows[i] for i in range(1, len(u2.memRows) + 1)]}
     check("memory_saved: 저장된 false(money, quests) 보존, 나머지 켜짐",
           rows2["money"].check._checked is False and rows2["quests"].check._checked is False and rows2["bags"].check._checked is True
@@ -2157,7 +2157,7 @@ def sc_memory_defaults():
     check("memory_saved: 대조군 money 켜면 지금 모두 보내기에 money 포함", "money" in {f["fields"]["cat"] for f in state_frames(m2)[n1:]}
           and m2.mock.moneyHits >= 1)
     A(m2).StateSettings().enabled["money"] = False
-    A(m2).ToggleMemory()
+    A(m2).ToggleSettings("memory")
     ask_click(m2, "hunt")
     q2 = frames(m2, "Q")[0]["fields"]
     check("memory_saved: Q 에 rpc 없음, nomem=1, tid 없음", "rpc" not in q2 and q2.get("nomem") == "1" and "tid" not in q2, str(q2))
@@ -3065,8 +3065,8 @@ def sc_zorder():
     check("zorder: 말풍선 생성 후 층 표 일치(템플릿 하위 프레임 포함)", not z_table_errors(m), str(z_table_errors(m)[:5]))
     check("zorder: 대화 내용은 SetScrollChild 뒤에도 chat+1",
           u.content.GetFrameLevel(u.content) == A(m).Z.chat.level + 1)
-    A(m).ToggleMemory()
-    check("zorder: 기억 탭 열기(ToggleMemory) -> 패널과 가림막 열림", u.mem._shown is True and u.memShield._shown is True)
+    A(m).ToggleSettings("memory")
+    check("zorder: 기억 탭 열기(ToggleSettings 기억) -> 패널과 가림막 열림", u.mem._shown is True and u.memShield._shown is True)
     bad, nb = z_order_errors(m)
     check(f"zorder: 패널 > 말풍선 {nb}개/대화 영역, 패널 자식 > 패널, 가림막 사이", not bad and nb >= 3, str(bad[:5]))
     check("zorder: 패널 불투명 배경", u.settings._bdcolor is not None and u.settings._bdcolor[4] == 1)
@@ -3086,7 +3086,7 @@ def sc_zorder():
     # 클라이언트가 level 을 흐트러뜨려도 창/패널을 다시 열면 복구
     u.scroll.SetFrameLevel(u.scroll, 900)
     u.settings.Hide(u.settings)
-    A(m).ToggleMemory()
+    A(m).ToggleSettings("memory")
     check("zorder: 패널 다시 열면 흐트러진 level 복구(ReapplyZ)", not z_table_errors(m) and not z_order_errors(m)[0])
     # (d) 가림막: 마우스/휠 흡수, 대화·칩·입력·상태 줄을 덮고, 제목 줄(설정/X)은 덮지 않음
     sh = u.memShield
@@ -3113,15 +3113,15 @@ def sc_zorder():
     # 닫기 3경로: 닫기 버튼, 기억 탭 재호출, ESC -> 가림막도 함께 숨김
     u.setClose.Click(u.setClose)
     c1 = u.settings._shown is False and sh._shown is False
-    A(m).ToggleMemory()
-    A(m).ToggleMemory()
+    A(m).ToggleSettings("memory")
+    A(m).ToggleSettings("memory")
     c2 = u.settings._shown is False and sh._shown is False
-    A(m).ToggleMemory()
+    A(m).ToggleSettings("memory")
     esc(m)
     c3 = u.settings._shown is False and sh._shown is False
     check("zorder: 닫기/기억 탭 재호출/ESC 로 닫히고 가림막도 사라짐", c1 and c2 and c3, f"{c1} {c2} {c3}")
     # (e) 해상도/UI 스케일·창 크기 무관
-    A(m).ToggleMemory()
+    A(m).ToggleSettings("memory")
     base = z_snapshot(m)
     snaps = {}
     for w, h in ((A(m).MIN_W, A(m).MIN_H), (2400, 1380)):
@@ -3137,7 +3137,7 @@ def sc_zorder():
         A(m2).Ask("hunt")
         wait_idle(m2)
         u2 = A(m2).ui
-        A(m2).ToggleMemory()
+        A(m2).ToggleSettings("memory")
         bad2, _ = z_order_errors(m2)
         check(f"{name}: UIParent {w}x{h} 에서도 층 표 일치 + 패널 순서",
               not z_table_errors(m2) and not bad2, str((z_table_errors(m2) + bad2)[:5]))
@@ -4007,7 +4007,7 @@ def sc_quest_pois():
     m.advance(1)
     check("quest_pois: 꺼지면 want 에 off=1", state_frames(m, "quest_pois")[-1]["fields"].get("off") == "1")
     m.slash("")
-    A(m).ToggleMemory()
+    A(m).ToggleSettings("memory")
     rows = {U(A(m).ui.memRows[i].cat.name): A(m).ui.memRows[i] for i in range(1, len(A(m).ui.memRows) + 1)}
     check("quest_pois: 기억 패널 '퀘스트 위치' 체크박스", text(rows["quest_pois"].label) == "퀘스트 위치")
     common("quest_pois", m)
@@ -4106,7 +4106,7 @@ def sc_scrollbar():
     layout_check("scrollbar(min)", m)
     # 층: 스크롤바는 말풍선 위, 기억 패널/가림막 아래
     bub = last_bubble(m, ("bot",)).frame
-    A(m).ToggleMemory()
+    A(m).ToggleSettings("memory")
     check("scrollbar: 층 말풍선 < 스크롤바 < 가림막 < 기억 패널",
           zkey(m, bub) < zkey(m, u.sbTrack) < zkey(m, u.sbThumb) < zkey(m, m.g.WowfAskMemoryShield) < zkey(m, u.mem),
           f"{zkey(m, bub)} {zkey(m, u.sbTrack)} {zkey(m, u.sbThumb)} {zkey(m, u.mem)}")
@@ -4355,7 +4355,7 @@ def sc_thread_panel():
     check("panel: 휠로 넘기면 항목이 바뀜", text(thr_rows(m2)[0].title) != first)
     layout_check("panel(최소)", m2)
     check("panel: 층 표 일치(접기/펼치기/크기 변경 뒤)", not z_table_errors(m2), str(z_table_errors(m2)[:3]))
-    A(m2).ToggleMemory()
+    A(m2).ToggleSettings("memory")
     check("panel: 기억 탭을 열면 가림막이 대화 패널 위", zkey(m2, m2.g.WowfAskMemoryShield) > zkey(m2, u2.thr))
     # 상한 15개까지 채우면(펼친 m2, 최소 창): 다 안 들어가는 만큼 휠로 넘김(한 화면 항목 수 = (패널 높이 - 위·아래 예약) / 항목 높이)
     while len(db_of(m2)["order"]) < A(m2).THREAD_MAX:
@@ -4603,7 +4603,7 @@ def sc_ghost():
           started and A(m).ui.drag is None and abs(u.frame.GetLeft(u.frame) - gl0 - 120) < 1e-6 and not u.frame._startMoving)
     check("ghost: 루트 배경 알파가 낮아짐(제목 줄 배경은 불투명)", u.frame._bdcolor[4] < 0.5 and u.titleBar._bdcolor[4] == 1)
     check("ghost: 투명 중 라벨 '투명 해제', 기억은 동작 안 함", text(u.ghostBtn) == "투명 해제")
-    A(m).ToggleMemory()
+    A(m).ToggleSettings("memory")
     check("ghost: 투명 중 기억 패널 무동작", u.mem is None or u.mem._shown is not True)
     check("ghost: 입력줄 포커스 해제", u.input._focus is False or u.input._focus is None)
     check("ghost: 안내 한 줄이 채팅창에 출력됨", any("투명 모드: 제목 줄의 `투명 해제` 버튼 또는 /wfa ghost 로 해제" in x for x in m.chat), str(m.chat[-2:]))
@@ -5110,13 +5110,13 @@ def sc_thread_memory():
     q = frames(m, "Q")[-1]["fields"]
     check("thread_memory: 기본 켜짐 -> 미리보기 '이전 대화 4턴 포함'(저장 5턴이어도 상한 4), Q 에 nomem 없음, 이전 대화 본문은 Q 로 보내지 않음",
           "이전 대화 4턴 포함" in pv and "nomem" not in q and "history" not in q and "기억 질문 0" not in frames(m, "Q")[-1]["payload"], pv)
-    A(m).ToggleMemory()
+    A(m).ToggleSettings("memory")
     check("thread_memory: 기억 패널 '대화 기억'/'대화 구분 전송' 체크(켜짐) + 보관 안내",
           u.threadMemCheck._checked is True and u.sendTidCheck._checked is True and text(u.threadMemLabel) == "대화 기억"
           and text(u.threadMemNote) == "켜면 같은 대화의 최근 4턴(질문과 답 요약)이 답변 생성을 위해 전송되고, 대화는 최근 사용한 15개만 이 PC에 최대 30일 저장됩니다. 원격 저장소로 올리지 않습니다.")
     check("thread_memory: 패널 층 표 일치", not z_table_errors(m), str(z_table_errors(m)[:3]))
     u.threadMemCheck.Click(u.threadMemCheck)
-    A(m).ToggleMemory()
+    A(m).ToggleSettings("memory")
     pv = ui(m, "preview")
     A(m).Ask("ask", L("기억 없이"))
     wait_idle(m)
@@ -6932,13 +6932,13 @@ def sc_settings_tabs():
     row.check.Click(row.check)
     check("settings_tabs: 기억 탭 체크박스 클릭이 저장된다(WowfAskDB.state.enabled)", db_of(m)["state"]["enabled"][U(row.cat.name)] in (True, False) and (row.check._checked is False) == (db_of(m)["state"]["enabled"][U(row.cat.name)] is False))
     u.settings.Hide(u.settings)
-    A(m).ToggleMemory()
-    check("settings_tabs: 기억 탭 호출(ToggleMemory, 바깥 버튼 없음) -> 창이 닫혀 있으면 기억 탭으로 열림(가림막 포함)", u.settings._shown is True and u.setTab == "memory" and tab_visible(u) == ["memory"] and u.memShield._shown is True)
-    A(m).ToggleMemory()
+    A(m).ToggleSettings("memory")
+    check("settings_tabs: 기억 탭 호출(ToggleSettings 기억, 바깥 버튼 없음) -> 창이 닫혀 있으면 기억 탭으로 열림(가림막 포함)", u.settings._shown is True and u.setTab == "memory" and tab_visible(u) == ["memory"] and u.memShield._shown is True)
+    A(m).ToggleSettings("memory")
     check("settings_tabs: 기억 탭이 열린 채 같은 호출 -> 닫힘, 가림막도 닫힘", u.settings._shown is False and u.memShield._shown is False)
     u.setBtn.Click(u.setBtn)
     check("settings_tabs: 설정 버튼 -> 닫았다 열면 항상 기본 탭", u.settings._shown is True and u.setTab == "basic" and tab_visible(u) == ["basic"])
-    A(m).ToggleMemory()
+    A(m).ToggleSettings("memory")
     check("settings_tabs: 설정이 열린 채 같은 호출 -> 같은 창이 기억 탭으로 바뀜", u.settings._shown is True and u.setTab == "memory")
     u.setBtn.Click(u.setBtn)
     check("settings_tabs: 기억 탭에서 설정 버튼 -> 닫힘", u.settings._shown is False)
@@ -7138,6 +7138,23 @@ def sc_race_faction():
     u.themeBtns["Troll"].Click(u.themeBtns["Troll"])
     check("race_faction: 호드 종족 버튼(트롤) 동작 + 상태 '직접 선택: 트롤 (호드 바탕)'", text(u.themeStatus) == "지금: 직접 선택: 트롤 (호드 바탕)")
     common("race_faction_h", m)
+    # 슬래시 `공통`: 오류 문구와 사용법이 권하는 값이라 받아야 한다(감지된 진영의 공통). 진영을 모르면 거절 문구
+    for race_c, fac_c in (("Human", "Alliance"), ("Orc", "Horde")):
+        for cmd_c in ("테마 공통", "theme common", "종족색 공통", "테마 Common"):
+            mc = theme_mock("race_fac_common", race_c, fac_c)
+            mc.slash("")
+            mc.slash("테마 " + ("Gnome" if fac_c == "Alliance" else "Troll"))   # 먼저 종족을 골라 둔다
+            nc = len(mc.chat)
+            mc.slash(cmd_c)
+            check(f"race_faction: 슬래시 `{cmd_c}` ({fac_c}) -> 그 진영의 공통으로 저장, 거절 문구 없음",
+                  db_of(mc)["raceTheme"] == fac_c and U(A(mc).Theme.Resolve().source) == "common" and not any("알 수 없는 값" in x or "고를 수 없는" in x for x in mc.chat[nc:])
+                  and "공통" in mc.chat[-1], str(mc.chat[nc:]))
+    mc = theme_mock("race_fac_common_n", "Human", "Alliance", noFaction=True)
+    mc.slash("")
+    nc = len(mc.chat)
+    mc.slash("테마 공통")
+    check("race_faction: 진영을 모를 때 `테마 공통` -> '진영을 확인한 뒤 고를 수 있습니다.' 거절, 저장 안 함", "진영을 확인한 뒤 고를 수 있습니다." in mc.chat[-1] and "raceTheme" not in db_of(mc) and not any("알 수 없는 값" in x for x in mc.chat[nc:]), str(mc.chat[nc:]))
+    common("race_faction_common", mc)
     # 진영을 모를 때
     m = theme_mock("race_fac_n", "Human", "Alliance", noFaction=True)
     m.slash("")
@@ -7524,23 +7541,39 @@ def sc_scale_step():
     check("scale: 알 수 없는 값은 거절하고 그대로", "알 수 없는 값" in m.chat[-1] and U(a.ScaleStep()) == "l", m.chat[-1])
     check("scale: SetScaleStep 은 잘못된 값이면 false", a.SetScaleStep("x") is False and a.SetScaleStep(None) is False and U(a.ScaleStep()) == "l")
     check("scale: 사용법 한 줄에 크기 포함", (m.slash("bogus-cmd") or True) and "scale 또는 크기" in m.chat[-1], m.chat[-1])
-    # 최소 창(640) 헤더 폭: 제목 줄 오른쪽 위젯(창 TOPRIGHT 앵커: 닫기 X, 설정, 투명 모드, 있으면 기억)과 크기 버튼의 실제 폭·위치를 모은다.
-    # 기억 버튼이 있든 없든(다른 브랜치가 지울 수 있다) 같은 방식으로 계산한다.
+    # 최소 창(640) 헤더 폭: 제목 줄 오른쪽 위젯은 이름 목록이 아니라 창의 자식 중 TOPRIGHT 에 붙은 보이는 버튼을 찾아(다른 버튼에 붙은 것은 앵커를 따라가) 오른쪽 끝 기준 구간을 모은다.
+    # 새 버튼이 생기면 자동으로 포함되므로 겹치면 잡힌다.
     a.SetScaleStep("m")
     f.SetSize(f, 640, 520)
     title_r = u.title._points[4] + u.title.GetStringWidth(u.title)
     sub_r = title_r + u.subtitle._points[4] + u.subtitle.GetStringWidth(u.subtitle)
-    iv = [(0, 32, "X")]   # UIPanelCloseButton 기본 32px, 창 TOPRIGHT 0
-    for k in ("memBtn", "ghostBtn", "setBtn"):
-        b = u[k]
-        if b is not None and U(b._point[1]) == "TOPRIGHT" and m.g.rawequal(b._point[2], f):
-            iv.append((-b._point[4], -b._point[4] + b._w, k))
-    set_l = -u.setBtn._point[4] + u.setBtn._w                     # 오른쪽 끝에서 설정 버튼 왼쪽 끝까지
-    sc_r = set_l - u.scaleBtn._point[4]                            # 크기 버튼 오른쪽 끝 (설정 버튼 기준 상대 앵커)
-    sc_l = sc_r + u.scaleBtn._w
-    iv = sorted(iv + [(sc_r, sc_l, "scale")])
+
+    def right_dist(b, depth=0):
+        """b 의 오른쪽 끝이 창 오른쪽 끝에서 얼마나 떨어졌는가(앵커를 따라감). 못 구하면 None"""
+        pt = b._point
+        if pt is None or depth > 4:
+            return None
+        rel = pt[2]
+        if m.g.rawequal(rel, f):
+            return -pt[4] if (U(pt[1]) == "TOPRIGHT" and U(pt[3]) == "TOPRIGHT") else None
+        if rel is not None and rel._point is not None and U(pt[1]) == "TOPRIGHT" and U(pt[3]) == "TOPLEFT":
+            rd = right_dist(rel, depth + 1)
+            return None if rd is None else rd + (rel._w or 32) - pt[4]
+        return None
+    iv = []
+    hdr = u.setBtn._parent   # 제목 줄 버튼들의 부모(창 자신이거나 제목 줄 상자)
+    for ch in lua_list(hdr._children):
+        if ch._shown is False or ch._point is None:
+            continue
+        rd = right_dist(ch)
+        if rd is not None:
+            iv.append((rd, rd + (ch._w or 32), U(ch._name) if ch._name is not None else "?"))
+    names = [x[2] for x in iv]
+    iv = sorted(iv)
+    sc_r, sc_l = next((x[0], x[1]) for x in iv if x[2] == "WowfAskScaleButton")
+    check("scale: 제목 줄 오른쪽 위젯을 이름 없이 자식에서 찾았다(닫기 X, 투명 모드, 설정, 크기 버튼)", len(iv) >= 4 and any("Scale" in str(n) for n in names), str(iv))
     check("scale: 최소 창 640 -> 제목 줄 오른쪽 위젯과 크기 버튼이 겹치지 않고 크기 버튼이 가장 왼쪽",
-          u.w == 640 and len(iv) >= 4 and all(iv[i][1] <= iv[i + 1][0] for i in range(len(iv) - 1)) and iv[-1][2] == "scale", str(iv))
+          u.w == 640 and len(iv) >= 4 and all(iv[i][1] <= iv[i + 1][0] for i in range(len(iv) - 1)) and iv[-1][2] == "WowfAskScaleButton", str(iv))
     check("scale: 최소 창 640 -> 왼쪽 제목·부제 폭 + 8px + 오른쪽 위젯이 쓰는 폭(크기 버튼 왼쪽 끝까지) <= 640", sub_r + 8 + sc_l <= 640, f"sub_r={sub_r} right_used={sc_l}")
     fs = u.scaleBtn._fs
     widths = []

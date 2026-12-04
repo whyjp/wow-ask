@@ -80,15 +80,15 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 | 의미 색 | `Theme.SEMANTIC` | 오류, 경고, 주의, 링크, 금·은·동, 머리말, 항목 표지, 참조 종류, 가림막, 완료 퀘스트 틴트. **종족과 상관없이 같다** |
 | 웹 매핑 | `Theme.CSS` | Lua 토큰 -> CSS 변수(`--gold`, `--title`, `--link`, `--btn-hi`, `--btn-lo`, `--accent` …) |
 
-- **선택 규칙**: 설정 `자동`(기본) = `UnitRace("player")` 두 번째 반환값(raceFile)으로 종족 팔레트, 모르는 종족이면 `UnitFactionGroup` 으로 진영 기본, 둘 다 못 읽으면(또는 비밀 값) 기본 Alliance(현재 색). 진영 공통(`얼라 공통`/`호드 공통`) = 그 진영 기본 팔레트, 종족 강조 없음. 예전 `끄기` 버튼은 없다: 저장값 `off` 는 읽을 때 플레이어 진영의 공통으로 해석하고(진영을 모르면 이전처럼 기본 Alliance), 저장 키는 바꾸지 않는다. 직접 선택 = 그 종족 팔레트(바탕 진영은 그 종족의 진영, Skyborne 는 캐릭터 진영). 별칭 `Undead` = `Scourge`. 종족·진영은 월드 진입(`PLAYER_ENTERING_WORLD`)마다 다시 읽어 바뀐 때만 다시 칠한다.
-- **설정**: 설정 창 `기본` 탭의 `테마 / 종족 색` 구역 버튼(현재 선택은 `[대괄호]`)이나 슬래시 `/wask 테마 [auto|Alliance|Horde|Human|휴먼|…]`(`/wask theme …`, `/wask 종족색 …`)로 바꾼다. **고를 수 있는 것은 캐릭터 진영 안으로 제한된다**: 얼라이언스 = 자동, 얼라 공통, 얼라이언스 종족(스카이본 포함), 호드 = 자동, 호드 공통, 호드 종족(스카이본 포함), 진영을 모르면 자동뿐이다. 반대 진영 종족은 버튼이 없고 슬래시도 `이 캐릭터의 진영에서는 고를 수 없는 종족입니다.` 로 거부한다. 저장은 `WowfAskDB.raceTheme`(진영 키 `Alliance`/`Horde`(= 진영 공통 팔레트), 종족 키. 자동이면 키 없음. 예전 값 `"off"` 도 읽는다). 반대 진영이거나 알 수 없는 저장값은 읽을 때만 자동으로 보고 지우지 않는다(계약 36절).
+- **선택 규칙**: 설정 `자동`(기본) = `UnitRace("player")` 두 번째 반환값(raceFile)으로 종족 팔레트, 모르는 종족이면 `UnitFactionGroup` 으로 진영 기본, 둘 다 못 읽으면(또는 비밀 값) 기본 Alliance(현재 색). 진영 공통(`얼라 공통`/`호드 공통`) = 그 진영 기본 팔레트, 종족 강조 없음. `끄기` 버튼은 없다. 저장값 `off` 는 읽을 때 플레이어 진영의 공통으로 해석하고(진영을 모르면 기본 Alliance), 저장 키 이름은 바꾸지 않는다. 호드 캐릭터는 얼라이언스 기본 색을 고를 방법이 없다. 직접 선택 = 그 종족 팔레트(바탕 진영은 그 종족의 진영, Skyborne 는 캐릭터 진영). 별칭 `Undead` = `Scourge`. 종족·진영은 월드 진입(`PLAYER_ENTERING_WORLD`)마다 다시 읽어 바뀐 때만 다시 칠한다.
+- **설정**: 설정 창 `기본` 탭의 `테마 / 종족 색` 구역 버튼(현재 선택은 `[대괄호]`)이나 슬래시 `/wask 테마 [auto|공통|Alliance|Horde|Human|휴먼|…]`(`공통` = 이 캐릭터 진영의 공통)(`/wask theme …`, `/wask 종족색 …`)로 바꾼다. **고를 수 있는 것은 캐릭터 진영 안으로 제한된다**: 얼라이언스 = 자동, 얼라 공통, 얼라이언스 종족(스카이본 포함), 호드 = 자동, 호드 공통, 호드 종족(스카이본 포함), 진영을 모르면 자동뿐이다. 반대 진영 종족은 버튼이 없고 슬래시도 `이 캐릭터의 진영에서는 고를 수 없는 종족입니다.` 로 거부한다. 저장은 `WowfAskDB.raceTheme`(진영 키 `Alliance`/`Horde`(= 진영 공통 팔레트), 종족 키. 자동이면 키 없음. 저장된 `"off"` 와 `"auto"` 도 읽는다). 반대 진영이거나 알 수 없는 저장값은 읽을 때만 자동으로 보고 지우지 않는다(계약 36절).
 - **즉시 반영**: `A.Theme.SetSetting` -> `Theme.Reload` -> `Kit.retheme` 가 `C` 표를 새 값으로 채우고 등록된 위젯(`skin` 표, 약한 키)을 다시 칠한다. 창을 다시 열 필요가 없고 프레임은 새로 만들지 않는다. 투명 모드 알파, 선택 항목, 슬롯 글자 색은 `A.OnThemeChanged` 가 다시 그린다. 레이아웃과 글꼴 크기는 건드리지 않는다.
-- **버튼 틴트**: 기본 버튼 그림(`UIPanelButtonTemplate`)을 흑백으로 만든 뒤 `btnHi`(눌림은 `btnLo`)를 곱한다. 닿는 텍스처(`Left/Middle/Right`, `GetNormal/Pushed/DisabledTexture`)만 칠하고 못 찾으면 아무것도 하지 않는다. 얼라이언스 기본과 `끄기`는 틴트가 없다(그림 그대로). `[미검증]` 게임에서 눈으로 확인할 것(`Theme.BTN_GAIN`).
-- **색을 늘리거나 바꿀 때**: `Theme.lua` 만 고치고 `python -X utf8 tools/gen_race_palettes.py` 로 `tools/wowf_ask/themes/race-palettes.json` 을 다시 만든다(웹 대시보드·가이드가 같은 값을 쓴다). 시험 `race_theme` 이 JSON 일치, 대비비(글자 4.5:1, 선 3:1), 종족별 선택·폴백·끄기·즉시 반영·의미 색 불변을 고정한다.
+- **버튼 틴트**: 기본 버튼 그림(`UIPanelButtonTemplate`)을 흑백으로 만든 뒤 `btnHi`(눌림은 `btnLo`)를 곱한다. 닿는 텍스처(`Left/Middle/Right`, `GetNormal/Pushed/DisabledTexture`)만 칠하고 못 찾으면 아무것도 하지 않는다. 얼라이언스 기본 팔레트는 틴트가 없다(그림 그대로). `[미검증]` 게임에서 눈으로 확인할 것(`Theme.BTN_GAIN`).
+- **색을 늘리거나 바꿀 때**: `Theme.lua` 만 고치고 `python -X utf8 tools/gen_race_palettes.py` 로 `tools/wowf_ask/themes/race-palettes.json` 을 다시 만든다(웹 대시보드·가이드가 같은 값을 쓴다). 시험 `race_theme` 이 JSON 일치, 대비비(글자 4.5:1, 선 3:1), 종족별 선택·폴백·저장값 `off` 읽기·즉시 반영·의미 색 불변을 고정한다.
 - 의미 색이라서 팔레트 밖에 둔 것: 오류 말풍선, 경고, 주의, 링크, 금·은·동, 머리말, 항목 표지, 참조 종류, 완료 퀘스트 틴트. 채팅 창에 찍는 `와스크` 접두 색(`Core/Core.lua`)도 종족과 무관하다.
 
 ## v13.8 글꼴 (계약 35절) — 새 Lua 파일 없음, 새 폴더 `Fonts/`
-- **기본은 전체 공통 글꼴**(게임 공통 글꼴: `GameFontNormal:GetFont()` 경로, 읽지 못하면 `STANDARD_TEXT_FONT`). 와스크 글꼴과 다른 UI 글꼴이 섞여 보이는 이질감을 피하려고 기본으로 정했다. 설정 창 `기본` 탭의 `설정 > 화면: 글꼴`(버튼 둘을 세로로 쌓고 기본인 전체 공통 글꼴이 위. 계약 36절)에서 `와스크 글꼴`(`Fonts/WantedSans-Regular.ttf`, Wanted Sans Regular, OFL 1.1, 대시보드와 같음, 약 2.2MB)로 바꿀 수 있다. 폴더에는 `OFL.txt`, `NOTICE.txt`(출처, 원본 sha256, 변경 내용)도 있다. 저장값은 `WowfAskDB.font` 이고 `"wask"` 만 와스크 글꼴, 없음·`"game"`·그 밖의 값은 전체 공통 글꼴로 읽는다. 저장값이 없는 사용자는 앞서 와스크 글꼴을 썼더라도 구분할 수 없어 전체 공통 글꼴로 시작한다 `[관찰: 코드]`. 와스크 글꼴을 다시 고르면 `"wask"` 로 저장된다.
+- **기본은 전체 공통 글꼴**(게임 공통 글꼴: `GameFontNormal:GetFont()` 경로, 읽지 못하면 `STANDARD_TEXT_FONT`). 와스크 글꼴과 다른 UI 글꼴이 섞여 보이는 이질감을 피하려고 기본으로 정했다. 설정 창 `기본` 탭의 `글꼴` 구역(버튼 둘을 세로로 쌓고 기본인 전체 공통 글꼴이 위. 계약 36절)에서 `와스크 글꼴`(`Fonts/WantedSans-Regular.ttf`, Wanted Sans Regular, OFL 1.1, 대시보드와 같음, 약 2.2MB)로 바꿀 수 있다. 폴더에는 `OFL.txt`, `NOTICE.txt`(출처, 원본 sha256, 변경 내용)도 있다. 저장값은 `WowfAskDB.font` 이고 `"wask"` 만 와스크 글꼴, 없음·`"game"`·그 밖의 값은 전체 공통 글꼴로 읽는다. 저장값이 없는 사용자는 앞서 와스크 글꼴을 썼더라도 구분할 수 없어 전체 공통 글꼴로 시작한다 `[관찰: 코드]`. 와스크 글꼴을 다시 고르면 `"wask"` 로 저장된다.
 - **글꼴 결정은 `UI/Kit.lua` 한 곳**(`fontPaths`, `applyFont`, `setFont`). 전체 공통 글꼴은 게임 공통 글꼴 -> 글꼴 객체, 와스크 글꼴은 와스크 TTF -> 게임 공통 글꼴 -> 글꼴 객체 순으로 `SetFont` 를 시도한다. 입력창, 이름 바꾸기 입력창, 버튼 글자도 같은 경로를 쓴다. `◀ ▶` 접기 탭은 Wanted Sans 에 없는 기호라 `makeText(..., symbol=true)` 로 항상 게임 글꼴이다.
 - **즉시 반영**: `Kit.setFontSetting(v)` -> `Kit.refont()` 가 등록된 글자 칸(`fonts` 약한 키 표, 크기와 대체 객체 보관)을 다시 `SetFont` 하고 `A.Layout()`, `A.OnThemeChanged()` 로 다시 배치한다. 창을 다시 열 필요가 없다. 설정 구역은 `UI/Settings.lua` 의 `buildFont(body, y)`, 슬래시는 `/wask 글꼴 [game|wask]`(`font` 도 같음, `기본` 은 game).
 - **설치**: `install.ps1` 이 폴더를 junction 으로 연결하므로 `Fonts/` 가 따라간다.
@@ -137,7 +137,7 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
 | `UI/Refs.lua` | 참조 버튼, 본문 링크, 툴팁, 퀘스트 상태 아이콘·지도 바로가기 |
 | `UI/Scroll.lua` | 대화 스크롤과 스크롤바, 대화 변경 알림 |
 | `UI/Launcher.lua` | 실행 아이콘 |
-| `UI/Memory.lua` | 기억 탭 본문(`A.BuildMemoryTab(body)`, 설정 창이 만든 프레임에 채운다). 기억 탭은 설정 창의 탭으로만 열린다(바깥 버튼 없음. `/wask 설정 기억`, 호환 호출 `A.ToggleMemory()` = `A.ToggleSettings("memory")`) |
+| `UI/Memory.lua` | 기억 탭 본문(`A.BuildMemoryTab(body)`, 설정 창이 만든 프레임에 채운다). 기억 탭은 설정 창의 탭으로만 열린다(제목 줄에 기억 버튼은 없다. 탭 버튼 또는 `/wask 설정 기억` = `A.ToggleSettings("memory")`) |
 | `UI/Ghost.lua` | 투명 모드(읽기 전용) |
 | `UI/Threads.lua` | 좌측 스레드 패널, 접기 탭, 삭제 확인 팝업, 이름 바꾸기 |
 | `Core/Main.lua` | 이벤트, 슬래시 명령 |
@@ -495,7 +495,7 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
   - fallback(모던 API가 없을 때 폴백 경로), secret(감춘 값을 버리고 필드 생략, 감춘 값을 연결·비교하면 mock이 에러를 낸다)
   - widgets(BackdropTemplate, WHITE8X8, UIPanelCloseButton, 위젯 템플릿)
   - zorder(UI 층 순서: 모든 프레임의 strata/level이 `A.Z`와 일치, 설정 창 > 말풍선·대화 영역, 패널 자식 > 패널, 패널이 열린 동안 늦게 생긴 말풍선도 아래, 가림막의 마우스·휠 흡수와 덮는 범위, 닫기 3경로, 창 크기·UIParent 크기 무관). mock은 strata 상속, 생성 시 부모 level+1, 부모 level 비전파, `SetScrollChild`의 level 상승, 템플릿 하위 프레임(`MOCK.templateSub`)을 흉내 낸다.
-  - settings_tabs(v13.9 설정 창 탭 4개: 전환, 연동 내용 보존, 페르소나 연결 구멍, 기억 탭(바깥 기억 버튼 없음), 슬래시 탭 지정, 문구 `설정 >`·`화면` 없음, 높이, 재칠, 구역 목록), race_faction(종족 색 진영 제한: 진영별 버튼 목록, 반대 진영 거부, 공통 팔레트, 저장값 무시)
-  - race_theme(v13.7 종족 색: 종족별 팔레트 선택, 진영·알 수 없는 종족·읽지 못함 폴백, 공통(예전 off 포함)·직접 선택·저장값 검증, 설정 버튼과 슬래시, 열린 창 즉시 반영(투명 모드·창 크기 포함), 의미 색 불변, 대비비 4.5:1, 보라 계열 없음, `race-palettes.json` 이 Lua 표와 일치)
+  - settings_tabs(v13.9 설정 창 탭 4개: 전환, 연동 내용 보존, 페르소나 연결 구멍, 기억 탭(제목 줄에 기억 버튼 없음), 슬래시 탭 지정, 설정 창 안 문구가 구역 제목 `테마 / 종족 색`·`글꼴`로 읽힘(경로 표기 `설정 >` 와 `화면`, `끄기` 없음), 높이, 재칠, 구역 목록), race_faction(종족 색 진영 제한: 진영별 버튼 목록, 반대 진영 거부, 공통 팔레트, 저장값 무시)
+  - race_theme(v13.7 종족 색: 종족별 팔레트 선택, 진영·알 수 없는 종족·읽지 못함 폴백, 공통(저장된 off 포함)·직접 선택·저장값 검증, 설정 버튼과 슬래시, 열린 창 즉시 반영(투명 모드·창 크기 포함), 의미 색 불변, 대비비 4.5:1, 보라 계열 없음, `race-palettes.json` 이 Lua 표와 일치)
   - font(v13.8 글꼴: 기본 전체 공통 글꼴, 와스크 글꼴 선택·저장, 크기 보존, 기호 칸, `SetFont` 실패 대체와 재시도, 설정 구역, 슬래시, 저장값 방어)
   - indent, indent_plain, indent_guard(v13.2 들여쓰기·걸이식 줄바꿈), format, format_edge, format_growth, format_status(v13.4 답 서식: 목록·머리말·금액 색, 빈 줄 간격, 링크·버튼·투명 모드·창 크기 유지)

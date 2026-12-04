@@ -108,8 +108,5 @@ function A.RefreshMemory()
   call(U.sendTidCheck, "SetChecked", A.SendTid())
 end
 
--- 설정 창을 기억 탭으로 연다(이미 기억 탭이면 닫는다). 바깥 버튼은 없고 슬래시 `/wask 설정 기억` 과 호환용 호출이 쓴다
-function A.ToggleMemory() A.ToggleSettings("memory") end
-
 function A.OnStateSent() A.RefreshMemory() end
 
