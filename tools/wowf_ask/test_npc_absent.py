@@ -235,18 +235,53 @@ class HarnessSignal(unittest.TestCase):
            "퀘스트 NPC가 안 보여요", "대장이 자리를 비웠는데 왜 그래요", "퀘스트 NPC 사라졌어", "마커스 조나단에게 제출해야 하는데 안 나타나요",
            # 호칭(한글 이름·직함)만 있는 사용자 문장
            "장군 마커스 조나단이 없어요", "마커스 조나단이 자리에 없어요", "마커스 조나단이 사라졌어요", "마커스 조나단이 안 나타나요",
-           "마커스 조나단 어디 간 거예요", "상인이 안 보여", "길드장이 자리에 없어")
+           "마커스 조나단 어디 간 거예요", "상인이 안 보여", "길드장이 자리에 없어",
+           # 2차 검수: 이름 뒤 조사 없음, 한 단어 이름 + 퀘스트 제출 낱말, 일반 사람 낱말 + 명시된 NPC
+           "마커스 조나단 못 찾겠어요", "조나단이 안 보여요 퀘스트 제출해야 되는데", "퀘스트 주는 사람이 자리에 없어요 NPC요")
     NEG = ("마커스 조나단 어디 있어?", "퀘스트 선행이 뭐야", "스톰윈드 대장장이 위치", "안 보이는 아이템 어디서 구해", "이 퀘스트 받으러 어디 가요",
            "냉기 특성 뭐 찍어?", "눈보라 몇 레벨에 배워", "퀘스트 아이템을 못 찾겠어", "퀘스트 완료했는데 보상이 안 나와", "퀘스트가 목록에서 사라졌어",
            "퀘스트 하다가 잠깐 자리를 비웠어", "장비가 안 보여요", "퀘스트 로그에 안 보여",
            "친구가 어디 갔어 퀘스트 하러", "아이템이 사라졌어요 NPC한테 샀는데", "대화창이 안 보여요 NPC한테 말 걸었는데",
-           "골드가 없어요", "파티 자리가 없어요", "내 캐릭터가 안 보여", "이 퀘스트가 안 보여요", "비행 경로 목록에서 하나가 안 보여")
+           "골드가 없어요", "파티 자리가 없어요", "내 캐릭터가 안 보여", "이 퀘스트가 안 보여요", "비행 경로 목록에서 하나가 안 보여",
+           # 2차 검수: 낱말 둘 이상의 물품·장소·시스템 명사구, 몬스터 이름, 내 길드, 일상 문장
+           "마나 물약이 없어요", "상급 치유 물약이 없어요", "구리 광맥이 안 보여요", "던전 입구가 안 보여요", "언더시티 입구가 안 보여요",
+           "낚시 포인트가 안 보여요", "이 직업 광역기가 없어요", "불꽃 정령이 안 나타나요", "해골 기사가 안 보여요", "오늘 점심 어디 갔어?",
+           "우리 길드장이 없어요 길드 만들려면?", "길을 못 찾겠어요", "던전 가는 길 못 찾겠어요", "그 퀘스트 장소 못 찾겠어요", "보물 상자 못 찾겠어요",
+           "뭐가 안 보여요 퀘스트 제출해야 되는데", "제출 아이템이 안 보여요")
 
     def test_signal_positive_and_negative(self):
         for t in self.POS:
             self.assertTrue(C.npc_absent_signal(t), t)
         for t in self.NEG:
             self.assertFalse(C.npc_absent_signal(t), t)
+
+    def test_known_misses_are_documented_limits(self):
+        """한 단어 이름 + 퀘스트 낱말 없음은 일부러 켜지 않는다(물건·사람과 가를 근거가 없다). docs/14 33.4 [한계]와 같이 고친다."""
+        for t in ("렉사르가 자리를 비웠어요", "장군 마커스 조나단이 없어요 어떡하죠"):
+            self.assertFalse(C.npc_absent_signal(t), t)
+
+    def test_repository_json_strings_have_no_signal(self):
+        """저장소 json 의 한국어 문장 2천여 개(평가 문항, 문서성 문장 포함)에서 켜지지 않는다."""
+        import glob
+        root = HERE.parents[1]
+        hits = []
+
+        def walk(o):
+            if isinstance(o, str):
+                if 6 <= len(o) <= 200 and C.npc_absent_signal(o):
+                    hits.append(o)
+            elif isinstance(o, list):
+                for x in o:
+                    walk(x)
+            elif isinstance(o, dict):
+                for v in o.values():
+                    walk(v)
+        for f in glob.glob(str(root / "tools" / "**" / "*.json"), recursive=True) + glob.glob(str(root / "docs" / "results" / "**" / "*.json"), recursive=True):
+            try:
+                walk(json.loads(Path(f).read_text(encoding="utf-8")))
+            except (OSError, ValueError):
+                continue
+        self.assertEqual(hits, [])
 
     def test_daily_sentences_have_no_signal(self):
         import test_categories as TC
