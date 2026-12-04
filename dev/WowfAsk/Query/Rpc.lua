@@ -233,7 +233,7 @@ end
 ---------------------------------------------------------------------------
 function A.RpcEnabled()
   local st = A.StateSettings and A.StateSettings() or A.DB()
-  return st.rpc == true
+  return st.rpc ~= false   -- 기본 켜짐(18.5). 사용자가 끈 값(false)만 끔
 end
 
 ---------------------------------------------------------------------------

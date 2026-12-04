@@ -82,7 +82,7 @@ function A.CharDB()
 end
 
 ---------------------------------------------------------------------------
--- 카테고리 카탈로그 (1단계 기본 켜짐, 2단계 기본 꺼짐)
+-- 카테고리 카탈로그 (1·2단계 모두 기본 켜짐. 저장된 선택이 있으면 그 값을 쓴다)
 -- 수집기는 레코드 목록(각 레코드 = 필드 배열)을 돌려준다. nil = 이 클라이언트에서 불가(조용히 생략).
 ---------------------------------------------------------------------------
 local C = {}
@@ -802,7 +802,7 @@ cat("buffs", "버프", 1, function()
   return out
 end)
 
--- 2단계 (기본 꺼짐)
+-- 2단계 (기본 켜짐. 기억 탭 이름 옆 `(선택)`)
 cat("bags", "가방", 2, function()
   if not fexists("C_Container.GetContainerNumSlots") or not fexists("C_Container.GetContainerItemInfo") then return nil end
   local counts, order = {}, {}
@@ -917,7 +917,7 @@ function A.StateSettings()
   db.state.enabled = type(db.state.enabled) == "table" and db.state.enabled or {}
   local en = db.state.enabled
   for _, c in ipairs(A.STATE_CATS) do
-    if en[c.name] == nil then en[c.name] = (c.tier == 1) end
+    if en[c.name] == nil then en[c.name] = true end   -- 값이 없을 때만 기본(켜짐). 저장된 true/false 는 그대로
   end
   return db.state
 end

@@ -153,6 +153,11 @@ def boot(m, sv=None):
     m.advance(2.5)
 
 
+def rpc_off(m):
+    """게임 API 호출 허용은 기본 켜짐(18.5)이다. 일반 폴링 스케줄(25.4)이나 denied 를 시험하는 시나리오는 사용자가 끈 것처럼 false 를 저장한다."""
+    A(m).StateSettings().rpc = False
+
+
 def ask_click(m, which):
     u = A(m).ui
     b = u.chips[which] if which in ("hunt", "growth", "ex1", "ex2") else u[which]
@@ -250,6 +255,7 @@ def sc_hunt_growth():
     be = Backend(default={"delay": 20.0})
     m = new_mock("hunt_growth", be)
     boot(m)
+    rpc_off(m)   # 일반 스케줄(25.4)과 슬롯 6개를 본다. 기본(RPC 켜짐) 스케줄은 memory_defaults
     m.slash("")
     check("hunt_growth: /wask 로 창 열림", A(m).ui.frame._shown is True)
     times = [float(x) for x in A(m).PollTimes().values()]
@@ -338,6 +344,7 @@ def sc_timeout():
     be = Backend(default={"none": True})
     m = new_mock("timeout", be)
     boot(m)
+    rpc_off(m)
     m.slash("")
     tq = m.now_s - m.t0
     ask_click(m, "hunt")
@@ -580,6 +587,7 @@ def sc_cancel():
     print("[cancel] /wask cancel: GIVEUP reason=cancel")
     m = new_mock("cancel", Backend(default={"none": True}))
     boot(m)
+    rpc_off(m)
     m.slash("hunt")
     m.advance(5)
     m.slash("cancel")
@@ -1870,8 +1878,9 @@ def sc_state_push():
     fr = frames(m)
     cats = [f["fields"]["cat"] for f in fr if f["kind"] == "STATE"]
     sent = list(dict.fromkeys(cats))
-    check("state: 1단계 중 가능한 카테고리만 전송(talents 불가 -> 생략, 2단계 없음)",
-          sent == ["quests", "quest_pois", "quests_done", "taxi", "skills", "spells", "equipment", "stats", "reputation", "group", "buffs"], str(sent))
+    check("state: 가능한 카테고리만 전송(talents 불가 -> 생략), 2단계도 기본 켜짐(mock 에 API 가 있는 bags, money, recipes)",
+          sent == ["quests", "quest_pois", "quests_done", "taxi", "skills", "spells", "equipment", "stats", "reputation", "group", "buffs",
+                   "bags", "money", "recipes"], str(sent))
     # 묶음(카테고리 1개) 뒤 pump 14줄, 묶음 사이 2초
     ok_pump, times = True, []
     for i, f in enumerate(fr):
@@ -1882,11 +1891,11 @@ def sc_state_push():
                 j += 1
             if j < len(fr) and fr[j]["kind"] != "PUMP" and fr[j]["kind"] != "STATE":
                 ok_pump = False
-    check("state: 4개씩 묶음, 묶음당 pump 1회(HELLO 1 + 묶음 3)", ok_pump and sum(1 for f in fr if f["kind"] == "PUMP") == 14 * (1 + 3),
+    check("state: 4개씩 묶음, 묶음당 pump 1회(HELLO 1 + 묶음 4: 카테고리 14개)", ok_pump and sum(1 for f in fr if f["kind"] == "PUMP") == 14 * (1 + 4),
           str(sum(1 for f in fr if f["kind"] == "PUMP")))
     gaps = [f["kind"] for f in fr if f["kind"] in ("STATE", "PUMP")]
     batches = [c for c in "".join("S" if k == "STATE" else "P" for k in gaps).split("P") if c]
-    check("state: 묶음 사이 STATE 가 연속(카테고리마다 pump 없음)", len(batches) == 3, str([len(b) for b in batches]))
+    check("state: 묶음 사이 STATE 가 연속(카테고리마다 pump 없음)", len(batches) == 4, str([len(b) for b in batches]))
     q = state_data(m, "quests")
     check("state: quests 레코드 id,lv,done,zone,title,obj (헤더 zone, ,/~ 공백 치환, 목표 요약)",
           q[0] == ["102", "9", "0", "듀로타", "가시덩굴 골짜기 토벌", "멧돼지 0/8; 가죽  0/4"] and q[1][:4] == ["103", "10", "1", "듀로타"]
@@ -1897,7 +1906,8 @@ def sc_state_push():
     check("state: stats/reputation/spells/buffs/group", ["sta", "23"] in state_data(m, "stats") and any(r[:4] == ["76", "5", "1500", "6000"] for r in state_data(m, "reputation"))
           and ["6603"] in state_data(m, "spells") and ["2001", "d"] in state_data(m, "buffs") and ["n", "0"] in state_data(m, "group"),
           str(state_data(m, "reputation")))
-    check("state: 2단계(bags/money) 기본 꺼짐, GetMoney 미호출", not state_frames(m, "bags") and "GetMoney" not in list(m.mock.forbidden.values()))
+    check("state: 2단계(bags/money) 기본 켜짐 전송", ["2589", "10"] in state_data(m, "bags") and state_data(m, "money") == [["98765"]],
+          str((state_data(m, "bags"), state_data(m, "money"))))
     st = state_frames(m, "quests")[0]["fields"]
     check("state: STATE 필드 pid,cat,v,t,part,data", list(st.keys()) == ["pid", "cat", "v", "t", "part", "data"] and st["pid"] == pid and st["part"] == "1/1")
     check("state: 어떤 줄에도 GUID 없음", all("Player-4321" not in ln for ln in m.lines))
@@ -1944,6 +1954,7 @@ def sc_state_combat_want():
     be = Backend(default={"delay": 0.5, "want": ["quests", "money", "bogus", "stats"]})
     m = new_mock("state_cw", be, combat=True)
     boot(m)
+    A(m).StateSettings().enabled["money"] = False   # 사용자가 끈 카테고리 -> want 에 off=1
     m.advance(30)
     check("state_cw: 전투 중에는 STATE 없음", not state_frames(m))
     m.mock.combat = False
@@ -2046,7 +2057,7 @@ def sc_state_panel():
     u.memBtn.Click(u.memBtn)
     check("state_panel: 패널 열림, 카테고리 22줄(1단계 12 + 2단계 10)", u.mem._shown is True and len(u.memRows) == 22)
     rows = {U(r.cat.name): r for r in [u.memRows[i] for i in range(1, len(u.memRows) + 1)]}
-    check("state_panel: 1단계 켜짐, 2단계(money) 꺼짐", rows["quests"].check._checked is True and rows["money"].check._checked is False)
+    check("state_panel: 1단계 켜짐, 2단계(money)도 기본 켜짐", rows["quests"].check._checked is True and rows["money"].check._checked is True)
     rows["quests"].check.Click(rows["quests"].check)
     check("state_panel: 체크 끄면 설정 저장", m.to_py(m.g.WowfAskDB)["state"]["enabled"]["quests"] is False)
     m.mock.combat = True
@@ -2059,9 +2070,73 @@ def sc_state_panel():
     m.advance(10)
     sent = {f["fields"]["cat"] for f in state_frames(m)[n0:]}
     check("state_panel: 지금 모두 보내기 -> 켜진 카테고리만", "quests" not in sent and "stats" in sent, str(sent))
-    check("state_panel: 마지막 전송 시각 표시", text(rows["stats"].when) == "방금" and text(rows["money"].when) == "-")
+    check("state_panel: 마지막 전송 시각 표시(보낸 적 없는 talents 는 '-')", text(rows["stats"].when) == "방금" and text(rows["talents"].when) == "-")
     check("state_panel: 패널이 창 안(기본 크기)", u.setW <= u.w - 24 and u.setH <= u.h - 64 and u.setTab == "memory")
     common("state_panel", m)
+
+
+def sc_memory_defaults():
+    print("[memory_defaults] 기억 탭 기본값: 카테고리 22개, 게임 API 호출 허용, 대화 기억, 대화 구분 전송 모두 켜짐. 저장된 false 는 보존")
+    m = new_mock("memory_defaults", Backend(default={"delay": 0.5}))
+    boot(m)
+    m.slash("")
+    u = A(m).ui
+    A(m).ToggleMemory()
+    rows = {U(r.cat.name): r for r in [u.memRows[i] for i in range(1, len(u.memRows) + 1)]}
+    tier2 = [U(c.name) for c in [A(m).STATE_CATS[i] for i in range(1, len(A(m).STATE_CATS) + 1)] if c.tier == 2]
+    check("memory_defaults: 2단계 10개 = bags money currency recipes instances mounts pets achievements explored bind",
+          tier2 == ["bags", "money", "currency", "recipes", "instances", "mounts", "pets", "achievements", "explored", "bind"], str(tier2))
+    check("memory_defaults: 카테고리 22개 모두 체크(1·2단계)", len(rows) == 22 and all(r.check._checked is True for r in rows.values()),
+          str([k for k, r in rows.items() if r.check._checked is not True]))
+    check("memory_defaults: 2단계 이름 옆 '(선택)' 유지", text(rows["money"].label) == "소지금 (선택)" and text(rows["quests"].label) == "진행 중 퀘스트")
+    check("memory_defaults: rpcCheck, threadMemCheck, sendTidCheck 모두 체크",
+          u.rpcCheck._checked is True and u.threadMemCheck._checked is True and u.sendTidCheck._checked is True)
+    st = db_of(m)["state"]
+    check("memory_defaults: 초기화는 카테고리 22개를 true 로 SV 에 채우고, rpc 는 채우지 않음",
+          len(st["enabled"]) == 22 and all(v is True for v in st["enabled"].values()) and "rpc" not in st, str(st.get("rpc")))
+    g = db_of(m).get("global") or {}
+    check("memory_defaults: 대화 기억/구분 전송은 SV 에 값을 채우지 않음(값이 없으면 켜짐)", "memory" not in g and "sendTid" not in g, str(g))
+    A(m).ToggleMemory()
+    u.info.Click(u.info)
+    ask_click(m, "hunt")
+    q = frames(m, "Q")[0]["fields"]
+    check("memory_defaults: Q rpc=1, tid 포함, nomem 없음, RPC 폴링 스케줄", q.get("rpc") == "1" and "tid" in q and "nomem" not in q
+          and [float(x) for x in A(m).state.lastSchedule.values()] == [float(x) for x in A(m).RpcPollTimes().values()], str(q))
+    rt = [float(x) for x in A(m).RpcPollTimes().values()]
+    check("memory_defaults: 기본 스케줄(RPC) 2,5,8,11,14 뒤 일반 스케줄, 폴 47회(윈도우 48 안)", rt[:6] == [2, 5, 8, 11, 14, 18] and rt[-1] == 300 and len(rt) == 47, str(len(rt)))
+    check("memory_defaults: 미리보기 '게임 API 호출 허용'", "게임 API 호출 허용" in ui(m, "preview"), ui(m, "preview"))
+    wait_idle(m)
+    m.advance(60)
+    check("memory_defaults: 2단계 money/bags 기본 전송(코퍼, itemID,count)", state_data(m, "money") == [["98765"]]
+          and ["2589", "10"] in state_data(m, "bags") and m.mock.moneyHits >= 1, str((state_data(m, "money"), state_data(m, "bags"))))
+    check("memory_defaults: Q sv 는 1단계만(2단계 money 없음)", "money" not in q.get("sv", "") and "quests:" in q.get("sv", ""), q.get("sv"))
+    # 저장된 선택(false) 보존: 사용자가 끈 값은 재접속 뒤에도 그대로
+    A(m).StateSettings().enabled["money"] = False
+    A(m).StateSettings().enabled["quests"] = False
+    rpc_off(m)
+    A(m).ThreadStore()["global"]["memory"] = False
+    A(m).ThreadStore()["global"]["sendTid"] = False
+    sv = sv_source(m)
+    common("memory_defaults", m)
+    m2 = new_mock("memory_defaults", Backend(default={"delay": 0.5}), keep_work=True, slots=False)
+    m2.boot(sv)
+    m2.advance(60)
+    m2.slash("")
+    u2 = A(m2).ui
+    A(m2).ToggleMemory()
+    rows2 = {U(r.cat.name): r for r in [u2.memRows[i] for i in range(1, len(u2.memRows) + 1)]}
+    check("memory_saved: 저장된 false(money, quests) 보존, 나머지 켜짐",
+          rows2["money"].check._checked is False and rows2["quests"].check._checked is False and rows2["bags"].check._checked is True
+          and sum(1 for r in rows2.values() if r.check._checked is True) == 20)
+    check("memory_saved: rpc/대화 기억/구분 전송 false 보존",
+          u2.rpcCheck._checked is False and u2.threadMemCheck._checked is False and u2.sendTidCheck._checked is False)
+    check("memory_saved: 꺼진 money 는 보내지 않고 GetMoney 미호출", not state_frames(m2, "money") and m2.mock.moneyHits == 0, str(m2.mock.moneyHits))
+    A(m2).ToggleMemory()
+    ask_click(m2, "hunt")
+    q2 = frames(m2, "Q")[0]["fields"]
+    check("memory_saved: Q 에 rpc 없음, nomem=1, tid 없음", "rpc" not in q2 and q2.get("nomem") == "1" and "tid" not in q2, str(q2))
+    wait_idle(m2)
+    common("memory_saved", m2)
 
 
 # ---------------------------------------------------------------------------- 게임 API 프록시
@@ -2185,12 +2260,13 @@ def rpc_result(be, cid):
 
 
 def rpc_mock(name, calls=RPC_CALLS, enabled=True, **kw):
+    """enabled: True/False 는 그 값을 저장(사용자가 켜고 끈 상태), None 은 저장하지 않음(기본값 = 켜짐)."""
     be = Backend(default={"delay": 0.5, "calls": calls, **kw})
     m = new_mock(name, be)
     boot(m)
     m.slash("")
-    if enabled:
-        A(m).StateSettings().rpc = True
+    if enabled is not None:
+        A(m).StateSettings().rpc = enabled
     return m, be
 
 
@@ -2244,6 +2320,18 @@ def sc_rpc_guard():
     check("rpc_off: Q 에 rpc 없음, call 은 denied 로만 응답, API 미실행", "rpc" not in frames(m, "Q")[0]["fields"]
           and rpc_result(be, "c1") == {"ok": False, "err": "denied"} and m.mock.rpcHits == 0)
     common("rpc_off", m)
+    calls = [{"id": "c1", "api": "C_Map.GetBestMapForUnit", "args": ["player"]}, {"id": "c2", "api": "UnitName", "args": ["player"]},
+             {"id": "c4", "api": "GetItemInfo", "args": ["x" * 90]}, {"id": "c9", "api": "C_QuestLine.RequestQuestLinesForMap", "args": [2548]}]
+    m, be = rpc_mock("rpc_default", calls=calls, enabled=None)
+    ask_click(m, "hunt")
+    wait_idle(m)
+    check("rpc_default: 값이 없으면 켜짐 -> Q rpc=1, SV 에 rpc 키 없음", frames(m, "Q")[0]["fields"].get("rpc") == "1"
+          and "rpc" not in db_of(m)["state"], str(db_of(m)["state"].get("rpc")))
+    check("rpc_default: 기본 켜짐에서도 허용 규칙 안에서만 실행(c1 허용, UnitName/Request* denied, 긴 인자 badargs)",
+          rpc_result(be, "c1") == {"ok": True, "data": "[1411]", "trunc": False, "n": 1, "ms": rpc_result(be, "c1")["ms"]}
+          and rpc_result(be, "c2") == {"ok": False, "err": "denied"} and rpc_result(be, "c9") == {"ok": False, "err": "denied"}
+          and rpc_result(be, "c4") == {"ok": False, "err": "badargs"}, str([rpc_result(be, c["id"]) for c in calls]))
+    common("rpc_default", m)
     m, be = rpc_mock("rpc_combat", calls=PROBE_CALL)
     m.mock.combat = True
     ask_click(m, "hunt")
@@ -2454,12 +2542,14 @@ def bot_msgs(m):
     return [A(m).chat[i] for i in range(1, len(A(m).chat) + 1) if A(m).chat[i].role == "bot"]
 
 
-def multi_mock(name, parts, hb=None, **kw):
+def multi_mock(name, parts, hb=None, rpc=None, **kw):
     mode = {"parts": parts}
     if hb:
         mode["hb"] = hb   # 25.3 하트비트(3초)
     m = new_mock(name, Backend(default=mode), **kw)
     boot(m)
+    if rpc is False:
+        rpc_off(m)   # 일반 폴링 스케줄(4초 간격)을 시험할 때
     m.slash("")
     return m
 
@@ -2474,7 +2564,7 @@ def sc_multi_fast_deep():
     m = multi_mock("multi_fd", [
         {"at": 3, "status": "part", "tier": "fast", "lines": ["빠른 답 첫 줄", "빠른 답 둘째 줄"]},
         {"at": 40, "status": "ok", "tier": "deep", "lines": ["자세한 1 {s:116}", "자세한 2", "자세한 3"], "refs": deep_refs},
-    ], hb={"every": 3.0})
+    ], hb={"every": 3.0}, rpc=False)
     tq = m.now_s - m.t0
     ask_click(m, "hunt")
     m.run_until(lambda mm: len(bot_msgs(mm)) >= 1, 30)
@@ -2514,7 +2604,7 @@ def sc_multi_variants():
     check("deep_only: 말풍선 1개, 라벨 없음", len(bm) == 1 and bm[0].label is None and U(S(m).statusText) == "완료")
     common("multi_deep_only", m)
 
-    m = multi_mock("multi_fast_only", [{"at": 3, "status": "part", "tier": "fast", "lines": ["빠른 답만"]}])
+    m = multi_mock("multi_fast_only", [{"at": 3, "status": "part", "tier": "fast", "lines": ["빠른 답만"]}], rpc=False)
     tq = m.now_s - m.t0
     ask_click(m, "hunt")
     wait_idle(m, 120)
@@ -3710,7 +3800,7 @@ def sc_progress():
         {"at": 24, "status": "part", "progress": {"stage": "compose", "label": "답변을 정리하는 중"},
          "steps": ["질문 분석", "로컬 DB 조회"], "facts": [fact2], "factrefs": frefs},
         {"at": 40, "status": "ok", "tier": "deep", "lines": ["최종 답 {q:7777}"], "refs": frefs[:1]},
-    ])
+    ], rpc=False)   # 4초 part 폴링(일반 스케줄)을 본다
     tq = m.now_s - m.t0
     A(m).Ask("ask", L("아우버다인 어디"))
     pend_id = [A(m).chat[i] for i in range(1, len(A(m).chat) + 1)][-1].id
@@ -4510,7 +4600,7 @@ def sc_activity():
     m = multi_mock("act_long", [
         {"at": 3, "status": "part", "progress": {"n": 1, "label": "wowdb 조회"}},
         {"at": 95, "status": "ok", "tier": "deep", "lines": ["긴 작업 끝"]},
-    ], hb={"every": 3.0})
+    ], hb={"every": 3.0}, rpc=False)
     tq = m.now_s - m.t0
     A(m).Ask("ask", L("오래 걸리는 질문"))
     m.run_until(lambda mm: mm.now_s - mm.t0 - tq >= 63.2, 80)
@@ -4548,7 +4638,7 @@ def sc_activity():
     common("act_idle", m)
 
     m = multi_mock("act_abs", [{"at": 1, "status": "part", "progress": {"n": 1, "label": "계속 일함"}}],
-                   hb={"every": 3.0, "until": 400.0})
+                   hb={"every": 3.0, "until": 400.0}, rpc=False)
     tq = m.now_s - m.t0
     A(m).Ask("ask", L("끝나지 않는 질문"))
     wait_idle(m, 330)
@@ -6646,7 +6736,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("quest_pois", sc_quest_pois), ("scrollbar", sc_scrollbar), ("npc", sc_npc),
              ("waypoint_fallback", sc_waypoint_fallback), ("godjohnson", sc_godjohnson), ("map_fallback", sc_map_fallback), ("settings", sc_settings), ("long_answer", sc_long_answer),
              ("state_push", sc_state_push), ("state_split", sc_state_split), ("state_combat_want", sc_state_combat_want),
-             ("state_taxi", sc_state_taxi), ("state_dirty", sc_state_dirty), ("state_panel", sc_state_panel),
+             ("state_taxi", sc_state_taxi), ("state_dirty", sc_state_dirty), ("state_panel", sc_state_panel), ("memory_defaults", sc_memory_defaults),
              ("rpc_rules", sc_rpc_rules), ("rpc_exec", sc_rpc_exec), ("rpc_guard", sc_rpc_guard), ("state_budget", sc_state_budget), ("reputation", sc_reputation),
              ("multi_fast_deep", sc_multi_fast_deep), ("multi_variants", sc_multi_variants), ("window", sc_window),
              ("localdb", sc_localdb), ("zorder", sc_zorder), ("drag", sc_drag), ("threads", sc_threads), ("threads_limits", sc_threads_limits), ("thread_panel", sc_thread_panel), ("ghost", sc_ghost), ("ghost_readonly", sc_ghost_readonly),

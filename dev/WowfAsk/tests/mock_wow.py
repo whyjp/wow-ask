@@ -4,7 +4,7 @@
 - C_Log.LogMessage: flush_bytes>0 이면 버퍼링 모델(쌓인 바이트가 기준 이상일 때만 파일로 내려쓰고 훅 호출).
 - C_AddOns.LoadAddOn: slots_dir/<name>/Data.lua 를 처음 로드할 때만 실행(1회용). preloaded 로 시작 상태 지정.
 - 위젯: Frame/Button/EditBox/CheckButton/FontString 의 명시적 메서드만 제공. 없는 메서드에 접근하면 기록(missing).
-- 금지 API(UnitName, GetRealmName, GetGuildInfo, GetMoney, SendChatMessage 등)는 호출되면 기록(forbidden).
+- 금지 API(UnitName, GetRealmName, GetGuildInfo, SendChatMessage 등)는 호출되면 기록(forbidden). GetMoney 는 호출 수만 센다(moneyHits).
 문자열은 latin-1 로 주고받아 Lua 바이트를 보존한다.
 """
 from __future__ import annotations
@@ -671,7 +671,10 @@ MOCK.reloads = 0
 function ReloadUI() MOCK.reloads = MOCK.reloads + 1 end
 
 -- 금지 API: 호출되면 기록
-for _, n in ipairs({ "UnitName", "GetRealmName", "GetGuildInfo", "GetMoney", "SendChatMessage", "ChatFrame_OpenChat",
+-- GetMoney 는 게임 데이터(2단계 money, 기본 켜짐)라 금지 목록이 아니다. 호출 수만 센다(꺼져 있으면 0 이어야 함)
+MOCK.moneyHits = 0
+function GetMoney() MOCK.moneyHits = MOCK.moneyHits + 1 return 98765 end
+for _, n in ipairs({ "UnitName", "GetRealmName", "GetGuildInfo", "SendChatMessage", "ChatFrame_OpenChat",
                      "GetUnitName", "UnitFullName", "BNGetInfo", "GetNumFriends" }) do
   _G[n] = function(...) MOCK.forbidden[#MOCK.forbidden + 1] = n return nil end
 end

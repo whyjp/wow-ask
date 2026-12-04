@@ -52,7 +52,7 @@ function A.BuildMemoryTab(body)
     if not A.StateSendAll() then A.Notice("전투 중에는 보낼 수 없습니다") else A.Notice("기억 정보를 보내는 중입니다") end
     A.RefreshMemory()
   end)
-  -- 게임 API 호출 허용 (18.5, 기본 꺼짐)
+  -- 게임 API 호출 허용 (18.5, 기본 켜짐)
   U.rpcCheck = makeFrame("CheckButton", "WowfAskRpcCheck", p, { "UICheckButtonTemplate" })
   call(U.rpcCheck, "SetSize", 22, 22)
   call(U.rpcCheck, "SetPoint", "BOTTOMLEFT", p, "BOTTOMLEFT", 172, 11)
