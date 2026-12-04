@@ -132,6 +132,29 @@ class Sells(Base):
         self.assertEqual([x["id"] for x in d["sells"]], [11, 12, 10])            # 요구 레벨 순
 
 
+    def test_long_sells_list_keeps_high_level_rewards_after_size_fit(self):
+        con = sqlite3.connect(self.db)
+        try:
+            for i in range(300, 340):                                    # 소모품 40개(요구 레벨 0)
+                con.execute("INSERT INTO items(id, name_ko, name_en, quality, required_level, vendors, buy_price) VALUES(?, ?, ?, 1, 0, '[500]', 25)",
+                            (i, f"소모품{i}", f"Consumable{i}"))
+            con.commit()
+        finally:
+            con.close()
+        try:
+            err, d = self.call("local_npc", {"id": 500})
+            self.assertEqual(d["sells_count"], 43)
+            shown = [x["id"] for x in d["sells"]]
+            self.assertEqual(shown[0], 10)                                  # 요구 레벨 60 보상이 맨 앞
+            self.assertIn("높은 순", d["sells_note"])
+            self.assertFalse(any("price_by_standing" in x for x in d["sells"]))   # 긴 목록은 행마다 단계별 표를 안 붙인다
+        finally:
+            con = sqlite3.connect(self.db)
+            con.execute("DELETE FROM items WHERE id >= 300 AND id < 340")
+            con.commit()
+            con.close()
+
+
 class Entrance(Base):
     def test_world_coords_projected_to_every_zone(self):
         import routing_geo as G
