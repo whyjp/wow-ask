@@ -5,14 +5,14 @@
 
 점수 힐클라임은 중단했고, 페이지는 두 축(데이터 보강, 하네스 개선)을 보인다. 담는 표:
 - 평가: info, questions, checks, runs(보일 실행만), scores, check_results, noise(잡음 추정),
-  compare(두 실행 비교), recount(세트 v2·v3 라벨로 센 피할 수 있던 원격)
+  compare(최신 두 실행 비교), compare_prev(그 앞 두 실행 비교), recount(세트 v2·v3 라벨로 센 피할 수 있던 원격)
 - 로컬 DB: db_meta, db_tables, db_sources, db_checks (data/db/local.sqlite 를 읽기 전용으로 열고, 교차 검증은
   build.check_validation 으로 지금 DB 에서 다시 계산한다. 못 돌리면 DB 의 마지막 빌드 보고서를 쓴다)
 - 손으로 관리하는 서술: gaps, harness_evidence, harness_items, tools (eval_artifact_curated.json)
 
 아티팩트를 열 수 있는 사람은 이 파일 전체를 읽을 수 있다. 그래서 필드를 하나씩 골라 담는다(허용 목록):
 질문 문구, 범주·난이도·분할, 필요 도구, 검증 항목 설명, 합성 상태 요약(종족/진영/직업/레벨/지역 이름, 개수),
-실행 메타(tag, 날짜, 커밋, 개선 내용 note, 평균, 비용, 시간), 문항 점수와 검증 항목 판정(통과/실패 id),
+실행 메타(tag, 날짜, 커밋, 개선 내용 note, 평균, 비용, 시간), 문항 점수와 검증 항목 판정(통과/실패 id), results.json 에서는 멈춤 판정 문항 수만(문항·메시지 id 없음),
 DB 표 이름과 행 수, 병합 출처의 이름·버전·라이선스·개수, 교차 검증 규칙 결과.
 답 원문, 심사 인용·사유, 형식 위반 사유, 오류 원문, 세트의 note/basis, 상태의 note·퀘스트 id, 경로, 계정·캐릭터 정보는 넣지 않는다.
 
@@ -64,6 +64,7 @@ COLUMNS = {
     "db_checks": ["rule_id", "label", "severity", "klass", "compared", "disagree", "status"],
     "db_build": ["key", "item", "result", "ok"],
     "compare": ["key", "metric", "from_tag", "to_tag", "a", "b", "delta", "nd", "unit", "better", "tone", "note", "label"],
+    "compare_prev": ["key", "metric", "from_tag", "to_tag", "a", "b", "delta", "nd", "unit", "better", "tone", "note", "label"],
     "recount": ["key", "tag", "n", "remote_q", "v2", "v3", "stored", "scorer"],
     "gaps": ["key", "area", "state", "evidence", "remaining", "doc", "label"],
     "harness_evidence": ["key", "item", "value", "unit", "note", "label"],
@@ -255,9 +256,39 @@ def _gap_counts(sd_rows: list, gaps_new: dict, gaps_old: dict, reps: int) -> dic
     return {"remote_q": b["remote"], "v2": a["avoidable"], "v3": b["avoidable"]}
 
 
-def compare_rows(cur: dict, history: dict, counts: dict) -> list:
-    """curated.compare 의 두 실행을 같은 지표로 나란히 놓는다. 방향(better)과 의미 있는 변화인지(tone)는 여기서 정한다."""
-    cfg = cur.get("compare") or {}
+def stalled_count(root: Path, tag: str) -> int | None:
+    """results.json 에서 감시기가 멈춤으로 판정한 문항 수(개수만 읽는다)."""
+    try:
+        rows = json.loads((root / tag / "results.json").read_text(encoding="utf-8")).get("rows") or []
+    except (OSError, ValueError):
+        return None
+    return sum(1 for r in rows if r.get("stalled"))
+
+
+def pair_noise_rows(root: Path, ta: str, tb: str) -> list:
+    """같은 세트 크기의 단일 실행 두 개를 문항별로 비교한 acc 차이의 흩어짐(개수와 표준편차만)."""
+    if not (ta and tb):
+        return []
+
+    def acc(t):
+        try:
+            d = json.loads((root / t / "scores.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return {str(k).split(":")[-1]: q["acc"] for k, q in (d.get("questions") or {}).items() if q.get("acc") is not None}
+    a, b = acc(ta), acc(tb)
+    d = [b[i] - a[i] for i in sorted(set(a) & set(b))]
+    if len(d) < 2:
+        return []
+    lab = f"{ta}→{tb} 문항별 acc 차이"
+    return [{"key": "pair_sd", "label": f"{lab}의 표준편차(모집단 기준)", "value": _r(statistics.pstdev(d)), "n": len(d), "unit": "점"},
+            {"key": "pair_down", "label": f"{lab}: 5점 이상 떨어진 문항", "value": sum(1 for x in d if x <= -5), "n": len(d), "unit": "문항"},
+            {"key": "pair_up", "label": f"{lab}: 5점 이상 오른 문항", "value": sum(1 for x in d if x >= 5), "n": len(d), "unit": "문항"}]
+
+
+def compare_rows(cur: dict, history: dict, counts: dict, cfg_key: str = "compare", root: Path | None = None) -> list:
+    """curated 의 비교 설정(cfg_key) 두 실행을 같은 지표로 나란히 놓는다. 방향(better)과 의미 있는 변화인지(tone)는 여기서 정한다."""
+    cfg = cur.get(cfg_key) or {}
     ta, tb = cfg.get("from"), cfg.get("to")
     ha, hb = history.get(ta), history.get(tb)
     if not (ha and hb):
@@ -274,13 +305,20 @@ def compare_rows(cur: dict, history: dict, counts: dict) -> list:
         ("turns_mean", "턴", (ha.get("turns_mean"), hb.get("turns_mean")), 2, "턴 / 질문", "lower"),
         ("acc", "acc", (ha.get("acc"), hb.get("acc")), 2, "점", "none"),
     ]
+    if root is not None:
+        sa, sb = stalled_count(root, ta), stalled_count(root, tb)
+        if sa is not None and sb is not None:
+            spec.insert(5, ("stalled", "감시기 멈춤 판정 문항", (sa, sb), 0, "문항", "lower"))
+    for x in cfg.get("extra") or []:   # 저장값이 아닌 값(재채점 상한 등): 값과 근거는 curated 에 적는다
+        spec.append((x["key"], x["metric"], (x["a"], x["b"]), x.get("nd", 2), x.get("unit", "점"), x.get("better", "none")))
+    flat = set(cfg.get("flat_keys") or [])
     out = []
     for key, name, (a, b), nd, unit, better in spec:
         if a is None or b is None:
             continue
         d = round(b - a, nd)
         good = (d < 0) if better == "lower" else (d > 0)
-        tone = "flat" if better == "none" or d == 0 else ("good" if good else "bad")
+        tone = "flat" if better == "none" or d == 0 or key in flat else ("good" if good else "bad")
         out.append({"key": key, "metric": name, "from_tag": ta, "to_tag": tb, "a": round(a, nd), "b": round(b, nd),
                     "delta": d, "nd": nd, "unit": unit, "better": better, "tone": tone,
                     "note": notes.get(key, ""), "label": cfg.get("labels", {}).get(key, "관찰")})
@@ -355,8 +393,10 @@ def build(st: dict, root: Path, db_path: Path | None = None) -> dict:
              "set_hash": st["hash"], "n_questions": len(questions), "n_runs": len(runs),
              "question_base": cur["question_base"], "question_latest": cur["question_latest"]}]
     tables = {"info": info, "questions": questions, "checks": checks, "runs": runs, "scores": scores,
-              "check_results": verdicts, "noise": noise_rows(root, cur),
-              "compare": compare_rows(cur, history, counts), "recount": recount,
+              "check_results": verdicts, "noise": noise_rows(root, cur) + pair_noise_rows(root, (cur.get("compare") or {}).get("from"),
+                                                                 (cur.get("compare") or {}).get("to")),
+              "compare": compare_rows(cur, history, counts, "compare", root),
+              "compare_prev": compare_rows(cur, history, counts, "compare_prev", root), "recount": recount,
               **db_tables(db_path or C.default_db(), cur),
               "gaps": cur["gaps"], "harness_evidence": cur["harness_evidence"], "harness_items": cur["harness_items"],
               "tools": cur.get("tools") or []}
