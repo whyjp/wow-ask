@@ -143,7 +143,7 @@ GEAR_STATS = {"힘": "Strength", "민첩": "Agility", "민첩성": "Agility", "�
               "방어 숙련": "DefenseRating", "회피": "DodgeRating", "무기 막기": "ParryRating", "막기": "BlockValue",
               "마나 회복": "MP5", "원거리 전투력": "RangedAttackPower"}
 NPC_RANK_KO = {1: "정예", 2: "희귀 정예", 3: "보스", 4: "희귀"}
-# local_dungeon.monster_spells: 몬스터 기술은 허용된 원천(클라이언트 DB2, QuestieDB, forever-db, OpenMap, wowsims)에 NPC→주문 연결이 없다(docs/14 31절)
+# local_dungeon.monster_spells: 몬스터 기술은 허용된 원천(클라이언트 DB2, QuestieDB, forever-db, OpenMap, wowsims)에 NPC→주문 연결이 없다(docs/14 32절)
 MONSTER_SPELLS_NOTE = ("확인된 기술 데이터가 없다: 로컬 DB 에 보스·몬스터 기술 표가 없다. 기술을 묻는 질문일 때만 wowdb 던전 레코드(search kind=dungeon → "
                        "get_entity 의 encounters[].abilities, stages[].trash)를 한 번 확인하고, 거기에도 없으면 모른다고 답한다. 기술을 지어내지 않는다.")
 # 평판 할인(상인·교관 가격). 표 값은 클래식 사다리(약간 우호적 5%, 우호적 10%, 매우 우호적 15%, 확고한 동맹 20%).
@@ -2803,7 +2803,7 @@ class LocalServer:
                           f"forever-db 확률 chance_pct) 중 고급 이상을 품질·확률 순으로 보스마다 최대 {cap}개, more 는 나머지 수. 보스 전용 전리품표가 아니라 "
                           "같은 이름 NPC 의 드롭이다.")
 
-    # ---- 던전 보스·몬스터 사실(docs/14 31절). 몬스터 기술(NPC→주문 연결)은 허용된 원천에 없어 응답은 그 사실과 확인 경로만 준다.
+    # ---- 던전 보스·몬스터 사실(docs/14 32절). 몬스터 기술(NPC→주문 연결)은 허용된 원천에 없어 응답은 그 사실과 확인 경로만 준다.
     MOBS_MAX = 12
     MOB_NAME_SKIP = re.compile(r"\[|\(|visual|marker|trigger|dummy|invisible|\bDND\b|unused|\btest\b", re.I)
 

@@ -221,7 +221,7 @@ LOCATION_ROUTE_NOTE = (
     "local_route 의 legs 가 곧 추천 경로다(zone_flight.known=false 면 그 비행 지점을 아직 모른다고 한 번만 쓰고 비행 경로를 둘로 나눠 제시하지 않는다). "
     "to.basis=zone_flight_node 면 지역의 비행 지점까지의 경로라 지역 안 목적지까지는 더 걸을 수 있다고 쓴다. "
     "가까운 시설은 name 과 map_name 으로 말하고 지도 번호는 쓰지 않는다. ")
-# 던전 보스·몬스터 기술 질문 문장(범주 하네스 골든은 이 문장도 빼고 비교한다). 몬스터 기술은 로컬 DB 에 없다(docs/14 31절)
+# 던전 보스·몬스터 기술 질문 문장(범주 하네스 골든은 이 문장도 빼고 비교한다). 몬스터 기술은 로컬 DB 에 없다(docs/14 32절)
 LOCATION_MONSTER_NOTE = (
     "던전 보스·몬스터 기술은 local_dungeon 의 monster_spells 안내대로 wowdb 던전 레코드(encounters[].abilities, stages[].trash)를 한 번 확인해 쓰고, "
     "없으면 '확인된 기술 데이터가 없다'고 답하며 지어내지 않는다. ")
