@@ -296,7 +296,7 @@ end
 local function turnSize(turn)
   local n = string.len(turn.q or "") + 40
   for _, l in ipairs(turn.lines or {}) do n = n + string.len(l) + 4 end
-  for _, r in ipairs(turn.refs or {}) do n = n + 24 + string.len(r.n or "") + string.len(r.ko or "") end
+  for _, r in ipairs(turn.refs or {}) do n = n + 24 + string.len(r.n or "") + string.len(r.ko or "") + string.len(r.sub or "") + string.len(r.dg or "") end
   return n
 end
 

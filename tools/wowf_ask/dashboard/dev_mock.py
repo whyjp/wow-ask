@@ -25,7 +25,10 @@ from urllib.parse import parse_qs, urlparse
 
 HERE = Path(__file__).resolve().parent
 STATIC = {"app.js": "text/javascript; charset=utf-8", "style.css": "text/css; charset=utf-8", "wask-icon.svg": "image/svg+xml",
-          "wow.css": "text/css; charset=utf-8"}
+          "wow.css": "text/css; charset=utf-8",
+          "faction-horde.css": "text/css; charset=utf-8", "wask-icon-horde.svg": "image/svg+xml"}
+RACE_OVERRIDE = ""      # --race Orc 처럼 raceFile 토큰으로 질문 상세의 race 를 덮어쓴다(종족 자동 판별 확인용)
+FACTION_OVERRIDE = ""   # --faction Horde|Alliance 로 모든 가짜 질문 상세의 faction 을 덮어쓴다(진영 색 자동 확인용)
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; "
        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
@@ -170,6 +173,7 @@ LONG = {
         "headline": "{g:246}에게서 {q:184}를 받고 서부 몰락지대 해안으로 이동하세요",
         "sections": [
             {"heading": "퀘스트를 주는 NPC", "items": ["{g:246}: {q:184}", "{g:237}: {q:36} 보고", "{g:999}: 지역 이름은 영어만"]},
+            {"heading": "던전 보스(NPC 종류 아이콘 시험)", "items": ["{g:3671}: 통곡의 동굴 첫 보스", "{g:352}: 비행 조련사", "{g:295}: 여관주인"]},
             {"heading": "준비물", "items": ["{i:2589} 10개", "{s:1978} 2랭크"]},
             {"heading": "지도 지점", "items": ["비행 경로 {m:센티넬 언덕@56.3,47.5}", "채석장 {m:Gold Coast Quarry@30.1,46.8} (entities 없음: 토큰 이름 그대로)"]},
         ],
@@ -185,6 +189,12 @@ LONG = {
                   "zone": "Westfall", "zone_ko": "서부 몰락지대", "hp": "/forever/quests/givers/237-farmer-furlbrow"},
         "g:999": {"k": "g", "id": 999, "n": "Farmer Saldean", "map": 1436, "x": 56.0, "y": 31.2, "zone": "Westfall",
                   "hp": "javascript:alert(1)"},
+        "g:3671": {"k": "g", "id": 3671, "n": "Lady Anacondra", "ko": "여군주 아나콘드라", "nk": "boss", "cl": 1, "lv": 20,
+                   "sub": "송곳니 군주", "dg": "통곡의 동굴", "map": 1413, "x": 47.7, "y": 35.0, "loc": "entrance", "zone_ko": "불모의 땅"},
+        "g:352": {"k": "g", "id": 352, "n": "Dungar Longdrink", "ko": "덩가 롱드링크", "nk": "flight", "cl": 1, "lv": 55, "lx": 57,
+                  "sub": "그리핀 조련사", "map": 1429, "x": 10.5, "y": 20.5, "zone_ko": "엘윈 숲"},
+        "g:295": {"k": "g", "id": 295, "n": "Innkeeper Farley", "ko": "여관주인 팔레이", "nk": "inn", "lv": 30, "sub": "여관주인",
+                  "map": 1429, "x": 43.7, "y": 65.7, "zone_ko": "엘윈 숲"},
         "q:184": {"k": "q", "id": 184, "n": "Furlbrow's Deed", "lv": 10, "min": 5, "ko": "펄브로우의 증서",
                   "hp": "/forever/quests/184-furlbrows-deed"},
         "q:36": {"k": "q", "id": 36, "n": "Westfall Stew", "lv": 14, "min": 9, "hp": "https://evil.example/forever/x"},
@@ -438,7 +448,9 @@ class Mock:
              "conf": "", "t_recv": t_recv, "t_done": None, "ms": None, "cost_usd": None, "lines": [], "headline": "",
              "zone": sample["zone"], "level": sample["level"], "class": sample["class"],
              "has_text": bool(sample["question"]), "err": "", "question": sample["question"],
-             "context": sample["context"], "report": None, "sources": [], "tools": {},
+             "context": sample["context"], "race": RACE_OVERRIDE or (re.search(r"종족 (\w+)", sample["context"]) or [None, ""])[1],
+             "faction": FACTION_OVERRIDE or (re.search(r"진영 (\w+)", sample["context"]) or [None, "Alliance"])[1],
+             "report": None, "sources": [], "tools": {},
              "stages": [{"name": "queued", "t": 0.0}], "slots": None, "entities": {}, "answers": [],
              "steps": [], "facts": [], "progress_log": [], "progress": None, "ttff_ms": None, "demoted": False,
              "tiers_pending": [], "ttfa_ms": None, "key_hash": f"{random.getrandbits(40):010x}"}
@@ -1173,12 +1185,16 @@ def main():
     ap.add_argument("--port", type=int, default=8799)
     ap.add_argument("--interval", type=float, default=6.0, help="새 질의 간격(초)")
     ap.add_argument("--icon-fail", action="store_true", help="deadbeef 아이콘을 404로 (숨김 동작 확인용)")
+    ap.add_argument("--faction", choices=("Alliance", "Horde"), default="", help="가짜 질문 상세의 faction 값(진영 색 자동 확인용)")
+    ap.add_argument("--race", default="", help="가짜 질문 상세의 race 토큰(예: Orc, NightElf)")
     ap.add_argument("--no-retention", action="store_true", help="보관 정리 꺼짐 상태를 흉내 낸다")
     a = ap.parse_args()
     if a.no_retention:
         RETENTION["enabled"] = False
-    global ICON_FAIL
+    global ICON_FAIL, FACTION_OVERRIDE, RACE_OVERRIDE
     ICON_FAIL = a.icon_fail
+    FACTION_OVERRIDE = a.faction
+    RACE_OVERRIDE = a.race
     MOCK.seed()
     threading.Thread(target=MOCK.simulate, args=(a.interval,), daemon=True).start()
     threading.Thread(target=MOCK.ticker, daemon=True).start()

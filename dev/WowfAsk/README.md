@@ -162,7 +162,10 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
   - 버튼은 하나뿐이다. 왼쪽 클릭은 퀘스트 보기이고, **오른쪽 클릭이나 Shift+왼쪽 클릭은 목표 위치 지도**다(NPC와 같은 경로: 웨이포인트 → OpenWorldMap → 좌표 출력, 전투 중 거부). 버튼은 `RegisterForClicks("LeftButtonUp","RightButtonUp")`로 오른쪽 클릭을 받는다.
   - 본문 링크의 오른쪽 클릭도 같다. 진행 중이 아닌 퀘스트에 좌표가 있으면 왼쪽 클릭도 지도다.
   - 툴팁에 `목표 위치: <C_Map.GetMapInfo(map).name> (x, y) · 출처: 게임 클라이언트`(`loc=="game"`)를 붙인다. `loc=="local"`이면 `· 자료: QuestieDB@sha7`, `wowdb`이면 `· 출처: wowdb`다.
-- **종류별 아이콘·색(한 표)**: `A.KIND_ICON`(q 는 상태별이라 `A.QUEST_STATE_ICON` 이 대신한다, g `GossipFrame\GossipGossipIcon`, m `Icons\INV_Misc_Map_01`, 모두 갓존슨이 이 빌드에서 쓰는 경로)과 `A.KIND_COLOR`(기술 파랑, 아이템 품질 색, 퀘스트 노랑, NPC 주황, 지도 지점 청록)를 버튼, 본문 링크, 툴팁 머리(아이콘 접두)가 함께 쓴다.
+- **종류별 아이콘·색(한 표)**: `A.KIND_ICON`(q 는 상태별이라 `A.QUEST_STATE_ICON` 이 대신한다, g `GossipFrame\GossipGossipIcon`, m `Icons\INV_Misc_Map_01`, 모두 갓존슨이 이 빌드에서 쓰는 경로)과 색(Chat/Refs.lua 의 `COLOR`: 기술 파랑, 아이템 품질 색, 퀘스트 노랑, NPC 주황, 지도 지점 청록)을 버튼, 본문 링크, 툴팁 머리(아이콘 접두)가 함께 쓴다. NPC 종류별(v13.6)은 `A.NPC_KIND` 가 더한다.
+  - **NPC 종류 아이콘(계약 33절)**: refs 의 `nk`(boss, flight, inn, bank, trainer, vendor)에 따라 `A.NPC_KIND[nk].icons` 후보 중 클라이언트에 있는 첫 경로를 쓴다(`A.TextureUsable`, 숨은 텍스처 `SetTexture` 가 false 면 없는 것). 보스는 해골(`UI-TargetingFrame-Skull`, 없으면 `INV_Misc_Bone_Skull_02`)과 붉은 주황 이름. 후보가 모두 없거나 `nk` 가 없으면 대화 말풍선이다. 버튼, 본문 링크, 툴팁 머리는 모두 `A.KindIcon(r)`/`A.KindColor(r)` 하나를 거친다.
+  - **NPC 툴팁**: `A.NPC_TIP_ROWS` 의 행이 `<직책>`, `레벨 N, 보스, 엘리트`, `던전: 이름`(레이드면 `레이드:`), 위치(`loc=entrance` 면 `입구:`)를 위에서부터 한 줄씩 보인다. 필드가 없으면 그 줄이 없고, 지도 안내 줄은 좌표(입구 포함)가 있을 때만 붙는다. 좌표 없는 보스를 눌러도 지도 호출 없이 `위치 정보가 없습니다` 만 보인다. 좌표가 던전 입구면 상태 줄이 `던전 입구를 지도에 표시했습니다: …` 로 입구임을 밝힌다.
+  - **보스 기술 확장 지점**: refs 선택 필드 `ab`(문자열 배열, 6개)는 `A.CopyRefs` 가 통과시키지만 지금 툴팁 행이 없어 보이지 않는다. 나중에 `A.NPC_TIP_ROWS` 에 한 행을 끼우면 `기술: ...` 줄이 생긴다.
   - 아이템과 기술은 고유 아이콘(클라이언트 API → refs `ic`)이다.
   - 버튼 `SetTexture`가 false를 돌려주면 물음표 아이콘으로 폴백한다. 글자 겹침은 없앴고, 아이콘을 아예 못 얻을 때만 종류 글자(퀘/인/지/템/기)를 쓴다.
 - **지도 지점 `{m:이름@x,y}`**: refs `{k="m", n, ko, map, x, y}`를 받으면 refs 안 위치(1~16)를 id로 삼는다. 본문은 `|Hwfa:m:<위치>|h<지도 아이콘> [이름 (x, y)]|h`(청록, 좌표 소수 1자리)이다.

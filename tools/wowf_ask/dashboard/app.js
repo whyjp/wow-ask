@@ -5,6 +5,74 @@
 'use strict';
 
 (() => {
+  // ------------------------------------------------------------------ 진영/종족 색 (가장 먼저 실행)
+  // 이 스크립트는 blocking="render" 라서 첫 그림 전에 속성이 정해진다(번쩍임 없음).
+  // <html data-faction="alliance|horde" data-race="orc|…"> 두 속성은 서로 독립이다.
+  //   data-faction: 항상 달린다. CSS 는 'horde' 만 정의한다(faction-horde.css). 'alliance' 와 속성 없음은 wow.css 그대로.
+  //   data-race: 종족을 알 때만 달린다(자동일 때). 종족별 CSS 는 후속 작업(feat/race-theme 병합 뒤)이 data-race 로 얹는다. 지금은 CSS 가 없다.
+  // 값 우선순위(자동): 유저 캐릭터의 종족 -> 진영 -> 얼라이언스. 수동 선택(얼라이언스, 호드)이면 종족은 쓰지 않는다.
+  // localStorage 에는 선택값과, 자동용으로 마지막에 본 진영·종족 토큰(캐릭터명 아님)만 둔다. 접근은 모두 try/catch.
+  const COLOR_CHOICES = [['auto', '자동'], ['alliance', '얼라이언스'], ['horde', '호드']];   // 종족별 선택 항목은 후속 작업에서 여기에 더한다
+  const COLOR_KEY = 'wowf-faction';             // 선택값 auto|alliance|horde
+  const FACTION_SEEN_KEY = 'wowf-faction-seen'; // alliance|horde
+  const RACE_SEEN_KEY = 'wowf-race-seen';       // raceFile 토큰을 소문자로(orc, nightelf, scourge …)
+  const FACTION_ICON = { alliance: '/static/wask-icon.svg', horde: '/static/wask-icon-horde.svg' };
+  const FACTION_NAME = { alliance: '얼라이언스', horde: '호드' };
+  // 게임 종족 토큰(UnitRace 의 둘째 값, 질문 상세의 race) -> 진영
+  const RACE_FACTION = {
+    human: 'alliance', dwarf: 'alliance', nightelf: 'alliance', gnome: 'alliance',
+    orc: 'horde', scourge: 'horde', undead: 'horde', tauren: 'horde', troll: 'horde',   // undead 는 scourge 의 별칭(localdb/local_mcp 와 같음)
+  };
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (_) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (_) { /* 저장 못 해도 이번 창에는 적용 */ } }
+  function lsDel(k) { try { localStorage.removeItem(k); } catch (_) { /* 무시 */ } }
+  function colorChoice() { const v = lsGet(COLOR_KEY); return COLOR_CHOICES.some(([k]) => k === v) ? v : 'auto'; }
+  // 종족 판별 지점(한 곳). 질문 상세 d 에서 알려진 종족 토큰(소문자)을 돌려주고, 모르면 null.
+  // 자료 위치: /api/query/<qid> 와 SSE answer 의 race(애드온이 보낸 raceFile 토큰), 같은 곳의 faction.
+  // /api/state, /api/queries 요약에는 없다. 종족 판별을 바꾸거나 넓히려면 이 함수만 고친다.
+  function resolveRaceTheme(d) {
+    const r = d && typeof d.race === 'string' ? d.race.toLowerCase() : '';
+    return Object.prototype.hasOwnProperty.call(RACE_FACTION, r) ? r : null;
+  }
+  function resolveColor(choice) {
+    if (choice === 'alliance' || choice === 'horde') return { faction: choice, race: null };
+    const raw = lsGet(RACE_SEEN_KEY);
+    const race = Object.prototype.hasOwnProperty.call(RACE_FACTION, raw) ? raw : null;
+    const seen = lsGet(FACTION_SEEN_KEY);
+    const faction = race ? RACE_FACTION[race] : seen === 'horde' ? 'horde' : 'alliance';
+    return { faction, race };
+  }
+  function applyColor(choice) {
+    const { faction, race } = resolveColor(choice);
+    const root = document.documentElement;
+    root.setAttribute('data-faction', faction);
+    if (race) root.setAttribute('data-race', race); else root.removeAttribute('data-race');
+    const fav = document.querySelector('link[rel="icon"]');
+    if (fav && fav.getAttribute('href') !== FACTION_ICON[faction]) fav.setAttribute('href', FACTION_ICON[faction]);
+    const logo = document.querySelector('.brand-logo');
+    if (logo && logo.getAttribute('src') !== FACTION_ICON[faction]) logo.setAttribute('src', FACTION_ICON[faction]);
+    const btn = document.getElementById('faction');
+    if (btn) {
+      const label = (COLOR_CHOICES.find(([k]) => k === choice) || COLOR_CHOICES[0])[1];
+      btn.textContent = `색상: ${label}`;
+      btn.setAttribute('aria-label', `진영과 종족 색 ${label}${choice === 'auto' ? `(지금은 ${FACTION_NAME[faction]})` : ''}. 눌러서 바꿉니다`);
+      btn.title = '진영과 종족 색. 자동은 가장 최근 질문의 캐릭터 종족을 따르고, 없으면 진영, 그것도 없으면 얼라이언스 색입니다.';
+    }
+  }
+  // 자동 판별 값을 갱신한다. 모르는 값은 무시한다. 부르는 곳은 두 군데뿐이다: SSE answer(onAnswer)와 시작할 때 가장 최근 끝난 질문 조회.
+  // 사용자가 연 오래된 질문 상세(ensureDetail)나 이력 프리패치에서는 부르지 않는다(응답 순서에 따라 색이 뒤바뀌므로). 시험이 이를 고정한다.
+  function noteColor(d) {
+    if (!d || typeof d !== 'object') return;
+    const race = resolveRaceTheme(d);
+    const faction = race ? RACE_FACTION[race] : d.faction === 'Horde' ? 'horde' : d.faction === 'Alliance' ? 'alliance' : null;
+    if (!race && !faction) return;
+    if (lsGet(FACTION_SEEN_KEY) === faction && (race ? lsGet(RACE_SEEN_KEY) === race : lsGet(RACE_SEEN_KEY) === null)) return;
+    lsSet(FACTION_SEEN_KEY, faction);
+    if (race) lsSet(RACE_SEEN_KEY, race); else lsDel(RACE_SEEN_KEY);
+    if (colorChoice() === 'auto') applyColor('auto');
+  }
+  applyColor(colorChoice());
+
   // ------------------------------------------------------------------ 상수/사전
   const VIEWS = [
     ['', '대시보드'], ['report', '질문 상세'], ['console', '콘솔'], ['queries', '질문 이력'], ['stats', '통계'], ['memory', '메모리'],
@@ -277,6 +345,38 @@
     if (k === 's' && num(e.rk) !== null) out.push(`랭크 ${e.rk}`);
     return out;
   }
+  // NPC 종류(nk, docs/11 33절): 아이콘은 종류별 마스크 SVG(style.css), 글자는 title 과 참조 목록 값 칩. 모르는 값은 일반 NPC.
+  const NPC_KIND = { boss: '보스', flight: '비행 조련사', inn: '여관주인', bank: '은행원', trainer: '교관', vendor: '상인' };
+  const NPC_GRADE = { 1: '엘리트', 2: '희귀 엘리트', 3: '보스', 4: '희귀' };
+  function npcKind(e) {
+    const nk = str(e && e.nk);
+    return Object.prototype.hasOwnProperty.call(NPC_KIND, nk) ? nk : '';
+  }
+  // NPC 값 칩(전부 선택 필드, 없으면 건너뜀). full=false 면 본문 한 줄용: 보스 표지와 레벨만.
+  function npcValues(e, full) {
+    const out = [];
+    if (!e) return out;
+    if (npcKind(e) === 'boss') out.push('보스');
+    const lv = num(e.lv);
+    const lx = num(e.lx);
+    if (lv !== null && lv >= 1 && lv <= 100) out.push(lx !== null && lx > lv ? `Lv ${lv}-${lx}` : `Lv ${lv}`);
+    if (!full) return out;
+    const cl = num(e.cl);
+    if (cl !== null && NPC_GRADE[cl] && !(cl === 3 && out.includes('보스'))) out.push(NPC_GRADE[cl]);
+    const sub = str(e.sub).trim();
+    if (sub) out.push(`<${sub}>`);
+    const dg = str(e.dg).trim();
+    if (dg) out.push(`${str(e.dk) === 'raid' ? '레이드' : '던전'} ${dg}`);
+    return out;
+  }
+  // 마우스 올림 설명(title): 여러 줄(줄바꿈). NPC 는 종류, 값, 위치(좌표가 던전 입구면 '입구')
+  function refTitle(e, k) {
+    if (k !== 'g') return KIND[k];
+    const loc = entLocation(e);
+    const kind = NPC_KIND[npcKind(e)];
+    return [kind ? `${KIND.g} (${kind})` : KIND.g, ...npcValues(e, true).filter((v) => v !== '보스'),
+      loc ? `${str(e && e.loc) === 'entrance' ? '입구' : '위치'}: ${loc}` : ''].filter(Boolean).join('\n');
+  }
   // NPC 위치: `지역 (x, y)`. 지역은 zone_ko 가 있으면 한글만, 없으면 영어 zone 만(병기 금지)
   function entLocation(e, bare) {
     if (!e) return '';
@@ -414,7 +514,11 @@
   })();
   function iconBox(e, k, size, alt) {
     const box = h('span', { class: `ic ic-${size} ic-${k}`, 'aria-hidden': 'true' });
-    const fallback = () => { clear(box); box.classList.add('ic-fallback'); box.textContent = KIND_CHAR[k]; };
+    const fallback = () => {
+      clear(box);
+      if (k === 'g') box.classList.add('ic-npc', `ic-npc-${npcKind(e) || 'npc'}`);   // NPC: 글자 대신 종류 아이콘(마스크 SVG)
+      else { box.classList.add('ic-fallback'); box.textContent = KIND_CHAR[k]; }
+    };
     const src = iconSrc(e, k, alt);
     if (!src) { fallback(); return box; }
     box.dataset.src = src;
@@ -426,25 +530,23 @@
   // 대시보드 본문용 인라인 참조: [표지][아이콘] 이름 [값칩]
   function refInline(k, id, ents) {
     const e = lookup(ents, k, id);
-    const loc = k === 'g' ? entLocation(e) : '';
-    return h('span', { class: `ref ref-${k}`, title: loc ? `${KIND[k]} · ${loc}` : KIND[k] },
+    return h('span', { class: `ref ref-${k}${k === 'g' && npcKind(e) ? ` ref-nk-${npcKind(e)}` : ''}`, title: refTitle(e, k) },
       h('span', { class: 'ref-kind' }, KIND[k]),
       h('span', { class: 'ref-head' }, iconBox(e, k, 24), nameNode(e, k, id, 'ref-name')),
-      entValues(e, k).map((v) => h('span', { class: 'ref-val' }, v)));
+      (k === 'g' ? npcValues(e, false) : entValues(e, k)).map((v) => h('span', { class: 'ref-val' }, v)));
   }
   // 제목·핵심 한 줄용: 아이콘 + 이름만 (값은 참조 목록과 title)
   function refCompact(k, id, ents) {
     const e = lookup(ents, k, id);
-    const tip = [KIND[k], ...entValues(e, k), ...(k === 'g' && entLocation(e) ? [entLocation(e)] : [])].join(', ');
-    return h('span', { class: `ref ref-compact ref-${k}`, title: tip },
+    const tip = k === 'g' ? refTitle(e, k) : [KIND[k], ...entValues(e, k)].join(', ');
+    return h('span', { class: `ref ref-compact ref-${k}${k === 'g' && npcKind(e) ? ` ref-nk-${npcKind(e)}` : ''}`, title: tip },
       h('span', { class: 'ref-head' }, iconBox(e, k, 22), nameNode(e, k, id, 'ref-name')));
   }
   // 인게임 상자용: 게임 말풍선처럼 [아이콘16] 색 이름 (Lv N)
   function refGame(k, id, ents) {
     const e = lookup(ents, k, id);
     const vals = k === 'g' ? [] : entValues(e, k);       // NPC 위치는 본문에 쓰지 않는다: 툴팁(title)으로
-    const loc = k === 'g' ? entLocation(e) : '';
-    return h('span', { class: `gref gref-${k}`, title: loc ? `${KIND[k]} · ${loc}` : KIND[k] },
+    return h('span', { class: `gref gref-${k}${k === 'g' && npcKind(e) ? ` gref-nk-${npcKind(e)}` : ''}`, title: refTitle(e, k) },
       h('span', { class: 'ref-head' }, iconBox(e, k, 16), h('span', { class: 'gref-name' }, entName(e, k, id))),
       vals.length ? h('span', { class: 'gref-val' }, ` (${vals.join(', ')})`) : null);
   }
@@ -706,6 +808,8 @@
   function onAnswer(d) {
     if (!d || !d.qid) return;
     S.details.set(d.qid, d);
+    noteColor(d);
+    colorLive = true;
     rememberEntities(d.entities);
     mergeAnswers(d.qid, d.answers);
     mergeProgress(d.qid, d);
@@ -1738,7 +1842,7 @@
     const order = { s: 0, q: 1, g: 2, i: 3 };
     list.sort((a, b) => order[a.k] - order[b.k]);
     const tbody = h('tbody', null, list.map((e) => {
-      const vals = e.k === 'g' ? [] : entValues(e, e.k);
+      const vals = e.k === 'g' ? npcValues(e, true) : entValues(e, e.k);
       if (e.k === 'q' && num(e.min) !== null) vals.push(`최소 Lv ${e.min}`);
       const url = wowdbUrl(e);
       return h('tr', null,
@@ -1746,7 +1850,7 @@
         h('td', { class: 'ref-ic-cell' }, iconBox(e, e.k, 24)),
         h('th', { scope: 'row', class: `ref-${e.k}` }, h('span', { class: 'ref-name' }, entName(e, e.k, e.id))),
         h('td', null, vals.map((v) => h('span', { class: 'ref-val' }, v))),
-        h('td', { class: 'ref-loc' }, e.k === 'g' ? entLocation(e) : ''),
+        h('td', { class: 'ref-loc' }, e.k === 'g' ? `${str(e.loc) === 'entrance' && entLocation(e) ? '입구 ' : ''}${entLocation(e)}` : ''),
         h('td', null, url ? h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, 'wowdb에서 보기') : ''));
     }));
     return h('div', { class: 'block' },
@@ -2687,6 +2791,11 @@
         fetch('/api/queries?limit=50', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)),
       ]);
       if (Array.isArray(qs)) for (const q of qs) if (q && q.qid && !S.queries.has(q.qid)) S.queries.set(q.qid, q);
+      // 진영 색이 자동이면 가장 최근 끝난 질문의 상세(기존 읽기 전용 GET)에서 종족과 진영을 한 번 확인한다
+      if (colorChoice() === 'auto' && Array.isArray(qs)) {
+        const last = qs.find((q) => q && q.qid && q.status === 'done');
+        if (last) colorFromLatest(last.qid);
+      }
       if (st) {
         S.state = st;
         if (num(st.started_at) !== null && num(st.uptime_s) !== null) S.offset = st.started_at + st.uptime_s - Date.now() / 1000;
@@ -2718,6 +2827,23 @@
       try { localStorage.setItem('wowf-theme', cur); } catch (_) { /* 저장 못 해도 이번 창에는 적용 */ }
       applyTheme(cur);
     });
+  }
+
+  let colorLive = false;   // SSE answer 로 이미 색을 정했으면 늦게 온 시작 조회가 덮어쓰지 않는다
+  async function colorFromLatest(qid) {
+    try {
+      const r = await fetch(`/api/query/${encodeURIComponent(qid)}`, { cache: 'no-store' });
+      if (r.ok && !colorLive) noteColor(await r.json());
+    } catch (_) { /* 연결 끊김이면 이전에 본 값 그대로 */ }
+  }
+  function initColor() {
+    $('faction').addEventListener('click', () => {
+      const i = COLOR_CHOICES.findIndex(([k]) => k === colorChoice());
+      const next = COLOR_CHOICES[(i + 1) % COLOR_CHOICES.length][0];
+      lsSet(COLOR_KEY, next);
+      applyColor(next);
+    });
+    applyColor(colorChoice());   // 버튼 라벨(스크립트 첫 실행 때와 같은 값, 버튼이 늦게 생긴 경우 대비)
   }
 
   // ------------------------------------------------------------------ 탭 전환 스냅샷
@@ -2769,6 +2895,7 @@
   // ------------------------------------------------------------------ 시작
   function start() {
     initTheme();
+    initColor();
     buildNav();
     buildLayout();
     loadSnap();

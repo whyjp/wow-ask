@@ -5,7 +5,7 @@
     python -X utf8 tools/wowf_db/build.py stats
 
 - 데이터 원천은 QuestieDB(github.com/Questie/QuestieDB)의 고정 커밋(`SOURCES.lock.json`), wago.tools DB2, 그리고
-  OpenMap(github.com/openmap-world/openmap, MIT)의 고정 커밋 파일 3개(지역 레벨대·던전 입구, `openmap.py`),
+  OpenMap(github.com/openmap-world/openmap, MIT)의 고정 커밋 파일 4개(지역 레벨대·던전 입구·던전 보스 위치, `openmap.py`),
   wowsims/forever(github.com/wowsims/forever, MIT)의 고정 커밋 파일 4개(아이템 능력치·무기 피해, `wowsims.py`),
   What's Training(github.com/fusionpit/WhatsTraining, MIT)의 고정 커밋 파일 23개(직업 교관 비용·레벨, 전문기술 숙련 단계·제조법 비용, `whatstraining.py`)다.
   라이선스 참고용으로 Questie/Questie 의 LICENSE.md 한 파일을 같이 고정한다(데이터 원천이 아님).
@@ -1203,11 +1203,16 @@ def openmap_source(lock: dict) -> dict | None:
 def pin_openmap(lock: dict, lock_path: Path, update: bool = False, log=print) -> dict:
     """잠금에 OpenMap 항목이 없으면 OM_PIN 으로, update 이면 HEAD 로 고정한다(파일 내용은 받지 않음)."""
     cur = openmap_source(lock)
-    if cur and not update:
+    if cur and not update and [f["path"] for f in cur["files"]] == OM.OM_FILES:
         return cur
-    src = resolve_source(OM.OM_REPO, "HEAD" if update else OM.OM_PIN, OM.OM_FILES, "data", log)
-    src["acquired"] = time.strftime("%Y-%m-%d")
-    lock["sources"] = [s for s in lock["sources"] if s.get("repo") != OM.OM_REPO] + [src]
+    # 파일 목록이 늘었으면(보스 위치 파일 추가) 같은 고정 커밋에서 파일만 다시 고정한다
+    src = resolve_source(OM.OM_REPO, "HEAD" if update else (cur["sha"] if cur else OM.OM_PIN), OM.OM_FILES, "data", log)
+    same_pin = bool(cur) and cur.get("sha") == src["sha"] and bool(cur.get("acquired"))
+    src["acquired"] = cur["acquired"] if same_pin else time.strftime("%Y-%m-%d")     # 같은 커밋이면 취득일을 바꾸지 않는다(애드온 고지 날짜 유지)
+    if cur:                                          # 자리를 지켜 잠금 diff 를 줄인다
+        lock["sources"] = [src if s.get("repo") == OM.OM_REPO else s for s in lock["sources"]]
+    else:
+        lock["sources"] = lock["sources"] + [src]
     write_json(lock_path, lock)
     return src
 
@@ -1235,7 +1240,16 @@ def apply_openmap(lock: dict, raw_dir: Path, db_path: Path, log=print) -> dict:
                                   W.read_csv(raw_dir, "UiMap", "enUS", ["ID", "Type"], build))
     except W.WagoError:
         log("  openmap: wago UiMapAssignment 캐시가 없어 대륙 야드 입구는 지도 좌표 없이 저장한다")
-    return OM.apply(db_path, txt[OM.OM_LEVELS], txt[OM.OM_PLACES], parse_zone_map(zsrc), regions, src["sha"], log, refs)
+    res = OM.apply(db_path, txt[OM.OM_LEVELS], txt[OM.OM_PLACES], parse_zone_map(zsrc), regions, src["sha"], log, refs)
+    if "skipped" in res or OM.OM_BOSSES not in [f["path"] for f in src["files"]]:
+        return res
+    try:                                                    # 보스 위치 파일만 캐시에 없어도 위 두 표는 그대로 둔다(`build --openmap` 한 번이면 받는다)
+        bosses = raw_path(src["repo"], src["sha"], OM.OM_BOSSES, raw_dir).read_bytes().decode("utf-8")
+    except OSError:
+        res["boss_places"] = {"skipped": "보스 위치 원본 캐시 없음(build --openmap)"}
+        return res
+    res["boss_places"] = OM.apply_boss_places(db_path, bosses, src["sha"], log)       # 파싱 실패는 예외
+    return res
 
 
 def wowsims_source(lock: dict) -> dict | None:
@@ -1500,7 +1514,7 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
       전체 build 와 build --wago 도 wago 다음에 캐시된 파일로 이 단계를 다시 한다(wago 가 items 를 다시 쓰므로).
     build --questxp: QuestieDB 고정 sha 의 QuestXP 파일 둘을 받아(대개 캐시) quest_xp 표만 기존 SQLite 에 다시 만든다(전체 build 도 한다).
     build --training: What's Training(MIT) 고정 sha 의 파일 23개를 받아 trainer_spells/quest_spells/profession_spells 만 다시 만든다(--update 면 HEAD).
-    build --openmap: OpenMap 고정 sha 의 파일 3개를 받아 zone_levels/dungeon_entrances 만 다시 만든다(--update 면 HEAD 로 재고정).
+    build --openmap: OpenMap 고정 sha 의 파일 4개를 받아 zone_levels/dungeon_entrances/dungeon_boss_places 만 다시 만든다(--update 면 HEAD 로 재고정).
       전체 build 와 build --wago 도 끝에서 캐시된 OpenMap 파일로 이 표를 다시 만든다(areas/dungeons 가 바뀌므로).
     build --titles: 한국어 퀘스트 제목 사이드카(data/db/collected/quest_titles_ko.json)만 기존 SQLite 에 병합(전체 build 도 끝에서 한다).
     build --only addon: 기존 SQLite 에서 애드온만 다시 만든다."""
@@ -1677,6 +1691,9 @@ def cmd_check(raw_dir: Path = RAW_DIR, db_path: Path = DB_PATH, dev_dir: Path = 
                 ok = False
             else:
                 msgs.append(f"OpenMap 일치 ({om['sha'][:7]}): 지역 레벨대 {oc['zone_levels']}개, 던전 입구 {oc['dungeon_entrances']}개")
+                if OM.OM_BOSSES in [f["path"] for f in om["files"]] and meta.get("openmap_boss_places_sha") != om["sha"]:
+                    msgs.append(f"SQLite openmap_boss_places_sha {meta.get('openmap_boss_places_sha')} != 잠금 {om['sha']}(build --openmap)")
+                    ok = False
         ws = wowsims_source(lock)
         if ws:
             if meta.get("wowsims_sha") != ws["sha"]:

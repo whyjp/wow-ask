@@ -5,12 +5,14 @@
 ## 파일
 | 파일 | 역할 |
 |---|---|
-| `index.html` | 뼈대. `/static/style.css`, `/static/app.js`만 불러온다(인라인 스크립트·스타일 없음) |
+| `index.html` | 뼈대. `/static/wow.css`, `style.css`, `faction-horde.css`, `app.js`만 불러온다(인라인 스크립트·스타일 없음) |
 | `app.js` | 바닐라 JS. SSE(`/api/stream`) 구독, 보기 렌더, SVG 차트 |
 | `wow.css` | 디자인 토큰(색, 글꼴), 기본 요소, 상단 바·탭·버튼·패널 틀·칩·스크롤바. 다크가 `:root` 기본, 라이트(양피지)는 `prefers-color-scheme: light` 와 `data-theme="light"` |
 | `style.css` | 보기별 컴포넌트(정리, 이력, 통계, 콘솔, 메모리, 표, 차트). 색은 토큰만 쓴다 |
 | `assets/*.svg` | 직접 그린 UI 에셋(아래). `tools/brand/make_ui_assets.py` 로 생성 |
 | `assets/fonts/` | Wanted Sans(OFL) 서브셋 woff2 3종 + `OFL.txt`. `tools/brand/make_ui_fonts.py` 로 생성 |
+| `faction-horde.css` | 호드 진영 색(방향 B 오그리마 불꽃). `<html data-faction="horde">` 일 때만 걸리고 토큰과 하드코딩 색만 덮어쓴다. 팔레트는 `docs/brand.md` 의 "호드 변형" |
+| `wask-icon.svg`, `wask-icon-horde.svg` | 로고(파비콘, 상단 바). 진영 색에 따라 `app.js` 가 고른다. `tools/brand/make_icons.py` 로 생성 |
 | `dev_mock.py` | 서버 없이 화면을 개발하는 가짜 API/SSE (표준 라이브러리) |
 
 ## 보기
@@ -93,6 +95,8 @@ Wanted Sans 1.0.3 공식 릴리스를 내려받아 한글(KS X 1001 2350자)+라
 
 테마는 상단 `테마` 버튼으로 자동 → 밝게 → 어둡게 순환(브라우저 `localStorage`에 창 공통으로 기억).
 
+진영/종족 색은 그 옆의 `색상` 버튼으로 자동(기본) → 얼라이언스 → 호드 순환한다. 자동은 가장 최근 질문 상세의 캐릭터 종족, 없으면 진영, 그것도 없으면 얼라이언스다. `<html>` 에 `data-faction`(alliance|horde)과 `data-race`(종족을 알 때만)가 독립 속성으로 달리고, 지금 CSS 가 있는 것은 `data-faction="horde"` 뿐이다. 종족 판별은 `app.js` 의 `resolveRaceTheme` 한 곳. 계약은 `docs/12` 4.5절. 화면 확인은 `dev_mock.py --faction Horde` 또는 `--race Orc` 로 가짜 질문 상세의 값을 바꿔 본다.
+
 ## 화면 개발 (서버 없이)
 ```
 python -X utf8 tools/wowf_ask/dashboard/dev_mock.py --port 8799 --interval 6
@@ -113,7 +117,7 @@ python -X utf8 tools/wowf_ask/dashboard/dev_mock.py --port 8799 --interval 6
 - `entities`에 없는 토큰은 `기술 116`처럼 종류와 ID로 보인다. 아이콘 경로는 `^/assets/forever/icons/\d+-[0-9a-f]{6,16}\.webp$`만 요청한다.
 
 ### NPC와 wowdb 링크 (docs/11 16.5)
-- `{g:ID}`(NPC): 아이콘 자리에 `지` 사각형, 이름, `지역 (x, y)` 칩. 지역은 `zone_ko`가 있으면 한글만, 없으면 영어 `zone`만. 인게임 상자는 게임 표기 `(지역 x, y)`.
+- `{g:ID}`(NPC): 종류별 픽셀 아이콘(일반 말풍선, 보스 해골, 비행 날개, 여관 침대, 은행 상자, 교관 책, 상인 자루. 엔티티 `nk`, docs/12 4.4), 이름, `지역 (x, y)`(던전 보스는 `입구 지역 (x, y)`). 보스는 붉은 주황, 참조 목록 값 칸에 `보스`, `Lv`, 등급, `<직책>`, `던전 이름`. 지역은 `zone_ko`가 있으면 한글만, 없으면 영어 `zone`만. 인게임 상자는 게임 표기 `(지역 x, y)`.
 - `hp`가 `/forever/` 또는 `/ko/forever/`로 시작하면 이름이 `https://azeroth.wiki<hp>` 링크(새 창, `noopener noreferrer`)가 되고 참조 목록에 `wowdb에서 보기`가 붙는다. 그 밖의 값(`javascript:`, 다른 호스트, `//`)은 링크를 만들지 않는다.
 - 참조 목록 표: 종류, 아이콘, 이름, 값, 위치(NPC만), 링크.
 - 게임으로 전달한 요약은 최대 16줄까지 길어지므로 상자 안에서 스크롤한다(줄 번호 유지, 긴 줄은 줄바꿈).

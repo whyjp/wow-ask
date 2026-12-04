@@ -251,7 +251,7 @@ class ApiTest(unittest.TestCase):
         """index.html·CSS 가 가리키는 /static/ 파일이 실제 dashboard/ 에 있고 서버 이름 규칙을 통과한다."""
         import re
         root = ds.STATIC_DIR
-        files = ["index.html", "wow.css", "style.css"]
+        files = ["index.html", "wow.css", "style.css", "faction-horde.css"]
         refs = set()
         for f in files:
             text = (root / f).read_text(encoding="utf-8")
@@ -487,6 +487,250 @@ class LayoutStabilityTest(unittest.TestCase):
                 self.assertEqual(problems, [], theme)
         finally:
             sys.path.remove(str(ds.STATIC_DIR))
+
+
+class FactionThemeTests(unittest.TestCase):
+    """진영 색(호드) 변형: 기본(속성 없음)은 얼라이언스 그대로, 호드 CSS 의 토큰 누락·대비·자산 경로 검사."""
+
+    # wow.css 토큰 중 호드가 일부러 덮지 않는 것(진영과 무관한 값: 인게임 품질 색, 게임 상자, 글꼴, 치수, 그림자 등)
+    KEEP_DARK = {"edge", "active-bg", "head-shadow", "drop", "bar-ok", "text-shadow", "q-poor", "q-common", "q-uncommon", "q-rare",
+                 "q-epic", "q-legend", "q-rare-t", "q-epic-t", "hunt", "growth", "game-bg", "game-edge", "game-ink", "game-num",
+                 "radius-s", "radius-m", "inset-shade", "font-title", "font", "font-mono", "top-h"}
+    # 라이트에서 덮지 않는 것: active-bg 는 var() 로 --tex 를 따라가고, top-ink 는 테마와 무관한 호드 다크 값이 쓰인다
+    KEEP_LIGHT = {"active-bg", "top-ink"}
+
+    @staticmethod
+    def _tokens(block):
+        import re
+        return dict(re.findall(r"--([a-z0-9-]+):\s*([^;]+);", block))
+
+    @classmethod
+    def setUpClass(cls):
+        import re
+        cls.root = ds.STATIC_DIR
+        cls.wow = (cls.root / "wow.css").read_text(encoding="utf-8")
+        cls.horde = (cls.root / "faction-horde.css").read_text(encoding="utf-8")
+        cls.js = (cls.root / "app.js").read_text(encoding="utf-8")
+        cls.html = (cls.root / "index.html").read_text(encoding="utf-8")
+        cls.base = cls._tokens(re.search(r"\n:root \{(.*?)\n\}", cls.wow, re.S).group(1))
+        cls.alli_light = cls._tokens(re.search(r':root\[data-theme="light"\] \{(.*?)\n\}', cls.wow, re.S).group(1))
+        cls.h_dark = cls._tokens(re.search(r'\n:root\[data-faction="horde"\] \{(.*?)\n\}', cls.horde, re.S).group(1))
+        cls.h_light = cls._tokens(re.search(r'\n:root\[data-faction="horde"\]\[data-theme="light"\] \{(.*?)\n\}', cls.horde, re.S).group(1))
+        cls.h_light_media = cls._tokens(re.search(
+            r':root\[data-faction="horde"\]:not\(\[data-theme="dark"\]\) \{(.*?)\n  \}', cls.horde, re.S).group(1))
+        # 실제 캐스케이드 순서: 기본 -> 얼라이언스 라이트 -> 호드 다크(같은 명시도, 뒤에 읽힘) -> 호드 라이트(명시도 높음)
+        cls.dark = {**cls.base, **cls.h_dark}
+        cls.light = {**cls.base, **cls.alli_light, **cls.h_dark, **cls.h_light}
+
+    def test_default_has_no_faction_attribute(self):
+        """속성이 없으면 얼라이언스 그대로: HTML 에 data-faction 이 없고, 호드 CSS 의 모든 규칙이 [data-faction="horde"] 안에 있다."""
+        import re
+        self.assertNotIn("data-faction", self.html)
+        self.assertNotIn("data-race", self.html)
+        self.assertIn('href="/static/faction-horde.css"', self.html)
+        self.assertIn('src="/static/wask-icon.svg"', self.html)           # 기본 로고는 얼라이언스
+        self.assertIn('href="/static/wask-icon.svg"', self.html)          # 기본 파비콘도
+        self.assertNotIn("data-faction", self.wow)
+        # 규칙 선택자마다 호드 속성이 들어 있다(미디어 블록 안의 것 포함)
+        body = re.sub(r"/\*.*?\*/", "", self.horde, flags=re.S)
+        body = re.sub(r'url\("data:[^"]*"\)', "url()", body)
+        for sel in re.findall(r"(?m)^\s*([^{}@\n][^{}]*?)\s*\{", body):
+            for part in sel.split(","):
+                self.assertIn('[data-faction="horde"]', part, f"호드 CSS 에 속성 없는 규칙: {part.strip()}")
+        # JS: 진영 속성은 항상 달고(alliance|horde) CSS 는 horde 만 정의한다. 종족 속성은 종족을 알 때만 달고 지운다
+        self.assertIn("root.setAttribute('data-faction', faction)", self.js)
+        self.assertIn("root.setAttribute('data-race', race); else root.removeAttribute('data-race')", self.js)
+        self.assertNotRegex(self.horde, r'data-faction="alliance"|data-race')   # 얼라이언스·종족 CSS 는 아직 없다
+        # 자동의 마지막 폴백은 얼라이언스
+        self.assertIn("seen === 'horde' ? 'horde' : 'alliance'", self.js)
+
+    def test_faction_ui_and_storage(self):
+        import re
+        self.assertIn('id="faction"', self.html)
+        for label in ("자동", "얼라이언스", "호드"):
+            self.assertIn(f"'{label}'", self.js)
+        self.assertIn("COLOR_KEY = 'wowf-faction'", self.js)
+        # localStorage 직접 접근은 try/catch 래퍼(lsGet/lsSet/lsDel) 안에만 있다
+        direct = re.findall(r"localStorage\.(?:get|set|remove)Item", self.js)
+        wrappers = re.findall(r"try \{[^}]*localStorage\.(?:get|set|remove)Item", self.js)
+        self.assertGreaterEqual(len(wrappers), 5)   # 테마 읽기/쓰기, 색 읽기/쓰기/지우기
+        self.assertEqual(len(direct), len(wrappers))
+        # 저장하는 키는 선택값, 마지막에 본 진영, 종족 토큰뿐(캐릭터명, 질문 내용 없음)
+        self.assertEqual(sorted(set(re.findall(r"lsSet\((\w+_KEY)", self.js))), ["COLOR_KEY", "FACTION_SEEN_KEY", "RACE_SEEN_KEY"])
+        # 종족 판별은 한 함수, 자동 판별은 질문 상세(detail)만 본다
+        self.assertEqual(self.js.count("function resolveRaceTheme("), 1)
+        self.assertIn("noteColor(d)", self.js)
+        # 첫 그림 전에 적용: 적용 호출이 IIFE 맨 위(상수·사전 앞)
+        self.assertLess(self.js.index("applyColor(colorChoice());"), self.js.index("const VIEWS = ["))
+
+    def test_dark_tokens_cover_wow_css(self):
+        missing = set(self.base) - set(self.h_dark) - self.KEEP_DARK
+        self.assertEqual(sorted(missing), [], "호드 다크가 덮지 않은 wow.css 토큰(의도면 KEEP_DARK 에 추가)")
+        self.assertTrue(self.KEEP_DARK <= set(self.base), "KEEP_DARK 에 wow.css 에 없는 토큰이 있음")
+
+    def test_light_tokens_cover_wow_css(self):
+        missing = set(self.alli_light) - set(self.h_light) - self.KEEP_LIGHT
+        self.assertEqual(sorted(missing), [], "호드 라이트가 덮지 않은 얼라이언스 라이트 토큰")
+        # 시스템 라이트용 블록과 수동 라이트 블록은 같은 값
+        self.assertEqual(self.h_light_media, self.h_light)
+
+    def test_divider_is_copper_token(self):
+        """구분선(.panel-head 와 .headline 아래 선)이 같은 --divider 토큰으로 호드 구리색이 된다."""
+        self.assertIn("divider", self.h_dark)
+        self.assertTrue(self.h_dark["divider"].startswith('url("data:image/svg+xml,'))
+        self.assertNotEqual(self.h_dark["divider"], self.base["divider"])
+        css = (self.root / "style.css").read_text(encoding="utf-8")
+        self.assertIn("background: var(--divider)", css)   # .headline
+        self.assertIn("background: var(--divider)", self.wow)   # .panel-head
+
+    def test_game_box_npc_fallback_icon_contrast(self):
+        """게임 상자 안 NPC 아이콘 자리표시: 호드 CSS 가 바탕을 상자색으로 바로잡아 #ffb070 글자가 4.5:1 이상."""
+        import re
+        self.assertRegex(self.horde, r'\.game-box \.ic-fallback\.ic-g \{ background: (#15120c);')
+        style = (self.root / "style.css").read_text(encoding="utf-8")
+        self.assertIn(".game-box .ic-fallback.ic-g { color: #ffb070; }", style)
+        self.assertGreaterEqual(self._cr("#ffb070", "#15120c"), 4.5)
+
+    def test_note_color_called_only_from_live_answer_and_latest_lookup(self):
+        """자동 색 갱신은 SSE answer 와 시작할 때 최근 질문 조회에서만. 오래된 질문 상세(ensureDetail)에서는 저장값을 바꾸지 않는다."""
+        js = self.js
+        self.assertEqual(js.count("noteColor("), 3)   # 정의 1 + 호출 2
+        def body(start, end):
+            i = js.index(start)
+            return js[i:js.index(end, i)]
+        self.assertNotIn("noteColor", body("async function ensureDetail(", "// ------------------------------------------------------------------ 렌더 스케줄"))
+        self.assertIn("noteColor(d)", body("function onAnswer(", "function onState("))
+        self.assertIn("noteColor(await r.json())", body("async function colorFromLatest(", "function initColor("))
+        # 시작 조회가 SSE 로 이미 정해진 색을 덮지 않고, 이력 프리패치(ensureDetail)로 최근 질문을 읽지 않는다
+        self.assertIn("!colorLive", js)
+        boot = body("async function bootstrap(", "// ------------------------------------------------------------------ 테마")
+        self.assertIn("colorFromLatest(last.qid)", boot)
+        self.assertNotIn("ensureDetail(last.qid)", boot)
+
+    def test_race_table_has_undead_alias(self):
+        self.assertIn("scourge: 'horde', undead: 'horde'", self.js)
+        for tok in ("human", "dwarf", "nightelf", "gnome", "orc", "scourge", "undead", "tauren", "troll"):
+            self.assertRegex(self.js, rf"\b{tok}: '(alliance|horde)'")
+
+    def test_hardcoded_color_patches_use_defined_tokens(self):
+        import re
+        used = set(re.findall(r"var\(--([a-z0-9-]+)", self.horde))
+        defined = set(self.h_dark) | set(self.h_light) | set(self.base)
+        self.assertEqual(sorted(used - defined), [])
+        # 호드 CSS 가 칠하는 토큰은 hex/rgba/url 값뿐이고 반경 규칙(4px 이하)과 보라 계열을 쓰지 않는다
+        for name, val in {**self.h_dark, **self.h_light}.items():
+            if val.startswith("#"):
+                r, g, b = (int(val[i:i + 2], 16) for i in (1, 3, 5))
+                if name in ("q-epic", "q-epic-t"):   # 인게임 영웅 품질 색(의미 색)은 진영과 무관하게 유지
+                    continue
+                self.assertFalse(b > r + 40 and b > g + 40 and r > 90, f"보라/남색 계열 금지: --{name} {val}")
+        self.assertNotRegex(self.horde, r"border-radius|linear-gradient\([^)]*(?:#[0-9a-f]*[0-9a-f]{2}ff|purple|indigo|violet)")
+
+    def test_assets_exist_and_are_local(self):
+        import re
+        for name in ("wask-icon.svg", "wask-icon-horde.svg", "faction-horde.css"):
+            self.assertTrue((self.root / name).is_file(), name)
+        for name in re.findall(r"/static/([A-Za-z0-9_./-]+)", self.js):
+            if "." in name:
+                self.assertTrue((self.root / name).is_file(), name)
+        self.assertNotRegex(self.horde, r"https?://|@import|@font-face")
+        uris = re.findall(r'url\("([^"]*)"\)', self.horde)
+        self.assertGreaterEqual(len(uris), 8)
+        for u in uris:
+            self.assertTrue(u.startswith("data:image/svg+xml,"), "호드 CSS 는 data URI 만 쓴다")
+        # 바깥 url( 은 전부 위 모양(큰따옴표 data URI). 내장 SVG 안의 url(#id) 는 퍼센트 인코딩된 채라 따로 센다
+        self.assertEqual(re.sub(r'url\("[^"]*"\)', "", self.horde).count("url("), 0)
+        # 서버가 두 파일을 실제로 서빙(이름 규칙, 형식)
+        for name in ("faction-horde.css", "wask-icon-horde.svg"):
+            self.assertTrue(ds._STATIC_NAME.match(name))
+            self.assertIn(Path(name).suffix, ds.CTYPES)
+
+    def test_horde_logo_same_shape_as_master(self):
+        """호드 로고는 말풍선, W, 물음표 도형(path 의 d 와 선 굵기)이 같고 색만 다르다. 문장·도끼 같은 도안을 더하지 않았다."""
+        import re
+        a = (self.root / "wask-icon.svg").read_text(encoding="utf-8")
+        h = (self.root / "wask-icon-horde.svg").read_text(encoding="utf-8")
+        shape = lambda s: re.findall(r'<(path|circle)\b[^>]*?\b(?:d|cx)="([^"]+)"', s)
+        self.assertEqual(shape(a), shape(h))
+        strip_color = lambda s: re.sub(r'#[0-9a-fA-F]{6}', '#', s)
+        self.assertEqual(strip_color(a), strip_color(h))
+        self.assertEqual(len(re.findall(r"<(?:path|circle|rect|polygon|ellipse|line|polyline)\b", h)), 4)
+        self.assertNotIn("#1d3470", h)
+        # docs/brand 마스터와 대시보드 사본이 같은 내용
+        brand = ds.STATIC_DIR.parents[2] / "docs" / "brand" / "wask-icon-horde.svg"
+        self.assertEqual(brand.read_text(encoding="utf-8"), h)
+
+    # ---- 대비 (WCAG 2.x 상대 휘도). 실제로 글자가 놓이는 쌍만. 도구: contrast 계산은 이 파일 안에서 끝낸다.
+    @staticmethod
+    def _lum(h):
+        def f(v):
+            v /= 255
+            return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+        r, g, b = (int(h.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
+        return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
+
+    @classmethod
+    def _cr(cls, a, b):
+        la, lb = sorted((cls._lum(a), cls._lum(b)), reverse=True)
+        return (la + 0.05) / (lb + 0.05)
+
+    TEXT_PAIRS = [
+        ("ink", "bg"), ("ink", "surface"), ("ink", "surface-2"), ("ink", "surface-3"), ("ink", "tip-bg"), ("ink", "main-bg"),
+        ("ink", "head-bg"), ("ink", "sel-bg"), ("ink", "accent-soft"),
+        ("muted", "surface"), ("muted", "surface-2"), ("muted", "tip-bg"), ("muted", "main-bg"), ("muted", "head-bg"),
+        ("title", "surface"), ("title", "surface-2"), ("title", "main-bg"), ("title", "tip-bg"), ("title", "tab-bg"), ("title", "accent-soft"),
+        ("head-ink", "head-bg"), ("head-ink", "surface-2"), ("head-ink", "surface"),
+        ("link", "surface"), ("link", "surface-2"), ("link", "tip-bg"), ("link", "main-bg"),
+        ("tab-ink", "tab-bg"), ("accent", "accent-soft"), ("accent", "surface"), ("em", "surface-2"),
+        ("q-uncommon", "high-bg"), ("q-rare-t", "mid-bg"), ("q-poor", "low-bg"),
+        ("high", "high-bg"), ("mid", "mid-bg"), ("low", "low-bg"), ("warn", "warn-bg"), ("err", "err-bg"),
+        ("high", "surface"), ("err", "surface"), ("warn", "surface"),
+        ("ref-s", "ref-s-bg"), ("ref-q", "ref-q-bg"), ("ref-i", "ref-i-bg"), ("ref-g", "ref-g-bg"), ("ref-m", "ref-m-bg"),
+        # 토큰 쌍만으로는 놓치기 쉬운 실제 칸(검수에서 라이트 4.5 미만이던 곳): 목록 행 호버/선택 탭(surface-3) 위 글자,
+        # 출처 버튼(.chip.fsrc-local 등, 패인 면 위 참조 색 글자), 아이콘 자리표시(.ic-fallback: 참조 색 칸 위 패널색 글자)
+        ("title", "surface-3"), ("accent", "surface-3"), ("ink", "surface-3"), ("muted", "surface-3"), ("link", "surface-3"),
+        ("ref-s", "surface-2"), ("ref-q", "surface-2"), ("ref-i", "surface-2"), ("ref-g", "surface-2"), ("ref-m", "surface-2"),
+        ("surface", "ref-s"), ("surface", "ref-q"), ("surface", "ref-i"), ("surface", "ref-g"), ("surface", "ref-m"),
+    ]
+    COMMON_PAIRS = [  # 테마와 무관(상단 바, 버튼). 그라데이션은 양끝 모두
+        ("top-ink", "top-hi"), ("top-ink", "top-lo"), ("top-muted", "top-hi"), ("top-muted", "top-lo"),
+        ("top-title", "top-hi"), ("top-title", "top-lo"),
+        ("btn-ink", "btn-hi"), ("btn-ink", "btn-lo"), ("btn-ink", "btn-hov-hi"), ("btn-ink", "btn-hov-lo"), ("btn-ink", "btn-act"),
+        ("step-ink", "btn-hi"),
+        ("ghost-ink", "ghost-hi"), ("ghost-ink", "ghost-lo"), ("ghost-ink", "ghost-hov-hi"), ("ghost-ink", "ghost-hov-lo"),
+        ("tog-ink", "tog-hi"), ("tog-ink", "tog-lo"), ("tog-ink", "tog-hov-hi"), ("tog-ink", "tog-hov-lo"),
+    ]
+
+    def _check_pairs(self, tokens, pairs, name):
+        n = 0
+        for fg, bg in pairs:
+            self.assertIn(fg, tokens, f"{name}: 토큰 없음 {fg}")
+            self.assertIn(bg, tokens, f"{name}: 토큰 없음 {bg}")
+            ratio = self._cr(tokens[fg], tokens[bg])
+            self.assertGreaterEqual(ratio, 4.5, f"{name}: {fg} {tokens[fg]} on {bg} {tokens[bg]} = {ratio:.2f}")
+            n += 1
+        return n
+
+    def test_contrast_dark(self):
+        self.assertGreater(self._check_pairs(self.dark, self.TEXT_PAIRS + self.COMMON_PAIRS, "horde-dark"), 60)
+
+    def test_contrast_light(self):
+        self.assertGreater(self._check_pairs(self.light, self.TEXT_PAIRS, "horde-light"), 40)
+        # 상단 바와 버튼은 라이트에서도 호드 다크 값(테마 공통)이다
+        self._check_pairs(self.light, self.COMMON_PAIRS, "horde-light-common")
+
+    def test_logo_visible_on_top_bar(self):
+        """상단 바(호드) 위에서 로고 테두리가 바 그라데이션 양끝과 3:1 이상(비텍스트 대비), W 는 말풍선 바탕과 3:1, 물음표는 4.5:1 이상."""
+        import re
+        svg = (self.root / "wask-icon-horde.svg").read_text(encoding="utf-8")
+        edge = re.search(r'stroke="(#[0-9a-f]{6})" stroke-width="8"', svg).group(1)
+        stops = re.findall(r'stop-color="(#[0-9a-f]{6})"', svg)   # bg 위, bg 아래, W 위, W 아래
+        cream = re.search(r'stroke="(#[0-9a-f]{6})" stroke-width="11"', svg).group(1)
+        for end in ("top-hi", "top-lo"):
+            self.assertGreaterEqual(self._cr(edge, self.dark[end]), 3.0, f"로고 테두리/{end}")
+        for glyph, need in ((stops[2], 3.0), (stops[3], 3.0), (cream, 4.5)):
+            for bgc in (stops[0], stops[1]):
+                self.assertGreaterEqual(self._cr(glyph, bgc), need, f"로고 {glyph} / 바탕 {bgc}")
 
 
 if __name__ == "__main__":

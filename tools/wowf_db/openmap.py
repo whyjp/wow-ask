@@ -1,9 +1,10 @@
 """OpenMap(MIT) 지역 레벨대와 던전 입구 → SQLite `zone_levels`, `dungeon_entrances`. 표준 라이브러리만 쓴다.
 
-    python -X utf8 tools/wowf_db/build.py build --openmap     # 잠긴 sha 의 파일 3개만 받아 기존 SQLite 에 적용
+    python -X utf8 tools/wowf_db/build.py build --openmap     # 잠긴 sha 의 파일 4개만 받아 기존 SQLite 에 적용
 
 - 원천: github.com/openmap-world/openmap 의 고정 커밋. `OpenMap/Data/Forever/Levels.lua`(지역 레벨대),
-  `Places.lua`(던전 입구와 레벨), 루트 `LICENSE`(MIT 전문 + 범위 문구).
+  `Places.lua`(던전 입구와 레벨), `DungeonBosses.lua`(보스가 던전 지도 그림의 어디에 있는지, 표 `dungeon_boss_places`),
+  루트 `LICENSE`(MIT 전문 + 범위 문구).
 - Lua 는 실행하지 않는다. `api_catalog` 의 리터럴 파서(`_Parser`)로 `ns.<이름> = { ... }` 테이블 하나씩만 읽는다.
 - 이름은 지어내지 않는다: 한국어 이름은 areas/dungeons 와 이름·map_id 로 맞을 때만 채우고, 못 맞추면 NULL 로 두고 보고한다.
 - 입구 좌표: `map = <uiMapID>` 행은 OpenMap 이 준 지도 좌표(0..1 → 0..100)를 그대로 쓴다. 대륙 야드 행은 wago
@@ -29,8 +30,9 @@ from api_catalog import LuaParseError, _Parser  # noqa: E402  (재사용, 수정
 OM_REPO = "openmap-world/openmap"
 OM_LEVELS = "OpenMap/Data/Forever/Levels.lua"
 OM_PLACES = "OpenMap/Data/Forever/Places.lua"
+OM_BOSSES = "OpenMap/Data/Forever/DungeonBosses.lua"
 OM_LICENSE = "LICENSE"
-OM_FILES = [OM_LICENSE, OM_LEVELS, OM_PLACES]
+OM_FILES = [OM_LICENSE, OM_LEVELS, OM_PLACES, OM_BOSSES]
 OM_PIN = "0c8c81273e454ae2a0079c9cdbe444fcf054d9c0"      # 처음 고정한 커밋(2026-11-29 HEAD)
 OM_UPSTREAM = ("Levels.lua 머리말: Warcraft Wiki 'Zones by level (original)' 표를 손으로 옮김"
                "(warcraft.wiki.gg/wiki/Zones_by_level_(original)); 포에버 고유 지역은 각 지역 위키 문서의 infobox")
@@ -53,6 +55,14 @@ CREATE TABLE dungeon_entrances(id INTEGER PRIMARY KEY, entrance_group INTEGER, n
   ui_map_name_ko TEXT, source TEXT NOT NULL);
 CREATE INDEX dungeon_entrances_name ON dungeon_entrances(name_en);
 CREATE INDEX dungeon_entrances_map ON dungeon_entrances(instance_map_id);
+"""
+
+
+# 보스 위치 표: 던전 지도 그림 위의 비율 좌표라 게임 지도(uiMapID)와 다르다. 별도 트랜잭션으로 교체한다(apply_boss_places)
+BOSS_SCHEMA = """
+DROP TABLE IF EXISTS dungeon_boss_places;
+CREATE TABLE dungeon_boss_places(instance_map_id INTEGER NOT NULL, boss_en TEXT NOT NULL, boss_key TEXT NOT NULL,
+  floor INTEGER NOT NULL, x REAL NOT NULL, y REAL NOT NULL, source TEXT NOT NULL, PRIMARY KEY(instance_map_id, boss_key));
 """
 
 
@@ -141,6 +151,28 @@ def parse_places(src: str) -> tuple[list[dict], list[dict], list[str]]:
         x = _entry(e)
         (unplaced.append(x) if x else bad.append(f"unplaced[{i + 1}]: 형식 아님"))
     return groups, unplaced, bad
+
+
+def parse_bosses(src: str) -> tuple[list[dict], list[str]]:
+    """DungeonBosses.lua 의 `ns.MapDungeonBosses = { [인스턴스 mapID] = { ["보스"] = { 층, x, y } } }` → (행, 건너뛴 사유).
+    x(가로), y(세로)는 그 층 그림 위 0..1 비율이다. 숫자가 아닌 키(`minimap:<id>` 등 다른 그림 기준)는 읽지 않는다."""
+    tbl = _table(src, "MapDungeonBosses")
+    if not isinstance(tbl, dict):
+        raise OpenMapError("ns.MapDungeonBosses 가 레코드가 아니다")
+    rows, bad = [], []
+    for k, bosses in tbl.items():
+        if not str(k).isdigit() or not isinstance(bosses, dict):
+            bad.append(f"{k}: 숫자 mapID 가 아님")
+            continue
+        for name, v in bosses.items():
+            fl = _int(v[0]) if isinstance(v, list) and len(v) == 3 else None
+            x, y = (_num(v[1]), _num(v[2])) if fl is not None else (None, None)
+            if not isinstance(name, str) or fl is None or fl < 1 or x is None or y is None or not (0 <= x <= 1 and 0 <= y <= 1):
+                bad.append(f"{k}/{name}: {v!r}")
+                continue
+            rows.append({"instance_map_id": int(k), "boss_en": name, "boss_key": norm_name(name), "floor": fl,
+                         "x": round(float(x), 4), "y": round(float(y), 4)})
+    return rows, bad
 
 
 # ---------------------------------------------------------------- 좌표 변환 (wago UiMapAssignment)
@@ -482,6 +514,40 @@ def link_dungeon_levels(con: sqlite3.Connection, source: str) -> dict:
                     [lo, hi] + ([f"{source}:{how}"] if has_src else []) + [d["id"]])
     out["filled"] = out["entrance"] + out["entrance_map"] + out["zone"]
     return out
+
+
+def apply_boss_places(db_path: Path, bosses_src: str, sha: str, log=print) -> dict:
+    """`dungeon_boss_places` 를 지우고 다시 채운다. 보스 이름은 dungeons.encounters(DungeonEncounter) 와 영문 이름으로 맞춰 보고만 한다
+    (표에는 OpenMap 행을 그대로 두고, 도구가 조회 때 같은 정규화 이름으로 잇는다). 파싱 실패는 예외."""
+    db_path = Path(db_path)
+    if not db_path.is_file():
+        return {"skipped": "local.sqlite 없음"}
+    rows, bad = parse_bosses(bosses_src)
+    source = f"openmap@{sha[:7]}"
+    con = sqlite3.connect(str(db_path), timeout=30)
+    try:
+        enc: dict[int, set] = {}
+        if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='dungeons'").fetchone():
+            for mid, js in con.execute("SELECT map_id, encounters FROM dungeons WHERE encounters IS NOT NULL"):
+                try:
+                    enc.setdefault(mid, set()).update(norm_name(e.get("name_en")) for e in json.loads(js) if isinstance(e, dict))
+                except ValueError:
+                    continue
+        with con:
+            con.executescript("BEGIN;" + BOSS_SCHEMA)
+            con.executemany("INSERT OR REPLACE INTO dungeon_boss_places VALUES(?,?,?,?,?,?,?)",
+                            [(r["instance_map_id"], r["boss_en"], r["boss_key"], r["floor"], r["x"], r["y"], source) for r in rows])
+            con.execute("CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT)")
+            con.execute("INSERT OR REPLACE INTO meta VALUES('openmap_boss_places_sha', ?)", (sha,))
+    finally:
+        con.close()
+    unmatched = sorted(f"{r['instance_map_id']}/{r['boss_en']}" for r in rows
+                       if enc.get(r["instance_map_id"]) and r["boss_key"] not in enc[r["instance_map_id"]])
+    rep = {"rows": len(rows), "maps": len({r["instance_map_id"] for r in rows}), "parse_skipped": bad,
+           "not_in_encounters": unmatched, "source": source}
+    if bad or unmatched:
+        log(f"  openmap boss_places 건너뜀 {len(bad)}, DungeonEncounter 에 없는 보스 {len(unmatched)}: {unmatched}")
+    return rep
 
 
 def counts(con: sqlite3.Connection) -> dict:
