@@ -97,6 +97,7 @@ class TestRewardZoneChain(unittest.TestCase):
         self.assertEqual((r3["name"], r3["level"], r3["zone"], r3["zone_id"]), ("A 셋", 58, "시험 산", 616))
         self.assertEqual(list(b)[-1], "reward_of")                       # 키 맨 끝
         self.assertNotIn("reward_of_total", b)
+        self.assertEqual(list(self.call("local_item", {"id": 903}))[-2:], ["reward_of_total", "reward_of"])   # total 이 있어도 reward_of 가 끝
 
     def test_reward_of_exact_id_not_substring(self):
         b = self.call("local_item", {"id": 902})                         # 90, 9020 같은 부분 일치에 속지 않는다
@@ -129,7 +130,7 @@ class TestRewardZoneChain(unittest.TestCase):
         self.assertNotEqual(b.get("source"), "zone_chains")
 
     def test_zone_fallback(self):
-        for nm in ("시험 산", "시험"):
+        for nm in ("시험 산", "Test Mountain", "test mountain"):
             b = self.call("local_chain", {"name": nm})
             self.assertEqual(b["source"], "zone_chains")
             self.assertEqual(b["zone"]["id"], 616)
@@ -168,6 +169,120 @@ class TestRewardZoneChain(unittest.TestCase):
         b2 = self.call("local_search", {"query": "A 하나", "kind": "quest"})
         self.assertNotIn("notes", b2)
         self.assertNotIn("notes", self.call("local_search", {"query": "시험 산"}))     # kind 가 quest 가 아니면 없음
+
+
+class TestAreaNameStrictness(unittest.TestCase):
+    """짧은 입력·수식어·모호한 입력이 지역으로 오인되지 않는다(검수 결함 1). 실제 DB 가 있으면 전 지역 이름으로도 훑는다."""
+
+    NOT_AREA = ["산", "숲", "동", "검", "용", "불", "물", "어둠", "고대", "죽음의", "엘윈", "Fire", "Mount", "불타는", "Hall"]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = Path(tempfile.mkdtemp(prefix="wowf_rzc2_"))
+        cls.db = cls.dir / "local.sqlite"
+        build_db(cls.db)
+        c = sqlite3.connect(cls.db)
+        c.executescript("""
+        INSERT INTO areas VALUES ('area', 700, '하이잘 산', 'Mount Hyjal', NULL, 0, 0, 0, 0);
+        INSERT INTO areas VALUES ('area', 701, '하이잘 분화구', 'Hyjal Crater', NULL, 0, 0, 0, 0);
+        INSERT INTO areas VALUES ('area', 702, '산사태 소굴', 'Landslide Den', NULL, 0, 0, 0, 0);
+        INSERT INTO areas VALUES ('area', 703, '죽음의 땅', 'Deadland', NULL, 0, 0, 0, 0);
+        INSERT INTO areas VALUES ('area', 704, '죽음의 늪', 'Deadswamp', NULL, 0, 0, 0, 0);
+        INSERT INTO areas VALUES ('area', 705, '폐허', 'Ruins', NULL, 0, 0, 0, 0);
+        INSERT INTO areas VALUES ('area', 706, '쌍둥이 땅', 'Twin A', NULL, 0, 0, 0, 0);
+        INSERT INTO areas VALUES ('area', 707, '쌍둥이 땅', 'Twin B', NULL, 0, 0, 0, 0);
+        INSERT INTO quests(id,name_ko,name_en,level,zone_id,race_mask,pre_quest_group,pre_quest_single,reward_items)
+          VALUES (800,'하이잘 일','H1',50,700,0,'[]','[]','[]'), (801,'죽음 일','D1',50,703,0,'[]','[]','[]'),
+                 (802,'죽음 이','D2',50,704,0,'[]','[]','[]'), (803,'쌍 가','T1',50,706,0,'[]','[]','[]'),
+                 (804,'쌍 나','T2',50,707,0,'[]','[]','[]');
+        """)
+        c.commit()
+        c.close()
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def srv(self):
+        s = LM.LocalServer(self.db)
+        s._begin({})
+        return s
+
+    def test_short_and_generic_inputs_are_not_areas(self):
+        s = self.srv()
+        for q in self.NOT_AREA + ["산사태", "죽음의 ", "Landslide"]:
+            self.assertIsNone(s._area_named(q), q)
+            with self.assertRaises(LM.ToolError, msg=q):
+                s.local_chain({"name": q})
+            self.assertNotIn("notes", json.loads(s.local_search({"query": q, "kind": "quest"})), q)
+
+    def test_exact_and_alias_still_work(self):
+        s = self.srv()
+        self.assertEqual(s._area_named("하이잘 산")["id"], 700)
+        self.assertEqual(s._area_named("mount hyjal")["id"], 700)
+        self.assertEqual(s._area_named("Hyjal")["id"], 700)          # 별칭: 'Mount ' 뺀 영어 이름
+        self.assertEqual(s._area_named("하이잘")["id"], 700)          # 별칭: 한국어 첫 낱말, 퀘스트가 붙은 지역이 하나뿐
+        self.assertEqual(s._area_named("폐허")["id"], 705)            # 정확 일치(퀘스트 없는 지역도)
+        self.assertIsNone(s._area_named("죽음의"))                    # 수식어 어미 + 모호
+        self.assertIsNone(s._area_named("쌍둥이 땅"))                  # 같은 이름에 퀘스트 있는 지역이 둘: 모호
+        h = json.loads(s.local_search({"query": "하이잘", "kind": "quest"}))
+        self.assertEqual(h["notes"], ["지역 이름이면 local_zone_quests 사용"])
+
+    def test_hint_only_when_few_results_or_exact(self):
+        s = self.srv()
+        c = sqlite3.connect(self.db)
+        c.executemany("INSERT INTO names_ko VALUES('quest', ?, ?, ?, 1)", [(7000 + i, f"하이잘 계획 {i}", f"Plan {i}") for i in range(5)])
+        c.commit()
+        c.close()
+        try:
+            self.assertNotIn("notes", json.loads(s.local_search({"query": "하이잘", "kind": "quest"})))   # 줄임 이름 + 결과 많음
+            self.assertIn("notes", json.loads(s.local_search({"query": "하이잘 산", "kind": "quest"})))    # 정확 일치는 유지
+        finally:
+            c = sqlite3.connect(self.db)
+            c.execute("DELETE FROM names_ko WHERE id >= 7000")
+            c.commit()
+            c.close()
+
+    def test_every_area_name_input_is_bounded(self):
+        s = self.srv()
+        for a in s._area_names():
+            for q in (a["ko"], a["en"], a["ko"].split()[0] if a["ko"] else "", a["en"].split()[0] if a["en"] else ""):
+                if not q:
+                    continue
+                try:
+                    t = s.local_chain({"name": q})
+                except LM.ToolError:
+                    continue
+                self.assertLessEqual(len(t.encode("utf-8")), LM.MAX_TEXT_BYTES)
+
+
+class TestRealDbAreaNames(unittest.TestCase):
+    DB = HERE.parent.parent / "data" / "db" / "local.sqlite"
+
+    def setUp(self):
+        if not self.DB.is_file():
+            self.skipTest("local.sqlite 없음")
+
+    def test_false_positives_and_all_area_inputs(self):
+        s = LM.LocalServer(self.DB)
+        s._begin({})
+        for q in ["산", "숲", "동", "검", "용", "불", "물", "어둠", "고대", "죽음의", "엘윈", "Fire", "Mount", "불타는"]:
+            self.assertIsNone(s._area_named(q), q)
+        self.assertEqual(s._area_named("하이잘")["id"], 616)
+        self.assertEqual(s._area_named("하이잘 산")["id"], 616)
+        self.assertEqual(s._area_named("Hyjal")["id"], 616)
+        self.assertEqual(s._area_named("Mount Hyjal")["id"], 616)
+        self.assertIsNotNone(s._area_named("폐허"))
+        for a in s._area_names():                                  # 전 지역 이름(한국어·영어·첫 낱말) 입력: 12KB 이하, 오류는 ToolError 만
+            for q in {a["ko"], a["en"], a["ko"].split(" ")[0], a["en"].split(" ")[-1]}:
+                if not q:
+                    continue
+                for tool, args in (("local_chain", {"name": q}), ("local_search", {"query": q, "kind": "quest"})):
+                    try:
+                        t = getattr(s, tool)(args)
+                    except LM.ToolError:
+                        continue
+                    self.assertLessEqual(len(t.encode("utf-8")), LM.MAX_TEXT_BYTES, (tool, q))
 
 
 class TestToolsUnchanged(unittest.TestCase):

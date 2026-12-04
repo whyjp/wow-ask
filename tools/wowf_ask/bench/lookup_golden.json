@@ -3419,6 +3419,60 @@
      "count"
     ]
    ]
+  },
+  {
+   "id": "chain-short-word-not-zone",
+   "trap": "짧은 일반어('산')는 지역 이름으로 오인해 지역 체인 폴백을 하지 않는다(산사태 오우거 소굴로 빠지던 결함). 기존 오류",
+   "tool": "local_chain",
+   "args": {
+    "name": "산"
+   },
+   "error": true,
+   "error_contains": "큐레이션 체인이 없습니다"
+  },
+  {
+   "id": "search-generic-word-no-zone-hint",
+   "trap": "'산'·'어둠' 같은 일반어는 지역 힌트가 붙지 않는다. 영어 'Hyjal' 은 하이잘 산(616)으로 폴백(분화구 17852 아님)",
+   "tool": "local_search",
+   "args": {
+    "query": "산",
+    "kind": "quest"
+   },
+   "expect": [
+    [
+     "nokey",
+     "notes"
+    ],
+    [
+     "exists",
+     "results"
+    ]
+   ]
+  },
+  {
+   "id": "chain-zone-alias-hyjal-english",
+   "trap": "영어 'Hyjal' 은 'Mount Hyjal' 별칭으로 하이잘 산(616) 폴백. 하이잘 분화구가 아니다",
+   "tool": "local_chain",
+   "args": {
+    "name": "Hyjal"
+   },
+   "expect": [
+    [
+     "eq",
+     "source",
+     "zone_chains"
+    ],
+    [
+     "eq",
+     "zone.id",
+     616
+    ],
+    [
+     "has",
+     "chains[].start_quest_id",
+     93197
+    ]
+   ]
   }
  ]
 }
