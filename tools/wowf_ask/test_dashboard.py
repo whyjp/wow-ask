@@ -495,7 +495,7 @@ class FactionThemeTests(unittest.TestCase):
     # wow.css 토큰 중 호드가 일부러 덮지 않는 것(진영과 무관한 값: 인게임 품질 색, 게임 상자, 글꼴, 치수, 그림자 등)
     KEEP_DARK = {"edge", "active-bg", "head-shadow", "drop", "bar-ok", "text-shadow", "q-poor", "q-common", "q-uncommon", "q-rare",
                  "q-epic", "q-legend", "q-rare-t", "q-epic-t", "hunt", "growth", "game-bg", "game-edge", "game-ink", "game-num",
-                 "divider", "radius-s", "radius-m", "inset-shade", "font-title", "font", "font-mono", "top-h"}
+                 "radius-s", "radius-m", "inset-shade", "font-title", "font", "font-mono", "top-h"}
     # 라이트에서 덮지 않는 것: active-bg 는 var() 로 --tex 를 따라가고, top-ink 는 테마와 무관한 호드 다크 값이 쓰인다
     KEEP_LIGHT = {"active-bg", "top-ink"}
 
@@ -560,7 +560,6 @@ class FactionThemeTests(unittest.TestCase):
         # 종족 판별은 한 함수, 자동 판별은 질문 상세(detail)만 본다
         self.assertEqual(self.js.count("function resolveRaceTheme("), 1)
         self.assertIn("noteColor(d)", self.js)
-        self.assertIn("noteColor(body)", self.js)
         # 첫 그림 전에 적용: 적용 호출이 IIFE 맨 위(상수·사전 앞)
         self.assertLess(self.js.index("applyColor(colorChoice());"), self.js.index("const VIEWS = ["))
 
@@ -574,6 +573,44 @@ class FactionThemeTests(unittest.TestCase):
         self.assertEqual(sorted(missing), [], "호드 라이트가 덮지 않은 얼라이언스 라이트 토큰")
         # 시스템 라이트용 블록과 수동 라이트 블록은 같은 값
         self.assertEqual(self.h_light_media, self.h_light)
+
+    def test_divider_is_copper_token(self):
+        """구분선(.panel-head 와 .headline 아래 선)이 같은 --divider 토큰으로 호드 구리색이 된다."""
+        self.assertIn("divider", self.h_dark)
+        self.assertTrue(self.h_dark["divider"].startswith('url("data:image/svg+xml,'))
+        self.assertNotEqual(self.h_dark["divider"], self.base["divider"])
+        css = (self.root / "style.css").read_text(encoding="utf-8")
+        self.assertIn("background: var(--divider)", css)   # .headline
+        self.assertIn("background: var(--divider)", self.wow)   # .panel-head
+
+    def test_game_box_npc_fallback_icon_contrast(self):
+        """게임 상자 안 NPC 아이콘 자리표시: 호드 CSS 가 바탕을 상자색으로 바로잡아 #ffb070 글자가 4.5:1 이상."""
+        import re
+        self.assertRegex(self.horde, r'\.game-box \.ic-fallback\.ic-g \{ background: (#15120c);')
+        style = (self.root / "style.css").read_text(encoding="utf-8")
+        self.assertIn(".game-box .ic-fallback.ic-g { color: #ffb070; }", style)
+        self.assertGreaterEqual(self._cr("#ffb070", "#15120c"), 4.5)
+
+    def test_note_color_called_only_from_live_answer_and_latest_lookup(self):
+        """자동 색 갱신은 SSE answer 와 시작할 때 최근 질문 조회에서만. 오래된 질문 상세(ensureDetail)에서는 저장값을 바꾸지 않는다."""
+        js = self.js
+        self.assertEqual(js.count("noteColor("), 3)   # 정의 1 + 호출 2
+        def body(start, end):
+            i = js.index(start)
+            return js[i:js.index(end, i)]
+        self.assertNotIn("noteColor", body("async function ensureDetail(", "// ------------------------------------------------------------------ 렌더 스케줄"))
+        self.assertIn("noteColor(d)", body("function onAnswer(", "function onState("))
+        self.assertIn("noteColor(await r.json())", body("async function colorFromLatest(", "function initColor("))
+        # 시작 조회가 SSE 로 이미 정해진 색을 덮지 않고, 이력 프리패치(ensureDetail)로 최근 질문을 읽지 않는다
+        self.assertIn("!colorLive", js)
+        boot = body("async function bootstrap(", "// ------------------------------------------------------------------ 테마")
+        self.assertIn("colorFromLatest(last.qid)", boot)
+        self.assertNotIn("ensureDetail(last.qid)", boot)
+
+    def test_race_table_has_undead_alias(self):
+        self.assertIn("scourge: 'horde', undead: 'horde'", self.js)
+        for tok in ("human", "dwarf", "nightelf", "gnome", "orc", "scourge", "undead", "tauren", "troll"):
+            self.assertRegex(self.js, rf"\b{tok}: '(alliance|horde)'")
 
     def test_hardcoded_color_patches_use_defined_tokens(self):
         import re
@@ -649,6 +686,11 @@ class FactionThemeTests(unittest.TestCase):
         ("high", "high-bg"), ("mid", "mid-bg"), ("low", "low-bg"), ("warn", "warn-bg"), ("err", "err-bg"),
         ("high", "surface"), ("err", "surface"), ("warn", "surface"),
         ("ref-s", "ref-s-bg"), ("ref-q", "ref-q-bg"), ("ref-i", "ref-i-bg"), ("ref-g", "ref-g-bg"), ("ref-m", "ref-m-bg"),
+        # 토큰 쌍만으로는 놓치기 쉬운 실제 칸(검수에서 라이트 4.5 미만이던 곳): 목록 행 호버/선택 탭(surface-3) 위 글자,
+        # 출처 버튼(.chip.fsrc-local 등, 패인 면 위 참조 색 글자), 아이콘 자리표시(.ic-fallback: 참조 색 칸 위 패널색 글자)
+        ("title", "surface-3"), ("accent", "surface-3"), ("ink", "surface-3"), ("muted", "surface-3"), ("link", "surface-3"),
+        ("ref-s", "surface-2"), ("ref-q", "surface-2"), ("ref-i", "surface-2"), ("ref-g", "surface-2"), ("ref-m", "surface-2"),
+        ("surface", "ref-s"), ("surface", "ref-q"), ("surface", "ref-i"), ("surface", "ref-g"), ("surface", "ref-m"),
     ]
     COMMON_PAIRS = [  # 테마와 무관(상단 바, 버튼). 그라데이션은 양끝 모두
         ("top-ink", "top-hi"), ("top-ink", "top-lo"), ("top-muted", "top-hi"), ("top-muted", "top-lo"),

@@ -42,6 +42,7 @@
   --btn-edge: #1c0a03;
   --btn-ink: #fff0d2;
   --tog-ink: #140a05;
+  --divider: url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' width='640' height='14' viewBox='0 0 640 14' preserveAspectRatio='xMidYMid meet'%3E%3Cdefs%3E%3ClinearGradient id='l' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%23c4672c' stop-opacity='0'/%3E%3Cstop offset='.18' stop-color='%23c4672c'/%3E%3Cstop offset='.5' stop-color='%23f0a468'/%3E%3Cstop offset='.82' stop-color='%23c4672c'/%3E%3Cstop offset='1' stop-color='%23c4672c' stop-opacity='0'/%3E%3C/linearGradient%3E%3ClinearGradient id='d' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23f0a468'/%3E%3Cstop offset='1' stop-color='%238a3f18'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg shape-rendering='crispEdges'%3E%3Crect x='0' y='6' width='640' height='1' fill='url(%23l)'/%3E%3Crect x='0' y='8' width='640' height='1' fill='url(%23l)' opacity='.4'/%3E%3Crect x='296' y='5' width='48' height='4' fill='%23000' opacity='.55'/%3E%3Cpath d='M320 0l7 7-7 7-7-7z' fill='url(%23d)'/%3E%3Cpath d='M320 3l4 4-4 4-4-4z' fill='%230e0a06'/%3E%3Cpath d='M320 5l2 2-2 2-2-2z' fill='%23f0a468'/%3E%3Cpath d='M300 6h8v2h-8zM332 6h8v2h-8z' fill='%23f0a468'/%3E%3C/g%3E%3C/svg%3E");
   --tex: url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' width='192' height='192' viewBox='0 0 192 192'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' seed='11' stitchTiles='stitch' result='t'/%3E%3CfeColorMatrix in='t' type='matrix' values='0 0 0 0 0.9  0 0 0 0 0.7  0 0 0 0 0.5  0 0 0 1.1 -.5'/%3E%3C/filter%3E%3Cfilter id='m' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.035 .05' numOctaves='2' seed='4' stitchTiles='stitch' result='t'/%3E%3CfeColorMatrix in='t' type='matrix' values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1.3 -.5'/%3E%3C/filter%3E%3Crect width='192' height='192' filter='url(%23m)' opacity='.55'/%3E%3Crect width='192' height='192' filter='url(%23n)' opacity='.16'/%3E%3C/svg%3E");
   --high: #1eff00;
   --high-bg: #142c07;
@@ -97,7 +98,7 @@
     --edge: #2c1608;
     --ink: #36200f;
     --muted: #583c2a;
-    --title: #8c2f02;
+    --title: #862d02;
     --head-ink: #74300a;
     --link: #0a5450;
     --gold-hi: #c8743a;
@@ -105,9 +106,9 @@
     --gold-lo: #6e3010;
     --gold-dim: #b08a6a;
     --line: #bfae98;
-    --accent: #8c2f02;
+    --accent: #862d02;
     --accent-soft: #e9d3bb;
-    --focus: #8c2f02;
+    --focus: #862d02;
     --main-bg: #d3c8b8;
     --tab-bg: #cdbea9;
     --tab-ink: #46291a;
@@ -134,10 +135,10 @@
     --ref-i-bg: #c7d5ac;
     --ref-g: #8f3d00;
     --ref-g-bg: #e6c9ac;
-    --ref-m: #0a6660;
+    --ref-m: #095f59;
     --ref-m-bg: #ccd7cb;
-    --ask: #8c2f02;
-    --em: #8c2f02;
+    --ask: #862d02;
+    --em: #862d02;
     --hunt: #2c7a1c;
     --growth: #0b57a8;
     --bar-ok: #2c7a1c;
@@ -167,7 +168,7 @@
   --edge: #2c1608;
   --ink: #36200f;
   --muted: #583c2a;
-  --title: #8c2f02;
+  --title: #862d02;
   --head-ink: #74300a;
   --link: #0a5450;
   --gold-hi: #c8743a;
@@ -175,9 +176,9 @@
   --gold-lo: #6e3010;
   --gold-dim: #b08a6a;
   --line: #bfae98;
-  --accent: #8c2f02;
+  --accent: #862d02;
   --accent-soft: #e9d3bb;
-  --focus: #8c2f02;
+  --focus: #862d02;
   --main-bg: #d3c8b8;
   --tab-bg: #cdbea9;
   --tab-ink: #46291a;
@@ -204,10 +205,10 @@
   --ref-i-bg: #c7d5ac;
   --ref-g: #8f3d00;
   --ref-g-bg: #e6c9ac;
-  --ref-m: #0a6660;
+  --ref-m: #095f59;
   --ref-m-bg: #ccd7cb;
-  --ask: #8c2f02;
-  --em: #8c2f02;
+  --ask: #862d02;
+  --em: #862d02;
   --hunt: #2c7a1c;
   --growth: #0b57a8;
   --bar-ok: #2c7a1c;
@@ -232,9 +233,11 @@
 :root[data-faction="horde"] .toggle[aria-pressed="true"] { background: linear-gradient(var(--tog-hi), var(--tog-lo)); color: var(--tog-ink); border-color: var(--tog-edge); }
 :root[data-faction="horde"] .toggle[aria-pressed="true"]:hover { background: linear-gradient(var(--tog-hov-hi), var(--tog-hov-lo)); color: var(--tog-ink); }
 :root[data-faction="horde"] ::-webkit-scrollbar-thumb:hover { background: linear-gradient(90deg, var(--sb-hover), var(--gold)); }
+:root[data-faction="horde"] .game-box .ic-fallback.ic-g { background: #15120c; }   /* style.css 에서 .ic-fallback.ic-g 가 게임 상자 바탕보다 뒤에 있어 주황 칸 위 밝은 주황 글자(4.1:1)가 되는 것을 호드에서 바로잡는다 */
 :root[data-faction="horde"] .diagram .d-step text { fill: var(--step-ink); }
 :root[data-faction="horde"] .diagram figcaption b { color: var(--em); }
 /* 모서리 장식과 구분선: assets/corner-*.svg, divider.svg 를 구리색으로 다시 칠해 data URI 로 내장한다.
+   구분선은 --divider 토큰(위 다크 블록)이라 .panel-head 와 .headline 아래 선이 같은 색이다.
    .panel 은 대시보드 패널. main.main > section[id] 와 .diagram 은 사용 가이드 페이지용이라 이 저장소의 대시보드에는 해당 요소가 아직 없다(가이드가 병합되면 적용됨). */
 :root[data-faction="horde"] .panel, :root[data-faction="horde"] main.main > section[id] {
   background:
@@ -244,5 +247,5 @@
     url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23f0a468'/%3E%3Cstop offset='1' stop-color='%238a3f18'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg transform='translate(16 16) scale(-1 -1)' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h12v2H2v10H0z' fill='%23000' opacity='.65'/%3E%3Cpath d='M0 0h11v1H1v10H0z' fill='url(%23g)'/%3E%3Cpath d='M2 2h6v1H3v5H2z' fill='%238a3f18'/%3E%3Cpath d='M4 4h3v3H4z' fill='url(%23g)'/%3E%3Cpath d='M5 5h1v1H5z' fill='%230e0a06'/%3E%3Cpath d='M11 0h2v1h-2zM0 11h1v2H0z' fill='%23f0a468'/%3E%3C/g%3E%3C/svg%3E") right 2px bottom 2px / 18px 18px no-repeat,
     var(--tex), var(--surface);
 }
-:root[data-faction="horde"] .panel-head, :root[data-faction="horde"] main.main > section[id] > h2 { background: url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' width='640' height='14' viewBox='0 0 640 14' preserveAspectRatio='xMidYMid meet'%3E%3Cdefs%3E%3ClinearGradient id='l' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%23c4672c' stop-opacity='0'/%3E%3Cstop offset='.18' stop-color='%23c4672c'/%3E%3Cstop offset='.5' stop-color='%23f0a468'/%3E%3Cstop offset='.82' stop-color='%23c4672c'/%3E%3Cstop offset='1' stop-color='%23c4672c' stop-opacity='0'/%3E%3C/linearGradient%3E%3ClinearGradient id='d' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23f0a468'/%3E%3Cstop offset='1' stop-color='%238a3f18'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg shape-rendering='crispEdges'%3E%3Crect x='0' y='6' width='640' height='1' fill='url(%23l)'/%3E%3Crect x='0' y='8' width='640' height='1' fill='url(%23l)' opacity='.4'/%3E%3Crect x='296' y='5' width='48' height='4' fill='%23000' opacity='.55'/%3E%3Cpath d='M320 0l7 7-7 7-7-7z' fill='url(%23d)'/%3E%3Cpath d='M320 3l4 4-4 4-4-4z' fill='%230e0a06'/%3E%3Cpath d='M320 5l2 2-2 2-2-2z' fill='%23f0a468'/%3E%3Cpath d='M300 6h8v2h-8zM332 6h8v2h-8z' fill='%23f0a468'/%3E%3C/g%3E%3C/svg%3E") center bottom / 640px 14px no-repeat; }
+:root[data-faction="horde"] main.main > section[id] > h2 { background: var(--divider) center bottom / 640px 14px no-repeat; }
 

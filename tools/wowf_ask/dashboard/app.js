@@ -21,7 +21,7 @@
   // 게임 종족 토큰(UnitRace 의 둘째 값, 질문 상세의 race) -> 진영
   const RACE_FACTION = {
     human: 'alliance', dwarf: 'alliance', nightelf: 'alliance', gnome: 'alliance',
-    orc: 'horde', scourge: 'horde', tauren: 'horde', troll: 'horde',
+    orc: 'horde', scourge: 'horde', undead: 'horde', tauren: 'horde', troll: 'horde',   // undead 는 scourge 의 별칭(localdb/local_mcp 와 같음)
   };
   function lsGet(k) { try { return localStorage.getItem(k); } catch (_) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (_) { /* 저장 못 해도 이번 창에는 적용 */ } }
@@ -59,7 +59,8 @@
       btn.title = '진영과 종족 색. 자동은 가장 최근 질문의 캐릭터 종족을 따르고, 없으면 진영, 그것도 없으면 얼라이언스 색입니다.';
     }
   }
-  // 질문 상세(detail)를 받을 때마다 자동 판별 값을 갱신한다. 모르는 값은 무시한다.
+  // 자동 판별 값을 갱신한다. 모르는 값은 무시한다. 부르는 곳은 두 군데뿐이다: SSE answer(onAnswer)와 시작할 때 가장 최근 끝난 질문 조회.
+  // 사용자가 연 오래된 질문 상세(ensureDetail)나 이력 프리패치에서는 부르지 않는다(응답 순서에 따라 색이 뒤바뀌므로). 시험이 이를 고정한다.
   function noteColor(d) {
     if (!d || typeof d !== 'object') return;
     const race = resolveRaceTheme(d);
@@ -774,6 +775,7 @@
     if (!d || !d.qid) return;
     S.details.set(d.qid, d);
     noteColor(d);
+    colorLive = true;
     rememberEntities(d.entities);
     mergeAnswers(d.qid, d.answers);
     mergeProgress(d.qid, d);
@@ -837,7 +839,6 @@
         const body = await r.json();
         if (body && typeof body === 'object') {
           S.details.set(qid, body);
-          noteColor(body);
           rememberEntities(body.entities);
           mergeAnswers(qid, body.answers);
           mergeProgress(qid, body);
@@ -2756,10 +2757,10 @@
         fetch('/api/queries?limit=50', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)),
       ]);
       if (Array.isArray(qs)) for (const q of qs) if (q && q.qid && !S.queries.has(q.qid)) S.queries.set(q.qid, q);
-      // 진영 색이 자동이면 가장 최근 끝난 질문의 상세(기존 읽기 전용 GET)에서 진영을 한 번 확인한다
+      // 진영 색이 자동이면 가장 최근 끝난 질문의 상세(기존 읽기 전용 GET)에서 종족과 진영을 한 번 확인한다
       if (colorChoice() === 'auto' && Array.isArray(qs)) {
         const last = qs.find((q) => q && q.qid && q.status === 'done');
-        if (last) ensureDetail(last.qid);
+        if (last) colorFromLatest(last.qid);
       }
       if (st) {
         S.state = st;
@@ -2794,6 +2795,13 @@
     });
   }
 
+  let colorLive = false;   // SSE answer 로 이미 색을 정했으면 늦게 온 시작 조회가 덮어쓰지 않는다
+  async function colorFromLatest(qid) {
+    try {
+      const r = await fetch(`/api/query/${encodeURIComponent(qid)}`, { cache: 'no-store' });
+      if (r.ok && !colorLive) noteColor(await r.json());
+    } catch (_) { /* 연결 끊김이면 이전에 본 값 그대로 */ }
+  }
   function initColor() {
     $('faction').addEventListener('click', () => {
       const i = COLOR_CHOICES.findIndex(([k]) => k === colorChoice());

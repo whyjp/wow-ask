@@ -95,7 +95,7 @@ Wanted Sans 1.0.3 공식 릴리스를 내려받아 한글(KS X 1001 2350자)+라
 
 테마는 상단 `테마` 버튼으로 자동 → 밝게 → 어둡게 순환(브라우저 `localStorage`에 창 공통으로 기억).
 
-진영/종족 색은 그 옆의 `색상` 버튼으로 자동(기본) → 얼라이언스 → 호드 순환한다. 자동은 가장 최근 질문 상세의 캐릭터 종족, 없으면 진영, 그것도 없으면 얼라이언스다. `<html>` 에 `data-faction`(alliance|horde)과 `data-race`(종족을 알 때만)가 독립 속성으로 달리고, 지금 CSS 가 있는 것은 `data-faction="horde"` 뿐이다. 종족 판별은 `app.js` 의 `resolveRaceTheme` 한 곳. 계약은 `docs/12` 4.4절. 화면 확인은 `dev_mock.py --faction Horde` 또는 `--race Orc` 로 가짜 질문 상세의 값을 바꿔 본다.
+진영/종족 색은 그 옆의 `색상` 버튼으로 자동(기본) → 얼라이언스 → 호드 순환한다. 자동은 가장 최근 질문 상세의 캐릭터 종족, 없으면 진영, 그것도 없으면 얼라이언스다. `<html>` 에 `data-faction`(alliance|horde)과 `data-race`(종족을 알 때만)가 독립 속성으로 달리고, 지금 CSS 가 있는 것은 `data-faction="horde"` 뿐이다. 종족 판별은 `app.js` 의 `resolveRaceTheme` 한 곳. 계약은 `docs/12` 4.5절. 화면 확인은 `dev_mock.py --faction Horde` 또는 `--race Orc` 로 가짜 질문 상세의 값을 바꿔 본다.
 
 ## 화면 개발 (서버 없이)
 ```
