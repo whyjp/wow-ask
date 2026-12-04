@@ -177,7 +177,7 @@ def parse_frame(line: str) -> Frame | None:
     return Frame(sid, seq, kind, payload, len(MARKER) + len(rest))
 
 
-META_KEYS = ("zone", "subzone", "mapid", "x", "y", "xp", "talents", "group", "combat", "spec")
+META_KEYS = ("zone", "subzone", "mapid", "x", "y", "xp", "xpc", "xpm", "talents", "group", "combat", "spec")
 
 
 def query_input(p: dict) -> dict:
@@ -1449,6 +1449,7 @@ class AskService:
         self._local_class_ok = "--class" in src
         self._local_level_ok = "--level" in src
         self._local_profile_ok = "--profile" in src      # local_chain 진행 대조(프로필 읽기 전용)
+        self._local_xp_ok = "--xp-max" in src            # local_zone_xp 현재 경험치
         self.local_summary = local.summary() if local is not None else {"present": False}
         if local is not None:
             self.local_summary.update(chain_counts(getattr(local, "path", None)))
@@ -2792,6 +2793,10 @@ class AskService:
         lvl = q.get("level")  # validate_query 가 1~100 정수로 검증
         if isinstance(lvl, int) and not isinstance(lvl, bool) and 1 <= lvl <= 100 and self._local_level_ok:
             cfg["args"] += ["--level", str(lvl)]
+        m = q.get("meta") or {}
+        xpc, xpm = m.get("xpc"), m.get("xpm")          # validate_meta 가 짝·범위를 검증한 정수
+        if isinstance(xpc, int) and isinstance(xpm, int) and not isinstance(xpc, bool) and self._local_xp_ok:
+            cfg["args"] += ["--xp-cur", str(xpc), "--xp-max", str(xpm)]
         if pid and PID_RE.match(pid) and self.profiles is not None and self._local_profile_ok:
             try:
                 if self.profiles.exists(pid):

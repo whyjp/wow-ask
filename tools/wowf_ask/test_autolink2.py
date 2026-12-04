@@ -222,6 +222,18 @@ class LocalSkillGearTest(unittest.TestCase):
         e.svc._local_level_ok = False
         self.assertNotIn("--level", e.svc.local_mcp_for({"level": 27})["args"])
 
+    def test_local_mcp_xp_args(self):
+        e = self.svc()
+        e.svc.local_mcp = {"command": sys.executable, "args": ["local_mcp.py", "--db", "x"]}
+        e.svc._local_xp_ok = True
+        q = {"meta": {"xpc": 300, "xpm": 1000}}
+        self.assertEqual(e.svc.local_mcp_for(q)["args"][-4:], ["--xp-cur", "300", "--xp-max", "1000"])
+        self.assertNotIn("--xp-cur", e.svc.local_mcp_for({"meta": {"xp": 30}})["args"])          # 짝이 없으면 붙이지 않는다
+        self.assertNotIn("--xp-cur", e.svc.local_mcp_for({"meta": {"xpc": 300}})["args"])
+        self.assertNotIn("--xp-cur", e.svc.local_mcp_for({})["args"])
+        e.svc._local_xp_ok = False                                                                # 서버가 인자를 모르면 붙이지 않는다
+        self.assertNotIn("--xp-cur", e.svc.local_mcp_for(q)["args"])
+
 
 @unittest.skipUnless(REAL_DB.is_file(), "data/db/local.sqlite 없음")
 class RealDbSkillTest(unittest.TestCase):

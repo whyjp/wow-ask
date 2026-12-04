@@ -263,7 +263,8 @@ def sc_hunt_growth():
           == ("Orc", "Horde", "WARRIOR", "12", "koKR"), str(qf))
     check("hunt_growth: 프리셋도 메타 포함(zone/mapid/x/y/xp/talents/group/combat/profs/quests)",
           qf.get("zone") == "듀로타" and qf.get("subzone") == "센진 마을" and qf.get("mapid") == "1411" and qf.get("x") == "41.2"
-          and qf.get("y") == "66.5" and qf.get("xp") == "30" and qf.get("talents") == "3" and qf.get("spec") == "분노"
+          and qf.get("y") == "66.5" and qf.get("xp") == "30" and qf.get("xpc") == "300" and qf.get("xpm") == "1000"
+          and qf.get("talents") == "3" and qf.get("spec") == "분노"
           and qf.get("group") == "solo" and qf.get("combat") == "0" and qf.get("profs") == "채광:80,대장기술:75"
           and qf.get("quests") == "102,9,0,가시덩굴 골짜기 토벌~103,10,1,센진의 부탁; 100% = 확실|함 끝~104,8,0,멧돼지 사냥"
           and qf.get("ilvl") == "31" and qf.get("items") == "7413,2589,6125,2493" and qf.get("turn") == "1", str(qf))
@@ -544,7 +545,7 @@ def sc_meta_off():
     check("meta_off: 미리보기 '위치·상태 정보 없음'", "위치·상태 정보 없음" in ui(m, "preview"), ui(m, "preview"))
     ask_click(m, "hunt")
     qf = frames(m, "Q")[0]["fields"]
-    meta_keys = {"zone", "subzone", "mapid", "x", "y", "xp", "talents", "spec", "group", "combat", "profs", "quests", "ilvl", "items"}
+    meta_keys = {"zone", "subzone", "mapid", "x", "y", "xp", "xpc", "xpm", "talents", "spec", "group", "combat", "profs", "quests", "ilvl", "items"}
     check("meta_off: Q 에 메타 필드 없음", not (meta_keys & set(qf)), str(set(qf)))
     wait_idle(m)
     common("meta_off", m)
@@ -619,7 +620,7 @@ def sc_secret():
     m.slash("")
     ask_click(m, "hunt")
     qf = frames(m, "Q")[0]["fields"]
-    gone = ("race", "level", "zone", "mapid", "x", "y", "xp", "spec", "talents")
+    gone = ("race", "level", "zone", "mapid", "x", "y", "xp", "xpc", "xpm", "spec", "talents")
     check("secret: 감춘 필드 생략(race/level/zone/mapid/x/y/xp/spec/talents)", all(k not in qf for k in gone), str(qf))
     check("secret: 읽을 수 있는 필드는 유지(class/faction/subzone/profs)", qf.get("class") == "WARRIOR" and qf.get("faction") == "Horde"
           and qf.get("subzone") == "센진 마을" and qf.get("profs") == "채광:80,대장기술:75")
@@ -5567,6 +5568,16 @@ def indent_mock(name, raw=INDENT_RAW, refs=REFS):
     return m, lines
 
 
+STYLE_COLORS = ("ffc8a24a", "ffffd100", "ffc7c7cf", "ffeda55f")   # 항목 표지, 머리말, 골드(머리말과 같은 색), 실버, 코퍼 (UI/Wrap.lua A.COLOR_*)
+
+
+def unstyle(s):
+    """서식 색(표지, 머리말, 금액)만 벗긴다. 링크 색과 하이퍼링크 표식은 그대로."""
+    for c in STYLE_COLORS:
+        s = re.sub(r"\|c" + c + r"(.*?)\|r", r"\1", s)
+    return s
+
+
 def meas(m, s):
     fs = A(m).ui.measureFS
     fs.SetText(fs, L(s))
@@ -5596,9 +5607,11 @@ def sc_indent():
     msg = last_msg(m, ("bot",))
     check("indent: 애드온 CleanLines 후에도 '>' 접두 보존", [U(msg.lines[i]) for i in range(1, len(lines) + 1)] == lines)
     b = last_bubble(m, ("bot",))
-    body = text(b.body)
+    rawbody = text(b.body)
+    body = unstyle(rawbody)
     rows = body.split("\n")
-    check("indent: 헤딩/문장/단계 0 항목 줄은 전과 같음(첫 줄, 헤딩)", rows[0].startswith("먼저 ") and "[사냥터] 레벨 구간별로 추천하는 곳입니다" in rows,
+    rawrows = rawbody.split("\n")
+    check("indent: 헤딩/문장/단계 0 항목 줄은 전과 같음(첫 줄, 헤딩; 서식 색을 벗기면 원문, 헤딩 위 빈 줄 하나)", rows[0].startswith("먼저 ") and "[사냥터] 레벨 구간별로 추천하는 곳입니다" in rows,
           str(rows[:3]))
     i1 = next(i for i, r in enumerate(rows) if r.startswith("1) 엘윈"))
     i2 = next(i for i, r in enumerate(rows) if "· 재료는" in r)
@@ -5606,7 +5619,7 @@ def sc_indent():
     check("indent: 단계 0 < 단계 1 < 단계 2 앞 공백", lead_spaces(rows[i1]) == 0 and 0 < lead_spaces(rows[i2]) < lead_spaces(rows[i3]),
           str([lead_spaces(rows[i]) for i in (i1, i2, i3)]))
     cap = A(m).LINE_COLS * 16
-    wmax = max(meas(m, r) for r in rows[2:])      # 앞 두 줄은 문장/헤딩(엔진이 본문 폭으로 줄바꿈)
+    wmax = max(meas(m, r) for r in rows[3:])      # 앞 세 줄은 문장/빈 줄/헤딩(엔진이 본문 폭으로 줄바꿈)
     check("indent: 항목 줄 폭과 본문 폭이 상한(한글 38자) 이하", wmax <= cap and b.body._w <= cap and len(rows) > 7, f"{wmax} <= {cap}, {len(rows)} rows")
     # 걸이식: i1 항목의 이어진 줄 앞 공백 폭 == '1) ' 마커 폭(공백 폭 단위 오차)
     sp = meas(m, "가 가") - meas(m, "가가")
@@ -5615,22 +5628,22 @@ def sc_indent():
     check("indent: 이어진 줄이 마커 뒤 글자에 맞춰 정렬(걸이식, 오차 공백 반 칸)",
           cont is not None and abs(lead_spaces(cont) * sp - mk_w) <= sp / 2 + 0.01, f"{cont!r} {mk_w} {sp}")
     check("indent: 하이퍼링크/아이콘 덩어리는 줄 중간에서 끊기지 않음",
-          all(r.count("|H") == r.count("|h") // 2 and r.count("|c") == r.count("|r") for r in rows) and "|Hwfa:i:2589|h" in body,
-          str([r for r in rows if r.count("|H") * 2 != r.count("|h")]))
-    check("indent: 색 코드가 줄을 넘지 않음(줄마다 |c 와 |r 개수 같음)", all(r.count("|c") == r.count("|r") for r in rows))
+          all(r.count("|H") == r.count("|h") // 2 and r.count("|c") == r.count("|r") for r in rawrows) and "|Hwfa:i:2589|h" in body,
+          str([r for r in rawrows if r.count("|H") * 2 != r.count("|h")]))
+    check("indent: 색 코드가 줄을 넘지 않음(줄마다 |c 와 |r 개수 같음)", all(r.count("|c") == r.count("|r") for r in rawrows))
     check("indent: 높이 = 실제 줄 수 기준(GetStringHeight)", abs(b.bodyH - (len(rows) * 20 + (len(rows) - 1) * 3)) < 0.5, f"{b.bodyH} {len(rows)}")
     # 같은 줄 폭 상한: 큰 창에서도 상한 적용, 좁은 창에서는 말풍선 폭
     u = A(m).ui
     u.frame.SetSize(u.frame, 1500, 900)
     A(m).LayoutChat()
-    body2 = text(last_bubble(m, ("bot",)).body)
-    wmax2 = max(meas(m, r) for r in body2.split("\n")[2:])
+    body2 = unstyle(text(last_bubble(m, ("bot",)).body))
+    wmax2 = max(meas(m, r) for r in body2.split("\n")[3:])
     check("indent: 큰 창에서도 줄 폭 상한 유지", wmax2 <= cap and last_bubble(m, ("bot",)).body._w <= cap, f"{wmax2} <= {cap}")
     u.frame.SetSize(u.frame, 640, 520)
     A(m).LayoutChat()
     lay = u.layout[len(u.layout)]
-    body3 = text(last_bubble(m, ("bot",)).body)
-    wmax3 = max(meas(m, r) for r in body3.split("\n")[2:])
+    body3 = unstyle(text(last_bubble(m, ("bot",)).body))
+    wmax3 = max(meas(m, r) for r in body3.split("\n")[3:])
     check("indent: 좁은 창에서는 말풍선 안쪽 폭 이하", wmax3 <= lay.w - 20, f"{wmax3} <= {lay.w - 20}")
     layout_check("indent", m)
     common("indent", m)
@@ -5641,9 +5654,10 @@ def sc_indent_plain():
     plain = ["핵심 답 한 문장입니다.", "[소제목] 요점 한 문장", "1) 첫째 {i:2589}", "2) 둘째", "· 불릿"]
     m, lines = indent_mock("indent_plain", plain)
     check("indent_plain: 줄이 그대로 슬롯으로(표준형 불변)", lines == plain)
-    body = text(last_bubble(m, ("bot",)).body)
-    check("indent_plain: 짧은 줄은 줄바꿈/공백 추가 없이 전과 같은 모양", body.split("\n")[0] == plain[0] and body.split("\n")[1] == plain[1]
-          and body.split("\n")[3] == "2) 둘째" and body.split("\n")[4] == "· 불릿" and len(body.split("\n")) == 5, body)
+    body = unstyle(text(last_bubble(m, ("bot",)).body))
+    rows = body.split("\n")
+    check("indent_plain: 짧은 줄은 줄바꿈/공백 추가 없이 전과 같은 모양(서식 색을 벗기면 원문, 헤딩 위 빈 줄 하나만 늘어남)",
+          rows[:3] == [plain[0], "", plain[1]] and rows[4] == "2) 둘째" and rows[5] == "· 불릿" and rows[3].startswith("1) 첫째") and len(rows) == 6, body)
     common("indent_plain", m)
 
 
@@ -5656,7 +5670,7 @@ def sc_indent_guard():
     m.slash("")
     ask_click(m, "hunt")
     m.run_until(lambda mm: not S(mm).busy, 30)
-    rows = bot_body(m).split("\n")
+    rows = unstyle(bot_body(m)).split("\n")
     check("indent_guard: '>=', '> ' 로 시작하는 문장은 '>' 유지(단계 아님)", rows[0] == ">= 10레벨 이상" and rows[1] == "> 5이면 됩니다", str(rows))
     check("indent_guard: '>' 4개 이상 + 표지는 2단계로 상한", rows[2].lstrip(" ").startswith("· 깊은") and lead_spaces(rows[2]) > 0, str(rows))
     m.lua.execute(L("WowfAsk.LayoutAnswerLines = function() error('boom') end"))
@@ -5665,6 +5679,208 @@ def sc_indent_guard():
     check("indent_guard: LayoutAnswerLines 가 에러를 던지면 줄을 그대로 이은 기존 경로", body == "\n".join(lines), body)
     check("indent_guard: 폴백에서도 Lua 에러 없음(말풍선 배치 계속)", not m.lua_errors and A(m).ui.layout[len(A(m).ui.layout)].h > 0)
     common("indent_guard", m)
+
+
+# ---------------------------------------------------------------------------- 답 서식(목록·머리말·금액) 폴리싱 (계약 v13.4)
+# 사용자 질문 예시 '다음 레벨 성장' 답을 새 형식으로 쓴 것(모델이 쓰는 원형: 나열은 '- ' 줄). 백엔드 정규화를 거쳐 슬롯으로 간다.
+FORMAT_RAW = [
+    "28레벨에 새로 배우는 주문은 여섯 개입니다.",
+    "[새로 배우는 주문] 교관에게 배웁니다",
+    "- {s:116} 2레벨",
+    "- 마나 마노 창조 (Lv 28)",
+    "- 마나 보호막 (Lv 20) 2레벨",
+    "- 불태우기 (Lv 22) 2레벨, 이 주문은 설명이 길어서 한 줄에 다 들어가지 않으니 이어진 줄이 불릿 뒤 글자에 맞춰 정렬되어야 합니다",
+    "- 신비한 지능 3레벨",
+    "- 얼음창 2레벨",
+    "교관 기본 가격은 주문마다 55실버이고 6개 합계는 3골드 30실버입니다(평판 할인 미반영).",
+    "[준비물] 재료 {i:2589} 를 챙기세요",
+    "1) 첫째 5코퍼",
+    "2) 둘째",
+]
+
+
+def format_mock(name, raw=FORMAT_RAW):
+    return indent_mock(name, raw)
+
+
+def sc_format():
+    print("[format] 답 서식: '- ' 목록 -> 금색 불릿 + 걸이식, 머리말 색·위 간격, 목록 뒤 문장 간격, 번호 색, 금액 강조, 링크·버튼·툴팁 유지")
+    m, lines = format_mock("format")
+    # 백엔드: '- ' 는 표준 '· ' 로(두 번째 목록 경로를 만들지 않는다)
+    check("format: 백엔드 정규화 '- ' -> '· '(중첩 없음, 나머지 줄 불변)", lines[2:8] == ["· " + r[2:] for r in FORMAT_RAW[2:8]] and lines[0] == FORMAT_RAW[0]
+          and lines[8] == FORMAT_RAW[8] and lines[10] == FORMAT_RAW[10], str(lines))
+    b = last_bubble(m, ("bot",))
+    raw = text(b.body)
+    rrows = raw.split("\n")
+    rows = unstyle(raw).split("\n")
+    mark = "|c" + A(m).COLOR_MARK
+    head = "|c" + A(m).COLOR_HEAD + "["
+    # 줄 판정
+    bul = [r for r in rrows if r.startswith(mark + "·|r ")]
+    check("format: 불릿 줄 6개가 금색 불릿(A.BULLET) 표지로", len(bul) == 6 and U(A(m).BULLET) == "·", str(rrows))
+    check("format: 번호 줄은 숫자와 부호만 금색(뒤 공백 하나)", any(r.startswith(mark + "1)|r 첫째") for r in rrows) and any(r.startswith(mark + "2)|r 둘째") for r in rrows))
+    check("format: 머리말 둘은 라벨만 금색 대괄호", sum(1 for r in rrows if r.startswith(head)) == 2
+          and head + "새로 배우는 주문]|r 교관에게 배웁니다" in raw, str(rrows[:3]))
+    # 간격: 헤딩 위, 목록 뒤 문장 위에만 빈 줄 하나. 첫 줄과 불릿 사이, 불릿 사이에는 없다
+    blank = [i for i, r in enumerate(rows) if r == ""]
+    ih1 = next(i for i, r in enumerate(rows) if r.startswith("[새로 배우는 주문]"))
+    isent = next(i for i, r in enumerate(rows) if r.startswith("교관 기본 가격"))
+    ih2 = next(i for i, r in enumerate(rows) if r.startswith("[준비물]"))
+    check("format: 빈 줄은 헤딩 위, 목록 뒤 문장 위에만(각 하나, 맨 앞과 불릿 사이 없음)", blank == [ih1 - 1, isent - 1, ih2 - 1] and rows[0] != "" and rows[-1] != "", f"{blank} {ih1} {isent} {ih2}")
+    check("format: 헤딩 바로 아래 불릿 줄은 빈 줄 없이 이어짐", rows[ih1 + 1].startswith("·") and rows[ih2 + 1].startswith("1) 첫째"), str(rows[ih1:ih1 + 3]))
+    # 중첩 없음: 불릿 줄(이어진 줄 제외)은 앞 공백 0
+    items = [r for r in rows if r.startswith("·")]
+    check("format: 불릿 줄은 모두 같은 깊이(앞 공백 0, 중첩 없음)", len(items) == 6, str(items))
+    # 긴 줄: 걸이식 + 폭 상한 + 높이
+    il = next(i for i, r in enumerate(rows) if r.startswith("· 불태우기"))
+    cont = rows[il + 1]
+    sp = meas(m, "가 가") - meas(m, "가가")
+    mk_w = meas(m, "· 가") - meas(m, "가")
+    check("format: 긴 불릿의 이어진 줄이 불릿 뒤 글자에 맞춰 정렬(걸이식)", cont.startswith(" ") and abs(lead_spaces(cont) * sp - mk_w) <= sp / 2 + 0.01, f"{cont!r} {mk_w} {sp}")
+    cap = A(m).LINE_COLS * 16
+    check("format: 모든 항목 줄이 폭 상한(한글 38자) 이하", max(meas(m, r) for r in rows[ih1 + 1:isent - 1]) <= cap, str(max(meas(m, r) for r in rows[ih1 + 1:isent - 1])))
+    import math
+    nl = sum(max(1, math.ceil(meas(m, r) / b.body._w)) for r in rows)      # 엔진이 한 번 더 줄바꿈하는 문장 줄 포함(mock 근사)
+    check("format: 말풍선 본문 높이 = 실제 줄 수(빈 줄 포함) 기준", abs(b.bodyH - (nl * 20 + (nl - 1) * 3)) < 0.5 and nl >= len(rows), f"{b.bodyH} {nl} {len(rows)}")
+    # 금액 강조
+    check("format: 금액 골드/실버/코퍼를 단위마다 따로 화폐 색으로(55실버, 3골드, 30실버, 5코퍼)",
+          "|c" + A(m).COLOR_SILVER + "55실버|r" in raw and "|c" + A(m).COLOR_GOLD + "3골드|r" in raw and "|c" + A(m).COLOR_SILVER + "30실버|r" in raw
+          and "|c" + A(m).COLOR_COPPER + "5코퍼|r" in raw, raw[-300:])
+    check("format: 색 코드가 줄을 넘지 않음(줄마다 |c 와 |r 개수 같음)", all(r.count("|c") == r.count("|r") for r in rrows))
+    # 링크: 불릿 줄 안 토큰도 하이퍼링크, 버튼 줄, 툴팁
+    check("format: 불릿/번호 줄 안의 링크 토큰이 하이퍼링크로(끊기지 않음)", any(r.startswith(mark) and "|Hwfa:s:116|h" in r and r.count("|H") * 2 == r.count("|h") for r in rrows)
+          and any("|Hwfa:i:2589|h" in r and r.count("|H") * 2 == r.count("|h") for r in rrows))
+    check("format: 링크 아이콘 버튼 줄은 그대로(참조 개수만큼 버튼)", b.chips is not None and len(b.chips) == len(REFS))
+    fr = b.frame
+    fr._scripts.OnHyperlinkEnter(fr, "wfa:s:116")
+    tt = [U(x) for x in m.mock.tt.values()]
+    check("format: 불릿 줄 안 스펠 링크 툴팁이 동작", any("116" in t or "spell" in t for t in tt), str(tt))
+    # 금액은 링크/색 안에서는 칠하지 않는다(직접 호출)
+    em = A(m).EmphasizeMoney
+    s_in = L("|Hwfa:i:1|h|cff9de89d[5골드 광석]|r|h 와 3골드")
+    out = U(em(s_in))
+    check("format: 링크 이름과 색 구간 안의 '5골드'는 그대로, 바깥 '3골드'만 강조", out.count("5골드 광석]|r|h") == 1 and "|c" + A(m).COLOR_GOLD + "3골드|r" in out and out.count("|cff") == 2, out)
+    check("format: 숫자 없는 '골드'와 '1,200골드' 처리", U(em(L("골드를 모으세요"))) == "골드를 모으세요" and "|c" + A(m).COLOR_GOLD + "1,200골드|r" in U(em(L("총 1,200골드"))))
+    # 머리말 판정 경계
+    def sh(x):
+        r = A(m).SplitHeading(L(x))
+        return None if r is None else r[0]
+    check("format: 머리말 판정(24자 이하, 중괄호·대괄호 중첩 제외, 대괄호만 있는 줄은 요점 없음)",
+          U(sh("[소제목] 요점")) == "소제목" and sh("[" + "가" * 25 + "] 길다") is None and sh("[{s:116}] 토큰") is None
+          and sh("앞 [소제목] 뒤") is None and U(sh("[소제목]")) == "소제목" and U(sh("[" + "가" * 24 + "] 경계")) == "가" * 24, "")
+    # 불릿 글리프 바꾸기(/run WowfAsk.BULLET = "•")
+    m.lua.execute(L('WowfAsk.BULLET = "\\226\\128\\162"'))
+    A(m).LayoutChat()
+    raw2 = text(last_bubble(m, ("bot",)).body)
+    check("format: A.BULLET 을 바꾸면 다음 배치부터 새 글리프", raw2.count(mark + "•|r ") == 6 and "|c" + A(m).COLOR_MARK + "·|r" not in raw2, raw2[:200])
+    m.lua.execute(L('WowfAsk.BULLET = "\\194\\183"'))
+    A(m).LayoutChat()
+    # 창 크기: 넓게/좁게
+    u = A(m).ui
+    for w, h in ((1500, 900), (640, 520), (860, 600)):
+        u.frame.SetSize(u.frame, w, h)
+        A(m).LayoutChat()
+        bb = last_bubble(m, ("bot",))
+        rr = unstyle(text(bb.body)).split("\n")
+        lay = u.layout[len(u.layout)]
+        check(f"format: 창 {w}x{h}에서도 항목 줄 폭이 상한/말풍선 폭 이하, 빈 줄 구조 유지",
+              max(meas(m, r) for r in rr[ih1 + 1:isent - 1]) <= min(cap, lay.w - 20) and rr.count("") == 3 and bb.bodyH > 0,
+              f"{max(meas(m, r) for r in rr[ih1 + 1:isent - 1])} <= {min(cap, lay.w - 20)}")
+        layout_check(f"format_{w}", m)
+    # 투명 모드: 켜도 본문 서식 유지, 링크만 꺼짐, 해제하면 복원
+    u.ghostBtn.Click(u.ghostBtn)
+    check("format: 투명 모드 ON 에서도 같은 서식 본문, 본문 프레임 링크 꺼짐", A(m).ui.ghost is True and not last_bubble(m, ("bot",)).frame._hyper
+          and text(last_bubble(m, ("bot",)).body).count(mark) >= 6)
+    u.ghostBtn.Click(u.ghostBtn)
+    check("format: 투명 모드 해제 -> 링크 복원", A(m).ui.ghost is False and last_bubble(m, ("bot",)).frame._hyper)
+    layout_check("format_ghost", m)
+    common("format", m)
+
+
+def sc_format_edge():
+    print("[format_edge] 서식 경계: 연속 머리말, 빈 항목, 항목만 있는 답, 폭을 못 잴 때, 계산 실패 폴백")
+    raw = ["[가] 하나", "[나] 둘", "- 항목", "- 항목 둘", "[다]", "문장", "문장 둘", "- 마지막 항목"]
+    m, lines = format_mock("format_edge", raw)
+    rows = unstyle(bot_body(m)).split("\n")
+    check("format_edge: 연속 머리말과 목록 뒤 문장은 각각 빈 줄 하나, 문장끼리는 없음",
+          rows == ["[가] 하나", "", "[나] 둘", "· 항목", "· 항목 둘", "", "[다]", "문장", "문장 둘", "· 마지막 항목"], str(rows))
+    check("format_edge: 요점 없는 머리말 '[다]'는 뒤에 공백이 붙지 않음", "|c" + A(m).COLOR_HEAD + "[다]|r\n" in bot_body(m))
+    # 항목만 있는 답: 맨 앞에 빈 줄 없음
+    m2, _ = format_mock("format_only_items", ["- 하나", "- 둘", "- 셋"])
+    rows2 = unstyle(bot_body(m2)).split("\n")
+    check("format_edge: 항목만 있는 답은 빈 줄 없이 줄마다 불릿", rows2 == ["· 하나", "· 둘", "· 셋"], str(rows2))
+    # 폭을 못 재면(측정 폭 0) 걸이식 없이 표지 색만
+    m2.lua.execute(L("local f = WowfAsk.ui.measureFS; f.GetStringWidth = function() return 0 end"))
+    A(m2).LayoutChat()
+    body = bot_body(m2)
+    check("format_edge: 폭을 못 재면 줄바꿈 없이 표지 색과 항목 줄 유지, Lua 에러 없음", body.count("|c" + A(m2).COLOR_MARK) == 3 and not m2.lua_errors, body)
+    # 계산 실패 -> 기존 경로(평문 줄 잇기)
+    m.lua.execute(L("WowfAsk.EmphasizeMoney = function() error('boom') end"))
+    A(m).LayoutChat()
+    check("format_edge: 서식 함수가 에러를 던지면 기존 경로(줄을 그대로 이음), 말풍선 높이 유지", bot_body(m) == "\n".join(lines) and A(m).ui.layout[len(A(m).ui.layout)].h > 0, bot_body(m)[:120])
+    common("format_edge", m)
+
+
+# 사용자 질문 예시('다음 레벨 성장')를 새 형식으로 쓴 답(docs/11 31.4 샘플과 같다)
+GROWTH_RAW = [
+    "28레벨에는 새 주문 여섯 개를 교관에게서 배웁니다.",
+    "[새로 배우는 주문] 28레벨에 습득하는 주문입니다",
+    "- 눈보라 (Lv 20) 2레벨",
+    "- 마나 마노 창조 (Lv 28)",
+    "- 마나 보호막 (Lv 20) 2레벨",
+    "- 불태우기 (Lv 22) 2레벨",
+    "- 신비한 지능 3레벨",
+    "- 얼음창 2레벨",
+    "교관 기본 가격은 주문마다 55실버이고 6개 합계는 3골드 30실버입니다(평판 할인 미반영).",
+]
+
+
+def sc_format_growth():
+    print("[format_growth] 사용자 예시 '다음 레벨 성장' 답을 새 형식으로: 한 줄 쉼표 문장 -> 불릿 6줄 + 머리말 + 금액")
+    m, lines = format_mock("format_growth", GROWTH_RAW)
+    b = last_bubble(m, ("bot",))
+    raw = text(b.body)
+    rows = unstyle(raw).split("\n")
+    check("format_growth: 줄 구성(문장, 빈 줄, 머리말, 불릿 6, 빈 줄, 문장)", rows == [
+        GROWTH_RAW[0], "", GROWTH_RAW[1]] + ["· " + r[2:] for r in GROWTH_RAW[2:8]] + ["", GROWTH_RAW[8]], str(rows))
+    check("format_growth: 불릿 6개 금색, 머리말 금색, 실버/골드/실버 금액 색",
+          raw.count("|c" + A(m).COLOR_MARK + "·|r ") == 6 and "|c" + A(m).COLOR_HEAD + "[새로 배우는 주문]|r" in raw
+          and raw.count("|c" + A(m).COLOR_SILVER) == 2 and raw.count("|c" + A(m).COLOR_GOLD) == 2, raw)   # 골드 색은 머리말(같은 색)과 3골드
+    layout_check("format_growth", m)
+    common("format_growth", m)
+    if os.environ.get("WFA_PRINT_SAMPLE"):
+        print("---- RAW"); print(raw); print("---- PLAIN"); print("\n".join(rows)); print(f"bodyH={b.bodyH} bodyW={b.body._w}")
+
+
+def sc_format_status():
+    print("[format_status] 줄 머리 상태 표지는 머리말이 아니다(빈 줄·금색 없음), 진짜 머리말은 그대로. 소수·범위 금액")
+    raw = ["[진행 중] {q:7777}", "[지금 받을 수 있음] {q:8888}", "[레벨이 모자라 대기] {q:7777}", "[완료] 디딤돌", "[대기]",
+           "[가는 길] 엘윈 숲으로 가세요", "[새로 배우는 주문]", "- 눈보라 2레벨"]
+    m, lines = format_mock("format_status", raw)
+    b = last_bubble(m, ("bot",))
+    rawbody = text(b.body)
+    rows = unstyle(rawbody).split("\n")
+    head = "|c" + A(m).COLOR_HEAD + "["
+    check("format_status: 상태 표지 줄 5개는 연달아 붙고(빈 줄 없음) 금색 머리말이 아니다", [i for i, r in enumerate(rows) if r == ""] == [5, 7]
+          and rows[6].startswith("[가는 길]") and rows[8] == "[새로 배우는 주문]" and rows[9].startswith("· 눈보라") and sum(1 for r in rawbody.split("\n") if r.startswith(head)) == 2, str(rows))
+    check("format_status: 진짜 머리말 둘(가는 길, 새로 배우는 주문)만 줄 머리 금색", [r for r in rawbody.split("\n") if r.startswith(head)] == [head + "가는 길]|r 엘윈 숲으로 가세요", head + "새로 배우는 주문]|r"])
+    check("format_status: 상태 표지 줄의 토큰 링크는 그대로", rawbody.count("|Hwfa:q:7777|h") == 2 and rawbody.count("|Hwfa:q:8888|h") == 1)
+    sh = A(m).SplitHeading
+    def hd(x):
+        r = sh(L(x))
+        return None if r is None else U(r[0])
+    check("format_status: SplitHeading 판정(상태 낱말, 라벨 뒤 토큰은 제외 / 일반 라벨은 머리말)",
+          hd("[진행 중] {q:1}") is None and hd("[완료]") is None and hd("[대기] 문장") is None and hd("[아무거나] {g:5}") is None
+          and hd("[가는 길] 문장") == "가는 길" and hd("[진행 중인 퀘스트] 문장") == "진행 중인 퀘스트" and hd("[새로 배우는 주문]") == "새로 배우는 주문")
+    em = A(m).EmphasizeMoney
+    g, s_, c = "|c" + A(m).COLOR_GOLD, "|c" + A(m).COLOR_SILVER, "|c" + A(m).COLOR_COPPER
+    def mo(x):
+        return U(em(L(x)))
+    check("format_status: 소수·범위 금액은 숫자 전체를 한 덩어리로", mo("1.5골드") == g + "1.5골드|r" and mo("25-30골드") == g + "25-30골드|r"
+          and mo("5~10실버") == s_ + "5~10실버|r" and mo("1,200골드") == g + "1,200골드|r" and mo("약 3.5코퍼입니다") == "약 " + c + "3.5코퍼|r입니다", mo("25-30골드"))
+    check("format_status: 앞쪽 부호·마침표와 숫자 없는 단위는 칠하지 않음, 두 단위 연속",
+          mo("-골드") == "-골드" and mo("끝.골드") == "끝.골드" and mo("3골드 30실버") == g + "3골드|r " + s_ + "30실버|r", mo("3골드 30실버"))
+    common("format_status", m)
 
 
 SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt_growth), ("cache", sc_cache),
@@ -5686,7 +5902,8 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("localdb", sc_localdb), ("zorder", sc_zorder), ("drag", sc_drag), ("threads", sc_threads), ("threads_limits", sc_threads_limits), ("thread_panel", sc_thread_panel), ("ghost", sc_ghost), ("ghost_readonly", sc_ghost_readonly),
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
              ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules),
-             ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard)]
+             ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard),
+             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status)]
 
 
 def main():

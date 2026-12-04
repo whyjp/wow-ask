@@ -50,6 +50,7 @@ import overrides as OV  # noqa: E402
 import reward_links as RL  # noqa: E402
 import validate as VD  # noqa: E402
 import roaming as RM  # noqa: E402
+import questxp as QX  # noqa: E402
 
 LOCK_PATH = HERE / "SOURCES.lock.json"
 RAW_DIR = REPO_ROOT / "data" / "db" / "raw"
@@ -71,7 +72,7 @@ QDB_FILES = [
     "src/meta/questMeta.lua", "src/meta/npcMeta.lua", "src/meta/itemMeta.lua", "src/meta/objectMeta.lua",
     "support/Forever/Zones/areaIdToUiMapId.lua",
     "support/Forever/Zones/dungeons.lua",          # OpenMap 던전 입구가 어느 존 지도에 속하는지 가르는 참고(openmap.py)
-] + DL.ENUM_FILES + DL.DELTA_FILES                  # 델타 계층(delta.py): 심볼 enum 4개 + Base/Traces/Fixes 파일
+] + QX.QX_FILES + DL.ENUM_FILES + DL.DELTA_FILES                  # 델타 계층(delta.py): 심볼 enum 4개 + Base/Traces/Fixes 파일
 QUESTIE_FILES = ["LICENSE.md"]
 
 KINDS = ("quest", "npc", "item", "object")
@@ -1276,6 +1277,21 @@ def apply_wowsims(lock: dict, raw_dir: Path, db_path: Path, log=print) -> dict:
     return rep
 
 
+def apply_questxp(lock: dict, raw_dir: Path, db_path: Path, log=print) -> dict:
+    """퀘스트 경험치 단계(questxp.py): 잠긴 QuestieDB sha 의 XP 파일 둘로 `quest_xp` 표를 만든다. 잠금·캐시에 없으면 건너뜀."""
+    q = lock["sources"][0]
+    have = {f["path"] for f in q["files"]}
+    if not all(p in have for p in QX.QX_FILES):
+        return {"skipped": "잠금에 QuestXP 파일 없음(SOURCES.lock.json 에 support/Forever/QuestXP 두 파일)"}
+    try:
+        txt = [raw_path(q["repo"], q["sha"], p, raw_dir).read_bytes().decode("utf-8") for p in QX.QX_FILES]
+    except OSError:
+        return {"skipped": "QuestXP 원본 캐시 없음(build --questxp)"}
+    rep = QX.apply(db_path, txt[0], txt[1], q["sha"])
+    log(f"  quest_xp: {rep['rows']}행, 퀘스트 {rep.get('quests_with_xp')}/{rep.get('quests_total')} 연결")
+    return rep
+
+
 def pin_foreverdb(lock: dict, lock_path: Path, update: bool = False, log=print) -> dict:
     """잠금에 forever-db 릴리스가 없거나 update 이면 지금 latest 릴리스(버전, 커밋, sha256)로 고정하고,
     같은 커밋의 라이선스 파일 4개를 sources 에 고정한다."""
@@ -1476,12 +1492,13 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
               wago: bool = False, wago_fetch=None, wiki_dir: Path = CU.WIKI_DIR, curated: bool = False, openmap: bool = False,
               leatrix: bool = False, game_root=None, no_leatrix: bool = False, titles: bool = False,
               titles_path: Path | None = None, wowsims: bool = False, training: bool = False,
-              foreverdb: bool = False) -> dict:
+              foreverdb: bool = False, questxp: bool = False) -> dict:
     """build: QuestieDB 단계(+ wago 캐시가 잠금대로 있으면 오프라인으로 wago 재적용 + 위키 chain 재적용) → 애드온.
     build --wago: wago 단계만(기존 SQLite 에 추가, 필요한 CSV 만 받음) → 애드온.
     build --curated: 위키 chain 블록만 기존 SQLite 에 다시 적용(네트워크·애드온 없음).
     build --wowsims: wowsims/forever(MIT) 고정 sha 의 파일 4개를 받아 items 의 능력치·무기 피해만 다시 채운다(--update 면 HEAD 로 재고정).
       전체 build 와 build --wago 도 wago 다음에 캐시된 파일로 이 단계를 다시 한다(wago 가 items 를 다시 쓰므로).
+    build --questxp: QuestieDB 고정 sha 의 QuestXP 파일 둘을 받아(대개 캐시) quest_xp 표만 기존 SQLite 에 다시 만든다(전체 build 도 한다).
     build --training: What's Training(MIT) 고정 sha 의 파일 23개를 받아 trainer_spells/quest_spells/profession_spells 만 다시 만든다(--update 면 HEAD).
     build --openmap: OpenMap 고정 sha 의 파일 3개를 받아 zone_levels/dungeon_entrances 만 다시 만든다(--update 면 HEAD 로 재고정).
       전체 build 와 build --wago 도 끝에서 캐시된 OpenMap 파일로 이 표를 다시 만든다(areas/dungeons 가 바뀌므로).
@@ -1518,6 +1535,12 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         out["reward_links"] = RL.apply(db_path, log=log)
         out["overrides"] = OV.apply_sync(db_path)
         out["validate"] = apply_validate(lock, raw_dir, db_path, log, game_root)
+        out["seconds"] = round(time.time() - t0, 1)
+        return out
+    if questxp:
+        lock = load_lock(lock_path)
+        out["fetch"] = fetch_sources(lock, raw_dir, log, fetch)         # 대부분 캐시. QuestXP 파일 둘이 잠금에 있어야 한다
+        out["questxp"] = apply_questxp(lock, raw_dir, db_path, log)
         out["seconds"] = round(time.time() - t0, 1)
         return out
     if training:
@@ -1568,6 +1591,7 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
                 "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
         out.update({"fetch": fs, "fetch_seconds": round(t1 - t0, 1), "report": t["report"]})
         write_sqlite(t, dict(meta, report=json.dumps(t["report"], ensure_ascii=False)), db_path)
+        out["questxp"] = apply_questxp(lock, raw_dir, db_path, log)    # 퀘스트 경험치(quests 가 만들어진 직후)
         out["wago"] = apply_wago(lock, raw_dir, db_path, False, None, log, network=False)
         out["wowsims"] = apply_wowsims(lock, raw_dir, db_path, log)
         out["foreverdb"] = apply_foreverdb(lock, raw_dir, db_path, log)
@@ -1827,6 +1851,7 @@ def main(argv=None) -> int:
     b.add_argument("--foreverdb", action="store_true", help="forever-db(GPL-3.0) 릴리스로 드롭 확률·판매처·이동망·포에버 전용 행만 적용(--update: latest 로 재고정)")
     b.add_argument("--training", action="store_true", help="What's Training(MIT) 포에버 교관 주문·전문기술 비용·레벨만 받아 기존 SQLite 에 적용(--update: HEAD 로 재고정)")
     b.add_argument("--wowsims", action="store_true", help="wowsims/forever(MIT) 아이템 능력치·무기 피해만 받아 기존 SQLite 에 적용(--update: HEAD 로 재고정)")
+    b.add_argument("--questxp", action="store_true", help="QuestieDB 고정 sha 의 QuestXP 파일 둘로 quest_xp 표만 기존 SQLite 에 다시 만듦")
     b.add_argument("--openmap", action="store_true", help="OpenMap(MIT) 지역 레벨대·던전 입구만 받아 기존 SQLite 에 적용(--update: HEAD 로 재고정)")
     sub.add_parser("check")
     sub.add_parser("validate", help="교차 검증(value_conflicts) 다시 계산해 규칙별 상태와 예시 출력(DB 를 쓰지 않음)")
@@ -1835,7 +1860,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     try:
         if a.cmd == "build":
-            print(json.dumps(cmd_build(a.update, a.only, wago=a.wago, curated=a.curated, openmap=a.openmap, leatrix=a.leatrix, game_root=a.game_root, no_leatrix=a.no_leatrix, titles=a.titles, wowsims=a.wowsims, training=a.training, foreverdb=a.foreverdb), ensure_ascii=False, indent=1))
+            print(json.dumps(cmd_build(a.update, a.only, wago=a.wago, curated=a.curated, openmap=a.openmap, leatrix=a.leatrix, game_root=a.game_root, no_leatrix=a.no_leatrix, titles=a.titles, wowsims=a.wowsims, training=a.training, foreverdb=a.foreverdb, questxp=a.questxp), ensure_ascii=False, indent=1))
         elif a.cmd == "validate":
             vok, vmsgs, rep_ = check_validation()
             print("\n".join(vmsgs))

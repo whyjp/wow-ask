@@ -127,6 +127,13 @@ class ParserTest(unittest.TestCase):
         bad = cr.validate_query(sv.query_input({**BASE_Q, "x": "500", "group": "guild", "xp": "abc"}))
         self.assertEqual(bad["meta"], {})  # 잘못된 메타는 무시, 오류 아님
 
+    def test_query_input_xp_pair(self):
+        """v13.5: 프레임의 xpc, xpm 이 메타로 들어가고(문자열 → 정수) 짝이 틀리면 버려진다."""
+        ok = cr.validate_query(sv.query_input({**BASE_Q, "xp": "30", "xpc": "300", "xpm": "1000"}))
+        self.assertEqual((ok["meta"]["xp"], ok["meta"]["xpc"], ok["meta"]["xpm"]), (30, 300, 1000))
+        bad = cr.validate_query(sv.query_input({**BASE_Q, "xpc": "3000", "xpm": "1000"}))
+        self.assertEqual(bad["meta"], {})
+
 
 class SlotTest(unittest.TestCase):
     def setUp(self):

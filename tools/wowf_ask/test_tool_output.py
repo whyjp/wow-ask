@@ -183,9 +183,10 @@ class Entrance(Base):
 class ListTool(Base):
     def test_appended_at_end_and_short(self):
         names = [t["name"] for t in LM.TOOLS]
-        self.assertEqual(names[-1], "local_list")
-        self.assertEqual(names[-3:-1], ["local_distance", "local_route"])            # 기존 도구 위치 불변
-        self.assertLess(len(LM.TOOLS[-1]["description"]), 220)
+        i = names.index("local_list")
+        self.assertEqual(names[i - 2:i], ["local_distance", "local_route"])          # 기존 도구 위치 불변
+        self.assertEqual(names[i + 1:], ["local_zone_xp"])                            # 그 뒤에 local_zone_xp 만 더해졌다
+        self.assertLess(len(LM.TOOLS[i]["description"]), 220)
 
     def test_dungeons_by_level(self):
         err, d = self.call("local_list", {"kind": "dungeon", "level_min": 44, "level_max": 58}, faction="Alliance")

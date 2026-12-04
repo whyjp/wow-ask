@@ -1703,6 +1703,7 @@
     const m = /^(>+)((?:\d{1,2}\)|·).*)$/s.exec(t);   // 바로 뒤에 표준 표지가 올 때만 단계(`>= 10` 같은 문장은 그대로)
     return m ? { level: Math.min(m[1].length, 2), text: m[2] } : { level: 0, text: t };
   }
+  const STATUS_LABELS = new Set(['진행 중', '완료', '완료 가능', '받을 수 있음', '지금 받을 수 있음', '받을 수 없음', '대기', '레벨이 모자라 대기', '선행 필요', '불가']);   // 애드온 A.STATUS_LABELS 와 같게 유지
   function lineKind(text) {
     const { level, text: t } = splitLevel(text);
     let m = /^\s*(\d{1,2})[.)]\s+(.*)$/s.exec(t);
@@ -1710,7 +1711,7 @@
     m = /^\s*[·•\-*]\s+(.*)$/s.exec(t);
     if (m) return { kind: 'ul', mark: '·', body: m[1], level };
     m = /^\s*\[([^\]\r\n]{1,24})\]\s*(.*)$/s.exec(t);
-    if (m) return { kind: 'head', label: m[1], body: m[2], level: 0 };
+    if (m && !m[2].startsWith('{') && !STATUS_LABELS.has(m[1])) return { kind: 'head', label: m[1], body: m[2], level: 0 };   // 상태 표지('[진행 중] {q:1}')는 머리말이 아니다(애드온 Wrap.lua 와 같은 규칙)
     return { kind: 'p', body: t, level };
   }
 

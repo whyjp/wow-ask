@@ -55,6 +55,13 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collec
 - `/wfa poi`: 기존 진단 + `순회(전체|현재 지도): 찾은 퀘스트 N/로그 M, 지도 K개, Xms`, `지도별 핀 상위: map:n, …`(5개). `/wfa poi all`: 강제 전체 순회를 시작하고 끝나면 요약을 출력(수집이 꺼져 있으면 보내지 않고 순회만).
 
 
+## v13.4 답 서식 폴리싱 (계약 31절) — 새 Lua 파일 없음
+- 답 줄 중 `· `(백엔드가 `- `, `*`, `•` 를 이것으로 통일), `1) ` 로 시작하는 줄은 항목, `[소제목] 요점` 은 머리말이다. 항목 표지는 금색, 이어진 줄은 표지 뒤 글자에 맞춘다(걸이식).
+- 머리말 라벨은 금색이고 첫 줄이 아니면 위에 빈 줄 하나, 목록이 끝나고 이어지는 문장 위에도 빈 줄 하나가 들어간다. 항목 사이에는 빈 줄이 없다.
+- `3골드`, `30실버`, `5코퍼` 같은 금액은 단위마다 화폐 색(링크·색 구간 안은 제외)이다.
+- 색은 렌더 시점에만 붙고 저장·슬롯 텍스트는 평문이다. 불릿 글리프는 `WowfAsk.BULLET`(기본 `·`)이라 게임에서 `/run WowfAsk.BULLET = "•"` 로 바꿔 볼 수 있다(`•` 글꼴 지원은 `[미검증]`).
+- 서식 함수가 실패하면 줄을 그대로 잇는 기존 경로로 돌아간다. 시험: `format`, `format_edge`, `format_growth`, `format_status`(오프라인 테스트 절).
+
 ## v13.0 퀘스트 제목 수집 COLLECT (계약 27절) — 새 파일 `Query/Collect.lua`
 - 백엔드가 요청하는 **고정 수집 루틴**이다(전용 동사 COLLECT, 슬롯 레코드 `status="collect"`). 임의 API 실행 통로가 아니고 일반 RPC 규칙(`Rpc.lua`, `Request*` 거부)은 그대로다. 호출 API 는 `C_QuestLine.RequestQuestLinesForMap`, `GetAvailableQuestLines`, `GetQuestLineQuests`, `C_QuestLog.GetQuestsOnMap`, `RequestLoadQuestByID`, `GetTitleForQuestID` 6개뿐(`A.COLLECT_API` 하드코딩, 존재 검사 뒤 `pcall`).
 - 흐름: HELLO 뒤 `A.CollectSchedule()` 가 12초/10분/30분에 `CP` 프레임(수집 확인, 슬롯 1~2칸)을 보내고, 백엔드 응답에 `maps`(≤40)가 있으면 지도마다 요청 → 읽기 → 제목 `nil` 은 `RequestLoadQuestByID` 최대 3회 → `QT`(제목 조각 ≤2800바이트)·`QS`(진행) 프레임으로 스트리밍한다. 질문 중·전투 중·로딩 화면·월드 진입 8초 동안은 호출하지 않고 일시 중지한다. 지도 20초, 전체 600초 한도.
@@ -89,6 +96,7 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collec
 | `UI/Drag.lua` | **신규(TOC 추가 → 게임 재시작 필요)**. 창·아이콘 이동과 크기조절을 커서 델타로 직접 구현(`A.DragBegin/DragTick/DragEnd`), 화면 보정(`A.ClampPos`), `/wask dragdebug` |
 | `UI/Window.lua` | 창 골격(헤더, 입력 줄, 옵션, 상태 줄, 크기 조절), 레이아웃(`A.Layout`, `A.ChatRect`), `A.Refresh`, 열기·전송 핸들러 |
 | `UI/Bubbles.lua` | 말풍선 생성·측정·배치(`A.LayoutChat`), 진행 말풍선 |
+| `UI/Wrap.lua` | 답 줄 서식(v13.4): 항목·번호 표지 색, `[소제목]` 머리말 색과 위 간격, 금액 색, 들여쓰기 단계와 걸이식 줄바꿈(v13.2) |
 | `UI/Refs.lua` | 참조 버튼, 본문 링크, 툴팁, 퀘스트 상태 아이콘·지도 바로가기 |
 | `UI/Scroll.lua` | 대화 스크롤과 스크롤바, 대화 변경 알림 |
 | `UI/Launcher.lua` | 실행 아이콘 |
@@ -120,7 +128,7 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collec
   - `HELLO`: 첫 `PLAYER_ENTERING_WORLD` 2초 뒤. 필드는 `build`, `slots=256`, `ver`, `slots_loaded`, `t_epoch`. 이전 세션 기록이 있으면 `reload_before`, `reload_after`를 더한다.
   - `Q`: 기본 필드 `qid`(`<sid>-<n>`), `intent`, `race`, `faction`, `class`, `level`, `locale`, `slot`, `t_epoch`. 여기에 `text`(ask일 때)와 메타 필드가 붙는다.
   - `GIVEUP`: `qid`, `reason`(`timeout`/`slots`/`cancel`).
-- **메타 필드**: zone, subzone, mapid, x, y, xp, talents, spec, group, combat, profs, quests. 값이 없거나 불확실하면 필드를 생략한다(빈 문자열도 보내지 않는다). 프레임이 3500바이트를 넘으면 quests, profs, text 순으로 줄인다.
+- **메타 필드**: zone, subzone, mapid, x, y, xp, xpc, xpm(현재 경험치와 이번 레벨 필요 경험치, 정수 짝, v13.5), talents, spec, group, combat, profs, quests. 값이 없거나 불확실하면 필드를 생략한다(빈 문자열도 보내지 않는다). 프레임이 3500바이트를 넘으면 quests, profs, text 순으로 줄인다.
 
 ## 퀘스트 보기, 본문 링크, 스크롤바 — 새 Lua 파일 없음
 - **본문 링크**: 토큰을 `|Hwfa:<k>:<id>|h<아이콘> |cff..[이름]|r|h`로 바꿔 버튼과 같은 색의 대괄호 하이퍼링크로 보인다(plain text 이름이 남지 않는다).
@@ -448,3 +456,4 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collec
   - fallback(모던 API가 없을 때 폴백 경로), secret(감춘 값을 버리고 필드 생략, 감춘 값을 연결·비교하면 mock이 에러를 낸다)
   - widgets(BackdropTemplate, WHITE8X8, UIPanelCloseButton, 위젯 템플릿)
   - zorder(UI 층 순서: 모든 프레임의 strata/level이 `A.Z`와 일치, 기억 패널 > 말풍선·대화 영역, 패널 자식 > 패널, 패널이 열린 동안 늦게 생긴 말풍선도 아래, 가림막의 마우스·휠 흡수와 덮는 범위, 닫기 3경로, 창 크기·UIParent 크기 무관). mock은 strata 상속, 생성 시 부모 level+1, 부모 level 비전파, `SetScrollChild`의 level 상승, 템플릿 하위 프레임(`MOCK.templateSub`)을 흉내 낸다.
+  - indent, indent_plain, indent_guard(v13.2 들여쓰기·걸이식 줄바꿈), format, format_edge, format_growth, format_status(v13.4 답 서식: 목록·머리말·금액 색, 빈 줄 간격, 링크·버튼·투명 모드·창 크기 유지)

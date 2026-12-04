@@ -206,7 +206,8 @@ QUEST_HARNESS = (
 GROWTH_HARNESS = (
     " [성장 하네스] 기술, 특성, 레벨업 질문은 플레이어 레벨과 직업, 현재 찍은 상태를 근거로 한다. 습득 레벨이 플레이어 레벨 이하인 것만 지금 배울 수 있다고 하고, "
     "더 높은 것은 다음 목표로 쓴다. 랭크는 지금 쓸 수 있는 최고 랭크와 다음 랭크 습득 레벨을 같이 쓴다. 특성은 선행 관계와 남은 포인트로 가능한 선택지만 말하고 "
-    "추천 순위는 근거가 있을 때만 말한다. 클라이언트에 있어도 서버에서 열리지 않은 콘텐츠는 열렸는지 불확실하다고 밝힌다. ")
+    "추천 순위는 근거가 있을 때만 말한다. 클라이언트에 있어도 서버에서 열리지 않은 콘텐츠는 열렸는지 불확실하다고 밝힌다. "
+    "지역 퀘스트 경험치로 레벨업까지 남은 %를 말할 때는 local_zone_xp 의 summary 값만 쓰고 몹 사냥 경험치는 포함하지 않았다고 밝힌다. ")
 GEAR_HARNESS = (
     " [장비 하네스] 장비와 아이템은 아이템 레벨과 필요 레벨, 직업이 쓸 수 있는 종류인지, 어디서 얻는지(드롭, 상인, 퀘스트 보상, 제작)를 함께 쓴다. "
     "플레이어가 입고 있는 장비와 비교할 때는 저장된 장비 정보를 근거로 한다. 확인하지 못한 능력치는 지어내지 않는다. ")
@@ -229,7 +230,8 @@ REPUTATION_HARNESS = (
 SITUATION_HARNESS = (
     " [상황 하네스] 상태(레벨, 진영, 지역, 완료)를 되묻지 말고 local_level_route 를 먼저 부른다. "
     "exhausted 면 band=fits 후보 1~3곳(now 수)과 return_at_level 을 숫자로 쓴다. excluded_zones 는 권하지 않는다. "
-    "travel=unknown 이면 이동 수단은 모른다고 쓰고, 경험치 수치는 쓰지 않는다. ")
+    "travel=unknown 이면 이동 수단은 모른다고 쓴다. 후보 지역의 xp 는 null 이라 쓰지 않고, 지금 지역의 퀘스트 경험치는 local_zone_xp 값만 쓰며 "
+    "몹 사냥 경험치는 포함하지 않았다고 밝힌다. ")
 HARNESS = {"quest": QUEST_HARNESS, "growth": GROWTH_HARNESS, "gear": GEAR_HARNESS, "location": LOCATION_HARNESS,
            "profession": PROFESSION_HARNESS, "reputation": REPUTATION_HARNESS, "situation": SITUATION_HARNESS}
 
