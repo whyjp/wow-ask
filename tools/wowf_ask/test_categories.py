@@ -236,9 +236,9 @@ class ScopeSignalTest(unittest.TestCase):
 
 _REP_READ = ("플레이어의 현재 평판은 player_state(category=reputation, contains=진영 이름 일부)로 읽는다(grade 단계, value/max 단계 안 수치, total 절대 수치, 만점은 확고한 동맹). "
              "contains 로 안 나오면 contains 없이 다시 읽고, 데이터가 없거나 비어 있으면 현재 평판은 모른다고 밝힌다. ")
-_QUEST_8 = ("8) 출처: status=community 값은 '포에버 확인 전 커뮤니티 집계'라고 쓰고 DB 표기와 실제 게임이 다를 수 있다고 한다. "
-            "'포에버에서 바뀌었다'는 확인된 출처가 있을 때만 쓴다. ")
-_QUEST_9 = ("9) 순찰: roaming:true NPC는 한 점으로 단정하지 말고 route 의 패턴(순환/왕복/편도)·시작점·반환점으로 설명해 시점에 따라 위치가 다름을 알린다. 경로 없으면 이동을 지어내지 않는다. ")
+_QUEST_8 = "8) 출처: status=community 는 '포에버 확인 전 커뮤니티 집계'라 쓰고 DB 표기와 게임이 다를 수 있다고 한다. '포에버에서 바뀌었다'는 확인된 출처가 있을 때만 쓴다. "
+_QUEST_9 = '9) 순찰: roaming:true NPC는 한 점으로 단정하지 말고 route 의 패턴(순환/왕복/편도)·시작점·반환점으로 설명해 시점에 따라 위치가 다름을 알린다. 경로 없으면 이동을 지어내지 않는다. '
+_QUEST_10 = '10) 제출 아이템: acquire 의 거래 가능·제작·드롭률로 빠른 길을 말하고 시세·경매장 관행은 출처 없이 단정하지 않는다. '
 
 
 class ScopeNoticeTest(unittest.TestCase):
@@ -278,7 +278,8 @@ class ScopeNoticeTest(unittest.TestCase):
             if "quest" in p.categories:     # 4-3: 변경 전 해시 + QUEST_HARNESS 8번 문장만 추가. 그 문장을 빼면 변경 전과 같아야 한다
                 self.assertEqual(h.count(_QUEST_8), 1, cid)
                 self.assertEqual(h.count(_QUEST_9), 1, cid)
-                h = h.replace(_QUEST_8 + _QUEST_9, "")      # 8번 + 9번 문장은 이어 붙어 있다. 둘을 빼면 변경 전과 같다
+                self.assertEqual(h.count(_QUEST_10), 1, cid)
+                h = h.replace(_QUEST_8 + _QUEST_9 + _QUEST_10, "")      # 8~10번 문장은 이어 붙어 있다. 셋을 빼면 골든과 같다(골든은 acquire 문장 추가와 앞 문장 단축 때 한 번 갱신)
                 nq += 1
             if "reputation" in p.categories:    # 평판 수집 수정: 현재 평판을 player_state 로 읽으라는 두 문장만 추가. 빼면 변경 전과 같아야 한다
                 self.assertEqual(h.count(_REP_READ), 1, cid)
@@ -295,14 +296,23 @@ class QuestSourceSentenceTest(unittest.TestCase):
         self.assertIn("DB 표기", C.QUEST_HARNESS)
         self.assertIn("확인된 출처", C.QUEST_HARNESS)
         base = C.QUEST_HARNESS.split("8) 출처")[0]
-        self.assertLessEqual(len(C.QUEST_HARNESS) - len(base), 400)       # 8번 + 9번 합계(각 문장 400자 이하 원칙을 합쳐도 지킨다)
-        self.assertEqual(C.QUEST_HARNESS, base + _QUEST_8 + _QUEST_9)
+        self.assertLessEqual(len(C.QUEST_HARNESS) - len(base), 450)       # 8~10번 합계(각 문장 400자 이하 원칙을 합쳐도 지킨다)
+        self.assertEqual(C.QUEST_HARNESS, base + _QUEST_8 + _QUEST_9 + _QUEST_10)
 
     def test_quest_harness_roaming_sentence(self):
         self.assertLessEqual(len(_QUEST_9), 400)
-        for frag in ("roaming:true", "route", "순찰", "단정하지 말고", "순환/왕복/편도", "시작점·반환점", "지어내지 않는다"):
+        for frag in ("roaming:true", "route", "순찰", "단정하지 말고", "순환/왕복/편도", "시작점·반환점", "시점에 따라 위치가 다름을 알린다", "지어내지 않는다"):
             self.assertIn(frag, _QUEST_9)
         self.assertNotIn(_QUEST_9, C.GROWTH_HARNESS + C.LOCATION_HARNESS)  # 퀘스트 범주에만 붙는다
+
+    def test_quest_harness_acquire_sentence(self):
+        """제출 아이템 빠른 완료 팁: DB 사실(acquire)만 근거, 시세와 커뮤니티 관행(4-4)은 출처 없이 단정하지 않는다. 길이 상한은 test_prompt_budget(1000자)."""
+        self.assertLessEqual(len(_QUEST_10), 400)
+        for frag in ("acquire", "거래 가능", "제작", "드롭률", "시세", "경매장 관행", "출처 없이 단정하지 않는다"):
+            self.assertIn(frag, _QUEST_10)
+        self.assertLessEqual(len(C.QUEST_HARNESS), 1000)
+        self.assertNotIn("acquire", C.GROWTH_HARNESS + C.LOCATION_HARNESS + C.GEAR_HARNESS)
+        self.assertNotRegex(_QUEST_10, r"\d+ ?(골드|실버|코퍼)")      # 가격 숫자 예시를 넣지 않는다
 
 
 if __name__ == "__main__":

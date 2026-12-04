@@ -112,6 +112,14 @@ MAX_ENTRANCES = 8
 CLIENT_LEVELS_NOTE = ("content_tuning_level 은 클라이언트 DB2 ContentTuning 의 던전 조율 레벨(권장 범위의 최솟값과 다를 수 있다), "
                       "entry_level 은 MapDifficulty 입장 안내 문구의 최소 레벨이다. 둘 다 클라이언트 값, level_range 는 커뮤니티 값이다.")
 # 아이템 속성 표시(F1). 번호는 클라이언트 열거값(ItemSparse.Bonding/InventoryType/DamageType), 이름은 안내용
+AUCTION_BONDS = (0, 2, 3)                       # 귀속 없음, 착용 시 귀속, 사용 시 귀속: 귀속 전이면 경매장 거래 후보(획득 시 귀속 1, 퀘스트 4 는 불가)
+RARE_DROP_PCT = 1.0                            # 최고 드롭 확률이 이 값(%) 미만이면 drop 에 rare:true(1% 이상은 표기 안 함)
+SKILLUP_NOTE = "skillup_low~high 는 숙련도 색 구간 경계값이다. 배우는 데 필요한 숙련도가 아니다(local_recipe 로 확인)."
+_AH_TAIL = " 시세는 이 도구에 없다. 게임 내 경매장에서 확인한다."
+AUCTION_NOTES = {0: "귀속 없음이라 경매장 거래 후보다(귀속 유형 기준, 실제 등록 가능 여부는 미확인)." + _AH_TAIL,
+                 2: "착용 시 귀속이라 착용 전에만 거래할 수 있는 후보다(귀속 유형 기준)." + _AH_TAIL,
+                 3: "사용 시 귀속이라 사용 전에만 거래할 수 있는 후보다(귀속 유형 기준)." + _AH_TAIL}
+QUEST_ITEM_CLASS = 12                          # 퀘스트 아이템 분류는 귀속 열이 0 이어도 경매장 후보에서 뺀다
 BONDING_KO = {0: "귀속 없음", 1: "획득 시 귀속", 2: "착용 시 귀속", 3: "사용 시 귀속", 4: "퀘스트 아이템"}
 INVTYPE_KO = {1: "머리", 2: "목", 3: "어깨", 4: "셔츠", 5: "가슴", 6: "허리", 7: "다리", 8: "발", 9: "손목", 10: "손",
               11: "손가락", 12: "장신구", 13: "한손", 14: "방패", 15: "원거리(활)", 16: "등", 17: "양손", 18: "가방",
@@ -1076,7 +1084,8 @@ class LocalServer:
         obj = self._roaming_objective_npcs(qid)
         if obj:                                  # 순찰 NPC 인 목표 NPC 가 있을 때만(없으면 응답 불변). 새 키는 맨 끝
             body["objective_npcs"] = obj
-        return self._wrap("quest", body, cands)
+        acq = self._quest_acquire(qid)
+        return self._wrap("quest", body, cands, {"acquire": acq} if acq else None)   # 대안 획득 경로가 있는 수집 목표만. 맨 끝
 
     def local_npc(self, args) -> str:
         nid, cands = self._find("npc", args)
@@ -1455,7 +1464,109 @@ class LocalServer:
             if ro["total"] > len(ro["items"]):
                 body["reward_of_total"] = ro["total"]
             body["reward_of"] = ro["items"]      # reward_of 가 항상 맨 끝(reward_of_total 은 그 앞)
-        return self._wrap("item", body, cands)
+        acq = self._acquire(iid) if self._objective_item(iid) else None
+        return self._wrap("item", body, cands, {"acquire": acq} if acq else None)   # acquire 는 그 뒤 맨 끝(퀘스트 수집 목표 아이템만)
+
+    # ---- 획득 방법 비교(acquire). 가격·시세는 로컬에 없으므로 만들지 않는다. 거래 가능 여부는 귀속 유형으로만 판정한다.
+    ACQUIRE_MAX_ITEMS = 6
+
+    def _item_cols(self) -> set:
+        if getattr(self, "_icols", None) is None:
+            self._icols = {c["name"] for c in self.db.q("PRAGMA table_info(items)")}
+        return self._icols
+
+    def _objective_item(self, iid: int) -> bool:
+        """퀘스트 수집 목표(quest_objective_npcs kind=item_drop)에 든 아이템인가. 표가 없는 구 DB 는 False."""
+        return self._has("quest_objective_npcs") and bool(self.db.q(
+            "SELECT 1 FROM quest_objective_npcs WHERE kind='item_drop' AND item_id=? LIMIT 1", (iid,)))
+
+    def _quest_acquire(self, qid: int) -> list | None:
+        """수집 목표 아이템 중 드롭 말고 다른 길(거래 가능, 제작, 상점)이 있는 것만. 없으면 None(응답 불변)."""
+        if not self._has("quest_objective_npcs") or "bonding" not in self._item_cols():
+            return None
+        ids = [r[0] for r in self.db.q("SELECT DISTINCT item_id FROM quest_objective_npcs WHERE quest_id=? AND kind='item_drop' "
+                                       "AND item_id IS NOT NULL ORDER BY item_id", (qid,))]
+        out = []
+        for iid in ids:
+            a = self._acquire(iid)
+            if a:
+                out.append(dict({"item": self._acq_ref("item", iid)}, **a))
+            if len(out) >= self.ACQUIRE_MAX_ITEMS:
+                break
+        return out or None
+
+    def _acq_ref(self, kind: str, eid: int) -> dict:
+        """acquire 안의 짧은 참조(종류 id 이름). 위치·아이콘은 local_item/local_npc 로 따로 본다."""
+        r = self.db.q(f"SELECT name_ko, name_en FROM {TABLE[kind]} WHERE id=?", (eid,))
+        d = {} if kind == "item" else {"kind": kind}
+        d["id"] = eid
+        if r:
+            d.update({k: r[0][k] for k in ("name_ko", "name_en") if r[0][k] is not None})
+        else:
+            d["missing"] = True
+        return d
+
+    def _acquire(self, iid: int) -> dict | None:
+        """아이템 하나의 획득 방법 요약: methods = drop | craft | vendor | auction_tradable. 드롭 말고 대안이 없으면 None."""
+        cols = self._item_cols()
+        if "bonding" not in cols:                                         # 귀속 열이 없는 구 DB
+            return None
+        r = _row((self.db.q("SELECT * FROM items WHERE id=?", (iid,)) or [None])[0])
+        if r is None:
+            return None
+        methods = []
+        best, n_fdb = None, 0
+        if self._has("fdb_drop_rates"):
+            for d in self.db.q("SELECT source_kind, sources FROM fdb_drop_rates WHERE item_id=?", (iid,)):
+                if d["source_kind"] not in ("npc", "object"):         # 상자·꾸러미(item) 원천은 세지 않는다
+                    continue
+                for sid, ch in json.loads(d["sources"] or "[]"):
+                    n_fdb += 1
+                    if best is None or ch > best[2]:
+                        best = (d["source_kind"], sid, ch)
+        n_q = len(r.get("npc_drops") or []) + len(r.get("object_drops") or [])
+        if n_fdb or n_q:
+            # source_count 와 best_chance_pct 는 같은 원천(forever-db 드롭 기록)이다. forever-db 기록이 없을 때만 QuestieDB 목록 건수를 쓴다
+            m = {"method": "drop", "source_count": n_fdb or n_q,
+                 "source_basis": "forever-db 드롭 기록(npc·object)" if n_fdb else "QuestieDB 드롭 목록(확률 없음)"}
+            if best:
+                m.update(best_chance_pct=round(best[2] / 100, 2), best_source=self._acq_ref(best[0], best[1]))
+                if m["best_chance_pct"] < RARE_DROP_PCT:
+                    m["rare"] = True                                  # 최고 확률이 1% 미만: 드롭으로 모으기 어렵다
+            methods.append(m)
+        crafts = []
+        if self._has("recipes"):
+            crafts = self.db.q("SELECT name_ko, profession_ko, trivial_low, trivial_high, reagents, taught_by_items FROM recipes "
+                               "WHERE product_item_id=? ORDER BY trivial_low LIMIT 2", (iid,))
+        for c in crafts:
+            m = {"method": "craft", "profession_ko": c["profession_ko"], "skillup_low": c["trivial_low"],
+                 "skillup_high": c["trivial_high"], "skill_note": SKILLUP_NOTE,
+                 "reagents": [dict(self._acq_ref("item", i), count=n) for i, n in json.loads(c["reagents"] or "[]")][:4],
+                 "needs_pattern": bool(json.loads(c["taught_by_items"] or "[]"))}
+            methods.append({k: v for k, v in m.items() if v is not None})
+        vend = [v for v in (r.get("vendors") or []) if isinstance(v, int)]
+        priced = []
+        if self._has("fdb_vendor_items"):
+            rows = self.db.q("SELECT npc_id, price FROM fdb_vendor_items WHERE item_id=?", (iid,))
+            vend = sorted(set(vend) | {x["npc_id"] for x in rows})
+            priced = [x["price"] for x in rows if x["price"]]
+        kept = self._filtered                                            # 제외 건수 집계는 본 응답 몫이라 여기서는 올리지 않는다
+        vend = [v for v in vend if not self._excluded("npc", v)]
+        self._filtered = kept
+        if vend:
+            m = {"method": "vendor", "vendor_count": len(vend), "vendors": [self._acq_ref("npc", v) for v in vend[:2]]}
+            if priced:
+                m["price_text"] = _money_ko(min(priced))         # 상점 구매가(관측값). 경매장 시세가 아니다
+            methods.append(m)
+        tradable = r.get("bonding") in AUCTION_BONDS and r.get("class_id") != QUEST_ITEM_CLASS
+        if tradable:
+            methods.append({"method": "auction_tradable", "bonding_ko": BONDING_KO.get(r.get("bonding"))})
+        if not (tradable or crafts or vend):
+            return None
+        out = {"methods": methods}
+        if tradable:
+            out["auction_note"] = AUCTION_NOTES[r.get("bonding")]
+        return out
 
     REWARD_OF_MAX = 5
 
