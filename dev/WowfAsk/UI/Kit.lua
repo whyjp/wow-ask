@@ -9,6 +9,16 @@ local U = A.ui
 
 -- 크기 / 글꼴 (계약 11.2: 기본 860x720, 최소 640x520, 최대 화면 90%, 글꼴 한 단계 크게; UI 스케일 0.70 감안)
 A.WIN_W, A.WIN_H, A.MIN_W, A.MIN_H = 860, 720, 640, 520
+-- 창 크기 단계(계약 11.2): 메인 창 SetScale 배율. 순환 순서 = 표 순서(소 -> 중 -> 대 -> 소). 중(1.0)이 기본이다. 배율은 이 표만 바꾸면 된다.
+-- 픽셀 환산: UIParent 높이는 768 / UI 스케일 단위라 1080p·UI 스케일 0.7 에서 1단위 ≈ 0.98px. 본문 16 은 중 ≈15.7px, 대 ≈19.7px, 보조 13 은 소 ≈11.5px.
+-- 대 1.25: UIParent 90% 높이는 691 / UI 스케일 단위라 대의 최대 창 높이는 553 / UI 스케일. 1.5 는 UI 스케일 1.0 에서 최소 창(520 x 1.5 = 780)도 화면 90% 를 넘는다.
+A.SCALE_STEPS = {
+  { id = "s", label = "소", factor = 0.9 },
+  { id = "m", label = "중", factor = 1.0 },
+  { id = "l", label = "대", factor = 1.25 },
+}
+A.SCALE_DEFAULT = "m"
+A.SCALE_BTN_W, A.SCALE_BTN_GAP = 76, 6   -- 제목 줄 크기 단계 버튼 폭(문구 `크기: 중` + 여백), 설정 버튼과의 간격
 local FONT, FONT_TITLE, FONT_SMALL = 16, 18, 13
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 -- 브랜드 아이콘 텍스처(경로 상수는 이 한 곳, 확장자 없음). 64x64 wask-icon.tga, 큰 것은 wask-icon-128.tga
