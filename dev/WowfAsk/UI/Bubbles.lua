@@ -8,12 +8,13 @@ local call, makeText, makeFrame, backdrop, makeLink, show, num, FONT, FONT_SMALL
 ---------------------------------------------------------------------------
 -- 말풍선
 ---------------------------------------------------------------------------
+local T = A.Theme
 local BUBBLE_PAD, GAP, AVATAR = 10, 10, 26
 
 local function roleColors(role)
-  if role == "user" then return C.user, C.userBorder end
-  if role == "error" then return C.err, C.errBorder end
-  return C.bot, C.botBorder
+  if role == "user" then return "user", "userBorder" end   -- 토큰 이름(테마가 바뀌면 다시 칠한다)
+  if role == "error" then return "err", "errBorder" end
+  return "bot", "botBorder"
 end
 
 local CONF_KO = { high = "높음", mid = "보통", low = "낮음" }
@@ -74,19 +75,19 @@ local function createBubble(m)
   b.frame = fr
   local bg, bd = roleColors(m.role)
   backdrop(fr, bg, bd)
-  b.body = makeText(fr, FONT, m.role == "user" and C.text or { 0.92, 0.92, 0.92 })
+  b.body = makeText(fr, FONT, m.role == "user" and "text" or "body")
   call(b.body, "SetWordWrap", true)
   call(b.body, "SetSpacing", 3)   -- 긴 번호 목록 가독성 (16.1)
   call(b.body, "SetJustifyV", "TOP")
   if m.role == "bot" and type(m.label) == "string" then
     -- '빠른 답'(예전 레코드) / '자세히 확인한 결과' (작고 옅은 머리 라벨), '일부 확인된 사실만'(시간 초과 폴백, 주황)
-    b.label = makeText(fr, FONT_SMALL, m.partialFacts and C.hot or (m.salvaged and C.salvage) or C.dim)
+    b.label = makeText(fr, FONT_SMALL, m.partialFacts and "hot" or (m.salvaged and "salvage") or "dim")
     call(b.label, "SetText", m.label)
   end
   if m.role == "bot" then
-    b.meta = makeText(fr, FONT_SMALL, C.dim)
+    b.meta = makeText(fr, FONT_SMALL, "dim")
     if m.conf == "low" then
-      b.warn = makeText(fr, FONT_SMALL, C.warn)
+      b.warn = makeText(fr, FONT_SMALL, "warn")
       call(b.warn, "SetText", "근거가 약합니다")
     end
   end
@@ -94,7 +95,7 @@ local function createBubble(m)
     local av = makeFrame("Frame", nil, U.content, { "BackdropTemplate" })
     if av then
       call(av, "SetSize", AVATAR, AVATAR)
-      backdrop(av, { 0.45, 0.35, 0.12, 1 }, C.border)
+      backdrop(av, "avatarBg", "border")
       local okx, tex = call(av, "CreateTexture", nil, "ARTWORK")
       local logoOk = false
       if okx and tex then
@@ -105,7 +106,7 @@ local function createBubble(m)
         if not logoOk then call(tex, "Hide") end
       end
       if not logoOk then   -- 로고 텍스처가 없으면 글자
-        local t = makeText(av, FONT_SMALL, C.text)
+        local t = makeText(av, FONT_SMALL, "text")
         call(t, "SetPoint", "CENTER", av, "CENTER", 0, 0)
         call(t, "SetText", "WF")
       end
@@ -278,14 +279,14 @@ function A.PendingText(m, sizing, timeOwnLine)
     local st, hot = A.QueryStageText(S.q)
     if st and hot then
       if sizing then st = string.gsub(st, "%d", "0") end   -- 멈춤 줄의 초가 매초 바뀌어도 측정 문자열은 자릿수만
-      s = s .. "\n|cffff8020" .. st .. "|r"
+      s = s .. "\n|c" .. T.Esc(T.SEMANTIC.text.stall) .. st .. "|r"
     end
   end
   for _, st in ipairs(A.DoneSteps(m)) do s = s .. "\n" .. A.CHECK_ICON .. " " .. st end   -- 끝난 단계 (텍스처 체크)
   if m and m.facts then
     for _, f in ipairs(m.facts) do
       local src = A.FACT_SRC[f.src or ""] or (f.src and ("자료: " .. f.src)) or nil
-      s = s .. "\n|cff9d9d9d확인됨|r " .. A.RenderTokens(f.text, m.factrefs) .. (src and (" |cff9d9d9d(" .. src .. ")|r") or "")
+      s = s .. "\n|c" .. T.Esc(T.SEMANTIC.text.gray) .. "확인됨|r " .. A.RenderTokens(f.text, m.factrefs) .. (src and (" |c" .. T.Esc(T.SEMANTIC.text.gray) .. "(" .. src .. ")|r") or "")
     end
   end
   if S.q and (S.q.rpcCalls or 0) > 0 then

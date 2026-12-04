@@ -128,7 +128,7 @@ function FS:SetJustifyH() end
 function FS:SetSpacing(v) self._spacing = v end
 function FS:SetJustifyV() end
 function FS:SetWordWrap() end
-function FS:SetTextColor() end
+function FS:SetTextColor(...) self._tc = { ... } end
 function FS:SetAlpha(v) self._alpha = v end
 function FS:Show() self._shown = true end
 function FS:Hide() self._shown = false end
@@ -255,11 +255,21 @@ function TX:SetAllPoints() end
 function TX:SetSize(w, h) self._w = w; self._h = h end
 function TX:SetTexCoord() end
 function TX:SetVertexColor(...) self._vc = { ... } end
+function TX:SetHeight(h) self._h = h end
+function TX:SetDesaturated(v) self._desat = v and true or false end
 function TX:Show() self._shown = true end
 function TX:Hide() self._shown = false end
 local TXmeta = strict(TX)
 function F:CreateTexture() return setmetatable({ _type = "Texture" }, TXmeta) end
 -- Button
+function F:GetFontString()
+  if self._template ~= "UIPanelButtonTemplate" then return nil end
+  self._fs = self._fs or setmetatable({ _type = "FontString" }, FSmeta)
+  return self._fs
+end
+function F:GetNormalTexture() return self._tx and self._tx.normal end
+function F:GetPushedTexture() return self._tx and self._tx.pushed end
+function F:GetDisabledTexture() return self._tx and self._tx.disabled end
 function F:Enable() self._enabled = true end
 function F:RegisterForClicks(...) self._clicks = { ... } end
 MOCK.shift = false
@@ -294,6 +304,7 @@ end
 -- Backdrop (BackdropTemplate 일 때만 붙인다)
 local function SetBackdrop(self, t) self._backdrop = t end
 local function SetBackdropColor(self, ...) self._bdcolor = { ... } end
+local function SetBackdropBorderColor(self, ...) self._bdborder = { ... } end
 
 local ALLOWED = {
   Frame = { "RegisterEvent","UnregisterEvent","SetScript","GetScript","HookScript","Show","Hide","IsShown","SetSize","SetWidth",
@@ -304,7 +315,7 @@ local ALLOWED = {
             "SetHyperlinksEnabled","GetEffectiveScale","GetTop","SetToplevel","Raise","GetLeft","GetBottom","SetScale","GetScale","IsClampedToScreen","GetClampRectInsets","GetName","GetObjectType" },
   ScrollFrame = { "SetScrollChild","SetVerticalScroll","GetVerticalScroll" },
   GameTooltip = { "SetOwner","ClearLines","SetHyperlink" },
-  Button = { "Enable","Disable","IsEnabled","SetText","GetText","Click","RegisterForClicks" },
+  Button = { "Enable","Disable","IsEnabled","SetText","GetText","Click","RegisterForClicks","GetNormalTexture","GetPushedTexture","GetDisabledTexture","GetFontString" },
   EditBox = { "SetText","GetText","SetAutoFocus","SetMaxLetters","SetFont","SetFontObject","ClearFocus","SetFocus","Enable","Disable" },
   CheckButton = { "SetChecked","GetChecked","Click","Enable","Disable" },
 }
@@ -315,7 +326,7 @@ local function metaFor(ftype, backdrop)
   local m = {}
   for _, n in ipairs(ALLOWED.Frame) do m[n] = F[n] end
   for _, n in ipairs(ALLOWED[ftype] or {}) do m[n] = F[n] end
-  if backdrop then m.SetBackdrop = SetBackdrop; m.SetBackdropColor = SetBackdropColor; m.SetBackdropBorderColor = SetBackdropColor end
+  if backdrop then m.SetBackdrop = SetBackdrop; m.SetBackdropColor = SetBackdropColor; m.SetBackdropBorderColor = SetBackdropBorderColor end
   metas[key] = strict(m)
   return metas[key]
 end
@@ -329,6 +340,10 @@ function CreateFrame(ftype, name, parent, template)
   local f = setmetatable({ _type = ftype, _events = {}, _scripts = {}, _shown = true, _enabled = true, _template = template,
                            _parent = parent, _children = {}, _level = parent and ((parent._level or 0) + 1) or 0 }, metaFor(ftype, bd))
   if template == "UIPanelButtonTemplate" or template == "InputBoxTemplate" then f._templated = true end
+  if template == "UIPanelButtonTemplate" then   -- 버튼 그림 텍스처 모델: Left/Middle/Right(옛 템플릿)과 Get*Texture(새 템플릿). 종족 색 틴트 시험용
+    f._tx = { normal = setmetatable({ _type = "Texture" }, TXmeta), pushed = setmetatable({ _type = "Texture" }, TXmeta), disabled = setmetatable({ _type = "Texture" }, TXmeta) }
+    for _, k in ipairs({ "Left", "Middle", "Right" }) do rawset(f, k, setmetatable({ _type = "Texture" }, TXmeta)) end
+  end
   MOCK.frames[#MOCK.frames + 1] = f
   if parent and parent._children then parent._children[#parent._children + 1] = f end
   -- 템플릿이 만드는 하위 프레임 모델 (zorder 시나리오에서만 켠다: 기존 시나리오의 프레임 목록 불변)
@@ -380,10 +395,10 @@ end
 MOCK.sv = sv
 
 -- 플레이어 (표시용 로컬 이름 + 영어 토큰)
-function UnitRace(u) return "오크", sv("race", "Orc"), 2 end
+function UnitRace(u) if MOCK.noRace then return nil end return MOCK.raceLoc or "오크", sv("race", MOCK.raceFile or "Orc"), 2 end
 function UnitClass(u) return "전사", "WARRIOR", 1 end
 function UnitLevel(u) return sv("level", 12) end
-function UnitFactionGroup(u) return "Horde", "호드" end
+function UnitFactionGroup(u) if MOCK.noFaction then return nil end return MOCK.faction or "Horde", "호드" end
 MOCK.locale = "koKR"
 function GetLocale() return MOCK.locale end
 function GetBuildInfo() return "1.16.1", sv("build", "99999"), "Dec  1 2026", 16001 end

@@ -4223,7 +4223,7 @@ def sc_ghost():
     # 해제: 제목 줄 버튼('고스트 해제'), 다시 켜고 슬래시로도 해제
     u.ghostBtn.Click(u.ghostBtn)
     check("ghost: 제목 줄 '투명 해제' 버튼으로 해제 -> 라벨 '투명 모드' 복귀, 본문 알파 1, 마우스 복원", A(m).ui.ghost is False and text(u.ghostBtn) == "투명 모드"
-          and u.scroll._alpha == 1 and u.input._alpha == 1 and u.frame._mouse is True and u.frame._bdcolor[4] == 1)
+          and u.scroll._alpha == 1 and u.input._alpha == 1 and u.frame._mouse is True and abs(u.frame._bdcolor[4] - 0.94) < 0.01)
     u.ghostBtn.Click(u.ghostBtn)
     m.slash("ghost")
     frs = all_frames_under(u.frame)
@@ -5890,6 +5890,310 @@ def sc_format_status():
     common("format_status", m)
 
 
+# ---------------------------------------------------------------------------
+# 종족 색 (v13.7, 계약 34절): Core/Theme.lua 표, 선택 규칙, 즉시 반영, 의미 색 불변, 대비비, JSON 일치
+# ---------------------------------------------------------------------------
+REPO_ROOT = os.path.dirname(os.path.dirname(ADDON))
+sys.path.insert(0, os.path.join(REPO_ROOT, "tools"))
+import gen_race_palettes as GEN  # noqa: E402
+
+# 종족 색 도입 전의 색(Kit.lua 의 C 표 원본 값). '끄기'와 Alliance 기본이 이 값과 같아야 한다(허용 오차 = 8비트 반올림).
+LEGACY_COLORS = {
+    "bg": (0.05, 0.05, 0.07, 0.94), "border": (0.55, 0.45, 0.2, 1), "bar": (0.18, 0.14, 0.06, 1), "chatBg": (0.08, 0.08, 0.1, 1),
+    "chatBorder": (0.25, 0.25, 0.28, 1), "user": (0.11, 0.24, 0.45, 1), "userBorder": (0.3, 0.5, 0.85, 1), "bot": (0.17, 0.17, 0.19, 1),
+    "botBorder": (0.36, 0.36, 0.4, 1), "err": (0.22, 0.09, 0.09, 1), "errBorder": (0.85, 0.25, 0.25, 1), "text": (1, 1, 1, 1),
+    "dim": (0.72, 0.72, 0.75, 1), "warn": (1, 0.82, 0.2, 1), "salvage": (1, 0.66, 0.35, 1), "link": (0.45, 0.72, 1, 1), "hot": (1, 0.5, 0.15, 1),
+    "body": (0.92, 0.92, 0.92, 1), "panelBg": (0.06, 0.06, 0.08, 1), "avatarBg": (0.45, 0.35, 0.12, 1), "launcherBg": (0.12, 0.1, 0.05, 0.95),
+    "launcherText": (1, 0.85, 0.4, 1), "chipBg": (0.1, 0.1, 0.12, 1), "sbTrack": (0.2, 0.2, 0.23, 0.6), "sbThumb": (0.7, 0.6, 0.35, 0.9),
+    "grip": (0.55, 0.45, 0.2, 0.8), "sel": (0.3, 0.25, 0.1, 0.8),
+}
+SEMANTIC_UI = ("err", "errBorder", "warn", "salvage", "hot", "link", "ok", "shade", "disabledTint")
+RACE_JSON = os.path.join(REPO_ROOT, "tools", "wowf_ask", "themes", "race-palettes.json")
+
+
+def hexc(c):
+    return GEN.hexc([None, c[1], c[2], c[3]])
+
+
+def lua_hex_map(pal):
+    """Lua 팔레트 표 -> {토큰: '#rrggbb'}(색 토큰만)."""
+    out = {}
+    for k in pal.keys():
+        v = pal[k]
+        if v is True or v is False or v is None:
+            continue
+        out[U(k)] = hexc(v)
+    return out
+
+
+def theme_mock(name, race="Orc", faction="Horde", sv=None, be=None, **flags):
+    m = new_mock(name, be)
+    m.mock.raceFile, m.mock.faction = race, faction
+    for k, v in flags.items():
+        setattr(m.mock, k, v)
+    boot(m, sv)
+    return m
+
+
+def cur_hex(m):
+    pal, info = A(m).Theme.Current()
+    return lua_hex_map(pal), info
+
+
+def tinted(btn):
+    """버튼 틴트 상태: (흑백 여부, 정상 텍스처 색, 눌림 텍스처 색)."""
+    n, p = btn._tx.normal, btn._tx.pushed
+    return bool(n._desat), (list(n._vc.values()) if n._vc is not None else None), (list(p._vc.values()) if p._vc is not None else None)
+
+
+def sc_race_theme():
+    print("[race_theme] 종족 색: 종족별 팔레트 선택, 진영 폴백, 알 수 없는 종족, 끄기, 즉시 반영, 의미 색 불변, 대비비, JSON 일치")
+    data = json.load(open(RACE_JSON, encoding="utf-8"))
+    sem = data["semantic"]
+    # --- 1. JSON 이 Lua 표와 같다(생성기를 다시 돌린 결과와 글자 하나까지 같다) + 스키마 -----------------------------------------
+    check("race_theme: race-palettes.json 이 Theme.lua 생성 결과와 같다", GEN.dump(GEN.build()) == open(RACE_JSON, encoding="utf-8", newline="").read(),
+          "python -X utf8 tools/gen_race_palettes.py 를 다시 실행")
+    check("race_theme: JSON 스키마(진영 2, 종족 키 = UnitRace raceFile, 웹 CSS 토큰 매핑)", data["schema"] == 1 and sorted(data["factions"]) == ["Alliance", "Horde"]
+          and {"Human", "Dwarf", "NightElf", "Gnome", "Orc", "Scourge", "Tauren", "Troll", "Skyborne"} <= set(data["races"])
+          and {"--gold", "--title", "--link", "--btn-hi", "--btn-lo", "--accent"} <= set(data["cssMap"].values()) and data["aliases"] == {"Undead": "Scourge"})
+    # --- 2. 종족별 팔레트 선택(런타임 Lua 값 == JSON), 기본 오크/호드 -------------------------------------------------------------
+    m = theme_mock("race_theme_boot")
+    hx, info = cur_hex(m)
+    check("race_theme: 기본 mock(Orc/Horde) -> 종족 Orc, 호드 바탕, source=race", U(info.race) == "Orc" and U(info.faction) == "Horde" and U(info.source) == "race", str(U(info.source)))
+    ok_all, bad = True, []
+    for key, r in data["races"].items():
+        for fac, pj in r["palettes"].items():
+            m.mock.raceFile, m.mock.faction = key, fac
+            A(m).Theme.Reload()
+            hx, info = cur_hex(m)
+            want = {k: v for k, v in pj["tokens"].items() if v}
+            for t, v in want.items():
+                if hx.get(t) != v:
+                    ok_all = False
+                    bad.append((key, fac, t, hx.get(t), v))
+            if U(info.race) != key or U(info.faction) != fac:
+                ok_all = False
+                bad.append((key, fac, "info", U(info.race), U(info.faction)))
+    check("race_theme: 모든 종족(숨김 BloodElf, Draenei, 양 진영 Skyborne 포함)의 런타임 팔레트 == JSON 토큰", ok_all, str(bad[:4]))
+    m.mock.raceFile, m.mock.faction = "Undead", "Horde"   # 별칭
+    A(m).Theme.Reload()
+    check("race_theme: 별칭 Undead -> Scourge", U(A(m).Theme.Current()[1] and A(m).Theme.Resolve().race) == "Scourge")
+    # --- 3. 진영 폴백, 알 수 없는 종족, 읽지 못함, 비밀 값 -------------------------------------------------------------
+    for race, fac, want_fac, src in (("Goblin", "Alliance", "Alliance", "faction"), ("Goblin", "Horde", "Horde", "faction"), ("Pandaren", "Neutral", "Alliance", "default")):
+        m.mock.raceFile, m.mock.faction = race, fac
+        A(m).Theme.Reload()
+        hx, info = cur_hex(m)
+        base = {k: v for k, v in data["factions"][want_fac]["tokens"].items() if v}
+        check(f"race_theme: 알 수 없는 종족 {race}/{fac} -> 진영 기본 {want_fac} (source={src})", U(info.source) == src and U(info.faction) == want_fac and info.race is None
+              and all(hx.get(k) == v for k, v in base.items()), str((U(info.source), U(info.faction))))
+    m.mock.noRace, m.mock.faction = True, "Horde"
+    A(m).Theme.Reload()
+    check("race_theme: UnitRace 가 nil 이면 진영(호드)", U(A(m).Theme.Resolve().source) == "faction" and U(A(m).Theme.Resolve().faction) == "Horde")
+    m.mock.noFaction = True
+    A(m).Theme.Reload()
+    hx, info = cur_hex(m)
+    check("race_theme: 종족도 진영도 못 읽으면 현재 색(Alliance 기본), source=default", U(info.source) == "default" and U(info.faction) == "Alliance"
+          and hx["bg"] == data["factions"]["Alliance"]["tokens"]["bg"])
+    m.mock.noRace, m.mock.noFaction = False, False
+    m.mock.S["race"] = "secret"
+    m.mock.raceFile, m.mock.faction = "Orc", "Alliance"
+    A(m).Theme.Reload()
+    check("race_theme: 종족 값이 시크릿이면 버리고 진영으로(감춘 값을 비교하지 않는다)", U(A(m).Theme.Resolve().source) == "faction" and U(A(m).Theme.Resolve().faction) == "Alliance")
+    m.mock.S["race"] = None
+    common("race_theme_fallback", m)
+    # --- 4. 저장값 검증, 설정(끄기 / 직접 선택) ---------------------------------------------------------------------------
+    for bad_sv, why in (('WowfAskDB = { raceTheme = "Bogus" }', "알 수 없는 문자열"), ('WowfAskDB = { raceTheme = 7 }', "숫자"),
+                        ('WowfAskDB = { raceTheme = "BloodElf" }', "목록에 없는 종족"), ('WowfAskDB = { raceTheme = {} }', "표")):
+        mm = theme_mock("race_theme_sv", "Human", "Alliance", sv=bad_sv)
+        check(f"race_theme: 저장값 {why} -> 자동으로 취급(Human)", U(A(mm).Theme.Setting()) == "auto" and U(A(mm).Theme.Resolve().race) == "Human")
+    mm = theme_mock("race_theme_sv2", "Human", "Alliance", sv='WowfAskDB = { raceTheme = "Tauren" }')
+    hx, info = cur_hex(mm)
+    check("race_theme: 저장된 직접 선택(Tauren)이 시작 때 적용 + 호드 바탕", U(info.race) == "Tauren" and U(info.source) == "manual" and U(info.faction) == "Horde"
+          and hx["accent"] == data["races"]["Tauren"]["palettes"]["Horde"]["tokens"]["accent"])
+    mm.slash("종족색 끄기")
+    hx, info = cur_hex(mm)
+    check("race_theme: 끄기 -> 기본 얼라이언스 색 그대로(종족 강조 없음), 저장", U(info.source) == "off" and info.race is None
+          and all(hx[k] == v for k, v in data["factions"]["Alliance"]["tokens"].items() if v) and db_of(mm)["raceTheme"] == "off")
+    pal = A(mm).Theme.Current()[0]
+    bad = [k for k, v in LEGACY_COLORS.items() if any(abs(pal[k][i + 1] - v[i]) > 0.5 / 255 + 1e-6 for i in range(4))]
+    check("race_theme: 끄기 색 == 종족 색 도입 전 색(bg, 테두리, 말풍선, 글자 등 26개 값, 8비트 오차 이내)", not bad, str(bad))
+    mm.slash("종족색 auto")
+    check("race_theme: auto -> 자동 복귀(저장값 삭제), 종족 Human", "raceTheme" not in db_of(mm) and U(A(mm).Theme.Resolve().race) == "Human")
+    n_chat = len(mm.chat)
+    mm.slash("theme NightElf")
+    mm.slash("종족색 노움")
+    mm.slash("종족색 나이트엘프")
+    mm.slash("종족색 휴먼")
+    human_alias = U(A(mm).Theme.Resolve().race) == "Human"
+    mm.slash("theme Night Elf")
+    night_space = U(A(mm).Theme.Resolve().race) == "NightElf"
+    mm.slash("종족색 노움")
+    mm.slash("종족색 하늘색")
+    mm.slash("종족색")
+    check("race_theme: 슬래시 theme/종족색(대소문자 무시, 한글 이름, 영문 이름 공백 무시: Night Elf), 모르는 값은 안내, 인자 없음은 상태",
+          human_alias and night_space and U(A(mm).Theme.Resolve().race) == "Gnome" and "알 수 없는 값입니다: 하늘색" in " ".join(mm.chat[n_chat:]) and "사용법: /wask 종족색" in mm.chat[-1], str(mm.chat[n_chat:]))
+    check("race_theme: 한국어 문구에 '칩' 없음(Theme.lua, 상태 문구)", "칩" not in open(os.path.join(ADDON, "Core", "Theme.lua"), encoding="utf-8").read()
+          and "칩" not in U(A(mm).Theme.StatusText()))
+    common("race_theme_setting", mm)
+    # --- 5. 창이 열린 채 즉시 반영 + 영역별 색 -------------------------------------------------------------------------------
+    be = Backend(default={"delay": 0.5})
+    m = theme_mock("race_theme_live", "Human", "Alliance", be=be)
+    m.slash("")
+    u = A(m).ui
+    A(m).Ask("ask", L("종족 색 시험 질문"))
+    wait_idle(m)
+    be.default = {"delay": 0.5, "lines": ["두 번째 답"], "conf": "low"}
+    A(m).Ask("ask", L("두 번째 질문"))
+    wait_idle(m)
+    m.slash("설정")
+    bots = [A(m).ui.bubbles[x.id] for x in lua_list(A(m).chat) if U(x.role) == "bot"]
+    users = [A(m).ui.bubbles[x.id] for x in lua_list(A(m).chat) if U(x.role) == "user"]
+    pj = data["races"]["Human"]["palettes"]["Alliance"]["tokens"]
+
+    def rgbh(t):
+        return GEN.hexc([None] + list(t.values())[:3]) if t is not None else None
+
+    check("race_theme: Human 창 - 제목 글자·제목 줄 선·본인 말풍선 테두리·크기 손잡이 = 강조색, 창 테두리는 진영 기본",
+          rgbh(u.title._tc) == pj["accent"] and rgbh(u.titleLine._vc) == pj["accent"] and u.titleLine._shown is not False and rgbh(users[0].frame._bdborder) == pj["accent"]
+          and rgbh(u.frame._bdborder) == pj["border"] and rgbh(u.grip._bdcolor) == pj["accent"], str((rgbh(u.title._tc), rgbh(users[0].frame._bdborder))))
+    t0 = tinted(u.send)
+    check("race_theme: 버튼 틴트(흑백 + 버튼 색), 눌림은 아래 색, 라벨 글자색 밝은 금색",
+          t0[0] is True and [round(x, 3) for x in (t0[1] or [])[:3]] == [round(min(1, int(pj["btnHi"][i:i + 2], 16) / 255 * 2), 3) for i in (1, 3, 5)]
+          and [round(x, 3) for x in (t0[2] or [])[:3]] == [round(min(1, int(pj["btnLo"][i:i + 2], 16) / 255 * 2), 3) for i in (1, 3, 5)]
+          and rgbh(u.send._fs._tc) == pj["btnText"] and u.send._tx.disabled._desat is True, str(t0))
+    # 꺼진 버튼은 글자색을 건드리지 않는다(비활성 회색 유지), Kit.setEnabled 로 켜면 다시 틴트 글자색
+    u.kit.setEnabled(u.send, False)
+    u.send._fs.SetTextColor(u.send._fs, 0.5, 0.5, 0.5)   # 클라이언트가 칠하는 비활성 회색 흉내
+    u.themeBtns["Dwarf"].Click(u.themeBtns["Dwarf"])
+    dis_ok = [round(x, 2) for x in u.send._fs._tc.values()][:3] == [0.5, 0.5, 0.5]
+    u.kit.setEnabled(u.send, True)
+    en_ok = rgbh(u.send._fs._tc) == data["races"]["Dwarf"]["palettes"]["Alliance"]["tokens"]["btnText"]
+    u.themeBtns["auto"].Click(u.themeBtns["auto"])
+    check("race_theme: 꺼진 버튼은 테마를 바꿔도 글자색(비활성 회색)을 안 건드리고, 다시 켜면 틴트 글자색", dis_ok and en_ok, str((dis_ok, en_ok)))
+    check("race_theme: 설정 화면 - 종족 색 버튼 11개(자동, 끄기, 종족 9), 현재 선택은 대괄호, 상태 한 줄", len(list(u.themeBtns.values())) == 11
+          and text(u.themeBtns["auto"]) == "[자동]" and text(u.themeBtns["Human"]) == "인간" and text(u.themeStatus) == "지금: 자동: 인간 (얼라이언스 바탕)", text(u.themeStatus))
+    frame_before = (u.frame, u.title, u.titleBar, u.send, bots[0].frame)
+    ids_before = len(lua_list(m.mock.frames))
+    u.themeBtns["Troll"].Click(u.themeBtns["Troll"])
+    tj = data["races"]["Troll"]["palettes"]["Horde"]["tokens"]
+    hx, info = cur_hex(m)
+    users = [A(m).ui.bubbles[x.id] for x in lua_list(A(m).chat) if U(x.role) == "user"]
+    conds = {
+        "info": U(info.race) == "Troll" and U(info.source) == "manual", "title": rgbh(u.title._tc) == tj["accent"], "bg": rgbh(u.frame._bdcolor) == tj["bg"],
+        "border": rgbh(u.frame._bdborder) == tj["border"], "bar": rgbh(u.titleBar._bdcolor) == tj["bar"], "userBorder": rgbh(users[0].frame._bdborder) == tj["accent"],
+        "bot": rgbh(bots[0].frame._bdcolor) == tj["bot"], "scroll": rgbh(u.scroll._bdcolor) == tj["chatBg"], "settings": rgbh(u.settings._bdcolor) == tj["panelBg"],
+        "same": [m.g.rawequal(x, y) for x, y in zip((u.frame, u.title, u.titleBar, u.send, bots[0].frame), frame_before[:5])] == [True] * 5, "nonew": len(lua_list(m.mock.frames)) == ids_before,
+    }
+    check("race_theme: 설정 버튼으로 바꾸면 열린 창이 즉시 바뀐다(Troll: 호드 바탕 + 청록 강조) - 같은 프레임, 새로 만들지 않음", all(conds.values()),
+          str([k for k, v in conds.items() if not v]))
+    check("race_theme: 즉시 반영 - 설정 화면 표지(대괄호 이동)와 상태 문구, 본문 글자(답 본문 body, 보조 글자 dim)",
+          text(u.themeBtns["Troll"]) == "[트롤]" and text(u.themeBtns["auto"]) == "자동" and text(u.themeStatus) == "지금: 직접 선택: 트롤 (호드 바탕)"
+          and rgbh(bots[0].body._tc) == tj["body"] and rgbh(bots[0].meta._tc) == tj["dim"] and rgbh(u.char._tc) == tj["dim"], text(u.themeStatus))
+    t1 = tinted(u.send)
+    check("race_theme: 즉시 반영 - 버튼 틴트가 새 버튼 색으로", [round(x, 3) for x in (t1[1] or [])[:3]] == [round(min(1, int(tj["btnHi"][i:i + 2], 16) / 255 * 2), 3) for i in (1, 3, 5)], str(t1))
+    # 선택 항목(대화 목록 활성 줄)과 스크롤 썸
+    act = [r for r in lua_list(u.thrRows) if r.tid is not None and U(r.tid) == U(A(m).activeTid)]
+    check("race_theme: 선택 항목 배경 = sel(강조색을 대화 영역 색과 섞음), 글자 = 강조색, 스크롤 썸 = 강조색",
+          act and rgbh(act[0].frame._bdcolor) == tj["sel"] and rgbh(act[0].title._tc) == tj["selText"] and rgbh(u.sbThumb._bdcolor) == tj["accent"], str(act and rgbh(act[0].frame._bdcolor)))
+    # 크기 조절과 충돌 없음
+    u.frame.SetSize(u.frame, 760, 600)
+    A(m).OnResized()
+    u.themeBtns["Dwarf"].Click(u.themeBtns["Dwarf"])
+    check("race_theme: 창 크기를 바꾼 뒤 테마를 바꿔도 크기·배치 유지, 오류 없음", A(m).ui.w == 760 and A(m).ui.h == 600 and U(A(m).Theme.Resolve().race) == "Dwarf" and not z_table_errors(m), str(z_table_errors(m)[:2]))
+    # 끄기: 틴트 해제 + 제목 줄 선 숨김 + 버튼 글자색 원래대로
+    u.send.Enable(u.send)   # 꺼진 버튼은 글자색을 건드리지 않으므로(위 시험) 켠 상태에서 확인
+    u.themeBtns["off"].Click(u.themeBtns["off"])
+    t2 = tinted(u.send)
+    check("race_theme: 끄기 -> 버튼 틴트 해제(원래 그림, 흰 곱셈), 제목 줄 선 숨김, 버튼 글자 금색, 제목 글자 흰색",
+          t2[0] is False and [round(x, 3) for x in (t2[1] or [])] == [1, 1, 1, 1] and u.titleLine._shown is False and [round(x, 3) for x in u.send._fs._tc.values()] == [1, 0.82, 0]
+          and rgbh(u.title._tc) == "#ffffff", str((t2, u.titleLine._shown, u.send._enabled, list(u.send._fs._tc.values()), rgbh(u.title._tc))))
+    # 투명 모드 중 바꾸기
+    u.themeBtns["Orc"].Click(u.themeBtns["Orc"])
+    u.settings.Hide(u.settings)
+    u.ghostBtn.Click(u.ghostBtn)
+    m.slash("종족색 타우렌")
+    check("race_theme: 투명 모드 중 바꿔도 창 배경은 투명 알파 유지, 제목 줄은 불투명, 색은 새 팔레트",
+          A(m).ui.ghost is True and u.frame._bdcolor[4] < 0.5 and u.titleBar._bdcolor[4] == 1 and rgbh(u.titleBar._bdcolor) == data["races"]["Tauren"]["palettes"]["Horde"]["tokens"]["bar"]
+          and rgbh(u.frame._bdborder) == data["races"]["Tauren"]["palettes"]["Horde"]["tokens"]["border"], str(u.frame._bdcolor))
+    u.ghostBtn.Click(u.ghostBtn)
+    check("race_theme: 투명 해제 후 알파 복원(불투명 배경 알파 0.94)", A(m).ui.ghost is False and abs(u.frame._bdcolor[4] - 0.94) < 0.01, str(u.frame._bdcolor))
+    # --- 6. 의미 색은 어떤 종족에서도 같다 ----------------------------------------------------------------------------------
+    sem_ok, sem_bad = True, []
+    for key, r in data["races"].items():
+        for fac in r["palettes"]:
+            m.mock.raceFile, m.mock.faction = key, fac
+            A(m).Theme.Reload()
+            hx, _ = cur_hex(m)
+            for t in SEMANTIC_UI:
+                if hx.get(t) != sem["ui"][t][:7]:
+                    sem_ok = False
+                    sem_bad.append((key, fac, t))
+            for name, want in (("COLOR_MARK", "ff" + sem["text"]["mark"][1:]), ("COLOR_HEAD", "ff" + sem["text"]["head"][1:]), ("COLOR_GOLD", "ff" + sem["text"]["gold"][1:]),
+                               ("COLOR_SILVER", "ff" + sem["text"]["silver"][1:]), ("COLOR_COPPER", "ff" + sem["text"]["copper"][1:])):
+                if U(A(m)[name]) != want:
+                    sem_ok = False
+                    sem_bad.append((key, name))
+    check("race_theme: 의미 색(오류, 경고, 주의, 링크, 금·은·동, 머리말, 항목 표지)은 모든 종족·진영에서 같고 옛 값과 같다", sem_ok
+          and (sem["text"]["gold"], sem["text"]["silver"], sem["text"]["copper"], sem["text"]["head"], sem["text"]["mark"]) == ("#ffd100", "#c7c7cf", "#eda55f", "#ffd100", "#c8a24a")
+          and sem["ref"] == {"g": "#ffa64d", "i": "#9de89d", "m": "#4fd8c8", "q": "#ffd100", "s": "#71d5ff", "boss": "#ff6a5a"}, str(sem_bad[:4]))
+    common("race_theme_live", m)
+    # --- 7. 대비비: 런타임 팔레트로 직접 계산(JSON 값을 믿지 않는다) -----------------------------------------------------------
+    worst, fails = 99, []
+    for key, r in data["races"].items():
+        for fac in r["palettes"]:
+            m.mock.raceFile, m.mock.faction = key, fac
+            A(m).Theme.Reload()
+            pj_rt = GEN.palette_json(A(m).Theme.Current()[0])
+            res = GEN.contrast_for(pj_rt, sem)
+            worst = min(worst, min(p["ratio"] for p in res["pairs"] if p["min"] >= 4.5))
+            fails += [(key, fac, p["name"], p["ratio"]) for p in res["pairs"] if not p["pass"]]
+    for f in ("Alliance", "Horde"):
+        m.mock.raceFile, m.mock.faction = "Goblin", f
+        A(m).Theme.Reload()
+        res = GEN.contrast_for(GEN.palette_json(A(m).Theme.Current()[0]), sem)
+        worst = min(worst, min(p["ratio"] for p in res["pairs"] if p["min"] >= 4.5))
+        fails += [(f, p["name"], p["ratio"]) for p in res["pairs"] if not p["pass"]]
+    check(f"race_theme: 대비비 - 모든 팔레트(진영 2 + 종족 12)에서 글자 쌍 4.5:1 이상(최저 {worst}), 테두리·선 3:1 이상", not fails and worst >= 4.5, str(fails[:4]))
+    import colorsys
+    import math
+
+    def hue(h):
+        return colorsys.rgb_to_hsv(*(int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)))[0] * 360
+
+    def lab(h):
+        r, g, b = (GEN.lin(int(h[i:i + 2], 16) / 255) for i in (1, 3, 5))
+        x, y, z = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047, 0.2126 * r + 0.7152 * g + 0.0722 * b, (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883
+        f = lambda v: v ** (1 / 3) if v > 0.008856 else 7.787 * v + 16 / 116  # noqa: E731
+        return 116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z))
+
+    def de(a, b):
+        return math.dist(lab(a), lab(b))
+
+    purple = [(k, c) for k, r in data["races"].items() for c in (r["accent"], r["btnHi"], r["btnLo"]) if 255 <= hue(c) <= 320]
+    check("race_theme: 보라 계열(색상각 255~320도) 색은 어떤 종족에도 없다(브랜드 규칙), 나이트 엘프 강조색은 청록(150~200도)", not purple and 150 <= hue(data["races"]["NightElf"]["accent"]) <= 200, str(purple))
+    # 같은 바탕 진영을 쓰는 목록 종족끼리 강조색이 눈으로 구분되는지: CIE76 색차 30 이상. 바탕 진영 기본의 제목색(종족 색 없음)과도 20 이상
+    close = []
+    for fac in ("Alliance", "Horde"):
+        ks = [k for k, r in data["races"].items() if r["listed"] and fac in r["factions"]]
+        for i, k1 in enumerate(ks):
+            for k2 in ks[i + 1:]:
+                d = de(data["races"][k1]["accent"], data["races"][k2]["accent"])
+                if d < 30:
+                    close.append((fac, k1, k2, round(d)))
+            base = data["factions"][fac]["tokens"]["accent"]
+            if de(data["races"][k1]["accent"], base) < 20:
+                close.append((fac, k1, "기본", round(de(data["races"][k1]["accent"], base))))
+    check("race_theme: 같은 바탕의 목록 종족끼리 강조색 색차 30 이상(CIE76), 진영 기본 강조색과 20 이상", not close, str(close))
+
+    def hue(h):
+        return colorsys.rgb_to_hsv(*(int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)))[0] * 360
+
+    purple = [(k, c) for k, r in data["races"].items() for c in (r["accent"], r["btnHi"], r["btnLo"]) if 255 <= hue(c) <= 320]
+    check("race_theme: 종족마다 강조색이 서로 다르고(9개 목록 종족), 보라 계열(색상각 255~320도) 색은 어떤 종족에도 없다(브랜드 규칙), 나이트 엘프는 청록(150~200도)",
+          len({r["accent"] for k, r in data["races"].items() if r["listed"]}) == 9 and not purple and 150 <= hue(data["races"]["NightElf"]["accent"]) <= 200, str(purple))
+
+
+
 SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt_growth), ("cache", sc_cache),
              ("timeout", sc_timeout), ("error", sc_error), ("exhaust", sc_exhaust), ("reload", sc_reload),
              ("combat", sc_combat), ("api_missing", sc_api_missing), ("ask", sc_ask), ("meta_off", sc_meta_off),
@@ -5910,7 +6214,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
              ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules),
              ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard),
-             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status)]
+             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme)]
 
 
 def main():
