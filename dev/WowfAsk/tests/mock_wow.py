@@ -515,10 +515,15 @@ end
 -- MOCK.RepInstall(mode): "modern"(C_Reputation 만) | "legacy"(구형 전역만) | "both" | "none". 펼침/접힘은 UPDATE_FACTION 을 즉시 쏜다(실제 클라이언트처럼).
 function MOCK.RepRows()
   local rows = {}
-  for _, h in ipairs(MOCK.rep.headers) do
+  local function walk(h)   -- kids 안에 kids 가 있는 항목은 안쪽 머리글
     rows[#rows + 1] = { h = h }
-    if not h.collapsed then for _, k in ipairs(h.kids) do rows[#rows + 1] = { f = k, parent = h } end end
+    if not h.collapsed then
+      for _, k in ipairs(h.kids) do
+        if k.kids then walk(k) else rows[#rows + 1] = { f = k, parent = h } end
+      end
+    end
   end
+  for _, h in ipairs(MOCK.rep.headers) do walk(h) end
   return rows
 end
 function MOCK.RepInstall(mode)
@@ -552,6 +557,7 @@ function MOCK.RepInstall(mode)
     C_Reputation = {
       GetNumFactions = count,
       GetFactionDataByIndex = function(i)
+        MOCK.repReads = (MOCK.repReads or 0) + 1
         local d = fields(i)
         if not d then return nil end
         return { name = d.name, factionID = d.id, reaction = d.standing, currentReactionThreshold = d.min, nextReactionThreshold = d.max,

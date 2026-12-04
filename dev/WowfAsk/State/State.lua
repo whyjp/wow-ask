@@ -699,11 +699,12 @@ end
 
 local function repKey(r) return (r.id or 0) .. ":" .. (r.name or "") end
 
-local function repScan()
+-- expanded: 펼친 머리글 기록(호출자가 만든 표). 도중에 에러가 나도 호출자가 이 표로 복원한다.
+local function repScan(expanded)
   local n = repCount()
   if not n or n <= 0 then return nil end
   local female = ret1(A.CallG("UnitSex", "player")) == 3
-  local recs, expanded, parent, total = {}, {}, "", 0
+  local recs, parent, total = {}, "", 0
   local i = 1
   while i <= n and i <= A.REP_ROWS do
     local r = repRow(i)
@@ -727,22 +728,33 @@ local function repScan()
     end
     i = i + 1
   end
-  return recs, expanded, total
+  return recs, total
+end
+
+-- 펼친 머리글을 뒤에서부터 접는다(앞쪽 행 번호가 바뀌지 않고, 안쪽 머리글이 바깥보다 먼저 접힌다).
+-- 한 머리글에서 에러가 나도 나머지를 계속하고, 첫 에러를 돌려준다.
+local function repRestore(expanded)
+  local firstErr
+  for k = #expanded, 1, -1 do
+    local e = expanded[k]
+    local okE, errE = pcall(function()
+      local r = repRow(e.i)
+      if r and r.header and not r.collapsed and repKey(r) == e.key then repToggle(false, e.i) end
+    end)
+    if not okE and firstErr == nil then firstErr = errE end
+  end
+  return firstErr
 end
 
 cat("reputation", "평판", 1, function()
   A.repBusy = true                 -- 펼침/접힘이 쏘는 UPDATE_FACTION 이 다시 수집을 부르지 않게
-  local ok, recs, expanded, total = pcall(repScan)
-  if ok and expanded then          -- 사용자가 접어 둔 머리글을 원래대로(뒤에서부터: 앞쪽 행 번호가 바뀌지 않는다)
-    for k = #expanded, 1, -1 do
-      local e = expanded[k]
-      local r = repRow(e.i)
-      if r and r.header and not r.collapsed and repKey(r) == e.key then repToggle(false, e.i) end
-    end
-  end
-  A.repBusy = false
-  if ok and expanded and #expanded > 0 then A.repMuteUntil = A.Now() + 1 end   -- 펼침/접힘 이벤트가 늦게 도착하는 클라이언트 대비
+  local expanded = {}
+  local ok, recs, total = pcall(repScan, expanded)
+  local okR, errR = pcall(repRestore, expanded)   -- 스캔이 에러로 끝나도 펼친 머리글은 되돌린다
+  A.repBusy = false                                -- 어떤 경로에서도 해제
+  if #expanded > 0 then A.repMuteUntil = A.Now() + 1 end   -- 펼침/접힘 이벤트가 늦게 도착하는 클라이언트 대비
   if not ok then error(recs, 0) end
+  if not okR or errR ~= nil then error(errR, 0) end
   if not recs or #recs == 0 then return nil end  -- API 없음, 아직 준비 전(로그인 직후), 읽을 수 있는 진영 0개: 보내지 않고 want/UPDATE_FACTION 으로 다시
   table.sort(recs, function(a, b)
     if a.st ~= b.st then return a.st > b.st end

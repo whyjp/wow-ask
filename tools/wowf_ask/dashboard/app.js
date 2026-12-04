@@ -2136,6 +2136,9 @@
     done: '완료', title: '제목', zone: '지역', obj: '목표', slot: '슬롯', lv: '레벨',
     grade: '단계 이름', parent: '머리글', flags: '표시(w 전쟁, i 비활성)',
   };
+  // 카테고리마다 뜻이 다른 필드는 여기서 덮어쓴다(평판의 total 은 절대 평판 수치, 펫의 total 은 전체 수)
+  const FIELD_NAME_BY_CAT = { reputation: { total: '절대 평판 수치' } };
+  const fname = (cat, k) => (FIELD_NAME_BY_CAT[cat] && FIELD_NAME_BY_CAT[cat][k]) || FIELD_NAME[k] || k;
   const PID_RE = /^[0-9a-f]{8}$/;
   const M = { profiles: [], pid: null, prof: null, cat: null, rec: null, error: '' };
   const catName = (c) => CAT_NAME[c] || `자료 종류(${str(c)})`;
@@ -2244,12 +2247,12 @@
       const one = rows[0];
       return h('div', { class: 'table-wrap' }, h('table', { class: `rtable mtable mtable-${cat}` },
         h('thead', null, h('tr', null, h('th', { scope: 'col' }, '항목'), h('th', { scope: 'col' }, '값'))),
-        h('tbody', null, Object.keys(one).map((k) => h('tr', null, h('th', { scope: 'row' }, FIELD_NAME[k] || k),
+        h('tbody', null, Object.keys(one).map((k) => h('tr', null, h('th', { scope: 'row' }, fname(cat, k)),
           h('td', { class: 'num' }, one[k] !== null && typeof one[k] === 'object' ? JSON.stringify(one[k]) : str(one[k])))))));
     } else {
       const keys = [];
       for (const r of rows) if (r && typeof r === 'object') for (const k of Object.keys(r)) if (!keys.includes(k)) keys.push(k);
-      cols = keys.length ? keys.map((k) => FIELD_NAME[k] || k) : ['값'];
+      cols = keys.length ? keys.map((k) => fname(cat, k)) : ['값'];
       cells = (r) => (keys.length ? keys.map((k) => {
         const v = r && typeof r === 'object' ? r[k] : '';
         return v !== null && typeof v === 'object' ? JSON.stringify(v) : str(v);

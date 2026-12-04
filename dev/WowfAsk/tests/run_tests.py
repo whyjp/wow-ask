@@ -2021,6 +2021,46 @@ def sc_reputation():
     check("rep_nocollapse: Collapse 가 없으면 펼치지 않고 보이는 진영만", sorted(r[0] for r in state_data(m, "reputation")) == ["21", "530", "76"]
           and m.to_py(m.g.MOCK.repCalls)["expand"] == 0 and m.g.MOCK.rep.headers[2].collapsed is True, str(m.to_py(m.g.MOCK.repCalls)))
     common("rep_nocollapse", m)
+    # 접힌 머리글 3개 + 중첩: 복원은 뒤쪽 행부터(앞에서부터 접으면 뒤 머리글의 행 번호가 밀려 복원이 빠진다)
+    nest = ('MOCK.rep = { headers = { '
+            '{ name = "가", collapsed = true, kids = { {id=101,name="가1",standing=4,min=0,max=3000,value=10}, '
+            '{ name = "가-안쪽", collapsed = true, kids = { {id=102,name="가2",standing=4,min=0,max=3000,value=20} } } } }, '
+            '{ name = "나", collapsed = true, kids = { {id=201,name="나1",standing=4,min=0,max=3000,value=30} } }, '
+            '{ name = "다", collapsed = true, kids = { {id=301,name="다1",standing=4,min=0,max=3000,value=40} } } } }; ')
+    nest_state = ("{ MOCK.rep.headers[1].collapsed, MOCK.rep.headers[1].kids[2].collapsed, MOCK.rep.headers[2].collapsed, MOCK.rep.headers[3].collapsed }")
+    for mode in ("modern", "legacy"):
+        m = rep_mock("rep_nest_" + mode, mode, nest)
+        ids = sorted(int(r[0]) for r in state_data(m, "reputation"))
+        st = m.to_py(m.lua.eval(nest_state))
+        calls = m.to_py(m.g.MOCK.repCalls)
+        check(f"rep_nest_{mode}: 접힌 머리글 4개(중첩 포함) 아래 진영 모두 수집", ids == [101, 102, 201, 301], str(ids))
+        check(f"rep_nest_{mode}: 뒤쪽 행부터 복원 -> 4개 모두 원래대로 접힘(펼침 4, 접음 4)",
+              list(st.values()) == [True, True, True, True] and calls == {"expand": 4, "collapse": 4}, str((st, calls)))
+        common("rep_nest_" + mode, m)
+    # 스캔이 펼친 뒤에 에러로 끝나도: 접어 두고, repBusy 해제, 에러는 보고, 전송 없음
+    def fail_at(n):
+        return ('MOCK.repReads = 0; local _cp = WowfAsk.CallP; WowfAsk.CallP = function(path, ...) '
+                'if path == "C_Reputation.GetFactionDataByIndex" and MOCK.repReads + 1 == ' + str(n) + ' then MOCK.repReads = MOCK.repReads + 1; error("boom") end '
+                'return _cp(path, ...) end; ')
+    base = rep_mock("rep_reads", "modern", nest)
+    total_reads = int(base.g.MOCK.repReads)            # 정상 수집 1회의 행 읽기 수(스캔 + 복원 4)
+    m = rep_mock("rep_scanerr", "modern", nest, wait=0)
+    m.lua.execute(L(fail_at(7)))                       # 스캔 7번째 읽기(머리글 3개를 펼친 뒤)에서 터뜨림
+    A(m).HandleWant(m.lua.table_from({1: "reputation"}))
+    m.advance(5)
+    st = m.to_py(m.lua.eval(nest_state))
+    check("rep_scanerr: 스캔 도중 에러여도 이미 펼친 머리글은 접고 repBusy 해제, 전송 없음",
+          list(st.values()) == [True, True, True, True] and A(m).repBusy is False and not state_frames(m, "reputation"), str((st, A(m).repBusy)))
+    check("rep_scanerr: 에러는 보고됨", len(list(A(m).errors.values())) >= 1 or len(m.lua_errors) >= 1)
+    # 복원 루프 안에서 에러(복원 읽기 2번째): repBusy 는 풀리고 나머지 머리글은 복원, 에러 보고
+    m = rep_mock("rep_resterr", "modern", nest, wait=0)
+    m.lua.execute(L(fail_at(total_reads - 2)))
+    A(m).HandleWant(m.lua.table_from({1: "reputation"}))
+    m.advance(5)
+    st = list(m.to_py(m.lua.eval(nest_state)).values())
+    check("rep_resterr: 복원 중 에러여도 repBusy 해제, 나머지 3개는 접힘, 전송 없음, 에러 보고",
+          A(m).repBusy is False and st.count(True) == 3 and not state_frames(m, "reputation")
+          and (len(list(A(m).errors.values())) >= 1 or len(m.lua_errors) >= 1), str((st, A(m).repBusy)))
     # 상한: 150개 -> 120개(높은 단계 우선) + 개수 표기
     big = ('MOCK.rep = { headers = { { name = "많음", collapsed = true, kids = {} } } }; '
            'for i = 1, 150 do MOCK.rep.headers[1].kids[i] = { id = 2000 + i, name = "진영" .. i, standing = (i % 8) + 1, min = 0, max = 1000, value = i } end; ')

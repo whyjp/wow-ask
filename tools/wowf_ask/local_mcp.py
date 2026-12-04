@@ -1221,7 +1221,7 @@ class LocalServer:
         return {"id": r[0]["id"], "name": r[0]["name_ko"] or r[0]["name_en"]}
 
     def _viewer_standing(self, faction_id: int):
-        """프로필 평판(범주 reputation, standing 은 GetFactionInfo 의 1~8)에서 그 진영 단계(STANDING_KO 키). 모르면 None."""
+        """프로필 평판(범주 reputation, 애드온이 C_Reputation 우선·구형 GetFactionInfo 폴백으로 수집한 standing 1~8)에서 그 진영 단계(STANDING_KO 키). 모르면 None."""
         if self.profile_path is None:
             return None
         try:
