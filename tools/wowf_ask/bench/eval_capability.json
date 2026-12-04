@@ -663,7 +663,7 @@
      81873,
      81874
     ],
-    "note": "타나리스, 페랄라스 드워프 사냥꾼이 받을 수 있는 퀘스트(레벨 52 이하, 반복 제외)의 약 90% 완료(합성, 실제 계정 값 아님). 세트 v5 에서 9개에서 보강"
+    "note": "타나리스, 페랄라스에서 드워프가 받을 수 있는 퀘스트(레벨 52 이하, 반복·직업 전용 제외) 92개 중 84개 완료(합성, 실제 계정 값 아님). 세트 v5 에서 9개에서 보강"
    },
    "needs": [
     "player_state:quests_done",
@@ -5752,5 +5752,5 @@
    "note": "그림 바톨은 areas에 저습지 하위 지역(1037)으로만 있다(2026-12-03 조회). 하위 유형: dungeon:open_elite(일반 던전 a: 인스턴스가 아닌 정예 필드 던전)"
   }
  ],
- "v5_note": "v5: 채점기 판 3 과 함께. (1) 후보 지역 비교·레벨 동선 체크에 local_level_route 인정(CQ-004, CQ-008), 스킬 확인에 local_spell 인정(CQ-107). 이전 값은 needs_prev, desc_prev. (2) CQ-004 합성 상태의 quests_done 을 9개에서 타나리스·페랄라스 기본 퀘스트 약 90%로 보강(이전 값은 문항의 state_prev; 다음 실행부터만 적용, m1~m3 실행 당시 상태는 그대로). CQ-020 class_quests 는 문항을 고치지 않고 채점기가 부정 문맥의 도구 이름을 필수로 읽지 않게 했다. 근거: docs/results/eval/missed-points-review.md, docs/results/eval/scorer-v3-rescore.md"
+ "v5_note": "v5: 채점기 판 3 과 함께. (1) 후보 지역 비교·레벨 동선 체크에 local_level_route 인정(CQ-004, CQ-008), 스킬 확인에 local_spell 인정(CQ-107). 이전 값은 needs_prev, desc_prev. (2) CQ-004 합성 상태의 quests_done 을 9개에서 타나리스·페랄라스 받을 수 있는 퀘스트 92개 중 84개로 보강(이전 값은 문항의 state_prev; 다음 실행부터만 적용, m1~m3 실행 당시 상태는 그대로). CQ-020 class_quests 는 문항을 고치지 않고 채점기가 부정 문맥의 도구 이름을 필수로 읽지 않게 했다. 근거: docs/results/eval/missed-points-review.md, docs/results/eval/scorer-v3-rescore.md CQ-107 local_spell 은 이름 조회로 local_ability 와 같은 설명·수치·랭크를 주지만 rank_hint(현재 레벨의 현재 랭크), 훈련비, 직업·레벨 구간 나열은 없다."
 }
