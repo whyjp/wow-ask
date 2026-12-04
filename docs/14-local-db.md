@@ -760,7 +760,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - 빌드 이동망 단계가 `ui_map_bounds`(클라이언트 `UiMapAssignment`의 지도 월드 경계, 55행)와 `travel_teleports`(forever-db `Teleports` 중 도착 좌표가 있는 7행)를 같이 만든다. `travel_links`에는 정박지·포털의 월드 좌표 열이 붙는다.
 - `tools/wowf_ask/routing_geo.py`: 지도 좌표 ↔ 월드 야드, 직선 거리, 다익스트라 경로. 속도 상수 `SPEEDS`(걷기 7.0, 60% 11.2, 100% 14.0, 클래식 규칙 `[미검증]`)는 이 파일 한 곳에만 둔다.
 - 도구: `local_distance(from, to | nearest)`, `local_route(from, to, modes?, mount?)`. 선택 도구 허용 목록에 넣었고 `LOCAL_PROMPT`는 그대로다.
-- 2026-12-04 `fix/route-dup`: `{place}` 도착은 그 지역의 비행 지점(`taxi_nodes.ui_map_id`)으로 도착한다(`to.basis=zone_flight_node`, 프로필에 없으면 `zone_flight.known=false`). 비행 시간은 방향별 행을 먼저 쓴다. `nearest` 결과에 `map_name`, 점 이름에서 지도 번호 제거. 자세한 규칙은 `docs/29` 3.2절.
+- 2026-12-04 `fix/route-dup`: `{place}` 도착은 그 지역의 간선 있는 비행 지점들 중 총 시간 최소로 도착한다(`to.basis=zone_flight_node`, 프로필에 하나도 없으면 `zone_flight.known=false`). 비행 시간은 방향별 행을 먼저 쓴다. `nearest` 결과에 `map_name`, 점 이름에서 지도 번호 제거. 자세한 규칙은 `docs/29` 3.2절.
 
 ## 27. 도구 응답 확장 (2026-12-04, m1 진단 `docs/results/eval/m1-diagnosis.md` B 유형)
 

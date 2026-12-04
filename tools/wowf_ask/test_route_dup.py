@@ -33,11 +33,14 @@ def make_zone_db(path: Path) -> None:
     con.execute("DELETE FROM taxi_nodes")
     con.execute("DELETE FROM taxi_paths")
     wa, wb, wc = G.to_world(TG.B101, 40, 50), G.to_world(TG.B102, 50, 50), G.to_world(B103, 10, 50)
+    wd, we = G.to_world(B103, 50, 50), G.to_world(B103, 40, 50)      # D: 지역 중심 바로 위인데 비행 간선이 없다. E: 중심에 가깝지만 느린 지점
     con.executemany("INSERT INTO taxi_nodes VALUES (?,?,?,?,?,?,?,?,NULL,NULL,?,NULL)", [
         (1, "Node A", "갑 비행장", 0, wa[1], wa[2], 0, 1, None), (2, "Node B", "을 비행장", 0, wb[1], wb[2], 0, 1, None),
-        (3, "Node C", "병 항구 (먼지역)", 0, wc[1], wc[2], 0, 1, 103)])
+        (3, "Node C", "병 항구 (먼지역)", 0, wc[1], wc[2], 0, 1, 103),
+        (4, "Node D", "정 간선없는 곳 (먼지역)", 0, wd[1], wd[2], 0, 1, 103), (5, "Node E", "무 야영지 (먼지역)", 0, we[1], we[2], 0, 1, 103)])
     con.executemany("INSERT INTO taxi_paths VALUES (?,?,?,?,?)", [
-        (1, 2, 1, 0, 210), (2, 1, 2, 0, 259), (3, 2, 3, 0, 128), (4, 3, 2, 0, 89)])      # 반대 방향 행이 먼저 나오는 순서
+        (1, 2, 1, 0, 210), (2, 1, 2, 0, 259), (3, 2, 3, 0, 128), (4, 3, 2, 0, 89),
+        (5, 2, 5, 0, 300), (6, 5, 2, 0, 250)])      # 반대 방향 행이 먼저 나오는 순서
     con.execute("INSERT INTO ui_map_bounds VALUES (103,0,0.0,2314.6,-6941.6,-3470.8,3)")
     con.execute("INSERT INTO areas VALUES ('uimap', 103, '먼지역', 'Far zone', NULL)")
     con.execute("INSERT INTO areas VALUES ('area', 31, '먼지역', 'Far zone', 0)")
@@ -89,10 +92,24 @@ class ZoneFlight(unittest.TestCase):
     def test_unknown_zone_flight_point_is_one_structured_fact(self):
         err, d, raw = self.call("local_route", self.ARGS, known=[1, 2], faction="Alliance")
         self.assertEqual(d["to"]["basis"], "map_center")
-        self.assertEqual(d["zone_flight"], {"name": "병 항구 (먼지역)", "known": False})
+        self.assertEqual(d["zone_flight"], {"name": "무 야영지 (먼지역)", "known": False})      # 간선 없는 지점(정)은 후보가 아니다
         fl = [l for l in d["legs"] if l["mode"] == "flight"]
         self.assertEqual([(l["from"], l["to"]) for l in fl], [("갑 비행장", "을 비행장")])
         self.assertEqual(fl[0]["seconds"], 259)
+
+    def test_best_of_all_usable_zone_points_not_the_one_nearest_the_center(self):
+        err, d, raw = self.call("local_route", self.ARGS, faction="Alliance")       # 모두 발견: E(중심에 가까움 559초)보다 C(387초)
+        self.assertEqual([l["to"] for l in d["legs"] if l["mode"] == "flight"], ["병 항구 (먼지역)"])
+        self.assertEqual(d["total_seconds"], round(d["legs"][0]["seconds"] + 387))
+        self.assertNotIn("정 간선없는 곳 (먼지역)", raw)                              # 간선 없는 지점은 도착지가 되지 않는다
+
+    def test_any_known_zone_point_is_enough(self):
+        err, d, raw = self.call("local_route", self.ARGS, known=[1, 2, 5], faction="Alliance")   # 1순위(E)만 알고 C 는 모름
+        self.assertNotIn("zone_flight", d)
+        self.assertEqual([l["to"] for l in d["legs"] if l["mode"] == "flight"], ["무 야영지 (먼지역)"])
+        err, d, raw = self.call("local_route", self.ARGS, known=[1, 2, 3], faction="Alliance")   # 1순위(E)를 모르고 C 만 앎
+        self.assertNotIn("zone_flight", d)
+        self.assertEqual([l["to"] for l in d["legs"] if l["mode"] == "flight"], ["병 항구 (먼지역)"])
 
     def test_zone_without_flight_point_keeps_the_old_answer(self):
         err, d, raw = self.call("local_route", {"from": {"npc": 1}, "to": {"place": "나지역"}}, faction="Alliance")
@@ -196,8 +213,13 @@ class Scrub(unittest.TestCase):
                          "스톰윈드에서 다음으로 가까운 그리핀 조련사는(약 1830야드)입니다")
         self.assertEqual(AL.strip_plain_coords("엘윈 숲, 지도 ID 1429에서", None), "엘윈 숲에서")
 
-    def test_prose_with_small_numbers_is_untouched(self):
-        for keep in ("지도 14개를 모았다", "지도 상자 1436개", "비행 지도에서 확인"):
+    def test_no_empty_parentheses_left(self):
+        t = AL.strip_plain_coords("다음 조련사는 (같은 대륙 지도 1436)입니다", None)
+        self.assertNotIn("(", t)
+        self.assertNotIn("1436", t)
+
+    def test_prose_with_map_and_numbers_is_untouched(self):
+        for keep in ("지도 14개를 모았다", "지도 상자 1436개", "비행 지도에서 확인", "지도 2024년 개정판", "보물 지도 1234 를 찾았다"):
             self.assertEqual(AL.strip_plain_coords(keep, None), keep)
 
     def test_next_gryphon_master_line_end_to_end(self):
@@ -237,6 +259,23 @@ class NameEcho(unittest.TestCase):
     def test_existing_self_reference_still_collapses(self):
         self.assertEqual(self.clean("{q:60}({q:60})"), "{q:60}")
         self.assertEqual(self.clean("{q:335}(귀족을 위한 술)"), "{q:335}")
+
+
+class Classify(unittest.TestCase):
+    def test_travel_chips_reach_the_location_harness(self):
+        import categories as C
+        for q in ("저습지 가려면 최단거리는?", "가장 가까운 그리폰"):
+            self.assertEqual(C.plan_for(q).categories, ["location"], q)
+
+    def test_go_to_without_place_context_is_not_location(self):
+        import categories as C
+        for q in ("마법사로 가려면 특성 뭐 찍어?", "화염 저항 가려면 몇 필요해?", "길드 가려면 어떻게 해?"):
+            self.assertNotIn("location", C.plan_for(q).categories, q)
+
+    def test_location_note_fits_and_says_the_route_ends_at_the_flight_point(self):
+        import categories as C
+        self.assertIn("더 걸을 수 있다", C.LOCATION_ROUTE_NOTE)
+        self.assertLessEqual(len(C.LOCATION_HARNESS), 1000)
 
 
 if __name__ == "__main__":

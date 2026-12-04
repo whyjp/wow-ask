@@ -698,8 +698,9 @@ _PAREN_COORD = re.compile(r"[ \t]*\((?:[^()\d]{0,24}?[ \t])?(?:지도[ \t]*(?:ID
 _BARE_COORD = re.compile(r"(?P<lead>(?:목표[ \t]*)?(?:핀|좌표|위치)(?:은|는|이|가|도)?[ \t]*)" + _C_PAIR)
 # 지도 ID 군더더기: `, 지도 ID 1433`, `(1433번 지도)`
 _MAP_ID_TAIL = re.compile(r"[ \t]*[,(][ \t]*(?:지도[ \t]*(?:ID[ \t]*)?\d{3,5}|\d{3,5}[ \t]*번[ \t]*지도)[ \t]*\)?")
-# 지도 번호만 남은 서술: `(같은 대륙 지도 1436, 약 1830야드)` → `(약 1830야드)` (내부 번호는 사용자에게 의미가 없다)
-_MAP_ID_PHRASE = re.compile(r"(?:같은[ \t]*대륙[ \t]*)?(?<![가-힣])지도[ \t]*(?:ID[ \t]*)?\d{4,5}(?!\d)[ \t]*[,，]?[ \t]*")
+# 내부 지도 번호가 새어 나온 서술만: `같은 대륙 지도 1436`, `ui_map_id 1436`(`보물 지도 1234`, `지도 2024년 개정` 같은 일반 문장은 건드리지 않는다)
+_MAP_ID_PHRASE = re.compile(r"(?:같은[ 	]*대륙[ 	]*지도[ 	]*(?:ID[ 	]*)?|ui_?map_?id[ 	]*[:=]?[ 	]*)\d{3,5}(?!\d)[ 	]*[,，]?[ 	]*", re.I)
+_EMPTY_PAREN = re.compile(r"[ 	]*\([ 	]*\)")
 
 
 def _has_decimal(x: str, y: str) -> bool:
@@ -752,7 +753,7 @@ def strip_plain_coords(line: str, cur_zone: str | None = None) -> str:
         p = _PAREN_COORD.sub(paren, p)
         p = _BARE_COORD.sub(bare, p)
         p = _MAP_ID_TAIL.sub("", p)
-        p = _MAP_ID_PHRASE.sub("", p)
+        p = _EMPTY_PAREN.sub("", _MAP_ID_PHRASE.sub("", p)) if _MAP_ID_PHRASE.search(p) else p
         out.append(p)
     return re.sub(r"[ \t]{2,}", " ", "".join(out)).strip()
 
