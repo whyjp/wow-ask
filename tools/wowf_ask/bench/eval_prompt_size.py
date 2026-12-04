@@ -50,7 +50,7 @@ def measure(st: dict) -> dict:
     import eval_state as S
     pre = stable_prefix(cr)
     parts = [(n, getattr(cr, n)) for n in ("SYSTEM_PROMPT", "DEEP_POLICY_PROMPT", "EVIDENCE_PROMPT", "MEMORY_PROMPT",
-                                            "PREFETCH_PROMPT", "WIKI_PROMPT", "LOCAL_PROMPT")]
+                                            "PREFETCH_PROMPT", "WIKI_PROMPT", "LOCAL_PROMPT", "TONE_PROMPT")]
     by_cat: dict = {}
     order_ok = True
     for it in st["questions"]:

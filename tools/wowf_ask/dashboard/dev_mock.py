@@ -23,6 +23,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+import sys  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import persona as persona_mod  # noqa: E402  (페르소나 설정 화면 개발용 메모리 저장소)
+
+PERSONA_STORE = persona_mod.PersonaStore(None)
+
 HERE = Path(__file__).resolve().parent
 STATIC = {"app.js": "text/javascript; charset=utf-8", "style.css": "text/css; charset=utf-8", "wask-icon.svg": "image/svg+xml",
           "wow.css": "text/css; charset=utf-8",
@@ -1042,7 +1048,23 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         self._send(405, b"method not allowed", "text/plain")
 
-    do_PUT = do_DELETE = do_PATCH = do_POST
+    do_PATCH = do_POST
+
+    def _persona_write(self):
+        """페르소나 설정 화면 개발용: 실제 검수 모듈(persona.py)을 메모리 저장소로 쓴다."""
+        if self.path != "/api/persona":
+            return self._send(405, b"method not allowed", "text/plain")
+        if self.command == "DELETE":
+            PERSONA_STORE.clear()
+            return self._json(PERSONA_STORE.view())
+        n = int(self.headers.get("Content-Length") or 0)
+        body = json.loads(self.rfile.read(min(n, 1024)).decode("utf-8") or "{}")
+        v = PERSONA_STORE.set(body.get("name"), body.get("style"))
+        if not v.ok:
+            return self._json({"error": "persona_rejected", **v.reject_view()}, 400)
+        return self._json(PERSONA_STORE.view())
+
+    do_PUT = do_DELETE = _persona_write
 
     def do_GET(self):
         host = self.headers.get("Host", "")
@@ -1097,6 +1119,8 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts) == 2:
                 return self._json(prompt_preview(t))
             return self._json({**thread_summary(t), **t})   # 상세의 turns 는 목록(요약의 turns 는 개수)
+        if p == "/api/persona":
+            return self._json(PERSONA_STORE.view())
         if p == "/api/profiles":
             return self._json([{"pid": x["pid"], "pid4": x["pid"][:4], "updated": x["updated"], "cats": len(x["cats"])}
                                for x in sorted(PROFILES.values(), key=lambda x: -x["updated"])])

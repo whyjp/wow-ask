@@ -177,6 +177,7 @@ class SlotStore:
     def __init__(self, root: Path | str = DEFAULT_ROOT, n_slots: int = N_SLOTS):
         self.root = Path(root)
         self.n = n_slots
+        self.decorate = None   # write_window 가 쓰기 직전에 적용하는 함수(record -> record). 없으면 그대로
 
     def dir(self, n: int) -> Path:
         return self.root / slot_name(n)
@@ -215,7 +216,10 @@ class SlotStore:
         return list(range(start, min(start + count - 1, self.n) + 1))
 
     def write_window(self, start: int, count: int, record: dict) -> tuple[list[int], list[str]]:
-        """start..min(start+count-1, n_slots)에 같은 레코드. (쓴 슬롯, 오류) 반환. 한 슬롯 실패해도 나머지는 계속."""
+        """start..min(start+count-1, n_slots)에 같은 레코드. (쓴 슬롯, 오류) 반환. 한 슬롯 실패해도 나머지는 계속.
+        decorate(record)->record 가 있으면 쓰기 직전에 한 번 적용한다(서비스가 끝난 레코드에 덧붙일 값이 있을 때)."""
+        if self.decorate is not None:
+            record = self.decorate(record)
         ok, errs = [], []
         for n in self.window(start, count):
             try:
