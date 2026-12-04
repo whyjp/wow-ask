@@ -1204,6 +1204,26 @@
     },
     {
       "alias": [
+        "별 관측",
+        "별관측",
+        "look to the stars",
+        "빅토리 퀘스트",
+        "청동관 퀘스트"
+      ],
+      "canonical": "별 관측",
+      "kind": "chain",
+      "ref": {
+        "type": "chain",
+        "id": "stars-darkshire"
+      },
+      "candidates": null,
+      "status": "verified",
+      "edition": "forever",
+      "wiki": "stars-darkshire",
+      "note": "그늘숲 다크샤이어 4단계 얼라이언스 체인(174, 175, 177, 181), 보상 7106/7107"
+    },
+    {
+      "alias": [
         "앵벌"
       ],
       "canonical": null,

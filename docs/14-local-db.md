@@ -461,6 +461,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - `cozy-bedroll`: 얼라이언스 7단계, 호드 7단계(공통 6 + 진영별 1, 선택 1 포함). 등급: verified 0, community 5, conflict 2(진영마다).
 - 확인된 ID: 79008(얼라 1단계, 위키), 79007(호드 1단계, 위키), 79192 디딤돌(wowdb), 79974 손 더럽히는 일, 79975 독수리의 주먹, 79976 여기가 분명해(wowdb). 79980 허겁지겁(Scramble, community, 티스토리 1편 기준 한국어 이름), 80001 Rekindle(선택, community, 한국어 이름 미확인). 로컬 DB에 이 두 퀘스트가 없어 verified는 아니다.
 - 충돌: 디딤돌 캠프 방향(인벤 북서, 위키 북동), 레벨(wowdb 24/32, 위키 40), 독수리의 주먹 경로(힐스브래드 수레 시작점 vs 아라시 고원 목표 방), 12칸 가방(낡은 연장통) 보상 단계(공략 글은 디딤돌 완료 보상, 인벤은 체인 중 하나로만 적음).
+- `stars-darkshire`(별 관측, 2026-12-04): 얼라이언스 4단계(174, 175, 177, 181), 전부 verified. 포에버 전용 신규 단계는 확인되지 않음(로컬 DB 델타·트레이스·Questie 포에버 레이어에 후속 없음, Wowhead 포에버·WCLBox는 클래식과 동일). 사용자 관찰은 게임 확인 필요(`unverified`로 위키 미확인 표에 기록).
 
 ## 14. OpenMap 지역 레벨대와 던전 입구 `zone_levels`, `dungeon_entrances` (`local_place`, `local_dungeon`)
 
