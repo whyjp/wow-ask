@@ -89,8 +89,8 @@ function A.Slash(msg)
   elseif A.Integrations.Get(string.match(cmd, "^(%S+)") or "") then
     -- 외부 애드온 연동 상태/켜기/끄기: gj, questie, leatrix
     A.Integrations.Slash(A.Integrations.Get(string.match(cmd, "^(%S+)")), A.Trim(string.match(cmd, "^%S+%s*(.*)$") or ""))
-  elseif string.match(cmd, "^(%S+)") == "theme" or string.match(cmd, "^(%S+)") == "종족색" then
-    A.ThemeSlash(A.Trim(string.match(cmd, "^%S+%s*(.*)$") or ""))   -- 종족 색 (auto | off | 종족 키)
+  elseif string.match(cmd, "^(%S+)") == "theme" or string.match(cmd, "^(%S+)") == "테마" or string.match(cmd, "^(%S+)") == "종족색" then
+    A.ThemeSlash(A.Trim(string.match(cmd, "^%S+%s*(.*)$") or ""))   -- 테마(종족 색) (auto | 공통 | 종족 키)
   elseif string.match(cmd, "^(%S+)") == "font" or string.match(cmd, "^(%S+)") == "글꼴" then
     A.FontSlash(A.Trim(string.match(cmd, "^%S+%s*(.*)$") or ""))   -- 글꼴 (wask | game)
   elseif cmd == "cancel" then
@@ -98,7 +98,7 @@ function A.Slash(msg)
   elseif cmd == "status" then
     A.Print(string.format("%s · 다음 슬롯 %d · 남은 슬롯 %d", S.statusText or "", S.nextSlot, A.SlotsLeft()))
   else
-    A.Print("와스크(Wask) 사용법: /wask 또는 /wfa (창 열기/닫기) | hunt | growth | new (새 채팅) | ghost 또는 투명 (투명 모드 토글) | clearall (모든 대화 지우기) | cancel | status | poi | collect (off/on) | 설정 또는 options (설정 창: 기본, 페르소나, 연동, 기억 탭. 예: 설정 연동) | theme 또는 종족색 (종족 색 auto/off/공통/종족) | font 또는 글꼴 (wask/game) | gj (갓존슨 연동 상태, on/off) | questie (Questie 연동, on/off) | leatrix (Leatrix Maps 상태) | dragdebug (창 이동·크기 진단 출력 on/off)")
+    A.Print("와스크(Wask) 사용법: /wask 또는 /wfa (창 열기/닫기) | hunt | growth | new (새 채팅) | ghost 또는 투명 (투명 모드 토글) | clearall (모든 대화 지우기) | cancel | status | poi | collect (off/on) | 설정 또는 options (설정 창: 기본, 페르소나, 연동, 기억 탭. 예: 설정 연동) | theme 또는 테마 (테마: 종족 색 auto/공통/종족) | font 또는 글꼴 (wask/game) | gj (갓존슨 연동 상태, on/off) | questie (Questie 연동, on/off) | leatrix (Leatrix Maps 상태) | dragdebug (창 이동·크기 진단 출력 on/off)")
   end
 end
 

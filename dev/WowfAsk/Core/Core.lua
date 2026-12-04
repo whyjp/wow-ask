@@ -251,7 +251,7 @@ A.Z = {
   float    = { strata = "DIALOG", level = 40 },            -- '↓ 새 답변' (대화 영역 위에 뜸)
   alert    = { strata = "DIALOG", level = 42 },            -- 슬롯 소진 복구 버튼
   grip     = { strata = "DIALOG", level = 44 },            -- 크기 조절 손잡이
-  header   = { strata = "DIALOG", level = 50 },            -- 제목 줄(+0), 기억/투명 모드/X(+1)
+  header   = { strata = "DIALOG", level = 50 },            -- 제목 줄(+0), 설정/투명 모드/X(+1)
   modal    = { strata = "FULLSCREEN_DIALOG", level = 10 }, -- 설정 창 가림막 (헤더 아래 창 전체, 마우스·휠 흡수)
   overlay  = { strata = "FULLSCREEN_DIALOG", level = 20 }, -- 설정 창(기억 탭 포함, +0)과 그 자식(+1~)
   tooltip  = { strata = "TOOLTIP" },                       -- GameTooltip (클라이언트 기본값, 건드리지 않음)

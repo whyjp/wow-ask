@@ -7,7 +7,7 @@ local call, makeText, makeFrame, makeButton, setEnabled, ago, FONT_SMALL = K.cal
 ---------------------------------------------------------------------------
 -- 기억 탭 (계약 17.6): 카테고리 체크박스, 마지막 전송 시각, 지금 모두 보내기, 안내.
 -- 설정 창(UI/Settings.lua)의 '기억' 탭 본문이다. 설정 창이 만든 본문 프레임(body)에 채워 넣고 필요한 높이를 돌려준다.
--- 가림막, ESC, 닫기 버튼은 설정 창이 맡는다(상단 '기억' 버튼은 설정 창을 이 탭으로 연다).
+-- 가림막, ESC, 닫기 버튼은 설정 창이 맡는다(기억 탭은 설정 창의 탭으로만 열린다. 바깥 버튼은 없다).
 ---------------------------------------------------------------------------
 local MEM_ROW = 22   -- 행 간격(체크 상자 22). 최소 창 높이(520)에서 탭 줄 36 + 본문이 창 안에 들어가도록 줄였다
 local MEM_THREAD_H = 66   -- 대화 기억/대화 구분 전송 줄 + 안내 두 줄
@@ -108,7 +108,7 @@ function A.RefreshMemory()
   call(U.sendTidCheck, "SetChecked", A.SendTid())
 end
 
--- 상단 '기억' 버튼: 설정 창을 기억 탭으로 연다(이미 기억 탭이면 닫는다)
+-- 설정 창을 기억 탭으로 연다(이미 기억 탭이면 닫는다). 바깥 버튼은 없고 슬래시 `/wask 설정 기억` 과 호환용 호출이 쓴다
 function A.ToggleMemory() A.ToggleSettings("memory") end
 
 function A.OnStateSent() A.RefreshMemory() end

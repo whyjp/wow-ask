@@ -68,13 +68,13 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 
 | 구분 | 위치 | 내용 |
 |---|---|---|
-| 진영 기본 | `Theme.BASE.Alliance` / `.Horde` | Alliance = 종족 색 도입 전 값 그대로(끄기 = 이 값), Horde = 오그리마 불꽃(바탕 `#0e0a07`, 제목 줄 `#98390c`→`#451606`, 틀 `#f0a468` `#c4672c` `#8a3f18`, 제목 `#ff9a3c`, 버튼 `#a1390d`→`#5e1d06`. 지정 `#a93c0e` 는 기본 금색 글자 `#ffd100` 대비가 4.3 이라 4.63 이 되게 조금 어둡게 했다) |
+| 진영 기본 | `Theme.BASE.Alliance` / `.Horde` | Alliance = 종족 색 도입 전 값 그대로(얼라 공통 = 이 값), Horde = 오그리마 불꽃(바탕 `#0e0a07`, 제목 줄 `#98390c`→`#451606`, 틀 `#f0a468` `#c4672c` `#8a3f18`, 제목 `#ff9a3c`, 버튼 `#a1390d`→`#5e1d06`. 지정 `#a93c0e` 는 기본 금색 글자 `#ffd100` 대비가 4.3 이라 4.63 이 되게 조금 어둡게 했다) |
 | 종족 강조 | `Theme.RACE[raceFile]` | `accent`(제목 글자, 제목 줄 선, 본인 말풍선 테두리, 선택 항목 글자, 스크롤 썸, 크기 손잡이)와 `btnHi`/`btnLo`(버튼 평소/눌림). 선택 항목 배경은 강조색을 대화 영역 색에 25% 섞어 만든다 |
 | 의미 색 | `Theme.SEMANTIC` | 오류, 경고, 주의, 링크, 금·은·동, 머리말, 항목 표지, 참조 종류, 가림막, 완료 퀘스트 틴트. **종족과 상관없이 같다** |
 | 웹 매핑 | `Theme.CSS` | Lua 토큰 -> CSS 변수(`--gold`, `--title`, `--link`, `--btn-hi`, `--btn-lo`, `--accent` …) |
 
-- **선택 규칙**: 설정 `자동`(기본) = `UnitRace("player")` 두 번째 반환값(raceFile)으로 종족 팔레트, 모르는 종족이면 `UnitFactionGroup` 으로 진영 기본, 둘 다 못 읽으면(또는 비밀 값) 기본 Alliance(현재 색). `끄기` = 항상 기본 Alliance. 직접 선택 = 그 종족 팔레트(바탕 진영은 그 종족의 진영, Skyborne 는 캐릭터 진영). 별칭 `Undead` = `Scourge`. 종족·진영은 월드 진입(`PLAYER_ENTERING_WORLD`)마다 다시 읽어 바뀐 때만 다시 칠한다.
-- **설정**: 설정 창 `기본` 탭의 `설정 > 화면: 종족 색` 버튼(현재 선택은 `[대괄호]`)이나 슬래시 `/wask 종족색 [auto|off|Alliance|Horde|Human|휴먼|…]`(`/wask theme …`)로 바꾼다. **고를 수 있는 것은 캐릭터 진영 안으로 제한된다**: 얼라이언스 = 자동, 끄기, 얼라 공통, 얼라이언스 종족(스카이본 포함), 호드 = 자동, 끄기, 호드 공통, 호드 종족(스카이본 포함), 진영을 모르면 자동과 끄기뿐이다. 반대 진영 종족은 버튼이 없고 슬래시도 `이 캐릭터의 진영에서는 고를 수 없는 종족입니다.` 로 거부한다. 저장은 `WowfAskDB.raceTheme`(`"off"`, 진영 키 `Alliance`/`Horde`(= 진영 공통 팔레트), 종족 키. 자동이면 키 없음). 반대 진영이거나 알 수 없는 저장값은 읽을 때만 자동으로 보고 지우지 않는다(계약 36절).
+- **선택 규칙**: 설정 `자동`(기본) = `UnitRace("player")` 두 번째 반환값(raceFile)으로 종족 팔레트, 모르는 종족이면 `UnitFactionGroup` 으로 진영 기본, 둘 다 못 읽으면(또는 비밀 값) 기본 Alliance(현재 색). 진영 공통(`얼라 공통`/`호드 공통`) = 그 진영 기본 팔레트, 종족 강조 없음. 예전 `끄기` 버튼은 없다: 저장값 `off` 는 읽을 때 플레이어 진영의 공통으로 해석하고(진영을 모르면 이전처럼 기본 Alliance), 저장 키는 바꾸지 않는다. 직접 선택 = 그 종족 팔레트(바탕 진영은 그 종족의 진영, Skyborne 는 캐릭터 진영). 별칭 `Undead` = `Scourge`. 종족·진영은 월드 진입(`PLAYER_ENTERING_WORLD`)마다 다시 읽어 바뀐 때만 다시 칠한다.
+- **설정**: 설정 창 `기본` 탭의 `테마 / 종족 색` 구역 버튼(현재 선택은 `[대괄호]`)이나 슬래시 `/wask 테마 [auto|Alliance|Horde|Human|휴먼|…]`(`/wask theme …`, `/wask 종족색 …`)로 바꾼다. **고를 수 있는 것은 캐릭터 진영 안으로 제한된다**: 얼라이언스 = 자동, 얼라 공통, 얼라이언스 종족(스카이본 포함), 호드 = 자동, 호드 공통, 호드 종족(스카이본 포함), 진영을 모르면 자동뿐이다. 반대 진영 종족은 버튼이 없고 슬래시도 `이 캐릭터의 진영에서는 고를 수 없는 종족입니다.` 로 거부한다. 저장은 `WowfAskDB.raceTheme`(진영 키 `Alliance`/`Horde`(= 진영 공통 팔레트), 종족 키. 자동이면 키 없음. 예전 값 `"off"` 도 읽는다). 반대 진영이거나 알 수 없는 저장값은 읽을 때만 자동으로 보고 지우지 않는다(계약 36절).
 - **즉시 반영**: `A.Theme.SetSetting` -> `Theme.Reload` -> `Kit.retheme` 가 `C` 표를 새 값으로 채우고 등록된 위젯(`skin` 표, 약한 키)을 다시 칠한다. 창을 다시 열 필요가 없고 프레임은 새로 만들지 않는다. 투명 모드 알파, 선택 항목, 슬롯 글자 색은 `A.OnThemeChanged` 가 다시 그린다. 레이아웃과 글꼴 크기는 건드리지 않는다.
 - **버튼 틴트**: 기본 버튼 그림(`UIPanelButtonTemplate`)을 흑백으로 만든 뒤 `btnHi`(눌림은 `btnLo`)를 곱한다. 닿는 텍스처(`Left/Middle/Right`, `GetNormal/Pushed/DisabledTexture`)만 칠하고 못 찾으면 아무것도 하지 않는다. 얼라이언스 기본과 `끄기`는 틴트가 없다(그림 그대로). `[미검증]` 게임에서 눈으로 확인할 것(`Theme.BTN_GAIN`).
 - **색을 늘리거나 바꿀 때**: `Theme.lua` 만 고치고 `python -X utf8 tools/gen_race_palettes.py` 로 `tools/wowf_ask/themes/race-palettes.json` 을 다시 만든다(웹 대시보드·가이드가 같은 값을 쓴다). 시험 `race_theme` 이 JSON 일치, 대비비(글자 4.5:1, 선 3:1), 종족별 선택·폴백·끄기·즉시 반영·의미 색 불변을 고정한다.
@@ -126,7 +126,7 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 | `UI/Refs.lua` | 참조 버튼, 본문 링크, 툴팁, 퀘스트 상태 아이콘·지도 바로가기 |
 | `UI/Scroll.lua` | 대화 스크롤과 스크롤바, 대화 변경 알림 |
 | `UI/Launcher.lua` | 실행 아이콘 |
-| `UI/Memory.lua` | 기억 탭 본문(`A.BuildMemoryTab(body)`, 설정 창이 만든 프레임에 채운다). 상단 `기억` 버튼 = `A.ToggleSettings("memory")` |
+| `UI/Memory.lua` | 기억 탭 본문(`A.BuildMemoryTab(body)`, 설정 창이 만든 프레임에 채운다). 기억 탭은 설정 창의 탭으로만 열린다(바깥 버튼 없음. `/wask 설정 기억`, 호환 호출 `A.ToggleMemory()` = `A.ToggleSettings("memory")`) |
 | `UI/Ghost.lua` | 투명 모드(읽기 전용) |
 | `UI/Threads.lua` | 좌측 스레드 패널, 접기 탭, 삭제 확인 팝업, 이름 바꾸기 |
 | `Core/Main.lua` | 이벤트, 슬래시 명령 |
@@ -135,7 +135,7 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 ## 사용
 - 이 애드온은 갓존슨 애드온과 연동에 최적화되어 있습니다. 갓존슨이 켜져 있으면 지도 버튼({m}, NPC, 좌표가 있는 퀘스트)을 눌렀을 때 갓존슨 길안내도 함께 켠다. `/wask gj` 로 감지 상태 확인, `/wask gj off|on` 으로 끄고 켠다(기본 켜짐). 갓존슨이 없어도 와스크는 그대로 동작한다.
 - 갓존슨이 없거나 꺼져 있고(`/wask gj off` 포함) Questie 가 활성이면, 로그에 있는 퀘스트 버튼을 누를 때 퀘스트 로그 추적에 추가(`C_QuestLog.AddQuestWatch`)해 Questie 가 따라오게 한다(추적창이 켜져 있으면 추적창, 꺼져 있으면 지도 핀만 갱신). 이미 추적 중이면 `· Questie 추적 중`으로 표기한다. 추적은 갓존슨처럼 하나씩 전환된다: 와스크가 추가한 이전 퀘스트는 다음 추적 때 해제하고, 사용자가 원래 추적하던 퀘스트는 건드리지 않는다. 사용자 추적 목록이 바뀌므로 `/wask questie off` 로 끌 수 있다(기본 켜짐). 갓존슨이 퀘스트를 따라가는 동안에는 이 연동을 하지 않지만, 갓존슨이 `IsOriginalAddonActive("Questie")` 참으로 SuperTrack 을 따라가지 않을 때는 Questie 가 이어받는다. Leatrix Maps 는 연동할 공개 인터페이스가 없어 감지만 하고 `/wask leatrix on|off` 는 저장되지만 효과가 없다. 근거와 한계는 `docs/31-godjohnson-integration.md` 5절.
-- **설정 창(탭)**: 제목 줄 `설정` 버튼 또는 `/wask 설정`(`/wask options`)으로 연다. 탭 4개 `기본`(종족 색, 구역 목록 `A.SettingsBasicSections`), `페르소나`(연결 함수 `U.buildPersonaTab(parent)`, 내용 높이 상한 384, 오류 시 만들던 상자를 숨기고 안내 한 줄. 없으면 `페르소나 설정은 준비 중입니다`), `연동`, `기억`. 닫았다 열면 `기본` 탭이다. 제목 줄 `기억` 버튼과 `/wask 설정 기억` 은 같은 창의 기억 탭을 연다(`/wask 설정 [기본|페르소나|연동|기억]`). 계약 36절. 연동 탭: `설정 > 연동`에 갓존슨, Questie, Leatrix Maps 세 행이 있고 각 행은 체크박스(켜기/끄기), 감지 상태(미설치 / 설치됨, 꺼져 있음 / 활성 / 준비 중 / 지원 안 함 사유 + 연동 켜짐·꺼짐), 한 줄 설명이다. 애드온이 없거나 꺼져 있어도 미리 설정할 수 있고 값은 `WowfAskDB.integrations.<godjohnson|questie|leatrix>`(없으면 켜짐)에 저장돼 나중에 애드온이 켜지면 적용된다. 슬래시 `/wask gj|questie|leatrix [on|off]` 와 같은 저장소·함수를 쓴다. Leatrix Maps 는 연동할 기능이 없어 '효과 없음'으로 표시한다. 구현은 `UI/Settings.lua`.
+- **설정 창(탭)**: 제목 줄 `설정` 버튼 또는 `/wask 설정`(`/wask options`)으로 연다. 탭 4개 `기본`(종족 색, 구역 목록 `A.SettingsBasicSections`), `페르소나`(연결 함수 `U.buildPersonaTab(parent)`, 내용 높이 상한 384, 오류 시 만들던 상자를 숨기고 안내 한 줄. 없으면 `페르소나 설정은 준비 중입니다`), `연동`, `기억`. 닫았다 열면 `기본` 탭이다. 기억은 제목 줄에 버튼이 없고 설정 창의 `기억` 탭이나 `/wask 설정 기억` 으로 연다(`/wask 설정 [기본|페르소나|연동|기억]`). 계약 36절. 연동 탭: 갓존슨, Questie, Leatrix Maps 세 행이 있고 각 행은 체크박스(켜기/끄기), 감지 상태(미설치 / 설치됨, 꺼져 있음 / 활성 / 준비 중 / 지원 안 함 사유 + 연동 켜짐·꺼짐), 한 줄 설명이다. 애드온이 없거나 꺼져 있어도 미리 설정할 수 있고 값은 `WowfAskDB.integrations.<godjohnson|questie|leatrix>`(없으면 켜짐)에 저장돼 나중에 애드온이 켜지면 적용된다. 슬래시 `/wask gj|questie|leatrix [on|off]` 와 같은 저장소·함수를 쓴다. Leatrix Maps 는 연동할 기능이 없어 '효과 없음'으로 표시한다. 구현은 `UI/Settings.lua`.
 - `/wowfask` 또는 `/wask`: 창 열기/닫기. 화면 오른쪽의 `WA` 버튼으로도 연다(드래그로 이동하며 위치는 SV에 저장된다).
 - `/wask hunt`, `/wask growth`: 프리셋 질의. `/wask cancel`: 조회 취소(GIVEUP cancel). `/wask status`: 상태 출력.
 - `/wask dragdebug [on|off]`: 창 이동·크기조절 진단 출력(꺼짐이 기본, 저장 안 함). 아래 `창 이동·크기조절` 항목 참고.
@@ -311,7 +311,7 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
   - `C_TaxiMap.GetAllTaxiNodes(map)` 중 `state`가 `Enum.FlightPathState.Current`/`Reachable`인 노드를 저장한다.
   - `NumTaxiNodes`/`TaxiNodeGetType`(CURRENT/REACHABLE)/`TaxiNodeName`으로 보강한다. 같은 이름이 있으면 그 ID를 쓰고, 없으면 `n:<이름>` 키로 저장한다.
   - 저장본은 누적되며 접속할 때 전송한다.
-- **UI**: 헤더의 `기억` 버튼을 누르면 설정 창이 기억 탭으로 열린다.
+- **UI**: 설정 창의 `기억` 탭(또는 `/wask 설정 기억`)에서 연다. 제목 줄에는 기억 버튼이 없다.
   - 카테고리 21개(1단계 11개는 켜짐, 2단계 10개는 꺼짐, 2단계 이름 옆에 `(선택)`)와 `마지막 전송`(방금 / N분 전)을 보여 준다.
   - `지금 모두 보내기` 버튼은 전투 중 비활성이다.
   - 안내 문구로 개인 저장 범위와 비행 경로 갱신 방법을 표시한다.
@@ -432,7 +432,7 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 | `float` | DIALOG | 40 | `↓ 새 답변` (대화 영역 위에 뜬다) |
 | `alert` | DIALOG | 42 | 슬롯 소진 복구 버튼 |
 | `grip` | DIALOG | 44 | 크기 조절 손잡이 |
-| `header` | DIALOG | 50 | 제목 줄(+0), `기억`·`투명 모드`·X(+1) |
+| `header` | DIALOG | 50 | 제목 줄(+0), `설정`·`투명 모드`·X(+1) |
 | `modal` | FULLSCREEN_DIALOG | 10 | 설정 창(기억 탭 포함) 가림막 (반투명, 제목 줄 아래 창 전체, 마우스·휠 흡수) |
 | `overlay` | FULLSCREEN_DIALOG | 20 | 설정 창(+0, 불투명, 탭 본문과 기억 탭 포함)과 모든 자식(+1~) |
 | `tooltip` | TOOLTIP | - | GameTooltip (클라이언트 기본값, 애드온이 바꾸지 않는다) |
@@ -446,7 +446,7 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 - 설정 창(기억 탭 포함)과 가림막은 strata를 FULLSCREEN_DIALOG로 한 단계 올렸다. 대화 영역의 level이 클라이언트 사정으로 바뀌어도 패널이 위에 남는다. 가림막은 제목 줄을 덮지 않아서 `기억` 재클릭과 X가 동작한다. 패널은 닫기 버튼, `기억` 재클릭, ESC(`UISpecialFrames`에 `WowfAskSettingsPanel` 등록)로 닫히고, 닫히면 가림막도 함께 숨는다.
 
 ## SavedVariables `WowfAskDB`
-`pos`(런처 위치), `medianMs`, `history`(최근 20건 `{intent, ms, slotsUsed, ok}`), `last`(최근 결과 1건), `includeMeta`, `reloadProbe`, `lastError`, `raceTheme`(종족 색 선택: `"off"`, 진영 키 `Alliance`/`Horde`(진영 공통), 종족 키. 자동이면 없음), `font`(글꼴 선택: `"game"`, 와스크 글꼴이면 없음). 질문 텍스트는 저장하지 않는다.
+`pos`(런처 위치), `medianMs`, `history`(최근 20건 `{intent, ms, slotsUsed, ok}`), `last`(최근 결과 1건), `includeMeta`, `reloadProbe`, `lastError`, `raceTheme`(테마 선택: 진영 키 `Alliance`/`Horde`(진영 공통), 종족 키. 자동이면 없음, 예전 값 `"off"` 는 읽을 때 진영 공통), `font`(글꼴 선택: `"game"`, 와스크 글꼴이면 없음). 질문 텍스트는 저장하지 않는다.
 
 ## 가정 / 계약과 다른 점
 1. **PUMP 길이**: "payload 길이 합이 3900"을 줄마다 payload(`n=<i>;pad=…`)가 3900바이트인 것으로 해석했다.
@@ -482,7 +482,7 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
   - fallback(모던 API가 없을 때 폴백 경로), secret(감춘 값을 버리고 필드 생략, 감춘 값을 연결·비교하면 mock이 에러를 낸다)
   - widgets(BackdropTemplate, WHITE8X8, UIPanelCloseButton, 위젯 템플릿)
   - zorder(UI 층 순서: 모든 프레임의 strata/level이 `A.Z`와 일치, 설정 창 > 말풍선·대화 영역, 패널 자식 > 패널, 패널이 열린 동안 늦게 생긴 말풍선도 아래, 가림막의 마우스·휠 흡수와 덮는 범위, 닫기 3경로, 창 크기·UIParent 크기 무관). mock은 strata 상속, 생성 시 부모 level+1, 부모 level 비전파, `SetScrollChild`의 level 상승, 템플릿 하위 프레임(`MOCK.templateSub`)을 흉내 낸다.
-  - settings_tabs(v13.9 설정 창 탭 4개: 전환, 연동 내용 보존, 페르소나 연결 구멍, 기억 탭과 기억 버튼, 슬래시 탭 지정, 높이, 재칠, 구역 목록), race_faction(종족 색 진영 제한: 진영별 버튼 목록, 반대 진영 거부, 공통 팔레트, 저장값 무시)
-  - race_theme(v13.7 종족 색: 종족별 팔레트 선택, 진영·알 수 없는 종족·읽지 못함 폴백, 끄기·직접 선택·저장값 검증, 설정 버튼과 슬래시, 열린 창 즉시 반영(투명 모드·창 크기 포함), 의미 색 불변, 대비비 4.5:1, 보라 계열 없음, `race-palettes.json` 이 Lua 표와 일치)
+  - settings_tabs(v13.9 설정 창 탭 4개: 전환, 연동 내용 보존, 페르소나 연결 구멍, 기억 탭(바깥 기억 버튼 없음), 슬래시 탭 지정, 문구 `설정 >`·`화면` 없음, 높이, 재칠, 구역 목록), race_faction(종족 색 진영 제한: 진영별 버튼 목록, 반대 진영 거부, 공통 팔레트, 저장값 무시)
+  - race_theme(v13.7 종족 색: 종족별 팔레트 선택, 진영·알 수 없는 종족·읽지 못함 폴백, 공통(예전 off 포함)·직접 선택·저장값 검증, 설정 버튼과 슬래시, 열린 창 즉시 반영(투명 모드·창 크기 포함), 의미 색 불변, 대비비 4.5:1, 보라 계열 없음, `race-palettes.json` 이 Lua 표와 일치)
   - font(v13.8 글꼴: 기본 와스크, 전체 공통 글꼴 선택·저장, 크기 보존, 기호 칸, `SetFont` 실패 대체와 재시도, 설정 구역, 슬래시, 저장값 방어)
   - indent, indent_plain, indent_guard(v13.2 들여쓰기·걸이식 줄바꿈), format, format_edge, format_growth, format_status(v13.4 답 서식: 목록·머리말·금액 색, 빈 줄 간격, 링크·버튼·투명 모드·창 크기 유지)

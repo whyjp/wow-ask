@@ -1,8 +1,8 @@
 -- WowfAsk UI/Settings: 설정 창. 탭 4개: 기본 / 페르소나 / 연동 / 기억. 창 하나(U.settings)에 탭 버튼 줄과 탭별 본문 프레임이 들어 있고, 한 번에 한 탭만 보인다.
---   기본: 구역 목록(A.SettingsBasicSections)을 위에서 아래로 쌓는다. 지금은 '화면: 종족 색' 하나. 새 구역은 목록에 { build, refresh } 를 하나 더하면 붙는다.
+--   기본: 구역 목록(A.SettingsBasicSections)을 위에서 아래로 쌓는다. 지금은 '테마'(종족 색)와 '글꼴'. 새 구역은 목록에 { build, refresh } 를 하나 더하면 붙는다.
 --   페르소나: 연결 구멍 U.buildPersonaTab(parent) 하나. 함수가 없으면 안내 한 줄만 보인다.
 --   연동: 갓존슨, Questie, Leatrix Maps 체크박스. 켜기/끄기는 슬래시(/wask gj|questie|leatrix on|off)와 같은 저장소·함수(A.Integrations.SetEnabled/Enabled)를 쓴다(단일 진실).
---   기억: UI/Memory.lua 가 본문을 채운다. 상단 '기억' 버튼은 이 창을 기억 탭으로 연다.
+--   기억: UI/Memory.lua 가 본문을 채운다. 기억 탭은 이 창의 탭으로만 열린다(`/wask 설정 기억`).
 -- 애드온이 없거나 꺼져 있어도 미리 설정할 수 있고, 나중에 애드온이 켜지면 그 설정이 적용된다.
 -- 보호 프레임이 아니므로 전투 중에도 열 수 있다. 외부 호출(감지)은 어댑터 안에서 pcall 로 격리된다.
 local A = WowfAsk
@@ -41,12 +41,11 @@ end
 ---------------------------------------------------------------------------
 A.SettingsBasicSections = A.SettingsBasicSections or {}   -- 이 파일보다 먼저 로드된 파일이 구역을 넣어 둘 수도 있다
 
--- 종족 색: 자동, 끄기, 진영 공통, 이 진영의 종족. 버튼은 모든 선택에 대해 한 번 만들고, 지금 캐릭터의 진영에서 고를 수 있는 것만 보인다.
+-- 테마(종족 색): 자동, 진영 공통, 이 진영의 종족. 버튼은 모든 선택에 대해 한 번 만들고, 지금 캐릭터의 진영에서 고를 수 있는 것만 보인다.
 -- 저장과 반영은 A.Theme.SetSetting 한 곳.
 local function themeTip(ch)
   local T = A.Theme
   if ch.id == "auto" then return "캐릭터의 종족에 맞춥니다. 종족을 못 읽으면 진영, 그것도 못 읽으면 기본 색입니다." end
-  if ch.id == "off" then return "종족 색을 쓰지 않고 기본 얼라이언스 색으로 둡니다." end
   if T.BASE[ch.id] then return "종족 강조색 없이 " .. (T.FACTION_KO[ch.id] or ch.id) .. " 기본 색으로 둡니다." end
   return "창 색을 " .. ch.label .. " 색으로 직접 고릅니다. 캐릭터 종족과 상관없이 적용됩니다."
 end
@@ -76,7 +75,7 @@ local function buildRaceTheme(body, y)
   U.themeBody = body
   local tt = makeText(body, FONT)
   call(tt, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -y)
-  call(tt, "SetText", "설정 > 화면: 종족 색")
+  call(tt, "SetText", "테마 / 종족 색")
   U.themeStatus = makeText(body, FONT_SMALL, "dim")
   call(U.themeStatus, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -(y + 24))
   call(U.themeStatus, "SetWidth", PW - 24)
@@ -118,7 +117,7 @@ A.SettingsBasicSections[#A.SettingsBasicSections + 1] = { id = "theme", build = 
 local function buildFont(body, y)
   local t = makeText(body, FONT)
   call(t, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -y)
-  call(t, "SetText", "설정 > 화면: 글꼴")
+  call(t, "SetText", "글꼴")
   U.fontStatus = makeText(body, FONT_SMALL, "dim")
   call(U.fontStatus, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -(y + 24))
   call(U.fontStatus, "SetWidth", PW - 24)
@@ -195,7 +194,7 @@ local function buildPersona(body)
   if not h then
     local t = makeText(body, FONT)
     call(t, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -10)
-    call(t, "SetText", "설정 > 페르소나")
+    call(t, "SetText", "페르소나")
     U.personaNote = makeText(body, FONT_SMALL, "dim")
     call(U.personaNote, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -34)
     call(U.personaNote, "SetWidth", PW - 24)
@@ -217,7 +216,7 @@ local function buildIntegrations(body)
   local ads = A.Integrations.adapters
   local t = makeText(body, FONT)
   call(t, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -10)
-  call(t, "SetText", "설정 > 연동")
+  call(t, "SetText", "연동")
   local note = makeText(body, FONT_SMALL, "dim")
   U.setNote = note
   call(note, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -34)
@@ -360,19 +359,19 @@ function A.RefreshSettings()
   for _, t in ipairs(U.setTabs or {}) do pcall(t.refresh) end
 end
 
--- /wask 종족색 [auto|off|공통|종족]: 값이 없으면 상태와 사용법
+-- /wask theme|테마|종족색 [auto|공통|종족]: 값이 없으면 상태와 사용법(예전 값 off 도 받는다: 진영 공통)
 function A.ThemeSlash(arg)
   local T = A.Theme
   if arg == nil or arg == "" then
     local ids = {}
     for _, ch in ipairs(T.Choices()) do
-      if ch.id ~= "auto" and ch.id ~= "off" then ids[#ids + 1] = ch.id end
+      if ch.id ~= "auto" then ids[#ids + 1] = ch.id end
     end
-    A.Print("종족 색 - " .. T.StatusText() .. " | 사용법: /wask 종족색 auto | off" .. (#ids > 0 and (" | " .. table.concat(ids, ", ")) or "") .. " (한글 이름도 가능, 이 캐릭터의 진영에서 고를 수 있는 것만)")
+    A.Print("테마 - " .. T.StatusText() .. " | 사용법: /wask theme auto" .. (#ids > 0 and (" | " .. table.concat(ids, ", ")) or "") .. " (한글 이름도 가능, 이 캐릭터의 진영에서 고를 수 있는 것만)")
     return
   end
   local id = T.ParseChoice(arg)
-  if not id then A.Print("알 수 없는 값입니다: " .. arg .. " (auto, off, 이 진영의 종족 키 또는 한글 이름)"); return end
+  if not id then A.Print("알 수 없는 값입니다: " .. arg .. " (auto, 공통, 이 진영의 종족 키 또는 한글 이름)"); return end
   local ok, why = T.SetSetting(id)
   if not ok then
     if why == "nofaction" then A.Print("진영을 확인한 뒤 고를 수 있습니다.")
@@ -380,7 +379,7 @@ function A.ThemeSlash(arg)
     else A.Print("알 수 없는 값입니다: " .. arg) end
     return
   end
-  A.Print("종족 색 - " .. T.StatusText())
+  A.Print("테마 - " .. T.StatusText())
 end
 
 -- 설정 창 토글. tab(탭 id)을 주면 그 탭으로 연다: 닫혀 있으면 그 탭으로 열고, 다른 탭이 열려 있으면 그 탭으로 옮기고, 같은 탭이면 닫는다
