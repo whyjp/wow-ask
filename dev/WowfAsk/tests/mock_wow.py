@@ -191,7 +191,20 @@ function F:SetClampedToScreen() end
 function F:SetMovable(v) self._movable = v end
 function F:EnableMouse(v) self._mouse = v and true or false end
 function F:RegisterForDrag() end
-function F:StartMoving() self._moving = true end
+function F:StartMoving() self._moving = true; self._startMoving = (self._startMoving or 0) + 1 end
+function F:SetToplevel(v) self._toplevel = v and true or false end
+function F:Raise() self._raised = (self._raised or 0) + 1 end
+-- 화면 1600x1000 의 UIParent 기준 간이 좌표 (CENTER / BOTTOMLEFT 앵커만)
+function F:GetLeft()
+  local p = self._point if not p then return nil end
+  if p[1] == "BOTTOMLEFT" then return p[4] end
+  if p[1] == "CENTER" then return 800 - (self._w or 0) / 2 + p[4] end
+end
+function F:GetBottom()
+  local p = self._point if not p then return nil end
+  if p[1] == "BOTTOMLEFT" then return p[5] end
+  if p[1] == "CENTER" then return 500 - (self._h or 0) / 2 + p[5] end
+end
 function F:StopMovingOrSizing()
   self._moving = false
   if self._point and MOCK.dragTo then self._point = { MOCK.dragTo[1], nil, MOCK.dragTo[1], MOCK.dragTo[2], MOCK.dragTo[3] } end
@@ -256,7 +269,7 @@ local ALLOWED = {
             "RegisterForDrag","StartMoving","StopMovingOrSizing","SetAlpha","CreateFontString",
             "SetFrameLevel","GetFrameLevel","GetFrameStrata","GetParent","GetChildren","GetAlpha","IsMouseEnabled","IsMouseWheelEnabled","IsHyperlinksEnabled",
             "GetWidth","GetHeight","SetResizable","SetResizeBounds","StartSizing","EnableMouseWheel","CreateTexture",
-            "SetHyperlinksEnabled","GetEffectiveScale","GetTop" },
+            "SetHyperlinksEnabled","GetEffectiveScale","GetTop","SetToplevel","Raise","GetLeft","GetBottom" },
   ScrollFrame = { "SetScrollChild","SetVerticalScroll","GetVerticalScroll" },
   GameTooltip = { "SetOwner","ClearLines","SetHyperlink" },
   Button = { "Enable","Disable","IsEnabled","SetText","GetText","Click","RegisterForClicks" },

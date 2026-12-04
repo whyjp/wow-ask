@@ -33,6 +33,52 @@ end
 ---------------------------------------------------------------------------
 -- 창 생성
 ---------------------------------------------------------------------------
+-- 창 이동 (제목 줄 bar 와 창 본체 f 가 같은 핸들러를 쓴다). 층(strata/level)은 건드리지 않는다.
+-- 시작 전에 앵커를 UIParent BOTTOMLEFT 절대 좌표로 바꿔 둔다: CENTER 앵커 + 클램프 + 스케일 조합에서
+-- 창 중앙 기준으로만 따라오는 증상을 막고, 이동 시작 직후 앵커 변환이 끼지 않게 한다.
+local function normalizeAnchor(f)
+  local p = A.G("UIParent")
+  local _, l = call(f, "GetLeft")
+  local _, b = call(f, "GetBottom")
+  if type(l) == "number" and type(b) == "number" and p then
+    call(f, "ClearAllPoints")
+    call(f, "SetPoint", "BOTTOMLEFT", p, "BOTTOMLEFT", l, b)
+    return true
+  end
+  return false
+end
+
+function A.DragStart()
+  local f = U.frame
+  if not f or U.dragging then return end
+  U.dragging = true
+  normalizeAnchor(f)
+  call(f, "StartMoving")
+end
+
+function A.DragStop()
+  local f = U.frame
+  if not f then return end
+  call(f, "StopMovingOrSizing")
+  if U.dragging then
+    U.dragging = false
+    local _, l = call(f, "GetLeft")
+    local _, b = call(f, "GetBottom")
+    if type(l) == "number" and type(b) == "number" then A.DB().pos = { x = l, y = b } end
+  end
+end
+
+-- 저장된 위치 복원 (없으면 CENTER 기본값)
+local function restorePos(f, parent)
+  local pos = A.DB().pos
+  if type(pos) == "table" and type(pos.x) == "number" and type(pos.y) == "number" then
+    call(f, "ClearAllPoints")
+    call(f, "SetPoint", "BOTTOMLEFT", parent, "BOTTOMLEFT", pos.x, pos.y)
+    return true
+  end
+  return false
+end
+
 -- 제목 줄: 로고, 제목, 닫기 X, 기억, 투명 모드, 캐릭터 줄
 local function buildTitleBar(f)
   local bar = makeFrame("Frame", nil, f, { "BackdropTemplate" }, "header")
@@ -44,8 +90,8 @@ local function buildTitleBar(f)
     call(bar, "SetBackdropColor", C.bar[1], C.bar[2], C.bar[3], 1)
     call(bar, "EnableMouse", true)
     call(bar, "RegisterForDrag", "LeftButton")
-    call(bar, "SetScript", "OnDragStart", function() call(f, "StartMoving") end)
-    call(bar, "SetScript", "OnDragStop", function() call(f, "StopMovingOrSizing") end)
+    call(bar, "SetScript", "OnDragStart", function() A.DragStart() end)
+    call(bar, "SetScript", "OnDragStop", function() A.DragStop() end)
     U.titleBar = bar
   end
   -- 제목 줄 왼쪽 24px 로고 (텍스처가 없으면 숨김)
@@ -196,17 +242,19 @@ function A.BuildWindow()
   U.frame, U.template = f, tpl
   U.w, U.h = A.SavedSize()
   call(f, "SetSize", U.w, U.h)
-  call(f, "SetPoint", "CENTER", parent, "CENTER", 0, 0)
+  call(f, "SetPoint", "CENTER", parent, "CENTER", 0, 0)   -- 저장 위치는 아래 SetMovable 뒤 restorePos 로 덮는다
   call(f, "SetClampedToScreen", true)
   call(f, "SetMovable", true)
   call(f, "SetResizable", true)
+  restorePos(f, parent)
   local mw, mh = A.MaxSize()
   if has(f, "SetResizeBounds") then call(f, "SetResizeBounds", A.MIN_W, A.MIN_H, mw, mh)
   else call(f, "SetMinResize", A.MIN_W, A.MIN_H); call(f, "SetMaxResize", mw, mh) end
   call(f, "EnableMouse", true)
   call(f, "RegisterForDrag", "LeftButton")
-  call(f, "SetScript", "OnDragStart", function(self) call(self, "StartMoving") end)
-  call(f, "SetScript", "OnDragStop", function(self) call(self, "StopMovingOrSizing") end)
+  call(f, "SetToplevel", false)   -- 클릭만으로 다른 창 위로 올라오지 않게 (층은 A.Z 가 정한다)
+  call(f, "SetScript", "OnDragStart", function() A.DragStart() end)
+  call(f, "SetScript", "OnDragStop", function() A.DragStop() end)
   call(f, "SetScript", "OnSizeChanged", function() A.OnResized() end)
   backdrop(f, C.bg, C.border)
   call(f, "Hide")
@@ -219,7 +267,7 @@ function A.BuildWindow()
   buildInputRow(f)
   buildStatusRow(f)
   call(f, "SetScript", "OnShow", function() A.ReapplyZ(); A.Layout(); A.RefreshSafe() end)
-  call(f, "SetScript", "OnHide", function() if U.ghost then A.SetGhost(false, true) end end)   -- 닫으면(ESC 등) 고스트도 해제
+  call(f, "SetScript", "OnHide", function() U.dragging = false; if U.ghost then A.SetGhost(false, true) end end)   -- 닫으면(ESC 등) 고스트도 해제
   A.Layout()
   A.ScrollToBottom()   -- 복원된 대화는 맨 아래부터
   return f
