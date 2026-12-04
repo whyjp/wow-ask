@@ -2278,7 +2278,9 @@ class LocalServer:
                         found[fr["item_id"]] = dict(it[0])
                     found[fr["item_id"]]["chance_pct"] = max(found[fr["item_id"]].get("chance_pct") or 0, round(ch / 100, 2))
         rows = [x for x in found.values() if (x.get("quality") or 0) >= 2] or list(found.values())
-        rows.sort(key=lambda x: (-(x.get("quality") or 0), -(x.get("chance_pct") or 0), -(x.get("item_level") or 0), x["id"]))
+        # 품질 → 확률이 있는 것(그 보스 처치 기록) 먼저 → 확률 → 템렙. 확률 없는 행(월드 드롭·델타 NPC 드롭 표시)은 같은 품질에서 뒤로
+        rows.sort(key=lambda x: (-(x.get("quality") or 0), x.get("chance_pct") is None, -(x.get("chance_pct") or 0),
+                                 -(x.get("item_level") or 0), x["id"]))
         return [{k: v for k, v in {"id": x["id"], "name_ko": x.get("name_ko"), "name_en": x.get("name_en"),
                                    "quality": x.get("quality"), "chance_pct": x.get("chance_pct")}.items() if v is not None}
                 for x in rows[:cap]] + ([{"more": len(rows) - cap}] if len(rows) > cap else [])
@@ -2307,6 +2309,8 @@ class LocalServer:
             loot = self._boss_loot_items(ids, cap)
             if loot:
                 e["loot"] = loot
+            else:
+                e["loot_note"] = "NPC 는 맞췄지만 로컬 DB 에 그 NPC 의 드롭 기록이 없다."
         r["encounters"] = enc
         r["loot_note"] = (f"보스 {len(enc)}명 중 {matched}명을 영어 이름으로 NPC 와 맞춘 근사다. loot 는 그 NPC 의 드롭(QuestieDB npc_drops, "
                           f"forever-db 확률 chance_pct) 중 고급 이상을 품질·확률 순으로 보스마다 최대 {cap}개, more 는 나머지 수. 보스 전용 전리품표가 아니라 "
