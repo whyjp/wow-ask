@@ -294,9 +294,87 @@ SCOPE_NOTICE = (
     "게임 정보로 답할 수 있는 부분은 이어서 짧게 답한다. ")
 
 
+# ---------------------------------------------------------------- NPC 부재(자리 이탈) 신호와 안내(범주와 독립, docs/14 33절)
+# 부재 표현(자리를 비웠다, 어디 갔다, 안 보인다, 사라졌다, ~이/가 없다)이 있고 그 주어가 NPC로 읽힐 때만 켠다.
+# 주어가 NPC로 읽히는 경우: ① 질문에 NPC·에게/한테·말 걸기·대화·직함 낱말이 있다, ② 부재 표현 앞 낱말에 직함이 있다(상인이, 길드장이),
+# ③ 주격 조사(이/가/은/는)나 '어디 갔다' 바로 앞에 낱말 둘 이상의 이름이 있다(마커스 조나단이). 주어가 아이템·보상·목록·창 같은 물건이면 켜지 않는다.
+# 일상 위치 질문('어디 있어')은 부재 표현이 없어 켜지지 않는다.
+_ABSENT_EXPLICIT = re.compile(r"NPC|엔피씨")
+# 질문에 NPC를 가리키는 낱말 또는 NPC에게 하는 퀘스트 행동(제출·보고·말 걸기·받으러)이 있다
+_ABSENT_NPC = re.compile(r"NPC|엔피씨|말 ?(?:을 )?걸|대화|[가-힣]{2,}(?:에게|한테)|제출|납품|반납|보고하|받으러|받으려|완료하러|완료하려|완료해야|퀘스트 주는")
+_ABSENT_TITLE = re.compile(r"장군|사령관|대장|단장|경비병?|상인|길드장|교관|훈련사|사제|기사|집정관|대영주|여군주|촌장|조련사|주인|관리인")
+_ABSENT_PATTERNS = (
+    re.compile(r"자리(?:를|가|에)? ?(?:비[웠우운]|이탈|떠|없)"),
+    re.compile(r"(?:어디|어딜|어디로) ?(?:갔(?:어|나|지|는|죠|을|냐)|간 ?(?:거|건|걸|데|지)|가버)"),
+    re.compile(r"(?:없어|사라)(?:졌|진)|안 ?(?:보여|보이|보임|나와|나타)|(?:보이|나타나|찾을 ?수 ?있)지 ?(?:가 )?않"),
+    re.compile(r"(?<=[이가]) ?없(?:어|네|는데|군)요?[\s?!.~ㅠㅜ]*$"),        # 문장 끝의 "~이 없어요"만(설명문 "~가 없다", "~가 없어 ~"은 제외)
+    re.compile(r"못 ?찾(?=[겠아았는을어지네고])"),
+)
+_NO_MARKER_OK = (1, 4)       # 조사 없이도 이름 바로 뒤에 올 수 있는 표현: 어디 갔다, 못 찾겠다(마커스 조나단 못 찾겠어요)
+# 주어 자리에 오면 NPC가 아닌 낱말(끝말이 같으면 제외). 물건·장소·화면·퀘스트 정보·시스템 낱말과 일반 사람.
+_NOT_NPC = ("아이템", "템", "보상", "목록", "창", "인벤", "가방", "장비", "버프", "아이콘", "스킬", "주문", "채팅", "지도", "퀘스트", "캐릭터",
+            "골드", "돈", "우편", "메일", "버튼", "화면", "로그", "문구", "물건", "자리", "길드원", "파티원", "친구", "유저", "플레이어", "몹", "몬스터",
+            "물약", "광맥", "입구", "포인트", "광역기", "정령", "던전", "광석", "약초", "재료", "도안", "열쇠", "지역", "장소", "위치", "지점", "곳", "방법", "길", "목표",
+            "상자", "보물", "오브젝트", "대상", "기술", "특성", "능력", "무기", "방어구", "갑옷", "투구", "반지", "목걸이", "음식", "포탈", "비행", "항구",
+            "점심", "저녁", "아침", "해골", "언데드", "보스", "직업", "경험치", "버그", "오류", "문제", "낚시", "채광", "마법", "효과", "레시피")
+_SOFT_NOT_NPC = ("사람", "분", "녀석", "놈")      # 일반 사람 낱말은 질문에 NPC가 명시돼 있으면 NPC를 뜻한다("퀘스트 주는 사람이 자리에 없어요 NPC요")
+_OWN = {"우리", "내", "제", "저희", "나의", "내가"}    # 내 길드·내 파티의 사람은 NPC가 아니다("우리 길드장이 없어요")
+_NAME_STOP = {"지금", "왜", "아까", "방금", "계속", "갑자기", "그런데", "근데", "혹시", "내가", "제가", "우리", "이거", "그거", "진짜", "정말", "여기", "거기",
+              "하나", "일부", "전부", "모두", "하나도", "오늘", "어제", "내일", "요즘", "뭐", "뭔가", "저거", "걔", "얘", "나", "저", "내", "제"}
+_PARTICLE_TAIL = re.compile(r"(?:에서|으로|이|가|은|는|을|를|에|도|만|로|랑|와|과)$")
+
+
+def _stem(t: str) -> str:
+    st = _PARTICLE_TAIL.sub("", t)
+    return st if st else t
+
+
+def _absent_subject_is_npc(text: str, m, went: bool, npc_word: bool, explicit: bool) -> bool:
+    before = text[:m.start()].rstrip()
+    marker = False
+    if len(before) > 2 and before[-1] in "이가은는" and "가" <= before[-2] <= "힣":
+        before, marker = before[:-1], True
+    toks = before.split()[-3:]
+    if not toks:
+        return npc_word
+    head = _stem(toks[-1]) if len(toks[-1]) > 2 else toks[-1]
+    hard = tuple(w for w in _NOT_NPC)
+    soft = () if explicit else _SOFT_NOT_NPC
+    if any(head.endswith(w) for w in hard + soft):
+        return False
+    if not explicit and any(t in _OWN for t in toks):
+        return False
+    if not npc_word and any(_stem(t).endswith(w) for t in toks for w in hard):        # 해골 기사, 마나 물약처럼 앞 낱말이 물품·몬스터면 제외
+        return False
+    if _stem(head) in _NAME_STOP:
+        return False
+    if npc_word or any(_ABSENT_TITLE.search(t) for t in toks):
+        return True
+    last2 = toks[-2:]
+    stem = [_stem(t) for t in last2]
+    return (marker or went) and len(last2) == 2 and all(re.fullmatch(r"[가-힣]{2,}", t) and t not in _NAME_STOP
+                                                       and not any(t.endswith(w) for w in hard) for t in stem)
+
+
+ABSENT_NOTICE = (
+    " [NPC 부재 안내] 퀘스트 NPC가 제자리에 없다는 질문은 local_npc_absent(NPC, 가능하면 quest)를 먼저 부르고 답을 '확인된 것', '[일반론]', '모르는 것'으로 나눈다. "
+    "확인된 것은 도구가 준 spawn·patrol·alternates·quests 만 쓰고, 이유는 confirmed_reasons 에 있을 때만 사실로 말한다. "
+    "비어 있으면 이 NPC의 이유는 확인된 자료에 없다고 쓰고 general_causes 는 일반적으로 ~일 수 있다고만 쓴다. 대기 장소·시간·복귀 시각은 지어내지 않는다. ")
+
+
+def npc_absent_signal(text: str) -> bool:
+    """'퀘스트 NPC가 자리에 없다' 류 질문인지(키워드, 모델 호출 없음). 순수 함수."""
+    t = str(text or "")
+    npc_word, explicit = bool(_ABSENT_NPC.search(t)), bool(_ABSENT_EXPLICIT.search(t))
+    return any(_absent_subject_is_npc(t, m, k in _NO_MARKER_OK, npc_word, explicit)
+               for k, rx in enumerate(_ABSENT_PATTERNS) for m in rx.finditer(t))
+
+
 def harness_for(q: dict) -> str:
     """질문 dict 에서 하네스 문자열을 만든다(자유 질문과 프리셋 모두). 범위 밖 신호가 있으면 범주와 무관하게 SCOPE_NOTICE 를 끝에 한 번 덧붙인다."""
     text = (q or {}).get("text", "")
     p = plan_for(text, (q or {}).get("intent"))
     out = harness_prompt(p.categories, p.mode)
+    if npc_absent_signal(text):
+        out += ABSENT_NOTICE
     return out + SCOPE_NOTICE if scope_signals(text) else out
