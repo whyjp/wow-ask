@@ -108,21 +108,62 @@ local function tintButton(b)
   end
 end
 
-local function fontPath()
+-- 글꼴 결정은 이 구역 한 곳이다. 저장값 WowfAskDB.font: "wask"(기본, 대시보드와 같은 Wanted Sans, 계약 35절) | "game"(게임 공통 글꼴: GameFontNormal 의 글꼴, 읽지 못하면 STANDARD_TEXT_FONT).
+-- Lua 에서는 글꼴 파일이 있는지 알 수 없으므로 후보 경로를 차례로 SetFont 해 보고, 모두 안 되면 글꼴 객체로 떨어진다.
+A.FONT_WASK = "Interface\\AddOns\\WowfAsk\\Fonts\\WantedSans-Regular.ttf"
+local fontUsed = nil          -- 마지막으로 적용된 단계: "wask" | "game" | "object" (설정 화면 상태 문구용)
+local fonts = setmetatable({}, { __mode = "k" })   -- 글꼴이 바뀌면 다시 적용할 글자 칸 표(약한 키): { size, fallback, symbol }
+
+local function fontSetting()
+  local db = A.G("WowfAskDB")   -- 읽기만 한다(T.Setting 과 같음). 알 수 없는 값은 기본(wask)
+  if type(db) == "table" and db.font == "game" then return "game" end
+  return "wask"
+end
+
+-- 게임 공통 글꼴 경로: 공통 글꼴 객체(GameFontNormal)가 지금 쓰는 글꼴을 먼저 읽고(글꼴 애드온은 전역 STANDARD_TEXT_FONT 보다 글꼴 객체를 바꾼다),
+-- 못 읽으면 STANDARD_TEXT_FONT, 그것도 없으면 기본 글꼴. 갓존슨 소스는 STANDARD_TEXT_FONT 를 읽기만 하고 대입하지 않는다 [관찰].
+local function gameFontPath()
+  local ok, path = call(A.G("GameFontNormal"), "GetFont")
+  if ok and type(path) == "string" and path ~= "" then return path end
   local s = A.G("STANDARD_TEXT_FONT")
   if type(s) == "string" and s ~= "" then return s end
   return "Fonts\\2002.TTF"
 end
 
-local function setFont(fs, size)
-  local ok, ret = call(fs, "SetFont", fontPath(), size or FONT, "")
-  if not ok or ret == false then call(fs, "SetFontObject", "GameFontHighlight") end
+-- 쓸 경로 후보(앞이 우선). symbol=true 는 Wanted Sans 에 없는 기호(◀ ▶)를 쓰는 글자 칸이라 항상 게임 글꼴이다.
+local function fontPaths(symbol)
+  if symbol or fontSetting() == "game" then return { gameFontPath() } end
+  return { A.FONT_WASK, gameFontPath() }
 end
 
-local function makeText(parent, size, color)
+local function fontPath() return fontPaths()[1] end
+
+-- obj(FontString, Button 글자, EditBox)에 글꼴을 적용하고 표에 등록한다. 반환: 글꼴 객체로 떨어지지 않았는지
+local function applyFont(obj, size, fallback, symbol)
+  for _, path in ipairs(fontPaths(symbol)) do
+    local ok, ret = call(obj, "SetFont", path, size, "")
+    if ok and ret ~= false then
+      if not symbol then fontUsed = (path == A.FONT_WASK) and "wask" or "game" end
+      return true
+    end
+  end
+  call(obj, "SetFontObject", fallback or "GameFontHighlight")
+  if not symbol then fontUsed = "object" end
+  return false
+end
+
+local function setFont(obj, size, fallback, symbol)
+  if obj == nil then return false end
+  size = size or FONT
+  fonts[obj] = { size = size, fallback = fallback, symbol = symbol }
+  return applyFont(obj, size, fallback, symbol)
+end
+
+-- symbol: Wanted Sans 에 없는 기호를 쓰는 칸(항상 게임 글꼴)
+local function makeText(parent, size, color, symbol)
   local ok, fs = call(parent, "CreateFontString", nil, "OVERLAY")
   if not ok or not fs then return nil end
-  setFont(fs, size)
+  setFont(fs, size, nil, symbol)
   call(fs, "SetJustifyH", "LEFT")
   if type(color) == "string" then
     skin(fs, function(o) local c = C[color]; if c then call(o, "SetTextColor", c[1], c[2], c[3]) end end)
@@ -172,6 +213,13 @@ local function makeButton(parent, name, text, w, h, layer, offset)
   call(b, "SetSize", w, h)
   if tpl then
     call(b, "SetText", text)
+    -- 버튼 글자는 템플릿의 크기를 그대로 두고 글꼴만 바꾼다(읽지 못하면 FONT_SMALL)
+    local okf, fs = call(b, "GetFontString")
+    if okf and fs then
+      local okg, _, sz = call(fs, "GetFont")
+      b.waFS = fs
+      setFont(fs, (okg and type(sz) == "number" and sz > 0) and sz or FONT_SMALL)
+    end
   else
     local fs = makeText(b, FONT_SMALL)
     if fs then call(fs, "SetPoint", "CENTER", b, "CENTER", 0, 0); call(fs, "SetText", text); b.waLabel = fs end
@@ -196,6 +244,12 @@ end
 local function setEnabled(b, on)
   if not b then return end
   if on then call(b, "Enable") else call(b, "Disable") end
+  -- 버튼은 켜짐/꺼짐이 바뀔 때 클라이언트가 글꼴 객체를 되돌릴 수 있어(미검증) 상태가 바뀐 때만 다시 적용한다
+  if b.waFS and b.waEn ~= (on and true or false) then
+    b.waEn = on and true or false
+    local e = fonts[b.waFS]
+    if e then applyFont(b.waFS, e.size, e.fallback, e.symbol) end
+  end
   local fn = skins[b]
   if fn then pcall(fn, b) end   -- 틴트 버튼의 글자색을 켜짐 상태에 맞춰 다시 정한다
 end
@@ -233,6 +287,7 @@ U.kit = {
   call = call,
   has = has,
   fontPath = fontPath,
+  setFont = setFont,
   makeText = makeText,
   makeFrame = makeFrame,
   backdrop = backdrop,
@@ -275,3 +330,38 @@ function U.kit.retheme()
   if type(A.OnThemeChanged) == "function" then pcall(A.OnThemeChanged) end
 end
 T.OnChange(function() U.kit.retheme() end)
+
+-- 등록된 글자 칸을 모두 다시 SetFont 하고, 글자 폭이 달라지므로 창 배치와 말풍선을 다시 계산한다.
+function U.kit.refont()
+  fontUsed = nil
+  for obj, e in pairs(fonts) do applyFont(obj, e.size, e.fallback, e.symbol) end
+  if type(A.Layout) == "function" then pcall(A.Layout) end
+  if type(A.OnThemeChanged) == "function" then pcall(A.OnThemeChanged) end   -- 상태 줄과 설정 화면 문구 갱신
+end
+
+-- 글꼴 선택(저장 + 즉시 반영). v = "wask" | "game". 잘못된 값이면 false. 기본값(wask)은 저장하지 않는다.
+function U.kit.setFontSetting(v)
+  if v ~= "wask" and v ~= "game" then return false end
+  A.DB().font = (v == "game") and "game" or nil
+  U.kit.refont()
+  return true
+end
+
+function U.kit.fontSetting() return fontSetting() end
+
+-- 슬래시 입력 -> "wask" | "game" | nil
+function U.kit.parseFontChoice(s)
+  s = string.lower(string.gsub(tostring(s or ""), "%s", ""))
+  if s == "wask" or s == "와스크" or s == "wanted" or s == "default" or s == "기본" then return "wask" end
+  if s == "game" or s == "게임" or s == "전체" or s == "공통" or s == "전체공통" then return "game" end
+  return nil
+end
+
+-- 지금 상태 한 줄(설정 화면, 슬래시). 실제로 적용된 단계를 보고한다(저장값만 읽지 않는다).
+function U.kit.fontStatusText()
+  if fontSetting() == "game" then return "전체 공통 글꼴 (게임 전역 글꼴을 따름)" end
+  if fontUsed == "game" or fontUsed == "object" then
+    return "와스크 글꼴을 읽지 못해 게임 글꼴을 쓰는 중"
+  end
+  return "와스크 글꼴 (Wanted Sans, 대시보드와 같음)"
+end

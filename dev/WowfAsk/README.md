@@ -20,6 +20,7 @@ WowfAsk/                  폴더 이름은 그대로(게임이 읽는 애드온 
 │                         `Kit.lua` 도구·상수 · `Drag.lua` 창 이동·크기조절·dragdebug · `Window.lua` 창 골격·레이아웃·갱신 · `Bubbles.lua` 말풍선 · `Refs.lua` 참조 버튼·링크·툴팁
 │                         `Scroll.lua` 스크롤바 · `Launcher.lua` 실행 아이콘 · `Memory.lua` 기억 패널 · `Ghost.lua` 투명 모드 · `Threads.lua` 스레드 패널·삭제 확인
 ├── Media/                아이콘 TGA
+├── Fonts/                Wanted Sans Regular TTF, OFL.txt, NOTICE.txt (`tools/gen_addon_fonts.py` 로 생성, TOC 에는 없다)
 └── tests/                lupa mock, 가짜 백엔드, 시나리오 테스트
 ```
 
@@ -78,6 +79,13 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 - **버튼 틴트**: 기본 버튼 그림(`UIPanelButtonTemplate`)을 흑백으로 만든 뒤 `btnHi`(눌림은 `btnLo`)를 곱한다. 닿는 텍스처(`Left/Middle/Right`, `GetNormal/Pushed/DisabledTexture`)만 칠하고 못 찾으면 아무것도 하지 않는다. 얼라이언스 기본과 `끄기`는 틴트가 없다(그림 그대로). `[미검증]` 게임에서 눈으로 확인할 것(`Theme.BTN_GAIN`).
 - **색을 늘리거나 바꿀 때**: `Theme.lua` 만 고치고 `python -X utf8 tools/gen_race_palettes.py` 로 `tools/wowf_ask/themes/race-palettes.json` 을 다시 만든다(웹 대시보드·가이드가 같은 값을 쓴다). 시험 `race_theme` 이 JSON 일치, 대비비(글자 4.5:1, 선 3:1), 종족별 선택·폴백·끄기·즉시 반영·의미 색 불변을 고정한다.
 - 의미 색이라서 팔레트 밖에 둔 것: 오류 말풍선, 경고, 주의, 링크, 금·은·동, 머리말, 항목 표지, 참조 종류, 완료 퀘스트 틴트. 채팅 창에 찍는 `와스크` 접두 색(`Core/Core.lua`)도 종족과 무관하다.
+
+## v13.8 글꼴 (계약 35절) — 새 Lua 파일 없음, 새 폴더 `Fonts/`
+- **기본은 와스크 글꼴**: `Fonts/WantedSans-Regular.ttf`(Wanted Sans Regular, OFL 1.1, 대시보드와 같음, 약 2.2MB)와 `OFL.txt`, `NOTICE.txt`(출처, 원본 sha256, 변경 내용). 설정 `글꼴` 에서 `전체 공통 글꼴`(게임 공통 글꼴: `GameFontNormal:GetFont()` 경로, 읽지 못하면 `STANDARD_TEXT_FONT`)로 바꿀 수 있고 저장값은 `WowfAskDB.font`(`"game"` 또는 없음)다.
+- **글꼴 결정은 `UI/Kit.lua` 한 곳**(`fontPaths`, `applyFont`, `setFont`). 와스크 글꼴 -> 게임 공통 글꼴 -> 글꼴 객체 순으로 `SetFont` 를 시도한다. 입력창, 이름 바꾸기 입력창, 버튼 글자도 같은 경로를 쓴다. `◀ ▶` 접기 탭은 Wanted Sans 에 없는 기호라 `makeText(..., symbol=true)` 로 항상 게임 글꼴이다.
+- **즉시 반영**: `Kit.setFontSetting(v)` -> `Kit.refont()` 가 등록된 글자 칸(`fonts` 약한 키 표, 크기와 대체 객체 보관)을 다시 `SetFont` 하고 `A.Layout()`, `A.OnThemeChanged()` 로 다시 배치한다. 창을 다시 열 필요가 없다. 설정 구역은 `UI/Settings.lua` 의 `buildFontSection(parent, y)`, 슬래시는 `/wask 글꼴 [wask|game]`(`font` 도 같음).
+- **설치**: `install.ps1` 이 폴더를 junction 으로 연결하므로 `Fonts/` 가 따라간다. 글꼴 파일을 새로 설치한 뒤에는 클라이언트를 완전히 다시 시작해야 로드될 수 있다(`/reload` 로 부족할 수 있다, `[미검증]`).
+- **생성과 검사**: `python -X utf8 tools/gen_addon_fonts.py --src <WantedSans-Regular.otf>`, 검사는 `--check`. 인게임 렌더링은 확인하지 못했다. 확인 항목은 계약 35.7절.
 
 ## v13.0 퀘스트 제목 수집 COLLECT (계약 27절) — 새 파일 `Query/Collect.lua`
 - 백엔드가 요청하는 **고정 수집 루틴**이다(전용 동사 COLLECT, 슬롯 레코드 `status="collect"`). 임의 API 실행 통로가 아니고 일반 RPC 규칙(`Rpc.lua`, `Request*` 거부)은 그대로다. 호출 API 는 `C_QuestLine.RequestQuestLinesForMap`, `GetAvailableQuestLines`, `GetQuestLineQuests`, `C_QuestLog.GetQuestsOnMap`, `RequestLoadQuestByID`, `GetTitleForQuestID` 6개뿐(`A.COLLECT_API` 하드코딩, 존재 검사 뒤 `pcall`).
@@ -438,7 +446,7 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 - 기억 패널과 가림막은 strata를 FULLSCREEN_DIALOG로 한 단계 올렸다. 대화 영역의 level이 클라이언트 사정으로 바뀌어도 패널이 위에 남는다. 가림막은 제목 줄을 덮지 않아서 `기억` 재클릭과 X가 동작한다. 패널은 닫기 버튼, `기억` 재클릭, ESC(`UISpecialFrames`에 `WowfAskMemoryPanel` 등록)로 닫히고, 닫히면 가림막도 함께 숨는다.
 
 ## SavedVariables `WowfAskDB`
-`pos`(런처 위치), `medianMs`, `history`(최근 20건 `{intent, ms, slotsUsed, ok}`), `last`(최근 결과 1건), `includeMeta`, `reloadProbe`, `lastError`, `raceTheme`(종족 색 선택: `"off"` 또는 종족 키, 자동이면 없음). 질문 텍스트는 저장하지 않는다.
+`pos`(런처 위치), `medianMs`, `history`(최근 20건 `{intent, ms, slotsUsed, ok}`), `last`(최근 결과 1건), `includeMeta`, `reloadProbe`, `lastError`, `raceTheme`(종족 색 선택: `"off"` 또는 종족 키, 자동이면 없음), `font`(글꼴 선택: `"game"`, 와스크 글꼴이면 없음). 질문 텍스트는 저장하지 않는다.
 
 ## 가정 / 계약과 다른 점
 1. **PUMP 길이**: "payload 길이 합이 3900"을 줄마다 payload(`n=<i>;pad=…`)가 3900바이트인 것으로 해석했다.
@@ -475,4 +483,5 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
   - widgets(BackdropTemplate, WHITE8X8, UIPanelCloseButton, 위젯 템플릿)
   - zorder(UI 층 순서: 모든 프레임의 strata/level이 `A.Z`와 일치, 기억 패널 > 말풍선·대화 영역, 패널 자식 > 패널, 패널이 열린 동안 늦게 생긴 말풍선도 아래, 가림막의 마우스·휠 흡수와 덮는 범위, 닫기 3경로, 창 크기·UIParent 크기 무관). mock은 strata 상속, 생성 시 부모 level+1, 부모 level 비전파, `SetScrollChild`의 level 상승, 템플릿 하위 프레임(`MOCK.templateSub`)을 흉내 낸다.
   - race_theme(v13.7 종족 색: 종족별 팔레트 선택, 진영·알 수 없는 종족·읽지 못함 폴백, 끄기·직접 선택·저장값 검증, 설정 버튼과 슬래시, 열린 창 즉시 반영(투명 모드·창 크기 포함), 의미 색 불변, 대비비 4.5:1, 보라 계열 없음, `race-palettes.json` 이 Lua 표와 일치)
+  - font(v13.8 글꼴: 기본 와스크, 전체 공통 글꼴 선택·저장, 크기 보존, 기호 칸, `SetFont` 실패 대체와 재시도, 설정 구역, 슬래시, 저장값 방어)
   - indent, indent_plain, indent_guard(v13.2 들여쓰기·걸이식 줄바꿈), format, format_edge, format_growth, format_status(v13.4 답 서식: 목록·머리말·금액 색, 빈 줄 간격, 링크·버튼·투명 모드·창 크기 유지)

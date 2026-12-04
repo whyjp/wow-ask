@@ -90,8 +90,9 @@ local function strict(methods)
 end
 
 local FS = {}
-function FS:SetFont(path, size, flags) if type(path) ~= "string" then error("SetFont") end self._font = path; self._size = size; return true end
+function FS:SetFont(path, size, flags) if type(path) ~= "string" then error("SetFont") end if MOCK.fontFail and MOCK.fontFail[path] then return false end self._font = path; self._size = size; return true end
 function FS:SetFontObject(o) self._fontObj = o end
+function FS:GetFont() return self._font or "Fonts/FRIZQT__.TTF", self._size or 12, "" end
 function FS:SetText(t) self._text = t end
 function FS:GetText() return self._text end
 function FS:SetPoint(...) self._points = { ... } end
@@ -371,6 +372,8 @@ GameTooltip = { SetOwner = function(self, o) self._owner = o; MOCK.tt = {}; MOCK
                 Show = function(self) self._shown = true end, Hide = function(self) self._shown = false end }
 STANDARD_TEXT_FONT = "Fonts\\2002.TTF"
 UISpecialFrames = {}
+-- 공통 글꼴 객체: MOCK.gameFont 가 있으면 그 경로를 돌려준다(없으면 nil -> STANDARD_TEXT_FONT 로 대체되는 경로를 시험)
+GameFontNormal = { GetFont = function(self) return MOCK.gameFont, 14, "" end }
 SlashCmdList = {}
 DEFAULT_CHAT_FRAME = { AddMessage = function(self, msg) PY.chat(tostring(msg)) end }
 

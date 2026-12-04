@@ -39,7 +39,7 @@ function A.BuildThreadBar(parent)
   call(U.thrToggle, "SetSize", A.THR_TAB_W, 48)
   backdrop(U.thrToggle, "bar", "border")
   call(U.thrToggle, "EnableMouse", true)
-  U.thrToggle.waLabel = makeText(U.thrToggle, 11, "text")
+  U.thrToggle.waLabel = makeText(U.thrToggle, 11, "text", true)   -- ◀ ▶ 는 Wanted Sans 에 없어 게임 글꼴로 둔다
   call(U.thrToggle.waLabel, "SetPoint", "CENTER", U.thrToggle, "CENTER", 0, 0)
   call(U.thrToggle.waLabel, "SetText", "◀")
   call(U.thrToggle, "SetScript", "OnClick", function() A.ToggleThreadPanel() end)
@@ -81,6 +81,7 @@ function A.BuildThreadPanel(f)
   if U.thrEdit then
     call(U.thrEdit, "SetAutoFocus", false)
     call(U.thrEdit, "SetMaxLetters", A.TITLE_MAX)
+    K.setFont(U.thrEdit, FONT_SMALL, "ChatFontNormal")   -- 입력창과 같은 경로(와스크 글꼴 -> 게임 글꼴 -> 글꼴 객체), 글꼴 선택과 함께 바뀐다
     call(U.thrEdit, "SetSize", pw - 8 - 22, 20)
     call(U.thrEdit, "SetScript", "OnEnterPressed", function() A.CommitRename() end)
     call(U.thrEdit, "SetScript", "OnEscapePressed", function() A.EndRename() end)

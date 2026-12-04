@@ -1,0 +1,14 @@
+와스크 인게임 글꼴: Wanted Sans Regular (TrueType 변환, 서브셋)
+
+저작권: Copyright 2024 The Wanted Sans Project Authors (https://github.com/wanteddev/wanted-sans)
+라이선스: SIL Open Font License 1.1. 전문은 같은 폴더의 OFL.txt. Reserved Font Name 지정 없음.
+글꼴 name 표의 저작권 문구(원본 그대로): Copyright © 2024 Wanted Lab, Inc.
+출처: npm 패키지 wanted-sans 1.0.3, otf/WantedSans-Regular.otf (저장소에는 넣지 않았다)
+원본 sha256: 1944767d948318570793eda00986d463e07017d9dcc7cef3bd7e77fe032fd2fb
+
+변경 내용(OFL 의 파생본 표시): 필요한 글자만 남긴 서브셋, CFF 3차 윤곽을 TrueType 2차 윤곽으로 변환(fontTools cu2qu, 최대 오차 1 단위),
+  힌팅과 OpenType 레이아웃 표(GSUB, GPOS, GDEF) 제거, 글리프 이름 제거(post 3.0). 글리프 모양, 폭, 이름·라이선스 문구는 유지했다.
+글자: ASCII, Latin-1, 라틴 확장, 위·아래 첨자, 통화·문자형 기호, 화살표, 수학 기호, 원 숫자, 도형, 기타 기호·딩뱃, CJK 기호, 한글 호환 자모, 한글 음절 11172자 전부, 전각 (원본에 있는 것만, 총 11926자, 글리프 11901개)
+줄 높이(hhea, em=2048): ascent 1950, descent -494, lineGap 0
+결과 WantedSans-Regular.ttf: 2285292 바이트, sha256 d08172a60e708158f24802c6d948564b4066ecd81f23f6a4f0f50a6282cf1379
+생성: python -X utf8 tools/gen_addon_fonts.py --src <WantedSans-Regular.otf> (fontTools 4.69.1)
