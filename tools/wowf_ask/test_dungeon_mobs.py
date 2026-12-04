@@ -254,6 +254,19 @@ class Routing(unittest.TestCase):
             self.assertEqual(K.top_categories(q)[0], "growth", q)
             self.assertIsNone(K.MONSTER_SPELL_RE.search(q), q)
 
+    def test_player_advice_and_stat_sentences_are_not_monster_spells(self):
+        # 몬스터 낱말과 기술 낱말이 같이 있어도 플레이어 직업 기술 조언이나 능력치 질문은 몬스터 기술이 아니다(검수 지적)
+        for q in ("쫄 사용 스킬 추천", "몹 스킬 뭐가 좋아", "사냥꾼 몹 기술 뭐 써", "보스 스킬 로테이션 알려줘",
+                  "정예 능력치", "몬스터 능력치", "보스 능력치", "전사 보스 스킬 순서", "몹 기술 추천해줘"):
+            self.assertIsNone(K.MONSTER_SPELL_RE.search(q), q)
+            self.assertNotIn("monster_spells", K.harness_for({"text": q}), q)
+        for q in ("쫄 사용 스킬 추천", "몹 스킬 뭐가 좋아", "사냥꾼 몹 기술 뭐 써", "보스 스킬 로테이션 알려줘"):
+            self.assertEqual(K.top_categories(q)[0], "growth", q)                    # 직업 기술 쪽으로 간다
+
+    def test_monster_side_sentences_still_match(self):
+        for q in ("보스 기술", "폐광 보스 기술 뭐야", "보스가 쓰는 기술", "몹이 쓰는 주문", "정예 능력 알려줘", "막보스 패턴이 뭐야"):
+            self.assertIsNotNone(K.MONSTER_SPELL_RE.search(q), q)
+
     def test_prefetch_skips_player_ability_list_for_monster_questions(self):
         src = Path(PF.__file__).read_text(encoding="utf-8")
         self.assertIn("MONSTER_SPELL_RE.search(text)", src)
