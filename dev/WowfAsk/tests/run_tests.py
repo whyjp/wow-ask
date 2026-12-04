@@ -3340,6 +3340,133 @@ def sc_mappoint():
     common("mappoint_16", m2)
 
 
+SKULL = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull"
+SKULL2 = "Interface\\Icons\\INV_Misc_Bone_Skull_02"
+GOSSIP = "Interface\\GossipFrame\\GossipGossipIcon"
+NK_REFS = [
+    {"k": "g", "id": 3671, "n": "Lady Anacondra", "ko": "여군주 아나콘드라", "nk": "boss", "cl": 1, "lv": 20, "sub": "송곳니 군주",
+     "dg": "통곡의 동굴", "map": 1413, "x": 47.7, "y": 35.0, "loc": "entrance"},
+    {"k": "g", "id": 11502, "n": "Ragnaros", "ko": "라그나로스", "nk": "boss", "cl": 3, "lv": 63, "dg": "화산 심장부", "dk": "raid"},   # 좌표 없음
+    {"k": "g", "id": 352, "n": "Dungar", "ko": "덩가 롱드링크", "nk": "flight", "lv": 55, "lx": 57, "sub": "그리핀 조련사", "cl": 1,
+     "map": 1429, "x": 10.5, "y": 20.5},
+    {"k": "g", "id": 295, "n": "Innkeeper", "ko": "여관주인 팔레이", "nk": "inn", "sub": "여관주인", "map": 1429, "x": 43.7, "y": 65.7},
+    {"k": "g", "id": 54, "n": "Corina", "ko": "코리나 스틸", "nk": "vendor", "sub": "무기제작자", "map": 1429, "x": 40.0, "y": 60.0},
+    {"k": "g", "id": 198, "n": "Mage Trainer", "ko": "켈덴 브레멘", "nk": "trainer", "sub": "상급 마법사", "map": 1429, "x": 30.0, "y": 50.0},
+    {"k": "g", "id": 2455, "n": "Banker", "ko": "올리비아 번사이드", "nk": "bank", "map": 1429, "x": 20.0, "y": 70.0},
+    {"k": "g", "id": 246, "n": "Plain", "ko": "버니스 스톤필드 아줌마", "map": 1429, "x": 34.5, "y": 84.2},        # 필드 없음 = 일반 NPC
+    {"k": "g", "id": 777, "n": "Weird", "ko": "이상한 필드", "nk": "dragon", "cl": 9, "lx": 999, "dk": "nope", "sub": "", "ab": {"x": 1},
+     "map": 1429, "x": 1.5, "y": 2.5},                                                                        # 모르는 값은 버리고 일반 NPC
+]
+NK_LINES = ["{g:3671} {g:11502} {g:352} {g:295} {g:54} {g:198} {g:2455} {g:246} {g:777}"]
+
+
+def chip_by_id(bb, rid):
+    for i in range(1, len(bb.chips) + 1):
+        if bb.chips[i].waRef.id == rid:
+            return bb.chips[i]
+
+
+def tip_of(m, chip):
+    chip._scripts.OnEnter(chip)
+    return [U(x) for x in m.mock.tt.values()]
+
+
+def sc_npc_kinds():
+    print("[npc_kinds] NPC 종류별 아이콘(보스 해골, 비행/여관/상인/교관/은행), 버튼=본문=툴팁 머리 일치, 툴팁 필드, 필드 없는 NPC 폴백, 텍스처 폴백, 확장 줄")
+    m = local_mock("npc_kinds", NK_REFS, NK_LINES, db=False)
+    ask_click(m, "hunt")
+    wait_idle(m)
+    body, bb = bot_body(m), last_bubble(m, ("bot",))
+    expect = {3671: SKULL, 11502: SKULL, 352: "Interface\\GossipFrame\\TaxiGossipIcon", 295: "Interface\\GossipFrame\\BinderGossipIcon",
+              54: "Interface\\GossipFrame\\VendorGossipIcon", 198: "Interface\\GossipFrame\\TrainerGossipIcon",
+              2455: "Interface\\GossipFrame\\BankerGossipIcon", 246: GOSSIP, 777: GOSSIP}
+    got = {rid: U(chip_by_id(bb, rid).waTex._texture) for rid in expect}
+    check("npc_kinds: 버튼 아이콘이 종류별(보스 해골, 비행, 여관, 상인, 교관, 은행), 일반/모르는 종류는 대화 말풍선", got == expect, str(got))
+    check("npc_kinds: 본문 링크 아이콘 = 버튼 아이콘(한 표)",
+          all(("|Hwfa:g:%d|h|T%s:16:16:0:0|t " % (rid, ic)) in body for rid, ic in expect.items()), body)
+    check("npc_kinds: 보스 이름은 붉은 주황, 그 밖은 기본 주황", "|cffff6a5a[여군주 아나콘드라]|r|h" in body and "|cffff6a5a[라그나로스]|r|h" in body
+          and "|cffffa64d[덩가 롱드링크]|r|h" in body and "|cffffa64d[버니스 스톤필드 아줌마]|r|h" in body, body)
+    check("npc_kinds: 본문에 레벨·좌표·던전 글자 없음(툴팁에만)", "통곡의 동굴" not in body and "47.7" not in body and "레벨" not in body)
+    r = last_msg(m, ("bot",)).refs
+    bad = r[9]
+    check("npc_kinds: CopyRefs 가 모르는 nk/cl/lx/dk 와 빈 sub 를 버림, ab 는 배열이 아니면 버림",
+          all(v is None for v in (bad.nk, bad.cl, bad.lx, bad.dk, bad.sub, bad.ab)), str((bad.nk, bad.cl, bad.lx, bad.dk, bad.sub, bad.ab)))
+    boss = r[1]
+    check("npc_kinds: CopyRefs 가 보스 필드(nk, cl, sub, dg, loc)를 보존", U(boss.nk) == "boss" and boss.cl == 1 and U(boss.sub) == "송곳니 군주"
+          and U(boss.dg) == "통곡의 동굴" and U(boss.loc) == "entrance" and boss.map == 1413)
+    # 툴팁
+    tt = tip_of(m, chip_by_id(bb, 3671))
+    check("npc_kinds: 던전 보스 툴팁 = 해골 머리 / <직책> / 레벨, 보스, 엘리트 / 던전 / 입구 위치 / 클릭 안내",
+          len(tt) == 6 and tt[:4] == ["text:|T%s:16:16:0:0|t 여군주 아나콘드라" % SKULL, "line:<송곳니 군주>", "line:레벨 20, 보스, 엘리트", "line:던전: 통곡의 동굴"]
+          and tt[4].startswith("line:입구: ") and tt[4].endswith("47.7, 35.0") and tt[5] == "line:클릭하면 지도에 표시합니다", str(tt))
+    tt = tip_of(m, chip_by_id(bb, 11502))
+    check("npc_kinds: 좌표 없는 레이드 보스 = 레이드 줄, 위치 줄과 클릭 안내 없음(약속하지 않음)",
+          tt == ["text:|T%s:16:16:0:0|t 라그나로스" % SKULL, "line:레벨 63, 보스", "line:레이드: 화산 심장부"], str(tt))
+    c = chip_by_id(bb, 3671)
+    c._scripts.OnClick(c)
+    check("npc_kinds: 던전 입구 좌표(loc=entrance) 클릭 = 상태 줄에 '던전 입구를 지도에 표시했습니다'",
+          ui(m, "notice").startswith("던전 입구를 지도에 표시했습니다: "), ui(m, "notice"))
+    c = chip_by_id(bb, 352)
+    c._scripts.OnClick(c)
+    check("npc_kinds: 일반 좌표 클릭은 기존 문구('지도에 표시했습니다')", ui(m, "notice").startswith("지도에 표시했습니다: "), ui(m, "notice"))
+    n0 = len(calls(m))
+    c = chip_by_id(bb, 11502)
+    c._scripts.OnClick(c)
+    check("npc_kinds: 좌표 없는 보스 클릭 = 지도 호출 없이 '위치 정보가 없습니다'", len(calls(m)) == n0 and ui(m, "notice").startswith("위치 정보가 없습니다"), ui(m, "notice"))
+    tt = tip_of(m, chip_by_id(bb, 352))
+    check("npc_kinds: 비행 조련사 = 비행 아이콘 머리 / <직책> / 레벨 범위, 등급 / 위치 / 안내",
+          tt == ["text:|TInterface\\GossipFrame\\TaxiGossipIcon:16:16:0:0|t 덩가 롱드링크", "line:<그리핀 조련사>", "line:레벨 55-57, 엘리트",
+                 "line:엘윈 숲 10.5, 20.5", "line:클릭하면 지도에 표시합니다"], str(tt))
+    tt = tip_of(m, chip_by_id(bb, 246))
+    check("npc_kinds: 필드 없는 일반 NPC 툴팁은 이전과 같다(이름 / 위치 / 안내)",
+          tt == ["text:" + "|T%s:16:16:0:0|t 버니스 스톤필드 아줌마" % GOSSIP, "line:엘윈 숲 34.5, 84.2", "line:클릭하면 지도에 표시합니다"], str(tt))
+    tt = tip_of(m, chip_by_id(bb, 777))
+    check("npc_kinds: 모르는 값이 섞인 NPC 도 일반 NPC 툴팁", tt == ["text:|T%s:16:16:0:0|t 이상한 필드" % GOSSIP, "line:엘윈 숲 1.5, 2.5", "line:클릭하면 지도에 표시합니다"], str(tt))
+    # 본문 링크 툴팁 머리도 같은 아이콘
+    fr = bubble_frame(m)
+    fr._scripts.OnHyperlinkEnter(fr, "wfa:g:3671")
+    tt = [U(x) for x in m.mock.tt.values()]
+    check("npc_kinds: 본문 링크 호버 툴팁 머리도 해골", tt[0] == "text:|T%s:16:16:0:0|t 여군주 아나콘드라" % SKULL, str(tt[:1]))
+    # 확장 줄: A.NPC_TIP_ROWS 에 행 하나를 더하면 그 줄이 보인다. 기본으로는 ab(기술)를 보이지 않는다
+    ab_ref = A(m).CopyRefs(m.lua.eval(L("{ { k = 'g', id = 3671, nk = 'boss', ko = '보스', ab = { '맹독', '냉기', 5 } } }")))[1]
+    A(m).ShowRefTooltip(chip_by_id(bb, 3671), ab_ref)
+    check("npc_kinds: 이번 버전은 ab(기술)가 있어도 툴팁에 기술 줄을 보이지 않는다(확장 지점만)",
+          not any("기술" in x or "맹독" in x for x in (U(y) for y in m.mock.tt.values())), str([U(y) for y in m.mock.tt.values()]))
+    m.lua.execute(L("WowfAsk.NPC_TIP_ROWS[#WowfAsk.NPC_TIP_ROWS + 1] = function(r) if r.ab then return '기술: ' .. table.concat(r.ab, ', '), 1, 1, 1 end end"))
+    check("npc_kinds: CopyRefs 가 ab(예약 필드)를 문자열 배열로 보존", [U(ab_ref.ab[i]) for i in (1, 2)] == ["맹독", "냉기"] and ab_ref.ab[3] is None, str(ab_ref.ab))
+    c = chip_by_id(bb, 3671)
+    A(m).ShowRefTooltip(c, ab_ref)
+    tt = [U(x) for x in m.mock.tt.values()]
+    check("npc_kinds: 행 하나만 더하면 '기술' 줄이 툴팁에 들어감(확장 지점)", "line:기술: 맹독, 냉기" in tt, str(tt))
+    # 자리표시 레벨(9999)은 CopyRefs 가 버리고, 저장된 대화(SavedVariables)에도 새 필드가 남아 /reload 뒤에도 해골이 유지된다
+    lvref = A(m).CopyRefs(m.lua.eval(L("{ { k = 'g', id = 1, nk = 'boss', lv = 9999, lx = 9999 } }")))[1]
+    check("npc_kinds: CopyRefs 가 자리표시 레벨 9999 를 버림(보스 종류는 유지)", lvref.lv is None and lvref.lx is None and U(lvref.nk) == "boss", str((lvref.lv, lvref.lx)))
+    saved = [e for e in saved_chat(m.to_py(m.g.WowfAskDB)).values() if e.get("refs")]
+    sr = saved[-1]["refs"] if saved else {}
+    first = next((v for v in sr.values() if isinstance(v, dict) and v.get("id") == 3671), None) if isinstance(sr, dict) else None
+    check("npc_kinds: 저장된 대화의 refs 에 nk/sub/dg/loc 가 남음(SavedVariables)",
+          bool(first) and first.get("nk") == "boss" and first.get("sub") == "송곳니 군주" and first.get("dg") == "통곡의 동굴" and first.get("loc") == "entrance", str(first))
+    common("npc_kinds", m)
+    # 텍스처 폴백: 해골 1순위가 없으면 2순위, 둘 다 없으면 대화 말풍선(물음표 아님), 비행 아이콘이 없으면 대화 말풍선
+    m2 = local_mock("npc_kinds_missing", NK_REFS, NK_LINES, db=False)
+    m2.lua.execute(L('MOCK.missingTextures["%s"] = true' % SKULL.replace("\\", "\\\\")))
+    ask_click(m2, "hunt")
+    wait_idle(m2)
+    bb2 = last_bubble(m2, ("bot",))
+    check("npc_kinds: 해골 1순위 텍스처 없음 -> 2순위(Bone_Skull_02), 버튼과 본문 모두",
+          U(chip_by_id(bb2, 3671).waTex._texture) == SKULL2 and ("|T%s:16:16:0:0|t " % SKULL2) in bot_body(m2), bot_body(m2))
+    m3 = local_mock("npc_kinds_missing2", NK_REFS, NK_LINES, db=False)
+    for p in (SKULL, SKULL2, "Interface\\GossipFrame\\TaxiGossipIcon"):
+        m3.lua.execute(L('MOCK.missingTextures["%s"] = true' % p.replace("\\", "\\\\")))
+    ask_click(m3, "hunt")
+    wait_idle(m3)
+    bb3 = last_bubble(m3, ("bot",))
+    check("npc_kinds: 후보가 모두 없으면 대화 말풍선(물음표 폴백 아님)", U(chip_by_id(bb3, 3671).waTex._texture) == GOSSIP
+          and U(chip_by_id(bb3, 352).waTex._texture) == GOSSIP and "QuestionMark" not in bot_body(m3))
+    common("npc_kinds_missing", m2)
+    common("npc_kinds_missing2", m3)
+
+
 def sc_items():
     print("[items] 장비(슬롯 일치/불일치)·가방·일반 아이템 툴팁, 품질 색, 착용 표식, 아이콘 우선순위, 미적재, 전투 중")
     refs = [{"k": "i", "id": 2493, "n": "Epic Axe", "ko": "영웅 도끼", "q": 4, "ic": 999, "slot": 16, "eq": 1},
@@ -5772,7 +5899,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("resize", sc_resize), ("launcher", sc_launcher), ("refs", sc_refs),
              ("refs_priority", sc_refs_priority), ("names_cap", sc_names_cap),
              ("icon_priority", sc_icon_priority), ("locale_en", sc_locale_en), ("single_lang", sc_single_lang_ko),
-             ("icon_fallback", sc_icon_fallback), ("chips_always", sc_chips_always), ("quest_view", sc_quest_view), ("quest_tip", sc_quest_tip), ("quest_alt", sc_quest_alt), ("quest_target", sc_quest_target), ("mappoint", sc_mappoint), ("items", sc_items), ("progress", sc_progress), ("progress_layout", sc_progress_layout), ("progress_tail", sc_progress_tail),
+             ("icon_fallback", sc_icon_fallback), ("chips_always", sc_chips_always), ("quest_view", sc_quest_view), ("quest_tip", sc_quest_tip), ("quest_alt", sc_quest_alt), ("quest_target", sc_quest_target), ("mappoint", sc_mappoint), ("npc_kinds", sc_npc_kinds), ("items", sc_items), ("progress", sc_progress), ("progress_layout", sc_progress_layout), ("progress_tail", sc_progress_tail),
              ("quest_pois", sc_quest_pois), ("scrollbar", sc_scrollbar), ("npc", sc_npc),
              ("waypoint_fallback", sc_waypoint_fallback), ("godjohnson", sc_godjohnson), ("map_fallback", sc_map_fallback), ("settings", sc_settings), ("long_answer", sc_long_answer),
              ("state_push", sc_state_push), ("state_split", sc_state_split), ("state_combat_want", sc_state_combat_want),

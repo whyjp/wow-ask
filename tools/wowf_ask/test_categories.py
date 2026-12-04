@@ -295,6 +295,8 @@ class ScopeNoticeTest(unittest.TestCase):
             if "location" in p.categories:      # 이동 질문 문장(local_route legs·map_name)만 추가. 빼면 변경 전과 같아야 한다
                 self.assertEqual(h.count(C.LOCATION_ROUTE_NOTE), 1, cid)
                 h = h.replace(C.LOCATION_ROUTE_NOTE, "")
+                self.assertEqual(h.count(C.LOCATION_MONSTER_NOTE), 1, cid)       # 던전 보스·몬스터 기술 문장도 같은 방식으로 뺀다
+                h = h.replace(C.LOCATION_MONSTER_NOTE, "")
             if "reputation" in p.categories:    # 평판 수집 수정: 현재 평판을 player_state 로 읽으라는 두 문장만 추가. 빼면 변경 전과 같아야 한다
                 self.assertEqual(h.count(_REP_READ), 1, cid)
                 h = h.replace(_REP_READ, "")

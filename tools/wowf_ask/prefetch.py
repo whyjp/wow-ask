@@ -101,6 +101,7 @@ def topic_vocab(db: Path | None, wiki_root: Path | None) -> dict:
 
 
 LOOT_HINT = "보스별 대표 드롭(loot)은 사전 조회에서 뺐다. 필요하면 local_dungeon 을 직접 부른다."
+EXTRAS_HINT = "보스 위치(place)와 던전 몬스터 목록(mobs)은 사전 조회에서 뺐다. 필요하면 local_dungeon 을 직접 부른다."
 
 
 def _trim_for_block(tool: str, body: str) -> str:
@@ -121,6 +122,12 @@ def _trim_for_block(tool: str, body: str) -> str:
                 trimmed |= e.pop(k, None) is not None
     if d.pop("loot_note", None) is not None or trimmed:
         d["loot_hint"] = LOOT_HINT
+    cut = [d.pop(k, None) is not None for k in ("mobs", "mobs_note", "mobs_total", "place_note")]
+    for e in d["encounters"]:
+        if isinstance(e, dict):
+            cut.append(e.pop("place", None) is not None)
+    if any(cut):
+        d["extras_hint"] = EXTRAS_HINT
     return json.dumps(d, ensure_ascii=False, separators=(",", ":"))
 
 
@@ -353,8 +360,8 @@ class Prefetcher:
         import categories
         if not (self.klass and getattr(self, "_level", None)):
             return None
-        if "ability_list" not in categories.tool_intents(text):
-            return None
+        if "ability_list" not in categories.tool_intents(text) or categories.MONSTER_SPELL_RE.search(text):
+            return None               # 던전 보스·몬스터 기술 질문은 플레이어 직업 기술 목록이 답이 아니다
         if calls:                 # 다른 조회가 있으면 블록 몫이 줄어 목록이 잘리므로 이름 없는 질문에만 한다
             return None
         lv = self._level

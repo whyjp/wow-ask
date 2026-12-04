@@ -98,7 +98,9 @@ class DashboardTest(unittest.TestCase):
         i = self.js.index("function refGame")
         game = self.js[i:i + 700]
         self.assertIn("const vals = k === 'g' ? [] : entValues(e, k)", game)
-        self.assertIn("title: loc ?", game)
+        self.assertIn("title: refTitle(e, k)", game)                  # 위치는 title 로(refTitle 이 위치/입구 줄을 만든다)
+        rt = self.js[self.js.index("function refTitle"):][:600]
+        self.assertIn("entLocation(e)", rt)
         self.assertNotIn("if (k === 'g') { const loc = entLocation(e); if (loc) out.push(loc); }", self.js)
 
 

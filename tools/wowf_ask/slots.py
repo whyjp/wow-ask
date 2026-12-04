@@ -21,7 +21,7 @@ _KEYS = ("status", "qid", "intent", "cid", "kind", "maps", "more", "again", "lin
          "src", "conf", "cached", "t", "ms", "err")
 # refs 항목 키 순서 (계약 13.2)
 _REF_KEYS = ("k", "id", "api", "args", "n", "tier", "lines", "refs", "conf", "ms",
-             "lv", "min", "ic", "rk", "map", "x", "y", "zone", "ko")
+             "lv", "min", "ic", "rk", "map", "x", "y", "zone", "ko", "loc", "nk", "cl", "lx", "sub", "dg", "dk")
 DATA_MAX_BYTES = 24 * 1024  # 계약 16.1: Data.lua 전체 상한
 
 

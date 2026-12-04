@@ -102,6 +102,13 @@ ok, lines[≤3], src, conf("high"|"mid"|"low"), report{title, headline, sections
 - **프리페치 없음**. 선택 기능 `python -X utf8 tools/wowf_ask/iconstore.py warm --from-profile <pid> [--max 60] [--dry-run]`은 사용자가 실행할 때만 장비/가방/기술 아이콘을 순차로 받는다.
 - **고지**: 아이콘 이미지 권리는 Blizzard Entertainment에 있다. 개인 PC 로컬 캐시이며 배포·커밋하지 않는다(`data/ask/`는 gitignore). `[관찰]` 2026-12-03 `/api/casc` 응답은 `application/octet-stream` BLP2(64x64 DXT1, 3,916바이트)였다. `/apis/` 문서는 JS로 그려지는 페이지라 인자 목록과 PNG 변환 옵션 유무는 `[미검증]`(문서 번들 `/build/` 경로는 robots 비허용이라 받지 않았다).
 
+## 4.4 NPC 종류 아이콘 (docs/11 33절, 2026-12-04)
+- 엔티티 `k="g"` 는 선택 필드 `nk`(boss, flight, inn, bank, trainer, vendor), `cl`(등급 1~4), `lv`/`lx`, `sub`(직책), `dg`/`dk`(소속 던전, 레이드), `loc="entrance"`(좌표가 던전 입구)를 가질 수 있다. 모두 선택이며 모르는 `nk` 는 일반 NPC 로 그린다. 화면은 값을 문자열로만 쓰고(`textContent`) 종류 이름은 고정 표(`NPC_KIND`)에서만 꺼낸다.
+- **아이콘**: NPC 상자는 `ic ic-<크기> ic-g ic-npc ic-npc-<nk|npc>` 클래스의 빈 `span` 이고, `::before` 가 `assets/ic-npc*.svg`(12x12 픽셀, 직접 그림) 마스크를 `--npc-c` 색으로 칠한다. 색은 테마와 무관한 고정 밝은 값(일반 `#ffb070`, 보스 `#ff8a7a`)이다. `.ic` 상자 바탕이 라이트 테마에서도 어두운 `#1a1610` 이라 테마 토큰은 라이트에서 대비가 2.9:1, 2.2:1 로 낮고, 고정 값은 바탕 대비 10.0:1, 7.9:1 이다. 이모지 아이콘, Blizzard 에셋은 쓰지 않는다. 에셋은 `/static/assets/` 한 단계만 서빙한다(기존 규칙).
+- **적용 자리**(모두 `iconBox` 한 곳): 본문 인라인 참조, 제목과 핵심 한 줄(compact), 인게임 상자(game), 참조 목록, 확인된 사실의 배지. `ip` 이미지가 없을 때의 NPC 폴백이 이 아이콘이다(글자 상자 없음).
+- **참조 목록**: 값 칸 = `보스`, `Lv N`(범위는 `Lv a-b`), 등급, `<직책>`, `던전 이름`(레이드는 `레이드 이름`). 위치 칸 = 좌표가 던전 입구면 `입구 지역 (x, y)`. 마우스 올림(`title`)은 같은 정보를 줄바꿈으로 보인다.
+- `dev_mock.py` 의 긴 답변 샘플에 던전 보스(`g:3671`), 비행 조련사(`g:352`), 여관주인(`g:295`)이 있다.
+
 ## 4.5 진영/종족 색 (2026-12-04)
 상단 바 `테마` 버튼 옆의 `색상` 버튼이 `자동`(기본) -> `얼라이언스` -> `호드` 순으로 바뀐다(종족별 항목은 후속 작업에서 같은 목록에 더한다). 선택값은 브라우저 `localStorage` 의 `wowf-faction` 에 `auto|alliance|horde` 로 둔다. 모든 접근은 try/catch 이고 저장하지 못해도 이번 창에는 적용된다.
 - **속성(서로 독립)**: `<html data-faction="alliance|horde" data-race="orc|…">`. `data-faction` 은 항상 달고 CSS(`faction-horde.css`)는 `horde` 만 정의한다(`alliance` 와 속성 없음은 `wow.css` 그대로이므로 기본 동작은 바뀌지 않는다). `data-race` 는 종족을 아는 자동 모드에서만 달며 지금은 CSS 가 없다. 종족별 강조색은 `feat/race-theme` 병합 뒤 후속 작업이 `data-race` 로 얹는다. 진영 CSS 와 종족 CSS 는 서로의 속성을 건드리지 않는다.
