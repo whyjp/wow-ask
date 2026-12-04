@@ -775,6 +775,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - 평판 할인(2026-12-04, 사용자 요청): 상인·교관 가격의 단계별 할인가를 계산해 준다. 할인율은 `local_mcp.REP_DISCOUNT_PCT` 한 곳(약간 우호 5%, 우호 10%, 매우 우호 15%, 확고한 동맹 20%, 클래식 규칙 가정, 포에버 값 `[미검증]`), 할인가 = 기본가 x (100 - 할인율) / 100, 코퍼 아래 버림 `[미검증]`.
   - 대상 진영: `npcs.faction_template`(QuestieDB factionID, 빌드가 새로 담는 열) → `faction_templates.faction_id` → `factions`(평판이 있는 진영만, reputation_index >= 0). `[관찰]` 판매·교관 NPC 1,702명 중 1,417명에 템플릿이 있다. 예: 스톰윈드 요리 교관 3087 → 스톰윈드(72).
   - 응답: `local_npc`는 판매 목록이 있으면 `rep_discount`(진영, 할인율 표, 프로필 평판이 있으면 플레이어 단계·할인율)와 1골드 이상 client 가격의 `price_by_standing`, 프로필 단계가 있으면 `price_viewer_text`. 교관이면 `rep_discount.applies_to`. 관측가(observed)는 이미 할인됐을 수 있어 표를 붙이지 않는다. `local_ability`는 짧은 `rep_discount_note`(사전 조회 6KB 상한 때문에 단계별 합계는 넣지 않음), `local_catalog kind=trainer`·`local_recipe`는 `cost_by_standing`, `kind=mount`는 판매 NPC 진영이 있으면 `price_by_standing`·`discount_faction`.
+  - 메모: 아주 싼 물건은 내림 계산으로 할인가가 0코퍼가 될 수 있다(예 1코퍼 × 80% → 0). 클래식에 최소 1코퍼 규칙이 있는지는 확인하지 못해 코드는 그대로 둔다 `[미검증]`.
   - 프로필 평판: 범주 `reputation`(애드온 State.lua, GetFactionInfo 의 standing 1~8)이 있으면 쓴다. 지금 서비스 로그에는 이 범주 수신 기록이 없다 `[관찰]`.
   - 승마 교관(예: 5026 Horse Riding Trainer)은 FactionTemplate 35(일반 '아군', 평판 없음)라 어느 도시 평판으로 할인되는지 정하지 못한다 `[미검증]`. 승마 비용은 계속 노출하지 않는다. QuestieDB 가정 주석의 NPC 265756 값 1,052,631 코퍼는 1,000,000 / 0.95 = 1,052,631.6 과 같아, 100골드 상품을 5% 할인가로 거꾸로 계산한 값일 수 있다 `[추정]`.
 
