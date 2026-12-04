@@ -3368,6 +3368,87 @@ def sc_items():
     common("items_load", m2)
 
 
+def sc_progress_layout():
+    print("[progress_layout] 진행 말풍선: 단계 4~6개·긴 라벨·좁은 폭에서 높이가 글을 감싸고, 단계 순서/현재 단계 구분, 시간 문구 줄바꿈 방지")
+    long_label = "확인한 자료로 추론하고 답을 작성하는 중입니다 로컬 DB 퀘스트 체인 진행 대조 결과"[:60]
+    think = "확인한 자료로 추론·답 작성"
+    seq = ["질문 분석", "로컬 DB 조회", think, "저장된 내 정보 확인", "위키 확인", "웹에서 검색"]   # 백엔드 순서 그대로 (최대 6)
+    # 실제 보고(2026-12-04): 끝난 단계 [분석, 로컬DB, 추론, 저장된 내 정보], 현재 단계 = 추론(두 번째 추론 구간)
+    m = multi_mock("progress_layout", [
+        {"at": 1, "status": "part", "progress": {"stage": "plan", "label": "질문 분석"}, "steps": [], "facts": []},
+        {"at": 3, "status": "part", "progress": {"stage": "think", "label": think},
+         "steps": ["질문 분석", "로컬 DB 조회", think, "저장된 내 정보 확인"], "facts": []},
+        {"at": 8, "status": "part", "progress": {"stage": "lookup", "label": long_label}, "steps": seq[:4] + ["위키 확인", "웹에서 검색"],
+         "facts": [{"text": "아우버다인: 어둠의 해안의 얼라이언스 마을 " + "가" * 30, "kind": "place", "src": "local"}]},
+        {"at": 30, "status": "ok", "tier": "deep", "lines": ["최종 답"]},
+    ])
+    u = A(m).ui
+    u.frame.SetSize(u.frame, 640, 520)   # 최소 폭: 말풍선 폭이 가장 좁다
+    A(m).Ask("ask", L("진행 말풍선 높이"))
+
+    def pend():
+        for i in range(1, len(A(m).chat) + 1):
+            if A(m).chat[i].role == "pending":
+                return A(m).chat[i]
+        return None
+
+    def textW(sz, s):
+        s = re.sub(r"\|T.*?\|t", "", s)
+        s = re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", s)
+        return sum(0.55 * sz if ord(c) < 128 else sz for c in s)
+
+    bad = []
+
+    def inv(tag):
+        """진행 말풍선 불변식: 말풍선 높이 >= 본문 실제 높이 + 위아래 패딩, 제목 줄은 폭에 맞거나 시간 문구가 통째로 다음 줄, 말풍선끼리 겹침 없음."""
+        p = pend()
+        if p is None:
+            return
+        b = A(m).ui.bubbles[p.id]
+        t = text(b.body)
+        bh = b.body.GetStringHeight(b.body)
+        fh = b.frame._h
+        if fh < bh + 20 - 0.01:
+            bad.append(f"{tag}: 높이 {fh} < 본문 {bh}+패딩")
+        head = t.split("\n")[0]
+        if textW(b.body._size or 16, head) > b.body._w + 0.5 and not re.match(r"\d+초$", t.split("\n")[1] if "\n" in t else ""):
+            bad.append(f"{tag}: 제목 줄 {head!r} 가 폭 {b.body._w} 를 넘고 시간 문구가 분리되지 않음")
+        if re.search(r"\d\n초", t):
+            bad.append(f"{tag}: 숫자와 '초' 사이 줄바꿈")
+        lay = [u.layout[i] for i in range(1, len(u.layout) + 1)]
+        for i, a in enumerate(lay):
+            for c in lay[i + 1:]:
+                if a.y < c.y + c.h and c.y < a.y + a.h:
+                    bad.append(f"{tag}: 말풍선 겹침 {a.id}x{c.id}")
+
+    shot = {}
+    for k in range(80):   # 0.4초 간격 32초: 초 자릿수(9->10), 단계·사실 증가, 점 1~3개 순환 포함
+        m.advance(0.4)
+        inv(f"t{k}")
+        p = pend()
+        if p is not None and p.steps is not None:
+            n = len(p.steps)
+            shot.setdefault(n, text(A(m).ui.bubbles[p.id].body))
+    check("progress_layout: 모든 틱에서 말풍선 높이가 본문을 감쌈, 제목 줄 시간 문구 분리 없음, 겹침 없음", not bad, str(bad[:4]))
+    check("progress_layout: 단계 0/4/6개 구간을 모두 지남", {0, 4, 6} <= set(shot), str(sorted(shot)))
+    t4 = shot.get(4, "")
+    done4 = re.findall(r"UI-CheckBox-Check:14:14:0:0\|t (.+)", t4)
+    check("progress_layout: 현재 단계(추론)와 같은 끝난 단계는 체크 목록에서 빠지고 나머지 순서는 백엔드 순서", t4.startswith(think)
+          and done4 == ["질문 분석", "로컬 DB 조회", "저장된 내 정보 확인"], f"{t4!r}")
+    t6 = shot.get(6, "")
+    done6 = re.findall(r"UI-CheckBox-Check:14:14:0:0\|t (.+)", t6)
+    check("progress_layout: 6단계 + 긴 라벨 + 긴 사실: 끝난 단계 6개 체크, 순서 유지, 현재 단계 라벨은 체크 없이 제목",
+          done6 == seq and t6.startswith(long_label) and long_label not in done6, f"{t6!r}")
+    check("progress_layout: 긴 제목 줄은 시간 문구를 다음 줄로(숫자와 '초' 한 덩어리)", re.search(r"\.\.\.\n\d+초\n", t6) is not None, f"{t6!r}")
+    # DoneSteps 단위: 같은 라벨 반복, 현재 라벨 없음
+    ds = m.lua.eval("function(m) return WowfAsk.DoneSteps(m) end")
+    pm = m.lua.eval("{progress={label='B'}, steps={'A','B','A','A','C'}}")
+    check("progress_layout: DoneSteps: 현재 라벨 'B' 제거 뒤 이웃이 된 같은 라벨 합침 -> A, C", [U(x) for x in m.to_py(ds(pm)).values()] == ["A", "C"])
+    wait_idle(m, 60)
+    check("progress_layout: 최종 답으로 교체", len(bot_msgs(m)) == 1 and pend() is None)
+    common("progress_layout", m)
+
+
 def sc_progress():
     print("[progress] 빠른 답 폐지(22): 진행 말풍선 제자리 갱신(단계/체크/확인된 사실/칩), 최종 교체, 시간 초과 폴백, 진행만 있다가 시간 초과")
     fact1 = {"text": "아우버다인: 어둠의 해안의 얼라이언스 마을", "kind": "place", "src": "local"}
@@ -4944,7 +5025,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("resize", sc_resize), ("launcher", sc_launcher), ("refs", sc_refs),
              ("refs_priority", sc_refs_priority), ("names_cap", sc_names_cap),
              ("icon_priority", sc_icon_priority), ("locale_en", sc_locale_en), ("single_lang", sc_single_lang_ko),
-             ("icon_fallback", sc_icon_fallback), ("chips_always", sc_chips_always), ("quest_view", sc_quest_view), ("quest_tip", sc_quest_tip), ("quest_alt", sc_quest_alt), ("quest_target", sc_quest_target), ("mappoint", sc_mappoint), ("items", sc_items), ("progress", sc_progress),
+             ("icon_fallback", sc_icon_fallback), ("chips_always", sc_chips_always), ("quest_view", sc_quest_view), ("quest_tip", sc_quest_tip), ("quest_alt", sc_quest_alt), ("quest_target", sc_quest_target), ("mappoint", sc_mappoint), ("items", sc_items), ("progress", sc_progress), ("progress_layout", sc_progress_layout),
              ("quest_pois", sc_quest_pois), ("scrollbar", sc_scrollbar), ("npc", sc_npc),
              ("waypoint_fallback", sc_waypoint_fallback), ("godjohnson", sc_godjohnson), ("map_fallback", sc_map_fallback), ("settings", sc_settings), ("long_answer", sc_long_answer),
              ("state_push", sc_state_push), ("state_split", sc_state_split), ("state_combat_want", sc_state_combat_want),

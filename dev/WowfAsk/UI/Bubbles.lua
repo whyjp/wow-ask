@@ -154,10 +154,21 @@ local function measureBubble(b, m, maxW)
   -- 도우미 답은 한 줄이 너무 길어지지 않게 폭 상한(A.LINE_COLS 한글 자 폭)을 둔다
   local wrapW = (m.role == "bot") and math.min(inner, A.LINE_COLS * FONT) or nil
   local text = bubbleText(m, wrapW)
-  if m.role == "pending" then text = A.PendingText(m) end
+  if m.role == "pending" then
+    -- 제목 줄(점 3개 + 초)이 줄바꿈 없이 inner 안에 안 들어가면 시간 문구를 다음 줄로 (끊김 방지)
+    local fs = measurer()
+    b.timeOwnLine = false
+    if fs then
+      call(fs, "SetText", (A.PendingText(m, true, false) or ""):match("^[^\n]*") or "")
+      if (num(call(fs, "GetStringWidth")) or 0) > inner - 4 then b.timeOwnLine = true end
+    end
+    text = A.PendingText(m, true, b.timeOwnLine)
+    b.sizedText = text
+  end
   call(b.body, "SetWidth", wrapW or inner)
   call(b.body, "SetText", text)
   local want = textWidth(b.body)
+  if m.role == "pending" then want = want + 6 end   -- 글꼴별 자모 폭 차이 여유: 제목 줄이 빠듯하게 맞아 끝 글자만 내려가지 않게
   local meta = metaText(m)
   if b.meta then
     call(b.meta, "SetWidth", inner)
@@ -177,6 +188,11 @@ local function measureBubble(b, m, maxW)
     local lines = 1
     for _ in string.gmatch(text, "\n") do lines = lines + 1 end
     bh = lines * (FONT + 4)
+  end
+  if m.role == "pending" then   -- 줄 수 하한: 글꼴 높이 + 줄 간격 3 이상(인라인 체크 텍스처 줄 포함), 아래 여유 4
+    local lines = 1
+    for _ in string.gmatch(text, "\n") do lines = lines + 1 end
+    bh = math.max(bh, lines * (FONT + 3)) + 4
   end
   local top = BUBBLE_PAD
   if b.label then
@@ -230,22 +246,39 @@ function A.SyncProgressChips(b, m)
   b.chipsKey = key
 end
 
-function A.PendingText(m)
+-- 끝난 단계 표시 목록 (22.2): 백엔드 steps 는 끝난 단계를 시간 순으로 준다. 같은 라벨이 '끝난 단계'와 '현재 단계'에 함께 나오면
+-- (도구 사이마다 '확인한 자료로 추론·답 작성'이 반복) 아직 진행 중인 단계가 체크 완료로도 보이므로, 현재 라벨과 같은 끝난 단계는 뺀다.
+-- 그렇게 이웃이 된 같은 라벨은 하나로 합친다. 나머지 순서는 백엔드 순서 그대로다.
+function A.DoneSteps(m)
+  local cur = m and m.progress and m.progress.label
+  local out = {}
+  for _, st in ipairs(m and m.steps or {}) do
+    if st ~= cur and out[#out] ~= st then out[#out+1] = st end
+  end
+  return out
+end
+
+-- sizing=true: 폭·높이 측정용 문자열. 점은 항상 최대(3개), 초는 자릿수만 같은 '0'으로 둬서 0.4초마다 바뀌는 점과 초 때문에 폭이 흔들리지 않게 한다.
+-- timeOwnLine=true: 제목 줄이 폭에 안 들어가면 '초' 시간 문구를 통째로 다음 줄로 보내 '11' 과 '초' 사이에서 끊기지 않게 한다(한글은 글자 사이에서도 끊긴다).
+function A.PendingText(m, sizing, timeOwnLine)
   local t0 = (m and m.t0) or A.Now()
   local el = math.max(0, A.Now() - t0)
-  local dots = string.rep(".", (math.floor(el / 0.4 + 0.001) % 3) + 1)
+  local dots = sizing and "..." or string.rep(".", (math.floor(el / 0.4 + 0.001) % 3) + 1)
   local head = "생각하는 중"
   if m and m.progress and m.progress.label then head = m.progress.label end   -- 22.2 현재 단계 라벨
-  local s = head .. dots .. "  " .. math.floor(el) .. "초"
-  if m and m.waitDeep then s = "자세한 답 확인 중" .. dots .. "  " .. math.floor(el) .. "초" end   -- 20.3
+  if m and m.waitDeep then head = "자세한 답 확인 중" end   -- 20.3
+  local secs = tostring(math.floor(el))
+  if sizing then secs = string.rep("0", #secs) end
+  local s = head .. dots .. (timeOwnLine and "\n" or "  ") .. secs .. "초"
   -- 25.4: 멈춤 후보(stall) / 하트비트 끊김은 주황으로 강조 (이 말풍선의 질의일 때만)
   if m and S.q and S.q.pendingId == m.id and type(A.QueryStageText) == "function" then
     local st, hot = A.QueryStageText(S.q)
-    if st and hot then s = s .. "\n|cffff8020" .. st .. "|r" end
+    if st and hot then
+      if sizing then st = string.gsub(st, "%d", "0") end   -- 멈춤 줄의 초가 매초 바뀌어도 측정 문자열은 자릿수만
+      s = s .. "\n|cffff8020" .. st .. "|r"
+    end
   end
-  if m and m.steps then
-    for _, st in ipairs(m.steps) do s = s .. "\n" .. A.CHECK_ICON .. " " .. st end   -- 끝난 단계 (텍스처 체크)
-  end
+  for _, st in ipairs(A.DoneSteps(m)) do s = s .. "\n" .. A.CHECK_ICON .. " " .. st end   -- 끝난 단계 (텍스처 체크)
   if m and m.facts then
     for _, f in ipairs(m.facts) do
       local src = A.FACT_SRC[f.src or ""] or (f.src and ("자료: " .. f.src)) or nil
@@ -263,14 +296,20 @@ function A.OnRpcProgress()
   A.UpdatePending()
 end
 
--- 조회 중 말풍선 글자만 갱신(전체 재배치 없음)
+-- 조회 중 말풍선 글자만 갱신. 폭·줄 수에 영향을 주는 것(초 자릿수, 단계·사실 수, 멈춤 줄, 호출 건수)이 바뀐 때만 다시 배치한다.
+-- 점 개수는 측정 문자열이 최대 3개로 고정이라 배치와 무관하다.
 function A.UpdatePending()
+  local relayout = false
   for _, m in ipairs(A.chat) do
     if m.role == "pending" then
       local b = U.bubbles[m.id]
-      if b then call(b.body, "SetText", A.PendingText(m)) end
+      if b then
+        call(b.body, "SetText", A.PendingText(m, false, b.timeOwnLine))
+        if A.PendingText(m, true, b.timeOwnLine) ~= b.sizedText then relayout = true end
+      end
     end
   end
+  if relayout then A.LayoutChat() end
 end
 
 function A.LayoutChat()
