@@ -726,7 +726,7 @@ Q: 러너(`ask_stream` watchdog, 단계별 한도, 이벤트 훅, salvage 프롬
 
 ### 9.7 외부 전송 고지 추가 (v10.0, 결정 2026-12-03)
 - **이전 대화 맥락**: 같은 스레드의 **최근 4턴**(턴마다 질문 200자와 답 요약 400자 이내)이 `claude -p`(Anthropic API)로 함께 전달될 수 있다(기존과 같음). 다른 스레드의 내용은 전달되지 않는다.
-- **로컬 저장**: 스레드 메모리는 이 PC의 `data/ask/threads/`에 저장된다(질문 원문 일부와 답 요약 포함). **원격 저장소(git remote)나 외부 서비스로 올리지 않는다**(`data/`는 git 제외, 현재 원격 저장소 없음). 보관 기간은 26.4(스레드 30일 미사용 시 삭제), 사용자가 스레드를 삭제하면 즉시 삭제된다.
+- **로컬 저장**: 스레드 메모리는 이 PC의 `data/ask/threads/`에 저장된다(질문 원문 일부와 답 요약 포함). **원격 저장소(git remote)나 외부 서비스로 올리지 않는다**(`data/`는 git 제외, 현재 원격 저장소 없음). 보관 기간은 26.4(스레드 30일 미사용 시 삭제), 사용자가 스레드를 삭제하면 그 스레드 파일이 즉시 삭제된다. 질의 기록 `data/ask/queries.jsonl` 의 질문 원문은 스레드 삭제와 별개로 남는다(26.4).
 - 플레이어 메모(전체 메모리 노트)는 **프롬프트에 상주시키지 않고** 에이전트가 도구(`player_notes`)로 조회한 만큼만 전달된다(9.6 유지).
 
 ---
@@ -756,10 +756,10 @@ Q: 러너(`ask_stream` watchdog, 단계별 한도, 이벤트 훅, salvage 프롬
 | 게임 호출 결과 캐시 | `data/ask/rpc_cache.json` | TTL(static 1일, character 5분) 지난 항목과 상한 2000개 정리 | 게임 값 포함 |
 | 전체 메모리 노트 | `data/ask/memory/` | kind 별 TTL(goal 60일, done 180일, topic 30일, pref 무기한), 닫힌 노트는 30일 뒤 삭제, 유효 노트 50개 상한 | 쓰이면 연장 |
 | 플레이어 상태 프로필 | `data/ask/profiles/` | 갱신 없이 180일 지난 프로필 삭제(`--forget` 은 즉시) | 카테고리 본문 포함 |
-| 대시보드 질의 이력 | 서비스 메모리/파일(`data/ask/queries.jsonl`) | 최근 N건(기존 상한), 파일이면 30일 | 질문 원문(`question`, 200자 이하)을 파일에도 남겨 재시작 뒤에도 질문 상세에 보인다(아래). 맥락 문장·보고서 본문은 남기지 않는다 |
+| 대시보드 질의 이력 | 서비스 메모리(최근 200건)/파일(`data/ask/queries.jsonl`) | 파일은 끝난 질의 최근 200건, 기간 제한 없음(`retention.py` 대상 아님). 줄이 400을 넘으면 최근 200건으로 다시 쓴다. 30일 정리는 `--keep-history` 의 `history.jsonl` 에만 적용 | 질문 원문(`question`, 200자 이하)을 파일에도 남겨 재시작 뒤에도 질문 상세에 보인다(아래). 맥락 문장·보고서 본문은 남기지 않는다 |
 | 이름/아이콘 캐시 | `names_ko.json`, `entities_cache.json`, `icons/` | 개인 정보 아님: 기존 정책 유지 | |
 - **보관 정리 모듈 `retention.py`**: 서비스 시작 시 1회 + 6시간마다 + 스레드/노트 쓰기 직후 해당 범위만. 삭제 건수는 로그 한 줄(내용 금지)과 `/api/state.retention`(마지막 실행 시각, 범주별 삭제 건수, 현재 용량). 옵션 `--retention-days`(스레드 일수), `--no-retention`(끔). 삭제는 원자적이고 읽는 중인 파일은 건너뜀.
-- **질의 상세의 질문 원문(2026-12-05)** [관찰]: 질의 레코드의 `question` 은 `validate_query` 를 거친 값이다(200자 상한 `MAX_TEXT_CHARS`, 줄바꿈·제어문자는 공백). `/api/query/<qid>` 상세로 대시보드에 주고, `data/ask/queries.jsonl` 에도 남긴다(사용자 결정: 데이터는 이 PC 로컬에만 저장하고, 게임 데이터의 LLM 질의는 동의한 것으로 간주한다). 저장 직전 `qhistory.persist_view` 가 한 번 더 정리한다(제어문자·줄바꿈은 공백, `QUESTION_MAX`=200자, 빈 값은 쓰지 않음). 보관은 이 표의 질의 이력 규칙(최근 200건) 그대로다. 콘솔·대시보드 로그(`log`), `progress_log`, `costs.jsonl` 에는 넣지 않는다(시험 `test_query_id.RestoredQuestionTest`). 질문 필드가 없는 옛 기록(`restored`, `has_text`, `question` 없음)은 상세 요청 때 `data/ask/threads/` 의 턴 가운데 `qid` 가 같고 턴 시각이 접수~완료 구간(앞뒤 5초 여유) 안인 것의 `q` 를 `question` 으로 넣고 `question_src: "thread"` 를 붙인다. 이 보충은 파일에 쓰지 않는다. 스레드는 파일마다 최근 4턴만 `qid` 를 가지므로 보충되지 않는 옛 기록은 화면에 "이 질의는 원문이 저장되지 않았습니다." 가 나온다. 버튼 질문(`has_text=false`)은 보충하지 않는다.
+- **질의 상세의 질문 원문(2026-12-05)** [관찰]: 질의 레코드의 `question` 은 `validate_query` 를 거친 값이다(200자 상한 `MAX_TEXT_CHARS`, 줄바꿈·제어문자는 공백). `/api/query/<qid>` 상세로 대시보드에 주고, `data/ask/queries.jsonl` 에도 남긴다(사용자 결정: 데이터는 이 PC 로컬에만 저장하고, 게임 데이터의 LLM 질의는 동의한 것으로 간주한다). 저장 직전 `qhistory.persist_view` 가 한 번 더 정리한다(제어문자·줄바꿈은 공백, `QUESTION_MAX`=200자, 빈 값은 쓰지 않음). 보관은 이 표의 질의 이력 규칙(최근 200건, 기간 제한 없음) 그대로다. 질문 원문의 삭제 범위: `--forget all|PID`, `--forget-thread`, 애드온 `THREAD del`, 스레드 30일 만료는 `data/ask/threads/`(스레드 턴의 `q`)와 프로필·게임 호출 캐시만 지우고 `queries.jsonl` 은 건드리지 않는다. `nomem=1` 질의도 스레드에 기록되지 않을 뿐 `queries.jsonl` 에는 질문이 남는다. 이 범위는 사용자 방침(로컬 저장, 동의 간주)에 따른 것이고, 삭제 경로를 넓힐지는 사용자 결정을 기다린다 [관찰: `service.py` `--forget` 처리, `retention.py` `CATS`]. `queries.jsonl` 을 지우려면 서비스를 끈 뒤 파일을 지우거나 `--no-query-records` 로 기록을 끈다. 콘솔·대시보드 로그(`log`), `progress_log`, `costs.jsonl` 에는 넣지 않는다(시험 `test_query_id.RestoredQuestionTest`). 질문 필드가 없는 옛 기록(`restored`, `has_text`, `question` 없음)은 상세 요청 때 `data/ask/threads/` 의 턴 가운데 `qid` 문자열이 레코드의 `qid` 와 같고(형식은 가정하지 않는다) 턴 시각이 접수~완료 구간(앞뒤 5초 여유) 안인 것의 `q` 를 `question` 으로 넣고 `question_src: "thread"` 를 붙인다. 이 보충은 파일에 쓰지 않는다. 스레드는 파일마다 최근 4턴만 `qid` 를 가지므로 보충되지 않는 옛 기록은 화면에 "이 질의는 원문이 저장되지 않았습니다." 가 나온다. 버튼 질문(`has_text=false`)은 보충하지 않는다.
 - **원격 업로드 금지**: `data/` 는 `.gitignore` 로 제외돼 있고 저장소에 원격이 없다. 서비스는 어떤 데이터도 외부(Anthropic API 프롬프트로 나가는 맥락 제외)로 전송하지 않는다. `README.md` 개인정보 절과 계약 9.6/9.7 고지에 반영.
 
 ### 26.5 단계와 담당

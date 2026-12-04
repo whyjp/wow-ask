@@ -195,8 +195,9 @@ class RestoredQuestionTest(unittest.TestCase):
         self.assertNotIn(SECRET, (self.e.tmp / "costs.jsonl").read_text(encoding="utf-8"))
         self.assertFalse(any(SECRET in str(x) for x in live.get("log") or []))
 
-    def test_records_file_lives_under_data_and_is_gitignored(self):
-        """서비스가 쓰는 질의 기록 경로는 repo 의 data/ask/ 아래이고 data/ 는 git 에서 제외된다."""
+    def test_main_wires_records_under_data_ask_and_data_is_gitignored(self):
+        """소스 배선 단언: service.main 이 질의 기록기를 repo 의 data/ask/queries.jsonl 로 만들고, .gitignore 가 data/ 를 제외한다.
+        (기록기가 받은 경로에만 쓰는 것은 이 클래스의 다른 시험이 임시 디렉터리에서 확인한다.)"""
         root = Path(__file__).resolve().parents[2]
         src = (Path(__file__).resolve().parent / "service.py").read_text(encoding="utf-8")
         self.assertIn('qhistory.RecordFile(repo / "data" / "ask" / "queries.jsonl")', src)
@@ -264,6 +265,12 @@ class RestoredQuestionTest(unittest.TestCase):
         self.assertEqual(len(v["question"]), qhistory.QUESTION_MAX)
         self.assertTrue(v["question"].startswith("a b c x"))
         self.assertNotIn("question", qhistory.persist_view({"qid": "Ab-1", "question": " \n "}))
+        # 짝 없는 서로게이트는 '?' 로 바뀌어 기록 쓰기가 UnicodeEncodeError 로 건너뛰어지지 않는다
+        self.assertEqual(qhistory.persist_view({"qid": "Ab-1", "question": "x\ud800y"})["question"], "x?y")
+        with tempfile.TemporaryDirectory() as d:
+            rf = qhistory.RecordFile(Path(d) / "q.jsonl")
+            rf.append({"qid": "Ab-1", "question": "x\ud800y", "t_recv": 1})
+            self.assertEqual(rf.load()[0]["question"], "x?y")
         # 한 줄 상한을 넘겨 핵심 필드만 남길 때도 질문은 남는다
         big = {"qid": "Ab-1", "question": "질문", "calls": [{"name": "x" * 40, "t0": i} for i in range(5000)]}
         self.assertEqual(json.loads(qhistory._fit(qhistory.persist_view(big), limit=200))["question"], "질문")

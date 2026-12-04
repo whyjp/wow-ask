@@ -562,7 +562,8 @@ class ThemeLogicNodeTests(unittest.TestCase):
 
     def test_question_view_states(self):
         """질문 상세 맨 위 블록: 원문 있음/버튼 질문/상세 받기 전/원문 없음(질문 필드 없는 옛 기록, 상세 없음)/스레드 보충."""
-        qv = lambda rec, loaded=True, missing=False: self._q(f"questionView({json.dumps(rec)}, {json.dumps(loaded)}, {json.dumps(missing)})")  # noqa: E731
+        qv = lambda rec, loaded=True, missing=False, failed=False: self._q(  # noqa: E731
+            f"questionView({json.dumps(rec)}, {json.dumps(loaded)}, {json.dumps(missing)}, {json.dumps(failed)})")
         v = qv({"intent": "ask", "has_text": True, "question": "장의사의 신부 퀘는 내가 했어?"})
         self.assertEqual((v["kind"], v["text"], v["src"], v["fold"]), ("text", "장의사의 신부 퀘는 내가 했어?", "record", False))
         v = qv({"intent": "ask", "has_text": True, "question": "다음 퀘는?", "question_src": "thread", "restored": True})
@@ -570,6 +571,10 @@ class ThemeLogicNodeTests(unittest.TestCase):
         self.assertEqual(qv({"intent": "hunt", "has_text": False, "question": ""})["text"], "추천 사냥터")
         self.assertEqual(qv({"intent": "growth", "has_text": False}, loaded=False)["kind"], "preset")   # 버튼 질문은 상세 전에도 이름을 안다
         self.assertEqual(qv({"intent": "ask", "has_text": True}, loaded=False)["kind"], "loading")      # 받기 전에는 "원문 없음"을 띄우지 않는다
+        v = qv({"intent": "ask", "has_text": True}, loaded=False, failed=True)                           # 500·연결 끊김: 불러오는 중에 머물지 않는다
+        self.assertEqual((v["kind"], v["text"]), ("failed", "질문을 불러오지 못했습니다. 잠시 뒤 다시 시도합니다."))
+        self.assertEqual(qv({"intent": "ask", "has_text": True, "question": "있음"}, loaded=False, failed=True)["kind"], "text")
+        self.assertEqual(qv({"intent": "ask", "has_text": True, "question": ""}, loaded=True, failed=True)["kind"], "missing")
         v = qv({"intent": "ask", "has_text": True, "question": None, "restored": True})
         self.assertEqual(v["kind"], "missing")
         self.assertEqual(v["text"], "이 질의는 원문이 저장되지 않았습니다.")

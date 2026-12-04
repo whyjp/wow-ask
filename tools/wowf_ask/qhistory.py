@@ -53,8 +53,9 @@ def persist_view(rec: dict) -> dict:
     out = {k: rec.get(k) for k in PERSIST_KEYS if rec.get(k) is not None}
     if "grounding" in out:
         out["grounding"] = grounding_summary(out["grounding"])
-    if "question" in out:   # 방어: 문자열만, 줄바꿈·제어문자는 공백, 상한 QUESTION_MAX
-        q = re.sub(r"\s+", " ", re.sub(r"[\x00-\x1f\x7f]", " ", str(out["question"]))).strip()[:QUESTION_MAX]
+    if "question" in out:   # 질문 필드만 다시 정리한다: 문자열로, UTF-8 로 못 쓰는 문자(짝 없는 서로게이트)는 '?', 제어문자·줄바꿈은 공백, 상한
+        q = str(out["question"]).encode("utf-8", "replace").decode("utf-8")
+        q = re.sub(r"\s+", " ", re.sub(r"[\x00-\x1f\x7f]", " ", q)).strip()[:QUESTION_MAX]
         if q:
             out["question"] = q
         else:

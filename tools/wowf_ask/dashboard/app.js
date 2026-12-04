@@ -194,6 +194,7 @@
     connecting: true,     // 첫 연결 시도 중에는 '끊김'(빨강)이 아니라 '연결 중'(중립)으로 보인다
     ctxOpen: new Set(),
     qOpen: new Set(),     // 긴 질문 원문을 펼친 qid(다시 그려도 유지)
+    detailFail: new Map(), // 상세 요청이 실패한 qid -> 시각(ms). 질문 블록이 '불러오지 못함'을 보이고, 잠시 뒤 다시 시도
     consolePaused: false,
   };
   const panels = {};      // name -> {body, head, ...}
@@ -877,17 +878,22 @@
   }
 
   // ------------------------------------------------------------------ 상세 가져오기
+  const DETAIL_RETRY_MS = 5000;
   async function ensureDetail(qid) {
     if (!qid || S.inflight.has(qid)) return;
     const s = S.queries.get(qid);
     const d = S.details.get(qid);
     const moreAnswers = d && !d.missing && s && arr(s.answers).length > arr(d.answers).length;
     if (d && !moreAnswers && (d.missing || !s || d.status === s.status || (s.status !== 'done' && s.status !== 'error'))) return;
+    const failedAt = S.detailFail.get(qid);
+    if (!d && failedAt && Date.now() - failedAt < DETAIL_RETRY_MS) return;   // 실패 직후 다시 그릴 때마다 재요청하지 않는다
     S.inflight.add(qid);
+    let ok = false;
     try {
       const r = await fetch(`/api/query/${encodeURIComponent(qid)}`, { cache: 'no-store' });
-      if (r.status === 404) S.details.set(qid, { missing: true });
+      if (r.status === 404) { S.details.set(qid, { missing: true }); ok = true; }
       else if (r.ok) {
+        ok = true;
         const body = await r.json();
         if (body && typeof body === 'object') {
           S.details.set(qid, body);
@@ -900,6 +906,11 @@
       }
     } catch (_) { /* 연결 끊김은 배지로 표시, 재연결 후 다시 시도 */ }
     finally {
+      if (ok) S.detailFail.delete(qid);
+      else {
+        S.detailFail.set(qid, Date.now());
+        setTimeout(() => { if (qid === currentQid()) mark('report'); }, DETAIL_RETRY_MS + 50);
+      }
       S.inflight.delete(qid);
       if (qid === currentQid()) mark('report');
     }
@@ -1908,8 +1919,9 @@
   const QUESTION_PRESET = { hunt: '추천 사냥터', growth: '다음 레벨 성장' };   // 서비스 PRESET_NAMES 와 같은 이름
   const QUESTION_FOLD_LINES = 4;     // 이 줄 수를 넘으면 접고 "더 보기"
   const QUESTION_FOLD_CHARS = 240;   // 줄바꿈이 없어도 이 글자 수를 넘으면 접는다
-  // rec: 합친 질의 레코드, loaded: 상세 응답을 받았는지(받기 전에는 "원문 없음"을 띄우지 않는다), missing: 상세가 404 였는지
-  function questionView(rec, loaded, missing) {
+  // rec: 합친 질의 레코드, loaded: 상세 응답을 받았는지(받기 전에는 "원문 없음"을 띄우지 않는다), missing: 상세가 404 였는지,
+  // failed: 상세 요청이 오류(500, 연결 끊김)로 끝났는지(받기 전일 때만 의미가 있다)
+  function questionView(rec, loaded, missing, failed) {
     const r = rec || {};
     const text = typeof r.question === 'string' ? r.question.replace(/\r\n?/g, '\n') : '';
     if (text.trim()) {
@@ -1918,6 +1930,7 @@
         fold: lines > QUESTION_FOLD_LINES || text.length > QUESTION_FOLD_CHARS };
     }
     if (!r.has_text && QUESTION_PRESET[r.intent]) return { kind: 'preset', text: QUESTION_PRESET[r.intent], src: 'preset', fold: false };
+    if (!loaded && failed) return { kind: 'failed', text: '질문을 불러오지 못했습니다. 잠시 뒤 다시 시도합니다.', src: '', fold: false };
     if (!loaded) return { kind: 'loading', text: '', src: '', fold: false };
     const why = missing ? '서비스에 이 질의의 상세가 남아 있지 않아 원문을 볼 수 없습니다.' : '이 질의는 원문이 저장되지 않았습니다.';
     return { kind: 'missing', text: why, src: '', fold: false };
@@ -1931,13 +1944,13 @@
 
   function questionBlock(rec, qid) {
     const d = S.details.get(qid);
-    const v = questionView(rec, !!d, !!(d && d.missing));
+    const v = questionView(rec, !!d, !!(d && d.missing), S.detailFail.has(qid));
     if (v.kind === 'loading') {
       return h('section', { class: 'q-orig q-orig-wait', 'aria-label': '질문 원문' },
         h('div', { class: 'q-orig-label' }, '질문'),
         h('p', { class: 'q-orig-text' }, '질문을 불러오는 중입니다.'));
     }
-    if (v.kind === 'missing') {
+    if (v.kind === 'missing' || v.kind === 'failed') {
       return h('section', { class: 'q-orig q-orig-none', 'aria-label': '질문 원문' },
         h('div', { class: 'q-orig-label' }, '질문'),
         h('p', { class: 'q-orig-text' }, v.text));
@@ -2005,7 +2018,7 @@
     const where = [str(rec.zone), lvl, className(rec.class)].filter(Boolean).join(' ');
     // 제목은 모델이 붙인 요약(없으면 의도 이름). 맨 위 질문과 사실상 같으면 같은 말을 두 번 쓰지 않게 제목을 뺀다.
     const titleText = report && report.title ? report.title : INTENT_TITLE[rec.intent] || '질문';
-    const qv = questionView(rec, true, false);
+    const qv = questionView(rec, true, false, false);
     const dupTitle = (qv.kind === 'text' || qv.kind === 'preset') && sameQuestion(plain(titleText, ents), qv.text);
     card.appendChild(h('header', { class: 'r-head' },
       dupTitle ? null : h('h2', { class: 'r-title', title: report && report.title ? '답변 요약 제목' : null },
@@ -2045,7 +2058,7 @@
     append(card, [refList(ents)]);
     if (rec.restored) {
       card.appendChild(h('p', { class: 'muted note' },
-        '서비스 재시작 전 기록입니다. 보고서 본문은 보관하지 않고 질문, 줄, 구간, 비용, 로그만 남깁니다.'));
+        '서비스 재시작 전 기록입니다. 보고서 본문은 보관하지 않고 줄, 구간, 비용, 로그를 남깁니다. 질문 원문은 원문 저장 이후의 기록에만 있고, 그 전 기록은 대화 기록에서 찾으면 보충합니다.'));
     } else if (!report && rec.status === 'done' && (!S.details.get(qid) || S.details.get(qid).missing)) {
       const d = S.details.get(qid);
       card.appendChild(h('p', { class: 'muted note' }, d && d.missing
