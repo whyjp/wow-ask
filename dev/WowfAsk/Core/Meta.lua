@@ -86,6 +86,16 @@ local function xpPct()
   return nil
 end
 
+-- 계약 v13.3: 현재 경험치와 이번 레벨 필요 경험치(정수). 둘 다 읽혀야 짝으로 보낸다(레벨업까지 남은 %를 백엔드가 계산)
+local function xpRaw()
+  local xp = num(ret1(A.CallG("UnitXP", "player")))
+  local mx = num(ret1(A.CallG("UnitXPMax", "player")))
+  if xp and mx and mx > 0 and xp >= 0 and xp <= mx then
+    return math.floor(xp), math.floor(mx)
+  end
+  return nil
+end
+
 -- 계약 10절: C_ClassTalents.HasUnspentTalentPoints() -> available, classPoints, specPoints (1순위)
 local function talents()
   if type(A.Lookup("C_ClassTalents.HasUnspentTalentPoints")) == "function" then
@@ -226,6 +236,7 @@ function A.CollectMeta()
   try(subzone, function(v) m.subzone = v end)
   try(mapPos, function(id, x, y) m.mapid = id; m.x = x; m.y = y end)
   try(xpPct, function(v) m.xp = v end)
+  try(xpRaw, function(c, x) m.xpc = c; m.xpm = x end)
   try(talents, function(v) m.talents = v end)
   try(spec, function(v) m.spec = v end)
   try(group, function(v) m.group = v end)
@@ -279,7 +290,7 @@ function A.QueryFields(info, qid, slot)
   if info.text then f[#f+1] = { "text", info.text } end
   local m = info.meta
   if m then
-    for _, k in ipairs({ "zone", "subzone", "mapid", "x", "y", "xp", "talents", "spec", "group", "combat" }) do
+    for _, k in ipairs({ "zone", "subzone", "mapid", "x", "y", "xp", "xpc", "xpm", "talents", "spec", "group", "combat" }) do
       if m[k] ~= nil and m[k] ~= "" then f[#f+1] = { k, m[k] } end
     end
     if m.profs and #m.profs > 0 then

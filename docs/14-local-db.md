@@ -64,6 +64,7 @@ QuestieDB `LICENSE.md`(고정 sha) 원문 인용:
 |---|---|
 | `meta(key, value)` | `source`, `source_repo`, `source_sha`, `acquired`, `license`, `schema`, `build`(이 PC 클라이언트 빌드), `data_target_build`(QuestieDB 변환 대상 빌드), `generated_at`, `report`(JSON) |
 | `quests` | `id, name_ko, name_en, level, min_level, max_level, race_mask, class_mask, zone_id, ui_map_id, starter_kind, starter_id, ender_kind, ender_id, starters, enders, objectives_ko, objectives_en, pre_quest_group, pre_quest_single, next_quest, source_item_id, reward_items, exclusive_to` |
+| `quest_xp` | `quest_id PK, level, xp, source('classic'|'traces')`: 퀘스트별 기본 보상 경험치(QuestieDB QuestXP, 31절). 행이 없으면 '모름' |
 | `npcs` | `id, name_ko, name_en, subname_ko, subname_en, level_min, level_max, rank, zone_id, ui_map_id, friendly_to, npc_flags, quest_starts, quest_ends` |
 | `items` | `id, name_ko, name_en, quality, icon_file_id, item_level, required_level, class_id, subclass_id, start_quest, npc_drops, object_drops, item_drops, vendors, quest_rewards, teaches_spell` |
 | `objects` | `id, name_ko, name_en, zone_id, ui_map_id, quest_starts, quest_ends` |
@@ -142,7 +143,7 @@ python -X utf8 tools/wowf_ask/local_mcp.py --db data/db/local.sqlite
 - 규약은 `state_mcp.py`와 같다(줄 단위 JSON-RPC 2.0, 프로토콜 2025-03-26, 배치 미지원). 네트워크를 쓰지 않는다.
 - SQLite는 `file:<경로>?mode=ro` URI와 `PRAGMA query_only`로 연다. 질의는 전부 매개변수화하고 LIKE의 `% _ \`는 `ESCAPE '\'`로 이스케이프한다. 결과 JSON은 UTF-8 12KB 이하이며 넘으면 가장 긴 목록부터 반씩 줄이고 `truncated:true`를 붙인다.
 - 도구: `local_search(query, kind?, limit?)`(한국어 부분 일치, 영어 대소문자 무시 일치/접두/부분 일치, 정확 > 접두 > 부분 순), `local_get(kind, id)`, `local_quest(id|name)`(시작/종료와 좌표, 목표, 보상, 선행, 다음), `local_npc(id|name)`(위치 최대 15곳, 퀘스트, 드롭 아이템), `local_item(id|name)`(드롭 NPC/오브젝트와 대표 좌표, 판매, 보상 퀘스트). 모든 결과에 `source: "QuestieDB@<sha7>"`가 붙는다.
-- 지역 퀘스트 목록 도구 `local_zone_quests`는 16절.
+- 지역 퀘스트 목록 도구 `local_zone_quests`는 16절, 지역 퀘스트 보상 경험치 합계 `local_zone_xp`는 31절.
 - `claude_runner`에 붙이는 일(19.3 둘째 항목)은 이 작업 범위 밖이다. DB 파일이 없으면 도구가 "wowdb를 쓰세요" 오류를 돌려준다.
 
 ## 9. 진영 필터 (`wowlocal`)
@@ -891,3 +892,52 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - **하네스**: `QUEST_HARNESS` 10번 문장(`acquire` 의 거래 가능·제작·드롭률로 빠른 길을 말하고 시세·경매장 관행은 출처 없이 단정하지 않는다). 1000자 상한 때문에 1~9번 일부 문구를 줄였다(의미 불변).
 - **일반화 수치(`[관찰]`, forever-db 2026.12.03.70 로컬 DB)**: 전체 아이템 32,280개 중 귀속을 아는 것 18,806개, 그중 거래 가능 40.6%. 수집 목표 아이템 1,248개 중 귀속을 아는 것 1,167개, 거래 가능 63개(5.4%). 대부분이 퀘스트 아이템(귀속 4)이라 경매장 지름길은 소수 퀘스트의 이야기다(수집 목표가 있는 퀘스트 1,424개 중 114개). 거래 가능한 목표 63개 중 제작 가능 24개(38%), 상점 판매 14개(22%), 최고 드롭률 20% 이하 21개(33%), 이 셋 중 하나라도 해당 39개(62%).
 - **한계**: 가격·시세 없음. 시세를 읽으려면 애드온이 게임 안에서 경매장 스캔 값(Auctionator 등 SavedVariables)을 읽는 별도 설계가 필요하다. 제작 재료의 거래 가능 여부는 재료 아이템을 `local_item` 으로 따로 본다.
+
+## 31. 퀘스트 보상 경험치 `quest_xp`와 `local_zone_xp` (사용자 요청 2026-12-04, `feat/zone-quest-xp`)
+
+질문 예: "이 지역 퀘스트를 다 하면 레벨업해?", "다음 레벨까지 몇 % 남아?". 지역에서 지금 할 퀘스트의 보상 경험치를 합치고 현재 경험치에 더해 답한다.
+
+### 31.1 조사: 퀘스트 경험치는 어디에 있나 `[관찰]` (2026-12-04, 고정 sha `e185058`)
+| 후보 | 결과 |
+|---|---|
+| 로컬 DB `quests` 열 | 경험치 열 없음. QuestieDB `questKeys` 에도 보상 경험치 키가 없다 |
+| wago `QuestXP`(100행) + `QuestV2` | `QuestXP` 는 레벨×난이도 표이고 퀘스트별 난이도 열이 `QuestV2` 에 없다(`QuestV2` 는 ID, UniqueBitFlag, UiQuestDetailsThemeID 뿐, `docs/results/quests/forever-quest-sources.md` 4절). 퀘스트에 연결할 수 없다 |
+| **QuestieDB `support/Forever/QuestXP/xpDB-classic.lua` + `xpDB-traces.lua`** | **퀘스트 ID별 `{퀘스트 레벨, 경험치}`**. classic 3,494행(클래식 기준 값), traces 3,752행(플레이어 관찰 집계, 같은 ID 2,497건 중 57건이 classic 과 값이 다르다). 설치 애드온 TOC 는 classic 다음 traces 순으로 읽어 덮어쓴다 |
+| 갓존슨 | `GodJohnsonGoldBorder/QuestGuide.lua` 등이 경험치 관련 낱말을 쓰지만 퀘스트별 표는 확인하지 못했다 `[미검증]` |
+
+- 우리 빌드가 이미 고정한 QuestieDB sha 의 같은 저장소에서 파일 둘(357,742 B, 110,782 B, blob sha 는 `SOURCES.lock.json`)만 더 받는다. 설치 애드온 파일과 바이트가 같다 `[관찰]`.
+- 표 `quest_xp(quest_id PK, level, xp, source)`(`tools/wowf_db/questxp.py`): traces 가 classic 을 덮고(`source`), 레벨이나 경험치가 0 이하인 행(이벤트용 -1)은 넣지 않는다. 4,745행, 퀘스트 6,361개 중 4,745개(74.6%)가 값이 있다. **값이 없는 1,616개는 '0' 이 아니라 '모름'** 이다(`quest_xp` 에 행이 없으면 경험치 없음으로 세지 않고 `no_xp_data` 로 센다).
+- 이 표의 `level` 은 감쇠 기준 레벨이라 `quests.level` 과 9건 다르다. 감쇠는 표의 레벨을 쓴다.
+- 갱신: `python -X utf8 tools/wowf_db/build.py build --questxp`(캐시된 파일로 표만 다시 만든다. 전체 `build` 도 `write_sqlite` 직후에 한다). `meta` 에 `questxp_sha`, `questxp_applied`, `questxp_report`.
+
+### 31.2 레벨 감쇠 식 `[관찰 코드 읽음]`, 게임 지급량과의 일치는 `[미검증]`
+`Questie/Database/QuestXP/QuestieXP.lua` 의 `getAdjustedXP` 중 Forever 분기를 `zone_xp.scaled_xp` 로 옮겼다.
+- 배율 = `2*(퀘스트 레벨 - 캐릭터 레벨) + 20` 을 5~10 으로 자른 값 / 10. 즉 레벨 차 -5 이상(같거나 높은 퀘스트 포함) 100%, -6 80%, -7 60%, -8 이하 50%(바닥. 클래식 원본은 10%까지 내려가지만 Forever 분기는 50%에서 멈춘다).
+- 그 뒤 값이 100 이하면 5 단위, 500 이하 10 단위, 1000 이하 25 단위, 그 위 50 단위로 반올림한다. 실예: 퀘스트 176(레벨 11, 기본 880)을 10레벨이 받으면 875.
+- 캐릭터가 게임의 최대 레벨이면 Questie 는 0 을 돌려준다. 이 DB 의 지역·교관 데이터는 60레벨까지라 60 이상이면 `max_level_note` 만 붙이고 계산은 한다 `[미검증]`(최대 레벨 자체를 확인하지 못했다).
+- 곱하지 않는 것: 버프(Questie 가 읽는 Joyous Journeys +50%, 다크문 축제 +10%, 핼러윈 +10%, Forever 의 "Well-Rested (Sleeping Bag)" 스택당 +1%), 몹 처치 경험치, 탐험 경험치, 휴식 경험치. Forever 의 침낭 버프가 퀘스트 경험치에도 곱해진다는 점은 Questie 코드가 그렇게 읽는다는 뜻이다 `[미검증]`.
+
+### 31.3 DB 값이 이미 캐릭터 레벨 기준인가
+아니다. `quest_xp.xp` 는 퀘스트 레벨 기준 기본 값이고 캐릭터 레벨 감쇠는 도구가 적용한다. 같은 퀘스트도 캐릭터 레벨에 따라 응답 값이 다르다(예: 레벨 14 퀘스트 기본 900 은 20레벨에서 80%, 725).
+
+### 31.4 현재 경험치: 애드온이 이미 보내던 것과 새로 보내는 것
+- 이미 보내던 `xp`(정수 %, 내림)는 레벨업까지 남은 %를 만들기에 모자란다(이번 레벨 필요 경험치를 모른다. DB 에도 레벨별 필요 경험치 표가 없다).
+- **새 메타 필드 `xpc`(`UnitXP`), `xpm`(`UnitXPMax`)**: 정수 둘, 둘 다 읽히고 `0 <= xpc <= xpm`, `xpm > 0` 일 때만 보낸다(`Meta.lua` `xpRaw`, 계약 `docs/11` 30절). 기존 `xp` 는 그대로다. 개인 식별 정보 아님. 프레임 길이 증가 약 20 B(상한 3500 B 안), 슬롯 수와 카테고리 기본값은 영향 없음.
+- 백엔드: `META_KEYS`, `validate_meta`(짝과 범위 검증), `local_mcp_for` 가 `--xp-cur`, `--xp-max` 로 이 질의의 wowlocal 서버에만 넘긴다(서버가 인자를 알 때만, `--level` 과 같은 방식). 응답 캐시 서명 `cache_sig` 는 `xpc` 가 있으면 5% 묶음 대신 정확한 값을 쓴다(답에 정확한 %가 들어가므로).
+- 못 받으면(옛 애드온, 비밀 값, API 없음): 합계만 말하고 `level_up={"player_xp_known":false}` 와 `level_up_note` 로 %는 모른다고 밝힌다.
+- 휴식 경험치(`GetXPExhaustion`)는 보내지 않는다. 퀘스트 보상에 곱해지는지 확인하지 못했고 합계에 넣지 않는다. 후속 과제.
+
+### 31.5 도구 `local_zone_xp(zone | ui_map_id, level?, above?, below?, limit?, faction/race/class)`
+- 지역 정의는 `local_zone_quests` 와 같다(`areas.parent_id` 하위 지역 포함, 직접 퀘스트가 없는 하위 지역은 최상위 지역으로 `zone_scope`). 지역 경계를 '벗어나기 전'은 이 지역의 퀘스트만 센다는 뜻이다. 퀘스트가 다른 지역에서 시작되는 체인, 지역 걸친 퀘스트는 `quests.zone_id` 기준이다 `[미검증]`.
+- 범위: 퀘스트 레벨 `level-below ~ level+above`(기본 -4 ~ +2, `leveling_route` 의 '편한 퀘스트' 와 같은 기준이라 `local_level_route` 와 일관, `docs/23` 3절), 최소 레벨 <= 내 레벨. 근거: 경험치는 퀘스트가 캐릭터보다 5레벨까지 낮아도 100%이고 그 아래에서 80/60/50%라 -4 아래도 값은 있지만 사실상 쉬운 퀘스트이며, +2 위는 최소 레벨·난이도 때문에 곧바로 못 받거나 어렵다. 범위 밖은 합계에 넣지 않고 따로 센다(`not_counted.below_band{count,xp_if_done}`, `above_band{count}`). 이 값은 게임 규칙이 아니라 도구 기준이다 `[추정]`.
+- 세는 것: 지금 받을 수 있는 퀘스트(`available`), 선행이 같은 지역의 다른 퀘스트나 진행 중 퀘스트라 먼저 끝내면 받는 후속(`chain`, 고정점 계산), 이미 진행 중인 퀘스트(`in_log`, `in_log_complete`; 경험치는 아직 안 받았고 레벨 범위와 무관하게 센다).
+- 빼는 것과 규칙: 이미 완료(`done`), 반복 퀘스트(`quests.repeatable`), 같은 `exclusive_to` 묶음은 경험치가 큰 하나만(`exclusive_alternative`), 최소 레벨 부족(`level_locked`), 선행이 지역 밖이고 미완료(`blocked_by_prereq`), 경험치 값 없음(`no_xp_data`), 반대 진영·종족·직업 제한(`faction_filtered` 등), QuestSort(직업·이벤트, 음수 zone).
+- 플레이어 진행 정보(프로필)가 없으면 이미 끝낸 퀘스트도 세어 합계가 커질 수 있고(`progress_note`), 선행이 다른 지역에 있는 체인은 못 센다. 진행 정보가 있으면 완료 목록 기준으로 정확하다.
+- 응답: `xp_total`(전체 합계), `quests_counted`, `by_state{available,chain,in_log}`, `level_up{xp_now, xp_to_level, pct_now, quest_xp_pct_of_level, levelup_possible, pct_after, pct_remaining, xp_remaining | overflow_xp}`, `not_counted`, `quests[]`(경험치 큰 순 `limit` 개, 기본 10 최대 30; 합계는 목록 길이와 무관), `summary`(모델이 산술하지 않도록 문장째), `must_state`("몹 사냥 경험치는 포함하지 않았다"), `limits[]`. 12KB 한도 안에서 `quests` 를 자른다(`truncated_by_size`). 레벨업 후 남는 %는 다음 레벨 필요 경험치를 몰라 계산하지 않고 `overflow_xp` 만 준다. 레벨이 오르면 낮은 퀘스트 경험치가 줄 수 있어 합계는 지금 레벨 기준이다.
+- 구 DB(`quest_xp` 표 없음): `data_available:false`, `xp_total:null`, 만드는 명령 안내. 수치를 지어내지 않는다. `quests` 에 `repeatable`, `exclusive_to`, `origin` 열이 없는 DB 도 동작한다(그 필터만 빠짐).
+- **TOOLS 정의와 캐시**: `local_zone_xp` 는 `local_zone_quests` 에 필드를 더하지 않고 **새 도구로 맨 끝에 붙였다**. 기존 응답 바이트를 건드리지 않고(13개 호출 전후 비교 동일), 앞 도구들의 정의 해시(`7442b79b…`)가 그대로라 도구 정의 접두 캐시가 앞 도구까지 유지된다. 전체 해시는 `bb2f8c4f…` 로 바뀌었고 `test_sells_list` 가 두 값을 모두 고정한다. `claude_runner.OPTIONAL_LOCAL_TOOLS` 에 추가(서버 소스에 정의가 있을 때만 허용).
+- **하네스**: `QUEST_HARNESS` 는 994/1000자라 건드리지 않았다(골든 해시 보존). 성장 하네스 끝에 한 문장을 더하고(`지역 퀘스트 경험치로 레벨업까지 남은 %를 말할 때는 local_zone_xp 의 summary 값만 쓰고 몹 사냥 경험치는 포함하지 않았다고 밝힌다`), 상황 하네스의 "경험치 수치는 쓰지 않는다"(`local_level_route` 후보의 xp=null 때문이었다)를 "후보 지역 xp 는 쓰지 않고 지금 지역 경험치는 local_zone_xp 값만 쓴다"로 바꿨다. 퀘스트 범주만 걸린 질문은 도구 설명과 응답의 `must_state`·`summary`가 같은 지시를 한다. `test_categories` 골든은 두 변경을 빼면(성장 문장 제거, 상황 문장 되돌림) 변경 전 해시와 같음을 확인한다.
+- `local_level_route` 의 `data_gaps` 첫 줄(XP_GAP)과 `explain` 끝 문장은 "데이터가 없다"에서 "이 응답은 합산하지 않는다, 지역 합계는 local_zone_xp"로 바꿨다(옛 문구가 거짓이 되었다). 다른 필드 바이트는 같다.
+
+### 31.6 한계
+몹 처치·탐험 경험치와 버프·휴식 경험치 제외, 경험치 값 없는 퀘스트 제외(합계는 하한), classic 값(997건은 traces 와 겹치지 않는 classic 단독)은 Forever 에서 달라졌을 수 있음 `[미검증]`, 그룹·던전·정예·시작 아이템 필요 퀘스트를 거르지 못함(`questFlags` 미적재), 체인이 지역을 가로지르면 지역 밖 선행은 완료 목록이 있을 때만 충족, 진행 정보가 없으면 상한/하한이 섞임, 최대 레벨 미확인, 레벨업 뒤 남는 %는 모름.

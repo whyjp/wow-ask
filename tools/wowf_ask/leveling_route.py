@@ -32,8 +32,8 @@ SAMPLE = 4
 CURVE_STEPS = 6
 COMMUNITY_ORIGINS = ("delta", "traces", "fixes")
 
-XP_GAP = ("퀘스트 경험치: 로컬 DB 에 퀘스트별 경험치가 없다. wago QuestXP 는 레벨×난이도 표뿐이고 퀘스트별 난이도 열이 "
-          "클라이언트 DB2(QuestV2)에 없어 연결할 수 없다. 경험치 수치는 말하지 않는다.")
+XP_GAP = ("퀘스트 경험치: 이 응답은 지역별 경험치를 합산하지 않는다(후보의 xp=null). 현재 지역의 퀘스트 경험치 합계와 레벨업 여부는 "
+          "local_zone_xp 로 본다(로컬 DB 에 quest_xp 표가 있을 때). 이 응답에서 경험치 수치를 지어내지 않는다.")
 FLAG_GAP = ("반복·일일·정예·상호 배타 퀘스트를 거르지 못했다(QuestieDB questFlags, specialFlags, exclusiveTo 를 빌드가 읽지 않음). "
             "개수에 이런 퀘스트가 섞일 수 있다.")
 ADJ_GAP = "지역 인접(걸어서 이어지는 경계) 정보는 DB 에 없다. 걸어서 가는 길은 모른다."
@@ -439,5 +439,5 @@ def explain(res: dict) -> str:
     cs = res.get("candidates") or []
     if cs:
         parts.append("지금 퀘스트가 많은 다른 지역: " + ", ".join(f"{c['name_ko'] or c['name_en']}({c['now']}개)" for c in cs[:3]) + ".")
-    parts.append("경험치 수치는 데이터가 없다.")
+    parts.append("경험치 수치는 이 응답에 없다(지역 경험치 합계는 local_zone_xp).")
     return " ".join(parts)

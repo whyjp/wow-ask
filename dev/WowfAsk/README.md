@@ -120,7 +120,7 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collec
   - `HELLO`: 첫 `PLAYER_ENTERING_WORLD` 2초 뒤. 필드는 `build`, `slots=256`, `ver`, `slots_loaded`, `t_epoch`. 이전 세션 기록이 있으면 `reload_before`, `reload_after`를 더한다.
   - `Q`: 기본 필드 `qid`(`<sid>-<n>`), `intent`, `race`, `faction`, `class`, `level`, `locale`, `slot`, `t_epoch`. 여기에 `text`(ask일 때)와 메타 필드가 붙는다.
   - `GIVEUP`: `qid`, `reason`(`timeout`/`slots`/`cancel`).
-- **메타 필드**: zone, subzone, mapid, x, y, xp, talents, spec, group, combat, profs, quests. 값이 없거나 불확실하면 필드를 생략한다(빈 문자열도 보내지 않는다). 프레임이 3500바이트를 넘으면 quests, profs, text 순으로 줄인다.
+- **메타 필드**: zone, subzone, mapid, x, y, xp, xpc, xpm(현재 경험치와 이번 레벨 필요 경험치, 정수 짝, v13.3), talents, spec, group, combat, profs, quests. 값이 없거나 불확실하면 필드를 생략한다(빈 문자열도 보내지 않는다). 프레임이 3500바이트를 넘으면 quests, profs, text 순으로 줄인다.
 
 ## 퀘스트 보기, 본문 링크, 스크롤바 — 새 Lua 파일 없음
 - **본문 링크**: 토큰을 `|Hwfa:<k>:<id>|h<아이콘> |cff..[이름]|r|h`로 바꿔 칩과 같은 색의 대괄호 하이퍼링크로 보인다(plain text 이름이 남지 않는다).

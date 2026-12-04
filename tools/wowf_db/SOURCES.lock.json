@@ -105,6 +105,16 @@
           "size": 13805
         },
         {
+          "path": "support/Forever/QuestXP/xpDB-classic.lua",
+          "blob_sha": "adb35495a783c2d27ccec963001f8a21883096ab",
+          "size": 357742
+        },
+        {
+          "path": "support/Forever/QuestXP/xpDB-traces.lua",
+          "blob_sha": "1becb8814463b2b7007fda0669b3cfce52e439d1",
+          "size": 110782
+        },
+        {
           "path": "src/corrections/enum/zones.lua",
           "blob_sha": "78638eba454344afbed153ce530772bf6d22f82e",
           "size": 20752

@@ -263,7 +263,8 @@ def sc_hunt_growth():
           == ("Orc", "Horde", "WARRIOR", "12", "koKR"), str(qf))
     check("hunt_growth: 프리셋도 메타 포함(zone/mapid/x/y/xp/talents/group/combat/profs/quests)",
           qf.get("zone") == "듀로타" and qf.get("subzone") == "센진 마을" and qf.get("mapid") == "1411" and qf.get("x") == "41.2"
-          and qf.get("y") == "66.5" and qf.get("xp") == "30" and qf.get("talents") == "3" and qf.get("spec") == "분노"
+          and qf.get("y") == "66.5" and qf.get("xp") == "30" and qf.get("xpc") == "300" and qf.get("xpm") == "1000"
+          and qf.get("talents") == "3" and qf.get("spec") == "분노"
           and qf.get("group") == "solo" and qf.get("combat") == "0" and qf.get("profs") == "채광:80,대장기술:75"
           and qf.get("quests") == "102,9,0,가시덩굴 골짜기 토벌~103,10,1,센진의 부탁; 100% = 확실|함 끝~104,8,0,멧돼지 사냥"
           and qf.get("ilvl") == "31" and qf.get("items") == "7413,2589,6125,2493" and qf.get("turn") == "1", str(qf))
@@ -544,7 +545,7 @@ def sc_meta_off():
     check("meta_off: 미리보기 '위치·상태 정보 없음'", "위치·상태 정보 없음" in ui(m, "preview"), ui(m, "preview"))
     ask_click(m, "hunt")
     qf = frames(m, "Q")[0]["fields"]
-    meta_keys = {"zone", "subzone", "mapid", "x", "y", "xp", "talents", "spec", "group", "combat", "profs", "quests", "ilvl", "items"}
+    meta_keys = {"zone", "subzone", "mapid", "x", "y", "xp", "xpc", "xpm", "talents", "spec", "group", "combat", "profs", "quests", "ilvl", "items"}
     check("meta_off: Q 에 메타 필드 없음", not (meta_keys & set(qf)), str(set(qf)))
     wait_idle(m)
     common("meta_off", m)
@@ -619,7 +620,7 @@ def sc_secret():
     m.slash("")
     ask_click(m, "hunt")
     qf = frames(m, "Q")[0]["fields"]
-    gone = ("race", "level", "zone", "mapid", "x", "y", "xp", "spec", "talents")
+    gone = ("race", "level", "zone", "mapid", "x", "y", "xp", "xpc", "xpm", "spec", "talents")
     check("secret: 감춘 필드 생략(race/level/zone/mapid/x/y/xp/spec/talents)", all(k not in qf for k in gone), str(qf))
     check("secret: 읽을 수 있는 필드는 유지(class/faction/subzone/profs)", qf.get("class") == "WARRIOR" and qf.get("faction") == "Horde"
           and qf.get("subzone") == "센진 마을" and qf.get("profs") == "채광:80,대장기술:75")

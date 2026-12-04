@@ -36,6 +36,7 @@
 | **Leatrix Maps** | `zone_levels`의 leatrix 행, `map_pois` | repo 안 추출 파일 `tools/wowf_db/vendor/leatrix/leatrix_extract.json` | All Rights Reserved. 로컬 전용이고 허락은 확인하지 않았다(`docs/14` 15절) |
 | **갓존슨 계열**(설치 애드온) | 데이터로는 쓰지 않는다. 교차 검증 입력으로만 쓴다(`godjohnson_item_catalog`, `godjohnson_cooking_trainers`) | 설치본을 그 자리에서 읽는다(`--game-root`) | 분류 A~D 판단은 [26-godjohnson-data-inventory](26-godjohnson-data-inventory.md) 2.4절. D 분류(고유 작성)는 쓰지 않는다 |
 | **위키 큐레이션 체인**(`wiki/`의 chain 블록) | `chains`, `chain_steps` | repo 안에 있다 | 우리 작성 |
+| **QuestieDB 퀘스트 경험치**(`support/Forever/QuestXP/*.lua` 둘, 고정 sha 와 같은 저장소) | `quest_xp`(classic 위에 traces 를 덮음, 4,745행). 캐시만 있으면 `build --questxp` 로 표만 다시 만든다 | 전체 build 의 QuestieDB 단계에서 같이 받는다 | QuestieDB(GPLv3 의도, 혼합 기여 라이선스). 값은 클래식 기준과 플레이어 관찰 집계라 Forever 지급량과 같다는 확인은 없다 `[미검증]` |
 | **클라이언트 사이드카**(`data/db/collected/*.json`) | `quest_titles_ko.json` → `quest_titles_ko`(1,824행 `[관찰]`)와 델타 퀘스트 한국어 제목. `quest_lines_ko.json`은 수집기(`collect.py`)가 쓴다 | git 제외(로컬 수집물). 전체 build 끝에서 병합한다 | 게임에서 이 PC가 본 값. 배포하지 않는다 |
 | **웹 조사 노트**(`docs/results/eval/sources/*.md`) | DB 에는 넣지 않는다. 문서와 응답 문구의 근거로만 쓴다(예: 평판 할인 확신도) | 문서 파일 | 출처 URL 은 노트 안에. 웹 조사는 Aside 에 맡긴다 |
 
@@ -70,7 +71,7 @@
 | 아이템 세트 | item_sets 545 · item_set_spells 1,505 |
 | forever-db | fdb_drop_rates 13,342 · fdb_vendor_items 19,013 · fdb_npc_gold 1,692 · fdb_travel 447 · fdb_taxi 101 |
 | 감사·검증 | value_overrides 6,464 · value_fills 4,925 · value_conflicts 2,928 · delta_overrides 4,295 · sources 104,652 |
-| 기타 | quest_titles_ko 1,824 · chains 1 · chain_steps 14 |
+| 기타 | quest_titles_ko 1,824 · chains 1 · chain_steps 14 · quest_xp 4,745(2026-12-04 `build --questxp`로 적용한 사본 기준 `[관찰]`, 전체 빌드에는 다음 실행부터 들어간다) |
 
 ### 2.2 한국어 빈 칸 `[관찰]`
 
@@ -195,6 +196,7 @@
 |---|---|---|
 | `local_search`, `local_get` | `names_ko`, 엔터티 표, `locations`(좌표 요약) | QuestieDB, wago, forever-db, 클라이언트 이름 |
 | `local_quest`, `local_zone_quests`, `local_chain` | `quests`(`exclusive_to` 택일, `docs/14` 28절), `quest_titles_ko`, `chains`·`chain_steps` | QuestieDB(+델타), 사이드카, 위키 |
+| `local_zone_xp` | `quests`, `quest_xp`(퀘스트별 기본 경험치, `docs/14` 31절), `areas`, 플레이어 프로필(완료·진행 중) | QuestieDB `support/Forever/QuestXP/xpDB-classic.lua`·`xpDB-traces.lua`(같은 고정 sha), 애드온 `xpc`·`xpm`(현재 경험치) |
 | `local_npc` | `npcs`, `locations`, `items`(드롭·판매), `fdb_vendor_items`, `fdb_npc_gold`, `faction_templates`·`factions`(평판 할인) | QuestieDB, forever-db, wago |
 | `local_item` | `items`, `fdb_drop_rates`, `fdb_vendor_items`, `pvp_ranks`, `item_sets`·`item_set_spells` | wago, QuestieDB, wowsims, forever-db |
 | `local_spell`, `local_ability`, `local_talent` | `spells`, `spell_effects`, `abilities`, `talent_*`, `trainer_spells`, `quest_spells` | wago, What's Training |

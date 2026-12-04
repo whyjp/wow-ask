@@ -65,7 +65,7 @@ def _local_has(tool: str) -> bool:
 
 # 서버 소스에 정의가 있을 때만 허용하는 도구(docs/14)
 OPTIONAL_LOCAL_TOOLS = ("local_place", "local_chain", "local_poi", "local_zone_quests", "local_find_text", "local_level_route",
-                        "local_catalog", "local_distance", "local_route", "local_list")
+                        "local_catalog", "local_distance", "local_route", "local_list", "local_zone_xp")
 LOCAL_TOOLS += [f"mcp__{LOCAL_NAME}__{t}" for t in OPTIONAL_LOCAL_TOOLS if _local_has(t)]
 HAS_LOCAL_PLACE = f"mcp__{LOCAL_NAME}__local_place" in LOCAL_TOOLS  # 지명/지역 조회
 PLACE_TOOL = "local_place" if HAS_LOCAL_PLACE else "local_search"
@@ -350,6 +350,9 @@ def _num(v, lo, hi, default=None, cast=float):
     return x if lo <= x <= hi else default
 
 
+XP_MAX = 100_000_000      # 경험치 정수 상한(잘못된 값 거름)
+
+
 def validate_meta(meta) -> dict:
     """게임이 자동 수집한 현재 상태. 모두 선택 항목이고 잘못된 값은 버린다(오류로 만들지 않는다)."""
     m = meta if isinstance(meta, dict) else {}
@@ -368,6 +371,9 @@ def validate_meta(meta) -> dict:
     xp = _num(m.get("xp"), 0, 100, cast=int)
     if xp is not None:
         out["xp"] = xp
+    xpc, xpm = _num(m.get("xpc"), 0, XP_MAX, cast=int), _num(m.get("xpm"), 1, XP_MAX, cast=int)
+    if xpc is not None and xpm is not None and xpc <= xpm:         # 현재 경험치/필요 경험치(UnitXP, UnitXPMax). 둘이 짝으로 맞을 때만
+        out["xpc"], out["xpm"] = xpc, xpm
     t = _num(m.get("talents"), 0, 100, cast=int)
     if t is not None:
         out["talents"] = t
@@ -665,6 +671,8 @@ def cache_sig(q: dict) -> str:
     m = q.get("meta") or {}
     xp = m.get("xp")
     xp_b = int(xp) // 5 * 5 if isinstance(xp, (int, float)) and not isinstance(xp, bool) else ""
+    if "xpc" in m:                       # 정확한 경험치가 답(레벨업까지 남은 %)에 들어가므로 5% 묶음 대신 값 그대로 쓴다
+        xp_b = f"{m['xpc']}/{m.get('xpm')}"
     return "|".join(str(x) for x in (q["level"], xp_b, m.get("spec") or "", m.get("talents") or 0, m.get("zone") or "",
                                     m.get("group") or ""))
 
