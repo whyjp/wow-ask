@@ -1420,6 +1420,11 @@ SlashCmdList = SlashCmdList or {}
 SlashCmdList["Leatrix_Maps"] = function(m) MOCK.calls[#MOCK.calls + 1] = "LTM:" .. tostring(m) end
 """
 Q_CLICK = ["OpenQuest:103", "SuperTrackQuest:103"]
+QUESTIE_SW = """
+MOCK.logged = { [103] = 1, [7777] = 2 }
+C_QuestLog.GetLogIndexForQuestID = function(id) return MOCK.logged[id] end
+C_QuestLog.RemoveQuestWatch = function(id) MOCK.calls[#MOCK.calls + 1] = "RemoveQuestWatch:" .. id MOCK.watched[id] = nil end
+"""
 
 
 def sc_map_fallback():
@@ -1562,6 +1567,65 @@ def sc_map_fallback():
     q._scripts.OnClick(q)
     check("mf Questie+Leatrix: Questie 만 호출", calls(m)[-3:] == Q_CLICK + ["AddQuestWatch:103"] and not any(c.startswith("LTM") for c in calls(m)), str(calls(m)))
     common("mf_both", m)
+    # 8. 단일 추적 전환
+    m = npc_mock("mf_switch", lua=QUESTIE_LUA + QUESTIE_SW)
+    q1, q2 = chip_of(m, "q", 103), chip_of(m, "q", 7777)
+    q1._scripts.OnClick(q1)
+    n0 = len(calls(m))
+    q2._scripts.OnClick(q2)
+    check("mf 전환: 새 퀘스트 추적 시 와스크가 추가한 이전 퀘스트 해제 후 추가", calls(m)[n0:] == ["OpenQuest:7777", "SuperTrackQuest:7777", "RemoveQuestWatch:103", "AddQuestWatch:7777"], str(calls(m)[n0:]))
+    n0 = len(calls(m))
+    q2._scripts.OnClick(q2)
+    check("mf 전환: 같은 퀘스트 재클릭은 해제·재추가 없이 유지", not any(c.startswith(("RemoveQuestWatch", "AddQuestWatch")) for c in calls(m)[n0:]) and ui(m, "notice").endswith(" · Questie 추적 중"), str(calls(m)[n0:]))
+    n0 = len(calls(m))
+    q1._scripts.OnClick(q1)
+    check("mf 전환: 되돌아가면 7777 해제 + 103 추가", calls(m)[n0:] == Q_CLICK + ["RemoveQuestWatch:7777", "AddQuestWatch:103"], str(calls(m)[n0:]))
+    # 사용자 원래 추적 보호
+    m = npc_mock("mf_switch_user", lua=QUESTIE_LUA + QUESTIE_SW + "MOCK.watched[103] = 0")
+    q1, q2 = chip_of(m, "q", 103), chip_of(m, "q", 7777)
+    q1._scripts.OnClick(q1)
+    q2._scripts.OnClick(q2)
+    check("mf 사용자 원래 추적(103)은 해제하지 않음, 7777 만 추가", "RemoveQuestWatch:103" not in calls(m) and "AddQuestWatch:103" not in calls(m) and "AddQuestWatch:7777" in calls(m), str(calls(m)))
+    q1._scripts.OnClick(q1)
+    check("mf 사용자 추적 보호: 되돌아가면 와스크가 추가한 7777 만 해제", calls(m)[-1:] == ["RemoveQuestWatch:7777"] or "RemoveQuestWatch:7777" in calls(m)[-2:], str(calls(m)[-3:]))
+    # 로그에서 사라진 이전 퀘스트는 조용히 건너뜀
+    m = npc_mock("mf_switch_gone", lua=QUESTIE_LUA + QUESTIE_SW)
+    q1, q2 = chip_of(m, "q", 103), chip_of(m, "q", 7777)
+    q1._scripts.OnClick(q1)
+    m.lua.execute("MOCK.logged[103] = nil")
+    n0 = len(calls(m))
+    q2._scripts.OnClick(q2)
+    check("mf 이전 퀘스트가 로그에서 사라짐: 해제 호출 없이 새 퀘스트만 추가", "RemoveQuestWatch:103" not in calls(m)[n0:] and "AddQuestWatch:7777" in calls(m)[n0:], str(calls(m)[n0:]))
+    # 사용자가 이미 해제한 이전 퀘스트도 건너뜀
+    m = npc_mock("mf_switch_unwatched", lua=QUESTIE_LUA + QUESTIE_SW)
+    q1, q2 = chip_of(m, "q", 103), chip_of(m, "q", 7777)
+    q1._scripts.OnClick(q1)
+    m.lua.execute("MOCK.watched[103] = nil")
+    q2._scripts.OnClick(q2)
+    check("mf 이전 퀘스트를 사용자가 이미 해제: 해제 호출 없음", "RemoveQuestWatch:103" not in calls(m), str(calls(m)))
+    # 설정 끔: 추가도 해제도 없음
+    m = npc_mock("mf_switch_off", lua=QUESTIE_LUA + QUESTIE_SW)
+    q1, q2 = chip_of(m, "q", 103), chip_of(m, "q", 7777)
+    q1._scripts.OnClick(q1)
+    m.slash("questie off")
+    n0 = len(calls(m))
+    q2._scripts.OnClick(q2)
+    check("mf 설정 끔: 해제도 추가도 없음", calls(m)[n0:] == ["OpenQuest:7777", "SuperTrackQuest:7777"], str(calls(m)[n0:]))
+    # 갓존슨 우선: 전환 로직 미동작
+    m = npc_mock("mf_switch_gj", lua=GJ_LUA + QUESTIE_LUA + QUESTIE_SW)
+    q1, q2 = chip_of(m, "q", 103), chip_of(m, "q", 7777)
+    q1._scripts.OnClick(q1)
+    q2._scripts.OnClick(q2)
+    check("mf 갓존슨 우선: AddQuestWatch/RemoveQuestWatch 모두 없음", not any(c.startswith(("AddQuestWatch", "RemoveQuestWatch")) for c in calls(m)), str(calls(m)))
+    # 전투 중: 호출 없음
+    m = npc_mock("mf_switch_combat", lua=QUESTIE_LUA + QUESTIE_SW)
+    q1 = chip_of(m, "q", 103)
+    q1._scripts.OnClick(q1)
+    n0 = len(calls(m))
+    m.mock.combat = True
+    A(m).Integrations.TrackQuest(7777)
+    m.mock.combat = False
+    check("mf 전투 중 전환 호출 없음", calls(m)[n0:] == [], str(calls(m)[n0:]))
     # TOC
     toc = open(os.path.join(ADDON, "WowfAsk.toc"), encoding="utf-8").read()
     check("mf TOC: OptionalDeps 에 갓존슨, Questie, Leatrix_Maps 폴더명", "## OptionalDeps: GodJohnsonGoldBorder, Questie, Leatrix_Maps" in toc)

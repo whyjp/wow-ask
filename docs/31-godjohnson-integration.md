@@ -78,15 +78,22 @@ KISS 로 두 개만 제안한다. 와스크가 합의되면 `_G.WowfAskAPI` 표�
 퀘스트 칩(로그에 있는 퀘스트) 클릭 순서: 표준(`QuestMapFrame_OpenToQuestDetails` + `SetSuperTrackedQuestID`) -> `Integrations.TrackQuest(logId)`.
 1. 전투 중이거나 id 가 양의 정수가 아니면 하지 않는다.
 2. 갓존슨 어댑터(`followsQuest`)가 활성이면 하지 않는다(갓존슨 훅이 따라감, 기존 동작 그대로).
-3. Questie 가 설정 켜짐 + 활성이면: 감지 = `IsAddOnLoaded("Questie")` + 전역 `Questie.API` 표 + `Questie.API.isReady == true` + `C_QuestLog.AddQuestWatch` 존재. 이미 추적 중(`C_QuestLog.GetQuestWatchType(id) ~= nil`)이면 호출하지 않고, 아니면 `pcall(C_QuestLog.AddQuestWatch, id)` 1회. 성공하면 상태 줄 끝에 ` · Questie 추적 연동`, 이미 추적 중이라 호출하지 않았으면 ` · Questie 추적 중`. 에러/`false`(추적 한도 등)여도 표준 결과는 그대로다. 추적을 해제하는 호출은 하지 않는다.
+3. Questie 가 설정 켜짐 + 활성이면: 감지 = `IsAddOnLoaded("Questie")` + 전역 `Questie.API` 표 + `Questie.API.isReady == true` + `C_QuestLog.AddQuestWatch` 존재. 이미 추적 중(`C_QuestLog.GetQuestWatchType(id) ~= nil`)이면 호출하지 않고, 아니면 `pcall(C_QuestLog.AddQuestWatch, id)` 1회. 성공하면 상태 줄 끝에 ` · Questie 추적 연동`, 이미 추적 중이라 호출하지 않았으면 ` · Questie 추적 중`. 에러/`false`(추적 한도 등)여도 표준 결과는 그대로다. 해제는 5.5절의 전환 때만 한다.
 4. 지도 칩 `A.MapToRef`: Questie 에는 호출할 공개 지도 함수가 없고 Leatrix 도 없으므로 기존 표준 웨이포인트만 한다(변경 없음).
 5. 설정: `WowfAskDB.integrations.questie`(기본 `true`). `/wask questie` 상태, `/wask questie on|off`. `/wask leatrix` 는 감지 상태만 출력(설정 없음).
 6. TOC `OptionalDeps: GodJohnsonGoldBorder, Questie, Leatrix_Maps` (로드 순서만, 필수 아님). Notes 문구는 바꾸지 않았다.
 
 ### 5.4 한계
-- 사용자 추적 목록(블리자드 퀘스트 로그 추적, 한도 있음)이 바뀐다. 그래서 끌 수 있게 했다.
+- 사용자 추적 목록(블리자드 퀘스트 로그 추적)이 바뀐다. 그래서 끌 수 있게 했다. 단일 추적 전환(5.5절)으로 와스크가 추가한 항목만 다음 추적 때 해제된다.
 - 로그에 없는 퀘스트(미수락)는 Questie 에 넘길 공개 함수가 없어 기존 동작(지도 칩이면 표준 웨이포인트, 아니면 안내 문구)만 한다.
 - Questie 의 "초점"(`FocusQuest`)과 `trackerFollowSuperTracking` 은 Questie 내부/사용자 옵션이라 건드리지 않는다. 옵션을 켠 사용자는 SuperTrack 도 따라간다.
 - 갓존슨과 Questie 가 둘 다 활성일 때: 갓존슨은 Questie 가 활성이면 SuperTrack 훅을 달지 않으므로(1.3절) `GJCompanion.IsOriginalAddonActive('Questie')` 가 참이면 갓존슨의 `followsQuest` 를 거짓으로 취급해(pcall, 함수가 없거나 오류면 기존대로 따라가는 것으로 봄) Questie 어댑터가 이어받는다 `[관찰: OriginalAddonPriority.lua:28, Navigation.lua:1443, 1462]`. 이때 갓존슨 안내 호출은 와스크가 추가로 하지 않는다. 이 PC 는 현재 WTF AddOns.txt 에서 Questie/Leatrix_Maps 가 disabled 라 Questie 를 켠 뒤에만 효과가 있다.
-- 추적창을 끈 경우(`trackerEnabled=false`)에는 Questie 가 지도 핀 표시만 갱신한다(`QuestieTracker.lua:189-191`). 추적 목록은 계속 늘고 한도(약 25개)가 있다.
+- 추적창을 끈 경우(`trackerEnabled=false`)에는 Questie 가 지도 핀 표시만 갱신한다(`QuestieTracker.lua:189-191`). 추적은 하나씩 전환되므로 목록이 계속 늘지 않는다(5.5절).
 - Leatrix Maps 는 지원 안 함(5.2).
+
+### 5.5 단일 추적 전환 (Questie)
+갓존슨이 추적을 바꿀 때마다 이전 추적을 끄고 전환하는 것과 같게 맞춘다. 와스크는 Questie 연동으로 `AddQuestWatch` 한 퀘스트 id 하나를 세션 변수(`Integrations.questieAdded`, 비영속)로만 기억한다.
+- 새 퀘스트를 추적할 때: 기억한 이전 퀘스트가 있고 다른 id 이며, 아직 로그에 있고(`GetLogIndexForQuestID > 0`) 추적 중(`GetQuestWatchType ~= nil`)이면 `pcall(C_QuestLog.RemoveQuestWatch, 이전)`. 로그에서 사라졌거나(완료 제출·포기) 이미 추적 해제됐으면 조용히 건너뛴다.
+- 새 퀘스트가 클릭 직전에 이미 추적 중이었으면(사용자가 원래 추적하던 것) 기억하지 않는다. 즉 사용자가 원래 추적하던 퀘스트는 절대 해제하지 않는다.
+- 같은 퀘스트를 다시 클릭하면 해제하지 않고 유지한다.
+- 갓존슨이 활성이면 이 경로 전체가 동작하지 않는다(갓존슨 경로 영향 없음). 설정을 끄면 호출도 해제도 없다. 전투 중에는 호출하지 않는다. 와스크를 다시 로드하면 기억이 없으므로 이전 항목은 그대로 남는다(비영속의 한계).

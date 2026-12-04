@@ -185,7 +185,7 @@ end
 I.Register({
   id = "questie", alias = "questie", name = "Questie", addon = QUESTIE_ADDON,
   nofuncText = "아직 준비 중이거나 퀘스트 추적 함수(C_QuestLog.AddQuestWatch)가 없어 연동하지 않습니다",
-  activeText = "퀘스트 칩 클릭 시 퀘스트 로그 추적에 추가해 Questie 가 따라오게 합니다(추적창, 추적창을 껐다면 지도 핀만)",
+  activeText = "퀘스트 칩 클릭 시 퀘스트 로그 추적에 추가(이전에 와스크가 추가한 퀘스트는 전환)해 Questie 가 따라오게 합니다(추적창, 추적창을 껐다면 지도 핀만)",
   state = function()
     if not addonLoaded(QUESTIE_ADDON) then return "none" end
     local api = questieApi()
@@ -198,13 +198,25 @@ I.Register({
     if ok and type(v) == "string" then return v end
     return nil
   end,
-  -- 이미 추적 중이면 다시 부르지 않는다(연속 클릭 안전). 이 애드온은 추적을 해제하지 않는다.
+  -- 단일 추적(갓존슨과 같은 전환 동작): 새 퀘스트를 추적하면 와스크가 추가했던 이전 퀘스트만 해제한다.
+  -- 사용자가 원래 추적하던 퀘스트(클릭 직전 GetQuestWatchType 이 non-nil)는 기억하지 않으므로 절대 해제하지 않는다.
+  -- 같은 퀘스트 재클릭은 유지. 이전 퀘스트가 로그에서 사라졌으면 조용히 건너뛴다. 기억은 세션 변수(비영속).
   trackQuest = function(questID)
     if not addWatchFunc() then return false end
+    local prev = I.questieAdded
+    if prev and prev ~= questID then
+      I.questieAdded = nil
+      local okl, idx = A.CallP("C_QuestLog.GetLogIndexForQuestID", prev)
+      local okp, pw = A.CallP("C_QuestLog.GetQuestWatchType", prev)
+      if okl and type(idx) == "number" and idx > 0 and okp and pw ~= nil then
+        A.CallP("C_QuestLog.RemoveQuestWatch", prev)
+      end
+    end
     local okw, wt = A.CallP("C_QuestLog.GetQuestWatchType", questID)
-    if okw and wt ~= nil then return "tracked" end
+    if okw and wt ~= nil then return "tracked" end   -- 이미 추적 중: 다시 부르지 않음(연속 클릭 안전). 원래 추적이면 기억하지 않는다
     local ok, res = A.CallP("C_QuestLog.AddQuestWatch", questID)
-    return ok and res ~= false
+    if ok and res ~= false then I.questieAdded = questID; return true end
+    return false
   end,
 })
 
