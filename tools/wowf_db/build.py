@@ -49,6 +49,7 @@ import delta as DL  # noqa: E402
 import overrides as OV  # noqa: E402
 import reward_links as RL  # noqa: E402
 import validate as VD  # noqa: E402
+import roaming as RM  # noqa: E402
 
 LOCK_PATH = HERE / "SOURCES.lock.json"
 RAW_DIR = REPO_ROOT / "data" / "db" / "raw"
@@ -462,6 +463,24 @@ def transform(raw: dict, log=print) -> dict:
         loc_stats[st] = loc_stats.get(st, 0) + 1
         locations.append((kind, eid, role, area, ui, x, y, None, st))
 
+    waypoints, roam_rows = [], []
+
+    def add_waypoints(kind, eid, wp_raw):
+        """순찰 경로 필드 → waypoints 행과(로밍으로 판정되면) roaming 요약 행. 위치가 아닌 별도 표(locations 소비 코드 영향 없음)."""
+        pi = 0
+        for area, paths in RM.parse_paths(wp_raw):
+            ui, st = zr.resolve(area)
+            cleaned = [c for c in (RM.clean(p) for p in paths) if c]
+            for pts in cleaned:
+                for seq, (x, y) in enumerate(pts):
+                    waypoints.append((kind, eid, area, ui, pi, seq, x, y, st))
+                if RM.is_roaming([pts]):
+                    sm = RM.summarize(pts)
+                    roam_rows.append((kind, eid, area, ui, st, pi, sm["points"], sm["x_min"], sm["x_max"], sm["y_min"], sm["y_max"],
+                                      sm["length"], int(sm["closed"]),
+                                      json.dumps([list(p) for p in RM.representative(pts)], separators=(",", ":"))))
+                pi += 1
+
     # 아이템 → 보상 퀘스트 역색인 (퀘스트 데이터에는 보상 아이템 필드가 없다)
     fi = fields["item"]
     quest_rewards: dict[int, list[int]] = {}
@@ -516,6 +535,8 @@ def transform(raw: dict, log=print) -> dict:
         for area, pts in _spawns(at(r, fn["spawns"])):
             for pt in pts or [None]:
                 add_loc("npc", nid, area, pt)
+        if "waypoints" in fn:
+            add_waypoints("npc", nid, at(r, fn["waypoints"]))
         rows["npc"].append({
             **prov("npc", nid),
             "id": nid, "name_ko": _str(at(kn, 1)) if isinstance(kn, list) else _str(kn),
@@ -553,6 +574,8 @@ def transform(raw: dict, log=print) -> dict:
         for area, pts in _spawns(at(r, fo["spawns"])):
             for pt in pts or [None]:
                 add_loc("object", oid, area, pt)
+        if "waypoints" in fo:
+            add_waypoints("object", oid, at(r, fo["waypoints"]))
         rows["object"].append({
             **prov("object", oid),
             "id": oid, "name_ko": _str(ko["object"].get(oid)), "name_en": _str(at(r, fo["name"])),
@@ -584,9 +607,11 @@ def transform(raw: dict, log=print) -> dict:
                                    for o in ("base", "delta", "traces", "fixes")} for k in KINDS}
     report["delta_overrides"] = len(delta["overrides"])
     report["locations"] = len(locations)
+    report["waypoints"] = {"points": len(waypoints), "entities": len({(w[0], w[1]) for w in waypoints}),
+                           "roaming_entities": len({(w[0], w[1]) for w in roam_rows})}
     report["location_status"] = dict(sorted(loc_stats.items()))
     report["conversion_sha256_check"] = conversion_check(raw, conv)
-    return {"rows": rows, "locations": locations, "names": names, "report": report,
+    return {"rows": rows, "locations": locations, "waypoints": waypoints, "roaming": roam_rows, "names": names, "report": report,
             "overrides": delta["overrides"] + l10n_over}
 
 
@@ -648,6 +673,12 @@ CREATE INDEX quests_zone ON quests(zone_id);
 CREATE INDEX names_ko_ko ON names_ko(name_ko);
 CREATE INDEX names_ko_en ON names_ko(name_en COLLATE NOCASE);
 CREATE INDEX locations_kid ON locations(kind, id);
+CREATE TABLE waypoints(kind TEXT NOT NULL, id INTEGER NOT NULL, area_id INTEGER, ui_map_id INTEGER, path INTEGER NOT NULL,
+  seq INTEGER NOT NULL, x REAL, y REAL, status TEXT);
+CREATE INDEX waypoints_kid ON waypoints(kind, id);
+CREATE TABLE roaming(kind TEXT NOT NULL, id INTEGER NOT NULL, area_id INTEGER, ui_map_id INTEGER, status TEXT, path INTEGER NOT NULL,
+  points INTEGER, x_min REAL, x_max REAL, y_min REAL, y_max REAL, length REAL, closed INTEGER, rep TEXT);
+CREATE INDEX roaming_kid ON roaming(kind, id);
 """
 TABLE_OF = {"quest": "quests", "npc": "npcs", "item": "items", "object": "objects"}
 
@@ -678,6 +709,8 @@ def write_sqlite(t: dict, meta: dict, path: Path = DB_PATH) -> None:
         org = {(k, r["id"]): r["origin"] for k in KINDS for r in t["rows"][k]}
         con.executemany("INSERT INTO locations VALUES(?,?,?,?,?,?,?,?,?,?)",
                         [(*loc, org.get((loc[0], loc[1]), "base")) for loc in t["locations"]])
+        con.executemany("INSERT INTO waypoints VALUES(?,?,?,?,?,?,?,?,?)", t.get("waypoints", []))
+        con.executemany("INSERT INTO roaming VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)", t.get("roaming", []))
         con.executemany("INSERT INTO meta VALUES(?,?)", [(k, str(v)) for k, v in meta.items()])
         con.commit()
     finally:
@@ -1722,6 +1755,9 @@ def cmd_stats(db_path: Path = DB_PATH, dev_dir: Path = DEV_DIR) -> dict:
         if _has_table(con, "quest_titles_ko"):
             st["quest_titles_ko"] = con.execute("SELECT COUNT(*) FROM quest_titles_ko").fetchone()[0]
         st["location_status"] = dict(con.execute("SELECT status, COUNT(*) FROM locations GROUP BY status"))
+        if _has_table(con, "roaming"):
+            st["waypoint_points"] = con.execute("SELECT COUNT(*) FROM waypoints").fetchone()[0]
+            st["roaming_entities"] = con.execute("SELECT COUNT(DISTINCT kind || id) FROM roaming").fetchone()[0]
         st["meta"].pop("wago_report", None)
         for tb, col in (("spells", "name_ko"), ("abilities", "name_ko"), ("recipes", "name_ko"), ("talents", "name_ko"),
                         ("enchants", "name_ko"), ("achievements", "title_ko"), ("factions", "name_ko"),

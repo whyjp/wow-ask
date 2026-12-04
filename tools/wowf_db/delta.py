@@ -51,8 +51,8 @@ USED = {
               "objectivesText", "triggerEnd", "sourceItemId", "preQuestGroup", "preQuestSingle", "nextQuestInChain",
               "zoneOrSort", "requiredMaxLevel", "specialFlags", "exclusiveTo"),
     "npc": ("name", "subName", "minLevel", "maxLevel", "zoneID", "spawns", "rank", "friendlyToFaction", "npcFlags",
-            "questStarts", "questEnds", "factionID"),
-    "object": ("name", "zoneID", "spawns", "questStarts", "questEnds"),
+            "questStarts", "questEnds", "factionID", "waypoints"),
+    "object": ("name", "zoneID", "spawns", "questStarts", "questEnds", "waypoints"),
     "item": ("name", "itemLevel", "requiredLevel", "class", "subClass", "startQuest", "npcDrops", "objectDrops",
              "itemDrops", "vendors", "questRewards", "teachesSpell"),
 }
