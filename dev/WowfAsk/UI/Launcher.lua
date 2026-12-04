@@ -42,14 +42,15 @@ function A.BuildLauncher()
   end)
   call(b, "SetScript", "OnDragStart", function(self)
     if U.engineLauncher then call(self, "StopMovingOrSizing"); U.engineLauncher = nil end
-    if not A.DragBegin(self, "move", function() A.SaveLauncherPos() end, true, U.launcherPress) then
+    local helper = type(A.DragBegin) == "function"   -- Drag.lua 는 새 TOC 파일: /reload 만 한 경우엔 없다
+    if not (helper and A.DragBegin(self, "move", function() A.SaveLauncherPos() end, true, U.launcherPress)) then
       U.engineLauncher = true
       call(self, "StartMoving")
-      A.DragDebugNote("launcher 폴백(StartMoving)", self)
+      if helper then A.DragDebugNote("launcher 폴백(StartMoving)", self) end
     end
   end)
   call(b, "SetScript", "OnDragStop", function(self)
-    if U.drag and U.drag.f == self then A.DragEnd()
+    if U.drag and U.drag.f == self and type(A.DragEnd) == "function" then A.DragEnd()
     else
       call(self, "StopMovingOrSizing")
       U.engineLauncher = nil

@@ -36,6 +36,9 @@ end
 -- 창 이동/크기조절: 엔진 StartMoving/StartSizing 대신 UI/Drag.lua 의 커서 델타 방식을 쓴다 (마우스 다운에서 시작, 업/드래그 정지/숨김/
 -- OnUpdate 의 버튼 상태 확인으로 종료). 제목 줄 bar 와 창 본체 f 와 grip 이 같은 핸들러를 공유한다. 층(strata/level/Raise)은 건드리지 않는다.
 -- 엔진 API 로 커서/스케일/사각형을 읽지 못하면(A.DragBegin 이 false) 예전 방식(앵커 절대화 + StartMoving/StartSizing)으로 폴백한다.
+-- Drag.lua 는 TOC 에 새로 추가된 파일이라 /reload 만으로는 로드되지 않는다(클라이언트 재시작 필요). 없으면 폴백 경로로 동작한다.
+local function hasDrag() return type(A.DragBegin) == "function" and type(A.DragEnd) == "function" end
+
 local function saveRect(f, changed, l, b)
   if not changed then return end
   if type(l) == "number" and type(b) == "number" then A.DB().pos = { x = l, y = b } end
@@ -67,17 +70,17 @@ function A.DragStart(soft)
   local f = U.frame
   if not f then return end
   if U.engineDrag then engineStop(f) end   -- 이전 폴백 이동의 정지 이벤트가 오지 않았어도 막히지 않게
-  if A.DragBegin(f, "move", saveRect, soft) then U.dragging = true; return end
+  if hasDrag() and A.DragBegin(f, "move", saveRect, soft) then U.dragging = true; return end
   U.dragging, U.engineDrag = true, true
   normalizeAnchor(f)
   call(f, "StartMoving")
-  A.DragDebugNote("move 폴백(StartMoving)", f)
+  if hasDrag() then A.DragDebugNote("move 폴백(StartMoving)", f) end
 end
 
 function A.DragStop()
   local f = U.frame
   if not f then return end
-  if U.drag then A.DragEnd() elseif U.engineDrag then engineStop(f) end
+  if U.drag and hasDrag() then A.DragEnd() elseif U.engineDrag then engineStop(f) end
   U.dragging = false
 end
 
@@ -86,16 +89,16 @@ function A.SizeStart()
   local f = U.frame
   if not f then return end
   if U.engineDrag then engineStop(f) end
-  if A.DragBegin(f, "size", saveRect) then U.dragging = true; return end
+  if hasDrag() and A.DragBegin(f, "size", saveRect) then U.dragging = true; return end
   U.dragging, U.engineDrag = true, true
   call(f, "StartSizing", "BOTTOMRIGHT")
-  A.DragDebugNote("size 폴백(StartSizing)", f)
+  if hasDrag() then A.DragDebugNote("size 폴백(StartSizing)", f) end
 end
 
 function A.SizeStop()
   local f = U.frame
   if not f then return end
-  if U.drag then A.DragEnd() elseif U.engineDrag then call(f, "StopMovingOrSizing"); U.engineDrag = nil end
+  if U.drag and hasDrag() then A.DragEnd() elseif U.engineDrag then call(f, "StopMovingOrSizing"); U.engineDrag = nil end
   U.dragging = false
   A.OnResized()
 end
@@ -104,8 +107,11 @@ end
 local function restorePos(f, parent)
   local pos = A.DB().pos
   if type(pos) == "table" and type(pos.x) == "number" and type(pos.y) == "number" then
-    local sw, sh = A.ScreenSize(f)
-    local x, y = A.ClampPos(pos.x, pos.y, U.w, U.h, sw, sh)
+    local x, y = pos.x, pos.y
+    if type(A.ScreenSize) == "function" and type(A.ClampPos) == "function" then
+      local sw, sh = A.ScreenSize(f)
+      x, y = A.ClampPos(pos.x, pos.y, U.w, U.h, sw, sh)
+    end
     call(f, "ClearAllPoints")
     call(f, "SetPoint", "BOTTOMLEFT", parent, "BOTTOMLEFT", x, y)
     return true

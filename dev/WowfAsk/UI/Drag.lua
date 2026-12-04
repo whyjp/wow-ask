@@ -142,12 +142,12 @@ function A.DragBegin(f, mode, onEnd, soft, start)
               onEnd = onEnd, x = l, y = b, n = 0, t = 0, changed = false }
   if mode == "size" then D.x, D.y = w, h end   -- 크기조절에서 x,y 는 마지막으로 적용한 너비,높이
   U.drag = D
+  if U.dragDebug then debugLine(mode .. " 시작", f, "start=" .. fmt(cx) .. "," .. fmt(cy)) end   -- 앵커 절대화 전의 원래 앵커(pt1)를 보이기 위해 먼저
   -- 시작 앵커를 절대 좌표로 고정: 이동은 BOTTOMLEFT, 크기조절은 TOPLEFT (반대편 모서리가 움직이지 않는다)
   call(f, "ClearAllPoints")
   if mode == "size" then call(f, "SetPoint", "TOPLEFT", up, "BOTTOMLEFT", l, t) else place(D, l, b) end
   call(f, "SetClampedToScreen", false)   -- 드래그 중 화면 경계는 우리가 같은 규칙으로 보정한다 (엔진 클램프가 앵커와 어긋나 끼어들지 않게)
   call(d, "SetScript", "OnUpdate", A.DragTick)
-  if U.dragDebug then debugLine(mode .. " 시작", f, "start=" .. fmt(cx) .. "," .. fmt(cy)) end
   return true
 end
 
@@ -213,6 +213,9 @@ function A.DragEnd()
   end
   call(f, "SetClampedToScreen", true)
   local l, b = num(call(f, "GetLeft")), num(call(f, "GetBottom"))
+  if not (l and b) then   -- 재조회 실패 시 마지막으로 적용한 좌표로 대체
+    if D.mode == "size" then l, b = D.left0, D.top0 - (num(call(f, "GetHeight")) or D.h0) else l, b = D.x, D.y end
+  end
   if U.dragDebug then debugLine(D.mode .. " 끝", f, "changed=" .. tostring(D.changed)) end
   if D.onEnd then
     local ok, err = pcall(D.onEnd, f, D.changed, l, b)

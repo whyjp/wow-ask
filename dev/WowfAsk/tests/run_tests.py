@@ -4360,7 +4360,7 @@ def sc_drag():
     check("drag 경계: 오른쪽/위로 멀리 끌면 오른쪽·위 끝이 화면 끝", near(f.GetLeft(f), sw - f.GetWidth(f)) and near(f.GetBottom(f), sh - f.GetHeight(f)))
     bar._scripts["OnMouseUp"](bar)
     check("drag 경계: A.ClampPos 순수 함수(화면보다 큰 창은 한쪽 끝에 맞춤)",
-          tuple(a.ClampPos(-10, 5000, 100, 100, 1000, 800)) == (0, 700) and tuple(a.ClampPos(50, 50, 100, 100, nil_s(m), nil_s(m))) == (50, 50)
+          tuple(a.ClampPos(-10, 5000, 100, 100, 1000, 800)) == (0, 700) and tuple(a.ClampPos(50, 50, 100, 100, None, None)) == (50, 50)
           and tuple(a.ClampPos(100, 0, 1200, 100, 1000, 800)) == (0, 0))
 
     # --- 마우스 업 누락: OnUpdate 가 버튼 상태를 보고 자동 종료 + 저장
@@ -4571,6 +4571,7 @@ def sc_drag():
     check("dragdebug: 기본 꺼짐 -> 출력 없음", not [x for x in m.chat if "dragdebug" in x])
     m.slash("dragdebug")
     check("dragdebug: /wask dragdebug 로 켬(안내 출력)", a.ui.dragDebug is True and "dragdebug 켬" in m.chat[-1])
+    set_screen(m, 0.7)   # 앵커를 CENTER 로 되돌려 시작 줄 pt1 이 원래 앵커를 보이는지 본다
     n0 = len(m.chat)
     cursor(m, 1000, 700)
     bar._scripts["OnMouseDown"](bar, "LeftButton")
@@ -4585,7 +4586,9 @@ def sc_drag():
     check("dragdebug: 줄 형식(원시 커서, UIParent/프레임 유효 스케일, 프레임 스케일, 좌표, 크기, 앵커, UIParent 크기)",
           all(k in first and k in samp for k in fields), first)
     check("dragdebug: 샘플 줄에 환산 델타·목표 좌표(d=, target=)", "d=100.0,0.0" in samp and "target=" in samp, samp)
-    check("dragdebug: 개인정보 없음(캐릭터명/계정 없음)", all("|cff" not in x or "dragdebug" in x for x in lines))
+    check("dragdebug: 시작 줄의 pt1 은 앵커 절대화 전의 원래 앵커(CENTER)", "pt1=CENTER/CENTER" in first, first)
+    check("dragdebug: 개인정보 없음(줄이 숫자/고정 필드 문자만 포함)",
+          all(re.fullmatch(r"[0-9A-Za-z가-힣 \[\]#=,.\-/()]+", re.sub(r"^\|c[0-9a-f]{8}.*?\|r ", "", x)) for x in lines), str(lines[:1]))
     # 크기조절도 같은 형식
     n0 = len(m.chat)
     cursor(m, 2000, 600)
@@ -4626,15 +4629,20 @@ def sc_drag():
     ff._scripts["OnMouseDown"](ff, "LeftButton")
     ff._scripts["OnDragStop"](ff)
     check("drag 폴백: 창 본체도 같은 핸들러", ff._startMoving == 3 and ff._moving is False)
+    ff._scripts["OnDragStop"](ff)
+    # Drag.lua 를 못 불러온 경우(새 TOC 파일인데 /reload 만 한 경우): 헬퍼 없이도 창/런처가 에러 없이 예전 방식으로 동작
+    af.DragBegin, af.DragEnd = None, None
+    n_sm = ff._startMoving
+    barf._scripts["OnMouseDown"](barf, "LeftButton")
+    barf._scripts["OnMouseUp"](barf)
+    uf.grip._scripts["OnMouseDown"](uf.grip, "LeftButton")
+    uf.grip._scripts["OnMouseUp"](uf.grip)
+    check("drag 폴백: A.DragBegin 이 없어도(Drag.lua 미로드) 예전 방식으로 동작, Lua 에러 없음", ff._startMoving == n_sm + 1 and not mf.lua_errors, str(mf.lua_errors[:2]))
     bf = uf.launcher
     bf._scripts["OnDragStart"](bf)
     check("drag 폴백: 런처도 StartMoving", bf._startMoving == 1)
     bf._scripts["OnDragStop"](bf)
     common("drag(폴백)", mf)
-
-
-def nil_s(m):
-    return None
 
 
 
