@@ -46,7 +46,18 @@ BLOCK_PREFIXES = (
     # 18.2-3 확장: 다른 플레이어 정보 노출을 막는다. C_EncounterJournal은 넣지 않는다.
     "C_PvP", "C_RecentAllies", "C_Commentator", "C_PartyInfo", "C_LFGInfo", "C_ClubFinder", "C_SocialQueue",
     "C_Reporting", "C_TTSSettings", "C_VoiceChat", "C_WowTokenPublic", "C_StoreSecure",
+    # 18.2-3 확장(식별 계통): 파티·공격대원·다른 플레이어 이름, 매크로 본문, 채널 이름, 툴팁(제작자 이름)을 돌려줄 수 있는 것.
+    "GetRaidRoster", "GetMasterLoot", "GetSummonConfirm", "GetPetition", "GetWho", "GetIgnore",
+    "C_LootHistory.GetPlayerInfo", "GetMacro", "GetChannel", "C_TooltipInfo",
 )
+# CVar 읽기(GetCVar, GetCVarBool, GetCVarDefault, GetCVarInfo ...)는 허용 목록의 이름만 통과한다(소문자 비교).
+# accountName, realmName, lastCharacterIndex, portal 같은 식별 CVar 는 목록에 없으므로 거부된다.
+CVAR_ALLOW = frozenset(n.lower() for n in (
+    "uiScale", "useUiScale", "nameplateShowAll", "nameplateShowEnemies", "nameplateShowFriends",
+    "raidFramesDisplayClassColor", "softTargetEnemy", "softTargetFriend", "softTargetInteract", "targetFrameBuffs",
+    "autoLootDefault", "autoQuestWatch", "autoQuestProgress", "showQuestTrackingTooltips", "instantQuestText",
+    "cameraDistanceMaxZoomFactor", "Sound_EnableAllSound", "Sound_EnableMusic", "textLocale", "audioLocale",
+    "showTargetOfTarget", "UnitNameOwn", "UnitNameNPC", "rotateMinimap", "lootUnderMouse"))
 BLOCK_RE = re.compile(r"^(" + "|".join(re.escape(p) for p in BLOCK_PREFIXES) + r")")
 # 임의 코드 실행 경로. 형식·이름 규칙으로도 대부분 걸리지만 명시적으로 막는다(R2).
 FORBIDDEN_PARTS = frozenset({"_G", "loadstring", "load", "RunScript", "getfenv", "setfenv", "rawget",
@@ -163,6 +174,10 @@ def is_allowed(full_name, entry: dict | None = None, args=None) -> tuple[bool, s
         return False, "blocked:" + m.group(1)
     if name.startswith("Unit") and "Name" in name:
         return False, "unit_name"
+    if name.startswith("GetCVar") and args is not None:
+        a1 = args[0] if isinstance(args, list) and args else None
+        if not isinstance(a1, str) or a1.lower() not in CVAR_ALLOW:
+            return False, "cvar_not_allowed"
     if entry:
         flags = entry.get("flags") or {}
         if flags.get("restricted"):

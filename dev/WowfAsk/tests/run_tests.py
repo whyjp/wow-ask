@@ -2088,12 +2088,14 @@ def sc_memory_defaults():
           tier2 == ["bags", "money", "currency", "recipes", "instances", "mounts", "pets", "achievements", "explored", "bind"], str(tier2))
     check("memory_defaults: 카테고리 22개 모두 체크(1·2단계)", len(rows) == 22 and all(r.check._checked is True for r in rows.values()),
           str([k for k, r in rows.items() if r.check._checked is not True]))
-    check("memory_defaults: 2단계 이름 옆 '(선택)' 유지", text(rows["money"].label) == "소지금 (선택)" and text(rows["quests"].label) == "진행 중 퀘스트")
+    check("memory_defaults: 모두 기본 켜짐이라 2단계 '(선택)' 표시 없음", text(rows["money"].label) == "소지금" and text(rows["quests"].label) == "진행 중 퀘스트"
+          and all("(선택)" not in text(r.label) for r in rows.values()))
     check("memory_defaults: rpcCheck, threadMemCheck, sendTidCheck 모두 체크",
           u.rpcCheck._checked is True and u.threadMemCheck._checked is True and u.sendTidCheck._checked is True)
     st = db_of(m)["state"]
-    check("memory_defaults: 초기화는 카테고리 22개를 true 로 SV 에 채우고, rpc 는 채우지 않음",
-          len(st["enabled"]) == 22 and all(v is True for v in st["enabled"].values()) and "rpc" not in st, str(st.get("rpc")))
+    check("memory_defaults: 초기화는 카테고리 22개를 true 로 SV 에 채우고 defaultsV=2, rpc 는 채우지 않음",
+          len(st["enabled"]) == 22 and all(v is True for v in st["enabled"].values()) and "rpc" not in st and st.get("defaultsV") == 2,
+          str((st.get("rpc"), st.get("defaultsV"))))
     g = db_of(m).get("global") or {}
     check("memory_defaults: 대화 기억/구분 전송은 SV 에 값을 채우지 않음(값이 없으면 켜짐)", "memory" not in g and "sendTid" not in g, str(g))
     A(m).ToggleMemory()
@@ -2109,6 +2111,9 @@ def sc_memory_defaults():
     m.advance(60)
     check("memory_defaults: 2단계 money/bags 기본 전송(코퍼, itemID,count)", state_data(m, "money") == [["98765"]]
           and ["2589", "10"] in state_data(m, "bags") and m.mock.moneyHits >= 1, str((state_data(m, "money"), state_data(m, "bags"))))
+    gold = [f["kind"] for f in frames(m) if "98765" in f["payload"]]
+    check("memory_defaults: 골드(98765)는 STATE 프레임에만, Q 메타/HELLO 에는 없음",
+          gold and set(gold) == {"STATE"} and all("98765" not in f["payload"] for f in frames(m) if f["kind"] in ("Q", "HELLO")), str(gold))
     check("memory_defaults: Q sv 는 1단계만(2단계 money 없음)", "money" not in q.get("sv", "") and "quests:" in q.get("sv", ""), q.get("sv"))
     # 저장된 선택(false) 보존: 사용자가 끈 값은 재접속 뒤에도 그대로
     A(m).StateSettings().enabled["money"] = False
@@ -2130,13 +2135,56 @@ def sc_memory_defaults():
           and sum(1 for r in rows2.values() if r.check._checked is True) == 20)
     check("memory_saved: rpc/대화 기억/구분 전송 false 보존",
           u2.rpcCheck._checked is False and u2.threadMemCheck._checked is False and u2.sendTidCheck._checked is False)
-    check("memory_saved: 꺼진 money 는 보내지 않고 GetMoney 미호출", not state_frames(m2, "money") and m2.mock.moneyHits == 0, str(m2.mock.moneyHits))
+    n0 = len(state_frames(m2))
+    A(m2).StateSendAll()   # 30분 재전송 창과 무관하게 켜진 카테고리를 모두 보낸다
+    m2.advance(20)
+    sent = {f["fields"]["cat"] for f in state_frames(m2)[n0:]}
+    check("memory_saved: 지금 모두 보내기 -> 꺼진 money/quests 만 빠지고 bags/stats 는 전송, GetMoney 미호출",
+          "bags" in sent and "stats" in sent and "money" not in sent and "quests" not in sent and m2.mock.moneyHits == 0, str(sorted(sent)))
+    A(m2).StateSettings().enabled["money"] = True   # 대조군: 켜면 같은 경로로 money 가 나간다
+    n1 = len(state_frames(m2))
+    A(m2).StateSendAll()
+    m2.advance(20)
+    check("memory_saved: 대조군 money 켜면 지금 모두 보내기에 money 포함", "money" in {f["fields"]["cat"] for f in state_frames(m2)[n1:]}
+          and m2.mock.moneyHits >= 1)
+    A(m2).StateSettings().enabled["money"] = False
     A(m2).ToggleMemory()
     ask_click(m2, "hunt")
     q2 = frames(m2, "Q")[0]["fields"]
     check("memory_saved: Q 에 rpc 없음, nomem=1, tid 없음", "rpc" not in q2 and q2.get("nomem") == "1" and "tid" not in q2, str(q2))
     wait_idle(m2)
     common("memory_saved", m2)
+    # 일회성 이전: defaultsV 가 없는 저장본(2단계 false, 1단계 일부 false) -> 2단계만 켬, 플래그, 두 번째 로드에서 다시 끈 값 유지
+    m3 = new_mock("memory_migrate", Backend())
+    boot(m3)
+    st3 = A(m3).StateSettings()
+    for c in [A(m3).STATE_CATS[i] for i in range(1, len(A(m3).STATE_CATS) + 1)]:
+        if c.tier == 2:
+            st3.enabled[c.name] = False
+    st3.enabled["quests"] = False
+    st3.enabled["stats"] = False
+    st3.defaultsV = None
+    sv3 = sv_source(m3)
+    check("memory_migrate: 준비한 옛 저장값에 defaultsV 없음, money false", "defaultsV" not in db_of(m3)["state"]
+          and db_of(m3)["state"]["enabled"]["money"] is False)
+    m4 = new_mock("memory_migrate", Backend(), keep_work=True, slots=False)
+    m4.boot(sv3)
+    m4.advance(10)   # 상태 전송(8초)이 StateSettings 를 부른다
+    en4 = db_of(m4)["state"]["enabled"]
+    tier2 = [U(c.name) for c in [A(m4).STATE_CATS[i] for i in range(1, len(A(m4).STATE_CATS) + 1)] if c.tier == 2]
+    check("memory_migrate: 2단계 10개 true 로 이전, 1단계 false(quests, stats) 유지, defaultsV=2",
+          all(en4[n] is True for n in tier2) and en4["quests"] is False and en4["stats"] is False and en4["skills"] is True
+          and db_of(m4)["state"]["defaultsV"] == 2, str({k: v for k, v in en4.items() if v is not True}))
+    A(m4).StateSettings().enabled["money"] = False   # 이전 뒤 사용자가 다시 끔
+    sv4 = sv_source(m4)
+    common("memory_migrate", m4)
+    m5 = new_mock("memory_migrate", Backend(), keep_work=True, slots=False)
+    m5.boot(sv4)
+    m5.advance(10)   # 상태 전송(8초)이 StateSettings 를 부른다
+    en5 = db_of(m5)["state"]["enabled"]
+    check("memory_migrate: 두 번째 로드는 이전하지 않음(다시 끈 money false 유지, 나머지 2단계 true)",
+          en5["money"] is False and en5["bags"] is True and en5["quests"] is False and db_of(m5)["state"]["defaultsV"] == 2)
+    common("memory_migrate2", m5)
 
 
 # ---------------------------------------------------------------------------- 게임 API 프록시
@@ -2156,6 +2204,13 @@ RULE_VECTORS = [
     ("CountItems", []), ("LookupThing", []), ("DoesSpellExist", [116]), ("FindSpellBookSlotBySpellID", [116]),
     ("CanInspect", ["target"]), ("HasPetUI", []), ("C_Garrison.GetFollowers", ["focus"]), ("1abc", []), ("pcall", []),
     ("C_Map.getmetatable", []), ("GetUnitName", ["player"]), ("UnitFullName", ["player"]),
+    # 식별 계통 확장분과 CVar 허용 목록
+    ("GetRaidRosterInfo", [1]), ("GetMasterLootCandidate", [1]), ("GetSummonConfirmSummoner", []), ("GetPetitionNameInfo", [1]),
+    ("GetWhoInfo", [1]), ("GetIgnoreName", [1]), ("C_LootHistory.GetPlayerInfo", [1, 1]), ("GetMacroBody", [1]),
+    ("GetMacroInfo", [1]), ("GetChannelName", [1]), ("GetChannelList", []), ("C_TooltipInfo.GetHyperlink", ["item:6948"]),
+    ("C_TooltipInfo.GetBagItem", [0, 1]), ("GetCVar", ["accountName"]), ("GetCVar", ["realmName"]),
+    ("GetCVar", ["lastCharacterIndex"]), ("GetCVar", ["uiScale"]), ("C_CVar.GetCVar", ["UISCALE"]), ("GetCVarBool", ["portal"]),
+    ("GetCVar", []), ("C_CVar.GetCVarDefault", ["nameplateShowAll"]),
 ]
 
 
@@ -2323,8 +2378,12 @@ def sc_rpc_guard():
     calls = [{"id": "c1", "api": "C_Map.GetBestMapForUnit", "args": ["player"]}, {"id": "c2", "api": "UnitName", "args": ["player"]},
              {"id": "c4", "api": "GetItemInfo", "args": ["x" * 90]}, {"id": "c9", "api": "C_QuestLine.RequestQuestLinesForMap", "args": [2548]}]
     ident = [("i1", "UnitGUID", ["player"]), ("i2", "GetRealmName", []), ("i3", "GetNormalizedRealmName", []),
-             ("i4", "UnitFullName", ["player"]), ("i5", "GetGuildInfo", ["player"]), ("i6", "BNGetInfo", [])]
-    calls += [{"id": i, "api": a, "args": g} for i, a, g in ident]
+             ("i4", "UnitFullName", ["player"]), ("i5", "GetGuildInfo", ["player"]), ("i6", "BNGetInfo", []),
+             ("j1", "GetRaidRosterInfo", [1]), ("j2", "GetMasterLootCandidate", [1]), ("j3", "GetSummonConfirmSummoner", []),
+             ("j4", "GetPetitionNameInfo", [1]), ("j5", "GetWhoInfo", [1]), ("j6", "GetIgnoreName", [1]),
+             ("j7", "C_LootHistory.GetPlayerInfo", [1, 1]), ("j8", "GetMacroBody", [1]), ("j9", "GetChannelName", [1]),
+             ("k1", "GetCVar", ["accountName"]), ("k2", "C_CVar.GetCVar", ["realmName"]), ("k3", "GetCVar", ["lastCharacterIndex"]),
+             ("k4", "C_TooltipInfo.GetItemByID", [6948])]
     m, be = rpc_mock("rpc_default", calls=calls, enabled=None)
     ask_click(m, "hunt")
     wait_idle(m)
@@ -2334,9 +2393,20 @@ def sc_rpc_guard():
           rpc_result(be, "c1") == {"ok": True, "data": "[1411]", "trunc": False, "n": 1, "ms": rpc_result(be, "c1")["ms"]}
           and rpc_result(be, "c2") == {"ok": False, "err": "denied"} and rpc_result(be, "c9") == {"ok": False, "err": "denied"}
           and rpc_result(be, "c4") == {"ok": False, "err": "badargs"}, str([rpc_result(be, c["id"]) for c in calls]))
-    check("rpc_default: 식별자 계통(UnitGUID, 렐름, 전체 이름, 길드, BNet)은 기본 켜짐에서도 실행 안 함",
-          all(rpc_result(be, i) is not None and rpc_result(be, i)["ok"] is False for i, _, _ in ident),
-          str([(i, rpc_result(be, i)) for i, _, _ in ident]))
+    # 한 묶음은 A.RPC_MAX_CALLS(12)개까지라 식별 계통 호출은 12개씩 따로 질의한다
+    bad = []
+    for k in range(0, len(ident), A(m).RPC_MAX_CALLS):
+        grp = ident[k:k + A(m).RPC_MAX_CALLS]
+        mi, bi = rpc_mock(f"rpc_default_ident{k}", calls=[{"id": i, "api": a, "args": g} for i, a, g in grp], enabled=None)
+        ask_click(mi, "hunt")
+        wait_idle(mi)
+        bad += [(i, rpc_result(bi, i)) for i, _, _ in grp if rpc_result(bi, i) != {"ok": False, "err": "denied"}]
+        common(f"rpc_default_ident{k}", mi)
+    check("rpc_default: 식별 계통(GUID, 렐름, 전체 이름, 길드, BNet, 공격대·전리품·소환·청원·누구·차단 목록 이름, 매크로, 채널, "
+          "식별 CVar, 툴팁)은 기본 켜짐에서도 err=denied", not bad and len(ident) == 19, str(bad))
+    check("rpc_default: 사유 cvar_not_allowed(식별 CVar), blocked:C_TooltipInfo", U(A(m).RpcAllowed(L("GetCVar"), lua_arg(m, ["accountName"]), 1)[1]) == "cvar_not_allowed"
+          and U(A(m).RpcAllowed(L("C_TooltipInfo.GetItemByID"), lua_arg(m, [6948]), 1)[1]) == "blocked:C_TooltipInfo"
+          and A(m).RpcAllowed(L("GetCVar"), lua_arg(m, ["uiScale"]), 1)[0] is True)
     common("rpc_default", m)
     m, be = rpc_mock("rpc_combat", calls=PROBE_CALL)
     m.mock.combat = True

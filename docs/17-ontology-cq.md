@@ -151,7 +151,7 @@
 | `gives_reputation`, `reputation_reward` | Quest, NPC → Reputation / Reputation → Item | 없음 | 공백 |
 | `racial_of` | Ability → Race | `abilities.race_mask` 155 | - |
 | `playable_as` | Race → Class | 없음 | 공백 |
-| `has_state` | Player → Quest(진행, 완료), Ability(습득), Item(착용, 소지), Reputation(단계), Zone(탐험, 비행 경로) | 상태 22개 카테고리 | 2단계 10개는 기본 꺼짐 |
+| `has_state` | Player → Quest(진행, 완료), Ability(습득), Item(착용, 소지), Reputation(단계), Zone(탐험, 비행 경로) | 상태 22개 카테고리 | 22개 모두 기본 켜짐(계약 17.4) |
 | `sourced_from`, `valid_in` | 모든 사실 → 출처, 판본 | `sources` 82,623, 도구 결과의 `source` | - |
 
 ### 2.3 제약 차원과 판본 차원
@@ -242,6 +242,8 @@
 | filter | 충분(마스크와 레벨 열) | 부분(진영·종족·직업은 서버 인자로 고정, 레벨·등급·칭호 필터 없음) | - | - | - | 부분 |
 | compare | 부분(레벨, 아이템 레벨만) | 부분(일괄 조회 없음) | 부분(장비) | - | 부분 | 부분 |
 | state | - | 부분(`local_chain`만 상태와 결합) | 충분(1단계 12개) / 부분(2단계 10개 꺼짐) | - | 충분(현재 값) | - |
+
+(위 표와 아래 표의 "2단계 꺼짐"은 측정 조건이다. 기본값은 계약 17.4를 따르며 2단계도 기본 켜짐이다.)
 | procedure | 부분(선행/다음 한 단계) | 부분(연쇄 전개 없음) | 부분(진행 대조) | 충분(큐레이션 체인) / 공백(그 밖) | - | 부분(guide) |
 | recommend | 공백(근거 수치 없음) | 공백 | 부분(레벨, 위치, 숙련) | 공백 | - | 부분(guide, camp) |
 | premise | 충분(진영, 습득 레벨, 퀘스트 레벨·진영) | 충분(`opposite_faction`, `race_ok` 표기) | 부분 | 부분(conflict 등급) | - | 부분 |

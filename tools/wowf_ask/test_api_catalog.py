@@ -214,6 +214,17 @@ CASES = [
     ("C_CVar.GetCVar", None, ["softTargetEnemy"], True, "ok"),
     ("C_CVar.GetCVar", None, ["targetFrameBuffs"], True, "ok"),
     ("C_Spell.GetSpellInfo", None, ["Focus Magic"], True, "ok"),
+    # CVar 허용 목록(식별 CVar 거부)
+    ("GetCVar", None, ["uiScale"], True, "ok"),
+    ("GetCVarBool", None, ["AUTOLOOTDEFAULT"], True, "ok"),
+    ("GetCVar", None, ["accountName"], False, "cvar_not_allowed"),
+    ("C_CVar.GetCVar", None, ["realmName"], False, "cvar_not_allowed"),
+    ("GetCVar", None, ["lastCharacterIndex"], False, "cvar_not_allowed"),
+    ("C_CVar.GetCVarDefault", None, ["portal"], False, "cvar_not_allowed"),
+    ("GetCVar", None, [], False, "cvar_not_allowed"),
+    ("GetCVar", None, [1], False, "cvar_not_allowed"),
+    ("C_TooltipInfo.GetItemByID", None, [6948], False, "blocked:C_TooltipInfo"),
+    ("C_LootHistory.GetPlayerInfo", None, [1, 1], False, "blocked:C_LootHistory.GetPlayerInfo"),
     ("C_Spell.GetSpellInfo", None, ["Party Time"], True, "ok"),
     ("C_Item.GetItemInfo", None, ["Cast-Iron Pan"], True, "ok"),
     ("C_Item.GetItemInfo", None, ["boss"], True, "ok"),
@@ -248,6 +259,11 @@ BLOCK_EXAMPLES = {
     "C_SocialQueue": "C_SocialQueue.GetAllGroups", "C_Reporting": "C_Reporting.GetMajorCategoriesForReportType",
     "C_TTSSettings": "C_TTSSettings.GetVoiceOptionName", "C_VoiceChat": "C_VoiceChat.GetActiveChannelID",
     "C_WowTokenPublic": "C_WowTokenPublic.GetCurrentMarketPrice", "C_StoreSecure": "C_StoreSecure.GetProducts",
+    # 확장분(식별 계통)
+    "GetRaidRoster": "GetRaidRosterInfo", "GetMasterLoot": "GetMasterLootCandidate",
+    "GetSummonConfirm": "GetSummonConfirmSummoner", "GetPetition": "GetPetitionNameInfo", "GetWho": "GetWhoInfo",
+    "GetIgnore": "GetIgnoreName", "C_LootHistory.GetPlayerInfo": "C_LootHistory.GetPlayerInfo",
+    "GetMacro": "GetMacroBody", "GetChannel": "GetChannelName", "C_TooltipInfo": "C_TooltipInfo.GetItemByID",
 }
 
 
