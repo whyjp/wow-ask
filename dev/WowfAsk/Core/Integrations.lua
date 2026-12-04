@@ -123,7 +123,7 @@ function I.StatusText(ad)
   local okd, ver = pcall(ad.detail)
   local v = (okd and type(ver) == "string" and ver ~= "") and (" v" .. ver) or ""
   if st == "nofunc" then return ad.name .. " 연동: " .. ad.name .. v .. " 감지, " .. (ad.nofuncText or "지도 안내 함수를 찾지 못해 연동하지 않습니다") end
-  return ad.name .. " 연동: 사용 중" .. v .. " (" .. (ad.activeText or ("지도 칩 클릭 시 " .. ad.name .. " 길안내도 함께 켭니다")) .. ")"
+  return ad.name .. " 연동: 사용 중" .. v .. " (" .. (ad.activeText or ("지도 버튼 클릭 시 " .. ad.name .. " 길안내도 함께 켭니다")) .. ")"
 end
 
 function I.Slash(ad, arg)
@@ -161,7 +161,7 @@ end
 
 I.Register({
   id = "godjohnson", alias = "gj", name = "갓존슨", addon = GJ_ADDON,
-  desc = "지도 칩 길안내를 함께 켭니다. 퀘스트는 갓존슨이 따라옵니다 (원본 Questie 활성 시 Questie 가 이어받음)", nofuncShort = "감지됨, 지도 안내 함수 없음",
+  desc = "지도 버튼 길안내를 함께 켭니다. 퀘스트는 갓존슨이 따라옵니다 (원본 Questie 활성 시 Questie 가 이어받음)", nofuncShort = "감지됨, 지도 안내 함수 없음",
   -- 갓존슨은 GJCompanion.IsOriginalAddonActive('Questie') 가 참이면 SuperTrack 훅을 달지 않는다(Navigation.lua:1443, 1462).
   -- 그때는 퀘스트를 따라가지 않는 것으로 보고 Questie 어댑터가 이어받게 한다. 함수가 없거나 오류면 따라가는 것으로 본다.
   followsQuest = function()
@@ -219,9 +219,9 @@ end
 
 I.Register({
   id = "questie", alias = "questie", name = "Questie", addon = QUESTIE_ADDON,
-  desc = "퀘스트 칩 클릭 시 추적에 등록해 Questie 가 따라오게 합니다 (하나씩 전환)", nofuncShort = "감지됨, 준비 중 또는 추적 함수 없음",
+  desc = "퀘스트 버튼 클릭 시 추적에 등록해 Questie 가 따라오게 합니다 (하나씩 전환)", nofuncShort = "감지됨, 준비 중 또는 추적 함수 없음",
   nofuncText = "아직 준비 중이거나 퀘스트 추적 함수(C_QuestLog.AddQuestWatch)가 없어 연동하지 않습니다",
-  activeText = "퀘스트 칩 클릭 시 퀘스트 로그 추적에 추가(이전에 와스크가 추가한 퀘스트는 전환)해 Questie 가 따라오게 합니다(추적창, 추적창을 껐다면 지도 핀만)",
+  activeText = "퀘스트 버튼 클릭 시 퀘스트 로그 추적에 추가(이전에 와스크가 추가한 퀘스트는 전환)해 Questie 가 따라오게 합니다(추적창, 추적창을 껐다면 지도 핀만)",
   state = function()
     if not addonLoaded(QUESTIE_ADDON) then return "none" end
     local api = questieApi()

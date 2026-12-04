@@ -78,6 +78,8 @@ def build_graph(con: sqlite3.Connection, faction: str | None, modes: tuple, know
             nodes[f"t{nid}"] = {"kind": "flight_master", "name": ko or en, "w": (cont, x, y)}
         cols = {r[1] for r in con.execute("PRAGMA table_info(taxi_paths)")}
         sec = "seconds" if "seconds" in cols else "NULL"
+        # 구간은 방향마다 시간이 다르다(예: 스톰윈드→아이언포지 259초, 반대 210초). 실제 행을 먼저 모두 넣고, 반대 방향 행이 없는 쌍만 같은 시간으로 채운다.
+        real = []
         for f, t, s in con.execute(f"SELECT from_node, to_node, {sec} FROM taxi_paths"):
             a, b = f"t{f}", f"t{t}"
             if a in nodes and b in nodes:
@@ -85,8 +87,10 @@ def build_graph(con: sqlite3.Connection, faction: str | None, modes: tuple, know
                 if partial:
                     s = (yards(nodes[a]["w"], nodes[b]["w"]) or 0) / FLIGHT_SPEED_EST
                 add(a, b, s, {"mode": "flight", "partial": partial})
-                if not any(e[0] == a for e in edges.get(b, [])):
-                    add(b, a, s, {"mode": "flight", "partial": partial})
+                real.append((a, b, s, partial))
+        for a, b, s, partial in real:
+            if not any(e[0] == a for e in edges.get(b, [])):
+                add(b, a, s, {"mode": "flight", "partial": partial})
     if _has(con, "travel_links"):
         cols = {r[1] for r in con.execute("PRAGMA table_info(travel_links)")}
         if "from_x" in cols:
@@ -188,6 +192,23 @@ def route(graph: dict, start: tuple, goal: tuple, speed_key: str = "walk", telep
             m.pop("partial", None)
     return {"legs": merged, "total_seconds": round(dist["T"]), "total_minutes": round(dist["T"] / 60, 1),
             "partial": any(m.get("partial") for m in merged)}
+
+
+def zone_flight_nodes(con: sqlite3.Connection, ui_map_id: int, faction: str | None, center_w: tuple) -> list[dict]:
+    """그 지역 지도(ui_map_id)에 있는 비행 지점(진영이 쓸 수 있고 비행 간선이 하나라도 있는 것), 지역 중심에 가까운 순. 옛 DB 나 해당 없음이면 빈 목록(간선 없는 지점은 갈 수 없어 후보가 아니다).
+    지역 이름만 준 도착(place)은 지도 중심이 아니라 이 지점으로 도착하는 것으로 본다(중심은 길 없는 한복판일 수 있다)."""
+    if not _has(con, "taxi_nodes") or not _has(con, "taxi_paths") or "ui_map_id" not in {r[1] for r in con.execute("PRAGMA table_info(taxi_nodes)")}:
+        return []
+    col = {"Alliance": "alliance", "Horde": "horde"}.get(faction or "")
+    out = []
+    for nid, en, ko, cont, x, y, a, h in con.execute(
+            "SELECT id, name_en, name_ko, continent_id, x, y, alliance, horde FROM taxi_nodes WHERE ui_map_id=? AND "
+            "(id IN (SELECT from_node FROM taxi_paths) OR id IN (SELECT to_node FROM taxi_paths))", (ui_map_id,)):
+        if not ((a or h) if col is None else (a if col == "alliance" else h)) or x is None or y is None:
+            continue
+        out.append({"id": f"t{nid}", "name": ko or en, "w": (cont, x, y)})
+    out.sort(key=lambda n: _yd(n["w"], center_w))
+    return out
 
 
 # ---------------------------------------------------------------- 지점 해석

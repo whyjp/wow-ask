@@ -704,6 +704,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - `[관찰]` 2026-12-03: 교관 주문 1,401행(드루이드 184, 사냥꾼 169, 마법사 173, 성기사 147, 사제 203, 도적 112, 주술사 165, 흑마법사 147, 전사 101), 모두 우리 `spells`에 있다. 퀘스트 주문 119행. 비용 10 코퍼 ~ 6골드, 전체 합 1,960골드 58실버 90코퍼.
 - 교차 검증(20절 규칙 `trainer_level_vs_spell_level`): 클라이언트 `SpellLevels.BaseLevel`이 0 이 아닌 1,272개 모두 교관 레벨과 같다(불일치 0). 129개는 클라이언트 레벨이 0 이라 비교하지 않는다. 비용은 비교할 1차 원천이 없다 `[미검증]`.
 - 도구: `local_ability`가 주문마다 `train_cost`, `train_cost_text`, `train_level`과 목록 합계 `train_cost_total(_text)`, 출처 `train_source`(평판 할인 미반영)를 준다. 이름 조회는 `learned_by_quest`(퀘스트로 배우는 경우)도 준다.
+- 답 표시(2026-12-04, 계약 v13.4): 주문 목록(`local_ability`의 여섯 개 등)은 쉼표 문장이 아니라 한 줄에 하나씩 `· 이름 (Lv N) M레벨` 항목으로 쓰도록 프롬프트가 안내하고, 게임 말풍선은 항목 표지와 `55실버`, `3골드 30실버` 금액을 색으로 구분한다. 도구가 준 `train_cost_text`·`train_cost_total_text` 문구는 그대로 인용되며 서식은 애드온이 입힌다([docs/11 31절](11-mvp-contract.md)).
 - 하지 않은 것: 무기 숙련 교관 비용(`Classes/WeaponSkills.lua`), 흑마법사 소환수 교본, 사냥꾼 소환수 기술. 같은 저장소에 있으나 이번 범위에서 받지 않았다. 크기: DB +약 0.2 MB.
 - 전문기술(2026-12-04 추가, m1 진단 CQ-073/045): 같은 고정 커밋의 `Crafting/Recipes/Camelot/<전문기술>.lua` 12개 → `profession_spells(skill_line, spell_id, required_skill, rank_name, level, cost, sources, creates_item, creates_count, teach_item, bound, reputation, quests, vendors, …)`.
   - `[관찰]` 2,195행. 숙련 단계는 36개(12개 전문기술마다 수습·숙련·전문)다. 초급(Apprentice) 단계는 원천에 없다. 비용이 있는 행은 499개다.
@@ -761,6 +762,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - 빌드 이동망 단계가 `ui_map_bounds`(클라이언트 `UiMapAssignment`의 지도 월드 경계, 55행)와 `travel_teleports`(forever-db `Teleports` 중 도착 좌표가 있는 7행)를 같이 만든다. `travel_links`에는 정박지·포털의 월드 좌표 열이 붙는다.
 - `tools/wowf_ask/routing_geo.py`: 지도 좌표 ↔ 월드 야드, 직선 거리, 다익스트라 경로. 속도 상수 `SPEEDS`(걷기 7.0, 60% 11.2, 100% 14.0, 클래식 규칙 `[미검증]`)는 이 파일 한 곳에만 둔다.
 - 도구: `local_distance(from, to | nearest)`, `local_route(from, to, modes?, mount?)`. 선택 도구 허용 목록에 넣었고 `LOCAL_PROMPT`는 그대로다.
+- 2026-12-04 `fix/route-dup`: `{place}` 도착은 그 지역의 간선 있는 비행 지점들 중 총 시간 최소로 도착한다(`to.basis=zone_flight_node`, 프로필에 하나도 없으면 `zone_flight.known=false`). 비행 시간은 방향별 행을 먼저 쓴다. `nearest` 결과에 `map_name`, 점 이름에서 지도 번호 제거. 자세한 규칙은 `docs/29` 3.2절.
 
 ## 27. 도구 응답 확장 (2026-12-04, m1 진단 `docs/results/eval/m1-diagnosis.md` B 유형)
 
@@ -806,7 +808,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - 324 ↔ 526: 기본 표 두 행의 필드 16은 nil이다. 관계는 보정 파일 `src/corrections/Forever/foreverQuestFixes.lua`가 준다(`[324]` 103~105행 `[questKeys.exclusiveTo] = {526}`, `[526]` 180~184행 `exclusiveTo = {324}`). 이 두 행의 `layers`는 `base,fixes`다 `[관찰]`.
 - 의미(Questie 와 같음): 배열의 퀘스트를 받았거나 끝냈으면 이 퀘스트는 받을 수 없다. 포에버 클라이언트에서 둘 중 하나만 실제로 열리는지는 `[미검증]`.
 - `local_quest.exclusive_with`(맨 끝 키, 이름 참조 목록)와 `local_zone_quests` 행의 `exclusive_with`(맨 끝 키, ID 최대 4개)로 노출한다. 두 퀘스트가 같은 목표면 하나만 소개하고 다른 하나는 택일이라고 말한다.
-- 애드온 데이터 팩 `q[id][8]`(`alt_quests`)에는 택일 중 **같은 목표**인 쌍만 싣는다(`build.same_goal_exclusive`). 같은 목표 = (가) 충분히 구체적인 목표 문장이 같다(글자·숫자만 남긴 길이 20 이상, 그 문장을 가진 퀘스트가 전체에서 2개 이하) 또는 (나) 이름, 완료 NPC, 한국어 목표 문장이 모두 같다. 이름만 같은 종족·직업 변형(대지의 부름 1516/1519/92466/94373)과 목표가 다른 택일(994 ↔ 995), 일반 문구('Speak to Dendrite.' 98731/98738/98739)는 싣지 않는다. 링크 칩이 로그에 있는 쪽 퀘스트의 상태·목표를 대신 보이는 데만 쓴다(`dev/WowfAsk/UI/Refs.lua` `A.QuestLogId`). 기존 데이터 팩(8번째 값 없음)에서는 예전처럼 동작한다.
+- 애드온 데이터 팩 `q[id][8]`(`alt_quests`)에는 택일 중 **같은 목표**인 쌍만 싣는다(`build.same_goal_exclusive`). 같은 목표 = (가) 충분히 구체적인 목표 문장이 같다(글자·숫자만 남긴 길이 20 이상, 그 문장을 가진 퀘스트가 전체에서 2개 이하) 또는 (나) 이름, 완료 NPC, 한국어 목표 문장이 모두 같다. 이름만 같은 종족·직업 변형(대지의 부름 1516/1519/92466/94373)과 목표가 다른 택일(994 ↔ 995), 일반 문구('Speak to Dendrite.' 98731/98738/98739)는 싣지 않는다. 링크 버튼이 로그에 있는 쪽 퀘스트의 상태·목표를 대신 보이는 데만 쓴다(`dev/WowfAsk/UI/Refs.lua` `A.QuestLogId`). 기존 데이터 팩(8번째 값 없음)에서는 예전처럼 동작한다.
 
 ## 29. 순찰(로밍) NPC 경로 `waypoints`, `roaming`과 출처 간 정합성 (사용자 지시 2026-12-04)
 

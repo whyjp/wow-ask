@@ -292,6 +292,9 @@ class ScopeNoticeTest(unittest.TestCase):
             if "situation" in p.categories:     # 같은 도구: 상황 하네스의 경험치 문장을 바꿨다. 옛 문장으로 되돌리면 변경 전과 같아야 한다
                 self.assertEqual(h.count(_SIT_NEW), 1, cid)
                 h = h.replace(_SIT_NEW, _SIT_OLD)
+            if "location" in p.categories:      # 이동 질문 문장(local_route legs·map_name)만 추가. 빼면 변경 전과 같아야 한다
+                self.assertEqual(h.count(C.LOCATION_ROUTE_NOTE), 1, cid)
+                h = h.replace(C.LOCATION_ROUTE_NOTE, "")
             if "reputation" in p.categories:    # 평판 수집 수정: 현재 평판을 player_state 로 읽으라는 두 문장만 추가. 빼면 변경 전과 같아야 한다
                 self.assertEqual(h.count(_REP_READ), 1, cid)
                 h = h.replace(_REP_READ, "")

@@ -17,9 +17,9 @@ import json
 import re
 
 try:
-    from lines_clean import dedupe_refs
+    from lines_clean import dedupe_refs, is_empty_item
 except ImportError:  # pragma: no cover
-    from .lines_clean import dedupe_refs
+    from .lines_clean import dedupe_refs, is_empty_item
 
 TOKEN_RE = re.compile(r"\{([siqgm]):([^{}|\n]{1,60})\}")  # m = 지도 지점 {m:이름@x,y}
 _HANGUL = re.compile(r"[가-힣]")
@@ -172,6 +172,14 @@ def harvest_local(body, store: dict) -> None:
                 for n in npcs:
                     if isinstance(n, dict) and "kind" not in n:
                         e = _ent_from(n, "npc")
+                        if e:
+                            put(e)
+            near = x.get("results")
+            if x.get("nearest") and isinstance(near, list):   # local_distance(nearest): {npc, name, title, ui_map_id, x, y} (id·kind 없음)
+                for n in near:
+                    if isinstance(n, dict) and isinstance(n.get("npc"), int) and n.get("name"):
+                        e = _ent_from({"id": n["npc"], "name_ko": n["name"], "ui_map_id": n.get("ui_map_id"),
+                                       "x": n.get("x"), "y": n.get("y")}, "npc")
                         if e:
                             put(e)
             for v in x.values():
@@ -464,6 +472,7 @@ def apply(res: dict, log_quests=(), entities: dict | None = None, limit: int = R
                 used.setdefault(k, e)
         lines = new
     lines = [dedupe_refs(tidy_map_phrases(strip_plain_coords(ln, cur_zone))) for ln in lines]     # 남은 좌표 숫자와 위치 설명 군더더기 정리(위치는 아이콘 하나)
+    lines = [ln for ln in lines if not is_empty_item(ln)]     # 좌표를 지운 자리에 표지만 남은 항목('· ')은 버린다
     for ln in lines:  # 모델이 직접 쓴 지도 토큰도 refs 로
         for m in TOKEN_RE.finditer(ln):
             if m.group(1) == "m":
@@ -690,6 +699,9 @@ _PAREN_COORD = re.compile(r"[ \t]*\((?:[^()\d]{0,24}?[ \t])?(?:지도[ \t]*(?:ID
 _BARE_COORD = re.compile(r"(?P<lead>(?:목표[ \t]*)?(?:핀|좌표|위치)(?:은|는|이|가|도)?[ \t]*)" + _C_PAIR)
 # 지도 ID 군더더기: `, 지도 ID 1433`, `(1433번 지도)`
 _MAP_ID_TAIL = re.compile(r"[ \t]*[,(][ \t]*(?:지도[ \t]*(?:ID[ \t]*)?\d{3,5}|\d{3,5}[ \t]*번[ \t]*지도)[ \t]*\)?")
+# 내부 지도 번호가 새어 나온 서술만: `같은 대륙 지도 1436`, `ui_map_id 1436`(`보물 지도 1234`, `지도 2024년 개정` 같은 일반 문장은 건드리지 않는다)
+_MAP_ID_PHRASE = re.compile(r"(?:같은[ 	]*대륙[ 	]*지도[ 	]*(?:ID[ 	]*)?|ui_?map_?id[ 	]*[:=]?[ 	]*)\d{3,5}(?!\d)[ 	]*[,，]?[ 	]*", re.I)
+_EMPTY_PAREN = re.compile(r"[ 	]*\([ 	]*\)")
 
 
 def _has_decimal(x: str, y: str) -> bool:
@@ -742,6 +754,7 @@ def strip_plain_coords(line: str, cur_zone: str | None = None) -> str:
         p = _PAREN_COORD.sub(paren, p)
         p = _BARE_COORD.sub(bare, p)
         p = _MAP_ID_TAIL.sub("", p)
+        p = _EMPTY_PAREN.sub("", _MAP_ID_PHRASE.sub("", p)) if _MAP_ID_PHRASE.search(p) else p
         out.append(p)
     return re.sub(r"[ \t]{2,}", " ", "".join(out)).strip()
 
@@ -809,6 +822,10 @@ def cleanup_line(line: str, ents: dict, conflicts: list | None = None) -> str:
                 if cm.group("pre").strip():
                     own_place.add(_norm(cm.group("pre")))
             else:
+                parts = re.split(r"[,，]", inner, maxsplit=1)
+                first = parts[0].strip()
+                if len(parts) == 2 and parts[1].strip() and (first == m.group(0) or _norm(first) in names):
+                    rest = "(" + parts[1].strip() + ")" + rest[pm.end():]   # `{q:1}({q:1}, 최소 레벨 26)` → `{q:1}(최소 레벨 26)`
                 break
             rest = rest[pm.end():]
         # 2) 같은 절(다음 문장 부호/토큰 전)의 좌표 구절

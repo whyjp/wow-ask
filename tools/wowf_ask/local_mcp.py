@@ -3787,6 +3787,12 @@ class LocalServer:
             return None
         return {r[key] for r in c.get("data") or [] if isinstance(r, dict) and isinstance(r.get(key), int)}
 
+    def _uimap_name(self, ui) -> str | None:
+        if ui is None or not self._has("areas"):
+            return None
+        nm = self.db.q("SELECT name_ko, name_en FROM areas WHERE kind='uimap' AND id=?", (ui,))
+        return (nm[0]["name_ko"] or nm[0]["name_en"]) if nm else None
+
     @staticmethod
     def _pos_int(v, name: str) -> int:
         if isinstance(v, bool) or not isinstance(v, int) or v < 1:
@@ -3821,7 +3827,7 @@ class LocalServer:
                 if not known:
                     raise ToolError(f"알 수 없는 지도: ui_map_id {ui}")
                 raise ToolError(f"지도 {ui} 에는 월드 좌표 경계가 없습니다(던전 안 등).")
-            label = f"지도 {ui} ({x:g}, {y:g})"
+            label = self._uimap_name(ui) or "지정한 지점"          # 내부 지도 번호는 이름에 넣지 않는다(답에 새어 나간다)
             add(ui, x, y, "given")
             return label, pts
         for kind in ("npc", "object"):
@@ -3944,7 +3950,8 @@ class LocalServer:
             if key in seen:
                 continue
             seen.add(key)
-            out.append({**{k: v for k, v in info.items() if v is not None}, "yards": round(d, 1),
+            nm = self._uimap_name(info["ui_map_id"])          # 지역 이름(지도 번호만으로는 답에서 위치를 말할 수 없다)
+            out.append({**{k: v for k, v in info.items() if v is not None}, **({"map_name": nm} if nm else {}), "yards": round(d, 1),
                         "walk_minutes": G.estimate(d)["walk_minutes"]})
             if len(out) >= lim:
                 break
@@ -4003,6 +4010,14 @@ class LocalServer:
         best = self._closest_pair(fp, tp)
         p, q = (best[1], best[2]) if best else (fp[0], tp[0])
         known = self._profile_ids("taxi", "nodeID")
+        zone_flight, zcands = None, []
+        if q["basis"] == "map_center" and "flight" in modes:
+            # 지역 이름만 준 도착: 그 지역에서 쓸 수 있는(비행 간선이 있는) 비행 지점 중 출발지 기준 총 시간이 가장 짧은 곳에 도착하는 것으로 본다
+            # (지도 중심은 길 없는 한복판). 프로필에 아는 지점이 하나도 없을 때만 쓰지 않고 그 사실을 한 번 알린다.
+            zn = G.zone_flight_nodes(con, q["ui_map_id"], self._me, q["w"])
+            zcands = [n for n in zn if known is None or int(n["id"][1:]) in known]
+            if zn and not zcands:
+                zone_flight = {"name": zn[0]["name"], "known": False}
         tele = []
         assumptions = [G.LINE_NOTE, G.SPEED_NOTE]
         if "teleport" in modes and self._has("travel_teleports"):
@@ -4024,9 +4039,22 @@ class LocalServer:
         assumptions.append("비행 지점: 프로필의 아는 지점만" if known is not None else "비행 지점: 모두 발견했다고 가정")
         if "boat" in modes:
             assumptions.append("배·비행선 대기 = 노선 주기의 절반(기댓값)")
-        res = G.route(graph, p["w"], q["w"], mount, tele, (fl, tl))
+        res = None
+        for n in zcands:                                   # 후보 전체에서 총 시간 최소(길이 같으면 중심에 가까운 쪽)
+            x, y = G.to_map(bounds[q["ui_map_id"]], n["w"][1], n["w"][2])
+            qn = {"w": n["w"], "ui_map_id": q["ui_map_id"], "x": x, "y": y, "basis": "zone_flight_node"}
+            r = G.route(graph, p["w"], qn["w"], mount, tele, (fl, tl))
+            if "legs" in r and (res is None or r["total_seconds"] < res["total_seconds"]):
+                res, q = r, qn
+        if res is None:
+            res = G.route(graph, p["w"], q["w"], mount, tele, (fl, tl))
+        legs = res.get("legs") or []
+        if q["basis"] == "zone_flight_node" and len(legs) > 1 and legs[-1]["mode"] in ("walk", "mount") and legs[-1].get("yards") == 0:
+            res["legs"] = legs[:-1]                        # 비행 지점에 내려 곧 도착이면 0야드 걷기 구간은 뺀다
         body = {"from": self._pt_out(fl, p), "to": self._pt_out(tl, q), "modes": list(modes), "mount": args.get("mount") or "none",
                 **res, "assumptions": assumptions}
+        if zone_flight:
+            body["zone_flight"] = zone_flight
         if self._me is None:
             body["faction_note"] = "진영을 몰라 반대 진영 비행 지점·노선을 거르지 않았다."
         return self._wrap("route", body)
