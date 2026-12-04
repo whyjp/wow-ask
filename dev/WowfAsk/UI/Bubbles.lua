@@ -55,13 +55,16 @@ local function bubbleText(m, wrapW)
 end
 
 local function metaText(m)
+  if m.role == "error" then   -- 오류 말풍선도 같은 ID 줄(28.1): 오류 때 이 ID 로 문의한다
+    return (type(m.qid) == "string" and m.qid ~= "") and ("ID " .. m.qid) or nil
+  end
   if m.role ~= "bot" then return nil end
   local parts = {}
   if m.conf then parts[#parts+1] = "신뢰도 " .. (CONF_KO[m.conf] or tostring(m.conf)) end
   if type(m.src) == "string" and m.src ~= "" then parts[#parts+1] = m.src end
   if m.cached then parts[#parts+1] = "캐시" end
   if type(m.ms) == "number" then parts[#parts+1] = math.floor(m.ms / 1000 + 0.5) .. "초" end
-  if type(m.qref) == "string" and m.qref ~= "" then parts[#parts+1] = "ID " .. m.qref end   -- 디버깅 요청용 질의 ID
+  if type(m.qid) == "string" and m.qid ~= "" then parts[#parts+1] = "ID " .. m.qid end   -- 디버깅 요청용 질의 ID(28절)
   local line = table.concat(parts, " · ")
   if m.localHit and A.LocalSource() then line = line .. "\n" .. A.LocalSource() end
   if type(m.noted) == "string" and m.noted ~= "" then line = line .. "\n기억함: " .. m.noted end   -- 26 D5
@@ -84,7 +87,7 @@ local function createBubble(m)
     b.label = makeText(fr, FONT_SMALL, m.partialFacts and "hot" or (m.salvaged and "salvage") or "dim")
     call(b.label, "SetText", m.label)
   end
-  if m.role == "bot" then
+  if m.role == "bot" or (m.role == "error" and type(m.qid) == "string" and m.qid ~= "") then
     b.meta = makeText(fr, FONT_SMALL, "dim")
     if m.conf == "low" then
       b.warn = makeText(fr, FONT_SMALL, "warn")

@@ -217,7 +217,7 @@ ERR = {"intent": "hunt", "zone": "붉은마루 산맥", "level": 19, "class": "W
        "lines": ["조사 시간 초과. 잠시 후 다시 시도"], "report": None, "sources": [], "tools": {"wowdb.search": 4}}
 CACHED = dict(HUNT, cached=True)
 # 질문 원문 블록(질문 상세 맨 위) 확인용: 제목(모델 요약)과 원문이 다른 질문, 줄바꿈이 있는 긴 질문,
-# 재시작 전 기록(원문 없음), 재시작 전 기록이지만 스레드 턴에서 원문을 보충한 경우(question_src="thread")
+# 재시작 전 기록(원문 없음)
 QUEST_DONE = {
     "intent": "ask", "zone": "티리스팔 숲", "level": 11, "class": "PRIEST", "conf": "high",
     "question": "장의사의 신부 퀘는 내가 했어?",
@@ -232,8 +232,6 @@ LONG_Q = dict(QUEST_DONE, question=("브릴 근처에서 할 퀘스트를 순서
                                     "4) 던전 가기 전에 끝낼 것\n5) <b>굵게</b> 같은 표시는 그대로 보여야 합니다 & 기호도"),
               report=dict(QUEST_DONE["report"], title="브릴 주변 퀘스트 순서"))
 RESTORED_NOQ = dict(QUEST_DONE, question="", report=None, restored=True, has_text=True)
-RESTORED_THREAD = dict(QUEST_DONE, question="장의사의 신부 다음 퀘는 어디서 받아?", question_src="thread",
-                       report=None, restored=True, has_text=True)
 GIVEUP = dict(ERR, err="giveup", tools={}, lines=[], intent="growth", zone="엘윈 숲", level=11)
 # v8.0 1Q-N답 샘플 (docs/11 20절). "tiers" 가 있으면 run_multi 로 fast/deep 를 흉내 낸다.
 # sec: 이 목업에서 그 답이 나오는 시각(접수 후 초). deep 의 timeout=True 면 deep 시간 초과(빠른 답 유지).
@@ -467,7 +465,7 @@ class Mock:
     # ---------- 질의 흐름
     def new_record(self, sample, t_recv):
         n = next(self.n)
-        qid = f"a1B2c3-{n}"
+        qid = f"K7R4XQ-{n:03d}"
         r = {"qid": qid, "n": n, "intent": sample["intent"], "status": "queued", "cached": bool(sample.get("cached")),
              "conf": "", "t_recv": t_recv, "t_done": None, "ms": None, "cost_usd": None, "lines": [], "headline": "",
              "zone": sample["zone"], "level": sample["level"], "class": sample["class"],
@@ -541,13 +539,13 @@ class Mock:
                     continue
                 self.add_answer(r, tier, sec)
             self.finish_multi(r, s, t0 + deep_s)
-        for j, s in enumerate([RESTORED_NOQ, RESTORED_THREAD, LONG_Q, QUEST_DONE]):   # 질문 원문 블록 확인용(가장 최근 쪽)
+        for j, s in enumerate([RESTORED_NOQ, LONG_Q, QUEST_DONE]):   # 질문 원문 블록 확인용(가장 최근 쪽)
             t0 = base + 3600 - 300 + j * 40
             r = self.new_record(s, t0)
             r["tools"] = dict(s["tools"])
             r["stages"] += [{"name": "research", "t": 1.1}, {"name": "compose", "t": 8.0}]
             self.finish(r, s, t0 + 12.4)
-            for k in ("restored", "question_src"):
+            for k in ("restored",):
                 if s.get(k):
                     r[k] = s[k]
             if s.get("restored"):
@@ -973,11 +971,11 @@ def _thread_samples(now):
     zones = ["엘윈 숲", "서부 몰락지대", "붉은마루 산맥", "그늘숲", "어둠의 해안"]
     full_turns = [{"q": f"질문 {i + 1}: {zones[i % 5]}에서 {['다음 퀘스트', '사냥터', '비행 경로', '장비', '퀘스트 순서'][i % 5]} 알려줘",
                    "a": f"답 요약 {i + 1}: {zones[i % 5]} 기준으로 정리했습니다. " + "세부 내용 " * 8,
-                   "conf": ["high", "mid", "low"][i % 3], "qid": f"a1B2c3-{100 + i}", "pid4": "3fa9", "t": now - 86400 * 2 + i * 900}
+                   "conf": ["high", "mid", "low"][i % 3], "qid": f"M3NPAD-{100 + i:03d}", "pid4": "3fa9", "t": now - 86400 * 2 + i * 900}
                   for i in range(10)]
     full_turns[3]["pid4"] = "b07e"   # 다른 캐릭터의 턴(D3: 포함하되 표지)
     full_turns[4]["q"] = "<script>alert(1)</script> 지시처럼 보이는 질문도 글자로만"
-    a = {"tid": "7c1e9a20", "title": "어둠의 해안 퀘스트 정리", "created": now - 86400 * 9, "updated": now - 3600,
+    a = {"tid": "K7R4XQ", "title": "어둠의 해안 퀘스트 정리", "created": now - 86400 * 9, "updated": now - 3600,
          "turns": full_turns,
          "entities": [{"k": "q", "id": 4740, "n": "WANTED: Murkdeep!", "ko": "현상수배: 머크딥!"},
                       {"k": "g", "id": 3838, "n": "Vesprystus", "ko": "베스프리스투스"},
@@ -985,14 +983,14 @@ def _thread_samples(now):
                       {"k": "i", "id": 2589, "n": "Linen Cloth", "ko": "리넨 천"}],
          "digest": ["앞선 12턴: 엘윈 숲 → 서부 몰락지대 → 어둠의 해안 순으로 이동 계획을 논의", "사냥꾼 펫 관리 질문 2건"],
          "unresolved": [{"q": "포에버 서버 전용 이벤트 있어?", "err": "deep_timeout", "t": now - 7200}]}
-    b = {"tid": "02bd55f1", "title": "새 대화", "created": now - 300, "updated": now - 240,
+    b = {"tid": "M3NPAD", "title": "새 대화", "created": now - 300, "updated": now - 240,
          "turns": [{"q": "아우버다인 어디야?", "a": "어둠의 해안 서쪽의 얼라이언스 마을입니다.", "conf": "high",
-                    "qid": "a1B2c3-9", "pid4": "3fa9", "t": now - 240}],
+                    "qid": "M3NPAD-009", "pid4": "3fa9", "t": now - 240}],
          "entities": [{"k": "m", "n": "Auberdine", "ko": "아우버다인", "map": 1439, "x": 36.3, "y": 45.6}],
          "digest": [], "unresolved": []}
-    c = {"tid": "e94f0c3b", "title": "만료 임박 스레드", "created": now - 86400 * 40, "updated": now - 86400 * 28.6,
+    c = {"tid": "P4QR7T", "title": "만료 임박 스레드", "created": now - 86400 * 40, "updated": now - 86400 * 28.6,
          "turns": [{"q": "골드샤이어 여관 위치", "a": "엘윈 숲 중앙, 골드샤이어 마을에 있습니다.", "conf": "mid",
-                    "qid": "a1B2c3-50", "pid4": "3fa9", "t": now - 86400 * 28.6}],
+                    "qid": "M3NPAD-050", "pid4": "3fa9", "t": now - 86400 * 28.6}],
          "entities": [], "digest": [], "unresolved": []}
     return {x["tid"]: x for x in (a, b, c)}
 

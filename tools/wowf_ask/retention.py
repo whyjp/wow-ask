@@ -75,6 +75,8 @@ class Retention:
             if st.delete(tid):
                 n += 1
             total -= size
+        if hasattr(st, "prune_other_files"):   # 이름이 스레드 코드 모양이 아닌 파일: 같은 일수를 파일 수정 시각으로(계약 28.3)
+            n += st.prune_other_files(now - self.days * 86400)
         return n
 
     def prune_cache(self) -> int:

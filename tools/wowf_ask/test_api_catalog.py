@@ -214,6 +214,17 @@ CASES = [
     ("C_CVar.GetCVar", None, ["softTargetEnemy"], True, "ok"),
     ("C_CVar.GetCVar", None, ["targetFrameBuffs"], True, "ok"),
     ("C_Spell.GetSpellInfo", None, ["Focus Magic"], True, "ok"),
+    # CVar 허용 목록(식별 CVar 거부)
+    ("GetCVar", None, ["uiScale"], True, "ok"),
+    ("GetCVarBool", None, ["AUTOLOOTDEFAULT"], True, "ok"),
+    ("GetCVar", None, ["accountName"], False, "cvar_not_allowed"),
+    ("C_CVar.GetCVar", None, ["realmName"], False, "cvar_not_allowed"),
+    ("GetCVar", None, ["lastCharacterIndex"], False, "cvar_not_allowed"),
+    ("C_CVar.GetCVarDefault", None, ["portal"], False, "cvar_not_allowed"),
+    ("GetCVar", None, [], False, "cvar_not_allowed"),
+    ("GetCVar", None, [1], False, "cvar_not_allowed"),
+    ("C_TooltipInfo.GetItemByID", None, [6948], False, "blocked:C_TooltipInfo"),
+    ("C_LootHistory.GetPlayerInfo", None, [1, 1], False, "blocked:C_LootHistory.GetPlayerInfo"),
     ("C_Spell.GetSpellInfo", None, ["Party Time"], True, "ok"),
     ("C_Item.GetItemInfo", None, ["Cast-Iron Pan"], True, "ok"),
     ("C_Item.GetItemInfo", None, ["boss"], True, "ok"),
@@ -248,7 +259,29 @@ BLOCK_EXAMPLES = {
     "C_SocialQueue": "C_SocialQueue.GetAllGroups", "C_Reporting": "C_Reporting.GetMajorCategoriesForReportType",
     "C_TTSSettings": "C_TTSSettings.GetVoiceOptionName", "C_VoiceChat": "C_VoiceChat.GetActiveChannelID",
     "C_WowTokenPublic": "C_WowTokenPublic.GetCurrentMarketPrice", "C_StoreSecure": "C_StoreSecure.GetProducts",
+    # 확장분(식별 계통)
+    "GetRaidRoster": "GetRaidRosterInfo", "GetMasterLoot": "GetMasterLootCandidate",
+    "GetSummonConfirm": "GetSummonConfirmSummoner", "GetPetition": "GetPetitionNameInfo", "GetWho": "GetWhoInfo",
+    "GetIgnore": "GetIgnoreName", "C_LootHistory.GetPlayerInfo": "C_LootHistory.GetPlayerInfo",
+    "GetMacro": "GetMacroBody", "GetChannel": "GetChannelName", "C_TooltipInfo": "C_TooltipInfo.GetItemByID",
+    # 식별 계통 2차
+    "C_LFGList.GetSearchResult": "C_LFGList.GetSearchResultPlayerInfo", "C_LFGList.GetActiveEntryInfo": "C_LFGList.GetActiveEntryInfo",
+    "C_MythicPlus.GetWeeklyBestForMap": "C_MythicPlus.GetWeeklyBestForMap",
+    "C_MythicPlus.GetSeasonBestForMap": "C_MythicPlus.GetSeasonBestForMap", "GetArenaTeam": "GetArenaTeamRosterInfo",
+    "GetEquipmentSetInfo": "GetEquipmentSetInfo", "C_EditMode.GetLayouts": "C_EditMode.GetLayouts", "GetGMTicket": "GetGMTicket",
 }
+# 재검수 재현 목록(High 5, Medium 10, Low 3 + 네임스페이스 변형 1): 카탈로그 유무와 무관하게 거부
+IDENT_REPRO = [
+    ("C_AutoComplete.GetAutoCompleteResults", ["a", 10, 0, False, 0, 0]), ("GetAutoCompleteResults", ["a", 0, 0, 10]),
+    ("C_PaperDollInfo.GetInspectGuildInfo", ["player"]), ("GetInspectGuildInfo", ["player"]),
+    ("C_AutoComplete.GetAutoCompleteRealms", []),
+    ("C_LFGList.GetSearchResultLeaderInfo", [1]), ("C_LFGList.GetSearchResultPlayerInfo", [1, 1]),
+    ("C_LFGList.GetApplicantMemberInfo", [1, 1]), ("C_LFGList.GetActiveEntryInfo", []),
+    ("C_MythicPlus.GetWeeklyBestForMap", [375]), ("C_MythicPlus.GetSeasonBestForMap", [375]),
+    ("C_HousingNeighborhood.GetNeighborhoodMapData", []), ("GetRealmID", []), ("GetNativeRealmID", []),
+    ("GetArenaTeamRosterInfo", [1, 1]),
+    ("GetEquipmentSetInfo", [1]), ("C_EquipmentSet.GetEquipmentSetInfo", [1]), ("C_EditMode.GetLayouts", []), ("GetGMTicket", []),
+]
 
 
 class AllowedTest(unittest.TestCase):
@@ -278,7 +311,9 @@ class AllowedTest(unittest.TestCase):
     def test_block_applies_to_function_part(self):
         self.assertEqual(ac.is_allowed("C_Foo.GetGuildX")[1], "blocked:GetGuild")
         self.assertEqual(ac.is_allowed("C_LFGList.GetSearchResultInfo")[1], "blocked:C_LFGList.GetSearchResultInfo")
-        self.assertTrue(ac.is_allowed("C_LFGList.GetActiveEntryInfo")[0])
+        # 내 공고 설명(comment)이 섞이는 GetActiveEntryInfo 는 식별 계통 2차로 차단, 활동 정보는 허용
+        self.assertEqual(ac.is_allowed("C_LFGList.GetActiveEntryInfo")[1], "blocked:C_LFGList.GetActiveEntryInfo")
+        self.assertTrue(ac.is_allowed("C_LFGList.GetActivityInfoTable")[0])
         self.assertTrue(ac.is_allowed("C_EncounterJournal.GetEncounterInfo")[0])  # 확장에서 제외
         self.assertEqual(ac.is_allowed("C_ClubFinder.GetX")[1], "blocked:C_Club")  # 원문 C_Club 접두가 먼저
 
@@ -307,6 +342,52 @@ class AllowedTest(unittest.TestCase):
         self.assertEqual(rep["guid_or_player"], 5)
         e = {"flags": {"environment": "All", "guidOrPlayer": True}, "args": []}
         self.assertEqual(ac.is_allowed("C_T.GetDirect", e, []), (False, "guid_or_player"))
+
+    def test_ident_repro_denied_with_and_without_catalog(self):
+        entry = {"flags": {"environment": "All"}, "args": []}
+        for api, args in IDENT_REPRO:
+            for e in (None, entry):
+                with self.subTest(api=api, catalog=e is not None):
+                    ok, why = ac.is_allowed(api, e, args)
+                    self.assertFalse(ok, why)
+                    self.assertTrue(why.startswith(("blocked:", "ident_name", "identity_field")), why)
+
+    def test_ident_name_rule_only_lookups(self):
+        self.assertEqual(ac.is_allowed("GetRealmID", None, []), (False, "ident_name"))
+        self.assertEqual(ac.is_allowed("C_Foo.FindGuildThing", None, []), (False, "ident_name"))
+        self.assertTrue(ac.is_allowed("IsInGuild", None, [])[0])            # 불리언 조회는 대상 아님
+        self.assertTrue(ac.is_allowed("C_Map.GetMapInfo", None, [1429])[0])
+        self.assertTrue(ac.is_allowed("C_Map.GetPlayerMapPosition", None, [1429, "player"])[0])
+
+    def test_r10b_identity_fields(self):
+        src = ('local S = { Name="S", Type="System", Namespace="C_T", Environment="All", Functions = {'
+               ' { Name="GetBest", Type="Function", Returns = { { Name="members", Type="table", InnerType="Member", Nilable=false } } },'
+               ' { Name="GetPlot", Type="Function", Returns = { { Name="p", Type="Plot", Nilable=false } } },'
+               ' { Name="GetEntry", Type="Function", Returns = { { Name="d", Type="Entry", Nilable=false } } },'
+               ' { Name="GetId", Type="Function", Returns = { { Name="homeRealmID", Type="number", Nilable=false } } },'
+               ' { Name="GetSpell", Type="Function", Returns = { { Name="name", Type="cstring", Nilable=false } } },'
+               ' { Name="GetLevel", Type="Function", Returns = { { Name="playerLevel", Type="number", Nilable=false } } },'
+               '}, Tables = {'
+               ' { Name="Member", Type="Structure", Fields = { { Name="name", Type="string", Nilable=false } } },'
+               ' { Name="Plot", Type="Structure", Fields = { { Name="ownerName", Type="cstring", Nilable=false } } },'
+               ' { Name="Entry", Type="Structure", Fields = { { Name="comment", Type="kstringLfgListApplicant", Nilable=false } } },'
+               '} }')
+        cat, _ = ac.build_catalog_from_sources({"s.lua": src})
+        ix = {e["full"]: e for e in cat["functions"]}
+        for n in ("GetBest", "GetPlot", "GetEntry", "GetId"):
+            self.assertEqual((ix["C_T." + n]["allowed"], ix["C_T." + n]["reason"]), (False, "identity_field"), n)
+        self.assertTrue(ix["C_T.GetSpell"]["allowed"])   # 일반 이름(주문 이름 등)은 통과
+        self.assertTrue(ix["C_T.GetLevel"]["allowed"])   # 숫자 playerLevel 은 식별 아님
+        self.assertEqual(ac.deny_ident(cat), ["C_T.GetBest", "C_T.GetEntry", "C_T.GetId", "C_T.GetPlot"])
+        # 예외(오탐)는 근거와 함께 목록에 있고 생성 목록에서 빠진다
+        self.assertTrue(all(isinstance(v, str) and v for v in ac.IDENT_FIELD_EXCEPT.values()))
+        self.assertIn("C_PlayerInfo.GetPlayerCharacterData", ac.IDENT_FIELD_EXCEPT)
+
+    def test_ident_deny_file_loaded(self):
+        data = json.loads((Path(ac.__file__).parent / "api_deny_ident.json").read_text(encoding="utf-8"))
+        self.assertEqual(set(data), set(ac.IDENT_DENY))
+        for n in data:
+            self.assertEqual(ac.is_allowed(n, None, None)[1], "identity_field", n)
 
     def test_pure(self):
         args = [1, [1, 2]]

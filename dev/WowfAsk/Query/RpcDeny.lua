@@ -1,5 +1,5 @@
 -- WowfAsk RpcDeny: 생성 파일. 직접 고치지 말 것.
--- 생성: python -X utf8 tools/wowf_ask/gen_rpc_deny.py (입력 data/ask/api/deny_extra.json, 119개)
+-- 생성: python -X utf8 tools/wowf_ask/gen_rpc_deny.py (입력 data/ask/api/deny_extra.json 119개, 카탈로그 반환 필드 15개)
 -- 계약 18.2 R10 대체: 카탈로그 없이 이 이름(full)들은 guid_or_player 로 거부한다(API_RULES.md).
 WowfAsk = WowfAsk or {}
 WowfAsk.RPC_DENY = {
@@ -122,4 +122,22 @@ WowfAsk.RPC_DENY = {
   ["UnitThreatPercentageOfLead"] = true,
   ["UnitThreatSituation"] = true,
   ["UnitTokenFromGUID"] = true,
+}
+-- R10b: 반환 필드가 식별 계통(이름·길드·렐름·파티장·소유자·파티원·설명 등)인 함수 -> identity_field
+WowfAsk.RPC_DENY_IDENT = {
+  ["C_ChallengeMode.GetChallengeCompletionInfo"] = true,
+  ["C_CombatText.GetActiveUnit"] = true,
+  ["C_EncounterWarnings.GetEditModeWarningInfo"] = true,
+  ["C_GamePad.GetConfig"] = true,
+  ["C_Housing.GetCurrentHouseInfo"] = true,
+  ["C_HousingNeighborhood.GetCornerstoneHouseInfo"] = true,
+  ["C_LootHistory.GetSortedDropsForEncounter"] = true,
+  ["C_LootHistory.GetSortedInfoForDrop"] = true,
+  ["C_NeighborhoodInitiative.GetInitiativeActivityLogInfo"] = true,
+  ["C_PlayerChoice.GetCurrentPlayerChoiceInfo"] = true,
+  ["C_RecruitAFriend.GetRAFInfo"] = true,
+  ["C_SecureTransfer.GetMailReceiveInfo"] = true,
+  ["C_SecureTransfer.GetMailSendInfo"] = true,
+  ["C_TransmogOutfitInfo.GetOutfitInfoByPlayerFacingIndex"] = true,
+  ["UnitRealmRelationship"] = true,
 }

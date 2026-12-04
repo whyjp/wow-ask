@@ -14,7 +14,9 @@ import threading
 import time
 from pathlib import Path
 
-TID_RE = re.compile(r"^(?:[0-9a-f]{8}|default)$")
+from qhistory import THREAD_CODE  # noqa: E402  대화 식별자 = 질의 ID 의 스레드 코드(계약 28절)
+
+TID_RE = re.compile(r"^(?:" + THREAD_CODE + r"|default)\Z")
 DEFAULT_TID = "default"
 TURNS_MAX = 4                 # 계약 26.1: 이전 대화는 최근 4턴(5번째부터 요지 줄로)
 try:  # 러너(Q) 상수와 맞춘다: claude_runner.THREAD_TURNS
@@ -35,15 +37,17 @@ _CTRL = re.compile(r"[\x00-\x1f\x7f]+")
 
 
 def valid_tid(tid) -> bool:
-    return isinstance(tid, str) and bool(TID_RE.match(tid))
+    """스레드 코드 또는 소문자 default 만(norm_tid 가 돌려주는 값과 같은 집합). 대문자 DEFAULT, 끝 개행은 받지 않는다."""
+    return isinstance(tid, str) and bool(TID_RE.fullmatch(tid)) and (tid == DEFAULT_TID or tid.lower() != DEFAULT_TID)
 
 
 def norm_tid(tid) -> str | None:
     """Q 프레임의 tid 를 정규화한다. 없거나 빈 값이면 default, 형식이 틀리면 None."""
-    t = str(tid or "").strip().lower()
-    if not t:
+    t = str(tid or "").strip()
+    if not t or t.lower() == DEFAULT_TID:
         return DEFAULT_TID
-    return t if TID_RE.match(t) else None
+    t = t.upper()
+    return t if valid_tid(t) else None
 
 
 def _clean(s, n: int) -> str:
@@ -120,6 +124,34 @@ class ThreadStore:
             if not self.root.is_dir():
                 return []
             return sorted(p.stem for p in self.root.glob("*.json") if valid_tid(p.stem))
+
+    def other_files(self) -> list[Path]:
+        """이름이 스레드 코드 모양이 아닌 스레드 파일(`msgIdV` 로 버린 대화의 8자리 16진 tid 등, 계약 28.3).
+        목록·조립에는 나오지 않고 보관 정리·`--forget` 만 지운다."""
+        with self.lock:
+            if self.mode == "ram" or not self.root.is_dir():
+                return []
+            return sorted(p for p in self.root.glob("*.json") if not valid_tid(p.stem))
+
+    def _unlink(self, p: Path) -> int:
+        with self.lock:
+            try:
+                p.unlink()
+                return 1
+            except OSError:
+                return 0
+
+    def prune_other_files(self, before: float) -> int:
+        """스레드 코드 모양이 아닌 스레드 파일 가운데 마지막 수정 시각(mtime)이 before 보다 이른 것을 지운다."""
+        n = 0
+        for p in self.other_files():
+            try:
+                old = p.stat().st_mtime < before
+            except OSError:
+                continue
+            if old:
+                n += self._unlink(p)
+        return n
 
     # ---------- 읽기 ----------
     def load(self, tid: str) -> dict | None:
@@ -283,10 +315,19 @@ class ThreadStore:
             th = self.load(tid)
             if th and (pid in (th.get("pids") or []) or any(x.get("pid4") == p4 for x in th.get("turns") or [])):
                 n += self.delete(tid)
+        for p in self.other_files():   # 이름이 코드 모양이 아닌 파일도 같은 기준(파일 안의 pids·턴 pid4)
+            try:
+                th = json.loads(p.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if isinstance(th, dict) and (pid in (th.get("pids") or []) or any(isinstance(x, dict) and x.get("pid4") == p4 for x in th.get("turns") or [])):
+                n += self._unlink(p)
         return n
 
     def forget_all(self) -> int:
-        return sum(self.delete(t) for t in self.tids())
+        """--forget all: 스레드 메모리 파일을 전부 지운다. 스레드 코드 모양이 아닌 이름의 파일(tids() 에 나오지 않는 파일)도 포함."""
+        n = sum(self.delete(t) for t in self.tids())
+        return n + sum(self._unlink(p) for p in self.other_files())
 
     def record(self, tid: str, *, q: str, a: str = "", ok: bool = True, err: str | None = None,
                conf: str | None = None, qid: str = "", pid: str = "", tn: int | None = None, rq: str = "",

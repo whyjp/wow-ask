@@ -24,7 +24,28 @@ local BLOCK_PREFIXES = {
   -- 확장분(다른 플레이어 정보 노출 방지). C_ClubFinder/C_SocialQueue 는 앞의 C_Club/C_Social 에 먼저 걸린다.
   "C_PvP", "C_RecentAllies", "C_Commentator", "C_PartyInfo", "C_LFGInfo", "C_ClubFinder", "C_SocialQueue",
   "C_Reporting", "C_TTSSettings", "C_VoiceChat", "C_WowTokenPublic", "C_StoreSecure",
+  -- 확장분(식별 계통): 파티·공격대원·다른 플레이어 이름, 매크로 본문, 채널 이름, 툴팁(제작자 이름)
+  "GetRaidRoster", "GetMasterLoot", "GetSummonConfirm", "GetPetition", "GetWho", "GetIgnore",
+  "C_LootHistory.GetPlayerInfo", "GetMacro", "GetChannel", "C_TooltipInfo",
+  -- 식별 계통 2차: 그룹 찾기 검색 결과·내 공고 설명, 쐐기 기록 파티원, 투기장 팀, 사용자가 붙인 이름, GM 문의
+  "C_LFGList.GetSearchResult", "C_LFGList.GetActiveEntryInfo", "C_MythicPlus.GetWeeklyBestForMap",
+  "C_MythicPlus.GetSeasonBestForMap", "GetArenaTeam", "GetEquipmentSetInfo", "C_EditMode.GetLayouts", "GetGMTicket",
 }
+-- R5b: 조회(Get/Find/Lookup) 함수 이름에 식별 낱말이 있으면 거부(api_catalog.IDENT_NAME_WORDS 와 같다, 대소문자 구분)
+local IDENT_NAME_WORDS = { "Guild", "Realm", "Leader", "Roster", "Applicant", "Owner", "Author", "Sender", "Petition",
+  "Neighborhood", "AutoComplete", "Inspect" }
+A.RPC_IDENT_NAME_WORDS = IDENT_NAME_WORDS
+-- CVar 읽기는 허용 목록 이름만(소문자 비교). api_catalog.CVAR_ALLOW 와 같다. 식별 CVar(accountName, realmName,
+-- lastCharacterIndex, portal ...)는 목록에 없어 거부된다.
+local CVAR_ALLOW = {}
+for _, n in ipairs({ "uiScale", "useUiScale", "nameplateShowAll", "nameplateShowEnemies", "nameplateShowFriends",
+  "raidFramesDisplayClassColor", "softTargetEnemy", "softTargetFriend", "softTargetInteract", "targetFrameBuffs",
+  "autoLootDefault", "autoQuestWatch", "autoQuestProgress", "showQuestTrackingTooltips", "instantQuestText",
+  "cameraDistanceMaxZoomFactor", "Sound_EnableAllSound", "Sound_EnableMusic", "textLocale", "audioLocale",
+  "showTargetOfTarget", "UnitNameOwn", "UnitNameNPC", "rotateMinimap", "lootUnderMouse" }) do
+  CVAR_ALLOW[string.lower(n)] = true
+end
+A.RPC_CVAR_ALLOW = CVAR_ALLOW
 local FORBIDDEN_PARTS = { _G = true, loadstring = true, load = true, RunScript = true, getfenv = true, setfenv = true,
   rawget = true, rawset = true, getmetatable = true, setmetatable = true, pcall = true, xpcall = true,
   securecall = true, hooksecurefunc = true, dofile = true, require = true }
@@ -140,6 +161,17 @@ function A.RpcAllowed(full, args, n)
   for _, p in ipairs(BLOCK_PREFIXES) do if startsWith(full, p) then return false, "blocked:" .. p end end
   for _, p in ipairs(BLOCK_PREFIXES) do if startsWith(name, p) then return false, "blocked:" .. p end end
   if startsWith(name, "Unit") and string.find(name, "Name", 1, true) then return false, "unit_name" end
+  if startsWith(name, "Get") or startsWith(name, "Find") or startsWith(name, "Lookup") then
+    for _, w in ipairs(IDENT_NAME_WORDS) do
+      if string.find(name, w, 1, true) then return false, "ident_name" end
+    end
+  end
+  if startsWith(name, "GetCVar") and args ~= nil then
+    local a1 = type(args) == "table" and args[1] or nil
+    if type(a1) ~= "string" or not CVAR_ALLOW[string.lower(a1)] then return false, "cvar_not_allowed" end
+  end
+  -- R10b 대체: 생성 상수 Query/RpcDeny.lua 의 반환 필드 식별 목록
+  if type(A.RPC_DENY_IDENT) == "table" and A.RPC_DENY_IDENT[full] then return false, "identity_field" end
   -- R10 대체(R7 자리): 생성 상수 Query/RpcDeny.lua 의 이름 목록
   if type(A.RPC_DENY) == "table" and A.RPC_DENY[full] then return false, "guid_or_player" end
   if args ~= nil and type(args) ~= "table" then return false, "arg_type:args_not_list" end
@@ -233,7 +265,7 @@ end
 ---------------------------------------------------------------------------
 function A.RpcEnabled()
   local st = A.StateSettings and A.StateSettings() or A.DB()
-  return st.rpc == true
+  return st.rpc ~= false   -- 기본 켜짐(18.5). 사용자가 끈 값(false)만 끔
 end
 
 ---------------------------------------------------------------------------

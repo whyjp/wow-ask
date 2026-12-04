@@ -8,7 +8,6 @@ A.state = {
   slotsLoaded = 0,       -- 시작 시 이미 로드돼 있던 슬롯 수
   busy = false,
   q = nil,               -- 진행 중 질의
-  qn = 0,                -- qid 번호
   token = 0,
   status = "idle",       -- idle | busy | done | error | timeout | exhausted | cancel | unavailable
   statusText = "대기",
@@ -308,14 +307,6 @@ local function notedOf(...)
   return nil
 end
 
--- 대시보드·리포트와 같은 질의 ID: `<sid 앞 6자>-<n>` (디버깅 요청 때 이 ID 를 알려 준다, report.py <ID>)
-local function queryRef(q)
-  local s, n = string.match((q and q.qid) or "", "^(%w+)%-(%d+)$")
-  if not s then return nil end
-  return string.sub(s, 1, 6) .. "-" .. n
-end
-A.QueryRef = queryRef
-
 -- 진행 중 말풍선을 결과로 바꾼다
 local function resolveBubble(q, status, rec, text)
   if not q or q.resolved or not q.pendingId then return end
@@ -324,20 +315,20 @@ local function resolveBubble(q, status, rec, text)
   local msg
   if status == "done" and rec then
     msg = { role = "bot", lines = {}, conf = rec.conf, src = rec.src, cached = rec.cached and true or false, ms = elapsed,
-            qref = queryRef(q) }
+            qid = q.qid }   -- 질의 ID(28절): 말풍선 아래 줄 끝에 보이고 대시보드·기록과 같은 값
     msg.lines = A.CleanLines(rec.lines)   -- 16줄 / 700자 / 8000바이트 검증 (계약 16.1)
     msg.refs = A.CopyRefs(rec.refs)   -- 토큰 원문 + refs 를 그대로 보관 (계약 13.3)
     msg.noted = notedOf(rec.noted)
   elseif status == "error" then
-    msg = { role = "error", text = A.ErrorText(rec and rec.err), retry = retry }
+    msg = { role = "error", text = A.ErrorText(rec and rec.err), retry = retry, qid = q.qid }
   elseif status == "timeout" then
-    msg = { role = "error", text = "응답 시간이 초과되었습니다", retry = retry }
+    msg = { role = "error", text = "응답 시간이 초과되었습니다", retry = retry, qid = q.qid }
   elseif status == "idle" then
-    msg = { role = "error", text = A.IDLE_TEXT, retry = retry }
+    msg = { role = "error", text = A.IDLE_TEXT, retry = retry, qid = q.qid }
   elseif status == "cancel" then
-    msg = { role = "error", text = "취소했습니다", retry = retry }
+    msg = { role = "error", text = "취소했습니다", retry = retry, qid = q.qid }
   else
-    msg = { role = "error", text = text or "오류" }
+    msg = { role = "error", text = text or "오류", qid = q.qid }
   end
   A.ChatReplace(q.pendingId, msg)
   if msg.refs and #msg.refs > 0 then A.LearnNames(msg.refs) end   -- 새 한글 이름 -> NAMES (13.4)
@@ -402,7 +393,7 @@ local function showAnswers(q, rec)
       local msg = { role = "bot", lines = A.CleanLines(a.lines), refs = A.CopyRefs(a.refs), conf = a.conf or rec.conf,
                     src = rec.src, cached = rec.cached and true or false,
                     ms = a.ms or math.floor((A.Now() - q.t0) * 1000 + 0.5), tier = a.tier, label = label, n = a.n,
-                    partialFacts = partialFacts, salvaged = salvaged, qref = queryRef(q),
+                    partialFacts = partialFacts, salvaged = salvaged, qid = q.qid,
                     noted = (rec.status == "ok") and notedOf(a.noted, rec.noted) or notedOf(a.noted) }
       -- 앞선 답은 중간 답(저장·이력에서 제외)
       for _, id in ipairs(q.botIds or {}) do
@@ -660,10 +651,10 @@ function A.Ask(intent, text)
     return false, "unavailable"
   end
   A.EnsureSid()
-  S.qn = S.qn + 1
   S.turn = (S.turn or 0) + 1
   local rpc = type(A.RpcEnabled) == "function" and A.RpcEnabled()
-  local q = { qid = A.sid .. "-" .. S.qn, intent = intent, start = S.nextSlot, t0 = A.Now(), used = 0, rpc = rpc, lastAct = A.Now(),
+  -- 질의 ID(28절) `<스레드 코드>-<일련번호>`: 보내기 전에 번호를 올리고 되돌리지 않는다
+  local q = { qid = A.NextMsgId(A.activeTid), intent = intent, start = S.nextSlot, t0 = A.Now(), used = 0, rpc = rpc, lastAct = A.Now(),
               schedule = rpc and A.RpcPollTimes() or A.PollTimes(), tid = A.activeTid }   -- 결과는 시작한 스레드로 (24.1)
   S.lastSchedule = q.schedule
   -- 수집 함수 하나가 만든 테이블을 전송과 미리보기에 같이 쓴다 (계약 9.3)

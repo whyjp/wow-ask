@@ -1,5 +1,5 @@
 -- WowfAsk Meta: 질의 내용 수집 (계약 9.2). 미리보기와 Q 프레임이 같은 테이블을 쓴다.
--- 읽지도 보내지도 않는 것: 캐릭터명, 렐름, 길드, 파티원 이름, 골드, 인벤토리/은행, 채팅, 우편, 계정, 친구.
+-- Q 메타로 읽지도 보내지도 않는 것: 캐릭터명, 렐름, 길드, 파티원 이름, 골드, 인벤토리/은행, 채팅, 우편, 계정, 친구.
 local A = WowfAsk
 
 A.FRAME_MAX = 3500
@@ -351,7 +351,7 @@ end
 function A.PreviewQuery(intent, text)
   local info = A.CollectQuery(intent, text)
   local seq = A.seq + 1000
-  return A.FitQuery(info, (A.sid or "XXXXXXXX") .. "-" .. ((A.state.qn or 0) + 100), 64, seq)
+  return A.FitQuery(info, string.rep("X", A.MSGID_LEN_MAX) .. "-99999", 64, seq)
 end
 
 local FACTION_KO = { Alliance = "얼라이언스", Horde = "호드" }
@@ -405,8 +405,8 @@ end
 
 ---------------------------------------------------------------------------
 -- 페르소나(호칭·말투) (docs/11 38절). 값의 원천은 백엔드 저장소 하나다(대시보드와 게임이 같은 값을 쓴다).
--- WowfAskDB.persona = { name, style, pending, unconfirmed, at, afterSid, afterQn, rejectCode, rejectMsg, seenReject } 는 마지막으로 보낸 값,
--- 또는 끝난 답에 실려 온 현재 값의 거울이다(afterSid/afterQn = 마지막 저장 때의 질문 번호).
+-- WowfAskDB.persona = { name, style, pending, unconfirmed, at, beforeQid, rejectCode, rejectMsg, seenReject } 는 마지막으로 보낸 값,
+-- 또는 끝난 답에 실려 온 현재 값의 거울이다(beforeQid = 마지막 저장 때 진행 중이던 질의의 질의 ID, 없으면 false).
 -- 여기서는 길이와 줄바꿈만 미리 점검하고(한도는 서버와 같은 12자/40자), 지시문과 허용 문자 검수는 서버가 한다.
 -- 서버가 거부하면 그 뒤 끝난 답 레코드의 pe(사유 코드)/pm(문구)/pr(번호)로 알려 온다. 질문에는 싣지 않는다(서버가 저장소 값을 쓴다).
 ---------------------------------------------------------------------------
@@ -420,6 +420,7 @@ A.PERSONA_SAMPLES = {}
 local function personaDb()
   local db = A.DB()
   if type(db.persona) ~= "table" then db.persona = {} end
+  db.persona.afterSid, db.persona.afterQn = nil, nil   -- 질의 번호 기준 판정에 쓰던 키(읽는 곳 없음): 버린다. 지금은 beforeQid
   return db.persona
 end
 
@@ -442,7 +443,7 @@ function A.PersonaSet(name, style)
   if not sent then return false, "send" end
   local p = personaDb()
   p.name, p.style, p.pending, p.unconfirmed, p.at = name, style, true, true, A.Now()
-  p.afterSid, p.afterQn = A.sid, (A.state and A.state.qn) or 0   -- 이 번호보다 뒤에 보낸 질문의 답만 서버 확인으로 인정한다
+  p.beforeQid = A.PersonaInflightQid()   -- 이 질의(저장 전에 보낸 질문)의 답은 서버 확인으로 인정하지 않는다
   p.rejectMsg, p.rejectCode = nil, nil   -- 새로 보냈으니 이전 거부 문구는 지난 일이다(번호 seenReject 는 유지)
   return true
 end
@@ -454,7 +455,7 @@ function A.PersonaClear()
   if not sent then return false, "send" end
   local p = personaDb()
   p.name, p.style, p.pending, p.unconfirmed, p.at = nil, nil, true, true, A.Now()
-  p.afterSid, p.afterQn = A.sid, (A.state and A.state.qn) or 0
+  p.beforeQid = A.PersonaInflightQid()
   p.rejectMsg, p.rejectCode = nil, nil
   return true
 end
@@ -482,13 +483,18 @@ function A.PersonaRejected()
   return p.rejectCode, p.rejectMsg or "", p.seenReject
 end
 
--- 레코드의 질문(qid = <세션>-<번호>)이 마지막 저장 뒤에 보낸 것인가. 저장 때 번호를 기억하지 못했으면(이전 버전 저장값) 제한하지 않는다
+-- 저장하는 순간 진행 중인 질의의 질의 ID(28절). 질의는 한 번에 하나뿐이라(state.busy) 저장 전에 보냈는데 저장 뒤에 끝날 수 있는
+-- 질의는 이것 하나다. 없으면 false
+function A.PersonaInflightQid()
+  local S = A.state
+  return (type(S) == "table" and S.busy and type(S.q) == "table" and type(S.q.qid) == "string") and S.q.qid or false
+end
+
+-- 레코드의 질문이 마지막 저장 뒤에 보낸 것인가: 저장 때 진행 중이던 질의(beforeQid)의 레코드만 아니다.
+-- 그보다 앞서 끝난 질의의 레코드는 다시 읽지 않는다(다음 질의는 다른 질의 ID 로 슬롯을 읽는다)
 local function personaAfter(qid, p)
-  if type(p.afterQn) ~= "number" then return true end
-  local sid, n = string.match(type(qid) == "string" and qid or "", "^(%w+)%-(%d+)$")
-  if not sid then return false end
-  if sid ~= p.afterSid then return true end      -- 다른 세션(다시 불러온 뒤)이면 번호가 새로 시작해 저장 뒤의 질문이다
-  return tonumber(n) > p.afterQn
+  if type(qid) ~= "string" then return false end
+  return not (type(p.beforeQid) == "string" and qid == p.beforeQid)
 end
 
 -- 끝난 슬롯 레코드(ok/error)에 실려 온 서버 값으로 거울을 맞춘다. Query.lua 가 답을 받을 때마다 부른다.

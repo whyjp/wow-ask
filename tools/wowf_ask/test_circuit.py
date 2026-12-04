@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import circuit  # noqa: E402
 import claude_runner as cr  # noqa: E402
 import service as sv  # noqa: E402
-from test_service import BASE_Q, SID, Env  # noqa: E402
+from test_service import BASE_Q, SID, QC, Env  # noqa: E402
 
 FAIL = {"ok": False, "ms": 20000}
 SLOW = {"ok": True, "ms": 16000}
@@ -168,7 +168,7 @@ class ServiceBreakerTest(unittest.TestCase):
 
     def q(self):
         self.n += 1
-        self.e.frame("Q", **{**BASE_Q, "intent": "ask"}, text=f"질문{self.n}", qid=f"{SID}-{self.n}", slot=str(self.n))
+        self.e.frame("Q", **{**BASE_Q, "intent": "ask"}, text=f"질문{self.n}", qid=f"{QC}-{self.n:03d}", slot=str(self.n))
         self.e.settle()
 
     def logs(self):

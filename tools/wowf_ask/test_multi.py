@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import service as sv  # noqa: E402
 import slots as sl  # noqa: E402
-from test_service import BASE_Q, SID, Env, LuaRuntime, lua_load, read_slot  # noqa: E402
+from test_service import BASE_Q, SID, QC, Env, LuaRuntime, lua_load, read_slot  # noqa: E402
 
 ASK = {**BASE_Q, "intent": "ask"}
 
@@ -53,7 +53,7 @@ class MultiTest(unittest.TestCase):
         return e
 
     def ask(self, e, n=1, slot=1, text="질문", **kw):
-        e.frame("Q", **{**ASK, **kw}, text=text, qid=f"{SID}-{n}", slot=str(slot))
+        e.frame("Q", **{**ASK, **kw}, text=text, qid=f"{QC}-{n:03d}", slot=str(slot))
         e.svc.poll_once()
 
     def logs(self, e):
@@ -91,7 +91,7 @@ class MultiTest(unittest.TestCase):
         rows = self.costs(e)
         self.assertEqual(sorted(r["tier"] for r in rows), ["deep", "fast"])
         self.assertTrue(all("text" not in r for r in rows))
-        d = e.svc.get_query("AbCd12-1")
+        d = e.svc.get_query("K7R4XQ-001")
         self.assertEqual([(a["n"], a["tier"]) for a in d["answers"]], [(1, "fast"), (2, "deep")])
         self.assertEqual(set(d["answers"][0]), {"n", "tier", "ms", "lines", "cost_usd", "conf"})
         self.assertLess(d["answers"][0]["ms"], d["answers"][1]["ms"])
@@ -104,7 +104,7 @@ class MultiTest(unittest.TestCase):
                          [(1, "fast", False, ["deep"]), (2, "deep", True, [])])
         self.assertEqual(set(parts[0]), {"qid", "n", "tier", "ms", "conf", "cost_usd", "lines", "nlines", "final",
                                          "tiers_pending", "t"})
-        qs = [x for k, x in evs if k == "query" and x["qid"] == "AbCd12-1"]
+        qs = [x for k, x in evs if k == "query" and x["qid"] == "K7R4XQ-001"]
         self.assertIn("part", [x["status"] for x in qs])
         pq = [x for x in qs if x["status"] == "part"][0]
         self.assertEqual((pq["tiers_pending"], [a["tier"] for a in pq["answers"]]), (["deep"], ["fast"]))
@@ -141,7 +141,7 @@ class MultiTest(unittest.TestCase):
         self.assertEqual(fin["status"], "ok")
         if LuaRuntime:
             self.assertEqual([a["tier"] for a in fin["answers"]], ["deep"])
-        d = e.svc.get_query("AbCd12-1")
+        d = e.svc.get_query("K7R4XQ-001")
         self.assertEqual([(a["tier"], a["ok"]) for a in d["tier_runs"]], [("fast", False), ("deep", True)])
         self.assertEqual([a["tier"] for a in d["answers"]], ["deep"])
 
@@ -157,7 +157,7 @@ class MultiTest(unittest.TestCase):
             self.assertEqual([a["tier"] for a in fin["answers"]], ["fast"])
             self.assertEqual(fin["lines"], fin["answers"][0]["lines"])
         self.assertIn("자세한 답 시간 초과(빠른 답 유지)", self.logs(e))
-        d = e.svc.get_query("AbCd12-1")
+        d = e.svc.get_query("K7R4XQ-001")
         self.assertEqual((d["status"], d["err"], [a["tier"] for a in d["answers"]]), ("done", "deep_timeout", ["fast"]))
         self.assertFalse([k for k in e.cache.data if k.startswith("ask|")])   # fast 답은 캐시하지 않음
 
@@ -181,7 +181,7 @@ class MultiTest(unittest.TestCase):
 
     def test_preset_and_cache_hit_single(self):
         e = self.make(delay=0.1)
-        e.frame("Q", **BASE_Q, qid=f"{SID}-1", slot="1")
+        e.frame("Q", **BASE_Q, qid=f"{QC}-001", slot="1")
         e.settle()
         txt = read_slot(e.store.root, 1)
         self.assertIn('status = "ok"', txt)
@@ -203,7 +203,7 @@ class MultiTest(unittest.TestCase):
         e = self.make(delay=1.0, fast_delay=1.0)
         self.ask(e)
         time.sleep(0.2)
-        e.frame("GIVEUP", qid=f"{SID}-1", reason="cancel")
+        e.frame("GIVEUP", qid=f"{QC}-001", reason="cancel")
         e.svc.poll_once()
         e.svc.jobs.join()
         txt = read_slot(e.store.root, 1)
@@ -232,7 +232,7 @@ class MultiTest(unittest.TestCase):
 
     def test_preset_window_stays_12(self):
         e = self.make(delay=0.05)
-        e.frame("Q", **BASE_Q, qid=f"{SID}-1", slot="1")
+        e.frame("Q", **BASE_Q, qid=f"{QC}-001", slot="1")
         e.settle()
         self.assertEqual(slot_rec(e, 12)["status"], "ok")
         self.assertEqual(slot_rec(e, 13)["status"], "empty")

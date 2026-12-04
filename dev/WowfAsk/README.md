@@ -28,12 +28,12 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 **파일 위치를 바꾸면 TOC 의 파일 목록이 달라지므로 게임에서 `/reload` 만으로는 반영되지 않는다. 클라이언트를 다시 시작해야 한다.**
 
 ## v10.0 대화 스레드와 메모리 분리 (계약 24절, 26.2, 9.7) — 새 Lua 파일 없음
-- **스레드**: `tid` = 8자리 16진(무작위, pid 와 독립). 제목 ≤24자, 첫 질문에서 자동, 이름 바꾸기(항목 오른쪽 클릭 또는 더블클릭). 창 좌측에 **세로 대화 패널**(폭 160, `controls` 층)을 항상 보이고, 패널 바로 옆의 세로 접기 탭 `◀`/`▶`(펼침: 패널과 대화 영역 사이, 접힘: 창 좌측 가장자리)로 접을 수 있다(`WowfAskDB.thrCollapsed` 에 저장, 접히면 대화 영역이 전체 폭, 읽지 않은 다른 대화가 있으면 토글에 주황 점). 패널 위 `새 채팅`(빈 대화면 `새 채팅입니다` 알림만), 항목은 **최근 사용 순**(안내 `최근 사용 순 N/15`) = 읽지 않음 점, 제목, 마지막 시각, `삭제`(내용이 있는 대화에만 표시, 누르면 자체 확인 팝업 `WowfAskConfirm`: 삭제/취소. 블리자드 StaticPopup 은 애드온이 항목을 넣으면 기본 UI 가 오염될 수 있어 쓰지 않았다. 문구에는 이름을 직접 바꾼 제목만 넣는다), 활성 항목 강조, 창이 낮아 항목이 다 안 들어가면 휠로 넘김. 패널 맨 아래에는 `모든 대화 삭제` 버튼이 고정돼 있다(아래 **모든 대화 삭제**).
+- **스레드**: `tid` = 스레드 코드(대문자·숫자 6~7자, 질의 ID 앞부분, 무작위, pid 와 독립, 계약 28절). 제목 ≤24자, 첫 질문에서 자동, 이름 바꾸기(항목 오른쪽 클릭 또는 더블클릭). 창 좌측에 **세로 대화 패널**(폭 160, `controls` 층)을 항상 보이고, 패널 바로 옆의 세로 접기 탭 `◀`/`▶`(펼침: 패널과 대화 영역 사이, 접힘: 창 좌측 가장자리)로 접을 수 있다(`WowfAskDB.thrCollapsed` 에 저장, 접히면 대화 영역이 전체 폭, 읽지 않은 다른 대화가 있으면 토글에 주황 점). 패널 위 `새 채팅`(빈 대화면 `새 채팅입니다` 알림만), 항목은 **최근 사용 순**(안내 `최근 사용 순 N/15`) = 읽지 않음 점, 제목, 마지막 시각, `삭제`(내용이 있는 대화에만 표시, 누르면 자체 확인 팝업 `WowfAskConfirm`: 삭제/취소. 블리자드 StaticPopup 은 애드온이 항목을 넣으면 기본 UI 가 오염될 수 있어 쓰지 않았다. 문구에는 이름을 직접 바꾼 제목만 넣는다), 활성 항목 강조, 창이 낮아 항목이 다 안 들어가면 휠로 넘김. 패널 맨 아래에는 `모든 대화 삭제` 버튼이 고정돼 있다(아래 **모든 대화 삭제**).
 - **투명 모드**(내부 이름 ghost, 읽기 전용): 제목 줄 `투명 모드` 버튼(켜지면 `투명 해제`로 바뀐다) 또는 `/wask ghost`(= `/wfa ghost`, 별칭 `/wfa 투명`; 인자 `on`, `off`, `0.2~0.8`)로 켠다. **제목 줄과 현재 대화만 보인다.** 제목 줄은 그대로(알파 1, 마우스 켜짐, 제목 줄 자체가 `OnDragStart` 로 창을 옮긴다). 루트 프레임 알파는 건드리지 않고, 루트 배경 알파와 대화 영역의 알파만 낮추며, 제목 줄과 그 하위를 뺀 모든 프레임의 `EnableMouse`/휠/하이퍼링크를 끈다(원래 값은 기억해 두었다가 복원). 쓸 수 없는 UI는 숨긴다: 좌측 스레드 목록·접기 탭, 입력줄·`전송`·`i`·글자 수·빠른 질문 버튼 4개·전송 미리보기·슬롯/알림 줄·`리로드로 슬롯 복구`·크기 손잡이(`A.GhostChrome`; 빠른 질문 버튼·미리보기·패널은 `A.Layout` 이 모드에 맞춰 정한다). 대화 영역은 `A.ChatRect` 에서 투명 모드이면 x=PAD, 아래 여백=PAD 로 계산해 그 자리까지 넓힌다(말풍선 폭·스크롤바·진행 말풍선은 같은 `U.chatW/chatH` 를 따른다). 상태 줄은 숨긴다: 오류는 대화 안의 오류 말풍선으로 남고, 슬롯 경고는 전송할 수 없는 모드에서 의미가 없다. 숨긴 입력줄은 포커스를 갖지 않는다(켤 때 `ClearFocus`, 투명 중 `/wfa new` 도 `SetFocus` 안 함). 해제하면 숨긴 요소와 폭이 그대로 돌아오고 접힘 저장값(`thrCollapsed`)은 바꾸지 않는다. 투명 중 `기억` 패널은 열리지 않는다. 켤 때 채팅창에 `투명 모드: 제목 줄의 `투명 해제` 버튼 또는 /wfa ghost 로 해제`. 해제: 제목 줄 `투명 해제`, `/wfa ghost`, 실행 아이콘 왼쪽 클릭(오른쪽 클릭은 토글), 창 닫기. 켠 상태는 저장하지 않고 알파만 `WowfAskDB.ghostAlpha`(0.2~0.8로 보정)에 둔다. 보호 프레임이 아니라 전투 중에도 동작한다. 키 바인딩은 `Bindings.xml` 없이는 불가해 생략.
 - **진행 질의 1개**(busy 규칙 그대로). 질의 중 다른 대화로 옮겨도 폴링·진행 말풍선·타이머는 계속되고 결과는 질의를 시작한 대화(`q.tid`)에 들어간다. 보고 있지 않은 대화에 답이 오면 그 대화에 읽지 않음 표시.
 - **화면**: 대화를 바꾸면 말풍선 영역을 다시 그린다. 다른 대화의 말풍선 프레임은 숨겨 두었다가 돌아올 때 다시 쓰고, 지워진 메시지 것만 버린다. 스크롤 위치는 대화별로 기억한다(맨 아래였으면 맨 아래).
-- **저장**: `WowfAskDB.global`(대화 설정 `sendTid`, `memory`, `schema=10`, `migratedChat`), `threads[tid] = {id, title, created, updated, unread, auto, tn, turns = {{q, lines, refs, conf, src, ts, qid, cut}} ≤10}`, `order`(최근 사용 순, LRU: 그 대화에서 질문하거나 대화를 열면 맨 앞), `activeTid`. 기존 설정 키(`state`, `size`, `pos2` …)와 `chars[pid]` 는 제자리 유지. 상수는 `Chat/Chat.lua` 한 곳. 상한: 스레드 `A.THREAD_MAX`=15개(최근 사용한 15개만 유지; 새 대화로 16개째가 되면 가장 오래 사용하지 않은 대화를 지우고 알림 한 줄 + `THREAD del`, 활성 대화와 진행 중 질의의 대화는 지우지 않는다. 서비스 쪽 같은 값은 `tools/wowf_ask/memory.py` 의 `THREADS_MAX` 이고 `test_memory.py` 가 두 값이 같은지 확인한다), **화면 표시용** 턴 `A.THREAD_TURNS_SHOWN`=10개(영속 저장 턴 수, 사용자 지정이 없어 기존값; 11번째 질문이 생기면 가장 오래된 턴 삭제, 화면에서도. 모델로 보내는 이전 대화 4턴과 무관), 턴의 답 줄 합 3KB(넘으면 잘라 저장하고 끝에 `…`, `cut=true`), refs 8, 스레드 40KB, 전체 400KB. 시간 초과 폴백·중간 답·오류는 턴으로 저장하지 않는다. 복원된 답은 저장된 refs 만큼 링크, 없으면 평문.
-- **이전 형식 이전**: 처음 실행 때 `WowfAskDB.chat` 이 있으면 스레드 `이전 대화` 하나로 옮긴다(원본 `chat` 은 지우지 않고 한 버전 유지, `global.migratedChat`).
+- **저장**: `WowfAskDB.global`(대화 설정 `sendTid`, `memory`, `schema=10`, 저장 형식 버전 `msgIdV`, 최근 코드 `msgCodes`), `threads[tid] = {id, title, created, updated, unread, auto, tn, mseq, turns = {{q, lines, refs, conf, src, ts, qid, cut}} ≤10}`(`tid`: 스레드 코드, `mseq`: 마지막 일련번호, 턴의 `qid`: 그 답의 질의 ID, 계약 28절), `order`(최근 사용 순, LRU: 그 대화에서 질문하거나 대화를 열면 맨 앞), `activeTid`. 기존 설정 키(`state`, `size`, `pos2` …)와 `chars[pid]` 는 제자리 유지. 상수는 `Chat/Chat.lua` 한 곳. 상한: 스레드 `A.THREAD_MAX`=15개(최근 사용한 15개만 유지; 새 대화로 16개째가 되면 가장 오래 사용하지 않은 대화를 지우고 알림 한 줄 + `THREAD del`, 활성 대화와 진행 중 질의의 대화는 지우지 않는다. 서비스 쪽 같은 값은 `tools/wowf_ask/memory.py` 의 `THREADS_MAX` 이고 `test_memory.py` 가 두 값이 같은지 확인한다), **화면 표시용** 턴 `A.THREAD_TURNS_SHOWN`=10개(영속 저장 턴 수, 사용자 지정이 없어 기존값; 11번째 질문이 생기면 가장 오래된 턴 삭제, 화면에서도. 모델로 보내는 이전 대화 4턴과 무관), 턴의 답 줄 합 3KB(넘으면 잘라 저장하고 끝에 `…`, `cut=true`), refs 8, 스레드 40KB, 전체 400KB. 시간 초과 폴백·중간 답·오류는 턴으로 저장하지 않는다. 복원된 답은 저장된 refs 만큼 링크, 없으면 평문.
+- **저장 형식 버전**: `global.msgIdV` 가 다르면 대화 기록(`threads`, `order`, `activeTid`, `chat`)을 옮기지 않고 버린다. 설정은 유지한다(`Chat/MsgId.lua` `A.MsgIdStoreCheck`, 계약 28.2).
 - **대화 지우기 제거**: 제목 줄의 `대화 지우기` 버튼과 `/wfa clear`(`A.ResetChat`, `A.ChatClear`)는 없앴다. 대화는 스레드 단위이므로 좌측 패널의 `삭제`(확인 팝업)이 그 역할을 하고, 서비스에는 `THREAD del`로 알린다. 빈 스레드에서 새 채팅은 기존 규칙(`새 채팅입니다`)대로다. **모든 대화 삭제**(계약 24.6): 좌측 패널 맨 아래 고정 버튼 `모든 대화 삭제`. 내용 있는 대화가 하나도 없으면 회색(툴팁 `삭제할 대화가 없습니다`). 누르면 개별 삭제와 같은 확인 팝업(`정말 지울까요? 대화 N개를 모두 삭제합니다.` + `설정, 페르소나, 기억 탭 정보는 그대로 둡니다.`, 질의 중이면 `진행 중인 질문은 취소됩니다.`, 버튼 `모두 삭제`/`취소`)이 뜨고, `모두 삭제`를 누르면 진행 중 질의를 취소(GIVEUP)한 뒤 스레드마다 `THREAD del` 을 보내고(`대화 구분 전송`이 켜져 있을 때만 보내며, 그때만 서비스의 스레드 파일도 지워진다) 빈 새 대화 하나로 시작한다. N 은 내용 있는 대화 수(빈 새 채팅은 세지 않음), 알림 `대화 N개를 삭제했습니다.` 팝업 높이는 문구 높이(`GetStringHeight`)에 맞추고, 재지 못하면 줄마다 두 줄로 접힌다고 보고 잡는다. 대화 목록의 대화만 지우고 설정(`global`), 페르소나, `chars`(기억 탭), 창 위치·크기, 접힘 상태는 그대로다. `/wfa clearall` 은 확인 없이 같은 동작(내용 있는 대화가 없으면 알림 `삭제할 대화가 없습니다`).
 - **설정(설정 창 기억 탭)**: `대화 기억`(기본 켜짐; 끄면 Q 에 `nomem=1`) + 안내 `켜면 같은 대화의 최근 4턴(질문과 답 요약)이 답변 생성을 위해 전송되고, 대화는 최근 사용한 15개만 이 PC에 최대 30일 저장됩니다. 원격 저장소로 올리지 않습니다.`, `대화 구분 전송`(기본 켜짐; 끄면 Q 에 tid/tn 을 넣지 않고 THREAD 를 보내지 않으며 RESET 은 빈 payload).
 - 이전 대화 본문은 Q 로 보내지 않는다. 서비스가 이 PC 의 스레드 메모리(L1)에서 최근 4턴을 조립한다(26.1~26.2). 애드온은 미리보기에 `이전 대화 N턴 포함`(대화 기억 켜짐, N = min(그 대화의 저장 턴 수, `A.HIST_SEND_MAX`=4)) 또는 `대화 기억 끔` 을 보인다.
@@ -108,8 +108,12 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 - 종족, 진영, 직업, 레벨
 - 위치·상태(항상 보낸다. 게임이 값을 주지 않으면 그 항목만 빠지고, 프레임이 3500바이트를 넘으면 착용 아이템, 퀘스트, 전문기술 순으로 줄인다): 지역과 하위 지역, 지도 ID와 좌표, 경험치(%와 현재/필요 값), 미사용 특성 수, 전문화, 파티 형태(솔로·파티·공격대), 전투 중 여부, 전문기술 이름과 숙련도, 퀘스트 로그의 퀘스트(ID, 레벨, 완료 여부, 제목 30자, 최대 15개), 평균 장비 레벨, 착용 아이템 ID
 - 사용자가 쓴 질문
+- 저장된 플레이어 상태 중 모델이 도구로 읽은 것(아래 문단, 계약 17절)
+- 게임 API 호출 결과(허용 규칙을 통과한 읽기 전용 API만, 설정 `게임 API 호출 허용`, 기본 켜짐, 계약 18절)
 
-캐릭터명, 서버명, 길드, 파티원 이름, 골드, 가방·은행 인벤토리, 채팅, 계정 정보는 읽지도 보내지도 않는다. 위치·상태 정보는 켜고 끄는 옵션 없이 항상 보낸다. 창의 `전송:` 미리보기 줄이 실제 전송 내용과 같은 테이블에서 만들어진다.
+Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, 골드, 가방·은행 인벤토리, 채팅, 계정 정보가 없다. 위치·상태 정보는 켜고 끄는 옵션 없이 항상 보낸다. 창의 `전송:` 미리보기 줄이 실제 전송 내용과 같은 테이블에서 만들어진다.
+
+저장된 플레이어 상태(`STATE`, 계약 17절)는 따로 보낸다. 게임 API로 얻는 게임 데이터 카테고리는 골드(`money`), 가방(`bags`), 화폐(`currency`)를 포함해 모두 기본 켜짐이다. 근거는 사용자 결정(게임 데이터의 LLM 질의는 사용자 동의로 간주)이다. 이 데이터는 이 PC의 로컬 백엔드에만 저장하고 원격 저장소로 올리지 않으며, 답을 만들 때 모델이 `player_state` 도구로 읽는다. 기억 탭에서 카테고리별로 끌 수 있다. 계정 ID, GUID 원문, 인증 정보, API 키, 캐릭터명, 서버명, 길드, 파티원 이름, 채팅은 어느 카테고리도 읽거나 보내지 않는다 `[관찰]`(`State/State.lua` 수집기 22개 확인. 캐릭터는 GUID의 FNV-1a 해시 `pid`로만 구분).
 
 ## 파일
 | 파일 | 역할 |
@@ -120,7 +124,7 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 | `Core/Meta.lua` | 질의 수집(`CollectQuery`), Q 필드 생성, 3500바이트 맞추기(`FitQuery`), 한국어 미리보기 |
 | `Core/Integrations.lua` | 외부 애드온 연동 어댑터(`A.Integrations`). 갓존슨 어댑터: 지도 버튼 클릭 시 표준 웨이포인트 뒤에 `GJCompanion.NavigateMapLocation` 호출, `/wask gj`. Questie 어댑터(갓존슨이 없거나 꺼졌을 때): 퀘스트 버튼 클릭 시 `C_QuestLog.AddQuestWatch`, `/wask questie`. Leatrix Maps 는 감지만(`/wask leatrix [on|off]` 저장, 효과 없음). 설정 화면은 `UI/Settings.lua`. 계약은 `docs/31-godjohnson-integration.md` |
 | `Query/Query.lua` | 슬롯 API, 시작 시 슬롯 스캔, HELLO, 질의·적응형 폴링·GIVEUP, history/medianMs, reloadProbe |
-| `Chat/Chat.lua` | 대화 스레드(v10.0)와 메시지 모델(user/bot/pending/error), 스레드별 턴 10개 저장·복원, 이전 형식 이전 |
+| `Chat/Chat.lua` | 대화 스레드(v10.0)와 메시지 모델(user/bot/pending/error), 스레드별 턴 10개 저장·복원 |
 | `Chat/Refs.lua` | 참조 토큰 `{s:ID}/{i:ID}/{q:ID}` 치환, 한글 이름 해석(비동기), NAMES 프레임, 이름 사전 |
 | `State/State.lua` | **v5.0 신규(TOC 추가 → 게임 재시작 필요)**. pid, 상태 카테고리 수집기, STATE 프레임, 이벤트 버전, 접속 밀기, want, 비행 경로 누적 |
 | `Query/RpcDeny.lua` | **생성 파일**(`python -X utf8 tools/wowf_ask/gen_rpc_deny.py`, 입력 `data/ask/api/deny_extra.json`). R10 대체 거부 목록(`WowfAsk.RPC_DENY`). TOC에서 `Query/Rpc.lua` 앞 → 게임 재시작 필요 |
@@ -160,7 +164,7 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 - **pump**: `HELLO`와 `Q` 직후에만 보낸다. 14줄이며, 각 줄은 `WFA|1|<sid>|<seq>|PUMP|n=<i>;pad=xxx…` 형식이고 **payload(`n=…;pad=…`)가 정확히 3900바이트**다.
 - **보내는 프레임**:
   - `HELLO`: 첫 `PLAYER_ENTERING_WORLD` 2초 뒤. 필드는 `build`, `slots=256`, `ver`, `slots_loaded`, `t_epoch`. 이전 세션 기록이 있으면 `reload_before`, `reload_after`를 더한다.
-  - `Q`: 기본 필드 `qid`(`<sid>-<n>`), `intent`, `race`, `faction`, `class`, `level`, `locale`, `slot`, `t_epoch`. 여기에 `text`(ask일 때)와 메타 필드가 붙는다.
+  - `Q`: 기본 필드 `qid`(질의 ID `<스레드 코드>-<일련번호>`, 예: `K7R4XQ-001`, 계약 28절), `intent`, `race`, `faction`, `class`, `level`, `locale`, `slot`, `t_epoch`. 여기에 `text`(ask일 때)와 메타 필드가 붙는다.
   - `GIVEUP`: `qid`, `reason`(`timeout`/`slots`/`cancel`).
 - **메타 필드**: zone, subzone, mapid, x, y, xp, xpc, xpm(현재 경험치와 이번 레벨 필요 경험치, 정수 짝, v13.5), talents, spec, group, combat, profs, quests. 값이 없거나 불확실하면 필드를 생략한다(빈 문자열도 보내지 않는다). 프레임이 3500바이트를 넘으면 quests, profs, text 순으로 줄인다.
 
@@ -249,7 +253,7 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 ## v6.0 게임 API 프록시 (계약 18.1, 18.2, 18.5)
 - **새 파일**: `Query/Rpc.lua`를 TOC(`State/State.lua` 다음, `UI/Kit.lua` 앞)에 추가했다. **클라이언트를 재시작해야 로드된다.**
 - **슬롯 풀 256**: `A.SLOT_COUNT = 256`(`WowfAskSlot001..256`)이다. HELLO는 `slots=256`, 남은 슬롯 표시는 `N/256`이다. 소진·복구 문구는 그대로다.
-- **설정**: 설정 창 기억 탭의 `게임 API 호출 허용`(`WowfAskDB.state.rpc`, 기본 꺼짐)이다. 켜면 Q에 `rpc=1`이 붙고, 미리보기에 `게임 API 호출 허용`이 나온다. 꺼져 있으면 call 슬롯을 받아도 모두 `ok=0;err=denied`로 답하고 실행하지 않는다.
+- **설정**: 설정 창 기억 탭의 `게임 API 호출 허용`(`WowfAskDB.state.rpc`, 기본 켜짐)이다. 값이 없으면 켜짐이고, 사용자가 끈 값(`false`)이 저장돼 있으면 그 값을 쓴다(`A.RpcEnabled` = `rpc ~= false`). 켜져 있으면 Q에 `rpc=1`이 붙고, 미리보기에 `게임 API 호출 허용`이 나온다. 켜져 있어도 허용 규칙(`A.RpcAllowed`)을 통과한 읽기 전용 API만 실행한다. 식별 계통(공격대·전리품·소환·청원·누구·차단 목록 이름, 매크로, 채널, 툴팁 등)은 차단 접두, 조회 함수 이름의 식별 낱말(`ident_name`), 생성 목록 `RPC_DENY_IDENT`(`identity_field`)로, CVar는 허용 목록 `A.RPC_CVAR_ALLOW`로 거른다(계약 18.2, `tools/wowf_ask/API_RULES.md`). 목록 방식이라 새로 발견되는 식별 API가 통과할 수 있다 `[미검증]`. 켜져 있으면 폴링은 `A.RpcPollTimes()`(2, 5, 8, 11, 14초 뒤 일반 스케줄, 47회)를 쓴다. 꺼져 있으면 call 슬롯을 받아도 모두 `ok=0;err=denied`로 답하고 실행하지 않는다.
 - **허용 규칙**: `A.RpcAllowed(api, args, n)`. `tools/wowf_ask/api_catalog.py`의 `is_allowed(full, entry=None, args)`를 같은 순서로 옮겼다.
   - 검사 순서: 형식 → 금지 경로 → 이름 접두 → 차단 목록(전체 이름, 함수 이름 순) → Unit+Name → 인자(타입, 문자열 80자, 숫자 배열 20개, Unit 함수는 첫 인자가 player/pet, 다른 유닛·GUID 문자열 거부)
   - reason 문자열까지 같고, 테스트가 64개 입력 표로 Python 기준 구현과 대조한다.
@@ -320,8 +324,9 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
   - `NumTaxiNodes`/`TaxiNodeGetType`(CURRENT/REACHABLE)/`TaxiNodeName`으로 보강한다. 같은 이름이 있으면 그 ID를 쓰고, 없으면 `n:<이름>` 키로 저장한다.
   - 저장본은 누적되며 접속할 때 전송한다.
 - **UI**: 헤더의 `기억` 버튼을 누르면 설정 창이 기억 탭으로 열린다.
-  - 카테고리 21개(1단계 11개는 켜짐, 2단계 10개는 꺼짐, 2단계 이름 옆에 `(선택)`)와 `마지막 전송`(방금 / N분 전)을 보여 준다.
+  - 카테고리 22개(1단계 12개, 2단계 10개. 모두 기본 켜짐)와 `마지막 전송`(방금 / N분 전)을 보여 준다.
   - `지금 모두 보내기` 버튼은 전투 중 비활성이다.
+  - 기본값과 저장된 선택 `[관찰]`: `A.StateSettings()`는 `WowfAskDB.state.enabled`에 값이 없는 카테고리만 `true`로 채우고, 채운 값은 SavedVariables에 저장된다. `WowfAskDB.state.defaultsV`가 없거나 2보다 작은 저장본은 한 번만 2단계 10개를 `true`로 바꾸고 `defaultsV = 2`를 저장한다(`A.STATE_DEFAULTS_V`). 1단계 `false`는 사용자가 끈 값이라 두고, 이전 뒤 다시 끈 2단계 값도 그대로 둔다. `게임 API 호출 허용`, `대화 기억`, `대화 구분 전송`은 처음 실행 때 값을 채우지 않으므로, 사용자가 끈 적이 없으면 기존 설치본에서도 켜짐이다.
   - 안내 문구로 개인 저장 범위와 비행 경로 갱신 방법을 표시한다.
 
 ## v4.0 답변 한도, NPC 위치, 지도 바로가기 (계약 16절)

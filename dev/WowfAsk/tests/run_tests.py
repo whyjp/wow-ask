@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import argparse
+import collections
 import json
 import os
 import re
@@ -153,6 +154,11 @@ def boot(m, sv=None):
     m.advance(2.5)
 
 
+def rpc_off(m):
+    """게임 API 호출 허용은 기본 켜짐(18.5)이다. 일반 폴링 스케줄(25.4)이나 denied 를 시험하는 시나리오는 사용자가 끈 것처럼 false 를 저장한다."""
+    A(m).StateSettings().rpc = False
+
+
 def ask_click(m, which):
     u = A(m).ui
     b = u.chips[which] if which in ("hunt", "growth", "ex1", "ex2") else u[which]
@@ -250,6 +256,7 @@ def sc_hunt_growth():
     be = Backend(default={"delay": 20.0})
     m = new_mock("hunt_growth", be)
     boot(m)
+    rpc_off(m)   # 일반 스케줄(25.4)과 슬롯 6개를 본다. 기본(RPC 켜짐) 스케줄은 memory_defaults
     m.slash("")
     check("hunt_growth: /wask 로 창 열림", A(m).ui.frame._shown is True)
     times = [float(x) for x in A(m).PollTimes().values()]
@@ -290,7 +297,8 @@ def sc_hunt_growth():
     check("hunt_growth: 폴링 시각은 medianMs 와 무관(적응형 폐지, 25.4)", times2 == exp_times, str(times2[:4]))
     ask_click(m, "growth")
     q = frames(m, "Q")
-    check("hunt_growth: 두 번째 Q slot=7 (이어쓰기), qid -2", q[-1]["fields"]["slot"] == "7" and q[-1]["fields"]["qid"].endswith("-2"))
+    check("hunt_growth: 두 번째 Q slot=7 (이어쓰기), qid 같은 코드 -002", q[-1]["fields"]["slot"] == "7"
+          and q[-1]["fields"]["qid"] == q[0]["fields"]["qid"][:-3] + "002")
     wait_idle(m)
     check("hunt_growth: growth 완료 (2~18 empty, 22 ok) -> nextSlot 13", U(S(m).statusText) == "완료" and S(m).nextSlot == 13,
           f"{U(S(m).statusText)} {S(m).nextSlot}")
@@ -310,9 +318,10 @@ def sc_cache():
     wait_idle(m)
     check("cache: 2초 폴에서 완료", U(S(m).statusText) == "완료" and S(m).nextSlot == 2 and m.now_s - t0 < 2.5)
     check("cache: '캐시' 표시 + 신뢰도 낮음 + '근거가 약합니다'", "캐시" in bubble_text(m, "meta") and "낮음" in bubble_text(m, "meta") and bubble_text(m, "warn") == "근거가 약합니다")
-    sid = U(A(m).sid)
-    check("cache: 메타 줄 끝에 질의 ID(대시보드와 같은 <sid 앞 6자>-<n>)",
-          bubble_text(m, "meta").endswith(" · ID " + sid[:6] + "-1"), bubble_text(m, "meta"))
+    # 계약 28절: 말풍선의 ID 는 Q 의 qid(질의 ID <스레드 코드>-001) 그대로다(대시보드·기록도 같은 값)
+    qid = frames(m, "Q")[-1]["fields"].get("qid", "")
+    check("cache: 메타 줄 끝에 질의 ID(= Q 의 qid, <스레드 코드>-001)",
+          MSGID_RE.match(qid) is not None and qid.endswith("-001") and bubble_text(m, "meta").endswith(" · ID " + qid), bubble_text(m, "meta"))
     common("cache", m)
 
 
@@ -338,6 +347,7 @@ def sc_timeout():
     be = Backend(default={"none": True})
     m = new_mock("timeout", be)
     boot(m)
+    rpc_off(m)
     m.slash("")
     tq = m.now_s - m.t0
     ask_click(m, "hunt")
@@ -585,6 +595,7 @@ def sc_cancel():
     print("[cancel] /wask cancel: GIVEUP reason=cancel")
     m = new_mock("cancel", Backend(default={"none": True}))
     boot(m)
+    rpc_off(m)
     m.slash("hunt")
     m.advance(5)
     m.slash("cancel")
@@ -1876,8 +1887,9 @@ def sc_state_push():
     fr = frames(m)
     cats = [f["fields"]["cat"] for f in fr if f["kind"] == "STATE"]
     sent = list(dict.fromkeys(cats))
-    check("state: 1단계 중 가능한 카테고리만 전송(talents 불가 -> 생략, 2단계 없음)",
-          sent == ["quests", "quest_pois", "quests_done", "taxi", "skills", "spells", "equipment", "stats", "reputation", "group", "buffs"], str(sent))
+    check("state: 가능한 카테고리만 전송(talents 불가 -> 생략), 2단계도 기본 켜짐(mock 에 API 가 있는 bags, money, recipes)",
+          sent == ["quests", "quest_pois", "quests_done", "taxi", "skills", "spells", "equipment", "stats", "reputation", "group", "buffs",
+                   "bags", "money", "recipes"], str(sent))
     # 묶음(카테고리 1개) 뒤 pump 14줄, 묶음 사이 2초
     ok_pump, times = True, []
     for i, f in enumerate(fr):
@@ -1888,11 +1900,11 @@ def sc_state_push():
                 j += 1
             if j < len(fr) and fr[j]["kind"] != "PUMP" and fr[j]["kind"] != "STATE":
                 ok_pump = False
-    check("state: 4개씩 묶음, 묶음당 pump 1회(HELLO 1 + 묶음 3)", ok_pump and sum(1 for f in fr if f["kind"] == "PUMP") == 14 * (1 + 3),
+    check("state: 4개씩 묶음, 묶음당 pump 1회(HELLO 1 + 묶음 4: 카테고리 14개)", ok_pump and sum(1 for f in fr if f["kind"] == "PUMP") == 14 * (1 + 4),
           str(sum(1 for f in fr if f["kind"] == "PUMP")))
     gaps = [f["kind"] for f in fr if f["kind"] in ("STATE", "PUMP")]
     batches = [c for c in "".join("S" if k == "STATE" else "P" for k in gaps).split("P") if c]
-    check("state: 묶음 사이 STATE 가 연속(카테고리마다 pump 없음)", len(batches) == 3, str([len(b) for b in batches]))
+    check("state: 묶음 사이 STATE 가 연속(카테고리마다 pump 없음)", len(batches) == 4, str([len(b) for b in batches]))
     q = state_data(m, "quests")
     check("state: quests 레코드 id,lv,done,zone,title,obj (헤더 zone, ,/~ 공백 치환, 목표 요약)",
           q[0] == ["102", "9", "0", "듀로타", "가시덩굴 골짜기 토벌", "멧돼지 0/8; 가죽  0/4"] and q[1][:4] == ["103", "10", "1", "듀로타"]
@@ -1903,7 +1915,8 @@ def sc_state_push():
     check("state: stats/reputation/spells/buffs/group", ["sta", "23"] in state_data(m, "stats") and any(r[:4] == ["76", "5", "1500", "6000"] for r in state_data(m, "reputation"))
           and ["6603"] in state_data(m, "spells") and ["2001", "d"] in state_data(m, "buffs") and ["n", "0"] in state_data(m, "group"),
           str(state_data(m, "reputation")))
-    check("state: 2단계(bags/money) 기본 꺼짐, GetMoney 미호출", not state_frames(m, "bags") and "GetMoney" not in list(m.mock.forbidden.values()))
+    check("state: 2단계(bags/money) 기본 켜짐 전송", ["2589", "10"] in state_data(m, "bags") and state_data(m, "money") == [["98765"]],
+          str((state_data(m, "bags"), state_data(m, "money"))))
     st = state_frames(m, "quests")[0]["fields"]
     check("state: STATE 필드 pid,cat,v,t,part,data", list(st.keys()) == ["pid", "cat", "v", "t", "part", "data"] and st["pid"] == pid and st["part"] == "1/1")
     check("state: 어떤 줄에도 GUID 없음", all("Player-4321" not in ln for ln in m.lines))
@@ -1950,6 +1963,7 @@ def sc_state_combat_want():
     be = Backend(default={"delay": 0.5, "want": ["quests", "money", "bogus", "stats"]})
     m = new_mock("state_cw", be, combat=True)
     boot(m)
+    A(m).StateSettings().enabled["money"] = False   # 사용자가 끈 카테고리 -> want 에 off=1
     m.advance(30)
     check("state_cw: 전투 중에는 STATE 없음", not state_frames(m))
     m.mock.combat = False
@@ -2052,7 +2066,7 @@ def sc_state_panel():
     u.memBtn.Click(u.memBtn)
     check("state_panel: 패널 열림, 카테고리 22줄(1단계 12 + 2단계 10)", u.mem._shown is True and len(u.memRows) == 22)
     rows = {U(r.cat.name): r for r in [u.memRows[i] for i in range(1, len(u.memRows) + 1)]}
-    check("state_panel: 1단계 켜짐, 2단계(money) 꺼짐", rows["quests"].check._checked is True and rows["money"].check._checked is False)
+    check("state_panel: 1단계 켜짐, 2단계(money)도 기본 켜짐", rows["quests"].check._checked is True and rows["money"].check._checked is True)
     rows["quests"].check.Click(rows["quests"].check)
     check("state_panel: 체크 끄면 설정 저장", m.to_py(m.g.WowfAskDB)["state"]["enabled"]["quests"] is False)
     m.mock.combat = True
@@ -2065,9 +2079,121 @@ def sc_state_panel():
     m.advance(10)
     sent = {f["fields"]["cat"] for f in state_frames(m)[n0:]}
     check("state_panel: 지금 모두 보내기 -> 켜진 카테고리만", "quests" not in sent and "stats" in sent, str(sent))
-    check("state_panel: 마지막 전송 시각 표시", text(rows["stats"].when) == "방금" and text(rows["money"].when) == "-")
+    check("state_panel: 마지막 전송 시각 표시(보낸 적 없는 talents 는 '-')", text(rows["stats"].when) == "방금" and text(rows["talents"].when) == "-")
     check("state_panel: 패널이 창 안(기본 크기)", u.setW <= u.w - 24 and u.setH <= u.h - 64 and u.setTab == "memory")
     common("state_panel", m)
+
+
+def sc_memory_defaults():
+    print("[memory_defaults] 기억 탭 기본값: 카테고리 22개, 게임 API 호출 허용, 대화 기억, 대화 구분 전송 모두 켜짐. 저장된 false 는 보존")
+    m = new_mock("memory_defaults", Backend(default={"delay": 0.5}))
+    boot(m)
+    m.slash("")
+    u = A(m).ui
+    A(m).ToggleMemory()
+    rows = {U(r.cat.name): r for r in [u.memRows[i] for i in range(1, len(u.memRows) + 1)]}
+    tier2 = [U(c.name) for c in [A(m).STATE_CATS[i] for i in range(1, len(A(m).STATE_CATS) + 1)] if c.tier == 2]
+    check("memory_defaults: 2단계 10개 = bags money currency recipes instances mounts pets achievements explored bind",
+          tier2 == ["bags", "money", "currency", "recipes", "instances", "mounts", "pets", "achievements", "explored", "bind"], str(tier2))
+    check("memory_defaults: 카테고리 22개 모두 체크(1·2단계)", len(rows) == 22 and all(r.check._checked is True for r in rows.values()),
+          str([k for k, r in rows.items() if r.check._checked is not True]))
+    check("memory_defaults: 모두 기본 켜짐이라 2단계 '(선택)' 표시 없음", text(rows["money"].label) == "소지금" and text(rows["quests"].label) == "진행 중 퀘스트"
+          and all("(선택)" not in text(r.label) for r in rows.values()))
+    check("memory_defaults: rpcCheck, threadMemCheck, sendTidCheck 모두 체크",
+          u.rpcCheck._checked is True and u.threadMemCheck._checked is True and u.sendTidCheck._checked is True)
+    st = db_of(m)["state"]
+    check("memory_defaults: 초기화는 카테고리 22개를 true 로 SV 에 채우고 defaultsV=2, rpc 는 채우지 않음",
+          len(st["enabled"]) == 22 and all(v is True for v in st["enabled"].values()) and "rpc" not in st and st.get("defaultsV") == 2,
+          str((st.get("rpc"), st.get("defaultsV"))))
+    g = db_of(m).get("global") or {}
+    check("memory_defaults: 대화 기억/구분 전송은 SV 에 값을 채우지 않음(값이 없으면 켜짐)", "memory" not in g and "sendTid" not in g, str(g))
+    A(m).ToggleMemory()
+    u.info.Click(u.info)
+    ask_click(m, "hunt")
+    q = frames(m, "Q")[0]["fields"]
+    check("memory_defaults: Q rpc=1, tid 포함, nomem 없음, RPC 폴링 스케줄", q.get("rpc") == "1" and "tid" in q and "nomem" not in q
+          and [float(x) for x in A(m).state.lastSchedule.values()] == [float(x) for x in A(m).RpcPollTimes().values()], str(q))
+    rt = [float(x) for x in A(m).RpcPollTimes().values()]
+    check("memory_defaults: 기본 스케줄(RPC) 2,5,8,11,14 뒤 일반 스케줄, 폴 47회(윈도우 48 안)", rt[:6] == [2, 5, 8, 11, 14, 18] and rt[-1] == 300 and len(rt) == 47, str(len(rt)))
+    check("memory_defaults: 미리보기 '게임 API 호출 허용'", "게임 API 호출 허용" in ui(m, "preview"), ui(m, "preview"))
+    wait_idle(m)
+    m.advance(60)
+    check("memory_defaults: 2단계 money/bags 기본 전송(코퍼, itemID,count)", state_data(m, "money") == [["98765"]]
+          and ["2589", "10"] in state_data(m, "bags") and m.mock.moneyHits >= 1, str((state_data(m, "money"), state_data(m, "bags"))))
+    gold = [f["kind"] for f in frames(m) if "98765" in f["payload"]]
+    check("memory_defaults: 골드(98765)는 STATE 프레임에만, Q 메타/HELLO 에는 없음",
+          gold and set(gold) == {"STATE"} and all("98765" not in f["payload"] for f in frames(m) if f["kind"] in ("Q", "HELLO")), str(gold))
+    check("memory_defaults: Q sv 는 1단계만(2단계 money 없음)", "money" not in q.get("sv", "") and "quests:" in q.get("sv", ""), q.get("sv"))
+    # 저장된 선택(false) 보존: 사용자가 끈 값은 재접속 뒤에도 그대로
+    A(m).StateSettings().enabled["money"] = False
+    A(m).StateSettings().enabled["quests"] = False
+    rpc_off(m)
+    A(m).ThreadStore()["global"]["memory"] = False
+    A(m).ThreadStore()["global"]["sendTid"] = False
+    sv = sv_source(m)
+    common("memory_defaults", m)
+    m2 = new_mock("memory_defaults", Backend(default={"delay": 0.5}), keep_work=True, slots=False)
+    m2.boot(sv)
+    m2.advance(60)
+    m2.slash("")
+    u2 = A(m2).ui
+    A(m2).ToggleMemory()
+    rows2 = {U(r.cat.name): r for r in [u2.memRows[i] for i in range(1, len(u2.memRows) + 1)]}
+    check("memory_saved: 저장된 false(money, quests) 보존, 나머지 켜짐",
+          rows2["money"].check._checked is False and rows2["quests"].check._checked is False and rows2["bags"].check._checked is True
+          and sum(1 for r in rows2.values() if r.check._checked is True) == 20)
+    check("memory_saved: rpc/대화 기억/구분 전송 false 보존",
+          u2.rpcCheck._checked is False and u2.threadMemCheck._checked is False and u2.sendTidCheck._checked is False)
+    n0 = len(state_frames(m2))
+    A(m2).StateSendAll()   # 30분 재전송 창과 무관하게 켜진 카테고리를 모두 보낸다
+    m2.advance(20)
+    sent = {f["fields"]["cat"] for f in state_frames(m2)[n0:]}
+    check("memory_saved: 지금 모두 보내기 -> 꺼진 money/quests 만 빠지고 bags/stats 는 전송, GetMoney 미호출",
+          "bags" in sent and "stats" in sent and "money" not in sent and "quests" not in sent and m2.mock.moneyHits == 0, str(sorted(sent)))
+    A(m2).StateSettings().enabled["money"] = True   # 대조군: 켜면 같은 경로로 money 가 나간다
+    n1 = len(state_frames(m2))
+    A(m2).StateSendAll()
+    m2.advance(20)
+    check("memory_saved: 대조군 money 켜면 지금 모두 보내기에 money 포함", "money" in {f["fields"]["cat"] for f in state_frames(m2)[n1:]}
+          and m2.mock.moneyHits >= 1)
+    A(m2).StateSettings().enabled["money"] = False
+    A(m2).ToggleMemory()
+    ask_click(m2, "hunt")
+    q2 = frames(m2, "Q")[0]["fields"]
+    check("memory_saved: Q 에 rpc 없음, nomem=1, tid 없음", "rpc" not in q2 and q2.get("nomem") == "1" and "tid" not in q2, str(q2))
+    wait_idle(m2)
+    common("memory_saved", m2)
+    # 일회성 이전: defaultsV 가 없는 저장본(2단계 false, 1단계 일부 false) -> 2단계만 켬, 플래그, 두 번째 로드에서 다시 끈 값 유지
+    m3 = new_mock("memory_migrate", Backend())
+    boot(m3)
+    st3 = A(m3).StateSettings()
+    for c in [A(m3).STATE_CATS[i] for i in range(1, len(A(m3).STATE_CATS) + 1)]:
+        if c.tier == 2:
+            st3.enabled[c.name] = False
+    st3.enabled["quests"] = False
+    st3.enabled["stats"] = False
+    st3.defaultsV = None
+    sv3 = sv_source(m3)
+    check("memory_migrate: 준비한 옛 저장값에 defaultsV 없음, money false", "defaultsV" not in db_of(m3)["state"]
+          and db_of(m3)["state"]["enabled"]["money"] is False)
+    m4 = new_mock("memory_migrate", Backend(), keep_work=True, slots=False)
+    m4.boot(sv3)
+    m4.advance(10)   # 상태 전송(8초)이 StateSettings 를 부른다
+    en4 = db_of(m4)["state"]["enabled"]
+    tier2 = [U(c.name) for c in [A(m4).STATE_CATS[i] for i in range(1, len(A(m4).STATE_CATS) + 1)] if c.tier == 2]
+    check("memory_migrate: 2단계 10개 true 로 이전, 1단계 false(quests, stats) 유지, defaultsV=2",
+          all(en4[n] is True for n in tier2) and en4["quests"] is False and en4["stats"] is False and en4["skills"] is True
+          and db_of(m4)["state"]["defaultsV"] == 2, str({k: v for k, v in en4.items() if v is not True}))
+    A(m4).StateSettings().enabled["money"] = False   # 이전 뒤 사용자가 다시 끔
+    sv4 = sv_source(m4)
+    common("memory_migrate", m4)
+    m5 = new_mock("memory_migrate", Backend(), keep_work=True, slots=False)
+    m5.boot(sv4)
+    m5.advance(10)   # 상태 전송(8초)이 StateSettings 를 부른다
+    en5 = db_of(m5)["state"]["enabled"]
+    check("memory_migrate: 두 번째 로드는 이전하지 않음(다시 끈 money false 유지, 나머지 2단계 true)",
+          en5["money"] is False and en5["bags"] is True and en5["quests"] is False and db_of(m5)["state"]["defaultsV"] == 2)
+    common("memory_migrate2", m5)
 
 
 # ---------------------------------------------------------------------------- 게임 API 프록시
@@ -2087,6 +2213,13 @@ RULE_VECTORS = [
     ("CountItems", []), ("LookupThing", []), ("DoesSpellExist", [116]), ("FindSpellBookSlotBySpellID", [116]),
     ("CanInspect", ["target"]), ("HasPetUI", []), ("C_Garrison.GetFollowers", ["focus"]), ("1abc", []), ("pcall", []),
     ("C_Map.getmetatable", []), ("GetUnitName", ["player"]), ("UnitFullName", ["player"]),
+    # 식별 계통 확장분과 CVar 허용 목록
+    ("GetRaidRosterInfo", [1]), ("GetMasterLootCandidate", [1]), ("GetSummonConfirmSummoner", []), ("GetPetitionNameInfo", [1]),
+    ("GetWhoInfo", [1]), ("GetIgnoreName", [1]), ("C_LootHistory.GetPlayerInfo", [1, 1]), ("GetMacroBody", [1]),
+    ("GetMacroInfo", [1]), ("GetChannelName", [1]), ("GetChannelList", []), ("C_TooltipInfo.GetHyperlink", ["item:6948"]),
+    ("C_TooltipInfo.GetBagItem", [0, 1]), ("GetCVar", ["accountName"]), ("GetCVar", ["realmName"]),
+    ("GetCVar", ["lastCharacterIndex"]), ("GetCVar", ["uiScale"]), ("C_CVar.GetCVar", ["UISCALE"]), ("GetCVarBool", ["portal"]),
+    ("GetCVar", []), ("C_CVar.GetCVarDefault", ["nameplateShowAll"]),
 ]
 
 
@@ -2130,6 +2263,7 @@ def sc_rpc_rules():
     vectors = [(api, args) for api, _entry, args, _ok, _why in tac.CASES]
     vectors += [(api, []) for api in tac.BLOCK_EXAMPLES.values()]
     vectors += [(api, args) for api, args in RULE_VECTORS]
+    vectors += [(api, args) for api, args in tac.IDENT_REPRO]
     deny_sample = sorted(deny)[:: max(1, len(deny) // 12)]
     vectors += [(api, []) for api in deny_sample] + [(api, ["target"]) for api in deny_sample[:3]]
 
@@ -2163,8 +2297,37 @@ def sc_rpc_rules():
           and U(A(m).RpcAllowed(L("C_Foo.GetGuildX"), None, 0)[1]) == "blocked:GetGuild")
     check("rpc_rules: Query/RpcDeny.lua 상수 = deny_extra.json (guid_or_player 적용 확인)", len(deny) == 0 or (
         n_deny >= len(deny_sample) and len(m.to_py(m.g.WowfAsk.RPC_DENY)) == len(deny)), f"{n_deny} {len(deny)}")
+    check("rpc_rules: CVar 허용 목록 Lua(A.RPC_CVAR_ALLOW) == Python(CVAR_ALLOW)",
+          {U(k) for k in m.to_py(m.g.WowfAsk.RPC_CVAR_ALLOW)} == set(api_catalog.CVAR_ALLOW))
+    check("rpc_rules: 식별 낱말 Lua(A.RPC_IDENT_NAME_WORDS) == Python(IDENT_NAME_WORDS)",
+          [U(x) for x in m.to_py(m.g.WowfAsk.RPC_IDENT_NAME_WORDS).values()] == list(api_catalog.IDENT_NAME_WORDS))
+    check("rpc_rules: Query/RpcDeny.lua RPC_DENY_IDENT == api_deny_ident.json == api_catalog.IDENT_DENY",
+          {U(k) for k in m.to_py(m.g.WowfAsk.RPC_DENY_IDENT)} == set(api_catalog.IDENT_DENY) and len(api_catalog.IDENT_DENY) > 0)
+    bad_id = []
+    for api, args in tac.IDENT_REPRO:
+        lr = A(m).RpcAllowed(L(api), lua_arg(m, args), len(args))
+        pr = api_catalog.is_allowed(api, None, args)
+        pe = api_catalog.is_allowed(api, {"flags": {"environment": "All"}, "args": []}, args)
+        if lr[0] or pr[0] or pe[0] or U(lr[1]).startswith("arg_"):
+            bad_id.append((api, U(lr[1]), pr, pe))
+    check("rpc_rules: 애드온 시험 재현 목록 IDENT_REPRO_RPC == test_api_catalog.IDENT_REPRO", IDENT_REPRO_RPC == tac.IDENT_REPRO)
+    check(f"rpc_rules: 재검수 재현 {len(tac.IDENT_REPRO)}개 Lua 거부(denied 계열) + Python 카탈로그 있음/없음 거부", not bad_id and len(tac.IDENT_REPRO) == 19, str(bad_id))
     allowed = sum(1 for api, args in vectors if api_catalog.is_allowed(api, None, args)[0])
     check("rpc_rules: 표에 허용·거부가 모두 있음", 5 < allowed < len(vectors) - 5, str(allowed))
+
+
+# 재검수 재현 목록(test_api_catalog.IDENT_REPRO 와 같은 내용, 카탈로그 없는 애드온 시험용)
+IDENT_REPRO_RPC = [
+    ("C_AutoComplete.GetAutoCompleteResults", ["a", 10, 0, False, 0, 0]), ("GetAutoCompleteResults", ["a", 0, 0, 10]),
+    ("C_PaperDollInfo.GetInspectGuildInfo", ["player"]), ("GetInspectGuildInfo", ["player"]),
+    ("C_AutoComplete.GetAutoCompleteRealms", []),
+    ("C_LFGList.GetSearchResultLeaderInfo", [1]), ("C_LFGList.GetSearchResultPlayerInfo", [1, 1]),
+    ("C_LFGList.GetApplicantMemberInfo", [1, 1]), ("C_LFGList.GetActiveEntryInfo", []),
+    ("C_MythicPlus.GetWeeklyBestForMap", [375]), ("C_MythicPlus.GetSeasonBestForMap", [375]),
+    ("C_HousingNeighborhood.GetNeighborhoodMapData", []), ("GetRealmID", []), ("GetNativeRealmID", []),
+    ("GetArenaTeamRosterInfo", [1, 1]),
+    ("GetEquipmentSetInfo", [1]), ("C_EquipmentSet.GetEquipmentSetInfo", [1]), ("C_EditMode.GetLayouts", []), ("GetGMTicket", []),
+]
 
 
 RPC_CALLS = [
@@ -2191,12 +2354,13 @@ def rpc_result(be, cid):
 
 
 def rpc_mock(name, calls=RPC_CALLS, enabled=True, **kw):
+    """enabled: True/False 는 그 값을 저장(사용자가 켜고 끈 상태), None 은 저장하지 않음(기본값 = 켜짐)."""
     be = Backend(default={"delay": 0.5, "calls": calls, **kw})
     m = new_mock(name, be)
     boot(m)
     m.slash("")
-    if enabled:
-        A(m).StateSettings().rpc = True
+    if enabled is not None:
+        A(m).StateSettings().rpc = enabled
     return m, be
 
 
@@ -2250,6 +2414,40 @@ def sc_rpc_guard():
     check("rpc_off: Q 에 rpc 없음, call 은 denied 로만 응답, API 미실행", "rpc" not in frames(m, "Q")[0]["fields"]
           and rpc_result(be, "c1") == {"ok": False, "err": "denied"} and m.mock.rpcHits == 0)
     common("rpc_off", m)
+    calls = [{"id": "c1", "api": "C_Map.GetBestMapForUnit", "args": ["player"]}, {"id": "c2", "api": "UnitName", "args": ["player"]},
+             {"id": "c4", "api": "GetItemInfo", "args": ["x" * 90]}, {"id": "c9", "api": "C_QuestLine.RequestQuestLinesForMap", "args": [2548]}]
+    ident = [("i1", "UnitGUID", ["player"]), ("i2", "GetRealmName", []), ("i3", "GetNormalizedRealmName", []),
+             ("i4", "UnitFullName", ["player"]), ("i5", "GetGuildInfo", ["player"]), ("i6", "BNGetInfo", []),
+             ("j1", "GetRaidRosterInfo", [1]), ("j2", "GetMasterLootCandidate", [1]), ("j3", "GetSummonConfirmSummoner", []),
+             ("j4", "GetPetitionNameInfo", [1]), ("j5", "GetWhoInfo", [1]), ("j6", "GetIgnoreName", [1]),
+             ("j7", "C_LootHistory.GetPlayerInfo", [1, 1]), ("j8", "GetMacroBody", [1]), ("j9", "GetChannelName", [1]),
+             ("k1", "GetCVar", ["accountName"]), ("k2", "C_CVar.GetCVar", ["realmName"]), ("k3", "GetCVar", ["lastCharacterIndex"]),
+             ("k4", "C_TooltipInfo.GetItemByID", [6948])]
+    ident += [(f"r{n}", api, args) for n, (api, args) in enumerate(IDENT_REPRO_RPC)]
+    m, be = rpc_mock("rpc_default", calls=calls, enabled=None)
+    ask_click(m, "hunt")
+    wait_idle(m)
+    check("rpc_default: 값이 없으면 켜짐 -> Q rpc=1, SV 에 rpc 키 없음", frames(m, "Q")[0]["fields"].get("rpc") == "1"
+          and "rpc" not in db_of(m)["state"], str(db_of(m)["state"].get("rpc")))
+    check("rpc_default: 기본 켜짐에서도 허용 규칙 안에서만 실행(c1 허용, UnitName/Request* denied, 긴 인자 badargs)",
+          rpc_result(be, "c1") == {"ok": True, "data": "[1411]", "trunc": False, "n": 1, "ms": rpc_result(be, "c1")["ms"]}
+          and rpc_result(be, "c2") == {"ok": False, "err": "denied"} and rpc_result(be, "c9") == {"ok": False, "err": "denied"}
+          and rpc_result(be, "c4") == {"ok": False, "err": "badargs"}, str([rpc_result(be, c["id"]) for c in calls]))
+    # 한 묶음은 A.RPC_MAX_CALLS(12)개까지라 식별 계통 호출은 12개씩 따로 질의한다
+    bad = []
+    for k in range(0, len(ident), A(m).RPC_MAX_CALLS):
+        grp = ident[k:k + A(m).RPC_MAX_CALLS]
+        mi, bi = rpc_mock(f"rpc_default_ident{k}", calls=[{"id": i, "api": a, "args": g} for i, a, g in grp], enabled=None)
+        ask_click(mi, "hunt")
+        wait_idle(mi)
+        bad += [(i, rpc_result(bi, i)) for i, _, _ in grp if rpc_result(bi, i) != {"ok": False, "err": "denied"}]
+        common(f"rpc_default_ident{k}", mi)
+    check("rpc_default: 식별 계통(GUID, 렐름, 전체 이름, 길드, BNet, 공격대·전리품·소환·청원·누구·차단 목록 이름, 매크로, 채널, "
+          "식별 CVar, 툴팁, 재검수 재현 19개)은 기본 켜짐에서도 err=denied", not bad and len(ident) == 38, str(bad))
+    check("rpc_default: 사유 cvar_not_allowed(식별 CVar), blocked:C_TooltipInfo", U(A(m).RpcAllowed(L("GetCVar"), lua_arg(m, ["accountName"]), 1)[1]) == "cvar_not_allowed"
+          and U(A(m).RpcAllowed(L("C_TooltipInfo.GetItemByID"), lua_arg(m, [6948]), 1)[1]) == "blocked:C_TooltipInfo"
+          and A(m).RpcAllowed(L("GetCVar"), lua_arg(m, ["uiScale"]), 1)[0] is True)
+    common("rpc_default", m)
     m, be = rpc_mock("rpc_combat", calls=PROBE_CALL)
     m.mock.combat = True
     ask_click(m, "hunt")
@@ -2460,12 +2658,14 @@ def bot_msgs(m):
     return [A(m).chat[i] for i in range(1, len(A(m).chat) + 1) if A(m).chat[i].role == "bot"]
 
 
-def multi_mock(name, parts, hb=None, **kw):
+def multi_mock(name, parts, hb=None, rpc=None, **kw):
     mode = {"parts": parts}
     if hb:
         mode["hb"] = hb   # 25.3 하트비트(3초)
     m = new_mock(name, Backend(default=mode), **kw)
     boot(m)
+    if rpc is False:
+        rpc_off(m)   # 일반 폴링 스케줄(4초 간격)을 시험할 때
     m.slash("")
     return m
 
@@ -2480,7 +2680,7 @@ def sc_multi_fast_deep():
     m = multi_mock("multi_fd", [
         {"at": 3, "status": "part", "tier": "fast", "lines": ["빠른 답 첫 줄", "빠른 답 둘째 줄"]},
         {"at": 40, "status": "ok", "tier": "deep", "lines": ["자세한 1 {s:116}", "자세한 2", "자세한 3"], "refs": deep_refs},
-    ], hb={"every": 3.0})
+    ], hb={"every": 3.0}, rpc=False)
     tq = m.now_s - m.t0
     ask_click(m, "hunt")
     m.run_until(lambda mm: len(bot_msgs(mm)) >= 1, 30)
@@ -2520,7 +2720,7 @@ def sc_multi_variants():
     check("deep_only: 말풍선 1개, 라벨 없음", len(bm) == 1 and bm[0].label is None and U(S(m).statusText) == "완료")
     common("multi_deep_only", m)
 
-    m = multi_mock("multi_fast_only", [{"at": 3, "status": "part", "tier": "fast", "lines": ["빠른 답만"]}])
+    m = multi_mock("multi_fast_only", [{"at": 3, "status": "part", "tier": "fast", "lines": ["빠른 답만"]}], rpc=False)
     tq = m.now_s - m.t0
     ask_click(m, "hunt")
     wait_idle(m, 120)
@@ -3716,7 +3916,7 @@ def sc_progress():
         {"at": 24, "status": "part", "progress": {"stage": "compose", "label": "답변을 정리하는 중"},
          "steps": ["질문 분석", "로컬 DB 조회"], "facts": [fact2], "factrefs": frefs},
         {"at": 40, "status": "ok", "tier": "deep", "lines": ["최종 답 {q:7777}"], "refs": frefs[:1]},
-    ])
+    ], rpc=False)   # 4초 part 폴링(일반 스케줄)을 본다
     tq = m.now_s - m.t0
     A(m).Ask("ask", L("아우버다인 어디"))
     pend_id = [A(m).chat[i] for i in range(1, len(A(m).chat) + 1)][-1].id
@@ -3936,7 +4136,7 @@ def sc_threads():
     db = db_of(m)
     t1 = U(A(m).activeTid)
     check("threads: 첫 실행 스레드 1개(8자리 16진, '새 채팅'), THREAD 프레임 없음, 원래 대화 없음",
-          re.fullmatch(r"[0-9a-f]{8}", t1) is not None and len(db["threads"]) == 1 and db["threads"][t1]["title"] == "새 채팅"
+          MSGID_RE.match(t1 + "-001") is not None and len(db["threads"]) == 1 and db["threads"][t1]["title"] == "새 채팅"
           and db["activeTid"] == t1 and not thread_frames(m) and db.get("global", {}).get("schema") == 10, str(db.get("threads")))
     check("threads: 제목 '와스크' + 부제 'Wow Ask', 제목 줄에 접기 토글(◀), 좌측 패널에 새 채팅(예전 '이전 대화 ▼'/제목 줄 새 채팅 없음)",
           text(u.title) == "와스크" and text(u.subtitle) == "Wow Ask" and u.thrToggle is not None and text(u.thrToggle.waLabel) == "◀"
@@ -4626,26 +4826,29 @@ def sc_threads_limits():
     check("cap: 화면의 답은 그대로(자르기는 저장분만)", len(A(m).chat[2].lines) == 3)
     common("threads_cap", m)
 
-    m = new_mock("threads_migrate", Backend())
-    m.lua.execute(L('WowfAskDB = { font = "game", chat = { { r = "u", t = "옛 질문" }, { r = "b", lines = { "옛 답 {s:116}" }, '
-                    'refs = { { k = "s", id = 116, n = "Frostbolt" } } }, { r = "e", t = "오류" }, { r = "u", t = "옛 질문2" } } }'))
+    # 계약 28.2: 저장 형식 버전(msgIdV)이 다른 저장값의 대화 기록(threads, order, activeTid, chat)은 옮기지 않고 버린다.
+    # 설정(글꼴, 창 위치, global 의 대화 설정)은 그대로.
+    m = new_mock("threads_discard", Backend())
+    m.lua.execute(L('WowfAskDB = { font = "game", pos2 = { point = "LEFT", relPoint = "LEFT", x = 12, y = 120 }, '
+                    'chat = { { r = "u", t = "옛 질문" } }, global = { schema = 10, sendTid = true, memory = false, migratedChat = true, msgIdV = 1 }, '
+                    'threads = { aaaaaaaa = { id = "aaaaaaaa", title = "옛 대화", created = 1, updated = 1, turns = { { q = "옛", qid = "AbCd12-1" } } } }, '
+                    'order = { "aaaaaaaa" }, activeTid = "aaaaaaaa" }'))
     boot(m)
     m.slash("")
     db = db_of(m)
     tid = U(A(m).activeTid)
     th = db["threads"][tid]
-    check("migrate: 이전 chat -> 스레드 '이전 대화' 하나(턴 2), 원본 chat 유지, 설정 유지", len(db["threads"]) == 1 and th["title"] == "이전 대화"
-          and [th["turns"][k]["q"] for k in sorted(th["turns"])] == ["옛 질문", "옛 질문2"] and len(db["chat"]) == 4
-          and db["font"] == "game" and db["global"]["migratedChat"] is True, str(th))
-    check("migrate: 복원 말풍선(질문/답/질문) + 답 링크(refs 있음)", chat_roles(m) == ["user", "bot", "user"] and len(A(m).ui.layout) == 3
-          and "|Hwfa:s:116|h" in text(A(m).ui.bubbles[A(m).chat[2].id].body), f"{chat_roles(m)} {len(A(m).ui.layout)}")
-    check("migrate: 이전 때 THREAD 프레임 없음", not thread_frames(m))
+    check("discard: 다른 버전의 대화·chat 을 버리고 새 대화 하나(tid = 스레드 코드, 턴 없음), 설정 유지",
+          list(db["threads"]) == [tid] and tid != "aaaaaaaa" and not th.get("turns") and MSGID_RE.match(tid + "-001") is not None
+          and th["id"] == tid and "chat" not in db and db["font"] == "game" and db["pos2"]["x"] == 12 and db["global"]["memory"] is False
+          and db["global"]["sendTid"] is True and db["global"]["msgIdV"] == 2 and "migratedChat" not in db["global"], str(db.get("threads")))
+    check("discard: 버릴 때 THREAD 프레임 없음, 말풍선 없음", not thread_frames(m) and len(A(m).chat) == 0)
     sv = sv_source(m)
-    m2 = new_mock("threads_migrate", Backend(), keep_work=True, slots=False)
+    m2 = new_mock("threads_discard", Backend(), keep_work=True, slots=False)
     m2.boot(sv)
     m2.advance(2.5)
-    check("migrate: 다시 실행해도 중복 이전 없음", len(db_of(m2)["threads"]) == 1 and U(A(m2).activeTid) == tid)
-    common("threads_migrate", m2)
+    check("discard: 다시 시작하면 그대로(한 번만 버림)", list(db_of(m2)["threads"]) == [tid] and U(A(m2).activeTid) == tid)
+    common("threads_discard", m2)
 
     m = new_mock("threads_notid", Backend(default={"delay": 0.5}))
     boot(m)
@@ -4706,7 +4909,7 @@ def sc_activity():
     m = multi_mock("act_long", [
         {"at": 3, "status": "part", "progress": {"n": 1, "label": "wowdb 조회"}},
         {"at": 95, "status": "ok", "tier": "deep", "lines": ["긴 작업 끝"]},
-    ], hb={"every": 3.0})
+    ], hb={"every": 3.0}, rpc=False)
     tq = m.now_s - m.t0
     A(m).Ask("ask", L("오래 걸리는 질문"))
     m.run_until(lambda mm: mm.now_s - mm.t0 - tq >= 63.2, 80)
@@ -4744,7 +4947,7 @@ def sc_activity():
     common("act_idle", m)
 
     m = multi_mock("act_abs", [{"at": 1, "status": "part", "progress": {"n": 1, "label": "계속 일함"}}],
-                   hb={"every": 3.0, "until": 400.0})
+                   hb={"every": 3.0, "until": 400.0}, rpc=False)
     tq = m.now_s - m.t0
     A(m).Ask("ask", L("끝나지 않는 질문"))
     wait_idle(m, 330)
@@ -6606,7 +6809,9 @@ def sc_persona_tab():
     u5.personaStyle.SetText(u5.personaStyle, L("새말투"))
     u5.personaSave.Click(u5.personaSave)               # 저장은 질문 1 이 끝나기 전, 질문 1 뒤에 보낸 질문은 아직 없다
     wait_idle(m5, 200)                                 # 질문 1 종료(저장 뒤 70초 경과)
-    check("persona_tab: (경쟁) 질문 1 레코드가 도착했다", a5.state.result is not None and U(a5.state.result.qid).endswith("-1"), str(a5.state.result and U(a5.state.result.qid)))
+    check("persona_tab: (경쟁) 질문 1 레코드가 도착했다(질의 ID <코드>-001, 저장 때 진행 중이던 질의로 기억됨)",
+          a5.state.result is not None and U(a5.state.result.qid).endswith("-001")
+          and U(a5.state.result.qid) == U(db_of(m5)["persona"].get("beforeQid")), str(a5.state.result and U(a5.state.result.qid)))
     n5, s5 = a5.PersonaGet()
     check("persona_tab: (경쟁) 저장 전 질문의 옛 값이 거울과 입력칸을 덮지 않는다", U(n5) == "새호칭" and U(s5) == "새말투" and U(u5.personaName._text) == "새호칭" and U(u5.personaStyle._text) == "새말투", f"{U(n5)} {U(s5)} {U(u5.personaName._text)}")
     check("persona_tab: (경쟁) 60초가 넘어도 '서버에 저장됨'이 아니다(전송함 유지)", a5.PersonaUnconfirmed() is True and text(u5.personaStatus).startswith("전송함"), text(u5.personaStatus))
@@ -7363,6 +7568,143 @@ def sc_scale_step():
     check("scale: 층 표 일치", not z_table_errors(m), str(z_table_errors(m)[:3]))
     common("scale_step", m)
 
+MSGID_ALPHA = "23456789ACDEFGHJKMNPQRTWXY"   # 계약 28절 알파벳(26자). 바꾸면 이 기대값도 의도적으로 바꾼다
+MSGID_RE = re.compile(r"^[" + MSGID_ALPHA + r"]{6,7}-\d{3,}$")
+
+
+def sc_msg_id():
+    print("[msg_id] 질의 ID <스레드 코드>-<일련번호>: Q qid = 말풍선 ID, 코드 고정, 001 증가, 999->1000, 재접속 이어짐, 6->7자, 재사용 금지")
+    be = Backend(default={"delay": 0.5})
+    m = new_mock("msg_id", be)
+    boot(m)
+    m.slash("")
+    u = A(m).ui
+    t1 = U(A(m).activeTid)
+    check("msg_id: 알파벳 상수 26자, 헷갈리는 글자(0 O 1 I L 2Z 의 Z, 5S 의 S, 8B 의 B, U V) 없음, 길이 6~7",
+          U(A(m).MSGID_ALPHABET) == MSGID_ALPHA and A(m).MSGID_LEN == 6 and A(m).MSGID_LEN_MAX == 7
+          and not set("01ILOSZBUV") & set(MSGID_ALPHA) and len(set(MSGID_ALPHA)) == 26)
+    check("msg_id: 일련번호 3자리 0 채움, 999 다음 1000(자릿수만 늘어남)",
+          [U(A(m).MsgSerial(n)) for n in (1, 9, 10, 99, 100, 999, 1000, 1001, 12345)]
+          == ["001", "009", "010", "099", "100", "999", "1000", "1001", "12345"])
+    db = db_of(m)
+    code = t1   # 스레드 식별자 = 스레드 코드(28.1)
+    check("msg_id: 대화를 만들 때 코드 발번(tid = 6자 코드, mseq=0, code 필드 없음), 최근 코드에 기록, 저장 형식 버전 2",
+          MSGID_RE.match(code + "-001") is not None and len(code) == 6 and db["threads"][t1].get("mseq") == 0
+          and "code" not in db["threads"][t1] and code in db["global"]["msgCodes"].values() and db["global"]["msgIdV"] == 2, str(db["threads"][t1]))
+    ids = []
+    for i in (1, 2):
+        A(m).Ask("ask", L(f"질문 {i}"))
+        wait_idle(m)
+        ids.append(frames(m, "Q")[-1]["fields"].get("qid", ""))
+    check("msg_id: Q 의 qid = <코드>-001, -002 (같은 대화는 같은 코드, 다른 ID 필드 없음)",
+          ids == [f"{code}-001", f"{code}-002"] and "qref" not in frames(m, "Q")[-1]["fields"], str(ids))
+    check("msg_id: 답 말풍선 아래 줄 끝 'ID <Q 의 qid>'", bubble_text(m, "meta").endswith(f"ID {code}-002"), bubble_text(m, "meta"))
+    db = db_of(m)
+    check("msg_id: mseq=2, 턴에 같은 질의 ID 저장", db["threads"][t1].get("mseq") == 2
+          and [db["threads"][t1]["turns"][k].get("qid") for k in sorted(db["threads"][t1]["turns"])] == ids)
+    u.thrNew.Click(u.thrNew)
+    A(m).Ask("ask", L("새 대화 질문"))
+    wait_idle(m)
+    r3 = frames(m, "Q")[-1]["fields"].get("qid", "")
+    c2 = r3.split("-")[0]
+    check("msg_id: 새 대화는 다른 코드로 001", MSGID_RE.match(r3) is not None and r3.endswith("-001") and c2 != code, r3)
+    # 오류·다시 시도·취소: 번호를 되돌리거나 재사용하지 않는다
+    be.default = {"delay": 1.0, "status": "error", "err": "budget"}
+    A(m).Ask("ask", L("오류 질문"))
+    wait_idle(m)
+    eb = last_bubble(m, ("error",))
+    check("msg_id: 서버 오류 말풍선 본문은 오류 문구 그대로, 아래 줄은 'ID <질의 ID>'",
+          eb is not None and text(eb.body) == U(A(m).ErrorText("budget")) and text(eb.meta) == f"ID {c2}-002",
+          f"{text(eb.body) if eb else None} / {text(eb.meta) if eb and eb.meta else None}")
+    A(m).Retry(last_msg(m).id)
+    wait_idle(m)
+    be.default = {"delay": 6.0}
+    A(m).Ask("ask", L("취소할 질문"))
+    m.advance(1)
+    A(m).Cancel()
+    eb = last_bubble(m, ("error",))
+    check("msg_id: 취소 말풍선 본문 '취소했습니다', 아래 줄 'ID <질의 ID>'",
+          eb is not None and text(eb.body) == "취소했습니다" and text(eb.meta) == f"ID {c2}-004",
+          f"{text(eb.body) if eb else None} / {text(eb.meta) if eb and eb.meta else None}")
+    be.default = {"delay": 0.5}
+    A(m).Ask("ask", L("마지막"))
+    wait_idle(m)
+    tail = [f["fields"].get("qid") for f in frames(m, "Q")[-4:]]
+    gv = [g["fields"].get("qid") for g in frames(m, "GIVEUP")]
+    check("msg_id: 오류·다시 시도·취소 뒤에도 번호 증가(002~005), GIVEUP 도 같은 질의 ID",
+          tail == [f"{c2}-00{i}" for i in (2, 3, 4, 5)] and f"{c2}-004" in gv, f"{tail} {gv}")
+    # 무응답(25초 무활동)과 시간 초과(절대 300초) 말풍선도 본문 문구는 그대로, 아래 줄에 'ID <질의 ID>'
+    be.default = {"none": True}
+    A(m).Ask("ask", L("무응답 질문"))
+    wait_idle(m, 120)
+    eb = last_bubble(m, ("error",))
+    check("msg_id: 무응답 말풍선 본문 = A.IDLE_TEXT, 아래 줄 'ID <질의 ID>'(006)",
+          eb is not None and text(eb.body) == U(A(m).IDLE_TEXT) and text(eb.meta) == f"ID {c2}-006",
+          f"{text(eb.body) if eb else None} / {text(eb.meta) if eb and eb.meta else None}")
+    be.default = {"parts": [{"at": 1, "status": "part", "progress": {"n": 1}}], "hb": {"every": 3.0, "until": 400.0}}
+    A(m).Ask("ask", L("오래 걸리는 질문"))
+    wait_idle(m, 400)
+    eb = last_bubble(m, ("error",))
+    check("msg_id: 시간 초과 말풍선 본문 '응답 시간이 초과되었습니다', 아래 줄 'ID <질의 ID>'(007)",
+          eb is not None and text(eb.body) == "응답 시간이 초과되었습니다" and text(eb.meta) == f"ID {c2}-007",
+          f"{text(eb.body) if eb else None} / {text(eb.meta) if eb and eb.meta else None}")
+    be.default = {"delay": 0.5}
+    # /reload 뒤 이어서 증가, 저장된 턴의 말풍선도 같은 ID 를 보인다
+    sv = sv_source(m)
+    m2 = new_mock("msg_id", be, keep_work=True, slots=False)
+    m2.boot(sv)
+    m2.advance(2.5)
+    m2.slash("")
+    A(m2).SelectThread(L(t1))
+    bot = [A(m2).chat[i] for i in range(1, len(A(m2).chat) + 1) if U(A(m2).chat[i].role) == "bot"]
+    check("msg_id: 다시 시작 뒤 저장 턴 말풍선에 원래 ID", [U(b.qid) for b in bot] == ids, str([U(b.qid) for b in bot]))
+    A(m2).Ask("ask", L("다시 시작 뒤 질문"))
+    wait_idle(m2)
+    r4 = frames(m2, "Q")[-1]["fields"].get("qid", "")
+    check("msg_id: 다시 시작 뒤 같은 대화는 같은 코드로 003 (이어서 증가)", r4 == f"{code}-003", r4)
+    codes = list(db_of(m2)["threads"])
+    check("msg_id: 대화마다 코드가 있고 서로 다름", all(codes) and len(set(codes)) == len(codes), str(codes))
+    st = A(m2).ThreadStore()
+    st.threads[t1].mseq = 998
+    check("msg_id: 999 다음 1000", [U(A(m2).NextMsgId(L(t1))) for _ in range(3)] == [f"{code}-999", f"{code}-1000", f"{code}-1001"])
+    # 충돌 강제: 알파벳 'AB', 길이 1~2 로 줄여 6자/7자 단계를 축소해 본다(시도 횟수는 넉넉히)
+    a2 = A(m2)
+    a2.MSGID_ALPHABET, a2.MSGID_LEN, a2.MSGID_LEN_MAX, a2.MSGID_TRIES = L("AB"), 1, 2, 200
+    ring0 = st["global"].msgCodes
+    st["global"].msgCodes = m2.lua.table_from({1: "A", 2: "B"})
+    got = U(a2.NewMsgCode())
+    check("msg_id: 기본 길이 코드를 모두 피하지 못하면 한 자 늘려 발번(6자 -> 7자에 해당), 최근 코드에 기록",
+          len(got) == 2 and set(got) <= {"A", "B"} and got in m2.to_py(st["global"].msgCodes).values(), got)
+    st["global"].msgCodes = m2.lua.table_from({1: "A", 2: "B", 3: "AA", 4: "AB", 5: "BA"})
+    got = [U(a2.NewMsgCode()) for _ in range(1)]
+    check("msg_id: 늘린 길이에서도 겹치면 다시 뽑는다(남은 BB)", got == ["BB"], str(got))
+    st["global"].msgCodes = m2.lua.table_from({1: "A", 2: "B", 3: "AA", 4: "AB", 5: "BA", 6: "BB"})
+    got = U(a2.NewMsgCode())
+    check("msg_id: 최대 길이(7자에 해당)보다 길게 늘리지 않는다", len(got) == 2, got)
+    a2.MSGID_ALPHABET, a2.MSGID_LEN, a2.MSGID_LEN_MAX, a2.MSGID_TRIES = L(MSGID_ALPHA), 6, 7, 20
+    st["global"].msgCodes = ring0
+    # math.random 을 쓸 수 없을 때의 대체 수열(Park-Miller): 26글자가 고르게 나오고 홀짝이 치우치지 않는다
+    m2.lua.execute("WFA_SAVED_RANDOM = math.random; math.random = nil")
+    draws = "".join(U(a2.MsgIdDraw(6)) for _ in range(1000))
+    m2.lua.execute("math.random = WFA_SAVED_RANDOM")
+    cnt = collections.Counter(draws)
+    odd = sum(v for k, v in cnt.items() if MSGID_ALPHA.index(k) % 2 == 0)
+    check("msg_id: 대체 난수 6000글자에서 26글자 모두 나오고(각 150~320) 홀짝 위치 비율 0.45~0.55",
+          len(cnt) == 26 and min(cnt.values()) >= 150 and max(cnt.values()) <= 320 and 0.45 <= odd / len(draws) <= 0.55,
+          f"{len(cnt)} {min(cnt.values()) if cnt else 0} {max(cnt.values()) if cnt else 0} {odd / max(1, len(draws)):.3f}")
+    # 대화 구분 전송을 끄면 대화 코드를 쓰지 않고 이 세션 코드(001 부터)
+    st["global"].sendTid = False
+    s1, s2 = U(a2.NextMsgId(L(t1))), U(a2.NextMsgId(None))
+    check("msg_id: 대화 구분 끔·스레드 없음은 세션 코드 하나로 001, 002(대화 코드와 다름)",
+          MSGID_RE.match(s1) is not None and s1.endswith("-001") and s2 == s1[:-3] + "002" and not s1.startswith(code), f"{s1} {s2}")
+    st["global"].sendTid = True
+    # 다른 ID 계통이 남아 있지 않다(질의 ID 하나)
+    src = "".join(open(os.path.join(ADDON, *f.split("\\")), encoding="utf-8").read() for f in addon_lua_files())
+    left = [w for w in ("qref", "QueryRef", "migrate(", "S.qn", "sid 앞 6자") if w in src]
+    check("msg_id: 애드온에 다른 ID 계통(qref, QueryRef, sid 기반 질의 번호)과 이전 코드가 없다", not left, str(left))
+    common("msg_id", m)
+    common("msg_id_reload", m2)
+
 
 SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt_growth), ("cache", sc_cache),
              ("timeout", sc_timeout), ("error", sc_error), ("exhaust", sc_exhaust), ("reload", sc_reload),
@@ -7377,14 +7719,14 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("quest_pois", sc_quest_pois), ("scrollbar", sc_scrollbar), ("npc", sc_npc),
              ("waypoint_fallback", sc_waypoint_fallback), ("godjohnson", sc_godjohnson), ("map_fallback", sc_map_fallback), ("settings", sc_settings), ("long_answer", sc_long_answer),
              ("state_push", sc_state_push), ("state_split", sc_state_split), ("state_combat_want", sc_state_combat_want),
-             ("state_taxi", sc_state_taxi), ("state_dirty", sc_state_dirty), ("state_panel", sc_state_panel),
+             ("state_taxi", sc_state_taxi), ("state_dirty", sc_state_dirty), ("state_panel", sc_state_panel), ("memory_defaults", sc_memory_defaults),
              ("rpc_rules", sc_rpc_rules), ("rpc_exec", sc_rpc_exec), ("rpc_guard", sc_rpc_guard), ("state_budget", sc_state_budget), ("reputation", sc_reputation),
              ("multi_fast_deep", sc_multi_fast_deep), ("multi_variants", sc_multi_variants), ("window", sc_window),
              ("localdb", sc_localdb), ("zorder", sc_zorder), ("drag", sc_drag), ("threads", sc_threads), ("threads_limits", sc_threads_limits), ("thread_panel", sc_thread_panel), ("thread_clear_all", sc_thread_clear_all),("ghost", sc_ghost), ("ghost_readonly", sc_ghost_readonly),
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
              ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules),
              ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard),
-             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("scale_step", sc_scale_step)]
+             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step)]
 
 
 def main():
