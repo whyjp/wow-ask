@@ -49,7 +49,12 @@ QUESTS = [
     (4001, "혼자", 5, 1, [], [], None, 9001, 9001, ALLY, None, [], []),
     (4002, "둘 하나", 5, 1, [], [], 4003, 9001, 9001, ALLY, None, [], []),
     (4003, "둘 둘", 5, 1, [], [4002], None, 9001, 9001, ALLY, None, [], []),
-    # 반복 퀘스트(일일·주간 구분은 원천에 없다)가 중간에 있으면 그 뒤로 이어지지 않는다
+    # 형제 갈래(합류 없음): 2101 → 2102 → 2104, 2101 → 2103
+    (2101, "갈래 머리", 22, 18, [], [], None, 9001, 9001, ALLY, None, [], []),
+    (2102, "갈래 왼쪽", 22, 18, [], [2101], 2104, 9001, 9001, ALLY, None, [], []),
+    (2103, "갈래 오른쪽", 22, 18, [], [2101], None, 9001, 9001, ALLY, None, [], []),
+    (2104, "갈래 왼쪽 끝", 22, 18, [], [2102], None, 9001, 9001, ALLY, None, [], []),
+    # 반복 퀘스트(일일·주간 구분은 원천에 없다)는 단계에서 빼고 건너 이어 준다
     (5101, "반복 앞", 40, 35, [], [], 5102, 9001, 9001, ALLY, None, [], []),
     (5102, "반복 가운데", 40, 35, [], [5101], 5103, 9001, 9001, ALLY, 1, [], []),
     (5103, "반복 뒤", 40, 35, [], [5102], 5104, 9001, 9001, ALLY, None, [], []),
@@ -227,9 +232,17 @@ class Synthetic(unittest.TestCase):
         self.assertEqual(by[2002]["exclusive_with"], [2003])
         self.assertEqual(by[2003]["pre"], [2001])                       # 바로 앞 단계(2002)가 선행이 아니면 선행을 적는다
 
-    def test_any_member_gives_same_series_including_siblings(self):
+    def test_sibling_branches_without_join_differ_by_member(self):
+        d = self.s(2101)                                                # 머리로 물으면 두 갈래가 다 보인다
+        self.assertEqual(self.ids(d), [2101, 2102, 2104, 2103])
+        self.assertEqual(d["steps"][0]["next_branches"], [2102, 2103])
+        d = self.s(2104)                                                # 갈래 끝으로 물으면 조상만: 다른 갈래 2103 은 other_series 로
+        self.assertEqual(self.ids(d), [2101, 2102, 2104])
+        self.assertEqual(d["steps"][0]["other_series"], 1)
+
+    def test_join_gives_same_series_from_any_member(self):
         want = None
-        for q in (2001, 2002, 2003, 2004):                             # 형제 갈래(2002·2003)도 같은 시리즈: 어느 단계로 물어도 같다
+        for q in (2001, 2002, 2003, 2004):                             # 합류(2004 가 2002·2003 을 모두 요구): 공동 선행으로 어느 단계로 물어도 같다
             d = self.s(q)
             key = (self.ids(d), [h["id"] for h in d["heads"]], [t["id"] for t in d["tails"]], d["shape"], d["length"])
             want = want or key
@@ -252,14 +265,23 @@ class Synthetic(unittest.TestCase):
 
     def test_repeatable_skipped_but_bridged(self):
         # 5101 → 5102(반복) → 5103 → 5104: 반복 단계는 빼고, 건너 이어 준 간선으로 순서·머리·모양을 맞춘다(id 순이 아니라 간선 순)
-        for q in (5101, 5103, 5104):
+        for q in (5101, 5102, 5103, 5104):                              # 반복 퀘스트 자신(5102)으로 물어도 같은 단계
             d = self.s(q)
             self.assertEqual(self.ids(d), [5101, 5103, 5104], q)
             self.assertEqual(([h["id"] for h in d["heads"]], [t["id"] for t in d["tails"]], d["shape"]), ([5101], [5104], "linear"), q)
-            self.assertEqual(d["excluded"], {"repeatable": 1})
+            if q != 5102:                                               # 대상 자신은 제외 건수에 세지 않는다
+                self.assertEqual(d["excluded"], {"repeatable": 1})
             self.assertEqual([x["id"] for x in d["steps"][1]["pre_outside"]], [5102])
             self.assertNotIn("pre", d["steps"][1])                      # 건넌 선행 5101 이 바로 앞 단계다
             self.assertNotIn("other_series", d["steps"][0])             # 반복 퀘스트를 건너 시리즈 안으로 이어지면 다른 시리즈가 아니다
+        d = self.s(5102)
+        self.assertIs(d["target_repeatable"], True)
+        self.assertIsNone(d["position"])
+        self.assertEqual(([x["id"] for x in d["target_between"]["before"]], [x["id"] for x in d["target_between"]["after"]]),
+                         ([5101], [5103]))
+        err, lq = call(self.db, "local_quest", {"id": 5102}, faction="Alliance")
+        self.assertEqual((lq["series_hint"]["length"], lq["series_hint"]["position"], lq["series_hint"]["head"]),
+                         (3, None, 5101))                               # 반복 퀘스트 대상은 단계가 아니라 위치가 없다
 
     def test_bridge_orders_by_edges_not_ids(self):
         db = self.dir / "bridge.sqlite"
@@ -296,9 +318,9 @@ class Synthetic(unittest.TestCase):
         d = self.s(6002)                                                # 얼라이언스가 호드 전용 단계를 물으면 '연퀘 아님'이 아니라 전용이라고 밝힌다
         self.assertEqual(d["restricted_target"]["faction"], "Horde")
         self.assertIn("series_note", d["restricted_target"])
-        self.assertEqual(self.ids(d), [6001, 6002, 6003, 6004])
+        self.assertEqual(self.ids(d), [6001, 6002])                     # 조상 6001 만(형제 6003 갈래는 넣지 않는다)
         self.assertEqual((d["viewer_faction"], d["faction_filtered"]), ("Alliance", 0))     # 필터를 끄기 전 시청자 정보
-        self.assertEqual(d["series_use"], LM.SERIES_USE_RESTRICTED)
+        self.assertFalse(d["is_series"])                                # 2단계: 시리즈 안내 문장은 없다(15단계 예는 실제 DB 253 호드)
 
     def test_length_cap_keeps_target_neighbourhood(self):
         d = self.s(7020)
@@ -583,39 +605,95 @@ class RealDb(unittest.TestCase):
 
     def test_8985_ancestors_cut_start_not_head(self):
         d = self.s(8985)
-        self.assertEqual((d["length"], d["position"]), (69, "16/25"))
+        self.assertEqual((d["length"], d["position"]), (63, "13/25"))
         self.assertIs(d["start_is_head"], False)
         self.assertIsInstance(d["start"], str)                          # 보인 첫 단계(8951)를 머리처럼 시작 유의점으로 내지 않는다
         self.assertEqual(d["series_use"], LM.SERIES_USE_CUT)
 
     def test_repeatable_bridges_same_series_from_every_member(self):
-        """반복 퀘스트 뒤에 비반복 후속이 이어지는 곳(1641→1642, 1645→1646, 3629→3638, 5122→5125, 8314→8315). 다른 진영·종족·직업
-        전용이 아닌 모든 멤버로 물어도 순서·머리·꼬리·모양·길이가 같고 위치는 그 순서의 자리다. series_hint 도 같다."""
+        """반복 퀘스트 뒤에 비반복 후속이 이어지는 곳(1641→1642, 1645→1646, 3629→3638, 5122→5125, 8314→8315).
+        갈래가 갈라지지 않는 시리즈(선형·합류)는 반복 퀘스트 자신을 포함한 모든 멤버로 물어도 순서·머리·꼬리·모양·길이가 같다.
+        형제 갈래가 있으면 그 갈래는 대상에 따라 빠질 수 있어, 반복 퀘스트와 그 앞뒤 이웃끼리만 같음을 본다."""
         for fac in ("Alliance", "Horde"):
             srv = LM.LocalServer(REAL, faction=fac)
             srv._begin({})
             for rq in (1641, 1645, 3629, 5122, 8314):
+                if srv._quiet_excluded(rq):
+                    continue
                 d0 = self.s(rq, faction=fac)
-                mem = [x["id"] for x in d0["steps"] if x["id"] != rq and not srv._quiet_excluded(x["id"])]
-                want = None
+                key0 = lambda d: ([x["id"] for x in d["steps"]], [h.get("id") for h in d["heads"]],          # noqa: E731
+                                  [t.get("id") for t in d["tails"]], d["shape"], d["length"])
+                self.assertIs(d0.get("target_repeatable"), True, (fac, rq))
+                branched = any("next_branches" in x for x in d0["steps"])
+                tb = d0["target_between"]
+                mem = [x["id"] for x in tb["before"] + tb["after"]] if branched else [x["id"] for x in d0["steps"]]
                 for q in mem:
+                    if srv._quiet_excluded(q):
+                        continue
                     d = self.s(q, faction=fac)
+                    self.assertEqual(key0(d), key0(d0), (fac, rq, q))
                     ids = [x["id"] for x in d["steps"]]
-                    key = (ids, [h.get("id") for h in d["heads"]], [t.get("id") for t in d["tails"]], d["shape"], d["length"])
-                    want = want or key
-                    self.assertEqual(key, want, (fac, rq, q))
                     self.assertEqual(d["position"], f"{ids.index(q) + 1}/{len(ids)}", (fac, rq, q))
                     if d["length"] >= LM.SERIES_MIN:
                         err, lq = call(REAL, "local_quest", {"id": q}, faction=fac)
-                        self.assertEqual(lq["series_hint"]["position"], d["position"], (fac, rq, q))
-                        self.assertEqual(lq["series_hint"]["head"], ids[0], (fac, rq, q))
-        d = self.s(1643)                                               # 재현 사례: 실제 머리 2998·3681 이 앞
+                        self.assertEqual((lq["series_hint"]["position"], lq["series_hint"]["head"]), (d["position"], ids[0]), (fac, rq, q))
+        d = self.s(1643)                                               # 실제 머리 2998·3681 이 앞
         self.assertEqual([x["id"] for x in d["steps"]][:3], [2998, 3681, 1642])
-        self.assertEqual(self.s(1641)["heads"], d["heads"])
-        d = self.s(8304, faction="Horde")                              # 8315 는 8314(반복)를 건넌 후속이라 따로 머리가 아니다
+        for q in (1641, 2998, 3681, 1642):
+            self.assertEqual([x["id"] for x in self.s(q)["steps"]], [x["id"] for x in d["steps"]], q)
+        d = self.s(8315, faction="Horde")                              # 8315 는 8314(반복)를 건넌 후속이라 따로 머리가 아니다
         self.assertEqual([h["id"] for h in d["heads"]], [8304])
-        self.assertIn(8315, [x["id"] for x in d["steps"]])
-        self.assertEqual([x["id"] for x in self.s(8315, faction="Horde")["steps"]], [x["id"] for x in d["steps"]])
+
+    def test_regressions_keep_own_series(self):
+        """연결 성분으로 합치지 않는다: 허브·형제 갈래가 섞여 불어나지 않는다."""
+        want = {9034: [9121, 9122, 9123, 9033, 9034], 805: [792, 1485, 1499, 794, 805], 234: [179, 233, 234],
+                92463: [92460, 92462, 92463], 2852: [2847, 2848, 2849, 2850, 2851, 2852, 2853]}   # 2853 은 2848~2852 를 모두 요구(합류)
+        for q, ids in want.items():
+            d = self.s(q)
+            self.assertEqual([x["id"] for x in d["steps"]], ids, q)
+            self.assertNotIn("series_truncated", d, q)
+        d = self.s(9033)                                               # 허브 자신으로 물으면 후속이 상한 안에서 보이고 잘림 표시
+        self.assertEqual([x["id"] for x in d["steps"]][:5], [9121, 9122, 9123, 9033, 9034])
+        self.assertEqual(len(d["steps"]), LM.SERIES_MAX)
+        self.assertIn("series_truncated", d)
+        d = self.s(8742)                                               # 실제 머리 8286 이 남는 완전한 24단계
+        ids = [x["id"] for x in d["steps"]]
+        self.assertEqual((len(ids), ids[0], d["length"]), (24, 8286, 24))
+        self.assertNotIn("series_truncated", d)
+        pf = PF.Prefetcher(REAL, faction="Alliance")
+        self.assertIsNotNone(pf._series_call([PF.Call("mcp__wowlocal__local_quest", {"id": 8742}, "x")]))   # 사전 조회 대상
+
+    def test_members_are_target_line_only_and_truncation_stable(self):
+        """전수(양 진영): 멤버는 대상의 조상, 자손, 자손(과 대상)의 조상(공동 선행)뿐이다. 형제 갈래·허브의 다른 후속은 없다.
+        상한에 걸리는 퀘스트 수는 조상 ∪ 자손 정의(e66ed46)와 같다(얼라이언스 127, 호드 143, 2026-12-05 DB)."""
+        pred, succ, _rep = LM.LocalServer(REAL)._series_graph()
+
+        def clos(starts, adj):
+            seen, st = set(starts), list(starts)
+            while st:
+                for y in adj.get(st.pop(), ()):
+                    if y not in seen:
+                        seen.add(y)
+                        st.append(y)
+            return seen
+        trunc = {}
+        for fac in ("Alliance", "Horde"):
+            srv = LM.LocalServer(REAL, faction=fac)
+            srv._begin({})
+            ids = [r[0] for r in srv.db.q("SELECT id FROM quests")]
+            n = 0
+            for q in ids:
+                if srv._quiet_excluded(q):
+                    continue
+                m = srv._series_members(q)
+                n += m["truncated"]
+                if len(m["members"]) < 2:
+                    continue
+                desc = clos([q], succ)
+                allowed = desc | clos(desc, pred)
+                self.assertLessEqual(m["members"], allowed, (fac, q))
+            trunc[fac] = n
+        self.assertEqual(trunc, {"Alliance": 127, "Horde": 143})
 
     def test_253_as_horde_is_restricted_series(self):
         d = self.s(253, faction="Horde")
