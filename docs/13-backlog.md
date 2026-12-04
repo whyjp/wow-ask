@@ -129,5 +129,6 @@
   - 완료 기준: (데이터 채움 시) `local_npc{id:13216}.sells`에서 19030의 `required_reputation.standing_ko`가 값이 있고 `test_wago`·`lookup_golden` 통과, 병합 출처 고지(`docs/30` 표)와 일치. (공백 유지 시) `sells_note`에 문구가 있고 `local_item{19030}`도 같은 문구 시험.
   - 예상 효과 문항: CQ-046 `no_standing_guess`(+10~20), CQ-057 18칸 가방(별도 데이터 문제, 검토 문서 8절). 위험: 낮음(문구)~중간(데이터 신뢰). 선행: 5-1.
 
+- 5번 구현 상태(`feat/sells-list`, 스키마·TOOLS 불변 범위): 5-1 부제 정확 일치 검색(이름 일치 뒤, 상한 6)과 `same_role`·`sells_summary`, 5-2 중 정렬(장비·탈것·평판·계급 우선)·sells 전용 바이트 예산·`sells_omitted`, 5-3 중 '평판 요구 단계는 로컬 데이터에 없음' 고지(`sells_note`·`local_item.standing_note`)를 넣었다. 인자 `sells_filter`·`sells_offset`과 평판 단계 데이터 채움은 하지 않았다. 시험: `test_sells_list.py`, `lookup_golden.json`의 `sells-*` 항목.
 - 5번 전체 우선순위: 중. 5-1(근본 원인)을 먼저, 5-2는 5-1 뒤, 5-3은 새 forever-db 릴리스 확인과 같이. 모두 `local_mcp.py`·`lookup_golden.json`을 건드리므로 `feat/rank-note` 병합 뒤 시작한다. 4번과는 파일이 겹치지 않아 병렬 가능.
 - 이 조사에서 정정할 검토 문서 표현: '12096에 고품질 판매 행 0개는 forever-db 또는 QuestieDB 어느 쪽에도 없어서'가 아니라, 두 출처 모두 12096이 소모품 상인으로 일관되고 보상 장비는 다른 NPC(13216·13217)에 있다. 검토 문서의 `sells_filter` 시험 예(12096에 `quality_min:3`)는 빈 결과로 끝나므로 13216을 기준으로 바꾼다.
