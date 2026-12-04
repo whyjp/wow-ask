@@ -252,7 +252,7 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collec
   | talents | `t,<트리 이름>,<미사용 포인트>` 1개 + `n,<nodeID>,<rank>` 여러 개 |
   | equipment | `slot,itemID,enchant,gems(공백 구분)` + `ilvl,<평균>,,` |
   | stats | `name,value` (str, agi, sta, int, spi, ap, armor, hpmax, powmax) |
-  | reputation | `factionID,standing,value,max,name,grade,total,parent,flags` (value와 max는 현재 단계 기준, grade는 클라이언트 단계 이름, total은 절대 수치, flags w=전쟁 i=비활성, 상한 120개에 `x,전체,보낸 수`) |
+  | reputation | `factionID,standing,value,max,name,grade,total,parent,flags` (value와 max는 현재 단계 기준, grade는 클라이언트 단계 이름(인게임 표기, 문자열이 없으면 내장 한국어 표 이름이고 flags에 f), standing 1~8은 내부 비교용 번호, total은 절대 수치, flags w=전쟁 i=비활성 f=내장 표 이름, 상한 120개에 `x,전체,보낸 수`) |
   | group | `n,<인원>` / `raid,<0/1>` / `class,<직업 토큰>` (이름 없음) |
   | buffs | `spellID,b|d` |
   | bags | `itemID,count` (2단계) |
