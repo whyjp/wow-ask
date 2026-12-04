@@ -33,9 +33,15 @@ end
 ---------------------------------------------------------------------------
 -- 창 생성
 ---------------------------------------------------------------------------
--- 창 이동 (제목 줄 bar 와 창 본체 f 가 같은 핸들러를 쓴다). 층(strata/level)은 건드리지 않는다.
--- 시작 전에 앵커를 UIParent BOTTOMLEFT 절대 좌표로 바꿔 둔다: CENTER 앵커 + 클램프 + 스케일 조합에서
--- 창 중앙 기준으로만 따라오는 증상을 막고, 이동 시작 직후 앵커 변환이 끼지 않게 한다.
+-- 창 이동/크기조절: 엔진 StartMoving/StartSizing 대신 UI/Drag.lua 의 커서 델타 방식을 쓴다 (마우스 다운에서 시작, 업/드래그 정지/숨김/
+-- OnUpdate 의 버튼 상태 확인으로 종료). 제목 줄 bar 와 창 본체 f 와 grip 이 같은 핸들러를 공유한다. 층(strata/level/Raise)은 건드리지 않는다.
+-- 엔진 API 로 커서/스케일/사각형을 읽지 못하면(A.DragBegin 이 false) 예전 방식(앵커 절대화 + StartMoving/StartSizing)으로 폴백한다.
+local function saveRect(f, changed, l, b)
+  if not changed then return end
+  if type(l) == "number" and type(b) == "number" then A.DB().pos = { x = l, y = b } end
+end
+
+-- 폴백 전용: 시작 전에 앵커를 UIParent BOTTOMLEFT 절대 좌표로 바꾼다
 local function normalizeAnchor(f)
   local p = A.G("UIParent")
   local _, l = call(f, "GetLeft")
@@ -48,34 +54,60 @@ local function normalizeAnchor(f)
   return false
 end
 
-function A.DragStart()
+local function engineStop(f)
+  call(f, "StopMovingOrSizing")
+  U.engineDrag = nil
+  local _, l = call(f, "GetLeft")
+  local _, b = call(f, "GetBottom")
+  saveRect(f, true, num(true, l), num(true, b))
+end
+
+-- soft: OnDragStart(엔진 지연 이벤트)에서 불렸을 때. 마우스 다운으로 이미 시작했다면 그대로 둔다.
+function A.DragStart(soft)
   local f = U.frame
   if not f then return end
-  -- 이전 이동의 OnDragStop 이 오지 않아 플래그가 남았어도 드래그가 영구히 막히지 않게, 남은 이동을 먼저 끝내고 다시 시작한다
-  if U.dragging then call(f, "StopMovingOrSizing") end
-  U.dragging = true
+  if U.engineDrag then engineStop(f) end   -- 이전 폴백 이동의 정지 이벤트가 오지 않았어도 막히지 않게
+  if A.DragBegin(f, "move", saveRect, soft) then U.dragging = true; return end
+  U.dragging, U.engineDrag = true, true
   normalizeAnchor(f)
   call(f, "StartMoving")
+  A.DragDebugNote("move 폴백(StartMoving)", f)
 end
 
 function A.DragStop()
   local f = U.frame
   if not f then return end
-  call(f, "StopMovingOrSizing")
-  if U.dragging then
-    U.dragging = false
-    local _, l = call(f, "GetLeft")
-    local _, b = call(f, "GetBottom")
-    if type(l) == "number" and type(b) == "number" then A.DB().pos = { x = l, y = b } end
-  end
+  if U.drag then A.DragEnd() elseif U.engineDrag then engineStop(f) end
+  U.dragging = false
 end
 
--- 저장된 위치 복원 (없으면 CENTER 기본값)
+-- 크기조절 손잡이: 오른쪽 아래 모서리를 커서에 맞추고 왼쪽 위는 고정
+function A.SizeStart()
+  local f = U.frame
+  if not f then return end
+  if U.engineDrag then engineStop(f) end
+  if A.DragBegin(f, "size", saveRect) then U.dragging = true; return end
+  U.dragging, U.engineDrag = true, true
+  call(f, "StartSizing", "BOTTOMRIGHT")
+  A.DragDebugNote("size 폴백(StartSizing)", f)
+end
+
+function A.SizeStop()
+  local f = U.frame
+  if not f then return end
+  if U.drag then A.DragEnd() elseif U.engineDrag then call(f, "StopMovingOrSizing"); U.engineDrag = nil end
+  U.dragging = false
+  A.OnResized()
+end
+
+-- 저장된 위치 복원 (없으면 CENTER 기본값). 해상도/UI 스케일이 바뀌어 화면 밖이 되지 않게 현재 화면 안으로 보정한다.
 local function restorePos(f, parent)
   local pos = A.DB().pos
   if type(pos) == "table" and type(pos.x) == "number" and type(pos.y) == "number" then
+    local sw, sh = A.ScreenSize(f)
+    local x, y = A.ClampPos(pos.x, pos.y, U.w, U.h, sw, sh)
     call(f, "ClearAllPoints")
-    call(f, "SetPoint", "BOTTOMLEFT", parent, "BOTTOMLEFT", pos.x, pos.y)
+    call(f, "SetPoint", "BOTTOMLEFT", parent, "BOTTOMLEFT", x, y)
     return true
   end
   return false
@@ -92,7 +124,9 @@ local function buildTitleBar(f)
     call(bar, "SetBackdropColor", C.bar[1], C.bar[2], C.bar[3], 1)
     call(bar, "EnableMouse", true)
     call(bar, "RegisterForDrag", "LeftButton")
-    call(bar, "SetScript", "OnDragStart", function() A.DragStart() end)
+    call(bar, "SetScript", "OnMouseDown", function(_, button) if button == "LeftButton" then A.DragStart() end end)
+    call(bar, "SetScript", "OnMouseUp", function() A.DragStop() end)
+    call(bar, "SetScript", "OnDragStart", function() A.DragStart(true) end)
     call(bar, "SetScript", "OnDragStop", function() A.DragStop() end)
     U.titleBar = bar
   end
@@ -231,8 +265,8 @@ local function buildStatusRow(f)
     call(U.grip, "SetBackdrop", { bgFile = WHITE })
     call(U.grip, "SetBackdropColor", 0.55, 0.45, 0.2, 0.8)
     call(U.grip, "EnableMouse", true)
-    call(U.grip, "SetScript", "OnMouseDown", function() call(U.frame, "StartSizing", "BOTTOMRIGHT") end)
-    call(U.grip, "SetScript", "OnMouseUp", function() call(U.frame, "StopMovingOrSizing"); A.OnResized() end)
+    call(U.grip, "SetScript", "OnMouseDown", function(_, button) if button == nil or button == "LeftButton" then A.SizeStart() end end)
+    call(U.grip, "SetScript", "OnMouseUp", function() A.SizeStop() end)
   end
 end
 
@@ -255,7 +289,9 @@ function A.BuildWindow()
   call(f, "EnableMouse", true)
   call(f, "RegisterForDrag", "LeftButton")
   call(f, "SetToplevel", false)   -- 클릭만으로 다른 창 위로 올라오지 않게 (층은 A.Z 가 정한다)
-  call(f, "SetScript", "OnDragStart", function() A.DragStart() end)
+  call(f, "SetScript", "OnMouseDown", function(_, button) if button == "LeftButton" then A.DragStart() end end)
+  call(f, "SetScript", "OnMouseUp", function() A.DragStop() end)
+  call(f, "SetScript", "OnDragStart", function() A.DragStart(true) end)
   call(f, "SetScript", "OnDragStop", function() A.DragStop() end)
   call(f, "SetScript", "OnSizeChanged", function() A.OnResized() end)
   backdrop(f, C.bg, C.border)
@@ -269,7 +305,7 @@ function A.BuildWindow()
   buildInputRow(f)
   buildStatusRow(f)
   call(f, "SetScript", "OnShow", function() A.ReapplyZ(); A.Layout(); A.RefreshSafe() end)
-  call(f, "SetScript", "OnHide", function() U.dragging = false; if U.ghost then A.SetGhost(false, true) end end)   -- 닫으면(ESC 등) 고스트도 해제
+  call(f, "SetScript", "OnHide", function() A.DragStop(); if U.ghost then A.SetGhost(false, true) end end)   -- 닫으면(ESC 등) 고스트도 해제
   A.Layout()
   A.ScrollToBottom()   -- 복원된 대화는 맨 아래부터
   return f

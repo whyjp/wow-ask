@@ -63,6 +63,8 @@ function A.Slash(msg)
     A.GhostSlash(string.sub(cmd, 7))   -- 투명 모드 (반투명 + 클릭 통과; 토글/on/off/투명도)
   elseif cmd == "투명" or string.sub(cmd, 1, 7) == "투명 " then
     A.GhostSlash(string.sub(cmd, 8))   -- 한글 별칭
+  elseif cmd == "dragdebug" or string.sub(cmd, 1, 10) == "dragdebug " then
+    A.DragDebugSlash(string.sub(cmd, 11))   -- 창 이동/크기조절 진단 줄 출력 (꺼짐이 기본, 저장 안 함)
   elseif cmd == "new" then
     A.NewChat()   -- 새 채팅 (24.4)
   elseif cmd == "clearall" then
@@ -79,7 +81,7 @@ function A.Slash(msg)
   elseif cmd == "status" then
     A.Print(string.format("%s · 다음 슬롯 %d · 남은 슬롯 %d", S.statusText or "", S.nextSlot, A.SlotsLeft()))
   else
-    A.Print("와스크(Wask) 사용법: /wask 또는 /wfa (창 열기/닫기) | hunt | growth | new (새 채팅) | ghost 또는 투명 (투명 모드 토글) | clearall (모든 대화 지우기) | cancel | status | poi | collect (off/on) | gj (갓존슨 연동 상태, on/off)")
+    A.Print("와스크(Wask) 사용법: /wask 또는 /wfa (창 열기/닫기) | hunt | growth | new (새 채팅) | ghost 또는 투명 (투명 모드 토글) | clearall (모든 대화 지우기) | cancel | status | poi | collect (off/on) | gj (갓존슨 연동 상태, on/off) | dragdebug (창 이동·크기 진단 출력 on/off)")
   end
 end
 

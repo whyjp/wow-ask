@@ -34,10 +34,27 @@ function A.BuildLauncher()
   call(b, "SetMovable", true)
   call(b, "EnableMouse", true)
   call(b, "RegisterForDrag", "LeftButton")
-  call(b, "SetScript", "OnDragStart", function(self) call(self, "StartMoving") end)
+  -- 이동도 창과 같은 커서 델타 헬퍼(UI/Drag.lua). 클릭(OnClick)과 구분되도록 시작은 엔진 OnDragStart 로 하되 기준 커서는 누른 시점의 좌표를 쓴다.
+  -- 헬퍼가 시작하지 못하면(커서/스케일을 읽을 수 없음) 예전 StartMoving 으로 폴백한다.
+  call(b, "SetScript", "OnMouseDown", function()
+    local ok, x, y = A.CallG("GetCursorPosition")
+    U.launcherPress = (ok and type(x) == "number" and type(y) == "number") and { x = x, y = y } or nil
+  end)
+  call(b, "SetScript", "OnDragStart", function(self)
+    if U.engineLauncher then call(self, "StopMovingOrSizing"); U.engineLauncher = nil end
+    if not A.DragBegin(self, "move", function() A.SaveLauncherPos() end, true, U.launcherPress) then
+      U.engineLauncher = true
+      call(self, "StartMoving")
+      A.DragDebugNote("launcher 폴백(StartMoving)", self)
+    end
+  end)
   call(b, "SetScript", "OnDragStop", function(self)
-    call(self, "StopMovingOrSizing")
-    A.SaveLauncherPos()
+    if U.drag and U.drag.f == self then A.DragEnd()
+    else
+      call(self, "StopMovingOrSizing")
+      U.engineLauncher = nil
+      A.SaveLauncherPos()
+    end
   end)
   call(b, "RegisterForClicks", "LeftButtonUp", "RightButtonUp")
   -- 왼쪽: 창 열기/닫기 (고스트 중에는 고스트 해제), 오른쪽: 고스트 토글

@@ -17,7 +17,7 @@ WowfAsk/                  폴더 이름은 그대로(게임이 읽는 애드온 
 ├── Chat/                 대화: 스레드와 메시지 모델(`Chat.lua`), 참조 토큰·이름 해석(`Refs.lua`)
 ├── State/                상태 수집과 STATE 프레임(`State.lua`)
 ├── UI/                   창과 화면(공용 도구는 `Kit.lua` 가 `A.ui.kit` 으로 내놓는다)
-│                         `Kit.lua` 도구·상수 · `Window.lua` 창 골격·레이아웃·갱신 · `Bubbles.lua` 말풍선 · `Refs.lua` 참조 칩·링크·툴팁
+│                         `Kit.lua` 도구·상수 · `Drag.lua` 창 이동·크기조절·dragdebug · `Window.lua` 창 골격·레이아웃·갱신 · `Bubbles.lua` 말풍선 · `Refs.lua` 참조 칩·링크·툴팁
 │                         `Scroll.lua` 스크롤바 · `Launcher.lua` 실행 아이콘 · `Memory.lua` 기억 패널 · `Ghost.lua` 투명 모드 · `Threads.lua` 스레드 패널·삭제 확인
 ├── Media/                아이콘 TGA
 └── tests/                lupa mock, 가짜 백엔드, 시나리오 테스트
@@ -86,6 +86,7 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collec
 | `Query/RpcDeny.lua` | **생성 파일**(`python -X utf8 tools/wowf_ask/gen_rpc_deny.py`, 입력 `data/ask/api/deny_extra.json`). R10 대체 거부 목록(`WowfAsk.RPC_DENY`). TOC에서 `Query/Rpc.lua` 앞 → 게임 재시작 필요 |
 | `Query/Rpc.lua` | **v6.0 신규(TOC 추가 → 게임 재시작 필요)**. 게임 API 프록시 실행기: 허용 규칙, `_G` 해석, 인자 검증, JSON 직렬화, RPC 프레임 |
 | `UI/Kit.lua` | UI 공용 도구(`call`, `makeFrame`, `makeButton` …), 크기·색 상수, `A.ui`/`A.ui.kit` |
+| `UI/Drag.lua` | **신규(TOC 추가 → 게임 재시작 필요)**. 창·아이콘 이동과 크기조절을 커서 델타로 직접 구현(`A.DragBegin/DragTick/DragEnd`), 화면 보정(`A.ClampPos`), `/wask dragdebug` |
 | `UI/Window.lua` | 창 골격(헤더, 입력 줄, 옵션, 상태 줄, 크기 조절), 레이아웃(`A.Layout`, `A.ChatRect`), `A.Refresh`, 열기·전송 핸들러 |
 | `UI/Bubbles.lua` | 말풍선 생성·측정·배치(`A.LayoutChat`), 진행 말풍선 |
 | `UI/Refs.lua` | 참조 칩, 본문 링크, 툴팁, 퀘스트 상태 아이콘·지도 바로가기 |
@@ -101,6 +102,7 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collec
 - 이 애드온은 갓존슨 애드온과 연동에 최적화되어 있습니다. 갓존슨이 켜져 있으면 지도 칩({m}, NPC, 좌표가 있는 퀘스트)을 눌렀을 때 갓존슨 길안내도 함께 켠다. `/wask gj` 로 감지 상태 확인, `/wask gj off|on` 으로 끄고 켠다(기본 켜짐). 갓존슨이 없어도 와스크는 그대로 동작한다.
 - `/wowfask` 또는 `/wask`: 창 열기/닫기. 화면 오른쪽의 `WA` 버튼으로도 연다(드래그로 이동하며 위치는 SV에 저장된다).
 - `/wask hunt`, `/wask growth`: 프리셋 질의. `/wask cancel`: 조회 취소(GIVEUP cancel). `/wask status`: 상태 출력.
+- `/wask dragdebug [on|off]`: 창 이동·크기조절 진단 출력(꺼짐이 기본, 저장 안 함). 아래 `창 이동·크기조절` 항목 참고.
 - `/wask ghost`(별칭 `/wask 투명`): 투명 모드 토글(반투명 + 클릭 통과), `/wask ghost 0.3` 투명도 지정. 아래 `투명 모드` 항목 참고.
 - 창 구성:
   - 캐릭터 정보, 프리셋 버튼 2개, 질문 입력 칸(Enter 또는 `질문하기`), `위치·상태 정보 포함` 체크박스
@@ -327,6 +329,13 @@ TOC 로드 순서는 `Core, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collec
   - 위치는 `WowfAskDB.pos2`에 저장한다. 옛 `pos`(우측)가 있으면 첫 실행에서 한 번만 기본 위치로 옮긴다(`posMigrated=true`, `pos` 삭제).
 - **창**:
   - 기본 860x720이고, 하단 오른쪽 손잡이로 크기를 조절한다(최소 640x520, 최대 UIParent의 90%). 크기는 `WowfAskDB.size`에 저장한다.
+  - **이동·크기조절은 엔진 `StartMoving`/`StartSizing` 을 쓰지 않고 와스크가 직접 한다**(`UI/Drag.lua`). 사용자 환경(UI 스케일 0.70)에서 "커서가 창 중앙을 지나야 창이 반응한다"는 증상이 이동·크기조절 모두에서 두 번 재발해, 엔진의 커서 오프셋 환산에 기대지 않는 방식으로 바꿨다.
+    - 시작: 제목 줄·창 본체 `OnMouseDown`(왼쪽 버튼), 손잡이 `OnMouseDown`. 엔진 `OnDragStart` 는 이미 시작했으면 무시하고(기준 유지), 아니면 시작하는 보조 경로다. 그때 `GetCursorPosition`(원시)과 프레임의 `GetLeft/GetBottom/GetTop/GetWidth/GetHeight`, 프레임 유효 스케일(`f:GetEffectiveScale()`, 못 읽으면 UIParent 값)을 기록하고, 앵커를 UIParent `BOTTOMLEFT` 절대 좌표(이동) 또는 `TOPLEFT` 절대 좌표(크기조절)로 고정한다(눈에 보이는 위치는 그대로).
+    - 갱신: 부모 없는 보조 프레임의 `OnUpdate`(드래그 중에만 걸고 끝나면 `nil`)가 매 프레임 `델타 = (현재 커서 - 시작 커서) / 유효 스케일`(프레임 좌표 단위)을 구해 이동은 `SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 시작 left + dx, 시작 bottom + dy)`, 크기조절은 `SetSize(w0 + dx, h0 - dy)`(`A.ClampSize` 로 최소 640x520/최대 90%, 화면 오른쪽·아래 끝을 넘지 않게)를 적용한다. 항상 시작 시점 기준 절대 델타라 오차가 쌓이지 않는다. 크기조절 중에는 앵커를 건드리지 않고 `A.OnResized`(재배치)만 부른다. 이동은 창 전체가 화면 안에 머물도록 `A.ClampPos` 로 보정하고, 드래그 중에는 엔진 `SetClampedToScreen` 을 꺼서(끝나면 다시 켠다) 엔진 클램프가 앵커와 어긋나 끼어들지 못하게 한다.
+    - 종료: `OnMouseUp`, `OnDragStop`, 창 숨김(`OnHide`), 그리고 `OnUpdate` 에서 `IsMouseButtonDown("LeftButton")` 가 거짓이면 즉시(마우스 업을 놓쳐도 플래그가 고착되지 않는다. 이 API 가 없는 클라이언트에서는 자동 종료만 빠진다). 종료하면 크기조절의 앵커를 `BOTTOMLEFT` 로 되돌리고 위치를 `WowfAskDB.pos = {x, y}`(`GetLeft/GetBottom`, BOTTOMLEFT 기준 프레임 단위), 크기를 `WowfAskDB.size` 에 저장한다(움직이지 않았으면 저장하지 않는다). 복원 때는 현재 화면 크기로 `A.ClampPos` 보정해 해상도·UI 스케일이 바뀌어도 화면 밖에 걸리지 않는다.
+    - 보장: 층(strata/level/Raise)과 `SetToplevel(false)` 는 그대로, 이동 중 `A.Layout`/`OnSizeChanged`/`A.Refresh` 는 창 앵커를 건드리지 않는다. 보호 프레임이 아니라 전투 중에도 동작한다. 투명 모드는 제목 줄 마우스만 남기므로 제목 줄 `OnMouseDown` 으로 이동한다. 실행 아이콘도 같은 헬퍼를 쓴다(`OnMouseDown` 에서 기준 커서를 잡고 엔진 `OnDragStart` 로 시작해 클릭과 구분; 종료 시 `pos2` 에 `GetPoint(1)` 로 저장).
+    - 폴백: `GetCursorPosition`/유효 스케일/사각형을 읽지 못하면 예전 방식(앵커를 `BOTTOMLEFT` 절대 좌표로 바꾼 뒤 `StartMoving`, 손잡이는 `StartSizing("BOTTOMRIGHT")`)으로 동작한다.
+    - **`/wask dragdebug`**: 켜면(다시 입력하면 끔, `on`/`off` 지정 가능; 저장하지 않으므로 `/reload` 하면 꺼진다) 이동·크기조절 시작/끝과 드래그 중 0.1초 간격 샘플 5회가 채팅창에 `dragdebug [move 시작|move #1~#5|move 끝|size 시작|size #n|size 끝|… 폴백(…)] cursor=원시x,y uiEff=UIParent유효스케일 fEff=창유효스케일 fScale=창스케일 left= bottom= w= h= pt1=앵커/상대앵커 x,y ui=UIParent너비xUIParent높이` 한 줄씩 나온다. 샘플 줄은 끝에 `d=커서델타(프레임 단위) target=적용한 목표 좌표(이동: x,y / 크기: w,h)` 가 붙는다. 개인정보(캐릭터명·계정)는 출력하지 않는다. 증상이 재발하면 이 줄들을 붙여 넣으면 `left/bottom` 이 `target` 을 따라가는지(엔진 클램프·다른 앵커 개입), `uiEff`/`fEff` 가 예상(UI 스케일 0.7이면 0.700)과 같은지로 원인을 가를 수 있다.
   - 글꼴은 본문 16, 제목 18, 보조 13이다. 이전 14보다 한 단계 키운 값이며, UI 스케일 0.70이면 실제로는 약 11px로 보인다.
   - 모든 좌표는 창 크기에서 계산한다. 폭이 모자라면 칩을 줄바꿈한다.
 - **화면 구성(위에서 아래로)**:
