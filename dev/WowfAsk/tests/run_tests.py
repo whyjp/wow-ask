@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import argparse
+import collections
 import json
 import os
 import re
@@ -296,7 +297,8 @@ def sc_hunt_growth():
     check("hunt_growth: 폴링 시각은 medianMs 와 무관(적응형 폐지, 25.4)", times2 == exp_times, str(times2[:4]))
     ask_click(m, "growth")
     q = frames(m, "Q")
-    check("hunt_growth: 두 번째 Q slot=7 (이어쓰기), qid -2", q[-1]["fields"]["slot"] == "7" and q[-1]["fields"]["qid"].endswith("-2"))
+    check("hunt_growth: 두 번째 Q slot=7 (이어쓰기), qid 같은 코드 -002", q[-1]["fields"]["slot"] == "7"
+          and q[-1]["fields"]["qid"] == q[0]["fields"]["qid"][:-3] + "002")
     wait_idle(m)
     check("hunt_growth: growth 완료 (2~18 empty, 22 ok) -> nextSlot 13", U(S(m).statusText) == "완료" and S(m).nextSlot == 13,
           f"{U(S(m).statusText)} {S(m).nextSlot}")
@@ -316,9 +318,10 @@ def sc_cache():
     wait_idle(m)
     check("cache: 2초 폴에서 완료", U(S(m).statusText) == "완료" and S(m).nextSlot == 2 and m.now_s - t0 < 2.5)
     check("cache: '캐시' 표시 + 신뢰도 낮음 + '근거가 약합니다'", "캐시" in bubble_text(m, "meta") and "낮음" in bubble_text(m, "meta") and bubble_text(m, "warn") == "근거가 약합니다")
-    sid = U(A(m).sid)
-    check("cache: 메타 줄 끝에 질의 ID(대시보드와 같은 <sid 앞 6자>-<n>)",
-          bubble_text(m, "meta").endswith(" · ID " + sid[:6] + "-1"), bubble_text(m, "meta"))
+    # 계약 28절: 말풍선의 ID 는 Q 의 qid(질의 ID <스레드 코드>-001) 그대로다(대시보드·기록도 같은 값)
+    qid = frames(m, "Q")[-1]["fields"].get("qid", "")
+    check("cache: 메타 줄 끝에 질의 ID(= Q 의 qid, <스레드 코드>-001)",
+          MSGID_RE.match(qid) is not None and qid.endswith("-001") and bubble_text(m, "meta").endswith(" · ID " + qid), bubble_text(m, "meta"))
     common("cache", m)
 
 
@@ -4133,7 +4136,7 @@ def sc_threads():
     db = db_of(m)
     t1 = U(A(m).activeTid)
     check("threads: 첫 실행 스레드 1개(8자리 16진, '새 채팅'), THREAD 프레임 없음, 원래 대화 없음",
-          re.fullmatch(r"[0-9a-f]{8}", t1) is not None and len(db["threads"]) == 1 and db["threads"][t1]["title"] == "새 채팅"
+          MSGID_RE.match(t1 + "-001") is not None and len(db["threads"]) == 1 and db["threads"][t1]["title"] == "새 채팅"
           and db["activeTid"] == t1 and not thread_frames(m) and db.get("global", {}).get("schema") == 10, str(db.get("threads")))
     check("threads: 제목 '와스크' + 부제 'Wow Ask', 제목 줄에 접기 토글(◀), 좌측 패널에 새 채팅(예전 '이전 대화 ▼'/제목 줄 새 채팅 없음)",
           text(u.title) == "와스크" and text(u.subtitle) == "Wow Ask" and u.thrToggle is not None and text(u.thrToggle.waLabel) == "◀"
@@ -4823,26 +4826,29 @@ def sc_threads_limits():
     check("cap: 화면의 답은 그대로(자르기는 저장분만)", len(A(m).chat[2].lines) == 3)
     common("threads_cap", m)
 
-    m = new_mock("threads_migrate", Backend())
-    m.lua.execute(L('WowfAskDB = { font = "game", chat = { { r = "u", t = "옛 질문" }, { r = "b", lines = { "옛 답 {s:116}" }, '
-                    'refs = { { k = "s", id = 116, n = "Frostbolt" } } }, { r = "e", t = "오류" }, { r = "u", t = "옛 질문2" } } }'))
+    # 계약 28.2: 저장 형식 버전(msgIdV)이 다른 저장값의 대화 기록(threads, order, activeTid, chat)은 옮기지 않고 버린다.
+    # 설정(글꼴, 창 위치, global 의 대화 설정)은 그대로.
+    m = new_mock("threads_discard", Backend())
+    m.lua.execute(L('WowfAskDB = { font = "game", pos2 = { point = "LEFT", relPoint = "LEFT", x = 12, y = 120 }, '
+                    'chat = { { r = "u", t = "옛 질문" } }, global = { schema = 10, sendTid = true, memory = false, migratedChat = true, msgIdV = 1 }, '
+                    'threads = { aaaaaaaa = { id = "aaaaaaaa", title = "옛 대화", created = 1, updated = 1, turns = { { q = "옛", qid = "AbCd12-1" } } } }, '
+                    'order = { "aaaaaaaa" }, activeTid = "aaaaaaaa" }'))
     boot(m)
     m.slash("")
     db = db_of(m)
     tid = U(A(m).activeTid)
     th = db["threads"][tid]
-    check("migrate: 이전 chat -> 스레드 '이전 대화' 하나(턴 2), 원본 chat 유지, 설정 유지", len(db["threads"]) == 1 and th["title"] == "이전 대화"
-          and [th["turns"][k]["q"] for k in sorted(th["turns"])] == ["옛 질문", "옛 질문2"] and len(db["chat"]) == 4
-          and db["font"] == "game" and db["global"]["migratedChat"] is True, str(th))
-    check("migrate: 복원 말풍선(질문/답/질문) + 답 링크(refs 있음)", chat_roles(m) == ["user", "bot", "user"] and len(A(m).ui.layout) == 3
-          and "|Hwfa:s:116|h" in text(A(m).ui.bubbles[A(m).chat[2].id].body), f"{chat_roles(m)} {len(A(m).ui.layout)}")
-    check("migrate: 이전 때 THREAD 프레임 없음", not thread_frames(m))
+    check("discard: 다른 버전의 대화·chat 을 버리고 새 대화 하나(tid = 스레드 코드, 턴 없음), 설정 유지",
+          list(db["threads"]) == [tid] and tid != "aaaaaaaa" and not th.get("turns") and MSGID_RE.match(tid + "-001") is not None
+          and th["id"] == tid and "chat" not in db and db["font"] == "game" and db["pos2"]["x"] == 12 and db["global"]["memory"] is False
+          and db["global"]["sendTid"] is True and db["global"]["msgIdV"] == 2 and "migratedChat" not in db["global"], str(db.get("threads")))
+    check("discard: 버릴 때 THREAD 프레임 없음, 말풍선 없음", not thread_frames(m) and len(A(m).chat) == 0)
     sv = sv_source(m)
-    m2 = new_mock("threads_migrate", Backend(), keep_work=True, slots=False)
+    m2 = new_mock("threads_discard", Backend(), keep_work=True, slots=False)
     m2.boot(sv)
     m2.advance(2.5)
-    check("migrate: 다시 실행해도 중복 이전 없음", len(db_of(m2)["threads"]) == 1 and U(A(m2).activeTid) == tid)
-    common("threads_migrate", m2)
+    check("discard: 다시 시작하면 그대로(한 번만 버림)", list(db_of(m2)["threads"]) == [tid] and U(A(m2).activeTid) == tid)
+    common("threads_discard", m2)
 
     m = new_mock("threads_notid", Backend(default={"delay": 0.5}))
     boot(m)
@@ -6803,7 +6809,9 @@ def sc_persona_tab():
     u5.personaStyle.SetText(u5.personaStyle, L("새말투"))
     u5.personaSave.Click(u5.personaSave)               # 저장은 질문 1 이 끝나기 전, 질문 1 뒤에 보낸 질문은 아직 없다
     wait_idle(m5, 200)                                 # 질문 1 종료(저장 뒤 70초 경과)
-    check("persona_tab: (경쟁) 질문 1 레코드가 도착했다", a5.state.result is not None and U(a5.state.result.qid).endswith("-1"), str(a5.state.result and U(a5.state.result.qid)))
+    check("persona_tab: (경쟁) 질문 1 레코드가 도착했다(질의 ID <코드>-001, 저장 때 진행 중이던 질의로 기억됨)",
+          a5.state.result is not None and U(a5.state.result.qid).endswith("-001")
+          and U(a5.state.result.qid) == U(db_of(m5)["persona"].get("beforeQid")), str(a5.state.result and U(a5.state.result.qid)))
     n5, s5 = a5.PersonaGet()
     check("persona_tab: (경쟁) 저장 전 질문의 옛 값이 거울과 입력칸을 덮지 않는다", U(n5) == "새호칭" and U(s5) == "새말투" and U(u5.personaName._text) == "새호칭" and U(u5.personaStyle._text) == "새말투", f"{U(n5)} {U(s5)} {U(u5.personaName._text)}")
     check("persona_tab: (경쟁) 60초가 넘어도 '서버에 저장됨'이 아니다(전송함 유지)", a5.PersonaUnconfirmed() is True and text(u5.personaStatus).startswith("전송함"), text(u5.personaStatus))
@@ -7303,6 +7311,145 @@ def sc_font():
     check("font: 글꼴 전환 뒤에도 말풍선 유지, 층 표 일치", len([k for k in u.bubbles]) == nb and not z_table_errors(m), str(z_table_errors(m)[:3]))
 
 
+
+MSGID_ALPHA = "23456789ACDEFGHJKMNPQRTWXY"   # 계약 28절 알파벳(26자). 바꾸면 이 기대값도 의도적으로 바꾼다
+MSGID_RE = re.compile(r"^[" + MSGID_ALPHA + r"]{6,7}-\d{3,}$")
+
+
+def sc_msg_id():
+    print("[msg_id] 질의 ID <스레드 코드>-<일련번호>: Q qid = 말풍선 ID, 코드 고정, 001 증가, 999->1000, 재접속 이어짐, 6->7자, 재사용 금지")
+    be = Backend(default={"delay": 0.5})
+    m = new_mock("msg_id", be)
+    boot(m)
+    m.slash("")
+    u = A(m).ui
+    t1 = U(A(m).activeTid)
+    check("msg_id: 알파벳 상수 26자, 헷갈리는 글자(0 O 1 I L 2Z 의 Z, 5S 의 S, 8B 의 B, U V) 없음, 길이 6~7",
+          U(A(m).MSGID_ALPHABET) == MSGID_ALPHA and A(m).MSGID_LEN == 6 and A(m).MSGID_LEN_MAX == 7
+          and not set("01ILOSZBUV") & set(MSGID_ALPHA) and len(set(MSGID_ALPHA)) == 26)
+    check("msg_id: 일련번호 3자리 0 채움, 999 다음 1000(자릿수만 늘어남)",
+          [U(A(m).MsgSerial(n)) for n in (1, 9, 10, 99, 100, 999, 1000, 1001, 12345)]
+          == ["001", "009", "010", "099", "100", "999", "1000", "1001", "12345"])
+    db = db_of(m)
+    code = t1   # 스레드 식별자 = 스레드 코드(28.1)
+    check("msg_id: 대화를 만들 때 코드 발번(tid = 6자 코드, mseq=0, code 필드 없음), 최근 코드에 기록, 저장 형식 버전 2",
+          MSGID_RE.match(code + "-001") is not None and len(code) == 6 and db["threads"][t1].get("mseq") == 0
+          and "code" not in db["threads"][t1] and code in db["global"]["msgCodes"].values() and db["global"]["msgIdV"] == 2, str(db["threads"][t1]))
+    ids = []
+    for i in (1, 2):
+        A(m).Ask("ask", L(f"질문 {i}"))
+        wait_idle(m)
+        ids.append(frames(m, "Q")[-1]["fields"].get("qid", ""))
+    check("msg_id: Q 의 qid = <코드>-001, -002 (같은 대화는 같은 코드, 다른 ID 필드 없음)",
+          ids == [f"{code}-001", f"{code}-002"] and "qref" not in frames(m, "Q")[-1]["fields"], str(ids))
+    check("msg_id: 답 말풍선 아래 줄 끝 'ID <Q 의 qid>'", bubble_text(m, "meta").endswith(f"ID {code}-002"), bubble_text(m, "meta"))
+    db = db_of(m)
+    check("msg_id: mseq=2, 턴에 같은 질의 ID 저장", db["threads"][t1].get("mseq") == 2
+          and [db["threads"][t1]["turns"][k].get("qid") for k in sorted(db["threads"][t1]["turns"])] == ids)
+    u.thrNew.Click(u.thrNew)
+    A(m).Ask("ask", L("새 대화 질문"))
+    wait_idle(m)
+    r3 = frames(m, "Q")[-1]["fields"].get("qid", "")
+    c2 = r3.split("-")[0]
+    check("msg_id: 새 대화는 다른 코드로 001", MSGID_RE.match(r3) is not None and r3.endswith("-001") and c2 != code, r3)
+    # 오류·다시 시도·취소: 번호를 되돌리거나 재사용하지 않는다
+    be.default = {"delay": 1.0, "status": "error", "err": "budget"}
+    A(m).Ask("ask", L("오류 질문"))
+    wait_idle(m)
+    eb = last_bubble(m, ("error",))
+    check("msg_id: 서버 오류 말풍선 본문은 오류 문구 그대로, 아래 줄은 'ID <질의 ID>'",
+          eb is not None and text(eb.body) == U(A(m).ErrorText("budget")) and text(eb.meta) == f"ID {c2}-002",
+          f"{text(eb.body) if eb else None} / {text(eb.meta) if eb and eb.meta else None}")
+    A(m).Retry(last_msg(m).id)
+    wait_idle(m)
+    be.default = {"delay": 6.0}
+    A(m).Ask("ask", L("취소할 질문"))
+    m.advance(1)
+    A(m).Cancel()
+    eb = last_bubble(m, ("error",))
+    check("msg_id: 취소 말풍선 본문 '취소했습니다', 아래 줄 'ID <질의 ID>'",
+          eb is not None and text(eb.body) == "취소했습니다" and text(eb.meta) == f"ID {c2}-004",
+          f"{text(eb.body) if eb else None} / {text(eb.meta) if eb and eb.meta else None}")
+    be.default = {"delay": 0.5}
+    A(m).Ask("ask", L("마지막"))
+    wait_idle(m)
+    tail = [f["fields"].get("qid") for f in frames(m, "Q")[-4:]]
+    gv = [g["fields"].get("qid") for g in frames(m, "GIVEUP")]
+    check("msg_id: 오류·다시 시도·취소 뒤에도 번호 증가(002~005), GIVEUP 도 같은 질의 ID",
+          tail == [f"{c2}-00{i}" for i in (2, 3, 4, 5)] and f"{c2}-004" in gv, f"{tail} {gv}")
+    # 무응답(25초 무활동)과 시간 초과(절대 300초) 말풍선도 본문 문구는 그대로, 아래 줄에 'ID <질의 ID>'
+    be.default = {"none": True}
+    A(m).Ask("ask", L("무응답 질문"))
+    wait_idle(m, 120)
+    eb = last_bubble(m, ("error",))
+    check("msg_id: 무응답 말풍선 본문 = A.IDLE_TEXT, 아래 줄 'ID <질의 ID>'(006)",
+          eb is not None and text(eb.body) == U(A(m).IDLE_TEXT) and text(eb.meta) == f"ID {c2}-006",
+          f"{text(eb.body) if eb else None} / {text(eb.meta) if eb and eb.meta else None}")
+    be.default = {"parts": [{"at": 1, "status": "part", "progress": {"n": 1}}], "hb": {"every": 3.0, "until": 400.0}}
+    A(m).Ask("ask", L("오래 걸리는 질문"))
+    wait_idle(m, 400)
+    eb = last_bubble(m, ("error",))
+    check("msg_id: 시간 초과 말풍선 본문 '응답 시간이 초과되었습니다', 아래 줄 'ID <질의 ID>'(007)",
+          eb is not None and text(eb.body) == "응답 시간이 초과되었습니다" and text(eb.meta) == f"ID {c2}-007",
+          f"{text(eb.body) if eb else None} / {text(eb.meta) if eb and eb.meta else None}")
+    be.default = {"delay": 0.5}
+    # /reload 뒤 이어서 증가, 저장된 턴의 말풍선도 같은 ID 를 보인다
+    sv = sv_source(m)
+    m2 = new_mock("msg_id", be, keep_work=True, slots=False)
+    m2.boot(sv)
+    m2.advance(2.5)
+    m2.slash("")
+    A(m2).SelectThread(L(t1))
+    bot = [A(m2).chat[i] for i in range(1, len(A(m2).chat) + 1) if U(A(m2).chat[i].role) == "bot"]
+    check("msg_id: 다시 시작 뒤 저장 턴 말풍선에 원래 ID", [U(b.qid) for b in bot] == ids, str([U(b.qid) for b in bot]))
+    A(m2).Ask("ask", L("다시 시작 뒤 질문"))
+    wait_idle(m2)
+    r4 = frames(m2, "Q")[-1]["fields"].get("qid", "")
+    check("msg_id: 다시 시작 뒤 같은 대화는 같은 코드로 003 (이어서 증가)", r4 == f"{code}-003", r4)
+    codes = list(db_of(m2)["threads"])
+    check("msg_id: 대화마다 코드가 있고 서로 다름", all(codes) and len(set(codes)) == len(codes), str(codes))
+    st = A(m2).ThreadStore()
+    st.threads[t1].mseq = 998
+    check("msg_id: 999 다음 1000", [U(A(m2).NextMsgId(L(t1))) for _ in range(3)] == [f"{code}-999", f"{code}-1000", f"{code}-1001"])
+    # 충돌 강제: 알파벳 'AB', 길이 1~2 로 줄여 6자/7자 단계를 축소해 본다(시도 횟수는 넉넉히)
+    a2 = A(m2)
+    a2.MSGID_ALPHABET, a2.MSGID_LEN, a2.MSGID_LEN_MAX, a2.MSGID_TRIES = L("AB"), 1, 2, 200
+    ring0 = st["global"].msgCodes
+    st["global"].msgCodes = m2.lua.table_from({1: "A", 2: "B"})
+    got = U(a2.NewMsgCode())
+    check("msg_id: 기본 길이 코드를 모두 피하지 못하면 한 자 늘려 발번(6자 -> 7자에 해당), 최근 코드에 기록",
+          len(got) == 2 and set(got) <= {"A", "B"} and got in m2.to_py(st["global"].msgCodes).values(), got)
+    st["global"].msgCodes = m2.lua.table_from({1: "A", 2: "B", 3: "AA", 4: "AB", 5: "BA"})
+    got = [U(a2.NewMsgCode()) for _ in range(1)]
+    check("msg_id: 늘린 길이에서도 겹치면 다시 뽑는다(남은 BB)", got == ["BB"], str(got))
+    st["global"].msgCodes = m2.lua.table_from({1: "A", 2: "B", 3: "AA", 4: "AB", 5: "BA", 6: "BB"})
+    got = U(a2.NewMsgCode())
+    check("msg_id: 최대 길이(7자에 해당)보다 길게 늘리지 않는다", len(got) == 2, got)
+    a2.MSGID_ALPHABET, a2.MSGID_LEN, a2.MSGID_LEN_MAX, a2.MSGID_TRIES = L(MSGID_ALPHA), 6, 7, 20
+    st["global"].msgCodes = ring0
+    # math.random 을 쓸 수 없을 때의 대체 수열(Park-Miller): 26글자가 고르게 나오고 홀짝이 치우치지 않는다
+    m2.lua.execute("WFA_SAVED_RANDOM = math.random; math.random = nil")
+    draws = "".join(U(a2.MsgIdDraw(6)) for _ in range(1000))
+    m2.lua.execute("math.random = WFA_SAVED_RANDOM")
+    cnt = collections.Counter(draws)
+    odd = sum(v for k, v in cnt.items() if MSGID_ALPHA.index(k) % 2 == 0)
+    check("msg_id: 대체 난수 6000글자에서 26글자 모두 나오고(각 150~320) 홀짝 위치 비율 0.45~0.55",
+          len(cnt) == 26 and min(cnt.values()) >= 150 and max(cnt.values()) <= 320 and 0.45 <= odd / len(draws) <= 0.55,
+          f"{len(cnt)} {min(cnt.values()) if cnt else 0} {max(cnt.values()) if cnt else 0} {odd / max(1, len(draws)):.3f}")
+    # 대화 구분 전송을 끄면 대화 코드를 쓰지 않고 이 세션 코드(001 부터)
+    st["global"].sendTid = False
+    s1, s2 = U(a2.NextMsgId(L(t1))), U(a2.NextMsgId(None))
+    check("msg_id: 대화 구분 끔·스레드 없음은 세션 코드 하나로 001, 002(대화 코드와 다름)",
+          MSGID_RE.match(s1) is not None and s1.endswith("-001") and s2 == s1[:-3] + "002" and not s1.startswith(code), f"{s1} {s2}")
+    st["global"].sendTid = True
+    # 다른 ID 계통이 남아 있지 않다(질의 ID 하나)
+    src = "".join(open(os.path.join(ADDON, *f.split("\\")), encoding="utf-8").read() for f in addon_lua_files())
+    left = [w for w in ("qref", "QueryRef", "migrate(", "S.qn", "sid 앞 6자") if w in src]
+    check("msg_id: 애드온에 다른 ID 계통(qref, QueryRef, sid 기반 질의 번호)과 이전 코드가 없다", not left, str(left))
+    common("msg_id", m)
+    common("msg_id_reload", m2)
+
+
 SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt_growth), ("cache", sc_cache),
              ("timeout", sc_timeout), ("error", sc_error), ("exhaust", sc_exhaust), ("reload", sc_reload),
              ("combat", sc_combat), ("api_missing", sc_api_missing), ("ask", sc_ask), ("meta_always", sc_meta_always),
@@ -7323,7 +7470,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
              ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules),
              ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard),
-             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab)]
+             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id)]
 
 
 def main():

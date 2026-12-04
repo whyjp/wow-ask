@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import grounding  # noqa: E402
 import service as sv  # noqa: E402
-from test_service import BASE_Q, SID, Env, read_slot  # noqa: E402
+from test_service import BASE_Q, SID, QC, Env, read_slot  # noqa: E402
 
 ASK = {**BASE_Q, "intent": "ask"}
 SECRET_BODY = "증거본문비밀XYZ"
@@ -47,13 +47,13 @@ class GroundingSvcTest(unittest.TestCase):
         self.addCleanup(self.e.close)
 
     def run_q(self, n=1, slot=1):
-        self.e.frame("Q", **ASK, text="아우버다인 어디", qid=f"{SID}-{n}", slot=str(slot))
+        self.e.frame("Q", **ASK, text="아우버다인 어디", qid=f"{QC}-{n:03d}", slot=str(slot))
         self.e.settle()
 
     def test_recorded_only_in_dashboard(self):
         self.e.svc.ask_fn = ask_with_tools()
         self.run_q()
-        d = self.e.svc.get_query("AbCd12-1")
+        d = self.e.svc.get_query("K7R4XQ-001")
         g = d["grounding"]
         self.assertEqual(set(g) >= {"ratio", "n_claims", "n_supported", "n_unsupported", "n_contradicted", "verdicts"}, True)
         self.assertGreaterEqual(g["n_contradicted"], 1)                    # 오그리마는 호드
@@ -95,7 +95,7 @@ class GroundingSvcTest(unittest.TestCase):
         finally:
             grounding.grade = orig
         self.assertIn('status = "ok"', read_slot(self.e.store.root, 1))
-        self.assertIsNone(self.e.svc.get_query("AbCd12-1")["grounding"])
+        self.assertIsNone(self.e.svc.get_query("K7R4XQ-001")["grounding"])
         self.assertEqual(self.e.svc.state()["grounding"]["errors"], 1)
         self.assertTrue(any("근거 검증 실패" in x for x in self.e.out))
 
@@ -116,13 +116,13 @@ class GroundingSvcTest(unittest.TestCase):
         self.assertTrue(all(len(x["body"].encode("utf-8")) <= sv.EVIDENCE_ITEM_MAX for x in ev))
         self.assertLessEqual(sum(len(x["body"].encode("utf-8")) for x in ev), sv.EVIDENCE_TOTAL_MAX)
         self.assertEqual(len(ev), 8)
-        self.assertEqual(self.e.svc.get_query("AbCd12-1")["evidence_index"][-1], {"truncated": True})
+        self.assertEqual(self.e.svc.get_query("K7R4XQ-001")["evidence_index"][-1], {"truncated": True})
 
     def test_disabled_without_lexicon(self):
         self.e.svc.lexicon = None
         self.e.svc.ask_fn = ask_with_tools()
         self.run_q()
-        d = self.e.svc.get_query("AbCd12-1")
+        d = self.e.svc.get_query("K7R4XQ-001")
         self.assertIsNone(d["grounding"])
         self.assertFalse(self.e.svc.state()["grounding"]["enabled"])
         self.assertIn('conf = "mid"', read_slot(self.e.store.root, 1))

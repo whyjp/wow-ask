@@ -124,7 +124,7 @@ TTL_LOW_SEC = 3600       # conf=low
 _UNESC = {"%25": "%", "%3B": ";", "%3D": "=", "%7C": "|", "%0A": "\n"}
 _UNESC_RE = re.compile(r"%(25|3B|3D|7C|0A)", re.IGNORECASE)
 _ESC = (("%", "%25"), (";", "%3B"), ("=", "%3D"), ("|", "%7C"), ("\n", "%0A"))
-_QID_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
+_QID_RE = qhistory.MSG_ID_RE   # 질의 ID `<스레드 코드>-<일련번호>` (계약 28절) 하나만 받는다
 
 
 def escape_value(s: str) -> str:
@@ -386,12 +386,6 @@ class Cache:
 
 def sid_hash(sid: str) -> str:
     return qhistory.sid_hash(sid)
-
-
-def anon_qid(qid: str, sid: str) -> str:
-    """qid = `<sid>-<n>` → `<hash6>-<n>` (sid를 기록하지 않는다)."""
-    n = qid.rsplit("-", 1)[-1] if "-" in qid else "?"
-    return f"{sid_hash(sid)}-{n}"
 
 
 class CostLog:
@@ -893,8 +887,7 @@ DETAIL_KEYS = SUMMARY_KEYS + ("question", "context", "report", "sources", "tools
                               "turn", "history_turns", "entities", "rpc", "tier_runs", "link_conflict",
                               "progress_log", "steps", "facts", "grounding", "evidence_index", "stage_limits",
                               "stall_events", "timing", "calls", "local_only", "plan", "marks")
-DETAIL_KEYS += ("base_id", "log_id", "race", "faction", "restored", "log", "rpc_n")   # 질의 ID 리포트(docs/12 2.4)
-# question_src: 상세 응답에서만 붙는다. "thread" 면 재시작 전 기록의 질문을 스레드 턴에서 보충한 것(AskService.get_query)
+DETAIL_KEYS += ("race", "faction", "restored", "log", "rpc_n")   # 질의 ID 리포트(docs/12 2.4)
 
 
 def _hb_view(rec: dict):
@@ -986,7 +979,7 @@ class QueryStore:
         self.lock = threading.Lock()
         self.file = file
         if file is not None:
-            for r in file.load():
+            for r in file.load():   # 질의 ID 모양이 아닌 줄은 RecordFile.load 가 건너뛴다
                 r["restored"] = True        # 재시작 전 기록(질문 원문은 있으면 복원, 보고서 본문 없음)
                 self.data[r["qid"]] = r
             while len(self.data) > self.maxlen:
@@ -999,28 +992,17 @@ class QueryStore:
             while len(self.data) > self.maxlen:
                 self.data.popitem(last=False)
 
-    def owner(self, qid: str) -> str | None:
-        """대시보드 ID 를 이미 쓰는 레코드의 로그 ID(없으면 None, 로그 ID 를 모르는 옛 레코드는 '')."""
-        with self.lock:
-            r = self.data.get(qid)
-            return None if r is None else (r.get("log_id") or "")
-
     def persist(self, rec: dict) -> None:
         if self.file is not None:
             self.file.append(rec)
 
-    def resolve(self, key: str) -> tuple[dict | None, list[str]]:
-        """ID(대시보드 ID, 로그·비용 ID, 애드온 원본 qid, 대소문자 무시) → (레코드 원본, 같은 ID 의 다른 qid 들). 규칙은 qhistory.resolve."""
+    def resolve(self, key: str) -> dict | None:
+        """질의 ID(대소문자 무시) → 레코드 원본."""
         with self.lock:
-            recs = list(self.data.values())
-        return qhistory.resolve(recs, key)
+            return self.data.get(qhistory.norm_id(key))
 
     def get(self, qid: str) -> dict | None:
-        """대시보드 상세: 정확한 대시보드 ID 가 먼저(화면이 고른 바로 그 행), 없으면 별칭 해석."""
-        with self.lock:
-            r = self.data.get(qid)
-        if r is None:
-            r, _ = self.resolve(qid)
+        r = self.resolve(qid)
         return detail(r) if r else None
 
     def latest(self, limit: int = 50) -> list[dict]:
@@ -1404,6 +1386,8 @@ class AskService:
         self.jobs: queue.Queue = queue.Queue()
         self.current: Job | None = None
         self.lock = threading.Lock()
+        self._jobs_cv = threading.Condition(self.lock)   # 작업이 들어오면 작업 스레드를 깨운다(유휴 때 0.1초마다만 깸)
+        self._idle_wakes = 0                             # 빈 큐에서 깬 횟수(시험용)
         self.stop_event = threading.Event()
         self.stats = {"lines": 0, "frames": 0, "pump": 0, "dup": 0, "hello": 0, "q": 0, "giveup": 0,
                       "cache_hit": 0, "calls": 0, "errors": 0, "decode_errors": 0, "slot_errors": 0}
@@ -1720,32 +1704,7 @@ class AskService:
         return self.store.latest(limit)
 
     def get_query(self, qid: str) -> dict | None:
-        d = self.store.get(qid)
-        if d and d.get("restored") and d.get("has_text") and not d.get("question"):   # 질문 필드가 없는 옛 기록만
-            q = self._thread_question(d)
-            if q:   # 원문 필드가 없는 기록: 스레드 턴(같은 대시보드 ID, 같은 시간대)에 남은 질문으로 보충
-                d["question"], d["question_src"] = q, "thread"
-        return d
-
-    THREAD_Q_SLACK_S = 5   # 스레드 턴 시각(정수 초)이 접수~완료 구간 밖으로 벗어나도 되는 여유
-
-    def _thread_question(self, d: dict) -> str:
-        """질문 필드가 없는 옛 기록의 질문을 L1 스레드 턴에서 찾는다(파일 하나에 최근 4턴, 스레드는 최대
-        memory.THREADS_MAX 개라 범위가 좁다). qid 는 문자열 그대로 비교한다(형식을 가정하지 않는다). 같은 ID 를 재사용할 수 있으므로
-        턴 시각이 접수~완료 구간 안인 것만 쓴다. 못 찾으면 ''."""
-        if self.threads is None or not d.get("qid") or not isinstance(d.get("t_recv"), (int, float)):
-            return ""
-        lo = d["t_recv"] - self.THREAD_Q_SLACK_S
-        hi = (d["t_done"] if isinstance(d.get("t_done"), (int, float)) else d["t_recv"] + DEEP_TIMEOUT) + self.THREAD_Q_SLACK_S
-        try:
-            for tid in self.threads.tids():
-                for t in (self.threads.load(tid) or {}).get("turns") or []:
-                    if (t.get("qid") == d["qid"] and isinstance(t.get("t"), (int, float)) and lo <= t["t"] <= hi
-                            and isinstance(t.get("q"), str) and t["q"]):
-                        return t["q"]
-        except Exception:
-            return ""   # 스레드를 못 읽어도 상세 응답은 그대로
-        return ""
+        return self.store.get(qid)
 
     # ---------- 대시보드: 플레이어 메모리 (17.7, 읽기 전용) ----------
     def list_profiles(self) -> list[dict]:
@@ -1802,35 +1761,22 @@ class AskService:
         return {"cat": cat, "n": r.get("n"), "t": r.get("t"), "received": r.get("received"),
                 "data": list(data or []), "fields": r.get("fields"), "status": st}
 
-    def _display_id(self, base: str, log_id: str) -> str:
-        """대시보드 ID `<sid 앞 6자>-<n>`. 다른 질의(로그 ID 가 다름)가 이미 쓰면 b, c, … 접미사를 붙인다.
-        같은 질의가 다시 오면(같은 로그 ID) 같은 ID 를 그대로 쓴다."""
-        did = base
-        for c in "bcdefghijklmnopqrstuvwxyz":
-            own = self.store.owner(did)
-            if own is None or own == log_id:
-                return did
-            did = base + c
-        return f"{base}{int(time.time()) % 100000}"
-
     def query_report(self, key: str, port: int | None = None) -> dict | None:
         """`/api/query/<ID>/report`: ID 하나로 레코드·비용 기록·로그 줄을 묶은 리포트(report.build_report)."""
         import report
-        rec, others = self.store.resolve(key)
+        rec = self.store.resolve(key)
         if rec is None:
             return None
-        live = self.logring.find((rec.get("qid"), rec.get("log_id")))
-        costs = report.cost_rows(self.costs.path, rec.get("log_id"), rec.get("t_recv"), rec.get("t_done"))
-        return report.build_report(rec, costs, live or rec.get("log") or [], others,
+        live = self.logring.find((rec.get("qid"),), since=rec.get("t_recv"))
+        costs = report.cost_rows(self.costs.path, rec.get("qid"), rec.get("t_recv"), rec.get("t_done"))
+        return report.build_report(rec, costs, live or rec.get("log") or [],
                                    service={"stale_rejected": self.cache.stale}, port=port or report.DEFAULT_PORT)
 
     def _new_record(self, qid, sid, p, q, key, slot, t_recv) -> dict:
-        n = qid.rsplit("-", 1)[-1] if "-" in qid else "0"
+        n = qid.rsplit("-", 1)[-1]   # 대화 안 일련번호
         q = q or {}
         intent = q.get("intent") or (p.get("intent") if p.get("intent") in claude_runner.INTENTS else "")
-        log_id = anon_qid(qid, sid)
-        base = f"{sid[:6]}-{n}"
-        rec = {"qid": self._display_id(base, log_id), "base_id": base, "log_id": log_id,
+        rec = {"qid": qid,
                "race": q.get("race"), "faction": q.get("faction"),
                "n": int(n) if n.isdigit() else None, "intent": intent,
                "status": "queued", "cached": False, "conf": None, "t_recv": t_recv, "t_done": None, "ms": None,
@@ -1845,6 +1791,7 @@ class AskService:
                "progress": None, "progress_log": [], "steps": [], "facts": [], "demoted": False, "ttff_ms": None,
                "gr": None, "grounding": None, "evidence_index": [], "stall": None, "salvaged": False,
                "heartbeat": None, "stage_limits": [], "stall_events": [], "calls": [], "marks": {}}
+        self._recs.pop(qid, None)   # 같은 ID 를 다시 받으면 맨 뒤로(아래 정리에서 진행 중 레코드를 지우지 않게)
         self._recs[qid] = rec
         if len(self._recs) > HISTORY_MAX * 2:
             for k in list(self._recs)[:HISTORY_MAX]:
@@ -2117,8 +2064,8 @@ class AskService:
     def on_thread(self, fr: Frame):
         """THREAD op=new|del|ren (계약 24.3, 26.2). 로그에는 op 와 tid 만(제목 내용 금지)."""
         p = fr.payload
-        op, tid = str(p.get("op", "")), str(p.get("tid", "")).lower()
-        if op not in ("new", "del", "ren") or not memory.valid_tid(tid):
+        op, tid = str(p.get("op", "")), memory.norm_tid(p.get("tid")) if p.get("tid") else None
+        if op not in ("new", "del", "ren") or not tid:
             self._say("오류: THREAD 형식이 잘못된 프레임을 버림", level="warn")
             return
         if self.threads is None:
@@ -2180,13 +2127,16 @@ class AskService:
     def on_giveup(self, fr: Frame):
         self.stats["giveup"] += 1
         qid = fr.payload.get("qid", "")
+        if not _QID_RE.match(qid):   # 질의 ID 모양만 받는다(Q 와 같은 정규식)
+            self._say("오류: qid 형식이 잘못된 GIVEUP 을 버림")
+            return
         with self.lock:
             self.giveups.add(qid)
         self._kill_active(qid)
         b = self._beats.pop(qid, None)
         if b is not None:
             b.stop()
-        self._say(f"GIVEUP 수신 ({anon_qid(qid, fr.sid)}, {fr.payload.get('reason', '')}) → 결과는 캐시만, 슬롯 쓰기 생략")
+        self._say(f"GIVEUP 수신 ({qid}, {fr.payload.get('reason', '')}) → 결과는 캐시만, 슬롯 쓰기 생략")
 
     def on_q(self, fr: Frame):
         self.stats["q"] += 1
@@ -2196,12 +2146,23 @@ class AskService:
         if not _QID_RE.match(qid):
             self._say("오류: qid 형식이 잘못된 질의를 버림")
             return
+        # 같은 질의 ID 가 다시 오는 경우(계약 28.4): 비정상 종료로 SavedVariables 가 되감겨 애드온이 번호를 다시 낸 때.
+        # 그 ID 의 작업이 아직 대기·실행 중이면 버린다(이전 답이 새 질문의 슬롯에 들어가지 않게, 애드온은 시간 초과 뒤
+        # 다시 시도하면 다음 번호를 받는다). 끝난 작업뿐이면 새 질의로 받고 기록은 새 것으로 바뀐다.
+        with self.lock:
+            busy = any(getattr(j, "qid", None) == qid for j in list(self.jobs.queue) + [self.current])
+            if not busy:
+                self.giveups.discard(qid)
+                self._rpc_on.discard(qid)
+        if busy:
+            self._say(f"오류: 같은 질의 ID 가 아직 처리 중이라 버림 ({qid})", level="error")
+            return
         try:
             slot = int(p.get("slot", ""))
             if not 1 <= slot <= N_SLOTS:
                 raise ValueError
         except ValueError:
-            self._say(f"오류: 슬롯 번호가 잘못된 질의를 버림 ({anon_qid(qid, fr.sid)})")
+            self._say(f"오류: 슬롯 번호가 잘못된 질의를 버림 ({qid})")
             return
         self.sessions.setdefault(fr.sid, {"n_q": 0})["n_q"] += 1
         if p.get("rpc") == "1":
@@ -2267,7 +2228,7 @@ class AskService:
             txt += f" 이력 {len(q['history'])}턴"
         if q.get("thread"):
             txt += f" 스레드 {len(q['thread'].get('turns') or [])}턴"
-        self._say(f"질의 수신 {anon_qid(qid, fr.sid)} {q['intent']} {q['class']} {q['level']}{txt} "
+        self._say(f"질의 수신 {qid} {q['intent']} {q['class']} {q['level']}{txt} "
                   f"메타 {len(q['meta'])}항목 → 슬롯 {slot}~{min(slot + WINDOW - 1, N_SLOTS)}",
                   pub=f"질의 수신 {rec['qid']} {q['intent']}{txt} → 슬롯 {slot}~{min(slot + WINDOW - 1, N_SLOTS)}")
         # 맥락 의존 질의(대화 이력, 저장 상태가 있는 ask)는 캐시 생략
@@ -2302,20 +2263,32 @@ class AskService:
         if q["intent"] == "ask":  # 계약 22: 질의 시작 즉시(첫 폴링 전) '질문 분석' 진행 레코드, 윈도우 WINDOW_MULTI칸
             self._win_by_qid[qid] = WINDOW_MULTI
             self._beats[qid] = HeartBeat(self, qid, q["intent"], slot, t_recv, rec)   # 즉시 plan 레코드 + 3초 하트비트
-        self.jobs.put(Job(qid, fr.sid, q, key, slot, t_recv))
+        with self._jobs_cv:
+            self.jobs.put(Job(qid, fr.sid, q, key, slot, t_recv))
+            self._jobs_cv.notify()
 
     # ---------- 작업 스레드 ----------
     def _work(self):
         while not self.stop_event.is_set():
-            try:
-                job = self.jobs.get(timeout=0.1)
-            except queue.Empty:
+            # 큐에서 꺼내는 것과 진행 중 표시(current)를 한 잠금 안에서 한다: on_q 의 같은 질의 ID 판정(28.4)에 빈틈이 없게.
+            # 큐가 비었으면 조건 변수로 기다린다(넣을 때 깨우고, 못 받은 알림에 대비해 0.1초마다 한 번 확인)
+            with self._jobs_cv:
+                if self.jobs.empty():
+                    self._jobs_cv.wait(0.1)
+                    self._idle_wakes += 1
+                try:
+                    job = self.jobs.get_nowait()
+                except queue.Empty:
+                    job = None
+                else:
+                    self.current = job
+            if job is None:
                 continue
             try:
                 with self.lock:
                     if job.qid in self.giveups:  # 시작 전 취소: 호출하지 않는다(비용 0)
                         rec = self._recs.get(job.qid)
-                        self._say(f"취소된 질의 건너뜀 {anon_qid(job.qid, job.sid)}",
+                        self._say(f"취소된 질의 건너뜀 {job.qid}",
                                   pub=f"취소된 질의 건너뜀 {rec['qid'] if rec else '?'}")
                         self._game_by_qid.pop(job.qid, None)
                         if self.rpc is not None:
@@ -2325,13 +2298,12 @@ class AskService:
                             self._stage(rec, "error")
                             self.bus.publish("query", summary(rec))
                         continue
-                    self.current = job
                 self.stats["calls"] += 1
                 rec = self._recs.get(job.qid)
                 if rec:
                     rec["status"] = "running"
                     self.bus.publish("query", summary(rec))
-                self._say(f"호출 시작 {anon_qid(job.qid, job.sid)} (키 {key_hash(job.key)})",
+                self._say(f"호출 시작 {job.qid} (키 {key_hash(job.key)})",
                           pub=f"호출 시작 {rec['qid'] if rec else '?'}")
                 if self.fast_enabled and _accepts(self.ask_fn, "tier") and job.q["intent"] == "ask":
                     self._run_multi(job, rec)
@@ -2522,7 +2494,7 @@ class AskService:
                 rec.setdefault("timing", {})["lines_ms"] = ms
                 rec["lines"], rec["conf"] = list(out["lines"]), out["conf"]
                 self.bus.publish("query", summary(rec))
-            self._say(f"답 줄 먼저 씀 {anon_qid(qid, job.sid)} {ms}ms ({len(out['lines'])}줄)")
+            self._say(f"답 줄 먼저 씀 {qid} {ms}ms ({len(out['lines'])}줄)")
         except Exception as e:
             self._say(f"오류: 답 줄 먼저 쓰기 실패 ({type(e).__name__})", level="warn")
 
@@ -2565,7 +2537,7 @@ class AskService:
             st.kill(tier)
 
     def _tier_cost_row(self, job, tier, res, ms):
-        self.costs.add({"t": time.time(), "qid": anon_qid(job.qid, job.sid), "intent": job.q["intent"],
+        self.costs.add({"t": time.time(), "qid": job.qid, "intent": job.q["intent"],
                         "has_text": "text" in job.q, "key_hash": key_hash(job.key), "cached": False,
                         "ok": bool(res.get("ok")), "tier": tier,
                         **cost_fields((res.get("meta") or {}).get("total_cost_usd"), res), "ms": ms,
@@ -2995,15 +2967,14 @@ class AskService:
         early_same = bool(early and ok and early.get("written") and rec.get("status") == "ok"
                           and list(rec.get("lines") or []) == early["lines"])
         dash = self._recs.get(qid)
-        dq = dash["qid"] if dash else anon_qid(qid, sid)
         written = []
         if skip:
-            self._say(f"완료(슬롯 쓰기 생략, 취소됨) {anon_qid(qid, sid)} {ms}ms",
-                      pub=f"완료(슬롯 쓰기 생략, 취소됨) {dq} {ms}ms")
+            self._say(f"완료(슬롯 쓰기 생략, 취소됨) {qid} {ms}ms",
+                      pub=f"완료(슬롯 쓰기 생략, 취소됨) {qid} {ms}ms")
         elif early_same:
             written = list(early["written"])
-            self._say(f"완료(먼저 쓴 답과 같음, 슬롯 다시 쓰지 않음) {anon_qid(qid, sid)} {ms}ms",
-                      pub=f"완료(먼저 쓴 답과 같음) {dq} {ms}ms")
+            self._say(f"완료(먼저 쓴 답과 같음, 슬롯 다시 쓰지 않음) {qid} {ms}ms",
+                      pub=f"완료(먼저 쓴 답과 같음) {qid} {ms}ms")
         else:
             written, errs = self.slots.write_window(slot, win, rec)  # report/sources는 슬롯에 넣지 않는다
             for e in errs:
@@ -3012,7 +2983,7 @@ class AskService:
             tag = "캐시 적중" if cached else ("완료" if ok else f"오류({rec['err']})")
             tail = (f"{ms}ms → 슬롯 {written[0] if written else '-'}~"
                     f"{written[-1] if written else '-'} ({len(written)}개)")
-            self._say(f"{tag} {anon_qid(qid, sid)} {tail}", level="info" if ok else "error", pub=f"{tag} {dq} {tail}")
+            self._say(f"{tag} {qid} {tail}", level="info" if ok else "error", pub=f"{tag} {qid} {tail}")
         mem = self._thread_by_qid.pop(qid, None)
         if dash and ok and written:  # 게임에 실제로 전달한 턴만 대화 이력에 (계약 12.3)
             self._add_turn(sid, {"intent": dash["intent"], "text": dash["question"]}, rec["lines"], ref_map(res))
@@ -3030,7 +3001,7 @@ class AskService:
             self._complete_record(dash, res, ok, cached, cost, rec, written)
         # 질문 텍스트·메타 내용은 기록하지 않는다: intent, has_text, 키 해시만
         if cost_row:
-            self.costs.add({"t": time.time(), "qid": anon_qid(qid, sid), "intent": intent, "has_text": bool(has_text),
+            self.costs.add({"t": time.time(), "qid": qid, "intent": intent, "has_text": bool(has_text),
                             "key_hash": key_hash(key), "cached": cached, "ok": ok,
                             "tier": None if cached else "deep", **cost_fields(cost, res),
                             "ms": gen_ms if gen_ms is not None else ms, "err": rec.get("err")})
@@ -3078,7 +3049,7 @@ class AskService:
             dash["slots"] = {"start": written[0], "end": written[-1], "written_t": now}
         self.bus.publish("query", summary(dash))
         self.bus.publish("answer", detail(dash))
-        dash["log"] = self.logring.find((dash.get("qid"), dash.get("log_id")))   # 이 질의 ID 가 든 로그 줄
+        dash["log"] = self.logring.find((dash.get("qid"),), since=dash.get("t_recv"))   # 이 질의 ID 가 든 로그 줄
         try:
             self.store.persist(dash)   # 영구 기록(화이트리스트 필드만, 질문 원문 포함, 맥락 문장·보고서 본문 없음)
         except OSError as e:
@@ -3291,9 +3262,9 @@ def main(argv=None) -> int:
     profiles = None if a.no_profiles else load_profiles(repo / "data" / "ask" / "profiles")
     threads_root = repo / "data" / "ask" / "threads"
     if a.forget_thread:
-        tid = a.forget_thread.lower()
-        if not memory.valid_tid(tid):
-            print("[ask] 오류: --forget-thread 값은 8자리 16진 tid 또는 default")
+        tid = memory.norm_tid(a.forget_thread)
+        if not tid:
+            print("[ask] 오류: --forget-thread 값은 스레드 코드(대문자·숫자 6~7자, 계약 28절) 또는 default")
             return 2
         ok = memory.ThreadStore(threads_root).delete(tid)
         print(f"[ask] 스레드 메모리 삭제: {1 if ok else 0}개")

@@ -52,7 +52,6 @@
   background: var(--surface-2); border: 1px solid var(--gold-dim); border-left: 3px solid var(--gold);
 }
 .q-orig-label { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; color: var(--accent); letter-spacing: 0.02em; }
-.q-orig-src { font-weight: 400; color: var(--muted); }
 .q-orig-text {
   margin: 0; font: 600 17px/1.5 var(--font); color: var(--ink);
   white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; align-self: stretch;
@@ -629,6 +628,10 @@
 .qid-chip:hover { border-color: var(--gold); background: var(--surface-3); }
 .qid-chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .qid-chip.copied { color: var(--high); border-color: var(--high); }
+/* 메시지 ID(28절): 같은 대화는 코드가 같다. 코드는 기본 색, 일련번호는 보조 색 */
+.qid-chip .qid-code { color: inherit; }
+.qid-chip .qid-seq { color: var(--muted); font-weight: 600; }
+.qid-chip-sm .qid-code { color: var(--ink); }
 .qid-chip-sm { font-size: 11.5px; padding: 0 5px; margin-top: 2px; font-weight: 600; color: var(--muted); border-color: var(--line); }
 .qtable .c0 .qid-chip-sm { display: flex; width: max-content; }
 .copy-buf { position: fixed; top: 0; left: -9999px; opacity: 0; }

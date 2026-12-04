@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import autolink as al  # noqa: E402
 import service as sv  # noqa: E402
-from test_service import BASE_Q, SID, Env  # noqa: E402
+from test_service import BASE_Q, SID, QC, Env  # noqa: E402
 
 # 사용자 스크린샷 사례: 로그 퀘스트 2개, wowlocal(local_quest 301) 결과의 NPC 2명
 LOG = [{"id": 301, "title": "아이언포지에 보고", "lv": 15}, {"id": 256, "title": "초크술 현상수배", "lv": 22}]
@@ -193,9 +193,9 @@ class ServiceAutolinkTest(unittest.TestCase):
             e.svc.ask_fn = ask_fn
             e.svc.fast_enabled = True
             e.frame("Q", **{**BASE_Q, "intent": "ask"}, text="뭐부터 할까", quests="256,22,0,초크술 현상수배",
-                    qid=f"{SID}-1", slot="1")
+                    qid=f"{QC}-001", slot="1")
             e.settle()
-            d = e.svc.get_query("AbCd12-1")
+            d = e.svc.get_query("K7R4XQ-001")
             self.assertEqual([a["lines"] for a in d["answers"]], [["진행 중인 {q:256}부터 끝내세요"], ["자세히: {q:256}"]])
             txt = (e.store.root / "WowfAskSlot001" / "Data.lua").read_text(encoding="utf-8")
             self.assertIn("{q:256}", txt)

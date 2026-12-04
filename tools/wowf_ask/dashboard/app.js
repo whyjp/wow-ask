@@ -638,20 +638,46 @@
     ta.remove();
     return ok;
   }
+  // <qid-pure> DOM 없이 도는 순수 계산(시험이 이 구간만 잘라 node 로 돌린다)
+  // 질의 ID(계약 28절) `<스레드 코드 6~7자>-<일련번호>` 를 나눈다. 이 모양이 아니면 null.
+  const MSG_ID_RE = /^([A-Z0-9]{6,7})-(\d{3,9})$/;
+  function qidParts(qid) {
+    const m = MSG_ID_RE.exec(String(qid || ''));
+    return m ? { code: m[1], seq: `-${m[2]}` } : null;
+  }
+  // 같은 질의 ID 가 새 접수(다른 t_recv)로 다시 왔는지(계약 28.4: 끝난 질의와 같은 ID 를 서비스가 새 질의로 받은 경우)
+  function isNewRun(prev, q) {
+    return !!(prev && q && prev.t_recv != null && q.t_recv != null && prev.t_recv !== q.t_recv);
+  }
+  // 한 질의 ID 의 화면 상태를 비운다. maps: qid 를 키로 쓰는 Map 들, sets: `${qid}#n`·`${qid}@n`·`${qid}~…` 키를 담는 Set 들
+  function clearQidState(qid, maps, sets) {
+    for (const m of maps) m.delete(qid);
+    for (const set of sets) {
+      for (const k of [...set]) if (k.startsWith(`${qid}#`) || k.startsWith(`${qid}@`) || k.startsWith(`${qid}~`)) set.delete(k);
+    }
+  }
+  // </qid-pure>
+  // 같은 대화의 질의는 코드가 같다: 코드는 기본 색, 일련번호는 보조 색으로 나눠 보인다
+  function idLabel(b, qid) {
+    const p = qidParts(qid);
+    b.textContent = '';
+    if (!p) { b.textContent = `ID ${qid}`; return; }
+    b.append('ID ', h('span', { class: 'qid-code' }, p.code), h('span', { class: 'qid-seq' }, p.seq));
+  }
   function idChip(qid, small) {
     if (!qid) return null;
-    const label = `ID ${qid}`;
     const b = h('button', {
       type: 'button', class: `qid-chip${small ? ' qid-chip-sm' : ''}`,
       title: '눌러서 질의 ID 를 복사합니다. 디버깅을 부탁할 때 이 ID 를 알려 주세요.',
       'aria-label': `질의 ID ${qid} 복사`,
-    }, label);
+    });
+    idLabel(b, qid);
     b.addEventListener('click', (e) => {
       e.stopPropagation();
       copyText(qid).then((ok) => {
         b.textContent = ok ? '복사됨' : qid;
         b.classList.toggle('copied', ok);
-        setTimeout(() => { b.textContent = label; b.classList.remove('copied'); }, 1200);
+        setTimeout(() => { idLabel(b, qid); b.classList.remove('copied'); }, 1200);
       });
     });
     b.addEventListener('keydown', (e) => e.stopPropagation());   // 표 행의 Enter(상세 열기)와 겹치지 않게
@@ -795,9 +821,14 @@
     if (ev.qid === currentQid() || S.follow) mark('report');
   }
 
+  // 한 질의 ID 의 화면 상태(답 타임라인, 진행, 상세, 상세 실패 시각, 실시간 단계, 로그 중복 표시)를 비운다
+  function resetQid(qid) {
+    clearQidState(qid, [ANSWERS, PROG, S.details, S.detailFail, S.live], [loggedParts, loggedSteps]);
+  }
   function onQuery(q) {
     if (!q || !q.qid) return;
-    const prev = S.queries.get(q.qid);
+    let prev = S.queries.get(q.qid);
+    if (isNewRun(prev, q)) { resetQid(q.qid); prev = undefined; }   // 이전 질의의 답·진행이 겹치지 않게
     S.queries.set(q.qid, q);
     mergeAnswers(q.qid, q.answers);
     logParts(q.qid);
@@ -922,6 +953,11 @@
     details: S.details, queries: S.queries, inflight: S.inflight, fail: S.detailFail, timers: new Set(),
     fetch: (u, opt) => fetch(u, opt), now: () => Date.now(), setTimer: (fn, ms) => setTimeout(fn, ms),
     onBody: (qid, body) => {
+      // 주소의 ?qid= 를 소문자로 적었으면 서버가 돌려준 질의 ID 로 맞춘다(docs/12 2.4)
+      if (typeof body.qid === 'string' && body.qid && body.qid !== qid && S.selected === qid) {
+        S.selected = body.qid;
+        S.details.set(body.qid, body);
+      }
       rememberEntities(body.entities);
       mergeAnswers(qid, body.answers);
       mergeProgress(qid, body);
@@ -1942,7 +1978,7 @@
     const text = typeof r.question === 'string' ? r.question.replace(/\r\n?/g, '\n') : '';
     if (text.trim()) {
       const lines = text.split('\n').length;
-      return { kind: 'text', text, src: r.question_src === 'thread' ? 'thread' : 'record',
+      return { kind: 'text', text, src: 'record',
         fold: lines > QUESTION_FOLD_LINES || text.length > QUESTION_FOLD_CHARS };
     }
     if (!r.has_text && QUESTION_PRESET[r.intent]) return { kind: 'preset', text: QUESTION_PRESET[r.intent], src: 'preset', fold: false };
@@ -1957,7 +1993,7 @@
     return !!f(a) && f(a) === f(b);
   }
   // 재시작 전 기록(restored) 안내문
-  const RESTORED_NOTE = '서비스 재시작 전 기록입니다. 보고서 본문은 보관하지 않고 줄, 구간, 비용, 로그를 남깁니다. 질문 원문은 원문 저장 이후의 기록에만 있고, 그 전 기록은 대화 기록에서 찾으면 보충합니다.';
+  const RESTORED_NOTE = '서비스 재시작 전 기록입니다. 보고서 본문은 보관하지 않고 줄, 구간, 비용, 로그를 남깁니다. 질문 원문은 기록에 있을 때만 보입니다.';
   // @pure-end question
 
   function questionBlock(rec, qid) {
@@ -1976,9 +2012,8 @@
     const open = S.qOpen.has(qid);
     const text = h('p', { class: `q-orig-text${v.fold && !open ? ' q-orig-folded' : ''}` }, v.text);   // h()는 문자열을 텍스트 노드로 넣는다
     const label = v.kind === 'preset' ? '질문 (버튼)' : '질문';
-    const note = v.src === 'thread' ? h('span', { class: 'q-orig-src', title: '이 기록에는 질문 필드가 없어 대화 기록(스레드)에 남은 질문으로 보충했습니다' }, '대화 기록에서 찾음') : null;
     const sec = h('section', { class: `q-orig${v.kind === 'preset' ? ' q-orig-preset' : ''}`, 'aria-label': '질문 원문' },
-      h('div', { class: 'q-orig-label' }, label, note), text);
+      h('div', { class: 'q-orig-label' }, label), text);
     if (v.fold) {
       const btn = h('button', { type: 'button', class: 'btn btn-ghost btn-sm q-orig-more', 'aria-expanded': open ? 'true' : 'false' }, open ? '접기' : '더 보기');
       btn.addEventListener('click', () => {
@@ -2708,7 +2743,7 @@
       const on = x.tid === T.tid;
       const left = daysLeft(x);
       const tr = h('tr', { tabindex: '0', class: on ? 'sel' : null, 'aria-selected': on ? 'true' : 'false', title: '눌러서 대화 내용을 봅니다' },
-        h('td', { class: 'num' }, str(x.tid).slice(0, 4)),
+        h('td', { class: 'num' }, str(x.tid)),   // tid = 스레드 코드 전체(질의 ID 앞부분과 같다, --forget-thread <tid>)
         h('th', { scope: 'row' }, str(x.title) || '제목 없음'),
         h('td', { class: 'num' }, `${num(x.turns) ?? '-'}턴`),
         h('td', null, ago(x.updated)),

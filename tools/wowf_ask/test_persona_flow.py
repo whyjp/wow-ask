@@ -174,7 +174,7 @@ class Env:
         self.svc.jobs.join()
 
     def ask(self, n, slot, **kw):
-        f = {"qid": f"{SID}-{n}", "intent": "ask", "race": "Human", "faction": "Alliance", "class": "MAGE", "level": "27",
+        f = {"qid": f"P3RSNA-{n:03d}", "intent": "ask", "race": "Human", "faction": "Alliance", "class": "MAGE", "level": "27",
              "locale": "koKR", "text": "냉기 특성 뭐 찍어?", "slot": str(slot), "zone": "붉은마루 산맥", **kw}
         self.frame("Q", **f)
         self.settle()

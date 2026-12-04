@@ -21,6 +21,7 @@ except ImportError:  # 표준 venv가 아니면 lupa 테스트는 건너뜀
     LuaRuntime = None
 
 SID = "AbCd1234"
+QC = "K7R4XQ"   # 질의 ID 스레드 코드(계약 28절): 시험 질의 ID 는 f"{QC}-001" 모양
 BASE_Q = {"intent": "hunt", "race": "Human", "faction": "Alliance", "class": "HUNTER", "level": "12", "locale": "koKR"}
 SECRET = "비밀질문텍스트XYZ"
 ZONE = "엘윈 숲"
@@ -102,7 +103,7 @@ class Env:
 
 class ParserTest(unittest.TestCase):
     def test_parse_prefix_and_escape(self):
-        line = f"{ts()}  [N][Lua] " + sv.encode_frame(SID, 7, "Q", {"qid": f"{SID}-1", "text": "a;b=c|d%e\n한글"})
+        line = f"{ts()}  [N][Lua] " + sv.encode_frame(SID, 7, "Q", {"qid": f"{QC}-001", "text": "a;b=c|d%e\n한글"})
         fr = sv.parse_frame(line + "\r\n")
         self.assertEqual((fr.sid, fr.seq, fr.kind), (SID, 7, "Q"))
         self.assertEqual(fr.payload["text"], "a;b=c|d%e\n한글")
@@ -263,12 +264,12 @@ class ServiceTest(unittest.TestCase):
         try:
             e.frame("HELLO", build="71139", slots="64", ver="1")
             e.pump()
-            e.frame("Q", **BASE_Q, qid=f"{SID}-1", slot="1")
+            e.frame("Q", **BASE_Q, qid=f"{QC}-001", slot="1")
             e.pump()
             e.settle()
             self.assertEqual(e.calls, 1)
             for n in range(1, 13):
-                self.assertIn(f'qid = "{SID}-1"', read_slot(e.store.root, n))
+                self.assertIn(f'qid = "{QC}-001"', read_slot(e.store.root, n))
             self.assertIn('status = "empty"', read_slot(e.store.root, 13))
             txt = read_slot(e.store.root, 12)
             self.assertIn('status = "ok"', txt)
@@ -277,7 +278,7 @@ class ServiceTest(unittest.TestCase):
                 got = lua_load(e.store.root / "WowfAskSlot001" / "Data.lua", "001")
                 self.assertEqual(got["intent"], "hunt")
                 self.assertTrue(got["lines"][1].endswith('"따옴표" \\ 백슬래시'))
-            e.frame("Q", **BASE_Q, qid=f"{SID}-2", slot="13")  # 같은 레벨, 같은 상태 → 캐시
+            e.frame("Q", **BASE_Q, qid=f"{QC}-002", slot="13")  # 같은 레벨, 같은 상태 → 캐시
             e.settle()
             self.assertEqual(e.calls, 1)
             self.assertIn("cached = true", read_slot(e.store.root, 24))
@@ -285,7 +286,7 @@ class ServiceTest(unittest.TestCase):
             costs = [json.loads(x) for x in e.costs_path.read_text(encoding="utf-8").splitlines()]
             self.assertEqual([c["cached"] for c in costs], [False, True])
             self.assertTrue(all(SID not in json.dumps(c) for c in costs))
-            self.assertEqual(costs[0]["qid"], f"{sv.sid_hash(SID)}-1")
+            self.assertEqual(costs[0]["qid"], f"{QC}-001")   # 28절: 비용 기록도 질의 ID 그대로(해시 ID 없음)
         finally:
             e.close()
 
@@ -295,11 +296,11 @@ class ServiceTest(unittest.TestCase):
         try:
             e.frame("HELLO", build="71139", slots="64", ver="1")
             e.pump()
-            e.frame("Q", **BASE_Q, qid=f"{SID}-1", slot="1")
+            e.frame("Q", **BASE_Q, qid=f"{QC}-001", slot="1")
             e.pump()
             e.settle()
             self.assertEqual(e.calls, 1)
-            e.frame("Q", **{**BASE_Q, "level": "13"}, qid=f"{SID}-2", slot="13")
+            e.frame("Q", **{**BASE_Q, "level": "13"}, qid=f"{QC}-002", slot="13")
             e.settle()
             self.assertEqual(e.calls, 2)
             self.assertIn("cached = false", read_slot(e.store.root, 24))
@@ -314,17 +315,17 @@ class ServiceTest(unittest.TestCase):
             e.svc.cache_epoch = "epoch-A"
             e.frame("HELLO", build="71139", slots="64", ver="1")
             e.pump()
-            e.frame("Q", **BASE_Q, qid=f"{SID}-1", slot="1")
+            e.frame("Q", **BASE_Q, qid=f"{QC}-001", slot="1")
             e.pump()
             e.settle()
-            e.frame("Q", **BASE_Q, qid=f"{SID}-2", slot="13")
+            e.frame("Q", **BASE_Q, qid=f"{QC}-002", slot="13")
             e.settle()
             self.assertEqual(e.calls, 1)                 # 같은 지문: 적중
             e.svc.cache_epoch = "epoch-B"
-            e.frame("Q", **BASE_Q, qid=f"{SID}-3", slot="25")
+            e.frame("Q", **BASE_Q, qid=f"{QC}-003", slot="25")
             e.settle()
             self.assertEqual(e.calls, 2)                 # 지문이 달라짐: 새로 생성
-            e.frame("Q", **BASE_Q, qid=f"{SID}-4", slot="37")
+            e.frame("Q", **BASE_Q, qid=f"{QC}-004", slot="37")
             e.settle()
             self.assertEqual(e.calls, 2)                 # 새 지문으로 다시 저장됐으므로 적중
         finally:
@@ -333,8 +334,8 @@ class ServiceTest(unittest.TestCase):
     def test_dup_seq_dropped(self):
         e = Env()
         try:
-            e.frame("Q", **BASE_Q, qid=f"{SID}-1", slot="1", seq=5)
-            e.frame("Q", **BASE_Q, qid=f"{SID}-1", slot="1", seq=5)
+            e.frame("Q", **BASE_Q, qid=f"{QC}-001", slot="1", seq=5)
+            e.frame("Q", **BASE_Q, qid=f"{QC}-001", slot="1", seq=5)
             e.frame("Q", **BASE_Q, qid="OtherSid-1", slot="20", sid="OtherSid", seq=5)  # 다른 sid는 별개
             e.settle()
             self.assertEqual((e.svc.stats["dup"], e.svc.stats["q"]), (1, 2))
@@ -345,8 +346,8 @@ class ServiceTest(unittest.TestCase):
         e = Env()
         try:
             e.frame("Q", **{**BASE_Q, "intent": "ask"}, text=SECRET, zone=ZONE, quests="비밀퀘스트~둘",
-                    profs="약초채집:75", qid=f"{SID}-1", slot="1")
-            e.frame("Q", **{**BASE_Q, "intent": "ask"}, text="", qid=f"{SID}-2", slot="60")  # 빈 질문 → 오류
+                    profs="약초채집:75", qid=f"{QC}-001", slot="1")
+            e.frame("Q", **{**BASE_Q, "intent": "ask"}, text="", qid=f"{QC}-002", slot="60")  # 빈 질문 → 오류
             e.settle()
             self.assertIn('intent = "ask"', read_slot(e.store.root, 1))
             self.assertIn('status = "error"', read_slot(e.store.root, 60))   # ask 윈도우가 48칸(계약 22)이라 겹치지 않게
@@ -367,7 +368,7 @@ class ServiceTest(unittest.TestCase):
     def test_hello_resets_slots(self):
         e = Env()
         try:
-            e.frame("Q", **BASE_Q, qid=f"{SID}-1", slot="1")
+            e.frame("Q", **BASE_Q, qid=f"{QC}-001", slot="1")
             e.settle()
             self.assertIn('status = "ok"', read_slot(e.store.root, 3))
             e.frame("HELLO", sid="NewSid99", build="71139", slots="64")
@@ -381,10 +382,10 @@ class ServiceTest(unittest.TestCase):
     def test_giveup_keeps_cache_skips_slots(self):
         e = Env(delay=0.4)
         try:
-            e.frame("Q", **BASE_Q, qid=f"{SID}-1", slot="1")
+            e.frame("Q", **BASE_Q, qid=f"{QC}-001", slot="1")
             e.svc.poll_once()
             time.sleep(0.1)  # 작업 시작
-            e.frame("GIVEUP", qid=f"{SID}-1", reason="cancel")
+            e.frame("GIVEUP", qid=f"{QC}-001", reason="cancel")
             e.settle()
             self.assertIn('status = "empty"', read_slot(e.store.root, 1))
             self.assertEqual(e.calls, 1)
@@ -396,10 +397,10 @@ class ServiceTest(unittest.TestCase):
     def test_error_and_daily_budget(self):
         e = Env(fail="timeout", cost=0.05, daily_usd=0.04)
         try:
-            e.frame("Q", **BASE_Q, qid=f"{SID}-1", slot="1")
+            e.frame("Q", **BASE_Q, qid=f"{QC}-001", slot="1")
             e.settle()
             self.assertIn('err = "timeout"', read_slot(e.store.root, 1))
-            e.frame("Q", **{**BASE_Q, "class": "MAGE"}, qid=f"{SID}-2", slot="13")
+            e.frame("Q", **{**BASE_Q, "class": "MAGE"}, qid=f"{QC}-002", slot="13")
             e.settle()
             self.assertIn('err = "daily_budget"', read_slot(e.store.root, 13))
             self.assertEqual(e.calls, 1)
@@ -409,21 +410,21 @@ class ServiceTest(unittest.TestCase):
     def test_log_recreated(self):
         e = Env()
         try:
-            e.frame("Q", **BASE_Q, qid=f"{SID}-1", slot="1")
+            e.frame("Q", **BASE_Q, qid=f"{QC}-001", slot="1")
             e.settle()
             # 클라이언트 재시작: 더 긴 새 파일로 교체
             pad = "".join(f"{ts()}  [N][Console] NEW SESSION {i:03d} {'y' * 50}\n" for i in range(50))
             e.log_path.write_text(pad + f"{ts()}  [N][Lua] "
                                   + sv.encode_frame("Sess2xyz", 1, "Q", {**BASE_Q, "class": "WARRIOR",
-                                                                          "qid": "Sess2xyz-1", "slot": "30"}) + "\n",
+                                                                          "qid": "M3NPAD-001", "slot": "30"}) + "\n",
                                   encoding="utf-8")
             e.settle()
-            self.assertIn('qid = "Sess2xyz-1"', read_slot(e.store.root, 30))
+            self.assertIn('qid = "M3NPAD-001"', read_slot(e.store.root, 30))
             e.log_path.write_bytes(b"")  # 절단
             e.svc.poll_once()
-            e.frame("Q", **{**BASE_Q, "class": "ROGUE"}, qid="Sess2xyz-2", slot="45", sid="Sess2xyz", seq=2)
+            e.frame("Q", **{**BASE_Q, "class": "ROGUE"}, qid="M3NPAD-002", slot="45", sid="Sess2xyz", seq=2)
             e.settle()
-            self.assertIn('qid = "Sess2xyz-2"', read_slot(e.store.root, 45))
+            self.assertIn('qid = "M3NPAD-002"', read_slot(e.store.root, 45))
             self.assertGreaterEqual(e.svc.tail.resets, 2)
         finally:
             e.close()
@@ -431,7 +432,7 @@ class ServiceTest(unittest.TestCase):
     def test_bad_slot_and_qid_ignored(self):
         e = Env()
         try:
-            e.frame("Q", **BASE_Q, qid=f"{SID}-1", slot="257")
+            e.frame("Q", **BASE_Q, qid=f"{QC}-001", slot="257")
             e.frame("Q", **BASE_Q, qid="bad qid!", slot="1")
             e.settle()
             self.assertEqual(e.calls, 0)
@@ -445,7 +446,7 @@ class ConversationTest(unittest.TestCase):
 
     def ask(self, e, text, sid=SID, **kw):
         e.n = getattr(e, "n", 0) + 1
-        e.frame("Q", sid=sid, **{**BASE_Q, "intent": "ask"}, text=text, qid=f"{sid}-{e.n}", slot="1",
+        e.frame("Q", sid=sid, **{**BASE_Q, "intent": "ask"}, text=text, qid=f"{QC}-{e.n:03d}", slot="1",
                 turn=str(e.n), **kw)
         e.settle()
         return e.qs[-1] if e.qs else None
@@ -469,7 +470,7 @@ class ConversationTest(unittest.TestCase):
         e = Env()
         try:
             e.n = 0
-            e.frame("Q", **BASE_Q, qid=f"{SID}-100", slot="1")  # 프리셋: 이력 없이, 그 턴은 이력에 추가
+            e.frame("Q", **BASE_Q, qid=f"{QC}-100", slot="1")  # 프리셋: 이력 없이, 그 턴은 이력에 추가
             e.settle()
             self.assertNotIn("history", e.qs[-1])
             q1 = self.ask(e, "첫 질문")
@@ -486,11 +487,11 @@ class ConversationTest(unittest.TestCase):
             self.assertEqual(e.calls, calls + 1)
             self.assertFalse(any("|h" in k for k in e.cache.data))
             # 프리셋은 계속 캐시 사용
-            e.frame("Q", **BASE_Q, qid=f"{SID}-101", slot="1")
+            e.frame("Q", **BASE_Q, qid=f"{QC}-101", slot="1")
             e.settle()
             self.assertEqual(e.calls, calls + 1)  # 캐시 적중(호출 없음)
-            self.assertTrue(e.svc.get_query("AbCd12-101")["cached"])
-            self.assertEqual(e.svc.get_query("AbCd12-7")["history_turns"], 4)
+            self.assertTrue(e.svc.get_query("K7R4XQ-101")["cached"])
+            self.assertEqual(e.svc.get_query("K7R4XQ-007")["history_turns"], 4)
         finally:
             e.close()
 
@@ -530,7 +531,7 @@ class ConversationTest(unittest.TestCase):
                 self.assertNotIn(leak, logs)
                 self.assertNotIn(leak, costs)
             self.assertIn("이력 1턴", logs)
-            d = e.svc.get_query("AbCd12-2")  # 대시보드 상세(메모리 전용)에는 있어도 된다
+            d = e.svc.get_query("K7R4XQ-002")  # 대시보드 상세(메모리 전용)에는 있어도 된다
             self.assertIn("비밀퀘스트제목", d["context"])
         finally:
             e.svc.bus.unsubscribe(sub)

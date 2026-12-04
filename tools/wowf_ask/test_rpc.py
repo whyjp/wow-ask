@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import rpc_bridge as rb  # noqa: E402
 import service as sv  # noqa: E402
-from test_service import BASE_Q, SID, Env, LuaRuntime, lua_load  # noqa: E402
+from test_service import BASE_Q, SID, QC, Env, LuaRuntime, lua_load  # noqa: E402
 
 PID = "1a2b3c4d"
 
@@ -124,7 +124,7 @@ class RpcFlowTest(unittest.TestCase):
         self.fail("timeout")
 
     def q(self, n, slot=1, rpc="1", **kw):
-        self.e.frame("Q", **{**BASE_Q, "intent": "ask"}, text=f"질문{n}", pid=PID, rpc=rpc, qid=f"{SID}-{n}",
+        self.e.frame("Q", **{**BASE_Q, "intent": "ask"}, text=f"질문{n}", pid=PID, rpc=rpc, qid=f"{QC}-{n:03d}",
                      slot=str(slot), **kw)
 
     def done(self):
@@ -143,7 +143,7 @@ class RpcFlowTest(unittest.TestCase):
         self.assertEqual(len(recs), 1)
         self.assertEqual([c["id"] for c in recs[0]["calls"]], ["c1", "c2"])
         self.assertEqual(recs[0]["calls"][0]["args"], ["player"])
-        self.assertEqual(recs[0]["qid"], f"{SID}-1")
+        self.assertEqual(recs[0]["qid"], f"{QC}-001")
         res = self.results[-1]
         self.assertTrue(all(r["ok"] and not r["cached"] for r in res))
         self.assertEqual(res[0]["data"]["v"], 1429)                  # 2조각 조립
@@ -155,7 +155,7 @@ class RpcFlowTest(unittest.TestCase):
         self.assertFalse(Path(gm["args"][2]).exists())               # 질의 완료 후 정리
         final = lua_load(self.e.store.root / "WowfAskSlot002" / "Data.lua", "002")
         self.assertEqual(final["status"], "ok")                      # 남은 윈도우 슬롯에 최종 답
-        d = self.e.svc.get_query("AbCd12-1")
+        d = self.e.svc.get_query("K7R4XQ-001")
         self.assertEqual([(x["api"], x["ok"], x["cached"]) for x in d["rpc"]],
                          [("C_Map.GetBestMapForUnit", True, False), ("UnitLevel", True, False)])
         self.assertTrue(d["rpc"][0]["bytes"] > 0 and d["rpc"][0]["args"] == '["player"]')
@@ -222,7 +222,7 @@ class RpcFlowTest(unittest.TestCase):
         self.drive(self.done, slot_from=13)
         final = lua_load(self.e.store.root / "WowfAskSlot020" / "Data.lua", "020")
         self.assertEqual((final["status"], final["err"]), ("error", "slots"))
-        self.assertEqual(self.e.svc.get_query("AbCd12-2")["err"], "slots")
+        self.assertEqual(self.e.svc.get_query("K7R4XQ-002")["err"], "slots")
 
     def test_no_catalog_no_game_mcp(self):
         (self.e.tmp / "catalog.json").unlink()

@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import localdb  # noqa: E402
 import service as sv  # noqa: E402
 import wowdb as wd  # noqa: E402
-from test_service import BASE_Q, SID, Env  # noqa: E402
+from test_service import BASE_Q, SID, QC, Env  # noqa: E402
 from test_wowdb import FakeClient  # noqa: E402
 
 REAL_DB = Path(__file__).resolve().parent.parent.parent / "data" / "db" / "local.sqlite"
@@ -146,13 +146,13 @@ class LocalTest(unittest.TestCase):
         e.svc.fast_enabled = True
         cfg = {"command": sys.executable, "args": ["local_mcp.py", "--db", str(self.tmp / "local.sqlite")]}
         e.svc.local_mcp = cfg
-        e.frame("Q", **{**BASE_Q, "intent": "ask"}, text="질문", qid=f"{SID}-1", slot="1")
+        e.frame("Q", **{**BASE_Q, "intent": "ask"}, text="질문", qid=f"{QC}-001", slot="1")
         e.settle()
         self.assertEqual(sorted(t for t, c in seen if c and c["args"][:3] == cfg["args"]), ["deep", "fast"])
         txt = (e.store.root / "WowfAskSlot001" / "Data.lua").read_text(encoding="utf-8")
         self.assertNotIn("src = \"local\"", txt)                         # 게임 refs 에는 src 를 넣지 않는다
         e.svc.local_mcp = None
-        e.frame("Q", **BASE_Q, qid=f"{SID}-2", slot="30")
+        e.frame("Q", **BASE_Q, qid=f"{QC}-002", slot="30")
         e.settle()
         self.assertEqual(seen[-1][1], None)
         self.assertEqual(e.svc.state()["local_db"]["npcs"], 4)
@@ -215,9 +215,9 @@ class FactionTest(unittest.TestCase):
         e.svc.ask_fn = ask_fn
         e.svc._pass_local = True
         e.svc.fast_enabled = True
-        e.frame("Q", **{**BASE_Q, "intent": "ask"}, text="질문", qid=f"{SID}-1", slot="1")
+        e.frame("Q", **{**BASE_Q, "intent": "ask"}, text="질문", qid=f"{QC}-001", slot="1")
         e.frame("Q", **{**BASE_Q, "intent": "ask", "faction": "Horde", "race": "Orc"}, text="질문2",
-                qid=f"{SID}-2", slot="30")
+                qid=f"{QC}-002", slot="30")
         e.settle()
         got = {(t, f): a[3:] for t, f, a in seen}
         for tier in ("fast", "deep"):
@@ -243,7 +243,7 @@ class FactionTest(unittest.TestCase):
         e.svc.fast_enabled = True
         for n, (race, fac) in enumerate((("Human", "Alliance"), ("NightElf", "Alliance"), ("Orc", "Horde")), 1):
             e.frame("Q", **{**BASE_Q, "intent": "ask", "race": race, "faction": fac}, text=f"질문{n}",
-                    qid=f"{SID}-{n}", slot=str(1 + (n - 1) * 25))
+                    qid=f"{QC}-{n:03d}", slot=str(1 + (n - 1) * 25))
         e.settle()
         got = {(t, r): a for t, r, a in seen}
         for tier in ("fast", "deep"):

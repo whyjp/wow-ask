@@ -16,6 +16,7 @@ import service as sv  # noqa: E402
 import slots as sl  # noqa: E402
 
 SID = "AbCd1234"
+QC = "K7R4XQ"   # 질의 ID 스레드 코드(계약 28절): 시험 질의 ID 는 f"{QC}-001" 모양
 Q = {"intent": "hunt", "race": "Human", "faction": "Alliance", "class": "HUNTER", "level": "12", "locale": "koKR"}
 SECRET = "비밀질문텍스트XYZ"
 ZONE = "엘윈 숲"
@@ -161,15 +162,15 @@ class ApiTest(unittest.TestCase):
         self.assertNotIn(SID, json.dumps(st))
 
     def test_queries_and_detail(self):
-        self.run_q(qid=f"{SID}-1", slot="7", zone=ZONE)
+        self.run_q(qid=f"{QC}-001", slot="7", zone=ZONE)
         r, b = self.e.get("/api/queries?limit=50")
         lst = json.loads(b)
         self.assertEqual(len(lst), 1)
         s = lst[0]
         self.assertEqual((s["qid"], s["n"], s["status"], s["intent"], s["zone"], s["level"], s["class"]),
-                         ("AbCd12-1", 1, "done", "hunt", ZONE, 12, "HUNTER"))
+                         ("K7R4XQ-001", 1, "done", "hunt", ZONE, 12, "HUNTER"))
         self.assertTrue(s["headline"] and s["lines"] and s["cost_usd"] == 0.02)
-        d = json.loads(self.e.get("/api/query/AbCd12-1")[1])
+        d = json.loads(self.e.get("/api/query/K7R4XQ-001")[1])
         self.assertEqual([x["name"] for x in d["stages"]], ["queued", "research", "compose", "done"])
         self.assertEqual(d["tools"], {"wowdb.search": 2, "wowdb.get_entity": 1, "WebSearch": 1, "WebFetch": 1})
         self.assertEqual((d["slots"]["start"], d["slots"]["end"]), (7, 18))
@@ -183,13 +184,13 @@ class ApiTest(unittest.TestCase):
         self.assertNotIn("https://", slot)
         self.assertEqual(self.e.get("/api/query/nope-1")[0].status, 404)
         # 캐시 적중에도 report 표시
-        self.run_q(qid=f"{SID}-2", slot="19", zone=ZONE)
-        d2 = json.loads(self.e.get("/api/query/AbCd12-2")[1])
+        self.run_q(qid=f"{QC}-002", slot="19", zone=ZONE)
+        d2 = json.loads(self.e.get("/api/query/K7R4XQ-002")[1])
         self.assertTrue(d2["cached"])
         self.assertEqual(d2["report"], d["report"])
         self.assertEqual([x["name"] for x in d2["stages"]], ["queued", "done"])
         lst = json.loads(self.e.get("/api/queries?limit=1")[1])
-        self.assertEqual([x["qid"] for x in lst], ["AbCd12-2"])  # 최신순
+        self.assertEqual([x["qid"] for x in lst], ["K7R4XQ-002"])  # 최신순
 
     def test_405_421_404(self):
         r, _ = self.e.get("/api/state", method="POST")
@@ -313,7 +314,7 @@ class SseTest(unittest.TestCase):
     def test_stream_flow_and_keepalive(self):
         e = Env(delay=0.2)
         try:
-            e.frame("Q", **Q, qid=f"{SID}-1", slot="1")
+            e.frame("Q", **Q, qid=f"{QC}-001", slot="1")
             e.settle()
             c = SSE(e.port)
             txt = c.read_until(lambda t: "event: state" in t)
@@ -321,16 +322,16 @@ class SseTest(unittest.TestCase):
             self.assertIn("Cache-Control: no-cache", txt.split("\r\n\r\n")[0])
             evs = c.events()
             self.assertEqual(evs[0][0], "query")  # 연결 직후 스냅샷
-            self.assertEqual(evs[0][1]["qid"], "AbCd12-1")
+            self.assertEqual(evs[0][1]["qid"], "K7R4XQ-001")
             self.assertEqual(evs[-1][0], "state")
-            e.frame("Q", **{**Q, "intent": "ask"}, text=SECRET, zone=ZONE, quests=QUEST, qid=f"{SID}-2", slot="13")
+            e.frame("Q", **{**Q, "intent": "ask"}, text=SECRET, zone=ZONE, quests=QUEST, qid=f"{QC}-002", slot="13")
             e.svc.poll_once()
             c.read_until(lambda t: "event: answer" in t, timeout=5)
             evs = c.events()
             kinds = [k for k, _ in evs]
             for k in ("query", "stage", "answer", "log"):
                 self.assertIn(k, kinds)
-            st = [d for k, d in evs if k == "query" and d["qid"] == "AbCd12-2"]
+            st = [d for k, d in evs if k == "query" and d["qid"] == "K7R4XQ-002"]
             seq = [x["status"] for x in st]
             seq = [s for i, s in enumerate(seq) if i == 0 or s != seq[i - 1]]   # 하트비트 재전송(계약 25.5)은 같은 상태 반복
             self.assertEqual(seq[:2], ["queued", "running"])
@@ -397,7 +398,7 @@ class HistoryTest(unittest.TestCase):
         import argparse  # noqa: F401
         e = Env()
         try:
-            e.frame("Q", **{**Q, "intent": "ask"}, text=SECRET, qid=f"{SID}-1", slot="1")
+            e.frame("Q", **{**Q, "intent": "ask"}, text=SECRET, qid=f"{QC}-001", slot="1")
             e.settle()
             self.assertFalse(list(e.tmp.glob("**/history.jsonl")))
             self.assertIsNone(e.svc.history_path)
@@ -405,7 +406,7 @@ class HistoryTest(unittest.TestCase):
             e.close()
         e = Env(history=True)
         try:
-            e.frame("Q", **{**Q, "intent": "ask"}, text=SECRET, qid=f"{SID}-1", slot="1")
+            e.frame("Q", **{**Q, "intent": "ask"}, text=SECRET, qid=f"{QC}-001", slot="1")
             e.settle()
             rows = [json.loads(x) for x in (e.tmp / "history.jsonl").read_text(encoding="utf-8").splitlines()]
             self.assertEqual(rows[0]["question"], SECRET)
@@ -617,7 +618,7 @@ class ThemeLogicNodeTests(unittest.TestCase):
         """재시작 전 기록 안내문(질문 블록의 '원문 없음' 과 모순되지 않게 보관 목록에 질문을 넣지 않는다)."""
         self.assertEqual(self._q("RESTORED_NOTE"),
                          "서비스 재시작 전 기록입니다. 보고서 본문은 보관하지 않고 줄, 구간, 비용, 로그를 남깁니다. "
-                         "질문 원문은 원문 저장 이후의 기록에만 있고, 그 전 기록은 대화 기록에서 찾으면 보충합니다.")
+                         "질문 원문은 기록에 있을 때만 보입니다.")
         self.assertIn("RESTORED_NOTE));", self.js)   # 화면이 이 상수를 쓴다
 
     def _q(self, expr):
@@ -634,13 +635,13 @@ class ThemeLogicNodeTests(unittest.TestCase):
         return json.loads(r.stdout)
 
     def test_question_view_states(self):
-        """질문 상세 맨 위 블록: 원문 있음/버튼 질문/상세 받기 전/원문 없음(질문 필드 없는 옛 기록, 상세 없음)/스레드 보충."""
+        """질문 상세 맨 위 블록: 원문 있음/버튼 질문/상세 받기 전/원문 없음(질문 필드 없는 기록, 상세 없음)."""
         qv = lambda rec, loaded=True, missing=False, failed=False: self._q(  # noqa: E731
             f"questionView({json.dumps(rec)}, {json.dumps(loaded)}, {json.dumps(missing)}, {json.dumps(failed)})")
         v = qv({"intent": "ask", "has_text": True, "question": "장의사의 신부 퀘는 내가 했어?"})
         self.assertEqual((v["kind"], v["text"], v["src"], v["fold"]), ("text", "장의사의 신부 퀘는 내가 했어?", "record", False))
-        v = qv({"intent": "ask", "has_text": True, "question": "다음 퀘는?", "question_src": "thread", "restored": True})
-        self.assertEqual((v["kind"], v["src"]), ("text", "thread"))
+        v = qv({"intent": "ask", "has_text": True, "question": "다음 퀘는?", "restored": True})   # 재시작 전 기록도 레코드의 원문
+        self.assertEqual((v["kind"], v["src"]), ("text", "record"))
         self.assertEqual(qv({"intent": "hunt", "has_text": False, "question": ""})["text"], "추천 사냥터")
         self.assertEqual(qv({"intent": "growth", "has_text": False}, loaded=False)["kind"], "preset")   # 버튼 질문은 상세 전에도 이름을 안다
         self.assertEqual(qv({"intent": "ask", "has_text": True}, loaded=False)["kind"], "loading")      # 받기 전에는 "원문 없음"을 띄우지 않는다
