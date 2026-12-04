@@ -161,7 +161,7 @@ end
 function U.buildPersonaTab(parent)
   local t = makeText(parent, FONT)
   call(t, "SetPoint", "TOPLEFT", parent, "TOPLEFT", PAD, -Y_TITLE)
-  call(t, "SetText", "설정 > 페르소나")
+  call(t, "SetText", "페르소나")
   local hint = makeText(parent, FONT_SMALL, "dim")
   call(hint, "SetPoint", "TOPLEFT", parent, "TOPLEFT", PAD, -Y_HINT)
   call(hint, "SetWidth", PW - 2 * PAD)

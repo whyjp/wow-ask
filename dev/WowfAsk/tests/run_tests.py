@@ -1701,10 +1701,10 @@ def sc_settings():
     check("settings: 닫기 버튼", u.settings._shown is False)
     m.slash("options")
     check("settings: /wask options 로 다시 열림, 열 때 상태 갱신(체크 반영)", u.settings._shown is True and u.setRows[1].check._checked is False and u.setRows[2].check._checked is True)
-    A(m).ToggleMemory()
-    check("settings: 열린 설정 창에서 기억 버튼(ToggleMemory) -> 같은 창이 기억 탭으로 바뀜(닫히지 않음)", u.settings._shown is True and u.setTab == "memory" and u.mem._shown is True)
-    A(m).ToggleMemory()
-    check("settings: 기억 탭이 열린 채 기억 버튼을 다시 누르면 창이 닫힘", u.settings._shown is False)
+    A(m).ToggleSettings("memory")
+    check("settings: 열린 설정 창에서 기억 탭으로(ToggleSettings 기억) -> 같은 창이 기억 탭으로 바뀜(닫히지 않음)", u.settings._shown is True and u.setTab == "memory" and u.mem._shown is True)
+    A(m).ToggleSettings("memory")
+    check("settings: 기억 탭이 열린 채 ToggleSettings 기억 를 다시 부르면 창이 닫힘", u.settings._shown is False)
     m.slash("설정")
     check("settings: 닫았다 /wask 설정 으로 열면 기본 탭", u.settings._shown is True and u.setTab == "basic" and u.mem._shown is False)
     u.setBtn.Click(u.setBtn)
@@ -2068,12 +2068,12 @@ def sc_state_dirty():
 
 
 def sc_state_panel():
-    print("[state_panel] 기억 버튼/패널: 체크박스, 마지막 전송 시각, 지금 모두 보내기(비전투), 안내")
+    print("[state_panel] 기억 탭: 체크박스, 마지막 전송 시각, 지금 모두 보내기(비전투), 안내")
     m = new_mock("state_panel", Backend())
     boot(m)
     m.slash("")
     u = A(m).ui
-    u.memBtn.Click(u.memBtn)
+    A(m).ToggleSettings("memory")
     check("state_panel: 패널 열림, 카테고리 22줄(1단계 12 + 2단계 10)", u.mem._shown is True and len(u.memRows) == 22)
     rows = {U(r.cat.name): r for r in [u.memRows[i] for i in range(1, len(u.memRows) + 1)]}
     check("state_panel: 1단계 켜짐, 2단계(money)도 기본 켜짐", rows["quests"].check._checked is True and rows["money"].check._checked is True)
@@ -2100,7 +2100,7 @@ def sc_memory_defaults():
     boot(m)
     m.slash("")
     u = A(m).ui
-    A(m).ToggleMemory()
+    A(m).ToggleSettings("memory")
     rows = {U(r.cat.name): r for r in [u.memRows[i] for i in range(1, len(u.memRows) + 1)]}
     tier2 = [U(c.name) for c in [A(m).STATE_CATS[i] for i in range(1, len(A(m).STATE_CATS) + 1)] if c.tier == 2]
     check("memory_defaults: 2단계 10개 = bags money currency recipes instances mounts pets achievements explored bind",
@@ -2117,7 +2117,7 @@ def sc_memory_defaults():
           str((st.get("rpc"), st.get("defaultsV"))))
     g = db_of(m).get("global") or {}
     check("memory_defaults: 대화 기억/구분 전송은 SV 에 값을 채우지 않음(값이 없으면 켜짐)", "memory" not in g and "sendTid" not in g, str(g))
-    A(m).ToggleMemory()
+    A(m).ToggleSettings("memory")
     u.info.Click(u.info)
     ask_click(m, "hunt")
     q = frames(m, "Q")[0]["fields"]
@@ -2147,7 +2147,7 @@ def sc_memory_defaults():
     m2.advance(60)
     m2.slash("")
     u2 = A(m2).ui
-    A(m2).ToggleMemory()
+    A(m2).ToggleSettings("memory")
     rows2 = {U(r.cat.name): r for r in [u2.memRows[i] for i in range(1, len(u2.memRows) + 1)]}
     check("memory_saved: 저장된 false(money, quests) 보존, 나머지 켜짐",
           rows2["money"].check._checked is False and rows2["quests"].check._checked is False and rows2["bags"].check._checked is True
@@ -2167,7 +2167,7 @@ def sc_memory_defaults():
     check("memory_saved: 대조군 money 켜면 지금 모두 보내기에 money 포함", "money" in {f["fields"]["cat"] for f in state_frames(m2)[n1:]}
           and m2.mock.moneyHits >= 1)
     A(m2).StateSettings().enabled["money"] = False
-    A(m2).ToggleMemory()
+    A(m2).ToggleSettings("memory")
     ask_click(m2, "hunt")
     q2 = frames(m2, "Q")[0]["fields"]
     check("memory_saved: Q 에 rpc 없음, nomem=1, tid 없음", "rpc" not in q2 and q2.get("nomem") == "1" and "tid" not in q2, str(q2))
@@ -3075,8 +3075,8 @@ def sc_zorder():
     check("zorder: 말풍선 생성 후 층 표 일치(템플릿 하위 프레임 포함)", not z_table_errors(m), str(z_table_errors(m)[:5]))
     check("zorder: 대화 내용은 SetScrollChild 뒤에도 chat+1",
           u.content.GetFrameLevel(u.content) == A(m).Z.chat.level + 1)
-    u.memBtn.Click(u.memBtn)
-    check("zorder: 기억 버튼 -> 패널과 가림막 열림", u.mem._shown is True and u.memShield._shown is True)
+    A(m).ToggleSettings("memory")
+    check("zorder: 기억 탭 열기(ToggleSettings 기억) -> 패널과 가림막 열림", u.mem._shown is True and u.memShield._shown is True)
     bad, nb = z_order_errors(m)
     check(f"zorder: 패널 > 말풍선 {nb}개/대화 영역, 패널 자식 > 패널, 가림막 사이", not bad and nb >= 3, str(bad[:5]))
     check("zorder: 패널 불투명 배경", u.settings._bdcolor is not None and u.settings._bdcolor[4] == 1)
@@ -3096,9 +3096,9 @@ def sc_zorder():
     # 클라이언트가 level 을 흐트러뜨려도 창/패널을 다시 열면 복구
     u.scroll.SetFrameLevel(u.scroll, 900)
     u.settings.Hide(u.settings)
-    u.memBtn.Click(u.memBtn)
+    A(m).ToggleSettings("memory")
     check("zorder: 패널 다시 열면 흐트러진 level 복구(ReapplyZ)", not z_table_errors(m) and not z_order_errors(m)[0])
-    # (d) 가림막: 마우스/휠 흡수, 대화·칩·입력·상태 줄을 덮고, 제목 줄(기억/X)은 덮지 않음
+    # (d) 가림막: 마우스/휠 흡수, 대화·칩·입력·상태 줄을 덮고, 제목 줄(설정/X)은 덮지 않음
     sh = u.memShield
     W, H = u.w, u.h
     sr = rect_of(m, sh, H)
@@ -3115,23 +3115,23 @@ def sc_zorder():
     check("zorder: 가림막이 마우스·휠을 받음(EnableMouse, EnableMouseWheel)",
           sh._mouse is True and sh._wheel is True and sh._scripts.OnMouseWheel is not None)
     check("zorder: 가림막이 대화 영역·칩·입력·상태 줄을 덮음", sr is not None and not out, f"{sr} {out}")
-    hdr = [u.memBtn]
-    check("zorder: 제목 줄 버튼(기억)은 가림막 밖 + 패널보다 아래 strata 지만 겹치지 않음",
+    hdr = [u.setBtn]
+    check("zorder: 제목 줄 버튼(설정)은 가림막 밖 + 패널보다 아래 strata 지만 겹치지 않음",
           all(b._point[5] - (b._h or 22) >= -31 for b in hdr) and sr[3] <= H - 31)
     pr = (W - 12 - u.setW, H - 64 - u.setH, W - 12, H - 64)
     check("zorder: 패널은 가림막 안", sr[0] <= pr[0] and sr[1] <= pr[1] and pr[2] <= sr[2] and pr[3] <= sr[3], f"{pr} {sr}")
-    # 닫기 3경로: 닫기 버튼, 기억 재클릭, ESC -> 가림막도 함께 숨김
+    # 닫기 3경로: 닫기 버튼, 기억 탭 재호출, ESC -> 가림막도 함께 숨김
     u.setClose.Click(u.setClose)
     c1 = u.settings._shown is False and sh._shown is False
-    u.memBtn.Click(u.memBtn)
-    u.memBtn.Click(u.memBtn)
+    A(m).ToggleSettings("memory")
+    A(m).ToggleSettings("memory")
     c2 = u.settings._shown is False and sh._shown is False
-    u.memBtn.Click(u.memBtn)
+    A(m).ToggleSettings("memory")
     esc(m)
     c3 = u.settings._shown is False and sh._shown is False
-    check("zorder: 닫기/기억 재클릭/ESC 로 닫히고 가림막도 사라짐", c1 and c2 and c3, f"{c1} {c2} {c3}")
+    check("zorder: 닫기/기억 탭 재호출/ESC 로 닫히고 가림막도 사라짐", c1 and c2 and c3, f"{c1} {c2} {c3}")
     # (e) 해상도/UI 스케일·창 크기 무관
-    u.memBtn.Click(u.memBtn)
+    A(m).ToggleSettings("memory")
     base = z_snapshot(m)
     snaps = {}
     for w, h in ((A(m).MIN_W, A(m).MIN_H), (2400, 1380)):
@@ -3147,7 +3147,7 @@ def sc_zorder():
         A(m2).Ask("hunt")
         wait_idle(m2)
         u2 = A(m2).ui
-        u2.memBtn.Click(u2.memBtn)
+        A(m2).ToggleSettings("memory")
         bad2, _ = z_order_errors(m2)
         check(f"{name}: UIParent {w}x{h} 에서도 층 표 일치 + 패널 순서",
               not z_table_errors(m2) and not bad2, str((z_table_errors(m2) + bad2)[:5]))
@@ -4017,7 +4017,7 @@ def sc_quest_pois():
     m.advance(1)
     check("quest_pois: 꺼지면 want 에 off=1", state_frames(m, "quest_pois")[-1]["fields"].get("off") == "1")
     m.slash("")
-    A(m).ToggleMemory()
+    A(m).ToggleSettings("memory")
     rows = {U(A(m).ui.memRows[i].cat.name): A(m).ui.memRows[i] for i in range(1, len(A(m).ui.memRows) + 1)}
     check("quest_pois: 기억 패널 '퀘스트 위치' 체크박스", text(rows["quest_pois"].label) == "퀘스트 위치")
     common("quest_pois", m)
@@ -4116,7 +4116,7 @@ def sc_scrollbar():
     layout_check("scrollbar(min)", m)
     # 층: 스크롤바는 말풍선 위, 기억 패널/가림막 아래
     bub = last_bubble(m, ("bot",)).frame
-    A(m).ToggleMemory()
+    A(m).ToggleSettings("memory")
     check("scrollbar: 층 말풍선 < 스크롤바 < 가림막 < 기억 패널",
           zkey(m, bub) < zkey(m, u.sbTrack) < zkey(m, u.sbThumb) < zkey(m, m.g.WowfAskMemoryShield) < zkey(m, u.mem),
           f"{zkey(m, bub)} {zkey(m, u.sbTrack)} {zkey(m, u.sbThumb)} {zkey(m, u.mem)}")
@@ -4224,11 +4224,10 @@ def sc_threads():
           and U(A(m).activeTid) == t2 and len(db["order"]) == 1 and u.confirm._shown is False)
     check("threads: 빈 대화(새 채팅) 항목에는 삭제 버튼 없음", all(r["del"]._shown is False for r in thr_rows(m)
           if db_of(m)["threads"][U(r.tid)]["turns"] == {} or not db_of(m)["threads"][U(r.tid)]["turns"]) or len(thr_rows(m)) == 1)
-    # 제목 줄: 대화 지우기 버튼 제거(스레드 삭제로 대체), 남은 요소(닫기 X, 기억, 투명 모드)는 겹침/빈틈 없이 배치
-    right = lambda b, w: (-(b._point[4] or 0) - w, -(b._point[4] or 0))   # TOPRIGHT 앵커: (왼쪽 끝, 오른쪽 끝) 오른쪽 가장자리 기준 거리
-    iv = sorted([(0, 32, "X"), (right(u.memBtn, u.memBtn._w)[1] * 0 + (-u.memBtn._point[4]), -u.memBtn._point[4] + u.memBtn._w, "mem"),
-                 (-u.ghostBtn._point[4], -u.ghostBtn._point[4] + u.ghostBtn._w, "ghost")])
-    check("threads: 제목 줄에 '대화 지우기' 버튼 없음, 기억/투명 모드/닫기 X 가 겹치지 않고 4px 간격으로 이어짐", u.clear is None
+    # 제목 줄: 대화 지우기 버튼 제거(스레드 삭제로 대체), 기억 버튼 제거(설정 창 탭으로만 접근), 남은 요소(닫기 X, 투명 모드, 설정)는 겹침/빈틈 없이 배치
+    iv = sorted([(0, 32, "X"), (-u.ghostBtn._point[4], -u.ghostBtn._point[4] + u.ghostBtn._w, "ghost"),
+                 (-u.setBtn._point[4], -u.setBtn._point[4] + u.setBtn._w, "set")])
+    check("threads: 제목 줄에 '대화 지우기' 버튼과 '기억' 버튼 없음, 닫기 X/투명 모드/설정이 겹치지 않고 4px 간격으로 이어짐", u.clear is None and u.memBtn is None and m.g.WowfAskMemoryButton is None
           and all(iv[i][1] <= iv[i + 1][0] for i in range(len(iv) - 1)) and all(0 <= iv[i + 1][0] - iv[i][1] <= 8 for i in range(len(iv) - 1))
           and iv[-1][1] < u.w - 200, str(iv))
     common("threads", m)
@@ -4366,8 +4365,8 @@ def sc_thread_panel():
     check("panel: 휠로 넘기면 항목이 바뀜", text(thr_rows(m2)[0].title) != first)
     layout_check("panel(최소)", m2)
     check("panel: 층 표 일치(접기/펼치기/크기 변경 뒤)", not z_table_errors(m2), str(z_table_errors(m2)[:3]))
-    u2.memBtn.Click(u2.memBtn)
-    check("panel: 기억 패널을 열면 가림막이 대화 패널 위", zkey(m2, m2.g.WowfAskMemoryShield) > zkey(m2, u2.thr))
+    A(m2).ToggleSettings("memory")
+    check("panel: 기억 탭을 열면 가림막이 대화 패널 위", zkey(m2, m2.g.WowfAskMemoryShield) > zkey(m2, u2.thr))
     # 상한 15개까지 채우면(펼친 m2, 최소 창): 다 안 들어가는 만큼 휠로 넘김(한 화면 항목 수 = (패널 높이 - 위·아래 예약) / 항목 높이)
     while len(db_of(m2)["order"]) < A(m2).THREAD_MAX:
         A(m2).ThreadCreate(L(f"추가 {len(db_of(m2)['order'])}"), True)
@@ -4599,8 +4598,8 @@ def sc_ghost():
           and not any(f._mouse or f._wheel or f._hyper for f in body) and u.scroll._alpha == 0.45 and u.thr._alpha == 0.45
           and u.input._alpha == 0.45 and (u.frame._alpha or 1) == 1 and u.frame._shown is True, str([1 for f in body if f._mouse]))
     bar_all = all_frames_under(u.titleBar)
-    check("ghost: 제목 줄은 원래대로(알파 1, 마우스 켜짐), 닫기 X/기억/투명 모드 버튼도 마우스 켜짐",
-          (u.titleBar._alpha or 1) == 1 and u.titleBar._mouse is True and all(b._mouse is not False for b in (u.closeX, u.memBtn, u.ghostBtn)) and u.thrToggle._mouse is False
+    check("ghost: 제목 줄은 원래대로(알파 1, 마우스 켜짐), 닫기 X/설정/투명 모드 버튼도 마우스 켜짐",
+          (u.titleBar._alpha or 1) == 1 and u.titleBar._mouse is True and all(b._mouse is not False for b in (u.closeX, u.setBtn, u.ghostBtn)) and u.thrToggle._mouse is False
           and all((b._alpha or 1) == 1 for b in bar_all))
     check("ghost: 제목 줄 드래그 유지(루트 마우스는 꺼져도 제목 줄이 창을 움직임)", u.frame._mouse is False and u.titleBar._scripts.OnDragStart is not None)
     gl0 = u.frame.GetLeft(u.frame)
@@ -4614,7 +4613,7 @@ def sc_ghost():
           started and A(m).ui.drag is None and abs(u.frame.GetLeft(u.frame) - gl0 - 120) < 1e-6 and not u.frame._startMoving)
     check("ghost: 루트 배경 알파가 낮아짐(제목 줄 배경은 불투명)", u.frame._bdcolor[4] < 0.5 and u.titleBar._bdcolor[4] == 1)
     check("ghost: 투명 중 라벨 '투명 해제', 기억은 동작 안 함", text(u.ghostBtn) == "투명 해제")
-    A(m).ToggleMemory()
+    A(m).ToggleSettings("memory")
     check("ghost: 투명 중 기억 패널 무동작", u.mem is None or u.mem._shown is not True)
     check("ghost: 입력줄 포커스 해제", u.input._focus is False or u.input._focus is None)
     check("ghost: 안내 한 줄이 채팅창에 출력됨", any("투명 모드: 제목 줄의 `투명 해제` 버튼 또는 /wfa ghost 로 해제" in x for x in m.chat), str(m.chat[-2:]))
@@ -5121,13 +5120,13 @@ def sc_thread_memory():
     q = frames(m, "Q")[-1]["fields"]
     check("thread_memory: 기본 켜짐 -> 미리보기 '이전 대화 4턴 포함'(저장 5턴이어도 상한 4), Q 에 nomem 없음, 이전 대화 본문은 Q 로 보내지 않음",
           "이전 대화 4턴 포함" in pv and "nomem" not in q and "history" not in q and "기억 질문 0" not in frames(m, "Q")[-1]["payload"], pv)
-    A(m).ToggleMemory()
+    A(m).ToggleSettings("memory")
     check("thread_memory: 기억 패널 '대화 기억'/'대화 구분 전송' 체크(켜짐) + 보관 안내",
           u.threadMemCheck._checked is True and u.sendTidCheck._checked is True and text(u.threadMemLabel) == "대화 기억"
           and text(u.threadMemNote) == "켜면 같은 대화의 최근 4턴(질문과 답 요약)이 답변 생성을 위해 전송되고, 대화는 최근 사용한 15개만 이 PC에 최대 30일 저장됩니다. 원격 저장소로 올리지 않습니다.")
     check("thread_memory: 패널 층 표 일치", not z_table_errors(m), str(z_table_errors(m)[:3]))
     u.threadMemCheck.Click(u.threadMemCheck)
-    A(m).ToggleMemory()
+    A(m).ToggleSettings("memory")
     pv = ui(m, "preview")
     A(m).Ask("ask", L("기억 없이"))
     wait_idle(m)
@@ -6308,7 +6307,7 @@ REPO_ROOT = os.path.dirname(os.path.dirname(ADDON))
 sys.path.insert(0, os.path.join(REPO_ROOT, "tools"))
 import gen_race_palettes as GEN  # noqa: E402
 
-# 종족 색 도입 전의 색(Kit.lua 의 C 표 원본 값). '끄기'와 Alliance 기본이 이 값과 같아야 한다(허용 오차 = 8비트 반올림).
+# 종족 색 도입 전의 색(Kit.lua 의 C 표 원본 값). 얼라 공통(Alliance 기본)이 이 값과 같아야 한다(허용 오차 = 8비트 반올림).
 LEGACY_COLORS = {
     "bg": (0.05, 0.05, 0.07, 0.94), "border": (0.55, 0.45, 0.2, 1), "bar": (0.18, 0.14, 0.06, 1), "chatBg": (0.08, 0.08, 0.1, 1),
     "chatBorder": (0.25, 0.25, 0.28, 1), "user": (0.11, 0.24, 0.45, 1), "userBorder": (0.3, 0.5, 0.85, 1), "bot": (0.17, 0.17, 0.19, 1),
@@ -6363,7 +6362,7 @@ def vis_theme(u):
 
 
 def sc_race_theme():
-    print("[race_theme] 종족 색: 종족별 팔레트 선택, 진영 폴백, 알 수 없는 종족, 끄기, 즉시 반영, 의미 색 불변, 대비비, JSON 일치")
+    print("[race_theme] 종족 색: 종족별 팔레트 선택, 진영 폴백, 알 수 없는 종족, 공통(예전 off 포함), 즉시 반영, 의미 색 불변, 대비비, JSON 일치")
     data = json.load(open(RACE_JSON, encoding="utf-8"))
     sem = data["semantic"]
     # --- 1. JSON 이 Lua 표와 같다(생성기를 다시 돌린 결과와 글자 하나까지 같다) + 스키마 -----------------------------------------
@@ -6417,7 +6416,7 @@ def sc_race_theme():
     check("race_theme: 종족 값이 시크릿이면 버리고 진영으로(감춘 값을 비교하지 않는다)", U(A(m).Theme.Resolve().source) == "faction" and U(A(m).Theme.Resolve().faction) == "Alliance")
     m.mock.S["race"] = None
     common("race_theme_fallback", m)
-    # --- 4. 저장값 검증, 설정(끄기 / 직접 선택) ---------------------------------------------------------------------------
+    # --- 4. 저장값 검증, 설정(공통 / 직접 선택) ---------------------------------------------------------------------------
     for bad_sv, why in (('WowfAskDB = { raceTheme = "Bogus" }', "알 수 없는 문자열"), ('WowfAskDB = { raceTheme = 7 }', "숫자"),
                         ('WowfAskDB = { raceTheme = "BloodElf" }', "목록에 없는 종족"), ('WowfAskDB = { raceTheme = {} }', "표")):
         mm = theme_mock("race_theme_sv", "Human", "Alliance", sv=bad_sv)
@@ -6427,13 +6426,13 @@ def sc_race_theme():
     check("race_theme: 저장된 직접 선택(Tauren)이 시작 때 적용 + 호드 바탕", U(info.race) == "Tauren" and U(info.source) == "manual" and U(info.faction) == "Horde"
           and hx["accent"] == data["races"]["Tauren"]["palettes"]["Horde"]["tokens"]["accent"])
     mm = theme_mock("race_theme_set", "Human", "Alliance")
-    mm.slash("종족색 끄기")
+    mm.slash("종족색 off")
     hx, info = cur_hex(mm)
-    check("race_theme: 끄기 -> 기본 얼라이언스 색 그대로(종족 강조 없음), 저장", U(info.source) == "off" and info.race is None
-          and all(hx[k] == v for k, v in data["factions"]["Alliance"]["tokens"].items() if v) and db_of(mm)["raceTheme"] == "off")
+    check("race_theme: 슬래시 off(예전 값) -> 얼라이언스 캐릭터에서는 얼라 공통 = 기본 얼라이언스 색 그대로(종족 강조 없음), 'Alliance' 로 저장", U(info.source) == "common" and info.race is None
+          and all(hx[k] == v for k, v in data["factions"]["Alliance"]["tokens"].items() if v) and db_of(mm)["raceTheme"] == "Alliance")
     pal = A(mm).Theme.Current()[0]
     bad = [k for k, v in LEGACY_COLORS.items() if any(abs(pal[k][i + 1] - v[i]) > 0.5 / 255 + 1e-6 for i in range(4))]
-    check("race_theme: 끄기 색 == 종족 색 도입 전 색(bg, 테두리, 말풍선, 글자 등 26개 값, 8비트 오차 이내)", not bad, str(bad))
+    check("race_theme: 얼라 공통 색 == 종족 색 도입 전 색(bg, 테두리, 말풍선, 글자 등 26개 값, 8비트 오차 이내)", not bad, str(bad))
     mm.slash("종족색 auto")
     check("race_theme: auto -> 자동 복귀(저장값 삭제), 종족 Human", "raceTheme" not in db_of(mm) and U(A(mm).Theme.Resolve().race) == "Human")
     n_chat = len(mm.chat)
@@ -6446,9 +6445,9 @@ def sc_race_theme():
     night_space = U(A(mm).Theme.Resolve().race) == "NightElf"
     mm.slash("종족색 노움")
     mm.slash("종족색 하늘색")
-    mm.slash("종족색")
-    check("race_theme: 슬래시 theme/종족색(대소문자 무시, 한글 이름, 영문 이름 공백 무시: Night Elf), 모르는 값은 안내, 인자 없음은 상태",
-          human_alias and night_space and U(A(mm).Theme.Resolve().race) == "Gnome" and "알 수 없는 값입니다: 하늘색" in " ".join(mm.chat[n_chat:]) and "사용법: /wask 종족색" in mm.chat[-1], str(mm.chat[n_chat:]))
+    mm.slash("테마")
+    check("race_theme: 슬래시 theme/테마/종족색(대소문자 무시, 한글 이름, 영문 이름 공백 무시: Night Elf), 모르는 값은 안내, 인자 없음은 상태",
+          human_alias and night_space and U(A(mm).Theme.Resolve().race) == "Gnome" and "알 수 없는 값입니다: 하늘색" in " ".join(mm.chat[n_chat:]) and "사용법: /wask theme" in mm.chat[-1] and "off" not in mm.chat[-1].split("사용법")[1], str(mm.chat[n_chat:]))
     check("race_theme: 한국어 문구에 '칩' 없음(Theme.lua, 상태 문구)", "칩" not in open(os.path.join(ADDON, "Core", "Theme.lua"), encoding="utf-8").read()
           and "칩" not in U(A(mm).Theme.StatusText()))
     common("race_theme_setting", mm)
@@ -6487,8 +6486,8 @@ def sc_race_theme():
     en_ok = rgbh(u.send._fs._tc) == data["races"]["Dwarf"]["palettes"]["Alliance"]["tokens"]["btnText"]
     u.themeBtns["auto"].Click(u.themeBtns["auto"])
     check("race_theme: 꺼진 버튼은 테마를 바꿔도 글자색(비활성 회색)을 안 건드리고, 다시 켜면 틴트 글자색", dis_ok and en_ok, str((dis_ok, en_ok)))
-    check("race_theme: 설정 화면 - 종족 색 버튼(얼라이언스: 자동, 끄기, 얼라 공통, 종족 5)이 보이고, 현재 선택은 대괄호, 상태 한 줄",
-          sorted(vis_theme(u)) == sorted(["auto", "off", "Alliance", "Human", "Dwarf", "NightElf", "Gnome", "Skyborne"])
+    check("race_theme: 설정 화면 - 종족 색 버튼(얼라이언스: 자동, 얼라 공통, 종족 5)이 보이고, 현재 선택은 대괄호, 상태 한 줄",
+          sorted(vis_theme(u)) == sorted(["auto", "Alliance", "Human", "Dwarf", "NightElf", "Gnome", "Skyborne"])
           and text(u.themeBtns["auto"]) == "[자동]" and text(u.themeBtns["Human"]) == "인간" and text(u.themeStatus) == "지금: 자동: 인간 (얼라이언스 바탕)", text(u.themeStatus))
     m.mock.raceFile, m.mock.faction = "Orc", "Horde"   # 호드 캐릭터로 바꿔 호드 종족 선택을 시험(월드 진입 때 다시 읽는 경로)
     A(m).Theme.Reload()
@@ -6520,14 +6519,19 @@ def sc_race_theme():
     A(m).OnResized()
     u.themeBtns["Tauren"].Click(u.themeBtns["Tauren"])
     check("race_theme: 창 크기를 바꾼 뒤 테마를 바꿔도 크기·배치 유지, 오류 없음", A(m).ui.w == 760 and A(m).ui.h == 600 and U(A(m).Theme.Resolve().race) == "Tauren" and not z_table_errors(m), str(z_table_errors(m)[:2]))
-    # 끄기: 틴트 해제 + 제목 줄 선 숨김 + 버튼 글자색 원래대로
-    u.send.Enable(u.send)   # 꺼진 버튼은 글자색을 건드리지 않으므로(위 시험) 켠 상태에서 확인
-    u.themeBtns["off"].Click(u.themeBtns["off"])
+    # 얼라 공통: 틴트 해제 + 제목 줄 선 숨김 + 버튼 글자색 원래대로(얼라이언스 캐릭터로 돌아와 고른다)
+    m.mock.raceFile, m.mock.faction = "Human", "Alliance"
+    A(m).Theme.Reload()
+    u.send.Enable(u.send)   # 꺼진 버튼은 글자색을 건드리지 않으므로(위 시험) 켠 상태에서 확인(Reload 가 화면을 새로 고치므로 그 뒤에 켠다)
+    u.themeBtns["Alliance"].Click(u.themeBtns["Alliance"])
+    u.send.Enable(u.send)
     t2 = tinted(u.send)
-    check("race_theme: 끄기 -> 버튼 틴트 해제(원래 그림, 흰 곱셈), 제목 줄 선 숨김, 버튼 글자 금색, 제목 글자 흰색",
+    check("race_theme: 얼라 공통 -> 버튼 틴트 해제(원래 그림, 흰 곱셈), 제목 줄 선 숨김, 버튼 글자 금색, 제목 글자 흰색",
           t2[0] is False and [round(x, 3) for x in (t2[1] or [])] == [1, 1, 1, 1] and u.titleLine._shown is False and [round(x, 3) for x in u.send._fs._tc.values()] == [1, 0.82, 0]
           and rgbh(u.title._tc) == "#ffffff", str((t2, u.titleLine._shown, u.send._enabled, list(u.send._fs._tc.values()), rgbh(u.title._tc))))
     # 투명 모드 중 바꾸기
+    m.mock.raceFile, m.mock.faction = "Orc", "Horde"
+    A(m).Theme.Reload()
     u.themeBtns["Orc"].Click(u.themeBtns["Orc"])
     u.settings.Hide(u.settings)
     u.ghostBtn.Click(u.ghostBtn)
@@ -6886,13 +6890,24 @@ def sc_settings_tabs():
     m.slash("")
     u = A(m).ui
     m.lua.execute(L("WowfAsk.ui.buildPersonaTab = nil; WowfAsk.ui.refreshPersonaTab = nil"))   # UI/Persona.lua 가 꽂은 연결을 떼고 '연결 구멍이 비었을 때'의 안내 한 줄을 시험한다
-    check("settings_tabs: 열기 전에는 설정 창이 없고 상단 버튼 설정/기억이 있다", u.settings is None and u.setBtn is not None and u.memBtn is not None and text(u.memBtn) == "기억")
+    check("settings_tabs: 열기 전에는 설정 창이 없고 상단 버튼은 설정, 투명 모드뿐(기억 버튼 없음)", u.settings is None and u.setBtn is not None and text(u.setBtn) == "설정" and u.memBtn is None
+          and m.g.WowfAskMemoryButton is None and not [f for f in lua_list(m.mock.frames) if f._type == "Button" and f._text == "기억"], str([f._name for f in lua_list(m.mock.frames) if f._type == "Button" and f._text == "기억"]))
     m.slash("설정")
     tabs = lua_list(u.setTabs)
     check("settings_tabs: 탭 5개 기본, 페르소나, 연동, 기억, 라이선스 (id basic, persona, integrations, memory, license)",
           [U(t.label) for t in tabs] == ["기본", "페르소나", "연동", "기억", "라이선스"] and tab_ids(u) == ["basic", "persona", "integrations", "memory", "license"])
     check("settings_tabs: 처음엔 기본 탭만 보인다, 선택한 탭 버튼은 대괄호", u.setTab == "basic" and tab_visible(u) == ["basic"]
           and [text(t.btn) for t in tabs] == ["[기본]", "페르소나", "연동", "기억", "라이선스"], str([text(t.btn) for t in tabs]))
+    # 설정 창 안의 문구: "설정 >" 접두와 "화면" 표기가 없고 구역 제목은 테마 / 글꼴 / 연동 / 페르소나
+    def under_settings(o):
+        while o is not None:
+            if m.g.rawequal(o, u.settings):
+                return True
+            o = o._parent if o._parent is not None else o._owner
+        return False
+    texts = [text(f) for f in lua_list(m.mock.fstrings) if under_settings(f)]
+    check("settings_tabs: 설정 창 문구에 '설정 >' 접두와 '화면' 이 없다(구역 제목 테마 / 종족 색, 글꼴, 연동)", len(texts) > 20 and not [t for t in texts if "설정 >" in t or "화면" in t or "끄기" in t]
+          and "테마 / 종족 색" in texts and "글꼴" in texts and "연동" in texts, str([t for t in texts if "설정 >" in t or "화면" in t or "끄기" in t][:5]))
     # 탭 전환: 버튼을 누르면 본문 하나만 보이고 창 높이가 그 본문에 맞는다
     seen = {}
     for t in tabs:
@@ -6919,7 +6934,7 @@ def sc_settings_tabs():
     # 페르소나 탭: 연결 함수가 없으면 준비 중 안내
     tabs[1].btn.Click(tabs[1].btn)
     check("settings_tabs: 페르소나 탭 - 연결 함수 없음 -> '페르소나 설정은 준비 중입니다' 한 줄", u.buildPersonaTab is None and text(u.personaNote) == "페르소나 설정은 준비 중입니다")
-    # 기억 탭: 본문(체크박스 22줄, 지금 모두 보내기, 대화 기억), 상단 기억 버튼
+    # 기억 탭: 본문(체크박스 22줄, 지금 모두 보내기, 대화 기억). 바깥 버튼은 없고 설정 창 탭과 슬래시로만 연다
     tabs[3].btn.Click(tabs[3].btn)
     check("settings_tabs: 기억 탭 - 카테고리 22줄, 지금 모두 보내기, 게임 API 호출 허용, 대화 기억/구분 전송 체크",
           u.mem._shown is True and len(u.memRows) == 22 and text(u.memSend) == "지금 모두 보내기" and u.rpcCheck is not None and u.threadMemCheck._checked is True and u.sendTidCheck._checked is True)
@@ -6927,14 +6942,14 @@ def sc_settings_tabs():
     row.check.Click(row.check)
     check("settings_tabs: 기억 탭 체크박스 클릭이 저장된다(WowfAskDB.state.enabled)", db_of(m)["state"]["enabled"][U(row.cat.name)] in (True, False) and (row.check._checked is False) == (db_of(m)["state"]["enabled"][U(row.cat.name)] is False))
     u.settings.Hide(u.settings)
-    u.memBtn.Click(u.memBtn)
-    check("settings_tabs: 기억 버튼 -> 창이 닫혀 있으면 기억 탭으로 열림(가림막 포함)", u.settings._shown is True and u.setTab == "memory" and tab_visible(u) == ["memory"] and u.memShield._shown is True)
-    u.memBtn.Click(u.memBtn)
-    check("settings_tabs: 기억 탭이 열린 채 기억 버튼 -> 닫힘, 가림막도 닫힘", u.settings._shown is False and u.memShield._shown is False)
+    A(m).ToggleSettings("memory")
+    check("settings_tabs: 기억 탭 호출(ToggleSettings 기억, 바깥 버튼 없음) -> 창이 닫혀 있으면 기억 탭으로 열림(가림막 포함)", u.settings._shown is True and u.setTab == "memory" and tab_visible(u) == ["memory"] and u.memShield._shown is True)
+    A(m).ToggleSettings("memory")
+    check("settings_tabs: 기억 탭이 열린 채 같은 호출 -> 닫힘, 가림막도 닫힘", u.settings._shown is False and u.memShield._shown is False)
     u.setBtn.Click(u.setBtn)
     check("settings_tabs: 설정 버튼 -> 닫았다 열면 항상 기본 탭", u.settings._shown is True and u.setTab == "basic" and tab_visible(u) == ["basic"])
-    u.memBtn.Click(u.memBtn)
-    check("settings_tabs: 설정이 열린 채 기억 버튼 -> 같은 창이 기억 탭으로 바뀜", u.settings._shown is True and u.setTab == "memory")
+    A(m).ToggleSettings("memory")
+    check("settings_tabs: 설정이 열린 채 같은 호출 -> 같은 창이 기억 탭으로 바뀜", u.settings._shown is True and u.setTab == "memory")
     u.setBtn.Click(u.setBtn)
     check("settings_tabs: 기억 탭에서 설정 버튼 -> 닫힘", u.settings._shown is False)
     u.setBtn.Click(u.setBtn)
@@ -7001,9 +7016,9 @@ def sc_settings_tabs():
     want = [round(min(1, int(gj["btnHi"][i:i + 2], 16) / 255 * 2), 3) for i in (1, 3, 5)]
     check("settings_tabs: 재칠(Kit.retheme) - 탭 버튼이 새 버튼 색으로 틴트, 선택 표시 줄이 강조색",
           t_btn[0] is True and [round(x, 3) for x in (t_btn[1] or [])[:3]] == want and hexc(u.setTabMark._bdcolor) == gj["accent"], str((t_btn, hexc(u.setTabMark._bdcolor))))
-    m.slash("종족색 끄기")
+    m.slash("종족색 얼라 공통")
     t_off = tinted(tabs[1].btn)
-    check("settings_tabs: 재칠 - 끄기면 탭 버튼 틴트 해제", t_off[0] is False)
+    check("settings_tabs: 재칠 - 얼라 공통이면 탭 버튼 틴트 해제", t_off[0] is False)
     common("settings_tabs", m)
     # 페르소나 연결 구멍: U.buildPersonaTab(parent) -> 높이
     m = theme_mock("set_tabs_persona", "Human", "Alliance")
@@ -7066,17 +7081,17 @@ def choice_ids(m):
 def sc_race_faction():
     print("[race_faction] 종족 색은 자기 진영 안에서만: 버튼 목록, 반대 진영 거부(버튼·슬래시), 공통 팔레트, 저장값 무시(지우지 않음), 진영 모름")
     data = json.load(open(RACE_JSON, encoding="utf-8"))
-    ALL = ["auto", "off", "Alliance", "Horde", "Human", "Dwarf", "NightElf", "Gnome", "Orc", "Scourge", "Tauren", "Troll", "Skyborne"]
-    ALLI = ["auto", "off", "Alliance", "Human", "Dwarf", "NightElf", "Gnome", "Skyborne"]
-    HORD = ["auto", "off", "Horde", "Orc", "Scourge", "Tauren", "Troll", "Skyborne"]
+    ALL = ["auto", "Alliance", "Horde", "Human", "Dwarf", "NightElf", "Gnome", "Orc", "Scourge", "Tauren", "Troll", "Skyborne"]
+    ALLI = ["auto", "Alliance", "Human", "Dwarf", "NightElf", "Gnome", "Skyborne"]
+    HORD = ["auto", "Horde", "Orc", "Scourge", "Tauren", "Troll", "Skyborne"]
     REFUSE_R, REFUSE_C = "이 캐릭터의 진영에서는 고를 수 없는 종족입니다.", "이 캐릭터의 진영에서는 고를 수 없는 선택입니다."
     # 진영 정보는 Theme.lua 의 T.RACE[키].faction 에서 온다(Skyborne 는 faction=nil = 양 진영)
     m = theme_mock("race_fac_a", "Human", "Alliance")
     m.slash("")
     m.slash("설정")
     u = A(m).ui
-    check("race_faction: 얼라이언스 - 선택 목록 = 자동, 끄기, 얼라 공통, 얼라이언스 종족(Skyborne 포함 5)", choice_ids(m) == ALLI, str(choice_ids(m)))
-    check("race_faction: 얼라이언스 - 설정 화면에 보이는 버튼 = 같은 8개, 호드 버튼은 숨김, 모든 선택의 버튼은 만들어 둠",
+    check("race_faction: 얼라이언스 - 선택 목록 = 자동, 얼라 공통, 얼라이언스 종족(Skyborne 포함 5)", choice_ids(m) == ALLI, str(choice_ids(m)))
+    check("race_faction: 얼라이언스 - 설정 화면에 보이는 버튼 = 같은 7개, 호드 버튼은 숨김, 모든 선택의 버튼은 만들어 둠",
           sorted(vis_theme(u)) == sorted(ALLI) and sorted(U(k) for k in dict(u.themeBtns)) == sorted(ALL), str(vis_theme(u)))
     check("race_faction: 공통 버튼 라벨 '얼라 공통', 호드 버튼 라벨 '호드 공통'", text(u.themeBtns["Alliance"]) == "얼라 공통" and text(u.themeBtns["Horde"]) == "호드 공통")
     n = len(m.chat)
@@ -7104,19 +7119,21 @@ def sc_race_faction():
     check("race_faction: 스카이본 버튼 - 직접 선택 + 상태 문구 형식 유지",
           U(A(m).Theme.Resolve().race) == "Skyborne" and text(u.themeStatus) == "지금: 직접 선택: 스카이본 (얼라이언스 바탕)", text(u.themeStatus))
     u.themeBtns["Dwarf"].Click(u.themeBtns["Dwarf"])
-    u.themeBtns["off"].Click(u.themeBtns["off"])
-    check("race_faction: 끄기 버튼 - 지금 의미 그대로(기본 얼라이언스 색)", U(A(m).Theme.Resolve().source) == "off" and text(u.themeStatus) == "지금: 끔 (기본 얼라이언스 색)", text(u.themeStatus))
+    check("race_faction: 끄기 버튼은 없다(버튼 표에 off 없음, 라벨 '끄기' 없음)", "off" not in [U(k) for k in dict(u.themeBtns)] and not any(text(b) in ("끄기", "[끄기]") for b in dict(u.themeBtns).values()))
+    m.slash("종족색 off")
+    check("race_faction: 슬래시 off(예전 값) - 얼라이언스 캐릭터에서는 얼라 공통과 같다(상태 문구, 대괄호, 저장 'Alliance')",
+          U(A(m).Theme.Resolve().source) == "common" and text(u.themeStatus) == "지금: 직접 선택: 얼라 공통" and text(u.themeBtns["Alliance"]) == "[얼라 공통]" and db_of(m)["raceTheme"] == "Alliance", text(u.themeStatus))
     u.themeBtns["auto"].Click(u.themeBtns["auto"])
     check("race_faction: 자동 버튼 - 캐릭터 종족(Human), 저장값 삭제", U(A(m).Theme.Resolve().race) == "Human" and "raceTheme" not in db_of(m))
     m.slash("종족색")
-    check("race_faction: 인자 없는 슬래시 - 이 진영에서 고를 수 있는 선택만 사용법에 나온다", "Alliance" in m.chat[-1] and "Skyborne" in m.chat[-1] and "Orc" not in m.chat[-1] and "Horde" not in m.chat[-1].split("사용법")[1], m.chat[-1])
+    check("race_faction: 인자 없는 슬래시 - 이 진영에서 고를 수 있는 선택만 사용법에 나온다", "Alliance" in m.chat[-1] and "Skyborne" in m.chat[-1] and "Orc" not in m.chat[-1] and "off" not in m.chat[-1] and "끄기" not in m.chat[-1] and "테마 - " in m.chat[-1] and "Horde" not in m.chat[-1].split("사용법")[1], m.chat[-1])
     common("race_faction_a", m)
     # 호드
     m = theme_mock("race_fac_h", "Orc", "Horde")
     m.slash("")
     m.slash("설정")
     u = A(m).ui
-    check("race_faction: 호드 - 선택 목록 = 자동, 끄기, 호드 공통, 호드 종족(Skyborne 포함)", choice_ids(m) == HORD and sorted(vis_theme(u)) == sorted(HORD), str((choice_ids(m), vis_theme(u))))
+    check("race_faction: 호드 - 선택 목록 = 자동, 호드 공통, 호드 종족(Skyborne 포함)", choice_ids(m) == HORD and sorted(vis_theme(u)) == sorted(HORD), str((choice_ids(m), vis_theme(u))))
     n = len(m.chat)
     m.slash("종족색 인간")
     m.slash("theme NightElf")
@@ -7131,22 +7148,39 @@ def sc_race_faction():
     u.themeBtns["Troll"].Click(u.themeBtns["Troll"])
     check("race_faction: 호드 종족 버튼(트롤) 동작 + 상태 '직접 선택: 트롤 (호드 바탕)'", text(u.themeStatus) == "지금: 직접 선택: 트롤 (호드 바탕)")
     common("race_faction_h", m)
+    # 슬래시 `공통`: 오류 문구와 사용법이 권하는 값이라 받아야 한다(감지된 진영의 공통). 진영을 모르면 거절 문구
+    for race_c, fac_c in (("Human", "Alliance"), ("Orc", "Horde")):
+        for cmd_c in ("테마 공통", "theme common", "종족색 공통", "테마 Common"):
+            mc = theme_mock("race_fac_common", race_c, fac_c)
+            mc.slash("")
+            mc.slash("테마 " + ("Gnome" if fac_c == "Alliance" else "Troll"))   # 먼저 종족을 골라 둔다
+            nc = len(mc.chat)
+            mc.slash(cmd_c)
+            check(f"race_faction: 슬래시 `{cmd_c}` ({fac_c}) -> 그 진영의 공통으로 저장, 거절 문구 없음",
+                  db_of(mc)["raceTheme"] == fac_c and U(A(mc).Theme.Resolve().source) == "common" and not any("알 수 없는 값" in x or "고를 수 없는" in x for x in mc.chat[nc:])
+                  and "공통" in mc.chat[-1], str(mc.chat[nc:]))
+    mc = theme_mock("race_fac_common_n", "Human", "Alliance", noFaction=True)
+    mc.slash("")
+    nc = len(mc.chat)
+    mc.slash("테마 공통")
+    check("race_faction: 진영을 모를 때 `테마 공통` -> '진영을 확인한 뒤 고를 수 있습니다.' 거절, 저장 안 함", "진영을 확인한 뒤 고를 수 있습니다." in mc.chat[-1] and "raceTheme" not in db_of(mc) and not any("알 수 없는 값" in x for x in mc.chat[nc:]), str(mc.chat[nc:]))
+    common("race_faction_common", mc)
     # 진영을 모를 때
     m = theme_mock("race_fac_n", "Human", "Alliance", noFaction=True)
     m.slash("")
     m.slash("설정")
     u = A(m).ui
-    check("race_faction: 진영을 모르면 선택 목록 = 자동, 끄기뿐, 버튼도 둘만 보임", choice_ids(m) == ["auto", "off"] and sorted(vis_theme(u)) == ["auto", "off"], str((choice_ids(m), vis_theme(u))))
+    check("race_faction: 진영을 모르면 선택 목록 = 자동뿐, 버튼도 하나만 보임", choice_ids(m) == ["auto"] and sorted(vis_theme(u)) == ["auto"], str((choice_ids(m), vis_theme(u))))
     n = len(m.chat)
     m.slash("종족색 인간")
     m.slash("종족색 얼라 공통")
     m.slash("종족색 off")
-    check("race_faction: 진영을 모르면 종족/공통은 '진영을 확인한 뒤 고를 수 있습니다.' 로 거부(반대 진영 문구 아님), 끄기는 가능",
-          sum(1 for x in m.chat[n:] if "진영을 확인한 뒤 고를 수 있습니다." in x) == 2 and not any(REFUSE_R in x or REFUSE_C in x for x in m.chat[n:]) and db_of(m)["raceTheme"] == "off", str(m.chat[n:]))
+    check("race_faction: 진영을 모르면 종족/공통은 '진영을 확인한 뒤 고를 수 있습니다.' 로 거부(반대 진영 문구 아님), 예전 값 off 는 받아 진영 모름 기본 색으로 저장",
+          sum(1 for x in m.chat[n:] if "진영을 확인한 뒤 고를 수 있습니다." in x) == 2 and not any(REFUSE_R in x or REFUSE_C in x for x in m.chat[n:]) and db_of(m)["raceTheme"] == "off" and U(A(m).Theme.Resolve().source) == "off" and text(u.themeStatus) == "지금: 공통: 진영을 몰라 기본 색 (얼라이언스)", str(m.chat[n:]))
     ok, why = A(m).Theme.SetSetting("Human")
     check("race_faction: 진영을 모를 때 Theme.SetSetting(종족) = false, 이유 nofaction", ok is False and U(why) == "nofaction")
-    # 저장값 '끄기'/직접 선택 중에 진영이 늦게 읽혀도 열린 설정 화면의 선택 목록이 바뀐다(팔레트가 같아도 알림)
-    for sv_val, why in ("off", "끄기"), ("Human", "저장된 종족(진영 모름 동안 자동으로 해석)"):
+    # 저장값 off(예전)/직접 선택 중에 진영이 늦게 읽혀도 열린 설정 화면의 선택 목록이 바뀐다(팔레트가 같아도 알림)
+    for sv_val, why in ("off", "예전 저장값 off"), ("Human", "저장된 종족(진영 모름 동안 자동으로 해석)"):
         ml = theme_mock("race_fac_late", "Human", "Alliance", sv='WowfAskDB = { raceTheme = "%s" }' % sv_val, noFaction=True)
         ml.slash("")
         ml.slash("설정")
@@ -7154,8 +7188,8 @@ def sc_race_faction():
         before = sorted(vis_theme(ul))
         ml.mock.noFaction = False
         A(ml).Theme.Reload()
-        check(f"race_faction: {why} - 진영이 늦게 읽히면 열린 설정 화면의 버튼이 자동, 끄기 -> 얼라이언스 선택 8개로 바뀐다",
-              before == ["auto", "off"] and sorted(vis_theme(ul)) == sorted(ALLI), str((before, vis_theme(ul))))
+        check(f"race_faction: {why} - 진영이 늦게 읽히면 열린 설정 화면의 버튼이 자동 -> 얼라이언스 선택 7개로 바뀐다",
+              before == ["auto"] and sorted(vis_theme(ul)) == sorted(ALLI), str((before, vis_theme(ul))))
         ml.mock.faction = "Horde"
         ml.mock.raceFile = "Orc"
         A(ml).Theme.Reload()
@@ -7176,6 +7210,29 @@ def sc_race_faction():
         check(f"race_faction: 저장 공통 '{sv_val}' 가 {fac} 캐릭터에서는 자동으로 해석, 저장값 유지", U(mm.g.WowfAsk.Theme.Setting()) == "auto" and db_of(mm)["raceTheme"] == sv_val, str(U(mm.g.WowfAsk.Theme.Setting())))
     mm = theme_mock("race_fac_sv3", "Orc", "Horde", sv='WowfAskDB = { raceTheme = "Horde" }')
     check("race_faction: 저장 공통 'Horde' 가 호드 캐릭터면 적용(source=common)", U(A(mm).Theme.Resolve().source) == "common" and U(A(mm).Theme.Setting()) == "Horde")
+    # 예전 저장값 off, auto: 읽을 때만 진영 공통으로 해석하고 저장 키 이름은 그대로(깨지지 않음)
+    for fac_race, fac, want in (("Human", "Alliance", "Alliance"), ("Orc", "Horde", "Horde")):
+        mo = theme_mock("race_fac_off", fac_race, fac, sv='WowfAskDB = { raceTheme = "off" }')
+        ro = A(mo).Theme.Resolve()
+        hx, info = cur_hex(mo)
+        base = {k: v for k, v in data["factions"][want]["tokens"].items() if v}
+        check(f"race_faction: 저장값 off + {fac} 캐릭터 -> {want} 공통(source=common, 종족 강조 없음), 저장값 그대로 off, 설정 표시도 {want}",
+              U(ro.source) == "common" and ro.race is None and U(ro.faction) == want and U(A(mo).Theme.Setting()) == want
+              and all(hx.get(k) == v for k, v in base.items()) and db_of(mo)["raceTheme"] == "off", str((U(ro.source), U(ro.faction), db_of(mo))))
+        mo.slash("설정")
+        check(f"race_faction: 저장값 off 의 설정 화면 - {want} 공통 버튼이 대괄호로 표시, 끄기 버튼 없음",
+              text(A(mo).ui.themeBtns[want]).startswith("[") and "off" not in vis_theme(A(mo).ui), str(vis_theme(A(mo).ui)))
+        A(mo).ui.themeBtns["auto"].Click(A(mo).ui.themeBtns["auto"])
+        check(f"race_faction: 저장값 off 에서 자동 버튼 -> 저장값 삭제, 종족 색", "raceTheme" not in db_of(mo) and U(A(mo).Theme.Resolve().source) == "race")
+    mo = theme_mock("race_fac_off_n", "Human", "Alliance", sv='WowfAskDB = { raceTheme = "off" }', noFaction=True)
+    ro = A(mo).Theme.Resolve()
+    check("race_faction: 저장값 off + 진영 모름 -> 이전 동작 그대로(기본 얼라이언스 색, source=off)", U(ro.source) == "off" and U(ro.faction) == "Alliance" and db_of(mo)["raceTheme"] == "off")
+    mo.mock.noFaction = False
+    mo.mock.faction, mo.mock.raceFile = "Horde", "Orc"
+    A(mo).Theme.Reload()
+    check("race_faction: 그 뒤 진영이 호드로 읽히면 호드 공통으로 바뀐다", U(A(mo).Theme.Resolve().source) == "common" and U(A(mo).Theme.Resolve().faction) == "Horde")
+    m2 = theme_mock("race_fac_auto", "Human", "Alliance", sv='WowfAskDB = { raceTheme = "auto" }')
+    check("race_faction: 저장값 auto(예전 형태)는 자동으로 읽힌다", U(A(m2).Theme.Setting()) == "auto" and U(A(m2).Theme.Resolve().source) == "race")
     # 입력 해석
     pc = A(m).Theme.ParseChoice
     check("race_faction: ParseChoice - Alliance/alliance/얼라 공통/얼라공통/Horde/호드 공통, 기존 입력 유지(휴먼, Night Elf, auto, 끔)",
@@ -7501,23 +7558,39 @@ def sc_scale_step():
     check("scale: 알 수 없는 값은 거절하고 그대로", "알 수 없는 값" in m.chat[-1] and U(a.ScaleStep()) == "l", m.chat[-1])
     check("scale: SetScaleStep 은 잘못된 값이면 false", a.SetScaleStep("x") is False and a.SetScaleStep(None) is False and U(a.ScaleStep()) == "l")
     check("scale: 사용법 한 줄에 크기 포함", (m.slash("bogus-cmd") or True) and "scale 또는 크기" in m.chat[-1], m.chat[-1])
-    # 최소 창(640) 헤더 폭: 제목 줄 오른쪽 위젯(창 TOPRIGHT 앵커: 닫기 X, 설정, 투명 모드, 있으면 기억)과 크기 버튼의 실제 폭·위치를 모은다.
-    # 기억 버튼이 있든 없든(다른 브랜치가 지울 수 있다) 같은 방식으로 계산한다.
+    # 최소 창(640) 헤더 폭: 제목 줄 오른쪽 위젯은 이름 목록이 아니라 창의 자식 중 TOPRIGHT 에 붙은 보이는 버튼을 찾아(다른 버튼에 붙은 것은 앵커를 따라가) 오른쪽 끝 기준 구간을 모은다.
+    # 새 버튼이 생기면 자동으로 포함되므로 겹치면 잡힌다.
     a.SetScaleStep("m")
     f.SetSize(f, 640, 520)
     title_r = u.title._points[4] + u.title.GetStringWidth(u.title)
     sub_r = title_r + u.subtitle._points[4] + u.subtitle.GetStringWidth(u.subtitle)
-    iv = [(0, 32, "X")]   # UIPanelCloseButton 기본 32px, 창 TOPRIGHT 0
-    for k in ("memBtn", "ghostBtn", "setBtn"):
-        b = u[k]
-        if b is not None and U(b._point[1]) == "TOPRIGHT" and m.g.rawequal(b._point[2], f):
-            iv.append((-b._point[4], -b._point[4] + b._w, k))
-    set_l = -u.setBtn._point[4] + u.setBtn._w                     # 오른쪽 끝에서 설정 버튼 왼쪽 끝까지
-    sc_r = set_l - u.scaleBtn._point[4]                            # 크기 버튼 오른쪽 끝 (설정 버튼 기준 상대 앵커)
-    sc_l = sc_r + u.scaleBtn._w
-    iv = sorted(iv + [(sc_r, sc_l, "scale")])
+
+    def right_dist(b, depth=0):
+        """b 의 오른쪽 끝이 창 오른쪽 끝에서 얼마나 떨어졌는가(앵커를 따라감). 못 구하면 None"""
+        pt = b._point
+        if pt is None or depth > 4:
+            return None
+        rel = pt[2]
+        if m.g.rawequal(rel, f):
+            return -pt[4] if (U(pt[1]) == "TOPRIGHT" and U(pt[3]) == "TOPRIGHT") else None
+        if rel is not None and rel._point is not None and U(pt[1]) == "TOPRIGHT" and U(pt[3]) == "TOPLEFT":
+            rd = right_dist(rel, depth + 1)
+            return None if rd is None else rd + (rel._w or 32) - pt[4]
+        return None
+    iv = []
+    hdr = u.setBtn._parent   # 제목 줄 버튼들의 부모(창 자신이거나 제목 줄 상자)
+    for ch in lua_list(hdr._children):
+        if ch._shown is False or ch._point is None:
+            continue
+        rd = right_dist(ch)
+        if rd is not None:
+            iv.append((rd, rd + (ch._w or 32), U(ch._name) if ch._name is not None else "?"))
+    names = [x[2] for x in iv]
+    iv = sorted(iv)
+    sc_r, sc_l = next((x[0], x[1]) for x in iv if x[2] == "WowfAskScaleButton")
+    check("scale: 제목 줄 오른쪽 위젯을 이름 없이 자식에서 찾았다(닫기 X, 투명 모드, 설정, 크기 버튼)", len(iv) >= 4 and any("Scale" in str(n) for n in names), str(iv))
     check("scale: 최소 창 640 -> 제목 줄 오른쪽 위젯과 크기 버튼이 겹치지 않고 크기 버튼이 가장 왼쪽",
-          u.w == 640 and len(iv) >= 4 and all(iv[i][1] <= iv[i + 1][0] for i in range(len(iv) - 1)) and iv[-1][2] == "scale", str(iv))
+          u.w == 640 and len(iv) >= 4 and all(iv[i][1] <= iv[i + 1][0] for i in range(len(iv) - 1)) and iv[-1][2] == "WowfAskScaleButton", str(iv))
     check("scale: 최소 창 640 -> 왼쪽 제목·부제 폭 + 8px + 오른쪽 위젯이 쓰는 폭(크기 버튼 왼쪽 끝까지) <= 640", sub_r + 8 + sc_l <= 640, f"sub_r={sub_r} right_used={sc_l}")
     fs = u.scaleBtn._fs
     widths = []
