@@ -532,6 +532,15 @@ class ScoreTest(unittest.TestCase):
                                ["mcp__wowlocal__local_zone_quests"])
         self.assertFalse(r["pass"])
 
+    def test_filter_verbs_after_tool_name_stay_required(self):
+        """'제외'·'대신' 이 필터 동사·부사로 같은 절에 와도(이름 바로 뒤가 는/은·대신·말고 꼴이 아니면) 필수 도구가 사라지지 않는다."""
+        self.assertEqual(SC.desc_tools("local_zone_quests로 완료 퀘스트를 제외한 건수를 센다"), ["local_zone_quests"])
+        self.assertEqual(SC.desc_tools("local_level_route로 지역을 대신 골라 비교한다"), ["local_level_route"])
+        r = SC.check_tool_desc({"id": "c", "type": "tool_call", "desc": "local_zone_quests로 완료 퀘스트를 제외한 건수를 센다"}, [])
+        self.assertFalse(r["pass"])
+        # CQ-020 현행 동작 유지
+        self.assertEqual(SC.desc_tools("직업 퀘스트를 찾는다(local_zone_quests는 직업 퀘스트를 빼므로 다른 경로가 필요)"), [])
+
     def test_every_set_desc_reads_same_tools_except_cq020(self):
         """세트의 모든 tool_call 체크 중 부정 문맥 규칙으로 필수 도구 목록이 줄어드는 것은 CQ-020 class_quests 하나뿐이다."""
         doc = json.loads((HERE / "bench" / "eval_capability.json").read_text(encoding="utf-8"))
