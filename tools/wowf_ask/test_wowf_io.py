@@ -49,15 +49,17 @@ class PathRules(unittest.TestCase):
 
     def test_other_paths_denied(self):
         for p in ("/ko", "/en/items/2411", "/ko/items/abc", "/ko/items/2411?x=1", "/ko/../ko/items/1", "/ko/auction-house",
-                  "/ko/items/2411#a", "https://evil.example/ko/items/1", "/ko/news/" + "a" * 90, "", None, 5):
+                  "/ko/items/2411#a", "https://evil.example/ko/items/1", "/ko/news/" + "a" * 90, "", None, 5,
+                  "/ko/items/２４１１", "/ko/items/٢٤١١"):                          # 전각·아랍 숫자(re.ASCII)
             with self.assertRaises(W.WowfIoError, msg=repr(p)):
                 W.check_path(p)
 
 
 class Extract(unittest.TestCase):
     def test_main_only_money_rows(self):
-        title, facts = W.extract(PAGE)
+        title, facts, truncated = W.extract(PAGE)
         self.assertEqual(title, "40레벨 탈것")
+        self.assertFalse(truncated)
         joined = "\n".join(facts)
         self.assertIn("초급 타기 90골드", joined)
         self.assertIn("900골드 5실버", joined)
@@ -65,6 +67,24 @@ class Extract(unittest.TestCase):
         for bad in ("메뉴", "비공식 팬 사이트", "secret", "광고", "coin-gold"):
             self.assertNotIn(bad, joined)
         self.assertLessEqual(sum(len(f.encode()) for f in facts), W.MAX_FACT_BYTES)
+
+    def test_attribute_order_and_class_independent(self):
+        page = ('<main><h1>t</h1><table><tr><td>초급 타기</td><td><span role="img" data-x="1" aria-label="90g">'
+                '<span class="flex gap-1">90 <img alt="" src="/i/coin-gold.png"></span></span></td></tr></table></main>')
+        _t, facts, _tr = W.extract(page)
+        self.assertEqual(facts, ["초급 타기 | 90골드"])
+
+    def test_unparsed_markup_is_an_explicit_failure(self):
+        with self.assertRaises(W.ParseError):
+            W.extract("<html><body><table><tr><td>90</td></tr></table></body></html>")      # <main> 없음
+        with self.assertRaises(W.ParseError):                                               # 금액 표기가 바뀌어 동전 아이콘이 남음
+            W.extract('<main><td><b>90<img src="/coin-gold.png"/>5<img src="/coin-silver.png"/></b></td></main>')
+
+    def test_byte_cut_marks_truncated(self):
+        rows = "".join(f"<p>{'가' * 150} {i}</p>" for i in range(20))           # 20줄(60줄 상한 아래) × 약 450B > 3000B
+        _t, facts, truncated = W.extract(f"<main><h1>t</h1>{rows}</main>")
+        self.assertTrue(truncated)
+        self.assertLess(len(facts), 20)
 
 
 class Fetching(unittest.TestCase):
@@ -116,6 +136,40 @@ class Fetching(unittest.TestCase):
             self.client(exc=TimeoutError()).lookup("/ko/items/5")
         self.assertIn("TimeoutError", str(cm.exception))
         self.assertIn("확인하지 못했다고", str(cm.exception))
+
+    def test_parse_failure_is_honest_tool_error(self):
+        with self.assertRaises(W.WowfIoError) as cm:
+            self.client(page="<html>no main</html>").lookup("/ko/items/7")
+        self.assertIn("구조를 읽지 못했습니다", str(cm.exception))
+
+    def test_redirect_away_is_refused(self):
+        for final in ("https://evil.example/ko/items/1", "http://wowf.io/ko/items/1", "https://wowf.io/ko/players/x",
+                      "https://wowf.io.evil.example/ko/items/1", "https://wowf.io/en/items/1"):
+            def get(url, timeout, final=final):
+                self.calls.append((url, timeout))
+                return 200, PAGE, final
+            c = W.WowfIo(cache_dir=self.dir / final.replace(":", "_").replace("/", "_"), get=get, clock=self.clock,
+                         sleep=self.clock.sleep)
+            with self.assertRaises(W.WowfIoError, msg=final):
+                c.lookup("/ko/items/1")
+
+    def test_same_site_redirect_reports_real_url(self):
+        r = self.client(page=PAGE).lookup("/ko/items/1")
+        self.assertEqual(r["url"], "https://wowf.io/ko/items/1")
+        c = W.WowfIo(cache_dir=self.dir / "r", get=lambda u, t: (200, PAGE, "https://wowf.io/ko/items/1/"),
+                     clock=self.clock, sleep=self.clock.sleep)
+        self.assertEqual(c.lookup("/ko/items/1")["url"], "https://wowf.io/ko/items/1/")   # 응답 url 은 실제로 읽은 주소
+
+    def test_redirect_handler_refuses_other_hosts_and_http(self):
+        import urllib.error
+        import urllib.request
+        h = next(x for x in W._opener().handlers if isinstance(x, urllib.request.HTTPRedirectHandler))
+        req = urllib.request.Request("https://wowf.io/ko/items/1")
+        for bad in ("https://evil.example/ko/items/1", "http://wowf.io/ko/items/1", "https://wowf.io/ko/players/a"):
+            with self.assertRaises(urllib.error.HTTPError, msg=bad):
+                h.redirect_request(req, None, 302, "Found", {}, bad)
+        ok = h.redirect_request(req, None, 301, "Moved", {}, "https://wowf.io/ko/items/1/")
+        self.assertEqual(ok.full_url, "https://wowf.io/ko/items/1/")
 
     def test_denied_path_makes_no_request(self):
         with self.assertRaises(W.WowfIoError):

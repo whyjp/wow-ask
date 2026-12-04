@@ -1175,28 +1175,32 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
 절 번호는 이 브랜치 기준이다. 다른 브랜치가 같은 번호를 쓰면 병합할 때 정리한다. 상세 감사는 `docs/results/mount-cost-audit.md`.
 
 - 사건 `[관찰]`: 소지금 질문(범주 `situation`, 선조회 없음)에서 모델이 `local_catalog {"kind":"mount","level_max":40}`(11,338B, 잘림 없음)을 불렀다. 20골드는 일반 탈것, 100골드는 검은 전투 탈것의 아이템 구매가(`items.buy_price`, wago `ItemSparse.BuyPrice`)다. 훈련비는 로컬 DB 에 없어(`trainer_spells` 에 33388·33391 행 0) "확인하지 못했다"고 썼다. 실제 결함은 세 가지였다. 검은 전투 탈것의 명예 계급 요구가 클라이언트 표에 없고(0, Wowhead 툴팁은 11), 웹에서 확인되는 훈련비 구조를 도구가 전하지 못했고, 응답에 두 비용을 구분하는 종류 키가 없었다.
-- 사용자 관찰(20골드가 기술 비용, 100골드가 탈것 비용)은 클래식 1.12 구조(기술 20 + 탈것 80)와 같다. 포에버 자료(Wowhead 가이드: 훈련비 100골드에 첫 탈것 포함, 추가 탈것 20골드. wowf.io: 훈련비 90골드)와는 반대라 등급을 올리지 않았다 `[미검증]`.
+- 사용자 관찰(20골드가 기술 비용, 100골드가 탈것 비용)은 클래식 1.12 구조(기술 20 + 탈것 80)와 같다. 포에버 2차 자료 넷(Wowhead 가이드, 비공식센터, games.gg, wowf.io)은 훈련비 100골드(평판 할인 10% 90골드), 첫 종족 탈것은 퀘스트로 무료, 추가 색상 탈것 20골드라고 적는다. 사용자가 본 20골드는 추가 색상 탈것의 아이템 구매가로 본다 `[미검증: 2차 자료]`.
+- 블리자드 패널 요약 원문(2026-12-05 열람)은 불타는 성전식 방식(탈것 값을 훈련비로 옮기고 기술을 배울 때 탈것을 줌)만 밝히고 금액·할인은 적지 않는다 `[관찰]`. 그래서 메모 등급은 `community` 다. 게임 안 교관 창이나 금액이 적힌 1차 자료로 확인되면 올린다(사용자는 아직 레벨이 안 되어 확인 전).
+- 경위(사용자 보고와 자료 비교)는 이 절과 `docs/results/mount-cost-audit.md` 에만 둔다. 위키 본문과 메모에는 사실만 쓴다.
 - `local_catalog kind=mount` 응답 끝에 새 키를 붙였다(기존 키 순서 불변):
   - `price_kind: "item_buy"`
-  - `price_tiers`: 판매 NPC 가 있는 행만 (요구 레벨, 품질, 가격)으로 묶은 개수와 대표 예.
+  - `price_tiers`: 판매 NPC 가 있는 행만 (요구 레벨, 품질, 가격)으로 묶은 개수와 대표 예. 진영을 알면 그 진영 전용 상인을 양 진영 상인보다 먼저 대표로 고르고, 대표 예에 `sold_by_faction` 을 붙인다. 목록과 묶음 개수의 종족 필터(`AllowableRace`)는 없다 `[한계]`.
   - `riding`: `fee_kind: "trainer_fee"`, `trainer_fee: null`, `trainer_fee_status: "not_in_local_db"`, 기술 단계 33388·33391, 진영별 타기 교관 refs, `use`.
   - `sold_by` 의 영어 이름은 한국어 이름이 없을 때만 싣는다.
   - `forever_note` 는 `riding.trainers` 와 `sold_by` 의 NPC 로도 붙는다.
 - 위키 `wiki/guides/forever-mount-costs.md` 의 `forever` 메모 두 개:
-  - `riding-fee-forever`(`conflict`: Wowhead 100골드 대 wowf.io 90골드, 첫 탈것 포함, 추가 20·200골드): 타기 교관 6명에 붙는다.
-  - `black-war-mount-rank`(`conflict`: 클라이언트 계급 요구 0 대 툴팁 11): 판매 NPC 12783, 12796 에 붙는다.
-- 하네스: `categories.mount_cost_signal`(탈것 낱말과 비용 낱말이 함께 있을 때)이 켜지면 `MOUNT_COST_NOTICE`(438자)를 범주 하네스 뒤, 범위 밖 고지 앞에 붙인다. 두 비용을 나눠 쓰라는 내용이고, 근거가 있는 항목을 "확인하지 못했다"고 쓰지 말라고 한다. 로컬 DB·메모에 훈련비가 없을 때만 wowf.io 를 한 번 쓰라고 안내한다. 평가 세트에서 켜지는 문항은 CQ-035 하나다.
-- 선조회: 신호가 켜지면 `local_catalog {"kind":"mount"}` 를 먼저 부르고, 블록에는 `mounts`·`rep_discount` 를 빼고 가격 묶음·기술·메모만 싣는다(약 3.2KB).
+  - `riding-fee-forever`(`community`: 웹 자료 넷, 100골드·할인 90, 첫 탈것 퀘스트 무료, 추가 색상 20골드, 빠른 탈것 200골드): 타기 교관 9명(3690, 4732, 4752, 4753, 4772, 4773, 7953, 7954, 265756)에 붙는다. 이를 위해 위키 `forever` 항목 refs 상한을 6에서 12로 올렸다(`wiki.FOREVER_MAX_REFS`).
+  - `black-war-mount-rank`(`conflict`: 클라이언트 계급 요구 0 대 툴팁 11): 판매 NPC 12783, 12796 에 붙는다. 선조회 블록 끝에서 잘려도 핵심이 남게 계급 요구를 문장 앞에 둔다.
+- 하네스: `categories.mount_cost_signal`(탈것 낱말과 비용 낱말이 함께 있을 때. '있어야'·'모아'·'돈다'·'얼마나 빨라' 는 비용 낱말이 아니고, '말 값'·'○마 마구' 는 탈것 낱말이다)이 켜지면 `MOUNT_COST_NOTICE`(438자)를 범주 하네스 뒤, 범위 밖 고지 앞에 붙인다. 두 비용을 나눠 쓰라는 내용이고, 근거가 있는 항목을 "확인하지 못했다"고 쓰지 말라고 한다. 로컬 DB·메모에 훈련비가 없을 때만 wowf.io 를 한 번 쓰라고 안내한다. 평가 세트에서 켜지는 문항은 CQ-035 하나다.
+- 로컬 우선 모드(`--local-first`): 탈것 비용 신호가 켜진 질문은 `local_sufficient` 가 False 라 웹과 `wowf_io_lookup` 이 허용된 채로 답한다. 안내문을 모드별로 나누는 것보다 작은 변경이고 프롬프트 바이트가 하나로 남는다.
+- 선조회: 신호가 켜지면 `local_catalog {"kind":"mount"}` 를 먼저 부른다. 블록에는 `mounts`, `riding.use`(하네스 안내와 같음), 교관 영어 이름을 빼고 가격 묶음·기술·메모를 싣는다(약 2.6KB). `trainer_fee: null` 은 남기고, 할인 질문이면 `rep_discount` 도 남긴다.
+- 선조회 상한: 전체 6개(`MAX_CALLS`)를 넘으면 목록 뒤쪽(우선순위가 낮은 이름 조회·보조 조회)부터 버리고 `dropped` 에 센다(`prefetch._cap_calls`). 탈것 비용 조회는 맨 앞이라 가장 늦게 버린다.
 - wowf.io 조회 도구 `wowf_io_lookup(path)`: `TOOLS` 맨 끝에 붙였다. 구현은 `tools/wowf_ask/wowf_io.py`.
   - 허용 경로 목록만 열고 `/players/` 는 거부한다. 요청 간격 2초, 디스크 캐시(성공 24시간, 실패 10분, `data/cache/wowf_io/`), 시간 제한 4.5초(간격 대기와 합쳐 워치독 wowlocal 한도 8초 안).
-  - 결과는 `<main>` 본문의 짧은 사실 줄(최대 3,000B), `source: wowf.io`, URL, 조회 시각, `status: community`, 인용 규칙(`use`)이다.
-  - 원격을 허용하는 깊은 답에서만 허용한다(`claude_runner.NET_LOCAL_TOOLS`). 빠른 답과 로컬 우선 모드에서는 빠진다.
+  - 결과는 `<main>` 본문의 짧은 사실 줄(최대 3,000B, 잘리면 `facts_truncated`), `source: wowf.io`, 실제로 읽은 URL, 조회 시각, `status: community`, 인용 규칙(`use`)이다. 리다이렉트는 같은 호스트(https)의 허용 경로로만 따라간다. `<main>` 이 없거나 금액 표기를 읽지 못하면 파싱 실패 도구 오류다.
+  - 원격을 허용하는 깊은 답에서만 `--allowedTools` 에 넣는다(`claude_runner.NET_LOCAL_TOOLS`). 빠른 답과 로컬 우선 모드에서는 wowlocal 의 `tools/list` 에 보이지만 호출이 거부된다.
   - 이용 조건과 사용 방식은 `NOTICE.md` 의 wowf.io 절, 위키 출처 등급 규칙은 `wiki/README.md`.
 - 도구 정의 해시: `TOOLS[:-1]` 은 `8d06958b…`(local_recipe_range 까지) 그대로다. 전체는 `3567640e…` 로 바뀌었다(`test_sells_list.TOOLS_SHA256_WITH_WOWF_IO`, 새 도구 하나를 끝에 더한 것).
 - 시험: `test_mount_cost.py`(합성 DB 와 실제 DB 사본), `test_wowf_io.py`(가짜 네트워크), `test_categories.MountCostGoldenTest`.
 
 남은 것 `[미검증]`:
-1. 게임 안 교관 창의 훈련비(90 또는 100골드)와 첫 탈것 퀘스트.
+1. 게임 안 교관 창의 훈련비(100골드, 할인 90골드)와 할인 평판 단계(자료마다 '우호적'·'매우 우호적'으로 다름), 레벨 60 훈련비에 첫 빠른 탈것 포함 여부.
 2. 검은 전투 탈것의 계급 요구와 실제 판매가.
 3. 클라이언트 표에 없는 서버 측 구매 요구(계급, 평판)의 전수 검사.
 4. 탈것 목록의 종족 필터(`AllowableRace`).

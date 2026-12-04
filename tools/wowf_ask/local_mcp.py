@@ -4288,7 +4288,7 @@ class LocalServer:
                 "faction_filtered_items": filtered, "rep_discount": self._rep_discount_info(None),
                 "note": "탈것 타기 기술 훈련 비용과 레벨 규칙은 교관(서버) 값이라 로컬에 없다.",
                 # 새 키는 맨 끝(기존 키 순서 불변). 두 비용을 섞지 않도록 종류를 밝힌다(HCAa1p-1, docs/results/mount-cost-audit.md)
-                "price_kind": "item_buy", "price_tiers": self._mount_price_tiers(out, copper), "riding": self._riding_info()}
+                "price_kind": "item_buy", "price_tiers": self._mount_price_tiers(out, copper, self._me), "riding": self._riding_info()}
 
     # 타기 기술 단계(클라이언트 SkillLineAbility 762 = 탈것 타기). 교관 훈련비는 로컬 원천 어디에도 없다(docs/14 21절, mount-cost-audit).
     RIDING_SKILLS = (33388, 33391)
@@ -4297,9 +4297,11 @@ class LocalServer:
                   "계급·평판 요구 탈것은 골드만으로 못 산다.")
 
     @staticmethod
-    def _mount_price_tiers(rows: list, copper: dict) -> list:
+    def _mount_price_tiers(rows: list, copper: dict, viewer: str | None = None) -> list:
         """판매 NPC 가 있는 탈것 아이템 구매가 묶음(요구 레벨, 품질, 가격별 개수와 예 하나). 목록이 잘려도 가격 구조는 남는다.
-        예는 그 묶음에서 가장 많이 파는 판매 NPC(종족 탈것 상인)의 첫 행이다(평판 상인 한 곳의 단품이 대표가 되지 않게)."""
+        예는 그 묶음에서 가장 많이 파는 판매 NPC(종족 탈것 상인)의 첫 행이다(평판 상인 한 곳의 단품이 대표가 되지 않게).
+        진영을 알면(viewer) 그 진영 전용 판매 NPC 를 양 진영(both) NPC 보다 먼저 고른다(양 진영으로 표시된 얼라이언스 상인이 호드 조회의
+        대표가 되지 않게). 예에는 판매 NPC 의 진영(sold_by_faction)을 붙인다."""
         tiers: dict = {}
         by_vendor: dict = {}
         for d in rows:
@@ -4314,8 +4316,10 @@ class LocalServer:
             if d.get("required_reputation") or d.get("required_pvp_rank"):
                 t["with_requirement"] = t.get("with_requirement", 0) + 1
         for k, t in tiers.items():
-            _n, d, sold = max(by_vendor[k].values(), key=lambda v: v[0])          # 동률이면 먼저 나온 판매 NPC
-            t["example"] = {"id": d["id"], "name": d.get("name_ko") or d.get("name_en"), "sold_by": sold.get("name_ko") or sold.get("name_en")}
+            _n, d, sold = max(by_vendor[k].values(),                              # 진영 일치 먼저, 그다음 개수, 동률이면 먼저 나온 판매 NPC
+                              key=lambda v: (bool(viewer) and v[2].get("faction") == viewer, v[0]))
+            t["example"] = {"id": d["id"], "name": d.get("name_ko") or d.get("name_en"), "sold_by": sold.get("name_ko") or sold.get("name_en"),
+                            "sold_by_faction": sold.get("faction")}
         return [tiers[k] for k in sorted(tiers)]
 
     def _riding_info(self) -> dict:

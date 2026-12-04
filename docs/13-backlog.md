@@ -33,7 +33,7 @@
 - 갱신 때 재확인: 데이터를 새로 받거나 빌드를 올릴 때 위키의 포에버 차이 항목이 아직 맞는지 본다(`docs/30` 3.1절).
 
 ## 탈것 비용 감사 후속 (HCAa1p-1 재조사, 2026-12-05, `fix/mount-cost-harness`, `docs/14` 36절)
-- [ ] 게임 안 확인 한 번(사용자): 타기 교관 창의 초급 타기 가격과 탈것 상인 창(흑마 마구 가격, 첫 탈것 퀘스트). 결과로 `wiki/guides/forever-mount-costs.md` 의 `riding-fee-forever`(지금 `conflict`: Wowhead 가이드 100골드 대 wowf.io 90골드)와 사용자 보고(20골드가 기술 비용)를 정리한다.
+- [ ] 게임 안 확인 한 번(사용자): 타기 교관 창의 초급 타기 가격과 탈것 상인 창(흑마 마구 가격, 첫 탈것 퀘스트). 결과로 `wiki/guides/forever-mount-costs.md` 의 `riding-fee-forever`(지금 `community`: 웹 자료 넷, 100골드·할인 90골드, 추가 색상 20골드) 등급을 올린다. 사용자는 레벨 40 이 되면 확인한다.
 - [ ] 검은 전투 탈것 명예 계급 요구(클라이언트 0, Wowhead 툴팁 11): 사용자 승인 시 `override_policy.json` 에 큐레이션 규칙(감사 행 포함)을 추가해 18241~18248 에 채운다. 지금은 위키 메모 `black-war-mount-rank`(`conflict`)로만 전달한다.
 - [ ] 클라이언트 표에 없는 서버 측 구매 요구(계급, 평판) 전수 검사: 예 겨울빙호 고삐 13086 의 `MinFactionID` 0.
 - [ ] `local_catalog kind=mount` 에 아이템 허용 종족(`ItemSparse.AllowableRace`) 저장·필터: 호드 조회에 얼라이언스 검은 전투군마가 나온다.

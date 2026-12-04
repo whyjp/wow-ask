@@ -40,7 +40,7 @@
 | **QuestieDB 퀘스트 경험치**(`support/Forever/QuestXP/*.lua` 둘, 고정 sha 와 같은 저장소) | `quest_xp`(classic 위에 traces 를 덮음, 4,745행). 캐시만 있으면 `build --questxp` 로 표만 다시 만든다 | 전체 build 의 QuestieDB 단계에서 같이 받는다 | QuestieDB(GPLv3 의도, 혼합 기여 라이선스). 값은 클래식 기준과 플레이어 관찰 집계라 Forever 지급량과 같다는 확인은 없다 `[미검증]` |
 | **클라이언트 사이드카**(`data/db/collected/*.json`) | `quest_titles_ko.json` → `quest_titles_ko`(1,824행 `[관찰]`)와 델타 퀘스트 한국어 제목. `quest_lines_ko.json`은 수집기(`collect.py`)가 쓴다 | git 제외(로컬 수집물). 전체 build 끝에서 병합한다 | 게임에서 이 PC가 본 값. 배포하지 않는다 |
 | **wowf.io**(비공식 팬 사이트, 질문별 소량 조회 `wowf_io_lookup`) | DB 에는 넣지 않는다. 깊은 답이 로컬 DB·위키 메모에 근거가 없을 때만 한 페이지를 읽고, 위키 `forever` 항목의 출처로 쓴다(예: 타기 교관 훈련비 90·900골드) | 허용 경로 목록, 2초 간격, 24시간 디스크 캐시(`data/cache/wowf_io/`) | 라이선스 고지 없음. 출처 표기 인용만, 대량 수집 금지(`NOTICE.md`) |
-| **탈것 비용**(감사 `docs/results/mount-cost-audit.md`) | 아이템 구매가는 wago `ItemSparse.BuyPrice` → `items.buy_price`. 타기 교관 훈련비는 로컬 원천에 없어 위키 메모 `riding-fee-forever` 로만 전달 | 위와 같음 | 위와 같음 |
+| **탈것 비용**(감사 `docs/results/mount-cost-audit.md`) | 아이템 구매가는 wago `ItemSparse.BuyPrice` → `items.buy_price`. 타기 교관 훈련비는 로컬 원천에 없어 위키 메모 `riding-fee-forever`(`community`, 웹 자료 넷: Wowhead, 비공식센터, games.gg, wowf.io)로만 전달 | 위키 수정 뒤 `build --curated` | 각 출처 표기(`NOTICE.md`). 비공식센터는 CC BY-NC-ND 라 사실만 인용 |
 | **웹 조사 노트**(`docs/results/eval/sources/*.md`) | DB 에는 넣지 않는다. 문서와 응답 문구의 근거로만 쓴다(예: 평판 할인 확신도) | 문서 파일 | 출처 URL 은 노트 안에. 웹 조사는 Aside 에 맡긴다 |
 
 ### 1.2 신뢰 순위와 채움 규칙
