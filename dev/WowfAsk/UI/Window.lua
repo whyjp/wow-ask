@@ -10,11 +10,112 @@ local Y_PREVIEW, ROW_STATUS, ROW_INPUT, ROW_CHIPS, ROW_PREVIEW, C = K.Y_PREVIEW,
 ---------------------------------------------------------------------------
 -- 창 크기
 ---------------------------------------------------------------------------
+-- 최대 크기는 창 좌표 단위(UIParent 단위 / 크기 단계 배율). 대에서는 같은 화면 90% 안에 들도록 작아진다.
 function A.MaxSize()
   local p = A.G("UIParent")
   local w = num(call(p, "GetWidth")) or 1600
   local h = num(call(p, "GetHeight")) or 1000
-  return math.floor(w * 0.9), math.floor(h * 0.9)
+  local s = A.ScaleFactor()
+  return math.floor(w * 0.9 / s), math.floor(h * 0.9 / s)
+end
+
+---------------------------------------------------------------------------
+-- 창 크기 단계 (소/중/대, 계약 11.2): 메인 창 하나에 SetScale. 설정 창·대화 목록·확인 팝업·가림막은 모두 이 창의 자식이라 같이 커진다.
+-- 실행 아이콘(UIParent 직속, pos2 는 아이콘 자신의 단위)은 제외한다. 저장 WowfAskDB.scaleStep = "s" | "l" (중은 저장하지 않는다, 그 밖의 값은 중).
+---------------------------------------------------------------------------
+local function stepIndex(id)
+  for i, st in ipairs(A.SCALE_STEPS) do if st.id == id then return i end end
+  return nil
+end
+
+function A.ScaleStep()
+  local v = A.DB().scaleStep
+  if type(v) == "string" and stepIndex(v) then return v end
+  return A.SCALE_DEFAULT
+end
+
+function A.ScaleStepInfo(id)
+  return A.SCALE_STEPS[stepIndex(id or A.ScaleStep()) or stepIndex(A.SCALE_DEFAULT)]
+end
+
+function A.ScaleFactor() return A.ScaleStepInfo().factor end
+
+function A.NextScaleStep(id)
+  local i = stepIndex(id or A.ScaleStep()) or stepIndex(A.SCALE_DEFAULT)
+  return A.SCALE_STEPS[i % #A.SCALE_STEPS + 1].id
+end
+
+-- 단계를 창에 반영한다. 크기 단계 버튼이 있는 제목 줄 오른쪽 위 모서리를 화면에서 제자리에 두어(연달아 누르기 쉽게) 앵커를 다시 잡고,
+-- 최대 크기를 새 단위로 다시 맞춘 뒤 화면 밖이면 안으로 옮기고 위치를 새 단위로 저장한다. Layout/OnShow/Refresh 에서는 부르지 않는다.
+function A.ApplyScale()
+  local f = U.frame
+  if not f then return end
+  if U.drag and type(A.DragEnd) == "function" then A.DragEnd() end
+  local s1 = A.ScaleFactor()
+  local s0 = num(call(f, "GetScale")) or 1
+  local l, b = num(call(f, "GetLeft")), num(call(f, "GetBottom"))
+  local w0, h0 = num(call(f, "GetWidth")) or U.w, num(call(f, "GetHeight")) or U.h
+  if not (l and b) then   -- 사각형을 못 읽으면 저장 위치로 계산(없으면 앵커를 그대로 두고 배율만 바꾼다)
+    local pos = A.DB().pos
+    if type(pos) == "table" and type(pos.x) == "number" and type(pos.y) == "number" then l, b = pos.x, pos.y end
+  end
+  call(f, "SetScale", s1)
+  local mw, mh = A.MaxSize()
+  if has(f, "SetResizeBounds") then call(f, "SetResizeBounds", A.MIN_W, A.MIN_H, mw, mh)
+  else call(f, "SetMaxResize", mw, mh) end
+  local cw, ch = A.ClampSize(U.w, U.h)
+  if cw ~= U.w or ch ~= U.h then call(f, "SetSize", cw, ch); A.OnResized() end
+  if l and b and w0 and h0 then
+    -- 오른쪽 위 모서리의 UIParent 좌표(= 프레임 좌표 x 배율)를 유지
+    local right, top = (l + w0) * s0, (b + h0) * s0
+    local x, y = right / s1 - U.w, top / s1 - U.h
+    local sw, sh = A.ScreenSize(f)
+    x, y = A.ClampPos(x, y, U.w, U.h, sw, sh)
+    call(f, "ClearAllPoints")
+    call(f, "SetPoint", "BOTTOMLEFT", A.G("UIParent"), "BOTTOMLEFT", x, y)
+    A.DB().pos = { x = x, y = y }
+  elseif type(A.EnsureOnScreen) == "function" then
+    A.EnsureOnScreen(f)
+  end
+end
+
+local function scaleLabel() return "크기: " .. A.ScaleStepInfo().label end
+
+-- 단계 지정(저장 + 즉시 반영). 잘못된 값이면 false. 창이 아직 없어도 저장해 두면 창을 만들 때 적용된다.
+function A.SetScaleStep(id)
+  if type(id) ~= "string" or not stepIndex(id) then return false end
+  A.DB().scaleStep = (id ~= A.SCALE_DEFAULT) and id or nil
+  A.ApplyScale()
+  K.setBtnText(U.scaleBtn, scaleLabel())
+  return true
+end
+
+function A.CycleScaleStep() return A.SetScaleStep(A.NextScaleStep()) end
+
+local function pct(st) return math.floor(st.factor * 100 + 0.5) .. "%" end
+
+function A.ScaleStatusText()
+  local st = A.ScaleStepInfo()
+  return st.label .. " (" .. pct(st) .. ")"
+end
+
+-- 슬래시 입력 -> 단계 id | "next" | nil
+local SCALE_ALIAS = { ["소"] = "s", s = "s", small = "s", ["작게"] = "s", ["중"] = "m", m = "m", medium = "m", ["보통"] = "m", ["기본"] = "m",
+  ["대"] = "l", l = "l", large = "l", ["크게"] = "l", ["다음"] = "next", next = "next" }
+function A.ParseScaleChoice(s)
+  return SCALE_ALIAS[string.lower(string.gsub(tostring(s or ""), "%s", ""))]
+end
+
+-- /wask 크기 [소|중|대|다음]: 값이 없으면 상태와 사용법
+function A.ScaleSlash(arg)
+  if arg == nil or arg == "" then
+    A.Print("창 크기 - " .. A.ScaleStatusText() .. " | 사용법: /wask 크기 소 | 중 | 대 | 다음 (제목 줄 `크기` 버튼과 같음, 소 90% · 중 100% · 대 125%)")
+    return
+  end
+  local v = A.ParseScaleChoice(arg)
+  if not v then A.Print("알 수 없는 값입니다: " .. arg .. " (소, 중, 대, 다음)"); return end
+  if v == "next" then A.CycleScaleStep() else A.SetScaleStep(v) end
+  A.Print("창 크기 - " .. A.ScaleStatusText())
 end
 
 function A.ClampSize(w, h)
@@ -121,7 +222,7 @@ local function restorePos(f, parent)
   return false
 end
 
--- 제목 줄: 로고, 제목, 닫기 X, 기억, 투명 모드, 캐릭터 줄
+-- 제목 줄: 로고, 제목, 닫기 X, 기억, 투명 모드, 설정, 크기 단계, 캐릭터 줄
 local function buildTitleBar(f)
   local bar = makeFrame("Frame", nil, f, { "BackdropTemplate" }, "header")
   if bar then
@@ -180,6 +281,22 @@ local function buildTitleBar(f)
   U.setBtn = makeButton(bar or f, "WowfAskSettingsButton", "설정", 48, 22, "header", 1)
   call(U.setBtn, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", -36 - 60 - 4 - 84 - 4, -4)
   call(U.setBtn, "SetScript", "OnClick", function() A.ToggleSettings() end)
+  -- 크기 단계 버튼: 설정 버튼 바로 왼쪽(설정 버튼 기준 상대 앵커라 다른 제목 줄 버튼이 빠져도 따라간다). 누를 때마다 소 -> 중 -> 대 -> 소
+  U.scaleBtn = makeButton(bar or f, "WowfAskScaleButton", scaleLabel(), A.SCALE_BTN_W, 22, "header", 1)
+  call(U.scaleBtn, "SetPoint", "TOPRIGHT", U.setBtn, "TOPLEFT", -4, 0)
+  call(U.scaleBtn, "SetScript", "OnClick", function() A.CycleScaleStep() end)
+  call(U.scaleBtn, "SetScript", "OnEnter", function(self)
+    local tt = A.G("GameTooltip")
+    if tt then
+      local nxt = A.ScaleStepInfo(A.NextScaleStep())
+      call(tt, "SetOwner", self, "ANCHOR_BOTTOM")
+      call(tt, "SetText", "창 크기: " .. A.ScaleStatusText())
+      call(tt, "AddLine", "누르면 " .. nxt.label .. "(" .. pct(nxt) .. ")로 바뀝니다. 소 -> 중 -> 대 순서로 돕니다.", 1, 1, 1, true)
+      call(tt, "AddLine", "와스크 창 전체(설정 창, 대화 목록 포함)를 키우거나 줄입니다. /wask 크기 소|중|대", 0.5, 0.8, 1, true)
+      call(tt, "Show")
+    end
+  end)
+  call(U.scaleBtn, "SetScript", "OnLeave", function() call(A.G("GameTooltip"), "Hide") end)
   -- 투명 모드(내부 이름 ghost) 켜기/해제: 제목 줄 버튼은 고스트 중에도 마우스가 켜져 있어 같은 버튼으로 해제한다
   U.ghostBtn = makeButton(bar or f, "WowfAskGhostButton", "투명 모드", 84, 22, "header", 1)
   call(U.ghostBtn, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", -36 - 60 - 4, -4)
@@ -300,6 +417,7 @@ function A.BuildWindow()
   local f, tpl = makeFrame("Frame", "WowfAskFrame", parent, { "BackdropTemplate" }, "window")
   if not f then return nil end
   U.frame, U.template = f, tpl
+  call(f, "SetScale", A.ScaleFactor())   -- 크기 단계: 저장 크기·위치(프레임 단위)와 최대 크기 계산보다 먼저
   U.w, U.h = A.SavedSize()
   call(f, "SetSize", U.w, U.h)
   call(f, "SetPoint", "CENTER", parent, "CENTER", 0, 0)   -- 저장 위치는 아래 SetMovable 뒤 restorePos 로 덮는다

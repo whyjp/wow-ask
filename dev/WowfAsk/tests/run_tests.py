@@ -6633,6 +6633,191 @@ def sc_font():
     check("font: 글꼴 전환 뒤에도 말풍선 유지, 층 표 일치", len([k for k in u.bubbles]) == nb and not z_table_errors(m), str(z_table_errors(m)[:3]))
 
 
+def visual_tr(f):
+    """창 오른쪽 위 모서리의 UIParent 단위 좌표(프레임 좌표 x 자기 배율)."""
+    s = f.GetScale(f)
+    return (f.GetLeft(f) + f.GetWidth(f)) * s, f.GetTop(f) * s
+
+
+def sc_scale_step():
+    print("[scale_step] 창 크기 단계(소/중/대): 제목 줄 순환 버튼, 기본 중, 저장·복원·손상값, 슬래시, 유효 스케일, 최대 크기, 화면 밖 보정, 최소 폭 헤더, 드래그 뒤 위치, 글꼴·테마 뒤 유지, 자식 창 적용")
+    m = zorder_mock("scale_step")
+    a = A(m)
+    u = a.ui
+    f = u.frame
+    ui_s = 0.7
+    m.g.UIParent._scale = ui_s   # 사용자 환경 UI 스케일 0.70 (UIParent 2743x1543 = 1920x1080 / 0.7)
+    steps = [(U(s.id), U(s.label), s.factor) for s in lua_list(a.SCALE_STEPS)]
+    check("scale: 단계 표 한 곳(소 0.9, 중 1.0, 대 1.25), 기본 중", steps == [("s", "소", 0.9), ("m", "중", 1.0), ("l", "대", 1.25)] and U(a.SCALE_DEFAULT) == "m", str(steps))
+    check("scale: 기본 중 -> 창 배율 1.0(기존 화면 그대로), 저장 키 없음, 버튼 문구 '크기: 중'",
+          f.GetScale(f) == 1.0 and U(a.ScaleStep()) == "m" and "scaleStep" not in db_of(m) and text(u.scaleBtn) == "크기: 중", text(u.scaleBtn))
+    check("scale: 버튼은 설정 버튼 바로 왼쪽(설정 버튼 TOPLEFT 기준 4px 상대 앵커), 제목 줄 자식(header 층)",
+          U(u.scaleBtn._point[1]) == "TOPRIGHT" and m.g.rawequal(u.scaleBtn._point[2], u.setBtn) and U(u.scaleBtn._point[3]) == "TOPLEFT"
+          and u.scaleBtn._point[4] == -4 and u.scaleBtn._point[5] == 0 and m.g.rawequal(u.scaleBtn._parent, u.titleBar)
+          and U(u.scaleBtn.waZ.layer) == "header", str(u.scaleBtn._point))
+    check("scale: 순환 순서 소 -> 중 -> 대 -> 소", [U(a.NextScaleStep(x)) for x in ("s", "m", "l")] == ["m", "l", "s"])
+    # 버튼 순환 + 유효 스케일 + 오른쪽 위 모서리 고정
+    seq, ok_tr, effs = [], True, []
+    for _ in range(3):
+        tr0 = visual_tr(f)
+        u.scaleBtn.Click(u.scaleBtn)
+        seq.append((U(a.ScaleStep()), text(u.scaleBtn), db_of(m).get("scaleStep")))
+        effs.append(f.GetEffectiveScale(f))
+        tr1 = visual_tr(f)
+        ok_tr = ok_tr and near(tr0[0], tr1[0], 1e-6) and near(tr0[1], tr1[1], 1e-6)
+    check("scale: 버튼 세 번 -> 대, 소, 중 (문구와 저장값 함께, 중은 저장 안 함)",
+          seq == [("l", "크기: 대", "l"), ("s", "크기: 소", "s"), ("m", "크기: 중", None)], str(seq))
+    check("scale: 유효 스케일 = UI 스케일 x 단계 배율 (0.875, 0.63, 0.7)", near(effs[0], 0.7 * 1.25) and near(effs[1], 0.7 * 0.9) and near(effs[2], 0.7), str(effs))
+    check("scale: 단계를 바꿔도 창 오른쪽 위 모서리(크기 버튼 쪽)는 화면에서 제자리", ok_tr)
+    # 대: 저장 위치는 새 프레임 단위, 최대 크기와 크기조절 한계도 새 단위
+    a.SetScaleStep("l")
+    pos = a.DB().pos
+    mw, mh = a.MaxSize()
+    check("scale: 대 -> 저장 위치 = 현재 GetLeft/GetBottom(프레임 단위), 앵커 BOTTOMLEFT",
+          near(pos.x, f.GetLeft(f)) and near(pos.y, f.GetBottom(f)) and U(f._point[1]) == "BOTTOMLEFT")
+    check("scale: 대 -> 최대 크기 = UIParent 90% / 1.25, 크기조절 한계 갱신, 기본 860x720 은 그대로",
+          (mw, mh) == (int(2743 * 0.9 / 1.25), int(1543 * 0.9 / 1.25)) and f._bounds[3] == mw and f._bounds[4] == mh and (u.w, u.h) == (860, 720), str((mw, mh, u.w, u.h)))
+    # 자식 창(설정 창, 대화 목록, 확인 팝업, 가림막)은 같은 배율, 실행 아이콘은 제외
+    m.slash("설정")
+    kids = {"settings": u.settings, "thr": u.thr, "memShield": u.memShield, "titleBar": u.titleBar}
+    keff = {k: v.GetEffectiveScale(v) for k, v in kids.items() if v is not None}
+    check("scale: 설정 창·대화 목록·가림막·제목 줄이 창과 같은 유효 스케일(0.875)", len(keff) == 4 and all(near(v, 0.7 * 1.25) for v in keff.values()), str(keff))
+    lb = u.launcher
+    check("scale: 실행 아이콘은 제외(UIParent 직속, 유효 스케일 = UI 스케일, 배율 1)", lb is not None and near(lb.GetEffectiveScale(lb), 0.7) and lb.GetScale(lb) == 1)
+    st = u.settings
+    check("scale: 설정 창은 대에서도 창 안(설정 창 높이 + HEADER_H <= 창 높이, 프레임 단위라 배율과 무관)", 64 + u.setH <= u.h and near(st.GetEffectiveScale(st) / f.GetEffectiveScale(f), 1.0))
+    m.slash("설정")
+    # 툴팁: 현재 단계, 다음 단계, 설명
+    u.scaleBtn._scripts.OnEnter(u.scaleBtn)
+    tt = [U(x) for x in lua_list(m.g.MOCK.tt)]
+    check("scale: 툴팁 = 현재 단계(대 125%), '누르면 소(90%)로 바뀝니다', 한 줄 설명", len(tt) == 3 and tt[0] == "text:창 크기: 대 (125%)"
+          and "누르면 소(90%)로 바뀝니다" in tt[1] and "와스크 창 전체" in tt[2], str(tt))
+    u.scaleBtn._scripts.OnLeave(u.scaleBtn)
+    # 화면 밖 보정: 왼쪽 아래 구석에서 대로 키우면 오른쪽 위 고정 계산은 화면 밖(왼쪽)이 되므로 안으로 당긴다
+    a.SetScaleStep("m")
+    f.ClearAllPoints(f)
+    f.SetPoint(f, "BOTTOMLEFT", m.g.UIParent, "BOTTOMLEFT", 0, 0)
+    a.SetScaleStep("l")
+    sw, sh = a.ScreenSize(f)
+    check("scale: 화면 왼쪽 아래 구석에서 대 -> 창 전체가 화면 안(왼쪽·아래 0 이상, 오른쪽·위 화면 안)",
+          f.GetLeft(f) >= -1e-9 and f.GetBottom(f) >= -1e-9 and f.GetLeft(f) + u.w <= sw + 1e-6 and f.GetTop(f) <= sh + 1e-6, str(fr_rect(f)))
+    f.ClearAllPoints(f)
+    f.SetPoint(f, "BOTTOMLEFT", m.g.UIParent, "BOTTOMLEFT", sw - u.w, sh - u.h)   # 오른쪽 위 구석
+    a.SetScaleStep("s")
+    a.SetScaleStep("l")
+    sw, sh = a.ScreenSize(f)
+    check("scale: 오른쪽 위 구석에서 소 -> 대 -> 오른쪽 위 끝이 화면 끝에 그대로", near(f.GetLeft(f) + u.w, sw, 1e-6) and near(f.GetTop(f), sh, 1e-6), str(fr_rect(f)))
+    # 드래그 뒤 단계 변경: 드래그는 1:1(유효 스케일 반영), 바꾼 뒤에도 오른쪽 위 고정, 저장 위치 일치
+    bar = u.titleBar
+    a.SetScaleStep("l")
+    f.ClearAllPoints(f)
+    f.SetPoint(f, "CENTER", m.g.UIParent, "CENTER", 0, 0)
+    l0 = f.GetLeft(f)
+    cursor(m, 1000, 700)
+    bar._scripts["OnMouseDown"](bar, "LeftButton")
+    cursor(m, 1175, 700)
+    m.advance(0.05)
+    bar._scripts["OnMouseUp"](bar)
+    fe = f.GetEffectiveScale(f)
+    check("scale: 대에서 제목 줄 드래그 -> 커서 175px = 물리 175px 이동(프레임 단위 175/0.875)", near((f.GetLeft(f) - l0) * fe, 175, 1e-4) and near(a.DB().pos.x, f.GetLeft(f)))
+    tr0 = visual_tr(f)
+    u.scaleBtn.Click(u.scaleBtn)   # 대 -> 소
+    tr1 = visual_tr(f)
+    check("scale: 드래그 뒤 단계 변경 -> 오른쪽 위 모서리 제자리, 저장 위치 = 새 단위 GetLeft/GetBottom", U(a.ScaleStep()) == "s"
+          and near(tr0[0], tr1[0], 1e-6) and near(tr0[1], tr1[1], 1e-6) and near(a.DB().pos.x, f.GetLeft(f)) and near(a.DB().pos.y, f.GetBottom(f)))
+    check("scale: 단계 변경 뒤 드래그 상태 없음(보조 OnUpdate 없음)", a.ui.drag is None and (u.dragDriver is None or u.dragDriver._scripts.OnUpdate is None))
+    # 드래그 도중에 바꾸면 드래그를 먼저 끝낸다(좌표 단위가 섞이지 않게)
+    cursor(m, 1000, 700)
+    bar._scripts["OnMouseDown"](bar, "LeftButton")
+    a.SetScaleStep("l")
+    check("scale: 드래그 중 단계 변경 -> 드래그를 끝내고 적용", a.ui.drag is None and f.GetScale(f) == 1.25)
+    # 글꼴·테마 전환 뒤에도 단계 유지
+    m.slash("글꼴 game")
+    u.kit.refont()
+    a.Theme.SetSetting("off")
+    a.Theme.Reload()
+    check("scale: 글꼴·종족 색 전환 뒤에도 대 유지(배율, 저장값, 버튼 문구)", f.GetScale(f) == 1.25 and db_of(m).get("scaleStep") == "l" and text(u.scaleBtn) == "크기: 대")
+    m.slash("글꼴 wask")
+    # 투명 모드: 제목 줄 버튼이라 마우스가 남고 동작한다
+    u.ghostBtn.Click(u.ghostBtn)
+    check("scale: 투명 모드 중에도 크기 버튼 마우스 유지", u.ghost is True and u.scaleBtn._mouse is not False)
+    u.scaleBtn.Click(u.scaleBtn)
+    check("scale: 투명 모드 중 눌러도 순환(대 -> 소)", U(a.ScaleStep()) == "s" and f.GetScale(f) == 0.9)
+    u.ghostBtn.Click(u.ghostBtn)
+    # 슬래시
+    m.slash("크기")
+    check("scale: /wask 크기 -> 현재 단계와 사용법, 변경 없음", "창 크기 - 소 (90%)" in m.chat[-1] and "사용법" in m.chat[-1] and U(a.ScaleStep()) == "s", m.chat[-1])
+    m.slash("크기 대")
+    check("scale: /wask 크기 대 -> 대", U(a.ScaleStep()) == "l" and f.GetScale(f) == 1.25 and "창 크기 - 대 (125%)" in m.chat[-1], m.chat[-1])
+    m.slash("scale m")
+    check("scale: /wask scale m -> 중(저장 키 삭제)", U(a.ScaleStep()) == "m" and f.GetScale(f) == 1.0 and "scaleStep" not in db_of(m))
+    m.slash("크기 다음")
+    check("scale: /wask 크기 다음 -> 순환(중 -> 대)", U(a.ScaleStep()) == "l")
+    m.slash("크기 bogus")
+    check("scale: 알 수 없는 값은 거절하고 그대로", "알 수 없는 값" in m.chat[-1] and U(a.ScaleStep()) == "l", m.chat[-1])
+    check("scale: SetScaleStep 은 잘못된 값이면 false", a.SetScaleStep("x") is False and a.SetScaleStep(None) is False and U(a.ScaleStep()) == "l")
+    check("scale: 사용법 한 줄에 크기 포함", (m.slash("bogus-cmd") or True) and "scale 또는 크기" in m.chat[-1], m.chat[-1])
+    # 최소 창(640) 헤더 폭: 제목·부제 오른쪽 끝과 가장 왼쪽 버튼(크기) 사이 여유, 버튼끼리 겹침 없음, 문구가 버튼 안
+    a.SetScaleStep("m")
+    f.SetSize(f, 640, 520)
+    title_r = u.title._points[4] + u.title.GetStringWidth(u.title)
+    sub_r = title_r + u.subtitle._points[4] + u.subtitle.GetStringWidth(u.subtitle)
+    set_l = -u.setBtn._point[4] + u.setBtn._w                     # 오른쪽 끝에서 설정 버튼 왼쪽 끝까지
+    sc_r = set_l - u.scaleBtn._point[4]                            # 크기 버튼 오른쪽 끝 (상대 앵커 -4)
+    sc_l = sc_r + u.scaleBtn._w
+    iv = sorted([(0, 32, "X"), (-u.memBtn._point[4], -u.memBtn._point[4] + u.memBtn._w, "mem"),
+                 (-u.ghostBtn._point[4], -u.ghostBtn._point[4] + u.ghostBtn._w, "ghost"),
+                 (-u.setBtn._point[4], set_l, "set"), (sc_r, sc_l, "scale")])
+    check("scale: 최소 창 640 -> 제목 줄 버튼(X, 기억, 투명 모드, 설정, 크기) 겹침 없음, 크기 버튼이 가장 왼쪽",
+          u.w == 640 and all(iv[i][1] <= iv[i + 1][0] for i in range(len(iv) - 1)) and iv[-1][2] == "scale", str(iv))
+    check("scale: 최소 창 640 -> 부제 오른쪽 끝 + 8px <= 크기 버튼 왼쪽 끝(겹치거나 잘리지 않음)", sub_r + 8 <= 640 - sc_l, f"sub_r={sub_r} scale_left={640 - sc_l}")
+    fs = u.scaleBtn._fs
+    widths = []
+    for sid in ("s", "m", "l"):
+        a.SetScaleStep(sid)
+        widths.append(fs.GetStringWidth(fs))
+    check("scale: 세 단계 문구 모두 버튼 폭 안(양쪽 여백 10px)", all(w + 20 <= u.scaleBtn._w for w in widths), str((widths, u.scaleBtn._w)))
+    # 작은 화면(UI 스케일 1.0, UIParent 1024x768): 대에서는 최대 크기가 줄어 창이 화면 90% 안에 든다(최소 크기 이상)
+    m2 = zorder_mock("scale_small", ui_w=1024, ui_h=768)
+    a2, u2 = A(m2), A(m2).ui
+    a2.SetScaleStep("l")
+    f2 = u2.frame
+    check("scale: 작은 화면에서 대 -> 창이 화면 90% 안으로 줄어듦(프레임 단위 737x552, 최소 640x520 이상)",
+          (u2.w, u2.h) == (int(1024 * 0.9 / 1.25), int(768 * 0.9 / 1.25)) and u2.w * 1.25 <= 1024 * 0.9 and u2.h >= 520
+          and f2.GetLeft(f2) >= 0 and f2.GetTop(f2) <= 768 / 1.25 + 1e-6, str((u2.w, u2.h, fr_rect(f2))))
+    common("scale_step", m2)
+    # 저장·복원: 대와 위치가 그대로 돌아온다 (SetScale 을 저장 크기·위치보다 먼저 적용)
+    a.SetScaleStep("l")
+    f.SetSize(f, 900, 700)
+    vt = visual_tr(f)
+    sv = sv_source(m)
+    m3 = new_mock("scale_step", Backend(), keep_work=True, slots=False)
+    m3.boot(sv)
+    m3.advance(2.5)
+    m3.slash("")
+    u3 = A(m3).ui
+    f3 = u3.frame
+    check("scale: 리로드 뒤 대 복원(배율 1.25, 문구, 크기 900x700, 위치 그대로)", f3.GetScale(f3) == 1.25 and text(u3.scaleBtn) == "크기: 대"
+          and (u3.w, u3.h) == (900, 700) and near(visual_tr(f3)[0], vt[0], 1e-6) and near(visual_tr(f3)[1], vt[1], 1e-6), str((f3.GetScale(f3), u3.w, u3.h, visual_tr(f3), vt)))
+    # 창을 만들기 전에 슬래시로 정해도 창을 만들 때 적용
+    m4 = new_mock("scale_pre", Backend())
+    boot(m4)
+    m4.slash("크기 소")
+    m4.slash("")
+    f4 = A(m4).ui.frame
+    check("scale: 창이 없을 때 /wask 크기 소 -> 저장, 창을 만들 때 배율 0.9", f4.GetScale(f4) == 0.9 and db_of(m4).get("scaleStep") == "s")
+    # 손상된 저장값 -> 중
+    for tag, sv_s, want in (("bogus", 'WowfAskDB = { scaleStep = "bogus" }', 1.0), ("number", "WowfAskDB = { scaleStep = 3 }", 1.0),
+                            ("table", "WowfAskDB = { scaleStep = {} }", 1.0), ("upper", 'WowfAskDB = { scaleStep = "L" }', 1.0), ("l", 'WowfAskDB = { scaleStep = "l" }', 1.25)):
+        mm = new_mock("scale_sv_" + tag, Backend())
+        boot(mm, sv_s)
+        mm.slash("")
+        ff = A(mm).ui.frame
+        check(f"scale: 저장값 {tag} -> 배율 {want}", ff.GetScale(ff) == want and text(A(mm).ui.scaleBtn) == ("크기: 대" if want == 1.25 else "크기: 중"))
+    check("scale: 층 표 일치", not z_table_errors(m), str(z_table_errors(m)[:3]))
+    common("scale_step", m)
+
+
 SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt_growth), ("cache", sc_cache),
              ("timeout", sc_timeout), ("error", sc_error), ("exhaust", sc_exhaust), ("reload", sc_reload),
              ("combat", sc_combat), ("api_missing", sc_api_missing), ("ask", sc_ask), ("meta_off", sc_meta_off),
@@ -6653,7 +6838,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
              ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules),
              ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard),
-             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font)]
+             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("scale_step", sc_scale_step)]
 
 
 def main():
