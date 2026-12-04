@@ -264,5 +264,14 @@ class ScopeNoticeTest(unittest.TestCase):
         self.assertGreater(n, 100)
 
 
+class QuestSourceSentenceTest(unittest.TestCase):
+    def test_quest_harness_source_sentence(self):
+        self.assertIn("포에버 확인 전", C.QUEST_HARNESS)
+        self.assertIn("DB 표기", C.QUEST_HARNESS)
+        self.assertIn("확인된 출처", C.QUEST_HARNESS)
+        base = C.QUEST_HARNESS.split("8) 출처")[0]
+        self.assertLessEqual(len(C.QUEST_HARNESS) - len(base), 400)
+
+
 if __name__ == "__main__":
     unittest.main()
