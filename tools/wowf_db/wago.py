@@ -82,7 +82,9 @@ WAGO_TABLES: list[tuple[str, tuple[str, ...]]] = [
     ("TaxiNodes", ("enUS", "koKR")),                # 비행 지점(이름, 대륙 좌표, 진영별 탈것) → travel.py
     ("TaxiPath", ("enUS",)),
     ("Creature", ("koKR", "enUS")),                 # 클라이언트 NPC 이름(일부: 소환수·탈것 등). 빈 한국어 이름 채우기
-    ("GameObjects", ("koKR", "enUS")),              # 클라이언트 고정 배치 오브젝트(표지판 등) 이름. 빈 한국어 이름 채우기                        # 비행 경로(이웃, 비용) → travel.py                # 명예·평판·화폐 비용 표(어느 상품에 붙는지는 서버 상점 표)
+    ("GameObjects", ("koKR", "enUS")),
+    ("ItemSet", ("koKR", "enUS")),                  # 아이템 세트 구성품과 이름
+    ("ItemSetSpell", ("enUS",)),                    # 세트 효과(필요 개수, 주문)              # 클라이언트 고정 배치 오브젝트(표지판 등) 이름. 빈 한국어 이름 채우기                        # 비행 경로(이웃, 비용) → travel.py                # 명예·평판·화폐 비용 표(어느 상품에 붙는지는 서버 상점 표)
 ]
 
 

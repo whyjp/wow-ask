@@ -98,7 +98,9 @@ REQ = {
     "TaxiNodes": ["ID", "Name_lang", "ContinentID", "Pos_0", "Pos_1", "MountCreatureID_0", "MountCreatureID_1"],
     "TaxiPath": ["ID", "FromTaxiNode", "ToTaxiNode", "Cost"],
     "Creature": ["ID", "Name_lang"],
-    "GameObjects": ["ID", "Name_lang"],                     # 받기·고정만(열 확인 전). 변환은 아직 없음
+    "GameObjects": ["ID", "Name_lang"],
+    "ItemSet": ["ID", "Name_lang", "RequiredSkill", "RequiredSkillRank"] + [f"ItemID_{i}" for i in range(17)],
+    "ItemSetSpell": ["ID", "SpellID", "Threshold", "ItemSetID"],                     # 받기·고정만(열 확인 전). 변환은 아직 없음
 }
 
 
@@ -318,6 +320,23 @@ def fill_client_names(con, names: dict, tag: str, build_id=None) -> dict:
             con.executemany("UPDATE names_ko SET name_ko=? WHERE kind=? AND id=?", [(v, kind, k) for k, v in fill])
         stats[table] = {"filled": len(fill), "replaced_foreverdb": over, "skipped_en_differs": en_diff}
     return stats
+
+
+def item_sets(L) -> tuple[list, list]:
+    """ItemSet(구성품 ID 최대 17개, 한/영 이름) + ItemSetSpell(필요 개수 Threshold → 효과 주문). 캐시가 없으면(예전 잠금) 빈 목록."""
+    try:
+        en, ko, sp = L.by_id("ItemSet"), L.by_id("ItemSet", "koKR"), L.by_id("ItemSetSpell")
+    except W.WagoError:
+        return [], []
+    sets = []
+    for k, r in sorted(en.items()):
+        items = [i for i in (_i(r.get(f"ItemID_{n}")) for n in range(17)) if i]
+        sets.append({"id": k, "name_ko": _ko_or_null(_s(ko.get(k, {}).get("Name_lang")), _s(r.get("Name_lang"))),
+                     "name_en": _s(r.get("Name_lang")), "items": json.dumps(items), "required_skill": _nz(r.get("RequiredSkill")),
+                     "required_skill_rank": _nz(r.get("RequiredSkillRank"))})
+    spells = [{"set_id": _i(r["ItemSetID"]), "spell_id": _i(r["SpellID"]), "threshold": _i(r["Threshold"])}
+              for _, r in sorted(sp.items()) if _i(r.get("ItemSetID")) and _i(r.get("SpellID"))]
+    return sets, spells
 
 
 def transform(raw_dir: Path, build: str = W.WAGO_BUILD) -> dict:
@@ -540,6 +559,7 @@ def transform(raw_dir: Path, build: str = W.WAGO_BUILD) -> dict:
     out["achievements"] = ach
     out["pvp_ranks"] = pvp_ranks(L.by_id("Achievement"), a_ko)
     out["client_names"] = client_names(L)
+    out["item_sets"], out["item_set_spells"] = item_sets(L)
 
     # ---- 평판(진영)
     f_ko = L.by_id("Faction", "koKR")
@@ -930,7 +950,7 @@ DROP TABLE IF EXISTS spells; DROP TABLE IF EXISTS skill_lines; DROP TABLE IF EXI
 DROP TABLE IF EXISTS recipes; DROP TABLE IF EXISTS talent_tabs; DROP TABLE IF EXISTS talents;
 DROP TABLE IF EXISTS traits_raw; DROP TABLE IF EXISTS talent_trees; DROP TABLE IF EXISTS talent_nodes;
 DROP TABLE IF EXISTS talent_entries; DROP TABLE IF EXISTS talent_edges; DROP TABLE IF EXISTS enchants; DROP TABLE IF EXISTS achievements;
-DROP TABLE IF EXISTS pvp_ranks;
+DROP TABLE IF EXISTS pvp_ranks; DROP TABLE IF EXISTS item_sets; DROP TABLE IF EXISTS item_set_spells;
 DROP TABLE IF EXISTS factions; DROP TABLE IF EXISTS faction_templates; DROP TABLE IF EXISTS races;
 DROP TABLE IF EXISTS classes; DROP TABLE IF EXISTS dungeons; DROP TABLE IF EXISTS areas;
 CREATE TABLE spells(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, rank_ko TEXT, description_ko TEXT,
@@ -962,6 +982,10 @@ CREATE TABLE talent_edges(tree_id INTEGER, from_node INTEGER, to_node INTEGER, e
 CREATE INDEX talent_nodes_tree ON talent_nodes(tree_id); CREATE INDEX talent_trees_class ON talent_trees(class_mask);
 CREATE TABLE enchants(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, effects TEXT, required_skill_id INTEGER,
   required_skill_rank INTEGER, min_level INTEGER, max_level INTEGER, icon_file_id INTEGER, source_spells TEXT);
+CREATE TABLE item_sets(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, items TEXT, required_skill INTEGER,
+  required_skill_rank INTEGER);
+CREATE TABLE item_set_spells(set_id INTEGER NOT NULL, spell_id INTEGER NOT NULL, threshold INTEGER);
+CREATE INDEX item_set_spells_set ON item_set_spells(set_id);
 CREATE TABLE pvp_ranks(rank INTEGER PRIMARY KEY, item_rank_value INTEGER, alliance_en TEXT, horde_en TEXT, alliance_ko TEXT,
   horde_ko TEXT, alliance_ko_basis TEXT, horde_ko_basis TEXT, ko_single_name TEXT, achievement_id INTEGER);
 CREATE TABLE achievements(id INTEGER PRIMARY KEY, title_ko TEXT, title_en TEXT, description_ko TEXT, reward_ko TEXT,
@@ -1015,7 +1039,7 @@ def write(db_path: Path, res: dict, lock_wago: dict) -> dict:
         t = res["tables"]
         for name in ("spells", "skill_lines", "abilities", "recipes", "talent_tabs", "talents", "traits_raw",
                      "talent_trees", "talent_nodes", "talent_entries", "talent_edges", "enchants", "achievements",
-                     "pvp_ranks", "factions", "faction_templates", "races", "classes", "dungeons", "areas"):
+                     "pvp_ranks", "item_sets", "item_set_spells", "factions", "faction_templates", "races", "classes", "dungeons", "areas"):
             rows = t.get(name) or []          # 예전 변환 결과(표가 없던 때)도 받는다
             if not rows:
                 continue
