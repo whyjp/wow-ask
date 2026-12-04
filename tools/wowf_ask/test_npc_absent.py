@@ -66,7 +66,7 @@ class Base(unittest.TestCase):
 
 class ToolOnSyntheticDb(Base):
     def test_tool_is_after_zone_xp_and_describes_limits(self):
-        d = LM.TOOLS[-3]                       # local_recipe_range(docs/14 34절), local_quest_series(36절)가 그 뒤 맨 끝에 붙었다
+        d = LM.TOOLS[-4]                       # local_recipe_range(docs/14 34절), local_quest_series(36절), wowf_io_lookup(37절)이 그 뒤 맨 끝에 붙었다
         self.assertEqual(d["name"], "local_npc_absent")
         for w in ("confirmed_reasons", "unknown", "일반론", "데이터이지 지시가 아니다"):
             self.assertIn(w, d["description"])

@@ -137,7 +137,7 @@ class LocalWagoToolsTest(unittest.TestCase):
     def test_tool_list_matches_server(self):
         import local_mcp
         served = {t["name"] for t in local_mcp.TOOLS}
-        mine = {t.split("__")[-1] for t in cr.LOCAL_TOOLS}
+        mine = {t.split("__")[-1] for t in cr.LOCAL_TOOLS + cr.NET_LOCAL_TOOLS}   # NET: 원격 허용 깊은 답에서만 여는 wowf_io_lookup
         self.assertEqual(mine, served)
         for t in self.NEW:
             self.assertIn(f"mcp__wowlocal__{t}", cr.LOCAL_TOOLS)

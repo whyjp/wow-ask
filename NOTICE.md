@@ -19,7 +19,11 @@ Wow Ask(와스크, 저장소 `wow-ask`)의 코드는 GPL-3.0으로 배포한다(
 | [wago.tools](https://wago.tools) DB2 내보내기 | 로컬 DB 생성 원천 | 고지문만. 생성 데이터는 커밋하지 않음 | 오픈소스 라이선스 없음(Blizzard 게임 데이터) |
 | Blizzard UI 소스 미러([Gethe/wow-ui-source](https://github.com/Gethe/wow-ui-source) `forever` 브랜치), [Warcraft Wiki](https://warcraft.wiki.gg) | API 문서 참고, 실행 시 API 목록 내려받기 | 파생 상수 1개(`dev/WowfAsk/Query/RpcDeny.lua`, API 이름 목록). 테스트 표본은 손으로 쓴 모양 흉내 | Blizzard 권리. 위키 라이선스는 각 페이지 표기 참고 |
 | [azeroth.wiki](https://azeroth.wiki)(구 wowdb.wiki) | 질문 단위 실시간 조회 | 없음(대량 수집 안 함) | 데이터 라이선스 없음 |
+| [wowf.io](https://wowf.io/ko) (비공식 팬 사이트) | 질문 단위 소량 조회(`wowf_io_lookup`, 허용 경로만), 위키 포에버 차이 항목의 출처 | 없음(사실 몇 줄과 URL 을 출처로 인용. 대량 수집·복제 안 함) | 라이선스 고지 없음. 이용약관은 출처를 밝힌 인용 허용, 통째 복제·자동 대량 수집 금지 |
 | 커뮤니티 공략 글(인벤, 티스토리), Warcraft Wiki | LLM 위키(`wiki/`) 요약의 출처 | 자기 표현 요약과 출처 표기 | 각 작성자 권리 |
+| 비공식센터(begchi.com) 탈것 가격 글(2026-11-15) | 위키 `forever-mount-costs` 의 훈련비·할인 사실 출처(사용자 제공) | 없음(수치 사실만 인용, 문장·구성은 옮기지 않음) | CC BY-NC-ND(저작자 표시, 비영리, 변경 금지). 출처를 밝히고 사실만 쓴다 |
+| games.gg 와우 포에버 탈것 가이드(2026-11-16, 11-25 수정) | 같은 위키 페이지의 훈련비·첫 탈것·직업 탈것 사실 출처(사용자 제공) | 없음(사실만 인용) | 각 작성자 권리. 라이선스 고지는 확인하지 않았다 |
+| Blizzard 뉴스 'WoW Forever deep dive panel recap' | 같은 위키 페이지의 탈것 비용 방식(훈련비에 탈것 포함) 출처 | 없음(한 문장 요지만) | Blizzard 권리 |
 | 갓존슨(GodJohnson) 통합 애드온 | 이 PC에 설치된 애드온을 출처 문서로만 참고 | 없음 | 해당 애드온 고지 참고 |
 | pfQuest 등 데이터 원천 후보 | 조사만 함 | 없음 | 각자 |
 
@@ -235,6 +239,19 @@ SOFTWARE.
 
 - 백엔드는 질문마다 필요한 엔티티 몇 건만 azeroth.wiki MCP로 조회한다(`tools/wowf_ask/wowdb.py`). 외부로는 게임 엔티티 이름만 보낸다.
 - 약관 검토 결과 대량 수집과 재배포는 하지 않는다(`docs/results/data-source-wowdb.md`). 저장소에 그 사이트의 데이터 사본은 없다.
+
+## wowf.io (와우 포에버 비공식 팬 사이트)
+
+- 성격: 개인이 운영하는 비공식 팬 사이트다. Blizzard 와 무관하다. 게임 화면·아이콘·데이터의 권리는 Blizzard 에, 사이트가 쓴 글·번역·분석·계산 결과의 권리는 운영자에게 있다. 오픈소스나 데이터 라이선스 고지는 없다(2026-12-05 확인).
+- 이용 조건(2026-12-05 원문 확인): robots.txt 는 모든 에이전트에 `/` 를 허용하고 `/players/` 아래(캐릭터 등)만 막는다. 이용약관(시행 2026-11-08)은 사이트 이름과 주소를 밝힌 인용·공유를 허용하고, 내용을 통째로 복제하거나 자동 프로그램으로 대량 수집해 다른 곳에 다시 싣는 것과 짧은 시간에 많은 요청을 보내는 것을 금지한다.
+- 우리의 사용 방식:
+  - 백엔드 도구 `wowf_io_lookup`(`tools/wowf_ask/wowf_io.py`)은 로컬 DB 와 위키 메모에 근거가 없을 때만 질문당 한 페이지를 읽는다. 원격을 허용하는 깊은 답에서만 호출을 허용한다. 리다이렉트는 https://wowf.io 의 허용 경로로 가는 것만 따라간다.
+  - 허용 경로 목록(`/ko/level-up/mounts`, `/ko/items/<id>`, `/ko/quests/<id>`, `/ko/news/<slug>`, `/ko/races`, `/ko/zones`, `/ko/legacy`, `/ko/professions`, `/ko/pvp` 아래)만 열고 `/players/` 는 거부한다.
+  - 요청 사이 2초 간격, 성공 24시간·실패 10분 디스크 캐시(`data/cache/wowf_io/`, 커밋 안 함), 4.5초 시간 제한을 둔다. User-Agent 에는 프로젝트 이름만 넣는다.
+  - 응답은 본문 앞부분의 짧은 사실 줄(최대 3,000바이트)과 출처 URL, 조회 시각이다. 답에는 수치와 이름 같은 사실만 쓰고 출처를 밝힌다. 문장과 구성은 복제하지 않는다.
+  - 사이트를 훑거나 로컬 DB 에 적재하지 않는다. 저장소에는 데이터 사본이 없다.
+  - 위키 `forever` 항목의 출처로 쓸 때는 URL 과 접근일을 적는다. 등급은 `community` 로 시작하고, 클라이언트 원문 기반 값(이름, 수치)이 로컬 DB·forever-db 와 일치할 때만 `verified` 로 올린다(`wiki/README.md`).
+- 사이트 운영자가 삭제나 중단을 요청하면 따른다.
 
 ## LLM 위키(`wiki/`)의 출처
 

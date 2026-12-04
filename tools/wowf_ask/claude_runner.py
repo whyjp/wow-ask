@@ -71,6 +71,9 @@ OPTIONAL_LOCAL_TOOLS = ("local_place", "local_chain", "local_poi", "local_zone_q
                         "local_catalog", "local_distance", "local_route", "local_list", "local_zone_xp", "local_npc_absent",
                         "local_recipe_range", "local_quest_series")
 LOCAL_TOOLS += [f"mcp__{LOCAL_NAME}__{t}" for t in OPTIONAL_LOCAL_TOOLS if _local_has(t)]
+# wowlocal 안에서 이 PC 밖으로 나가는 도구(wowf.io 질문별 소량 조회). 깊은 답에서 원격을 허용할 때만 --allowedTools 에 넣는다.
+# 빠른 답·로컬 우선 모드에서는 tools/list 에 보이지만 호출이 거부된다(wowlocal 서버의 도구 목록은 모드와 무관하게 같다: 캐시 접두 유지)
+NET_LOCAL_TOOLS = [f"mcp__{LOCAL_NAME}__{t}" for t in ("wowf_io_lookup",) if _local_has(t)]
 HAS_LOCAL_PLACE = f"mcp__{LOCAL_NAME}__local_place" in LOCAL_TOOLS  # 지명/지역 조회
 PLACE_TOOL = "local_place" if HAS_LOCAL_PLACE else "local_search"
 LOCAL_PROMPT = (
@@ -959,6 +962,8 @@ def build_cmd(prompt: str, *, model: str = MODEL, budget: float | None = None,
               local_mcp: dict | None = None, wowdb: bool = True, max_turns: int | None = -1,
               wiki_mcp: dict | None = None, remote: bool = True, harness: str = "", persona: bool = False) -> list[str]:
     """remote=False(로컬 우선 모드): 웹 검색, 웹 문서 읽기, wowdb 를 도구 목록과 MCP 설정에서 뺀다(느린 원격 호출을 아예 만들지 않는다).
+    wowlocal 의 wowf_io_lookup(NET_LOCAL_TOOLS)은 --allowedTools 에서만 빠진다. wowlocal 서버는 그대로 붙어 있어 tools/list 에는
+    보이고 호출만 거부된다(빠른 답도 같다).
     wowdb=False: 서킷 브레이커가 열림. wowdb MCP 를 --mcp-config 와 --allowedTools 에서 빼고 프롬프트에 알린다.
     max_turns: 깊은 답의 `--max-turns`(-1 이면 모듈 기본 DEEP_MAX_TURNS, None 이면 붙이지 않음).
     wiki_mcp: LLM 위키 MCP(wowwiki, 읽기 전용). 두 tier 모두 붙는다."""
@@ -970,7 +975,8 @@ def build_cmd(prompt: str, *, model: str = MODEL, budget: float | None = None,
     web = ["WebSearch", "WebFetch"] if remote else []
     use_wowdb = bool(wowdb and remote)
     allowed = [*web, *(MCP_TOOLS if use_wowdb else []), *(STATE_TOOLS if state_mcp else []), *(GAME_TOOLS if game_mcp else []),
-               *(LOCAL_TOOLS if local_mcp else []), *(WIKI_TOOLS if wiki_mcp else [])]
+               *(LOCAL_TOOLS if local_mcp else []), *(NET_LOCAL_TOOLS if local_mcp and remote else []),
+               *(WIKI_TOOLS if wiki_mcp else [])]
     cmd = ["claude", "-p", prompt, "--model", model,
            "--system-prompt", deep_system_prompt(state_mcp=bool(state_mcp), game_mcp=bool(game_mcp),
                                                  local_mcp=bool(local_mcp), wowdb=use_wowdb, wiki_mcp=bool(wiki_mcp),
@@ -2301,7 +2307,10 @@ def local_sufficient(pf, q: dict) -> bool:
     ok = [c for c in calls if getattr(c, "ok", False) and getattr(c, "body", "")]
     if not calls or len(ok) < len(calls):
         return False
-    return not WEB_NEEDED.search(str((q or {}).get("text") or ""))
+    text = str((q or {}).get("text") or "")
+    # 탈것 비용 질문은 로컬 우선으로 보지 않는다: 교관 훈련비가 로컬 DB 에 없고, 하네스 안내(MOUNT_COST_NOTICE)가 원격 도구
+    # wowf_io_lookup 을 부르라고 한다(안내문을 모드별로 바꾸면 프롬프트 바이트가 갈라져서 이쪽이 더 작은 변경이다)
+    return not (WEB_NEEDED.search(text) or categories.mount_cost_signal(text))
 
 
 def prompt_with_prefetch(q: dict, tier: str, local_mcp: dict | None, wiki_mcp: dict | None, enabled: bool = True):
