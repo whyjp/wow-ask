@@ -66,12 +66,13 @@ local function engineStop(f)
 end
 
 -- soft: OnDragStart(엔진 지연 이벤트)에서 불렸을 때. 마우스 다운으로 이미 시작했다면 그대로 둔다.
-function A.DragStart(soft)
+function A.DragStart(soft, who)
   local f = U.frame
   if not f then return end
   if U.engineDrag then engineStop(f) end   -- 이전 폴백 이동의 정지 이벤트가 오지 않았어도 막히지 않게
-  if hasDrag() and A.DragBegin(f, "move", saveRect, soft) then U.dragging = true; return end
+  if hasDrag() and A.DragBegin(f, "move", saveRect, soft, nil, who or "f") then U.dragging = true; return end
   U.dragging, U.engineDrag = true, true
+  call(f, "SetClampedToScreen", true)   -- 폴백(엔진 이동)은 예전처럼 엔진 클램프를 쓴다
   normalizeAnchor(f)
   call(f, "StartMoving")
   if hasDrag() then A.DragDebugNote("move 폴백(StartMoving)", f) end
@@ -89,8 +90,9 @@ function A.SizeStart()
   local f = U.frame
   if not f then return end
   if U.engineDrag then engineStop(f) end
-  if hasDrag() and A.DragBegin(f, "size", saveRect) then U.dragging = true; return end
+  if hasDrag() and A.DragBegin(f, "size", saveRect, nil, nil, "grip") then U.dragging = true; return end
   U.dragging, U.engineDrag = true, true
+  call(f, "SetClampedToScreen", true)
   call(f, "StartSizing", "BOTTOMRIGHT")
   if hasDrag() then A.DragDebugNote("size 폴백(StartSizing)", f) end
 end
@@ -130,9 +132,9 @@ local function buildTitleBar(f)
     call(bar, "SetBackdropColor", C.bar[1], C.bar[2], C.bar[3], 1)
     call(bar, "EnableMouse", true)
     call(bar, "RegisterForDrag", "LeftButton")
-    call(bar, "SetScript", "OnMouseDown", function(_, button) if button == "LeftButton" then A.DragStart() end end)
+    call(bar, "SetScript", "OnMouseDown", function(_, button) if button == "LeftButton" then A.DragStart(false, "bar") end end)
     call(bar, "SetScript", "OnMouseUp", function() A.DragStop() end)
-    call(bar, "SetScript", "OnDragStart", function() A.DragStart(true) end)
+    call(bar, "SetScript", "OnDragStart", function() A.DragStart(true, "bar") end)
     call(bar, "SetScript", "OnDragStop", function() A.DragStop() end)
     U.titleBar = bar
   end
@@ -285,7 +287,8 @@ function A.BuildWindow()
   U.w, U.h = A.SavedSize()
   call(f, "SetSize", U.w, U.h)
   call(f, "SetPoint", "CENTER", parent, "CENTER", 0, 0)   -- 저장 위치는 아래 SetMovable 뒤 restorePos 로 덮는다
-  call(f, "SetClampedToScreen", true)
+  -- 화면 경계는 Drag.lua 가 직접 보정한다(A.ClampPos, A.EnsureOnScreen). Drag.lua 가 없을 때(새 TOC 파일인데 /reload 만 한 경우)만 엔진 클램프를 쓴다.
+  if not hasDrag() then call(f, "SetClampedToScreen", true) end
   call(f, "SetMovable", true)
   call(f, "SetResizable", true)
   restorePos(f, parent)
@@ -295,9 +298,9 @@ function A.BuildWindow()
   call(f, "EnableMouse", true)
   call(f, "RegisterForDrag", "LeftButton")
   call(f, "SetToplevel", false)   -- 클릭만으로 다른 창 위로 올라오지 않게 (층은 A.Z 가 정한다)
-  call(f, "SetScript", "OnMouseDown", function(_, button) if button == "LeftButton" then A.DragStart() end end)
+  call(f, "SetScript", "OnMouseDown", function(_, button) if button == "LeftButton" then A.DragStart(false, "f") end end)
   call(f, "SetScript", "OnMouseUp", function() A.DragStop() end)
-  call(f, "SetScript", "OnDragStart", function() A.DragStart(true) end)
+  call(f, "SetScript", "OnDragStart", function() A.DragStart(true, "f") end)
   call(f, "SetScript", "OnDragStop", function() A.DragStop() end)
   call(f, "SetScript", "OnSizeChanged", function() A.OnResized() end)
   backdrop(f, C.bg, C.border)
@@ -310,7 +313,10 @@ function A.BuildWindow()
   buildChips(f)
   buildInputRow(f)
   buildStatusRow(f)
-  call(f, "SetScript", "OnShow", function() A.ReapplyZ(); A.Layout(); A.RefreshSafe() end)
+  call(f, "SetScript", "OnShow", function()
+    if type(A.EnsureOnScreen) == "function" then A.EnsureOnScreen(f) end   -- 엔진 클램프를 쓰지 않으므로 화면이 바뀌었으면 안으로
+    A.ReapplyZ(); A.Layout(); A.RefreshSafe()
+  end)
   call(f, "SetScript", "OnHide", function() A.DragStop(); if U.ghost then A.SetGhost(false, true) end end)   -- 닫으면(ESC 등) 고스트도 해제
   A.Layout()
   A.ScrollToBottom()   -- 복원된 대화는 맨 아래부터

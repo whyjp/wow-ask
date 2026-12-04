@@ -4330,7 +4330,7 @@ def sc_drag():
         bar._scripts["OnMouseDown"](bar, "LeftButton")
         check(f"{tag}: 마우스 다운 -> 직접 이동 시작, 엔진 StartMoving 없음, 앵커 BOTTOMLEFT 절대(시각 위치 불변)",
               a.ui.drag is not None and not f._startMoving and f._point[1] == "BOTTOMLEFT"
-              and near(f._point[4], l0) and near(f._point[5], b0) and f._clamped is False)
+              and near(f._point[4], l0) and near(f._point[5], b0) and f._clamped is False and f.IsClampedToScreen(f) is False)
         cursor(m, 1210, 560)   # +210px, -140px
         m.advance(0.05)
         l1, b1, _, w1, h1 = fr_rect(f)
@@ -4342,8 +4342,8 @@ def sc_drag():
         check(f"{tag}: 중간 이동도 시작점 기준(누적 오차 없음)", near((l2 - l0) * fe, 70, 1e-4) and near((b2 - b0) * fe, 35, 1e-4))
         bar._scripts["OnMouseUp"](bar)
         pos = a.DB().pos
-        check(f"{tag}: 마우스 업 -> 이동 종료, 엔진 클램프 복구, 위치 저장(GetLeft/GetBottom)",
-              a.ui.drag is None and f._clamped is True and pos and near(pos.x, l2) and near(pos.y, b2) and u.dragging is False)
+        check(f"{tag}: 마우스 업 -> 이동 종료, 엔진 클램프는 켜지 않음(IsClampedToScreen false), 마지막 적용 좌표 저장",
+              a.ui.drag is None and f.IsClampedToScreen(f) is False and pos and near(pos.x, l2) and near(pos.y, b2) and u.dragging is False)
         check(f"{tag}: 종료 뒤 보조 OnUpdate 제거, 커서가 움직여도 창 불변", u.dragDriver._scripts.OnUpdate is None
               and (cursor(m, 50, 50) or True) and (m.advance(0.05) or True) and near(f.GetLeft(f), l2))
 
@@ -4374,7 +4374,7 @@ def sc_drag():
     m.advance(0.05)
     lend = f.GetLeft(f)
     check("drag 업 누락: 버튼이 떼어졌으면 OnUpdate 에서 즉시 종료 + 저장", a.ui.drag is None and u.dragging is False and near(lend, l0 + 100, 1e-4)
-          and near(a.DB().pos.x, lend) and u.dragDriver._scripts.OnUpdate is None and f._clamped is True,
+          and near(a.DB().pos.x, lend) and u.dragDriver._scripts.OnUpdate is None and f.IsClampedToScreen(f) is False,
           str((a.ui.drag, u.dragging, lend - l0, a.DB().pos.x, lend, u.dragDriver._scripts.OnUpdate, f._clamped)))
     cursor(m, 1500, 900)
     m.advance(0.05)
@@ -4423,7 +4423,7 @@ def sc_drag():
     # 닫으면(OnHide) 진행 중 이동 정리
     bar._scripts["OnMouseDown"](bar, "LeftButton")
     f.Hide(f)
-    check("drag: 이동 중 창을 닫으면 정리(OnUpdate 제거, 클램프 복구)", a.ui.drag is None and u.dragging is False and f._clamped is True and u.dragDriver._scripts.OnUpdate is None)
+    check("drag: 이동 중 창을 닫으면 정리(OnUpdate 제거, 엔진 클램프는 켜지 않음)", a.ui.drag is None and u.dragging is False and f.IsClampedToScreen(f) is False and u.dragDriver._scripts.OnUpdate is None)
     f.Show(f)
 
     # --- 드래그 중 Layout/OnSizeChanged 가 앵커를 건드리지 않음, 층 불변
@@ -4464,7 +4464,7 @@ def sc_drag():
         check(f"{tag}: 줄이는 방향도 정확히 (-100 x -80)", near(f.GetWidth(f), w0 - 100) and near(f.GetHeight(f), h0 - 80) and near(f.GetTop(f), t0))
         u.grip._scripts["OnMouseUp"](u.grip)
         check(f"{tag}: 마우스 업 -> 종료, BOTTOMLEFT 로 복귀(위쪽 불변), 위치·크기 저장",
-              a.ui.drag is None and f._point[1] == "BOTTOMLEFT" and near(f.GetTop(f), t0) and near(f.GetLeft(f), l0) and f._clamped is True
+              a.ui.drag is None and f._point[1] == "BOTTOMLEFT" and near(f.GetTop(f), t0) and near(f.GetLeft(f), l0) and f.IsClampedToScreen(f) is False
               and near(a.DB().pos.x, l0) and near(a.DB().pos.y, f.GetBottom(f)) and a.DB().size.w == w0 - 100 and a.DB().size.h == h0 - 80)
     set_screen(m, 0.7)
     u.frame.SetSize(f, 860, 720)
@@ -4588,7 +4588,49 @@ def sc_drag():
     check("dragdebug: 샘플 줄에 환산 델타·목표 좌표(d=, target=)", "d=100.0,0.0" in samp and "target=" in samp, samp)
     check("dragdebug: 시작 줄의 pt1 은 앵커 절대화 전의 원래 앵커(CENTER)", "pt1=CENTER/CENTER" in first, first)
     check("dragdebug: 개인정보 없음(줄이 숫자/고정 필드 문자만 포함)",
-          all(re.fullmatch(r"[0-9A-Za-z가-힣 \[\]#=,.\-/()]+", re.sub(r"^\|c[0-9a-f]{8}.*?\|r ", "", x)) for x in lines), str(lines[:1]))
+          all(re.fullmatch(r"[0-9A-Za-z가-힣 \[\]#=,.\-/()<]+", re.sub(r"^\|c[0-9a-f]{8}.*?\|r ", "", x)) for x in lines), str(lines[:1]))
+    check("dragdebug: 시작 줄에 핸들러(by=bar), clamped=false, 환경(clampInsets/physical/uiScaleCVar/screen)",
+          all(k in first for k in ("by=bar", "clamped=false", "clampInsets=0.0,0.0,0.0,0.0", "physical=1920x1080", "uiScaleCVar=0.7", "screen=3657x2057")), first)
+    check("dragdebug: 샘플 줄에 delta(실제-target)=0.0,0.0 과 focus=", "delta=0.0,0.0" in samp and "focus=none" in samp, samp)
+    check("dragdebug: 끝 줄에도 clamped=false (엔진 클램프를 되돌리지 않음)", "clamped=false" in lines[6], lines[6])
+    # 엔진이 위치를 덮어쓰는 상황: delta 가 0 이 아니게 찍힌다
+    set_screen(m, 0.7)
+    n0 = len(m.chat)
+    cursor(m, 1000, 700)
+    bar._scripts["OnMouseDown"](bar, "LeftButton")
+    cursor(m, 1070, 700)
+    m.advance(0.05)
+    f._shiftX = 33   # 엔진/다른 코드가 위치를 밀었다고 가정(실제 GetLeft 가 target 보다 33 큼)
+    m.mock.focus = bar
+    cursor(m, 1071, 700)
+    m.advance(0.2)
+    bar._scripts["OnMouseUp"](bar)
+    f._shiftX = None
+    m.mock.focus = None
+    ov = [x for x in m.chat[n0:] if "dragdebug [move #" in x]
+    check("dragdebug: 위치가 덮어써지면 delta 가 0 이 아님 + focus 이름(익명 프레임은 종류<부모)",
+          ov and "delta=33.0,0.0" in ov[0] and "focus=Frame<WowfAskFrame" in ov[0], str(ov[:1]))
+    # 마우스 눌림 프로브: 와스크 드래그와 무관하게 상승 엣지마다 포커스 프레임·커서·창 사각형·창 안 여부
+    n0 = len(m.chat)
+    m.mock.mouseDown = False
+    m.advance(0.05)
+    m.mock.focus = u.input
+    cursor(m, 1000, 700)
+    m.mock.mouseDown = True
+    m.advance(0.05)
+    m.advance(0.05)   # 누른 채로 있어도 한 번만
+    cl = [x for x in m.chat[n0:] if "dragdebug [클릭]" in x]
+    check("dragdebug: 클릭 프로브 — 상승 엣지 1회, focus/cursor/win/inWin", len(cl) == 1 and "focus=WowfAskInput" in cl[0] and "cursor=1000.0,700.0" in cl[0]
+          and "win=" in cl[0] and "inWin=" in cl[0], str(cl))
+    cursor(m, 20, 20)
+    m.mock.mouseDown = False
+    m.advance(0.05)
+    m.mock.focus = None
+    m.mock.mouseDown = True
+    m.advance(0.05)
+    cl = [x for x in m.chat[n0:] if "dragdebug [클릭]" in x]
+    check("dragdebug: 클릭 프로브 — 창 밖 클릭은 inWin=false, 포커스 없으면 focus=none", len(cl) == 2 and "inWin=false" in cl[1] and "focus=none" in cl[1], str(cl))
+    check("dragdebug: 프로브 OnUpdate 는 켜져 있을 때만", a.ui.dragProbe._scripts.OnUpdate is not None)
     # 크기조절도 같은 형식
     n0 = len(m.chat)
     cursor(m, 2000, 600)
@@ -4598,7 +4640,14 @@ def sc_drag():
     u.grip._scripts["OnMouseUp"](u.grip)
     sl = [x for x in m.chat[n0:] if "dragdebug [size" in x]
     check("dragdebug: 크기조절 줄(size 시작/#n/끝)", len(sl) >= 3 and "[size 시작]" in sl[0] and "[size 끝]" in sl[-1])
+    sl_start = sl[0]
+    check("dragdebug: 크기조절 시작 줄 by=grip", "by=grip" in sl_start, sl_start)
     m.slash("dragdebug off")
+    check("dragdebug: off -> 프로브 OnUpdate 제거", a.ui.dragProbe._scripts.OnUpdate is None)
+    m.mock.mouseDown = False
+    m.advance(0.05)
+    m.mock.mouseDown = True
+    m.advance(0.05)
     n0 = len(m.chat)
     cursor(m, 1000, 700)
     bar._scripts["OnMouseDown"](bar, "LeftButton")
@@ -4608,6 +4657,26 @@ def sc_drag():
     check("dragdebug: off 로 끄면 출력 없음", a.ui.dragDebug is False and not [x for x in m.chat[n0:] if "dragdebug [" in x])
     common("drag", m)
 
+    # --- 엔진 클램프 정책: 직접 구현 경로는 생성 때도 끝난 뒤에도 엔진 클램프를 켜지 않고, 보일 때 화면 밖이면 안으로 옮긴다
+    check("drag 클램프: Drag.lua 가 있으면 창/런처 생성 때 SetClampedToScreen(true) 를 건너뜀", f.IsClampedToScreen(f) is False and u.launcher.IsClampedToScreen(u.launcher) is False)
+    set_screen(m, 0.7)
+    f.Hide(f)
+    f.ClearAllPoints(f)
+    f.SetPoint(f, "BOTTOMLEFT", m.g.UIParent, "BOTTOMLEFT", 99999, -300)
+    f.Show(f)
+    swc, shc = a.ScreenSize(f)
+    check("drag 클램프: 보일 때(OnShow) 화면 밖이면 안으로 보정(엔진 클램프 대신)", near(f.GetLeft(f), swc - f.GetWidth(f)) and near(f.GetBottom(f), 0), str(fr_rect(f)))
+    # 헬퍼 없이 만든 창(Drag.lua 미로드)은 예전처럼 엔진 클램프를 켠다, /wask dragdebug 는 재시작 안내
+    mn = new_mock("drag_nohelper", Backend(default={"delay": 0.5}))
+    mn.boot()
+    mn.advance(2.5)
+    mn.g.WowfAsk.DragBegin, mn.g.WowfAsk.DragEnd, mn.g.WowfAsk.DragDebugSlash = None, None, None
+    mn.slash("")
+    check("drag 클램프: Drag.lua 미로드 폴백에서는 창 SetClampedToScreen(true) 유지", A(mn).ui.frame.IsClampedToScreen(A(mn).ui.frame) is True)
+    mn.slash("dragdebug")
+    check("drag: Drag.lua 미로드에서 /wask dragdebug -> 완전 재시작 안내", "완전히 다시 시작" in mn.chat[-1], mn.chat[-1])
+    common("drag(헬퍼 없음)", mn)
+
     # --- 폴백: 커서 API 가 없으면 예전 방식(앵커 절대화 + StartMoving/StartSizing)
     mf = drag_env("drag_fb", 0.7, fallback=True)
     af = A(mf)
@@ -4616,7 +4685,8 @@ def sc_drag():
     l0 = ff.GetLeft(ff)
     barf._scripts["OnMouseDown"](barf, "LeftButton")
     check("drag 폴백: 커서 API 없음 -> StartMoving 1회, 앵커 BOTTOMLEFT 절대 좌표, 직접 이동 아님",
-          ff._startMoving == 1 and ff._moving is True and af.ui.drag is None and ff._point[1] == "BOTTOMLEFT" and near(ff._point[4], l0))
+          ff._startMoving == 1 and ff._moving is True and af.ui.drag is None and ff._point[1] == "BOTTOMLEFT" and near(ff._point[4], l0)
+          and ff.IsClampedToScreen(ff) is True)
     barf._scripts["OnDragStart"](barf)
     check("drag 폴백: 정지 없이 다시 시작해도 막히지 않음(남은 이동을 끝내고 다시 시작)", ff._startMoving == 2 and ff._moving is True)
     ff.SetPoint(ff, "BOTTOMLEFT", None, "BOTTOMLEFT", 100, 200)

@@ -79,10 +79,64 @@ local function debugLine(tag, f, extra)
   local l, b, _, w, h = rect(f)
   local okp, pt, _, rp, px, py = call(f, "GetPoint", 1)
   local pts = okp and (tostring(pt) .. "/" .. tostring(rp) .. " " .. fmt(px) .. "," .. fmt(py)) or "-"
-  A.Print(string.format("dragdebug [%s] cursor=%s,%s uiEff=%s fEff=%s fScale=%s left=%s bottom=%s w=%s h=%s pt1=%s ui=%sx%s%s",
+  local okc, cl = call(f, "IsClampedToScreen")
+  A.Print(string.format("dragdebug [%s] cursor=%s,%s uiEff=%s fEff=%s fScale=%s left=%s bottom=%s w=%s h=%s pt1=%s%s ui=%sx%s%s",
     tag, fmt(cx), fmt(cy), fmt(num(call(p, "GetEffectiveScale")), 3), fmt(num(call(f, "GetEffectiveScale")), 3), fmt(num(call(f, "GetScale")), 3),
-    fmt(l), fmt(b), fmt(w), fmt(h), pts, fmt(num(call(p, "GetWidth")), 0), fmt(num(call(p, "GetHeight")), 0),
-    extra and (" " .. extra) or ""))
+    fmt(l), fmt(b), fmt(w), fmt(h), pts, (okc and type(cl) == "boolean") and (" clamped=" .. tostring(cl)) or "",
+    fmt(num(call(p, "GetWidth")), 0), fmt(num(call(p, "GetHeight")), 0), extra and (" " .. extra) or ""))
+end
+
+-- 프레임 이름 (이름 없으면 종류<부모 체인 최대 3단계의 첫 이름). 개인정보 없음: 프레임 이름·종류만
+local function frameDesc(fr)
+  if type(fr) ~= "table" then return "none" end
+  local okn, name = call(fr, "GetName")
+  if okn and type(name) == "string" and name ~= "" then return name end
+  local okt, typ = call(fr, "GetObjectType")
+  local cur = fr
+  for _ = 1, 3 do
+    local okp, par = call(cur, "GetParent")
+    if not (okp and type(par) == "table") then break end
+    local ok2, n2 = call(par, "GetName")
+    if ok2 and type(n2) == "string" and n2 ~= "" then return (okt and tostring(typ) or "?") .. "<" .. n2 end
+    cur = par
+  end
+  return okt and tostring(typ) or "anon"
+end
+
+-- 지금 마우스를 받는 프레임 (GetMouseFoci 목록 중 위쪽 2개, 없으면 GetMouseFocus)
+local function mouseFocus()
+  local g = A.G("GetMouseFoci")
+  if type(g) == "function" then
+    local ok, list = pcall(function() return { g() } end)
+    if ok and type(list) == "table" then
+      -- 클라이언트에 따라 프레임 여러 개를 돌려주거나 프레임 목록 표 하나를 돌려준다: 첫 값이 프레임(GetName 있음)이 아니면 목록으로 본다
+      if type(list[1]) == "table" then
+        local okg, gn = pcall(function() return list[1].GetName end)
+        if okg and gn == nil then list = list[1] end
+      end
+      local out = {}
+      for i = 1, math.min(2, #list) do out[#out + 1] = frameDesc(list[i]) end
+      return #out > 0 and table.concat(out, ",") or "none"
+    end
+  end
+  local ok, fr = A.CallG("GetMouseFocus")
+  if ok then return frameDesc(fr) end
+  return nil
+end
+
+-- 시작 줄 보강: 환경 값 (API 없으면 생략)
+local function envExtra()
+  local t = {}
+  local okc, ci, cj, ck, cl = call(A.ui.frame, "GetClampRectInsets")
+  if okc and type(ci) == "number" then t[#t + 1] = "clampInsets=" .. fmt(ci) .. "," .. fmt(cj) .. "," .. fmt(ck) .. "," .. fmt(cl) end
+  local okp, pw, ph = A.CallG("GetPhysicalScreenSize")
+  if okp and type(pw) == "number" then t[#t + 1] = "physical=" .. fmt(pw, 0) .. "x" .. fmt(ph, 0) end
+  local okv, v = A.CallG("GetCVar", "uiScale")
+  if okv and v ~= nil then t[#t + 1] = "uiScaleCVar=" .. tostring(v) end
+  local okw, sw = A.CallG("GetScreenWidth")
+  local okh, sh = A.CallG("GetScreenHeight")
+  if okw and okh and type(sw) == "number" and type(sh) == "number" then t[#t + 1] = "screen=" .. fmt(sw, 0) .. "x" .. fmt(sh, 0) end
+  return table.concat(t, " ")
 end
 
 -- 엔진 폴백 등 다른 경로가 같은 형식으로 남길 때 (꺼져 있으면 아무것도 안 한다)
@@ -90,8 +144,42 @@ function A.DragDebugNote(tag, f, extra)
   if U.dragDebug and f then debugLine(tag, f, extra) end
 end
 
+-- 마우스 눌림 프로브: dragdebug 가 켜진 동안 와스크 드래그와 무관하게 왼쪽 버튼 상승 엣지마다 누가 마우스를 받았는지 한 줄 남긴다.
+-- (시작 줄이 안 나오는 경우에도 원인 구분용.) OnUpdate 는 켜져 있을 때만 걸고 끄면 지운다.
+local function probeTick()
+  local down = leftDown()
+  if down == true and not U.probeDown then
+    local f = A.ui.frame
+    local cx, cy = cursor()
+    local l, b, _, w, h = rect(f)
+    local fe = effScale(f)
+    local inWin = "?"
+    if cx and cy and fe and l and b and w and h then
+      local x, y = cx / fe, cy / fe
+      inWin = tostring(x >= l and x <= l + w and y >= b and y <= b + h)
+    end
+    local fo = mouseFocus()
+    A.Print(string.format("dragdebug [클릭] focus=%s cursor=%s,%s win=%s,%s,%s,%s inWin=%s", fo or "?", fmt(cx), fmt(cy), fmt(l), fmt(b), fmt(w), fmt(h), inWin))
+  end
+  U.probeDown = (down == true)
+end
+
+local function probeSet(on)
+  if on then
+    if U.dragProbe == nil then U.dragProbe = K.makeFrame("Frame", nil, nil, {}) or false end
+    U.probeDown = leftDown() == true
+    call(U.dragProbe, "SetScript", "OnUpdate", function()
+      local ok, err = pcall(probeTick)
+      if not ok then A.ReportError(err); call(U.dragProbe, "SetScript", "OnUpdate", nil) end
+    end)
+  else
+    call(U.dragProbe, "SetScript", "OnUpdate", nil)
+  end
+end
+
 function A.DragDebugSet(on)
   U.dragDebug = on and true or false
+  probeSet(U.dragDebug)
   A.Print(U.dragDebug and "dragdebug 켬: 창을 옮기거나 크기를 바꾼 뒤 채팅창의 dragdebug 줄을 복사해 알려주세요 (/wask dragdebug off 로 끄기)"
     or "dragdebug 끔")
   return U.dragDebug
@@ -121,8 +209,8 @@ end
 
 -- 시작. mode = "move" | "size". onEnd(f, changed, left, bottom) 는 종료 때 한 번. soft = true 이면 이미 같은 드래그가 진행 중일 때
 -- 다시 시작하지 않고 그대로 둔다 (OnMouseDown 으로 시작한 뒤 엔진의 OnDragStart 가 늦게 오는 경우). 반환: 직접 구현으로 시작했는가
--- start = { x, y } 를 주면 그 원시 커서 좌표를 기준으로 한다 (눌렀을 때의 좌표).
-function A.DragBegin(f, mode, onEnd, soft, start)
+-- start = { x, y } 를 주면 그 원시 커서 좌표를 기준으로 한다 (눌렀을 때의 좌표). who = 시작한 핸들러 이름(dragdebug 용: bar/f/grip/launcher).
+function A.DragBegin(f, mode, onEnd, soft, start, who)
   if not f then return false end
   local old = U.drag
   if old then
@@ -142,11 +230,11 @@ function A.DragBegin(f, mode, onEnd, soft, start)
               onEnd = onEnd, x = l, y = b, n = 0, t = 0, changed = false }
   if mode == "size" then D.x, D.y = w, h end   -- 크기조절에서 x,y 는 마지막으로 적용한 너비,높이
   U.drag = D
-  if U.dragDebug then debugLine(mode .. " 시작", f, "start=" .. fmt(cx) .. "," .. fmt(cy)) end   -- 앵커 절대화 전의 원래 앵커(pt1)를 보이기 위해 먼저
+  if U.dragDebug then debugLine(mode .. " 시작", f, "by=" .. tostring(who or "?") .. " start=" .. fmt(cx) .. "," .. fmt(cy) .. " " .. envExtra()) end   -- 앵커 절대화 전의 원래 앵커(pt1)를 보이기 위해 먼저
   -- 시작 앵커를 절대 좌표로 고정: 이동은 BOTTOMLEFT, 크기조절은 TOPLEFT (반대편 모서리가 움직이지 않는다)
   call(f, "ClearAllPoints")
   if mode == "size" then call(f, "SetPoint", "TOPLEFT", up, "BOTTOMLEFT", l, t) else place(D, l, b) end
-  call(f, "SetClampedToScreen", false)   -- 드래그 중 화면 경계는 우리가 같은 규칙으로 보정한다 (엔진 클램프가 앵커와 어긋나 끼어들지 않게)
+  call(f, "SetClampedToScreen", false)   -- 화면 경계는 우리가 같은 규칙(A.ClampPos)으로 보정한다. 엔진 클램프는 끝난 뒤에도 켜지 않는다 (앵커와 어긋나 끼어들 수 있음)
   call(d, "SetScript", "OnUpdate", A.DragTick)
   return true
 end
@@ -186,7 +274,12 @@ local function tick(elapsed)
     D.t = D.t + (elapsed or 0)
     if D.t >= SAMPLE_DT * (D.n + 1) then
       D.n = D.n + 1
-      debugLine(D.mode .. " #" .. D.n, f, string.format("d=%s,%s target=%s,%s", fmt(dx), fmt(dy), fmt(tx), fmt(ty)))
+      local ax, ay
+      if D.mode == "move" then ax, ay = num(call(f, "GetLeft")), num(call(f, "GetBottom"))
+      else ax, ay = num(call(f, "GetWidth")), num(call(f, "GetHeight")) end
+      local delta = (ax and ay) and (" delta=" .. fmt(ax - tx) .. "," .. fmt(ay - ty)) or ""
+      local fo = mouseFocus()
+      debugLine(D.mode .. " #" .. D.n, f, string.format("d=%s,%s target=%s,%s%s%s", fmt(dx), fmt(dy), fmt(tx), fmt(ty), delta, fo and (" focus=" .. fo) or ""))
     end
   end
 end
@@ -207,15 +300,14 @@ function A.DragEnd()
   U.drag, U.dragging = nil, false
   call(U.dragDriver, "SetScript", "OnUpdate", nil)
   local f = D.f
+  -- 저장 좌표는 마지막으로 직접 적용한 값 (엔진이 덮어썼는지는 dragdebug 의 delta 로 본다). 엔진 SetClampedToScreen 은 되돌리지 않는다.
+  local l, b = D.x, D.y
   if D.mode == "size" then
+    l, b = D.left0, D.top0 - (num(call(f, "GetHeight")) or D.h0)
     call(f, "ClearAllPoints")
-    call(f, "SetPoint", "BOTTOMLEFT", A.G("UIParent"), "BOTTOMLEFT", D.left0, D.top0 - (num(call(f, "GetHeight")) or D.h0))
+    call(f, "SetPoint", "BOTTOMLEFT", A.G("UIParent"), "BOTTOMLEFT", l, b)
   end
-  call(f, "SetClampedToScreen", true)
-  local l, b = num(call(f, "GetLeft")), num(call(f, "GetBottom"))
-  if not (l and b) then   -- 재조회 실패 시 마지막으로 적용한 좌표로 대체
-    if D.mode == "size" then l, b = D.left0, D.top0 - (num(call(f, "GetHeight")) or D.h0) else l, b = D.x, D.y end
-  end
+  if not (l and b) then l, b = num(call(f, "GetLeft")), num(call(f, "GetBottom")) end   -- nil 일 때만 재조회
   if U.dragDebug then debugLine(D.mode .. " 끝", f, "changed=" .. tostring(D.changed)) end
   if D.onEnd then
     local ok, err = pcall(D.onEnd, f, D.changed, l, b)
@@ -224,3 +316,16 @@ function A.DragEnd()
 end
 
 function A.DragActive() return U.drag ~= nil end
+
+-- 엔진 클램프를 쓰지 않으므로 창/아이콘을 보일 때·만들 때 현재 화면 밖이면 안으로 옮긴다 (해상도/UI 스케일이 바뀐 뒤). 드래그 중에는 건드리지 않는다.
+function A.EnsureOnScreen(f)
+  if not f or U.drag then return end
+  local l, b, _, w, h = rect(f)
+  local sw, sh = A.ScreenSize(f)
+  if not (l and b and w and h and sw and sh) then return end
+  local x, y = A.ClampPos(l, b, w, h, sw, sh)
+  if x ~= l or y ~= b then
+    call(f, "ClearAllPoints")
+    call(f, "SetPoint", "BOTTOMLEFT", A.G("UIParent"), "BOTTOMLEFT", x, y)
+  end
+end

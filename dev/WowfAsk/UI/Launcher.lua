@@ -30,7 +30,7 @@ function A.BuildLauncher()
   else
     backdrop(b, { 0.12, 0.1, 0.05, 0.95 }, C.border)
   end
-  call(b, "SetClampedToScreen", true)
+  if type(A.DragBegin) ~= "function" then call(b, "SetClampedToScreen", true) end   -- Drag.lua 가 있으면 화면 보정은 직접(A.EnsureOnScreen)
   call(b, "SetMovable", true)
   call(b, "EnableMouse", true)
   call(b, "RegisterForDrag", "LeftButton")
@@ -43,8 +43,9 @@ function A.BuildLauncher()
   call(b, "SetScript", "OnDragStart", function(self)
     if U.engineLauncher then call(self, "StopMovingOrSizing"); U.engineLauncher = nil end
     local helper = type(A.DragBegin) == "function"   -- Drag.lua 는 새 TOC 파일: /reload 만 한 경우엔 없다
-    if not (helper and A.DragBegin(self, "move", function() A.SaveLauncherPos() end, true, U.launcherPress)) then
+    if not (helper and A.DragBegin(self, "move", function() A.SaveLauncherPos() end, true, U.launcherPress, "launcher")) then
       U.engineLauncher = true
+      call(self, "SetClampedToScreen", true)
       call(self, "StartMoving")
       if helper then A.DragDebugNote("launcher 폴백(StartMoving)", self) end
     end
@@ -75,6 +76,7 @@ function A.BuildLauncher()
   end)
   call(b, "SetScript", "OnLeave", function() call(A.G("GameTooltip"), "Hide") end)
   A.PlaceLauncher()
+  if type(A.EnsureOnScreen) == "function" then A.EnsureOnScreen(b) end
   call(b, "Show")
   return b
 end

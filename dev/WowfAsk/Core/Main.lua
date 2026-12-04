@@ -64,7 +64,11 @@ function A.Slash(msg)
   elseif cmd == "투명" or string.sub(cmd, 1, 7) == "투명 " then
     A.GhostSlash(string.sub(cmd, 8))   -- 한글 별칭
   elseif cmd == "dragdebug" or string.sub(cmd, 1, 10) == "dragdebug " then
-    A.DragDebugSlash(string.sub(cmd, 11))   -- 창 이동/크기조절 진단 줄 출력 (꺼짐이 기본, 저장 안 함)
+    if type(A.DragDebugSlash) == "function" then
+      A.DragDebugSlash(string.sub(cmd, 11))   -- 창 이동/크기조절 진단 줄 출력 (꺼짐이 기본, 저장 안 함)
+    else
+      A.Print("창 이동 진단(dragdebug)은 새 파일(UI/Drag.lua)이라 클라이언트를 완전히 다시 시작해야 로드됩니다")
+    end
   elseif cmd == "new" then
     A.NewChat()   -- 새 채팅 (24.4)
   elseif cmd == "clearall" then

@@ -169,6 +169,12 @@ MOCK.cursorX, MOCK.cursorY = 0, 0
 function GetCursorPosition() return MOCK.cursorX, MOCK.cursorY end
 -- 왼쪽 마우스 버튼 상태 (기본 눌림). MOCK.mouseDown = false 로 '마우스 업을 놓친' 상황을 만든다.
 MOCK.mouseDown = true
+-- 마우스 포커스/화면 정보 (dragdebug 시험용). MOCK.focus = 프레임 또는 nil
+function GetMouseFoci() if MOCK.focus then return { MOCK.focus } end return {} end
+function GetCVar(n) if n == "uiScale" then return MOCK.uiScaleCVar or "0.7" end return nil end
+function GetScreenWidth() return UIParent._w end
+function GetScreenHeight() return UIParent._h end
+function GetPhysicalScreenSize() return 1920, 1080 end
 function IsMouseButtonDown(b) if MOCK.noMouseApi then return nil end return MOCK.mouseDown end
 -- ScrollChild 는 실제 클라이언트에서 ScrollFrame 보다 높은 level 로 잡히는 경우가 있다 (비관 모델: +4)
 function F:SetScrollChild(c) self._child = c; if c then c._level = (self._level or 0) + 4 end end
@@ -197,6 +203,10 @@ function F:GetFrameLevel() return self._level or 0 end
 function F:GetParent() return self._parent end
 function F:GetChildren() return unpack(self._children) end
 function F:SetClampedToScreen(v) self._clamped = v and true or false end
+function F:IsClampedToScreen() return self._clamped and true or false end
+function F:GetClampRectInsets() return 0, 0, 0, 0 end
+function F:GetName() return self._name end
+function F:GetObjectType() return self._type end
 function F:SetMovable(v) self._movable = v end
 function F:EnableMouse(v) self._mouse = v and true or false end
 function F:RegisterForDrag() end
@@ -217,7 +227,7 @@ local function rectOf(self)
   local sw, sh = screenUnits(self)
   local me, rel = FRAC[p[1]], FRAC[p[3] or p[1]]
   if not me or not rel then return nil end
-  local x, y, w, h = rel[1] * sw + p[4], rel[2] * sh + p[5], self._w or 0, self._h or 0
+  local x, y, w, h = rel[1] * sw + p[4] + (self._shiftX or 0), rel[2] * sh + p[5], self._w or 0, self._h or 0   -- _shiftX: 엔진이 위치를 밀어 놓은 상황 모사(시험용)
   return x - me[1] * w, y - me[2] * h, w, h
 end
 function F:GetLeft() local l = rectOf(self) return l end
@@ -291,7 +301,7 @@ local ALLOWED = {
             "RegisterForDrag","StartMoving","StopMovingOrSizing","SetAlpha","CreateFontString",
             "SetFrameLevel","GetFrameLevel","GetFrameStrata","GetParent","GetChildren","GetAlpha","IsMouseEnabled","IsMouseWheelEnabled","IsHyperlinksEnabled",
             "GetWidth","GetHeight","SetResizable","SetResizeBounds","StartSizing","EnableMouseWheel","CreateTexture",
-            "SetHyperlinksEnabled","GetEffectiveScale","GetTop","SetToplevel","Raise","GetLeft","GetBottom","SetScale","GetScale" },
+            "SetHyperlinksEnabled","GetEffectiveScale","GetTop","SetToplevel","Raise","GetLeft","GetBottom","SetScale","GetScale","IsClampedToScreen","GetClampRectInsets","GetName","GetObjectType" },
   ScrollFrame = { "SetScrollChild","SetVerticalScroll","GetVerticalScroll" },
   GameTooltip = { "SetOwner","ClearLines","SetHyperlink" },
   Button = { "Enable","Disable","IsEnabled","SetText","GetText","Click","RegisterForClicks" },
@@ -325,7 +335,7 @@ function CreateFrame(ftype, name, parent, template)
   if MOCK.templateSub and (template == "UICheckButtonTemplate" or template == "UIPanelButtonTemplate") then
     f._sub = CreateFrame("Frame", nil, f)
   end
-  if type(name) == "string" then _G[name] = f end
+  if type(name) == "string" then _G[name] = f; f._name = name end
   if ftype == "GameTooltip" and type(name) == "string" then
     f._left1 = setmetatable({ _type = "FontString" }, FSmeta)
     _G[name .. "TextLeft1"] = f._left1
