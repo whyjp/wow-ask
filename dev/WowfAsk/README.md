@@ -81,10 +81,10 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 - 의미 색이라서 팔레트 밖에 둔 것: 오류 말풍선, 경고, 주의, 링크, 금·은·동, 머리말, 항목 표지, 참조 종류, 완료 퀘스트 틴트. 채팅 창에 찍는 `와스크` 접두 색(`Core/Core.lua`)도 종족과 무관하다.
 
 ## v13.8 글꼴 (계약 35절) — 새 Lua 파일 없음, 새 폴더 `Fonts/`
-- **기본은 와스크 글꼴**: `Fonts/WantedSans-Regular.ttf`(Wanted Sans Regular, OFL 1.1, 대시보드와 같음, 약 2.2MB)와 `OFL.txt`, `NOTICE.txt`(출처, 원본 sha256, 변경 내용). 설정 창 `기본` 탭의 `설정 > 화면: 글꼴`(버튼 둘을 세로로 쌓는다. 계약 36절)에서 `전체 공통 글꼴`(게임 공통 글꼴: `GameFontNormal:GetFont()` 경로, 읽지 못하면 `STANDARD_TEXT_FONT`)로 바꿀 수 있고 저장값은 `WowfAskDB.font`(`"game"` 또는 없음)다.
-- **글꼴 결정은 `UI/Kit.lua` 한 곳**(`fontPaths`, `applyFont`, `setFont`). 와스크 글꼴 -> 게임 공통 글꼴 -> 글꼴 객체 순으로 `SetFont` 를 시도한다. 입력창, 이름 바꾸기 입력창, 버튼 글자도 같은 경로를 쓴다. `◀ ▶` 접기 탭은 Wanted Sans 에 없는 기호라 `makeText(..., symbol=true)` 로 항상 게임 글꼴이다.
-- **즉시 반영**: `Kit.setFontSetting(v)` -> `Kit.refont()` 가 등록된 글자 칸(`fonts` 약한 키 표, 크기와 대체 객체 보관)을 다시 `SetFont` 하고 `A.Layout()`, `A.OnThemeChanged()` 로 다시 배치한다. 창을 다시 열 필요가 없다. 설정 구역은 `UI/Settings.lua` 의 `buildFontSection(parent, y)`, 슬래시는 `/wask 글꼴 [wask|game]`(`font` 도 같음).
-- **설치**: `install.ps1` 이 폴더를 junction 으로 연결하므로 `Fonts/` 가 따라간다. 글꼴 파일을 새로 설치한 뒤에는 클라이언트를 완전히 다시 시작해야 로드될 수 있다(`/reload` 로 부족할 수 있다, `[미검증]`).
+- **기본은 전체 공통 글꼴**(게임 공통 글꼴: `GameFontNormal:GetFont()` 경로, 읽지 못하면 `STANDARD_TEXT_FONT`). 와스크 글꼴과 다른 UI 글꼴이 섞여 보이는 이질감을 피하려고 기본으로 정했다. 설정 창 `기본` 탭의 `설정 > 화면: 글꼴`(버튼 둘을 세로로 쌓고 기본인 전체 공통 글꼴이 위. 계약 36절)에서 `와스크 글꼴`(`Fonts/WantedSans-Regular.ttf`, Wanted Sans Regular, OFL 1.1, 대시보드와 같음, 약 2.2MB)로 바꿀 수 있다. 폴더에는 `OFL.txt`, `NOTICE.txt`(출처, 원본 sha256, 변경 내용)도 있다. 저장값은 `WowfAskDB.font` 이고 `"wask"` 만 와스크 글꼴, 없음·`"game"`·그 밖의 값은 전체 공통 글꼴로 읽는다. 저장값이 없는 사용자는 앞서 와스크 글꼴을 썼더라도 구분할 수 없어 전체 공통 글꼴로 시작한다 `[관찰: 코드]`. 와스크 글꼴을 다시 고르면 `"wask"` 로 저장된다.
+- **글꼴 결정은 `UI/Kit.lua` 한 곳**(`fontPaths`, `applyFont`, `setFont`). 전체 공통 글꼴은 게임 공통 글꼴 -> 글꼴 객체, 와스크 글꼴은 와스크 TTF -> 게임 공통 글꼴 -> 글꼴 객체 순으로 `SetFont` 를 시도한다. 입력창, 이름 바꾸기 입력창, 버튼 글자도 같은 경로를 쓴다. `◀ ▶` 접기 탭은 Wanted Sans 에 없는 기호라 `makeText(..., symbol=true)` 로 항상 게임 글꼴이다.
+- **즉시 반영**: `Kit.setFontSetting(v)` -> `Kit.refont()` 가 등록된 글자 칸(`fonts` 약한 키 표, 크기와 대체 객체 보관)을 다시 `SetFont` 하고 `A.Layout()`, `A.OnThemeChanged()` 로 다시 배치한다. 창을 다시 열 필요가 없다. 설정 구역은 `UI/Settings.lua` 의 `buildFont(body, y)`, 슬래시는 `/wask 글꼴 [game|wask]`(`font` 도 같음, `기본` 은 game).
+- **설치**: `install.ps1` 이 폴더를 junction 으로 연결하므로 `Fonts/` 가 따라간다.
 - **생성과 검사**: `python -X utf8 tools/gen_addon_fonts.py --src <WantedSans-Regular.otf>`, 검사는 `--check`. 인게임 렌더링은 확인하지 못했다. 확인 항목은 계약 35.7절.
 
 ## v13.0 퀘스트 제목 수집 COLLECT (계약 27절) — 새 파일 `Query/Collect.lua`
@@ -445,7 +445,7 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 - 설정 창(기억 탭 포함)과 가림막은 strata를 FULLSCREEN_DIALOG로 한 단계 올렸다. 대화 영역의 level이 클라이언트 사정으로 바뀌어도 패널이 위에 남는다. 가림막은 제목 줄을 덮지 않아서 `기억` 재클릭과 X가 동작한다. 패널은 닫기 버튼, `기억` 재클릭, ESC(`UISpecialFrames`에 `WowfAskSettingsPanel` 등록)로 닫히고, 닫히면 가림막도 함께 숨는다.
 
 ## SavedVariables `WowfAskDB`
-`pos`(런처 위치), `medianMs`, `history`(최근 20건 `{intent, ms, slotsUsed, ok}`), `last`(최근 결과 1건), `reloadProbe`, `lastError`, `raceTheme`(종족 색 선택: `"off"`, 진영 키 `Alliance`/`Horde`(진영 공통), 종족 키. 자동이면 없음), `font`(글꼴 선택: `"game"`, 와스크 글꼴이면 없음). 질문 텍스트는 저장하지 않는다.
+`pos`(런처 위치), `medianMs`, `history`(최근 20건 `{intent, ms, slotsUsed, ok}`), `last`(최근 결과 1건), `reloadProbe`, `lastError`, `raceTheme`(종족 색 선택: `"off"`, 진영 키 `Alliance`/`Horde`(진영 공통), 종족 키. 자동이면 없음), `font`(글꼴 선택: `"wask"`, 전체 공통 글꼴이면 없음). 질문 텍스트는 저장하지 않는다.
 
 ## 가정 / 계약과 다른 점
 1. **PUMP 길이**: "payload 길이 합이 3900"을 줄마다 payload(`n=<i>;pad=…`)가 3900바이트인 것으로 해석했다.
@@ -483,5 +483,5 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
   - zorder(UI 층 순서: 모든 프레임의 strata/level이 `A.Z`와 일치, 설정 창 > 말풍선·대화 영역, 패널 자식 > 패널, 패널이 열린 동안 늦게 생긴 말풍선도 아래, 가림막의 마우스·휠 흡수와 덮는 범위, 닫기 3경로, 창 크기·UIParent 크기 무관). mock은 strata 상속, 생성 시 부모 level+1, 부모 level 비전파, `SetScrollChild`의 level 상승, 템플릿 하위 프레임(`MOCK.templateSub`)을 흉내 낸다.
   - settings_tabs(v13.9 설정 창 탭 4개: 전환, 연동 내용 보존, 페르소나 연결 구멍, 기억 탭과 기억 버튼, 슬래시 탭 지정, 높이, 재칠, 구역 목록), race_faction(종족 색 진영 제한: 진영별 버튼 목록, 반대 진영 거부, 공통 팔레트, 저장값 무시)
   - race_theme(v13.7 종족 색: 종족별 팔레트 선택, 진영·알 수 없는 종족·읽지 못함 폴백, 끄기·직접 선택·저장값 검증, 설정 버튼과 슬래시, 열린 창 즉시 반영(투명 모드·창 크기 포함), 의미 색 불변, 대비비 4.5:1, 보라 계열 없음, `race-palettes.json` 이 Lua 표와 일치)
-  - font(v13.8 글꼴: 기본 와스크, 전체 공통 글꼴 선택·저장, 크기 보존, 기호 칸, `SetFont` 실패 대체와 재시도, 설정 구역, 슬래시, 저장값 방어)
+  - font(v13.8 글꼴: 기본 전체 공통 글꼴, 와스크 글꼴 선택·저장, 크기 보존, 기호 칸, `SetFont` 실패 대체와 재시도, 설정 구역, 슬래시, 저장값 방어)
   - indent, indent_plain, indent_guard(v13.2 들여쓰기·걸이식 줄바꿈), format, format_edge, format_growth, format_status(v13.4 답 서식: 목록·머리말·금액 색, 빈 줄 간격, 링크·버튼·투명 모드·창 크기 유지)

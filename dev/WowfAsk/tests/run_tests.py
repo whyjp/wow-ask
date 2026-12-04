@@ -6540,48 +6540,57 @@ def font_fail(m, *paths):
 
 
 def sc_font():
-    print("[font] 글꼴: 기본 와스크, 게임 글꼴 선택, 파일 없음/SetFont 실패 대체, 즉시 반영(크기 보존), 설정 화면, 슬래시, 잘못된 저장값")
+    print("[font] 글꼴: 기본 전체 공통 글꼴, 와스크 글꼴 선택, 파일 없음/SetFont 실패 대체, 즉시 반영(크기 보존), 설정 화면, 슬래시, 저장값 읽기 규칙, 재시작 안내 없음")
     m = npc_mock("font_a")
     u = A(m).ui
     p = font_probe(u)
-    check("font: 기본은 와스크 글꼴(제목, 부제, 입력창, 버튼 글자, 말풍선 본문 모두)", all(f == FONT_WASK for _, f, _ in p), str(p))
+    check("font: 기본은 전체 공통 글꼴(제목, 부제, 입력창, 버튼 글자, 말풍선 본문 모두), 저장 키 없음", all(f == FONT_GAME for _, f, _ in p) and "font" not in db_of(m), str(p))
     check("font: 크기는 그대로(제목 18, 입력창 16, 말풍선 16, 부제 13), 버튼은 템플릿 크기 유지", dict((n, s) for n, _, s in p if n != "send" and n != "chip") == {"title": 18, "subtitle": 13, "input": 16, "bubble": 16}
           and p[3][2] == 12 and p[4][2] == 12, str(p))
-    check("font: Kit.fontPath() 는 후보 중 앞선 것(와스크)", U(u.kit.fontPath()) == FONT_WASK)
-    check("font: ◀ ▶ 접기 탭은 Wanted Sans 에 없는 기호라 게임 글꼴", U(u.thrToggle.waLabel._font) == FONT_GAME, str(u.thrToggle.waLabel._font))
+    check("font: Kit.fontPath() 는 후보 중 앞선 것(게임 공통 글꼴)", U(u.kit.fontPath()) == FONT_GAME and U(u.kit.fontSetting()) == "game")
     check("font: 위젯 호출 누락 없음(GetFont 등)", not [x for x in m.mock.missing.values() if ":SetBackdrop" not in x], str(list(m.mock.missing.values())[:5]))
     # 설정 화면
     m.slash("설정")
     st = text(u.fontStatus)
-    check("font: 설정 화면에 글꼴 구역(버튼 둘, 현재 선택은 대괄호, 상태 한 줄)", sorted(u.fontBtns.keys()) == ["game", "wask"]
-          and text(u.fontBtns.wask.btn).startswith("[와스크 글꼴(Wanted Sans, 대시보드와 같음)") and text(u.fontBtns.game.btn) == "전체 공통 글꼴(게임 전역 글꼴 따르기)"
-          and st == "지금: 와스크 글꼴 (Wanted Sans, 대시보드와 같음)", f"{text(u.fontBtns.wask.btn)} | {st}")
+    check("font: 설정 화면에 글꼴 구역(버튼 둘, 현재 선택은 대괄호, 상태 한 줄), 기본은 전체 공통 글꼴", sorted(u.fontBtns.keys()) == ["game", "wask"]
+          and text(u.fontBtns.game.btn) == "[전체 공통 글꼴(게임 전역 글꼴 따르기)]" and text(u.fontBtns.wask.btn) == "와스크 글꼴(Wanted Sans, 대시보드와 같음)"
+          and st == "지금: 전체 공통 글꼴 (게임 전역 글꼴을 따름)", f"{text(u.fontBtns.game.btn)} | {st}")
     # 설정 창은 탭 구조이고 글꼴 구역은 기본 탭 안에 있다: 기본 창과 최소 창(640x520) 모두 HEADER_H(64)를 포함해 창 안에 들어간다.
     check("font: 설정 창(기본 탭, 글꼴 구역 포함)이 기본 창 크기에서 HEADER_H(64)를 포함해 창 안에 들어간다", u.h >= 720 and 64 + u.setH <= u.h and u.settings._shown is True and u.setTab == "basic", f"{u.setH} {u.h}")
     check("font: 최소 창(520)에서도 넘치지 않는다(64 + 창 높이 <= 520, 모든 탭)", 64 + u.setH <= A(m).MIN_H and all(64 + 36 + t.h <= A(m).MIN_H for t in lua_list(u.setTabs)), f"{u.setH} {A(m).MIN_H} {[t.h for t in lua_list(u.setTabs)]}")
-    # 글꼴 버튼 문구는 버튼 폭 안(와스크 글꼴 크기 13 기준, 양쪽 여백 20): 세로로 쌓아 전체 폭을 쓴다
+    # 안내 줄을 뺀 높이: 글꼴 구역 106(제목·상태 46 + 버튼 2 x 30), 기본 탭 본문 276, 창 312 (계약 36.1)
+    check("font: 기본 탭 본문 276, 설정 창 312(글꼴 구역 106, 안내 줄 없음)", lua_list(u.setTabs)[0].h == 276 and u.setH == 312, f"{lua_list(u.setTabs)[0].h} {u.setH}")
+    # 글꼴 버튼 문구는 버튼 폭 안(크기 13 기준, 양쪽 여백 20): 세로로 쌓아 전체 폭을 쓴다
     fws = {k: u.fontBtns[k].btn._fs.GetStringWidth(u.fontBtns[k].btn._fs) for k in ("wask", "game")}
-    check("font: 글꼴 버튼 문구가 버튼 폭(PW - 24 = 516)에서 잘리지 않고 둘 다 폭 안, 상태 문구와 안내문도 본문 폭 안",
+    check("font: 글꼴 버튼 문구가 버튼 폭(PW - 24 = 516)에서 잘리지 않고 둘 다 폭 안, 상태 문구도 본문 폭 안",
           all(w + 20 <= u.fontBtns[k].btn._w for k, w in fws.items()) and u.fontBtns.wask.btn._w == u.setW - 24
           and u.fontStatus._w <= u.setW - 24 and all(w <= u.fontStatus._w for w in (u.fontStatus.GetStringWidth(u.fontStatus),)), str((fws, u.fontBtns.wask.btn._w)))
     wb, gb = u.fontBtns.wask.btn, u.fontBtns.game.btn
-    check("font: 글꼴 버튼 둘은 세로로 쌓이고 겹치지 않으며 종족 색 구역 아래에 있다",
-          -gb._point[5] >= -wb._point[5] + wb._h and -wb._point[5] > u.themeBtnTop + 30, str((wb._point, gb._point, u.themeBtnTop)))
-    # 게임 글꼴 선택: 즉시 반영, 저장
-    g = u.fontBtns.game.btn
-    g.Click(g)
+    check("font: 글꼴 버튼 둘은 세로로 쌓이고(기본인 전체 공통 글꼴이 위) 겹치지 않으며 종족 색 구역 아래에 있다",
+          -wb._point[5] >= -gb._point[5] + gb._h and -gb._point[5] > u.themeBtnTop + 30, str((wb._point, gb._point, u.themeBtnTop)))
+    # 툴팁: 기본값 표기는 전체 공통 글꼴에만
+    tips = {}
+    for k in ("game", "wask"):
+        b = u.fontBtns[k].btn
+        b._scripts.OnEnter(b)
+        tips[k] = U(m.g.GameTooltip._text)
+    check("font: 툴팁의 '기본값입니다.' 는 전체 공통 글꼴에만", tips["game"].endswith("기본값입니다.") and "기본값" not in tips["wask"], str(tips))
+    # 와스크 글꼴 선택: 즉시 반영, "wask" 로 저장
+    wb.Click(wb)
     p2 = font_probe(u)
     db = db_of(m)
-    check("font: 전체 공통 글꼴 버튼 -> 모든 글자 칸이 STANDARD_TEXT_FONT, 크기 보존, 저장 font='game'", all(f == FONT_GAME for _, f, _ in p2) and [s for _, _, s in p2] == [s for _, _, s in p] and db.get("font") == "game", str(p2))
-    check("font: 상태 문구와 대괄호가 게임 글꼴로 갱신", text(u.fontStatus) == "지금: 전체 공통 글꼴 (게임 전역 글꼴을 따름)" and text(u.fontBtns.game.btn).startswith("[전체 공통 글꼴")
-          and not text(u.fontBtns.wask.btn).startswith("["), f"{text(u.fontStatus)}")
+    check("font: 와스크 글꼴 버튼 -> 모든 글자 칸이 와스크 TTF, 크기 보존, 저장 font='wask'", all(f == FONT_WASK for _, f, _ in p2) and [s for _, _, s in p2] == [s for _, _, s in p] and db.get("font") == "wask", str(p2))
+    check("font: 상태 문구와 대괄호가 와스크 글꼴로 갱신", text(u.fontStatus) == "지금: 와스크 글꼴 (Wanted Sans, 대시보드와 같음)" and text(u.fontBtns.wask.btn).startswith("[와스크 글꼴")
+          and not text(u.fontBtns.game.btn).startswith("["), f"{text(u.fontStatus)}")
+    check("font: ◀ ▶ 접기 탭은 와스크 글꼴 모드에서도 게임 글꼴(Wanted Sans 에 없는 기호)", U(u.thrToggle.waLabel._font) == FONT_GAME, str(u.thrToggle.waLabel._font))
+    check("font: 이름 바꾸기 입력창도 같은 글꼴 경로(와스크 글꼴)", U(u.thrEdit._font) == FONT_WASK, str(u.thrEdit._font))
     m.lua.execute('STANDARD_TEXT_FONT = "Fonts\\\\ARKai_T.ttf"')
     m.slash("font game")
-    check("font: STANDARD_TEXT_FONT 를 다른 애드온이 바꾸면 다시 적용할 때 그 값을 쓴다", U(u.title._font) == "Fonts\\ARKai_T.ttf", str(u.title._font))
+    check("font: /wask font game -> 기본으로 복귀, 기본값은 저장하지 않음(font 키 없음), 다른 애드온이 바꾼 STANDARD_TEXT_FONT 를 쓴다",
+          U(u.title._font) == "Fonts\\ARKai_T.ttf" and "font" not in db_of(m), str((u.title._font, db_of(m).get("font"))))
     m.slash("글꼴 wask")
-    p3 = font_probe(u)
-    check("font: /wask 글꼴 wask -> 와스크 글꼴로 복귀, 기본값은 저장하지 않음(font 키 없음)", all(f == FONT_WASK for _, f, _ in p3) and "font" not in db_of(m), str((p3, db_of(m).get("font"))))
-    check("font: 이름 바꾸기 입력창도 같은 글꼴 경로(와스크 글꼴)", U(u.thrEdit._font) == FONT_WASK, str(u.thrEdit._font))
+    m.slash("글꼴 기본")
+    check("font: /wask 글꼴 기본 -> 전체 공통 글꼴(font 키 없음)", U(u.kit.fontSetting()) == "game" and "font" not in db_of(m), str(db_of(m).get("font")))
     # 게임 공통 글꼴 경로: GameFontNormal:GetFont() 가 먼저, 비정상이면 STANDARD_TEXT_FONT(위에서 바꾼 값), 그것도 아니면 글꼴 객체
     ark = "Fonts" + chr(92) + "ARKai_T.ttf"
     m.lua.execute('MOCK.gameFont = "Fonts/GJ.ttf"')
@@ -6602,37 +6611,50 @@ def sc_font():
     check("font: GameFontNormal 이 없으면 STANDARD_TEXT_FONT", U(u.title._font) == ark, str(u.title._font))
     m.lua.execute('MOCK.gameFont = "Fonts/GJ.ttf"; GameFontNormal = { GetFont = function() return MOCK.gameFont, 14, "" end }')
     m.slash("font wask")
-    check("font: 와스크 글꼴 모드로 돌아오면 와스크 TTF(공통 글꼴 경로는 대체용)", U(u.title._font) == FONT_WASK and U(u.thrEdit._font) == FONT_WASK)
+    check("font: 와스크 글꼴 모드로 바꾸면 와스크 TTF(공통 글꼴 경로는 대체용)", U(u.title._font) == FONT_WASK and U(u.thrEdit._font) == FONT_WASK)
     m.lua.execute('MOCK.fontFail = {["%s"]=true}' % FONT_WASK.replace(chr(92), chr(92) * 2))
     u.kit.refont()
     check("font: 와스크 글꼴 실패 시 대체 경로는 GameFontNormal 의 글꼴", U(u.title._font) == "Fonts/GJ.ttf", str(u.title._font))
     m.lua.execute("MOCK.fontFail = nil; MOCK.gameFont = nil")
     u.kit.refont()
     m.slash("font")
-    check("font: /wask font 만 치면 상태와 사용법(변경 없음)", "사용법" in m.chat[-1] and "wask" in m.chat[-1] and U(u.title._font) == FONT_WASK, m.chat[-1])
+    usage = m.chat[-1]
+    check("font: /wask font 만 치면 상태와 사용법(변경 없음), 기본 표기는 game 쪽", "사용법" in usage and "game(게임 공통 글꼴, 기본)" in usage and "wask(와스크 글꼴)" in usage
+          and U(u.title._font) == FONT_WASK, usage)
     m.slash("font bogus")
-    check("font: 알 수 없는 값은 거절하고 그대로", "알 수 없는 값" in m.chat[-1] and U(u.title._font) == FONT_WASK and "font" not in db_of(m), m.chat[-1])
-    check("font: Kit.setFontSetting 은 잘못된 값이면 false", u.kit.setFontSetting("bogus") is False and u.kit.setFontSetting(None) is False and "font" not in db_of(m))
-    # 파일 없음 / SetFont 실패 대체
-    m2 = npc_mock("font_b", lua='MOCK.fontFail = {["%s"]=true}' % FONT_WASK.replace("\\", "\\\\"))
+    bogus = m.chat[-1]
+    check("font: 알 수 없는 값은 거절하고 그대로(저장값 wask 유지)", "알 수 없는 값" in bogus and U(u.title._font) == FONT_WASK and db_of(m).get("font") == "wask", bogus)
+    check("font: Kit.setFontSetting 은 잘못된 값이면 false(저장값 그대로)", u.kit.setFontSetting("bogus") is False and u.kit.setFontSetting(None) is False and db_of(m).get("font") == "wask")
+    # 재시작·reload 안내가 없다: 설정 화면 문구, 툴팁, 슬래시 출력, 글꼴 구역 소스
+    m.slash("font game")
+    said = [usage, bogus, m.chat[-1], text(u.fontStatus), text(u.fontBtns.game.btn), text(u.fontBtns.wask.btn)] + list(tips.values())
+    src = open(os.path.join(ADDON, "UI", "Settings.lua"), encoding="utf-8").read()
+    font_src = src[src.index("local function buildFont"):src.index('id = "font"')] + src[src.index("function A.FontSlash"):]
+    bad = [w for w in ("재시작", "다시 시작", "reload", "로드될") if any(w in x for x in said) or w in font_src]
+    check("font: 글꼴 설정 화면·툴팁·슬래시 출력·글꼴 구역 소스에 재시작/reload 안내가 없다", not bad, str(bad))
+    # 파일 없음 / SetFont 실패 대체 (와스크 글꼴을 고른 사용자)
+    m2 = npc_mock("font_b", lua='WowfAskDB = { font = "wask" }; MOCK.fontFail = {["%s"]=true}' % FONT_WASK.replace("\\", "\\\\"))
     u2 = A(m2).ui
     p4 = font_probe(u2)
-    check("font: 와스크 글꼴이 로드되지 않으면(SetFont false) 게임 글꼴로 대체, 입력창 포함", all(f == FONT_GAME for _, f, _ in p4), str(p4))
+    check("font: 와스크 글꼴이 로드되지 않으면(SetFont false) 게임 글꼴로 대체, 입력창 포함", U(u2.kit.fontSetting()) == "wask" and all(f == FONT_GAME for _, f, _ in p4), str(p4))
     m2.slash("설정")
     check("font: 대체 중이면 상태 문구가 알려 준다", text(u2.fontStatus) == "지금: 와스크 글꼴을 읽지 못해 게임 글꼴을 쓰는 중", text(u2.fontStatus))
-    font_fail(m2)   # 글꼴 파일이 생겼다고 가정(클라이언트 재시작을 흉내)
+    font_fail(m2)   # 글꼴 파일을 읽을 수 있게 된 경우
     u2.fontBtns.wask.btn.Click(u2.fontBtns.wask.btn)
     check("font: 다시 적용하면 와스크 글꼴로 올라간다(설정 버튼으로 재시도)", all(f == FONT_WASK for _, f, _ in font_probe(u2)) and text(u2.fontStatus) == "지금: 와스크 글꼴 (Wanted Sans, 대시보드와 같음)", text(u2.fontStatus))
-    m3 = npc_mock("font_c", lua='MOCK.fontFail = {["%s"]=true, ["%s"]=true}' % (FONT_WASK.replace("\\", "\\\\"), FONT_GAME.replace("\\", "\\\\")))
-    u3 = A(m3).ui
-    check("font: 게임 글꼴도 안 되면 글꼴 객체(제목 GameFontHighlight, 입력창 ChatFontNormal)", U(u3.title._fontObj) == "GameFontHighlight" and U(u3.input._fontObj) == "ChatFontNormal",
-          str((u3.title._fontObj, u3.input._fontObj)))
-    # 저장값 방어
-    for tag, sv, want in (("bogus", 'WowfAskDB = { font = "bogus" }', FONT_WASK), ("number", "WowfAskDB = { font = 7 }", FONT_WASK), ("game", 'WowfAskDB = { font = "game" }', FONT_GAME), ("table", "WowfAskDB = { font = {} }", FONT_WASK)):
+    fail_both = 'MOCK.fontFail = {["%s"]=true, ["%s"]=true}' % (FONT_WASK.replace("\\", "\\\\"), FONT_GAME.replace("\\", "\\\\"))
+    for tag, pre in (("game", ""), ("wask", 'WowfAskDB = { font = "wask" }; ')):
+        m3 = npc_mock("font_c_" + tag, lua=pre + fail_both)
+        u3 = A(m3).ui
+        check(f"font: ({tag}) 와스크·게임 글꼴이 모두 안 되면 글꼴 객체(제목 GameFontHighlight, 입력창 ChatFontNormal)", U(u3.title._fontObj) == "GameFontHighlight" and U(u3.input._fontObj) == "ChatFontNormal",
+              str((u3.title._fontObj, u3.input._fontObj)))
+    # 저장값 읽기 규칙: "wask" 만 와스크 글꼴, 나머지(없음, "game", 알 수 없는 문자열, 숫자, 표)는 전체 공통 글꼴
+    for tag, sv, want in (("none", "WowfAskDB = {}", FONT_GAME), ("bogus", 'WowfAskDB = { font = "bogus" }', FONT_GAME), ("number", "WowfAskDB = { font = 7 }", FONT_GAME),
+                          ("game", 'WowfAskDB = { font = "game" }', FONT_GAME), ("table", "WowfAskDB = { font = {} }", FONT_GAME), ("wask", 'WowfAskDB = { font = "wask" }', FONT_WASK)):
         mm = theme_mock("font_sv_" + tag, sv=sv)
         mm.slash("")
         uu = A(mm).ui
-        check(f"font: 저장값 {tag} -> {want.split(chr(92))[-1]}", U(uu.title._font) == want and U(uu.kit.fontSetting()) == ("game" if want == FONT_GAME else "wask"), str(uu.title._font))
+        check(f"font: 저장값 {tag} -> {want.split(chr(92))[-1]}", U(uu.title._font) == want and U(uu.kit.fontSetting()) == ("wask" if want == FONT_WASK else "game"), str(uu.title._font))
     # 글꼴을 바꿔도 창과 말풍선이 그대로 배치된다
     nb = len([k for k in u.bubbles])
     check("font: 글꼴 전환 뒤에도 말풍선 유지, 층 표 일치", len([k for k in u.bubbles]) == nb and not z_table_errors(m), str(z_table_errors(m)[:3]))
