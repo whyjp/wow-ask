@@ -165,6 +165,16 @@ function A.ShowRefTooltip(owner, r)
     if r.lv then
       call(tt, "AddLine", "레벨 " .. r.lv .. (r.min and (" (최소 레벨 " .. r.min .. ")") or ""), 1, 1, 1)
     end
+    if inLog then
+      local qp = A.QuestProgress(r.id)
+      if qp then
+        call(tt, "AddLine", qp.status, qp.sr, qp.sg, qp.sb)
+        for _, o in ipairs(qp.lines) do
+          if o.done then call(tt, "AddLine", o.text, 0.4, 1, 0.4, true)
+          else call(tt, "AddLine", o.text, 0.85, 0.85, 0.85, true) end
+        end
+      end
+    end
     local target = A.QuestTargetLine(r)
     if target then call(tt, "AddLine", target, 1, 1, 1) end
     if inLog then
@@ -193,6 +203,70 @@ end
 function A.QuestDone(id)
   local ok, v = A.CallP("C_QuestLog.IsQuestFlaggedCompleted", id)
   return ok and v == true
+end
+
+-- 진행 중 퀘스트의 상태와 목표 진행도 (툴팁용, 퀘스트 하나만 조회). 읽을 수 없으면 nil (기존 툴팁 유지).
+-- 반환: { status = "진행 중"|"완료 (제출 가능)"|"실패", sr, sg, sb, lines = { {text=, done=} ... } }
+A.QUEST_TIP_MAX = 8
+local function qIdx(id)
+  local ok, idx = A.CallP("C_QuestLog.GetLogIndexForQuestID", id)
+  if not (ok and type(idx) == "number" and idx > 0) then ok, idx = A.CallG("GetQuestLogIndexByID", id) end
+  if ok and type(idx) == "number" and idx > 0 then return idx end
+end
+function A.QuestProgress(id)
+  local objs
+  local ok, list = A.CallP("C_QuestLog.GetQuestObjectives", id)
+  if ok and type(list) == "table" then
+    objs = {}
+    for i = 1, #list do
+      local o = list[i]
+      if type(o) == "table" then
+        local t = A.Field(o, "text")
+        local f, n = A.Field(o, "numFulfilled"), A.Field(o, "numRequired")
+        local fin = A.Field(o, "finished")
+        t = type(t) == "string" and t or ""
+        if t ~= "" and not t:find("%d+%s*/%s*%d+") and type(f) == "number" and type(n) == "number" and n > 1 then
+          t = t .. ": " .. f .. "/" .. n
+        elseif t == "" and type(f) == "number" and type(n) == "number" and n > 0 then
+          t = f .. "/" .. n
+        end
+        if t ~= "" then objs[#objs+1] = { text = t, done = (fin == true or fin == 1) } end
+      end
+    end
+  else
+    -- 구버전 폴백: 퀘스트 로그 인덱스 + GetNumQuestLeaderBoards / GetQuestLogLeaderBoard
+    local idx = qIdx(id)
+    local okn, n = A.CallG("GetNumQuestLeaderBoards", idx)
+    if idx and okn and type(n) == "number" then
+      objs = {}
+      for i = 1, math.min(n, 30) do
+        local okb, desc, _, fin = A.CallG("GetQuestLogLeaderBoard", i, idx)
+        if okb and type(desc) == "string" and desc ~= "" then objs[#objs+1] = { text = desc, done = (fin == true or fin == 1) } end
+      end
+    end
+  end
+  local okc, comp = A.CallP("C_QuestLog.IsComplete", id)
+  local okf, failed = A.CallP("C_QuestLog.IsFailed", id)
+  if not okc and not okf then
+    local idx = qIdx(id)
+    local okt, _, _, _, _, _, c = A.CallG("GetQuestLogTitle", idx)
+    if idx and okt then comp = (c == 1); failed = (c == -1); okc = true end
+  end
+  if not objs and not okc and not okf then return nil end
+  objs = objs or {}
+  local all = #objs > 0
+  for _, o in ipairs(objs) do if not o.done then all = false end end
+  local status, r, g, b = "진행 중", 1, 0.82, 0
+  if failed == true then status, r, g, b = "실패", 1, 0.3, 0.3
+  elseif comp == true or (okc == false and okf == false and all) then status, r, g, b = "완료 (제출 가능)", 0.4, 1, 0.4 end
+  local max = A.QUEST_TIP_MAX
+  local lines = {}
+  if #objs <= max then lines = objs
+  else
+    for i = 1, max - 1 do lines[i] = objs[i] end
+    lines[max] = { text = "… 외 " .. (#objs - (max - 1)) .. "개", done = false }
+  end
+  return { status = status, sr = r, sg = g, sb = b, lines = lines }
 end
 
 function A.QuestInLog(id)

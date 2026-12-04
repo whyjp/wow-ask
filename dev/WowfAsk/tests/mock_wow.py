@@ -301,9 +301,9 @@ for _, t in ipairs(PY.templates()) do MOCK.templates[t] = true end
 UIParent = CreateFrame("Frame", "UIParent")
 UIParent._w, UIParent._h = 2743, 1543   -- 1920x1080 / UI 스케일 0.70
 MOCK.tt = {}
-GameTooltip = { SetOwner = function(self, o) self._owner = o; MOCK.tt = {} end,
+GameTooltip = { SetOwner = function(self, o) self._owner = o; MOCK.tt = {}; MOCK.ttc = {} end,
                 SetText = function(self, t) self._text = t; MOCK.tt[#MOCK.tt + 1] = "text:" .. tostring(t) end,
-                AddLine = function(self, t) MOCK.tt[#MOCK.tt + 1] = "line:" .. tostring(t) end,
+                AddLine = function(self, t, r, g, b, wrap) MOCK.tt[#MOCK.tt + 1] = "line:" .. tostring(t); MOCK.ttc = MOCK.ttc or {}; MOCK.ttc[#MOCK.tt] = { r, g, b, wrap } end,
                 SetSpellByID = function(self, id) MOCK.tt[#MOCK.tt + 1] = "spell:" .. id end,
                 SetItemByID = function(self, id) MOCK.tt[#MOCK.tt + 1] = "item:" .. id end,
                 SetInventoryItem = function(self, u, slot) MOCK.tt[#MOCK.tt + 1] = "inv:" .. u .. ":" .. slot return true end,
