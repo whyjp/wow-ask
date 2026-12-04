@@ -1349,16 +1349,31 @@ def collect_name_tokens(res: dict) -> list[tuple[str, str]]:
     return out
 
 
-def _tidy_after_drop(t: str) -> str:
-    """지운 토큰이 남긴 빈 괄호·떠도는 쉼표를 정리한다: '(진주 2개, )' -> '(진주 2개)', '( , 가)' -> '(가)'."""
-    t = re.sub(r"[ \t]*\([ \t,，、]*\)", "", t)
-    t = re.sub(r"\([ \t]*[,，、][ \t]*", "(", t)
-    t = re.sub(r"[ \t]*[,，、][ \t]*\)", ")", t)
-    t = re.sub(r"\([ \t]+", "(", t)
-    t = re.sub(r"[ \t]+\)", ")", t)
-    t = re.sub(r"([,，、])[ \t]*(?:[,，、][ \t]*)+", r"\1 ", t)
-    t = re.sub(r"[ \t]+([.,!?。，])", r"\1", t)
-    return re.sub(r"[ \t]{2,}", " ", t).strip()
+_DROP = "\ue000"      # finalize_refs 가 지운 숫자 토큰 자리 표시(정리 뒤 모두 사라진다)
+_SEP = r"[,，、·]"
+_B_OPEN, _B_CLOSE = r"[(\[（]", r"[)\]）]"
+_P_AFTER = r"(?=[.,!?。，])"
+_DROP_RULES = [
+    (_DROP + r"(?:[ \t]*" + _SEP + r"[ \t]*" + _DROP + r")+", _DROP),                        # 이어진 지운 자리를 하나로
+    (r"[ \t]*" + _B_OPEN + r"[ \t]*" + _DROP + r"[ \t]*(?:" + _SEP + r"[ \t]*)?" + _B_CLOSE + r"[ \t]*" + _P_AFTER, ""),   # 빈 괄호와 구두점 앞 공백
+    (r"[ \t]*" + _B_OPEN + r"[ \t]*" + _DROP + r"[ \t]*(?:" + _SEP + r"[ \t]*)?" + _B_CLOSE, ""),
+    (r"(" + _B_OPEN + r")[ \t]*" + _DROP + r"[ \t]*(?:" + _SEP + r"[ \t]*)?", r"\1"),         # ( X, 가) -> (가)
+    (r"[ \t]*(?:" + _SEP + r"[ \t]*)?" + _DROP + r"[ \t]*(" + _B_CLOSE + r")", r"\1"),        # (가, X) -> (가)
+    (r"(" + _SEP + r")[ \t]*" + _DROP + r"[ \t]*" + _SEP + r"[ \t]*", r"\1 "),                # 가, X, 나 -> 가, 나
+    (r"[ \t]*" + _SEP + r"[ \t]*" + _DROP + r"(?=[ \t]*[.!?。])", ""),                        # 가, X. -> 가. (줄 끝 쉼표는 그대로)
+    (r"(^|[:：])[ \t]*" + _DROP + r"[ \t]*" + _SEP + r"[ \t]*", r"\1 "),                      # 재료: X, 천 -> 재료: 천
+    (r"[ \t]*" + _DROP + r"[ \t]*" + _P_AFTER, ""),
+    (r"[ \t]*" + _DROP, ""),
+]
+
+
+def _tidy_drops(t: str) -> str:
+    """지운 숫자 토큰 자리(_DROP) 주변의 빈 괄호·떠도는 쉼표/가운뎃점/공백만 정리하고 표시를 없앤다. 다른 부분은 건드리지 않는다."""
+    if _DROP not in t:
+        return t
+    for pat, rep in _DROP_RULES:
+        t = re.sub(pat, rep, t)
+    return t.replace(_DROP, "").strip()
 
 
 def finalize_refs(res: dict, meta: dict | None = None, ko: dict | None = None, resolver=None,
@@ -1384,7 +1399,6 @@ def finalize_refs(res: dict, meta: dict | None = None, ko: dict | None = None, r
         if e.get("n"):
             by_name.setdefault((e["k"], e["n"].lower()), []).append(k)
     used_lines, used_all = [], []
-    removed = [0]                                          # 지운 숫자 토큰 수(잔여 구두점 정리 여부 판단)
 
     def make_sub(target):
         def sub(m):
@@ -1395,8 +1409,7 @@ def finalize_refs(res: dict, meta: dict | None = None, ko: dict | None = None, r
             if val.isdigit():
                 key = f"{kind}:{int(val)}"
                 if key not in ents:
-                    removed[0] += 1
-                    return ""
+                    return _DROP          # 지운 자리는 _tidy_drops 가 주변만 정리한다
             else:
                 cand_keys = by_name.get((kind, val.lower())) or []
                 if cand_keys:
@@ -1422,18 +1435,13 @@ def finalize_refs(res: dict, meta: dict | None = None, ko: dict | None = None, r
 
     lines = []
     for ln in res.get("lines") or []:
-        r0 = removed[0]
-        t = dedupe_refs(re.sub(r"[ \t]{2,}", " ", TOKEN_RE.sub(make_sub(used_lines), ln)).strip())
-        if removed[0] != r0:
-            t = _tidy_after_drop(t)   # 이름 토큰이 같은 ID 로 풀려 생긴 중복도 정리
+        t = dedupe_refs(re.sub(r"[ \t]{2,}", " ", _tidy_drops(TOKEN_RE.sub(make_sub(used_lines), ln))).strip())   # 이름 토큰이 같은 ID 로 풀려 생긴 중복도 정리
         if t:
             lines.append(t)
     res["lines"] = lines
     if res.get("report"):
         def rep_fn(text):
-            r0 = removed[0]
-            t = re.sub(r"[ \t]{2,}", " ", TOKEN_RE.sub(make_sub([]), text)).strip()
-            return _tidy_after_drop(t) if removed[0] != r0 else t
+            return re.sub(r"[ \t]{2,}", " ", _tidy_drops(TOKEN_RE.sub(make_sub([]), text))).strip()
         res["report"] = _map_strings(res["report"], rep_fn)
     for key, name in (ko or {}).items():
         if key in ents and isinstance(name, str) and name:
