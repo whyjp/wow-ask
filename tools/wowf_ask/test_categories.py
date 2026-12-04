@@ -123,6 +123,18 @@ class HarnessTest(unittest.TestCase):
                      "이미 완료한 퀘스트는 다시 권하지 않는다", "같은 NPC", "선행 순서", "최소 레벨", "시작 아이템"):
             self.assertIn(frag, C.QUEST_HARNESS, frag)
 
+    def test_tool_hints_for_region_choice_and_quest_order(self):
+        """m3 진단: CQ-008·082 는 local_zone_quests·local_quest 를 안 불렀다. 하네스(해당 범주만)가 그 도구를 짚는다."""
+        self.assertIn("local_zone_quests", C.QUEST_HARNESS)
+        self.assertIn("local_quest", C.QUEST_HARNESS)
+        self.assertIn("local_zone_quests", C.LOCATION_HARNESS)
+        self.assertNotIn("local_zone_quests", C.GEAR_HARNESS)                    # 다른 범주에는 안 붙는다
+
+    def test_region_suitability_question_gets_location_category(self):
+        """CQ-009 '방전인데 강물터 가도 될까?' 는 범주가 비어 하네스가 없었다."""
+        self.assertEqual(C.plan_for("36 방전인데 강물터 가도 될까?").categories, ["location"])
+        self.assertEqual(C.plan_for("안녕하세요 오늘 날씨 좋네요").categories, [])
+
     def test_unknown_category_is_ignored(self):
         self.assertEqual(C.harness_prompt(["nonsense"]), "")
 

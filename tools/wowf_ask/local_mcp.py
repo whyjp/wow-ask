@@ -926,6 +926,7 @@ class LocalServer:
         return self._wrap("npc", body, cands)
 
     SELLS_MAX = 60
+    BIG_SELLS = 20
 
     STANDING_TABLE_MIN = 10000                       # 판매 목록에서 단계별 가격표를 붙이는 최소 기본가(코퍼)
 
@@ -956,7 +957,11 @@ class LocalServer:
             f"SELECT id, name_ko, name_en, quality, required_level{''.join(', ' + c for c in opt)} FROM items WHERE id IN (%s)"
             % ",".join(str(int(i)) for i in ids))}
         out = []
-        for iid in sorted(ids, key=lambda i: (rows[i]["required_level"] or 0 if i in rows else 0, i)):
+        lv = lambda i: rows[i]["required_level"] or 0 if i in rows else 0
+        # 목록이 길면(> BIG_SELLS) 요구 레벨 높은 것부터: 응답 크기 제한(fit)이 뒤쪽 절반을 자르므로 소모품 수십 개가 평판 보상
+        # 장비·탈것(요구 레벨 55~60, CQ-046 가엘덴 해머스미스)을 밀어내지 않게 한다. 짧은 목록은 예전처럼 낮은 순.
+        big = len(ids) > self.BIG_SELLS
+        for iid in sorted(ids, key=(lambda i: (-lv(i), i)) if big else (lambda i: (lv(i), i))):
             src, r = ids[iid], rows.get(iid)
             d = {"id": iid}
             if r is not None:
@@ -984,17 +989,19 @@ class LocalServer:
             for d in out:
                 if d.get("price_basis") == "client":
                     base = rows[d["id"]]["buy_price"] if d["id"] in rows and "buy_price" in opt else None
-                    if base and base >= self.STANDING_TABLE_MIN:   # 싼 물건(1골드 미만)은 표를 빼 응답을 줄인다(할인율 표로 계산)
+                    if base and base >= self.STANDING_TABLE_MIN and not big:   # 싼 물건(1골드 미만)은 표를 빼 응답을 줄인다(할인율 표로 계산).
+                        # 긴 목록은 행마다 표를 붙이면 크기 제한에 걸려 뒤 행이 잘리므로 price_viewer_text 와 rep_discount 의 단계별 할인율로 계산
                         d["price_by_standing"] = self._by_standing(base)
                     if pct and base:
                         d["price_viewer_text"] = _money_ko(discounted(base, pct))
             info["observed_note"] = ("price_basis=observed 는 관측한 실제 가격이라 관측자의 평판 할인이 이미 들어 있을 수 있다. "
-                                     "price_by_standing 은 1골드 이상 client 가격에만 붙인다.")
+                                     "price_by_standing 은 1골드 이상 client 가격에만 붙인다(목록이 길면 생략: price_viewer_text 와 단계별 할인율 사용).")
             body["rep_discount"] = info
         body["sells_count"] = len(out)
         body["sells"] = out[:self.SELLS_MAX]
         body["sells_note"] = ("판매 목록(QuestieDB 판매 NPC + " + self._fdb_source() + "). price_basis: observed=상점 관측가, "
-                              "client=클라이언트 구매가(평판 할인 전). required_reputation 은 구매에 필요한 평판 단계.")
+                              "client=클라이언트 구매가(평판 할인 전). required_reputation 은 구매에 필요한 평판 단계."
+                              + (" 목록이 길어 요구 레벨 높은 순." if big else ""))
 
     def _npc_rep_faction(self, nid) -> dict | None:
         """NPC → 평판 할인 대상 진영 {id, name}. FactionTemplate 의 Faction 이 평판이 있는 진영(reputation_index >= 0)일 때만."""
