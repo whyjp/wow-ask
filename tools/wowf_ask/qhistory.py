@@ -53,7 +53,7 @@ def persist_view(rec: dict) -> dict:
     out = {k: rec.get(k) for k in PERSIST_KEYS if rec.get(k) is not None}
     if "grounding" in out:
         out["grounding"] = grounding_summary(out["grounding"])
-    if "question" in out:   # 질문 필드만 다시 정리한다: 문자열로, UTF-8 로 못 쓰는 문자(짝 없는 서로게이트)는 '?', 제어문자·줄바꿈은 공백, 상한
+    if "question" in out:   # 질문 필드 정리: 문자열로, 짝 없는 서로게이트는 '?'(다른 필드는 _fit 이 같은 치환), 제어문자·줄바꿈은 공백, 상한
         q = str(out["question"]).encode("utf-8", "replace").decode("utf-8")
         q = re.sub(r"\s+", " ", re.sub(r"[\x00-\x1f\x7f]", " ", q)).strip()[:QUESTION_MAX]
         if q:
@@ -67,22 +67,27 @@ def persist_view(rec: dict) -> dict:
     return out
 
 
+def _utf8_safe(s: str) -> str:
+    """UTF-8 로 못 쓰는 문자(짝 없는 서로게이트)를 '?' 로 바꾼다. 어느 필드에 있든 기록 쓰기가 UnicodeEncodeError 로 실패하지 않게."""
+    return s.encode("utf-8", "replace").decode("utf-8")
+
+
 def _fit(rec: dict, limit: int = REC_MAX_BYTES) -> str:
-    """한 줄 JSON 이 limit 바이트 이하가 되게 무거운 목록을 뒤에서부터 줄인다."""
+    """한 줄 JSON 이 limit 바이트 이하가 되게 무거운 목록을 뒤에서부터 줄인다. 결과는 UTF-8 로 쓸 수 있는 문자열."""
     rec = dict(rec)
-    line = json.dumps(rec, ensure_ascii=False)
+    line = _utf8_safe(json.dumps(rec, ensure_ascii=False))
     for k in _SHRINK:
         items = list(rec.get(k) or [])
         while items and len(line.encode("utf-8")) > limit:
             items = items[:len(items) // 2] if len(items) > 4 else items[:-1]
             rec[k] = items
             rec["trimmed"] = True
-            line = json.dumps(rec, ensure_ascii=False)
+            line = _utf8_safe(json.dumps(rec, ensure_ascii=False))
     if len(line.encode("utf-8")) > limit:   # 그래도 크면 핵심 필드만
         rec = {k: rec.get(k) for k in ("qid", "log_id", "n", "intent", "status", "t_recv", "t_done", "ms",
                                          "err", "cost_usd", "cached", "conf", "question", "has_text") if k in rec}
         rec["trimmed"] = True
-        line = json.dumps(rec, ensure_ascii=False)
+        line = _utf8_safe(json.dumps(rec, ensure_ascii=False))
     return line
 
 
@@ -128,7 +133,7 @@ class RecordFile:
         tmp = self.path.with_name(self.path.name + ".tmp")
         with open(tmp, "w", encoding="utf-8", newline="\n") as f:
             for r in keep:
-                f.write(json.dumps(r, ensure_ascii=False) + "\n")
+                f.write(_utf8_safe(json.dumps(r, ensure_ascii=False)) + "\n")
         os.replace(tmp, self.path)
         self.lines = len(keep)
 

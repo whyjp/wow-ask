@@ -878,43 +878,59 @@
   }
 
   // ------------------------------------------------------------------ 상세 가져오기
+  // @pure-start detail  (test_dashboard.py 가 이 구간을 node 로 실행해 검사한다. fetch·시계·타이머는 주입받는다)
+  // 질의 상세 가져오기. 실패(500, 연결 끊김, 깨진 JSON)하면 qid 별 실패 시각을 남기고, DETAIL_RETRY_MS 안에는 다시 요청하지 않으며
+  // 다시 그리기를 한 번만 예약한다(상세가 이미 있고 답이 늘어 다시 받아야 하는 경우도 같다).
   const DETAIL_RETRY_MS = 5000;
-  async function ensureDetail(qid) {
-    if (!qid || S.inflight.has(qid)) return;
-    const s = S.queries.get(qid);
-    const d = S.details.get(qid);
-    const moreAnswers = d && !d.missing && s && arr(s.answers).length > arr(d.answers).length;
-    if (d && !moreAnswers && (d.missing || !s || d.status === s.status || (s.status !== 'done' && s.status !== 'error'))) return;
-    const failedAt = S.detailFail.get(qid);
-    if (!d && failedAt && Date.now() - failedAt < DETAIL_RETRY_MS) return;   // 실패 직후 다시 그릴 때마다 재요청하지 않는다
-    S.inflight.add(qid);
-    let ok = false;
-    try {
-      const r = await fetch(`/api/query/${encodeURIComponent(qid)}`, { cache: 'no-store' });
-      if (r.status === 404) { S.details.set(qid, { missing: true }); ok = true; }
-      else if (r.ok) {
-        ok = true;
-        const body = await r.json();
-        if (body && typeof body === 'object') {
-          S.details.set(qid, body);
-          rememberEntities(body.entities);
-          mergeAnswers(qid, body.answers);
-          mergeProgress(qid, body);
-          if (!S.queries.has(qid)) S.queries.set(qid, body);
-          mark('queries', 'memory');
+  function makeDetailFetcher(o) {
+    const n = (x) => (Array.isArray(x) ? x.length : 0);
+    return async function ensureDetail(qid) {
+      if (!qid || o.inflight.has(qid)) return;
+      const s = o.queries.get(qid);
+      const d = o.details.get(qid);
+      const moreAnswers = d && !d.missing && s && n(s.answers) > n(d.answers);
+      if (d && !moreAnswers && (d.missing || !s || d.status === s.status || (s.status !== 'done' && s.status !== 'error'))) return;
+      const failedAt = o.fail.get(qid);
+      if (failedAt !== undefined && o.now() - failedAt < DETAIL_RETRY_MS) return;   // 실패 직후 다시 그릴 때마다 재요청하지 않는다
+      o.inflight.add(qid);
+      let ok = false;
+      try {
+        const r = await o.fetch(`/api/query/${encodeURIComponent(qid)}`, { cache: 'no-store' });
+        if (r.status === 404) { o.details.set(qid, { missing: true }); ok = true; }
+        else if (r.ok) {
+          const body = await r.json();   // 깨진 JSON 이면 여기서 던져 실패로 남는다
+          if (body && typeof body === 'object') { o.details.set(qid, body); o.onBody(qid, body); }
+          ok = true;
         }
+      } catch (_) { /* 연결 끊김·깨진 JSON: 실패로 기록하고 잠시 뒤 다시 시도 */ }
+      finally {
+        if (ok) o.fail.delete(qid);
+        else {
+          o.fail.set(qid, o.now());
+          if (!o.timers.has(qid)) {      // 재시도 예약은 qid 마다 하나만
+            o.timers.add(qid);
+            o.setTimer(() => { o.timers.delete(qid); o.onRetry(qid); }, DETAIL_RETRY_MS + 50);
+          }
+        }
+        o.inflight.delete(qid);
+        o.onSettled(qid);
       }
-    } catch (_) { /* 연결 끊김은 배지로 표시, 재연결 후 다시 시도 */ }
-    finally {
-      if (ok) S.detailFail.delete(qid);
-      else {
-        S.detailFail.set(qid, Date.now());
-        setTimeout(() => { if (qid === currentQid()) mark('report'); }, DETAIL_RETRY_MS + 50);
-      }
-      S.inflight.delete(qid);
-      if (qid === currentQid()) mark('report');
-    }
+    };
   }
+  // @pure-end detail
+  const ensureDetail = makeDetailFetcher({
+    details: S.details, queries: S.queries, inflight: S.inflight, fail: S.detailFail, timers: new Set(),
+    fetch: (u, opt) => fetch(u, opt), now: () => Date.now(), setTimer: (fn, ms) => setTimeout(fn, ms),
+    onBody: (qid, body) => {
+      rememberEntities(body.entities);
+      mergeAnswers(qid, body.answers);
+      mergeProgress(qid, body);
+      if (!S.queries.has(qid)) S.queries.set(qid, body);
+      mark('queries', 'memory');
+    },
+    onSettled: (qid) => { if (qid === currentQid()) mark('report'); },
+    onRetry: (qid) => { if (qid === currentQid()) mark('report'); },
+  });
 
   // ------------------------------------------------------------------ 렌더 스케줄
   function mark(...names) {
@@ -1940,6 +1956,8 @@
     const f = (s) => String(s || '').replace(/[\s?!.,~…'"]+/g, '').toLowerCase();
     return !!f(a) && f(a) === f(b);
   }
+  // 재시작 전 기록(restored) 안내문
+  const RESTORED_NOTE = '서비스 재시작 전 기록입니다. 보고서 본문은 보관하지 않고 줄, 구간, 비용, 로그를 남깁니다. 질문 원문은 원문 저장 이후의 기록에만 있고, 그 전 기록은 대화 기록에서 찾으면 보충합니다.';
   // @pure-end question
 
   function questionBlock(rec, qid) {
@@ -2058,7 +2076,7 @@
     append(card, [refList(ents)]);
     if (rec.restored) {
       card.appendChild(h('p', { class: 'muted note' },
-        '서비스 재시작 전 기록입니다. 보고서 본문은 보관하지 않고 줄, 구간, 비용, 로그를 남깁니다. 질문 원문은 원문 저장 이후의 기록에만 있고, 그 전 기록은 대화 기록에서 찾으면 보충합니다.'));
+        RESTORED_NOTE));
     } else if (!report && rec.status === 'done' && (!S.details.get(qid) || S.details.get(qid).missing)) {
       const d = S.details.get(qid);
       card.appendChild(h('p', { class: 'muted note' }, d && d.missing

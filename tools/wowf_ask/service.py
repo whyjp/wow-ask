@@ -1726,8 +1726,9 @@ class AskService:
     THREAD_Q_SLACK_S = 5   # 스레드 턴 시각(정수 초)이 접수~완료 구간 밖으로 벗어나도 되는 여유
 
     def _thread_question(self, d: dict) -> str:
-        """질문 필드가 없는 옛 기록의 질문을 L1 스레드 턴에서 찾는다(파일 하나에 최근 4턴, 스레드 10개라 범위가 좁다).
-        같은 대시보드 ID 를 재사용할 수 있으므로 턴 시각이 접수~완료 구간 안인 것만 쓴다. 못 찾으면 ''."""
+        """질문 필드가 없는 옛 기록의 질문을 L1 스레드 턴에서 찾는다(파일 하나에 최근 4턴, 스레드는 최대
+        memory.THREADS_MAX 개라 범위가 좁다). qid 는 문자열 그대로 비교한다(형식을 가정하지 않는다). 같은 ID 를 재사용할 수 있으므로
+        턴 시각이 접수~완료 구간 안인 것만 쓴다. 못 찾으면 ''."""
         if self.threads is None or not d.get("qid") or not isinstance(d.get("t_recv"), (int, float)):
             return ""
         lo = d["t_recv"] - self.THREAD_Q_SLACK_S

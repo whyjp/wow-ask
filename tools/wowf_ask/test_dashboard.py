@@ -505,7 +505,7 @@ class ThemeLogicNodeTests(unittest.TestCase):
         import subprocess
         if not self.node:
             self.skipTest("node 없음")
-        self.assertEqual(set(self.blocks), {"color", "mode", "question"})
+        self.assertEqual(set(self.blocks), {"color", "mode", "question", "detail"})
         script = (
             "const store = %s;\n"
             "const localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };\n"
@@ -546,6 +546,79 @@ class ThemeLogicNodeTests(unittest.TestCase):
         self.assertEqual(r[2], {"faction": "alliance", "race": "human"})
         self.assertEqual(self._run({"wowf-faction": "zzz"}, "colorChoice()"), "auto")
         self.assertEqual(self._run({}, "(lsSet('wowf-faction', 'horde'), colorChoice())"), "horde")
+
+    def _detail(self, body):
+        """detail 구간(makeDetailFetcher)을 가짜 fetch·시계·타이머로 실행한다. body: async 함수 본문(JS), 결과를 return."""
+        import subprocess
+        if not self.node:
+            self.skipTest("node 없음")
+        script = (self.blocks["detail"] + "\n"
+                  "const clock = { t: 100000 }; const timers = []; const calls = [];\n"
+                  "let respond = () => ({ status: 500, ok: false, json: async () => ({}) });\n"
+                  "const st = { details: new Map(), queries: new Map(), inflight: new Set(), fail: new Map(), timers: new Set() };\n"
+                  "const ev = { body: 0, settled: 0, retry: 0 };\n"
+                  "const ensure = makeDetailFetcher(Object.assign(st, {\n"
+                  "  fetch: async (u) => { calls.push(u); return respond(); }, now: () => clock.t,\n"
+                  "  setTimer: (fn, ms) => timers.push({ at: clock.t + ms, fn }),\n"
+                  "  onBody: () => { ev.body++; }, onSettled: () => { ev.settled++; }, onRetry: () => { ev.retry++; } }));\n"
+                  "const fire = () => { const due = timers.filter((x) => x.at <= clock.t); for (const x of due) { timers.splice(timers.indexOf(x), 1); x.fn(); } };\n"
+                  "(async () => { const out = await (async () => {" + body + "})();\n"
+                  "process.stdout.write(JSON.stringify(out)); })().catch((e) => { console.error(e); process.exit(1); });\n")
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "case.js"
+            p.write_text(script, encoding="utf-8")
+            r = subprocess.run([self.node, str(p)], cwd=d, capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_detail_failure_is_throttled_without_detail(self):
+        """상세가 없을 때 500·연결 끊김·깨진 JSON: 5초 안에는 다시 요청하지 않고, 재시도 예약은 하나뿐, 5초 뒤 다시 요청한다."""
+        for kind in ("500", "throw", "badjson"):
+            resp = {"500": "() => ({ status: 500, ok: false, json: async () => ({}) })",
+                    "throw": "() => { throw new Error('net'); }",
+                    "badjson": "() => ({ status: 200, ok: true, json: async () => { throw new SyntaxError('bad'); } })"}[kind]
+            out = self._detail(f"""
+              respond = {resp};
+              st.queries.set('A-1', {{ qid: 'A-1', status: 'done', answers: [] }});
+              await ensure('A-1');
+              for (let i = 0; i < 20; i++) {{ clock.t += 200; await ensure('A-1'); }}   // 4초 동안 다시 그리기 20번
+              const before = calls.length, timersBefore = timers.length, failed = st.fail.has('A-1');
+              clock.t += 1100; fire();                                                 // 5초 지남: 재시도 예약이 다시 그리기를 부른다
+              await ensure('A-1');
+              return {{ before, timersBefore, failed, after: calls.length, retry: ev.retry, detail: st.details.has('A-1') }};""")
+            self.assertEqual(out["before"], 1, kind)          # 실패 직후 반복 요청 없음
+            self.assertEqual(out["timersBefore"], 1, kind)    # 재시도 예약은 하나
+            self.assertTrue(out["failed"], kind)              # 깨진 JSON 도 실패로 남는다(ok 가 먼저 켜지지 않음)
+            self.assertEqual((out["after"], out["retry"], out["detail"]), (2, 1, False), kind)
+
+    def test_detail_failure_is_throttled_with_existing_detail(self):
+        """진행 중 상세를 받은 뒤 SSE 로 답이 늘어(moreAnswers) 다시 받아야 할 때 실패해도 5초 안에 반복 요청하지 않는다."""
+        out = self._detail("""
+          st.queries.set('A-1', { qid: 'A-1', status: 'running', answers: [{ n: 1 }, { n: 2 }] });
+          st.details.set('A-1', { qid: 'A-1', status: 'running', answers: [{ n: 1 }] });
+          await ensure('A-1');
+          for (let i = 0; i < 20; i++) { clock.t += 200; await ensure('A-1'); }
+          const before = calls.length, timersBefore = timers.length;
+          clock.t += 1100; fire();
+          respond = () => ({ status: 200, ok: true, json: async () => ({ qid: 'A-1', status: 'running', answers: [{ n: 1 }, { n: 2 }] }) });
+          await ensure('A-1');
+          return { before, timersBefore, after: calls.length, body: ev.body, failed: st.fail.has('A-1'), n: st.details.get('A-1').answers.length };""")
+        self.assertEqual((out["before"], out["timersBefore"]), (1, 1))
+        self.assertEqual((out["after"], out["body"], out["failed"], out["n"]), (2, 1, False, 2))   # 성공하면 실패 기록을 지운다
+
+    def test_detail_404_is_missing_not_failure(self):
+        out = self._detail("""
+          respond = () => ({ status: 404, ok: false, json: async () => ({}) });
+          await ensure('A-9'); await ensure('A-9');
+          return { calls: calls.length, missing: !!(st.details.get('A-9') || {}).missing, failed: st.fail.has('A-9'), timers: timers.length };""")
+        self.assertEqual(out, {"calls": 1, "missing": True, "failed": False, "timers": 0})
+
+    def test_restored_note_text(self):
+        """재시작 전 기록 안내문(질문 블록의 '원문 없음' 과 모순되지 않게 보관 목록에 질문을 넣지 않는다)."""
+        self.assertEqual(self._q("RESTORED_NOTE"),
+                         "서비스 재시작 전 기록입니다. 보고서 본문은 보관하지 않고 줄, 구간, 비용, 로그를 남깁니다. "
+                         "질문 원문은 원문 저장 이후의 기록에만 있고, 그 전 기록은 대화 기록에서 찾으면 보충합니다.")
+        self.assertIn("RESTORED_NOTE));", self.js)   # 화면이 이 상수를 쓴다
 
     def _q(self, expr):
         """question 구간만 실행한다(다른 구간과 독립)."""

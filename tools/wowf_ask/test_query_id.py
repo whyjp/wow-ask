@@ -271,6 +271,14 @@ class RestoredQuestionTest(unittest.TestCase):
             rf = qhistory.RecordFile(Path(d) / "q.jsonl")
             rf.append({"qid": "Ab-1", "question": "x\ud800y", "t_recv": 1})
             self.assertEqual(rf.load()[0]["question"], "x?y")
+            # 다른 필드(zone, headline, lines)도 같은 치환으로 기록이 남는다(UnicodeEncodeError 가 호출부로 새지 않음)
+            rf.append({"qid": "Ab-2", "zone": "z\ud800", "headline": "h\udfffx", "lines": ["l\ud800"], "t_recv": 2})
+            got = {r["qid"]: r for r in rf.load()}["Ab-2"]
+            self.assertEqual((got["zone"], got["headline"], got["lines"]), ("z?", "h?x", ["l?"]))
+            rf.maxn = 2
+            for i in range(3, 12):   # 압축(_compact)으로 다시 쓰는 경로
+                rf.append({"qid": f"Ab-{i}", "zone": "z\ud800", "t_recv": i})
+            self.assertEqual(rf.load()[-1]["zone"], "z?")
         # 한 줄 상한을 넘겨 핵심 필드만 남길 때도 질문은 남는다
         big = {"qid": "Ab-1", "question": "질문", "calls": [{"name": "x" * 40, "t0": i} for i in range(5000)]}
         self.assertEqual(json.loads(qhistory._fit(qhistory.persist_view(big), limit=200))["question"], "질문")
