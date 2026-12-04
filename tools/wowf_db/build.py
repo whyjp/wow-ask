@@ -47,6 +47,7 @@ import whatstraining as WTR  # noqa: E402
 import leatrix as LX  # noqa: E402
 import delta as DL  # noqa: E402
 import overrides as OV  # noqa: E402
+import reward_links as RL  # noqa: E402
 import validate as VD  # noqa: E402
 
 LOCK_PATH = HERE / "SOURCES.lock.json"
@@ -1373,6 +1374,7 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         out["fetch"] = fetch_sources(lock, raw_dir, log, fetch)         # 대부분 캐시. forever-db 라이선스 4개
         out["foreverdb"] = apply_foreverdb(lock, raw_dir, db_path, log)
         out["travel"] = apply_travel(lock, raw_dir, db_path, log)
+        out["reward_links"] = RL.apply(db_path, log=log)
         out["overrides"] = OV.apply_sync(db_path)
         out["validate"] = apply_validate(lock, raw_dir, db_path, log, game_root)
         out["seconds"] = round(time.time() - t0, 1)
@@ -1409,6 +1411,7 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         out["openmap"] = apply_openmap(lock, raw_dir, db_path, log)
         out["leatrix"] = apply_leatrix(db_path, False, None, not no_leatrix, log)
         out["travel"] = apply_travel(lock, raw_dir, db_path, log)
+        out["reward_links"] = RL.apply(db_path, log=log)           # wago 가 items 를 다시 썼으므로 보상 연결을 다시 적용
         out["validate"] = apply_validate(lock, raw_dir, db_path, log, game_root)
     elif only != "addon":
         lock = update_lock(lock_path, log) if update else load_lock(lock_path)
@@ -1432,7 +1435,8 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         out["leatrix"] = apply_leatrix(db_path, False, None, not no_leatrix, log)
         out["travel"] = apply_travel(lock, raw_dir, db_path, log)   # 이동망(zone_levels 다음, travel.py)
         out["curated"] = CU.apply(db_path, wiki_dir, log)          # 위키 chain 블록(docs/14 13절)
-        out["titles"] = DL.apply_titles(db_path, titles_path, log)   # 마지막 단계: 한국어 제목 사이드카(있으면)
+        out["titles"] = DL.apply_titles(db_path, titles_path, log)   # 한국어 제목 사이드카(있으면)
+        out["reward_links"] = RL.apply(db_path, log=log)           # 수동 보상 연결(사용자 승인 목록, items 를 다시 쓴 뒤여야 한다)
         out["overrides"] = OV.apply_sync(db_path)                  # delta_overrides(계층, 제목, l10n 정정) → value_overrides
         out["validate"] = apply_validate(lock, raw_dir, db_path, log, game_root)   # 교차 검증(docs/26 5절)
         out["sqlite_bytes"] = Path(db_path).stat().st_size

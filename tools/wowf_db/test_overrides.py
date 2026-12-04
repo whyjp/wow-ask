@@ -27,10 +27,10 @@ class TestPolicyFile(unittest.TestCase):
     def test_schema_and_ids(self):
         ids = {r["id"] for r in self.p["rules"]}
         self.assertLessEqual({"item_level_client_wins", "item_required_level_client_wins", "quest_name_ko_client_title",
-                              "questie_delta_layers", "item_quality_fill"}, ids)
+                              "questie_delta_layers", "item_quality_fill", "quest_reward_manual_link"}, ids)
         for r in self.p["rules"]:
             self.assertEqual((r["decided_by"] in ("user",) or r["decided_by"].startswith("기존 구현")), True, r["id"])
-            self.assertEqual(r["date"], "2026-12-03")
+            self.assertIn(r["date"], ("2026-12-03", "2026-12-04"), r["id"])   # 12-04: quest_reward_manual_link(사용자 승인)
 
     def test_impl_points_to_real_functions(self):
         for r in self.p["rules"]:
