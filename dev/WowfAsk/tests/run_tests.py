@@ -2416,6 +2416,102 @@ def sc_quest_view():
     common("quest_view_noql", m)
 
 
+def sc_quest_tip():
+    print("[quest_tip] 진행 중 퀘스트 툴팁: 상태 + 목표 진행도(처치/수집/방문), 제출 가능, API 없음/오류, 비진행·완료 불변, 줄 수 상한")
+    m = local_mock("quest_tip", QV_REFS, QV_LINES)
+    ask_click(m, "hunt")
+    wait_idle(m)
+    m.advance(1)
+
+    def tip(qid):
+        c = chip_of(m, "q", qid)
+        c._scripts.OnEnter(c)
+        n = len(m.mock.tt)
+        lines = [U(m.mock.tt[i]) for i in range(1, n + 1)]
+        cols = {i - 1: [m.mock.ttc[i][k] for k in (1, 2, 3)] for i in range(1, n + 1) if m.mock.ttc[i] is not None}
+        return lines, cols
+
+    objs = ("{ { text = '늑대 처치: 3/8', finished = false, numFulfilled = 3, numRequired = 8 },"
+            " { text = '아마포', finished = true, numFulfilled = 5, numRequired = 5 },"
+            " { text = '불타는 평원 방문', finished = false, numFulfilled = 0, numRequired = 1 } }")
+    m.lua.execute(L("C_QuestLog.GetQuestObjectives = function(id) return " + objs + " end"))
+    tt, cols = tip(103)
+    check("quest_tip: 이름, 레벨, 상태, 목표 순서",
+          tt[0].endswith("Senjin Request") and tt[1:6] == ["line:레벨 10", "line:진행 중", "line:늑대 처치: 3/8", "line:아마포: 5/5", "line:불타는 평원 방문"], str(tt))
+    check("quest_tip: 목표 줄 3종(text 우선, 수치 없으면 numFulfilled/numRequired 보충, 1개짜리는 보충 안 함)",
+          "line:늑대 처치: 3/8" in tt and "line:아마포: 5/5" in tt and "line:불타는 평원 방문" in tt and "line:늑대 처치: 3/8: 3/8" not in tt, str(tt))
+    i_done, i_todo = tt.index("line:아마포: 5/5"), tt.index("line:늑대 처치: 3/8")
+    check("quest_tip: 완료 목표 초록 / 미완료 회백, wrap 인자", cols[i_done] == [0.4, 1, 0.4] and cols[i_todo] == [0.85, 0.85, 0.85]
+          and m.mock.ttc[i_todo + 1][4] is True, str(cols))
+    check("quest_tip: 상태 줄 노랑", cols[tt.index("line:진행 중")] == [1, 0.82, 0])
+    check("quest_tip: 상태·목표가 클릭 안내보다 앞", tt.index("line:늑대 처치: 3/8") < tt.index("line:클릭: 퀘스트 보기 (로그 열기 + 추적)"), str(tt))
+    # 제출 가능 + 모든 목표 완료
+    m.lua.execute(L("C_QuestLog.IsComplete = function(id) return true end "
+                    "C_QuestLog.GetQuestObjectives = function(id) return { { text = '지도 조각 수집: 2/2', finished = true } } end"))
+    tt, cols = tip(103)
+    check("quest_tip: 완료(제출 가능) 초록", "line:완료 (제출 가능)" in tt and cols[tt.index("line:완료 (제출 가능)")] == [0.4, 1, 0.4], str(tt))
+    # 실패
+    m.lua.execute(L("C_QuestLog.IsComplete = function(id) return false end C_QuestLog.IsFailed = function(id) return true end"))
+    tt, cols = tip(103)
+    check("quest_tip: 실패 빨강", "line:실패" in tt and cols[tt.index("line:실패")][0] == 1 and cols[tt.index("line:실패")][1] < 0.5, str(tt))
+    m.lua.execute(L("C_QuestLog.IsFailed = nil"))
+    # 목표 없음(대화형): 목표 줄 생략, 상태만
+    m.lua.execute(L("C_QuestLog.IsComplete = nil C_QuestLog.GetQuestObjectives = function(id) return {} end"))
+    tt, _ = tip(103)
+    check("quest_tip: 목표 없는 퀘스트는 상태 줄만", "line:진행 중" in tt and not any(x.startswith("line:") and ":" in x[5:] and "/" in x for x in tt), str(tt))
+    # API 없음 / 오류: 기존 툴팁 유지
+    m.lua.execute(L("C_QuestLog.GetQuestObjectives = nil"))
+    tt, _ = tip(103)
+    check("quest_tip: 목표 API 없음 -> 목표 줄 없음, 기존 줄 유지(오류 없음)",
+          tt[0].endswith("Senjin Request") and "line:클릭: 퀘스트 보기 (로그 열기 + 추적)" in tt and not any("/" in x for x in tt), str(tt))
+    m.lua.execute(L("C_QuestLog.GetQuestObjectives = function(id) error('boom') end"))
+    tt, _ = tip(103)
+    check("quest_tip: 목표 API 오류(pcall) -> 툴팁 정상", tt[0].endswith("Senjin Request") and "line:클릭: 퀘스트 보기 (로그 열기 + 추적)" in tt, str(tt))
+    # 구버전 폴백
+    m.lua.execute(L("C_QuestLog.GetQuestObjectives = nil C_QuestLog.GetLogIndexForQuestID = function(id) return 5 end "
+                    "function GetNumQuestLeaderBoards(i) return 2 end "
+                    "function GetQuestLogLeaderBoard(k, i) if k == 1 then return '멧돼지 처치: 1/4', 'monster', false end return '가죽: 2/2', 'item', true end"))
+    tt, cols = tip(103)
+    check("quest_tip: 구버전 LeaderBoard 폴백", "line:멧돼지 처치: 1/4" in tt and cols[tt.index("line:가죽: 2/2")][1] == 1, str(tt))
+    m.lua.execute(L("GetNumQuestLeaderBoards = nil GetQuestLogLeaderBoard = nil C_QuestLog.GetLogIndexForQuestID = nil"))
+    # 줄 수 상한
+    many = ",".join("{ text = '목표 %d: 0/9', finished = false }" % i for i in range(1, 13))
+    m.lua.execute(L("C_QuestLog.GetQuestObjectives = function(id) return { " + many + " } end"))
+    tt, _ = tip(103)
+    obj = [x for x in tt if x.startswith("line:목표 ") or x.startswith("line:… 외")]
+    check("quest_tip: 목표 12개 -> 8줄(7개 + '… 외 5개')", len(obj) == 8 and obj[-1] == "line:… 외 5개", str(obj))
+    # 보강: 목표 8개 / 9개 / 퍼센트 / 목표 없음 (정확한 줄 목록)
+    def objset(n, extra=""):
+        return "C_QuestLog.GetQuestObjectives = function(id) return { " + ",".join("{ text = '목표 %d: 0/9', finished = false }" % i for i in range(1, n + 1)) + extra + " } end"
+    head = ["line:레벨 10", "line:진행 중"]
+    tail = ["line:클릭: 퀘스트 보기 (로그 열기 + 추적)", "line:오른쪽 클릭 또는 Shift+클릭: 목표 위치를 지도에 표시"]
+    m.lua.execute(L(objset(8)))
+    tt, _ = tip(103)
+    check("quest_tip: 목표 8개는 전부 표시, '외 N개' 없음", tt[1:3] == head and tt[3:11] == ["line:목표 %d: 0/9" % i for i in range(1, 9)]
+          and not any("외" in x for x in tt), str(tt))
+    m.lua.execute(L(objset(9)))
+    tt, _ = tip(103)
+    check("quest_tip: 목표 9개는 7줄 + '… 외 2개'", tt[3:11] == ["line:목표 %d: 0/9" % i for i in range(1, 8)] + ["line:… 외 2개"], str(tt))
+    m.lua.execute(L("C_QuestLog.GetQuestObjectives = function(id) return { "
+                    "{ text = '진행도 (55%)', finished = false, numFulfilled = 55, numRequired = 100 },"
+                    " { text = '40%', finished = false, numFulfilled = 40, numRequired = 100 },"
+                    " { text = '횃불 점화', finished = false, numFulfilled = 1, numRequired = 3 } } end"))
+    tt, _ = tip(103)
+    check("quest_tip: 퍼센트 목표는 수치 보충 없음(중복 없음), 텍스트 없는 수치만 보충",
+          tt[1:3] == head and tt[3:6] == ["line:진행도 (55%)", "line:40%", "line:횃불 점화: 1/3"], str(tt))
+    m.lua.execute(L("C_QuestLog.GetQuestObjectives = function(id) return {} end"))
+    tt, _ = tip(103)
+    check("quest_tip: 목표 없는 퀘스트는 상태 줄만(정확한 줄 목록)", tt[1:] == head + tail[:1], str(tt))
+    # 진행 중 아님 / 완료: 목표 줄 없이 기존 그대로
+    m.lua.execute(L("C_QuestLog.GetQuestObjectives = function(id) return { { text = '늑대 처치: 3/8', finished = false } } end"))
+    tt, _ = tip(7777)
+    check("quest_tip: 진행 중 아님 툴팁 불변", tt[0] == "text:" + QI + "디딤돌 (진행 중 아님)" and not any("늑대" in x or x == "line:진행 중" for x in tt), str(tt))
+    m.lua.execute(L("MOCK.flagged = { [7777] = true }"))
+    tt, _ = tip(7777)
+    check("quest_tip: 완료 퀘스트 '완료한 퀘스트' 유지, 목표 줄 없음", tt[0].endswith("디딤돌 (완료)") and "line:완료한 퀘스트" in tt
+          and not any("늑대" in x for x in tt), str(tt))
+
+
 def sc_quest_target():
     print("[quest_target] 퀘스트 목표 좌표(refs q map/x/y/loc): 한 칩에서 왼쪽=퀘스트 보기, 오른쪽/Shift=지도, 폴백, 툴팁, 16개 한도")
     refs = [{"k": "q", "id": 103, "n": "Senjin Request", "lv": 10, "loc": "game", "map": 1429, "x": 43.7, "y": 61.2},
@@ -4178,7 +4274,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("resize", sc_resize), ("launcher", sc_launcher), ("refs", sc_refs),
              ("refs_priority", sc_refs_priority), ("names_cap", sc_names_cap),
              ("icon_priority", sc_icon_priority), ("locale_en", sc_locale_en), ("single_lang", sc_single_lang_ko),
-             ("icon_fallback", sc_icon_fallback), ("chips_always", sc_chips_always), ("quest_view", sc_quest_view), ("quest_target", sc_quest_target), ("mappoint", sc_mappoint), ("items", sc_items), ("progress", sc_progress),
+             ("icon_fallback", sc_icon_fallback), ("chips_always", sc_chips_always), ("quest_view", sc_quest_view), ("quest_tip", sc_quest_tip), ("quest_target", sc_quest_target), ("mappoint", sc_mappoint), ("items", sc_items), ("progress", sc_progress),
              ("quest_pois", sc_quest_pois), ("scrollbar", sc_scrollbar), ("npc", sc_npc),
              ("waypoint_fallback", sc_waypoint_fallback), ("long_answer", sc_long_answer),
              ("state_push", sc_state_push), ("state_split", sc_state_split), ("state_combat_want", sc_state_combat_want),
