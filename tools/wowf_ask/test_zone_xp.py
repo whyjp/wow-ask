@@ -46,7 +46,7 @@ QUESTS = [
 ]
 
 
-def make_db(path: Path, with_xp=True, old_schema=False, extra=0):
+def make_db(path: Path, with_xp=True, old_schema=False, extra=0, quests=None, areas=()):
     con = sqlite3.connect(path)
     extra_cols = "" if old_schema else ", repeatable INTEGER, exclusive_to TEXT, origin TEXT"
     con.executescript(f"""
@@ -60,9 +60,11 @@ def make_db(path: Path, with_xp=True, old_schema=False, extra=0):
     INSERT INTO areas VALUES ('area', 101, '시험 땅 하위', 'Testlands Sub', 100, 0, 0, 0, 0);
     INSERT INTO areas VALUES ('area', 200, '다른 땅', 'Otherland', NULL, 0, 0, 0, 0);
     """)
+    for ar in areas:
+        con.execute("INSERT INTO areas VALUES ('area', ?, ?, ?, ?, 0, 0, 0, 0)", ar)
     if with_xp:
         con.execute(QX.DDL)
-    rows = list(QUESTS)
+    rows = list(QUESTS if quests is None else quests)
     for i in range(extra):                                     # 12KB 시험용 대량 퀘스트(범위 안, 이름이 길다)
         rows.append((1000 + i, 100, 20, 0, 20, 500 + (i % 7) * 50, {}))
     for qid, zone, lv, minl, xl, base, ex in rows:
@@ -115,6 +117,81 @@ class Base(unittest.TestCase):
         if srv.db._con is not None:
             srv.db._con.close()
         return (txt if r["isError"] else json.loads(txt)), r["isError"]
+
+
+class Mini(unittest.TestCase):
+    """작은 합성 DB(퀘스트 목록을 직접 준다). 택일, 하위 지역 폴백, 레벨업 직전 경계."""
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp(prefix="wowf_zx_mini_"))
+        self.addCleanup(shutil.rmtree, self.dir, True)
+
+    def run_zx(self, quests, args, prof=None, areas=(), **kw):
+        db = self.dir / "m.sqlite"
+        if db.exists():
+            db.unlink()
+        make_db(db, quests=quests, areas=areas)
+        path = None
+        if prof is not None:
+            path = self.dir / "p.json"
+            path.write_text(json.dumps(prof, ensure_ascii=False), encoding="utf-8")
+        kw.setdefault("faction", "Alliance")
+        srv = LM.LocalServer(db, profile=path, **kw)
+        r = srv.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                        "params": {"name": "local_zone_xp", "arguments": args}})["result"]
+        if srv.db._con is not None:
+            srv.db._con.close()
+        self.assertFalse(r["isError"], r["content"][0]["text"])
+        return json.loads(r["content"][0]["text"])
+
+    EXC = [(934, 100, 11, 0, 11, 650, {"excl": [7383]}), (7383, 100, 11, 0, 11, 650, {"excl": [934]}),
+           (5, 100, 11, 0, 11, 300, {})]
+
+    def test_done_exclusive_partner_is_not_counted(self):
+        for done, left in (([934], 7383), ([7383], 934)):
+            b = self.run_zx(self.EXC, {"zone": "시험 땅", "level": 11}, prof=profile(done=done))
+            ids = {q["id"] for q in b["quests"]}
+            self.assertEqual(ids, {5}, done)
+            self.assertEqual(b["xp_total"], 300, done)
+            self.assertEqual(b["not_counted"]["exclusive_alternative"], 1, done)
+            self.assertNotIn(left, ids)
+
+    def test_without_progress_exclusive_pair_counts_once(self):
+        b = self.run_zx(self.EXC, {"zone": "시험 땅", "level": 11})
+        self.assertEqual((b["quests_counted"], b["xp_total"]), (2, 950))
+
+    def test_exclusive_in_log_wins_even_with_less_xp(self):
+        qs = [(934, 100, 11, 0, 11, 400, {"excl": [7383]}), (7383, 100, 11, 0, 11, 650, {"excl": [934]})]
+        b = self.run_zx(qs, {"zone": "시험 땅", "level": 11}, prof=profile(log=[{"id": 934}]))
+        self.assertEqual([q["id"] for q in b["quests"]], [934])
+        self.assertEqual(b["xp_total"], 400)
+
+    def test_exclusive_pick_prefers_in_log_over_bigger_xp(self):
+        items = [{"id": 1, "xp": 400, "state": "in_log", "exclusive": [2]}, {"id": 2, "xp": 650, "state": "available", "exclusive": [1]}]
+        keep, dropped = ZX.exclusive_pick(items)
+        self.assertEqual(([i["id"] for i in keep], dropped), ([1], 1))
+
+    def test_subarea_without_quests_in_band_uses_parent(self):
+        qs = [(1, 102, 5, 0, 5, 100, {}), (2, 100, 6, 0, 6, 200, {}), (3, 100, 20, 0, 20, 900, {})]
+        areas = [(102, "시험 수도원", "Test Abbey", 100)]
+        b = self.run_zx(qs, {"zone": "Test Abbey", "level": 10}, areas=areas)       # 하위 지역 직접 퀘스트는 레벨 5(범위 6~12 밖)
+        self.assertEqual(b["zone_scope"]["used"]["id"], 100)
+        self.assertIn("레벨 범위에 없어", b["zone_scope"]["note"])
+        self.assertEqual({q["id"] for q in b["quests"]}, {2})
+        b = self.run_zx(qs, {"zone": "Test Abbey", "level": 5}, areas=areas)         # 범위 안에 직접 퀘스트가 있으면 올리지 않는다
+        self.assertNotIn("zone_scope", b)
+        self.assertEqual({q["id"] for q in b["quests"]}, {1})
+
+    def test_almost_levelup_is_not_reported_as_zero_percent_left(self):
+        lu = ZX.level_result(9996, 0, 10000)
+        self.assertFalse(lu["levelup_possible"])
+        self.assertTrue(lu["almost_levelup"])
+        self.assertEqual(lu["xp_remaining"], 4)
+        self.assertNotIn("almost_levelup", ZX.level_result(5000, 0, 10000))
+        qs = [(1, 100, 20, 0, 20, 1000, {})]
+        b = self.run_zx(qs, {"zone": "시험 땅", "level": 20}, xp_cur=8996, xp_max=10000)
+        self.assertIn("레벨업 직전이다(약 4 경험치 부족)", b["summary"])
+        self.assertNotIn("약 0.0%", b["summary"])
 
 
 class ScaleFormula(unittest.TestCase):

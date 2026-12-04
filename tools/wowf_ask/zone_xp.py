@@ -65,8 +65,13 @@ def reachable(quests: list[dict], done: set, in_log: set, at: int) -> tuple[dict
     return how, pending
 
 
+def _in_log(it: dict) -> int:
+    return 1 if str(it.get("state", "")).startswith("in_log") else 0
+
+
 def exclusive_pick(items: list[dict]) -> tuple[list[dict], int]:
-    """exclusive_to 로 서로 묶인(하나만 받을 수 있는) 퀘스트는 경험치가 가장 큰 하나만 센다. 반환: (남긴 목록, 뺀 수)."""
+    """exclusive_to 로 서로 묶인(하나만 받을 수 있는) 퀘스트는 하나만 센다: 진행 중인 쪽이 있으면 그쪽(경험치가 달라도),
+    없으면 경험치가 가장 큰 쪽. 반환: (남긴 목록, 뺀 수). 이미 완료·진행 중인 짝이 있는 퀘스트는 호출 전에 걸러진다."""
     ids = {it["id"] for it in items}
     parent = {i: i for i in ids}
 
@@ -83,7 +88,7 @@ def exclusive_pick(items: list[dict]) -> tuple[list[dict], int]:
     for it in items:
         r = find(it["id"])
         cur = best.get(r)
-        if cur is None or (it["xp"], -it["id"]) > (cur["xp"], -cur["id"]):
+        if cur is None or (_in_log(it), it["xp"], -it["id"]) > (_in_log(cur), cur["xp"], -cur["id"]):
             best[r] = it
     keep = {b["id"] for b in best.values()}
     return [it for it in items if it["id"] in keep], len(items) - len(keep)
@@ -105,4 +110,6 @@ def level_result(total: int, cur: int | None, mx: int | None) -> dict:
         out["pct_after"] = round(after * 100 / mx, 1)
         out["pct_remaining"] = round((mx - after) * 100 / mx, 1)
         out["xp_remaining"] = mx - after
+        if out["pct_after"] >= 100.0:                 # 반올림하면 100.0% 인데 아직 모자란 경우: '0.0% 남음'으로 읽히지 않게 표시한다
+            out["almost_levelup"] = True
     return out

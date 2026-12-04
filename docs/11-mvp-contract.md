@@ -114,7 +114,7 @@ mock 애드온(A의 mock) + B의 서비스(가짜 runner) + 로그 버퍼링 모
 | `mapid` | 맵 ID | `C_Map.GetBestMapForUnit("player")` |
 | `x`, `y` | 맵 좌표 0~100, 소수 1자리 | `C_Map.GetPlayerMapPosition(mapID,"player"):GetXY()` ×100 |
 | `xp` | 경험치 퍼센트 정수 | `UnitXP`/`UnitXPMax` |
-| `xpc`, `xpm` | 현재 경험치, 이번 레벨 필요 경험치(정수 짝, 30절) | `UnitXP`, `UnitXPMax` |
+| `xpc`, `xpm` | 현재 경험치, 이번 레벨 필요 경험치(정수 짝, 32절) | `UnitXP`, `UnitXPMax` |
 | `talents` | 미사용 특성 포인트 수 | `GetUnspentTalentPoints()` 등 존재하는 API 사용 |
 | `group` | `solo`/`party`/`raid` | `IsInRaid`, `IsInGroup` |
 | `combat` | `0`/`1` | `InCombatLockdown()` |
@@ -131,7 +131,7 @@ mock 애드온(A의 mock) + B의 서비스(가짜 runner) + 로그 버퍼링 모
 - 프리셋 버튼 2개(`추천 사냥터`, `다음 레벨 성장`)는 그대로, 메타를 포함해 보낸다.
 
 ### 9.4 백엔드 변경 (B)
-- `Q` 파서가 위 필드를 읽어 `claude_runner.validate_query`가 받는 dict로 만든다: `{intent, race, faction, class, level, locale, text, meta:{zone,subzone,mapid,x,y,xp,talents,group,combat,profs:[[name,skill],...],quests:[...]}}`. `profs`는 `이름:숙련도` 쉼표 분리, `quests`는 `~` 분리. 잘못된 필드는 무시(`validate_meta`가 정리). 이미 갱신된 `tools/wowf_ask/claude_runner.py`(수정 금지)의 `validate_query`, `cache_key`, `build_prompt`를 그대로 쓴다.
+- `Q` 파서가 위 필드를 읽어 `claude_runner.validate_query`가 받는 dict로 만든다: `{intent, race, faction, class, level, locale, text, meta:{zone,subzone,mapid,x,y,xp,xpc,xpm,talents,group,combat,profs:[[name,skill],...],quests:[...]}}`. `profs`는 `이름:숙련도` 쉼표 분리, `quests`는 `~` 분리. 잘못된 필드는 무시(`validate_meta`가 정리). 이미 갱신된 `tools/wowf_ask/claude_runner.py`(수정 금지)의 `validate_query`, `cache_key`, `build_prompt`를 그대로 쓴다.
 - 캐시: `claude_runner.cache_key`가 지역(`zone`)과 자유 질문 해시를 포함한다. TTL: 프리셋 7일, `ask` 1일, `conf=low`는 1시간.
 - 응답 형식(슬롯)과 슬롯 윈도우는 변경 없음. `intent="ask"`일 때 슬롯 레코드의 `intent` 필드에 `ask`를 쓴다.
 - `costs.jsonl`에 `intent`와 `has_text`(불리언)만 기록한다. **질문 텍스트와 메타 내용은 기록하지 않는다**(콘솔 로그에는 글자 수만).
@@ -865,7 +865,7 @@ Q: 러너(`ask_stream` watchdog, 단계별 한도, 이벤트 훅, salvage 프롬
 - **대시보드**: 게임 줄 상자와 답 타임라인이 같은 '>' 를 읽어 들여쓴다(`splitLevel`).
 - **한계**: 걸이식 정렬은 공백 폭 단위(반 칸 오차)다. 이어진 줄 앞 공백이 게임 FontString 에서 보존되는지는 실제 게임에서 확인해야 한다 [미검증]. FAST 프롬프트에는 들여쓰기 지시를 넣지 않았다(2~5줄 답).
 
-## 30. 개정 v13.3: 메타 `xpc`, `xpm` (2026-12-04, 슬롯 필드 변경 없음)
+## 32. 개정 v13.5: 메타 `xpc`, `xpm` (2026-12-04, 슬롯 필드 변경 없음)
 - `Q` 프레임 메타에 선택 필드 둘을 더한다: `xpc`(`UnitXP`, 현재 경험치)와 `xpm`(`UnitXPMax`, 이번 레벨 필요 경험치). 정수이고 둘 다 읽혀 `0 <= xpc <= xpm`, `xpm > 0` 일 때만 보낸다(`Meta.lua` `xpRaw`). 기존 `xp`(정수 %)는 그대로다. 비밀 값 처리·생략 규칙은 `xp` 와 같고(감추면 생략), 메타 끄기(`includeMeta=false`)면 함께 빠진다.
 - 이유: 지역 퀘스트 보상 경험치 합계를 '레벨업까지 남은 %'로 바꾸려면 이번 레벨 필요 경험치가 있어야 하고 DB 에도 없다(`docs/14` 31절). 정수 % 는 내림이라 레벨업 가능 판정이 1% 어긋날 수 있어 정확한 값을 보낸다.
 - 백엔드: `service.META_KEYS` 에 두 키, `claude_runner.validate_meta` 가 짝과 범위(`xpm` 1~1e8)를 검증해 둘 다 맞을 때만 남긴다. 이 질의의 wowlocal 서버에 `--xp-cur`, `--xp-max` 인자로 넘긴다(옛 서버 소스에 `--xp-max` 가 없으면 붙이지 않는다). 프롬프트의 '경험치 N%' 줄은 그대로고 `xpc` 는 프롬프트에 넣지 않는다. 응답 캐시 서명은 `xpc` 가 있으면 정확한 `xpc/xpm` 을 쓴다(5% 묶음 대신).

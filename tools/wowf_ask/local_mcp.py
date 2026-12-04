@@ -3466,7 +3466,11 @@ class LocalServer:
                f"FROM quests q LEFT JOIN quest_xp x ON x.quest_id = q.id WHERE q.zone_id > 0 AND q.zone_id IN {self._ZONE_TREE} ORDER BY q.id")
         rows = self.db.q(sql, (a["id"],))
         scope = None
-        if not rows:                    # 마을 같은 하위 지역은 퀘스트가 상위 지역에 붙어 있다(local_zone_quests 와 같은 규칙)
+        # 마을 같은 하위 지역은 퀘스트가 상위 지역에 붙어 있다(local_zone_quests 와 같은 규칙). 직접 퀘스트가 있어도
+        # 이 레벨 범위에 하나도 없으면(예: 북부군 수도원에 6레벨이 아닌 질문) 상위 지역으로 올린다.
+        none_in_band = bool(rows) and not any(ZX.in_band(r["level"] if isinstance(r["level"], int) else r["xl"], 0, lvl, below, above)
+                                              for r in rows)
+        if (not rows or none_in_band) and a.get("parent_id"):
             top, guard = a, 0
             while top.get("parent_id") and guard < 6:
                 nxt = self._area(top["parent_id"])
@@ -3474,12 +3478,13 @@ class LocalServer:
                     break
                 top, guard = nxt, guard + 1
             if top["id"] != a["id"]:
-                rows = self.db.q(sql, (top["id"],))
-                if rows:
+                up = self.db.q(sql, (top["id"],))
+                if up:
                     scope = {"requested": {"id": a["id"], "name_ko": a.get("name_ko"), "name_en": a.get("name_en")},
                              "used": {"id": top["id"], "name_ko": top.get("name_ko"), "name_en": top.get("name_en")},
-                             "note": "요청한 하위 지역에 직접 붙은 퀘스트가 없어 상위 지역 전체 기준이다."}
-                    a = top
+                             "note": ("요청한 하위 지역에 직접 붙은 퀘스트가 없어 상위 지역 전체 기준이다." if not rows else
+                                      "요청한 하위 지역의 직접 퀘스트가 이 레벨 범위에 없어 상위 지역 전체 기준이다.")}
+                    rows, a = up, top
         titles = {}
         if self._has("quest_titles_ko"):
             titles = {r[0]: r[1] for r in self.db.q("SELECT quest_id, title_ko FROM quest_titles_ko")}
@@ -3487,6 +3492,7 @@ class LocalServer:
         done = set(pp["done"]) if pp else set()
         log = dict(pp["log"]) if pp else {}
         excl = {"done": 0, "repeatable": 0, "exclusive_alternative": 0, "blocked_by_prereq": 0, "level_locked": 0, "no_xp_data": 0}
+        taken = self._zx_taken_exclusive(set(done) | set(log), exc != "NULL")        # 완료·진행 중 퀘스트와 택일로 묶인 퀘스트 id
         pool = []
         for r in rows:
             mask = r["race_mask"]
@@ -3505,6 +3511,9 @@ class LocalServer:
                 excl["repeatable"] += 1
                 continue
             ex = json.loads(r["exclusive_to"]) if r["exclusive_to"] not in (None, "", "[]") else []
+            if r["id"] not in log and (r["id"] in taken or any(isinstance(x, int) and (x in done or x in log) for x in ex)):
+                excl["exclusive_alternative"] += 1          # 택일 짝을 이미 끝냈거나 하는 중이라 이 퀘스트는 받을 수 없다
+                continue
             lv = r["level"] if isinstance(r["level"], int) and r["level"] > 0 else (r["xl"] or 0)
             pool.append({"id": r["id"], "level": lv, "min_level": r["min_level"] or 0, "group": self._ids(r["pre_quest_group"]),
                          "single": self._ids(r["pre_quest_single"]), "exclusive": [x for x in ex if isinstance(x, int)],
@@ -3540,7 +3549,7 @@ class LocalServer:
             it["xp"] = ZX.scaled_xp(it["base"], it["xl"], lvl)
             counted.append(it)
         counted, dropped = ZX.exclusive_pick(counted)
-        excl["exclusive_alternative"] = dropped
+        excl["exclusive_alternative"] += dropped
         total = sum(it["xp"] for it in counted)
         by_state: dict[str, dict] = {}
         for it in counted:
@@ -3602,6 +3611,21 @@ class LocalServer:
         res["source"] = f"{self.db.source()} + QuestieDB QuestXP(quest_xp)"
         return fit(res)
 
+    def _zx_taken_exclusive(self, ids: set, has_col: bool) -> set:
+        """ids(완료·진행 중 퀘스트)의 exclusive_to 에 적힌 퀘스트 id 합집합. 택일 관계가 한쪽에만 적혀 있어도 막히게 한다."""
+        out: set = set()
+        if not ids or not has_col:
+            return out
+        lst = sorted(i for i in ids if isinstance(i, int))
+        for k in range(0, len(lst), 400):
+            part = lst[k:k + 400]
+            for r in self.db.q(f"SELECT exclusive_to FROM quests WHERE id IN ({','.join('?' * len(part))}) AND exclusive_to IS NOT NULL", part):
+                try:
+                    out.update(x for x in json.loads(r[0] or "[]") if isinstance(x, int))
+                except (ValueError, TypeError):
+                    pass
+        return out
+
     @staticmethod
     def _zx_summary(res: dict, zone: dict, lvl: int) -> str:
         """모델이 직접 계산하지 않도록 문장째 준다."""
@@ -3619,6 +3643,8 @@ class LocalServer:
             s += f"(이번 레벨 필요 경험치의 {lu['quest_xp_pct_of_level']}%). 지금 {lu['pct_now']}%에서 "
             if lu["levelup_possible"]:
                 s += f"모두 하면 레벨업이 가능하다(넘치는 경험치 {lu['overflow_xp']:,})."
+            elif lu.get("almost_levelup"):
+                s += f"모두 해도 레벨업 직전이다(약 {lu['xp_remaining']:,} 경험치 부족)."
             else:
                 s += f"{lu['pct_after']}%가 되어 레벨업까지 약 {lu['pct_remaining']}%({lu['xp_remaining']:,})가 남는다."
         else:

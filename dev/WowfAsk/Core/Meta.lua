@@ -86,7 +86,7 @@ local function xpPct()
   return nil
 end
 
--- 계약 v13.3: 현재 경험치와 이번 레벨 필요 경험치(정수). 둘 다 읽혀야 짝으로 보낸다(레벨업까지 남은 %를 백엔드가 계산)
+-- 계약 v13.5(docs/11 32절): 현재 경험치와 이번 레벨 필요 경험치(정수). 둘 다 읽혀야 짝으로 보낸다(레벨업까지 남은 %를 백엔드가 계산)
 local function xpRaw()
   local xp = num(ret1(A.CallG("UnitXP", "player")))
   local mx = num(ret1(A.CallG("UnitXPMax", "player")))

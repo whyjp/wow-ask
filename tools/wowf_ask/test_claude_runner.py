@@ -20,7 +20,7 @@ class T(unittest.TestCase):
                 cr.validate_query(bad)
 
     def test_meta_xp_pair_xpc_xpm(self):
-        """v13.3: 현재 경험치/필요 경험치는 짝이 맞을 때만 남고(0<=xpc<=xpm, xpm>0), 기존 xp(%)는 그대로다."""
+        """v13.5: 현재 경험치/필요 경험치는 짝이 맞을 때만 남고(0<=xpc<=xpm, xpm>0), 기존 xp(%)는 그대로다."""
         m = cr.validate_meta({"xp": 30, "xpc": "300", "xpm": "1000"})
         self.assertEqual((m["xp"], m["xpc"], m["xpm"]), (30, 300, 1000))
         for bad in ({"xpc": 5}, {"xpm": 5}, {"xpc": 2000, "xpm": 1000}, {"xpc": -1, "xpm": 10}, {"xpc": 1, "xpm": 0},
