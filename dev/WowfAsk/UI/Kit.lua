@@ -108,16 +108,17 @@ local function tintButton(b)
   end
 end
 
--- 글꼴 결정은 이 구역 한 곳이다. 저장값 WowfAskDB.font: "wask"(기본, 대시보드와 같은 Wanted Sans, 계약 35절) | "game"(게임 공통 글꼴: GameFontNormal 의 글꼴, 읽지 못하면 STANDARD_TEXT_FONT).
+-- 글꼴 결정은 이 구역 한 곳이다. 저장값 WowfAskDB.font: 없음(기본, 게임 공통 글꼴: GameFontNormal 의 글꼴, 읽지 못하면 STANDARD_TEXT_FONT) | "wask"(대시보드와 같은 Wanted Sans, 계약 35절).
+-- 다른 UI 글꼴과 섞여 이질감이 없도록 기본은 게임 공통 글꼴이다. "wask" 만 와스크 글꼴이고 그 밖의 값은 모두 게임 공통 글꼴로 읽는다.
 -- Lua 에서는 글꼴 파일이 있는지 알 수 없으므로 후보 경로를 차례로 SetFont 해 보고, 모두 안 되면 글꼴 객체로 떨어진다.
 A.FONT_WASK = "Interface\\AddOns\\WowfAsk\\Fonts\\WantedSans-Regular.ttf"
 local fontUsed = nil          -- 마지막으로 적용된 단계: "wask" | "game" | "object" (설정 화면 상태 문구용)
 local fonts = setmetatable({}, { __mode = "k" })   -- 글꼴이 바뀌면 다시 적용할 글자 칸 표(약한 키): { size, fallback, symbol }
 
 local function fontSetting()
-  local db = A.G("WowfAskDB")   -- 읽기만 한다(T.Setting 과 같음). 알 수 없는 값은 기본(wask)
-  if type(db) == "table" and db.font == "game" then return "game" end
-  return "wask"
+  local db = A.G("WowfAskDB")   -- 읽기만 한다(T.Setting 과 같음). 알 수 없는 값은 기본(game)
+  if type(db) == "table" and db.font == "wask" then return "wask" end
+  return "game"
 end
 
 -- 게임 공통 글꼴 경로: 공통 글꼴 객체(GameFontNormal)가 지금 쓰는 글꼴을 먼저 읽고(글꼴 애드온은 전역 STANDARD_TEXT_FONT 보다 글꼴 객체를 바꾼다),
@@ -339,10 +340,10 @@ function U.kit.refont()
   if type(A.OnThemeChanged) == "function" then pcall(A.OnThemeChanged) end   -- 상태 줄과 설정 화면 문구 갱신
 end
 
--- 글꼴 선택(저장 + 즉시 반영). v = "wask" | "game". 잘못된 값이면 false. 기본값(wask)은 저장하지 않는다.
+-- 글꼴 선택(저장 + 즉시 반영). v = "wask" | "game". 잘못된 값이면 false. 기본값(game)은 저장하지 않는다.
 function U.kit.setFontSetting(v)
   if v ~= "wask" and v ~= "game" then return false end
-  A.DB().font = (v == "game") and "game" or nil
+  A.DB().font = (v == "wask") and "wask" or nil
   U.kit.refont()
   return true
 end
@@ -352,8 +353,8 @@ function U.kit.fontSetting() return fontSetting() end
 -- 슬래시 입력 -> "wask" | "game" | nil
 function U.kit.parseFontChoice(s)
   s = string.lower(string.gsub(tostring(s or ""), "%s", ""))
-  if s == "wask" or s == "와스크" or s == "wanted" or s == "default" or s == "기본" then return "wask" end
-  if s == "game" or s == "게임" or s == "전체" or s == "공통" or s == "전체공통" then return "game" end
+  if s == "wask" or s == "와스크" or s == "wanted" then return "wask" end
+  if s == "game" or s == "게임" or s == "전체" or s == "공통" or s == "전체공통" or s == "default" or s == "기본" then return "game" end
   return nil
 end
 
