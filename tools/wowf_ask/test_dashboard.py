@@ -489,6 +489,89 @@ class LayoutStabilityTest(unittest.TestCase):
             sys.path.remove(str(ds.STATIC_DIR))
 
 
+class ThemeLogicNodeTests(unittest.TestCase):
+    """app.js 의 `@pure-start ... @pure-end` 구간(DOM 을 쓰지 않는 라벨 해석, 모드 전이)을 node 로 실행해 값을 단언한다. node 가 없으면 건너뜀."""
+
+    @classmethod
+    def setUpClass(cls):
+        import re
+        import shutil as _sh
+        cls.node = _sh.which("node")
+        cls.js = (ds.STATIC_DIR / "app.js").read_text(encoding="utf-8")
+        cls.blocks = {m.group(1): m.group(2) for m in re.finditer(r"// @pure-start (\w+)[^\n]*\n(.*?)// @pure-end \1", cls.js, re.S)}
+
+    def _run(self, store, expr):
+        """store: localStorage 가짜 내용. expr: 구간 코드 뒤에 평가할 JS 식. 결과를 JSON 으로 돌려받는다."""
+        import subprocess
+        if not self.node:
+            self.skipTest("node 없음")
+        self.assertEqual(set(self.blocks), {"color", "mode"})
+        script = (
+            "const store = %s;\n"
+            "const localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };\n"
+            "%s\n%s\n"
+            "process.stdout.write(JSON.stringify(%s));\n"
+        ) % (json.dumps(store), self.blocks["color"], self.blocks["mode"], expr)
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "case.js"
+            f.write_text(script, encoding="utf-8")
+            r = subprocess.run([self.node, str(f)], cwd=d, capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_auto_label_shows_faction_auto_would_pick(self):
+        """`자동` 라벨은 현재 적용된 진영이 아니라 자동이 고를 진영(종족 -> 진영 -> 얼라이언스)을 보인다."""
+        cases = [
+            ({"wowf-faction": "alliance", "wowf-race-seen": "orc"}, "alliance", "자동 (호드)"),    # 수동 얼라이언스여도 자동이면 호드
+            ({"wowf-faction": "horde", "wowf-faction-seen": "alliance"}, "horde", "자동 (얼라이언스)"),
+            ({"wowf-faction-seen": "horde"}, "auto", "자동 (호드)"),
+            ({"wowf-race-seen": "human", "wowf-faction-seen": "horde"}, "auto", "자동 (얼라이언스)"),   # 종족이 진영보다 먼저
+            ({"wowf-race-seen": "undead"}, "auto", "자동 (호드)"),
+            ({"wowf-race-seen": "skyborne"}, "auto", "자동 (얼라이언스)"),   # 표에 없는 종족은 무시, 진영도 없으면 얼라이언스
+            ({}, "auto", "자동 (얼라이언스)"),
+            ({"wowf-faction": "bogus"}, "bogus", "자동 (얼라이언스)"),
+        ]
+        for store, choice, auto_text in cases:
+            items = self._run(store, f"colorItems({json.dumps(choice)})")
+            self.assertEqual([i["key"] for i in items], ["auto", "horde", "alliance"], store)   # 정확히 셋, 이 순서
+            self.assertEqual(items[0]["text"], auto_text, store)
+            self.assertEqual([i["text"] for i in items[1:]], ["호드", "얼라이언스"])
+            self.assertEqual([i["key"] for i in items if i["checked"]], [choice] if choice in ("auto", "horde", "alliance") else [], store)
+
+    def test_stored_choice_roundtrip_and_resolution(self):
+        """colorChoice 는 알 수 없는 저장값을 auto 로 보고, resolveColor 는 수동 선택이면 종족을 쓰지 않는다(기존 동작 그대로)."""
+        r = self._run({"wowf-faction": "horde", "wowf-race-seen": "human"}, "[colorChoice(), resolveColor('horde'), resolveColor('auto')]")
+        self.assertEqual(r[0], "horde")
+        self.assertEqual(r[1], {"faction": "horde", "race": None})
+        self.assertEqual(r[2], {"faction": "alliance", "race": "human"})
+        self.assertEqual(self._run({"wowf-faction": "zzz"}, "colorChoice()"), "auto")
+        self.assertEqual(self._run({}, "(lsSet('wowf-faction', 'horde'), colorChoice())"), "horde")
+
+    def test_mode_transitions(self):
+        """아이콘 버튼 누름 결과: 보이는 모드의 반대로 가되, 시스템 설정과 같은 쪽이면 auto 로 돌아간다."""
+        for t, system, want_mode, want_next in [
+            ("auto", "dark", "dark", "light"), ("auto", "light", "light", "dark"),
+            ("light", "dark", "light", "auto"), ("dark", "light", "dark", "auto"),
+            ("light", "light", "light", "dark"), ("dark", "dark", "dark", "light"),
+        ]:
+            r = self._run({}, f"[modeState('{t}', '{system}').mode, nextTheme('{t}', '{system}')]")
+            self.assertEqual(r, [want_mode, want_next], (t, system))
+        # 연속 클릭: 시스템 다크에서 auto -> light -> auto -> light
+        seq = self._run({}, "(() => { let c = 'auto'; const out = []; for (let i = 0; i < 3; i++) { c = nextTheme(c, 'dark'); out.push(c); } return out; })()")
+        self.assertEqual(seq, ["light", "auto", "light"])
+        # 시스템 라이트에서 auto -> dark -> auto
+        self.assertEqual(self._run({}, "(() => { let c = 'auto'; const out = []; for (let i = 0; i < 2; i++) { c = nextTheme(c, 'light'); out.push(c); } return out; })()"), ["dark", "auto"])
+
+    def test_mode_label_names_target_and_state(self):
+        for t, system, want in [
+            ("auto", "dark", "라이트 모드로 전환 (시스템 설정을 따름)"),
+            ("auto", "light", "다크 모드로 전환 (시스템 설정을 따름)"),
+            ("light", "dark", "다크 모드로 전환 (라이트로 고정)"),
+            ("dark", "light", "라이트 모드로 전환 (다크로 고정)"),
+        ]:
+            self.assertEqual(self._run({}, f"modeState('{t}', '{system}').label"), want)
+
+
 class FactionThemeTests(unittest.TestCase):
     """진영 색(호드) 변형: 기본(속성 없음)은 얼라이언스 그대로, 호드 CSS 의 토큰 누락·대비·자산 경로 검사."""
 
@@ -576,8 +659,8 @@ class FactionThemeTests(unittest.TestCase):
         mode = re.search(r'<button type="button" class="mode-btn" id="mode"[^>]*>(.*?)</button>', h, re.S)
         self.assertIsNotNone(mode)
         tag = mode.group(0)
-        self.assertIn('aria-label="라이트 모드로 전환"', tag)
-        self.assertIn('title="라이트 모드로 전환"', tag)
+        self.assertIn('aria-label="라이트 모드로 전환 (시스템 설정을 따름)"', tag)
+        self.assertIn('title="라이트 모드로 전환 (시스템 설정을 따름)"', tag)
         self.assertEqual(len(re.findall(r'<svg class="mode-(?:sun|moon)"[^>]*aria-hidden="true"', tag)), 2)   # 해, 달 아이콘
         self.assertNotRegex(re.sub(r"<svg.*?</svg>", "", mode.group(1), flags=re.S).strip(), r"\S")   # 버튼 안에 글자 없음
         self.assertNotIn(">색상<", h)
@@ -585,23 +668,26 @@ class FactionThemeTests(unittest.TestCase):
         self.assertNotIn("style=", h)   # CSP style-src 'self'
         # 표시 값은 JS 가 넣는다: 라벨/aria/title 문구, 해석된 진영 표시
         self.assertIn("COLOR_CHOICES = [['auto', '자동'], ['horde', '호드'], ['alliance', '얼라이언스']]", self.js)
-        self.assertIn("b.textContent = `${label} (${FACTION_NAME[faction]})`", self.js)   # "자동 (호드)"
-        self.assertIn("b.setAttribute('aria-checked', on ? 'true' : 'false')", self.js)
-        self.assertIn("b.tabIndex = on ? 0 : -1", self.js)
+        self.assertIn("`${label} (${FACTION_NAME[autoFaction]})`", self.js)   # "자동 (호드)": 자동이 고를 진영
+        self.assertIn("const autoFaction = resolveColor('auto').faction;", self.js)
+        self.assertIn("b.setAttribute('aria-checked', it.checked ? 'true' : 'false')", self.js)
+        self.assertIn("b.tabIndex = it.checked ? 0 : -1", self.js)
+        self.assertIn("b.textContent = it.text", self.js)
+        self.assertNotRegex(self.js, r"b\.setAttribute\('aria-label'")   # 접근 가능한 이름은 보이는 글자 그대로(WCAG 2.5.3)
         for k in ("ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp", "Home", "End"):
             self.assertIn(f"'{k}'", self.js)
-        self.assertIn("`${next} 모드로 전환`", self.js)
+        self.assertIn("`${next} 모드로 전환 (${state})`", self.js)
         self.assertNotIn("눌러서 바꿉니다", self.js)
 
     def test_mode_button_keeps_saved_theme_semantics(self):
         """라이트/다크 저장값(wowf-theme)은 auto|light|dark 그대로. 누르면 반대 모드, 시스템 설정과 같아지면 auto 로 돌아간다."""
         js = self.js
         self.assertEqual(js.count("localStorage.setItem('wowf-theme', cur)"), 1)
-        self.assertIn("const THEMES = [['auto', '자동'], ['light', '밝게'], ['dark', '어둡게']]", js)
-        self.assertIn("cur = target === systemMode() ? 'auto' : target;", js)
+        self.assertIn("const THEME_KEYS = ['auto', 'light', 'dark']", js)
+        self.assertIn("cur = nextTheme(cur, systemMode());", js)
         self.assertIn("window.matchMedia('(prefers-color-scheme: light)')", js)
         self.assertIn("if (t === 'auto') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', t);", js)
-        self.assertIn("if (!THEMES.some(([k]) => k === cur)) cur = 'auto';", js)   # 알 수 없는 저장값은 auto
+        self.assertIn("if (!THEME_KEYS.includes(cur)) cur = 'auto';", js)   # 알 수 없는 저장값은 auto
         # 색 선택 저장값 키와 값은 그대로(wowf-faction: auto|alliance|horde)
         self.assertIn("COLOR_KEY = 'wowf-faction'", js)
         self.assertIn("COLOR_CHOICES.some(([k]) => k === v) ? v : 'auto'", js)
@@ -611,6 +697,9 @@ class FactionThemeTests(unittest.TestCase):
         import re
         self.assertIn('.mode-btn[data-mode="dark"] .mode-sun, .mode-btn[data-mode="light"] .mode-moon { display: none; }', self.wow)
         self.assertNotIn("data-faction", self.wow)
+        self.assertRegex(self.wow, r"\.seg-btn:first-child \{[^}]*\bwidth: 116px;")   # 고정 폭(min-width 아님): 자동 (얼라이언스) 약 110px 가 들어간다
+        self.assertRegex(self.wow, r"\.seg-btn:focus-visible \{ outline: 2px dotted #fff3b0;")   # 상단 바 위 밝은 포커스 링
+        self.assertNotIn(".icon-btn", self.wow + self.horde)   # 쓰이지 않는 선택자 잔재 없음
         sel = re.search(r'\.seg-btn\[aria-checked="true"\] \{ background: linear-gradient\((#\w+), (#\w+)\); color: (#\w+);', self.wow)
         hov = re.search(r'\.seg-btn\[aria-checked="true"\]:hover \{ background: linear-gradient\((#\w+), (#\w+)\)', self.wow)
         self.assertIsNotNone(sel)

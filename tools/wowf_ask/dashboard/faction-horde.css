@@ -226,8 +226,8 @@
 
 /* ---- 토큰으로 못 닿는 하드코딩 색의 덮어쓰기 (구조는 그대로, 색만) ----
    버튼 호버/눌림, 보조 버튼, 켜진 토글, 스크롤바 호버는 wow.css 에 색이 직접 적혀 있어 여기서 토큰으로 바꿔 칠한다. */
-:root[data-faction="horde"] .icon-btn:hover, :root[data-faction="horde"] .btn:hover { background: linear-gradient(var(--btn-hov-hi), var(--btn-hov-lo)); color: var(--btn-ink); }
-:root[data-faction="horde"] .icon-btn:active, :root[data-faction="horde"] .btn:active { background: linear-gradient(var(--btn-lo), var(--btn-act)); }
+:root[data-faction="horde"] .btn:hover { background: linear-gradient(var(--btn-hov-hi), var(--btn-hov-lo)); color: var(--btn-ink); }
+:root[data-faction="horde"] .btn:active { background: linear-gradient(var(--btn-lo), var(--btn-act)); }
 :root[data-faction="horde"] .btn-ghost { background: linear-gradient(var(--ghost-hi), var(--ghost-lo)); color: var(--ghost-ink); }
 :root[data-faction="horde"] .btn-ghost:hover { background: linear-gradient(var(--ghost-hov-hi), var(--ghost-hov-lo)); color: var(--ghost-ink); }
 :root[data-faction="horde"] .toggle[aria-pressed="true"] { background: linear-gradient(var(--tog-hi), var(--tog-lo)); color: var(--tog-ink); border-color: var(--tog-edge); }

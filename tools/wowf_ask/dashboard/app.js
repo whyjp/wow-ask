@@ -12,6 +12,7 @@
   //   data-race: 종족을 알 때만 달린다(자동일 때). 종족별 CSS 는 후속 작업(feat/race-theme 병합 뒤)이 data-race 로 얹는다. 지금은 CSS 가 없다.
   // 값 우선순위(자동): 유저 캐릭터의 종족 -> 진영 -> 얼라이언스. 수동 선택(얼라이언스, 호드)이면 종족은 쓰지 않는다.
   // localStorage 에는 선택값과, 자동용으로 마지막에 본 진영·종족 토큰(캐릭터명 아님)만 둔다. 접근은 모두 try/catch.
+  // @pure-start color  (test_dashboard.py 가 이 구간을 node 로 실행해 검사한다. DOM 을 쓰지 않는다. localStorage 는 lsGet/lsSet/lsDel 만 거친다)
   const COLOR_CHOICES = [['auto', '자동'], ['horde', '호드'], ['alliance', '얼라이언스']];   // 화면의 테마 선택 순서. 종족별 선택 항목은 후속 작업에서 여기에 더한다
   const COLOR_KEY = 'wowf-faction';             // 선택값 auto|alliance|horde
   const FACTION_SEEN_KEY = 'wowf-faction-seen'; // alliance|horde
@@ -42,6 +43,13 @@
     const faction = race ? RACE_FACTION[race] : seen === 'horde' ? 'horde' : 'alliance';
     return { faction, race };
   }
+  // 테마 선택 항목(표시용). 고른 항목은 checked, `자동` 항목의 글자는 자동이 실제로 고를 진영을 붙인다("자동 (호드)").
+  // 자동이 고를 진영은 지금 적용된 진영(수동 선택 포함)이 아니라 항상 resolveColor('auto') 의 값이다.
+  function colorItems(choice) {
+    const autoFaction = resolveColor('auto').faction;
+    return COLOR_CHOICES.map(([key, label]) => ({ key, text: key === 'auto' ? `${label} (${FACTION_NAME[autoFaction]})` : label, checked: key === choice }));
+  }
+  // @pure-end color
   function applyColor(choice) {
     const { faction, race } = resolveColor(choice);
     const root = document.documentElement;
@@ -51,26 +59,21 @@
     if (fav && fav.getAttribute('href') !== FACTION_ICON[faction]) fav.setAttribute('href', FACTION_ICON[faction]);
     const logo = document.querySelector('.brand-logo');
     if (logo && logo.getAttribute('src') !== FACTION_ICON[faction]) logo.setAttribute('src', FACTION_ICON[faction]);
-    renderColorControl(choice, faction);
+    renderColorControl(choice);
   }
-  // 테마 선택(자동 | 호드 | 얼라이언스) 표시. 고른 항목은 aria-checked, 자동이면 실제로 해석된 진영을 라벨에 같이 보인다("자동 (호드)").
-  function renderColorControl(choice, faction) {
+  // 테마 선택(자동 | 호드 | 얼라이언스) 표시. 고른 항목은 aria-checked, 글자는 colorItems 가 정한다.
+  function renderColorControl(choice) {
     const group = document.getElementById('faction');
     if (!group) return;
+    const items = new Map(colorItems(choice).map((it) => [it.key, it]));
     group.querySelectorAll('.seg-btn').forEach((b) => {
       const key = b.getAttribute('data-choice');
-      const on = key === choice;
-      const label = (COLOR_CHOICES.find(([k]) => k === key) || [key, key])[1];
-      b.setAttribute('aria-checked', on ? 'true' : 'false');
-      b.tabIndex = on ? 0 : -1;
-      if (key === 'auto') {
-        b.textContent = `${label} (${FACTION_NAME[faction]})`;
-        b.setAttribute('aria-label', `${label}, 지금은 ${FACTION_NAME[faction]}`);
-        b.title = '자동: 가장 최근 질문의 캐릭터 종족을 따르고, 없으면 진영, 그것도 없으면 얼라이언스 색입니다.';
-      } else {
-        b.textContent = label;
-        b.title = `${label} 색으로 고정`;
-      }
+      const it = items.get(key);
+      if (!it) return;
+      b.setAttribute('aria-checked', it.checked ? 'true' : 'false');
+      b.tabIndex = it.checked ? 0 : -1;
+      b.textContent = it.text;   // 접근 가능한 이름은 보이는 글자 그대로(aria-label 을 따로 두지 않는다)
+      b.title = key === 'auto' ? '자동: 가장 최근 질문의 캐릭터 종족을 따르고, 없으면 진영, 그것도 없으면 얼라이언스 색입니다.' : `${it.text} 색으로 고정`;
     });
   }
   // 자동 판별 값을 갱신한다. 모르는 값은 무시한다. 부르는 곳은 두 군데뿐이다: SSE answer(onAnswer)와 시작할 때 가장 최근 끝난 질문 조회.
@@ -2820,7 +2823,7 @@
   }
 
   // ------------------------------------------------------------------ 테마
-  const THEMES = [['auto', '자동'], ['light', '밝게'], ['dark', '어둡게']];
+  const THEME_KEYS = ['auto', 'light', 'dark'];   // wowf-theme 의 값
   function loadTheme() {
     try { return localStorage.getItem('wowf-theme') || 'auto'; } catch (_) { return 'auto'; }
   }
@@ -2829,28 +2832,36 @@
     if (t === 'auto') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', t);
     renderModeButton(t);
   }
-  // 라이트/다크 아이콘 버튼. 지금 보이는 모드를 아이콘(다크=달, 라이트=해)으로 보이고, 라벨은 눌렀을 때 가는 쪽을 말한다.
+  // 라이트/다크 아이콘 버튼. 지금 보이는 모드를 아이콘(다크=달, 라이트=해)으로 보이고, 라벨은 눌렀을 때 가는 쪽과 지금 상태를 말한다.
   // 저장값은 auto(시스템 설정 따름)|light|dark. 처음에는 auto 이고, 누르면 반대 모드로 바뀐다.
   // 바뀐 쪽이 시스템 설정과 같으면 auto 로 돌아가 시스템을 다시 따른다(그래서 아이콘 버튼 하나로 자동으로 돌아올 수 있다).
+  // 그래서 시스템 설정과 같은 모드로의 고정은 따로 없다(그 모드가 곧 자동이다). 상태는 라벨에 보인다.
+  // @pure-start mode  (test_dashboard.py 가 이 구간을 node 로 실행해 검사한다. 시스템 모드는 인자로 받는다)
+  function shownMode(t, system) { return t === 'light' || t === 'dark' ? t : system; }
+  function nextTheme(t, system) { const target = shownMode(t, system) === 'dark' ? 'light' : 'dark'; return target === system ? 'auto' : target; }
+  function modeState(t, system) {
+    const mode = shownMode(t, system);
+    const next = mode === 'dark' ? '라이트' : '다크';
+    const state = t === 'light' ? '라이트로 고정' : t === 'dark' ? '다크로 고정' : '시스템 설정을 따름';
+    return { mode, label: `${next} 모드로 전환 (${state})` };
+  }
+  // @pure-end mode
   const lightMQ = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
   function systemMode() { return lightMQ && lightMQ.matches ? 'light' : 'dark'; }
-  function shownMode(t) { return t === 'light' || t === 'dark' ? t : systemMode(); }
   function renderModeButton(t) {
     const btn = $('mode');
     if (!btn) return;
-    const mode = shownMode(t);
-    const next = mode === 'dark' ? '라이트' : '다크';
+    const { mode, label } = modeState(t, systemMode());
     btn.setAttribute('data-mode', mode);
-    btn.setAttribute('aria-label', `${next} 모드로 전환`);
-    btn.title = `${next} 모드로 전환${t === 'auto' ? ' (지금은 시스템 설정을 따름)' : ''}`;
+    btn.setAttribute('aria-label', label);
+    btn.title = label;
   }
   function initTheme() {
     let cur = loadTheme();
-    if (!THEMES.some(([k]) => k === cur)) cur = 'auto';
+    if (!THEME_KEYS.includes(cur)) cur = 'auto';
     applyTheme(cur);
     $('mode').addEventListener('click', () => {
-      const target = shownMode(cur) === 'dark' ? 'light' : 'dark';
-      cur = target === systemMode() ? 'auto' : target;
+      cur = nextTheme(cur, systemMode());
       try { localStorage.setItem('wowf-theme', cur); } catch (_) { /* 저장 못 해도 이번 창에는 적용 */ }
       applyTheme(cur);
     });
