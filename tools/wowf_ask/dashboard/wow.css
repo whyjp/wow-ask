@@ -306,3 +306,10 @@ body { --page-w: 1240px; }   /* 모든 보기가 같은 폭의 본문 틀을 쓴
   #running { min-width: 0; }
   .topbar { gap: 8px 12px; padding: 0 12px; }
 }
+
+/* 보기(탭)를 바꾸면 페이지를 새로 읽는다. 문서 간 전환으로 새 페이지 첫 그림까지 이전 화면을 붙들고,
+   상단 줄(.head)은 제자리에 둬 번쩍임을 없앤다(미지원 브라우저는 그냥 새로 읽음). 기본 전체 크로스페이드는 끈다. */
+@view-transition { navigation: auto; }
+.head { view-transition-name: head; }
+::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0s; }
+::view-transition-group(head), ::view-transition-old(head), ::view-transition-new(head) { animation-duration: 0s; }
