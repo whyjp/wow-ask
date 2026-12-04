@@ -230,6 +230,23 @@ class ApiTest(unittest.TestCase):
                   "/static/assets/sub/divider.svg", "/static/assets/..%5Capp.js", "/static/assets%2Fdivider.svg/x"):
             self.assertEqual(self.e.get(p)[0].status, 404, p)
 
+    def test_static_cache_headers_and_304(self):
+        """화면 코드는 ETag 재검증(no-cache), 글꼴·에셋은 1시간 캐시, 같은 ETag 로 다시 물으면 304(탭 전환마다 재다운로드하지 않음)."""
+        r, _ = self.e.get("/static/app.js")
+        self.assertEqual(r.getheader("Cache-Control"), "no-cache")
+        self.assertTrue(r.getheader("ETag"))
+        r, _ = self.e.get("/static/assets/fonts/F.subset.woff2")
+        self.assertEqual(r.getheader("Cache-Control"), "max-age=3600")
+        etag = r.getheader("ETag")
+        c = http.client.HTTPConnection("127.0.0.1", self.e.port, timeout=5)
+        c.putrequest("GET", "/static/assets/fonts/F.subset.woff2", skip_host=True, skip_accept_encoding=True)
+        c.putheader("Host", f"127.0.0.1:{self.e.port}")
+        c.putheader("If-None-Match", etag)
+        c.endheaders()
+        r2 = c.getresponse()
+        self.assertEqual((r2.status, r2.read()), (304, b""))
+        c.close()
+
     def test_real_static_links_resolve(self):
         """index.html·CSS 가 가리키는 /static/ 파일이 실제 dashboard/ 에 있고 서버 이름 규칙을 통과한다."""
         import re

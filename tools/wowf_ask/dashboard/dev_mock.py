@@ -974,6 +974,20 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _static_file(self, path, ctype, long_cache):
+        """실서버(dashboard_server._static)와 같은 캐시 규칙: 화면 코드는 ETag 재검증, 에셋·글꼴은 1시간."""
+        data = path.read_bytes()
+        etag = '"%x-%x"' % (path.stat().st_mtime_ns, len(data))
+        cc = "max-age=3600" if long_cache else "no-cache"
+        if self.headers.get("If-None-Match") == etag:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", cc)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        self._send(200, data, ctype, extra={"Cache-Control": cc, "ETag": etag})
+
     def _json(self, obj, code=200):
         self._send(code, json.dumps(obj, ensure_ascii=False).encode(), "application/json; charset=utf-8")
 
@@ -990,15 +1004,15 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         p = u.path
         if p == "/":
-            return self._send(200, (HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
+            return self._static_file(HERE / "index.html", "text/html; charset=utf-8", False)
         if p.startswith("/static/"):
             name = p[len("/static/"):]
             if name in STATIC:
-                return self._send(200, (HERE / name).read_bytes(), STATIC[name])
+                return self._static_file(HERE / name, STATIC[name], False)
             if re.fullmatch(r"assets/[A-Za-z0-9_-]+\.svg", name) and (HERE / name).is_file():
-                return self._send(200, (HERE / name).read_bytes(), "image/svg+xml")
+                return self._static_file(HERE / name, "image/svg+xml", True)
             if re.fullmatch(r"assets/fonts/[A-Za-z0-9_.-]+\.woff2", name) and (HERE / name).is_file():
-                return self._send(200, (HERE / name).read_bytes(), "font/woff2")
+                return self._static_file(HERE / name, "font/woff2", True)
             return self._send(404, b"not found", "text/plain")
         if p == "/api/icon" and "p" not in parse_qs(u.query):
             # fileID 아이콘(실서버: iconstore → wago /api/casc → PNG). ?f=fileID, ?i=itemID, ?s=spellID 중 하나
