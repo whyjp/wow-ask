@@ -522,6 +522,8 @@ def transform(raw: dict, log=print) -> dict:
             "level_min": _int(at(r, fn["minLevel"])), "level_max": _int(at(r, fn["maxLevel"])),
             "rank": _int(at(r, fn["rank"])), "zone_id": zone, "ui_map_id": zr.resolve(zone)[0],
             "friendly_to": _str(at(r, fn["friendlyToFaction"])), "npc_flags": _int(at(r, fn["npcFlags"])),
+            # FactionTemplate ID(QuestieDB factionID). 평판 할인 대상 진영을 찾는 데 쓴다(faction_templates.faction_id)
+            "faction_template": _int(at(r, fn["factionID"])) if "factionID" in fn else None,
             "quest_starts": json.dumps(_ids(at(r, fn["questStarts"]))),
             "quest_ends": json.dumps(_ids(at(r, fn["questEnds"]))),
         })
@@ -611,7 +613,7 @@ CREATE TABLE quests(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, level IN
   source_item_id INTEGER, reward_items TEXT, origin TEXT, layers TEXT, repeatable INTEGER);
 CREATE TABLE npcs(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, subname_ko TEXT, subname_en TEXT,
   level_min INTEGER, level_max INTEGER, rank INTEGER, zone_id INTEGER, ui_map_id INTEGER, friendly_to TEXT,
-  npc_flags INTEGER, quest_starts TEXT, quest_ends TEXT, origin TEXT, layers TEXT);
+  npc_flags INTEGER, quest_starts TEXT, quest_ends TEXT, origin TEXT, layers TEXT, faction_template INTEGER);
 CREATE TABLE items(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, quality INTEGER, icon_file_id INTEGER,
   item_level INTEGER, required_level INTEGER, class_id INTEGER, subclass_id INTEGER, start_quest INTEGER,
   npc_drops TEXT, object_drops TEXT, item_drops TEXT, vendors TEXT, quest_rewards TEXT, teaches_spell INTEGER,
