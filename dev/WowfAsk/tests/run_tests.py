@@ -2254,6 +2254,7 @@ def sc_rpc_rules():
     vectors = [(api, args) for api, _entry, args, _ok, _why in tac.CASES]
     vectors += [(api, []) for api in tac.BLOCK_EXAMPLES.values()]
     vectors += [(api, args) for api, args in RULE_VECTORS]
+    vectors += [(api, args) for api, args in tac.IDENT_REPRO]
     deny_sample = sorted(deny)[:: max(1, len(deny) // 12)]
     vectors += [(api, []) for api in deny_sample] + [(api, ["target"]) for api in deny_sample[:3]]
 
@@ -2287,8 +2288,37 @@ def sc_rpc_rules():
           and U(A(m).RpcAllowed(L("C_Foo.GetGuildX"), None, 0)[1]) == "blocked:GetGuild")
     check("rpc_rules: Query/RpcDeny.lua 상수 = deny_extra.json (guid_or_player 적용 확인)", len(deny) == 0 or (
         n_deny >= len(deny_sample) and len(m.to_py(m.g.WowfAsk.RPC_DENY)) == len(deny)), f"{n_deny} {len(deny)}")
+    check("rpc_rules: CVar 허용 목록 Lua(A.RPC_CVAR_ALLOW) == Python(CVAR_ALLOW)",
+          {U(k) for k in m.to_py(m.g.WowfAsk.RPC_CVAR_ALLOW)} == set(api_catalog.CVAR_ALLOW))
+    check("rpc_rules: 식별 낱말 Lua(A.RPC_IDENT_NAME_WORDS) == Python(IDENT_NAME_WORDS)",
+          [U(x) for x in m.to_py(m.g.WowfAsk.RPC_IDENT_NAME_WORDS).values()] == list(api_catalog.IDENT_NAME_WORDS))
+    check("rpc_rules: Query/RpcDeny.lua RPC_DENY_IDENT == api_deny_ident.json == api_catalog.IDENT_DENY",
+          {U(k) for k in m.to_py(m.g.WowfAsk.RPC_DENY_IDENT)} == set(api_catalog.IDENT_DENY) and len(api_catalog.IDENT_DENY) > 0)
+    bad_id = []
+    for api, args in tac.IDENT_REPRO:
+        lr = A(m).RpcAllowed(L(api), lua_arg(m, args), len(args))
+        pr = api_catalog.is_allowed(api, None, args)
+        pe = api_catalog.is_allowed(api, {"flags": {"environment": "All"}, "args": []}, args)
+        if lr[0] or pr[0] or pe[0] or U(lr[1]).startswith("arg_"):
+            bad_id.append((api, U(lr[1]), pr, pe))
+    check("rpc_rules: 애드온 시험 재현 목록 IDENT_REPRO_RPC == test_api_catalog.IDENT_REPRO", IDENT_REPRO_RPC == tac.IDENT_REPRO)
+    check(f"rpc_rules: 재검수 재현 {len(tac.IDENT_REPRO)}개 Lua 거부(denied 계열) + Python 카탈로그 있음/없음 거부", not bad_id and len(tac.IDENT_REPRO) == 19, str(bad_id))
     allowed = sum(1 for api, args in vectors if api_catalog.is_allowed(api, None, args)[0])
     check("rpc_rules: 표에 허용·거부가 모두 있음", 5 < allowed < len(vectors) - 5, str(allowed))
+
+
+# 재검수 재현 목록(test_api_catalog.IDENT_REPRO 와 같은 내용, 카탈로그 없는 애드온 시험용)
+IDENT_REPRO_RPC = [
+    ("C_AutoComplete.GetAutoCompleteResults", ["a", 10, 0, False, 0, 0]), ("GetAutoCompleteResults", ["a", 0, 0, 10]),
+    ("C_PaperDollInfo.GetInspectGuildInfo", ["player"]), ("GetInspectGuildInfo", ["player"]),
+    ("C_AutoComplete.GetAutoCompleteRealms", []),
+    ("C_LFGList.GetSearchResultLeaderInfo", [1]), ("C_LFGList.GetSearchResultPlayerInfo", [1, 1]),
+    ("C_LFGList.GetApplicantMemberInfo", [1, 1]), ("C_LFGList.GetActiveEntryInfo", []),
+    ("C_MythicPlus.GetWeeklyBestForMap", [375]), ("C_MythicPlus.GetSeasonBestForMap", [375]),
+    ("C_HousingNeighborhood.GetNeighborhoodMapData", []), ("GetRealmID", []), ("GetNativeRealmID", []),
+    ("GetArenaTeamRosterInfo", [1, 1]),
+    ("GetEquipmentSetInfo", [1]), ("C_EquipmentSet.GetEquipmentSetInfo", [1]), ("C_EditMode.GetLayouts", []), ("GetGMTicket", []),
+]
 
 
 RPC_CALLS = [
@@ -2384,6 +2414,7 @@ def sc_rpc_guard():
              ("j7", "C_LootHistory.GetPlayerInfo", [1, 1]), ("j8", "GetMacroBody", [1]), ("j9", "GetChannelName", [1]),
              ("k1", "GetCVar", ["accountName"]), ("k2", "C_CVar.GetCVar", ["realmName"]), ("k3", "GetCVar", ["lastCharacterIndex"]),
              ("k4", "C_TooltipInfo.GetItemByID", [6948])]
+    ident += [(f"r{n}", api, args) for n, (api, args) in enumerate(IDENT_REPRO_RPC)]
     m, be = rpc_mock("rpc_default", calls=calls, enabled=None)
     ask_click(m, "hunt")
     wait_idle(m)
@@ -2403,7 +2434,7 @@ def sc_rpc_guard():
         bad += [(i, rpc_result(bi, i)) for i, _, _ in grp if rpc_result(bi, i) != {"ok": False, "err": "denied"}]
         common(f"rpc_default_ident{k}", mi)
     check("rpc_default: 식별 계통(GUID, 렐름, 전체 이름, 길드, BNet, 공격대·전리품·소환·청원·누구·차단 목록 이름, 매크로, 채널, "
-          "식별 CVar, 툴팁)은 기본 켜짐에서도 err=denied", not bad and len(ident) == 19, str(bad))
+          "식별 CVar, 툴팁, 재검수 재현 19개)은 기본 켜짐에서도 err=denied", not bad and len(ident) == 38, str(bad))
     check("rpc_default: 사유 cvar_not_allowed(식별 CVar), blocked:C_TooltipInfo", U(A(m).RpcAllowed(L("GetCVar"), lua_arg(m, ["accountName"]), 1)[1]) == "cvar_not_allowed"
           and U(A(m).RpcAllowed(L("C_TooltipInfo.GetItemByID"), lua_arg(m, [6948]), 1)[1]) == "blocked:C_TooltipInfo"
           and A(m).RpcAllowed(L("GetCVar"), lua_arg(m, ["uiScale"]), 1)[0] is True)

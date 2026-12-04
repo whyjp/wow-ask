@@ -245,7 +245,7 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
 ## v6.0 게임 API 프록시 (계약 18.1, 18.2, 18.5)
 - **새 파일**: `Query/Rpc.lua`를 TOC(`State/State.lua` 다음, `UI/Kit.lua` 앞)에 추가했다. **클라이언트를 재시작해야 로드된다.**
 - **슬롯 풀 256**: `A.SLOT_COUNT = 256`(`WowfAskSlot001..256`)이다. HELLO는 `slots=256`, 남은 슬롯 표시는 `N/256`이다. 소진·복구 문구는 그대로다.
-- **설정**: 설정 창 기억 탭의 `게임 API 호출 허용`(`WowfAskDB.state.rpc`, 기본 켜짐)이다. 값이 없으면 켜짐이고, 사용자가 끈 값(`false`)이 저장돼 있으면 그 값을 쓴다(`A.RpcEnabled` = `rpc ~= false`). 켜져 있으면 Q에 `rpc=1`이 붙고, 미리보기에 `게임 API 호출 허용`이 나온다. 켜져 있어도 허용 규칙(`A.RpcAllowed`)을 통과한 읽기 전용 API만 실행한다. 식별 계통(공격대·전리품·소환·청원·누구·차단 목록 이름, 매크로, 채널, 툴팁)은 차단 목록으로, CVar는 허용 목록 `A.RPC_CVAR_ALLOW`로 거른다(계약 18.2). 켜져 있으면 폴링은 `A.RpcPollTimes()`(2, 5, 8, 11, 14초 뒤 일반 스케줄, 47회)를 쓴다. 꺼져 있으면 call 슬롯을 받아도 모두 `ok=0;err=denied`로 답하고 실행하지 않는다.
+- **설정**: 설정 창 기억 탭의 `게임 API 호출 허용`(`WowfAskDB.state.rpc`, 기본 켜짐)이다. 값이 없으면 켜짐이고, 사용자가 끈 값(`false`)이 저장돼 있으면 그 값을 쓴다(`A.RpcEnabled` = `rpc ~= false`). 켜져 있으면 Q에 `rpc=1`이 붙고, 미리보기에 `게임 API 호출 허용`이 나온다. 켜져 있어도 허용 규칙(`A.RpcAllowed`)을 통과한 읽기 전용 API만 실행한다. 식별 계통(공격대·전리품·소환·청원·누구·차단 목록 이름, 매크로, 채널, 툴팁 등)은 차단 접두, 조회 함수 이름의 식별 낱말(`ident_name`), 생성 목록 `RPC_DENY_IDENT`(`identity_field`)로, CVar는 허용 목록 `A.RPC_CVAR_ALLOW`로 거른다(계약 18.2, `tools/wowf_ask/API_RULES.md`). 목록 방식이라 새로 발견되는 식별 API가 통과할 수 있다 `[미검증]`. 켜져 있으면 폴링은 `A.RpcPollTimes()`(2, 5, 8, 11, 14초 뒤 일반 스케줄, 47회)를 쓴다. 꺼져 있으면 call 슬롯을 받아도 모두 `ok=0;err=denied`로 답하고 실행하지 않는다.
 - **허용 규칙**: `A.RpcAllowed(api, args, n)`. `tools/wowf_ask/api_catalog.py`의 `is_allowed(full, entry=None, args)`를 같은 순서로 옮겼다.
   - 검사 순서: 형식 → 금지 경로 → 이름 접두 → 차단 목록(전체 이름, 함수 이름 순) → Unit+Name → 인자(타입, 문자열 80자, 숫자 배열 20개, Unit 함수는 첫 인자가 player/pet, 다른 유닛·GUID 문자열 거부)
   - reason 문자열까지 같고, 테스트가 64개 입력 표로 Python 기준 구현과 대조한다.

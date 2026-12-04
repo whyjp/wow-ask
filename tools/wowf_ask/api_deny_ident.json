@@ -1,0 +1,17 @@
+[
+"C_ChallengeMode.GetChallengeCompletionInfo",
+"C_CombatText.GetActiveUnit",
+"C_EncounterWarnings.GetEditModeWarningInfo",
+"C_GamePad.GetConfig",
+"C_Housing.GetCurrentHouseInfo",
+"C_HousingNeighborhood.GetCornerstoneHouseInfo",
+"C_LootHistory.GetSortedDropsForEncounter",
+"C_LootHistory.GetSortedInfoForDrop",
+"C_NeighborhoodInitiative.GetInitiativeActivityLogInfo",
+"C_PlayerChoice.GetCurrentPlayerChoiceInfo",
+"C_RecruitAFriend.GetRAFInfo",
+"C_SecureTransfer.GetMailReceiveInfo",
+"C_SecureTransfer.GetMailSendInfo",
+"C_TransmogOutfitInfo.GetOutfitInfoByPlayerFacingIndex",
+"UnitRealmRelationship"
+]
