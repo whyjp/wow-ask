@@ -13,6 +13,7 @@ Core\Core.lua
 Core\Theme.lua
 Core\Meta.lua
 Core\Integrations.lua
+Core\LicenseData.lua
 Query\Query.lua
 Chat\Chat.lua
 Chat\MsgId.lua
@@ -31,6 +32,7 @@ UI\Scroll.lua
 UI\Launcher.lua
 UI\Memory.lua
 UI\Persona.lua
+UI\License.lua
 UI\Settings.lua
 UI\Ghost.lua
 UI\Threads.lua

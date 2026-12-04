@@ -1,8 +1,9 @@
--- WowfAsk UI/Settings: 설정 창. 탭 4개: 기본 / 페르소나 / 연동 / 기억. 창 하나(U.settings)에 탭 버튼 줄과 탭별 본문 프레임이 들어 있고, 한 번에 한 탭만 보인다.
+-- WowfAsk UI/Settings: 설정 창. 탭 5개: 기본 / 페르소나 / 연동 / 기억 / 라이선스. 창 하나(U.settings)에 탭 버튼 줄과 탭별 본문 프레임이 들어 있고, 한 번에 한 탭만 보인다.
 --   기본: 구역 목록(A.SettingsBasicSections)을 위에서 아래로 쌓는다. 지금은 '테마'(종족 색)와 '글꼴'. 새 구역은 목록에 { build, refresh } 를 하나 더하면 붙는다.
 --   페르소나: 연결 구멍 U.buildPersonaTab(parent) 하나. 함수가 없으면 안내 한 줄만 보인다.
 --   연동: 갓존슨, Questie, Leatrix Maps 체크박스. 켜기/끄기는 슬래시(/wask gj|questie|leatrix on|off)와 같은 저장소·함수(A.Integrations.SetEnabled/Enabled)를 쓴다(단일 진실).
 --   기억: UI/Memory.lua 가 본문을 채운다. 기억 탭은 이 창의 탭으로만 열린다(`/wask 설정 기억`).
+--   라이선스: UI/License.lua 가 본문(읽기 전용 목록)을 채운다. 항목은 Core/LicenseData.lua(생성 파일).
 -- 애드온이 없거나 꺼져 있어도 미리 설정할 수 있고, 나중에 애드온이 켜지면 그 설정이 적용된다.
 -- 보호 프레임이 아니므로 전투 중에도 열 수 있다. 외부 호출(감지)은 어댑터 안에서 pcall 로 격리된다.
 local A = WowfAsk
@@ -259,6 +260,28 @@ local function refreshIntegrations()
 end
 
 ---------------------------------------------------------------------------
+local TAB_FALLBACK_H = 120
+
+-- 라이선스 탭: 연결 함수가 오류를 내도 설정 창 전체를 못 만들지 않게 전용 상자(host)에 만들고, 오류면 상자를 숨기고 보고한 뒤 안내 한 줄만 보인다
+local function buildLicense(body)
+  local host = makeFrame("Frame", nil, body, {})
+  call(host, "SetPoint", "TOPLEFT", body, "TOPLEFT", 0, 0)
+  call(host, "SetSize", PW, TAB_FALLBACK_H)
+  local ok, ret = pcall(A.BuildLicenseTab, host)
+  if ok and type(ret) == "number" and ret == ret and ret > 0 then
+    call(host, "SetSize", PW, ret)
+    return ret
+  end
+  if not ok then A.ReportError(ret) end
+  call(host, "Hide")
+  U.licBody, U.licRows = nil, nil   -- 반쯤 만들어졌어도 새로고침이 건드리지 않게
+  local t = makeText(body, FONT_SMALL, "dim")
+  call(t, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -10)
+  call(t, "SetText", "라이선스 목록을 불러오지 못했습니다. NOTICE.md 에서 확인하세요.")
+  return TAB_FALLBACK_H
+end
+
+---------------------------------------------------------------------------
 -- 탭 목록 (순서 = 화면 순서). build(body) -> 본문 높이(닫기 줄 포함), refresh()
 ---------------------------------------------------------------------------
 local TAB_SPECS = {
@@ -266,12 +289,13 @@ local TAB_SPECS = {
   { id = "persona", label = "페르소나", build = buildPersona, refresh = refreshPersona },
   { id = "integrations", label = "연동", build = buildIntegrations, refresh = refreshIntegrations },
   { id = "memory", label = "기억", build = function(body) return A.BuildMemoryTab(body) end, refresh = function() A.RefreshMemory() end },
+  { id = "license", label = "라이선스", build = buildLicense, refresh = function() A.RefreshLicense() end },
 }
-local TAB_FALLBACK_H = 120
 
 -- 슬래시 인자(한글 이름, 영문 id) -> 탭 id. 모르면 nil
 local TAB_ALIAS = { ["기본"] = "basic", basic = "basic", ["페르소나"] = "persona", persona = "persona",
-  ["연동"] = "integrations", integrations = "integrations", ["기억"] = "memory", memory = "memory" }
+  ["연동"] = "integrations", integrations = "integrations", ["기억"] = "memory", memory = "memory",
+  ["라이선스"] = "license", ["라이센스"] = "license", license = "license", licenses = "license" }
 function A.SettingsTabId(s)
   return TAB_ALIAS[string.lower(tostring(s or ""))]
 end

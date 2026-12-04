@@ -62,6 +62,16 @@ def S(m):
     return m.g.WowfAsk.state
 
 
+def mock_w(s, size):
+    """mock_wow.py 의 글자 폭 모델(textW): ASCII 0.55 x 크기, 그 밖의 글자 1.0 x 크기. 글꼴 경로는 보지 않으므로 와스크 글꼴과 게임 글꼴의 실제 폭 차이는 시험하지 못한다([미검증], 게임 안에서 확인)."""
+    return sum(0.55 * size if ord(c) < 128 else size for c in (s or ""))
+
+
+def btn_text_w(btn):
+    """템플릿 버튼의 글자 폭: 버튼의 글자(_text, 대괄호 포함)를 버튼 글자 칸의 크기(_fs._size)로 잰다. (버튼 FontString 에는 _text 가 없어 _fs.GetStringWidth 는 항상 0 이다)"""
+    return mock_w(U(btn._text), btn._fs._size or 12)
+
+
 def text(fs):
     return U(fs._text) if fs is not None and fs._text is not None else ""
 
@@ -6764,7 +6774,7 @@ def sc_persona_tab():
     # 설정을 닫았다 열어도 칸이 거울과 같다
     m.slash("설정")
     m.slash("설정 페르소나")
-    check("persona_tab: 다시 열어도 같은 입력 화면(위젯 중복 없음)", m.g.rawequal(u.personaName, nm) and len(lua_list(u.setTabs)) == 4)
+    check("persona_tab: 다시 열어도 같은 입력 화면(위젯 중복 없음)", m.g.rawequal(u.personaName, nm) and len(lua_list(u.setTabs)) == 5)
     # 질문 없이 60초가 지나도 '서버에 저장됨'이 되지 않는다(확인은 서버 답 레코드로만)
     nm.SetText(nm, L("동료"))
     st.SetText(st, L("밝게"))
@@ -6874,7 +6884,7 @@ def tab_visible(u):
 
 
 def sc_settings_tabs():
-    print("[settings_tabs] 설정 창 탭 4개: 생성, 전환(표시/숨김), 연동 내용 보존, 페르소나 연결 구멍, 기억 탭과 기억 버튼, 슬래시 탭 지정, 높이, 재칠, 기본 탭 구역 목록")
+    print("[settings_tabs] 설정 창 탭 5개: 생성, 전환(표시/숨김), 연동 내용 보존, 페르소나 연결 구멍, 기억 탭과 기억 버튼, 라이선스 탭 연결, 슬래시 탭 지정, 높이, 재칠, 기본 탭 구역 목록")
     data = json.load(open(RACE_JSON, encoding="utf-8"))
     m = theme_mock("set_tabs", "Human", "Alliance")
     m.slash("")
@@ -6884,10 +6894,10 @@ def sc_settings_tabs():
           and m.g.WowfAskMemoryButton is None and not [f for f in lua_list(m.mock.frames) if f._type == "Button" and f._text == "기억"], str([f._name for f in lua_list(m.mock.frames) if f._type == "Button" and f._text == "기억"]))
     m.slash("설정")
     tabs = lua_list(u.setTabs)
-    check("settings_tabs: 탭 4개 기본, 페르소나, 연동, 기억 (id basic, persona, integrations, memory)",
-          [U(t.label) for t in tabs] == ["기본", "페르소나", "연동", "기억"] and tab_ids(u) == ["basic", "persona", "integrations", "memory"])
+    check("settings_tabs: 탭 5개 기본, 페르소나, 연동, 기억, 라이선스 (id basic, persona, integrations, memory, license)",
+          [U(t.label) for t in tabs] == ["기본", "페르소나", "연동", "기억", "라이선스"] and tab_ids(u) == ["basic", "persona", "integrations", "memory", "license"])
     check("settings_tabs: 처음엔 기본 탭만 보인다, 선택한 탭 버튼은 대괄호", u.setTab == "basic" and tab_visible(u) == ["basic"]
-          and [text(t.btn) for t in tabs] == ["[기본]", "페르소나", "연동", "기억"], str([text(t.btn) for t in tabs]))
+          and [text(t.btn) for t in tabs] == ["[기본]", "페르소나", "연동", "기억", "라이선스"], str([text(t.btn) for t in tabs]))
     # 설정 창 안의 문구: "설정 >" 접두와 "화면" 표기가 없고 구역 제목은 테마 / 글꼴 / 연동 / 페르소나
     def under_settings(o):
         while o is not None:
@@ -7269,10 +7279,17 @@ def sc_font():
     # 안내 줄을 뺀 높이: 글꼴 구역 106(제목·상태 46 + 버튼 2 x 30), 기본 탭 본문 276, 창 312 (계약 36.1)
     check("font: 기본 탭 본문 276, 설정 창 312(글꼴 구역 106, 안내 줄 없음)", lua_list(u.setTabs)[0].h == 276 and u.setH == 312, f"{lua_list(u.setTabs)[0].h} {u.setH}")
     # 글꼴 버튼 문구는 버튼 폭 안(크기 13 기준, 양쪽 여백 20): 세로로 쌓아 전체 폭을 쓴다
-    fws = {k: u.fontBtns[k].btn._fs.GetStringWidth(u.fontBtns[k].btn._fs) for k in ("wask", "game")}
-    check("font: 글꼴 버튼 문구가 버튼 폭(PW - 24 = 516)에서 잘리지 않고 둘 다 폭 안, 상태 문구도 본문 폭 안",
-          all(w + 20 <= u.fontBtns[k].btn._w for k, w in fws.items()) and u.fontBtns.wask.btn._w == u.setW - 24
+    # 버튼 글자 폭은 버튼의 _text(선택되면 대괄호 포함)로 잰다. 두 글꼴 선택 상태(대괄호가 어느 쪽에 붙는지)를 모두 본다.
+    fws = {}
+    for pick in ("game", "wask", "game"):
+        u.fontBtns[pick].btn.Click(u.fontBtns[pick].btn)
+        for k in ("wask", "game"):
+            fws[(pick, k)] = btn_text_w(u.fontBtns[k].btn)
+    check("font: 글꼴 버튼 글자 폭이 0 이 아니고(재는 방법이 실제로 폭을 읽음) 문구 크기에 비례한다", all(w > 100 for w in fws.values()) and fws[("wask", "wask")] > fws[("game", "wask")], str(fws))
+    check("font: 글꼴 버튼 문구가 버튼 폭(PW - 24 = 516)에서 잘리지 않고(선택 대괄호 포함, 양쪽 여백 20) 둘 다 폭 안, 상태 문구도 본문 폭 안",
+          all(w + 20 <= u.fontBtns["wask"].btn._w for w in fws.values()) and u.fontBtns.wask.btn._w == u.setW - 24
           and u.fontStatus._w <= u.setW - 24 and all(w <= u.fontStatus._w for w in (u.fontStatus.GetStringWidth(u.fontStatus),)), str((fws, u.fontBtns.wask.btn._w)))
+    u.fontBtns["game"].btn.Click(u.fontBtns["game"].btn)   # 기본 선택으로 되돌린다
     wb, gb = u.fontBtns.wask.btn, u.fontBtns.game.btn
     check("font: 글꼴 버튼 둘은 세로로 쌓이고(기본인 전체 공통 글꼴이 위) 겹치지 않으며 종족 색 구역 아래에 있다",
           -wb._point[5] >= -gb._point[5] + gb._h and -gb._point[5] > u.themeBtnTop + 30, str((wb._point, gb._point, u.themeBtnTop)))
@@ -7779,6 +7796,184 @@ def sc_msg_id():
     common("msg_id_reload", m2)
 
 
+LIC_JSON = os.path.join(REPO_ROOT, "tools", "addon_licenses.json")
+
+
+def sc_license_tab():
+    print("[license_tab] 설정 > 라이선스 탭: 항목 수는 생성 데이터를 따름, 읽기 전용 출처 칸, 휠과 이전/다음 넘기기, 높이와 최소 창, 글자 폭, 확인 필요 표기, 슬래시")
+    data = json.load(open(LIC_JSON, encoding="utf-8"))
+    want = data["entries"]
+    N = len(want)   # 항목 수는 데이터가 정한다(NOTICE 절과 1:1)
+    m = theme_mock("lic_tab", "Human", "Alliance")
+    m.slash("")
+    u = A(m).ui
+    a = A(m)
+    lic = lua_list(a.LICENSES)
+    check("license_tab: 생성 데이터(Core/LicenseData.lua)의 항목이 JSON 과 같은 수와 순서", len(lic) == len(want) == N and [U(e.id) for e in lic] == [e["id"] for e in want],
+          str(([U(e.id) for e in lic], len(want))))
+    ids = [U(e.id) for e in lic]
+    check("license_tab: Wanted Sans, Leatrix, QuestieDB, wago, 갓존슨, 와스크 자체 항목이 있다", all(k in ids for k in ("wanted-sans", "leatrix", "questie", "wago", "godjohnson", "wask")), str(ids))
+    by = {U(e.id): e for e in lic}
+    check("license_tab: Wanted Sans = SIL OFL 1.1, 출처와 전문 위치(Fonts/OFL.txt) 포함", U(by["wanted-sans"].license) == "SIL OFL 1.1" and "wanteddev/wanted-sans" in U(by["wanted-sans"].src)
+          and any(U(f) == "WowfAsk/Fonts/OFL.txt" for f in lua_list(by["wanted-sans"].files)) and any(U(f).startswith("tools/") for f in lua_list(by["wanted-sans"].repo)))
+    check("license_tab: Leatrix = All Rights Reserved + '확인 필요', QuestieDB 도 '확인 필요'(NOTICE 의 단서를 그대로)", U(by["leatrix"].license) == "All Rights Reserved" and "확인 필요" in U(by["leatrix"].cond)
+          and by["leatrix"].check is True and "확인 필요" in U(by["questie"].cond) and by["questie"].check is True)
+    check("license_tab: 사용자 문구에 [미검증]/[추정]/[관찰]/칩 없음, 확인 필요는 사용자 말로", not any(w in U(getattr(e, f)) for e in lic for f in ("name", "use", "license", "cond", "tip") for w in ("[미검증]", "[추정]", "[관찰]", "칩")))
+    # 열기: 라이선스 탭은 다섯째, 본문 하나만 보인다
+    m.slash("설정 라이선스")
+    tabs = lua_list(u.setTabs)
+    check("license_tab: /wfa 설정 라이선스 -> 라이선스 탭(다섯째)이 열림, 본문 하나만 보임", u.settings._shown is True and u.setTab == "license" and tab_visible(u) == ["license"] and U(tabs[4].label) == "라이선스"
+          and text(tabs[4].btn) == "[라이선스]", str((u.setTab, tab_visible(u))))
+    rows = lua_list(u.licRows)
+    check(f"license_tab: 한 번에 4항목, 처음은 1-4 / {N}, 이전 버튼 꺼짐 다음 버튼 켜짐", len(rows) == 4 and text(u.licPos) == f"1-4 / {N}" and u.licPrev._enabled is False and u.licNext._enabled is not False and u.licOffset == 0, text(u.licPos))
+    def shown():
+        return [(text(r.name), text(r.lic), text(r.use), text(r.cond), U(r.src._text)) for r in rows if r.frame._shown]
+    first = shown()
+    check("license_tab: 첫 쪽 항목 = 이름, 라이선스, 쓰는 곳, 조건, 출처가 데이터와 일치", first == [(w["name"], w["license"], w["use"], w["cond"], w["src"]) for w in want[:4]], str(first[:1]))
+    # 읽기 전용 출처 칸: 고쳐도 되돌아가고, 포커스를 받으면 전체 선택
+    eb = rows[0].src
+    orig = U(eb._text)
+    eb.SetText(eb, L("고쳐 봄"))
+    check("license_tab: 출처 칸을 고쳐도 원래 문구로 되돌아간다(읽기 전용, 복사용)", U(eb._text) == orig, U(eb._text))
+    n0 = eb._highlighted or 0
+    eb._scripts.OnEditFocusGained(eb)
+    eb._scripts.OnEscapePressed(eb)
+    check("license_tab: 포커스를 받으면 전체 선택(HighlightText), ESC 로 포커스 해제", (eb._highlighted or 0) == n0 + 1 and eb._focus is False)
+    # 넘기기: 다음 버튼은 한 쪽(4)씩, 휠은 한 항목씩, 끝에서 멈춤(항목 수 N 에 따라 마지막 쪽은 앞 쪽과 겹칠 수 있다)
+    seen_names = [x[0] for x in first]
+    for _ in range(-(-N // 4) - 1):
+        u.licNext.Click(u.licNext)
+        seen_names += [x[0] for x in shown() if x[0] not in seen_names]
+    check(f"license_tab: 다음 버튼을 끝까지 -> {N}개 항목이 순서대로 모두 나온다(와스크 자체가 맨 앞, 조사만 한 원천이 맨 끝)", seen_names == [w["name"] for w in want] and seen_names[0].startswith("와스크") and "조사만" in seen_names[-1],
+          str(seen_names))
+    check(f"license_tab: 마지막 쪽 {N - 3}-{N} / {N}, 다음 버튼 꺼짐 이전 버튼 켜짐", text(u.licPos) == f"{N - 3}-{N} / {N}" and u.licNext._enabled is False and u.licPrev._enabled is not False, text(u.licPos))
+    u.licNext.Click(u.licNext)
+    check("license_tab: 끝에서 다음을 눌러도 그대로", u.licOffset == N - 4 and text(u.licPos) == f"{N - 3}-{N} / {N}")
+    u.licPrev.Click(u.licPrev)
+    check("license_tab: 이전 버튼은 한 쪽 뒤로", u.licOffset == N - 8 and text(u.licPos) == f"{N - 7}-{N - 4} / {N}", text(u.licPos))
+    r0 = rows[0].frame
+    r0._scripts.OnMouseWheel(r0, -1)
+    check("license_tab: 휠 아래로 -> 한 항목 앞으로", u.licOffset == N - 7 and text(u.licPos) == f"{N - 6}-{N - 3} / {N}", text(u.licPos))
+    u.licBody._scripts.OnMouseWheel(u.licBody, 1)
+    check("license_tab: 본문 위(휠 위로)도 같은 규칙, 한 항목 뒤로", u.licOffset == N - 8)
+    for _ in range(40):
+        r0._scripts.OnMouseWheel(r0, 1)
+    top_ok = u.licOffset == 0
+    for _ in range(40):
+        r0._scripts.OnMouseWheel(r0, -1)
+    check(f"license_tab: 휠은 처음과 끝에서 멈춘다(0, {N - 4})", top_ok and u.licOffset == N - 4, str(u.licOffset))
+    check("license_tab: 휠과 본문 모두 마우스 휠을 받는다(가림막 위에서도 동작하도록 자기 처리)", u.licBody._wheel is True and all(r.frame._wheel is True for r in rows))
+    # 높이: 최소 창 안, 목록과 아래 줄이 본문 안에서 겹치지 않음
+    t5 = tabs[4]
+    check("license_tab: 탭 본문 높이가 최소 창에 들어간다(64 + 탭 줄 36 + 본문 <= 520, 본문 <= 420)", 64 + 36 + t5.h <= a.MIN_H and t5.h <= 420 and u.setH == 36 + t5.h and u.settings._h == u.setH, f"{t5.h} {u.setH}")
+    ys = [-r.frame._point[5] for r in rows]
+    bottoms = [y + r.frame._h for y, r in zip(ys, rows)]
+    check("license_tab: 항목 4개가 위에서 아래로 쌓이고 겹치지 않으며 본문 안(닫기 줄 36 위)에 있다", all(bottoms[i] <= ys[i + 1] for i in range(3)) and bottoms[-1] + 16 + 4 <= t5.h - 36 and ys[0] > 30, str((ys, bottoms, t5.h)))
+    # 줄마다 안쪽 배치: 이름 < 쓰는 곳 < 조건 < 출처, 출처 입력칸은 행 안
+    r = rows[0]
+    rf = r.frame
+    check("license_tab: 행 안 배치(이름, 쓰는 곳, 조건, 출처 칸이 위에서 아래로 겹치지 않음, 행 높이 안)",
+          r.name._points[5] > r.use._points[5] > r.cond._points[5] > r.srcLabel._points[5] and -r.src._point[5] + r.src._h <= rf._h and r.src._w <= rf._w - 44 - 4, str((r.name._points, r.src._point, rf._h)))
+    # 글자 폭: 모든 항목을 넘겨 가며 실제 글자 칸의 폭(mock 모델)을 잰다. 두 글꼴 선택 모두에서(모델은 글꼴 경로를 보지 않으므로 실제 폭은 게임 안에서 확인 [미검증])
+    over = []
+    for font in ("game", "wask"):
+        m.slash("font " + font)
+        u.licOffset = 0
+        for off in range(0, N - 3):
+            u.licOffset = off
+            a.RefreshLicense()
+            for r in rows:
+                if not r.frame._shown:
+                    continue
+                nw, lw = r.name.GetStringWidth(r.name), r.lic.GetStringWidth(r.lic)
+                uw, cw = r.use.GetStringWidth(r.use), r.cond.GetStringWidth(r.cond)
+                sw = mock_w(U(r.src._text), r.src._size or 13)
+                if not (nw <= r.name._w and lw <= r.lic._w and nw + lw + 24 <= r.frame._w and uw <= r.use._w and cw <= r.cond._w and sw + 12 <= r.src._w):
+                    over.append((font, off, text(r.name), round(nw), round(lw), round(uw), round(cw), round(sw)))
+    check("license_tab: 모든 항목의 이름, 라이선스, 쓰는 곳, 조건, 출처가 칸 폭 안(와스크 글꼴/게임 글꼴 선택 모두, 이름+라이선스는 한 줄에 겹치지 않음)", not over, str(over[:3]))
+    # 안내문(두 줄 이내)과 아래 줄 한 줄
+    fs_all = [f for f in lua_list(m.mock.fstrings) if text(f) in (U(a.LICENSE_NOTE), U(a.LICENSE_FOOTER))]
+    note_fs = [f for f in fs_all if text(f) == U(a.LICENSE_NOTE)][0]
+    foot_fs = [f for f in fs_all if text(f) == U(a.LICENSE_FOOTER)][0]
+    check("license_tab: 안내문은 두 줄 이내, 아래 줄은 한 줄 폭 안", note_fs.GetStringWidth(note_fs) <= 2 * note_fs._w and foot_fs.GetStringWidth(foot_fs) <= foot_fs._w, str((note_fs.GetStringWidth(note_fs), note_fs._w)))
+    # 확인 필요 항목은 경고색 + 문구
+    m.slash("font game")
+    u.licOffset = 0
+    a.RefreshLicense()
+    pal = a.Theme.Current()[0]
+    warn = [round(x, 3) for x in (pal.warn[1], pal.warn[2], pal.warn[3])]
+    u.licOffset = 2
+    a.RefreshLicense()
+    qrow = [r for r in rows if text(r.name).startswith("QuestieDB")][0]
+    check("license_tab: 확인 필요 항목(QuestieDB)은 조건 줄이 경고색이고 문구에도 '확인 필요'", [round(x, 3) for x in list(qrow.cond._tc.values())[:3]] == warn and "확인 필요" in text(qrow.cond), str((qrow.cond._tc, warn)))
+    # 툴팁: 자세한 설명과 전문 위치
+    wrow = [r for r in rows if text(r.name) == "wago.tools DB2"][0]
+    wrow.frame._scripts.OnEnter(wrow.frame)
+    tt = [U(x) for x in lua_list(m.mock.tt)] if m.mock.tt is not None else []
+    check("license_tab: 항목에 마우스를 올리면 이름, 설명, 전문 위치(AddOns 폴더 안 WowfAskData/Licenses/Blizzard-WagoDB2.txt, 저장소 경로 줄 없음)",
+          any("text:wago.tools DB2" == x for x in tt) and any("전문 위치(AddOns 폴더 안):" in x and "WowfAskData/Licenses/Blizzard-WagoDB2.txt" in x and "dev/" not in x for x in tt)
+          and not any("저장소 경로" in x for x in tt), str(tt[:4]))
+    # 저장소에만 있는 전문(tools/...)은 '저장소 경로, 게임 폴더에는 없음' 으로 구분하고, 같은 항목 안에 둘이 섞이면 둘 다 적는다
+    ws = [r for r in rows if text(r.name) == "wowsims/forever"]
+    if not ws:
+        u.licOffset = 5
+        a.RefreshLicense()
+        ws = [r for r in rows if text(r.name) == "wowsims/forever"]
+    ws[0].frame._scripts.OnEnter(ws[0].frame)
+    tt2 = [U(x) for x in lua_list(m.mock.tt)]
+    check("license_tab: 저장소에만 있는 전문은 '전문 위치(저장소 경로, 게임 폴더에는 없음)' 로 구분", any("전문 위치(저장소 경로, 게임 폴더에는 없음):" in x and "tools/wowf_db/licenses/wowsims-forever-MIT.txt" in x for x in tt2)
+          and not any("AddOns 폴더 안" in x for x in tt2), str(tt2))
+    wk = by["wask"]
+    check("license_tab: 와스크 항목은 Leatrix 등 일부 원천이 아래 항목에 있음을 알리고 날짜 있는 사용자 결정 표현 없음, 끝 공백 없음, 전문 위치 둘(AddOns 폴더 + 저장소 LICENSE)",
+          "아래 항목" in U(wk.cond) and "Leatrix" in U(wk.tip) and "2026-12-03" not in U(wk.tip) and "사용자 결정" not in U(wk.tip) and U(wk.tip) == U(wk.tip).strip()
+          and list(map(U, lua_list(wk.repo))) == ["LICENSE"] and list(map(U, lua_list(wk.files))) == ["WowfAskData/Licenses/GPL-3.0.md"])
+    wg = by["wago"]
+    check("license_tab: wago 항목은 개인 사용 목적과 재배포 허락 미확인을 '확인 필요' 경고로 알림(저장소에 생성 데이터 없음과 사용자 PC 생성도 사실대로)",
+          wg.check is True and "확인 필요" in U(wg.cond) and "개인 사용 목적" in U(wg.cond) and "개인 사용 목적" in U(wg.tip) and "Data_*.lua" in U(wg.tip) and "저장소에는 생성 데이터를 올리지 않" in U(wg.tip)
+          and "저장소에 없음" not in U(wg.cond), U(wg.cond))
+    lw = by["llm-wiki"]
+    check("license_tab: LLM 위키 항목이 frontmatter 의 실제 출처(디시인사이드, 게임메카, wow.gg, Warcraft Tavern 등)를 포함", all(k in U(lw.tip) for k in ("디시인사이드", "게임메카", "wow.gg", "Warcraft Tavern", "인벤", "티스토리", "Warcraft Wiki")), U(lw.tip))
+    # 슬래시와 별칭
+    u.settings.Hide(u.settings)
+    m.slash("설정 라이센스")
+    c1 = u.setTab == "license"
+    m.slash("settings license")
+    c2 = u.settings._shown is False
+    m.slash("options license")
+    c3 = u.settings._shown is True and u.setTab == "license"
+    m.slash("설정 없는탭")
+    check("license_tab: /wfa 설정 라이선스·라이센스·license 로 열림(같은 탭이면 닫음), 알 수 없는 탭 안내에 라이선스 포함", c1 and c2 and c3 and "라이선스" in m.chat[-1] and "알 수 없는 탭입니다: 없는탭" in m.chat[-1], m.chat[-1])
+    # 다른 탭으로 갔다 와도 같은 쪽, 닫았다 열면 기본 탭, ESC
+    u.settings.Hide(u.settings)
+    m.slash("설정")
+    tabs[4].btn.Click(tabs[4].btn)
+    check("license_tab: 탭 버튼으로도 열리고 이전 쪽 위치(마지막으로 본 쪽)가 유지된다", u.setTab == "license" and tab_visible(u) == ["license"] and u.licOffset == 2, str(u.licOffset))
+    esc(m)
+    check("license_tab: ESC 로 닫힘(라이선스 탭 포함), 가림막도 사라짐", u.settings._shown is False and u.memShield._shown is False)
+    # 종족 색을 바꿔도(재칠) 그대로 동작
+    m.slash("설정 라이선스")
+    m.slash("종족색 노움")
+    check("license_tab: 종족 색을 바꿔도 목록이 유지되고 오류 없음", text(u.licPos) == f"3-6 / {N}" and tab_visible(u) == ["license"], text(u.licPos))
+    # 5개 탭 버튼이 설정 창 폭 안
+    right_edge = max(-t.btn._point[4] * 0 + t.btn._point[4] + t.btn._w for t in tabs)
+    check("license_tab: 탭 버튼 5개가 창 폭(540) 안에 겹침 없이 들어간다", right_edge <= u.setW and all(tabs[i].btn._point[4] + tabs[i].btn._w <= tabs[i + 1].btn._point[4] for i in range(4)), str(right_edge))
+    check("license_tab: 층 표 일치", not z_table_errors(m), str(z_table_errors(m)[:3]))
+    common("license_tab", m)
+    # 연결 함수가 오류를 내도 설정 창 전체는 만들어진다: 라이선스 탭만 안내 한 줄, 오류는 보고
+    mf = theme_mock("lic_fail", "Human", "Alliance")
+    mf.lua.execute(L("WowfAsk.BuildLicenseTab = function() error('lic boom') end"))
+    mf.slash("")
+    mf.slash("설정 라이선스")
+    uf, af = A(mf).ui, A(mf)
+    tabsf = lua_list(uf.setTabs)
+    check("license_tab: BuildLicenseTab 오류 -> 설정 창은 5개 탭으로 만들어지고 라이선스 탭은 안내 한 줄(높이 120), 오류는 A.errors 에 보고, 새로고침도 오류 없음",
+          uf.settings is not None and len(tabsf) == 5 and tabsf[4].h == 120 and uf.licBody is None and any("lic boom" in str(U(x)) for x in af.errors.values())
+          and any("불러오지 못했습니다" in text(f) for f in lua_list(mf.mock.fstrings)) and uf.setTab == "license" and uf.settings._shown is True, str((len(tabsf), uf.licBody, list(af.errors.values())[:2])))
+    mf.slash("설정 기본")
+    check("license_tab: 오류 뒤에도 다른 탭 전환과 새로고침이 동작", uf.setTab == "basic" and tab_visible(uf) == ["basic"])
+
+
+
 SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt_growth), ("cache", sc_cache),
              ("timeout", sc_timeout), ("error", sc_error), ("exhaust", sc_exhaust), ("reload", sc_reload),
              ("combat", sc_combat), ("api_missing", sc_api_missing), ("ask", sc_ask), ("meta_always", sc_meta_always),
@@ -7799,7 +7994,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
              ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules),
              ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard),
-             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step)]
+             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step), ("license_tab", sc_license_tab)]
 
 
 def main():

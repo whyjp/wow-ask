@@ -292,6 +292,8 @@ function F:SetFont(...) return FS.SetFont(self, ...) end
 function F:SetFontObject(o) self._fontObj = o end
 function F:ClearFocus() self._focus = false end
 function F:SetFocus() self._focus = true end
+function F:HighlightText() self._highlighted = (self._highlighted or 0) + 1 end
+function F:SetCursorPosition(p) self._cursor = p end
 -- CheckButton
 function F:SetChecked(v) self._checked = v and true or false end
 function F:GetChecked() return self._checked end
@@ -319,7 +321,7 @@ local ALLOWED = {
   ScrollFrame = { "SetScrollChild","SetVerticalScroll","GetVerticalScroll" },
   GameTooltip = { "SetOwner","ClearLines","SetHyperlink" },
   Button = { "Enable","Disable","IsEnabled","SetText","GetText","Click","RegisterForClicks","GetNormalTexture","GetPushedTexture","GetDisabledTexture","GetFontString","SetMotionScriptsWhileDisabled" },
-  EditBox = { "SetText","GetText","SetAutoFocus","SetMaxLetters","SetFont","SetFontObject","ClearFocus","SetFocus","Enable","Disable" },
+  EditBox = { "SetText","GetText","SetAutoFocus","SetMaxLetters","SetFont","SetFontObject","ClearFocus","SetFocus","Enable","Disable","HighlightText","SetCursorPosition" },
   CheckButton = { "SetChecked","GetChecked","Click","Enable","Disable" },
 }
 local metas = {}
