@@ -473,6 +473,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
   - `LICENSE`(blob `a448949f…`, 1573 B): MIT, `Copyright (c) 2026 OpenMap contributors`. 끝에 "이 라이선스는 OpenMap의 코드, 데이터 표, 도구에 적용되고 Blizzard 아트(텍스처, `art/edits/`)는 제외하며, 묶인 라이브러리는 각자의 라이선스를 따른다"는 단락이 붙는다. 사본은 `tools/wowf_db/licenses/OpenMap-MIT.txt`(바이트 그대로, blob sha 일치).
   - `OpenMap/Data/Forever/Levels.lua`(2312 B): `ns.MapLevels[uiMapID] = {min, max}` 42개.
   - `OpenMap/Data/Forever/Places.lua`(14797 B): `ns.MapPlaces.instances`(입구 그룹 31개, 항목 40개), `unplaced`(0개). 수송·보스·항로는 읽지 않는다.
+  - `OpenMap/Data/Forever/DungeonBosses.lua`(12198 B, 2026-12-04 같은 sha 에서 추가): 보스 위치 → 표 `dungeon_boss_places`(31.2절).
 - 상류 `[인용]`: `Levels.lua` 머리말은 "클라이언트 표에 레벨대가 없어 손으로 입력했고, 범위는 Warcraft Wiki의 'Zones by level (original)' 표를 따랐다(포에버 고유 지역은 각 지역 위키 문서 infobox)"고 적는다. 즉 **MIT로 배포된 파일의 내용이 위키 표를 옮긴 것**이다. 위키 문서 자체의 라이선스는 확인하지 않았다 `[미검증]`. 판단하지 않고 NOTICE.md에 같이 적었다.
 - `Places.lua` 머리말 `[인용]`: "게임 표(빌드 1.60.1.70245)에서 생성", 누락된 포에버 인스턴스/그룹 파인더 레벨은 빌드 1.60.1.70888에서 온다. 이 PC 클라이언트는 71139라 **원천 빌드와 다르다** `[관찰]`. 던전 레벨 숫자는 클라이언트 값이지만 포에버 서버 개방 여부는 아니다.
 - 이 커뮤니티 데이터는 도구 출력에서 `status: community`(공략/모딩 데이터, 포에버 클라이언트 확인 전)로 표시한다.
@@ -892,3 +893,48 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - **하네스**: `QUEST_HARNESS` 10번 문장(`acquire` 의 거래 가능·제작·드롭률로 빠른 길을 말하고 시세·경매장 관행은 출처 없이 단정하지 않는다). 1000자 상한 때문에 1~9번 일부 문구를 줄였다(의미 불변).
 - **일반화 수치(`[관찰]`, forever-db 2026.12.03.70 로컬 DB)**: 전체 아이템 32,280개 중 귀속을 아는 것 18,806개, 그중 거래 가능 40.6%. 수집 목표 아이템 1,248개 중 귀속을 아는 것 1,167개, 거래 가능 63개(5.4%). 대부분이 퀘스트 아이템(귀속 4)이라 경매장 지름길은 소수 퀘스트의 이야기다(수집 목표가 있는 퀘스트 1,424개 중 114개). 거래 가능한 목표 63개 중 제작 가능 24개(38%), 상점 판매 14개(22%), 최고 드롭률 20% 이하 21개(33%), 이 셋 중 하나라도 해당 39개(62%).
 - **한계**: 가격·시세 없음. 시세를 읽으려면 애드온이 게임 안에서 경매장 스캔 값(Auctionator 등 SavedVariables)을 읽는 별도 설계가 필요하다. 제작 재료의 거래 가능 여부는 재료 아이템을 `local_item` 으로 따로 본다.
+
+## 31. 던전 보스·몬스터 기술 조사와 `local_dungeon` 보스 사실·몬스터 목록 (사용자 요청 2026-12-04)
+
+요청: "던전 정보 도구에 던전 안에 등장하는 몬스터들의 기술도 데이터로 추가해 달라." 결론부터: **허용된 원천 어디에도 NPC→기술(주문) 연결이 없다**. 그래서 `npc_spells` 같은 표와 빌더는 만들지 않았다(고정할 원천이 없는 표는 지어낸 표가 된다). 구현한 것은 (1) 보스와 몬스터의 이름·레벨·등급·던전 지도 위 위치, (2) 기술이 없다는 사실의 명시와 확인 경로, (3) 하네스 한 문장이다.
+
+### 31.1 조사표 `[관찰]` (2026-12-04, 이 PC)
+
+| 후보 | 확인 방법과 결과 | 몬스터 기술 | 라이선스와 판정(docs/11 19절) |
+|---|---|---|---|
+| (a) wago DB2 빌드 1.60.1.71139 | 캐시한 `Creature`(189행: 이름·분류·종류·표시 id뿐), `DungeonEncounter`(보스 이름, `MapID`, 순서. NPC id 없음)를 열었다. 헤더 요청 4회(`CreatureSpellData`, `JournalEncounterSection`, `JournalEncounterCreature`는 "Table not found", `CreatureDisplayInfo`는 있으나 모델용). 앞서 `JournalInstance`, `JournalEncounter`도 없음(`data-source-matrix` 3.3절) | **없음** | 허용 원천(19.6 예외). 몬스터 주문은 서버 데이터라 클라이언트 표에 없는 것으로 보인다 |
+| (b) forever-db 릴리스 2026.12.03.70 | `forever.json.gz` 최상위 키 80개를 전부 열었다. `npc`는 5칸(이름, 직함, 최소·최대 레벨, 등급). `seen`은 NPC→{아이템 id: …}(키 2,604개가 전부 `items`에 있어 드롭 목격 집계). `ind`는 NPC→숫자 하나(239개 중 206개가 `item`의 id라 아이템 쪽 연결로 보이며 주문은 아님 `[추정]`). `spf.HostileSpells`(5,542)와 `spf.SpellTargets`(2,333)는 주문 id만 있는 집합이고 NPC 키가 없다. `enc`는 7칸(아탈라리온 등 가라앉은 사원) | **없음** | GPL-3.0(허용). `meta.sourceList`에 vmangos(GPL-2.0-or-later), cmangos(GPL-3.0)가 병합 입력으로 적혀 있지만 산출물에는 몬스터 주문이 없다 |
+| (c) QuestieDB 포에버 델타 `e185058` | `src/meta/npcMeta.lua`의 NPC 필드 15개(`name` … `npcFlags`)에 주문 필드가 없다. `foreverNpcDB.lua`의 "spell" 12건은 모두 NPC 이름 글자(예: "Spellbinder") | **없음** | 허용(GPL-3.0 의도, 혼합 단서) |
+| (d) 이 저장소 표 | `dungeons.encounters`(DungeonEncounter), `npcs`, `locations`(QuestieDB 인스턴스 위치 `status='instance'`), `spells`·`abilities`(직업 기술)·`spell_effects`. 몬스터와 주문을 잇는 열이 없다 | **없음** | 우리 표 |
+| (e) OpenMap 고정 sha `0c8c812` | 같은 커밋의 `DungeonBosses.lua`(12,198 B, MIT)를 새로 잠갔다: 보스가 던전 지도 그림 위 어디인지 | 기술 없음, **위치 있음** | MIT, 허용 원천 안(파일만 추가) |
+| (f) wowsims/forever `6d9f826` | `db.json`: `npcs` 949(id, 이름, zoneId), `encounters` 4(시뮬레이션 표적), `spellEffects` 71(주문 효과 종류). NPC→주문 연결 없음 | **없음** | MIT |
+| (g) wowdb(azeroth.wiki), 질문별 조회 | 던전 레코드(`get_entity` 경로 `/forever/dungeons/<slug>`)에 보스별 `encounters[].abilities`(주문 id, 이름, 시전 NPC id, 공략 메모)와 구간별 `stages[].trash`(일반 몬스터와 기술 설명)가 있다. 성난불길 협곡 1곳으로 확인: 보스 4명 모두 기술 1~2개씩. 원문 28,692자라 응답이 크다 | **있음(질문마다)** | 기존 허용 방식(질문별 조회)만 가능. 로컬 DB 로 대량 가져오기는 금지(`docs/results/data-source-wowdb.md`: 약관 §4, §8) |
+| (h) Wowhead, 에뮬레이터 DB 직접(vmangos·cmangos classic-db), 갓존슨 | 받지 않았다 | (있을 수 있음) | 허용 목록에 없고 라이선스·포에버 일치 불명(아래 31.4). 사용자 결정 없이 추가하지 않는다 |
+
+요청 기록(전부 순차): wago CSV 헤더 4회(UA `wowf-db/1.0 (personal use)`, 2초 간격), wowdb 호출 3회(`search` 1, `get_entity` 2 — 같은 던전 1곳. 두 번째는 키 구조를 보려고 한 번 더 받았다), `gh api` 2회(OpenMap 디렉터리 목록, `DungeonBosses.lua` 원문). 받은 wowdb 원문은 저장소에 두지 않았다.
+
+### 31.2 구현: 보스 위치 표 `dungeon_boss_places` (`tools/wowf_db/openmap.py`)
+- 원천: OpenMap `OpenMap/Data/Forever/DungeonBosses.lua`, 기존 고정 커밋 `0c8c812`(같은 sha에서 파일만 추가로 잠금: `SOURCES.lock.json` blob `5122dd90…`, 12,198 B). `pin_openmap`은 파일 목록이 늘면 같은 커밋에서 다시 고정하고 취득일은 그대로 둔다.
+- 파서 `parse_bosses`: `ns.MapDungeonBosses = { [인스턴스 mapID] = { ["보스 영어 이름"] = { 층, x, y } } }`를 `api_catalog._Parser`로 읽는다(Lua 실행 없음). 층 1 미만, 비율 0~1 밖, 숫자가 아닌 키는 건너뛰고 사유를 보고한다.
+- 표: `dungeon_boss_places(instance_map_id, boss_en, boss_key, floor, x, y, source)`, PK `(instance_map_id, boss_key)`. `boss_key`는 `openmap.norm_name`(소문자, `'s` 제거, 앞의 `the` 제거). `meta.openmap_boss_places_sha`. `apply_boss_places`는 `build --openmap`(전체 build 의 OpenMap 단계 포함) 끝에서 표를 지우고 다시 채운다. DungeonEncounter에 없는 보스는 보고만 한다.
+- 의미 `[인용]`: 파일 머리말은 "보스가 던전 지도 그림의 어느 층 어디인지. 층은 OpenMap `DungeonMaps.lua` 층 목록의 번호, x(가로)·y(세로)는 그림 위 0~1 비율. 위치는 게임 안 입력, MoP 클래식과 리테일 모험 안내서(JournalEncounter), 플레이어 제보에서 왔다". 포에버 클라이언트로 확인한 값이 아니다 `[미검증]`. 게임 지도(uiMapID) 좌표가 아니므로 `{m:}` 토큰으로 쓰지 않는다.
+- `[관찰]` 2026-12-04 빌드: 153행, 인스턴스 21곳. 던전·레이드 35행의 보스 359명(날개를 공유하는 던전은 날개마다 센 값) 중 200명이 이름으로 맞았다. 맞지 않는 것은 OpenMap 표에 그 지도가 없는 던전(스칼로맨스, 성난불길 협곡, 스톰윈드 지하감옥, 붉은십자군 수도원, 포에버 신규 던전)이거나 보스 이름이 달라서다.
+
+### 31.3 도구 `local_dungeon` 응답 키 (도구 설명·스키마·`LOCAL_PROMPT` 불변)
+- 보스별 `level`("25", "27-28"), `rank_ko`(정예, 희귀 정예, 보스), `place{floor, x, y}`: 맞춘 NPC(`npc_ids`)의 `npcs.level_min/max/rank`에서. 9999 같은 포에버 델타 자리표시는 레벨로 쓰지 않는다. 값이 없으면 키를 넣지 않는다. 영어 이름으로 맞춘 근사라는 기존 `loot_note`가 그대로 적용된다. 위치가 하나라도 있으면 `place_note`(출처, 비율 의미, 토큰 금지).
+- `mobs`(최대 12종: 이름, 레벨, 정예 등급), `mobs_total`, `mobs_note`: 던전 지역의 QuestieDB 인스턴스 위치 행(`locations.status='instance'`, spawn `-1,-1`)을 가진 NPC 를 이름별로 묶었다. 던전 지역은 보스 NPC 들의 `zone_id` 최빈값을 먼저 쓰고(검은바위 나락은 `dungeons.map_area_id` 1584 가 아니라 보스 쪽 1585 에 NPC 79명) 없으면 `map_area_id`. 보스, 레벨 없는 행, 개발용 이름(`[PH]`, `Visual`, `Marker` 등)은 뺀다. 날개가 지역을 공유하는 던전(혈투의 전장, 검은바위 첨탑 하층·상층)은 날개를 나누지 못한다. 잇지 못하면 이름을 지어내지 않는다는 `mobs_note`만 준다. 실DB `[관찰]`: 던전·레이드 35행 중 27행에 목록, 보스 359명 중 286명에 레벨.
+- `monster_spells`: 항상 "확인된 기술 데이터가 없다: 로컬 DB 에 보스·몬스터 기술 표가 없다. 기술을 묻는 질문일 때만 wowdb 던전 레코드(`search kind=dungeon` → `get_entity` 의 `encounters[].abilities`, `stages[].trash`)를 한 번 확인하고, 거기에도 없으면 모른다고 답한다. 기술을 지어내지 않는다." 응답의 앞쪽(`source`, `kind` 바로 뒤)에 둔다. 레벨·입구 질문마다 원격을 부르지 않게 "기술을 묻는 질문일 때만"으로 한정했다.
+- 적용 범위: `instance_kind`가 던전·레이드인 행과 OpenMap 항목으로만 답하는 행. 전장·지역 찾기 행(41개)에는 보스·몬스터 키를 넣지 않는다.
+- 12KB: 새 키가 늘려도 기존 키(`encounters`, `entrances`)를 `fit()`이 자르지 않도록 `_fit_dungeon_extras`가 몬스터 수 → 보스 위치 → 보스 레벨 순으로 먼저 덜어낸다(덜어낸 몬스터 수는 `mobs_note`에 실제 보인 종수로 적는다). 실DB 35행 전부 12,170 B 이하이고 `truncated` 없음(기준 변경 전 최대 11,000 B 미만 `[관찰]`).
+- 사전 조회(`prefetch._trim_for_block`)는 6KB 블록에 맞추려고 `loot`에 더해 `mobs`, `mobs_note`, `mobs_total`, `place_note`, 보스별 `place`를 빼고 `extras_hint`(필요하면 `local_dungeon`을 직접 부른다)를 붙인다. `monster_spells`, 보스 레벨·등급은 남는다. 실DB 76행 전부 사전 조회 블록 4.9KB 이하 `[관찰]`.
+- 이전 DB(`dungeon_boss_places`, `npcs.level_min`, `locations.status`가 없는 DB)에서도 오류 없이 해당 키만 빠진다. 보스 위치 원본 캐시(`DungeonBosses.lua`)만 없는 작업 폴더에서는 `apply_openmap`이 `boss_places`만 건너뛰고 두 OpenMap 표는 그대로 만든다. 그 폴더에서 `build --openmap`을 한 번 돌리면 파일을 받는다.
+
+### 31.4 하네스와 분류
+- `categories.LOCATION_MONSTER_NOTE` 한 문장을 위치 하네스(`LOCATION_HARNESS`, 711자 ≤ 1000)에 더했다. 기본 프롬프트(`LOCAL_PROMPT`, `SYSTEM_PROMPT`)는 그대로라 프롬프트 접두 캐시와 `test_prompt_budget`에 영향이 없다.
+- "보스 기술", "몬스터 스킬", "몹이 쓰는 주문" 같은 문장은 전엔 "기술" 낱말 때문에 성장(직업 기술) 범주로만 갔다. `categories.MONSTER_SPELL`(보스·몬스터·몹·정예·쫄 바로 뒤의 기술·스킬·주문·능력·패턴, 사이에 "어떤", "쓰는"만 허용) 패턴을 위치 범주에 3점으로 더해 위치 하네스로 보내고 성장(직업 기술) 하네스는 떼고, `prefetch._ability_call`은 이 패턴이면 플레이어 직업 기술 목록 사전 조회를 하지 않는다. 시험: "몹 잡는 스킬 뭐가 좋아", "보스전 스킬 순서" 같은 플레이어 기술 문장은 이 패턴에 걸리지 않고, 질문 모음 1,401개(역량 질문 CSV와 평가 세트)에서 이 패턴에 걸린 문장은 0개 `[관찰]`. 한계 `[관찰]`: 보스 이름만 있고 "보스" 낱말이 없는 문장("에드윈 반클리프 어떤 스킬 써")은 여전히 성장으로 간다. 그 경우 `local_dungeon`을 부르면 `monster_spells` 안내가 나온다.
+
+### 31.5 남은 결정(사용자) — 몬스터 기술을 로컬 DB 에 넣으려면
+1. **forever-db 에 요청**: `meta.sourceList`가 vmangos·cmangos 를 병합 입력으로 적고 있으니, 작성자에게 몬스터 주문(creature spell) 내보내기를 요청하는 길. 라이선스는 지금 쓰는 GPL-3.0 범위. 일정은 상대 몫.
+2. **에뮬레이터 DB 직접 고정**: cmangos/classic-db(GPL-3.0)나 vmangos(GPL-2.0-or-later)의 크리처 주문 표를 고정 sha 로 받아 `npc_spells`를 만드는 길. 서버 에뮬레이터 DB 라 **클래식 에라** 값이고 포에버 몬스터와 일치하는지는 `[미검증]`(forever-db 병합본과 `npcs` id 겹침으로 일부 대조 가능). GPL-2.0-or-later와 GPL-3.0이 섞여 `NOTICE.md`·배포 고지를 새로 써야 한다. 파일 크기는 확인하지 않았다 `[미검증]`. docs/11 19.1("그 밖의 원천은 계약 개정 없이 추가하지 않는다") 때문에 계약 개정과 사용자 결정이 먼저다.
+3. **현행 유지**: 몬스터 기술은 wowdb 던전 레코드 질문별 조회(허용된 방식)로 답한다. 로컬 DB 변경 없음. 위 31.3의 안내가 이 경로로 모델을 보낸다. 응답이 크므로(성난불길 협곡 28.7K자) 필요한 보스 부분만 읽게 하는 것은 후속.
+4. 허용하지 않음: Wowhead 등 라이선스가 없는 웹 사이트 전량 수집, wowdb 대량 수집.

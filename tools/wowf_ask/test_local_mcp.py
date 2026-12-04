@@ -603,7 +603,8 @@ class TestWagoTools(unittest.TestCase):
         """wowdb 안내는 DB 파일·표 자체가 없을 때만 남긴다. 0건·노트 문구가 원격으로 보내면 로컬로 풀리는 문항도 원격을 탄다."""
         src = (HERE / "local_mcp.py").read_text(encoding="utf-8").splitlines()
         hits = [ln for ln in src if "wowdb" in ln and not ln.lstrip().startswith("#")]
-        allowed = ("파일이 없", "wago 표가 없", "Leatrix 지점 표가 없", "읽지 못했", "status_legend")
+        # "확인된 기술 데이터가 없다": local_dungeon.monster_spells. 몬스터 기술은 로컬 DB 에 없다고 확인된 사실이라 원격 확인 경로를 알려 준다(docs/14 31절)
+        allowed = ("파일이 없", "wago 표가 없", "Leatrix 지점 표가 없", "읽지 못했", "status_legend", "확인된 기술 데이터가 없다")
         bad = [ln.strip() for ln in hits if not any(k in ln for k in allowed)]
         self.assertEqual(bad, [])
 

@@ -333,9 +333,121 @@ class TestApply(unittest.TestCase):
         con.close()
 
 
+BOSSES = """-- Where each boss is on its dungeon's map
+local _, ns = ...
+
+ns.MapDungeonBosses = {
+	[36] = { -- Deadmines
+		["Rhahk'Zor"] = { 1, 0.3653, 0.6123 }, -- retail's journal
+		["Edwin VanCleef"] = { 2, 0.6076, 0.4489 },
+		["Nobody Here"] = { 2, 0.5, 0.5 },     -- DungeonEncounter 에 없는 보스: 표에는 넣고 보고만 한다
+		["Bad Floor"] = { 0, 0.5, 0.5 },       -- 층 0: 건너뜀
+		["Out Of Range"] = { 1, 1.5, 0.5 },    -- 비율 범위 밖: 건너뜀
+	},
+	["Some Name"] = { ["X"] = { 1, 0.1, 0.1 } },   -- 숫자 mapID 가 아님: 건너뜀
+	[429] = { -- Dire Maul
+		["The Prince"] = { 6, 0.5, 0.25 },
+	},
+}
+"""
+
+
+class TestBossPlaces(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp(prefix="wowf_om_boss_"))
+        self.db = self.dir / "a.sqlite"
+        con = sqlite3.connect(self.db)
+        con.execute("CREATE TABLE dungeons(id INTEGER PRIMARY KEY, name_en TEXT, map_id INTEGER, encounters TEXT)")
+        enc = json.dumps([{"name_en": "Rhahk'Zor"}, {"name_en": "Edwin VanCleef"}, {"name_en": "Other Boss"}])
+        con.execute("INSERT INTO dungeons VALUES(5, 'Deadmines', 36, ?)", (enc,))
+        con.execute("INSERT INTO dungeons VALUES(33, 'Dire Maul', 429, 'not json')")
+        con.commit()
+        con.close()
+
+    def tearDown(self):
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def test_parse_bosses_keeps_valid_rows_and_reports_bad(self):
+        rows, bad = OM.parse_bosses(BOSSES)
+        self.assertEqual({(r["instance_map_id"], r["boss_key"]): (r["floor"], r["x"], r["y"]) for r in rows},
+                         {(36, "rhahkzor"): (1, 0.3653, 0.6123), (36, "edwin vancleef"): (2, 0.6076, 0.4489),
+                          (36, "nobody here"): (2, 0.5, 0.5), (429, "prince"): (6, 0.5, 0.25)})
+        self.assertEqual(len(bad), 3)                                    # 층 0, 비율 범위 밖, 숫자 아닌 키
+        with self.assertRaises(OM.OpenMapError):
+            OM.parse_bosses("local _, ns = ...\nns.Other = {}")
+
+    def test_apply_replaces_table_and_reports_unmatched(self):
+        msgs = []
+        rep = OM.apply_boss_places(self.db, BOSSES, "0123456789abcdef", msgs.append)
+        self.assertEqual((rep["rows"], rep["maps"]), (4, 2))
+        self.assertEqual(rep["not_in_encounters"], ["36/Nobody Here"])    # 인코딩 목록이 있는 던전만 비교한다(깨진 JSON 던전은 비교 제외)
+        OM.apply_boss_places(self.db, BOSSES, "0123456789abcdef", msgs.append)    # 다시 실행해도 같다(교체)
+        con = sqlite3.connect(self.db)
+        try:
+            self.assertEqual(con.execute("SELECT COUNT(*) FROM dungeon_boss_places").fetchone()[0], 4)
+            self.assertEqual(con.execute("SELECT source FROM dungeon_boss_places LIMIT 1").fetchone()[0], "openmap@0123456")
+            self.assertEqual(con.execute("SELECT value FROM meta WHERE key='openmap_boss_places_sha'").fetchone()[0], "0123456789abcdef")
+        finally:
+            con.close()
+
+    def test_skips_without_db_and_bad_source_keeps_old_table(self):
+        self.assertIn("skipped", OM.apply_boss_places(self.dir / "none.sqlite", BOSSES, "abc"))
+        OM.apply_boss_places(self.db, BOSSES, "abc1234")
+        with self.assertRaises(OM.OpenMapError):
+            OM.apply_boss_places(self.db, "garbage", "abc1234")
+        con = sqlite3.connect(self.db)
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM dungeon_boss_places").fetchone()[0], 4)
+        con.close()
+
+
+class TestApplyOpenmapCache(unittest.TestCase):
+    """build.apply_openmap: 보스 위치 파일만 캐시에 없어도 지역 레벨대·던전 입구 표는 만들어진다(다른 작업 폴더의 옛 캐시 호환)."""
+
+    def setUp(self):
+        TestApply.setUp(self)                                    # 합성 areas/dungeons 가 든 self.db, self.dir
+        self.raw = self.dir / "raw"
+        qsha, osha = "q" * 40, "o" * 40
+        files = {(B.QDB_REPO, qsha, "support/Forever/Zones/areaIdToUiMapId.lua"): "",
+                 (B.QDB_REPO, qsha, "support/Forever/Zones/dungeons.lua"): "",
+                 (OM.OM_REPO, osha, OM.OM_LEVELS): LEVELS, (OM.OM_REPO, osha, OM.OM_PLACES): PLACES}
+        for (repo, sha, path), txt in files.items():
+            f = B.raw_path(repo, sha, path, self.raw)
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(txt, encoding="utf-8")
+        self.lock = {"sources": [{"repo": B.QDB_REPO, "sha": qsha, "files": []},
+                                 {"repo": OM.OM_REPO, "sha": osha, "files": [{"path": p} for p in OM.OM_FILES]}], "wago": {"build": "x"}}
+        self.bosses = B.raw_path(OM.OM_REPO, osha, OM.OM_BOSSES, self.raw)
+
+    def tearDown(self):
+        TestApply.tearDown(self)
+
+    def test_missing_boss_file_skips_only_boss_places(self):
+        res = B.apply_openmap(self.lock, self.raw, self.db, lambda *a: None)
+        self.assertEqual(res["zone_levels"], 4)
+        self.assertEqual(res["dungeon_entrances"], 7)
+        self.assertIn("skipped", res["boss_places"])
+        con = sqlite3.connect(self.db)
+        try:
+            self.assertEqual(OM.counts(con), {"zone_levels": 4, "dungeon_entrances": 7})
+        finally:
+            con.close()
+
+    def test_boss_file_present_fills_boss_places(self):
+        self.bosses.parent.mkdir(parents=True, exist_ok=True)
+        self.bosses.write_text(BOSSES, encoding="utf-8")
+        res = B.apply_openmap(self.lock, self.raw, self.db, lambda *a: None)
+        self.assertEqual(res["boss_places"]["rows"], 4)
+        con = sqlite3.connect(self.db)
+        try:
+            self.assertEqual(con.execute("SELECT COUNT(*) FROM dungeon_boss_places").fetchone()[0], 4)
+        finally:
+            con.close()
+
+
 class TestLockWiring(unittest.TestCase):
     def test_openmap_files_and_pin(self):
-        self.assertEqual(OM.OM_FILES, ["LICENSE", "OpenMap/Data/Forever/Levels.lua", "OpenMap/Data/Forever/Places.lua"])
+        self.assertEqual(OM.OM_FILES, ["LICENSE", "OpenMap/Data/Forever/Levels.lua", "OpenMap/Data/Forever/Places.lua",
+                                       "OpenMap/Data/Forever/DungeonBosses.lua"])
         self.assertEqual(len(OM.OM_PIN), 40)
         lock = B.load_lock()
         om = B.openmap_source(lock)

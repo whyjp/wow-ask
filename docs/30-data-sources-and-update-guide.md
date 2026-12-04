@@ -27,7 +27,7 @@
 | 　 | 한국어 l10n | | |
 | 　 | `npcs.faction_template` | | |
 | **Questie**(`Questie/Questie`) | 라이선스 참고용. 데이터는 쓰지 않는다 | `6c70af1`, 1파일 | `Questie-LICENSE.md` |
-| **OpenMap**(`openmap-world/openmap`) | `zone_levels`(지역 레벨대), `dungeon_entrances`(입구, 레벨대) | `0c8c812`, 3파일 | MIT. `tools/wowf_db/licenses/OpenMap-MIT.txt` |
+| **OpenMap**(`openmap-world/openmap`) | `zone_levels`(지역 레벨대), `dungeon_entrances`(입구, 레벨대), `dungeon_boss_places`(보스가 던전 지도 그림 위 어느 층 어디인지) | `0c8c812`, 4파일(보스 위치 `DungeonBosses.lua`는 2026-12-04 같은 커밋에서 추가) | MIT. `tools/wowf_db/licenses/OpenMap-MIT.txt` |
 | **wowsims/forever** | `items.stats`(능력치), `weapon_*`(무기 피해·속도) | `6d9f826`, 4파일 | MIT. `tools/wowf_db/licenses/wowsims-forever-MIT.txt` |
 | **What's Training**(`fusionpit/WhatsTraining`) | `trainer_spells`(직업 교관 비용·레벨), `quest_spells`, `profession_spells`(전문기술 숙련 단계와 제조법의 요구 숙련도·비용·획득처) | `59763c2`, 23파일(직업 9, 퀘스트 1, 전문기술 12, LICENSE) | MIT. `tools/wowf_db/licenses/WhatsTraining-MIT.txt` |
 | **forever-db**(`foreverfraddons/forever-db` 릴리스) | 드롭 확률 `fdb_drop_rates`, 판매 `fdb_vendor_items`, 처치당 골드 `fdb_npc_gold` | 릴리스 `2026.12.03.70`, sha256 `19d9e348…`. 라이선스 참고 파일 4개는 `32fba96` | GPL-3.0. `tools/wowf_db/licenses/ForeverDB-LICENSE-*.txt`(4개) |
@@ -65,7 +65,7 @@
 | 주문·기술 | spells 30,748 · spell_effects 41,273 · abilities 3,783 · skill_lines 151 · recipes 2,626 · enchants 2,220 · talents 432 · talent_nodes 559 · talent_entries 562 |
 | 교관·전문기술 | trainer_spells 1,401 · quest_spells 119 · profession_spells 2,195 |
 | 진영·업적·종족 | factions 249 · faction_templates 454 · achievements 474 · races 58 · classes 9 · pvp_ranks 14 |
-| 던전·지역 | dungeons 76 · dungeon_entrances 40 · areas 1,464 · zone_levels 85 · map_pois 152 · ui_map_bounds 55 |
+| 던전·지역 | dungeons 76 · dungeon_entrances 40 · dungeon_boss_places 153 · areas 1,464 · zone_levels 85 · map_pois 152 · ui_map_bounds 55 |
 | 이동 | taxi_nodes 81 · taxi_paths 296 · travel_links 27 · travel_teleports 7 |
 | 아이템 세트 | item_sets 545 · item_set_spells 1,505 |
 | forever-db | fdb_drop_rates 13,342 · fdb_vendor_items 19,013 · fdb_npc_gold 1,692 · fdb_travel 447 · fdb_taxi 101 |
@@ -99,6 +99,8 @@
 | 클라이언트 WDB 캐시 | 파서 보류 | 이 PC 의 게임이 본 것만 쌓이는 로컬 원천이라 배포할 수 없다 | 승인 뒤 로컬 전용 어댑터 |
 | 던전 입구 좌표 | 빌드가 지도 하나로 정하지 못한 6곳(검은바위 산 5, 가라앉은 사원)은 도구가 `map_candidates`로 근사한다. 가라앉은 사원은 QuestieDB 와 어긋난다고 표시한다 `[관찰]` | 지역 경계가 겹친다. QuestieDB 입구와 10%p 넘게 차이 난다 | 게임 안 좌표 관찰 |
 | 이동망 | `travel_links` 27개. 지역을 정하지 못한 노선 구간 47개는 버렸다. 도시 지역은 `zone_levels`에 없어 항구 노선이 주변 지역 후보와 이어지지 않는다 `[관찰]`(`docs/14` 23절) | 정박지의 지역을 지형으로 못 정한 구간이 있다 | 지역 매핑 보강 |
+| 던전 보스·몬스터 기술 | **없음**. `local_dungeon`이 `monster_spells`로 "확인된 기술 데이터가 없다"와 wowdb 던전 레코드 확인 경로를 준다 | 허용 원천(wago DB2, QuestieDB, forever-db, OpenMap, wowsims) 어디에도 NPC→주문 연결이 없다(`docs/14` 31.1절 조사표) | 사용자 결정: forever-db 에 내보내기 요청 또는 vmangos/cmangos 직접 고정(`docs/14` 31.5절) |
+| 던전 몬스터 목록 | 던전 지역 인스턴스 위치 기록 기준 근사(35행 중 27행, 최대 12종). 날개를 나누지 못한다 | QuestieDB 위치가 지역 단위라 날개 구분 없음 | 보스 ↔ NPC 매핑 표와 함께 |
 | 보스별 드롭 | 영어 이름 근사(359명 중 338명) | DungeonEncounter 에 NPC id 가 없다. 날개가 지도를 공유하는 던전은 encounters 가 겹친다 | 보스 ↔ NPC 매핑 표 |
 | 아이템 세트 효과 설명 | `$` 변수가 남은 10건은 감추고 표시만 한다. 효과 주문이 없는 10행은 "효과 설명 없음" | 주문 설명 변수 풀이가 일부 서식(`${…}`, `$?a…`)을 풀지 못한다. 일부 주문이 `spells`에 없다 | `spell_data.py` 변수 풀이 확장 |
 
@@ -184,6 +186,7 @@
 | `build check`의 `SQLite <x>_sha … != 잠금` | 잠금만 바꾸고 해당 단계를 다시 돌리지 않았다 | 표의 단계 명령(`--openmap` 등)이나 전체 build 를 돌린다 |
 | `SQLite 에 profession_spells 없음` | 잠금에 전문기술 파일이 있는데 DB 가 예전 것이다 | `build --training` |
 | 정책 파일 오류(`sources_in_priority_order 는 2개 이상` 등), `test_overrides` 실패 | 규칙 형식이 틀렸다(`decided_by`·`date` 형식 포함) | 기존 규칙 형식을 따른다 |
+| `local_dungeon`에 보스 위치(`place`)가 안 나오고 `build --openmap` 후 `boss_places`가 `skipped` | 이 작업 폴더의 OpenMap 원본 캐시에 `DungeonBosses.lua`가 없다(잠금에 4번째 파일이 늘었다) | `python -X utf8 tools/wowf_db/build.py build --openmap`을 한 번 돌린다(같은 고정 sha 의 파일만 받는다). 다른 두 OpenMap 표는 영향 없다 |
 | 도구가 "로컬 DB 에 … 가 없습니다(build 로 다시 만드세요)" | 예전 DB 에 새 표·열이 없다 | 전체 build. 도구는 표가 없으면 그 키를 빼고 응답한다 |
 | 작업 폴더 시험이 실DB 의존 시험에서 실패한다 | 작업 폴더에 `data/db`가 없거나 일부만 복사했다 | `data/db/raw`, `collected`, `local.sqlite`를 함께 복사하거나 전체 빌드한다 |
 
@@ -200,7 +203,7 @@
 | `local_spell`, `local_ability`, `local_talent` | `spells`, `spell_effects`, `abilities`, `talent_*`, `trainer_spells`, `quest_spells` | wago, What's Training |
 | `local_recipe`, `local_enchant` | `recipes`, `profession_spells`, `enchants` | wago, What's Training |
 | `local_faction`, `local_race`, `local_achievement` | `factions`, `items.min_faction_id`(보상), `races`, `achievements` | wago |
-| `local_dungeon` | `dungeons`, `dungeon_entrances`, `ui_map_bounds`(입구 투영), `npcs`·`items`·`fdb_drop_rates`(보스 드롭), `map_pois` | wago, OpenMap, QuestieDB, forever-db, Leatrix |
+| `local_dungeon` | `dungeons`, `dungeon_entrances`, `ui_map_bounds`(입구 투영), `npcs`·`items`·`fdb_drop_rates`(보스 드롭), `map_pois`, `dungeon_boss_places`(보스 위치), `npcs`·`locations`(보스 레벨·등급, 던전 몬스터 목록) | wago, OpenMap, QuestieDB, forever-db, Leatrix |
 | `local_place`, `local_poi` | `areas`, `zone_levels`, `map_pois` | wago, OpenMap, Leatrix |
 | `local_find_text` | `quests`, `items`(`effect_resolved_ko`), `spells` | QuestieDB, wago |
 | `local_catalog` | `items`(탈것), `quests`(직업 퀘스트), `npcs`(교관), `profession_spells`(숙련 단계) | wago, QuestieDB, What's Training |

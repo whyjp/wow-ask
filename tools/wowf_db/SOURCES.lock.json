@@ -238,6 +238,11 @@
           "path": "OpenMap/Data/Forever/Places.lua",
           "blob_sha": "1891d4d7a6ae585625d9c3e9e08040f0175a311b",
           "size": 14797
+        },
+        {
+          "path": "OpenMap/Data/Forever/DungeonBosses.lua",
+          "blob_sha": "5122dd906dc0d214edfc40f81503001b85836796",
+          "size": 12198
         }
       ],
       "acquired": "2026-12-03"
