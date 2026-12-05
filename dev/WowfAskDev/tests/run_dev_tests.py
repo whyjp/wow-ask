@@ -399,6 +399,14 @@ def sc_npc_names():
           str(be12.cp[-1:]))
     check("npc_names: 제목 수집 꺼짐에서도 이름 전송", npc_names_sent(m12) == {600: "대량 엔피씨 0", 601: "대량 엔피씨 1"}, str(npc_names_sent(m12)))
     check("npc_names: 이 경우 QT(제목) 프레임 없음", not frames(m12, "QT"))
+    # CP 를 보낸 뒤 CollectEnabled 를 원래 함수로 되돌린다(감싼 CollectPoll 안에서만 참)
+    check("npc_names: CP 뒤 A.CollectEnabled() 는 다시 거짓", A(m12).CollectEnabled() is False)
+    A(m12).CollectStart(m12.lua.table_from({"status": "collect", "cid": "qtoff001", "kind": "quest_titles",
+                                           "maps": m12.lua.table_from([1429])}))
+    m12.advance(1)
+    d = [q for q in qs_frames(m12, "done") if q.get("cid") == "qtoff001"]
+    check("npc_names: 제목 수집 꺼짐이면 quest_titles 레코드는 why=off 로 거부, 조회 없음",
+          d and d[0].get("why") == "off" and not frames(m12, "QT"), str(d))
     common("npc_names_only", m12)
 
 
