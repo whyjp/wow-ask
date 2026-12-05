@@ -76,7 +76,7 @@
 - **wow-ai**: `tools/`, `dev/`, `wiki/`에서 wow-ai 식별자(`WoWAI`, `WoWAI_S`, `Fletcher`, `0xC7`)를 찾지 못했다. `POLL_SCHEDULE`은 우리 `BASE_POLL_SCHEDULE`, `RPC_POLL_SCHEDULE`(`service.py`, `rpc_bridge.py`)에 이름만 부분 일치하고 값이 다르다. `docs/07` 2절은 프로토콜 분석, `docs/08` 9절은 우리 측정 결과다. 관계는 "영감과 설계 참고"이고 코드는 복사하지 않았다. 저장소의 마지막 push는 2026-11-04이며 보관(archived) 상태는 아니다(GitHub API, 2026-12-03).
 - **wow-forever-codex**: GitHub API 기준 라이선스 파일이 없다. 문서만 읽었고 코드나 자료는 없다.
 - **갓존슨**: `docs/03`은 설치된 애드온의 구조, TOC 메타데이터, 라이선스 표기를 요약한다. 긴 코드 블록(15줄 이상)이나 데이터 사본은 없다. 문서 이미지 16개 중 갓존슨 UI 캡처라고 설명된 것은 없다(캡션 기준). 인게임 캡처에 갓존슨 UI 요소가 함께 찍혔는지는 4절 확인 항목에 포함했다.
-- **QuestieDB / wago DB2**: 생성 데이터(`Data_*.lua`, `data/db/`)는 제외 대상이다. `dev/WowfAskData/`에서는 TOC, 로더 `Data.lua`(678B, 데이터 없음), `Licenses/` 7개만 커밋 대상이다. 테스트 표본은 원본 형식을 흉내 낸 몇 줄이다.
+- **QuestieDB / wago DB2**: 생성 데이터(`Data_*.lua`, `data/db/`)는 제외 대상이다. `dev/WowfAskData/`(데이터 생성기 출력과 고지 원천 폴더, 게임 AddOns 에는 연결하지 않음)에서는 TOC, 로더 `Data.lua`(678B, 데이터 없음), `Licenses/` 7개만 커밋 대상이다. 테스트 표본은 원본 형식을 흉내 낸 몇 줄이다.
 - **Blizzard API 문서**: `tools/wowf_ask/testdata/api_sample*.lua` 3개(합계 294줄)는 첫 줄에 "손으로 흉내냄"이라고 적힌 표본이다. 실행 시 내려받는 원본은 `data/ask/api/`(제외 대상)에 저장된다. 커밋 대상 중 파생물은 `dev/WowfAsk/Query/RpcDeny.lua`(거부 API 이름 상수)뿐이며 NOTICE에 적었다.
 - **평가 세트**: `tools/wowf_ask/eval_grounding/questions.json`(74문항, 60KB)은 로컬 DB에서 뽑은 이름, ID, 좌표 일부를 정답 조건으로 담는다. 소량 파생이라 NOTICE에 예외로 적었다.
 - **Warcraft Wiki**: 문서와 위키 페이지가 사실 출처로 인용한다. 페이지 문장 복사 여부와 사이트 라이선스 조건은 확인하지 않았다 `[미검증]`.
@@ -274,7 +274,7 @@ python -X utf8 dev/WowfAsk/tests/run_tests.py
 3. `백엔드: 로그 tail 서비스, 격리 claude -p 실행기, MCP 서버`
    본문: C_Log 로그 tail과 슬롯 쓰기, 캐시·비용·워치독, wowlocal·wowwiki·wowgame·상태 MCP, 근거 검증, 메모리와 보존 기간, 설치 스크립트, 애드온 스캐너, 단위 테스트(표준 라이브러리만).
 4. `로컬 DB와 LLM 위키: QuestieDB·wago 생성기, 위키 체인`
-   본문: 고정 sha 잠금 파일, 리터럴 파서 기반 생성기, wago DB2 변환, 위키 체인 적용, 데이터 애드온 로더와 라이선스 사본. 생성 데이터는 포함하지 않음.
+   본문: 고정 sha 잠금 파일, 리터럴 파서 기반 생성기, wago DB2 변환, 위키 체인 적용, 생성기 출력 로더와 라이선스 사본. 생성 데이터는 포함하지 않음.
 5. `애드온: WowfAsk 인게임 UI와 오프라인 mock 테스트`
    본문: 질문·상태 수집, C_Log 프레임과 pump, 슬롯 폴링, 링크·아이콘, 대화 스레드, RPC 허용 규칙, lupa 기반 mock 테스트.
 6. `대시보드: 로컬 웹 화면과 서버`

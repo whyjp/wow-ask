@@ -12,7 +12,6 @@ if (Get-Process -Name 'Wow' -ErrorAction SilentlyContinue) { throw 'Wow.exe 가 
 
 $links = @()
 $links += ,@('WowfAsk', (Join-Path $repo 'dev\WowfAsk'))
-$links += ,@('WowfAskData', (Join-Path $repo 'dev\WowfAskData'))
 1..256 | ForEach-Object { $n = '{0:D3}' -f $_; $links += ,@("WowfAskSlot$n", (Join-Path $repo "dev\WowfAskSlots\WowfAskSlot$n")) }
 
 $made = 0

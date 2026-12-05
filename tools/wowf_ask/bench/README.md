@@ -15,7 +15,7 @@ python -X utf8 tools/wowf_ask/bench/bench_service.py --only service_e2e,slots   
 | `bench_service.py` | A, E | 프레임 파서, 로그 tail 폴링, 질의 수신→spawn 직전(검증·캐시 키·사전 조회·명령 구성), 합성 stream-json 처리, **서비스 e2e**(가짜 popen, LLM 0초), `_finalize`·근거 검증·슬롯 쓰기·캐시 쓰기·스레드 기록 구간, SSE 직렬화, JSON |
 | `bench_spawn.py` | A, 2 | `python -c pass`, `node -e 0`(CLI 런타임 하한 대리), MCP 서버 4종 기동→initialize→tools/list→tools/call, 4개 병렬 기동, 상주 stdio 왕복 vs 프로세스 안 `handle()` |
 | `bench_db.py` | B, 4 | wowlocal 대표 호출 20종(웜 p50/p95, 실행 SQL 수, `EXPLAIN QUERY PLAN`의 SCAN/SEARCH), 새 프로세스 첫 호출, 연결 비용, FTS5 trigram vs LIKE, 어휘 적재 vs pickle/marshal, 위키 BM25 합성 1k/10k 청크, 위키 서명(stat) 비용 |
-| `bench_addon.py` | C | `WowfAskData` 파일 크기·항목 수, 슬롯 Data.lua 크기, 폴링 스케줄과 슬롯 소비, 질의당 로그 바이트(pump), `WowfAskDB` 합성 크기, lupa 있으면 Lua 실행 시간 |
+| `bench_addon.py` | C | 생성기 출력 `dev/WowfAskData` 파일 크기·항목 수(게임 적재 없음), 슬롯 Data.lua 크기, 폴링 스케줄과 슬롯 소비, 질의당 로그 바이트(pump), `WowfAskDB` 합성 크기, lupa 있으면 Lua 실행 시간 |
 | `bench_sources.py` | D, 5 | 평가 기록의 도구별 호출 수·출처 비율·경로별 e2e, CQ 198개 coverage·원천, `costs.jsonl` 집계(질의 원문 없음) |
 | `run_all.py` | — | 위 다섯 개를 별도 프로세스로 실행, `summary.json` |
 

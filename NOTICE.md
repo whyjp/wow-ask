@@ -4,7 +4,7 @@ Wow Ask(와스크, 저장소 `wow-ask`)의 코드는 GPL-3.0으로 배포한다(
 
 확인일: 2026-12-03(원천별 고지), 2026-12-05(데이터 팩 고지, Leatrix 포함 결정, 권리 주장 없음 문구).
 
-와스크는 로컬 DB(`local.sqlite`)와 애드온 데이터(`Data_*.lua`) 같은 패키징된 데이터에 대한 소유권이나 독점 권리를 주장하지 않는다. 데이터의 권리는 아래 각 원천의 권리자에게 있고, 각 원천의 라이선스와 표기를 따른다. 데이터와 함께 나가는 고지는 `dev/WowfAskData/Licenses/`(목록은 `THIRD_PARTY.txt`, 생성기 `tools/wowf_db/build.py`)에 있다.
+와스크는 로컬 DB(`local.sqlite`)와 생성기 출력 데이터(`Data_*.lua`) 같은 패키징된 데이터에 대한 소유권이나 독점 권리를 주장하지 않는다. 데이터의 권리는 아래 각 원천의 권리자에게 있고, 각 원천의 라이선스와 표기를 따른다. 데이터와 함께 나가는 고지는 `dev/WowfAskData/Licenses/`(목록은 `THIRD_PARTY.txt`, 생성기 `tools/wowf_db/build.py`)에 있다.
 
 ## 요약
 
@@ -26,7 +26,7 @@ Wow Ask(와스크, 저장소 `wow-ask`)의 코드는 GPL-3.0으로 배포한다(
 
 ## QuestieDB와 Questie
 
-- 쓰는 것: `tools/wowf_db/build.py`가 QuestieDB의 Forever 데이터와 한국어 이름을 내려받아 로컬 DB(`data/db/local.sqlite`)와 LoD 데이터 애드온(`dev/WowfAskData/Data_*.lua`)을 만든다. 퀘스트, NPC, 아이템, 오브젝트, 한국어 이름, 좌표를 쓴다.
+- 쓰는 것: `tools/wowf_db/build.py`가 QuestieDB의 Forever 데이터와 한국어 이름을 내려받아 로컬 DB(`data/db/local.sqlite`)와 생성기 출력 데이터(`dev/WowfAskData/Data_*.lua`, 게임 AddOns 에는 연결하지 않는다)를 만든다. 퀘스트, NPC, 아이템, 오브젝트, 한국어 이름, 좌표를 쓴다.
 - 고정: QuestieDB `e1850586952b2968cfe17bc2382eb7ece3cdb5af`(2026-12-02, 취득 2026-12-03; 이전 고정 `08d2eaa6`에서 올렸고 `data/Forever/*` 파일의 blob sha는 같았다), 라이선스 참고용 Questie `LICENSE.md`는 `6c70af1cc283ad4821a5a7b5e9d10f061c343754`(이전 `70646dc`; `LICENSE.md` blob sha 는 같다). 잠금 파일은 `tools/wowf_db/SOURCES.lock.json`.
 - **포에버 델타(Base + Traces + Fixes)와 Forever/legacy 퀘스트 보정**: 같은 QuestieDB 저장소의 `src/corrections/Forever/`(`legacy/classicQuestFixes.lua`, `generated/foreverBase{Quest,Npc,Object,Item}.lua`, `traces/forever*Traces.lua`, `foreverQuestFixes.lua` 등)와 심볼 해석용 `src/corrections/enum/{zones,quests,npcs,items,expansions}.lua`를 빌드 때 받아(잠금 sha, 파일 단위) 로컬 DB(`origin` 열: base|delta|traces|fixes, legacy 가 고친 기존 행은 `origin` 이 base 이고 `layers` 에 legacy 가 남는다)에만 반영한다. **데이터는 저장소에 넣지 않고** 코드, 시험, 이 고지만 둔다(시험은 합성 Lua만 쓴다). GPL-3.0 의도와 과거 기여분 불균일은 위와 같다. 추가 단서: 델타의 각 항목에는 Wowhead Forever 페이지 주석(`wowhead.com/forever/quest=...`)이 붙어 있어 **Wowhead 유래 데이터를 담고 있고, 그 재배포 권리는 QuestieDB 고지로 정리되지 않았다** `[미검증]`. 트레이스 계층은 플레이어 애드온이 관찰한 기록의 집계다. 그래서 도구는 델타 유래 퀘스트에 `status: community`(포에버 클라이언트 확인 전)를 붙이고, 공개 전환 전 확인 항목을 `docs/release-audit.md` 4절에 뒀다. 적용하지 않은 것: `legacy/` 의 NPC·오브젝트·아이템·평판·itemStart 보정 파일, 진영별 동적 보정(`LoadDynamic`).
 - **퀘스트 보상 경험치**: 같은 고정 sha 의 `support/Forever/QuestXP/xpDB-classic.lua`(생성 파일, 클래식 기준 값)와 `xpDB-traces.lua`(플레이어 관찰 집계)를 빌드 때 받아(잠금 sha, 파일 단위) 퀘스트 ID별 `{퀘스트 레벨, 경험치}`만 로컬 DB `quest_xp` 표로 옮긴다(`tools/wowf_db/questxp.py`). traces 는 관찰 집계라 정확한 게임 지급량이 아닐 수 있다. 원본 Lua 는 저장소에 넣지 않는다.
@@ -40,7 +40,7 @@ Wow Ask(와스크, 저장소 `wow-ask`)의 코드는 GPL-3.0으로 배포한다(
 
 - 쓰는 것: wago.tools의 DB2 공개 CSV 내보내기(제품 `wowf`, 빌드 `1.60.1.71139`, 취득 2026-12-03)에서 주문, 직업 기술 랭크, 특성, 제작법, 마법부여, 업적, 평판, 종족, 직업, 던전, 지역 이름, 아이템 품질과 아이콘, 아이템 속성(판매가, 귀속, 착용 부위, 중첩 등), 던전 조율 레벨(ContentTuning, MapDifficulty), 비행 지점과 경로(TaxiNodes, TaxiPath), 클라이언트 NPC·고정 오브젝트 이름(Creature, GameObjects: 빈 한국어 이름 채우기, 2026-12-04), 아이템 세트 구성품과 세트 효과(ItemSet, ItemSetSpell, 2026-12-04), 주문 수치(재사용 대기시간, 지속시간, 사거리, 비용, 시전 시간, 효과 값과 설명 변수 정의)를 받아 로컬 DB를 만든다. 주문 설명의 `$` 변수는 같은 빌드 값으로 푼 사본을 따로 둔다. 파일 79개의 SHA-256은 `SOURCES.lock.json`의 `wago` 항목에 있다. CSV 경로만 테이블·로케일당 1회 순차로 받았고, 웹 UI나 코드는 쓰지 않았다. 클라이언트에 등록된 항목이 서버에서 개방되었다는 뜻은 아니다.
 - 권리: Blizzard Entertainment 게임 데이터다. 오픈소스 라이선스를 주장하지 않으며 권리는 각 권리자에게 있다. 생성 데이터는 저장소에 넣지 않는다. 고지 전문은 `dev/WowfAskData/Licenses/Blizzard-WagoDB2.txt`에 있다.
-- 배포 단서 `[미검증]`: 생성 데이터는 저장소에는 없지만 이 데이터로 만든 `Data_*.lua`(LoD 애드온 `WowfAskData`)는 설치한 사용자 PC의 애드온 폴더에서 쓰인다. 고지 전문(`Blizzard-WagoDB2.txt`)에는 "개인 사용 목적"이라고 적혀 있고, 와스크를 GPL-3.0으로 공개 배포할 때 Blizzard 게임 데이터를 다시 배포해도 되는지는 확인하지 못했다.
+- 배포 단서 `[미검증]`: 생성 데이터는 저장소에는 없지만 이 데이터로 만든 로컬 DB(`local.sqlite`)는 사용자 PC 의 서비스가 쓴다. 고지 전문(`Blizzard-WagoDB2.txt`)에는 "개인 사용 목적"이라고 적혀 있고, 와스크를 GPL-3.0으로 공개 배포할 때 Blizzard 게임 데이터를 다시 배포해도 되는지는 확인하지 못했다.
 - 게임 클라이언트에서 얻은 한국어 이름: 원천 표에 한국어가 비어 있던 NPC 이름과 퀘스트 제목 일부는 게임 클라이언트에서 얻은 값으로 채우고(사용자 결정 2026-12-05: 로컬 UI 에서 확인한 값의 수기 기록으로 취급), 로컬 DB와 데이터 팩에 그대로 넣는다(사용자 결정 2026-12-05, `docs/release-audit.md` 4절 13항). 이 값도 Blizzard 게임 데이터이며 권리는 Blizzard Entertainment에 있다. 생성 데이터처럼 저장소에는 넣지 않는다.
 - 교차 검증 기록: 빌드한 PC에 갓존슨 통합 애드온이 설치돼 있으면 로컬 DB `value_conflicts` 표에 그 `ItemCatalogData`(wago DB2 변환본) 값 중 우리 값과 다른 것이 비교 값으로 남는다. 갓존슨이 직접 쓴 안내와 좌표는 남기지 않는다(`tools/wowf_db/validate.py`).
 - 대시보드 아이콘은 실행 중 필요할 때 wago.tools에서 받아 로컬 캐시(`data/ask/icons/`)에만 두며 배포하지 않는다.

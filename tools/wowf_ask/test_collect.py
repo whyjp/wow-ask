@@ -563,7 +563,7 @@ class ChannelAndServiceTest(unittest.TestCase):
             mgr.channel = rpc_bridge.CollectChannel(None, lambda s, c, r: env.store.write_window(s, c, r), env.svc.collect_busy)
             env.svc.collect = mgr
             mgr.submit([2548, 1429])
-            env.frame("HELLO", build="99999", slots="256", ver="1", caps="wp1;owm1;sq1;un1;ql1;db1", col="1")
+            env.frame("HELLO", build="99999", slots="256", ver="1", caps="wp1;owm1;sq1;un1;ql1", col="1")
             env.pump()
             env.settle()
             self.assertTrue(mgr.addon_col)

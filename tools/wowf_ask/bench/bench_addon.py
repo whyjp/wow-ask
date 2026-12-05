@@ -2,7 +2,7 @@
 
     python -X utf8 tools/wowf_ask/bench/bench_addon.py
 
-- data_addon: dev/WowfAskData 의 Data_*.lua 크기·줄 수·테이블 항목 수(LoD, 첫 LocalDB() 때 1회 적재)
+- data_addon: 생성기 출력 dev/WowfAskData 의 Data_*.lua 크기·줄 수·테이블 항목 수(게임 AddOns 에는 연결하지 않는다, 애드온 적재 없음)
 - slots: 슬롯 Data.lua 크기(최종/진행/상한 24KB), 질의당 LoadAddOn 횟수(폴링 스케줄)
 - log: 질의 1건이 General.log 에 남기는 바이트(Q 프레임 + pump 14×3900)
 - savedvars: WowfAskDB 합성(스레드 10 × 턴 10, 계약 상한) 직렬화 크기(WoW SavedVariables 와 비슷한 Lua 테이블 문법)
@@ -51,7 +51,7 @@ def b_data_addon() -> dict:
     toc = (DATA / "WowfAskData.toc").read_text(encoding="utf-8")
     return {"files": files, "total_bytes": total, "load_on_demand": "LoadOnDemand: 1" in toc,
             "entries_total": sum(f["entries"] for f in files.values()),
-            "load_trigger": "Chat/Refs.lua A.LoadLocalDB(): 첫 LocalDB() 호출 때 1회(refs 렌더·이름 표시). 실패해도 기존 경로 [관찰]",
+            "load_trigger": "없음: 애드온은 데이터 패키지를 읽지 않고 서비스가 refs 에 채운 값을 쓴다(docs/11 19.4) [관찰]",
             "estimate": "[추정] Lua 5.1 파서·테이블 생성 기준 수십~200ms 한 번 프레임 정지, Lua 메모리 수 MB~10MB. 인게임 실측 [미검증]"}
 
 

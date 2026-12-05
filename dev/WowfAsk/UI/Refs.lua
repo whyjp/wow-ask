@@ -94,7 +94,7 @@ function A.QuestTargetLine(r)
   local zone = A.MapName(r.map) or (r.zone and tostring(r.zone)) or ("지도 " .. r.map)
   local line = "목표 위치: " .. zone .. " (" .. string.format("%.1f", r.x) .. ", " .. string.format("%.1f", r.y) .. ")"
   if r.loc == "game" then line = line .. " · 출처: 게임 클라이언트"
-  elseif r.loc == "local" and A.localSha7 then line = line .. " · 자료: QuestieDB@" .. A.localSha7
+  elseif r.loc == "local" and r.dx then line = line .. " · 자료: " .. r.dx
   elseif r.loc == "wowdb" then line = line .. " · 출처: wowdb" end
   return line
 end
@@ -104,19 +104,16 @@ function A.OnBodyLinkEnter(owner, m, link)
   if r then A.ShowRefTooltip(owner, r) end
 end
 
--- 퀘스트 시작 NPC (로컬 DB q[id] = {name_ko, level, min_level, starter_kind, starter_id, ...}, kind 1 = NPC)
-function A.QuestStarterRef(qid)
-  local D = A.LocalDB and A.LocalDB()
-  local row = D and type(D.q) == "table" and D.q[qid]
-  if type(row) ~= "table" or row[4] ~= 1 or type(row[5]) ~= "number" then return nil end
-  return { k = "g", id = math.floor(row[5]) }
+-- 퀘스트 시작 NPC: 백엔드가 퀘스트 ref 에 채운 st (A.CopyRefs 가 검증한 { k = "g", id, n, lk, map, x, y }). 없으면 nil
+function A.QuestStarterRef(r)
+  return type(r) == "table" and r.st or nil
 end
 
 function A.ShowRefTooltip(owner, r)
   local tt = A.G("GameTooltip")
   if not tt then return end
   call(tt, "SetOwner", owner, "ANCHOR_RIGHT")
-  A.renderLocalHit = false
+  A.SourcesReset()
   -- 툴팁 머리: 칩·본문과 같은 종류별 아이콘
   local function head(text)
     local ic = (r.k == "q") and (A.QuestIconInfo(r.id)) or A.KindIcon(r)
@@ -198,7 +195,7 @@ function A.ShowRefTooltip(owner, r)
     elseif target then
       call(tt, "AddLine", "클릭: 목표 위치를 지도에 표시", 0.5, 0.8, 1)
     else
-      local st = A.QuestStarterRef(r.id)
+      local st = A.QuestStarterRef(r)
       local where = st and A.RefPlace(st)
       if st then
         call(tt, "AddLine", "시작: " .. (A.RefName(st) or ("NPC " .. st.id)) .. (where and (" (" .. where .. ")") or ""), 1, 1, 1)
@@ -206,11 +203,9 @@ function A.ShowRefTooltip(owner, r)
       end
     end
   end
-  if r.k == "s" or r.k == "i" then A.RefName(r) end   -- 로컬 해석 여부 판단용
-  if A.renderLocalHit and A.LocalSource() then
-    call(tt, "AddLine", A.LocalSource(), 0.6, 0.6, 0.6)   -- 출처 (19.4)
-
-  end
+  if r.k == "i" then A.RefName(r) end   -- 아이템 툴팁은 SetItemByID 라 이름을 따로 그리지 않는다: 자료 줄 판단용
+  local srcLine = A.SourceLine()
+  if srcLine then call(tt, "AddLine", srcLine, 0.6, 0.6, 0.6) end   -- 출처 (19.4)
   call(tt, "Show")
 end
 
@@ -220,12 +215,11 @@ local function flaggedDone(id)
   return ok and v == true
 end
 
--- 택일(상호 배타) 퀘스트 중 같은 목표인 것들: 로컬 DB q[id][8] = { 상대 id, ... } (Questie exclusiveTo 를 대칭화해 걸러낸 표, docs/14).
--- 한쪽이 로그에 있으면 다른 쪽은 받을 수 없으므로, 칩 상태는 로그에 있는 쪽을 기준으로 보인다 (Questie 와 같은 판정). 자료가 없으면 nil.
+-- 택일(상호 배타) 퀘스트 중 같은 목표인 것들: 백엔드가 퀘스트 ref 의 alt 로 보낸 표(A.CopyRefs 가 A.questAlts 에 모음,
+-- 판정은 tools/wowf_db/quest_alts.py). 한쪽이 로그에 있으면 다른 쪽은 받을 수 없으므로, 버튼 상태는 로그에 있는 쪽을 기준으로
+-- 보인다 (Questie 와 같은 판정). 자료가 없으면 nil.
 function A.QuestAlts(id)
-  local D = A.LocalDB and A.LocalDB()
-  local row = D and type(D.q) == "table" and D.q[id]
-  local alts = type(row) == "table" and row[8]
+  local alts = type(A.questAlts) == "table" and A.questAlts[id]
   if type(alts) ~= "table" then return nil end
   return alts
 end
@@ -355,7 +349,7 @@ function A.OnRefChipClick(r)
     local src = A.QuestLogId(r.id)
     if src then return A.OpenQuestView(src == r.id and r or { k = "q", id = src }) end
     if r.map and r.x and r.y then return A.MapToRef(r) end   -- 진행 중 아님 + 목표 좌표: 지도
-    local st = A.QuestStarterRef(r.id)
+    local st = A.QuestStarterRef(r)
     if st and A.RefCoords(st) then return A.OnRefChipClick(st) end   -- 진행 중 아님: 시작 NPC 위치로 지도 바로가기
     A.Notice((A.QuestDone(r.id) and "완료한 퀘스트입니다: " or "진행 중이 아닌 퀘스트입니다: ") .. (A.RefName(r) or r.id))
     return
@@ -368,7 +362,7 @@ end
 function A.MapToRef(r)
   local where = A.RefPlace(r) or ""
   local caps = A.Caps()
-  local map, x, y = A.RefCoords(r)   -- refs 에 좌표가 없으면 로컬 n[id] (19.4)
+  local map, x, y = A.RefCoords(r)
   if where == "" and not map then   -- 위치를 전혀 모르는 NPC(좌표 없는 던전 보스 등): 빈 지도 안내를 내지 않는다
     A.Notice("위치 정보가 없습니다: " .. (A.RefName(r) or tostring(r.id)))
     return

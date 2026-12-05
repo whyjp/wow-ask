@@ -296,6 +296,13 @@ refs = {
 }
 ```
 - `ko`는 한글 이름을 이미 알 때만(플레이어 퀘스트 로그의 제목, 또는 게임에서 배워 둔 이름 사전). 없으면 생략.
+- 로컬 DB 보강 필드(19.4, 서비스가 슬롯에 쓰기 직전 빈칸만 채운다):
+  - `lk`(koKR, `ko` 가 없을 때): 로컬 한국어 이름.
+  - `ds`(koKR): 화면 이름(`ko` 또는 `lk`)이 로컬 DB 이름과 같을 때 그 이름의 출처 표기. 앞 단계(`_apply_local`, 자동 링크, 로컬 도구 엔티티)가 채운 `ko` 도 포함하고, 퀘스트 로그 제목·NAMES 사전처럼 다른 이름이면 붙지 않는다.
+  - NPC `map/x/y`(x/y 가 없을 때): 로컬 대표 좌표 묶음.
+  - `dx`: NPC 좌표가 로컬 DB 대표 좌표와 같을 때(앞 단계가 채운 경우 포함) 그 좌표의 출처 표기. wowdb·게임이 준 다른 좌표에는 붙지 않는다. 퀘스트 `loc="local"` 목표 좌표에도 `dx` 가 붙는다.
+  - 퀘스트 `st = { id, n?, lk?, ds?, map?, x?, y?, dx? }`: 시작 NPC(목표 좌표가 없을 때만).
+  - 퀘스트 `alt = { { id, lk?, ds? }, ... }`: 같은 목표의 택일 퀘스트(판정 `tools/wowf_db/quest_alts.py`).
 - `n`은 영어 폴백 이름. 값(`lv`, `min`, `rk`)은 **wowdb 레코드의 값**이고 모델이 쓴 숫자가 아니다.
 - 슬롯 전체 크기 제약은 그대로(Data.lua 한 줄 길이 제한 없음, 레코드 합계 약 2KB 이하).
 
@@ -560,9 +567,9 @@ claude -p ──stdio MCP "wowgame"──▶ 파일 IPC ──▶ 서비스 ─�
 
 ---
 
-## 19. 개정 v7.0: 애드온 자체 로컬 DB (갓존슨 방식, 출처 명시)
+## 19. 개정 v7.0: 로컬 DB (갓존슨 방식, 출처 명시)
 
-결정: wowdb 원격 검색 의존을 줄이기 위해 **우리 애드온이 자체 DB를 가진다.** 갓존슨의 파일은 읽지도 복사하지도 않고, 갓존슨이 쓴 것과 같은 **공개 오픈소스 원천을 직접** 받아 만든다.
+결정: wowdb 원격 검색 의존을 줄이기 위해 **서비스가 로컬 DB를 가진다.** 애드온은 그 값을 슬롯 refs 로 받는다(19.4). 갓존슨의 파일은 읽지도 복사하지도 않고, 갓존슨이 쓴 것과 같은 **공개 오픈소스 원천을 직접** 받아 만든다.
 ### 19.1 원천과 라이선스 (출처 처리가 이 절의 핵심 요구)
 | 원천 | 쓰는 것 | 라이선스 | 처리 |
 |---|---|---|---|
@@ -572,7 +579,7 @@ claude -p ──stdio MCP "wowgame"──▶ 파일 IPC ──▶ 서비스 ─�
 ### 19.2 산출물과 커밋 정책
 - 생성기 `tools/wowf_db/build.py`(표준 라이브러리만, `gh`/urllib 사용, **Lua 데이터는 실행하지 않고 자체 파서**, 18.6의 `api_catalog.py` 파서 방식 재사용 가능): 고정 sha에서 받은 원본을 `data/db/raw/`(gitignore)에 캐시하고 아래 둘을 만든다.
   1. 백엔드용 SQLite `data/db/local.sqlite`(gitignore): 테이블 `quests, npcs, items, objects, names_ko, locations, sources`, 색인 이름(LIKE, 접두), `meta(build, source_sha, generated_at)`.
-  2. 애드온용 LoD 데이터 애드온 `dev/WowfAskData/`(+필요하면 여러 개로 분할 `WowfAskData2` …): `## LoadOnDemand: 1`, 데이터 Lua 표(한국어 이름, 좌표 uiMapId/x/y, 아이콘 fileID, 레벨, 시작 NPC 등 **우리가 쓰는 필드만** 압축), 용량 목표 합계 ≤ 25MB.
+  2. 생성기 출력 폴더 `dev/WowfAskData/`: 데이터 Lua 표(`Data_*.lua`, 한국어 이름, 좌표, 아이콘 fileID, 레벨, 시작 NPC 등을 압축한 표, 스키마 `docs/14` 5절)와 고지 원천 `Licenses/`. 게임 AddOns 에는 연결하지 않고, 애드온은 이 표를 읽지 않는다.
 - **생성 산출물 중 데이터 파일은 커밋하지 않는다**(재생성 가능, 용량). 생성기, 고정 sha 파일(`tools/wowf_db/SOURCES.lock.json`), 라이선스 사본 `dev/WowfAskData/Licenses/*`(생성기가 채움: GPL-3.0 전문, QuestieDB LICENSE.md, PROVENANCE 요약, 변경 고지, THIRD_PARTY.txt)는 커밋 대상. 사용자가 배포를 원할 때는 같은 생성기로 소스를 함께 제공한다.
 - `README.md` 에 `제3자 데이터와 라이선스` 절 추가: 출처, sha, 라이선스, 변경 고지, 단서 문구.
 ### 19.3 백엔드 MCP `wowlocal` (`tools/wowf_ask/local_mcp.py`, stdio, 네트워크 없음)
@@ -580,7 +587,32 @@ claude -p ──stdio MCP "wowgame"──▶ 파일 IPC ──▶ 서비스 ─�
 - `claude_runner`: `local_mcp` 인자(`state_mcp`, `game_mcp`와 같은 방식)와 프롬프트 지침 "이 PC의 로컬 DB(wowlocal)를 먼저 쓰고 없을 때만 wowdb를 쓴다. 기술(주문) 랭크는 wowdb". DB 파일이 없으면 붙이지 않는다. 이름 해석기(`Resolver`)도 로컬 DB를 먼저 보고 없을 때만 wowdb.
 - 지역 퀘스트(`local_zone_quests`): `key_quests` 는 퀘스트 분류 지역(`zone_id`) 기준이고, 다른 지역에서 받아 이 지역 NPC에게서 목표·완료·시작하는 퀘스트는 `also_here` 에 따로 있다(필드와 규칙 `docs/14` 39절).
 ### 19.4 애드온 사용
-- LoD 데이터 애드온에서 이름 토큰(`{q:}` `{g:}` `{i:}`)의 한국어 이름과 좌표를 **백엔드 NAMES 왕복 없이** 먼저 해석(없으면 기존 경로). 말풍선/툴팁/지도 버튼 출처 줄에 `자료: QuestieDB` 표시.
+- 애드온은 로컬 DB 를 직접 읽지 않는다. 서비스가 슬롯에 쓰기 직전 refs 의 빈칸을 로컬 DB 로 채운다(`tools/wowf_ask/service.py` `_addon_fields`, 필드는 13.2). 새 답, 캐시 적중, 확인된 사실 폴백, 누적 답, 진행 레코드의 사실 버튼이 모두 이 단계를 지난다.
+- 이름 순서(koKR): `ko` → 이름 사전(`WowfAskDB.names`) → 클라이언트 API → `lk` → `n`. 영어 로케일은 `lk` 를 쓰지 않는다. 애드온은 받은 `lk`·`ds` 를 세션 동안 id 별로 기억해 refs 밖의 같은 id(택일 줄 등)에도 쓴다.
+- NAMES 는 애드온에서 서비스로 가는 단방향 프레임이다(13.4). 애드온은 클라이언트 API 로 새로 확인한 이름만 보내고 `lk` 는 보내지 않는다.
+- 좌표, 시작 NPC 지도 이동, 택일 상태(상태 아이콘, 툴팁의 택일 줄, 클릭 대상)는 refs 의 `map/x/y`, `st`, `alt` 만 쓴다.
+- **자료 줄**: 한 렌더에서 `ds` 가 있는 이름(`ko` 또는 `lk`)이나 `dx` 가 있는 좌표를 화면에 쓴 항목이 있으면 말풍선 메타 아래와 그 버튼 툴팁 끝에 `자료: <출처>` 한 줄을 붙인다. 출처는 처음 나온 순서의 고유 값을 `, ` 로 잇고 60자에서 자른다. 퀘스트 목표 위치 줄은 `loc="local"` 이면 `· 자료: <dx>` 를 붙인다. 이 줄은 `src`(근거 출처, `attribution.py` 의 Leatrix 라벨과 모델이 쓴 출처 문자열이 들어가는 칸)와 따로 있고, 출처 표기 값이 겹치지 않는다.
+- 출처 표기는 서비스가 DB 필드에서만 만든다(`tools/wowf_ask/localdb.py` `source_label`):
+
+| DB 필드 | 값 | 표기 |
+|---|---|---|
+| NPC·아이템 이름: `npcs/items.ko_source` = `foreverdb@<버전>` | forever-db 가 채운 이름 | 값 그대로 (예 `foreverdb@2026.12.03.70`) |
+| NPC·아이템 이름: `ko_source` = `wago:<표>@<빌드>` | wago.tools DB2 가 채운 이름 | `meta.wago_source` (예 `wago.tools DB2@71139`) |
+| NPC 이름: `ko_source` = `client-wdb@<빌드>` 또는 `addon-tooltip@<날짜>` | 게임 클라이언트에서 얻은 한국어 이름(`NOTICE.md`) | `게임 클라이언트@<@ 뒤 값>` |
+| 퀘스트 제목: `quest_titles_ko`(게임 클라이언트 제목 사이드카) 값과 같음 | 게임 클라이언트 제목(`tools/wowf_db/delta.py` `apply_titles` 가 `quests.name_ko` 를 쓴다) | `게임 클라이언트@<meta.titles_ko_build>` |
+| 퀘스트 제목: 그 밖. `quests.ko_source` 는 목표 문장(`objectives_ko`)을 채운 표시라 제목 출처로 쓰지 않는다 | 행의 `origin` | `foreverdb` → `foreverdb@<meta.foreverdb_version>`, `wago` → `meta.wago_source`, 그 밖(QuestieDB 계층) → `<meta.source>@<sha7>` |
+| 이름: 위에 해당하지 않음(`ko_source` NULL), 또는 `names_ko` 표에만 있는 이름 | 행의 `origin`(QuestieDB 계층이면 l10n) | 위와 같은 `origin` 규칙 (예 `QuestieDB@e185058`) |
+| 좌표: `locations.origin` = `base/delta/traces/fixes` | QuestieDB 계층 | `<meta.source>@<sha7>` |
+| 좌표: `locations.origin` = `foreverdb` | forever-db | `foreverdb@<meta.foreverdb_version>` |
+
+- 그 밖의 값은 30자에서 자른 원문이다. `meta.source` 가 없는 DB 는 출처 표기를 만들지 않는다.
+- HELLO `caps` 에 `db` 항목은 없다.
+- 퀘스트 `loc="local"` 목표 좌표의 `dx` 는 기본 원천(`<meta.source>@<sha7>`)이다. 목표 좌표는 도구 결과에서 오고 서비스는 그 좌표가 나온 `locations` 행을 알지 못한다.
+- 알려진 동작:
+  - 웨이포인트 좌표는 소수 첫째 자리다(`A.CopyRefs` 의 `coord()`, 지도 폭의 0.05% 이하).
+  - refs 밖의 id(택일 줄, refs 에 없는 토큰)는 이번 세션에 refs 로 받은 `lk`·`ds` 만 쓴다(`A.localNames`, 300개 상한). 모르면 영어 `n` 이나 빈 칸이다.
+  - 출처 필드가 없는 저장된 대화 기록은 영어 이름, 시작 NPC 없음, 택일 없음, 자료 줄 없음으로 보인다.
+- 슬롯 크기: 보강 필드로 레코드가 커진다(합성 표본 평균 +34~68%, 누적 답 3개 × 참조 16개 최대 19,433B). 상한 24,576B(`slots.py` `DATA_MAX_BYTES`)를 넘으면 `fit_record` 가 이 순서로 줄인다: 앞선 답의 refs → 앞선 답의 뒤쪽 줄 → 진행 레코드의 `factrefs`·`facts` → 최상위 refs 뒤에서부터 → 최상위 뒤쪽 줄. 앞선 답의 refs 가 빠지면 그 답의 토큰은 세션에 기억한 로컬 이름(위)이나 영어로 보인다.
 ### 19.5 검증
 - 생성기 테스트(고정 소형 표본으로 파서/변환/색인), `local_mcp` 테스트(subprocess), 실제 sha에서 1회 빌드해 건수와 용량과 소요 시간 보고, 갓존슨 폴더를 읽지 않았음을 grep으로 확인.
 
@@ -626,7 +658,7 @@ claude -p ──stdio MCP "wowgame"──▶ 파일 IPC ──▶ 서비스 ─�
 19.1 의 "라이선스를 확인하지 못하면 쓰지 않는다"에 대한 **명시적 예외**. 사용자 결정: 갓존슨이 하는 방식(출처와 권리 고지 명시)으로 wago.tools DB2 공개 내보내기를 포에버 빌드 기준으로 쓴다. 근거 문서 `docs/results/data-source-matrix.md`(wago `robots.txt`/`llms.txt`: CSV 내보내기는 허용된 예외, 같은 테이블을 반복 요청하지 말고 재사용). 조건:
 1. **CSV 경로만**(`/db2/<Table>/csv?...`), HTML 페이지(`/db2`) 요청 금지. 테이블·로케일당 1회, 순차, 요청 간격 ≥ 1.2초, 식별 가능한 사용자 에이전트(`wowf-db/1.0 (personal use)`), 받은 파일은 캐시를 재사용.
 2. 빌드 `1.60.1.71139`(제품 `wowf`) 고정, 파일별 SHA-256 잠금(`SOURCES.lock.json`), 열 이름 검증(기대 열이 없으면 실패하고 값을 추측하지 않는다).
-3. 생성 데이터는 커밋·배포하지 않는다(`data/db/`, 애드온 Data_*.lua 는 gitignore). `Licenses/`에 `Blizzard-WagoDB2.txt`: `Blizzard Entertainment 게임 데이터. wago.tools DB2 공개 내보내기(빌드, 취득일). 오픈소스 라이선스를 주장하지 않으며 권리는 각 권리자에게 있다. 개인 사용 목적.`
+3. 생성 데이터는 커밋·배포하지 않는다(`data/db/`, 생성기 출력 Data_*.lua 는 gitignore). `Licenses/`에 `Blizzard-WagoDB2.txt`: `Blizzard Entertainment 게임 데이터. wago.tools DB2 공개 내보내기(빌드, 취득일). 오픈소스 라이선스를 주장하지 않으며 권리는 각 권리자에게 있다. 개인 사용 목적.`
 4. 값이 없으면 NULL 로 두고 추측하지 않는다(`ItemSparse` 누락이 많음). OLD/TEST 행과 클래식 잔존 행을 걸러내는 규칙을 문서화하고 `[미검증]` 표시.
 5. wowdb 는 대량 수집 금지(이용 약관 §4, `docs/results/data-source-wowdb.md`): 가져오지 않는다. guide, camp/legacy 종류는 원천이 없어 wowdb 질의 유지.
 
@@ -1532,7 +1564,7 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 
 - 항목은 `NOTICE.md` 의 `##` 절마다 하나씩 12개다: 와스크(GPL-3.0), Wanted Sans(SIL OFL 1.1), QuestieDB·Questie, wago.tools DB2, OpenMap, wowsims/forever, What's Training, forever-db, Leatrix Maps, Blizzard UI 문서·API, azeroth.wiki, wowf.io. 각 항목은 이름, 쓰는 곳, 라이선스, 조건 한 줄, 출처(이름 또는 URL), 자세한 설명(툴팁), 전문 파일 위치를 가진다.
 - 사실은 `NOTICE.md` 와 `dev/WowfAskData/Licenses/` 파일에서만 가져온다. 확인하지 못한 것은 조건 줄에 `확인 필요` 로 쓰고 경고색으로 칠한다(Leatrix Maps 의 All Rights Reserved, QuestieDB 와 OpenMap, forever-db 의 라이선스 확인 대기, wago.tools 의 재배포 허락).
-- wago.tools(Blizzard 게임 데이터): 저장소에는 생성 데이터가 없지만 이 데이터로 만든 `Data_*.lua`(`WowfAskData`)는 설치한 사용자 PC 의 애드온 폴더에서 쓰이고, 고지 전문에 `개인 사용 목적`이 적혀 있으며, 와스크를 GPL-3.0으로 공개 배포할 때 Blizzard 데이터 재배포 허락은 확인하지 못했다(`NOTICE.md` 의 `[미검증]`).
+- wago.tools(Blizzard 게임 데이터): 저장소에는 생성 데이터가 없고 이 데이터로 사용자 PC 에서 로컬 DB 를 만들며, 고지 전문에 `개인 사용 목적`이 적혀 있으며, 와스크를 GPL-3.0으로 공개 배포할 때 Blizzard 데이터 재배포 허락은 확인하지 못했다(`NOTICE.md` 의 `[미검증]`).
 - 와스크 항목은 GPL-3.0 배포만 말하고 단정하지 않는다: Leatrix Maps 같은 일부 원천은 허락이나 조건이 달라 아래 항목을 보게 한다. NOTICE.md 는 Leatrix 추출 값(`tools/wowf_db/vendor/leatrix/`, 저작자 허락 미확인)이 저장소에 있다고 적고 코드도 그렇다(`git ls-files`, 빌드의 Leatrix 단계). `docs/27` 의 서술은 이에 맞춰 고쳤다.
 - wowf.io(NOTICE.md 의 자체 절)는 별도 항목이다: 질문에 필요할 때만 소량 조회(`wowf_io_lookup`), 사실만 출처와 함께 쓰고, 통째 복제와 대량 수집은 하지 않는다. 문구는 NOTICE 절과 같은 `terms` 로 묶는다.
 - 사용자 문구에는 문서용 표기(`[미검증]`, `[추정]`, `[관찰]`)를 쓰지 않는다.
@@ -1548,7 +1580,7 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 
 - 파일: `UI/License.lua`(`A.BuildLicenseTab(body)`, `A.RefreshLicense()`, `A.LicenseScroll(d)`), 데이터 `Core/LicenseData.lua`. TOC 에서 `Core\LicenseData.lua` 는 `Core\Integrations.lua` 뒤, `UI\License.lua` 는 `UI\Settings.lua` 앞이다(TOC 변경이라 클라이언트를 다시 시작해야 반영). 설정 창은 `A.BuildLicenseTab` 을 전용 상자(host)에서 pcall 로 부르고, 오류면 상자를 숨기고 `A.ReportError` 로 보고한 뒤 안내 한 줄(`라이선스 목록을 불러오지 못했습니다. NOTICE.md 에서 확인하세요.`, 높이 120)만 보인다. 라이선스 탭의 코드 오류가 설정 창 전체를 못 만들게 하지 않는다.
 - 한 번에 4항목(높이 74, 간격 76)을 보이고, 마우스 휠은 한 항목씩, `이전`/`다음` 버튼은 4항목(한 쪽)씩 넘긴다. 위치는 `1-4 / 12` 으로 보인다. 휠은 목록 항목과 본문 모두에서 받는다. 탭 본문 높이는 안내문 2줄(8) + 목록 304(44부터) + 아래 한 줄 + 닫기 줄 36 = 408 이하이고 창 높이 = 36 + 본문 이라 `64 + 36 + 본문 <= 520`(최소 창), 본문 `<= 420` 을 지킨다.
-- 항목 한 칸: 이름(크기 16, 왼쪽)과 라이선스(크기 13, 오른쪽)가 첫 줄, 쓰는 곳과 조건이 다음 두 줄(줄바꿈 없음), 마지막 줄에 `출처` 라벨과 읽기 전용 입력칸. 게임 안에서는 링크를 누를 수 없으므로 출처는 입력칸에 넣어 눌러서 전체 선택 후 복사(Ctrl+C)하게 한다. 입력칸은 사용자가 고쳐도 원래 문구로 되돌린다(`OnTextChanged` 의 사용자 입력 플래그와 재진입 방지). 칸에 마우스를 올리면 툴팁에 자세한 설명과 전문 위치를 보인다. 전문 위치는 `전문 위치(AddOns 폴더 안)`(예 `WowfAsk/Fonts/OFL.txt`, `WowfAskData/Licenses/…`)와 `전문 위치(저장소 경로, 게임 폴더에는 없음)`(예 `tools/wowf_db/licenses/…`, `docs/…`, `NOTICE.md`, `LICENSE`)를 나눠 적는다.
+- 항목 한 칸: 이름(크기 16, 왼쪽)과 라이선스(크기 13, 오른쪽)가 첫 줄, 쓰는 곳과 조건이 다음 두 줄(줄바꿈 없음), 마지막 줄에 `출처` 라벨과 읽기 전용 입력칸. 게임 안에서는 링크를 누를 수 없으므로 출처는 입력칸에 넣어 눌러서 전체 선택 후 복사(Ctrl+C)하게 한다. 입력칸은 사용자가 고쳐도 원래 문구로 되돌린다(`OnTextChanged` 의 사용자 입력 플래그와 재진입 방지). 칸에 마우스를 올리면 툴팁에 자세한 설명과 전문 위치를 보인다. 전문 위치는 `전문 위치(AddOns 폴더 안)`(예 `WowfAsk/Fonts/OFL.txt`)와 `전문 위치(저장소 경로, 게임 폴더에는 없음)`(예 `dev/WowfAskData/Licenses/…`, `tools/wowf_db/licenses/…`, `docs/…`, `NOTICE.md`, `LICENSE`)를 나눠 적는다.
 - 열기: 탭 버튼, `/wfa 설정 라이선스`(별칭 `라이센스`, `license`, `licenses`). 알 수 없는 탭 안내에 `라이선스` 가 들어간다.
 
 ### 39.4 시험과 확인
@@ -1665,9 +1697,10 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 - 슬래시 `/wask 설정 정보`, `/wask 설정 설치`(별칭 `info`, `install`, `guide`, `가이드`, `설치가이드`). 알 수 없는 탭 안내에 `정보, 설치` 가 들어간다.
 
 ### 41.2 정보 탭 (`UI/InfoTab.lua`, 값 `Core/Info.lua`)
+- 빌드 리비전 `A.BUILD`(`Core/BuildInfo.lua`, 생성 파일): TOC 와 TOC 가 적재하는 파일(BuildInfo 자신 제외)의 내용 해시 앞 7자. `python -X utf8 tools/gen_build_info.py` 가 만들고 `--check` 가 최신인지 본다(애드온 모의 시험 `build_info` 가 실행한다). TOC 에서 `Core\Core.lua` 바로 다음에 적재한다. 같은 값을 HELLO 의 `bld` 필드로 보내고, 서비스는 `/api/state` 의 `game.addon_build` 로 보인다(7자 16진이 아니면 null). 게임에 올라온 애드온 코드가 어느 빌드인지(`/reload` 반영 여부 포함) 정보 탭과 대시보드 상태에서 같은 값으로 확인한다.
 
 - 데이터 안내 카드(보안 고지): 정보 탭 맨 아래에 읽기 전용 글 카드로 `A.PRIVACY_NOTE` 를 보여 준다. 문구: "와스크는 개발자 서버를 운영하지 않으며 개발자나 분석·광고 서버로 데이터를 보내지 않습니다(텔레메트리, 분석, 계정 없음). 질문을 처리하려고 내 PC의 Claude(구독 로그인)가 질문과 캐릭터 정보 일부를 Anthropic으로 보내고, 웹 조회 때 검색어가 외부로 나갑니다. 캐릭터 상태와 기억은 내 PC에만 저장됩니다. 자세한 내용은 저장소의 docs/privacy.md 에 있습니다." 근거와 전체 표는 [privacy](privacy.md). 카드는 외부 전송을 숨기지 않아야 하므로 Anthropic 전달과 웹 검색어를 반드시 포함하고, 시험(`sc_info_guide`)이 이를 확인한다.
-- 줄: 이름(와스크 (Wow Ask, Wask)), 버전(`A.VERSION`, TOC `## Version` 과 같은 값. 버전 상수는 `Core/Core.lua` 에 있다), 개발자 이메일, GitHub 저장소, CurseForge. 값은 `A.INFO`(`name`, `developer`, `repoUrl`, `curseUrl`) 한곳이다.
+- 줄: 이름(와스크 (Wow Ask, Wask)), 버전(`A.VERSION`, TOC `## Version` 과 같은 값. 버전 상수는 `Core/Core.lua` 에 있다. 뒤에 빌드 리비전을 붙여 `0.0.1 · 빌드 a1b2c3d` 로 보인다), 개발자 이메일, GitHub 저장소, CurseForge. 값은 `A.INFO`(`name`, `developer`, `repoUrl`, `curseUrl`) 한곳이다.
 - 이메일과 주소는 읽기 전용 복사용 입력칸(`K.lockEdit`/`K.setLocked`, 라이선스 탭의 출처 칸과 같은 부품을 `UI/Kit.lua` 로 옮겨 공용화)에 넣고, 눌러서 Ctrl+C 로 복사한다(게임 안에서는 링크를 열 수 없다). `repoUrl`, `curseUrl` 이 `http` 로 시작하는 문자열일 때만 입력칸으로, 아니면 글자로 보인다(저장소는 `준비 중`, CurseForge 는 `아직 없음`). 저장소 주소는 `https://github.com/whyjp/wow-ask` 이고 CurseForge 경로는 아직 없어 `curseUrl` 이 비어 있다(지어내지 않았다). 주소가 바뀌면 `Core/Info.lua` 의 해당 한 줄만 바꾼다.
 - 개발자 이메일 `whyj.park@gmail.com` 은 사용자가 정보 탭에 표시하라고 직접 지시한 공개 연락처다. 코드(`Core/Info.lua`)와 이 문서 밖(시험 픽스처 등)에는 두지 않는다.
 
@@ -1687,7 +1720,7 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 | 3-0. GitHub CLI(gh) 설치 | 지금 가능 | `winget install --id GitHub.cli --source winget` | gh 공식 문서 `docs/install_windows.md`(WinGet) |
 | 3-0. gh 로그인 | 지금 가능 | `gh auth login` | gh 공식 매뉴얼(cli.github.com/manual/gh_auth_login) |
 | 3-0. 저장소 받기 | 지금 가능 | `git clone https://github.com/whyjp/wow-ask.git` (git 이 없으면 git-scm.com 에서 설치한다고 카드에 적는다) | 저장소 주소는 사용자 지시(2026-12-05). `[관찰 2026-12-05]` 저장소는 이미 공개 상태(`gh repo view`)라 인증 없이 클론된다. 소개 페이지(GitHub Pages)는 설정의 Source 를 GitHub Actions 로 바꾸면 열린다 |
-| 3-1~3-3, 4. 슬롯, DB, 애드온 연결, 서비스 실행 | 지금 가능 | README.md 의 설치와 실행 명령 그대로. 연결 카드에 `-GameRoot <경로>`(게임 폴더가 기본이 아닐 때) 안내 | `README.md`, `tools/wowf_ask/install.ps1`(AddOns 연결 258개 = 애드온 1 + 데이터 1 + 슬롯 256) |
+| 3-1~3-3, 4. 슬롯, DB, 애드온 연결, 서비스 실행 | 지금 가능 | README.md 의 설치와 실행 명령 그대로. 연결 카드에 `-GameRoot <경로>`(게임 폴더가 기본이 아닐 때) 안내 | `README.md`, `tools/wowf_ask/install.ps1`(AddOns 연결 257개 = 애드온 1 + 슬롯 256) |
 | 제거 1. 연결 끊기 | 지금 가능 | `powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1` (`-GameRoot` 인자, 게임 종료 필수, `cmd /c rmdir` 로 연결만 제거하고 저장소 원본은 지우지 않음, repo 밖을 가리키는 연결은 건너뜀) | `tools/wowf_ask/uninstall.ps1` 를 읽어 확인 |
 | 제거 2. 폴더와 DB 파일 지우기 | 지금 가능 | 명령 없음(설치 탭의 설치 경로 폴더, DB 경로 파일을 지운다. 연결을 먼저 끊는다) | 설치 경로 칸 안내 |
 | uv tool install 로 서비스 설치 | 준비 중 | 없음(패키지와 명령 미정) | `docs/33` R2 패키징 |
@@ -1780,7 +1813,7 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
   `tools/build_site.py` 가 이 파일로 랜딩 2절을 만들고, `tools/publish_pages.py` 가 두 페이지의 명령과 제목, 단계 칸(`id="step-<id>"`)이 원천과 같은지 검사한다.
 - 제거 2단계 설명은 게임 안 경로 칸 대신 폴더 위치로 적는다: 서비스를 끄고 제거 1로 연결을 끊은 뒤 받은 `wow-ask` 폴더를 지운다.
   로컬 DB(`local.sqlite`)는 그 폴더 안 `data\db` 에 있다(`tools/wowf_db/build.py` 의 `DB_PATH`, `service.py` 의 기본 DB 경로 `[관찰]`).
-  연결을 끊지 않고 폴더만 지우면 AddOns 에 끊긴 연결 258개가 남는다.
+  연결을 끊지 않고 폴더만 지우면 AddOns 에 끊긴 연결 257개가 남는다.
 
 ### 42.5 시험과 인게임 확인
 

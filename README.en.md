@@ -120,7 +120,7 @@ powershell -ExecutionPolicy Bypass -File tools\wowf_ask\install.ps1
   Downloading a prebuilt data pack is in preparation.
 - `build.py build --wago` adds the wago.tools DB2 tables (spells, talents, achievements and so on).  
   See [`docs/14`](docs/14-local-db.md) section 11.
-- `install.ps1` creates 258 links in the AddOns folder (1 addon, 1 data addon, 256 slots).  
+- `install.ps1` creates 257 links in the AddOns folder (1 addon, 256 slots).  
   It copies no files and does not overwrite an existing folder.  
   If the game folder is not at the default path, add `-GameRoot <path>` at the end.
 
@@ -146,7 +146,7 @@ After an update that adds a new TOC file, fully restart the client.
 powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1
 ```
 
-With the game closed, this removes the 258 links in AddOns.  
+With the game closed, this removes the 257 addon links in AddOns.  
 It does not delete the repository itself.  
 Then stop the service and delete the repository folder and the DB file (`data/db/local.sqlite`).
 

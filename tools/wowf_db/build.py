@@ -12,7 +12,7 @@
 - `--update` 일 때만 HEAD sha 로 잠금 파일을 갱신한다. 그 외에는 잠긴 sha 의 파일만 받는다.
 - 다운로드는 `gh api` 를 순차로 부른다. 받은 파일은 신뢰할 수 없는 데이터다: Lua 로 실행하지 않고
   `api_catalog` 의 리터럴 파서(토큰화 + 값 파서)로 한 항목씩 읽는다.
-- 산출물: `data/db/local.sqlite`(백엔드), `dev/WowfAskData*/`(애드온 LoD 데이터). 표준 라이브러리만 쓴다.
+- 산출물: `data/db/local.sqlite`(백엔드), `dev/WowfAskData*/`(생성기 출력 Data_*.lua 와 고지 원천 Licenses/, 게임 AddOns 에는 연결하지 않는다). 표준 라이브러리만 쓴다.
 """
 from __future__ import annotations
 
@@ -852,55 +852,7 @@ def _has_col(con, table: str, col: str) -> bool:
     return any(r[1] == col for r in con.execute(f"PRAGMA table_info({table})"))
 
 
-def _goal_key(text) -> str | None:
-    """목표 문장 비교용: JSON 배열이면 이어 붙이고, 글자와 숫자만 남겨 대소문자를 무시한다."""
-    if not text:
-        return None
-    try:
-        v = json.loads(text)
-        text = "".join(x for x in v if isinstance(x, str)) if isinstance(v, list) else text
-    except ValueError:
-        pass
-    k = re.sub(r"[\W_]+", "", text).casefold()
-    return k or None
-
-
-GOAL_MIN_LEN = 20      # 목표 문장(글자·숫자만 남긴 길이) 하한: 'Speak to Dendrite.' 같은 짧은 문구는 목표로 보지 않는다
-GOAL_MAX_SHARE = 2     # 같은 목표 문장을 가진 퀘스트 수 상한(전체 퀘스트 기준): 흔한 문구는 같은 목표의 증거가 못 된다
-
-
-def same_goal_exclusive(con) -> dict[int, list[int]]:
-    """택일(exclusive_to) 퀘스트 중 같은 목표인 쌍만 {id: [상대 id...]}. 애드온 링크 칩이 로그에 있는 쪽 퀘스트의 진행을 대신
-    보여 주는 데 쓴다. 같은 목표 = (가) 충분히 구체적인 목표 문장이 같다(길이 GOAL_MIN_LEN 이상이고 그 문장을 가진 퀘스트가
-    GOAL_MAX_SHARE 개 이하) 또는 (나) 이름·완료 NPC/오브젝트·한국어 목표 문장이 모두 같다(길이·공유 수 제한 없음). 이름만 같은 종족·직업 변형(대지의 부름 1516/1519/92466)과
-    목표가 다른 택일(994 무력 탈출 / 995 은밀한 탈출)은 뺀다."""
-    allq = {r[0]: r[1:] for r in con.execute(
-        "SELECT id, name_ko, name_en, objectives_ko, objectives_en, ender_kind, ender_id FROM quests")}
-    share: dict[tuple[int, str], int] = {}
-    keys: dict[int, list[tuple[int, str]]] = {}
-    for qid, r in allq.items():
-        ks = []
-        for col in (2, 3):
-            k = _goal_key(r[col])
-            if k and len(k) >= GOAL_MIN_LEN:
-                ks.append((col, k))
-                share[(col, k)] = share.get((col, k), 0) + 1
-        keys[qid] = ks
-
-    def same(a, b) -> bool:
-        if any(share[k] <= GOAL_MAX_SHARE and k in set(keys[b]) for k in keys[a]):
-            return True
-        na, nb = allq[a], allq[b]
-        named = (na[0] and na[0] == nb[0]) or (na[1] and nb[1] and na[1].casefold() == nb[1].casefold())
-        ko = _goal_key(na[2])
-        return bool(named and na[5] and (na[4], na[5]) == (nb[4], nb[5]) and ko and ko == _goal_key(nb[2]))
-
-    out = {}
-    for a, ex in con.execute("SELECT id, exclusive_to FROM quests WHERE exclusive_to NOT IN ('[]','')"):
-        ids = sorted(b for b in json.loads(ex) if b in allq and same(a, b))
-        if ids:
-            out[a] = ids
-    return out
+from quest_alts import GOAL_MAX_SHARE, GOAL_MIN_LEN, _goal_key, same_goal_exclusive  # noqa: E402,F401  (백엔드와 같은 판정, 한 곳)
 
 
 def addon_rows_db(db_path: Path = DB_PATH) -> dict[str, list[tuple[int, list]]]:
@@ -1072,7 +1024,7 @@ def license_files(raw: dict, questie_license: str, lock: dict, wago: dict) -> di
     files_tbl = "\n".join(f"  {f['path']}  blob {f['blob_sha'][:12]}  {f['size']:,} B" for f in q["files"])
     third = f"""WowfAskData 제3자 데이터 고지 (THIRD_PARTY.txt)
 ========================================================
-이 애드온의 데이터 파일(Data_*.lua)과 백엔드 data/db/local.sqlite 는 아래 원천에서 생성되었다.
+이 폴더의 데이터 파일(Data_*.lua)과 백엔드 data/db/local.sqlite 는 아래 원천에서 생성되었다.
 
 [1] QuestieDB  https://github.com/{q['repo']}
     커밋: {q['sha']} ({q['commit_date']})
@@ -1163,7 +1115,7 @@ def other_license_copies(lock: dict) -> dict[str, Path]:
 
 
 def other_sources_section(lock: dict) -> str:
-    """[1]~[3] 밖의 원천. 애드온 Data_*.lua 와 백엔드 local.sqlite(데이터 팩) 중 어디에 들어가는지 함께 적는다."""
+    """[1]~[3] 밖의 원천. 생성기 출력 Data_*.lua 와 백엔드 local.sqlite(데이터 팩) 중 어디에 들어가는지 함께 적는다."""
     parts: list[str] = []
     n = 4
     fdb = lock.get("foreverdb")
@@ -1173,7 +1125,7 @@ def other_sources_section(lock: dict) -> str:
             f"    릴리스 {fdb.get('version', '')} (커밋 {fdb.get('commit', '')}), 자산 {fdb.get('asset', '')} sha256 {fdb.get('sha256', '')[:16]},"
             f" 취득일 {fdb.get('acquired', '')}\n"
             "    쓰는 값: 드롭 확률, 처치당 골드, 판매처와 관측 가격, 이동망, 비행 조련사(local.sqlite), 우리 DB 에 없던\n"
-            "    npc/object/item/quest 행(local.sqlite 와 이 애드온의 Data_*.lua).\n"
+            "    npc/object/item/quest 행(local.sqlite 와 이 폴더의 Data_*.lua).\n"
             "    라이선스: forever-db 는 병합 데이터 전체를 GPL-3.0 으로 배포한다고 표기한다. QuestieDB 유래분의 혼재 단서는 [1] 과 같고,\n"
             "    Drop Tables 자료는 CC BY-SA 4.0 을 유지한다. 원천별 고지 사본: ForeverDB-LICENSE-DATA.txt, ForeverDB-LICENSE-AllTheThings.txt(MIT),\n"
             "    ForeverDB-LICENSE-pfQuest.txt(MIT), ForeverDB-LICENSE-DropTables.txt(CC BY-SA 4.0). 원천 목록(QuestieDB, VMaNGOS, cMaNGOS 등)은\n"
@@ -1209,7 +1161,7 @@ def other_sources_section(lock: dict) -> str:
     parts.append(
         f"[{n}] 게임 클라이언트에서 얻은 한국어 이름(Blizzard 게임 데이터)\n"
         "    쓰는 값(그 기록이 있는 빌드): 원천 표에 한국어가 비어 있던 NPC 이름과 퀘스트 제목 일부. 로컬 UI 에서 확인한 값의\n"
-        "    수기 기록으로 취급한다(사용자 결정 2026-12-05). local.sqlite 와 이 애드온의 Data_*.lua 에 들어간다.\n"
+        "    수기 기록으로 취급한다(사용자 결정 2026-12-05). local.sqlite 와 이 폴더의 Data_*.lua 에 들어간다.\n"
         "    값의 권리는 Blizzard Entertainment 에 있다.\n")
     n += 1
     parts.append(

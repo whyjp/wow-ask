@@ -14,7 +14,7 @@
 | 경로 | 내용 |
 |---|---|
 | `dev/WowfAsk/` | 인게임 애드온(Lua), 오프라인 mock 테스트 포함 |
-| `dev/WowfAskData/` | 애드온용 로컬 DB(LoD). 저장소에는 TOC, 로더, `Licenses/`만 있고 데이터 파일은 생성한다 |
+| `dev/WowfAskData/` | 데이터 생성기 출력과 고지 원천 폴더. 게임 AddOns 에는 연결하지 않는다. 저장소에는 TOC, 로더, `Licenses/`만 있고 데이터 파일(`Data_*.lua`)은 생성한다 |
 | `tools/wowf_ask/` | 백엔드 서비스, 격리 `claude -p` 호출기, MCP 서버, 대시보드 서버와 화면 |
 | `tools/wowf_db/` | 로컬 DB 생성기(QuestieDB, wago DB2, 위키 체인) |
 | `wiki/` | 에이전트가 읽는 LLM 위키(Markdown) |
@@ -51,6 +51,7 @@ PR 전에 세 가지를 모두 돌린다. 게임, 네트워크, `claude`를 부�
 - **출처와 라이선스를 적는다.** 외부 자료를 쓰면 출처 URL과 라이선스를 문서에 남기고, 새 데이터 원천은 [`NOTICE.md`](NOTICE.md)와 `docs/14-local-db.md`에 추가한다. 공략 글은 사실만 자기 표현으로 요약하고 원문 문장을 옮기지 않는다([`wiki/README.md`](wiki/README.md)). 라이선스가 없는 저장소의 코드는 복사하지 않는다.
 - 문서의 사실은 `[관찰]`(직접 확인)과 `[미검증]`(추정, 외부 확인 필요)으로 구분한다.
 - 애드온 ↔ 백엔드 형식을 바꾸면 `docs/11-mvp-contract.md`에 계약 개정으로 적는다.
+- 애드온 코드(`dev/WowfAsk` 의 TOC·Lua)를 바꾸면 `python -X utf8 tools/gen_build_info.py` 를 실행해 `Core/BuildInfo.lua`(빌드 리비전)를 다시 만든다. 애드온 모의 시험이 `--check` 로 확인한다.
 
 ## 커밋 메시지
 

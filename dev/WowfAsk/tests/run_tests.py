@@ -1271,7 +1271,7 @@ def sc_npc():
     print("[npc] NPC 참조 g: 현지화 이름(스캔 툴팁), 지역(GetMapInfo) 좌표, 칩/툴팁, 웨이포인트, 퀘스트 super track, NAMES g/m, caps")
     m = npc_mock("npc")
     h = frames(m, "HELLO")[0]["fields"]
-    check("npc: HELLO caps=wp1;owm1;sq1;un1;ql1;db0 (데이터 애드온 없음)", h.get("caps") == "wp1;owm1;sq1;un1;ql1;db0" and "db_sha7" not in h, str(h.get("caps")))
+    check("npc: HELLO caps=wp1;owm1;sq1;un1;ql1 (db 항목 없음)", h.get("caps") == "wp1;owm1;sq1;un1;ql1" and "db_sha7" not in h, str(h.get("caps")))
     body = bot_body(m)
     check("npc: 인라인 퀘스트 텍스처 + 주황 NPC 한글 이름만(지역 x, y 는 본문에 없고 툴팁에)",
           "|Hwfa:g:246|h|TInterface\\GossipFrame\\GossipGossipIcon:16:16:0:0|t |cffffa64d[버니스 스톤필드 아줌마]|r|h" in body
@@ -1409,10 +1409,8 @@ def sc_godjohnson():
     common("gj_owm", m)
     # 택일 퀘스트: 로그 기준 id(324)로 추적, 갓존슨은 그 id 를 훅으로 받음
     refs = [{"k": "q", "id": 526, "n": "Lightforge Ingots", "lv": 29}, {"k": "q", "id": 324, "n": "The Lost Ingots", "lv": 29}]
-    m = local_mock("gj_alt", refs, ["{q:526} {q:324}"])
-    m.lua.execute(L("WowfAskData.q[324] = { '사라진 주괴', 29, 20, 2, 2734, 1, 1217, { 526 } } "
-                    "WowfAskData.q[526] = { '라이트포지 주괴', 29, 20, 1, 1217, 1, 1217, { 324 } } "
-                    "MOCK.logged = { [324] = 4 } C_QuestLog.GetLogIndexForQuestID = function(id) return MOCK.logged[id] end "
+    m = local_mock("gj_alt", refs, ["{q:526} {q:324}"])   # 택일(alt)은 백엔드 보강(backend_fill)
+    m.lua.execute(L("MOCK.logged = { [324] = 4 } C_QuestLog.GetLogIndexForQuestID = function(id) return MOCK.logged[id] end "
                     "C_QuestLog.IsComplete = function(id) return false end "
                     "C_QuestLog.GetQuestObjectives = function(id) return {} end" + GJ_LUA))
     ask_click(m, "hunt")
@@ -1790,7 +1788,7 @@ def sc_settings():
 def sc_waypoint_fallback():
     print("[waypoint_fallback] 웨이포인트 API 없음 -> OpenWorldMap, 둘 다 없음 -> 좌표 출력, 일부 없음")
     m = npc_mock("wp_owm", remove=("UiMapPoint",))
-    check("wp_owm: caps wp0", frames(m, "HELLO")[0]["fields"].get("caps") == "wp0;owm1;sq1;un1;ql1;db0")
+    check("wp_owm: caps wp0", frames(m, "HELLO")[0]["fields"].get("caps") == "wp0;owm1;sq1;un1;ql1")
     g = chip_of(m, "g", 246)
     g._scripts.OnClick(g)
     check("wp_owm: 2순위 OpenWorldMap(사용자 클릭 때)", calls(m) == ["OpenWorldMap:1429"] and ui(m, "notice").startswith("지도를 열었습니다"))
@@ -2731,6 +2729,39 @@ def sc_multi_fast_deep():
     common("multi_fd", m)
 
 
+def sc_refs_trimmed():
+    print("[refs_trimmed] 슬롯 상한으로 앞 답의 refs 가 빠진 누적 답: 오류 없이 표시, 기억한 로컬 이름(A.localNames) 또는 영어·빈 이름으로 폴백, /reload 뒤도 같다")
+    latest_refs = backend_fill([{"k": "q", "id": 526, "n": "Lightforge Ingots"}])   # alt 에 324 의 lk 가 실린다
+    parts = [{"at": 3, "status": "part", "tier": "fast", "lines": ["앞 답 {q:324} 와 {q:99999}"], "refs": []},   # fit_record 가 앞 답 refs 를 뺀 모양
+             {"at": 8, "status": "ok", "tier": "deep", "lines": ["최신 답 {q:526}"], "refs": latest_refs, "pending": []}]
+    m = multi_mock("refs_trimmed", parts)
+    ask_click(m, "hunt")
+    wait_idle(m)
+    m.advance(1)
+    bm = bot_msgs(m)
+    a = A(m)
+
+    def body(msg):
+        return "\n".join(U(a.RenderTokens(msg.lines[i], msg.refs)) for i in range(1, len(msg.lines) + 1))
+    b0 = body(bm[0]) if bm else ""
+    check("refs_trimmed: 앞 답의 refs 가 없어도 같은 세션에 받은 로컬 이름(alt 의 lk)으로 324 를 보이고, 모르는 99999 는 빈 칸",
+          len(bm) >= 2 and "사라진 주괴" in b0 and "99999" not in b0, b0)
+    check("refs_trimmed: 최신 답은 refs 그대로", "라이트포지 주괴" in body(bm[-1]), body(bm[-1]) if bm else "")
+    common("refs_trimmed", m)
+    sv = sv_source(m)
+    m2 = new_mock("refs_trimmed", Backend(), keep_work=True, slots=False)
+    m2.boot(sv)
+    m2.advance(2.5)
+    m2.slash("")
+    m2.advance(1)
+    bm2 = bot_msgs(m2)
+    a2 = A(m2)
+    b02 = "\n".join(U(a2.RenderTokens(bm2[0].lines[i], bm2[0].refs)) for i in range(1, len(bm2[0].lines) + 1)) if bm2 else ""
+    check("refs_trimmed: /reload 뒤 저장된 최종 답이 오류 없이 표시되고 복원한 refs 로 로컬 이름(324)을 다시 기억",
+          len(bm2) >= 1 and "라이트포지 주괴" in b02 and U(a2.localNames["q324"] or "") == "사라진 주괴" and not m2.lua_errors, b02)
+    common("refs_trimmed_reload", m2)
+
+
 def sc_multi_variants():
     print("[multi_variants] 자세한 답만(단일), 빠른 답만 + 60초, 중간 답 건너뛰기, 구레코드, 다른 qid 무시, 슬롯 경고")
     m = multi_mock("multi_deep_only", [{"at": 10, "status": "ok", "tier": "deep", "lines": ["자세한 답만"]}])
@@ -2848,12 +2879,51 @@ def sc_window():
               and (("(부족)" in ui(mm, "slots")) == (0 < left <= 24)) and ((A(mm).ui.recover._shown is True) == (left == 0)))
         common(f"window_{start}", mm)
 
-# ---------------------------------------------------------------------------- 로컬 DB (19.4)
+# ---------------------------------------------------------------------------- 로컬 DB 값 표시 (계약 19.4)
+# 애드온은 데이터 패키지를 읽지 않는다. 로컬 DB 값(이름 lk, 좌표, 시작 NPC st, 택일 alt, 출처 ds/dx)은 서비스가 refs 에 채운다
+# (tools/wowf_ask/service.py AskService._addon_fields, 실제 DB 로 대조하는 시험은 tests/compare_nodata.py).
+# 아래 MOCK_LOCAL 은 write_local_db 의 모의 WowfAskData 표와 같은 내용이고, backend_fill 은 그 표로 백엔드 보강을 흉내 낸다.
 LOCAL_SHA = "08d2eaa0123456789abcdef0123456789abcdef0"
+MOCK_LOCAL = {
+    "q": {7777: {"ko": "디딤돌", "st": 246}, 8000: {}, 324: {"ko": "사라진 주괴"}, 526: {"ko": "라이트포지 주괴", "st": 1217}},
+    "g": {246: {"ko": "버니스 스톤필드 아줌마", "map": 1429, "x": 34.5, "y": 84.2}, 500: {"ko": "이름만 NPC"},
+          501: {"map": 1429, "x": 10.0, "y": 20.0}},
+    "i": {2589: {"ko": "로컬 리넨 천"}, 7000: {"ko": "로컬 아이템"}},
+}
+MOCK_ALTS = {324: [526], 526: [324]}
+MOCK_SRC = "QuestieDB@" + LOCAL_SHA[:7]   # 서비스가 DB meta(source, source_sha)로 만드는 출처 표기와 같은 모양
+
+
+def backend_fill(refs, ko=True, alts=True, src=MOCK_SRC):
+    """서비스 _addon_fields 흉내(빈 칸만): lk+ds(koKR), NPC 좌표 묶음+dx, 퀘스트 시작 NPC st, 택일 alt, loc=local 목표 좌표 dx."""
+    out = []
+    for r in refs:
+        r = dict(r)
+        row = MOCK_LOCAL.get(r.get("k"), {}).get(r.get("id"))
+        if row is not None:
+            if ko and not r.get("ko") and row.get("ko"):
+                r["lk"], r["ds"] = row["ko"], src
+            if r["k"] == "g" and (r.get("x") is None or r.get("y") is None) and "x" in row:
+                r.update(map=row["map"], x=row["x"], y=row["y"], dx=src)
+            if r["k"] == "q":
+                if not (r.get("map") and r.get("x") is not None) and row.get("st"):
+                    g = MOCK_LOCAL["g"].get(row["st"], {})
+                    st = {"id": row["st"], **{f: g[f] for f in ("map", "x", "y") if f in g}}
+                    if "x" in g:
+                        st["dx"] = src
+                    if ko and g.get("ko"):
+                        st["lk"], st["ds"] = g["ko"], src
+                    r["st"] = st
+                if alts and MOCK_ALTS.get(r["id"]):
+                    r["alt"] = [{"id": a, **({"lk": MOCK_LOCAL["q"][a]["ko"], "ds": src} if ko else {})} for a in MOCK_ALTS[r["id"]]]
+        if r.get("k") == "q" and r.get("loc") == "local" and r.get("x") is not None and src and "dx" not in r:
+            r["dx"] = src
+        out.append(r)
+    return out
 
 
 def write_local_db(m, with_sha=True):
-    """작은 WowfAskData 모의 표 (docs/14-local-db.md 5절 스키마, 뒤쪽 nil 생략 포함)."""
+    """모의 WowfAskData 표(AddOns 에 있어도 애드온이 읽지 않는지 확인용)."""
     d = os.path.join(m.slots_dir, "WowfAskData")
     os.makedirs(d, exist_ok=True)
     src = (
@@ -2869,8 +2939,9 @@ def write_local_db(m, with_sha=True):
         f.write(src)
 
 
-def local_mock(name, refs, lines, db=True, **kw):
-    be = Backend(default={"delay": 0.5, "lines": lines, "refs": refs})
+def local_mock(name, refs, lines, db=True, fill=True, **kw):
+    """db=True: 백엔드에 로컬 DB 가 있다(refs 를 backend_fill 로 보강) + 모의 WowfAskData 폴더도 AddOns 에 있다(읽지 않아야 한다)."""
+    be = Backend(default={"delay": 0.5, "lines": lines, "refs": backend_fill(refs) if (db and fill) else refs})
     m = new_mock(name, be, **kw)
     if db:
         write_local_db(m)
@@ -2880,47 +2951,48 @@ def local_mock(name, refs, lines, db=True, **kw):
 
 
 def sc_localdb():
-    print("[localdb] 로컬 DB(WowfAskData): HELLO caps, 이름/좌표 해석, 한국어 없음(영어 안 씀), 출처 줄/툴팁, 웨이포인트, 폴백")
+    print("[localdb] 데이터 애드온 없이: HELLO caps 에 db 없음, WowfAskData 미적재, 백엔드 lk/좌표로 이름·툴팁·웨이포인트, 우선순위, 폴백")
     m = new_mock("localdb_off", Backend())
     write_local_db(m)
     m.lua.execute(L("WowfAskData = nil"))
     boot(m)
     h = frames(m, "HELLO")[0]["fields"]
-    check("localdb: HELLO caps db1 + db_sha7", h.get("caps", "").endswith(";db1") and h.get("db_sha7") == LOCAL_SHA[:7], str(h))
-    check("localdb: 데이터 표 1회 로드(LoadAddOn WowfAskData)", [n for _, n in m.slot_loads].count("WowfAskData") == 1)
+    check("localdb: HELLO caps 에 db 항목 없음, db_sha7 없음(데이터 애드온이 깔려 있어도)", ";db" not in h.get("caps", "x;db") and "db_sha7" not in h, str(h))
+    check("localdb: 데이터 애드온을 로드하지 않음(LoadAddOn WowfAskData 0회, 전역 표 없음)",
+          [n for _, n in m.slot_loads].count("WowfAskData") == 0 and m.lua.eval("WowfAskData") is None)
 
-    refs = [{"k": "g", "id": 501, "n": "Nameless Npc"},                 # 로컬: 한국어 이름 없음 -> 영어 n (로컬은 영어 대체 안 함)
+    refs = [{"k": "g", "id": 501, "n": "Nameless Npc"},                 # 로컬: 한국어 이름 없음 -> 영어 n (lk 없음)
             {"k": "g", "id": 500, "n": "Name Only"},                    # 로컬 이름만, 좌표 없음
             {"k": "q", "id": 8000, "n": "English Quest"},               # 로컬 행은 있으나 name_ko nil -> 영어 n
-            {"k": "i", "id": 7000, "n": "Local Item EN"},               # 클라이언트 이름 없음 -> 로컬 한국어
+            {"k": "i", "id": 7000, "n": "Local Item EN"},               # 클라이언트 이름 없음 -> 백엔드 lk
             {"k": "g", "id": 9999, "n": "Unknown Npc", "map": 1429, "x": 1, "y": 2}]
     m = local_mock("localdb", refs, ["{g:501} / {g:500} / {q:8000} / {i:7000} / {g:9999}"])
     ask_click(m, "hunt")
     wait_idle(m)
     m.advance(1)
     body = bot_body(m)
-    check("localdb: 아이템 클라이언트 이름 없음 -> 로컬 한국어", "로컬 아이템" in body and "Local Item EN" not in body, body)
-    check("localdb: NPC 스캔 툴팁 이름 없음 -> 로컬 한국어 + 지역(로컬 좌표가 없으면 없음)", "이름만 NPC" in body, body)
-    check("localdb: 로컬 name_ko 가 nil 이면 영어 n(로컬이 영어를 만들지 않음)", "Nameless Npc" in body and "English Quest" in body)
-    check("localdb: refs 에 좌표 없는 NPC 는 로컬 n[id] 좌표를 쓰지만 본문에는 쓰지 않는다(툴팁에만)",
+    check("localdb: 아이템 클라이언트 이름 없음 -> 백엔드 lk(로컬 한국어)", "로컬 아이템" in body and "Local Item EN" not in body, body)
+    check("localdb: NPC 스캔 툴팁 이름 없음 -> 백엔드 lk", "이름만 NPC" in body, body)
+    check("localdb: 로컬 name_ko 가 없으면 영어 n(백엔드가 lk 를 만들지 않음)", "Nameless Npc" in body and "English Quest" in body)
+    check("localdb: 백엔드가 채운 NPC 좌표는 본문에는 쓰지 않는다(툴팁에만)",
           "10.0, 20.0" not in body and "엘윈 숲" not in body, body)
     bb = last_bubble(m, ("bot",))
-    check("localdb: 말풍선 출처 줄 '자료: QuestieDB@08d2eaa'", "자료: QuestieDB@08d2eaa" in text(bb.meta), text(bb.meta))
+    check("localdb: 말풍선 출처 줄 '자료: QuestieDB@08d2eaa'(서비스가 준 ds/dx)", "\n자료: QuestieDB@08d2eaa" in text(bb.meta), text(bb.meta))
     g501 = chip_of(m, "g", 501)
     g501._scripts.OnEnter(g501)
     tt = [U(x) for x in m.mock.tt.values()]
-    check("localdb: NPC 툴팁에 로컬 좌표 + 출처", "line:엘윈 숲 10.0, 20.0" in tt and "line:자료: QuestieDB@08d2eaa" in tt, str(tt))
+    check("localdb: NPC 툴팁에 백엔드 좌표 + 출처", "line:엘윈 숲 10.0, 20.0" in tt and "line:자료: QuestieDB@08d2eaa" in tt, str(tt))
     g501._scripts.OnClick(g501)
-    check("localdb: refs 좌표 없음 -> 로컬 좌표로 웨이포인트", calls(m)[:1] == ["SetUserWaypoint:1429:0.1:0.2"], str(calls(m)))
+    check("localdb: 백엔드 좌표로 웨이포인트", calls(m)[:1] == ["SetUserWaypoint:1429:0.1:0.2"], str(calls(m)))
     g9 = chip_of(m, "g", 9999)
     g9._scripts.OnEnter(g9)
     tt = [U(x) for x in m.mock.tt.values()]
-    check("localdb: 로컬에 없는 항목 툴팁에는 출처 줄 없음", not any("QuestieDB" in x for x in tt), str(tt))
+    check("localdb: 서비스가 채우지 않은 항목 툴팁에는 출처 줄 없음", not any("자료:" in x for x in tt), str(tt))
     payload = ";".join(f["payload"] for f in names_frames(m))
-    check("localdb: 로컬 이름은 NAMES 로 보내지 않음", "i7000" not in payload and "g500" not in payload, payload)
+    check("localdb: 로컬 이름(lk)은 NAMES 로 보내지 않음", "i7000" not in payload and "g500" not in payload, payload)
     common("localdb", m)
 
-    # 우선순위: refs.ko / 클라이언트 이름이 로컬보다 앞
+    # 우선순위: refs.ko / 클라이언트 이름이 lk 보다 앞
     refs2 = [{"k": "q", "id": 7777, "n": "Stepping Stones", "ko": "디딤돌(백엔드)"}, {"k": "i", "id": 2589, "n": "Linen Cloth"},
              {"k": "g", "id": 246, "n": "Auntie Bernice Stonefield"}]
     m = local_mock("localdb_prio", refs2, ["{q:7777} {i:2589} {g:246}"])
@@ -2929,31 +3001,56 @@ def sc_localdb():
     b1 = bot_body(m)
     m.advance(1)
     b2 = bot_body(m)
-    check("localdb_prio: refs.ko 가 로컬보다 우선", "디딤돌(백엔드)" in b2)
-    check("localdb_prio: 아이템은 비동기 전 로컬 한국어, 클라이언트 이름 도착 뒤 클라이언트 이름", "로컬 리넨 천" in b1 and "리넨 천" in b2
+    check("localdb_prio: refs.ko 가 lk 보다 우선", "디딤돌(백엔드)" in b2)
+    check("localdb_prio: 아이템은 비동기 전 lk, 클라이언트 이름 도착 뒤 클라이언트 이름", "로컬 리넨 천" in b1 and "리넨 천" in b2
           and "로컬 리넨 천" not in b2, f"{b1} || {b2}")
     check("localdb_prio: NPC 는 클라이언트(스캔 툴팁) 이름 우선", "버니스 스톤필드 아줌마" in b2)
     common("localdb_prio", m)
 
-    # 영어 로케일: 로컬(한국어) 무시
-    m = new_mock("localdb_en", Backend(default={"delay": 0.5, "lines": ["{i:7000}"], "refs": [{"k": "i", "id": 7000, "n": "Local Item EN"}]}))
-    write_local_db(m)
+    # 영어 로케일: 백엔드가 lk 를 싣지 않고, 실려 와도 쓰지 않는다
+    m = new_mock("localdb_en", Backend(default={"delay": 0.5, "lines": ["{i:7000}"], "refs": [{"k": "i", "id": 7000, "n": "Local Item EN", "lk": "로컬 아이템"}]}))
     m.lua.execute(L('MOCK.locale = "enUS"'))
     boot(m)
     m.slash("")
     ask_click(m, "hunt")
     wait_idle(m)
-    check("localdb_en: 영어 로케일은 로컬 한국어 이름을 쓰지 않음, 출처 줄 없음", "Local Item EN" in bot_body(m)
+    check("localdb_en: 영어 로케일은 lk 를 쓰지 않음, 출처 줄 없음", "Local Item EN" in bot_body(m) and "로컬 아이템" not in bot_body(m)
           and "QuestieDB" not in text(last_bubble(m, ("bot",)).meta))
     common("localdb_en", m)
 
-    # 데이터 애드온 없음: 조용히 기존 경로
+    # 백엔드에 로컬 DB 가 없음(보강 없음): 영어 n
     m = local_mock("localdb_none", refs, ["{i:7000} {g:501}"], db=False)
     ask_click(m, "hunt")
     wait_idle(m)
-    check("localdb_none: 없으면 기존 경로(영어 n), caps db0, 출처 줄 없음", "Local Item EN" in bot_body(m)
-          and frames(m, "HELLO")[0]["fields"]["caps"].endswith(";db0") and "QuestieDB" not in text(last_bubble(m, ("bot",)).meta))
+    check("localdb_none: 보강이 없으면 기존 경로(영어 n), caps 에 db 없음, 출처 줄 없음", "Local Item EN" in bot_body(m)
+          and ";db" not in frames(m, "HELLO")[0]["fields"]["caps"] and "QuestieDB" not in text(last_bubble(m, ("bot",)).meta))
+    g501 = chip_of(m, "g", 501)
+    g501._scripts.OnClick(g501)
+    check("localdb_none: 좌표 보강이 없으면 웨이포인트 없음(위치 정보 없음 안내)", not any(c.startswith("SetUserWaypoint") for c in calls(m))
+          and ui(m, "notice").startswith("위치 정보가 없습니다"), str((calls(m), ui(m, "notice"))))
     common("localdb_none", m)
+
+    # 대화 기록 복원(/reload): 저장된 refs 의 lk/st/alt 가 CopyRefs 로 다시 살아난다
+    be = Backend(default={"delay": 0.5, "lines": ["{q:526}"], "refs": backend_fill([{"k": "q", "id": 526, "n": "Lightforge Ingots"}])})
+    m = new_mock("localdb_reload", be)
+    boot(m)
+    m.slash("")
+    ask_click(m, "hunt")
+    wait_idle(m)
+    m.advance(1)
+    sv = sv_source(m)
+    m2 = new_mock("localdb_reload", be, keep_work=True, slots=False)
+    m2.boot(sv)
+    m2.advance(2.5)
+    m2.slash("")
+    m2.advance(1)
+    msg = last_msg(m2, ("bot",))
+    r0 = msg.refs[1] if msg is not None else None
+    check("localdb_reload: /reload 뒤 복원된 ref 에 lk/st/alt 유지, 택일 표와 이름 재등록",
+          r0 is not None and U(r0.lk) == "라이트포지 주괴" and r0.st.id == 1217 and r0.alt[1].id == 324
+          and list(A(m2).QuestAlts(526).values()) == [324] and U(A(m2).localNames["q324"]) == "사라진 주괴",
+          str(None if r0 is None else (U(r0.lk), r0.st.id, r0.alt[1].id, A(m2).QuestAlts(526) and list(A(m2).QuestAlts(526).values()), U(A(m2).localNames["q324"] or ""))))
+    common("localdb_reload", m2)
 
 
 # ---------------------------------------------------------------------------- UI 층 순서 (Core/Core.lua A.Z)
@@ -3185,7 +3282,7 @@ def sc_quest_view():
     print("[quest_view] 퀘스트 보기(로그 열기+추적)/진행 중 아님(시작 NPC 지도)/전투/API 폴백, 본문 하이퍼링크 클릭, 칩 개수·순서")
     m = local_mock("quest_view", QV_REFS, QV_LINES)
     h = frames(m, "HELLO")[0]["fields"]
-    check("quest_view: caps ql1", ";ql1;" in h.get("caps", ""), h.get("caps"))
+    check("quest_view: caps ql1", h.get("caps", "").endswith(";ql1"), h.get("caps"))
     ask_click(m, "hunt")
     wait_idle(m)
     m.advance(1)
@@ -3275,7 +3372,7 @@ def sc_quest_view():
     q = chip_of(m, "q", 103)
     q._scripts.OnClick(q)
     check("quest_view_noql: 로그 열기 API 없음 -> SetSuperTrackedQuestID 폴백, caps ql0", calls(m)[-1:] == ["SuperTrackQuest:103"]
-          and ui(m, "notice").startswith("퀘스트를 추적합니다") and ";ql0;" in A(m).CapsString())
+          and ui(m, "notice").startswith("퀘스트를 추적합니다") and A(m).CapsString().endswith(";ql0"))
     m.g.C_SuperTrack = None
     q._scripts.OnClick(q)
     check("quest_view_noql: 둘 다 없으면 안내", ui(m, "notice").startswith("이 클라이언트에서는 퀘스트를 열 수 없습니다"))
@@ -3382,10 +3479,8 @@ def sc_quest_alt():
     print("[quest_alt] 택일 퀘스트(같은 목표): 칩 526 이 로그의 324 를 기준으로 상태·목표·클릭, 택일 없는 퀘스트 불변, 자료 없음 폴백")
     refs = [{"k": "q", "id": 526, "n": "Lightforge Ingots", "lv": 29}, {"k": "q", "id": 324, "n": "The Lost Ingots", "lv": 29},
             {"k": "q", "id": 7777, "n": "Stepping Stones", "lv": 24}]
-    m = local_mock("quest_alt", refs, ["{q:526} {q:324} {q:7777}"])
-    m.lua.execute(L("WowfAskData.q[324] = { '사라진 주괴', 29, 20, 2, 2734, 1, 1217, { 526 } } "
-                    "WowfAskData.q[526] = { '라이트포지 주괴', 29, 20, 1, 1217, 1, 1217, { 324 } } "
-                    "MOCK.logged = {} C_QuestLog.GetLogIndexForQuestID = function(id) return MOCK.logged[id] end "
+    m = local_mock("quest_alt", refs, ["{q:526} {q:324} {q:7777}"])   # 택일(alt)과 이름(lk)은 백엔드 보강(backend_fill)
+    m.lua.execute(L("MOCK.logged = {} C_QuestLog.GetLogIndexForQuestID = function(id) return MOCK.logged[id] end "
                     "C_QuestLog.IsComplete = function(id) return false end "
                     "C_QuestLog.GetQuestObjectives = function(id) return { { text = '라이트포지 주괴: 2/5', finished = false, "
                     "numFulfilled = 2, numRequired = 5 } } end"))
@@ -3423,11 +3518,11 @@ def sc_quest_alt():
     tt = tip(526)
     check("quest_alt: 택일 완료 -> 526 '(완료)' + 완료한 택일 퀘스트 줄", tt[0].endswith("라이트포지 주괴 (완료)")
           and "line:완료: 사라진 주괴 (같은 목표의 택일 퀘스트)" in tt, str(tt))
-    m.lua.execute(L("MOCK.flagged = nil WowfAskData.q[526][8] = nil MOCK.logged[324] = 4"))
+    m.lua.execute(L("MOCK.flagged = nil WowfAsk.questAlts[526] = nil MOCK.logged[324] = 4"))
     tt = tip(526)
-    check("quest_alt: 택일 자료가 없으면(옛 데이터 팩) 기존 동작 '(진행 중 아님)'", tt[0].endswith("(진행 중 아님)") and not any("택일" in x for x in tt), str(tt))
-    m.lua.execute(L("WowfAskData = nil"))
-    check("quest_alt: 데이터 팩 표가 통째로 없어도 오류 없이 택일 없음", A(m).QuestAlts(526) is None)
+    check("quest_alt: 택일 자료가 없으면(서비스가 alt 를 보내지 않음) 기존 동작 '(진행 중 아님)'", tt[0].endswith("(진행 중 아님)") and not any("택일" in x for x in tt), str(tt))
+    m.lua.execute(L("WowfAsk.questAlts = nil"))
+    check("quest_alt: 택일 표가 통째로 없어도 오류 없이 택일 없음", A(m).QuestAlts(526) is None)
     common("quest_alt", m)
 
 
@@ -3454,7 +3549,7 @@ def sc_quest_target():
     q8 = chip_of(m, "q", 8888)
     q8._scripts.OnEnter(q8)
     tt = [U(x) for x in m.mock.tt.values()]
-    check("quest_target: loc=local 이면 자료: QuestieDB@sha", "line:목표 위치: 엘윈 숲 (50.0, 50.0) · 자료: QuestieDB@08d2eaa" in tt, str(tt))
+    check("quest_target: loc=local 이면 자료: <서비스가 준 dx>", "line:목표 위치: 엘윈 숲 (50.0, 50.0) · 자료: QuestieDB@08d2eaa" in tt, str(tt))
     n0 = len(calls(m))
     q._scripts.OnClick(q, "LeftButton")
     check("quest_target: 왼쪽 = 퀘스트 보기", calls(m)[n0:] == ["OpenQuest:103", "SuperTrackQuest:103"])
@@ -8147,6 +8242,39 @@ def toc_version():
     return None
 
 
+def sc_build_info():
+    print("[build_info] 빌드 리비전: BuildInfo.lua 최신(--check), TOC 적재 순서, A.BUILD 7자, 정보 탭 표시, HELLO bld, 코드 한 글자 변경 시 --check 실패")
+    import subprocess
+    gen = os.path.abspath(os.path.join(ADDON, "..", "..", "tools", "gen_build_info.py"))
+    r = subprocess.run([sys.executable, "-X", "utf8", gen, "--check"], capture_output=True, text=True, encoding="utf-8")
+    check("build_info: gen_build_info.py --check 통과(애드온 코드를 바꾸면 다시 만든다)", r.returncode == 0, r.stderr.strip()[:200])
+    toc = [ln.strip() for ln in open(os.path.join(ADDON, "WowfAsk.toc"), encoding="utf-8").read().splitlines()]
+    check("build_info: TOC 에서 Core\\BuildInfo.lua 가 Core.lua 다음, 설정 화면(UI\\InfoTab.lua)과 HELLO(Query\\Query.lua)보다 앞",
+          toc.index("Core\\Core.lua") < toc.index("Core\\BuildInfo.lua") < min(toc.index("Query\\Query.lua"), toc.index("UI\\InfoTab.lua")))
+    m = new_mock("build_info", Backend())
+    boot(m)
+    a = A(m)
+    bid = U(a.BUILD)
+    check("build_info: A.BUILD 는 소문자 16진 7자", re.fullmatch(r"[0-9a-f]{7}", bid or "") is not None, bid)
+    h = frames(m, "HELLO")[0]["fields"]
+    check("build_info: HELLO 에 bld = A.BUILD (caps 와 별도 필드)", h.get("bld") == bid and "bld" not in h.get("caps", ""), str(h))
+    m.slash("설정 정보")
+    iv = info_vals(a.ui)
+    check("build_info: 설정 > 정보 탭 버전 줄 '0.0.1 · 빌드 <7자>'", iv["version"][3] == U(a.VERSION) + " · 빌드 " + bid, str(iv.get("version")))
+    common("build_info", m)
+    # 변이: 애드온 코드 한 글자를 바꾼 사본은 --check 가 실패한다
+    tmp = os.path.join(ROOT, "build_info_copy")
+    shutil.rmtree(tmp, ignore_errors=True)
+    shutil.copytree(ADDON, tmp, ignore=shutil.ignore_patterns("tests", "__pycache__", "Fonts", "Media"))
+    rr = subprocess.run([sys.executable, "-X", "utf8", gen, "--check", "--root", tmp], capture_output=True, text=True, encoding="utf-8")
+    p = os.path.join(tmp, "UI", "InfoTab.lua")
+    with open(p, "a", encoding="utf-8", newline="\n") as f:
+        f.write("-- x\n")
+    r2 = subprocess.run([sys.executable, "-X", "utf8", gen, "--check", "--root", tmp], capture_output=True, text=True, encoding="utf-8")
+    check("build_info: 변이(Lua 한 글자 추가) 전 사본은 통과, 추가 뒤 --check 실패", rr.returncode == 0 and r2.returncode == 1, (rr.stderr, r2.stderr))
+    shutil.rmtree(tmp, ignore_errors=True)
+
+
 def sc_info_guide():
     print("[info_guide] 설정 > 정보 탭과 기본 탭의 서비스 연결: 탭 6개와 폭, 슬래시, 정보 값과 복사용 입력칸, 연결 상태(경로는 보이지 않음), 설치 방법 버튼과 주소 입력칸, 오류 대체")
     m = theme_mock("info_guide", "Human", "Alliance")
@@ -8192,8 +8320,9 @@ def sc_info_guide():
     check("info_guide: 정보 탭 줄 5개(이름, 버전, 개발자, GitHub, CurseForge), 설정 창 안에서 위에서 아래로 겹치지 않음",
           [U(r.key) for r in rows] == ["name", "version", "developer", "repo", "curse"]
           and all(-rows[i].text._points[5] < -rows[i + 1].text._points[5] for i in range(4)), str([r.text._points for r in rows]))
-    check("info_guide: 이름 = A.INFO.name, 버전 = A.VERSION = TOC ## Version, 개발자 = A.INFO.developer('@' 포함)",
-          iv["name"][3] == U(I.name) and iv["name"][2] and iv["version"][3] == U(a.VERSION) == toc_version() and "@" in U(I.developer) and iv["developer"][:2] == (True, U(I.developer)), str(iv))
+    check("info_guide: 이름 = A.INFO.name, 버전 줄 = 'A.VERSION(= TOC ## Version) · 빌드 A.BUILD', 개발자 = A.INFO.developer('@' 포함)",
+          iv["name"][3] == U(I.name) and iv["name"][2] and iv["version"][3] == U(a.VERSION) + " · 빌드 " + U(a.BUILD)
+          and U(a.VERSION) == toc_version() and "@" in U(I.developer) and iv["developer"][:2] == (True, U(I.developer)), str(iv))
     check("info_guide: 기본값 = 저장소 주소(https://github.com/whyjp/wow-ask)는 복사용 입력칸(글자 숨김), CurseForge 는 아직 없어 입력칸 없이 '아직 없음' 글자",
           U(I.repoUrl) == "https://github.com/whyjp/wow-ask" and U(I.curseUrl) == ""
           and iv["repo"][:3] == (True, "https://github.com/whyjp/wow-ask", False) and iv["curse"][0] is False and iv["curse"][2:] == (True, "아직 없음"), str(iv))
@@ -8476,9 +8605,9 @@ def sc_license_tab():
     wrow = [r for r in rows if text(r.name) == "wago.tools DB2"][0]
     wrow.frame._scripts.OnEnter(wrow.frame)
     tt = [U(x) for x in lua_list(m.mock.tt)] if m.mock.tt is not None else []
-    check("license_tab: 항목에 마우스를 올리면 이름, 설명, 전문 위치(AddOns 폴더 안 WowfAskData/Licenses/Blizzard-WagoDB2.txt, 저장소 경로 줄 없음)",
-          any("text:wago.tools DB2" == x for x in tt) and any("전문 위치(AddOns 폴더 안):" in x and "WowfAskData/Licenses/Blizzard-WagoDB2.txt" in x and "dev/" not in x for x in tt)
-          and not any("저장소 경로" in x for x in tt), str(tt[:4]))
+    check("license_tab: 항목에 마우스를 올리면 이름, 설명, 전문 위치(저장소 경로 dev/WowfAskData/Licenses/Blizzard-WagoDB2.txt, AddOns 폴더 줄 없음)",
+          any("text:wago.tools DB2" == x for x in tt) and any("전문 위치(저장소 경로, 게임 폴더에는 없음):" in x and "dev/WowfAskData/Licenses/Blizzard-WagoDB2.txt" in x for x in tt)
+          and not any("AddOns 폴더 안" in x for x in tt), str(tt[:4]))
     # 저장소에만 있는 전문(tools/...)은 '저장소 경로, 게임 폴더에는 없음' 으로 구분하고, 같은 항목 안에 둘이 섞이면 둘 다 적는다
     ws = [r for r in rows if text(r.name) == "wowsims/forever"]
     if not ws:
@@ -8490,12 +8619,12 @@ def sc_license_tab():
     check("license_tab: 저장소에만 있는 전문은 '전문 위치(저장소 경로, 게임 폴더에는 없음)' 로 구분", any("전문 위치(저장소 경로, 게임 폴더에는 없음):" in x and "tools/wowf_db/licenses/wowsims-forever-MIT.txt" in x for x in tt2)
           and not any("AddOns 폴더 안" in x for x in tt2), str(tt2))
     wk = by["wask"]
-    check("license_tab: 와스크 항목은 Leatrix 등 일부 원천이 아래 항목에 있음을 알리고 날짜 있는 사용자 결정 표현 없음, 끝 공백 없음, 전문 위치 둘(AddOns 폴더 + 저장소 LICENSE)",
+    check("license_tab: 와스크 항목은 Leatrix 등 일부 원천이 아래 항목에 있음을 알리고 날짜 있는 사용자 결정 표현 없음, 끝 공백 없음, 전문 위치는 저장소 경로 둘(LICENSE, dev/WowfAskData/Licenses/GPL-3.0.md)",
           "아래 항목" in U(wk.cond) and "Leatrix" in U(wk.tip) and "2026-12-03" not in U(wk.tip) and "사용자 결정" not in U(wk.tip) and U(wk.tip) == U(wk.tip).strip()
-          and list(map(U, lua_list(wk.repo))) == ["LICENSE"] and list(map(U, lua_list(wk.files))) == ["WowfAskData/Licenses/GPL-3.0.md"])
+          and list(map(U, lua_list(wk.repo))) == ["LICENSE", "dev/WowfAskData/Licenses/GPL-3.0.md"] and list(map(U, lua_list(wk.files))) == [])
     wg = by["wago"]
-    check("license_tab: wago 항목은 개인 사용 목적과 재배포 허락 미확인을 '확인 필요' 경고로 알림(저장소에 생성 데이터 없음과 사용자 PC 생성도 사실대로)",
-          wg.check is True and "확인 필요" in U(wg.cond) and "개인 사용 목적" in U(wg.cond) and "개인 사용 목적" in U(wg.tip) and "Data_*.lua" in U(wg.tip) and "저장소에는 생성 데이터를 올리지 않" in U(wg.tip)
+    check("license_tab: wago 항목은 개인 사용 목적과 재배포 허락 미확인을 '확인 필요' 경고로 알림(저장소에 생성 데이터 없음, 로컬 DB 를 만든다는 사실)",
+          wg.check is True and "확인 필요" in U(wg.cond) and "개인 사용 목적" in U(wg.cond) and "개인 사용 목적" in U(wg.tip) and "로컬 DB" in U(wg.tip) and "Data_*.lua" not in U(wg.tip) and "저장소에는 생성 데이터를 올리지 않" in U(wg.tip)
           and "저장소에 없음" not in U(wg.cond), U(wg.cond))
     # 슬래시와 별칭
     u.settings.Hide(u.settings)
@@ -9104,12 +9233,12 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("state_push", sc_state_push), ("state_split", sc_state_split), ("state_combat_want", sc_state_combat_want),
              ("state_taxi", sc_state_taxi), ("state_dirty", sc_state_dirty), ("state_panel", sc_state_panel), ("memory_defaults", sc_memory_defaults),
              ("rpc_rules", sc_rpc_rules), ("rpc_exec", sc_rpc_exec), ("rpc_guard", sc_rpc_guard), ("state_budget", sc_state_budget), ("reputation", sc_reputation),
-             ("multi_fast_deep", sc_multi_fast_deep), ("multi_variants", sc_multi_variants), ("window", sc_window),
+             ("multi_fast_deep", sc_multi_fast_deep), ("multi_variants", sc_multi_variants), ("refs_trimmed", sc_refs_trimmed), ("window", sc_window),
              ("localdb", sc_localdb), ("zorder", sc_zorder), ("drag", sc_drag), ("launcher_drag", sc_launcher_drag), ("threads", sc_threads), ("threads_limits", sc_threads_limits), ("thread_panel", sc_thread_panel), ("thread_clear_all", sc_thread_clear_all),("ghost", sc_ghost), ("ghost_readonly", sc_ghost_readonly),
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
              ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules), ("dev_isolation", sc_dev_isolation),
              ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard),
-             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step), ("license_tab", sc_license_tab), ("quest_picker", sc_quest_picker), ("quest_tag", sc_quest_tag), ("info_guide", sc_info_guide)]
+             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step), ("license_tab", sc_license_tab), ("quest_picker", sc_quest_picker), ("quest_tag", sc_quest_tag), ("info_guide", sc_info_guide), ("build_info", sc_build_info)]
 
 
 def main():

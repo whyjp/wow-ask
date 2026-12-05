@@ -5,6 +5,7 @@ QuestieDB 파생이라 퀘스트(q)·NPC(g)·아이템(i)만 있다. 기술(s)�
 """
 from __future__ import annotations
 
+import importlib.util
 import json
 import re
 import sqlite3
@@ -49,6 +50,7 @@ class LocalDb:
         self._tables_cache: dict = {}
         self._class_cache: dict = {}
         self._map_cache = None
+        self._alts = None
 
     @classmethod
     def open(cls, path) -> "LocalDb | None":
@@ -566,3 +568,133 @@ class LocalDb:
         except sqlite3.Error:
             return None
         return r[0][0] if r else None
+
+    # ---------- 애드온 표시 보강(서비스가 refs 에 채우는 값, docs/11 19.4) ----------
+    _ALT_COLS = ("exclusive_to", "objectives_ko", "objectives_en", "ender_kind", "ender_id", "name_en")
+
+    def quest_alts(self, qid: int) -> list[int]:
+        """같은 목표의 택일 퀘스트 id 목록(build.py 애드온 q[id][8] 과 같은 판정, tools/wowf_db/quest_alts.py). 처음 한 번 전체를
+        계산해 둔다(퀘스트 약 6천 건). 필요한 열이 없는 DB(열이 적은 스키마, 시험용 최소 스키마)는 빈 목록."""
+        if self._alts is None:
+            alts: dict = {}
+            if all(c in self._cols("quests") for c in self._ALT_COLS):
+                try:
+                    with self.lock:
+                        alts = _quest_alts_module().same_goal_exclusive(self.con)
+                except (sqlite3.Error, ValueError, OSError, ImportError):
+                    alts = {}
+            self._alts = alts
+        return list(self._alts.get(qid) or [])
+
+    def quest_starter(self, qid: int) -> dict | None:
+        """퀘스트 시작 NPC 엔티티 {id, n, ko?, map?, x?, y?} (시작이 NPC 가 아니거나 모르면 None)."""
+        if not {"starter_kind", "starter_id"} <= self._cols("quests"):
+            return None
+        try:
+            r = self._q("SELECT starter_kind, starter_id FROM quests WHERE id = ?", (int(qid),))
+        except sqlite3.Error:
+            return None
+        if not r or r[0][0] != "npc" or not isinstance(r[0][1], int):
+            return None
+        e = self.entity("g", r[0][1]) or {"id": r[0][1]}
+        st = {f: e[f] for f in ("id", "n", "ko", "map", "x", "y") if e.get(f) not in (None, "")}
+        if not st.get("ko"):
+            ko = self.ko("g", r[0][1])
+            if ko:
+                st["ko"] = ko
+        return st
+
+    # ---------- 자료 출처(애드온 '자료:' 줄). 값은 DB 필드에서만 온다(docs/11 19.4 표) ----------
+    QUESTIE_ORIGINS = ("base", "delta", "traces", "fixes")   # QuestieDB 계층(NOTICE: origin 열)
+    CLIENT_PREFIXES = ("client-wdb@", "addon-tooltip@")       # 게임 클라이언트에서 얻은 한국어 이름(NOTICE 와 같은 표현)
+    SOURCE_LABEL_MAX = 30
+
+    def _source_meta(self) -> dict:
+        if "meta:src" not in self._tables_cache:
+            try:
+                m = dict(self._q("SELECT key, value FROM meta WHERE key IN ('source', 'source_sha', 'wago_source', "
+                                 "'foreverdb_version', 'titles_ko_build')"))
+            except sqlite3.Error:
+                m = {}
+            self._tables_cache["meta:src"] = m
+        return self._tables_cache["meta:src"]
+
+    def base_source(self) -> str | None:
+        """기본 원천 표기 `<meta.source>@<meta.source_sha 앞 7자>` (예 QuestieDB@e185058). meta 가 없으면 None."""
+        m = self._source_meta()
+        if not m.get("source"):
+            return None
+        sha = (m.get("source_sha") or "")[:7]
+        return f"{m['source']}@{sha}" if sha else m["source"]
+
+    def source_label(self, raw) -> str | None:
+        """DB 출처 값(ko_source, locations.origin) → 표시 표기. None/QuestieDB 계층 → base_source(),
+        `foreverdb` 계층 → `foreverdb@<meta.foreverdb_version>`, `wago` 계층과 `wago:<표>@빌드` → meta.wago_source,
+        클라이언트 값(`client-wdb@…`, `addon-tooltip@…`) → `게임 클라이언트@<@ 뒤 값>`, 그 밖은 값 그대로(30자)."""
+        if raw is None or raw in self.QUESTIE_ORIGINS:
+            return self.base_source()
+        raw = str(raw)
+        m = self._source_meta()
+        if raw == "foreverdb":
+            v = m.get("foreverdb_version")
+            return f"foreverdb@{v}" if v else "foreverdb"
+        if (raw == "wago" or raw.startswith("wago:")) and m.get("wago_source"):
+            return m["wago_source"][: self.SOURCE_LABEL_MAX]
+        for pre in self.CLIENT_PREFIXES:
+            if raw.startswith(pre):
+                return ("게임 클라이언트@" + raw[len(pre):])[: self.SOURCE_LABEL_MAX]
+        return raw[: self.SOURCE_LABEL_MAX]
+
+    def name_source(self, k: str, ident: int) -> str | None:
+        """한국어 이름의 출처 표기(엔티티 표의 행 값으로):
+        - npcs·items·objects 의 `ko_source` 가 있으면 그 값(이름을 채운 원천: forever-db, wago, 게임 클라이언트).
+        - quests 의 `ko_source` 는 목표 문장(objectives_ko)을 채운 표시라 이름 출처로 쓰지 않는다(tools/wowf_db/foreverdb.py).
+        - quests 의 제목이 `quest_titles_ko`(게임 클라이언트 제목 사이드카) 값과 같으면 `게임 클라이언트@<meta.titles_ko_build>`.
+        - 그 밖에는 행의 `origin`: `foreverdb`(forever-db 가 더한 행), `wago`(wago 가 더한 행), 나머지는 QuestieDB 계층(기본 원천).
+        - 엔티티 표에 한국어 이름이 없고 names_ko 표에만 있으면 기본 원천."""
+        table = KINDS.get(k)
+        if not table:
+            return None
+        cols = self._cols(table)
+        if "name_ko" not in cols:
+            return self.base_source()
+        pick = ["name_ko"] + [c for c in ("ko_source", "origin") if c in cols]
+        try:
+            r = self._q(f"SELECT {', '.join(pick)} FROM {table} WHERE id = ?", (int(ident),))
+        except sqlite3.Error:
+            r = []
+        if not r or not r[0][0]:
+            return self.base_source()
+        row = dict(zip(pick, r[0]))
+        if table == "quests" and self._has("quest_titles_ko"):
+            # 퀘스트 제목 사이드카(게임 클라이언트 제목)가 quests.name_ko 를 쓴다(tools/wowf_db/delta.py apply_titles)
+            try:
+                t = self._q("SELECT title_ko FROM quest_titles_ko WHERE quest_id = ?", (int(ident),))
+            except sqlite3.Error:
+                t = []
+            if t and t[0][0] == row["name_ko"]:
+                b = self._source_meta().get("titles_ko_build")
+                return "게임 클라이언트" + (f"@{b}" if b else "")
+        if row.get("ko_source") and table != "quests":
+            return self.source_label(row["ko_source"])
+        return self.source_label(row.get("origin"))
+
+    def coord_source(self, k: str, ident: int) -> str | None:
+        """NPC 좌표의 출처 표기: entity() 가 고르는 locations 행(같은 순서)의 origin 열."""
+        if k != "g" or "origin" not in self._cols("locations"):
+            return self.base_source()
+        try:
+            r = self._q("SELECT origin FROM locations WHERE kind = 'npc' AND id = ? AND status = 'ok' "
+                        "AND ui_map_id IS NOT NULL AND x IS NOT NULL ORDER BY rowid LIMIT 1", (int(ident),))
+        except sqlite3.Error:
+            r = []
+        return self.source_label(r[0][0] if r else None)
+
+
+def _quest_alts_module():
+    """tools/wowf_db/quest_alts.py 를 sys.path 를 바꾸지 않고 읽는다(npc_names.py 의 client_wdb 와 같은 방식)."""
+    name = "wowf_db_quest_alts"
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parent.parent / "wowf_db" / "quest_alts.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod

@@ -205,6 +205,8 @@ service 옵션:
 - **보강**(`_apply_local`): `finalize_refs` 뒤와 캐시 적중 시에 적용한다.
   - q/g/i의 `ko`를 로컬 한국어 이름으로 덮는다(learned `names_ko`보다 우선, koKR일 때만). NPC는 `map`, `x`, `y`도 로컬 값으로 덮는다.
   - 게임 슬롯 refs에서는 `src`를 뺀다. 대시보드 `entities`에는 `src:"local"`을 남긴다.
+- **슬롯 refs 한 지점**(`_slot_refs`): 슬롯 레코드를 쓰는 모든 경로(답 줄 먼저 쓰기 `_on_lines`, `_finish`, 누적 답, 진행 `factrefs`)가 게임용 필터와 로컬 DB 보강(`_addon_fields`: `lk`, `ds`, `dx`, `st`, `alt`, 계약 19.4)을 여기서 거친다.
+- **진단 로그**(환경 변수 `WASK_REFS_LOG=1`, 기본 꺼짐): 슬롯에 싣기 직전 refs 요약 한 줄 `refs q=<질의 ID> n=<개수> bytes=<바이트> | g197 ko lk- ds17 dx17 xy | q7 ko lk- ds17 dx- xy- st(ds,dx) alt0`. 필드 유무와 값 길이만 싣고 이름·좌표 값과 대화 원문은 싣지 않는다.
 
 ## 하트비트·멈춤 감지·구조 답 (계약 25)
 - **하트비트:** ask 질의마다 `HeartBeat` 스레드가 3초(`HB_SEC`)마다 진행 레코드(`status="part"`)를 다시 쓴다. 슬롯에는 `hb`(횟수), `el`(경과 초), `progress`, `steps`, `facts`, 멈춤 중이면 `stall`(한국어 설명)이 들어간다. 답이 끝나거나 GIVEUP(사유 무관, `idle` 포함)이 오거나 서비스가 멈추면 스레드도 멈춘다.

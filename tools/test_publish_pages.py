@@ -702,16 +702,17 @@ class RealSiteCase(unittest.TestCase):
         self.assertTrue("desktop" in by["shortcut"]["en"]["desc"] and "wask install" in by["shortcut"]["en"]["desc"], by["shortcut"]["en"]["desc"])
         for lang in ("ko", "en"):
             self.assertIn("git-scm.com", by["repo"][lang]["desc"], lang)
-        # 제거: uninstall.ps1 이 있고 -GameRoot 를 받으며, 연결 258개 = install.ps1 의 애드온 1 + 데이터 1 + 슬롯 1..256
+        # 제거: uninstall.ps1 이 있고 -GameRoot 를 받으며, 연결 257개 = install.ps1 의 애드온 1 + 슬롯 1..256 (WowfAskData 는 연결하지 않는다)
         ins = (pp.REPO_ROOT / "tools" / "wowf_ask" / "install.ps1").read_text(encoding="utf-8")
         unins = (pp.REPO_ROOT / "tools" / "wowf_ask" / "uninstall.ps1").read_text(encoding="utf-8")
         self.assertEqual(cmd["uninstall"], "powershell -ExecutionPolicy Bypass -File tools\\wowf_ask\\uninstall.ps1")
         for src in (ins, unins):
             self.assertIn("[string]$GameRoot", src)
-        self.assertTrue("1..256" in ins and "'WowfAsk'" in ins and "'WowfAskData'" in ins)
+        self.assertTrue("1..256" in ins and "'WowfAsk'" in ins and "WowfAskData" not in ins)
+        self.assertIn("'WowfAskData'", unins)   # 남아 있는 데이터 폴더 연결은 제거 스크립트가 지운다
         for k in ("link", "uninstall", "remove"):
             for lang in ("ko", "en"):
-                self.assertIn("258", by[k][lang]["desc"], (k, lang))
+                self.assertIn("257", by[k][lang]["desc"], (k, lang))
         for k in ("link", "uninstall"):
             for lang in ("ko", "en"):
                 self.assertIn("-GameRoot", by[k][lang]["desc"], (k, lang))

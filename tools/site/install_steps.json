@@ -148,11 +148,11 @@
    "cmd": "powershell -ExecutionPolicy Bypass -File tools\\wowf_ask\\install.ps1",
    "ko": {
     "title": "3-3. 애드온 연결 (게임을 끈 상태)",
-    "desc": "AddOns 폴더에 연결 258개를 만듭니다(복사 없음). 게임 폴더가 기본 경로가 아니면 끝에 -GameRoot <경로> 를 붙입니다."
+    "desc": "AddOns 폴더에 연결 257개를 만듭니다(복사 없음). 게임 폴더가 기본 경로가 아니면 끝에 -GameRoot <경로> 를 붙입니다."
    },
    "en": {
     "title": "3-3. Link the addon (with the game closed)",
-    "desc": "Creates 258 links in the AddOns folder (no copying). If the game folder is not the default, append -GameRoot <path>."
+    "desc": "Creates 257 links in the AddOns folder (no copying). If the game folder is not the default, append -GameRoot <path>."
    }
   },
   {
@@ -215,11 +215,11 @@
    "cmd": "powershell -ExecutionPolicy Bypass -File tools\\wowf_ask\\uninstall.ps1",
    "ko": {
     "title": "제거 1. 연결 끊기 (게임을 끈 상태)",
-    "desc": "AddOns 의 연결 258개를 제거합니다. 저장소 원본은 지우지 않습니다. 게임 폴더가 다르면 끝에 -GameRoot <경로> 를 붙입니다."
+    "desc": "AddOns 의 와스크 연결 257개를 제거합니다. 저장소 원본은 지우지 않습니다. 게임 폴더가 다르면 끝에 -GameRoot <경로> 를 붙입니다."
    },
    "en": {
     "title": "Uninstall 1. Remove the links (with the game closed)",
-    "desc": "Removes the 258 links in AddOns. The repository itself is not deleted. If the game folder differs, append -GameRoot <path>."
+    "desc": "Removes the 257 addon links in AddOns. The repository itself is not deleted. If the game folder differs, append -GameRoot <path>."
    }
   },
   {
@@ -228,11 +228,11 @@
    "state": "now",
    "ko": {
     "title": "제거 2. 폴더와 DB 파일 지우기",
-    "desc": "서비스를 끄고 제거 1로 연결을 끊은 뒤, 받은 wow-ask 폴더를 지웁니다. 로컬 DB 파일(local.sqlite)은 이 폴더 안 data\\db 에 있어 함께 지워집니다. 연결을 끊지 않고 폴더만 지우면 AddOns 에 끊긴 연결 258개가 남습니다."
+    "desc": "서비스를 끄고 제거 1로 연결을 끊은 뒤, 받은 wow-ask 폴더를 지웁니다. 로컬 DB 파일(local.sqlite)은 이 폴더 안 data\\db 에 있어 함께 지워집니다. 연결을 끊지 않고 폴더만 지우면 AddOns 에 끊긴 연결 257개가 남습니다."
    },
    "en": {
     "title": "Uninstall 2. Delete the folder and the DB file",
-    "desc": "Stop the service, remove the links with Uninstall 1, then delete the wow-ask folder you cloned. The local DB file (local.sqlite) is inside this folder under data\\db, so it is deleted with it. If you delete only the folder without removing the links, 258 broken links stay in AddOns."
+    "desc": "Stop the service, remove the links with Uninstall 1, then delete the wow-ask folder you cloned. The local DB file (local.sqlite) is inside this folder under data\\db, so it is deleted with it. If you delete only the folder without removing the links, 257 broken links stay in AddOns."
    }
   }
  ]
