@@ -9,7 +9,8 @@ World of Warcraft, Warcraft, Blizzard Entertainment 및 관련 상표는 Blizzar
 
 블리자드 자산을 넣지 않았습니다.
 게임의 글꼴, 텍스처, 아이콘, 로고, 상징(진영 문장 포함)을 복제하거나 옮기지 않았습니다.
-`assets/`의 SVG(모서리 장식, 구분선, 가죽·양피지 질감, 도트 아이콘)는 직접 그린 도형이며 `tools/brand/make_ui_assets.py`로 다시 만들 수 있습니다.
+`assets/`의 SVG(모서리 장식, 구분선, 가죽·양피지 질감, 도트 아이콘)는 직접 그린 도형입니다.
+`ic-copy.svg`는 손으로 그렸고, 나머지는 `tools/brand/make_ui_assets.py`로 다시 만들 수 있습니다.
 진영 색은 색 값만 고른 것이고 도안은 쓰지 않습니다.
 글꼴은 Wanted Sans(SIL Open Font License 1.1) 서브셋만 씁니다.
 게임 분위기는 색과 직접 그린 도형으로만 냅니다.
@@ -28,7 +29,8 @@ It is made and distributed on a non-commercial basis.
 
 It contains no Blizzard assets.
 No game fonts, textures, icons, logos or emblems (including faction crests) are copied or included.
-The SVG files in `assets/` (corner ornaments, divider, leather and parchment grain, pixel icons) are hand-drawn shapes and can be regenerated with `tools/brand/make_ui_assets.py`.
+The SVG files in `assets/` (corner ornaments, divider, leather and parchment grain, pixel icons) are hand-drawn shapes.
+`ic-copy.svg` was drawn by hand, and the rest can be regenerated with `tools/brand/make_ui_assets.py`.
 Faction themes reuse only color values, never artwork.
 The only font is a subset of Wanted Sans (SIL Open Font License 1.1).
 

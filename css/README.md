@@ -26,7 +26,7 @@ CSS를 MIT로 가져다 쓸 때도 글꼴은 OFL 조건을 따릅니다.
 | `dashboard.css` | 대시보드 보기(질문 상세, 이력, 통계, 콘솔, 메모리, 파이프라인)와 상단 줄 고정 폭, 보기 전환 | 읽음 | - |
 | `landing.css` | 랜딩 소개, 절 패널, 표, 그림, 설치 명령 복사 줄, 언어 전환, 탭 줄 반응형 | - | 읽음 |
 | `landing-reset.css` | 랜딩 바탕 초기화(가장 먼저 읽음) | - | 읽음 |
-| `assets/*.svg` | 모서리 장식, 구분선, 가죽·양피지 질감, 12x12 도트 아이콘. 직접 그린 도형입니다(`tools/brand/make_ui_assets.py`로 다시 만듦). | 서버가 서빙 | 쓰는 것만 사이트로 복사 |
+| `assets/*.svg` | 모서리 장식, 구분선, 가죽·양피지 질감, 12x12 도트 아이콘. 직접 그린 도형입니다(`ic-copy.svg`는 손으로 그렸고, 나머지는 `tools/brand/make_ui_assets.py`로 다시 만듦). | 서버가 서빙 | 쓰는 것만 사이트로 복사 |
 | `assets/fonts/` | Wanted Sans 서브셋 woff2 세 개와 `OFL.txt` | 서버가 서빙 | `fonts.css` 변환본에 들어감 |
 
 읽는 순서가 중요합니다.

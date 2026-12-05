@@ -130,7 +130,8 @@ CSS가 가리키는 SVG와 글꼴까지 들어 있어 이 폴더만 복사하면
 
 MIT 저작권 표기는 루트 README의 표기(`Copyright (C) 2026 whyjp`)를 따랐습니다.
 비제휴·비영리 문구(한국어·영어)는 `css/NOTICE.md`에 있습니다.
-루트 `README.md`, `README.en.md`, `NOTICE.md`에도 이 이중 구조를 적었습니다.
+루트 `README.md`, `README.en.md`, `NOTICE.md`(머리말과 "Wanted Sans" 절의 마지막 항목)에도 이 이중 구조를 적었습니다.
+`NOTICE.md`의 `##` 절은 인게임 라이선스 탭 항목과 하나씩 대응하므로(`tools/gen_addon_licenses.py`) 와스크 CSS는 새 절을 만들지 않고 Wanted Sans 절에 둡니다.
 
 ## 7. 블리자드 자산 점검
 

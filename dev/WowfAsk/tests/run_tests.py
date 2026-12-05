@@ -8318,7 +8318,7 @@ def sc_license_tab():
     check("license_tab: 항목은 12개이고 설계 참고, 조사만 한 원천, LLM 위키 출처, 갓존슨 항목(wow-ai, wow-forever-codex, research, llm-wiki, godjohnson)은 없다", len(lic) == 12 and not any(k in ids for k in ("wow-ai", "wow-forever-codex", "research", "llm-wiki", "godjohnson")), str(ids))
     by = {U(e.id): e for e in lic}
     check("license_tab: Wanted Sans = SIL OFL 1.1, 출처와 전문 위치(Fonts/OFL.txt) 포함", U(by["wanted-sans"].license) == "SIL OFL 1.1" and "wanteddev/wanted-sans" in U(by["wanted-sans"].src)
-          and any(U(f) == "WowfAsk/Fonts/OFL.txt" for f in lua_list(by["wanted-sans"].files)) and any(U(f).startswith("tools/") for f in lua_list(by["wanted-sans"].repo)))
+          and any(U(f) == "WowfAsk/Fonts/OFL.txt" for f in lua_list(by["wanted-sans"].files)) and any(U(f) == "css/assets/fonts/OFL.txt" for f in lua_list(by["wanted-sans"].repo)))
     check("license_tab: Leatrix = All Rights Reserved + '확인 필요', QuestieDB 도 '확인 필요'(NOTICE 의 단서를 그대로)", U(by["leatrix"].license) == "All Rights Reserved" and "확인 필요" in U(by["leatrix"].cond)
           and by["leatrix"].check is True and "확인 필요" in U(by["questie"].cond) and by["questie"].check is True)
     check("license_tab: 사용자 문구에 [미검증]/[추정]/[관찰]/칩 없음, 확인 필요는 사용자 말로", not any(w in U(getattr(e, f)) for e in lic for f in ("name", "use", "license", "cond", "tip") for w in ("[미검증]", "[추정]", "[관찰]", "칩")))
