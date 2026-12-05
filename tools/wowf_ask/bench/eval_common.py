@@ -213,7 +213,8 @@ def normalize_question(q: dict, profiles: dict) -> dict:
             "profile_name": pname, "profile": prof, "state": dict(_first(q, "state", default={}) or {}),
             "needs": _norm_needs(_first(q, "needs", "needs_tools", default=[])),
             "checks": _norm_checks(_first(q, "checks", "must", default=[])),
-            "source": _first(q, "source"), "expected_gap": _first(q, "expected_gap")}
+            "source": _first(q, "source"), "expected_gap": _first(q, "expected_gap"),
+            "thread": _first(q, "thread")}      # 선택: 스레드 메모리 주입(이전 턴 해석이 새 질문을 굳히는지 보는 문항). 서비스의 assemble() 결과와 같은 형식
 
 
 def load_set(path=None) -> dict:

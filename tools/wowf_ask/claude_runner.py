@@ -25,10 +25,12 @@ try:   # 같은 폴더의 모듈(서비스, 시험, 모듈 실행 모두에서 �
     from lines_clean import dedupe_refs, is_empty_item, normalize_indent
     import categories
     import persona as persona_mod
+    import thread_policy
 except ImportError:  # pragma: no cover
     from .lines_clean import dedupe_refs, is_empty_item, normalize_indent
     from . import categories
     from . import persona as persona_mod
+    from . import thread_policy
 
 REFS_LIMIT = 16   # 애드온 A.REF_MAX(dev/WowfAsk/Chat/Refs.lua)와 같다
 try:  # wowlocal 결과 수집기·refs 상한 처리(autolink.py). 없으면 수집하지 않는다
@@ -628,12 +630,17 @@ def thread_blocks(th: dict | None) -> str:
             q = x["q"] if recent else _cap(x["q"], THREAD_Q_OLD)
             a = x["a"] if recent else _cap(x["a"], THREAD_A_OLD)
             tag = ("(미확인) " if x.get("uncertain") else "") + ("(다른 캐릭터) " if x.get("other") else "")
-            rows.append(f"- {tag}질문 <<<{q}>>> / 이전 답 요약: <<<{a}>>>")
+            if x.get("requery"):    # 재질문: 이전 답은 숨긴다(thread_policy)
+                rows.append(f"- 질문 <<<{q}>>> / 이전 답: (숨김)")
+            else:
+                rows.append(f"- {tag}질문 <<<{q}>>> / 이전 답 요약: <<<{a}>>>")
         body = "\n".join(rows)
         while len(body) > THREAD_HIST_CHARS and len(rows) > 1:   # 오래된 턴부터 뺀다
             rows.pop(0)
             body = "\n".join(rows)
         parts.append(f"[이전 대화({_THREAD_HEAD})]\n" + body)
+        if th.get("requery_note"):
+            parts.append("[재질문] " + th["requery_note"])
     if th.get("unresolved"):
         body = _cap(" / ".join(th["unresolved"][-THREAD_OPEN_SHOWN:]), THREAD_OPEN_CHARS)
         parts.append(f"[미해결({_THREAD_HEAD}, 앞서 답하지 못한 질문)] <<<{body}>>>")
@@ -759,7 +766,8 @@ def build_prompt(q: dict) -> str:
     if q.get("state_index"):
         head += "\n[저장된 플레이어 정보] " + "; ".join(q["state_index"])
     if q.get("thread"):
-        tb = thread_blocks(q["thread"])
+        # 이전 턴의 해석이 새 질문을 굳히지 않게 질문과 맞춰 거른다(thread_policy: 재질문, 능력치 충돌, 독립 질문)
+        tb = thread_blocks(thread_policy.view(q["thread"], q.get("text", ""))[0])
         if tb:
             head += "\n" + tb
     elif q.get("history"):
@@ -2112,6 +2120,8 @@ def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = 
     res["prefetch"] = pf.summary() if pf else None
     res["local_only"] = local_only            # 로컬 우선 모드로 웹과 wowdb 없이 답했는지(대시보드 표시용)
     res["plan"] = categories.plan_for(q.get("text", ""), q.get("intent")).summary()   # 질문 범주와 답하는 방식(대시보드 표시용)
+    if q.get("thread"):
+        res["thread_mode"] = thread_policy.view(q["thread"], q.get("text", ""))[1].get("mode")   # keep|fresh|requery (스레드 메모리 정책, 표시용)
     res["timing"] = {"lines_ms": lines_fired[0] if lines_fired else None, "done_ms": int((clock() - t_run0) * 1000), **sch,
                      "lines_truncated": int(res.pop("lines_truncated", 0) or 0), **ins}
     res["tool_events"] = tool_events
@@ -2339,7 +2349,8 @@ def prompt_with_prefetch(q: dict, tier: str, local_mcp: dict | None, wiki_mcp: d
         pfr = _pf.Prefetcher.from_configs(local_mcp, wiki_mcp)
         if pfr is None:
             return prompt, None
-        res = pfr.run(q.get("text", ""), q, candidates=focus_entities(q.get("text", ""), q.get("thread")))
+        view = thread_policy.view(q.get("thread"), q.get("text", ""))[0]
+        res = pfr.run(q.get("text", ""), q, candidates=focus_entities(q.get("text", ""), view))
     except Exception:
         return prompt, None
     block = res.prompt_block()
