@@ -8231,6 +8231,16 @@ def sc_info_guide():
     ask_click(mq, "growth")
     wait_idle(mq, 120)
     check("info_guide: 다시 응답이 오면 '연결됨'으로 돌아온다(가장 최근 사건이 이긴다)", svc_view(uq)[0].startswith("연결됨."), svc_view(uq)[0])
+    # 경로 필드는 메모리에서도 걷어낸다: 최종 답 레코드(A.state.result)와 전역 WowfAskSlotData 어디에도 남지 않는다(/dump 로도 안 보임)
+    res_has = int(mq.lua.eval("(function() local r = WowfAsk.state.result; return (r ~= nil and (r.ipath ~= nil or r.dbpath ~= nil)) and 1 or 0 end)()"))
+    glob_n = int(mq.lua.eval("(function() local c = 0; for _, r in pairs(WowfAskSlotData) do if type(r) == 'table' and (r.ipath ~= nil or r.dbpath ~= nil) then c = c + 1 end end; return c end)()"))
+    check("info_guide: 응답 레코드에 경로가 실려 와도 A.state.result 에 ipath, dbpath 가 없고(nil) 전역 WowfAskSlotData 의 어느 레코드에도 없다",
+          A(mq).state.result is not None and A(mq).state.result.status == "ok" and res_has == 0 and A(mq).state.result.ipath is None and A(mq).state.result.dbpath is None and glob_n == 0,
+          str((res_has, glob_n)))
+    mq.lua.execute(L("WowfAskSlotData['050'] = { status = 'ok', qid = 'zz', ipath = '%s', dbpath = '%s', lines = { 'x' } }; WowfAsk.LoadSlot(1)" % (FAKE_INSTALL, FAKE_DB)))
+    check("info_guide: 아직 읽지 않은 슬롯 레코드의 경로도 슬롯을 읽을 때 함께 걷어내고 다른 필드(lines)는 그대로 둔다",
+          int(mq.lua.eval("(WowfAskSlotData['050'].ipath == nil and WowfAskSlotData['050'].dbpath == nil) and 1 or 0")) == 1
+          and U(mq.lua.eval("WowfAskSlotData['050'].lines[1]")) == "x" and U(mq.lua.eval("WowfAskSlotData['050'].qid")) == "zz", "")
     # 상태가 바뀔 때만 다시 그린다(같은 상태의 레코드가 반복되면 다시 그리지 않아 주소 입력칸 선택이 유지된다)
     mq.lua.execute(L("WowfAsk.state.svc = nil; WowfAsk.state.svcFail = nil"))
     a_q = A(mq)
