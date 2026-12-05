@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import autolink as al  # noqa: E402
 import service as sv  # noqa: E402
-from test_service import BASE_Q, Env  # noqa: E402
+from test_service import BASE_Q, QC, Env, read_slot  # noqa: E402
 
 PAL = {"k": "g", "id": 221471, "src": "local", "n": "Field Captain Palandar", "ko": "야전 지휘관 팔란다르", "lv": 25}
 NOKO = {"k": "g", "id": 777, "src": "local", "n": "Nameless Guard"}
@@ -83,6 +83,38 @@ class DropKoMissingTest(unittest.TestCase):
         self.assertEqual(self.fix(line, a, b), line)                    # 같은 영어 이름에 한국어가 둘
         self.assertEqual(self.fix(line, a, {**b, "ko": "경비병"}), "경비병")
 
+    def test_ko_less_ref_with_same_name_blocks_replacement(self):
+        a = {"k": "g", "id": 1, "n": "Guard", "ko": "경비병"}
+        b = {"k": "g", "id": 2, "n": "Guard"}                           # 같은 영어 이름, 한국어 없음
+        line = "Guard(한국어 이름 미확인)"
+        self.assertEqual(self.fix(line, a, b), line)
+        self.assertEqual(self.fix(line, a), "경비병")
+
+    def test_partial_longer_english_name_is_not_replaced(self):
+        short = {"k": "g", "id": 1, "n": "Captain Palandar", "ko": "팔란다르 대장"}
+        long_ = {"k": "g", "id": 2, "n": "Field Captain Palandar", "ko": "야전 지휘관 팔란다르"}
+        line = "Field Captain Palandar(한국어 이름 미확인)"
+        self.assertEqual(self.fix(line, short), line)                   # 더 긴 이름의 뒷부분이라 맞추지 않는다
+        self.assertEqual(self.fix("에게 Field Captain Palandar(한국어 이름 미확인)", short), "에게 Field Captain Palandar(한국어 이름 미확인)")
+        self.assertEqual(self.fix(line, short, long_), "야전 지휘관 팔란다르")  # 긴 이름이 refs 에 있으면 긴 이름이 이긴다
+        self.assertEqual(self.fix(line, long_, short), "야전 지휘관 팔란다르")
+        self.assertEqual(self.fix("Captain Palandar(한국어 이름 미확인)", short, long_), "팔란다르 대장")
+        self.assertEqual(self.fix("받는 곳: Captain Palandar(한국어 이름 미확인)", short), "받는 곳: 팔란다르 대장")  # 앞이 한글·문장 부호면 적용
+        self.assertEqual(self.fix("(Captain Palandar(한국어 이름 미확인)", short), "(팔란다르 대장")
+
+    def test_unicode_casefold_mismatch_does_not_raise(self):
+        e = {"k": "g", "id": 1, "n": "Sentinel", "ko": "파수꾼"}
+        line = "ſentinel(한국어 이름 미확인)"                              # lower() 가 'sentinel' 이 아닌 문자
+        self.assertEqual(self.fix(line, e), line)
+
+    def test_newline_is_not_crossed(self):
+        nl, tab = chr(10), chr(9)
+        s = "{g:221471}" + nl + "한국어 이름 미확인"
+        self.assertEqual(self.fix(s, PAL), s)
+        s2 = "{g:221471}" + nl + "(한국어 이름 미확인)"
+        self.assertEqual(self.fix(s2, PAL), s2)
+        self.assertEqual(self.fix("{g:221471}" + tab + "(한국어 이름 미확인)에게", PAL), "{g:221471}에게")
+
     def test_unrelated_text_untouched(self):
         for s in ("이름이 없으면 '(한국어 이름 미확인)'이라고 표시합니다.",           # 설명 속 인용(앞에 토큰도 이름도 없다)
                   "`{g:221471}` 코드 `(한국어 이름 미확인)`",                      # 토큰과 문구 사이에 코드 구분자
@@ -146,6 +178,78 @@ class Replay9JE2HETest(unittest.TestCase):
             # enUS 는 ko 를 싣지 않으므로 손대지 않는다
             en = e.svc._finalize(json.loads(json.dumps(res)), {**q, "locale": "enUS"}, None, remote=False)
             self.assertEqual(en["lines"][0], "연작을 {g:221471}(한국어 이름 미확인)에게서 받습니다.")
+        finally:
+            e.close()
+
+    def test_enus_with_ko_in_tool_entities_is_unchanged(self):
+        """enUS 는 strip_ko 로 ko 가 없다: 도구 entities 에 ko 가 있어도 문구를 지우면 안 된다(koKR 가드 시험)."""
+        e = Env()
+        try:
+            e.svc.names = sv.NamesKo(None)
+            ents = {"g:221471": dict(PAL)}
+            res = {"ok": True, "conf": "mid", "lines": ["{g:221471}(한국어 이름 미확인)에게서 받습니다."],
+                   "entities": ents}
+            en = e.svc._finalize(json.loads(json.dumps(res)), {**BASE_Q, "level": 28, "locale": "enUS", "meta": {}},
+                                 None, remote=False)
+            self.assertEqual(en["lines"], ["{g:221471}(한국어 이름 미확인)에게서 받습니다."])
+            self.assertTrue(all("ko" not in r for r in en["refs"]))
+            ko = e.svc._finalize(json.loads(json.dumps(res)), {**BASE_Q, "level": 28, "locale": "koKR", "meta": {}},
+                                 None, remote=False)
+            self.assertEqual(ko["lines"], ["{g:221471}에게서 받습니다."])
+        finally:
+            e.close()
+
+    def test_failure_in_postprocess_keeps_answer(self):
+        e = Env()
+        try:
+            e.svc.names = sv.NamesKo(None)
+            e.svc.names.update({"g:221471": "야전 지휘관 팔란다르"})
+            res = {"ok": True, "conf": "mid", "lines": ["{g:221471}(한국어 이름 미확인)에게서 받습니다."],
+                   "entities": {"g:221471": {"k": "g", "id": 221471, "n": "Field Captain Palandar"}}}
+            orig = sv.autolink.drop_ko_missing
+
+            def boom(r):
+                raise ValueError("x")
+            sv.autolink.drop_ko_missing = boom
+            try:
+                out = e.svc._finalize(json.loads(json.dumps(res)), {**BASE_Q, "level": 28, "locale": "koKR", "meta": {}},
+                                      None, remote=False)
+            finally:
+                sv.autolink.drop_ko_missing = orig
+            self.assertEqual(out["lines"], ["{g:221471}(한국어 이름 미확인)에게서 받습니다."])     # 토큰과 refs 유지
+            self.assertEqual([r["id"] for r in out["refs"]], [221471])
+            self.assertTrue(any("정리 실패" in x for x in e.out))
+        finally:
+            e.close()
+
+    def test_cache_hit_path(self):
+        """첫 질의에는 이름 사전이 비어 문구가 남고, 그 뒤 게임이 이름을 알려 주면 캐시 적중 때 문구가 지워진다."""
+        e = Env()
+        try:
+            calls = []
+
+            def ask_fn(q, on_event=None, tier="deep", proc_holder=None, timeout=None, **_):
+                calls.append(1)
+                return {"ok": True, "tier": tier, "conf": "mid", "src": "fake",
+                        "lines": ["연작을 {g:221471}(한국어 이름 미확인)에게서 받습니다."],
+                        "entities": {"g:221471": {"k": "g", "id": 221471, "n": "Field Captain Palandar"}}}
+            e.svc.ask_fn = ask_fn
+            e.svc.names = sv.NamesKo(None)
+            e.frame("HELLO", build="71139", slots="64", ver="1")
+            e.pump()
+            e.frame("Q", **BASE_Q, qid=f"{QC}-001", slot="1")
+            e.pump()
+            e.settle()
+            self.assertEqual(len(calls), 1)
+            self.assertIn("(한국어 이름 미확인)", read_slot(e.store.root, 12))
+            e.svc.names.update({"g:221471": "야전 지휘관 팔란다르"})
+            e.frame("Q", **BASE_Q, qid=f"{QC}-002", slot="13")
+            e.settle()
+            self.assertEqual(len(calls), 1)                              # 캐시 적중
+            txt = read_slot(e.store.root, 24)
+            self.assertIn("cached = true", txt)
+            self.assertIn("연작을 {g:221471}에게서 받습니다.", txt)
+            self.assertNotIn("미확인", txt)
         finally:
             e.close()
 

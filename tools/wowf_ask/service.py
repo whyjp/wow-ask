@@ -2286,7 +2286,7 @@ class AskService:
             res = self._apply_local(res, q["locale"] == "koKR", q.get("meta"))  # 빈 값만 로컬로 채움
             if q["locale"] == "koKR":
                 res = autolink.apply(res, self._log_quests(pid, q), {}, limit=REFS_MAX, **self._link_sources(pid, q))
-                res = autolink.drop_ko_missing(res)     # 캐시 뒤 이름 사전이 채워졌을 수 있다
+                res = self._drop_ko_missing(res)     # 캐시 뒤 이름 사전이 채워졌을 수 있다
             self._finish(qid, fr.sid, q["intent"], key, slot, t_recv, res, True, has_text="text" in q)
             return
         self.cache_misses += 1
@@ -2789,8 +2789,16 @@ class AskService:
         except Exception as e:
             self._say(f"오류: 자동 링크 실패 ({type(e).__name__})", level="warn")
         if koKR:     # ref 가 한국어 이름을 갖게 된 자리의 '(한국어 이름 미확인)' 병기를 지운다(도구는 로컬 DB 만 본다)
-            res = autolink.drop_ko_missing(res)
+            res = self._drop_ko_missing(res)
         return res if koKR else strip_ko(res)
+
+    def _drop_ko_missing(self, res: dict) -> dict:
+        """autolink.drop_ko_missing 을 안전하게: 후처리가 실패해도 답은 그대로 둔다(res 는 실패 시 바뀌지 않는다)."""
+        try:
+            return autolink.drop_ko_missing(res)
+        except Exception as e:
+            self._say(f"오류: 한국어 이름 미확인 병기 정리 실패 ({type(e).__name__})", level="warn")
+            return res
 
     def _map_index(self) -> dict:
         """지도 이름 → uiMapID: 로컬 DB(areas uimap) + 애드온이 알려 준 지역 이름(NAMES m<id>)."""
