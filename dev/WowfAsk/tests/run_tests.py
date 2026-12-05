@@ -7812,7 +7812,8 @@ def sc_license_tab():
     check("license_tab: 생성 데이터(Core/LicenseData.lua)의 항목이 JSON 과 같은 수와 순서", len(lic) == len(want) == N and [U(e.id) for e in lic] == [e["id"] for e in want],
           str(([U(e.id) for e in lic], len(want))))
     ids = [U(e.id) for e in lic]
-    check("license_tab: Wanted Sans, Leatrix, QuestieDB, wago, 갓존슨, 와스크 자체 항목이 있다", all(k in ids for k in ("wanted-sans", "leatrix", "questie", "wago", "godjohnson", "wask")), str(ids))
+    check("license_tab: Wanted Sans, Leatrix, QuestieDB, wago, 와스크 자체 항목이 있다", all(k in ids for k in ("wanted-sans", "leatrix", "questie", "wago", "wask")), str(ids))
+    check("license_tab: 항목은 12개이고 설계 참고, 조사만 한 원천, LLM 위키 출처, 갓존슨 항목(wow-ai, wow-forever-codex, research, llm-wiki, godjohnson)은 없다", len(lic) == 12 and not any(k in ids for k in ("wow-ai", "wow-forever-codex", "research", "llm-wiki", "godjohnson")), str(ids))
     by = {U(e.id): e for e in lic}
     check("license_tab: Wanted Sans = SIL OFL 1.1, 출처와 전문 위치(Fonts/OFL.txt) 포함", U(by["wanted-sans"].license) == "SIL OFL 1.1" and "wanteddev/wanted-sans" in U(by["wanted-sans"].src)
           and any(U(f) == "WowfAsk/Fonts/OFL.txt" for f in lua_list(by["wanted-sans"].files)) and any(U(f).startswith("tools/") for f in lua_list(by["wanted-sans"].repo)))
@@ -7844,7 +7845,7 @@ def sc_license_tab():
     for _ in range(-(-N // 4) - 1):
         u.licNext.Click(u.licNext)
         seen_names += [x[0] for x in shown() if x[0] not in seen_names]
-    check(f"license_tab: 다음 버튼을 끝까지 -> {N}개 항목이 순서대로 모두 나온다(와스크 자체가 맨 앞, 조사만 한 원천이 맨 끝)", seen_names == [w["name"] for w in want] and seen_names[0].startswith("와스크") and "조사만" in seen_names[-1],
+    check(f"license_tab: 다음 버튼을 끝까지 -> {N}개 항목이 순서대로 모두 나온다(와스크 자체가 맨 앞, wowf.io 가 맨 끝)", seen_names == [w["name"] for w in want] and seen_names[0].startswith("와스크") and "wowf.io" in seen_names[-1],
           str(seen_names))
     check(f"license_tab: 마지막 쪽 {N - 3}-{N} / {N}, 다음 버튼 꺼짐 이전 버튼 켜짐", text(u.licPos) == f"{N - 3}-{N} / {N}" and u.licNext._enabled is False and u.licPrev._enabled is not False, text(u.licPos))
     u.licNext.Click(u.licNext)
@@ -7931,8 +7932,6 @@ def sc_license_tab():
     check("license_tab: wago 항목은 개인 사용 목적과 재배포 허락 미확인을 '확인 필요' 경고로 알림(저장소에 생성 데이터 없음과 사용자 PC 생성도 사실대로)",
           wg.check is True and "확인 필요" in U(wg.cond) and "개인 사용 목적" in U(wg.cond) and "개인 사용 목적" in U(wg.tip) and "Data_*.lua" in U(wg.tip) and "저장소에는 생성 데이터를 올리지 않" in U(wg.tip)
           and "저장소에 없음" not in U(wg.cond), U(wg.cond))
-    lw = by["llm-wiki"]
-    check("license_tab: LLM 위키 항목이 frontmatter 의 실제 출처(디시인사이드, 게임메카, wow.gg, Warcraft Tavern 등)를 포함", all(k in U(lw.tip) for k in ("디시인사이드", "게임메카", "wow.gg", "Warcraft Tavern", "인벤", "티스토리", "Warcraft Wiki")), U(lw.tip))
     # 슬래시와 별칭
     u.settings.Hide(u.settings)
     m.slash("설정 라이센스")

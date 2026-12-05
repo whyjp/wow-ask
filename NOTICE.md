@@ -8,8 +8,6 @@ Wow Ask(와스크, 저장소 `wow-ask`)의 코드는 GPL-3.0으로 배포한다(
 
 | 대상 | 관계 | 저장소에 들어간 것 | 라이선스 |
 |---|---|---|---|
-| [wow-ai](https://github.com/chelinho139/wow-ai) | 영감과 설계 참고 | 없음(코드 복사 없음) | MIT |
-| [wow-forever-codex](https://github.com/0xinuarashi/wow-forever-codex) | 설계 참고(문서만 읽음) | 없음 | 라이선스 파일 없음 |
 | [QuestieDB](https://github.com/Questie/QuestieDB), [Questie](https://github.com/Questie/Questie) | 로컬 DB 생성 원천 | 라이선스 사본만. 생성 데이터는 커밋하지 않음 | GPLv3 의도, 과거 기여분 불균일 |
 | [OpenMap](https://github.com/openmap-world/openmap) | 지역 레벨대, 던전 입구, 던전 보스 위치 데이터 원천 | 라이선스 사본(`tools/wowf_db/licenses/OpenMap-MIT.txt`)만. 생성 데이터는 커밋하지 않음 | MIT(Blizzard 아트 제외) |
 | [wowsims/forever](https://github.com/wowsims/forever) | 아이템 능력치·무기 피해 수치와 빈 품질 보정 데이터 원천 | 라이선스 사본(`tools/wowf_db/licenses/wowsims-forever-MIT.txt`)만. 생성 데이터는 커밋하지 않음 | MIT |
@@ -20,59 +18,9 @@ Wow Ask(와스크, 저장소 `wow-ask`)의 코드는 GPL-3.0으로 배포한다(
 | Blizzard UI 소스 미러([Gethe/wow-ui-source](https://github.com/Gethe/wow-ui-source) `forever` 브랜치), [Warcraft Wiki](https://warcraft.wiki.gg) | API 문서 참고, 실행 시 API 목록 내려받기 | 파생 상수 1개(`dev/WowfAsk/Query/RpcDeny.lua`, API 이름 목록). 테스트 표본은 손으로 쓴 모양 흉내 | Blizzard 권리. 위키 라이선스는 각 페이지 표기 참고 |
 | [azeroth.wiki](https://azeroth.wiki)(구 wowdb.wiki) | 질문 단위 실시간 조회 | 없음(대량 수집 안 함) | 데이터 라이선스 없음 |
 | [wowf.io](https://wowf.io/ko) (비공식 팬 사이트) | 질문 단위 소량 조회(`wowf_io_lookup`, 허용 경로만), 위키 포에버 차이 항목의 출처 | 없음(사실 몇 줄과 URL 을 출처로 인용. 대량 수집·복제 안 함) | 라이선스 고지 없음. 이용약관은 출처를 밝힌 인용 허용, 통째 복제·자동 대량 수집 금지 |
-| 커뮤니티 공략 글과 위키(인벤, 티스토리, 디시인사이드, 게임메카, Warcraft Wiki 등 16곳, 아래 목록) | LLM 위키(`wiki/`) 요약의 출처 | 자기 표현 요약과 출처 표기 | 각 작성자 권리 |
 | 비공식센터(begchi.com) 탈것 가격 글(2026-11-15) | 위키 `forever-mount-costs` 의 훈련비·할인 사실 출처(사용자 제공) | 없음(수치 사실만 인용, 문장·구성은 옮기지 않음) | CC BY-NC-ND(저작자 표시, 비영리, 변경 금지). 출처를 밝히고 사실만 쓴다 |
 | games.gg 와우 포에버 탈것 가이드(2026-11-16, 11-25 수정) | 같은 위키 페이지의 훈련비·첫 탈것·직업 탈것 사실 출처(사용자 제공) | 없음(사실만 인용) | 각 작성자 권리. 라이선스 고지는 확인하지 않았다 |
 | Blizzard 뉴스 'WoW Forever deep dive panel recap' | 같은 위키 페이지의 탈것 비용 방식(훈련비에 탈것 포함) 출처 | 없음(한 문장 요지만) | Blizzard 권리 |
-| 갓존슨(GodJohnson) 통합 애드온 | 이 PC에 설치된 애드온을 출처 문서로만 참고 | 없음 | 해당 애드온 고지 참고 |
-| pfQuest 등 데이터 원천 후보 | 조사만 함 | 없음 | 각자 |
-
-## wow-ai
-
-- 저장소: https://github.com/chelinho139/wow-ai (조사 기준 v0.5.0, 커밋 `60165ca`)
-- 라이선스: MIT, `Copyright (c) 2026 chelinho139`
-- 관계: **영감과 설계 참고.** wow-ai는 WoW Forever 안에서 로컬 코딩 에이전트와 대화하는 애드온과 브리지다. 와스크는 wow-ai가 공개한 문서(`docs/ARCHITECTURE.md` 등)와 코드를 읽고 통신 방식을 분석했다(`docs/07-lua-external-ipc-research.md` 2절). 이어받은 것은 다음 설계 아이디어다.
-  - 실행 전에 만들어 둔 LoadOnDemand 슬롯 애드온 풀에 외부 프로세스가 응답을 쓰고, 애드온이 `LoadAddOn`으로 읽는 외부→게임 경로
-  - 큐 대신 최신 상태 스냅숏을 보내 순서 문제를 줄이는 방식
-  - 전투 중 리로드를 피하는 관례
-- 와스크는 게임→외부 경로를 화면 픽셀 캡처 대신 `C_Log` 로그 tail과 패딩(pump)으로 바꿨고, 신호 파일(`.wav`) 대신 pump로 지연을 줄였다(`docs/08-beyond-wow-ai-architecture.md` 9절).
-- 코드 복사 여부: `tools/`, `dev/`, `wiki/`에서 wow-ai 식별자(`WoWAI`, `WoWAI_S`, `Fletcher`, 프레임 매직 `0xC7`)를 검색해 일치가 없음을 확인했다. `POLL_SCHEDULE`은 우리 백엔드의 `BASE_POLL_SCHEDULE`, `RPC_POLL_SCHEDULE` 이름에 부분 일치하지만 값과 용도가 다른 자체 구현이다(폴링 스케줄이라는 개념은 위 설계 참고에 속한다). 슬롯 애드온, 로그 프로토콜, 직렬화는 이 저장소에서 새로 작성했다. 확인 깊이는 이 식별자 검색과 문서 대조까지다.
-- 코드를 복사하지 않았으므로 MIT 고지 의무는 생기지 않는다. 그래도 설계의 출처를 밝히려고 원 저작권 표시와 허락 문구를 아래에 그대로 싣는다.
-
-<details>
-<summary>wow-ai MIT License 전문</summary>
-
-```
-MIT License
-
-Copyright (c) 2026 chelinho139
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
-</details>
-
-## wow-forever-codex
-
-- 저장소: https://github.com/0xinuarashi/wow-forever-codex (조사 기준 v0.4.7, 커밋 `85953db`)
-- 라이선스: GitHub API 기준 라이선스 파일이 없다. 따라서 코드와 자료를 복사하지 않는다.
-- 관계: README와 `docs/architecture.md`를 읽고 글꼴 메트릭 채널과 화면 셀 인코딩을 비교했다(`docs/07` 2.6절). 와스크는 글꼴 채널을 직접 측정했고 이 빌드에서 쓸 수 없다고 판정했다(`docs/08` 9절). 이 저장소에 그 프로젝트의 코드나 자료는 없다.
 
 ## QuestieDB와 Questie
 
@@ -254,26 +202,8 @@ SOFTWARE.
   - 위키 `forever` 항목의 출처로 쓸 때는 URL 과 접근일을 적는다. 등급은 `community` 로 시작하고, 클라이언트 원문 기반 값(이름, 수치)이 로컬 DB·forever-db 와 일치할 때만 `verified` 로 올린다(`wiki/README.md`).
 - 사이트 운영자가 삭제나 중단을 요청하면 따른다.
 
-## LLM 위키(`wiki/`)의 출처
-
-- 커뮤니티 공략 글과 위키에서 사실(퀘스트 이름, 순서, 위치, 좌표, 조건, 보상)만 골라 자기 표현으로 요약했다.
-- 출처 사이트(`wiki/**/*.md` frontmatter 의 출처 URL 도메인, 2026-12-05 직접 열거 `[관찰]`): 인벤(`inven.co.kr`, `wow.inven.co.kr`), 티스토리 블로그(`green909.tistory.com`), 디시인사이드 포에버 마이너 갤러리(`gall.dcinside.com`), 게임메카(`gamemeca.com`), wow.gg, Warcraft Tavern(`warcrafttavern.com`), Blizzard 뉴스(`news.blizzard.com`)와 Blizzard 공식 사이트(`worldofwarcraft.blizzard.com`, deep dive 요약), Wowhead(`wowhead.com`), 비공식센터(`begchi.com`, 탈것 가격 글. CC BY-NC-ND 이라 출처를 밝히고 수치 사실만 쓴다), wowf.io(`wowf.io`, 위 wowf.io 절), WCLBox(`wowforever.wclbox.com`), Forever Campfire(`forevercampfire.com`), games.gg, Warcraft Wiki(`warcraft.wiki.gg`), azeroth.wiki(`wowdb.wiki`). 같은 frontmatter 에 forever-db 와 QuestieDB 의 GitHub 주소도 있다(위 항목). 그 밖의 커뮤니티 글과 위키의 권리는 각 작성자에게 있다. 새 페이지가 다른 사이트를 쓰면 이 목록에 더한다(시험 `tools/wowf_ask/test_addon_licenses.py` 가 frontmatter 의 도메인이 이 절에 있는지 검사한다). 원문 문장은 옮기지 않는 것이 규칙이다(`wiki/README.md`).
-- 페이지마다 frontmatter에 출처 URL, 제목, 작성자, 작성일, 접근일과 신뢰 등급을 적는다.
-- 원 작성자가 삭제나 수정을 요청하면 따른다.
-
-## 갓존슨(GodJohnson) 통합 애드온
-
-- 이 PC에 설치된 갓존슨 애드온(CurseForge 배포)을 `docs/03-godjohnson-suite.md`에서 **출처 문서로만 참고**했다. 폴더 구조, TOC 메타데이터, 로드 방식, 라이선스 표기를 관찰해 요약했다.
-- 그 애드온의 코드, 데이터, 미디어, UI 캡처는 저장소에 복사하지 않았다.
-
-## 조사만 한 원천
-
-- pfQuest 등은 로컬 DB 확장 후보로 이용 조건만 조사했다(`docs/results/data-source-matrix.md`). wowsims/forever와 What's Training은 2026-12-03 사용자 결정으로 쓰기 시작했다(위 항목).
-- wow-agent(https://github.com/Oighty/wow-agent)는 통신 방식 비교를 위해 문서만 읽었다.
-
 ## 한계
 
-- "코드 복사 없음"은 식별자 검색과 문서 대조로 확인한 것이며, 전체 코드를 기계적으로 비교한 결과는 아니다.
 - `wiki/guides/*.md`가 원문 문장을 옮기지 않았는지는 작성 규칙과 출처 표기로 관리하며, 원문 전체와의 자동 대조는 하지 않았다.
 - 제3자 라이선스 해석은 법률 자문이 아니다. 권리자가 문제를 제기하면 해당 내용을 내리고 고친다(`SECURITY.md`의 비공개 신고 경로 또는 이슈).
 
