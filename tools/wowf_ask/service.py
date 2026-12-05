@@ -38,7 +38,7 @@ import attribution  # noqa: E402  (출처 하단 표시: 도구 결과에 Leatri
 import memory  # noqa: E402  (계약 26 L1 스레드 메모리)
 import retention as retention_mod  # noqa: E402  (계약 26.4 보관 정리)
 import collect as collect_mod  # noqa: E402  (계약 27 퀘스트 제목 수집)
-import npc_names as npcn_mod  # noqa: E402  (계약 43 NPC 한국어 이름 수집)
+import npc_names as npcn_mod  # noqa: E402  (계약 43 NPC 한국어 이름 수집, 로컬 개발 스위치일 때만)
 import qhistory  # noqa: E402  (질의 ID: 영구 기록, 로그 링, ID 해석)
 import persona as persona_mod  # noqa: E402  (페르소나 검수·저장, docs/11 38절)
 
@@ -3416,10 +3416,10 @@ def main(argv=None) -> int:
             mgr.request_auto(ids=a.collect == "ids")
         print(f"[ask] 제목 수집: {f'--collect {a.collect} (첫 HELLO 에서 시작)' if a.collect else '요청 파일 감시'} "
               f"(data/ask/collect/, 사이드카 data/db/collected/quest_titles_ko.json)")
-        svc.npcn = npcn_mod.NpcNameCollector(repo, channel=mgr.channel, say=lambda m: svc._say(m), db_path=db_path)
-        imp = svc.npcn.import_names_ko(svc.names.snapshot())   # 이름 사전에 이미 있는 g:<id> 를 사이드카로(한 번)
-        print(f"[ask] NPC 이름 수집: 게임 안 /wask npc start 로 켬 (사이드카 data/db/collected/npc_names_ko.json, "
-              f"이름 사전에서 옮김 새 {imp.get('added', 0)})")
+        dev = npcn_mod.attach(svc, repo, mgr.channel, db_path)   # 로컬 개발 스위치(WASK_DEV=1)일 때만. 기본 꺼짐
+        if dev is not None:
+            print(f"[ask] 개발 모드: NPC 이름 수집 (사이드카 data/db/collected/npc_names_ko.json, "
+                  f"이름 사전에서 옮김 새 {dev[1].get('added', 0)})")
     svc.salvage_enabled = not a.no_salvage
     signal.signal(signal.SIGINT, lambda *_: svc.stop_event.set())
     try:

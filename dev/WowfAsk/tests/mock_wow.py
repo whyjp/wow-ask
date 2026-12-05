@@ -337,16 +337,7 @@ function F:SetHyperlink(link)
   MOCK.scanLinks = MOCK.scanLinks or {}
   MOCK.scanLinks[#MOCK.scanLinks + 1] = link
   local id = tonumber(string.match(link, "^unit:Creature%-0%-0%-0%-0%-(%d+)%-0$") or "")
-  if not self._left1 then return end
-  local t = nil
-  if id then
-    -- MOCK.npcDelay[id] = k: 처음 k 번은 빈 이름(서버 조회 대기 흉내), 그 뒤 이름. MOCK.npcCalls 에 id 별 호출 수
-    MOCK.npcCalls = MOCK.npcCalls or {}
-    MOCK.npcCalls[id] = (MOCK.npcCalls[id] or 0) + 1
-    local d = MOCK.npcDelay and MOCK.npcDelay[id]
-    if not d or MOCK.npcCalls[id] > d then t = MOCK.sv("npcname" .. id, MOCK.npcKo[id]) end
-  end
-  self._left1._text = t
+  if self._left1 then self._left1._text = id and MOCK.sv("npcname" .. id, MOCK.npcKo[id]) or nil end
 end
 -- Backdrop (BackdropTemplate 일 때만 붙인다)
 local function SetBackdrop(self, t) self._backdrop = t end
@@ -741,10 +732,10 @@ end
 C_AddOns = { LoadAddOn = loadAddOn, IsAddOnLoaded = function(name) return MOCK.loaded[name] == true end }
 MOCK.loadAddOn = loadAddOn
 
-function MOCK.LoadFile(src, chunkname)
+function MOCK.LoadFile(src, chunkname, addon)
   local chunk, err = _loadstring(src, "@" .. chunkname)
   if not chunk then return false, err end
-  return _pcall(chunk, "WowfAsk", {})
+  return _pcall(chunk, addon or "WowfAsk", {})
 end
 function MOCK.Slash(msg) return SlashCmdList["WOWFASK"](msg) end
 """
@@ -762,7 +753,9 @@ def U(s):
 
 class MockWoW:
     def __init__(self, addon_dir, work_dir, *, flush_bytes=0, preloaded=(), remove=(), templates=None,
-                 combat=False, log_path=None, collect_poll=False):
+                 combat=False, log_path=None, collect_poll=False, extra_addons=()):
+        # extra_addons: WowfAsk 다음에 같은 세계에 로드할 애드온 폴더(폴더 이름 = 애드온 이름, <이름>.toc 의 순서대로)
+        self.extra_addons = [os.path.abspath(d) for d in extra_addons]
         self.collect_poll = collect_poll   # False: 애드온의 자동 CP(수집 확인) 시각을 비운다(기존 시나리오의 슬롯 번호 보존)
         self.addon_dir = os.path.abspath(addon_dir)
         self.work_dir = os.path.abspath(work_dir)
@@ -848,27 +841,38 @@ class MockWoW:
         with open(p, "rb") as f:
             return f.read().decode("latin-1")
 
-    def toc_files(self):
-        with open(os.path.join(self.addon_dir, "WowfAsk.toc"), encoding="utf-8") as f:
+    @staticmethod
+    def read_toc(addon_dir, name):
+        with open(os.path.join(addon_dir, name + ".toc"), encoding="utf-8") as f:
             return [ln.strip() for ln in f if ln.strip() and not ln.startswith("#")]
+
+    def toc_files(self):
+        return self.read_toc(self.addon_dir, "WowfAsk")
+
+    def _load_dir(self, addon_dir, addon):
+        for name in (self.toc_files() if addon_dir == self.addon_dir else self.read_toc(addon_dir, addon)):
+            rel = name.replace("\\", "/")   # TOC 는 하위 폴더를 백슬래시로 쓴다 (Core\\Core.lua)
+            with open(os.path.join(addon_dir, *rel.split("/")), "rb") as f:
+                src = f.read()
+            res = self.mock.LoadFile(src.decode("latin-1"), addon + "/" + rel, addon)
+            ok = res[0] if isinstance(res, tuple) else res
+            if not ok:
+                raise AssertionError(f"load error {addon}/{name}: {U(res[1])}")
 
     def load_addon(self, sv_source=None):
         if sv_source:
             self.lua.execute(L(sv_source))
-        for name in self.toc_files():
-            rel = name.replace("\\", "/")   # TOC 는 하위 폴더를 백슬래시로 쓴다 (Core\\Core.lua)
-            with open(os.path.join(self.addon_dir, *rel.split("/")), "rb") as f:
-                src = f.read()
-            res = self.mock.LoadFile(src.decode("latin-1"), "WowfAsk/" + rel)
-            ok = res[0] if isinstance(res, tuple) else res
-            if not ok:
-                raise AssertionError(f"load error {name}: {U(res[1])}")
+        self._load_dir(self.addon_dir, "WowfAsk")
+        for d in self.extra_addons:
+            self._load_dir(d, os.path.basename(d))
         if not self.collect_poll and self.g.WowfAsk is not None and self.g.WowfAsk.COLLECT is not None:
             self.g.WowfAsk.COLLECT.CP_DELAYS = self.lua.table_from([])
 
     def boot(self, sv_source=None):
         self.load_addon(sv_source)
         self.mock.Fire("ADDON_LOADED", "WowfAsk")
+        for d in self.extra_addons:
+            self.mock.Fire("ADDON_LOADED", os.path.basename(d))
         self.mock.Fire("PLAYER_ENTERING_WORLD", True, False)
 
     def slash(self, msg):
