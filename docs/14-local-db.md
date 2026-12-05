@@ -1160,7 +1160,7 @@ wiki/guides/forever-differences.md 의 ```forever JSON 목록
 `QUEST_HARNESS` 는 994자로 모듈 상한 1000자(`test_prompt_budget`)에 6자 남아 문장을 더할 수 없고, 기존 문장을 줄이면 범주 골든(`test_categories_golden.json`) 해시가 바뀐다. 그래서 규칙 문장을 `forever_note_use` 로 메모와 함께 응답에 둔다(`ABS_MUST_STATE`, `repeatable_note`, `preceded_by_note` 와 같은 방식, 메모가 없는 응답에는 나가지 않아 일반 질의 비용이 없다). 문장: 기반 데이터와 다르면 메모를 따르고 등급을 함께 밝히며 `unverified` 는 원인이나 규칙으로 단정하지 않는다.
 
 ### 35.5 시험
-`test_forever_note.py`(28건): 항목 검사 12개 위반 유형과 300자 경계, 위키 페이지 파싱·읽기에서 블록 생략, 대상마다 행과 출처 문자열, 잘못된 페이지 통째 건너뜀과 페이지 간 id 중복 거부, 저장소 위키 검사(396 두 항목 등급 `verified`/`unverified`), `curated.apply` 의 같은 패스 적용·멱등·위키에서 지우면 표도 비움·단독 적용, `local_quest`·`local_npc`·`local_get`·`local_search` 응답 맨 끝 키, 대상 없는 응답과 표 없는 옛 DB 의 응답 불변, 오류 응답 불변, 최대 3항목과 순서, 12KB 예산, 도구 정의 불변, prefetch 블록에서 메모 한 번만 싣기·본문(목표문, 완료 NPC, 선행) 보존(합성 5호출과 실제 DB 5호출), 위키 검색 9개 질의(국왕 알현, 바리안 린, 카트라나, 카트리나, An Audience with the King, 다른 사람이 진행 중 등)가 모두 이 페이지를 1위로 반환, 실제 DB 복사본에 적용 후 읽기(원천 값 `enders`, 목표문 불변). 전체 결과: `tools/wowf_ask` 1,446건(건너뜀 3, 예상 실패 1, 실제 DB 복사본을 둔 상태, 약 520초), `tools/wowf_db` 238건 통과. wowdb 프록시 시간 초과 시험 1건(`test_wowdb_proxy`, 이 변경과 무관)은 전체 실행에서 한 번 실패했고 단독 실행과 이전 전체 실행에서는 통과했다. 기존 `test_sells_list`(도구 정의 해시), `test_prompt_budget`, `test_categories`(골든), `test_prefetch`, `test_wiki`, `test_curated` 포함.
+`test_forever_note.py`(30건): 항목 검사 12개 위반 유형과 300자 경계, 위키 페이지 파싱·읽기에서 블록 생략, 대상마다 행과 출처 문자열, 잘못된 페이지 통째 건너뜀과 페이지 간 id 중복 거부, 저장소 위키 검사(396 두 항목 등급 `verified`/`unverified`, 팔란다르 항목 `community`), `curated.apply` 의 같은 패스 적용·멱등·위키에서 지우면 표도 비움·단독 적용, `local_quest`·`local_npc`·`local_get`·`local_search` 응답 맨 끝 키, 대상 없는 응답과 표 없는 옛 DB 의 응답 불변, 오류 응답 불변, 최대 3항목과 순서, 12KB 예산, 도구 정의 불변, prefetch 블록에서 메모 한 번만 싣기·본문(목표문, 완료 NPC, 선행) 보존(합성 5호출과 실제 DB 5호출), 위키 검색 9개 질의(국왕 알현, 바리안 린, 카트라나, 카트리나, An Audience with the King, 다른 사람이 진행 중 등)가 모두 이 페이지를 1위로 반환, 실제 DB 복사본에 적용 후 읽기(원천 값 `enders`, 목표문 불변). 전체 결과: `tools/wowf_ask` 1,446건(건너뜀 3, 예상 실패 1, 실제 DB 복사본을 둔 상태, 약 520초), `tools/wowf_db` 238건 통과. wowdb 프록시 시간 초과 시험 1건(`test_wowdb_proxy`, 이 변경과 무관)은 전체 실행에서 한 번 실패했고 단독 실행과 이전 전체 실행에서는 통과했다. 기존 `test_sells_list`(도구 정의 해시), `test_prompt_budget`, `test_categories`(골든), `test_prefetch`, `test_wiki`, `test_curated` 포함.
 
 ### 35.6 병합 후 적용 `[관찰]`
 ```
@@ -1175,6 +1175,14 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
 3. 인벤 문장은 웹 요약 도구가 돌려준 것이고 원문 대조는 하지 않았다.
 4. 중첩 참조(예: 앞 퀘스트, 보상 아이템 응답 안의 396 참조)도 메모를 붙인다. 소음이 크면 루트와 시작·완료 NPC 로 좁힌다.
 5. `forever_note` 가 12KB 한도 때문에 본문 목록을 줄일 수 있다(`truncated: true`). 바이트 단위로 잘린 응답에는 메모가 붙지 않는다.
+
+### 35.8 NPC 가 자리에 없다는 보고: 야전 지휘관 팔란다르(221471) (사용자 보고 2026-12-05, `feat/palandar-absent`)
+- 항목 `npc-221471-not-spawned`(`wiki/guides/forever-npc-spawns.md`, 등급 `community`)가 NPC 221471 과 퀘스트 81730 에 붙는다. 로컬 DB 는 이 NPC 를 그늘숲(ui_map 1431) 좌표 4곳에 두고 퀘스트 81730~81747(그늘숲 임무 I~XVIII, 18개)의 시작·완료 NPC 로 둔다. 전부 `origin` 이 `delta` 이고 이 PC 에서 게임으로 확인된 적이 없다 `[관찰: 로컬 DB]`.
+- 근거: 사용자 인게임 관찰 한 건과 블리자드 US 포럼 버그 보고 글의 플레이어 3명(2026-11-11~21, 운영진 답변 없음, 좌표·퀘스트 이름·조건 언급 없음)이다. 포럼 글은 `[관찰: 2026-12-05 접근]`, 원인과 조건은 `[미검증]`. 포럼 글 제목의 지명 Emerald Grove 는 로컬 DB 에 같은 이름이 없다(`areas` 의 에메랄드 숲 1397 은 Emerald Forest 다).
+- 등급: 원천 확인이 없는 커뮤니티 보고라 `community` 로 했다. 사용자 관찰 한 건만이면 `unverified`(위키 README 등급 기준)이나, 포럼 보고 3명이 같은 내용이라 `community` 기준(커뮤니티에만 있는 사실)에 맞다. 원인과 조건은 항목 문장에서 단정하지 않는다.
+- 대상: 퀘스트 18개를 모두 넣지 않고 NPC 와 첫 퀘스트만 넣었다. `refs` 는 12개가 상한이고, 응답에 나온 NPC 참조(중첩 포함)에도 메모가 붙어 `local_quest(81747)` 도 `about: npc 221471` 로 받는다 `[관찰: 로컬 DB 복사본]`.
+- 페이지를 나눈 이유: `forever-differences.md` 는 본문이 한도(`wiki_read` 는 12KB 에서 2KB 를 뺀 10,220바이트)에 가까워 새 절을 더할 수 없다. 탈것 비용(`forever-mount-costs.md`)과 같이 주제별 페이지로 나누고 `forever-differences.md` 비교 현황 표에는 한 행으로 연결했다.
+- 적용 시험: 메인 DB 를 복사한 파일에 `curated.py apply --db <복사본>` 으로 적용하면 `forever_notes` 에 NPC 행과 퀘스트 행이 들어가고, `local_npc_absent(id=221471)`, `local_quest(81730)`, `local_npc(221471)` 응답 맨 끝에 `forever_note_use`, `forever_note` 가 붙는다. 메인 DB 에는 `build.py build --curated`(35.6)로 적용한다.
 
 ## 36. 연퀘(퀘스트 시리즈) 자동 도출과 `local_quest_series` (사용자 요청 2026-12-05, `feat/quest-series`)
 
