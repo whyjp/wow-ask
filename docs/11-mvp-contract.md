@@ -785,7 +785,7 @@ Q: 러너(`ask_stream` watchdog, 단계별 한도, 이벤트 훅, salvage 프롬
 근거 설계: `docs/19-memory.md`(조사 `docs/results/memory/`). 사용자 결정: **D1** 스레드 메모리를 디스크에 저장(승인; 원격에 올리지 않는다; **보관 기간(retention) 처리 필수**), **D2** 이전 대화 전송은 **4턴 유지**(2026-12-03 정정: "10"은 스레드 수이며 이전 대화 턴 수가 아니다; 채팅 스레드 수 상한은 24.2 를 따른다: 최근 사용한 15개, LRU), **D10** 플레이어 메모는 프롬프트 상주 없이 도구로만 읽는다. D3~D9 는 `docs/19` 11절의 제안값(D3 다른 캐릭터의 턴은 포함하되 표지, D4 스레드 삭제 시 파생 노트 유지, D5 `기억함` 알림 표시, D6 대시보드 읽기 전용+CLI, D7 규칙만으로 시작(LLM 통합은 보류), D8 선택 출력 `rq` 추가, D9 TTL 제안값).
 
 ### 26.1 계층
-- **L1 스레드 메모리** `data/ask/threads/<tid>.json`: 턴 ≤10(질문 200자, 답 400자: 원문 앞부분을 잘라 저장, 넘으면 끝에서 한 글자를 줄이고 `…` 를 붙인다(`memory.py` 의 `Q_MAX`, `A_MAX`, `_clean`), conf, qid, pid4, t), 엔티티 ≤24(결정적 추출: refs, 사전 일치), 밀려난 턴 다이제스트 ≤10줄, 미해결 ≤5(시간 초과·오류 답), `created/updated`. 읽기는 해당 tid 파일 하나만 연다. 시간 초과 폴백·오류 답은 턴이 아니라 미해결로.
+- **L1 스레드 메모리** `data/ask/threads/<tid>.json`: 턴 ≤4(`memory.py` 의 `TURNS_MAX`, 5번째가 생기면 가장 오래된 턴을 요지 줄로. 질문 200자, 답 400자: 원문 앞부분을 잘라 저장, 넘으면 끝에서 한 글자를 줄이고 `…` 를 붙인다(`memory.py` 의 `Q_MAX`, `A_MAX`, `_clean`), conf, qid, pid4, t), 엔티티 ≤24(결정적 추출: refs, 사전 일치), 밀려난 턴 다이제스트 ≤10줄, 미해결 ≤5(시간 초과·오류 답), `created/updated`. 읽기는 해당 tid 파일 하나만 연다. 시간 초과 폴백·오류 답은 턴이 아니라 미해결로.
 - **L2 전체 메모리** `data/ask/memory/<pid>.json`(2단계): 노트 {id, kind(goal|pref|done|topic), key, text≤200자, src, valid_from, valid_to, status(active|pending|closed)}, 서비스 단일 작성자, 에이전트 `remember`/`forget_note`는 접수함 `<pid>.inbox.json` 에 덧붙이기만, 질의 종료 뒤 서비스가 검사·반영. 프롬프트에 상주시키지 않고 `player_notes`/`player_state` 도구로만 읽는다(D10).
 - **L3 상태**(기존 프로필), **L4 지식**(위키/로컬 DB, 읽기 전용). **메모리는 맥락이지 게임 사실의 근거가 아니다**(근거 검증은 엔티티 언급만 지지).
 
