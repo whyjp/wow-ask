@@ -337,7 +337,16 @@ function F:SetHyperlink(link)
   MOCK.scanLinks = MOCK.scanLinks or {}
   MOCK.scanLinks[#MOCK.scanLinks + 1] = link
   local id = tonumber(string.match(link, "^unit:Creature%-0%-0%-0%-0%-(%d+)%-0$") or "")
-  if self._left1 then self._left1._text = id and MOCK.sv("npcname" .. id, MOCK.npcKo[id]) or nil end
+  if not self._left1 then return end
+  local t = nil
+  if id then
+    -- MOCK.npcDelay[id] = k: 처음 k 번은 빈 이름(서버 조회 대기 흉내), 그 뒤 이름. MOCK.npcCalls 에 id 별 호출 수
+    MOCK.npcCalls = MOCK.npcCalls or {}
+    MOCK.npcCalls[id] = (MOCK.npcCalls[id] or 0) + 1
+    local d = MOCK.npcDelay and MOCK.npcDelay[id]
+    if not d or MOCK.npcCalls[id] > d then t = MOCK.sv("npcname" .. id, MOCK.npcKo[id]) end
+  end
+  self._left1._text = t
 end
 -- Backdrop (BackdropTemplate 일 때만 붙인다)
 local function SetBackdrop(self, t) self._backdrop = t end

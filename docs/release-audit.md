@@ -123,6 +123,8 @@
     - `git grep -n "Leatrix" -- . ':!tools/wowf_db/vendor' ':!docs'`로 코드와 고지 외에 Leatrix 값이 퍼지지 않았는지 본다.
 12. **공개 전환 전 확인: 델타(Wowhead 유래) 사용.** 로컬 DB 는 QuestieDB `src/corrections/Forever/`의 델타(Base/Traces/Fixes)를 받아 `quests`/`npcs`/`items`/`objects`에 반영한다(`origin` 열, docs/14 16절). 델타 항목에는 Wowhead Forever 주석이 붙어 있고 재배포 권리는 정리되지 않았다(`NOTICE.md` QuestieDB 항목). **저장소에는 델타 데이터가 없다**(코드 `tools/wowf_db/delta.py`, 합성 Lua 시험, 고지만). 공개 전환 전에 확인할 것: (a) `git grep -n "wowhead.com/forever/" -- tools dev`가 비어 있다(원본 주석이 코드, 시험, 애드온에 복사되지 않았다. 조사 문서 `docs/results/`에는 URL 형식 설명이 있다), (b) 도구가 델타 유래 항목에 `status: community`를 붙이는지(`python -X utf8 -m unittest tools/wowf_ask/test_zone_quests.py`), (c) 공개 후 배포 시 Wowhead 유래 데이터의 허용 여부를 사용자가 판단했는지. 문제가 되면 `tools/wowf_db/delta.py`의 계층 목록(`LAYERS`)을 비워 델타 없이 빌드할 수 있다(기본 DB 만 남는다).
 
+13. **데이터 팩의 수집·학습값(사용자 결정 2026-12-05).** 클라이언트 캐시(`creaturecache.wdb`)에서 학습한 값과 게임 안에서 수집한 값(NPC 한국어 이름, 퀘스트 제목)은 로컬 UI 에서 확인한 값의 수기 기록으로 보고 데이터 팩에 포함한다. 데이터 팩을 만들 때 거르는 단계를 두지 않는다(`docs/14` 41.5, `docs/25` 6절, `docs/33` R3). 이 값들은 Blizzard 게임 클라이언트 데이터에서 온다. 와스크는 패키징된 DB 에 대한 데이터 권리를 주장하지 않는다. 포함 여부의 권리 판단은 사용자가 내렸고 근거 문서는 없다 `[미검증]`. 이 결정은 11항(Leatrix 허락), 12항(델타), QuestieDB 혼재, wago 권리 점검을 대신하지 않는다.
+
 ## 5. `CLAUDE.md`를 공개할 때의 문제와 일반화 안 (제안, 수정하지 않음)
 
 문제 `[관찰]`:

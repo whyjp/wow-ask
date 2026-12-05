@@ -37,6 +37,7 @@ import attribution  # noqa: E402  (출처 하단 표시: 도구 결과에 Leatri
 import memory  # noqa: E402  (계약 26 L1 스레드 메모리)
 import retention as retention_mod  # noqa: E402  (계약 26.4 보관 정리)
 import collect as collect_mod  # noqa: E402  (계약 27 퀘스트 제목 수집)
+import npc_names as npcn_mod  # noqa: E402  (계약 43 NPC 한국어 이름 수집)
 import qhistory  # noqa: E402  (질의 ID: 영구 기록, 로그 링, ID 해석)
 import persona as persona_mod  # noqa: E402  (페르소나 검수·저장, docs/11 38절)
 
@@ -1378,6 +1379,8 @@ class AskService:
         self.cache_epoch = cache_epoch      # None 이면 지문 검사를 하지 않는다(시험, 구버전 호환)
         # 계약 27: 퀘스트 제목 수집(없으면 CP/QT/QS 프레임을 무시)
         self.collect = collect
+        # 계약 43: NPC 한국어 이름 수집(없으면 CP 의 nn=1 을 무시하고, NAMES 의 g<id> 는 사이드카에 넣지 않는다)
+        self.npcn: "npcn_mod.NpcNameCollector | None" = None
         # 계약 26: L1 스레드 메모리(없으면 sid 대화 이력 4턴 경로)와 보관 정리
         self.threads = threads
         self.retention = retention
@@ -1924,6 +1927,8 @@ class AskService:
         n = self.slots.reset()
         if self.collect is not None:
             self.collect.on_hello(fr.sid, {"col": 1 if str(fr.payload.get("col", "")) == "1" else 0}, str(fr.payload.get("build", "")))
+        if self.npcn is not None:
+            self.npcn.on_hello(fr.sid)
         self._say(f"HELLO 수신 (세션 {sid_hash(fr.sid)}, build {fr.payload.get('build', '?')}, "
                   f"slots_loaded {fr.payload.get('slots_loaded', '?')}, "
                   f"caps {' '.join(f'{k}{v}' for k, v in self.session['caps'].items()) or '없음'}) "
@@ -2033,7 +2038,10 @@ class AskService:
 
     # ---------- 퀘스트 제목 수집 (계약 27) ----------
     def on_cp(self, fr: Frame):
-        """애드온의 수집 확인. 질문 처리 중이면 보류 응답(질문이 우선). 로그에는 건수만."""
+        """애드온의 수집 확인. 질문 처리 중이면 보류 응답(질문이 우선). 로그에는 건수만.
+        nn=1(게임 안에서 NPC 이름 수집을 켬)이면 NPC 이름 관리자가 먼저 답한다(43절)."""
+        if self.npcn is not None and self.npcn.on_cp(fr.sid, fr.payload) is not None:
+            return
         if self.collect is not None:
             self.collect.on_cp(fr.sid, fr.payload)
 
@@ -2042,6 +2050,8 @@ class AskService:
             self.collect.on_qt(fr.sid, fr.payload)
 
     def on_qs(self, fr: Frame):
+        if self.npcn is not None and self.npcn.on_qs(fr.sid, fr.payload):
+            return
         if self.collect is not None:
             self.collect.on_qs(fr.sid, fr.payload)
 
@@ -2050,10 +2060,16 @@ class AskService:
         return self.current is not None or not self.jobs.empty()
 
     def collect_status(self) -> dict:
-        return self.collect.status_view() if self.collect is not None else {"state": "off", "enabled": False}
+        st = self.collect.status_view() if self.collect is not None else {"state": "off", "enabled": False}
+        if self.npcn is not None:
+            st = dict(st, npc_names=self.npcn.status_view())
+        return st
 
     def on_names(self, fr: Frame):
-        """게임이 확인한 한글 이름 학습. 로그에는 건수만(이름 내용 금지)."""
+        """게임이 확인한 한글 이름 학습. 로그에는 건수만(이름 내용 금지).
+        NPC 이름(g<id>)은 DB 사이드카에도 넣는다(43절). 수집 프레임(nc 가 있음)은 사이드카에만 넣는다(이름 사전 5000개 상한 보호)."""
+        if self.npcn is not None and self.npcn.on_names(fr.sid, fr.payload):
+            return
         pairs = parse_names(fr.payload)
         n = self.names.update(pairs) if pairs else 0
         self._say(f"이름 사전 갱신 {n}/{len(pairs)}개 (총 {len(self.names)})")
@@ -3125,6 +3141,8 @@ class AskService:
                     self.rpc.tick()
                 if self.collect is not None:
                     self.collect.tick()
+                if self.npcn is not None:
+                    self.npcn.tick()
                 self.retention_tick()   # 시작 시 1회 + 6시간마다 (계약 26.4)
                 if max_seconds is not None and mono - t0 >= max_seconds:
                     break
@@ -3135,6 +3153,8 @@ class AskService:
             self.stop()
             if self.collect is not None:
                 self.collect.close()    # 받은 제목과 진행 상태를 저장하고 끝낸다(이미 받은 제목은 유지)
+            if self.npcn is not None:
+                self.npcn.close()       # 받은 NPC 이름을 사이드카에 쓰고 끝낸다
             self._say(f"서비스 종료: {json.dumps(self.stats, ensure_ascii=False)}")
 
 
@@ -3383,6 +3403,10 @@ def main(argv=None) -> int:
             mgr.request_auto(ids=a.collect == "ids")
         print(f"[ask] 제목 수집: {f'--collect {a.collect} (첫 HELLO 에서 시작)' if a.collect else '요청 파일 감시'} "
               f"(data/ask/collect/, 사이드카 data/db/collected/quest_titles_ko.json)")
+        svc.npcn = npcn_mod.NpcNameCollector(repo, channel=mgr.channel, say=lambda m: svc._say(m), db_path=db_path)
+        imp = svc.npcn.import_names_ko(svc.names.snapshot())   # 이름 사전에 이미 있는 g:<id> 를 사이드카로(한 번)
+        print(f"[ask] NPC 이름 수집: 게임 안 /wask npc start 로 켬 (사이드카 data/db/collected/npc_names_ko.json, "
+              f"이름 사전에서 옮김 새 {imp.get('added', 0)})")
     svc.salvage_enabled = not a.no_salvage
     signal.signal(signal.SIGINT, lambda *_: svc.stop_event.set())
     try:

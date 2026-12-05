@@ -67,7 +67,7 @@ API 열: `○`=애드온 코드가 이미 그 API를 호출한다(`dev/WowfAsk` 
 | `spell_desc_ko` | 17,915 | (spells) | 2,088KB | 43 | 5.2MB | ○ 툴팁(변수 풀린 문장) `[미검증]` | - | wago | **백엔드만** |
 | `item_text_ko` 효과·설명 | 7,783 | (items) | 754KB | 12 | 2.1MB | ○ 툴팁 △ 캐시 | - | wago | **백엔드만** |
 | Leatrix `map_pois` | 152 | 11KB | 5KB | 0 | 46KB | × | 영혼의 치유사, 포털 | **All Rights Reserved** | **포함 금지** |
-| `quest_titles_ko`(게임 안 수집) | 1,824 | 86KB | - | - | - | - | - | 사용자 PC 수집값 | **공개 패키지 금지**(로컬 빌드만) |
+| `quest_titles_ko`(게임 안 수집) | 1,824 | 86KB | - | - | - | - | - | 로컬 UI 에서 확인한 값의 수기 기록 | 포함 가능(사용자 결정 2026-12-05, 6절) |
 | `sources`, `delta_overrides`, `traits_raw`, `locations` 원본 | - | 24MB | - | - | - | - | 근거 추적 | - | **백엔드만** |
 | 위키(`wiki/`, 은어표 포함) | - | 43KB(현재) | - | - | - | × | 은어·규칙 | 자체 요약 | 백엔드(RAG). 은어표만 소형 패키지 후보(U4) |
 
@@ -137,7 +137,7 @@ SOURCES.lock.json(고정 sha) + wiki/ + vendor 추출 ── build.py ──→ 
 | wowsims/forever(MIT) | 채택 시 포함(`docs/24` D1) | 포함. `sources`/`phase` 필드는 제외(상류 GPL-2.0/QDB 혼합) | `Licenses/WoWSims-MIT.txt` |
 | Leatrix Maps(All Rights Reserved, 허락 미확인) | 백엔드 DB만(사용자 결정 2026-12-03) | **포함 금지**. 생성기가 `source LIKE 'openmap@%'`처럼 원천으로 거른다(프로토타입 시험이 Leatrix 행 누출 없음을 확인) | - |
 | 원격(azeroth.wiki, 웹) | **금지**(약관: 대량 복제 금지) | 금지 | 질문 단위 조회만 |
-| 게임 안 수집값(`quest_titles_ko`, WDB) | 사용자 PC 로컬 빌드에만 | **금지**(`docs/24`: 사용자 PC 밖으로 내보내지 않음) | - |
+| 게임 안 수집값(`quest_titles_ko`, WDB, 애드온 툴팁 NPC 이름) | 포함 | 포함 가능. 사용자 결정(2026-12-05): 로컬 UI 에서 확인한 값의 수기 기록으로 보고 데이터 팩을 만들 때 거르지 않는다. 값은 Blizzard 게임 클라이언트에서 읽은 것이고, 와스크는 패키징된 DB 에 대한 데이터 권리를 주장하지 않는다(`docs/14` 41.5, `docs/release-audit.md` 4절 13항) | - |
 
 - CurseForge 업로드 크기 상한은 공식 문서에서 찾지 못했다 `[미검증]`. 참고로 이 PC에 CurseForge로 설치된 갓존슨 스위트는 약 508MB, LoD 데이터만 25.8MB다 `[관찰]`. 우리 권고 합계 약 8.7MB는 그 3분의 1이다.
 - 클라이언트 영향: LoD 애드온은 로드 전에는 TOC만 읽힌다 `[추정]`. 로드 후 메모리는 리로드 전까지 남는다. 패키지 수 증가에 따른 애드온 목록 부담은 작다 `[추정]`.

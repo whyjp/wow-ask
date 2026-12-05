@@ -11,6 +11,9 @@
   C*(Cc, Cf, Cs, Co, Cn)와 Zl/Zp(U+2028/2029)가 있으면 버린다. 한글이 하나도 없으면 버린다(번역이 없는 영어 원문은
   name_ko 를 NULL 로 두는 기존 규칙, 11.2절). 한글이 아닌 글자(라틴, 전각 라틴, 키릴 등)가 섞인 이름은 클라이언트가
   보여 주는 값 그대로 쓰고 `mixed` 로 센다.
+- 같은 사이드카에 애드온이 게임 툴팁으로 읽은 이름도 모은다(docs/14 43절, 출처 `addon-tooltip`, 항목의 `src`).
+  와스크 서비스가 NAMES 프레임의 `g<id>` 를 `merge_addon` 으로 넣는다. 이 경로는 캐시를 읽지 않아 배포 후에도 쓴다.
+  채운 행은 ko_source='addon-tooltip@<받은 날짜>' 이고, 되돌리기·우선순위·이전 값 기록은 캐시 학습분과 같다.
 """
 import json
 import os
@@ -26,6 +29,20 @@ CACHE_REL = Path("Cache") / "WDB" / "koKR" / "creaturecache.wdb"
 SIDECAR_NAME = "collected/npc_names_ko.json"
 POLICY = "ko_fill_client_wdb"
 SOURCE = "client-wdb"
+ADDON_SOURCE = "addon-tooltip"                                # 애드온 툴팁 수집(43절). 항목의 src 로 구분한다
+SOURCES = (SOURCE, ADDON_SOURCE)
+OURS_SQL = "(ko_source LIKE 'client-wdb@%' OR ko_source LIKE 'addon-tooltip@%')"   # 이 단계가 채운 행
+PLACEHOLDERS = frozenset({"알 수 없음", "알수없음"})            # 게임이 이름 대신 보여 주는 자리표시(UNKNOWNOBJECT). 이름으로 쓰지 않는다
+ADDON_NAME_MAX = 40                                           # 수집 NAMES(nc) 이름 상한. DB 의 한국어 NPC 이름 최대 39자(43절). 애드온 NAME_CHARS 와 같다
+LEARN_NAME_MAX = 29                                           # 학습 NAMES·이름 사전 값은 30자에서 잘려 오므로 29자 이하만 받는다(13.4절)
+ADDON_ID_MAX = 99_999_999                                     # 애드온 ID_HI 와 같다. npcs.id 최대 6,110,000 [관찰 2026-12-05]
+ALT_KEEP = 5                                                  # 같은 id 에 앞서 받은 다른 이름을 이만큼 남긴다(verify 의 충돌 보고)
+_TAG = re.compile(r"</?[A-Za-z][^<>]*>")
+_ASCII_OK = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,'\"-()[]:/!?&<>")
+_CP_OK = ((0xA0, 0xA0), (0xB7, 0xB7), (0xC0, 0xD6), (0xD8, 0xF6), (0xF8, 0x24F), (0x1100, 0x11FF), (0x2013, 0x2014),
+          (0x2018, 0x2019), (0x201C, 0x201D), (0x2160, 0x217F), (0x30FB, 0x30FB), (0x3130, 0x318F), (0xA960, 0xA97F),
+          (0xAC00, 0xD7A3), (0xD7B0, 0xD7FF))   # 애드온 NpcNames.lua 의 CP_OK 와 같은 목록
+_DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 HEADER = 24
 NAME_OFF = 15
 MAX_NAME = 100
@@ -75,6 +92,41 @@ def clean_name(name) -> tuple[str, str | None]:
         return "no_hangul", None
     mixed = any(unicodedata.category(ch).startswith("L") and not _is_hangul(ch) for ch in t)
     return ("mixed" if mixed else "ok"), t
+
+
+def addon_name_check(name, max_len: int = ADDON_NAME_MAX) -> tuple[str | None, str | None]:
+    """애드온 툴팁 이름의 품질 검사(43절). (거부 사유 또는 None, 정규화한 이름).
+    사유: bad(C*·빈 값), placeholder, markup(| 또는 태그 모양), symbol(허용 목록 밖 글자: 이모지·기호 등), no_hangul, long.
+    허용 글자: ASCII 영문·숫자·공백·. , ' " - ( ) [ ] : / ! ? & < >, 한글 블록, 라틴 확장(×÷ 제외), 중점(U+00B7, U+30FB),
+    로마 숫자(U+2160~217F), 따옴표·대시(U+2013~2014, 2018~2019, 201C~201D). 애드온 cleanNpcName 과 같은 규칙이다."""
+    st, t = clean_name(name)
+    if st == "bad":
+        return "bad", None
+    t = t if t is not None else unicodedata.normalize("NFC", name).strip()
+    if t in PLACEHOLDERS:
+        return "placeholder", None
+    if "|" in t or _TAG.search(t):
+        return "markup", None
+    for ch in t:
+        o = ord(ch)
+        if o < 0x80:
+            if ch not in _ASCII_OK:
+                return "symbol", None
+        elif not any(a <= o <= b for a, b in _CP_OK):
+            return "symbol", None
+    if st == "no_hangul":
+        return "no_hangul", None
+    if len(t) > max_len:
+        return "long", None
+    return None, t
+
+
+def addon_id_ok(k) -> str | None:
+    """사이드카 키 규칙(ASCII 숫자, 1..ADDON_ID_MAX). 통과하면 정규화한 키 문자열."""
+    key = str(k) if isinstance(k, (str, int)) and not isinstance(k, bool) else ""
+    if not (_ID.fullmatch(key) and len(key) <= MAX_ID_DIGITS and 0 < int(key) <= ADDON_ID_MAX):
+        return None
+    return str(int(key))
 
 
 def name_status(name) -> str:
@@ -149,9 +201,18 @@ def read_sidecar(path: Path, strict: bool = True) -> dict:
         if key in out:
             dup += 1                                            # 같은 id 는 처음 것만
             continue
+        if name in PLACEHOLDERS:
+            continue
         b = v.get("build")
         out[key] = {"name": name, "build": b if isinstance(b, int) and not isinstance(b, bool) else None,
                     "seen": v.get("seen") if isinstance(v.get("seen"), str) else None}
+        if v.get("src") == ADDON_SOURCE:                        # 캐시 학습분은 src 를 두지 않는다(예전 파일과 같은 모양)
+            out[key]["src"] = ADDON_SOURCE
+        alt = v.get("alt")
+        if isinstance(alt, list):
+            alt = [a for a in alt if isinstance(a, str) and a != name][:ALT_KEEP]
+            if alt:
+                out[key]["alt"] = alt
     meta = d.get("_meta") if isinstance(d.get("_meta"), dict) else {}
     return {"_meta": dict(meta, source=SOURCE), "names": out, "duplicate_ids": dup, "long_keys": long_keys}
 
@@ -176,14 +237,8 @@ def harvest(sidecar: Path, game_root=None, now=None, log=print) -> dict:
         elif cur.get("build") == parsed["build"]:
             continue
         side["names"][str(rid)] = {"name": name, "build": parsed["build"], "seen": day}
-    side.pop("duplicate_ids", None)
-    side.pop("long_keys", None)
     side["_meta"].update({"build": parsed["build"], "harvested_at": day, "locale": parsed["locale"]})
-    side["names"] = dict(sorted(side["names"].items(), key=lambda kv: int(kv[0])))
-    Path(sidecar).parent.mkdir(parents=True, exist_ok=True)
-    tmp = Path(str(sidecar) + ".tmp")
-    tmp.write_text(json.dumps(side, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(tmp, sidecar)
+    _write_sidecar(sidecar, side)
     res = {"cache_build": parsed["build"], "records": parsed["records"], "invalid": parsed["invalid"],
            "no_hangul": parsed["no_hangul"], "mixed": parsed["mixed"], "cache_names": len(parsed["names"]),
            "added": added, "changed": changed, "sidecar_names": len(side["names"])}
@@ -192,11 +247,60 @@ def harvest(sidecar: Path, game_root=None, now=None, log=print) -> dict:
     return res
 
 
+def _write_sidecar(sidecar: Path, side: dict) -> None:
+    side.pop("duplicate_ids", None)
+    side.pop("long_keys", None)
+    side["names"] = dict(sorted(side["names"].items(), key=lambda kv: int(kv[0])))
+    Path(sidecar).parent.mkdir(parents=True, exist_ok=True)
+    tmp = Path(str(sidecar) + f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(side, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, sidecar)
+
+
+def merge_addon(sidecar: Path, names: dict, day: str | None = None, max_len: int = ADDON_NAME_MAX, add_only: bool = False) -> dict:
+    """애드온이 게임 툴팁으로 읽은 NPC 이름(서비스가 NAMES 의 g<id> 로 받음)을 사이드카에 누적한다(43절).
+    names: {id(int 또는 숫자 문자열): 이름}. 키는 addon_id_ok(ASCII 숫자, 1..99,999,999), 이름은 addon_name_check(max_len) 를 통과해야 한다.
+    같은 이름이면 그대로 두고, 다른 이름(캐시 학습분 포함)이면 최신 값으로 바꾸고 changed 로 센다. 앞의 이름은 항목의 alt 에 남긴다.
+    add_only 면 사이드카에 없는 id 만 더한다(이름 사전 옮기기: 더 최근의 툴팁 값을 옛 값으로 되돌리지 않게).
+    사이드카가 깨졌으면 WdbError 이고 쓰지 않는다."""
+    side = read_sidecar(sidecar, strict=True)
+    day = day if isinstance(day, str) and _DAY.fullmatch(day) else time.strftime("%Y-%m-%d")
+    added = changed = same = rejected = kept = 0
+    reasons: dict[str, int] = {}
+    for k, v in (names or {}).items():
+        key = addon_id_ok(k)
+        why, name = ("id", None) if key is None else addon_name_check(v, max_len)
+        if why:
+            rejected += 1
+            reasons[why] = reasons.get(why, 0) + 1
+            continue
+        cur = side["names"].get(key)
+        if cur is not None and add_only:
+            kept += 1
+            continue
+        if cur is not None and cur["name"] == name:
+            same += 1
+            continue
+        ent = {"name": name, "build": None, "seen": day, "src": ADDON_SOURCE}
+        if cur is None:
+            added += 1
+        else:
+            changed += 1
+            alt = [cur["name"]] + [a for a in cur.get("alt", []) if a not in (cur["name"], name)]
+            ent["alt"] = alt[:ALT_KEEP]
+        side["names"][key] = ent
+    if added or changed:
+        side["_meta"]["addon_merged_at"] = day
+        _write_sidecar(sidecar, side)
+    return {"added": added, "changed": changed, "same": same, "rejected": rejected, "kept": kept,
+            "reject_reasons": dict(sorted(reasons.items())), "sidecar_names": len(side["names"])}
+
+
 def _restore(con) -> None:
-    """이전 실행이 채운 행(ko_source client-wdb@…)을 채우기 전 값으로 되돌린다(client_wdb_prev, 없으면 NULL)."""
+    """이전 실행이 채운 행(ko_source client-wdb@…, addon-tooltip@…)을 채우기 전 값으로 되돌린다(client_wdb_prev, 없으면 NULL)."""
     con.execute("UPDATE npcs SET name_ko=(SELECT p.name_ko FROM client_wdb_prev p WHERE p.npc_id=npcs.id), "
                 "ko_source=(SELECT p.ko_source FROM client_wdb_prev p WHERE p.npc_id=npcs.id) "
-                "WHERE ko_source LIKE 'client-wdb@%'")
+                f"WHERE {OURS_SQL}")
     if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='names_ko'").fetchone():
         con.execute("UPDATE names_ko SET name_ko=(SELECT n.name_ko FROM npcs n WHERE n.id=names_ko.id) "
                     "WHERE kind='npc' AND id IN (SELECT npc_id FROM client_wdb_prev)")
@@ -215,13 +319,68 @@ def reset(db_path: Path) -> int:
             cols = {r[1] for r in con.execute("PRAGMA table_info(npcs)")}
             if "ko_source" not in cols:
                 return 0
-            n = con.execute("SELECT COUNT(*) FROM npcs WHERE ko_source LIKE 'client-wdb@%'").fetchone()[0]
+            n = con.execute(f"SELECT COUNT(*) FROM npcs WHERE {OURS_SQL}").fetchone()[0]
             con.execute(FILLS_SCHEMA)
             con.execute(PREV_SCHEMA)
             _restore(con)
             return n
     finally:
         con.close()
+
+
+def _fillable(src) -> bool:
+    """apply 가 채우거나 바꿀 수 있는 행의 출처: 빈 칸(src 없음과 값 없음은 호출한 쪽이 본다), forever-db, 이 단계의 채움."""
+    s_ = src or ""
+    return s_.startswith("foreverdb@") or s_.startswith(SOURCE + "@") or s_.startswith(ADDON_SOURCE + "@")
+
+
+def verify(db_path: Path, sidecar: Path | None = None) -> dict:
+    """사이드카 → DB 반영 전 검증 보고(읽기 전용, docs/14 43.6). DB 와 사이드카를 바꾸지 않는다.
+    항목마다: (1) id 가 npcs 에 있는지, (2) 이름(캐시 학습분 포함)이 43.1절 규칙(마크업·기호·길이)을 통과하는지,
+    (3) l10n·wago 값과 다르면 disagree(반영하지 않음), (4) 같은 id 를 다른 이름으로 받은 적이 있으면(alt) conflict.
+    결과: pass(채우거나 바꿀 항목), same(이미 같은 값), disagree, conflict, rejected(사유별) 건수와 id 순 목록."""
+    sidecar = Path(sidecar) if sidecar else sidecar_path_for(db_path)
+    side = read_sidecar(sidecar, strict=False)
+    if "error" in side:
+        return {"error": f"사이드카를 읽지 못함: {side['error']}"}
+    if not Path(db_path).is_file():
+        return {"error": f"DB 없음({Path(db_path).name})"}
+    con = sqlite3.connect(f"file:{Path(db_path).resolve().as_posix()}?mode=ro", uri=True)
+    try:
+        src_col = "ko_source" if "ko_source" in {r[1] for r in con.execute("PRAGMA table_info(npcs)")} else "NULL"
+        cur_rows = {r[0]: (r[1], r[2]) for r in con.execute(f"SELECT id, name_ko, {src_col} FROM npcs")}
+        prev = {}
+        if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='client_wdb_prev'").fetchone():
+            prev = {r[0]: (r[1], r[2]) for r in con.execute("SELECT npc_id, name_ko, ko_source FROM client_wdb_prev")}
+    finally:
+        con.close()
+    passed, same, disagree, conflict, rejects = [], [], [], [], []
+    reasons: dict[str, int] = {}
+    for k in sorted(side["names"], key=int):
+        v, i = side["names"][k], int(k)
+        why = None
+        if i not in cur_rows:
+            why = "unknown_id"
+        else:
+            why = addon_name_check(v["name"], ADDON_NAME_MAX)[0]   # 캐시 학습분도 같은 품질 기준
+        if why:
+            reasons[why] = reasons.get(why, 0) + 1
+            rejects.append([i, why])
+            continue
+        if v.get("alt"):
+            conflict.append([i, v["name"], list(v["alt"])])
+        cur, src = cur_rows[i]
+        if src is not None and (src.startswith(SOURCE + "@") or src.startswith(ADDON_SOURCE + "@")):
+            cur, src = prev.get(i, (None, None))               # 이 단계가 채운 행은 채우기 전 값으로 판단한다(apply 와 같다)
+        if cur == v["name"]:
+            same.append(i)
+        elif cur is None or _fillable(src):
+            passed.append(i)
+        else:
+            disagree.append([i, cur, v["name"], src])
+    return {"sidecar_names": len(side["names"]), "pass": len(passed), "same": len(same), "disagree": len(disagree),
+            "conflict": len(conflict), "rejected": sum(reasons.values()), "reject_reasons": dict(sorted(reasons.items())),
+            "disagree_list": disagree, "conflict_list": conflict, "reject_list": rejects}
 
 
 def apply(db_path: Path, sidecar: Path | None = None, log=print, strict: bool = False) -> dict:
@@ -248,15 +407,19 @@ def apply(db_path: Path, sidecar: Path | None = None, log=print, strict: bool = 
             ours = {r[0]: (r[1], r[2]) for r in con.execute("SELECT id, name_ko, ko_source FROM npcs")}
             r = con.execute("SELECT value FROM meta WHERE key='generated_at'").fetchone()
             bid = r[0] if r else None
-            fill, unknown, disagree, replaced = [], 0, [], []
-            for k, v in names.items():
-                i = int(k)
+            fill, unknown, disagree, replaced, rejected = [], 0, [], [], 0
+            for k in sorted(names, key=int):
+                v, i = names[k], int(k)
                 if i not in ours:
                     unknown += 1
                     continue
+                if addon_name_check(v["name"], ADDON_NAME_MAX)[0]:
+                    rejected += 1                                   # 출처와 관계없이 이름 규칙(43.1)을 통과해야 반영한다(손으로 고친 사이드카 대비)
+                    continue
                 cur, src = ours[i]
                 if cur is None or (src or "").startswith("foreverdb@"):
-                    fill.append((i, v["name"], f"{SOURCE}@{v.get('build')}", cur, src))
+                    tag = f"{ADDON_SOURCE}@{v.get('seen')}" if v.get("src") == ADDON_SOURCE else f"{SOURCE}@{v.get('build')}"
+                    fill.append((i, v["name"], tag, cur, src))
                     if cur is not None and cur != v["name"]:
                         replaced.append([i, cur, v["name"], src])
                 elif cur != v["name"]:
@@ -264,17 +427,19 @@ def apply(db_path: Path, sidecar: Path | None = None, log=print, strict: bool = 
             con.executemany("INSERT INTO client_wdb_prev VALUES(?,?,?)", [(i, cur, src) for i, _, _, cur, src in fill])
             con.executemany("UPDATE npcs SET name_ko=?, ko_source=? WHERE id=?", [(n, t, i) for i, n, t, _, _ in fill])
             con.executemany("INSERT INTO value_fills VALUES(?,?,?,?,?,?,?)",
-                            [("npcs", i, "name_ko", n, t + " koKR creaturecache" + (f" (이전 {src}: {cur})" if cur else ""),
-                              POLICY, bid) for i, n, t, cur, src in fill])
+                            [("npcs", i, "name_ko", n, t + (" koKR addon tooltip" if t.startswith(ADDON_SOURCE) else " koKR creaturecache")
+                              + (f" (이전 {src}: {cur})" if cur else ""), POLICY, bid) for i, n, t, cur, src in fill])
             if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='names_ko'").fetchone():
                 con.executemany("UPDATE names_ko SET name_ko=? WHERE kind='npc' AND id=?", [(n, i) for i, n, _, _, _ in fill])
             new = sum(1 for f in fill if f[3] is None)
+            by_src = {s_: sum(1 for f in fill if f[2].startswith(s_ + "@")) for s_ in SOURCES}
             rep = {"sidecar_names": len(names), "filled": len(fill), "new": new, "replaced_foreverdb": len(replaced),
-                   "unknown_npc_ids": unknown, "disagree": len(disagree),
+                   "filled_by_source": by_src,
+                   "unknown_npc_ids": unknown, "disagree": len(disagree), "rejected": rejected,
                    "replaced_sample": replaced[:20], "disagree_sample": disagree[:20]}
             con.execute("INSERT OR REPLACE INTO meta VALUES('client_wdb_report', ?)", (json.dumps(rep, ensure_ascii=False),))
     finally:
         con.close()
-    log(f"  client-wdb: npcs.name_ko 채움 {len(fill)}(새로 {new}, forever-db 값 바꿈 {len(replaced)}), "
-        f"DB 에 없는 id {unknown}, 기존 값과 다름 {len(disagree)}")
+    log(f"  client-wdb: npcs.name_ko 채움 {len(fill)}(새로 {new}, forever-db 값 바꿈 {len(replaced)}; "
+        f"캐시 {by_src[SOURCE]}, 애드온 툴팁 {by_src[ADDON_SOURCE]}), DB 에 없는 id {unknown}, 기존 값과 다름(충돌) {len(disagree)}")
     return {k: v for k, v in rep.items() if not k.endswith("_sample")}
