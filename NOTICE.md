@@ -1,6 +1,6 @@
 # 제3자 고지 (NOTICE) - Wow Ask
 
-Wow Ask(와스크, 저장소 `wow-ask`)의 코드는 GPL-3.0으로 배포한다(`LICENSE`). 이 문서는 프로젝트가 참고하거나 이용한 제3자 프로젝트, 데이터, 문서와 그 관계를 적는다. 확인 방법과 한계도 함께 적는다.
+Wow Ask(와스크, 저장소 `wow-ask`)의 코드는 GPL-3.0으로 배포한다(`LICENSE`). 예외로 와스크 CSS 패키지(`css/` 폴더의 CSS와 SVG)는 MIT(`css/LICENSE`)이고, 그 안의 Wanted Sans 글꼴은 SIL OFL 1.1이다(아래 "Wanted Sans" 절의 와스크 CSS 항목). 이 문서는 프로젝트가 참고하거나 이용한 제3자 프로젝트, 데이터, 문서와 그 관계를 적는다. 확인 방법과 한계도 함께 적는다.
 
 확인일: 2026-12-03.
 
@@ -210,9 +210,10 @@ SOFTWARE.
 ## Wanted Sans (대시보드·인게임 글꼴)
 
 - 출처: https://github.com/wanteddev/wanted-sans , npm 패키지 `wanted-sans` 1.0.3 (jsdelivr 미러에서 내려받음, 확인일 2026-12-03)
-- 라이선스: SIL Open Font License 1.1, `Copyright 2024 The Wanted Sans Project Authors`. 전문은 `tools/wowf_ask/dashboard/assets/fonts/OFL.txt`
+- 라이선스: SIL Open Font License 1.1, `Copyright 2024 The Wanted Sans Project Authors`. 전문은 `css/assets/fonts/OFL.txt`(와스크 CSS 패키지, 이 절의 마지막 항목)
 - 저장소에 들어간 것: Regular, Bold, ExtraBold 세 웨이트를 한글 KS X 1001 2350자와 라틴, 기본 기호만 남긴 woff2 서브셋(`WantedSans-*.subset.woff2`, 각 약 195KB, 합계 약 590KB). 글꼴을 단독으로 팔지 않고 OFL 전문과 함께 둔다. 서브셋 생성은 `tools/brand/make_ui_fonts.py`(재현 가능, 원본 sha256 출력)
 - 원본 sha256(otf): Regular `1944767d948318570793eda00986d463e07017d9dcc7cef3bd7e77fe032fd2fb`, Bold `bf29dc540812833b954ae2531a119256305849530d8e191def07f4a9cdeea5c7`, ExtraBold `9289a05774bca91bc11687b3a23c763404c712480a52897add693403ba73bea1`
 - 서브셋 산출물 sha256: Regular `9782de702f6bb233c71e0bca9a7049b4fc2926852c943041b72b77f5ec680ef6`, Bold `b76b544afa3bcfa24923e799cc7c0e721aef65a2f89fa32d1f7832ba4d5d0db9`, ExtraBold `1906dbc30de8101f3b6c3903da006d73ce89607a0b532968963c6bab182abfb6`
 - 인게임(애드온) 글꼴: `dev/WowfAsk/Fonts/WantedSans-Regular.ttf` 한 개(약 2.2MB). WoW 클라이언트가 woff2 나 CFF 윤곽 otf 를 읽는지 확인하지 못해(갓존슨이 배포하는 글꼴은 모두 .ttf) Regular otf 를 서브셋하고 TrueType 윤곽으로 변환했다(힌팅과 GSUB/GPOS 제거, 한글 음절 11172자 전부, 라틴 확장·기호 포함 11926자). 원본 otf 는 저장소에 넣지 않고 위 sha256(Regular)으로만 확인한다. OFL 전문과 파생본 표시는 같은 폴더의 `OFL.txt`, `NOTICE.txt`. 생성은 `tools/gen_addon_fonts.py`(결과 sha256 은 `dev/WowfAsk/Fonts/NOTICE.txt`).
 - 인게임 표기: 설정 > 라이선스 탭에도 Wanted Sans 의 라이선스(SIL OFL 1.1)와 출처가 표기된다(`tools/addon_licenses.json` 의 `wanted-sans` 항목, 생성 파일 `dev/WowfAsk/Core/LicenseData.lua`). 이 문서의 모든 항목이 같은 탭에 나온다.
+- 와스크 CSS 패키지(`css/`, 대시보드·랜딩 공용): 이 글꼴 서브셋은 `css/assets/fonts/` 에 있고 OFL 그대로다. 패키지의 CSS와 `css/assets/*.svg` 는 저장소의 GPL-3.0 과 달리 MIT(`css/LICENSE`)라 CSS만 따로 가져다 써도 된다. 비공식·비영리 팬메이드이며 Blizzard Entertainment 와 제휴하지 않았고, World of Warcraft 와 관련 상표는 Blizzard Entertainment, Inc. 의 것이다(문구 전문은 한국어·영어로 `css/NOTICE.md`). 게임의 글꼴, 텍스처, 아이콘, 로고, 진영 문장은 넣지 않았다. SVG 는 직접 그린 도형이고 CSS 의 `url()` 은 이 SVG 와 Wanted Sans, 내장 SVG 만 가리킨다(`tools/test_css_package.py`, `docs/35-css-package.md`).

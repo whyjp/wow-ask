@@ -17,7 +17,7 @@ DASH = Path(__file__).resolve().parent / "dashboard"
 class ViewSourceTest(unittest.TestCase):
     def setUp(self):
         self.js = (DASH / "app.js").read_text(encoding="utf-8")
-        self.css = (DASH / "style.css").read_text(encoding="utf-8")
+        self.css = (DASH.parents[2] / "css" / "dashboard.css").read_text(encoding="utf-8")
 
     def test_components_exist_and_are_mounted_first(self):
         for frag in ("function pipelineFlow", "function llmTurns", "function flowGaps", "function layoutFlow", "function concurrency",
@@ -168,7 +168,7 @@ console.log(JSON.stringify({ finStart: fin.t0, to: inp.tool.get(slow[0]) }));
         self.assertIn("failEnd ? 'fail' : 'out'", flow)                           # 오류면 실행 막대 끝에서 점선
         self.assertIn("오류로 끝남: 자세한 답 실행이 끝난 시각에서 이어져 종료", flow)
         self.assertNotIn("svg('title'", flow)                                      # 선 위로는 막대 줄이 덮어 툴팁이 뜨지 않는다: 설명은 막대 툴팁과 범례
-        self.assertNotIn("pointer-events: stroke", (DASH / "style.css").read_text(encoding="utf-8"))
+        self.assertNotIn("pointer-events: stroke", (DASH.parents[2] / "css" / "dashboard.css").read_text(encoding="utf-8"))
         self.assertIn("추정: 답 메시지가 완성된 뒤 실행이 끝나기까지", flow)
         self.assertIn("확인하지 못함", flow)
 
@@ -197,7 +197,7 @@ console.log(JSON.stringify([
                      "'flow'", "데이터 전달", "본문 흐름", "추정", "게임이 읽는 슬롯에 쓴 시각", "본문 전달${early ? '(먼저)' : ''}",
                      "x1: Math.min(x1, x2)"):
             self.assertIn(frag, flow)
-        css = (DASH / "style.css").read_text(encoding="utf-8")
+        css = (DASH.parents[2] / "css" / "dashboard.css").read_text(encoding="utf-8")
         for cls in (".fedge-data", ".fedge-flow", ".fedge-est", ".flow-legend", ".flow-sw-data", ".flow-sw-flow", ".flow-sw-est"):
             self.assertIn(cls, css)
         self.assertNotIn("setAttribute('style'", flow)

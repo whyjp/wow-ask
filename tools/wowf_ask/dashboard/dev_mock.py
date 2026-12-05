@@ -30,9 +30,9 @@ import persona as persona_mod  # noqa: E402  (페르소나 설정 화면 개발�
 PERSONA_STORE = persona_mod.PersonaStore(None)
 
 HERE = Path(__file__).resolve().parent
-STATIC = {"app.js": "text/javascript; charset=utf-8", "style.css": "text/css; charset=utf-8", "wask-icon.svg": "image/svg+xml",
-          "wow.css": "text/css; charset=utf-8",
-          "faction-horde.css": "text/css; charset=utf-8", "wask-icon-horde.svg": "image/svg+xml"}
+CSS = HERE.parents[2] / "css"   # 와스크 CSS 원천(실서버 dashboard_server.CSS_DIR 과 같은 폴더)
+STATIC = {"app.js": "text/javascript; charset=utf-8", "wask-icon.svg": "image/svg+xml", "wask-icon-horde.svg": "image/svg+xml"}
+CSS_FILES = ("fonts.css", "wow.css", "dashboard.css", "faction-horde.css")
 RACE_OVERRIDE = ""      # --race Orc 처럼 raceFile 토큰으로 질문 상세의 race 를 덮어쓴다(종족 자동 판별 확인용)
 FACTION_OVERRIDE = ""   # --faction Horde|Alliance 로 모든 가짜 질문 상세의 faction 을 덮어쓴다(진영 색 자동 확인용)
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; "
@@ -1106,10 +1106,12 @@ class Handler(BaseHTTPRequestHandler):
             name = p[len("/static/"):]
             if name in STATIC:
                 return self._static_file(HERE / name, STATIC[name], False)
-            if re.fullmatch(r"assets/[A-Za-z0-9_-]+\.svg", name) and (HERE / name).is_file():
-                return self._static_file(HERE / name, "image/svg+xml", True)
-            if re.fullmatch(r"assets/fonts/[A-Za-z0-9_.-]+\.woff2", name) and (HERE / name).is_file():
-                return self._static_file(HERE / name, "font/woff2", True)
+            if name in CSS_FILES:
+                return self._static_file(CSS / name, "text/css; charset=utf-8", False)
+            if re.fullmatch(r"assets/[A-Za-z0-9_-]+\.svg", name) and (CSS / name).is_file():
+                return self._static_file(CSS / name, "image/svg+xml", True)
+            if re.fullmatch(r"assets/fonts/[A-Za-z0-9_.-]+\.woff2", name) and (CSS / name).is_file():
+                return self._static_file(CSS / name, "font/woff2", True)
             return self._send(404, b"not found", "text/plain")
         if p == "/api/icon" and "p" not in parse_qs(u.query):
             # fileID 아이콘(실서버: iconstore → wago /api/casc → PNG). ?f=fileID, ?i=itemID, ?s=spellID 중 하나

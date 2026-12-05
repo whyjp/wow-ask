@@ -6,7 +6,7 @@
 | 소유자 | 범위 |
 |---|---|
 | B (서버) | `tools/wowf_ask/dashboard_server.py`, `tools/wowf_ask/service.py` 연동(이벤트 버스, 레코드 저장), `--fake` 러너의 샘플 `report`, `test_dashboard.py` |
-| D (화면) | `tools/wowf_ask/dashboard/**` : `index.html`, `app.js`, `style.css`, `dev_mock.py`(서버 없이 화면을 개발하는 가짜 API), `README.md` |
+| D (화면) | `tools/wowf_ask/dashboard/**` : `index.html`, `app.js`, `dev_mock.py`(서버 없이 화면을 개발하는 가짜 API), `README.md`. CSS·에셋·글꼴은 와스크 CSS 원천 `css/`(`fonts.css`, `wow.css`, `dashboard.css`, `faction-horde.css`, `assets/`, docs/35) |
 | 완성본 | `tools/wowf_ask/claude_runner.py`(수정 금지) |
 
 게임 폴더에 쓰지 말 것. 커밋 금지. 테스트용 파이썬: `<VENV>\Scripts\python.exe`. 서버는 표준 라이브러리만(`http.server`), 화면은 프레임워크·CDN 없이 바닐라 JS/CSS.
@@ -26,7 +26,7 @@ ok, lines[≤3], src, conf("high"|"mid"|"low"), report{title, headline, sections
 | 경로 | 내용 |
 |---|---|
 | `/` | `dashboard/index.html` |
-| `/static/app.js`, `/static/style.css` 등 | 정적 파일(`dashboard/` 폴더에서만 서빙, 경로 탈출 금지). 진영 색용 `faction-horde.css`, `wask-icon-horde.svg` 도 같은 규칙(4.5절) |
+| `/static/app.js`, `/static/dashboard.css` 등 | 정적 파일(경로 탈출 금지). `*.css` 와 `assets/`, `assets/fonts/` 는 저장소 `css/` 에서, 나머지(`index.html`, `app.js`, 로고)는 `dashboard/` 에서 서빙한다(docs/35). 진영 색용 `faction-horde.css`, `wask-icon-horde.svg` 도 같은 규칙(4.5절) |
 | `/api/state` | `{version, started_at, uptime_s, session:{sid6, build, slots_total, last_hello_t}, queue:{running, pending}, cost:{today_usd, total_usd, count}, cache:{entries, hits, misses}, log:{frames, pump_frames, last_frame_age_s}, game:{connected:bool}}` (`game.connected`는 최근 120초 안에 프레임이 있었는지) |
 | `/api/queries?limit=50` | 최신순 요약 배열(2.1) |
 | `/api/query/<qid>` | 상세 1건(2.2). 없으면 404 |
@@ -111,7 +111,7 @@ ok, lines[≤3], src, conf("high"|"mid"|"low"), report{title, headline, sections
 
 ## 4.4 NPC 종류 아이콘 (docs/11 33절, 2026-12-04)
 - 엔티티 `k="g"` 는 선택 필드 `nk`(boss, flight, inn, bank, trainer, vendor), `cl`(등급 1~4), `lv`/`lx`, `sub`(직책), `dg`/`dk`(소속 던전, 레이드), `loc="entrance"`(좌표가 던전 입구)를 가질 수 있다. 모두 선택이며 모르는 `nk` 는 일반 NPC 로 그린다. 화면은 값을 문자열로만 쓰고(`textContent`) 종류 이름은 고정 표(`NPC_KIND`)에서만 꺼낸다.
-- **아이콘**: NPC 상자는 `ic ic-<크기> ic-g ic-npc ic-npc-<nk|npc>` 클래스의 빈 `span` 이고, `::before` 가 `assets/ic-npc*.svg`(12x12 픽셀, 직접 그림) 마스크를 `--npc-c` 색으로 칠한다. 색은 테마와 무관한 고정 밝은 값(일반 `#ffb070`, 보스 `#ff8a7a`)이다. `.ic` 상자 바탕이 라이트 테마에서도 어두운 `#1a1610` 이라 테마 토큰은 라이트에서 대비가 2.9:1, 2.2:1 로 낮고, 고정 값은 바탕 대비 10.0:1, 7.9:1 이다. 이모지 아이콘, Blizzard 에셋은 쓰지 않는다. 에셋은 `/static/assets/` 한 단계만 서빙한다(기존 규칙).
+- **아이콘**: NPC 상자는 `ic ic-<크기> ic-g ic-npc ic-npc-<nk|npc>` 클래스의 빈 `span` 이고, `::before` 가 `css/assets/ic-npc*.svg`(12x12 픽셀, 직접 그림) 마스크를 `--npc-c` 색으로 칠한다. 색은 테마와 무관한 고정 밝은 값(일반 `#ffb070`, 보스 `#ff8a7a`)이다. `.ic` 상자 바탕이 라이트 테마에서도 어두운 `#1a1610` 이라 테마 토큰은 라이트에서 대비가 2.9:1, 2.2:1 로 낮고, 고정 값은 바탕 대비 10.0:1, 7.9:1 이다. 이모지 아이콘, Blizzard 에셋은 쓰지 않는다. 에셋은 `/static/assets/` 한 단계만 서빙한다(기존 규칙).
 - **적용 자리**(모두 `iconBox` 한 곳): 본문 인라인 참조, 제목과 핵심 한 줄(compact), 인게임 상자(game), 참조 목록, 확인된 사실의 배지. `ip` 이미지가 없을 때의 NPC 폴백이 이 아이콘이다(글자 상자 없음).
 - **참조 목록**: 값 칸 = `보스`, `Lv N`(범위는 `Lv a-b`), 등급, `<직책>`, `던전 이름`(레이드는 `레이드 이름`). 위치 칸 = 좌표가 던전 입구면 `입구 지역 (x, y)`. 마우스 올림(`title`)은 같은 정보를 줄바꿈으로 보인다.
 - `dev_mock.py` 의 긴 답변 샘플에 던전 보스(`g:3671`), 비행 조련사(`g:352`), 여관주인(`g:295`)이 있다.

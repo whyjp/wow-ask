@@ -32,7 +32,7 @@
 | 런타임 의존 | Python 3.10 이상, `claude` CLI. 지금은 외부 패키지 없이 표준 라이브러리만으로 돈다(이 원칙은 D8로 폐기했고, 이미 있는 모듈을 다시 쓰자는 뜻은 아니다). `pyproject.toml`은 "설치형 패키지가 아니라 스크립트 모음"이고 `packages = []`다. |
 | 데이터 | `data/db/local.sqlite` 85.5MB, git 제외. 사용자가 `build.py`로 만든다. 위키(`wiki/`)와 애드온 데이터(`dev/WowfAskData`)는 별도다. |
 | 이 PC 도구 | Python 3.13, Node 24.13, npm 11.12, uv, winget, cargo. pipx와 scoop은 없다. `claude`는 npm이 아닌 네이티브 설치다(`~/.local/bin/claude.exe`). |
-| 랜딩페이지 | `site/index.html`과 `site/en/index.html`(자급형 정적 페이지, main 에 합쳐질 때 `.github/workflows/pages.yml` 이 검사(`build_site.py --check`, `publish_pages.py`, 시험)를 돌린 뒤 `site/` 를 GitHub Pages 로 올린다. 저장소 Settings > Pages > Source 는 GitHub Actions. 원천은 `tools/site/`: 구조 템플릿 하나와 `i18n/ko.json`, `i18n/en.json`, 구조도 `diagrams/architecture.svg`를 `tools/build_site.py`가 합쳐 두 페이지를 만든다. 가이드의 구조도(게임, 로컬 서비스, AI·자료·이력·인터넷)는 README의 `docs/img/architecture*.svg`(외부 통신 표시 중심)와 내용이 달라 원천을 합치지 않고 따로 둔다. 목적지와 용어는 두 도형이 같은 말을 쓰도록 유지한다). 설치 안내는 README, project-overview 11절, 랜딩페이지에 있고 명령은 같다. 게임 안에는 설치 안내가 없고, 설정 `기본` 탭의 `설치 방법` 버튼이 랜딩페이지 주소를 복사용 입력칸에 보여 준다(사용자 2026-12-05, docs/11 42절). |
+| 랜딩페이지 | `site/index.html`과 `site/en/index.html`(자급형 정적 페이지, main 에 합쳐질 때 `.github/workflows/pages.yml` 이 검사(`build_site.py --check`, `publish_pages.py`, 시험)를 돌린 뒤 `site/` 를 GitHub Pages 로 올린다. 저장소 Settings > Pages > Source 는 GitHub Actions. 원천은 `tools/site/`: 구조 템플릿 하나와 `i18n/ko.json`, `i18n/en.json`, 구조도 `diagrams/architecture.svg`를 `tools/build_site.py`가 합쳐 두 페이지를 만든다. CSS는 대시보드와 같은 와스크 CSS 원천 `css/`에서 `build_site.py`가 `site/css/`로 옮긴다(손으로 고치지 않는다, docs/35). 가이드의 구조도(게임, 로컬 서비스, AI·자료·이력·인터넷)는 README의 `docs/img/architecture*.svg`(외부 통신 표시 중심)와 내용이 달라 원천을 합치지 않고 따로 둔다. 목적지와 용어는 두 도형이 같은 말을 쓰도록 유지한다). 설치 안내는 README, project-overview 11절, 랜딩페이지에 있고 명령은 같다. 게임 안에는 설치 안내가 없고, 설정 `기본` 탭의 `설치 방법` 버튼이 랜딩페이지 주소를 복사용 입력칸에 보여 준다(사용자 2026-12-05, docs/11 42절). |
 
 ## 2. 기존 결정과의 관계
 
@@ -180,7 +180,7 @@ P안의 의존과 쟁점 `[인용 또는 추정, 모두 이 PC에서 미검증]`
 ### 7.2 PyPI 공개 전 점검 (D9, R8)
 공개는 되돌리기 어렵다. 아래가 모두 끝나기 전에는 올리지 않는다 `[추정, 제안]`.
 1. `docs/release-audit.md`의 공개 전 점검 전부. 특히 11항(Leatrix 추출 데이터의 허락 미확인), QuestieDB 라이선스 혼재 단서, wago 권리.
-2. 패키지에 들어가는 파일의 목록과 라이선스. wheel에 위키, 애드온 소스, 아이콘, 글꼴이 들어가면 각각의 출처와 고지를 확인한다(생성기 소스와 GPL-3.0 사본 동봉 포함).
+2. 패키지에 들어가는 파일의 목록과 라이선스. wheel에 위키, 애드온 소스, 아이콘, 글꼴이 들어가면 각각의 출처와 고지를 확인한다(생성기 소스와 GPL-3.0 사본 동봉 포함). 대시보드 서버는 저장소 루트의 `css/`(와스크 CSS, MIT, 글꼴은 OFL)를 읽으므로(`dashboard_server.CSS_DIR`) wheel에 이 폴더를 패키지 데이터로 넣고 경로를 맞춘다(docs/35 5절).
 3. 의존 라이브러리의 라이선스와 고지 의무(7.1절 3항).
 4. 배포 이름 확정과 `pyproject.toml`의 메타데이터(이름, 버전, 설명, 라이선스, 프로젝트 주소, 지원 Python 범위, 분류).
 5. 로컬 경로 설치, TestPyPI 설치, `upgrade`, 고정 버전 재설치(R1(b), R8) 통과.

@@ -85,7 +85,7 @@ class IndentTest(unittest.TestCase):
 
     def test_dashboard_reads_the_same_prefix(self):
         js = (Path(__file__).resolve().parent / "dashboard" / "app.js").read_text(encoding="utf-8")
-        css = (Path(__file__).resolve().parent / "dashboard" / "style.css").read_text(encoding="utf-8")
+        css = (Path(__file__).resolve().parents[2] / "css" / "dashboard.css").read_text(encoding="utf-8")
         self.assertIn("function splitLevel", js)
         self.assertIn("gl-lv1", css)
 

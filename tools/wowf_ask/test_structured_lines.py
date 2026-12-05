@@ -32,7 +32,7 @@ class PromptRulesTest(unittest.TestCase):
 class DashboardLinesTest(unittest.TestCase):
     def test_game_box_has_no_line_number_gutter_and_knows_the_kinds(self):
         js = (DASH / "app.js").read_text(encoding="utf-8")
-        css = (DASH / "style.css").read_text(encoding="utf-8")
+        css = (DASH.parents[2] / "css" / "dashboard.css").read_text(encoding="utf-8")
         for frag in ("function lineKind", "gl-head", "gl gl-${k.kind}", "kind: 'ol'", "kind: 'ul'", "gl-label"):
             self.assertIn(frag, js)
         self.assertNotIn("counter-increment: gl", css)           # 줄 번호 칸(번호 두 번 붙는 원인) 제거

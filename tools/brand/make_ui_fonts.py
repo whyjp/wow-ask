@@ -3,7 +3,7 @@
     python -X utf8 tools/brand/make_ui_fonts.py          # fonttools, brotli 필요(pip install fonttools brotli)
 
 출처(npm 패키지 wanted-sans 1.0.3, 공식 릴리스 미러 jsdelivr). 내려받는 요청에 개인정보는 없다.
-산출물: tools/wowf_ask/dashboard/assets/fonts/WantedSans-{Regular,Bold,ExtraBold}.subset.woff2, OFL.txt
+산출물: css/assets/fonts/WantedSans-{Regular,Bold,ExtraBold}.subset.woff2, OFL.txt
 """
 import hashlib
 import urllib.request
@@ -13,7 +13,7 @@ from fontTools import subset
 from fontTools.ttLib import TTFont
 
 BASE = "https://cdn.jsdelivr.net/npm/wanted-sans@1.0.3/fonts/"
-OUT = Path(__file__).resolve().parents[1] / "wowf_ask" / "dashboard" / "assets" / "fonts"
+OUT = Path(__file__).resolve().parents[2] / "css" / "assets" / "fonts"
 WEIGHTS = ["Regular", "Bold", "ExtraBold"]
 
 

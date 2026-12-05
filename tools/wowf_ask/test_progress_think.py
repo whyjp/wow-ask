@@ -133,7 +133,7 @@ class DashboardTest(unittest.TestCase):
     def test_stage_label_and_color_exist(self):
         d = Path(__file__).resolve().parent / "dashboard"
         self.assertIn("think: '추론'", (d / "app.js").read_text(encoding="utf-8"))
-        self.assertIn(".pseg-think", (d / "style.css").read_text(encoding="utf-8"))
+        self.assertIn(".pseg-think", (d.parents[2] / "css" / "dashboard.css").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

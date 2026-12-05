@@ -317,6 +317,8 @@ CurseForge 페이지는 아직 없습니다.
 
 **라이선스.**  
 코드는 [GNU General Public License v3.0](LICENSE)입니다.  
+예외로 대시보드와 랜딩이 함께 쓰는 와스크 CSS([`css/`](css/README.md))는 MIT([`css/LICENSE`](css/LICENSE))이고, 그 안의 Wanted Sans 글꼴은 SIL OFL 1.1입니다.  
+와스크 CSS는 Blizzard Entertainment와 제휴하지 않은 비공식·비영리 팬메이드 CSS이며 블리자드 자산을 넣지 않았습니다([`css/NOTICE.md`](css/NOTICE.md)).  
 Copyright (C) 2026 whyjp.  
 이 프로그램은 자유 소프트웨어이며 GPL-3.0 조건에 따라 재배포하거나 수정할 수 있습니다.  
 어떤 보증도 하지 않습니다.

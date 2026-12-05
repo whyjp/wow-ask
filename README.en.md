@@ -317,6 +317,8 @@ There is no CurseForge page yet.
 
 **License.**  
 The code is under the [GNU General Public License v3.0](LICENSE).  
+As an exception, Wask CSS ([`css/`](css/README.md)), the stylesheet shared by the dashboard and the landing page, is under the MIT License ([`css/LICENSE`](css/LICENSE)), and the Wanted Sans fonts inside it stay under the SIL OFL 1.1.  
+Wask CSS is an unofficial, non-commercial fan-made stylesheet, not affiliated with Blizzard Entertainment, and it contains no Blizzard assets ([`css/NOTICE.md`](css/NOTICE.md)).  
 Copyright (C) 2026 whyjp.  
 This program is free software, and you may redistribute or modify it under the terms of GPL-3.0.  
 There is no warranty of any kind.

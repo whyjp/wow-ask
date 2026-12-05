@@ -46,16 +46,17 @@ class Env:
         self.store = sl.SlotStore(self.tmp / "slots")
         self.store.init()
         self.static = self.tmp / "dashboard"
+        self.css = self.tmp / "css"     # 와스크 CSS 원천 자리(실제는 저장소 css/)
         if static:
             self.static.mkdir()
             (self.static / "index.html").write_text("<!doctype html><title>t</title>", encoding="utf-8")
             (self.static / "app.js").write_text("console.log(1)", encoding="utf-8")
-            (self.static / "style.css").write_text("body{}", encoding="utf-8")
             (self.static / "wask-icon.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>", encoding="utf-8")
-            (self.static / "assets").mkdir()
-            (self.static / "assets" / "divider.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>", encoding="utf-8")
-            (self.static / "assets" / "fonts").mkdir()
-            (self.static / "assets" / "fonts" / "F.subset.woff2").write_bytes(b"wOF2")
+            (self.static / "stale.css").write_text("body{color:red}", encoding="utf-8")   # dashboard/ 의 CSS 는 서빙하지 않는다
+            (self.css / "assets" / "fonts").mkdir(parents=True)
+            (self.css / "dashboard.css").write_text("body{}", encoding="utf-8")
+            (self.css / "assets" / "divider.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>", encoding="utf-8")
+            (self.css / "assets" / "fonts" / "F.subset.woff2").write_bytes(b"wOF2")
         (self.tmp / "secret.txt").write_text("SECRET-FILE", encoding="utf-8")
         self.out = []
         self.svc = sv.AskService(self.tmp / "game", self.store, sv.Cache(self.tmp / "cache.json"),
@@ -65,7 +66,7 @@ class Env:
         self.svc.start()
         self.svc.poll_once()
         self.clock = FakeClock()
-        self.srv = ds.start(self.svc, 0, static_dir=self.static, clock=self.clock, tick=0.02)
+        self.srv = ds.start(self.svc, 0, static_dir=self.static, css_dir=self.css, clock=self.clock, tick=0.02)
         self.port = self.srv.port
         self.seq = 0
 
@@ -207,7 +208,9 @@ class ApiTest(unittest.TestCase):
         r, b = self.e.get("/")
         self.assertEqual((r.status, r.getheader("Content-Type")), (200, "text/html; charset=utf-8"))
         self.assertEqual(self.e.get("/static/app.js")[0].getheader("Content-Type"), "text/javascript; charset=utf-8")
-        self.assertEqual(self.e.get("/static/style.css")[0].status, 200)
+        r, b = self.e.get("/static/dashboard.css")   # CSS 는 css 원천 폴더에서
+        self.assertEqual((r.status, r.getheader("Content-Type"), b), (200, "text/css; charset=utf-8", b"body{}"))
+        self.assertEqual(self.e.get("/static/stale.css")[0].status, 404)   # dashboard/ 에 둔 CSS 는 서빙하지 않는다
         self.assertEqual(self.e.get("/static/wask-icon.svg")[0].getheader("Content-Type"), "image/svg+xml")
         for p in ("/static/../secret.txt", "/static/..%2Fsecret.txt", "/static/%2e%2e%5csecret.txt",
                   "/static/..\\secret.txt", "/static/sub/app.js", "/static/C:%5CWindows%5Cwin.ini",
@@ -249,29 +252,35 @@ class ApiTest(unittest.TestCase):
         c.close()
 
     def test_real_static_links_resolve(self):
-        """index.html·CSS 가 가리키는 /static/ 파일이 실제 dashboard/ 에 있고 서버 이름 규칙을 통과한다."""
+        """index.html 이 가리키는 /static/ 파일과 CSS 의 상대 url() 이 실제 폴더(dashboard/, css/)에 있고 서버 이름 규칙을 통과한다."""
         import re
-        root = ds.STATIC_DIR
-        files = ["index.html", "wow.css", "style.css", "faction-horde.css"]
-        refs = set()
-        for f in files:
-            text = (root / f).read_text(encoding="utf-8")
-            refs.update(re.findall(r"/static/([A-Za-z0-9_./-]+)", text))
-        self.assertIn("wow.css", refs)
+        root, css_dir = ds.STATIC_DIR, ds.CSS_DIR
+        self.assertEqual(css_dir, Path(__file__).resolve().parents[2] / "css")   # 저장소의 와스크 CSS 원천을 읽는다
+        html = (root / "index.html").read_text(encoding="utf-8")
+        sheets = re.findall(r'<link rel="stylesheet" href="/static/([^"]+)">', html)
+        self.assertEqual(sheets, ["fonts.css", "wow.css", "dashboard.css", "faction-horde.css"])
+        self.assertEqual(list(root.glob("*.css")), [], "dashboard/ 에 CSS 사본을 두지 않는다(원천은 css/)")
+        refs = set(re.findall(r"/static/([A-Za-z0-9_./-]+)", html))
+        for f in sheets:  # CSS 안의 상대 url() 은 /static/ 기준으로 풀린다
+            text = (css_dir / f).read_text(encoding="utf-8")
+            refs.update(u for u in re.findall(r'url\("([^"]+)"\)', text) if not u.startswith("data:"))
         self.assertTrue(any(r.startswith("assets/") for r in refs))
         for name in sorted(refs):
             sub, _, base = name.rpartition("/")
             self.assertTrue(ds._STATIC_NAME.match(base), name)
             self.assertIn(sub, ("", "assets", "assets/fonts"), name)
-            self.assertTrue((root / name).is_file(), name)
+            here = css_dir if (sub or name.endswith(".css")) else root
+            self.assertTrue((here / name).is_file(), name)
             self.assertIn(Path(name).suffix, ds.CTYPES, name)
-        for f in files[1:]:  # 외부 주소·인라인 스타일 금지(오프라인, CSP style-src 'self')
-            text = (root / f).read_text(encoding="utf-8")
+        for f in sheets:  # 외부 주소·@import 금지(오프라인, CSP style-src 'self')
+            text = re.sub(r"/\*.*?\*/", "", (css_dir / f).read_text(encoding="utf-8"), flags=re.S)   # 주석의 출처 표기는 제외
             self.assertNotRegex(text, r"https?://")
             self.assertNotIn("@import", text)
-        css = (root / "wow.css").read_text(encoding="utf-8")
+            self.assertNotIn("/static/", text)   # 상대 경로만(랜딩도 같은 파일을 쓴다)
+        css = (css_dir / "fonts.css").read_text(encoding="utf-8")
         self.assertIn("@font-face", css)
         self.assertEqual(len(re.findall(r"font-display:\s*swap", css)), len(re.findall(r"@font-face", css)))
+        root = css_dir
         fonts = list((root / "assets" / "fonts").glob("*.woff2"))
         self.assertTrue(fonts)
         self.assertLess(sum(f.stat().st_size for f in fonts), 1_500_000)
@@ -423,7 +432,7 @@ class DashboardTextTest(unittest.TestCase):
         cls.root = ds.STATIC_DIR
         cls.js = (cls.root / "app.js").read_text(encoding="utf-8")
         cls.html = (cls.root / "index.html").read_text(encoding="utf-8")
-        cls.css = (cls.root / "wow.css").read_text(encoding="utf-8") + (cls.root / "style.css").read_text(encoding="utf-8")
+        cls.css = (ds.CSS_DIR / "wow.css").read_text(encoding="utf-8") + (ds.CSS_DIR / "dashboard.css").read_text(encoding="utf-8")
         cls.readme = (cls.root / "README.md").read_text(encoding="utf-8")
 
     def test_glossary_terms_are_on_screen(self):
@@ -721,8 +730,8 @@ class FactionThemeTests(unittest.TestCase):
     def setUpClass(cls):
         import re
         cls.root = ds.STATIC_DIR
-        cls.wow = (cls.root / "wow.css").read_text(encoding="utf-8")
-        cls.horde = (cls.root / "faction-horde.css").read_text(encoding="utf-8")
+        cls.wow = (ds.CSS_DIR / "wow.css").read_text(encoding="utf-8")
+        cls.horde = (ds.CSS_DIR / "faction-horde.css").read_text(encoding="utf-8")
         cls.js = (cls.root / "app.js").read_text(encoding="utf-8")
         cls.html = (cls.root / "index.html").read_text(encoding="utf-8")
         cls.base = cls._tokens(re.search(r"\n:root \{(.*?)\n\}", cls.wow, re.S).group(1))
@@ -860,7 +869,7 @@ class FactionThemeTests(unittest.TestCase):
         self.assertIn("divider", self.h_dark)
         self.assertTrue(self.h_dark["divider"].startswith('url("data:image/svg+xml,'))
         self.assertNotEqual(self.h_dark["divider"], self.base["divider"])
-        css = (self.root / "style.css").read_text(encoding="utf-8")
+        css = (ds.CSS_DIR / "dashboard.css").read_text(encoding="utf-8")
         self.assertIn("background: var(--divider)", css)   # .headline
         self.assertIn("background: var(--divider)", self.wow)   # .panel-head
 
@@ -868,7 +877,7 @@ class FactionThemeTests(unittest.TestCase):
         """게임 상자 안 NPC 아이콘 자리표시: 호드 CSS 가 바탕을 상자색으로 바로잡아 #ffb070 글자가 4.5:1 이상."""
         import re
         self.assertRegex(self.horde, r'\.game-box \.ic-fallback\.ic-g \{ background: (#15120c);')
-        style = (self.root / "style.css").read_text(encoding="utf-8")
+        style = (ds.CSS_DIR / "dashboard.css").read_text(encoding="utf-8")
         self.assertIn(".game-box .ic-fallback.ic-g { color: #ffb070; }", style)
         self.assertGreaterEqual(self._cr("#ffb070", "#15120c"), 4.5)
 
@@ -909,8 +918,9 @@ class FactionThemeTests(unittest.TestCase):
 
     def test_assets_exist_and_are_local(self):
         import re
-        for name in ("wask-icon.svg", "wask-icon-horde.svg", "faction-horde.css"):
+        for name in ("wask-icon.svg", "wask-icon-horde.svg"):
             self.assertTrue((self.root / name).is_file(), name)
+        self.assertTrue((ds.CSS_DIR / "faction-horde.css").is_file())
         for name in re.findall(r"/static/([A-Za-z0-9_./-]+)", self.js):
             if "." in name:
                 self.assertTrue((self.root / name).is_file(), name)
