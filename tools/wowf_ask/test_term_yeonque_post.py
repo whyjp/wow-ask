@@ -50,6 +50,22 @@ class NormalizeTest(unittest.TestCase):
         for src, want in cases.items():
             self.assertEqual(ty.normalize(src), want, src)
 
+    def test_josa_after_duplicate_collapse(self):
+        """중복을 줄인 뒤에도 조사가 맞는다(연퀘는 받침이 없다)."""
+        cases = {"이 연작(연퀘)은 길다": "이 연퀘는 길다", "퀘스트 체인(연퀘)이 있다": "연퀘가 있다", "연작(연퀘)을 받는다": "연퀘를 받는다",
+                 "연작(연퀘)과 같다": "연퀘와 같다", "연작(연퀘)으로 이어짐": "연퀘로 이어짐", "연퀘, 연퀘와 연작": "연퀘와 연퀘"}
+        for src, want in cases.items():
+            self.assertEqual(ty.normalize(src), want, src)
+
+    def test_informal_copula_and_boundaries(self):
+        cases = {"연작이에요": "연퀘예요", "연작이야": "연퀘야", "연작이랑 같다": "연퀘랑 같다", "연작이었다": "연퀘였다",
+                 "연작이었던 퀘스트": "연퀘였던 퀘스트",
+                 # 허용 범위인 것은 그대로 둔다(이 뒤에 한글이 이어지면 조사 '이'가 아니다)
+                 "연작이므로 순서대로": "연퀘이므로 순서대로", "연작이자 시작점": "연퀘이자 시작점", "연작이야기": "연퀘이야기",
+                 "연작이름": "연퀘이름"}
+        for src, want in cases.items():
+            self.assertEqual(ty.normalize(src), want, src)
+
     def test_chain_quest_words(self):
         cases = {
             "체인 퀘스트는 길다": "연퀘는 길다", "체인퀘스트가 있다": "연퀘가 있다", "이 체인 퀘스트를 받아": "이 연퀘를 받아",
@@ -86,6 +102,20 @@ class NormalizeTest(unittest.TestCase):
         for s in samples:
             once = ty.normalize(s)
             self.assertEqual(ty.normalize(once), once, s)
+
+    def test_random_property_idempotent_never_longer_tokens_kept(self):
+        import random
+        rnd = random.Random(20261205)
+        frag = ["연작", "연작이", "연작은", "연작을", "연작과", "연작으로", "연작이에요", "연작이었다", "연작이므로", "체인 퀘스트", "체인퀘스트는",
+                "퀘스트 체인이", "퀘스트 연작을", "연작 퀘스트", "연퀘", "연퀘(연퀘)", "연작(연퀘)은", "체인 갑옷", "체인", "시리즈", " ", ", ",
+                "{q:12}", "{g:체인 퀘스트}", "{i:연작의 검", "`연작`", "https://x/연작", "한글 문장입니다.", "\n", "(", ")", "[연작 순서]"]
+        tok = re.compile(r"\{[a-z]:[^{}\n]*\}")
+        for _ in range(400):
+            text = "".join(rnd.choice(frag) for _ in range(rnd.randint(1, 14)))
+            out = ty.normalize(text)
+            self.assertLessEqual(len(out), len(text), text)
+            self.assertEqual(ty.normalize(out), out, text)
+            self.assertEqual(tok.findall(out), tok.findall(text), text)         # 닫힌 토큰은 그대로
 
     def test_never_longer_and_edge_values(self):
         for v in (None, 0, 3.5, [], {}, b"x"):
@@ -303,6 +333,52 @@ class ServicePathTest(unittest.TestCase):
         self.assertIn(sv.FALLBACK_HEAD, txt)
         self.assertIn("[연퀘 순서] 데피아즈단 연퀘의 5단계입니다", txt)
         self.assertNotRegex(txt, BANNED)
+
+    def test_normalizer_failure_leaves_the_answer_untouched_and_logs_warnings(self):
+        """후처리가 예외를 내도 답은 원문 그대로 나가고(_finalize, _finish 가 각각 한 번씩 경고), 서비스는 멈추지 않는다."""
+        def boom(res, question=""):
+            raise RuntimeError("주입한 오류")
+        orig = ty.normalize_res
+        ty.normalize_res = boom
+        self.addCleanup(setattr, ty, "normalize_res", orig)
+        self.e.svc.ask_fn = lambda q, on_event=None, **kw: {"ok": True, "lines": [REAL_L1, REAL_L2], "conf": "mid", "src": "x"}
+        self.q()
+        self.e.settle()
+        txt = slot_text(self.e)
+        self.assertIn('status = "ok"', txt)
+        self.assertIn("[연작 순서] 시작은", txt)                                    # 원문 그대로
+        warns = [x for x in self.e.out if "용어 후처리 실패 (RuntimeError)" in x]
+        self.assertGreaterEqual(len(warns), 2)
+        self.assertEqual(len(warns), 2)
+
+    def test_finish_cleans_answers_when_finalize_failed_for_the_fast_tier(self):
+        """빠른 답의 _finalize 가 예외를 내면 토큰만 지운 원문이 answers 로 들어간다. 최종 기록(_finish)이 answers 도 바꾼다."""
+        fast = {"ok": True, "tier": "fast", "lines": ["[연작 순서] 빠른 답, 연작이 5단계"], "conf": "low", "src": "f"}
+        deep = {"ok": True, "tier": "deep", "lines": [REAL_L1, REAL_L2], "conf": "mid", "src": "d"}
+
+        def ask_fn(q, on_event=None, tier="deep", proc_holder=None, timeout=None, **_kw):
+            if tier == "fast":
+                return dict(fast)
+            time.sleep(0.8)
+            return dict(deep)
+        self.e.svc.ask_fn = ask_fn
+        self.e.svc.fast_enabled = True
+        self.e.svc.fast_timeout, self.e.svc.deep_timeout = 2.0, 3.0
+        orig, calls = self.e.svc._finalize, []
+
+        def flaky(res, q, rec, **kw):
+            calls.append(1)
+            if len(calls) == 1:                      # 먼저 도착하는 빠른 답
+                raise RuntimeError("주입한 오류")
+            return orig(res, q, rec, **kw)
+        self.e.svc._finalize = flaky
+        self.q()
+        self.e.svc.poll_once()
+        self.e.svc.jobs.join()
+        fin = slot_text(self.e)
+        good(self, fin)
+        self.assertIn("빠른 답, 연퀘가 5단계", fin)        # answers[0] 은 _finalize 가 못 바꾼 원문이었다
+        self.assertNotRegex(fin, BANNED)
 
     def test_fast_then_deep_answers(self):
         fast = {"ok": True, "tier": "fast", "lines": ["[연작 순서] 빠른 답, 연작이 5단계"], "conf": "low", "src": "f"}
