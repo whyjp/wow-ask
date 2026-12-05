@@ -216,6 +216,17 @@ def has_source(v) -> bool:
     return False
 
 
+def source_labels(v) -> set:
+    """자료 줄의 출처 표기 집합(`자료: a, b` -> {a, b})."""
+    if isinstance(v, list):
+        v = "\n".join(x for x in v if isinstance(x, str))
+    out = set()
+    for ln in (v if isinstance(v, str) else "").split("\n"):
+        if SOURCE_MARK in ln:
+            out |= {x.strip() for x in ln.split(SOURCE_MARK, 1)[1].split(",") if x.strip()}
+    return out
+
+
 def strip_source(v):
     """자료 줄(`자료: ...`)을 지운 값(KNOWN_SOURCE_DIFF 항목 판정용)."""
     if isinstance(v, str):
@@ -252,7 +263,7 @@ def main():
     new_addon = os.path.join(REPO, "dev", "WowfAsk")
     old = collect("cmp_old", old_addon, old_refs, old_data_addon(db, ids))
     new = collect("cmp_new", new_addon, new_refs, None)
-    same, diff, expected, precision, added = [], [], [], [], []
+    same, diff, expected, precision, added, widened = [], [], [], [], [], []
     for k in sorted(set(old) | set(new)):
         if k == "_errors":
             continue
@@ -261,6 +272,8 @@ def main():
             same.append(k)
         elif strip_source(o) == strip_source(n) and not has_source(o) and has_source(n):
             added.append(k)            # 새 동작: 앞 단계가 로컬 DB 값으로 채운 이름·좌표에도 자료 줄(docs/11 19.4)
+        elif strip_source(o) == strip_source(n) and has_source(o) and source_labels(o) <= source_labels(n):
+            widened.append(k)          # 새 쪽 자료 줄이 기준의 출처를 모두 담고 DB 행 값으로 원천을 더 적는다(docs/11 19.4 표)
         elif strip_source(o) == strip_source(n) and k in KNOWN_SOURCE_DIFF:
             expected.append(k)
         elif round_waypoint(o) == round_waypoint(n):
@@ -269,7 +282,7 @@ def main():
             diff.append({"key": k, "old": o, "new": n})
     sizes = {"old_refs_bytes": len(json.dumps(old_refs, ensure_ascii=False).encode()),
              "new_refs_bytes": len(json.dumps(new_refs, ensure_ascii=False).encode())}
-    rep = {"old_ref": ref, "mutate": a.mutate, "same": len(same), "source_line_added": added, "known_source_line_only": expected, "coord_precision_only": precision,
+    rep = {"old_ref": ref, "mutate": a.mutate, "same": len(same), "source_line_added": added, "source_line_widened": widened, "known_source_line_only": expected, "coord_precision_only": precision,
            "diff": diff, "sizes": sizes,
            "old_names": old["names"], "new_names": new["names"]}
     print(json.dumps({k: v for k, v in rep.items() if k != "diff"}, ensure_ascii=False, indent=1))

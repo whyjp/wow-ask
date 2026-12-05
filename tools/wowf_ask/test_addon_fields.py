@@ -1,6 +1,7 @@
 """데이터 애드온(WowfAskData) 대체: 서비스가 슬롯 refs 에 채우는 한국어 이름, NPC 좌표, 퀘스트 시작 NPC(st), 택일(alt).
 임시 SQLite 픽스처(네트워크 없음). 판정 원천은 build.py 와 같은 tools/wowf_db/quest_alts.py 다."""
 import json
+import os
 import shutil
 import sqlite3
 import sys
@@ -209,6 +210,39 @@ class AddonFieldsTest(unittest.TestCase):
         self.assertNotIn("치안대장", line)        # 이름 값은 싣지 않는다
         self.assertNotIn("42.1", line)
 
+    def test_write_part_answers_carry_fields(self):
+        """--fast-answer 의 빠른 답 part 레코드(_answer → _write_part)의 answers refs 에도 보강이 있다."""
+        import time
+        e = self.e
+        e.svc._pass_events = True
+        e.svc.fast_enabled = True
+        e.svc.fast_timeout, e.svc.deep_timeout = 2.0, 4.0
+
+        def ask_fn(q, on_event=None, tier="deep", proc_holder=None, timeout=None, **_kw):
+            if tier == "fast":
+                return {"ok": True, "tier": "fast", "lines": ["{q:526} 빠른 답"], "conf": "low", "src": "로컬 DB",
+                        "meta": {}, "entities": {}}
+            time.sleep(1.5)
+            return {"ok": True, "tier": "deep", "lines": ["{q:526} 자세한 답"], "conf": "mid", "src": "로컬 DB",
+                    "meta": {}, "entities": {}}
+        e.svc.ask_fn = ask_fn
+        e.frame("Q", **{**BASE_Q, "intent": "ask"}, text="질문", qid=f"{QC}-001", slot="1")
+        e.svc.poll_once()
+        part = None
+        end = time.time() + 6
+        while time.time() < end and part is None:
+            try:
+                txt = self.slot_text(1)
+            except (OSError, PermissionError):
+                txt = ""
+            if 'status = "part"' in txt and "answers = " in txt and "빠른 답" in txt:
+                part = txt
+            time.sleep(0.02)
+        self.assertIsNotNone(part, "빠른 답 part 레코드를 보지 못함")
+        self.assertIn("st = { id = 1217", part)
+        self.assertIn('alt = { { id = 324, ds = "QuestieDB@08d2eaa"', part)
+        e.settle()
+
     def slot_text(self, n):
         return (self.e.store.root / f"WowfAskSlot{n:03d}" / "Data.lua").read_text(encoding="utf-8")
 
@@ -235,6 +269,37 @@ class AddonFieldsTest(unittest.TestCase):
         self.assertIn("factrefs = ", txt)
         self.assertIn("st = { id = 1217", txt)
         self.assertIn('lk = "치안대장 더그한"', txt)
+
+
+REAL_DB = Path(os.environ.get("WASK_TEST_DB") or Path(__file__).resolve().parent.parent.parent / "data" / "db" / "local.sqlite")   # 워크트리에서는 WASK_TEST_DB 로 지정
+
+
+@unittest.skipUnless(REAL_DB.is_file(), "data/db/local.sqlite 없음")
+class RealDbNameSourceTest(unittest.TestCase):
+    """실제 DB 로 고정한 이름 출처: quests.ko_source(foreverdb@…)는 목표 문장(objectives_ko) 표시라 제목 출처가 아니다."""
+
+    def setUp(self):
+        self.db = localdb.LocalDb.open(REAL_DB)
+        self.addCleanup(self.db.con.close)
+
+    def test_quest_title_sources(self):
+        L_ = self.db
+        ks = dict(L_._q("SELECT id, ko_source FROM quests WHERE id IN (7, 8152, 76156)"))
+        self.assertTrue(str(ks[8152]).startswith("foreverdb@") and str(ks[76156]).startswith("foreverdb@"))   # 전제: 목표 문장 채움 표시
+        self.assertEqual(L_.name_source("q", 7), L_.base_source())
+        for qid in (8152, 76156):
+            label = L_.name_source("q", qid)
+            self.assertFalse(label.startswith("foreverdb@"), (qid, label))
+            in_titles = L_._q("SELECT 1 FROM quest_titles_ko q JOIN quests t ON t.id = q.quest_id "
+                              "WHERE q.quest_id = ? AND q.title_ko = t.name_ko", (qid,))
+            self.assertEqual(label.startswith("게임 클라이언트"), bool(in_titles), (qid, label))
+
+    def test_npc_item_ko_source_is_name_source(self):
+        L_ = self.db
+        nid = L_._q("SELECT id FROM npcs WHERE ko_source LIKE 'foreverdb@%' AND name_ko IS NOT NULL LIMIT 1")[0][0]
+        self.assertTrue(L_.name_source("g", nid).startswith("foreverdb@"))
+        iid = L_._q("SELECT id FROM items WHERE ko_source LIKE 'foreverdb@%' AND name_ko IS NOT NULL LIMIT 1")[0][0]
+        self.assertTrue(L_.name_source("i", iid).startswith("foreverdb@"))
 
 
 if __name__ == "__main__":

@@ -613,7 +613,7 @@ class LocalDb:
         if "meta:src" not in self._tables_cache:
             try:
                 m = dict(self._q("SELECT key, value FROM meta WHERE key IN ('source', 'source_sha', 'wago_source', "
-                                 "'foreverdb_version')"))
+                                 "'foreverdb_version', 'titles_ko_build')"))
             except sqlite3.Error:
                 m = {}
             self._tables_cache["meta:src"] = m
@@ -629,7 +629,7 @@ class LocalDb:
 
     def source_label(self, raw) -> str | None:
         """DB 출처 값(ko_source, locations.origin) → 표시 표기. None/QuestieDB 계층 → base_source(),
-        `foreverdb` 계층 → `foreverdb@<meta.foreverdb_version>`, `wago:<표>@빌드` → meta.wago_source,
+        `foreverdb` 계층 → `foreverdb@<meta.foreverdb_version>`, `wago` 계층과 `wago:<표>@빌드` → meta.wago_source,
         클라이언트 값(`client-wdb@…`, `addon-tooltip@…`) → `게임 클라이언트@<@ 뒤 값>`, 그 밖은 값 그대로(30자)."""
         if raw is None or raw in self.QUESTIE_ORIGINS:
             return self.base_source()
@@ -638,7 +638,7 @@ class LocalDb:
         if raw == "foreverdb":
             v = m.get("foreverdb_version")
             return f"foreverdb@{v}" if v else "foreverdb"
-        if raw.startswith("wago:") and m.get("wago_source"):
+        if (raw == "wago" or raw.startswith("wago:")) and m.get("wago_source"):
             return m["wago_source"][: self.SOURCE_LABEL_MAX]
         for pre in self.CLIENT_PREFIXES:
             if raw.startswith(pre):
@@ -646,19 +646,38 @@ class LocalDb:
         return raw[: self.SOURCE_LABEL_MAX]
 
     def name_source(self, k: str, ident: int) -> str | None:
-        """한국어 이름의 출처 표기: 엔티티 표의 ko_source(열이 있을 때). 엔티티 표에 한국어 이름이 없고 names_ko 표에만 있으면 기본 원천."""
+        """한국어 이름의 출처 표기(엔티티 표의 행 값으로):
+        - npcs·items·objects 의 `ko_source` 가 있으면 그 값(이름을 채운 원천: forever-db, wago, 게임 클라이언트).
+        - quests 의 `ko_source` 는 목표 문장(objectives_ko)을 채운 표시라 이름 출처로 쓰지 않는다(tools/wowf_db/foreverdb.py).
+        - quests 의 제목이 `quest_titles_ko`(게임 클라이언트 제목 사이드카) 값과 같으면 `게임 클라이언트@<meta.titles_ko_build>`.
+        - 그 밖에는 행의 `origin`: `foreverdb`(forever-db 가 더한 행), `wago`(wago 가 더한 행), 나머지는 QuestieDB 계층(기본 원천).
+        - 엔티티 표에 한국어 이름이 없고 names_ko 표에만 있으면 기본 원천."""
         table = KINDS.get(k)
         if not table:
             return None
         cols = self._cols(table)
-        if "ko_source" in cols and "name_ko" in cols:
+        if "name_ko" not in cols:
+            return self.base_source()
+        pick = ["name_ko"] + [c for c in ("ko_source", "origin") if c in cols]
+        try:
+            r = self._q(f"SELECT {', '.join(pick)} FROM {table} WHERE id = ?", (int(ident),))
+        except sqlite3.Error:
+            r = []
+        if not r or not r[0][0]:
+            return self.base_source()
+        row = dict(zip(pick, r[0]))
+        if table == "quests" and self._has("quest_titles_ko"):
+            # 퀘스트 제목 사이드카(게임 클라이언트 제목)가 quests.name_ko 를 쓴다(tools/wowf_db/delta.py apply_titles)
             try:
-                r = self._q(f"SELECT ko_source, name_ko FROM {table} WHERE id = ?", (int(ident),))
+                t = self._q("SELECT title_ko FROM quest_titles_ko WHERE quest_id = ?", (int(ident),))
             except sqlite3.Error:
-                r = []
-            if r and r[0][1]:
-                return self.source_label(r[0][0])
-        return self.base_source()
+                t = []
+            if t and t[0][0] == row["name_ko"]:
+                b = self._source_meta().get("titles_ko_build")
+                return "게임 클라이언트" + (f"@{b}" if b else "")
+        if row.get("ko_source") and table != "quests":
+            return self.source_label(row["ko_source"])
+        return self.source_label(row.get("origin"))
 
     def coord_source(self, k: str, ident: int) -> str | None:
         """NPC 좌표의 출처 표기: entity() 가 고르는 locations 행(같은 순서)의 origin 열."""
