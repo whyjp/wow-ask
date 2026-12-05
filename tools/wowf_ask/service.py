@@ -2286,6 +2286,7 @@ class AskService:
             res = self._apply_local(res, q["locale"] == "koKR", q.get("meta"))  # 빈 값만 로컬로 채움
             if q["locale"] == "koKR":
                 res = autolink.apply(res, self._log_quests(pid, q), {}, limit=REFS_MAX, **self._link_sources(pid, q))
+                res = autolink.drop_ko_missing(res)     # 캐시 뒤 이름 사전이 채워졌을 수 있다
             self._finish(qid, fr.sid, q["intent"], key, slot, t_recv, res, True, has_text="text" in q)
             return
         self.cache_misses += 1
@@ -2787,6 +2788,8 @@ class AskService:
                                  **self._link_sources(pid, q))
         except Exception as e:
             self._say(f"오류: 자동 링크 실패 ({type(e).__name__})", level="warn")
+        if koKR:     # ref 가 한국어 이름을 갖게 된 자리의 '(한국어 이름 미확인)' 병기를 지운다(도구는 로컬 DB 만 본다)
+            res = autolink.drop_ko_missing(res)
         return res if koKR else strip_ko(res)
 
     def _map_index(self) -> dict:

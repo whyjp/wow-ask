@@ -992,3 +992,73 @@ def cleanup(res: dict, ents: dict | None = None) -> dict:
     if conf:
         res["link_conflict"] = (res.get("link_conflict") or []) + conf
     return res
+
+
+# ---------------------------------------------------------------- '(한국어 이름 미확인)' 꼬리 정리 (docs/11 15.3)
+# 도구(local_*)는 로컬 DB 만 봐서 name_ko 가 비면 모델이 '영문(한국어 이름 미확인)'을 쓴다. 서비스는 확정 단계에서 게임이 알려 준 이름
+# 사전(names_ko.json)·퀘스트 로그 제목·로컬 names_ko 로 ref 의 ko 를 채우므로, 링크는 한국어로 보이는데 문구가 병기될 수 있다.
+_KO_MISSING = r"한(?:국어|글)\s*이름\s*미확인"
+_KO_MISSING_WRAP = (rf"(?:\s*[(（\[［]\s*{_KO_MISSING}\s*[)）\]］]"
+                    rf"|\s*{_KO_MISSING}(?=\s*(?:$|[.,;:!?…)\]」』”’·、。，])))")    # 괄호 없는 단독 문구는 문장 끝·문장 부호 앞일 때만
+_TOKEN_KO_MISSING_RE = re.compile(r"(\{([siqg]):(\d{1,12})\})" + _KO_MISSING_WRAP)
+_NAME_BOUND = r"(?<![0-9A-Za-z가-힣_'’\-])"
+
+
+def _ko_names(ents: dict) -> dict:
+    """이름(영어 n 또는 ko, 소문자) → 한국어 이름. 같은 이름에 한국어가 둘 이상이면 뺀다(어느 쪽인지 모른다)."""
+    kos: dict[str, set] = {}
+    for e in ents.values():
+        ko = e.get("ko") if isinstance(e, dict) else None
+        if not isinstance(ko, str) or not ko.strip():
+            continue
+        ko = ko.strip()
+        for nm in (e.get("n"), ko):
+            if isinstance(nm, str) and len(nm.strip()) >= 2:
+                kos.setdefault(nm.strip().lower(), set()).add(ko)
+    return {n: next(iter(s)) for n, s in kos.items() if len(s) == 1}
+
+
+def drop_ko_missing(res: dict) -> dict:
+    """한국어 이름(ko)을 가진 ref 뒤에 붙은 '(한국어 이름 미확인)'을 지운다(res 의 lines 와 report 문자열, 제자리).
+    1) `{g:ID}(한국어 이름 미확인)`: 그 ref 에 ko 가 있을 때만(괄호 종류와 공백, 괄호 없는 단독 문구 포함). ko 가 없으면 그대로 둔다.
+    2) 토큰 없이 쓴 `영문 이름(한국어 이름 미확인)`: 같은 ref 목록에서 그 이름(영어 n 또는 ko)이 한국어 이름 하나로만 정해질 때
+       한국어 이름으로 바꾸고 문구를 지운다. 이름이 겹치거나 ref 에 없으면 그대로 둔다.
+    토큰 `{k:..}` 자체와 `{m:..}` 는 건드리지 않는다. 앞에 이름이나 토큰이 없는 문구(설명하는 문장 속 인용 등)도 그대로 둔다."""
+    ents: dict = {}
+    for r in res.get("refs") or []:
+        if isinstance(r, dict) and r.get("k") and r.get("id") is not None:
+            ents[f"{r['k']}:{r['id']}"] = r
+    for k, e in (res.get("entities_used") or {}).items():
+        if isinstance(e, dict):
+            ents.setdefault(k, e)
+    names = _ko_names(ents)
+    if not names:
+        return res
+    name_re = re.compile(_NAME_BOUND + "(" + "|".join(re.escape(n) for n in sorted(names, key=len, reverse=True)) + ")"
+                         + _KO_MISSING_WRAP, re.IGNORECASE)
+
+    def tok(m):
+        e = ents.get(f"{m.group(2)}:{int(m.group(3))}")
+        return m.group(1) if isinstance(e, dict) and isinstance(e.get("ko"), str) and e["ko"].strip() else m.group(0)
+
+    def fix(s):
+        if not isinstance(s, str) or "미확인" not in s:
+            return s
+        s = _TOKEN_KO_MISSING_RE.sub(tok, s)
+        if "미확인" in s:
+            s = name_re.sub(lambda m: names[m.group(1).lower()], s)
+        return s
+
+    def walk(x):
+        if isinstance(x, str):
+            return fix(x)
+        if isinstance(x, list):
+            return [walk(i) for i in x]
+        if isinstance(x, dict):
+            return {k: walk(v) for k, v in x.items()}
+        return x
+    if res.get("lines"):
+        res["lines"] = [fix(x) for x in res["lines"]]
+    if isinstance(res.get("report"), dict):
+        res["report"] = walk(res["report"])
+    return res
