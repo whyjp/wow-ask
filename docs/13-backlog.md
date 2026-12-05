@@ -208,5 +208,5 @@
 - 확인 뒤 할 일:
   1. 수집이 끝나면 `build --npc-names-apply` 뒤 이름 비어 있는 NPC 수와 `quest_npc` 채움률(2,225/2,253)을 다시 측정한다.
   2. 툴팁이 캐시에 없는 NPC 를 받아오지 못하면 `C_TooltipInfo.GetHyperlink` 와 `TOOLTIP_DATA_UPDATE` 경로를 검토한다(`docs/14` 43.1).
-  3. 배포 경계: 학습·수집한 이름은 공개 데이터 팩에 넣지 않는다(`docs/14` 41.5 의 거를 목록에 `addon-tooltip@` 포함). 생성기에 거르는 단계는 아직 없다.
+  3. 데이터 팩: 학습·수집한 이름은 로컬 UI 에서 확인한 값의 수기 기록으로 보고 데이터 팩에 그대로 들어간다(사용자 결정 2026-12-05, `docs/14` 41.5). 거르는 단계를 두지 않는다.
 - 관련: 개발용 캐시 학습은 `docs/14` 41절과 `tools/wowf_db/client_wdb.py`, 문구 후처리 안전망은 `docs/11` 15.3과 `autolink.drop_ko_missing`.

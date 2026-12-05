@@ -328,6 +328,61 @@ def reset(db_path: Path) -> int:
         con.close()
 
 
+def _fillable(src) -> bool:
+    """apply 가 채우거나 바꿀 수 있는 행의 출처: 빈 칸(src 없음과 값 없음은 호출한 쪽이 본다), forever-db, 이 단계의 채움."""
+    s_ = src or ""
+    return s_.startswith("foreverdb@") or s_.startswith(SOURCE + "@") or s_.startswith(ADDON_SOURCE + "@")
+
+
+def verify(db_path: Path, sidecar: Path | None = None) -> dict:
+    """사이드카 → DB 반영 전 검증 보고(읽기 전용, docs/14 43.6). DB 와 사이드카를 바꾸지 않는다.
+    항목마다: (1) id 가 npcs 에 있는지, (2) 이름(캐시 학습분 포함)이 43.1절 규칙(마크업·기호·길이)을 통과하는지,
+    (3) l10n·wago 값과 다르면 disagree(반영하지 않음), (4) 같은 id 를 다른 이름으로 받은 적이 있으면(alt) conflict.
+    결과: pass(채우거나 바꿀 항목), same(이미 같은 값), disagree, conflict, rejected(사유별) 건수와 id 순 목록."""
+    sidecar = Path(sidecar) if sidecar else sidecar_path_for(db_path)
+    side = read_sidecar(sidecar, strict=False)
+    if "error" in side:
+        return {"error": f"사이드카를 읽지 못함: {side['error']}"}
+    if not Path(db_path).is_file():
+        return {"error": f"DB 없음({Path(db_path).name})"}
+    con = sqlite3.connect(f"file:{Path(db_path).resolve().as_posix()}?mode=ro", uri=True)
+    try:
+        src_col = "ko_source" if "ko_source" in {r[1] for r in con.execute("PRAGMA table_info(npcs)")} else "NULL"
+        cur_rows = {r[0]: (r[1], r[2]) for r in con.execute(f"SELECT id, name_ko, {src_col} FROM npcs")}
+        prev = {}
+        if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='client_wdb_prev'").fetchone():
+            prev = {r[0]: (r[1], r[2]) for r in con.execute("SELECT npc_id, name_ko, ko_source FROM client_wdb_prev")}
+    finally:
+        con.close()
+    passed, same, disagree, conflict, rejects = [], [], [], [], []
+    reasons: dict[str, int] = {}
+    for k in sorted(side["names"], key=int):
+        v, i = side["names"][k], int(k)
+        why = None
+        if i not in cur_rows:
+            why = "unknown_id"
+        else:
+            why = addon_name_check(v["name"], ADDON_NAME_MAX)[0]   # 캐시 학습분도 같은 품질 기준
+        if why:
+            reasons[why] = reasons.get(why, 0) + 1
+            rejects.append([i, why])
+            continue
+        if v.get("alt"):
+            conflict.append([i, v["name"], list(v["alt"])])
+        cur, src = cur_rows[i]
+        if src is not None and (src.startswith(SOURCE + "@") or src.startswith(ADDON_SOURCE + "@")):
+            cur, src = prev.get(i, (None, None))               # 이 단계가 채운 행은 채우기 전 값으로 판단한다(apply 와 같다)
+        if cur == v["name"]:
+            same.append(i)
+        elif cur is None or _fillable(src):
+            passed.append(i)
+        else:
+            disagree.append([i, cur, v["name"], src])
+    return {"sidecar_names": len(side["names"]), "pass": len(passed), "same": len(same), "disagree": len(disagree),
+            "conflict": len(conflict), "rejected": sum(reasons.values()), "reject_reasons": dict(sorted(reasons.items())),
+            "disagree_list": disagree, "conflict_list": conflict, "reject_list": rejects}
+
+
 def apply(db_path: Path, sidecar: Path | None = None, log=print, strict: bool = False) -> dict:
     """사이드카 이름으로 npcs.name_ko 를 채운다. 캐시는 읽지 않는다(배포 경로에서도 불린다).
     먼저 이전 실행이 채운 행을 채우기 전 값으로 되돌린 뒤 다시 판단한다(사이드카에서 지운 id 는 원래 값으로 돌아간다).
@@ -352,11 +407,14 @@ def apply(db_path: Path, sidecar: Path | None = None, log=print, strict: bool = 
             ours = {r[0]: (r[1], r[2]) for r in con.execute("SELECT id, name_ko, ko_source FROM npcs")}
             r = con.execute("SELECT value FROM meta WHERE key='generated_at'").fetchone()
             bid = r[0] if r else None
-            fill, unknown, disagree, replaced = [], 0, [], []
-            for k, v in names.items():
-                i = int(k)
+            fill, unknown, disagree, replaced, rejected = [], 0, [], [], 0
+            for k in sorted(names, key=int):
+                v, i = names[k], int(k)
                 if i not in ours:
                     unknown += 1
+                    continue
+                if addon_name_check(v["name"], ADDON_NAME_MAX)[0]:
+                    rejected += 1                                   # 출처와 관계없이 이름 규칙(43.1)을 통과해야 반영한다(손으로 고친 사이드카 대비)
                     continue
                 cur, src = ours[i]
                 if cur is None or (src or "").startswith("foreverdb@"):
@@ -377,7 +435,7 @@ def apply(db_path: Path, sidecar: Path | None = None, log=print, strict: bool = 
             by_src = {s_: sum(1 for f in fill if f[2].startswith(s_ + "@")) for s_ in SOURCES}
             rep = {"sidecar_names": len(names), "filled": len(fill), "new": new, "replaced_foreverdb": len(replaced),
                    "filled_by_source": by_src,
-                   "unknown_npc_ids": unknown, "disagree": len(disagree),
+                   "unknown_npc_ids": unknown, "disagree": len(disagree), "rejected": rejected,
                    "replaced_sample": replaced[:20], "disagree_sample": disagree[:20]}
             con.execute("INSERT OR REPLACE INTO meta VALUES('client_wdb_report', ?)", (json.dumps(rep, ensure_ascii=False),))
     finally:

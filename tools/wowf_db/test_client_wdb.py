@@ -1,6 +1,7 @@
 """client_wdb.py 시험. 합성 WDB 바이트와 합성 DB만 쓴다. 실제 캐시 사본 시험(RealCacheTest)만 예외로, 캐시가 있을 때
 읽기 전용으로 돈다(게임 폴더에 쓰지 않는다)."""
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -261,6 +262,76 @@ class HarvestApplyTest(unittest.TestCase):
             CW.apply(self.db, None, strict=True, **QUIET)                    # --npc-names 는 실패
 
 
+class VerifyTest(HarvestApplyTest):
+    """반영 전 검증 보고(verify, 읽기 전용)와 재적용 결정성(docs/14 43.6)."""
+
+    def write_vside(self):
+        con = sqlite3.connect(self.db)
+        con.executemany("INSERT INTO npcs VALUES(?, NULL, ?, NULL)", [(5, "Markup"), (6, "Cache Symbol")])
+        con.commit()
+        con.close()
+        tip = {"build": None, "seen": "2026-12-05", "src": "addon-tooltip"}
+        names = {"99": dict(tip, name="없는 NPC"), "5": dict(tip, name="|cffff0000색깔|r"), "4": dict(tip, name="같은 이름"),
+                 "3": dict(tip, name="북극 토끼"), "2": dict(tip, name="새 이름"), "1": dict(tip, name="야전 지휘관 팔란다르", alt=["다른 이름"]),
+                 "6": {"name": "캐시 이름★", "build": 71309, "seen": "2026-12-05"}}       # 캐시 학습분도 이름 규칙을 적용(symbol)
+        self.side.parent.mkdir(parents=True, exist_ok=True)
+        self.side.write_text(json.dumps({"_meta": {}, "names": names}, ensure_ascii=False), encoding="utf-8")   # id 순이 아닌 파일
+
+    def test_verify_report(self):
+        self.write_vside()
+        before = (self.db.read_bytes(), self.side.read_bytes())
+        r = CW.verify(self.db)
+        self.assertEqual(before, (self.db.read_bytes(), self.side.read_bytes()))   # 읽기 전용
+        self.assertEqual((r["sidecar_names"], r["pass"], r["same"], r["disagree"], r["conflict"], r["rejected"]), (7, 2, 1, 1, 1, 3))
+        self.assertEqual(r["reject_reasons"], {"markup": 1, "symbol": 1, "unknown_id": 1})
+        self.assertEqual(r["reject_list"], [[5, "markup"], [6, "symbol"], [99, "unknown_id"]])     # id 순
+        self.assertEqual(r["disagree_list"], [[3, "점박이토끼", "북극 토끼", None]])   # l10n 값과 다름: 반영하지 않음
+        self.assertEqual(r["conflict_list"], [[1, "야전 지휘관 팔란다르", ["다른 이름"]]])
+        self.assertNotIn("character", json.dumps(r))
+        self.assertIn("error", CW.verify(self.d / "none.sqlite"))
+
+    def test_verify_after_apply_is_same_judgement(self):
+        self.write_vside()
+        r0 = CW.verify(self.db)
+        a = CW.apply(self.db, None, **QUIET)
+        self.assertEqual((a["filled"], a["rejected"], a["unknown_npc_ids"], a["disagree"]), (2, 2, 1, 1))   # 규칙 위반 5 는 반영하지 않음
+        self.assertIsNone(dict((i, n) for i, n, _ in dump(self.db)["npcs"])[5])
+        r1 = CW.verify(self.db)                                     # 이미 반영한 DB 에서도 같은 판정
+        self.assertEqual({k: v for k, v in r1.items()}, r0)
+
+    def rows_hash(self, db):
+        con = sqlite3.connect(db)
+        try:
+            h = hashlib.sha256()
+            for q in ("SELECT id, name_ko, ko_source FROM npcs ORDER BY id", "SELECT kind, id, name_ko FROM names_ko ORDER BY kind, id",
+                      "SELECT table_name, row_id, field, final_value, source, policy_id, build_id FROM value_fills ORDER BY row_id, source",
+                      "SELECT npc_id, name_ko, ko_source FROM client_wdb_prev ORDER BY npc_id"):
+                h.update(repr(list(con.execute(q))).encode())
+            return h.hexdigest()
+        finally:
+            con.close()
+
+    def test_rebuild_is_deterministic(self):
+        self.write_vside()
+        base = self.d / "base.sqlite"
+        shutil.copy(self.db, base)
+        CW.apply(self.db, self.side, **QUIET)
+        h1 = self.rows_hash(self.db)
+        CW.apply(self.db, self.side, **QUIET)                       # 같은 DB 에 다시
+        self.assertEqual(self.rows_hash(self.db), h1)
+        other = self.d / "other.sqlite"
+        shutil.copy(base, other)
+        CW.apply(other, self.side, **QUIET)                         # 같은 원본에서 새로
+        self.assertEqual(self.rows_hash(other), h1)
+
+    def test_build_cli_verify(self):
+        self.write_vside()
+        out = io.StringIO()
+        with mock.patch.object(B, "DB_PATH", self.db), contextlib.redirect_stdout(out):
+            self.assertEqual(B.main(["npc-names-verify"]), 0)
+        self.assertEqual(json.loads(out.getvalue())["rejected"], 3)
+
+
 class AddonSourceTest(HarvestApplyTest):
     """애드온 툴팁 수집분(src addon-tooltip, docs/14 43절): 사이드카 병합 검증, 적용, 캐시 학습분과 섞였을 때 되돌리기·재실행."""
 
@@ -474,7 +545,7 @@ class BuildPathTest(unittest.TestCase):
         with mock.patch.object(CW, "harvest", boom), mock.patch.object(CW, "parse_creature_cache", boom):
             out = self.build(npc_names_apply=True, game_root=str(self.root))
         boom.assert_not_called()
-        self.assertEqual(set(out), {"npc_names", "seconds"})
+        self.assertEqual(set(out), {"verify", "npc_names", "seconds"})
         self.assertEqual(out["npc_names"]["sidecar_names"], 1)
         side = CW.sidecar_path_for(self.db)
         side.write_text("{broken", encoding="utf-8")

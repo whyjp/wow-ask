@@ -1843,6 +1843,7 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 - 상태 `data/ask/collect/npc_names_status.json`(건수와 실패 id 목록, 이름 없음), `GET /api/collect/status` 의 `npc_names`, `python -X utf8 tools/wowf_ask/npc_names.py`.
 실패 id 를 다시 요청하려면 서비스를 끄고 `python -X utf8 tools/wowf_ask/npc_names.py --reset-failed`.
 - DB 반영은 서비스가 하지 않는다. `python -X utf8 tools/wowf_db/build.py build --npc-names-apply` 또는 전체 build 가 한다(`docs/14` 43.6).
+반영 전 검증 보고(읽기 전용)는 `python -X utf8 tools/wowf_db/build.py npc-names-verify` 다(`docs/14` 43.6).
 
 ### 43.5 버전 호환
 - 구버전 서비스: `nn` 을 모르므로 제목 수집 관리자가 답하거나(idle) 답하지 않는다. 애드온은 묶음을 받지 못하고 아무것도 조회하지 않는다.

@@ -1474,7 +1474,7 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
 ### 41.1 학습 도구와 배포 경계
 - WDB 파싱은 개발자 PC 에서 이름을 모으는 학습 도구입니다.
 - 배포 빌드와 최종 사용자 PC 는 게임 캐시를 읽지 않습니다.
-학습 결과는 개인용 로컬 빌드의 DB 에만 일반 행으로 들어가고, 공개 데이터 팩에는 넣지 않습니다(41.5).
+학습 결과는 DB 에 일반 행으로 들어가고 데이터 팩에도 그대로 들어갑니다(41.5).
 - 캐시를 읽는 경로는 `build --npc-names` 하나입니다.
 전체 `build`, `build --wago`, `build --foreverdb` 는 사이드카만 적용합니다(`client_wdb.apply`, `client_wdb.reset`).
 - 이 경계는 시험으로 고정합니다(`test_client_wdb.BuildPathTest`: 전체 build 에서 `harvest` 나 캐시 파서가 불리면 실패).
@@ -1545,15 +1545,18 @@ NFD 로 들어온 한글도 NFC 로 바꾼 뒤 판정합니다.
 - 실행 경로: `build --wago` 와 `build --foreverdb` 는 자기 채움 전에 `client_wdb.reset` 으로 사이드카 채움을 되돌리고, 자기 채움 뒤에 다시 적용합니다.
 그래서 세 경로의 NPC 이름 결과가 전체 build 와 같습니다 `[관찰]`(2026-12-05: 전체 build, `--foreverdb`, `--wago`, `--npc-names` 를 차례로 돌려 `npcs(id, name_ko, ko_source)` 와 `value_fills` 해시가 같음).
 
-### 41.5 공개 데이터 팩에서 거를 것
-공개 데이터 팩(`docs/33` R3)은 `docs/25` 6절에 따라 사용자 PC 의 학습·수집값을 넣지 않으므로 아래를 걸러야 합니다.
-지금 생성기에는 거르는 단계가 없습니다.
-- `npcs` 에서 `ko_source LIKE 'client-wdb@%'` 또는 `ko_source LIKE 'addon-tooltip@%'`(43절) 인 행의 `name_ko`, `ko_source`(`client_wdb_prev` 의 값으로 되돌리거나 NULL).
+### 41.5 수집·학습값의 취급
+사용자 결정(2026-12-05): 데이터 팩(`docs/33` R3)을 만들 때 수집·학습값을 거르는 단계를 두지 않습니다.
+이 값들은 로컬 UI(게임 클라이언트 화면)에서 확인한 값의 수기 기록으로 보고 데이터 팩에 그대로 들어갑니다.
+값은 Blizzard 게임 클라이언트에서 읽은 것이고, 와스크는 패키징된 DB 에 대한 데이터 권리를 주장하지 않습니다(사용자 결정 2026-12-05).
+이 결정은 다른 원천의 권리 점검(Leatrix 허락, QuestieDB 혼재, wago)을 대신하지 않습니다(`docs/release-audit.md` 4절).
+데이터 팩에 포함되는 수집값:
+- `npcs` 에서 `ko_source LIKE 'client-wdb@%'`(캐시 학습) 또는 `ko_source LIKE 'addon-tooltip@%'`(애드온 툴팁 수집, 43절) 인 행의 `name_ko`, `ko_source`.
 - `names_ko` 에서 같은 NPC id 의 `name_ko`.
 - `value_fills` 에서 `policy_id='ko_fill_client_wdb'` 인 행.
 - 표 `client_wdb_prev` 와 `meta.client_wdb_report`.
 - 애드온 데이터 `dev/WowfAskData*/Data_*.lua`(`build.addon_rows_db` 가 `npcs`, `names_ko` 에서 만듦).
-- 퀘스트 제목 사이드카(`quest_titles_ko` 표와 그 값으로 바뀐 `quests.name_ko`, `names_ko`)도 같은 이유로 거릅니다.
+- 퀘스트 제목 사이드카 값(`quest_titles_ko` 표와 그 값으로 바뀐 `quests.name_ko`, `names_ko`).
 
 ### 41.6 현재 데이터 `[관찰]` (2026-12-05, 메인 DB 복사본에 적용)
 | 항목 | 값 |
@@ -1741,11 +1744,11 @@ NFD 로 들어온 한글도 NFC 로 바꾼 뒤 판정합니다.
 플레이어, 대상, 파티, 위치, 진행 정보는 읽지도 보내지도 않습니다.
 - 보내는 것은 NPC id 와 이름, 묶음 번호(`cid`), 건수뿐입니다.
 서비스 로그와 상태 파일에는 건수만 남기고 이름은 남기지 않습니다.
-- 받은 이름은 이 PC 의 사이드카 `data/db/collected/npc_names_ko.json` 과 로컬 DB(`data/db/local.sqlite`)에만 들어갑니다(둘 다 git 제외).
-- 공개 데이터 팩에는 넣지 않습니다(`docs/33` R3, `docs/25` 6절의 사용자 PC 학습·수집값 제외).
-41.5절의 거를 목록에 `ko_source LIKE 'addon-tooltip@%'` 를 더했습니다.
+- 받은 이름은 이 PC 의 사이드카 `data/db/collected/npc_names_ko.json` 에 쌓이고 build 때 로컬 DB(`data/db/local.sqlite`)에 들어갑니다(둘 다 git 제외).
+- 수집한 이름은 41.5절에 따라 데이터 팩에 그대로 들어갑니다(거르는 단계를 두지 않습니다).
+사이드카와 상태 파일은 `data/` 아래 로컬 파일이고 저장소에는 넣지 않습니다.
 - 이름은 게임 클라이언트가 보여 주는 게임 데이터입니다.
-41절의 캐시 학습분과 같은 취급(로컬 전용)입니다.
+41절의 캐시 학습분과 같은 취급입니다(41.5절).
 
 ### 43.4 전송 경로(새 채널 없음)
 ```
@@ -1794,6 +1797,13 @@ QuestieDB l10n 과 wago 값은 덮어쓰지 않고 `disagree`(충돌)로 셉니�
 - 되돌리기(`_restore`, `reset`)는 `client-wdb@` 와 `addon-tooltip@` 두 접두를 모두 이 단계의 채움으로 봅니다.
 같은 사이드카로 다시 적용하면 같은 결과가 나옵니다.
 - 요약: `apply` 결과와 `meta.client_wdb_report` 에 `filled_by_source`(`client-wdb`, `addon-tooltip` 건수), `disagree`(충돌), `replaced_foreverdb` 가 있습니다.
+- 반영 전 검증(읽기 전용): `python -X utf8 tools/wowf_db/build.py npc-names-verify` 가 사이드카와 DB 를 바꾸지 않고 항목마다 아래를 봅니다.
+(1) id 가 `npcs` 에 있는지(`unknown_id`), (2) 이름이 43.1절 규칙을 통과하는지(`markup`, `symbol`, `long` 등), (3) QuestieDB l10n·wago 값과 다른지(`disagree`, 반영하지 않음), (4) 같은 id 를 다른 이름으로 받은 적이 있는지(`alt`, `conflict`).
+결과는 `pass`(채우거나 바꿀 항목), `same`(이미 같은 값), `disagree`, `conflict`, `rejected` 와 사유별 건수, id 순 목록입니다.
+`build --npc-names-apply` 도 반영 전에 같은 검사를 하고 결과 건수를 `verify` 로 냅니다.
+`verify` 와 `apply` 는 출처(캐시 학습, 툴팁 수집)와 관계없이 모든 항목에 이름 규칙을 적용하고, 통과하지 못한 항목은 반영하지 않고 `rejected` 로 셉니다(손으로 고친 사이드카 대비).
+메인 DB 사이드카(캐시 학습분 131개)는 모두 규칙을 통과합니다 `[관찰]`(2026-12-05, 복사본: `pass` 7, `same` 122, `disagree` 2).
+- 결정성: 같은 DB 와 같은 사이드카로 다시 적용하면 `npcs`, `names_ko`, `value_fills` 의 행이 같습니다. 적용은 id 순으로 합니다.
 - 명령: `python -X utf8 tools/wowf_db/build.py build --npc-names-apply` 는 사이드카만 적용하고 캐시를 읽지 않습니다(배포 후에도 쓰는 경로).
 전체 build 도 같은 적용을 합니다.
 `--npc-names` 는 지금처럼 캐시 학습(개발자 PC)과 적용을 함께 합니다.
@@ -1802,6 +1812,7 @@ QuestieDB l10n 과 wago 값은 덮어쓰지 않고 `disagree`(충돌)로 셉니�
 ### 43.7 시험
 - 애드온 `run_tests.py --only npc_names`: 승인 전 CP 에 `nn` 없음, 승인 전 묶음 거부(`off`)와 조회 없음, `start` 없는 `yes` 와 60초 지난 `yes` 무효, 지연 이름(2회째 도착), 자리표시·영어·긴 이름·마크업·없는 id 를 보내지 않음과 시도 횟수, 이름 규칙(마크업·이모지·기호 거부, DB 에 있는 기호 모양 허용, 40자), 틱당 조회 상한(기본 2, `rate 1` 이면 1, 저장값 `npcRate=100` 이면 기본값), 다음 묶음 자동 이어받기와 다시 준 id 재조회(`skip=0`), 수집 루틴 오류가 `why=error` 로 묶음만 끝냄, 제목 수집을 끈 채 NPC 수집만 켠 CP(`nn=1`, `qc=0`)와 이름 전송, 수집 NAMES 뒤에 pump 없음, 새 전역은 스캔 툴팁 둘뿐, 전투·질문 중 정지와 재개, `stop` 중지와 다시 켜서 재개, `/reload` 뒤 켜짐 유지와 자동 CP 의 `nn=1`, 묶음 형식 검증(빈 목록, 0, 소수, 501개, 범위 밖), 툴팁을 만들 수 없을 때 `why=api`, 한국어 클라이언트가 아니면 `why=locale`, 서비스 무응답으로 CP 가 멈춘 세션에서도 `yes` 가 다시 묻기, `probe` 가 보내지 않음, `probe` 의 틱당 상한·전투·질문 중 정지·총 조회 수, 수집 중 `probe` 거부, `probe` 중 CP 없음.
 - 서비스 `tools/wowf_ask/test_npc_names.py`: 대상 순서, `nn` 없는 CP 무응답, 500개 묶음과 질문 우선, 이름 검증과 사이드카 반영, 실패 id 기록, 중간에 멈춘 묶음과 빠진 프레임의 되돌림, 리로드와 잃은 done, 깨진 사이드카 보존, 이름 사전 옮기기(사이드카에 없는 id 만, 29자), 실패 id 비우기(`--reset-failed`), 로그·상태 파일에 이름 없음, 서비스 통합(CP → 슬롯, 수집 NAMES 는 이름 사전 제외, `qc=0` 이면 제목 요청 없음), `skip` 이 있는 묶음을 실패로 세지 않음, DB 가 없거나 깨졌을 때 `nnd` 없이 다시 묻게 함, 학습·수집 프레임의 길이 상한, id 상한.
+- `tools/wowf_db/test_client_wdb.py` `VerifyTest`: 검증 보고의 항목별 판정(통과, 동일, l10n·wago 충돌, `alt` 충돌, 없는 id, 이름 규칙 거부), DB·사이드카를 바꾸지 않음, 목록의 id 순 정렬, 같은 입력으로 다시 적용했을 때 행 해시 동일, 규칙을 어긴 툴팁 항목을 `apply` 가 반영하지 않음.
 - `tools/wowf_db/test_client_wdb.py` `AddonSourceTest`: `merge_addon` 검증(마크업·기호 거부, DB 이름 모양 허용, `alt`), 깨진 사이드카, 툴팁 출처 적용, 두 출처가 섞였을 때 재실행 동일과 `reset`, 출처 간 충돌, 캐시 학습이 툴팁 항목을 보존, 사이드카의 자리표시 거부.
 `BuildPathTest.test_npc_names_apply_never_reads_cache`: `--npc-names-apply` 가 캐시를 읽지 않고 깨진 사이드카면 종료 코드 2.
 

@@ -1563,6 +1563,8 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         out["seconds"] = round(time.time() - t0, 1)
         return out
     if npc_names_apply:
+        ver = CW.verify(db_path)                                   # 반영 전 검증(읽기 전용, docs/14 43.6). 건수만 낸다
+        out["verify"] = {k: v for k, v in ver.items() if not k.endswith("_list")}
         out["npc_names"] = CW.apply(db_path, CW.sidecar_path_for(db_path), log, strict=True)
         out["seconds"] = round(time.time() - t0, 1)
         return out
@@ -1918,6 +1920,7 @@ def main(argv=None) -> int:
     sub.add_parser("validate", help="교차 검증(value_conflicts) 다시 계산해 규칙별 상태와 예시 출력(DB 를 쓰지 않음)")
     sub.add_parser("overrides", help="override 감사 표 요약, 정책 검사, 의심 목록(suspect_client_value) 상위 20")
     sub.add_parser("stats")
+    sub.add_parser("npc-names-verify", help="NPC 이름 사이드카 → DB 반영 전 검증 보고(읽기 전용: 없는 id, 이름 규칙, l10n·wago 충돌, 같은 id 충돌, docs/14 43.6)")
     a = ap.parse_args(argv)
     try:
         if a.cmd == "build":
@@ -1931,6 +1934,10 @@ def main(argv=None) -> int:
             r = cmd_overrides()
             print(json.dumps(r, ensure_ascii=False, indent=1))
             return 0 if r["ok"] else 1
+        elif a.cmd == "npc-names-verify":
+            r = CW.verify(DB_PATH)
+            print(json.dumps(r, ensure_ascii=False, indent=1))
+            return 2 if "error" in r else 0
         elif a.cmd == "check":
             ok, msgs = cmd_check()
             print("\n".join(msgs))
