@@ -319,11 +319,19 @@ class PartialFields:
         return any(k in self.order for k in ("report", "sources"))
 
 
+DEMOTABLE_CONF = ("mid", "high")
+
+
+def lacks_evidence(conf, tool_calls: int, prefetch_ok: int = 0) -> bool:
+    """계약 22 안전장치의 규칙 하나: 도구 호출도 사전 조회 성공도 없는데 conf 가 mid/high 면 근거 없는 단정이다.
+    입력을 어떻게 세는지는 호출하는 쪽의 몫이다(러너는 tool_counts 와 prefetch.n_ok, 서비스는 진행 이벤트 수)."""
+    return conf in DEMOTABLE_CONF and not tool_calls and not prefetch_ok
+
+
 def demote_conf(res: dict) -> dict:
-    """계약 22 안전장치: 도구 증거가 없는데(모델 도구 호출 0번, 사전 조회 성공 0건) conf 가 mid/high 면 low 로 강등하고
-    conf_demoted=True 를 단다. tool_counts 가 없으면(비스트리밍 경로) 판단하지 않는다."""
+    """도구 증거가 없는 답(모델 도구 호출 0번, 사전 조회 성공 0건)의 conf 를 low 로 강등하고 conf_demoted=True 를 단다.
+    tool_counts 가 없으면(비스트리밍 경로) 판단하지 않는다."""
     pre = (res.get("prefetch") or {}).get("n_ok") or 0
-    if res.get("ok") and isinstance(res.get("tool_counts"), dict) and not sum(res["tool_counts"].values()) \
-            and not pre and res.get("conf") in ("mid", "high"):
+    if res.get("ok") and isinstance(res.get("tool_counts"), dict) and lacks_evidence(res.get("conf"), sum(res["tool_counts"].values()), pre):
         res["conf_from"], res["conf"], res["conf_demoted"] = res["conf"], "low", True
     return res

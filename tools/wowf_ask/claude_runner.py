@@ -92,7 +92,8 @@ try:   # 실행기 어댑터(Claude CLI)와 정규 이벤트 → 화면 이벤�
         parse_final,
         accept_rejected,
         PartialFields,
-        demote_conf)
+        demote_conf,
+        lacks_evidence)
     from entities import (  # noqa: F401
         _B_CLOSE,
         _B_OPEN,
@@ -186,7 +187,8 @@ except ImportError:  # pragma: no cover
         parse_final,
         accept_rejected,
         PartialFields,
-        demote_conf)
+        demote_conf,
+        lacks_evidence)
     from .entities import (  # noqa: F401
         _B_CLOSE,
         _B_OPEN,
