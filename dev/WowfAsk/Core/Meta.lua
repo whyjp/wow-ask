@@ -98,15 +98,20 @@ local function isCont(s, i)
   return c ~= nil and c >= 0x80 and c < 0xC0
 end
 
--- 두 글의 공통 앞부분·뒷부분 바이트 수(UTF-8 글자 경계에 맞춤). p + q 는 짧은 글 길이를 넘지 않는다
+-- i 번째 바이트가 글자 가운데인가: UTF-8 연속 바이트이거나 `||`(친 `|` 한 글자)의 둘째 `|`
+local function midChar(s, i)
+  return isCont(s, i) or (string.byte(s, i) == 124 and escaped(s, i))
+end
+
+-- 두 글의 공통 앞부분·뒷부분 바이트 수(UTF-8 글자와 `||` 경계에 맞춤). p + q 는 짧은 글 길이를 넘지 않는다
 function A.TextDiff(a, b)
   local la, lb = string.len(a), string.len(b)
   local p = 0
   while p < la and p < lb and string.byte(a, p + 1) == string.byte(b, p + 1) do p = p + 1 end
-  while p > 0 and (isCont(a, p + 1) or isCont(b, p + 1)) do p = p - 1 end
+  while p > 0 and (midChar(a, p + 1) or midChar(b, p + 1)) do p = p - 1 end
   local q, lim = 0, math.min(la, lb) - p
   while q < lim and string.byte(a, la - q) == string.byte(b, lb - q) do q = q + 1 end
-  while q > 0 and isCont(a, la - q + 1) do q = q - 1 end
+  while q > 0 and midChar(a, la - q + 1) do q = q - 1 end   -- 뒷부분은 직전 글 기준(지금 글의 깨진 링크 끝 `|` 와 `||` 가 붙으면 짝을 잘못 센다)
   return p, q
 end
 
@@ -142,23 +147,48 @@ local function linkParts(l)
   return string.match(l, "|H([^|]*)|h"), string.match(l, "|h(%[[^|]*%])|h")
 end
 
--- 새로 들어간 글(ins)의 링크 중 빠진 글(rem)의 링크와 데이터나 이름이 같은데 원문이 다른 것(고쳐진 링크)이 있는가
+-- 새로 들어간 글(ins)의 링크 중 빠진 글(rem)의 링크와 데이터나 이름이 같은데 원문이 다른 것(고쳐진 링크)이 있는가.
+-- 원문이 그대로 같은 링크는 먼저 하나씩 짝지어 빼고(다중집합), 남은 링크끼리만 비교한다
 local function editedLink(ins, rem)
   local old = {}
   for _, sp in ipairs(A.InputLinkSpans(rem)) do old[#old + 1] = string.sub(rem, sp[1], sp[2]) end
   if #old == 0 then return false end
+  local new = {}
   for _, sp in ipairs(A.InputLinkSpans(ins)) do
-    local l = string.sub(ins, sp[1], sp[2])
+    local l, hit = string.sub(ins, sp[1], sp[2]), false
+    for k = #old, 1, -1 do if old[k] == l then table.remove(old, k); hit = true; break end end
+    if not hit then new[#new + 1] = l end
+  end
+  for _, l in ipairs(new) do
     local d, t = linkParts(l)
-    local same, near = false, false
     for _, o in ipairs(old) do
-      if o == l then same = true end
       local od, ot = linkParts(o)
-      if od == d or ot == t then near = true end
+      if od == d or ot == t then return true end
     end
-    if near and not same then return true end
   end
   return false
+end
+
+-- 대체 경로에서 새로 들어간 글(cur 의 i..j 바이트)을 고른다: cur 의 링크와 일부만 겹치는 바이트(링크 조각)는 그 링크째 버리고,
+-- 통째로 든 링크와 링크 밖 글만 남긴다. 남은 글의 짝 없는 `|` 도 버린다(`||` 는 친 글자라 둔다). 반환: 글, 버린 것이 있었는지
+local function insKeep(cur, i, j)
+  local ins = string.sub(cur, i, j)
+  local drop = {}
+  for _, sp in ipairs(A.InputLinkSpans(cur)) do
+    local s, e = sp[1], sp[2]
+    if s <= j and e >= i and not (s >= i and e <= j) then drop[#drop + 1] = { math.max(s, i) - i + 1, math.min(e, j) - i + 1 } end
+  end
+  for k = #drop, 1, -1 do ins = string.sub(ins, 1, drop[k][1] - 1) .. string.sub(ins, drop[k][2] + 1) end
+  local function lone(t) return (string.gsub((string.gsub((string.gsub(t, "||", "\1")), "|", "")), "\1", "||")) end
+  local out, pos = {}, 1
+  for _, sp in ipairs(A.InputLinkSpans(ins)) do
+    out[#out + 1] = lone(string.sub(ins, pos, sp[1] - 1))
+    out[#out + 1] = string.sub(ins, sp[1], sp[2])
+    pos = sp[2] + 1
+  end
+  out[#out + 1] = lone(string.sub(ins, pos))
+  local res = table.concat(out)
+  return res, res ~= string.sub(cur, i, j)
 end
 
 -- 입력줄 정리(OnTextChanged 마다 직전 글 prev 와 지금 글 cur 를 비교). 고칠 것이 없으면 nil, 있으면 새 글과 새 커서(문자 수).
@@ -183,6 +213,7 @@ function A.InputRepair(prev, cur, maxChars)
   else
     rs, re = p + 1, la - q                               -- prev 에서 빠진 바이트 구간(re < rs 면 빈 구간: 끼워 넣기만)
     ins = string.sub(cur, p + 1, lb - q)
+    if re >= rs and ins ~= "" then ins, changed = insKeep(cur, p + 1, lb - q) end
     for _, sp in ipairs(A.InputLinkSpans(prev)) do
       local s, e = sp[1], sp[2]
       if re >= rs then
