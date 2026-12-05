@@ -10,7 +10,7 @@ local call, makeText, makeFrame, makeButton, setEnabled, ago, FONT_SMALL = K.cal
 -- 가림막, ESC, 닫기 버튼은 설정 창이 맡는다(기억 탭은 설정 창의 탭으로만 열린다. 바깥 버튼은 없다).
 ---------------------------------------------------------------------------
 local MEM_ROW = 22   -- 행 간격(체크 상자 22). 최소 창 높이(520)에서 탭 줄 36 + 본문이 창 안에 들어가도록 줄였다
-local MEM_THREAD_H = 66   -- 대화 기억/대화 구분 전송 줄 + 안내 두 줄
+local MEM_THREAD_H = 80   -- 대화 기억/대화 구분 전송 줄 + 안내 네 줄
 function A.BuildMemoryTab(body)
   if U.mem then return U.memH end
   if not body or not A.STATE_CATS then return nil end
@@ -91,7 +91,7 @@ function A.BuildMemoryTab(body)
   call(U.threadMemNote, "SetPoint", "BOTTOMLEFT", p, "BOTTOMLEFT", 12, 70)
   call(U.threadMemNote, "SetWidth", pw - 24)
   call(U.threadMemNote, "SetWordWrap", true)
-  call(U.threadMemNote, "SetText", "켜면 같은 대화의 최근 4턴(질문은 앞 200자, 답은 앞 400자까지 자른 원문)이 답변 생성을 위해 전송되고, 대화는 최근 사용한 " .. A.THREAD_MAX .. "개만 이 PC에 최대 30일 저장됩니다. 원격 저장소로 올리지 않습니다.")
+  call(U.threadMemNote, "SetText", "켜면 같은 대화의 최근 4턴(질문은 앞 200자, 답은 앞 400자까지 자른 원문)과 더 앞선 턴의 요지(질문 앞 60자씩, 최대 10줄), 언급된 대상 목록, 답하지 못한 질문이 답변 생성을 위해 전송되고, 대화는 최근 사용한 " .. A.THREAD_MAX .. "개만 이 PC에 최대 30일 저장됩니다. 원격 저장소로 올리지 않습니다.")
   return ph
 end
 

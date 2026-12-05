@@ -201,6 +201,10 @@ class PagesCase(unittest.TestCase):
                     if re.search(r"(?:e\.g|i\.e|vs|No|Fig)$", pre):
                         continue
                     bad.append(f"{lang}: {node[max(0, m.start() - 30):m.end() + 20]!r}")
+                # 문장 끝(다, 요 + 마침표) 바로 뒤에 코드(<code>)로 시작하는 문장이 이어지면 거기서도 줄을 바꾼다(글자 덩어리가 공백으로 끝나 위 검사가 못 잡는다)
+                nxt = toks[i + 1] if i + 1 < len(toks) else ""
+                if lang == "ko" and re.search(r"[다요]\.[ 	]+$", t) and re.match(r"<code[\s>]", nxt, re.I):
+                    bad.append(f"{lang}: 코드로 시작하는 다음 문장이 같은 줄에 있다 {t[-30:]!r}")
                 # 굵은 글씨가 문장이면 그 뒤에서 줄을 바꾼다
                 if re.match(r"</b\s*>", prev, re.I) and i >= 2 and bs.is_bold_sentence(toks[i - 2], lang == "ko")                         and t[:1].isspace():
                     bad.append(f"{lang}: 굵은 문장 뒤에 줄바꿈이 없다 {toks[i - 2][:40]!r}")

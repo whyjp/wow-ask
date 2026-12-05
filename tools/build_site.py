@@ -86,7 +86,12 @@ def sentence_breaks(text, ko):
             if m.end() == len(t) and (nxt.startswith("</") or nxt.lower().startswith("<br")):
                 return m.group(0)
             return ".<br>" + chr(10)
-        out.append(pat.sub(rp, t))
+        t = pat.sub(rp, t)
+        # 글자 덩어리가 문장 끝(다, 요 + 마침표)과 공백으로 끝나고 바로 다음이 코드(<code>)로 시작하는 새 문장이면 거기서도 줄을 바꾼다
+        # (정규식은 뒤따르는 글자를 보므로 태그가 오면 문장 끝을 못 찾는다. 라벨 끝 마침표("끄기.")는 문장으로 보지 않는다)
+        if ko and re.search(r"[다요]\.\s+$", t) and re.match(r"<code[\s>]", nxt, re.I):
+            t = re.sub(r"\s+$", "", t) + "<br>" + chr(10)
+        out.append(t)
     return "".join(out)
 
 

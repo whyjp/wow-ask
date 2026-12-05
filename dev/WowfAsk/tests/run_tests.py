@@ -5133,7 +5133,7 @@ def sc_thread_memory():
     A(m).ToggleSettings("memory")
     check("thread_memory: 기억 패널 '대화 기억'/'대화 구분 전송' 체크(켜짐) + 보관 안내",
           u.threadMemCheck._checked is True and u.sendTidCheck._checked is True and text(u.threadMemLabel) == "대화 기억"
-          and text(u.threadMemNote) == "켜면 같은 대화의 최근 4턴(질문은 앞 200자, 답은 앞 400자까지 자른 원문)이 답변 생성을 위해 전송되고, 대화는 최근 사용한 15개만 이 PC에 최대 30일 저장됩니다. 원격 저장소로 올리지 않습니다.")
+          and text(u.threadMemNote) == "켜면 같은 대화의 최근 4턴(질문은 앞 200자, 답은 앞 400자까지 자른 원문)과 더 앞선 턴의 요지(질문 앞 60자씩, 최대 10줄), 언급된 대상 목록, 답하지 못한 질문이 답변 생성을 위해 전송되고, 대화는 최근 사용한 15개만 이 PC에 최대 30일 저장됩니다. 원격 저장소로 올리지 않습니다.")
     check("thread_memory: 패널 층 표 일치", not z_table_errors(m), str(z_table_errors(m)[:3]))
     u.threadMemCheck.Click(u.threadMemCheck)
     A(m).ToggleSettings("memory")
@@ -7234,7 +7234,16 @@ def sc_settings_tabs():
           all(36 + t.h <= mn for t in tabs) and all(36 + t.h <= u.h - 64 for t in tabs), str([(U(t.id), 36 + t.h, mn) for t in tabs]))
     # 기억 탭 아래 줄(보내기, 대화 기억 체크, 안내)이 마지막 카테고리 줄 아래에 있다(겹침 없음)
     last_y = max(-r.check._point[5] for r in lua_list(u.memRows)) + 22
-    check("settings_tabs: 기억 탭 - 마지막 카테고리 줄 아래에 아래 줄 영역(대화 기억 안내 위쪽)이 시작", last_y <= u.memH - 112, str((last_y, u.memH)))
+    check("settings_tabs: 기억 탭 - 마지막 카테고리 줄 아래에 아래 줄 영역(대화 기억 안내 위쪽)이 시작", last_y <= u.memH - 126, str((last_y, u.memH)))
+    # 대화 기억 안내(아래에서 70 위에 붙은 글): 줄 수가 네 줄 이내이고, 늘어난 글 위쪽이 마지막 카테고리 줄 아래에 머문다(두 글꼴)
+    note_fit = []
+    for font in ("wask", "game"):
+        m.slash("font " + font)
+        n_h = int(m.lua.eval("WowfAsk.ui.threadMemNote:GetStringHeight()"))
+        note_fit.append((font, n_h, 70 + n_h, u.memH - last_y))
+    m.slash("font wask")
+    check("settings_tabs: 기억 탭 - 대화 기억 안내(요지, 대상 목록, 미해결 포함)가 네 줄 이내로 마지막 카테고리 줄과 겹치지 않는다(두 글꼴)",
+          all(h <= 4 * 16 and bottom_plus_h <= room for _, h, bottom_plus_h, room in note_fit) and len(note_fit) == 2, str(note_fit))
     # 기본 탭 레이아웃: 버튼이 본문 폭 안, 서로 겹치지 않고, 아래쪽이 닫기 줄 위(얼라이언스/호드 모두)
     bad = []
     for race, fac in (("Human", "Alliance"), ("Orc", "Horde")):
