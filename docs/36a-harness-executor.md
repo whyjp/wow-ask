@@ -1,0 +1,351 @@
+# 36a. 하네스 코어와 실행기 어댑터 분리 설계 (36 부록)
+
+## 문서 정보
+- 상위 문서: [36-public-beta-plan](36-public-beta-plan.md) 2절. 작성 2026-12-05. 상태: **설계안, 컨펌 대기**. 코드 변경 없음.
+- 근거: 하네스 결합도 분석 보고서(이하 HN, 36의 9절에 위치), `docs/21-providers.md`, `docs/results/providers/event-mapping.md`, 코드 직접 확인(기준 커밋 `9e342c7`, 줄 번호는 이 커밋의 `tools/wowf_ask/` 기준).
+- 표기: `[관찰]` 이 문서 작성 중 코드나 명령으로 확인, `[관찰 HN]` 보고서가 확인, `[인용]` 문서 근거, `[추정]`, `[미검증]`, `[설계 판단]` 근거 자료 없이 내린 설계 선택.
+- 이 부록이 답하는 질문: 로그인 방식과 모델 제공자가 늘어도 하네스 로직을 한 벌로 유지하려면 경계를 어디에 두고, 어떤 순서로 옮기며, 무엇으로 동작 불변을 증명하는가.
+
+## 1. 현재 상태
+
+| 사실 | 근거 |
+|---|---|
+| 제공자 추상화는 코드에 없다. `providers/`, `agent_loop.py` 가 없고 설계만 `docs/21` 에 있다 | `[관찰 HN 3]` |
+| 에이전트 루프(도구 결정과 반복, MCP stdio 자식 기동)는 Claude CLI 가 소유한다. 하네스가 도구를 직접 실행하는 곳은 사전 조회 하나다(`prefetch.py:770-779`, 서버 객체의 `handle(tools/call)` 을 프로세스 안에서 호출) | `[관찰 HN 4]`, `[관찰]` |
+| 결합이 몰린 곳은 `claude_runner.ask_stream` 의 원시 루프(1954-2054)다. Claude stream-json 해석과 하네스 동작(harvest, `tool_events`, `on_lines`, `accept_rejected`, wowdb 기록)이 같은 줄에 섞여 있다 | `[관찰 HN 2.2]`, `[관찰]` |
+| `claude_runner.py` 는 2,485줄이고, 범위 합산으로 하네스 약 1,600줄, 실행기 약 800~900줄이다 | `[관찰]` 줄 수, `[추정 HN 8.3]` 비율 |
+| `service.py` 는 정규화된 이벤트만 받는다. 다만 도구 이름 문자열(`StructuredOutput`, `mcp__…`)과 `meta.total_cost_usd` 키에 의존한다 | `[관찰 HN 2.3]` |
+| 자식 프로세스 환경은 `os.environ` 전체 복사에 `MCP_TOOL_TIMEOUT` 만 더한다(`claude_env`, 2363-2368). docs/22 I6 의 허용 목록은 구현돼 있지 않다 | `[관찰]` |
+| 멈춤 판정 뒤 종료는 `proc.kill()`(1923-1933), 결과 반환 뒤 정리는 `taskkill /T /F`(`kill_tree`, 1709-1729)다. Job Object 는 쓰지 않는다 | `[관찰]` |
+| 플랜·구독 한도·로그인 만료 처리는 0줄이다. 이런 오류는 `is_error`/`subtype` 또는 `no result (exit N)` 로 떨어져 salvage 나 폴백을 탄다 | `[관찰 HN 2.4]` |
+| 시험 자산: `test_*.py` 106개, 그중 42개가 `claude_runner` 를 언급한다. argv 문자열을 검사하는 파일이 15개다 | `[관찰 HN 7]`, 파일 수는 `[관찰]` |
+
+## 2. 계층과 의존 방향
+
+```
+게임 로그 Q 프레임 ─▶ service: 접수·검증·답 캐시·큐·진행 표시·후처리·슬롯·비용
+                          │ (질문, 맥락)                         ▲ (답, 증거, 계측)
+                          ▼                                      │
+        하네스 실행부: 분류(categories) → 사전 조회(prefetch) → 프롬프트 조립 → 도구 허용 목록 선택
+                       → 정규 이벤트 소비(워치독, 증거 수집, 줄 선전달) → 결과 정리(parse, conf 강등)
+                          │ RunRequest                            ▲ 정규 이벤트, RunResult
+══════════════════════════╪═══════════════════════════════════════╪══════════ 경계 1 (Executor)
+                          ▼                                      │
+        실행기 어댑터(경로마다 하나)
+          CLI 소유 루프:    ClaudeCliExecutor · CodexCliExecutor · AgyCliExecutor
+          하네스 소유 루프: LoopExecutor(ToolLoop + ModelTransport)   ← 실험 경로에만
+                          │ 실행 준비 확인, 자격 임대                ▲ 준비됨 / 오류 분류
+══════════════════════════╪═══════════════════════════════════════╪══════════ 경계 2 (connect)
+                          ▼                                      │
+        로그인·자격 증명: RouteRegistry · PolicyGate · AuthProvider(cli_owned | oauth_pkce) · Vault
+```
+
+의존 규칙 `[설계 판단]`:
+
+1. 하네스는 `Executor` 프로토콜과 정규 이벤트만 안다. CLI 인자, 원시 이벤트 형식, 인증 주소, 토큰을 모른다.
+2. 실행기는 하네스 모듈(`categories`, `grounding`, `prefetch`, `service`)을 import 하지 않는다. 시험으로 고정한다(실행기 패키지의 import 목록 검사).
+3. 로그인 계층은 실행기와 분리한다(실행과 로그인은 수명과 보안 요구가 다르다, docs/22 4.1). 실행기는 "실행해도 되는가"와, 실험 경로에 한해 단명 토큰만 받는다.
+4. 하네스 시험은 가짜 실행기로 돈다. 실행기 시험은 녹화한 원시 출력으로 돈다. 두 시험이 서로의 형식을 알 필요가 없어야 한다.
+
+사용자 결정 5(36의 1절)의 "하네스 로직 한 벌"은 경계 1 위쪽 전부를 뜻한다. 경로가 늘 때 새로 쓰는 것은 경계 1 아래의 어댑터 파일 하나와 경계 2 아래의 인증 파일 하나다.
+
+## 3. 실행기 인터페이스
+
+Python 스케치다. 이름과 필드는 구현 때 확정한다. docs/21 4.2 의 `AgentProvider.run` 을 출발점으로 하되 로그인을 떼고(36b), 필드를 실제로 쓰는 것만 남겼다.
+
+```python
+# executors/base.py
+@dataclass(frozen=True)
+class McpServer:
+    name: str                  # wowlocal, wowwiki, wowfstate, wowgame, wowdb
+    command: str
+    args: tuple[str, ...]
+
+@dataclass(frozen=True)
+class RunRequest:
+    system: str                # 하네스가 조립한 시스템 프롬프트. 실행기는 바이트를 바꾸지 않는다
+    prompt: str                # [캐릭터]·[질문]·사전 조회 블록·스레드 블록
+    tools: tuple[str, ...]     # 정규 도구 이름 허용 목록(mcp__<서버>__<도구>, WebSearch, WebFetch)
+    mcp_servers: tuple[McpServer, ...]
+    schema: dict | None        # SCHEMA / FAST_SCHEMA / SALVAGE_SCHEMA / VERIFY_SCHEMA
+    model: str | None          # 설정의 모델 id. None 이면 경로 기본값
+    tier: str                  # deep | fast | salvage | verify
+    max_turns: int | None
+    budget_usd: float | None
+    hard_cap_s: float          # 하드 상한(지금의 timeout)
+    tool_timeout_s: float      # 도구 호출 한도(지금 MCP_TOOL_TIMEOUT 18초)
+    workdir: Path              # 빈 작업 폴더(지금 sandbox_dir())
+
+class CancelToken:             # 하네스(워치독, 서비스)가 끊고 실행기가 듣는다
+    def cancel(self, reason: str) -> None: ...
+    def on_cancel(self, fn: Callable[[str], None]) -> None: ...
+
+@dataclass(frozen=True)
+class Usage:                   # 제공자가 보고하지 않은 값은 None(0 으로 채우지 않는다)
+    input_tokens: int | None
+    cached_input_tokens: int | None
+    cache_write_tokens: int | None
+    output_tokens: int | None
+    reasoning_tokens: int | None
+
+@dataclass
+class RunResult:
+    end: str                   # completed | cancelled | error
+    data: dict | None          # 스키마 답 원본(정리 전). 없으면 text
+    text: str | None
+    error: "ErrorInfo | None"  # 36b 8절의 분류 + 짧은 사유(마스킹됨)
+    usage: Usage | None
+    cost_usd: float | None     # 제공자가 보고할 때만. 없으면 하네스가 단가표로 환산
+    turns: int | None
+    ms: int | None
+    extras: dict               # 어댑터 계측(init_ms, MCP 서버 상태, 종료 정보). 하네스는 해석하지 않고 timing 에 싣는다
+
+class Executor(Protocol):
+    route_id: str
+    caps: "Capabilities"       # 6절
+    def run(self, req: RunRequest, emit: Callable[[dict], None], cancel: CancelToken) -> RunResult: ...
+```
+
+- 멈춤과 시간 초과는 하네스가 판정한다. 워치독이 `cancel.cancel("stalled")` 또는 `"hard_cap"` 을 부르고, 실행기는 `end="cancelled"` 로 돌아오며, 하네스가 지금과 같은 `error: "stalled" | "timeout"` 과 `stalled{tool, phase, waited_s, limit_s}` 를 만든다. 실행기는 "왜 끊겼는지"를 해석하지 않는다.
+- `run` 은 호출 스레드를 막는 계약이다(지금의 `ask_stream` 과 같다). 종료 이벤트 `final` 은 정확히 한 번 낸다(사용자 설계 문서 5절의 "terminal event 는 정확히 한 번"을 그대로 따른다).
+- 시험 주입 지점(`popen`, `runner`, `clock`, `proc_holder`, `watch_poll`)은 `claude_runner` 파사드 시그니처에 남기고 실행기 생성자로 전달한다(docs/21 4.9).
+
+### 3.1 정규 이벤트
+
+`docs/results/providers/event-mapping.md` 2절의 정규 이벤트 8종을 그대로 쓰고 두 가지를 더한다.
+
+| 이벤트 | 필드 | 내는 쪽 | 하네스 소비처 |
+|---|---|---|---|
+| `session` | `model`, `n_tools` | 실행기 | 워치독 시계, 계측 |
+| `tool_start` | `id`, `name`(정규 이름), `input`, `batch` | 실행기(CLI 소유) 또는 ToolLoop(하네스 소유) | 워치독 진행 중 집합, `tool_counts`, wowdb 시작 시각, 진행 단계 |
+| `tool_end` | `id`, `name`, `ok`, `body`, `body_kind`(`full`/`summary`/`none`) | 같음 | `tool_events`(salvage·근거 검증 증거), harvest, 확인된 사실, wowdb 기록 |
+| `text` | `text` | 실행기 | 진행 표시 |
+| `thinking` | 없음 | 실행기 | 워치독 시계 |
+| `partial` | `delta`(구조화 답 JSON 조각) | 실행기 | `PartialFields` → lines 선전달 |
+| `heartbeat` | 없음 | 실행기 | 워치독 시계 |
+| `final` | `RunResult` 요약 | 실행기 | 결과 조립 |
+| `schema_reject` (추가) | `kind`, `input`(거부된 시도의 입력) | Claude 어댑터만 | 하네스의 `accept_rejected` 판정. 확정하면 `cancel` 로 CLI 의 재작성을 끊는다 |
+| `mark` (추가) | `name`(`spawn`, `first_output`, `compose_start`) | 실행기 | 파이프라인 화면의 시점 표시 |
+
+- `schema_reject` 를 따로 둔 이유: "거부된 시도를 답으로 확정할지"는 답의 유효성을 아는 하네스의 정책이고(`accept_rejected`, 2181-2208), "거부를 감지하고 프로세스를 끊는 것"은 Claude CLI 의 `StructuredOutput` 재시도에 묶인 기전이다. 지금은 둘이 2015-2023 에 섞여 있다 `[관찰]`.
+- `stall_candidate`, `stall_clear` 는 하네스의 워치독 스레드가 만드는 대시보드용 이벤트라 실행기 이벤트가 아니다 `[관찰 1934-1943]`.
+- 대시보드로 가는 이벤트 모양(`init`, `tool_use`, `tool_result`, `text`, `thinking`, `result`)은 정규 이벤트에서 **파생**한다. 모양이 지금과 같아야 `progress.py`, `grounding.py`, `service.py` 와 시험이 그대로 돈다(4절).
+- 사용자 설계 문서 9절의 이벤트(`started`, `text_delta`, `tool_call_delta`, `tool_call_ready`, `usage`, `warning`, `completed`, `failed`, `cancelled`)는 "모델 호출 한 번"의 이벤트다. 이 설계에서는 5절의 `ModelTransport` 안쪽에서만 쓴다. 하네스가 필요한 것은 도구의 **실행 결과**(본문)인데 그 이벤트 집합에는 결과가 없기 때문이다(36의 8.3절 차이 6).
+
+### 3.2 도구 이름
+
+정규 이름은 지금 문자열 그대로다(`mcp__<서버>__<도구>`, `WebSearch`, `WebFetch`, `prefetch.<정규 이름>`). 변환은 어댑터 경계에서 한 번만 한다(docs/21 4.3). `StructuredOutput` 은 Claude 어댑터 안에서 `partial`·`schema_reject`·`mark(compose_start)` 로 바뀌고 하네스 쪽 이름 목록에서는 빠진다. 다만 대시보드 파생 이벤트에는 지금처럼 `StructuredOutput` 이름의 `tool_use` 를 남긴다(P1 의 동작 불변 범위).
+
+## 4. 현재 입출력과 새 위치
+
+근거는 `[관찰 HN 5]` 이고 줄 번호는 `claude_runner.py` 다.
+
+### 4.1 입력(하네스 → 실행기)
+
+| 입력 | 현재 표현 | 새 위치 | Claude 종속 부분이 가는 곳 |
+|---|---|---|---|
+| 사용자 프롬프트 | `-p` 인자(762-784, 2341-2357) | `RunRequest.prompt` | 전달 방식(`-p` 인자)은 `ClaudeCliExecutor.build_argv` |
+| 시스템 프롬프트 | `--system-prompt`(960-969) | `RunRequest.system` | 플래그는 어댑터. 문구 속 `WebSearch`/`WebFetch` 는 상수에 그대로 둔다(해시 불변, 9절). 웹이 없는 경로는 접미로 무효화한다(6절) |
+| 도구 목록 | `--tools` + `--allowedTools`(987-996) | `RunRequest.tools` | 넣고 빼는 논리(987-991)는 하네스의 `select_tools()`, 플래그 변환은 어댑터 |
+| MCP 서버 | `--mcp-config` JSON + `--strict-mcp-config`(793-799) | `RunRequest.mcp_servers` | JSON 형식과 플래그는 어댑터. 어떤 서버를 붙일지(46-54, 787-799 앞부분)는 하네스 |
+| 구조화 출력 | `--json-schema`(838, 1001) | `RunRequest.schema` | 플래그와 `StructuredOutput` 재시도 해석은 어댑터 |
+| 모델 | `--model haiku`(45) | `RunRequest.model` | 별칭과 경로별 기본 모델 표는 어댑터 |
+| 턴·예산 | `--max-turns`, `--max-budget-usd`(839, 1002-1006) | `max_turns`, `budget_usd` | 플래그는 어댑터. 지원하지 않는 CLI 는 하드 상한에 맡긴다 |
+| 제한시간 | `timeout`(하드 상한), `stall_limits`(워치독), 환경 변수 `MCP_TOOL_TIMEOUT`(1919, 2367) | 하드 상한·워치독은 하네스, `tool_timeout_s` | 환경 변수 이름은 어댑터 |
+| 취소 | `proc_holder` 의 Popen 과 `.kill()`(1898, `service.py` 1346-1355) | `CancelToken` | 프로세스 트리 종료는 어댑터(36b 7절) |
+| 격리 | `cwd=sandbox_dir()`, 격리 플래그(348, 835-836) | `RunRequest.workdir` | 격리 플래그 묶음은 어댑터 |
+| 환경 | `claude_env()`(2363-2368) | 어댑터 내부 | 허용 목록으로 바꾸는 일은 동작 변경이라 P5 에서 한다(36b 7절) |
+
+### 4.2 출력(실행기 → 하네스)
+
+| 출력 | 현재 필드 | 새 위치 | Claude 종속 부분이 가는 곳 |
+|---|---|---|---|
+| 진행 이벤트 | `init`, `tool_use`, `tool_result`(+`name`, `body`), `text`, `thinking`, `result`, `mark`(1547-1576, 2035-2041) | 정규 이벤트에서 파생 | 원시 파서(`normalize_events`)는 어댑터. `wowdb.` 접두 변환은 파생 단계 |
+| 줄 선전달 | `on_lines(lines, conf, src)`(1983-1994) | 하네스가 `partial` 로 `PartialFields` 를 채움 | `input_json_delta` 해석은 어댑터 |
+| 최종 결과 | `ok`, `lines`, `src`, `conf`, `rq`, `report`, `sources`(1170-1184) | 하네스 `parse_structured(data, tier)` | `result` 봉투(`structured_output`, `result`, `is_error`, `subtype`) 해석(1159-1169)은 어댑터 |
+| 메타 | `meta{total_cost_usd, duration_ms, num_turns, is_error, subtype, schema_rejects, usage?, cost_estimated?}`(1160, 2108-2114) | `RunResult` 의 `cost_usd`, `ms`, `turns`, `usage`, `error` → 하네스가 **지금 키 이름으로** `meta` 를 조립 | CLI 키 이름은 어댑터 안으로. `CostLog`, `daily_usd`, 대시보드는 바뀌지 않는다 |
+| 증거 | `tool_events[{name, body, ok, ms, input}]`, `entities`, `tool_counts`, `wowdb[{ok, ms, pending}]`(2025-2030, 2115-2120) | 하네스(정규 이벤트 소비) | 없음 |
+| 종료 사유·오류 | `stalled{…}`, `timeout`, `claude CLI not found`, `no result (exit N) …`, `bad json`, `accepted_rejected` 등(2089-2107) | `RunResult.end` + `ErrorInfo` | 문자열 → 분류 변환은 어댑터. 지금 문자열은 `error` 에 그대로 실어 시험을 유지한다 |
+| 계측 | `timing`(`init_ms`, `msg_start_ms`, `mcp[{name, status}]`, `usage`, `exit` …)(1643-1699, 2082-2126) | `RunResult.extras` → `timing` | `RunInstr`(`system/init`, `message_start`, `result.usage` 해석)는 어댑터 |
+| 단가 | `PRICE_PER_MTOK`, `UsageTally`(2136-2178) | 경로별 단가표 | Claude 단가는 Claude 어댑터 옆 |
+| 거부 문구 분류 | `reject_kind`(2211-2224) | `schema_reject.kind` | 어댑터 |
+| 그 밖 | `key`, `tier`, `prefetch`, `local_only`, `plan`, `thread_mode`, `salvaged`, `conf_demoted`(2091-2133) | 하네스 | 없음 |
+
+`watchdog.on_raw`(78-110)는 원시 형식을 직접 읽는 유일한 바깥 모듈이다. `Watchdog.on_event(정규 이벤트)` 를 더하고 `on_raw` 는 Claude 어댑터가 부르는 호환 래퍼로 남긴다(`test_watchdog.py` 유지, docs/21 4.6).
+
+## 5. 에이전트 루프의 소유
+
+| | CLI 소유(기본 경로 3종) | 하네스 쪽 소유(실험 경로의 직접 HTTP) |
+|---|---|---|
+| 도구 결정과 반복 | CLI | `ToolLoop` |
+| MCP 도구 실행 | CLI 가 stdio 자식으로 띄운다 | 서버 객체의 `handle(tools/call)` 을 프로세스 안에서 부른다(사전 조회와 같은 방식) |
+| 하네스가 보는 것 | `tool_start`/`tool_end`(관찰만) | 같은 이벤트(ToolLoop 가 낸다) |
+| 개입 수단 | 취소뿐 | 취소, 턴 상한 직접 집행 |
+| 병렬 도구 호출 | CLI | ToolLoop 가 스레드로 실행 |
+| 구조화 출력 | CLI 플래그(`--json-schema`, `--output-schema`) | API 의 스키마 응답 형식 |
+| 프롬프트 접두 캐시 | CLI 가 처리(코드에 `cache_control` 없음 `[관찰 HN 6.3]`) | 전송 계층이 처리. Messages 는 캐시 표식을 직접 달아야 하고 Responses 는 자동일 것 `[추정]` |
+| 웹 검색 | Claude 만 클라이언트 도구(본문 있음) | 없음 |
+
+설계 `[설계 판단]`:
+
+- 도구 루프는 하네스 로직이 아니다. "모델 호출 → 도구 호출 수집 → 실행 → 결과를 대화에 붙임 → 최종 답이 나올 때까지 반복"이라는 기계적 순환이고, 질문 범주·프롬프트·근거 검증·후처리를 모른다. 그래서 `ToolLoop` 를 **실행기 계층**에 두고 `LoopExecutor` 가 `Executor` 인터페이스로 감싼다. 하네스가 보는 인터페이스는 하나다.
+- `ModelTransport` 는 모델 호출 한 번을 스트림으로 돌려주는 얇은 계층이다(Responses, Messages). 사용자 설계 문서 9절의 이벤트 집합을 이 안쪽에서 쓴다.
+- 이중 실행 방지: `caps.owns_tool_loop=True` 인 경로에서는 하네스가 실행 중에 도구를 부르지 않는다. 사전 조회는 두 경우 모두 실행 **전**에 끝난다(사용자 설계 문서 3절의 "중복 실행하지 않는다").
+- `ToolLoop` 안에 하네스 로직을 넣지 않는다는 규칙을 시험으로 고정한다(`ToolLoop` 모듈의 import 목록에 하네스 모듈이 없음).
+- **지금은 만들지 않는다.** `ToolLoop`, `LoopExecutor`, `ModelTransport` 를 쓰는 경로는 실험 경로뿐이므로 P6 에서 만든다. P1 은 인터페이스가 이것을 막지 않는지만 확인한다(쓰지 않는 추상화를 미리 만들지 않는다).
+
+하네스 공통성에 주는 영향:
+
+1. 위로 새는 차이는 `Capabilities`(6절)로만 표현한다. 하네스가 경로 이름으로 분기하는 코드는 두지 않는다.
+2. Claude CLI 가 암묵적으로 해 주는 일(병렬 도구 호출, 턴 상한, 스키마 재시도, 부분 JSON, 접두 캐시)을 `ToolLoop` 가 다시 구현해야 한다. 같은 평가 세트(docs/21 6.2)로 동등성을 확인하기 전에는 그 경로를 "실험"으로 표시한다.
+3. 프로세스 안 디스패치의 범위: `prefetch._server()` 는 `wowlocal`, `wowwiki`, `wowfstate` 만 만든다 `[관찰 prefetch.py:757-769]`. `game_mcp.GameServer`, `wowdb_proxy_mcp.ProxyServer` 에도 `handle` 이 있으나 `[관찰]` 프로세스 안에서 만들어 부르는 경로는 확인하지 않았다 `[미검증]`. P6 의 선행 확인 항목이다.
+4. Antigravity 약관은 하니스를 외부 에이전트 루프의 모델 프록시로 쓰는 것을 금지한다(36b 6.3). 그래서 `gemini.agy` 는 `LoopExecutor` 의 전송 계층으로 쓰지 않고 CLI 소유 루프로만 쓴다(36의 C14).
+
+## 6. Capabilities 와 하네스 쪽 처리
+
+```python
+@dataclass(frozen=True)
+class Capabilities:
+    owns_tool_loop: bool   # True: CLI 가 도구 루프를 돈다
+    structured: str        # "schema"(스키마 강제) | "text"(텍스트에서 JSON 추출)
+    partial: bool          # 구조화 답의 증분이 온다
+    tool_events: bool      # 도구 시작·결과가 호출마다 이벤트로 온다
+    web: str               # "client"(본문이 있는 웹 도구) | "none"
+    hard_isolation: bool   # 셸·파일 도구가 모델에게 보이지 않는다
+    cost: str              # "usd" | "tokens" | "none"
+```
+
+docs/21 4.2 는 11개 필드다. 하네스가 실제로 분기하는 7개만 남겼다. `mcp_stdio` 는 `owns_tool_loop` 와 같은 뜻이 되고, `mcp_http` 는 wowdb 가 로컬 stdio 프록시(`wowdb_proxy_mcp.py`)라 필요 없으며 `[관찰 claude_runner.py:46-54]`, `tool_result_bodies` 는 이벤트의 `body_kind` 로 충분하다. 필요해지면 필드를 더한다.
+
+| 능력 | 값이 부족할 때 하네스가 하는 일 | 근거 |
+|---|---|---|
+| `web="none"` | 허용 목록에서 `WebSearch`/`WebFetch` 를 빼고, 시스템 프롬프트 **끝**에 `WEB_OFF_PROMPT` 를 붙인다. `WOWDB_DOWN_PROMPT`, `LOCAL_ONLY_PROMPT` 와 같은 자리다(968행) | docs/21 4.7, `[관찰 HN 6.3]` |
+| `partial=False` | lines 선전달을 끄고, 워치독의 모델 멈춤 한도를 25초에서 60초로 늘린다 | docs/21 4.6 |
+| `tool_events=False` | 도구별 한도 대신 묶음 한도 하나, 진행 단계는 "자료 확인"만. 도구 수가 0으로 보여 conf 가 low 로 내려간다(안전한 방향) | docs/21 4.6, 4.7 |
+| `structured="text"` | 시스템 프롬프트 끝에 JSON 출력 규칙 접미, 추출 실패 시 1회 재시도 뒤 `bad_output` | docs/21 4.5 |
+| `hard_isolation=False` | 기본 제공자로 지정할 수 없다. 허용 밖 도구 이벤트가 오면 그 질의 결과를 버리고 경로를 차단한다 | docs/22 4.5 |
+| `cost!="usd"` | 단가표로 환산하고 `cost_estimated` 를 단다. 단가가 없는 모델은 거부, 일일 한도는 토큰 기준 옵션 | docs/21 4.8 |
+
+경로별 값(Claude 는 현행, 나머지는 실측 전 예상):
+
+| 경로 | owns_tool_loop | structured | partial | tool_events | web | hard_isolation | cost |
+|---|---|---|---|---|---|---|---|
+| `claude.cli` | True | schema | True | True | client | True | usd `[관찰: 현행]` |
+| `codex.cli` | True | schema(`--output-schema`, strict 제약 `[미검증]`) | `[미검증]` | `[미검증]` 코드 모드에서 MCP 호출이 개별 이벤트로 오는지 | none(내장 웹 검색을 끈다) | False(셸 차단 여부 `[미검증]`) | tokens |
+| `gemini.agy` | True | schema(`--json-schema` `[인용]`) | `[미검증]` | `step_update` 이벤트 `[인용]`, 도구 단위인지 `[미검증]` | none `[설계 판단]` | False(읽기 전용 프리셋 없음 `[인용]`) | `usage` 필드 `[인용]`, USD `[미검증]` |
+| `openai.siwc`(실험) | False | schema `[추정]` | True `[추정]` | True(ToolLoop 가 낸다) | none | True(준 함수만 보인다) | tokens |
+| `claude.oauth.research`(실험) | False | schema `[추정]` | True `[추정]` | True | none | True | tokens |
+
+`[미검증]` 칸은 각 어댑터의 유료 관문(docs/21 8.1 의 2a 방식)에서 채운다. 관문은 사용자 승인 뒤에만 돈다(36의 C27).
+
+## 7. 이미 두 벌인 하네스 로직의 단일화
+
+| 중복 | 위치 | 지금의 차이 `[관찰]` | 단일화 |
+|---|---|---|---|
+| conf 강등 | `claude_runner.demote_conf`(2310-2317)와 `service.py` 2450-2457 | 러너는 "모델 도구 호출 0 **그리고** 사전 조회 성공 0"일 때, 서비스는 "기록된 도구 수와 진행 추적기 수가 0"일 때 내린다. 사전 조회만 성공한 답에서 두 조건이 갈릴 수 있다 | 하네스 결과 조립의 함수 하나. 합치기 **전에** 갈리는 입력을 시험으로 고정해 지금의 최종 동작을 그대로 남긴다 |
+| 참조 수집 | 러너 루프의 `harvest_result`(2031)와 `DeepProgress._harvest`(`service.py` 1195-1204) | 같은 함수를 두 곳이 따로 부른다. 러너는 최종 답의 참조용, 서비스는 진행 표시용이다 | 정규 이벤트 소비자 하나(`EvidenceCollector`)가 `entities`, `tool_events`, `tool_counts` 를 만들고 진행 표시와 최종 조립이 같은 객체를 읽는다 |
+| 증거 요약 | `build_evidence_digest` 와 서비스의 대체 구현(`service.py` 1605-1613) | 대체 구현은 러너에 함수가 없을 때(`AttributeError`)만 탄다 | 대체 구현을 지운다(함수는 하네스 모듈에 항상 있다) |
+| 기능 감지 | `_accepts(self.ask_fn, …)` 11곳과 `_accepts_on_event` 1곳(`service.py` 1422-1481, 1601, 1618, 2343-2370, 2594. 정의는 709, 1024) | 인자 이름이 바뀌면 기능이 조용히 꺼진다 | 요청 객체 하나로 넘기고 감지를 없앤다. `--fake` 는 가짜 실행기로 바꾼다. 시험 13개 파일이 `make_fake_ask` 에 기대므로 P1 의 마지막 단계로 두고, 위험하면 미룬다 |
+
+`memory.py`, `wowdb.py`, `dashboard_server.py` 가 `claude_runner` 에서 가져다 쓰는 중립 헬퍼(HN 2.3)는 하네스 모듈로 옮기고 `claude_runner` 가 다시 내보낸다. import 경로는 한 번에 바꾸지 않는다.
+
+## 8. 답 캐시의 키와 epoch
+
+현재 `[관찰]`:
+
+- `cache_key`(680-701)에는 의도, 진영, 종족, 직업, 레벨 구간, 지역, 이력·스레드·페르소나 지문, 질문 해시가 들어가고 **모델과 제공자는 없다**.
+- `compute_cache_epoch`(`service.py` 294-314)는 `claude_runner.py`, `local_mcp.py`, `wiki_mcp.py` 세 파일의 바이트, DB 파일의 크기와 수정 시각, 위키의 최신 수정 시각을 해시한다. `categories.py` 는 빠져 있다.
+
+문제:
+
+1. 제공자나 모델을 바꿔도 키가 같아서 다른 모델이 만든 답이 돌아온다.
+2. 코드를 새 파일로 옮기면 epoch 가 한 번 바뀌고, 그 뒤에는 옮겨 간 파일을 고쳐도 목록을 갱신하지 않으면 캐시가 무효화되지 않는다(HN 6.5).
+3. 설치 환경에서는 데이터를 풀 때마다 DB 수정 시각이 달라져 같은 데이터인데도 캐시가 비워진다.
+
+설계 `[설계 판단]`:
+
+- 키 앞에 `route_id|model|` 을 붙인다(예: `claude.cli|haiku|ask|Alliance|…`).
+- epoch 입력을 "답 재료 목록"으로 명시한다: 프롬프트 상수 모듈, `categories.py`, `local_mcp.py`, `wiki_mcp.py`, 결정적 후처리 모듈. 설치 환경의 DB 는 수정 시각 대신 데이터 매니페스트의 `sha256`(36c 4절), 개발 체크아웃은 지금처럼 크기와 수정 시각.
+- 누락을 막는 시험: 하네스 패키지의 모듈 가운데 "재료 목록"에도 "제외 목록"에도 없는 파일이 있으면 실패한다. 새 파일을 만든 사람이 둘 중 하나에 넣도록 강제한다.
+- 영향: 키 형식이 바뀌는 릴리스에서 기존 캐시가 한 번 전부 무효가 된다(`CACHE_SCHEMA` 를 올린다). 틀린 답을 재사용하지 않는 쪽이라 받아들인다.
+
+답 캐시와 프롬프트 접두 캐시는 별개다. 이 절은 답 캐시만 다룬다.
+
+## 9. 프롬프트 접두 캐시 해시 불변
+
+값 `[관찰, 이 문서 작성 중 python -B 로 재계산]`:
+
+| 대상 | 값 | 시험 고정 여부 |
+|---|---|---|
+| `SYSTEM_PROMPT` sha256 앞 12자 | `62daab772287`(3,347자) | **없음**. `docs/14` 1435행에만 있다 |
+| `local_mcp.TOOLS` 개수 | 29 | 있음 |
+| `TOOLS` sha256(`sort_keys=False`) | `296982fd…` | 있음(`test_sells_list.py` 30, 146-153) |
+| `TOOLS` sha256(`sort_keys=True`) | `33037393…` | **없음**. `docs/14` 1435행에만 있다 |
+| `QUEST_HARNESS` 길이 | 994자 | 1000자 이하 검사(`test_prompt_budget.py` 38-40) |
+| `ZONE_QUEST_NOTICE` 길이 | 220자 | 220자 이하 검사(`test_giver_elsewhere.py` 469) |
+| `deep_system_prompt(local, wiki, wowdb)` 길이 | 10,320자 | 길이 상한 검사만 |
+
+핵심 사실: 해시 대상은 프롬프트 **문자열 상수**와 `local_mcp.TOOLS` **JSON** 뿐이다. argv 조립, 원시 파서, 프로세스 관리는 그 바이트를 만들지 않는다. `build_cmd` 는 문자열을 그대로 넘기고(993-995), `TOOLS` 는 러너 밖 `local_mcp.py` 에 있다 `[관찰 HN 6.4]`. 그래서 실행기 분리는 해시와 독립이고, 위험은 상수를 옮기는 순간에만 있다.
+
+지키는 방법:
+
+1. **선행 작업(P1 의 첫 커밋)**: `test_prompt_hashes.py` 를 추가한다. `SYSTEM_PROMPT` 해시, `TOOLS` 키 정렬 해시, `QUEST_HARNESS` 994자, `ZONE_QUEST_NOTICE` 220자, `deep_system_prompt` 의 조합별(상태·게임·로컬·wowdb·위키·로컬 우선·페르소나) 전체 문자열 해시를 고정한다. 이 시험이 들어가기 전에는 상수를 옮기지 않는다.
+2. 상수를 옮길 때는 문자열 리터럴을 고치지 않고 모듈만 옮긴 뒤 `claude_runner` 가 다시 내보낸다.
+3. 실행기는 `RunRequest.system` 을 고치거나 앞에 끼워 넣지 않는다. 경로별 차이는 안정 접두 **뒤** 접미로만 붙인다(`WEB_OFF_PROMPT` 등). 접미 상수도 한 번 정하면 바이트를 고정한다.
+4. 제공자 전용 덧붙임 문장은 본문을 공유하고 접미만 다르게 한다(docs/21 6.3).
+5. `TOOLS` 는 순서·설명·스키마를 바꾸지 않고 새 도구는 끝에 더한다(현행 규칙).
+
+한계: 접두 캐시는 경로마다 따로 적중한다. CLI 가 붙이는 블록과 도구 정의의 배치가 경로마다 다르기 때문이다(Codex 는 기본 지시를 바꿔도 약 8KB 블록이 남는다, docs/21 4.4). 이 규칙의 목적은 "같은 경로 안에서 질의 사이의 접두가 같다"이고, 다른 제공자에서 같은 접두가 같은 방식으로 적중하는지는 `[미검증]` 이다(HN 6.3). 경로별 적중률은 `cached_input_tokens` 로 관찰한다.
+
+## 10. 평가 도구
+
+현재 `[관찰 HN 7]`:
+
+- `bench/eval_run.py` 50-95의 `StreamTap` 은 popen 을 감싸 원시 stream-json 에서 `result.usage` 와 `StructuredOutput` 거부 수를 직접 줍는다(러너를 거치지 않는다).
+- `bench/eval_score.py` 285-305의 판정기는 `claude -p` argv 를 직접 만들고 결과 봉투를 직접 해석한다.
+- `eval_run.py` 97-101·402, `eval_speed.py`, `trace_latency.py`, `eval_grounding.py`, `eval_place_knowledge.py`, `eval_quest_location.py` 가 `cr.ask`, `cr.MODEL`, Claude 도구 이름에 기댄다.
+
+설계 `[설계 판단]`:
+
+| 도구 | 처리 | 이유 |
+|---|---|---|
+| `StreamTap` | 러너 결과의 `meta.usage`, `timing.usage`, `meta.schema_rejects` 로 대체한다. 모자라는 필드는 정규 이벤트(`final.usage`, `schema_reject`)를 구독해 채운다 | 평가가 원시 형식에 묶이면 실행기를 바꿔도 평가 도구만 Claude 형식에 남는다(HN 8.4 위험 6). 대체 가능 여부는 P1 에서 필드 대조로 확인한다 |
+| 평가 실행(`eval_run`, `eval_grounding --run`) | `--route`(경로 id) 옵션을 받아 하네스의 같은 진입점을 부른다 | 제공자별 평가(docs/21 6.1)의 전제 |
+| 판정기(`eval_score`) | Claude 로 고정한다. argv 는 Claude 어댑터의 단발 호출 빌더로 만든다 | 제공자를 비교하는 잣대는 하나여야 한다. 직접 만든 argv 만 없앤다 |
+| `--rescore` | 그대로 둔다 | 모델 호출이 없는 재채점이라 P1 의 수용 기준으로 쓴다 |
+| 배포 | 평가·벤치 도구는 wheel 에 넣지 않는다(36c 3절) | 개발 도구 |
+
+## 11. 시험 이관 전략
+
+시험 자산 `[관찰 HN 7]`:
+
+- `ask_fn` 수준 가짜(`service.make_fake_ask`, 767-831)를 쓰는 파일 13개.
+- popen 수준 스텁(원시 stream-json)으로 러너 파서를 시험하는 파일 8개.
+- argv 문자열 검사 15개 파일: `test_claude_runner` 27건, `test_local_first` 9, `test_quest_location` 6, `test_watchdog` 6, `test_circuit` 5, `test_wiki_wiring` 4, `test_categories` 3, `test_progress` 3, `test_prompt_budget` 2, `test_wowdb_proxy` 2, 그리고 1건씩 `test_mount_cost`, `test_persona_flow`, `test_routing`, `test_tone`, `test_wowf_io`.
+
+전략:
+
+1. **파사드 유지.** `claude_runner` 의 공개 이름, 시그니처, `build_cmd*` 가 돌려주는 argv 를 그대로 둔다. P1 에서 기존 시험 파일을 **수정하지 않는 것**이 수용 기준이다. 시험을 고쳐야 통과한다면 동작이 바뀐 것이다.
+2. **argv 골든 스냅숏을 먼저 만든다.** P1 을 시작하기 전에 옵션 조합(등급 4종 × 원격 여부 × wowdb × 상태·게임·로컬·위키 MCP × 페르소나 × 범주 하네스)으로 `build_cmd*` 결과를 JSON 골든으로 저장하고 단계마다 비교한다. 15개 파일의 문자열 검사가 덮지 않는 조합까지 막는다.
+3. **원시 루프 골든.** popen 스텁으로 대표 스트림 5종(정상, 스키마 거부 뒤 확정, 멈춤, `result` 없음, 사전 조회 포함)을 돌린 `ask_stream` 반환값 전체를 골든으로 저장한다.
+4. **새 시험은 새 파일에.** 녹화한 stream-json 픽스처 → 정규 이벤트 → 파생 대시보드 이벤트가 지금의 `normalize_events` 출력과 같음을 검사한다(`test_executor_claude.py`, docs/21 4.9).
+5. **변이로 안전망을 검증한다.** 어댑터 파서에 고의 결함 3~5건(예: `tool_result.is_error` 무시, `StructuredOutput` 을 도구 수에 포함, `batch` 번호 고정)을 넣었을 때 골든이 실패하는지 한 번 확인하고 기록한다.
+
+## 12. 점진 추출 순서 (36의 P1)
+
+모든 단계의 공통 수용 기준: **(가) 기존 시험 전부 통과(파일 수정 없이), (나) argv 골든 동일, (다) `eval_grounding.py --rescore <기준 실행>` 결과 동일, (라) 서비스 `--fake` 경로의 슬롯 출력 동일.** 한 단계가 한 커밋 묶음이고 각 묶음은 단독으로 되돌릴 수 있다.
+
+| 단계 | 내용 | 추가 수용 기준 | 규모 |
+|---|---|---|---|
+| S0 | 안전망: `test_prompt_hashes.py`(9절), argv 골든, 원시 루프 골든(11절) | 새 시험이 현재 코드에서 통과 | S |
+| S1 | 프롬프트·스키마 상수를 새 모듈로 옮기고 `claude_runner` 가 다시 내보낸다 | S0 의 해시 시험 통과 | S |
+| S2 | 정규 이벤트 정의와 Claude 원시 파서를 `executors/claude_cli.py` 로 옮긴다. `normalize_events` 는 "원시 → 정규 → 대시보드"의 합성으로 다시 만든다 | 픽스처 시험: 파생 이벤트가 옮기기 전 출력과 같다 | M |
+| S3 | `build_cmd*`, `mcp_config`, `claude_env`, `RunInstr`, `UsageTally`, `reject_kind`, `kill_tree` 와 reaper 를 어댑터로 옮기고 파사드에서 다시 내보낸다 | argv 골든 동일 | M |
+| S4 | 원시 루프(1954-2054)를 둘로 나눈다: 어댑터는 정규 이벤트를 내고, 하네스 실행부가 워치독(`on_event`)·증거 수집·`PartialFields`·`accept_rejected` 를 돈다. `ask_stream` 은 위임한다 | 원시 루프 골든 동일, 변이 확인(11절 5) | L |
+| S5 | 중복 단일화(7절): conf 강등, 참조 수집, 증거 요약 | 갈리는 입력의 시험을 먼저 추가 | M |
+| S6 | 캐시 키와 epoch(8절) | 키 형식 시험, 재료 목록 누락 시험. 이 단계만 캐시가 한 번 비워지는 **의도된 동작 변경**이다 | S |
+| S7 | 평가 도구(10절), `_accepts` 정리(7절) | `test_eval_harness` 통과, `--rescore` 동일 | M |
+
+순서의 이유: S0 없이는 어떤 이동도 검증할 수 없다. S1~S3 은 코드를 옮기기만 해서 위험이 낮고, S4 가 유일하게 섞인 줄을 가르는 단계라 앞 단계의 골든이 모두 필요하다. S5~S7 은 S4 로 생긴 경계 위에서만 깔끔하게 된다.
+
+하지 않는 것: 새 실행기(Codex, `agy`)와 `ToolLoop` 는 P1 에서 만들지 않는다. 환경 허용 목록, Job Object, 권한 플래그 추가처럼 **동작이 달라지는** 변경도 P1 에 넣지 않는다(P5). P1 의 결과물은 "아무것도 달라지지 않았다는 증명이 붙은 경계"다.
