@@ -9,7 +9,7 @@
 2. **사전은 두 계층 판정을 가진다**(사용자 지시 2026-12-05). (가) **L1 애드온 내부 사용**: 호출해도 데이터가 PC 밖으로 나가지 않으므로 허용 폭이 넓다. 대신 항목마다 "서비스로 나갈 때의 변환"(`pass`/`hash`/`drop`/`forbid`)을 필드 단위로 지정한다. (나) **L2 서비스 요청 RPC**: 모델에 노출되는 경로이며 엄격한 허용 목록과 결과 필드 정책을 쓴다. 규칙 번호도 계층별로 분리한다(§4.2).
 3. **전수 인덱싱은 6906개(Ketho `forever`) ∪ 5147개(Blizzard 생성 문서) 합집합**을 DB 표에 넣고, 모든 항목에 규칙 번호와 이유 코드를 붙인다. 허용 후보 약 3600개만 LLM 2회 독립 분류 + 결정적 검사로 검수하고, 모호하면 거부, 사람은 예외 큐만 본다(§4.8).
 4. **감사 중 발견한 사실 하나**: 로컬 `catalog.json`은 규칙이 확장되기 전에 만들어져 있어(허용 2671, 거부 2476) **현재 코드로 다시 판정하면 허용 2556, 거부 2591**이다 `[관찰]`. 카탈로그 파일에 규칙 버전이 기록되지 않아 같은 입력이 시점에 따라 다른 결과를 낸다. 사전은 규칙 버전과 내용 해시를 스스로 가져야 한다.
-5. **서비스(Python)와 애드온(Lua)의 요청 경로(L2) 불일치는 현재 관찰되지 않는다**: 이름 7857개 × 인자 10종 78,570건을 두 구현에 같은 입력으로 넣어 차이 0건 `[관찰]`(§3.6). 위험은 구현 차이가 아니라 **서비스에는 카탈로그 항목 규칙(R6, R7, R9b, R10)이 더 있다는 비대칭**과, 카탈로그·생성 목록이 규칙 버전과 따로 낡는 것이다.
+5. **서비스(Python)와 애드온(Lua)의 요청 경로(L2) 불일치는 현재 관찰되지 않는다**: (i) 카탈로그 항목 없이(`entry=None`) 이름 7857개 × 인자 10종 78,570건을 두 구현에 넣어 차이 0건, (ii) 서비스가 실제로 쓰는 카탈로그 항목 포함 호출(`game_mcp.py` 155, 199행) 카탈로그 5147개 × 인자 10종 51,470건에서 **서비스가 허용하고 애드온이 거부하는 경우 0건**(서비스가 더 엄격한 경우 428건: R6, R7, R9b, R10) `[관찰]`(§3.5). 서비스가 허용하고 애드온이 거부하면 라운드가 낭비되므로 이 방향 0건이 중요한 성질이다. 위험은 구현 차이가 아니라 서비스에만 있는 카탈로그 항목 규칙의 비대칭과, 카탈로그·생성 목록이 규칙 버전과 따로 낡는 것이다.
 
 확정된 해석: "배틀넷 혹은 애드온 api document"는 **Blizzard의 애드온 API 문서**(Blizzard 생성 문서, warcraft.wiki.gg 등)를 가리킨다. Battle.net 웹 API는 범위 밖이다(사용자 확인 2026-12-05).
 
@@ -95,7 +95,7 @@
 
 **(c) 카탈로그에 없는데 현재 `ok:uncataloged`로 통과하는 것**
 
-- 갓존슨 설치본 읽기 전용 대조(`api_catalog.py coverage --godjohnson`): 호출 API 267개 중 카탈로그에 245개(91.8%), 없는 것 22개 `[관찰]`. 그중 이름 규칙상 통과하는 것은 12개: `IsInRaid`, `IsInGroup`, `IsModifiedClick`, `GetBindingKey`, `GetConvertedKeyOrButton`, `GetActionBarToggles`, `GetAuraDataByIndex`, `GetNumAuctionItems`(숫자만 반환), `C_TradeSkillUI.GetAllRecipeIDs`, `C_CombatLog.GetCurrentEntryInfo`, `C_QuestLog.GetQuestLink`, `C_Seasons.GetActiveSeason`. 이 스캔의 정규식은 `Get/Is/Has/Unit` 전역과 `C_` 호출만 본다.
+- 갓존슨 설치본 읽기 전용 대조(`api_catalog.py coverage --godjohnson`): 호출 API 267개 중 카탈로그에 245개(91.8%), 없는 것 22개 `[관찰]`. 그중 이름 규칙상 통과하는 것은 12개: `IsInRaid`, `IsInGroup`, `IsModifiedClick`, `GetBindingKey`, `GetConvertedKeyOrButton`, `GetActionBarToggles`, `GetAuraDataByIndex`, `GetNumAuctionItems`(이름상 숫자 반환 `[추정]`), `C_TradeSkillUI.GetAllRecipeIDs`, `C_CombatLog.GetCurrentEntryInfo`, `C_QuestLog.GetQuestLink`, `C_Seasons.GetActiveSeason`. 이 스캔의 정규식은 `Get/Is/Has/Unit` 전역과 `C_` 호출만 본다.
 - 포에버 전역 목록(§3.3)에서 카탈로그에 없는 1863개를 현재 규칙에 넣으면 허용 906, `name_pattern` 거부 832, 차단 접두 97, `ident_name` 26, 금지 경로 2다. 같은 검사를 위키 기준 카탈로그 밖 허용 909개에 하면 이름 위험 낱말(Name, Guid, Friend, Mail, Chat, Party, Raid, Trade, Loot, Account, Store, Macro, Binding 등)이 들어간 것이 179개다 `[관찰]`. 표본: `CancelSpellByName`, `CancelUnitBuff`, `CancelDuel`, `CancelMasterLootRoll`, `CancelTradeAccept`, `CancelShapeshiftForm`(`Cancel*` 쓰기 12개), `CanGuildInvite`, `CanSignPetition`, `C_PetJournal.FindPetIDByName`, `C_Garrison.GetFollowerName`, `C_WoWLabsMatchmaking.GetPartyInviteByIndex`, `C_WoWLabsMatchmaking.IsPartyLeader`, `C_AccountServices.GetPreferredPlaySettings`, `C_BlackMarket.GetItemInfoByIndex`, `GetPersonalRatedInfo`, `GetRatedBattleGroundInfo`.
 
 ### 3.3 카탈로그 밖 규모와 정보원 비교
@@ -126,7 +126,9 @@
 
 사용자 지시에 따라 비교 대상은 "서비스가 요청 경로에서 `is_allowed(full, entry, args)`를 부르는 것"(`game_mcp.py` 155, 199행)과 "애드온 `A.RpcAllowed(full, args, n)`"이다. 애드온 내부 사용(L1)은 비교 대상이 아니다.
 
-**차이 시험** `[관찰]`: `D:/tmp-rpc-dict/diff_fuzz.py`가 lupa로 `Rpc.lua`+`RpcDeny.lua`를 읽어, 카탈로그 5147 + 위키 7770 + 비정상 이름 16개(`_G.x`, `a.b.c`, `Get Foo`, `GetÅ`, `C_Map.pcall` 등)의 합집합 **7857개 이름 × 인자 10종**(없음, `[]`, `["player"]`, `["target"]`, `["Dalaran"]`, `[1]`, `["accountName"]`, `["uiScale"]`, `["party1"]`, `["Player-1-ABC"]`) = 78,570건에서 `is_allowed(name, None, args)`(R10 대체는 `RPC_DENY` 목록으로 맞춤)와 `RpcAllowed`의 `(허용, reason)`이 **전부 일치**했다. 생성 상수도 같다(`RPC_DENY_IDENT` 15 = `api_deny_ident.json` 15, `RPC_DENY` 119 = `deny_extra.json` 119).
+**차이 시험 1(카탈로그 항목 없음)** `[관찰]`: `D:/tmp-rpc-dict/diff_fuzz.py`가 lupa로 `Rpc.lua`+`RpcDeny.lua`를 읽어, 카탈로그 5147 + 위키 7770 + 비정상 이름 16개(`_G.x`, `a.b.c`, `Get Foo`, `GetÅ`, `C_Map.pcall` 등)의 합집합 **7857개 이름 × 인자 10종**(없음, `[]`, `["player"]`, `["target"]`, `["Dalaran"]`, `[1]`, `["accountName"]`, `["uiScale"]`, `["party1"]`, `["Player-1-ABC"]`) = 78,570건에서 `is_allowed(name, None, args)`(R10 대체는 `RPC_DENY` 목록으로 맞춤)와 `RpcAllowed`의 `(허용, reason)`이 **전부 일치**했다. 생성 상수도 같다(`RPC_DENY_IDENT` 15 = `api_deny_ident.json` 15, `RPC_DENY` 119 = `deny_extra.json` 119).
+
+**차이 시험 2(서비스 실제 경로, 카탈로그 항목 포함)** `[관찰]`: `diff_fuzz2.py`가 현재 코드로 `guidOrPlayer`/`identityFields` 플래그를 다시 계산한 카탈로그 5147개 항목 × 위 인자 10종 = 51,470건에서 `is_allowed(full, entry, args)`와 `RpcAllowed`를 비교했다. 서비스 허용 & 애드온 거부 0건, 서비스 거부 & 애드온 허용 428건(카탈로그 전용 규칙 R6 `restricted`, R7 `environment`, R9b가 서비스에만 있어서 생김. 의도된 비대칭).
 
 **기존 시험의 범위**: `run_tests.py`는 벡터 180개 이상(CASES 95 + BLOCK_EXAMPLES 63 + IDENT_REPRO 19 + RULE_VECTORS + 생성 목록 표본 약 12개)를 대조한다. 위 대량 차이 시험은 기존 시험에 없다.
 
@@ -316,7 +318,7 @@ CREATE INDEX api_review_full ON api_review_log(full);
 
 - **서비스**: `tools/wowf_ask/api_dict.json`. 항목 `"C_Map.GetMapInfo": ["allow","C11","read_only",null,null]` 형태로 약 7000개, 약 0.5MB. 서비스가 `is_allowed`를 이 조회로 바꾼다. `search`용 서명·설명은 계속 카탈로그(`data/ask/api`)에서 읽는다.
 - **애드온**: `dev/WowfAsk/Query/ApiDict.lua` 생성 파일 하나(`RpcDeny.lua`를 대체). 형태는 `WowfAsk.API_DICT = { ["C_Map.GetMapInfo"] = "a", ... }`(L2 판정 1글자 + 조건이 있는 항목만 별도 표 `API_COND`, `API_DROP`)과 L1 상태 표. **6906개 이름의 샘플 표를 만들어 측정**: 파일 285,525바이트, lupa(PUC Lua 5.1, 이 PC) 로드 6.95ms/회 `[관찰]`. 게임 안 로드 시간은 `[미검증]`(측정 방법: `ApiDict.lua` 앞뒤에 `debugprofilestop()`, 로그인 시 `/reload` 5회 평균. 목표 30ms 이하. 초과하면 L2 `allow`인 약 2500개만 기본 표로 두고 나머지 거부 사유는 서비스 쪽에서만 보관한다). 메모리는 키 문자열 약 7000개 × 약 60바이트 ≈ 0.4MB `[추정]`.
-- 애드온은 L2 `deny` 항목의 이름을 전부 가질 필요가 없다. 사전에 없으면 거부(X03)가 기본이므로 **허용 항목과 조건부 항목만 싣는 것이 최소 구성**이다. 거부 이유 코드는 로그·대시보드용이므로 서비스가 가진다. 이 경우 애드온 표는 약 2600개, 약 110KB `[추정]`이다. 이유 코드를 애드온 로그에 남기고 싶으면 전체 표를 싣는다. 권고: 허용 항목만(KISS), 거부 이유는 서비스에서 설명.
+- 애드온의 L1 표는 별도이며 `api_impl`의 `implemented`/`planned` 항목(약 130개)만 담아 크기가 무시할 수준이다(§4.5의 `ApiDict.l1[full]`은 이 표). 애드온은 L2 `deny` 항목의 이름을 전부 가질 필요가 없다. 사전에 없으면 거부(X03)가 기본이므로 **허용 항목과 조건부 항목만 싣는 것이 최소 구성**이다. 거부 이유 코드는 로그·대시보드용이므로 서비스가 가진다. 이 경우 애드온 표는 약 2600개, 약 110KB `[추정]`이다. 이유 코드를 애드온 로그에 남기고 싶으면 전체 표를 싣는다. 권고: 허용 항목만(KISS), 거부 이유는 서비스에서 설명.
 
 ### 4.8 검수 파이프라인
 
@@ -324,7 +326,7 @@ CREATE INDEX api_review_full ON api_review_log(full);
 
 **(a) 결정적 구조 분석(전수, LLM 없음)**. 입력: 서명, 인자·반환 타입, 플래그, 이름 CamelCase 낱말, 네임스페이스, 구조체 재귀 필드. 출력: C01~C12 중 하나와 `also_rules`. 이로써 거부 규칙에 걸리는 약 3000개 이상은 규칙 자체가 판정이고 용도는 이름·서명에서 자동 기술한다(검수 상태 `auto`). 허용 후보 `candidate`는 현재 기준 약 2556(카탈로그 `ok`) + 읽기 동사 거부 후보 128 + 카탈로그 밖 읽기 동사 약 900 = **약 3600개**다 `[추정]`(카탈로그 밖은 문서가 없어 C10으로 먼저 걸리므로 위키 페이지 보강 후 후보가 된다).
 
-**(b) LLM 분류(후보만)**. 입력 한 항목: 전체 이름, 서명(인자 이름·타입), 반환 필드 트리(이름·타입), Blizzard 문서 설명(있으면), 위키 요약(있으면, §3.3의 `Special:Export` 배치), 플래그. 출력(JSON 스키마 고정, 자유 텍스트 금지):
+**(b) LLM 분류(후보만)**. 입력 한 항목: 전체 이름, 서명(인자 이름·타입), 반환 필드 트리(이름·타입), Blizzard 문서 설명(있으면), 플래그. 문서가 없는 후보(C10)는 위키 함수 페이지(§3.3의 `Special:Export` 배치)를 **판정 입력으로만** 추가한다. **라이선스 처리(선택 (a))**: 위키 텍스트는 `verdict`, `identity_risk`, `side_effect` 판정에만 영향을 주고, 커밋되는 `purpose`(용도 문장)는 Blizzard 문서와 서명만으로 쓴다. 위키 문장은 어떤 커밋 파일에도 그대로 또는 요약 형태로 들어가지 않는다. 위키 사본·추출 텍스트는 `data/`(비커밋)에만 둔다. 이렇게 하면 CC BY-SA 4.0의 동일조건변경허락이 repo 파일로 번지지 않는다 `[추정]`(법률 검토 아님). 대안 (b)는 `review/*.json`을 BY-SA 파생물로 표기하고 NOTICE에 항목을 추가하는 것이며 사용자 결정 §7-5에 둔다. 출력(JSON 스키마 고정, 자유 텍스트 금지):
 
 ```json
 {"full": "...", "purpose": "한 문장, 한국어", "category": "quest|map|item|spell|unit_state|ui_state|social|account|pay|write|device|other",
@@ -385,7 +387,7 @@ L1 인덱스는 "애드온이 실제로 쓰는 API"에서 시작한다: 우리 �
 | 위키·Ketho 데이터와 클라이언트 불일치 | 존재하지 않거나 별칭이 있는 함수 | census(§4.9)가 확정. 그 전에는 `nofunc`(애드온이 호출 전 `_G` 해석 실패)로 안전하게 처리됨(현재 동작) |
 | 해시 키 오용 | 해시 입력 원본이 약하거나 솔트 유출 시 복원 | 솔트 비유출, 모델 입력 금지, 도메인 접두, 사용자 `--rotate-salt` |
 | 이중 구현 | Lua X01~X08과 Python 불일치 | 일치 시험을 CI로 상시 실행, 산출물 해시 비교 |
-| 외부 데이터 라이선스 | 위키 CC BY-SA 4.0, Ketho 라이선스 불명, 미러 라이선스 | 이름 목록(사실)만 사용, 사본 비커밋, NOTICE 항목 추가(P1) |
+| 외부 데이터 라이선스 | 위키 CC BY-SA 4.0(robots `ai-train=no`, `ai-input` 미지정), Ketho 라이선스 불명, 미러 라이선스 | 이름 목록(사실)만 사용, 사본 비커밋, 위키 텍스트는 판정 입력에만 쓰고 커밋 파일의 `purpose`는 Blizzard 문서·서명에서만 작성(§4.8-b 선택 (a)), NOTICE 항목 추가(P1) |
 
 ## 7. 사용자 결정 항목
 
@@ -393,7 +395,7 @@ L1 인덱스는 "애드온이 실제로 쓰는 API"에서 시작한다: 우리 �
 2. **default-deny 채택**: 사전에 허용으로 명시된 것만 L2 허용(§4.6 권고). 이행은 `shadow` 후 `enforce`.
 3. **사람 검수 큐 방식**: 수요 우선(애드온이 쓰는 API, 모델이 실제 요청한 API) 20~30개 단위로 보고, 수요 없는 항목은 모호하면 거부로 둔다. 전량 사람 검수는 하지 않는다(약 3600개 후보 중 큐 예상 110~290개).
 4. **LLM 검수 예산**: 구독 로그인 CLI로 약 180호출(2회 독립) + 재검수. 허용 여부.
-5. **정보원 허용 범위**: (a) Ketho `GlobalAPI.lua`(이름 목록, 라이선스 표기 없음), (b) warcraft.wiki.gg 버전 호환 표 1페이지와 함수별 페이지를 `Special:Export`로 허용 후보 약 900개 한정(약 20회, 2초 이상 간격, CC BY-SA 4.0 표기 필요, robots의 `ai-train=no`·`use=reference` 조건을 "서명·이름 확인용 참조, 모델 학습 아님"으로 해석), (c) 클라이언트 census 동사 추가와 사용자가 한 번 로그인해 실행하는 것.
+5. **정보원 허용 범위**: (a) Ketho `GlobalAPI.lua`(이름 목록, 라이선스 표기 없음), (b) warcraft.wiki.gg 버전 호환 표 1페이지와 함수별 페이지를 `Special:Export`로 허용 후보 약 900개 한정(약 20회, 2초 이상 간격). 위키 텍스트를 LLM 판정 입력으로 쓰는 것은 robots의 `ai-input`(미지정)에 해당하므로 **이 사용을 허용하는지**와, 허용할 때 커밋 파일 처리를 (a) 위키 문장을 커밋하지 않고 `purpose`는 Blizzard 문서·서명에서만(권고) 또는 (b) 검수 파일을 CC BY-SA 4.0 파생물로 표기하고 NOTICE 추가 중 고른다. 모델 학습에는 쓰지 않는다(`ai-train=no` 준수), (c) 클라이언트 census 동사 추가와 사용자가 한 번 로그인해 실행하는 것.
 6. **L1의 정책 금지 범위**: L1에서 `avoid`(쓰기·행동 동사 자동 금지)를 기본으로 두고 필요한 것만 오버라이드로 푸는 것이 맞는지(대안: L1은 클라이언트 제한만 막기).
 
 ## 8. 확인하지 못한 것
