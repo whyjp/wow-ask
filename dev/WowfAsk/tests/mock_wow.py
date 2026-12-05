@@ -447,7 +447,7 @@ C_QuestLog = {
   GetInfo = function(i)
     local q = MOCK.cquests[i]
     if not q then return nil end
-    return { questID = 100 + i, title = sv("quest" .. i, q[1]), isHeader = q[2], level = q[3] or 0, isComplete = q[4] and true or false }
+    return { questID = 100 + i, title = sv("quest" .. i, q[1]), isHeader = q[2], level = q[3] or 0, isComplete = q[4] and true or false, isCollapsed = q[5] and true or false }
   end,
 }
 function UnitXPMax() return 1000 end
@@ -463,7 +463,7 @@ function GetNumSkillLines() return #MOCK.skills end
 function GetSkillLineInfo(i) local s = MOCK.skills[i] return s[1], s[2], false, s[3] end
 MOCK.quests = { { "듀로타", true }, { "[구] 공포의 서리늑대", false }, { "[구] 멧돼지 사냥", false } }
 function GetNumQuestLogEntries() return #MOCK.quests, #MOCK.quests end
-function GetQuestLogTitle(i) local q = MOCK.quests[i] return q[1], 10, nil, q[2] end
+function GetQuestLogTitle(i) local q = MOCK.quests[i] return q[1], 10, nil, q[2], q[3] end
 
 -- 게임 DB 이름 (13.3): 기술은 즉시, 아이템/퀘스트는 비동기(첫 조회 nil -> 0.3초 뒤 이벤트)
 MOCK.spellKo = { [116] = "서리 화살", [120] = "냉기 돌풍" }

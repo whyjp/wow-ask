@@ -7984,7 +7984,7 @@ def sc_license_tab():
 
 
 # ---------------------------------------------------------------------------- 퀘스트 고르기 (입력줄 옆 `퀘스트` 버튼 -> 팝업 -> 입력줄에 이름)
-QP_LOG = ("MOCK.cquests = { { '붉은마루 산맥', true }, { '[12] 얼라이언스 연합 둘러보기', false, 12, false }, { '고블린 소탕 (완료)', false, 10, true },"
+QP_LOG = ("MOCK.cquests = { { '붉은마루 산맥', true }, { '얼라이언스 연합 둘러보기', false, 12, false }, { '고블린 소탕', false, 10, true },"
           " { '엘윈 숲', true }, { '늑대 사냥', false, 8, false }, { '늑대 사냥', false, 8, false }, { '파이프|이름', false, 9, false } }")
 
 
@@ -8042,7 +8042,7 @@ def sc_quest_picker():
     rows = qp_rows(m)
     want = [("head", "엘윈 숲  · 현재 지역"), ("quest", "늑대 사냥"), ("quest", "늑대 사냥"), ("quest", "파이프 이름"),
             ("head", "붉은마루 산맥"), ("quest", "얼라이언스 연합 둘러보기"), ("quest", "고블린 소탕  (완료)")]
-    check("qp(a): 지역 헤더별 묶음, 현재 지역(엘윈 숲)이 맨 위, 나머지는 일지 순서, 레벨 접두·완료 접미·`|` 는 이름에서 빠짐", rows == want, str(rows))
+    check("qp(a): 지역 헤더별 묶음, 현재 지역(엘윈 숲)이 맨 위, 나머지는 일지 순서, 완료 줄 끝의 `(완료)` 는 표시일 뿐 이름에 없음, `|` 는 이름에서 빠짐", rows == want, str(rows))
     check("qp(a): 제목 `진행 중 퀘스트 5개`, 일지를 읽을 때 퀘스트 목표 조회는 하지 않음, 일지 항목 7개를 한 번 읽음",
           text(u.qpTitle) == "진행 중 퀘스트 5개" and m.g.QP_CALLS.obj == 0 and m.g.QP_CALLS.info - calls0 == 7, str((text(u.qpTitle), m.g.QP_CALLS.obj, m.g.QP_CALLS.info - calls0)))
     check("qp(a): 완료 줄은 흐린 색, 현재 지역 헤더는 강조색, 헤더 줄은 마우스를 받지 않음",
@@ -8090,11 +8090,11 @@ def sc_quest_picker():
     u.input.SetCursorPosition(u.input, 1)
     qp_click(m, name)
     check("qp(b): 열린 동안 글이 바뀌었으면 지금 커서(1)에 삽입", U(u.input._text) == "마 " + name + " 바사", U(u.input._text))
-    # 특수 이름: 완료 접미 제외, `|` 는 공백으로
+    # 특수 이름: 일지가 준 제목 그대로(완료 여부는 표시만), `|` 는 공백으로
     qp_set(m, "")
     u.questBtn.Click(u.questBtn)
     qp_click(m, "고블린 소탕")
-    check("qp(b): 완료 퀘스트도 이름만(`(완료)` 제외)", U(u.input._text) == "고블린 소탕 ", U(u.input._text))
+    check("qp(b): 완료 퀘스트도 일지 제목 그대로(표시용 `(완료)` 는 들어가지 않음)", U(u.input._text) == "고블린 소탕 ", U(u.input._text))
     qp_set(m, "")
     u.questBtn.Click(u.questBtn)
     qp_click(m, "파이프 이름")
@@ -8103,9 +8103,9 @@ def sc_quest_picker():
     u.questBtn.Click(u.questBtn)
     qp_click(m, "늑대 사냥")
     check("qp(b): 같은 이름 퀘스트가 둘이어도(줄 2개) 동작", U(u.input._text) == "늑대 사냥 ")
-    check("qp: 이름 규칙(순수): 레벨 접두 `[28]`, `[28+]`, `[28D]`, 접미 `(완료)`, `(실패)`, 파이프, 제어 문자, 빈 이름",
-          [U(a.QuestPickerName(L(t))) if a.QuestPickerName(L(t)) is not None else None for t in ("[28] 가나", "[28+] 가나", "[28D] 가나 (완료)", "가나 (실패)", "가|나", "가\n나", "[구] 가나", "  ", "|")]
-          == ["가나", "가나", "가나", "가나", "가 나", "가 나", "[구] 가나", None, None])
+    check("qp: 이름 규칙(순수): 제목은 그대로(대괄호 접두·괄호 접미도 지우지 않음), `|` 와 제어 문자는 공백, 연속 공백 하나로, 빈 이름은 nil",
+          [U(a.QuestPickerName(L(t))) if a.QuestPickerName(L(t)) is not None else None for t in ("[28] 가나", "가나 (완료)", "가|나", "가\n나", "[구]  가나 ", "  ", "|")]
+          == ["[28] 가나", "가나 (완료)", "가 나", "가 나", "[구] 가나", None, None])
     # 조회 중에도 동작하고 전송은 하지 않는다
     be.default = {"delay": 6.0, "lines": ["답"]}
     qp_set(m, "")
@@ -8202,6 +8202,61 @@ def sc_quest_picker():
     u.qpPop._scripts.OnMouseWheel(u.qpPop, 99)
     check("qp(g): 위로 끝까지 올리면 처음으로", qp_rows(m)[0] == ("head", "지역1"))
     a.CloseQuestPicker()
+    # UISpecialFrames 복구 경쟁: 열기 -> 닫기 -> (타이머 전) 열기 -> 한 프레임 -> 닫기 뒤에도 메인 창이 목록에 돌아온다
+    m.lua.execute(L(QP_LOG))
+    sp = lambda: [U(x) for x in lua_list(m.g.UISpecialFrames)]
+    a.OpenQuestPicker()
+    a.CloseQuestPicker()
+    a.OpenQuestPicker()
+    m.advance(0.1)
+    check("qp(f): 닫았다가 타이머 전에 다시 열면 타이머가 닫힌 동안 메인 창을 되돌리지 않음(열려 있는 동안 목록에 없음)", a.QuestPickerOpen() and "WowfAskFrame" not in sp(), str(sp()))
+    a.CloseQuestPicker()
+    m.advance(0.1)
+    check("qp(f): 두 번째 닫힘 뒤에도 메인 창이 목록에 한 번 돌아옴(영구히 빠지지 않음)", sp().count("WowfAskFrame") == 1 and sp().count("WowfAskQuestPicker") == 1, str(sp()))
+    for _ in range(3):   # 닫기-열기를 몇 번 되풀이해도 같다
+        a.OpenQuestPicker()
+        a.CloseQuestPicker()
+        a.OpenQuestPicker()
+        a.CloseQuestPicker()
+        m.advance(0.1)
+    esc(m)
+    check("qp(f): 되풀이 뒤에도 팝업이 없을 때 ESC 는 창을 닫음", u.frame._shown is False and sp().count("WowfAskFrame") == 1, str(sp()))
+    m.slash("")
+    # 접힌 지역 헤더: 퀘스트가 열거되지 않을 수 있어 안내 한 줄을 보인다(일지 상태를 바꾸는 호출은 하지 않음)
+    m.lua.execute(L("QP_EXP = 0 ExpandQuestHeader = function() QP_EXP = QP_EXP + 1 end C_QuestLog.ExpandQuestHeader = ExpandQuestHeader "
+                    "MOCK.cquests = { { '듀로타', true }, { '새 퀘스트', false, 5, false }, { '엘윈 숲', true, nil, nil, true } }"))
+    u.questBtn.Click(u.questBtn)
+    h_note = u.qpPop._h
+    note = text(u.qpNote)
+    check("qp(접힘): 접힌 헤더가 있으면 안내 두 줄이 팝업 맨 아래에 보임(흐린 색, 줄 바꿈), 퀘스트 N개는 열거된 것만",
+          u.qpNote._shown is not False and note == "접힌 지역이 있습니다. 퀘스트 일지에서 펼치면 더 보입니다" and u.qpNote._tc[1] == a.ui.kit.C.dim[1]
+          and text(u.qpTitle) == "진행 중 퀘스트 1개", str((note, text(u.qpTitle))))
+    a.CloseQuestPicker()
+    m.lua.execute(L("MOCK.cquests = { { '듀로타', true }, { '새 퀘스트', false, 5, false }, { '엘윈 숲', true } }"))
+    u.questBtn.Click(u.questBtn)
+    check("qp(접힘): 접힌 헤더가 없으면 안내가 숨고 팝업 높이는 안내 높이(36)만큼 낮음", u.qpNote._shown is False and abs((h_note - u.qpPop._h) - 36) < 0.5, str((h_note, u.qpPop._h)))
+    a.CloseQuestPicker()
+    # 줄이 넘칠 때도 안내는 팝업 안에 들어가고(보이는 줄 수가 안내만큼 줄어듦) 창 밖으로 나가지 않음
+    m.lua.execute(L("MOCK.cquests = {} for z = 1, 4 do MOCK.cquests[#MOCK.cquests + 1] = { '지역' .. z, true, nil, nil, z == 2 } for q = 1, 5 do MOCK.cquests[#MOCK.cquests + 1] = { '퀘스트' .. z .. '-' .. q, false, 5, false } end end"))
+    u.frame.SetSize(u.frame, 640, 520)
+    u.questBtn.Click(u.questBtn)
+    cap_c = len(qp_rows(m))
+    rr = rect_of(m, u.qpPop, u.h)
+    a.CloseQuestPicker()
+    m.lua.execute(L("for i = 1, #MOCK.cquests do MOCK.cquests[i][5] = nil end"))
+    u.questBtn.Click(u.questBtn)
+    cap_n = len(qp_rows(m))
+    a.CloseQuestPicker()
+    check("qp(접힘): 줄이 넘치는 최소 창에서 안내가 있으면 보이는 줄 수가 줄고(2줄) 팝업은 제목 줄 아래·창 안", cap_n - cap_c == 2 and rr[3] <= u.h - 33 and rr[1] >= 70, str((cap_c, cap_n, rr)))
+    u.frame.SetSize(u.frame, 860, 720)
+    # 구형 API(GetQuestLogTitle 5번째 반환)도 같다
+    m.lua.execute(L("QP_GI = C_QuestLog.GetInfo C_QuestLog.GetInfo = nil MOCK.cquests = { 1, 2, 3 } MOCK.quests = { { '듀로타', true, true }, { '구형 퀘스트', false }, { '엘윈 숲', true } }"
+                    " QP_GN = C_QuestLog.GetNumQuestLogEntries C_QuestLog.GetNumQuestLogEntries = nil"))
+    u.questBtn.Click(u.questBtn)
+    check("qp(접힘): 구형 GetQuestLogTitle 의 접힘 반환도 읽음", u.qpNote._shown is not False and text(u.qpTitle) == "진행 중 퀘스트 1개", str(text(u.qpTitle)))
+    a.CloseQuestPicker()
+    m.lua.execute(L("C_QuestLog.GetInfo = QP_GI C_QuestLog.GetNumQuestLogEntries = QP_GN"))
+    check("qp(접힘): 일지를 접거나 펼치는 호출(ExpandQuestHeader)은 부르지 않음", m.g.QP_EXP == 0, str(m.g.QP_EXP))
     # (d) 빈 일지, 일지를 읽을 수 없음
     m.lua.execute(L("MOCK.cquests = {}"))
     u.questBtn.Click(u.questBtn)
@@ -8217,14 +8272,14 @@ def sc_quest_picker():
     m.lua.execute(L("C_QuestLog.GetNumQuestLogEntries, GetNumQuestLogEntries = QP_SAVE[1], QP_SAVE[2]"))
     # 상태 수집(quests)은 그대로: 목표 문구 포함, 같은 읽기 함수
     m.lua.execute(L("MOCK.cquests = { { '듀로타', true }, { '가시덩굴 골짜기 토벌', false, 9, false } }"))
-    recs = a.QuestLogRecords()
+    recs, coll = a.QuestLogRecords()
     a.stateInCo, a.stateFrameStart = True, -1e9   # 상태 수집 코루틴 안으로 보이는 상태에서 열어도 양보(yield) 오류가 없다
     u.questBtn.Click(u.questBtn)
     check("qp: 상태 수집 코루틴 플래그가 켜진 채 열어도 오류 없이 열림(일지 읽기가 양보하지 않음)", a.QuestPickerOpen() and a.stateInCo is True and not list(a.errors.values()), str(list(a.errors.values())[:2]))
     a.CloseQuestPicker()
     a.stateInCo = False
     check("qp: 일지 읽기 함수(QuestLogRecords)는 상태 수집과 같은 레코드 모양(id, 레벨, 완료, 지역, 제목, 목표 없음)",
-          len(lua_list(recs)) == 1 and recs[1][1] == 102 and recs[1][2] == 9 and recs[1][3] == 0 and U(recs[1][4]) == "듀로타" and U(recs[1][5]) == "가시덩굴 골짜기 토벌" and U(recs[1][6]) == "", str(U(recs[1][5])))
+          len(lua_list(recs)) == 1 and recs[1][1] == 102 and recs[1][2] == 9 and recs[1][3] == 0 and U(recs[1][4]) == "듀로타" and U(recs[1][5]) == "가시덩굴 골짜기 토벌" and U(recs[1][6]) == "" and coll is False, str(U(recs[1][5])))
     # 팝업 줄의 종족 색·글꼴: 하드코딩 색 없이 토큰, 테마 바꿔도 동작
     m.slash("종족색 노움")
     u.questBtn.Click(u.questBtn)

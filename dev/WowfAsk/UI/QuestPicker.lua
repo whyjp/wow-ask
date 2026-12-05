@@ -12,21 +12,19 @@ local FONT_SMALL, WHITE, SHIELD_TOP, PAD, Y_INPUT, ROW_INPUT, C = K.FONT_SMALL, 
 ---------------------------------------------------------------------------
 A.QBTN_W, A.QBTN_GAP = 64, 6      -- 입력줄 왼쪽 `퀘스트` 버튼 폭, 입력 칸과의 간격
 local POP_W, ROW_H, TITLE_H, POP_PAD = 340, 22, 26, 6
+local NOTE_H = 36                  -- 접힌 지역 안내(두 줄) 높이
+local NOTE_TEXT = "접힌 지역이 있습니다. 퀘스트 일지에서 펼치면 더 보입니다"
 local MIN_ROWS = 3
 local SPECIAL_MAIN = "WowfAskFrame"
 
 ---------------------------------------------------------------------------
 -- 순수 함수 (프레임 없음)
 ---------------------------------------------------------------------------
--- 일지 제목 -> 입력줄에 넣을 이름. 일지 표시용 레벨 접두(`[28]`, `[28+]`, `[28D]`)와 완료·실패 접미(`(완료)`)는 제외하고,
--- `|`(이스케이프 시작 글자)와 제어 문자는 공백으로 바꾼 뒤 연속 공백을 하나로 줄인다. 남는 것이 없으면 nil.
+-- 일지 제목 -> 입력줄에 넣을 이름. 일지가 주는 제목을 그대로 쓰고, `|`(이스케이프 시작 글자)와 제어 문자만 공백으로 바꾼 뒤
+-- 연속 공백을 하나로 줄여 앞뒤를 다듬는다. 남는 것이 없으면 nil. 레벨 접두·완료 접미를 떼는 규칙은 없다(API 는 제목에 붙이지 않는다).
 function A.QuestPickerName(title)
   if type(title) ~= "string" then return nil end
   local s = string.gsub(title, "[%z\1-\31\127|]", " ")
-  s = A.Trim(s)
-  s = string.gsub(s, "^%[%d+[%a%+]*%]%s*", "")
-  s = string.gsub(s, "%s*%(완료%)$", "")
-  s = string.gsub(s, "%s*%(실패%)$", "")
   s = A.Trim((string.gsub(s, "%s+", " ")))
   if s == "" then return nil end
   return s
@@ -203,7 +201,8 @@ end
 -- 한 번에 보이는 줄 수: 입력줄 위에서 제목 줄 아래까지 들어가는 만큼(최소 3줄)
 local function maxRows()
   local avail = (U.h or A.WIN_H) - SHIELD_TOP - (Y_INPUT + ROW_INPUT + 4) - 6
-  return math.max(MIN_ROWS, math.floor((avail - TITLE_H - POP_PAD) / ROW_H))
+  local note = U.qpCollapsed and NOTE_H or 0
+  return math.max(MIN_ROWS, math.floor((avail - TITLE_H - POP_PAD - note) / ROW_H))
 end
 
 -- 지금 쥔 목록(U.qpItems)과 스크롤 위치(U.qpOffset)대로 줄과 높이를 다시 그린다
@@ -222,7 +221,8 @@ function A.RefreshQuestPicker()
     if r then paintRow(r, items[U.qpOffset + i]) end
   end
   for i = rows + 1, #(U.qpRows or {}) do paintRow(U.qpRows[i], nil) end
-  call(p, "SetSize", POP_W, TITLE_H + rows * ROW_H + POP_PAD)
+  call(p, "SetSize", POP_W, TITLE_H + rows * ROW_H + (U.qpCollapsed and NOTE_H or 0) + POP_PAD)
+  show(U.qpNote, U.qpCollapsed and true or false)
   call(U.qpTitle, "SetText", U.qpTitleText or "")
   call(U.qpHint, "SetText", over and "휠로 넘기기" or "")
 end
@@ -267,16 +267,22 @@ local function build()
   call(U.qpTitle, "SetPoint", "TOPLEFT", p, "TOPLEFT", POP_PAD + 2, -7)
   U.qpHint = makeText(p, FONT_SMALL, "dim")
   call(U.qpHint, "SetPoint", "TOPRIGHT", p, "TOPRIGHT", -(POP_PAD + 2), -7)
+  -- 접힌 지역 안내: 팝업 맨 아래 고정 두 줄(목록이 넘쳐도 항상 보인다)
+  U.qpNote = makeText(p, FONT_SMALL, "dim")
+  call(U.qpNote, "SetPoint", "BOTTOMLEFT", p, "BOTTOMLEFT", POP_PAD + 2, POP_PAD + 2)
+  call(U.qpNote, "SetWidth", POP_W - 2 * POP_PAD - 4)
+  call(U.qpNote, "SetWordWrap", true)
+  call(U.qpNote, "SetJustifyV", "BOTTOM")
+  call(U.qpNote, "SetText", NOTE_TEXT)
+  call(U.qpNote, "Hide")
   call(p, "SetScript", "OnShow", function()
-    U.qpMainOut = specialRemove(SPECIAL_MAIN) or U.qpMainOut
+    specialRemove(SPECIAL_MAIN)
     specialAdd("WowfAskQuestPicker")
   end)
   call(p, "SetScript", "OnHide", function()
     call(U.qpCatch, "Hide")
-    if U.qpMainOut then
-      U.qpMainOut = nil
-      A.After(0, function() if not A.QuestPickerOpen() then specialAdd(SPECIAL_MAIN) end end)
-    end
+    -- 열고 닫기를 타이머 전에 되풀이해도 마지막 닫힘이 복구를 예약하도록 항상 예약한다(specialAdd 는 중복을 막는다)
+    A.After(0, function() if not A.QuestPickerOpen() then specialAdd(SPECIAL_MAIN) end end)
   end)
   call(p, "Hide")
   A.LayoutQuestPicker()
@@ -290,7 +296,8 @@ function A.OpenQuestPicker()
   if not f then return false end
   local p = build()
   if not p then return false end
-  local recs = A.QuestLogRecords()
+  local recs, collapsed = A.QuestLogRecords()
+  U.qpCollapsed = collapsed == true
   local zok, cur = A.CallG("GetRealZoneText")
   local groups = A.QuestPickerGroups(recs, (zok and type(cur) == "string" and cur ~= "") and cur or nil)
   local items, count = {}, 0
