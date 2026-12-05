@@ -48,8 +48,8 @@ def service_hard_cap() -> int:
 
 
 class StreamTap:
-    """claude_runner 를 고치지 않고 stream-json 원문에서 러너가 버리는 값을 줍는다: 최종 result 의 usage(캐시 토큰),
-    구조화 출력(StructuredOutput) 도구 결과가 오류로 돌아온 횟수(schema_rejects). ask(popen=...) 로 끼운다."""
+    """stream-json 원문에서 최종 result 의 usage(캐시 토큰)와 구조화 출력(StructuredOutput) 거부 횟수를 줍는 진단용 도구.
+    popen 을 감싸 쓴다. 평가 실행(default_ask)은 쓰지 않고 러너 결과(timing.usage, timing.schema_rejects)를 읽는다."""
 
     def __init__(self):
         self.usage = None
@@ -94,14 +94,20 @@ class StreamTap:
         return _Proc
 
 
+USAGE_KEYS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
+
+
 def default_ask(q, *, on_event, local_mcp, wiki_mcp, state_mcp, model, timeout):
+    """깊은 답 파이프라인을 한 번 돈다. 토큰 사용량과 스키마 거부 수는 러너 결과(timing)에서 읽는다(원시 형식을 보지 않는다)."""
     import claude_runner as cr
-    tap = StreamTap()
     r = cr.ask(q, model=model, timeout=timeout, on_event=on_event, local_mcp=local_mcp, wiki_mcp=wiki_mcp,
-               state_mcp=state_mcp, tier="deep", popen=tap.popen())
+               state_mcp=state_mcp, tier="deep")
     if isinstance(r, dict):
-        r.setdefault("usage", tap.usage)
-        r.setdefault("schema_rejects", tap.schema_rejects)
+        t = r.get("timing") if isinstance(r.get("timing"), dict) else {}
+        if isinstance(t.get("usage"), dict):
+            r.setdefault("usage", {k: t["usage"].get(k) for k in USAGE_KEYS})
+        if isinstance(t.get("schema_rejects"), int):
+            r.setdefault("schema_rejects", t["schema_rejects"])
     return r
 
 

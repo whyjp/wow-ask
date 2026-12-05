@@ -1,0 +1,66 @@
+{
+"haiku": [
+"claude",
+"-p",
+"PROMPT-X",
+"--model",
+"haiku",
+"--system-prompt",
+{
+"len": 534,
+"sha256": "6adffb04d7314b538050a19f43f3db4579210f536f397d603193867d1eba627a"
+},
+"--tools",
+"",
+"--mcp-config",
+"{\"mcpServers\": {}}",
+"--strict-mcp-config",
+"--disable-slash-commands",
+"--setting-sources",
+"",
+"--no-chrome",
+"--exclude-dynamic-system-prompt-sections",
+"--output-format",
+"json",
+"--no-session-persistence",
+"--max-turns",
+"3",
+"--json-schema",
+{
+"len": 464,
+"sha256": "faecf55e12202c02760d1eba98f491062321f7005a0f10ffffd2adf8745a24b6"
+}
+],
+"sonnet": [
+"claude",
+"-p",
+"PROMPT-Y",
+"--model",
+"sonnet",
+"--system-prompt",
+{
+"len": 534,
+"sha256": "6adffb04d7314b538050a19f43f3db4579210f536f397d603193867d1eba627a"
+},
+"--tools",
+"",
+"--mcp-config",
+"{\"mcpServers\": {}}",
+"--strict-mcp-config",
+"--disable-slash-commands",
+"--setting-sources",
+"",
+"--no-chrome",
+"--exclude-dynamic-system-prompt-sections",
+"--output-format",
+"json",
+"--no-session-persistence",
+"--max-turns",
+"3",
+"--json-schema",
+{
+"len": 464,
+"sha256": "faecf55e12202c02760d1eba98f491062321f7005a0f10ffffd2adf8745a24b6"
+}
+]
+}
