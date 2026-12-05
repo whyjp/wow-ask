@@ -1204,6 +1204,9 @@ class LocalServer:
             body["pre_quests"] = self._refs("quest", pre)
             body["pre_quests_mode"] = "all" if r.get("pre_quest_group") else "any"
         body["gate"] = self._gate(qid, r.get("pre_quest_group"), r.get("pre_quest_single"), self._player_progress())
+        prog = self._quest_progress(qid, body["gate"])
+        if prog:                                 # 진행 중인 퀘스트의 목표별 진행(남은 목표). 프로필에 목표 진행이 없으면 키가 없다
+            body["progress"] = prog
         if r.get("next_quest"):
             body["next_quest"] = self._ref("quest", r["next_quest"])
         trig = self._locs("quest", qid, 5, "trigger")
@@ -4790,18 +4793,66 @@ class LocalServer:
                 done.update(P.expand_ranges(x))
             elif isinstance(x, dict) and isinstance(x.get("ranges"), str):
                 done.update(P.expand_ranges(x["ranges"]))
-        log, titles = {}, {}
+        log, titles, objs = {}, {}, {}
         for r in ((cats.get("quests") or {}).get("data") or []):
             if not isinstance(r, dict):
                 continue
             fin = bool(r.get("done"))
             if isinstance(r.get("id"), int):
                 log[r["id"]] = fin
+                if isinstance(r.get("obj"), str) and r["obj"].strip():
+                    objs[r["id"]] = r["obj"]
             t = r.get("title")
             if isinstance(t, str) and t.strip():
                 titles[t.strip().casefold()] = fin
-        return {"done": done, "log": log, "titles": titles,
+        return {"done": done, "log": log, "titles": titles, "objs": objs,
                 "have_done_list": isinstance(cats.get("quests_done"), dict)}
+
+    PROGRESS_OBJ_CAP = 120        # 프로필 obj 필드 상한(profiles._FIELD_CAP). 이 길이면 끝이 잘렸을 수 있다
+    PROGRESS_ITEMS = 8            # 목표 목록 상한(응답 바이트 상한 겸용)
+    PROGRESS_TEXT = 60            # 목표 한 줄 글자 상한
+    _OBJ_COUNT = re.compile(r"(\d+)\s*/\s*(\d+)")
+
+    def _quest_progress(self, qid: int, gate: dict) -> dict | None:
+        """진행 중(gate.state in_log/in_log_complete)인 퀘스트의 목표별 진행. 프로필 quests 레코드의 obj('1/1 …; 0/1 …')를 읽어
+        끝낸 목표와 남은 목표로 나눈다. obj 가 없으면 None(응답 불변). 응답은 목표 PROGRESS_ITEMS 개 이하, 한 줄 PROGRESS_TEXT 자 이하."""
+        state = (gate or {}).get("state")
+        if state not in ("in_log", "in_log_complete"):
+            return None
+        pp = self._player_progress()
+        obj = ((pp or {}).get("objs") or {}).get(qid)
+        if not obj:
+            return None
+        cut = len(obj) >= self.PROGRESS_OBJ_CAP                           # 끝이 잘렸을 수 있다: 마지막 조각은 믿지 않고 버린다
+        segs = [s.strip() for s in obj.split(";") if s.strip()]
+        if cut and len(segs) > 1:
+            segs = segs[:-1]
+        finished, remaining, unclear = [], [], []
+        for s in segs:
+            m = self._OBJ_COUNT.search(s)
+            text = s[:self.PROGRESS_TEXT]
+            if m is None:
+                unclear.append(text)
+            elif int(m.group(1)) >= int(m.group(2)) > 0:
+                finished.append(text)
+            else:
+                remaining.append(text)
+        if state == "in_log_complete":                                     # 퀘스트 전체가 완료 가능: 남은 목표 없음, 제출만
+            remaining, unclear = [], []
+        out: dict = {"state": state, "objectives_done": len(finished) if state == "in_log" else len(segs),
+                     "objectives_total": len(segs), "remaining": remaining[:self.PROGRESS_ITEMS],
+                     "finished": finished[:self.PROGRESS_ITEMS] if state == "in_log" else segs[:self.PROGRESS_ITEMS]}
+        if unclear:
+            out["unclear"] = unclear[:self.PROGRESS_ITEMS]
+        if cut:
+            out["objectives_cut"] = True
+        if state == "in_log_complete" or (not remaining and not unclear and not cut):
+            out["use"] = "이미 진행 중이고 모든 목표를 끝냈다. 시작 방법이 아니라 제출만 남았다고 쓰고 완료 NPC(enders)로 안내한다."
+        else:
+            out["use"] = ("이미 진행 중이다. 시작 방법이나 시작 NPC 안내는 쓰지 않는다. 완료 n/m 개수와 remaining 의 남은 목표만 그 위치와 가는 길로 안내하고, "
+                          "finished 목표의 NPC에게는 다시 가라고 하지 않는다."
+                          + (" 목표 문자열이 잘려 목록에 없는 목표가 더 있을 수 있다." if cut else ""))
+        return out
 
     @staticmethod
     def _step_progress(st: dict, pp: dict) -> tuple[str, str]:
