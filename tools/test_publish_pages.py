@@ -470,6 +470,89 @@ class SiteCase(unittest.TestCase):
         self.assertEqual(steps[1]["cmd"], "python -X utf8 tools\\wowf_db\\build.py build")   # JSON 의 \\ 는 역슬래시 하나
         self.assertNotIn("cmd", steps[2])
 
+    def step_errors(self, mutate):
+        """STEPS 를 복사해 mutate(data) 로 망가뜨린 뒤 단계 검사 오류 목록을 돌려준다(두 경로: 검사 함수와 check_site 7)."""
+        data = json.loads(json.dumps(STEPS))
+        mutate(data)
+        p = self.tmp / "bad_steps.json"
+        p.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        steps, errs = pp.read_install_steps(p)
+        self.assertEqual(steps, [] if errs else steps)
+        site_errs = self.errors(p)
+        self.assertTrue(all(e in site_errs for e in errs), (errs, site_errs))
+        if errs:
+            with self.assertRaises(ValueError):
+                pp.load_install_steps(p)
+        else:
+            self.assertEqual(pp.load_install_steps(p), steps)
+        return errs
+
+    def test_steps_schema_valid_has_no_errors(self):
+        self.assertEqual(self.step_errors(lambda d: None), [])
+        steps, errs = pp.read_install_steps(self.steps_file())
+        self.assertEqual((len(steps), errs), (3, []))
+
+    def test_steps_schema_bad_id(self):
+        for bad in ('a"><script>alert(1)</script>', "Upper", "9lead", "has space", "under_score", "", "-x"):
+            with self.subTest(bad=bad):
+                errs = self.step_errors(lambda d: d["steps"][0].update(id=bad))
+                self.assertTrue(any("id" in e and "소문자" in e for e in errs), errs)
+        errs = self.step_errors(lambda d: d["steps"][0].update(id=7))
+        self.assertTrue(any("id" in e for e in errs), errs)
+        self.assertEqual(self.step_errors(lambda d: d["steps"][0].update(id="uv-winget2")), [])
+
+    def test_steps_schema_duplicate_id(self):
+        errs = self.step_errors(lambda d: d["steps"][1].update(id="uv"))
+        self.assertTrue(any("겹친다" in e and "uv" in e for e in errs), errs)
+
+    def test_steps_schema_state_group(self):
+        errs = self.step_errors(lambda d: d["steps"][0].update(state="later"))
+        self.assertTrue(any("state" in e for e in errs), errs)
+        for bad in ("1", 1.5, True, None):
+            with self.subTest(group=bad):
+                errs = self.step_errors(lambda d: d["steps"][0].update(group=bad))
+                self.assertTrue(any("group" in e for e in errs), errs)
+
+    def test_steps_schema_missing_translation(self):
+        errs = self.step_errors(lambda d: d["steps"][1].pop("en"))
+        self.assertTrue(any("[db]" in e and "en" in e for e in errs), errs)
+        errs = self.step_errors(lambda d: d["steps"][1]["en"].pop("desc"))
+        self.assertTrue(any("[db]" in e and "en.desc" in e for e in errs), errs)
+        errs = self.step_errors(lambda d: d["steps"][1]["ko"].update(title="  "))
+        self.assertTrue(any("[db]" in e and "ko.title" in e for e in errs), errs)
+
+    def test_steps_schema_soon_has_no_cmd(self):
+        errs = self.step_errors(lambda d: d["steps"][2].update(cmd="git clone x"))
+        self.assertTrue(any("[soon]" in e and "준비 중" in e for e in errs), errs)
+        errs = self.step_errors(lambda d: d["steps"][0].update(cmd=""))
+        self.assertTrue(any("[uv]" in e and "cmd" in e for e in errs), errs)
+
+    def test_steps_broken_json_is_error_list_not_traceback(self):
+        p = self.tmp / "broken.json"
+        for text in ("{not json", "", '{"steps": 5}', "[]", '{"steps": [1]}', '{"steps": [{}]}'):
+            with self.subTest(text=text):
+                p.write_text(text, encoding="utf-8")
+                steps, errs = pp.read_install_steps(p)
+                self.assertEqual(steps, [])
+                self.assertTrue(errs)
+                site_errs = self.errors(p)   # 예외 없이 오류 목록으로 나온다
+                self.assertTrue(all(e in site_errs for e in errs))
+                with self.assertRaises(ValueError):
+                    pp.load_install_steps(p)
+        p.write_bytes(bytes([0xFF, 0xFE, 0x00]) + b"bad")   # UTF-8 이 아니다
+        self.assertTrue(pp.read_install_steps(p)[1])
+
+    def test_build_site_escapes_step_ids(self):
+        """id 형식을 검사하지만 빌더도 속성에 들어가는 id 를 이스케이프한다(이중 방어)."""
+        from tools import build_site as bs
+        tab = bs.load_i18n()["ko"]
+        evil = {"id": 'a"><script>x</script>', "group": 1, "state": "now", "cmd": "c",
+                "ko": {"title": "t", "desc": "d"}, "en": {"title": "t", "desc": "d"}}
+        out = bs.install_html("ko", tab, [evil])
+        self.assertNotIn("<script>", out)
+        self.assertIn('id="step-a&quot;&gt;&lt;script&gt;x&lt;/script&gt;"', out)
+        self.assertIn('data-for="cmd-a&quot;&gt;&lt;script&gt;', out)
+
     def test_commands_must_match_steps(self):
         sf = self.steps_file()
         steps_html = ('<div id="step-uv"><h3>1. uv</h3><pre>powershell -c &quot;irm https://x/i.ps1 | iex&quot;</pre></div>'
@@ -609,6 +692,16 @@ class RealSiteCase(unittest.TestCase):
         self.assertIn("tools\\wowf_ask\\install.ps1", cmd["link"])
         self.assertTrue(cmd["run"].startswith("python -X utf8 tools\\wowf_ask\\service.py --game-root"))
         self.assertFalse([c for c in cmd.values() if c and ("uv tool" in c or re.search(r"\bwask\b", c))])
+        # 설치 탭에 있던 문구 검사: uv 는 선택, 바로가기는 준비 중이고 바탕화면과 wask install 을 말하며, 저장소 받기는 git 설치처를 안내한다
+        self.assertIn("선택", by["uv"]["ko"]["title"])
+        self.assertIn("optional", by["uv"]["en"]["title"])
+        self.assertIn("건너뛰어도 됩니다", by["uv"]["ko"]["desc"])
+        self.assertIn("skip", by["uv"]["en"]["desc"])
+        self.assertEqual(by["shortcut"]["state"], "soon")
+        self.assertTrue("바탕화면" in by["shortcut"]["ko"]["desc"] and "wask install" in by["shortcut"]["ko"]["desc"], by["shortcut"]["ko"]["desc"])
+        self.assertTrue("desktop" in by["shortcut"]["en"]["desc"] and "wask install" in by["shortcut"]["en"]["desc"], by["shortcut"]["en"]["desc"])
+        for lang in ("ko", "en"):
+            self.assertIn("git-scm.com", by["repo"][lang]["desc"], lang)
         # 제거: uninstall.ps1 이 있고 -GameRoot 를 받으며, 연결 258개 = install.ps1 의 애드온 1 + 데이터 1 + 슬롯 1..256
         ins = (pp.REPO_ROOT / "tools" / "wowf_ask" / "install.ps1").read_text(encoding="utf-8")
         unins = (pp.REPO_ROOT / "tools" / "wowf_ask" / "uninstall.ps1").read_text(encoding="utf-8")
