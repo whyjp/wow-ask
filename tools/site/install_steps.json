@@ -1,5 +1,5 @@
 {
- "_comment": "랜딩 설치 절의 단계(원천). 순서 = 화면 순서. group 은 i18n 의 inst.g<번호>. cmd 가 있으면 복사 버튼이 붙는다. 확인하지 못한 명령은 cmd 에 쓰지 않는다. 명령 원문의 근거: uv = https://docs.astral.sh/uv/getting-started/installation/ , claude = https://code.claude.com/docs/en/setup , gh = https://github.com/cli/cli#windows , 와스크 = README.md 의 설치와 실행",
+ "_comment": "랜딩 설치 절의 단계(원천). 순서 = 화면 순서. group 은 i18n 의 inst.g<번호>. cmd 가 있으면 복사 버튼이 붙는다. 확인하지 못한 명령은 cmd 에 쓰지 않는다. 명령 원문의 근거: uv = https://docs.astral.sh/uv/getting-started/installation/ , claude = https://code.claude.com/docs/en/setup , gh = gh 공식 문서 docs/install_windows.md(WinGet) , 와스크 = README.md 의 설치와 실행",
  "steps": [
   {
    "id": "uv",
