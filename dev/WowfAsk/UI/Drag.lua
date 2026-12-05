@@ -323,6 +323,9 @@ function A.DragWatchEvents(d, on)
     okd = ok1 and ok2 and true or false
     if okd then
       call(d, "SetScript", "OnEvent", function(_, event, button) A.DragOnGlobalMouse(event, button) end)
+    else   -- 한쪽만 등록됐으면 남기지 않는다 (DOWN 만 남으면 끝난 뒤에도 구독이 새고, UP 이 없으면 짝이 안 맞는다)
+      call(d, "UnregisterEvent", "GLOBAL_MOUSE_DOWN")
+      call(d, "UnregisterEvent", "GLOBAL_MOUSE_UP")
     end
   else
     call(d, "UnregisterEvent", "GLOBAL_MOUSE_DOWN")
@@ -351,7 +354,7 @@ function A.DragEnd(cancel)
   if not D then return end
   U.drag, U.dragging = nil, false
   call(U.dragDriver, "SetScript", "OnUpdate", nil)
-  if D.ev then A.DragWatchEvents(U.dragDriver, false) end
+  A.DragWatchEvents(U.dragDriver, false)   -- 구독 여부와 무관하게 항상 해제 (해제는 안전)
   local f = D.f
   if cancel == true and D.changed then   -- 취소: 이미 움직인 만큼 되돌린다
     if D.mode == "size" then call(f, "SetSize", D.w0, D.h0); A.OnResized() else place(D, D.left0, D.bottom0) end

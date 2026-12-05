@@ -5974,6 +5974,9 @@ def sc_launcher_drag():
         d = u.dragDriver
         return not d or len(list(d._events.keys())) == 0
 
+    def pos2():
+        return m.to_py(m.g.WowfAskDB)["pos2"]
+
     def saved_ok(p):
         d = m.to_py(m.g.WowfAskDB)["pos2"]
         return abs(d["x"] - round(p[0])) <= 1 and abs(d["y"] - round(p[1])) <= 1
@@ -5985,6 +5988,7 @@ def sc_launcher_drag():
         return pos()
 
     p0 = pos()
+    pos2_0 = dict(pos2())   # 수정 전 저장값 (합성 클릭 뒤에도 같아야 한다)
     # --- 보고된 증상: 합성 클릭. 누름 뒤 포인터가 멀리 튀고(OnDragStart 는 그 뒤), 버튼 상태는 계속 눌림으로 읽히며, 뗌 이벤트는 오지 않는다
     m.mock.mouseDown = True
     cursor(m, 300, 400)
@@ -5997,7 +6001,7 @@ def sc_launcher_drag():
     check("launcher_drag 합성(튐, 눌림 고착): 드래그를 시작하지 않고 아이콘은 제자리", u.drag is None and same(pos(), p0) and not b._startMoving, str((pos(), p0)))
     cursor(m, 1000, 900)
     m.advance(0.1)
-    check("launcher_drag 합성: 이후 커서를 따라가지 않고 pos2 도 바뀌지 않음", same(pos(), p0) and idle() and not m.to_py(m.g.WowfAskDB)["pos2"]["x"] == 1956, str(m.to_py(m.g.WowfAskDB)["pos2"]))
+    check("launcher_drag 합성: 이후 커서를 따라가지 않고 pos2 도 바뀌지 않음", same(pos(), p0) and idle() and pos2() == pos2_0, str((pos2(), pos2_0)))
 
     # --- 뗌이 먼저 오고 OnDragStart 가 늦게 오는 순서 (포인터 튐이 작아 거리 가드로는 못 거름)
     p0 = reset_pos()
@@ -6009,6 +6013,22 @@ def sc_launcher_drag():
     cursor(m, 900, 900)
     m.advance(0.05)
     check("launcher_drag 뗌 선행: 늦게 온 OnDragStart 는 무시, 고착 없음", u.drag is None and same(pos(), p0), str(pos()))
+
+    # --- 반대 순서(OnDragStart 가 OnMouseDown 보다 먼저)의 가정: 실제 WoW 는 OnMouseDown -> OnDragStart 순서라고 가정한다 [미검증: 게임 내 확인 전].
+    #     앞 누름의 뗌이 이미 보인 상태(launcherHeld=false)에서 반대 순서로 오면 그 OnDragStart 는 무시되고, 다음 누름은 정상 시작한다.
+    p0 = reset_pos()
+    check("launcher_drag 반대 순서 전제: 앞 뗌 뒤 launcherHeld=false", u.launcherHeld is False)
+    b._scripts["OnDragStart"](b)
+    check("launcher_drag 반대 순서: OnMouseDown 전의 OnDragStart 는 무시", u.drag is None and same(pos(), p0))
+    b._scripts["OnMouseDown"](b, "LeftButton")
+    cursor(m, 340, 400)
+    b._scripts["OnDragStart"](b)
+    m.advance(0.05)
+    cursor(m, 400, 400)
+    m.advance(0.05)
+    check("launcher_drag 반대 순서: 다음 누름에서는 정상 시작·이동", u.drag is not None and near(b.GetLeft(b), p0[0] + 100 / fe, 1e-3), str(pos()))
+    b._scripts["OnMouseUp"](b)
+    check("launcher_drag 반대 순서: 정상 종료·저장", u.drag is None and saved_ok(pos()), str((pos2(), pos())))
 
     # --- 가까운 튐(150px 이내)이라 시작됐지만 곧바로 OnClick 이 오는 경우: 움직임 전 드래그는 취소
     p0 = reset_pos()
@@ -6048,18 +6068,22 @@ def sc_launcher_drag():
     a.PlaceLauncher()
     p0 = pos()
     p0 = reset_pos()
+    m.lua.execute(L("WowfAskDB.pos2.mark = 8"))
+    pos2_1 = dict(pos2())
     b._scripts["OnMouseDown"](b, "LeftButton")
     b._scripts["OnDragStart"](b)
     b._scripts["OnMouseUp"](b)
     b._scripts["OnClick"](b, "LeftButton")
     m.advance(0.05)
-    check("launcher_drag 단순 클릭: 누름-시작-뗌-클릭 -> 위치 불변, 드래그 없음", u.drag is None and same(pos(), p0))
+    check("launcher_drag 단순 클릭: 누름-시작-뗌-클릭 -> 위치 불변, 드래그 없음, pos2 다시 쓰지 않음", u.drag is None and same(pos(), p0) and pos2() == pos2_1, str((pos2(), pos2_1)))
     a.Toggle()
 
     # --- 움직인 뒤 눌림 고착 + 다른 곳의 새 누름(GLOBAL_MOUSE_DOWN) -> 취소하고 복원
     a.PlaceLauncher()
     p0 = pos()
     p0 = reset_pos()
+    m.lua.execute(L("WowfAskDB.pos2.mark = 7"))   # 표식: SaveLauncherPos 가 pos2 를 다시 쓰면 사라진다
+    pos2_0 = dict(pos2())
     b._scripts["OnMouseDown"](b, "LeftButton")
     cursor(m, 320, 400)
     b._scripts["OnDragStart"](b)
@@ -6075,8 +6099,7 @@ def sc_launcher_drag():
     check("launcher_drag 전역 누름: 오른쪽 버튼은 무시", u.drag is not None)
     m.mock.Fire("GLOBAL_MOUSE_DOWN", "LeftButton")
     check("launcher_drag 전역 누름: 다른 곳 왼쪽 누름 -> 드래그 취소, 원래 위치로 복원", u.drag is None and same(pos(), p0) and no_events(), str((pos(), p0)))
-    d = m.to_py(m.g.WowfAskDB)["pos2"]
-    check("launcher_drag 전역 누름: 저장된 위치도 원래 위치", abs(d["x"] - round(p0[0])) <= 1 and abs(d["y"] - round(p0[1])) <= 1, str((d, p0)))
+    check("launcher_drag 전역 누름: 취소하면 pos2 를 다시 쓰지 않음(저장값 그대로)", pos2() == pos2_0, str((pos2(), pos2_0)))
     cursor(m, 1500, 100)
     m.advance(0.1)
     check("launcher_drag 전역 누름: 취소 뒤 따라가지 않음", same(pos(), p0))
@@ -6130,6 +6153,21 @@ def sc_launcher_drag():
     check("launcher_drag 전역 이벤트 없음: 구독 실패(ev=false)여도 이동은 정상", u.drag is not None and u.drag.ev is False and near(b.GetLeft(b), p0[0] + 100 / fe, 1e-3), str(u.drag.ev if u.drag else None))
     b._scripts["OnMouseUp"](b)
     check("launcher_drag 전역 이벤트 없음: OnMouseUp 으로 정상 종료", u.drag is None)
+    m.mock.unknownEvents = None
+
+    # --- GLOBAL_MOUSE_UP 만 모르는 클라이언트: 부분 등록(DOWN)이 남지 않는다 (드래그 중에도, 끝난 뒤에도)
+    m.mock.unknownEvents = m.lua.table_from({"GLOBAL_MOUSE_UP": True})
+    p0 = reset_pos()
+    b._scripts["OnMouseDown"](b, "LeftButton")
+    cursor(m, 340, 400)
+    b._scripts["OnDragStart"](b)
+    m.advance(0.05)
+    cursor(m, 400, 400)
+    m.advance(0.05)
+    check("launcher_drag UP 만 미지원: 구독 실패(ev=false)이고 DOWN 구독도 남지 않음, 이동은 정상", u.drag is not None and u.drag.ev is False and no_events()
+          and near(b.GetLeft(b), p0[0] + 100 / fe, 1e-3), str(u.drag.ev if u.drag else None))
+    b._scripts["OnMouseUp"](b)
+    check("launcher_drag UP 만 미지원: 종료 뒤에도 구독 없음", u.drag is None and no_events())
     m.mock.unknownEvents = None
 
     # --- 창 제목 줄 드래그도 같은 문턱: 클릭만(2px)은 위치 불변
