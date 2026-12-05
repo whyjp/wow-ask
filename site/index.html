@@ -64,8 +64,9 @@
     <div class="chips"><span class="chip">대상 <b>포에버 플레이어</b></span><span class="chip">형태 <b>개인용 로컬 앱</b></span><span class="chip">저장소 <a href="https://github.com/whyjp/wow-ask" rel="noopener">GitHub</a></span><span class="chip">라이선스 <b>GPL-3.0</b></span><span class="chip">버전 <b>0.0.1</b></span><span class="chip">언어 <b>한국어 (영문 지원 준비 중)</b></span><span class="chip">개발자용 <a href="https://github.com/whyjp/wow-ask/blob/main/docs/index.md" rel="noopener">문서 목차(GitHub)</a></span></div>
     <div class="btnrow"><a class="btn" href="#start">설치 시작</a><a class="btn btn-ghost" href="#first">첫 질문 보기</a></div>
   </div>
-  <figure><div class="frame"><img src="img/hero.png" alt="와스크 창 실제 화면. 27레벨 마법사가 연합 둘러보기 퀘스트를 마무리하는 곳과 가는 방법을 물어, 목표 지점 링크와 가는 길 목록이 답으로 표시됐다."></div>
-  <figcaption>실제 게임 화면 · 27레벨 마법사가 퀘스트 목표까지 가는 방법을 물은 답</figcaption></figure>
+  <figure><div class="frame"><img src="img/hero-answer.png" width="1363" height="948" alt="와스크 답변 화면. 오른쪽 위에 지금 위치에서 할 퀘스트 버튼이 보이고, 말풍선에는 진행 중 퀘스트와 새로 받을 수 있는 퀘스트가 노란 퀘스트 링크로, 퀘스트를 주는 NPC가 주황 링크로 나열돼 있다. 말풍선 아래에 신뢰도 보통, 로컬 DB와 저장된 정보, 30초, ID 4K75N8-001이 적힌 줄과 아이콘 버튼 줄이 있다."></div>
+  <figcaption>실제 게임 화면(답변 말풍선만 잘라 냄) · 지금 위치에서 할 퀘스트 버튼으로 받은 답.<br>
+말풍선 아래에 신뢰도, 출처, 걸린 시간, 질의 ID가 붙습니다.</figcaption></figure>
 </header>
 
 <section id="what">
@@ -257,8 +258,10 @@ PowerShell 에 한 줄입니다.</p><div class="cmd"><pre tabindex="0"><code id=
 도구가 확인한 사실이 먼저 한 줄씩 나타날 수 있습니다.<br>
 기다리기 싫으면 <b>취소</b>를 누릅니다.</p>
   <figure class="shot u" id="ph-02">
-    <img src="img/user/02-window-first.png" loading="lazy" width="1348" height="1046" alt="와스크 창을 처음 연 화면. 왼쪽에 새 채팅 목록, 아래에 추천 질문 버튼 4개와 입력칸, 슬롯 남음 256/256이 보인다.">
-    <figcaption><b>첫 화면.</b> 제목 줄에 <b>설정</b>, <b>투명 모드</b> 버튼이 있고, 아래에 추천 질문 버튼 4개, 200자 입력칸, <b>전송</b>, 남은 슬롯(<code>슬롯 남음 256/256</code>)이 보입니다.<br>
+    <img src="img/user/02-window-first.png" loading="lazy" width="1646" height="1186" alt="와스크 창을 처음 연 화면. 제목 줄에 크기, 설정, 투명 모드 버튼이 있고, 왼쪽에 새 채팅 목록이, 아래에 추천 질문 버튼 4개와 퀘스트 버튼이 붙은 입력칸, 전송 버튼, 슬롯 남음 255/256이 보인다.">
+    <figcaption><b>첫 화면.</b> 제목 줄에 <b>크기</b>, <b>설정</b>, <b>투명 모드</b> 버튼이 있고, 왼쪽 대화 목록 아래에 <code>최근 사용 순 1/15</code>가 보입니다.<br>
+아래에는 추천 질문 버튼 4개, 200자 입력칸, <b>전송</b>, 남은 슬롯(<code>슬롯 남음 255/256</code>)이 있습니다.<br>
+입력칸 왼쪽의 <b>퀘스트</b> 버튼은 내 퀘스트 이름을 질문에 넣을 때 씁니다(바로 아래).<br>
 위쪽 한 줄은 종족, 직업, 레벨, 진영, 위치 요약입니다.<br>
 위치·상태 정보는 질문과 함께 항상 보내며 끄는 옵션이 없습니다(9절).</figcaption>
   </figure>
@@ -268,6 +271,51 @@ PowerShell 에 한 줄입니다.</p><div class="cmd"><pre tabindex="0"><code id=
     <figcaption><b>생각하는 중.</b> 처음에는 <code>질문을 분석하는 중. 2초</code>처럼 지금 하는 일과 경과 시간이 보이고, 진행되면 끝낸 단계에 체크 표시가 붙습니다(질문 분석, 로컬 DB 조회, 확인한 자료로 추론·답 작성, 저장된 내 정보 확인).<br>
 아래 <b>취소</b>로 중단할 수 있습니다.</figcaption>
   </figure>
+  <h3 class="h" id="quest-picker">퀘스트 이름을 질문에 넣기</h3>
+  <p>입력칸 왼쪽의 <b>퀘스트</b> 버튼은 지금 퀘스트 일지에 있는 퀘스트를 골라 질문에 넣는 도구입니다.<br>
+이름이 정확하게 들어가므로 와스크가 어떤 퀘스트를 말하는지 알아보기 쉽습니다.</p>
+  <ul>
+    <li><b>퀘스트</b> 버튼을 누르면 퀘스트 일지의 지역별로 묶인 목록이 열립니다.<br>
+지금 있는 지역은 맨 앞에 노란색으로 나오고 <code>· 현재 지역</code>이 붙습니다.</li>
+    <li>퀘스트 이름을 누르면 입력줄의 커서 위치에 이름이 들어갑니다.<br>
+앞뒤에 공백이 필요하면 붙고, 이미 쓴 글은 그대로 남습니다.<br>
+전송은 하지 않으니 이어서 질문을 쓰고 <b>전송</b>을 누릅니다.</li>
+    <li>퀘스트가 많으면 마우스 휠로 넘깁니다(목록 오른쪽 위에 <code>휠로 넘기기</code>가 보입니다).<br>
+일지에서 접어 둔 지역은 목록에 나오지 않고, 그런 지역이 있으면 맨 아래에 <code>접힌 지역이 있습니다. 퀘스트 일지에서 펼치면 더 보입니다</code>가 나옵니다.</li>
+    <li>목록을 닫으려면 목록 바깥을 누르거나, <b>퀘스트</b> 버튼을 다시 누르거나, ESC를 누릅니다.<br>
+답을 기다리는 중에도 열 수 있습니다.<br>
+투명 모드에서는 입력줄과 함께 숨고, 설정에 끄는 옵션은 없습니다.</li>
+  </ul>
+  <figure class="shot u" id="ph-qp1">
+    <img src="img/user/22-quest-picker-button.png" loading="lazy" width="1646" height="190" alt="퀘스트 버튼과 입력줄. 입력칸 왼쪽에 퀘스트 버튼이 있고, 오른쪽에 전송 버튼, i 버튼, 0/200 글자 수가 있으며, 위쪽에 추천 질문 버튼 4개가 있다.">
+    <figcaption><b>입력줄.</b> 왼쪽 <b>퀘스트</b> 버튼, 입력칸, <b>전송</b>, <b>i</b> 버튼, 글자 수(<code>0/200</code>)가 한 줄에 있습니다.<br>
+위쪽 4개는 추천 질문 버튼입니다.</figcaption>
+  </figure>
+  <div class="shots">
+  <figure class="shot u narrow" id="ph-qp2">
+    <img src="img/user/23-quest-picker-popup.png" loading="lazy" width="465" height="1101" alt="퀘스트 고르기 목록만 잘라 낸 그림. 제목 진행 중 퀘스트 28개와 오른쪽 휠로 넘기기가 있고, 그늘숲 · 현재 지역이 노란색으로 맨 앞에 있으며 스톰윈드, 놈리건, 달라란, 돌발톱 산맥, 서부 몰락지대, 아라시 분지, 저습지 같은 지역별 퀘스트 줄이 이어진다. 숲 속의 늑대인간 줄이 강조돼 있고 맨 아래에 접힌 지역이 있다는 안내가 있다.">
+    <figcaption><b>퀘스트 고르기 목록.</b> 제목에 진행 중 퀘스트 수(<code>진행 중 퀘스트 28개</code>)가 나오고, 현재 지역이 맨 앞에서 노란색으로 보입니다.<br>
+지역 이름은 흐린 색, 그 아래 들여쓴 줄이 퀘스트이며, 마우스를 올린 줄이 강조됩니다.<br>
+아래의 <code>접힌 지역이 있습니다</code> 안내는 접힌 지역이 있을 때만 나옵니다.</figcaption>
+  </figure>
+  <figure class="shot u narrow" id="ph-qp3">
+    <img src="img/user/25-quest-picker-inserted.png" loading="lazy" width="285" height="72" alt="입력줄 일부. 퀘스트 버튼 오른쪽 입력칸에 숲 속의 늑대인간이 들어가 있다.">
+    <figcaption><b>이름이 들어간 입력줄.</b> 목록에서 고른 퀘스트 이름이 입력칸에 들어갑니다.<br>
+이어서 질문을 쓰고 <b>전송</b>을 누릅니다.</figcaption>
+  </figure>
+  </div>
+  <figure class="shot u" id="ph-qp4">
+    <img src="img/user/26-quest-picker-answer.png" loading="lazy" width="1348" height="630" alt="퀘스트 이름을 넣어 한 질문과 그 답. 질문은 숲 속의 늑대인간 는 어디서 하고 어떤 보상과 몹이 있나요 ?이고, 답에는 진행 중 0/6, 사냥 장소, 사냥 대상, 보상, 완료 위치, 연계 항목이 있으며 아래에 신뢰도 보통과 출처, 22초, ID 4K75N8-002 줄이 있다.">
+    <figcaption><b>이름을 넣어 한 질문의 답.</b> 고른 이름 뒤에 이어 쓴 질문의 답입니다.<br>
+항목별로 <code>[사냥 장소]</code>, <code>[사냥 대상]</code>, <code>[보상]</code>, <code>[완료 위치]</code>, <code>[연계]</code>가 나뉘어 있고, 맨 아래 줄에 <code>신뢰도 보통 · 게임 클라이언트, 로컬 DB, wowf.io · 22초 · ID 4K75N8-002</code>가 붙습니다.<br>
+보상은 커뮤니티 자료(wowf.io) 기준이며 포에버 클라이언트 확인 전이라는 단서가 답에 함께 적혀 있습니다.</figcaption>
+  </figure>
+  <p class="note">입력줄은 200자까지라, 이름을 넣으면 넘는 경우에는 넣지 않고 상태 줄에 안내가 나옵니다.<br>
+일지는 목록을 열 때만 읽고, 목록을 여는 것만으로는 서비스로 아무것도 보내지 않습니다.<br>
+고른 이름은 <b>전송</b>을 눌러야 질문과 함께 갑니다.<br>
+이 목록이 나오지 않으면 게임을 완전히 껐다 켭니다(새 파일이 추가된 업데이트는 <code>/reload</code>만으로는 읽히지 않습니다).<br>
+목록이 열리고 이름이 입력줄에 들어가는 것은 게임에서 확인했습니다.<br>
+이름 뒤에 커서가 놓이는 동작과 200자를 넘길 때의 안내는 시험에서만 확인했고 게임 안에서는 확인하지 못했습니다 <span class="tag t-unk">미검증</span>.</p>
 </section>
 
 <section id="read">
@@ -314,12 +362,7 @@ PowerShell 에 한 줄입니다.</p><div class="cmd"><pre tabindex="0"><code id=
   </figure>
   <h3 class="h" id="same-q">같은 질문을 게임과 대시보드에서 보기</h3>
   <p class="sub" style="margin-top:0">질문: <b>현재 얼라이언스 연합 둘러보기 퀘스트를 마무리 하려면 어딜가야해? 가는방법은?</b> (질의 ID <code>f5DaKq-1</code>, 27레벨 마법사, 스톰윈드).<br>
-게임 안에서 받은 답과, 같은 질의를 대시보드에서 연 화면을 나란히 봅니다.</p>
-  <figure class="shot u" id="ph-18">
-    <img src="img/hero.png" loading="lazy" width="1394" height="1042" alt="와스크 창. 현재 얼라이언스 연합 둘러보기 퀘스트의 목표 핀은 텔드랏실에 있다고 알려 주고, 가는 길과 구간별 예상 시간, 남은 목표를 목록으로 보여 준다. 아래에 신뢰도 보통과 출처, 46초, 질의 ID가 있고 아이콘 버튼 3개가 있다.">
-    <figcaption><b>게임 안의 답.</b> 퀘스트와 장소 이름이 링크로 나오고, 맨 아래 줄에 신뢰도, 출처(게임 클라이언트에 저장된 핀, 로컬 DB, 커뮤니티 지도 데이터), 걸린 시간 46초, 질의 ID가 붙습니다.<br>
-왼쪽 대화 목록에는 방금 한 질문이 맨 위에 생깁니다.</figcaption>
-  </figure>
+같은 질의를 게임과 대시보드에서 어떻게 보여 주는지 봅니다.</p>
   <div class="shots">
   <figure class="shot u narrow" id="ph-19">
     <img src="img/user/19-quest-tracker.png" loading="lazy" width="389" height="165" alt="퀘스트 추적창. 스톰윈드 구역의 13레벨 퀘스트 얼라이언스 연합 둘러보기 아래에 랜들 에머슨에게 지시서 받기, 땜장이왕 멕카토크와 대화, 국왕 마그니 브론즈비어드와 대화가 완료로, 티란데 위스퍼윈드와 대화가 0 of 1로 표시된다.">
@@ -520,7 +563,7 @@ PowerShell 에 한 줄입니다.</p><div class="cmd"><pre tabindex="0"><code id=
       <tr><td class="k">창 옮기기</td><td>제목 줄을 마우스로 끌어 옮깁니다.<br>
 위치는 저장됩니다.<br>
 가끔 옮겨지지 않는 문제를 고치는 중입니다 <span class="badge b-unk">개선 중</span></td></tr>
-      <tr><td class="k">크기 바꾸기</td><td>창 모서리의 크기 조절 손잡이를 끌어 크기를 바꿉니다.</td></tr>
+      <tr><td class="k">크기 바꾸기</td><td>제목 줄의 <b>크기: 대</b> 같은 버튼으로 소, 중, 대 단계를 바꾸거나(<code>/wask 크기</code>), 창 모서리의 크기 조절 손잡이를 끌어 바꿉니다.</td></tr>
       <tr><td class="k">투명 모드</td><td>제목 줄의 <b>투명 모드</b> 버튼(켜면 <b>투명 해제</b>로 바뀝니다) 또는 <code>/wask 투명</code>.<br>
 제목 줄과 현재 대화만 반투명으로 남고 뒤쪽 화면을 클릭할 수 있습니다.<br>
 제목 줄은 그대로 남아 있어 투명 모드에서도 끌어서 창을 옮길 수 있습니다.<br>
@@ -534,23 +577,19 @@ PowerShell 에 한 줄입니다.</p><div class="cmd"><pre tabindex="0"><code id=
 아래에 화면이 있습니다.</td></tr>
     </tbody>
   </table></div>
-  <figure class="shot u" id="ph-09">
-    <img src="img/user/09-thread-panel.png" loading="lazy" width="1399" height="1133" alt="왼쪽 대화 패널에 폐광 입구어디야, 가장 가까운 그리폰, 침낭퀘 하려면, 지금 위치에서 할 퀘스트 네 개 대화가 최근 사용 순으로 있고 각 항목에 삭제 버튼이 있다.">
-    <figcaption><b>대화 목록.</b> 왼쪽 패널에 대화가 최근 사용 순으로 쌓이고, 항목마다 몇 분 전에 썼는지와 <b>삭제</b> 버튼이 있습니다.<br>
-지금 보는 대화가 강조되고, <b>새 채팅</b> 버튼으로 주제를 나눕니다.</figcaption>
-  </figure>
   <figure class="shot u" id="ph-10">
-    <img src="img/user/10-ghost-mode.png" loading="lazy" width="1398" height="735" alt="투명 모드를 켠 화면. 게임 화면 위에 와스크 창이 반투명으로 겹쳐 있고 폐광 입구 답이 읽히며, 제목 줄의 버튼은 투명 해제로 바뀌어 있다.">
-    <figcaption><b>투명 모드.</b> 창 배경과 대화 영역이 반투명이 되어 게임 화면이 비쳐 보입니다.<br>
-제목 줄 버튼이 <b>투명 해제</b>로 바뀌고, 제목 줄은 그대로라서 끌어서 창을 옮길 수 있는 것을 확인했습니다.<br>
-다른 플레이어의 이름이 보이는 부분은 가렸습니다.</figcaption>
+    <img src="img/user/10-ghost-mode.png" loading="lazy" width="1644" height="1064" alt="투명 모드를 켠 화면. 제목 줄과 현재 대화만 반투명으로 남아 뒤쪽 게임 화면이 비쳐 보이고, 제목 줄의 버튼은 투명 해제로 바뀌어 있다. 대화 목록과 입력줄은 보이지 않는다.">
+    <figcaption><b>투명 모드.</b> 제목 줄과 현재 대화가 반투명으로 남아 뒤쪽 게임 화면이 비쳐 보이고, 대화 목록과 입력줄은 숨습니다.<br>
+창 본문을 클릭하면 뒤쪽 화면이 눌립니다.<br>
+해제하려면 제목 줄의 <b>투명 해제</b> 버튼(또는 <code>/wask 투명</code>)을 누릅니다.<br>
+제목 줄은 그대로라서 끌어서 창을 옮길 수 있습니다.</figcaption>
   </figure>
 
   <h3 class="h">설정 &gt; 기억 탭의 설정</h3>
   <div class="tw"><table>
     <thead><tr><th>설정</th><th>기본</th><th>의미</th></tr></thead>
     <tbody>
-      <tr><td class="k">대화 기억</td><td>켜짐</td><td>후속 질문에서 앞선 대화의 최근 4턴을 함께 보내 문맥을 이어 갑니다.<br>
+      <tr><td class="k">대화 기억</td><td>켜짐</td><td>후속 질문에서 앞선 대화의 최근 4턴(질문 200자, 답 400자까지)을 함께 보내 문맥을 이어 갑니다.<br>
 끄면 질문마다 새로 시작합니다.</td></tr>
       <tr><td class="k">대화 구분 전송</td><td>-</td><td>대화 번호를 함께 보내 서비스가 대화별로 맥락을 이어 가게 합니다.</td></tr>
       <tr><td class="k">게임 API 호출 허용</td><td>켜짐</td><td>켜 두면 와스크가 게임에서 읽기 전용 값을 직접 조회해 답에 반영합니다.<br>
@@ -567,10 +606,38 @@ PowerShell 에 한 줄입니다.</p><div class="cmd"><pre tabindex="0"><code id=
   <p class="note">대화는 최근 사용한 15개를 30일 동안 보관하고 그 뒤 지웁니다.<br>
 위치·상태 정보는 끄는 옵션 없이 항상 보내고, 보내는 상태 항목은 설정 &gt; 기억 탭에서 항목별로 끌 수 있습니다.</p>
   <figure class="shot u" id="ph-08">
-    <img src="img/user/08-memory-panel.png" loading="lazy" width="721" height="695" alt="설정 창의 기억 탭 화면. 진행 중 퀘스트, 퀘스트 위치, 완료한 퀘스트, 비행 경로, 기술 숙련, 알고 있는 기술, 특성, 장비, 능력치, 평판, 파티, 버프와 선택 항목 가방, 소지금, 화폐, 제작법, 귀속 던전, 탈것, 애완동물, 업적, 탐험, 귀환석 위치가 체크돼 있고, 각 항목 옆에 마지막으로 보낸 시각이 있으며 아래에 대화 기억, 대화 구분 전송, 지금 모두 보내기, 게임 API 호출 허용이 있다.">
-    <figcaption><b>설정 &gt; 기억 탭.</b> 22개 항목마다 마지막으로 보낸 시각(<code>10분 전</code> 등)이 보입니다. <b>(선택)</b>이 붙은 항목은 2단계 항목입니다.<br>
-기본으로 켜져 있고, 이 화면에서도 모두 켜진 상태입니다.<br>
+    <img src="img/user/08-memory-panel.png" loading="lazy" width="1646" height="1186" alt="설정 창의 기억 탭 화면. 두 열에 진행 중 퀘스트, 퀘스트 위치, 완료한 퀘스트, 비행 경로, 기술 숙련, 알고 있는 기술, 특성, 장비, 능력치, 평판, 파티와 버프, 가방, 소지금, 화폐, 제작법, 귀속 던전, 탈것, 애완동물, 업적, 탐험, 귀환석 위치가 체크돼 있고 항목마다 9분 전이 적혀 있다. 아래에 대화 기억, 대화 구분 전송, 지금 모두 보내기, 게임 API 호출 허용이 있다.">
+    <figcaption><b>설정 &gt; 기억 탭.</b> 22개 항목이 두 열로 있고, 항목마다 마지막으로 보낸 시각(<code>9분 전</code> 등)이 보입니다.<br>
+기본으로 모두 켜져 있고, 이 화면에서도 모두 켜진 상태입니다.<br>
 아래에 <b>대화 기억</b>, <b>대화 구분 전송</b>, <b>게임 API 호출 허용</b>, <b>지금 모두 보내기</b>가 있습니다.</figcaption>
+  </figure>
+  <h3 class="h" id="settings-tabs">설정 창의 탭 7개</h3>
+  <div class="tw"><table>
+    <thead><tr><th>탭</th><th>하는 일</th><th>자세한 설명</th></tr></thead>
+    <tbody>
+      <tr><td class="k">기본</td><td>창 색(테마)과 글꼴을 고릅니다.<br>
+색은 자동, 얼라 공통, 내 진영의 종족별 색 중에서 고르고, 반대 진영의 색은 고를 수 없습니다.<br>
+글꼴은 게임 공통 글꼴과 와스크 글꼴(Wanted Sans, 대시보드와 같음) 중에서 고릅니다.</td><td>8절의 <code>/wask 테마</code>, <code>/wask 글꼴</code></td></tr>
+      <tr><td class="k">페르소나</td><td>와스크가 나를 부를 호칭(12자까지)과 답변 말투(40자까지)를 정합니다.<br>
+지시가 아니라 취향이고, 대시보드와 같은 값을 씁니다.<br>
+저장하면 이후 질문에 함께 가므로 Claude로 전달됩니다(9절).<br>
+샘플 버튼을 누르면 입력칸만 채워지고 저장은 하지 않습니다.</td><td>9절(보내는 내용)</td></tr>
+      <tr><td class="k">연동</td><td>갓존슨, Questie, Leatrix Maps와 함께 쓸지 켜고 끄고, 각 애드온이 감지됐는지 한 줄로 보여 줍니다.</td><td>7절</td></tr>
+      <tr><td class="k">기억</td><td>게임에서 읽어 서비스에 보낼 상태 22개 항목을 켜고 끄고, 대화 기억, 대화 구분 전송, 게임 API 호출 허용을 정합니다.</td><td>이 절의 위쪽 표와 그림</td></tr>
+      <tr><td class="k">라이선스</td><td>와스크가 쓰는 데이터, 글꼴, 코드의 이름, 라이선스, 조건을 목록으로 읽습니다.<br>
+한 번에 4개씩 보이고 마우스 휠이나 이전, 다음 버튼으로 넘깁니다.<br>
+출처는 읽기 전용 입력칸이라 눌러서 복사합니다.</td><td>13절</td></tr>
+      <tr><td class="k">정보</td><td>이름, 버전, 개발자(이메일), GitHub와 CurseForge 주소를 읽기 전용 입력칸에서 복사하고, 데이터 안내를 읽습니다.<br>
+게임 안에서는 링크를 열 수 없어 복사해서 브라우저에 붙입니다.</td><td>9절</td></tr>
+      <tr><td class="k">설치</td><td>서비스 연결 상태, 설치 경로, DB 경로와 설치 단계, 복사용 명령이 있습니다.<br>
+자동 설치는 없고 글과 복사용 명령만 보여 줍니다.</td><td>2절</td></tr>
+    </tbody>
+  </table></div>
+  <figure class="shot u" id="ph-set1">
+    <img src="img/user/24-settings-basic.png" loading="lazy" width="1646" height="1186" alt="설정 창 기본 탭 화면. 탭 7개(기본, 페르소나, 연동, 기억, 라이선스, 정보, 설치)가 한 줄로 있고, 기본 탭이 선택돼 있다. 테마와 종족 색은 자동, 얼라 공통, 인간, 드워프, 나이트 엘프, 노움, 스카이본 버튼 중 얼라 공통이 선택돼 있고, 글꼴은 전체 공통 글꼴과 와스크 글꼴 버튼 중 와스크 글꼴이 선택돼 있다.">
+    <figcaption><b>설정 &gt; 기본 탭.</b> 위 줄에 탭 7개가 있고 지금 탭이 <code>[기본]</code>처럼 대괄호와 밑줄로 표시됩니다.<br>
+위쪽은 테마 / 종족 색, 아래쪽은 글꼴입니다.<br>
+지금 고른 값은 <code>지금: …</code> 줄에 적힙니다.</figcaption>
   </figure>
 </section>
 
@@ -599,7 +666,7 @@ PowerShell 에 한 줄입니다.</p><div class="cmd"><pre tabindex="0"><code id=
 앞의 <a href="#ph-06">지도 링크 그림</a> 아래 채팅 줄 메시지(<code>…· 갓존슨 길안내 연동</code>)가 함께 나옵니다.</figcaption>
   </figure>
   <figure class="shot u" id="ph-14">
-    <img src="img/user/14-settings-links.png" loading="lazy" width="765" height="499" alt="설정 창의 연동 탭 화면. 갓존슨은 연동 켜짐·활성, Questie는 연동 켜짐·설치됨, 꺼져 있음, Leatrix Maps는 연동 켜짐·설치됨, 꺼져 있음·효과 없음 문구가 보이고 각각 체크 칸이 있다.">
+    <img src="img/user/14-settings-links.png" loading="lazy" width="1646" height="1186" alt="설정 창의 연동 탭 화면. 갓존슨은 연동 켜짐·활성, Questie는 연동 켜짐·설치됨, 꺼져 있음, Leatrix Maps는 연동 켜짐·설치됨, 꺼져 있음·효과 없음 문구가 보이고 각각 체크 칸이 있다.">
     <figcaption><b>설정 &gt; 연동 탭.</b> 연동 애드온마다 켜고 끄는 체크와 감지 상태가 한 줄로 나옵니다.<br>
 이 화면의 예: 갓존슨 <code>연동 켜짐 · 활성</code>, Questie <code>연동 켜짐 · 설치됨, 꺼져 있음</code>, Leatrix Maps <code>연동 켜짐 · 설치됨, 꺼져 있음 · 효과 없음</code>.</figcaption>
   </figure>
@@ -650,7 +717,7 @@ PowerShell 에 한 줄입니다.</p><div class="cmd"><pre tabindex="0"><code id=
   <div class="tw"><table>
     <thead><tr><th>어디로</th><th>무엇이 나가나</th><th>언제</th><th>줄이는 방법</th></tr></thead>
     <tbody>
-      <tr><td class="k">Anthropic (Claude)</td><td>질문(200자), 종족, 진영, 직업, 레벨, 위치와 상태 메타(지역, 좌표, 진행 중 퀘스트, 평균 템 레벨, 착용 아이템 번호 등), 대화 기억을 켠 경우 이전 4턴 요약, 모델이 도구로 읽은 저장 상태와 조회 결과</td><td>질문마다.<br>
+      <tr><td class="k">Anthropic (Claude)</td><td>질문(200자), 설정했다면 호칭과 말투, 종족, 진영, 직업, 레벨, 위치와 상태 메타(지역, 좌표, 진행 중 퀘스트, 평균 템 레벨, 착용 아이템 번호 등), 대화 기억을 켠 경우 이전 4턴(질문 200자, 답 400자까지 잘라 보관한 글), 모델이 도구로 읽은 저장 상태와 조회 결과</td><td>질문마다.<br>
 내 PC의 <code>claude</code>가 구독 로그인으로 보냅니다.</td><td>설정 &gt; 기억 탭에서 항목 끄기와 대화 기억 끄기, 서비스 옵션 <code>--no-profiles</code>, <code>--thread-memory off</code>.<br>
 위치·상태 메타는 끌 수 없습니다.</td></tr>
       <tr><td class="k">웹 검색과 페이지 열람</td><td>모델이 정한 검색어와 URL(프롬프트는 영어 엔티티 이름으로 검색하게 하지만 질문 내용이 섞일 수 있음)</td><td>자세한 답을 만들 때</td><td>끄는 옵션이 없습니다.</td></tr>
@@ -675,7 +742,7 @@ Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며 �
     </div>
     <div class="card">
       <h3>외부로 나갈 수 있는 것</h3>
-      <p>질문, 종족, 진영, 직업, 레벨, 지역과 좌표, 진행 중 퀘스트, 평균 템 레벨과 착용 아이템 번호, 대화 기억을 켠 경우 이전 4턴 요약, 모델이 도구로 읽은 저장 상태입니다.<br>
+      <p>질문, 설정했다면 호칭과 말투, 종족, 진영, 직업, 레벨, 지역과 좌표, 진행 중 퀘스트, 평균 템 레벨과 착용 아이템 번호, 대화 기억을 켠 경우 이전 4턴(질문 200자, 답 400자까지 잘라 보관한 글), 모델이 도구로 읽은 저장 상태입니다.<br>
 이 내용은 답을 만드는 Claude로 전달됩니다.<br>
 위치·상태 정보는 끄는 옵션 없이 항상 보냅니다.<br>
 서비스가 직접 보내는 요청(이름 확인, 아이콘)에는 질문 문장이 들어 있지 않습니다.</p>
@@ -686,7 +753,7 @@ Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며 �
     <thead><tr><th>기본</th><th>항목</th></tr></thead>
     <tbody>
       <tr><td class="k">처음부터 켜짐 12개</td><td>진행 중 퀘스트, 퀘스트 위치, 완료한 퀘스트, 비행 경로, 기술 숙련, 알고 있는 기술, 특성, 장비, 능력치, 평판, 파티, 버프</td></tr>
-      <tr><td class="k">켜짐 10개(설정 &gt; 기억 탭의 &quot;선택&quot; 표시 항목)</td><td>가방, 소지금, 화폐, 제작법, 귀속 던전, 탈것, 애완동물, 업적, 탐험, 귀환석 위치.<br>
+      <tr><td class="k">켜짐 10개(2단계 항목)</td><td>가방, 소지금, 화폐, 제작법, 귀속 던전, 탈것, 애완동물, 업적, 탐험, 귀환석 위치.<br>
 게임 데이터를 질의에 쓰는 것을 사용자가 동의한 것으로 보고 기본을 켰습니다.<br>
 가방은 아이템 번호와 개수, 소지금과 화폐는 수량만 담습니다.<br>
 원치 않으면 끕니다.</td></tr>

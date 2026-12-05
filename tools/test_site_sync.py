@@ -6,9 +6,10 @@
 """
 import json
 import re
+import shutil
+import tempfile
 import unittest
 from collections import Counter
-from pathlib import Path
 
 from tools import build_site as bs
 from tools import publish_pages as pp
@@ -201,6 +202,47 @@ class PagesCase(unittest.TestCase):
                 if re.match(r"</b\s*>", prev, re.I) and i >= 2 and bs.is_bold_sentence(toks[i - 2], lang == "ko")                         and t[:1].isspace():
                     bad.append(f"{lang}: 굵은 문장 뒤에 줄바꿈이 없다 {toks[i - 2][:40]!r}")
             self.assertEqual(bad, [], "한 줄에 문장 하나 규칙 위반")
+
+    def test_pending_images_are_managed_in_one_place(self):
+        """사이트에 파일이 없는 그림은 tools/site/pending_images.json 한 곳에만 적고, 그런 그림이 든 figure 는 통째로 빠진다.
+        파일이 생기면 목록에 남아 있어도 나타나고, 목록에 없는 누락은 publish_pages 가 막는다."""
+        pending = bs.load_pending()
+        template = (bs.SRC / "template.html").read_text(encoding="utf-8")
+        srcs = set(re.findall(r'<img\b[^>]*?\bsrc="(img/[^"]+)"', template))
+        self.assertEqual(sorted(set(pending) - srcs), [], "대기 목록에 있지만 원문(template.html)이 쓰지 않는 그림")
+        for page in (self.ko, self.en):
+            for rel in srcs:
+                exists = (pp.SITE_DIR / rel).is_file()
+                with self.subTest(rel=rel):
+                    if exists:
+                        self.assertIn(rel, page)
+                    elif rel in pending:
+                        self.assertNotIn(rel, page, "파일이 없는 대기 그림이 페이지에 남았다")
+                    else:
+                        self.fail(f"사이트에 없는 그림이 대기 목록에도 없다: {rel}")
+        # 한 figure 에 일부만 대기면 오류, 모두 대기면 통째로 뺀다
+        two = '<figure id="x"><img src="img/a.png" alt=""><img src="img/b.png" alt=""></figure>'
+        with self.assertRaises(ValueError):
+            bs.drop_pending_figures(two, pending={"img/a.png": ""}, site=self.tmp_site())
+        src = "<p>가</p>" + chr(10) + "  " + two + chr(10) + "<p>나</p>"
+        out, dropped = bs.drop_pending_figures(src, pending={"img/a.png": "", "img/b.png": ""}, site=self.tmp_site())
+        self.assertEqual(out, "<p>가</p>" + chr(10) + "<p>나</p>")
+        self.assertEqual(dropped, ["img/a.png", "img/b.png"])
+
+    def tmp_site(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        return d
+
+    def test_all_seven_settings_tabs_are_introduced(self):
+        """설정 창의 탭 7개가 모두 표에 소개돼 있다(애드온 Settings.lua 의 탭 이름과 같은 순서)."""
+        ko_tabs = ["기본", "페르소나", "연동", "기억", "라이선스", "정보", "설치"]
+        m = re.search(r'id="settings-tabs".*?</table>', self.ko, re.S)
+        self.assertTrue(m, "설정 창의 탭 표가 없다")
+        self.assertEqual(re.findall(r'<td class="k">([^<]+)</td>', m.group(0)), ko_tabs)
+        m = re.search(r'id="settings-tabs".*?</table>', self.en, re.S)
+        firsts = re.findall(r'<td class="k">([^<]+)</td>', m.group(0))
+        self.assertEqual([re.search(r"[(]([^)]+)[)]", t).group(1) for t in firsts], ko_tabs)
 
     def test_language_labels(self):
         self.assertIn('lang="ko"', self.ko.split("<head>", 1)[0])

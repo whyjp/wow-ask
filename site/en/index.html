@@ -65,8 +65,9 @@ Anything Wask could not confirm is reported as unconfirmed.</p>
     <div class="chips"><span class="chip">Audience <b>WoW Forever players</b></span><span class="chip">Form <b>Personal local app</b></span><span class="chip">Repository <a href="https://github.com/whyjp/wow-ask" rel="noopener">GitHub</a></span><span class="chip">License <b>GPL-3.0</b></span><span class="chip">Version <b>0.0.1</b></span><span class="chip">Language <b>Korean (English support in preparation)</b></span><span class="chip">For developers <a href="https://github.com/whyjp/wow-ask/blob/main/docs/index.md" rel="noopener">Docs index (GitHub)</a></span></div>
     <div class="btnrow"><a class="btn" href="#start">Start installing</a><a class="btn btn-ghost" href="#first">See the first question</a></div>
   </div>
-  <figure><div class="frame"><img src="../img/hero.png" alt="A real Wask window. A level 27 mage asks where to finish the quest 연합 둘러보기 and how to get there. The answer shows a link to the objective and a list of directions."></div>
-  <figcaption>Real game screen · the answer to a level 27 mage asking how to reach a quest objective</figcaption></figure>
+  <figure><div class="frame"><img src="../img/hero-answer.png" width="1363" height="948" alt="The Wask answer view. The Quests to do at your current location button is at the upper right, and the answer bubble lists quests in progress and newly available quests as yellow quest links, with the NPCs who give them as orange links. Below the bubble are a line reading confidence moderate, local DB and saved information, 30 seconds, ID 4K75N8-001, and a row of icon buttons."></div>
+  <figcaption>Real in-game screen (only the answer bubble is shown) · the answer to the Quests to do at your current location button.<br>
+Below the bubble are the confidence, sources, elapsed time and query ID.</figcaption></figure>
 </header>
 
 <section id="what">
@@ -268,11 +269,12 @@ While you wait for the answer, the <code>생각하는 중</code> bubble shows wh
 Facts that the tools have confirmed may appear first, one line at a time.<br>
 If you don't want to wait, press <b>취소</b> (Cancel).</p>
   <figure class="shot u" id="ph-02">
-    <img src="../img/user/02-window-first.png" loading="lazy" width="1348" height="1046" alt="The Wask window when first opened. On the left is the new chat list. Below are the four suggested-question buttons, the input box, and 256/256 slots remaining.">
-    <figcaption><b>First screen.</b> The title bar has the <b>설정</b> (Settings) and <b>투명 모드</b> (transparent mode) buttons.<br>
-Below are the four suggested-question buttons, the 200-character input box, <b>전송</b> (Send), and the remaining slots (<code>슬롯 남음 256/256</code>).<br>
-The top line summarizes race, class, level, faction, and location.<br>
-Location and status info is always sent with a question, and there is no option to turn it off (section 9).</figcaption>
+    <img src="../img/user/02-window-first.png" loading="lazy" width="1646" height="1186" alt="The Wask window right after it is first opened. The title bar has the size, settings and transparent mode buttons, the new-chat list is on the left, and at the bottom are the 4 suggested-question buttons, the input box with the quest button beside it, the send button and the slots remaining, 255/256.">
+    <figcaption><b>The first screen.</b> The title bar has the <b>size</b>, <b>settings</b> and <b>transparent mode</b> buttons, and <code>최근 사용 순 1/15</code> (most recently used, 1/15) appears under the conversation list on the left.<br>
+At the bottom are the 4 suggested-question buttons, the 200-character input box, <b>send</b>, and the remaining slots (<code>슬롯 남음 255/256</code>).<br>
+The <b>quest</b> button to the left of the input box is for putting one of your quest names into a question (right below).<br>
+The line at the top summarizes race, class, level, faction and location.<br>
+Location and state information is always sent with a question and cannot be turned off (section 9).</figcaption>
   </figure>
   <figure class="shot u" id="ph-03">
     <img src="../img/user/03-progress-a.png" loading="lazy" width="1130" height="189" alt="A thinking bubble reading analyzing the question, 2 seconds, with a cancel link.">
@@ -281,6 +283,51 @@ Location and status info is always sent with a question, and there is no option 
 As it proceeds, finished steps get a check mark (analyzing the question, querying the local DB, reasoning and writing the answer from confirmed sources, and checking saved personal info).<br>
 You can stop it with <b>취소</b> (Cancel) below.</figcaption>
   </figure>
+  <h3 class="h" id="quest-picker">Putting a quest name into a question</h3>
+  <p>The <b>quest</b> button to the left of the input box picks a quest from your current quest log and puts it into the question.<br>
+The name goes in exactly as written, so it is easier for Wask to tell which quest you mean.</p>
+  <ul>
+    <li>Pressing the <b>quest</b> button opens a list grouped by the zones of your quest log.<br>
+The zone you are in comes first in yellow with <code>· 현재 지역</code> (current zone) next to it.</li>
+    <li>Pressing a quest name puts the name at the cursor in the input box.<br>
+Spaces are added before and after it when needed, and the text you already typed stays.<br>
+It does not send anything, so keep writing your question and press <b>send</b>.</li>
+    <li>If there are many quests, scroll with the mouse wheel (<code>휠로 넘기기</code>, "scroll with the wheel", is shown at the upper right of the list).<br>
+Zones you have collapsed in the quest log are not listed, and when there are any, <code>접힌 지역이 있습니다. 퀘스트 일지에서 펼치면 더 보입니다</code> (there are collapsed zones; expand them in the quest log to see more) appears at the bottom.</li>
+    <li>To close the list, click outside it, press the <b>quest</b> button again, or press ESC.<br>
+You can open it while waiting for an answer.<br>
+In transparent mode it hides together with the input row, and there is no setting to turn it off.</li>
+  </ul>
+  <figure class="shot u" id="ph-qp1">
+    <img src="../img/user/22-quest-picker-button.png" loading="lazy" width="1646" height="190" alt="The quest button and the input row. The quest button is to the left of the input box, the send button, the i button and the 0/200 character count are to its right, and the 4 suggested-question buttons are above.">
+    <figcaption><b>The input row.</b> The <b>quest</b> button on the left, the input box, <b>send</b>, the <b>i</b> button and the character count (<code>0/200</code>) are on one line.<br>
+The 4 above are the suggested-question buttons.</figcaption>
+  </figure>
+  <div class="shots">
+  <figure class="shot u narrow" id="ph-qp2">
+    <img src="../img/user/23-quest-picker-popup.png" loading="lazy" width="465" height="1101" alt="Only the quest picker list, cropped. The title reads 진행 중 퀘스트 28개 (28 quests in progress) with 휠로 넘기기 (scroll with the wheel) at the right, 그늘숲 · 현재 지역 (the current zone) is first in yellow, and per-zone quest lines follow for zones such as 스톰윈드, 놈리건, 달라란, 돌발톱 산맥, 서부 몰락지대, 아라시 분지 and 저습지 (zone names as the Korean client shows them). The 숲 속의 늑대인간 line is highlighted and a note at the bottom says there are collapsed zones.">
+    <figcaption><b>The quest picker list.</b> The title shows the number of quests in progress (<code>진행 중 퀘스트 28개</code>, 28 quests in progress), and the current zone is shown first in yellow.<br>
+Zone names are dimmed, the indented lines below them are the quests, and the line under the mouse is highlighted.<br>
+The <code>접힌 지역이 있습니다</code> (there are collapsed zones) note at the bottom appears only when there are collapsed zones.</figcaption>
+  </figure>
+  <figure class="shot u narrow" id="ph-qp3">
+    <img src="../img/user/25-quest-picker-inserted.png" loading="lazy" width="285" height="72" alt="Part of the input row. 숲 속의 늑대인간 is in the input box to the right of the quest button.">
+    <figcaption><b>The input box with the name in it.</b> The quest name picked from the list goes into the input box.<br>
+Keep writing your question and press <b>send</b>.</figcaption>
+  </figure>
+  </div>
+  <figure class="shot u" id="ph-qp4">
+    <img src="../img/user/26-quest-picker-answer.png" loading="lazy" width="1348" height="630" alt="A question asked with a quest name put in, and its answer. The question reads 숲 속의 늑대인간 는 어디서 하고 어떤 보상과 몹이 있나요 ? (where do I do 숲 속의 늑대인간, and what rewards and mobs does it have?), and the answer has in progress 0/6, hunting spot, hunting targets, rewards, turn-in location and chain entries, with a line below it reading confidence moderate, sources, 22 seconds, ID 4K75N8-002.">
+    <figcaption><b>The answer to a question with a name put in.</b> This is the answer to a question written after the chosen name.<br>
+It is divided into <code>[사냥 장소]</code> (hunting spot), <code>[사냥 대상]</code> (hunting targets), <code>[보상]</code> (rewards), <code>[완료 위치]</code> (turn-in location) and <code>[연계]</code> (chain), and the bottom line reads <code>신뢰도 보통 · 게임 클라이언트, 로컬 DB, wowf.io · 22초 · ID 4K75N8-002</code> (confidence moderate, game client, local DB, wowf.io, 22 seconds).<br>
+The answer itself notes that the rewards are based on community data (wowf.io) and not yet confirmed in the Forever client.</figcaption>
+  </figure>
+  <p class="note">The input box takes up to 200 characters, so if a name would push it over, the name is not put in and a notice appears in the status line.<br>
+The log is read only when you open the list, and opening the list sends nothing to the service.<br>
+The name you pick goes along with the question only when you press <b>send</b>.<br>
+If the list does not appear, quit the game completely and start it again (an update that adds a new file is not picked up by <code>/reload</code> alone).<br>
+That the list opens and the name goes into the input box was confirmed in the game.<br>
+That the cursor lands after the name and the notice when the 200 characters are exceeded were confirmed only in tests and not in the game <span class="tag t-unk">unverified</span>.</p>
 </section>
 
 <section id="read">
@@ -331,14 +378,8 @@ Under the bubble you see <code>신뢰도 보통 · 로컬 DB, 게임 클라이�
 The line below that is a row of icon buttons that gathers the links in the text.</figcaption>
   </figure>
   <h3 class="h" id="same-q">Seeing the same question in the game and in the dashboard</h3>
-  <p class="sub" style="margin-top:0">Question: <b>현재 얼라이언스 연합 둘러보기 퀘스트를 마무리 하려면 어딜가야해? 가는방법은?</b> (Where do I go to finish the current 연합 둘러보기 quest? How do I get there?) Query ID <code>f5DaKq-1</code>, level 27 mage, Stormwind.<br>
-You can see the answer received in the game and the same query opened in the dashboard side by side.</p>
-  <figure class="shot u" id="ph-18">
-    <img src="../img/hero.png" loading="lazy" width="1394" height="1042" alt="The Wask window. It says the objective pin of the current 연합 둘러보기 quest is in Teldrassil, and it lists the route, the estimated time for each leg, and the remaining objectives. Below are medium confidence with sources, 46 seconds, the query ID, and three icon buttons.">
-    <figcaption><b>The answer in the game.</b> Quest and place names appear as links.<br>
-The bottom line carries the confidence, the sources (the pin saved in the game client, the local DB, and community map data), the elapsed time of 46 seconds, and the query ID.<br>
-In the chat list on the left, the question you just asked appears at the top.</figcaption>
-  </figure>
+  <p class="sub" style="margin-top:0">Question: <b>현재 얼라이언스 연합 둘러보기 퀘스트를 마무리 하려면 어딜가야해? 가는방법은?</b> (Where do I go to finish the current Alliance tour quest? How do I get there?) Query ID <code>f5DaKq-1</code>, level 27 mage, Stormwind.<br>
+This shows how the same query looks in the game and in the dashboard.</p>
   <div class="shots">
   <figure class="shot u narrow" id="ph-19">
     <img src="../img/user/19-quest-tracker.png" loading="lazy" width="389" height="165" alt="The quest tracker. Under the level 13 Stormwind quest 연합 둘러보기, getting the instructions from 랜들 에머슨, talking to 땜장이왕 멕카토크, and talking to 국왕 마그니 브론즈비어드 show as complete, and talking to 티란데 위스퍼윈드 shows 0 of 1.">
@@ -505,7 +546,8 @@ The line below shows the map source (Leatrix Maps) and the cursor and player coo
 If a sell list is long, items with higher required levels are shown first.</li>
         <li>For items that need reputation, the data sometimes lacks which reputation level is required.<br>
 In that case, Wask tells you it is blank.</li>
-        <li><b>It cannot answer about prices or auction house market values.</b> The data has no market prices.</li>
+        <li><b>It cannot answer about prices or auction house market values.</b><br>
+The data has no market prices.</li>
       </ul>
     </div>
   </div>
@@ -546,7 +588,7 @@ Part of the reputation display is still being polished.</p>
       <tr><td class="k">Move the window</td><td>Drag the title bar with the mouse to move the window.<br>
 The position is saved.<br>
 An issue where the window sometimes does not move is being fixed <span class="badge b-unk">being improved</span></td></tr>
-      <tr><td class="k">Resize the window</td><td>Drag the resize handle at the corner of the window to change its size.</td></tr>
+      <tr><td class="k">Resize the window</td><td>Change the step among small, medium and large with the title bar button such as <b>크기: 대</b> (size: large, or <code>/wask 크기</code>), or drag the resize handle at the corner of the window.</td></tr>
       <tr><td class="k">Transparent mode</td><td>Use the <b>투명 모드</b> button (Transparent mode) in the title bar, which changes to <b>투명 해제</b> (Turn off transparency) when it is on, or type <code>/wask 투명</code>.<br>
 Only the title bar and the current conversation stay semi-transparent, and you can click on the screen behind the window.<br>
 The title bar stays as it is, so you can still drag it to move the window in transparent mode.<br>
@@ -562,23 +604,19 @@ You can collapse the list with the <b>◀ ▶</b> tab beside it.</td></tr>
 The screen is shown below.</td></tr>
     </tbody>
   </table></div>
-  <figure class="shot u" id="ph-09">
-    <img src="../img/user/09-thread-panel.png" loading="lazy" width="1399" height="1133" alt="In the conversation panel on the left, four conversations are listed in order of most recent use: 폐광 입구어디야 (Where is the Deadmines entrance), 가장 가까운 그리폰 (The nearest gryphon), 침낭퀘 하려면 (To do the sleeping bag quest), and 지금 위치에서 할 퀘스트 (Quests to do from my current location). Each item has a delete button.">
-    <figcaption><b>Conversation list.</b> Conversations stack up in the left panel in order of most recent use, and each item shows how many minutes ago you used it and has a <b>삭제</b> button (Delete).<br>
-The conversation you are viewing is highlighted, and the <b>새 채팅</b> button (New chat) splits topics.</figcaption>
-  </figure>
   <figure class="shot u" id="ph-10">
-    <img src="../img/user/10-ghost-mode.png" loading="lazy" width="1398" height="735" alt="The screen with transparent mode on. The Wask window overlaps the game screen semi-transparently, the answer about the Deadmines entrance is readable, and the button in the title bar has changed to 투명 해제 (Turn off transparency).">
-    <figcaption><b>Transparent mode.</b> The window background and the conversation area become semi-transparent, so the game screen shows through.<br>
-The title bar button changes to <b>투명 해제</b> (Turn off transparency), and it was confirmed that the title bar stays as it is, so you can drag it to move the window.<br>
-The part where another player's name appears has been covered.</figcaption>
+    <img src="../img/user/10-ghost-mode.png" loading="lazy" width="1644" height="1064" alt="The screen with transparent mode on. Only the title bar and the current conversation remain, semi-transparent, so the game behind shows through, and the title bar button has changed to turn off transparency. The conversation list and the input row are not shown.">
+    <figcaption><b>Transparent mode.</b> The title bar and the current conversation remain, semi-transparent, so the game behind shows through, and the conversation list and the input row are hidden.<br>
+Clicks on the window body go through to the game behind.<br>
+To turn it off, press the <b>turn off transparency</b> button in the title bar (or <code>/wask 투명</code>).<br>
+The title bar stays as it is, so you can drag the window.</figcaption>
   </figure>
 
   <h3 class="h">Settings in the Settings &gt; Memory tab (기억)</h3>
   <div class="tw"><table>
     <thead><tr><th>Setting</th><th>Default</th><th>Meaning</th></tr></thead>
     <tbody>
-      <tr><td class="k">대화 기억 (Conversation memory)</td><td>On</td><td>With a follow-up question, it also sends the 4 most recent turns of the earlier conversation so the context carries on.<br>
+      <tr><td class="k">대화 기억 (Conversation memory)</td><td>On</td><td>With a follow-up question, it also sends the 4 most recent turns of the earlier conversation (questions cut to 200 characters, answers to 400) so the context carries on.<br>
 If you turn it off, every question starts fresh.</td></tr>
       <tr><td class="k">대화 구분 전송 (Send conversation number)</td><td>-</td><td>It also sends the conversation number so the service can keep the context for each conversation separately.</td></tr>
       <tr><td class="k">게임 API 호출 허용 (Allow game API calls)</td><td>On</td><td>If it is on, Wask looks up read-only values directly from the game and reflects them in the answer.<br>
@@ -595,11 +633,38 @@ The button cannot be clicked during combat.</td></tr>
   <p class="note">Conversations are kept for the 15 most recently used, for 30 days, and then deleted.<br>
 Location and state information is always sent, with no option to turn it off, and the state items that are sent can be turned off one by one in the Settings &gt; Memory tab (기억).</p>
   <figure class="shot u" id="ph-08">
-    <img src="../img/user/08-memory-panel.png" loading="lazy" width="721" height="695" alt="The Memory tab (기억) of the Settings window. These items are checked: quests in progress, quest locations, completed quests, flight paths, skill ranks, known abilities, talents, equipment, stats, reputation, party, buffs, and the optional items bags, money, currency, recipes, bound dungeons, mounts, pets, achievements, exploration and hearthstone location. Each item shows the time it was last sent. At the bottom are 대화 기억 (Conversation memory), 대화 구분 전송 (Send conversation number), 지금 모두 보내기 (Send all now) and 게임 API 호출 허용 (Allow game API calls).">
-    <figcaption><b>Settings &gt; Memory tab (기억).</b> Each of the 22 items shows the time it was last sent (for example <code>10분 전</code>).<br>
-The items marked <b>(선택)</b> (Optional) are the tier-2 items.<br>
-They are on by default, and in this screenshot all of them are on.<br>
+    <img src="../img/user/08-memory-panel.png" loading="lazy" width="1646" height="1186" alt="The Memory tab (기억) of the settings window. In two columns, quests in progress, quest locations, completed quests, flight paths, skill ranks, known abilities, talents, equipment, stats, reputation, party, and buffs, bags, money, currency, recipes, bound dungeons, mounts, pets, achievements, exploration and hearthstone location are checked, and each has 9분 전 (9 minutes ago) next to it. Below are Conversation memory, Send conversation number, Send all now and Allow game API calls.">
+    <figcaption><b>Settings &gt; Memory tab (기억).</b> The 22 items are in two columns, and each shows the time it was last sent (for example <code>9분 전</code>).<br>
+All are on by default, and in this screen all of them are on.<br>
 At the bottom are <b>대화 기억</b> (Conversation memory), <b>대화 구분 전송</b> (Send conversation number), <b>게임 API 호출 허용</b> (Allow game API calls) and <b>지금 모두 보내기</b> (Send all now).</figcaption>
+  </figure>
+  <h3 class="h" id="settings-tabs">The 7 tabs of the settings window</h3>
+  <div class="tw"><table>
+    <thead><tr><th>Tab</th><th>What it does</th><th>More</th></tr></thead>
+    <tbody>
+      <tr><td class="k">Basic (기본)</td><td>Chooses the window color (theme) and the font.<br>
+For the color you pick among automatic, the common faction color and the race colors of your own faction, and you cannot pick the other faction's colors.<br>
+For the font you pick between the common game font and the Wask font (Wanted Sans, the same as the dashboard).</td><td><code>/wask 테마</code> and <code>/wask 글꼴</code> in section 8</td></tr>
+      <tr><td class="k">Persona (페르소나)</td><td>Sets the form of address (up to 12 characters) Wask uses for you and the tone of its answers (up to 40 characters).<br>
+It is a preference rather than an instruction, and it uses the same value as the dashboard.<br>
+Once saved it goes along with later questions, so it is passed to Claude (section 9).<br>
+Pressing a sample button only fills the input boxes and does not save.</td><td>Section 9 (what is sent)</td></tr>
+      <tr><td class="k">Integrations (연동)</td><td>Turns the use together with GodJohnson, Questie and Leatrix Maps on or off, and shows in one line whether each addon was detected.</td><td>Section 7</td></tr>
+      <tr><td class="k">Memory (기억)</td><td>Turns the 22 state items that are read from the game and sent to the service on or off, and sets conversation memory, sending the conversation number and allowing game API calls.</td><td>The table and figure above in this section</td></tr>
+      <tr><td class="k">License (라이선스)</td><td>Lists the data, fonts and code Wask uses with their license and conditions.<br>
+Four entries are shown at a time, and you page with the mouse wheel or the previous and next buttons.<br>
+Sources are in read-only boxes that you click to copy.</td><td>Section 13</td></tr>
+      <tr><td class="k">Info (정보)</td><td>Copy the name, version, developer (email), and the GitHub and CurseForge addresses from read-only boxes, and read the data notice.<br>
+Links cannot be opened inside the game, so you copy them and paste them into a browser.</td><td>Section 9</td></tr>
+      <tr><td class="k">Install (설치)</td><td>Shows the service connection status, the install path, the DB path, the install steps and commands to copy.<br>
+There is no automatic install, only text and commands to copy.</td><td>Section 2</td></tr>
+    </tbody>
+  </table></div>
+  <figure class="shot u" id="ph-set1">
+    <img src="../img/user/24-settings-basic.png" loading="lazy" width="1646" height="1186" alt="The Basic tab of the settings window. The 7 tabs (기본, 페르소나, 연동, 기억, 라이선스, 정보, 설치) are on one row with the Basic tab selected. Of the theme and race color buttons (auto, common Alliance, Human, Dwarf, Night Elf, Gnome, Skyborn), the common Alliance one is selected, and of the font buttons (common game font, Wask font), the Wask font is selected.">
+    <figcaption><b>Settings &gt; Basic tab.</b> The 7 tabs are in the top row, and the current tab is marked with brackets and an underline, like <code>[기본]</code>.<br>
+The upper part is Theme / Race color and the lower part is Font.<br>
+The value you chose is shown on the <code>지금: …</code> (now: …) line.</figcaption>
   </figure>
 </section>
 
@@ -629,7 +694,7 @@ The settings screen shows only the detection status, such as <code>설치됨, �
 The chat line message (<code>…· 갓존슨 길안내 연동</code>) under the earlier <a href="#ph-06">map link figure</a> appears together with it.</figcaption>
   </figure>
   <figure class="shot u" id="ph-14">
-    <img src="../img/user/14-settings-links.png" loading="lazy" width="765" height="499" alt="The Integrations tab (연동) of the Settings window. GodJohnson shows 연동 켜짐 · 활성 (integration on, active), Questie shows 연동 켜짐 · 설치됨, 꺼져 있음 (integration on, installed, off), and Leatrix Maps shows 연동 켜짐 · 설치됨, 꺼져 있음 · 효과 없음 (integration on, installed, off, no effect). Each has a check box.">
+    <img src="../img/user/14-settings-links.png" loading="lazy" width="1646" height="1186" alt="The Integrations tab (연동) of the Settings window. GodJohnson shows 연동 켜짐 · 활성 (integration on, active), Questie shows 연동 켜짐 · 설치됨, 꺼져 있음 (integration on, installed, off), and Leatrix Maps shows 연동 켜짐 · 설치됨, 꺼져 있음 · 효과 없음 (integration on, installed, off, no effect). Each has a check box.">
     <figcaption><b>Settings &gt; Integrations tab (연동).</b> Each integration addon gets one line with an on/off check and its detection status.<br>
 Examples on this screen: GodJohnson <code>연동 켜짐 · 활성</code>, Questie <code>연동 켜짐 · 설치됨, 꺼져 있음</code>, Leatrix Maps <code>연동 켜짐 · 설치됨, 꺼져 있음 · 효과 없음</code>.</figcaption>
   </figure>
@@ -674,7 +739,8 @@ Even if an addon is not installed, a setting made in advance applies when it is 
   <h2>9. Privacy and what is collected</h2>
   <p class="sub">The metadata sent along with your question appears as it is in the send preview of the window.<br>
 The saved state and lookup results that the model reads through tools while building an answer are not in the preview, but you can turn them off item by item in the Settings &gt; Memory tab (기억).</p>
-  <div class="decide callout-sec"><b>Your data is stored on your own PC.</b> Wask has no server run by the developer, and it sends no data to the developer or to analytics or advertising servers (no accounts, no telemetry, no analytics).<br>
+  <div class="decide callout-sec"><b>Your data is stored on your own PC.</b><br>
+Wask has no server run by the developer, and it sends no data to the developer or to analytics or advertising servers (no accounts, no telemetry, no analytics).<br>
 To handle your question, Claude on your PC (with your subscription login) sends your question and some character information to Anthropic, and search terms leave your PC when the model looks things up on the web.<br>
 There are also requests for dashboard icons and name checks, and requests made when you build the local DB or the game API list.<br>
 The outside destinations found by code search are all listed in the table below.<br>
@@ -682,7 +748,7 @@ Your character state and memory are stored only on your PC.</div>
   <div class="tw"><table>
     <thead><tr><th>Where to</th><th>What leaves your PC</th><th>When</th><th>How to reduce it</th></tr></thead>
     <tbody>
-      <tr><td class="k">Anthropic (Claude)</td><td>Your question (200 characters), race, faction, class, level, location and state metadata (zone, coordinates, quests in progress, average item level, equipped item IDs and so on), a summary of the previous 4 turns if conversation memory is on, and the saved state and lookup results that the model read through tools</td><td>With every question.<br>
+      <tr><td class="k">Anthropic (Claude)</td><td>Your question (200 characters), the form of address and tone if you set them, race, faction, class, level, location and state metadata (zone, coordinates, quests in progress, average item level, equipped item IDs and so on), the previous 4 turns (each question cut to 200 characters and each answer to 400) if conversation memory is on, and the saved state and lookup results that the model read through tools</td><td>With every question.<br>
 The <code>claude</code> program on your PC sends it with your subscription login.</td><td>Turn items off in the Settings &gt; Memory tab (기억), turn conversation memory off, or use the service options <code>--no-profiles</code> and <code>--thread-memory off</code>.<br>
 The location and state metadata cannot be turned off.</td></tr>
       <tr><td class="k">Web search and page reading</td><td>Search terms and URLs chosen by the model (the prompt tells it to search by English entity names, but parts of your question may be mixed in)</td><td>When a detailed answer is being built</td><td>There is no option to turn it off.</td></tr>
@@ -708,7 +774,7 @@ Internally, a character is told apart only by a meaningless number (a hash), not
     </div>
     <div class="card">
       <h3>What can leave your PC</h3>
-      <p>Your question, race, faction, class, level, zone and coordinates, quests in progress, average item level and equipped item IDs, a summary of the previous 4 turns if conversation memory is on, and the saved state that the model read through tools.<br>
+      <p>Your question, the form of address and tone if you set them, race, faction, class, level, zone and coordinates, quests in progress, average item level and equipped item IDs, the previous 4 turns (each question cut to 200 characters and each answer to 400) if conversation memory is on, and the saved state that the model read through tools.<br>
 This content is passed to Claude, which builds the answer.<br>
 Location and state information is always sent, with no option to turn it off.<br>
 The requests the service sends directly (name checks, icons) do not contain the question sentence.</p>
@@ -719,7 +785,7 @@ The requests the service sends directly (name checks, icons) do not contain the 
     <thead><tr><th>Default</th><th>Items</th></tr></thead>
     <tbody>
       <tr><td class="k">12 on from the start</td><td>Quests in progress, quest locations, completed quests, flight paths, skill ranks, known abilities, talents, equipment, stats, reputation, party, buffs</td></tr>
-      <tr><td class="k">10 on (the items labeled &quot;선택&quot; (Optional) in the Settings &gt; 기억 tab)</td><td>Bags, money, currency, recipes, bound dungeons, mounts, pets, achievements, exploration, hearthstone location.<br>
+      <tr><td class="k">10 on (the tier-2 items)</td><td>Bags, money, currency, recipes, bound dungeons, mounts, pets, achievements, exploration, hearthstone location.<br>
 They are on by default because using game data in queries is treated as your consent.<br>
 Bags hold only item IDs and counts, and money and currency hold only amounts.<br>
 Turn them off if you do not want them sent.</td></tr>
@@ -738,7 +804,8 @@ The command to delete your saved information yourself is on the service side (<c
 Do not trust it as it is, and check in the game yourself.
   </div>
   <ol class="q" style="margin-top:14px">
-    <li><b>English is not supported yet.</b> The add-on screens and the service's answers are in Korean.<br>
+    <li><b>English is not supported yet.</b><br>
+The add-on screens and the service's answers are in Korean.<br>
 The English client, English screens and English answers are in preparation (entries that have no Korean name appear with their English name as it is).<br>
 This English page has the same content as the Korean guide, but English support in the addon and the service themselves is in preparation.</li>
     <li><b>Prices and auction house prices</b> cannot be answered, because the data has no prices.<br>
@@ -776,8 +843,7 @@ If only part of the answer was confirmed, it shows only the confirmed facts, wit
 Ask once more, or split the question into shorter ones.</p></div>
     <div class="card"><h3>Is it faster if I ask the same question again?</h3><p>Frequently asked questions sometimes use a saved answer (preset questions 7 days, ordinary questions 1 day, low-confidence answers 1 hour).<br>
 If your state has changed, the saved answer is not used.</p></div>
-    <div class="card"><h3>Do I need to run a server separately?</h3><p>No.<br>
-It is a personal app that runs only on your PC, and it does not provide a server for other people to use.<br>
+    <div class="card"><h3>Do I need to run a server separately?</h3><p>No. It is a personal app that runs only on your PC, and it does not provide a server for other people to use.<br>
 No API key is needed, and it uses only your subscription login.</p></div>
     <div class="card"><h3>The answer is wrong</h3><p>Look at the sources line and the confidence, and check it yourself if the confidence is low.<br>
 If the same question keeps getting a wrong answer, tell the developer the query ID (an ID attached to the answer, such as <code>A3FvFc-5</code>) so that they can look up the same query.</p></div>
@@ -785,7 +851,8 @@ If the same question keeps getting a wrong answer, tell the developer the query 
   <figure class="shot" style="margin-top:18px">
     <img src="../img/dash-stats-live.png" loading="lazy" width="1270" height="1249"
       alt="The Wask dashboard statistics view. It shows today's cost, the number of questions, an average response of 22.7 seconds, 17.5 seconds to the first answer, a median of 20.0 seconds for detailed answers, 0% timeouts, and 256 slots.">
-    <figcaption><b>The dashboard while the service is running (statistics view).</b> Its address is <code>http://127.0.0.1:8777</code>.<br>
+    <figcaption><b>The dashboard while the service is running (statistics view).</b><br>
+Its address is <code>http://127.0.0.1:8777</code>.<br>
 It opens only on this PC and is read-only.<br>
 In the screen above, the average response was 22.7 seconds and the median for detailed answers was 20.0 seconds (2026-12-04, actual records from this PC).</figcaption>
   </figure>

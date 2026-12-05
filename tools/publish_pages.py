@@ -15,7 +15,8 @@
   7. (애드온 소스가 있으면) 모든 페이지의 설치 안내 명령이 `dev/WowfAsk/Core/Info.lua` 의 GUIDE_STEPS 와 글자 하나까지 같다
      (한국어 index.html 은 단계 제목도, 그 밖의 페이지는 단계 칸 `id="step-<id>"` 도 확인).
 
-배포(사용자가 직접 실행): `git subtree split` 로 site/ 만의 커밋 이력을 gh-pages 브랜치로 만들어 푸시한다.
+배포: main 에 합쳐지면 `.github/workflows/pages.yml` 이 같은 검사를 다시 돌리고 site/ 를 GitHub Pages 로 올린다.
+저장소 Settings > Pages > Source 는 "GitHub Actions" 로 정해 둔다. 이 스크립트는 배포하지 않는다.
 """
 import argparse
 import html
@@ -296,15 +297,11 @@ def check_site(site_dir, lua_path=None):
     return errors, warnings, files, total
 
 
-def deploy_commands():
-    return [
-        "git subtree split --prefix=site --branch=gh-pages",
-        "git push origin gh-pages:gh-pages",
-    ]
+WORKFLOW = ".github/workflows/pages.yml"
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="랜딩 페이지(site/) 검사와 gh-pages 배포 명령 출력(읽기 전용)")
+    ap = argparse.ArgumentParser(description="랜딩 페이지(site/) 배포 전 검사(읽기 전용)")
     ap.add_argument("--site", default=str(SITE_DIR), help="검사할 폴더(기본 site/)")
     ap.add_argument("--lua", default=str(INFO_LUA), help="설치 명령 기준(기본 dev/WowfAsk/Core/Info.lua)")
     args = ap.parse_args(argv)
@@ -321,10 +318,8 @@ def main(argv=None):
         print(f"\n검사 실패: 오류 {len(errors)}건. 고친 뒤 다시 실행한다.")
         return 1
     print("\n검사 통과.")
-    print("\n배포(병합한 main 의 저장소 루트에서, 직접 실행). 처음이면 gh-pages 브랜치가 만들어지고, 이후에는 같은 두 줄로 갱신한다:")
-    for c in deploy_commands():
-        print("  " + c)
-    print("\n그다음 GitHub 저장소 Settings > Pages 에서 Source 를 'Deploy from a branch', 브랜치 gh-pages, 폴더 / (root) 로 정한다.")
+    print(f"\n배포는 main 에 합쳐질 때 {WORKFLOW} 가 한다(같은 검사를 다시 돌린 뒤 site/ 를 올린다).")
+    print("저장소 Settings > Pages > Source 가 'GitHub Actions' 인지 확인한다(소유자가 한 번 정한다).")
     print("주소: https://whyjp.github.io/wow-ask/ (저장소가 비공개이면 Pages 는 플랜에 따라 막힐 수 있다 [미검증])")
     return 0
 

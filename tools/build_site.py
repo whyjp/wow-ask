@@ -44,7 +44,7 @@ EN_END = re.compile(r"(?<=[A-Za-z0-9\)”\"])\.(\s+)(?=[A-Z]|$)")
 
 
 INLINE_CLOSE = re.compile(r"</(?:code|span|b|a|em|i|strong|small)\s*>", re.I)
-EN_VERB = re.compile(r"(?:is|are|was|were|not|cannot|can|has|have|does|do|will|may|stored|needs?)", re.I)
+EN_VERB = re.compile(r"\b(?:is|are|was|were|not|cannot|can|has|have|does|do|will|may|stored|needs?)\b", re.I)
 
 
 def is_bold_sentence(text, ko):
@@ -87,7 +87,7 @@ def sentence_breaks(text, ko):
 
         def rp(m, t=t, nxt=nxt):
             pre = t[:m.start()]
-            if not ko and re.search(r"(?:[eE]\.g|i\.e|vs|No|Fig)$", pre):
+            if not ko and re.search(r"(?:\b[eE]\.g|\bi\.e|\bvs|\bNo|\bFig)$", pre):
                 return m.group(0)
             if m.end() == len(t) and (nxt.startswith("</") or nxt.lower().startswith("<br")):
                 return m.group(0)
@@ -98,6 +98,35 @@ def sentence_breaks(text, ko):
 
 def load_i18n():
     return {lg: json.loads((SRC / "i18n" / f"{lg}.json").read_text(encoding="utf-8")) for lg in LANGS}
+
+
+def load_pending():
+    """아직 사이트에 파일이 없는 그림 목록(tools/site/pending_images.json). {사이트 상대 경로: 설명}"""
+    raw = json.loads((SRC / "pending_images.json").read_text(encoding="utf-8"))
+    return {k: v for k, v in raw.items() if not k.startswith("_")}
+
+
+FIGURE_RE = re.compile(r"[ \t]*<figure\b[^>]*>.*?</figure>[ \t]*" + chr(10) + "?", re.S)
+IMG_SRC_RE = re.compile(r'<img\b[^>]*?\bsrc="([^"]+)"')
+
+
+def drop_pending_figures(text, pending=None, site=None):
+    """대기 목록에 있고 파일이 없는 그림만 든 <figure> 를 통째로 뺀다. (새 텍스트, 뺀 그림 목록)을 돌려준다.
+    figure 안 그림이 일부만 없으면 오류다. 대기 목록에 없는 누락은 건드리지 않는다(publish_pages 가 막는다)."""
+    pending = load_pending() if pending is None else pending
+    site = SITE if site is None else Path(site)
+    dropped = []
+
+    def rp(m):
+        srcs = IMG_SRC_RE.findall(m.group(0))
+        missing = [x for x in srcs if x in pending and not (site / x).is_file()]
+        if not missing:
+            return m.group(0)
+        if len(missing) != len(srcs):
+            raise ValueError(f"한 figure 안에서 그림이 일부만 대기 중이다: {srcs}")
+        dropped.extend(missing)
+        return ""
+    return FIGURE_RE.sub(rp, text), dropped
 
 
 def tr(table, key):
@@ -137,6 +166,7 @@ def render(lang, i18n=None):
     assert sum([g[1] for g in GROUPS], []) == [s["id"] for s in steps], "Info.lua 의 단계가 GROUPS 와 다르다"
     ver = re.search(r"## Version:\s*(\S+)", TOC.read_text(encoding="utf-8")).group(1)
     text = (SRC / "template.html").read_text(encoding="utf-8")
+    text, _ = drop_pending_figures(text)
     text = text.replace("{{INSTALL}}", install_html(lang, tab, steps))
     text = re.sub(r"\{\{DIAGRAM:([a-z-]+)\}\}", lambda m: (SRC / "diagrams" / (m.group(1) + ".svg")).read_text(encoding="utf-8").rstrip(chr(10)), text)
     text = text.replace("{{LANGSEL_JS}}", (SRC / "langsel.js").read_text(encoding="utf-8"))
@@ -180,6 +210,9 @@ def main(argv=None):
     args = ap.parse_args(argv)
     i18n = load_i18n()
     bad = 0
+    waiting = [k for k in load_pending() if not (SITE / k).is_file()]
+    if waiting and not args.check:
+        print(f"이미지 대기 {len(waiting)}개(파일이 생기면 다시 만들 때 나타난다): " + ", ".join(waiting))
     for lang, rel in (("ko", "index.html"), ("en", "en/index.html")):
         text, _ = render(lang, i18n)
         path = SITE / rel

@@ -224,12 +224,35 @@ class SiteCase(unittest.TestCase):
             rc = pp.main(["--site", str(self.site), "--lua", str(self.tmp / "none.lua")])
         out = buf.getvalue()
         self.assertEqual(rc, 0)
-        for c in pp.deploy_commands():
-            self.assertIn(c, out)
-        self.assertEqual(len(pp.deploy_commands()), 2)
+        self.assertIn(pp.WORKFLOW, out)
+        self.assertIn("GitHub Actions", out)
+        self.assertNotIn("subtree", out)
+        self.assertTrue((REPO / pp.WORKFLOW).is_file(), "배포 워크플로 파일이 없다")
         (self.site / ".nojekyll").unlink()
         with redirect_stdout(io.StringIO()):
             self.assertEqual(pp.main(["--site", str(self.site)]), 1)
+
+
+class WorkflowCase(unittest.TestCase):
+    """배포 워크플로가 검사를 돌린 뒤에만 site/ 를 올리고, 풀 리퀘스트에서는 배포하지 않는다."""
+
+    def setUp(self):
+        self.yml = (REPO / pp.WORKFLOW).read_text(encoding="utf-8")
+
+    def test_runs_the_same_checks(self):
+        for cmd in ("tools/build_site.py --check", "tools/publish_pages.py", "unittest tools.test_site_sync tools.test_publish_pages"):
+            self.assertIn(cmd, self.yml)
+
+    def test_deploys_only_site_after_checks(self):
+        self.assertIn("path: site", self.yml)
+        self.assertIn("needs: check", self.yml)
+        self.assertIn("if: github.event_name != 'pull_request'", self.yml)
+        self.assertIn("pages: write", self.yml)
+
+    def test_minimal_default_permissions(self):
+        head = self.yml.split("jobs:", 1)[0]
+        self.assertIn("contents: read", head)
+        self.assertNotIn("write", head)
 
 
 class RealSiteCase(unittest.TestCase):

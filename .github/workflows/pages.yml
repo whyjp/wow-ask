@@ -1,0 +1,67 @@
+# 랜딩 페이지(site/)를 GitHub Pages 로 배포한다.
+# main 에 합쳐질 때 검사를 통과하면 site/ 폴더를 그대로 올린다. 풀 리퀘스트에서는 검사만 한다(배포하지 않는다).
+# 저장소 Settings > Pages > Build and deployment > Source 를 "GitHub Actions" 로 정해 두어야 배포 단계가 동작한다.
+name: pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "tools/site/**"
+      - "tools/build_site.py"
+      - "tools/publish_pages.py"
+      - "dev/WowfAsk/Core/Info.lua"
+      - "dev/WowfAsk/WowfAsk.toc"
+      - ".github/workflows/pages.yml"
+  pull_request:
+    paths:
+      - "site/**"
+      - "tools/site/**"
+      - "tools/build_site.py"
+      - "tools/publish_pages.py"
+      - "dev/WowfAsk/Core/Info.lua"
+      - "dev/WowfAsk/WowfAsk.toc"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 생성물이 원천과 같은지 확인
+        run: python -X utf8 tools/build_site.py --check
+      - name: 배포 전 검사(외부 URL, 네트워크 호출, 이메일, 개인 경로, 허용 파일, 고아 파일)
+        run: python -X utf8 tools/publish_pages.py
+      - name: 시험
+        run: python -X utf8 -m unittest tools.test_site_sync tools.test_publish_pages
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
