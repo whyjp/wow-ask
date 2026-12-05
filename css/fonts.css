@@ -1,0 +1,14 @@
+/* 와스크 CSS: 글꼴. Wanted Sans 서브셋(SIL Open Font License 1.1, Copyright 2024 The Wanted Sans Project Authors,
+   https://github.com/wanteddev/wanted-sans). 라이선스 전문은 assets/fonts/OFL.txt. 블리자드 글꼴은 쓰지 않는다. */
+@font-face {
+  font-family: "WantedWow"; font-style: normal; font-weight: 400; font-display: swap;
+  src: url("assets/fonts/WantedSans-Regular.subset.woff2") format("woff2");
+}
+@font-face {
+  font-family: "WantedWow"; font-style: normal; font-weight: 700; font-display: swap;
+  src: url("assets/fonts/WantedSans-Bold.subset.woff2") format("woff2");
+}
+@font-face {
+  font-family: "WantedWow"; font-style: normal; font-weight: 800; font-display: swap;
+  src: url("assets/fonts/WantedSans-ExtraBold.subset.woff2") format("woff2");
+}

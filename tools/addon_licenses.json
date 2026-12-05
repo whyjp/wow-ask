@@ -38,7 +38,7 @@
       "files": [
         "dev/WowfAsk/Fonts/OFL.txt",
         "dev/WowfAsk/Fonts/NOTICE.txt",
-        "tools/wowf_ask/dashboard/assets/fonts/OFL.txt"
+        "css/assets/fonts/OFL.txt"
       ],
       "section": "Wanted Sans (대시보드·인게임 글꼴)",
       "terms": [

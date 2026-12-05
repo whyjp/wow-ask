@@ -142,7 +142,7 @@ pub trait AgentProvider: Send + Sync {
 
 | 항목 | 방침 |
 |---|---|
-| 정적 파일 | `rust-embed`로 `dashboard/`(`index.html`, `app.js` 2,138줄, `style.css`) 내장. 현재 CSP(`default-src 'none'; script-src 'self' ...`)를 응답 헤더로 그대로 유지 `[관찰 dashboard_server.py]` |
+| 정적 파일 | `rust-embed`로 `dashboard/`(`index.html`, `app.js` 2,138줄)와 와스크 CSS `css/` 내장. 현재 CSP(`default-src 'none'; script-src 'self' ...`)를 응답 헤더로 그대로 유지 `[관찰 dashboard_server.py]` |
 | 바인딩 | `127.0.0.1:8777`만. `0.0.0.0` 금지 |
 | Host 검사 | 현행(Host가 `127.0.0.1:<port>`/`localhost:<port>`가 아니면 421, DNS 리바인딩 방어)을 미들웨어로 이식 `[관찰]` |
 | Origin 검사 | **쓰기 엔드포인트에 추가**: `Origin`이 자기 출처가 아니면 403 |

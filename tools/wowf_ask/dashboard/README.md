@@ -5,13 +5,9 @@
 ## 파일
 | 파일 | 역할 |
 |---|---|
-| `index.html` | 뼈대. `/static/wow.css`, `style.css`, `faction-horde.css`, `app.js`만 불러온다(인라인 스크립트·스타일 없음) |
+| `index.html` | 뼈대. `/static/fonts.css`, `wow.css`, `dashboard.css`, `faction-horde.css`, `app.js`만 불러온다(인라인 스크립트·스타일 없음) |
 | `app.js` | 바닐라 JS. SSE(`/api/stream`) 구독, 보기 렌더, SVG 차트 |
-| `wow.css` | 디자인 토큰(색, 글꼴), 기본 요소, 상단 바·탭·버튼·패널 틀·칩·스크롤바. 다크가 `:root` 기본, 라이트(양피지)는 `prefers-color-scheme: light` 와 `data-theme="light"` |
-| `style.css` | 보기별 컴포넌트(정리, 이력, 통계, 콘솔, 메모리, 표, 차트). 색은 토큰만 쓴다 |
-| `assets/*.svg` | 직접 그린 UI 에셋(아래). `tools/brand/make_ui_assets.py` 로 생성 |
-| `assets/fonts/` | Wanted Sans(OFL) 서브셋 woff2 3종 + `OFL.txt`. `tools/brand/make_ui_fonts.py` 로 생성 |
-| `faction-horde.css` | 호드 진영 색(방향 B 오그리마 불꽃). `<html data-faction="horde">` 일 때만 걸리고 토큰과 하드코딩 색만 덮어쓴다. 팔레트는 `docs/brand.md` 의 "호드 변형" |
+| CSS·에셋·글꼴 | 이 폴더에 없다. 저장소의 와스크 CSS 원천 `css/`(`fonts.css`, `wow.css`, `dashboard.css`, `faction-horde.css`, `assets/`, `assets/fonts/`)를 서버가 `/static/` 으로 그대로 서빙한다. 구성은 `css/README.md`, 구조는 `docs/35-css-package.md` |
 | `wask-icon.svg`, `wask-icon-horde.svg` | 로고(파비콘, 상단 바). 진영 색에 따라 `app.js` 가 고른다. `tools/brand/make_icons.py` 로 생성 |
 | `dev_mock.py` | 서버 없이 화면을 개발하는 가짜 API/SSE (표준 라이브러리) |
 
@@ -82,14 +78,14 @@
 ```
 python -X utf8 tools/brand/make_ui_assets.py
 ```
-`assets/` 에 `corner-{tl,tr,bl,br}.svg`(모서리), `divider.svg`(금색 구분선), `tex-leather.svg`/`tex-parchment.svg`(feTurbulence 질감 타일), `ic-*.svg`(12x12 도트 아이콘: 탭용 6종은 현재 쓰지 않음, 확인, 취소, 모래시계, 경고, 점, 화살, 핀)를 만든다. 아이콘은 단색 마스크라 CSS 에서 `currentColor` 로 색을 입힌다. 서버는 `/static/assets/<이름>.svg` 한 단계만 서빙한다(`dashboard_server.py`, `dev_mock.py`). 에셋을 추가하면 이름은 `[A-Za-z0-9_-]` 와 `.svg` 만 쓴다.
+`css/assets/` 에 `corner-{tl,tr,bl,br}.svg`(모서리), `divider.svg`(금색 구분선), `tex-leather.svg`/`tex-parchment.svg`(feTurbulence 질감 타일), `ic-*.svg`(12x12 도트 아이콘: 탭용 6종은 현재 쓰지 않음, 확인, 취소, 모래시계, 경고, 점, 화살, 핀)를 만든다. 아이콘은 단색 마스크라 CSS 에서 `currentColor` 로 색을 입힌다. 서버는 `/static/assets/<이름>.svg` 한 단계만 서빙한다(`dashboard_server.py`, `dev_mock.py`). 에셋을 추가하면 이름은 `[A-Za-z0-9_-]` 와 `.svg` 만 쓴다.
 
 ### 글꼴 재생성
 ```
 pip install fonttools brotli
 python -X utf8 tools/brand/make_ui_fonts.py
 ```
-Wanted Sans 1.0.3 공식 릴리스를 내려받아 한글(KS X 1001 2350자)+라틴만 남긴 woff2 를 `assets/fonts/` 에 쓴다(합계 약 590KB). 서버 CSP 에 `font-src 'self'` 가 있고 `/static/assets/fonts/<이름>.woff2` 만 서빙한다. 제목·탭·버튼은 ExtraBold + 1px 검은 그림자, 본문은 Regular.
+Wanted Sans 1.0.3 공식 릴리스를 내려받아 한글(KS X 1001 2350자)+라틴만 남긴 woff2 를 `css/assets/fonts/` 에 쓴다(합계 약 590KB). 서버 CSP 에 `font-src 'self'` 가 있고 `/static/assets/fonts/<이름>.woff2` 만 서빙한다. 제목·탭·버튼은 ExtraBold + 1px 검은 그림자, 본문은 Regular.
 
 ### 레이아웃 규칙
 패널 높이는 내용에 맞추고 페이지가 스크롤한다(고정 높이 + 안쪽 스크롤 금지). 안쪽 스크롤은 목록·로그·통계 패널의 `.panel-body` 뿐이며, 이 영역은 금색 틀에서 7px 안쪽에 두고 `scrollbar-gutter: stable`, 스크롤바 10px, 바닥 여백 + 흐려지는 끝으로 항목이 잘려 보이지 않게 한다. 이력 표는 패널이 좁으면(컨테이너 760px 이하) 의도·비용·시간·캐시·핵심 열을 숨기고, 이력 보기(`?view=queries`)는 최대 1240px 로 넓힌다.

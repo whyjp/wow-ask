@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT_DIR = ROOT / "dev" / "WowfAsk" / "Fonts"
-OFL_DEFAULT = ROOT / "tools" / "wowf_ask" / "dashboard" / "assets" / "fonts" / "OFL.txt"
+OFL_DEFAULT = ROOT / "css" / "assets" / "fonts" / "OFL.txt"
 TTF_NAME = "WantedSans-Regular.ttf"
 OFL_NAME = "OFL.txt"
 NOTICE_NAME = "NOTICE.txt"

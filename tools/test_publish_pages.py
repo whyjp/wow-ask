@@ -646,7 +646,7 @@ class RealSiteCase(unittest.TestCase):
 
     def test_tab_row_is_responsive(self):
         """탭 줄: 고정 폭과 말줄임이 없고(가변 폭, 안 잘림), 넘치면 이전/다음 버튼으로 가로 이동한다."""
-        css = (pp.SITE_DIR / "guide.css").read_text(encoding="utf-8")
+        css = (pp.SITE_DIR / "css" / "landing.css").read_text(encoding="utf-8")
         tail = css[css.index("탭 줄 반응형"):]
         self.assertRegex(tail, r"\.view-link \{[^}]*flex: 0 0 auto;[^}]*width: auto;[^}]*overflow: visible;[^}]*text-overflow: clip")
         self.assertIn("overflow-x: auto", css)
@@ -767,7 +767,7 @@ class RealSiteCase(unittest.TestCase):
 
     def test_install_boxes_cannot_overflow_panel(self):
         """긴 명령이 카드 밖으로 밀어내지 않게 격자 항목과 명령 상자에 min-width:0 이 있다(브라우저 측정은 수동 시험)."""
-        css = (pp.SITE_DIR / "guide.css").read_text(encoding="utf-8")
+        css = (pp.SITE_DIR / "css" / "landing.css").read_text(encoding="utf-8")
         self.assertIn(".flow.flow-cmd { grid-template-columns: minmax(0, 1fr); }", css)
         self.assertIn(".flow > * { min-width: 0; }", css)
         self.assertIn(".step .cmd { min-width: 0; max-width: 100%; }", css)
@@ -776,7 +776,7 @@ class RealSiteCase(unittest.TestCase):
         for rel in ("index.html", "en/index.html"):
             page = (pp.SITE_DIR / rel).read_text(encoding="utf-8")
             self.assertEqual(len(re.findall(r'<button type="button" class="cmd-copy" data-for="cmd-[a-z-]+" aria-label="[^"]+"></button>', page)), 13, rel)
-        self.assertTrue((pp.SITE_DIR / "assets" / "ic-copy.svg").is_file())
+        self.assertTrue((pp.SITE_DIR / "css" / "assets" / "ic-copy.svg").is_file())
 
     def test_notice_and_privacy_links(self):
         ko = (pp.SITE_DIR / "index.html").read_text(encoding="utf-8")

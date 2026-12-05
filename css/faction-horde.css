@@ -2,7 +2,7 @@
    그을린 갈색 바탕, 불꽃 주황 제목, 녹슨 구리 틀, 링크는 주황과 겹치지 않는 청록.
    적용: <html data-faction="horde"> (app.js 가 설정). 속성이 없으면 이 파일의 규칙은 하나도 걸리지 않아 얼라이언스 색 그대로다.
    라이트/다크는 기존 data-theme 과 prefers-color-scheme 규칙을 그대로 따른다(아래 세 블록).
-   wow.css, style.css 보다 뒤에 읽는다. 토큰 덮어쓰기와 하드코딩 색 패치만 있고 레이아웃은 바꾸지 않는다.
+   wow.css 와 dashboard.css·landing.css 보다 뒤에 읽는다. 토큰 덮어쓰기와 하드코딩 색 패치만 있고 레이아웃은 바꾸지 않는다.
    외부 요청 없음: 질감과 모서리 장식은 data URI(CSP img-src 'self' data: 에서 허용). 호드 문장 도안은 쓰지 않는다.
    이 파일의 토큰 목록은 test_dashboard.py 의 누락 검사가 지킨다. 새 토큰을 wow.css 에 더하면 여기도 같이 더한다. */
 /* 다크(기본): data-theme 이 light 가 아니고 시스템이 라이트가 아닐 때, 그리고 수동 다크일 때 */
@@ -237,12 +237,12 @@
 :root[data-faction="horde"] .seg-btn[aria-checked="true"]:focus-visible { outline-color: var(--tog-ink); }
 :root[data-faction="horde"] .toggle[aria-pressed="true"]:hover { background: linear-gradient(var(--tog-hov-hi), var(--tog-hov-lo)); color: var(--tog-ink); }
 :root[data-faction="horde"] ::-webkit-scrollbar-thumb:hover { background: linear-gradient(90deg, var(--sb-hover), var(--gold)); }
-:root[data-faction="horde"] .game-box .ic-fallback.ic-g { background: #15120c; }   /* style.css 에서 .ic-fallback.ic-g 가 게임 상자 바탕보다 뒤에 있어 주황 칸 위 밝은 주황 글자(4.1:1)가 되는 것을 호드에서 바로잡는다 */
+:root[data-faction="horde"] .game-box .ic-fallback.ic-g { background: #15120c; }   /* dashboard.css 에서 .ic-fallback.ic-g 가 게임 상자 바탕보다 뒤에 있어 주황 칸 위 밝은 주황 글자(4.1:1)가 되는 것을 호드에서 바로잡는다 */
 :root[data-faction="horde"] .diagram .d-step text { fill: var(--step-ink); }
 :root[data-faction="horde"] .diagram figcaption b { color: var(--em); }
 /* 모서리 장식과 구분선: assets/corner-*.svg, divider.svg 를 구리색으로 다시 칠해 data URI 로 내장한다.
    구분선은 --divider 토큰(위 다크 블록)이라 .panel-head 와 .headline 아래 선이 같은 색이다.
-   .panel 은 대시보드 패널. main.main > section[id] 와 .diagram 은 사용 가이드 페이지용이라 이 저장소의 대시보드에는 해당 요소가 아직 없다(가이드가 병합되면 적용됨). */
+   .panel 은 대시보드 패널. main.main > section[id] 와 .diagram 은 랜딩(landing.css)의 요소다. */
 :root[data-faction="horde"] .panel, :root[data-faction="horde"] main.main > section[id] {
   background:
     url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23f0a468'/%3E%3Cstop offset='1' stop-color='%238a3f18'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg transform='translate(0 0) scale(1 1)' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h12v2H2v10H0z' fill='%23000' opacity='.65'/%3E%3Cpath d='M0 0h11v1H1v10H0z' fill='url(%23g)'/%3E%3Cpath d='M2 2h6v1H3v5H2z' fill='%238a3f18'/%3E%3Cpath d='M4 4h3v3H4z' fill='url(%23g)'/%3E%3Cpath d='M5 5h1v1H5z' fill='%230e0a06'/%3E%3Cpath d='M11 0h2v1h-2zM0 11h1v2H0z' fill='%23f0a468'/%3E%3C/g%3E%3C/svg%3E") left 2px top 2px / 18px 18px no-repeat,

@@ -6,12 +6,16 @@
   tools/site/i18n/en.json    영어 문장. ko.json 과 키 집합이 같아야 하고, 문장 안의 인라인 태그(속성 포함)도 같아야 한다.
   tools/site/install_steps.json  설치 절의 단계(id, 묶음, 상태, 명령, 언어별 제목과 설명). 평문이며 빌더가 HTML 이스케이프한다.
   dev/WowfAsk/WowfAsk.toc    버전(## Version).
-산출물 site/index.html, site/en/index.html 은 생성물이므로 직접 고치지 않는다. 고친 뒤에는 이 스크립트를 다시 돌린다.
+  css/                       와스크 CSS 원천(대시보드와 함께 쓴다, docs/35). 랜딩이 읽는 파일만 site/css/ 로 옮긴다.
+산출물 site/index.html, site/en/index.html, site/css/**, site/OFL.txt 는 생성물이므로 직접 고치지 않는다. 고친 뒤에는 이 스크립트를 다시 돌린다.
+site/css/ 의 CSS 와 SVG 는 원천과 바이트가 같은 사본이다. site/css/fonts.css 만 글꼴(woff2)을 data URI 로 넣어 만든다
+(Pages 공개 허용 목록에 woff2 가 없다, publish_pages.ALLOWED_SUFFIXES).
 
     python -X utf8 tools/build_site.py           # 생성
     python -X utf8 tools/build_site.py --check   # 생성물이 원천과 같은지만 확인(다르면 종료 코드 1)
 """
 import argparse
+import base64
 import html
 import json
 import re
@@ -23,6 +27,12 @@ SRC = REPO / "tools" / "site"
 SITE = REPO / "site"
 STEPS_JSON = SRC / "install_steps.json"   # publish_pages.STEPS_JSON 과 같은 파일
 TOC = REPO / "dev" / "WowfAsk" / "WowfAsk.toc"
+CSS_SRC = REPO / "css"            # 와스크 CSS 원천(docs/35)
+SITE_CSS = "css"                 # 사이트 안의 사본 폴더(site/css/)
+# 랜딩이 읽는 순서. 초기화 -> 글꼴 -> 공용 토큰과 틀 -> 랜딩 전용 -> 호드 진영 색(마지막)
+LANDING_CSS = ("landing-reset.css", "fonts.css", "wow.css", "landing.css", "faction-horde.css")
+FONT_URL_RE = re.compile(r'url\("(assets/fonts/[A-Za-z0-9_.-]+\.woff2)"\)')
+OFL_SRC = CSS_SRC / "assets" / "fonts" / "OFL.txt"
 
 sys.path.insert(0, str(REPO / "tools"))
 import publish_pages as pp  # noqa: E402
@@ -128,6 +138,45 @@ def drop_pending_figures(text, pending=None, site=None):
     return FIGURE_RE.sub(rp, text), dropped
 
 
+def inline_fonts(css, src=None):
+    """fonts.css 의 woff2 url() 을 data URI 로 바꾼다(사이트용). 라이선스 안내 경로도 사이트 기준으로 고친다."""
+    src = CSS_SRC if src is None else Path(src)
+
+    def rp(m):
+        data = base64.b64encode((src / m.group(1)).read_bytes()).decode("ascii")
+        return f"url(data:font/woff2;base64,{data})"
+    out, n = FONT_URL_RE.subn(rp, css)
+    if not n:
+        raise ValueError("css/fonts.css 에 woff2 url() 이 없다")
+    return out.replace("assets/fonts/OFL.txt", "사이트 루트의 OFL.txt")
+
+
+def css_outputs(src=None):
+    """랜딩용 와스크 CSS 사본 {사이트 상대 경로: 바이트}. CSS 와 그것이 가리키는 SVG 는 원천 그대로, fonts.css 만 글꼴을 넣는다."""
+    src = CSS_SRC if src is None else Path(src)
+    out = {}
+    for name in LANDING_CSS:
+        text = (src / name).read_text(encoding="utf-8")
+        for m in pp.CSS_URL_RE.finditer(text):
+            url = m.group(2)
+            if url.startswith("data:") or FONT_URL_RE.fullmatch(f'url("{url}")'):
+                continue
+            if not re.fullmatch(r"assets/[a-z0-9-]+\.svg", url) or not (src / url).is_file():
+                raise ValueError(f"css/{name}: 원천 폴더의 assets/*.svg 가 아닌 url(): {url}")
+            out[f"{SITE_CSS}/{url}"] = (src / url).read_bytes()
+        if name == "fonts.css":
+            text = inline_fonts(text, src)
+            out[f"{SITE_CSS}/{name}"] = text.encode("utf-8")
+        else:
+            out[f"{SITE_CSS}/{name}"] = (src / name).read_bytes()
+    out["OFL.txt"] = (src / "assets" / "fonts" / "OFL.txt").read_bytes()
+    return out
+
+
+def css_links():
+    return chr(10).join(f'<link rel="stylesheet" href="{SITE_CSS}/{n}">' for n in LANDING_CSS)
+
+
 def tr(table, key):
     if key not in table:
         raise KeyError(key)
@@ -183,7 +232,7 @@ def render(lang, i18n=None):
     text = text.replace("{{INSTALL}}", install_html(lang, tab, steps))
     text = re.sub(r"\{\{DIAGRAM:([a-z-]+)\}\}", lambda m: (SRC / "diagrams" / (m.group(1) + ".svg")).read_text(encoding="utf-8").rstrip(chr(10)), text)
     text = text.replace("{{LANGSEL_JS}}", (SRC / "langsel.js").read_text(encoding="utf-8"))
-    text = text.replace("{{WRAP_CSS}}", (SRC / "wrap.css").read_text(encoding="utf-8"))
+    text = text.replace("{{CSS_LINKS}}", css_links())
     # 문장 키 {{a.01}}, 속성 키 {{@a.01}}
     used = set()
 
@@ -226,6 +275,31 @@ def main(argv=None):
     waiting = [k for k in load_pending() if not (SITE / k).is_file()]
     if waiting and not args.check:
         print(f"이미지 대기 {len(waiting)}개(파일이 생기면 다시 만들 때 나타난다): " + ", ".join(waiting))
+    try:
+        css = css_outputs()
+    except (ValueError, OSError) as e:
+        print(f"오류: {e}")
+        return 1
+    stale = sorted(p.relative_to(SITE).as_posix() for p in (SITE / SITE_CSS).rglob("*")
+                   if p.is_file() and p.relative_to(SITE).as_posix() not in css)
+    for rel in sorted(css):
+        path = SITE / rel
+        if args.check:
+            if not path.is_file() or path.read_bytes() != css[rel]:
+                print(f"생성물이 원천과 다르다: site/{rel} (원천 css/, python -X utf8 tools/build_site.py 로 다시 만든다)")
+                bad = 1
+        elif not path.is_file() or path.read_bytes() != css[rel]:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(css[rel])
+    for rel in stale:
+        if args.check:
+            print(f"원천에 없는 생성물이 남아 있다: site/{rel}")
+            bad = 1
+        else:
+            (SITE / rel).unlink()
+            print(f"site/{rel}: 원천에 없어 지웠다")
+    if not args.check:
+        print(f"site/{SITE_CSS}/ 와 site/OFL.txt: 와스크 CSS 사본 {len(css)}개")
     for lang, rel in (("ko", "index.html"), ("en", "en/index.html")):
         try:
             text, _ = render(lang, i18n)

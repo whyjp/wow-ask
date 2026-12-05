@@ -364,7 +364,7 @@
     if (k === 's' && num(e.rk) !== null) out.push(`랭크 ${e.rk}`);
     return out;
   }
-  // NPC 종류(nk, docs/11 33절): 아이콘은 종류별 마스크 SVG(style.css), 글자는 title 과 참조 목록 값 칩. 모르는 값은 일반 NPC.
+  // NPC 종류(nk, docs/11 33절): 아이콘은 종류별 마스크 SVG(css/dashboard.css), 글자는 title 과 참조 목록 값 칩. 모르는 값은 일반 NPC.
   const NPC_KIND = { boss: '보스', flight: '비행 조련사', inn: '여관주인', bank: '은행원', trainer: '교관', vendor: '상인' };
   const NPC_GRADE = { 1: '엘리트', 2: '희귀 엘리트', 3: '보스', 4: '희귀' };
   function npcKind(e) {

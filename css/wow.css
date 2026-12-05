@@ -1,18 +1,6 @@
-/* 와스크 대시보드: 와우 UI 어휘의 토큰과 틀(프레임). 외부 폰트·이미지·CDN 없음.
+/* 와스크 CSS: 와우 UI 어휘의 토큰과 틀(프레임). 대시보드와 랜딩이 함께 쓴다. 외부 폰트·이미지·CDN 없음.
    색은 전부 여기 토큰에서만 정한다. 값의 근거와 사용 규칙은 docs/brand.md 의 "UI 팔레트".
    기본(:root)이 다크(와우 본래 톤)이고, 라이트는 양피지 톤이다. */
-@font-face {
-  font-family: "WantedWow"; font-style: normal; font-weight: 400; font-display: swap;
-  src: url("/static/assets/fonts/WantedSans-Regular.subset.woff2") format("woff2");
-}
-@font-face {
-  font-family: "WantedWow"; font-style: normal; font-weight: 700; font-display: swap;
-  src: url("/static/assets/fonts/WantedSans-Bold.subset.woff2") format("woff2");
-}
-@font-face {
-  font-family: "WantedWow"; font-style: normal; font-weight: 800; font-display: swap;
-  src: url("/static/assets/fonts/WantedSans-ExtraBold.subset.woff2") format("woff2");
-}
 /* 글꼴: Wanted Sans(OFL) 서브셋 자체 호스팅. 제목·탭·버튼은 ExtraBold + 1px 검은 그림자, 본문은 Regular */
 :root {
   /* 바탕과 면 */
@@ -79,8 +67,8 @@
   /* 빨간 UIPanelButton */
   --btn-hi: #a8281d; --btn-lo: #5a0e08; --btn-edge: #1a0604; --btn-ink: #ffd100;
 
-  --tex: url("/static/assets/tex-leather.svg");
-  --divider: url("/static/assets/divider.svg");
+  --tex: url("assets/tex-leather.svg");
+  --divider: url("assets/divider.svg");
   --radius-s: 2px;
   --radius-m: 3px;
   --inset-shade: rgba(0, 0, 0, 0.35);
@@ -105,7 +93,7 @@
     --hunt: #2c7a1c; --growth: #0b57a8; --ask: #8a5a00;
     --ref-s: #0b57a8; --ref-s-bg: #d0dce6; --ref-q: #6b4a00; --ref-q-bg: #efdc9c; --ref-i: #176b0f; --ref-i-bg: #d3e4b4;
     --ref-g: #a14500; --ref-g-bg: #f0d2a4; --ref-m: #0a6660; --ref-m-bg: #cde2d4;
-    --tex: url("/static/assets/tex-parchment.svg");
+    --tex: url("assets/tex-parchment.svg");
     --main-bg: #e1d09c; --tab-bg: #cdb87f; --tab-ink: #4a3a1c; --tab-edge: #8a6e34;
   --active-bg: var(--tex), var(--main-bg); --head-shadow: none; --drop: rgba(110, 80, 20, 0.35);
     --top-ink: #f3e7c0; --inset-shade: rgba(90, 60, 10, 0.18);
@@ -125,7 +113,7 @@
   --hunt: #2c7a1c; --growth: #0b57a8; --ask: #8a5a00;
   --ref-s: #0b57a8; --ref-s-bg: #d0dce6; --ref-q: #6b4a00; --ref-q-bg: #efdc9c; --ref-i: #176b0f; --ref-i-bg: #d3e4b4;
   --ref-g: #a14500; --ref-g-bg: #f0d2a4; --ref-m: #0a6660; --ref-m-bg: #cde2d4;
-  --tex: url("/static/assets/tex-parchment.svg");
+  --tex: url("assets/tex-parchment.svg");
   --main-bg: #e1d09c; --tab-bg: #cdb87f; --tab-ink: #4a3a1c; --tab-edge: #8a6e34;
   --active-bg: var(--tex), var(--main-bg); --head-shadow: none; --drop: rgba(110, 80, 20, 0.35);
   --top-ink: #f3e7c0; --inset-shade: rgba(90, 60, 10, 0.18);
@@ -166,6 +154,14 @@ code, kbd, .num, .clock { font-family: var(--font-mono); }
 }
 ::-webkit-scrollbar-thumb:hover { background: linear-gradient(90deg, #fff0b0, var(--gold)); }
 ::-webkit-scrollbar-corner { background: var(--surface-2); }
+/* Chrome 121+ 는 scrollbar-width/scrollbar-color 가 있으면 ::-webkit-scrollbar 규칙을 무시한다.
+   webkit 의사요소를 지원하는 브라우저에서는 표준 속성을 auto 로 돌려 위의 금속 스크롤바를 쓰고, 페이지 스크롤바는 넓히고 손잡이 최소 크기를 준다.
+   (Chrome 은 뷰포트 스크롤바 스타일을 body 에서 읽으므로 html 과 body 에 함께 쓴다. Firefox 는 위의 표준 속성을 그대로 쓴다.) */
+@supports selector(::-webkit-scrollbar) {
+  * { scrollbar-width: auto; scrollbar-color: auto; }
+}
+html::-webkit-scrollbar, body::-webkit-scrollbar { width: 16px; }
+::-webkit-scrollbar-thumb { min-height: 56px; min-width: 56px; }
 
 /* 도트 아이콘: 12x12 단색 마스크에 currentColor 를 입힌다 */
 .toggle::before, .banner-low::before, .caveat-title::before, .ans-arrow::before, .btn-ic::before {
@@ -192,10 +188,6 @@ code, kbd, .num, .clock { font-family: var(--font-mono); }
 .status { margin-left: auto; display: flex; flex-wrap: nowrap; align-items: center; gap: 6px 10px; font-size: 13px; white-space: nowrap; }
 .status > * { height: 26px; display: inline-flex; align-items: center; }
 .meta { color: var(--top-muted); white-space: nowrap; }
-/* 문구 길이가 바뀌어도 헤더 폭이 변하지 않게 고정 폭 */
-#conn, #game { min-width: 118px; justify-content: center; }
-#running { min-width: 150px; justify-content: flex-end; }
-#clock { min-width: 118px; justify-content: flex-end; }
 .badge {
   padding: 0 10px; border-radius: var(--radius-s); font: 700 13px/1 var(--font); white-space: nowrap;
   background: #000; color: var(--q-poor); border: 1px solid var(--gold-dim);
@@ -280,17 +272,17 @@ body { --page-w: 1240px; }   /* 모든 보기가 같은 폭의 본문 틀을 쓴
 .btn-sm { padding: 1px 9px; font-size: 13px; }
 .toggle[aria-pressed="true"] { background: linear-gradient(#e0b043, #8a621a); color: #1a1004; text-shadow: none; border-color: #3a2a08; }
 .toggle[aria-pressed="true"]:hover { background: linear-gradient(#f6d77f, #a8761f); color: #1a1004; }
-.toggle[aria-pressed="true"]::before { --ic: url("/static/assets/ic-check.svg"); }
-.toggle[aria-pressed="false"]::before { --ic: url("/static/assets/ic-dot.svg"); opacity: 0.7; }
+.toggle[aria-pressed="true"]::before { --ic: url("assets/ic-check.svg"); }
+.toggle[aria-pressed="false"]::before { --ic: url("assets/ic-dot.svg"); opacity: 0.7; }
 
 /* ---------------------------------------------------------------- 패널: 가죽 면, 바깥 어두운 선 + 안쪽 금선 + 모서리 장식 */
 .panel {
   display: flex; flex-direction: column; min-width: 0; position: relative;
   background:
-    url("/static/assets/corner-tl.svg") left 2px top 2px / 18px 18px no-repeat,
-    url("/static/assets/corner-tr.svg") right 2px top 2px / 18px 18px no-repeat,
-    url("/static/assets/corner-bl.svg") left 2px bottom 2px / 18px 18px no-repeat,
-    url("/static/assets/corner-br.svg") right 2px bottom 2px / 18px 18px no-repeat,
+    url("assets/corner-tl.svg") left 2px top 2px / 18px 18px no-repeat,
+    url("assets/corner-tr.svg") right 2px top 2px / 18px 18px no-repeat,
+    url("assets/corner-bl.svg") left 2px bottom 2px / 18px 18px no-repeat,
+    url("assets/corner-br.svg") right 2px bottom 2px / 18px 18px no-repeat,
     var(--tex), var(--surface);
   border: 1px solid var(--edge); border-radius: var(--radius-m);
   box-shadow: inset 0 0 0 1px var(--gold-lo), inset 0 0 0 3px var(--edge), inset 0 0 22px var(--inset-shade), 0 0 0 1px var(--gold-dim), 0 2px 0 1px var(--drop);
@@ -331,10 +323,3 @@ body { --page-w: 1240px; }   /* 모든 보기가 같은 폭의 본문 틀을 쓴
   #running { min-width: 0; }
   .topbar { gap: 8px 12px; padding: 0 12px; }
 }
-
-/* 보기(탭)를 바꾸면 페이지를 새로 읽는다. 문서 간 전환으로 새 페이지 첫 그림까지 이전 화면을 붙들고,
-   상단 줄(.head)은 제자리에 둬 번쩍임을 없앤다(미지원 브라우저는 그냥 새로 읽음). 기본 전체 크로스페이드는 끈다. */
-@view-transition { navigation: auto; }
-.head { view-transition-name: head; }
-::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0s; }
-::view-transition-group(head), ::view-transition-old(head), ::view-transition-new(head) { animation-duration: 0s; }

@@ -9,6 +9,8 @@ on:
     paths:
       - "site/**"
       - "tools/site/**"
+      - "css/**"
+      - "tools/test_css_package.py"
       - "tools/build_site.py"
       - "tools/publish_pages.py"
       - "dev/WowfAsk/UI/Settings.lua"
@@ -18,6 +20,8 @@ on:
     paths:
       - "site/**"
       - "tools/site/**"
+      - "css/**"
+      - "tools/test_css_package.py"
       - "tools/build_site.py"
       - "tools/publish_pages.py"
       - "dev/WowfAsk/UI/Settings.lua"
@@ -45,7 +49,7 @@ jobs:
       - name: 배포 전 검사(외부 URL, 네트워크 호출, 이메일, 개인 경로, 허용 파일, 고아 파일)
         run: python -X utf8 tools/publish_pages.py
       - name: 시험
-        run: python -X utf8 -m unittest tools.test_site_sync tools.test_publish_pages
+        run: python -X utf8 -m unittest tools.test_site_sync tools.test_publish_pages tools.test_css_package
 
   deploy:
     if: github.event_name != 'pull_request'

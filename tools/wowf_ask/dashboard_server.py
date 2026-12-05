@@ -1,7 +1,8 @@
 """WowfAsk 로컬 대시보드 서버 (docs/12 2·3절). 표준 라이브러리(http.server)만.
 
 읽기 전용 GET과, 페르소나 설정 하나(`/api/persona` 의 PUT·DELETE)만 제공한다. 127.0.0.1에만 바인딩하고, Host 헤더가 127.0.0.1:<port>/localhost:<port>가
-아니면 421(DNS 리바인딩 방어). 정적 파일은 tools/wowf_ask/dashboard/ 에서만 서빙한다(없으면 404).
+아니면 421(DNS 리바인딩 방어). 정적 파일은 두 폴더에서만 서빙한다(없으면 404): 화면 코드와 로고는 tools/wowf_ask/dashboard/,
+CSS(`*.css`)와 그것이 가리키는 에셋·글꼴(`assets/`, `assets/fonts/`)은 저장소의 와스크 CSS 원천 css/ (docs/35). 복사본을 두지 않는다.
 
 `svc`는 다음을 제공하면 된다: state(), list_queries(limit), get_query(qid), bus(EventBus).
 """
@@ -19,6 +20,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 HERE = Path(__file__).resolve().parent
 STATIC_DIR = HERE / "dashboard"
+CSS_DIR = HERE.parent.parent / "css"   # 와스크 CSS 원천(대시보드와 랜딩이 함께 쓴다, docs/35)
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; "
        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 CTYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
@@ -64,12 +66,13 @@ class DashboardServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = False
 
-    def __init__(self, svc, port: int = 8765, static_dir: Path | None = None, clock=time.monotonic,
+    def __init__(self, svc, port: int = 8765, static_dir: Path | None = None, css_dir: Path | None = None, clock=time.monotonic,
                  keepalive_s: float = KEEPALIVE_EVERY, state_s: float = STATE_EVERY, tick: float = TICK,
                  icons_dir: Path | None = None, fetcher=default_fetcher, icon_fetch: bool = True,
                  icon_store=None, local=None):
         self.svc = svc
         self.static_dir = Path(static_dir) if static_dir else STATIC_DIR
+        self.css_dir = Path(css_dir) if css_dir else CSS_DIR
         self.clock = clock          # 시간 주입(테스트에서 keepalive 검증)
         self.keepalive_s = keepalive_s
         self.state_s = state_s
@@ -297,7 +300,9 @@ class Handler(BaseHTTPRequestHandler):
                 break
         if not _STATIC_NAME.match(name) or ".." in name:
             return self._error(404, "not found")
-        root = (self.server.static_dir / sub).resolve() if sub else self.server.static_dir.resolve()
+        # CSS 와 에셋·글꼴은 와스크 CSS 원천(css/), 나머지(index.html, app.js, 로고)는 dashboard/
+        base = self.server.css_dir if (sub or name.lower().endswith(".css")) else self.server.static_dir
+        root = (base / sub).resolve() if sub else base.resolve()
         p = (root / name).resolve()
         if p.parent != root or not p.is_file():
             return self._error(404, "not found")

@@ -2,7 +2,7 @@
 
     python -X utf8 tools/brand/make_ui_assets.py
 
-산출물: tools/wowf_ask/dashboard/assets/*.svg
+산출물: css/assets/*.svg (와스크 CSS 원천, docs/35. 대시보드는 서버가 이 폴더를 서빙하고 랜딩은 tools/build_site.py 가 site/css/ 로 옮긴다)
 - 모서리 장식(corner-*.svg), 금색 구분선(divider.svg)
 - 가죽/양피지 질감 타일(tex-leather.svg, tex-parchment.svg): SVG feTurbulence, 반투명이라 어떤 바탕색 위에도 얹힌다
 - 도트(픽셀) 아이콘(ic-*.svg): 12x12 격자를 rect 로 찍은 단색 마스크. CSS mask-image + currentColor 로 색을 입힌다
@@ -10,7 +10,7 @@
 """
 from pathlib import Path
 
-OUT = Path(__file__).resolve().parents[1] / "wowf_ask" / "dashboard" / "assets"
+OUT = Path(__file__).resolve().parents[2] / "css" / "assets"
 NS = 'xmlns="http://www.w3.org/2000/svg"'
 
 GOLD_HI, GOLD, GOLD_LO = "#f6d77f", "#e0b043", "#b9852a"   # docs/brand.md

@@ -451,7 +451,7 @@ class DashboardStaticTest(unittest.TestCase):
     def setUpClass(cls):
         d = Path(__file__).resolve().parent / "dashboard"
         cls.js = (d / "app.js").read_text(encoding="utf-8")
-        cls.css = (d / "style.css").read_text(encoding="utf-8")
+        cls.css = (d.parents[2] / "css" / "dashboard.css").read_text(encoding="utf-8")
         cls.readme = (d / "README.md").read_text(encoding="utf-8")
 
     def test_two_inputs_with_labels_counters_and_maxlength_from_server_limits(self):
