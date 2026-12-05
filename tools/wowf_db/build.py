@@ -1511,6 +1511,16 @@ def apply_wago(lock: dict, raw_dir: Path, db_path: Path, update: bool = False, f
             "spell_data": spells, "seconds": round(time.time() - t0, 1)}
 
 
+def apply_npc_names(db_path: Path, log=print) -> dict:
+    """배포 경로의 사이드카 적용(41절). 사이드카 문제로 build 전체가 멈추지 않게 오류를 기록하고 넘어간다
+    (apply 는 한 트랜잭션이라 실패하면 DB 는 그 단계 전 상태다)."""
+    try:
+        return CW.apply(db_path, None, log)
+    except (CW.WdbError, sqlite3.Error, OSError, ValueError, TypeError, KeyError) as ex:
+        log(f"  client-wdb: 적용 실패, 건너뜀: {type(ex).__name__}: {str(ex)[:120]}")
+        return {"error": f"{type(ex).__name__}: {str(ex)[:120]}"}
+
+
 def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: Path = DB_PATH,
               dev_dir: Path = DEV_DIR, lock_path: Path = LOCK_PATH, log=print, fetch=None,
               wago: bool = False, wago_fetch=None, wiki_dir: Path = CU.WIKI_DIR, curated: bool = False, openmap: bool = False,
@@ -1565,7 +1575,7 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         out["fetch"] = fetch_sources(lock, raw_dir, log, fetch)         # 대부분 캐시. forever-db 라이선스 4개
         out["npc_names_reset"] = CW.reset(db_path)                      # 전체 build 와 같은 순서가 되게 사이드카 채움을 먼저 되돌림
         out["foreverdb"] = apply_foreverdb(lock, raw_dir, db_path, log)
-        out["npc_names"] = CW.apply(db_path, None, log)            # forever-db 채움 다음(41절, 사이드카만)
+        out["npc_names"] = apply_npc_names(db_path, log)            # forever-db 채움 다음(41절, 사이드카만)
         out["travel"] = apply_travel(lock, raw_dir, db_path, log)
         out["reward_links"] = RL.apply(db_path, log=log)
         out["overrides"] = OV.apply_sync(db_path)
@@ -1607,7 +1617,7 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         write_json(lock_path, lock)
         out["wowsims"] = apply_wowsims(lock, raw_dir, db_path, log)
         out["foreverdb"] = apply_foreverdb(lock, raw_dir, db_path, log)
-        out["npc_names"] = CW.apply(db_path, None, log)            # wago·forever-db 채움 다음(41절, 사이드카만)
+        out["npc_names"] = apply_npc_names(db_path, log)            # wago·forever-db 채움 다음(41절, 사이드카만)
         out["training"] = apply_training(lock, raw_dir, db_path, log)
         out["openmap"] = apply_openmap(lock, raw_dir, db_path, log)
         out["leatrix"] = apply_leatrix(db_path, False, None, not no_leatrix, log)
@@ -1638,7 +1648,7 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         out["travel"] = apply_travel(lock, raw_dir, db_path, log)   # 이동망(zone_levels 다음, travel.py)
         out["curated"] = CU.apply(db_path, wiki_dir, log)          # 위키 chain 블록(docs/14 13절)
         out["titles"] = DL.apply_titles(db_path, titles_path, log)   # 한국어 제목 사이드카(있으면)
-        out["npc_names"] = CW.apply(db_path, None, log)            # NPC 이름 사이드카(있으면, 41절). 캐시는 읽지 않는다
+        out["npc_names"] = apply_npc_names(db_path, log)            # NPC 이름 사이드카(있으면, 41절). 캐시는 읽지 않는다
         out["reward_links"] = RL.apply(db_path, log=log)           # 수동 보상 연결(사용자 승인 목록, items 를 다시 쓴 뒤여야 한다)
         out["overrides"] = OV.apply_sync(db_path)                  # delta_overrides(계층, 제목, l10n 정정) → value_overrides
         out["validate"] = apply_validate(lock, raw_dir, db_path, log, game_root)   # 교차 검증(docs/26 5절)

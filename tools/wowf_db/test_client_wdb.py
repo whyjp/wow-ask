@@ -55,6 +55,18 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(p["names"], {2: "Guard 가", 3: "MK-II 로봇"})
         self.assertEqual((p["invalid"], p["mixed"]), (1, 2))
 
+    def test_name_normalization(self):
+        self.assertEqual(CW.clean_name(" " + "가" * 99 + " "), ("ok", "가" * 99))    # 공백을 뺀 뒤 길이를 잰다
+        self.assertEqual(CW.clean_name("야전\u00a0지휘관\u3000팔란다르"), ("ok", "야전 지휘관 팔란다르"))  # Zs 는 일반 공백으로
+        self.assertEqual(CW.clean_name("야전\u2028지휘관")[0], "bad")                   # Zl
+        self.assertEqual(CW.clean_name("야전\u2029지휘관")[0], "bad")                   # Zp
+        import unicodedata
+        self.assertEqual(CW.clean_name(unicodedata.normalize("NFD", "팔란다르")), ("ok", "팔란다르"))   # NFD → NFC
+        self.assertEqual(CW.clean_name("Ｇ가")[0], "mixed")                             # 전각 라틴
+        self.assertEqual(CW.clean_name("Жук 가")[0], "mixed")                           # 키릴
+        self.assertEqual(CW.clean_name("ㄱ가")[0], "ok")                                # 한글 자모는 한글
+        self.assertEqual(CW.clean_name("1호 경비병")[0], "ok")                          # 숫자는 글자가 아니다
+
     def test_header_errors(self):
         with self.assertRaises(CW.WdbError):
             CW.parse_creature_cache(b"XXXX" + b"\x00" * 30)
@@ -180,6 +192,40 @@ class HarvestApplyTest(unittest.TestCase):
     def test_apply_without_sidecar_skips(self):
         self.assertIn("skipped", CW.apply(self.db, None, **QUIET))
 
+    def test_missing_sidecar_resets_previous_fills(self):
+        before = dump(self.db)
+        self.harvest_all()
+        CW.apply(self.db, None, **QUIET)
+        self.side.unlink()
+        r = CW.apply(self.db, None, **QUIET)
+        self.assertEqual(r["reset"], 2)
+        after = dump(self.db)
+        self.assertEqual((after["npcs"], after["names_ko"], after["fills"]), (before["npcs"], before["names_ko"], []))
+
+    def write_side(self, obj):
+        self.side.parent.mkdir(parents=True, exist_ok=True)
+        self.side.write_text(json.dumps(obj, ensure_ascii=False), encoding="utf-8")
+
+    def test_sidecar_keys_are_normalized(self):
+        self.write_side({"names": {"0001": {"name": "앞 0 이름", "build": {"x": 1}}, "1": {"name": "같은 id", "build": 5},
+                                   "\uff12": {"name": "전각 숫자"}, "\u00b2": {"name": "위 첨자"}, "-3": {"name": "음수"},
+                                   "4": {"name": "같은 이름", "build": True}}})
+        side = CW.read_sidecar(self.side)
+        self.assertEqual(side["names"], {"1": {"name": "앞 0 이름", "build": None, "seen": None},
+                                         "4": {"name": "같은 이름", "build": None, "seen": None}})
+        self.assertEqual(side["duplicate_ids"], 1)
+        r = CW.apply(self.db, None, **QUIET)                                  # IntegrityError 없이
+        self.assertEqual(r["filled"], 1)
+        self.assertEqual(dict((i, n) for i, n, _ in dump(self.db)["npcs"])[1], "앞 0 이름")
+
+    def test_sidecar_names_not_object(self):
+        for bad in ([1], "x", None, 3):
+            self.write_side({"names": bad})
+            r = CW.apply(self.db, None, **QUIET)
+            self.assertIn("skipped", r, bad)
+            with self.assertRaises(CW.WdbError):
+                CW.apply(self.db, None, strict=True, **QUIET)
+
     def test_broken_sidecar(self):
         self.side.parent.mkdir(parents=True, exist_ok=True)
         self.side.write_text("{broken", encoding="utf-8")
@@ -218,6 +264,46 @@ class BuildPathTest(unittest.TestCase):
             out = self.build(game_root=str(self.root))
         boom.assert_not_called()
         self.assertEqual(out["npc_names"]["disagree"], 1)                    # l10n 값(치안대장 더그한)은 그대로
+
+    def test_bad_sidecar_does_not_stop_full_build(self):
+        side = CW.sidecar_path_for(self.db)
+        side.parent.mkdir(parents=True, exist_ok=True)
+        side.write_text('{"names": [1]}', encoding="utf-8")
+        out = self.build()
+        self.assertIn("skipped", out["npc_names"])
+        for k in ("reward_links", "overrides", "validate"):                  # 이후 단계가 돈다
+            self.assertIn(k, out)
+        with mock.patch.object(CW, "apply", side_effect=sqlite3.OperationalError("boom")):
+            out = self.build()
+        self.assertIn("error", out["npc_names"])
+        self.assertIn("validate", out)
+
+    def test_wago_and_foreverdb_paths_reset_first(self):
+        """--wago, --foreverdb 는 reset → 자기 채움 → 사이드카 적용 순서다(전체 build 와 같은 결과를 고정)."""
+        self.build()
+        calls = []
+
+        def rec(name, ret=None):
+            return lambda *a, **k: calls.append(name) or (ret if ret is not None else {})
+        stubs = {n: rec(n) for n in ("apply_wago", "apply_wowsims", "apply_training", "apply_openmap", "apply_leatrix",
+                                     "apply_travel", "apply_validate", "pin_foreverdb")}
+        stubs["apply_foreverdb"] = rec("apply_foreverdb")
+        stubs["fetch_sources"] = rec("fetch_sources")
+        for flag in ("wago", "foreverdb"):
+            calls.clear()
+            with contextlib.ExitStack() as st:
+                for n, f in stubs.items():
+                    st.enter_context(mock.patch.object(B, n, f))
+                st.enter_context(mock.patch.object(B.RL, "apply", rec("reward_links")))
+                st.enter_context(mock.patch.object(B.OV, "apply_sync", rec("overrides")))
+                st.enter_context(mock.patch.object(CW, "reset", rec("reset", 0)))
+                st.enter_context(mock.patch.object(CW, "apply", rec("cw_apply")))
+                self.build(only="sqlite", **{flag: True})
+            own = "apply_wago" if flag == "wago" else "apply_foreverdb"
+            self.assertIn("reset", calls, flag)
+            self.assertLess(calls.index("reset"), calls.index(own), flag)
+            self.assertLess(calls.index(own), calls.index("cw_apply"), flag)
+            self.assertLess(calls.index("apply_foreverdb"), calls.index("cw_apply"), flag)
 
     def test_npc_names_reads_cache(self):
         self.build()
@@ -265,7 +351,16 @@ class RealCacheTest(unittest.TestCase):
         self.assertLessEqual(p["invalid"], max(2, p["records"] // 20))
         con = sqlite3.connect(f"file:{REAL_DB.as_posix()}?mode=ro", uri=True)
         try:
-            have = {i: n for i, n in con.execute("SELECT id, name_ko FROM npcs WHERE name_ko IS NOT NULL")}
+            src = "ko_source" if any(r[1] == "ko_source" for r in con.execute("PRAGMA table_info(npcs)")) else "NULL"
+            prev = {}
+            if con.execute("SELECT 1 FROM sqlite_master WHERE name='client_wdb_prev'").fetchone():
+                prev = dict(con.execute("SELECT npc_id, name_ko FROM client_wdb_prev"))
+            have = {}
+            for i, n, s in con.execute(f"SELECT id, name_ko, {src} FROM npcs"):
+                if (s or "").startswith("client-wdb@"):               # 이 단계가 채운 값은 빼고, 채우기 전 값과 비교
+                    n = prev.get(i)
+                if n is not None:
+                    have[i] = n
         finally:
             con.close()
         both = [i for i in p["names"] if i in have]

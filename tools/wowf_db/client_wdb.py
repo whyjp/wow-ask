@@ -7,8 +7,9 @@
 - 레코드 배치 `[관찰]`(문서 근거 없음): 머리말 24바이트(`WMOB`, 빌드, 로케일 `RKok`, 레코드 크기, 판, 0) 뒤
   `(id u32, 길이 u32, 내용)` 이 이어지고, 내용 오프셋 4(0부터)가 이름 길이(NUL 포함), 오프셋 15부터 이름이다.
   이 규칙이 맞지 않는 레코드는 추측하지 않고 건너뛰어 건수만 센다.
-- 이름 정책: 유니코드 범주 C*(Cc, Cf, Cs, Co, Cn: 제어문자, 폭 없는 공백 등)가 있으면 버린다. 한글이 하나도 없으면 버린다
-  (번역이 없는 영어 원문은 name_ko 를 NULL 로 두는 기존 규칙, 11.2절). 한글과 라틴 문자가 섞인 이름은 클라이언트가
+- 이름 정책(clean_name): NFC 정규화 → 공백 구분자(Zs: NBSP, U+3000 포함)를 일반 공백으로 접음 → 앞뒤 공백 제거 → 길이 검사.
+  C*(Cc, Cf, Cs, Co, Cn)와 Zl/Zp(U+2028/2029)가 있으면 버린다. 한글이 하나도 없으면 버린다(번역이 없는 영어 원문은
+  name_ko 를 NULL 로 두는 기존 규칙, 11.2절). 한글이 아닌 글자(라틴, 전각 라틴, 키릴 등)가 섞인 이름은 클라이언트가
   보여 주는 값 그대로 쓰고 `mixed` 로 센다.
 """
 import json
@@ -29,7 +30,8 @@ HEADER = 24
 NAME_OFF = 15
 MAX_NAME = 100
 HANGUL = re.compile("[가-힣]")
-LATIN = re.compile("[A-Za-z]")
+_HANGUL_BLOCKS = ((0x1100, 0x11FF), (0x3130, 0x318F), (0xA960, 0xA97F), (0xAC00, 0xD7A3), (0xD7B0, 0xD7FF))
+_ID = re.compile(r"[0-9]+")
 FILLS_SCHEMA = ("CREATE TABLE IF NOT EXISTS value_fills(table_name TEXT NOT NULL, row_id INTEGER NOT NULL, field TEXT NOT NULL, "
                 "final_value TEXT, source TEXT, policy_id TEXT NOT NULL, build_id TEXT)")
 PREV_SCHEMA = "CREATE TABLE IF NOT EXISTS client_wdb_prev(npc_id INTEGER PRIMARY KEY, name_ko TEXT, ko_source TEXT)"
@@ -49,15 +51,33 @@ def sidecar_path_for(db_path: Path) -> Path:
     return Path(db_path).parent / SIDECAR_NAME
 
 
+def _is_hangul(ch: str) -> bool:
+    o = ord(ch)
+    return any(a <= o <= b for a, b in _HANGUL_BLOCKS)
+
+
+def clean_name(name) -> tuple[str, str | None]:
+    """(상태, 정규화한 이름). 상태: 'ok' | 'mixed'(한글 + 한글 아닌 글자) | 'no_hangul' | 'bad'(C*·Zl·Zp, 빈 값, 너무 김)."""
+    if not isinstance(name, str):
+        return "bad", None
+    t = unicodedata.normalize("NFC", name)
+    out = []
+    for ch in t:
+        cat = unicodedata.category(ch)
+        if cat.startswith("C") or cat in ("Zl", "Zp"):
+            return "bad", None
+        out.append(" " if cat == "Zs" else ch)
+    t = "".join(out).strip()
+    if not t or len(t) > MAX_NAME:
+        return "bad", None
+    if not HANGUL.search(t):
+        return "no_hangul", None
+    mixed = any(unicodedata.category(ch).startswith("L") and not _is_hangul(ch) for ch in t)
+    return ("mixed" if mixed else "ok"), t
+
+
 def name_status(name) -> str:
-    """'ok' | 'mixed'(한글+라틴) | 'no_hangul' | 'bad'(C* 범주, 빈 값, 너무 김)."""
-    if not isinstance(name, str) or not name.strip() or len(name) > MAX_NAME:
-        return "bad"
-    if any(unicodedata.category(ch).startswith("C") for ch in name):
-        return "bad"
-    if not HANGUL.search(name):
-        return "no_hangul"
-    return "mixed" if LATIN.search(name) else "ok"
+    return clean_name(name)[0]
 
 
 def parse_creature_cache(data: bytes) -> dict:
@@ -85,11 +105,10 @@ def parse_creature_cache(data: bytes) -> dict:
             cnt["invalid"] += 1
             continue
         try:
-            name = raw[:-1].decode("utf-8").strip()
+            st, name = clean_name(raw[:-1].decode("utf-8"))
         except UnicodeDecodeError:
             cnt["invalid"] += 1
             continue
-        st = name_status(name)
         if st in ("bad", "no_hangul"):
             cnt["invalid" if st == "bad" else "no_hangul"] += 1
             continue
@@ -108,17 +127,29 @@ def read_sidecar(path: Path, strict: bool = True) -> dict:
         d = json.loads(p.read_text(encoding="utf-8"))
         if not isinstance(d, dict):
             raise ValueError("최상위가 객체가 아님")
+        names = d.get("names", {})
+        if not isinstance(names, dict):
+            raise ValueError("names 가 객체가 아님")
     except (OSError, ValueError) as ex:
         if strict:
             raise WdbError(f"사이드카를 읽지 못함({p.name}): {str(ex)[:80]}") from None
         return {"_meta": {"source": SOURCE}, "names": {}, "error": str(ex)[:80]}
-    out = {}
-    for k, v in (d.get("names") or {}).items():
-        if (isinstance(k, str) and k.isdigit() and isinstance(v, dict)
-                and name_status(v.get("name")) in ("ok", "mixed")):
-            out[k] = {"name": v["name"].strip(), "build": v.get("build"), "seen": v.get("seen")}
+    out, dup = {}, 0
+    for k, v in names.items():
+        if not (isinstance(k, str) and _ID.fullmatch(k) and isinstance(v, dict)):   # ASCII 숫자만(전각·위 첨자 숫자 거부)
+            continue
+        st, name = clean_name(v.get("name"))
+        if st not in ("ok", "mixed"):
+            continue
+        key = str(int(k))                                       # "0221471" → "221471"
+        if key in out:
+            dup += 1                                            # 같은 id 는 처음 것만
+            continue
+        b = v.get("build")
+        out[key] = {"name": name, "build": b if isinstance(b, int) and not isinstance(b, bool) else None,
+                    "seen": v.get("seen") if isinstance(v.get("seen"), str) else None}
     meta = d.get("_meta") if isinstance(d.get("_meta"), dict) else {}
-    return {"_meta": dict(meta, source=SOURCE), "names": out}
+    return {"_meta": dict(meta, source=SOURCE), "names": out, "duplicate_ids": dup}
 
 
 def harvest(sidecar: Path, game_root=None, now=None, log=print) -> dict:
@@ -141,6 +172,7 @@ def harvest(sidecar: Path, game_root=None, now=None, log=print) -> dict:
         elif cur.get("build") == parsed["build"]:
             continue
         side["names"][str(rid)] = {"name": name, "build": parsed["build"], "seen": day}
+    side.pop("duplicate_ids", None)
     side["_meta"].update({"build": parsed["build"], "harvested_at": day, "locale": parsed["locale"]})
     side["names"] = dict(sorted(side["names"].items(), key=lambda kv: int(kv[0])))
     Path(sidecar).parent.mkdir(parents=True, exist_ok=True)
@@ -194,11 +226,11 @@ def apply(db_path: Path, sidecar: Path | None = None, log=print, strict: bool = 
     채우기 전 값은 client_wdb_prev 와 value_fills.source 에 남긴다. strict 면 사이드카가 깨졌을 때 WdbError."""
     sidecar = Path(sidecar) if sidecar else sidecar_path_for(db_path)
     if not sidecar.is_file():
-        return {"skipped": f"사이드카 없음({sidecar.name})"}
+        return {"skipped": f"사이드카 없음({sidecar.name})", "reset": reset(db_path)}   # 이전 채움을 남기지 않는다
     side = read_sidecar(sidecar, strict=strict)
     if "error" in side:
         log(f"  client-wdb: 사이드카를 읽지 못해 건너뜀: {side['error']}")
-        return {"skipped": f"사이드카를 읽지 못함: {side['error']}"}
+        return {"skipped": f"사이드카를 읽지 못함: {side['error']}", "reset": reset(db_path)}
     names = side["names"]
     con = sqlite3.connect(str(db_path), timeout=60)
     try:
