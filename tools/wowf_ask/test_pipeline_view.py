@@ -276,10 +276,10 @@ class MarksTest(unittest.TestCase):
         self.assertIn('"single": True', src)
 
     def test_runner_emits_spawn_and_first_output(self):
-        src = (Path(__file__).resolve().parent / "claude_runner.py").read_text(encoding="utf-8")
-        self.assertIn('_mark("spawn")', src)
-        self.assertIn('_mark("first_output")', src)
-        self.assertIn('_mark("compose_start")', src)
+        src = (Path(__file__).resolve().parent / "executors" / "claude_cli.py").read_text(encoding="utf-8")
+        self.assertIn('{"type": "mark", "name": "spawn"}', src)
+        self.assertIn('{"type": "mark", "name": "first_output"}', src)
+        self.assertIn('{"type": "mark", "name": "compose_start"}', src)
 
     def test_dashboard_splits_llm_time_with_marks_and_falls_back_to_one_run(self):
         js = (DASH / "app.js").read_text(encoding="utf-8")
