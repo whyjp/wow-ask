@@ -356,6 +356,14 @@ class WorkflowCase(unittest.TestCase):
         self.assertIn("if: github.event_name != 'pull_request'", self.yml)
         self.assertIn("pages: write", self.yml)
 
+    def test_actions_pinned_to_commit_shas(self):
+        """외부 액션은 움직이는 태그(@v4) 대신 커밋 SHA 40자로 고정하고, 원래 태그는 같은 줄 주석에 남긴다."""
+        uses = re.findall(r"^\s*(?:-\s*)?uses:\s*(\S+)(.*)$", self.yml, flags=re.M)
+        self.assertGreaterEqual(len(uses), 5)
+        for ref, rest in uses:
+            self.assertRegex(ref, r"^[\w.-]+/[\w.-]+@[0-9a-f]{40}$", f"SHA 로 고정되지 않음: {ref}")
+            self.assertRegex(rest, r"#\s*v\d+\.\d+\.\d+", f"태그 주석 없음: {ref}")
+
     def test_minimal_default_permissions(self):
         head = self.yml.split("jobs:", 1)[0]
         self.assertIn("contents: read", head)
