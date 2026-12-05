@@ -413,6 +413,30 @@ def series_signal(text: str) -> bool:
     return bool(_SERIES_RE.search(str(text or "")))
 
 
+# ---------------------------------------------------------------- 진행 중 퀘스트 안내(질문이 가리키는 퀘스트가 플레이어의 퀘스트 로그에 있을 때만)
+# 시작 방법이 아니라 남은 목표를 답하게 한다. 목표별 진행 데이터는 local_quest 의 progress 가 준다(프로필 quests 의 obj). 퀘스트 하네스 예산이 찼으므로 조건부 꼬리 문장.
+IN_LOG_NOTICE = (
+    " [진행 중 퀘스트 안내] 질문의 퀘스트가 [진행 중 퀘스트]에 있고 남은 목표(진행, 위치, 가는 법, 마무리)를 물으면 시작 방법 대신 "
+    "progress(local_quest, 없으면 player_state quests 의 obj)로 완료 n/m 과 남은 목표만 안내하고 끝낸 목표 NPC는 다시 안 보낸다. "
+    "모두 끝냈으면 완료 NPC로, 시작 NPC를 직접 물으면 starters 로 답한다. 진행을 모르면 진행 중이라고만 밝힌다. ")
+
+
+def _squash(s) -> str:
+    return re.sub(r"\s+", "", str(s or "")).casefold()
+
+
+def in_log_quest_signal(q: dict) -> bool:
+    """질문 글에 플레이어의 진행 중 퀘스트(meta.quests) 제목이 들어 있는지(공백 무시, 모델 호출 없음). 순수 함수."""
+    t = _squash((q or {}).get("text"))
+    if not t:
+        return False
+    for it in ((q or {}).get("meta") or {}).get("quests") or []:
+        title = _squash(it.get("title") if isinstance(it, dict) else it)
+        if len(title) >= 3 and title in t:
+            return True
+    return False
+
+
 def harness_for(q: dict) -> str:
     """질문 dict 에서 하네스 문자열을 만든다(자유 질문과 프리셋 모두). 범위 밖 신호가 있으면 범주와 무관하게 SCOPE_NOTICE 를 끝에 한 번 덧붙인다."""
     text = (q or {}).get("text", "")
@@ -422,6 +446,8 @@ def harness_for(q: dict) -> str:
         out += ABSENT_NOTICE
     if "quest" in p.categories and series_signal(text):          # 특성·전문기술의 '몇 단계', '시작하는 방법'은 연퀘가 아니다
         out += SERIES_NOTICE
+    if "quest" in p.categories and in_log_quest_signal(q):
+        out += IN_LOG_NOTICE
     if mount_cost_signal(text):
         out += MOUNT_COST_NOTICE
     return out + SCOPE_NOTICE if scope_signals(text) else out
