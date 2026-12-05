@@ -25,8 +25,8 @@ CSS 패키지는 MIT로 확정했고, 비제휴·비영리 문구를 패키지�
 | `tools/wowf_ask/dashboard/faction-horde.css` (255줄) | 대시보드 | 호드 진영 토큰과 색 덮어쓰기 | 랜딩 `guide.css` 중간의 원본 |
 | `site/guide.css` (735줄) | 랜딩 | 1-296줄은 `wow.css`의 손 사본, 297-414줄은 랜딩 전용, 415-668줄은 `faction-horde.css`의 손 사본, 669-735줄은 랜딩 추가(스크롤바 덮어쓰기 포함) | 사본이 원본보다 늦었습니다. `@font-face`, 테마 세그먼트(`.theme-ctl`, `.seg-btn`, `.mode-btn`), 호드 `.seg-btn` 색이 빠졌고, `.icon-btn`이 `.btn` 규칙에 덧붙어 있었습니다. `url()`은 상대 경로(`assets/...`)였습니다. |
 | `site/fonts.css` (524KB) | 랜딩 | `@font-face` 두 개를 data URI로(400 Regular, 700-800 ExtraBold) | Bold가 없어 굵기 700 글자가 ExtraBold로 그려졌습니다(대시보드는 Bold). |
-| `tools/site/wrap.css` (372바이트) | 랜딩 | 아티팩트 껍데기의 바탕 초기화. 빌더가 `<style>`로 넣었습니다. | 랜딩에만 있음 |
-| `tools/wowf_ask/dashboard/assets/*.svg` (24개) | 대시보드 | 모서리, 구분선, 질감, 도트 아이콘(`tools/brand/make_ui_assets.py` 산출물) | 10개가 `site/assets/`와 바이트가 같은 사본 |
+| `tools/site/wrap.css` (372바이트) | 랜딩 | 아티팩트 껍데기의 바탕 초기화용 짧은 기능성 규칙. 빌더가 `<style>`로 넣었습니다. 출처 기록이 없습니다 `[미검증]`. | 랜딩에만 있음. `css/landing-reset.css`로 옮겼고 내용은 손대지 않았습니다. |
+| `tools/wowf_ask/dashboard/assets/*.svg` (27개) | 대시보드 | 모서리, 구분선, 질감, 도트 아이콘(`tools/brand/make_ui_assets.py` 산출물) | 10개가 `site/assets/`와 바이트가 같은 사본. 패키지 `css/assets/`는 `ic-copy.svg`를 더해 28개이고, CSS가 가리키는 것은 18개입니다. 나머지 9개(`ic-console`, `ic-cross`, `ic-dash`, `ic-hourglass`, `ic-memory`, `ic-pin`, `ic-queries`, `ic-report`, `ic-stats`)는 생성기가 만들지만 지금 쓰이지 않습니다. |
 | `site/assets/*.svg` (11개) | 랜딩 | 위 10개의 사본과 `ic-copy.svg`(랜딩에만 있음, 생성기 밖) | 사본 |
 | `tools/wowf_ask/dashboard/assets/fonts/` | 대시보드 | Wanted Sans 서브셋 woff2 세 개와 `OFL.txt` | `site/OFL.txt`와 바이트가 같은 사본. `site/fonts.css`의 두 글꼴은 Regular·ExtraBold와 sha256이 같습니다. |
 | `site/brand/`, `dashboard/wask-icon*.svg` | 둘 다 | 로고(파비콘, 상단 바) | CSS가 아니라 범위 밖입니다. 세 사본(`docs/brand/` 원본)은 같고 기존 시험이 지킵니다. |
@@ -50,12 +50,12 @@ CSS 패키지는 MIT로 확정했고, 비제휴·비영리 문구를 패키지�
 | 항목 | 대시보드(통합 전) | 랜딩(통합 전) | 통일 |
 |---|---|---|---|
 | 스크롤바 | `* { scrollbar-width: thin; scrollbar-color }`만 걸려, Chrome 121 이상에서 금속 스크롤바(`::-webkit-scrollbar`) 규칙이 무시되었습니다. | `@supports selector(::-webkit-scrollbar)`로 표준 속성을 `auto`로 돌려 금속 스크롤바를 썼고, 페이지 스크롤바 16px, 손잡이 최소 56px을 두었습니다. | 랜딩의 덮어쓰기를 `wow.css`의 스크롤바 구획으로 옮겼습니다. 두 화면 모두 webkit 계열에서는 금속 스크롤바, Firefox에서는 표준 속성을 씁니다. |
-| 글꼴 굵기 | 400 Regular, 700 Bold, 800 ExtraBold | 400 Regular, 700-800 ExtraBold | `css/fonts.css` 하나(세 개)로 맞췄습니다. 랜딩의 굵기 700 글자(탭, 표지, 부제, 굵은 글씨)는 Bold가 됩니다. |
+| 글꼴 굵기 | 400 Regular, 700 Bold, 800 ExtraBold | 400 Regular, 700-800 ExtraBold | `css/fonts.css` 하나(세 개)로 맞췄습니다. 랜딩의 굵기 700 글자(탭, 표지, 부제, 테마 라벨, 굵은 글씨)는 Bold가 됩니다. 글자 폭이 조금 줄어 상단 바의 부제와 기준일 표지가 가로로 최대 3.3px 움직입니다(높이와 세로 위치는 같음). |
 | `@font-face` 위치 | `wow.css` 안 | `fonts.css` 안 | `css/fonts.css`로 분리했습니다. 랜딩만 빌더가 data URI로 바꿉니다. |
 | `url()` 경로 | `/static/assets/...` 절대 경로 | `assets/...` 상대 경로 | 모두 CSS 파일 기준 상대 경로입니다. 대시보드는 `/static/assets/`, 랜딩은 `css/assets/`로 풀립니다. |
 | 대시보드 전용 규칙 | 상단 줄 고정 폭(`#conn`, `#running`, `#clock`), 보기 전환(`@view-transition`, `.head`)이 공용 파일에 있었습니다. | 사본에서 빠져 있었습니다. | `dashboard.css`로 옮겼습니다. 랜딩도 `.head`가 있어 보기 전환이 공용 파일에 있으면 언어 전환 이동이 바뀝니다. |
 | 아이콘 버튼 | 없음 | 사본의 `.btn` 규칙에 `.icon-btn`을 덧붙였습니다. | 랜딩 템플릿의 테마 버튼을 `class="btn icon-btn icon-only"`로 바꿔 공용 `.btn` 규칙을 그대로 씁니다. |
-| 테마 세그먼트(`.seg-btn` 등) | 있음 | 사본에 없음 | 공용 `wow.css`, `faction-horde.css`에 둡니다(랜딩에는 해당 요소가 없어 영향이 없습니다). |
+| 테마 세그먼트(`.seg`, `.seg-btn` 등) | 있음 | 사본에 없음 | 공용 `wow.css`, `faction-horde.css`에 둡니다. `.seg-btn`, `.mode-btn`은 랜딩에 해당 요소가 없습니다. `.seg`는 랜딩 상단의 언어·테마 버튼 묶음(`span.seg`)에도 걸려 1px 테두리와 그림자가 생기고 `.langbox` 높이가 24px에서 26px로 늘었습니다. 그래서 `landing.css`의 `.seg` 규칙이 테두리, 그림자, 반경, `overflow`를 되돌립니다(`border:0; border-radius:0; box-shadow:none; overflow:visible`). |
 | 영문 페이지 | - | 한국어와 영어 페이지의 계산된 스타일은 언어 전환 버튼의 현재 상태 말고 같았습니다 `[관찰]`. | CSS 단계에서 어긋난 규칙은 찾지 못했습니다. 두 페이지는 같은 다섯 파일을 같은 순서로 읽고(영어는 `../css/`), 시험이 이를 지킵니다. 내용의 파편화는 `build_site.py`의 단일 원천이 막습니다. |
 
 ## 2. 구조
@@ -99,6 +99,7 @@ CSS가 가리키는 SVG와 글꼴까지 들어 있어 이 폴더만 복사하면
 빌드 때 `dashboard/`로 복사하는 방법보다 이쪽을 골랐습니다.
 복사하면 서비스를 띄우기 전에 빌드 단계를 잊을 수 있고, 커밋된 사본이 하나 더 생겨 검사할 대상이 늘어납니다.
 서버가 읽으면 고친 원천이 다음 새로고침에 바로 보이고 어긋날 사본이 없습니다.
+이 통합을 병합한 뒤에는 서비스를 한 번 다시 시작해야 합니다(옛 서버 코드는 `css/`를 모릅니다).
 
 ## 4. 랜딩 빌드
 
@@ -164,7 +165,9 @@ MIT 저작권 표기는 루트 README의 표기(`Copyright (C) 2026 whyjp`)를 �
 1. `css/`의 파일을 고칩니다(`site/css/`나 `dashboard/`에 CSS를 두지 않습니다).
 2. `python -X utf8 tools/build_site.py`로 랜딩 사본을 다시 만듭니다.
 3. `python -X utf8 tools/build_site.py --check`, `python -X utf8 tools/publish_pages.py`, `python -X utf8 -m unittest tools.test_css_package tools.test_site_sync tools.test_publish_pages`를 돌립니다.
-4. 대시보드는 서비스를 다시 띄우지 않아도 새로고침하면 바뀐 원천을 읽습니다.
+4. 대시보드는 새로고침하면 바뀐 원천을 읽습니다(서버가 요청마다 파일을 읽음).
+   단 이 통합을 병합한 직후에는 실행 중인 서비스가 옛 코드(`dashboard/`에서만 서빙)라 CSS 요청이 404가 됩니다.
+   병합 뒤 서비스를 한 번 다시 시작해야 하고, 그 뒤로는 CSS만 고칠 때 재시작이 필요 없습니다.
 
 에셋은 `python -X utf8 tools/brand/make_ui_assets.py`, 글꼴은 `python -X utf8 tools/brand/make_ui_fonts.py`가 `css/assets/`에 다시 만듭니다.
 새 토큰을 `wow.css`에 더하면 `faction-horde.css`에도 더합니다(`FactionThemeTests`가 누락을 잡습니다).

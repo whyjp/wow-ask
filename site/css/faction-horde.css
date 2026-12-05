@@ -1,3 +1,4 @@
+/* Wask CSS - MIT License, Copyright (c) 2026 whyjp. See css/LICENSE */
 /* 호드 진영 색 (오그리마 불꽃). docs/brand.md "호드 변형" 의 팔레트와 같은 값.
    그을린 갈색 바탕, 불꽃 주황 제목, 녹슨 구리 틀, 링크는 주황과 겹치지 않는 청록.
    적용: <html data-faction="horde"> (app.js 가 설정). 속성이 없으면 이 파일의 규칙은 하나도 걸리지 않아 얼라이언스 색 그대로다.

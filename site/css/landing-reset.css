@@ -1,2 +1,4 @@
+/* Wask CSS - MIT License, Copyright (c) 2026 whyjp. See css/LICENSE */
 /* 와스크 CSS: 랜딩 전용 바탕 초기화. 랜딩이 가장 먼저 읽고, 뒤의 wow.css·landing.css 가 덮는다. */
+/* 아티팩트 바탕 초기화용 짧은 기능성 규칙(옛 tools/site/wrap.css), 출처 기록 없음 [미검증] */
 :root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}

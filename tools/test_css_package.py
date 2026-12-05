@@ -174,6 +174,25 @@ class SameSourceTest(unittest.TestCase):
             self.assertEqual((SITE / "css" / n).read_bytes(), (CSS / n).read_bytes(), n)
 
 
+class LandingSegmentTest(unittest.TestCase):
+    """랜딩 상단의 언어·테마 버튼 묶음(span.seg)은 wow.css 의 대시보드 세그먼트 틀(1px 테두리, 그림자)을 받지 않는다.
+    받으면 .langbox 높이가 24px 에서 26px 이 되고 상단 바 항목이 움직인다(docs/35 1.3, 렌더 확인은 수동)."""
+
+    @staticmethod
+    def rule(text, sel):
+        body = strip_comments(text)
+        found = [m.group(1) for m in re.finditer(r"(?:^|[}\s])" + re.escape(sel) + r"\s*\{([^}]*)\}", body)]
+        return {k.strip(): v.strip() for d in found for k, v in (x.split(":", 1) for x in d.split(";") if ":" in x)}
+
+    def test_wow_segment_frame_is_reset_on_landing(self):
+        wow = self.rule((CSS / "wow.css").read_text(encoding="utf-8"), ".seg")
+        self.assertIn("1px solid", wow.get("border", ""))   # 대시보드 틀(전제)
+        land = self.rule((CSS / "landing.css").read_text(encoding="utf-8"), ".seg")
+        self.assertEqual((land.get("border"), land.get("box-shadow"), land.get("border-radius"), land.get("overflow")),
+                         ("0", "none", "0", "visible"))
+        self.assertLess(bs.LANDING_CSS.index("wow.css"), bs.LANDING_CSS.index("landing.css"))   # 같은 명시도라 뒤에 읽혀야 이긴다
+
+
 class BuildCheckTest(unittest.TestCase):
     """사이트 사본이나 원천이 바뀌면 build_site.py --check 가 1 을 돌려준다."""
 

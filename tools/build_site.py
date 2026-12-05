@@ -148,7 +148,7 @@ def inline_fonts(css, src=None):
     out, n = FONT_URL_RE.subn(rp, css)
     if not n:
         raise ValueError("css/fonts.css 에 woff2 url() 이 없다")
-    return out.replace("assets/fonts/OFL.txt", "사이트 루트의 OFL.txt")
+    return out.replace("css/assets/fonts/OFL.txt", "OFL.txt at the site root").replace("assets/fonts/OFL.txt", "사이트 루트의 OFL.txt")
 
 
 def css_outputs(src=None):
