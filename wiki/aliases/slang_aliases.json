@@ -747,7 +747,7 @@
       "status": "community",
       "edition": "classic",
       "wiki": "korean-slang-systems",
-      "note": "던전 세트 1 강화 체인. 첫 퀘스트는 직업별 진지한 제안(8905~8920, 최소 58). 뒤 단계는 안시온 하몬(16016)"
+      "note": "던전 세트 1 강화 연퀘. 첫 퀘스트는 직업별 진지한 제안(8905~8920, 최소 58). 뒤 단계는 안시온 하몬(16016)"
     },
     {
       "alias": [
@@ -760,7 +760,7 @@
       "status": "unverified",
       "edition": "unknown",
       "wiki": "korean-slang-systems",
-      "note": "장비 강화 퀘스트 일반. 0.5티어와 함께면 던전 세트 2 체인"
+      "note": "장비 강화 퀘스트 일반. 0.5티어와 함께면 던전 세트 2 연퀘"
     },
     {
       "alias": [
@@ -1217,7 +1217,7 @@
       "status": "verified",
       "edition": "forever",
       "wiki": "stars-darkshire",
-      "note": "그늘숲 다크샤이어 4단계 얼라이언스 체인(174, 175, 177, 181), 보상 7106/7107"
+      "note": "그늘숲 다크샤이어 4단계 얼라이언스 연퀘(174, 175, 177, 181), 보상 7106/7107"
     },
     {
       "alias": [
