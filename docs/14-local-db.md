@@ -760,7 +760,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
   - creaturecache 1,699건 중 한글 1,684건. 우리 빈 NPC 이름을 채울 수 있는 것은 28건이다.
   - gameobjectcache 1,658건 중 한글 1,603건. 빈 오브젝트 이름 263건을 채울 수 있고, 우리 DB에 없는 id가 998건이다.
   - questcache 2,065건. 제목 필드 위치를 확정하지 않아 퀘스트 수치는 믿기 어렵다.
-  - 정책(`ko_fill_foreverdb_delta_only`)상 WDB는 forever-db보다 앞 순위라, 쓰게 되면 `ko_source='client-wdb'`로 덮어쓸 수 있다. 파서는 아직 만들지 않았다.
+  - 정책(`ko_fill_foreverdb_delta_only`)상 WDB는 forever-db보다 앞 순위다. NPC 이름은 40절의 `client_wdb` 가 `ko_source='client-wdb@<빌드>'`로 채운다. 오브젝트와 퀘스트 캐시는 읽지 않는다.
 
 - 클라이언트 DB2 로 채움(2026-12-04, 정책 `ko_fill_client_db2`): wago `Creature`(189행)·`GameObjects`(1,526행, 표지판 같은 고정 배치 오브젝트) koKR 이름을, 같은 id 의 영어 이름이 우리 `name_en`과 같을 때만 빈 칸(또는 forever-db 로 채운 값)에 쓴다. `[관찰]` NPC 87행(새로 12, forever-db 값 승격 75, 값은 모두 같음), 오브젝트 639행을 채웠고 영어가 달라 뺀 NPC 23행(예: Arctic Hare 대 Spotted Rabbit). 빈 칸은 NPC 4,884→4,872, 오브젝트 7,214→6,575. `ItemSearchName`은 빈 아이템을 더 채우지 못한다(0). 퀘스트 제목 표는 클라이언트 DB2 에 없다. 남은 forever-db koKR 후보는 모두 클래식 원천에도 있는 id 라 규칙상 쓰지 않는다.
 
@@ -1396,3 +1396,63 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
 ### 39.6 시험
 `tools/wowf_ask/test_giver_elsewhere.py`: 합성 DB·합성 프로필(규칙, 필터, 연퀘 묶음, 한도와 사유, 12KB 예약, 포에버 꼬리, 항목 필드, 사전 조회 줄임), 실제 DB(읽기 전용: 그늘숲 사례, `limit` 30에서도 「실종된 사신」 유지, 다르나서스 꼬리, 지역 9곳 스윕, 스톰윈드 사전 조회 블록). 환경변수 `WOWF_FULL_SWEEP=1` 이면 스윕이 위치가 있는 모든 지역(90곳) x `limit` 8/15/30 x 프로필 유무 x 진영 2(1,080호출, 5분 안팎)로 늘어난다.
 스윕 기준(합성 프로필, 레벨 30): 옛 코드는 후보가 있는데 `also_here` 0건인 호출이 155건, 2건 미만이 161건, 12KB 응답에서 본문 목록이 반으로 잘린 호출이 8건이었다. 지금은 모두 0건이고 최대 응답은 12,286바이트다.
+
+## 40. 클라이언트 캐시(WDB) NPC 한국어 이름 `client_wdb` (사용자 지시 2026-12-05, `fix/npc-ko-names-wdb`)
+
+퀘스트 시작·완료 NPC 의 한국어 이름이 원천 어디에도 없을 때 포에버 클라이언트의 캐시에서 채웁니다.
+정책은 `override_policy.json` 의 `ko_fill_client_wdb`(fill_only)입니다.
+`docs/24` D2 의 "WDB 파싱" 안을 NPC 이름에 한해 적용한 것입니다.
+
+### 40.1 원천과 형식
+- 파일: `<게임>/Cache/WDB/koKR/creaturecache.wdb`(기본 `C:\World of Warcraft\_forever_`, `--game-root` 나 `WOWF_GAME_ROOT` 로 바꿈).
+읽기만 합니다.
+- 게임이 실제로 받은 NPC 만 쌓이고 패치나 정리 때 비워집니다 `[관찰]`(2026-12-05 기준 132건, 빌드 71309).
+- 머리말 24바이트(`WMOB`, 빌드, 로케일 `RKok`, 레코드 크기, 판) 뒤에 `(id u32, 길이 u32, 내용)` 레코드가 이어집니다.
+- 내용의 4번째 바이트가 이름 길이(NUL 포함)이고 15번째 바이트부터 이름입니다 `[추정]`(배치는 관찰로 맞춘 것이고 문서 근거는 없습니다).
+- 이 규칙에 맞지 않거나 한글이 없는 레코드는 건너뛰고 `invalid` 로 셉니다.
+머리말이 `WMOB` 가 아니거나 로케일이 koKR 이 아니면 실패합니다.
+- 이름은 포에버 클라이언트가 그 id 로 받은 값이라 `[관찰]` 입니다.
+영어 이름은 캐시에 없어서 대조하지 않습니다.
+
+### 40.2 사이드카와 적용
+- `build --npc-names`: 캐시를 읽어 `data/db/collected/npc_names_ko.json` 에 누적하고(새 id 추가, 이름이 바뀌면 최신 값) 곧바로 DB 에 적용합니다.
+네트워크를 쓰지 않습니다.
+- 사이드카 형식: `{"_meta": {"source": "client-wdb", "build", "harvested_at", "locale"}, "names": {"<npcID>": {"name", "build", "seen"}}}`.
+- 캐시가 비워져도 사이드카의 이름은 남습니다.
+그래서 전체 `build` 는 캐시를 읽지 않고 사이드카만 적용하며, 같은 사이드카로 다시 빌드하면 같은 결과가 나옵니다.
+- 적용 순서는 wago 클라이언트 DB2 채움과 forever-db 채움 다음, `OV.apply_sync` 앞입니다(퀘스트 제목 사이드카 바로 뒤).
+- 채우는 행: `name_ko` 가 비었거나 `ko_source` 가 `foreverdb@…` 또는 `client-wdb@…` 인 NPC 입니다.
+- QuestieDB l10n 과 wago 값은 덮어쓰지 않습니다.
+값이 다르면 `meta.client_wdb_report` 의 `disagree` 로만 셉니다(예시 20개).
+- 채운 행은 `ko_source='client-wdb@<캐시 빌드>'`, `value_fills(policy_id='ko_fill_client_wdb')`, `names_ko` 에도 반영합니다.
+- 사이드카와 이 값은 사용자 PC 로컬 전용입니다(`docs/25` 6절).
+`data/db/` 는 git 에 들어가지 않습니다.
+공개 데이터 팩을 만들 때는 `ko_source LIKE 'client-wdb@%'` 행과 `quest_titles_ko` 값을 걸러야 합니다(`docs/33` R3 은 아직 거르는 단계가 없습니다).
+
+### 40.3 현재 데이터 `[관찰]` (2026-12-05, 메인 DB 복사본에 적용)
+| 항목 | 값 |
+|---|---|
+| 캐시 레코드 / 규칙 불일치 | 132 / 1(165189 `Generic Hunter Pet`, 한글 없음) |
+| 채운 NPC 행 / 새로 채운 행 / forever-db 값을 바꾼 행 | 19 / 6 / 1 |
+| QuestieDB l10n 값과 다름(덮어쓰지 않음) | 2: 1860 보이드워커 대 공허방랑자, 7559 점박이토끼 대 북극 토끼 |
+| 퀘스트 시작·완료 NPC 의 빈 한국어 이름 | 29 → 28 |
+
+- 예: 221471 Field Captain Palandar → 야전 지휘관 팔란다르(그늘숲 임무 I~XVIII 81730~81747 의 시작·완료 NPC).
+- forever-db 값을 바꾼 행: 264850(영어 `Unknown`) 무엇인가 → 매.
+교차 검증 `foreverdb_npc_name_ko` 경고가 이 1건만큼 늘어납니다.
+
+### 40.4 회귀 지표
+- `python -X utf8 tools/wowf_db/name_coverage.py` 의 `quest_npc` 줄이 퀘스트 시작·완료 NPC 의 채움률과 빈 id 목록(`--json` 의 `missing_ids`)입니다.
+- 캐시가 없는 PC 에서도 빌드가 돌아야 하므로 `check` 에 기준값을 두지 않습니다.
+이 지표를 빌드 전후로 비교합니다.
+
+### 40.5 시험
+`tools/wowf_db/test_client_wdb.py`: 합성 WDB 바이트로 이름 추출, 머리말 오류, 길이 불일치, 누적(캐시가 비워져도 유지), 채움 규칙(빈 칸, forever-db 승격, l10n 과 wago 보존, 다름 집계), 다시 실행해도 같은 결과를 봅니다.
+실제 게임 캐시는 읽지 않습니다.
+
+### 40.6 한계 `[미검증]`
+- 캐시는 이 PC 의 게임이 본 NPC 만 담습니다.
+퀘스트 시작·완료 NPC 의 빈 이름 28개는 게임에서 그 NPC 를 본 뒤 `build --npc-names` 를 다시 돌려야 채워집니다.
+- 오브젝트 캐시(`gameobjectcache.wdb`)와 퀘스트 캐시(`questcache.wdb`)는 형식을 확인하지 않아 읽지 않습니다.
+- 레코드 배치가 클라이언트 패치로 바뀌면 `invalid` 가 늘어납니다.
+그때는 값을 추측하지 않고 건너뜁니다.

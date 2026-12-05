@@ -51,6 +51,7 @@ import reward_links as RL  # noqa: E402
 import validate as VD  # noqa: E402
 import roaming as RM  # noqa: E402
 import questxp as QX  # noqa: E402
+import client_wdb as CW  # noqa: E402
 
 LOCK_PATH = HERE / "SOURCES.lock.json"
 RAW_DIR = REPO_ROOT / "data" / "db" / "raw"
@@ -1515,7 +1516,7 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
               wago: bool = False, wago_fetch=None, wiki_dir: Path = CU.WIKI_DIR, curated: bool = False, openmap: bool = False,
               leatrix: bool = False, game_root=None, no_leatrix: bool = False, titles: bool = False,
               titles_path: Path | None = None, wowsims: bool = False, training: bool = False,
-              foreverdb: bool = False, questxp: bool = False) -> dict:
+              foreverdb: bool = False, questxp: bool = False, npc_names: bool = False) -> dict:
     """build: QuestieDB 단계(+ wago 캐시가 잠금대로 있으면 오프라인으로 wago 재적용 + 위키 chain 재적용) → 애드온.
     build --wago: wago 단계만(기존 SQLite 에 추가, 필요한 CSV 만 받음) → 애드온.
     build --curated: 위키 chain 블록만 기존 SQLite 에 다시 적용(네트워크·애드온 없음).
@@ -1526,6 +1527,8 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
     build --openmap: OpenMap 고정 sha 의 파일 4개를 받아 zone_levels/dungeon_entrances/dungeon_boss_places 만 다시 만든다(--update 면 HEAD 로 재고정).
       전체 build 와 build --wago 도 끝에서 캐시된 OpenMap 파일로 이 표를 다시 만든다(areas/dungeons 가 바뀌므로).
     build --titles: 한국어 퀘스트 제목 사이드카(data/db/collected/quest_titles_ko.json)만 기존 SQLite 에 병합(전체 build 도 끝에서 한다).
+    build --npc-names: 클라이언트 캐시(WDB) koKR 크리처 이름을 사이드카(data/db/collected/npc_names_ko.json)에 누적하고
+      npcs.name_ko 빈 칸에 채운다(게임 폴더는 읽기만, 네트워크 없음). 전체 build 는 사이드카만 읽어 같은 채움을 한다(docs/14 40절).
     build --only addon: 기존 SQLite 에서 애드온만 다시 만든다."""
     t0 = time.time()
     out: dict = {}
@@ -1536,6 +1539,12 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
     if titles:
         out["titles"] = DL.apply_titles(db_path, titles_path, log)
         out["overrides"] = OV.apply_sync(db_path)                  # 제목이 바꾼 이름을 감사 표에 다시 옮김
+        out["seconds"] = round(time.time() - t0, 1)
+        return out
+    if npc_names:
+        side = CW.sidecar_path_for(db_path)
+        out["harvest"] = CW.harvest(side, game_root, log=log)
+        out["npc_names"] = CW.apply(db_path, side, log)
         out["seconds"] = round(time.time() - t0, 1)
         return out
     if openmap:
@@ -1624,6 +1633,7 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         out["travel"] = apply_travel(lock, raw_dir, db_path, log)   # 이동망(zone_levels 다음, travel.py)
         out["curated"] = CU.apply(db_path, wiki_dir, log)          # 위키 chain 블록(docs/14 13절)
         out["titles"] = DL.apply_titles(db_path, titles_path, log)   # 한국어 제목 사이드카(있으면)
+        out["npc_names"] = CW.apply(db_path, None, log)            # 클라이언트 캐시 NPC 이름 사이드카(있으면, 40절)
         out["reward_links"] = RL.apply(db_path, log=log)           # 수동 보상 연결(사용자 승인 목록, items 를 다시 쓴 뒤여야 한다)
         out["overrides"] = OV.apply_sync(db_path)                  # delta_overrides(계층, 제목, l10n 정정) → value_overrides
         out["validate"] = apply_validate(lock, raw_dir, db_path, log, game_root)   # 교차 검증(docs/26 5절)
@@ -1874,6 +1884,7 @@ def main(argv=None) -> int:
     b.add_argument("--no-leatrix", action="store_true", help="Leatrix 행 없이 빌드(추출 파일은 그대로, 나머지 정상)")
     b.add_argument("--game-root", help="게임 폴더(기본 WOWF_GAME_ROOT 또는 C:/World of Warcraft/_forever_)")
     b.add_argument("--titles", action="store_true", help="한국어 퀘스트 제목 사이드카(data/db/collected/quest_titles_ko.json)만 병합")
+    b.add_argument("--npc-names", action="store_true", help="클라이언트 캐시(WDB) koKR NPC 이름을 사이드카(data/db/collected/npc_names_ko.json)에 누적하고 빈 npcs.name_ko 만 채움(게임 폴더 읽기 전용)")
     b.add_argument("--foreverdb", action="store_true", help="forever-db(GPL-3.0) 릴리스로 드롭 확률·판매처·이동망·포에버 전용 행만 적용(--update: latest 로 재고정)")
     b.add_argument("--training", action="store_true", help="What's Training(MIT) 포에버 교관 주문·전문기술 비용·레벨만 받아 기존 SQLite 에 적용(--update: HEAD 로 재고정)")
     b.add_argument("--wowsims", action="store_true", help="wowsims/forever(MIT) 아이템 능력치·무기 피해만 받아 기존 SQLite 에 적용(--update: HEAD 로 재고정)")
@@ -1886,7 +1897,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     try:
         if a.cmd == "build":
-            print(json.dumps(cmd_build(a.update, a.only, wago=a.wago, curated=a.curated, openmap=a.openmap, leatrix=a.leatrix, game_root=a.game_root, no_leatrix=a.no_leatrix, titles=a.titles, wowsims=a.wowsims, training=a.training, foreverdb=a.foreverdb, questxp=a.questxp), ensure_ascii=False, indent=1))
+            print(json.dumps(cmd_build(a.update, a.only, wago=a.wago, curated=a.curated, openmap=a.openmap, leatrix=a.leatrix, game_root=a.game_root, no_leatrix=a.no_leatrix, titles=a.titles, wowsims=a.wowsims, training=a.training, foreverdb=a.foreverdb, questxp=a.questxp, npc_names=a.npc_names), ensure_ascii=False, indent=1))
         elif a.cmd == "validate":
             vok, vmsgs, rep_ = check_validation()
             print("\n".join(vmsgs))
