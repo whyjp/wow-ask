@@ -69,6 +69,13 @@ function A.InputPlainLen(s)
   return A.Utf8Len(A.InputPlain(s))
 end
 
+-- i 번째 바이트의 `|` 가 친 글자(`||` 의 둘째)인가: 바로 앞에 이어진 `|` 가 홀수 개면 이스케이프된 `|` 다
+local function escaped(s, i)
+  local n = 0
+  while i - n - 1 >= 1 and string.byte(s, i - n - 1) == 124 do n = n + 1 end
+  return n % 2 == 1
+end
+
 -- 원문 안 링크 구간 목록 { {시작 바이트, 끝 바이트}, ... }: `|H...|h...|h` 와 바로 앞 `|c........`, 바로 뒤 `|r` 까지 한 덩어리
 function A.InputLinkSpans(s)
   local out, i = {}, 1
@@ -76,9 +83,8 @@ function A.InputLinkSpans(s)
   while true do
     local a, b = string.find(s, "|H[^|]*|h[^|]*|h", i)
     if not a then break end
-    local isEsc = a > 1 and string.sub(s, a - 1, a - 1) == "|"   -- `||H` 는 친 글자
-    if not isEsc then
-      if a > 10 and string.find(string.sub(s, a - 10, a - 1), "^|c%x%x%x%x%x%x%x%x$") then a = a - 10 end
+    if not escaped(s, a) then                               -- `||H` 는 친 글자
+      if a > 10 and string.find(string.sub(s, a - 10, a - 1), "^|c%x%x%x%x%x%x%x%x$") and not escaped(s, a - 10) then a = a - 10 end
       if string.sub(s, b + 1, b + 2) == "|r" then b = b + 2 end
       out[#out + 1] = { a, b }
     end
@@ -104,7 +110,60 @@ function A.TextDiff(a, b)
   return p, q
 end
 
+-- 링크 경계에 맞춘 공통 앞·뒷부분: 앞부분이 끝나는 곳이나 뒷부분이 시작하는 곳이 두 글 어느 쪽이든 링크 안쪽이면 그 링크 밖까지 물린다
+local function alignDiff(a, b, p, q)
+  local la, lb = string.len(a), string.len(b)
+  local spA, spB = A.InputLinkSpans(a), A.InputLinkSpans(b)
+  local moved = true
+  while moved do
+    moved = false
+    for _, sp in ipairs(spA) do if sp[1] <= p and p < sp[2] then p, moved = sp[1] - 1, true end end
+    for _, sp in ipairs(spB) do if sp[1] <= p and p < sp[2] then p, moved = sp[1] - 1, true end end
+  end
+  q = math.min(q, la - p, lb - p)
+  moved = true
+  while moved do
+    moved = false
+    for _, sp in ipairs(spA) do local t = la - q + 1 if sp[1] < t and t <= sp[2] then q, moved = la - sp[2], true end end
+    for _, sp in ipairs(spB) do local t = lb - q + 1 if sp[1] < t and t <= sp[2] then q, moved = lb - sp[2], true end end
+  end
+  return p, q
+end
+
+-- 글의 `|` 가 모두 완전한 링크 안이거나 `||`(친 글자)인가
+local function wholeLinks(s)
+  local spans = A.InputLinkSpans(s)
+  for k = #spans, 1, -1 do s = string.sub(s, 1, spans[k][1] - 1) .. string.sub(s, spans[k][2] + 1) end
+  return not string.find((string.gsub(s, "||", "")), "|", 1, true)
+end
+
+-- 링크 하나 -> 데이터(|H 뒤)와 대괄호 글
+local function linkParts(l)
+  return string.match(l, "|H([^|]*)|h"), string.match(l, "|h(%[[^|]*%])|h")
+end
+
+-- 새로 들어간 글(ins)의 링크 중 빠진 글(rem)의 링크와 데이터나 이름이 같은데 원문이 다른 것(고쳐진 링크)이 있는가
+local function editedLink(ins, rem)
+  local old = {}
+  for _, sp in ipairs(A.InputLinkSpans(rem)) do old[#old + 1] = string.sub(rem, sp[1], sp[2]) end
+  if #old == 0 then return false end
+  for _, sp in ipairs(A.InputLinkSpans(ins)) do
+    local l = string.sub(ins, sp[1], sp[2])
+    local d, t = linkParts(l)
+    local same, near = false, false
+    for _, o in ipairs(old) do
+      if o == l then same = true end
+      local od, ot = linkParts(o)
+      if od == d or ot == t then near = true end
+    end
+    if near and not same then return true end
+  end
+  return false
+end
+
 -- 입력줄 정리(OnTextChanged 마다 직전 글 prev 와 지금 글 cur 를 비교). 고칠 것이 없으면 nil, 있으면 새 글과 새 커서(문자 수).
+-- 바뀐 구간을 먼저 링크 경계에 맞춰 본다(alignDiff): 들어간 글이 완전한 링크와 평문뿐이고 고쳐진 링크가 없으면 링크 단위의 정상 변경
+-- (링크 앞뒤 타자, 링크를 통째로 지우기·넣기, 전체 선택 뒤 덮어 치기)이라 그대로 둔다. 그렇지 않으면 글자 단위 비교로:
 -- (1) 링크 일부만 지워졌으면(백스페이스, Delete, 선택 지우기, 붙여 넣어 바꾸기) 그 링크 전체를 지운다. 커서는 지운 자리.
 -- (2) 링크 안쪽에 글이 들어갔으면 그 글을 링크 바로 뒤로 옮긴다.
 -- (3) 평문 길이가 maxChars 를 넘게 늘었으면 새로 들어간 글을 남는 칸만큼 자르고, 링크 조각이 섞였거나 자를 수 없으면 직전 글로 되돌린다.
@@ -113,18 +172,26 @@ function A.InputRepair(prev, cur, maxChars)
   prev = type(prev) == "string" and prev or ""
   cur = type(cur) == "string" and cur or ""
   if prev == cur then return nil end
+  local la, lb = string.len(prev), string.len(cur)
   local p, q = A.TextDiff(prev, cur)
-  local rs, re = p + 1, string.len(prev) - q          -- prev 에서 빠진 바이트 구간(re < rs 면 빈 구간: 끼워 넣기만)
-  local ins = string.sub(cur, p + 1, string.len(cur) - q)
+  local ap, aq = alignDiff(prev, cur, p, q)
+  local ains = string.sub(cur, ap + 1, lb - aq)
+  local rs, re, ins
   local changed = false
-  for _, sp in ipairs(A.InputLinkSpans(prev)) do
-    local s, e = sp[1], sp[2]
-    if re >= rs then
-      if rs <= e and re >= s and not (rs <= s and re >= e) then
-        rs, re, changed = math.min(rs, s), math.max(re, e), true
+  if wholeLinks(ains) and not editedLink(ains, string.sub(prev, ap + 1, la - aq)) then
+    p, rs, re, ins = ap, ap + 1, la - aq, ains
+  else
+    rs, re = p + 1, la - q                               -- prev 에서 빠진 바이트 구간(re < rs 면 빈 구간: 끼워 넣기만)
+    ins = string.sub(cur, p + 1, lb - q)
+    for _, sp in ipairs(A.InputLinkSpans(prev)) do
+      local s, e = sp[1], sp[2]
+      if re >= rs then
+        if rs <= e and re >= s and not (rs <= s and re >= e) then
+          rs, re, changed = math.min(rs, s), math.max(re, e), true
+        end
+      elseif s <= p and p < e then                       -- 링크 안쪽에 끼워 넣음: 링크 뒤로
+        rs, re, changed = e + 1, e, true
       end
-    elseif s <= p and p < e then                       -- 링크 안쪽에 끼워 넣음: 링크 뒤로
-      rs, re, changed = e + 1, e, true
     end
   end
   local head, tail = string.sub(prev, 1, rs - 1), string.sub(prev, re + 1)

@@ -90,30 +90,29 @@ end
 ---------------------------------------------------------------------------
 -- 레벨과 난이도 색 (계약 40.5)
 ---------------------------------------------------------------------------
--- 녹색 범위 근사(클래식 회색 레벨 표): 내 레벨 5 이하 = 회색 없음, 6~39 = 레벨 - 내림(레벨/10) - 5 이하가 회색,
--- 40~59 = 레벨 - 내림(레벨/5) - 1 이하, 60 이상 = 레벨 - 9 이하. 녹색 범위 = 내 레벨 - 회색 상한 - 1 [미검증: Forever 값과 같은지]
-function A.QuestGreenRange(plv)
-  if type(plv) ~= "number" or plv < 1 then return 0 end
-  local gray
-  if plv <= 5 then gray = 0
-  elseif plv <= 39 then gray = plv - math.floor(plv / 10) - 5
-  elseif plv <= 59 then gray = plv - math.floor(plv / 5) - 1
-  else gray = plv - 9 end
-  return plv - gray - 1
+-- 회색이 되는 내 레벨(퀘스트 레벨 기준, 클래식 Era 표): 퀘스트 레벨 4 이하 +5, 5~13 +6, 14~22 +7, 23~31 +8, 32~40 +9, 41~49 +10, 50~58 +11, 59 이상 +12.
+-- 내 레벨이 이 값 이상이면 회색. [관찰] Questie/Modules/Journey/QuestDetailsFrame.lua 의 GetLevelDifficultyRanges(Era, "values observed on wowhead") 와 같은 표.
+-- C_QuestLog.GetTrivialRange 가 없을 때의 폴백이다.
+function A.QuestGrayLevel(qlv)
+  if type(qlv) ~= "number" or qlv <= 0 then return nil end
+  local add
+  if qlv <= 4 then add = 5 elseif qlv <= 13 then add = 6 elseif qlv <= 22 then add = 7 elseif qlv <= 31 then add = 8
+  elseif qlv <= 40 then add = 9 elseif qlv <= 49 then add = 10 elseif qlv <= 58 then add = 11 else add = 12 end
+  return qlv + add
 end
 
 -- 퀘스트 레벨(qlv)과 내 레벨(plv) -> 난이도 키(Theme.SEMANTIC.questDiff). 0 이하·숫자 아님(가변·특수 레벨)이면 nil. 순수 함수.
 -- 레벨 차 d = qlv - plv: d >= 5 impossible(빨강), d >= 3 verydifficult(주황), d >= -2 difficult(노랑),
--- -d <= green standard(초록), 그 밖 trivial(회색). 게임 FrameXML 의 GetQuestDifficultyColor 와 같은 구간이다.
+-- 그 밖은 녹색 범위(green, C_QuestLog.GetTrivialRange)가 있으면 -d <= green 이 standard(초록), 없으면 내 레벨이 A.QuestGrayLevel 미만이면 초록,
+-- 나머지는 trivial(회색).
 function A.QuestDiffKey(qlv, plv, green)
   if type(qlv) ~= "number" or qlv ~= qlv or qlv <= 0 or type(plv) ~= "number" or plv <= 0 then return nil end
   local d = qlv - plv
   if d >= 5 then return "impossible" end
   if d >= 3 then return "verydifficult" end
   if d >= -2 then return "difficult" end
-  if type(green) ~= "number" or green < 0 then green = A.QuestGreenRange(plv) end
-  if -d <= green then return "standard" end
-  return "trivial"
+  if type(green) == "number" and green >= 0 then return (-d <= green) and "standard" or "trivial" end
+  return (plv < A.QuestGrayLevel(qlv)) and "standard" or "trivial"
 end
 
 local ENUM_DIFF = { Trivial = "trivial", Easy = "standard", Fair = "difficult", Difficult = "verydifficult", Impossible = "impossible" }
@@ -134,8 +133,9 @@ local function diffById(id)
 end
 
 -- 퀘스트 한 줄의 난이도 색 { r, g, b } 와 "ffrrggbb"(|c 용). 레벨이 0 이하(가변·특수)면 nil.
--- 순서: (1) 퀘스트 ID 난이도 API, (2) GetQuestDifficultyColor(레벨)(게임 FrameXML, 표 { r, g, b }), (3) A.QuestDiffKey 폴백
--- (녹색 범위는 C_QuestLog.GetTrivialRange, 없으면 A.QuestGreenRange). (1)과 (3)은 Theme.SEMANTIC.questDiff 색을 쓴다.
+-- 순서: (1) 퀘스트 ID 난이도 API, (2) C_QuestLog.GetTrivialRange 가 있으면 그 녹색 범위로 A.QuestDiffKey,
+-- (3) GetQuestDifficultyColor(레벨)(게임 FrameXML, 표 { r, g, b }), (4) A.QuestDiffKey(Era 회색 표).
+-- Questie 주석이 Forever 의 GetQuestDifficultyColor 는 퀘스트 ID API 와 구간이 다르다고 적어 (3)을 뒤로 둔다. (1)(2)(4)는 Theme.SEMANTIC.questDiff 색.
 function A.QuestDiffColor(lv, id)
   if type(lv) ~= "number" or lv <= 0 then return nil end
   local T = A.Theme
@@ -147,15 +147,17 @@ function A.QuestDiffColor(lv, id)
   end
   local c, esc = fromKey(diffById(id))
   if c then return c, esc end
+  local okL, plv = A.CallG("UnitLevel", "player")
+  plv = okL and plv or nil
+  local okG, green = A.CallP("C_QuestLog.GetTrivialRange")
+  if okG and type(green) == "number" then return fromKey(A.QuestDiffKey(lv, plv, green)) end
   local okC, t = A.CallG("GetQuestDifficultyColor", lv)
   local r, g, b = A.Field(t, "r"), A.Field(t, "g"), A.Field(t, "b")
   if okC and type(r) == "number" and type(g) == "number" and type(b) == "number" then
     local function h(x) return string.format("%02x", math.floor(math.max(0, math.min(1, x)) * 255 + 0.5)) end
     return { r, g, b }, "ff" .. h(r) .. h(g) .. h(b)
   end
-  local okL, plv = A.CallG("UnitLevel", "player")
-  local okG, green = A.CallP("C_QuestLog.GetTrivialRange")
-  return fromKey(A.QuestDiffKey(lv, okL and plv or nil, okG and green or nil))
+  return fromKey(A.QuestDiffKey(lv, plv))
 end
 
 -- 입력줄에 넣을 퀘스트 링크: |c<색>|Hquest:<id>:<레벨>|h[<이름>]|h|r (게임 표준 퀘스트 링크 형식). ID 가 없으면 nil(이름 평문으로 넣는다).
@@ -212,6 +214,7 @@ function A.QuestPickerInsert(q)
     A.Notice("입력줄이 가득 차서 퀘스트 이름을 넣지 못했습니다 (최대 " .. A.TEXT_MAX_CHARS .. "자)")
     return false
   end
+  U.inputPrev = new   -- 이 SetText 는 정리(A.InputRepair) 대상이 아니다: 새 링크가 기존 링크와 같은 `|c` 로 시작해 비교가 링크 안에서 갈린다
   call(input, "SetText", new)
   if not U.ghost then
     call(input, "SetFocus")   -- 포커스가 없으면 다음 글자가 게임 키 입력으로 간다

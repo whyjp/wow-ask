@@ -8601,10 +8601,11 @@ def sc_quest_tag():
             25: "standard", 22: "standard", 21: "trivial", 1: "trivial", 0: None, -1: None}
     got = {q: key(q, 28) for q in want}
     check("tag(1): 내 레벨 28 구간 경계(+5 빨강, +3~4 주황, -2~+2 노랑, -3~-6 초록, -7 이하 회색, 0·-1 은 없음)", got == want, str(got))
-    check("tag(1): 녹색 범위 근사(5 이하 회색 없음, 6~39, 40~59, 60)",
-          [a.QuestGreenRange(x) for x in (1, 5, 6, 12, 28, 39, 40, 45, 59, 60)] == [0, 4, 4, 5, 6, 7, 8, 9, 11, 8]
-          and key(1, 5) == "standard" and key(52, 60) == "standard" and key(51, 60) == "trivial" and key(36, 45) == "standard" and key(35, 45) == "trivial",
-          str([a.QuestGreenRange(x) for x in (1, 5, 6, 12, 28, 39, 40, 45, 59, 60)]))
+    gl = (1, 4, 5, 13, 14, 22, 23, 31, 32, 40, 41, 49, 50, 58, 59, 60)
+    check("tag(1): 회색이 되는 내 레벨(Era 표: 퀘스트 레벨 4 이하 +5, 13 +6, 22 +7, 31 +8, 40 +9, 49 +10, 58 +11, 그 위 +12), 표 경계에서 초록/회색",
+          [a.QuestGrayLevel(x) for x in gl] == [6, 9, 11, 19, 21, 29, 31, 39, 41, 49, 51, 59, 61, 69, 71, 72] and a.QuestGrayLevel(0) is None
+          and key(1, 5) == "standard" and key(50, 60) == "standard" and key(49, 60) == "trivial" and key(37, 45) == "standard" and key(36, 45) == "trivial",
+          str([a.QuestGrayLevel(x) for x in gl]))
     check("tag(1): 녹색 범위를 넘겨 주면 그 값(C_QuestLog.GetTrivialRange)", key(8, 12, 2) == "trivial" and key(10, 12, 2) == "difficult" and key(9, 12, 3) == "standard")
     # 색: 폴백(테마 표), GetQuestDifficultyColor, 퀘스트 ID API, GetTrivialRange
     def dc(lv, qid=None):
@@ -8612,14 +8613,16 @@ def sc_quest_tag():
         return None if r is None else U(m.lua.eval("function(lv, id) local c, e = WowfAsk.QuestDiffColor(lv, id) return e end")(lv, qid))
     check("tag(1): 폴백 색(API 없음, 내 레벨 12): 12 노랑 ffffd100, 8 초록 ff40bf40, 3 회색 ff808080, 15 주황 ffff8040, 17 빨강 ffff1a1a, 0 은 nil",
           [dc(x) for x in (12, 8, 3, 15, 17, 0)] == ["ffffd100", "ff40bf40", "ff808080", "ffff8040", "ffff1a1a", None], str([dc(x) for x in (12, 8, 3, 15, 17, 0)]))
-    m.lua.execute(L("C_QuestLog.GetTrivialRange = function() return 2 end"))
-    check("tag(1): Forever 녹색 범위(C_QuestLog.GetTrivialRange=2)를 폴백이 씀(8 -> 회색)", dc(8) == "ff808080", str(dc(8)))
-    m.lua.execute(L("GetQuestDifficultyColor = function(lv) return { r = 1, g = 0.5, b = 0.25 } end"))
-    check("tag(1): GetQuestDifficultyColor 가 있으면 그 색(1, 0.5, 0.25 -> ffff8040)", dc(3) == "ffff8040", str(dc(3)))
+    m.lua.execute(L("C_QuestLog.GetTrivialRange = function() return 2 end GetQuestDifficultyColor = function(lv) return { r = 1, g = 0.5, b = 0.25 } end"))
+    check("tag(1): Forever 녹색 범위(C_QuestLog.GetTrivialRange=2)가 있으면 GetQuestDifficultyColor 보다 먼저(8 -> 회색, 12 -> 노랑)", dc(8) == "ff808080" and dc(12) == "ffffd100", str((dc(8), dc(12))))
+    m.lua.execute(L("C_QuestLog.GetTrivialRange = nil"))
+    check("tag(1): GetTrivialRange 가 없고 GetQuestDifficultyColor 가 있으면 그 색(1, 0.5, 0.25 -> ffff8040)", dc(3) == "ffff8040", str(dc(3)))
     m.lua.execute(L("Enum = Enum or {} Enum.RelativeContentDifficulty = { Trivial = 0, Easy = 1, Fair = 2, Difficult = 3, Impossible = 4 } "
                     "C_PlayerInfo = { GetContentDifficultyQuestForPlayer = function(id) return 0 end } HaveQuestData = function(id) return id == 777 end"))
-    check("tag(1): 퀘스트 ID 난이도 API(자료가 캐시에 있을 때)가 먼저(Trivial -> 회색), 캐시에 없으면 다음 순서(GetQuestDifficultyColor)",
+    check("tag(1): 퀘스트 ID 난이도 API(자료가 캐시에 있을 때)가 가장 먼저(Trivial -> 회색), 캐시에 없으면 다음 순서(GetQuestDifficultyColor)",
           dc(12, 777) == "ff808080" and dc(12, 778) == "ffff8040", str((dc(12, 777), dc(12, 778))))
+    m.lua.execute(L("C_QuestLog.GetTrivialRange = function() return 9 end"))
+    check("tag(1): 퀘스트 ID API 가 GetTrivialRange 보다도 먼저", dc(12, 777) == "ff808080" and dc(12, 778) == "ffffd100", str((dc(12, 777), dc(12, 778))))
     m.lua.execute(L("GetQuestDifficultyColor = nil C_PlayerInfo = nil HaveQuestData = nil C_QuestLog.GetTrivialRange = nil"))
     # 레벨 0(가변·특수) 줄: 레벨 표기 없음, 기본 글자색, 링크 색은 퀘스트 참조 색
     m.lua.execute(L("GetRealZoneText = function() return '듀로타' end MOCK.cquests = { { '듀로타', true }, { '가변 퀘스트', false, 0, false }, { '보통 퀘스트', false, 12, false } }"))
@@ -8668,6 +8671,27 @@ def sc_quest_tag():
     check("tag(4): 링크 두 개 중 뒤 링크만 지워짐, 링크 뒤에 이어 친 글자는 그대로(nil)",
           rp(two, two[:jj - 1] + two[jj:]) == (lk + "  ", len(lk) + 1) and rp(two, two + "가") == (None, None) and rp(two, two[:-1]) == (None, None), str(rp(two, two[:jj - 1] + two[jj:])))
     check("tag(4): 한글 바꾸기의 공통 앞부분은 글자 경계(가나/가다 -> 3바이트)", tuple(m.lua.eval("function(a, b) return WowfAsk.TextDiff(a, b) end")(L("가나"), L("가다"))) == (3, 0))
+    # 넣기 위치(순수): 커서가 링크 안쪽이면 링크 바로 뒤에 넣는다
+    def comp2(t, c, n):
+        f = m.lua.eval("function(t, c, n) local a, b = WowfAsk.QuestPickerCompose(t, c, n, 200) return a, b end")
+        r = f(L(t), c, L(n))
+        return (U(r[0]), r[1]) if isinstance(r, tuple) and r[0] is not None else None
+    lkc = qlink(10, 3, "가나", "ff40bf40")
+    check("tag(3): 커서가 링크 안쪽(3, 링크 길이-1)이면 링크 뒤에 넣고 커서는 넣은 글 뒤, 링크 바로 뒤(경계)는 그대로",
+          comp2(lkc + " 끝", 3, "X") == (lkc + " X 끝", len(lkc) + 2) and comp2(lkc + " 끝", len(lkc) - 1, "X") == (lkc + " X 끝", len(lkc) + 2)
+          and comp2(lkc + " 끝", 0, "X") == ("X " + lkc + " 끝", 2) and comp2(lkc + "끝", len(lkc), "X") == (lkc + " X 끝", len(lkc) + 3),
+          str([comp2(lkc + " 끝", 3, "X"), comp2(lkc + "끝", len(lkc), "X")]))
+    # 링크 경계에서 갈리는 비교(같은 `|c` 로 시작하는 새 링크, 끝 글자 `r` 이 겹치는 글), 이스케이프된 `|`
+    L1, L2, L3 = qlink(10, 3, "가나", "ff40bf40"), qlink(12, 5, "다라", "ff40bf40"), qlink(40, 9, "마바", "ffffd100")
+    check("tag(4): 링크 앞(커서 0)에 같은 색 링크를 통째로 넣으면 그대로(nil)", rp(L1 + " ", L2 + " " + L1 + " ") == (None, None))
+    check("tag(4): 공백 뒤 링크 앞에 다른 색 링크를 넣어도 그대로", rp("질문 " + L1, "질문 " + L3 + " " + L1) == (None, None))
+    check("tag(4): 같은 색 링크 사이에 링크를 넣어도 그대로", rp(L1 + " " + L1, L1 + " " + L2 + " " + L1) == (None, None))
+    check("tag(4): 전체 선택 뒤 `r` 로 덮어 치기, `bar` 붙여 넣기는 그대로(링크 끝 `|r` 과 겹쳐도)",
+          rp("x " + L1, "r") == (None, None) and rp(L1, "bar") == (None, None) and rp(L1 + " ", "r ") == (None, None))
+    check("tag(4): `||` 바로 뒤 링크에서 `||` 를 지우면 그대로(링크 보존)", rp("||" + L1, L1) == (None, None) and rp("a||" + L1, "a" + L1) == (None, None))
+    sp_ = lambda t: U(m.lua.eval("function(t) local o = {} for _, x in ipairs(WowfAsk.InputLinkSpans(t)) do o[#o + 1] = x[1] .. '-' .. x[2] end return table.concat(o, ',') end")(L(t)))
+    check("tag(4): 링크 구간: `||` 뒤의 `|c` 는 색 코드, `||H` 는 친 글자", sp_("||" + L1) == f"3-{2 + len(L1.encode())}" and sp_("||Hquest:1:2|h[a]|h") == "",
+          str((sp_("||" + L1), sp_("||Hquest:1:2|h[a]|h"))))
     # 200자 상한(평문 기준)
     full = lk + " " + "가" * (200 - 9 - 1)
     check("tag(200): 평문 200자(원문은 더 김)에서 한 글자 더 치면 직전 글로 되돌림, 지우기는 그대로",
@@ -8678,7 +8702,7 @@ def sc_quest_tag():
     check("tag(200): 링크가 여러 개라 원문이 200을 넘어도 평문이 200 안이면 계속 칠 수 있음(nil)",
           rp(two * 3, two * 3 + "가") == (None, None) and len(two * 3) > 200)
     # 입력줄에서: 넣기 -> 백스페이스 두 번(공백, 링크) -> 빈 입력줄
-    m.lua.execute(L("MOCK.cquests = { { '엘윈 숲', true }, { '숲 속의 늑대인간', false, 12, false }, { '가]나 (특수)', false, 8, false } }"))
+    m.lua.execute(L("MOCK.cquests = { { '엘윈 숲', true }, { '숲 속의 늑대인간', false, 12, false }, { '가]나 (특수)', false, 8, false }, { '같은 색 퀘스트', false, 11, false } }"))
     a.CloseQuestPicker()
     qp_set(m, "")
     u.questBtn.Click(u.questBtn)
@@ -8690,7 +8714,36 @@ def sc_quest_tag():
     check("tag(4): 백스페이스 1번 -> 뒤 공백만 지워짐(링크 그대로)", U(u.input._text) == lk)
     u.input.SetText(u.input, L(lk[:-1]))
     check("tag(4): 백스페이스 2번 -> 링크 전체가 지워져 빈 입력줄, 글자 수 0/200", U(u.input._text) == "" and text(u.count) == "0/200", U(u.input._text))
+    # 기존 링크 앞(커서 0, 공백 뒤)에 두 번째 퀘스트: 같은 색, 다른 색
+    lk3 = qlink(104, 11, "같은 색 퀘스트", "ffffd100")
+    lk2c = qlink(103, 8, "가]나 (특수)", "ff40bf40")
+    u.questBtn.Click(u.questBtn)
+    qp_click(m, "숲 속의 늑대인간")
+    u.input.SetCursorPosition(u.input, 0)
+    u.questBtn.Click(u.questBtn)
+    qp_click(m, "같은 색 퀘스트")
+    check("tag(1검수): 링크 앞(커서 0)에 같은 색 링크를 넣으면 두 링크 모두 온전, 글자 수는 평문(19/200), 커서는 새 링크 뒤 공백 뒤",
+          U(u.input._text) == lk3 + " " + lk + " " and text(u.count) == "19/200" and u.input._cursor == len(lk3) + 1, str((U(u.input._text), text(u.count))))
+    u.input.SetText(u.input, L("질문 " + lk))
+    u.input.SetCursorPosition(u.input, 3)
+    u.questBtn.Click(u.questBtn)
+    qp_click(m, "가]나 (특수)")
+    check("tag(1검수): `질문 ` 뒤(커서 3) 링크 앞에 다른 색 링크를 넣어도 두 링크 모두 온전",
+          U(u.input._text) == "질문 " + lk2c + " " + lk and U(a.InputPlain(u.input._text)) == "질문 가]나 (특수) 숲 속의 늑대인간", U(u.input._text))
+    # 재진입 방지: 정리한 SetText 가 OnTextChanged 를 다시 부르지만 정리는 한 번만
+    m.lua.execute(L("QT_ORIG = WowfAsk.InputRepair QT_N = 0 local f = QT_ORIG WowfAsk.InputRepair = function(...) QT_N = QT_N + 1 return f(...) end"))
+    t1 = U(u.input._text)
+    u.input.SetText(u.input, L(t1[:-1]))
+    check("tag(5): 링크 끝을 지운 변경 한 번에 정리 함수 호출 한 번(고쳐 쓰는 SetText 는 다시 들어오지 않음), 결과는 링크 삭제",
+          m.g.QT_N == 1 and U(u.input._text) == "질문 " + lk2c + " ", str((m.g.QT_N, U(u.input._text))))
+    m.lua.execute(L("QT_N = 0"))
+    u.questBtn.Click(u.questBtn)
+    qp_click(m, "같은 색 퀘스트")
+    check("tag(1검수): 퀘스트를 넣는 SetText 는 정리 대상이 아님(직전 글을 넣은 글로 맞춰 두어 정리 함수가 불리지 않음)",
+          m.g.QT_N == 0 and U(u.input._text).endswith(lk3 + " "), str((m.g.QT_N, U(u.input._text))))
+    m.lua.execute(L("WowfAsk.InputRepair = QT_ORIG"))
     # 한 질문에 퀘스트 둘 + 전송: 서버로 가는 글, 말풍선, 대화 제목, 보낸 글에 이스케이프 없음
+    qp_set(m, "")
     u.questBtn.Click(u.questBtn)
     qp_click(m, "숲 속의 늑대인간")
     u.input.SetText(u.input, L(U(u.input._text) + "와 "))
