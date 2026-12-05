@@ -13,6 +13,7 @@ import argparse
 from collections import deque
 from contextlib import contextmanager
 import json
+import math
 import os
 import re
 import sqlite3
@@ -1224,7 +1225,142 @@ class LocalServer:
         hint = self._series_hint(qid, body["gate"])
         if hint:
             tail["series_hint"] = hint                          # 미완료 연퀘(3단계 이상)일 때만. acquire 뒤 맨 끝(docs/14 36절)
+        try:
+            xe = self._xp_estimate(qid, r, body["gate"])
+        except Exception as e:                                  # 예상 계산이 실패해도 퀘스트 응답은 그대로 낸다
+            print(f"[wowlocal] xp_estimate 실패 {qid} {type(e).__name__}: {e}", file=sys.stderr)
+            xe = None
+        if xe:
+            tail["xp_estimate"] = xe                            # 플레이어 레벨을 알고 미완료일 때만. series_hint 뒤 맨 끝
         return self._wrap("quest", body, cands, tail or None)
+
+    # ---- 퀘스트 경험치 예상(local_quest 의 xp_estimate). 계산은 xp_estimate.py, 여기서는 DB 읽기만
+    XPE_TARGETS = 3
+    XPE_ELITE_RANKS = (1, 2, 3)          # 정예, 희귀 정예, 우두머리. 일반(0)·희귀(4)는 아님(클래식 IsElite 규칙 [미검증])
+    _XPE_COUNT = re.compile(r"^\s*(\d+)\s*(?:마리|개)")
+    _XPE_ANY_COUNT = re.compile(r"(\d+)\s*마리")
+    # 처치 목표 동사(활용형 포함). 목표 문장에 없으면 대화·호위·이야기 듣기 대상으로 보고 처치 대상에서 뺀다
+    _XPE_KILL = re.compile(r"처치|해치|죽이|죽여|죽인|죽음을|물리치|물리쳐|물리친|쓰러뜨|쓰러트|사냥|섬멸|제거|파괴|베어|무찌|격파|격퇴"
+                           r"|없애|소탕|잡아|퇴치|처단|암살|싸워|싸우|이겨|제압|굴복|꺾|현상금|해방|전면전|\d+\s*마리"
+                           r"|\b(?:kill|slay|slain|destroy|defeat|hunt|slaughter)", re.I)
+    # 이름이 든 문장에 이 낱말이 있으면 그 NPC 는 대화·보고·호위 상대로 본다(다른 문장의 처치 동사로 넓혀 보지 않는다)
+    _XPE_TALK = re.compile(r"대화|돌아가|돌아와|말을 걸|이야기|만나|보고하|전해|가져가|데려|보호|기다")
+    _XPE_SENT = re.compile(r"(?<=[.!?])\s+")
+    _XPE_INTERNAL = re.compile(r"credit|\[dnt\]|marker", re.I)      # 서버 내부 표식 NPC(처치 크레딧, 표식)
+
+    def _xpe_is_kill(self, texts: list, name: str | None) -> bool:
+        """목표 문장으로 이 NPC 가 처치 대상인지. 목표 문장이 없으면 판단하지 못하므로 처치 대상으로 둔다.
+        1) 이름이 든 문장(없으면 전체)에 처치 동사가 있으면 처치 대상.
+        2) 없을 때 이름이 든 문장에 대화·보고·호위 낱말이 없으면 목표 전체 문장의 처치 동사로 판단한다."""
+        if name and self._XPE_INTERNAL.search(name):
+            return False
+        if not texts:
+            return True
+        sents = [x for t in texts for x in self._XPE_SENT.split(t) if x.strip()]
+        mine = [x for x in sents if name and name in x] or sents
+        if any(self._XPE_KILL.search(x) for x in mine):
+            return True
+        if any(self._XPE_TALK.search(x) for x in mine):
+            return False
+        return any(self._XPE_KILL.search(x) for x in sents)
+
+    def _xpe_count(self, texts: list, name: str | None) -> int | None:
+        """목표 문장에서 '이름 N마리' / '이름 N개' 의 N. 없으면 None."""
+        if not name:
+            return None
+        for t in texts:
+            i = t.find(name)
+            if i >= 0:
+                m = self._XPE_COUNT.match(t[i + len(name):])
+                if m:
+                    return int(m.group(1))
+        return None
+
+    def _xpe_left(self, segs: list, name: str | None) -> int | None:
+        """진행 중 퀘스트의 목표 조각('이름: 2/6')에서 남은 수. 이름이 든 조각이 없으면 None."""
+        if not name:
+            return None
+        for s in segs:
+            if name in s:
+                m = self._OBJ_COUNT.search(s)
+                if m:
+                    return max(0, int(m.group(2)) - int(m.group(1)))
+        return None
+
+    def _xp_estimate(self, qid: int, r: dict, gate: dict) -> dict | None:
+        """플레이어 레벨(--level)을 알고 미완료인 퀘스트의 보상·처치 경험치 예상. 경험치 표도 처치 목표도 없으면 None(응답 불변)."""
+        lvl = self.server_level
+        if lvl is None or (gate or {}).get("state") in ("done", "implied_done", "skipped_breadcrumb"):
+            return None
+        import xp_estimate as XE
+        import zone_xp as ZX
+        has_xp = self._has("quest_xp")
+
+        def qxp(i):
+            x = self.db.q("SELECT level, xp FROM quest_xp WHERE quest_id=?", (i,)) if i and has_xp else []
+            return ZX.scaled_xp(x[0]["xp"], x[0]["level"], lvl) if x else None
+        q = qxp(qid)
+        kills = []
+        if self._has("quest_objective_npcs"):
+            texts = [t for t in (r.get("objectives_ko") or []) if isinstance(t, str)]
+            judge = texts or [t for t in (r.get("objectives_en") or []) if isinstance(t, str)]
+            segs = []
+            if (gate or {}).get("state") in ("in_log", "in_log_complete"):
+                obj = ((self._player_progress() or {}).get("objs") or {}).get(qid) or ""
+                segs = [s.strip() for s in obj.split(";") if s.strip()]
+            rows = self.db.q("SELECT o.kind, o.npc_id, o.item_id, COALESCE(n.name_ko, n.name_en) AS name_ko, n.level_min, n.level_max, n.rank "
+                             "FROM quest_objective_npcs o JOIN npcs n ON n.id = o.npc_id WHERE o.quest_id=? "
+                             "ORDER BY CASE o.kind WHEN 'creature' THEN 0 WHEN 'killcredit' THEN 1 ELSE 2 END, o.npc_id", (qid,))
+            by_item: dict = {}
+            mobs = [o for o in rows if o["kind"] in ("creature", "killcredit") and self._xpe_is_kill(judge, o["name_ko"])]
+            for o in rows:
+                if o["kind"] in ("creature", "killcredit"):
+                    if o not in mobs:
+                        continue
+                    cnt = self._xpe_left(segs, o["name_ko"])
+                    src = "progress" if cnt is not None else "objectives"
+                    if cnt is None:
+                        cnt = self._xpe_count(texts, o["name_ko"])
+                    if cnt is None and len(mobs) == 1:              # 대상이 하나이고 문장에 'N마리'가 하나뿐이면 이름이 달라도 그 수
+                        n = self._XPE_ANY_COUNT.findall(" ".join(texts))
+                        cnt = int(n[0]) if len(n) == 1 else None
+                    kills.append({"id": o["npc_id"], "name": o["name_ko"], "lmin": o["level_min"], "lmax": o["level_max"],
+                                  "elite": o["rank"] in self.XPE_ELITE_RANKS, "count": cnt,
+                                  "count_src": src if cnt is not None else None})
+                elif o["kind"] == "item_drop" and o["item_id"]:
+                    by_item.setdefault(o["item_id"], []).append(o)
+            for iid, ns in by_item.items():
+                kills.append(self._xpe_drop_target(iid, ns, texts, segs))
+        if q is None and not kills:
+            return None
+        nxt = None
+        if r.get("next_quest"):
+            nx = qxp(r["next_quest"])
+            if nx is not None:
+                nxt = {"id": r["next_quest"], "xp": nx}
+        cur, mx = self.server_xp or (None, None)
+        return XE.estimate(lvl, q, kills[:self.XPE_TARGETS], xp_cur=cur, xp_max=mx, next_step=nxt)
+
+    def _xpe_drop_target(self, iid: int, ns: list, texts: list, segs: list) -> dict:
+        """아이템 수집 목표 하나를 처치 대상 하나로: 떨구는 NPC 들의 레벨 범위, 필요(남은) 개수 / 평균 드롭 확률 = 예상 처치 수."""
+        it = self.db.q("SELECT name_ko FROM items WHERE id=?", (iid,))
+        iname = it[0]["name_ko"] if it else None
+        need = self._xpe_left(segs, iname)
+        if need is None:
+            need = self._xpe_count(texts, iname)
+        chance = []
+        if self._has("fdb_drop_rates"):
+            ids = {o["npc_id"] for o in ns}
+            for d in self.db.q("SELECT sources FROM fdb_drop_rates WHERE item_id=? AND source_kind='npc'", (iid,)):
+                chance += [c for sid, c in json.loads(d["sources"] or "[]") if sid in ids and c > 0]
+        cnt = None
+        if need is not None and chance:
+            cnt = math.ceil(need / (min(10000, sum(chance) / len(chance)) / 10000)) if need > 0 else 0
+        lv = [v for o in ns for v in (o["level_min"], o["level_max"]) if isinstance(v, int) and v > 0]
+        first = ns[0]
+        name = (first["name_ko"] or f"NPC {first['npc_id']}") + (f" 등 {len(ns)}종" if len(ns) > 1 else "")
+        return {"id": first["npc_id"], "name": name, "lmin": min(lv) if lv else None, "lmax": max(lv) if lv else None,
+                "elite": any(o["rank"] in self.XPE_ELITE_RANKS for o in ns), "count": cnt, "count_src": "drop_rate" if cnt is not None else None}
 
     def _series_hint(self, qid: int, gate: dict) -> dict | None:
         if (gate or {}).get("state") in ("done", "implied_done", "skipped_breadcrumb"):

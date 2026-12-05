@@ -64,6 +64,14 @@
 - 게임에서 확인할 것 `[미검증]`: 도구가 말한 퀘스트 보상 경험치가 실제 지급량과 같은지(특히 classic 단독 997건과 레벨 감쇠 50% 바닥), `xpc`/`xpm` 전송이 실제로 읽히는지, 최대 레벨(60?)에서 퀘스트 경험치가 0 인지.
 - 후속 과제: ① 휴식 경험치(`GetXPExhaustion`)와 경험치 버프(침낭 Well-Rested 등)를 읽어 합계에 곱하기 ② 레벨별 필요 경험치 표를 확보해 레벨업 뒤 남는 %와 '몇 레벨이 오르는가'를 계산 ③ 그룹·던전·정예 퀘스트를 거르기(QuestieDB `questFlags`, `specialFlags` 적재) ④ 지역을 가로지르는 체인의 선행을 지역 밖까지 따라가기 ⑤ `QUEST_HARNESS` 는 994/1000자라 퀘스트 범주 전용 한 문장이 필요하면 앞 항목을 줄이고 골든(`test_categories_golden.json`)을 갱신해야 한다 ⑥ 퀘스트 경험치가 없는 1,616개(25%) 채우기(갓존슨 `QuestGuide.lua` 등 확인).
 
+## 퀘스트 경험치 예상 후속 (`feat/quest-xp-estimate`, `docs/14` 42절)
+- 휴식 경험치: 애드온이 `GetXPExhaustion` 을 새 메타 키 `xpr` 로 보내고 서비스가 `--xp-rest` 로 넘기면 `xp_estimate` 가 처치 경험치에 더한다.
+  계산 함수는 이미 `rested` 를 받는다.
+  고칠 곳은 `Meta.lua`, Lua 시험, `service.META_KEYS`·`validate_meta`·`cache_sig`·`local_mcp_for`, `local_mcp` 인자, `prefetch`, `eval_state`, `docs/11` 32절, 애드온 README 다.
+- `local_zone_xp` 순위에 처치 경험치 더하기: 지역 질문("경험치 가장 좋은 퀘스트")은 보상 경험치 순이다.
+  `quests[]` 에 퀘스트별 처치 경험치 예상을 더하면 응답 바이트가 바뀌므로 `test_zone_xp` 의 응답 비교를 함께 고친다.
+- 게임에서 확인할 것 `[미검증]`: 휴식 상태가 아닐 때 몹 1마리 처치 경험치가 `per_kill` 범위와 같은지(포에버 처치 배율), 우두머리(rank 3) 처치 경험치가 2배인지.
+
 ## 거리와 이동 경로 도구·로직 (사용자 TODO, 2026-12-04)
 - 요구: 거리 계산과 이동 경로를 다루는 도구와 로직을 추가한다. 지금은 `feat/zone-route`의 `local_level_route`(레벨 동선, 지역 후보)뿐이고, 두 지점 사이 거리·이동 시간·경로는 계산하지 못한다.
 - 범위 후보 `[추정]`:

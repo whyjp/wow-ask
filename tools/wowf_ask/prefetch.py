@@ -249,6 +249,22 @@ def _trim_zone_quests(body: str) -> str:
     return json.dumps(d, ensure_ascii=False, separators=(",", ":"))
 
 
+def _trim_quest_xp(body: str) -> str:
+    """local_quest 의 xp_estimate 는 블록에서 문장(summary)과 근거·사용 안내만 남긴다(수치는 summary 에 모두 있다).
+    응답 맨 끝 키라 블록 몫을 넘으면 먼저 잘리므로 작게 둔다. xp_estimate 가 없으면 그대로."""
+    if '"xp_estimate"' not in body:
+        return body
+    try:
+        d = json.loads(body)
+    except ValueError:
+        return body
+    xe = d.get("xp_estimate") if isinstance(d, dict) else None
+    if not isinstance(xe, dict):
+        return body
+    d["xp_estimate"] = {k: xe[k] for k in ("summary", "basis", "use") if k in xe}
+    return json.dumps(d, ensure_ascii=False, separators=(",", ":"))
+
+
 def _trim_for_block(tool: str, body: str, keep: tuple = ()) -> str:
     """사전 조회 블록(MAX_BLOCK_BYTES)용으로 응답을 줄인다. local_dungeon 은 보스별 드롭(loot)이 커서 보스 이름만 남기고,
     local_quest_series 는 단계를 한 줄씩으로, local_catalog 탈것 목록은 가격 묶음만 남긴다(도구를 직접 부른 응답은 그대로). JSON 이 아니면 그대로."""
@@ -258,6 +274,8 @@ def _trim_for_block(tool: str, body: str, keep: tuple = ()) -> str:
         return _trim_mounts(body, keep)
     if tool.endswith("__local_zone_quests"):
         return _trim_zone_quests(body)
+    if tool.endswith("__local_quest"):
+        return _trim_quest_xp(body)
     if not tool.endswith("__local_dungeon"):
         return body
     try:
@@ -451,10 +469,11 @@ def _args_of(cfg: dict | None, flag: str):
 class Prefetcher:
     def __init__(self, db: Path | None, *, faction=None, race=None, klass=None, profile: Path | None = None,
                  wiki_root: Path | None = None, lex=None, vocab: dict | None = None, budget: float = BUDGET_S,
-                 level: int | None = None):
+                 level: int | None = None, xp_cur: int | None = None, xp_max: int | None = None):
         self.db = Path(db) if db else None
         self.faction, self.race, self.klass = faction, race, klass
         self.level = level                        # 서버 --level 과 같게(도구 결과가 MCP 호출과 바이트까지 같아야 한다)
+        self.xp_cur, self.xp_max = xp_cur, xp_max  # 서버 --xp-cur/--xp-max 와 같게(local_quest 의 xp_estimate 진행률)
         self.profile = Path(profile) if profile else None
         self.wiki_root = Path(wiki_root) if wiki_root else None
         self.budget = budget
@@ -469,7 +488,8 @@ class Prefetcher:
             return None
         return cls(Path(db), faction=_args_of(local_mcp, "--faction"), race=_args_of(local_mcp, "--race"),
                    klass=_args_of(local_mcp, "--class"), profile=_args_of(local_mcp, "--profile"),
-                   wiki_root=_args_of(wiki_mcp, "--wiki-dir"), level=_int_or_none(_args_of(local_mcp, "--level")), **kw)
+                   wiki_root=_args_of(wiki_mcp, "--wiki-dir"), level=_int_or_none(_args_of(local_mcp, "--level")),
+                   xp_cur=_int_or_none(_args_of(local_mcp, "--xp-cur")), xp_max=_int_or_none(_args_of(local_mcp, "--xp-max")), **kw)
 
     @property
     def lex(self):
@@ -738,7 +758,8 @@ class Prefetcher:
         if tool.startswith("mcp__wowlocal__"):
             import local_mcp
             return local_mcp.LocalServer(self.db, faction=self.faction, race=self.race, klass=self.klass,
-                                         profile=self.profile, level=self.level)
+                                         profile=self.profile, level=self.level,
+                                         xp_cur=getattr(self, "xp_cur", None), xp_max=getattr(self, "xp_max", None))
         if tool.startswith("mcp__wowwiki__"):
             import wiki_mcp
             return wiki_mcp.WikiServer(self.wiki_root)

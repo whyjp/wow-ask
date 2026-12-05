@@ -301,6 +301,10 @@ def build(item: dict, *, rep: int = 0, db: Path, wiki_dir: Path | None, res: Res
              "--class", ctx["class"]]
     if isinstance(ctx.get("level"), int) and 1 <= ctx["level"] <= 100:
         largs += ["--level", str(ctx["level"])]       # 서버가 플레이어 레벨을 알아야 랭크·지역 퀘스트 요약이 켜진다
+    m = ctx.get("meta") or {}
+    xpc, xpm = m.get("xpc"), m.get("xpm")             # 서비스 local_mcp_for 와 같게: 짝이 맞는 정수일 때만
+    if all(isinstance(v, int) and not isinstance(v, bool) for v in (xpc, xpm)) and 0 <= xpc <= xpm and xpm > 0:
+        largs += ["--xp-cur", str(xpc), "--xp-max", str(xpm)]
     if cats:
         largs += ["--profile", str(prof_path)]
     local_mcp = {"command": sys.executable, "args": largs}
