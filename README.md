@@ -24,7 +24,7 @@
 
 [wow-ai](https://github.com/chelinho139/wow-ai)(chelinho139, MIT)는 WoW Forever 안에서 Claude Code, Codex 같은 로컬 코딩 에이전트와 대화하게 해 주는 애드온과 브리지다. 애드온이 메시지를 화면 왼쪽 위의 색 픽셀 띠로 그리면 브리지가 화면을 캡처해 읽고, 답은 미리 만들어 둔 LoadOnDemand 슬롯 애드온에 써서 게임이 읽게 한다. 캐릭터, 레벨, 지역, 특성, 전문 기술, 퀘스트 로그도 에이전트에 넘길 수 있고, 지도에 경로를 그리거나 매크로를 만들어 준다. 애드온 샌드박스 안에서 외부 에이전트와 실용적으로 왕복하는 방법을 보여 준 프로젝트다. 조사 기준 버전은 v0.5.0이고, 저장소의 마지막 push는 2026-11-04다(2026-12-03 확인).
 
-와스크는 이 설계를 자세히 읽고(`docs/07` 2절) 이 PC의 빌드에서 직접 측정해(`docs/08` 9절) 이어받을 부분과 바꿀 부분을 정했다. 코드는 복사하지 않았고, 설계 참고 내역은 [`NOTICE.md`](NOTICE.md)에 적었다. wow-ai가 남긴 연구를 이어받아 더 넓은 실험으로 키우는 것이 이 저장소의 목표다.
+와스크는 이 설계를 자세히 읽고(`docs/07` 2절) 이 PC의 빌드에서 직접 측정해(`docs/08` 9절) 이어받을 부분과 바꿀 부분을 정했다. 코드는 복사하지 않았다. wow-ai가 남긴 연구를 이어받아 더 넓은 실험으로 키우는 것이 이 저장소의 목표다.
 
 | 항목 | wow-ai | wow-ask |
 |---|---|---|
@@ -147,7 +147,7 @@ python -X utf8 dev/WowfAsk/tests/run_tests.py          # lupa 필요
 
 이 프로그램은 자유 소프트웨어이며 GPL-3.0 조건에 따라 재배포하거나 수정할 수 있다. 어떤 보증도 하지 않는다. 자세한 조건은 [`LICENSE`](LICENSE)에 있다.
 
-제3자 데이터와 참고 프로젝트(wow-ai, QuestieDB, wago.tools DB2, Blizzard UI 문서 등)는 [`NOTICE.md`](NOTICE.md)에 정리했다. 생성 데이터(로컬 DB, 애드온 데이터 파일)는 저장소에 넣지 않으며, QuestieDB 데이터의 라이선스 단서와 Blizzard 게임 데이터 고지는 [`docs/14-local-db.md`](docs/14-local-db.md)와 `dev/WowfAskData/Licenses/`에 있다. LLM 위키(`wiki/`)는 공략 글의 사실만 자기 표현으로 요약하고 페이지마다 출처를 적는다([`wiki/README.md`](wiki/README.md)).
+제3자 데이터와 참고 프로젝트(QuestieDB, wago.tools DB2, Blizzard UI 문서 등)는 [`NOTICE.md`](NOTICE.md)에 정리했다. 생성 데이터(로컬 DB, 애드온 데이터 파일)는 저장소에 넣지 않으며, QuestieDB 데이터의 라이선스 단서와 Blizzard 게임 데이터 고지는 [`docs/14-local-db.md`](docs/14-local-db.md)와 `dev/WowfAskData/Licenses/`에 있다. LLM 위키(`wiki/`)는 공략 글의 사실만 자기 표현으로 요약하고 페이지마다 출처를 적는다([`wiki/README.md`](wiki/README.md)).
 
 ## 기여
 
@@ -157,4 +157,4 @@ python -X utf8 dev/WowfAsk/tests/run_tests.py          # lupa 필요
 
 Wow Ask (Wask) lets a *World of Warcraft: Forever* player ask questions in natural language without leaving the game. The addon collects the question and a snapshot of the character, writes it to the client log via `C_Log.LogMessage`, and a local Python service tails that log, runs an isolated `claude -p` agent with local tools (a SQLite database generated from QuestieDB and wago.tools DB2 exports, a Markdown wiki, an allow-listed in-game API query channel, web search), and writes the answer into pre-created load-on-demand "slot" addons that the game loads at runtime. A local dashboard shows the long-form answer, history, costs and logs.
 
-The inbound slot-pool design is inherited from [wow-ai](https://github.com/chelinho139/wow-ai) (MIT, by chelinho139); the outbound channel replaces screen capture with log tailing. No code was copied; see [`NOTICE.md`](NOTICE.md). Requirements: Windows, Python 3.10+, the Claude Code CLI, and `gh` for building the local database. Setup and tests are listed above (commands are the same). License: GPL-3.0. Not affiliated with or endorsed by Blizzard Entertainment.
+The inbound slot-pool design is inherited from [wow-ai](https://github.com/chelinho139/wow-ai) (MIT, by chelinho139); the outbound channel replaces screen capture with log tailing. No code was copied. Requirements: Windows, Python 3.10+, the Claude Code CLI, and `gh` for building the local database. Setup and tests are listed above (commands are the same). License: GPL-3.0. Not affiliated with or endorsed by Blizzard Entertainment.

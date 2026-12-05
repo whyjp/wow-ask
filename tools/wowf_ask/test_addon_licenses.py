@@ -7,7 +7,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-import urllib.parse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -20,7 +19,6 @@ sys.modules["gen_addon_licenses"] = GEN
 _spec.loader.exec_module(GEN)
 
 NOTICE = (ROOT / "NOTICE.md").read_text(encoding="utf-8")
-WIKI_SEC = "LLM 위키(`wiki/`)의 출처"
 
 
 def mutate(text: str, old: str, new: str) -> str:
@@ -64,12 +62,33 @@ class AddonLicensesTest(unittest.TestCase):
         self.assertIn("GPL", self.by["wask"]["license"])
         self.assertIn("BLIZZARD", (ROOT / "dev/WowfAskData/Licenses/Blizzard-WagoDB2.txt").read_text(encoding="utf-8").upper())
         self.assertEqual(len(self.by), len(self.data["entries"]))
-        self.assertEqual(len(self.data["entries"]), 17)   # NOTICE.md 의 `##` 절(요약, 한계 제외) 하나에 항목 하나
+        self.assertEqual(len(self.data["entries"]), 12)   # NOTICE.md 의 `##` 절(요약, 한계 제외) 하나에 항목 하나
 
-    def test_research_only_entry_is_last_and_marked(self):
-        last = self.data["entries"][-1]
-        self.assertEqual(last["id"], "research")
-        self.assertIn("사용 안 함", last["name"])
+    def test_trimmed_entries_are_gone(self):
+        # 설계 참고, 조사만 한 원천, LLM 위키 출처, 갓존슨 항목은 라이선스 목록에 두지 않는다(12개)
+        gone = ("wow-ai", "wow-forever-codex", "llm-wiki", "godjohnson", "research")
+        self.assertEqual(len(self.data["entries"]), 12)
+        for k in gone:
+            self.assertNotIn(k, self.by)
+        self.assertEqual(self.data["entries"][0]["id"], "wask")
+        self.assertEqual(self.data["entries"][-1]["id"], "wowf-io")
+        secs = GEN.sections(NOTICE)
+        for h in ("wow-ai", "wow-forever-codex", "LLM 위키(`wiki/`)의 출처", "갓존슨(GodJohnson) 통합 애드온", "조사만 한 원천"):
+            self.assertNotIn(h, secs)
+        used = {e["section"] for e in self.data["entries"]}
+        self.assertEqual(sorted(h for h in secs if h != GEN.PREAMBLE and h not in GEN.META_SECTIONS), sorted(used - {GEN.PREAMBLE}))
+        lua = (ADDON / "Core" / "LicenseData.lua").read_text(encoding="utf-8")
+        for k in gone:
+            self.assertNotIn(f'id = "{k}"', lua)
+        self.assertEqual(lua.count("  { id = "), 12)
+
+    def test_wiki_fact_source_rows_stay_in_the_summary(self):
+        # 위키 사실의 출처 3행은 탭 항목 없이 요약 표에만 남는다(begchi.com 은 CC BY-NC-ND 라 저작자 표시가 필요하다)
+        rows = [ln for ln in GEN.sections(NOTICE)["요약"].splitlines() if ln.startswith("|")]
+        for key, lic in (("begchi.com", "CC BY-NC-ND"), ("games.gg", "각 작성자 권리"), ("Blizzard 뉴스", "Blizzard 권리")):
+            hit = [ln for ln in rows if key in ln.split("|")[1]]
+            self.assertEqual(len(hit), 1, key)
+            self.assertIn(lic, hit[0].split("|")[4], key)
 
     def test_generated_file_matches_source(self):
         self.assertEqual((ADDON / "Core" / "LicenseData.lua").read_bytes().decode("utf-8"), GEN.render(self.data))
@@ -121,14 +140,14 @@ class AddonLicensesTest(unittest.TestCase):
         d = copy.deepcopy(self.data)
         d["entries"][0]["tip"] = "파이프 | 금지"
         self.assertTrue(any("'|'" in x for x in self.errs(d)))
-        self.assertTrue(any("NOTICE.md 에 절이 없다" in x for x in self.errs(notice=NOTICE.replace("## wow-ai\n", "## wow-ai2\n"))))
+        self.assertTrue(any("NOTICE.md 에 절이 없다" in x for x in self.errs(notice=NOTICE.replace("## azeroth.wiki (구 wowdb.wiki)\n", "## azeroth.wiki2\n"))))
 
     def test_license_value_mutations_in_notice_fail(self):
         # NOTICE 의 `- 라이선스:` 줄 값을 바꾸면(절 안의 MIT 전문 같은 다른 줄이 남아 있어도) 실패해야 한다
         for old, new, eid in (
             ("- 라이선스: MIT, `Copyright (c) 2022 wowsims team`", "- 라이선스: GPL-2.0, `Copyright (c) 2022 wowsims team`", "wowsims"),
             ("- 라이선스: MIT, `Copyright (c) 2019`", "- 라이선스: GPL-2.0, `Copyright (c) 2019`", "whatstraining"),
-            ("- 라이선스: MIT, `Copyright (c) 2026 chelinho139`", "- 라이선스: GPL-2.0, `Copyright (c) 2026 chelinho139`", "wow-ai"),
+            ("- 라이선스: 병합 데이터 전체가 GPL-3.0이다.", "- 라이선스: 병합 데이터 전체가 GPL-2.0이다.", "foreverdb"),
             ("- 라이선스: MIT, `Copyright (c) 2026 OpenMap contributors`", "- 라이선스: GPL-2.0, `Copyright (c) 2026 OpenMap contributors`", "openmap"),
             ("- 라이선스: SIL Open Font License 1.1", "- 라이선스: CC0", "wanted-sans"),
         ):
@@ -136,7 +155,7 @@ class AddonLicensesTest(unittest.TestCase):
             self.assertTrue(any(x.startswith(eid + ":") for x in errs), f"{eid}: 변이가 통과함 {errs}")
 
     def test_license_value_mutations_in_json_fail(self):
-        for eid, new in (("wowsims", "GPL-2.0"), ("wow-ai", "GPL-3.0"), ("wanted-sans", "MIT"), ("leatrix", "MIT"), ("wask", "MIT"), ("foreverdb", "MIT")):
+        for eid, new in (("wowsims", "GPL-2.0"), ("openmap", "GPL-3.0"), ("wanted-sans", "MIT"), ("leatrix", "MIT"), ("wask", "MIT"), ("foreverdb", "MIT")):
             d = copy.deepcopy(self.data)
             for e in d["entries"]:
                 if e["id"] == eid:
@@ -171,35 +190,6 @@ class AddonLicensesTest(unittest.TestCase):
         self.assertIn("Leatrix", self.by["wask"]["tip"])
         self.assertIn("아래 항목", self.by["wask"]["cond"])
         self.assertIn("Leatrix", NOTICE)
-
-    # ---- LLM 위키 출처: wiki frontmatter 의 도메인이 NOTICE 절에 있어야 한다 ----
-    def test_wiki_frontmatter_domains_are_listed_in_notice(self):
-        sec = GEN.sections(NOTICE)[WIKI_SEC]
-        hosts = set()
-        for f in (ROOT / "wiki").rglob("*.md"):
-            m = re.match(r"---\n(.*?)\n---", f.read_text(encoding="utf-8"), re.S)
-            if not m:
-                continue
-            for u in re.findall(r"https?://[^\s'\",)\]>]+", m.group(1)):
-                hosts.add((urllib.parse.urlparse(u).netloc, u))
-        self.assertTrue(hosts)
-        missing = []
-        for host, url in sorted(hosts):
-            if host == "github.com":
-                if url not in NOTICE:   # forever-db, QuestieDB 는 데이터 원천 절에 이미 있다
-                    missing.append(url)
-                continue
-            if host.removeprefix("www.") not in sec:
-                missing.append(host)
-        self.assertEqual(missing, [], "wiki frontmatter 의 출처 사이트가 NOTICE.md 의 LLM 위키 절에 없다")
-
-    def test_llm_wiki_entry_names_the_real_sources(self):
-        tip = self.by["llm-wiki"]["tip"]
-        for k in ("디시인사이드", "게임메카", "wow.gg", "Warcraft Tavern", "Blizzard 뉴스", "Wowhead", "WCLBox", "Forever Campfire", "games.gg", "인벤", "티스토리", "Warcraft Wiki", "azeroth.wiki", "비공식센터", "wowf.io", "공식 사이트"):
-            self.assertIn(k, tip)
-        sec = GEN.sections(NOTICE)[WIKI_SEC]
-        for k in self.by["llm-wiki"]["terms"]:
-            self.assertIn(k, sec)
 
     def test_split_files(self):
         inst, repo = GEN.split_files(["LICENSE", "dev/WowfAsk/Fonts/OFL.txt", "dev/WowfAskData/Licenses/GPL-3.0.md", "tools/wowf_db/licenses/x.txt", "docs/a.md"])

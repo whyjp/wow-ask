@@ -25,7 +25,7 @@ OUT = ROOT / "dev" / "WowfAsk" / "Core" / "LicenseData.lua"
 
 PREAMBLE = "머리말"
 META_SECTIONS = {"요약", "한계"}   # 요약은 항목 전체의 표, 한계는 footer 가 맡는다
-REQUIRED_IDS = ("wask", "wanted-sans", "questie", "wago", "leatrix", "godjohnson")
+REQUIRED_IDS = ("wask", "wanted-sans", "questie", "wago", "leatrix")
 FIELDS = ("id", "name", "use", "license", "cond", "src", "tip", "section")
 
 # 글자 폭 예산(em). 한글 등 비 ASCII 1.0em, ASCII 0.55em(시험 mock 과 같은 모델). 줄 폭: 516px(PW 540 - 24).
