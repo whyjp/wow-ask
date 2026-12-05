@@ -1397,48 +1397,59 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
 `tools/wowf_ask/test_giver_elsewhere.py`: 합성 DB·합성 프로필(규칙, 필터, 연퀘 묶음, 한도와 사유, 12KB 예약, 포에버 꼬리, 항목 필드, 사전 조회 줄임), 실제 DB(읽기 전용: 그늘숲 사례, `limit` 30에서도 「실종된 사신」 유지, 다르나서스 꼬리, 지역 9곳 스윕, 스톰윈드 사전 조회 블록). 환경변수 `WOWF_FULL_SWEEP=1` 이면 스윕이 위치가 있는 모든 지역(90곳) x `limit` 8/15/30 x 프로필 유무 x 진영 2(1,080호출, 5분 안팎)로 늘어난다.
 스윕 기준(합성 프로필, 레벨 30): 옛 코드는 후보가 있는데 `also_here` 0건인 호출이 155건, 2건 미만이 161건, 12KB 응답에서 본문 목록이 반으로 잘린 호출이 8건이었다. 지금은 모두 0건이고 최대 응답은 12,286바이트다.
 
-## 40. 용어 '연퀘' 통일: 이어지는 퀘스트 묶음 (사용자 결정 2026-12-05, `fix/term-yeonque`)
+## 40. 용어 '연퀘': 이어지는 퀘스트 묶음 (사용자 결정 2026-12-05, `fix/term-yeonque`)
 
-사용자 결정은 이어지는 퀘스트 묶음을 한글 은어 '연퀘'로 부르고 "연작", "체인퀘스트", "체인 퀘스트"는 쓰지 않는다는 것입니다.
-계기는 지금 위치에서 할 퀘스트를 물은 답에 "같은 시작 NPC의 연작이 있습니다"가 나온 일입니다.
-코드 식별자(`chain_start`, `chain_length`, `next_quest`, `local_chain`, `local_quest_series`)와 영어 필드명은 그대로 둡니다.
+이어지는 퀘스트 묶음은 한글 은어 '연퀘'로 부릅니다.
+"연작", "체인퀘스트", "체인 퀘스트"는 사용자와 모델이 읽는 글에 쓰지 않습니다.
+코드 식별자(`chain_start`, `chain_length`, `next_quest`, `local_chain`, `local_quest_series`)와 영어 필드명은 그대로입니다.
 
-### 40.1 모델이 읽는 문구 점검 `[관찰]`
-- 저장소 전체에서 "연작"은 한 곳에도 없습니다. 모델이 스스로 만든 낱말입니다.
-- `local_zone_quests` 응답의 `ranking` 문장이 "체인 시작점", "긴 체인"이라고 써서 필드 `chain_start`·`chain_length` 를 '체인'으로 읽게 했습니다.
-- `local_zone_xp` 의 `progress_note`, 지역 연퀘 폴백(`local_chain` 의 `zone_chains`)의 `note`, 큐레이션 표가 없을 때와 이름이 없을 때의 오류 문장, `local_chain` 의 `progress_basis_note`, `local_quest_series` 의 위키 연퀘 `use` 문장에도 '체인'이 있었습니다.
-- 퀘스트 하네스 2번 문장이 "체인은 앞 퀘스트를 끝내야"라고 썼습니다.
+### 40.1 모델이 읽는 문구 `[관찰]`
+- 같은 시작 NPC에서 이어지는 묶음은 `local_zone_quests` 응답의 `chain_start`, `chain_length`(단계 수, `key_quests` 항목), `next_quest`, `more_steps_here`(`also_here` 항목), `series_steps_collapsed` 로 표현됩니다.
+- 저장소 전체에 "연작"이라는 낱말은 없습니다.
+- 모델이 읽는 한국어 문구는 아래 위치에서 '연퀘'를 씁니다.
 
-### 40.2 변경 `[관찰]`
+### 40.2 용어를 쓰는 위치 `[관찰]`
 | 위치 | 문구 |
 |---|---|
-| `local_zone_quests` 의 `ranking` | "체인 시작점(후속 있음) > 긴 체인" → "연퀘 시작점(chain_start, 후속 있음) > 긴 연퀘(chain_length)" |
-| `local_zone_xp` 의 `progress_note` | "…있는 체인은 못 셌다" → "…있는 연퀘는 못 셌다" |
-| `local_chain` 지역 폴백 `note` | "큐레이션 체인이 아니라", "연결된 체인 우선", "이상 체인을 찾지 못했다" → 모두 '연퀘' |
-| `local_chain` 오류 문장 둘, `progress_basis_note`, `local_quest_series` 의 위키 연퀘 `use` | '체인' → '연퀘' |
-| `QUEST_HARNESS` 2번 | "체인은" → "연퀘는" (글자 수 같음, 994자) |
-| `ZONE_QUEST_NOTICE`(지역 퀘스트 질문 꼬리) | 끝에 "이어지는 퀘스트 묶음은 '연퀘'라고 부른다." 추가(195자 → 220자, 시험 상한 220자) |
+| `local_zone_quests` 의 `ranking` | "연퀘 시작점(chain_start, 후속 있음) > 긴 연퀘(chain_length) > 레벨 근접" |
+| `local_zone_xp` 의 `progress_note` | "선행이 다른 지역에 있는 연퀘는 못 셌다" |
+| `local_chain` 지역 폴백 `note` | "큐레이션 연퀘가 아니라 DB 의 선행·후속 퀘스트 관계로 구성한 추정", "연퀘를 찾지 못했다"(0건) |
+| `local_chain` 오류 문장 | "큐레이션 연퀘 표가 없습니다", "그 이름의 큐레이션 연퀘가 없습니다" |
+| `local_chain` 의 `progress_basis_note`, `local_quest_series` 위키 연퀘 `use` | "연퀘 순서대로 정렬했다", "위키 연퀘를 따른다" |
+| 진행 사실 문장(`progress.py` `_chain`) | "연퀘: <이름> 완료 N/M, 현재 <단계>", "연퀘: <이름> 모두 완료 N/M, 다음 단계 없음" |
+| `QUEST_HARNESS` 2번 | "연퀘는 앞 퀘스트를 끝내야 다음이 열린다"(994자) |
+| `ZONE_QUEST_NOTICE`(지역 퀘스트 질문 꼬리) | 끝 문장 "이어지는 퀘스트 묶음은 '연퀘'라고 부른다."(220자, 시험 상한 220자) |
 
-`ranking` 은 글자 수가 거의 같고(`chain_start`, `chain_length` 이름이 더해져 약 30바이트 증가) `local_zone_quests` 의 12KB 조립은 실제 직렬화 크기로 하므로 한도를 넘지 않습니다(`test_term_yeonque`, `test_giver_elsewhere` 통과).
+`ranking` 이 `chain_start`, `chain_length` 이름을 함께 적어서 그늘숲 `local_zone_quests` 응답은 11,910바이트이고 12KB(12,288바이트) 안입니다.
 
 ### 40.3 캐시와 예산 `[관찰]`
-- `TOOLS` 정의와 `SYSTEM_PROMPT` 는 바꾸지 않았습니다.
-  `TOOLS[:-5]` `7442b79b`, `TOOLS[:-2]` `8d06958b`, `TOOLS[:-1]` `59d70250`, `TOOLS` 전체 `296982fd`, 키 정렬 직렬화 `33037393`, `SYSTEM_PROMPT` `62daab772287` 모두 그대로입니다.
+- `TOOLS` 정의와 `SYSTEM_PROMPT` 는 용어 때문에 바꾸지 않습니다.
+  `TOOLS[:-5]` `7442b79b`, `TOOLS[:-2]` `8d06958b`, `TOOLS[:-1]` `59d70250`, `TOOLS` 전체 `296982fd`, 키 정렬 직렬화 29개 `33037393`, `SYSTEM_PROMPT` `62daab772287` 입니다.
 - `QUEST_HARNESS` 는 994자로 모듈 상한 1000자 안입니다.
-  범주 골든(`test_categories_golden.json`)은 바꾸지 않았고, 시험이 2번 문장을 옛 낱말로 되돌려 비교합니다.
-- `LOCAL_PROMPT`, `CHAIN_PROMPT`, `WIKI_PROMPT` 등 `claude_runner.py` 의 시스템 프롬프트 문장에 "체인"이 남아 있습니다.
-  시스템 프롬프트 접두 캐시가 바뀌므로 용어 때문에 건드리지 않았습니다.
+  범주 골든(`test_categories_golden.json`)은 그대로이고, 시험은 2번 문장의 '연퀘는'을 골든 기준 낱말로 되돌려 비교합니다.
+- `claude_runner.py` 의 시스템 프롬프트 문장(`LOCAL_PROMPT`, `CHAIN_PROMPT`, `WIKI_PROMPT` 등)과 `TOOLS` 설명문에는 "체인"이 있습니다.
+  바꾸면 접두 캐시가 달라지므로 용어 때문에 건드리지 않습니다.
 
-### 40.4 남은 곳 `[관찰]`
-- `wiki/guides/*.md` 본문과 제목·태그의 "퀘스트 체인", "체인"(침낭 3페이지, 별 관측, 은어 페이지)은 모델이 `wiki_search`·사전 조회로 읽습니다.
-  `local_chain` 단계 본문(`chain_steps` 의 설명)도 위키에서 와서 로컬 DB 를 다시 빌드해야 바뀝니다.
-  태그 "퀘스트 체인"은 `prefetch._GENERIC_TAGS` 와 검색이 쓰므로 본문만 고치고 태그는 '연퀘'를 더하는 쪽이 안전합니다. 아직 하지 않았습니다.
-- `ZONE_QUEST_NOTICE` 는 `zone_quest_signal` 이 켜질 때만 붙습니다("그늘숲 퀘스트 뭐 있어"처럼 지시어가 없으면 꺼짐, 39.5).
-  그 경우에는 도구 결과 문구(`ranking`, `ALSO_HERE_NOTE`)만 용어를 이끕니다.
-- 모델이 쓰는 "시리즈"는 막지 않았습니다(`series_note`, `other_series` 필드 이름 때문입니다).
+### 40.4 사용자 화면과 남은 곳 `[관찰]`
+- 진행 사실 문장은 `facts_from_tool_result`(`progress.py`)가 도구 결과 템플릿으로 만듭니다.
+  `service.py` 의 진행 추적이 이 문장을 슬롯 진행 레코드, 대시보드 진행 이벤트, 확인된 사실만으로 내는 최종 답(`FALLBACK_HEAD` 뒤 줄)에 싣습니다.
+  `claude_runner.py`, `memory.py`, `prefetch.py` 는 이 문장을 읽지 않아 모델 입력으로 들어가지 않고 사용자 화면에만 보입니다.
+- 사용자 화면에 노출되는 "체인"을 `git grep` 으로 전수 확인했습니다.
+  대시보드 정적 파일(`tools/wowf_ask/dashboard`)과 애드온 UI(`dev/WowfAsk`)에는 없습니다.
+  `dev/WowfAsk/UI/Drag.lua`, `tests/mock_wow.py` 의 "부모 체인"은 프레임 상속 설명 주석이고, `tests/run_tests.py` 의 한 줄은 진행 말풍선 폭 시험용 가짜 라벨이라 둡니다.
+- 식별자, 주석, 정규식(`categories.py` 의 신호 낱말), 질문 분류 이름, 평가 범주 이름 "인기 체인", 개발 문서(`docs/`, `README.md`, `docs/html/project-overview.html`)의 `chains`·`chain_steps` 표와 위키 chain 블록 이름은 기능 이름과 맞물려 있어 바꾸지 않습니다.
+- `wiki/guides/*.md`(침낭 3페이지, 별 관측, 은어 페이지, 차이 페이지)의 "퀘스트 체인", "체인"은 모델이 `wiki_search` 와 사전 조회로 읽습니다.
+  `local_chain` 단계 본문(`chain_steps` 의 설명)도 위키에서 오므로 바꾸려면 로컬 DB 를 다시 빌드해야 합니다.
+  제목과 태그의 "퀘스트 체인"은 `prefetch._GENERIC_TAGS` 와 검색이 쓰므로, 고친다면 본문만 고치고 태그에는 '연퀘'를 더하는 쪽이 안전합니다.
+- `ZONE_QUEST_NOTICE` 는 `zone_quest_signal` 이 켜질 때만 붙습니다(39.5).
+  꺼진 질문에서는 도구 결과 문구(`ranking`, `ALSO_HERE_NOTE`)가 용어를 이끕니다.
+- 모델이 쓰는 "시리즈"는 막지 않습니다(`series_note`, `other_series` 필드 이름 때문입니다).
 
 ### 40.5 시험과 실제 모델 확인
-- `test_term_yeonque.py`(9건): 안내 꼬리와 하네스에 낱말이 있고 금지어가 없음, 합성 DB 와 실제 DB(그늘숲)의 `local_zone_quests`·`local_quest_series`·`local_quest`·`local_chain` 응답에 "연작", "체인퀘스트", "체인"이 없음, `ranking` 문구, 12KB 이내.
-- 실제 모델(기본 답 모델 haiku, 서비스 8777 미사용, 그늘숲 28레벨 얼라이언스 마법사, 진행 정보 없음, 사전 조회 켬) 3문항을 이 변경 전후로 한 번씩 돌렸습니다(`bench/eval_run.py`, 답 호출 6회, 채점 없음).
-  답에 "체인"이 나온 횟수는 변경 전 8회, 후 1회입니다. "연작"은 전후 모두 0회입니다. 남은 1회는 위키 페이지(별 관측)를 읽은 질문의 "은둔자 체인으로"입니다.
-  답 비용은 변경 전 $0.0232, 후 $0.0264입니다. 문항 3개와 한 번씩이라 효과 크기는 판단할 수 없습니다.
+- `test_term_yeonque.py`(13건): 안내 꼬리와 하네스에 용어가 있고 금지어("연작", "체인퀘스트", "체인")가 없음, 합성 DB 와 그늘숲 실제 DB 의 `local_zone_quests`·`local_quest_series`·`local_quest`·`local_chain` 응답에 금지어가 없음, `local_chain` 지역 폴백 `note`(건수 있음, 0건)·오류 문장·`progress_basis_note` 에 금지어가 없음, `ranking` 문구, 응답 12KB 이내.
+- 진행 사실 문장은 `test_progress.py` 가 "연퀘: …" 로 고정합니다.
+- 실제 모델 확인: 기본 답 모델 haiku, `bench/eval_run.py`, 채점 없음, 서비스 8777 미사용, 그늘숲 28레벨 얼라이언스 마법사, 진행 정보 없음, 사전 조회 켬.
+  지금 위치에서 할 퀘스트를 묻는 3문항을 한 번씩 돌린 답에서 "연작"은 0회, "연퀘"는 14회, "체인"은 1회입니다.
+  "체인" 1회는 별 관측 위키 본문을 읽은 질문에서 나왔습니다.
+  답 비용은 합계 $0.0264 입니다.
+  문항 수가 적어 효과 크기는 판단할 수 없습니다.

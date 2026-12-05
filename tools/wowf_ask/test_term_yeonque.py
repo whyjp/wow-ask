@@ -7,7 +7,9 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -17,6 +19,8 @@ sys.path.insert(0, str(HERE.parent / "wowf_db"))
 
 import categories as C  # noqa: E402
 import local_mcp as LM  # noqa: E402
+import test_local_chain as TLC  # noqa: E402
+import test_reward_zone_chain as TRZ  # noqa: E402
 import test_zone_quests as TZ  # noqa: E402
 
 BANNED = re.compile(r"연작|체인 ?퀘스트|체인")
@@ -75,6 +79,65 @@ class SyntheticTools(unittest.TestCase):
         srv = LM.LocalServer(self.db, "Alliance")
         for limit in (8, 15, 30):
             self.assertLessEqual(len(call(srv, "local_zone_quests", {"zone": "시험 땅", "limit": limit}).encode("utf-8")), LM.MAX_TEXT_BYTES)
+
+
+class ChainTexts(unittest.TestCase):
+    """local_chain 의 지역 폴백 note(건수 있음과 0건), 오류 문장, 진행 대조 progress_basis_note."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = Path(tempfile.mkdtemp(prefix="wowf_term_chain_"))
+        cls.zdb = cls.dir / "zone.sqlite"
+        TRZ.build_db(cls.zdb)
+        TLC.TestLocalChain.dir = cls.dir
+        TLC.TestLocalChain.setUpClass.__func__(cls)         # cls.db = 큐레이션 연퀘 합성 DB
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def zone_call(self, args):
+        srv = LM.LocalServer(self.zdb, "Alliance")
+        srv._begin(args)
+        return srv.local_chain(args)
+
+    def test_zone_fallback_note_with_chains(self):
+        txt = self.zone_call({"name": "시험 산"})
+        d = json.loads(txt)
+        self.assertEqual(d["source"], "zone_chains")
+        self.assertGreaterEqual(d["count"], 1)
+        self.assertIn("큐레이션 연퀘가 아니라", d["note"])
+        self.assertIsNone(BANNED.search(txt), BANNED.search(txt))
+
+    def test_zone_fallback_note_with_zero_chains(self):
+        txt = self.zone_call({"name": "시험 산 하위"})
+        d = json.loads(txt)
+        self.assertEqual((d["source"], d["count"]), ("zone_chains", 0))
+        self.assertIn("연퀘를 찾지 못했다", d["note"])
+        self.assertIsNone(BANNED.search(txt), BANNED.search(txt))
+
+    def test_error_sentences(self):
+        with self.assertRaises(LM.ToolError) as e:
+            self.zone_call({"name": "없는이름"})
+        self.assertIn("큐레이션 연퀘가 없습니다", str(e.exception))
+        self.assertIsNone(BANNED.search(str(e.exception)))
+        nodb = self.dir / "nochain.sqlite"
+        con = sqlite3.connect(nodb)
+        con.execute("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT)")
+        con.commit()
+        con.close()
+        srv2 = LM.LocalServer(nodb, "Alliance")
+        with self.assertRaises(LM.ToolError) as e2:
+            srv2._begin({"name": "x"})
+            srv2.local_chain({"name": "x"})
+        self.assertIn("큐레이션 연퀘 표가 없습니다", str(e2.exception))
+        self.assertIsNone(BANNED.search(str(e2.exception)))
+
+    def test_progress_basis_note(self):
+        d = TLC.TestLocalChain.chain(self, TLC.profile(done=[100], log=[{"id": 300, "title": "조각상 찾기"}]))
+        a = d["factions"]["Alliance"]
+        self.assertIn("연퀘 순서대로", a["progress_basis_note"])
+        self.assertIsNone(BANNED.search(a["progress_basis_note"]))
 
 
 @unittest.skipUnless(REAL.is_file(), "로컬 DB(data/db/local.sqlite 또는 WOWF_REAL_DB)가 없으면 건너뜀")

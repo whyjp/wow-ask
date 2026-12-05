@@ -331,7 +331,9 @@ class ScopeNoticeTest(unittest.TestCase):
                 self.assertEqual(h.count(_QUEST_8), 1, cid)
                 self.assertEqual(h.count(_QUEST_9), 1, cid)
                 self.assertEqual(h.count(_QUEST_10), 1, cid)
-                h = h.replace(_QUEST_8 + _QUEST_9 + _QUEST_10, "").replace("2) 연계: 연퀘는", "2) 연계: 체인은")     # 용어 통일(연퀘): 옛 낱말로 되돌리면 골든과 같다      # 8~10번 문장은 이어 붙어 있다. 셋을 빼면 골든과 같다(골든은 acquire 문장 추가와 앞 문장 단축 때 한 번 갱신)
+                # 용어 통일(연퀘): 옛 낱말로 되돌리면 골든과 같다
+                # 8~10번 문장은 이어 붙어 있다. 셋을 빼면 골든과 같다(골든은 acquire 문장 추가와 앞 문장 단축 때 한 번 갱신)
+                h = h.replace(_QUEST_8 + _QUEST_9 + _QUEST_10, "").replace("2) 연계: 연퀘는", "2) 연계: 체인은")
                 nq += 1
             if "growth" in p.categories:        # 지역 퀘스트 경험치 도구(local_zone_xp): 성장 하네스 끝 문장 하나. 빼면 변경 전과 같아야 한다
                 self.assertEqual(h.count(_GROWTH_XP), 1, cid)
