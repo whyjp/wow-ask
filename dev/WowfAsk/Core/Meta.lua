@@ -35,11 +35,111 @@ local function trim(s)
 end
 A.Trim = trim
 
--- 질문 텍스트 정리: 제어문자 제거, 한 줄, 200자
+-- 질문 텍스트 정리: 입력줄 링크를 이름 평문으로, 제어문자 제거, 한 줄, 200자.
+-- 전송(Q text), 질문 말풍선, 대화 제목, 미리보기, 전송 버튼 판단이 모두 이 함수를 거친다(이스케이프 코드가 서버로 가지 않는다)
 function A.CleanText(s)
-  s = tostring(s or "")
+  s = A.InputPlain(tostring(s or ""))
   s = string.gsub(s, "[%z\1-\31\127]", " ")   -- %c 는 로캘에 따라 UTF-8 바이트를 잡을 수 있어 명시 범위 사용
   return A.Utf8Truncate(trim(s), A.TEXT_MAX_CHARS)
+end
+
+---------------------------------------------------------------------------
+-- 입력줄 링크 (계약 40.5): 퀘스트 고르기가 입력줄에 넣는 하이퍼링크 `|cAARRGGBB|Hquest:<id>:<lv>|h[이름]|h|r`.
+-- 입력줄 원문(GetText)에는 이스케이프가 들어 있고, 질문 글자 수(0/200)와 전송 글은 링크를 이름 평문으로 바꾼 뒤의 것으로 센다.
+-- UI/QuestPicker.lua 가 없어도(TOC 미로드) 이 함수들은 있다(붙여 넣은 링크도 같은 규칙).
+---------------------------------------------------------------------------
+A.INPUT_RAW_MAX = 1000   -- 입력줄 SetMaxLetters(원문 상한, 이스케이프 포함). 질문 200자 상한은 A.InputRepair 가 평문 길이로 지킨다
+
+-- 원문 -> 평문: 링크는 대괄호 안 이름만 남기고, 나머지 색·링크 코드 조각(|c........, |r, |H...|h, |h)은 지운다.
+-- `||`(입력줄에 친 `|` 글자)는 그대로 둔다. 이름에는 `|` 가 없다(A.QuestPickerName 이 지운다).
+function A.InputPlain(s)
+  if type(s) ~= "string" then return "" end
+  if not string.find(s, "|", 1, true) then return s end
+  s = string.gsub(s, "||", "\1")
+  s = string.gsub(s, "|c%x%x%x%x%x%x%x%x|H[^|]*|h%[([^|]*)%]|h|r", "%1")
+  s = string.gsub(s, "|H[^|]*|h%[([^|]*)%]|h", "%1")
+  s = string.gsub(s, "|H[^|]*|h", "")
+  s = string.gsub(s, "|c%x%x%x%x%x%x%x%x", "")
+  s = string.gsub(s, "|[rh]", "")
+  return (string.gsub(s, "\1", "||"))
+end
+
+-- 평문 길이(문자 수): 입력줄 글자 수 표시와 200자 상한의 기준
+function A.InputPlainLen(s)
+  return A.Utf8Len(A.InputPlain(s))
+end
+
+-- 원문 안 링크 구간 목록 { {시작 바이트, 끝 바이트}, ... }: `|H...|h...|h` 와 바로 앞 `|c........`, 바로 뒤 `|r` 까지 한 덩어리
+function A.InputLinkSpans(s)
+  local out, i = {}, 1
+  if type(s) ~= "string" then return out end
+  while true do
+    local a, b = string.find(s, "|H[^|]*|h[^|]*|h", i)
+    if not a then break end
+    local isEsc = a > 1 and string.sub(s, a - 1, a - 1) == "|"   -- `||H` 는 친 글자
+    if not isEsc then
+      if a > 10 and string.find(string.sub(s, a - 10, a - 1), "^|c%x%x%x%x%x%x%x%x$") then a = a - 10 end
+      if string.sub(s, b + 1, b + 2) == "|r" then b = b + 2 end
+      out[#out + 1] = { a, b }
+    end
+    i = b + 1
+  end
+  return out
+end
+
+local function isCont(s, i)
+  local c = string.byte(s, i)
+  return c ~= nil and c >= 0x80 and c < 0xC0
+end
+
+-- 두 글의 공통 앞부분·뒷부분 바이트 수(UTF-8 글자 경계에 맞춤). p + q 는 짧은 글 길이를 넘지 않는다
+function A.TextDiff(a, b)
+  local la, lb = string.len(a), string.len(b)
+  local p = 0
+  while p < la and p < lb and string.byte(a, p + 1) == string.byte(b, p + 1) do p = p + 1 end
+  while p > 0 and (isCont(a, p + 1) or isCont(b, p + 1)) do p = p - 1 end
+  local q, lim = 0, math.min(la, lb) - p
+  while q < lim and string.byte(a, la - q) == string.byte(b, lb - q) do q = q + 1 end
+  while q > 0 and isCont(a, la - q + 1) do q = q - 1 end
+  return p, q
+end
+
+-- 입력줄 정리(OnTextChanged 마다 직전 글 prev 와 지금 글 cur 를 비교). 고칠 것이 없으면 nil, 있으면 새 글과 새 커서(문자 수).
+-- (1) 링크 일부만 지워졌으면(백스페이스, Delete, 선택 지우기, 붙여 넣어 바꾸기) 그 링크 전체를 지운다. 커서는 지운 자리.
+-- (2) 링크 안쪽에 글이 들어갔으면 그 글을 링크 바로 뒤로 옮긴다.
+-- (3) 평문 길이가 maxChars 를 넘게 늘었으면 새로 들어간 글을 남는 칸만큼 자르고, 링크 조각이 섞였거나 자를 수 없으면 직전 글로 되돌린다.
+-- 클라이언트가 링크를 한 번에 지우면(잔해 없음) (1)(2)는 할 일이 없다. 순수 함수.
+function A.InputRepair(prev, cur, maxChars)
+  prev = type(prev) == "string" and prev or ""
+  cur = type(cur) == "string" and cur or ""
+  if prev == cur then return nil end
+  local p, q = A.TextDiff(prev, cur)
+  local rs, re = p + 1, string.len(prev) - q          -- prev 에서 빠진 바이트 구간(re < rs 면 빈 구간: 끼워 넣기만)
+  local ins = string.sub(cur, p + 1, string.len(cur) - q)
+  local changed = false
+  for _, sp in ipairs(A.InputLinkSpans(prev)) do
+    local s, e = sp[1], sp[2]
+    if re >= rs then
+      if rs <= e and re >= s and not (rs <= s and re >= e) then
+        rs, re, changed = math.min(rs, s), math.max(re, e), true
+      end
+    elseif s <= p and p < e then                       -- 링크 안쪽에 끼워 넣음: 링크 뒤로
+      rs, re, changed = e + 1, e, true
+    end
+  end
+  local head, tail = string.sub(prev, 1, rs - 1), string.sub(prev, re + 1)
+  local out = changed and (head .. ins .. tail) or cur
+  if maxChars then
+    local n = A.InputPlainLen(out)
+    if n > maxChars and n > A.InputPlainLen(prev) then
+      local room = maxChars - A.InputPlainLen(head .. tail)
+      if room > 0 and not string.find(ins, "|", 1, true) then ins = A.Utf8Truncate(ins, room) else ins = "" end
+      out, changed = head .. ins .. tail, true
+      if A.InputPlainLen(out) > maxChars then return prev, A.Utf8Len(string.sub(prev, 1, p)) end
+    end
+  end
+  if not changed or out == cur then return nil end
+  return out, A.Utf8Len(head .. ins)
 end
 
 ---------------------------------------------------------------------------

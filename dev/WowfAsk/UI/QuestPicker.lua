@@ -7,7 +7,8 @@ local FONT_SMALL, WHITE, SHIELD_TOP, PAD, Y_INPUT, ROW_INPUT, C = K.FONT_SMALL, 
 
 ---------------------------------------------------------------------------
 -- 퀘스트 고르기 (계약 40절): 캐릭터가 지금 퀘스트 일지에 가진 퀘스트를 일지의 지역 헤더별로 묶어 보여 주고,
--- 하나를 누르면 입력줄 커서 위치에 그 퀘스트의 이름(일지에 보이는 현지화 이름)을 넣는다. 전송은 하지 않는다.
+-- 줄은 `[레벨] 이름` 을 내 레벨 대비 난이도 색으로 칠한다(40.5). 하나를 누르면 입력줄 커서 위치에 그 퀘스트의 링크
+-- (이름은 일지에 보이는 현지화 이름)를 넣는다. 전송은 하지 않는다. 전송 글에서는 링크가 이름 평문이 된다(Core/Meta.lua 의 A.InputPlain).
 -- 일지는 팝업을 열 때만 읽는다(A.QuestLogRecords, State/State.lua 의 상태 수집과 같은 읽기 경로). 이벤트 구독·폴링 없음.
 ---------------------------------------------------------------------------
 A.QBTN_W, A.QBTN_GAP = 64, 6      -- 입력줄 왼쪽 `퀘스트` 버튼 폭, 입력 칸과의 간격
@@ -30,7 +31,7 @@ function A.QuestPickerName(title)
   return s
 end
 
--- 일지 레코드({ id, lv, done, zone, title, obj } 목록) -> 지역 묶음 목록 { { zone, current, items = { { name, done } } } }
+-- 일지 레코드({ id, lv, done, zone, title, obj } 목록) -> 지역 묶음 목록 { { zone, current, items = { { name, done, id, lv } } } }
 -- 순서는 일지 순서. 지금 있는 지역(curZone)과 이름이 같은 묶음은 맨 앞으로 올린다. 헤더 없는 퀘스트의 묶음 이름은 "".
 function A.QuestPickerGroups(records, curZone)
   local groups, byZone = {}, {}
@@ -44,7 +45,7 @@ function A.QuestPickerGroups(records, curZone)
         byZone[z] = g
         groups[#groups + 1] = g
       end
-      g.items[#g.items + 1] = { name = name, done = (r[3] == 1) }
+      g.items[#g.items + 1] = { name = name, done = (r[3] == 1), id = r[1], lv = r[2] }
     end
   end
   for i, g in ipairs(groups) do
@@ -57,7 +58,8 @@ function A.QuestPickerGroups(records, curZone)
   return groups
 end
 
--- 입력줄 텍스트와 커서 위치(문자 수, 0 = 맨 앞)에 이름을 끼운 새 텍스트와 새 커서 위치. 글자수 상한(maxChars)을 넘으면 nil.
+-- 입력줄 원문과 커서 위치(원문 문자 수, 0 = 맨 앞)에 넣을 글(퀘스트 링크 또는 이름)을 끼운 새 원문과 새 커서 위치. 상한을 넘으면 nil.
+-- 상한(maxChars)은 평문 길이(A.InputPlainLen: 링크는 이름 글자 수)로 센다. 커서가 링크 안쪽이면 그 링크 뒤로 옮긴다.
 -- 앞 글자가 공백이 아니면 앞에 공백, 뒤 글자가 공백이 아니거나 뒤가 비었으면 뒤에 공백(이어서 문장을 쓸 수 있게).
 -- 공백까지 넣으면 상한을 넘고 이름만 들어가면 상한 안이면 뒤 공백만 뺀다. 커서 위치를 읽지 못했거나 범위 밖이면 맨 끝에 붙인다.
 function A.QuestPickerCompose(text, pos, name, maxChars)
@@ -67,17 +69,113 @@ function A.QuestPickerCompose(text, pos, name, maxChars)
   if type(pos) ~= "number" or pos ~= pos or pos < 0 or pos > len then pos = len end
   pos = math.floor(pos)
   local before = A.Utf8Truncate(text, pos)
+  local cut = string.len(before)
+  for _, sp in ipairs(A.InputLinkSpans(text)) do
+    if sp[1] <= cut and cut < sp[2] then before = string.sub(text, 1, sp[2]); pos = A.Utf8Len(before) end
+  end
   local after = string.sub(text, string.len(before) + 1)
   local pre = (before ~= "" and not string.find(before, "%s$")) and " " or ""
   local post = string.find(after, "^%s") and "" or " "
   local cands = { pre .. name .. post }
   if post ~= "" then cands[2] = pre .. name end
   for _, ins in ipairs(cands) do
-    if len + A.Utf8Len(ins) <= maxChars then
-      return before .. ins .. after, pos + A.Utf8Len(ins)
+    local new = before .. ins .. after
+    if A.InputPlainLen(new) <= maxChars then
+      return new, pos + A.Utf8Len(ins)
     end
   end
   return nil
+end
+
+---------------------------------------------------------------------------
+-- 레벨과 난이도 색 (계약 40.5)
+---------------------------------------------------------------------------
+-- 녹색 범위 근사(클래식 회색 레벨 표): 내 레벨 5 이하 = 회색 없음, 6~39 = 레벨 - 내림(레벨/10) - 5 이하가 회색,
+-- 40~59 = 레벨 - 내림(레벨/5) - 1 이하, 60 이상 = 레벨 - 9 이하. 녹색 범위 = 내 레벨 - 회색 상한 - 1 [미검증: Forever 값과 같은지]
+function A.QuestGreenRange(plv)
+  if type(plv) ~= "number" or plv < 1 then return 0 end
+  local gray
+  if plv <= 5 then gray = 0
+  elseif plv <= 39 then gray = plv - math.floor(plv / 10) - 5
+  elseif plv <= 59 then gray = plv - math.floor(plv / 5) - 1
+  else gray = plv - 9 end
+  return plv - gray - 1
+end
+
+-- 퀘스트 레벨(qlv)과 내 레벨(plv) -> 난이도 키(Theme.SEMANTIC.questDiff). 0 이하·숫자 아님(가변·특수 레벨)이면 nil. 순수 함수.
+-- 레벨 차 d = qlv - plv: d >= 5 impossible(빨강), d >= 3 verydifficult(주황), d >= -2 difficult(노랑),
+-- -d <= green standard(초록), 그 밖 trivial(회색). 게임 FrameXML 의 GetQuestDifficultyColor 와 같은 구간이다.
+function A.QuestDiffKey(qlv, plv, green)
+  if type(qlv) ~= "number" or qlv ~= qlv or qlv <= 0 or type(plv) ~= "number" or plv <= 0 then return nil end
+  local d = qlv - plv
+  if d >= 5 then return "impossible" end
+  if d >= 3 then return "verydifficult" end
+  if d >= -2 then return "difficult" end
+  if type(green) ~= "number" or green < 0 then green = A.QuestGreenRange(plv) end
+  if -d <= green then return "standard" end
+  return "trivial"
+end
+
+local ENUM_DIFF = { Trivial = "trivial", Easy = "standard", Fair = "difficult", Difficult = "verydifficult", Impossible = "impossible" }
+
+-- 클라이언트가 퀘스트 ID 로 주는 난이도(Forever: C_PlayerInfo.GetContentDifficultyQuestForPlayer, 퀘스트 자료가 캐시에 있을 때만) -> 키 또는 nil
+local function diffById(id)
+  if type(id) ~= "number" or id <= 0 then return nil end
+  if type(A.Lookup("C_PlayerInfo.GetContentDifficultyQuestForPlayer")) ~= "function" then return nil end
+  local okH, have = A.CallG("HaveQuestData", id)
+  if not (okH and have) then return nil end                    -- 캐시에 없으면 Fair 로 나올 수 있다(Questie 주석)
+  local ok, v = A.CallP("C_PlayerInfo.GetContentDifficultyQuestForPlayer", id)
+  local enum = A.Lookup("Enum.RelativeContentDifficulty")
+  if not ok or type(v) ~= "number" or type(enum) ~= "table" then return nil end
+  for name, key in pairs(ENUM_DIFF) do
+    if A.Field(enum, name) == v then return key end
+  end
+  return nil
+end
+
+-- 퀘스트 한 줄의 난이도 색 { r, g, b } 와 "ffrrggbb"(|c 용). 레벨이 0 이하(가변·특수)면 nil.
+-- 순서: (1) 퀘스트 ID 난이도 API, (2) GetQuestDifficultyColor(레벨)(게임 FrameXML, 표 { r, g, b }), (3) A.QuestDiffKey 폴백
+-- (녹색 범위는 C_QuestLog.GetTrivialRange, 없으면 A.QuestGreenRange). (1)과 (3)은 Theme.SEMANTIC.questDiff 색을 쓴다.
+function A.QuestDiffColor(lv, id)
+  if type(lv) ~= "number" or lv <= 0 then return nil end
+  local T = A.Theme
+  local function fromKey(key)
+    local hex = key and T and T.SEMANTIC.questDiff[key]
+    local c = hex and T.Parse(hex)
+    if not c then return nil end
+    return { c[1], c[2], c[3] }, T.Esc(hex)
+  end
+  local c, esc = fromKey(diffById(id))
+  if c then return c, esc end
+  local okC, t = A.CallG("GetQuestDifficultyColor", lv)
+  local r, g, b = A.Field(t, "r"), A.Field(t, "g"), A.Field(t, "b")
+  if okC and type(r) == "number" and type(g) == "number" and type(b) == "number" then
+    local function h(x) return string.format("%02x", math.floor(math.max(0, math.min(1, x)) * 255 + 0.5)) end
+    return { r, g, b }, "ff" .. h(r) .. h(g) .. h(b)
+  end
+  local okL, plv = A.CallG("UnitLevel", "player")
+  local okG, green = A.CallP("C_QuestLog.GetTrivialRange")
+  return fromKey(A.QuestDiffKey(lv, okL and plv or nil, okG and green or nil))
+end
+
+-- 입력줄에 넣을 퀘스트 링크: |c<색>|Hquest:<id>:<레벨>|h[<이름>]|h|r (게임 표준 퀘스트 링크 형식). ID 가 없으면 nil(이름 평문으로 넣는다).
+-- 색이 없으면(레벨 0 이하) 답의 퀘스트 참조 색(Theme.SEMANTIC.ref.q). 순수 함수.
+function A.QuestLinkMake(id, lv, name, esc)
+  if type(id) ~= "number" or id <= 0 or id ~= math.floor(id) or type(name) ~= "string" or name == "" then return nil end
+  if string.find(name, "|", 1, true) then return nil end
+  lv = (type(lv) == "number" and lv == lv) and math.floor(lv) or 0
+  if type(esc) ~= "string" or not string.find(esc, "^%x%x%x%x%x%x%x%x$") then
+    esc = (A.Theme and A.Theme.Esc(A.Theme.SEMANTIC.ref.q)) or "ffffd100"
+  end
+  return "|c" .. esc .. "|Hquest:" .. id .. ":" .. lv .. "|h[" .. name .. "]|h|r"
+end
+
+-- 팝업 줄 글자: 레벨이 있으면 `[28] 이름`(일지·Questie 와 같은 앞 표기, 긴 이름이 잘려도 레벨은 보인다), 완료면 끝에 `  (완료)`
+function A.QuestPickerLabel(item)
+  local s = item.name
+  if type(item.lv) == "number" and item.lv > 0 then s = "[" .. math.floor(item.lv) .. "] " .. s end
+  if item.done then s = s .. "  (완료)" end
+  return s
 end
 
 ---------------------------------------------------------------------------
@@ -91,24 +189,37 @@ local function cursorPos()
   return nil
 end
 
--- 이름을 입력줄 커서 위치에 넣고 입력줄에 포커스를 돌려준다(전송은 하지 않는다). 반환: 넣었는지
--- 선택 영역이 있어도 대체하지 않는다: 글을 통째로 다시 써서(SetText) 선택이 풀리고, 읽은 커서 위치에 이름을 끼운다.
-function A.QuestPickerInsert(name)
+-- 선택(블록) 풀기: InputBoxTemplate 은 포커스를 얻을 때 글 전체를 선택한다(OnEditFocusGained). 그대로 두면 다음 글자가 글 전체를 덮어쓴다.
+local function clearHighlight(input)
+  call(input, "HighlightText", 0, 0)
+end
+
+-- 퀘스트(팝업 줄 항목 { name, id, lv, esc } 또는 이름 문자열)를 입력줄 커서 위치에 넣고 입력줄에 포커스를 돌려준다(전송은 하지 않는다). 반환: 넣었는지
+-- ID 가 있으면 퀘스트 링크(색 있는 한 덩어리), 없으면 이름 평문. 선택 영역이 있어도 대체하지 않는다: 글을 통째로 다시 써서(SetText) 선택이 풀리고,
+-- 읽은 커서 위치에 끼운다. 삽입 뒤 선택을 풀고 커서는 넣은 글(링크 + 뒤 공백) 바로 뒤.
+function A.QuestPickerInsert(q)
   local input = U.input
+  local name = type(q) == "table" and q.name or q
   if not input or type(name) ~= "string" then return false end
+  local ins = type(q) == "table" and A.QuestLinkMake(q.id, q.lv, name, q.esc) or name
   local text = A.InputText()
   -- 팝업을 열 때 읽어 둔 커서 위치: 열린 동안 글이 안 바뀌었으면 그 값(버튼을 눌러 포커스가 풀린 클라이언트에서 위치가 바뀌었을 수 있다 [미검증])
   local pos = (U.qpText == text and U.qpPos ~= nil) and U.qpPos or cursorPos()
-  local new, newPos = A.QuestPickerCompose(text, pos, name, A.TEXT_MAX_CHARS)
+  local new, newPos = A.QuestPickerCompose(text, pos, ins, A.TEXT_MAX_CHARS)
   A.CloseQuestPicker()
   if not new then
-    if not U.ghost then call(input, "SetFocus") end
+    if not U.ghost then call(input, "SetFocus"); clearHighlight(input) end
     A.Notice("입력줄이 가득 차서 퀘스트 이름을 넣지 못했습니다 (최대 " .. A.TEXT_MAX_CHARS .. "자)")
     return false
   end
   call(input, "SetText", new)
-  if not U.ghost then call(input, "SetFocus") end   -- 포커스가 없으면 다음 글자가 게임 키 입력으로 간다
-  -- 맨 끝에 넣었으면 SetText 가 커서를 끝에 두므로 위치를 따로 정하지 않는다(커서 단위를 몰라도 이어서 쓰는 글이 이름 뒤에 붙는다)
+  if not U.ghost then
+    call(input, "SetFocus")   -- 포커스가 없으면 다음 글자가 게임 키 입력으로 간다
+    clearHighlight(input)
+    -- 포커스 처리기가 한 프레임 늦게 선택하는 클라이언트 대비: 글이 그대로면 다음 프레임에 한 번 더 푼다 [미검증]
+    A.After(0, function() if A.InputText() == new then clearHighlight(input) end end)
+  end
+  -- 맨 끝에 넣었으면 SetText 가 커서를 끝에 두므로 위치를 따로 정하지 않는다(커서 단위를 몰라도 이어서 쓰는 글이 넣은 글 뒤에 붙는다)
   if newPos < A.Utf8Len(new) then call(input, "SetCursorPosition", newPos) end
   return true
 end
@@ -158,8 +269,8 @@ local function paintRow(r, item)
   r.item = item
   show(r.frame, true)
   if item.kind == "quest" then
-    call(r.text, "SetText", item.done and (item.name .. "  (완료)") or item.name)
-    local c = item.done and C.dim or C.text
+    call(r.text, "SetText", A.QuestPickerLabel(item))
+    local c = item.color or C.text   -- 난이도 색(레벨 0 이하면 기본 글자색). 완료 줄도 난이도 색, `(완료)` 로 구분
     call(r.text, "SetTextColor", c[1], c[2], c[3])
     call(r.text, "SetPoint", "LEFT", r.frame, "LEFT", 14, 0)
     call(r.text, "SetWidth", POP_W - 2 * POP_PAD - 14 - 6)
@@ -188,7 +299,7 @@ local function ensureRow(i)
   r.text = makeText(row, FONT_SMALL, "text")
   call(r.text, "SetWordWrap", false)
   call(row, "SetScript", "OnClick", function()
-    if r.item and r.item.kind == "quest" then A.QuestPickerInsert(r.item.name) end
+    if r.item and r.item.kind == "quest" then A.QuestPickerInsert(r.item) end
   end)
   call(row, "SetScript", "OnEnter", function(self)
     if r.item and r.item.kind == "quest" then call(self, "SetBackdropColor", C.sel[1], C.sel[2], C.sel[3], C.sel[4] or 1) end
@@ -304,7 +415,8 @@ function A.OpenQuestPicker()
   for _, g in ipairs(groups) do
     items[#items + 1] = { kind = "head", zone = (g.zone ~= "" and g.zone or "기타") .. (g.current and "  · 현재 지역" or ""), current = g.current }
     for _, q in ipairs(g.items) do
-      items[#items + 1] = { kind = "quest", name = q.name, done = q.done }
+      local color, esc = A.QuestDiffColor(q.lv, q.id)   -- 열 때 한 번 정한다(팝업이 열린 동안 레벨이 올라도 다음에 열 때 반영)
+      items[#items + 1] = { kind = "quest", name = q.name, done = q.done, id = q.id, lv = q.lv, color = color, esc = esc }
       count = count + 1
     end
   end
@@ -341,7 +453,7 @@ function A.BuildQuestButton(f)
     if tt then
       call(tt, "SetOwner", self, "ANCHOR_TOP")
       call(tt, "SetText", "진행 중인 퀘스트 고르기")
-      call(tt, "AddLine", "지역별로 묶인 퀘스트 중 하나를 고르면 입력줄 커서 위치에 정확한 이름이 들어갑니다. 전송은 하지 않습니다.", 1, 1, 1, true)
+      call(tt, "AddLine", "지역별로 묶인 퀘스트 중 하나를 고르면 입력줄 커서 위치에 퀘스트 링크가 들어갑니다. 백스페이스 한 번에 링크 전체가 지워집니다. 전송은 하지 않습니다.", 1, 1, 1, true)
       call(tt, "Show")
     end
   end)
