@@ -111,7 +111,7 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 - **높이**: 줄 22. 창 높이에서 입력 줄·제목 줄을 뺀 만큼(최소 3줄)만 보이고 넘치면 휠로 넘긴다(`휠로 넘기기`). 기본 창 26줄, 최소 창 약 17줄.
 - **닫기**: 줄 선택, 바깥 클릭(창 전체를 덮는 투명 받이), 버튼 다시 누름, ESC(입력줄 포커스 중이면 입력줄 `OnEscapePressed` 가 팝업만 닫는다. 포커스가 없으면 팝업이 열린 동안만 메인 창을 `UISpecialFrames` 에서 빼서 ESC 한 번에 팝업만 닫고, 닫히면 다음 프레임에 되돌린다), 설정 창·삭제 확인 팝업 열림, 투명 모드 켜짐(버튼도 숨음), 창 닫힘.
 - 새 층 `picker`(DIALOG 46: 받이 +0, 팝업 +1, 줄 +2), 색은 `Theme` 토큰만(`panelBg`, `border`, `title`, `text`, `dim`, `accent`, `sel`, `SEMANTIC.questDiff`). 설정 탭 옵션은 없다(항상 표시).
-- TOC 에 `UI/QuestPicker.lua` 가 선언돼 있어 게임에서 `/reload` 만으로는 로드되지 않는다(클라이언트 재시작 필요). 파일이 로드되지 않아도 창은 만들어지고 `퀘스트` 버튼과 팝업만 빠진다(`Window.lua` 의 `qpCall`). 레벨·색·링크·백스페이스는 기존 파일만 고쳤으므로 `/reload` 로 반영된다.
+- TOC 에 `UI/QuestPicker.lua` 가 선언돼 있어 게임에서 `/reload` 만으로는 로드되지 않는다(클라이언트 재시작 필요). 파일이 로드되지 않아도 창은 만들어지고 `퀘스트` 버튼과 팝업만 빠진다(`Window.lua` 의 `qpCall`). 레벨·색·링크·백스페이스는 TOC 에 새 파일이 없어 `/reload` 로 반영된다.
 - 시험: `python -X utf8 dev/WowfAsk/tests/run_tests.py --only quest_picker`, `--only quest_tag`(난이도 구간, 링크 문자열, 평문 변환, 정리 함수, 200자, 전송 글). 게임 안 동작(입력줄 포커스, 커서 위치 단위, ESC, 입력줄의 링크 그리기, 클라이언트의 링크 백스페이스)은 `[미검증: 게임 내 확인 전]`, 확인 항목은 계약 40.4절과 40.5절.
 
 ## v13.16 설정 > 정보, 설치 탭 (계약 41절) — 새 파일 `Core/Info.lua`, `UI/InfoTab.lua`, `UI/GuideTab.lua`

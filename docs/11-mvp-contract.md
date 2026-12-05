@@ -1529,7 +1529,7 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 
 - 새 파일 `UI/QuestPicker.lua`(`A.QuestPickerName`, `A.QuestPickerGroups`, `A.QuestPickerCompose`, `A.QuestPickerInsert`, `A.QuestPickerLabel`, `A.QuestGreenRange`, `A.QuestDiffKey`, `A.QuestDiffColor`, `A.QuestLinkMake`, `A.OpenQuestPicker`, `A.CloseQuestPicker`, `A.ToggleQuestPicker`, `A.RefreshQuestPicker`, `A.LayoutQuestPicker`, `A.BuildQuestButton`). TOC 에서 `UI\Threads.lua` 뒤, `Core\Main.lua` 앞. **TOC 에 선언된 파일이라 게임에서 `/reload` 만으로는 로드되지 않는다. 클라이언트를 다시 시작한다.** 파일이 로드되지 않아도 창은 만들어지고 `퀘스트` 버튼과 팝업만 빠진다(`Window.lua` 의 `qpCall`, 입력 칸 폭 계산은 버튼 폭을 0 으로 본다).
 - 새 층 `picker`(`DIALOG`, level 46): 받이 +0, 팝업 +1, 줄 +2. `grip`(44) 위, `header`(50) 아래라 제목 줄은 팝업이 열려도 눌린다. 팝업을 열 때 `A.ReapplyZ()` 를 부른다.
-- 입력줄 링크의 평문 변환과 정리는 `Core/Meta.lua`(`A.InputPlain`, `A.InputPlainLen`, `A.InputLinkSpans`, `A.TextDiff`, `A.InputRepair`, `A.INPUT_RAW_MAX`)에 있고, 입력줄 `OnTextChanged` 는 `UI/Window.lua` 의 `A.OnInputTextChanged` 다. QuestPicker.lua 가 로드되지 않아도 이 경로는 동작한다. 링크 기능은 새 파일 없이 기존 파일만 고쳤으므로 게임에서 `/reload` 로 반영된다.
+- 입력줄 링크의 평문 변환과 정리는 `Core/Meta.lua`(`A.InputPlain`, `A.InputPlainLen`, `A.InputLinkSpans`, `A.TextDiff`, `A.InputRepair`, `A.INPUT_RAW_MAX`)에 있고, 입력줄 `OnTextChanged` 는 `UI/Window.lua` 의 `A.OnInputTextChanged` 다. QuestPicker.lua 가 로드되지 않아도 이 경로는 동작한다. 레벨·색·링크·정리 함수는 TOC 에 새 파일이 없어 게임에서 `/reload` 로 반영된다.
 - 색과 글꼴은 `Core/Theme.lua` 토큰(`panelBg`, `border`, `title`, `text`, `dim`, `accent`, `sel`, 난이도 색 `SEMANTIC.questDiff`)과 `Kit.makeText`/`makeButton` 만 쓴다. 새 하드코딩 색이 없고 종족 색이 바뀌면 같이 바뀐다(버튼은 `skin` 이 칠한다).
 - 서비스(`tools/wowf_ask`)와 슬롯 프로토콜은 바뀌지 않는다.
 
