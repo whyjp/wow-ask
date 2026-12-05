@@ -33,6 +33,7 @@ from slots import WINDOW, SlotStore, N_SLOTS  # noqa: E402
 import circuit  # noqa: E402
 import rpc_bridge  # noqa: E402
 import autolink  # noqa: E402
+import term_yeonque  # noqa: E402  (용어 '연퀘' 결정적 후처리, docs/14 40절)
 import attribution  # noqa: E402  (출처 하단 표시: 도구 결과에 Leatrix 값이 있을 때만)
 import memory  # noqa: E402  (계약 26 L1 스레드 메모리)
 import retention as retention_mod  # noqa: E402  (계약 26.4 보관 정리)
@@ -2768,7 +2769,15 @@ class AskService:
             self._say(f"오류: 자동 링크 실패 ({type(e).__name__})", level="warn")
         if koKR:     # ref 가 한국어 이름을 갖게 된 자리의 '(한국어 이름 미확인)' 병기를 지운다(도구는 로컬 DB 만 본다)
             res = self._drop_ko_missing(res)
-        return res if koKR else strip_ko(res)
+        return self._term_yeonque(res if koKR else strip_ko(res), q.get("text"))
+
+    def _term_yeonque(self, res, question=""):
+        """용어 '연퀘' 후처리(docs/14 40절): 모델이 쓴 연작·체인 퀘스트를 연퀘로. 순수 함수이지만 실패해도 답은 그대로 둔다."""
+        try:
+            return term_yeonque.normalize_res(res, question)
+        except Exception as e:
+            self._say(f"오류: 용어 후처리 실패 ({type(e).__name__})", level="warn")
+            return res
 
     def _drop_ko_missing(self, res: dict) -> dict:
         """autolink.drop_ko_missing 을 안전하게: 후처리가 실패해도 답은 그대로 둔다(res 는 실패 시 바뀌지 않는다)."""
@@ -2953,7 +2962,11 @@ class AskService:
         ok = bool(res.get("ok"))
         rec = {"status": "ok" if ok else "error", "qid": qid, "intent": intent,
                "cached": cached, "t": int(time.time()), "ms": ms}
-        if ok:
+        if ok:   # 슬롯·기록·대화 기억에 들어가기 전 마지막 확정: 캐시 적중(예전 캐시 항목)과 확인된 사실 폴백처럼 _finalize 를 거치지 않은 답도 여기서 거른다
+            qtext = (self._recs.get(qid) or {}).get("question", "")
+            res = self._term_yeonque(res, qtext)
+            if answers:
+                self._term_yeonque({"answers": answers}, qtext)
             rec.update(lines=list(res["lines"]), src=res.get("src", ""), conf=res.get("conf", "low"))
             if res.get("salvaged"):
                 rec["salvaged"] = True
