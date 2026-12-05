@@ -32,6 +32,7 @@ MAX_NAME = 100
 HANGUL = re.compile("[가-힣]")
 _HANGUL_BLOCKS = ((0x1100, 0x11FF), (0x3130, 0x318F), (0xA960, 0xA97F), (0xAC00, 0xD7A3), (0xD7B0, 0xD7FF))
 _ID = re.compile(r"[0-9]+")
+MAX_ID_DIGITS = 10                                           # NPC id 는 32비트 정수. 더 긴 숫자 키는 int() 변환 한계(4,300자리)·SQLite 정수 범위 밖이라 버린다
 FILLS_SCHEMA = ("CREATE TABLE IF NOT EXISTS value_fills(table_name TEXT NOT NULL, row_id INTEGER NOT NULL, field TEXT NOT NULL, "
                 "final_value TEXT, source TEXT, policy_id TEXT NOT NULL, build_id TEXT)")
 PREV_SCHEMA = "CREATE TABLE IF NOT EXISTS client_wdb_prev(npc_id INTEGER PRIMARY KEY, name_ko TEXT, ko_source TEXT)"
@@ -134,9 +135,12 @@ def read_sidecar(path: Path, strict: bool = True) -> dict:
         if strict:
             raise WdbError(f"사이드카를 읽지 못함({p.name}): {str(ex)[:80]}") from None
         return {"_meta": {"source": SOURCE}, "names": {}, "error": str(ex)[:80]}
-    out, dup = {}, 0
+    out, dup, long_keys = {}, 0, 0
     for k, v in names.items():
         if not (isinstance(k, str) and _ID.fullmatch(k) and isinstance(v, dict)):   # ASCII 숫자만(전각·위 첨자 숫자 거부)
+            continue
+        if len(k) > MAX_ID_DIGITS:                              # int("9"*5000) 은 ValueError 라 변환 전에 거른다
+            long_keys += 1
             continue
         st, name = clean_name(v.get("name"))
         if st not in ("ok", "mixed"):
@@ -149,7 +153,7 @@ def read_sidecar(path: Path, strict: bool = True) -> dict:
         out[key] = {"name": name, "build": b if isinstance(b, int) and not isinstance(b, bool) else None,
                     "seen": v.get("seen") if isinstance(v.get("seen"), str) else None}
     meta = d.get("_meta") if isinstance(d.get("_meta"), dict) else {}
-    return {"_meta": dict(meta, source=SOURCE), "names": out, "duplicate_ids": dup}
+    return {"_meta": dict(meta, source=SOURCE), "names": out, "duplicate_ids": dup, "long_keys": long_keys}
 
 
 def harvest(sidecar: Path, game_root=None, now=None, log=print) -> dict:
@@ -173,6 +177,7 @@ def harvest(sidecar: Path, game_root=None, now=None, log=print) -> dict:
             continue
         side["names"][str(rid)] = {"name": name, "build": parsed["build"], "seen": day}
     side.pop("duplicate_ids", None)
+    side.pop("long_keys", None)
     side["_meta"].update({"build": parsed["build"], "harvested_at": day, "locale": parsed["locale"]})
     side["names"] = dict(sorted(side["names"].items(), key=lambda kv: int(kv[0])))
     Path(sidecar).parent.mkdir(parents=True, exist_ok=True)

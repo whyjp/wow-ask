@@ -218,6 +218,22 @@ class HarvestApplyTest(unittest.TestCase):
         self.assertEqual(r["filled"], 1)
         self.assertEqual(dict((i, n) for i, n, _ in dump(self.db)["npcs"])[1], "앞 0 이름")
 
+    def test_sidecar_long_numeric_key_is_dropped_not_crash(self):
+        """4,300자리를 넘는 숫자 키는 int() 가 ValueError 를 낸다. 항목만 버리고 센다(strict 든 아니든)."""
+        self.write_side({"names": {"9" * 5000: {"name": "가"}, "1" * 11: {"name": "나"}, "0000000001": {"name": "앞 0"},
+                                   "1": {"name": "같은 id"}}})
+        for strict in (True, False):
+            side = CW.read_sidecar(self.side, strict=strict)
+            self.assertEqual(list(side["names"]), ["1"])
+            self.assertEqual(side["long_keys"], 2)
+            self.assertEqual(side["duplicate_ids"], 1)
+        self.assertEqual(CW.apply(self.db, None, strict=True, **QUIET)["filled"], 1)
+        self.write_cache([record(2, "새 이름")])
+        CW.harvest(self.side, self.root, now="2026-12-05", **QUIET)           # --npc-names 도 트레이스백 없이
+        saved = json.loads(self.side.read_text(encoding="utf-8"))
+        self.assertEqual(sorted(saved["names"], key=int), ["1", "2"])
+        self.assertNotIn("long_keys", saved)
+
     def test_sidecar_names_not_object(self):
         for bad in ([1], "x", None, 3):
             self.write_side({"names": bad})
