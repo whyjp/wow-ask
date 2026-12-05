@@ -32,6 +32,9 @@ INFO_LUA = REPO_ROOT / "dev" / "WowfAsk" / "Core" / "Info.lua"
 MAX_FILE_BYTES = 25 * 1024 * 1024
 WARN_TOTAL_BYTES = 10 * 1024 * 1024
 TEXT_SUFFIXES = {".html", ".htm", ".css", ".js", ".svg", ".txt", ".json", ".xml", ".md"}
+# 공개해도 되는 파일만 허용한다(실수로 들어간 DB, 메모, 환경 파일, 로그가 그대로 공개되는 일을 막는다).
+ALLOWED_SUFFIXES = {".html", ".css", ".js", ".svg", ".png", ".webp"}
+ALLOWED_NAMES = {".nojekyll", "OFL.txt"}   # 확장자가 없거나 .txt 인 파일은 이 두 개만(OFL.txt 는 사이트 루트에서만)
 
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
 HOME_PATH_RE = re.compile(r"(?i)(?:[A-Z]:[\\/]+Users[\\/]+|/Users/[^/\s]+/|/home/[^/\s]+/)")
@@ -240,6 +243,9 @@ def check_site(site_dir, lua_path=None):
         if size > MAX_FILE_BYTES:
             errors.append(f"{rel}: 파일이 너무 크다({size} 바이트)")
         suffix = p.suffix.lower()
+        if rel not in ALLOWED_NAMES and suffix not in ALLOWED_SUFFIXES:
+            errors.append(f"{rel}: 공개 허용 목록에 없는 파일이다(허용: {', '.join(sorted(ALLOWED_SUFFIXES))}, {', '.join(sorted(ALLOWED_NAMES))})")
+            continue
         if suffix in (".html", ".htm"):
             page_texts[rel] = check_page(site_dir, rel, errors, warnings)
         elif suffix == ".css":
@@ -257,6 +263,20 @@ def check_site(site_dir, lua_path=None):
                 errors.append(f"{rel}: 이메일 평문이 들어 있다(스팸 수집 방지: 스크립트로 조립한다)")
             if HOME_PATH_RE.search(body):
                 errors.append(f"{rel}: 사용자 홈 경로가 들어 있다")
+    # 어떤 페이지, 스타일, 스크립트에서도 쓰이지 않는 파일(고아)은 공개하지 않는다.
+    corpus = ""
+    for p in files:
+        if p.suffix.lower() in (".html", ".css", ".js"):
+            try:
+                corpus += p.read_text(encoding="utf-8") + chr(10)
+            except UnicodeDecodeError:
+                pass
+    for p in files:
+        rel = p.relative_to(site_dir).as_posix()
+        if rel in (".nojekyll", "index.html") or p.suffix.lower() in (".html", ".htm"):
+            continue
+        if p.name not in corpus:
+            errors.append(f"{rel}: 어떤 페이지, 스타일, 스크립트에서도 쓰이지 않는 파일이다(고아 파일)")
     if total > WARN_TOTAL_BYTES:
         warnings.append(f"합계 크기가 크다: {total} 바이트")
     if lua_path is not None and Path(lua_path).is_file() and "index.html" in page_texts:

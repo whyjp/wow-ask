@@ -61,6 +61,30 @@ class SiteCase(unittest.TestCase):
         self.assertEqual(len(files), 5)
         self.assertGreater(total, 0)
 
+    def test_leaked_files_rejected(self):
+        """DB, Lua 메모, 환경 파일, 대화 기록 같은 파일이 site/ 에 들어오면 허용 목록 위반으로 막는다."""
+        for rel, data in (("leak.sqlite", "SQLite format 3"), ("notes.lua", "x = 1"), ("secret.env", "TOKEN=x"),
+                          ("chat.txt", "채팅 기록"), ("sub/dump.json", "{}"), ("assets/.DS_Store", "x"),
+                          ("OFL.txt.bak", "x"), ("sub/OFL.txt", "x")):
+            with self.subTest(rel=rel):
+                self.put(rel, data)
+                errs = self.errors()
+                self.assertTrue(any(rel in e and "허용 목록" in e for e in errs), (rel, errs))
+                (self.site / rel).unlink()
+        self.assertEqual(self.errors(), [])
+
+    def test_allowed_names_pass(self):
+        self.put("OFL.txt", "SIL Open Font License")
+        self.html_with(extra_body='<a href="OFL.txt">OFL</a>')
+        self.assertEqual(self.errors(), [])
+
+    def test_orphan_file_rejected(self):
+        self.put("img/orphan.png", "png")
+        errs = self.errors()
+        self.assertTrue(any("orphan.png" in e and "고아" in e for e in errs), errs)
+        self.html_with(extra_body='<img src="img/orphan.png" alt="">')
+        self.assertEqual(self.errors(), [])
+
     def test_missing_site_dir(self):
         self.assertTrue(pp.check_site(self.tmp / "none")[0])
 

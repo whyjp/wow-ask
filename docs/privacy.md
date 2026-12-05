@@ -1,11 +1,11 @@
 # 데이터 흐름과 개인정보
 
-와스크는 개발자가 운영하는 서버를 두지 않고, 개발자나 제3의 분석·광고 서버로 데이터를 보내지 않습니다(계정, 텔레메트리, 분석 없음).
+와스크는 개발자가 운영하는 서버를 두지 않고, 개발자나 분석·광고 서버로 데이터를 보내지 않습니다(계정, 텔레메트리, 분석 없음).
 질문을 처리하려고 내 PC의 Claude(구독 로그인)가 질문과 캐릭터 정보 일부를 Anthropic으로 보내고, 웹 조회 때 검색어가 외부로 나갑니다.
 캐릭터 상태와 기억은 내 PC에만 저장됩니다.
 
 이 문서는 위 문장의 근거입니다.
-아래 표가 외부로 나가는 통신의 전부이고, 근거는 코드 검색과 읽기입니다 `[관찰]`.
+아래 표는 코드 검색과 읽기로 확인한 외부 통신 목적지입니다 `[관찰]`.
 코드만으로 확인하지 못한 것은 `[미검증]`으로 표시했습니다.
 English summary: [Summary in English](#summary-in-english).
 
@@ -18,7 +18,7 @@ English summary: [Summary in English](#summary-in-english).
 | azeroth.wiki | 서비스가 직접: 답의 이름 토큰에 든 엔티티 이름(로컬 DB에 없을 때만, 30일 캐시, 질문 문장은 아님). 모델의 도구 호출: 모델이 준 이름과 인자를 그대로 전달. 대시보드: 아이콘 경로 | 답을 만든 뒤, 모델이 도구를 부를 때, 아이콘을 열 때 | `--no-wowdb`는 서비스의 이름 확인만 끕니다. 모델의 도구 호출과 아이콘 요청은 끌 수 없습니다 | `wowdb.py`, `wowdb_proxy_mcp.py`, `dashboard_server.py` |
 | wowf.io | 허용된 경로의 GET만(쿼리 없음, `/players/` 거부). 질문당 2회 이하, 요청 간격 2초, 24시간 캐시, 사용자 에이전트에는 프로젝트 이름만 | 자세한 답에서 모델이 부를 때 | 전용 옵션이 없습니다(`--local-first`로 빠질 수 있음) | `wowf_io.py` |
 | wago.tools | 대시보드 아이콘의 파일 번호(`?f=`) | 대시보드가 아이콘을 열 때 | `--no-icon-fetch` | `iconstore.py` |
-| GitHub, wago.tools(DB 만들기) | 잠긴 버전의 원천 파일을 받는 요청 주소뿐입니다. 내 데이터는 나가지 않습니다 | 로컬 DB를 직접 만들 때만 | 만들지 않으면 없습니다 | `tools/wowf_db/` |
+| GitHub, wago.tools(DB 만들기), GitHub(게임 API 목록 만들기) | DB 만들기: 잠긴 버전의 원천 파일을 받는 요청 주소. 게임 API 목록 만들기(`tools/wowf_ask/api_catalog.py build`): `gh api`로 `Gethe/wow-ui-source`의 `forever` 브랜치 문서를 조회하는 요청 주소. 둘 다 내 데이터는 나가지 않고, GitHub에는 `gh` 로그인 계정으로 요청이 갑니다 | 로컬 DB나 게임 API 목록을 직접 만들 때만 | 만들지 않으면 없습니다 | `tools/wowf_db/`, `tools/wowf_ask/api_catalog.py` |
 
 모든 요청에서 상대 서버는 내 PC의 IP 주소를 봅니다.
 Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며, 와스크는 이를 확인하지 못했습니다 `[미검증]`.
@@ -51,7 +51,7 @@ Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며, 
 
 ## 4. 알려진 한계
 
-- 위치·상태 메타를 끄는 옵션이 없습니다. 이전의 체크박스는 없어졌고 항상 보냅니다.
+- 위치·상태 메타를 끄는 옵션이 없고 항상 보냅니다.
 - 웹 검색은 끌 수 없고, 질문 내용이 검색어에 섞일 수 있습니다.
 - `--no-icon-fetch`는 wago.tools 아이콘만 막고 azeroth.wiki 아이콘 요청은 막지 못합니다.
 - 질문은 `claude` 프로그램에 명령줄 인자로 전달됩니다. 같은 PC의 다른 프로세스가 프로세스 목록에서 볼 수 있습니다.
@@ -68,7 +68,7 @@ Wask has no developer-run server and sends no data to the developer or to third-
 To answer a question, the `claude` program on your PC (using your own subscription login) sends the question and part of your character state to Anthropic, and web lookups send search terms outside.
 Character state and memory stay on your PC.
 
-The table in section 1 lists every outside destination: Anthropic, web search and page reading by the model, azeroth.wiki, wowf.io, wago.tools (dashboard icons) and GitHub or wago.tools (only when you build the local DB, request addresses only).
+The table in section 1 lists the outside destinations found by code search: Anthropic, web search and page reading by the model, azeroth.wiki, wowf.io, wago.tools (dashboard icons) and GitHub or wago.tools (only when you build the local DB or the game API list, request addresses only).
 Every request exposes your PC's IP address to the other side.
 How Anthropic stores data and whether it trains on it follows Anthropic's terms and has not been verified here.
 Wask reads no character name, realm, guild, chat, mail, auction or account data.

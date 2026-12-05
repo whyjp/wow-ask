@@ -14,7 +14,7 @@ local VALUE_W = PW - VALUE_X - 12
 local ROW_Y0, ROW_PITCH = 40, 40
 local SOON = "준비 중"
 local NONE = "아직 없음"
-local PRIVACY_H = 112             -- 데이터 안내 카드 높이(작은 글꼴로 6줄 안팎)
+local PRIVACY_H = 104             -- 데이터 안내 카드 높이(작은 글꼴로 6줄 안팎). 탭 전체 높이가 Settings 의 PERSONA_MAX_H(384) 안에 들어와야 한다
 
 -- 줄 정의(위에서 아래). kind: text = 글자만, copy = 복사용 입력칸(값이 있을 때), url = 주소가 http 로 시작할 때만 입력칸. empty = 주소가 없을 때 보이는 글자(기본 준비 중)
 local ROWS = {
@@ -80,7 +80,8 @@ function U.buildInfoTab(body)
   call(pt, "SetWordWrap", true)
   call(pt, "SetText", (A.PRIVACY_NOTE or ""))
   U.refreshInfoTab()
-  return cy + PRIVACY_H + 8
+  U.infoTabH = cy + PRIVACY_H + 4
+  return U.infoTabH
 end
 
 function U.refreshInfoTab()

@@ -7891,10 +7891,12 @@ def sc_info_guide():
     pn = U(a.PRIVACY_NOTE)
     pcard = u.infoPrivacyCard
     check("info_guide: 데이터 안내 카드(보안 고지): 개발자 서버 없음, Anthropic 전달, 웹 검색어, 내 PC 저장, docs/privacy.md 를 담고 위 줄들 아래에 놓인다",
-          all(k in pn for k in ("개발자 서버를 운영하지 않으며", "텔레메트리", "Anthropic", "웹 검색", "내 PC에만 저장", "docs/privacy.md"))
+          all(k in pn for k in ("개발자 서버를 운영하지 않으며", "개발자나 분석·광고 서버로", "텔레메트리", "Anthropic", "웹 검색", "내 PC에만 저장", "docs/privacy.md")) and "제3의" not in pn
           and U(u.infoPrivacy._text) == pn and -pcard._point[5] > -rows[4].text._points[5] + 18, pn[:60])
     check("info_guide: 데이터 안내 카드는 '서버로 보내지 않는다'로 끝내지 않고 외부 전송 목적지를 숨기지 않는다(Anthropic, 검색어 둘 다 있음)",
           pn.index("Anthropic") < pn.index("내 PC에만 저장") and "검색어" in pn, pn[:60])
+    check("info_guide: 정보 탭 전체 높이가 설정 창 본문 상한(A.MIN_H - 제목 줄 64 - 탭 줄 36 - 닫기 줄 36 = 384) 안에 든다",
+          u.infoTabH is not None and u.infoTabH <= a.MIN_H - 64 - 36 - 36, str(u.infoTabH))
     eb = rows[2].edit
     eb.SetText(eb, L("고쳐 봄"))
     n0 = eb._highlighted or 0

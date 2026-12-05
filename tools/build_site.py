@@ -39,34 +39,59 @@ GROUPS = [   # (그룹 번호, 단계 id 들). 제목과 설명은 i18n 의 inst
 ]
 # 한 줄에 문장 하나: 문장 끝 마침표 뒤에 <br> 를 넣는다(코드, 제목, 버튼, 스크립트 안과 태그 속성은 건드리지 않는다).
 SKIP = {"code", "pre", "script", "style", "h1", "h2", "h3", "button", "title", "desc", "text", "noscript"}
-KO_END = re.compile(r"(?<=[다요죠까음임\)\]”\"])\.(\s+)")
-EN_END = re.compile(r"(?<=[a-z0-9\)”\"])\.(\s+)(?=[A-Z]|$)")
+KO_END = re.compile(r"(?<=[가-힣\)\]”\"A-Za-z0-9])\.(\s+)(?=[가-힣A-Z“\"(\[])")
+EN_END = re.compile(r"(?<=[A-Za-z0-9\)”\"])\.(\s+)(?=[A-Z]|$)")
+
+
+INLINE_CLOSE = re.compile(r"</(?:code|span|b|a|em|i|strong|small)\s*>", re.I)
+EN_VERB = re.compile(r"(?:is|are|was|were|not|cannot|can|has|have|does|do|will|may|stored|needs?)", re.I)
+
+
+def is_bold_sentence(text, ko):
+    """굵은 글씨가 마침표로 끝날 때, 문장이면 True(뒤에서 줄을 바꾼다), 짧은 라벨이면 False(같은 줄에 둔다)."""
+    t = text.strip()
+    if not t.endswith("."):
+        return False
+    if ko:
+        return bool(re.search(r"[다요]\.$", t))
+    return len(t.split()) >= 4 and bool(EN_VERB.search(t))
 
 
 def sentence_breaks(text, ko):
     toks = re.split(r"(<[^>]*>)", text)
     depth, out = {}, []
     pat = KO_END if ko else EN_END
+    after_bold_sentence = False
     for i, t in enumerate(toks):
         if t.startswith("<"):
             m = re.match(r"<(/?)([a-zA-Z0-9]+)", t)
             if m and m.group(2).lower() in SKIP and not t.endswith("/>"):
                 k = m.group(2).lower()
                 depth[k] = depth.get(k, 0) + (-1 if m.group(1) else 1)
+            after_bold_sentence = bool(re.match(r"</b\s*>", t, re.I)) and i >= 1 and not t.startswith("<b ")                 and is_bold_sentence(toks[i - 1], ko) and not toks[i - 1].startswith("<")
             out.append(t)
             continue
         if any(v > 0 for v in depth.values()) or not t.strip():
             out.append(t)
+            after_bold_sentence = False
             continue
         nxt = toks[i + 1] if i + 1 < len(toks) else "</x>"
+        prev = toks[i - 1] if i > 0 else ""
+        if after_bold_sentence and t[:1].isspace():
+            t = "<br>" + chr(10) + t.lstrip()
+        elif INLINE_CLOSE.match(prev):
+            lead = re.match(r"\.(\s+)(?=[A-Z가-힣“\"(\[])", t)
+            if lead:
+                t = ".<br>" + chr(10) + t[lead.end():]
+        after_bold_sentence = False
 
         def rp(m, t=t, nxt=nxt):
             pre = t[:m.start()]
-            if not ko and re.search(r"(?:\b[eE]\.g|\bi\.e|\bvs|\bNo|\bFig)$", pre):
+            if not ko and re.search(r"(?:[eE]\.g|i\.e|vs|No|Fig)$", pre):
                 return m.group(0)
             if m.end() == len(t) and (nxt.startswith("</") or nxt.lower().startswith("<br")):
                 return m.group(0)
-            return ".<br>\n"
+            return ".<br>" + chr(10)
         out.append(pat.sub(rp, t))
     return "".join(out)
 

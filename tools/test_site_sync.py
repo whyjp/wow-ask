@@ -172,6 +172,36 @@ class PagesCase(unittest.TestCase):
                 bad.append(line.strip()[:100])
         self.assertEqual(bad, [], "영어 페이지에 한국어 문장이 남음")
 
+    def test_one_sentence_per_line(self):
+        """문장 끝 마침표 뒤에는 줄을 바꾼다. 같은 줄에 다음 문장이 오면 위반이다.
+        예외: 굵은 짧은 라벨(<b>라벨.</b> 문장), 약어(e.g., i.e.), 번호(1. 항목), 코드·제목·버튼·SVG 글자."""
+        for lang, page in (("ko", self.ko), ("en", self.en)):
+            body = page.split("<body>", 1)[1]
+            toks = re.split(r"(<[^>]*>)", body)
+            depth, bad = {}, []
+            for i, t in enumerate(toks):
+                if t.startswith("<"):
+                    m = re.match(r"<(/?)([a-zA-Z0-9]+)", t)
+                    if m and m.group(2).lower() in bs.SKIP and not t.endswith("/>"):
+                        key = m.group(2).lower()
+                        depth[key] = depth.get(key, 0) + (-1 if m.group(1) else 1)
+                    continue
+                if any(v > 0 for v in depth.values()) or not t.strip():
+                    continue
+                prev = toks[i - 1] if i else ""
+                node = t
+                if bs.INLINE_CLOSE.match(prev):
+                    node = t   # 닫는 태그 바로 뒤의 ". 다음 문장"도 같은 규칙으로 잡힌다(앞 글자가 없으므로 번호·약어 예외에 걸리지 않는다)
+                for m in re.finditer(r"(?<![0-9])\.[ 	]+(?=[A-Z가-힣“\"(\[])", node):
+                    pre = node[max(0, m.start() - 6):m.start()]
+                    if re.search(r"(?:e\.g|i\.e|vs|No|Fig)$", pre):
+                        continue
+                    bad.append(f"{lang}: {node[max(0, m.start() - 30):m.end() + 20]!r}")
+                # 굵은 글씨가 문장이면 그 뒤에서 줄을 바꾼다
+                if re.match(r"</b\s*>", prev, re.I) and i >= 2 and bs.is_bold_sentence(toks[i - 2], lang == "ko")                         and t[:1].isspace():
+                    bad.append(f"{lang}: 굵은 문장 뒤에 줄바꿈이 없다 {toks[i - 2][:40]!r}")
+            self.assertEqual(bad, [], "한 줄에 문장 하나 규칙 위반")
+
     def test_language_labels(self):
         self.assertIn('lang="ko"', self.ko.split("<head>", 1)[0])
         self.assertIn('lang="en"', self.en.split("<head>", 1)[0])
