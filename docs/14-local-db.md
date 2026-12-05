@@ -1433,7 +1433,8 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
 ### 40.4 사용자 화면과 남은 곳 `[관찰]`
 - 진행 사실 문장은 `facts_from_tool_result`(`progress.py`)가 도구 결과 템플릿으로 만듭니다.
   `service.py` 의 진행 추적이 이 문장을 슬롯 진행 레코드, 대시보드 진행 이벤트, 확인된 사실만으로 내는 최종 답(`FALLBACK_HEAD` 뒤 줄)에 싣습니다.
-  `claude_runner.py`, `memory.py`, `prefetch.py` 는 이 문장을 읽지 않아 모델 입력으로 들어가지 않고 사용자 화면에만 보입니다.
+  `claude_runner.py`, `memory.py`, `prefetch.py` 는 이 문장을 읽지 않아 접두(TOOLS, 시스템 프롬프트)에 들어가지 않고 사용자 화면에 보입니다.
+  폴백 최종 답이 스레드에 저장되면 다음 턴의 이전 답 요약으로만 들어갈 수 있습니다(재질문이면 숨김).
 - 사용자 화면에 노출되는 "체인"을 `git grep` 으로 전수 확인했습니다.
   대시보드 정적 파일(`tools/wowf_ask/dashboard`)과 애드온 UI(`dev/WowfAsk`)에는 없습니다.
   `dev/WowfAsk/UI/Drag.lua`, `tests/mock_wow.py` 의 "부모 체인"은 프레임 상속 설명 주석이고, `tests/run_tests.py` 의 한 줄은 진행 말풍선 폭 시험용 가짜 라벨이라 둡니다.
@@ -1447,6 +1448,7 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
 
 ### 40.5 시험과 실제 모델 확인
 - `test_term_yeonque.py`(13건): 안내 꼬리와 하네스에 용어가 있고 금지어("연작", "체인퀘스트", "체인")가 없음, 합성 DB 와 그늘숲 실제 DB 의 `local_zone_quests`·`local_quest_series`·`local_quest`·`local_chain` 응답에 금지어가 없음, `local_chain` 지역 폴백 `note`(건수 있음, 0건)·오류 문장·`progress_basis_note` 에 금지어가 없음, `ranking` 문구, 응답 12KB 이내.
+  실제 DB 시험 3건(`RealDb`)은 `WOWF_REAL_DB` 나 `data/db/local.sqlite` 가 없으면 건너뜁니다.
 - 진행 사실 문장은 `test_progress.py` 가 "연퀘: …" 로 고정합니다.
 - 실제 모델 확인: 기본 답 모델 haiku, `bench/eval_run.py`, 채점 없음, 서비스 8777 미사용, 그늘숲 28레벨 얼라이언스 마법사, 진행 정보 없음, 사전 조회 켬.
   지금 위치에서 할 퀘스트를 묻는 3문항을 한 번씩 돌린 답에서 "연작"은 0회, "연퀘"는 14회, "체인"은 1회입니다.
