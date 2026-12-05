@@ -30,11 +30,15 @@ except ImportError:  # pragma: no cover
     from . import categories
     from . import persona as persona_mod
 
-try:  # wowlocal 결과 수집기(autolink.py). 없으면 수집하지 않는다
-    from autolink import harvest_local as _harvest_local
+REFS_LIMIT = 16   # 애드온 A.REF_MAX(dev/WowfAsk/Chat/Refs.lua)와 같다
+try:  # wowlocal 결과 수집기·refs 상한 처리(autolink.py). 없으면 수집하지 않는다
+    from autolink import harvest_local as _harvest_local, fit_refs
 except ImportError:  # pragma: no cover
     def _harvest_local(body, store):
         return None
+
+    def fit_refs(lines, order, ents, limit):
+        return lines, order
 
 MODEL = "haiku"
 # wowdb.wiki 는 https://azeroth.wiki/api/mcp 로 영구 이동(308)돼 있다(2026-12-02 확인, serverInfo wowdb-mcp 0.2.1).
@@ -1356,6 +1360,19 @@ def harvest_state_pois(text, store: dict) -> None:
         _put_game_loc(store, r.get("questID"), {"map": m, "x": round(x, 1), "y": round(y, 1)}, 2)
 
 
+def harvest_result(name, body, store: dict) -> None:
+    """도구 결과 한 건(도구 이름, 본문)에서 참조 엔티티를 store 에 모은다. 러너(최종 답)와 서비스의 줄 먼저 쓰기(on_lines)가
+    같은 규칙을 쓴다: 두 경로의 엔티티가 달라 먼저 쓴 답의 참조 토큰만 지워지는 일이 없도록."""
+    name = str(name or "")
+    if name in GAME_RESULT_TOOLS:
+        harvest_game(body, store)
+    elif name.endswith("__player_state"):
+        harvest_state_pois(body, store)
+    else:
+        harvest_entities(body, store)
+        _harvest_local(body, store)  # wowlocal(QuestieDB) 결과: 한글 이름·좌표 (autolink.py)
+
+
 def _map_strings(rep: dict, fn) -> dict:
     out = dict(rep)
     for k in ("title", "headline"):
@@ -1447,10 +1464,12 @@ def finalize_refs(res: dict, meta: dict | None = None, ko: dict | None = None, r
                 e["lv"] = qq["lv"]
             if qq.get("title"):
                 e["ko"] = qq["title"]
-    by_name = {}
+    by_name, by_ko = {}, {}
     for k, e in ents.items():
         if e.get("n"):
             by_name.setdefault((e["k"], e["n"].lower()), []).append(k)
+        if e.get("ko"):                          # 모델이 한글 이름 토큰을 쓸 수 있다
+            by_ko.setdefault((e["k"], e["ko"].lower()), []).append(k)
     used_lines, used_all = [], []
 
     def make_sub(target):
@@ -1465,6 +1484,10 @@ def finalize_refs(res: dict, meta: dict | None = None, ko: dict | None = None, r
                     return _DROP          # 지운 자리는 _tidy_drops 가 주변만 정리한다
             else:
                 cand_keys = by_name.get((kind, val.lower())) or []
+                if not cand_keys:
+                    ko_keys = by_ko.get((kind, val.lower())) or []
+                    if len(ko_keys) == 1:        # 같은 한글 이름이 둘 이상이면 어느 것인지 모른다: 평문 폴백(또는 원격 해석)
+                        cand_keys = ko_keys
                 if cand_keys:
                     ent = pick_rank([ents[x] for x in cand_keys], level)
                     key = f"{ent['k']}:{ent['id']}"
@@ -1491,15 +1514,17 @@ def finalize_refs(res: dict, meta: dict | None = None, ko: dict | None = None, r
         t = dedupe_refs(re.sub(r"[ \t]{2,}", " ", _tidy_drops(TOKEN_RE.sub(make_sub(used_lines), ln))).strip())   # 이름 토큰이 같은 ID 로 풀려 생긴 중복도 정리
         if t and not is_empty_item(t):      # 토큰이 지워져 표지만 남은 항목('· ')은 버린다
             lines.append(t)
+    for key, name in (ko or {}).items():
+        if key in ents and isinstance(name, str) and name:
+            ents[key]["ko"] = clean_name(name, 60)
+    if len(used_lines) > REFS_LIMIT:     # 애드온은 refs 를 REFS_LIMIT 개까지만 받는다: 넘친 토큰은 refs 없는 토큰이 아니라 평문 이름으로
+        lines, used_lines = fit_refs(lines, used_lines, ents, REFS_LIMIT)
     res["lines"] = lines
     if res.get("report"):
         def rep_fn(text):
             return re.sub(r"[ \t]{2,}", " ", _tidy_drops(TOKEN_RE.sub(make_sub([]), text))).strip()
         res["report"] = _map_strings(res["report"], rep_fn)
-    for key, name in (ko or {}).items():
-        if key in ents and isinstance(name, str) and name:
-            ents[key]["ko"] = clean_name(name, 60)
-    res["refs"] = [{a: b for a, b in ents[k].items() if a not in ("ip", "hp")} for k in used_lines[:16]]
+    res["refs"] = [{a: b for a, b in ents[k].items() if a not in ("ip", "hp")} for k in used_lines[:REFS_LIMIT]]
     res["entities_used"] = {k: ents[k] for k in used_all[:24]}
     res.pop("entities", None)
     return res
@@ -1875,11 +1900,7 @@ def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = 
     if pf is not None:      # 계약 23: 사전 조회 결과를 도구 이벤트로 흘려보낸다(진행 단계, 확인된 사실, 근거 검증 증거, 참조)
         for e in pf.events():
             if e["type"] == "tool_result" and e.get("ok"):
-                if e["name"].endswith("__player_state"):
-                    harvest_state_pois(e["body"], entities)
-                else:
-                    harvest_entities(e["body"], entities)
-                    _harvest_local(e["body"], entities)
+                harvest_result(e["name"], e["body"], entities)
             try:
                 on_event(e)
             except Exception:
@@ -1999,13 +2020,7 @@ def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = 
                         t_start = wd_started.pop(str(c.get("tool_use_id")), None)
                         if t_start is not None:
                             wd_calls.append({"ok": not c.get("is_error"), "ms": int((clock() - t_start) * 1000)})
-                        if tool_names.get(str(c.get("tool_use_id"))) in GAME_RESULT_TOOLS:
-                            harvest_game(body, entities)
-                        elif tool_names.get(str(c.get("tool_use_id"))) == f"mcp__{STATE_NAME}__player_state":
-                            harvest_state_pois(body, entities)
-                        else:
-                            harvest_entities(body, entities)
-                            _harvest_local(body, entities)  # wowlocal(QuestieDB) 결과: 한글 이름·좌표 (autolink.py)
+                        harvest_result(tool_names.get(str(c.get("tool_use_id")), ""), body, entities)
                         # 계약 22.2: 정규화한 tool_result 이벤트에 도구 이름과 본문을 붙여 넘긴다(서비스가 확인된 사실을 만든다)
                         bodies[str(c.get("tool_use_id"))] = (tool_names.get(str(c.get("tool_use_id")), ""),
                                                              body if isinstance(body, str) else str(body or ""))

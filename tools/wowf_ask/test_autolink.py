@@ -1,5 +1,6 @@
 """결정적 자동 링크(autolink.py) 테스트: 퀘스트 로그 제목·wowlocal 결과의 한글 이름 → 참조 토큰과 refs."""
 import json
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -98,7 +99,121 @@ class LinkTest(unittest.TestCase):
         out = self.apply([" ".join(f"퀘스트제목{i:02d}" for i in range(20))], log=log, ents={})
         self.assertEqual(len(out["refs"]), 16)
         self.assertEqual(out["refs"][0]["id"], 1000)
-        self.assertEqual(out["lines"][0].count("{q:"), 20)                  # 본문은 모두 토큰
+        self.assertEqual(out["lines"][0].count("{q:"), 16)                  # refs 가 있는 토큰만 남는다
+        self.assertTrue(out["lines"][0].endswith("퀘스트제목16 퀘스트제목17 퀘스트제목18 퀘스트제목19"))   # 넘친 것은 평문 이름
+
+
+class RefsOverflowTest(unittest.TestCase):
+    """애드온은 refs 를 16개까지만 받는다(A.REF_MAX). 넘친 토큰은 refs 가 없어 이름이 비므로 평문 이름으로 바꾼다."""
+
+    @staticmethod
+    def run22(extra_map=True):
+        ents = {}
+        toks = []
+        for i in range(8):
+            ents[f"q:{i}"] = {"k": "q", "id": i, "ko": f"퀘스트{i}"}
+            toks.append(f"{{q:{i}}}")
+        for i in range(8):
+            ents[f"g:{i}"] = {"k": "g", "id": i, "ko": f"엔피씨{i}"}
+            toks.append(f"{{g:{i}}}")
+        for i in range(4):
+            ents[f"i:{i}"] = {"k": "i", "id": i, "ko": f"아이템{i}"}
+            toks.append(f"{{i:{i}}}")
+        lines = ["{m:스톰윈드@10.0,20.0} 근처 " + " ".join(toks[:11]), " ".join(toks[11:]) + " 끝"]
+        if not extra_map:
+            lines[0] = lines[0].replace("{m:스톰윈드@10.0,20.0} 근처 ", "")
+        res = {"ok": True, "lines": lines, "refs": [], "entities_used": ents}
+        return al.apply(res, [], {}, limit=16, map_index={})
+
+    def test_gqi_first_overflow_plain(self):
+        out = self.run22()
+        keys = [f"{r['k']}:{r.get('id', r.get('n'))}" for r in out["refs"]]
+        self.assertEqual(len(out["refs"]), 16)
+        self.assertFalse(any(r["k"] == "m" for r in out["refs"]))             # g/q/i 가 지도 지점보다 먼저
+        text = " ".join(out["lines"])
+        self.assertIn("{m:스톰윈드@10.0,20.0} 근처", text)                      # 넘친 지도 토큰은 그대로(애드온이 아이콘과 이름만 그린다)
+        for r in out["refs"]:
+            self.assertIn("{%s:%s}" % (r["k"], r["id"]), text)
+        # 화면에 남은 토큰은 모두 refs 가 있다
+        import re
+        for m in re.finditer(r"\{([gqis]):(\d+)\}", text):
+            self.assertIn((m.group(1), int(m.group(2))), {(r["k"], r["id"]) for r in out["refs"]}, keys)
+        self.assertIn("아이템3", text)                                         # 뒤쪽 g/q/i: 넘치면 이름으로
+
+    def test_finalize_refs_also_limits(self):
+        """finalize_refs 만 거치는 경로(먼저 쓰는 답)도 같은 규칙: 넘친 토큰은 평문, 상한 이하는 그대로."""
+        import claude_runner as cr
+        ents = {f"q:{i}": {"k": "q", "id": i, "ko": f"퀘스트{i}"} for i in range(20)}
+        line = " ".join("{q:%d}" % i for i in range(20))
+        r = cr.finalize_refs({"lines": [line], "entities": dict(ents)})
+        self.assertEqual(len(r["refs"]), 16)
+        self.assertEqual(r["lines"][0].count("{q:"), 16)
+        self.assertTrue(r["lines"][0].endswith("퀘스트16 퀘스트17 퀘스트18 퀘스트19"))
+        small = " ".join("{q:%d}" % i for i in range(16))
+        r = cr.finalize_refs({"lines": [small], "entities": dict(ents)})
+        self.assertEqual((len(r["refs"]), r["lines"][0]), (16, small))
+
+    def test_under_limit_unchanged(self):
+        res = {"ok": True, "lines": ["{q:1}과 {g:2}와 {m:스톰윈드@10.0,20.0}"], "refs": [],
+               "entities_used": {"q:1": {"k": "q", "id": 1, "ko": "가"}, "g:2": {"k": "g", "id": 2, "ko": "나"}}}
+        out = al.apply(res, [], {}, limit=16, map_index={})
+        self.assertEqual(out["lines"], ["{q:1}과 {g:2}와 {m:스톰윈드@10.0,20.0}"])
+        self.assertEqual([r["k"] for r in out["refs"]], ["q", "g", "m"])
+
+    def test_map_gets_leftover_slots(self):
+        out = self.run22()
+        # 22종 중 g/q/i 가 20개라 지도 칸은 없다. g/q/i 가 16개 미만이면 지도가 남은 칸을 쓴다
+        lines = ["{m:스톰윈드@10.0,20.0} " + " ".join("{q:%d}" % i for i in range(15)) + " {m:엘윈 숲@30.0,40.0}"]
+        ents = {f"q:{i}": {"k": "q", "id": i, "ko": f"퀘스트{i}"} for i in range(15)}
+        out = al.apply({"ok": True, "lines": lines, "refs": [], "entities_used": ents}, [], {}, limit=16, map_index={})
+        self.assertEqual(len(out["refs"]), 16)
+        self.assertEqual([r["k"] for r in out["refs"]].count("m"), 1)
+        self.assertEqual(out["lines"][0].count("{m:"), 2)                       # refs 없는 지도 토큰은 그대로 남는다
+
+
+class LongestNameWinsTest(unittest.TestCase):
+    """더 긴 아이템 이름 안의 짧은 이름(기술 '검은 전투군마')이 먼저 링크되어 '{s:22717} 마구'가 되지 않는다(질의 DY3Q7K-001)."""
+    ITEM = {"k": "i", "id": 18241, "ko": "검은 전투군마 마구", "n": "Black War Steed Bridle"}
+    SPELL = {"k": "s", "id": 22717, "ko": "검은 전투군마", "n": "Black War Steed"}
+
+    def lookup(self, ph):
+        out = []
+        if "검은 전투군마 마구" in ph:
+            out.append(("검은 전투군마 마구", "i:18241", dict(self.ITEM)))
+        if "검은 전투군마" in ph:
+            out.append(("검은 전투군마", "s:22717", dict(self.SPELL)))
+        return out
+
+    def test_phrases_reach_item_with_glued_tail(self):
+        ln = ["판매 NPC는입니다. 검은 전투군마 마구는이며 가격은 100골드입니다."]
+        self.assertNotIn("검은 전투군마 마구", al.phrases(ln))                  # 기본 구절은 그대로
+        self.assertIn("검은 전투군마 마구", al.phrases(ln, glued=True))
+        seen = []
+        al.apply({"ok": True, "lines": ln, "refs": []}, [], {}, local_lookup=lambda ph: seen.append(set(ph)) or ())
+        self.assertIn("검은 전투군마 마구", seen[0])
+
+    def test_glued_phrases_do_not_crowd_out_base(self):
+        """기본 구절이 이미 400개 이상이면 보조 구절을 더하지 않는다(조회기가 앞에서부터 400개만 본다)."""
+        words = [f"가{chr(0xAC00 + i)}{chr(0xAC00 + j)}나다라" for i in range(20) for j in range(0, 20)]
+        ln = [" ".join(words)]
+        base = al.phrases(ln)
+        self.assertGreater(len(base), 400)
+        seen = []
+        al.apply({"ok": True, "lines": ln, "refs": []}, [], {}, local_lookup=lambda ph: seen.append(set(ph)) or ())
+        self.assertEqual(seen[0], base)
+
+    def test_item_wins_over_spell(self):
+        res = {"ok": True, "lines": ["검은 전투군마 마구는이며 가격은 100골드입니다.", "검은 전투군마를 탑니다."], "refs": []}
+        out = al.apply(res, [], {}, limit=16, local_lookup=self.lookup)
+        self.assertEqual(out["lines"], ["{i:18241}는이며 가격은 100골드입니다.", "{s:22717}를 탑니다."])
+
+    def test_fuzzy_skips_inside_longer_name(self):
+        ents = {"g:5": {"k": "g", "id": 5, "ko": "검은 전투군바"}}      # 한 글자 차이 NPC
+        cands = al.build_candidates(entities={"i:18241": dict(self.ITEM)})
+        t, added = al.link_fuzzy("검은 전투군마 마구를 샀다", ents, protect=cands)
+        self.assertEqual((t, added), ("검은 전투군마 마구를 샀다", []))
+        t, added = al.link_fuzzy("검은 전투군마를 샀다", ents, protect=cands)       # 긴 이름 밖이면 기존대로 보정
+        self.assertEqual((t, added), ("{g:5}를 샀다", ["g:5"]))
 
 
 class EnglishAndHarvestTest(unittest.TestCase):
@@ -291,7 +406,7 @@ class RecipeHarvestTest(unittest.TestCase):
     def test_other_tools_unchanged(self):
         st = harvest({"source": WAGO, "kind": "spell", "id": 818, "name_ko": "작은 모닥불", "name_en": "Basic Campfire",
                       "reagents": [{"id": 1, "name_ko": "가나다"}], "product": {"id": 2, "name_ko": "라마바"}})
-        self.assertEqual(sorted(st), ["s:818"])
+        self.assertEqual(sorted(st), ["i:1", "s:818"])                 # reagents[] 는 부모 키로 아이템(kind 없는 행 일반 규칙), product 는 recipe 응답에서만
 
     def test_finalize_keeps_harvested_tokens(self):
         from claude_runner import finalize_refs
@@ -400,10 +515,10 @@ class DropTidyTest(unittest.TestCase):
         self.assertEqual(self.fin(line + " {i:5498}", ents={"i:5498": {"k": "i", "id": 5498}}), [line + " {i:5498}"])
 
 
-REAL_DB = Path(__file__).resolve().parent.parent.parent / "data" / "db" / "local.sqlite"
+REAL_DB = Path(os.environ.get("WOWF_REAL_DB") or Path(__file__).resolve().parent.parent.parent / "data" / "db" / "local.sqlite")
 
 
-@unittest.skipUnless(REAL_DB.is_file(), "data/db/local.sqlite 없음")
+@unittest.skipUnless(REAL_DB.is_file(), "data/db/local.sqlite(또는 WOWF_REAL_DB) 없음")
 class RecipeRealDbTest(unittest.TestCase):
     def test_pearly_gown_three_modes(self):
         import local_mcp
@@ -423,7 +538,7 @@ class RecipeRealDbTest(unittest.TestCase):
             pass
 
 
-@unittest.skipUnless(REAL_DB.is_file(), "data/db/local.sqlite 없음")
+@unittest.skipUnless(REAL_DB.is_file(), "data/db/local.sqlite(또는 WOWF_REAL_DB) 없음")
 class ExtraRealDbTest(unittest.TestCase):
     def test_dungeon_loot_and_vendors(self):
         import local_mcp
@@ -443,6 +558,213 @@ class ExtraRealDbTest(unittest.TestCase):
         self.assertTrue({"g:2805", "g:12939", "g:5150", "q:6624", "q:6625", "i:16084", "i:16085"} <= set(st))
         self.assertEqual(st["g:2805"]["map"], 1417)
         self.assertNotIn("g:13476", st)                                                    # 반대 진영 판매 NPC
+
+
+CATALOG_MOUNT = {"source": "QuestieDB@e185058", "kind": "catalog_mount", "viewer_faction": "Alliance", "count": 2,
+                 "mounts": [{"id": 18241, "name_ko": "검은 전투군마 마구", "name_en": "Black War Steed Bridle", "quality": 4,
+                             "required_level": 40, "price_text": "100골드",
+                             "sold_by": [{"id": 12783, "name_ko": "부관 칼터", "faction": "both"}]},
+                            {"id": 1041, "name_ko": "검은 늑대 뿔피리", "name_en": "Horn of the Black Wolf", "quality": 3,
+                             "required_level": 40, "price_text": "20골드"}],
+                 "riding": {"trainers": [{"kind": "npc", "id": 4732, "name_ko": "랜들 헌터"}]}}
+
+
+def kindless(body):
+    st = {}
+    al.harvest_local(json.dumps(body, ensure_ascii=False), st)
+    return st
+
+
+class CatalogMountHarvestTest(unittest.TestCase):
+    """local_catalog(mount) 의 mounts[] 행과 sold_by[] 는 kind 가 없다. 수집하지 못하면 모델이 쓴 {i:ID} {g:ID} 가
+    확인되지 않은 ID 로 지워져 '판매 NPC는입니다. 마구는이며' 처럼 이름이 빈다(질의 DY3Q7K-001)."""
+
+    def test_rows_and_vendors_harvested(self):
+        st = kindless(CATALOG_MOUNT)
+        self.assertEqual((st["i:18241"]["ko"], st["i:18241"]["n"]), ("검은 전투군마 마구", "Black War Steed Bridle"))
+        self.assertEqual(st["g:12783"]["ko"], "부관 칼터")
+        self.assertIn("i:1041", st)
+        self.assertIn("g:4732", st)                       # 기존: kind 가 있는 타기 교관
+        self.assertNotIn("lv", st["i:18241"])             # required_level 은 아이템 레벨이 아니다
+
+    def test_tokens_survive_finalize(self):
+        import claude_runner as cr
+        line = "[구매 조건] 판매 NPC는 {g:12783}입니다. 마구는 {i:18241}이며 가격은 100골드입니다."
+        r = cr.finalize_refs({"lines": [line], "entities": kindless(CATALOG_MOUNT)})
+        self.assertEqual(r["lines"], [line])
+        self.assertEqual({(x["k"], x["id"]) for x in r["refs"]}, {("g", 12783), ("i", 18241)})
+
+    def test_harvest_result_dispatch(self):
+        import claude_runner as cr
+        st = {}
+        cr.harvest_result("mcp__wowlocal__local_catalog", json.dumps(CATALOG_MOUNT, ensure_ascii=False), st)
+        self.assertIn("g:12783", st)
+        cr.harvest_result("mcp__wowfstate__player_state", "not json", st)       # 깨진 본문은 무시
+        cr.harvest_result(None, None, st)
+
+
+SRC = "QuestieDB@e185058"
+
+
+class KindlessRowsTest(unittest.TestCase):
+    """kind 없는 행은 부모 키 이름으로 종류를 정한다(harvest_local 한 곳)."""
+
+    def test_npc_sells(self):                                      # local_npc(판매 NPC)
+        st = kindless({"source": SRC, "kind": "npc", "id": 12783, "name_ko": "부관 칼터",
+                       "sells": [{"id": 18241, "name_ko": "검은 전투군마 마구", "price_text": "100골드"}]})
+        self.assertEqual(st["i:18241"]["ko"], "검은 전투군마 마구")
+        self.assertIn("g:12783", st)
+
+    def test_quest_acquire_item_and_reagents(self):                # local_quest.acquire[].item, methods[].reagents[], vendors[]
+        st = kindless({"source": SRC, "kind": "quest", "id": 22, "name_ko": "퀘스트", "acquire": [
+            {"item": {"id": 723, "name_ko": "곰 발톱"},
+             "methods": [{"method": "craft", "reagents": [{"id": 2589, "name_ko": "리넨 옷감", "count": 2}]},
+                         {"method": "vendor", "vendors": [{"kind": "npc", "id": 1471, "name_ko": "상인"}]}]}]})
+        self.assertEqual({k for k in st if k[0] == "i"}, {"i:723", "i:2589"})
+        self.assertIn("g:1471", st)
+
+    def test_npc_absent(self):                                     # npc, quests[], candidates[]
+        st = kindless({"source": SRC, "kind": "npc_absent", "npc": {"id": 1646, "name_ko": "바로스 알렉스턴", "faction": "Alliance"},
+                       "quests": [{"id": 389, "name_ko": "바질 스레드", "role": "start", "level": 22}],
+                       "candidates": [{"id": 311, "name_ko": "스벤 요르겐"}]})
+        self.assertEqual(sorted(st), ["g:1646", "g:311", "q:389"])
+        self.assertEqual(st["q:389"]["lv"], 22)
+
+    def test_gear_list(self):                                      # local_list(gear): items[] + drop_from[]
+        st = kindless({"source": SRC, "kind": "gear", "items": [
+            {"id": 7691, "name_ko": "미이라 수의", "quality": 3, "item_level": 35,
+             "drop_from": [{"id": 6488, "name_ko": "타락한 용사", "name_en": "Fallen Champion"}]}]})
+        self.assertEqual(sorted(st), ["g:6488", "i:7691"])
+
+    def test_trainer_catalog(self):                                # vendors[](npc 키), starters[], preceded_by[], teach_item, book_item
+        st = kindless({"source": SRC, "kind": "catalog_trainer", "training_ranks": [
+            {"teach_item": {"id": 16084, "name_ko": "고급 응급치료서"}, "book_item": {"id": 16085, "name_ko": "전문 응급치료서"},
+             "vendors": [{"npc": 2805, "name_ko": "데네브 워커", "loc": [{"ui_map_id": 1417, "x": 27.0, "y": 58.8}]}],
+             "quests": [{"id": 6624, "name_ko": "응급 치료", "level": 45,
+                         "starters": [{"npc": 12939, "name_ko": "의사 구스타프 밴하우젠"}],
+                         "preceded_by": [{"id": 6625, "name_ko": "얼라이언스 응급의학회"}]}]}]})
+        self.assertEqual(sorted(st), ["g:12939", "g:2805", "i:16084", "i:16085", "q:6624", "q:6625"])
+        self.assertEqual((st["g:2805"]["map"], st["g:2805"]["x"]), (1417, 27.0))
+
+    def test_spell_rows_and_place_quest_sample(self):              # ranks[]/racial_abilities[](spell_id), quests_started.sample[]
+        st = kindless({"source": "wago.tools DB2@1", "kind": "ability", "ranks": [{"spell_id": 133, "name_ko": "화염구"}],
+                       "racial_abilities": [{"spell_id": 20597, "name_ko": "무정함"}],
+                       "quests_started": {"count": 1, "sample": [{"id": 579, "name_ko": "스톰윈드 도서관", "level": 1}]}})
+        self.assertEqual(sorted(st), ["q:579", "s:133", "s:20597"])
+
+    def test_not_entities_are_not_harvested(self):
+        """이름 공간이 다른 id 는 수집하지 않는다: 후보 목록(지역, 주문), 인카운터, 오브젝트, 이름만 있는 reward_of 행, 템 레벨 없는 items."""
+        st = kindless({"source": SRC, "kind": "place", "id": 1519, "name_ko": "스톰윈드",
+                       "candidates": [{"id": 16509, "name_ko": "스톰윈드"}],
+                       "encounters": [{"id": 2756, "name_ko": "타고르", "npc_ids": [1696]}],
+                       "starters": [{"kind": "object", "id": 59, "name_ko": "흙무더기"}],
+                       "reward_of": [{"id": 389, "name": "바질 스레드", "level": 22}],
+                       "items": [{"id": 9, "name_ko": "퀘스트 보상 요약"}],
+                       "sells": [{"id": 5}, {"id": 6, "name_ko": ""}], "zone": {"id": 10, "name_ko": "그늘숲"}})
+        self.assertEqual(st, {})
+
+    def test_kind_row_not_overridden(self):
+        st = kindless({"source": SRC, "kind": "quest", "id": 1, "name_ko": "q",
+                       "starters": [{"kind": "npc", "id": 7, "name_ko": "NPC"}]})
+        self.assertEqual(sorted(st), ["g:7", "q:1"])
+
+    def test_autolink_leaves_existing_token_lines_alone(self):
+        """수집한 엔티티가 늘어도 이름이 따로 없는 토큰 줄은 자동 링크가 건드리지 않는다. (평문 이름 + 같은 ID 토큰이 이어진 줄은 이 시험 대상이 아니다: 기존 동작, 보고서 참고)"""
+        st = kindless(CATALOG_MOUNT)
+        res = {"ok": True, "lines": ["판매 NPC는 {g:12783}입니다."], "refs": [{"k": "g", "id": 12783, "ko": "부관 칼터"}],
+               "entities": st}
+        out = al.apply(res, [], {k: dict(v) for k, v in st.items()}, limit=16)
+        self.assertEqual(out["lines"], ["판매 NPC는 {g:12783}입니다."])
+
+
+class KoNameTokenTest(unittest.TestCase):
+    def test_korean_name_token_resolves_to_known_entity(self):
+        """모델이 한글 이름 토큰({g:발굴조사단장 스톰파이크})을 써도 이미 아는 엔티티(한 개)면 원격 조회 없이 같은 ID 로 확정한다."""
+        import claude_runner as cr
+        r = cr.finalize_refs({"lines": ["끝내는 NPC는 {g:발굴조사단장 스톰파이크}입니다."], "entities": harvested()})
+        self.assertEqual(r["lines"], ["끝내는 NPC는 {g:1356}입니다."])
+
+    def test_same_korean_name_twice_stays_plain(self):
+        """같은 한글 이름이 둘 이상이면 어느 것인지 모른다: 임의 링크 대신 평문(영어 이름의 기존 동작은 그대로)."""
+        import claude_runner as cr
+        ents = {"q:174": {"k": "q", "id": 174, "n": "Star Watching A", "ko": "별 관측"},
+                "q:175": {"k": "q", "id": 175, "n": "Star Watching B", "ko": "별 관측"},
+                "g:1": {"k": "g", "id": 1, "n": "Guard", "ko": "경비병", "lv": 10},
+                "g:2": {"k": "g", "id": 2, "n": "Guard", "ko": "경비병", "lv": 60}}
+        r = cr.finalize_refs({"lines": ["{q:별 관측} 다음 {q:174}", "{g:경비병}에게", "{g:Guard}에게"], "entities": ents}, level=20)
+        self.assertEqual(r["lines"][0], "별 관측 다음 {q:174}")
+        self.assertEqual(r["lines"][1], "경비병에게")
+        self.assertEqual(r["lines"][2], "{g:1}에게")           # 영어 이름은 기존대로 pick_rank (레벨 20 이하 중 최고)
+
+    def test_service_known_counts_unique_korean_names_only(self):
+        """_finalize 의 원격 해석 제외 목록: 한글 이름이 하나뿐일 때만 이미 아는 이름이다."""
+        import claude_runner as cr
+        seen = []
+
+        class Svc(sv.AskService):
+            def __init__(self):                 # 최소 속성만
+                self.resolver = type("R", (), {"resolve_many": lambda s, pairs, **kw: seen.append(list(pairs)) or {}})()
+                self.local = None
+                self.names = type("N", (), {"snapshot": lambda s: {}})()
+                self.profiles = None
+                self.stats = {}
+
+            def _say(self, *a, **k): pass
+            def _keep_quest_ids(self, *a, **k): pass
+            def _apply_local(self, res, koKR, meta=None): return res
+            def _link_sources(self, pid, q): return {}
+            def _log_quests(self, pid, q): return []
+        ents = {"q:174": {"k": "q", "id": 174, "ko": "별 관측"}, "q:175": {"k": "q", "id": 175, "ko": "별 관측"},
+                "g:9": {"k": "g", "id": 9, "ko": "유일 NPC"}}
+        res = {"ok": True, "lines": ["{q:별 관측} {g:유일 NPC}"], "entities": ents, "refs": []}
+        Svc()._finalize(res, {"locale": "koKR"}, None, remote=True)
+        self.assertEqual(seen, [[("q", "별 관측")]])        # 동명 둘은 원격 해석에 맡기고 유일한 한글 이름은 보내지 않는다
+
+
+REAL = Path(os.environ.get("WOWF_REAL_DB") or Path(__file__).resolve().parents[2] / "data" / "db" / "local.sqlite")
+
+
+@unittest.skipUnless(REAL.is_file(), "로컬 DB(data/db/local.sqlite 또는 WOWF_REAL_DB)가 없으면 건너뜀")
+class KindlessRealDbTest(unittest.TestCase):
+    """실제 DB 로 local_* 응답을 만들어, 표에 있는 부모 키 아래의 id+이름 행이 하나도 빠지지 않고 수집되는지 본다."""
+    CALLS = [("local_npc", {"id": 12783}), ("local_npc", {"id": 1646}), ("local_catalog", {"kind": "mount"}),
+             ("local_catalog", {"kind": "trainer", "profession": "응급치료"}), ("local_npc_absent", {"id": 1646}),
+             ("local_npc_absent", {"name": "요르겐"}), ("local_list", {"kind": "gear", "level_min": 20, "level_max": 30, "slot": "머리"}),
+             ("local_place", {"name": "스톰윈드"}), ("local_ability", {"name": "화염구"}), ("local_race", {"name": "인간"}),
+             ("local_quest", {"id": 396}), ("local_zone_quests", {"zone": "그늘숲"})]
+
+    def test_table_rows_all_collected(self):
+        import local_mcp
+        import claude_runner as cr
+        checked = 0
+        for name, args in self.CALLS:
+            srv = local_mcp.LocalServer(REAL, faction="Alliance", race="Skyborne", klass="MAGE", level=28)
+            srv._begin(args)
+            body = getattr(srv, name)(dict(args))
+            st = {}
+            cr.harvest_result("mcp__wowlocal__" + name, body, st)
+            ids = {int(k.split(":")[1]) for k in st}
+            root = json.loads(body).get("kind")
+
+            def walk(x, key=None):
+                nonlocal checked
+                if isinstance(x, list):
+                    for y in x:
+                        walk(y, key)
+                elif isinstance(x, dict):
+                    rk = al._ROW_KIND.get(key) if x.get("kind") is None else None
+                    if key == "candidates" and root == "npc_absent":
+                        rk = "npc"
+                    if rk and not (key == "items" and "item_level" not in x):
+                        ident = x.get("spell_id") if rk == "spell" else (x.get("id") if isinstance(x.get("id"), int) else x.get("npc"))
+                        if isinstance(ident, int) and (x.get("name_ko") or x.get("name_en")):
+                            checked += 1
+                            self.assertIn(ident, ids, f"{name}{args} {key}: {x}")
+                    for k, v in x.items():
+                        if isinstance(v, (list, dict)):
+                            walk(v, k)
+            walk(json.loads(body))
+        self.assertGreater(checked, 20)
 
 
 if __name__ == "__main__":

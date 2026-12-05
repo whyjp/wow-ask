@@ -73,7 +73,7 @@
 
 ### 3.1 제3자 자료 `[관찰]`
 
-- **wow-ai**: `tools/`, `dev/`, `wiki/`에서 wow-ai 식별자(`WoWAI`, `WoWAI_S`, `Fletcher`, `0xC7`)를 찾지 못했다. `POLL_SCHEDULE`은 우리 `BASE_POLL_SCHEDULE`, `RPC_POLL_SCHEDULE`(`service.py`, `rpc_bridge.py`)에 이름만 부분 일치하고 값이 다르다. `docs/07` 2절은 프로토콜 분석, `docs/08` 9절은 우리 측정 결과다. 관계는 "영감과 설계 참고"로 `NOTICE.md`에 적고 MIT 전문과 저작권 표시를 함께 실었다. 저장소의 마지막 push는 2026-11-04이며 보관(archived) 상태는 아니다(GitHub API, 2026-12-03).
+- **wow-ai**: `tools/`, `dev/`, `wiki/`에서 wow-ai 식별자(`WoWAI`, `WoWAI_S`, `Fletcher`, `0xC7`)를 찾지 못했다. `POLL_SCHEDULE`은 우리 `BASE_POLL_SCHEDULE`, `RPC_POLL_SCHEDULE`(`service.py`, `rpc_bridge.py`)에 이름만 부분 일치하고 값이 다르다. `docs/07` 2절은 프로토콜 분석, `docs/08` 9절은 우리 측정 결과다. 관계는 "영감과 설계 참고"이고 코드는 복사하지 않았다. 저장소의 마지막 push는 2026-11-04이며 보관(archived) 상태는 아니다(GitHub API, 2026-12-03).
 - **wow-forever-codex**: GitHub API 기준 라이선스 파일이 없다. 문서만 읽었고 코드나 자료는 없다.
 - **갓존슨**: `docs/03`은 설치된 애드온의 구조, TOC 메타데이터, 라이선스 표기를 요약한다. 긴 코드 블록(15줄 이상)이나 데이터 사본은 없다. 문서 이미지 16개 중 갓존슨 UI 캡처라고 설명된 것은 없다(캡션 기준). 인게임 캡처에 갓존슨 UI 요소가 함께 찍혔는지는 4절 확인 항목에 포함했다.
 - **QuestieDB / wago DB2**: 생성 데이터(`Data_*.lua`, `data/db/`)는 제외 대상이다. `dev/WowfAskData/`에서는 TOC, 로더 `Data.lua`(678B, 데이터 없음), `Licenses/` 7개만 커밋 대상이다. 테스트 표본은 원본 형식을 흉내 낸 몇 줄이다.
@@ -256,7 +256,7 @@ python -X utf8 dev/WowfAsk/tests/run_tests.py
 커밋 메시지 초안:
 
 1. `저장소 기본 파일: GPL-3.0 라이선스, 제3자 고지, README, 기여·보안 안내`
-   본문: 공개 저장소용 README(한국어 우선, 영어 요약)와 wow-ai 관계 정리, NOTICE(wow-ai MIT 고지, QuestieDB·wago 단서), CONTRIBUTING, SECURITY, 이슈·PR 템플릿, 최소 pyproject(선택 의존성 lupa, Pillow), 생성 데이터와 슬롯 풀을 제외하는 .gitignore.
+   본문: 공개 저장소용 README(한국어 우선, 영어 요약)와 wow-ai 관계 정리, NOTICE(QuestieDB·wago 단서), CONTRIBUTING, SECURITY, 이슈·PR 템플릿, 최소 pyproject(선택 의존성 lupa, Pillow), 생성 데이터와 슬롯 풀을 제외하는 .gitignore.
 2. `문서: 설계·계약·조사 문서와 캡처`
    본문: docs/01~21 위키, 애드온 ↔ 백엔드 계약(docs/11), 대시보드 계약, 로컬 DB, 근거 검증, 웹 검색, 메모리 조사, 결과 자료(results/), 개요 HTML과 캡처 16장, 공개 전 점검 보고서. 절대 경로와 이 PC 식별자는 치환함.
 3. `백엔드: 로그 tail 서비스, 격리 claude -p 실행기, MCP 서버`
