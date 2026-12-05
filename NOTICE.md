@@ -2,7 +2,9 @@
 
 Wow Ask(와스크, 저장소 `wow-ask`)의 코드는 GPL-3.0으로 배포한다(`LICENSE`). 예외로 와스크 CSS 패키지(`css/` 폴더의 CSS와 SVG)는 MIT(`css/LICENSE`)이고, 그 안의 Wanted Sans 글꼴은 SIL OFL 1.1이다(아래 "Wanted Sans" 절의 와스크 CSS 항목). 이 문서는 프로젝트가 참고하거나 이용한 제3자 프로젝트, 데이터, 문서와 그 관계를 적는다. 확인 방법과 한계도 함께 적는다.
 
-확인일: 2026-12-03.
+확인일: 2026-12-03(원천별 고지), 2026-12-05(데이터 팩 고지, Leatrix 포함 결정, 권리 주장 없음 문구).
+
+와스크는 로컬 DB(`local.sqlite`)와 애드온 데이터(`Data_*.lua`) 같은 패키징된 데이터에 대한 소유권이나 독점 권리를 주장하지 않는다. 데이터의 권리는 아래 각 원천의 권리자에게 있고, 각 원천의 라이선스와 표기를 따른다. 데이터와 함께 나가는 고지는 `dev/WowfAskData/Licenses/`(목록은 `THIRD_PARTY.txt`, 생성기 `tools/wowf_db/build.py`)에 있다.
 
 ## 요약
 
@@ -12,8 +14,8 @@ Wow Ask(와스크, 저장소 `wow-ask`)의 코드는 GPL-3.0으로 배포한다(
 | [OpenMap](https://github.com/openmap-world/openmap) | 지역 레벨대, 던전 입구, 던전 보스 위치 데이터 원천 | 라이선스 사본(`tools/wowf_db/licenses/OpenMap-MIT.txt`)만. 생성 데이터는 커밋하지 않음 | MIT(Blizzard 아트 제외) |
 | [wowsims/forever](https://github.com/wowsims/forever) | 아이템 능력치·무기 피해 수치와 빈 품질 보정 데이터 원천 | 라이선스 사본(`tools/wowf_db/licenses/wowsims-forever-MIT.txt`)만. 생성 데이터는 커밋하지 않음 | MIT |
 | [What's Training](https://github.com/fusionpit/WhatsTraining) | 직업 교관 주문의 배우는 레벨·훈련 비용, 퀘스트로 배우는 직업 주문, 전문기술 숙련 단계·제조법의 요구 숙련도·훈련 비용·획득처(포에버 Camelot 데이터) | 라이선스 사본(`tools/wowf_db/licenses/WhatsTraining-MIT.txt`)만. 생성 데이터는 커밋하지 않음 | MIT |
-| [forever-db](https://github.com/foreverfraddons/forever-db) (ForeverDB) | 드롭 확률, 처치당 골드, 판매처·관측 가격, 이동망, 포에버 전용 행(병합 DB 릴리스) | 원천별 라이선스 사본(`tools/wowf_db/licenses/ForeverDB-*.txt`)만. 생성 데이터는 커밋하지 않음 | GPL-3.0(병합 데이터 전체. 원천: QuestieDB, VMaNGOS GPL-2.0+, cMaNGOS GPL-3.0, AllTheThings MIT, pfQuest MIT, LegacyForever·Shortest Path Forever GPL-3.0+, Drop Tables CC BY-SA 4.0) |
-| [Leatrix Maps](https://www.curseforge.com/wow/addons/leatrix-maps) (작성자 Leatrix) | 지역 레벨과 지도 지점(던전/레이드 입구, 영혼의 치유사, 포털, 이동 수단) 최소 추출 | **추출 값을 포함해 배포함**(`tools/wowf_db/vendor/leatrix/`). 코드, 번역, 그림은 없음 | **All Rights Reserved**(CurseForge 표기). **저작자 허락 미확인** |
+| [forever-db](https://github.com/foreverfraddons/forever-db) (ForeverDB) | 드롭 확률, 처치당 골드, 판매처·관측 가격, 이동망, 포에버 전용 행(병합 DB 릴리스) | 원천별 라이선스 사본(`tools/wowf_db/licenses/ForeverDB-*.txt`)만. 생성 데이터는 커밋하지 않음 | GPL-3.0(forever-db 표기, 병합 데이터 전체. QuestieDB 유래분 단서는 QuestieDB 행, Drop Tables 는 CC BY-SA 4.0 유지. 원천: QuestieDB, VMaNGOS GPL-2.0+, cMaNGOS GPL-3.0, AllTheThings MIT, pfQuest MIT, LegacyForever·Shortest Path Forever GPL-3.0+, Drop Tables CC BY-SA 4.0) |
+| [Leatrix Maps](https://www.curseforge.com/wow/addons/leatrix-maps) (작성자 Leatrix) | 지역 레벨과 지도 지점(던전/레이드 입구, 영혼의 치유사, 포털, 이동 수단) 최소 추출 | **추출 값을 포함해 배포함**(`tools/wowf_db/vendor/leatrix/`, 공개 데이터 팩에도 포함 예정). 코드, 번역, 그림은 없음 | **All Rights Reserved**(CurseForge 표기). **저작자 허락 미확인** |
 | [wago.tools](https://wago.tools) DB2 내보내기 | 로컬 DB 생성 원천 | 고지문만. 생성 데이터는 커밋하지 않음 | 오픈소스 라이선스 없음(Blizzard 게임 데이터) |
 | Blizzard UI 소스 미러([Gethe/wow-ui-source](https://github.com/Gethe/wow-ui-source) `forever` 브랜치), [Warcraft Wiki](https://warcraft.wiki.gg) | API 문서 참고, 실행 시 API 목록 내려받기 | 파생 상수 1개(`dev/WowfAsk/Query/RpcDeny.lua`, API 이름 목록). 테스트 표본은 손으로 쓴 모양 흉내 | Blizzard 권리. 위키 라이선스는 각 페이지 표기 참고 |
 | [azeroth.wiki](https://azeroth.wiki)(구 wowdb.wiki) | 질문 단위 실시간 조회 | 없음(대량 수집 안 함) | 데이터 라이선스 없음 |
@@ -39,6 +41,8 @@ Wow Ask(와스크, 저장소 `wow-ask`)의 코드는 GPL-3.0으로 배포한다(
 - 쓰는 것: wago.tools의 DB2 공개 CSV 내보내기(제품 `wowf`, 빌드 `1.60.1.71139`, 취득 2026-12-03)에서 주문, 직업 기술 랭크, 특성, 제작법, 마법부여, 업적, 평판, 종족, 직업, 던전, 지역 이름, 아이템 품질과 아이콘, 아이템 속성(판매가, 귀속, 착용 부위, 중첩 등), 던전 조율 레벨(ContentTuning, MapDifficulty), 비행 지점과 경로(TaxiNodes, TaxiPath), 클라이언트 NPC·고정 오브젝트 이름(Creature, GameObjects: 빈 한국어 이름 채우기, 2026-12-04), 아이템 세트 구성품과 세트 효과(ItemSet, ItemSetSpell, 2026-12-04), 주문 수치(재사용 대기시간, 지속시간, 사거리, 비용, 시전 시간, 효과 값과 설명 변수 정의)를 받아 로컬 DB를 만든다. 주문 설명의 `$` 변수는 같은 빌드 값으로 푼 사본을 따로 둔다. 파일 79개의 SHA-256은 `SOURCES.lock.json`의 `wago` 항목에 있다. CSV 경로만 테이블·로케일당 1회 순차로 받았고, 웹 UI나 코드는 쓰지 않았다. 클라이언트에 등록된 항목이 서버에서 개방되었다는 뜻은 아니다.
 - 권리: Blizzard Entertainment 게임 데이터다. 오픈소스 라이선스를 주장하지 않으며 권리는 각 권리자에게 있다. 생성 데이터는 저장소에 넣지 않는다. 고지 전문은 `dev/WowfAskData/Licenses/Blizzard-WagoDB2.txt`에 있다.
 - 배포 단서 `[미검증]`: 생성 데이터는 저장소에는 없지만 이 데이터로 만든 `Data_*.lua`(LoD 애드온 `WowfAskData`)는 설치한 사용자 PC의 애드온 폴더에서 쓰인다. 고지 전문(`Blizzard-WagoDB2.txt`)에는 "개인 사용 목적"이라고 적혀 있고, 와스크를 GPL-3.0으로 공개 배포할 때 Blizzard 게임 데이터를 다시 배포해도 되는지는 확인하지 못했다.
+- 게임 클라이언트에서 얻은 한국어 이름: 원천 표에 한국어가 비어 있던 NPC 이름과 퀘스트 제목 일부는 게임 클라이언트에서 얻은 값으로 채우고(사용자 결정 2026-12-05: 로컬 UI 에서 확인한 값의 수기 기록으로 취급), 로컬 DB와 데이터 팩에 그대로 넣는다(사용자 결정 2026-12-05, `docs/release-audit.md` 4절 13항). 이 값도 Blizzard 게임 데이터이며 권리는 Blizzard Entertainment에 있다. 생성 데이터처럼 저장소에는 넣지 않는다.
+- 교차 검증 기록: 빌드한 PC에 갓존슨 통합 애드온이 설치돼 있으면 로컬 DB `value_conflicts` 표에 그 `ItemCatalogData`(wago DB2 변환본) 값 중 우리 값과 다른 것이 비교 값으로 남는다. 갓존슨이 직접 쓴 안내와 좌표는 남기지 않는다(`tools/wowf_db/validate.py`).
 - 대시보드 아이콘은 실행 중 필요할 때 wago.tools에서 받아 로컬 캐시(`data/ask/icons/`)에만 두며 배포하지 않는다.
 
 ## OpenMap (지역 레벨대와 던전 입구)
@@ -164,7 +168,7 @@ SOFTWARE.
 ## forever-db (ForeverDB 병합 DB)
 
 - 쓰는 것: `tools/wowf_db/build.py build --foreverdb`가 `https://github.com/foreverfraddons/forever-db`의 릴리스 `latest` 자산 `forever.json.gz`(버전 `2026.12.03.70`, 태그 `v2026.12.03.70` = 커밋 `32fba96fb55e7a7ee32d6416b37a616e225eec97`, sha256 `19d9e3482d689dee597399ee615fcfbe3d691eecc7df73ac5ccfe98096fce820`, 취득 2026-12-03)를 받아 로컬 DB에 드롭 확률, 처치당 골드, 판매처와 관측 가격, 이동망(비행 지점·경로, 부두·노선, 포털, 순간이동), 비행 조련사, 우리 DB에 없는 npc/object/item/quest 행을 더한다. 동선·거리·경로 도구의 이동망(`taxi_paths.seconds` 비행 시간, `travel_links` 배·비행선 노선과 포털, `travel_teleports` 순간이동 도착 좌표, 지점의 지역을 정하는 지형 칸 `agrid`)도 이 릴리스의 Shortest Path Forever 유래 값과 클라이언트 지형 파생 값을 쓴다(`docs/14` 23절). 우리 값은 덮어쓰지 않는다(`docs/27`).
-- 라이선스: 병합 데이터 전체가 GPL-3.0이다. 원천별 고지는 같은 커밋의 `ForeverDB/LICENSE-DATA.txt`, `LICENSE-AllTheThings.txt`(MIT), `LICENSE-pfQuest.txt`(MIT), `LICENSE-DropTables.txt`(CC BY-SA 4.0)이고 `tools/wowf_db/licenses/ForeverDB-*.txt`에 바이트 그대로 있다. Drop Tables 자료는 "Drop Tables contributors, https://github.com/valcheffnet/DropTables"(CC BY-SA 4.0)로 표기하며 Blackthornes Farmer(MIT), "Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0", "Data from Everloot (https://everloot.app), CC BY-SA 4.0"의 집계를 포함한다. 와스크 배포도 GPL-3.0으로 연다(사용자 결정 2026-12-03).
+- 라이선스: forever-db 는 병합 데이터 전체를 GPL-3.0으로 배포한다고 표기한다. 다만 QuestieDB 유래분의 혼재 단서는 위 QuestieDB 절 그대로이고, Drop Tables 자료는 CC BY-SA 4.0 을 유지한다. 원천별 고지는 같은 커밋의 `ForeverDB/LICENSE-DATA.txt`, `LICENSE-AllTheThings.txt`(MIT), `LICENSE-pfQuest.txt`(MIT), `LICENSE-DropTables.txt`(CC BY-SA 4.0)이고 `tools/wowf_db/licenses/ForeverDB-*.txt`에 바이트 그대로 있다. Drop Tables 자료는 권리자가 `LICENSE-DropTables.txt` 에 정한 형식대로 "Forever Drop Tables contributors, https://github.com/valcheffnet/DropTables"(CC BY-SA 4.0)로 표기한다(상류 `LICENSE-DATA.txt` 의 "Drop Tables contributors" 는 짧게 줄인 상류 표기 오류로 보고 따르지 않는다). 이 자료는 Blackthornes Farmer(MIT), "Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0", "Data from Everloot (https://everloot.app), CC BY-SA 4.0"의 집계를 포함한다. 와스크 배포도 GPL-3.0으로 연다(사용자 결정 2026-12-03).
 - Wowhead 유래 부분: forever-db README는 QuestieDB의 generated delta-base가 Wowhead 포에버 페이지에서 만들어졌다고 밝힌다. 이 릴리스는 그 부분을 포함한 것으로 본다 `[추정]`(`docs/27` 2절). 우리 QuestieDB 잠금도 같은 계층을 쓰며 위 QuestieDB 항목에 적었다.
 - 변경 고지: JSON 값만 읽고, 드롭 확률은 아이템마다 상위 40 출처와 우리 QuestieDB 드롭 쌍만 남겼다. 포에버 전용 아이템 행은 클라이언트 표 값으로 맞췄다. 생성 데이터는 저장소와 애드온 패키지에 넣지 않는다.
 
@@ -174,6 +178,8 @@ SOFTWARE.
 - 라이선스: CurseForge 표기 **All Rights Reserved**. **저작자 허락 상태: 미확인**(요청도 아직 보내지 않았다. 요청 문안 초안은 `docs/results/leatrix-permission-request.md`).
 - 사용 방식(사용자 결정 2026-12-03): 사용자가 설치한 Leatrix Maps 1.60.39를 읽기 전용으로 읽어 **값만** 추출해 저장소에 포함한다(`tools/wowf_db/vendor/leatrix/leatrix_extract.json`, 파일 맨 앞 `_attribution`에 출처 고지). 추출 대상: 지역 레벨(minLevel/maxLevel), 던전/레이드 입구와 레벨 범위, 영혼의 치유사, 포털, 이동 수단(지도 번호, 좌표, 영문 이름 키, 대상 지도). 포함하지 않는 것: Lua 코드와 주석, 번역 사전, 그림, 발견 타일, 비행 지점과 지역 이동 화살표를 포함한 그 밖의 표. 갓존슨 파일 안의 Leatrix 표는 읽지도 복사하지도 않았다.
 - 표기: 로컬 DB 행의 출처는 `leatrix@<버전>`이고 도구 결과에 `Leatrix Maps (Leatrix)`가 붙는다. 이 값이 답에 쓰이면 말풍선 하단 출처 줄과 대시보드 출처에 `리트릭스맵 (Leatrix)`을 표시한다.
+- 저장소 안 문안 `docs/results/leatrix-permission-request.md` 는 "설치본을 읽는 방식으로 바꾼다"는 대안을 담고 있어 아래 2026-12-05 결정과 맞지 않는다. 보낼 문안은 저장소 밖 초안을 쓴다.
+- 공개 데이터 팩(사용자 결정 2026-12-05): 이 값은 저작자 표기와 함께 공개 데이터 팩(`docs/33` R3의 `local.sqlite`)에도 그대로 들어간다. 허락을 포함 조건으로 두지 않았고, 사용 허락과 이의 여부를 묻는 협조 메일을 보낼 예정이다(초안은 저장소 밖, 발송은 사용자). 허락 없이 공개하는 데 따른 위험은 `docs/release-audit.md` 4절 11항에 적었다. 애드온 데이터 패키지 생성기(`tools/wowf_db/export_lua.py`)는 Leatrix 지점을 배포 후보에서 뺀다.
 - 제거: 저작자나 권리자가 요청하면 `tools/wowf_db/vendor/leatrix/` 폴더를 지우고 `build --leatrix`(또는 `--no-leatrix`)로 DB 행을 지운다. 나머지 기능(OpenMap, 게임 API)은 그대로 동작한다. 공개 전환 전 확인: `docs/release-audit.md` 4절.
 
 ## Blizzard UI 문서와 API
