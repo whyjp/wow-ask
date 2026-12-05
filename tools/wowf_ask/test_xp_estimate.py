@@ -49,10 +49,35 @@ class MobXp(unittest.TestCase):
         self.assertEqual(XE.mob_xp_range(28, None, 28), (185, 185))
         self.assertIsNone(XE.mob_xp_range(28, None, None))
 
+    def test_placeholder_levels(self):
+        self.assertIsNone(XE.mob_xp_range(28, 9999, 9999))       # 원천 자리값
+        self.assertIsNone(XE.mob_xp_range(28, 30, 27))           # 뒤집힌 범위
+        self.assertIsNone(XE.mob_xp_range(28, 27, 101))
+        r = XE.estimate(28, 1150, [{"id": 9, "name": "아에사", "lmin": 9999, "lmax": 9999, "elite": True, "count": 1}],
+                        xp_cur=0, xp_max=41400)
+        self.assertTrue(r["kills"][0]["level_unknown"])
+        self.assertIn("아에사: 레벨을 몰라 처치 경험치 계산 안 함", r["summary"])
+        self.assertNotIn("kills_of_main", r["to_level"])
+        self.assertTrue(r["kill_xp_partial"])
+
+    def test_zero_diff_table(self):
+        self.assertEqual([XE.zero_diff(x) for x in (7, 9, 11, 15, 19, 29, 39, 44, 49, 54, 59, 60)],
+                         [5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17])
+        self.assertEqual(XE.mob_xp(52, 45), (52 * 5 + 45) * (15 - 7) // 15)
+
+    def test_almost_levelup_policy(self):
+        r = XE.estimate(28, 1150, None, xp_cur=40240, xp_max=41400)     # 41,390: 반올림하면 100.0% 인데 10 부족
+        p = r["progress"]
+        self.assertEqual((p["pct_after_quest"], p["almost_levelup"], p["levelup"]), (100.0, True, "no"))
+        self.assertIn("레벨업 직전(약 10 부족)", r["summary"])
+        self.assertNotIn("99.9%", r["summary"])
+
     def test_level_table(self):
         self.assertEqual(XE.level_need(28), (41400, "classic_table"))      # 게임 상태 UnitXPMax 와 같은 값 [관찰]
         self.assertEqual(XE.level_need(28, 41000), (41000, "game"))         # 게임 값이 있으면 그 값
         self.assertEqual(XE.level_need(60), (None, None))
+        self.assertEqual((XE.LEVEL_XP[45], XE.LEVEL_XP[59], XE.LEVEL_XP[1]), (117500, 209800, 400))
+        self.assertEqual(len(XE.LEVEL_XP), 59)
 
 
 class Estimate(unittest.TestCase):
@@ -85,7 +110,7 @@ class Estimate(unittest.TestCase):
         r = XE.estimate(28, 1150, WOLF, xp_cur=40500, xp_max=41400)
         self.assertTrue(r["progress"]["levelup_by_quest"])
         self.assertEqual(r["progress"]["levelup"], "expected")
-        self.assertIn("퀘스트 보상만으로 레벨업 예상(넘치는 경험치 250)", r["summary"])
+        self.assertIn("퀘스트 보상만으로 레벨업 예상(넘치는 경험치 250, 처치 경험치는 더하지 않은 값)", r["summary"])
 
     def test_levelup_with_kills_and_borderline(self):
         r = XE.estimate(28, 1150, WOLF, xp_cur=39300, xp_max=41400)        # 39300+2158 >= 41400
@@ -100,7 +125,8 @@ class Estimate(unittest.TestCase):
     def test_next_step_levelup(self):
         r = XE.estimate(28, 1150, WOLF, xp_cur=38994, xp_max=41400, next_step={"id": 221, "xp": 1750})
         self.assertEqual(r["next_step"], {"id": 221, "xp": 1750, "levelup": True})
-        self.assertIn("다음 단계 보상까지 받으면 레벨업 예상, 넘치는 경험치 약 1,502", r["summary"])
+        self.assertIn("이 퀘스트의 보상과 처치에 다음 단계 보상까지 더하면 레벨업 예상, 넘치는 경험치 약 1,502", r["summary"])
+        self.assertEqual(38994 + 1150 + 1008 + 1750 - 41400, 1502)       # 처치 포함(낮은 값). 보상만이면 494
         r = XE.estimate(28, 1150, WOLF, xp_cur=16560, xp_max=41400, next_step={"id": 221, "xp": 1750})
         self.assertEqual(r["next_step"]["pct_after"], 49.4)
         r = XE.estimate(28, 1150, WOLF, xp_cur=40500, xp_max=41400, next_step={"id": 221, "xp": 1750})
@@ -121,7 +147,8 @@ class Estimate(unittest.TestCase):
                                   {"id": 2, "name": "정찰병", "lmin": 28, "lmax": 28, "count": None}],
                         xp_cur=0, xp_max=41400)
         self.assertTrue(r["kills"][0]["gray"])
-        self.assertIn("트로그은 회색 몹이라 처치 경험치 없음", r["summary"])
+        self.assertIn("트로그: 회색 몹이라 처치 경험치 없음", r["summary"])
+        self.assertIn("처치 수나 레벨을 모르는 목표의 경험치는 빠져", r["summary"])   # 처치 수 모르는 목표가 섞인 no 판정
         self.assertIsNone(r["kills"][1]["count"])
         self.assertNotIn("kill_xp", r)                           # 수를 아는 대상의 경험치가 0이면 합계 없음
         self.assertEqual(r["progress"]["levelup"], "no")
@@ -141,13 +168,31 @@ class Estimate(unittest.TestCase):
         r = XE.estimate(28, 1150, WOLF, xp_cur=0, xp_max=0)      # 필요 경험치 0(잘못된 값): 표로 돌아가고 진행률은 없다
         self.assertEqual(r["level_xp_src"], "classic_table")
         self.assertNotIn("progress", r)
-        r = XE.estimate(60, 1150, WOLF, xp_cur=0, xp_max=1)
-        self.assertTrue(r["max_level"])
-        self.assertNotIn("quest_xp", r)
+        self.assertIsNone(XE.estimate(60, 1150, WOLF, xp_cur=0, xp_max=1))   # 최대 레벨: 붙이지 않는다(응답 불변)
 
     def test_drop_rate_count_label(self):
         r = XE.estimate(28, 1000, [{"id": 1, "name": "놀", "lmin": 28, "lmax": 28, "count": 20, "count_src": "drop_rate"}])
         self.assertIn("20마리(드롭 확률로 추정한 처치 수) 약 3,700", r["summary"])
+
+
+def _npc_name(nid: int) -> str:
+    import sqlite3
+    c = sqlite3.connect(f"file:{REAL}?mode=ro", uri=True)
+    try:
+        return c.execute("SELECT COALESCE(name_ko, name_en) FROM npcs WHERE id=?", (nid,)).fetchone()[0]
+    finally:
+        c.close()
+
+
+def _name_in_objectives(qid: int, nid: int) -> bool:
+    import sqlite3
+    c = sqlite3.connect(f"file:{REAL}?mode=ro", uri=True)
+    try:
+        nm = c.execute("SELECT name_ko FROM npcs WHERE id=?", (nid,)).fetchone()
+        ob = c.execute("SELECT objectives_ko FROM quests WHERE id=?", (qid,)).fetchone()
+    finally:
+        c.close()
+    return bool(nm and nm[0] and ob and ob[0] and nm[0] in ob[0])
 
 
 @unittest.skipUnless(REAL.is_file(), "실제 DB(WOWF_REAL_DB 또는 data/db/local.sqlite)가 없다")
@@ -174,9 +219,9 @@ class RealDb(unittest.TestCase):
         xe = d["xp_estimate"]
         self.assertEqual(list(d)[-1], "xp_estimate")              # 새 키는 맨 끝
         self.assertEqual(xe["quest_xp"], 1150)                    # wowf.io 가 말한 값과 같다
-        self.assertEqual(xe["kills"][0]["id"], 533)
-        self.assertEqual(xe["kills"][0]["count"], 6)
-        self.assertEqual(xe["kills"][0]["per_kill"], [168, 185])
+        k = {x["id"]: x for x in xe["kills"]}[533]
+        self.assertEqual(k["count"], 6)                              # 대상이 하나라 이름이 달라도 '6마리'를 쓴다
+        self.assertEqual(k["per_kill"], [168, 185])
         self.assertEqual(xe["next_step"], {"id": 221, "xp": 1750, "levelup": False, "pct_after": 49.4})
         self.assertEqual(xe["progress"]["pct_after_all"], [45.2, 45.5])
 
@@ -186,8 +231,11 @@ class RealDb(unittest.TestCase):
 
     def test_222_two_targets(self):
         xe = self.lq(222, level=28)["xp_estimate"]
-        self.assertEqual([k["id"] for k in xe["kills"]], [206, 920])
-        self.assertEqual([k["count"] for k in xe["kills"]], [8, 8])
+        k = {x["id"]: x for x in xe["kills"]}
+        self.assertEqual(set(k), {206, 920})
+        for nid in (206, 920):                                      # 이름이 목표 문장과 맞을 때만 수를 안다(이름 표기가 바뀌어도 깨지지 않게)
+            if _name_in_objectives(222, nid):
+                self.assertEqual(k[nid]["count"], 8)
         self.assertFalse(xe["player_xp_known"])
 
     def test_81730_no_xp_row(self):
@@ -206,7 +254,7 @@ class RealDb(unittest.TestCase):
         prof = self.dir / "p.json"
         cats = {"quests": {"v": 1, "t": 1, "n": 1, "received": 1,
                            "data": [{"id": 173, "lv": 28, "done": 0, "zone": "", "title": "숲 속의 늑대인간",
-                                     "obj": "2/6 파멸의어둠일족 흑마술사 처치"}]}}
+                                     "obj": f"2/6 {_npc_name(533)} 처치"}]}}
         prof.write_text(json.dumps({"pid": "abcd1234", "created": 1, "updated": 1, "notes": [], "wants": [], "cats": cats},
                                    ensure_ascii=False), encoding="utf-8")
         xe = self.lq(173, level=28, profile=prof)["xp_estimate"]
@@ -216,15 +264,15 @@ class RealDb(unittest.TestCase):
         prof = self.dir / "m.json"
         cats = {"quests": {"v": 1, "t": 1, "n": 1, "received": 1,
                            "data": [{"id": 222, "lv": 31, "done": 0, "zone": "", "title": "숲 속의 늑대인간",
-                                     "obj": "8/8 파멸의어둠일족 송곳니투사 처치; 3/8 파멸의어둠일족 타락전사 처치"}]}}
+                                     "obj": f"8/8 {_npc_name(206)} 처치; 3/8 {_npc_name(920)} 처치"}]}}
         prof.write_text(json.dumps({"pid": "abcd1234", "created": 1, "updated": 1, "notes": [], "wants": [], "cats": cats},
                                    ensure_ascii=False), encoding="utf-8")
         xe = self.lq(222, level=28, profile=prof)["xp_estimate"]
         k = {x["id"]: x for x in xe["kills"]}
         self.assertTrue(k[206]["done"])
         self.assertEqual(k[920]["count"], 5)
-        self.assertIn("송곳니투사 처치 목표는 이미 채웠다", xe["summary"])
-        self.assertNotIn("송곳니투사 1마리", xe["summary"])
+        self.assertIn(f"{_npc_name(206)}: 처치 목표는 이미 채움", xe["summary"])
+        self.assertNotIn(f"{_npc_name(206)} 1마리", xe["summary"])
 
     def test_done_quest_has_no_estimate(self):
         prof = self.dir / "d.json"
@@ -232,6 +280,48 @@ class RealDb(unittest.TestCase):
         prof.write_text(json.dumps({"pid": "abcd1234", "created": 1, "updated": 1, "notes": [], "wants": [], "cats": cats}),
                         encoding="utf-8")
         self.assertNotIn("xp_estimate", self.lq(173, level=28, profile=prof))
+
+    def test_talk_targets_are_not_kills(self):
+        # 이야기 듣기(92708)·대화(93739) 대상은 처치 대상이 아니다. 문장에 처치 동사가 없으면 뺀다
+        for qid in (92708, 93739):
+            d = self.lq(qid, level=28, xp_cur=0, xp_max=41400)
+            xe = d.get("xp_estimate") or {}
+            self.assertFalse(xe.get("kills"), (qid, xe.get("summary")))
+            self.assertNotIn("마리", xe.get("summary", ""))
+            self.assertNotIn("kills_of_main", xe.get("to_level") or {})
+
+    def test_placeholder_level_npc(self):
+        for qid in (81837, 92709):
+            xe = self.lq(qid, level=28, xp_cur=0, xp_max=41400).get("xp_estimate") or {}
+            self.assertNotIn("444", xe.get("summary", ""))
+            for k in xe.get("kills") or []:
+                self.assertTrue(k.get("level_unknown"), (qid, k))
+
+    def test_boss_rank_is_elite(self):
+        xe = self.lq(8995, level=58)["xp_estimate"]                # 군주 발타라크(rank 3, 63레벨)
+        k = {x["id"]: x for x in xe["kills"]}[16042]
+        self.assertTrue(k["elite"])
+        self.assertEqual(k["per_kill"], [804, 804])                # 일반이면 402
+
+    def test_reward_decay_at_other_level(self):
+        import zone_xp as ZX
+        xe = self.lq(173, level=35)["xp_estimate"]                  # 퀘스트 28레벨을 35레벨이 받으면 60%
+        self.assertEqual(xe["quest_xp"], ZX.scaled_xp(1150, 28, 35))
+        self.assertEqual(xe["quest_xp"], 700)
+
+    def test_estimate_failure_keeps_response(self):
+        import xp_estimate as X
+        orig = X.estimate
+        X.estimate = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("주입"))
+        try:
+            d = self.lq(173, level=28)
+        finally:
+            X.estimate = orig
+        self.assertNotIn("xp_estimate", d)
+        self.assertEqual(d["id"], 173)
+
+    def test_max_level_unchanged(self):
+        self.assertEqual(self.lq(173, level=60), self.lq(173))       # 60레벨이면 꼬리 없음(응답 불변)
 
     def test_prefetch_passes_xp_and_trims(self):
         cfg = {"command": "py", "args": ["local_mcp.py", "--db", str(REAL), "--faction", "Alliance", "--level", "28",

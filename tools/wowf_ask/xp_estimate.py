@@ -24,8 +24,9 @@ LEVEL_XP = {
 }
 MAX_LEVEL = 60                      # 클래식 최대 레벨. Forever 의 최대 레벨은 확인하지 못했다 [미검증]
 BASE_EXP = 45                       # 클래식 대륙 몹 기본값
+MOB_LEVEL_CAP = 100                 # 이보다 큰 몹 레벨은 원천의 자리값(9999 등)으로 본다
 
-BASIS = "보상: QuestieDB·포에버 감쇠 코드[관찰]. 처치: 클래식 공식 추정[미검증, 포에버 배율 미확인]. 혼자 기준, 버프 미반영."
+BASIS = "보상: QuestieDB·포에버 감쇠 코드[관찰 코드 읽음]. 처치: 클래식 공식 추정[미검증, 포에버 배율 미확인]. 혼자 기준, 버프 미반영."
 USE = ("보상·경험치를 말할 때 summary 의 수치(완료 보상, 진행률 '지금 % → 예상 %', 처치 예상)를 한두 줄로 그대로 쓰고 "
        "다시 계산하거나 반올림하지 않는다. 처치 경험치는 예상이라고 쓴다.")
 
@@ -71,7 +72,8 @@ def mob_xp_range(pl: int, lmin: int | None, lmax: int | None, elite: bool = Fals
     hi = lmax if isinstance(lmax, int) and lmax > 0 else lo
     if not isinstance(lo, int) or not isinstance(hi, int) or lo <= 0:
         return None
-    lo, hi = min(lo, hi), max(lo, hi)
+    if lo > MOB_LEVEL_CAP or hi > MOB_LEVEL_CAP or lo > hi:     # 자리값(9999 등)이나 뒤집힌 범위는 레벨을 모르는 것으로 본다
+        return None
     vals = [mob_xp(pl, m, elite) for m in range(lo, hi + 1)]
     return min(vals), max(vals)
 
@@ -96,17 +98,26 @@ def _pct(v: float) -> str:
     return f"{v:.1f}%"
 
 
+def _after(after: int, need: int) -> tuple[float, str, bool]:
+    """(진행률 저장값, 표시 문구, 레벨업 직전 여부). local_zone_xp 의 almost_levelup 정책과 같게: 반올림하면 100.0% 인데
+    아직 모자라면 '레벨업 직전(약 N 부족)'으로 쓴다('100.0%'나 '0.0% 남음'으로 읽히지 않게)."""
+    p = round(after * 100 / need, 1)
+    if after < need and p >= 100.0:
+        return p, f"레벨업 직전(약 {_n(need - after)} 부족)", True
+    return p, _pct(p), False
+
+
 def estimate(level: int, quest_xp: int | None, kills: list[dict] | None = None, *, xp_cur: int | None = None,
-             xp_max: int | None = None, rested: int | None = None, next_step: dict | None = None) -> dict:
-    """퀘스트 하나의 경험치 예상.
+             xp_max: int | None = None, rested: int | None = None, next_step: dict | None = None) -> dict | None:
+    """퀘스트 하나의 경험치 예상. 최대 레벨(MAX_LEVEL) 이상이면 None(응답에 붙이지 않는다).
 
     kills: [{"id", "name", "lmin", "lmax", "elite", "count"(남은/필요 처치 수, 모르면 None), "count_src"}]
-    next_step: {"id", "name", "xp"(이미 감쇠한 값)} 또는 None.
+    next_step: {"id", "xp"(이미 감쇠한 값)} 또는 None.
+    rested: 남은 휴식 경험치(서비스는 아직 보내지 않는다. None 이면 반영하지 않았다고 밝힌다).
     반환 사전은 그대로 응답에 싣는다. summary 는 모델이 인용할 한국어 문장이다."""
-    out: dict = {"player_level": level}
     if level >= MAX_LEVEL:
-        out.update(max_level=True, summary=f"[경험치] 레벨 {level}은 클래식 기준 최대 레벨이라 경험치를 계산하지 않았다.")
-        return out
+        return None
+    out: dict = {"player_level": level}
     need, need_src = level_need(level, xp_max)
     known_cur = isinstance(xp_cur, int) and need_src == "game" and 0 <= xp_cur <= need
     parts: list[str] = []
@@ -126,22 +137,24 @@ def estimate(level: int, quest_xp: int | None, kills: list[dict] | None = None, 
 
     rows, k_lo, k_hi, all_counted = [], 0, 0, True
     for k in kills or []:
+        name = k.get("name") or f"NPC {k.get('id')}"
         r = mob_xp_range(level, k.get("lmin"), k.get("lmax"), bool(k.get("elite")))
-        if r is None:
+        if r is None:                                  # 레벨 자리값(9999 등)이거나 범위가 뒤집힘: 계산하지 않는다
+            all_counted = False
+            rows.append(({"id": k.get("id"), "level_unknown": True}, f"{name}: 레벨을 몰라 처치 경험치 계산 안 함"))
             continue
         lo_l, hi_l = (k.get("lmin") or k.get("lmax")), (k.get("lmax") or k.get("lmin"))
-        row = {"id": k.get("id"), "lv": lo_l if lo_l == hi_l else f"{min(lo_l, hi_l)}~{max(lo_l, hi_l)}", "per_kill": list(r)}
+        row = {"id": k.get("id"), "lv": lo_l if lo_l == hi_l else f"{lo_l}~{hi_l}", "per_kill": list(r)}
         if k.get("elite"):
             row["elite"] = True
-        name = k.get("name") or f"NPC {k.get('id')}"
         cnt = k.get("count")
         if r[1] == 0:                                  # 회색 몹: 처치 수와 무관하게 0
             row["gray"] = True
-            rows.append((row, f"{name}은 회색 몹이라 처치 경험치 없음"))
+            rows.append((row, f"{name}: 회색 몹이라 처치 경험치 없음"))
             continue
         if cnt == 0 and k.get("count_src") == "progress":   # 진행 중이고 이 목표는 이미 채움: 더 잡으라고 읽히지 않게
             row["count"], row["done"] = 0, True
-            rows.append((row, f"{name} 처치 목표는 이미 채웠다"))
+            rows.append((row, f"{name}: 처치 목표는 이미 채움"))
             continue
         s = f"{name} 1마리 약 {_rng(*r)}"
         if isinstance(cnt, int) and cnt > 0:
@@ -161,8 +174,8 @@ def estimate(level: int, quest_xp: int | None, kills: list[dict] | None = None, 
         parts.extend(s for _, s in rows)
     if k_hi > 0:
         out["kill_xp"] = [k_lo, k_hi]
-        if not all_counted:
-            out["kill_xp_partial"] = True
+    if not all_counted:
+        out["kill_xp_partial"] = True                  # 처치 수나 레벨을 모르는 목표가 있다: 처치 합계는 하한
     rest_bonus = (0, 0)
     if isinstance(rested, int) and rested > 0 and k_hi > 0:
         rest_bonus = (min(rested, k_lo), min(rested, k_hi))
@@ -171,7 +184,7 @@ def estimate(level: int, quest_xp: int | None, kills: list[dict] | None = None, 
 
     gain_lo = (q or 0) + k_lo + rest_bonus[0]
     gain_hi = (q or 0) + k_hi + rest_bonus[1]
-    if gain_hi > 0 and (k_hi > 0 and q):
+    if k_hi > 0 and q:
         out["total_xp"] = [gain_lo, gain_hi]
         parts.append(f"보상과 처치를 합치면 약 {_rng(gain_lo, gain_hi)}")
 
@@ -179,42 +192,45 @@ def estimate(level: int, quest_xp: int | None, kills: list[dict] | None = None, 
         cur = xp_cur
         pr: dict = {"xp_now": cur, "pct_now": round(cur * 100 / need, 1), "xp_to_level": need - cur}
         s = f"지금 {_pct(pr['pct_now'])}"
-        if q:
-            pq = round((cur + q) * 100 / need, 1)
-            if cur + q >= need:
-                pr["levelup_by_quest"] = True
-                s += f"에서 퀘스트 보상만으로 레벨업 예상(넘치는 경험치 {_n(cur + q - need)})"
-            else:
-                pr["pct_after_quest"] = pq
-                s += f"에서 퀘스트 보상만 더하면 {_pct(min(pq, 99.9))}"
-        if k_hi > 0 and not pr.get("levelup_by_quest"):
+        if q and cur + q >= need:
+            pr["levelup_by_quest"] = True
+            pr["levelup"] = "expected"
+            s += f"에서 퀘스트 보상만으로 레벨업 예상(넘치는 경험치 {_n(cur + q - need)}, 처치 경험치는 더하지 않은 값)"
+        else:
+            if q:
+                pr["pct_after_quest"], txt, almost = _after(cur + q, need)
+                if almost:
+                    pr["almost_levelup"] = True
+                s += f"에서 퀘스트 보상만 더하면 {txt}"
             a_lo, a_hi = cur + gain_lo, cur + gain_hi
-            if a_lo >= need:
+            if k_hi > 0 and a_lo >= need:
                 pr["levelup"] = "expected"
                 s += f", 처치까지 더하면 레벨업 예상(넘치는 경험치 약 {_rng(a_lo - need, a_hi - need)})"
-            elif a_hi >= need:
+            elif k_hi > 0 and a_hi >= need:
                 pr["levelup"] = "borderline"
                 s += f", 처치까지 더하면 레벨업 직전~레벨업(최대 {_n(need - a_lo)} 부족)"
             else:
                 pr["levelup"] = "no"
-                pr["pct_after_all"] = [round(a_lo * 100 / need, 1), round(a_hi * 100 / need, 1)]
-                lo_p, hi_p = (min(p, 99.9) for p in pr["pct_after_all"])
-                s += f", 처치까지 더하면 {_pct(lo_p) if lo_p == hi_p else f'{lo_p:.1f}~{hi_p:.1f}%'}"
                 pr["xp_left_after"] = [need - a_hi, need - a_lo]
-                s += f"(레벨업까지 약 {_rng(need - a_hi, need - a_lo)} 남음)"
-        elif not pr.get("levelup_by_quest"):         # 처치 경험치가 없고 퀘스트 보상만으로는 레벨업하지 않음
-            pr["levelup"] = "no"
-            pr["xp_left_after"] = [need - cur - q, need - cur - q]
-            s += f"(레벨업까지 {_n(need - cur - q)} 남음)"
-        else:
-            pr["levelup"] = "expected"
+                if k_hi > 0:
+                    p_lo, t_lo, al_lo = _after(a_lo, need)
+                    p_hi, t_hi, al_hi = _after(a_hi, need)
+                    pr["pct_after_all"] = [p_lo, p_hi]
+                    if al_hi:
+                        pr["almost_levelup"] = True
+                    s += f", 처치까지 더하면 {t_lo if t_lo == t_hi else f'{p_lo:.1f}~{p_hi:.1f}%' if not al_hi else t_hi}"
+                    s += f"(레벨업까지 약 {_rng(need - a_hi, need - a_lo)} 남음)"
+                else:
+                    s += f"(레벨업까지 {_n(need - a_lo)} 남음)"
+                if out.get("kill_xp_partial"):
+                    s += ". 처치 수나 레벨을 모르는 목표의 경험치는 빠져 있어 실제로는 더 오를 수 있다"
         out["progress"] = pr
         parts.insert(1, s)                             # 진행률은 완료 보상 바로 뒤(답에서 빠지지 않게 앞쪽에)
         left = need - cur
         tl: dict = {"xp": left}
         if q:
             tl["quests_like_this"] = math.ceil(left / q)
-        main = next((r for r, _ in rows if r["per_kill"][0] > 0), None)
+        main = next((r for r, _ in rows if (r.get("per_kill") or [0])[0] > 0), None)
         if main is not None:
             per_mid = (main["per_kill"][0] + main["per_kill"][1]) / 2
             tl["kills_of_main"] = math.ceil(left / per_mid)
@@ -234,14 +250,14 @@ def estimate(level: int, quest_xp: int | None, kills: list[dict] | None = None, 
         out["next_step"] = {"id": next_step.get("id"), "xp": nx}
         s = f"연퀘 다음 단계 보상 {_n(nx)}"
         pr = out.get("progress")
-        if pr and pr.get("levelup") != "expected":     # 이 퀘스트로 레벨업하지 않으면 다음 단계 보상(처치 제외)까지 더한 결과
+        if pr and pr.get("levelup") != "expected":     # 이 퀘스트(처치 포함, 범위의 낮은 값)로 레벨업하지 않으면 다음 단계 보상까지 더한 결과
             after = xp_cur + gain_lo + nx
             out["next_step"]["levelup"] = after >= need
             if after >= need:
-                s += f"(이 퀘스트와 다음 단계 보상까지 받으면 레벨업 예상, 넘치는 경험치 약 {_n(after - need)})"
+                s += f"(이 퀘스트의 보상과 처치에 다음 단계 보상까지 더하면 레벨업 예상, 넘치는 경험치 약 {_n(after - need)})"
             else:
-                out["next_step"]["pct_after"] = round(after * 100 / need, 1)
-                s += f"(이 퀘스트와 다음 단계 보상까지 받으면 약 {_pct(min(out['next_step']['pct_after'], 99.9))})"
+                out["next_step"]["pct_after"], txt, _ = _after(after, need)
+                s += f"(이 퀘스트의 보상과 처치에 다음 단계 보상까지 더하면 {txt})"
         parts.append(s)
     if rested is None and k_hi > 0:
         parts.append("휴식 경험치는 반영하지 않았다(휴식 상태면 처치 경험치가 최대 2배)")
