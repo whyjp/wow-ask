@@ -271,6 +271,41 @@ class AddonFieldsTest(unittest.TestCase):
         self.assertIn('lk = "치안대장 더그한"', txt)
 
 
+class QuestNameSourceFixtureTest(unittest.TestCase):
+    """합성 DB: quests.ko_source(목표 문장 채움 표시)는 제목 출처가 아니고, 제목 사이드카와 같은 제목은 게임 클라이언트."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="wowf_qname_"))
+        c = sqlite3.connect(self.tmp / "local.sqlite")
+        c.executescript("""
+        CREATE TABLE meta(key TEXT, value TEXT);
+        CREATE TABLE quests(id INTEGER, name_ko TEXT, name_en TEXT, origin TEXT, ko_source TEXT);
+        CREATE TABLE quest_titles_ko(quest_id INTEGER PRIMARY KEY, title_ko TEXT NOT NULL, collected_at TEXT);
+        INSERT INTO meta VALUES ('source', 'QuestieDB'), ('source_sha', '08d2eaa6f4bc'), ('titles_ko_build', '71139'),
+                                ('foreverdb_version', '2026.12.03.70');
+        INSERT INTO quests VALUES (1, '기본 제목', 'Base', 'base', 'foreverdb@x'),
+                                  (2, '게임 제목', 'Client', 'delta', 'foreverdb@x'),
+                                  (3, '포에버 행', 'Forever', 'foreverdb', NULL);
+        INSERT INTO quest_titles_ko VALUES (2, '게임 제목', '2026-12-05');
+        """)
+        c.commit()
+        c.close()
+        self.db = localdb.LocalDb.open(self.tmp / "local.sqlite")
+
+    def tearDown(self):
+        self.db.con.close()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_ko_source_not_title_source(self):
+        self.assertEqual(self.db.name_source("q", 1), "QuestieDB@08d2eaa")      # ko_source='foreverdb@x' 이어도 기본 원천
+
+    def test_sidecar_title_is_client(self):
+        self.assertEqual(self.db.name_source("q", 2), "게임 클라이언트@71139")
+
+    def test_forever_origin_row(self):
+        self.assertEqual(self.db.name_source("q", 3), "foreverdb@2026.12.03.70")
+
+
 REAL_DB = Path(os.environ.get("WASK_TEST_DB") or Path(__file__).resolve().parent.parent.parent / "data" / "db" / "local.sqlite")   # 워크트리에서는 WASK_TEST_DB 로 지정
 
 

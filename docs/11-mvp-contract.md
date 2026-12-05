@@ -596,7 +596,7 @@ claude -p ──stdio MCP "wowgame"──▶ 파일 IPC ──▶ 서비스 ─�
 
 | DB 필드 | 값 | 표기 |
 |---|---|---|
-| NPC·아이템·오브젝트 이름: `npcs/items/objects.ko_source` = `foreverdb@<버전>` | forever-db 가 채운 이름 | 값 그대로 (예 `foreverdb@2026.12.03.70`) |
+| NPC·아이템 이름: `npcs/items.ko_source` = `foreverdb@<버전>` | forever-db 가 채운 이름 | 값 그대로 (예 `foreverdb@2026.12.03.70`) |
 | NPC·아이템 이름: `ko_source` = `wago:<표>@<빌드>` | wago.tools DB2 가 채운 이름 | `meta.wago_source` (예 `wago.tools DB2@71139`) |
 | NPC 이름: `ko_source` = `client-wdb@<빌드>` 또는 `addon-tooltip@<날짜>` | 게임 클라이언트에서 얻은 한국어 이름(`NOTICE.md`) | `게임 클라이언트@<@ 뒤 값>` |
 | 퀘스트 제목: `quest_titles_ko`(게임 클라이언트 제목 사이드카) 값과 같음 | 게임 클라이언트 제목(`tools/wowf_db/delta.py` `apply_titles` 가 `quests.name_ko` 를 쓴다) | `게임 클라이언트@<meta.titles_ko_build>` |
