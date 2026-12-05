@@ -64,8 +64,8 @@
     <div class="chips"><span class="chip">대상 <b>포에버 플레이어</b></span><span class="chip">형태 <b>개인용 로컬 앱</b></span><span class="chip">저장소 <a href="https://github.com/whyjp/wow-ask" rel="noopener">GitHub</a></span><span class="chip">라이선스 <b>GPL-3.0</b></span><span class="chip">버전 <b>0.0.1</b></span><span class="chip">언어 <b>한국어 (영문 지원 준비 중)</b></span><span class="chip">개발자용 <a href="https://github.com/whyjp/wow-ask/blob/main/docs/index.md" rel="noopener">문서 목차(GitHub)</a></span></div>
     <div class="btnrow"><a class="btn" href="#start">설치 시작</a><a class="btn btn-ghost" href="#first">첫 질문 보기</a></div>
   </div>
-  <figure><div class="frame"><img src="img/hero-answer.png" width="1363" height="948" alt="와스크 답변 화면. 오른쪽 위에 지금 위치에서 할 퀘스트 버튼이 보이고, 말풍선에는 진행 중 퀘스트와 새로 받을 수 있는 퀘스트가 노란 퀘스트 링크로, 퀘스트를 주는 NPC가 주황 링크로 나열돼 있다. 말풍선 아래에 신뢰도 보통, 로컬 DB와 저장된 정보, 30초, ID 4K75N8-001이 적힌 줄과 아이콘 버튼 줄이 있다."></div>
-  <figcaption>실제 게임 화면(답변 말풍선만 잘라 냄) · 지금 위치에서 할 퀘스트 버튼으로 받은 답.<br>
+  <figure><div class="frame"><img src="img/hero-answer.png" width="1363" height="948" alt="와스크 답변 화면. 오른쪽 위에 내 질문 말풍선(파란 상자, 지금 위치에서 할 퀘스트)이 보이고, 와스크의 답 말풍선에는 진행 중 퀘스트와 새로 받을 수 있는 퀘스트가 노란 퀘스트 링크로, 퀘스트를 주는 NPC가 주황 링크로 나열돼 있다. 말풍선 아래에 신뢰도 보통, 로컬 DB와 저장된 정보, 30초, ID 4K75N8-001이 적힌 줄과 아이콘 버튼 줄이 있다."></div>
+  <figcaption>실제 게임 화면(답변 화면만 잘라 냄) · 지금 위치에서 할 퀘스트를 물은 답.<br>
 말풍선 아래에 신뢰도, 출처, 걸린 시간, 질의 ID가 붙습니다.</figcaption></figure>
 </header>
 
@@ -88,65 +88,75 @@
 답 아래에는 신뢰도와 출처가 붙습니다.</p></div>
   </div>
   <h3 class="h">어떻게 동작하나요</h3>
-  <p class="sub" style="margin-top:0">질문은 내 PC 안의 로컬 서비스를 거쳐 AI 모델에 전달되고, 답은 같은 길로 게임에 돌아옵니다.</p>
+  <p class="sub" style="margin-top:0">질문은 내 PC 안의 로컬 서비스가 받고, 서비스가 내 PC의 Claude를 실행해 Anthropic 서버에서 답을 만들게 합니다.<br>
+답은 같은 길로 게임에 돌아옵니다.</p>
   <figure class="diagram" aria-label="와스크 동작 구조도">
   <svg viewBox="0 0 960 400" role="img" aria-labelledby="dgT dgD">
     <title id="dgT">와스크 동작 구조</title>
-    <desc id="dgD">게임 안의 와스크 애드온이 질문과 내 캐릭터의 상태를 내 PC의 와스크 로컬 서비스로 보낸다. 서비스는 AI 모델, 와우 자료, 저장해 둔 내 상태, 인터넷 조회를 사용해 답을 만들고 같은 길로 게임에 돌려준다.</desc>
+    <desc id="dgD">게임 안의 와스크 애드온이 질문과 내 캐릭터의 상태를 내 PC의 와스크 로컬 서비스로 보낸다. 서비스는 내 PC 안의 와우 자료와 저장해 둔 내 상태를 조회한다. 답을 쓰는 Claude는 내 PC의 프로그램이 질문과 상태 일부를 Anthropic 서버로 보내 실행하고, 자세한 답에서는 모델이 필요할 때 인터넷 검색과 열람도 한다. 게임 API 호출은 설정에서 허용하고 게임 API 목록 파일(catalog.json)이 있을 때만 서비스가 애드온에 요청한다. 답은 같은 길로 게임에 돌아온다.</desc>
     <defs>
       <marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" class="d-arrow"/></marker>
+      <marker id="ar2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" class="d-arrow-out"/></marker>
     </defs>
     <rect x="1" y="1" width="958" height="398" rx="4" class="d-frame"/>
     <text x="24" y="30" class="d-cap">게임 안</text>
-    <text x="394" y="30" class="d-cap">내 PC</text>
-    <text x="744" y="30" class="d-cap">재료와 두뇌</text>
+    <text x="414" y="30" class="d-cap">내 PC</text>
 
-    <rect x="24" y="135" width="210" height="150" rx="4" class="d-box d-game"/>
-    <text x="129" y="171" class="d-title" text-anchor="middle">와우 게임</text>
-    <text x="129" y="197" class="d-title" text-anchor="middle">+ 와스크 애드온</text>
-    <text x="129" y="231" class="d-sub" text-anchor="middle">질문 입력</text>
-    <text x="129" y="253" class="d-sub" text-anchor="middle">상태 읽기</text>
-    <text x="129" y="275" class="d-sub" text-anchor="middle">답과 링크 표시</text>
+    <rect x="24" y="118" width="210" height="188" rx="4" class="d-box d-game"/>
+    <text x="129" y="160" class="d-title" text-anchor="middle">와우 게임</text>
+    <text x="129" y="186" class="d-title" text-anchor="middle">+ 와스크 애드온</text>
+    <text x="129" y="224" class="d-sub" text-anchor="middle">질문 입력</text>
+    <text x="129" y="246" class="d-sub" text-anchor="middle">상태 읽기</text>
+    <text x="129" y="268" class="d-sub" text-anchor="middle">답과 링크 표시</text>
 
-    <rect x="384" y="110" width="190" height="200" rx="4" class="d-box d-svc"/>
-    <text x="479" y="152" class="d-title" text-anchor="middle">와스크</text>
-    <text x="479" y="178" class="d-title" text-anchor="middle">로컬 서비스</text>
-    <text x="479" y="216" class="d-sub" text-anchor="middle">질문 분류</text>
-    <text x="479" y="238" class="d-sub" text-anchor="middle">자료·상태 조회</text>
-    <text x="479" y="260" class="d-sub" text-anchor="middle">답 정리와 검증</text>
+    <rect x="404" y="100" width="170" height="210" rx="4" class="d-box d-svc"/>
+    <text x="489" y="142" class="d-title" text-anchor="middle">와스크</text>
+    <text x="489" y="168" class="d-title" text-anchor="middle">로컬 서비스</text>
+    <text x="489" y="206" class="d-sub" text-anchor="middle">질문 분류</text>
+    <text x="489" y="228" class="d-sub" text-anchor="middle">자료·상태 조회</text>
+    <text x="489" y="250" class="d-sub" text-anchor="middle">답 정리와 검증</text>
 
-    <rect x="744" y="48" width="192" height="72" rx="4" class="d-box d-ai"/>
-    <text x="840" y="80" class="d-title" text-anchor="middle">AI 모델</text>
-    <text x="840" y="102" class="d-sub" text-anchor="middle">Claude · 읽고 추론해 답 작성</text>
+    <rect x="724" y="40" width="228" height="152" rx="6" class="d-zone d-zone-in"/>
+    <text x="736" y="58" class="d-cap">내 PC 안에 저장</text>
+    <rect x="736" y="66" width="204" height="54" rx="4" class="d-box d-data"/>
+    <text x="838" y="88" class="d-title" text-anchor="middle">와우 자료</text>
+    <text x="838" y="109" class="d-sub" text-anchor="middle">로컬 DB · 지도 · 내 상태</text>
+    <rect x="736" y="128" width="204" height="54" rx="4" class="d-box d-mem"/>
+    <text x="838" y="150" class="d-title" text-anchor="middle">내 상태 기억</text>
+    <text x="838" y="171" class="d-sub" text-anchor="middle">시각과 함께 · 내 PC에 저장</text>
 
-    <rect x="744" y="134" width="192" height="72" rx="4" class="d-box d-data"/>
-    <text x="840" y="166" class="d-title" text-anchor="middle">와우 자료</text>
-    <text x="840" y="188" class="d-sub" text-anchor="middle">로컬 DB · 지도 · 내 상태</text>
+    <rect x="724" y="204" width="228" height="190" rx="6" class="d-zone d-zone-out"/>
+    <text x="736" y="222" class="d-cap d-cap-out">내 PC 밖으로 나감</text>
+    <rect x="736" y="230" width="204" height="78" rx="4" class="d-box d-ai"/>
+    <text x="838" y="252" class="d-title" text-anchor="middle">AI 모델</text>
+    <text x="838" y="274" class="d-sub" text-anchor="middle">Anthropic 서버가 답 작성</text>
+    <text x="838" y="296" class="d-sub d-flag" text-anchor="middle">질문과 상태 일부 전송</text>
+    <rect x="736" y="316" width="204" height="72" rx="4" class="d-box d-net"/>
+    <text x="838" y="338" class="d-title" text-anchor="middle">인터넷 조회</text>
+    <text x="838" y="360" class="d-sub" text-anchor="middle">자세한 답에서 필요할 때</text>
+    <text x="838" y="379" class="d-sub d-flag" text-anchor="middle">검색어와 주소 전송</text>
 
-    <rect x="744" y="220" width="192" height="72" rx="4" class="d-box d-mem"/>
-    <text x="840" y="252" class="d-title" text-anchor="middle">내 상태 기억</text>
-    <text x="840" y="274" class="d-sub" text-anchor="middle">시각과 함께 · 내 PC에 저장</text>
+    <path d="M236 160 H402" class="d-line" marker-end="url(#ar)"/>
+    <path d="M402 206 H236" class="d-line" marker-end="url(#ar)"/>
+    <path d="M236 284 H402" class="d-line d-rpc" marker-start="url(#ar)" marker-end="url(#ar)"/>
+    <path d="M576 136 H610 V93 H734" class="d-line" marker-start="url(#ar)" marker-end="url(#ar)"/>
+    <path d="M576 186 H610 V155 H734" class="d-line" marker-start="url(#ar)" marker-end="url(#ar)"/>
+    <path d="M576 236 H610 V269 H734" class="d-line d-out" marker-start="url(#ar2)" marker-end="url(#ar2)"/>
+    <path d="M576 284 H610 V352 H734" class="d-line d-out" marker-start="url(#ar2)" marker-end="url(#ar2)"/>
 
-    <rect x="744" y="306" width="192" height="72" rx="4" class="d-box d-net"/>
-    <text x="840" y="338" class="d-title" text-anchor="middle">인터넷 조회</text>
-    <text x="840" y="360" class="d-sub" text-anchor="middle">필요할 때 일부만</text>
-
-    <path d="M236 188 H382" class="d-line" marker-end="url(#ar)"/>
-    <path d="M382 240 H236" class="d-line" marker-end="url(#ar)"/>
-    <path d="M576 136 H610 V84 H742" class="d-line" marker-start="url(#ar)" marker-end="url(#ar)"/>
-    <path d="M576 184 H610 V170 H742" class="d-line" marker-start="url(#ar)" marker-end="url(#ar)"/>
-    <path d="M576 236 H610 V256 H742" class="d-line" marker-start="url(#ar)" marker-end="url(#ar)"/>
-    <path d="M576 284 H610 V342 H742" class="d-line" marker-start="url(#ar)" marker-end="url(#ar)"/>
-
-    <g class="d-step"><circle cx="309" cy="188" r="12"/><text x="309" y="193" text-anchor="middle">1</text></g>
-    <g class="d-step"><circle cx="309" cy="240" r="12"/><text x="309" y="245" text-anchor="middle">4</text></g>
-    <g class="d-step"><circle cx="680" cy="170" r="12"/><text x="680" y="175" text-anchor="middle">2</text></g>
-    <g class="d-step"><circle cx="680" cy="84" r="12"/><text x="680" y="89" text-anchor="middle">3</text></g>
-    <text x="309" y="164" class="d-note" text-anchor="middle">질문·상태</text>
-    <text x="309" y="270" class="d-note" text-anchor="middle">답과 링크</text>
+    <g class="d-step"><circle cx="319" cy="160" r="12"/><text x="319" y="165" text-anchor="middle">1</text></g>
+    <g class="d-step"><circle cx="319" cy="206" r="12"/><text x="319" y="211" text-anchor="middle">4</text></g>
+    <g class="d-step"><circle cx="672" cy="93" r="12"/><text x="672" y="98" text-anchor="middle">2</text></g>
+    <g class="d-step"><circle cx="672" cy="269" r="12"/><text x="672" y="274" text-anchor="middle">3</text></g>
+    <text x="319" y="136" class="d-note" text-anchor="middle">질문·상태</text>
+    <text x="319" y="238" class="d-note" text-anchor="middle">답과 링크</text>
+    <text x="319" y="264" class="d-note" text-anchor="middle">게임 API 호출(RPC)</text>
+    <text x="319" y="304" class="d-note" text-anchor="middle">설정에서 허용했을 때만</text>
   </svg>
   <figcaption><b>1</b> 애드온이 질문과 내 캐릭터의 상태를 서비스에 보냅니다.<br>
-서비스는 상태 항목을 시각과 함께 내 PC에 저장해 둡니다. <b>2</b> 서비스가 퀘스트, NPC, 지도 같은 자료와 저장해 둔 내 상태를 조회하고 필요할 때 인터넷에서 일부를 확인합니다. <b>3</b> 확인한 자료를 AI 모델이 읽고 추론해 답을 씁니다. <b>4</b> 서비스가 답을 검증해 게임으로 돌려주고, 애드온이 링크를 붙여 보여 줍니다.<br>
+서비스는 상태 항목을 시각과 함께 내 PC에 저장해 둡니다. <b>2</b> 서비스가 내 PC 안의 퀘스트, NPC, 지도 같은 자료와 저장해 둔 내 상태를 조회합니다.<br>
+게임 API 호출은 설정에서 허용하고 게임 API 목록 파일(catalog.json)이 있을 때만 서비스가 애드온에 요청합니다. <b>3</b> 확인한 자료를 Claude가 읽고 추론해 답을 씁니다.<br>
+이때 질문과 상태 일부가 Anthropic 서버로 나가고, 자세한 답에서는 모델이 필요할 때 인터넷 검색과 열람도 하므로 검색어가 밖으로 나갑니다. <b>4</b> 서비스가 답을 검증해 게임으로 돌려주고, 애드온이 링크를 붙여 보여 줍니다.<br>
 개인용 로컬 앱이라 서버를 열지 않고, API 키 없이 Claude 구독 로그인만 씁니다.</figcaption>
   </figure>
 </section>
@@ -159,8 +169,8 @@
 자동 설치는 없고 글과 복사용 명령만 있습니다.<br>
 Windows 에서 확인했습니다.<br>
 상태 표시: <span class="badge b-ok">지금 가능</span> 지금 쓸 수 있음 · <span class="badge b-wip">준비 중</span> 아직 명령이 정해지지 않아 쓸 수 없음.</p>
-  <p class="note" style="margin:0 0 14px">저장소 받기(<code>git clone</code>)는 저장소가 공개되어야 동작합니다.<br>
-공개 전에는 실패할 수 있습니다 <span class="tag t-unk">미검증</span>.<br>
+  <p class="note" style="margin:0 0 14px">저장소 받기(<code>git clone</code>)는 공개된 저장소 주소로 동작합니다.<br>
+페이지 자체는 GitHub Pages 설정(Source를 GitHub Actions로)을 마치면 열립니다.<br>
 서비스 연결 상태, 설치 경로, DB 경로는 게임 안 설치 탭에서만 보입니다.</p>
   <h3 class="h">준비물</h3>
   <p class="sub" style="margin-top:0">아래 도구가 이미 있으면 건너뜁니다. uv 는 선택입니다.</p>
@@ -223,7 +233,7 @@ PowerShell 에 한 줄입니다.</p><div class="cmd"><pre tabindex="0"><code id=
   </div>
   <p class="note" id="copy-status" role="status" aria-live="polite" style="min-height:1.4em"></p>
   <figure class="shot u launcher" id="ph-17">
-    <img src="img/user/17-launcher.png" loading="lazy" width="406" height="129" alt="화면 왼쪽 아래의 와스크 런처 버튼. 말풍선 안에 금색 W와 물음표 아이콘이 있고, 마우스를 올리면 와스크 Wow Ask (/wask), 오른쪽 클릭: 투명 모드 (반투명, 클릭 통과)라는 설명이 뜬다.">
+    <img src="img/user/17-launcher.png" loading="lazy" width="406" height="129" alt="와스크 런처 버튼. 말풍선 안에 금색 W와 물음표 아이콘이 있고, 마우스를 올리면 와스크 Wow Ask (/wask), 오른쪽 클릭: 투명 모드 (반투명, 클릭 통과)라는 설명이 뜬다.">
     <figcaption><b>런처 버튼.</b> 말풍선 안에 금색 W와 물음표가 있는 <b>아이콘 버튼</b>입니다.<br>
 왼쪽 클릭은 창 열기와 닫기, 오른쪽 클릭은 투명 모드이고, 마우스를 올리면 이 설명이 뜹니다.<br>
 버튼은 끌어서 옮길 수 있습니다.</figcaption>
@@ -330,7 +340,7 @@ PowerShell 에 한 줄입니다.</p><div class="cmd"><pre tabindex="0"><code id=
       <ul>
         <li><b>로컬 DB</b>(<code>wowlocal</code>): PC에 만들어 둔 포에버용 퀘스트, NPC, 아이템, 주문 자료</li>
         <li><b>저장된 내 정보</b>(<code>wowfstate</code>): 게임이 보내 준 내 캐릭터 상태</li>
-        <li><b>위키</b>(<code>wowwiki</code>): 연계 퀘스트 같은 정리된 공략</li>
+        <li><b>위키</b>(<code>wowwiki</code>): 연퀘 같은 정리된 공략</li>
         <li><b>게임 클라이언트</b>: 설정을 켠 경우 게임에서 직접 읽은 값</li>
         <li><b>wowdb, 웹</b>: 위 자료로 부족할 때만 질문 단위로 확인</li>
       </ul>
@@ -433,14 +443,15 @@ PowerShell 에 한 줄입니다.</p><div class="cmd"><pre tabindex="0"><code id=
 맨 아래 파란 글자는 클릭하면 <b>퀘스트 보기(로그 열기 + 추적)</b>가 된다는 안내입니다.</figcaption>
   </figure>
   <div class="card" style="margin-top:14px">
-    <h3>연계 퀘스트: 침낭, 별 관측</h3>
-    <p>포에버에서 새로 생긴 연계 퀘스트는 위키에 정리해 두었고, 내 완료 목록과 맞춰 지금 단계를 알려 줍니다. <b>침낭</b> 체인은 진영마다 7단계이며 그중 5단계는 커뮤니티 자료 기준, 2단계는 자료끼리 내용이 달라(캠프 방향, 레벨 등) 확정이 아닙니다. <b>별 관측</b> 체인은 그늘숲 다크샤이어의 빅토리 프리즘안트라스에서 시작하는 얼라이언스용 4단계로, 포에버 퀘스트 자료 세 곳에서 같은 4단계가 확인됐습니다.<br>
+    <h3>연퀘: 침낭, 별 관측</h3>
+    <p>포에버에서 새로 생긴 연퀘는 위키에 정리해 두었고, 내 완료 목록과 맞춰 지금 단계를 알려 줍니다. <b>침낭</b> 연퀘는 진영마다 7단계입니다.<br>
+그중 모닥불 피우기 1단계는 건너뛰어도 되는 선택이라 진행 수(6/6)에는 세지 않습니다. 7단계 가운데 5단계는 커뮤니티 자료 기준, 2단계는 자료끼리 내용이 달라(캠프 방향, 레벨 등) 확정이 아닙니다. <b>별 관측</b> 연퀘는 그늘숲 다크샤이어의 빅토리 프리즘안트라스에서 시작하는 얼라이언스용 4단계로, 포에버 퀘스트 자료 세 곳에서 같은 4단계가 확인됐습니다.<br>
 그 뒤로 이어지는 숨은 단계는 확인한 범위에서 찾지 못했습니다 <span class="tag t-unk">미검증</span>.</p>
   </div>
   <figure class="shot u" id="ph-12">
     <img src="img/user/12-cozy-bedroll-a.png" loading="lazy" width="1143" height="257" alt="침낭퀘 하려면? 질문 뒤 미리 확인 5초 단계. 확인됨 체인: 아늑한 침낭 모두 완료 6/6, 다음 단계 없음.">
-    <img src="img/user/12-cozy-bedroll-b.png" loading="lazy" width="1109" height="465" alt="침낭 체인 답. 아늑한 침낭 체인이 얼라이언스 기준으로 모두 끝난 것으로 확인된다는 답과 단계별 퀘스트 링크, 보상, 주의, 다시 하려면 항목이 있다.">
-    <figcaption><b>침낭 체인.</b> 위 화면은 답을 쓰는 중에 먼저 보인 <code>확인됨 체인: 아늑한 침낭 모두 완료 6/6, 다음 단계 없음</code>이고, 아래가 완성된 답입니다.<br>
+    <img src="img/user/12-cozy-bedroll-b.png" loading="lazy" width="1109" height="465" alt="침낭 연퀘 답. 아늑한 침낭 연퀘가 얼라이언스 기준으로 모두 끝난 것으로 확인된다는 답과 단계별 퀘스트 링크, 보상, 주의, 다시 하려면 항목이 있다.">
+    <figcaption><b>침낭 연퀘.</b> 위 화면은 답을 쓰는 중에 먼저 보인 <code>확인됨 체인: 아늑한 침낭 모두 완료 6/6, 다음 단계 없음</code>이고, 아래가 완성된 답입니다.<br>
 내 완료 목록과 맞춰 <b>6/6 단계 완료</b>를 확인했습니다.<br>
 마지막 단계 보상, <code>conflict</code>로 표시된 단계(공략 글 기준, 포에버 확인 필요), 다시 진행할 단계는 확인하지 못했다는 점까지 적었습니다.</figcaption>
   </figure>
@@ -564,7 +575,7 @@ PowerShell 에 한 줄입니다.</p><div class="cmd"><pre tabindex="0"><code id=
       <tr><td class="k">투명 모드</td><td>제목 줄의 <b>투명 모드</b> 버튼(켜면 <b>투명 해제</b>로 바뀝니다) 또는 <code>/wask 투명</code>.<br>
 제목 줄과 현재 대화만 반투명으로 남고 뒤쪽 화면을 클릭할 수 있습니다.<br>
 제목 줄은 그대로 남아 있어 투명 모드에서도 끌어서 창을 옮길 수 있습니다.<br>
-읽기 전용이라 이때는 질문을 보낼 수 없습니다.<br>
+이때 입력줄과 버튼은 숨겨져 글만 읽을 수 있지만, <code>/wask hunt</code>와 <code>/wask growth</code> 같은 슬래시 명령은 투명 모드에서도 질문을 보냅니다.<br>
 투명도는 <code>/wask 투명 0.3</code>처럼 0.2~0.8로 정합니다.</td></tr>
       <tr><td class="k">대화 나누기</td><td>창 왼쪽의 세로 목록이 대화(스레드)입니다. <b>새 채팅</b>으로 주제를 나누고, 항목을 눌러 전환하고, 오른쪽 클릭이나 더블클릭으로 이름을 바꾸고, 항목 오른쪽의 <b>삭제</b> 버튼으로 지웁니다.<br>
 최근에 쓴 대화 15개만 남고 16번째가 생기면 가장 오래 안 쓴 대화가 지워집니다.<br>
@@ -591,7 +602,7 @@ PowerShell 에 한 줄입니다.</p><div class="cmd"><pre tabindex="0"><code id=
   <div class="tw"><table>
     <thead><tr><th>설정</th><th>기본</th><th>의미</th></tr></thead>
     <tbody>
-      <tr><td class="k">대화 기억</td><td>켜짐</td><td>후속 질문에서 앞선 대화의 최근 4턴(질문 200자, 답 400자까지)을 함께 보내 문맥을 이어 갑니다.<br>
+      <tr><td class="k">대화 기억</td><td>켜짐</td><td>후속 질문에서 앞선 대화의 최근 4턴(질문 200자, 답 400자까지)과 그보다 앞선 턴의 요지(질문 앞 60자씩)를 함께 보내 문맥을 이어 갑니다.<br>
 끄면 질문마다 새로 시작합니다.</td></tr>
       <tr><td class="k">대화 구분 전송</td><td>-</td><td>대화 번호를 함께 보내 서비스가 대화별로 맥락을 이어 가게 합니다.</td></tr>
       <tr><td class="k">게임 API 호출 허용</td><td>켜짐</td><td>켜 두면 와스크가 게임에서 읽기 전용 값을 직접 조회해 답에 반영합니다.<br>
@@ -719,7 +730,7 @@ PowerShell 에 한 줄입니다.</p><div class="cmd"><pre tabindex="0"><code id=
   <div class="tw"><table>
     <thead><tr><th>어디로</th><th>무엇이 나가나</th><th>언제</th><th>줄이는 방법</th></tr></thead>
     <tbody>
-      <tr><td class="k">Anthropic (Claude)</td><td>질문(200자), 설정했다면 호칭과 말투, 종족, 진영, 직업, 레벨, 위치와 상태 메타(지역, 좌표, 진행 중 퀘스트, 평균 템 레벨, 착용 아이템 번호 등), 대화 기억을 켠 경우 이전 4턴(질문 200자, 답 400자까지 잘라 보관한 글), 모델이 도구로 읽은 저장 상태와 조회 결과</td><td>질문마다.<br>
+      <tr><td class="k">Anthropic (Claude)</td><td>질문(200자), 설정했다면 호칭과 말투, 종족, 진영, 직업, 레벨, 위치와 상태 메타(지역, 좌표, 진행 중 퀘스트, 평균 템 레벨, 착용 아이템 번호 등), 대화 기억을 켠 경우 이전 4턴(질문 200자, 답 400자까지 잘라 보관한 글)과 그보다 앞선 턴의 요지(질문 앞 60자씩, 최대 10줄), 앞선 대화에 나온 퀘스트, NPC, 아이템, 지역 이름의 목록, 모델이 도구로 읽은 저장 상태와 조회 결과</td><td>질문마다.<br>
 내 PC의 <code>claude</code>가 구독 로그인으로 보냅니다.</td><td>설정 &gt; 기억 탭에서 항목 끄기와 대화 기억 끄기, 서비스 옵션 <code>--no-profiles</code>, <code>--thread-memory off</code>.<br>
 위치·상태 메타는 끌 수 없습니다.</td></tr>
       <tr><td class="k">웹 검색과 페이지 열람</td><td>모델이 정한 검색어와 URL(프롬프트는 영어 엔티티 이름으로 검색하게 하지만 질문 내용이 섞일 수 있음)</td><td>자세한 답을 만들 때</td><td>끄는 옵션이 없습니다.</td></tr>
@@ -744,7 +755,7 @@ Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며 �
     </div>
     <div class="card">
       <h3>외부로 나갈 수 있는 것</h3>
-      <p>질문, 설정했다면 호칭과 말투, 종족, 진영, 직업, 레벨, 지역과 좌표, 진행 중 퀘스트, 평균 템 레벨과 착용 아이템 번호, 대화 기억을 켠 경우 이전 4턴(질문 200자, 답 400자까지 잘라 보관한 글), 모델이 도구로 읽은 저장 상태입니다.<br>
+      <p>질문, 설정했다면 호칭과 말투, 종족, 진영, 직업, 레벨, 지역과 좌표, 진행 중 퀘스트, 평균 템 레벨과 착용 아이템 번호, 대화 기억을 켠 경우 이전 4턴(질문 200자, 답 400자까지 잘라 보관한 글)과 그보다 앞선 턴의 요지(질문 앞 60자씩, 최대 10줄), 앞선 대화에 나온 퀘스트, NPC, 아이템, 지역 이름의 목록, 모델이 도구로 읽은 저장 상태입니다.<br>
 이 내용은 답을 만드는 Claude로 전달됩니다.<br>
 위치·상태 정보는 끄는 옵션 없이 항상 보냅니다.<br>
 서비스가 직접 보내는 요청(이름 확인, 아이콘)에는 질문 문장이 들어 있지 않습니다.</p>
@@ -757,7 +768,7 @@ Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며 �
       <tr><td class="k">처음부터 켜짐 12개</td><td>진행 중 퀘스트, 퀘스트 위치, 완료한 퀘스트, 비행 경로, 기술 숙련, 알고 있는 기술, 특성, 장비, 능력치, 평판, 파티, 버프</td></tr>
       <tr><td class="k">켜짐 10개(2단계 항목)</td><td>가방, 소지금, 화폐, 제작법, 귀속 던전, 탈것, 애완동물, 업적, 탐험, 귀환석 위치.<br>
 게임 데이터를 질의에 쓰는 것을 사용자가 동의한 것으로 보고 기본을 켰습니다.<br>
-가방은 아이템 번호와 개수, 소지금과 화폐는 수량만 담습니다.<br>
+가방은 아이템 번호와 개수, 소지금은 금액만, 화폐는 화폐 번호와 이름과 수량을 담습니다.<br>
 원치 않으면 끕니다.</td></tr>
     </tbody>
   </table></div>
@@ -813,7 +824,11 @@ Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며 �
 일부만 확인된 경우 확인된 사실만 낮은 신뢰도로 보여 줍니다.<br>
 다시 한 번 질문하거나 질문을 짧게 나누어 보세요.</p></div>
     <div class="card"><h3>같은 질문을 또 하면 빠른가요</h3><p>자주 쓰는 질문은 저장된 답을 쓰기도 합니다(프리셋 7일, 일반 질문 1일, 낮은 신뢰도 1시간).<br>
-내 상태가 달라졌다면 저장된 답은 쓰지 않습니다.</p></div>
+이전 대화를 이어 묻는 질문과 저장된 상태를 읽는 질문에는 쓰지 않습니다.<br>
+저장된 답은 진영, 종족, 직업, 지역, 5레벨 구간이 같을 때만 후보가 되고, 그 안에서도 정확한 레벨, 경험치(5% 단위), 특성, 쓰지 않은 특성 포인트, 파티 구성이 같을 때만 나갑니다.<br>
+하나라도 달라지면 새로 만듭니다.<br>
+퀘스트 진행, 장비, 가방이 바뀐 것은 이 판단에 들어가지 않습니다.<br>
+데이터나 프롬프트, 프로그램이 바뀌어도 새로 만듭니다.</p></div>
     <div class="card"><h3>서버를 따로 열어야 하나요</h3><p>아니요.<br>
 내 PC에서만 돌아가는 개인용 앱이고, 다른 사람이 쓰는 서버는 제공하지 않습니다.<br>
 API 키도 필요 없고 구독 로그인만 씁니다.</p></div>
@@ -846,7 +861,7 @@ API 키도 필요 없고 구독 로그인만 씁니다.</p></div>
       <tr><td class="k">스레드</td><td>주제별로 나눈 대화 하나</td></tr>
       <tr><td class="k">택일 퀘스트</td><td>같은 목표를 주어 하나를 받으면 다른 하나는 받을 수 없는 퀘스트</td></tr>
       <tr><td class="k">순찰(로밍) NPC</td><td>정해진 길을 따라 걸어 다니는 NPC</td></tr>
-      <tr><td class="k">체인(연계 퀘스트)</td><td>앞 퀘스트를 끝내야 다음이 열리는 퀘스트 묶음</td></tr>
+      <tr><td class="k">연퀘(체인 퀘스트)</td><td>앞 퀘스트를 끝내야 다음이 열리는 퀘스트 묶음</td></tr>
       <tr><td class="k">웨이포인트</td><td>지도 위에 찍는 목적지 표시</td></tr>
     </tbody>
   </table></div>

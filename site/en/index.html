@@ -65,8 +65,8 @@ Anything Wask could not confirm is reported as unconfirmed.</p>
     <div class="chips"><span class="chip">Audience <b>WoW Forever players</b></span><span class="chip">Form <b>Personal local app</b></span><span class="chip">Repository <a href="https://github.com/whyjp/wow-ask" rel="noopener">GitHub</a></span><span class="chip">License <b>GPL-3.0</b></span><span class="chip">Version <b>0.0.1</b></span><span class="chip">Language <b>Korean (English support in preparation)</b></span><span class="chip">For developers <a href="https://github.com/whyjp/wow-ask/blob/main/docs/index.md" rel="noopener">Docs index (GitHub)</a></span></div>
     <div class="btnrow"><a class="btn" href="#start">Start installing</a><a class="btn btn-ghost" href="#first">See the first question</a></div>
   </div>
-  <figure><div class="frame"><img src="../img/hero-answer.png" width="1363" height="948" alt="The Wask answer view. The Quests to do at your current location button is at the upper right, and the answer bubble lists quests in progress and newly available quests as yellow quest links, with the NPCs who give them as orange links. Below the bubble are a line reading confidence moderate, local DB and saved information, 30 seconds, ID 4K75N8-001, and a row of icon buttons."></div>
-  <figcaption>Real in-game screen (only the answer bubble is shown) · the answer to the Quests to do at your current location button.<br>
+  <figure><div class="frame"><img src="../img/hero-answer.png" width="1363" height="948" alt="The Wask answer view. At the upper right is my question bubble (a blue box reading Quests to do at your current location), and the Wask answer bubble lists quests in progress and newly available quests as yellow quest links, with the NPCs who give them as orange links. Below the bubble are a line reading confidence moderate, local DB and saved information, 30 seconds, ID 4K75N8-001, and a row of icon buttons."></div>
+  <figcaption>Real in-game screen (cropped to the answer view) · the answer to the question about quests to do at your current location.<br>
 Below the bubble are the confidence, sources, elapsed time and query ID.</figcaption></figure>
 </header>
 
@@ -91,67 +91,77 @@ Other addons, such as GodJohnson route guidance and Questie quest tracking, and 
 Each answer carries a confidence level and sources below it.</p></div>
   </div>
   <h3 class="h">How it works</h3>
-  <p class="sub" style="margin-top:0">A question goes through the local service on your PC to the AI model, and the answer returns to the game the same way.</p>
+  <p class="sub" style="margin-top:0">A question is received by the local service on your PC.<br>
+The service runs Claude on your PC, and the answer is written on Anthropic's servers and returns to the game the same way.</p>
   <figure class="diagram" aria-label="Diagram of how Wask works">
   <svg viewBox="0 0 960 400" role="img" aria-labelledby="dgT dgD">
     <title id="dgT">How Wask works</title>
-    <desc id="dgD">The Wask addon in the game sends the question and your character's state to the Wask local service on your PC. The service builds an answer using the AI model, WoW data, your stored state, and internet lookups, and returns it to the game the same way.</desc>
+    <desc id="dgD">The Wask addon in the game sends the question and your character's state to the Wask local service on your PC. The service looks up the WoW data on your PC and your stored state. To write the answer, a program on your PC runs Claude, which sends the question and part of your state to Anthropic's servers, and in detailed answers the model also searches and opens pages on the internet when it needs to. The service asks the addon for game API calls only when it is enabled in the settings and the game API list file (catalog.json) exists. The answer returns to the game the same way.</desc>
     <defs>
       <marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" class="d-arrow"/></marker>
+      <marker id="ar2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" class="d-arrow-out"/></marker>
     </defs>
     <rect x="1" y="1" width="958" height="398" rx="4" class="d-frame"/>
     <text x="24" y="30" class="d-cap">In game</text>
-    <text x="394" y="30" class="d-cap">Your PC</text>
-    <text x="744" y="30" class="d-cap">Sources and brain</text>
+    <text x="414" y="30" class="d-cap">Your PC</text>
 
-    <rect x="24" y="135" width="210" height="150" rx="4" class="d-box d-game"/>
-    <text x="129" y="171" class="d-title" text-anchor="middle">WoW game</text>
-    <text x="129" y="197" class="d-title" text-anchor="middle">+ Wask addon</text>
-    <text x="129" y="231" class="d-sub" text-anchor="middle">Enter a question</text>
-    <text x="129" y="253" class="d-sub" text-anchor="middle">Read state</text>
-    <text x="129" y="275" class="d-sub" text-anchor="middle">Show answers and links</text>
+    <rect x="24" y="118" width="210" height="188" rx="4" class="d-box d-game"/>
+    <text x="129" y="160" class="d-title" text-anchor="middle">WoW game</text>
+    <text x="129" y="186" class="d-title" text-anchor="middle">+ Wask addon</text>
+    <text x="129" y="224" class="d-sub" text-anchor="middle">Enter a question</text>
+    <text x="129" y="246" class="d-sub" text-anchor="middle">Read state</text>
+    <text x="129" y="268" class="d-sub" text-anchor="middle">Show answers and links</text>
 
-    <rect x="384" y="110" width="190" height="200" rx="4" class="d-box d-svc"/>
-    <text x="479" y="152" class="d-title" text-anchor="middle">Wask</text>
-    <text x="479" y="178" class="d-title" text-anchor="middle">Local service</text>
-    <text x="479" y="216" class="d-sub" text-anchor="middle">Classify the question</text>
-    <text x="479" y="238" class="d-sub" text-anchor="middle">Look up data and state</text>
-    <text x="479" y="260" class="d-sub" text-anchor="middle">Check the answer</text>
+    <rect x="404" y="100" width="170" height="210" rx="4" class="d-box d-svc"/>
+    <text x="489" y="142" class="d-title" text-anchor="middle">Wask</text>
+    <text x="489" y="168" class="d-title" text-anchor="middle">Local service</text>
+    <text x="489" y="206" class="d-sub" text-anchor="middle">Classify the question</text>
+    <text x="489" y="228" class="d-sub" text-anchor="middle">Look up data and state</text>
+    <text x="489" y="250" class="d-sub" text-anchor="middle">Check the answer</text>
 
-    <rect x="744" y="48" width="192" height="72" rx="4" class="d-box d-ai"/>
-    <text x="840" y="80" class="d-title" text-anchor="middle">AI model</text>
-    <text x="840" y="102" class="d-sub" text-anchor="middle">Claude · reads, writes</text>
+    <rect x="724" y="40" width="228" height="152" rx="6" class="d-zone d-zone-in"/>
+    <text x="736" y="58" class="d-cap">Stored on your PC</text>
+    <rect x="736" y="66" width="204" height="54" rx="4" class="d-box d-data"/>
+    <text x="838" y="88" class="d-title" text-anchor="middle">WoW data</text>
+    <text x="838" y="109" class="d-sub" text-anchor="middle">Local DB · map · your state</text>
+    <rect x="736" y="128" width="204" height="54" rx="4" class="d-box d-mem"/>
+    <text x="838" y="150" class="d-title" text-anchor="middle">Your state memory</text>
+    <text x="838" y="171" class="d-sub" text-anchor="middle">Timestamped · on your PC</text>
 
-    <rect x="744" y="134" width="192" height="72" rx="4" class="d-box d-data"/>
-    <text x="840" y="166" class="d-title" text-anchor="middle">WoW data</text>
-    <text x="840" y="188" class="d-sub" text-anchor="middle">Local DB · map · your state</text>
+    <rect x="724" y="204" width="228" height="190" rx="6" class="d-zone d-zone-out"/>
+    <text x="736" y="222" class="d-cap d-cap-out">Leaves your PC</text>
+    <rect x="736" y="230" width="204" height="78" rx="4" class="d-box d-ai"/>
+    <text x="838" y="252" class="d-title" text-anchor="middle">AI model</text>
+    <text x="838" y="274" class="d-sub" text-anchor="middle">Written on Anthropic servers</text>
+    <text x="838" y="296" class="d-sub d-flag" text-anchor="middle">Sends question, some state</text>
+    <rect x="736" y="316" width="204" height="72" rx="4" class="d-box d-net"/>
+    <text x="838" y="338" class="d-title" text-anchor="middle">Internet lookup</text>
+    <text x="838" y="360" class="d-sub" text-anchor="middle">Detailed answers, if needed</text>
+    <text x="838" y="379" class="d-sub d-flag" text-anchor="middle">Sends search terms, URLs</text>
 
-    <rect x="744" y="220" width="192" height="72" rx="4" class="d-box d-mem"/>
-    <text x="840" y="252" class="d-title" text-anchor="middle">Your state memory</text>
-    <text x="840" y="274" class="d-sub" text-anchor="middle">Timestamped · on your PC</text>
+    <path d="M236 160 H402" class="d-line" marker-end="url(#ar)"/>
+    <path d="M402 206 H236" class="d-line" marker-end="url(#ar)"/>
+    <path d="M236 284 H402" class="d-line d-rpc" marker-start="url(#ar)" marker-end="url(#ar)"/>
+    <path d="M576 136 H610 V93 H734" class="d-line" marker-start="url(#ar)" marker-end="url(#ar)"/>
+    <path d="M576 186 H610 V155 H734" class="d-line" marker-start="url(#ar)" marker-end="url(#ar)"/>
+    <path d="M576 236 H610 V269 H734" class="d-line d-out" marker-start="url(#ar2)" marker-end="url(#ar2)"/>
+    <path d="M576 284 H610 V352 H734" class="d-line d-out" marker-start="url(#ar2)" marker-end="url(#ar2)"/>
 
-    <rect x="744" y="306" width="192" height="72" rx="4" class="d-box d-net"/>
-    <text x="840" y="338" class="d-title" text-anchor="middle">Internet lookup</text>
-    <text x="840" y="360" class="d-sub" text-anchor="middle">Only parts, when needed</text>
-
-    <path d="M236 188 H382" class="d-line" marker-end="url(#ar)"/>
-    <path d="M382 240 H236" class="d-line" marker-end="url(#ar)"/>
-    <path d="M576 136 H610 V84 H742" class="d-line" marker-start="url(#ar)" marker-end="url(#ar)"/>
-    <path d="M576 184 H610 V170 H742" class="d-line" marker-start="url(#ar)" marker-end="url(#ar)"/>
-    <path d="M576 236 H610 V256 H742" class="d-line" marker-start="url(#ar)" marker-end="url(#ar)"/>
-    <path d="M576 284 H610 V342 H742" class="d-line" marker-start="url(#ar)" marker-end="url(#ar)"/>
-
-    <g class="d-step"><circle cx="309" cy="188" r="12"/><text x="309" y="193" text-anchor="middle">1</text></g>
-    <g class="d-step"><circle cx="309" cy="240" r="12"/><text x="309" y="245" text-anchor="middle">4</text></g>
-    <g class="d-step"><circle cx="680" cy="170" r="12"/><text x="680" y="175" text-anchor="middle">2</text></g>
-    <g class="d-step"><circle cx="680" cy="84" r="12"/><text x="680" y="89" text-anchor="middle">3</text></g>
-    <text x="309" y="164" class="d-note" text-anchor="middle">Question · state</text>
-    <text x="309" y="270" class="d-note" text-anchor="middle">Answer and links</text>
+    <g class="d-step"><circle cx="319" cy="160" r="12"/><text x="319" y="165" text-anchor="middle">1</text></g>
+    <g class="d-step"><circle cx="319" cy="206" r="12"/><text x="319" y="211" text-anchor="middle">4</text></g>
+    <g class="d-step"><circle cx="672" cy="93" r="12"/><text x="672" y="98" text-anchor="middle">2</text></g>
+    <g class="d-step"><circle cx="672" cy="269" r="12"/><text x="672" y="274" text-anchor="middle">3</text></g>
+    <text x="319" y="136" class="d-note" text-anchor="middle">Question · state</text>
+    <text x="319" y="238" class="d-note" text-anchor="middle">Answer and links</text>
+    <text x="319" y="264" class="d-note" text-anchor="middle">Game API call (RPC)</text>
+    <text x="319" y="304" class="d-note" text-anchor="middle">Only if enabled in settings</text>
   </svg>
   <figcaption><b>1</b> The addon sends the question and your character's state to the service.<br>
 The service stores the state items on your PC together with timestamps.<br>
-<b>2</b> The service looks up data such as quests, NPCs, and maps, along with your stored state, and checks some parts on the internet when needed.<br>
-<b>3</b> The AI model reads the confirmed data, reasons over it, and writes the answer.<br>
+<b>2</b> The service looks up data on your PC such as quests, NPCs, and maps, along with your stored state.<br>
+It asks the addon for game API calls only when it is enabled in the settings and the game API list file (catalog.json) exists.<br>
+<b>3</b> Claude reads the confirmed data, reasons over it, and writes the answer.<br>
+The question and part of your state go out to Anthropic's servers for this, and in detailed answers the model also searches and opens pages on the internet when it needs to, so search terms leave your PC.<br>
 <b>4</b> The service verifies the answer and returns it to the game, and the addon adds the links and shows it.<br>
 Wask is a personal local app, so it does not open a server.<br>
 It uses only a Claude subscription login, with no API key.</figcaption>
@@ -166,8 +176,8 @@ The install steps and commands below match the in-game 설정 &gt; 설치 tab (S
 There is no automatic installer, only text and commands to copy.<br>
 Checked on Windows.<br>
 Status labels: <span class="badge b-ok">available now</span> ready to use now · <span class="badge b-wip">in preparation</span> the command is not decided yet, so it cannot be used.</p>
-  <p class="note" style="margin:0 0 14px">Cloning the repository (<code>git clone</code>) works only after the repository is public.<br>
-Before that, it may fail (<span class="tag t-unk">unverified</span>).<br>
+  <p class="note" style="margin:0 0 14px">Cloning the repository (<code>git clone</code>) works with the public repository address.<br>
+The page itself opens once the GitHub Pages setting (Source set to GitHub Actions) is done.<br>
 The service connection status, install path, and DB path are shown only on the in-game install tab.</p>
   <h3 class="h">Prerequisites</h3>
   <p class="sub" style="margin-top:0">Skip any tool you already have. uv is optional.</p>
@@ -233,7 +243,7 @@ Press it once more to close the window.</p></div>
   </div>
   <p class="note" id="copy-status" role="status" aria-live="polite" style="min-height:1.4em"></p>
   <figure class="shot u launcher" id="ph-17">
-    <img src="../img/user/17-launcher.png" loading="lazy" width="406" height="129" alt="The Wask launcher button at the lower left of the screen. It is a speech bubble with a gold W and a question mark. Hovering over it shows the tooltip 와스크 Wow Ask (/wask), 오른쪽 클릭: 투명 모드 (반투명, 클릭 통과) (right-click: transparent mode, semi-transparent and click-through).">
+    <img src="../img/user/17-launcher.png" loading="lazy" width="406" height="129" alt="The Wask launcher button. It is a speech bubble with a gold W and a question mark. Hovering over it shows the tooltip 와스크 Wow Ask (/wask), 오른쪽 클릭: 투명 모드 (반투명, 클릭 통과) (right-click: transparent mode, semi-transparent and click-through).">
     <figcaption><b>Launcher button.</b> It is an <b>icon button</b> with a gold W and a question mark inside a speech bubble.<br>
 Left-click opens and closes the window, right-click toggles transparent mode, and hovering over it shows this explanation.<br>
 You can drag the button to move it.</figcaption>
@@ -453,7 +463,8 @@ The blue text at the bottom says that clicking gives <b>퀘스트 보기(로그 
     <h3>Quest chains: sleeping bag, stargazing</h3>
     <p>Quest chains newly added in Forever are collected in the wiki, and Wask tells you your current step by matching them against your list of completed quests.<br>
 The <b>sleeping bag</b> chain has 7 steps per faction.<br>
-Of those, 5 steps are based on community data, and for 2 steps the sources disagree (such as the camp direction and the level), so they are not confirmed.<br>
+One of them, lighting the campfire, is optional and is not counted in the progress (6/6).<br>
+Of the 7 steps, 5 are based on community data, and for 2 steps the sources disagree (such as the camp direction and the level), so they are not confirmed.<br>
 The <b>stargazing</b> chain is a 4-step Alliance chain that starts with 빅토리 프리즘안트라스 in Darkshire, Duskwood, and the same 4 steps were confirmed in three Forever quest data sources.<br>
 No hidden steps after that were found within the range checked (<span class="tag t-unk">unverified</span>).</p>
   </div>
@@ -587,7 +598,7 @@ An issue where the window sometimes does not move is being fixed <span class="ba
       <tr><td class="k">Transparent mode</td><td>Use the <b>투명 모드</b> button (Transparent mode) in the title bar, which changes to <b>투명 해제</b> (Turn off transparency) when it is on, or type <code>/wask 투명</code>.<br>
 Only the title bar and the current conversation stay semi-transparent, and you can click on the screen behind the window.<br>
 The title bar stays as it is, so you can still drag it to move the window in transparent mode.<br>
-The window is read-only in this mode, so you cannot send questions.<br>
+In this mode the input row and the buttons are hidden and you can only read, but slash commands such as <code>/wask hunt</code> and <code>/wask growth</code> still send questions.<br>
 Set the transparency level between 0.2 and 0.8, as in <code>/wask 투명 0.3</code>.</td></tr>
       <tr><td class="k">Separate conversations</td><td>The vertical list on the left side of the window shows your conversations.<br>
 Use <b>새 채팅</b> (New chat) to split topics, click an item to switch to it, right-click or double-click to rename it, and use the <b>삭제</b> button (Delete) on the right of an item to remove it.<br>
@@ -616,7 +627,7 @@ The title bar stays as it is, so you can drag the window.</figcaption>
   <div class="tw"><table>
     <thead><tr><th>Setting</th><th>Default</th><th>Meaning</th></tr></thead>
     <tbody>
-      <tr><td class="k">대화 기억 (Conversation memory)</td><td>On</td><td>With a follow-up question, it also sends the 4 most recent turns of the earlier conversation (questions cut to 200 characters, answers to 400) so the context carries on.<br>
+      <tr><td class="k">대화 기억 (Conversation memory)</td><td>On</td><td>With a follow-up question, it also sends the 4 most recent turns of the earlier conversation (questions cut to 200 characters, answers to 400) and a digest of the turns before them (the first 60 characters of each question) so the context carries on.<br>
 If you turn it off, every question starts fresh.</td></tr>
       <tr><td class="k">대화 구분 전송 (Send conversation number)</td><td>-</td><td>It also sends the conversation number so the service can keep the context for each conversation separately.</td></tr>
       <tr><td class="k">게임 API 호출 허용 (Allow game API calls)</td><td>On</td><td>If it is on, Wask looks up read-only values directly from the game and reflects them in the answer.<br>
@@ -748,7 +759,7 @@ Your character state and memory are stored only on your PC.</div>
   <div class="tw"><table>
     <thead><tr><th>Where to</th><th>What leaves your PC</th><th>When</th><th>How to reduce it</th></tr></thead>
     <tbody>
-      <tr><td class="k">Anthropic (Claude)</td><td>Your question (200 characters), the form of address and tone if you set them, race, faction, class, level, location and state metadata (zone, coordinates, quests in progress, average item level, equipped item IDs and so on), the previous 4 turns (each question cut to 200 characters and each answer to 400) if conversation memory is on, and the saved state and lookup results that the model read through tools</td><td>With every question.<br>
+      <tr><td class="k">Anthropic (Claude)</td><td>Your question (200 characters), the form of address and tone if you set them, race, faction, class, level, location and state metadata (zone, coordinates, quests in progress, average item level, equipped item IDs and so on), the previous 4 turns (each question cut to 200 characters and each answer to 400) if conversation memory is on, a digest of earlier turns (the first 60 characters of each question, up to 10 lines), the list of quests, NPCs, items and places named earlier in the conversation, and the saved state and lookup results that the model read through tools</td><td>With every question.<br>
 The <code>claude</code> program on your PC sends it with your subscription login.</td><td>Turn items off in the Settings &gt; Memory tab (기억), turn conversation memory off, or use the service options <code>--no-profiles</code> and <code>--thread-memory off</code>.<br>
 The location and state metadata cannot be turned off.</td></tr>
       <tr><td class="k">Web search and page reading</td><td>Search terms and URLs chosen by the model (the prompt tells it to search by English entity names, but parts of your question may be mixed in)</td><td>When a detailed answer is being built</td><td>There is no option to turn it off.</td></tr>
@@ -774,7 +785,7 @@ Internally, a character is told apart only by a meaningless number (a hash), not
     </div>
     <div class="card">
       <h3>What can leave your PC</h3>
-      <p>Your question, the form of address and tone if you set them, race, faction, class, level, zone and coordinates, quests in progress, average item level and equipped item IDs, the previous 4 turns (each question cut to 200 characters and each answer to 400) if conversation memory is on, and the saved state that the model read through tools.<br>
+      <p>Your question, the form of address and tone if you set them, race, faction, class, level, zone and coordinates, quests in progress, average item level and equipped item IDs, the previous 4 turns (each question cut to 200 characters and each answer to 400) if conversation memory is on, a digest of earlier turns (the first 60 characters of each question, up to 10 lines), the list of quests, NPCs, items and places named earlier in the conversation, and the saved state that the model read through tools.<br>
 This content is passed to Claude, which builds the answer.<br>
 Location and state information is always sent, with no option to turn it off.<br>
 The requests the service sends directly (name checks, icons) do not contain the question sentence.</p>
@@ -787,7 +798,7 @@ The requests the service sends directly (name checks, icons) do not contain the 
       <tr><td class="k">12 on from the start</td><td>Quests in progress, quest locations, completed quests, flight paths, skill ranks, known abilities, talents, equipment, stats, reputation, party, buffs</td></tr>
       <tr><td class="k">10 on (the tier-2 items)</td><td>Bags, money, currency, recipes, bound dungeons, mounts, pets, achievements, exploration, hearthstone location.<br>
 They are on by default because using game data in queries is treated as your consent.<br>
-Bags hold only item IDs and counts, and money and currency hold only amounts.<br>
+Bags hold only item IDs and counts, money holds only the amount, and currency holds the currency ID, its name and the amount.<br>
 Turn them off if you do not want them sent.</td></tr>
     </tbody>
   </table></div>
@@ -842,7 +853,11 @@ If there is no progress for 25 seconds, Wask stops the question and tells you.<b
 If only part of the answer was confirmed, it shows only the confirmed facts, with low confidence.<br>
 Ask once more, or split the question into shorter ones.</p></div>
     <div class="card"><h3>Is it faster if I ask the same question again?</h3><p>Frequently asked questions sometimes use a saved answer (preset questions 7 days, ordinary questions 1 day, low-confidence answers 1 hour).<br>
-If your state has changed, the saved answer is not used.</p></div>
+Saved answers are not used for follow-up questions that continue an earlier conversation or for questions that read your saved state.<br>
+A saved answer is a candidate only when faction, race, class, zone and the 5-level bracket match, and it is given only when your exact level, experience (in 5% steps), talent tree, unspent talent points and party form also match.<br>
+If any of them differs, a new answer is made.<br>
+Changes to quest progress, equipment or bags are not part of this check.<br>
+A new answer is also made when the data, the prompt or the program changes.</p></div>
     <div class="card"><h3>Do I need to run a server separately?</h3><p>No. It is a personal app that runs only on your PC, and it does not provide a server for other people to use.<br>
 No API key is needed, and it uses only your subscription login.</p></div>
     <div class="card"><h3>The answer is wrong</h3><p>Look at the sources line and the confidence, and check it yourself if the confidence is low.<br>

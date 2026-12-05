@@ -355,6 +355,14 @@ p.note{color:var(--muted);font-size:14.5px;margin-top:12px;margin-bottom:0}
 .diagram .d-note{font:700 12.5px var(--font);fill:var(--muted)}
 .diagram .d-line{fill:none;stroke:var(--gold-dim);stroke-width:2}
 .diagram .d-arrow{fill:var(--gold)}
+.diagram .d-arrow-out{fill:var(--warn)}
+.diagram .d-zone{fill:none;stroke-width:1.4}
+.diagram .d-zone-in{stroke:var(--high)}
+.diagram .d-zone-out{stroke:var(--warn);stroke-dasharray:7 5}
+.diagram .d-cap-out{fill:var(--warn)}
+.diagram .d-flag{font-weight:700;fill:var(--warn)}
+.diagram .d-line.d-out{stroke:var(--warn);stroke-dasharray:7 5}
+.diagram .d-line.d-rpc{stroke-dasharray:2 5;stroke-linecap:round}
 .diagram .d-step circle{fill:var(--btn-hi);stroke:#000}
 .diagram .d-step text{font:800 13px var(--font-title);fill:#ffe9b0}
 .diagram figcaption{margin-top:10px;font-size:14px;color:var(--muted);line-height:1.65}.diagram figcaption b{color:var(--gold-hi)}
