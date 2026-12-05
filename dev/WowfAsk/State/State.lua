@@ -107,7 +107,9 @@ local function objectives(qid)
   return A.Utf8Truncate(table.concat(parts, "; "), 120)
 end
 
-cat("quests", "진행 중 퀘스트", 1, function()
+-- 퀘스트 일지 읽기(상태 수집 quests 와 UI/QuestPicker.lua 가 함께 쓴다): 레코드 { id, lv, done, zone, title, obj }, 일지를 읽을 수 없으면 nil.
+-- zone 은 일지의 지역 헤더 이름. withObj=false 면 퀘스트마다 목표 문구(obj)를 읽는 호출을 하지 않는다(obj = "").
+local function readQuestLog(withObj)
   local n = int(ret1(A.CallP("C_QuestLog.GetNumQuestLogEntries"))) or int(ret1(A.CallG("GetNumQuestLogEntries")))
   if not n then return nil end
   local out, zone = {}, ""
@@ -122,7 +124,7 @@ cat("quests", "진행 중 퀘스트", 1, function()
           local id = int(A.Field(info, "questID")) or 0
           local done = A.Field(info, "isComplete")
           out[#out+1] = { id, int(A.Field(info, "level")) or 0, (done == true or done == 1) and 1 or 0, zone, title,
-                          id > 0 and objectives(id) or "" }
+                          (withObj and id > 0) and objectives(id) or "" }
         end
       end
     end
@@ -135,7 +137,7 @@ cat("quests", "진행 중 퀘스트", 1, function()
         else
           local id = int(questID) or 0
           out[#out+1] = { id, int(level) or 0, (isComplete == true or isComplete == 1) and 1 or 0, zone, title,
-                          id > 0 and objectives(id) or "" }
+                          (withObj and id > 0) and objectives(id) or "" }
         end
       end
     end
@@ -143,7 +145,20 @@ cat("quests", "진행 중 퀘스트", 1, function()
     return nil
   end
   return out
-end)
+end
+
+cat("quests", "진행 중 퀘스트", 1, function() return readQuestLog(true) end)
+
+-- UI 클릭에서 부른다: 상태 수집 코루틴이 아닌 곳이므로 중간에 양보(A.StateYield)하지 않도록 플래그를 잠시 내린다.
+function A.QuestLogRecords()
+  local inCo = A.stateInCo
+  A.stateInCo = false
+  local ok, res = pcall(readQuestLog, false)
+  A.stateInCo = inCo
+  if ok then return res end
+  A.ReportError(res)
+  return nil
+end
 
 -- quest_pois: 로그 퀘스트별 게임이 아는 다음 목표 위치 questID,mapID,x,y,text
 -- C_QuestLog.GetNextWaypoint(questID) -> mapID, x, y. x,y 가 둘 다 0~1 이면 비율로 보고 ×100, 이미 0~100 이면 그대로.

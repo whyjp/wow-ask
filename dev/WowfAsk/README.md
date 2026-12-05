@@ -18,18 +18,18 @@ WowfAsk/                  폴더 이름은 그대로(게임이 읽는 애드온 
 ├── State/                상태 수집과 STATE 프레임(`State.lua`)
 ├── UI/                   창과 화면(공용 도구는 `Kit.lua` 가 `A.ui.kit` 으로 내놓는다)
 │                         `Kit.lua` 도구·상수 · `Drag.lua` 창 이동·크기조절·dragdebug · `Window.lua` 창 골격·레이아웃·갱신 · `Bubbles.lua` 말풍선 · `Refs.lua` 참조 버튼·링크·툴팁
-│                         `Scroll.lua` 스크롤바 · `Launcher.lua` 실행 아이콘 · `Memory.lua` 기억 탭 본문(설정 창 안) · `License.lua` 라이선스 탭 본문(설정 창 안) · `Ghost.lua` 투명 모드 · `Threads.lua` 스레드 패널·삭제 확인
+│                         `Scroll.lua` 스크롤바 · `Launcher.lua` 실행 아이콘 · `Memory.lua` 기억 탭 본문(설정 창 안) · `License.lua` 라이선스 탭 본문(설정 창 안) · `Ghost.lua` 투명 모드 · `Threads.lua` 스레드 패널·삭제 확인 · `QuestPicker.lua` 퀘스트 고르기(입력줄 옆 버튼·팝업)
 ├── Media/                아이콘 TGA
 ├── Fonts/                Wanted Sans Regular TTF, OFL.txt, NOTICE.txt (`tools/gen_addon_fonts.py` 로 생성, TOC 에는 없다)
 └── tests/                lupa mock, 가짜 백엔드, 시나리오 테스트
 ```
 
-TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collect, UI(Kit, Window, Bubbles, Refs, Scroll, Launcher, Memory, Persona, License, Settings, Ghost, Threads), Main` 이다(앞 파일이 만든 `WowfAsk` 전역을 뒤 파일이 쓴다). 폴더는 읽기 쉽게 나눈 것이고 파일 분할은 하지 않았다.
+TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc, Collect, UI(Kit, Window, Bubbles, Refs, Scroll, Launcher, Memory, Persona, License, Settings, Ghost, Threads, QuestPicker), Main` 이다(앞 파일이 만든 `WowfAsk` 전역을 뒤 파일이 쓴다). 폴더는 읽기 쉽게 나눈 것이고 파일 분할은 하지 않았다.
 **파일 위치를 바꾸면 TOC 의 파일 목록이 달라지므로 게임에서 `/reload` 만으로는 반영되지 않는다. 클라이언트를 다시 시작해야 한다.**
 
 ## v10.0 대화 스레드와 메모리 분리 (계약 24절, 26.2, 9.7) — 새 Lua 파일 없음
 - **스레드**: `tid` = 스레드 코드(대문자·숫자 6~7자, 질의 ID 앞부분, 무작위, pid 와 독립, 계약 28절). 제목 ≤24자, 첫 질문에서 자동, 이름 바꾸기(항목 오른쪽 클릭 또는 더블클릭). 창 좌측에 **세로 대화 패널**(폭 160, `controls` 층)을 항상 보이고, 패널 바로 옆의 세로 접기 탭 `◀`/`▶`(펼침: 패널과 대화 영역 사이, 접힘: 창 좌측 가장자리)로 접을 수 있다(`WowfAskDB.thrCollapsed` 에 저장, 접히면 대화 영역이 전체 폭, 읽지 않은 다른 대화가 있으면 토글에 주황 점). 패널 위 `새 채팅`(빈 대화면 `새 채팅입니다` 알림만), 항목은 **최근 사용 순**(안내 `최근 사용 순 N/15`) = 읽지 않음 점, 제목, 마지막 시각, `삭제`(내용이 있는 대화에만 표시, 누르면 자체 확인 팝업 `WowfAskConfirm`: 삭제/취소. 블리자드 StaticPopup 은 애드온이 항목을 넣으면 기본 UI 가 오염될 수 있어 쓰지 않았다. 문구에는 이름을 직접 바꾼 제목만 넣는다), 활성 항목 강조, 창이 낮아 항목이 다 안 들어가면 휠로 넘김. 패널 맨 아래에는 `모든 대화 삭제` 버튼이 고정돼 있다(아래 **모든 대화 삭제**).
-- **투명 모드**(내부 이름 ghost, 읽기 전용): 제목 줄 `투명 모드` 버튼(켜지면 `투명 해제`로 바뀐다) 또는 `/wask ghost`(= `/wfa ghost`, 별칭 `/wfa 투명`; 인자 `on`, `off`, `0.2~0.8`)로 켠다. **제목 줄과 현재 대화만 보인다.** 제목 줄은 그대로(알파 1, 마우스 켜짐, 제목 줄 자체가 `OnDragStart` 로 창을 옮긴다). 루트 프레임 알파는 건드리지 않고, 루트 배경 알파와 대화 영역의 알파만 낮추며, 제목 줄과 그 하위를 뺀 모든 프레임의 `EnableMouse`/휠/하이퍼링크를 끈다(원래 값은 기억해 두었다가 복원). 쓸 수 없는 UI는 숨긴다: 좌측 스레드 목록·접기 탭, 입력줄·`전송`·`i`·글자 수·빠른 질문 버튼 4개·전송 미리보기·슬롯/알림 줄·`리로드로 슬롯 복구`·크기 손잡이(`A.GhostChrome`; 빠른 질문 버튼·미리보기·패널은 `A.Layout` 이 모드에 맞춰 정한다). 대화 영역은 `A.ChatRect` 에서 투명 모드이면 x=PAD, 아래 여백=PAD 로 계산해 그 자리까지 넓힌다(말풍선 폭·스크롤바·진행 말풍선은 같은 `U.chatW/chatH` 를 따른다). 상태 줄은 숨긴다: 오류는 대화 안의 오류 말풍선으로 남고, 슬롯 경고는 전송할 수 없는 모드에서 의미가 없다. 숨긴 입력줄은 포커스를 갖지 않는다(켤 때 `ClearFocus`, 투명 중 `/wfa new` 도 `SetFocus` 안 함). 해제하면 숨긴 요소와 폭이 그대로 돌아오고 접힘 저장값(`thrCollapsed`)은 바꾸지 않는다. 투명 중 `기억` 패널은 열리지 않는다. 켤 때 채팅창에 `투명 모드: 제목 줄의 `투명 해제` 버튼 또는 /wfa ghost 로 해제`. 해제: 제목 줄 `투명 해제`, `/wfa ghost`, 실행 아이콘 왼쪽 클릭(오른쪽 클릭은 토글), 창 닫기. 켠 상태는 저장하지 않고 알파만 `WowfAskDB.ghostAlpha`(0.2~0.8로 보정)에 둔다. 보호 프레임이 아니라 전투 중에도 동작한다. 키 바인딩은 `Bindings.xml` 없이는 불가해 생략.
+- **투명 모드**(내부 이름 ghost, 읽기 전용): 제목 줄 `투명 모드` 버튼(켜지면 `투명 해제`로 바뀐다) 또는 `/wask ghost`(= `/wfa ghost`, 별칭 `/wfa 투명`; 인자 `on`, `off`, `0.2~0.8`)로 켠다. **제목 줄과 현재 대화만 보인다.** 제목 줄은 그대로(알파 1, 마우스 켜짐, 제목 줄 자체가 `OnDragStart` 로 창을 옮긴다). 루트 프레임 알파는 건드리지 않고, 루트 배경 알파와 대화 영역의 알파만 낮추며, 제목 줄과 그 하위를 뺀 모든 프레임의 `EnableMouse`/휠/하이퍼링크를 끈다(원래 값은 기억해 두었다가 복원). 쓸 수 없는 UI는 숨긴다: 좌측 스레드 목록·접기 탭, `퀘스트` 버튼·입력줄·`전송`·`i`·글자 수·빠른 질문 버튼 4개·전송 미리보기·슬롯/알림 줄·`리로드로 슬롯 복구`·크기 손잡이(`A.GhostChrome`; 빠른 질문 버튼·미리보기·패널은 `A.Layout` 이 모드에 맞춰 정한다). 대화 영역은 `A.ChatRect` 에서 투명 모드이면 x=PAD, 아래 여백=PAD 로 계산해 그 자리까지 넓힌다(말풍선 폭·스크롤바·진행 말풍선은 같은 `U.chatW/chatH` 를 따른다). 상태 줄은 숨긴다: 오류는 대화 안의 오류 말풍선으로 남고, 슬롯 경고는 전송할 수 없는 모드에서 의미가 없다. 숨긴 입력줄은 포커스를 갖지 않는다(켤 때 `ClearFocus`, 투명 중 `/wfa new` 도 `SetFocus` 안 함). 해제하면 숨긴 요소와 폭이 그대로 돌아오고 접힘 저장값(`thrCollapsed`)은 바꾸지 않는다. 투명 중 `기억` 패널은 열리지 않는다. 켤 때 채팅창에 `투명 모드: 제목 줄의 `투명 해제` 버튼 또는 /wfa ghost 로 해제`. 해제: 제목 줄 `투명 해제`, `/wfa ghost`, 실행 아이콘 왼쪽 클릭(오른쪽 클릭은 토글), 창 닫기. 켠 상태는 저장하지 않고 알파만 `WowfAskDB.ghostAlpha`(0.2~0.8로 보정)에 둔다. 보호 프레임이 아니라 전투 중에도 동작한다. 키 바인딩은 `Bindings.xml` 없이는 불가해 생략.
 - **진행 질의 1개**(busy 규칙 그대로). 질의 중 다른 대화로 옮겨도 폴링·진행 말풍선·타이머는 계속되고 결과는 질의를 시작한 대화(`q.tid`)에 들어간다. 보고 있지 않은 대화에 답이 오면 그 대화에 읽지 않음 표시.
 - **화면**: 대화를 바꾸면 말풍선 영역을 다시 그린다. 다른 대화의 말풍선 프레임은 숨겨 두었다가 돌아올 때 다시 쓰고, 지워진 메시지 것만 버린다. 스크롤 위치는 대화별로 기억한다(맨 아래였으면 맨 아래).
 - **저장**: `WowfAskDB.global`(대화 설정 `sendTid`, `memory`, `schema=10`, 저장 형식 버전 `msgIdV`, 최근 코드 `msgCodes`), `threads[tid] = {id, title, created, updated, unread, auto, tn, mseq, turns = {{q, lines, refs, conf, src, ts, qid, cut}} ≤10}`(`tid`: 스레드 코드, `mseq`: 마지막 일련번호, 턴의 `qid`: 그 답의 질의 ID, 계약 28절), `order`(최근 사용 순, LRU: 그 대화에서 질문하거나 대화를 열면 맨 앞), `activeTid`. 기존 설정 키(`state`, `size`, `pos2` …)와 `chars[pid]` 는 제자리 유지. 상수는 `Chat/Chat.lua` 한 곳. 상한: 스레드 `A.THREAD_MAX`=15개(최근 사용한 15개만 유지; 새 대화로 16개째가 되면 가장 오래 사용하지 않은 대화를 지우고 알림 한 줄 + `THREAD del`, 활성 대화와 진행 중 질의의 대화는 지우지 않는다. 서비스 쪽 같은 값은 `tools/wowf_ask/memory.py` 의 `THREADS_MAX` 이고 `test_memory.py` 가 두 값이 같은지 확인한다), **화면 표시용** 턴 `A.THREAD_TURNS_SHOWN`=10개(영속 저장 턴 수, 사용자 지정이 없어 기존값; 11번째 질문이 생기면 가장 오래된 턴 삭제, 화면에서도. 모델로 보내는 이전 대화 4턴과 무관), 턴의 답 줄 합 3KB(넘으면 잘라 저장하고 끝에 `…`, `cut=true`), refs 8, 스레드 40KB, 전체 400KB. 시간 초과 폴백·중간 답·오류는 턴으로 저장하지 않는다. 복원된 답은 저장된 refs 만큼 링크, 없으면 평문.
@@ -101,6 +101,17 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 - **TOC 가 바뀌었다**(`Core\LicenseData.lua`, `UI\License.lua`)이므로 게임에서 `/reload` 만으로는 반영되지 않는다. 클라이언트를 다시 시작한다.
 - 인게임 렌더링은 확인하지 못했다(`[미검증]`). 확인 항목은 계약 39.4절.
 
+## v13.15 퀘스트 고르기 (계약 40절) — 새 파일 `UI/QuestPicker.lua`
+- 입력 칸 왼쪽 `퀘스트` 버튼(폭 64)을 누르면 입력줄 위에 팝업이 열린다. 지금 퀘스트 일지에 있는 퀘스트를 **일지의 지역 헤더별**로 묶어 보여 주고(지금 있는 지역은 맨 위, `· 현재 지역`), 하나를 누르면 **입력줄 커서 위치에 그 퀘스트의 이름**이 들어간다. 전송은 하지 않는다(질문은 이어서 쓰고 직접 보낸다). 조회 중에도 쓸 수 있다.
+- **삽입 형식은 평문 이름**(일지에 보이는 현지화 이름). 서비스는 질문 안의 `{q:ID}` 를 해석하지 않으므로 토큰은 쓰지 않는다. 레벨 접두(`[28]`)와 `(완료)`/`(실패)` 접미는 빼고, `|` 와 제어 문자는 공백으로 바꾼다. 앞 글자가 공백이 아니면 앞에, 뒤 글자가 공백이 아니거나 뒤가 비었으면 뒤에 공백을 붙인다. 선택 영역은 대체하지 않고(글을 다시 쓰면 선택이 풀린다) 커서 위치에 끼운다. 입력줄 상한(200자)을 넘으면 넣지 않고 상태 줄에 알린다(이름과 앞 공백만 들어가면 뒤 공백만 뺀다).
+- **포커스**: 삽입 뒤 입력줄에 `SetFocus` 를 부르고 커서를 삽입한 글 뒤로 둔다(맨 끝에 넣었으면 `SetText` 가 둔 끝 위치 그대로, 중간이면 `SetCursorPosition`). 팝업을 열 때 읽어 둔 커서 위치를 쓴다(열린 동안 글이 바뀌었으면 지금 커서).
+- **일지 읽기**: `State/State.lua` 의 `readQuestLog` 를 상태 수집 `quests` 와 `A.QuestLogRecords()` 가 함께 쓴다(후자는 목표 문구 호출 없음, 수집 코루틴 밖에서 부르므로 양보하지 않는다). 팝업을 열 때만 읽는다(이벤트 구독·폴링 없음). 일지가 비면 `진행 중인 퀘스트가 없습니다` 한 줄.
+- **높이**: 줄 22. 창 높이에서 입력 줄·제목 줄을 뺀 만큼(최소 3줄)만 보이고 넘치면 휠로 넘긴다(`휠로 넘기기`). 기본 창 26줄, 최소 창 약 17줄.
+- **닫기**: 줄 선택, 바깥 클릭(창 전체를 덮는 투명 받이), 버튼 다시 누름, ESC(입력줄 포커스 중이면 입력줄 `OnEscapePressed` 가 팝업만 닫는다. 포커스가 없으면 팝업이 열린 동안만 메인 창을 `UISpecialFrames` 에서 빼서 ESC 한 번에 팝업만 닫고, 닫히면 다음 프레임에 되돌린다), 설정 창·삭제 확인 팝업 열림, 투명 모드 켜짐(버튼도 숨음), 창 닫힘.
+- 새 층 `picker`(DIALOG 46: 받이 +0, 팝업 +1, 줄 +2), 색은 `Theme` 토큰만(`panelBg`, `border`, `title`, `text`, `dim`, `accent`, `sel`). 설정 탭 옵션은 없다(항상 표시).
+- TOC 에 `UI/QuestPicker.lua` 가 선언돼 있어 게임에서 `/reload` 만으로는 로드되지 않는다(클라이언트 재시작 필요). 파일이 로드되지 않아도 창은 만들어지고 `퀘스트` 버튼과 팝업만 빠진다(`Window.lua` 의 `qpCall`).
+- 시험: `python -X utf8 dev/WowfAsk/tests/run_tests.py --only quest_picker`. 게임 안 동작(입력줄 포커스, 커서 위치 단위, ESC)은 `[미검증: 게임 내 확인 전]`, 확인 항목은 계약 40.4절.
+
 ## v13.0 퀘스트 제목 수집 COLLECT (계약 27절) — 새 파일 `Query/Collect.lua`
 - 백엔드가 요청하는 **고정 수집 루틴**이다(전용 동사 COLLECT, 슬롯 레코드 `status="collect"`). 임의 API 실행 통로가 아니고 일반 RPC 규칙(`Rpc.lua`, `Request*` 거부)은 그대로다. 호출 API 는 `C_QuestLine.RequestQuestLinesForMap`, `GetAvailableQuestLines`, `GetQuestLineQuests`, `C_QuestLog.GetQuestsOnMap`, `RequestLoadQuestByID`, `GetTitleForQuestID` 6개뿐(`A.COLLECT_API` 하드코딩, 존재 검사 뒤 `pcall`).
 - 흐름: HELLO 뒤 `A.CollectSchedule()` 가 12초/10분/30분에 `CP` 프레임(수집 확인, 슬롯 1~2칸)을 보내고, 백엔드 응답에 `maps`(≤40)가 있으면 지도마다 요청 → 읽기 → 제목 `nil` 은 `RequestLoadQuestByID` 최대 3회 → `QT`(제목 조각 ≤2800바이트)·`QS`(진행) 프레임으로 스트리밍한다. 질문 중·전투 중·로딩 화면·월드 진입 8초 동안은 호출하지 않고 일시 중지한다. 지도 20초, 전체 600초 한도.
@@ -133,7 +144,7 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
 | `Query/Query.lua` | 슬롯 API, 시작 시 슬롯 스캔, HELLO, 질의·적응형 폴링·GIVEUP, history/medianMs, reloadProbe |
 | `Chat/Chat.lua` | 대화 스레드(v10.0)와 메시지 모델(user/bot/pending/error), 스레드별 턴 10개 저장·복원 |
 | `Chat/Refs.lua` | 참조 토큰 `{s:ID}/{i:ID}/{q:ID}` 치환, 한글 이름 해석(비동기), NAMES 프레임, 이름 사전 |
-| `State/State.lua` | **v5.0 신규(TOC 추가 → 게임 재시작 필요)**. pid, 상태 카테고리 수집기, STATE 프레임, 이벤트 버전, 접속 밀기, want, 비행 경로 누적 |
+| `State/State.lua` | **v5.0 신규(TOC 추가 → 게임 재시작 필요)**. pid, 상태 카테고리 수집기(퀘스트 일지 읽기 `readQuestLog` 는 `A.QuestLogRecords` 로도 쓴다), STATE 프레임, 이벤트 버전, 접속 밀기, want, 비행 경로 누적 |
 | `Query/RpcDeny.lua` | **생성 파일**(`python -X utf8 tools/wowf_ask/gen_rpc_deny.py`, 입력 `data/ask/api/deny_extra.json`). R10 대체 거부 목록(`WowfAsk.RPC_DENY`). TOC에서 `Query/Rpc.lua` 앞 → 게임 재시작 필요 |
 | `Query/Rpc.lua` | **v6.0 신규(TOC 추가 → 게임 재시작 필요)**. 게임 API 프록시 실행기: 허용 규칙, `_G` 해석, 인자 검증, JSON 직렬화, RPC 프레임 |
 | `UI/Kit.lua` | UI 공용 도구(`call`, `makeFrame`, `makeButton` …), 크기 상수, 색 표 `C`(값은 `Theme` 에서), 테마 변경 때 다시 칠하는 `skin`/`retheme`, `A.ui`/`A.ui.kit` |
@@ -148,6 +159,7 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
 | `UI/License.lua` | 라이선스 탭 본문(`A.BuildLicenseTab(body)`, 설정 창이 만든 프레임에 채운다). 한 번에 4항목, 휠과 이전/다음으로 넘김, 출처는 읽기 전용 입력칸(복사용). 항목은 `Core/LicenseData.lua`(생성 파일) |
 | `UI/Ghost.lua` | 투명 모드(읽기 전용) |
 | `UI/Threads.lua` | 좌측 스레드 패널, 접기 탭, 삭제 확인 팝업, 이름 바꾸기 |
+| `UI/QuestPicker.lua` | **신규(TOC 추가 → 게임 재시작 필요)**. 입력 칸 왼쪽 `퀘스트` 버튼과 보유 퀘스트 팝업(지역 헤더별), 선택하면 입력줄 커서 위치에 이름 삽입(`A.QuestPickerName/Groups/Compose/Insert`, `A.OpenQuestPicker`) |
 | `Core/Main.lua` | 이벤트, 슬래시 명령 |
 | `tests/` | lupa mock + 가짜 백엔드 + 시나리오 테스트 |
 
@@ -453,6 +465,7 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
 | `float` | DIALOG | 40 | `↓ 새 답변` (대화 영역 위에 뜬다) |
 | `alert` | DIALOG | 42 | 슬롯 소진 복구 버튼 |
 | `grip` | DIALOG | 44 | 크기 조절 손잡이 |
+| `picker` | DIALOG | 46 | 퀘스트 고르기: 바깥 클릭 받이(+0), 목록 팝업(+1), 목록 줄(+2) |
 | `header` | DIALOG | 50 | 제목 줄(+0), `설정`·`투명 모드`·X(+1) |
 | `modal` | FULLSCREEN_DIALOG | 10 | 설정 창(기억 탭 포함) 가림막 (반투명, 제목 줄 아래 창 전체, 마우스·휠 흡수) |
 | `overlay` | FULLSCREEN_DIALOG | 20 | 설정 창(+0, 불투명, 탭 본문과 기억 탭 포함)과 모든 자식(+1~) |

@@ -279,7 +279,14 @@ function IsShiftKeyDown() return MOCK.shift end
 function F:Disable() self._enabled = false end
 function F:SetMotionScriptsWhileDisabled(v) self._motionWhileDisabled = v and true or false end   -- 꺼진 버튼도 OnEnter/OnLeave(툴팁)
 function F:IsEnabled() return self._enabled end
-function F:SetText(t) self._text = t; if self._type == "EditBox" then MOCK.Script(self, "OnTextChanged", true) end end
+local function utf8len(t) local n = 0 for _ in string.gmatch(t or "", "[^\128-\191]") do n = n + 1 end return n end
+function F:SetText(t)
+  self._text = t
+  if self._type == "EditBox" then
+    self._cursor = utf8len(t)   -- 글을 통째로 바꾸면 커서는 끝(문자 단위)
+    MOCK.Script(self, "OnTextChanged", true)
+  end
+end
 function F:GetText() return self._text or "" end
 function F:Click()
   if self._type == "CheckButton" then self._checked = not self._checked end
@@ -294,6 +301,8 @@ function F:ClearFocus() self._focus = false end
 function F:SetFocus() self._focus = true end
 function F:HighlightText() self._highlighted = (self._highlighted or 0) + 1 end
 function F:SetCursorPosition(p) self._cursor = p end
+function F:GetCursorPosition() return self._cursor or utf8len(self._text) end   -- 문자 단위 [미검증: 클라이언트]
+function F:GetUTF8CursorPosition() return self._cursor or utf8len(self._text) end   -- 문자 단위(이 mock 은 두 읽기 함수가 같다)
 -- CheckButton
 function F:SetChecked(v) self._checked = v and true or false end
 function F:GetChecked() return self._checked end
@@ -321,7 +330,7 @@ local ALLOWED = {
   ScrollFrame = { "SetScrollChild","SetVerticalScroll","GetVerticalScroll" },
   GameTooltip = { "SetOwner","ClearLines","SetHyperlink" },
   Button = { "Enable","Disable","IsEnabled","SetText","GetText","Click","RegisterForClicks","GetNormalTexture","GetPushedTexture","GetDisabledTexture","GetFontString","SetMotionScriptsWhileDisabled" },
-  EditBox = { "SetText","GetText","SetAutoFocus","SetMaxLetters","SetFont","SetFontObject","ClearFocus","SetFocus","Enable","Disable","HighlightText","SetCursorPosition" },
+  EditBox = { "SetText","GetText","SetAutoFocus","SetMaxLetters","SetFont","SetFontObject","ClearFocus","SetFocus","Enable","Disable","HighlightText","SetCursorPosition","GetCursorPosition","GetUTF8CursorPosition" },
   CheckButton = { "SetChecked","GetChecked","Click","Enable","Disable" },
 }
 local metas = {}
