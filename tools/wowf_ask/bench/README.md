@@ -169,3 +169,11 @@ python -X utf8 tools/wowf_ask/bench/eval_report_html.py [--with-answers] [--base
 7. 확인: `ArtifactData` `get` `collection: "data/users/me"`, `doc_id: "check"`과 `doc_id: "runs"`. `check`는 누군가 대시보드를 열어 둔 동안만 생긴다(`passed`/`failed`, 안 열려 있으면 `Artifact` `action: "open"`으로 연다). `runs`는 문제가 있을 때만 있고, 표시 숫자와 데이터가 어긋난 표시(mark)도 여기에만 나온다. **실제 점수가 처음 들어간 갱신 뒤에는 반드시 `runs`를 읽는다**(빈 상태에서는 그리기 코드가 점수 행을 돌려 보지 못했다).
 
 페이지를 고칠 때만 `files/index.html`, `files/app.js` 문서(`{text}`)를 다시 쓴다. 원본은 `bench/eval_artifact_page/`. 아티팩트 편집기에서 사람이 글을 고쳤을 수 있으니 고치기 전에 `ArtifactData get files/<이름>`으로 현재 판을 읽어 원본과 맞춘 뒤 고친다.
+
+## 능력치 질문 회귀 세트 (`eval_int_stat.json`)
+`--set tools/wowf_ask/bench/eval_int_stat.json` 로 돌린다(결과 키 접두 `eval_int_stat`). 문항 4개(지능 1포인트 질문 변형, 1턴 오해석 스레드 주입, 새 스레드 질문, '기능' 오타). 문항에 선택 필드 `thread`(서비스 `memory.assemble()` 결과와 같은 형식: `turns`, `entities`, `digest`, `unresolved`)를 두면 `eval_state.build` 가 질의의 `thread` 로 넣어 스레드 메모리가 새 질문의 해석을 굳히는지 본다. 질문 원문은 사용자 보고를 옮긴 합성 문항이고 캐릭터·계정 정보는 없다. 사실 근거는 `docs/14` 38절, 메모리 정책은 `docs/19` 5.9.
+```
+python -X utf8 tools/wowf_ask/bench/eval_run.py --set tools/wowf_ask/bench/eval_int_stat.json --tag int-stat-01 --jobs 2 --budget-usd 1.5 --eval-root <임시 폴더> --db <local.sqlite 경로> --score
+```
+`--eval-root` 를 임시 폴더로 주면 저장소 `data/` 를 쓰지 않는다(서비스 8777에도 접속하지 않는다).
+

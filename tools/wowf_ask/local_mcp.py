@@ -25,6 +25,7 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))      # profiles.py(진행 상태 읽기 재사용)
 
 import rep_standing as rs  # noqa: E402  평판 단계 이름의 단일 출처(인게임 한국어 표기)
+import stat_effects as se  # noqa: E402  능력치 1포인트의 효과 표(local_list kind=gear stat 응답의 stat_effect)
 
 PROTOCOL = "2025-03-26"
 SERVER_INFO = {"name": "wowlocal", "version": "1.0.0"}
@@ -6092,6 +6093,9 @@ class LocalServer:
                 "sort": f"{skey} 높은 순" if skey else "무기 DPS 높은 순" if by_dps else "아이템 레벨 높은 순",
                 "note": "획득처(드롭·판매·퀘스트) 기록이 있는 장비만. 직업은 아이템의 허용 직업으로만 걸렀고 방어구·무기 숙련은 거르지 않았다. "
                         "추천·BiS 판단은 이 목록 밖의 정보다. " + WOWSIMS_NOTE}
+        eff = se.stat_effect(skey, self._class, self.server_level, self.db) if skey else None
+        if eff:      # 능력치 1포인트의 효과(주문 공격력 직접 증가 여부, 마나, 치명타). filters 바로 뒤에 둔다(사전 조회 블록이 뒤쪽을 자른다)
+            body = {"filters": body.pop("filters"), "stat_effect": eff, **body}
         return body
 
     def _list_pvp_ranks(self) -> dict:
