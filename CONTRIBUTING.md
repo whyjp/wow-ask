@@ -4,7 +4,7 @@
 
 ## 개발 환경
 
-- Windows, Python 3.10 이상(3.13에서 확인). 런타임 코드는 **표준 라이브러리만** 쓴다. 새 런타임 의존성은 넣지 않는다.
+- Windows, Python 3.10 이상(3.13에서 확인). 런타임 코드는 필요한 라이브러리를 `pyproject.toml`의 `dependencies`에 추가해 쓸 수 있다(2026-12-05 방침 변경, `docs/33` D8). 표준 라이브러리로 충분하면 그대로 쓴다. 의존을 추가할 때는 이유, Windows 휠 유무, 라이선스, 없을 때의 동작을 PR에 적는다(기준은 `docs/33` 7.1절).
 - 테스트용 선택 의존성: `python -m pip install lupa Pillow` (또는 `python -m pip install ".[dev]"`)
 - 한글 출력이 깨지지 않도록 파이썬은 `-X utf8`로 실행한다.
 - 실제 답변 확인에는 Claude Code CLI(`claude`), 로컬 DB 생성에는 `gh`가 필요하다. 테스트에는 둘 다 필요 없다.
