@@ -5,6 +5,7 @@ QuestieDB 파생이라 퀘스트(q)·NPC(g)·아이템(i)만 있다. 기술(s)�
 """
 from __future__ import annotations
 
+import importlib.util
 import json
 import re
 import sqlite3
@@ -49,6 +50,7 @@ class LocalDb:
         self._tables_cache: dict = {}
         self._class_cache: dict = {}
         self._map_cache = None
+        self._alts = None
 
     @classmethod
     def open(cls, path) -> "LocalDb | None":
@@ -566,3 +568,47 @@ class LocalDb:
         except sqlite3.Error:
             return None
         return r[0][0] if r else None
+
+    # ---------- 애드온 표시 보강(데이터 애드온 WowfAskData 대체, docs/results/no-addon-data-experiment.md) ----------
+    _ALT_COLS = ("exclusive_to", "objectives_ko", "objectives_en", "ender_kind", "ender_id", "name_en")
+
+    def quest_alts(self, qid: int) -> list[int]:
+        """같은 목표의 택일 퀘스트 id 목록(build.py 애드온 q[id][8] 과 같은 판정, tools/wowf_db/quest_alts.py). 처음 한 번 전체를
+        계산해 둔다(퀘스트 약 6천 건). 필요한 열이 없는 DB(옛 스키마, 시험용 최소 스키마)는 빈 목록."""
+        if self._alts is None:
+            alts: dict = {}
+            if all(c in self._cols("quests") for c in self._ALT_COLS):
+                try:
+                    with self.lock:
+                        alts = _quest_alts_module().same_goal_exclusive(self.con)
+                except (sqlite3.Error, ValueError, OSError, ImportError):
+                    alts = {}
+            self._alts = alts
+        return list(self._alts.get(qid) or [])
+
+    def quest_starter(self, qid: int) -> dict | None:
+        """퀘스트 시작 NPC 엔티티 {id, n, ko?, map?, x?, y?} (시작이 NPC 가 아니거나 모르면 None)."""
+        if not {"starter_kind", "starter_id"} <= self._cols("quests"):
+            return None
+        try:
+            r = self._q("SELECT starter_kind, starter_id FROM quests WHERE id = ?", (int(qid),))
+        except sqlite3.Error:
+            return None
+        if not r or r[0][0] != "npc" or not isinstance(r[0][1], int):
+            return None
+        e = self.entity("g", r[0][1]) or {"id": r[0][1]}
+        st = {f: e[f] for f in ("id", "n", "ko", "map", "x", "y") if e.get(f) not in (None, "")}
+        if not st.get("ko"):
+            ko = self.ko("g", r[0][1])
+            if ko:
+                st["ko"] = ko
+        return st
+
+
+def _quest_alts_module():
+    """tools/wowf_db/quest_alts.py 를 sys.path 를 바꾸지 않고 읽는다(npc_names.py 의 client_wdb 와 같은 방식)."""
+    name = "wowf_db_quest_alts"
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parent.parent / "wowf_db" / "quest_alts.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod

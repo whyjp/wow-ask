@@ -1,5 +1,6 @@
 -- WowfAsk Refs: wowdb 참조 토큰 {s:ID}/{i:ID}/{q:ID}/{g:ID} 치환, 이름 해석, NAMES 프레임 (계약 13, 14, 16절)
--- 이름(단일 언어): koKR 이면 refs.ko -> WowfAskDB.names -> 클라이언트 API -> refs.n, 그 외 로케일은 API -> refs.n
+-- 이름(단일 언어): koKR 이면 refs.ko -> WowfAskDB.names -> 클라이언트 API -> refs.lk -> refs.n, 그 외 로케일은 API -> refs.n
+-- 데이터 애드온(WowfAskData)은 읽지 않는다: 로컬 한국어 이름(lk), NPC 좌표, 퀘스트 시작 NPC(st), 택일 퀘스트(alt)는 백엔드가 refs 에 채운다
 -- 아이콘: 클라이언트 API 가 1순위, 그다음 refs.ic, 끝까지 없으면 종류 글자(기/템/퀘) 자리 표시
 local A = WowfAsk
 
@@ -91,6 +92,23 @@ local function cleanName(s)
   return A.Utf8Truncate(A.Trim(s), 30)
 end
 
+-- 택일 퀘스트 표 { [퀘스트 id] = { 상대 id, ... } }: 받은 refs 의 alt 로 채운다(세션 동안, 대화 기록 복원도 CopyRefs 를 지난다)
+A.questAlts = A.questAlts or {}
+-- 로컬 한국어 이름 { ["q324"] = 이름 }: 받은 refs 의 lk(ref, 시작 NPC, 택일 퀘스트)를 모아 refs 밖의 같은 id(택일 줄, refs 에 없는 토큰)에도 쓴다
+A.localNames = A.localNames or {}
+A.LOCAL_NAMES_MAX = 300
+local localNamesN = 0
+function A.RememberLocalName(k, id, name)
+  if type(name) ~= "string" or name == "" or type(id) ~= "number" then return end
+  if type(A.localNames) ~= "table" then A.localNames, localNamesN = {}, 0 end
+  local key = k .. id
+  if A.localNames[key] == nil then
+    if localNamesN >= A.LOCAL_NAMES_MAX then A.localNames, localNamesN = {}, 0 end   -- 상한: 비우고 다시 모은다(다음 refs 가 다시 채움)
+    localNamesN = localNamesN + 1
+  end
+  A.localNames[key] = name
+end
+
 -- 슬롯 레코드의 refs 를 검증된 평범한 테이블로 복사 (최대 8)
 function A.CopyRefs(refs)
   local out = {}
@@ -102,7 +120,7 @@ function A.CopyRefs(refs)
       r = { k = "m", id = #out + 1, n = r.n, ko = r.ko, map = r.map, x = r.x, y = r.y, loc = r.loc }
     end
     if type(r) == "table" and (r.k == "s" or r.k == "i" or r.k == "q" or r.k == "g" or r.k == "m") and num(r.id) then
-      local c = { k = r.k, id = num(r.id), n = str(r.n), ko = str(r.ko), lv = num(r.lv), min = num(r.min),
+      local c = { k = r.k, id = num(r.id), n = str(r.n), ko = str(r.ko), lk = str(r.lk), lv = num(r.lv), min = num(r.min),
                   ic = num(r.ic), rk = num(r.rk) }
       if r.k == "i" then
         -- 장비/가방 아이템 (백엔드 자동 링크): 품질, 인벤토리 슬롯, 착용/가방 표시
@@ -134,6 +152,33 @@ function A.CopyRefs(refs)
         local loc = str(r.loc)
         c.loc = loc and string.sub(loc, 1, 10) or nil
       end
+      if r.k == "q" then
+        -- 시작 NPC(st) 와 같은 목표의 택일 퀘스트(alt): 백엔드가 로컬 DB 로 채운다(예전 데이터 애드온 q[id][4,5,8])
+        local st = type(r.st) == "table" and r.st or nil
+        if st and num(st.id) then
+          c.st = { k = "g", id = num(st.id), n = str(st.n), lk = str(st.lk), map = num(st.map), x = coord(st.x), y = coord(st.y) }
+        end
+        if type(r.alt) == "table" then   -- 항목: { id = 상대 퀘스트, lk = 로컬 한국어 이름 } (숫자만 와도 받는다)
+          local alt, keep = {}, {}
+          for j = 1, math.min(#r.alt, 8) do
+            local e = r.alt[j]
+            local v = num(type(e) == "table" and e.id or e)
+            if v and v ~= c.id then
+              local lk = type(e) == "table" and str(e.lk) or nil
+              alt[#alt+1] = v
+              keep[#keep+1] = { id = v, lk = lk }   -- 대화 기록(SV)에 이름까지 남겨 /reload 뒤에도 택일 줄 이름이 같다
+              A.RememberLocalName("q", v, lk)
+            end
+          end
+          if #alt > 0 then
+            c.alt = keep
+            if type(A.questAlts) ~= "table" then A.questAlts = {} end
+            A.questAlts[c.id] = alt
+          end
+        end
+      end
+      A.RememberLocalName(c.k, c.id, c.lk)
+      if c.st then A.RememberLocalName("g", c.st.id, c.st.lk) end
       out[#out+1] = c
       if #out >= A.REF_MAX then break end
     end
@@ -285,70 +330,9 @@ local function apiIcon(k, id, r)
   return nil
 end
 
----------------------------------------------------------------------------
--- 로컬 DB (계약 19.4): LoD 데이터 애드온 WowfAskData (docs/14-local-db.md 5절)
--- q[id]={name_ko, level, min_level, starter_kind, starter_id, ender_kind, ender_id}
--- n[id]={name_ko, level_min, level_max, ui_map_id, x, y}, o[id]={name_ko, ui_map_id, x, y}, i[id]={name_ko}
--- 뒤쪽 nil 은 생략되므로 위치 인덱스로 읽고 nil 허용. name_ko 가 nil 이면 영어로 대체하지 않는다.
----------------------------------------------------------------------------
-A.LOCALDB_ADDON = "WowfAskData"
-A.localDB, A.localTried, A.localSha7 = nil, false, nil
-
-local function loadAddon(name)
-  local CA = A.G("C_AddOns")
-  local f = (type(CA) == "table" and type(CA.LoadAddOn) == "function") and CA.LoadAddOn or A.G("LoadAddOn")
-  if type(f) ~= "function" then return false end
-  local ok, loaded = A.Filter(pcall(f, name))
-  return ok and loaded == true
-end
-
--- 한 번만 시도(pcall). 실패/없음이면 조용히 nil (기존 경로)
-function A.LoadLocalDB()
-  if A.localTried then return A.localDB end
-  A.localTried = true
-  if not loadAddon(A.LOCALDB_ADDON) then return nil end
-  for k = 2, 9 do if not loadAddon(A.LOCALDB_ADDON .. k) then break end end   -- 분할 데이터(있으면)
-  local D = A.G("WowfAskData")
-  if type(D) ~= "table" or type(D.meta) ~= "table" then return nil end
-  A.localDB = D
-  local sha = A.Field(D.meta, "source_sha")
-  A.localSha7 = (type(sha) == "string" and sha ~= "") and string.sub(sha, 1, 7) or "?"
-  return D
-end
-
-function A.LocalDB() return A.LoadLocalDB() end
-
-function A.LocalSource()
-  if not A.localDB then return nil end
-  return "자료: QuestieDB@" .. (A.localSha7 or "?")
-end
-
-local LOCAL_KIND = { q = "q", g = "n", i = "i" }
-local function localRow(k, id)
-  local D = A.LocalDB()
-  local t = D and LOCAL_KIND[k] and D[LOCAL_KIND[k]]
-  if type(t) ~= "table" then return nil end
-  local row = t[id]
-  if type(row) == "table" then return row end
-  return nil
-end
-
--- 로컬 한국어 이름 (name_ko 만, 영어 대체 없음)
-function A.LocalName(k, id)
-  local row = localRow(k, id)
-  if row and type(row[1]) == "string" and row[1] ~= "" then return row[1] end
-  return nil
-end
-
--- NPC 좌표: refs 에 없으면 로컬 n[id] = {name_ko, level_min, level_max, ui_map_id, x, y}
+-- 좌표: refs 의 값만 쓴다(NPC 좌표가 없으면 백엔드가 로컬 대표 좌표를 채워 보낸다)
 function A.RefCoords(r)
-  if r.map and r.x and r.y then return r.map, r.x, r.y, false end
-  if r.k ~= "g" then return r.map, r.x, r.y, false end
-  local row = localRow("g", r.id)
-  if row and type(row[4]) == "number" and type(row[5]) == "number" and type(row[6]) == "number" then
-    return math.floor(row[4]), row[5], row[6], true
-  end
-  return r.map, r.x, r.y, false
+  return r.map, r.x, r.y
 end
 
 -- 반환: 이름, 출처("ko"|"dict"|"api"|"local"|"en"|nil)
@@ -369,13 +353,10 @@ function A.RefName(r)
     A.refPending[key] = nil
     return cleanName(n), "api"
   end
-  -- 로컬 DB (19.4): 한국어 로케일에서만, NAMES 왕복 없이
+  -- 로컬 한국어 이름(백엔드가 로컬 DB 로 채운 lk): 한국어 로케일에서만, 클라이언트 이름이 없을 때. NAMES 로 보내지 않는다
   if A.IsKo() then
-    local ln = A.LocalName(r.k, r.id)
-    if ln then
-      A.renderLocalHit = true
-      return cleanName(ln), "local"
-    end
+    local lk = r.lk or (type(A.localNames) == "table" and A.localNames[key]) or nil
+    if type(lk) == "string" and lk ~= "" then return cleanName(lk), "local" end
   end
   if r.n then return cleanName(r.n), "en" end
   return nil, nil
@@ -437,8 +418,6 @@ function A.FormatRef(r)
   s = "|Hwfa:" .. r.k .. ":" .. r.id .. "|h" .. s .. color .. "[" .. name .. "]|r|h"
   if r.k == "g" then
     -- NPC 위치(지역 x, y)는 본문에 쓰지 않는다: 툴팁(A.RefPlace)과 클릭 지도 표시로 본다(사용자 결정 2026-12-03).
-    -- RefPlace 는 좌표가 로컬 DB 에서 왔는지(출처 줄 '자료: QuestieDB' 근거)도 표시하므로 계산만 해 둔다.
-    A.RefPlace(r)
   elseif r.k == "i" and r.lv then s = s .. " " .. GRAY .. "(템렙 " .. r.lv .. ")|r"
   elseif r.lv then s = s .. " " .. GRAY .. "(Lv " .. r.lv .. ")|r" end
   return s
@@ -446,8 +425,7 @@ end
 
 -- NPC 위치 표기 "지역 x, y" (지역: 클라이언트 이름 -> refs.zone, 단일 언어)
 function A.RefPlace(r)
-  local map, x, y, fromLocal = A.RefCoords(r)
-  if fromLocal then A.renderLocalHit = true end
+  local map, x, y = A.RefCoords(r)
   local zone = A.MapName(map) or (r.zone and cleanName(r.zone))
   local xy = (x and y) and (string.format("%.1f", x) .. ", " .. string.format("%.1f", y)) or nil
   if zone and xy then return zone .. " " .. xy end

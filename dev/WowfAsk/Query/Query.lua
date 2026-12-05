@@ -205,15 +205,12 @@ end
 function A.SendHello()
   local ok, _, build = A.CallG("GetBuildInfo")
   local b = (ok and build) and tostring(build) or ""
-  -- 로컬 DB (19.4): caps 의 db=1(로드 성공)을 위해 HELLO 시점에 한 번 로드(pcall, 없으면 조용히 생략)
-  if type(A.LoadLocalDB) == "function" then pcall(A.LoadLocalDB) end
   local fields = {
     { "build", b }, { "slots", A.SLOT_COUNT }, { "ver", A.VERSION },
     { "slots_loaded", S.slotsLoaded }, { "t_epoch", A.Epoch() }, { "caps", A.CapsString() },
   }
   if type(A.CollectEnabled) == "function" and A.CollectEnabled() then fields[#fields+1] = { "col", 1 } end   -- 27절: 제목 수집(COLLECT) 지원
   if A.Pid() then fields[#fields+1] = { "pid", A.Pid() } end   -- 계약 17.2 (GUID 해시, GUID 는 보내지 않음)
-  if A.localDB and A.localSha7 then fields[#fields+1] = { "db_sha7", A.localSha7 } end
   if S.reloadBefore ~= nil then
     fields[#fields+1] = { "reload_before", S.reloadBefore }
     fields[#fields+1] = { "reload_after", S.reloadAfter }
@@ -242,7 +239,7 @@ end
 function A.CapsString()
   local c = A.Caps()
   local b = function(v) return v and "1" or "0" end
-  return "wp" .. b(c.wp) .. ";owm" .. b(c.owm) .. ";sq" .. b(c.sq) .. ";un" .. b(c.un) .. ";ql" .. b(c.ql) .. ";db" .. b(A.localDB ~= nil)
+  return "wp" .. b(c.wp) .. ";owm" .. b(c.owm) .. ";sq" .. b(c.sq) .. ";un" .. b(c.un) .. ";ql" .. b(c.ql) .. ";db0"   -- db0: 데이터 애드온을 읽지 않는다(서비스는 caps 를 상태 표시에만 쓴다)
 end
 
 ---------------------------------------------------------------------------

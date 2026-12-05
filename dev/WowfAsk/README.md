@@ -289,12 +289,14 @@ NPC 이름 수집(계약 43절, 기본 꺼짐)은 사용자가 `/wask npc start`
   - 말풍선 추가, 창 크기 변경, 스크롤 때마다 갱신한다. 자동 추적과 `↓ 새 답변`은 기존 규칙 그대로다.
   - 블리자드 `UIPanelScrollFrameTemplate`(갓존슨이 사용)은 스크롤 프레임 자체를 템플릿으로 바꿔야 해서, 수동 스크롤과 층 규칙을 유지하려고 직접 만들었다.
 
-## v7.0 로컬 DB 사용 (계약 19.4) — WowfAsk 쪽 새 Lua 파일 없음
-- 데이터 애드온 `WowfAskData`(LoD, 별도 폴더, 생성기 `tools/wowf_db/build.py`, 스키마는 `docs/14-local-db.md` 5절)를 `C_AddOns.LoadAddOn`(없으면 `LoadAddOn`)으로 pcall 한 번만 로드한다. 분할(`WowfAskData2..9`)이 있으면 이어서 로드한다. 없거나 실패하면 조용히 기존 경로로 간다.
-- **로드 시점**: HELLO 직전(첫 PEW+2초)이다. HELLO `caps`에 `db1`/`db0`을 넣고, 성공하면 `db_sha7` 필드를 붙인다. 계약의 "로드 성공" 보고를 위해 이렇게 했으며, 그 결과 사용하지 않아도 접속 때 한 번 로드된다(약 1.7MB). 이미 로드됐으면 질의 때 다시 로드하지 않는다.
-- **이름 순서**: 한국어 로케일은 `refs.ko` → 이름 사전 → 클라이언트 API(스캔 툴팁, GetItemNameByID 등) → **로컬 `name_ko`** → `refs.n`(영어) 순이다. 영어 로케일은 로컬을 쓰지 않는다. 로컬의 `name_ko`가 nil이면 로컬에서 영어를 만들지 않는다. 로컬 이름은 NAMES로 보내지 않는다.
-- **NPC 좌표**: refs에 `map/x/y`가 없으면 로컬 `n[id]`의 `ui_map_id, x, y`(위치 인덱스 4~6, nil 허용)로 위치를 표기하고 웨이포인트를 찍는다.
-- **출처**: 로컬 표로 이름이나 좌표를 해석한 항목이 있으면, 말풍선 메타 아래 줄과 해당 버튼 툴팁에 `자료: QuestieDB@<sha7>`를 표시한다.
+## v7.0 로컬 DB 사용 (계약 19.4) — 실험 브랜치 exp/no-addon-data 에서 데이터 애드온 의존 제거
+- 애드온은 데이터 애드온 `WowfAskData`를 로드하지 않는다(`LoadAddOn` 없음). 예전 로컬 표가 하던 일은 서비스가 슬롯에 쓰기 직전 refs 에 채운다(`tools/wowf_ask/service.py` `_addon_fields`, 같은 로컬 DB). 근거와 수치: `docs/results/no-addon-data-experiment.md`.
+- HELLO `caps`의 `db`는 항상 `db0`, `db_sha7`은 보내지 않는다(서비스는 caps 를 상태 표시에만 쓴다).
+- **이름 순서**: 한국어 로케일은 `refs.ko` → 이름 사전 → 클라이언트 API(스캔 툴팁, GetItemNameByID 등) → **`refs.lk`(서비스가 채운 로컬 한국어, 같은 id 를 세션 동안 기억)** → `refs.n`(영어) 순이다. 영어 로케일은 `lk`를 쓰지 않는다. `lk`는 NAMES로 보내지 않는다.
+- **NPC 좌표**: 서비스가 refs 에 `x/y`가 없을 때 로컬 대표 좌표 묶음(`map, x, y`)을 채운다. 애드온은 refs 값만 쓴다.
+- **퀘스트 시작 NPC**: 퀘스트 ref 의 `st = { id, n?, lk?, map?, x?, y? }`(목표 좌표가 없을 때만 온다). 툴팁 `시작:` 줄과 클릭 지도 이동에 쓴다.
+- **택일 퀘스트**: 퀘스트 ref 의 `alt = { { id, lk? }, ... }`(같은 목표 판정은 `tools/wowf_db/quest_alts.py`). `A.CopyRefs`가 `A.questAlts`에 모아 상태 아이콘·툴팁·클릭이 로그에 있는 쪽을 따른다. 대화 기록 복원도 같은 경로다.
+- **출처 줄**: `자료: QuestieDB@<sha7>` 줄은 없어졌다(데이터 애드온 sha 를 모른다). 라이선스 탭 항목은 그대로다.
 
 ## v9.0 빠른 답 폐지, 진행 단계와 확인된 사실 (계약 22) — 새 Lua 파일 없음
 - `status="part"`인데 `answers`가 없거나 비어 있으면 **진행 말풍선**(조회 중 말풍선 자리)을 같은 말풍선 그대로 갱신한다. 새 말풍선은 추가하지 않는다.

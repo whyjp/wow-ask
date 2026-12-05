@@ -2550,7 +2550,8 @@ class AskService:
                "progress": {**progress, "ms": ms}, "steps": list(steps)[-6:],
                "facts": [{k: f[k] for k in ("text", "kind", "src") if k in f} for f in facts][:FACTS_MAX]}
         if factrefs:
-            rec["factrefs"] = [{a: b for a, b in r.items() if a not in ("ip", "hp", "src")} for r in factrefs][:REFS_MAX]
+            rec["factrefs"] = self._addon_fields([{a: b for a, b in r.items() if a not in ("ip", "hp", "src")}
+                                                  for r in factrefs][:REFS_MAX], qid)
         if hb is not None:   # 계약 25.3 하트비트
             rec["hb"], rec["el"] = hb, el
         if stall:
@@ -2968,6 +2969,54 @@ class AskService:
         res["entities_used"] = {k: fix(e) for k, e in (res.get("entities_used") or {}).items()}
         return res
 
+    def _addon_fields(self, refs: list, qid=None) -> list:
+        """슬롯에 쓰기 직전 마지막 보강(데이터 애드온 WowfAskData 대체, docs/results/no-addon-data-experiment.md). 빈 칸만
+        채운다. 모든 출력 경로(새 답, 캐시 적중, 확인된 사실 폴백, 누적 답, 진행 레코드 사실 버튼)가 여기를 지난다.
+        - `lk`(koKR, ko 가 없을 때): 로컬 한국어 이름(엔티티 name_ko, 없으면 names_ko 표). 애드온은 클라이언트 API 이름 다음,
+          영어 n 앞에 쓴다(예전 애드온 로컬 표와 같은 순서). ko 로 넣지 않는 것은 클라이언트 이름이 앞서게 하기 위해서다.
+        - NPC 좌표: x/y 가 없으면 로컬 대표 좌표 묶음(map, x, y) (애드온 RefCoords 의 로컬 폴백과 같은 조건)
+        - 퀘스트: 목표 좌표가 없으면 시작 NPC `st` {id, n?, lk?, map?, x?, y?}, 같은 목표의 택일 퀘스트 `alt` [{id, lk?}...]"""
+        if self.local is None or not isinstance(refs, list):
+            return refs
+        koKR = qid is not None and (self._recs.get(qid) or {}).get("locale") == "koKR"
+        out = []
+        for r in refs:
+            if not (isinstance(r, dict) and r.get("k") in ("q", "g", "i") and type(r.get("id")) is int):
+                out.append(r)
+                continue
+            try:
+                r = dict(r)
+                k, i = r["k"], r["id"]
+                le = self.local.entity(k, i) or {}
+                if koKR and not r.get("ko") and not r.get("lk"):
+                    lk = le.get("ko") or self.local.ko(k, i)
+                    if lk:
+                        r["lk"] = lk
+                if k == "g" and (r.get("x") is None or r.get("y") is None)                         and le.get("x") is not None and le.get("y") is not None:
+                    r.update(map=le["map"], x=le["x"], y=le["y"])
+                if k == "q":
+                    if "st" not in r and not (r.get("map") and r.get("x") is not None and r.get("y") is not None):
+                        st = self.local.quest_starter(i)
+                        if st:
+                            ko = st.pop("ko", None)
+                            if koKR and ko:
+                                st["lk"] = ko
+                            r["st"] = st
+                    if "alt" not in r:
+                        alt = []
+                        for a in self.local.quest_alts(i):
+                            e = {"id": a}
+                            ako = koKR and ((self.local.entity("q", a) or {}).get("ko") or self.local.ko("q", a))
+                            if ako:
+                                e["lk"] = ako        # 택일 줄 이름(애드온은 refs 밖 id 라 클라이언트 API 다음에 쓴다)
+                            alt.append(e)
+                        if alt:
+                            r["alt"] = alt
+            except Exception as e:   # 보강 실패는 답을 막지 않는다(그때까지 채운 사본)
+                self._say(f"오류: 애드온 표시 보강 실패 ({type(e).__name__})", level="warn")
+            out.append(r)
+        return out
+
     # ---------- 출력 ----------
     def _finish(self, qid, sid, intent, key, slot, t_recv, res, cached, gen_ms=None, cost=None, has_text=False,
                 answers=None, final_err=None, cost_row=True, first_rel=None):
@@ -2994,8 +3043,8 @@ class AskService:
             if self.grounding_slot and res.get("ls"):  # --grounding-slot 일 때만
                 rec["gr"], rec["ls"] = res["gr"], res["ls"]
             if res.get("refs"):
-                rec["refs"] = [{a: b for a, b in r.items() if a not in ("ip", "hp", "src")}
-                               for r in res["refs"][:REFS_MAX]]  # 게임용 (ip, hp 없음)
+                rec["refs"] = self._addon_fields([{a: b for a, b in r.items() if a not in ("ip", "hp", "src")}
+                                                  for r in res["refs"][:REFS_MAX]], qid)  # 게임용 (ip, hp 없음)
         else:
             rec["err"] = str(res.get("error") or "error")[:60]
             if res.get("msg"):
@@ -3005,6 +3054,9 @@ class AskService:
             rec["err"] = final_err
         if ok and answers:  # 20.2: 누적 답, 최상위 필드는 최신 답과 같다
             rec.update(answers=[dict(a) for a in answers], total_ms=ms, tiers_pending=[])
+            for a in rec["answers"]:
+                if isinstance(a.get("refs"), list):
+                    a["refs"] = self._addon_fields(a["refs"], qid)
             if final_err:
                 rec["err"] = final_err
             if first_rel is not None and self._window_used(first_rel, ms / 1000, slot_rpc=qid in self._rpc_on) \

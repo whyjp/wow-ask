@@ -1,0 +1,122 @@
+"""데이터 애드온(WowfAskData) 대체: 서비스가 슬롯 refs 에 채우는 한국어 이름, NPC 좌표, 퀘스트 시작 NPC(st), 택일(alt).
+임시 SQLite 픽스처(네트워크 없음). 판정 원천은 build.py 와 같은 tools/wowf_db/quest_alts.py 다."""
+import json
+import shutil
+import sqlite3
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import localdb  # noqa: E402
+import service as sv  # noqa: E402
+from test_service import BASE_Q, QC, Env  # noqa: E402
+
+GOAL = json.dumps(["Bring 10 Lightforge Ingots to Glorin Steelbrow in Thelsamar."])
+
+
+def make_db(path: Path):
+    c = sqlite3.connect(path)
+    c.executescript("""
+    CREATE TABLE meta(key TEXT, value TEXT);
+    CREATE TABLE quests(id INTEGER, name_ko TEXT, name_en TEXT, level INTEGER, min_level INTEGER, race_mask INTEGER,
+                        starter_kind TEXT, starter_id INTEGER, ender_kind TEXT, ender_id INTEGER,
+                        objectives_ko TEXT, objectives_en TEXT, exclusive_to TEXT);
+    CREATE TABLE npcs(id INTEGER, name_ko TEXT, name_en TEXT, level_min INTEGER, ui_map_id INTEGER);
+    CREATE TABLE items(id INTEGER, name_ko TEXT, name_en TEXT, item_level INTEGER);
+    CREATE TABLE locations(kind TEXT, id INTEGER, role TEXT, area_id INTEGER, ui_map_id INTEGER, x REAL, y REAL,
+                           zone_name_ko TEXT, status TEXT);
+    CREATE TABLE names_ko(kind TEXT, id INTEGER, name_ko TEXT, name_en TEXT, in_data INTEGER);
+    INSERT INTO meta VALUES ('source_sha', '08d2eaa6f4bc3db7cd5577dc3ecef91d5a4ecc29'), ('schema', '1');
+    INSERT INTO npcs VALUES (1217, '글로린 스틸브로우', 'Glorin Steelbrow', 30, 1437), (240, '치안대장 더그한', 'Marshal Dughan', 25, 1429);
+    INSERT INTO locations VALUES ('npc', 1217, 'spawn', 1, 1437, 10.62, 60.58, NULL, 'ok'),
+                                 ('npc', 240, 'spawn', 12, 1429, 42.11, 65.93, NULL, 'ok');
+    INSERT INTO items VALUES (2589, '리넨 옷감', 'Linen Cloth', 5);
+    INSERT INTO names_ko VALUES ('npc', 77777, '이름표에만 있는 NPC', 'Name Table Only', 0);
+    """)
+    c.executemany("INSERT INTO quests VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)", [
+        (324, '사라진 주괴', 'The Lost Ingots', 29, 20, 'object', 2734, 'npc', 1217, '라이트포지 주괴 10개', GOAL, '[526]'),
+        (526, '라이트포지 주괴', 'Lightforge Ingots', 29, 20, 'npc', 1217, 'npc', 1217, '라이트포지 주괴 10개', GOAL, '[324]'),
+        (994, '무력 탈출', 'Escape Through Force', 30, 20, 'npc', 240, 'npc', 240, '가', '["Escape by force."]', '[995]'),
+        (995, '은밀한 탈출', 'Escape Through Stealth', 30, 20, 'npc', 240, 'npc', 240, '나', '["Escape by stealth."]', '[994]'),
+        (7777, '디딤돌', 'Stepping Stones', 24, 14, 'npc', 1217, 'npc', 1217, '다', '["x"]', '[]'),
+    ])
+    c.commit()
+    c.close()
+
+
+class AddonFieldsTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="wowf_addon_fields_"))
+        make_db(self.tmp / "local.sqlite")
+        self.db = localdb.LocalDb.open(self.tmp / "local.sqlite")
+        self.e = Env()
+        self.e.svc.local = self.db
+        self.e.svc.local_summary = self.db.summary()
+
+    def tearDown(self):
+        self.e.close()
+        self.db.con.close()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def fields(self, refs, locale="koKR"):
+        self.e.svc._recs["t1"] = {"locale": locale}
+        return {(r["k"], r["id"]): r for r in self.e.svc._addon_fields([dict(r) for r in refs], "t1")}
+
+    def test_quest_starter_and_alt(self):
+        out = self.fields([{"k": "q", "id": 526, "n": "Lightforge Ingots"}, {"k": "q", "id": 324, "n": "The Lost Ingots"}])
+        q526, q324 = out[("q", 526)], out[("q", 324)]
+        self.assertEqual(q526["st"], {"id": 1217, "n": "Glorin Steelbrow", "lk": "글로린 스틸브로우", "map": 1437, "x": 10.6, "y": 60.6})
+        self.assertEqual((q526["alt"], q324["alt"]), ([{"id": 324, "lk": "사라진 주괴"}], [{"id": 526, "lk": "라이트포지 주괴"}]))
+        self.assertNotIn("st", q324)                                   # 시작이 오브젝트면 st 없음
+        self.assertEqual(q526["lk"], "라이트포지 주괴")                  # ko 가 아니라 lk: 클라이언트 이름이 앞선다
+        self.assertNotIn("ko", q526)
+
+    def test_alt_same_goal_only(self):
+        out = self.fields([{"k": "q", "id": 994, "n": "Escape Through Force"}])
+        self.assertNotIn("alt", out[("q", 994)])                       # 목표가 다른 택일(994/995)은 뺀다(build.py 와 같은 판정)
+
+    def test_quest_with_target_coords_has_no_starter(self):
+        out = self.fields([{"k": "q", "id": 526, "n": "x", "map": 1437, "x": 20.0, "y": 30.0}])
+        self.assertNotIn("st", out[("q", 526)])                        # 클릭은 목표 좌표로 간다: 시작 NPC 는 보내지 않는다
+
+    def test_npc_ko_coords_and_name_table_only(self):
+        out = self.fields([{"k": "g", "id": 240, "n": "Marshal Dughan"}, {"k": "g", "id": 77777, "n": "Name Table Only"},
+                           {"k": "i", "id": 2589, "n": "Linen Cloth"}])
+        g = out[("g", 240)]
+        self.assertEqual((g["lk"], g["map"], g["x"], g["y"]), ("치안대장 더그한", 1429, 42.1, 65.9))
+        self.assertEqual(out[("g", 77777)]["lk"], "이름표에만 있는 NPC")   # entity() 에 없는 names_ko 전용 id
+        self.assertEqual(out[("i", 2589)]["lk"], "리넨 옷감")
+
+    def test_existing_values_kept(self):
+        out = self.fields([{"k": "g", "id": 240, "n": "x", "ko": "백엔드 이름", "map": 1, "x": 1.0, "y": 2.0}])
+        g = out[("g", 240)]
+        self.assertEqual((g["ko"], g["map"], g["x"], "lk" in g), ("백엔드 이름", 1, 1.0, False))
+
+    def test_enus_no_korean(self):
+        out = self.fields([{"k": "q", "id": 526, "n": "Lightforge Ingots"}, {"k": "g", "id": 240, "n": "Marshal Dughan"}],
+                          locale="enUS")
+        self.assertFalse({"ko", "lk"} & set(out[("q", 526)]))
+        self.assertEqual(out[("q", 526)]["st"], {"id": 1217, "n": "Glorin Steelbrow", "map": 1437, "x": 10.6, "y": 60.6})
+        self.assertEqual(out[("g", 240)]["x"], 42.1)                   # 좌표는 로케일과 무관(애드온 RefCoords 와 같다)
+
+    def test_no_local_db_passthrough(self):
+        self.e.svc.local = None
+        refs = [{"k": "q", "id": 526, "n": "x"}]
+        self.assertEqual(self.e.svc._addon_fields(refs, "t1"), refs)
+
+    def test_slot_record_carries_fields(self):
+        """새 답이 슬롯 Data.lua 에 st/alt 를 싣는다(Q 프레임 → 가짜 답 → _finish)."""
+        self.e.svc.ask_fn = lambda q, **kw: {"ok": True, "src": "fake", "conf": "mid", "lines": ["{q:526} 와 {q:7777}"],
+                                            "meta": {}, "entities": {}}
+        self.e.frame("Q", **BASE_Q, qid=f"{QC}-001", slot="1")
+        self.e.settle()
+        txt = (self.e.store.root / "WowfAskSlot001" / "Data.lua").read_text(encoding="utf-8")
+        self.assertIn('alt = { { id = 324, lk = "사라진 주괴" } }', txt)
+        self.assertIn("st = { id = 1217", txt)
+
+
+if __name__ == "__main__":
+    unittest.main()
