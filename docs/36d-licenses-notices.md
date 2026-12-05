@@ -30,7 +30,8 @@
 배치 규칙 `[설계 판단]`:
 
 - 데이터 wheel 의 `licenses/` 한 폴더에 위 사본을 모으고, 원천·버전·해시를 `manifest.json` 과 `THIRD_PARTY.txt` 에 적는다. 원본은 `tools/wowf_db/licenses/` 와 `dev/WowfAskData/Licenses/` 에 있다 `[관찰]`.
-- 데이터 애드온은 배포하지 않는다(결정 9). 인게임 라이선스 탭의 전문 위치는 저장소 경로로 표기한다(지금의 원천 목록 `tools/addon_licenses.json` 은 설치된 `WowfAskData/Licenses/` 를 가리킨다). 탭의 출처 표기와 말풍선의 출처 줄은 유지한다. 답에 보이는 값의 원천이기 때문이다. 출처 줄의 값은 서비스가 DB 출처 필드로 싣는다(36c 6.2).
+- 데이터 애드온은 배포하지 않는다(결정 9). 인게임 라이선스 탭은 `dev/WowfAskData/Licenses/…` 의 전문 위치를 "전문 위치(저장소 경로, 게임 폴더에는 없음)" 로 표기한다(`tools/gen_addon_licenses.py` `split_files`).
+- **열린 항목**: 애드온 폴더(`dev/WowfAsk`)에는 와스크 자체 라이선스(GPL-3.0) 전문 사본이 없다(폰트 `Fonts/OFL.txt` 만 있다). 애드온 폴더만 따로 배포(CurseForge 등)할 때 GPL 전문을 함께 넣을지는 정하지 않았다. 탭의 출처 표기와 말풍선의 출처 줄은 유지한다. 답에 보이는 값의 원천이기 때문이다. 출처 줄의 값은 서비스가 DB 출처 필드로 싣는다(36c 6.2).
 - 시험: 데이터 wheel 을 만들 때 표의 "넣을 표기" 파일이 모두 있는지, `THIRD_PARTY.txt` 가 DB 의 원천 목록(`source` 접두)과 맞는지 검사한다.
 
 ## 2. 의존성 라이선스

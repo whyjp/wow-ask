@@ -220,7 +220,7 @@ PowerShell 에 한 줄입니다.</p><div class="cmd"><pre tabindex="0"><code id=
   <h3 class="h">제거</h3>
   <p class="sub" style="margin-top:0">연결을 먼저 끊고, 폴더와 DB 파일을 지웁니다.</p>
   <div class="flow flow-cmd">
-    <div class="step" id="step-uninstall"><div class="who">제거</div><h3>제거 1. 연결 끊기 (게임을 끈 상태)</h3><p><span class="badge b-ok">지금 가능</span>AddOns 의 와스크 연결 257개를 제거합니다(WowfAskData 연결이 있으면 그것도 제거합니다).<br>
+    <div class="step" id="step-uninstall"><div class="who">제거</div><h3>제거 1. 연결 끊기 (게임을 끈 상태)</h3><p><span class="badge b-ok">지금 가능</span>AddOns 의 와스크 연결 257개를 제거합니다.<br>
 저장소 원본은 지우지 않습니다.<br>
 게임 폴더가 다르면 끝에 -GameRoot &lt;경로&gt; 를 붙입니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-uninstall">powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1</code></pre><button type="button" class="cmd-copy" data-for="cmd-uninstall" aria-label="명령 복사: 제거 1. 연결 끊기 (게임을 끈 상태)"></button></div></div>
     <div class="step" id="step-remove"><div class="who">제거</div><h3>제거 2. 폴더와 DB 파일 지우기</h3><p><span class="badge b-ok">지금 가능</span>서비스를 끄고 제거 1로 연결을 끊은 뒤, 받은 wow-ask 폴더를 지웁니다.<br>

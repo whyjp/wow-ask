@@ -596,15 +596,23 @@ claude -p ──stdio MCP "wowgame"──▶ 파일 IPC ──▶ 서비스 ─�
 
 | DB 필드 | 값 | 표기 |
 |---|---|---|
-| 이름: `quests/npcs/items.ko_source` 가 NULL, 또는 `names_ko` 표에만 있는 이름 | QuestieDB l10n | `<meta.source>@<meta.source_sha 앞 7자>` (예 `QuestieDB@e185058`) |
-| 이름: `ko_source` = `foreverdb@<버전>` | forever-db | 값 그대로 (예 `foreverdb@2026.12.03.70`) |
-| 이름: `ko_source` = `wago:<표>@<빌드>` | wago.tools DB2 | `meta.wago_source` (예 `wago.tools DB2@71139`) |
-| 이름: `ko_source` = `client-wdb@<빌드>` 또는 `addon-tooltip@<날짜>` | 게임 클라이언트에서 얻은 한국어 이름(`NOTICE.md`) | `게임 클라이언트@<@ 뒤 값>` |
+| NPC·아이템·오브젝트 이름: `npcs/items/objects.ko_source` = `foreverdb@<버전>` | forever-db 가 채운 이름 | 값 그대로 (예 `foreverdb@2026.12.03.70`) |
+| NPC·아이템 이름: `ko_source` = `wago:<표>@<빌드>` | wago.tools DB2 가 채운 이름 | `meta.wago_source` (예 `wago.tools DB2@71139`) |
+| NPC 이름: `ko_source` = `client-wdb@<빌드>` 또는 `addon-tooltip@<날짜>` | 게임 클라이언트에서 얻은 한국어 이름(`NOTICE.md`) | `게임 클라이언트@<@ 뒤 값>` |
+| 퀘스트 제목: `quest_titles_ko`(게임 클라이언트 제목 사이드카) 값과 같음 | 게임 클라이언트 제목(`tools/wowf_db/delta.py` `apply_titles` 가 `quests.name_ko` 를 쓴다) | `게임 클라이언트@<meta.titles_ko_build>` |
+| 퀘스트 제목: 그 밖. `quests.ko_source` 는 목표 문장(`objectives_ko`)을 채운 표시라 제목 출처로 쓰지 않는다 | 행의 `origin` | `foreverdb` → `foreverdb@<meta.foreverdb_version>`, `wago` → `meta.wago_source`, 그 밖(QuestieDB 계층) → `<meta.source>@<sha7>` |
+| 이름: 위에 해당하지 않음(`ko_source` NULL), 또는 `names_ko` 표에만 있는 이름 | 행의 `origin`(QuestieDB 계층이면 l10n) | 위와 같은 `origin` 규칙 (예 `QuestieDB@e185058`) |
 | 좌표: `locations.origin` = `base/delta/traces/fixes` | QuestieDB 계층 | `<meta.source>@<sha7>` |
 | 좌표: `locations.origin` = `foreverdb` | forever-db | `foreverdb@<meta.foreverdb_version>` |
 
 - 그 밖의 값은 30자에서 자른 원문이다. `meta.source` 가 없는 DB 는 출처 표기를 만들지 않는다.
 - HELLO `caps` 에 `db` 항목은 없다.
+- 퀘스트 `loc="local"` 목표 좌표의 `dx` 는 기본 원천(`<meta.source>@<sha7>`)이다. 목표 좌표는 도구 결과에서 오고 서비스는 그 좌표가 나온 `locations` 행을 알지 못한다.
+- 알려진 동작:
+  - 웨이포인트 좌표는 소수 첫째 자리다(`A.CopyRefs` 의 `coord()`, 지도 폭의 0.05% 이하).
+  - refs 밖의 id(택일 줄, refs 에 없는 토큰)는 이번 세션에 refs 로 받은 `lk`·`ds` 만 쓴다(`A.localNames`, 300개 상한). 모르면 영어 `n` 이나 빈 칸이다.
+  - 출처 필드가 없는 저장된 대화 기록은 영어 이름, 시작 NPC 없음, 택일 없음, 자료 줄 없음으로 보인다.
+- 슬롯 크기: 보강 필드로 레코드가 커진다(합성 표본 평균 +34~68%, 누적 답 3개 × 참조 16개 최대 19,433B). 상한 24,576B(`slots.py` `DATA_MAX_BYTES`)를 넘으면 `fit_record` 가 이 순서로 줄인다: 앞선 답의 refs → 앞선 답의 뒤쪽 줄 → 진행 레코드의 `factrefs`·`facts` → 최상위 refs 뒤에서부터 → 최상위 뒤쪽 줄. 앞선 답의 refs 가 빠지면 그 답의 토큰은 세션에 기억한 로컬 이름(위)이나 영어로 보인다.
 ### 19.5 검증
 - 생성기 테스트(고정 소형 표본으로 파서/변환/색인), `local_mcp` 테스트(subprocess), 실제 sha에서 1회 빌드해 건수와 용량과 소요 시간 보고, 갓존슨 폴더를 읽지 않았음을 grep으로 확인.
 
@@ -1712,7 +1720,7 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 | 3-0. GitHub CLI(gh) 설치 | 지금 가능 | `winget install --id GitHub.cli --source winget` | gh 공식 문서 `docs/install_windows.md`(WinGet) |
 | 3-0. gh 로그인 | 지금 가능 | `gh auth login` | gh 공식 매뉴얼(cli.github.com/manual/gh_auth_login) |
 | 3-0. 저장소 받기 | 지금 가능 | `git clone https://github.com/whyjp/wow-ask.git` (git 이 없으면 git-scm.com 에서 설치한다고 카드에 적는다) | 저장소 주소는 사용자 지시(2026-12-05). `[관찰 2026-12-05]` 저장소는 이미 공개 상태(`gh repo view`)라 인증 없이 클론된다. 소개 페이지(GitHub Pages)는 설정의 Source 를 GitHub Actions 로 바꾸면 열린다 |
-| 3-1~3-3, 4. 슬롯, DB, 애드온 연결, 서비스 실행 | 지금 가능 | README.md 의 설치와 실행 명령 그대로. 연결 카드에 `-GameRoot <경로>`(게임 폴더가 기본이 아닐 때) 안내 | `README.md`, `tools/wowf_ask/install.ps1`(AddOns 연결 258개 = 애드온 1 + 데이터 1 + 슬롯 256) |
+| 3-1~3-3, 4. 슬롯, DB, 애드온 연결, 서비스 실행 | 지금 가능 | README.md 의 설치와 실행 명령 그대로. 연결 카드에 `-GameRoot <경로>`(게임 폴더가 기본이 아닐 때) 안내 | `README.md`, `tools/wowf_ask/install.ps1`(AddOns 연결 257개 = 애드온 1 + 슬롯 256) |
 | 제거 1. 연결 끊기 | 지금 가능 | `powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1` (`-GameRoot` 인자, 게임 종료 필수, `cmd /c rmdir` 로 연결만 제거하고 저장소 원본은 지우지 않음, repo 밖을 가리키는 연결은 건너뜀) | `tools/wowf_ask/uninstall.ps1` 를 읽어 확인 |
 | 제거 2. 폴더와 DB 파일 지우기 | 지금 가능 | 명령 없음(설치 탭의 설치 경로 폴더, DB 경로 파일을 지운다. 연결을 먼저 끊는다) | 설치 경로 칸 안내 |
 | uv tool install 로 서비스 설치 | 준비 중 | 없음(패키지와 명령 미정) | `docs/33` R2 패키징 |

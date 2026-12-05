@@ -146,7 +146,7 @@ After an update that adds a new TOC file, fully restart the client.
 powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1
 ```
 
-With the game closed, this removes the 257 addon links in AddOns (and a `WowfAskData` link if one exists).  
+With the game closed, this removes the 257 addon links in AddOns.  
 It does not delete the repository itself.  
 Then stop the service and delete the repository folder and the DB file (`data/db/local.sqlite`).
 

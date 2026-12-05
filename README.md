@@ -149,7 +149,7 @@ Battle.net에서 게임을 실행하고, 월드에서 `/wask`를 입력하거나
 powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1
 ```
 
-게임을 끈 상태에서 AddOns의 와스크 연결 257개를 제거합니다(`WowfAskData` 연결이 있으면 그것도 제거합니다).  
+게임을 끈 상태에서 AddOns의 와스크 연결 257개를 제거합니다.  
 저장소 원본은 지우지 않습니다.  
 이어서 서비스를 끄고 저장소 폴더와 DB 파일(`data/db/local.sqlite`)을 지웁니다.
 
