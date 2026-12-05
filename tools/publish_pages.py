@@ -203,7 +203,7 @@ def validate_install_steps(data):
         sid = s.get("id")
         tag = f"{n}번째 단계" + (f" [{sid}]" if isinstance(sid, str) and sid else "")
         before = len(errors)
-        if not isinstance(sid, str) or not STEP_ID_RE.match(sid):
+        if not isinstance(sid, str) or not STEP_ID_RE.fullmatch(sid):
             errors.append(f"install_steps.json: {tag}: id 는 영문 소문자로 시작하고 영문 소문자, 숫자, 하이픈만 쓴다: {sid!r}")
         elif sid in seen:
             errors.append(f"install_steps.json: {tag}: id 가 겹친다")
