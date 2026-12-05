@@ -102,6 +102,28 @@ class DropKoMissingTest(unittest.TestCase):
         self.assertEqual(self.fix("받는 곳: Captain Palandar(한국어 이름 미확인)", short), "받는 곳: 팔란다르 대장")  # 앞이 한글·문장 부호면 적용
         self.assertEqual(self.fix("(Captain Palandar(한국어 이름 미확인)", short), "(팔란다르 대장")
 
+    def test_latin_word_before_boundaries(self):
+        e = {"k": "g", "id": 1, "n": "Hogger", "ko": "호거"}
+        miss = "(한국어 이름 미확인)"
+        nl, tab = chr(10), chr(9)
+        self.assertEqual(self.fix("Hogger" + miss, e), "호거")                           # 줄 맨 앞
+        self.assertEqual(self.fix("가 Hogger" + miss, e), "가 호거")                     # 앞이 한글
+        self.assertEqual(self.fix("a Hogger" + miss, e), "a Hogger" + miss)             # 앞이 영문 단어(공백 하나)
+        self.assertEqual(self.fix("a" + tab + " " + tab + "Hogger" + miss, e), "a" + tab + " " + tab + "Hogger" + miss)  # 탭·공백 여러 개
+        self.assertEqual(self.fix("7 Hogger" + miss, e), "7 Hogger" + miss)             # 앞이 숫자
+        self.assertEqual(self.fix("x." + " Hogger" + miss, e), "x. 호거")               # 앞이 문장 부호
+        self.assertEqual(self.fix("a" + nl + "Hogger" + miss, e), "a" + nl + "호거")      # 개행은 건너뛰지 않는다
+        self.assertEqual(self.fix("a " + nl + " Hogger" + miss, e), "a " + nl + " 호거")
+
+    def test_many_matches_run_in_linear_time(self):
+        import time
+        e = {"k": "g", "id": 1, "n": "Hogger", "ko": "호거"}
+        for unit in ("Hogger(한국어 이름 미확인) ", "x" * 20 + " Hogger(한국어 이름 미확인)"):
+            line = unit * 3000
+            t0 = time.perf_counter()
+            self.fix(line, e)
+            self.assertLess(time.perf_counter() - t0, 0.5, unit[:12])           # 슬라이스 복사 방식은 1.6~4.4초
+
     def test_unicode_casefold_mismatch_does_not_raise(self):
         e = {"k": "g", "id": 1, "n": "Sentinel", "ko": "파수꾼"}
         line = "ſentinel(한국어 이름 미확인)"                              # lower() 가 'sentinel' 이 아닌 문자
