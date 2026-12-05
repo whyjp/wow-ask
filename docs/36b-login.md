@@ -5,7 +5,8 @@
 - 근거: 구독 로그인 재조사 보고서(이하 LG, 웹 조사, 접속일 2026-12-05, 로그인·토큰 시험 없음), 패키징 조사 보고서(이하 PK), 하네스 결합도 보고서(이하 HN), 사용자 설계 문서 `llm-connect-design.md`(이하 UD, Go 개념 문서), `docs/22-subscription-login-and-rust.md`, `docs/21-providers.md`. 보고서와 UD 의 위치는 36의 9절이다.
 - 표기: `[인용 LG]` 보고서가 인용한 외부 문서, `[관찰]` 이 저장소 코드에서 확인, `[추정]`, `[미검증]`, `[설계 판단]`. 약관에 관한 서술은 사실과 필자 해석을 나눠 적으며 **법률 자문이 아니다**.
 - 인용 정확도(LG 서두 그대로): `code.claude.com` 의 문서와 GitHub 원본 코드는 원문이다. Antigravity·Gemini CLI 약관, OpenAI 문서, SIWC 문서, Consumer Terms 는 가져오기 도구의 요약이고 따옴표는 요약 안에 있던 짧은 조각이다. 구현 전에 원문을 다시 연다.
-- 확정 전제(사용자 결정 2026-12-05, 36의 1절): 구현 언어는 Python. 대상은 OpenAI(Codex/ChatGPT 구독), Claude, Gemini. 로그인은 두 갈래이며 **기본 경로는 공식 CLI 서브프로세스**(토큰 비접촉), **OAuth 직접 연동은 로컬 실험 기능**이고 기본 경로를 대체하지 않는다. API 키 입력 UI 는 없다.
+- 확정 전제(사용자 결정 2026-12-05, 36의 1.3절): 구현 언어는 Python. 대상은 OpenAI(Codex/ChatGPT 구독), Claude, Gemini. 로그인은 두 갈래이며 **기본 경로는 공식 CLI 서브프로세스**(토큰 비접촉), **OAuth 직접 연동은 로컬 실험 기능**이고 기본 경로를 대체하지 않는다. 연구용 Claude OAuth 어댑터를 두고 사례와 같은 구현을 한다는 것이 사용자의 방향이다(말 그대로의 인용은 13절). API 키 입력 UI 는 없다.
+- 기준: 이 브랜치는 main `dceb60c` 를 병합한 상태다. 코드 줄 번호는 `9e342c7` 에서 확인했고 `dceb60c` 에서도 같다.
 
 ## 1. 근거 사실
 
@@ -13,7 +14,7 @@
 
 | 항목 | Claude | Codex | Gemini |
 |---|---|---|---|
-| CLI 와 버전 | Claude Code, npm latest 2.1.337, stable 2.1.332 | Codex CLI, npm latest 0.174.0 | 개인 계정은 **Antigravity CLI `agy`** 1.5.25. Gemini CLI 0.72.0 은 배포는 계속되나 개인 계정 로그인은 2026-06-18에 끝났다 |
+| CLI 와 버전 | Claude Code, npm latest 2.1.337, stable 2.1.332 | Codex CLI, npm latest 0.174.0 | 개인 계정은 **Antigravity CLI `agy`** 1.5.25. Gemini CLI 0.72.0 은 배포 중이나 2026-06-18부터 개인 계정 로그인을 받지 않는다 |
 | Windows | 네이티브. PowerShell·CMD 설치 스크립트, winget, npm | 네이티브. PowerShell 스크립트, npm(winget 없음). 네이티브 Windows 샌드박스가 기본 | 네이티브. PowerShell·CMD 스크립트(winget 은 문서에 없음), 설치 위치 `%LOCALAPPDATA%\agy\bin` |
 | 로그인 | `claude auth login`(브라우저). 코드가 표시되면 터미널에 붙여 넣는 단계가 있을 수 있다. 헤드리스용 `claude setup-token`(1년 토큰 출력) | `codex login`(브라우저). `--device-auth` 는 베타이고 ChatGPT 보안 설정에서 켜야 한다 | 첫 `agy` 실행 때 브라우저 로그인. 기기 코드 방식은 문서에 없다. 헤드리스는 캐시된 자격 증명만 쓴다 |
 | 상태 확인 | `claude auth status` JSON. 로그인 0, 아니면 1. 필드 `authMethod`(none/claude.ai/oauth_token/api_key/api_key_helper/third_party), `loginExpiresAt`(v2.1.318+), `configDirectory` | `codex login status`. 출력 형식은 문서에 없다 | **비대화형 상태 명령이 문서에 없다.** 미인증 `-p` 는 `authentication required` 로 끝난다 |
@@ -44,16 +45,16 @@ OpenAI(요약 안의 조각): "API keys are still the recommended default for au
 
 Google Antigravity Terms §6(요약 안의 조각): 허용은 "unmodified Antigravity harness" 를 "supported interfaces" 로 쓰는 것이고 예시에 제3자 UI 래핑, 다른 하니스에서 도구·서브에이전트로 호출, "in headless mode" 가 있다. 금지는 OAuth 토큰 등 자격 증명을 공식 런타임 밖에서 직접 쓰는 것, 런타임 수정·우회, 하니스를 "raw model proxy" 로 쓰는 것, 공유·풀링·재판매다. 위반 시 "Violations may result in suspension of your Antigravity access with an appeal path for re-enablement.", "This will have no impact on your broader Google account." §5: "We use Interactions to evaluate, develop, and improve Google and Alphabet research"(설정에서 거부 가능, 무료·유료 구분 없음).
 
-### 1.3 docs/22 와 달라진 사실 `[인용 LG 1]`
+### 1.3 docs/22 의 서술과 현재 사실 `[인용 LG 1]`
 
-| docs/22 의 서술 | 지금 확인된 사실 |
+| docs/22 의 서술 | 현재 사실 |
 |---|---|
 | 2.3 표: Gemini 는 "제3자 도구 경유 접근을 위반으로 명시, 지원 제외" | 그 조항은 **토큰 직접 사용** 금지다. 개인 계정의 CLI 는 `agy` 이고 Antigravity Terms §6 은 헤드리스 실행과 다른 하니스에서의 호출을 허용 예로 든다 |
-| 2.5: "무수정 바이너리에 본인 구독 로그인은 막지 않는다"는 문구를 재확인하지 못함 `[미검증]` | 현재 legal 페이지에 원문이 있다(1.2) |
+| 2.5: "무수정 바이너리에 본인 구독 로그인은 막지 않는다"는 문구가 `[미검증]` | 현재 legal 페이지에 원문이 있다(1.2) |
 | 2.3: Claude 상태의 허용 필드 `loggedIn`, `authMethod`, `apiProvider` | 문서의 필드는 `authMethod`, `loginExpiresAt`, `configDirectory` 다 |
 | 2.3·S5: Claude 로그인이 로컬 콜백만으로 끝나는지 `[미검증]` | 코드 붙여넣기 단계가 있을 수 있다. 터미널에서 하는 흐름이 맞다 |
 | 2.2 (b): OpenAI 는 파트너 승인이 필요하고 개인 로컬 앱이 대상인지 `[미검증]` | SIWC 가 "open-source and locally hosted apps" 를 대상으로 동적 등록을 제공한다 |
-| docs/21 D3: Codex 셸을 끄는 방법을 찾지 못함 | config 참조에 `features.shell_tool` 이 있다. exec 에서의 적용은 `[미검증]` |
+| docs/21 D3: Codex 셸을 끄는 방법이 없음 | config 참조에 `features.shell_tool` 이 있다. exec 에서의 적용은 `[미검증]` |
 | 5.1: 대시보드는 GET 전용 | `/api/persona` 의 PUT·DELETE 가 있다. Origin 은 헤더가 있을 때만 검사한다 `[관찰 dashboard_server.py:3, 143-162]` |
 
 ## 2. Route 매니페스트
@@ -164,10 +165,10 @@ oauth_pkce (UD 8절 그대로):
 - 실행: 지금의 argv(`--system-prompt`, `--tools`, `--allowedTools`, `--mcp-config`, `--strict-mcp-config`, `--setting-sources ""`, `--disable-slash-commands`, `--no-session-persistence`, 빈 작업 폴더) 그대로다 `[관찰 claude_runner.py:972-1007]`. `--bare` 는 붙이지 않는다.
 - **`--bare` 기본값 변경 위험.** bare 모드는 구독 OAuth 를 읽지 않고, 문서가 `-p` 의 기본값이 될 것이라고 예고한다 `[인용]`. 그 릴리스가 오면 지금의 `-p` 호출이 구독 로그인을 쓰지 못한다. 반대 플래그의 이름은 공개돼 있지 않다 `[미검증]`. 대응:
   1. 경로의 "시험한 최고 버전"을 넘는 CLI 에서 경고를 띄운다(5절).
-  2. 질의가 인증 오류로 실패했는데 `auth status` 는 로그인됨이면 "CLI 기본 동작이 바뀌었을 수 있음"으로 분류해 안내한다(8절의 실패 뒤 상태 재확인).
+  2. 질의가 인증 오류로 실패했는데 `auth status` 는 로그인됨이면 "CLI 기본 동작 변경 의심"으로 분류해 안내한다(8절의 실패 뒤 상태 재확인).
   3. 릴리스마다 CLI 변경 기록에서 bare 관련 항목을 확인하고, 구독 로그인을 유지하는 공식 플래그가 나오면 어댑터 argv 에 더한다.
   4. `claude setup-token` 으로 받은 토큰을 환경 변수로 주는 방식은 쓰지 않는다. 우리가 토큰을 다루게 되어 기본 경로의 전제(토큰 비접촉)가 깨진다(36의 C15).
-- 과금: 2026-06-15 공지 기준으로 `claude -p` 와 SDK 사용분은 구독 한도에서 차감된다. 그 전 석 달 사이에 과금 방식 발표가 두 번 바뀌었다(4/4 extra usage 전환, 5/13 크레딧안, 6/15 보류) `[인용 LG A2]`. 고지에는 "구독 한도에서 차감"만 적고 정책이 바뀔 수 있음을 덧붙인다.
+- 과금: 2026-06-15 공지 기준으로 `claude -p` 와 SDK 사용분은 구독 한도에서 차감된다. 그에 앞서 4월부터 6월 사이에 과금 방식에 관한 발표가 세 번 있었다(4/4 extra usage 전환, 5/13 크레딧안 발표, 6/15 그 안의 보류) `[인용 LG A2]`. 고지에는 "구독 한도에서 차감"만 적고 정책이 바뀔 수 있음을 덧붙인다.
 - 약관(필자 해석): 무수정 CLI 에 사용자가 본인 구독으로 로그인하는 형태는 막지 않는다는 문구가 있다. 남는 위험은 셋이다. (가) 게임 중 상시 대기하는 호출이 "ordinary, individual usage" 안인지 기준이 없다. (나) Consumer Terms §3.7 의 자동화 금지에서 예외가 API 키와 명시적 허용뿐이다. (다) 공개 배포하는 앱이 Claude Code 를 실행하면 "preinstalling or running Claude Code in your products" 문장의 대상이 될 수 있고 그 경우 Commercial Terms 동의가 조건이다. (다)는 확인하지 못했다 `[미검증]`. 공개 전에 Anthropic 에 문의할지는 36의 C25 다.
 - 표기: 평문으로 "Claude Code 를 실행합니다"는 쓸 수 있고 제품명과 로고는 쓸 수 없다 `[인용]`. 와스크의 이름·아이콘·설명에 Claude 상표를 넣지 않는다.
 
@@ -182,7 +183,7 @@ oauth_pkce (UD 8절 그대로):
 
 ### 6.3 Gemini (`gemini.agy`)
 
-- CLI: Antigravity CLI `agy`. Gemini CLI 는 개인 계정(무료, AI Pro, Ultra, Code Assist 개인)의 Google 로그인이 2026-06-18에 끝났고 대체가 `agy` 다 `[인용 LG C]`. Google Workspace 요금제에는 Antigravity 가 들어 있지 않다 `[인용]`.
+- CLI: Antigravity CLI `agy`. Gemini CLI 는 2026-06-18부터 개인 계정(무료, AI Pro, Ultra, Code Assist 개인)의 Google 로그인을 받지 않고 대체가 `agy` 다 `[인용 LG C]`. Google Workspace 요금제에는 Antigravity 가 들어 있지 않다 `[인용]`.
 - 로그인: 터미널에서 `agy` 를 한 번 대화형으로 실행한다. 헤드리스는 그때 캐시된 자격 증명을 쓴다 `[인용]`.
 - **상태 확인의 대체 수단**(상태 명령이 문서에 없다):
 
@@ -197,8 +198,9 @@ oauth_pkce (UD 8절 그대로):
 - 실행: `agy -p --output-format stream-json --json-schema <스키마> --print-timeout <초>`. stream-json 이벤트는 `init`, `step_update`, `result`, json 결과의 필드는 `conversation_id`, `status`, `response`, `error`, `duration_seconds`, `num_turns`, `structured_output`, `usage` 다 `[인용]`.
 - 권한: `-p` 의 기본 모드가 `auto`(작업 공간 쓰기 자동 승인)이고 읽기 전용 프리셋이 없다 `[인용]`. 빈 작업 폴더, `permissions.deny:["command(*)"]`, `--sandbox` 를 함께 쓴다. 승인할 수 없는 셸 요청은 soft-deny 뒤 종료 코드 0으로 끝나므로 `[인용]` 종료 코드만으로 성공을 판단하지 않는다.
 - 관문에서 확인할 것 `[미검증]`: 호출마다 MCP 서버를 주는 방법, 시스템 프롬프트를 바꾸는 방법, `step_update` 가 도구 호출 단위인지, 도구 결과 본문이 오는지, Windows 에서의 `--sandbox` 동작, 환경에서 읽는 API 키 변수 이름.
-- **"raw model proxy" 경계.** 약관 §6 의 허용 예(헤드리스, 다른 하니스에서 도구·서브에이전트로 호출)와 금지 예(하니스를 외부 에이전트 루프나 추론 백엔드의 "raw model proxy" 로 사용)를 나란히 놓으면, `agy` 에 에이전트 작업을 맡기는 것은 허용 예와 같은 형태이고 와스크가 돌리는 루프의 완성 엔드포인트로 쓰는 것은 금지 예와 같은 형태다 `[추정 LG 1.1, 법적 판단 아님]`. 설계 규칙: `gemini.agy` 는 **`agy` 가 도구 루프를 소유하는 실행**에만 쓴다. `LoopExecutor` 의 전송 계층으로 쓰지 않는다(36a 5절). salvage 같은 도구 없는 단발 호출은 헤드리스 실행 한 번이고 외부 루프의 단계가 아니므로 같은 Route 로 둔다. 더 보수적으로 가려면 이 Route 에서 salvage 를 끄고 "확인된 사실" 폴백만 쓴다(36의 C14).
-- 데이터: 대화(Interactions)가 Google 의 평가·개발·개선에 쓰이고 설정에서 거부할 수 있다 `[인용]`. 외부 전송 고지에 적는다(36d 7절).
+- **"raw model proxy" 경계(C14).** 약관 §6 의 허용 예(헤드리스, 다른 하니스에서 도구·서브에이전트로 호출)와 금지 예(하니스를 외부 에이전트 루프나 추론 백엔드의 "raw model proxy" 로 사용)를 나란히 놓으면, `agy` 에 에이전트 작업을 맡기는 것은 허용 예와 같은 형태이고 와스크가 돌리는 루프의 완성 엔드포인트로 쓰는 것은 금지 예와 같은 형태다 `[추정 LG 1.1, 법적 판단 아님]`. 설계 규칙: `gemini.agy` 는 **`agy` 가 도구 루프를 소유하는 실행**에만 쓴다. `LoopExecutor` 의 전송 계층으로 쓰지 않는다(36a 5절). **권고 기본값은 이 Route 에서 도구 없는 salvage 단발 호출도 끄는 것이다.** salvage 는 와스크가 모은 증거를 넘겨 도구 없이 문장만 받는 호출이라, 이 Route 의 호출 가운데 금지 예(추론 백엔드로 사용)와 형태가 가장 가깝다. 끄면 멈춘 질문은 "확인된 사실" 폴백으로 끝난다. salvage 를 같은 Route 로 두는 것은 덜 보수적인 선택지다.
+- 데이터: 대화(Interactions)가 Google 의 평가·개발·개선에 쓰이고 설정에서 거부할 수 있다 `[인용]`. 이 약관은 가져오기 도구의 요약으로 읽었으므로 고지 문안을 확정하기 전에 원문을 다시 확인한다. 외부 전송 고지에 적는다(36d 7절).
+- 격리(36의 R26): `-p` 의 기본 모드가 `auto` 이고 읽기 전용 프리셋이 없으며 거부된 셸 요청이 종료 코드 0 으로 끝난다는 세 가지가 겹친다. `hard_isolation=False` 로 두고(기본 지정 불가), 허용 밖 도구 이벤트가 보이면 결과를 버리고 Route 를 차단하며, 관문에서 deny 규칙과 `--sandbox` 의 실제 동작을 확인한다.
 - 한도: 무료는 주간 기본 한도, Pro·Ultra 는 5시간 단위 한도에 주간 한도가 더해진다. 일일 요청 수 수치는 공개돼 있지 않다 `[인용]`.
 
 ## 7. 실행 권한, 환경, 프로세스 정리
@@ -207,13 +209,14 @@ oauth_pkce (UD 8절 그대로):
 
 | 항목 | 설계 | 근거 |
 |---|---|---|
-| 환경 허용 목록 | 자식 환경을 `os.environ` 복사가 아니라 허용 목록으로 만든다: 시스템 필수(`SystemRoot`, `PATH`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `TEMP`, `TMP`, `HOMEDRIVE`, `HOMEPATH`, 프록시 변수)와 그 CLI 가 필요로 하는 설정 변수. 인증 변수(`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, 클라우드 공급자 변수, `OPENAI_API_KEY`, `CODEX_API_KEY`, Gemini·Google API 키 변수)는 넣지 않는다 | 지금은 전체 복사다 `[관찰 claude_runner.py:2363-2368]`. 인증 우선순위 `[인용 LG A3]`. `agy` 가 읽는 변수 이름은 `[미검증]` |
+| 자식 환경 | 두 가지를 함께 쓴다. **(1) 인증 변수 거부 목록**: 지금 환경에서 인증 변수(`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, 클라우드 공급자 변수, `OPENAI_API_KEY`, `CODEX_API_KEY`, Gemini·Google API 키 변수)만 뺀다. 먼저 이것을 적용한다. **(2) 최소 허용 목록**: 시스템 필수(`SystemRoot`, `SystemDrive`, `WINDIR`, `PATH`, `PATHEXT`, `COMSPEC`, `USERPROFILE`, `USERNAME`, `APPDATA`, `LOCALAPPDATA`, `ProgramData`, `ProgramFiles` 계열, `TEMP`, `TMP`, `HOMEDRIVE`, `HOMEPATH`, 프록시 변수)와 그 CLI 의 설정 변수(`CLAUDE_CONFIG_DIR`, `CODEX_HOME` 등)만 남긴다. 허용 목록은 CLI 마다 "그 환경에서 `--version` 과 상태 명령이 성공한다"를 시험으로 확인한 뒤에 켠다. 허용 목록을 쓰더라도 거부 목록을 그 위에 한 번 더 적용한다(접두로 허용한 이름에 인증 변수가 섞이는 일을 막는다) | 지금은 전체 복사다 `[관찰 claude_runner.py:2363-2368]`. 인증 우선순위 `[인용 LG A3]`. 허용 목록만 쓰면 필요한 변수를 놓쳐 CLI 가 뜨지 않거나 로그인을 인식하지 못할 수 있다 `[추정]`(36의 R27). `agy` 가 읽는 변수 이름은 `[미검증]` |
 | Claude 권한 플래그 | 후보: `--permission-mode dontAsk`, `--permission-prompts none`, 도구 없는 등급에 `--disallowedTools "mcp__*"`. 추가 전후로 접두 캐시 적중률(`cache_read_input_tokens`)이 같은지 승인된 유료 호출로 확인한다 | `[인용 LG 1]`. 플래그가 CLI 의 요청 구성을 바꾸는지 `[미검증]` |
 | 작업 폴더 | 빈 폴더(지금 `%LOCALAPPDATA%\wowf_ask\sandbox`). `--bare` 없는 `-p` 는 작업 폴더의 `.claude/settings.json` 훅과 `.mcp.json` 을 신뢰 확인 없이 실행하므로 폴더가 비어 있어야 한다 | `[인용 LG A3]`, `[관찰 claude_runner.py:348]` |
-| 인자 전달 | 셸을 거치지 않는 argv 목록(현행). 프롬프트는 argv 로 전달한다(현행). 명령줄 길이를 계측하고 한도에 가까워지면 stdin 전달로 바꾼다 | UD 9절은 stdin 을 권한다. argv 시험 15개 파일이 지금 형태를 지킨다(36a 11절). Windows 명령줄 상한에 대한 여유는 재지 않았다 `[미검증]` |
+| 인자 전달 | 셸을 거치지 않는 argv 목록(현행). 프롬프트는 argv 로 전달한다(현행). Windows 명령줄 상한은 32,767자이고, MCP 넷과 퀘스트 하네스·페르소나를 켠 조합에서 사용자 프롬프트를 뺀 argv 가 약 17,700자(시스템 프롬프트 13,770자)다. 사전 조회 블록(상한 6,000바이트), 질문과 대화 맥락, 따옴표 이스케이프가 더해진다. P5 에서 실제 질의의 길이를 계측하고 상한의 80% 를 넘는 조합이 있으면 stdin 전달로 바꾼다. 질문 원문이 명령줄에 실려 같은 PC 의 다른 프로세스가 볼 수 있다는 점도 stdin 전달이 줄인다 | UD 9절은 stdin 을 권한다. argv 시험 15개 파일이 지금 형태를 지킨다(36a 11절). 길이는 `[관찰: build_cmd 로 계산]`, 실제 여유는 `[미검증]`(36의 R21) |
 | 프로세스 트리 정리 | Windows Job Object. 실행마다 job 을 만들어 CLI 프로세스를 넣고(`AssignProcessToJobObject`), 취소는 `TerminateJobObject`, job 에는 `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`(0x2000, 확장 구조체)를 건다. 서비스 프로세스 전체에도 바깥 job 하나를 걸어 서비스가 죽으면 자식이 남지 않게 한다. 로그인 터미널과 갱신 헬퍼는 `BREAKAWAY_OK`(0x800)로 job 밖에서 띄운다. API 가 실패하면 지금의 `taskkill /T /F` 로 내려간다 | `[인용 PK E2]` 중첩 job 은 Windows 8 이상. 지금은 멈춤 시 `proc.kill()` 이라 MCP 자식이 남을 수 있다 `[관찰 1930, 추정]` |
 | 시작 파일과 job | uv 시작 파일이 자식 Python 을 자체 job 에 넣는지, 우리 job 과 겹칠 때의 동작 | `[미검증]` P4 시험 항목 |
 | 로그 | 서브프로세스 stdout·stderr 원문을 로그와 오류 메시지에 남기지 않는다. 지금 `no result (exit N)` 뒤에 붙는 stderr 200자(2098-2101)는 마스킹을 거치게 하고 분류 코드만 화면에 보인다 | docs/22 I3, `[관찰]` |
+| 표준 입출력 | 창 없는 시작 파일(트레이) 아래에서는 서비스에 표준 입출력 핸들이 없다. 자식 CLI 를 띄울 때 `stdin` 을 명시하고(지금의 호출은 `stdout`·`stderr` 만 준다, `claude_runner.py` 1894-1895), 서비스의 `print` 로그는 파일 로그로 바꾼다 | `[관찰]` 호출 형태. 창 없는 프로세스에서의 실제 동작은 `[미검증]`(36의 R14, P4 수용 기준) |
 
 ## 8. 오류 분류
 
@@ -229,7 +232,7 @@ UD 10절의 표를 Python 분류로 옮기고 이 프로젝트에 있는 것(격
 | `policy_blocked` | Gate 실패(차단 스위치, 동의 없음, 환경 키 충돌) | 실행 전 차단 | 사유 |
 | `unsupported_capability` | 등급이 요구하는 능력이 Route 에 없음 | 실행 전 차단. 기능을 조용히 빼지 않는다 | 안내 |
 | `isolation_violation` | 허용 밖 도구 이벤트 | 결과 폐기, Route 차단 | 경고 |
-| `stalled`, `timeout` | 워치독(하네스) | salvage, 그다음 확인된 사실 폴백(현행) | 현행 |
+| `stalled`, `timeout` | 워치독(하네스) | salvage, 그다음 확인된 사실 폴백(현행). `gemini.agy` 는 salvage 없이 폴백(C14) | 현행 |
 | `bad_output` | 구조화 답 해석 실패 | 현행 | 현행 |
 | `transient_network` | (직접 HTTP) 연결 실패 | 첫 출력 전에만 1회 재시도. 출력이 나온 뒤에는 자동 재실행하지 않는다 | |
 | `cancelled` | 사용자·상위 취소 | 정리 | |
@@ -274,7 +277,7 @@ SIWC 문서는 다른 방식도 안내한다. 앱이 `codex app-server` 를 띄�
 
 ### 9.3 `claude.oauth.research`
 
-공통 OAuth 엔진, vault, 갱신, Messages 전송 계층, `LoopExecutor` 는 9.2 와 같은 부품이다. 모의 인증 서버와 모의 Messages 서버로 전 구간을 시험한다(14절 T07). **실서비스 연결의 방식과 배포 범위는 13절의 별도 승인 항목**이며, 그 전에는 모의 서버 시험까지만 한다.
+공통 OAuth 엔진, vault, 갱신, `LoopExecutor` 는 9.2 와 같은 부품이고 이 Route 에만 필요한 것은 Messages 전송 계층과 그 모의 서버다. **C18 의 답이 있기 전에는 이 둘도 만들지 않는다**(36의 P6 에서 6d 는 보류). 답이 가(공식 등록 경로)면 어댑터와 모의 서버 시험(14절 T07)까지 만들고 실연결은 승인 뒤로 미룬다. 답이 나(사례와 같은 방식)면 13절의 위험 고지와 C19 의 배포 범위를 따른다.
 
 ### 9.4 Gemini 직접 OAuth: 만들지 않는다
 
@@ -326,7 +329,7 @@ docs/22 2.1 의 I1~I8 은 **기본 경로에 전부 그대로 적용**된다. �
 
 | # | docs/22 의 규칙 | 기본 경로 | 실험 경로 |
 |---|---|---|---|
-| I1 | 벤더 CLI 의 자격 증명 파일과 OS 키체인을 열지 않는다 | 유지 | **유지.** 다른 앱의 자격 증명을 빌려 쓰지 않는다. Hermes 는 Claude Code 의 자격 증명 파일과 키체인을 읽고 갱신 결과를 다시 쓰는데 `[인용 LG D2-d]` 이 방식은 채택하지 않는다 |
+| I1 | 벤더 CLI 의 자격 증명 파일과 OS 키체인을 열지 않는다 | 유지 | **유지를 권고한다.** 다른 앱의 자격 증명을 빌려 쓰지 않는다. Hermes 는 Claude Code 의 자격 증명 파일과 키체인을 읽고 갱신 결과를 다시 쓰는데 `[인용 LG D2-d]`, 이 방식을 할지는 C18 의 하위 항목 (b)로 따로 승인받는다 |
 | I2 | 토큰, 키, 기기 코드, 이메일, 조직 ID 를 설정·DB·캐시·이력·감사 로그에 저장하지 않는다 | 유지 | **변경.** 사용자가 이 앱에서 직접 로그인해 받은 토큰을 **우리 vault 한 곳**(10절)에만 저장한다. 설정·DB·캐시·이력·감사 로그·SSE 에 싣지 않는 것은 유지 |
 | I3 | 서브프로세스 출력 원문을 로그와 오류 메시지에 남기지 않는다 | 유지 | 유지 + HTTP 헤더·본문도 같다(10.4) |
 | I4 | 구독 사용은 벤더 CLI 서브프로세스 경유만 한다 | 유지 | **변경.** 동의를 받은 실험 Route 에 한해 매니페스트에 묶인 추론 주소로 직접 호출한다(E3) |
@@ -350,9 +353,11 @@ I1·I2·I4 의 변경은 사용자 결정 4(실험 경로 도입)에서 나오�
 
 ## 13. Claude 실험 경로: 별도 승인 항목
 
-**이 부분은 앞서 사용자가 승인하지 않았다.** 사용자 결정 4는 "연구용 Claude OAuth 어댑터를 둔다"까지이고, 그 어댑터가 실서비스에 연결할 때 Claude Code 의 식별자를 재사용하고 공식 클라이언트로 자처하는 방식을 쓸지는 정해지지 않았다. 공식 등록 클라이언트 경로와 식별자 재사용 경로 중 무엇으로 갈지는 36의 **C18** 이다. 아래는 두 선택지의 사실이다.
+사용자의 말(2026-12-05, 그대로): **"연구용 Claude OAuth 어댑터를 둡니다. aside, hermes, open code, pi 사례와 같은 구현을 합니다"**, **"OAuth 방식은 연구·통합 기능 방향으로 로컬 실험 기능 구현에 가깝고 opencode, hermes, pi 와 같은 결의 구현입니다. 실험 기능은 기본 경로를 대체하지 않는다."** 방향은 "사례와 같은 구현"이다.
 
-공개 사례가 쓰는 방식 `[인용 LG 4]`: Pi 와 Hermes 는 Claude Code 의 클라이언트 식별자를 그대로 쓰고, 요청 헤더(사용자 에이전트 등)와 시스템 프롬프트의 첫 블록으로 Claude Code 임을 자처하며, 서버의 버전 검사에 맞춰 버전 상수를 올린다. 제3자가 자기 클라이언트를 등록하는 공개 절차는 찾지 못했다. **구현 세부(식별자, 헤더 값 목록, 접두 문구, scope)는 이 문서에 적지 않는다. 승인 후 구현 시 작성한다.**
+그 사례들이 실서비스에 연결하는 방식은 아래와 같다 `[인용 LG 4]`. **이 연결 방식 자체(다른 제품의 클라이언트 식별자 재사용, 공식 클라이언트로 자처)는 앞서 사용자가 승인하지 않았다.** 공식 등록 클라이언트 경로와 사례와 같은 방식 중 무엇으로 갈지는 36의 **C18** 의 하위 항목 (a)이고, 다른 앱의 자격 증명 읽기는 하위 항목 (b)다. 아래는 사실이다.
+
+공개 사례가 쓰는 방식 `[인용 LG 4]`: Pi 와 Hermes 는 Claude Code 의 클라이언트 식별자를 그대로 쓰고 공식 클라이언트로 자처하며, 서버 쪽 검사에 대응한다(세부는 승인 후 구현 때). 제3자가 자기 클라이언트를 등록하는 공개 절차는 찾지 못했다. **구현 세부(식별자, 헤더 값 목록, 접두 문구, scope, 대응 요령)는 이 문서에 적지 않는다. 승인 후 구현 시 작성한다.**
 
 작업 메모리의 결정 기록(`public-beta-scope-decisions.md`)에는 "사례와 같은 방식으로 구현"이라는 방향과 함께 "구현 전 컨펌 대상"이라고 적혀 있다. 식별자 재사용과 공식 클라이언트로 자처하는 부분이 그 컨펌에서 따로 답을 받아야 하는 대목이다.
 
@@ -363,30 +368,30 @@ I1·I2·I4 의 변경은 사용자 결정 4(실험 경로 도입)에서 나오�
 | 라이선스 | MIT | MIT | MIT | 비공개 상용 |
 | 클라이언트 식별자 | Claude Code 의 것을 재사용 | 같은 것을 재사용 | 직접 OAuth 를 제거했다(2026-03) | `[미검증]` |
 | 로그인을 받는 방식 | 로컬 콜백 또는 코드 붙여넣기 | 코드 붙여넣기 | Claude Code 의 로그인을 그대로 쓴다(Agent SDK 경유, 토큰을 보지 않는다) | 팝업 |
-| 공식 클라이언트로 자처 | 헤더, 시스템 프롬프트 접두, 도구 이름 맞추기 | 헤더, 시스템 프롬프트 접두 | 하지 않는다 | `[미검증]` |
+| 공식 클라이언트로 자처 | 한다 | 한다 | 하지 않는다 | `[미검증]` |
 | 토큰 보관 | 자체 파일 | 자체 파일. Claude Code 의 자격 증명도 빌려 쓴다 | 보관하지 않는다 | `[미검증]` |
-| 그 밖 | 서버의 버전 검사에 버전 상수를 올려 대응한다 | 문서의 과금 설명이 시기에 따라 다르다 | 여러 설정 폴더를 돌며 한도에 걸리면 다른 계정으로 바꾼다(와스크는 하지 않는다, E6) | 문서에 경고 문구가 없다 |
+| 그 밖 | 서버 검사 대응(세부는 승인 후 구현 때) | 문서의 과금 설명이 시기에 따라 다르다 | 여러 설정 폴더를 돌며 한도에 걸리면 다른 계정으로 바꾼다(와스크는 하지 않는다, E6) | 문서에 경고 문구가 없다 |
 
 두 선택지:
 
 | | 가. 공식 등록 클라이언트 경로 | 나. 식별자 재사용 경로 |
 |---|---|---|
 | 내용 | Anthropic 에 문의해 승인과 등록 정보를 받은 뒤에만 실서비스에 연결한다. 그 전에는 9.3 의 부품과 모의 서버 시험까지 | 사례와 같은 방식으로 등록 없이 연결한다 |
-| 사용자 결정 4 | 충족(어댑터와 시험이 있고 실연결만 조건부) | 충족 |
+| 사용자 결정 4 와의 관계 | 어댑터는 두나 실연결은 보류한다. **사용자가 말한 사례 방식과 다르다** | 사용자가 말한 방향(사례와 같은 구현)이다 |
 | 약관 사실 | SDK overview 의 "Unless previously approved" 가 승인의 여지를 말하나 절차 주소 없이 sales 문의로 안내한다. 공개 등록·파트너 페이지는 못 찾았다 `[인용 LG F3, 미검증]` | legal 페이지의 금지 문구(로그인 제공, 플랜 자격으로 중계, 자격 증명·세션 토큰의 수집·저장·중계)와 정면으로 맞닿는다 `[인용 1.2]` |
-| 집행 이력 | 해당 없음 | 2026-01-09 사례 프로젝트의 토큰이 400 오류. 1월 Anthropic 엔지니어의 "spoofing the Claude Code harness" 차단 발언. 2월 legal 페이지 문구 추가. 3월 19일 OpenCode 가 "anthropic legal requests" 로 OAuth 플러그인을 제거(v1.3.0). 11월 10일 고정 버전 문자열이 `claude_code_version_too_old` 로 거부 `[인용 LG A2, F2]` |
-| 사례의 지금 | OpenCode 가 직접 OAuth 를 빼고 CLI 로그인 경로로 옮겼다(와스크의 기본 경로와 같은 결) | Pi: 코드는 유지하고 버전 상수로 대응하나 사용자 문서의 지원 구독 표에 Claude 가 없다. Hermes: 유지. Aside: 연결 문서 유지, 구현 방식 `[미검증]` |
+| 집행 이력 | 해당 없음 | 2026-01-09 사례 프로젝트의 토큰이 400 오류. 1월 Anthropic 엔지니어의 "spoofing the Claude Code harness" 차단 발언. 2월 legal 페이지 문구 추가. 3월 19일 OpenCode 가 "anthropic legal requests" 로 OAuth 플러그인을 제거(v1.3.0). 11월 10일 서버 쪽 검사로 사례 프로젝트의 요청이 거부됨 `[인용 LG A2, F2]` |
+| 사례의 현재 상태 | OpenCode 는 직접 OAuth 없이 CLI 로그인 경로를 쓴다(2026-03 이후. 와스크의 기본 경로와 같은 결) | Pi: 코드는 유지하나 사용자 문서의 지원 구독 표에 Claude 가 없다. Hermes: 유지. Aside: 연결 문서 유지, 구현 방식 `[미검증]` |
 | 사용자 위험 | 승인 전에는 실사용이 안 된다 | 계정 조치(Anthropic 은 사전 통지 없이 집행할 수 있다고 적는다). 서버 검사로 예고 없이 멈춤. 사례 저장소 문서에는 사용자 책임 경고가 확인되지 않았다 `[인용 LG F4]` |
 | 프로젝트 위험 | 문의에 답이 없거나 거절될 수 있다 `[추정]` | 공개 배포물에 넣으면 프로젝트가 금지 문구의 "third-party developers" 자리에 선다 `[추정, 법적 판단 아님]`. OpenCode 와 같은 요청을 받을 수 있다 `[추정]` |
-| 유지 비용 | 낮다 | 높다(버전 상수 추적, scope 변경 대응) `[인용: Pi 의 대응 이력]` |
-| 하네스 규칙 | 영향 없음 | 시스템 프롬프트 맨 앞에 식별 블록을 두는 방식이라 36a 9절의 "접두에 끼워 넣지 않는다"에 예외가 생긴다 |
+| 유지 비용 | 낮다 | 높다(서버 쪽 변경에 계속 맞춰야 한다) `[인용: 사례 프로젝트의 대응 이력]` |
+| 하네스 규칙 | 영향 없음 | 공식 클라이언트로 자처하는 방식은 시스템 프롬프트의 앞부분을 건드리므로 36a 9절의 "접두에 끼워 넣지 않는다"에 예외가 생긴다 |
 
-권고 기본값은 **가**다. 이유: (1) 나는 인용한 금지 문구의 대상 그대로이고 집행이 실제로 있었다. (2) 위험을 지는 쪽이 문서를 읽은 개발자가 아니라 설치한 사용자의 구독 계정이다. (3) 공개 PyPI 배포가 노출을 키운다. (4) 사용자 설계 문서 1절의 원안("명시적 권한과 정식 등록 정보 확보 전에는 연결하지 않는다")과 같다. (5) Claude 구독으로 답을 받는 길은 기본 경로 `claude.cli` 가 이미 제공한다.
+권고 기본값은 **가**다. **이 권고는 사용자가 말한 방향(사례와 같은 구현)과 다르다. 가를 고르면 Anthropic 의 승인과 등록 정보를 받기 전까지 Claude 실험 경로의 실연결이 없다.** 고르는 것은 사용자이고, 이 문서는 권고의 이유를 적을 뿐이다. 이유: (1) 나는 인용한 금지 문구의 대상 그대로이고 집행 이력이 있다. (2) 위험을 지는 쪽이 문서를 읽은 개발자가 아니라 설치한 사용자의 구독 계정이다. (3) 공개 PyPI 배포가 노출을 키운다. (4) 사용자 설계 문서 1절의 원안("명시적 권한과 정식 등록 정보 확보 전에는 연결하지 않는다")과 같다. (5) Claude 구독으로 답을 받는 길은 기본 경로 `claude.cli` 가 이미 제공한다.
 
 함께 정할 것:
 
-- **배포 범위(C19).** 가를 고르면 어댑터를 배포물에 넣고 기본 꺼짐으로 둘 수 있다(등록 정보가 없으면 연결 버튼이 비활성). 나를 고르면 권고는 배포물에서 빼고 저장소 체크아웃에서만 켜는 것이다(UD 4절 "research 는 release module graph 에 포함하지 않는다"와 같은 방향).
-- **다른 앱의 자격 증명 읽기.** Hermes 의 방식이다. 어느 선택지에서도 하지 않는 것을 권고한다(I1).
+- **배포 범위(C19).** 가를 고르면 어댑터를 배포물에 넣고 기본 꺼짐으로 둘 수 있다(등록 정보가 없으면 연결 버튼이 비활성). 나를 고르면 권고는 배포물에서 빼고 저장소 체크아웃에서만 켜는 것이다. P3 의 wheel 파일 목록에 영향을 주므로 P3 전에 답이 필요하다(UD 4절 "research 는 release module graph 에 포함하지 않는다"와 같은 방향).
+- **다른 앱의 자격 증명 읽기(C18 의 하위 항목 (b), 따로 승인받는다).** Hermes 의 방식이다(Claude Code 의 자격 증명 파일과 키체인을 읽고 갱신 결과를 다시 쓴다). 사용자가 말한 "사례와 같은 구현"에 이것까지 들어가는지는 정해지지 않았다. 권고는 하지 않는 것이다. 하려면 I1 을 실험 경로에서 풀어야 하고, Anthropic 문구의 "collect, store, or intermediate" 에 한 걸음 더 가까워진다. (a)와 별개로 답을 받는다.
 - 가를 고를 때의 다음 행동: 문의 창구는 `https://www.anthropic.com/contact-sales` 다 `[인용 LG A4]`. 문의는 사용자가 보낸다(36의 C25).
 
 ## 14. 시험
@@ -401,7 +406,7 @@ UD 11절의 T01~T12 를 Python(`unittest`)으로 옮긴다. `go test -race` 에 
 | T04 | refresh 동시성 | 스레드 여러 개와 프로세스 둘이 동시에 갱신해도 회전이 한 번 | P6 |
 | T05 | route 격리 | 토큰이 `Bind` 밖 출처로 나가지 않는다(리다이렉트 포함) | P6 |
 | T06 | release policy | wheel 파일 목록이 C19 의 결정과 같다. 새 설치의 기본 설정에서 실험 Route 가 모두 꺼져 있다 | P3, P6 |
-| T07 | research harness | 가상 issuer·token·Messages 서버로 독립 E2E | P6 |
+| T07 | research harness | 가상 issuer·token·Messages 서버로 독립 E2E | P6 의 6d. C18 의 답이 있기 전에는 보류 |
 | T08 | CLI fixture 와 실제 smoke | 가짜 CLI 로 정상·오류·취소·자식 프로세스 정리. 실제 smoke 는 승인 뒤 | P5 |
 | T09 | stream | UTF-8 분할, 여러 줄 `data`, 중복 종료, 끊김 | P6 |
 | T10 | billing | 자동 폴백과 계정 전환이 없다 | P5, P6 |
