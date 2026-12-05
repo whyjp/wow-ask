@@ -76,6 +76,10 @@ class RouteAlt(unittest.TestCase):
         self.assertEqual(alt["extra_seconds"], alt["total_seconds"] - d["total_seconds"])
         self.assertEqual(alt["extra_seconds"], 40)
         self.assertIn("그 주문을 아는 캐릭터", alt["note"])
+        self.assertIn("reagent 가 있는 구간만", alt["note"])
+        self.assertNotIn("시전마다", alt["note"])
+        self.assertIn("재료 개수는 DB에 없어 말하지 않는다", alt["note"])
+        self.assertIn("1개 구매가(평판 할인 전)", alt["note"])
         self.assertIn("alternatives", list(d)[-1:])                                       # 새 키는 맨 끝
         self.assertLessEqual(len(raw.encode("utf-8")), LM.MAX_TEXT_BYTES)
 

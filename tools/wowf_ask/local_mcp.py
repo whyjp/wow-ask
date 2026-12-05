@@ -4741,8 +4741,9 @@ class LocalServer:
             body["alternatives"] = alts                    # 새 키는 항상 맨 끝(순간이동 구간이 최적일 때만)
         return self._wrap("route", body)
 
-    ROUTE_ALT_NOTE = ("legs 의 순간이동 구간은 그 주문을 아는 캐릭터(프로필 주문 목록 기준)만 쓸 수 있고 시전마다 재료를 쓴다(reagent 가 있으면 그 값). "
-                      "이 경로는 같은 조건에서 재료를 쓰지 않는 방법이다(extra_seconds 만큼 더 걸린다). "
+    ROUTE_ALT_NOTE = ("legs 의 순간이동 구간은 그 주문을 아는 캐릭터(프로필 주문 목록 기준)만 쓸 수 있고, reagent 가 있는 구간만 그 재료를 쓴다. "
+                      "재료 개수는 DB에 없어 말하지 않는다. reagent 의 가격은 1개 구매가(평판 할인 전)다. "
+                      "이 경로는 순간이동 없이 같은 조건으로 구한 방법이다(extra_seconds 만큼 더 걸린다). "
                       "답에는 두 방법의 시간 차와 재료를 함께 사실대로 말하고 어느 쪽이 낫다고 판정하지 않는다.")
 
     def _reagent_info(self, item_id) -> dict | None:
@@ -4785,7 +4786,7 @@ class LocalServer:
                 out["arrives_at"] = self._pt_out(tl, aq)
         else:
             out["unknown"] = alt.get("unknown", "no_path")
-            out["note"] = "순간이동 없이 이어지는 경로를 DB 에서 찾지 못했다. 없는 경로를 지어내지 않는다. 순간이동 구간은 그 주문을 아는 캐릭터만 쓸 수 있다."
+            out["note"] = "요청한 modes 안에서 순간이동 없이 이어지는 경로를 DB 에서 찾지 못했다(modes 에 없는 이동 수단은 보지 않았다). 없는 경로를 지어내지 않는다. 순간이동 구간은 그 주문을 아는 캐릭터만 쓸 수 있다."
         return [out]
 
     def local_level_route(self, args) -> str:
