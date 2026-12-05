@@ -640,7 +640,7 @@ class RealDb(unittest.TestCase):
     def test_hub_quest_truncated_within_limit(self):
         d = self.s(783)
         self.assertEqual(len(d["steps"]), LM.SERIES_MAX)
-        self.assertEqual(d["tails"][-1], {"more": 9})
+        self.assertEqual(d["tails"][-1], {"more": 10})
         with tempfile.TemporaryDirectory() as t:              # 프로필·종족·직업 필터로 단계 필드가 늘어도 단계 수는 줄지 않는다(fit 반 자르기 없음)
             p = profile(Path(t) / "p.json", done=[783, 7])
             d = self.s(783, race="Human", klass="MAGE", profile=p)
@@ -664,20 +664,20 @@ class RealDb(unittest.TestCase):
 
     def test_8985_ancestors_cut_start_not_head(self):
         d = self.s(8985)
-        self.assertEqual((d["length"], d["position"]), (56, "13/25"))         # 길이는 상한 밖까지 같은 칸 규칙으로 센 값
-        self.assertEqual((d["series_truncated"]["shown"], d["series_truncated"]["total"]), (25, 56))
+        self.assertEqual((d["length"], d["position"]), (59, "13/25"))         # 길이는 상한 밖까지 같은 칸 규칙으로 센 값
+        self.assertEqual((d["series_truncated"]["shown"], d["series_truncated"]["total"]), (25, 59))
         self.assertIs(d["start_is_head"], False)
         self.assertIsInstance(d["start"], str)                          # 보인 첫 단계(8951)를 머리처럼 시작 유의점으로 내지 않는다
         self.assertEqual(d["series_use"], LM.SERIES_USE_CUT)
 
     def test_repeatable_bridges_same_series_from_every_member(self):
-        """반복 퀘스트 뒤에 비반복 후속이 이어지는 곳(1641→1642, 1645→1646, 3629→3638, 5122→5125, 8314→8315).
+        """반복 퀘스트 뒤에 비반복 후속이 이어지는 곳(1641→1642, 1645→1646, 5122→5125; 3629, 8314 는 legacy 보정 기준으로 반복이 아니다).
         갈래가 갈라지지 않는 시리즈(선형·합류)는 반복 퀘스트 자신을 포함한 모든 멤버로 물어도 순서·머리·꼬리·모양·길이가 같다.
         형제 갈래가 있으면 그 갈래는 대상에 따라 빠질 수 있어, 반복 퀘스트와 그 앞뒤 이웃끼리만 같음을 본다."""
         for fac in ("Alliance", "Horde"):
             srv = LM.LocalServer(REAL, faction=fac)
             srv._begin({})
-            for rq in (1641, 1645, 3629, 5122, 8314):
+            for rq in (1641, 1645, 5122):
                 if srv._quiet_excluded(rq):
                     continue
                 d0 = self.s(rq, faction=fac)
@@ -707,26 +707,26 @@ class RealDb(unittest.TestCase):
 
     def test_regressions_keep_own_series(self):
         """연결 성분으로 합치지 않는다: 허브·형제 갈래가 섞여 불어나지 않는다."""
-        want = {9034: [9121, 9122, 9123, 9033, 9034], 805: [792, 1485, 1499, 794, 805], 234: [179, 233, 234],
-                92463: [92460, 92462, 92463], 2852: [2847, 2848, 2849, 2850, 2851, 2852, 2853]}   # 2853 은 2848~2852 를 모두 요구(합류)
+        want = {9034: [9121, 9122, 9123, 9033],      # 9034 는 반복 퀘스트(legacy 보정)라 선행 4단계까지만
+                805: [792, 1470, 1485, 1499, 794, 805], 234: [179, 233, 234],     # 1470: legacy 보정이 1499 의 선행에 1485 와 택일로 더한다
+                92463: [92460, 92462, 92463], 2852: [2847, 2848, 2849, 2850, 2851, 2852, 2853, 5143]}   # 2853 은 2851, 2852 를 요구(합류)하고 다음이 5143
         for q, ids in want.items():
             d = self.s(q)
             self.assertEqual([x["id"] for x in d["steps"]], ids, q)
             self.assertNotIn("series_truncated", d, q)
-        d = self.s(9033)                                               # 허브 자신으로 물으면 후속이 상한 안에서 보이고 잘림 표시
-        self.assertEqual([x["id"] for x in d["steps"]][:5], [9121, 9122, 9123, 9033, 9034])
-        self.assertEqual(len(d["steps"]), LM.SERIES_MAX)
-        self.assertIn("series_truncated", d)
-        d = self.s(8742)                                               # 실제 머리 8286 이 남는 완전한 24단계
+        d = self.s(9033)                                               # 9033 을 선행으로 하는 74개 중 72개가 반복 퀘스트라 허브가 아니다(허브 잘림은 783 시험이 본다)
+        self.assertEqual([x["id"] for x in d["steps"]][:5], [9121, 9122, 9123, 9033, 9229])   # legacy 보정이 9033 뒤에 9229 를 잇는다
+        self.assertNotIn("series_truncated", d)
+        d = self.s(8577)                                               # 실제 머리 8286 이 남는 완전한 24단계(8742 는 30단계라 상한에 걸린다)
         ids = [x["id"] for x in d["steps"]]
         self.assertEqual((len(ids), ids[0], d["length"]), (24, 8286, 24))
         self.assertNotIn("series_truncated", d)
         pf = PF.Prefetcher(REAL, faction="Alliance")
-        self.assertIsNotNone(pf._series_call([PF.Call("mcp__wowlocal__local_quest", {"id": 8742}, "x")]))   # 사전 조회 대상
+        self.assertIsNotNone(pf._series_call([PF.Call("mcp__wowlocal__local_quest", {"id": 8577}, "x")]))   # 사전 조회 대상
 
     def test_members_are_target_line_only_and_truncation_stable(self):
         """전수(양 진영): 멤버는 대상의 조상, 자손, 자손(과 대상)의 조상(공동 선행)뿐이다. 형제 갈래·허브의 다른 후속은 없다.
-        상한에 걸리는 퀘스트 수는 얼라이언스 127, 호드 143 이다(2026-12-05 DB, 공동 선행·대안은 상한 판정에 넣지 않는다)."""
+        상한에 걸리는 퀘스트 수는 얼라이언스 133, 호드 150 이다(legacy 퀘스트 보정을 적용한 DB, 공동 선행·대안은 상한 판정에 넣지 않는다)."""
         pred, succ, _rep = LM.LocalServer(REAL)._series_graph()
 
         def clos(starts, adj):
@@ -754,7 +754,7 @@ class RealDb(unittest.TestCase):
                 allowed = desc | clos(desc, pred)
                 self.assertLessEqual(m["members"], allowed, (fac, q))
             trunc[fac] = n
-        self.assertEqual(trunc, {"Alliance": 127, "Horde": 143})
+        self.assertEqual(trunc, {"Alliance": 133, "Horde": 150})
 
     def test_any_join_collection_quests_are_not_series(self):
         """97286 은 수집 퀘스트 40개 중 하나만 끝내면 된다(pre_quest_single). 그 40개는 각각 연퀘가 아니다."""
@@ -805,7 +805,7 @@ class RealDb(unittest.TestCase):
         self.assertNotIn(3681, ids)
 
     def test_co_prereq_omitted_on_real_db(self):
-        for q, omitted, length in ((8733, 8, 16), (8286, 5, 19)):
+        for q, omitted, length in ((8733, 7, 23), (8575, 5, 25)):
             d = self.s(q)
             self.assertEqual((d["co_prereq_omitted"], d["length"], d["length_exact"], d["start_is_head"]), (omitted, length, False, False), q)
 

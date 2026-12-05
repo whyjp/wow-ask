@@ -72,7 +72,7 @@ QDB_FILES = [
     "src/meta/questMeta.lua", "src/meta/npcMeta.lua", "src/meta/itemMeta.lua", "src/meta/objectMeta.lua",
     "support/Forever/Zones/areaIdToUiMapId.lua",
     "support/Forever/Zones/dungeons.lua",          # OpenMap 던전 입구가 어느 존 지도에 속하는지 가르는 참고(openmap.py)
-] + QX.QX_FILES + DL.ENUM_FILES + DL.DELTA_FILES                  # 델타 계층(delta.py): 심볼 enum 4개 + Base/Traces/Fixes 파일
+] + QX.QX_FILES + DL.ENUM_FILES + DL.DELTA_FILES                  # 델타 계층(delta.py): 심볼 enum 4개 + legacy 퀘스트 보정 1개 + Base/Traces/Fixes 파일
 QUESTIE_FILES = ["LICENSE.md"]
 
 KINDS = ("quest", "npc", "item", "object")
@@ -558,6 +558,7 @@ def transform(raw: dict, log=print) -> dict:
             # QuestieDB specialFlags 비트 1 = 반복 가능(포에버 fixes 가 183개를 REPEATABLE 로 정정). 일일/주간 여부는 원천에 없다
             "repeatable": repeatable(r, fq),
             "exclusive_to": _ids(at(r, fq["exclusiveTo"])) if "exclusiveTo" in fq else [],
+            **breadcrumb_cols(r, fq),
         })
     symmetrize_exclusive(rows["quest"])
 
@@ -660,6 +661,14 @@ def symmetrize_exclusive(qrows: list[dict]) -> None:
         r["exclusive_to"] = json.dumps(sorted(ex[r["id"]]))
 
 
+def breadcrumb_cols(r, fq: dict) -> dict:
+    """선택적 브레드크럼(건너뛰어도 되는 소개 퀘스트) 열. breadcrumb_for: 이 퀘스트가 이어지는 퀘스트 ID.
+    breadcrumbs: 이 퀘스트로 이어지는 브레드크럼 ID 목록(JSON). 값이 없으면 둘 다 NULL(`pre_quest_single` 의 "[]" 와 다르다)."""
+    bf = _int(at(r, fq["breadcrumbForQuestId"])) if "breadcrumbForQuestId" in fq else None
+    bs = _ids(at(r, fq["breadcrumbs"])) if "breadcrumbs" in fq else []
+    return {"breadcrumb_for": bf or None, "breadcrumbs": json.dumps(bs) if bs else None}
+
+
 def repeatable(r, fq: dict) -> int | None:
     """QuestieDB specialFlags 비트 1(REPEATABLE) → 1, 아니면 NULL. 필드 순서에 specialFlags 가 없으면 NULL."""
     return 1 if "specialFlags" in fq and (_int(at(r, fq["specialFlags"])) or 0) & 1 else None
@@ -684,7 +693,7 @@ CREATE TABLE quests(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, level IN
   starter_kind TEXT, starter_id INTEGER, ender_kind TEXT, ender_id INTEGER, starters TEXT, enders TEXT,
   objectives_ko TEXT, objectives_en TEXT, pre_quest_group TEXT, pre_quest_single TEXT, next_quest INTEGER,
   source_item_id INTEGER, reward_items TEXT, origin TEXT, layers TEXT, repeatable INTEGER,
-  exclusive_to TEXT);
+  exclusive_to TEXT, breadcrumb_for INTEGER, breadcrumbs TEXT);
 CREATE TABLE npcs(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, subname_ko TEXT, subname_en TEXT,
   level_min INTEGER, level_max INTEGER, rank INTEGER, zone_id INTEGER, ui_map_id INTEGER, friendly_to TEXT,
   npc_flags INTEGER, quest_starts TEXT, quest_ends TEXT, origin TEXT, layers TEXT, faction_template INTEGER);
@@ -1096,9 +1105,9 @@ def license_files(raw: dict, questie_license: str, lock: dict, wago: dict) -> di
    한국어 이름이 없으면 비워 두었다(영어로 대체하지 않음).
 4. 좌표: 원본 spawn 의 지역(AreaTable) ID 를 support/Forever/Zones/areaIdToUiMapId.lua 로 uiMapId 로 바꾸고,
    엔티티마다 대표 좌표 1개를 골랐다. 좌표 값 자체는 재투영하지 않았다(원본이 이미 Forever 변환본).
-5. 원본의 보정 중 포에버 델타 계층(src/corrections/Forever 의 generated 델타 베이스, 트레이스, forever*Fixes)만 적용했다.
-   클래식 보정(legacy/)과 진영별 동적 보정(LoadDynamic)은 적용하지 않았다(동적 트레이스의 시작/종료 주체는 양 진영 합집합으로
-   더했다). 델타에는 Wowhead 유래 주석과 플레이어 트레이스 집계가 섞여 있다(NOTICE.md).
+5. 원본의 보정 중 포에버 델타 계층(src/corrections/Forever 의 generated 델타 베이스, 트레이스, forever*Fixes)과
+   legacy/classicQuestFixes.lua(클래식 퀘스트 보정, 선택적 브레드크럼 포함)만 적용했다. 나머지 클래식 보정(legacy/ 의 다른 파일)과
+   진영별 동적 보정(LoadDynamic)은 적용하지 않았다(동적 트레이스의 시작/종료 주체는 양 진영 합집합으로 더했다). 델타에는 Wowhead 유래 주석과 플레이어 트레이스 집계가 섞여 있다(NOTICE.md).
 원본 Lua 는 실행하지 않고 리터럴 파서로 읽었다.
 {wago_changes(wago)}"""
     prov_sum = f"""PROVENANCE 요약 (QuestieDB PROVENANCE.md @ {q['sha'][:12]})

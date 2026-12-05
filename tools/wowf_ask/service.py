@@ -75,7 +75,7 @@ except ImportError:  # pragma: no cover
         return []
 
 REPO = HERE.parent.parent
-INFO_PATH_MAX = 400   # 슬롯 레코드의 ipath/dbpath 길이 상한(애드온 설치 탭의 입력칸 한도와 같다, docs/11 40절)
+INFO_PATH_MAX = 400   # 슬롯 레코드의 ipath/dbpath 길이 상한(애드온 설치 탭의 입력칸 한도와 같다, docs/11 41절)
 DEFAULT_GAME_ROOT = r"C:\World of Warcraft\_forever_"
 MARKER = "WFA|1|"
 KINDS = ("HELLO", "Q", "GIVEUP", "PUMP", "RESET", "NAMES", "STATE", "RPC", "THREAD", "CP", "QT", "QS", "PERSONA")   # CP/QT/QS: 계약 27
@@ -1376,7 +1376,7 @@ class AskService:
                  info_paths: dict | None = None):
         # 페르소나(docs/11 38절): 백엔드 저장소 하나가 유일한 원천이다. 대시보드 API 와 게임의 PERSONA 프레임이 같은 setter 를 쓴다
         self.persona = persona if persona is not None else persona_mod.PersonaStore(None)
-        # 설치 탭(docs/11 40절): 서비스 코드 위치(ipath)와 서비스가 연 local.sqlite(dbpath)를 슬롯 레코드에만 실어 게임 UI 에 보여 준다. None 이면 싣지 않는다
+        # 설치 탭(docs/11 41절): 서비스 코드 위치(ipath)와 서비스가 연 local.sqlite(dbpath)를 슬롯 레코드에만 실어 게임 UI 에 보여 준다. None 이면 싣지 않는다
         self.info_paths = info_paths
         slots.decorate = self._decorate
         self.cache_epoch = cache_epoch      # None 이면 지문 검사를 하지 않는다(시험, 구버전 호환)

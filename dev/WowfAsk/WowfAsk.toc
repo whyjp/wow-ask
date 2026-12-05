@@ -39,4 +39,5 @@ UI\GuideTab.lua
 UI\Settings.lua
 UI\Ghost.lua
 UI\Threads.lua
+UI\QuestPicker.lua
 Core\Main.lua

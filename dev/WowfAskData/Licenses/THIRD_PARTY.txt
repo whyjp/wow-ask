@@ -25,11 +25,14 @@ WowfAskData 제3자 데이터 고지 (THIRD_PARTY.txt)
   src/meta/objectMeta.lua  blob 0363f8f31a39  2,399 B
   support/Forever/Zones/areaIdToUiMapId.lua  blob 9e782fee2816  59,485 B
   support/Forever/Zones/dungeons.lua  blob 4c1256185896  13,805 B
+  support/Forever/QuestXP/xpDB-classic.lua  blob adb35495a783  357,742 B
+  support/Forever/QuestXP/xpDB-traces.lua  blob 1becb8814463  110,782 B
   src/corrections/enum/zones.lua  blob 78638eba4543  20,752 B
   src/corrections/enum/quests.lua  blob 759d5d333a52  2,242 B
   src/corrections/enum/npcs.lua  blob 8e5e6ccd3984  344 B
   src/corrections/enum/items.lua  blob 84c9f77b850a  346 B
   src/corrections/enum/expansions.lua  blob 62e8e307d95a  9,691 B
+  src/corrections/Forever/legacy/classicQuestFixes.lua  blob 92a9ecbef981  317,446 B
   src/corrections/Forever/generated/foreverBaseQuest.lua  blob b292e94c7523  1,209,777 B
   src/corrections/Forever/generated/foreverBaseNpc.lua  blob 0d0679aa8683  1,845,686 B
   src/corrections/Forever/generated/foreverBaseObject.lua  blob 384c1431e4d3  217,357 B

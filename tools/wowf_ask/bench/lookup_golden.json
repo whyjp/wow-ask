@@ -1171,6 +1171,11 @@
     [
      "eq",
      "starters[0].name_ko",
+     "라고 블랙렌치"
+    ],
+    [
+     "eq",
+     "starters[1].name_ko",
      "대흑마법사 게이킨"
     ],
     [
