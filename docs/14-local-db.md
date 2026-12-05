@@ -760,7 +760,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
   - creaturecache 1,699건 중 한글 1,684건. 우리 빈 NPC 이름을 채울 수 있는 것은 28건이다.
   - gameobjectcache 1,658건 중 한글 1,603건. 빈 오브젝트 이름 263건을 채울 수 있고, 우리 DB에 없는 id가 998건이다.
   - questcache 2,065건. 제목 필드 위치를 확정하지 않아 퀘스트 수치는 믿기 어렵다.
-  - 정책(`ko_fill_foreverdb_delta_only`)상 WDB는 forever-db보다 앞 순위라, 쓰게 되면 `ko_source='client-wdb'`로 덮어쓸 수 있다. 파서는 아직 만들지 않았다.
+  - 정책(`ko_fill_foreverdb_delta_only`)상 WDB는 forever-db보다 앞 순위다. NPC 이름은 41절의 `client_wdb` 가 개발자 PC 에서 학습해 `ko_source='client-wdb@<빌드>'`로 채운다. 배포 빌드는 캐시를 읽지 않는다. 오브젝트와 퀘스트 캐시는 읽지 않는다.
 
 - 클라이언트 DB2 로 채움(2026-12-04, 정책 `ko_fill_client_db2`): wago `Creature`(189행)·`GameObjects`(1,526행, 표지판 같은 고정 배치 오브젝트) koKR 이름을, 같은 id 의 영어 이름이 우리 `name_en`과 같을 때만 빈 칸(또는 forever-db 로 채운 값)에 쓴다. `[관찰]` NPC 87행(새로 12, forever-db 값 승격 75, 값은 모두 같음), 오브젝트 639행을 채웠고 영어가 달라 뺀 NPC 23행(예: Arctic Hare 대 Spotted Rabbit). 빈 칸은 NPC 4,884→4,872, 오브젝트 7,214→6,575. `ItemSearchName`은 빈 아이템을 더 채우지 못한다(0). 퀘스트 제목 표는 클라이언트 DB2 에 없다. 남은 forever-db koKR 후보는 모두 클래식 원천에도 있는 id 라 규칙상 쓰지 않는다.
 
@@ -1455,3 +1455,135 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
   "체인" 1회는 별 관측 위키 본문을 읽은 질문에서 나왔습니다.
   답 비용은 합계 $0.0264 입니다.
   문항 수가 적어 효과 크기는 판단할 수 없습니다.
+
+## 41. 클라이언트 캐시(WDB) NPC 한국어 이름 `client_wdb` (사용자 결정 2026-12-05)
+
+퀘스트 시작·완료 NPC 의 한국어 이름이 원천 어디에도 없을 때 포에버 클라이언트의 캐시에서 이름을 학습해 채웁니다.
+정책은 `override_policy.json` 의 `ko_fill_client_wdb`(fill_only)입니다.
+사용자 결정(`docs/24` D2): 게임 클라이언트 캐시(`creaturecache.wdb`)를 읽는 방식은 개발 과정에서 학습 방식으로 씁니다.
+배포 후에는 유지할 수 없는 방식입니다.
+
+### 41.1 학습 도구와 배포 경계
+- WDB 파싱은 개발자 PC 에서 이름을 모으는 학습 도구입니다.
+- 배포 빌드와 최종 사용자 PC 는 게임 캐시를 읽지 않습니다.
+학습 결과는 개인용 로컬 빌드의 DB 에만 일반 행으로 들어가고, 공개 데이터 팩에는 넣지 않습니다(41.5).
+- 캐시를 읽는 경로는 `build --npc-names` 하나입니다.
+전체 `build`, `build --wago`, `build --foreverdb` 는 사이드카만 적용합니다(`client_wdb.apply`, `client_wdb.reset`).
+- 이 경계는 시험으로 고정합니다(`test_client_wdb.BuildPathTest`: 전체 build 에서 `harvest` 나 캐시 파서가 불리면 실패).
+- 유지하기 어려운 이유 `[관찰]`:
+  - 형식 의존: 레코드 배치에 공개 문서가 없어 관찰로 맞춘 것입니다.
+  클라이언트 패치로 배치가 바뀌면 읽기가 깨질 수 있습니다.
+  - 비워지는 원천: 캐시는 게임이 받은 NPC 만 담고 패치나 정리 때 비워집니다(2026-12-05 기준 132건).
+  - 개인 범위: 사용자 PC 의 게임이 본 것만 쌓이므로 다른 PC 에서 같은 결과를 만들 수 없습니다.
+- 그래서 형식 의존이 없는 게임 안 수집(`data/db/collected/quest_titles_ko.json` 방식)이 더 안전한 길입니다.
+WDB 학습은 그것이 없는 동안 개발자 PC 에서만 씁니다.
+
+### 41.2 원천과 형식 `[관찰]`
+- 파일: `<게임>/Cache/WDB/koKR/creaturecache.wdb`(기본 `C:\World of Warcraft\_forever_`, `--game-root` 나 `WOWF_GAME_ROOT` 로 바꿈).
+읽기만 합니다.
+- 머리말 24바이트(`WMOB`, 빌드, 로케일 `RKok`, 레코드 크기, 판) 뒤에 `(id u32, 길이 u32, 내용)` 레코드가 이어집니다.
+- 내용의 오프셋 4(0부터)가 이름 길이(NUL 포함)이고 오프셋 15부터 이름입니다.
+배치는 실제 캐시 132건으로 맞춘 것이고 공개 문서 근거는 없습니다 `[미검증]`.
+- 이 규칙에 맞지 않는 레코드는 추측하지 않고 건너뛰어 `invalid` 로 셉니다.
+머리말이 `WMOB` 가 아니거나 로케일이 koKR 이 아니면 실패합니다.
+- 이름은 포에버 클라이언트가 그 id 로 받은 값입니다 `[관찰]`.
+영어 이름은 캐시에 없어서 대조하지 않습니다.
+
+### 41.3 이름 정책
+판정 순서는 NFC 정규화, 공백 구분자 접기, 앞뒤 공백 제거, 길이 검사, 글자 판정입니다(`client_wdb.clean_name`).
+NFD 로 들어온 한글도 NFC 로 바꾼 뒤 판정합니다.
+
+| 경우 | 처리 |
+|---|---|
+| 공백 구분자(Zs: 일반 공백, NBSP, U+3000 등) | 일반 공백 하나로 접어서 씀 |
+| 유니코드 범주 C*(Cc 제어문자, C1 포함, Cf 폭 없는 공백·BOM·소프트 하이픈, Cs, Co, Cn) 또는 줄·문단 구분자(Zl U+2028, Zp U+2029)가 있음 | 버림(`invalid`) |
+| 앞뒤 공백을 뺀 뒤 빈 값이거나 100자 초과 | 버림(`invalid`) |
+| 한글이 하나도 없음(예: `Generic Hunter Pet`) | 버림(`no_hangul`). 번역이 없는 영어 원문은 name_ko 를 NULL 로 두는 11.2절 규칙과 같습니다 |
+| 한글과 한글 아닌 글자(L* 범주: 라틴, 전각 라틴, 키릴 등)가 섞임(예: `MK-II 로봇`) | 클라이언트가 보여 주는 값 그대로 씀(`mixed` 로 셈). 숫자와 기호는 섞임으로 세지 않습니다 |
+| 그 밖의 한글 이름(한글 자모 포함) | 씀 |
+
+사이드카를 읽을 때도 같은 정책을 적용합니다.
+
+### 41.4 사이드카와 적용
+- `build --npc-names`: 캐시를 읽어 `data/db/collected/npc_names_ko.json` 에 누적하고(새 id 추가, 이름이 바뀌면 최신 값) 곧바로 DB 에 적용합니다.
+네트워크를 쓰지 않습니다.
+- 사이드카 형식: `{"_meta": {"source": "client-wdb", "build", "harvested_at", "locale"}, "names": {"<npcID>": {"name", "build", "seen"}}}`.
+- 사이드카 키는 ASCII 숫자만 받고 정수로 정규화합니다(`"0221471"` 은 221471).
+같은 id 가 두 번 나오면 처음 것만 쓰고 `duplicate_ids` 로 셉니다.
+전각 숫자, 위 첨자 숫자, 음수 키는 버립니다.
+`build` 가 정수가 아니면 NULL 로 둡니다.
+- 캐시가 비워져도 사이드카의 이름은 남습니다.
+같은 사이드카로 다시 빌드하면 같은 결과가 나옵니다.
+- 오류: 캐시 머리말이 다르거나 사이드카가 JSON 이 아니면 `build --npc-names` 는 `오류: …` 한 줄과 종료 코드 2로 끝납니다.
+이때 사이드카와 DB 는 바뀌지 않습니다.
+배포 경로(전체 build, `--wago`, `--foreverdb`)는 깨진 사이드카(JSON 이 아님, `names` 가 객체가 아님)를 건너뛰고 로그에 남깁니다.
+이때와 사이드카 파일이 없을 때는 이전 실행이 채운 행을 채우기 전 값으로 되돌립니다.
+적용 중 예외가 나도 build 는 멈추지 않고 `npc_names.error` 에 남긴 뒤 다음 단계로 갑니다(`build.apply_npc_names`).
+적용은 한 트랜잭션이라 실패하면 그 단계 전 상태로 남습니다.
+- 적용 순서는 wago 클라이언트 DB2 채움(`ko_fill_client_db2`)과 forever-db 채움 다음, `OV.apply_sync` 앞입니다.
+- 실제 우선순위:
+  1. QuestieDB l10n 과 wago 값은 그대로 둡니다.
+  다르면 `meta.client_wdb_report` 의 `disagree` 로만 셉니다.
+  2. 사이드카 이름이 빈 칸과 forever-db 로 채운 행을 채웁니다.
+  3. forever-db 값은 사이드카가 이름을 주지 않는 행에만 남습니다.
+- 그래서 게임에서 그 NPC 를 다시 보기 전까지는 사이드카 이름이 더 새로운 forever-db 값보다 우선합니다.
+- 다시 적용할 때는 이전 실행이 채운 행을 먼저 채우기 전 값으로 되돌린 뒤 다시 판단합니다(wago, forever-db 단계와 같은 방식).
+사이드카에서 지운 id 는 원래 값으로 돌아갑니다.
+- 채우기 전 값은 표 `client_wdb_prev(npc_id, name_ko, ko_source)` 와 `value_fills.source`(`… (이전 foreverdb@…: 값)`)에 남고, `meta.client_wdb_report` 의 `replaced_sample` 에도 남습니다.
+다시 실행해도 같은 기록이 유지됩니다.
+- 채운 행은 `ko_source='client-wdb@<캐시 빌드>'`, `value_fills(policy_id='ko_fill_client_wdb')`, `names_ko` 에도 반영합니다.
+- 실행 경로: `build --wago` 와 `build --foreverdb` 는 자기 채움 전에 `client_wdb.reset` 으로 사이드카 채움을 되돌리고, 자기 채움 뒤에 다시 적용합니다.
+그래서 세 경로의 NPC 이름 결과가 전체 build 와 같습니다 `[관찰]`(2026-12-05: 전체 build, `--foreverdb`, `--wago`, `--npc-names` 를 차례로 돌려 `npcs(id, name_ko, ko_source)` 와 `value_fills` 해시가 같음).
+
+### 41.5 공개 데이터 팩에서 거를 것
+공개 데이터 팩(`docs/33` R3)은 `docs/25` 6절에 따라 사용자 PC 의 학습·수집값을 넣지 않으므로 아래를 걸러야 합니다.
+지금 생성기에는 거르는 단계가 없습니다.
+- `npcs` 에서 `ko_source LIKE 'client-wdb@%'` 인 행의 `name_ko`, `ko_source`(`client_wdb_prev` 의 값으로 되돌리거나 NULL).
+- `names_ko` 에서 같은 NPC id 의 `name_ko`.
+- `value_fills` 에서 `policy_id='ko_fill_client_wdb'` 인 행.
+- 표 `client_wdb_prev` 와 `meta.client_wdb_report`.
+- 애드온 데이터 `dev/WowfAskData*/Data_*.lua`(`build.addon_rows_db` 가 `npcs`, `names_ko` 에서 만듦).
+- 퀘스트 제목 사이드카(`quest_titles_ko` 표와 그 값으로 바뀐 `quests.name_ko`, `names_ko`)도 같은 이유로 거릅니다.
+
+### 41.6 현재 데이터 `[관찰]` (2026-12-05, 메인 DB 복사본에 적용)
+| 항목 | 값 |
+|---|---|
+| 캐시 레코드 / 규칙 불일치 / 한글 없음 | 132 / 0 / 1(165189 `Generic Hunter Pet`) |
+| 채운 NPC 행 / 새로 채운 행 / forever-db 값을 바꾼 행 | 19 / 6 / 1 |
+| QuestieDB l10n 값과 다름(덮어쓰지 않음) | 2 |
+| `npcs.name_ko` NULL | 4,872 → 4,866 |
+| 퀘스트 시작·완료 NPC 의 빈 한국어 이름 | 29 → 28 |
+
+- 예: 221471 Field Captain Palandar → 야전 지휘관 팔란다르(그늘숲 임무 I~XVIII 81730~81747 의 시작·완료 NPC).
+- forever-db 값을 바꾼 행: 264850(영어 `Unknown`) 무엇인가 → 매.
+교차 검증 `foreverdb_npc_name_ko` 경고가 이 1건만큼 늘어납니다.
+
+### 41.7 포에버 차이 메모 후보(`forever_note`, DB 는 바꾸지 않음)
+클래식 번역(QuestieDB l10n)과 포에버 클라이언트 캐시가 다른 NPC 입니다.
+위키의 포에버 차이 메모(35절) 후보로 남깁니다.
+
+| NPC | 영어(DB) | DB(QuestieDB l10n) | 포에버 클라이언트 캐시 | 메모 |
+|---|---|---|---|---|
+| 1860 | Voidwalker | 보이드워커 | 공허방랑자 | 같은 대상의 번역어가 다릅니다 `[관찰]` |
+| 7559 | Spotted Rabbit | 점박이토끼 | 북극 토끼 | 포에버에서 같은 id 가 다른 NPC 일 수 있습니다(25절의 wago `Creature` 영어도 Arctic Hare) `[미검증]` |
+
+### 41.8 회귀 지표
+- `python -X utf8 tools/wowf_db/name_coverage.py` 의 `quest_npc` 줄이 퀘스트 시작·완료 NPC 의 채움률과 빈 id 목록(`--json` 의 `missing_ids`)입니다.
+- 캐시가 없는 PC 에서도 빌드가 돌아야 하므로 `check` 에 기준값을 두지 않습니다.
+이 지표를 빌드 전후로 비교합니다.
+
+### 41.9 시험
+`tools/wowf_db/test_client_wdb.py`:
+- 합성 캐시: 이름 추출, 머리말 오류, 길이 불일치, 이름 정책(C*, 한글 없음, 섞인 이름).
+- 사이드카: 누적(캐시가 비워져도 유지), 채움 규칙(빈 칸, forever-db 승격, l10n 과 wago 보존, 다름 집계), 다시 실행해도 같은 결과와 이전 값 기록, 지운 id 의 원래 값 복원과 `npcs`·`value_fills` 일치, `reset`.
+- 경로: 전체 build 가 캐시를 읽지 않음, `--npc-names` 만 읽음, CLI 오류가 짧은 메시지와 종료 코드 2이고 사이드카와 DB 가 그대로임, 깨진 사이드카나 적용 예외에도 이후 단계가 돎, `--wago`·`--foreverdb` 가 reset → 자기 채움 → 사이드카 적용 순서임.
+- 사이드카: 키 정규화(앞 0, 전각·위 첨자 숫자, 중복 id), `names` 가 객체가 아님, 파일이 없을 때 이전 채움 되돌림.
+- 실제 캐시(`RealCacheTest`): 캐시(`WOWF_WDB_CACHE` 또는 게임 폴더)와 실제 DB(`WOWF_REAL_DB` 또는 `data/db/local.sqlite`)가 있을 때만 돕니다.
+읽기 전용으로 캐시 이름과 DB 한국어 이름이 95% 이상 같은지 봅니다.
+이 단계가 채운 행(`client-wdb@…`)은 채우기 전 값(`client_wdb_prev`)과 비교합니다.
+
+### 41.10 한계 `[미검증]`
+- 퀘스트 시작·완료 NPC 의 빈 이름 28개는 개발자가 게임에서 그 NPC 를 본 뒤 `build --npc-names` 를 다시 돌려야 채워집니다.
+- 오브젝트 캐시(`gameobjectcache.wdb`)와 퀘스트 캐시(`questcache.wdb`)는 형식을 확인하지 않아 읽지 않습니다.
+- `client_wdb_prev` 에 남은 forever-db 값은 채운 시점의 판입니다.
+`build --foreverdb` 나 전체 build 가 forever-db 값을 다시 판단합니다.
