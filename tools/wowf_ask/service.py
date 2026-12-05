@@ -75,6 +75,7 @@ except ImportError:  # pragma: no cover
         return []
 
 REPO = HERE.parent.parent
+INFO_PATH_MAX = 400   # 슬롯 레코드의 ipath/dbpath 길이 상한(UTF-8 바이트, 애드온 cleanPath 의 string.len 과 같은 단위, docs/11 41절)
 DEFAULT_GAME_ROOT = r"C:\World of Warcraft\_forever_"
 MARKER = "WFA|1|"
 KINDS = ("HELLO", "Q", "GIVEUP", "PUMP", "RESET", "NAMES", "STATE", "RPC", "THREAD", "CP", "QT", "QS", "PERSONA")   # CP/QT/QS: 계약 27
@@ -1371,10 +1372,13 @@ class AskService:
                  wiki_mcp: dict | None = None, lexicon=None, grounding_slot: bool = False,
                  threads: "memory.ThreadStore | None" = None, retention: "retention_mod.Retention | None" = None,
                  collect: "collect_mod.CollectManager | None" = None, cache_epoch: str | None = None,
-                 records: "qhistory.RecordFile | None" = None, persona: "persona_mod.PersonaStore | None" = None):
+                 records: "qhistory.RecordFile | None" = None, persona: "persona_mod.PersonaStore | None" = None,
+                 info_paths: dict | None = None):
         # 페르소나(docs/11 38절): 백엔드 저장소 하나가 유일한 원천이다. 대시보드 API 와 게임의 PERSONA 프레임이 같은 setter 를 쓴다
         self.persona = persona if persona is not None else persona_mod.PersonaStore(None)
-        slots.decorate = self._persona_echo
+        # 설치 탭(docs/11 41절): 서비스 코드 위치(ipath)와 서비스가 연 local.sqlite(dbpath)를 슬롯 레코드에만 실어 게임 UI 에 보여 준다. None 이면 싣지 않는다
+        self.info_paths = info_paths
+        slots.decorate = self._decorate
         self.cache_epoch = cache_epoch      # None 이면 지문 검사를 하지 않는다(시험, 구버전 호환)
         # 계약 27: 퀘스트 제목 수집(없으면 CP/QT/QS 프레임을 무시)
         self.collect = collect
@@ -1972,6 +1976,28 @@ class AskService:
             return 500, {"error": "persona_save_failed", **v.reject_view()}
         self._say("PERSONA 초기화(대시보드)")
         return 200, self.persona.view()
+
+    def _decorate(self, record: dict) -> dict:
+        return self._paths_echo(self._persona_echo(record))
+
+    def _paths_echo(self, record: dict) -> dict:
+        """끝난 질의 레코드(ok/error)와 수집 확인 응답(idle/collect)에 설치 경로 둘을 싣는다(애드온 설치 탭, 제거할 때 지울 곳 안내).
+        슬롯 파일에만 간다: 로그, 대시보드 상태 API, queries.jsonl, 모델 입력에는 들어가지 않는다(write_window 가 쓰기 직전에만 적용).
+        경로가 없거나 PATH_MAX 자를 넘으면 그 필드는 싣지 않는다(잘라서 틀린 경로를 보이지 않는다)."""
+        ip = self.info_paths
+        if not ip or record.get("status") not in ("ok", "error", "idle", "collect"):
+            return record
+        out = dict(record)
+        for k in ("ipath", "dbpath"):
+            v = ip.get(k)
+            if isinstance(v, str) and v:
+                try:
+                    n = len(v.encode("utf-8"))
+                except UnicodeEncodeError:   # 짝 없는 surrogate 같은 경로: 슬롯 쓰기 전체를 깨뜨리지 않게 그 필드만 뺀다
+                    continue
+                if n <= INFO_PATH_MAX:
+                    out[k] = v
+        return out
 
     def _persona_echo(self, record: dict) -> dict:
         """끝난 레코드(ok/error)에 현재 페르소나 값과 마지막 거부 사유를 싣는다(애드온이 거울로 쓴다). 슬롯 파일에만 간다."""
@@ -3342,7 +3368,9 @@ def main(argv=None) -> int:
                      grounding_slot=a.grounding_slot, threads=threads,
                      cache_epoch=compute_cache_epoch(repo, db_path if not a.no_local else None),
                      records=None if a.no_query_records else qhistory.RecordFile(repo / "data" / "ask" / "queries.jsonl"),
-                     persona=persona_mod.PersonaStore(_resolve(a.persona, repo)))
+                     persona=persona_mod.PersonaStore(_resolve(a.persona, repo)),
+                     info_paths={"ipath": str(Path(repo).resolve()),
+                                 "dbpath": str(Path(db_path).resolve()) if local is not None else None})
     svc.retention = retention_mod.Retention(
         threads=threads, cache=svc.cache, rpc_cache=svc.rpc.cache if svc.rpc is not None else None,
         profiles_dir=repo / "data" / "ask" / "profiles", history_path=repo / "data" / "ask" / "history.jsonl",

@@ -107,6 +107,8 @@ python -X utf8 tools\wowf_ask\service.py --game-root "C:\World of Warcraft\_fore
 python -X utf8 tools\wowf_ask\service.py --no-claude --fake-delay 3          # claude 없이 가짜 응답으로 확인
 ```
 
+게임 안 설정 창의 `설치` 탭(`/wask 설정 설치`)에도 같은 안내(uv 설치 방법, 서비스 연결 상태와 설치·DB 경로)가 있다. uv로 한 번에 설치하는 방식(`uv tool install`, `wask`)과 바탕화면 바로가기는 아직 준비 중이라 위 절차가 현재 방법이다. 새 TOC 파일이 있는 업데이트는 클라이언트를 완전히 다시 시작해야 로드된다(`/reload`로는 새 파일이 로드되지 않는다).
+
 게임은 Battle.net에서 실행하고, 월드에서 `/wask`로 창을 연다. 옵션 전체는 [`tools/wowf_ask/README.md`](tools/wowf_ask/README.md), 애드온 동작은 [`dev/WowfAsk/README.md`](dev/WowfAsk/README.md)에 있다.
 
 ## 테스트

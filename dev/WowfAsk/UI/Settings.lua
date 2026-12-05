@@ -1,9 +1,11 @@
--- WowfAsk UI/Settings: 설정 창. 탭 5개: 기본 / 페르소나 / 연동 / 기억 / 라이선스. 창 하나(U.settings)에 탭 버튼 줄과 탭별 본문 프레임이 들어 있고, 한 번에 한 탭만 보인다.
+-- WowfAsk UI/Settings: 설정 창. 탭 7개: 기본 / 페르소나 / 연동 / 기억 / 라이선스 / 정보 / 설치. 창 하나(U.settings)에 탭 버튼 줄과 탭별 본문 프레임이 들어 있고, 한 번에 한 탭만 보인다.
 --   기본: 구역 목록(A.SettingsBasicSections)을 위에서 아래로 쌓는다. 지금은 '테마'(종족 색)와 '글꼴'. 새 구역은 목록에 { build, refresh } 를 하나 더하면 붙는다.
 --   페르소나: 연결 구멍 U.buildPersonaTab(parent) 하나. 함수가 없으면 안내 한 줄만 보인다.
 --   연동: 갓존슨, Questie, Leatrix Maps 체크박스. 켜기/끄기는 슬래시(/wask gj|questie|leatrix on|off)와 같은 저장소·함수(A.Integrations.SetEnabled/Enabled)를 쓴다(단일 진실).
 --   기억: UI/Memory.lua 가 본문을 채운다. 기억 탭은 이 창의 탭으로만 열린다(`/wask 설정 기억`).
 --   라이선스: UI/License.lua 가 본문(읽기 전용 목록)을 채운다. 항목은 Core/LicenseData.lua(생성 파일).
+--   정보: U.buildInfoTab(parent) (UI/InfoTab.lua). 이름, 버전, 개발자, 저장소, CurseForge. 값은 Core/Info.lua. 함수가 없거나 오류면 안내 한 줄.
+--   설치: U.buildGuideTab(parent) (UI/GuideTab.lua). 서비스 연결 상태와 경로, uv 설치 가이드. 함수가 없거나 오류면 안내 한 줄.
 -- 애드온이 없거나 꺼져 있어도 미리 설정할 수 있고, 나중에 애드온이 켜지면 그 설정이 적용된다.
 -- 보호 프레임이 아니므로 전투 중에도 열 수 있다. 외부 호출(감지)은 어댑터 안에서 pcall 로 격리된다.
 local A = WowfAsk
@@ -13,7 +15,8 @@ local call, makeText, makeFrame, backdrop, makeButton, show, FONT, FONT_SMALL, H
 local PAD, C = K.PAD, K.C
 
 local PW = 540                  -- 창 폭
-local TAB_TOP, TAB_BTN_W, TAB_BTN_H, TAB_GAP = 6, 96, 24, 6   -- 탭 버튼 줄: 위 여백, 버튼 크기, 간격
+-- 탭 버튼 줄: 위 여백, 버튼 크기, 간격. 탭 7개가 한 줄에 들어가야 한다: 12 + 7 x 70 + 6 x 4 = 526 <= 창 폭 540 - 12(오른쪽 여백)
+local TAB_TOP, TAB_BTN_W, TAB_BTN_H, TAB_GAP = 6, 70, 24, 4
 local TAB_H = 36                -- 탭 줄이 차지하는 높이(본문은 이 아래). 선택 표시 줄(3px)이 버튼 바로 아래에 들어간다
 local FOOT_H = 36               -- 본문 맨 아래 닫기 버튼 줄
 local SET_ROW_H = 62            -- 연동 행: 이름 줄 + 설명 최대 2줄(y-26 부터 32px)
@@ -281,6 +284,32 @@ local function buildLicense(body)
   return TAB_FALLBACK_H
 end
 
+-- 정보, 설치 탭: 연결 함수 U[name](parent)를 전용 상자(host)에 만든다. 함수가 없거나 오류면 상자를 숨기고(오류는 보고) 안내 한 줄만 보인다.
+-- 연결 함수는 내용 높이(닫기 줄 제외)를 돌려준다(상한 PERSONA_MAX_H).
+local function buildHooked(body, name, fallbackText)
+  local host = makeFrame("Frame", nil, body, {})
+  call(host, "SetPoint", "TOPLEFT", body, "TOPLEFT", 0, 0)
+  call(host, "SetSize", PW, PERSONA_MAX_H)
+  if type(U[name]) == "function" then
+    local ok, ret = pcall(U[name], host)
+    if ok and type(ret) == "number" and ret == ret and ret > 0 then
+      local h = math.min(ret, PERSONA_MAX_H)
+      call(host, "SetSize", PW, h)
+      return h + FOOT_H
+    end
+    if not ok then A.ReportError(ret) end
+  end
+  call(host, "Hide")
+  U.infoRows, U.guideBody = nil, nil   -- 반쯤 만들어졌어도 새로고침이 건드리지 않게
+  local t = makeText(body, FONT_SMALL, "dim")
+  call(t, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -10)
+  call(t, "SetText", fallbackText)
+  return TAB_FALLBACK_H
+end
+
+local function buildInfo(body) return buildHooked(body, "buildInfoTab", "정보를 불러오지 못했습니다. README.md 에서 확인하세요.") end
+local function buildGuide(body) return buildHooked(body, "buildGuideTab", "설치 안내를 불러오지 못했습니다. README.md 의 설치와 실행을 보세요.") end
+
 ---------------------------------------------------------------------------
 -- 탭 목록 (순서 = 화면 순서). build(body) -> 본문 높이(닫기 줄 포함), refresh()
 ---------------------------------------------------------------------------
@@ -290,12 +319,15 @@ local TAB_SPECS = {
   { id = "integrations", label = "연동", build = buildIntegrations, refresh = refreshIntegrations },
   { id = "memory", label = "기억", build = function(body) return A.BuildMemoryTab(body) end, refresh = function() A.RefreshMemory() end },
   { id = "license", label = "라이선스", build = buildLicense, refresh = function() A.RefreshLicense() end },
+  { id = "info", label = "정보", build = buildInfo, refresh = function() if type(U.refreshInfoTab) == "function" then U.refreshInfoTab() end end },
+  { id = "guide", label = "설치", build = buildGuide, refresh = function() if type(U.refreshGuideTab) == "function" then U.refreshGuideTab() end end },
 }
 
 -- 슬래시 인자(한글 이름, 영문 id) -> 탭 id. 모르면 nil
 local TAB_ALIAS = { ["기본"] = "basic", basic = "basic", ["페르소나"] = "persona", persona = "persona",
   ["연동"] = "integrations", integrations = "integrations", ["기억"] = "memory", memory = "memory",
-  ["라이선스"] = "license", ["라이센스"] = "license", license = "license", licenses = "license" }
+  ["라이선스"] = "license", ["라이센스"] = "license", license = "license", licenses = "license",
+  ["정보"] = "info", info = "info", ["설치"] = "guide", ["가이드"] = "guide", ["설치가이드"] = "guide", install = "guide", guide = "guide" }
 function A.SettingsTabId(s)
   return TAB_ALIAS[string.lower(tostring(s or ""))]
 end

@@ -21,31 +21,8 @@ local function entries() return type(A.LICENSES) == "table" and A.LICENSES or {}
 
 local function maxOffset() return math.max(0, #entries() - LIC_ROWS) end
 
--- 읽기 전용 입력칸: 글자를 고쳐도 되돌린다(복사는 된다). 눌러서 포커스를 받으면 전체 선택
-local function lockEdit(eb)
-  call(eb, "SetAutoFocus", false)
-  call(eb, "SetMaxLetters", 200)
-  K.setFont(eb, FONT_SMALL, "ChatFontNormal")
-  call(eb, "SetScript", "OnTextChanged", function(self, user)
-    if user and not self.waBusy and self.waText then
-      self.waBusy = true
-      call(self, "SetText", self.waText)
-      self.waBusy = false
-      call(self, "HighlightText")
-    end
-  end)
-  call(eb, "SetScript", "OnEditFocusGained", function(self) call(self, "HighlightText") end)
-  call(eb, "SetScript", "OnEscapePressed", function(self) call(self, "ClearFocus") end)
-  call(eb, "SetScript", "OnEnterPressed", function(self) call(self, "ClearFocus") end)
-end
-
-local function setSrc(eb, s)
-  eb.waText = s
-  eb.waBusy = true
-  call(eb, "SetText", s)
-  eb.waBusy = false
-  call(eb, "SetCursorPosition", 0)
-end
+-- 읽기 전용 입력칸은 UI/Kit.lua 의 K.lockEdit / K.setLocked 를 쓴다(정보, 설치 가이드 탭과 같은 부품)
+local lockEdit, setSrc = K.lockEdit, K.setLocked
 
 local function showTip(row)
   local e = row.waEntry

@@ -119,6 +119,47 @@ function A.SlotsLeft()
 end
 
 ---------------------------------------------------------------------------
+-- 서비스 연결 판정 (설치 탭, 계약 41절). 새 신호를 만들지 않고 이미 있는 것만 쓴다:
+--   이 질의의 슬롯 레코드(하트비트, 진행, 답)나 제목 수집 확인(CP)의 응답 레코드를 읽으면 서비스가 살아 있다(A.NoteService).
+--   무활동 한도(A.IDLE_LIMIT_SEC)로 끝난 질의는 응답 없음(S.svcFail). 가장 최근 사건이 이긴다.
+-- 서비스가 슬롯 레코드에 실어 보내는 선택 필드 ipath(설치 경로), dbpath(DB 경로)는 이 세션의 메모리(S.svc)에만 둔다. SavedVariables 에 저장하지 않는다.
+---------------------------------------------------------------------------
+local PATH_MAX = 400
+local function cleanPath(v)
+  if type(v) ~= "string" or v == "" or string.len(v) > PATH_MAX then return nil end
+  if string.find(v, "[%z\1-\31\127]") then return nil end
+  return v
+end
+
+-- 설치 탭이 열려 있으면 상태가 바뀐 때만 다시 그린다(레코드마다 다시 그리면 입력칸의 선택이 풀린다)
+local function guideRefresh() if type(A.RefreshGuide) == "function" then pcall(A.RefreshGuide) end end
+
+function A.NoteService(rec)
+  if type(rec) ~= "table" then return end
+  local was, old = A.ServiceConn()
+  local oldIp = old and old.ipath   -- old 는 S.svc 자체라 갱신 전에 값을 복사해 둔다
+  local svc = S.svc or {}
+  svc.at = A.Epoch()
+  local ip = cleanPath(rec.ipath)
+  if ip then svc.ipath, svc.dbpath = ip, cleanPath(rec.dbpath) end
+  S.svc = svc
+  if was ~= "connected" or oldIp ~= svc.ipath then guideRefresh() end
+end
+
+local function noteNoResponse()
+  S.svcFail = A.Epoch()
+  guideRefresh()
+end
+
+-- 반환: "connected" | "down" | "checking", 연결됨일 때 { at, ipath, dbpath }
+function A.ServiceConn()
+  local svc, fail = S.svc, S.svcFail
+  if svc and (not fail or svc.at >= fail) then return "connected", svc end
+  if fail then return "down", nil end
+  return "checking", nil
+end
+
+---------------------------------------------------------------------------
 -- 플레이어 정보 (캐릭터명 API 는 쓰지 않는다)
 ---------------------------------------------------------------------------
 local function second(ok, a, b) if ok then return b end return nil end
@@ -555,7 +596,7 @@ poll = function(q)
   q.lastSlot = n
   local rec, loaded, reason = A.LoadSlot(n)
   q.lastReason = reason
-  if rec and rec.qid == q.qid then noteActivity(q, rec) end
+  if rec and rec.qid == q.qid then noteActivity(q, rec); A.NoteService(rec) end
   -- 중간 답 (20.3): 표시하고 계속 폴링
   if rec and rec.qid == q.qid and rec.status == "part" then
     if type(rec.want) == "table" and type(A.HandleWant) == "function" and not q.wantDone then
@@ -623,6 +664,7 @@ poll = function(q)
     return finish("timeout", "시간 초과", "timeout")
   end
   if now - (q.lastAct or q.t0) >= A.IDLE_LIMIT_SEC - 0.05 then
+    noteNoResponse()
     if (q.shownN or 0) > 0 then return partTimeout(q, "idle") end
     return finish("idle", A.IDLE_TEXT, "idle")
   end

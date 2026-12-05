@@ -293,6 +293,33 @@ local function setBtnText(b, text)
 end
 
 
+-- 읽기 전용 복사용 입력칸(라이선스 출처, 정보와 설치 가이드의 주소·명령·경로): 글자를 고쳐도 setLocked 로 넣은 문구로 되돌린다(복사는 된다).
+-- 눌러서 포커스를 받으면 전체 선택(Ctrl+C), ESC 와 Enter 는 포커스만 푼다. maxLetters 기본 200.
+local function lockEdit(eb, maxLetters)
+  call(eb, "SetAutoFocus", false)
+  call(eb, "SetMaxLetters", maxLetters or 200)
+  setFont(eb, FONT_SMALL, "ChatFontNormal")
+  call(eb, "SetScript", "OnTextChanged", function(self, user)
+    if user and not self.waBusy and self.waText then
+      self.waBusy = true
+      call(self, "SetText", self.waText)
+      self.waBusy = false
+      call(self, "HighlightText")
+    end
+  end)
+  call(eb, "SetScript", "OnEditFocusGained", function(self) call(self, "HighlightText") end)
+  call(eb, "SetScript", "OnEscapePressed", function(self) call(self, "ClearFocus") end)
+  call(eb, "SetScript", "OnEnterPressed", function(self) call(self, "ClearFocus") end)
+end
+
+local function setLocked(eb, s)
+  eb.waText = s
+  eb.waBusy = true
+  call(eb, "SetText", s)
+  eb.waBusy = false
+  call(eb, "SetCursorPosition", 0)
+end
+
 -- 다른 UI 파일이 가져다 쓰는 공용 도구와 상수
 U.kit = {
   call = call,
@@ -313,6 +340,8 @@ U.kit = {
   ago = ago,
   dot = dot,
   setBtnText = setBtnText,
+  lockEdit = lockEdit,
+  setLocked = setLocked,
   FONT = FONT,
   FONT_TITLE = FONT_TITLE,
   FONT_SMALL = FONT_SMALL,
