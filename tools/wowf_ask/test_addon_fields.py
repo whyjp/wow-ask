@@ -191,6 +191,24 @@ class AddonFieldsTest(unittest.TestCase):
         self.assertIn('ds = "QuestieDB@08d2eaa"', early)
         self.assertIn("alt = {", early)
 
+    def test_refs_log_env(self):
+        """WASK_REFS_LOG=1 이면 슬롯 refs 요약 한 줄을 로그에 남긴다(이름 값 없음). 기본은 꺼짐."""
+        import os
+        self.e.svc._recs["t9"] = {"locale": "koKR"}
+        n0 = len(self.e.out)
+        self.e.svc._slot_refs([{"k": "g", "id": 240, "n": "Marshal Dughan"}], "t9")
+        self.assertFalse(any(x.startswith("refs q=") or " refs q=" in x for x in self.e.out[n0:]))
+        os.environ["WASK_REFS_LOG"] = "1"
+        self.addCleanup(os.environ.pop, "WASK_REFS_LOG", None)
+        self.e.svc._slot_refs([{"k": "g", "id": 240, "n": "Marshal Dughan"}, {"k": "q", "id": 526, "n": "x"}], "t9")
+        line = next(x for x in self.e.out[n0:] if "refs q=t9" in x)
+        self.assertIn("n=2", line)
+        self.assertIn("g240 ko- lk", line)
+        self.assertIn("ds", line)
+        self.assertIn("st(lk,ds,dx)", line)
+        self.assertNotIn("치안대장", line)        # 이름 값은 싣지 않는다
+        self.assertNotIn("42.1", line)
+
     def slot_text(self, n):
         return (self.e.store.root / f"WowfAskSlot{n:03d}" / "Data.lua").read_text(encoding="utf-8")
 

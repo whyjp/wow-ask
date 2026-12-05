@@ -582,6 +582,26 @@ def apply_locale(res: dict, locale: str, names: dict, meta: dict | None) -> dict
     return refill_ko(res, names, meta) if locale == "koKR" else strip_ko(res)
 
 
+def refs_summary(refs: list, qid=None) -> str:
+    """슬롯 refs 진단 한 줄(WASK_REFS_LOG=1): 질의 ID, 개수, 직렬화 바이트, ref 마다 종류·id 와 필드 유무(값 길이).
+    이름·좌표 값과 대화 원문은 싣지 않는다. 예: refs q=K7R4XQ-001 n=2 bytes=310 | g197 ko lk- ds17 dx17 st- | q7 ko ds17 st(ds,dx) alt0"""
+    def ln(v):
+        return str(len(str(v))) if v not in (None, "") else "-"
+    parts = []
+    for r in refs or []:
+        if not isinstance(r, dict):
+            continue
+        st = r.get("st") if isinstance(r.get("st"), dict) else None
+        f = [f"{r.get('k')}{r.get('id')}", "ko" if r.get("ko") else "ko-", f"lk{ln(r.get('lk'))}", f"ds{ln(r.get('ds'))}",
+             f"dx{ln(r.get('dx'))}", "xy" if r.get("x") is not None else "xy-"]
+        if r.get("k") == "q":
+            f.append("st(" + ",".join(k for k in ("lk", "ds", "dx") if st and st.get(k)) + ")" if st else "st-")
+            f.append(f"alt{len(r.get('alt') or [])}")
+        parts.append(" ".join(f))
+    size = len(json.dumps(refs or [], ensure_ascii=False).encode("utf-8"))
+    return f"refs q={qid} n={len(parts)} bytes={size} | " + " | ".join(parts)
+
+
 def _same_point(r: dict, le: dict) -> bool:
     """ref 좌표가 로컬 엔티티 좌표와 같은가(지도 같고 x, y 가 소수 첫째 자리까지 같음)."""
     try:
@@ -2983,7 +3003,10 @@ class AskService:
         슬롯 레코드를 쓰는 모든 경로(줄 먼저 쓰기 _on_lines, _finish, 누적 답, _write_part, 진행 factrefs)가 이것을 부른다."""
         out = [{a: b for a, b in r.items() if a not in ("ip", "hp", "src")} for r in (refs or [])[:REFS_MAX]
                if isinstance(r, dict)]
-        return self._addon_fields(out, qid)
+        out = self._addon_fields(out, qid)
+        if os.environ.get("WASK_REFS_LOG") == "1":   # 진단(기본 꺼짐): 이름·대화 원문 없이 필드 유무와 길이만
+            self._say(refs_summary(out, qid), level="info")
+        return out
 
     def _addon_fields(self, refs: list, qid=None) -> list:
         """슬롯에 쓰기 직전 마지막 보강(로컬 DB 값의 애드온 전달, docs/11 19.4). 빈 칸만 채운다. 모든 출력 경로(새 답,
