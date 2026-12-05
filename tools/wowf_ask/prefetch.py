@@ -48,7 +48,7 @@ _KEEP_NULL = {"trainer_fee"}
 # 탈것 비용 질문 중 평판 할인을 묻는 질문(블록에 평판 할인 표 rep_discount 를 남긴다)
 _DISCOUNT_WORD = re.compile(r"할인|평판|우호|확고|discount|reputation", re.I)
 # 위키 태그 중 주제어가 아닌 일반 낱말
-_GENERIC_TAGS = {"퀘스트 체인", "얼라이언스", "호드", "faq", "FAQ", "경험치 버프", "검색어"}
+_GENERIC_TAGS = {"퀘스트 체인", "연퀘", "얼라이언스", "호드", "faq", "FAQ", "경험치 버프", "검색어"}
 _QUEST_WORD = re.compile(r"퀘스트|퀘|임무")
 _SPELL_WORD = re.compile(r"기술|주문|랭크|배우|배워|습득|특성")
 _TALENT_WORD = re.compile(r"특성|포인트|빌드|트리")
