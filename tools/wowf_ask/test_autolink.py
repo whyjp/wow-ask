@@ -445,5 +445,54 @@ class ExtraRealDbTest(unittest.TestCase):
         self.assertNotIn("g:13476", st)                                                    # 반대 진영 판매 NPC
 
 
+CATALOG_MOUNT = {"source": "QuestieDB@e185058", "kind": "catalog_mount", "viewer_faction": "Alliance", "count": 2,
+                 "mounts": [{"id": 18241, "name_ko": "검은 전투군마 마구", "name_en": "Black War Steed Bridle", "quality": 4,
+                             "required_level": 40, "price_text": "100골드",
+                             "sold_by": [{"id": 12783, "name_ko": "부관 칼터", "faction": "both"}]},
+                            {"id": 1041, "name_ko": "검은 늑대 뿔피리", "name_en": "Horn of the Black Wolf", "quality": 3,
+                             "required_level": 40, "price_text": "20골드"}],
+                 "riding": {"trainers": [{"kind": "npc", "id": 4732, "name_ko": "랜들 헌터"}]}}
+
+
+class CatalogMountHarvestTest(unittest.TestCase):
+    """local_catalog(mount) 의 mounts[] 행과 sold_by[] 는 kind 가 없다. 수집하지 못하면 모델이 쓴 {i:ID} {g:ID} 가
+    확인되지 않은 ID 로 지워져 '판매 NPC는입니다. 마구는이며' 처럼 이름이 빈다(질의 DY3Q7K-001)."""
+
+    def test_rows_and_vendors_harvested(self):
+        st = {}
+        al.harvest_local(json.dumps(CATALOG_MOUNT, ensure_ascii=False), st)
+        self.assertEqual((st["i:18241"]["ko"], st["i:18241"]["n"]), ("검은 전투군마 마구", "Black War Steed Bridle"))
+        self.assertEqual(st["g:12783"]["ko"], "부관 칼터")
+        self.assertIn("i:1041", st)
+        self.assertIn("g:4732", st)                       # 기존: kind 가 있는 타기 교관
+        self.assertNotIn("lv", st["i:18241"])             # required_level 은 아이템 레벨이 아니다
+
+    def test_tokens_survive_finalize(self):
+        import claude_runner as cr
+        st = {}
+        al.harvest_local(json.dumps(CATALOG_MOUNT, ensure_ascii=False), st)
+        r = cr.finalize_refs({"lines": ["[구매 조건] 판매 NPC는 {g:12783}입니다. 마구는 {i:18241}이며 가격은 100골드입니다."],
+                              "entities": st})
+        self.assertEqual(r["lines"], ["[구매 조건] 판매 NPC는 {g:12783}입니다. 마구는 {i:18241}이며 가격은 100골드입니다."])
+        self.assertEqual({(x["k"], x["id"]) for x in r["refs"]}, {("g", 12783), ("i", 18241)})
+
+    def test_harvest_result_dispatch(self):
+        import claude_runner as cr
+        st = {}
+        cr.harvest_result("mcp__wowlocal__local_catalog", json.dumps(CATALOG_MOUNT, ensure_ascii=False), st)
+        self.assertIn("g:12783", st)
+        cr.harvest_result("mcp__wowfstate__player_state", "not json", st)       # 깨진 본문은 무시
+        cr.harvest_result(None, None, st)
+
+
+class KoNameTokenTest(unittest.TestCase):
+    def test_korean_name_token_resolves_to_known_entity(self):
+        """모델이 한글 이름 토큰({g:여군주 카트라나 프레스톨})을 써도 이미 아는 엔티티면 원격 조회 없이 같은 ID 로 확정한다."""
+        import claude_runner as cr
+        st = harvested()
+        r = cr.finalize_refs({"lines": ["끝내는 NPC는 {g:발굴조사단장 스톰파이크}입니다."], "entities": st})
+        self.assertEqual(r["lines"], ["끝내는 NPC는 {g:1356}입니다."])
+
+
 if __name__ == "__main__":
     unittest.main()

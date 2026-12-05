@@ -127,6 +127,21 @@ def _recipe_ents(x: dict):
     return [e for e in out if e]
 
 
+def _catalog_mount_ents(x: dict):
+    """local_catalog(kind=mount) 응답(kind:"catalog_mount")의 mounts[] 행({id, name_ko, name_en, ...})과 그 sold_by[] 항목({id, name_ko})은
+    kind 가 없다. 행은 탈것 아이템, sold_by 는 판매 NPC 로 모은다(모델이 {i:ID} {g:ID} 로 쓸 수 있는 ID 이므로 확인된 ID 로 인정한다)."""
+    keep = ("id", "name_ko", "name_en")
+    out = []
+    for m in x.get("mounts") or []:
+        if not isinstance(m, dict):
+            continue
+        out.append(_ent_from({k: v for k, v in m.items() if k in keep}, "item"))
+        for s in m.get("sold_by") or []:
+            if isinstance(s, dict):
+                out.append(_ent_from({k: v for k, v in s.items() if k in keep}, "npc"))
+    return [e for e in out if e]
+
+
 def _dungeon_ents(x: dict):
     """local_dungeon 응답의 encounters[].loot[]({id, name_ko, ...}, kind 없음)을 아이템으로. encounters[].id 는
     인카운터 id, npc_ids 는 이름 없는 id 라 수집하지 않는다."""
@@ -174,6 +189,9 @@ def harvest_local(body, store: dict) -> None:
                     put(e)
             if kind == "dungeon" and depth == 0:
                 for e in _dungeon_ents(x):
+                    put(e)
+            if kind == "catalog_mount" and depth == 0:
+                for e in _catalog_mount_ents(x):
                     put(e)
             if kind in _KIND and isinstance(x.get("data"), dict):   # local_get: {kind, data:{...}}
                 e = _ent_from(x["data"], kind)

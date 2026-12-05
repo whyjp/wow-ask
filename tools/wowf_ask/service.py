@@ -1114,6 +1114,7 @@ class DeepProgress:
         self.ctx = {k: q.get(k) for k in ("faction", "race", "class", "level", "locale")}
         self.facts: list = []
         self.factrefs: list = []
+        self.harvested: dict = {}         # 도구 결과에서 모은 참조 엔티티(러너와 같은 규칙): 줄 먼저 쓰기가 최종 답과 같은 토큰을 남기게
         self.tool_names: dict = {}
         self.lock = threading.Lock()
         self.last_write = 0.0
@@ -1176,6 +1177,7 @@ class DeepProgress:
             self.tool_names[str(ev["id"])] = str(ev.get("name") or "")
         if isinstance(ev, dict) and ev.get("type") == "tool_result" and ev.get("body") is not None:
             self._keep_evidence(ev)
+            self._harvest(ev)
         if isinstance(ev, dict) and ev.get("type") == "tool_result":
             body = ev.get("body") if ev.get("body") is not None else ev.get("text")
             if body:
@@ -1187,6 +1189,17 @@ class DeepProgress:
                 changed = self._add_facts(new) or changed
         if changed:
             self._mark()
+
+    def _harvest(self, ev: dict) -> None:
+        """도구 결과의 참조 엔티티(NPC, 아이템, 기술, 퀘스트)를 모은다. 러너가 최종 답에 쓰는 것과 같은 규칙(claude_runner.harvest_result)."""
+        body = ev.get("body")
+        if not isinstance(body, str) or ev.get("ok") is False:
+            return
+        name = ev.get("name") or self.tool_names.get(str(ev.get("id")), "")
+        try:
+            claude_runner.harvest_result(name, body, self.harvested)
+        except Exception:
+            pass                          # 엔티티 수집 실패가 진행 표시를 막지 않는다
 
     def _keep_evidence(self, ev: dict) -> None:
         """근거 검증용 도구 결과(서버 메모리 전용). 건당 64KB, 질의당 512KB."""
@@ -2452,8 +2465,12 @@ class AskService:
             with self._early_lock:
                 if qid in self._early:
                     return
-            ents = {f"{r['k']}:{r['id']}": dict(r) for r in getattr(prog, "factrefs", []) or []
-                    if isinstance(r, dict) and r.get("k") and r.get("id") is not None}
+            # 도구 결과에서 모은 엔티티가 먼저(최종 답과 같은 값), 확인된 사실의 참조는 빈 자리만 채운다. 이것이 없으면 먼저 쓴 답에서
+            # 숫자 토큰({g:ID} 등)이 모두 지워져 이름이 빈 채 나가고, 게임은 먼저 쓴 답만 보여 준다.
+            ents = {k: dict(v) for k, v in dict(getattr(prog, "harvested", {}) or {}).items() if isinstance(v, dict)}
+            for r in getattr(prog, "factrefs", []) or []:
+                if isinstance(r, dict) and r.get("k") and r.get("id") is not None:
+                    ents.setdefault(f"{r['k']}:{r['id']}", dict(r))
             res = {"ok": True, "lines": [str(x) for x in lines or []], "conf": conf if conf in ("high", "mid", "low")
                    else "low", "src": str(src or "")[:60], "refs": [], "entities": ents}
             self._attribute(res, prog)
@@ -2715,7 +2732,8 @@ class AskService:
 
     def _finalize(self, res: dict, q: dict, rec: dict | None, remote: bool = True, pid: str | None = None) -> dict:
         """이름 토큰을 wowdb로 병렬 해석(6개, 12초)한 뒤 finalize_refs 로 확정 (계약 15.2/15.3)."""
-        known = {(e.get("k"), str(e.get("n", "")).lower()) for e in (res.get("entities") or {}).values()}
+        known = {(e.get("k"), str(e.get(f, "")).lower()) for e in (res.get("entities") or {}).values()
+                 for f in ("n", "ko")}     # 영어 이름과 한글 이름 둘 다 이미 아는 이름(원격 해석 대상이 아니다)
         pairs = [(k, n) for k, n in claude_runner.collect_name_tokens(res) if (k, n.lower()) not in known]
         resolved: dict = {}
         if pairs and self.resolver is not None:

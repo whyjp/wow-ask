@@ -1356,6 +1356,19 @@ def harvest_state_pois(text, store: dict) -> None:
         _put_game_loc(store, r.get("questID"), {"map": m, "x": round(x, 1), "y": round(y, 1)}, 2)
 
 
+def harvest_result(name, body, store: dict) -> None:
+    """도구 결과 한 건(도구 이름, 본문)에서 참조 엔티티를 store 에 모은다. 러너(최종 답)와 서비스의 줄 먼저 쓰기(on_lines)가
+    같은 규칙을 쓴다: 두 경로의 엔티티가 달라 먼저 쓴 답의 참조 토큰만 지워지는 일이 없도록."""
+    name = str(name or "")
+    if name in GAME_RESULT_TOOLS:
+        harvest_game(body, store)
+    elif name.endswith("__player_state"):
+        harvest_state_pois(body, store)
+    else:
+        harvest_entities(body, store)
+        _harvest_local(body, store)  # wowlocal(QuestieDB) 결과: 한글 이름·좌표 (autolink.py)
+
+
 def _map_strings(rep: dict, fn) -> dict:
     out = dict(rep)
     for k in ("title", "headline"):
@@ -1449,8 +1462,9 @@ def finalize_refs(res: dict, meta: dict | None = None, ko: dict | None = None, r
                 e["ko"] = qq["title"]
     by_name = {}
     for k, e in ents.items():
-        if e.get("n"):
-            by_name.setdefault((e["k"], e["n"].lower()), []).append(k)
+        for nm in (e.get("n"), e.get("ko")):    # 영어 이름과 한글 이름 둘 다로 찾는다(모델이 한글 이름 토큰을 쓸 수 있다)
+            if nm and k not in by_name.setdefault((e["k"], nm.lower()), []):
+                by_name[(e["k"], nm.lower())].append(k)
     used_lines, used_all = [], []
 
     def make_sub(target):
@@ -1875,11 +1889,7 @@ def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = 
     if pf is not None:      # 계약 23: 사전 조회 결과를 도구 이벤트로 흘려보낸다(진행 단계, 확인된 사실, 근거 검증 증거, 참조)
         for e in pf.events():
             if e["type"] == "tool_result" and e.get("ok"):
-                if e["name"].endswith("__player_state"):
-                    harvest_state_pois(e["body"], entities)
-                else:
-                    harvest_entities(e["body"], entities)
-                    _harvest_local(e["body"], entities)
+                harvest_result(e["name"], e["body"], entities)
             try:
                 on_event(e)
             except Exception:
@@ -1999,13 +2009,7 @@ def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = 
                         t_start = wd_started.pop(str(c.get("tool_use_id")), None)
                         if t_start is not None:
                             wd_calls.append({"ok": not c.get("is_error"), "ms": int((clock() - t_start) * 1000)})
-                        if tool_names.get(str(c.get("tool_use_id"))) in GAME_RESULT_TOOLS:
-                            harvest_game(body, entities)
-                        elif tool_names.get(str(c.get("tool_use_id"))) == f"mcp__{STATE_NAME}__player_state":
-                            harvest_state_pois(body, entities)
-                        else:
-                            harvest_entities(body, entities)
-                            _harvest_local(body, entities)  # wowlocal(QuestieDB) 결과: 한글 이름·좌표 (autolink.py)
+                        harvest_result(tool_names.get(str(c.get("tool_use_id")), ""), body, entities)
                         # 계약 22.2: 정규화한 tool_result 이벤트에 도구 이름과 본문을 붙여 넘긴다(서비스가 확인된 사실을 만든다)
                         bodies[str(c.get("tool_use_id"))] = (tool_names.get(str(c.get("tool_use_id")), ""),
                                                              body if isinstance(body, str) else str(body or ""))
