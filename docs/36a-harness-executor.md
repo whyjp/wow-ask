@@ -2,7 +2,7 @@
 
 ## 문서 정보
 - 상위 문서: [36-public-beta-plan](36-public-beta-plan.md) 2절. 작성 2026-12-05. 상태: **설계안, 컨펌 대기**. 코드 변경 없음.
-- 근거: 하네스 결합도 분석 보고서(이하 HN, 36의 9절에 위치), `docs/21-providers.md`, `docs/results/providers/event-mapping.md`, 코드 직접 확인(기준 커밋 `9e342c7`, 줄 번호는 이 커밋의 `tools/wowf_ask/` 기준. main `dceb60c` 에서도 `claude_runner.py` 는 변경이 없고 `service.py` 는 인용한 줄이 그대로다).
+- 근거: 하네스 결합도 분석 보고서(이하 HN, 36의 9절에 위치), `docs/21-providers.md`, `docs/results/providers/event-mapping.md`, 코드 직접 확인(기준은 36 과 같은 main `9a8bd59`. `claude_runner.py` 의 줄 번호는 이 커밋의 것이고 `[관찰]`, `service.py` 의 줄 번호는 P0 착수 때 맞춘다 `[미검증]`).
 - 표기: `[관찰]` 이 문서 작성 중 코드나 명령으로 확인, `[관찰 HN]` 보고서가 확인, `[인용]` 문서 근거, `[추정]`, `[미검증]`, `[설계 판단]` 근거 자료 없이 내린 설계 선택.
 - 이 부록이 답하는 질문: 로그인 방식과 모델 제공자가 늘어도 하네스 로직을 한 벌로 유지하려면 경계를 어디에 두고, 어떤 순서로 옮기며, 무엇으로 동작 불변을 증명하는가.
 
