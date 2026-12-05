@@ -24,12 +24,12 @@
 - 사용자 결정(2026-12-04): A1, A3, A5 결정됨. A2, A4, A6 미결정(docs/32 7.5, 7.6).
 
 ## 배포와 FE 실행 형태 (사용자 결정 2026-12-05, 근거와 상세 [33](33-distribution-and-fe-shell.md))
-- 결정: 설치 대상은 일반 플레이어까지. 배포는 **uv tool**(서비스는 Python 유지), FE는 **`--app` 창**. **Rust 전환·npm 배포·Tauri는 차후로 보류**(재검토 조건은 33의 6절). 구독 로그인은 별건([22](22-subscription-login-and-rust.md)).
+- 결정: 설치 대상은 일반 플레이어까지. 배포는 **uv tool**(서비스는 Python 유지), FE는 **pywebview 네이티브 창 + 트레이**(폴백은 `--app` 창, 탭). **Rust 전환·npm 배포·Tauri는 차후로 보류**(재검토 조건은 33의 6절). 구독 로그인은 별건([22](22-subscription-login-and-rust.md)).
 - 착수 시점: 진행 중인 기능 수정이 끝난 뒤. 33의 5절 순서를 따른다.
-  1. R1 시험: `--app` 창 동작, uv의 `upgrade`와 롤백, uv 시작 파일의 Smart App Control 반응.
+  1. R1 시험: pywebview 창(`pythonnet` 휠, 팝업, `EventSource`, 저장소 값 유지)과 `--app` 폴백, `pystray` 트레이와 단일 인스턴스, uv의 `upgrade`와 롤백, uv 콘솔·GUI 시작 파일의 Smart App Control 반응.
   2. R2 패키징(평면 구조를 설치 가능한 패키지로, 사용자 데이터 경로 이동).
   3. R3 데이터 팩(85MB DB 사전 빌드와 `sha256`, 배포 권리 선행 확인: `release-audit.md` 11항, QuestieDB, wago).
-  4. R4 `wask install`(애드온 연결), R5 `wask update`와 롤백, R6 `wask app`, R7 README·랜딩페이지.
+  4. R4 `wask install`(애드온 연결), R5 `wask update`와 롤백, R6 FE 창·트레이(pywebview, `pystray`), R7 README·랜딩페이지.
   5. 병행: 구독 로그인 쓰기 API 전에 쓰기 API 보안 W1~W7을 릴리스 HTTP에 적용(22의 5.2).
 - 위의 "에이전트 세션과 CLI 기동 비용" 5번(Rust `AgentSession`, 단일 실행 파일 MCP)은 Rust 보류에 따라 같이 보류다.
 
