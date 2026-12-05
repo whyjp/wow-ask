@@ -4,7 +4,7 @@
   tools/site/template.html   구조 하나(섹션 id, 순서, 이미지 경로, 링크, 표 구조, 배지 종류). 문장 자리는 {{키}} 로 둔다.
   tools/site/i18n/ko.json    한국어 문장(키 -> 문자열). 문장 안의 인라인 태그(<b>, <code>, <a href>)는 문자열에 그대로 둔다.
   tools/site/i18n/en.json    영어 문장. ko.json 과 키 집합이 같아야 하고, 문장 안의 인라인 태그(속성 포함)도 같아야 한다.
-  dev/WowfAsk/Core/Info.lua  설치 단계(id, 제목, 명령). 한국어 제목과 설명은 여기서 온다. 영어는 en.json 의 step.<id>.title/desc.
+  tools/site/install_steps.json  설치 절의 단계(id, 묶음, 상태, 명령, 언어별 제목과 설명). 평문이며 빌더가 HTML 이스케이프한다.
   dev/WowfAsk/WowfAsk.toc    버전(## Version).
 산출물 site/index.html, site/en/index.html 은 생성물이므로 직접 고치지 않는다. 고친 뒤에는 이 스크립트를 다시 돌린다.
 
@@ -21,7 +21,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 SRC = REPO / "tools" / "site"
 SITE = REPO / "site"
-INFO_LUA = REPO / "dev" / "WowfAsk" / "Core" / "Info.lua"
+STEPS_JSON = SRC / "install_steps.json"   # publish_pages.STEPS_JSON 과 같은 파일
 TOC = REPO / "dev" / "WowfAsk" / "WowfAsk.toc"
 
 sys.path.insert(0, str(REPO / "tools"))
@@ -29,14 +29,8 @@ import publish_pages as pp  # noqa: E402
 
 BASE = "https://whyjp.github.io/wow-ask/"
 GUIDE_DATE = "2026-12-04"        # 가이드의 기능 기준일
-INSTALL_DATE = "2026-12-05"      # 설치 단계가 게임 안 설치 탭과 같음을 확인한 날
+INSTALL_DATE = "2026-12-05"      # 설치 단계(install_steps.json)를 마지막으로 확인한 날
 LANGS = ("ko", "en")
-GROUPS = [   # (그룹 번호, 단계 id 들). 제목과 설명은 i18n 의 inst.g<번호>.t / .d
-    (1, ["uv", "uv-winget", "claude", "claude-login", "python", "gh", "gh-login"]),
-    (2, ["repo", "slots", "db", "link", "run"]),
-    (3, ["uv-tool", "wask", "shortcut"]),
-    (4, ["uninstall", "remove"]),
-]
 # 한 줄에 문장 하나: 문장 끝 마침표 뒤에 <br> 를 넣는다(코드, 제목, 버튼, 스크립트 안과 태그 속성은 건드리지 않는다).
 SKIP = {"code", "pre", "script", "style", "h1", "h2", "h3", "button", "title", "desc", "text", "noscript"}
 KO_END = re.compile(r"(?<=[가-힣\)\]”\"A-Za-z0-9])\.(\s+)(?=[가-힣A-Z“\"(\[])")
@@ -135,17 +129,32 @@ def tr(table, key):
     return table[key]
 
 
+def load_steps(path=None):
+    """install_steps.json 의 단계 목록(화면 순서). 단계 = {id, group, state, cmd?, ko: {title, desc}, en: {title, desc}}"""
+    return pp.load_install_steps(path or STEPS_JSON)
+
+
+def step_groups(steps):
+    """[(묶음 번호, [단계, ...]), ...]. 같은 묶음은 이어져 있어야 한다(순서 = 화면 순서)."""
+    out = []
+    for s in steps:
+        if out and out[-1][0] == s["group"]:
+            out[-1][1].append(s)
+        else:
+            assert all(g != s["group"] for g, _ in out), f"묶음 {s['group']} 의 단계가 떨어져 있다: {s['id']}"
+            out.append((s["group"], [s]))
+    return out
+
+
 def install_html(lang, tab, steps):
     ko = lang == "ko"
-    by = {s["id"]: s for s in steps}
     groups_out = []
-    for gn, ids in GROUPS:
+    for gn, group in step_groups(steps):
         who = tr(tab, f"inst.g{gn}.t")
         items = []
-        for i in ids:
-            s = by[i]
-            title = s["title"] if ko else tr(tab, f"step.{i}.title")
-            desc = s["desc"] if ko else tr(tab, f"step.{i}.desc")
+        for s in group:
+            i = s["id"]
+            title, desc = s[lang]["title"], s[lang]["desc"]
             soon = s["state"] == "soon"
             badge = f'<span class="badge b-wip">{tr(tab, "inst.soon")}</span>' if soon else f'<span class="badge b-ok">{tr(tab, "inst.now")}</span>'
             sep = "" if ko else " "
@@ -162,8 +171,7 @@ def render(lang, i18n=None):
     i18n = i18n or load_i18n()
     tab = i18n[lang]
     ko = lang == "ko"
-    steps = pp.parse_guide_steps(INFO_LUA.read_text(encoding="utf-8"))
-    assert sum([g[1] for g in GROUPS], []) == [s["id"] for s in steps], "Info.lua 의 단계가 GROUPS 와 다르다"
+    steps = load_steps()
     ver = re.search(r"## Version:\s*(\S+)", TOC.read_text(encoding="utf-8")).group(1)
     text = (SRC / "template.html").read_text(encoding="utf-8")
     text, _ = drop_pending_figures(text)

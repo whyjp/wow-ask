@@ -80,7 +80,8 @@ The basis and measurements of the channel are in [`docs/08`](docs/08-beyond-wow-
 
 For now, you download the repository and install from it.  
 Installing in one step with `uv tool install` and the `wask` command is in preparation ([`docs/33`](docs/33-distribution-and-fe-shell.md)).  
-The same guide is in the in-game Settings > Install tab (`/wask 설정 설치`) and on the [landing page](https://whyjp.github.io/wow-ask/).
+The same guide and the uninstall steps are on the [landing page](https://whyjp.github.io/wow-ask/).  
+In the game, the `설치 방법` (install guide) button on the Settings > `기본` (Basic) tab shows this address.
 
 **Requirements**
 

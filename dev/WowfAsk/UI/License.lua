@@ -21,7 +21,7 @@ local function entries() return type(A.LICENSES) == "table" and A.LICENSES or {}
 
 local function maxOffset() return math.max(0, #entries() - LIC_ROWS) end
 
--- 읽기 전용 입력칸은 UI/Kit.lua 의 K.lockEdit / K.setLocked 를 쓴다(정보, 설치 가이드 탭과 같은 부품)
+-- 읽기 전용 입력칸은 UI/Kit.lua 의 K.lockEdit / K.setLocked 를 쓴다(정보 탭, 기본 탭의 설치 방법 주소와 같은 부품)
 local lockEdit, setSrc = K.lockEdit, K.setLocked
 
 local function showTip(row)

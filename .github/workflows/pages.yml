@@ -11,7 +11,6 @@ on:
       - "tools/site/**"
       - "tools/build_site.py"
       - "tools/publish_pages.py"
-      - "dev/WowfAsk/Core/Info.lua"
       - "dev/WowfAsk/WowfAsk.toc"
       - ".github/workflows/pages.yml"
   pull_request:
@@ -20,7 +19,6 @@ on:
       - "tools/site/**"
       - "tools/build_site.py"
       - "tools/publish_pages.py"
-      - "dev/WowfAsk/Core/Info.lua"
       - "dev/WowfAsk/WowfAsk.toc"
       - ".github/workflows/pages.yml"
   workflow_dispatch:

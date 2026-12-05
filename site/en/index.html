@@ -173,13 +173,15 @@ It uses only a Claude subscription login, with no API key.</figcaption>
   <h2>2. Install and start</h2>
   <p class="sub">You install only once.<br>
 After that, just keep the service running whenever you start the game.<br>
-The install steps and commands below match the in-game 설정 &gt; 설치 tab (Settings &gt; Install, <code>/wask 설정 설치</code>) (as of 2026-12-05).<br>
+Install and uninstall steps are on this page (as of 2026-12-05).<br>
+In the game, the <code>설치 방법</code> (install guide) button on the 설정 &gt; 기본 tab (Settings &gt; Basic) shows the address of this page.<br>
 There is no automatic installer, only text and commands to copy.<br>
 Checked on Windows.<br>
 Status labels: <span class="badge b-ok">available now</span> ready to use now · <span class="badge b-wip">in preparation</span> the command is not decided yet, so it cannot be used.</p>
   <p class="note" style="margin:0 0 14px">Cloning the repository (<code>git clone</code>) works with the public repository address.<br>
 The page itself opens once the GitHub Pages setting (Source set to GitHub Actions) is done.<br>
-The service connection status, install path, and DB path are shown only on the in-game install tab.</p>
+The service connection status is shown on the in-game 설정 &gt; 기본 tab (Settings &gt; Basic).<br>
+The paths of the install folder and the DB file can contain your Windows user name, so the game does not show them.</p>
   <h3 class="h">Prerequisites</h3>
   <p class="sub" style="margin-top:0">Skip any tool you already have. uv is optional.</p>
   <div class="flow flow-cmd">
@@ -229,7 +231,9 @@ Creating the shortcut is planned for wask install (in preparation).</p></div>
     <div class="step" id="step-uninstall"><div class="who">Uninstall</div><h3>Uninstall 1. Remove the links (with the game closed)</h3><p><span class="badge b-ok">Available now</span> Removes the 258 links in AddOns.<br>
 The repository itself is not deleted.<br>
 If the game folder differs, append -GameRoot &lt;path&gt;.</p><div class="cmd"><pre tabindex="0"><code id="cmd-uninstall">powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1</code></pre><button type="button" class="cmd-copy" data-for="cmd-uninstall" aria-label="Copy command: Uninstall 1. Remove the links (with the game closed)"></button></div></div>
-    <div class="step" id="step-remove"><div class="who">Uninstall</div><h3>Uninstall 2. Delete the folder and the DB file</h3><p><span class="badge b-ok">Available now</span> After removing the links, delete the 'install path' folder and the 'DB path' file shown in the addon's Install tab (with the service stopped).</p></div>
+    <div class="step" id="step-remove"><div class="who">Uninstall</div><h3>Uninstall 2. Delete the folder and the DB file</h3><p><span class="badge b-ok">Available now</span> Stop the service, remove the links with Uninstall 1, then delete the wow-ask folder you cloned.<br>
+The local DB file (local.sqlite) is inside this folder under data\db, so it is deleted with it.<br>
+If you delete only the folder without removing the links, 258 broken links stay in AddOns.</p></div>
   </div>
   <h3 class="h">Start the game and open the window</h3>
   <p class="sub" style="margin-top:0">Start the game with the service running.<br>
@@ -665,13 +669,15 @@ Location and state information is always sent, with no option to turn it off, an
 All are on by default, and in this screen all of them are on.<br>
 At the bottom are <b>대화 기억</b> (Conversation memory), <b>대화 구분 전송</b> (Send conversation number), <b>게임 API 호출 허용</b> (Allow game API calls) and <b>지금 모두 보내기</b> (Send all now).</figcaption>
   </figure>
-  <h3 class="h" id="settings-tabs">The 7 tabs of the settings window</h3>
+  <h3 class="h" id="settings-tabs">The 6 tabs of the settings window</h3>
   <div class="tw"><table>
     <thead><tr><th>Tab</th><th>What it does</th><th>More</th></tr></thead>
     <tbody>
       <tr><td class="k">Basic (기본)</td><td>Chooses the window color (theme) and the font.<br>
 For the color you pick among automatic, the common faction color and the race colors of your own faction, and you cannot pick the other faction's colors.<br>
-For the font you pick between the common game font and the Wask font (Wanted Sans, the same as the dashboard).</td><td><code>/wask 테마</code> and <code>/wask 글꼴</code> in section 8</td></tr>
+For the font you pick between the common game font and the Wask font (Wanted Sans, the same as the dashboard).<br>
+The service connection part at the bottom shows the connection status (connected, not connected, checking).<br>
+Pressing the <code>설치 방법</code> (install guide) button shows the address of this page selected in a read-only box, and you copy it with Ctrl+C.</td><td><code>/wask 테마</code> and <code>/wask 글꼴</code> in section 8, installing in section 2</td></tr>
       <tr><td class="k">Persona (페르소나)</td><td>Sets the form of address (up to 12 characters) Wask uses for you and the tone of its answers (up to 40 characters).<br>
 It is a preference rather than an instruction, and it uses the same value as the dashboard.<br>
 Once saved it goes along with later questions, so it is passed to Claude (section 9).<br>
@@ -683,13 +689,11 @@ Four entries are shown at a time, and you page with the mouse wheel or the previ
 Sources are in read-only boxes that you click to copy.</td><td>Section 13</td></tr>
       <tr><td class="k">Info (정보)</td><td>Copy the name, version, developer (email), and the GitHub and CurseForge addresses from read-only boxes, and read the data notice.<br>
 Links cannot be opened inside the game, so you copy them and paste them into a browser.</td><td>Section 9</td></tr>
-      <tr><td class="k">Install (설치)</td><td>Shows the service connection status, the install path, the DB path, the install steps and commands to copy.<br>
-There is no automatic install, only text and commands to copy.</td><td>Section 2</td></tr>
     </tbody>
   </table></div>
   <figure class="shot u" id="ph-set1">
-    <img src="../img/user/24-settings-basic.png" loading="lazy" width="1646" height="1186" alt="The Basic tab of the settings window. The 7 tabs (기본, 페르소나, 연동, 기억, 라이선스, 정보, 설치) are on one row with the Basic tab selected. Of the theme and race color buttons (auto, common Alliance, Human, Dwarf, Night Elf, Gnome, Skyborn), the common Alliance one is selected, and of the font buttons (common game font, Wask font), the Wask font is selected.">
-    <figcaption><b>Settings &gt; Basic tab.</b> The 7 tabs are in the top row, and the current tab is marked with brackets and an underline, like <code>[기본]</code>.<br>
+    <img src="../img/user/24-settings-basic.png" loading="lazy" width="1646" height="1186" alt="The Basic tab of the settings window. The settings tabs are on one row with the Basic tab selected. Of the theme and race color buttons (auto, common Alliance, Human, Dwarf, Night Elf, Gnome, Skyborn), the common Alliance one is selected, and of the font buttons (common game font, Wask font), the Wask font is selected.">
+    <figcaption><b>Settings &gt; Basic tab.</b> The tabs are in the top row, and the current tab is marked with brackets and an underline, like <code>[기본]</code>.<br>
 The upper part is Theme / Race color and the lower part is Font.<br>
 The value you chose is shown on the <code>지금: …</code> (now: …) line.</figcaption>
   </figure>
@@ -748,7 +752,7 @@ When the game gives a Korean title, the service collects it (only the title is r
       <tr><td class="k"><code>/wask gj</code> (<code>on</code>|<code>off</code>)</td><td>Shows the GodJohnson route guidance integration status, and turns it on or off</td></tr>
       <tr><td class="k"><code>/wask poi</code></td><td>Prints quest location diagnostics (for developers, used to track down problems)</td></tr>
       <tr><td class="k"><code>/wask 설정 [탭]</code></td><td>Opens and closes the settings window.<br>
-Add a tab name (기본, 페르소나, 연동, 기억, 라이선스, 정보, 설치) to open that tab.<br>
+Add a tab name (기본, 페르소나, 연동, 기억, 라이선스, 정보) to open that tab.<br>
 Aliases: <code>options</code>, <code>settings</code></td></tr>
       <tr><td class="k"><code>/wask theme</code> · <code>테마</code></td><td>Sets the window colors (theme).<br>
 Use <code>auto</code>, <code>공통</code> (common), or a race name of your faction.<br>
