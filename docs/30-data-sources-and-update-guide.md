@@ -148,7 +148,7 @@
 | forever-db | `build --foreverdb --update` | 새 릴리스로 고정한다. 한국어 채움을 다시 판단한다 |
 | Leatrix | `build --leatrix --update`(설치본에서 다시 추출) | 로컬 전용 |
 | 사이드카 | `build --titles` | 제목만 병합한다 |
-| 수동 보상 연결 | `tools/wowf_db/quest_reward_links.json` 편집 후 `build --wago`(또는 `build`) | 사용자 승인 항목만(`decided_by: user`). 애드온 데이터(`WowfAskData` 코어와 `export_lua pack zones`)는 보상 열을 쓰지 않아 팩 재생성은 필요 없다(`export_lua measure`의 측정 후보 `quests_link`·`items_source`에만 들어간다) |
+| 수동 보상 연결 | `tools/wowf_db/quest_reward_links.json` 편집 후 `build --wago`(또는 `build`) | 사용자 승인 항목만(`decided_by: user`). 생성기 출력(`dev/WowfAskData` 와 `export_lua pack zones`)은 보상 열을 쓰지 않아 다시 만들 필요가 없다(`export_lua measure`의 측정 후보 `quests_link`·`items_source`에만 들어간다) |
 
 `--update`는 고정을 옮기는 일이다. 커밋할 때 `SOURCES.lock.json`의 변경을 함께 올리고, 커밋 메시지에 이유를 적는다.
 

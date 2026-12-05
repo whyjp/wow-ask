@@ -14,7 +14,7 @@
 | 경로 | 내용 |
 |---|---|
 | `dev/WowfAsk/` | 인게임 애드온(Lua), 오프라인 mock 테스트 포함 |
-| `dev/WowfAskData/` | 애드온용 로컬 DB(LoD). 저장소에는 TOC, 로더, `Licenses/`만 있고 데이터 파일은 생성한다 |
+| `dev/WowfAskData/` | 데이터 생성기 출력과 고지 원천 폴더. 게임 AddOns 에는 연결하지 않는다. 저장소에는 TOC, 로더, `Licenses/`만 있고 데이터 파일(`Data_*.lua`)은 생성한다 |
 | `tools/wowf_ask/` | 백엔드 서비스, 격리 `claude -p` 호출기, MCP 서버, 대시보드 서버와 화면 |
 | `tools/wowf_db/` | 로컬 DB 생성기(QuestieDB, wago DB2, 위키 체인) |
 | `wiki/` | 에이전트가 읽는 LLM 위키(Markdown) |

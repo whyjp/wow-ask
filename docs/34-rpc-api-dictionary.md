@@ -417,7 +417,7 @@ CREATE INDEX api_review_full ON api_review_log(full);
 
 | 단계 | 방향 | 내용 |
 |---|---|---|
-| H1 | 애드온 → 서비스 `HELLO` | 기존 필드(`build`, `slots`, `ver`, `slots_loaded`, `t_epoch`, `caps`와 선택 필드 `col`, `pid`, `db_sha7`, `reload_before`, `reload_after`, `A.SendHello`)에 `dv`(사전 버전), `dh`(사전 해시 앞 16자) 추가. 기능 유무를 알리는 `caps`(`wp1;owm1;…`)는 서비스 `parse_caps`가 읽는 0/1 목록이라 버전·해시는 별도 필드로 둡니다. 사전이 없는 구버전은 이 필드가 없습니다 |
+| H1 | 애드온 → 서비스 `HELLO` | 기존 필드(`build`, `slots`, `ver`, `slots_loaded`, `t_epoch`, `caps`와 선택 필드 `col`, `pid`, `reload_before`, `reload_after`, `A.SendHello`)에 `dv`(사전 버전), `dh`(사전 해시 앞 16자) 추가. 기능 유무를 알리는 `caps`(`wp1;owm1;…`)는 서비스 `parse_caps`가 읽는 0/1 목록이라 버전·해시는 별도 필드로 둡니다. 사전이 없는 애드온은 이 필드를 보내지 않습니다 |
 | H2 | 서비스 판정 | `dh`가 서비스 사전과 같음 → `sync`. 다르고 `dv`가 더 낮음 → `addon_old`. 더 높음 → `addon_new`. 필드 없음 → `legacy` |
 | H3 | 서비스 → 애드온 슬롯(`status="dict"`) | `mode`(`enforce`/`shadow`/`legacy`), 서비스 `dv`, 필요하면 `pc_salt`(최초 1회), `an`(계정 난수 복구) |
 | H4 | 모드별 동작 | `sync`: 서비스와 애드온이 같은 거부 목록·구조 규칙을 씁니다. `addon_old`/`legacy`: 서비스가 **L2를 구규칙(`is_allowed`)과 새 판정의 합집합 거부**로 요청합니다(한쪽이라도 거부면 거부, 거부 목록 중심이므로 이 방향이 안전합니다). `addon_new`: 서비스는 자기 거부 목록으로 1차 검사하고 애드온의 더 새로운 목록이 2차로 거릅니다. `shadow`: 새 판정과 구규칙을 둘 다 계산해 불일치를 로그에 남기고 **구규칙으로 실행** |

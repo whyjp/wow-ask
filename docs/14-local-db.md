@@ -1,6 +1,6 @@
-# 14. 로컬 DB (계약 19, v7.0): QuestieDB 파생 SQLite와 LoD 데이터 애드온
+# 14. 로컬 DB (계약 19, v7.0): QuestieDB 파생 SQLite
 
-목표: wowdb 원격 검색 의존을 줄인다. 백엔드는 `data/db/local.sqlite`를 MCP `wowlocal`로 조회하고, 애드온은 LoD 데이터 애드온 `WowfAskData`에서 한국어 이름과 좌표를 직접 읽는다. 생성기는 `tools/wowf_db/build.py`, 계약은 [`11-mvp-contract.md`](11-mvp-contract.md) 19절.
+목표: wowdb 원격 검색 의존을 줄인다. 백엔드는 `data/db/local.sqlite`를 MCP `wowlocal`로 조회하고, 애드온은 서비스가 슬롯 refs 에 채운 한국어 이름, 좌표, 시작 NPC, 택일 퀘스트를 받는다(계약 19.4). 생성기는 `tools/wowf_db/build.py`, 계약은 [`11-mvp-contract.md`](11-mvp-contract.md) 19절.
 
 다른 애드온 묶음의 파일은 읽지도 복사하지도 않았다. 원천은 아래 표의 공개 저장소뿐이다.
 
@@ -37,7 +37,7 @@ python -X utf8 -m unittest discover -s tools/wowf_db -p "test_*.py"
 - 크기와 압축: `local.sqlite`는 압축하지 않은 일반 SQLite(약 85.5MB, 2026-12-05 [관찰])이고 빌드와 질의 모두 압축을 쓰지 않는다. 배포용 데이터 팩만 xz로 압축해 약 10.8MB로 줄이고 설치 때 한 번 푼다. 방식과 측정은 [33](33-distribution-and-fe-shell.md)의 R3.
 - 커밋 대상: 생성기, 테스트, `SOURCES.lock.json`, `dev/WowfAskData/WowfAskData.toc`, `dev/WowfAskData/Data.lua`(로더), `dev/WowfAskData/Licenses/*`. 커밋하지 않는 것: `data/db/`, `dev/WowfAskData*/Data_*.lua`(데이터). TOC와 Licenses의 날짜는 잠금의 취득일에서 오므로 같은 sha로 다시 빌드해도 git 변경이 생기지 않는다.
 - 게임 폴더에는 쓰지 않는다. `meta.build`에 넣는 클라이언트 빌드는 `C:\World of Warcraft\.build.info`를 읽기만 해서 얻는다.
-- 애드온을 게임에서 쓰려면 `AddOns`에 연결해야 한다. `tools/wowf_ask/install.ps1`은 이 작업 범위 밖이라 고치지 않았다(후속 작업자 A에게 넘김).
+- `dev/WowfAskData` 는 AddOns 에 연결하지 않는다. `tools/wowf_ask/install.ps1` 은 `WowfAsk` 와 슬롯 256개만 연결한다.
 
 ## 3. 라이선스 단서 (가장 중요)
 
@@ -85,10 +85,10 @@ QuestieDB `LICENSE.md`(고정 sha) 원문 인용:
 - QuestieDB 보정 중 **포에버 델타 계층(Base/Traces/Fixes)과 `src/corrections/Forever/legacy/classicQuestFixes.lua`(퀘스트 보정 하나)만** 16절대로 적용한다(`origin`, `layers` 열; legacy 는 맨 앞 계층이라 `layers` 가 `base,legacy,...` 로 남고 `origin` 은 `base` 그대로다). 나머지 legacy 5개와 동적 보정은 적용하지 않는다.
 - 선택적 브레드크럼(건너뛰어도 되는 소개 퀘스트): `quests.breadcrumb_for`(INTEGER, 이 퀘스트가 이어지는 퀘스트 ID)와 `quests.breadcrumbs`(TEXT, 이 퀘스트로 이어지는 브레드크럼 ID 의 JSON 정수 배열). 값이 없으면 둘 다 NULL 이다(`pre_quest_single` 의 `[]` 와 다르다). QuestieDB 키 `breadcrumbForQuestId`·`breadcrumbs` 에서 온다. 두 방향이 서로 맞지 않는 원천 항목이 있으므로(예: 8415↔8414, 1200←1198) 소비하는 쪽이 양쪽을 합쳐 읽어야 한다 `[관찰]`. 예: 165 은둔자 → 148 다크샤이어로부터의 보급품(`breadcrumb_for=148`, 148 의 `breadcrumbs=[165]`, 148 의 `pre_quest_single=[]`). 보정은 Forever/legacy 에서만 이 사실을 준다. 클래식(`Era/classicQuestFixes.lua`) 파일과 (퀘스트 ID, 필드) 단위로 비교하면 71곳이 다르고(항목 ID 15개는 Era 에만, 2개는 legacy 에만 있다) 브레드크럼 쌍 6개(165→148 등)는 모두 같다 `[관찰]`. 포에버 클라이언트용 데이터가 상속하는 쪽은 `Forever/legacy/`(README: 변환된 클래식 기준선, 계속 활성)다.
 
-## 5. 애드온 데이터 스키마 (`dev/WowfAskData/`, 후속 작업자 A용)
+## 5. 생성기 출력 데이터 스키마 (`dev/WowfAskData/`)
 
-- 폴더/TOC: `WowfAskData` (`## Interface: 16001`, `## LoadOnDemand: 1`, `## Dependencies` 없음). 용량이 24MB를 넘으면 `WowfAskData2`, `WowfAskData3` …으로 나뉜다. 각각 독립 LoD이고 구조는 같다. 현재 빌드(QuestieDB + wago)는 **한 개, 2.40MB**(Licenses 포함)다. lupa(Lua 5.1) 전체 로드는 약 290ms다 `[관찰]`.
-- 로드: `C_AddOns.LoadAddOn("WowfAskData")`(또는 `LoadAddOn`). 분할이 생겼으면 `WowfAskData2`… 도 차례로 부른다. 로드 뒤 전역 표 **`WowfAskData`** 하나가 생긴다. lupa(Lua 5.1)로 측정한 전체 로드 시간은 약 100ms다 `[관찰]`. 게임 안에서는 다를 수 있다.
+- `dev/WowfAskData` 는 데이터 생성기 출력과 고지 원천 폴더다. 게임 AddOns 에는 연결하지 않고, 애드온은 이 표를 읽지 않는다. 애드온이 쓰는 값은 서비스가 같은 로컬 DB 로 refs 에 채운다(계약 19.4).
+- 폴더/TOC: 생성기가 WoW 애드온 형식(`WowfAskData.toc`, `## Interface: 16001`, `## LoadOnDemand: 1`, `## Dependencies` 없음)으로 만든다. 용량이 24MB를 넘으면 `WowfAskData2`, `WowfAskData3` …으로 나뉜다. 현재 빌드(QuestieDB + wago)는 **한 개, 2.40MB**(Licenses 포함)다. lupa(Lua 5.1) 전체 로드는 약 290ms다 `[관찰]`.
 - 파일 구성: `Data_meta.lua`, `Data_q1.lua`, `Data_n1.lua`, `Data_o1.lua`, `Data_i1.lua`, `Data_s1.lua`(wago 단계가 있을 때, 고유 상수 12만 개마다 `q2`, `n2` …로 나뉨), 마지막에 로더 `Data.lua`. 데이터 파일은 `local _, T = ...` 다음에 `T.<키><번호> = { [id]={...}, ... }` 리터럴 하나만 있다. `_G`, `C_*` 접근이나 함수는 없다. 로더가 이를 `WowfAskData.q/n/o/i/s`로 합치고 `T`의 조각을 지운다.
 
 ```
@@ -113,7 +113,7 @@ WowfAskData = {
 
 - 뒤쪽 `nil`은 생략되므로 `row[4]`가 없을 수 있다. 위치 인덱스로 읽고 `nil`을 허용할 것.
 - 포함 기준: 퀘스트 전부(4,244), 한국어 이름이나 좌표가 있는 NPC(9,112)와 오브젝트(4,727), 한국어 이름이 있는 아이템(14,344). 여기에 **한국어 표에만 있고 엔티티 데이터에는 없는 ID**(퀘스트 13, NPC 81, 오브젝트 118, 아이템 8,342)를 `{ name_ko }` 한 칸짜리 행으로 더했다. ID로만 찾으므로 다른 엔티티로 잘못 풀릴 일은 없지만, 그 ID가 이 클라이언트에 실제로 있는지는 확인되지 않았다 `[미검증]`. 최종 건수는 q 4,257, n 9,193, o 4,845, i 22,686이었고, wago 병합 뒤에는 i 28,749(한국어 이름 또는 아이콘이 있는 아이템), s 3,508이다. `i` 의 `quality`(0~7, `OverallQualityID`)와 `icon_file_id`(`Item.IconFileDataID`)는 wago 값이며 없으면 nil이다. `s` 의 `rank_ko`는 "1 레벨"처럼 한국어 클라이언트 표기 그대로다.
-- 출처 줄: `WowfAskData.meta.source_sha:sub(1,7)`로 "자료: QuestieDB@08d2eaa"처럼 표시한다.
+- 애드온의 자료 줄은 서비스가 DB 필드(`ko_source`, `locations.origin`, `meta`)로 만든 출처를 쓴다(계약 19.4 표).
 - 필드 순서를 바꾸면 `build.py`의 `ADDON_FIELDS`, `addon_rows`, 이 절을 같이 고친다(`meta.schema` 증가).
 
 ## 6. 좌표 변환과 한계
@@ -554,7 +554,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - `quest_titles_ko(quest_id, title_ko, collected_at)`: 한국어 제목 사이드카 `data/db/collected/quest_titles_ko.json`(형식 `{"_meta":{"build","collected_at"},"titles":{"<questID>":"제목"}}`, 게임에서 수집하는 별도 작업이 만든다)를 빌드 끝에서(`build --titles`로 단독 병합도 가능) 합친다. 우선순위는 **기존 l10n koKR > 사이드카**: `quests.name_ko`/`names_ko.name_ko`가 NULL 일 때만 채우고, 이전 사이드카 값으로 채운 것은 새 값으로 바꾼다. 파일이 없으면 건너뛴다. 도구(`local_zone_quests`)는 `quests.name_ko`가 NULL 이어도 이 표로 한 번 더 채운다.
 - `locations`에도 `origin` 열(그 좌표의 엔티티 행이 생긴 계층)이 있다.
 - 좌표: 신규 NPC/오브젝트의 `spawns`는 `locations`로 들어가고(`area_id` → `areaIdToUiMapId`, 강물터 16591 → uiMap 2548), `quests.triggerEnd`는 `role='trigger'`. `quests.zone_id`는 델타의 `zoneOrSort` 그대로(양수 = AreaTable, 음수 = QuestSort).
-- 애드온 데이터(`Data_*.lua`)는 이 DB 에서 만들므로 델타 행도 로컬 애드온 데이터에 들어간다(데이터 파일은 gitignore 라 커밋되지 않는다).
+- 생성기 출력 `Data_*.lua` 도 이 DB 에서 만들므로 델타 행이 들어간다(데이터 파일은 gitignore 라 커밋되지 않는다).
 
 ### 16.4 도구 `local_zone_quests(zone | ui_map_id, level?, limit?, faction?)`
 - 하위 지역을 합쳐(`areas.parent_id` 재귀) `quests.zone_id`가 그 지역들인 퀘스트를 모은다. 마을처럼 퀘스트가 직접 붙지 않은 하위 지역(아우버다인, 골드샤이어)은 최상위 지역 기준으로 다시 보고 `zone_scope`(requested/used/note)에 그렇다고 적는다. `level`을 생략하면 서버 인자 `--level`(선택, 기본 없음)을 쓴다. 서비스가 이 인자를 넘기게 하는 일(`service.py`)은 이 작업 범위 밖이라 하지 않았다(모델이 도구 인자로 level 을 준다. 사전 조회는 질문 컨텍스트의 level 을 쓴다). 음수 `zone_id`(QuestSort: 직업/이벤트)는 지역이 아니라서 뺀다. 진영/종족/직업 필터는 기존 서버 필터를 그대로 쓴다.
@@ -1605,7 +1605,7 @@ NFD 로 들어온 한글도 NFC 로 바꾼 뒤 판정합니다.
 - `names_ko` 에서 같은 NPC id 의 `name_ko`.
 - `value_fills` 에서 `policy_id='ko_fill_client_wdb'` 인 행.
 - 표 `client_wdb_prev` 와 `meta.client_wdb_report`.
-- 애드온 데이터 `dev/WowfAskData*/Data_*.lua`(`build.addon_rows_db` 가 `npcs`, `names_ko` 에서 만듦).
+- 생성기 출력 `dev/WowfAskData*/Data_*.lua`(`build.addon_rows_db` 가 `npcs`, `names_ko` 에서 만듦).
 - 퀘스트 제목 사이드카 값(`quest_titles_ko` 표와 그 값으로 바뀐 `quests.name_ko`, `names_ko`).
 
 ### 41.6 현재 데이터 `[관찰]` (2026-12-05, 메인 DB 복사본에 적용)
