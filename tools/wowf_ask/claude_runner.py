@@ -65,6 +65,65 @@ try:   # 실행기 어댑터(Claude CLI)와 정규 이벤트 → 화면 이벤�
         _kind_of,
         reject_kind)
     import harness_events as _harness_events
+    from answer_clean import (  # noqa: F401
+        MAX_LINES,
+        MAX_BYTES,
+        MAX_LINE_CHARS,
+        FAST_MAX_LINES,
+        _CTRL_ALL,
+        _NAME_OK,
+        clean_text,
+        clean_name,
+        _num,
+        _CTRL,
+        sanitize,
+        _EN_GLOSS,
+        strip_en_gloss,
+        _as_list,
+        flat_text,
+        _cut_safe,
+        clamp_lines_n,
+        clamp_lines,
+        clean_report,
+        _table,
+        _URL_RE,
+        clean_sources,
+        parse_final,
+        accept_rejected,
+        PartialFields,
+        demote_conf)
+    from entities import (  # noqa: F401
+        _B_CLOSE,
+        _B_OPEN,
+        _harvest_local,
+        fit_refs,
+        REFS_LIMIT,
+        TOKEN_RE,
+        _ICON_RE,
+        _ICON_PATH_RE,
+        icon_path,
+        _icon_id,
+        _WOWDB_PATH_RE,
+        wowdb_path,
+        _ent,
+        harvest_entities,
+        GAME_LOC_FIELDS,
+        GAME_RESULT_TOOLS,
+        game_coord,
+        _game_point,
+        _put_game_loc,
+        harvest_game,
+        harvest_state_pois,
+        harvest_result,
+        _map_strings,
+        pick_rank,
+        collect_name_tokens,
+        _DROP,
+        _SEP,
+        _P_AFTER,
+        _DROP_RULES,
+        _tidy_drops,
+        finalize_refs)
     from harness_events import short as _short  # noqa: F401
 except ImportError:  # pragma: no cover
     from .executors import claude_cli as _claude_cli
@@ -99,17 +158,66 @@ except ImportError:  # pragma: no cover
         _kind_of,
         reject_kind)
     from . import harness_events as _harness_events
+    from .answer_clean import (  # noqa: F401
+        MAX_LINES,
+        MAX_BYTES,
+        MAX_LINE_CHARS,
+        FAST_MAX_LINES,
+        _CTRL_ALL,
+        _NAME_OK,
+        clean_text,
+        clean_name,
+        _num,
+        _CTRL,
+        sanitize,
+        _EN_GLOSS,
+        strip_en_gloss,
+        _as_list,
+        flat_text,
+        _cut_safe,
+        clamp_lines_n,
+        clamp_lines,
+        clean_report,
+        _table,
+        _URL_RE,
+        clean_sources,
+        parse_final,
+        accept_rejected,
+        PartialFields,
+        demote_conf)
+    from .entities import (  # noqa: F401
+        _B_CLOSE,
+        _B_OPEN,
+        _harvest_local,
+        fit_refs,
+        REFS_LIMIT,
+        TOKEN_RE,
+        _ICON_RE,
+        _ICON_PATH_RE,
+        icon_path,
+        _icon_id,
+        _WOWDB_PATH_RE,
+        wowdb_path,
+        _ent,
+        harvest_entities,
+        GAME_LOC_FIELDS,
+        GAME_RESULT_TOOLS,
+        game_coord,
+        _game_point,
+        _put_game_loc,
+        harvest_game,
+        harvest_state_pois,
+        harvest_result,
+        _map_strings,
+        pick_rank,
+        collect_name_tokens,
+        _DROP,
+        _SEP,
+        _P_AFTER,
+        _DROP_RULES,
+        _tidy_drops,
+        finalize_refs)
     from .harness_events import short as _short  # noqa: F401
-
-REFS_LIMIT = 16   # 애드온 A.REF_MAX(dev/WowfAsk/Chat/Refs.lua)와 같다
-try:  # wowlocal 결과 수집기·refs 상한 처리(autolink.py). 없으면 수집하지 않는다
-    from autolink import harvest_local as _harvest_local, fit_refs
-except ImportError:  # pragma: no cover
-    def _harvest_local(body, store):
-        return None
-
-    def fit_refs(lines, order, ents, limit):
-        return lines, order
 
 MODEL = "haiku"
 # wowdb.wiki 는 https://azeroth.wiki/api/mcp 로 영구 이동(308)돼 있다(2026-12-02 확인, serverInfo wowdb-mcp 0.2.1).
@@ -214,9 +322,6 @@ except ImportError:  # pragma: no cover
         deep_system_prompt,
         VERIFY_SCHEMA,
         VERIFY_PROMPT)
-MAX_LINES = 16
-MAX_BYTES = 8000
-MAX_LINE_CHARS = 700
 INTENTS = ("hunt", "growth", "ask")
 MAX_TEXT_CHARS = 200
 MAX_HISTORY_TURNS = 4
@@ -225,7 +330,7 @@ _LOCALE = re.compile(r"^[A-Za-z]{2}[A-Za-z]{2}$")
 
 
 TIERS = ("deep", "fast", "salvage")
-FAST_MAX_LINES = 6
+
 
 
 class QueryError(ValueError):
@@ -239,29 +344,7 @@ def sandbox_dir() -> Path:
     return d
 
 
-_CTRL_ALL = re.compile(r"[\x00-\x1f\x7f\u2028\u2029]")
-_NAME_OK = re.compile(r"[^\w\s'’\-·.,:()가-힣]", re.UNICODE)
 GROUPS = ("solo", "party", "raid")
-
-
-def clean_text(s, n: int) -> str:
-    """사용자·게임이 준 문자열 정리: 제어문자 제거, 공백 정리, 프롬프트 구분자 제거, 길이 제한."""
-    s = _CTRL_ALL.sub(" ", str(s))
-    s = s.replace("<<<", " ").replace(">>>", " ").replace("|", " ")
-    s = re.sub(r"\s+", " ", s).strip()
-    return s[:n]
-
-
-def clean_name(s, n: int = 40) -> str:
-    return re.sub(r"\s+", " ", _NAME_OK.sub(" ", clean_text(s, n))).strip()
-
-
-def _num(v, lo, hi, default=None, cast=float):
-    try:
-        x = cast(v)
-    except (TypeError, ValueError):
-        return default
-    return x if lo <= x <= hi else default
 
 
 XP_MAX = 100_000_000      # 경험치 정수 상한(잘못된 값 거름)
@@ -833,535 +916,9 @@ def build_cmd(prompt: str, *, model: str = MODEL, budget: float | None = None,
                                                 wiki_mcp=wiki_mcp, remote=remote, harness=harness, persona=persona))
 
 
-_CTRL = re.compile(r"[\x00-\x1f\x7f|]")
-
-
-def sanitize(text: str) -> str:
-    return _CTRL.sub(" ", text).strip()
-
-
-_EN_GLOSS = re.compile(r"(?<=[가-힣])\s?\((?=[^()]*[a-z])[A-Z][A-Za-z0-9 '\-:,.!]{4,60}\)")
-
-
-def strip_en_gloss(text: str) -> str:
-    """한글 바로 뒤에 붙은 영어 원문 병기 '(Elwynn Forest)'를 제거한다. PvP, NPC 같은 짧은 약어(4자 이하)는 남긴다."""
-    return _EN_GLOSS.sub("", text)
-
-
-def _as_list(v) -> list:
-    """스키마가 타입을 강제하지 않는 값: 리스트가 아니면 빈 리스트(문자열을 글자 단위로 돌지 않게)."""
-    return v if isinstance(v, list) else []
-
-
-def flat_text(v) -> str:
-    """객체·배열 항목을 한 줄 문자열로 펼친다(값만, ' · '로 잇는다). 파이썬 repr 이 나가지 않게 한다."""
-    if v is None or isinstance(v, bool):
-        return ""
-    if isinstance(v, (str, int, float)):
-        return str(v)
-    if isinstance(v, dict):
-        v = list(v.values())
-    if isinstance(v, list):
-        return " · ".join(s for s in (flat_text(x) for x in v[:12]) if s.strip())
-    return ""
-
-
-def _cut_safe(s: str, cut: str) -> str:
-    """s 를 잘라 cut 이 됐을 때 닫히지 않은 참조 토큰('… {q:1')이 끝에 남으면 그 '{' 앞에서 자른다."""
-    if len(cut) >= len(s):
-        return s
-    i = cut.rfind("{")
-    if i >= 0 and "}" not in cut[i:]:
-        cut = cut[:i]
-    return cut.rstrip()
-
-
-def clamp_lines_n(lines: list) -> tuple[list[str], int]:
-    """clamp_lines 와 같고, 잘린 줄 수(길이·바이트로 잘린 줄 + 16줄·바이트 한도로 버린 줄)를 함께 돌려준다."""
-    src = normalize_indent(_as_list(lines))     # 하위 항목 들여쓰기를 '>' 접두 표준형으로(sanitize 가 앞 공백을 지우기 전에)
-    out, total, cut_n = [], 0, max(0, len(src) - MAX_LINES)
-    for k, raw in enumerate(src[:MAX_LINES]):
-        if not isinstance(raw, str):
-            raw = flat_text(raw)
-        full = dedupe_refs(sanitize(str(raw)))     # 같은 참조 토큰 반복 정리(lines_clean.py)
-        s = _cut_safe(full, full[:MAX_LINE_CHARS])
-        was_cut = s != full
-        cut_n += was_cut
-        if not s or is_empty_item(s):
-            continue
-        b = s.encode("utf-8")
-        if total + len(b) > MAX_BYTES:
-            room = MAX_BYTES - total
-            s = _cut_safe(s, b[:max(room, 0)].decode("utf-8", "ignore"))
-            if s:
-                out.append(s)
-            cut_n += (not was_cut) + (min(len(src), MAX_LINES) - k - 1)
-            break
-        out.append(s)
-        total += len(b)
-    return out, cut_n
-
-
-def clamp_lines(lines: list) -> list[str]:
-    return clamp_lines_n(lines)[0]
-
-
-def clean_report(rep) -> dict:
-    """대시보드용 확장 정리. 게임으로는 전달하지 않는다. 모든 문자열은 정리하고 구조를 제한한다."""
-    if not isinstance(rep, dict):
-        return {}
-    out = {}
-    title = clean_text(flat_text(rep.get("title")), 60)
-    if title:
-        out["title"] = title
-    head = clean_text(flat_text(rep.get("headline")), 140)
-    if head:
-        out["headline"] = head
-    secs = []
-    for sec in _as_list(rep.get("sections"))[:20]:
-        if len(secs) >= 6:
-            break
-        if not isinstance(sec, dict):
-            continue
-        raw_items = sec.get("items")
-        if isinstance(raw_items, str):
-            raw_items = [raw_items]
-        items = [clean_text(flat_text(x), 220) for x in _as_list(raw_items)[:8]]
-        items = [x for x in items if x]
-        heading = clean_text(flat_text(sec.get("heading")), 40)
-        if heading and items:
-            secs.append({"heading": heading, "items": items})
-    if secs:
-        out["sections"] = secs
-    tb = _table(rep.get("table"))
-    if tb:
-        out["table"] = tb
-    cav = [clean_text(flat_text(x), 160) for x in _as_list(rep.get("caveats"))[:4]]
-    cav = [x for x in cav if x]
-    if cav:
-        out["caveats"] = cav
-    return out
-
-
-def _table(tb) -> dict:
-    """report.table 정리. 객체가 아니면 레코드 배열([{열: 값}])만 표로 바꾸고 나머지 모양은 버린다."""
-    if isinstance(tb, list) and tb and all(isinstance(r, dict) for r in tb):
-        keys = [k for k in tb[0]][:5]
-        tb = {"columns": keys, "rows": [[r.get(k) for k in keys] for r in tb]}
-    if not isinstance(tb, dict):
-        return {}
-    cols = [clean_text(flat_text(c), 20) for c in _as_list(tb.get("columns"))[:5]]
-    cols = [c for c in cols if c]
-    rows = []
-    for r in _as_list(tb.get("rows"))[:10]:
-        if isinstance(r, dict):
-            r = list(r.values())
-        if isinstance(r, list):
-            rows.append([clean_text(flat_text(x), 60) for x in r[:len(cols)]])
-    if not (cols and rows):
-        return {}
-    return {"title": clean_text(flat_text(tb.get("title")), 40), "columns": cols, "rows": rows}
-
-
-_URL_RE = re.compile(r"^https?://[^\s<>\"']{3,200}$")
-
-
-def clean_sources(items) -> list[dict]:
-    """url 이 http(s) 주소인 항목만 남긴다(url 없는 항목은 버린다). 주소 문자열만 온 항목은 title 없이 받는다."""
-    out = []
-    for it in _as_list(items)[:8]:
-        if isinstance(it, str):
-            it = {"url": it}
-        if not isinstance(it, dict):
-            continue
-        url = str(it.get("url") or "").strip()
-        if not _URL_RE.match(url):
-            continue
-        out.append({"title": clean_text(flat_text(it.get("title")), 80), "url": url})
-    return out
-
-
 def parse_output(stdout: str, tier: str = "deep") -> dict:
-    outer = json.loads(stdout)
-    meta = {k: outer.get(k) for k in ("total_cost_usd", "duration_ms", "num_turns", "is_error", "subtype")}
-    if outer.get("is_error"):
-        return {"ok": False, "error": str(outer.get("subtype") or "error"), "meta": meta}
-    data = outer.get("structured_output")
-    if data is None:
-        result = outer.get("result")
-        try:
-            data = json.loads(result) if isinstance(result, str) else result
-        except (TypeError, ValueError):
-            data = {"lines": [str(result or "")], "conf": "low"}
-    if not isinstance(data, dict):
-        return {"ok": False, "error": "unexpected output", "meta": meta}
-    lines, cut_n = clamp_lines_n([strip_en_gloss(x) if isinstance(x, str) else x for x in _as_list(data.get("lines"))])
-    if tier == "fast" and len(lines) > FAST_MAX_LINES:
-        cut_n += len(lines) - FAST_MAX_LINES
-        lines = lines[:FAST_MAX_LINES]
-    if not lines:
-        return {"ok": False, "error": "empty answer", "meta": meta}
-    conf = data.get("conf") if data.get("conf") in ("high", "mid", "low") else "low"
-    rq = sanitize(clean_text(data.get("rq") or "", 120)) if isinstance(data.get("rq"), str) else ""
-    out = {"ok": True, "lines": lines, "src": sanitize(flat_text(data.get("src")))[:60], "conf": conf, "rq": rq,
-           "report": clean_report(data.get("report")), "sources": clean_sources(data.get("sources")), "meta": meta}
-    if cut_n:
-        out["lines_truncated"] = cut_n   # ask_stream 이 timing 으로 옮긴다
-    return out
-
-
-TOKEN_RE = re.compile(r"\{([siqgm]):([^{}|\n]{1,60})\}")  # m = 지도 지점 {m:이름@x,y} (서비스 autolink 가 refs 생성)
-_ICON_RE = re.compile(r"/icons/(\d+)-")
-
-
-_ICON_PATH_RE = re.compile(r"^/assets/forever/icons/\d+-[0-9a-f]{6,16}\.webp$")
-
-
-def icon_path(path):
-    """대시보드 아이콘 프록시가 허용하는 경로만 돌려준다."""
-    return path if isinstance(path, str) and _ICON_PATH_RE.match(path) else None
-
-
-def _icon_id(path):
-    m = _ICON_RE.search(path or "") if isinstance(path, str) else None
-    return int(m.group(1)) if m else None
-
-
-_WOWDB_PATH_RE = re.compile(r"^/(ko/)?forever/[^\s<>\"']{1,200}$")
-
-
-def wowdb_path(path):
-    """대시보드의 wowdb 링크로 허용하는 경로만 돌려준다."""
-    return path if isinstance(path, str) and _WOWDB_PATH_RE.match(path) else None
-
-
-def _ent(k, ident, name, lv=None, ic=None, **extra):
-    e = {"k": k, "id": ident, "n": clean_name(name or "", 60)}
-    if lv is not None:
-        e["lv"] = lv
-    if ic is not None:
-        e["ic"] = ic
-    e.update({a: b for a, b in extra.items() if b is not None})
-    return e
-
-
-def harvest_entities(text, store: dict) -> None:
-    """wowdb MCP 도구 결과(JSON 문자열)에서 ID가 있는 기술/아이템/퀘스트를 모아 store 에 넣는다."""
-    try:
-        o = json.loads(text)
-    except (TypeError, ValueError):
-        return
-    if not isinstance(o, dict):
-        return
-    data, kind = o.get("data"), o.get("kind")
-    hp = wowdb_path(o.get("path"))
-    if isinstance(data, list):  # 퀘스트 등은 레코드 1개짜리 배열로 온다
-        data = next((x for x in data if isinstance(x, dict)), None)
-    if not isinstance(data, dict):
-        return
-    name = o.get("name") or data.get("name") or ""
-    if kind == "quest":
-        qid = _num(data.get("id"), 1, 10_000_000, cast=int)
-        if qid is not None:
-            ent = _ent("q", qid, name, _num(data.get("level"), 0, 100, cast=int),
-                       _icon_id(data.get("icon")), min=_num(data.get("minimumLevel"), 0, 100, cast=int),
-                       ip=icon_path(data.get("icon")), hp=hp)
-            prev = store.get(f"q:{qid}") or {}
-            ent.update({f: prev[f] for f in GAME_LOC_FIELDS if f in prev})  # 게임 좌표는 wowdb 레코드가 덮지 않는다
-            store[f"q:{qid}"] = ent
-    elif kind == "giver":
-        nid = _num(data.get("id"), 1, 10_000_000, cast=int)
-        loc = next((x for x in (data.get("locations") or []) if isinstance(x, dict)), None)
-        if nid is not None:
-            ex = {}
-            if loc:
-                m = _num(loc.get("uiMapId"), 1, 100000, cast=int)
-                co = loc.get("coordinates")
-                if m is not None and isinstance(co, (list, tuple)) and len(co) >= 2:
-                    x, y = _num(co[0], 0, 100), _num(co[1], 0, 100)
-                    if x is not None and y is not None:
-                        ex.update(map=m, x=round(x, 1), y=round(y, 1))
-                zn = clean_name(loc.get("zoneName") or "", 40)
-                if zn:
-                    ex["zone"] = zn
-            store[f"g:{nid}"] = _ent("g", nid, name, None, None, hp=hp, **ex)
-    elif kind == "item":
-        iid = _num(data.get("id"), 1, 10_000_000, cast=int)
-        if iid is not None:
-            store[f"i:{iid}"] = _ent("i", iid, name, _num(data.get("itemLevel"), 0, 1000, cast=int),
-                                      _icon_id(data.get("icon")), ip=icon_path(data.get("icon")), hp=hp)
-    elif kind == "ability":
-        for r in (data.get("ranks") or [])[:30]:
-            if not isinstance(r, dict):
-                continue
-            sid = _num(r.get("spell"), 1, 10_000_000, cast=int)
-            if sid is not None:
-                store[f"s:{sid}"] = _ent("s", sid, name, _num(r.get("level"), 0, 100, cast=int),
-                                          _icon_id(data.get("icon")), rk=_num(r.get("rank"), 0, 100, cast=int),
-                                          ip=icon_path(data.get("icon")), hp=hp)
-
-
-GAME_LOC_FIELDS = ("map", "x", "y", "loc")
-GAME_RESULT_TOOLS = (f"mcp__{GAME_NAME}__wow_call", f"mcp__{GAME_NAME}__wow_batch")
-
-
-def game_coord(v):
-    """게임 API 좌표 → refs 좌표(0~100, 소수 한 자리). C_QuestLog.GetNextWaypoint / QuestPOIMapInfo 의 x, y 는
-    UiMapPoint 관례대로 0~1 비율이므로 100을 곱한다. 이미 1 초과 100 이하면(다른 경로의 백분율) 그대로 쓴다."""
-    if isinstance(v, bool) or not isinstance(v, (int, float)):
-        return None
-    if 0 <= v <= 1:
-        return round(v * 100, 1)
-    if 1 < v <= 100:
-        return round(float(v), 1)
-    return None
-
-
-def _game_point(mp, x, y):
-    m = _num(mp, 1, 100000, cast=int)
-    gx, gy = game_coord(x), game_coord(y)
-    if m is None or gx is None or gy is None or (gx == 0 and gy == 0):  # 0,0 은 '위치 없음'
-        return None
-    return {"map": m, "x": gx, "y": gy}
-
-
-def _put_game_loc(store: dict, qid, point: dict, prio: int) -> None:
-    """q:<id> 엔티티에 게임 좌표를 병합. 우선순위: 지도 핀(quest_pois, GetQuestsOnMap: 2) > GetNextWaypoint(1) >
-    GetNextWaypointForMap(0). 빌드 71139 에서 GetNextWaypoint* 는 값이 없고 GetQuestsOnMap 은 값을 준다 [관찰]."""
-    qid = _num(qid, 1, 10_000_000, cast=int)
-    if qid is None or not point:
-        return
-    key = f"q:{qid}"
-    e = store.get(key)
-    if e is None:
-        e = store[key] = _ent("q", qid, "")
-    if e.get("loc") == "game" and e.get("_lp", -1) > prio:
-        return
-    e.update(point, loc="game", _lp=prio)
-
-
-def harvest_game(text, store: dict) -> None:
-    """wowgame 도구 결과(wow_batch {"results": [...]} 또는 wow_call 단일 항목)에서 퀘스트 목표 좌표를 모은다.
-    항목은 {"api", "args", "ok", "data"}이고 data 는 애드온이 반환값 목록을 JSON 배열로 직렬화한 것(Query/Rpc.lua, nil → null)."""
-    try:
-        o = json.loads(text)
-    except (TypeError, ValueError):
-        return
-    if not isinstance(o, dict):
-        return
-    items = o.get("results") if isinstance(o.get("results"), list) else [o]
-    for r in items[:24]:
-        if not isinstance(r, dict) or not r.get("ok") or r.get("trunc"):
-            continue
-        api, args, data = r.get("api"), r.get("args"), r.get("data")
-        if not isinstance(args, list):
-            continue
-        vals = data if isinstance(data, list) else [data]
-        if api == "C_QuestLog.GetNextWaypoint" and args:
-            if len(vals) == 1 and isinstance(vals[0], dict):
-                d = vals[0]
-                pt = _game_point(d.get("mapID"), d.get("x"), d.get("y"))
-            else:
-                pt = _game_point(*(list(vals[:3]) + [None] * (3 - len(vals[:3]))))
-            _put_game_loc(store, args[0], pt, 1)
-        elif api == "C_QuestLog.GetNextWaypointForMap" and len(args) >= 2:
-            pt = _game_point(args[1], vals[0] if vals else None, vals[1] if len(vals) > 1 else None)
-            _put_game_loc(store, args[0], pt, 0)
-        elif api == "C_QuestLog.GetQuestsOnMap" and args:
-            pois = vals[0] if vals and isinstance(vals[0], list) else vals
-            for p in pois[:100] if isinstance(pois, list) else []:
-                if isinstance(p, dict):
-                    pt = _game_point(p.get("mapID") or args[0], p.get("x"), p.get("y"))
-                    _put_game_loc(store, p.get("questID"), pt, 2)
-
-
-def harvest_state_pois(text, store: dict) -> None:
-    """player_state(category="quest_pois") 결과(애드온이 GetQuestsOnMap 지도 순회로 저장한 핀, x·y 는 이미 0~100)를
-    q:<id> 엔티티의 게임 좌표로 넣는다(지도 핀 우선순위 2)."""
-    try:
-        o = json.loads(text)
-    except (TypeError, ValueError):
-        return
-    if not isinstance(o, dict) or o.get("category") != "quest_pois":
-        return
-    for r in (o.get("data") or [])[:100]:
-        if not isinstance(r, dict):
-            continue
-        m = _num(r.get("mapID"), 1, 100000, cast=int)
-        x, y = _num(r.get("x"), 0, 100), _num(r.get("y"), 0, 100)
-        if m is None or x is None or y is None or (x == 0 and y == 0):
-            continue
-        _put_game_loc(store, r.get("questID"), {"map": m, "x": round(x, 1), "y": round(y, 1)}, 2)
-
-
-def harvest_result(name, body, store: dict) -> None:
-    """도구 결과 한 건(도구 이름, 본문)에서 참조 엔티티를 store 에 모은다. 러너(최종 답)와 서비스의 줄 먼저 쓰기(on_lines)가
-    같은 규칙을 쓴다: 두 경로의 엔티티가 달라 먼저 쓴 답의 참조 토큰만 지워지는 일이 없도록."""
-    name = str(name or "")
-    if name in GAME_RESULT_TOOLS:
-        harvest_game(body, store)
-    elif name.endswith("__player_state"):
-        harvest_state_pois(body, store)
-    else:
-        harvest_entities(body, store)
-        _harvest_local(body, store)  # wowlocal(QuestieDB) 결과: 한글 이름·좌표 (autolink.py)
-
-
-def _map_strings(rep: dict, fn) -> dict:
-    out = dict(rep)
-    for k in ("title", "headline"):
-        if isinstance(out.get(k), str):
-            out[k] = fn(out[k])
-    if out.get("sections"):
-        out["sections"] = [{"heading": fn(x["heading"]), "items": [fn(i) for i in x["items"]]} for x in out["sections"]]
-    if out.get("table"):
-        t = out["table"]
-        out["table"] = {"title": fn(t.get("title", "")), "columns": [fn(c) for c in t["columns"]],
-                        "rows": [[fn(c) for c in r] for r in t["rows"]]}
-    if out.get("caveats"):
-        out["caveats"] = [fn(c) for c in out["caveats"]]
-    return out
-
-
-def pick_rank(ents: list, level: int | None):
-    """같은 이름의 후보 중 하나를 고른다. 기술은 랭크가 여럿이므로 질의 레벨 이하에서 lv 가 가장 높은 랭크,
-    아직 하나도 못 배웠으면(모두 레벨 초과) 가장 낮은 랭크(= 새로 배우는 기술)를 쓴다. 아이템과 퀘스트는 첫 항목."""
-    if not ents:
-        return None
-    if ents[0].get("k") != "s" or len(ents) == 1:
-        return dict(ents[0])
-    with_lv = [e for e in ents if isinstance(e.get("lv"), int)]
-    if level is not None:
-        ok = [e for e in with_lv if e["lv"] <= level]
-        if ok:
-            return dict(max(ok, key=lambda e: e["lv"]))
-    pool = with_lv or ents
-    return dict(min(pool, key=lambda e: e.get("lv", 0)))
-
-
-def collect_name_tokens(res: dict) -> list[tuple[str, str]]:
-    """결과의 lines/report 에서 이름으로 쓴 토큰을 (종류, 이름) 목록으로 모은다(숫자 ID 토큰은 제외). 백엔드가 병렬로 해석할 때 쓴다."""
-    texts = list(res.get("lines") or [])
-    if res.get("report"):
-        _map_strings(res["report"], lambda t: texts.append(t) or t)
-    out = []
-    for t in texts:
-        for m in TOKEN_RE.finditer(t):
-            val = m.group(2).strip()
-            if m.group(1) != "m" and not val.isdigit() and (m.group(1), val) not in out:
-                out.append((m.group(1), val))
-    return out
-
-
-_DROP = "\ue000"      # finalize_refs 가 지운 숫자 토큰 자리 표시(정리 뒤 모두 사라진다)
-_SEP = r"[,，、·]"
-_B_OPEN, _B_CLOSE = r"[(\[（]", r"[)\]）]"
-_P_AFTER = r"(?=[.,!?。，])"
-_DROP_RULES = [
-    (_DROP + r"(?:[ \t]*" + _SEP + r"[ \t]*" + _DROP + r")+", _DROP),                        # 이어진 지운 자리를 하나로
-    (r"[ \t]*" + _B_OPEN + r"[ \t]*" + _DROP + r"[ \t]*(?:" + _SEP + r"[ \t]*)?" + _B_CLOSE + r"[ \t]*" + _P_AFTER, ""),   # 빈 괄호와 구두점 앞 공백
-    (r"[ \t]*" + _B_OPEN + r"[ \t]*" + _DROP + r"[ \t]*(?:" + _SEP + r"[ \t]*)?" + _B_CLOSE, ""),
-    (r"(" + _B_OPEN + r")[ \t]*" + _DROP + r"[ \t]*(?:" + _SEP + r"[ \t]*)?", r"\1"),         # ( X, 가) -> (가)
-    (r"[ \t]*(?:" + _SEP + r"[ \t]*)?" + _DROP + r"[ \t]*(" + _B_CLOSE + r")", r"\1"),        # (가, X) -> (가)
-    (r"(" + _SEP + r")[ \t]*" + _DROP + r"[ \t]*" + _SEP + r"[ \t]*", r"\1 "),                # 가, X, 나 -> 가, 나
-    (r"[ \t]*" + _SEP + r"[ \t]*" + _DROP + r"(?=[ \t]*[.!?。])", ""),                        # 가, X. -> 가. (줄 끝 쉼표는 그대로)
-    (r"(^|[:：])[ \t]*" + _DROP + r"[ \t]*" + _SEP + r"[ \t]*", r"\1 "),                      # 재료: X, 천 -> 재료: 천
-    (r"[ \t]*" + _DROP + r"[ \t]*" + _P_AFTER, ""),
-    (r"[ \t]*" + _DROP, ""),
-]
-
-
-def _tidy_drops(t: str) -> str:
-    """지운 숫자 토큰 자리(_DROP) 주변의 빈 괄호·떠도는 쉼표/가운뎃점/공백만 정리하고 표시를 없앤다. 다른 부분은 건드리지 않는다."""
-    if _DROP not in t:
-        return t
-    for pat, rep in _DROP_RULES:
-        t = re.sub(pat, rep, t)
-    return t.replace(_DROP, "").strip()
-
-
-def finalize_refs(res: dict, meta: dict | None = None, ko: dict | None = None, resolver=None,
-                  level: int | None = None) -> dict:
-    """모델이 쓴 참조 토큰을 확정한다.
-    - {k:숫자}: wowdb 도구 결과나 플레이어 퀘스트 로그에서 확인된 ID만 인정하고 아니면 지운다.
-    - {k:영어 이름}: 확인된 엔티티의 이름과 일치하면 그 ID로, 아니면 resolver(kind, name)로 wowdb 에서 ID를 확정한다.
-      해석하지 못하면 이름 글자만 남긴다(문장이 깨지지 않게 하는 마지막 폴백).
-    res["refs"]: 게임으로 보낼 참조(최대 8, lines 에 나온 순서). res["entities_used"]: 대시보드용(lines+report 전체).
-    ko: {"s:116": "서리 화살"} 같은 한글 이름 사전(게임 클라이언트에서 배운 값)."""
-    ents = {k: {a: b for a, b in v.items() if a not in ("_lp", "_rc")} for k, v in (res.get("entities") or {}).items()}
-    for qq in (meta or {}).get("quests") or []:
-        if qq.get("id"):
-            e = ents.setdefault(f"q:{qq['id']}", _ent("q", qq["id"], qq.get("title", ""), qq.get("lv")))
-            if not e.get("n") and qq.get("title"):  # 게임 좌표만 먼저 모인 항목(이름 없음)
-                e["n"] = clean_name(qq["title"], 60)
-            if e.get("lv") is None and qq.get("lv") is not None:
-                e["lv"] = qq["lv"]
-            if qq.get("title"):
-                e["ko"] = qq["title"]
-    by_name, by_ko = {}, {}
-    for k, e in ents.items():
-        if e.get("n"):
-            by_name.setdefault((e["k"], e["n"].lower()), []).append(k)
-        if e.get("ko"):                          # 모델이 한글 이름 토큰을 쓸 수 있다
-            by_ko.setdefault((e["k"], e["ko"].lower()), []).append(k)
-    used_lines, used_all = [], []
-
-    def make_sub(target):
-        def sub(m):
-            kind, val = m.group(1), m.group(2).strip()
-            if kind == "m":  # 지도 지점은 해석 없이 통과(refs 는 서비스 autolink 가 만든다)
-                return m.group(0)
-            key = None
-            if val.isdigit():
-                key = f"{kind}:{int(val)}"
-                if key not in ents:
-                    return _DROP          # 지운 자리는 _tidy_drops 가 주변만 정리한다
-            else:
-                cand_keys = by_name.get((kind, val.lower())) or []
-                if not cand_keys:
-                    ko_keys = by_ko.get((kind, val.lower())) or []
-                    if len(ko_keys) == 1:        # 같은 한글 이름이 둘 이상이면 어느 것인지 모른다: 평문 폴백(또는 원격 해석)
-                        cand_keys = ko_keys
-                if cand_keys:
-                    ent = pick_rank([ents[x] for x in cand_keys], level)
-                    key = f"{ent['k']}:{ent['id']}"
-                if key is None and resolver is not None:
-                    try:
-                        ent = resolver(kind, val)
-                    except Exception:
-                        ent = None
-                    if isinstance(ent, dict) and ent.get("k") == kind and ent.get("id"):
-                        key = f"{kind}:{int(ent['id'])}"
-                        ents.setdefault(key, {a: b for a, b in ent.items()})
-                        by_name[(kind, val.lower())] = [key]
-                if key is None:
-                    return clean_name(val, 60)
-            if key not in target:
-                target.append(key)
-            if key not in used_all:
-                used_all.append(key)
-            return "{" + key + "}"
-        return sub
-
-    lines = []
-    for ln in res.get("lines") or []:
-        t = dedupe_refs(re.sub(r"[ \t]{2,}", " ", _tidy_drops(TOKEN_RE.sub(make_sub(used_lines), ln))).strip())   # 이름 토큰이 같은 ID 로 풀려 생긴 중복도 정리
-        if t and not is_empty_item(t):      # 토큰이 지워져 표지만 남은 항목('· ')은 버린다
-            lines.append(t)
-    for key, name in (ko or {}).items():
-        if key in ents and isinstance(name, str) and name:
-            ents[key]["ko"] = clean_name(name, 60)
-    if len(used_lines) > REFS_LIMIT:     # 애드온은 refs 를 REFS_LIMIT 개까지만 받는다: 넘친 토큰은 refs 없는 토큰이 아니라 평문 이름으로
-        lines, used_lines = fit_refs(lines, used_lines, ents, REFS_LIMIT)
-    res["lines"] = lines
-    if res.get("report"):
-        def rep_fn(text):
-            return re.sub(r"[ \t]{2,}", " ", _tidy_drops(TOKEN_RE.sub(make_sub([]), text))).strip()
-        res["report"] = _map_strings(res["report"], rep_fn)
-    res["refs"] = [{a: b for a, b in ents[k].items() if a not in ("ip", "hp")} for k in used_lines[:REFS_LIMIT]]
-    res["entities_used"] = {k: ents[k] for k in used_all[:24]}
-    res.pop("entities", None)
-    return res
+    """`claude -p --output-format json` 의 결과 봉투 → 결과 dict(비스트리밍 경로). 봉투 해석은 어댑터, 정리는 parse_final."""
+    return parse_final(_claude_cli.final_fields(json.loads(stdout)), tier)
 
 
 def normalize_events(ev: dict) -> list[dict]:
@@ -1659,115 +1216,6 @@ def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = 
 
 
 ACCEPT_REJECTED = True   # 거부된 StructuredOutput 시도라도 lines/conf 가 온전하면 그것으로 확정하고 CLI 재시도를 끊는다
-
-def accept_rejected(inp, partial) -> dict | None:
-    """거부된 시도에서 확정에 쓸 데이터. 도구 입력 전체(dict)를 먼저, 없거나 깨졌으면 부분 필드를 쓴다.
-    lines 가 정리 뒤 비지 않은 문자열 배열이고 conf 가 enum 일 때만 돌려준다(아니면 None: CLI 재시도를 기다린다)."""
-    cands = []
-    if isinstance(inp, dict):
-        cands.append(inp)
-    if partial is not None and isinstance(getattr(partial, "values", None), dict):
-        cands.append(dict(partial.values))
-    for d in cands:
-        ls = d.get("lines")
-        if isinstance(ls, list) and ls and all(isinstance(x, str) for x in ls) and clamp_lines(ls) \
-                and d.get("conf") in ("high", "mid", "low"):
-            return d
-    return None
-
-
-class PartialFields:
-    """StructuredOutput 의 부분 입력(input_json_delta 조각)에서 최상위 필드가 닫히는 순간을 잡는다(계약 23 lines 선전달).
-    문자열·이스케이프·중첩 깊이만 추적하는 증분 스캐너다. done(key) 면 value(key) 로 파싱된 값을 준다."""
-
-    def __init__(self):
-        self.buf = []
-        self.pos = 0
-        self.depth = 0
-        self.in_str = False
-        self.esc = False
-        self.key = None          # 깊이 1의 마지막 키
-        self.expect_key = True
-        self.str_start = None
-        self.val_start = None
-        self.values: dict = {}
-        self.order: list = []    # 시작된 최상위 키 순서
-
-    def feed(self, chunk: str) -> None:
-        text = "".join(self.buf) + chunk
-        self.buf = [text]
-        for k in range(self.pos, len(text)):
-            ch = text[k]
-            if self.in_str:
-                if self.esc:
-                    self.esc = False
-                elif ch == "\\":
-                    self.esc = True
-                elif ch == '"':
-                    self.in_str = False
-                    if self.depth == 1 and self.expect_key:
-                        self.key = json.loads(text[self.str_start:k + 1])
-                    elif self.depth == 1 and self.val_start is not None:
-                        self._close(text, k + 1)
-                continue
-            if ch == '"':
-                self.in_str = True
-                self.str_start = k
-                if self.depth == 1 and not self.expect_key and self.val_start is None:
-                    self.val_start = k
-            elif ch in "[{":
-                if self.depth == 1 and not self.expect_key and self.val_start is None:
-                    self.val_start = k
-                self.depth += 1
-            elif ch in "]}":
-                self.depth -= 1
-                if self.depth == 1 and self.val_start is not None:
-                    self._close(text, k + 1)
-            elif self.depth == 1:
-                if ch == ":":
-                    self.expect_key = False
-                    if self.key is not None and self.key not in self.order:
-                        self.order.append(self.key)
-                elif ch == ",":
-                    if self.val_start is not None:   # 숫자·불리언 값
-                        self._close(text, k)
-                    self.expect_key, self.val_start = True, None
-                elif self.val_start is None and not self.expect_key and not ch.isspace():
-                    self.val_start = k
-        self.pos = len(text)
-
-    def _close(self, text: str, end: int) -> None:
-        try:
-            self.values[self.key] = json.loads(text[self.val_start:end])
-        except ValueError:
-            pass
-        self.val_start = None
-        self.expect_key = True
-
-    def done(self, key: str) -> bool:
-        return key in self.values
-
-    def value(self, key: str):
-        return self.values.get(key)
-
-    def lines_ready(self) -> bool:
-        """lines 가 닫혔고 conf·src 를 다 받았거나 그 뒤 필드(report/sources)가 시작됐을 때."""
-        if not isinstance(self.values.get("lines"), list):
-            return False
-        if self.done("conf") and self.done("src"):
-            return True
-        return any(k in self.order for k in ("report", "sources"))
-
-
-def demote_conf(res: dict) -> dict:
-    """계약 22 안전장치: 도구 증거가 없는데(모델 도구 호출 0번, 사전 조회 성공 0건) conf 가 mid/high 면 low 로 강등하고
-    conf_demoted=True 를 단다. tool_counts 가 없으면(비스트리밍 경로) 판단하지 않는다."""
-    pre = (res.get("prefetch") or {}).get("n_ok") or 0
-    if res.get("ok") and isinstance(res.get("tool_counts"), dict) and not sum(res["tool_counts"].values()) \
-            and not pre and res.get("conf") in ("mid", "high"):
-        res["conf_from"], res["conf"], res["conf_demoted"] = res["conf"], "low", True
-    return res
-
 
 PREFETCH_ENABLED = True   # 서비스 --no-prefetch 가 끈다
 LOCAL_FIRST = False       # 서비스 --local-first 가 켠다: 사전 조회가 충분하면 깊은 답에서 웹과 wowdb 를 뺀다
