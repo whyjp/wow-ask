@@ -1904,6 +1904,6 @@ NPC 한국어 이름 수집은 로컬 개발자 전용 디버그 모드이며 �
 - 하네스가 정하는 것: 시스템 프롬프트와 범주 하네스, 스키마, 허용 도구와 붙일 MCP 서버, 턴·예산 상한, 사전 조회, 워치독 판정, 증거 수집, 답 정리, 신뢰도 강등.
 - 실행기가 하는 것: 그 요청(`RunRequest`)을 모델 호출 수단(현재 `claude -p`)으로 돌리고 정규 이벤트(session, tool_start, tool_end, text, thinking, partial, heartbeat, final, schema_reject, mark)로 되돌려 준다. 취소 요청(`CancelToken`)을 듣는다. 인자 조립, 프로세스, 원시 이벤트 형식, 기동 계측, 사용량 집계, 결과 뒤 정리가 여기 안에 있다.
 - 의존 방향은 하네스 → 실행기 한쪽이다. `executors/` 는 하네스 모듈을 import 하지 않는다(`test_executor_boundary`).
-- `claude_runner` 는 파사드로 남는다. 공개 이름과 시그니처(`test_runner_facade`), `build_cmd*` 가 돌려주는 인자(`test_argv_golden`), `ask_stream` 의 반환값과 이벤트(`test_rawloop_golden`)는 경계 이동 전과 같다.
+- `claude_runner` 는 파사드로 남는다. 공개 이름과 시그니처는 `test_runner_facade` 가, `build_cmd*` 가 돌려주는 인자는 `test_argv_golden` 이, `ask_stream` 의 반환값과 이벤트는 `test_rawloop_golden` 이 골든으로 고정한다.
 - 프롬프트 접두 캐시: 시스템 프롬프트, 도구 정의, 스키마, 범주 하네스의 바이트는 `test_prompt_hashes` 와 인자 골든이 고정한다. 의도한 변경일 때만 골든을 갱신하고 이유를 커밋 메시지에 적는다.
 - 평가 도구(`bench/eval_run.py`, `bench/eval_score.py`)는 원시 stream-json 을 직접 읽지 않는다. 토큰 사용량과 스키마 거부 수는 러너 결과의 `timing.usage`, `timing.schema_rejects` 에서 읽고, 판정기 인자는 어댑터의 `build_argv` 로 만든다. 판정기는 Claude 로 고정이다.

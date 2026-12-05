@@ -37,4 +37,6 @@
 | `test_executor_claude`, `test_executor_run` | 원시 줄 → 정규 이벤트 파생, 실행기의 흐름·취소·오류 |
 | `test_executor_boundary` | 실행기 패키지의 의존 방향 |
 
+알려진 미완: `service.py` 의 `_on_lines`(줄 먼저 쓰기)에 근거 없는 답의 강등 규칙이 인라인으로 한 곳 더 있고(`lacks_evidence` 를 쓰지 않는다), 서비스 `_accepts` 기능 감지와 평가 도구의 `StreamTap` 진단 클래스(`test_eval_harness` 가 쓴다)도 남아 있다.
+
 골든 갱신은 의도한 변경일 때만 `WASK_UPDATE_GOLDEN=1 python -X utf8 <시험 파일>` 로 하고 이유를 커밋 메시지에 적는다.

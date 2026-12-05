@@ -202,10 +202,12 @@ def fast_stream():
         (0, so_delta(p)) for p in pieces(json.dumps(ans, ensure_ascii=False))] + [(1, final_ok(structured_output=ans))]
 
 
-def make_popen(script, clock, cmds, holder=None, stderr="", returncode=0):
+def make_popen(script, clock, cmds, holder=None, stderr="", returncode=0, kwlist=None):
     class P:
         def __init__(self, cmd, *a, **k):
             cmds.append(list(cmd))
+            if kwlist is not None:
+                kwlist.append(dict(k))
             self.killed = threading.Event()
             self.kills = 0
             self.returncode = returncode
@@ -373,6 +375,22 @@ class RawLoopGoldenTest(unittest.TestCase):
             with self.subTest(name):
                 got = json.loads(json.dumps(run_scenario(name), ensure_ascii=False, default=str))
                 self.assertEqual(got, self.want[name])
+
+    def test_popen_kwargs(self):
+        """프로세스 생성 인자: 작업 폴더, 파이프, 텍스트 모드와 utf-8 인코딩, 환경(MCP 도구 한도)."""
+        import subprocess
+        clock, cmds, kws = Clock(), [], []
+        popen = make_popen(normal_stream(), clock, cmds, kwlist=kws)
+        cr.ask_stream(Q, lambda e: None, popen=popen, clock=clock, prefetch=False)
+        cr.join_reapers(10)
+        self.assertEqual(len(kws), 1)
+        k = kws[0]
+        self.assertEqual(k["cwd"], str(cr.sandbox_dir()))
+        self.assertEqual((k["stdout"], k["stderr"]), (subprocess.PIPE, subprocess.PIPE))
+        self.assertIs(k["text"], True)
+        self.assertEqual(k["encoding"], "utf-8")
+        self.assertEqual(set(k), {"cwd", "stdout", "stderr", "text", "encoding", "env"})
+        self.assertIn("MCP_TOOL_TIMEOUT", k["env"])
 
     def test_golden_covers_key_behaviors(self):
         w = self.want

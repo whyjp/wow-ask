@@ -125,8 +125,8 @@ python -X utf8 tools/wowf_ask/bench/eval_report_html.py [--with-answers] [--base
 - `remote_web`: WebSearch와 WebFetch 호출 수. `remote_wowdb`: `mcp__wowdb__*` 호출 수. `remote_total`은 둘의 합이다. 게임 RPC(`mcp__wowgame__*`)는 원격으로 세지 않고 `game_rpc`에 따로 둔다.
 - `local_only`: 원격 호출이 0번이고 needs의 도구를 모두 부른 문항.
 - `avoidable_remote`: `expected_gap`이 `none`이나 `data`인데 원격 호출을 한 문항. 로컬 데이터로 답해야 했는데 원격으로 간 경우로, **개선 대상 목록**이 된다. 요약에는 원격 호출이 많은 상위 10문항을 도구 이름, 인자 60자와 함께 찍는다.
-- `schema_rejects`: 구조화 출력이 스키마 검증에 걸려 다시 쓴 횟수. 러너가 stream-json에서 `StructuredOutput` 도구 결과의 오류를 센다(`eval_run.StreamTap`). 이 값이 없는 옛 결과는 `compose_start` 마크 수 − 1로 추정한다. `turns`는 모델 턴 수다. 인프라 재시도(`infra_retries`)는 따로 남기고 점수에는 넣지 않는다.
-- `cache_hit_ratio` = cache_read / (cache_read + cache_creation + input). StreamTap이 최종 `result` 이벤트의 `usage`를 줍는다(`claude_runner.ask(popen=...)`에 끼워 넣으며 러너 코드는 고치지 않는다). 이 기능 전에 만든 결과에는 값이 없다.
+- `schema_rejects`: 구조화 출력이 스키마 검증에 걸려 다시 쓴 횟수. 러너가 `StructuredOutput` 도구 결과의 오류를 세고, 평가는 러너 결과의 `timing.schema_rejects` 를 읽는다. 이 값이 없는 옛 결과는 `compose_start` 마크 수 − 1로 추정한다. `turns`는 모델 턴 수다. 인프라 재시도(`infra_retries`)는 따로 남기고 점수에는 넣지 않는다.
+- `cache_hit_ratio` = cache_read / (cache_read + cache_creation + input). 평가는 러너 결과의 `timing.usage` 를 읽는다(최종 `result` 이벤트의 `usage`이고, 그 이벤트 없이 끝낸 실행은 메시지별 사용량 합계다). 이 기능 전에 만든 결과에는 값이 없다.
 
 ## 프롬프트 예산과 캐시
 - `eval_prompt_size.py`는 `docs/results/eval/prompt-size.md`를 만든다. 시스템 프롬프트를 안정 접두와 가변 부분(저장 상태 안내, 범주 하네스)으로 나눠 범주별 글자 수와 어림 토큰 수를 잰다.

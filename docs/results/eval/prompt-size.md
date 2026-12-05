@@ -50,4 +50,4 @@
 
 - 시스템 프롬프트 접두는 모든 문항에서 같고 하네스가 뒤에 붙어, 시스템 프롬프트 수준에서는 캐시 친화 구조다 [관찰, test_prompt_budget].
 - 다만 저장 상태가 있는 문항은 wowfstate MCP 도구가 더 붙어 도구 정의 목록이 달라진다. API 요청에서 도구 정의는 시스템 프롬프트보다 앞에 오므로, 상태 유무가 다른 질문끼리는 접두 캐시를 나눠 쓰지 못한다 [추정]. 시험에 expectedFailure 로 기록했다(수정은 별도 개선).
-- 실제 캐시 적중률은 러너가 stream-json 의 result.usage 를 줍게 한 뒤(eval_run.StreamTap) 실행한 결과의 `cache_hit_ratio`로 본다.
+- 실제 캐시 적중률은 평가 실행이 러너 결과의 `timing.usage`, `timing.schema_rejects` 를 읽어 남긴 결과의 `cache_hit_ratio`로 본다.
