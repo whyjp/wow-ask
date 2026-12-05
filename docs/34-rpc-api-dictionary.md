@@ -52,7 +52,7 @@ Battle.net 웹 API는 범위 밖이다(사용자 확인 2026-12-05).
 |---|---|---|
 | 흐름 | `docs/11-mvp-contract.md` 18절 | 모델 → `wowgame` MCP(`game_mcp.py`) → `rpc_bridge.py` → 슬롯 `status="call"` → 애드온 `Query/Rpc.lua` → `RPC` 프레임 → 서비스 → 모델. 한 번에 12호출, 결과 6000바이트 상한, 질문당 2라운드 24호출 |
 | 서비스 규칙 | `tools/wowf_ask/api_catalog.py`(약 940줄) `is_allowed(full, entry, args)` | R1 형식, R2 금지 경로, R3 이름 접두, R4 차단 접두(`BLOCK_PREFIXES` 63개), R5 `Unit*Name*`, R5b 식별 낱말(정확 일치 예외 `IDENT_NAME_EXCEPT` 4개), R5c CVar 허용 목록(25개), R10b 반환 필드 식별(`api_deny_ident.json` 15개 + 카탈로그 플래그), R6 restricted, R7 environment, R10 GUID·플레이어(카탈로그 플래그), R8 인자 형식, R9a/b/c 다른 유닛 거부 |
-| 서비스 검사 지점 | `game_mcp.py` `GameServer._prepare`(`wow_call`, `wow_batch` 실행 경로), `rpc_bridge.py` `RpcBridge._scan`(`service.py` `make_rpc`가 넣은 `check`, 같은 `is_allowed`), `GameServer.t_info`(`wow_api_info`, 보고용) | 실행 경로 두 곳이 같은 `is_allowed(full, entry, args)`를 부른다. `make_rpc`는 `api_catalog`를 불러오지 못하면 `check=None`으로 두고, 그러면 서비스 쪽에는 `API_RE`와 `FORBIDDEN_PARTS`(14개)만 남는다 `[관찰]` |
+| 서비스 검사 지점 | `game_mcp.py` `GameServer._prepare`(`wow_call`, `wow_batch` 실행 경로), `rpc_bridge.py` `RpcBridge._scan`(`service.py` `make_rpc`가 넣은 `check`, 같은 `is_allowed`), `GameServer.t_info`(`wow_api_info`, 보고용) | 실행 경로 두 곳(MCP 서버 쪽 `_prepare`, 브리지 쪽 `_scan`)이 같은 `is_allowed(full, entry, args)`를 부른다. 평가 스크립트 `eval_quest_location.py`도 같은 `check`로 자기 브리지를 만든다(평가 전용). `make_rpc`는 `api_catalog`를 불러오지 못하면 브리지의 `check`를 `None`으로 두고, 그러면 브리지 단계에는 `API_RE`와 `FORBIDDEN_PARTS`(14개)만 남는다. MCP 서버 쪽 `_prepare`와 애드온 `RpcAllowed`는 그대로 거부한다 `[관찰]`. `local_mcp.py`, `state_mcp.py`, `prefetch.py`는 `RpcBridge`, `status="call"`, `is_allowed`를 쓰지 않는다(`collect.py`는 `CollectChannel`을 통한 별도 고정 동사) |
 | 애드온 규칙 | `dev/WowfAsk/Query/Rpc.lua`(약 390줄) `A.RpcAllowed(full, args, n)` | 같은 순서의 Lua 이중 구현(R5b 예외는 `A.RPC_IDENT_NAME_EXCEPT`). 카탈로그가 없어 R6, R7, R9b는 생략하고 R10은 생성 상수 `Query/RpcDeny.lua`(`RPC_DENY` 119개, `RPC_DENY_IDENT` 15개, 7KB)로 대신한다. 통과하면 항상 `ok:uncataloged` |
 | 생성 | `gen_rpc_deny.py` | `deny_extra.json`(카탈로그 빌드 산출, 비커밋) + 카탈로그 → `RpcDeny.lua` + `api_deny_ident.json` |
 | 규칙 표 | `API_RULES.md` | 판정 순서와 reason 코드 |
@@ -191,6 +191,7 @@ Ketho 목록(`bac27281…`)과 위키 호환 표(페이지 머리말 기준 2026
 **차이 시험 2(서비스 실제 경로, 카탈로그 항목 포함)** `[관찰]`: 현재 코드로 `guidOrPlayer`/`identityFields` 플래그를 다시 계산한 카탈로그 5147개 항목 × 위 인자 10종 = 51,470건에서 `is_allowed(full, entry, args)`와 `RpcAllowed`를 비교했다.
 서비스 허용 & 애드온 거부 0건, 서비스 거부 & 애드온 허용 432건이다(R6 `restricted` 193, R9b 다른 유닛 인자 232, R7 `environment` 7).
 이 비대칭은 카탈로그 전용 규칙이 서비스에만 있어서 생기며 의도된 것이다.
+서비스가 `api_catalog.lookup`으로 실제로 쓰는 저장본 `catalog.json`의 항목으로 같은 시험을 해도 수치가 같다(0건, 432건).
 
 **기존 시험의 범위**: `run_tests.py`의 `rpc_rules`는 입력 288개(CASES 109 + BLOCK_EXAMPLES 63 + IDENT_REPRO 19 + RULE_VECTORS + 생성 목록 표본)를 대조하고, CVar 허용 목록·식별 낱말·R5b 예외 목록·`RPC_DENY_IDENT`가 Python과 같은지도 검사한다.
 80자 문자열 경계(영문과 한글 80·81자)도 벡터에 있다.
@@ -206,7 +207,7 @@ Ketho 목록(`bac27281…`)과 위키 호환 표(페이지 머리말 기준 2026
 | 4 | `ok` vs `ok:uncataloged` | reason 문자열이 다르다. 같은 허용이지만 로그 비교 시 혼동 |
 | 5 | 문자열 길이 | Python `len`(문자), Lua `A.Utf8Len`. 시험 벡터에 영문·한글 80·81자 경계가 있다 `[관찰]` |
 | 6 | 이름 끝 개행 | 서비스의 `FORMAT_RE`·`API_RE`는 `$` 때문에 끝 개행이 붙은 이름을 형식 통과로 본다. 애드온은 `format`으로 거부한다(§3.5 차이 시험 1) `[관찰]` |
-| 7 | 서비스 쪽 사전 필터 | `rpc_bridge.py`의 `FORBIDDEN_PARTS`는 14개, `api_catalog.py`는 16개(`dofile`, `require` 추가)다. `check`가 이어서 거부하므로 결과는 같지만, `make_rpc`가 `check=None`이 되면 두 이름이 서비스 쪽에서 막히지 않는다 `[관찰]` |
+| 7 | 서비스 쪽 사전 필터 | `rpc_bridge.py`의 `FORBIDDEN_PARTS`는 14개, `api_catalog.py`는 16개(`dofile`, `require` 추가)다. 브리지에서는 `check`가 이어서 거부하므로 결과는 같다. `make_rpc`가 `check=None`이 되는 경우에도 MCP 서버 쪽 `_prepare`의 `is_allowed`와 애드온이 두 이름을 거부하므로 노출은 없고 브리지 단계의 방어만 줄어든다 `[관찰]` |
 | 8 | 규칙 변경 반영 순서 | 주석과 `API_RULES.md`가 "표, 파이썬, 애드온을 함께 고친다"를 사람에게 맡김. 이번 사전은 이 수동 동기화를 생성 단일 원천으로 대체한다 |
 
 ### 3.6 `pid`(캐릭터 구분 키)의 현재 상태 `[관찰]`
