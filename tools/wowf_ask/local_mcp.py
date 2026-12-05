@@ -4839,19 +4839,27 @@ class LocalServer:
                 remaining.append(text)
         if state == "in_log_complete":                                     # 퀘스트 전체가 완료 가능: 남은 목표 없음, 제출만
             remaining, unclear = [], []
-        out: dict = {"state": state, "objectives_done": len(finished) if state == "in_log" else len(segs),
-                     "objectives_total": len(segs), "remaining": remaining[:self.PROGRESS_ITEMS],
-                     "finished": finished[:self.PROGRESS_ITEMS] if state == "in_log" else segs[:self.PROGRESS_ITEMS]}
+        out: dict = {"state": state}
+        if not cut:                                                        # 잘렸으면 합계를 모른다: 개수를 내지 않는다
+            out.update(objectives_done=len(finished) if state == "in_log" else len(segs), objectives_total=len(segs))
+        out.update(remaining=remaining[:self.PROGRESS_ITEMS],
+                   finished=finished[:self.PROGRESS_ITEMS] if state == "in_log" else segs[:self.PROGRESS_ITEMS])
         if unclear:
             out["unclear"] = unclear[:self.PROGRESS_ITEMS]
         if cut:
             out["objectives_cut"] = True
+        keep = "finished 목표의 NPC에게는 다시 가라고 하지 않는다. 시작 NPC를 직접 물으면 starters 로 답한다."
         if state == "in_log_complete" or (not remaining and not unclear and not cut):
-            out["use"] = "이미 진행 중이고 모든 목표를 끝냈다. 시작 방법이 아니라 제출만 남았다고 쓰고 완료 NPC(enders)로 안내한다."
+            out["use"] = "이미 진행 중이고 모든 목표를 끝냈다. 남은 목표를 묻는 질문에는 제출만 남았다고 쓰고 완료 NPC(enders)로 안내한다. 시작 NPC를 직접 물으면 starters 로 답한다."
+        elif cut:
+            out["use"] = ("이미 진행 중이다. 목표 문자열이 잘려 일부 목표만 보인다. 완료 n/m 개수는 쓰지 않고 remaining 의 남은 목표만 그 위치와 가는 길로 안내하며, "
+                          "목록에 없는 목표가 더 있을 수 있다고 밝힌다. 남은 목표를 묻는 질문에서는 시작 안내를 쓰지 않는다. " + keep)
+        elif unclear:
+            out["use"] = ("이미 진행 중이다. 목표 진행을 일부 모른다(unclear). 아는 목표(remaining, finished)만 말하고 모르는 것은 모른다고 한다. 개수는 확인된 목표 기준이다. "
+                          "남은 목표를 묻는 질문에서는 시작 안내를 쓰지 않는다. " + keep)
         else:
-            out["use"] = ("이미 진행 중이다. 시작 방법이나 시작 NPC 안내는 쓰지 않는다. 완료 n/m 개수와 remaining 의 남은 목표만 그 위치와 가는 길로 안내하고, "
-                          "finished 목표의 NPC에게는 다시 가라고 하지 않는다."
-                          + (" 목표 문자열이 잘려 목록에 없는 목표가 더 있을 수 있다." if cut else ""))
+            out["use"] = ("이미 진행 중이다. 남은 목표를 묻는 질문에서는 시작 방법이나 시작 NPC 안내를 쓰지 않는다. 완료 n/m 개수와 remaining 의 남은 목표만 "
+                          "그 위치와 가는 길로 안내한다. " + keep)
         return out
 
     @staticmethod

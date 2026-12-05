@@ -67,7 +67,8 @@ class ProgressTest(unittest.TestCase):
         self.assertEqual(pr["remaining"], ["0/1 라 NPC와 대화"])
         self.assertEqual(len(pr["finished"]), 3)
         self.assertNotIn("라 NPC", " ".join(pr["finished"]))              # 끝낸 목록에 남은 목표가 섞이지 않는다
-        self.assertIn("시작", pr["use"])                                   # 시작 방법을 쓰지 않게 하는 안내
+        self.assertIn("남은 목표를 묻는 질문에서는 시작", pr["use"])             # 무조건 금지가 아니라 조건부
+        self.assertIn("starters", pr["use"])
         keys = list(d)
         self.assertEqual(keys[keys.index("gate") + 1], "progress")         # 응답이 잘려도 남도록 gate 바로 뒤
         self.assertLessEqual(len(json.dumps(pr, ensure_ascii=False).encode("utf-8")), 900)
@@ -112,15 +113,26 @@ class ProgressTest(unittest.TestCase):
         self.assertGreaterEqual(len(long), 120)
         pr = self.lq(4001, write_profile(self.dir / "e.json", [(4001, 0, long[:120])]))["progress"]
         self.assertTrue(pr["objectives_cut"])
-        self.assertEqual(pr["objectives_total"], 2)                         # 잘린 마지막 조각은 믿지 않는다
+        self.assertNotIn("objectives_total", pr)                            # 잘렸으면 합계를 모른다: 2/2 처럼 완결돼 보이지 않게 개수를 뺀다
+        self.assertNotIn("objectives_done", pr)
+        self.assertEqual(pr["remaining"], [])
         self.assertIn("더 있을 수", pr["use"])
+        self.assertIn("개수는 쓰지 않고", pr["use"])
+        self.assertNotIn("제출만", pr["use"])                                # 다 끝낸 것으로 쓰지 않는다
+        self.assertIn("starters", pr["use"])                                # 시작 NPC를 직접 물으면 답할 수 있다
+        both = self.lq(4001, write_profile(self.dir / "e2.json", [(4001, 1, long[:120])]))["progress"]
+        self.assertNotIn("objectives_total", both)                          # 제출 대기여도 잘린 합계는 내지 않는다
+        self.assertIn("enders", both["use"])
 
     def test_objectives_without_counts_are_unclear_not_remaining(self):
         pr = self.lq(4001, write_profile(self.dir / "f.json", [(4001, 0, "1/1 가 NPC와 대화; 스톰윈드 방문")]))["progress"]
         self.assertEqual(pr["unclear"], ["스톰윈드 방문"])
         self.assertEqual(pr["remaining"], [])
-        self.assertIn("시작", pr["use"])                                    # 모두 끝낸 것으로 쓰지 않는다
-        self.assertNotIn("제출만", pr["use"])
+        self.assertIn("일부 모른다", pr["use"])                              # 아는 목표만 말하고 모르는 것은 모른다고 한다
+        self.assertIn("모른다고 한다", pr["use"])
+        self.assertNotIn("제출만", pr["use"])                                # 모두 끝낸 것으로 쓰지 않는다
+        self.assertEqual((pr["objectives_done"], pr["objectives_total"]), (1, 2))
+        self.assertIn("starters", pr["use"])                                # 시작 NPC를 직접 물으면 답할 수 있다
 
     def test_caps(self):
         many = "; ".join(f"0/1 {'가' * 30} {i}" for i in range(30))[:119]
