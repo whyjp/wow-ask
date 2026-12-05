@@ -31,7 +31,7 @@ A line under the bubble shows confidence, sources, elapsed time and the query ID
 ![An answer with quest progress states and links](docs/img/answer-quests.png)
 
 *The answer to the "quests to do here" button.  
-It puts the state first: `[진행 중]` (in progress), `[지금 받을 수 있음]` (available now), `[레벨이 모자라 대기]` (waiting for level).  
+It puts the state first: `[진행 중, 가까운 곳]` (in progress, nearby), `[지금 받을 수 있음]` (available now), `[지금은 보류]` (on hold for now).  
 Quests are yellow links, and the NPCs who give them are orange links.*
 
 **Quick links**: [Install](#install) · [Usage](#usage) · [Limits and what is in preparation](#limits-and-what-is-in-preparation) · [Docs](#docs) · [Landing page](https://whyjp.github.io/wow-ask/)
