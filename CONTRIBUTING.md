@@ -9,6 +9,30 @@
 - 한글 출력이 깨지지 않도록 파이썬은 `-X utf8`로 실행한다.
 - 실제 답변 확인에는 Claude Code CLI(`claude`), 로컬 DB 생성에는 `gh`가 필요하다. 테스트에는 둘 다 필요 없다.
 
+## 저장소 구조
+
+| 경로 | 내용 |
+|---|---|
+| `dev/WowfAsk/` | 인게임 애드온(Lua), 오프라인 mock 테스트 포함 |
+| `dev/WowfAskData/` | 애드온용 로컬 DB(LoD). 저장소에는 TOC, 로더, `Licenses/`만 있고 데이터 파일은 생성한다 |
+| `tools/wowf_ask/` | 백엔드 서비스, 격리 `claude -p` 호출기, MCP 서버, 대시보드 서버와 화면 |
+| `tools/wowf_db/` | 로컬 DB 생성기(QuestieDB, wago DB2, 위키 체인) |
+| `wiki/` | 에이전트가 읽는 LLM 위키(Markdown) |
+| `tools/scan_addons.py` | 설치된 애드온 스캐너(읽기 전용) |
+| `docs/` | 설계, 계약, 조사 문서. 시작은 [`docs/index.md`](docs/index.md) |
+
+응답 전달용 슬롯 애드온 256개(`dev/WowfAskSlots/`)는 실행 중 내용이 바뀌므로 저장소에 넣지 않는다.  
+`python -X utf8 tools\wowf_ask\slots.py init`으로 만든다.
+
+통신 방식은 다음과 같다.
+- 질문은 `C_Log`로 `Logs\General.log`에 쓴다.
+- 질의 뒤에 약 50KB 패딩(pump)을 붙여 약 20ms 안에 도착시킨다.
+- 답은 1회용 LoD 슬롯 256개의 `Data.lua`를 다시 써서 `LoadAddOn`으로 읽는다.
+
+근거와 측정은 [`docs/08`](docs/08-beyond-wow-ai-architecture.md), 요약은 [`docs/html/wow-ipc-research.html`](docs/html/wow-ipc-research.html)에 있다.
+
+서비스 옵션과 가짜 응답으로 확인하는 방법(`service.py --no-claude --fake-delay 3`)은 [`tools/wowf_ask/README.md`](tools/wowf_ask/README.md), 애드온 동작은 [`dev/WowfAsk/README.md`](dev/WowfAsk/README.md)에 있다.
+
 ## 테스트
 
 ```
