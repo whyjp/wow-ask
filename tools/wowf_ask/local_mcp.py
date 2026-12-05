@@ -3938,7 +3938,7 @@ class LocalServer:
             return g
         if own == "implied_done":
             by = implied[qid]
-            g.update(available=False, reason="done", basis="implied",
+            g.update(available=False, reason="implied", basis="implied",
                      implied_by={"id": by, "display_name": self._qname(by), "state": st(by)},
                      note="완료 기록에는 없다. 뒤 퀘스트를 이미 완료·진행 중이라 받을 수 없는 지난 퀘스트로 추정한다"
                           "(건너뛴 소개 퀘스트일 수 있어 완료했다고 단정하지 않는다)")
@@ -4005,6 +4005,7 @@ class LocalServer:
         memo: dict = {}
         pp = self._player_progress()
         already_done = already_implied = skipped_crumb = 0
+        implied_rows: list = []
         items = []
         for r in rows:
             mask = r["race_mask"]
@@ -4017,9 +4018,12 @@ class LocalServer:
             if self._class_excluded(r["class_mask"]):
                 continue
             gate = self._gate(r["id"], r["pre_quest_group"], r["pre_quest_single"], pp)
-            if gate.get("reason") == "done":           # 이미 완료한 퀘스트는 할 일 목록에서 뺀다(건수만 알린다)
+            if gate.get("reason") in ("done", "implied"):     # 이미 완료한 퀘스트(또는 후손 완료로 지난 것으로 추정한 퀘스트)는 할 일 목록에서 뺀다
                 already_done += 1
-                already_implied += gate.get("basis") == "implied"
+                if gate.get("reason") == "implied":
+                    already_implied += 1
+                    if len(implied_rows) < 10:
+                        implied_rows.append((r, gate))
                 continue
             if gate.get("reason") == "skipped_breadcrumb":    # 건너뛴 소개 퀘스트(목적 퀘스트를 이미 시작·완료): 완료가 아니라 따로 센다
                 skipped_crumb += 1
@@ -4130,6 +4134,9 @@ class LocalServer:
             res["already_done_excluded"] = already_done
             if already_implied:                      # 완료 기록 없이 후손 퀘스트 완료·진행 중으로 지난 것으로 추정해 뺀 건수(위 건수에 포함)
                 res["already_done_implied"] = already_implied
+                res["already_done_implied_ids"] = [      # 숨긴 퀘스트(최대 10개): 이름과 근거 퀘스트
+                    {"id": r["id"], "display_name": self._disp(titles.get(r["id"]) or r["name_ko"], r["name_en"])[0],
+                     "implied_by": {k: gt["implied_by"][k] for k in ("id", "display_name", "state")}} for r, gt in implied_rows]
                 res["already_done_note"] = (f"already_done_excluded 중 {already_implied}건은 완료 기록 없이 뒤 퀘스트가 완료·진행 중이라 받을 수 없는 "
                                             "지난 퀘스트로 추정해 뺐다(기록으로 확인한 것이 아니니 '완료했다'고 단정하지 않는다).")
             if skipped_crumb:                        # already_done_excluded 에 들지 않는다

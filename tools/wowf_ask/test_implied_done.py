@@ -205,6 +205,8 @@ class ImpliedDone(Base):
         self.assertNotIn(3, ids)
         self.assertEqual(z["already_done_excluded"], 3)                  # 3 은 기록, 1·2 는 추정
         self.assertEqual(z["already_done_implied"], 2)
+        self.assertEqual({(e["id"], e["implied_by"]["id"]) for e in z["already_done_implied_ids"]}, {(1, 3), (2, 3)})
+        self.assertEqual(z["already_done_implied_ids"][0]["display_name"], "퀘스트 1")
         self.assertIn("추정", z["already_done_note"])
         for q in (11, 21, 31, 41, 51, 71):                                # 다른 갈래는 그대로
             self.assertIn(q, ids)
@@ -214,7 +216,7 @@ class ImpliedDone(Base):
         g1, g2, g3 = self.gate(1), self.gate(2), self.gate(3)
         self.assertEqual((g3["state"], g3["available"], g3["reason"], g3["basis"]), ("done", False, "done", "record"))
         for g in (g1, g2):
-            self.assertEqual((g["state"], g["available"], g["reason"], g["basis"]), ("implied_done", False, "done", "implied"))
+            self.assertEqual((g["state"], g["available"], g["reason"], g["basis"]), ("implied_done", False, "implied", "implied"))
             self.assertIn("단정하지 않는다", g["note"])
         self.assertEqual(g2["implied_by"]["id"], 3)                       # 가장 가까운 기록 퀘스트
         self.assertEqual(g1["implied_by"]["id"], 3)                       # 1 의 근거도 기록으로 확인된 3
@@ -415,6 +417,22 @@ class RealDb(unittest.TestCase):
         self.assertTrue(steps[165].get("implied_done"))
         self.assertTrue(steps[148].get("implied_done"))
 
+    def test_f_implied_ids_list_is_capped_and_fits_the_size_limit(self):
+        con = sqlite3.connect(f"file:{REAL.resolve().as_posix()}?mode=ro", uri=True)
+        done = [r[0] for r in con.execute("SELECT id FROM quests WHERE pre_quest_single != '[]' ORDER BY id LIMIT 3000")]
+        con.close()
+        srv = self.server(done, name="size")
+        r = srv.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                        "params": {"name": "local_zone_quests", "arguments": {"zone": "그늘숲", "level": 28, "limit": 30}}})["result"]
+        txt = r["content"][0]["text"]
+        self.assertFalse(r["isError"], txt)
+        self.assertLessEqual(len(txt.encode("utf-8")), LM.MAX_TEXT_BYTES)
+        z = json.loads(txt)
+        self.assertLessEqual(len(z.get("already_done_implied_ids", [])), 10)
+        for e in z.get("already_done_implied_ids", []):
+            self.assertIn("display_name", e)
+            self.assertIn("id", e["implied_by"])
+
     def test_f_every_implied_quest_has_a_done_or_logged_witness(self):
         con = sqlite3.connect(f"file:{REAL.resolve().as_posix()}?mode=ro", uri=True)
         done = [r[0] for r in con.execute("SELECT id FROM quests WHERE pre_quest_group != '[]' OR pre_quest_single != '[]' "
@@ -422,7 +440,7 @@ class RealDb(unittest.TestCase):
         con.close()
         srv = self.server(done, name="many")
         pp = srv._player_progress()
-        pre, rep, _crumbs = srv._pre_map()
+        _, rep, _crumbs = srv._pre_map()
         self.assertTrue(pp["implied"])
         for anc, by in pp["implied"].items():
             self.assertIn(by, pp["done"])
