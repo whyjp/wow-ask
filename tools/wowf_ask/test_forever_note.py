@@ -123,6 +123,8 @@ class TestParse(unittest.TestCase):
         statuses = {r[0]: r[5] for r in rows}
         self.assertEqual(statuses["quest-396-turn-in"], "verified")
         self.assertEqual(statuses["quest-396-other-player"], "unverified")
+        self.assertEqual(statuses["npc-221471-not-spawned"], "community")
+        self.assertEqual({(r[1], r[2]) for r in rows if r[0] == "npc-221471-not-spawned"}, {("npc", 221471), ("quest", 81730)})
         for r in rows:
             self.assertLessEqual(len(r[4]), 300)
 
@@ -324,6 +326,7 @@ class TestPrefetch(unittest.TestCase):
 class TestWikiSearch(unittest.TestCase):
     QUERIES = ["국왕 알현", "바리안 린", "카트라나", "카트리나", "An Audience with the King", "다른 사람이 진행 중", "여군주 카트라나 프레스톨 보고서",
                "국왕 알현 보고서 누구에게", "Lady Katrana Prestor"]
+    QUERIES_SPAWNS = ["팔란다르", "야전 지휘관 팔란다르 없음", "Field Captain Palandar", "Palandar", "팔란다르가 없어요"]
 
     def test_queries_find_the_page_first(self):
         store = W.WikiStore(REPO_WIKI)
@@ -332,10 +335,18 @@ class TestWikiSearch(unittest.TestCase):
             self.assertTrue(hits, q)
             self.assertEqual(hits[0]["page"], "forever-differences", (q, [h["page"] for h in hits]))
 
+    def test_spawn_queries_find_the_spawns_page_first(self):
+        store = W.WikiStore(REPO_WIKI)
+        for q in self.QUERIES_SPAWNS:
+            hits = store.search(q, limit=3)
+            self.assertTrue(hits, q)
+            self.assertEqual(hits[0]["page"], "forever-npc-spawns", (q, [h["page"] for h in hits]))
+
     def test_page_within_budget(self):
-        p = [x for x in W.load_pages(REPO_WIKI) if x.slug == "forever-differences"][0]
-        self.assertEqual(p.errors, [])
-        self.assertLessEqual(len(W.strip_chain(p.body).encode("utf-8")), W.MAX_BODY_BYTES)
+        for slug in ("forever-differences", "forever-npc-spawns"):
+            p = [x for x in W.load_pages(REPO_WIKI) if x.slug == slug][0]
+            self.assertEqual(p.errors, [])
+            self.assertLessEqual(len(W.strip_chain(p.body).encode("utf-8")), W.MAX_BODY_BYTES)
 
 
 @unittest.skipUnless(REAL_DB.is_file(), "로컬 DB 없음")
@@ -362,6 +373,32 @@ class TestRealDb(unittest.TestCase):
                 self.assertEqual([e["id"] for e in q["enders"]], [1749])          # 원천 값은 고치지 않았다
                 self.assertIn("국왕 바리안 린", json.dumps(q["objectives_ko"], ensure_ascii=False))
                 self._prefetch_five_calls(s)
+            finally:
+                if s.db._con is not None:
+                    s.db._con.close()
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_palandar_note_on_copy(self):
+        """NPC 221471 부재 메모: 세 도구 응답 맨 끝에 붙고 원천 값(시작·완료 NPC)은 그대로다."""
+        d = Path(tempfile.mkdtemp(prefix="wowf_fnote_real_"))
+        try:
+            db = d / "local.sqlite"
+            shutil.copy(REAL_DB, db)
+            CU.apply(db, REPO_WIKI, log=lambda *a: None)
+            s = LM.LocalServer(db)
+            try:
+                for name, args in (("local_npc_absent", {"id": 221471}), ("local_quest", {"id": 81730}), ("local_npc", {"id": 221471})):
+                    r = s.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}})
+                    text = r["result"]["content"][0]["text"]
+                    res = json.loads(text)
+                    self.assertEqual(list(res)[-2:], ["forever_note_use", "forever_note"], name)
+                    self.assertLessEqual(len(text.encode("utf-8")), LM.MAX_TEXT_BYTES)
+                    self.assertEqual([x["status"] for x in res["forever_note"]], ["community"], name)
+                    self.assertIn("팔란다르", res["forever_note"][0]["text"])
+                q = json.loads(s.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                         "params": {"name": "local_quest", "arguments": {"id": 81747}}})["result"]["content"][0]["text"])
+                self.assertEqual(q["forever_note"][0]["about"], "npc 221471")        # 퀘스트 18개를 다 넣지 않아도 NPC 참조로 붙는다
             finally:
                 if s.db._con is not None:
                     s.db._con.close()
