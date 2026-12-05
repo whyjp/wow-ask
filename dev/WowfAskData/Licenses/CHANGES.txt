@@ -11,9 +11,9 @@
    한국어 이름이 없으면 비워 두었다(영어로 대체하지 않음).
 4. 좌표: 원본 spawn 의 지역(AreaTable) ID 를 support/Forever/Zones/areaIdToUiMapId.lua 로 uiMapId 로 바꾸고,
    엔티티마다 대표 좌표 1개를 골랐다. 좌표 값 자체는 재투영하지 않았다(원본이 이미 Forever 변환본).
-5. 원본의 보정 중 포에버 델타 계층(src/corrections/Forever 의 generated 델타 베이스, 트레이스, forever*Fixes)만 적용했다.
-   클래식 보정(legacy/)과 진영별 동적 보정(LoadDynamic)은 적용하지 않았다(동적 트레이스의 시작/종료 주체는 양 진영 합집합으로
-   더했다). 델타에는 Wowhead 유래 주석과 플레이어 트레이스 집계가 섞여 있다(NOTICE.md).
+5. 원본의 보정 중 포에버 델타 계층(src/corrections/Forever 의 generated 델타 베이스, 트레이스, forever*Fixes)과
+   legacy/classicQuestFixes.lua(클래식 퀘스트 보정, 선택적 브레드크럼 포함)만 적용했다. 나머지 클래식 보정(legacy/ 의 다른 파일)과
+   진영별 동적 보정(LoadDynamic)은 적용하지 않았다(동적 트레이스의 시작/종료 주체는 양 진영 합집합으로 더했다). 델타에는 Wowhead 유래 주석과 플레이어 트레이스 집계가 섞여 있다(NOTICE.md).
 원본 Lua 는 실행하지 않고 리터럴 파서로 읽었다.
 
 [wago.tools DB2, 빌드 1.60.1.71139, 취득 2026-12-03] 변환:

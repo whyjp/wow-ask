@@ -22,7 +22,7 @@ ITEM_CLASS_POLICIES = {"class_id": "item_class_client_wins", "subclass_id": "ite
 ITEM_CLIENT_FIELDS = {**ITEM_LEVEL_POLICIES, **ITEM_CLASS_POLICIES}
 # delta_overrides(layer) → 정책 id
 LAYER_POLICY = {"client": "quest_name_ko_client_title", "l10n_override": "item_name_ko_l10n_override",
-                "delta": "questie_delta_layers", "traces": "questie_delta_layers", "fixes": "questie_delta_layers"}
+                "legacy": "questie_delta_layers", "delta": "questie_delta_layers", "traces": "questie_delta_layers", "fixes": "questie_delta_layers"}
 KIND_TABLE = {"quest": "quests", "npc": "npcs", "object": "objects", "item": "items"}
 
 SCHEMA = ("CREATE TABLE IF NOT EXISTS value_overrides(table_name TEXT NOT NULL, row_id INTEGER NOT NULL, field TEXT NOT NULL, "

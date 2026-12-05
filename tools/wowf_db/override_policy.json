@@ -131,6 +131,7 @@
         "fixes(forever*Fixes.lua)",
         "traces(traces/*.lua)",
         "delta(generated/foreverBase*.lua)",
+        "legacy(Forever/legacy/classicQuestFixes.lua, 퀘스트만)",
         "QuestieDB data/Forever/forever*DB.lua"
       ],
       "rule": "layer_order",
@@ -141,7 +142,7 @@
         "tools/wowf_db/delta.py apply_layers"
       ],
       "audit": true,
-      "audit_via": "delta_overrides(layer in delta/traces/fixes) → value_overrides. 값은 QuestieDB 원 필드의 JSON 요약(300자)"
+      "audit_via": "delta_overrides(layer in legacy/delta/traces/fixes) → value_overrides. 값은 QuestieDB 원 필드의 JSON 요약(300자)"
     },
     {
       "id": "item_inventory_type_fill",

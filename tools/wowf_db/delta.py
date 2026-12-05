@@ -1,9 +1,12 @@
 """QuestieDB 포에버 델타 계층(Base + Traces + Fixes)을 읽어 기본 DB 행에 적용한다. Lua 는 실행하지 않는다.
 
 적용 순서(QuestieDB docs/forever-delta-base.md, forever.md "Correction authoring"):
-  raw base(data/Forever) -> [legacy 클래식 보정: 이 모듈은 적용하지 않는다] -> generated delta-base(1302)
+  raw base(data/Forever) -> legacy 클래식 보정(퀘스트 파일 하나만) -> generated delta-base(1302)
   -> traces(1402) -> quest relation traces(1403) -> authored forever*Fixes(1411).
   `LoadDynamic`(진영별 동적 보정)은 적용하지 않는다.
+legacy 는 `Forever/legacy/classicQuestFixes.lua` 만 적용한다. 선택적 브레드크럼(`breadcrumbs`, `breadcrumbForQuestId`)과 그 퀘스트의
+`preQuestSingle` 정정이 여기에 있어서다. 나머지 legacy 5개(NPC, 오브젝트, 아이템, 평판, itemStart)와 `LoadFactionFixes` 같은
+함수 값은 읽지 않는다. 기본 DB 에 없는 퀘스트 ID 의 legacy 항목은 새 행을 만들지 않고 건너뛴다(기본 행이 없는 퀘스트를 만들지 않는다).
 
 의미(docs/adr/0016): 일반 필드는 스칼라 교체 또는 표 통째 교체이고 `{}` 는 삭제다. `<필드>_add` / `<필드>_remove` 는
 목록/묶음/지역별 좌표 표에 값을 더하거나 뺀다. 이 모듈은 QuestieDB 필드 이름 그대로 레코드(dict)를 다루고,
@@ -29,6 +32,7 @@ from api_catalog import LuaParseError, _Parser, _TOKEN_RE, _unescape  # noqa: E4
 CORR = "src/corrections/Forever/"
 # 적용 순서대로. 값: 종류 -> 파일 목록(앞에서부터 적용)
 LAYERS: list[tuple[str, dict[str, list[str]]]] = [
+    ("legacy", {"quest": [CORR + "legacy/classicQuestFixes.lua"]}),
     ("delta", {"quest": [CORR + "generated/foreverBaseQuest.lua"], "npc": [CORR + "generated/foreverBaseNpc.lua"],
                "object": [CORR + "generated/foreverBaseObject.lua"], "item": [CORR + "generated/foreverBaseItem.lua"]}),
     ("traces", {"quest": [CORR + "traces/foreverQuestTraces.lua", CORR + "traces/foreverQuestRelationTraces.lua"],
@@ -49,7 +53,8 @@ KEY_TABLE = {"quest": "questKeys", "npc": "npcKeys", "object": "objectKeys", "it
 USED = {
     "quest": ("name", "startedBy", "finishedBy", "requiredLevel", "questLevel", "requiredRaces", "requiredClasses",
               "objectivesText", "triggerEnd", "sourceItemId", "preQuestGroup", "preQuestSingle", "nextQuestInChain",
-              "zoneOrSort", "requiredMaxLevel", "specialFlags", "exclusiveTo", "objectives"),
+              "zoneOrSort", "requiredMaxLevel", "specialFlags", "exclusiveTo", "objectives",
+              "breadcrumbForQuestId", "breadcrumbs"),
     "npc": ("name", "subName", "minLevel", "maxLevel", "zoneID", "spawns", "rank", "friendlyToFaction", "npcFlags",
             "questStarts", "questEnds", "factionID", "waypoints"),
     "object": ("name", "zoneID", "spawns", "questStarts", "questEnds", "waypoints"),
@@ -58,7 +63,7 @@ USED = {
 }
 # 표 필드의 모양: list(ID 목록), groups(종류별 ID 목록 묶음), zonemap({zone: [[x,y],...]}), record(원자 값)
 SHAPE = {
-    "startedBy": "groups", "finishedBy": "groups", "preQuestGroup": "list", "preQuestSingle": "list", "exclusiveTo": "list",
+    "startedBy": "groups", "finishedBy": "groups", "preQuestGroup": "list", "preQuestSingle": "list", "exclusiveTo": "list", "breadcrumbs": "list",
     "triggerEnd": "record", "objectivesText": "record", "objectives": "record",
     "questStarts": "list", "questEnds": "list", "spawns": "zonemap",
     "npcDrops": "list", "objectDrops": "list", "itemDrops": "list", "vendors": "list", "questRewards": "list",
@@ -535,6 +540,9 @@ def apply_layers(raw: dict, data: dict, fields: dict, log=print) -> dict:
                     kp.setdefault("errors", []).append(f"{path}: {pr['error']}")
                 for eid, flist in entries.items():
                     key = (kind, eid)
+                    if layer == "legacy" and key not in recs and eid not in data[kind]:
+                        kp["skipped_missing"] = kp.get("skipped_missing", 0) + 1       # 기본 행이 없는 ID 는 새로 만들지 않는다
+                        continue
                     if key not in recs:
                         if eid in data[kind]:
                             recs[key] = _row_to_rec(data[kind][eid], idx, used)
