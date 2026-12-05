@@ -65,7 +65,7 @@ Anything Wask could not confirm is reported as unconfirmed.</p>
     <div class="chips"><span class="chip">Audience <b>WoW Forever players</b></span><span class="chip">Form <b>Personal local app</b></span><span class="chip">Repository <a href="https://github.com/whyjp/wow-ask" rel="noopener">GitHub</a></span><span class="chip">License <b>GPL-3.0</b></span><span class="chip">Version <b>0.0.1</b></span><span class="chip">Language <b>Korean (English support in preparation)</b></span><span class="chip">For developers <a href="https://github.com/whyjp/wow-ask/blob/main/docs/index.md" rel="noopener">Docs index (GitHub)</a></span></div>
     <div class="btnrow"><a class="btn" href="#start">Start installing</a><a class="btn btn-ghost" href="#first">See the first question</a></div>
   </div>
-  <figure><div class="frame"><img src="../img/hero-answer.png" width="1374" height="828" alt="The Wask answer view. At the upper right is my question bubble (a blue box reading Quests to do at your current location), and the Wask answer bubble lists quests in progress as yellow quest links, with the related NPCs as orange links, followed by quests you can accept now, quests not yet available and a suggested order. Below the bubble are a line reading confidence moderate, local DB and saved quest information, 26 seconds, ID 4KM7DD-003, and a row of icon buttons."></div>
+  <figure><div class="frame"><img src="../img/hero-answer.png" width="1373" height="945" alt="The Wask answer view. At the upper right is my question bubble (a blue box reading Quests to do at your current location), and the Wask answer bubble puts the state first, in the order in progress nearby, available now, on hold for now, later, and in progress far away. Quests are yellow links and the NPCs who give them are orange links, and the bubble ends with a suggested order. Below the bubble are a line reading confidence moderate, local DB and saved information, 26 seconds, ID PJ9MA3-001, and a row of icon buttons."></div>
   <figcaption>Real in-game screen (cropped to the answer view) · the answer to the question about quests to do at your current location.<br>
 Below the bubble are the confidence, sources, elapsed time and query ID.</figcaption></figure>
 </header>
@@ -394,11 +394,11 @@ For equipment, it shows an <b>착용 중</b> (equipped) mark, and holding Shift 
 Opening the map and placing waypoints do not work during combat.<br>
 It is intended that a quest location sits inside a link instead of appearing as coordinate numbers.</p>
   <figure class="shot u" id="ph-04">
-    <img src="../img/user/04-answer-anatomy.png" loading="lazy" width="1131" height="881" alt="An answer to the button for quests to do at your current location. A dungeon quest in progress and a quest available now are shown with yellow quest links, orange NPC links, and icons. Below are medium confidence with sources, 22 seconds, the query ID, the data notation, and a row of icon buttons.">
+    <img src="../img/user/04-answer-anatomy.png" loading="lazy" width="900" height="883" alt="An answer to the button for quests to do at your current location. Quests in progress nearby, the Darkshire quest series available now, and quests to hold for now are split by state name. Quests are yellow links, NPCs are orange links, and items are icons. Below are medium confidence with sources, 26 seconds, the query ID, and a row of icon buttons.">
     <figcaption><b>One full answer.</b> This is the answer to the <code>지금 위치에서 할 퀘스트</code> button (Quests to do at your current location).<br>
-It states the status first, as in <code>[진행 중]</code>, <code>[지금 받을 수 있음]</code>, and <code>[레벨이 모자라 대기]</code> (in progress, available now, waiting for more levels).<br>
+It states the state first, as in <code>[진행 중, 가까운 곳]</code>, <code>[지금 받을 수 있음]</code>, <code>[지금은 보류]</code> and <code>[나중에]</code> (in progress and nearby, available now, on hold for now, later).<br>
 Quests are yellow links, and the NPCs who give them are orange links.<br>
-Under the bubble you see <code>신뢰도 보통 · 로컬 DB, 게임 클라이언트 진행 정보 · 22초 · ID QYjMTR-1</code> (confidence medium, local DB, game client progress info, 22 seconds, query ID QYjMTR-1) and <code>자료: QuestieDB@e185058</code> (data: QuestieDB@e185058).<br>
+Under the bubble you see <code>신뢰도 보통 · 로컬 DB, 저장된 정보 · 26초 · ID PJ9MA3-001</code> (confidence medium, local DB, saved information, 26 seconds, query ID PJ9MA3-001).<br>
 The line below that is a row of icon buttons that gathers the links in the text.</figcaption>
   </figure>
   <h3 class="h" id="same-q">Seeing the same question in the game and in the dashboard</h3>
