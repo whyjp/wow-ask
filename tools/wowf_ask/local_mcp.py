@@ -3967,6 +3967,221 @@ class LocalServer:
                 g["blocked_mode"] = "any" if not group else "all_and_any"
         return g
 
+    # ---- 받는 곳과 하는 곳이 다른 퀘스트(also_here, docs/14 37절). key_quests 는 퀘스트 분류 지역(zone_id) 기준이라, 다른 지역으로 분류된 퀘스트의
+    # 이 지역 단계(예: 스톰윈드로 분류된 「실종된 사신」의 그늘숲 단계)가 빠진다. 시작·완료·목표 NPC 의 위치(locations.area_id)로 따로 찾는다.
+    ALSO_HERE_MAX = 6               # also_here 에 싣는 퀘스트 상한(limit 와 작은 쪽)
+    ALSO_HERE_TEXT = 70             # 목표문 글자 상한
+    ALSO_HERE_NOTE = ("zone_id 는 다른 지역이지만 이 지역 NPC에게서 받거나 목표·완료하는 퀘스트(key_quests 와 겹치지 않음). "
+                      "basis=ender 완료 NPC·objective_npc 목표 몹·starter 시작 NPC 가 이 지역에 있다(here:true). starter.zone 이 받은 곳이다. "
+                      "연퀘는 지금 단계만 싣는다(more_steps_here).")
+
+    @staticmethod
+    def _ent_set(raw, kinds=("npc", "object")) -> set:
+        """quests.starters/enders JSON → {(kind, id)}."""
+        try:
+            v = json.loads(raw) if raw else {}
+        except ValueError:
+            return set()
+        return {(k, i) for k in kinds for i in (v.get(k) or []) if isinstance(i, int) and not isinstance(i, bool)} if isinstance(v, dict) else set()
+
+    def _zone_label(self, kind: str, eid: int) -> str | None:
+        """NPC·오브젝트의 첫 스폰이 있는 지역 이름(locations.area_id 는 상위 지역)."""
+        r = self.db.q("SELECT area_id FROM locations WHERE kind=? AND id=? AND role='spawn' AND area_id IS NOT NULL "
+                      "ORDER BY (ui_map_id IS NULL), rowid LIMIT 1", (kind, eid))
+        ar = self._area(r[0][0]) if r else None
+        return (ar.get("name_ko") or ar.get("name_en")) if ar else None
+
+    def _brief_zoned(self, kind, eid, here: set, tree: list, zone_name: str | None) -> dict | None:
+        """_npc_brief + 어느 지역에 있는지(zone). 이 지역에 스폰이 있으면 그 스폰의 좌표와 이 지역 이름을 쓴다."""
+        d = self._npc_brief(kind, eid)
+        if d is None or kind not in ("npc", "object"):
+            return d
+        if isinstance(d.get("route"), dict):              # 순찰 경로는 요약만(자세한 경로는 local_quest·local_npc)
+            d["route"] = {k: d["route"][k] for k in ("map_name", "pattern_ko") if k in d["route"]}
+        if (kind, eid) in here:
+            r = self.db.q(f"SELECT ui_map_id, x, y FROM locations WHERE kind=? AND id=? AND role='spawn' AND area_id IN ({','.join('?' * len(tree))}) "
+                          "ORDER BY (ui_map_id IS NULL), rowid LIMIT 1", (kind, eid, *tree))
+            if r and r[0]["ui_map_id"] is not None and r[0]["x"] is not None:
+                d.update(ui_map_id=r[0]["ui_map_id"], x=r[0]["x"], y=r[0]["y"])
+            if zone_name:
+                d["zone"] = zone_name
+            d["here"] = True
+        else:                                               # 다른 지역 NPC 는 이름과 지역만(좌표·순찰 경로는 local_quest·local_npc)
+            d = {k: v for k, v in d.items() if k in ("kind", "id", "name_ko", "name_en", "display_name")}
+            z = self._zone_label(kind, eid)
+            if z:
+                d["zone"] = z
+        return d
+
+    def _zq_also_here(self, *args) -> tuple[dict, list] | None:
+        """(요약 dict, 항목 목록) 또는 None. DB 에 위치·시작/완료 정보가 없거나 해당 퀘스트가 없거나 DB 오류면 None(응답 불변).
+        기존 목록(zone_id 가 이 지역 트리 안)과 겹치지 않는 퀘스트만 본다. 진영·종족·직업 필터는 기존 목록과 같고 그 제외 건수는 세지 않는다."""
+        saved = (self._filtered, self._race_filtered, self._class_filtered)
+        try:
+            return self._zq_also_here_run(*args)
+        except sqlite3.Error:
+            return None
+        finally:
+            self._filtered, self._race_filtered, self._class_filtered = saved
+
+    def _zq_also_here_run(self, a: dict, lvl, limit: int, titles: dict, succ: dict, memo: dict, pp) -> tuple[dict, list] | None:
+        try:
+            if not (self._has("locations") and self._has("areas")):
+                return None
+            cols = {r["name"] for r in self.db.q("PRAGMA table_info(quests)")}
+            if not {"starters", "enders", "zone_id"} <= cols:
+                return None
+            tree = {r[0] for r in self.db.q(f"SELECT id FROM {self._ZONE_TREE}", (a["id"],))}
+            here = {(r[0], r[1]) for r in self.db.q(f"SELECT DISTINCT kind, id FROM locations WHERE role='spawn' AND kind IN ('npc','object') "
+                                                    f"AND area_id IN {self._ZONE_TREE}", (a["id"],))}
+        except sqlite3.Error:
+            return None
+        if not here:
+            return None
+        found: dict[int, list] = {}                       # id -> [basis 후보 순서대로, 이 지역 목표 NPC [(id, via)]]
+        ids_json = {k: json.dumps([i for kk, i in here if kk == k]) for k in ("npc", "object")}
+        for col, role in (("enders", "ender"), ("starters", "starter")):
+            for kind in ("npc", "object"):               # 시작·완료 NPC/오브젝트가 이 지역에 스폰하는 퀘스트
+                for r in self.db.q(f"SELECT q.id, q.zone_id FROM quests q, json_each(CASE WHEN json_valid(q.{col}) THEN q.{col} ELSE '{{}}' END, '$.{kind}') j WHERE q.zone_id > 0 "
+                                   f"AND j.value IN (SELECT value FROM json_each(?))", (ids_json[kind],)):
+                    if r["zone_id"] not in tree:
+                        found.setdefault(r["id"], {"roles": set(), "objs": []})["roles"].add(role)
+        if self._has("quest_objective_npcs"):            # 목표 몹·NPC 가 이 지역에 스폰하는 퀘스트
+            for r in self.db.q("SELECT o.quest_id, o.npc_id, o.kind, q.zone_id FROM quest_objective_npcs o JOIN quests q ON q.id = o.quest_id "
+                               "WHERE q.zone_id > 0 AND o.npc_id IN (SELECT value FROM json_each(?)) "
+                               "ORDER BY o.quest_id, CASE o.kind WHEN 'creature' THEN 0 WHEN 'killcredit' THEN 1 ELSE 2 END, o.npc_id",
+                               (ids_json["npc"],)):
+                if r["zone_id"] not in tree:
+                    found.setdefault(r["quest_id"], {"roles": set(), "objs": []})["objs"].append((r["npc_id"], r["kind"]))
+        for f in found.values():
+            f["basis"] = "ender" if "ender" in f["roles"] else "objective_npc" if f["objs"] else "starter"
+        cands, unknown = [], []
+        org = "origin" if "origin" in cols else "'base'"
+        if found:
+            ids = sorted(found)
+            rows = []
+            for i in range(0, len(ids), 400):
+                part = ids[i:i + 400]
+                rows += self.db.q(f"SELECT id, name_ko, name_en, level, min_level, race_mask, class_mask, starter_kind, starter_id, ender_kind, "
+                                  f"ender_id, next_quest, objectives_en, objectives_ko, pre_quest_group, pre_quest_single, {org} AS origin "
+                                  f"FROM quests WHERE id IN ({','.join('?' * len(part))}) ORDER BY id", tuple(part))
+            for r in rows:
+                if is_opposite(quest_faction(r["race_mask"]), self._me):
+                    continue
+                if self._race_bit is not None and race_ok(r["race_mask"], self._race_bit) is False:
+                    continue
+                if self._class_excluded(r["class_mask"]):
+                    continue
+                gate = self._gate(r["id"], r["pre_quest_group"], r["pre_quest_single"], pp)
+                if gate.get("reason") in ("done", "implied", "skipped_breadcrumb"):    # 이미 지난 퀘스트는 제외(기존 목록과 같은 규칙)
+                    continue
+                if found[r["id"]]["basis"] == "starter" and gate.get("state") in ("in_log", "in_log_complete"):
+                    continue                                   # 이미 받은 퀘스트의 남은 일은 시작 NPC 가 아니라 다른 곳에 있다
+                cands.append({"r": r, "gate": gate, "basis": found[r["id"]]["basis"], "objs": found[r["id"]]["objs"]})
+        if pp is not None and pp["log"]:                   # 일지의 퀘스트 중 이 지역과의 관계를 위치로 판단할 수 없는 것(시작·완료·목표 NPC 위치가 하나도 없음)
+            have = {c["r"]["id"] for c in cands}
+            lg = sorted(q for q in pp["log"] if q not in have)[:200]
+            oni: dict[int, list] = {}
+            if lg and self._has("quest_objective_npcs"):
+                for r in self.db.q("SELECT quest_id, npc_id FROM quest_objective_npcs WHERE quest_id IN (SELECT value FROM json_each(?))", (json.dumps(lg),)):
+                    oni.setdefault(r["quest_id"], []).append(("npc", r["npc_id"]))
+            for r in (self.db.q("SELECT id, zone_id, starters, enders FROM quests WHERE zone_id > 0 AND id IN (SELECT value FROM json_each(?)) ORDER BY id",
+                                (json.dumps(lg),)) if lg else []):
+                if r["zone_id"] in tree:
+                    continue
+                ents = oni.get(r["id"], []) + sorted(self._ent_set(r["starters"]) | self._ent_set(r["enders"]))
+                if not any(self.db.q("SELECT 1 FROM locations WHERE kind=? AND id=? AND role='spawn' LIMIT 1", e) for e in ents):
+                    unknown.append(r["id"])
+        if not cands and not unknown:
+            return None
+        # 연퀘 단계 줄이기: 후보끼리 이어진 단계(다음 퀘스트·선행 관계)는 한 묶음으로 보고 지금 단계만 싣는다
+        cset = {c["r"]["id"]: c for c in cands}
+        parent = {q: q for q in cset}
+
+        def find(x):
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+        for q in cset:
+            for nx in succ.get(q, ()):
+                if nx in cset:
+                    parent[find(nx)] = find(q)
+        comp: dict[int, list] = {}
+        for q in sorted(cset):
+            comp.setdefault(find(q), []).append(q)
+        reps, hidden = [], 0
+        for members in comp.values():
+            members.sort(key=lambda q: (-self._chain_len(q, succ, memo), q))      # 연퀘 앞 단계부터
+            logged = [q for q in members if cset[q]["gate"].get("state") in ("in_log", "in_log_complete")]
+            free = [q for q in members if cset[q]["gate"].get("reason") != "prereq"]
+            pick = logged or (free[:1] if free else members[:1])
+            for q in pick:
+                cset[q]["more"] = len(members) - len(pick)
+                reps.append(cset[q])
+            hidden += len(members) - len(pick)
+
+        def key(c):
+            r, gt = c["r"], c["gate"]
+            lv = r["level"] if isinstance(r["level"], int) and r["level"] > 0 else None
+            band = 0 if (lvl is None or (lv is not None and abs(lv - lvl) <= 3)) else 1
+            dl = abs(lv - lvl) if (lvl is not None and lv is not None) else 999
+            st = gt.get("state")
+            return (0 if st in ("in_log", "in_log_complete") else 1, 0 if st == "in_log_complete" else 1,
+                    1 if (gt.get("available") is False and gt.get("reason") == "prereq") else 0, band,
+                    0 if c["basis"] != "starter" else 1, dl, r["id"])
+        reps.sort(key=key)
+        cap = min(limit, self.ALSO_HERE_MAX)
+        zname = a.get("name_ko") or a.get("name_en")
+        items = []
+        for c in reps[:cap]:
+            r, gt = c["r"], c["gate"]
+            ko = titles.get(r["id"]) or r["name_ko"]
+            nm, miss = self._disp(ko, r["name_en"])
+            d = {"kind": "quest", "id": r["id"], "level": r["level"] if r["level"] else None, "min_level": r["min_level"] or None}
+            if miss:
+                d["name_en"] = r["name_en"]
+                d["name_ko_missing"] = True
+            else:
+                d["name_ko"] = ko
+            d["display_name"] = nm
+            d["basis"] = c["basis"]
+            d["available"] = gt.get("available")
+            if gt.get("state") in ("in_log", "in_log_complete"):
+                d["state"] = gt["state"]
+                pr = self._quest_progress(r["id"], gt)
+                if pr:
+                    d["progress"] = {k: pr[k] for k in ("objectives_done", "objectives_total", "remaining") if k in pr}
+                    if pr.get("remaining"):
+                        d["progress"]["remaining"] = pr["remaining"][:3]
+            if gt.get("reason") == "prereq":
+                d["blocked_by"] = gt.get("blocked_by")
+            d["starter"] = self._brief_zoned(r["starter_kind"], r["starter_id"], here, sorted(tree), zname) \
+                if r["starter_kind"] in ("npc", "object", "item") and r["starter_id"] else None
+            en = self._brief_zoned(r["ender_kind"], r["ender_id"], here, sorted(tree), zname) \
+                if r["ender_kind"] in ("npc", "object") and r["ender_id"] else None
+            if en and d["starter"] and (en.get("kind"), en.get("id")) == (d["starter"].get("kind"), d["starter"].get("id")):
+                d["ender_same_as_starter"] = True
+            elif en:
+                d["ender"] = en
+            if c["basis"] == "objective_npc":
+                d["objective_npcs"] = [dict(self._brief_zoned("npc", n, here, sorted(tree), zname) or {"kind": "npc", "id": n}, via=k) for n, k in c["objs"][:2]]
+            txt = self._flat_text(r["objectives_ko"]) or self._flat_text(r["objectives_en"])
+            if txt:
+                d["objectives"] = txt if len(txt) <= self.ALSO_HERE_TEXT else txt[:self.ALSO_HERE_TEXT - 1] + "…"
+            if c["more"]:
+                d["more_steps_here"] = c["more"]
+            if r["origin"] in DELTA_ORIGINS:
+                d["status"] = "community"
+            items.append({k: v for k, v in d.items() if v is not None})
+        meta = {"note": self.ALSO_HERE_NOTE, "total": len(reps)}
+        if hidden:
+            meta["series_steps_collapsed"] = hidden
+        if unknown:
+            meta["in_log_location_unknown"] = {"count": len(unknown), "ids": unknown[:5],
+                                               "note": "일지에 있지만 시작·완료·목표 NPC 위치가 로컬 DB 에 없어 이 지역에서 하는지 알 수 없다(없다고 단정하지 않는다)."}
+        return meta, items
+
     def local_zone_quests(self, args) -> str:
         self._need("areas")
         lvl = args.get("level") if args.get("level") is not None else self.server_level
@@ -4155,12 +4370,47 @@ class LocalServer:
         if cands:
             res["candidates"] = cands
         res["key_quests"] = []
+        ah = self._zq_also_here(a, lvl, limit, titles, succ, memo, pp)
+        ah_items: list = []
+        AH_KEYS = 260
+
+        def ah_fits() -> bool:                  # 포에버 메모 꼬리(맨 끝에 붙는다)까지 12KB 안이어야 한다(넘으면 본문 목록이 반으로 잘린다)
+            n = len(_dump(res).encode("utf-8"))
+            if n > MAX_TEXT_BYTES - 300 - AH_KEYS:      # 뒤에 붙는 키(shown, not_shown, not_shown_reason, retry_hint, roaming_note)가 쓸 바이트를 남긴다
+                return False
+            tail = self._forever_tail(res)
+            return not tail or n + len(_dump(tail).encode("utf-8")) + 2 + 130 <= MAX_TEXT_BYTES       # 130 = roaming_note 자리
+
+        def ah_fill(cands):                     # 12KB 안에서 순서대로 담는다(넘치면 거기서 멈춘다)
+            for d in cands:
+                ah_items.append(d)
+                if not ah_fits():
+                    ah_items.pop()
+                    return False
+            return True
+        in_log = [d for d in (ah[1] if ah else []) if d.get("state") in ("in_log", "in_log_complete")]
+        if in_log:                              # 다른 지역으로 분류됐지만 이 지역에서 하는 퀘스트(없으면 키가 없다). 일지의 퀘스트만 key_quests 보다 먼저 자리를 잡는다
+            res["also_here"] = dict(ah[0], items=ah_items)
+            ah_fill(in_log)
         for d in out_items:                     # 12KB 한도 안에서 순위 순으로 담는다(fit 의 절반 자르기 대신)
             res["key_quests"].append(d)
-            if len(_dump(res).encode("utf-8")) > MAX_TEXT_BYTES - 300:
+            if len(_dump(res).encode("utf-8")) > MAX_TEXT_BYTES - 300 - (AH_KEYS if in_log else 0):
                 res["key_quests"].pop()
                 res["truncated_by_size"] = True
                 break
+        if ah:                                  # 나머지는 key_quests 가 쓰고 남은 바이트에(프로필이 없으면 기존 목록은 그대로다)
+            if "also_here" not in res:
+                res["also_here"] = dict(ah[0], items=ah_items)
+            ah_fill(ah[1][len(ah_items):])
+            box = res["also_here"]
+            box["shown"] = len(ah_items)
+            if ah[0]["total"] > len(ah_items):
+                box["not_shown"] = ah[0]["total"] - len(ah_items)
+                box["not_shown_reason"] = "size" if len(ah_items) < len(ah[1]) else "limit"
+                if box["not_shown_reason"] == "size":
+                    box["retry_hint"] = "limit 를 줄여 다시 부르면 key_quests 가 줄어 이 목록에 더 실린다"
+            if not ah_items:
+                box.pop("note", None)           # 하나도 못 실었으면 개수만 남긴다
         res["shown"] = len(res["key_quests"])
         if total > res["shown"]:
             res["not_shown"] = total - res["shown"]      # limit 와 12KB 한도로 못 실은 퀘스트 수(같은 시리즈의 나머지가 있을 수 있어 목록 길이를 전체 수로 말하지 않는다)
@@ -4168,8 +4418,18 @@ class LocalServer:
             res["note"] = "이 지역의 퀘스트는 플레이어 진영/종족/직업 필터로 모두 제외됐다(faction_filtered 등 건수 참고)."
         elif total == 0:
             res["note"] = "이 지역에 연결된 퀘스트가 로컬 DB 에 없다. 없다고 단정하지 말고 local_place 로 지명을 확인하고 local_find_text 로 퀘스트 문장을 찾아 본다."
-        if any((q.get(w) or {}).get("roaming") for q in res["key_quests"] for w in ("starter", "ender")):
+        if "also_here" in res:
+            res["also_here"] = res.pop("also_here")           # 새 키는 roaming_note 앞 맨 끝(기존 키 순서 불변)
+        if any((q.get(w) or {}).get("roaming") for q in [*res["key_quests"], *(res.get("also_here") or {}).get("items", [])] for w in ("starter", "ender")):
             res["roaming_note"] = self.ROAM_NOTE
+        if "also_here" in res and not res["also_here"].get("items"):      # 하나도 못 실은 개수 표시는 12KB 안에 들어갈 때만 둔다(아니면 기존 응답 그대로)
+            def total_fits() -> bool:
+                n, tail = len(_dump(res).encode("utf-8")), self._forever_tail(res)
+                return n + (len(_dump(tail).encode("utf-8")) + 2 if tail else 0) <= MAX_TEXT_BYTES
+            if not total_fits():
+                res["also_here"].pop("retry_hint", None)
+                if not total_fits():
+                    del res["also_here"]
         return fit(res)
 
     # ---- 지역 퀘스트 보상 경험치 합계(local_zone_xp). 계산은 zone_xp.py, 여기서는 DB 읽기·필터·지역 해석만
@@ -6188,18 +6448,11 @@ class LocalServer:
         res["use"] = WI.TERMS_NOTE
         return fit(res)
 
-    def _forever_attach(self, text: str) -> str:
-        """응답에 대상(퀘스트·NPC)의 포에버 메모가 있으면 맨 끝 키 `forever_note_use`, `forever_note` 로 붙인다.
-        메모가 없거나 응답이 JSON 객체가 아니면(오류, 바이트 잘림) 그대로 돌려준다. 12KB 는 본문 쪽을 줄여 지킨다."""
+    def _forever_tail(self, res: dict) -> dict | None:
+        """응답이 가리키는 퀘스트·NPC 의 포에버 메모 꼬리(`forever_note_use`, `forever_note`). 메모가 없으면 None."""
         table = self._forever_table()
         if not table:
-            return text
-        try:
-            res = json.loads(text)
-        except ValueError:
-            return text
-        if not isinstance(res, dict):
-            return text
+            return None
         picked, seen = [], set()
         for ref in _forever_refs(res):
             for ord_, nid, note, status, page in table.get(ref, ()):
@@ -6207,9 +6460,22 @@ class LocalServer:
                     seen.add(nid)
                     picked.append((ord_, ref, {"about": f"{ref[0]} {ref[1]}", "status": status, "text": note, "page": page}))
         if not picked:
-            return text
+            return None
         items = [it for _o, _r, it in sorted(picked, key=lambda x: x[0])][:FOREVER_MAX_NOTES]
-        tail = {"forever_note_use": FOREVER_USE, "forever_note": items}
+        return {"forever_note_use": FOREVER_USE, "forever_note": items}
+
+    def _forever_attach(self, text: str) -> str:
+        """응답에 대상(퀘스트·NPC)의 포에버 메모가 있으면 맨 끝 키 `forever_note_use`, `forever_note` 로 붙인다.
+        메모가 없거나 응답이 JSON 객체가 아니면(오류, 바이트 잘림) 그대로 돌려준다. 12KB 는 본문 쪽을 줄여 지킨다."""
+        try:
+            res = json.loads(text)
+        except ValueError:
+            return text
+        if not isinstance(res, dict):
+            return text
+        tail = self._forever_tail(res)
+        if not tail:
+            return text
         extra = len(_dump(tail).encode("utf-8")) + 2
         if len(text.encode("utf-8")) + extra > MAX_TEXT_BYTES:
             cut = fit(res, reserve=extra)

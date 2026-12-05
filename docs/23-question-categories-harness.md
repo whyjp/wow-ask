@@ -35,6 +35,16 @@
 - `local_zone_xp`, `local_level_route` 는 추정 완료와 건너뛴 소개 퀘스트를 더 할 일이 아닌 것으로 본다(`LocalServer._done_ids`). `local_quest_series` 의 `implied_done` 은
   하나만 끝내면 되는 선행 후보가 둘 이상이면 따라가지 않는다. 시험 `tools/wowf_ask/test_implied_done.py`.
 
+### 1.2 받는 곳과 하는 곳이 다른 퀘스트 (2026-12-05, `fix/quest-giver-elsewhere`)
+`[관찰]` 「실종된 사신」은 분류 지역(`zone_id`)이 스톰윈드라 그늘숲 지역 퀘스트 목록에 없었지만 1243~1245 단계의 시작·완료 NPC(순찰대원 바커스)는 그늘숲에 있다.
+`local_zone_quests` 의 `key_quests` 는 그대로 두고, 시작·완료·목표 NPC가 이 지역에 있는 다른 지역 퀘스트를 `also_here` 에 따로 싣는다(규칙과 필드는 `docs/14` 38절).
+- 일지에 있는 퀘스트가 맨 위이고 `progress`(남은 목표)가 붙는다. 같은 연퀘의 이어진 단계는 지금 단계만 싣는다(`more_steps_here`).
+- 하네스: 지역 퀘스트 질문('그늘숲에서 할 퀘스트', '이 지역 퀘스트', '지금 위치에서 할 퀘스트')에만 조건부 꼬리 `ZONE_QUEST_NOTICE`(167자)가 붙는다.
+  신호는 `zone_quest_signal`(퀘스트 범주이고 `<지명|여기|이 지역|지금 위치>에서 할/받을 … 퀘` 또는 `이 지역|여기|근처 … 퀘`). 평가 세트 156문항에서 켜지는 문항은 0개다.
+  `QUEST_HARNESS` 본문, 기본 시스템 프롬프트 상수, `TOOLS` 정의는 바꾸지 않았다(`TOOLS` 해시 `59d70250…`, `8d06958b…`, `296982fd…` 불변). 응답 필드 추가는 도구 정의 해시에 영향이 없다.
+- 이름으로 묻는 질문(`local_search`, 이름 해석)과 `local_quest`, `local_npc`, `local_chain` 은 바꾸지 않았다. 지역을 기준으로 퀘스트를 고르는 도구가 `local_zone_quests` 뿐이다.
+- 시험 `tools/wowf_ask/test_giver_elsewhere.py`.
+
 ## 2. 참조 토큰 중복 정리
 `lines_clean.dedupe_refs`가 바로 이어 반복된 같은 토큰과 `토큰 (같은 토큰, 레벨 N)`을 하나로 줄인다. 서로 다른 토큰이나 뜻이 다른 괄호는 건드리지 않는다.
 `claude_runner.clamp_lines`가 모든 답 줄에 적용한다.

@@ -518,6 +518,7 @@ claude -p ──stdio MCP "wowgame"──▶ 파일 IPC ──▶ 서비스 ─�
 ### 19.3 백엔드 MCP `wowlocal` (`tools/wowf_ask/local_mcp.py`, stdio, 네트워크 없음)
 - 도구: `local_search(query, kind?)`(한국어, 영어 이름 접두/부분 일치), `local_get(kind, id)`, `local_quest(id|name)`(시작/종료 NPC, 좌표, 보상, 선행), `local_npc(id|name)`(위치, 퀘스트), `local_item(id|name)`(드롭 출처가 있으면). 결과에 `source: "QuestieDB@<sha7>"` 필드.
 - `claude_runner`: `local_mcp` 인자(`state_mcp`, `game_mcp`와 같은 방식)와 프롬프트 지침 "이 PC의 로컬 DB(wowlocal)를 먼저 쓰고 없을 때만 wowdb를 쓴다. 기술(주문) 랭크는 wowdb". DB 파일이 없으면 붙이지 않는다. 이름 해석기(`Resolver`)도 로컬 DB를 먼저 보고 없을 때만 wowdb.
+- 지역 퀘스트(`local_zone_quests`): `key_quests` 는 퀘스트 분류 지역(`zone_id`) 기준이고, 다른 지역에서 받아 이 지역 NPC에게서 목표·완료·시작하는 퀘스트는 `also_here` 에 따로 있다(필드와 규칙 `docs/14` 38절).
 ### 19.4 애드온 사용
 - LoD 데이터 애드온에서 이름 토큰(`{q:}` `{g:}` `{i:}`)의 한국어 이름과 좌표를 **백엔드 NAMES 왕복 없이** 먼저 해석(없으면 기존 경로). 말풍선/툴팁/지도 버튼 출처 줄에 `자료: QuestieDB` 표시.
 ### 19.5 검증

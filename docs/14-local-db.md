@@ -1302,3 +1302,46 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
 2. 검은 전투 탈것의 계급 요구와 실제 판매가.
 3. 클라이언트 표에 없는 서버 측 구매 요구(계급, 평판)의 전수 검사.
 4. 탈것 목록의 종족 필터(`AllowableRace`).
+
+## 38. 받는 곳과 하는 곳이 다른 퀘스트: `local_zone_quests` 의 `also_here` (사용자 보고 2026-12-05, `fix/quest-giver-elsewhere`)
+
+증상: 「실종된 사신」(1241~1265 등 한 연퀘)은 그늘숲 NPC(순찰대원 바커스 840)가 시작·완료하는 단계가 있는데 "그늘숲에서 할 퀘스트"에 나오지 않았다.
+원인 `[관찰]`: `quests.zone_id`(퀘스트 분류 지역)가 연퀘 전체에서 스톰윈드(1519)로 같고, `local_zone_quests` 의 `key_quests` 는 이 `zone_id` 로만 고른다.
+시작·완료·목표 NPC의 실제 위치는 보지 않았다.
+
+### 38.1 규칙
+- `key_quests`(분류 지역 기준)는 그대로 둔다. 그 위에 새 키 `also_here` 를 응답 맨 끝(`roaming_note` 앞)에 더한다. 후보가 없으면 키가 없다(응답 바이트 불변).
+- 후보: `quests.zone_id > 0` 이고 그 지역 트리(`areas` 하위 포함) 밖인데, 아래 중 하나가 이 지역에 스폰하는 퀘스트. 근거 NPC·오브젝트 위치는 `locations`(role=spawn)의 `area_id` 로 본다.
+  - `basis=ender`: 완료 NPC·오브젝트(`quests.enders`)
+  - `basis=objective_npc`: 목표 몹·NPC(`quest_objective_npcs`: `creature`, `killcredit`, 퀘스트 아이템을 떨구는 `item_drop`; 항목마다 `via`)
+  - `basis=starter`: 시작 NPC·오브젝트(`quests.starters`). 일지에 이미 있는 퀘스트는 제외한다(받은 뒤 남은 일은 시작 NPC가 아니라 다른 곳에 있다).
+  - 우선순위는 ender, objective_npc, starter 순이다(여럿이 맞으면 앞의 것이 `basis`).
+- 위치 근거가 없으면 지어내지 않는다. 시작·완료·목표 NPC가 이 지역에 스폰한다는 행이 없는 퀘스트는 이 목록에 없다. 프로필이 있고 일지의 퀘스트 중 시작·완료·목표 NPC 위치가 하나도 없는 것은
+  `also_here.in_log_location_unknown`(`count`, `ids` 최대 5, `note`)으로 따로 알린다(이 지역에서 하는지 알 수 없다는 뜻이고 아니라는 뜻이 아니다).
+- 필터는 `key_quests` 와 같다: 반대 진영, 종족, 직업 제외, 이미 완료·추정 완료·건너뛴 소개 퀘스트 제외(`_gate`). `faction_filtered` 등 응답 건수에는 이 목록의 제외를 세지 않는다.
+- 연퀘: 후보끼리 이어진 단계(다음 퀘스트·선행 관계)는 한 묶음으로 보고 지금 단계만 싣는다. 일지에 있는 단계가 있으면 그 단계(들), 없으면 받을 수 있는 가장 앞 단계, 모두 선행 미충족이면 맨 앞 단계.
+  항목의 `more_steps_here` 는 묶음에서 줄인 이어진 단계 수, `also_here.series_steps_collapsed` 는 전체 합계(`_chain_graph` 재사용).
+- 순서: 일지에 있는 퀘스트(`state=in_log_complete`, `in_log`)가 맨 위, 그다음 선행 미충족(`available=false`)이 뒤, 플레이어 레벨 ±3 이내 우선, ender·objective_npc 가 starter 보다 앞, 레벨 근접, id.
+  일지의 퀘스트에는 `progress`(`objectives_done`, `objectives_total`, `remaining` 최대 3)가 붙는다(`_quest_progress` 재사용).
+- 항목 필드: `kind`, `id`, `level`, `min_level`, 이름(`name_ko`/`name_en`+`name_ko_missing`, `display_name`), `basis`, `available`, `state`, `progress`, `blocked_by`, `starter`, `ender`/`ender_same_as_starter`,
+  `objective_npcs`, `objectives`(70자), `more_steps_here`, `status`(`community`). `starter`·`ender` 는 NPC 요약과 `zone`(받은 곳, 하는 곳). 이 지역 NPC에는 `here:true` 와 이 지역의 좌표만 싣고,
+  다른 지역 NPC는 이름과 `zone` 만 싣는다. 순찰 NPC는 `roaming:true` 와 경로 요약(`route.map_name`, `route.pattern_ko`)만 싣고 응답 끝에 `roaming_note` 가 붙는다.
+- 한도: `also_here` 는 `min(limit, 6)` 개까지. 12KB 안에서 `key_quests` 가 기존 규칙대로 먼저 자리를 잡고(프로필이 없으면 기존 목록은 바이트까지 그대로) 남는 바이트에 싣는다.
+  단 일지에 있는 퀘스트는 `key_quests` 보다 먼저 싣는다. 못 실은 것은 `not_shown`(개수)과 `not_shown_reason`(`limit` 또는 `size`, `size` 이면 `retry_hint`)으로 알린다. `total` 은 묶음을 줄인 뒤의 수다.
+- 호환: 위치 표(`locations`)에 행이 없거나 시작·완료 열(`starters`, `enders`)·`areas` 표가 없거나 JSON 이 깨진 행이 있어도 오류 없이 지나가고 키가 없다. `quest_objective_npcs` 표가 없으면 목표 근거만 빠진다.
+  DB 를 다시 만들 필요가 없다(기존 표만 읽는다). SQLite JSON1(`json_each`, `json_valid`)을 쓴다.
+
+### 38.2 `local_quest`, `local_npc`, `local_chain` 은 바꾸지 않았다
+`local_quest` 는 이미 `starters[]`, `enders[]`(각각 `ui_map_id`, `x`, `y`)와 `zone_id` 를 주고, `local_npc` 는 `quest_starts`, `quest_ends` 를 준다. 받는 곳과 완료 위치가 다른 것은 이 필드로 이미 드러난다.
+이름이나 id 로 물을 때(`local_search`, 이름 해석)도 지역 분류와 무관하게 퀘스트를 찾는다. 지역을 기준으로 퀘스트를 고르는 곳은 `local_zone_quests` 뿐이라 이 도구에만 규칙을 더했다.
+`local_level_route` 와 `local_zone_xp` 의 지역별 퀘스트 수·경험치는 지금도 분류 지역(`zone_id`) 기준이다 `[관찰]`.
+
+### 38.3 데이터 한계
+- `[관찰]` 목표가 오브젝트(상호작용)·아이템 수집·탐험인 퀘스트는 `quest_objective_npcs` 에 행이 없어 위치 근거가 시작·완료 NPC 뿐이다. 완료 NPC가 다른 지역이고 목표가 이 지역의 오브젝트인 퀘스트는 목록에 없다.
+- `[관찰]` `item_drop` 은 그 아이템을 떨구는 몹이 이 지역에도 스폰한다는 뜻일 뿐이다. 그 몹이 여러 지역에 스폰하면 다른 지역에서도 같은 퀘스트가 후보가 된다.
+- `[관찰]` `locations.area_id` 는 상위 지역이다(NPC 위치 101,906행 모두 상위 지역, 83행은 값 없음). 하위 지역(마을 등) 이름으로 물었을 때 그 지역에 직접 붙은 퀘스트가 있으면 `also_here` 는 비어 있다(상위 지역으로 올라간 경우만 상위 지역 기준).
+- `[관찰]` 한 연퀘의 이어진 단계가 모두 같은 `zone_id` 라서 묶음 규칙이 필요했다(1243~1245 가 그늘숲에서 하나로 보인다).
+- `[미검증]` 포에버 클라이언트에서 같은 단계가 같은 지역 NPC에게 이어지는지는 확인하지 못했다. 위치는 QuestieDB 원천의 스폰 좌표다.
+- `[관찰]` 시작 NPC가 이 지역인데 `zone_id` 가 다른 퀘스트도 `basis=starter` 로 들어온다(전체 4,708개 중 시작 지역과 `zone_id` 지역이 다른 퀘스트 973개).
+- 시험: `tools/wowf_ask/test_giver_elsewhere.py`(합성 DB·합성 프로필 20건, 실제 DB 3건).
+
