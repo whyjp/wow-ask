@@ -1002,7 +1002,17 @@ _KO_MISSING_WRAP = (rf"(?:[ \t]*[(（\[［][ \t]*{_KO_MISSING}[ \t]*[)）\]］]"
                     rf"|[ \t]*{_KO_MISSING}(?=[ \t]*(?:$|[.,;:!?…)\]」』”’·、。，])))")    # 괄호 없는 단독 문구는 문장 끝·문장 부호 앞일 때만
 _TOKEN_KO_MISSING_RE = re.compile(r"(\{([siqg]):(\d{1,12})\})" + _KO_MISSING_WRAP)
 _NAME_BOUND = r"(?<![0-9A-Za-z가-힣_'’\-])"
-_LATIN_WORD_BEFORE = re.compile(r"[0-9A-Za-z][ \t]*$")     # 영문 이름 바로 앞이 다른 영문 단어(더 긴 이름의 뒷부분일 수 있다)
+
+
+def _latin_word_before(s: str, i: int) -> bool:
+    """s[i] 바로 앞이(공백·탭만 건너뛰고) 영문자·숫자이면 True. 영문 이름 앞이 다른 영문 단어면 더 긴 이름의 뒷부분일 수 있다.
+    슬라이스 없이 뒤로 한 글자씩 보므로 매치마다 앞쪽 문자열을 복사하지 않는다(개행은 건너뛰지 않는다)."""
+    while i > 0 and s[i - 1] in " \t":
+        i -= 1
+    return i > 0 and s[i - 1] in _ASCII_ALNUM
+
+
+_ASCII_ALNUM = frozenset("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
 
 
 def _ko_names(ents: dict) -> dict:
@@ -1047,7 +1057,7 @@ def drop_ko_missing(res: dict) -> dict:
     def named(m):
         nm = m.group(1)
         ko = names.get(nm.lower())          # 대소문자 변환이 다른 문자(ſ 등)는 사전에 없을 수 있다
-        if ko is None or (nm[0].isascii() and _LATIN_WORD_BEFORE.search(m.string[:m.start()])):
+        if ko is None or (nm[0].isascii() and _latin_word_before(m.string, m.start())):
             return m.group(0)
         return ko
 
