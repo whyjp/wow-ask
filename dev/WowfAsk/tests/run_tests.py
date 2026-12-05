@@ -2729,6 +2729,39 @@ def sc_multi_fast_deep():
     common("multi_fd", m)
 
 
+def sc_refs_trimmed():
+    print("[refs_trimmed] 슬롯 상한으로 앞 답의 refs 가 빠진 누적 답: 오류 없이 표시, 기억한 로컬 이름(A.localNames) 또는 영어·빈 이름으로 폴백, /reload 뒤도 같다")
+    latest_refs = backend_fill([{"k": "q", "id": 526, "n": "Lightforge Ingots"}])   # alt 에 324 의 lk 가 실린다
+    parts = [{"at": 3, "status": "part", "tier": "fast", "lines": ["앞 답 {q:324} 와 {q:99999}"], "refs": []},   # fit_record 가 앞 답 refs 를 뺀 모양
+             {"at": 8, "status": "ok", "tier": "deep", "lines": ["최신 답 {q:526}"], "refs": latest_refs, "pending": []}]
+    m = multi_mock("refs_trimmed", parts)
+    ask_click(m, "hunt")
+    wait_idle(m)
+    m.advance(1)
+    bm = bot_msgs(m)
+    a = A(m)
+
+    def body(msg):
+        return "\n".join(U(a.RenderTokens(msg.lines[i], msg.refs)) for i in range(1, len(msg.lines) + 1))
+    b0 = body(bm[0]) if bm else ""
+    check("refs_trimmed: 앞 답의 refs 가 없어도 같은 세션에 받은 로컬 이름(alt 의 lk)으로 324 를 보이고, 모르는 99999 는 빈 칸",
+          len(bm) >= 2 and "사라진 주괴" in b0 and "99999" not in b0, b0)
+    check("refs_trimmed: 최신 답은 refs 그대로", "라이트포지 주괴" in body(bm[-1]), body(bm[-1]) if bm else "")
+    common("refs_trimmed", m)
+    sv = sv_source(m)
+    m2 = new_mock("refs_trimmed", Backend(), keep_work=True, slots=False)
+    m2.boot(sv)
+    m2.advance(2.5)
+    m2.slash("")
+    m2.advance(1)
+    bm2 = bot_msgs(m2)
+    a2 = A(m2)
+    b02 = "\n".join(U(a2.RenderTokens(bm2[0].lines[i], bm2[0].refs)) for i in range(1, len(bm2[0].lines) + 1)) if bm2 else ""
+    check("refs_trimmed: /reload 뒤 저장된 최종 답이 오류 없이 표시되고 복원한 refs 로 로컬 이름(324)을 다시 기억",
+          len(bm2) >= 1 and "라이트포지 주괴" in b02 and U(a2.localNames["q324"] or "") == "사라진 주괴" and not m2.lua_errors, b02)
+    common("refs_trimmed_reload", m2)
+
+
 def sc_multi_variants():
     print("[multi_variants] 자세한 답만(단일), 빠른 답만 + 60초, 중간 답 건너뛰기, 구레코드, 다른 qid 무시, 슬롯 경고")
     m = multi_mock("multi_deep_only", [{"at": 10, "status": "ok", "tier": "deep", "lines": ["자세한 답만"]}])
@@ -9200,7 +9233,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("state_push", sc_state_push), ("state_split", sc_state_split), ("state_combat_want", sc_state_combat_want),
              ("state_taxi", sc_state_taxi), ("state_dirty", sc_state_dirty), ("state_panel", sc_state_panel), ("memory_defaults", sc_memory_defaults),
              ("rpc_rules", sc_rpc_rules), ("rpc_exec", sc_rpc_exec), ("rpc_guard", sc_rpc_guard), ("state_budget", sc_state_budget), ("reputation", sc_reputation),
-             ("multi_fast_deep", sc_multi_fast_deep), ("multi_variants", sc_multi_variants), ("window", sc_window),
+             ("multi_fast_deep", sc_multi_fast_deep), ("multi_variants", sc_multi_variants), ("refs_trimmed", sc_refs_trimmed), ("window", sc_window),
              ("localdb", sc_localdb), ("zorder", sc_zorder), ("drag", sc_drag), ("launcher_drag", sc_launcher_drag), ("threads", sc_threads), ("threads_limits", sc_threads_limits), ("thread_panel", sc_thread_panel), ("thread_clear_all", sc_thread_clear_all),("ghost", sc_ghost), ("ghost_readonly", sc_ghost_readonly),
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
              ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules), ("dev_isolation", sc_dev_isolation),
