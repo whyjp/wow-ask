@@ -432,7 +432,7 @@ def in_log_quest_signal(q: dict) -> bool:
         return False
     for it in ((q or {}).get("meta") or {}).get("quests") or []:
         title = _squash(it.get("title") if isinstance(it, dict) else it)
-        if len(title) >= 2 and title in t:
+        if len(title) >= 3 and title in t:
             return True
     return False
 

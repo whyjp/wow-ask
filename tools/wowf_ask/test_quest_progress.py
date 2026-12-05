@@ -19,6 +19,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "wowf_db"))
 
 import categories as C  # noqa: E402
+import local_mcp as LM  # noqa: E402
 import prefetch as PF  # noqa: E402
 import test_quest_series as TS  # noqa: E402
 
@@ -124,7 +125,7 @@ class ProgressTest(unittest.TestCase):
     def test_caps(self):
         many = "; ".join(f"0/1 {'가' * 30} {i}" for i in range(30))[:119]
         pr = self.lq(4001, write_profile(self.dir / "g.json", [(4001, 0, many)]))["progress"]
-        self.assertLessEqual(len(pr["remaining"]), LM_ITEMS)
+        self.assertLessEqual(len(pr["remaining"]), LM.LocalServer.PROGRESS_ITEMS)
         self.assertTrue(all(len(x) <= 60 for x in pr["remaining"]))
 
     # 사전 조회 블록(모델이 실제로 받는 입력)에 남은 목표가 들어간다
@@ -159,6 +160,16 @@ class ProgressTest(unittest.TestCase):
                   {"text": "마나 물약 얼마야", "meta": {"quests": [{"title": "마나"}]}}):  # 퀘스트 범주가 아니면 안 붙는다
             self.assertNotIn(C.IN_LOG_NOTICE, C.harness_for(q), q)
 
+    def test_notice_reaches_deep_tier_query_from_game_payload(self):
+        """게임 Q 페이로드 -> service.query_input -> validate_query -> harness_for 로 이어져도 meta.quests 가 남아 꼬리 문장이 붙는다."""
+        import claude_runner as cr
+        import service as S
+        p = {"intent": "ask", "race": "Human", "faction": "Alliance", "class": "MAGE", "level": 28, "locale": "koKR",
+             "text": "현재 혼자 가는 퀘스트를 마무리 하려면 어딜가야해? 가는방법은?",
+             "quests": "174,25,0,별 관측~4001,13,0,혼자 가는 퀘스트"}
+        q = cr.validate_query(S.query_input(p))
+        self.assertEqual(C.harness_for(q), C.harness_for({"text": p["text"]}) + C.IN_LOG_NOTICE)
+
     @unittest.skipUnless(Path(os.environ.get("WOWF_REAL_DB") or HERE.parents[1] / "data" / "db" / "local.sqlite").is_file(),
                          "실제 DB(WOWF_REAL_DB 또는 data/db/local.sqlite)가 없다")
     def test_real_db_quest_93963_shape(self):
@@ -169,9 +180,6 @@ class ProgressTest(unittest.TestCase):
         self.assertEqual(d["gate"]["state"], "in_log")
         self.assertEqual(d["progress"]["remaining"], ["0/1 라 NPC와 대화"])
         self.assertTrue(d["enders"])                                          # 완료 NPC 정보는 그대로 있다
-
-
-LM_ITEMS = 8
 
 
 if __name__ == "__main__":
