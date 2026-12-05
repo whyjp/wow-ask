@@ -5948,6 +5948,204 @@ def sc_drag():
 
 
 
+def sc_launcher_drag():
+    print("[launcher_drag] 런처 합성 클릭에서 '포인터에 붙은 채' 남지 않음: 문턱, 뗌 선행, 포인터 튐, 클릭 취소, 전역 마우스 이벤트, 새 누름")
+    m = new_mock("launcher_drag", Backend())
+    boot(m)
+    m.slash("")
+    a = A(m)
+    u = a.ui
+    b = u.launcher
+    set_screen(m, 0.7)
+    a.PlaceLauncher()
+    fe = b.GetEffectiveScale(b)
+
+    def pos():
+        return (b.GetLeft(b), b.GetBottom(b))
+
+    def same(p, q, eps=1e-4):
+        return near(p[0], q[0], eps) and near(p[1], q[1], eps)
+
+    def idle():
+        d = u.dragDriver
+        return not d or d._scripts.OnUpdate is None
+
+    def no_events():
+        d = u.dragDriver
+        return not d or len(list(d._events.keys())) == 0
+
+    def saved_ok(p):
+        d = m.to_py(m.g.WowfAskDB)["pos2"]
+        return abs(d["x"] - round(p[0])) <= 1 and abs(d["y"] - round(p[1])) <= 1
+
+    def reset_pos():
+        a.PlaceLauncher()
+        m.mock.mouseDown = True
+        cursor(m, 300, 400)
+        return pos()
+
+    p0 = pos()
+    # --- 보고된 증상: 합성 클릭. 누름 뒤 포인터가 멀리 튀고(OnDragStart 는 그 뒤), 버튼 상태는 계속 눌림으로 읽히며, 뗌 이벤트는 오지 않는다
+    m.mock.mouseDown = True
+    cursor(m, 300, 400)
+    b._scripts["OnMouseDown"](b, "LeftButton")
+    cursor(m, 3900, 120)   # 포인터가 닫기 버튼 쪽으로 튐
+    b._scripts["OnDragStart"](b)
+    m.advance(0.05)
+    cursor(m, 3912, 118)
+    m.advance(0.05)
+    check("launcher_drag 합성(튐, 눌림 고착): 드래그를 시작하지 않고 아이콘은 제자리", u.drag is None and same(pos(), p0) and not b._startMoving, str((pos(), p0)))
+    cursor(m, 1000, 900)
+    m.advance(0.1)
+    check("launcher_drag 합성: 이후 커서를 따라가지 않고 pos2 도 바뀌지 않음", same(pos(), p0) and idle() and not m.to_py(m.g.WowfAskDB)["pos2"]["x"] == 1956, str(m.to_py(m.g.WowfAskDB)["pos2"]))
+
+    # --- 뗌이 먼저 오고 OnDragStart 가 늦게 오는 순서 (포인터 튐이 작아 거리 가드로는 못 거름)
+    p0 = reset_pos()
+    b._scripts["OnMouseDown"](b, "LeftButton")
+    b._scripts["OnMouseUp"](b)
+    cursor(m, 380, 400)
+    b._scripts["OnDragStart"](b)
+    m.advance(0.05)
+    cursor(m, 900, 900)
+    m.advance(0.05)
+    check("launcher_drag 뗌 선행: 늦게 온 OnDragStart 는 무시, 고착 없음", u.drag is None and same(pos(), p0), str(pos()))
+
+    # --- 가까운 튐(150px 이내)이라 시작됐지만 곧바로 OnClick 이 오는 경우: 움직임 전 드래그는 취소
+    p0 = reset_pos()
+    b._scripts["OnMouseDown"](b, "LeftButton")
+    cursor(m, 400, 400)
+    b._scripts["OnDragStart"](b)
+    check("launcher_drag 클릭 취소: 가까운 튐은 드래그가 일단 시작됨(준비 상태)", u.drag is not None and u.drag.active is not True)
+    m.lua.execute(L("WowfAsk._Toggle0 = WowfAsk.Toggle; WowfAsk.Toggle = function() end"))   # 창 열기/닫기가 드래그를 끝내는 경로와 분리해 OnClick 취소만 본다
+    b._scripts["OnClick"](b, "LeftButton")
+    m.lua.execute(L("WowfAsk.Toggle = WowfAsk._Toggle0"))
+    check("launcher_drag 클릭 취소: 움직임 전 OnClick -> 드래그 취소", u.drag is None and idle())
+    cursor(m, 900, 900)
+    m.advance(0.1)
+    check("launcher_drag 클릭 취소: 이후 포인터를 따라가지 않음", same(pos(), p0), str(pos()))
+    check("launcher_drag: Lua 에러 없음(여기까지)", not m.lua_errors, str(m.lua_errors[:2]))
+
+    # --- 문턱: 누른 지점에서 4px 미만 움직임은 프레임을 움직이지 않는다. 단순 클릭(누름-시작-뗌)은 위치 불변
+    p0 = reset_pos()
+    b._scripts["OnMouseDown"](b, "LeftButton")
+    cursor(m, 302, 401)
+    b._scripts["OnDragStart"](b)
+    m.advance(0.05)
+    check("launcher_drag 문턱: 2px 움직임은 따라가지 않음", u.drag is not None and same(pos(), p0) and u.drag.changed is False, str((u.drag, pos(), p0)))
+    cursor(m, 300 + 70, 400)
+    m.advance(0.05)
+    check("launcher_drag 문턱: 넘은 뒤에는 누른 지점 기준 델타 전체가 1:1 (+70px)", near(b.GetLeft(b), p0[0] + 70 / fe, 1e-3) and u.drag.active is True, str(pos()))
+    b._scripts["OnMouseUp"](b)
+    p1 = pos()
+    d = m.to_py(m.g.WowfAskDB)["pos2"]
+    check("launcher_drag 정상 드래그: OnMouseUp 에서 종료·저장(OnDragStop 이 없어도)", u.drag is None and idle()
+          and abs(d["x"] - round(p1[0])) <= 1 and abs(d["y"] - round(p1[1])) <= 1, str((d, p1)))
+    check("launcher_drag 정상 드래그: 종료 뒤 전역 이벤트 구독 해제", no_events())
+    # 이후 OnDragStop 이 따라와도 안전(저장만 반복)
+    b._scripts["OnDragStop"](b)
+    check("launcher_drag 정상 드래그: 뒤늦은 OnDragStop 도 위치 불변", same(pos(), p1))
+
+    a.PlaceLauncher()
+    p0 = pos()
+    p0 = reset_pos()
+    b._scripts["OnMouseDown"](b, "LeftButton")
+    b._scripts["OnDragStart"](b)
+    b._scripts["OnMouseUp"](b)
+    b._scripts["OnClick"](b, "LeftButton")
+    m.advance(0.05)
+    check("launcher_drag 단순 클릭: 누름-시작-뗌-클릭 -> 위치 불변, 드래그 없음", u.drag is None and same(pos(), p0))
+    a.Toggle()
+
+    # --- 움직인 뒤 눌림 고착 + 다른 곳의 새 누름(GLOBAL_MOUSE_DOWN) -> 취소하고 복원
+    a.PlaceLauncher()
+    p0 = pos()
+    p0 = reset_pos()
+    b._scripts["OnMouseDown"](b, "LeftButton")
+    cursor(m, 320, 400)
+    b._scripts["OnDragStart"](b)
+    m.mock.Fire("GLOBAL_MOUSE_DOWN", "LeftButton")   # 시작 직후(틱 전)의 전역 누름은 시작시킨 바로 그 누름: 무시
+    check("launcher_drag 전역 누름: 시작 직후(틱 전) 이벤트는 무시", u.drag is not None)
+    m.advance(0.05)
+    cursor(m, 500, 450)
+    m.advance(0.05)
+    moved = pos()
+    check("launcher_drag 전역 누름: 눌림이 계속 읽히는 동안 따라 움직임(고착 재현)", not same(moved, p0) and u.drag is not None and u.drag.active is True and u.drag.ev is True,
+          str((moved, p0)))
+    m.mock.Fire("GLOBAL_MOUSE_DOWN", "RightButton")
+    check("launcher_drag 전역 누름: 오른쪽 버튼은 무시", u.drag is not None)
+    m.mock.Fire("GLOBAL_MOUSE_DOWN", "LeftButton")
+    check("launcher_drag 전역 누름: 다른 곳 왼쪽 누름 -> 드래그 취소, 원래 위치로 복원", u.drag is None and same(pos(), p0) and no_events(), str((pos(), p0)))
+    d = m.to_py(m.g.WowfAskDB)["pos2"]
+    check("launcher_drag 전역 누름: 저장된 위치도 원래 위치", abs(d["x"] - round(p0[0])) <= 1 and abs(d["y"] - round(p0[1])) <= 1, str((d, p0)))
+    cursor(m, 1500, 100)
+    m.advance(0.1)
+    check("launcher_drag 전역 누름: 취소 뒤 따라가지 않음", same(pos(), p0))
+
+    # --- 전역 뗌: 움직인 드래그는 정상 종료(저장)
+    p0 = reset_pos()
+    b._scripts["OnMouseDown"](b, "LeftButton")
+    cursor(m, 320, 400)
+    b._scripts["OnDragStart"](b)
+    m.advance(0.05)
+    cursor(m, 400, 400)
+    m.advance(0.05)
+    m.mock.Fire("GLOBAL_MOUSE_UP", "LeftButton")
+    p1 = pos()
+    check("launcher_drag 전역 뗌: 움직인 드래그는 정상 종료(위치 유지)", u.drag is None and not same(p1, p0) and near(p1[0], p0[0] + 100 / fe, 1e-3), str((p1, p0)))
+
+    # --- 남은 드래그가 있는 채로 런처에 새 OnMouseDown -> 먼저 취소하고 복원 후 새 누름 기준
+    a.PlaceLauncher()
+    p0 = pos()
+    p0 = reset_pos()
+    b._scripts["OnMouseDown"](b, "LeftButton")
+    cursor(m, 330, 400)
+    b._scripts["OnDragStart"](b)
+    m.advance(0.05)
+    cursor(m, 360, 400)
+    m.advance(0.05)
+    b._scripts["OnMouseDown"](b, "LeftButton")
+    check("launcher_drag 새 누름: 남은 드래그를 먼저 취소·복원", u.drag is None and same(pos(), p0), str((pos(), p0)))
+    b._scripts["OnMouseUp"](b)
+
+    # --- 눌림 상태 읽기가 '뗌'이면: 문턱 전이든 후든 안전 (문턱 전은 위치 불변)
+    p0 = reset_pos()
+    b._scripts["OnMouseDown"](b, "LeftButton")
+    cursor(m, 301, 400)
+    b._scripts["OnDragStart"](b)
+    m.mock.mouseDown = False
+    cursor(m, 900, 900)
+    m.advance(0.05)
+    check("launcher_drag 뗌 관측(문턱 전): 위치 불변, 드래그 종료", u.drag is None and same(pos(), p0), str(pos()))
+    m.mock.mouseDown = True
+
+    # --- 이벤트를 모르는 클라이언트(GLOBAL_MOUSE_* 없음): 구독 실패해도 드래그는 정상, 에러 없음
+    m.mock.unknownEvents = m.lua.table_from({"GLOBAL_MOUSE_DOWN": True, "GLOBAL_MOUSE_UP": True})
+    p0 = reset_pos()
+    b._scripts["OnMouseDown"](b, "LeftButton")
+    cursor(m, 340, 400)
+    b._scripts["OnDragStart"](b)
+    m.advance(0.05)
+    cursor(m, 400, 400)
+    m.advance(0.05)
+    check("launcher_drag 전역 이벤트 없음: 구독 실패(ev=false)여도 이동은 정상", u.drag is not None and u.drag.ev is False and near(b.GetLeft(b), p0[0] + 100 / fe, 1e-3), str(u.drag.ev if u.drag else None))
+    b._scripts["OnMouseUp"](b)
+    check("launcher_drag 전역 이벤트 없음: OnMouseUp 으로 정상 종료", u.drag is None)
+    m.mock.unknownEvents = None
+
+    # --- 창 제목 줄 드래그도 같은 문턱: 클릭만(2px)은 위치 불변
+    f, bar = u.frame, u.titleBar
+    set_screen(m, 0.7)
+    wl = fr_rect(f)
+    cursor(m, 1000, 700)
+    bar._scripts["OnMouseDown"](bar, "LeftButton")
+    cursor(m, 1002, 701)
+    m.advance(0.05)
+    bar._scripts["OnMouseUp"](bar)
+    check("launcher_drag 창: 제목 줄 2px 클릭은 창을 움직이지 않음", fr_rect(f) == wl, str((fr_rect(f), wl)))
+    check("launcher_drag: Lua 에러 없음", not m.lua_errors, str(m.lua_errors[:3]))
+    common("launcher_drag", m)
+
+
 def sc_collect_rules():
     print("[collect_rules] 일반 RPC 규칙은 그대로: Request* 거부, COLLECT 는 일반 호출로 못 부른다")
     m = new_mock("collect_rules", Backend())
@@ -8838,7 +9036,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("state_taxi", sc_state_taxi), ("state_dirty", sc_state_dirty), ("state_panel", sc_state_panel), ("memory_defaults", sc_memory_defaults),
              ("rpc_rules", sc_rpc_rules), ("rpc_exec", sc_rpc_exec), ("rpc_guard", sc_rpc_guard), ("state_budget", sc_state_budget), ("reputation", sc_reputation),
              ("multi_fast_deep", sc_multi_fast_deep), ("multi_variants", sc_multi_variants), ("window", sc_window),
-             ("localdb", sc_localdb), ("zorder", sc_zorder), ("drag", sc_drag), ("threads", sc_threads), ("threads_limits", sc_threads_limits), ("thread_panel", sc_thread_panel), ("thread_clear_all", sc_thread_clear_all),("ghost", sc_ghost), ("ghost_readonly", sc_ghost_readonly),
+             ("localdb", sc_localdb), ("zorder", sc_zorder), ("drag", sc_drag), ("launcher_drag", sc_launcher_drag), ("threads", sc_threads), ("threads_limits", sc_threads_limits), ("thread_panel", sc_thread_panel), ("thread_clear_all", sc_thread_clear_all),("ghost", sc_ghost), ("ghost_readonly", sc_ghost_readonly),
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
              ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules),
              ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard),
