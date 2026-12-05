@@ -94,6 +94,7 @@ function A.QuestTargetLine(r)
   local zone = A.MapName(r.map) or (r.zone and tostring(r.zone)) or ("지도 " .. r.map)
   local line = "목표 위치: " .. zone .. " (" .. string.format("%.1f", r.x) .. ", " .. string.format("%.1f", r.y) .. ")"
   if r.loc == "game" then line = line .. " · 출처: 게임 클라이언트"
+  elseif r.loc == "local" and r.dx then line = line .. " · 자료: " .. r.dx
   elseif r.loc == "wowdb" then line = line .. " · 출처: wowdb" end
   return line
 end
@@ -112,6 +113,7 @@ function A.ShowRefTooltip(owner, r)
   local tt = A.G("GameTooltip")
   if not tt then return end
   call(tt, "SetOwner", owner, "ANCHOR_RIGHT")
+  A.SourcesReset()
   -- 툴팁 머리: 칩·본문과 같은 종류별 아이콘
   local function head(text)
     local ic = (r.k == "q") and (A.QuestIconInfo(r.id)) or A.KindIcon(r)
@@ -201,6 +203,9 @@ function A.ShowRefTooltip(owner, r)
       end
     end
   end
+  if r.k == "i" then A.RefName(r) end   -- 아이템 툴팁은 SetItemByID 라 이름을 따로 그리지 않는다: 자료 줄 판단용
+  local srcLine = A.SourceLine()
+  if srcLine then call(tt, "AddLine", srcLine, 0.6, 0.6, 0.6) end   -- 출처 (19.4)
   call(tt, "Show")
 end
 
@@ -211,7 +216,7 @@ local function flaggedDone(id)
 end
 
 -- 택일(상호 배타) 퀘스트 중 같은 목표인 것들: 백엔드가 퀘스트 ref 의 alt 로 보낸 표(A.CopyRefs 가 A.questAlts 에 모음,
--- 판정은 tools/wowf_db/quest_alts.py). 한쪽이 로그에 있으면 다른 쪽은 받을 수 없으므로, 칩 상태는 로그에 있는 쪽을 기준으로
+-- 판정은 tools/wowf_db/quest_alts.py). 한쪽이 로그에 있으면 다른 쪽은 받을 수 없으므로, 버튼 상태는 로그에 있는 쪽을 기준으로
 -- 보인다 (Questie 와 같은 판정). 자료가 없으면 nil.
 function A.QuestAlts(id)
   local alts = type(A.questAlts) == "table" and A.questAlts[id]

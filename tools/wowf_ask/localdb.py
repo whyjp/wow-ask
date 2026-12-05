@@ -569,12 +569,12 @@ class LocalDb:
             return None
         return r[0][0] if r else None
 
-    # ---------- 애드온 표시 보강(데이터 애드온 WowfAskData 대체, docs/results/no-addon-data-experiment.md) ----------
+    # ---------- 애드온 표시 보강(서비스가 refs 에 채우는 값, docs/11 19.4) ----------
     _ALT_COLS = ("exclusive_to", "objectives_ko", "objectives_en", "ender_kind", "ender_id", "name_en")
 
     def quest_alts(self, qid: int) -> list[int]:
         """같은 목표의 택일 퀘스트 id 목록(build.py 애드온 q[id][8] 과 같은 판정, tools/wowf_db/quest_alts.py). 처음 한 번 전체를
-        계산해 둔다(퀘스트 약 6천 건). 필요한 열이 없는 DB(옛 스키마, 시험용 최소 스키마)는 빈 목록."""
+        계산해 둔다(퀘스트 약 6천 건). 필요한 열이 없는 DB(열이 적은 스키마, 시험용 최소 스키마)는 빈 목록."""
         if self._alts is None:
             alts: dict = {}
             if all(c in self._cols("quests") for c in self._ALT_COLS):
@@ -603,6 +603,73 @@ class LocalDb:
             if ko:
                 st["ko"] = ko
         return st
+
+    # ---------- 자료 출처(애드온 '자료:' 줄). 값은 DB 필드에서만 온다(docs/11 19.4 표) ----------
+    QUESTIE_ORIGINS = ("base", "delta", "traces", "fixes")   # QuestieDB 계층(NOTICE: origin 열)
+    CLIENT_PREFIXES = ("client-wdb@", "addon-tooltip@")       # 게임 클라이언트에서 얻은 한국어 이름(NOTICE 와 같은 표현)
+    SOURCE_LABEL_MAX = 30
+
+    def _source_meta(self) -> dict:
+        if "meta:src" not in self._tables_cache:
+            try:
+                m = dict(self._q("SELECT key, value FROM meta WHERE key IN ('source', 'source_sha', 'wago_source', "
+                                 "'foreverdb_version')"))
+            except sqlite3.Error:
+                m = {}
+            self._tables_cache["meta:src"] = m
+        return self._tables_cache["meta:src"]
+
+    def base_source(self) -> str | None:
+        """기본 원천 표기 `<meta.source>@<meta.source_sha 앞 7자>` (예 QuestieDB@e185058). meta 가 없으면 None."""
+        m = self._source_meta()
+        if not m.get("source"):
+            return None
+        sha = (m.get("source_sha") or "")[:7]
+        return f"{m['source']}@{sha}" if sha else m["source"]
+
+    def source_label(self, raw) -> str | None:
+        """DB 출처 값(ko_source, locations.origin) → 표시 표기. None/QuestieDB 계층 → base_source(),
+        `foreverdb` 계층 → `foreverdb@<meta.foreverdb_version>`, `wago:<표>@빌드` → meta.wago_source,
+        클라이언트 값(`client-wdb@…`, `addon-tooltip@…`) → `게임 클라이언트@<@ 뒤 값>`, 그 밖은 값 그대로(30자)."""
+        if raw is None or raw in self.QUESTIE_ORIGINS:
+            return self.base_source()
+        raw = str(raw)
+        m = self._source_meta()
+        if raw == "foreverdb":
+            v = m.get("foreverdb_version")
+            return f"foreverdb@{v}" if v else "foreverdb"
+        if raw.startswith("wago:") and m.get("wago_source"):
+            return m["wago_source"][: self.SOURCE_LABEL_MAX]
+        for pre in self.CLIENT_PREFIXES:
+            if raw.startswith(pre):
+                return ("게임 클라이언트@" + raw[len(pre):])[: self.SOURCE_LABEL_MAX]
+        return raw[: self.SOURCE_LABEL_MAX]
+
+    def name_source(self, k: str, ident: int) -> str | None:
+        """한국어 이름의 출처 표기: 엔티티 표의 ko_source(열이 있을 때). 엔티티 표에 한국어 이름이 없고 names_ko 표에만 있으면 기본 원천."""
+        table = KINDS.get(k)
+        if not table:
+            return None
+        cols = self._cols(table)
+        if "ko_source" in cols and "name_ko" in cols:
+            try:
+                r = self._q(f"SELECT ko_source, name_ko FROM {table} WHERE id = ?", (int(ident),))
+            except sqlite3.Error:
+                r = []
+            if r and r[0][1]:
+                return self.source_label(r[0][0])
+        return self.base_source()
+
+    def coord_source(self, k: str, ident: int) -> str | None:
+        """NPC 좌표의 출처 표기: entity() 가 고르는 locations 행(같은 순서)의 origin 열."""
+        if k != "g" or "origin" not in self._cols("locations"):
+            return self.base_source()
+        try:
+            r = self._q("SELECT origin FROM locations WHERE kind = 'npc' AND id = ? AND status = 'ok' "
+                        "AND ui_map_id IS NOT NULL AND x IS NOT NULL ORDER BY rowid LIMIT 1", (int(ident),))
+        except sqlite3.Error:
+            r = []
+        return self.source_label(r[0][0] if r else None)
 
 
 def _quest_alts_module():

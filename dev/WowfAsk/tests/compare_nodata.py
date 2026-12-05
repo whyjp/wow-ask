@@ -1,11 +1,11 @@
-"""데이터 애드온 제거 대조 시험: 같은 입력 refs 에 대해 '예전 파이프라인'과 '새 파이프라인'의 애드온 표시를 비교한다.
+"""데이터 애드온 제거 대조 시험: 같은 입력 refs 에 대해 '기준 파이프라인'(기준 커밋)과 '새 파이프라인'(이 브랜치)의 애드온 표시를 비교한다.
 
-- 예전: 서비스 후처리(_apply_local, 슬롯 필터) -> 예전 애드온(--old-ref 의 dev/WowfAsk) + 실제 DB 행으로 만든 WowfAskData
+- 기준: 서비스 후처리(_apply_local, 슬롯 필터) -> 기준 애드온(--old-ref 의 dev/WowfAsk) + 실제 DB 행으로 만든 WowfAskData
 - 새것: 서비스 후처리(_apply_local + _addon_fields) -> 지금 애드온, 데이터 애드온 없음
 - 비교: 본문, 말풍선 메타 줄, 버튼마다 툴팁 줄·클릭 호출·안내, 택일 상태(324 가 로그에 있을 때 526), NAMES 내용
 - 입력 refs 는 실제 로컬 DB(읽기 전용)의 id 이고, 모델/자동 링크가 내는 모양({k, id, n})이다.
 
-    python -X utf8 dev/WowfAsk/tests/compare_nodata.py --db <local.sqlite> --work <임시 폴더> [--old-ref <커밋>] [--mutate lk|st|alt|coords]
+    python -X utf8 dev/WowfAsk/tests/compare_nodata.py --db <local.sqlite> --work <임시 폴더> [--old-ref <커밋>] [--mutate lk|st|alt|coords|src]
 
 --old-ref 기본값은 main 과 HEAD 의 merge-base(이 브랜치가 갈라진 지점)다. 대조는 koKR 만 본다(enUS 는 run_tests 의 localdb_en).
 
@@ -54,7 +54,12 @@ SAMPLE = [
     ("i", 2460),    # names_ko 표에만 이름이 있는 아이템
 ]
 MAP_ONLY = {"k": "g", "id": 240, "map": 1436}   # wowdb 처럼 지도만 있고 x/y 없는 NPC ref
-SOURCE_MARK = "자료: QuestieDB"
+SOURCE_MARK = "자료: "
+# 자료 줄만 달라도 되는 항목과 이유. 이 밖의 자료 줄 차이는 실패다.
+KNOWN_SOURCE_DIFF = {
+    "tip:i2460": "아이템 2460 은 엔티티 표에 한국어 이름이 없고 names_ko 표에만 이름이 있다. 서비스는 names_ko 로 lk 와 자료 줄을 "
+                 "붙이고, 기준 커밋의 데이터 표(addon_rows_db)는 엔티티 행이 있으면 names_ko 를 보지 않아 이름이 없다(표시 이름은 같다).",
+}
 
 
 def export_old_addon(ref: str, dst: str) -> str:
@@ -105,7 +110,7 @@ def lua(v) -> str:
 
 
 def old_data_addon(db: str, ids: dict) -> str:
-    """예전 데이터 애드온 표(build.addon_rows_db 와 같은 행)를 표본 id 만 담아 Lua 로."""
+    """기준 커밋의 데이터 표(build.addon_rows_db 와 같은 행)를 표본 id 만 담아 Lua 로."""
     import build as B  # 무거운 모듈이지만 시험 스크립트에서만 쓴다
     rows = B.addon_rows_db(db)
     sha = sqlite3.connect(f"file:{db}?mode=ro", uri=True).execute("SELECT value FROM meta WHERE key='source_sha'").fetchone()[0]
@@ -133,6 +138,10 @@ def service_refs(db: str, refs: list, new: bool, mutate: str | None) -> list:
                 r.pop("lk", None)
                 if isinstance(r.get("st"), dict):
                     r["st"].pop("lk", None)
+            elif mutate == "src":   # 출처 필드(ds, dx)만 뺀다: 자료 줄이 사라져야 한다
+                for d in [r, r.get("st") or {}] + list(r.get("alt") or []):
+                    d.pop("ds", None)
+                    d.pop("dx", None)
             elif mutate in ("st", "alt"):
                 r.pop(mutate, None)
             elif mutate == "coords" and r["k"] == "g" and not any(x["k"] == "g" and x["id"] == r["id"] and "x" in x for x in refs):
@@ -189,7 +198,7 @@ def collect(name: str, addon: str, refs: list, data_lua: str | None) -> dict:
 
 
 def round_waypoint(v):
-    """좌표 정밀도 차이(예전 로컬 표는 소수 둘째 자리, refs 는 첫째 자리)를 지운 값: 웨이포인트 인자를 소수 셋째 자리(지도 0.1%)로."""
+    """좌표 정밀도 차이(기준 데이터 표는 소수 둘째 자리, refs 는 첫째 자리)를 지운 값: 웨이포인트 인자를 소수 셋째 자리(지도 0.1%)로."""
     if isinstance(v, str):
         return re.sub(r"(SetUserWaypoint:\d+):([\d.]+):([\d.]+)",
                       lambda mm: f"{mm.group(1)}:{float(mm.group(2)):.2f}:{float(mm.group(3)):.2f}", v)
@@ -203,7 +212,7 @@ def strip_qid(v):
 
 
 def strip_source(v):
-    """기대한 차이(출처 줄 '자료: QuestieDB@sha')를 지운 값."""
+    """자료 줄(`자료: ...`)을 지운 값(KNOWN_SOURCE_DIFF 항목 판정용)."""
     if isinstance(v, str):
         return "\n".join(x for x in v.split("\n") if SOURCE_MARK not in x).split(" · " + SOURCE_MARK)[0]
     if isinstance(v, list):
@@ -215,8 +224,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--db", required=True)
     ap.add_argument("--work", required=True)
-    ap.add_argument("--old-ref", default=None, help="예전 애드온 커밋(기본: git merge-base main HEAD)")
-    ap.add_argument("--mutate", choices=("lk", "st", "alt", "coords"))
+    ap.add_argument("--old-ref", default=None, help="기준 애드온 커밋(기본: git merge-base main HEAD)")
+    ap.add_argument("--mutate", choices=("lk", "st", "alt", "coords", "src"))
     ap.add_argument("--json", help="결과 저장 경로")
     a = ap.parse_args()
     db = os.path.abspath(a.db).replace("\\", "/")
@@ -245,7 +254,7 @@ def main():
         o, n = strip_qid(old.get(k)), strip_qid(new.get(k))     # 질의 ID 는 실행마다 다르다
         if o == n:
             same.append(k)
-        elif strip_source(o) == strip_source(n):
+        elif strip_source(o) == strip_source(n) and k in KNOWN_SOURCE_DIFF:
             expected.append(k)
         elif round_waypoint(o) == round_waypoint(n):
             precision.append({"key": k, "old": o[0], "new": n[0]})
@@ -253,7 +262,7 @@ def main():
             diff.append({"key": k, "old": o, "new": n})
     sizes = {"old_refs_bytes": len(json.dumps(old_refs, ensure_ascii=False).encode()),
              "new_refs_bytes": len(json.dumps(new_refs, ensure_ascii=False).encode())}
-    rep = {"old_ref": ref, "mutate": a.mutate, "same": len(same), "expected_source_line_only": expected, "coord_precision_only": precision,
+    rep = {"old_ref": ref, "mutate": a.mutate, "same": len(same), "known_source_line_only": expected, "coord_precision_only": precision,
            "diff": diff, "sizes": sizes,
            "old_names": old["names"], "new_names": new["names"]}
     print(json.dumps({k: v for k, v in rep.items() if k != "diff"}, ensure_ascii=False, indent=1))

@@ -254,7 +254,7 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
 - **퀘스트 목표 좌표**: refs의 q 항목에 `map/x/y/loc`가 있으면 `A.CopyRefs`가 함께 복사한다(16개 한도는 그대로).
   - 버튼은 하나뿐이다. 왼쪽 클릭은 퀘스트 보기이고, **오른쪽 클릭이나 Shift+왼쪽 클릭은 목표 위치 지도**다(NPC와 같은 경로: 웨이포인트 → OpenWorldMap → 좌표 출력, 전투 중 거부). 버튼은 `RegisterForClicks("LeftButtonUp","RightButtonUp")`로 오른쪽 클릭을 받는다.
   - 본문 링크의 오른쪽 클릭도 같다. 진행 중이 아닌 퀘스트에 좌표가 있으면 왼쪽 클릭도 지도다.
-  - 툴팁에 `목표 위치: <C_Map.GetMapInfo(map).name> (x, y) · 출처: 게임 클라이언트`(`loc=="game"`)를 붙인다. `loc=="local"`이면 `· 자료: QuestieDB@sha7`, `wowdb`이면 `· 출처: wowdb`다.
+  - 툴팁에 `목표 위치: <C_Map.GetMapInfo(map).name> (x, y) · 출처: 게임 클라이언트`(`loc=="game"`)를 붙인다. `loc=="local"`이면 `· 자료: <dx>`(서비스가 DB 필드로 만든 출처), `wowdb`이면 `· 출처: wowdb`다.
 - **종류별 아이콘·색(한 표)**: `A.KIND_ICON`(q 는 상태별이라 `A.QUEST_STATE_ICON` 이 대신한다, g `GossipFrame\GossipGossipIcon`, m `Icons\INV_Misc_Map_01`, 모두 갓존슨이 이 빌드에서 쓰는 경로)과 색(Chat/Refs.lua 의 `COLOR`: 기술 파랑, 아이템 품질 색, 퀘스트 노랑, NPC 주황, 지도 지점 청록)을 버튼, 본문 링크, 툴팁 머리(아이콘 접두)가 함께 쓴다. NPC 종류별(v13.6)은 `A.NPC_KIND` 가 더한다.
   - **NPC 종류 아이콘(계약 33절)**: refs 의 `nk`(boss, flight, inn, bank, trainer, vendor)에 따라 `A.NPC_KIND[nk].icons` 후보 중 클라이언트에 있는 첫 경로를 쓴다(`A.TextureUsable`, 숨은 텍스처 `SetTexture` 가 false 면 없는 것). 보스는 해골(`UI-TargetingFrame-Skull`, 없으면 `INV_Misc_Bone_Skull_02`)과 붉은 주황 이름. 후보가 모두 없거나 `nk` 가 없으면 대화 말풍선이다. 버튼, 본문 링크, 툴팁 머리는 모두 `A.KindIcon(r)`/`A.KindColor(r)` 하나를 거친다.
   - **NPC 툴팁**: `A.NPC_TIP_ROWS` 의 행이 `<직책>`, `레벨 N, 보스, 엘리트`, `던전: 이름`(레이드면 `레이드:`), 위치(`loc=entrance` 면 `입구:`)를 위에서부터 한 줄씩 보인다. 필드가 없으면 그 줄이 없고, 지도 안내 줄은 좌표(입구 포함)가 있을 때만 붙는다. 좌표 없는 보스를 눌러도 지도 호출 없이 `위치 정보가 없습니다` 만 보인다. 좌표가 던전 입구면 상태 줄이 `던전 입구를 지도에 표시했습니다: …` 로 입구임을 밝힌다.
@@ -280,14 +280,13 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
   - 말풍선 추가, 창 크기 변경, 스크롤 때마다 갱신한다. 자동 추적과 `↓ 새 답변`은 기존 규칙 그대로다.
   - 블리자드 `UIPanelScrollFrameTemplate`(갓존슨이 사용)은 스크롤 프레임 자체를 템플릿으로 바꿔야 해서, 수동 스크롤과 층 규칙을 유지하려고 직접 만들었다.
 
-## v7.0 로컬 DB 사용 (계약 19.4) — 실험 브랜치 exp/no-addon-data 에서 데이터 애드온 의존 제거
-- 애드온은 데이터 애드온 `WowfAskData`를 로드하지 않는다(`LoadAddOn` 없음). 예전 로컬 표가 하던 일은 서비스가 슬롯에 쓰기 직전 refs 에 채운다(`tools/wowf_ask/service.py` `_addon_fields`, 같은 로컬 DB). 근거와 수치: `docs/results/no-addon-data-experiment.md`.
-- HELLO `caps`의 `db`는 항상 `db0`, `db_sha7`은 보내지 않는다(서비스는 caps 를 상태 표시에만 쓴다).
-- **이름 순서**: 한국어 로케일은 `refs.ko` → 이름 사전 → 클라이언트 API(스캔 툴팁, GetItemNameByID 등) → **`refs.lk`(서비스가 채운 로컬 한국어, 같은 id 를 세션 동안 기억)** → `refs.n`(영어) 순이다. 영어 로케일은 `lk`를 쓰지 않는다. `lk`는 NAMES로 보내지 않는다.
-- **NPC 좌표**: 서비스가 refs 에 `x/y`가 없을 때 로컬 대표 좌표 묶음(`map, x, y`)을 채운다. 애드온은 refs 값만 쓴다.
-- **퀘스트 시작 NPC**: 퀘스트 ref 의 `st = { id, n?, lk?, map?, x?, y? }`(목표 좌표가 없을 때만 온다). 툴팁 `시작:` 줄과 클릭 지도 이동에 쓴다.
-- **택일 퀘스트**: 퀘스트 ref 의 `alt = { { id, lk? }, ... }`(같은 목표 판정은 `tools/wowf_db/quest_alts.py`). `A.CopyRefs`가 `A.questAlts`에 모아 상태 아이콘·툴팁·클릭이 로그에 있는 쪽을 따른다. 대화 기록 복원도 같은 경로다.
-- **출처 줄**: `자료: QuestieDB@<sha7>` 줄은 없어졌다(데이터 애드온 sha 를 모른다). 라이선스 탭 항목은 그대로다.
+## 로컬 DB 값 표시 (계약 19.4)
+- 애드온은 데이터 패키지를 읽지 않는다. 로컬 DB 값은 서비스가 슬롯에 쓰기 직전 refs 의 빈칸에 채운다(`tools/wowf_ask/service.py` `_addon_fields`). HELLO `caps` 에 `db` 항목은 없다.
+- **이름 순서**: 한국어 로케일은 `refs.ko` → 이름 사전 → 클라이언트 API(스캔 툴팁, GetItemNameByID 등) → `refs.lk`(서비스가 채운 로컬 한국어, 같은 id 를 세션 동안 기억) → `refs.n`(영어) 순이다. 영어 로케일은 `lk`를 쓰지 않는다. `lk`는 NAMES로 보내지 않는다.
+- **NPC 좌표**: 서비스가 refs 에 `x/y`가 없을 때 로컬 대표 좌표 묶음(`map, x, y`)을 채운다. 애드온은 refs 값만 쓴다(`A.RefCoords`).
+- **퀘스트 시작 NPC**: 퀘스트 ref 의 `st = { id, n?, lk?, ds?, map?, x?, y?, dx? }`(목표 좌표가 없을 때만 온다). 툴팁 `시작:` 줄과 클릭 지도 이동에 쓴다.
+- **택일 퀘스트**: 퀘스트 ref 의 `alt = { { id, lk?, ds? }, ... }`(같은 목표 판정은 `tools/wowf_db/quest_alts.py`). `A.CopyRefs`가 `A.questAlts`에 모아 상태 아이콘·툴팁·클릭이 로그에 있는 쪽을 따른다. 대화 기록 복원도 같은 경로다.
+- **자료 줄**: 렌더에서 `lk` 를 이름으로 쓰거나(`ds`) 서비스가 채운 좌표를 위치로 쓰면(`dx`) 그 출처를 모아(`A.NoteSource`) 말풍선 메타 아래와 버튼 툴팁 끝에 `자료: <출처>` 한 줄을 붙인다. 처음 나온 순서의 고유 값을 `, ` 로 잇고 `A.SOURCE_LINE_MAX`(60자)에서 자른다. 출처 문자열은 서비스가 DB 필드로 만든 값 그대로다(계약 19.4 표).
 
 ## v9.0 빠른 답 폐지, 진행 단계와 확인된 사실 (계약 22) — 새 Lua 파일 없음
 - `status="part"`인데 `answers`가 없거나 비어 있으면 **진행 말풍선**(조회 중 말풍선 자리)을 같은 말풍선 그대로 갱신한다. 새 말풍선은 추가하지 않는다.

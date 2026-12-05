@@ -239,7 +239,7 @@ end
 function A.CapsString()
   local c = A.Caps()
   local b = function(v) return v and "1" or "0" end
-  return "wp" .. b(c.wp) .. ";owm" .. b(c.owm) .. ";sq" .. b(c.sq) .. ";un" .. b(c.un) .. ";ql" .. b(c.ql) .. ";db0"   -- db0: 데이터 애드온을 읽지 않는다(서비스는 caps 를 상태 표시에만 쓴다)
+  return "wp" .. b(c.wp) .. ";owm" .. b(c.owm) .. ";sq" .. b(c.sq) .. ";un" .. b(c.un) .. ";ql" .. b(c.ql)
 end
 
 ---------------------------------------------------------------------------

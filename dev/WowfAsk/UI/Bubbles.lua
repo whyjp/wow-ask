@@ -34,6 +34,7 @@ end
 local function bubbleText(m, wrapW)
   if m.role == "user" then return m.text or "" end
   if m.role == "bot" then
+    A.SourcesReset()
     local t
     local fs = wrapW and measurer()
     if fs then   -- 들여쓰기 단계와 걸이식 줄바꿈 (UI/Wrap.lua)
@@ -46,6 +47,7 @@ local function bubbleText(m, wrapW)
     if not t then   -- 폭 측정기가 없거나 줄바꿈 계산이 실패하면 기존 경로(엔진 줄바꿈)
       t = A.RenderTokens(table.concat(m.lines or {}, "\n"), m.refs)   -- 참조 토큰 치환 (13.3)
     end
+    m.dsrc = A.SourceLine()   -- 서비스가 로컬 DB 로 채운 값을 쓴 항목이 있으면 자료 줄 (19.4)
     return t
   end
   if m.role == "error" then return m.text or "오류" end
@@ -64,6 +66,7 @@ local function metaText(m)
   if type(m.ms) == "number" then parts[#parts+1] = math.floor(m.ms / 1000 + 0.5) .. "초" end
   if type(m.qid) == "string" and m.qid ~= "" then parts[#parts+1] = "ID " .. m.qid end   -- 디버깅 요청용 질의 ID(28절)
   local line = table.concat(parts, " · ")
+  if type(m.dsrc) == "string" and m.dsrc ~= "" then line = line .. "\n" .. m.dsrc end
   if type(m.noted) == "string" and m.noted ~= "" then line = line .. "\n기억함: " .. m.noted end   -- 26 D5
   return line
 end

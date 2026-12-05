@@ -178,10 +178,10 @@ def lua_str(s: str) -> str:
 
 
 def split_files(files: list[str]) -> tuple[list[str], list[str]]:
-    """전문 파일을 (설치한 AddOns 폴더 안 경로, 저장소 경로)로 나눈다. dev/WowfAsk/ 와 dev/WowfAskData/ 는 AddOns 폴더에 연결되므로 dev/ 를 뗀 경로로 보이고, 나머지(docs/, tools/, NOTICE.md, LICENSE)는 게임 폴더에 없다."""
+    """전문 파일을 (설치한 AddOns 폴더 안 경로, 저장소 경로)로 나눈다. dev/WowfAsk/ 만 AddOns 폴더에 연결되므로 dev/ 를 뗀 경로로 보이고, 나머지(dev/WowfAskData/ 의 고지 원천, docs/, tools/, NOTICE.md, LICENSE)는 게임 폴더에 없다."""
     inst, repo = [], []
     for f in files:
-        if f.startswith("dev/WowfAsk/") or f.startswith("dev/WowfAskData/"):
+        if f.startswith("dev/WowfAsk/"):
             inst.append(f[len("dev/"):])
         else:
             repo.append(f)

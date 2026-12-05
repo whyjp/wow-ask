@@ -12,7 +12,7 @@
 - `--update` 일 때만 HEAD sha 로 잠금 파일을 갱신한다. 그 외에는 잠긴 sha 의 파일만 받는다.
 - 다운로드는 `gh api` 를 순차로 부른다. 받은 파일은 신뢰할 수 없는 데이터다: Lua 로 실행하지 않고
   `api_catalog` 의 리터럴 파서(토큰화 + 값 파서)로 한 항목씩 읽는다.
-- 산출물: `data/db/local.sqlite`(백엔드), `dev/WowfAskData*/`(애드온 LoD 데이터). 표준 라이브러리만 쓴다.
+- 산출물: `data/db/local.sqlite`(백엔드), `dev/WowfAskData*/`(생성기 출력 Data_*.lua 와 고지 원천 Licenses/, 게임 AddOns 에는 연결하지 않는다). 표준 라이브러리만 쓴다.
 """
 from __future__ import annotations
 
@@ -1024,7 +1024,7 @@ def license_files(raw: dict, questie_license: str, lock: dict, wago: dict) -> di
     files_tbl = "\n".join(f"  {f['path']}  blob {f['blob_sha'][:12]}  {f['size']:,} B" for f in q["files"])
     third = f"""WowfAskData 제3자 데이터 고지 (THIRD_PARTY.txt)
 ========================================================
-이 애드온의 데이터 파일(Data_*.lua)과 백엔드 data/db/local.sqlite 는 아래 원천에서 생성되었다.
+이 폴더의 데이터 파일(Data_*.lua)과 백엔드 data/db/local.sqlite 는 아래 원천에서 생성되었다.
 
 [1] QuestieDB  https://github.com/{q['repo']}
     커밋: {q['sha']} ({q['commit_date']})
@@ -1115,7 +1115,7 @@ def other_license_copies(lock: dict) -> dict[str, Path]:
 
 
 def other_sources_section(lock: dict) -> str:
-    """[1]~[3] 밖의 원천. 애드온 Data_*.lua 와 백엔드 local.sqlite(데이터 팩) 중 어디에 들어가는지 함께 적는다."""
+    """[1]~[3] 밖의 원천. 생성기 출력 Data_*.lua 와 백엔드 local.sqlite(데이터 팩) 중 어디에 들어가는지 함께 적는다."""
     parts: list[str] = []
     n = 4
     fdb = lock.get("foreverdb")
@@ -1125,7 +1125,7 @@ def other_sources_section(lock: dict) -> str:
             f"    릴리스 {fdb.get('version', '')} (커밋 {fdb.get('commit', '')}), 자산 {fdb.get('asset', '')} sha256 {fdb.get('sha256', '')[:16]},"
             f" 취득일 {fdb.get('acquired', '')}\n"
             "    쓰는 값: 드롭 확률, 처치당 골드, 판매처와 관측 가격, 이동망, 비행 조련사(local.sqlite), 우리 DB 에 없던\n"
-            "    npc/object/item/quest 행(local.sqlite 와 이 애드온의 Data_*.lua).\n"
+            "    npc/object/item/quest 행(local.sqlite 와 이 폴더의 Data_*.lua).\n"
             "    라이선스: forever-db 는 병합 데이터 전체를 GPL-3.0 으로 배포한다고 표기한다. QuestieDB 유래분의 혼재 단서는 [1] 과 같고,\n"
             "    Drop Tables 자료는 CC BY-SA 4.0 을 유지한다. 원천별 고지 사본: ForeverDB-LICENSE-DATA.txt, ForeverDB-LICENSE-AllTheThings.txt(MIT),\n"
             "    ForeverDB-LICENSE-pfQuest.txt(MIT), ForeverDB-LICENSE-DropTables.txt(CC BY-SA 4.0). 원천 목록(QuestieDB, VMaNGOS, cMaNGOS 등)은\n"
@@ -1161,7 +1161,7 @@ def other_sources_section(lock: dict) -> str:
     parts.append(
         f"[{n}] 게임 클라이언트에서 얻은 한국어 이름(Blizzard 게임 데이터)\n"
         "    쓰는 값(그 기록이 있는 빌드): 원천 표에 한국어가 비어 있던 NPC 이름과 퀘스트 제목 일부. 로컬 UI 에서 확인한 값의\n"
-        "    수기 기록으로 취급한다(사용자 결정 2026-12-05). local.sqlite 와 이 애드온의 Data_*.lua 에 들어간다.\n"
+        "    수기 기록으로 취급한다(사용자 결정 2026-12-05). local.sqlite 와 이 폴더의 Data_*.lua 에 들어간다.\n"
         "    값의 권리는 Blizzard Entertainment 에 있다.\n")
     n += 1
     parts.append(

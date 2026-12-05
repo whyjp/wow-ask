@@ -201,7 +201,7 @@ PowerShell 에 한 줄입니다.</p><div class="cmd"><pre tabindex="0"><code id=
 응답 전달용 슬롯 256개를 만듭니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-slots">python -X utf8 tools\wowf_ask\slots.py init</code></pre><button type="button" class="cmd-copy" data-for="cmd-slots" aria-label="명령 복사: 3-1. 슬롯 만들기"></button></div></div>
     <div class="step" id="step-db"><div class="who">저장소 받기와 서비스 설치</div><h3>3-2. 로컬 DB 만들기</h3><p><span class="badge b-ok">지금 가능</span>같은 폴더에서 실행합니다. gh 로그인이 되어 있어야 합니다.<br>
 데이터 팩 내려받기는 준비 중입니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-db">python -X utf8 tools\wowf_db\build.py build</code></pre><button type="button" class="cmd-copy" data-for="cmd-db" aria-label="명령 복사: 3-2. 로컬 DB 만들기"></button></div></div>
-    <div class="step" id="step-link"><div class="who">저장소 받기와 서비스 설치</div><h3>3-3. 애드온 연결 (게임을 끈 상태)</h3><p><span class="badge b-ok">지금 가능</span>AddOns 폴더에 연결 258개를 만듭니다(복사 없음).<br>
+    <div class="step" id="step-link"><div class="who">저장소 받기와 서비스 설치</div><h3>3-3. 애드온 연결 (게임을 끈 상태)</h3><p><span class="badge b-ok">지금 가능</span>AddOns 폴더에 연결 257개를 만듭니다(복사 없음).<br>
 게임 폴더가 기본 경로가 아니면 끝에 -GameRoot &lt;경로&gt; 를 붙입니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-link">powershell -ExecutionPolicy Bypass -File tools\wowf_ask\install.ps1</code></pre><button type="button" class="cmd-copy" data-for="cmd-link" aria-label="명령 복사: 3-3. 애드온 연결 (게임을 끈 상태)"></button></div></div>
     <div class="step" id="step-run"><div class="who">저장소 받기와 서비스 설치</div><h3>4. 서비스 실행</h3><p><span class="badge b-ok">지금 가능</span>게임 폴더가 다르면 경로를 바꿉니다.<br>
 실행 중 대시보드는 http://127.0.0.1:8777 에서 봅니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-run">python -X utf8 tools\wowf_ask\service.py --game-root "C:\World of Warcraft\_forever_"</code></pre><button type="button" class="cmd-copy" data-for="cmd-run" aria-label="명령 복사: 4. 서비스 실행"></button></div></div>
@@ -220,12 +220,12 @@ PowerShell 에 한 줄입니다.</p><div class="cmd"><pre tabindex="0"><code id=
   <h3 class="h">제거</h3>
   <p class="sub" style="margin-top:0">연결을 먼저 끊고, 폴더와 DB 파일을 지웁니다.</p>
   <div class="flow flow-cmd">
-    <div class="step" id="step-uninstall"><div class="who">제거</div><h3>제거 1. 연결 끊기 (게임을 끈 상태)</h3><p><span class="badge b-ok">지금 가능</span>AddOns 의 연결 258개를 제거합니다.<br>
+    <div class="step" id="step-uninstall"><div class="who">제거</div><h3>제거 1. 연결 끊기 (게임을 끈 상태)</h3><p><span class="badge b-ok">지금 가능</span>AddOns 의 와스크 연결 257개를 제거합니다(WowfAskData 연결이 있으면 그것도 제거합니다).<br>
 저장소 원본은 지우지 않습니다.<br>
 게임 폴더가 다르면 끝에 -GameRoot &lt;경로&gt; 를 붙입니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-uninstall">powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1</code></pre><button type="button" class="cmd-copy" data-for="cmd-uninstall" aria-label="명령 복사: 제거 1. 연결 끊기 (게임을 끈 상태)"></button></div></div>
     <div class="step" id="step-remove"><div class="who">제거</div><h3>제거 2. 폴더와 DB 파일 지우기</h3><p><span class="badge b-ok">지금 가능</span>서비스를 끄고 제거 1로 연결을 끊은 뒤, 받은 wow-ask 폴더를 지웁니다.<br>
 로컬 DB 파일(local.sqlite)은 이 폴더 안 data\db 에 있어 함께 지워집니다.<br>
-연결을 끊지 않고 폴더만 지우면 AddOns 에 끊긴 연결 258개가 남습니다.</p></div>
+연결을 끊지 않고 폴더만 지우면 AddOns 에 끊긴 연결 257개가 남습니다.</p></div>
   </div>
   <h3 class="h">게임 켜기와 창 열기</h3>
   <p class="sub" style="margin-top:0">서비스를 켠 상태에서 게임을 시작합니다.<br>

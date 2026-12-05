@@ -1,6 +1,6 @@
 -- WowfAsk Refs: wowdb 참조 토큰 {s:ID}/{i:ID}/{q:ID}/{g:ID} 치환, 이름 해석, NAMES 프레임 (계약 13, 14, 16절)
 -- 이름(단일 언어): koKR 이면 refs.ko -> WowfAskDB.names -> 클라이언트 API -> refs.lk -> refs.n, 그 외 로케일은 API -> refs.n
--- 데이터 애드온(WowfAskData)은 읽지 않는다: 로컬 한국어 이름(lk), NPC 좌표, 퀘스트 시작 NPC(st), 택일 퀘스트(alt)는 백엔드가 refs 에 채운다
+-- 로컬 DB 값(로컬 한국어 이름 lk, NPC 좌표, 퀘스트 시작 NPC st, 택일 퀘스트 alt, 출처 ds/dx)은 서비스가 refs 에 채운다(계약 19.4)
 -- 아이콘: 클라이언트 API 가 1순위, 그다음 refs.ic, 끝까지 없으면 종류 글자(기/템/퀘) 자리 표시
 local A = WowfAsk
 
@@ -94,20 +94,38 @@ end
 
 -- 택일 퀘스트 표 { [퀘스트 id] = { 상대 id, ... } }: 받은 refs 의 alt 로 채운다(세션 동안, 대화 기록 복원도 CopyRefs 를 지난다)
 A.questAlts = A.questAlts or {}
--- 로컬 한국어 이름 { ["q324"] = 이름 }: 받은 refs 의 lk(ref, 시작 NPC, 택일 퀘스트)를 모아 refs 밖의 같은 id(택일 줄, refs 에 없는 토큰)에도 쓴다
-A.localNames = A.localNames or {}
+-- 로컬 한국어 이름 { ["q324"] = 이름 } 과 그 출처 { ["q324"] = "QuestieDB@e185058" }: 받은 refs 의 lk/ds(ref, 시작 NPC, 택일 퀘스트)를
+-- 모아 refs 밖의 같은 id(택일 줄, refs 에 없는 토큰)에도 쓴다
+A.localNames, A.localNameSrc = A.localNames or {}, A.localNameSrc or {}
 A.LOCAL_NAMES_MAX = 300
 local localNamesN = 0
-function A.RememberLocalName(k, id, name)
+function A.RememberLocalName(k, id, name, ds)
   if type(name) ~= "string" or name == "" or type(id) ~= "number" then return end
-  if type(A.localNames) ~= "table" then A.localNames, localNamesN = {}, 0 end
+  if type(A.localNames) ~= "table" or type(A.localNameSrc) ~= "table" then A.localNames, A.localNameSrc, localNamesN = {}, {}, 0 end
   local key = k .. id
   if A.localNames[key] == nil then
-    if localNamesN >= A.LOCAL_NAMES_MAX then A.localNames, localNamesN = {}, 0 end   -- 상한: 비우고 다시 모은다(다음 refs 가 다시 채움)
+    if localNamesN >= A.LOCAL_NAMES_MAX then A.localNames, A.localNameSrc, localNamesN = {}, {}, 0 end   -- 상한: 비우고 다시 모은다(다음 refs 가 다시 채움)
     localNamesN = localNamesN + 1
   end
   A.localNames[key] = name
+  A.localNameSrc[key] = ds
 end
+
+-- 자료 출처 줄: 서비스가 로컬 DB 로 채운 값(lk 이름 ds, 좌표 dx)을 이번 렌더에서 실제로 썼을 때만 그 출처를 모은다.
+-- 표기는 서비스가 DB 필드에서 만든 문자열 그대로다. 한 줄 = "자료: " + 처음 나온 순서의 고유 출처를 ", " 로 이은 것, A.SOURCE_LINE_MAX 글자에서 자른다.
+A.SOURCE_LINE_MAX = 60
+A.renderSources = {}
+function A.SourcesReset() A.renderSources = {} end
+function A.NoteSource(label)
+  if type(label) ~= "string" or label == "" then return end
+  for _, v in ipairs(A.renderSources) do if v == label then return end end
+  A.renderSources[#A.renderSources + 1] = label
+end
+function A.SourceLine()
+  if #A.renderSources == 0 then return nil end
+  return A.Utf8Truncate("자료: " .. table.concat(A.renderSources, ", "), A.SOURCE_LINE_MAX)
+end
+local function srcLabel(v) if type(v) == "string" and v ~= "" then return A.Utf8Truncate(string.gsub(v, "[|%c]", ""), 30) end return nil end
 
 -- 슬롯 레코드의 refs 를 검증된 평범한 테이블로 복사 (최대 8)
 function A.CopyRefs(refs)
@@ -121,7 +139,7 @@ function A.CopyRefs(refs)
     end
     if type(r) == "table" and (r.k == "s" or r.k == "i" or r.k == "q" or r.k == "g" or r.k == "m") and num(r.id) then
       local c = { k = r.k, id = num(r.id), n = str(r.n), ko = str(r.ko), lk = str(r.lk), lv = num(r.lv), min = num(r.min),
-                  ic = num(r.ic), rk = num(r.rk) }
+                  ic = num(r.ic), rk = num(r.rk), ds = srcLabel(r.ds), dx = srcLabel(r.dx) }
       if r.k == "i" then
         -- 장비/가방 아이템 (백엔드 자동 링크): 품질, 인벤토리 슬롯, 착용/가방 표시
         local qv = r.q
@@ -153,10 +171,11 @@ function A.CopyRefs(refs)
         c.loc = loc and string.sub(loc, 1, 10) or nil
       end
       if r.k == "q" then
-        -- 시작 NPC(st) 와 같은 목표의 택일 퀘스트(alt): 백엔드가 로컬 DB 로 채운다(예전 데이터 애드온 q[id][4,5,8])
+        -- 시작 NPC(st) 와 같은 목표의 택일 퀘스트(alt): 서비스가 로컬 DB 로 채운다(계약 19.4)
         local st = type(r.st) == "table" and r.st or nil
         if st and num(st.id) then
-          c.st = { k = "g", id = num(st.id), n = str(st.n), lk = str(st.lk), map = num(st.map), x = coord(st.x), y = coord(st.y) }
+          c.st = { k = "g", id = num(st.id), n = str(st.n), lk = str(st.lk), map = num(st.map), x = coord(st.x), y = coord(st.y),
+                   ds = srcLabel(st.ds), dx = srcLabel(st.dx) }
         end
         if type(r.alt) == "table" then   -- 항목: { id = 상대 퀘스트, lk = 로컬 한국어 이름 } (숫자만 와도 받는다)
           local alt, keep = {}, {}
@@ -165,9 +184,10 @@ function A.CopyRefs(refs)
             local v = num(type(e) == "table" and e.id or e)
             if v and v ~= c.id then
               local lk = type(e) == "table" and str(e.lk) or nil
+              local ds = type(e) == "table" and srcLabel(e.ds) or nil
               alt[#alt+1] = v
-              keep[#keep+1] = { id = v, lk = lk }   -- 대화 기록(SV)에 이름까지 남겨 /reload 뒤에도 택일 줄 이름이 같다
-              A.RememberLocalName("q", v, lk)
+              keep[#keep+1] = { id = v, lk = lk, ds = ds }   -- 대화 기록(SV)에 이름까지 남겨 /reload 뒤에도 택일 줄 이름이 같다
+              A.RememberLocalName("q", v, lk, ds)
             end
           end
           if #alt > 0 then
@@ -177,8 +197,8 @@ function A.CopyRefs(refs)
           end
         end
       end
-      A.RememberLocalName(c.k, c.id, c.lk)
-      if c.st then A.RememberLocalName("g", c.st.id, c.st.lk) end
+      A.RememberLocalName(c.k, c.id, c.lk, c.ds)
+      if c.st then A.RememberLocalName("g", c.st.id, c.st.lk, c.st.ds) end
       out[#out+1] = c
       if #out >= A.REF_MAX then break end
     end
@@ -355,8 +375,12 @@ function A.RefName(r)
   end
   -- 로컬 한국어 이름(백엔드가 로컬 DB 로 채운 lk): 한국어 로케일에서만, 클라이언트 이름이 없을 때. NAMES 로 보내지 않는다
   if A.IsKo() then
-    local lk = r.lk or (type(A.localNames) == "table" and A.localNames[key]) or nil
-    if type(lk) == "string" and lk ~= "" then return cleanName(lk), "local" end
+    local lk, ds = r.lk, r.ds
+    if not lk and type(A.localNames) == "table" then lk, ds = A.localNames[key], type(A.localNameSrc) == "table" and A.localNameSrc[key] or nil end
+    if type(lk) == "string" and lk ~= "" then
+      A.NoteSource(ds)   -- 자료 줄(서비스가 준 출처)
+      return cleanName(lk), "local"
+    end
   end
   if r.n then return cleanName(r.n), "en" end
   return nil, nil
@@ -418,6 +442,8 @@ function A.FormatRef(r)
   s = "|Hwfa:" .. r.k .. ":" .. r.id .. "|h" .. s .. color .. "[" .. name .. "]|r|h"
   if r.k == "g" then
     -- NPC 위치(지역 x, y)는 본문에 쓰지 않는다: 툴팁(A.RefPlace)과 클릭 지도 표시로 본다(사용자 결정 2026-12-03).
+    -- RefPlace 는 좌표 출처(dx)를 말풍선 자료 줄에 모으므로 계산만 해 둔다.
+    A.RefPlace(r)
   elseif r.k == "i" and r.lv then s = s .. " " .. GRAY .. "(템렙 " .. r.lv .. ")|r"
   elseif r.lv then s = s .. " " .. GRAY .. "(Lv " .. r.lv .. ")|r" end
   return s
@@ -426,6 +452,7 @@ end
 -- NPC 위치 표기 "지역 x, y" (지역: 클라이언트 이름 -> refs.zone, 단일 언어)
 function A.RefPlace(r)
   local map, x, y = A.RefCoords(r)
+  if x and y then A.NoteSource(r.dx) end   -- 서비스가 로컬 DB 로 채운 좌표면 그 출처(dx)를 자료 줄에
   local zone = A.MapName(map) or (r.zone and cleanName(r.zone))
   local xy = (x and y) and (string.format("%.1f", x) .. ", " .. string.format("%.1f", y)) or nil
   if zone and xy then return zone .. " " .. xy end

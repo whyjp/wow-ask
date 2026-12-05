@@ -1,4 +1,6 @@
-"""정적 데이터 → 애드온 LoD 데이터 패키지(Lua) 내보내기 (설계: docs/25-addon-data-pack.md).
+"""정적 데이터 → Lua 데이터 패키지 내보내기와 측정 (docs/25-addon-data-pack.md).
+
+산출물은 data/addon_pack/(gitignore)에만 만든다. 게임 AddOns 에는 연결하지 않고, 애드온은 데이터 패키지를 읽지 않는다(docs/11 19.4).
 
     python -X utf8 tools/wowf_db/export_lua.py pack    [--db PATH] [--out data/addon_pack] [--pack zones]
     python -X utf8 tools/wowf_db/export_lua.py measure [--db PATH] [--out data/addon_pack] [--runs 5]

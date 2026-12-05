@@ -24,15 +24,19 @@ def make_db(path: Path):
     CREATE TABLE quests(id INTEGER, name_ko TEXT, name_en TEXT, level INTEGER, min_level INTEGER, race_mask INTEGER,
                         starter_kind TEXT, starter_id INTEGER, ender_kind TEXT, ender_id INTEGER,
                         objectives_ko TEXT, objectives_en TEXT, exclusive_to TEXT);
-    CREATE TABLE npcs(id INTEGER, name_ko TEXT, name_en TEXT, level_min INTEGER, ui_map_id INTEGER);
+    CREATE TABLE npcs(id INTEGER, name_ko TEXT, name_en TEXT, level_min INTEGER, ui_map_id INTEGER, ko_source TEXT);
     CREATE TABLE items(id INTEGER, name_ko TEXT, name_en TEXT, item_level INTEGER);
     CREATE TABLE locations(kind TEXT, id INTEGER, role TEXT, area_id INTEGER, ui_map_id INTEGER, x REAL, y REAL,
-                           zone_name_ko TEXT, status TEXT);
+                           zone_name_ko TEXT, status TEXT, origin TEXT);
     CREATE TABLE names_ko(kind TEXT, id INTEGER, name_ko TEXT, name_en TEXT, in_data INTEGER);
-    INSERT INTO meta VALUES ('source_sha', '08d2eaa6f4bc3db7cd5577dc3ecef91d5a4ecc29'), ('schema', '1');
-    INSERT INTO npcs VALUES (1217, '글로린 스틸브로우', 'Glorin Steelbrow', 30, 1437), (240, '치안대장 더그한', 'Marshal Dughan', 25, 1429);
-    INSERT INTO locations VALUES ('npc', 1217, 'spawn', 1, 1437, 10.62, 60.58, NULL, 'ok'),
-                                 ('npc', 240, 'spawn', 12, 1429, 42.11, 65.93, NULL, 'ok');
+    INSERT INTO meta VALUES ('source', 'QuestieDB'), ('source_sha', '08d2eaa6f4bc3db7cd5577dc3ecef91d5a4ecc29'), ('schema', '1'),
+                            ('foreverdb_version', '2026.12.03.70'), ('wago_source', 'wago.tools DB2@71139');
+    INSERT INTO npcs VALUES (1217, '글로린 스틸브로우', 'Glorin Steelbrow', 30, 1437, NULL),
+                            (240, '치안대장 더그한', 'Marshal Dughan', 25, 1429, 'client-wdb@71309'),
+                            (241, '포에버 이름', 'Forever Name', 5, 1429, 'foreverdb@2026.12.03.70'),
+                            (242, '와고 이름', 'Wago Name', 5, 1429, 'wago:Creature@71139');
+    INSERT INTO locations VALUES ('npc', 1217, 'spawn', 1, 1437, 10.62, 60.58, NULL, 'ok', 'delta'),
+                                 ('npc', 240, 'spawn', 12, 1429, 42.11, 65.93, NULL, 'ok', 'foreverdb');
     INSERT INTO items VALUES (2589, '리넨 옷감', 'Linen Cloth', 5);
     INSERT INTO names_ko VALUES ('npc', 77777, '이름표에만 있는 NPC', 'Name Table Only', 0);
     """)
@@ -68,8 +72,10 @@ class AddonFieldsTest(unittest.TestCase):
     def test_quest_starter_and_alt(self):
         out = self.fields([{"k": "q", "id": 526, "n": "Lightforge Ingots"}, {"k": "q", "id": 324, "n": "The Lost Ingots"}])
         q526, q324 = out[("q", 526)], out[("q", 324)]
-        self.assertEqual(q526["st"], {"id": 1217, "n": "Glorin Steelbrow", "lk": "글로린 스틸브로우", "map": 1437, "x": 10.6, "y": 60.6})
-        self.assertEqual((q526["alt"], q324["alt"]), ([{"id": 324, "lk": "사라진 주괴"}], [{"id": 526, "lk": "라이트포지 주괴"}]))
+        self.assertEqual(q526["st"], {"id": 1217, "lk": "글로린 스틸브로우", "ds": "QuestieDB@08d2eaa",
+                                      "map": 1437, "x": 10.6, "y": 60.6, "dx": "QuestieDB@08d2eaa"})
+        self.assertEqual((q526["alt"], q324["alt"]), ([{"id": 324, "lk": "사라진 주괴", "ds": "QuestieDB@08d2eaa"}],
+                                                      [{"id": 526, "lk": "라이트포지 주괴", "ds": "QuestieDB@08d2eaa"}]))
         self.assertNotIn("st", q324)                                   # 시작이 오브젝트면 st 없음
         self.assertEqual(q526["lk"], "라이트포지 주괴")                  # ko 가 아니라 lk: 클라이언트 이름이 앞선다
         self.assertNotIn("ko", q526)
@@ -87,19 +93,47 @@ class AddonFieldsTest(unittest.TestCase):
                            {"k": "i", "id": 2589, "n": "Linen Cloth"}])
         g = out[("g", 240)]
         self.assertEqual((g["lk"], g["map"], g["x"], g["y"]), ("치안대장 더그한", 1429, 42.1, 65.9))
+        self.assertEqual((g["ds"], g["dx"]), ("게임 클라이언트@71309", "foreverdb@2026.12.03.70"))   # ko_source, locations.origin
         self.assertEqual(out[("g", 77777)]["lk"], "이름표에만 있는 NPC")   # entity() 에 없는 names_ko 전용 id
         self.assertEqual(out[("i", 2589)]["lk"], "리넨 옷감")
+
+    def test_source_labels_from_db_fields(self):
+        """출처 표기는 DB 필드(ko_source, locations.origin, meta)에서만 만든다. 배포 금칙 문자열(수집 방식)은 표기에 나오지 않는다."""
+        L = self.db
+        self.assertEqual(L.base_source(), "QuestieDB@08d2eaa")
+        self.assertEqual([L.name_source("g", i) for i in (1217, 240, 241, 242, 77777)],
+                         ["QuestieDB@08d2eaa", "게임 클라이언트@71309", "foreverdb@2026.12.03.70", "wago.tools DB2@71139",
+                          "QuestieDB@08d2eaa"])
+        self.assertEqual(L.source_label("addon-tooltip@2026-12-05"), "게임 클라이언트@2026-12-05")
+        self.assertEqual([L.coord_source("g", i) for i in (1217, 240)], ["QuestieDB@08d2eaa", "foreverdb@2026.12.03.70"])
+        for bad in ("addon-tooltip", "client-wdb", "NPC 이름 수집", "WowfAskDev"):
+            self.assertNotIn(bad, L.source_label("addon-tooltip@x") + L.source_label("client-wdb@1"))
+
+    def test_no_meta_no_label(self):
+        """meta 에 원천 이름이 없으면 출처 표기를 만들지 않는다(값을 지어내지 않는다)."""
+        self.db.con.close()
+        c = sqlite3.connect(self.tmp / "local.sqlite")
+        c.execute("DELETE FROM meta WHERE key = 'source'")
+        c.commit()
+        c.close()
+        self.db = localdb.LocalDb.open(self.tmp / "local.sqlite")
+        self.e.svc.local = self.db
+        q = self.fields([{"k": "q", "id": 526, "n": "x"}])[("q", 526)]
+        self.assertEqual(q["lk"], "라이트포지 주괴")
+        self.assertNotIn("ds", q)
+        self.assertNotIn("ds", q["st"])
 
     def test_existing_values_kept(self):
         out = self.fields([{"k": "g", "id": 240, "n": "x", "ko": "백엔드 이름", "map": 1, "x": 1.0, "y": 2.0}])
         g = out[("g", 240)]
-        self.assertEqual((g["ko"], g["map"], g["x"], "lk" in g), ("백엔드 이름", 1, 1.0, False))
+        self.assertEqual((g["ko"], g["map"], g["x"], "lk" in g, "ds" in g, "dx" in g), ("백엔드 이름", 1, 1.0, False, False, False))
 
     def test_enus_no_korean(self):
         out = self.fields([{"k": "q", "id": 526, "n": "Lightforge Ingots"}, {"k": "g", "id": 240, "n": "Marshal Dughan"}],
                           locale="enUS")
         self.assertFalse({"ko", "lk"} & set(out[("q", 526)]))
-        self.assertEqual(out[("q", 526)]["st"], {"id": 1217, "n": "Glorin Steelbrow", "map": 1437, "x": 10.6, "y": 60.6})
+        self.assertEqual(out[("q", 526)]["st"], {"id": 1217, "n": "Glorin Steelbrow", "map": 1437, "x": 10.6, "y": 60.6,
+                                                 "dx": "QuestieDB@08d2eaa"})   # 좌표 출처는 로케일과 무관
         self.assertEqual(out[("g", 240)]["x"], 42.1)                   # 좌표는 로케일과 무관(애드온 RefCoords 와 같다)
 
     def test_no_local_db_passthrough(self):
@@ -114,7 +148,7 @@ class AddonFieldsTest(unittest.TestCase):
         self.e.frame("Q", **BASE_Q, qid=f"{QC}-001", slot="1")
         self.e.settle()
         txt = (self.e.store.root / "WowfAskSlot001" / "Data.lua").read_text(encoding="utf-8")
-        self.assertIn('alt = { { id = 324, lk = "사라진 주괴" } }', txt)
+        self.assertIn('alt = { { id = 324, ds = "QuestieDB@08d2eaa", lk = "사라진 주괴" } }', txt)
         self.assertIn("st = { id = 1217", txt)
 
     def slot_text(self, n):
@@ -131,7 +165,7 @@ class AddonFieldsTest(unittest.TestCase):
         txt = self.slot_text(2)
         self.assertIn("answers = ", txt)
         self.assertIn("st = { id = 1217", txt)
-        self.assertIn('alt = { { id = 324, lk = "사라진 주괴" } }', txt)
+        self.assertIn('alt = { { id = 324, ds = "QuestieDB@08d2eaa", lk = "사라진 주괴" } }', txt)
 
     def test_progress_factrefs_carry_fields(self):
         """진행 레코드(22절)의 사실 버튼 factrefs 도 보강된다(_write_progress_record 경로)."""

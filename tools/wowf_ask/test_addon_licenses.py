@@ -185,18 +185,20 @@ class AddonLicensesTest(unittest.TestCase):
 
     def test_wago_and_wask_facts(self):
         wago = self.by["wago"]
-        self.assertNotIn("저장소에 없음", wago["cond"])   # 사용자 PC 의 WowfAskData 에는 생성 Data_*.lua 가 있다
-        self.assertIn("Data_*.lua", wago["tip"])
+        self.assertNotIn("저장소에 없음", wago["cond"])
+        self.assertIn("로컬 DB", wago["tip"])
+        self.assertNotIn("Data_*.lua", wago["tip"])   # 게임 AddOns 에 데이터 파일을 두지 않는다
         self.assertIn("Leatrix", self.by["wask"]["tip"])
         self.assertIn("아래 항목", self.by["wask"]["cond"])
         self.assertIn("Leatrix", NOTICE)
 
     def test_split_files(self):
         inst, repo = GEN.split_files(["LICENSE", "dev/WowfAsk/Fonts/OFL.txt", "dev/WowfAskData/Licenses/GPL-3.0.md", "tools/wowf_db/licenses/x.txt", "docs/a.md"])
-        self.assertEqual(inst, ["WowfAsk/Fonts/OFL.txt", "WowfAskData/Licenses/GPL-3.0.md"])
-        self.assertEqual(repo, ["LICENSE", "tools/wowf_db/licenses/x.txt", "docs/a.md"])
+        self.assertEqual(inst, ["WowfAsk/Fonts/OFL.txt"])   # dev/WowfAskData 는 게임 AddOns 에 연결하지 않는다: 저장소 경로
+        self.assertEqual(repo, ["LICENSE", "dev/WowfAskData/Licenses/GPL-3.0.md", "tools/wowf_db/licenses/x.txt", "docs/a.md"])
         lua = (ADDON / "Core" / "LicenseData.lua").read_text(encoding="utf-8")
-        self.assertNotIn('"dev/', lua)
+        self.assertNotIn('"dev/WowfAsk/', lua)               # 게임 폴더 안 파일은 dev/ 를 뗀 경로
+        self.assertNotIn('"WowfAskData/', lua)               # 데이터 폴더는 AddOns 에 없다: 저장소 경로로만
 
     def test_leatrix_docs_agree_with_the_repository(self):
         # NOTICE.md 는 추출 값을 저장소에 포함한다고 적는다: 실제 파일이 있어야 하고 docs/27 이 '제외'로 말하지 않는다

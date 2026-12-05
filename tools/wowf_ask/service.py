@@ -2970,15 +2970,23 @@ class AskService:
         return res
 
     def _addon_fields(self, refs: list, qid=None) -> list:
-        """슬롯에 쓰기 직전 마지막 보강(데이터 애드온 WowfAskData 대체, docs/results/no-addon-data-experiment.md). 빈 칸만
-        채운다. 모든 출력 경로(새 답, 캐시 적중, 확인된 사실 폴백, 누적 답, 진행 레코드 사실 버튼)가 여기를 지난다.
+        """슬롯에 쓰기 직전 마지막 보강(로컬 DB 값의 애드온 전달, docs/11 19.4). 빈 칸만 채운다. 모든 출력 경로(새 답,
+        캐시 적중, 확인된 사실 폴백, 누적 답, 진행 레코드 사실 버튼)가 여기를 지난다.
         - `lk`(koKR, ko 가 없을 때): 로컬 한국어 이름(엔티티 name_ko, 없으면 names_ko 표). 애드온은 클라이언트 API 이름 다음,
-          영어 n 앞에 쓴다(예전 애드온 로컬 표와 같은 순서). ko 로 넣지 않는 것은 클라이언트 이름이 앞서게 하기 위해서다.
-        - NPC 좌표: x/y 가 없으면 로컬 대표 좌표 묶음(map, x, y) (애드온 RefCoords 의 로컬 폴백과 같은 조건)
-        - 퀘스트: 목표 좌표가 없으면 시작 NPC `st` {id, n?, lk?, map?, x?, y?}, 같은 목표의 택일 퀘스트 `alt` [{id, lk?}...]"""
+          영어 n 앞에 쓴다. ko 로 넣지 않는 것은 클라이언트 이름이 앞서게 하기 위해서다. `ds` = 그 이름의 출처 표기.
+        - NPC 좌표: x/y 가 없으면 로컬 대표 좌표 묶음(map, x, y). `dx` = 그 좌표의 출처 표기.
+        - 퀘스트: 목표 좌표가 없으면 시작 NPC `st` {id, n?, lk?, ds?, map?, x?, y?, dx?}, 같은 목표의 택일 `alt` [{id, lk?, ds?}].
+          `loc="local"` 목표 좌표에 출처가 없으면 `dx` = 기본 원천.
+        출처 표기는 localdb.source_label(DB 의 ko_source, locations.origin, meta)에서만 만든다."""
         if self.local is None or not isinstance(refs, list):
             return refs
+        L = self.local
         koKR = qid is not None and (self._recs.get(qid) or {}).get("locale") == "koKR"
+
+        def name_of(k, i, ent):
+            lk = (ent or {}).get("ko") or L.ko(k, i)
+            return (lk, L.name_source(k, i)) if lk else (None, None)
+
         out = []
         for r in refs:
             if not (isinstance(r, dict) and r.get("k") in ("q", "g", "i") and type(r.get("id")) is int):
@@ -2987,28 +2995,49 @@ class AskService:
             try:
                 r = dict(r)
                 k, i = r["k"], r["id"]
-                le = self.local.entity(k, i) or {}
+                le = L.entity(k, i) or {}
                 if koKR and not r.get("ko") and not r.get("lk"):
-                    lk = le.get("ko") or self.local.ko(k, i)
+                    lk, ds = name_of(k, i, le)
                     if lk:
                         r["lk"] = lk
-                if k == "g" and (r.get("x") is None or r.get("y") is None)                         and le.get("x") is not None and le.get("y") is not None:
+                        if ds:
+                            r["ds"] = ds
+                if k == "g" and (r.get("x") is None or r.get("y") is None) \
+                        and le.get("x") is not None and le.get("y") is not None:
                     r.update(map=le["map"], x=le["x"], y=le["y"])
+                    dx = L.coord_source("g", i)
+                    if dx:
+                        r["dx"] = dx
                 if k == "q":
+                    if r.get("loc") == "local" and r.get("x") is not None and "dx" not in r:
+                        dx = L.base_source()
+                        if dx:
+                            r["dx"] = dx
                     if "st" not in r and not (r.get("map") and r.get("x") is not None and r.get("y") is not None):
-                        st = self.local.quest_starter(i)
+                        st = L.quest_starter(i)
                         if st:
                             ko = st.pop("ko", None)
                             if koKR and ko:
                                 st["lk"] = ko
+                                st.pop("n", None)   # koKR 에서 lk 가 있으면 영어 n 은 쓰이지 않는다(크기 절약)
+                                ds = L.name_source("g", st["id"])
+                                if ds:
+                                    st["ds"] = ds
+                            if st.get("x") is not None:
+                                dx = L.coord_source("g", st["id"])
+                                if dx:
+                                    st["dx"] = dx
                             r["st"] = st
                     if "alt" not in r:
                         alt = []
-                        for a in self.local.quest_alts(i):
+                        for a in L.quest_alts(i):
                             e = {"id": a}
-                            ako = koKR and ((self.local.entity("q", a) or {}).get("ko") or self.local.ko("q", a))
-                            if ako:
-                                e["lk"] = ako        # 택일 줄 이름(애드온은 refs 밖 id 라 클라이언트 API 다음에 쓴다)
+                            if koKR:
+                                lk, ds = name_of("q", a, L.entity("q", a))
+                                if lk:
+                                    e["lk"] = lk     # 택일 줄 이름(애드온은 refs 밖 id 라 클라이언트 API 다음에 쓴다)
+                                    if ds:
+                                        e["ds"] = ds
                             alt.append(e)
                         if alt:
                             r["alt"] = alt
