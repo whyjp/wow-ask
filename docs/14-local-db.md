@@ -1744,7 +1744,23 @@ NFD 로 들어온 한글도 NFC 로 바꾼 뒤 판정합니다.
 사용자 지시(2026-12-05): DB 의 모든 NPC 중 한국어 이름이 빈 것(`npcs.name_ko` NULL, 4,866행)을 애드온 API 로 채웁니다.
 클라이언트 캐시 파싱(41절)은 개발 과정의 학습 도구로만 쓰고 배포 후에는 유지하지 않습니다.
 게임 안 동작은 `[미검증: 게임 내 확인 전]` 입니다(오프라인 mock 시험과 Python 시험만 통과).
-프로토콜은 `docs/11` 43절(개정 v13.18)에 있습니다.
+프로토콜은 `docs/11` 43절(개정 v13.18, 개발 전용 확장 계약)에 있습니다.
+
+### 43.0 개발 전용 디버그 모드
+이 수집은 로컬 개발자 전용 디버그 모드이며 배포하지 않고 사용자에게 설명하지 않습니다(사용자 결정 2026-12-05).
+- 애드온 코드는 개발 전용 애드온 `dev/WowfAskDev`(`WowfAskDev.toc`, `## Dependencies: WowfAsk`, SavedVariables `WowfAskDevDB`)에만 있습니다.
+배포 애드온 `dev/WowfAsk` 는 바꾸지 않습니다. 개발 애드온이 공개 전역 `WowfAsk` 의 함수(`Slash`, `CollectPoll`, `CollectSchedule`, `CollectStart`, `Emit`, `NoteService`)를 감싸서 붙습니다.
+- 서비스 쪽은 환경변수 `WASK_DEV=1` 인 서비스에서만 동작합니다(기본 꺼짐, 값이 정확히 `1` 일 때만).
+꺼져 있으면 CP 의 `nn` 을 무시하고, 학습 NAMES 의 `g<id>` 를 사이드카에 쓰지 않고, 서비스 시작 때 이름 사전 이관(`import_names_ko`)을 하지 않고, `nnd` 응답과 상태 파일도 없습니다.
+스위치는 파일을 남기지 않는 환경변수 하나로 두었습니다(저장소·`data/` 에 흔적이 없고 셸을 닫으면 꺼집니다).
+- 설치 스크립트 `tools/wowf_ask/install.ps1`·`uninstall.ps1` 은 개발 애드온을 연결하지 않습니다. 패키징 규칙은 `docs/33` R2 에 있습니다.
+- 개발자가 직접 하는 준비(게임 폴더는 읽기 전용이라 이 저장소의 작업은 실행하지 않습니다):
+  1. 게임 클라이언트를 끈 상태에서 개발 애드온을 연결합니다(PowerShell, `<repo>` 는 저장소 경로):
+  `New-Item -ItemType Junction -Path 'C:\World of Warcraft\_forever_\Interface\AddOns\WowfAskDev' -Target '<repo>\dev\WowfAskDev'`
+  연결을 지울 때는 `cmd /c rmdir "C:\World of Warcraft\_forever_\Interface\AddOns\WowfAskDev"` 입니다(원본은 지워지지 않습니다).
+  2. 서비스를 띄울 셸에서 `$env:WASK_DEV = '1'` 을 설정한 뒤 서비스를 시작합니다. 시작 로그에 `[ask] 개발 모드: NPC 이름 수집` 줄이 나옵니다.
+  3. 새 애드온 폴더라 `/reload` 가 아니라 게임 클라이언트를 다시 시작합니다.
+- 게임 안 메시지는 `[dev]` 접두의 개발자용 문구입니다. 개발 애드온이 없으면 `/wask npc …` 는 알 수 없는 명령(사용법 줄)입니다.
 
 ### 43.1 조사: 애드온이 NPC id 로 한국어 이름을 읽는 방법
 | 방법 | 근거 | 판정 |
@@ -1802,8 +1818,8 @@ NFD 로 들어온 한글도 NFC 로 바꾼 뒤 판정합니다.
 
 ### 43.4 전송 경로(새 채널 없음)
 ```
-/wask npc start → /wask npc yes (설정에 저장)
-애드온 CP(nn=1) ─▶ 서비스 npc_names.py ─ 슬롯 n..n+2(status="collect", kind="npc_names", ids=[≤500], more, left) ─▶ 애드온 NpcNames.lua
+/wask npc start → /wask npc yes (개발 애드온, WowfAskDevDB 에 저장. 서비스는 WASK_DEV=1)
+애드온 CP(nn=1) ─▶ 서비스 npc_names.py ─ 슬롯 n..n+2(status="collect", kind="npc_names", ids=[≤500], more, left) ─▶ 개발 애드온 WowfAskDev/NpcNames.lua
 애드온 ─ NAMES(nc=<cid>, g<id>=이름 ≤8개) · QS(start/pause/resume/done) ─▶ 서비스 → 사이드카(src addon-tooltip)
 build --npc-names-apply (또는 전체 build) → npcs.name_ko, names_ko, value_fills
 ```
@@ -1812,7 +1828,7 @@ build --npc-names-apply (또는 전체 build) → npcs.name_ko, names_ko, value_
 - 애드온→서비스는 13.4절의 `NAMES` 와 27절의 `QS` 를 그대로 씁니다.
 수집 프레임은 `nc` 필드로 구분합니다.
 - 진행 상태(남은 id, 실패한 id)는 서비스 쪽 `data/ask/collect/npc_names_status.json` 에만 둡니다.
-애드온은 켜짐 여부(`WowfAskDB.state.npcNames`)와 속도(`npcRate`)만 저장합니다.
+개발 애드온은 켜짐 여부(`WowfAskDevDB.npcNames`)와 속도(`WowfAskDevDB.npcRate`)만 저장합니다.
 
 ### 43.5 대상 id
 `tools/wowf_ask/npc_names.py` 의 `default_npc_ids`(로컬 DB 읽기 전용):
@@ -1857,17 +1873,19 @@ QuestieDB l10n 과 wago 값은 덮어쓰지 않고 `disagree`(충돌)로 셉니�
 - 명령: `python -X utf8 tools/wowf_db/build.py build --npc-names-apply` 는 사이드카만 적용하고 캐시를 읽지 않습니다(배포 후에도 쓰는 경로).
 전체 build 도 같은 적용을 합니다.
 `--npc-names` 는 지금처럼 캐시 학습(개발자 PC)과 적용을 함께 합니다.
-- 진행 보기: `python -X utf8 tools/wowf_ask/npc_names.py`(상태 파일 요약), 대시보드 `GET /api/collect/status` 의 `npc_names`.
+- 진행 보기: `python -X utf8 tools/wowf_ask/npc_names.py`(상태 파일 요약), 대시보드 `GET /api/collect/status` 의 `npc_names`(개발 스위치가 켜진 서비스에서만 있습니다).
 
 ### 43.7 시험
-- 애드온 `run_tests.py --only npc_names`: 승인 전 CP 에 `nn` 없음, 승인 전 묶음 거부(`off`)와 조회 없음, `start` 없는 `yes` 와 60초 지난 `yes` 무효, 지연 이름(2회째 도착), 자리표시·영어·긴 이름·마크업·없는 id 를 보내지 않음과 시도 횟수, 이름 규칙(마크업·이모지·기호 거부, DB 에 있는 기호 모양 허용, 40자), 틱당 조회 상한(기본 2, `rate 1` 이면 1, 저장값 `npcRate=100` 이면 기본값), 다음 묶음 자동 이어받기와 다시 준 id 재조회(`skip=0`), 수집 루틴 오류가 `why=error` 로 묶음만 끝냄, 제목 수집을 끈 채 NPC 수집만 켠 CP(`nn=1`, `qc=0`)와 이름 전송, 수집 NAMES 뒤에 pump 없음, 새 전역은 스캔 툴팁 둘뿐, 전투·질문 중 정지와 재개, `stop` 중지와 다시 켜서 재개, `/reload` 뒤 켜짐 유지와 자동 CP 의 `nn=1`, 묶음 형식 검증(빈 목록, 0, 소수, 501개, 범위 밖), 툴팁을 만들 수 없을 때 `why=api`, 한국어 클라이언트가 아니면 `why=locale`, 서비스 무응답으로 CP 가 멈춘 세션에서도 `yes` 가 다시 묻기, `probe` 가 보내지 않음, `probe` 의 틱당 상한·전투·질문 중 정지·총 조회 수, 수집 중 `probe` 거부, `probe` 중 CP 없음.
-- 서비스 `tools/wowf_ask/test_npc_names.py`: 대상 순서, `nn` 없는 CP 무응답, 500개 묶음과 질문 우선, 이름 검증과 사이드카 반영, 실패 id 기록, 중간에 멈춘 묶음과 빠진 프레임의 되돌림, 리로드와 잃은 done, 깨진 사이드카 보존, 이름 사전 옮기기(사이드카에 없는 id 만, 29자), 실패 id 비우기(`--reset-failed`), 로그·상태 파일에 이름 없음, 서비스 통합(CP → 슬롯, 수집 NAMES 는 이름 사전 제외, `qc=0` 이면 제목 요청 없음), `skip` 이 있는 묶음을 실패로 세지 않음, DB 가 없거나 깨졌을 때 `nnd` 없이 다시 묻게 함, 학습·수집 프레임의 길이 상한, id 상한.
+- 개발 애드온 `python -X utf8 dev/WowfAskDev/tests/run_dev_tests.py`(배포 애드온 시험 하네스 `dev/WowfAsk/tests` 로 두 애드온을 같은 mock 세계에 로드합니다). `dev_toc`: TOC 의 의존·SavedVariables·로컬 디버그 표시. `dev_off`: 로드했지만 켜지 않았으면 CP 가 정확히 `cpid`·`slot`·`cv=1` 이고 제목 수집을 끄면 CP 가 없음, `npc` 명령만 개발 애드온이 받음. `npc_names`: 승인 전 CP 에 `nn` 없음, 승인 전 묶음 거부(`off`)와 조회 없음, `start` 없는 `yes` 와 60초 지난 `yes` 무효, 지연 이름(2회째 도착), 자리표시·영어·긴 이름·마크업·없는 id 를 보내지 않음과 시도 횟수, 이름 규칙(마크업·이모지·기호 거부, DB 에 있는 기호 모양 허용, 40자), 틱당 조회 상한(기본 2, `rate 1` 이면 1, 저장값 `npcRate=100` 이면 기본값), 다음 묶음 자동 이어받기와 다시 준 id 재조회(`skip=0`), 수집 루틴 오류가 `why=error` 로 묶음만 끝냄, 제목 수집을 끈 채 NPC 수집만 켠 CP(`nn=1`, `qc=0`)와 이름 전송, 수집 NAMES 뒤에 pump 없음, 새 전역은 스캔 툴팁 둘뿐, 전투·질문 중 정지와 재개, `stop` 중지와 다시 켜서 재개, `/reload` 뒤 켜짐 유지와 자동 CP 의 `nn=1`, 묶음 형식 검증(빈 목록, 0, 소수, 501개, 범위 밖), 툴팁을 만들 수 없을 때 `why=api`, 한국어 클라이언트가 아니면 `why=locale`, 서비스 무응답으로 CP 가 멈춘 세션에서도 `yes` 가 다시 묻기, `probe` 가 보내지 않음, `probe` 의 틱당 상한·전투·질문 중 정지·총 조회 수, 수집 중 `probe` 거부, `probe` 중 CP 없음.
+- 애드온 `run_tests.py --only dev_isolation`: 배포 TOC 가 개발 전용 파일을 가리키지 않음, `dev/WowfAsk` 의 소스·문서에 `npc start`·`NpcNames`·`npcNames`·`addon-tooltip`·`WowfAskDev` 가 없음(허용 목록은 `dev/WowfAsk/tests` 뿐), 배포 애드온만 로드하면 전역 `WowfAskDev` 없음, CP 필드가 정확히 `cpid`·`slot`·`cv=1`, 제목 수집을 끄면 CP 없음, `nnd=1` 응답에 반응 없음, `/wask npc …` 는 사용법 줄만, `npc_names` 레코드는 `why=kind`.
+- 서비스 `tools/wowf_ask/test_npc_names.py` `DevSwitchTest`·`InstallIsolationTest`: 스위치 값(정확히 `1` 만 켜짐), 꺼짐이면 `attach` 가 수집기를 만들지 않고 이관하지 않음, 꺼짐이면 `nn=1` CP 응답이 `nn` 없는 CP 와 같고 사이드카·상태 파일이 없고 학습 이름은 이름 사전에만 들어감, `attach` 를 거치지 않은 수집기도 꺼짐이면 모든 프레임 무시, 켜짐이면 수집기와 이관, 설치 스크립트와 설치 안내가 개발 애드온을 연결·언급하지 않음.
+- 서비스 `tools/wowf_ask/test_npc_names.py`(그 밖, 스위치를 켠 상태): 대상 순서, `nn` 없는 CP 무응답, 500개 묶음과 질문 우선, 이름 검증과 사이드카 반영, 실패 id 기록, 중간에 멈춘 묶음과 빠진 프레임의 되돌림, 리로드와 잃은 done, 깨진 사이드카 보존, 이름 사전 옮기기(사이드카에 없는 id 만, 29자), 실패 id 비우기(`--reset-failed`), 로그·상태 파일에 이름 없음, 서비스 통합(CP → 슬롯, 수집 NAMES 는 이름 사전 제외, `qc=0` 이면 제목 요청 없음), `skip` 이 있는 묶음을 실패로 세지 않음, DB 가 없거나 깨졌을 때 `nnd` 없이 다시 묻게 함, 학습·수집 프레임의 길이 상한, id 상한.
 - `tools/wowf_db/test_client_wdb.py` `VerifyTest`: 검증 보고의 항목별 판정(통과, 동일, l10n·wago 충돌, `alt` 충돌, 없는 id, 이름 규칙 거부), DB·사이드카를 바꾸지 않음, 목록의 id 순 정렬, 같은 입력으로 다시 적용했을 때 행 해시 동일, 규칙을 어긴 툴팁 항목을 `apply` 가 반영하지 않음.
 - `tools/wowf_db/test_client_wdb.py` `AddonSourceTest`: `merge_addon` 검증(마크업·기호 거부, DB 이름 모양 허용, `alt`), 깨진 사이드카, 툴팁 출처 적용, 두 출처가 섞였을 때 재실행 동일과 `reset`, 출처 간 충돌, 캐시 학습이 툴팁 항목을 보존, 사이드카의 자리표시 거부.
 `BuildPathTest.test_npc_names_apply_never_reads_cache`: `--npc-names-apply` 가 캐시를 읽지 않고 깨진 사이드카면 종료 코드 2.
 
 ### 43.8 게임 안 확인 절차 `[미검증: 게임 내 확인 전]`
-준비: 애드온 파일을 설치본에 반영하고(새 파일 `Query/NpcNames.lua` 가 있으므로 `/reload` 가 아니라 클라이언트를 다시 시작), 서비스를 새 코드로 다시 켭니다.
+준비: 43.0 의 세 가지(개발 애드온 연결, `WASK_DEV=1` 로 서비스 시작, 클라이언트 재시작)를 합니다.
 1. 툴팁 조회 확인(보내지 않음). `probe` 는 id 를 0, 1.5, 4, 8초에 조회해 채팅창에 `id: 1차 / 2차 / 3차 / 4차` 로만 찍습니다.
    - 대조군 A(답을 아는, 캐시에 없는 NPC): `/wask npc probe 5360 6026 8123 11022`.
    DB 에 한국어 이름(QuestieDB l10n)과 좌표가 있고, 2026-12-05 의 `creaturecache.wdb`(131건)와 사이드카에 없는 id 입니다 `[관찰]`.
@@ -1909,7 +1927,7 @@ QuestieDB l10n 과 wago 값은 덮어쓰지 않고 `disagree`(충돌)로 셉니�
 - 한국어 클라이언트(`GetLocale() == "koKR"`)가 아니면 묶음을 `why=locale` 로 거부합니다.
 - 대상 DB(`data/db/local.sqlite`)가 없거나 읽지 못하면 서비스는 `nnd` 없이 `again=30` 으로 답하고 상태 파일 `last_error` 에 사유를 남깁니다. 애드온 수집은 켜진 채로 남고 다음 수집 확인에서 다시 묻습니다.
 - 와스크 창을 닫아도 수집은 멈추지 않습니다. 멈추려면 `/wask npc stop` 을 씁니다.
-- 승인은 계정 단위 SavedVariables(`WowfAskDB.state.npcNames`)에 저장되고 만료가 없습니다. 한 번 `yes` 하면 `stop` 하기 전까지 같은 계정의 모든 캐릭터에서 켜져 있고, `/reload`·재접속 뒤 자동 수집 확인(약 14초 뒤)에서 수집을 이어 갑니다. `start` 안내 문구에 이 내용이 있습니다.
+- 승인은 개발 애드온의 계정 단위 SavedVariables(`WowfAskDevDB.npcNames`)에 저장되고 만료가 없습니다. 한 번 `yes` 하면 `stop` 하기 전까지 같은 계정의 모든 캐릭터에서 켜져 있고, `/reload`·재접속 뒤 자동 수집 확인(약 14초 뒤)에서 수집을 이어 갑니다. `start` 안내 문구에 이 내용이 있습니다.
 - 이름이 40자를 넘는 NPC 는 보내지 않아 실패로 남습니다. DB 의 한국어 NPC 이름 최대 길이는 39자입니다 `[관찰]`.
 - 한 번 실패로 기록된 id 는 다시 요청하지 않습니다. 다시 받으려면 서비스를 끄고 `npc_names.py --reset-failed` 를 실행합니다.
 - 서비스가 묶음 끝(QS done)을 받지 못하면 그 묶음의 남은 id 는 다음 CP 에서 다시 줍니다.

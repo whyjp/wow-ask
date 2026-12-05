@@ -23,7 +23,6 @@ State\State.lua
 Query\RpcDeny.lua
 Query\Rpc.lua
 Query\Collect.lua
-Query\NpcNames.lua
 UI\Kit.lua
 UI\Drag.lua
 UI\Window.lua

@@ -1,6 +1,8 @@
-"""계약 43: NPC 한국어 이름 수집(애드온 툴팁) 관리자. 표준 라이브러리만.
+"""계약 43: NPC 한국어 이름 수집(애드온 툴팁) 관리자. 로컬 개발자 전용 디버그 모드이며 배포 기능이 아니다.
 
-사용자가 게임 안에서 `/wask npc start` → `/wask npc yes` 로 켜면 애드온의 수집 확인(CP, 27절)에 `nn=1` 이 실린다.
+개발 스위치(환경변수 WASK_DEV=1, docs/14 43절)가 켜진 서비스에서만 만들어지고 동작한다. 꺼져 있으면
+CP 의 nn, NAMES 의 g<id> 사이드카 기록, 이름 사전 이관, nnd 응답이 모두 일어나지 않는다.
+개발 애드온(dev/WowfAskDev)을 연결한 게임에서 개발자가 `/wask npc start` → `/wask npc yes` 로 켜면 애드온의 수집 확인(CP, 27절)에 `nn=1` 이 실린다.
 이 모듈은 그때만 한국어 이름이 빈 NPC id 묶음을 CP 응답 슬롯 레코드(status="collect", kind="npc_names", ids=[…])로 준다.
 애드온은 툴팁 첫 줄(이름)만 읽어 기존 NAMES 프레임(`nc=<cid>`, `g<id>=이름`)으로 보내고, 진행은 기존 QS 프레임으로 알린다.
 받은 이름은 `data/db/collected/npc_names_ko.json`(client_wdb 사이드카, 출처 addon-tooltip)에만 쌓고,
@@ -13,6 +15,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import re
 import secrets
 import sqlite3
@@ -37,6 +40,14 @@ def _load_client_wdb():
 
 
 CW = _load_client_wdb()
+
+DEV_ENV = "WASK_DEV"       # 로컬 개발 스위치. "1" 일 때만 켜짐(기본 꺼짐)
+
+
+def dev_mode(env=None) -> bool:
+    """로컬 개발 스위치가 켜졌는지. env 를 주지 않으면 os.environ."""
+    return (os.environ if env is None else env).get(DEV_ENV) == "1"
+
 
 KIND = "npc_names"
 BATCH_IDS = 500            # 애드온 상한 A.NPCN.ID_MAX 와 같다. 레코드 약 4KB(슬롯 Data.lua 상한 24KB)
@@ -78,10 +89,10 @@ def default_npc_ids(db_path: Path | None, have=(), failed=(), skipped=()) -> lis
 
 class NpcNameCollector:
     def __init__(self, repo: Path | str, channel=None, say=print, clock=time.time, mono=time.monotonic,
-                 db_path: Path | None = None, enabled: bool = True):
+                 db_path: Path | None = None, enabled: bool | None = None):
         self.repo = Path(repo)
         self.channel, self.say, self.clock, self.mono = channel, say, clock, mono
-        self.enabled = enabled
+        self.enabled = dev_mode() if enabled is None else bool(enabled)   # 개발 스위치가 꺼져 있으면 모든 프레임을 무시한다
         self.db_path = Path(db_path) if db_path else self.repo / "data" / "db" / "local.sqlite"
         self.sidecar = CW.sidecar_path_for(self.db_path)
         self.status_path = self.repo / "data" / "ask" / "collect" / "npc_names_status.json"
@@ -121,6 +132,8 @@ class NpcNameCollector:
         """data/ask/names_ko.json 에 이미 쌓인 g:<id> 이름을 사이드카로 옮긴다(서비스 시작 때 한 번).
         사이드카에 없는 id 만 더한다(add_only): 더 최근에 받은 툴팁 값을 옛 이름 사전 값으로 되돌리지 않는다.
         이름 사전 값은 30자에서 잘려 오므로 29자 이하만 받는다."""
+        if not self.enabled:
+            return {"added": 0, "changed": 0, "same": 0, "rejected": 0, "kept": 0}
         pairs = {}
         for k, v in (names or {}).items():
             m = re.fullmatch(r"g:([0-9]{1,8})", str(k))
@@ -144,6 +157,8 @@ class NpcNameCollector:
                 self._last_save = now
 
     def close(self) -> None:
+        if not self.enabled:
+            return
         with self.lock:
             self._flush()
             self._write_status()
@@ -234,6 +249,8 @@ class NpcNameCollector:
         """NAMES 의 g<id> 를 사이드카 대기열에 넣는다. 수집 프레임(nc 가 있음)이면 True(이름 사전에는 넣지 않는다).
         값은 이스케이프를 푼 원문 그대로 받고(자르지 않음) 검증은 client_wdb.merge_addon 이 한다(40자 이하).
         학습 프레임(nc 없음)의 이름은 애드온이 30자로 잘라 보내므로 29자를 넘으면 받지 않는다."""
+        if not self.enabled:
+            return False
         nc = str(payload.get("nc", ""))
         coll = bool(nc) and bool(CID_RE.match(nc))
         pairs = {}
@@ -256,6 +273,8 @@ class NpcNameCollector:
 
     def on_qs(self, sid: str, payload: dict) -> bool:
         """이 관리자의 묶음(cid)에 대한 QS 면 처리하고 True."""
+        if not self.enabled:
+            return False
         cid, ev = str(payload.get("cid", "")), str(payload.get("ev", ""))
         with self.lock:
             inf = self.inflight
@@ -301,6 +320,17 @@ class NpcNameCollector:
         self._write_status()
         self.say(f"[NPC 이름] 묶음 끝({why}): 이름 {len(inf['ids']) - len(rest)}/{len(inf['ids'])}, "
                  f"남은 {len(self.queue) if self.queue is not None else '?'}, 실패 누적 {len(self.st['failed_ids'])}")
+
+
+def attach(svc, repo: Path | str, channel, db_path: Path | None, env=None):
+    """개발 스위치가 켜져 있을 때만 수집기를 만들어 svc.npcn 에 붙이고 이름 사전의 g:<id> 를 사이드카로 옮긴다(한 번).
+    꺼져 있으면 아무것도 하지 않고 None(svc.npcn 은 None 그대로: CP 의 nn, NAMES 의 g<id> 는 기존 경로로만 간다)."""
+    if not dev_mode(env):
+        return None
+    c = NpcNameCollector(repo, channel=channel, say=lambda m: svc._say(m), db_path=db_path, enabled=True)
+    svc.npcn = c
+    imp = c.import_names_ko(svc.names.snapshot())
+    return c, imp
 
 
 def reset_failed(status_path: Path) -> int:
