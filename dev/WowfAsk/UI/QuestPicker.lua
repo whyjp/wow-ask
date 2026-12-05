@@ -62,6 +62,7 @@ end
 -- 상한(maxChars)은 평문 길이(A.InputPlainLen: 링크는 이름 글자 수)로 센다. 커서가 링크 안쪽이면 그 링크 뒤로 옮긴다.
 -- 앞 글자가 공백이 아니면 앞에 공백, 뒤 글자가 공백이 아니거나 뒤가 비었으면 뒤에 공백(이어서 문장을 쓸 수 있게).
 -- 공백까지 넣으면 상한을 넘고 이름만 들어가면 상한 안이면 뒤 공백만 뺀다. 커서 위치를 읽지 못했거나 범위 밖이면 맨 끝에 붙인다.
+-- 못 넣으면 nil 과 이유("plain" = 평문 상한, "raw" = 원문 상한 A.INPUT_RAW_MAX).
 function A.QuestPickerCompose(text, pos, name, maxChars)
   text = type(text) == "string" and text or ""
   if type(name) ~= "string" or name == "" then return nil end
@@ -81,10 +82,11 @@ function A.QuestPickerCompose(text, pos, name, maxChars)
   for _, ins in ipairs(cands) do
     local new = before .. ins .. after
     if A.InputPlainLen(new) <= maxChars then
+      if A.Utf8Len(new) > A.INPUT_RAW_MAX then return nil, "raw" end   -- 입력줄 SetMaxLetters(원문 상한)를 넘으면 클라이언트가 자른다
       return new, pos + A.Utf8Len(ins)
     end
   end
-  return nil
+  return nil, "plain"
 end
 
 ---------------------------------------------------------------------------
@@ -150,7 +152,10 @@ function A.QuestDiffColor(lv, id)
   local okL, plv = A.CallG("UnitLevel", "player")
   plv = okL and plv or nil
   local okG, green = A.CallP("C_QuestLog.GetTrivialRange")
-  if okG and type(green) == "number" then return fromKey(A.QuestDiffKey(lv, plv, green)) end
+  if okG and type(green) == "number" then
+    c, esc = fromKey(A.QuestDiffKey(lv, plv, green))
+    if c then return c, esc end                            -- 내 레벨을 못 읽으면 다음 단계로
+  end
   local okC, t = A.CallG("GetQuestDifficultyColor", lv)
   local r, g, b = A.Field(t, "r"), A.Field(t, "g"), A.Field(t, "b")
   if okC and type(r) == "number" and type(g) == "number" and type(b) == "number" then
@@ -208,10 +213,12 @@ function A.QuestPickerInsert(q)
   -- 팝업을 열 때 읽어 둔 커서 위치: 열린 동안 글이 안 바뀌었으면 그 값(버튼을 눌러 포커스가 풀린 클라이언트에서 위치가 바뀌었을 수 있다 [미검증])
   local pos = (U.qpText == text and U.qpPos ~= nil) and U.qpPos or cursorPos()
   local new, newPos = A.QuestPickerCompose(text, pos, ins, A.TEXT_MAX_CHARS)
+  local why = new == nil and newPos or nil
   A.CloseQuestPicker()
   if not new then
     if not U.ghost then call(input, "SetFocus"); clearHighlight(input) end
-    A.Notice("입력줄이 가득 차서 퀘스트 이름을 넣지 못했습니다 (최대 " .. A.TEXT_MAX_CHARS .. "자)")
+    if why == "raw" then A.Notice("입력줄에 퀘스트 링크가 많아 더 넣지 못했습니다 (링크를 지우고 다시 넣으세요)")
+    else A.Notice("입력줄이 가득 차서 퀘스트 이름을 넣지 못했습니다 (최대 " .. A.TEXT_MAX_CHARS .. "자)") end
     return false
   end
   U.inputPrev = new   -- 이 SetText 는 정리(A.InputRepair) 대상이 아니다: 새 링크가 기존 링크와 같은 `|c` 로 시작해 비교가 링크 안에서 갈린다

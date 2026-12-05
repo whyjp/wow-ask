@@ -30,7 +30,7 @@ class TestPolicyFile(unittest.TestCase):
                               "questie_delta_layers", "item_quality_fill", "quest_reward_manual_link"}, ids)
         for r in self.p["rules"]:
             self.assertEqual((r["decided_by"] in ("user",) or r["decided_by"].startswith("기존 구현")), True, r["id"])
-            self.assertIn(r["date"], ("2026-12-03", "2026-12-04"), r["id"])   # 12-04: quest_reward_manual_link(사용자 승인)
+            self.assertIn(r["date"], ("2026-12-03", "2026-12-04", "2026-12-05"), r["id"])   # 12-04: quest_reward_manual_link(사용자 승인), 12-05: ko_fill_client_wdb
 
     def test_impl_points_to_real_functions(self):
         for r in self.p["rules"]:

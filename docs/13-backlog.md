@@ -202,5 +202,5 @@
   1. 애드온이 NPC 한국어 이름을 모으는 방법을 정한다(`[미검증]` 어떤 API 로 id 별 이름을 읽을 수 있는지, 대상 NPC 를 어떻게 순회하는지, 사용자 조작 없이 가능한지).
   2. 모은 이름을 `data/ask/names_ko.json` 에서 DB 로 반영하는 단계를 만든다(`quest_titles_ko` 병합과 같은 방식, `ko_source` 구분, 되돌릴 수 있게).
   3. 반영 뒤 이름 비어 있는 NPC 수와 `quest_npc` 채움률(2,225/2,253)을 다시 측정한다.
-  4. 배포 경계: 사용자 PC 에서 모은 이름을 공개 데이터 팩에 어떻게 싣는지는 `docs/33` R3 의 거를 대상 목록에 따른다.
-- 관련: 브랜치 `fix/npc-ko-names-wdb`(개발용 캐시 학습, 병합 전), `fix/ko-missing-suffix`(문구 후처리 안전망).
+  4. 배포 경계: 개발 PC 에서 학습한 이름은 공개 데이터 팩에 넣지 않고 `docs/33` R3 의 거를 대상 목록에 포함한다.
+- 관련: 개발용 캐시 학습은 `docs/14` 41절과 `tools/wowf_db/client_wdb.py`, 문구 후처리 안전망은 `docs/11` 15.3과 `autolink.drop_ko_missing`.

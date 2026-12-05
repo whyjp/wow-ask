@@ -1,6 +1,6 @@
 """한국어 이름 채움률 측정. 이름 DB를 채우는 작업의 지표로 쓴다.
 
-종류(퀘스트, NPC, 오브젝트, 아이템, 주문)별로 전체 수와 한글이 든 이름 수를 센다. 퀘스트·NPC·오브젝트는
+종류(퀘스트, NPC, 오브젝트, 아이템, 주문)별로 전체 수와 한글이 든 이름 수를 센다. quest_npc 는 퀘스트 시작·완료 NPC 만 센 값이다. 퀘스트·NPC·오브젝트는
 출처(origin)별 미번역 수도 낸다. 읽기 전용이며 표준 라이브러리만 쓴다.
 
 사용:  python -X utf8 tools/wowf_db/name_coverage.py [--json 경로] [--compare 이전.json]
@@ -31,6 +31,21 @@ def has_hangul(text) -> bool:
     return bool(text) and HANGUL.search(text) is not None
 
 
+def quest_npc_entry(con) -> dict:
+    """퀘스트 시작·완료 NPC(quests.starters/enders 의 npc)만 센 채움률. 빈 이름 id 는 missing_ids 에 모두 적는다."""
+    ids = set()
+    for row in con.execute("SELECT starters, enders FROM quests"):
+        for v in row:
+            if v:
+                ids.update(json.loads(v).get("npc") or [])
+    rows = con.execute("SELECT id, name_ko FROM npcs").fetchall()
+    sel = [(i, n) for i, n in rows if i in ids]
+    done = sum(1 for _, n in sel if has_hangul(n))
+    return {"total": len(sel), "ko": done, "missing": len(sel) - done,
+            "pct": round(done / len(sel) * 100, 1) if sel else 0.0,
+            "missing_ids": sorted(i for i, n in sel if not has_hangul(n))}
+
+
 def measure(db_path: Path = DB_PATH) -> dict:
     con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
@@ -47,6 +62,8 @@ def measure(db_path: Path = DB_PATH) -> dict:
                 entry["missing_by_origin"] = dict(
                     Counter(r[1] for r in rows if not has_hangul(r[0])).most_common())
             out[kind] = entry
+        if {"starters", "enders"} <= {r[1] for r in con.execute("PRAGMA table_info(quests)")}:
+            out["quest_npc"] = quest_npc_entry(con)
         return out
     finally:
         con.close()

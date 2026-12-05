@@ -992,3 +992,85 @@ def cleanup(res: dict, ents: dict | None = None) -> dict:
     if conf:
         res["link_conflict"] = (res.get("link_conflict") or []) + conf
     return res
+
+
+# ---------------------------------------------------------------- '(한국어 이름 미확인)' 꼬리 정리 (docs/11 15.3)
+# 도구(local_*)는 로컬 DB 만 봐서 name_ko 가 비면 모델이 '영문(한국어 이름 미확인)'을 쓴다. 서비스는 확정 단계에서 게임이 알려 준 이름
+# 사전(names_ko.json)·퀘스트 로그 제목·로컬 names_ko 로 ref 의 ko 를 채우므로, 링크는 한국어로 보이는데 문구가 병기될 수 있다.
+_KO_MISSING = r"한(?:국어|글)[ \t]*이름[ \t]*미확인"
+_KO_MISSING_WRAP = (rf"(?:[ \t]*[(（\[［][ \t]*{_KO_MISSING}[ \t]*[)）\]］]"      # 줄바꿈은 넘지 않는다
+                    rf"|[ \t]*{_KO_MISSING}(?=[ \t]*(?:$|[.,;:!?…)\]」』”’·、。，])))")    # 괄호 없는 단독 문구는 문장 끝·문장 부호 앞일 때만
+_TOKEN_KO_MISSING_RE = re.compile(r"(\{([siqg]):(\d{1,12})\})" + _KO_MISSING_WRAP)
+_NAME_BOUND = r"(?<![0-9A-Za-z가-힣_'’\-])"
+_LATIN_WORD_BEFORE = re.compile(r"[0-9A-Za-z][ \t]*$")     # 영문 이름 바로 앞이 다른 영문 단어(더 긴 이름의 뒷부분일 수 있다)
+
+
+def _ko_names(ents: dict) -> dict:
+    """이름(영어 n 또는 ko, 소문자) → 한국어 이름. 같은 이름에 한국어가 둘 이상이거나, 한국어 없는 ref 가 같은 이름이면 뺀다(어느 쪽인지 모른다)."""
+    kos: dict[str, set] = {}
+    for e in ents.values():
+        if not isinstance(e, dict):
+            continue
+        ko = e.get("ko")
+        ko = ko.strip() if isinstance(ko, str) and ko.strip() else None
+        for nm in (e.get("n"), ko):
+            if isinstance(nm, str) and len(nm.strip()) >= 2:
+                kos.setdefault(nm.strip().lower(), set()).add(ko)       # ko 없는 ref 는 None 으로 센다
+    return {n: next(iter(s)) for n, s in kos.items() if len(s) == 1 and None not in s}
+
+
+def drop_ko_missing(res: dict) -> dict:
+    """한국어 이름(ko)을 가진 ref 뒤에 붙은 '(한국어 이름 미확인)'을 지운다(res 의 lines 와 report 문자열, 제자리).
+    1) `{g:ID}(한국어 이름 미확인)`: 그 ref 에 ko 가 있을 때만(괄호 종류와 공백, 괄호 없는 단독 문구 포함). ko 가 없으면 그대로 둔다.
+    2) 토큰 없이 쓴 `영문 이름(한국어 이름 미확인)`: 같은 ref 목록에서 그 이름(영어 n 또는 ko)이 한국어 이름 하나로만 정해질 때
+       한국어 이름으로 바꾸고 문구를 지운다. 이름이 겹치거나(한국어가 다르거나 한국어 없는 ref 가 같은 이름) ref 에 없으면 그대로 둔다.
+       영문 이름 바로 앞이 다른 영문 단어이면(더 긴 이름의 뒷부분일 수 있다) 바꾸지 않는다.
+    토큰 `{k:..}` 자체와 `{m:..}` 는 건드리지 않는다. 앞에 이름이나 토큰이 없는 문구(설명하는 문장 속 인용 등)도 그대로 둔다.
+    고칠 문자열을 모두 만든 뒤에 res 에 넣으므로, 도중에 예외가 나면 res 는 바뀌지 않는다."""
+    ents: dict = {}
+    for r in res.get("refs") or []:
+        if isinstance(r, dict) and r.get("k") and r.get("id") is not None:
+            ents[f"{r['k']}:{r['id']}"] = r
+    for k, e in (res.get("entities_used") or {}).items():
+        if isinstance(e, dict):
+            ents.setdefault(k, e)
+    names = _ko_names(ents)
+    if not names:
+        return res
+    name_re = re.compile(_NAME_BOUND + "(" + "|".join(re.escape(n) for n in sorted(names, key=len, reverse=True)) + ")"
+                         + _KO_MISSING_WRAP, re.IGNORECASE)
+
+    def tok(m):
+        e = ents.get(f"{m.group(2)}:{int(m.group(3))}")
+        return m.group(1) if isinstance(e, dict) and isinstance(e.get("ko"), str) and e["ko"].strip() else m.group(0)
+
+    def named(m):
+        nm = m.group(1)
+        ko = names.get(nm.lower())          # 대소문자 변환이 다른 문자(ſ 등)는 사전에 없을 수 있다
+        if ko is None or (nm[0].isascii() and _LATIN_WORD_BEFORE.search(m.string[:m.start()])):
+            return m.group(0)
+        return ko
+
+    def fix(s):
+        if not isinstance(s, str) or "미확인" not in s:
+            return s
+        s = _TOKEN_KO_MISSING_RE.sub(tok, s)
+        if "미확인" in s:
+            s = name_re.sub(named, s)
+        return s
+
+    def walk(x):
+        if isinstance(x, str):
+            return fix(x)
+        if isinstance(x, list):
+            return [walk(i) for i in x]
+        if isinstance(x, dict):
+            return {k: walk(v) for k, v in x.items()}
+        return x
+    lines = [fix(x) for x in res["lines"]] if res.get("lines") else None
+    report = walk(res["report"]) if isinstance(res.get("report"), dict) else None
+    if lines is not None:
+        res["lines"] = lines
+    if report is not None:
+        res["report"] = report
+    return res

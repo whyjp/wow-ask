@@ -69,6 +69,18 @@ class CoverageTest(unittest.TestCase):
         con.close()
         self.assertEqual(C.measure(self.db)["spell"]["pct"], 0.0)
 
+    def test_quest_npc_counts_only_givers_and_enders(self):
+        self.assertNotIn("quest_npc", C.measure(self.db))          # starters/enders 열이 없는 DB
+        con = sqlite3.connect(self.db)
+        con.execute("ALTER TABLE quests ADD COLUMN starters TEXT")
+        con.execute("ALTER TABLE quests ADD COLUMN enders TEXT")
+        con.execute("INSERT INTO npcs VALUES (3, NULL, 'delta')")
+        con.execute("UPDATE quests SET starters='{\"npc\": [1, 3], \"object\": []}', enders='{\"npc\": [3]}' WHERE id=1")
+        con.commit()
+        con.close()
+        e = C.measure(self.db)["quest_npc"]
+        self.assertEqual((e["total"], e["ko"], e["missing"], e["missing_ids"]), (2, 1, 1, [3]))
+
     def test_main_reports_missing_db(self):
         self.assertEqual(C.main(["--db", str(Path(self.tmp.name) / "none.sqlite")]), 2)
 

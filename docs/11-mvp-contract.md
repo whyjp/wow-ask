@@ -330,6 +330,25 @@ wowdb의 아이콘 파일 ID(`ic`)가 포에버 클라이언트의 파일 ID와 
 ### 15.3 로케일 (v3.1과 함께)
 - `refs`의 `ko`는 질의 `locale`이 `koKR`일 때만 채운다. 다른 로케일이면 `ko`를 넣지 않고 영어 `n`만 보낸다.
 - 대시보드 `entities`도 같은 규칙(영어와 한글을 같이 쓰지 않는다, 14.2).
+- **한국어 이름 출처는 둘로 갈립니다.**
+  도구(`local_*`)는 로컬 DB(`npcs.name_ko` 등)만 봅니다.
+  서비스는 확정 단계에서 게임이 알려 준 이름 사전(`NAMES` 프레임, `data/ask/names_ko.json`), 퀘스트 로그 제목, 로컬 `names_ko` 표로 ref 의 `ko` 를 채웁니다(`finalize_refs`, `_apply_local`).
+  그래서 도구 결과에는 `name_ko_missing` 인데 링크는 한국어로 보이는 일이 생깁니다.
+  퀘스트(진행 중 퀘스트의 로그 제목), 아이템, NPC 모두 같습니다.
+- **`(한국어 이름 미확인)` 병기는 후처리로 지웁니다.**
+  `AskService._finalize` 맨 끝과 캐시 적중 경로에서 `autolink.drop_ko_missing(res)` 가 `lines` 와 `report` 문자열을 고칩니다(koKR 일 때만).
+  호출은 `AskService._drop_ko_missing` 이 감싸므로 후처리가 실패해도 답은 그대로 나갑니다.
+  `{g:ID}` 바로 뒤의 `(한국어 이름 미확인)`(괄호 종류와 공백 변형, 문장 끝의 괄호 없는 문구 포함, 줄바꿈은 넘지 않음)은 그 ref 에 `ko` 가 있을 때만 지웁니다.
+  토큰 없이 쓴 `영문 이름(한국어 이름 미확인)` 은 ref 의 영어 이름(`n`) 하나가 한국어 이름 하나로만 정해질 때 한국어 이름으로 바꾸고 문구를 지웁니다.
+  같은 영어 이름에 한국어가 다른 ref 가 있거나 한국어 없는 ref 가 있으면 이름이 겹친 것으로 보고 그대로 둡니다.
+  영문 이름 바로 앞이 다른 영문 단어이면(더 긴 이름의 뒷부분일 수 있음) 바꾸지 않습니다.
+  ref 에 `ko` 가 없으면 그대로 둡니다.
+  토큰과 `{m:..}` 는 건드리지 않습니다.
+  시험: `test_ko_missing.py`.
+- **이 후처리는 안전망이고 근본 해결은 DB 채우기입니다.**
+  게임이 알려 준 이름을 로컬 DB(NPC 이름 채우기)에 반영하면 도구가 `name_ko` 를 주므로 모델이 문구를 쓰지 않고 이 함수는 할 일이 없습니다.
+  확인된 사실로 만든 폴백 답(`prog.facts`, `_finalize` 를 거치지 않음)은 이 문구를 가질 수 없습니다.
+  `progress.py` 의 사실 문장은 도구 결과의 `name_ko` 나 `name_en` 으로만 이름을 쓰고, 문구가 붙는 `display_name` 은 읽지 않기 때문입니다.
 
 ---
 
@@ -1537,21 +1556,45 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 
 - 시험: `run_tests.py --only quest_picker`: (a) 지역 묶음과 순서(현재 지역 우선, 일지 순서), `|` 제거와 제목 그대로 삽입(접두·접미 유지), 완료 줄 색, (b) 이름이 커서 위치(맨 앞, 중간, 끝, 범위 밖)에 들어가고 기존 글 보존과 공백 처리, 선택 대신 읽은 커서 규칙, 중복 이름, `|` 이름, (c) 포커스가 풀린 상태에서도 삽입 뒤 입력줄에 포커스, (d) 빈 일지와 일지 API 없음 안내, (e) 글자수 상한(못 넣음, 뒤 공백만 뺌), (f) 입력줄 ESC, `UISpecialFrames` ESC(메인 창 목록 복원 포함), 바깥 클릭, 토글, 창 닫기, 설정 창 열림, 투명 모드, (f2) `UISpecialFrames` 복구 경쟁(열기, 닫기, 타이머 전 다시 열기, 한 프레임, 닫기를 되풀이해도 메인 창이 목록에 돌아옴: 닫힘마다 복구를 예약), (접힘) 접힌 헤더 안내의 표시·높이·보이는 줄 수, 구형 API, 일지 상태를 바꾸는 호출 없음, (g) 열 때마다 일지를 다시 읽음, 줄이 많을 때 높이 제한과 휠. 층 표 일치, 최소 창 레이아웃 겹침 없음. 일지를 읽을 때 `GetQuestObjectives` 는 부르지 않는다. (3) 삽입 뒤 선택 없음(mock 은 `InputBoxTemplate` 이 포커스를 얻을 때 전체를 선택하는 동작을 모사한다).
 - 시험: `run_tests.py --only quest_tag`: 난이도 구간 경계(내 레벨 28·5·45·60, 레벨 0·-1), Era 회색 표 경계, 색 순서(퀘스트 ID API, `C_QuestLog.GetTrivialRange`, `GetQuestDifficultyColor`, 폴백), 레벨 0 줄, 링크 문자열(ID 없음, `|` 든 이름, 대괄호 든 이름), 평문 변환(`||` 보존, 깨진 조각 제거), 정리 함수(링크 끝·안쪽·첫 글자 지우기, 한 번에 지우기, 선택 지우기, 붙여 넣기, 링크 안 타자, 링크 둘, 한글 글자 경계, 링크 앞에 같은 색·다른 색 링크 넣기, 전체 선택 뒤 `r`·`bar`, `||` 뒤 링크), 넣기 위치(커서가 링크 안쪽), 입력줄에서 링크 앞(커서 0, `질문 ` 뒤)에 두 번째 퀘스트, 재진입 방지(정리 한 번), 넣는 `SetText` 는 정리 함수를 부르지 않음, 평문 200자 상한(되돌림, 붙여 넣기 자르기, 원문 200 초과 허용), 입력줄에서 넣기 → 백스페이스 두 번 → 빈 줄, 링크 둘 + 전송(Q `text`, 질문 말풍선, `sentText`, 대화 제목에 `|` 없음).
-- `[미검증: 게임 내 확인 전]` 인게임 확인 항목(오프라인 mock 은 클라이언트의 입력줄 동작을 모사한다): (1) `퀘스트` 버튼 위치와 입력 칸 폭, (2) 버튼을 눌렀을 때 입력줄 포커스가 풀리는지, 풀려도 삽입 뒤 `SetFocus` 로 포커스가 돌아와 다음 글자가 입력줄로 들어가는지(게임 키 입력으로 새지 않는지), (3) `SetText` 뒤 커서가 끝인지, `SetFocus` 가 입력줄 전체를 선택(하이라이트)하지 않는지(끝에 넣을 때는 `SetCursorPosition` 을 부르지 않고 이 둘에 기댄다), `GetUTF8CursorPosition`(있다면)/`GetCursorPosition`/`SetCursorPosition` 이 문자(UTF-8 글자) 단위인지(바이트 단위이면 한글이 든 글의 중간 삽입 위치가 어긋난다), 포커스가 풀린 뒤에도 커서 위치가 유지되는지, (4) 한글 이름이 일지에서 읽은 그대로 들어가는지(제목에 접두·접미가 붙어 나오지 않는지), (5) 팝업 줄 글자 폭과 높이, 현재 지역 헤더 이름이 `GetRealZoneText` 와 일치하는지, (6) ESC 한 번에 팝업만 닫히는지(메인 창 목록 교체), (7) 바깥 클릭 받이가 제목 줄 버튼을 가리지 않는지, (8) 일지에서 지역을 접어 둔 채 팝업을 열었을 때 접힌 지역의 퀘스트가 열거되는지(안 되면 안내 두 줄이 보이는지, 한글이 번들 글꼴에서 깨지지 않는지). (9) 40.5 의 `[미검증]` 항목. 알려진 한계: 창 밖(게임 화면)을 눌러도 팝업은 닫히지 않는다(받이는 창의 제목 줄 아래만 덮는다). 팝업이 열린 채 종족 색을 바꾸면 완료 줄과 현재 지역 헤더의 색은 팝업을 다시 열 때까지 이전 색이다.
+- `[미검증: 게임 내 확인 전]` 인게임 확인 항목(오프라인 mock 은 클라이언트의 입력줄 동작을 모사한다): (1) `퀘스트` 버튼 위치와 입력 칸 폭, (2) 버튼을 눌렀을 때 입력줄 포커스가 풀리는지, 풀려도 삽입 뒤 `SetFocus` 로 포커스가 돌아와 다음 글자가 입력줄로 들어가는지(게임 키 입력으로 새지 않는지), (3) `SetText` 뒤 커서가 끝인지, `SetFocus` 가 입력줄 전체를 선택(하이라이트)하지 않는지(끝에 넣을 때는 `SetCursorPosition` 을 부르지 않고 이 둘에 기댄다), `GetUTF8CursorPosition`(있다면)/`GetCursorPosition`/`SetCursorPosition` 이 문자(UTF-8 글자) 단위인지(바이트 단위이면 한글이 든 글의 중간 삽입 위치가 어긋난다), 포커스가 풀린 뒤에도 커서 위치가 유지되는지, (4) 한글 이름이 일지에서 읽은 그대로 들어가는지(제목에 접두·접미가 붙어 나오지 않는지), (5) 팝업 줄 글자 폭과 높이, 현재 지역 헤더 이름이 `GetRealZoneText` 와 일치하는지, (6) ESC 한 번에 팝업만 닫히는지(메인 창 목록 교체), (7) 바깥 클릭 받이가 제목 줄 버튼을 가리지 않는지, (8) 일지에서 지역을 접어 둔 채 팝업을 열었을 때 접힌 지역의 퀘스트가 열거되는지(안 되면 안내 두 줄이 보이는지, 한글이 번들 글꼴에서 깨지지 않는지). (9) 아래 '링크 입력 확인 8항목'과 40.5 의 `[미검증]` 항목. 알려진 한계: 창 밖(게임 화면)을 눌러도 팝업은 닫히지 않는다(받이는 창의 제목 줄 아래만 덮는다). 팝업이 열린 채 종족 색을 바꾸면 완료 줄과 현재 지역 헤더의 색은 팝업을 다시 열 때까지 이전 색이다.
+- 링크 정리의 알려진 한계 `[관찰: 오프라인 시험]`:
+  - 링크 이름 일부를 고른 채 글자를 치거나 붙여 넣으면, 친 글자가 링크 안에 들어가므로 링크와 함께 그 글자도 지워진다.
+  - 바뀐 위치는 두 글의 공통 앞·뒷부분으로만 정하므로, 같은 글자가 이어진 곳에서는 실제로 지운 자리와 다른 자리로 볼 수 있다(결과 글은 같고 커서 위치만 다를 수 있다).
+  - 공백 없이 붙은 두 링크에서 앞 링크의 `|r` 을 지우면 앞 링크만 지워진다(시험으로 고정).
+- 링크 입력 확인 8항목 `[미검증: 게임 내 확인 전]`:
+  1. 링크 원문이 퀘스트 고르기 밖에서도 입력줄에 들어오는지 본다(Ctrl+C·Ctrl+V, 다른 창에서 Shift-클릭한 링크의 `ChatEdit_InsertLink`).
+  2. 입력줄에 친 `|` 가 `GetText` 에서 `||` 로 나오는지 본다.
+  3. 링크 끝에서 백스페이스 한 번이 지우는 바이트(링크 전체인지 `r` 한 글자인지)와 커서가 링크 안쪽에 들어갈 수 있는지 본다.
+  4. `SetText` 가 `OnTextChanged` 를 그 자리에서(동기로) 부르는지 본다(`U.inputPrev` 와 `U.inputFixing` 이 이 동작을 전제로 한다).
+  5. `SetMaxLetters(1000)` 이 이스케이프 문자까지 세는지 본다(세지 않으면 원문 상한 안내가 실제보다 일찍 나온다).
+  6. 한글 IME 로 199자에서 200자, 201자로 넘어갈 때 조합 중인 글자가 깨지지 않는지 본다(평문 200자를 넘는 변경은 스크립트가 되돌린다).
+  7. `C_QuestLog.GetTrivialRange()` 값과 팝업 색을 Questie 색과 비교한다(팔레트 값은 원래 다르고 구간만 같아야 한다). 처음 열 때 `HaveQuestData` 가 거짓이라 퀘스트 ID 난이도를 못 쓰는 줄이 있는지도 본다.
+  8. Forever 에서 Questie 의 `Expansions.Current` 가 Era 인지(`WOW_PROJECT_ID`) 본다(Era 회색 표 폴백의 근거).
 
 ### 40.5 레벨·난이도 색, 퀘스트 링크, 커서, 백스페이스, 전송 변환
 
 - **레벨 표기**: 퀘스트 줄은 `[28] 숲 속의 늑대인간` 처럼 앞에 레벨을 붙인다. 레벨은 일지 레코드의 `lv`(`C_QuestLog.GetInfo` 의 `level`, 구형 `GetQuestLogTitle` 의 둘째 반환)다. 앞 표기를 고른 이유: 이름이 길어 줄 끝이 잘려도 레벨은 보이고, 일지와 Questie 의 `[레벨]` 표기와 같다(답 말풍선의 `(Lv N)` 은 링크 뒤 보조 글이라 목록과 역할이 다르다). 레벨이 0 이하(가변·특수 값)면 표기를 생략하고 기본 글자색(`text`)으로 칠한다.
-- **난이도 색**(`A.QuestDiffColor(lv, id)`, 팝업을 열 때 줄마다 한 번 정한다): (1) `C_PlayerInfo.GetContentDifficultyQuestForPlayer(questID)`(Forever 의 퀘스트 ID 난이도, `HaveQuestData(questID)` 가 참일 때만. 캐시에 없으면 `Fair` 로 나올 수 있다), 값은 `Enum.RelativeContentDifficulty`(`Trivial`, `Easy`, `Fair`, `Difficult`, `Impossible`)로 읽는다. (2) `C_QuestLog.GetTrivialRange()` 가 있으면 그 녹색 범위로 `A.QuestDiffKey`. (3) 없으면 `GetQuestDifficultyColor(레벨)`(게임 FrameXML, 표 `{ r, g, b }`)의 색. (4) 셋 다 없으면 `A.QuestDiffKey`(Era 회색 표). (1)(2)(4)는 `Theme.SEMANTIC.questDiff` 색(게임 표준 `QuestDifficultyColors`)을 쓴다. Questie 는 자기 팔레트(예: 노랑 `#ffff00`, 회색 `#c0c0c0`)를 써서 색 값은 다르고 구간만 같다. `[관찰]` 이 PC 의 Questie 는 Forever 에서 (1)을 먼저 쓰고 녹색 범위를 `C_QuestLog.GetTrivialRange()` 로 읽는다(`Questie/Modules/QuestieCompat.lua` 694~720행, `Questie/Modules/Libs/QuestieLib.lua` 50~76행). 같은 파일 59행 주석은 "Forever 의 `GetQuestDifficultyColor` 는 퀘스트 ID API 와 구간이 다르니 따라 쓰지 말라"고 하고, `QuestieTrace/Modules/Trackers/UnitLevel.lua` 주석은 "Forever 에는 `GetQuestGreenRange` 가 없고 같은 이름의 전역은 다른 애드온 것"이라고 한다. 그래서 `GetQuestDifficultyColor` 는 (2) 뒤에 두고 `GetQuestGreenRange` 는 부르지 않는다. 갓존슨은 `GetQuestDifficultyColor` 를 먼저 쓴다(`GodJohnsonGoldBorder/MapEnhancements.lua` 1679행). `GetRelativeDifficultyColor` 는 두 애드온 모두 쓰지 않아 쓰지 않는다.
+- **난이도 색**(`A.QuestDiffColor(lv, id)`, 팝업을 열 때 줄마다 한 번 정한다): (1) `C_PlayerInfo.GetContentDifficultyQuestForPlayer(questID)`(Forever 의 퀘스트 ID 난이도, `HaveQuestData(questID)` 가 참일 때만. 캐시에 없으면 `Fair` 로 나올 수 있다), 값은 `Enum.RelativeContentDifficulty`(`Trivial`, `Easy`, `Fair`, `Difficult`, `Impossible`)로 읽는다. (2) `C_QuestLog.GetTrivialRange()` 가 있으면 그 녹색 범위로 `A.QuestDiffKey`. (2)에서 내 레벨(`UnitLevel`)을 못 읽어 색이 없으면 다음 단계로 넘어간다. (3) 없으면 `GetQuestDifficultyColor(레벨)`(게임 FrameXML, 표 `{ r, g, b }`)의 색. (4) 셋 다 없으면 `A.QuestDiffKey`(Era 회색 표). (1)(2)(4)는 `Theme.SEMANTIC.questDiff` 색(게임 표준 `QuestDifficultyColors`)을 쓴다. Questie 는 자기 팔레트(예: 노랑 `#ffff00`, 회색 `#c0c0c0`)를 써서 색 값은 다르고 구간만 같다. `[관찰]` 이 PC 의 Questie 는 Forever 에서 (1)을 먼저 쓰고 녹색 범위를 `C_QuestLog.GetTrivialRange()` 로 읽는다(`Questie/Modules/QuestieCompat.lua` 694~720행, `Questie/Modules/Libs/QuestieLib.lua` 50~76행). 같은 파일 59행 주석은 "Forever 의 `GetQuestDifficultyColor` 는 퀘스트 ID API 와 구간이 다르니 따라 쓰지 말라"고 하고, `QuestieTrace/Modules/Trackers/UnitLevel.lua` 주석은 "Forever 에는 `GetQuestGreenRange` 가 없고 같은 이름의 전역은 다른 애드온 것"이라고 한다. 그래서 `GetQuestDifficultyColor` 는 (2) 뒤에 두고 `GetQuestGreenRange` 는 부르지 않는다. 갓존슨은 `GetQuestDifficultyColor` 를 먼저 쓴다(`GodJohnsonGoldBorder/MapEnhancements.lua` 1679행). `GetRelativeDifficultyColor` 는 두 애드온 모두 쓰지 않아 쓰지 않는다.
 - **구간**(`A.QuestDiffKey(퀘스트 레벨, 내 레벨, 녹색 범위)`, 레벨 차 d = 퀘스트 - 나): d ≥ 5 빨강 `impossible` `#ff1a1a`, d ≥ 3 주황 `verydifficult` `#ff8040`, d ≥ -2 노랑 `difficult` `#ffd100`, 그 아래는 초록 `standard` `#40bf40` 이거나 회색 `trivial` `#808080` 이다. 녹색 범위가 있으면 -d ≤ 녹색 범위가 초록이다. 없으면 내 레벨이 `A.QuestGrayLevel(퀘스트 레벨)` 미만이면 초록, 이상이면 회색이다. Era 회색 표(회색이 되는 내 레벨 = 퀘스트 레벨 + 값): 퀘스트 레벨 4 이하 +5, 5~13 +6, 14~22 +7, 23~31 +8, 32~40 +9, 41~49 +10, 50~58 +11, 59 이상 +12. `[관찰]` Questie `Modules/Journey/QuestDetailsFrame.lua` 140~157행 `GetLevelDifficultyRanges` 의 Era 표("values observed on wowhead")와 같다. 이 표가 Forever 서버 값과 같은지는 `[미검증]`(Forever 에서는 보통 (1)이나 (2)가 쓰인다).
 - **퀘스트 링크로 넣기**(`A.QuestLinkMake`): `|c<난이도 색 ffrrggbb>|Hquest:<퀘스트 ID>:<레벨>|h[<이름>]|h|r`(게임 표준 퀘스트 링크 형식. 색이 없으면 답의 퀘스트 참조 색 `ref.q`). 퀘스트 ID 가 없거나 0 이면 이름 평문으로 넣는다. 입력줄에는 `SetText` 로 원문 전체를 다시 쓴다(`EditBox:Insert` 는 쓰지 않는다: 선택 영역을 덮어쓰고, 아래의 전체 선택 상태에서는 글 전체가 사라진다). `[관찰]` 이 PC 의 갓존슨은 같은 형식의 퀘스트 링크를 만들어 채팅에 넣고(`QuestAnnounce.lua`), Questie 의 AceGUI 입력칸은 `ChatEdit_InsertLink` 로 받은 링크를 일반 `EditBox` 에 `Insert` 한다(`AceGUIWidget-EditBox.lua`). 와스크 입력줄(일반 `EditBox`, `InputBoxTemplate`)이 링크를 색 있는 한 덩어리로 그리는지는 `[미검증: 게임 내 확인 전]`.
 - **커서와 선택**: `InputBoxTemplate` 은 포커스를 얻을 때 글 전체를 선택한다(`OnEditFocusGained`, `[미검증]` 템플릿 동작). 선택이 남으면 다음 글자가 글 전체를 덮어쓴다. 넣은 뒤 `SetFocus` 다음에 `HighlightText(0, 0)` 로 선택을 풀고, 한 프레임 뒤(`A.After(0)`) 글이 그대로면 한 번 더 푼다. 링크 뒤에는 항상 공백 한 칸이 붙어(뒤가 공백이 아니면) 커서는 그 공백 뒤다. 맨 끝에 넣으면 `SetText` 가 둔 끝 위치를 쓰고, 중간에 넣으면 `SetCursorPosition(원문 문자 수)` 를 부른다(커서 단위가 원문 문자인지는 `[미검증]`, 40.4 (3)).
 - **백스페이스로 퀘스트 단위 삭제**(`A.InputRepair(직전 글, 지금 글, 200)`, 입력줄 `OnTextChanged` 마다 `A.OnInputTextChanged` 가 부른다): 두 글의 공통 앞·뒷부분(UTF-8 글자 경계, `A.TextDiff`)으로 바뀐 구간을 찾는다.
   - 먼저 그 경계를 링크 밖으로 물린다(앞부분이 끝나는 곳이나 뒷부분이 시작하는 곳이 두 글 어느 쪽이든 링크 안쪽이면 그 링크 앞·뒤까지). 링크는 모두 `|cff` 로 시작하고 `|r` 로 끝나 글자 단위 비교만으로는 링크 앞에 새 링크를 넣은 것이나 전체 선택 뒤 `r` 을 친 것이 링크 일부를 지운 것처럼 보이기 때문이다.
   - 물린 구간에 새로 들어간 글이 완전한 링크와 평문(`||` 포함)뿐이고, 빠진 링크와 데이터(`|H` 뒤)나 이름이 같은데 원문이 다른 링크(고쳐진 링크)가 없으면 링크 단위의 정상 변경으로 보고 그대로 둔다(링크 앞뒤 타자, 링크 통째 넣기·지우기, 전체 선택 뒤 덮어 치기·붙여 넣기).
-  - 그렇지 않으면 글자 단위 구간으로 본다. 빠진 구간이 링크 일부와만 겹치면(백스페이스로 `|r` 의 `r` 이나 이름 글자 하나, Delete 키로 `|`, 선택 영역 지우기, 붙여 넣어 바꾸기) 그 링크 전체를 지우고 새로 들어간 평문은 남기며, 커서는 지운 자리다. 링크 안쪽에 글이 끼어들면 그 글을 링크 바로 뒤로 옮긴다.
+  - 고쳐진 링크를 가릴 때 원문이 그대로 같은 링크는 먼저 하나씩 짝지어 뺀다(다중집합).
+    그래서 같은 링크를 그 링크 앞·뒤·사이에 하나 더 넣어도 정상 변경이다.
+  - 그렇지 않으면 글자 단위 구간으로 본다. 빠진 구간이 링크 일부와만 겹치면(백스페이스로 `|r` 의 `r` 이나 이름 글자 하나, Delete 키로 `|`, 가운데 `|H`·`|h[` 지우기, 선택 영역 지우기, 붙여 넣어 바꾸기) 그 링크 전체를 지우고, 커서는 지운 자리다. 링크 안쪽에 글이 끼어들면 그 글을 링크 바로 뒤로 옮긴다.
+  - 이 경로에서 새로 들어간 글은 지금 글의 링크와 일부만 겹치는 바이트(링크 조각)를 그 링크째 버리고, 통째로 든 링크와 링크 밖 평문만 남긴다.
+    남은 평문의 짝 없는 `|` 도 버린다.
+    그래서 링크를 고른 채 같은 이름의 다른 원문 링크로 바꿔 붙여 넣으면 링크가 통째로 지워지고 평문 조각은 남지 않는다.
+  - `A.TextDiff` 는 `||`(친 `|` 한 글자)를 UTF-8 글자처럼 한 단위로 보아 그 가운데서 앞부분을 끊지 않는다.
+    뒷부분은 직전 글 기준으로만 맞춘다(지금 글의 깨진 링크 끝 `|` 와 `||` 가 붙으면 짝을 잘못 세기 때문이다).
   - 클라이언트가 링크를 한 번에 지우면(잔해가 없으면) 아무것도 하지 않는다. 고쳐 쓰는 `SetText` 는 `U.inputFixing` 으로 다시 들어오지 않게 막는다. 퀘스트를 넣는 `SetText` 는 바로 앞에서 직전 글(`U.inputPrev`)을 넣을 글로 맞춰 두어 정리 대상이 아니다. `userInput` 인자에 기대지 않는다. 입력줄 비우기(전송 뒤 `SetText("")`)는 링크를 통째로 지우므로 정리할 것이 없다. 대화를 바꿀 때 입력 초안을 저장·복원하는 기능은 없다(입력줄 글은 대화를 바꿔도 그대로 남는다).
   - `A.InputLinkSpans` 는 바로 앞에 이어진 `|` 가 홀수 개인 `|`(`||` 의 둘째, 친 글자)를 코드의 시작으로 보지 않는다. 클라이언트가 입력줄에 친 `|` 를 `||` 로 저장하는지는 `[미검증]`.
+- **원문 1000자 상한**: `A.QuestPickerCompose` 는 넣은 뒤 원문이 `A.INPUT_RAW_MAX` 를 넘으면 넣지 않는다(`nil, "raw"`).
+  이때 글은 그대로 두고 상태 줄에 `입력줄에 퀘스트 링크가 많아 더 넣지 못했습니다 (링크를 지우고 다시 넣으세요)` 를 보인다.
+  평문 상한으로 못 넣을 때는 이유가 `"plain"` 이고 기존 안내(`입력줄이 가득 차서 …`)를 보인다.
+  시험(`quest_tag`)은 mock 입력줄이 `SetMaxLetters` 를 넘는 `SetText` 를 문자 수로 자르게 켜고 확인한다(클라이언트가 이스케이프까지 세는지는 40.4 확인 8항목의 5).
 - **글자 수 0/200**: 입력줄 `SetMaxLetters` 는 원문 상한 `A.INPUT_RAW_MAX`=1000(링크 이스케이프 포함)이고, 질문 200자는 평문 길이(`A.InputPlainLen`: 링크는 이름 글자 수)로 센다. 글자 수 표시도 평문 길이다. 평문이 200을 넘게 늘면 `A.InputRepair` 가 새로 들어간 글을 남는 칸만큼 자르고(붙여 넣기), 남는 칸이 없거나 링크 조각이 섞였으면 직전 글로 되돌린다. 줄어드는 변경(지우기)은 막지 않는다. 링크가 여러 개라 원문이 200자를 넘어도 평문이 200 안이면 계속 칠 수 있다.
 - **전송 변환**(`A.InputPlain`, `A.CleanText` 맨 앞에서 부른다): 링크는 대괄호 안 이름만 남기고(`|c........|H...|h[이름]|h|r`, 색 없는 `|H...|h[이름]|h`), 남은 색·링크 조각(`|c........`, `|r`, `|H...|h`, `|h`)은 지운다. `||`(입력줄에 친 `|` 글자)는 그대로 둔다. 전송 프레임의 `text`, 질문 말풍선(`ChatAdd` 의 `info.text`), 대화 자동 제목(첫 질문 글), 조회 중 미리보기(`sentText`), 전송 버튼 활성 판단이 모두 `A.CleanText` 를 거치므로 서버와 저장소에 이스케이프가 가지 않는다. 서비스의 질문 정리(`claude_runner.clean_text`)는 남은 `|` 를 공백으로 바꾼다.
 - **전투 중**: 팝업과 입력줄은 보호 프레임이 아니고, 쓰는 API(`GetQuestDifficultyColor`, `C_QuestLog.GetTrivialRange`, `C_PlayerInfo.GetContentDifficultyQuestForPlayer`, `HaveQuestData`, `UnitLevel`)는 읽기 전용이다. 새 전역 변수는 없다(`A.*` 와 `U.*` 만).
