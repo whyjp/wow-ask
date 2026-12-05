@@ -135,7 +135,7 @@ SOURCES.lock.json(고정 sha) + wiki/ + vendor 추출 ── build.py ──→ 
 | wago.tools DB2(Blizzard 데이터, 라이선스 없음) | 포함 | **갓존슨이 같은 방식으로 CurseForge에 배포 중**(`ItemCatalogData315`, 51,409행) `[관찰]`. 그래도 권리 고지 + 사실 값만, 위험 0 아님 | `Licenses/Blizzard-WagoDB2.txt`, 머리말 "증명이 아님" |
 | OpenMap(MIT) | 포함 | 포함 | `Licenses/OpenMap-MIT.txt`(프로토타입에 동봉), Levels.lua 내용이 Warcraft Wiki 표를 옮긴 것이라는 단서 `[미검증]` |
 | wowsims/forever(MIT) | 채택 시 포함(`docs/24` D1) | 포함. `sources`/`phase` 필드는 제외(상류 GPL-2.0/QDB 혼합) | `Licenses/WoWSims-MIT.txt` |
-| Leatrix Maps(All Rights Reserved, 허락 미확인) | 백엔드 DB만(사용자 결정 2026-12-03) | **포함 금지**. 생성기가 `source LIKE 'openmap@%'`처럼 원천으로 거른다(프로토타입 시험이 Leatrix 행 누출 없음을 확인) | - |
+| Leatrix Maps(All Rights Reserved, 허락 미확인) | 백엔드 DB만(사용자 결정 2026-12-03) | 공개 데이터 팩(`docs/33` R3의 `local.sqlite`)에는 저작자 표기 후 포함(사용자 결정 2026-12-05, 허락 미확보, 남은 위험은 `docs/release-audit.md` 4절 11항). 애드온 데이터 패키지 생성기는 지금 `source LIKE 'openmap@%'`처럼 원천으로 Leatrix 행을 거른다(프로토타입 시험이 누출 없음을 확인). 애드온 패키지에도 넣을지는 사용자 결정 | `Licenses/Leatrix-NOTICE.txt`, `THIRD_PARTY.txt` |
 | 원격(azeroth.wiki, 웹) | **금지**(약관: 대량 복제 금지) | 금지 | 질문 단위 조회만 |
 | 게임 안 수집값(`quest_titles_ko`, WDB, 애드온 툴팁 NPC 이름) | 포함 | 포함 가능. 사용자 결정(2026-12-05): 로컬 UI 에서 확인한 값의 수기 기록으로 보고 데이터 팩을 만들 때 거르지 않는다. 값은 Blizzard 게임 클라이언트에서 읽은 것이고, 와스크는 패키징된 DB 에 대한 데이터 권리를 주장하지 않는다(`docs/14` 41.5, `docs/release-audit.md` 4절 13항) | - |
 
