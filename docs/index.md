@@ -35,6 +35,8 @@
 | [27-forever-db-import](27-forever-db-import.md) | forever-db(ForeverDB, GPL-3.0) 릴리스 가져오기: 형식, 겹침·충돌, 우선순위(덮어쓰지 않음), 드롭 확률·판매처·이동망·포에버 전용 행, 교차 검증 |
 | [29-distance-route-tools](29-distance-route-tools.md) | 거리·이동 경로 도구 설계 메모(`local_distance`, `local_route`): 지도 좌표→야드(UiMapAssignment), 비행·배·포털·순간이동 그래프, 속도 상수, 시험 |
 | [brand](brand.md) | 와스크 브랜딩: 이름 표기 규칙, 로고 파일, 색상, 호드 변형(방향 B 팔레트, 로고 규칙), 타이포그래피(Wanted Sans, 인게임 TTF 포함) |
+| [privacy](privacy.md) | 데이터 흐름과 개인정보: 외부로 나가는 통신의 전체 표(Anthropic, 웹 검색, azeroth.wiki, wowf.io, wago.tools, GitHub), 없는 것(개발자 서버, 텔레메트리 등)의 확인 근거, 읽지 않는 정보, 끄는 방법, 알려진 한계, English summary |
+| [랜딩 페이지](../site/index.html) | `site/`: GitHub Pages 로 배포하는 소개와 설치 안내 정적 페이지(한국어, English). 배포 전 검사는 `python -X utf8 tools/publish_pages.py`, 배포는 main 병합 때 GitHub Actions, 절차는 [CONTRIBUTING](../CONTRIBUTING.md)의 "랜딩 페이지 배포" |
 | [html/project-overview.html](html/project-overview.html) | **와스크 프로젝트 개요**: 구조, 구현 방식, 구현 기능, 예정 기능, 캡처 (브라우저로 열기) |
 | [html/wow-ipc-research.html](html/wow-ipc-research.html) | 07·08 요약 시각화 (브라우저로 열기) |
 | `generated/inventory.md` | 자동 생성 인벤토리 (폴더/TOC/CF/기능/슬래시/Media/WTF). 로컬에서 `python -X utf8 tools/scan_addons.py` 로 생성, 저장소에는 없음 |

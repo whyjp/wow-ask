@@ -1,0 +1,611 @@
+<!doctype html>
+<html lang="{{LANG}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script>
+{{LANGSEL_JS}}</script>
+<title>{{m.title}}</title>
+<meta name="description" content="{{m.desc}}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{m.title}}">
+<meta property="og:description" content="{{m.og_desc}}">
+<meta property="og:url" content="{{URL_SELF}}">
+<meta property="og:locale" content="{{OG_LOCALE}}">
+<meta property="og:locale:alternate" content="{{OG_LOCALE_ALT}}">
+<link rel="canonical" href="{{URL_SELF}}">
+<link rel="alternate" hreflang="ko" href="{{URL_KO}}">
+<link rel="alternate" hreflang="en" href="{{URL_EN}}">
+<link rel="alternate" hreflang="x-default" href="{{URL_EN}}">
+<link rel="icon" type="image/svg+xml" href="brand/wask-icon.svg">
+<style>{{WRAP_CSS}}</style>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<div class="head">
+<header class="topbar">
+  <div class="brand"><img class="brand-logo" src="brand/wask-icon.svg" width="28" height="28" alt="Wask"><span class="brand-name">{{head.01}}</span><span class="brand-sub">{{head.02}}</span></div>
+  <div class="topright"><span class="topbadge">{{head.03}}</span><div class="langbox" role="group" aria-label="{{@head.04}}"><span class="themelbl">{{head.05}}</span><span class="seg"><a class="btn btn-ghost btn-sm toggle" href="{{HREF_KO}}" lang="ko" hreflang="ko" aria-current="{{CUR_KO}}">한국어</a><a class="btn btn-ghost btn-sm toggle" href="{{HREF_EN}}" lang="en" hreflang="en" aria-current="{{CUR_EN}}">English</a></span></div><div class="themebox" role="group" aria-label="{{@head.07}}"><span class="themelbl" id="themelbl">{{head.08}}</span><span class="seg"><button type="button" class="btn btn-ghost btn-sm toggle" data-f="alliance" aria-pressed="true">{{head.09}}</button><button type="button" class="btn btn-ghost btn-sm toggle" data-f="horde" aria-pressed="false">{{head.10}}</button></span></div><button type="button" class="icon-btn icon-only" id="theme" aria-label="{{@head.11}}"></button></div>
+</header>
+<div class="views-wrap"><button type="button" class="views-btn views-prev" aria-label="{{@head.40}}" hidden></button><nav class="views" id="views" aria-label="{{@head.12}}"><a class="view-link" href="#what">{{head.13}}</a><a class="view-link" href="#start">{{head.14}}</a><a class="view-link" href="#first">{{head.15}}</a><a class="view-link" href="#read">{{head.16}}</a><a class="view-link" href="#cases">{{head.17}}</a><a class="view-link" href="#window">{{head.18}}</a><a class="view-link" href="#nav">{{head.19}}</a><a class="view-link" href="#cmd">{{head.20}}</a><a class="view-link" href="#privacy">{{head.21}}</a><a class="view-link" href="#limits">{{head.22}}</a><a class="view-link" href="#faq">11 FAQ</a><a class="view-link" href="#words">{{head.23}}</a><a class="view-link" href="#license">{{head.24}}</a></nav><button type="button" class="views-btn views-next" aria-label="{{@head.41}}" hidden></button></div>
+</div>
+<main class="main">
+<header class="hero">
+  <div>
+    <span class="kick">{{head.25}}</span>
+    <h1>{{head.26}}</h1>
+    <p class="lead">{{head.27}}</p>
+    <p class="lead2">{{head.28}}</p>
+    <div class="chips"><span class="chip">{{head.29}}</span><span class="chip">{{head.30}}</span><span class="chip">{{head.31}}</span><span class="chip">{{head.32}}</span><span class="chip">{{head.33}}</span><span class="chip">{{head.34}}</span><span class="chip">{{head.35}}</span></div>
+    <div class="btnrow"><a class="btn" href="#start">{{head.36}}</a><a class="btn btn-ghost" href="#first">{{head.37}}</a></div>
+  </div>
+  <figure><div class="frame"><img src="img/hero-answer.png" width="1363" height="948" alt="{{@head.38}}"></div>
+  <figcaption>{{head.39}}</figcaption></figure>
+</header>
+
+<section id="what">
+  <h2>{{what.01}}</h2>
+  <p class="sub">{{what.02}}</p>
+  <div class="decide callout-sec">{{what.03}}</div>
+  <div class="grid g2">
+    <div class="card"><h3>{{what.04}}</h3><p>{{what.05}}</p></div>
+    <div class="card"><h3>{{what.06}}</h3><p>{{what.07}}</p></div>
+    <div class="card"><h3>{{what.08}}</h3><p>{{what.09}}</p></div>
+    <div class="card"><h3>{{what.10}}</h3><p>{{what.11}}</p></div>
+    <div class="card" style="grid-column:1/-1"><h3>{{what.12}}</h3><p>{{what.13}}</p></div>
+  </div>
+  <h3 class="h">{{what.14}}</h3>
+  <p class="sub" style="margin-top:0">{{what.15}}</p>
+  <figure class="diagram" aria-label="{{@what.16}}">
+  {{DIAGRAM:architecture}}
+  <figcaption>{{what.42}}</figcaption>
+  </figure>
+</section>
+
+<section id="start">
+  <h2>{{start.01}}</h2>
+  <p class="sub">{{start.02}}</p>
+  <p class="note" style="margin:0 0 14px">{{start.03}}</p>
+  {{INSTALL}}
+  <h3 class="h">{{start.04}}</h3>
+  <p class="sub" style="margin-top:0">{{start.05}}</p>
+  <div class="flow">
+    <div class="step"><div class="who">{{start.06}}</div><h3>{{start.07}}</h3><p>{{start.08}}</p></div>
+    <div class="step"><div class="who">{{start.09}}</div><h3><code>/reload</code></h3><p>{{start.10}}</p></div>
+    <div class="step"><div class="who">{{start.11}}</div><h3>{{start.12}}</h3><p>{{start.13}}</p></div>
+  </div>
+  <p class="note" id="copy-status" role="status" aria-live="polite" style="min-height:1.4em"></p>
+  <figure class="shot u launcher" id="ph-17">
+    <img src="img/user/17-launcher.png" loading="lazy" width="406" height="129" alt="{{@start.14}}">
+    <figcaption>{{start.15}}</figcaption>
+  </figure>
+  <figure class="shot u" id="ph-01">
+    <img src="img/user/01-addon-list.png" loading="lazy" width="778" height="735" alt="{{@start.16}}">
+    <figcaption>{{start.17}}</figcaption>
+  </figure>
+  <p class="note">{{start.18}}</p>
+</section>
+
+<section id="first">
+  <h2>{{first.01}}</h2>
+  <p class="sub">{{first.02}}</p>
+  <div class="tw"><table>
+    <thead><tr><th>{{first.03}}</th><th>{{first.04}}</th><th>{{first.05}}</th></tr></thead>
+    <tbody>
+      <tr><td class="k">{{first.06}}</td><td>{{first.07}}</td><td>{{first.08}}</td></tr>
+      <tr><td class="k">{{first.09}}</td><td>{{first.10}}</td><td>{{first.11}}</td></tr>
+      <tr><td class="k">{{first.12}}</td><td>{{first.13}}</td><td>{{first.14}}</td></tr>
+      <tr><td class="k">{{first.15}}</td><td>{{first.16}}</td><td>{{first.17}}</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">{{first.18}}</p>
+  <figure class="shot u" id="ph-02">
+    <img src="img/user/02-window-first.png" loading="lazy" width="1646" height="1186" alt="{{@first.19}}">
+    <figcaption>{{first.20}}</figcaption>
+  </figure>
+  <figure class="shot u" id="ph-03">
+    <img src="img/user/03-progress-a.png" loading="lazy" width="1130" height="189" alt="{{@first.21}}">
+    <img src="img/user/03-progress-b.png" loading="lazy" width="1104" height="328" alt="{{@first.22}}">
+    <figcaption>{{first.23}}</figcaption>
+  </figure>
+  <h3 class="h" id="quest-picker">{{first.24}}</h3>
+  <p>{{first.25}}</p>
+  <ul>
+    <li>{{first.26}}</li>
+    <li>{{first.27}}</li>
+    <li>{{first.28}}</li>
+    <li>{{first.29}}</li>
+  </ul>
+  <figure class="shot u" id="ph-qp1">
+    <img src="img/user/22-quest-picker-button.png" loading="lazy" width="1646" height="190" alt="{{@first.30}}">
+    <figcaption>{{first.31}}</figcaption>
+  </figure>
+  <div class="shots">
+  <figure class="shot u narrow" id="ph-qp2">
+    <img src="img/user/23-quest-picker-popup.png" loading="lazy" width="465" height="1101" alt="{{@first.32}}">
+    <figcaption>{{first.33}}</figcaption>
+  </figure>
+  <figure class="shot u narrow" id="ph-qp3">
+    <img src="img/user/25-quest-picker-inserted.png" loading="lazy" width="285" height="72" alt="{{@first.34}}">
+    <figcaption>{{first.35}}</figcaption>
+  </figure>
+  </div>
+  <figure class="shot u" id="ph-qp4">
+    <img src="img/user/26-quest-picker-answer.png" loading="lazy" width="1348" height="630" alt="{{@first.36}}">
+    <figcaption>{{first.37}}</figcaption>
+  </figure>
+  <p class="note">{{first.38}}</p>
+</section>
+
+<section id="read">
+  <h2>{{read.01}}</h2>
+  <div class="grid g2">
+    <div class="card">
+      <h3>{{read.02}}</h3>
+      <p>{{read.03}}</p>
+    </div>
+    <div class="card">
+      <h3>{{read.04}}</h3>
+      <ul>
+        <li>{{read.05}}</li>
+        <li>{{read.06}}</li>
+        <li>{{read.07}}</li>
+        <li>{{read.08}}</li>
+        <li>{{read.09}}</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3 class="h">{{read.10}}</h3>
+  <div class="tw"><table>
+    <thead><tr><th>{{read.11}}</th><th>{{read.12}}</th><th>{{read.13}}</th><th>{{read.14}}</th></tr></thead>
+    <tbody>
+      <tr><td class="k">{{read.15}}</td><td>{{read.16}}</td><td>{{read.17}}</td><td>{{read.18}}</td></tr>
+      <tr><td class="k">NPC</td><td>{{read.19}}</td><td>{{read.20}}</td><td>{{read.21}}</td></tr>
+      <tr><td class="k">{{read.22}}</td><td>{{read.23}}</td><td>{{read.24}}</td><td>{{read.25}}</td></tr>
+      <tr><td class="k">{{read.26}}</td><td>{{read.27}}</td><td>{{read.28}}</td><td>{{read.29}}</td></tr>
+      <tr><td class="k">{{read.30}}</td><td>{{read.31}}</td><td>{{read.32}}</td><td>{{read.33}}</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">{{read.34}}</p>
+  <figure class="shot u" id="ph-04">
+    <img src="img/user/04-answer-anatomy.png" loading="lazy" width="1131" height="881" alt="{{@read.35}}">
+    <figcaption>{{read.36}}</figcaption>
+  </figure>
+  <h3 class="h" id="same-q">{{read.37}}</h3>
+  <p class="sub" style="margin-top:0">{{read.38}}</p>
+  <figure class="shot u" id="ph-18">
+    <img src="img/user/18-ask-route-window.png" loading="lazy" width="1353" height="538" alt="{{@read.39}}">
+    <figcaption>{{read.40}}</figcaption>
+  </figure>
+  <div class="shots">
+  <figure class="shot u narrow" id="ph-19">
+    <img src="img/user/19-quest-tracker.png" loading="lazy" width="389" height="165" alt="{{@read.41}}">
+    <figcaption>{{read.42}}</figcaption>
+  </figure>
+  <figure class="shot u narrow" id="ph-20">
+    <img src="img/user/20-link-tooltip-map.png" loading="lazy" width="383" height="138" alt="{{@read.43}}">
+    <figcaption>{{read.44}}</figcaption>
+  </figure>
+  </div>
+  <h3 class="h" id="dash-view">{{read.47}}</h3>
+  <p class="sub" style="margin-top:0">{{read.48}}</p>
+  <figure class="shot u" id="ph-22">
+    <img src="img/user/dash-pipeline.png" loading="lazy" width="662" height="616" alt="{{@read.49}}">
+    <figcaption>{{read.50}}</figcaption>
+  </figure>
+  <figure class="shot u" id="ph-23">
+    <img src="img/user/dash-summary.png" loading="lazy" width="662" height="605" alt="{{@read.51}}">
+    <figcaption>{{read.52}}</figcaption>
+  </figure>
+  <figure class="shot u" id="ph-24">
+    <img src="img/user/dash-evidence.png" loading="lazy" width="662" height="684" alt="{{@read.53}}">
+    <figcaption>{{read.54}}</figcaption>
+  </figure>
+  <figure class="shot u" id="ph-25">
+    <img src="img/user/dash-route.png" loading="lazy" width="662" height="656" alt="{{@read.55}}">
+    <figcaption>{{read.56}}</figcaption>
+  </figure>
+</section>
+
+<section id="cases">
+  <h2>{{cases.01}}</h2>
+  <p class="sub">{{cases.02}}</p>
+
+  <h3 class="h">{{cases.03}}</h3>
+  <div class="grid g2">
+    <div class="card">
+      <h3>{{cases.04}}</h3>
+      <ul>
+        <li>{{cases.05}}</li>
+        <li>{{cases.06}}</li>
+        <li>{{cases.07}}</li>
+        <li>{{cases.08}}</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>{{cases.09}}</h3>
+      <ul>
+        <li>{{cases.10}}</li>
+        <li>{{cases.11}}</li>
+        <li>{{cases.12}}</li>
+      </ul>
+    </div>
+  </div>
+  <figure class="shot u" id="ph-05">
+    <img src="img/user/05-quest-tooltip-a.png" loading="lazy" width="701" height="271" alt="{{@cases.13}}">
+    <img src="img/user/05-quest-tooltip-b.png" loading="lazy" width="765" height="242" alt="{{@cases.14}}">
+    <figcaption>{{cases.15}}</figcaption>
+  </figure>
+  <div class="card" style="margin-top:14px">
+    <h3>{{cases.16}}</h3>
+    <p>{{cases.17}}</p>
+  </div>
+  <figure class="shot u" id="ph-12">
+    <img src="img/user/12-cozy-bedroll-a.png" loading="lazy" width="1143" height="257" alt="{{@cases.18}}">
+    <img src="img/user/12-cozy-bedroll-b.png" loading="lazy" width="1109" height="465" alt="{{@cases.19}}">
+    <figcaption>{{cases.20}}</figcaption>
+  </figure>
+
+  <h3 class="h">{{cases.21}}</h3>
+  <div class="grid g2">
+    <div class="card">
+      <h3>{{cases.22}}</h3>
+      <ul>
+        <li>{{cases.23}}</li>
+        <li>{{cases.24}}</li>
+        <li>{{cases.25}}</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>{{cases.26}}</h3>
+      <p>{{cases.27}}</p>
+    </div>
+  </div>
+  <figure class="shot u" id="ph-06">
+    <img src="img/user/06-link-tooltip.png" loading="lazy" width="848" height="1073" alt="{{@cases.28}}">
+    <figcaption>{{cases.29}}</figcaption>
+  <img src="img/user/06-map-waypoint.png" loading="lazy" width="672" height="346" alt="{{@cases.30}}" style="margin-top:12px">
+  <figcaption style="margin-top:2px">{{cases.31}}</figcaption>
+  </figure>
+
+  <h3 class="h">{{cases.32}}</h3>
+  <div class="grid g2">
+    <div class="card">
+      <h3>{{cases.33}}</h3>
+      <ul>
+        <li>{{cases.34}}</li>
+        <li>{{cases.35}}</li>
+        <li>{{cases.36}}</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>{{cases.37}}</h3>
+      <ul>
+        <li>{{cases.38}}</li>
+        <li>{{cases.39}}</li>
+        <li>{{cases.40}}</li>
+      </ul>
+    </div>
+  </div>
+  <figure class="shot u" id="ph-15">
+    <img src="img/user/15-route-griffon.png" loading="lazy" width="1101" height="365" alt="{{@cases.41}}">
+    <figcaption>{{cases.42}}</figcaption>
+  </figure>
+  <figure class="shot u" id="ph-16">
+    <img src="img/user/16-route-shortest.png" loading="lazy" width="1108" height="508" alt="{{@cases.43}}">
+    <figcaption><b>{{cases.44}}</b></figcaption>
+  </figure>
+
+  <h3 class="h">{{cases.45}}</h3>
+  <div class="grid g2">
+    <div class="card">
+      <h3>{{cases.46}}</h3>
+      <ul>
+        <li>{{cases.47}}</li>
+        <li>{{cases.48}}</li>
+        <li>{{cases.49}}</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>{{cases.50}}</h3>
+      <ul>
+        <li>{{cases.51}}</li>
+        <li>{{cases.52}}</li>
+        <li>{{cases.53}}</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3 class="h">{{cases.54}}</h3>
+  <p>{{cases.55}}</p>
+
+  <h3 class="h">{{cases.56}}</h3>
+  <p>{{cases.57}}</p>
+  <figure class="shot u" id="ph-13">
+    <img src="img/user/13-dungeon-entrance.png" loading="lazy" width="1125" height="347" alt="{{@cases.58}}">
+    <figcaption>{{cases.59}}</figcaption>
+  </figure>
+
+  <h3 class="h">{{cases.60}}</h3>
+  <p>{{cases.61}}</p>
+
+  <h3 class="h">{{cases.62}}</h3>
+  <p>{{cases.63}}</p>
+</section>
+
+<section id="window">
+  <h2>{{window.01}}</h2>
+  <div class="tw"><table>
+    <thead><tr><th>{{window.02}}</th><th>{{window.03}}</th></tr></thead>
+    <tbody>
+      <tr><td class="k">{{window.04}}</td><td>{{window.05}}</td></tr>
+      <tr><td class="k">{{window.06}}</td><td>{{window.07}}</td></tr>
+      <tr><td class="k">{{window.08}}</td><td>{{window.09}}</td></tr>
+      <tr><td class="k">{{window.10}}</td><td>{{window.11}}</td></tr>
+      <tr><td class="k">{{window.12}}</td><td>{{window.13}}</td></tr>
+      <tr><td class="k">{{window.14}}</td><td>{{window.15}}</td></tr>
+    </tbody>
+  </table></div>
+  <figure class="shot u narrow" id="ph-09">
+    <img src="img/user/09-thread-panel.png" loading="lazy" width="261" height="272" alt="{{@window.16}}">
+    <figcaption>{{window.17}}</figcaption>
+  </figure>
+  <figure class="shot u" id="ph-10">
+    <img src="img/user/10-ghost-mode.png" loading="lazy" width="1644" height="1064" alt="{{@window.18}}">
+    <figcaption>{{window.19}}</figcaption>
+  </figure>
+
+  <h3 class="h">{{window.20}}</h3>
+  <div class="tw"><table>
+    <thead><tr><th>{{window.21}}</th><th>{{window.22}}</th><th>{{window.23}}</th></tr></thead>
+    <tbody>
+      <tr><td class="k">{{window.24}}</td><td>{{window.25}}</td><td>{{window.26}}</td></tr>
+      <tr><td class="k">{{window.27}}</td><td>-</td><td>{{window.28}}</td></tr>
+      <tr><td class="k">{{window.29}}</td><td>{{window.30}}</td><td>{{window.31}}</td></tr>
+      <tr><td class="k">{{window.32}}</td><td>{{window.33}}</td><td>{{window.34}}</td></tr>
+      <tr><td class="k">{{window.35}}</td><td>-</td><td>{{window.36}}</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">{{window.37}}</p>
+  <figure class="shot u" id="ph-08">
+    <img src="img/user/08-memory-panel.png" loading="lazy" width="1646" height="1186" alt="{{@window.38}}">
+    <figcaption>{{window.39}}</figcaption>
+  </figure>
+  <h3 class="h" id="settings-tabs">{{window.40}}</h3>
+  <div class="tw"><table>
+    <thead><tr><th>{{window.41}}</th><th>{{window.42}}</th><th>{{window.43}}</th></tr></thead>
+    <tbody>
+      <tr><td class="k">{{window.44}}</td><td>{{window.45}}</td><td>{{window.46}}</td></tr>
+      <tr><td class="k">{{window.47}}</td><td>{{window.48}}</td><td>{{window.49}}</td></tr>
+      <tr><td class="k">{{window.50}}</td><td>{{window.51}}</td><td>{{window.52}}</td></tr>
+      <tr><td class="k">{{window.53}}</td><td>{{window.54}}</td><td>{{window.55}}</td></tr>
+      <tr><td class="k">{{window.56}}</td><td>{{window.57}}</td><td>{{window.58}}</td></tr>
+      <tr><td class="k">{{window.59}}</td><td>{{window.60}}</td><td>{{window.61}}</td></tr>
+      <tr><td class="k">{{window.62}}</td><td>{{window.63}}</td><td>{{window.64}}</td></tr>
+    </tbody>
+  </table></div>
+  <figure class="shot u" id="ph-set1">
+    <img src="img/user/24-settings-basic.png" loading="lazy" width="1646" height="1186" alt="{{@window.65}}">
+    <figcaption>{{window.66}}</figcaption>
+  </figure>
+</section>
+
+<section id="nav">
+  <h2>{{nav.01}}</h2>
+  <p class="sub">{{nav.02}}</p>
+  <div class="tw"><table>
+    <thead><tr><th>{{nav.03}}</th><th>{{nav.04}}</th><th>{{nav.05}}</th></tr></thead>
+    <tbody>
+      <tr><td class="k">{{nav.06}}</td><td><span class="badge b-ok">{{nav.07}}</span></td><td>{{nav.08}}</td></tr>
+      <tr><td class="k">Questie</td><td><span class="badge b-unk">{{nav.09}}</span></td><td>{{nav.10}}</td></tr>
+      <tr><td class="k">Leatrix Maps</td><td><span class="badge b-wip">{{nav.11}}</span></td><td>{{nav.12}}</td></tr>
+    </tbody>
+  </table></div>
+  <figure class="shot u" id="ph-07">
+    <img src="img/user/07-godjohnson-arrow.png" loading="lazy" width="304" height="268" alt="{{@nav.13}}">
+    <figcaption>{{nav.14}}</figcaption>
+  </figure>
+  <figure class="shot u" id="ph-14">
+    <img src="img/user/14-settings-links.png" loading="lazy" width="1646" height="1186" alt="{{@nav.15}}">
+    <figcaption>{{nav.16}}</figcaption>
+  </figure>
+</section>
+
+<section id="cmd">
+  <h2>{{cmd.01}}</h2>
+  <p class="sub">{{cmd.02}}</p>
+  <div class="tw"><table>
+    <thead><tr><th>{{cmd.03}}</th><th>{{cmd.04}}</th></tr></thead>
+    <tbody>
+      <tr><td class="k"><code>/wask</code></td><td>{{cmd.05}}</td></tr>
+      <tr><td class="k"><code>/wask hunt</code> · <code>growth</code></td><td>{{cmd.06}}</td></tr>
+      <tr><td class="k"><code>/wask new</code></td><td>{{cmd.07}}</td></tr>
+      <tr><td class="k">{{cmd.08}}</td><td>{{cmd.09}}</td></tr>
+      <tr><td class="k"><code>/wask clearall</code></td><td>{{cmd.10}}</td></tr>
+      <tr><td class="k"><code>/wask cancel</code></td><td>{{cmd.11}}</td></tr>
+      <tr><td class="k"><code>/wask status</code></td><td>{{cmd.12}}</td></tr>
+      <tr><td class="k"><code>/wask collect on|off</code></td><td>{{cmd.13}}</td></tr>
+      <tr><td class="k"><code>/wask gj</code> (<code>on</code>|<code>off</code>)</td><td>{{cmd.14}}</td></tr>
+      <tr><td class="k"><code>/wask poi</code></td><td>{{cmd.15}}</td></tr>
+      <tr><td class="k"><code>/wask 설정 [탭]</code></td><td>{{cmd.17}}</td></tr>
+      <tr><td class="k"><code>/wask theme</code> · <code>테마</code></td><td>{{cmd.18}}</td></tr>
+      <tr><td class="k"><code>/wask font</code> · <code>글꼴</code></td><td>{{cmd.19}}</td></tr>
+      <tr><td class="k"><code>/wask scale</code> · <code>크기</code></td><td>{{cmd.20}}</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">{{cmd.16}}</p>
+</section>
+
+<section id="privacy">
+  <h2>{{privacy.01}}</h2>
+  <p class="sub">{{privacy.02}}</p>
+  <div class="decide callout-sec">{{privacy.03}}</div>
+  <div class="tw"><table>
+    <thead><tr><th>{{privacy.04}}</th><th>{{privacy.05}}</th><th>{{privacy.06}}</th><th>{{privacy.07}}</th></tr></thead>
+    <tbody>
+      <tr><td class="k">Anthropic (Claude)</td><td>{{privacy.08}}</td><td>{{privacy.09}}</td><td>{{privacy.10}}</td></tr>
+      <tr><td class="k">{{privacy.11}}</td><td>{{privacy.12}}</td><td>{{privacy.13}}</td><td>{{privacy.14}}</td></tr>
+      <tr><td class="k">azeroth.wiki</td><td>{{privacy.15}}</td><td>{{privacy.16}}</td><td>{{privacy.17}}</td></tr>
+      <tr><td class="k">wowf.io</td><td>{{privacy.18}}</td><td>{{privacy.19}}</td><td>{{privacy.20}}</td></tr>
+      <tr><td class="k">wago.tools</td><td>{{privacy.21}}</td><td>{{privacy.22}}</td><td><code>--no-icon-fetch</code></td></tr>
+      <tr><td class="k">GitHub(<code>gh</code>), wago.tools</td><td>{{privacy.23}}</td><td>{{privacy.24}}</td><td>{{privacy.25}}</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">{{privacy.26}}</p>
+  <div class="grid g2">
+    <div class="card">
+      <h3>{{privacy.27}}</h3>
+      <p>{{privacy.28}}</p>
+    </div>
+    <div class="card">
+      <h3>{{privacy.29}}</h3>
+      <p>{{privacy.30}}</p>
+    </div>
+  </div>
+  <h3 class="h">{{privacy.31}}</h3>
+  <div class="tw"><table>
+    <thead><tr><th>{{privacy.32}}</th><th>{{privacy.33}}</th></tr></thead>
+    <tbody>
+      <tr><td class="k">{{privacy.34}}</td><td>{{privacy.35}}</td></tr>
+      <tr><td class="k">{{privacy.36}}</td><td>{{privacy.37}}</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">{{privacy.38}}</p>
+</section>
+
+<section id="limits">
+  <h2>{{limits.01}}</h2>
+  <div class="decide">
+    {{limits.02}}
+  </div>
+  <ol class="q" style="margin-top:14px">
+    <li>{{limits.03}}</li>
+    <li>{{limits.04}}</li>
+    <li>{{limits.05}}</li>
+    <li>{{limits.06}}</li>
+    <li>{{limits.07}}</li>
+    <li>{{limits.08}}</li>
+    <li>{{limits.09}}</li>
+    <li>{{limits.10}}</li>
+    <li>{{limits.11}}</li>
+    <li>{{limits.12}}</li>
+  </ol>
+</section>
+
+<section id="faq">
+  <h2>{{faq.01}}</h2>
+  <div class="grid g2">
+    <div class="card"><h3>{{faq.02}}</h3><p>{{faq.03}}</p></div>
+    <div class="card"><h3>{{faq.04}}</h3><p>{{faq.05}}</p></div>
+    <div class="card"><h3>{{faq.06}}</h3><p>{{faq.07}}</p></div>
+    <div class="card"><h3>{{faq.08}}</h3><p>{{faq.09}}</p></div>
+    <div class="card"><h3>{{faq.10}}</h3><p>{{faq.11}}</p></div>
+    <div class="card"><h3>{{faq.12}}</h3><p>{{faq.13}}</p></div>
+  </div>
+  <figure class="shot" style="margin-top:18px">
+    <img src="img/dash-stats-live.png" loading="lazy" width="1270" height="1249"
+      alt="{{@faq.14}}">
+    <figcaption>{{faq.15}}</figcaption>
+  </figure>
+</section>
+
+<section id="words">
+  <h2>{{words.01}}</h2>
+  <div class="tw"><table>
+    <thead><tr><th>{{words.02}}</th><th>{{words.03}}</th></tr></thead>
+    <tbody>
+      <tr><td class="k">{{words.04}}</td><td>{{words.05}}</td></tr>
+      <tr><td class="k">{{words.06}}</td><td>{{words.07}}</td></tr>
+      <tr><td class="k">{{words.08}}</td><td>{{words.09}}</td></tr>
+      <tr><td class="k">{{words.10}}</td><td>{{words.11}}</td></tr>
+      <tr><td class="k">{{words.12}}</td><td>{{words.13}}</td></tr>
+      <tr><td class="k">{{words.14}}</td><td>{{words.15}}</td></tr>
+      <tr><td class="k">{{words.16}}</td><td>{{words.17}}</td></tr>
+      <tr><td class="k">{{words.18}}</td><td>{{words.19}}</td></tr>
+      <tr><td class="k">{{words.20}}</td><td>{{words.21}}</td></tr>
+      <tr><td class="k">{{words.22}}</td><td>{{words.23}}</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="license">
+  <h2>{{license.01}}</h2>
+  <p class="sub">{{license.02}}</p>
+  <h3 class="h">{{license.03}}</h3>
+  <div class="tw"><table>
+    <tbody>
+      <tr><td class="k">{{license.04}}</td><td>{{license.05}}</td></tr>
+      <tr><td class="k">{{license.06}}</td><td><a href="https://github.com/whyjp/wow-ask" rel="noopener">https://github.com/whyjp/wow-ask</a></td></tr>
+      <tr><td class="k">{{license.07}}</td><td><a href="https://whyjp.github.io/wow-ask/">https://whyjp.github.io/wow-ask/</a> (GitHub Pages)</td></tr>
+      <tr><td class="k">CurseForge</td><td>{{license.08}}</td></tr>
+      <tr><td class="k">{{license.09}}</td><td>{{license.10}}</td></tr>
+      <tr><td class="k">{{license.11}}</td><td>{{license.12}}</td></tr>
+      <tr><td class="k">{{license.13}}</td><td>{{license.14}}</td></tr>
+    </tbody>
+  </table></div>
+  <h3 class="h">{{license.15}}</h3>
+  <div class="grid g2">
+    <div class="card"><h3>Questie, QuestieDB</h3>
+      <p><span class="badge b-unk">{{license.16}}</span></p>
+      <ul>
+        <li>{{license.17}}</li>
+        <li>{{license.18}}</li>
+        <li>{{license.19}}</li>
+        <li>{{license.20}}</li>
+      </ul></div>
+    <div class="card"><h3>wowsims/forever</h3>
+      <p><span class="badge b-ok">MIT</span></p>
+      <ul>
+        <li>{{license.21}}</li>
+        <li>{{license.22}}</li>
+        <li>{{license.23}}</li>
+      </ul></div>
+    <div class="card"><h3>{{license.24}}</h3>
+      <p><span class="badge b-unk">All Rights Reserved</span> <span class="tag t-unk">{{license.25}}</span></p>
+      <ul>
+        <li>{{license.26}}</li>
+        <li>{{license.27}}</li>
+        <li>{{license.28}}</li>
+        <li>{{license.29}}</li>
+      </ul></div>
+    <div class="card"><h3>{{license.30}}</h3>
+      <p><span class="badge b-skip">{{license.31}}</span></p>
+      <ul>
+        <li>{{license.32}}</li>
+        <li>{{license.33}}</li>
+        <li>{{license.34}}</li>
+        <li>{{license.35}}</li>
+      </ul></div>
+  </div>
+  <h3 class="h">{{license.36}}</h3>
+  <div class="tw"><table>
+    <thead><tr><th>{{license.37}}</th><th>{{license.38}}</th><th>{{license.39}}</th></tr></thead>
+    <tbody>
+      <tr><td class="k">wago.tools DB2</td><td>{{license.40}}</td><td>{{license.41}}</td></tr>
+      <tr><td class="k">OpenMap</td><td>{{license.42}}</td><td>{{license.43}}</td></tr>
+      <tr><td class="k">What's Training</td><td>{{license.44}}</td><td>{{license.45}}</td></tr>
+      <tr><td class="k">forever-db</td><td>{{license.46}}</td><td>{{license.47}}</td></tr>
+      <tr><td class="k">azeroth.wiki</td><td>{{license.48}}</td><td>{{license.49}}</td></tr>
+      <tr><td class="k">{{license.50}}</td><td>{{license.51}}</td><td>{{license.52}}</td></tr>
+      <tr><td class="k">{{license.53}}</td><td>{{license.54}}</td><td>{{license.55}}</td></tr>
+      <tr><td class="k">{{license.56}}</td><td>{{license.57}}</td><td>{{license.58}}</td></tr>
+      <tr><td class="k">{{license.59}}</td><td>{{license.60}}</td><td>{{license.61}}</td></tr>
+      <tr><td class="k">{{license.62}}</td><td>{{license.63}}</td><td>{{license.64}}</td></tr>
+      <tr><td class="k">{{license.65}}</td><td>{{license.66}}</td><td>{{license.67}}</td></tr>
+      <tr><td class="k">wow-ai</td><td>{{license.68}}</td><td>{{license.69}}</td></tr>
+      <tr><td class="k">Wanted Sans</td><td>{{license.70}}</td><td>{{license.71}}</td></tr>
+      <tr><td class="k">{{license.72}}</td><td>{{license.73}}</td><td>{{license.74}}</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">{{license.75}}</p>
+</section>
+
+<footer>
+  {{license.76}}
+</footer>
+</main>
+<script src="guide.js"></script>
+</body>
+</html>

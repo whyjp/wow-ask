@@ -298,8 +298,17 @@ function F:SetMaxLetters(n) self._max = n end
 function F:SetFont(...) return FS.SetFont(self, ...) end
 function F:SetFontObject(o) self._fontObj = o end
 function F:ClearFocus() self._focus = false end
-function F:SetFocus() self._focus = true end
-function F:HighlightText() self._highlighted = (self._highlighted or 0) + 1 end
+function F:SetFocus()
+  local was = self._focus
+  self._focus = true
+  -- 포커스를 새로 얻을 때: 스크립트가 있으면 그것, 없으면 InputBoxTemplate 기본 동작(글 전체 선택) [미검증: 클라이언트 템플릿 모델]
+  if not was and self._type == "EditBox" then
+    if self._scripts.OnEditFocusGained then MOCK.Script(self, "OnEditFocusGained")
+    elseif self._templated then self._hl = { 0, utf8len(self._text) } end
+  end
+end
+-- 선택 구간 기록: 인자 없으면 전체, (0, 0) 이면 선택 없음
+function F:HighlightText(a, b) self._highlighted = (self._highlighted or 0) + 1; self._hl = { a or 0, b or utf8len(self._text) } end
 function F:SetCursorPosition(p) self._cursor = p end
 function F:GetCursorPosition() return self._cursor or utf8len(self._text) end   -- 문자 단위 [미검증: 클라이언트]
 function F:GetUTF8CursorPosition() return self._cursor or utf8len(self._text) end   -- 문자 단위(이 mock 은 두 읽기 함수가 같다)

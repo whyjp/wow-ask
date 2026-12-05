@@ -9,7 +9,7 @@
 | 용도 | 형식 | 목적 |
 |---|---|---|
 | 정합성 보강(핵심) | `guides/forever-differences.md` 등의 `forever` 블록과 "비교 현황" 표 | 기반 데이터와 포에버의 차이, 포에버에서만 알려진 진행 팁을 도구 응답에 전달 |
-| 공략·체인 | `chain` 블록 | 포에버 신규 퀘스트 체인의 단계와 진행 대조(`local_chain`) |
+| 공략·연퀘 | `chain` 블록 | 포에버 신규 연퀘의 단계와 진행 대조(`local_chain`) |
 | 한국어 은어 | `korean-slang*.md` 와 `aliases/` | 속칭을 정식 이름과 로컬 DB 참조로 연결 |
 
 비교 현황(찾은 차이와 아직 비교하지 못한 영역)은 `guides/forever-differences.md` 에 있다. 지속 작업 정의는 `docs/13-backlog.md` 의 "클래식 대 포에버 정합성 비교·보강", 구조는 `docs/14-local-db.md` 35절이다.
@@ -44,7 +44,7 @@ sources:
 status: verified | community | conflict | unverified   # 페이지에서 가장 낮은 등급
 updated: YYYY-MM-DD
 game_build: 1.60.1.71139
-chain: <체인 id>                    # chain 블록이 있는 페이지만
+chain: <chain id>                   # chain 블록이 있는 페이지만
 ---
 ```
 
@@ -54,6 +54,12 @@ chain: <체인 id>                    # chain 블록이 있는 페이지만
 - 진행 순서 표: `| 순서 | 퀘스트 | ID | 지역 | 좌표 | 등급 |`. 순서, ID, 지역, 좌표, 등급은 `chain` 블록과 같아야 한다(`curated.py check`와 테스트가 검사).
 - `chain` 블록: 본문 끝에 ` ```chain ` 펜스 JSON 하나. `{chain, name_ko, name_en?, faction, summary?, steps:[...]}`. step 필드는 `ordinal, quest_id|null, name_ko|null, name_en|null, giver{kind: npc|object|item|none, id, name}, location{zone, map_id, x, y}, objective, requires, rewards, notes, status, source_idx, segment(faction|common)?, branches{kind: optional|choice|parallel, group?, note?}?, repeatable?, alt_locations?`. `name_ko`와 `name_en` 중 하나는 있어야 한다. 한국어 이름을 모르면 지어내지 않고 `null`로 둔다.
 - `source_idx`는 frontmatter `sources` 목록의 0부터 센 위치다.
+
+## 용어
+
+- 퀘스트가 이어지는 묶음은 본문에서 "연퀘"라고 쓴다. "연작", "체인퀘스트"는 쓰지 않는다.
+- 검색을 위해 제목, 태그, 별칭에는 "퀘스트 체인"을 남기고 "연퀘"를 함께 적는다. 본문에서는 처음 한 번만 필요할 때 "연퀘(퀘스트 체인)"으로 병기한다.
+- 코드 식별자(`chain` 블록, `chain` id, `local_chain`)는 이름을 바꾸지 않는다.
 
 ## 신뢰 등급
 

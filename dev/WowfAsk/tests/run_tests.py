@@ -7885,7 +7885,18 @@ def sc_info_guide():
           and all(-rows[i].text._points[5] < -rows[i + 1].text._points[5] for i in range(4)), str([r.text._points for r in rows]))
     check("info_guide: 이름 = A.INFO.name, 버전 = A.VERSION = TOC ## Version, 개발자 = A.INFO.developer('@' 포함)",
           iv["name"][3] == U(I.name) and iv["name"][2] and iv["version"][3] == U(a.VERSION) == toc_version() and "@" in U(I.developer) and iv["developer"][:2] == (True, U(I.developer)), str(iv))
-    check("info_guide: 주소가 없으면(저장소, CurseForge) 입력칸 없이 '준비 중' 글자", iv["repo"][0] is False and iv["repo"][2:] == (True, "준비 중") and iv["curse"][0] is False and iv["curse"][2:] == (True, "준비 중"), str(iv))
+    check("info_guide: 기본값 = 저장소 주소(https://github.com/whyjp/wow-ask)는 복사용 입력칸(글자 숨김), CurseForge 는 아직 없어 입력칸 없이 '아직 없음' 글자",
+          U(I.repoUrl) == "https://github.com/whyjp/wow-ask" and U(I.curseUrl) == ""
+          and iv["repo"][:3] == (True, "https://github.com/whyjp/wow-ask", False) and iv["curse"][0] is False and iv["curse"][2:] == (True, "아직 없음"), str(iv))
+    pn = U(a.PRIVACY_NOTE)
+    pcard = u.infoPrivacyCard
+    check("info_guide: 데이터 안내 카드(보안 고지): 개발자 서버 없음, Anthropic 전달, 웹 조회와 검색어, 내 PC 저장, docs/privacy.md 를 담고 위 줄들 아래에 놓인다",
+          all(k in pn for k in ("개발자 서버를 운영하지 않으며", "개발자나 분석·광고 서버로", "텔레메트리", "Anthropic", "웹 조회", "내 PC에만 저장", "docs/privacy.md")) and "제3의" not in pn
+          and U(u.infoPrivacy._text) == pn and -pcard._point[5] > -rows[4].text._points[5] + 18, pn[:60])
+    check("info_guide: 데이터 안내 카드는 '서버로 보내지 않는다'로 끝내지 않고 외부 전송 목적지를 숨기지 않는다(Anthropic, 검색어 둘 다 있음)",
+          pn.index("Anthropic") < pn.index("내 PC에만 저장") and "검색어" in pn, pn[:60])
+    check("info_guide: 정보 탭 전체 높이가 설정 창 본문 상한(A.MIN_H - 제목 줄 64 - 탭 줄 36 - 닫기 줄 36 = 384) 안에 든다",
+          u.infoTabH is not None and u.infoTabH <= a.MIN_H - 64 - 36 - 36, str(u.infoTabH))
     eb = rows[2].edit
     eb.SetText(eb, L("고쳐 봄"))
     n0 = eb._highlighted or 0
@@ -7901,7 +7912,11 @@ def sc_info_guide():
           iv2["repo"][:2] == (True, "https://example.invalid/wow-ask") and iv2["repo"][2] is False and iv2["curse"][:2] == (True, "https://example.invalid/curse") and U(reb._text) == "https://example.invalid/wow-ask", str(iv2))
     m.lua.execute(L("WowfAsk.INFO.repoUrl = ''; WowfAsk.INFO.curseUrl = ''"))
     u.refreshInfoTab()
-    check("info_guide: 주소를 다시 비우면 '준비 중'으로 돌아간다", info_vals(u)["repo"][2:] == (True, "준비 중"))
+    iv3 = info_vals(u)
+    check("info_guide: 주소를 비우면 저장소는 '준비 중', CurseForge 는 '아직 없음'(입력칸 없음)",
+          iv3["repo"][0] is False and iv3["repo"][2:] == (True, "준비 중") and iv3["curse"][0] is False and iv3["curse"][2:] == (True, "아직 없음"), str(iv3))
+    m.lua.execute(L("WowfAsk.INFO.repoUrl = 'https://github.com/whyjp/wow-ask'"))
+    u.refreshInfoTab()
     # (d) 설치 탭
     steps = lua_list(a.GUIDE_STEPS)
     cards = lua_list(a.GuideCards())
@@ -7921,10 +7936,10 @@ def sc_info_guide():
     soon = [s for s in steps if U(s.state) == "soon"]
     now = [s for s in steps if U(s.state) == "now" and s.cmd is not None]
     now_text = [s for s in steps if U(s.state) == "now" and s.cmd is None]
-    check("info_guide: 준비 중 단계 4개(저장소 받기, uv tool install, wask, 바탕화면 바로가기)는 태그 '준비 중'이고 명령 입력칸이 없고, 지금 가능한 단계는 태그 '지금 가능'이고 명령 입력칸이 있다(폴더 지우기만 글)",
-          [U(s.id) for s in soon] == ["repo", "uv-tool", "wask", "shortcut"] and all(by_title[U(s.title)][1] == "준비 중" and not by_title[U(s.title)][3] and s.cmd is None for s in soon)
+    check("info_guide: 준비 중 단계 3개(uv tool install, wask, 바탕화면 바로가기)는 태그 '준비 중'이고 명령 입력칸이 없고, 지금 가능한 단계는 태그 '지금 가능'이고 명령 입력칸이 있다(폴더 지우기만 글)",
+          [U(s.id) for s in soon] == ["uv-tool", "wask", "shortcut"] and all(by_title[U(s.title)][1] == "준비 중" and not by_title[U(s.title)][3] and s.cmd is None for s in soon)
           and [U(s.id) for s in now_text] == ["remove"] and by_title[U(now_text[0].title)][1] == "지금 가능" and not by_title[U(now_text[0].title)][3]
-          and len(now) == 12 and all(by_title[U(s.title)][1] == "지금 가능" and by_title[U(s.title)][3] and by_title[U(s.title)][4] == U(s.cmd) for s in now), str([(x[0], x[1], x[3]) for x in seen]))
+          and len(now) == 13 and all(by_title[U(s.title)][1] == "지금 가능" and by_title[U(s.title)][3] and by_title[U(s.title)][4] == U(s.cmd) for s in now), str([(x[0], x[1], x[3]) for x in seen]))
     cmds = {U(s.id): U(s.cmd) for s in now}
     check("info_guide: uv 설치 명령은 uv 공식 문서(docs.astral.sh/uv/getting-started/installation)의 원문, winget 대안도 원문(공백 두 칸 포함)",
           cmds["uv"] == 'powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"' and cmds["uv-winget"] == "winget install --id=astral-sh.uv  -e", str((cmds["uv"], cmds["uv-winget"])))
@@ -7946,10 +7961,10 @@ def sc_info_guide():
           and "-GameRoot" in t_un[2] and "-GameRoot" in t_link[2] and "설치 경로" in t_rm[2] and "DB 경로" in t_rm[2], str(un))
     t_uv = by_title["1. uv 설치 (선택, Windows PowerShell)"]
     check("info_guide: uv 카드는 선택이고 '준비 중인 uv tool install 방식에 쓰입니다. 지금 방식에서는 건너뛰어도 됩니다.'", "선택" in t_uv[0] and "건너뛰어도 됩니다" in t_uv[2] and "uv tool install 방식에 쓰입니다" in t_uv[2])
-    check("info_guide: 빠진 단계 보충 = Python 3.10 이상(pyproject requires-python 과 같은 값, 설치 페이지 python.org), gh 설치(공식 문서 winget 명령)와 gh auth login, 저장소 받기는 준비 중",
+    check("info_guide: 빠진 단계 보충 = Python 3.10 이상(pyproject requires-python 과 같은 값, 설치 페이지 python.org), gh 설치(공식 문서 winget 명령)와 gh auth login, 저장소 받기는 git clone(공개 주소)",
           "3.10" in by_title["3-0. Python 3.10 이상 설치 (지금 방식에 필요)"][2] and 'requires-python = ">=3.10"' in open(os.path.join(REPO_ROOT, "pyproject.toml"), encoding="utf-8").read()
           and cmds["python"] == "https://www.python.org/downloads/" and cmds["gh"] == "winget install --id GitHub.cli --source winget" and cmds["gh-login"] == "gh auth login"
-          and by_title["저장소 받기"][1] == "준비 중", str((cmds["python"], cmds["gh"])))
+          and by_title["3-0. 저장소 받기"][1] == "지금 가능" and cmds["repo"] == "git clone " + U(I.repoUrl) + ".git" and "git-scm.com" in by_title["3-0. 저장소 받기"][2], str((cmds["python"], cmds["gh"])))
     sc = by_title["바탕화면 바로가기 (권장)"]
     check("info_guide: 바탕화면 바로가기는 권장 문구와 '준비 중'(바로가기 설치는 wask install 이 맡을 예정)", sc[1] == "준비 중" and "바탕화면" in sc[2] and "wask install" in sc[2], str(sc))
     # 글자 폭: 제목은 한 줄, 설명은 두 줄 이내(mock 근사)
@@ -8283,6 +8298,11 @@ def qp_click(m, name):
     return False
 
 
+def qlink(qid, lv, name, esc):
+    """입력줄 퀘스트 링크의 기대값(게임 표준 형식)"""
+    return f"|c{esc}|Hquest:{qid}:{lv}|h[{name}]|h|r"
+
+
 def qp_set(m, txt, cursor=None, focus=True):
     u = A(m).ui
     u.input.SetText(u.input, L(txt))
@@ -8313,13 +8333,15 @@ def sc_quest_picker():
     u.questBtn.Click(u.questBtn)
     check("qp(a): 버튼 -> 팝업과 바깥 클릭 받이가 열림", a.QuestPickerOpen() and u.qpCatch._shown is True)
     rows = qp_rows(m)
-    want = [("head", "엘윈 숲  · 현재 지역"), ("quest", "늑대 사냥"), ("quest", "늑대 사냥"), ("quest", "파이프 이름"),
-            ("head", "붉은마루 산맥"), ("quest", "얼라이언스 연합 둘러보기"), ("quest", "고블린 소탕  (완료)")]
-    check("qp(a): 지역 헤더별 묶음, 현재 지역(엘윈 숲)이 맨 위, 나머지는 일지 순서, 완료 줄 끝의 `(완료)` 는 표시일 뿐 이름에 없음, `|` 는 이름에서 빠짐", rows == want, str(rows))
+    want = [("head", "엘윈 숲  · 현재 지역"), ("quest", "[8] 늑대 사냥"), ("quest", "[8] 늑대 사냥"), ("quest", "[9] 파이프 이름"),
+            ("head", "붉은마루 산맥"), ("quest", "[12] 얼라이언스 연합 둘러보기"), ("quest", "[10] 고블린 소탕  (완료)")]
+    check("qp(a): 지역 헤더별 묶음, 현재 지역(엘윈 숲)이 맨 위, 나머지는 일지 순서, 줄 앞에 `[레벨]`, 완료 줄 끝의 `(완료)` 는 표시일 뿐 이름에 없음, `|` 는 이름에서 빠짐", rows == want, str(rows))
     check("qp(a): 제목 `진행 중 퀘스트 5개`, 일지를 읽을 때 퀘스트 목표 조회는 하지 않음, 일지 항목 7개를 한 번 읽음",
           text(u.qpTitle) == "진행 중 퀘스트 5개" and m.g.QP_CALLS.obj == 0 and m.g.QP_CALLS.info - calls0 == 7, str((text(u.qpTitle), m.g.QP_CALLS.obj, m.g.QP_CALLS.info - calls0)))
-    check("qp(a): 완료 줄은 흐린 색, 현재 지역 헤더는 강조색, 헤더 줄은 마우스를 받지 않음",
-          u.qpRows[7].text._tc[1] == a.ui.kit.C.dim[1] and u.qpRows[1].text._tc[1] == a.ui.kit.C.accent[1] and u.qpRows[1].frame._mouse is False and u.qpRows[2].frame._mouse is True)
+    tc = lambda i: tuple(round(u.qpRows[i].text._tc[k], 3) for k in (1, 2, 3))
+    check("qp(a): 퀘스트 줄은 내 레벨(12) 대비 난이도 색(8·9 = 초록, 10·12 = 노랑, 완료 줄도 난이도 색), 현재 지역 헤더는 강조색, 헤더 줄은 마우스를 받지 않음",
+          tc(2) == tc(4) == (0.251, 0.749, 0.251) and tc(6) == tc(7) == (1.0, 0.82, 0.0)
+          and u.qpRows[1].text._tc[1] == a.ui.kit.C.accent[1] and u.qpRows[1].frame._mouse is False and u.qpRows[2].frame._mouse is True, str([tc(i) for i in (2, 4, 6, 7)]))
     check("qp(a): 층 표 일치(받이 picker+0, 팝업 +1, 줄 +2)", not z_table_errors(m), str(z_table_errors(m)[:3]))
     h = u.qpPop._h
     rr = rect_of(m, u.qpPop, u.h)
@@ -8328,17 +8350,22 @@ def sc_quest_picker():
     qp_set(m, "", focus=False)
     qp_click(m, "얼라이언스 연합 둘러보기")
     name = "얼라이언스 연합 둘러보기"
-    check("qp(b,c): 빈 입력줄 -> 이름 + 뒤 공백, 커서는 삽입 뒤, 포커스가 입력줄로 돌아옴, 팝업 닫힘",
-          U(u.input._text) == name + " " and u.input._cursor == len(name) + 1 and u.input._focus is True and not a.QuestPickerOpen() and u.qpCatch._shown is False,
+    lk = qlink(102, 12, name, "ffffd100")
+    check("qp(b,c): 빈 입력줄 -> 퀘스트 링크 + 뒤 공백, 커서는 삽입 뒤, 포커스가 입력줄로 돌아옴, 팝업 닫힘",
+          U(u.input._text) == lk + " " and u.input._cursor == len(lk) + 1 and u.input._focus is True and not a.QuestPickerOpen() and u.qpCatch._shown is False,
           str((U(u.input._text), u.input._cursor, u.input._focus)))
+    check("qp(3): 포커스를 다시 얻을 때 템플릿이 한 전체 선택을 풀어 선택(블록) 없음(HighlightText(0, 0)), 한 프레임 뒤에도 선택 없음",
+          u.input._hl is not None and u.input._hl[1] == 0 and u.input._hl[2] == 0, str(u.input._hl and (u.input._hl[1], u.input._hl[2])))
+    m.advance(0.1)
+    check("qp(3): 한 프레임 뒤 다시 풀어도 글·커서 그대로", U(u.input._text) == lk + " " and u.input._cursor == len(lk) + 1 and u.input._hl[2] == 0)
     check("qp(b): 자동 전송 없음(Q 프레임 0, 조회 중 아님)", not frames(m, "Q") and not S(m).busy)
     # 커서 위치 삽입: 맨 앞, 중간, 끝(뒤 공백 있음/없음)
     cases = [
-        ("에서 뭘 해?", 0, name + " 에서 뭘 해?", len(name) + 1),
-        ("앞 뒤", 1, "앞 " + name + " 뒤", 1 + 1 + len(name)),
-        ("퀘스트 ", 4, "퀘스트 " + name + " ", 4 + len(name) + 1),
-        ("abc", 3, "abc " + name + " ", 3 + 1 + len(name) + 1),
-        ("가나 다라", 2, "가나 " + name + " 다라", 2 + 1 + len(name)),
+        ("에서 뭘 해?", 0, lk + " 에서 뭘 해?", len(lk) + 1),
+        ("앞 뒤", 1, "앞 " + lk + " 뒤", 1 + 1 + len(lk)),
+        ("퀘스트 ", 4, "퀘스트 " + lk + " ", 4 + len(lk) + 1),
+        ("abc", 3, "abc " + lk + " ", 3 + 1 + len(lk) + 1),
+        ("가나 다라", 2, "가나 " + lk + " 다라", 2 + 1 + len(lk)),
     ]
     for txt, cur, want_t, want_c in cases:
         qp_set(m, txt, cur, focus=True)
@@ -8350,32 +8377,32 @@ def sc_quest_picker():
     qp_set(m, "가나", 99)
     u.questBtn.Click(u.questBtn)
     qp_click(m, name)
-    check("qp(b): 커서 위치가 글자 수를 넘으면 끝에 붙임", U(u.input._text) == "가나 " + name + " ", U(u.input._text))
+    check("qp(b): 커서 위치가 글자 수를 넘으면 끝에 붙임", U(u.input._text) == "가나 " + lk + " ", U(u.input._text))
     # 열린 동안 커서가 바뀌어도(포커스 풀림) 열 때 읽은 위치를 쓴다, 글이 바뀌었으면 지금 위치를 쓴다
     qp_set(m, "가나다라", 2)
     u.questBtn.Click(u.questBtn)
     u.input._cursor = 0
     qp_click(m, name)
-    check("qp(b): 열린 동안 글이 그대로면 열 때의 커서(2)에 삽입", U(u.input._text) == "가나 " + name + " 다라", U(u.input._text))
+    check("qp(b): 열린 동안 글이 그대로면 열 때의 커서(2)에 삽입", U(u.input._text) == "가나 " + lk + " 다라", U(u.input._text))
     qp_set(m, "가나다라", 2)
     u.questBtn.Click(u.questBtn)
     u.input.SetText(u.input, L("마바사"))
     u.input.SetCursorPosition(u.input, 1)
     qp_click(m, name)
-    check("qp(b): 열린 동안 글이 바뀌었으면 지금 커서(1)에 삽입", U(u.input._text) == "마 " + name + " 바사", U(u.input._text))
+    check("qp(b): 열린 동안 글이 바뀌었으면 지금 커서(1)에 삽입", U(u.input._text) == "마 " + lk + " 바사", U(u.input._text))
     # 특수 이름: 일지가 준 제목 그대로(완료 여부는 표시만), `|` 는 공백으로
     qp_set(m, "")
     u.questBtn.Click(u.questBtn)
     qp_click(m, "고블린 소탕")
-    check("qp(b): 완료 퀘스트도 일지 제목 그대로(표시용 `(완료)` 는 들어가지 않음)", U(u.input._text) == "고블린 소탕 ", U(u.input._text))
+    check("qp(b): 완료 퀘스트도 일지 제목 그대로(표시용 `(완료)` 는 들어가지 않음)", U(u.input._text) == qlink(103, 10, "고블린 소탕", "ffffd100") + " ", U(u.input._text))
     qp_set(m, "")
     u.questBtn.Click(u.questBtn)
     qp_click(m, "파이프 이름")
-    check("qp(b): `|` 가 든 이름은 `|` 를 공백으로 바꿔 넣음(입력줄에 이스케이프 글자 없음)", U(u.input._text) == "파이프 이름 " and "|" not in U(u.input._text), U(u.input._text))
+    check("qp(b): `|` 가 든 이름은 `|` 를 공백으로 바꿔 링크 이름에 넣음(링크 밖 이스케이프 없음, 평문은 이름 그대로)", U(u.input._text) == qlink(107, 9, "파이프 이름", "ff40bf40") + " " and U(a.InputPlain(u.input._text)) == "파이프 이름 ", U(u.input._text))
     qp_set(m, "")
     u.questBtn.Click(u.questBtn)
     qp_click(m, "늑대 사냥")
-    check("qp(b): 같은 이름 퀘스트가 둘이어도(줄 2개) 동작", U(u.input._text) == "늑대 사냥 ")
+    check("qp(b): 같은 이름 퀘스트가 둘이어도(줄 2개) 동작(처음 줄의 ID)", U(u.input._text) == qlink(105, 8, "늑대 사냥", "ff40bf40") + " ", U(u.input._text))
     check("qp: 이름 규칙(순수): 제목은 그대로(대괄호 접두·괄호 접미도 지우지 않음), `|` 와 제어 문자는 공백, 연속 공백 하나로, 빈 이름은 nil",
           [U(a.QuestPickerName(L(t))) if a.QuestPickerName(L(t)) is not None else None for t in ("[28] 가나", "가나 (완료)", "가|나", "가\n나", "[구]  가나 ", "  ", "|")]
           == ["[28] 가나", "가나 (완료)", "가 나", "가 나", "[구] 가나", None, None])
@@ -8389,7 +8416,7 @@ def sc_quest_picker():
     check("qp: 조회 중(busy)", S(m).busy is True and nq == 1)
     u.questBtn.Click(u.questBtn)
     qp_click(m, name)
-    check("qp(b): 조회 중에도 삽입 가능, 새 전송 없음", U(u.input._text) == name + " " and len(frames(m, "Q")) == nq and S(m).busy is True and u.input._focus is True, U(u.input._text))
+    check("qp(b): 조회 중에도 삽입 가능, 새 전송 없음", U(u.input._text) == lk + " " and len(frames(m, "Q")) == nq and S(m).busy is True and u.input._focus is True, U(u.input._text))
     wait_idle(m)
     # (e) 글자수 상한
     L_ = len(name)
@@ -8403,7 +8430,7 @@ def sc_quest_picker():
     u.questBtn.Click(u.questBtn)
     qp_click(m, name)
     t = U(u.input._text)
-    check("qp(e): 앞 공백과 이름만 들어가면 상한 안이면 뒤 공백만 빼고 넣음(정확히 상한)", t == "가" * n_fit + " " + name and len(t) == a.TEXT_MAX_CHARS and u.input._cursor == len(t), str(len(t)))
+    check("qp(e): 앞 공백과 링크만 들어가면 상한(평문 길이) 안이면 뒤 공백만 빼고 넣음(평문 정확히 상한, 원문은 더 길어도 됨)", t == "가" * n_fit + " " + lk and a.InputPlainLen(L(t)) == a.TEXT_MAX_CHARS and len(t) > a.TEXT_MAX_CHARS and u.input._cursor == len(t), str(len(t)))
     def comp(t, c, n, mx=200):
         r = a.QuestPickerCompose(L(t), c, L(n), mx)
         return r[0] if isinstance(r, tuple) else r
@@ -8456,7 +8483,7 @@ def sc_quest_picker():
     m.lua.execute(L("MOCK.cquests = { { '듀로타', true }, { '새 퀘스트', false, 5, false }, { '또 새 퀘스트', false, 6, false } }"))
     u.questBtn.Click(u.questBtn)
     r2 = qp_rows(m)
-    check("qp(g): 열 때마다 일지를 다시 읽음(수락 직후 목록에 반영)", r1 == [("head", "듀로타"), ("quest", "새 퀘스트")] and r2 == [("head", "듀로타"), ("quest", "새 퀘스트"), ("quest", "또 새 퀘스트")], str((r1, r2)))
+    check("qp(g): 열 때마다 일지를 다시 읽음(수락 직후 목록에 반영)", r1 == [("head", "듀로타"), ("quest", "[5] 새 퀘스트")] and r2 == [("head", "듀로타"), ("quest", "[5] 새 퀘스트"), ("quest", "[6] 또 새 퀘스트")], str((r1, r2)))
     a.CloseQuestPicker()
     # 줄이 많으면 휠로 넘김 (최소 창 높이)
     m.lua.execute(L("MOCK.cquests = {} for z = 1, 4 do MOCK.cquests[#MOCK.cquests + 1] = { '지역' .. z, true } for q = 1, 5 do MOCK.cquests[#MOCK.cquests + 1] = { '퀘스트' .. z .. '-' .. q, false, 5, false } end end"))
@@ -8471,7 +8498,7 @@ def sc_quest_picker():
     mid = qp_rows(m)
     u.qpPop._scripts.OnMouseWheel(u.qpPop, -99)
     after = qp_rows(m)
-    check("qp(g): 휠로 넘기면 보이는 줄이 이동(맨 아래에서 멈춤, 줄 수는 그대로)", mid[0] != shown[0] and len(mid) == cap == len(after) and after[-1] == ("quest", "퀘스트4-5"), str((mid[0], after[0], after[-1])))
+    check("qp(g): 휠로 넘기면 보이는 줄이 이동(맨 아래에서 멈춤, 줄 수는 그대로)", mid[0] != shown[0] and len(mid) == cap == len(after) and after[-1] == ("quest", "[5] 퀘스트4-5"), str((mid[0], after[0], after[-1])))
     u.qpPop._scripts.OnMouseWheel(u.qpPop, 99)
     check("qp(g): 위로 끝까지 올리면 처음으로", qp_rows(m)[0] == ("head", "지역1"))
     a.CloseQuestPicker()
@@ -8575,6 +8602,187 @@ def sc_quest_picker():
     common("quest_picker_absent", mn)
 
 
+
+def sc_quest_tag():
+    print("[quest_tag] 퀘스트 태그: 레벨 난이도 색 구간, 링크 문자열, 평문 변환, 백스페이스 정리, 200자 상한, 전송 글에 이스케이프 없음")
+    be = Backend(default={"delay": 1.0, "lines": ["답"]})
+    m = new_mock("quest_tag", be)
+    boot(m)
+    m.slash("")
+    a, u = A(m), A(m).ui
+    # (1) 난이도 구간(순수 함수): 레벨 차 d = 퀘스트 - 나
+    key = lambda q, p, g=None: (U(a.QuestDiffKey(q, p, g)) if a.QuestDiffKey(q, p, g) is not None else None)
+    want = {33: "impossible", 32: "verydifficult", 31: "verydifficult", 30: "difficult", 28: "difficult", 26: "difficult",
+            25: "standard", 22: "standard", 21: "trivial", 1: "trivial", 0: None, -1: None}
+    got = {q: key(q, 28) for q in want}
+    check("tag(1): 내 레벨 28 구간 경계(+5 빨강, +3~4 주황, -2~+2 노랑, -3~-6 초록, -7 이하 회색, 0·-1 은 없음)", got == want, str(got))
+    gl = (1, 4, 5, 13, 14, 22, 23, 31, 32, 40, 41, 49, 50, 58, 59, 60)
+    check("tag(1): 회색이 되는 내 레벨(Era 표: 퀘스트 레벨 4 이하 +5, 13 +6, 22 +7, 31 +8, 40 +9, 49 +10, 58 +11, 그 위 +12), 표 경계에서 초록/회색",
+          [a.QuestGrayLevel(x) for x in gl] == [6, 9, 11, 19, 21, 29, 31, 39, 41, 49, 51, 59, 61, 69, 71, 72] and a.QuestGrayLevel(0) is None
+          and key(1, 5) == "standard" and key(50, 60) == "standard" and key(49, 60) == "trivial" and key(37, 45) == "standard" and key(36, 45) == "trivial",
+          str([a.QuestGrayLevel(x) for x in gl]))
+    check("tag(1): 녹색 범위를 넘겨 주면 그 값(C_QuestLog.GetTrivialRange)", key(8, 12, 2) == "trivial" and key(10, 12, 2) == "difficult" and key(9, 12, 3) == "standard")
+    # 색: 폴백(테마 표), GetQuestDifficultyColor, 퀘스트 ID API, GetTrivialRange
+    def dc(lv, qid=None):
+        r = a.QuestDiffColor(lv, qid)
+        return None if r is None else U(m.lua.eval("function(lv, id) local c, e = WowfAsk.QuestDiffColor(lv, id) return e end")(lv, qid))
+    check("tag(1): 폴백 색(API 없음, 내 레벨 12): 12 노랑 ffffd100, 8 초록 ff40bf40, 3 회색 ff808080, 15 주황 ffff8040, 17 빨강 ffff1a1a, 0 은 nil",
+          [dc(x) for x in (12, 8, 3, 15, 17, 0)] == ["ffffd100", "ff40bf40", "ff808080", "ffff8040", "ffff1a1a", None], str([dc(x) for x in (12, 8, 3, 15, 17, 0)]))
+    m.lua.execute(L("C_QuestLog.GetTrivialRange = function() return 2 end GetQuestDifficultyColor = function(lv) return { r = 1, g = 0.5, b = 0.25 } end"))
+    check("tag(1): Forever 녹색 범위(C_QuestLog.GetTrivialRange=2)가 있으면 GetQuestDifficultyColor 보다 먼저(8 -> 회색, 12 -> 노랑)", dc(8) == "ff808080" and dc(12) == "ffffd100", str((dc(8), dc(12))))
+    m.lua.execute(L("C_QuestLog.GetTrivialRange = nil"))
+    check("tag(1): GetTrivialRange 가 없고 GetQuestDifficultyColor 가 있으면 그 색(1, 0.5, 0.25 -> ffff8040)", dc(3) == "ffff8040", str(dc(3)))
+    m.lua.execute(L("Enum = Enum or {} Enum.RelativeContentDifficulty = { Trivial = 0, Easy = 1, Fair = 2, Difficult = 3, Impossible = 4 } "
+                    "C_PlayerInfo = { GetContentDifficultyQuestForPlayer = function(id) return 0 end } HaveQuestData = function(id) return id == 777 end"))
+    check("tag(1): 퀘스트 ID 난이도 API(자료가 캐시에 있을 때)가 가장 먼저(Trivial -> 회색), 캐시에 없으면 다음 순서(GetQuestDifficultyColor)",
+          dc(12, 777) == "ff808080" and dc(12, 778) == "ffff8040", str((dc(12, 777), dc(12, 778))))
+    m.lua.execute(L("C_QuestLog.GetTrivialRange = function() return 9 end"))
+    check("tag(1): 퀘스트 ID API 가 GetTrivialRange 보다도 먼저", dc(12, 777) == "ff808080" and dc(12, 778) == "ffffd100", str((dc(12, 777), dc(12, 778))))
+    m.lua.execute(L("GetQuestDifficultyColor = nil C_PlayerInfo = nil HaveQuestData = nil C_QuestLog.GetTrivialRange = nil"))
+    # 레벨 0(가변·특수) 줄: 레벨 표기 없음, 기본 글자색, 링크 색은 퀘스트 참조 색
+    m.lua.execute(L("GetRealZoneText = function() return '듀로타' end MOCK.cquests = { { '듀로타', true }, { '가변 퀘스트', false, 0, false }, { '보통 퀘스트', false, 12, false } }"))
+    u.questBtn.Click(u.questBtn)
+    rows = qp_rows(m)
+    check("tag(1): 레벨 0 줄은 `[레벨]` 없이 이름만, 기본 글자색(text)", rows[1] == ("quest", "가변 퀘스트") and rows[2] == ("quest", "[12] 보통 퀘스트")
+          and u.qpRows[2].text._tc[1] == a.ui.kit.C.text[1] and u.qpRows[2].text._tc[2] == a.ui.kit.C.text[2], str(rows))
+    qp_set(m, "")
+    qp_click(m, "가변 퀘스트")
+    check("tag(2): 레벨 0 퀘스트 링크는 레벨 0, 색은 퀘스트 참조 색(ffffd100)", U(u.input._text) == qlink(102, 0, "가변 퀘스트", "ffffd100") + " ", U(u.input._text))
+    # (2) 링크 문자열(순수)
+    mk = lambda *x: (U(a.QuestLinkMake(*x)) if a.QuestLinkMake(*x) is not None else None)
+    check("tag(2): 링크 형식 |c색|Hquest:ID:레벨|h[이름]|h|r, ID 없음·0·소수·`|` 든 이름·빈 이름은 nil, 색이 이상하면 참조 색",
+          mk(123, 28, L("숲 속의 늑대인간"), "ff40bf40") == qlink(123, 28, "숲 속의 늑대인간", "ff40bf40")
+          and mk(None, 28, L("가")) is None and mk(0, 28, L("가")) is None and mk(1.5, 28, L("가")) is None and mk(5, 1, L("가|나")) is None and mk(5, 1, L("")) is None
+          and mk(5, -1, L("가"), "zz") == qlink(5, -1, "가", "ffffd100") and mk(5, None, L("가]나")) == qlink(5, 0, "가]나", "ffffd100"))
+    # (전송 변환) 평문(순수)
+    lk = qlink(102, 12, "숲 속의 늑대인간", "ffffd100")
+    lk2 = qlink(205, 30, "가]나 (특수)", "ff40bf40")
+    pl = lambda t: U(a.InputPlain(L(t)))
+    check("tag(전송): 링크 -> 이름 평문, 색 없는 링크, 여러 링크, 대괄호 든 이름, 남은 코드 조각 제거, `||` 와 단독 `|` 는 그대로, `|` 없는 글은 그대로",
+          pl(lk + " 어디서 해?") == "숲 속의 늑대인간 어디서 해?" and pl("|Hquest:1:2|h[가나]|h 다") == "가나 다"
+          and pl(lk + " 와 " + lk2 + " 순서") == "숲 속의 늑대인간 와 가]나 (특수) 순서"
+          and pl("|cffffd100깨진|r |Hquest:1:2|h조각") == "깨진 조각" and pl("a || b | c") == "a || b | c" and pl("그냥 글") == "그냥 글",
+          str([pl(lk + " 어디서 해?"), pl("|cffffd100깨진|r |Hquest:1:2|h조각"), pl("a || b | c")]))
+    check("tag(전송): CleanText 도 같은 변환(전송 글, 말풍선, 대화 제목의 원천)", U(a.CleanText(L("  " + lk + " 위치  "))) == "숲 속의 늑대인간 위치")
+    # (4) 백스페이스 정리(순수)
+    def rp(prev, cur, mx=200):
+        f = m.lua.eval("function(p, c, mx) local t, pos = WowfAsk.InputRepair(p, c, mx) return t, pos end")
+        r = f(L(prev), L(cur), mx)
+        t, pos = (r if isinstance(r, tuple) else (r, None))
+        return (U(t) if t is not None else None), pos
+    base = "가 " + lk + " 나"
+    i = base.index(lk)
+    j = i + len(lk)
+    check("tag(4): 링크 끝 글자(`|r` 의 r)만 지워졌으면 링크 전체를 지우고 커서는 지운 자리", rp(base, base[:j - 1] + base[j:]) == ("가  나", 2), str(rp(base, base[:j - 1] + base[j:])))
+    k = base.index("늑대")
+    check("tag(4): 링크 이름 안 글자가 지워졌어도 링크 전체 삭제", rp(base, base[:k] + base[k + 1:]) == ("가  나", 2))
+    check("tag(4): 링크 첫 글자(Delete 키로 `|`)가 지워졌어도 링크 전체 삭제", rp(base, base[:i] + base[i + 1:]) == ("가  나", 2))
+    check("tag(4): 클라이언트가 링크를 한 번에 지우면 할 일 없음(nil)", rp(base, base[:i] + base[j:]) == (None, None))
+    check("tag(4): 선택 영역이 링크 앞부분까지 걸쳐 지워지면 링크와 선택을 함께 지움", rp(base, base[i + 5:]) == (" 나", 0), str(rp(base, base[i + 5:])))
+    check("tag(4): 링크 일부를 붙여 넣은 글로 바꾸면 링크를 지우고 붙여 넣은 글은 남김", rp(base, base[:k] + "zz" + base[k + 2:]) == ("가 zz 나", 4), str(rp(base, base[:k] + "zz" + base[k + 2:])))
+    check("tag(4): 링크 안쪽에 친 글자는 링크 바로 뒤로 옮김", rp(base, base[:k] + "x" + base[k:]) == ("가 " + lk + "x 나", 2 + len(lk) + 1), str(rp(base, base[:k] + "x" + base[k:])))
+    two = lk + " " + lk2 + " "
+    jj = len(two) - 1
+    check("tag(4): 링크 두 개 중 뒤 링크만 지워짐, 링크 뒤에 이어 친 글자는 그대로(nil)",
+          rp(two, two[:jj - 1] + two[jj:]) == (lk + "  ", len(lk) + 1) and rp(two, two + "가") == (None, None) and rp(two, two[:-1]) == (None, None), str(rp(two, two[:jj - 1] + two[jj:])))
+    check("tag(4): 한글 바꾸기의 공통 앞부분은 글자 경계(가나/가다 -> 3바이트)", tuple(m.lua.eval("function(a, b) return WowfAsk.TextDiff(a, b) end")(L("가나"), L("가다"))) == (3, 0))
+    # 넣기 위치(순수): 커서가 링크 안쪽이면 링크 바로 뒤에 넣는다
+    def comp2(t, c, n):
+        f = m.lua.eval("function(t, c, n) local a, b = WowfAsk.QuestPickerCompose(t, c, n, 200) return a, b end")
+        r = f(L(t), c, L(n))
+        return (U(r[0]), r[1]) if isinstance(r, tuple) and r[0] is not None else None
+    lkc = qlink(10, 3, "가나", "ff40bf40")
+    check("tag(3): 커서가 링크 안쪽(3, 링크 길이-1)이면 링크 뒤에 넣고 커서는 넣은 글 뒤, 링크 바로 뒤(경계)는 그대로",
+          comp2(lkc + " 끝", 3, "X") == (lkc + " X 끝", len(lkc) + 2) and comp2(lkc + " 끝", len(lkc) - 1, "X") == (lkc + " X 끝", len(lkc) + 2)
+          and comp2(lkc + " 끝", 0, "X") == ("X " + lkc + " 끝", 2) and comp2(lkc + "끝", len(lkc), "X") == (lkc + " X 끝", len(lkc) + 3),
+          str([comp2(lkc + " 끝", 3, "X"), comp2(lkc + "끝", len(lkc), "X")]))
+    # 링크 경계에서 갈리는 비교(같은 `|c` 로 시작하는 새 링크, 끝 글자 `r` 이 겹치는 글), 이스케이프된 `|`
+    L1, L2, L3 = qlink(10, 3, "가나", "ff40bf40"), qlink(12, 5, "다라", "ff40bf40"), qlink(40, 9, "마바", "ffffd100")
+    check("tag(4): 링크 앞(커서 0)에 같은 색 링크를 통째로 넣으면 그대로(nil)", rp(L1 + " ", L2 + " " + L1 + " ") == (None, None))
+    check("tag(4): 공백 뒤 링크 앞에 다른 색 링크를 넣어도 그대로", rp("질문 " + L1, "질문 " + L3 + " " + L1) == (None, None))
+    check("tag(4): 같은 색 링크 사이에 링크를 넣어도 그대로", rp(L1 + " " + L1, L1 + " " + L2 + " " + L1) == (None, None))
+    check("tag(4): 전체 선택 뒤 `r` 로 덮어 치기, `bar` 붙여 넣기는 그대로(링크 끝 `|r` 과 겹쳐도)",
+          rp("x " + L1, "r") == (None, None) and rp(L1, "bar") == (None, None) and rp(L1 + " ", "r ") == (None, None))
+    check("tag(4): `||` 바로 뒤 링크에서 `||` 를 지우면 그대로(링크 보존)", rp("||" + L1, L1) == (None, None) and rp("a||" + L1, "a" + L1) == (None, None))
+    sp_ = lambda t: U(m.lua.eval("function(t) local o = {} for _, x in ipairs(WowfAsk.InputLinkSpans(t)) do o[#o + 1] = x[1] .. '-' .. x[2] end return table.concat(o, ',') end")(L(t)))
+    check("tag(4): 링크 구간: `||` 뒤의 `|c` 는 색 코드, `||H` 는 친 글자", sp_("||" + L1) == f"3-{2 + len(L1.encode())}" and sp_("||Hquest:1:2|h[a]|h") == "",
+          str((sp_("||" + L1), sp_("||Hquest:1:2|h[a]|h"))))
+    # 200자 상한(평문 기준)
+    full = lk + " " + "가" * (200 - 9 - 1)
+    check("tag(200): 평문 200자(원문은 더 김)에서 한 글자 더 치면 직전 글로 되돌림, 지우기는 그대로",
+          rp(full, full + "나") == (full, len(full)) and rp(full, full[:-1]) == (None, None) and len(full) > 200, str(rp(full, full + "나")[1]))
+    near = lk + " " + "가" * (200 - 9 - 3)
+    check("tag(200): 붙여 넣은 글은 남는 칸만큼만 들어감, 링크 조각이 섞인 붙여 넣기는 넘치면 되돌림",
+          rp(near, near + "나다라마") == (near + "나다", len(near) + 2) and rp(near, near + lk2) == (near, len(near)), str(rp(near, near + "나다라마")))
+    check("tag(200): 링크가 여러 개라 원문이 200을 넘어도 평문이 200 안이면 계속 칠 수 있음(nil)",
+          rp(two * 3, two * 3 + "가") == (None, None) and len(two * 3) > 200)
+    # 입력줄에서: 넣기 -> 백스페이스 두 번(공백, 링크) -> 빈 입력줄
+    m.lua.execute(L("MOCK.cquests = { { '엘윈 숲', true }, { '숲 속의 늑대인간', false, 12, false }, { '가]나 (특수)', false, 8, false }, { '같은 색 퀘스트', false, 11, false } }"))
+    a.CloseQuestPicker()
+    qp_set(m, "")
+    u.questBtn.Click(u.questBtn)
+    qp_click(m, "숲 속의 늑대인간")
+    t0 = U(u.input._text)
+    check("tag(2,3): 넣은 뒤 원문 = 링크 + 공백, 글자 수 표시는 평문(10/200: 이름 9 + 공백), 커서는 끝, 선택 없음",
+          t0 == lk + " " and text(u.count) == "10/200" and u.input._cursor == len(t0) and u.input._hl[2] == 0, str((t0, text(u.count))))
+    u.input.SetText(u.input, L(t0[:-1]))
+    check("tag(4): 백스페이스 1번 -> 뒤 공백만 지워짐(링크 그대로)", U(u.input._text) == lk)
+    u.input.SetText(u.input, L(lk[:-1]))
+    check("tag(4): 백스페이스 2번 -> 링크 전체가 지워져 빈 입력줄, 글자 수 0/200", U(u.input._text) == "" and text(u.count) == "0/200", U(u.input._text))
+    # 기존 링크 앞(커서 0, 공백 뒤)에 두 번째 퀘스트: 같은 색, 다른 색
+    lk3 = qlink(104, 11, "같은 색 퀘스트", "ffffd100")
+    lk2c = qlink(103, 8, "가]나 (특수)", "ff40bf40")
+    u.questBtn.Click(u.questBtn)
+    qp_click(m, "숲 속의 늑대인간")
+    u.input.SetCursorPosition(u.input, 0)
+    u.questBtn.Click(u.questBtn)
+    qp_click(m, "같은 색 퀘스트")
+    check("tag(1검수): 링크 앞(커서 0)에 같은 색 링크를 넣으면 두 링크 모두 온전, 글자 수는 평문(19/200), 커서는 새 링크 뒤 공백 뒤",
+          U(u.input._text) == lk3 + " " + lk + " " and text(u.count) == "19/200" and u.input._cursor == len(lk3) + 1, str((U(u.input._text), text(u.count))))
+    u.input.SetText(u.input, L("질문 " + lk))
+    u.input.SetCursorPosition(u.input, 3)
+    u.questBtn.Click(u.questBtn)
+    qp_click(m, "가]나 (특수)")
+    check("tag(1검수): `질문 ` 뒤(커서 3) 링크 앞에 다른 색 링크를 넣어도 두 링크 모두 온전",
+          U(u.input._text) == "질문 " + lk2c + " " + lk and U(a.InputPlain(u.input._text)) == "질문 가]나 (특수) 숲 속의 늑대인간", U(u.input._text))
+    # 재진입 방지: 정리한 SetText 가 OnTextChanged 를 다시 부르지만 정리는 한 번만
+    m.lua.execute(L("QT_ORIG = WowfAsk.InputRepair QT_N = 0 local f = QT_ORIG WowfAsk.InputRepair = function(...) QT_N = QT_N + 1 return f(...) end"))
+    t1 = U(u.input._text)
+    u.input.SetText(u.input, L(t1[:-1]))
+    check("tag(5): 링크 끝을 지운 변경 한 번에 정리 함수 호출 한 번(고쳐 쓰는 SetText 는 다시 들어오지 않음), 결과는 링크 삭제",
+          m.g.QT_N == 1 and U(u.input._text) == "질문 " + lk2c + " ", str((m.g.QT_N, U(u.input._text))))
+    m.lua.execute(L("QT_N = 0"))
+    u.questBtn.Click(u.questBtn)
+    qp_click(m, "같은 색 퀘스트")
+    check("tag(1검수): 퀘스트를 넣는 SetText 는 정리 대상이 아님(직전 글을 넣은 글로 맞춰 두어 정리 함수가 불리지 않음)",
+          m.g.QT_N == 0 and U(u.input._text).endswith(lk3 + " "), str((m.g.QT_N, U(u.input._text))))
+    m.lua.execute(L("WowfAsk.InputRepair = QT_ORIG"))
+    # 한 질문에 퀘스트 둘 + 전송: 서버로 가는 글, 말풍선, 대화 제목, 보낸 글에 이스케이프 없음
+    qp_set(m, "")
+    u.questBtn.Click(u.questBtn)
+    qp_click(m, "숲 속의 늑대인간")
+    u.input.SetText(u.input, L(U(u.input._text) + "와 "))
+    u.questBtn.Click(u.questBtn)
+    qp_click(m, "가]나 (특수)")
+    u.input.SetText(u.input, L(U(u.input._text) + "중 뭐 먼저?"))
+    raw = U(u.input._text)
+    lk2b = qlink(103, 8, "가]나 (특수)", "ff40bf40")
+    check("tag(여럿): 링크 두 개가 한 입력줄에 들어감", raw == lk + " 와 " + lk2b + " 중 뭐 먼저?", raw)
+    tid = U(a.activeTid)
+    n_q = len(frames(m, "Q"))
+    a.OnSendClick()
+    q = frames(m, "Q")
+    qf = q[-1]["fields"] if len(q) > n_q else {}
+    want_t = "숲 속의 늑대인간 와 가]나 (특수) 중 뭐 먼저?"
+    bubble = [U(A(m).chat[i].text) for i in range(1, len(A(m).chat) + 1) if U(A(m).chat[i].role) == "user"]
+    title = db_of(m)["threads"][tid]["title"]
+    check("tag(전송): Q 프레임 text 는 이름 평문(`|c`, `|H` 없음)", qf.get("text") == want_t, str(qf.get("text")))
+    check("tag(전송): 질문 말풍선·보낸 글(sentText)·대화 제목에 이스케이프 없음",
+          bubble and bubble[-1] == want_t and U(S(m).sentText) == want_t and "|" not in title and title.startswith("숲 속의 늑대인간"), str((bubble[-1:] if bubble else None, title)))
+    check("tag(전송): 전송 뒤 입력줄 비움", U(u.input._text) == "")
+    wait_idle(m)
+    common("quest_tag", m)
+
 SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt_growth), ("cache", sc_cache),
              ("timeout", sc_timeout), ("error", sc_error), ("exhaust", sc_exhaust), ("reload", sc_reload),
              ("combat", sc_combat), ("api_missing", sc_api_missing), ("ask", sc_ask), ("meta_always", sc_meta_always),
@@ -8595,7 +8803,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
              ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules),
              ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard),
-             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step), ("license_tab", sc_license_tab), ("quest_picker", sc_quest_picker), ("info_guide", sc_info_guide)]
+             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step), ("license_tab", sc_license_tab), ("quest_picker", sc_quest_picker), ("quest_tag", sc_quest_tag), ("info_guide", sc_info_guide)]
 
 
 def main():
