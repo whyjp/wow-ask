@@ -543,15 +543,20 @@ class RealDb(unittest.TestCase):
 
     def test_forever_tail_does_not_cut_key_quests_in_darnassus(self):
         """다르나서스(순찰 NPC 퀘스트와 포에버 메모가 함께 붙는 경우): shown 이 목록 길이와 같고 반으로 잘리지 않는다."""
-        for limit in (8, 15, 30):
-            z, size = self.zq(zone="다르나서스", level=10, limit=limit)
+        for limit in (8, 15, 20, 30):
+            z, size = self.zq(zone="다르나서스", level=28, limit=limit)
             self.assertLessEqual(size, LM.MAX_TEXT_BYTES, limit)
             self.assertNotIn("truncated", z, limit)
             self.assertEqual(z["shown"], len(z["key_quests"]), limit)
 
     def test_zone_sweep_never_starves_also_here(self):
-        """지역 9곳 x limit 8/15/30 x 프로필 유무 x 진영 2: 후보가 있으면 also_here 최소 2건, 12KB 이내, 목록 길이와 shown 일치."""
+        """지역 9곳(환경변수 WOWF_FULL_SWEEP=1 이면 위치가 있는 모든 지역) x limit 8/15/30 x 프로필 유무 x 진영 2: 후보가 있으면 also_here 최소 2건, 12KB 이내, 목록 길이와 shown 일치."""
         zones = ["그늘숲", "스톰윈드", "가시덤불 골짜기", "엘윈 숲", "다르나서스", "던 모로", "저습지", "불모의 땅", "제프라스 섬"]
+        if os.environ.get("WOWF_FULL_SWEEP"):                      # 위치가 있는 모든 지역(약 90곳, 5분 안팎)
+            con = sqlite3.connect(f"file:{REAL.as_posix()}?mode=ro", uri=True)
+            zones = [r[0] for r in con.execute("SELECT DISTINCT a.name_ko FROM areas a JOIN locations l ON l.area_id = a.id "
+                                                "WHERE a.kind = 'area' AND a.name_ko IS NOT NULL ORDER BY a.id")]
+            con.close()
         prof = TQP.write_profile(self.dir / "sw.json", [(1243, 0, "0/1 쪽지 전달")], done=[1241, 1242, 1274])
         seen_also = 0
         for fac in ("Alliance", "Horde"):
@@ -574,7 +579,7 @@ class RealDb(unittest.TestCase):
                             seen_also += 1
                             self.assertGreaterEqual(len(ah.get("items", [])), min(2, limit, ah["total"]), lab)
                             self.assertEqual(len(ah.get("items", [])) + ah.get("not_shown", 0), ah["total"], lab)
-        self.assertGreater(seen_also, 60)
+        self.assertGreater(seen_also, 60 if len(zones) < 20 else 600)
 
     def test_prefetch_block_keeps_also_here_in_stormwind(self):
         tool = "mcp__wowlocal__local_zone_quests"
