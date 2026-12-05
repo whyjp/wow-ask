@@ -4688,18 +4688,21 @@ class LocalServer:
             zcands = [n for n in zn if known is None or int(n["id"][1:]) in known]
             if zn and not zcands:
                 zone_flight = {"name": zn[0]["name"], "known": False}
-        tele = []
+        tele, spells = [], None
         assumptions = [G.LINE_NOTE, G.SPEED_NOTE]
         if "teleport" in modes and self._has("travel_teleports"):
             spells = self._profile_ids("spells", "id")
-            for t in self.db.q("SELECT t.spell_id, t.to_continent, t.to_x, t.to_y, t.cast_ms, s.name_ko, s.name_en FROM travel_teleports t "
-                               "LEFT JOIN spells s ON s.id=t.spell_id"):
+            has_reag = "reagent_item" in {c["name"] for c in self.db.q("PRAGMA table_info(travel_teleports)")}
+            for t in self.db.q("SELECT t.spell_id, t.to_continent, t.to_x, t.to_y, t.cast_ms, s.name_ko, s.name_en"
+                               + (", t.reagent_item" if has_reag else ", NULL AS reagent_item")
+                               + " FROM travel_teleports t LEFT JOIN spells s ON s.id=t.spell_id"):
                 if spells is not None and t["spell_id"] not in spells:
                     continue
                 if spells is None and not self._teleport_usable(t["spell_id"]):
                     continue
                 tele.append({"spell_id": t["spell_id"], "to_continent": t["to_continent"], "to_x": t["to_x"], "to_y": t["to_y"],
-                             "cast_ms": t["cast_ms"], "name": t["name_ko"] or t["name_en"] or f"주문 {t['spell_id']}"})
+                             "cast_ms": t["cast_ms"], "name": t["name_ko"] or t["name_en"] or f"주문 {t['spell_id']}",
+                             "reagent_item": t["reagent_item"]})
             if spells is None:
                 if self._class_bit is None:
                     assumptions.append("알고 있는 순간이동 주문을 몰라 진영·종족으로만 걸렀다(직업을 몰라 직업은 거르지 않았다)")
@@ -4709,25 +4712,82 @@ class LocalServer:
         assumptions.append("비행 지점: 프로필의 아는 지점만" if known is not None else "비행 지점: 모두 발견했다고 가정")
         if "boat" in modes:
             assumptions.append("배·비행선 대기 = 노선 주기의 절반(기댓값)")
-        res = None
-        for n in zcands:                                   # 후보 전체에서 총 시간 최소(길이 같으면 중심에 가까운 쪽)
-            x, y = G.to_map(bounds[q["ui_map_id"]], n["w"][1], n["w"][2])
-            qn = {"w": n["w"], "ui_map_id": q["ui_map_id"], "x": x, "y": y, "basis": "zone_flight_node"}
-            r = G.route(graph, p["w"], qn["w"], mount, tele, (fl, tl))
-            if "legs" in r and (res is None or r["total_seconds"] < res["total_seconds"]):
-                res, q = r, qn
-        if res is None:
-            res = G.route(graph, p["w"], q["w"], mount, tele, (fl, tl))
-        legs = res.get("legs") or []
-        if q["basis"] == "zone_flight_node" and len(legs) > 1 and legs[-1]["mode"] in ("walk", "mount") and legs[-1].get("yards") == 0:
-            res["legs"] = legs[:-1]                        # 비행 지점에 내려 곧 도착이면 0야드 걷기 구간은 뺀다
+        q0 = q                                             # 지역 이름 도착의 비행 지점 후보 탐색은 항상 처음 도착 지점에서 시작한다
+        def solve(tl_list):
+            """주어진 순간이동 후보로 최단 경로와 도착 지점을 구한다(순간이동 없는 대안도 같은 규칙으로 구하려고 함수로 둔다)."""
+            res, qq = None, q0
+            for n in zcands:                               # 후보 전체에서 총 시간 최소(길이 같으면 중심에 가까운 쪽)
+                x, y = G.to_map(bounds[q0["ui_map_id"]], n["w"][1], n["w"][2])
+                qn = {"w": n["w"], "ui_map_id": q0["ui_map_id"], "x": x, "y": y, "basis": "zone_flight_node"}
+                r = G.route(graph, p["w"], qn["w"], mount, tl_list, (fl, tl))
+                if "legs" in r and (res is None or r["total_seconds"] < res["total_seconds"]):
+                    res, qq = r, qn
+            if res is None:
+                res = G.route(graph, p["w"], q0["w"], mount, tl_list, (fl, tl))
+            legs = res.get("legs") or []
+            if qq["basis"] == "zone_flight_node" and len(legs) > 1 and legs[-1]["mode"] in ("walk", "mount") and legs[-1].get("yards") == 0:
+                res["legs"] = legs[:-1]                    # 비행 지점에 내려 곧 도착이면 0야드 걷기 구간은 뺀다
+            return res, qq
+
+        res, q = solve(tele)
+        alts = self._route_teleport_alt(res, q, tele, spells is not None, solve, tl) if tele else None
         body = {"from": self._pt_out(fl, p), "to": self._pt_out(tl, q), "modes": list(modes), "mount": args.get("mount") or "none",
                 **res, "assumptions": assumptions}
         if zone_flight:
             body["zone_flight"] = zone_flight
         if self._me is None:
             body["faction_note"] = "진영을 몰라 반대 진영 비행 지점·노선을 거르지 않았다."
+        if alts:
+            body["alternatives"] = alts                    # 새 키는 항상 맨 끝(순간이동 구간이 최적일 때만)
         return self._wrap("route", body)
+
+    ROUTE_ALT_NOTE = ("legs 의 순간이동 구간은 그 주문을 아는 캐릭터(프로필 주문 목록 기준)만 쓸 수 있고, reagent 가 있는 구간만 그 재료를 쓴다. "
+                      "재료 개수는 DB에 없어 말하지 않는다. reagent 의 가격은 1개 구매가(평판 할인 전)다. "
+                      "이 경로는 순간이동 없이 같은 조건으로 구한 방법이다(extra_seconds 만큼 더 걸린다). "
+                      "답에는 두 방법의 시간 차와 재료를 함께 사실대로 말하고 어느 쪽이 낫다고 판정하지 않는다.")
+
+    def _reagent_info(self, item_id) -> dict | None:
+        """순간이동 주문 재료(아이템 이름, 클라이언트 구매가). DB 에 없는 값은 쓰지 않는다. 개수는 DB 에 없어 쓰지 않는다."""
+        if not isinstance(item_id, int) or not self._has("items"):
+            return None
+        cols = self._item_cols()
+        sel = ["name_ko", "name_en"] + (["buy_price"] if "buy_price" in cols else [])
+        r = self.db.q(f"SELECT {', '.join(sel)} FROM items WHERE id=?", (item_id,))
+        if not r:
+            return None
+        name = r[0]["name_ko"] or r[0]["name_en"]
+        if not name:
+            return None
+        out = {"name": name}
+        price = _money_ko(r[0]["buy_price"]) if "buy_price" in cols else None
+        if price:
+            out.update(buy_price_text=price, price_basis="client_buy_price(평판 할인 전)")
+        return out
+
+    def _route_teleport_alt(self, res: dict, main_q: dict, tele: list, spells_known: bool, solve, tl: str) -> list | None:
+        """최적 경로에 순간이동 구간이 있으면 그 구간에 재료·근거를 붙이고, 순간이동 없이 구한 대안을 목록으로 돌려준다. 없으면 None."""
+        legs = [lg for lg in res.get("legs") or [] if lg["mode"] == "teleport"]
+        if not legs:
+            return None
+        basis = "profile_spells" if spells_known else ("class_filter" if self._class_bit is not None else "faction_race_filter")
+        by_id = {t["spell_id"]: t for t in tele}
+        for lg in legs:
+            lg["basis"] = basis
+            rg = self._reagent_info((by_id.get(lg.get("spell_id")) or {}).get("reagent_item"))
+            if rg:
+                lg["reagent"] = rg
+        alt, aq = solve([])
+        out = {"label": "재료 없이(순간이동 없이)"}
+        if "legs" in alt:
+            out["note"] = self.ROUTE_ALT_NOTE
+            out.update(legs=alt["legs"], total_seconds=alt["total_seconds"], total_minutes=alt["total_minutes"],
+                       extra_seconds=alt["total_seconds"] - res["total_seconds"], partial=alt["partial"])
+            if aq["basis"] == "zone_flight_node" and (aq["x"], aq["y"]) != (main_q["x"], main_q["y"]):
+                out["arrives_at"] = self._pt_out(tl, aq)
+        else:
+            out["unknown"] = alt.get("unknown", "no_path")
+            out["note"] = "요청한 modes 안에서 순간이동 없이 이어지는 경로를 DB 에서 찾지 못했다(modes 에 없는 이동 수단은 보지 않았다). 없는 경로를 지어내지 않는다. 순간이동 구간은 그 주문을 아는 캐릭터만 쓸 수 있다."
+        return [out]
 
     def local_level_route(self, args) -> str:
         """동선 근거. 계산은 leveling_route.plan(정적 데이터만), 여기서는 인자·프로필·필터만 넘긴다."""
