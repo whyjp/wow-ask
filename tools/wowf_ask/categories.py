@@ -449,6 +449,22 @@ IN_LOG_NOTICE = (
     "모두 끝냈으면 완료 NPC로, 시작 NPC를 직접 물으면 starters 로 답한다. 진행을 모르면 진행 중이라고만 밝힌다. ")
 
 
+# ---------------------------------------------------------------- 지역 퀘스트 안내(질문이 지금 위치·지역에서 할 퀘스트를 물을 때만)
+# local_zone_quests 의 key_quests 는 퀘스트 분류 지역 기준이라 다른 지역에서 받아 이 지역에서 하는 퀘스트는 also_here 에 따로 있다(docs/14 39절).
+# 퀘스트 하네스 예산이 찼으므로 조건부 꼬리 문장. 신호는 '여기/이 지역/지금 위치/<지명>에서 할 …퀘'처럼 좁게 잡는다.
+_ZONE_QUEST_RE = re.compile(
+    r"(?:[가-힣]{2,}|여기|이 ?지역|이곳|지금 ?위치|현재 ?위치)(?:에서|서)\s?(?:할|하는|깰|깨는|진행|받을|받는|가능한)[^?.!\n]{0,10}퀘"
+    r"|(?:이 ?지역|이곳|여기|지금 ?위치|현재 ?위치|근처|주변)(?:의|에|에서)?\s?(?:있는|할|깰)?[^?.!\n]{0,6}퀘")
+ZONE_QUEST_NOTICE = (
+    " [지역 퀘스트 안내] local_zone_quests 의 also_here 도 읽는다. 다른 지역에서 받았지만 이 지역에서 목표·완료하는 퀘스트라 "
+    "'받은 곳은 starter.zone, 여기서 진행·완료'로 쓰고 state 가 있는 것을 먼저 쓴다. also_here 에 not_shown 이 있으면 total 건 중 최대 6건만 보인다고 밝힌다. ")
+
+
+def zone_quest_signal(text: str) -> bool:
+    """'지금 위치(지역)에서 할 퀘스트'를 묻는 질문인지(키워드, 모델 호출 없음). 순수 함수."""
+    return bool(_ZONE_QUEST_RE.search(str(text or "")))
+
+
 def _squash(s) -> str:
     return re.sub(r"\s+", "", str(s or "")).casefold()
 
@@ -476,6 +492,8 @@ def harness_for(q: dict) -> str:
         out += SERIES_NOTICE
     if "quest" in p.categories and in_log_quest_signal(q):
         out += IN_LOG_NOTICE
+    if "quest" in p.categories and zone_quest_signal(text):
+        out += ZONE_QUEST_NOTICE
     if mount_cost_signal(text):
         out += MOUNT_COST_NOTICE
     out += _stat_notice(text)
