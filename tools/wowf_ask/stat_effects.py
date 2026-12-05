@@ -5,13 +5,13 @@
 
 데이터 출처와 검증 상태(2026-12-05 조회, 모두 [미검증]: 포에버 클라이언트에서 직접 확인하지 못함)
 - 지능 1당 최대 마나 +15: 클래식 일반 규칙. 웹 검색 결과 요약에서 여러 가이드가 일치하고 실제 답 기록 92EP5N-001 도 같은 값을 인용했으나, 이번에 직접 연
-  문서(warcraft.wiki.gg Intellect, Attributes_(pre-6.0))에는 마나 수치가 없었다(Icy Veins 는 403). 따라서 열어서 확인한 숫자가 아니다.
+  문서(warcraft.wiki.gg Intellect, Attributes_(pre-6.0))에는 마나 수치가 없었다(Icy Veins 는 403). 따라서 열어서 확인한 숫자가 아니라 검색 요약으로만 본 값이다.
 - 지능은 주문 공격력을 직접 올리지 않는다: 클래식 기반 일반 규칙. 로컬 DB 근거: 아이템 능력치에 Intellect 와 SpellDamage 가 별개 키이고,
   지능을 주문 공격력으로 바꾸는 효과는 일부 주문·특성의 설명에만 있다(해석된 설명의 '주문 공격력이 지능의 N%', 아래 `_int_to_sp_spells`, 직업별).
   warcraft.wiki.gg Attributes_(pre-6.0) 의 'Intellect increases spell power by 1 per point per level' 는 이후 확장팩 규칙이라 적용하지 않는다.
 - 주문 치명타율: 지능에 선형 비례하고 환산율은 직업·레벨마다 다르다(warcraft.wiki.gg/wiki/Attributes_(pre-6.0) 의 'varies by class and level').
-  같은 문서의 '마법사 60레벨 지능 59.5당 1%'(열어서 확인). 포에버 마법사 가이드는 54(Icy Veins wow-forever 검색 요약과 Method 가이드를 인용한
-  실제 답 기록 92EP5N-001, 본문은 열지 못함), 스프레드시트 메모 59, warcraft.wiki.gg/wiki/Spell_critical 69.88(문서가 낡았다고 표시)로 상충한다.
+  같은 문서의 '마법사 60레벨 지능 59.5당 1%'(열어서 확인한 유일한 값). 54 는 포에버 마법사 가이드(Icy Veins wow-forever 검색 요약, 실제 답 기록
+  92EP5N-001 의 인용)에서 왔고 본문은 열지 못했다(답 기록에 WebFetch 주소가 남아 있지 않다), 스프레드시트 메모 59, warcraft.wiki.gg/wiki/Spell_critical 69.88(문서가 낡았다고 표시)로 상충한다.
   그래서 값은 60레벨 마법사 기준 [54, 59.5] 범위의 참고치로만 싣고, 다른 레벨·직업은 확인하지 못함으로 둔다.
 """
 from __future__ import annotations
@@ -123,7 +123,8 @@ def stat_effect(skey: str, klass: str | None = None, level: int | None = None, d
         crit = {"scales_with_intellect": True, "formula": formula,
                 "reference": {"class": "MAGE", "level": MAGE_REF["level"], "int_per_1pct": MAGE_REF["int_per_1pct"], "per_point_pct": pcts,
                               "status": "unverified",
-                              "basis": "60레벨 마법사 기준 참고치(포에버 마법사 가이드 54, warcraft.wiki.gg Attributes_(pre-6.0) 59.5). 다른 레벨의 값이 아니다"},
+                              "checked": {"59.5": "warcraft.wiki.gg Attributes_(pre-6.0) 본문에서 확인", "54": "포에버 마법사 가이드를 인용한 검색 요약으로만 봄, 열어서 확인하지 못함"},
+                              "basis": "60레벨 마법사 기준 참고치이고 다른 레벨의 값이 아니다. 두 값이 다르니 범위로 말한다"},
                 "at_player_level": pcts if level == MAGE_REF["level"] else "확인하지 못함"}
     else:
         crit = {"scales_with_intellect": True, "formula": formula, "reference": None, "at_player_level": "확인하지 못함"}
@@ -132,7 +133,7 @@ def stat_effect(skey: str, klass: str | None = None, level: int | None = None, d
                             "basis": "지능은 주문 공격력(스킬 피해 증가량)을 직접 올리지 않는다: 클래식 기반 규칙, 아이템 능력치에서도 지능과 주문 공격력은 별개 키",
                             "exceptions": _int_to_sp_spells(db, klass),
                             "exceptions_basis": "이 직업의 주문·특성 중 로컬 DB 설명에 '주문 공격력이 지능의 N%'가 있는 것(직업을 모르면 비어 있다)"},
-            "effects": [{"effect": "max_mana", "per_point": INT_MANA_PER_POINT, "basis": "클래식 일반 규칙(여러 가이드 일치), 포에버 클라이언트 미확인"},
+            "effects": [{"effect": "max_mana", "per_point": INT_MANA_PER_POINT, "basis": "클래식 일반 규칙. 검색 결과 요약으로만 봤고 직접 열어서 확인하지 못했다(포에버 클라이언트도 미확인)"},
                         {"effect": "spell_crit_chance", **crit}],
             "unknown": INT_UNKNOWN,
             "answer_rule": "지능 1포인트가 스킬 피해를 직접 늘린다고 쓰지 않는다. 마나와 치명타 확률이 오르는 것만 쓰고, 확인하지 못한 수치는 확인하지 못했다고 쓴다. 특성 포인트 이야기가 아니다."}
