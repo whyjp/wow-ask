@@ -118,6 +118,7 @@ The service runs Claude on your PC, and the answer is written on Anthropic's ser
     <text x="489" y="206" class="d-sub" text-anchor="middle">Classify the question</text>
     <text x="489" y="228" class="d-sub" text-anchor="middle">Look up data and state</text>
     <text x="489" y="250" class="d-sub" text-anchor="middle">Check the answer</text>
+    <text x="489" y="282" class="d-sub d-flag-in" text-anchor="middle">Runs the claude CLI</text>
 
     <rect x="724" y="40" width="228" height="152" rx="6" class="d-zone d-zone-in"/>
     <text x="736" y="58" class="d-cap">Stored on your PC</text>
@@ -765,7 +766,7 @@ Your character state and memory are stored only on your PC.</div>
   <div class="tw"><table>
     <thead><tr><th>Where to</th><th>What leaves your PC</th><th>When</th><th>How to reduce it</th></tr></thead>
     <tbody>
-      <tr><td class="k">Anthropic (Claude)</td><td>Your question (200 characters), the form of address and tone if you set them, race, faction, class, level, location and state metadata (zone, coordinates, quests in progress, average item level, equipped item IDs and so on), the previous 4 turns (each question cut to 200 characters and each answer to 400) if conversation memory is on, a digest of earlier turns (the first 60 characters of each question, up to 10 lines), the list of quests, NPCs, items and places named earlier in the conversation, and the saved state and lookup results that the model read through tools</td><td>With every question.<br>
+      <tr><td class="k">Anthropic (Claude)</td><td>Your question (200 characters), the form of address and tone if you set them, race, faction, class, level, location and state metadata (zone, coordinates, quests in progress, average item level, equipped item IDs and so on), the previous 4 turns (each question cut to 200 characters and each answer to 400) if conversation memory is on, a digest of earlier turns (the first 60 characters of each question, up to 10 lines), the list of places, map points, quests, NPCs, items and skills named earlier in the conversation (up to 24), up to 2 questions that were not answered earlier (150 characters in total), and the saved state and lookup results that the model read through tools</td><td>With every question.<br>
 The <code>claude</code> program on your PC sends it with your subscription login.</td><td>Turn items off in the Settings &gt; Memory tab (기억), turn conversation memory off, or use the service options <code>--no-profiles</code> and <code>--thread-memory off</code>.<br>
 The location and state metadata cannot be turned off.</td></tr>
       <tr><td class="k">Web search and page reading</td><td>Search terms and URLs chosen by the model (the prompt tells it to search by English entity names, but parts of your question may be mixed in)</td><td>When a detailed answer is being built</td><td>There is no option to turn it off.</td></tr>
@@ -791,7 +792,7 @@ Internally, a character is told apart only by a meaningless number (a hash), not
     </div>
     <div class="card">
       <h3>What can leave your PC</h3>
-      <p>Your question, the form of address and tone if you set them, race, faction, class, level, zone and coordinates, quests in progress, average item level and equipped item IDs, the previous 4 turns (each question cut to 200 characters and each answer to 400) if conversation memory is on, a digest of earlier turns (the first 60 characters of each question, up to 10 lines), the list of quests, NPCs, items and places named earlier in the conversation, and the saved state that the model read through tools.<br>
+      <p>Your question, the form of address and tone if you set them, race, faction, class, level, zone and coordinates, quests in progress, average item level and equipped item IDs, the previous 4 turns (each question cut to 200 characters and each answer to 400) if conversation memory is on, a digest of earlier turns (the first 60 characters of each question, up to 10 lines), the list of places, map points, quests, NPCs, items and skills named earlier in the conversation (up to 24), up to 2 questions that were not answered earlier (150 characters in total), and the saved state that the model read through tools.<br>
 This content is passed to Claude, which builds the answer.<br>
 Location and state information is always sent, with no option to turn it off.<br>
 The requests the service sends directly (name checks, icons) do not contain the question sentence.</p>
@@ -860,10 +861,10 @@ If only part of the answer was confirmed, it shows only the confirmed facts, wit
 Ask once more, or split the question into shorter ones.</p></div>
     <div class="card"><h3>Is it faster if I ask the same question again?</h3><p>Frequently asked questions sometimes use a saved answer (preset questions 7 days, ordinary questions 1 day, low-confidence answers 1 hour).<br>
 Saved answers are not used for follow-up questions that continue an earlier conversation or for questions that read your saved state.<br>
-A saved answer is a candidate only when faction, race, class, zone and the 5-level bracket match, and it is given only when your exact level, experience (in 5% steps), talent tree, unspent talent points and party form also match.<br>
+A saved answer is a candidate only when faction, race, class, zone and the 5-level bracket (and the form of address and tone, if you set them) match, and it is given only when your exact level, experience (an exact value, so even a small gain makes a new answer), talent tree, unspent talent points and party form also match.<br>
 If any of them differs, a new answer is made.<br>
 Changes to quest progress, equipment or bags are not part of this check.<br>
-A new answer is also made when the data, the prompt or the program changes.</p></div>
+A new answer is also made when the prompt, the lookup tool code, the local DB or the wiki changes.</p></div>
     <div class="card"><h3>Do I need to run a server separately?</h3><p>No. It is a personal app that runs only on your PC, and it does not provide a server for other people to use.<br>
 No API key is needed, and it uses only your subscription login.</p></div>
     <div class="card"><h3>The answer is wrong</h3><p>Look at the sources line and the confidence, and check it yourself if the confidence is low.<br>

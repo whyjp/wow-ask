@@ -360,6 +360,7 @@ p.note{color:var(--muted);font-size:14.5px;margin-top:12px;margin-bottom:0}
 .diagram .d-zone-in{stroke:var(--high)}
 .diagram .d-zone-out{stroke:var(--warn);stroke-dasharray:7 5}
 .diagram .d-cap-out{fill:var(--warn)}
+.diagram .d-flag-in{font-weight:700;fill:var(--link)}
 .diagram .d-flag{font-weight:700;fill:var(--warn)}
 .diagram .d-line.d-out{stroke:var(--warn);stroke-dasharray:7 5}
 .diagram .d-line.d-rpc{stroke-dasharray:2 5;stroke-linecap:round}

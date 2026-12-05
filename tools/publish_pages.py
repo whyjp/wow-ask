@@ -23,9 +23,13 @@ import html
 import os
 import posixpath
 import re
+import struct
 import sys
+import xml.etree.ElementTree as ET
+import zlib
 from html.parser import HTMLParser
 from pathlib import Path
+from urllib.parse import unquote
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SITE_DIR = REPO_ROOT / "site"
@@ -120,7 +124,7 @@ class PageScan(HTMLParser):
 
 def resolve_local(site_dir, from_rel, url):
     """사이트 안 상대 경로면 실제 Path, 사이트 밖으로 나가면 None. 쿼리와 해시는 뗀다."""
-    clean = re.split(r"[?#]", url, maxsplit=1)[0]
+    clean = unquote(re.split(r"[?#]", url, maxsplit=1)[0])
     if not clean:
         return site_dir
     base = posixpath.dirname(from_rel)
@@ -139,6 +143,9 @@ def check_url(site_dir, from_rel, what, url, errors, allow_external=False):
     if is_external(u):
         if not allow_external:
             errors.append(f"{from_rel}: 외부 URL 로드 금지 ({what}): {u}")
+        return
+    if "\\" in u:
+        errors.append(f"{from_rel}: 경로에 역슬래시(\\)가 있다. 슬래시(/)만 쓴다(Windows 와 Linux 가 다르게 읽는다) ({what}): {u}")
         return
     if u.startswith("/"):
         errors.append(f"{from_rel}: 루트 절대 경로는 하위 경로 배포에서 깨진다 ({what}): {u}")
@@ -229,21 +236,153 @@ def read_text_file(p):
         return None
 
 
-def check_magic(rel, head, errors):
-    """확장자와 내용이 맞는지(그림으로 위장한 DB, 스크립트 등을 막는다)."""
-    suffix = Path(rel).suffix.lower()
-    if head.startswith(SQLITE_MAGIC):
-        errors.append(f"{rel}: SQLite 데이터베이스 파일이다(공개 금지)")
-    elif suffix == ".png" and not head.startswith(PNG_MAGIC):
+# PNG 에 들어가도 되는 청크. tEXt, zTXt, iTXt, eXIf 같은 메타데이터 청크는 경로나 이메일을 숨길 수 있어 허용하지 않는다.
+PNG_ALLOWED_CHUNKS = {b"IHDR", b"PLTE", b"tRNS", b"IDAT", b"IEND", b"gAMA", b"cHRM", b"sRGB", b"pHYs", b"sBIT", b"bKGD", b"iCCP"}
+WEBP_BAD_CHUNKS = {b"EXIF", b"XMP ", b"ICCP"}
+SVG_BAD_TAGS = {"script", "foreignobject", "iframe", "embed", "object", "audio", "video"}
+
+
+def scan_private(rel, label, data, errors):
+    """바이트열(이미지의 메타데이터 부분)에 홈 경로나 이메일이 있으면 오류."""
+    text = data.decode("latin-1")
+    if HOME_PATH_RE.search(text):
+        errors.append(f"{rel}: {label}에 사용자 홈 경로가 들어 있다")
+    if EMAIL_RE.search(text):
+        errors.append(f"{rel}: {label}에 이메일이 들어 있다")
+
+
+def check_png(rel, data, errors):
+    """서명, 청크 길이와 CRC, IHDR 로 시작, IEND 로 끝남(뒤에 붙은 데이터 금지), 허용 청크만, 메타 청크 안 개인정보."""
+    if not data.startswith(PNG_MAGIC):
         errors.append(f"{rel}: PNG 가 아니다(매직 바이트 불일치)")
-    elif suffix == ".webp" and not (head[:4] == b"RIFF" and head[8:12] == b"WEBP"):
+        return
+    i, first, ended = len(PNG_MAGIC), True, False
+    while i + 12 <= len(data):
+        n = struct.unpack(">I", data[i:i + 4])[0]
+        ctype = data[i + 4:i + 8]
+        end = i + 12 + n
+        if end > len(data):
+            errors.append(f"{rel}: PNG 청크가 파일 끝에서 잘렸다")
+            return
+        body = data[i + 8:i + 8 + n]
+        if zlib.crc32(ctype + body) & 0xFFFFFFFF != struct.unpack(">I", data[i + 8 + n:end])[0]:
+            errors.append(f"{rel}: PNG 청크 {ctype.decode('latin-1')} 의 CRC 가 맞지 않는다")
+            return
+        if first and ctype != b"IHDR":
+            errors.append(f"{rel}: PNG 가 IHDR 로 시작하지 않는다")
+            return
+        first = False
+        if ctype not in PNG_ALLOWED_CHUNKS:
+            errors.append(f"{rel}: PNG 에 허용하지 않는 청크가 있다: {ctype.decode('latin-1')}(메타데이터 청크는 개인정보를 숨길 수 있다)")
+        elif ctype != b"IDAT":
+            scan_private(rel, f"PNG 청크 {ctype.decode('latin-1')}", body, errors)
+        i = end
+        if ctype == b"IEND":
+            ended = True
+            break
+    if not ended:
+        errors.append(f"{rel}: PNG 가 IEND 로 끝나지 않는다")
+    elif i != len(data):
+        errors.append(f"{rel}: PNG 의 IEND 뒤에 {len(data) - i} 바이트가 더 붙어 있다")
+
+
+def check_webp(rel, data, errors):
+    """RIFF 크기가 파일 크기와 같고, EXIF, XMP, ICCP 청크가 없고, 남는 데이터가 없다."""
+    if not (data[:4] == b"RIFF" and data[8:12] == b"WEBP"):
         errors.append(f"{rel}: WebP 가 아니다(매직 바이트 불일치)")
+        return
+    if struct.unpack("<I", data[4:8])[0] + 8 != len(data):
+        errors.append(f"{rel}: WebP 의 RIFF 크기가 파일 크기와 다르다(뒤에 붙은 데이터가 있을 수 있다)")
+        return
+    i = 12
+    while i + 8 <= len(data):
+        ctype = data[i:i + 4]
+        n = struct.unpack("<I", data[i + 4:i + 8])[0]
+        if ctype in WEBP_BAD_CHUNKS:
+            errors.append(f"{rel}: WebP 에 허용하지 않는 청크가 있다: {ctype.decode('latin-1').strip()}")
+        i += 8 + n + (n & 1)
+
+
+def check_binary(rel, data, errors):
+    """확장자와 내용이 맞는지(그림으로 위장한 DB, 뒤에 붙은 데이터, 메타데이터 속 개인정보)."""
+    suffix = Path(rel).suffix.lower()
+    if SQLITE_MAGIC in data:
+        errors.append(f"{rel}: SQLite 데이터베이스 내용이 들어 있다(공개 금지)")
+    if suffix == ".png":
+        check_png(rel, data, errors)
+    elif suffix == ".webp":
+        check_webp(rel, data, errors)
+
+
+def check_svg(rel, body, errors):
+    """루트가 svg 인 XML 이어야 하고, 스크립트, 이벤트 속성, 외부 참조, DOCTYPE 과 ENTITY 는 금지."""
+    low = body.lower()
+    if "<!doctype" in low or "<!entity" in low or "<?xml-stylesheet" in low:
+        errors.append(f"{rel}: SVG 에 DOCTYPE, ENTITY, xml-stylesheet 는 쓰지 않는다")
+        return
+    try:
+        root = ET.fromstring(body)
+    except ET.ParseError as e:
+        errors.append(f"{rel}: SVG 를 XML 로 읽지 못했다({e})")
+        return
+    if root.tag.rsplit("}", 1)[-1] != "svg":
+        errors.append(f"{rel}: SVG 의 루트 요소가 svg 가 아니다")
+    for el in root.iter():
+        if not isinstance(el.tag, str):
+            continue
+        name = el.tag.rsplit("}", 1)[-1].lower()
+        if name in SVG_BAD_TAGS:
+            errors.append(f"{rel}: SVG 에 <{name}> 요소가 있다(스크립트와 외부 내용 금지)")
+        css = [el.text or ""] if name == "style" else []
+        for a, v in el.attrib.items():
+            an = a.rsplit("}", 1)[-1].lower()
+            if an.startswith("on"):
+                errors.append(f"{rel}: SVG 에 이벤트 속성({an})이 있다")
+            if an == "href" and (is_external(v) or v.strip().lower().startswith(("javascript:", "data:"))):
+                errors.append(f"{rel}: SVG 에 외부 또는 스크립트 참조가 있다: {v}")
+            css.append(v)
+        for c in css:
+            for m in CSS_URL_RE.finditer(c):
+                if is_external(m.group(2)):
+                    errors.append(f"{rel}: SVG 의 url() 이 외부를 가리킨다: {m.group(2)}")
+
+
+def strip_js_comments(src):
+    """JS 의 // 와 /* */ 주석을 지운다(따옴표 안의 // 는 그대로). 정규식 리터럴 속 따옴표는 구분하지 못한다(한계)."""
+    out, i, n, q = [], 0, len(src), None
+    while i < n:
+        c = src[i]
+        if q:
+            out.append(c)
+            if c == "\\" and i + 1 < n:
+                out.append(src[i + 1])
+                i += 2
+                continue
+            if c == q:
+                q = None
+            i += 1
+            continue
+        if c in "'\"`":
+            q = c
+            out.append(c)
+            i += 1
+        elif src.startswith("//", i):
+            j = src.find("\n", i)
+            i = n if j < 0 else j
+        elif src.startswith("/*", i):
+            j = src.find("*/", i + 2)
+            i = n if j < 0 else j + 2
+            out.append(" ")
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
 
 
 def local_target(site_dir, from_rel, url, files):
     """상대 URL 이 가리키는 사이트 안 파일의 상대 경로(없으면 None). 폴더 주소는 그 안의 index.html 로 본다."""
     u = url.strip()
-    if not u or u.startswith(("#", "mailto:", "tel:", "javascript:", "data:")) or is_external(u) or u.startswith("/"):
+    if not u or u.startswith(("#", "mailto:", "tel:", "javascript:", "data:")) or is_external(u) or u.startswith("/") or "\\" in u:
         return None
     t = resolve_local(site_dir, from_rel, u)
     if t is None:
@@ -289,7 +428,7 @@ def referenced_files(site_dir, texts, files):
         elif suffix == ".js":
             # 문자열로 적힌 경로: 문서(페이지 폴더) 기준과 스크립트 폴더 기준 둘 다 본다
             bases = {posixpath.join(d, "x") for d in page_dirs} | {posixpath.join(posixpath.dirname(rel), "x")}
-            for m in JS_PATH_RE.finditer(text):
+            for m in JS_PATH_RE.finditer(strip_js_comments(text)):
                 found += [local_target(site_dir, b, m.group(2), files) for b in bases]
         queue.extend(f for f in found if f and f not in seen)
 
@@ -302,12 +441,13 @@ def referenced_files(site_dir, texts, files):
 
 
 def bare_name_siblings(texts, files, seen):
-    """이미 쓰이는 파일과 같은 폴더에 있고 JS 안에 이름이 문자열로 적힌 파일(아직 안 본 것)."""
+    """이미 쓰이는 파일과 같은 폴더에 있고, 쓰이는 JS 안에 이름이 문자열로 적힌 파일(아직 안 본 것).
+    한계: JS 가 그 이름을 실제로 그 폴더에서 여는지는 모른다(예: 아이콘을 다른 아이콘으로 바꾸는 코드). 같은 폴더 안 정확한 이름만 인정해 범위를 좁혔다."""
     dirs = {posixpath.dirname(r) for r in seen if not r.endswith((".js", ".html", ".htm"))}
     names = set()
     for r in seen:
         if r.endswith(".js") and texts.get(r):
-            names |= {m.group(2) for m in JS_PATH_RE.finditer(texts[r]) if "/" not in m.group(2)}
+            names |= {m.group(2) for m in JS_PATH_RE.finditer(strip_js_comments(texts[r])) if "/" not in m.group(2)}
     return [f for f in files if f not in seen and posixpath.basename(f) in names and posixpath.dirname(f) in dirs]
 
 
@@ -373,9 +513,9 @@ def check_site(site_dir, lua_path=None):
         if rel not in ALLOWED_NAMES and suffix not in ALLOWED_SUFFIXES:
             errors.append(f"{rel}: 공개 허용 목록에 없는 파일이다(허용: {', '.join(sorted(ALLOWED_SUFFIXES))}, {', '.join(sorted(ALLOWED_NAMES))})")
             continue
-        with open(p, "rb") as fh:
-            head = fh.read(16)
-        check_magic(rel, head, errors)
+        if suffix in (".png", ".webp"):
+            check_binary(rel, p.read_bytes(), errors)
+            continue
         if suffix not in TEXT_SUFFIXES and p.name != ".nojekyll":
             continue
         body = read_text_file(p)
@@ -385,8 +525,8 @@ def check_site(site_dir, lua_path=None):
         if chr(0) in body:
             errors.append(f"{rel}: 텍스트 파일에 NUL 바이트가 들어 있다(바이너리를 위장한 파일일 수 있다)")
             continue
-        if suffix == ".svg" and "<svg" not in body:
-            errors.append(f"{rel}: SVG 가 아니다(<svg 가 없다)")
+        if suffix == ".svg":
+            check_svg(rel, body, errors)
         texts[rel] = body
         if suffix in (".html", ".htm"):
             page_texts[rel] = check_page(site_dir, rel, errors, body)
@@ -447,7 +587,7 @@ def main(argv=None):
     print("\n검사 통과.")
     print(f"\n배포는 main 에 합쳐질 때 {WORKFLOW} 가 한다(같은 검사를 다시 돌린 뒤 site/ 를 올린다).")
     print("저장소 Settings > Pages > Source 가 'GitHub Actions' 인지 확인한다(소유자가 한 번 정한다).")
-    print("주소: https://whyjp.github.io/wow-ask/ (저장소가 비공개이면 Pages 는 플랜에 따라 막힐 수 있다 [미검증])")
+    print("주소: https://whyjp.github.io/wow-ask/ (저장소는 공개 상태다. 실제 배포는 Settings > Pages 의 Source 를 GitHub Actions 로 정한 뒤에 동작한다)")
     return 0
 
 

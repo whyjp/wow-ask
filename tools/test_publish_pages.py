@@ -5,8 +5,10 @@
 import os
 import re
 import shutil
+import struct
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 from unittest import mock
 
@@ -14,7 +16,19 @@ from tools import publish_pages as pp
 
 REPO = Path(__file__).resolve().parent.parent
 
-PNG = chr(0x89) + "PNG" + chr(13) + chr(10) + chr(0x1a) + chr(10) + "data"
+def make_png(chunks=(), trailing=b""):
+    """합성 PNG 바이트: IHDR(1x1) + 추가 청크 + IDAT + IEND. 청크 CRC 를 맞춰 만든다."""
+    def chunk(t, body=b""):
+        return struct.pack(">I", len(body)) + t + body + struct.pack(">I", zlib.crc32(t + body) & 0xFFFFFFFF)
+    ihdr = struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)
+    idat = zlib.compress(b"\x00\x00\x00\x00")
+    out = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr)
+    for t, body in chunks:
+        out += chunk(t, body)
+    return out + chunk(b"IDAT", idat) + chunk(b"IEND") + trailing
+
+
+PNG_BYTES = make_png()
 
 GOOD_HTML = """<!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><title>t</title>
@@ -104,7 +118,7 @@ class SiteCase(unittest.TestCase):
         # 본문에 파일 이름이 적혀 있어도(텍스트, 주석) 경로가 이어지지 않으면 고아
         self.html_with(extra_body="<p>img/notes.png 와 logs/guide.js 를 설명하는 글</p>")
         (self.site / "img").mkdir(exist_ok=True)
-        (self.site / "img" / "notes.png").write_bytes(PNG.encode("latin-1"))
+        (self.site / "img" / "notes.png").write_bytes(PNG_BYTES)
         self.assertTrue(any(e.startswith("img/notes.png") and "고아" in e for e in self.errors()))
         # 정확한 경로로 이어지면 통과
         self.html_with(extra_body='<img src="img/notes.png" alt=""><script src="logs/guide.js"></script>')
@@ -129,15 +143,98 @@ class SiteCase(unittest.TestCase):
         self.assertTrue(any(e.startswith("img/r.png") for e in errs), errs)
         (self.site / "img" / "r.png").write_bytes(b"<script>alert(1)</script>")
         self.assertTrue(any(e.startswith("img/r.png") and "PNG" in e for e in self.errors()))
-        (self.site / "img" / "r.png").write_bytes(PNG.encode("latin-1"))
-        self.assertEqual(self.errors(), [])
-        (self.site / "img" / "w.webp").write_bytes(b"RIFF" + b"\x00" * 4 + b"WAVE")
-        self.html_with(extra_body='<img src="img/r.png" alt=""><img src="img/w.webp" alt="">')
-        self.assertTrue(any(e.startswith("img/w.webp") and "WebP" in e for e in self.errors()))
-        (self.site / "img" / "w.webp").write_bytes(b"RIFF" + b"\x00" * 4 + b"WEBPVP8 ")
+        (self.site / "img" / "r.png").write_bytes(PNG_BYTES)
         self.assertEqual(self.errors(), [])
         self.put("assets/i.svg", "not an svg")
         self.assertTrue(any(e.startswith("assets/i.svg") and "SVG" in e for e in self.errors()))
+
+    def png_site(self, data):
+        (self.site / "img").mkdir(exist_ok=True)
+        (self.site / "img" / "p.png").write_bytes(data)
+        self.html_with(extra_body='<img src="img/p.png" alt="">')
+        return self.errors()
+
+    def test_png_valid_synthetic_passes(self):
+        self.assertEqual(self.png_site(PNG_BYTES), [])
+
+    def test_png_with_sqlite_appended_after_iend_rejected(self):
+        errs = self.png_site(make_png(trailing=b"SQLite format 3" + chr(0).encode() + b"x" * 40))
+        self.assertTrue(any(e.startswith("img/p.png") and "IEND 뒤" in e for e in errs), errs)
+        self.assertTrue(any(e.startswith("img/p.png") and "SQLite" in e for e in errs), errs)
+
+    def test_png_with_any_trailing_bytes_rejected(self):
+        errs = self.png_site(make_png(trailing=b"junk"))
+        self.assertTrue(any("IEND 뒤에 4 바이트" in e for e in errs), errs)
+
+    def test_png_text_chunks_rejected(self):
+        """tEXt, zTXt, iTXt, eXIf 청크는 경로나 이메일을 숨길 수 있어 막는다(내용 검사도 한다)."""
+        for t in (b"tEXt", b"zTXt", b"iTXt", b"eXIf"):
+            with self.subTest(chunk=t):
+                errs = self.png_site(make_png([(t, b"Comment" + chr(0).encode() + b"saved at C:" + chr(92).encode() + b"Users" + chr(92).encode() + b"someone" + chr(92).encode())]))
+                self.assertTrue(any(e.startswith("img/p.png") and t.decode() in e for e in errs), errs)
+
+    def test_png_allowed_ancillary_chunk_with_home_path_rejected(self):
+        """허용 목록의 보조 청크(iCCP)라도 안에 홈 경로나 이메일이 있으면 막는다."""
+        body = b"C:" + chr(92).encode() + b"Users" + chr(92).encode() + b"x" + chr(92).encode() + b" me@example.com"
+        errs = self.png_site(make_png([(b"iCCP", body)]))
+        self.assertTrue(any("홈 경로" in e for e in errs), errs)
+        self.assertTrue(any("이메일" in e for e in errs), errs)
+
+    def test_png_bad_crc_and_truncated_rejected(self):
+        bad = bytearray(PNG_BYTES)
+        bad[20] ^= 0xFF   # IHDR 본문 변조
+        self.assertTrue(any("CRC" in e for e in self.png_site(bytes(bad))))
+        self.assertTrue(any("잘렸다" in e or "IEND" in e for e in self.png_site(PNG_BYTES[:-10])))
+
+    def test_webp_riff_size_and_metadata(self):
+        def webp(extra=b"", pad=b""):
+            body = b"WEBP" + b"VP8 " + struct.pack("<I", 4) + b"abcd" + extra
+            return b"RIFF" + struct.pack("<I", len(body)) + body + pad
+        (self.site / "img").mkdir(exist_ok=True)
+        self.html_with(extra_body='<img src="img/w.webp" alt="">')
+        (self.site / "img" / "w.webp").write_bytes(webp())
+        self.assertEqual(self.errors(), [])
+        (self.site / "img" / "w.webp").write_bytes(webp(pad=b"SQLite format 3" + chr(0).encode()))
+        errs = self.errors()
+        self.assertTrue(any("RIFF 크기" in e for e in errs) and any("SQLite" in e for e in errs), errs)
+        (self.site / "img" / "w.webp").write_bytes(webp(extra=b"EXIF" + struct.pack("<I", 2) + b"zz"))
+        self.assertTrue(any("EXIF" in e for e in self.errors()))
+
+    def test_svg_must_be_clean_xml_with_svg_root(self):
+        bad = {
+            "root": "<html xmlns='http://www.w3.org/1999/xhtml'><svg/></html>",
+            "script": "<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>",
+            "onload": "<svg xmlns='http://www.w3.org/2000/svg' onload='x()'/>",
+            "href": "<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink'><use xlink:href='https://evil.example/a.svg#x'/></svg>",
+            "doctype": "<!DOCTYPE svg [<!ENTITY a 'b'>]><svg xmlns='http://www.w3.org/2000/svg'/>",
+            "url": "<svg xmlns='http://www.w3.org/2000/svg'><rect style='fill:url(https://evil.example/x)'/></svg>",
+            "broken": "<svg xmlns='http://www.w3.org/2000/svg'><g></svg>",
+        }
+        for name, text in bad.items():
+            with self.subTest(case=name):
+                self.put("assets/i.svg", text)
+                errs = [e for e in self.errors() if e.startswith("assets/i.svg")]
+                self.assertTrue(errs, name)
+        self.put("assets/i.svg", "<svg xmlns='http://www.w3.org/2000/svg'><path d='M0 0'/></svg>")
+        self.assertEqual(self.errors(), [])
+
+    def test_percent_encoding_and_backslash_paths(self):
+        (self.site / "img").mkdir(exist_ok=True)
+        (self.site / "img" / "a b.png").write_bytes(PNG_BYTES)
+        self.html_with(extra_body='<img src="img/a%20b.png" alt="">')
+        self.assertEqual(self.errors(), [])   # %20 은 공백 파일 이름으로 풀어서 본다(고아도 아니다)
+        self.html_with(extra_body='<img src="img\\a b.png" alt="">')
+        errs = self.errors()
+        self.assertTrue(any("역슬래시" in e for e in errs), errs)
+
+    def test_js_comment_strings_are_not_references(self):
+        self.put("assets/other.svg", "<svg xmlns='http://www.w3.org/2000/svg'/>")
+        self.put("app.js", "// 예전에는 other.svg 를 썼다: var a = 'other.svg';\n/* 'other.svg' */ var b = 'http://x/y';")
+        errs = self.errors()
+        self.assertTrue(any(e.startswith("assets/other.svg") and "고아" in e for e in errs), errs)
+        self.put("app.js", "var a = 'other.svg'; // 주석")
+        self.assertFalse(any(e.startswith("assets/other.svg") for e in self.errors()))
+        self.assertEqual(pp.strip_js_comments("var u='a//b'; // c\nvar v=1; /* d */"), "var u='a//b'; \nvar v=1;  ")
 
     def test_text_file_with_nul_rejected(self):
         self.put("app.js", "var a = 1;" + chr(0) + "SQLite")
@@ -155,7 +252,7 @@ class SiteCase(unittest.TestCase):
 
     def test_symlinks_rejected(self):
         outside = self.tmp / "secret.png"
-        outside.write_bytes(PNG.encode("latin-1"))
+        outside.write_bytes(PNG_BYTES)
         link = self.site / "img-link.png"
         try:
             os.symlink(outside, link)
@@ -175,10 +272,10 @@ class SiteCase(unittest.TestCase):
     def test_link_detection_with_patched_islink(self):
         """링크를 만들 수 없는 환경에서도 탐지 코드 경로를 본다: 파일 링크와 폴더 링크를 흉내 내고 따라 들어가지 않는지 확인."""
         (self.site / "real").mkdir()
-        (self.site / "real" / "inner.png").write_bytes(PNG.encode("latin-1"))
+        (self.site / "real" / "inner.png").write_bytes(PNG_BYTES)
         (self.site / "linkdir").mkdir()
-        (self.site / "linkdir" / "deep.png").write_bytes(PNG.encode("latin-1"))
-        (self.site / "filelink.png").write_bytes(PNG.encode("latin-1"))
+        (self.site / "linkdir" / "deep.png").write_bytes(PNG_BYTES)
+        (self.site / "filelink.png").write_bytes(PNG_BYTES)
         fake = {str(self.site / "linkdir"), str(self.site / "filelink.png")}
         real_islink = os.path.islink
         with mock.patch.object(pp.os.path, "islink", lambda p: str(p) in fake or real_islink(p)):
@@ -361,8 +458,13 @@ class WorkflowCase(unittest.TestCase):
         uses = re.findall(r"^\s*(?:-\s*)?uses:\s*(\S+)(.*)$", self.yml, flags=re.M)
         self.assertGreaterEqual(len(uses), 5)
         for ref, rest in uses:
+            # 한계: 형식(40자 16진수)만 본다. 0 40개 같은 가짜 SHA 나 실제 태그와의 일치는 확인하지 못한다(gh api 로 따로 확인한다).
             self.assertRegex(ref, r"^[\w.-]+/[\w.-]+@[0-9a-f]{40}$", f"SHA 로 고정되지 않음: {ref}")
             self.assertRegex(rest, r"#\s*v\d+\.\d+\.\d+", f"태그 주석 없음: {ref}")
+
+    def test_deploy_job_declares_contents_read(self):
+        deploy = self.yml.split("deploy:", 1)[1].split("environment:", 1)[0]
+        self.assertIn("contents: read", deploy)
 
     def test_minimal_default_permissions(self):
         head = self.yml.split("jobs:", 1)[0]

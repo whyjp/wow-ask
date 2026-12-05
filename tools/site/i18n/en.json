@@ -315,7 +315,7 @@
  "privacy.05": "What leaves your PC",
  "privacy.06": "When",
  "privacy.07": "How to reduce it",
- "privacy.08": "Your question (200 characters), the form of address and tone if you set them, race, faction, class, level, location and state metadata (zone, coordinates, quests in progress, average item level, equipped item IDs and so on), the previous 4 turns (each question cut to 200 characters and each answer to 400) if conversation memory is on, a digest of earlier turns (the first 60 characters of each question, up to 10 lines), the list of quests, NPCs, items and places named earlier in the conversation, and the saved state and lookup results that the model read through tools",
+ "privacy.08": "Your question (200 characters), the form of address and tone if you set them, race, faction, class, level, location and state metadata (zone, coordinates, quests in progress, average item level, equipped item IDs and so on), the previous 4 turns (each question cut to 200 characters and each answer to 400) if conversation memory is on, a digest of earlier turns (the first 60 characters of each question, up to 10 lines), the list of places, map points, quests, NPCs, items and skills named earlier in the conversation (up to 24), up to 2 questions that were not answered earlier (150 characters in total), and the saved state and lookup results that the model read through tools",
  "privacy.09": "With every question. The <code>claude</code> program on your PC sends it with your subscription login.",
  "privacy.10": "Turn items off in the Settings &gt; Memory tab (기억), turn conversation memory off, or use the service options <code>--no-profiles</code> and <code>--thread-memory off</code>. The location and state metadata cannot be turned off.",
  "privacy.11": "Web search and page reading",
@@ -337,7 +337,7 @@
  "privacy.27": "What it neither reads nor sends",
  "privacy.28": "Character name, realm name, guild name, party member names, friend list, chat content, mail, auction house and account information. Internally, a character is told apart only by a meaningless number (a hash), not by name.",
  "privacy.29": "What can leave your PC",
- "privacy.30": "Your question, the form of address and tone if you set them, race, faction, class, level, zone and coordinates, quests in progress, average item level and equipped item IDs, the previous 4 turns (each question cut to 200 characters and each answer to 400) if conversation memory is on, a digest of earlier turns (the first 60 characters of each question, up to 10 lines), the list of quests, NPCs, items and places named earlier in the conversation, and the saved state that the model read through tools. This content is passed to Claude, which builds the answer. Location and state information is always sent, with no option to turn it off. The requests the service sends directly (name checks, icons) do not contain the question sentence.",
+ "privacy.30": "Your question, the form of address and tone if you set them, race, faction, class, level, zone and coordinates, quests in progress, average item level and equipped item IDs, the previous 4 turns (each question cut to 200 characters and each answer to 400) if conversation memory is on, a digest of earlier turns (the first 60 characters of each question, up to 10 lines), the list of places, map points, quests, NPCs, items and skills named earlier in the conversation (up to 24), up to 2 questions that were not answered earlier (150 characters in total), and the saved state that the model read through tools. This content is passed to Claude, which builds the answer. Location and state information is always sent, with no option to turn it off. The requests the service sends directly (name checks, icons) do not contain the question sentence.",
  "privacy.31": "The 22 collected items and their defaults",
  "privacy.32": "Default",
  "privacy.33": "Items",
@@ -365,7 +365,7 @@
  "faq.06": "It takes too long (timeout)",
  "faq.07": "It usually takes around 20 seconds, and a long one can take more than 40 seconds. If there is no progress for 25 seconds, Wask stops the question and tells you. If only part of the answer was confirmed, it shows only the confirmed facts, with low confidence. Ask once more, or split the question into shorter ones.",
  "faq.08": "Is it faster if I ask the same question again?",
- "faq.09": "Frequently asked questions sometimes use a saved answer (preset questions 7 days, ordinary questions 1 day, low-confidence answers 1 hour). Saved answers are not used for follow-up questions that continue an earlier conversation or for questions that read your saved state. A saved answer is a candidate only when faction, race, class, zone and the 5-level bracket match, and it is given only when your exact level, experience (in 5% steps), talent tree, unspent talent points and party form also match. If any of them differs, a new answer is made. Changes to quest progress, equipment or bags are not part of this check. A new answer is also made when the data, the prompt or the program changes.",
+ "faq.09": "Frequently asked questions sometimes use a saved answer (preset questions 7 days, ordinary questions 1 day, low-confidence answers 1 hour). Saved answers are not used for follow-up questions that continue an earlier conversation or for questions that read your saved state. A saved answer is a candidate only when faction, race, class, zone and the 5-level bracket (and the form of address and tone, if you set them) match, and it is given only when your exact level, experience (an exact value, so even a small gain makes a new answer), talent tree, unspent talent points and party form also match. If any of them differs, a new answer is made. Changes to quest progress, equipment or bags are not part of this check. A new answer is also made when the prompt, the lookup tool code, the local DB or the wiki changes.",
  "faq.10": "Do I need to run a server separately?",
  "faq.11": "No. It is a personal app that runs only on your PC, and it does not provide a server for other people to use. No API key is needed, and it uses only your subscription login.",
  "faq.12": "The answer is wrong",
@@ -572,5 +572,6 @@
  "dg.27": "Only if enabled in settings",
  "dg.28": "Leaves your PC",
  "dg.29": "Sends question, some state",
- "dg.30": "Sends search terms, URLs"
+ "dg.30": "Sends search terms, URLs",
+ "dg.31": "Runs the claude CLI"
 }
