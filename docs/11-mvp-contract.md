@@ -1689,9 +1689,10 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 - 슬래시 `/wask 설정 정보`, `/wask 설정 설치`(별칭 `info`, `install`, `guide`, `가이드`, `설치가이드`). 알 수 없는 탭 안내에 `정보, 설치` 가 들어간다.
 
 ### 41.2 정보 탭 (`UI/InfoTab.lua`, 값 `Core/Info.lua`)
+- 빌드 리비전 `A.BUILD`(`Core/BuildInfo.lua`, 생성 파일): TOC 와 TOC 가 적재하는 파일(BuildInfo 자신 제외)의 내용 해시 앞 7자. `python -X utf8 tools/gen_build_info.py` 가 만들고 `--check` 가 최신인지 본다(애드온 모의 시험 `build_info` 가 실행한다). TOC 에서 `Core\Core.lua` 바로 다음에 적재한다. 같은 값을 HELLO 의 `bld` 필드로 보내고, 서비스는 `/api/state` 의 `game.addon_build` 로 보인다(7자 16진이 아니면 null). 게임에 올라온 애드온 코드가 어느 빌드인지(`/reload` 반영 여부 포함) 정보 탭과 대시보드 상태에서 같은 값으로 확인한다.
 
 - 데이터 안내 카드(보안 고지): 정보 탭 맨 아래에 읽기 전용 글 카드로 `A.PRIVACY_NOTE` 를 보여 준다. 문구: "와스크는 개발자 서버를 운영하지 않으며 개발자나 분석·광고 서버로 데이터를 보내지 않습니다(텔레메트리, 분석, 계정 없음). 질문을 처리하려고 내 PC의 Claude(구독 로그인)가 질문과 캐릭터 정보 일부를 Anthropic으로 보내고, 웹 조회 때 검색어가 외부로 나갑니다. 캐릭터 상태와 기억은 내 PC에만 저장됩니다. 자세한 내용은 저장소의 docs/privacy.md 에 있습니다." 근거와 전체 표는 [privacy](privacy.md). 카드는 외부 전송을 숨기지 않아야 하므로 Anthropic 전달과 웹 검색어를 반드시 포함하고, 시험(`sc_info_guide`)이 이를 확인한다.
-- 줄: 이름(와스크 (Wow Ask, Wask)), 버전(`A.VERSION`, TOC `## Version` 과 같은 값. 버전 상수는 `Core/Core.lua` 에 있다), 개발자 이메일, GitHub 저장소, CurseForge. 값은 `A.INFO`(`name`, `developer`, `repoUrl`, `curseUrl`) 한곳이다.
+- 줄: 이름(와스크 (Wow Ask, Wask)), 버전(`A.VERSION`, TOC `## Version` 과 같은 값. 버전 상수는 `Core/Core.lua` 에 있다. 뒤에 빌드 리비전을 붙여 `0.0.1 · 빌드 a1b2c3d` 로 보인다), 개발자 이메일, GitHub 저장소, CurseForge. 값은 `A.INFO`(`name`, `developer`, `repoUrl`, `curseUrl`) 한곳이다.
 - 이메일과 주소는 읽기 전용 복사용 입력칸(`K.lockEdit`/`K.setLocked`, 라이선스 탭의 출처 칸과 같은 부품을 `UI/Kit.lua` 로 옮겨 공용화)에 넣고, 눌러서 Ctrl+C 로 복사한다(게임 안에서는 링크를 열 수 없다). `repoUrl`, `curseUrl` 이 `http` 로 시작하는 문자열일 때만 입력칸으로, 아니면 글자로 보인다(저장소는 `준비 중`, CurseForge 는 `아직 없음`). 저장소 주소는 `https://github.com/whyjp/wow-ask` 이고 CurseForge 경로는 아직 없어 `curseUrl` 이 비어 있다(지어내지 않았다). 주소가 바뀌면 `Core/Info.lua` 의 해당 한 줄만 바꾼다.
 - 개발자 이메일 `whyj.park@gmail.com` 은 사용자가 정보 탭에 표시하라고 직접 지시한 공개 연락처다. 코드(`Core/Info.lua`)와 이 문서 밖(시험 픽스처 등)에는 두지 않는다.
 

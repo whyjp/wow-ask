@@ -1546,7 +1546,8 @@ class AskService:
                            "mode": getattr(self.threads, "mode", None), **self.mem_stats},
                 "retention": self.retention_state(),
                 "game": {"connected": age is not None and age <= GAME_CONNECTED_SEC,
-                         "caps": dict(self.session.get("caps") or {})}}
+                         "caps": dict(self.session.get("caps") or {}),
+                         "addon_build": self.session.get("addon_build")}}   # 게임에 올라온 애드온 빌드 리비전(HELLO bld)
 
     # ---------- 스레드 메모리·보관 (계약 26, 대시보드 읽기 전용) ----------
     def retention_state(self) -> dict:
@@ -1929,8 +1930,9 @@ class AskService:
                     self.giveups.add(j.qid)
             self.sid = fr.sid
             self.sessions[fr.sid] = {"n_q": 0}
+            bld = str(fr.payload.get("bld") or "")
             self.session.update(sid6=fr.sid[:6], build=fr.payload.get("build"), last_hello_t=time.time(),
-                                caps=parse_caps(fr.payload))
+                                caps=parse_caps(fr.payload), addon_build=bld if re.fullmatch(r"[0-9a-f]{7}", bld) else None)
             self.histories.clear()  # 리로드·재접속: 대화 이력 삭제(한 번에 한 게임 세션)
             if PID_RE.match(str(fr.payload.get("pid", "")).lower()):
                 self.sid_pid[fr.sid] = fr.payload["pid"].lower()

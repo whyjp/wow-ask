@@ -211,6 +211,7 @@ function A.SendHello()
   }
   if type(A.CollectEnabled) == "function" and A.CollectEnabled() then fields[#fields+1] = { "col", 1 } end   -- 27절: 제목 수집(COLLECT) 지원
   if A.Pid() then fields[#fields+1] = { "pid", A.Pid() } end   -- 계약 17.2 (GUID 해시, GUID 는 보내지 않음)
+  if type(A.BUILD) == "string" and A.BUILD ~= "" then fields[#fields+1] = { "bld", A.BUILD } end   -- 애드온 빌드 리비전(Core/BuildInfo.lua)
   if S.reloadBefore ~= nil then
     fields[#fields+1] = { "reload_before", S.reloadBefore }
     fields[#fields+1] = { "reload_after", S.reloadAfter }

@@ -222,6 +222,15 @@ class EntitiesShapeTest(unittest.TestCase):
         self.e.store.write(5, {**rec, "lines": ["가" * 700] * 16 * 2})
         self.assertLessEqual((self.e.store.root / "WowfAskSlot005" / "Data.lua").stat().st_size, DATA_MAX_BYTES)
 
+    def test_hello_addon_build(self):
+        """HELLO 의 bld(애드온 빌드 리비전, 7자 16진)가 /api/state 의 game.addon_build 로 보인다. 형식이 아니면 None."""
+        self.e.frame("HELLO", build="71139", slots="64", caps="wp1;owm1;sq1;un1", bld="ea365fe")
+        self.e.svc.poll_once()
+        self.assertEqual(self.e.svc.state()["game"]["addon_build"], "ea365fe")
+        self.e.frame("HELLO", build="71139", slots="64", caps="wp1", bld="<bad>")
+        self.e.svc.poll_once()
+        self.assertIsNone(self.e.svc.state()["game"]["addon_build"])
+
     def test_hello_caps_and_map_names(self):
         self.e.frame("HELLO", build="71139", slots="64", caps="wp1;owm1;sq0;un1")   # 값 안 ; 는 %3B
         self.e.svc.poll_once()

@@ -8209,6 +8209,39 @@ def toc_version():
     return None
 
 
+def sc_build_info():
+    print("[build_info] 빌드 리비전: BuildInfo.lua 최신(--check), TOC 적재 순서, A.BUILD 7자, 정보 탭 표시, HELLO bld, 코드 한 글자 변경 시 --check 실패")
+    import subprocess
+    gen = os.path.abspath(os.path.join(ADDON, "..", "..", "tools", "gen_build_info.py"))
+    r = subprocess.run([sys.executable, "-X", "utf8", gen, "--check"], capture_output=True, text=True, encoding="utf-8")
+    check("build_info: gen_build_info.py --check 통과(애드온 코드를 바꾸면 다시 만든다)", r.returncode == 0, r.stderr.strip()[:200])
+    toc = [ln.strip() for ln in open(os.path.join(ADDON, "WowfAsk.toc"), encoding="utf-8").read().splitlines()]
+    check("build_info: TOC 에서 Core\\BuildInfo.lua 가 Core.lua 다음, 설정 화면(UI\\InfoTab.lua)과 HELLO(Query\\Query.lua)보다 앞",
+          toc.index("Core\\Core.lua") < toc.index("Core\\BuildInfo.lua") < min(toc.index("Query\\Query.lua"), toc.index("UI\\InfoTab.lua")))
+    m = new_mock("build_info", Backend())
+    boot(m)
+    a = A(m)
+    bid = U(a.BUILD)
+    check("build_info: A.BUILD 는 소문자 16진 7자", re.fullmatch(r"[0-9a-f]{7}", bid or "") is not None, bid)
+    h = frames(m, "HELLO")[0]["fields"]
+    check("build_info: HELLO 에 bld = A.BUILD (caps 와 별도 필드)", h.get("bld") == bid and "bld" not in h.get("caps", ""), str(h))
+    m.slash("설정 정보")
+    iv = info_vals(a.ui)
+    check("build_info: 설정 > 정보 탭 버전 줄 '0.0.1 · 빌드 <7자>'", iv["version"][3] == U(a.VERSION) + " · 빌드 " + bid, str(iv.get("version")))
+    common("build_info", m)
+    # 변이: 애드온 코드 한 글자를 바꾼 사본은 --check 가 실패한다
+    tmp = os.path.join(ROOT, "build_info_copy")
+    shutil.rmtree(tmp, ignore_errors=True)
+    shutil.copytree(ADDON, tmp, ignore=shutil.ignore_patterns("tests", "__pycache__", "Fonts", "Media"))
+    rr = subprocess.run([sys.executable, "-X", "utf8", gen, "--check", "--root", tmp], capture_output=True, text=True, encoding="utf-8")
+    p = os.path.join(tmp, "UI", "InfoTab.lua")
+    with open(p, "a", encoding="utf-8", newline="\n") as f:
+        f.write("-- x\n")
+    r2 = subprocess.run([sys.executable, "-X", "utf8", gen, "--check", "--root", tmp], capture_output=True, text=True, encoding="utf-8")
+    check("build_info: 변이(Lua 한 글자 추가) 전 사본은 통과, 추가 뒤 --check 실패", rr.returncode == 0 and r2.returncode == 1, (rr.stderr, r2.stderr))
+    shutil.rmtree(tmp, ignore_errors=True)
+
+
 def sc_info_guide():
     print("[info_guide] 설정 > 정보 탭과 기본 탭의 서비스 연결: 탭 6개와 폭, 슬래시, 정보 값과 복사용 입력칸, 연결 상태(경로는 보이지 않음), 설치 방법 버튼과 주소 입력칸, 오류 대체")
     m = theme_mock("info_guide", "Human", "Alliance")
@@ -8254,8 +8287,9 @@ def sc_info_guide():
     check("info_guide: 정보 탭 줄 5개(이름, 버전, 개발자, GitHub, CurseForge), 설정 창 안에서 위에서 아래로 겹치지 않음",
           [U(r.key) for r in rows] == ["name", "version", "developer", "repo", "curse"]
           and all(-rows[i].text._points[5] < -rows[i + 1].text._points[5] for i in range(4)), str([r.text._points for r in rows]))
-    check("info_guide: 이름 = A.INFO.name, 버전 = A.VERSION = TOC ## Version, 개발자 = A.INFO.developer('@' 포함)",
-          iv["name"][3] == U(I.name) and iv["name"][2] and iv["version"][3] == U(a.VERSION) == toc_version() and "@" in U(I.developer) and iv["developer"][:2] == (True, U(I.developer)), str(iv))
+    check("info_guide: 이름 = A.INFO.name, 버전 줄 = 'A.VERSION(= TOC ## Version) · 빌드 A.BUILD', 개발자 = A.INFO.developer('@' 포함)",
+          iv["name"][3] == U(I.name) and iv["name"][2] and iv["version"][3] == U(a.VERSION) + " · 빌드 " + U(a.BUILD)
+          and U(a.VERSION) == toc_version() and "@" in U(I.developer) and iv["developer"][:2] == (True, U(I.developer)), str(iv))
     check("info_guide: 기본값 = 저장소 주소(https://github.com/whyjp/wow-ask)는 복사용 입력칸(글자 숨김), CurseForge 는 아직 없어 입력칸 없이 '아직 없음' 글자",
           U(I.repoUrl) == "https://github.com/whyjp/wow-ask" and U(I.curseUrl) == ""
           and iv["repo"][:3] == (True, "https://github.com/whyjp/wow-ask", False) and iv["curse"][0] is False and iv["curse"][2:] == (True, "아직 없음"), str(iv))
@@ -9171,7 +9205,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
              ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules), ("dev_isolation", sc_dev_isolation),
              ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard),
-             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step), ("license_tab", sc_license_tab), ("quest_picker", sc_quest_picker), ("quest_tag", sc_quest_tag), ("info_guide", sc_info_guide)]
+             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step), ("license_tab", sc_license_tab), ("quest_picker", sc_quest_picker), ("quest_tag", sc_quest_tag), ("info_guide", sc_info_guide), ("build_info", sc_build_info)]
 
 
 def main():

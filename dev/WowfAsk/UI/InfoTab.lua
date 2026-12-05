@@ -1,4 +1,4 @@
--- WowfAsk UI/InfoTab: 설정 창의 정보 탭 본문(읽기 전용). 항목: 이름, 버전, 개발자, GitHub 저장소, CurseForge. 값은 Core/Info.lua(A.INFO)와 A.VERSION 에서 온다.
+-- WowfAsk UI/InfoTab: 설정 창의 정보 탭 본문(읽기 전용). 항목: 이름, 버전(빌드 리비전 포함), 개발자, GitHub 저장소, CurseForge. 값은 Core/Info.lua(A.INFO), A.VERSION, A.BUILD(Core/BuildInfo.lua, 생성)에서 온다.
 -- 게임 안에서는 링크를 열 수 없으므로 이메일과 주소는 읽기 전용 입력칸에 넣어 눌러서 Ctrl+C 로 복사하게 한다(K.lockEdit, 라이선스 탭과 같은 부품).
 -- 주소가 없으면(http 로 시작하지 않으면) 입력칸 대신 글자만 보인다: 저장소는 '준비 중', CurseForge 는 '아직 없음'.
 -- 설정 창이 만든 본문 프레임(parent)에 채우고 내용 높이(닫기 줄 제외)를 돌려준다. 가림막, ESC, 닫기 버튼은 설정 창이 맡는다.
@@ -28,7 +28,11 @@ local ROWS = {
 local function valueOf(key)
   local I = A.INFO or {}
   if key == "name" then return I.name or "" end
-  if key == "version" then return tostring(A.VERSION or "") end
+  if key == "version" then   -- 예: 0.0.1 · 빌드 a1b2c3d (지금 로드된 애드온 코드의 빌드 리비전)
+    local v = tostring(A.VERSION or "")
+    if type(A.BUILD) == "string" and A.BUILD ~= "" then v = v .. " · 빌드 " .. A.BUILD end
+    return v
+  end
   if key == "developer" then return I.developer or "" end
   if key == "repo" then return I.repoUrl or "" end
   if key == "curse" then return I.curseUrl or "" end

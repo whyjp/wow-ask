@@ -189,6 +189,7 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
 |---|---|
 | `WowfAsk.toc` | Interface 16001, `SavedVariables: WowfAskDB`, 모든 파일 선언 |
 | `Core/Core.lua` | 안전 접근, 시계, 이스케이프, `Emit`(WFA 프레임), `Pump`(14×3900), 타이머(C_Timer, 없으면 OnUpdate) |
+| `Core/BuildInfo.lua` | **생성 파일**(`python -X utf8 tools/gen_build_info.py`, 검사 `--check`). `A.BUILD` = TOC 와 적재 파일 내용 해시 앞 7자. 설정 > 정보 탭 버전 줄(`0.0.1 · 빌드 a1b2c3d`)과 HELLO `bld` 필드. 애드온 코드를 바꾸면 다시 만든다 |
 | `Core/Theme.lua` | **신규(TOC 추가 → 게임 재시작 필요)**. 색 표 한 곳(진영 기본 2 + 종족 강조 + 의미 색), 종족·진영 선택 규칙, 변경 알림(`A.Theme`) |
 | `Core/Meta.lua` | 질의 수집(`CollectQuery`), Q 필드 생성, 3500바이트 맞추기(`FitQuery`), 한국어 미리보기 |
 | `Core/Info.lua` | **신규(TOC 추가 → 게임 재시작 필요)**. 정보 탭 값 `A.INFO`(이름, 개발자, 저장소·CurseForge 주소, 기본 탭 `설치 방법` 버튼의 랜딩 페이지 주소 `landingUrl`)와 데이터 안내 `A.PRIVACY_NOTE`. 값을 바꿀 때 고치는 곳 |
