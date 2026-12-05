@@ -99,6 +99,28 @@
   - `--mutate svc`(ds/dx 제거): 3/7
   - `--mutate addon`(NoteSource 무효): 3/7
 
+### 4.0.1 슬롯 기록 경로와 두 번째 누락
+
+인게임 두 번째 점검(애드온 빌드 `ea365fe` 일치)에서도 자료 줄이 없었다.
+
+| 슬롯 레코드를 쓰는 곳 | refs | 보강·출처 |
+|---|---|---|
+| `_on_lines`(러너가 답 줄을 먼저 보낼 때, ask 기본 경로) | 있음 | 이전: 게임용 필터만, 보강 없음 → 수정: `_slot_refs` |
+| `_finish`(최종 결과, 캐시 적중, 확인된 사실 폴백) | 있음 | `_slot_refs` |
+| `_answer`→`_write_part`/`_finish` 누적 답(`--fast-answer`) | 있음 | 이전: 필터만 → 수정: `_slot_refs` |
+| `_write_progress_record`(진행 `factrefs`) | 있음 | `_slot_refs` |
+| `_write_calls`(게임 API 호출 요청), 수집 채널 | 없음 | 해당 없음 |
+
+- 원인: ask 질의에서 게임이 읽는 것은 `_on_lines` 가 먼저 쓴 최종 ok 레코드다. 최종 결과의 줄이 같으면 `_finish` 는 슬롯을 다시 쓰지 않는다. 그런데 이 경로가 `_addon_fields` 를 거치지 않아 `lk/ds/dx/st/alt` 가 없었다.
+- 이전 시험이 놓친 이유: `test_addon_fields` 와 첫 종단 시험은 `_finish` 경로(on_lines 를 쓰지 않는 가짜 러너)나 `_finalize` 결과를 직접 봤다.
+- 수정: 슬롯 refs 를 만드는 한 지점 `_slot_refs`(게임용 필터 + `_addon_fields`)를 모든 경로가 부른다.
+- 종단 시험 `e2e_source_line.py` 는 이제 Q 프레임 → 러너 도구 결과 이벤트(실제 `local_mcp` 본문) → `on_lines` → 슬롯 `Data.lua` 를 lupa 로 읽어 애드온 모의에 넣는다.
+  - 결과: 7/7
+  - 수정 전 서비스 코드: 3/7(인게임과 같은 툴팁·메타 누락)
+  - `--mutate finish`(on_lines 없는 경로): 7/7
+  - `--mutate svc`·`addon`: 3/7
+- 진단: 환경 변수 `WASK_REFS_LOG=1` 로 서비스를 띄우면 슬롯에 싣기 직전 refs 요약(필드 유무와 길이)이 로그에 한 줄씩 남는다.
+
 ### 4.1 시험 수
 
 | 시험 | 기준 | 브랜치 |
