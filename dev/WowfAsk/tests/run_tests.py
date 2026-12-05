@@ -6784,7 +6784,7 @@ def sc_persona_tab():
     # 설정을 닫았다 열어도 칸이 거울과 같다
     m.slash("설정")
     m.slash("설정 페르소나")
-    check("persona_tab: 다시 열어도 같은 입력 화면(위젯 중복 없음)", m.g.rawequal(u.personaName, nm) and len(lua_list(u.setTabs)) == 5)
+    check("persona_tab: 다시 열어도 같은 입력 화면(위젯 중복 없음)", m.g.rawequal(u.personaName, nm) and len(lua_list(u.setTabs)) == 7)
     # 질문 없이 60초가 지나도 '서버에 저장됨'이 되지 않는다(확인은 서버 답 레코드로만)
     nm.SetText(nm, L("동료"))
     st.SetText(st, L("밝게"))
@@ -6894,7 +6894,7 @@ def tab_visible(u):
 
 
 def sc_settings_tabs():
-    print("[settings_tabs] 설정 창 탭 5개: 생성, 전환(표시/숨김), 연동 내용 보존, 페르소나 연결 구멍, 기억 탭과 기억 버튼, 라이선스 탭 연결, 슬래시 탭 지정, 높이, 재칠, 기본 탭 구역 목록")
+    print("[settings_tabs] 설정 창 탭 7개: 생성, 전환(표시/숨김), 연동 내용 보존, 페르소나 연결 구멍, 기억 탭과 기억 버튼, 라이선스 탭 연결, 슬래시 탭 지정, 높이, 재칠, 기본 탭 구역 목록")
     data = json.load(open(RACE_JSON, encoding="utf-8"))
     m = theme_mock("set_tabs", "Human", "Alliance")
     m.slash("")
@@ -6904,10 +6904,10 @@ def sc_settings_tabs():
           and m.g.WowfAskMemoryButton is None and not [f for f in lua_list(m.mock.frames) if f._type == "Button" and f._text == "기억"], str([f._name for f in lua_list(m.mock.frames) if f._type == "Button" and f._text == "기억"]))
     m.slash("설정")
     tabs = lua_list(u.setTabs)
-    check("settings_tabs: 탭 5개 기본, 페르소나, 연동, 기억, 라이선스 (id basic, persona, integrations, memory, license)",
-          [U(t.label) for t in tabs] == ["기본", "페르소나", "연동", "기억", "라이선스"] and tab_ids(u) == ["basic", "persona", "integrations", "memory", "license"])
+    check("settings_tabs: 탭 7개 기본, 페르소나, 연동, 기억, 라이선스, 정보, 설치 (id basic, persona, integrations, memory, license, info, guide)",
+          [U(t.label) for t in tabs] == ["기본", "페르소나", "연동", "기억", "라이선스", "정보", "설치"] and tab_ids(u) == ["basic", "persona", "integrations", "memory", "license", "info", "guide"])
     check("settings_tabs: 처음엔 기본 탭만 보인다, 선택한 탭 버튼은 대괄호", u.setTab == "basic" and tab_visible(u) == ["basic"]
-          and [text(t.btn) for t in tabs] == ["[기본]", "페르소나", "연동", "기억", "라이선스"], str([text(t.btn) for t in tabs]))
+          and [text(t.btn) for t in tabs] == ["[기본]", "페르소나", "연동", "기억", "라이선스", "정보", "설치"], str([text(t.btn) for t in tabs]))
     # 설정 창 안의 문구: "설정 >" 접두와 "화면" 표기가 없고 구역 제목은 테마 / 글꼴 / 연동 / 페르소나
     def under_settings(o):
         while o is not None:
@@ -7806,6 +7806,249 @@ def sc_msg_id():
     common("msg_id_reload", m2)
 
 
+# ---------------------------------------------------------------------------- 설정 > 정보 탭, 설치 탭 (UI/InfoTab.lua, UI/GuideTab.lua, docs/11 40절)
+FAKE_INSTALL, FAKE_DB = "C:/fake/wask", "C:/fake/wask/data/db/local.sqlite"   # 합성 경로(실제 PC 경로를 시험에 쓰지 않는다)
+
+
+def info_vals(u):
+    """정보 탭 줄 -> {key: (입력칸 보임, 입력칸 글, 글자 보임, 글자)}"""
+    out = {}
+    for r in lua_list(u.infoRows):
+        out[U(r.key)] = (r.edit is not None and r.edit._shown is True, U(r.edit._text) if r.edit is not None else None,
+                         r.text._shown is True, text(r.text))
+    return out
+
+
+def guide_rows(u):
+    return [(text(r.title), text(r.tag), text(r.desc), r.edit._shown is True, U(r.edit._text) if r.edit._shown else None)
+            for r in lua_list(u.guideRows) if r.frame._shown]
+
+
+def toc_version():
+    for ln in open(os.path.join(ADDON, "WowfAsk.toc"), encoding="utf-8").read().splitlines():
+        if ln.startswith("## Version:"):
+            return ln.split(":", 1)[1].strip()
+    return None
+
+
+def sc_info_guide():
+    print("[info_guide] 설정 > 정보, 설치 탭: 탭 7개와 폭, 슬래시, 정보 값과 복사용 입력칸, 설치 단계(준비 중 구분), 연결 상태와 경로(메모리에만), 오류 대체")
+    m = theme_mock("info_guide", "Human", "Alliance")
+    m.slash("")
+    u, a = A(m).ui, A(m)
+    m.slash("설정")
+    tabs = lua_list(u.setTabs)
+    # (a) 탭 7개와 폭
+    check("info_guide: 탭 7개, 새 탭은 정보(info)와 설치(guide)", len(tabs) == 7 and [U(t.label) for t in tabs][5:] == ["정보", "설치"] and tab_ids(u)[5:] == ["info", "guide"], str(tab_ids(u)))
+    edges = [(t.btn._point[4], t.btn._point[4] + t.btn._w) for t in tabs]
+    check("info_guide: 탭 버튼 7개가 한 줄, 창 폭 540 안(오른쪽 여백 12)에 겹침 없이 들어간다", len(set(t.btn._point[5] for t in tabs)) == 1 and edges[0][0] >= 0 and edges[-1][1] <= u.setW - 12
+          and all(edges[i][1] <= edges[i + 1][0] for i in range(6)) and u.setTabMark._w == tabs[0].btn._w, str(edges))
+    wide = []
+    for font in ("game", "wask"):
+        m.slash("font " + font)
+        for t in tabs:
+            a.SelectSettingsTab(t.id)
+            if btn_text_w(t.btn) + 8 > t.btn._w:   # 대괄호 포함(선택 상태) 글자 폭 + 좌우 여유 8
+                wide.append((font, U(t.id), round(btn_text_w(t.btn)), t.btn._w))
+    check("info_guide: 모든 탭 버튼의 글자(선택 상태 대괄호 포함)가 버튼 폭 안(좌우 여유 8, 두 글꼴 선택)", not wide, str(wide))
+    m.slash("font game")
+    mark_x = lambda: u.setTabMark._point[4]
+    a.SelectSettingsTab("guide")
+    check("info_guide: 선택 표시 줄이 설치(일곱째) 탭 버튼 아래", mark_x() == tabs[6].btn._point[4] and u.setTab == "guide" and tab_visible(u) == ["guide"], str((mark_x(), tabs[6].btn._point)))
+    a.SelectSettingsTab("basic")
+    # (b) 슬래시: 정보, 설치, 별칭, 같은 탭이면 닫음, 알 수 없는 탭 안내
+    u.settings.Hide(u.settings)
+    m.slash("설정 정보")
+    c1 = u.setTab == "info" and u.settings._shown is True and tab_visible(u) == ["info"] and text(tabs[5].btn) == "[정보]"
+    m.slash("설정 정보")
+    c2 = u.settings._shown is False
+    m.slash("설정 설치")
+    c3 = u.setTab == "guide" and u.settings._shown is True and text(tabs[6].btn) == "[설치]"
+    m.slash("설정 info")
+    c4 = u.setTab == "info"
+    m.slash("설정 install")
+    c5 = u.setTab == "guide"
+    m.slash("설정 가이드")
+    c6 = u.setTab == "guide" and u.settings._shown is False
+    m.slash("설정 guide")
+    c7 = u.setTab == "guide" and u.settings._shown is True
+    m.slash("설정 없는탭")
+    check("info_guide: /wfa 설정 정보, 설치(별칭 info, install, guide, 가이드)로 열리고 같은 탭이면 닫음, 알 수 없는 탭 안내에 정보와 설치가 들어간다",
+          c1 and c2 and c3 and c4 and c5 and c6 and c7 and "정보, 설치" in m.chat[-1], str((c1, c2, c3, c4, c5, c6, c7, m.chat[-1])))
+    # (c) 정보 탭 값
+    m.slash("설정 정보")
+    I = a.INFO
+    rows = lua_list(u.infoRows)
+    iv = info_vals(u)
+    check("info_guide: 정보 탭 줄 5개(이름, 버전, 개발자, GitHub, CurseForge), 설정 창 안에서 위에서 아래로 겹치지 않음",
+          [U(r.key) for r in rows] == ["name", "version", "developer", "repo", "curse"]
+          and all(-rows[i].text._points[5] < -rows[i + 1].text._points[5] for i in range(4)), str([r.text._points for r in rows]))
+    check("info_guide: 이름 = A.INFO.name, 버전 = A.VERSION = TOC ## Version, 개발자 = A.INFO.developer('@' 포함)",
+          iv["name"][3] == U(I.name) and iv["name"][2] and iv["version"][3] == U(a.VERSION) == toc_version() and "@" in U(I.developer) and iv["developer"][:2] == (True, U(I.developer)), str(iv))
+    check("info_guide: 주소가 없으면(저장소, CurseForge) 입력칸 없이 '준비 중' 글자", iv["repo"][0] is False and iv["repo"][2:] == (True, "준비 중") and iv["curse"][0] is False and iv["curse"][2:] == (True, "준비 중"), str(iv))
+    eb = rows[2].edit
+    eb.SetText(eb, L("고쳐 봄"))
+    n0 = eb._highlighted or 0
+    eb._scripts.OnEditFocusGained(eb)
+    eb._scripts.OnEscapePressed(eb)
+    check("info_guide: 개발자 입력칸은 읽기 전용(고쳐도 되돌아감), 포커스를 받으면 전체 선택, ESC 로 포커스 해제", U(eb._text) == U(I.developer) and (eb._highlighted or 0) == n0 + 1 and eb._focus is False, U(eb._text))
+    m.lua.execute(L("WowfAsk.INFO.repoUrl = 'https://example.invalid/wow-ask'; WowfAsk.INFO.curseUrl = 'https://example.invalid/curse'"))
+    u.refreshInfoTab()
+    iv2 = info_vals(u)
+    reb = rows[3].edit
+    reb.SetText(reb, L("고쳐 봄"))
+    check("info_guide: 주소(http)가 있으면 복사용 읽기 전용 입력칸으로 보이고 '준비 중' 글자는 사라진다",
+          iv2["repo"][:2] == (True, "https://example.invalid/wow-ask") and iv2["repo"][2] is False and iv2["curse"][:2] == (True, "https://example.invalid/curse") and U(reb._text) == "https://example.invalid/wow-ask", str(iv2))
+    m.lua.execute(L("WowfAsk.INFO.repoUrl = ''; WowfAsk.INFO.curseUrl = ''"))
+    u.refreshInfoTab()
+    check("info_guide: 주소를 다시 비우면 '준비 중'으로 돌아간다", info_vals(u)["repo"][2:] == (True, "준비 중"))
+    # (d) 설치 탭
+    steps = lua_list(a.GUIDE_STEPS)
+    cards = lua_list(a.GuideCards())
+    m.slash("설정 설치")
+    check("info_guide: 설치 탭 카드 = 상태 3칸 + 단계 %d칸, 한 번에 4칸, 첫 쪽 위치 1-4 / %d" % (len(steps), len(steps) + 3),
+          len(cards) == len(steps) + 3 and len(lua_list(u.guideRows)) == 4 and text(u.guidePos) == f"1-4 / {len(steps) + 3}" and u.guidePrev._enabled is False and u.guideNext._enabled is not False, text(u.guidePos))
+    g1 = guide_rows(u)
+    check("info_guide: 맨 위 세 칸은 서비스 연결 상태, 설치 경로, DB 경로(연결 전: 확인 중, 경로는 '서비스 연결 후 표시됩니다', 입력칸 없음)",
+          [x[0] for x in g1[:3]] == ["서비스 연결 상태", "설치 경로", "DB 경로"] and g1[0][1] == "확인 중" and g1[1][2] == "서비스 연결 후 표시됩니다." and g1[2][2] == "서비스 연결 후 표시됩니다."
+          and not g1[1][3] and not g1[2][3], str(g1[:3]))
+    seen = list(g1)
+    for _ in range(4):
+        u.guideNext.Click(u.guideNext)
+        seen += [x for x in guide_rows(u) if x not in seen]
+    check("info_guide: 다음 버튼으로 끝까지 가면 모든 카드가 순서대로 나오고 끝에서 다음 버튼 꺼짐", [x[0] for x in seen] == [U(c.title) for c in cards] and u.guideNext._enabled is False and text(u.guidePos).endswith(f"/ {len(cards)}"), str([x[0] for x in seen]))
+    by_title = {x[0]: x for x in seen}
+    soon = [s for s in steps if U(s.state) == "soon"]
+    now = [s for s in steps if U(s.state) == "now"]
+    check("info_guide: 준비 중 단계는 태그 '준비 중'이고 명령 입력칸이 없고, 지금 가능한 단계는 태그 '지금 가능'이고 명령 입력칸이 있다",
+          len(soon) == 3 and all(by_title[U(s.title)][1] == "준비 중" and not by_title[U(s.title)][3] and s.cmd is None for s in soon)
+          and len(now) == 8 and all(by_title[U(s.title)][1] == "지금 가능" and by_title[U(s.title)][3] and by_title[U(s.title)][4] == U(s.cmd) for s in now), str([(x[0], x[1], x[3]) for x in seen]))
+    cmds = {U(s.id): U(s.cmd) for s in now}
+    check("info_guide: uv 설치 명령은 uv 공식 문서(docs.astral.sh/uv/getting-started/installation)의 원문, winget 대안도 원문(공백 두 칸 포함)",
+          cmds["uv"] == 'powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"' and cmds["uv-winget"] == "winget install --id=astral-sh.uv  -e", str((cmds["uv"], cmds["uv-winget"])))
+    check("info_guide: claude 설치와 로그인 명령은 Claude Code 공식 설치 문서(code.claude.com/docs/en/setup)의 원문", cmds["claude"] == "irm https://claude.ai/install.ps1 | iex" and cmds["claude-login"] == "claude", str(cmds))
+    run_cmd = cmds["run"]
+    check("info_guide: 지금 되는 방법(슬롯, DB, 연결, 실행)은 README 의 현재 명령과 같고 존재하지 않는 명령(uv tool, wask)을 명령 칸에 쓰지 않는다",
+          cmds["slots"] == "python -X utf8 tools\\wowf_ask\\slots.py init" and cmds["db"] == "python -X utf8 tools\\wowf_db\\build.py build" and "tools\\wowf_ask\\install.ps1" in cmds["link"]
+          and run_cmd.startswith("python -X utf8 tools\\wowf_ask\\service.py --game-root") and not any(("uv tool" in c or re.search(r"\bwask\b", c)) for c in cmds.values()), str(cmds))
+    readme = open(os.path.join(REPO_ROOT, "README.md"), encoding="utf-8").read()
+    check("info_guide: 지금 되는 명령은 README.md 에 같은 문장으로 있다", all(c.replace("\\\\", "\\") in readme for c in (cmds["slots"], cmds["db"])) and "tools\\wowf_ask\\install.ps1" in readme and "tools\\wowf_ask\\service.py --game-root" in readme)
+    sc = by_title["바탕화면 바로가기 (권장)"]
+    check("info_guide: 바탕화면 바로가기는 권장 문구와 '준비 중'(바로가기 설치는 wask install 이 맡을 예정)", sc[1] == "준비 중" and "바탕화면" in sc[2] and "wask install" in sc[2], str(sc))
+    # 글자 폭: 제목은 한 줄, 설명은 두 줄 이내(mock 근사)
+    over = []
+    for font in ("game", "wask"):
+        m.slash("font " + font)
+        for off in range(0, len(cards) - 3):
+            u.guideOffset = off
+            u.refreshGuideTab()
+            for r in lua_list(u.guideRows):
+                if r.frame._shown and (r.title.GetStringWidth(r.title) > r.title._w or r.desc.GetStringWidth(r.desc) > 2 * r.desc._w or r.tag.GetStringWidth(r.tag) > r.tag._w):
+                    over.append((font, off, text(r.title), round(r.desc.GetStringWidth(r.desc))))
+    m.slash("font game")
+    check("info_guide: 설치 탭 모든 카드의 제목과 태그는 한 줄 폭 안, 설명은 두 줄 이내(두 글꼴 선택)", not over, str(over[:3]))
+    gt = tabs[6]
+    check("info_guide: 설치 탭 본문 높이가 최소 창에 들어간다(64 + 36 + 본문 <= 520)", 64 + 36 + gt.h <= a.MIN_H and u.setH == 36 + gt.h and tabs[5].h + 100 <= a.MIN_H, str((gt.h, tabs[5].h)))
+    bot = [(-r.frame._point[5], -r.frame._point[5] + r.frame._h) for r in lua_list(u.guideRows)]
+    check("info_guide: 카드 4칸이 위에서 아래로 겹치지 않고 닫기 줄(36) 위", all(bot[i][1] <= bot[i + 1][0] for i in range(3)) and bot[-1][1] <= gt.h - 36, str((bot, gt.h)))
+    u.guideOffset = 0
+    r0 = lua_list(u.guideRows)[0].frame
+    r0._scripts.OnMouseWheel(r0, -1)
+    w1 = u.guideOffset
+    for _ in range(40):
+        r0._scripts.OnMouseWheel(r0, -1)
+    w2 = u.guideOffset
+    for _ in range(40):
+        u.guideBody._scripts.OnMouseWheel(u.guideBody, 1)
+    check("info_guide: 휠은 한 칸씩, 처음과 끝에서 멈춘다", w1 == 1 and w2 == len(cards) - 4 and u.guideOffset == 0, str((w1, w2, u.guideOffset)))
+    check("info_guide: 층 표 일치", not z_table_errors(m), str(z_table_errors(m)[:3]))
+    # (g) 연결 상태와 경로: 서비스가 슬롯 레코드에 실어 보낸 값, 메모리에만
+    mc = theme_mock("info_guide_conn", "Human", "Alliance")
+    mc.slash("설정 설치")
+    uc, ac = A(mc).ui, A(mc)
+    check("info_guide: 처음엔 연결 상태 '확인 중'(A.ServiceConn = checking)", U(ac.ServiceConn()[0]) == "checking" and guide_rows(uc)[0][1] == "확인 중")
+    mc.lua.execute(L("WowfAsk.NoteService({ status = 'ok', qid = 'x', ipath = '%s', dbpath = '%s' })" % (FAKE_INSTALL, FAKE_DB)))
+    uc.refreshGuideTab()
+    gc = guide_rows(uc)
+    ebs = lua_list(uc.guideRows)
+    pe = ebs[1].edit
+    pe.SetText(pe, L("고쳐 봄"))
+    check("info_guide: 서비스 레코드를 읽으면 '연결됨', 설치 경로와 DB 경로가 읽기 전용 복사용 입력칸에 보인다(제거할 때 지울 곳 안내)",
+          gc[0][1] == "연결됨" and gc[1][3] and gc[1][4] == FAKE_INSTALL and gc[2][3] and gc[2][4] == FAKE_DB and "제거할 때 지울" in gc[1][2] and "제거할 때 지울" in gc[2][2] and U(pe._text) == FAKE_INSTALL and pe._max == 400, str(gc[:3]))
+    check("info_guide: 경로는 SavedVariables(WowfAskDB)에 저장되지 않는다(메모리에만)", "fake/wask" not in json.dumps(mc.to_py(mc.g.WowfAskDB), ensure_ascii=False, default=str) and "fake/wask" not in sv_source(mc))
+    mc.lua.execute(L("WowfAsk.state.svc = nil; WowfAsk.state.svcFail = nil; WowfAsk.NoteService({ status = 'ok', qid = 'y' })"))
+    uc.refreshGuideTab()
+    gc2 = guide_rows(uc)
+    check("info_guide: 경로 필드가 없는 구버전 서비스에 연결되면 '연결됨' + 경로 칸에 '서비스를 갱신하면 표시됩니다.' 안내, 입력칸 없음",
+          gc2[0][1] == "연결됨" and gc2[1][2] == "서비스를 갱신하면 표시됩니다." and not gc2[1][3] and not gc2[2][3], str(gc2[:3]))
+    mc.lua.execute(L("WowfAsk.state.svc = nil; WowfAsk.NoteService({ status = 'ok', qid = 'z', ipath = '%s' })" % FAKE_INSTALL))
+    uc.refreshGuideTab()
+    gc3 = guide_rows(uc)
+    check("info_guide: 설치 경로만 오고 DB 경로가 없으면(서비스가 연 DB 없음) DB 칸에 안내, 입력칸 없음", gc3[1][3] and gc3[1][4] == FAKE_INSTALL and not gc3[2][3] and "로컬 DB" in gc3[2][2], str(gc3[:3]))
+    mc.lua.execute(L("WowfAsk.state.svc = nil; WowfAsk.NoteService({ status = 'ok', qid = 'z', ipath = string.rep('a', 401) })"))
+    check("info_guide: 400자를 넘는 경로와 제어문자가 든 경로는 버린다", U(ac.ServiceConn()[0]) == "connected" and ac.state.svc.ipath is None)
+    mc.lua.execute(L("WowfAsk.NoteService({ status = 'ok', qid = 'z', ipath = 'C:/a\\nb' })"))
+    check("info_guide: 줄바꿈이 든 경로도 버린다", ac.state.svc.ipath is None)
+    common("info_guide_conn", mc)
+    # 질의 경로: 응답이 오면 연결됨 + 경로, 무활동 25초로 끝나면 연결 안 됨, 다시 응답이 오면 연결됨
+    be = Backend(modes={"hunt": {"delay": 1.0, "extra": {"ipath": FAKE_INSTALL, "dbpath": FAKE_DB}}, "growth": {"none": True}})
+    mq = new_mock("info_guide_q", be)
+    boot(mq)
+    rpc_off(mq)
+    mq.slash("")
+    ask_click(mq, "hunt")
+    wait_idle(mq, 120)
+    mq.slash("설정 설치")
+    uq = A(mq).ui
+    gq = guide_rows(uq)
+    check("info_guide: 질문에 서비스가 답하면(레코드에 ipath, dbpath) 설치 탭이 '연결됨'과 두 경로를 보인다", gq[0][1] == "연결됨" and gq[1][4] == FAKE_INSTALL and gq[2][4] == FAKE_DB, str(gq[:3]))
+    ask_click(mq, "growth")
+    wait_idle(mq, 120)
+    uq.refreshGuideTab()
+    gq2 = guide_rows(uq)
+    check("info_guide: 다음 질문이 응답 없이 끝나면(무활동 25초) '연결 안 됨'과 경로 숨김", gq2[0][1] == "연결 안 됨" and not gq2[1][3] and not gq2[2][3] and gq2[1][2] == "서비스 연결 후 표시됩니다.", str(gq2[:3]))
+    be.modes["growth"] = {"delay": 1.0, "extra": {"ipath": FAKE_INSTALL, "dbpath": FAKE_DB}}
+    ask_click(mq, "growth")
+    wait_idle(mq, 120)
+    uq.refreshGuideTab()
+    check("info_guide: 다시 응답이 오면 '연결됨'으로 돌아온다(가장 최근 사건이 이긴다)", guide_rows(uq)[0][1] == "연결됨")
+    # 설치 탭이 열린 채 상태가 바뀌면 저절로 다시 그려진다(새로고침 호출 없이)
+    mq.lua.execute(L("WowfAsk.state.svc = nil; WowfAsk.state.svcFail = nil"))
+    uq.refreshGuideTab()
+    mq.lua.execute(L("WowfAsk.NoteService({ status = 'ok', qid = 'k', ipath = '%s' })" % FAKE_INSTALL))
+    check("info_guide: 설치 탭이 열린 채 서비스가 처음 응답하면 저절로 '연결됨'과 경로로 바뀐다", guide_rows(uq)[0][1] == "연결됨" and guide_rows(uq)[1][4] == FAKE_INSTALL, str(guide_rows(uq)[:2]))
+    check("info_guide: 슬롯 레코드의 경로가 SavedVariables 와 질의 전송 프레임에 새지 않는다", "fake/wask" not in json.dumps(mq.to_py(mq.g.WowfAskDB), ensure_ascii=False, default=str)
+          and not any("fake/wask" in ln for ln in mq.lines), "")
+    common("info_guide_q", mq)
+    # 제목 수집 확인(CP) 응답으로도 연결됨(질문 없이)
+    mp, bep = collect_mock("info_guide_cp", {"status": "idle", "again": 0, "ipath": FAKE_INSTALL, "dbpath": FAKE_DB})
+    mp.advance(20)
+    check("info_guide: 제목 수집 확인(CP)에 서비스가 응답하면 질문 없이도 '연결됨'과 경로", U(A(mp).ServiceConn()[0]) == "connected" and U(A(mp).state.svc.ipath) == FAKE_INSTALL and U(A(mp).state.svc.dbpath) == FAKE_DB, str(bep.cp))
+    # (e) 연결 함수가 없거나 오류면 안내 한 줄, 설정 창 전체는 만들어진다
+    mf = theme_mock("info_guide_fail", "Human", "Alliance")
+    mf.lua.execute(L("WowfAsk.ui.buildInfoTab = function() error('info boom') end; WowfAsk.ui.buildGuideTab = nil"))
+    mf.slash("")
+    mf.slash("설정 정보")
+    uf, af = A(mf).ui, A(mf)
+    tf = lua_list(uf.setTabs)
+    fs_all = [text(f) for f in lua_list(mf.mock.fstrings)]
+    check("info_guide: 정보 탭 연결 함수 오류 + 설치 탭 연결 함수 없음 -> 설정 창은 7개 탭으로 만들어지고 두 탭은 안내 한 줄(높이 120), 오류는 보고(없는 함수는 보고 없음)",
+          uf.settings is not None and len(tf) == 7 and tf[5].h == 120 and tf[6].h == 120 and uf.infoRows is None and any("info boom" in str(U(x)) for x in af.errors.values())
+          and any("정보를 불러오지 못했습니다" in x for x in fs_all) and any("설치 안내를 불러오지 못했습니다" in x for x in fs_all) and uf.setTab == "info" and uf.settings._shown is True, str((len(tf), [t.h for t in tf], list(af.errors.values())[:2])))
+    mf.slash("설정 설치")
+    mf.slash("설정 기본")
+    mf.slash("")
+    check("info_guide: 오류 뒤에도 탭 전환과 새로고침이 동작(다른 탭 영향 없음)", uf.setTab == "basic" and tab_visible(uf) == ["basic"] and not mf.lua_errors, str(mf.lua_errors[:2]))
+    # 종족 색을 바꿔도 동작, ESC 로 닫힘
+    m.slash("설정 설치")
+    m.slash("종족색 노움")
+    esc(m)
+    check("info_guide: 종족 색을 바꿔도 설치 탭이 유지되고 ESC 로 닫힌다", u.setTab == "guide" and u.settings._shown is False and u.memShield._shown is False)
+    check("info_guide: 한국어 문구에 '칩' 없음(새 파일 3개)", all("칩" not in open(os.path.join(ADDON, *f.split("/")), encoding="utf-8").read() for f in ("UI/InfoTab.lua", "UI/GuideTab.lua", "Core/Info.lua")))
+    common("info_guide", m)
+    common("info_guide_cp", mp)
+
+
 LIC_JSON = os.path.join(REPO_ROOT, "tools", "addon_licenses.json")
 
 
@@ -7963,9 +8206,9 @@ def sc_license_tab():
     m.slash("설정 라이선스")
     m.slash("종족색 노움")
     check("license_tab: 종족 색을 바꿔도 목록이 유지되고 오류 없음", text(u.licPos) == f"3-6 / {N}" and tab_visible(u) == ["license"], text(u.licPos))
-    # 5개 탭 버튼이 설정 창 폭 안
+    # 7개 탭 버튼이 설정 창 폭 안
     right_edge = max(-t.btn._point[4] * 0 + t.btn._point[4] + t.btn._w for t in tabs)
-    check("license_tab: 탭 버튼 5개가 창 폭(540) 안에 겹침 없이 들어간다", right_edge <= u.setW and all(tabs[i].btn._point[4] + tabs[i].btn._w <= tabs[i + 1].btn._point[4] for i in range(4)), str(right_edge))
+    check("license_tab: 탭 버튼 7개가 창 폭(540) 안에 겹침 없이 들어간다", right_edge <= u.setW and all(tabs[i].btn._point[4] + tabs[i].btn._w <= tabs[i + 1].btn._point[4] for i in range(6)), str(right_edge))
     check("license_tab: 층 표 일치", not z_table_errors(m), str(z_table_errors(m)[:3]))
     common("license_tab", m)
     # 연결 함수가 오류를 내도 설정 창 전체는 만들어진다: 라이선스 탭만 안내 한 줄, 오류는 보고
@@ -7975,8 +8218,8 @@ def sc_license_tab():
     mf.slash("설정 라이선스")
     uf, af = A(mf).ui, A(mf)
     tabsf = lua_list(uf.setTabs)
-    check("license_tab: BuildLicenseTab 오류 -> 설정 창은 5개 탭으로 만들어지고 라이선스 탭은 안내 한 줄(높이 120), 오류는 A.errors 에 보고, 새로고침도 오류 없음",
-          uf.settings is not None and len(tabsf) == 5 and tabsf[4].h == 120 and uf.licBody is None and any("lic boom" in str(U(x)) for x in af.errors.values())
+    check("license_tab: BuildLicenseTab 오류 -> 설정 창은 7개 탭으로 만들어지고 라이선스 탭은 안내 한 줄(높이 120), 오류는 A.errors 에 보고, 새로고침도 오류 없음",
+          uf.settings is not None and len(tabsf) == 7 and tabsf[4].h == 120 and uf.licBody is None and any("lic boom" in str(U(x)) for x in af.errors.values())
           and any("불러오지 못했습니다" in text(f) for f in lua_list(mf.mock.fstrings)) and uf.setTab == "license" and uf.settings._shown is True, str((len(tabsf), uf.licBody, list(af.errors.values())[:2])))
     mf.slash("설정 기본")
     check("license_tab: 오류 뒤에도 다른 탭 전환과 새로고침이 동작", uf.setTab == "basic" and tab_visible(uf) == ["basic"])
@@ -8003,7 +8246,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
              ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules),
              ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard),
-             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step), ("license_tab", sc_license_tab)]
+             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step), ("license_tab", sc_license_tab), ("info_guide", sc_info_guide)]
 
 
 def main():
