@@ -390,14 +390,14 @@ local function buildInputRow(f)
   U.input = makeFrame("EditBox", "WowfAskInput", f, { "InputBoxTemplate", "BackdropTemplate" }, "controls")
   if U.input then
     call(U.input, "SetAutoFocus", false)
-    call(U.input, "SetMaxLetters", A.TEXT_MAX_CHARS)
+    call(U.input, "SetMaxLetters", A.INPUT_RAW_MAX)   -- 원문 상한(링크 이스케이프 포함). 질문 200자는 A.OnInputTextChanged 가 평문으로 센다
     K.setFont(U.input, FONT, "ChatFontNormal")   -- 글꼴 결정은 Kit 한 곳(와스크 글꼴 -> 게임 글꼴 -> 글꼴 객체)
     call(U.input, "SetScript", "OnEnterPressed", function() A.OnSendClick() end)
     call(U.input, "SetScript", "OnEscapePressed", function(self)
       if qpCall("QuestPickerOpen") then qpCall("CloseQuestPicker"); return end   -- 퀘스트 팝업이 열려 있으면 ESC 한 번에 팝업만 닫는다
       call(self, "ClearFocus")
     end)
-    call(U.input, "SetScript", "OnTextChanged", function() A.RefreshSafe() end)
+    call(U.input, "SetScript", "OnTextChanged", function() A.OnInputTextChanged() end)
   end
   qpCall("BuildQuestButton", f)   -- 입력 칸 왼쪽 `퀘스트` 버튼 (UI/QuestPicker.lua)
   U.send = makeButton(f, "WowfAskSendButton", "전송", 90, ROW_INPUT, "controls")
@@ -634,6 +634,25 @@ function A.InputText()
   return ""
 end
 
+-- 입력줄 글이 바뀔 때마다(타자, 붙여 넣기, SetText): 직전 글과 비교해 깨진 퀘스트 링크를 통째로 지우고 평문 200자 상한을 지킨다(A.InputRepair).
+-- userInput 인자에 기대지 않는다(프로그램이 바꾼 글도 비교하지만, 링크를 깨지 않는 변경은 그대로 둔다). 고쳐 쓰는 SetText 는 다시 들어오지 않게 막는다.
+function A.OnInputTextChanged()
+  if U.inputFixing then return end
+  local cur = A.InputText()
+  if cur ~= (U.inputPrev or "") then
+    local ok, fixed, pos = pcall(A.InputRepair, U.inputPrev or "", cur, A.TEXT_MAX_CHARS)
+    if ok and type(fixed) == "string" then
+      U.inputFixing = true
+      call(U.input, "SetText", fixed)
+      U.inputFixing = false
+      if type(pos) == "number" and pos < A.Utf8Len(fixed) then call(U.input, "SetCursorPosition", pos) end   -- 끝이면 SetText 가 둔 끝 그대로
+      cur = fixed
+    end
+  end
+  U.inputPrev = cur
+  A.RefreshSafe()
+end
+
 function A.Refresh()
   local f = U.frame
   if not f then return end
@@ -650,7 +669,7 @@ function A.Refresh()
   for _, c in ipairs(U.chipOrder or {}) do setEnabled(U.chips[c.key], can) end
   local text = A.InputText()
   setEnabled(U.send, can and A.CleanText(text) ~= "")
-  call(U.count, "SetText", A.Utf8Len(text) .. "/" .. A.TEXT_MAX_CHARS)
+  call(U.count, "SetText", A.InputPlainLen(text) .. "/" .. A.TEXT_MAX_CHARS)   -- 링크는 이름 글자 수로 센다(전송되는 글 기준)
   show(U.recover, left == 0 and not S.busy and not U.ghost)
   A.RefreshMemory()
   A.RefreshThreads()

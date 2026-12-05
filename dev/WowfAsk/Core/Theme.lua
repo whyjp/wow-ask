@@ -32,6 +32,9 @@ T.SEMANTIC = {
   },
   tint = { done = { 0.35, 1, 0.35 } },        -- 완료한 퀘스트 아이콘 틴트(0~1 실수: 본문 인라인 |T 가 정수로 내림해서 쓴다)
   ref = { s = "#71d5ff", i = "#9de89d", q = "#ffd100", g = "#ffa64d", m = "#4fd8c8", boss = "#ff6a5a" },   -- 참조 종류(기술, 아이템, 퀘스트, NPC, 지도)와 보스 NPC
+  -- 퀘스트 난이도 색(내 레벨 대비): 게임 표준 QuestDifficultyColors 와 같은 값(회색 매우 낮음, 초록 낮음, 노랑 비슷함, 주황 높음, 빨강 훨씬 높음).
+  -- 퀘스트 고르기 팝업 줄과 입력줄 퀘스트 링크가 쓴다(UI/QuestPicker.lua). 웹 팔레트(JSON)로는 내보내지 않는다.
+  questDiff = { trivial = "#808080", standard = "#40bf40", difficult = "#ffd100", verydifficult = "#ff8040", impossible = "#ff1a1a" },
 }
 
 ---------------------------------------------------------------------------
