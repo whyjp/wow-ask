@@ -1,16 +1,26 @@
-"""client_wdb.py 시험. 합성 WDB 바이트와 합성 DB만 쓴다(실제 게임 캐시를 읽지 않는다)."""
+"""client_wdb.py 시험. 합성 WDB 바이트와 합성 DB만 쓴다. 실제 캐시 사본 시험(RealCacheTest)만 예외로, 캐시가 있을 때
+읽기 전용으로 돈다(게임 폴더에 쓰지 않는다)."""
+import contextlib
+import io
 import json
+import os
+import shutil
 import sqlite3
 import struct
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+import build as B  # noqa: E402
 import client_wdb as CW  # noqa: E402
+from test_build import fake_fetch, make_lock  # noqa: E402
+
+QUIET = dict(log=lambda *_: None)
 
 
 def record(rid: int, name: str | None, raw: bytes | None = None) -> bytes:
@@ -33,7 +43,17 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(p["build"], 71309)
         self.assertEqual(p["locale"], "koKR")
         self.assertEqual(p["names"], {221471: "야전 지휘관 팔란다르"})
-        self.assertEqual((p["records"], p["invalid"]), (3, 2))          # 한글 없는 이름, 길이 불일치
+        self.assertEqual((p["records"], p["invalid"], p["no_hangul"]), (3, 1, 1))
+
+    def test_name_policy(self):
+        self.assertEqual(CW.name_status("야전 지휘관"), "ok")
+        self.assertEqual(CW.name_status("Guard 가"), "mixed")              # 한글+라틴: 클라이언트 값 그대로, mixed 로 셈
+        self.assertEqual(CW.name_status("Generic Hunter Pet"), "no_hangul")  # 한글 없음: 쓰지 않음(name_ko NULL 유지)
+        for bad in ("경비​병", "경비\u0085병", "경비­병", "경비﻿병", "경비\x07병", "", "   ", "가" * 101, None):
+            self.assertEqual(CW.name_status(bad), "bad", repr(bad))   # Cf(ZWSP, SHY, BOM), C1, C0, 빈 값, 너무 김
+        p = CW.parse_creature_cache(wdb([record(1, "경비​병"), record(2, "Guard 가"), record(3, "MK-II 로봇")]))
+        self.assertEqual(p["names"], {2: "Guard 가", 3: "MK-II 로봇"})
+        self.assertEqual((p["invalid"], p["mixed"]), (1, 2))
 
     def test_header_errors(self):
         with self.assertRaises(CW.WdbError):
@@ -50,13 +70,28 @@ def make_db(path: Path) -> None:
     con.execute("CREATE TABLE names_ko(kind TEXT, id INTEGER, name_ko TEXT, name_en TEXT, in_data INTEGER)")
     con.executemany("INSERT INTO npcs VALUES(?,?,?,?)", [
         (1, None, "Field Captain Palandar", None),        # 빈 칸 → 채움
-        (2, "옛 이름", "Old", "foreverdb@v1"),             # forever-db 값 → 승격
+        (2, "옛 이름", "Old", "foreverdb@v1"),             # forever-db 값 → 승격, 이전 값 보존
         (3, "점박이토끼", "Spotted Rabbit", None),          # QuestieDB l10n → 그대로, 다름으로 셈
         (4, "같은 이름", "Same", "wago:Creature@71139"),     # wago 값과 같음 → 그대로
     ])
-    con.executemany("INSERT INTO names_ko VALUES('npc', ?, ?, ?, 1)", [(1, None, "Field Captain Palandar")])
+    con.executemany("INSERT INTO names_ko VALUES('npc', ?, ?, ?, 1)",
+                    [(1, None, "Field Captain Palandar"), (2, "옛 이름", "Old")])
     con.commit()
     con.close()
+
+
+def dump(db: Path) -> dict:
+    con = sqlite3.connect(db)
+    try:
+        src = "ko_source" if any(r[1] == "ko_source" for r in con.execute("PRAGMA table_info(npcs)")) else "NULL"
+        out = {"npcs": sorted(con.execute(f"SELECT id, name_ko, {src} FROM npcs")),
+               "names_ko": sorted(con.execute("SELECT id, name_ko FROM names_ko"), key=repr), "fills": []}
+        if con.execute("SELECT 1 FROM sqlite_master WHERE name='value_fills'").fetchone():
+            out["fills"] = sorted(con.execute("SELECT row_id, final_value, source FROM value_fills "
+                                              "WHERE policy_id='ko_fill_client_wdb'"))
+        return out
+    finally:
+        con.close()
 
 
 class HarvestApplyTest(unittest.TestCase):
@@ -75,29 +110,33 @@ class HarvestApplyTest(unittest.TestCase):
     def write_cache(self, recs, build=71309):
         (self.root / CW.CACHE_REL).write_bytes(wdb(recs, build))
 
+    def harvest_all(self):
+        self.write_cache([record(1, "야전 지휘관 팔란다르"), record(2, "새 이름"), record(3, "북극 토끼"),
+                          record(4, "같은 이름"), record(99, "없는 NPC")])
+        CW.harvest(self.side, self.root, now="2026-12-05", **QUIET)
+
     def test_harvest_accumulates(self):
         self.write_cache([record(1, "야전 지휘관 팔란다르"), record(2, "새 이름")])
-        r = CW.harvest(self.side, self.root, now="2026-12-05", log=lambda *_: None)
+        r = CW.harvest(self.side, self.root, now="2026-12-05", **QUIET)
         self.assertEqual((r["added"], r["sidecar_names"]), (2, 2))
         self.write_cache([record(9, "다른 NPC")], build=71400)            # 캐시가 비워진 뒤에도 앞 이름은 남는다
-        r = CW.harvest(self.side, self.root, now="2026-12-06", log=lambda *_: None)
+        r = CW.harvest(self.side, self.root, now="2026-12-06", **QUIET)
         self.assertEqual((r["added"], r["sidecar_names"]), (1, 3))
         side = json.loads(self.side.read_text(encoding="utf-8"))
         self.assertEqual(side["names"]["1"], {"name": "야전 지휘관 팔란다르", "build": 71309, "seen": "2026-12-05"})
         self.assertEqual(side["_meta"]["build"], 71400)
 
     def test_harvest_without_cache_keeps_sidecar(self):
-        r = CW.harvest(self.side, self.d / "nogame", log=lambda *_: None)
+        r = CW.harvest(self.side, self.d / "nogame", **QUIET)
         self.assertIn("skipped", r)
         self.assertFalse(self.side.exists())
 
     def test_apply_fill_rules_and_idempotent(self):
-        self.write_cache([record(1, "야전 지휘관 팔란다르"), record(2, "새 이름"), record(3, "북극 토끼"),
-                          record(4, "같은 이름"), record(99, "없는 NPC")])
-        CW.harvest(self.side, self.root, now="2026-12-05", log=lambda *_: None)
-        for new in (1, 0):                                             # 다시 돌려도 같은 값(새로 채운 수만 0)
-            r = CW.apply(self.db, None, log=lambda *_: None)
-            self.assertEqual((r["filled"], r["new"], r["unknown_npc_ids"], r["disagree"]), (2, new, 1, 1))
+        self.harvest_all()
+        for _ in range(2):                                             # 다시 돌려도 같은 값과 같은 보고
+            r = CW.apply(self.db, None, **QUIET)
+            self.assertEqual((r["filled"], r["new"], r["replaced_foreverdb"], r["unknown_npc_ids"], r["disagree"]),
+                             (2, 1, 1, 1, 1))
         con = sqlite3.connect(self.db)
         rows = dict((i, (n, s)) for i, n, s in con.execute("SELECT id, name_ko, ko_source FROM npcs"))
         self.assertEqual(rows[1], ("야전 지휘관 팔란다르", "client-wdb@71309"))
@@ -105,13 +144,135 @@ class HarvestApplyTest(unittest.TestCase):
         self.assertEqual(rows[3], ("점박이토끼", None))
         self.assertEqual(rows[4], ("같은 이름", "wago:Creature@71139"))
         self.assertEqual(con.execute("SELECT name_ko FROM names_ko WHERE id=1").fetchone()[0], "야전 지휘관 팔란다르")
-        self.assertEqual(con.execute("SELECT COUNT(*) FROM value_fills WHERE policy_id='ko_fill_client_wdb'").fetchone()[0], 2)
         rep = json.loads(con.execute("SELECT value FROM meta WHERE key='client_wdb_report'").fetchone()[0])
-        self.assertEqual(rep["disagree_sample"], [[3, "점박이토끼", "북극 토끼"]])
+        self.assertEqual(rep["disagree_sample"], [[3, "점박이토끼", "북극 토끼", None]])
+        self.assertEqual(rep["replaced_sample"], [[2, "옛 이름", "새 이름", "foreverdb@v1"]])   # 승격 전 값이 재실행 뒤에도 남는다
+        self.assertEqual(con.execute("SELECT name_ko, ko_source FROM client_wdb_prev WHERE npc_id=2").fetchone(),
+                         ("옛 이름", "foreverdb@v1"))
+        fills = dict(con.execute("SELECT row_id, source FROM value_fills WHERE policy_id='ko_fill_client_wdb'"))
+        self.assertEqual(set(fills), {1, 2})
+        self.assertIn("이전 foreverdb@v1: 옛 이름", fills[2])
         con.close()
 
+    def test_removed_sidecar_id_restores_previous_value(self):
+        self.harvest_all()
+        CW.apply(self.db, None, **QUIET)
+        side = json.loads(self.side.read_text(encoding="utf-8"))
+        del side["names"]["2"], side["names"]["1"]
+        self.side.write_text(json.dumps(side, ensure_ascii=False), encoding="utf-8")
+        CW.apply(self.db, None, **QUIET)
+        d = dump(self.db)
+        npcs = {i: (n, s) for i, n, s in d["npcs"]}
+        self.assertEqual(npcs[1], (None, None))
+        self.assertEqual(npcs[2], ("옛 이름", "foreverdb@v1"))
+        self.assertIn((2, "옛 이름"), d["names_ko"])
+        wdb_rows = {i for i, (_, s) in npcs.items() if (s or "").startswith("client-wdb@")}
+        self.assertEqual(wdb_rows, {f[0] for f in d["fills"]})               # npcs 와 value_fills 가 일치한다
+
+    def test_reset_returns_to_pre_fill_state(self):
+        before = dump(self.db)
+        self.harvest_all()
+        CW.apply(self.db, None, **QUIET)
+        self.assertEqual(CW.reset(self.db), 2)
+        after = dump(self.db)
+        self.assertEqual((after["npcs"], after["names_ko"], after["fills"]), (before["npcs"], before["names_ko"], []))
+
     def test_apply_without_sidecar_skips(self):
-        self.assertIn("skipped", CW.apply(self.db, None, log=lambda *_: None))
+        self.assertIn("skipped", CW.apply(self.db, None, **QUIET))
+
+    def test_broken_sidecar(self):
+        self.side.parent.mkdir(parents=True, exist_ok=True)
+        self.side.write_text("{broken", encoding="utf-8")
+        self.assertIn("skipped", CW.apply(self.db, None, **QUIET))          # 배포 경로는 건너뛴다
+        with self.assertRaises(CW.WdbError):
+            CW.apply(self.db, None, strict=True, **QUIET)                    # --npc-names 는 실패
+
+
+class BuildPathTest(unittest.TestCase):
+    """배포 경로(전체 build)는 캐시를 읽지 않고, --npc-names 만 읽는다. CLI 오류는 짧은 메시지와 비0 종료."""
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp(prefix="wowf_wdb_"))
+        self.lock = self.dir / "SOURCES.lock.json"
+        B.write_json(self.lock, make_lock())
+        self.raw, self.db, self.dev = self.dir / "raw", self.dir / "local.sqlite", self.dir / "dev"
+        self.root = self.dir / "game"
+        (self.root / CW.CACHE_REL).parent.mkdir(parents=True)
+
+    def tearDown(self):
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def build(self, **kw):
+        return B.cmd_build(False, kw.pop("only", None), self.raw, self.db, self.dev, self.lock,
+                           log=lambda *a: None, fetch=fake_fetch([]), **kw)
+
+    def test_full_build_never_reads_cache(self):
+        side = CW.sidecar_path_for(self.db)
+        side.parent.mkdir(parents=True, exist_ok=True)
+        side.write_text(json.dumps({"names": {"240": {"name": "다른 이름", "build": 1}}}, ensure_ascii=False),
+                        encoding="utf-8")
+        (self.root / CW.CACHE_REL).write_bytes(wdb([record(240, "캐시 이름")]))
+        boom = mock.Mock(side_effect=AssertionError("배포 경로에서 캐시를 읽음"))
+        with mock.patch.object(CW, "harvest", boom), mock.patch.object(CW, "parse_creature_cache", boom), \
+                mock.patch.dict(os.environ, {"WOWF_GAME_ROOT": str(self.root)}):
+            out = self.build(game_root=str(self.root))
+        boom.assert_not_called()
+        self.assertEqual(out["npc_names"]["disagree"], 1)                    # l10n 값(치안대장 더그한)은 그대로
+
+    def test_npc_names_reads_cache(self):
+        self.build()
+        (self.root / CW.CACHE_REL).write_bytes(wdb([record(240, "캐시 이름")]))
+        with mock.patch.object(CW, "harvest", wraps=CW.harvest) as h:
+            out = self.build(npc_names=True, game_root=str(self.root))
+        h.assert_called_once()
+        self.assertEqual(out["harvest"]["added"], 1)
+
+    def run_main(self, *args):
+        orig = B.cmd_build
+        err = io.StringIO()
+        with mock.patch.object(B, "cmd_build", lambda *a, **kw: orig(*a, db_path=self.db, **kw)), \
+                contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            rc = B.main(list(args))
+        return rc, err.getvalue()
+
+    def test_cli_errors_are_short_and_change_nothing(self):
+        self.build()
+        side = CW.sidecar_path_for(self.db)
+        side.parent.mkdir(parents=True, exist_ok=True)
+        for cache, sidecar in ((b"XXXX" + b"\x00" * 40, '{"names": {}}'),            # 깨진 캐시
+                               (wdb([record(240, "캐시 이름")]), "{broken")):      # 깨진 사이드카
+            (self.root / CW.CACHE_REL).write_bytes(cache)
+            side.write_text(sidecar, encoding="utf-8")
+            before = (dump(self.db), side.read_bytes())
+            rc, err = self.run_main("build", "--npc-names", "--game-root", str(self.root))
+            self.assertEqual(rc, 2)
+            self.assertTrue(err.startswith("오류: "), err)
+            self.assertNotIn("Traceback", err)
+            self.assertEqual((dump(self.db), side.read_bytes()), before)
+
+
+REAL_CACHE = Path(os.environ.get("WOWF_WDB_CACHE") or CW.cache_path())
+REAL_DB = Path(os.environ.get("WOWF_REAL_DB") or HERE.parent.parent / "data" / "db" / "local.sqlite")
+
+
+@unittest.skipUnless(REAL_CACHE.is_file() and REAL_DB.is_file(), "실제 캐시 또는 실제 DB 없음")
+class RealCacheTest(unittest.TestCase):
+    """실제 캐시(읽기 전용)의 이름이 DB 의 한국어 이름과 95% 이상 같은지(형식 해석이 맞는지) 본다."""
+
+    def test_agrees_with_db(self):
+        p = CW.parse_creature_cache(REAL_CACHE.read_bytes())               # 읽기만 한다
+        self.assertGreater(p["records"], 0)
+        self.assertLessEqual(p["invalid"], max(2, p["records"] // 20))
+        con = sqlite3.connect(f"file:{REAL_DB.as_posix()}?mode=ro", uri=True)
+        try:
+            have = {i: n for i, n in con.execute("SELECT id, name_ko FROM npcs WHERE name_ko IS NOT NULL")}
+        finally:
+            con.close()
+        both = [i for i in p["names"] if i in have]
+        if len(both) < 20:
+            self.skipTest(f"비교할 id 가 적음({len(both)})")
+        same = sum(1 for i in both if have[i] == p["names"][i])
+        self.assertGreaterEqual(same / len(both), 0.95, f"{same}/{len(both)}")
 
 
 if __name__ == "__main__":

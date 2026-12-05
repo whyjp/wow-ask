@@ -306,21 +306,23 @@
       "table": "npcs",
       "field": "npcs.name_ko",
       "sources_in_priority_order": [
-        "클라이언트 캐시 WDB koKR creaturecache(사용자 PC 로컬, 사이드카 data/db/collected/npc_names_ko.json 에 누적)",
-        "클라이언트 DB2 koKR(wago Creature, 규칙 ko_fill_client_db2)·QuestieDB l10n koKR(이미 있는 값은 건드리지 않음)",
-        "forever-db koKR(이 규칙이 승격해 덮어쓸 수 있음)"
+        "QuestieDB l10n koKR(고정 sha)·클라이언트 DB2 koKR(wago Creature, 규칙 ko_fill_client_db2): 이미 있는 값은 그대로 둔다(다르면 meta.client_wdb_report 의 disagree 로만 센다)",
+        "클라이언트 캐시 WDB koKR creaturecache 에서 개발자 PC 가 학습한 사이드카 data/db/collected/npc_names_ko.json",
+        "forever-db koKR(ko_fill_foreverdb_delta_only): 2순위 사이드카가 이름을 주면 그 행만 덮어쓴다"
       ],
       "rule": "fill_only",
-      "reason": "포에버 클라이언트가 그 id 로 받은 한국어 이름이라 클래식 번역이 섞이지 않는다. 비었거나 forever-db 로 채운 값만 채우고, QuestieDB l10n·wago 값과 다르면 덮어쓰지 않고 meta.client_wdb_report 에 센다. 값은 사용자 PC 밖으로 내보내지 않는다(docs/25 6절). 채운 행은 ko_source='client-wdb@<캐시 빌드>'.",
+      "reason": "포에버 클라이언트가 그 id 로 받은 한국어 이름이라 클래식 번역이 섞이지 않는다. 비었거나 forever-db 로 채운 행만 채우고, QuestieDB l10n·wago 값과 다르면 덮어쓰지 않고 meta.client_wdb_report 에 센다(포에버 차이 후보는 docs/14 41절). 채우기 전 값은 client_wdb_prev 와 value_fills.source 에 남긴다. 채운 행은 ko_source='client-wdb@<캐시 빌드>'. 캐시를 읽는 것은 개발자 PC 의 build --npc-names 뿐이고, 배포 빌드는 사이드카만 적용한다.",
       "decided_by": "user",
       "date": "2026-12-05",
       "impl": [
         "tools/wowf_db/client_wdb.py apply",
+        "tools/wowf_db/client_wdb.py reset",
         "tools/wowf_db/client_wdb.py harvest",
         "tools/wowf_db/client_wdb.py parse_creature_cache"
       ],
       "audit": false,
-      "audit_reason": "빈 칸 채움(또는 forever-db 채움 값의 출처 승격)이라 value_fills 에 행마다 남긴다(policy_id 이 규칙)."
+      "audit_reason": "빈 칸 채움(또는 forever-db 채움 값의 출처 승격)이라 value_fills 에 행마다 남긴다(policy_id 이 규칙).",
+      "note": "사용자 결정(2026-12-05, docs/24 D2) 요지: 게임 클라이언트 캐시(creaturecache.wdb)를 읽는 방식은 개발 과정에서 학습 방식으로 쓴다. 배포 후에는 유지할 수 없는 방식이다."
     },
     {
       "id": "quest_reward_manual_link",
