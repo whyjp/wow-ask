@@ -10,6 +10,13 @@ import re
 import subprocess
 import sys
 import threading
+import time
+from pathlib import Path
+
+try:
+    from executors.base import CANCEL_ANSWERED, CANCEL_STALL_REASONS, Capabilities, ErrorInfo, RunResult
+except ImportError:  # pragma: no cover
+    from .base import CANCEL_ANSWERED, CANCEL_STALL_REASONS, Capabilities, ErrorInfo, RunResult
 
 ANSWER_TOOL = "StructuredOutput"      # CLI 가 구조화 답(--json-schema)을 받는 가상 도구
 
@@ -512,3 +519,116 @@ def build_argv(req, *, stream: bool = False) -> list:
     if req.budget_usd is not None:
         cmd += ["--max-budget-usd", f"{req.budget_usd:.2f}"]
     return cmd
+
+
+def sandbox_dir() -> Path:
+    """claude 프로세스의 작업 폴더(프로젝트 파일이 없는 빈 폴더)."""
+    base = os.environ.get("LOCALAPPDATA") or os.environ.get("TEMP") or "."
+    d = Path(base) / "wowf_ask" / "sandbox"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+# ---------------------------------------------------------------- 실행기
+class ClaudeCliExecutor:
+    """`claude -p --output-format stream-json` 을 띄워 원시 줄을 정규 이벤트로 내보낸다. 도구 루프는 CLI 가 돈다.
+
+    하네스가 정하는 것은 RunRequest 와 emit, CancelToken 뿐이다. 프로세스 생성, 줄 읽기, 기동 계측, 사용량 집계, 반환 뒤 정리는 여기서 끝난다.
+    `final` 정규 이벤트를 받으면 early_return 일 때 프로세스 종료를 기다리지 않고 돌아온다. 취소 요청이 오면 프로세스를 끊고 그 줄의 이벤트까지 내보낸 뒤 돌아온다.
+    RunResult.extras: timing(RunInstr.timing 결과), estimate(result 이벤트 없이 끝낸 실행의 비용·턴·사용량 추정), exit_code, stderr(없으면 생략).
+    """
+    route_id = "claude_cli"
+    caps = Capabilities(owns_tool_loop=True, structured="schema", partial=True, tool_events=True, web="client",
+                        hard_isolation=True, cost="usd")
+
+    def __init__(self, popen=subprocess.Popen, clock=None, early_return: bool | None = None, reap_grace: float | None = None,
+                 proc_holder: list | None = None, trace: bool = False):
+        self.popen = popen
+        self.clock = clock or time.monotonic
+        self.early_return = early_return
+        self.reap_grace = reap_grace
+        self.proc_holder = proc_holder        # 호출자가 다른 경로가 먼저 끝났을 때 프로세스를 직접 끝낼 수 있게 넘긴다
+        self.trace = bool(trace)
+
+    def run(self, req, emit, cancel) -> RunResult:
+        clock = self.clock
+        cmd = build_argv(req, stream=True)
+        t_run0 = clock()
+        usage, instr = UsageTally(), RunInstr()
+        do_early = early_return_enabled() if self.early_return is None else bool(self.early_return)
+        try:
+            proc = self.popen(cmd, cwd=str(req.workdir or sandbox_dir()), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              text=True, encoding="utf-8", env=claude_env())
+        except FileNotFoundError:
+            return RunResult("error", ErrorInfo("not_found", "claude CLI not found"))
+        if self.proc_holder is not None:
+            self.proc_holder.append(proc)
+
+        def _kill(_reason):
+            try:
+                proc.kill()
+            except Exception:
+                pass
+        cancel.on_cancel(_kill)
+        parser = RawEventParser(trace=self.trace)
+        emit({"type": "mark", "name": "spawn"})
+        first_out = False
+        t_res_real = None         # result 를 받은 실제 시각(time.monotonic). 종료 대기 계측용(주입 시계와 무관)
+        got_result = False
+        for line in proc.stdout:
+            line = line.strip()
+            if not line:
+                continue
+            if not first_out:
+                first_out = True
+                emit({"type": "mark", "name": "first_output"})
+                instr.first_out(int((clock() - t_run0) * 1000))
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                for cev in parser.feed({}):     # 깨진 줄도 출력이 왔다는 사실(멈춤 판정 시계)은 남긴다
+                    emit(cev)
+                continue
+            usage.feed(ev)
+            instr.feed(ev, int((clock() - t_run0) * 1000))
+            evs = parser.feed(ev)
+            for cev in evs:
+                emit(cev)
+            if cancel.cancelled:
+                break
+            if any(c["type"] == "final" for c in evs):
+                got_result = True
+                t_res_real = time.monotonic()
+                if do_early:
+                    break   # result 가 마지막 이벤트다: 종료를 기다리지 않는다(남은 줄과 프로세스 정리는 뒤 스레드, 아래)
+        t_eof_real = time.monotonic()
+        answered = cancel.reason == CANCEL_ANSWERED
+        if not (do_early and t_res_real is not None and not answered):
+            proc.wait()
+        exit_info = None
+        if t_res_real is not None and not answered:
+            if do_early:    # 반환 뒤 정리: 프로세스가 스스로 끝나기를 grace 만큼 기다리고, 못 끝나면 트리 종료
+                exit_info = new_exit_info("early")
+                start_reaper(proc, exit_info, t_res_real, self.reap_grace if self.reap_grace else reap_grace_s())
+            else:           # 옛 방식: 위에서 proc.wait() 로 끝까지 기다렸다
+                exit_info = new_exit_info("wait")
+                rc = getattr(proc, "returncode", None)
+                exit_info.update(eof_ms=int((t_eof_real - t_res_real) * 1000),
+                                 wait_ms=int((time.monotonic() - t_res_real) * 1000),
+                                 code=rc if isinstance(rc, int) else None, done=True)
+        boot_stalled = bool(cancel.reason in CANCEL_STALL_REASONS and instr.init_ms is None)
+        boot_extra = None
+        if boot_stalled:    # 첫 출력(init) 전에 끊겼다: 종료 코드와 stderr 길이만(내용 없음)
+            rc = getattr(proc, "returncode", None)
+            boot_extra = {"boot_exit_code": rc if isinstance(rc, int) else None, "boot_stderr_len": _stderr_len(proc)}
+        extras = {"timing": instr.timing(exit_info, boot_stalled, usage, boot_extra),
+                  "estimate": {"cost_usd": usage.cost(), "turns": len(usage.msgs), "usage": usage.totals()},
+                  "exit_code": proc.returncode}
+        if got_result or cancel.cancelled:
+            return RunResult("completed" if got_result else "cancelled", None, extras)
+        err = ""
+        try:
+            err = (proc.stderr.read() or "").strip()[:200]
+        except Exception:
+            pass
+        return RunResult("error", ErrorInfo("no_result", f"no result (exit {proc.returncode}) {err}".strip()), extras)

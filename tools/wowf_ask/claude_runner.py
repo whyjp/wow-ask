@@ -34,7 +34,7 @@ except ImportError:  # pragma: no cover
 
 try:   # 실행기 어댑터(Claude CLI)와 정규 이벤트 → 화면 이벤트 파생
     from executors import claude_cli as _claude_cli
-    from executors.base import McpServer, RunRequest
+    from executors.base import CancelToken, McpServer, RunRequest
     from executors.claude_cli import (  # noqa: F401
         EARLY_RETURN,
         REAP_GRACE_S,
@@ -65,6 +65,7 @@ try:   # 실행기 어댑터(Claude CLI)와 정규 이벤트 → 화면 이벤�
         _kind_of,
         reject_kind)
     import harness_events as _harness_events
+    from harness_run import RunCollector, StallWatch
     from answer_clean import (  # noqa: F401
         MAX_LINES,
         MAX_BYTES,
@@ -127,7 +128,7 @@ try:   # 실행기 어댑터(Claude CLI)와 정규 이벤트 → 화면 이벤�
     from harness_events import short as _short  # noqa: F401
 except ImportError:  # pragma: no cover
     from .executors import claude_cli as _claude_cli
-    from .executors.base import McpServer, RunRequest
+    from .executors.base import CancelToken, McpServer, RunRequest
     from .executors.claude_cli import (  # noqa: F401
         EARLY_RETURN,
         REAP_GRACE_S,
@@ -158,6 +159,7 @@ except ImportError:  # pragma: no cover
         _kind_of,
         reject_kind)
     from . import harness_events as _harness_events
+    from .harness_run import RunCollector, StallWatch
     from .answer_clean import (  # noqa: F401
         MAX_LINES,
         MAX_BYTES,
@@ -943,7 +945,6 @@ def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = 
     (reap_grace 초 안에 안 끝나면 자식 트리까지 강제 종료) 그 기록은 timing["exit"] 에 채워진다.
     result 뒤에 오는 줄은 처리하지 않고 개수와 종류만 센다(단일 -p 실행에서 result 가 마지막 이벤트다).
     timing 의 계측 키(init_ms, result_ms, msg_start_ms, mcp, usage, boot_stalled, exit 등)는 RunInstr.timing 이 만든다."""
-    import threading
     import time as _time
     clock = clock or _time.monotonic
     import watchdog as _wdg
@@ -954,39 +955,16 @@ def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = 
     else:
         prompt, pf = prompt_with_prefetch(q, tier, local_mcp, wiki_mcp, prefetch)
     local_only = bool(LOCAL_FIRST and tier == "deep" and local_sufficient(pf, q))
-    cmd = build_cmd(prompt, model=model, budget=budget, state_mcp=state_mcp, game_mcp=game_mcp, tier=tier,
-                    local_mcp=local_mcp, wowdb=wowdb, max_turns=max_turns, wiki_mcp=wiki_mcp, remote=not local_only,
-                    harness=categories.harness_for(q) if tier == "deep" else "", persona=bool(q.get("persona")))
-    i = cmd.index("--output-format")
-    cmd[i + 1] = "stream-json"
-    cmd.insert(i + 2, "--verbose")
-    # 부분 메시지: 긴 최종 생성 중에도 이벤트가 와서 모델 멈춤 감지가 오판하지 않는다(계약 25.1). lines 선전달(23)도 이것을 쓴다
-    cmd.insert(i + 3, "--include-partial-messages")
+    req = build_request(prompt, model=model, budget=budget, state_mcp=state_mcp, game_mcp=game_mcp, tier=tier,
+                        local_mcp=local_mcp, wowdb=wowdb, max_turns=max_turns, wiki_mcp=wiki_mcp, remote=not local_only,
+                        harness=categories.harness_for(q) if tier == "deep" else "", persona=bool(q.get("persona")))
     key = cache_key(q)
     t_run0 = clock()
-    so_index, partial, lines_fired = None, None, []
-    so_inputs: dict = {}      # StructuredOutput tool_use id → 모델이 쓴 입력 전체(거부된 시도 확정용)
-    schema_errs: list = []    # 구조화 출력 거부마다 오류 종류(reject_kind, 내용 없음)
-    accepted: list = []       # 거부된 시도로 결과를 확정했으면 그 tool_use id
-    usage = UsageTally()      # result 이벤트 없이 끝낼 때 턴 수와 비용 추정
-    instr = RunInstr()        # 기동·턴·MCP·사용량 계측(내용 없음)
-    do_early = early_return_enabled() if early_return is None else bool(early_return)
-    t_res_real = None         # result 를 받은 실제 시각(time.monotonic). 종료 대기 계측용(주입 시계와 무관)
-    try:
-        proc = popen(cmd, cwd=str(sandbox_dir()), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                     text=True, encoding="utf-8", env=claude_env())
-    except FileNotFoundError:
-        return {"ok": False, "error": "claude CLI not found", "key": key}
-    if proc_holder is not None:  # 호출자가 다른 tier 가 먼저 끝났을 때 종료할 수 있게 프로세스를 넘긴다
-        proc_holder.append(proc)
+    trace = bool(os.environ.get("WOWF_WATCHDOG_TRACE"))
+    executor = _claude_cli.ClaudeCliExecutor(popen=popen, clock=clock, early_return=early_return, reap_grace=reap_grace,
+                                             proc_holder=proc_holder, trace=trace)
     entities: dict = {}
-    tool_names: dict = {}
-    wd_started: dict = {}   # wowdb tool_use id → 시작 시각
-    wd_calls: list = []
-    tc: dict = {}           # 도구 이름 → 호출 수
     tool_events: list = []  # 수집된 도구 결과(salvage 증거)
-    tool_inputs: dict = {}  # tool_use id → 입력(짧게)
-    bodies: dict = {}       # tool_use id → (도구 이름, 결과 본문): 같은 줄의 정규화 이벤트에 붙인다
     if pf is not None:      # 계약 23: 사전 조회 결과를 도구 이벤트로 흘려보낸다(진행 단계, 확인된 사실, 근거 검증 증거, 참조)
         for e in pf.events():
             if e["type"] == "tool_result" and e.get("ok"):
@@ -998,173 +976,23 @@ def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = 
         for c in pf.calls:
             tool_events.append({"name": PREFIX_PREFETCH + c.tool, "body": c.body, "ok": bool(c.ok), "ms": c.ms,
                                 "input": json.dumps(c.args, ensure_ascii=False)[:240]})
-    wdog = _wdg.Watchdog(stall_limits, hard_cap=timeout, clock=clock, trace=bool(os.environ.get("WOWF_WATCHDOG_TRACE")))
-    stalled: list = []
-    stop_watch = threading.Event()
-
-    def watch():
-        last = None
-        while not stop_watch.wait(watch_poll):
-            st = wdog.check()
-            if st:
-                stalled.append(st)
-                try:
-                    proc.kill()
-                except Exception:
-                    pass
-                return
-            cand = wdog.candidate()
-            label = cand["label"] if cand else None
-            if label != last:          # 진행 표시: 한도의 절반을 넘은 단계(바뀔 때만)
-                last = label
-                try:
-                    on_event({"type": "stall_candidate", **cand} if cand else {"type": "stall_clear"})
-                except Exception:
-                    pass
-    watcher = threading.Thread(target=watch, daemon=True, name="wowf-watchdog")
-    watcher.start()
-    final = None
-
-    def _mark(name):          # 파이프라인 화면용 시점 표시(내용 없음): spawn 프로세스 시작, first_output 첫 출력(CLI와 MCP 기동 끝)
-        try:
-            on_event({"type": "mark", "name": name})
-        except Exception:
-            pass
-    _mark("spawn")
-    first_out = False
+    wdog = _wdg.Watchdog(stall_limits, hard_cap=timeout, clock=clock, trace=trace)
+    cancel = CancelToken()
+    watch = StallWatch(wdog, cancel, on_event, watch_poll)
+    col = RunCollector(tier=tier, wdog=wdog, cancel=cancel, stop_watch=watch.stop, on_event=on_event, clock=clock, t_run0=t_run0,
+                       on_lines=on_lines, accept_rejected_on=ACCEPT_REJECTED, entities=entities, tool_events=tool_events)
+    watch.start()
     try:
-        for line in proc.stdout:
-            line = line.strip()
-            if not line:
-                continue
-            if not first_out:
-                first_out = True
-                _mark("first_output")
-                instr.first_out(int((clock() - t_run0) * 1000))
-            try:
-                ev = json.loads(line)
-            except ValueError:
-                wdog.on_raw({})
-                continue
-            wdog.on_raw(ev)
-            usage.feed(ev)
-            instr.feed(ev, int((clock() - t_run0) * 1000))
-            if ev.get("type") == "stream_event":   # 부분 메시지(--include-partial-messages 일 때만 온다)
-                _se = ev.get("event") or {}
-                _cb = _se.get("content_block") or {}
-                if _se.get("type") == "content_block_start" and _cb.get("type") == "tool_use"                         and _cb.get("name") == "StructuredOutput":
-                    _mark("compose_start")      # 구조화된 답(lines, report)을 쓰기 시작한 시점(첫 번째만 서비스가 기록한다)
-                # 부분 필드는 매 StructuredOutput 블록마다 새로 잡는다(거부된 시도의 값으로 결과를 확정할 때도 쓴다)
-                if _se.get("type") == "content_block_start" and _cb.get("type") == "tool_use" \
-                        and _cb.get("name") == "StructuredOutput":
-                    so_index, partial = _se.get("index"), PartialFields()
-                elif _se.get("type") == "content_block_delta" and partial is not None and _se.get("index") == so_index:
-                    d = _se.get("delta") or {}
-                    if d.get("type") == "input_json_delta":
-                        partial.feed(d.get("partial_json") or "")
-                        if on_lines is not None and not lines_fired and partial.lines_ready():
-                            ls = clamp_lines([strip_en_gloss(x) if isinstance(x, str) else x
-                                              for x in partial.value("lines")])
-                            conf = partial.value("conf") if partial.value("conf") in ("high", "mid", "low") else "low"
-                            lines_fired.append(int((clock() - t_run0) * 1000))
-                            if tier == "fast":
-                                ls = ls[:FAST_MAX_LINES]
-                            try:
-                                if ls:
-                                    on_lines(ls, conf, sanitize(flat_text(partial.value("src")))[:60])
-                            except Exception:
-                                pass
-                continue
-            if ev.get("type") == "assistant":  # tool_use id → 도구 이름 (게임 결과는 wowgame 도구 결과에서만 수집)
-                content = (ev.get("message") or {}).get("content")
-                for c in content if isinstance(content, list) else []:
-                    if isinstance(c, dict) and c.get("type") == "tool_use" and c.get("id"):
-                        tool_names[str(c["id"])] = str(c.get("name") or "")
-                        tool_inputs[str(c["id"])] = _short(c.get("input"), 240)
-                        if tool_names[str(c["id"])] == "StructuredOutput":
-                            so_inputs[str(c["id"])] = c.get("input")
-                        else:  # tier 별 도구 호출 수(빠른 답 conf 강등 근거)
-                            tc[tool_names[str(c["id"])]] = tc.get(tool_names[str(c["id"])], 0) + 1
-                        if tool_names[str(c["id"])].startswith(f"mcp__{MCP_NAME}__"):
-                            wd_started[str(c["id"])] = clock()
-            if ev.get("type") == "user":
-                content = (ev.get("message") or {}).get("content")
-                for c in content if isinstance(content, list) else []:
-                    if isinstance(c, dict) and c.get("type") == "tool_result":
-                        body = c.get("content")
-                        if isinstance(body, list):
-                            body = " ".join(str(x.get("text", "")) for x in body if isinstance(x, dict))
-                        tid = str(c.get("tool_use_id"))
-                        if tool_names.get(tid, "") == "StructuredOutput" and c.get("is_error"):
-                            schema_errs.append(reject_kind(body))
-                            if ACCEPT_REJECTED and final is None:
-                                data = accept_rejected(so_inputs.get(tid), partial)
-                                if data is not None:
-                                    final = {"type": "result", "is_error": False, "subtype": "accepted_rejected",
-                                             "structured_output": data}
-                                    accepted.append(tid)
-                        if tool_names.get(tid, "") != "StructuredOutput":
-                            tool_events.append({"name": tool_names.get(tid, ""), "ok": not c.get("is_error"),
-                                                "body": body if isinstance(body, str) else str(body or ""),
-                                                "ms": wdog.done_ms.get(tid), "input": tool_inputs.get(tid)})
-                        t_start = wd_started.pop(str(c.get("tool_use_id")), None)
-                        if t_start is not None:
-                            wd_calls.append({"ok": not c.get("is_error"), "ms": int((clock() - t_start) * 1000)})
-                        harvest_result(tool_names.get(str(c.get("tool_use_id")), ""), body, entities)
-                        # 계약 22.2: 정규화한 tool_result 이벤트에 도구 이름과 본문을 붙여 넘긴다(서비스가 확인된 사실을 만든다)
-                        bodies[str(c.get("tool_use_id"))] = (tool_names.get(str(c.get("tool_use_id")), ""),
-                                                             body if isinstance(body, str) else str(body or ""))
-            for e in normalize_events(ev):
-                if e.get("type") == "tool_result" and str(e.get("id")) in bodies:
-                    e["name"], e["body"] = bodies.pop(str(e.get("id")))
-                try:
-                    on_event(e)
-                except Exception:
-                    pass
-            if accepted:   # 거부된 시도로 확정: CLI 의 재작성(6~20초)을 기다리지 않는다
-                break
-            if ev.get("type") == "result":
-                final = ev
-                # 재시도 상한(error_max_structured_output_retries 등)으로 끝났으면 마지막 시도의 부분 필드로 확정한다
-                if ev.get("is_error") and not isinstance(ev.get("structured_output"), dict):
-                    data = accept_rejected(so_inputs.get(next(reversed(so_inputs), "")), partial)
-                    if data is not None:
-                        final = {**ev, "is_error": False, "subtype": "accepted_after_error",
-                                 "error_subtype": ev.get("subtype"), "structured_output": data}
-                t_res_real = _time.monotonic()
-                if do_early:
-                    break   # result 가 마지막 이벤트다: 종료를 기다리지 않는다(남은 줄과 프로세스 정리는 뒤 스레드, 아래)
-        t_eof_real = _time.monotonic()
-        if accepted:
-            stop_watch.set()   # 워치독이 이 kill 을 멈춤으로 기록하지 않게 먼저 멈춘다
-            try:
-                proc.kill()
-            except Exception:
-                pass
-        if not (do_early and t_res_real is not None and not accepted):
-            proc.wait()
+        run = executor.run(req, col.handle, cancel)
     finally:
-        stop_watch.set()
-    exit_info = None
-    if t_res_real is not None and not accepted:
-        if do_early:    # 반환 뒤 정리: 프로세스가 스스로 끝나기를 grace 만큼 기다리고, 못 끝나면 트리 종료
-            exit_info = new_exit_info("early")
-            start_reaper(proc, exit_info, t_res_real, reap_grace if reap_grace else reap_grace_s())
-        else:           # 옛 방식: 위에서 proc.wait() 로 끝까지 기다렸다
-            exit_info = new_exit_info("wait")
-            rc = getattr(proc, "returncode", None)
-            exit_info.update(eof_ms=int((t_eof_real - t_res_real) * 1000),
-                             wait_ms=int((_time.monotonic() - t_res_real) * 1000),
-                             code=rc if isinstance(rc, int) else None, done=True)
-    boot_stalled = bool(stalled and not accepted and instr.init_ms is None)
-    boot_extra = None
-    if boot_stalled:    # 첫 출력(init) 전에 끊겼다: 종료 코드와 stderr 길이만(내용 없음)
-        rc = getattr(proc, "returncode", None)
-        boot_extra = {"boot_exit_code": rc if isinstance(rc, int) else None, "boot_stderr_len": _stderr_len(proc)}
-    ins = instr.timing(exit_info, boot_stalled, usage, boot_extra)
+        watch.stop.set()
+    if run.error is not None and run.error.kind == "not_found":
+        return {"ok": False, "error": run.error.message, "key": key}
+    ins, est = run.extras["timing"], run.extras["estimate"]
+    accepted, tc, stalled = col.accepted, col.tc, watch.stalled
     now = clock()
-    wd = wd_calls + [{"ok": False, "ms": int((now - t) * 1000), "pending": True} for t in wd_started.values()]
-    sch = {"schema_rejects": len(schema_errs), "schema_errors": schema_errs[:3], "schema_accepted": bool(accepted)}
+    wd = col.wd_calls + [{"ok": False, "ms": int((now - t) * 1000), "pending": True} for t in col.wd_started.values()]
+    sch = {"schema_rejects": len(col.schema_errs), "schema_errors": col.schema_errs[:3], "schema_accepted": bool(accepted)}
     if wdog.trace_on:                # 진단(WOWF_WATCHDOG_TRACE=1): 이벤트 종류·시각·message.id 만
         sch["watchdog_trace"] = wdog.trace
     if stalled and not accepted:   # 멈춘 wowdb 호출은 wd 에 pending 으로 남아 서킷 브레이커가 실패로 센다
@@ -1174,26 +1002,17 @@ def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = 
                 "key": key, "wowdb": wd, "tool_counts": tc, "prefetch": pf.summary() if pf else None,
                 "tool_events": tool_events, "entities": entities, "tier": tier,
                 "timing": {"done_ms": int((now - t_run0) * 1000), **sch, **ins}}
-    if final is None:
-        err = ""
-        try:
-            err = (proc.stderr.read() or "").strip()[:200]
-        except Exception:
-            pass
-        return {"ok": False, "error": f"no result (exit {proc.returncode}) {err}".strip(), "key": key, "wowdb": wd, "tool_counts": tc, "prefetch": pf.summary() if pf else None,
-                "tool_events": tool_events, "timing": {"done_ms": int((now - t_run0) * 1000), **sch, **ins}}
-    try:
-        res = parse_output(json.dumps(final), tier)
-    except ValueError as e:
-        return {"ok": False, "error": f"bad json: {e}", "key": key, "wowdb": wd, "tool_counts": tc, "prefetch": pf.summary() if pf else None,
+    if col.final is None:
+        return {"ok": False, "error": run.error.message if run.error else "no result", "key": key, "wowdb": wd, "tool_counts": tc,
+                "prefetch": pf.summary() if pf else None, "tool_events": tool_events,
                 "timing": {"done_ms": int((now - t_run0) * 1000), **sch, **ins}}
+    res = parse_final(col.final, tier)
     if isinstance(res.get("meta"), dict):
-        res["meta"]["schema_rejects"] = len(schema_errs)
+        res["meta"]["schema_rejects"] = len(col.schema_errs)
         if accepted:   # result 이벤트 전에 끝냈다: 경과 시간, 턴 수, 사용량 기반 추정 비용으로 채운다
-            est = usage.cost()
-            res["meta"].update(total_cost_usd=est, duration_ms=int((now - t_run0) * 1000), num_turns=len(usage.msgs),
-                               usage=usage.totals())
-            res["meta"]["cost_estimated" if est is not None else "cost_unknown"] = True
+            res["meta"].update(total_cost_usd=est["cost_usd"], duration_ms=int((now - t_run0) * 1000), num_turns=est["turns"],
+                               usage=est["usage"])
+            res["meta"]["cost_estimated" if est["cost_usd"] is not None else "cost_unknown"] = True
     res["key"] = key
     res["entities"] = entities
     res["tier"] = tier
@@ -1204,6 +1023,7 @@ def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = 
     res["plan"] = categories.plan_for(q.get("text", ""), q.get("intent")).summary()   # 질문 범주와 답하는 방식(대시보드 표시용)
     if q.get("thread"):
         res["thread_mode"] = thread_policy.view(q["thread"], q.get("text", ""))[1].get("mode")   # keep|fresh|requery (스레드 메모리 정책, 표시용)
+    lines_fired = col.lines_fired
     res["timing"] = {"lines_ms": lines_fired[0] if lines_fired else None, "done_ms": int((clock() - t_run0) * 1000), **sch,
                      "lines_truncated": int(res.pop("lines_truncated", 0) or 0), **ins}
     res["tool_events"] = tool_events
