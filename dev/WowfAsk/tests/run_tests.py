@@ -7885,7 +7885,18 @@ def sc_info_guide():
           and all(-rows[i].text._points[5] < -rows[i + 1].text._points[5] for i in range(4)), str([r.text._points for r in rows]))
     check("info_guide: 이름 = A.INFO.name, 버전 = A.VERSION = TOC ## Version, 개발자 = A.INFO.developer('@' 포함)",
           iv["name"][3] == U(I.name) and iv["name"][2] and iv["version"][3] == U(a.VERSION) == toc_version() and "@" in U(I.developer) and iv["developer"][:2] == (True, U(I.developer)), str(iv))
-    check("info_guide: 주소가 없으면(저장소, CurseForge) 입력칸 없이 '준비 중' 글자", iv["repo"][0] is False and iv["repo"][2:] == (True, "준비 중") and iv["curse"][0] is False and iv["curse"][2:] == (True, "준비 중"), str(iv))
+    check("info_guide: 기본값 = 저장소 주소(https://github.com/whyjp/wow-ask)는 복사용 입력칸(글자 숨김), CurseForge 는 아직 없어 입력칸 없이 '아직 없음' 글자",
+          U(I.repoUrl) == "https://github.com/whyjp/wow-ask" and U(I.curseUrl) == ""
+          and iv["repo"][:3] == (True, "https://github.com/whyjp/wow-ask", False) and iv["curse"][0] is False and iv["curse"][2:] == (True, "아직 없음"), str(iv))
+    pn = U(a.PRIVACY_NOTE)
+    pcard = u.infoPrivacyCard
+    check("info_guide: 데이터 안내 카드(보안 고지): 개발자 서버 없음, Anthropic 전달, 웹 조회와 검색어, 내 PC 저장, docs/privacy.md 를 담고 위 줄들 아래에 놓인다",
+          all(k in pn for k in ("개발자 서버를 운영하지 않으며", "개발자나 분석·광고 서버로", "텔레메트리", "Anthropic", "웹 조회", "내 PC에만 저장", "docs/privacy.md")) and "제3의" not in pn
+          and U(u.infoPrivacy._text) == pn and -pcard._point[5] > -rows[4].text._points[5] + 18, pn[:60])
+    check("info_guide: 데이터 안내 카드는 '서버로 보내지 않는다'로 끝내지 않고 외부 전송 목적지를 숨기지 않는다(Anthropic, 검색어 둘 다 있음)",
+          pn.index("Anthropic") < pn.index("내 PC에만 저장") and "검색어" in pn, pn[:60])
+    check("info_guide: 정보 탭 전체 높이가 설정 창 본문 상한(A.MIN_H - 제목 줄 64 - 탭 줄 36 - 닫기 줄 36 = 384) 안에 든다",
+          u.infoTabH is not None and u.infoTabH <= a.MIN_H - 64 - 36 - 36, str(u.infoTabH))
     eb = rows[2].edit
     eb.SetText(eb, L("고쳐 봄"))
     n0 = eb._highlighted or 0
@@ -7901,7 +7912,11 @@ def sc_info_guide():
           iv2["repo"][:2] == (True, "https://example.invalid/wow-ask") and iv2["repo"][2] is False and iv2["curse"][:2] == (True, "https://example.invalid/curse") and U(reb._text) == "https://example.invalid/wow-ask", str(iv2))
     m.lua.execute(L("WowfAsk.INFO.repoUrl = ''; WowfAsk.INFO.curseUrl = ''"))
     u.refreshInfoTab()
-    check("info_guide: 주소를 다시 비우면 '준비 중'으로 돌아간다", info_vals(u)["repo"][2:] == (True, "준비 중"))
+    iv3 = info_vals(u)
+    check("info_guide: 주소를 비우면 저장소는 '준비 중', CurseForge 는 '아직 없음'(입력칸 없음)",
+          iv3["repo"][0] is False and iv3["repo"][2:] == (True, "준비 중") and iv3["curse"][0] is False and iv3["curse"][2:] == (True, "아직 없음"), str(iv3))
+    m.lua.execute(L("WowfAsk.INFO.repoUrl = 'https://github.com/whyjp/wow-ask'"))
+    u.refreshInfoTab()
     # (d) 설치 탭
     steps = lua_list(a.GUIDE_STEPS)
     cards = lua_list(a.GuideCards())
@@ -7921,10 +7936,10 @@ def sc_info_guide():
     soon = [s for s in steps if U(s.state) == "soon"]
     now = [s for s in steps if U(s.state) == "now" and s.cmd is not None]
     now_text = [s for s in steps if U(s.state) == "now" and s.cmd is None]
-    check("info_guide: 준비 중 단계 4개(저장소 받기, uv tool install, wask, 바탕화면 바로가기)는 태그 '준비 중'이고 명령 입력칸이 없고, 지금 가능한 단계는 태그 '지금 가능'이고 명령 입력칸이 있다(폴더 지우기만 글)",
-          [U(s.id) for s in soon] == ["repo", "uv-tool", "wask", "shortcut"] and all(by_title[U(s.title)][1] == "준비 중" and not by_title[U(s.title)][3] and s.cmd is None for s in soon)
+    check("info_guide: 준비 중 단계 3개(uv tool install, wask, 바탕화면 바로가기)는 태그 '준비 중'이고 명령 입력칸이 없고, 지금 가능한 단계는 태그 '지금 가능'이고 명령 입력칸이 있다(폴더 지우기만 글)",
+          [U(s.id) for s in soon] == ["uv-tool", "wask", "shortcut"] and all(by_title[U(s.title)][1] == "준비 중" and not by_title[U(s.title)][3] and s.cmd is None for s in soon)
           and [U(s.id) for s in now_text] == ["remove"] and by_title[U(now_text[0].title)][1] == "지금 가능" and not by_title[U(now_text[0].title)][3]
-          and len(now) == 12 and all(by_title[U(s.title)][1] == "지금 가능" and by_title[U(s.title)][3] and by_title[U(s.title)][4] == U(s.cmd) for s in now), str([(x[0], x[1], x[3]) for x in seen]))
+          and len(now) == 13 and all(by_title[U(s.title)][1] == "지금 가능" and by_title[U(s.title)][3] and by_title[U(s.title)][4] == U(s.cmd) for s in now), str([(x[0], x[1], x[3]) for x in seen]))
     cmds = {U(s.id): U(s.cmd) for s in now}
     check("info_guide: uv 설치 명령은 uv 공식 문서(docs.astral.sh/uv/getting-started/installation)의 원문, winget 대안도 원문(공백 두 칸 포함)",
           cmds["uv"] == 'powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"' and cmds["uv-winget"] == "winget install --id=astral-sh.uv  -e", str((cmds["uv"], cmds["uv-winget"])))
@@ -7946,10 +7961,10 @@ def sc_info_guide():
           and "-GameRoot" in t_un[2] and "-GameRoot" in t_link[2] and "설치 경로" in t_rm[2] and "DB 경로" in t_rm[2], str(un))
     t_uv = by_title["1. uv 설치 (선택, Windows PowerShell)"]
     check("info_guide: uv 카드는 선택이고 '준비 중인 uv tool install 방식에 쓰입니다. 지금 방식에서는 건너뛰어도 됩니다.'", "선택" in t_uv[0] and "건너뛰어도 됩니다" in t_uv[2] and "uv tool install 방식에 쓰입니다" in t_uv[2])
-    check("info_guide: 빠진 단계 보충 = Python 3.10 이상(pyproject requires-python 과 같은 값, 설치 페이지 python.org), gh 설치(공식 문서 winget 명령)와 gh auth login, 저장소 받기는 준비 중",
+    check("info_guide: 빠진 단계 보충 = Python 3.10 이상(pyproject requires-python 과 같은 값, 설치 페이지 python.org), gh 설치(공식 문서 winget 명령)와 gh auth login, 저장소 받기는 git clone(공개 주소)",
           "3.10" in by_title["3-0. Python 3.10 이상 설치 (지금 방식에 필요)"][2] and 'requires-python = ">=3.10"' in open(os.path.join(REPO_ROOT, "pyproject.toml"), encoding="utf-8").read()
           and cmds["python"] == "https://www.python.org/downloads/" and cmds["gh"] == "winget install --id GitHub.cli --source winget" and cmds["gh-login"] == "gh auth login"
-          and by_title["저장소 받기"][1] == "준비 중", str((cmds["python"], cmds["gh"])))
+          and by_title["3-0. 저장소 받기"][1] == "지금 가능" and cmds["repo"] == "git clone " + U(I.repoUrl) + ".git" and "git-scm.com" in by_title["3-0. 저장소 받기"][2], str((cmds["python"], cmds["gh"])))
     sc = by_title["바탕화면 바로가기 (권장)"]
     check("info_guide: 바탕화면 바로가기는 권장 문구와 '준비 중'(바로가기 설치는 wask install 이 맡을 예정)", sc[1] == "준비 중" and "바탕화면" in sc[2] and "wask install" in sc[2], str(sc))
     # 글자 폭: 제목은 한 줄, 설명은 두 줄 이내(mock 근사)

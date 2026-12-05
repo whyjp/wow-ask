@@ -37,3 +37,22 @@ PR 전에 세 가지를 모두 돌린다. 게임, 네트워크, `claude`를 부�
 ## PR
 
 [PR 템플릿](.github/PULL_REQUEST_TEMPLATE.md)의 개인정보 체크리스트를 채운다. 기여한 코드는 이 저장소의 라이선스(GPL-3.0)로 배포되는 데 동의한 것으로 본다.
+
+## 랜딩 페이지 배포
+
+랜딩 페이지는 `site/`(한국어 `index.html`, 영문 `en/index.html`, 자산 `assets/`)에 있는 외부 의존이 없는 정적 파일이다. GitHub Pages 프로젝트 페이지(`https://whyjp.github.io/wow-ask/`)로 GitHub Actions(`.github/workflows/pages.yml`)가 올리며, 하위 경로 배포이므로 모든 자산은 상대 경로여야 한다. 설치 단계와 명령은 애드온 설치 탭(`dev/WowfAsk/Core/Info.lua` 의 `GUIDE_STEPS`)과 같아야 하고, 설치 단계를 고치면 `Info.lua` 와 `site/` 두 곳을 함께 고친다.
+
+`site/index.html`(한국어)과 `site/en/index.html`(English)은 생성물이므로 직접 고치지 않는다. 원천은 `tools/site/`다: `template.html`(구조 하나), `i18n/ko.json`과 `i18n/en.json`(문장), `diagrams/architecture.svg`(구조도, 글자는 `dg.*` 키), 설치 단계는 `dev/WowfAsk/Core/Info.lua`. 고친 뒤 `python -X utf8 tools/build_site.py`로 다시 만든다. 두 언어가 어긋나면 `tools/test_site_sync.py`가 실패한다.
+
+```
+python -X utf8 tools/build_site.py             # site/index.html, site/en/index.html 생성
+python -X utf8 -m unittest tools.test_site_sync
+python -X utf8 tools/publish_pages.py          # 검사(상대 경로, 외부 로드 금지, 이메일 평문 금지, 허용 파일과 고아 파일, 명령 일치, 크기)
+python -X utf8 -m unittest tools.test_publish_pages
+```
+
+그림은 `site/img/` 아래에 있다. 게임 화면을 아직 못 찍은 그림은 `tools/site/pending_images.json`에 적어 두면, 파일이 없는 동안 그 그림이 든 `<figure>`가 빠진 채 페이지가 만들어진다(본문과 캡션은 그림 없이도 읽힌다). 같은 이름으로 파일을 넣고 다시 만들면 그림이 나타난다. 캡션이 그림과 맞는지 그림을 직접 보고 확인한다.
+
+배포는 `main`에 합쳐질 때 `pages.yml`이 한다. 같은 검사(`build_site.py --check`, `publish_pages.py`, 시험)를 다시 돌려 통과하면 `site/` 폴더를 올린다. 풀 리퀘스트에서는 검사만 한다. 저장소 Settings > Pages > Source 는 GitHub Actions 로 정해 둔다(소유자가 한 번 정한다).
+
+이메일은 페이지 원문에 평문으로 두지 않고 스크립트로 조립한다(스팸 수집 방지). 로컬 확인은 `site/` 를 `<임시>/wow-ask/` 로 복사해 `python -m http.server` 로 서빙한다(하위 경로 재현).
