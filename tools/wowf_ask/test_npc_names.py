@@ -116,7 +116,7 @@ class FlowTest(Base):
         self.assertLess(len(json.dumps(rec)), 24 * 1024)
 
     def test_interrupted_batch_is_requeued_not_failed(self):
-        for why in ("off", "limit", "pause_limit", "error", "nosend"):
+        for why in ("off", "limit", "pause_limit", "error", "nosend", "locale", "api"):
             self.c.queue = None
             self.c.st["failed_ids"] = []
             rec = self.cp(nn="1")
@@ -173,6 +173,16 @@ class FlowTest(Base):
         r = self.c.import_names_ko({"g:221471": "야전 지휘관 팔란다르", "m:1429": "엘윈 숲", "s:116": "서리 화살", "g:7": "Guard"})
         self.assertEqual((r["added"], r["rejected"]), (1, 1))
         self.assertEqual(list(self.side()), ["221471"])
+
+    def test_reset_failed(self):
+        rec = self.cp(nn="1")
+        self.c.on_qs(SID, {"cid": rec["cid"], "ev": "done", "why": "done", "fr": "0"})
+        self.assertEqual(len(self.c.st["failed_ids"]), 6)
+        self.assertEqual(nn.reset_failed(self.c.status_path), 6)
+        c2 = nn.NpcNameCollector(self.tmp, channel=self.ch, say=self.out.append, db_path=self.db)   # 서비스 다시 시작
+        c2.on_hello(SID)
+        self.assertEqual(c2.on_cp(SID, {"cpid": f"{SID}-c9", "slot": "9", "nn": "1"})["ids"], [40, 60, 20, 10, 50, 70])
+        self.assertEqual(nn.reset_failed(self.tmp / "none.json"), 0)
 
     def test_status_file_has_no_names(self):
         rec = self.cp(nn="1")

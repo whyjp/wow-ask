@@ -1799,6 +1799,7 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 - 기본 꺼짐. `/wask npc start` 가 안내(읽는 것: NPC 이름뿐, 보내는 곳: 이 PC 의 서비스, 속도, 멈추는 법)를 보여 주고, 60초 안에 `/wask npc yes` 를 입력해야 켜진다.
 `start` 없는 `yes`, 60초가 지난 `yes` 는 무시한다.
 - 켜짐은 `WowfAskDB.state.npcNames = true` 로 저장된다. `/reload` 뒤에도 켜져 있고 다음 자동 CP(27.1절)에서 이어 간다.
+- `yes` 는 그 세션의 CP 무응답 표시(`cpDead`, 27.1절)를 지우고 바로 CP 를 보낸다(서비스를 게임보다 늦게 켠 경우).
 - `/wask npc stop`: 끄고 진행 중 묶음을 `why=off` 로 끝낸다.
 `/wask npc`: 상태 한 줄(`이번 묶음 x/n, 이름 a, 못 읽음 b, 남은 약 c개`, 일시 중지 이유).
 `/wask npc rate 1~4`: 틱(0.25초)당 조회 수(기본 2).
@@ -1812,11 +1813,11 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 `{ status = "collect", qid = <cpid>, cid = <8자 16진>, kind = "npc_names", ids = { … }, more = 0|1, left = <남은 수>, t = <epoch> }`.
 `ids` 는 정수 1..99999999, 1~500개. `maps` 는 없다.
 남은 일이 없으면 `{ status = "idle", qid, again = 0, nnd = 1 }`, 질문 중이면 `{ status = "idle", qid, again = 30 }`.
-- 애드온 검증: 켜져 있지 않으면 `QS done why=off`, 형식이 틀리면 `why=bad`(조회 없음). 구버전 애드온은 `why=kind` 로 거부한다(27.7절).
+- 애드온 검증: 켜져 있지 않으면 `QS done why=off`, 한국어 클라이언트가 아니면 `why=locale`, 형식이 틀리면 `why=bad`(조회 없음). 구버전 애드온은 `why=kind` 로 거부한다(27.7절).
 - `NAMES`(13.4절) 수집 프레임: 첫 필드 `nc=<cid>`, 그 뒤 `g<id>=<이름>` 최대 8개.
 이름은 이스케이프(3절)만 하고 자르지 않는다(29자를 넘는 이름은 보내지 않는다).
 수집 NAMES 는 프레임마다 pump 하지 않고 쌓인 바이트가 12000 이상일 때, 일시 중지 때, 묶음 끝에서 pump 한다(27.2절과 같은 규칙). 13.4절의 "NAMES 뒤 pump" 는 `nc` 가 없는 학습 프레임에만 적용된다.
-- `QS`(27.2절) 필드: `start`(`ids`=묶음 id 수), `pause`(`why`=`query`/`combat`/`loading`), `resume`, `done`(`why`=`done`/`off`/`bad`/`limit`/`pause_limit`/`nosend`/`error`/`api`, `names`=보낸 이름 수, `fail`=못 읽은 수, `skip`=건너뛴 수, `fr`=보낸 수집 NAMES 프레임 수).
+- `QS`(27.2절) 필드: `start`(`ids`=묶음 id 수), `pause`(`why`=`query`/`combat`/`loading`), `resume`, `done`(`why`=`done`/`off`/`locale`/`bad`/`limit`/`pause_limit`/`nosend`/`error`/`api`, `names`=보낸 이름 수, `fail`=못 읽은 수, `skip`=건너뛴 수, `fr`=보낸 수집 NAMES 프레임 수).
 
 ### 43.3 애드온 (`Query/NpcNames.lua`, TOC 에서 `Query/Collect.lua` 바로 다음)
 - 전용 스캔 툴팁 `WowfAskNpcScanTip`(`GameTooltipTemplate`, 채팅 참조용 `WowfAskScanTip` 과 따로)에 `SetOwner(UIParent, "ANCHOR_NONE")`, `ClearLines`, `SetHyperlink("unit:Creature-0-0-0-0-<id>-0")` 를 부르고 `WowfAskNpcScanTipTextLeft1:GetText()` 만 읽은 뒤 `Hide`. 모두 pcall, 반환값은 `A.Filter`(10절).
@@ -1836,6 +1837,7 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 - `QS done why=done` 이고 NAMES 프레임 수(`fr`)가 맞으면 사이드카에 이름이 없는 id 를 실패로 기록하고 다시 주지 않는다.
 그 밖의 이유(`off`, `limit`, `error` 등)나 프레임이 빠졌으면 실패로 세지 않고 큐 앞으로 되돌린다. HELLO(리로드)와 done 을 잃은 채 온 다음 CP 도 같다.
 - 상태 `data/ask/collect/npc_names_status.json`(건수와 실패 id 목록, 이름 없음), `GET /api/collect/status` 의 `npc_names`, `python -X utf8 tools/wowf_ask/npc_names.py`.
+실패 id 를 다시 요청하려면 서비스를 끄고 `python -X utf8 tools/wowf_ask/npc_names.py --reset-failed`.
 - DB 반영은 서비스가 하지 않는다. `python -X utf8 tools/wowf_db/build.py build --npc-names-apply` 또는 전체 build 가 한다(`docs/14` 43.6).
 
 ### 43.5 버전 호환

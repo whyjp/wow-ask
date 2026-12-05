@@ -181,6 +181,7 @@ end
 -- COLLECT 레코드(kind="npc_names") 시작. 켜져 있지 않거나 형식이 틀리면 false (호출한 쪽이 거부 QS 를 보낸다)
 function A.NpcNamesRun(rec, cid)
   if N.state == "running" or not A.NpcNamesEnabled() then return false, "off" end
+  if type(A.IsKo) == "function" and not A.IsKo() then return false, "locale" end   -- 한국어 클라이언트에서만(영어 이름은 모으지 않는다)
   local ids = validIds(rec.ids)
   if not ids then return false, "bad" end
   N.state, N.gen = "running", N.gen + 1
@@ -360,6 +361,7 @@ function A.NpcNamesSlash(arg)
     end
     N.confirmUntil = nil
     settings().npcNames = true
+    if type(A.collect) == "table" then A.collect.cpDead, A.collect.retry = nil, 0 end   -- 앞서 서비스가 꺼져 CP 를 멈췄어도 다시 묻는다
     A.Print("NPC 이름 수집을 켰습니다. 서비스에 대상 id 를 묻습니다")
     if type(A.CollectPoll) == "function" and not A.CollectPoll("npc") then
       A.Print("지금은 서비스에 물을 수 없습니다(질문 중이거나 수집 확인이 진행 중). 다음 수집 확인 때 이어집니다")

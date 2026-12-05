@@ -5703,7 +5703,26 @@ def sc_npc_names():
     m5.advance(2)
     d = qs_frames(m5, "done")
     check("npc_names: 툴팁 없음 -> done why=api", d and d[-1].get("cid") == "nnapi001" and d[-1].get("why") == "api", str(d[-1:]))
+    m5.lua.execute(L('MOCK.locale = "enUS"; WowfAsk.StateSettings().npcNames = true'))   # 켜져 있어도 거부
+    A(m5).CollectStart(m5.lua.table_from({"status": "collect", "cid": "nnloc001", "kind": "npc_names", "ids": m5.lua.table_from([501])}))
+    m5.advance(2)
+    d = qs_frames(m5, "done")
+    check("npc_names: 한국어 클라이언트가 아니면 done why=locale", d and d[-1].get("cid") == "nnloc001" and d[-1].get("why") == "locale", str(d[-1:]))
     common("npc_names_bad", m5)
+
+    # ---- 서비스가 늦게 켜져 CP 가 멈춘 세션(cpDead)에서도 yes 는 다시 묻는다
+    m7, be7 = npcn_mock("npc_names_cpdead", [[612]])
+    be7.collect = None                       # 서비스 없음: CP 무응답
+    m7.advance(30)
+    check("npc_names: 서비스 무응답이면 cpDead", A(m7).collect.cpDead is True and len(be7.cp) >= 1, str(be7.cp))
+    n7 = len(be7.cp)
+    be7.collect = lambda fl: {"status": "collect", "cid": "nndead01", "kind": "npc_names", "ids": [612], "more": 0, "left": 0} if fl.get("nn") == "1" else None
+    m7.slash("npc start")
+    m7.slash("npc yes")
+    m7.run_until(lambda mm: any(q.get("cid") == "nndead01" for q in qs_frames(mm, "done")), 30)
+    check("npc_names: cpDead 뒤 yes 가 CP(nn=1)를 다시 보내고 묶음을 받음", len(be7.cp) == n7 + 1 and be7.cp[-1].get("nn") == "1"
+          and npc_names_sent(m7, "nndead01") == {612: "대량 엔피씨 12"}, str(be7.cp[-1:]))
+    common("npc_names_cpdead", m7)
 
     # ---- probe: 보내지 않고 채팅창에 시도별 결과
     m6, be6 = npcn_mock("npc_names_probe", [])

@@ -44,9 +44,9 @@ AGAIN_BUSY = 30
 SAVE_SEC = 5.0
 FAILED_KEEP = 20000
 NAME_KEY_RE = re.compile(r"^g([0-9]{1,10})$")
-WHY_RETRY = {"off", "bad", "nosend", "error", "api", "limit", "pause_limit"}   # 이 이유로 끝난 묶음은 실패로 세지 않고 되돌린다
 WHY_TEXT = {"off": "게임 안에서 수집을 끔(/wask npc stop)", "bad": "묶음 형식 거부", "nosend": "애드온이 프레임을 보내지 못함",
-            "error": "애드온 수집 루틴 오류", "api": "툴팁을 만들지 못함"}
+            "error": "애드온 수집 루틴 오류", "api": "툴팁을 만들지 못함", "locale": "한국어 클라이언트가 아님"}
+# why=done 이 아닌 묶음(위 이유, limit, pause_limit, lost)은 실패로 세지 않고 큐 앞으로 되돌린다
 
 
 def default_npc_ids(db_path: Path | None, have=(), failed=()) -> list[int]:
@@ -273,13 +273,29 @@ class NpcNameCollector:
                  f"남은 {len(self.queue) if self.queue is not None else '?'}, 실패 누적 {len(self.st['failed_ids'])}")
 
 
+def reset_failed(status_path: Path) -> int:
+    """실패한 id 목록을 비운다(서비스를 끈 뒤에). 비운 개수를 준다. 서비스는 시작할 때 이 파일의 실패 목록을 읽는다."""
+    st = _read_json(status_path) if Path(status_path).is_file() else None
+    if not isinstance(st, dict):
+        return 0
+    n = len(st.get("failed_ids") or [])
+    st["failed_ids"], st["ids_failed"] = [], 0
+    write_json_atomic(Path(status_path), st, indent=1)
+    return n
+
+
 def main(argv=None) -> int:
-    """상태 보기: python -X utf8 tools/wowf_ask/npc_names.py [--repo PATH]"""
+    """상태 보기: python -X utf8 tools/wowf_ask/npc_names.py [--repo PATH] [--reset-failed]
+    --reset-failed: 실패한 id 를 다시 요청하게 비운다(서비스를 끈 뒤에 실행)."""
     import argparse
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", default=str(Path(__file__).resolve().parent.parent.parent))
+    ap.add_argument("--reset-failed", action="store_true", help="실패한 id 목록을 비움(서비스를 끈 뒤에)")
     a = ap.parse_args(argv)
     p = Path(a.repo) / "data" / "ask" / "collect" / "npc_names_status.json"
+    if a.reset_failed:
+        print(f"실패한 id {reset_failed(p)}개를 비웠습니다. 서비스를 다시 켜면 다시 요청합니다")
+        return 0
     st = _read_json(p) if p.is_file() else None
     if isinstance(st, dict):
         st = {k: v for k, v in st.items() if k != "failed_ids"} | {"ids_failed": len(st.get("failed_ids") or [])}
