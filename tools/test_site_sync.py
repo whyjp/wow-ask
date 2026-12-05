@@ -2,7 +2,7 @@
 
     python -X utf8 -m unittest tools.test_site_sync
 
-원천: tools/site/template.html(구조), tools/site/i18n/ko.json 과 en.json(문장), Info.lua(설치 단계). 생성은 tools/build_site.py.
+원천: tools/site/template.html(구조), tools/site/i18n/ko.json 과 en.json(문장), tools/site/install_steps.json(설치 단계). 생성은 tools/build_site.py.
 """
 import json
 import re
@@ -21,7 +21,6 @@ TAG = re.compile(r"<[^>]+>")
 # 영어 문자열이 한국어와 같아도 되는 키(언어 이름 등)
 SAME_OK = set()
 BUILDER_KEYS = ("inst.", "m.")   # 템플릿이 아니라 빌더가 쓰는 키
-STEP_RE = re.compile(r"^step\.([a-z-]+)\.(title|desc)$")
 
 
 def load(lang):
@@ -58,19 +57,23 @@ def hangul_share(s):
 class KeysCase(unittest.TestCase):
     def setUp(self):
         self.ko, self.en = load("ko"), load("en")
-        self.steps = pp.parse_guide_steps(bs.INFO_LUA.read_text(encoding="utf-8"))
+        self.steps = bs.load_steps()
 
     def test_key_sets_match(self):
-        ko = {k for k in self.ko}
-        en = {k for k in self.en if not STEP_RE.match(k)}
-        self.assertEqual(sorted(ko - en), [], "영어에 없는 키")
-        self.assertEqual(sorted(en - ko), [], "한국어에 없는 키")
+        self.assertEqual(sorted(set(self.ko) - set(self.en)), [], "영어에 없는 키")
+        self.assertEqual(sorted(set(self.en) - set(self.ko)), [], "한국어에 없는 키")
 
-    def test_step_keys_match_addon(self):
-        want = {f"step.{s['id']}.{f}" for s in self.steps for f in ("title", "desc")}
-        got = {k for k in self.en if STEP_RE.match(k)}
-        self.assertEqual(sorted(want - got), [], "Info.lua 단계에 영어 문장이 없다")
-        self.assertEqual(sorted(got - want), [], "Info.lua 에 없는 단계의 영어 문장")
+    def test_install_steps_both_languages(self):
+        """설치 단계는 install_steps.json 한 곳에 두 언어가 함께 있다. 영어 문장에 한글 문장이 남지 않고, 묶음 제목 키가 i18n 에 있다."""
+        for s in self.steps:
+            for lang in ("ko", "en"):
+                self.assertEqual(set(s[lang]), {"title", "desc"}, (s["id"], lang))
+            self.assertNotEqual(s["ko"]["title"], s["en"]["title"], s["id"])
+            self.assertLessEqual(hangul_share(s["en"]["title"] + " " + s["en"]["desc"]), 0.5, s["id"])
+        for g, _ in bs.step_groups(self.steps):
+            for k in (f"inst.g{g}.t", f"inst.g{g}.d"):
+                self.assertIn(k, self.ko)
+        self.assertFalse([k for k in self.en if k.startswith("step.")], "단계 문장은 i18n 이 아니라 install_steps.json 에 둔다")
 
     def test_template_uses_every_key(self):
         used = template_keys()
@@ -234,9 +237,16 @@ class PagesCase(unittest.TestCase):
         self.addCleanup(shutil.rmtree, d, True)
         return d
 
-    def test_all_seven_settings_tabs_are_introduced(self):
-        """설정 창의 탭 7개가 모두 표에 소개돼 있다(애드온 Settings.lua 의 탭 이름과 같은 순서)."""
-        ko_tabs = ["기본", "페르소나", "연동", "기억", "라이선스", "정보", "설치"]
+    def test_all_six_settings_tabs_are_introduced(self):
+        """설정 창의 탭 6개가 모두 표에 소개돼 있다(애드온 Settings.lua 의 탭 이름과 같은 순서). 설치 탭은 없고, 기본 탭 줄이 설치 방법 버튼을 소개한다."""
+        ko_tabs = ["기본", "페르소나", "연동", "기억", "라이선스", "정보"]
+        lua = (bs.REPO / "dev" / "WowfAsk" / "UI" / "Settings.lua").read_text(encoding="utf-8")
+        specs = lua[lua.index("local TAB_SPECS"):]
+        specs = specs[:specs.index("\n}\n")]
+        self.assertEqual(re.findall(r'\{ id = "[a-z]+", label = "([^"]+)"', specs), ko_tabs, "애드온의 탭 이름과 순서")
+        for page in (self.ko, self.en):
+            row = re.search(r'id="settings-tabs".*?<tr><td class="k">[^<]*기본[^<]*</td>(.*?)</tr>', page, re.S).group(1)
+            self.assertIn("<code>설치 방법</code>", row)
         m = re.search(r'id="settings-tabs".*?</table>', self.ko, re.S)
         self.assertTrue(m, "설정 창의 탭 표가 없다")
         self.assertEqual(re.findall(r'<td class="k">([^<]+)</td>', m.group(0)), ko_tabs)

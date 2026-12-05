@@ -2,6 +2,7 @@
 
     python -X utf8 -m unittest tools.test_publish_pages
 """
+import json
 import os
 import re
 import shutil
@@ -38,14 +39,13 @@ GOOD_HTML = """<!doctype html>
 <body><a href="https://example.com/">out</a><img src="assets/i.svg" alt=""><script src="app.js"></script></body></html>
 """
 
-LUA = '''A.GUIDE_STEPS = {
-  { id = "uv", state = "now", title = "1. uv",
-    desc = "d", cmd = 'powershell -c "irm https://x/i.ps1 | iex"' },
-  { id = "db", state = "now", title = "3-2. DB",
-    desc = "d", cmd = "python -X utf8 tools\\\\wowf_db\\\\build.py build" },
-  { id = "soon", state = "soon", title = "준비 중", desc = "d" },
-}
-'''
+STEPS = {"steps": [
+    {"id": "uv", "group": 1, "state": "now", "cmd": 'powershell -c "irm https://x/i.ps1 | iex"',
+     "ko": {"title": "1. uv", "desc": "d"}, "en": {"title": "1. Install uv", "desc": "d"}},
+    {"id": "db", "group": 2, "state": "now", "cmd": "python -X utf8 tools\\wowf_db\\build.py build",
+     "ko": {"title": "3-2. DB", "desc": "d"}, "en": {"title": "3-2. Build the DB", "desc": "d"}},
+    {"id": "soon", "group": 3, "state": "soon", "ko": {"title": "준비 중", "desc": "d"}, "en": {"title": "Coming", "desc": "d"}},
+]}
 
 
 class SiteCase(unittest.TestCase):
@@ -62,8 +62,13 @@ class SiteCase(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def errors(self, lua=None):
-        return pp.check_site(self.site, lua)[0]
+    def errors(self, steps=None):
+        return pp.check_site(self.site, steps)[0]
+
+    def steps_file(self):
+        p = self.tmp / "install_steps.json"
+        p.write_text(json.dumps(STEPS, ensure_ascii=False), encoding="utf-8")
+        return p
 
     def put(self, rel, text):
         p = self.site / rel
@@ -458,46 +463,50 @@ class SiteCase(unittest.TestCase):
         finally:
             pp.MAX_FILE_BYTES, pp.WARN_TOTAL_BYTES = old
 
-    def test_lua_step_parser(self):
-        steps = pp.parse_guide_steps(LUA)
+    def test_steps_loader(self):
+        steps = pp.load_install_steps(self.steps_file())
         self.assertEqual([s["id"] for s in steps], ["uv", "db", "soon"])
         self.assertEqual(steps[0]["cmd"], 'powershell -c "irm https://x/i.ps1 | iex"')
-        self.assertEqual(steps[1]["cmd"], "python -X utf8 tools\\wowf_db\\build.py build")   # Lua 의 \\ 는 역슬래시 하나
+        self.assertEqual(steps[1]["cmd"], "python -X utf8 tools\\wowf_db\\build.py build")   # JSON 의 \\ 는 역슬래시 하나
         self.assertNotIn("cmd", steps[2])
 
-    def test_commands_must_match_addon(self):
-        lua = self.tmp / "Info.lua"
-        lua.write_text(LUA, encoding="utf-8")
+    def test_commands_must_match_steps(self):
+        sf = self.steps_file()
         steps_html = ('<div id="step-uv"><h3>1. uv</h3><pre>powershell -c &quot;irm https://x/i.ps1 | iex&quot;</pre></div>'
                       '<div id="step-db"><h3>3-2. DB</h3><pre>python -X utf8 tools\\wowf_db\\build.py build</pre></div>'
                       '<div id="step-soon"><h3>준비 중</h3></div>')
         self.html_with(extra_body=steps_html)
-        self.assertEqual(self.errors(lua), [])
+        self.assertEqual(self.errors(sf), [])
         self.html_with(extra_body=steps_html.replace("build.py build", "build.py build --x"))
-        self.assertEqual(self.errors(lua), [])   # 접두가 같으면 포함 검사를 통과한다(원문이 그대로 들어 있음)
+        self.assertEqual(self.errors(sf), [])   # 접두가 같으면 포함 검사를 통과한다(원문이 그대로 들어 있음)
         self.html_with(extra_body=steps_html.replace("wowf_db", "wowf_xx"))
-        self.assertTrue(any("[db]" in e and "명령" in e for e in self.errors(lua)))
+        self.assertTrue(any("[db]" in e and "명령" in e for e in self.errors(sf)))
         self.html_with(extra_body=steps_html.replace("3-2. DB", "3-2. 다른 제목"))
-        self.assertTrue(any("[db]" in e and "제목" in e for e in self.errors(lua)))
+        self.assertTrue(any("[db]" in e and "제목" in e for e in self.errors(sf)))
+        self.html_with(extra_body=steps_html.replace('id="step-soon"', 'id="x"'))
+        self.assertTrue(any(e.startswith("index.html") and "[soon]" in e and "칸" in e for e in self.errors(sf)))
 
-    def test_other_pages_need_step_cells(self):
-        lua = self.tmp / "Info.lua"
-        lua.write_text(LUA, encoding="utf-8")
-        steps_html = ('<div id="step-uv"><pre>powershell -c &quot;irm https://x/i.ps1 | iex&quot;</pre></div>'
-                      '<div id="step-db"><pre>python -X utf8 tools\\wowf_db\\build.py build</pre></div><div id="step-soon"></div>')
-        self.html_with(extra_body=steps_html.replace("<div id=\"step-uv\">", '<div id="step-uv"><h3>1. uv</h3>').replace("<div id=\"step-db\">", '<div id="step-db"><h3>3-2. DB</h3>').replace('<div id="step-soon">', '<div id="step-soon"><h3>준비 중</h3>'))
+    def test_other_pages_need_step_cells_and_english_titles(self):
+        sf = self.steps_file()
+        ko_html = ('<div id="step-uv"><h3>1. uv</h3><pre>powershell -c &quot;irm https://x/i.ps1 | iex&quot;</pre></div>'
+                   '<div id="step-db"><h3>3-2. DB</h3><pre>python -X utf8 tools\\wowf_db\\build.py build</pre></div><div id="step-soon"><h3>준비 중</h3></div>')
+        en_html = (ko_html.replace("<h3>1. uv</h3>", "<h3>1. Install uv</h3>").replace("<h3>3-2. DB</h3>", "<h3>3-2. Build the DB</h3>")
+                   .replace("<h3>준비 중</h3>", "<h3>Coming</h3>"))
+        self.html_with(extra_body=ko_html)
         en = GOOD_HTML.replace('href="assets/i.svg"', 'href="../assets/i.svg"').replace('href="style.css"', 'href="../style.css"').replace('src="assets/i.svg"', 'src="../assets/i.svg"').replace('src="app.js"', 'src="../app.js"').replace('url("assets/i.svg")', 'url("../assets/i.svg")')
-        self.put("en/index.html", en.replace("</body>", steps_html + "</body>"))
-        self.assertEqual(self.errors(lua), [])
-        self.put("en/index.html", en.replace("</body>", steps_html.replace('id="step-soon"', 'id="x"') + "</body>"))
-        self.assertTrue(any(e.startswith("en/index.html") and "[soon]" in e for e in self.errors(lua)))
+        self.put("en/index.html", en.replace("</body>", en_html + "</body>"))
+        self.assertEqual(self.errors(sf), [])
+        self.put("en/index.html", en.replace("</body>", en_html.replace('id="step-soon"', 'id="x"') + "</body>"))
+        self.assertTrue(any(e.startswith("en/index.html") and "[soon]" in e for e in self.errors(sf)))
+        self.put("en/index.html", en.replace("</body>", en_html.replace("Build the DB", "Other") + "</body>"))
+        self.assertTrue(any(e.startswith("en/index.html") and "[db]" in e and "제목" in e for e in self.errors(sf)))
 
     def test_main_exit_codes_and_commands(self):
         import io
         from contextlib import redirect_stdout
         buf = io.StringIO()
         with redirect_stdout(buf):
-            rc = pp.main(["--site", str(self.site), "--lua", str(self.tmp / "none.lua")])
+            rc = pp.main(["--site", str(self.site), "--steps", str(self.tmp / "none.json")])
         out = buf.getvalue()
         self.assertEqual(rc, 0)
         self.assertIn(pp.WORKFLOW, out)
@@ -546,7 +555,7 @@ class WorkflowCase(unittest.TestCase):
 
 class RealSiteCase(unittest.TestCase):
     def test_real_site_passes_checks(self):
-        errors, warnings, files, total = pp.check_site(pp.SITE_DIR, pp.INFO_LUA)
+        errors, warnings, files, total = pp.check_site(pp.SITE_DIR, pp.STEPS_JSON)
         self.assertEqual(errors, [])
         self.assertTrue((pp.SITE_DIR / "index.html").is_file())
         self.assertTrue((pp.SITE_DIR / "en" / "index.html").is_file())
@@ -565,12 +574,62 @@ class RealSiteCase(unittest.TestCase):
             self.assertEqual(page.count('class="view-link"'), 13, rel)
             self.assertEqual(len(re.findall(r'<button type="button" class="views-btn views-(?:prev|next)" aria-label="[^"]+" hidden>', page)), 2, rel)
 
-    def test_addon_steps_shape(self):
-        steps = pp.parse_guide_steps(pp.INFO_LUA.read_text(encoding="utf-8"))
+    def test_install_steps_shape(self):
+        steps = pp.load_install_steps(pp.STEPS_JSON)
         self.assertEqual(len(steps), 17)
         self.assertEqual([s["id"] for s in steps if s["state"] == "soon"], ["uv-tool", "wask", "shortcut"])
+        self.assertEqual(len({s["id"] for s in steps}), len(steps), "단계 id 가 겹친다")
+        for s in steps:
+            self.assertIn(s["state"], ("now", "soon"), s["id"])
+            for lang in ("ko", "en"):
+                self.assertTrue(s[lang]["title"].strip() and s[lang]["desc"].strip(), (s["id"], lang))
+            if s["state"] == "soon":
+                self.assertNotIn("cmd", s, "준비 중 단계에는 명령을 쓰지 않는다")
         repo = [s for s in steps if s["id"] == "repo"][0]
         self.assertEqual(repo["cmd"], "git clone https://github.com/whyjp/wow-ask.git")
+
+    def test_install_steps_match_sources(self):
+        """설치 명령은 공식 문서 원문과 저장소의 실제 스크립트·README 를 따른다(게임 안 설치 탭에 있던 검사를 옮겼다)."""
+        by = {s["id"]: s for s in pp.load_install_steps(pp.STEPS_JSON)}
+        cmd = {k: s.get("cmd") for k, s in by.items()}
+        # uv 공식 설치 문서(docs.astral.sh/uv/getting-started/installation)와 Claude Code 설치 문서(code.claude.com/docs/en/setup)의 원문
+        self.assertEqual(cmd["uv"], 'powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"')
+        self.assertEqual(cmd["uv-winget"], "winget install --id=astral-sh.uv  -e")   # 공백 두 칸 포함 원문
+        self.assertEqual((cmd["claude"], cmd["claude-login"]), ("irm https://claude.ai/install.ps1 | iex", "claude"))
+        self.assertEqual((cmd["gh"], cmd["gh-login"]), ("winget install --id GitHub.cli --source winget", "gh auth login"))
+        self.assertEqual(cmd["python"], "https://www.python.org/downloads/")
+        pyproject = (pp.REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+        self.assertIn('requires-python = ">=3.10"', pyproject)
+        self.assertIn("3.10", by["python"]["ko"]["title"])
+        self.assertIn("3.10", by["python"]["en"]["title"])
+        # 지금 되는 명령은 README 와 같고, 아직 없는 명령(uv tool, wask)은 명령 칸에 쓰지 않는다
+        readme = (pp.REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        for k in ("slots", "db"):
+            self.assertIn(cmd[k], readme, k)
+        self.assertIn("tools\\wowf_ask\\install.ps1", cmd["link"])
+        self.assertTrue(cmd["run"].startswith("python -X utf8 tools\\wowf_ask\\service.py --game-root"))
+        self.assertFalse([c for c in cmd.values() if c and ("uv tool" in c or re.search(r"\bwask\b", c))])
+        # 제거: uninstall.ps1 이 있고 -GameRoot 를 받으며, 연결 258개 = install.ps1 의 애드온 1 + 데이터 1 + 슬롯 1..256
+        ins = (pp.REPO_ROOT / "tools" / "wowf_ask" / "install.ps1").read_text(encoding="utf-8")
+        unins = (pp.REPO_ROOT / "tools" / "wowf_ask" / "uninstall.ps1").read_text(encoding="utf-8")
+        self.assertEqual(cmd["uninstall"], "powershell -ExecutionPolicy Bypass -File tools\\wowf_ask\\uninstall.ps1")
+        for src in (ins, unins):
+            self.assertIn("[string]$GameRoot", src)
+        self.assertTrue("1..256" in ins and "'WowfAsk'" in ins and "'WowfAskData'" in ins)
+        for k in ("link", "uninstall", "remove"):
+            for lang in ("ko", "en"):
+                self.assertIn("258", by[k][lang]["desc"], (k, lang))
+        for k in ("link", "uninstall"):
+            for lang in ("ko", "en"):
+                self.assertIn("-GameRoot", by[k][lang]["desc"], (k, lang))
+        # 제거 2는 게임 안 경로 칸이 아니라 폴더 위치로 안내하고, DB 위치는 빌드 스크립트의 경로와 같다
+        build = (pp.REPO_ROOT / "tools" / "wowf_db" / "build.py").read_text(encoding="utf-8")
+        self.assertIn('DB_PATH = REPO_ROOT / "data" / "db" / "local.sqlite"', build)
+        for lang in ("ko", "en"):
+            d = by["remove"][lang]["desc"]
+            self.assertTrue("wow-ask" in d and "data\\db" in d and "local.sqlite" in d, d)
+            self.assertNotIn("설치 경로", d)
+            self.assertNotIn("Install tab", d)
 
     def test_no_plain_email_in_site(self):
         for p in pp.SITE_DIR.rglob("*"):

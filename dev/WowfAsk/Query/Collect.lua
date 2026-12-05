@@ -494,7 +494,7 @@ local function cpLoad()
   local rec = A.LoadSlot(n)
   if rec and rec.qid == cp.id then
     local st = rec.status
-    if type(A.NoteService) == "function" then A.NoteService(rec) end   -- 서비스가 응답했다(설치 탭의 연결 상태, 경로)
+    if type(A.NoteService) == "function" then A.NoteService(rec) end   -- 서비스가 응답했다(기본 탭의 서비스 연결 상태)
     cpFinish()
     if st == "collect" then
       A.CollectStart(rec)

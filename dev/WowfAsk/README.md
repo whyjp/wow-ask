@@ -35,7 +35,7 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 - **저장**: `WowfAskDB.global`(대화 설정 `sendTid`, `memory`, `schema=10`, 저장 형식 버전 `msgIdV`, 최근 코드 `msgCodes`), `threads[tid] = {id, title, created, updated, unread, auto, tn, mseq, turns = {{q, lines, refs, conf, src, ts, qid, cut}} ≤10}`(`tid`: 스레드 코드, `mseq`: 마지막 일련번호, 턴의 `qid`: 그 답의 질의 ID, 계약 28절), `order`(최근 사용 순, LRU: 그 대화에서 질문하거나 대화를 열면 맨 앞), `activeTid`. 기존 설정 키(`state`, `size`, `pos2` …)와 `chars[pid]` 는 제자리 유지. 상수는 `Chat/Chat.lua` 한 곳. 상한: 스레드 `A.THREAD_MAX`=15개(최근 사용한 15개만 유지; 새 대화로 16개째가 되면 가장 오래 사용하지 않은 대화를 지우고 알림 한 줄 + `THREAD del`, 활성 대화와 진행 중 질의의 대화는 지우지 않는다. 서비스 쪽 같은 값은 `tools/wowf_ask/memory.py` 의 `THREADS_MAX` 이고 `test_memory.py` 가 두 값이 같은지 확인한다), **화면 표시용** 턴 `A.THREAD_TURNS_SHOWN`=10개(영속 저장 턴 수, 사용자 지정이 없어 기존값; 11번째 질문이 생기면 가장 오래된 턴 삭제, 화면에서도. 모델로 보내는 이전 대화 4턴과 무관), 턴의 답 줄 합 3KB(넘으면 잘라 저장하고 끝에 `…`, `cut=true`), refs 8, 스레드 40KB, 전체 400KB. 시간 초과 폴백·중간 답·오류는 턴으로 저장하지 않는다. 복원된 답은 저장된 refs 만큼 링크, 없으면 평문.
 - **저장 형식 버전**: `global.msgIdV` 가 다르면 대화 기록(`threads`, `order`, `activeTid`, `chat`)을 옮기지 않고 버린다. 설정은 유지한다(`Chat/MsgId.lua` `A.MsgIdStoreCheck`, 계약 28.2).
 - **대화 지우기 제거**: 제목 줄의 `대화 지우기` 버튼과 `/wfa clear`(`A.ResetChat`, `A.ChatClear`)는 없앴다. 대화는 스레드 단위이므로 좌측 패널의 `삭제`(확인 팝업)이 그 역할을 하고, 서비스에는 `THREAD del`로 알린다. 빈 스레드에서 새 채팅은 기존 규칙(`새 채팅입니다`)대로다. **모든 대화 삭제**(계약 24.6): 좌측 패널 맨 아래 고정 버튼 `모든 대화 삭제`. 내용 있는 대화가 하나도 없으면 회색(툴팁 `삭제할 대화가 없습니다`). 누르면 개별 삭제와 같은 확인 팝업(`정말 지울까요? 대화 N개를 모두 삭제합니다.` + `설정, 페르소나, 기억 탭 정보는 그대로 둡니다.`, 질의 중이면 `진행 중인 질문은 취소됩니다.`, 버튼 `모두 삭제`/`취소`)이 뜨고, `모두 삭제`를 누르면 진행 중 질의를 취소(GIVEUP)한 뒤 스레드마다 `THREAD del` 을 보내고(`대화 구분 전송`이 켜져 있을 때만 보내며, 그때만 서비스의 스레드 파일도 지워진다) 빈 새 대화 하나로 시작한다. N 은 내용 있는 대화 수(빈 새 채팅은 세지 않음), 알림 `대화 N개를 삭제했습니다.` 팝업 높이는 문구 높이(`GetStringHeight`)에 맞추고, 재지 못하면 줄마다 두 줄로 접힌다고 보고 잡는다. 대화 목록의 대화만 지우고 설정(`global`), 페르소나, `chars`(기억 탭), 창 위치·크기, 접힘 상태는 그대로다. `/wfa clearall` 은 확인 없이 같은 동작(내용 있는 대화가 없으면 알림 `삭제할 대화가 없습니다`).
-- **설정(설정 창 기억 탭)**: `대화 기억`(기본 켜짐; 끄면 Q 에 `nomem=1`) + 안내 `켜면 같은 대화의 최근 4턴(질문과 답 요약)이 답변 생성을 위해 전송되고, 대화는 최근 사용한 15개만 이 PC에 최대 30일 저장됩니다. 원격 저장소로 올리지 않습니다.`, `대화 구분 전송`(기본 켜짐; 끄면 Q 에 tid/tn 을 넣지 않고 THREAD 를 보내지 않으며 RESET 은 빈 payload).
+- **설정(설정 창 기억 탭)**: `대화 기억`(기본 켜짐; 끄면 Q 에 `nomem=1`) + 안내 `켜면 같은 대화의 최근 4턴(질문은 앞 200자, 답은 앞 400자까지 자른 원문)이 답변 생성을 위해 전송되고, 대화는 최근 사용한 15개만 이 PC에 최대 30일 저장됩니다. 원격 저장소로 올리지 않습니다.`, `대화 구분 전송`(기본 켜짐; 끄면 Q 에 tid/tn 을 넣지 않고 THREAD 를 보내지 않으며 RESET 은 빈 payload).
 - 이전 대화 본문은 Q 로 보내지 않는다. 서비스가 이 PC 의 스레드 메모리(L1)에서 최근 4턴을 조립한다(26.1~26.2). 애드온은 미리보기에 `이전 대화 N턴 포함`(대화 기억 켜짐, N = min(그 대화의 저장 턴 수, `A.HIST_SEND_MAX`=4)) 또는 `대화 기억 끔` 을 보인다.
 - 답 레코드(또는 answers 항목)에 선택 필드 `noted`(문자열 또는 문자열 목록)가 있으면 답 말풍선 아래 메타 줄에 `기억함: …`(120자). 없으면 아무것도 하지 않는다.
 - **프레임**(백엔드가 맞출 형식):
@@ -124,6 +124,7 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 - 시험: `python -X utf8 dev/WowfAsk/tests/run_tests.py --only quest_picker`, `--only quest_tag`(난이도 구간, 링크 문자열, 평문 변환, 정리 함수, 200자, 전송 글). 게임 안 동작(입력줄 포커스, 커서 위치 단위, ESC, 입력줄의 링크 그리기, 클라이언트의 링크 백스페이스)은 `[미검증: 게임 내 확인 전]`, 확인 항목은 계약 40.4절과 40.5절.
 
 ## v13.16 설정 > 정보, 설치 탭 (계약 41절) — 새 파일 `Core/Info.lua`, `UI/InfoTab.lua`, `UI/GuideTab.lua`
+- 설치 탭과 `UI/GuideTab.lua`, `A.GUIDE_STEPS` 는 v13.17(계약 42절)에서 없앴다. 아래 설치 탭 항목은 그 전의 기록이다.
 - 설정 창 여섯째, 일곱째 탭(탭 7개). 열기: 탭 버튼, `/wask 설정 정보`, `/wask 설정 설치`(별칭 `info`, `install`, `guide`, `가이드`). 탭 버튼은 폭 70, 간격 4(12 + 7 x 70 + 6 x 4 = 526 <= 540 - 12)로 한 줄에 들어간다.
 - **정보 탭**: 이름, 버전(`A.VERSION`), 개발자 이메일, GitHub 저장소, CurseForge. 값은 `Core/Info.lua` 의 `A.INFO` 한곳이다. 이메일과 주소는 읽기 전용 복사용 입력칸(눌러서 Ctrl+C, `UI/Kit.lua` 의 `K.lockEdit`/`K.setLocked`)이고, 주소가 http 로 시작하지 않으면 글자만 보인다(저장소는 `준비 중`, CurseForge 는 `아직 없음`). 저장소 주소는 `https://github.com/whyjp/wow-ask` 이고 CurseForge 경로는 아직 없다(`curseUrl` 이 빈 값. 정해지면 그 한 줄만 바꾼다).
 - **설치 탭**: 맨 위에 서비스 연결 상태 3칸(연결 상태, 설치 경로, DB 경로), 아래에 설치·제거 안내 카드 17칸(uv는 선택, claude, Python, gh, 저장소 받기(`git clone`), 현재 설치 절차, 준비 중 항목 3개, 제거 2단계. 한 번에 4칸, 휠과 이전/다음). 설치 경로 칸 설명에 uninstall.ps1 을 먼저 실행하라는 안내와 스크린샷 주의가 있다. 자동 설치는 없고 글과 복사용 명령만 있다. 연결 상태는 새 신호 없이 질문과 제목 수집 확인(CP)에서 서비스 레코드를 읽었는지로 판정한다(`A.ServiceConn()`). 경로는 서비스가 슬롯 레코드(`ok`, `error`, `idle`, `collect`)에 실어 보내는 선택 필드 `ipath`, `dbpath` 이고 메모리에만 두며 저장하지 않는다. 경로 필드가 없는 구버전 서비스에는 `서비스를 갱신하면 표시됩니다.` 로 안내한다. 경로는 이 PC 밖으로 나가지 않는다(계약 41.5).
@@ -138,6 +139,16 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 
 - **TOC 가 바뀌었다**(`Core\Info.lua`, `UI\InfoTab.lua`, `UI\GuideTab.lua`)이므로 게임에서 `/reload` 만으로는 새 파일이 로드되지 않는다. 클라이언트를 완전히 다시 시작한다.
 - 인게임 동작은 확인하지 못했다(`[미검증: 게임 내 확인 전]`). 확인 항목은 계약 41.6절.
+
+## v13.17 설치 탭 폐지, 기본 탭의 서비스 연결 (계약 42절) — `UI/GuideTab.lua` 삭제, 새 Lua 파일 없음
+- 설정 창 탭은 6개다(기본, 페르소나, 연동, 기억, 라이선스, 정보). `설치` 탭과 설치 단계 데이터는 애드온에 없다. `/wask 설정 설치` 는 알 수 없는 탭 안내가 된다.
+- **기본 탭 맨 아래 `서비스 연결` 구역**(`UI/Settings.lua`, 구역 목록 `A.SettingsBasicSections` 의 `service`): 상태 글 한 줄(`연결됨. 마지막 응답: …`, `연결 안 됨. …`, `확인 중. …`, 판정은 v13.16 과 같은 `A.ServiceConn()`)과 `설치 방법` 버튼. 버튼을 누르면 옆의 읽기 전용 입력칸(`K.lockEdit`)에 랜딩 페이지 주소(`A.INFO.landingUrl` = `https://whyjp.github.io/wow-ask/`)가 포커스와 전체 선택을 받은 채 나타나 Ctrl+C 로 복사한다(게임 안에서는 링크를 열거나 클립보드에 쓸 수 없다).
+- 서비스 응답 상태가 바뀔 때만 상태 글을 다시 쓴다(`A.RefreshServiceStatus`). 주소 입력칸은 다시 쓰지 않아 선택이 풀리지 않는다.
+- **경로는 보이지 않는다**: 설치 폴더와 DB 파일 경로에는 Windows 사용자 이름이 들어갈 수 있다. 서비스가 슬롯 레코드에 싣는 `ipath`, `dbpath` 는 애드온이 읽지 않고 `A.state.svc` 에도 두지 않는다.
+- 설치와 제거 방법(uv, claude, Python, gh, 저장소 받기, 슬롯, DB, 애드온 연결, 실행, 준비 중 항목, `uninstall.ps1` 과 연결 258개 안내)은 랜딩 페이지 2절에 있다. 원천은 `tools/site/install_steps.json` 이다.
+- TOC 에서 `UI\GuideTab.lua` 를 뺐다. TOC 가 바뀌었으므로 `/reload` 가 아니라 클라이언트를 완전히 다시 시작한다(다시 시작하지 않으면 게임이 예전 TOC 로 없는 파일을 찾는다) `[미검증: 게임 내 확인 전]`.
+- 기본 탭 본문 높이 370(닫기 줄 포함), 설정 창 406. 최소 창(520)에서 제목 줄 64 를 더해도 들어간다.
+- 인게임 확인 항목은 계약 42.5절이다(`[미검증: 게임 내 확인 전]`).
 
 ## v13.0 퀘스트 제목 수집 COLLECT (계약 27절) — 새 파일 `Query/Collect.lua`
 - 백엔드가 요청하는 **고정 수집 루틴**이다(전용 동사 COLLECT, 슬롯 레코드 `status="collect"`). 임의 API 실행 통로가 아니고 일반 RPC 규칙(`Rpc.lua`, `Request*` 거부)은 그대로다. 호출 API 는 `C_QuestLine.RequestQuestLinesForMap`, `GetAvailableQuestLines`, `GetQuestLineQuests`, `C_QuestLog.GetQuestsOnMap`, `RequestLoadQuestByID`, `GetTitleForQuestID` 6개뿐(`A.COLLECT_API` 하드코딩, 존재 검사 뒤 `pcall`).
@@ -162,7 +173,7 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
 
 저장된 플레이어 상태(`STATE`, 계약 17절)는 따로 보낸다. 게임 API로 얻는 게임 데이터 카테고리는 골드(`money`), 가방(`bags`), 화폐(`currency`)를 포함해 모두 기본 켜짐이다. 근거는 사용자 결정(게임 데이터의 LLM 질의는 사용자 동의로 간주)이다. 이 데이터는 이 PC의 로컬 백엔드에만 저장하고 원격 저장소로 올리지 않으며, 답을 만들 때 모델이 `player_state` 도구로 읽는다. 기억 탭에서 카테고리별로 끌 수 있다. 계정 ID, GUID 원문, 인증 정보, API 키, 캐릭터명, 서버명, 길드, 파티원 이름, 채팅은 어느 카테고리도 읽거나 보내지 않는다 `[관찰]`(`State/State.lua` 수집기 22개 확인. 캐릭터는 GUID의 FNV-1a 해시 `pid`로만 구분).
 
-서비스가 슬롯 레코드에 실어 보내는 설치 경로와 DB 경로(`ipath`, `dbpath`, 계약 41.5)는 이 PC 의 게임 UI 에만 보이고 Anthropic API, 웹 검색, 로그, 저장소로 나가지 않는다.
+서비스가 슬롯 레코드에 실어 보내는 설치 경로와 DB 경로(`ipath`, `dbpath`, 계약 41.5)는 애드온이 읽지 않고 게임 화면에도 보이지 않는다(계약 42절). 이 값은 Anthropic API, 웹 검색, 로그, 저장소로 나가지 않는다.
 
 ## 파일
 | 파일 | 역할 |
@@ -171,7 +182,7 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
 | `Core/Core.lua` | 안전 접근, 시계, 이스케이프, `Emit`(WFA 프레임), `Pump`(14×3900), 타이머(C_Timer, 없으면 OnUpdate) |
 | `Core/Theme.lua` | **신규(TOC 추가 → 게임 재시작 필요)**. 색 표 한 곳(진영 기본 2 + 종족 강조 + 의미 색), 종족·진영 선택 규칙, 변경 알림(`A.Theme`) |
 | `Core/Meta.lua` | 질의 수집(`CollectQuery`), Q 필드 생성, 3500바이트 맞추기(`FitQuery`), 한국어 미리보기 |
-| `Core/Info.lua` | **신규(TOC 추가 → 게임 재시작 필요)**. 정보 탭 값 `A.INFO`(이름, 개발자, 저장소·CurseForge 주소)와 설치 탭 안내 카드 `A.GUIDE_STEPS`. 값을 바꿀 때 고치는 곳 |
+| `Core/Info.lua` | **신규(TOC 추가 → 게임 재시작 필요)**. 정보 탭 값 `A.INFO`(이름, 개발자, 저장소·CurseForge 주소, 기본 탭 `설치 방법` 버튼의 랜딩 페이지 주소 `landingUrl`)와 데이터 안내 `A.PRIVACY_NOTE`. 값을 바꿀 때 고치는 곳 |
 | `Core/Integrations.lua` | 외부 애드온 연동 어댑터(`A.Integrations`). 갓존슨 어댑터: 지도 버튼 클릭 시 표준 웨이포인트 뒤에 `GJCompanion.NavigateMapLocation` 호출, `/wask gj`. Questie 어댑터(갓존슨이 없거나 꺼졌을 때): 퀘스트 버튼 클릭 시 `C_QuestLog.AddQuestWatch`, `/wask questie`. Leatrix Maps 는 감지만(`/wask leatrix [on|off]` 저장, 효과 없음). 설정 화면은 `UI/Settings.lua`. 계약은 `docs/31-godjohnson-integration.md` |
 | `Query/Query.lua` | 슬롯 API, 시작 시 슬롯 스캔, HELLO, 질의·적응형 폴링·GIVEUP, history/medianMs, reloadProbe |
 | `Chat/Chat.lua` | 대화 스레드(v10.0)와 메시지 모델(user/bot/pending/error), 스레드별 턴 10개 저장·복원 |
@@ -190,7 +201,6 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
 | `UI/Memory.lua` | 기억 탭 본문(`A.BuildMemoryTab(body)`, 설정 창이 만든 프레임에 채운다). 기억 탭은 설정 창의 탭으로만 열린다(제목 줄에 기억 버튼은 없다. 탭 버튼 또는 `/wask 설정 기억` = `A.ToggleSettings("memory")`) |
 | `UI/License.lua` | 라이선스 탭 본문(`A.BuildLicenseTab(body)`, 설정 창이 만든 프레임에 채운다). 한 번에 4항목, 휠과 이전/다음으로 넘김, 출처는 읽기 전용 입력칸(복사용). 항목은 `Core/LicenseData.lua`(생성 파일) |
 | `UI/InfoTab.lua` | **신규(TOC 추가 → 게임 재시작 필요)**. 정보 탭 본문(`U.buildInfoTab(parent)`), 읽기 전용 복사용 입력칸 |
-| `UI/GuideTab.lua` | **신규(TOC 추가 → 게임 재시작 필요)**. 설치 탭 본문(`U.buildGuideTab(parent)`): 서비스 연결 상태와 경로, 설치 단계 카드(한 번에 4칸, 휠, 이전/다음) |
 | `UI/Ghost.lua` | 투명 모드(읽기 전용) |
 | `UI/Threads.lua` | 좌측 스레드 패널, 접기 탭, 삭제 확인 팝업, 이름 바꾸기 |
 | `UI/QuestPicker.lua` | **신규(TOC 추가 → 게임 재시작 필요)**. 입력 칸 왼쪽 `퀘스트` 버튼과 보유 퀘스트 팝업(지역 헤더별), 선택하면 입력줄 커서 위치에 퀘스트 링크 삽입(`A.QuestPickerName/Groups/Compose/Insert/Label`, `A.QuestDiffKey/QuestDiffColor/QuestLinkMake`, `A.OpenQuestPicker`) |
@@ -200,7 +210,7 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
 ## 사용
 - 이 애드온은 갓존슨 애드온과 연동에 최적화되어 있습니다. 갓존슨이 켜져 있으면 지도 버튼({m}, NPC, 좌표가 있는 퀘스트)을 눌렀을 때 갓존슨 길안내도 함께 켠다. `/wask gj` 로 감지 상태 확인, `/wask gj off|on` 으로 끄고 켠다(기본 켜짐). 갓존슨이 없어도 와스크는 그대로 동작한다.
 - 갓존슨이 없거나 꺼져 있고(`/wask gj off` 포함) Questie 가 활성이면, 로그에 있는 퀘스트 버튼을 누를 때 퀘스트 로그 추적에 추가(`C_QuestLog.AddQuestWatch`)해 Questie 가 따라오게 한다(추적창이 켜져 있으면 추적창, 꺼져 있으면 지도 핀만 갱신). 이미 추적 중이면 `· Questie 추적 중`으로 표기한다. 추적은 갓존슨처럼 하나씩 전환된다: 와스크가 추가한 이전 퀘스트는 다음 추적 때 해제하고, 사용자가 원래 추적하던 퀘스트는 건드리지 않는다. 사용자 추적 목록이 바뀌므로 `/wask questie off` 로 끌 수 있다(기본 켜짐). 갓존슨이 퀘스트를 따라가는 동안에는 이 연동을 하지 않지만, 갓존슨이 `IsOriginalAddonActive("Questie")` 참으로 SuperTrack 을 따라가지 않을 때는 Questie 가 이어받는다. Leatrix Maps 는 연동할 공개 인터페이스가 없어 감지만 하고 `/wask leatrix on|off` 는 저장되지만 효과가 없다. 근거와 한계는 `docs/31-godjohnson-integration.md` 5절.
-- **설정 창(탭)**: 제목 줄 `설정` 버튼 또는 `/wask 설정`(`/wask options`)으로 연다. 탭 7개 `기본`(종족 색, 구역 목록 `A.SettingsBasicSections`), `페르소나`(연결 함수 `U.buildPersonaTab(parent)`, 내용 높이 상한 384, 오류 시 만들던 상자를 숨기고 안내 한 줄. 없으면 `페르소나 설정은 준비 중입니다`), `연동`, `기억`, `라이선스`(`UI/License.lua`, 계약 39절), `정보`, `설치`(계약 40절). 닫았다 열면 `기본` 탭이다. 기억은 제목 줄에 버튼이 없고 설정 창의 `기억` 탭이나 `/wask 설정 기억` 으로 연다(`/wask 설정 [기본|페르소나|연동|기억|라이선스|정보|설치]`). 계약 36절. 연동 탭: 갓존슨, Questie, Leatrix Maps 세 행이 있고 각 행은 체크박스(켜기/끄기), 감지 상태(미설치 / 설치됨, 꺼져 있음 / 활성 / 준비 중 / 지원 안 함 사유 + 연동 켜짐·꺼짐), 한 줄 설명이다. 애드온이 없거나 꺼져 있어도 미리 설정할 수 있고 값은 `WowfAskDB.integrations.<godjohnson|questie|leatrix>`(없으면 켜짐)에 저장돼 나중에 애드온이 켜지면 적용된다. 슬래시 `/wask gj|questie|leatrix [on|off]` 와 같은 저장소·함수를 쓴다. Leatrix Maps 는 연동할 기능이 없어 '효과 없음'으로 표시한다. 구현은 `UI/Settings.lua`.
+- **설정 창(탭)**: 제목 줄 `설정` 버튼 또는 `/wask 설정`(`/wask options`)으로 연다. 탭 6개 `기본`(종족 색, 글꼴, 서비스 연결과 `설치 방법` 버튼, 구역 목록 `A.SettingsBasicSections`), `페르소나`(연결 함수 `U.buildPersonaTab(parent)`, 내용 높이 상한 384, 오류 시 만들던 상자를 숨기고 안내 한 줄. 없으면 `페르소나 설정은 준비 중입니다`), `연동`, `기억`, `라이선스`(`UI/License.lua`, 계약 39절), `정보`(계약 41절). 설치 탭은 없다(계약 42절). 닫았다 열면 `기본` 탭이다. 기억은 제목 줄에 버튼이 없고 설정 창의 `기억` 탭이나 `/wask 설정 기억` 으로 연다(`/wask 설정 [기본|페르소나|연동|기억|라이선스|정보]`). 계약 36절. 연동 탭: 갓존슨, Questie, Leatrix Maps 세 행이 있고 각 행은 체크박스(켜기/끄기), 감지 상태(미설치 / 설치됨, 꺼져 있음 / 활성 / 준비 중 / 지원 안 함 사유 + 연동 켜짐·꺼짐), 한 줄 설명이다. 애드온이 없거나 꺼져 있어도 미리 설정할 수 있고 값은 `WowfAskDB.integrations.<godjohnson|questie|leatrix>`(없으면 켜짐)에 저장돼 나중에 애드온이 켜지면 적용된다. 슬래시 `/wask gj|questie|leatrix [on|off]` 와 같은 저장소·함수를 쓴다. Leatrix Maps 는 연동할 기능이 없어 '효과 없음'으로 표시한다. 구현은 `UI/Settings.lua`.
 - `/wowfask` 또는 `/wask`: 창 열기/닫기. 화면 오른쪽의 `WA` 버튼으로도 연다(드래그로 이동하며 위치는 SV에 저장된다).
 - `/wask hunt`, `/wask growth`: 프리셋 질의. `/wask cancel`: 조회 취소(GIVEUP cancel). `/wask status`: 상태 출력.
 - `/wask dragdebug [on|off]`: 창 이동·크기조절 진단 출력(꺼짐이 기본, 저장 안 함). 아래 `창 이동·크기조절` 항목 참고.
@@ -550,9 +560,9 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
   - fallback(모던 API가 없을 때 폴백 경로), secret(감춘 값을 버리고 필드 생략, 감춘 값을 연결·비교하면 mock이 에러를 낸다)
   - widgets(BackdropTemplate, WHITE8X8, UIPanelCloseButton, 위젯 템플릿)
   - zorder(UI 층 순서: 모든 프레임의 strata/level이 `A.Z`와 일치, 설정 창 > 말풍선·대화 영역, 패널 자식 > 패널, 패널이 열린 동안 늦게 생긴 말풍선도 아래, 가림막의 마우스·휠 흡수와 덮는 범위, 닫기 3경로, 창 크기·UIParent 크기 무관). mock은 strata 상속, 생성 시 부모 level+1, 부모 level 비전파, `SetScrollChild`의 level 상승, 템플릿 하위 프레임(`MOCK.templateSub`)을 흉내 낸다.
-  - info_guide(v13.16 설정 > 정보, 설치 탭: 탭 7개와 폭, 슬래시와 별칭, 정보 값과 읽기 전용 입력칸, 설치 단계 수와 준비 중 구분, 명령 원문, 연결 확인 중/연결됨/연결 안 됨, 구버전 서비스 안내, 경로가 저장되지 않음, 연결 함수 오류·없음). 서비스 쪽은 `python -X utf8 -m unittest tools.wowf_ask.test_info_paths`
+  - info_guide(v13.17 설정 > 정보 탭과 기본 탭의 서비스 연결: 탭 6개와 폭, 슬래시(`설치` 는 알 수 없는 탭), 정보 값과 읽기 전용 입력칸, 연결 확인 중/연결됨/연결 안 됨과 저절로 다시 그리기, 설치 방법 버튼과 주소 입력칸(선택, 읽기 전용, 상태가 바뀌어도 유지), 경로가 화면·메모리·저장값에 없음, 설치 탭 코드가 남지 않음, 연결 함수 오류). 서비스 쪽은 `python -X utf8 -m unittest tools.wowf_ask.test_info_paths`
   - license_tab(v13.14 설정 > 라이선스 탭: 항목 수와 생성 데이터 일치, 필수 항목 사실, 읽기 전용 출처 칸, 이전/다음과 휠 넘기기, 높이와 겹침, 두 글꼴 선택의 글자 폭, 확인 필요 표기, 툴팁, 슬래시와 별칭)
-  - settings_tabs(v13.9 설정 창 탭(v13.16 에서 7개): 전환, 연동 내용 보존, 페르소나 연결 구멍, 기억 탭(제목 줄에 기억 버튼 없음), 슬래시 탭 지정, 설정 창 안 문구가 구역 제목 `테마 / 종족 색`·`글꼴`로 읽힘(경로 표기 `설정 >` 와 `화면`, `끄기` 없음), 높이, 재칠, 구역 목록), race_faction(종족 색 진영 제한: 진영별 버튼 목록, 반대 진영 거부, 공통 팔레트, 저장값 무시)
+  - settings_tabs(v13.9 설정 창 탭(v13.17 에서 6개): 전환, 연동 내용 보존, 페르소나 연결 구멍, 기억 탭(제목 줄에 기억 버튼 없음), 슬래시 탭 지정, 설정 창 안 문구가 구역 제목 `테마 / 종족 색`·`글꼴`로 읽힘(경로 표기 `설정 >` 와 `화면`, `끄기` 없음), 높이, 재칠, 구역 목록), race_faction(종족 색 진영 제한: 진영별 버튼 목록, 반대 진영 거부, 공통 팔레트, 저장값 무시)
   - race_theme(v13.7 종족 색: 종족별 팔레트 선택, 진영·알 수 없는 종족·읽지 못함 폴백, 공통(저장된 off 포함)·직접 선택·저장값 검증, 설정 버튼과 슬래시, 열린 창 즉시 반영(투명 모드·창 크기 포함), 의미 색 불변, 대비비 4.5:1, 보라 계열 없음, `race-palettes.json` 이 Lua 표와 일치)
   - font(v13.8 글꼴: 기본 전체 공통 글꼴, 와스크 글꼴 선택·저장, 크기 보존, 기호 칸, `SetFont` 실패 대체와 재시도, 설정 구역, 슬래시, 저장값 방어)
   - indent, indent_plain, indent_guard(v13.2 들여쓰기·걸이식 줄바꿈), format, format_edge, format_growth, format_status(v13.4 답 서식: 목록·머리말·금액 색, 빈 줄 간격, 링크·버튼·투명 모드·창 크기 유지)

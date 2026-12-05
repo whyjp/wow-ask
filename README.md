@@ -85,7 +85,8 @@
 
 현재는 저장소를 직접 받아 설치하는 방식입니다.  
 `uv tool install`과 `wask` 명령으로 한 번에 설치하는 방식은 준비 중입니다([`docs/33`](docs/33-distribution-and-fe-shell.md)).  
-같은 안내가 게임 안 설정 > 설치 탭(`/wask 설정 설치`)과 [랜딩 페이지](https://whyjp.github.io/wow-ask/)에도 있습니다.
+같은 안내와 제거 방법이 [랜딩 페이지](https://whyjp.github.io/wow-ask/)에 있습니다.  
+게임 안에서는 설정 > `기본` 탭의 `설치 방법` 버튼을 누르면 이 주소가 나타납니다.
 
 **준비물**
 

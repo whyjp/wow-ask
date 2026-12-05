@@ -12,14 +12,15 @@
   4. 이메일 평문과 사용자 홈 경로(C:\\Users\\ 등)가 사이트 파일에 없다(스팸 수집·개인정보 방지).
   5. <html lang>, <title>, meta description, og:title, 파비콘 링크가 있다.
   6. 크기: 파일 하나 25MB 초과는 오류, 합계 10MB 초과는 경고.
-  7. (애드온 소스가 있으면) 모든 페이지의 설치 안내 명령이 `dev/WowfAsk/Core/Info.lua` 의 GUIDE_STEPS 와 글자 하나까지 같다
-     (한국어 index.html 은 단계 제목도, 그 밖의 페이지는 단계 칸 `id="step-<id>"` 도 확인).
+  7. (단계 원천이 있으면) 모든 페이지의 설치 안내 명령이 `tools/site/install_steps.json` 과 글자 하나까지 같다
+     (모든 페이지에 단계 칸 `id="step-<id>"` 가 있고, 한국어 index.html 은 한국어 제목, 그 밖의 페이지는 영어 제목도 확인).
 
 배포: main 에 합쳐지면 `.github/workflows/pages.yml` 이 같은 검사를 다시 돌리고 site/ 를 GitHub Pages 로 올린다.
 저장소 Settings > Pages > Source 는 "GitHub Actions" 로 정해 둔다. 이 스크립트는 배포하지 않는다.
 """
 import argparse
 import html
+import json
 import os
 import posixpath
 import re
@@ -33,7 +34,7 @@ from urllib.parse import unquote
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SITE_DIR = REPO_ROOT / "site"
-INFO_LUA = REPO_ROOT / "dev" / "WowfAsk" / "Core" / "Info.lua"
+STEPS_JSON = REPO_ROOT / "tools" / "site" / "install_steps.json"
 
 MAX_FILE_BYTES = 25 * 1024 * 1024
 WARN_TOTAL_BYTES = 10 * 1024 * 1024
@@ -178,36 +179,9 @@ def check_css_text(site_dir, from_rel, css, errors):
         check_url(site_dir, from_rel, "CSS @import", m.group(2), errors)
 
 
-def parse_lua_string(raw):
-    body = raw[1:-1]
-    out, i = [], 0
-    while i < len(body):
-        c = body[i]
-        if c == "\\" and i + 1 < len(body):
-            n = body[i + 1]
-            out.append({"n": "\n", "t": "\t"}.get(n, n))
-            i += 2
-        else:
-            out.append(c)
-            i += 1
-    return "".join(out)
-
-
-LUA_FIELD_RE = re.compile(r"(\w+)\s*=\s*(\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*')")
-
-
-def parse_guide_steps(lua_text):
-    """Core/Info.lua 의 A.GUIDE_STEPS 를 [{id, state, title, desc, cmd?}, ...] 로 읽는다(Lua 를 실행하지 않는다)."""
-    start = lua_text.find("A.GUIDE_STEPS")
-    if start < 0:
-        return []
-    block = lua_text[start:]
-    steps = []
-    for m in re.finditer(r"\{\s*id\s*=.*?\},?\s*(?:\n|$)", block, re.S):
-        fields = {k: parse_lua_string(v) for k, v in LUA_FIELD_RE.findall(m.group(0))}
-        if "id" in fields:
-            steps.append(fields)
-    return steps
+def load_install_steps(path):
+    """tools/site/install_steps.json 의 단계 목록 [{id, group, state, cmd?, ko: {title, desc}, en: {title, desc}}, ...]."""
+    return json.loads(Path(path).read_text(encoding="utf-8"))["steps"]
 
 
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
@@ -551,7 +525,7 @@ def check_page(site_dir, rel, errors, text=None):
     return text
 
 
-def check_site(site_dir, lua_path=None):
+def check_site(site_dir, steps_path=None):
     """(errors, warnings, files, total_bytes). site_dir 아래 모든 파일을 검사한다."""
     site_dir = Path(site_dir)
     errors, warnings = [], []
@@ -614,19 +588,20 @@ def check_site(site_dir, lua_path=None):
             errors.append(f"{rel}: index.html 에서 이어지는 페이지, 스타일, 스크립트 어디에서도 이 경로로 쓰이지 않는 파일이다(고아 파일)")
     if total > WARN_TOTAL_BYTES:
         warnings.append(f"합계 크기가 크다: {total} 바이트")
-    if lua_path is not None and Path(lua_path).is_file() and "index.html" in page_texts:
-        steps = parse_guide_steps(Path(lua_path).read_text(encoding="utf-8"))
+    if steps_path is not None and Path(steps_path).is_file() and "index.html" in page_texts:
+        steps = load_install_steps(steps_path)
         if not steps:
-            errors.append("Info.lua 에서 설치 단계(GUIDE_STEPS)를 읽지 못했다")
+            errors.append("install_steps.json 에서 설치 단계를 읽지 못했다")
         for rel, raw in sorted(page_texts.items()):
             page = html.unescape(raw)
+            lang = "ko" if rel == "index.html" else "en"
             for s in steps:
                 if s.get("cmd") and s["cmd"] not in page:
-                    errors.append(f"{rel}: 애드온 설치 탭의 명령이 페이지에 없거나 다르다 [{s['id']}]: {s['cmd']}")
-                # 한국어 페이지(루트 index.html)는 제목도 애드온과 같아야 한다. 영문 페이지는 단계 id 가 있어야 한다.
-                if rel == "index.html" and s.get("title") and s["title"] not in page:
-                    errors.append(f"{rel}: 애드온 설치 탭의 제목이 페이지에 없거나 다르다 [{s['id']}]: {s['title']}")
-                if rel != "index.html" and f'id="step-{s["id"]}"' not in page:
+                    errors.append(f"{rel}: 설치 단계의 명령이 페이지에 없거나 다르다 [{s['id']}]: {s['cmd']}")
+                title = (s.get(lang) or {}).get("title")
+                if title and title not in page:
+                    errors.append(f"{rel}: 설치 단계의 제목이 페이지에 없거나 다르다 [{s['id']}]: {title}")
+                if f'id="step-{s["id"]}"' not in page:
                     errors.append(f"{rel}: 설치 단계 칸이 없다 [{s['id']}]")
     return errors, warnings, files, total
 
@@ -637,9 +612,9 @@ WORKFLOW = ".github/workflows/pages.yml"
 def main(argv=None):
     ap = argparse.ArgumentParser(description="랜딩 페이지(site/) 배포 전 검사(읽기 전용)")
     ap.add_argument("--site", default=str(SITE_DIR), help="검사할 폴더(기본 site/)")
-    ap.add_argument("--lua", default=str(INFO_LUA), help="설치 명령 기준(기본 dev/WowfAsk/Core/Info.lua)")
+    ap.add_argument("--steps", default=str(STEPS_JSON), help="설치 명령 기준(기본 tools/site/install_steps.json)")
     args = ap.parse_args(argv)
-    errors, warnings, files, total = check_site(args.site, args.lua)
+    errors, warnings, files, total = check_site(args.site, args.steps)
     print(f"사이트: {args.site}")
     print(f"파일 {len(files)}개, 합계 {total:,} 바이트 ({total / 1024:.1f} KiB)")
     for p in files:

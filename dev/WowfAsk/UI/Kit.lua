@@ -293,7 +293,7 @@ local function setBtnText(b, text)
 end
 
 
--- 읽기 전용 복사용 입력칸(라이선스 출처, 정보와 설치 가이드의 주소·명령·경로): 글자를 고쳐도 setLocked 로 넣은 문구로 되돌린다(복사는 된다).
+-- 읽기 전용 복사용 입력칸(라이선스 출처, 정보 탭의 주소, 기본 탭의 설치 방법 주소): 글자를 고쳐도 setLocked 로 넣은 문구로 되돌린다(복사는 된다).
 -- 눌러서 포커스를 받으면 전체 선택(Ctrl+C), ESC 와 Enter 는 포커스만 푼다. maxLetters 기본 200.
 local function lockEdit(eb, maxLetters)
   call(eb, "SetAutoFocus", false)

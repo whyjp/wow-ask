@@ -18,7 +18,7 @@
 | D9 | **PyPI 공개 배포를 계획에 포함한다**(사용자 2026-12-05). 일반 게이머(비개발자)가 `uv tool install <이름>` 한 줄로 설치하게 한다. 개발과 시험은 로컬 경로·git URL로 하고, 공개 전 점검(7.2절)이 끝난 뒤 PyPI에 올린다. | 비개발자에게 git URL과 `git` 설치를 요구할 수 없고, `uv tool upgrade`의 정석 경로가 PyPI다. |
 | D4 | **Rust 전환과 npm 배포는 차후**로 한다. Tauri 셸도 Rust와 함께 보류한다. 재검토 조건은 6절이다. | 지금 이득이 큰 것은 설치와 갱신 경로이고 Rust 이식은 2.5~3.5개월이 든다 `[추정 RR]`. |
 | D5 | 구독 로그인은 이 논의와 **분리**해 docs/22에서 별건으로 진행한다. | 방침(구독 로그인 전용, API 키 없음, 개인용 로컬 앱)은 바뀌지 않는다. |
-| D6 | 랜딩페이지는 `site/index.html`(GitHub Pages `https://whyjp.github.io/wow-ask/`)이다. 설치 문구는 지금 가능한 절차(저장소 받기, `python` 스크립트)이고 8절의 수정안은 R2 이후에 반영한다. | `[관찰]` `site/index.html` 이 있고 설치 단계가 애드온 설치 탭과 같다(`tools/publish_pages.py` 가 검사). 배포는 GitHub Actions(`.github/workflows/pages.yml`)가 main 병합 때 한다. |
+| D6 | 랜딩페이지는 `site/index.html`(GitHub Pages `https://whyjp.github.io/wow-ask/`)이다. 설치 문구는 지금 가능한 절차(저장소 받기, `python` 스크립트)이고 8절의 수정안은 R2 이후에 반영한다. | `[관찰]` `site/index.html` 이 있고 설치 단계의 원천은 `tools/site/install_steps.json` 한 곳이다(`tools/publish_pages.py` 가 페이지의 명령과 제목이 원천과 같은지 검사). 배포는 GitHub Actions(`.github/workflows/pages.yml`)가 main 병합 때 한다. |
 
 표기 메모: 처음 D3의 사용자 표기는 "B --app"이었고 문서는 이를 `--app` 모드 창(B')으로 해석했다. 같은 날 사용자가 Python 안에서 앱 방식으로 실행하는 길을 물었고, 그 답으로 pywebview(P)와 트레이를 택했다. Tauri(B)는 D4에 따라 계속 보류다. 서비스, 로컬 HTTP, uv 배포는 바뀌지 않는다.
 
@@ -32,7 +32,7 @@
 | 런타임 의존 | Python 3.10 이상, `claude` CLI. 지금은 외부 패키지 없이 표준 라이브러리만으로 돈다(이 원칙은 D8로 폐기했고, 이미 있는 모듈을 다시 쓰자는 뜻은 아니다). `pyproject.toml`은 "설치형 패키지가 아니라 스크립트 모음"이고 `packages = []`다. |
 | 데이터 | `data/db/local.sqlite` 85.5MB, git 제외. 사용자가 `build.py`로 만든다. 위키(`wiki/`)와 애드온 데이터(`dev/WowfAskData`)는 별도다. |
 | 이 PC 도구 | Python 3.13, Node 24.13, npm 11.12, uv, winget, cargo. pipx와 scoop은 없다. `claude`는 npm이 아닌 네이티브 설치다(`~/.local/bin/claude.exe`). |
-| 랜딩페이지 | `site/index.html`과 `site/en/index.html`(자급형 정적 페이지, main 에 합쳐질 때 `.github/workflows/pages.yml` 이 검사(`build_site.py --check`, `publish_pages.py`, 시험)를 돌린 뒤 `site/` 를 GitHub Pages 로 올린다. 저장소 Settings > Pages > Source 는 GitHub Actions. 원천은 `tools/site/`: 구조 템플릿 하나와 `i18n/ko.json`, `i18n/en.json`, 구조도 `diagrams/architecture.svg`를 `tools/build_site.py`가 합쳐 두 페이지를 만든다. 가이드의 구조도(게임, 로컬 서비스, AI·자료·이력·인터넷)는 README의 `docs/img/architecture*.svg`(외부 통신 표시 중심)와 내용이 달라 원천을 합치지 않고 따로 둔다. 목적지와 용어는 두 도형이 같은 말을 쓰도록 유지한다). 설치 안내는 README, project-overview 11절, 랜딩페이지, 애드온 설치 탭에 있고 명령은 같다. |
+| 랜딩페이지 | `site/index.html`과 `site/en/index.html`(자급형 정적 페이지, main 에 합쳐질 때 `.github/workflows/pages.yml` 이 검사(`build_site.py --check`, `publish_pages.py`, 시험)를 돌린 뒤 `site/` 를 GitHub Pages 로 올린다. 저장소 Settings > Pages > Source 는 GitHub Actions. 원천은 `tools/site/`: 구조 템플릿 하나와 `i18n/ko.json`, `i18n/en.json`, 구조도 `diagrams/architecture.svg`를 `tools/build_site.py`가 합쳐 두 페이지를 만든다. 가이드의 구조도(게임, 로컬 서비스, AI·자료·이력·인터넷)는 README의 `docs/img/architecture*.svg`(외부 통신 표시 중심)와 내용이 달라 원천을 합치지 않고 따로 둔다. 목적지와 용어는 두 도형이 같은 말을 쓰도록 유지한다). 설치 안내는 README, project-overview 11절, 랜딩페이지에 있고 명령은 같다. 게임 안에는 설치 안내가 없고, 설정 `기본` 탭의 `설치 방법` 버튼이 랜딩페이지 주소를 복사용 입력칸에 보여 준다(사용자 2026-12-05, docs/11 42절). |
 
 ## 2. 기존 결정과의 관계
 
@@ -204,5 +204,6 @@ P안의 의존과 쟁점 `[인용 또는 추정, 모두 이 PC에서 미검증]`
 - 2026-12-05 사용자(후속): Python과 uv 배포에서도 Tauri처럼 앱 방식으로 실행할 수 있는지 물었고, **pywebview 네이티브 창으로 문서를 갱신하고 트레이까지 계획에 포함**하라고 지시했다(D3 개정, D7). `--app`은 폴백으로 내렸다. Rust, Tauri, npm 보류(D4)와 uv 배포(D2)는 그대로다.
 - 2026-12-05 사용자(후속 2): **"표준 라이브러리만 쓴다"는 가정을 더 이상 유지하지 않고 필요한 라이브러리를 확장해 쓴다**(D8). GUI 의존은 선택 설치가 아니라 기본 의존성이다. 영향: CONTRIBUTING, README, `pyproject.toml` 주석, docs/19(제약 목록), docs/20 3.3절. 과거 계약·평가 문서(docs/09, 11, 12, 17, results/memory)의 "표준 라이브러리만"은 당시 제약의 기록이라 고치지 않았다.
 - 2026-12-05 사용자(후속 3): 앱은 **비개발자인 일반 게이머**도 쓸 수 있어야 하므로 **PyPI 공개 배포를 계획에 포함**하라고 지시했다(D9, R8). git URL 설치는 개발·시험용으로 내렸다.
+- 2026-12-05 사용자(후속 4): 게임 안 설정의 `설치` 탭을 없애고(탭 7개 -> 6개) 서비스 연결 상태는 `기본` 탭으로, 설치·제거 방법은 랜딩페이지로 옮겼다. 이유: 설치 탭은 정보가 많고 설치 경로·DB 경로에 Windows 사용자 이름이 보인다. 설치 안내를 웹 한 곳에서 관리하면 파편화가 없다. 설치 단계의 원천은 애드온(`Core/Info.lua` 의 설치 단계)에서 `tools/site/install_steps.json` 으로 옮겼다. 영향: docs/11 42절, README, 랜딩페이지 설정 탭 표, CONTRIBUTING.
 - 영향받은 문서(후속): docs/22(S12, 서두 개정 기록, P10 표기), docs/13(배포와 FE 항목), docs/index.md, `results/subscription/fe-research.md` 상태 안내.
 - 영향받은 문서: docs/22(S4, S12, 5.2, 5.4, 5.5, P6, P8, P10 표기), docs/13(백로그 항목), docs/index.md, docs/results/subscription의 `fe-research.md`와 `rust-research.md`(상태 안내), `project-overview.html`(예정 기능 표). docs/11에는 배포·FE 형태를 다루는 절이 없어 변경하지 않았다.

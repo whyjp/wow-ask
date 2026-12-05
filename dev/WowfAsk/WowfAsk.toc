@@ -35,7 +35,6 @@ UI\Memory.lua
 UI\Persona.lua
 UI\License.lua
 UI\InfoTab.lua
-UI\GuideTab.lua
 UI\Settings.lua
 UI\Ghost.lua
 UI\Threads.lua
