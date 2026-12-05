@@ -27,7 +27,7 @@ if str(HERE) not in sys.path:
 import rep_standing as rs  # noqa: E402  평판 단계 이름의 단일 출처(인게임 한국어 표기)
 
 PROTOCOL = "2025-03-26"
-SERVER_INFO = {"name": "wowlocal", "version": "1.0.0"}
+SERVER_INFO = {"name": "wowlocal", "version": "0.0.1"}
 MAX_TEXT_BYTES = 12 * 1024
 MAX_LINE_BYTES = 1024 * 1024
 MAX_QUERY = 60

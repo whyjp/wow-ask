@@ -3,7 +3,7 @@
 WowfAsk = WowfAsk or {}
 local A = WowfAsk
 
-A.VERSION = "1"
+A.VERSION = "0.0.1"
 A.SLOT_COUNT = 256   -- 계약 18.1: 슬롯 풀 256 (WowfAskSlot001..256)
 -- 슬롯 윈도우 (한 곳에서 관리): 백엔드가 응답을 쓰는 칸 수. 애드온은 크기를 가정하지 않고(empty/다른 qid 면 다음 칸)
 -- 다음 질의는 "읽은 가장 큰 슬롯 + 1" 부터 시작한다(잔여 칸 재사용). 상수는 문서·테스트 기준값.

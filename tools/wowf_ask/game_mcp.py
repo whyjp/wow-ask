@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import api_catalog as ac  # noqa: E402
 
 PROTOCOL = "2025-03-26"
-SERVER_INFO = {"name": "wowgame", "version": "1.0"}
+SERVER_INFO = {"name": "wowgame", "version": "0.0.1"}
 MAX_BATCH = 12
 MAX_BODY = 12 * 1024  # 도구 결과 본문 한도(UTF-8 바이트)
 POLL = 0.05

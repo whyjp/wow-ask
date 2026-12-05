@@ -21,7 +21,7 @@ import threading
 from pathlib import Path
 
 PROTOCOL = "2025-03-26"
-SERVER_INFO = {"name": "wowdb-proxy", "version": "1.0.0"}
+SERVER_INFO = {"name": "wowdb-proxy", "version": "0.0.1"}
 DEFAULT_URL = "https://azeroth.wiki/api/mcp"
 UA = "Mozilla/5.0 (compatible; wowf-ask)"   # 기본 python-urllib UA 는 403 (wowdb.py 와 같은 값)
 TOOLS_FILE = Path(__file__).resolve().with_name("wowdb_tools.json")
