@@ -1303,14 +1303,14 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
 3. 클라이언트 표에 없는 서버 측 구매 요구(계급, 평판)의 전수 검사.
 4. 탈것 목록의 종족 필터(`AllowableRace`).
 
-## 38. 받는 곳과 하는 곳이 다른 퀘스트: `local_zone_quests` 의 `also_here` (사용자 보고 2026-12-05, `fix/quest-giver-elsewhere`)
+## 39. 받는 곳과 하는 곳이 다른 퀘스트: `local_zone_quests` 의 `also_here` (사용자 보고 2026-12-05, `fix/quest-giver-elsewhere`)
 
-증상: 「실종된 사신」(1241~1265 등 한 연퀘)은 그늘숲 NPC(순찰대원 바커스 840)가 시작·완료하는 단계가 있는데 "그늘숲에서 할 퀘스트"에 나오지 않았다.
-원인 `[관찰]`: `quests.zone_id`(퀘스트 분류 지역)가 연퀘 전체에서 스톰윈드(1519)로 같고, `local_zone_quests` 의 `key_quests` 는 이 `zone_id` 로만 고른다.
-시작·완료·목표 NPC의 실제 위치는 보지 않았다.
+`[관찰]` 「실종된 사신」(1241~1265 등 한 연퀘)은 그늘숲 NPC(순찰대원 바커스 840)가 시작·완료하는 단계가 있지만 `quests.zone_id`(퀘스트 분류 지역)가 연퀘 전체에서 스톰윈드(1519)로 같다.
+`local_zone_quests` 의 `key_quests` 는 이 `zone_id` 로만 고르므로 그늘숲 목록에는 이 연퀘가 없다. 시작·완료·목표 NPC의 실제 위치는 `key_quests` 규칙에 들어 있지 않다.
+그래서 위치로 찾은 퀘스트를 `also_here` 에 따로 싣는다.
 
-### 38.1 규칙
-- `key_quests`(분류 지역 기준)는 그대로 둔다. 그 위에 새 키 `also_here` 를 응답 맨 끝(`roaming_note` 앞)에 더한다. 후보가 없으면 키가 없다(응답 바이트 불변).
+### 39.1 규칙
+- `key_quests`(분류 지역 기준)는 그대로 둔다. 새 키 `also_here` 는 응답에서 `key_quests` 바로 앞에 둔다(사전 조회 블록 6KB 에서 뒤쪽이 잘려도 남는다, 39.4). 후보가 없으면 키가 없다(응답 바이트 불변).
 - 후보: `quests.zone_id > 0` 이고 그 지역 트리(`areas` 하위 포함) 밖인데, 아래 중 하나가 이 지역에 스폰하는 퀘스트. 근거 NPC·오브젝트 위치는 `locations`(role=spawn)의 `area_id` 로 본다.
   - `basis=ender`: 완료 NPC·오브젝트(`quests.enders`)
   - `basis=objective_npc`: 목표 몹·NPC(`quest_objective_npcs`: `creature`, `killcredit`, 퀘스트 아이템을 떨구는 `item_drop`; 항목마다 `via`)
@@ -1323,25 +1323,49 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
   항목의 `more_steps_here` 는 묶음에서 줄인 이어진 단계 수, `also_here.series_steps_collapsed` 는 전체 합계(`_chain_graph` 재사용).
 - 순서: 일지에 있는 퀘스트(`state=in_log_complete`, `in_log`)가 맨 위, 그다음 선행 미충족(`available=false`)이 뒤, 플레이어 레벨 ±3 이내 우선, ender·objective_npc 가 starter 보다 앞, 레벨 근접, id.
   일지의 퀘스트에는 `progress`(`objectives_done`, `objectives_total`, `remaining` 최대 3)가 붙는다(`_quest_progress` 재사용).
-- 항목 필드: `kind`, `id`, `level`, `min_level`, 이름(`name_ko`/`name_en`+`name_ko_missing`, `display_name`), `basis`, `available`, `state`, `progress`, `blocked_by`, `starter`, `ender`/`ender_same_as_starter`,
-  `objective_npcs`, `objectives`(70자), `more_steps_here`, `status`(`community`). `starter`·`ender` 는 NPC 요약과 `zone`(받은 곳, 하는 곳). 이 지역 NPC에는 `here:true` 와 이 지역의 좌표만 싣고,
+- 항목 필드(`key_quests` 항목과 같은 이름·모양): `kind`, `id`, `level`, `min_level`, 이름(`name_ko`/`name_en`+`name_ko_missing`, `display_name`), `chain_start`, `basis`, `available`, `state`, `progress`,
+  `blocked_by`+`blocked_mode`, `starter`, `ender`/`ender_same_as_starter`, `objective_npcs`, `objectives`(70자), `next_quest`(`kind`, `id`, 이름), `exclusive_with`(택일 퀘스트 id 최대 4),
+  `more_steps_here`, `status`(`community`). `starter`·`ender` 는 NPC 요약과 `zone`(받은 곳, 하는 곳). 이 지역 NPC에는 `here:true` 와 이 지역의 좌표만 싣고,
   다른 지역 NPC는 이름과 `zone` 만 싣는다. 순찰 NPC는 `roaming:true` 와 경로 요약(`route.map_name`, `route.pattern_ko`)만 싣고 응답 끝에 `roaming_note` 가 붙는다.
-- 한도: `also_here` 는 `min(limit, 6)` 개까지. 12KB 안에서 `key_quests` 가 기존 규칙대로 먼저 자리를 잡고(프로필이 없으면 기존 목록은 바이트까지 그대로) 남는 바이트에 싣는다.
-  단 일지에 있는 퀘스트는 `key_quests` 보다 먼저 싣는다. 못 실은 것은 `not_shown`(개수)과 `not_shown_reason`(`limit` 또는 `size`, `size` 이면 `retry_hint`)으로 알린다. `total` 은 묶음을 줄인 뒤의 수다.
+  항목 하나는 약 500~860바이트(중앙값 630)다.
+
+### 39.2 한도와 12KB 예산
+- 상한: `also_here` 는 `min(limit, 6)` 건까지다(`ALSO_HERE_MAX=6`). 6건을 넘는 후보는 `limit` 를 올려도 더 보이지 않고, 도구에 이를 넘겨 받는 인자가 없다.
+  못 실은 수는 `not_shown`, 전체 수는 `total`(묶음을 줄인 뒤의 수)로 항상 드러난다. 가시덤불 골짜기(`total` 79, 6건 표시)처럼 후보가 많으면 `total` 이 전체 규모를 알려 준다.
+- `not_shown_reason`: `limit`(`limit` 가 6보다 작아서, 올리면 늘어난다), `cap`(한 번에 싣는 상한 6건, `cap_note` 가 이를 적는다), `size`(12KB 한도, `retry_hint` 가 `limit` 를 줄이라고 안내한다).
+- 12KB 예산은 응답을 실제로 조립해 직렬화한 길이(포에버 메모 꼬리 `forever_note*`, `shown`, `not_shown`, `not_shown_reason`, `retry_hint`, `cap_note`, `roaming_note` 포함)로 센다. 상수로 잡은 꼬리 예산은 없다.
+- 순서: ① 일지에 있는 항목과 최소 3건(`ALSO_HERE_RESERVE`)을 `key_quests` 보다 먼저 확보한다(후보가 3건보다 적으면 있는 만큼, 한도에 안 들어가면 줄인다).
+  ② `key_quests` 를 남은 바이트에 순위순으로 담는다(못 담으면 `truncated_by_size`, `not_shown`). ③ 나머지 `also_here` 를 그 뒤 남은 바이트에 담는다.
+  `limit` 가 커서 `key_quests` 가 12KB 를 채워도 후보가 있으면 `also_here` 가 최소 2~3건 남는다. 일지에 있는 항목 우선 규칙은 그대로다.
+- 응답이 포에버 메모 꼬리까지 12KB 안이라 `_forever_attach` 가 본문 목록을 반으로 자르지 않는다(`shown` 과 목록 길이가 같다).
+- 후보가 없는 응답(`also_here` 키 없음)은 기존 규칙(여유 300바이트)과 바이트까지 같다.
 - 호환: 위치 표(`locations`)에 행이 없거나 시작·완료 열(`starters`, `enders`)·`areas` 표가 없거나 JSON 이 깨진 행이 있어도 오류 없이 지나가고 키가 없다. `quest_objective_npcs` 표가 없으면 목표 근거만 빠진다.
   DB 를 다시 만들 필요가 없다(기존 표만 읽는다). SQLite JSON1(`json_each`, `json_valid`)을 쓴다.
 
-### 38.2 `local_quest`, `local_npc`, `local_chain` 은 바꾸지 않았다
-`local_quest` 는 이미 `starters[]`, `enders[]`(각각 `ui_map_id`, `x`, `y`)와 `zone_id` 를 주고, `local_npc` 는 `quest_starts`, `quest_ends` 를 준다. 받는 곳과 완료 위치가 다른 것은 이 필드로 이미 드러난다.
-이름이나 id 로 물을 때(`local_search`, 이름 해석)도 지역 분류와 무관하게 퀘스트를 찾는다. 지역을 기준으로 퀘스트를 고르는 곳은 `local_zone_quests` 뿐이라 이 도구에만 규칙을 더했다.
-`local_level_route` 와 `local_zone_xp` 의 지역별 퀘스트 수·경험치는 지금도 분류 지역(`zone_id`) 기준이다 `[관찰]`.
+### 39.3 `local_quest`, `local_npc`, `local_chain` 은 지역 분류와 무관하다
+`local_quest` 는 `starters[]`, `enders[]`(각각 `ui_map_id`, `x`, `y`)와 `zone_id` 를 주고, `local_npc` 는 `quest_starts`, `quest_ends` 를 준다. 받는 곳과 완료 위치가 다른 것은 이 필드로 이미 드러난다.
+이름이나 id 로 물을 때(`local_search`, 이름 해석)도 지역 분류와 무관하게 퀘스트를 찾는다. 지역을 기준으로 퀘스트를 고르는 곳은 `local_zone_quests` 뿐이라 이 도구에만 규칙이 있다.
+`local_level_route` 와 `local_zone_xp` 의 지역별 퀘스트 수·경험치는 분류 지역(`zone_id`) 기준이다 `[관찰]`.
 
-### 38.3 데이터 한계
+### 39.4 사전 조회 블록(`prefetch.py`)
+지역 퀘스트 질문의 사전 조회(`local_zone_quests`, `limit 8`)는 블록 상한 6,000바이트에서 뒤쪽이 잘린다. `also_here` 가 `key_quests` 앞에 있어 잘리지 않고,
+`_trim_zone_quests` 가 블록용으로 `also_here` 를 앞 3건(`ZONE_BLOCK_ALSO_HERE`)으로 줄이며 목표문과 순찰 경로 요약을 빼고 `not_shown_reason:"block"` 으로 못 실은 수를 밝힌다.
+그 결과 블록에 `also_here` 3건과 `key_quests` 5~7건이 남는다 `[관찰, 스톰윈드·그늘숲·엘윈 숲·다르나서스, 레벨 10~28]`. 도구를 직접 부른 응답은 줄이지 않는다.
+키 순서와 응답 필드는 `TOOLS` 정의(이름, 설명, 입력 스키마)에 들어 있지 않아 해시에 영향이 없다. `TOOLS` 앞 도구 정의 해시 접두 `7442b79b…`, `8d06958b…`, `59d70250…`, `296982fd…` 와 기본 시스템 프롬프트 상수는 그대로다(시험 `test_sells_list.py`, `test_giver_elsewhere.py`).
+
+### 39.5 한계 `[미검증]` / `[관찰]`
 - `[관찰]` 목표가 오브젝트(상호작용)·아이템 수집·탐험인 퀘스트는 `quest_objective_npcs` 에 행이 없어 위치 근거가 시작·완료 NPC 뿐이다. 완료 NPC가 다른 지역이고 목표가 이 지역의 오브젝트인 퀘스트는 목록에 없다.
 - `[관찰]` `item_drop` 은 그 아이템을 떨구는 몹이 이 지역에도 스폰한다는 뜻일 뿐이다. 그 몹이 여러 지역에 스폰하면 다른 지역에서도 같은 퀘스트가 후보가 된다.
 - `[관찰]` `locations.area_id` 는 상위 지역이다(NPC 위치 101,906행 모두 상위 지역, 83행은 값 없음). 하위 지역(마을 등) 이름으로 물었을 때 그 지역에 직접 붙은 퀘스트가 있으면 `also_here` 는 비어 있다(상위 지역으로 올라간 경우만 상위 지역 기준).
-- `[관찰]` 한 연퀘의 이어진 단계가 모두 같은 `zone_id` 라서 묶음 규칙이 필요했다(1243~1245 가 그늘숲에서 하나로 보인다).
+  하위 지역에 직접 붙은 퀘스트가 없어 상위 지역 기준으로 다시 본 경우(`zone_scope`)는 상위 지역 전체의 NPC로 후보를 찾는다.
+- `[관찰]` 한 번에 6건만 보인다(39.2). 후보가 6건보다 많은 지역(가시덤불 골짜기 79건 등)에서는 `total` 과 `not_shown` 으로 규모만 알리고, 나머지는 `local_quest`·`local_npc`(`quest_starts`, `quest_ends`)로 하나씩 확인한다.
+- `[관찰]` 한 연퀘의 이어진 단계가 모두 같은 `zone_id` 라서 묶음 규칙이 필요하다(1243~1245 가 그늘숲에서 하나로 보인다).
 - `[미검증]` 포에버 클라이언트에서 같은 단계가 같은 지역 NPC에게 이어지는지는 확인하지 못했다. 위치는 QuestieDB 원천의 스폰 좌표다.
 - `[관찰]` 시작 NPC가 이 지역인데 `zone_id` 가 다른 퀘스트도 `basis=starter` 로 들어온다(전체 4,708개 중 시작 지역과 `zone_id` 지역이 다른 퀘스트 973개).
-- 시험: `tools/wowf_ask/test_giver_elsewhere.py`(합성 DB·합성 프로필 20건, 실제 DB 3건).
+- `[관찰]` 하네스 신호 `zone_quest_signal` 은 키워드 규칙이라 지시어(여기, 이 지역, `<지명>에서 할/받을 … 퀘`)가 있는 문장에 켜진다. 지시어가 없는 질문은 켜지지 않고
+  (예 '실종된 사신 지금 어디서 해?', '그늘숲 퀘스트 뭐 있어'), 지시어가 있어도 지역 목록을 묻지 않는 문장에는 켜질 수 있다(예 '여기서 받은 퀘스트 보상 뭐야', '스톰윈드에서 받는 퀘스트 선행이 뭐야').
+  꺼져 있어도 `also_here` 는 응답에 있고 안내 꼬리 `ZONE_QUEST_NOTICE` 만 없다. 신호는 넓히지 않는다(오탐이 늘면 다른 질문의 프롬프트가 길어진다).
+- `[관찰]` `locations.area_id` 에 인덱스가 없어 후보 조회(`json_each` 로 NPC 집합 비교)는 지역당 약 0.2초(중앙값)다. 인덱스는 DB 빌드 단계의 선택 사항이라 두지 않는다.
 
+### 39.6 시험
+`tools/wowf_ask/test_giver_elsewhere.py`: 합성 DB·합성 프로필(규칙, 필터, 연퀘 묶음, 한도와 사유, 12KB 예약, 포에버 꼬리, 항목 필드, 사전 조회 줄임), 실제 DB(읽기 전용: 그늘숲 사례, `limit` 30에서도 「실종된 사신」 유지, 다르나서스 꼬리, 지역 8곳 스윕, 스톰윈드 사전 조회 블록).

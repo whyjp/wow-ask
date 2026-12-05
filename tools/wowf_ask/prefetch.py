@@ -220,6 +220,35 @@ def _trim_mounts(body: str, keep: tuple = ()) -> str:
     return json.dumps(d, ensure_ascii=False, separators=(",", ":"))
 
 
+ZONE_BLOCK_ALSO_HERE = 3        # 블록(6KB)에 싣는 also_here 항목 수. 주 목록(key_quests)이 남도록 줄인다(도구를 직접 부르면 최대 6건)
+
+
+def _trim_zone_quests(body: str) -> str:
+    """local_zone_quests 응답을 블록용으로: also_here 는 앞 ZONE_BLOCK_ALSO_HERE 건만, 목표문과 순찰 경로 요약은 빼고 못 실은 수는 not_shown(block)으로 알린다.
+    also_here 는 key_quests 앞에 있어 6KB 에서 key_quests 쪽이 잘리므로 이 줄임이 주 목록 몫을 지킨다. also_here 가 없으면 그대로."""
+    try:
+        d = json.loads(body)
+    except ValueError:
+        return body
+    box = d.get("also_here") if isinstance(d, dict) else None
+    if not isinstance(box, dict) or not isinstance(box.get("items"), list) or len(box["items"]) <= ZONE_BLOCK_ALSO_HERE:
+        return body
+    box["items"] = box["items"][:ZONE_BLOCK_ALSO_HERE]
+    for it in box["items"]:
+        if isinstance(it, dict):
+            it.pop("objectives", None)
+            for w in ("starter", "ender"):
+                if isinstance(it.get(w), dict):
+                    it[w].pop("route", None)
+    box["shown"] = len(box["items"])
+    for k in ("retry_hint", "cap_note"):
+        box.pop(k, None)
+    if isinstance(box.get("total"), int) and box["total"] > box["shown"]:
+        box["not_shown"] = box["total"] - box["shown"]
+        box["not_shown_reason"] = "block"
+    return json.dumps(d, ensure_ascii=False, separators=(",", ":"))
+
+
 def _trim_for_block(tool: str, body: str, keep: tuple = ()) -> str:
     """사전 조회 블록(MAX_BLOCK_BYTES)용으로 응답을 줄인다. local_dungeon 은 보스별 드롭(loot)이 커서 보스 이름만 남기고,
     local_quest_series 는 단계를 한 줄씩으로, local_catalog 탈것 목록은 가격 묶음만 남긴다(도구를 직접 부른 응답은 그대로). JSON 이 아니면 그대로."""
@@ -227,6 +256,8 @@ def _trim_for_block(tool: str, body: str, keep: tuple = ()) -> str:
         return _trim_series(body)
     if tool.endswith("__local_catalog"):
         return _trim_mounts(body, keep)
+    if tool.endswith("__local_zone_quests"):
+        return _trim_zone_quests(body)
     if not tool.endswith("__local_dungeon"):
         return body
     try:

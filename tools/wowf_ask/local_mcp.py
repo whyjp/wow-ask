@@ -3594,6 +3594,31 @@ class LocalServer:
             return ko, False
         return (f"{en}{MISSING_KO}" if en else None), True
 
+    def _next_quest_brief(self, nid: int, titles: dict) -> dict:
+        """다음 퀘스트 요약(지역 퀘스트 항목의 next_quest). key_quests 와 also_here 가 같이 쓴다."""
+        nq = self.db.q("SELECT name_ko, name_en FROM quests WHERE id=?", (nid,))
+        n = {"kind": "quest", "id": nid}
+        if nq:
+            nko = titles.get(nid) or nq[0]["name_ko"]
+            nn, nmiss = self._disp(nko, nq[0]["name_en"])
+            if nmiss:
+                n["name_en"] = nq[0]["name_en"]
+            else:
+                n["name_ko"] = nko
+            n["display_name"] = nn
+        return n
+
+    @staticmethod
+    def _exclusive_ids(raw) -> list:
+        """quests.exclusive_to(JSON 배열 문자열) → 택일 퀘스트 id 최대 4개. 없거나 깨졌으면 빈 목록."""
+        if raw in (None, "", "[]"):
+            return []
+        try:
+            v = json.loads(raw)
+        except (TypeError, ValueError):
+            return []
+        return v[:4] if isinstance(v, list) else []
+
     def _zq_area(self, args) -> tuple[dict, list]:
         zone, um = args.get("zone"), args.get("ui_map_id")
         if um is None and isinstance(zone, int) and not isinstance(zone, bool):
@@ -3967,7 +3992,7 @@ class LocalServer:
                 g["blocked_mode"] = "any" if not group else "all_and_any"
         return g
 
-    # ---- 받는 곳과 하는 곳이 다른 퀘스트(also_here, docs/14 37절). key_quests 는 퀘스트 분류 지역(zone_id) 기준이라, 다른 지역으로 분류된 퀘스트의
+    # ---- 받는 곳과 하는 곳이 다른 퀘스트(also_here, docs/14 39절). key_quests 는 퀘스트 분류 지역(zone_id) 기준이라, 다른 지역으로 분류된 퀘스트의
     # 이 지역 단계(예: 스톰윈드로 분류된 「실종된 사신」의 그늘숲 단계)가 빠진다. 시작·완료·목표 NPC 의 위치(locations.area_id)로 따로 찾는다.
     ALSO_HERE_MAX = 6               # also_here 에 싣는 퀘스트 상한(limit 와 작은 쪽)
     ALSO_HERE_TEXT = 70             # 목표문 글자 상한
@@ -4057,14 +4082,15 @@ class LocalServer:
             f["basis"] = "ender" if "ender" in f["roles"] else "objective_npc" if f["objs"] else "starter"
         cands, unknown = [], []
         org = "origin" if "origin" in cols else "'base'"
+        exc = "exclusive_to" if "exclusive_to" in cols else "NULL"
         if found:
             ids = sorted(found)
             rows = []
             for i in range(0, len(ids), 400):
                 part = ids[i:i + 400]
                 rows += self.db.q(f"SELECT id, name_ko, name_en, level, min_level, race_mask, class_mask, starter_kind, starter_id, ender_kind, "
-                                  f"ender_id, next_quest, objectives_en, objectives_ko, pre_quest_group, pre_quest_single, {org} AS origin "
-                                  f"FROM quests WHERE id IN ({','.join('?' * len(part))}) ORDER BY id", tuple(part))
+                                  f"ender_id, next_quest, objectives_en, objectives_ko, pre_quest_group, pre_quest_single, {org} AS origin, "
+                                  f"{exc} AS exclusive_to FROM quests WHERE id IN ({','.join('?' * len(part))}) ORDER BY id", tuple(part))
             for r in rows:
                 if is_opposite(quest_faction(r["race_mask"]), self._me):
                     continue
@@ -4133,6 +4159,7 @@ class LocalServer:
         reps.sort(key=key)
         cap = min(limit, self.ALSO_HERE_MAX)
         zname = a.get("name_ko") or a.get("name_en")
+        has_pred = self._chain_graph()[0]
         items = []
         for c in reps[:cap]:
             r, gt = c["r"], c["gate"]
@@ -4145,6 +4172,7 @@ class LocalServer:
             else:
                 d["name_ko"] = ko
             d["display_name"] = nm
+            d["chain_start"] = r["id"] not in has_pred
             d["basis"] = c["basis"]
             d["available"] = gt.get("available")
             if gt.get("state") in ("in_log", "in_log_complete"):
@@ -4156,6 +4184,7 @@ class LocalServer:
                         d["progress"]["remaining"] = pr["remaining"][:3]
             if gt.get("reason") == "prereq":
                 d["blocked_by"] = gt.get("blocked_by")
+                d["blocked_mode"] = gt.get("blocked_mode")
             d["starter"] = self._brief_zoned(r["starter_kind"], r["starter_id"], here, sorted(tree), zname) \
                 if r["starter_kind"] in ("npc", "object", "item") and r["starter_id"] else None
             en = self._brief_zoned(r["ender_kind"], r["ender_id"], here, sorted(tree), zname) \
@@ -4169,6 +4198,11 @@ class LocalServer:
             txt = self._flat_text(r["objectives_ko"]) or self._flat_text(r["objectives_en"])
             if txt:
                 d["objectives"] = txt if len(txt) <= self.ALSO_HERE_TEXT else txt[:self.ALSO_HERE_TEXT - 1] + "…"
+            if r["next_quest"]:
+                d["next_quest"] = self._next_quest_brief(r["next_quest"], titles)
+            ex = self._exclusive_ids(r["exclusive_to"])
+            if ex:
+                d["exclusive_with"] = ex
             if c["more"]:
                 d["more_steps_here"] = c["more"]
             if r["origin"] in DELTA_ORIGINS:
@@ -4313,20 +4347,10 @@ class LocalServer:
             elif en:
                 d["ender"] = en
             if r["next_quest"]:
-                nq = self.db.q("SELECT name_ko, name_en FROM quests WHERE id=?", (r["next_quest"],))
-                n = {"kind": "quest", "id": r["next_quest"]}
-                if nq:
-                    nko = titles.get(r["next_quest"]) or nq[0]["name_ko"]
-                    nn, nmiss = self._disp(nko, nq[0]["name_en"])
-                    if nmiss:
-                        n["name_en"] = nq[0]["name_en"]
-                    else:
-                        n["name_ko"] = nko
-                    n["display_name"] = nn
-                d["next_quest"] = n
-            ex = json.loads(r["exclusive_to"]) if r["exclusive_to"] not in (None, "", "[]") else []
+                d["next_quest"] = self._next_quest_brief(r["next_quest"], titles)
+            ex = self._exclusive_ids(r["exclusive_to"])
             if ex:                                   # 택일 퀘스트 id(최대 4): 같은 목표의 택일 쌍을 따로 소개하지 않도록 알린다
-                d["exclusive_with"] = ex[:4]
+                d["exclusive_with"] = ex
             out_items.append({k: v for k, v in d.items() if v is not None})
         by_origin: dict[str, int] = {}
         for it in items:
@@ -4369,68 +4393,72 @@ class LocalServer:
             res["status_note"] = DELTA_NOTE
         if cands:
             res["candidates"] = cands
-        res["key_quests"] = []
         ah = self._zq_also_here(a, lvl, limit, titles, succ, memo, pp)
-        ah_items: list = []
-        AH_KEYS = 260
-
-        def ah_fits() -> bool:                  # 포에버 메모 꼬리(맨 끝에 붙는다)까지 12KB 안이어야 한다(넘으면 본문 목록이 반으로 잘린다)
-            n = len(_dump(res).encode("utf-8"))
-            if n > MAX_TEXT_BYTES - 300 - AH_KEYS:      # 뒤에 붙는 키(shown, not_shown, not_shown_reason, retry_hint, roaming_note)가 쓸 바이트를 남긴다
-                return False
-            tail = self._forever_tail(res)
-            return not tail or n + len(_dump(tail).encode("utf-8")) + 2 + 130 <= MAX_TEXT_BYTES       # 130 = roaming_note 자리
-
-        def ah_fill(cands):                     # 12KB 안에서 순서대로 담는다(넘치면 거기서 멈춘다)
-            for d in cands:
-                ah_items.append(d)
-                if not ah_fits():
-                    ah_items.pop()
-                    return False
-            return True
-        in_log = [d for d in (ah[1] if ah else []) if d.get("state") in ("in_log", "in_log_complete")]
-        if in_log:                              # 다른 지역으로 분류됐지만 이 지역에서 하는 퀘스트(없으면 키가 없다). 일지의 퀘스트만 key_quests 보다 먼저 자리를 잡는다
-            res["also_here"] = dict(ah[0], items=ah_items)
-            ah_fill(in_log)
-        for d in out_items:                     # 12KB 한도 안에서 순위 순으로 담는다(fit 의 절반 자르기 대신)
-            res["key_quests"].append(d)
-            if len(_dump(res).encode("utf-8")) > MAX_TEXT_BYTES - 300 - (AH_KEYS if in_log else 0):
-                res["key_quests"].pop()
-                res["truncated_by_size"] = True
-                break
-        if ah:                                  # 나머지는 key_quests 가 쓰고 남은 바이트에(프로필이 없으면 기존 목록은 그대로다)
-            if "also_here" not in res:
-                res["also_here"] = dict(ah[0], items=ah_items)
-            ah_fill(ah[1][len(ah_items):])
-            box = res["also_here"]
-            box["shown"] = len(ah_items)
-            if ah[0]["total"] > len(ah_items):
-                box["not_shown"] = ah[0]["total"] - len(ah_items)
-                box["not_shown_reason"] = "size" if len(ah_items) < len(ah[1]) else "limit"
-                if box["not_shown_reason"] == "size":
-                    box["retry_hint"] = "limit 를 줄여 다시 부르면 key_quests 가 줄어 이 목록에 더 실린다"
-            if not ah_items:
-                box.pop("note", None)           # 하나도 못 실었으면 개수만 남긴다
-        res["shown"] = len(res["key_quests"])
-        if total > res["shown"]:
-            res["not_shown"] = total - res["shown"]      # limit 와 12KB 한도로 못 실은 퀘스트 수(같은 시리즈의 나머지가 있을 수 있어 목록 길이를 전체 수로 말하지 않는다)
-        if total == 0 and (self._filtered or self._race_filtered or self._class_filtered):
-            res["note"] = "이 지역의 퀘스트는 플레이어 진영/종족/직업 필터로 모두 제외됐다(faction_filtered 등 건수 참고)."
-        elif total == 0:
-            res["note"] = "이 지역에 연결된 퀘스트가 로컬 DB 에 없다. 없다고 단정하지 말고 local_place 로 지명을 확인하고 local_find_text 로 퀘스트 문장을 찾아 본다."
-        if "also_here" in res:
-            res["also_here"] = res.pop("also_here")           # 새 키는 roaming_note 앞 맨 끝(기존 키 순서 불변)
-        if any((q.get(w) or {}).get("roaming") for q in [*res["key_quests"], *(res.get("also_here") or {}).get("items", [])] for w in ("starter", "ender")):
-            res["roaming_note"] = self.ROAM_NOTE
-        if "also_here" in res and not res["also_here"].get("items"):      # 하나도 못 실은 개수 표시는 12KB 안에 들어갈 때만 둔다(아니면 기존 응답 그대로)
-            def total_fits() -> bool:
-                n, tail = len(_dump(res).encode("utf-8")), self._forever_tail(res)
-                return n + (len(_dump(tail).encode("utf-8")) + 2 if tail else 0) <= MAX_TEXT_BYTES
-            if not total_fits():
-                res["also_here"].pop("retry_hint", None)
-                if not total_fits():
-                    del res["also_here"]
+        res = self._zq_pack(res, out_items, ah, total, limit)
         return fit(res)
+
+    ALSO_HERE_RESERVE = 3           # key_quests 보다 먼저 자리를 잡는 also_here 최소 건수(일지 항목은 이보다 많아도 모두)
+
+    def _zq_pack(self, base: dict, out_items: list, ah, total: int, limit: int) -> dict:
+        """key_quests(순위순)와 also_here 를 실제 직렬화 크기(포에버 메모 꼬리와 뒤에 붙는 키 포함)로 12KB 안에 담은 응답.
+        also_here 가 있을 때 뒤에 붙는 키(shown, not_shown, not_shown_reason, retry_hint, cap_note, roaming_note 약 180바이트)와 메모 꼬리는 상수로 잡지 않고 조립한 응답의 길이로 센다.
+        also_here 후보가 있으면 일지 항목과 최소 ALSO_HERE_RESERVE 건을 key_quests 보다 먼저 확보하고(limit 가 커도 0건이 되지 않는다),
+        key_quests 는 남은 바이트에 순위순으로 담고, 나머지 also_here 는 그 뒤 남은 바이트에 담는다. 후보가 없으면 기존 규칙(여유 300바이트)이다."""
+        ah_all = ah[1] if ah else []
+
+        def build(nk: int, na: int) -> dict:
+            r = dict(base)
+            r["shown"] = nk
+            if ah:
+                box = dict(ah[0], items=ah_all[:na], shown=na)
+                if ah[0]["total"] > na:
+                    box["not_shown"] = ah[0]["total"] - na
+                    if na < len(ah_all):
+                        box["not_shown_reason"] = "size"
+                        box["retry_hint"] = "limit 를 줄여 다시 부르면 key_quests 가 줄어 이 목록에 더 실린다"
+                    elif limit < self.ALSO_HERE_MAX:
+                        box["not_shown_reason"] = "limit"
+                    else:
+                        box["not_shown_reason"] = "cap"
+                        box["cap_note"] = (f"also_here 는 한 번에 최대 {self.ALSO_HERE_MAX}건만 싣는다(limit 를 올려도 늘지 않는다). "
+                                           "전체는 total 건이니 더 있다고만 밝힌다.")
+                if not na:
+                    box.pop("note", None)           # 하나도 못 실었으면 개수만 남긴다
+                    box.pop("items")
+                r["also_here"] = box
+            r["key_quests"] = out_items[:nk]
+            if nk < len(out_items):
+                r["truncated_by_size"] = True
+            if total > nk:
+                r["not_shown"] = total - nk         # limit 와 12KB 한도로 못 실은 퀘스트 수(같은 시리즈의 나머지가 있을 수 있어 목록 길이를 전체 수로 말하지 않는다)
+            if total == 0 and (self._filtered or self._race_filtered or self._class_filtered):
+                r["note"] = "이 지역의 퀘스트는 플레이어 진영/종족/직업 필터로 모두 제외됐다(faction_filtered 등 건수 참고)."
+            elif total == 0:
+                r["note"] = "이 지역에 연결된 퀘스트가 로컬 DB 에 없다. 없다고 단정하지 말고 local_place 로 지명을 확인하고 local_find_text 로 퀘스트 문장을 찾아 본다."
+            if any((q.get(w) or {}).get("roaming") for q in [*r["key_quests"], *((r.get("also_here") or {}).get("items") or [])]
+                   for w in ("starter", "ender")):
+                r["roaming_note"] = self.ROAM_NOTE
+            return r
+
+        def size(r: dict) -> int:                   # 포에버 메모 꼬리(_forever_attach 가 맨 끝에 붙인다)까지 센 실제 바이트
+            tail = self._forever_tail(r)
+            return len(_dump(r).encode("utf-8")) + (len(_dump(tail).encode("utf-8")) + 2 if tail else 0)
+
+        if not ah:                                  # 후보가 없으면 기존 규칙 그대로
+            nk = 0
+            while nk < len(out_items) and size(dict(base, key_quests=out_items[:nk + 1])) <= MAX_TEXT_BYTES - 300:      # 메모 꼬리가 없으면 기존 계산과 같다
+                nk += 1
+            return build(nk, 0)
+        n_log = sum(1 for d in ah_all if d.get("state") in ("in_log", "in_log_complete"))
+        na = min(len(ah_all), max(self.ALSO_HERE_RESERVE, n_log))
+        while na and size(build(0, na)) > MAX_TEXT_BYTES:
+            na -= 1
+        nk = 0
+        while nk < len(out_items) and size(build(nk + 1, na)) <= MAX_TEXT_BYTES:
+            nk += 1
+        while na < len(ah_all) and size(build(nk, na + 1)) <= MAX_TEXT_BYTES:
+            na += 1
+        return build(nk, na)
 
     # ---- 지역 퀘스트 보상 경험치 합계(local_zone_xp). 계산은 zone_xp.py, 여기서는 DB 읽기·필터·지역 해석만
     ZX_DEFAULT, ZX_MAX = 10, 30
