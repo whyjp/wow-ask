@@ -117,6 +117,33 @@ class AddonFieldsTest(unittest.TestCase):
         self.assertIn('alt = { { id = 324, lk = "사라진 주괴" } }', txt)
         self.assertIn("st = { id = 1217", txt)
 
+    def slot_text(self, n):
+        return (self.e.store.root / f"WowfAskSlot{n:03d}" / "Data.lua").read_text(encoding="utf-8")
+
+    def test_answers_path_carries_fields(self):
+        """누적 답(20.2)의 각 답 refs 도 보강된다(_finish 의 answers 경로). 최상위 refs 는 비워 이 경로만 본다."""
+        qid = f"{QC}-002"
+        self.e.svc._recs[qid] = {"locale": "koKR", "question": "", "intent": "ask"}
+        self.e.svc._complete_record = lambda *a, **k: None   # 대시보드 기록 마무리는 이 시험의 대상이 아니다(슬롯은 그 전에 쓴다)
+        ans = [{"tier": "fast", "lines": ["빠른 답 {q:526}"], "refs": [{"k": "q", "id": 526, "n": "Lightforge Ingots"}]}]
+        self.e.svc._finish(qid, "AbCd1234", "ask", "k", 2, __import__("time").time(), {"ok": True, "lines": ["자세한 답"]},
+                           False, answers=ans, cost_row=False)
+        txt = self.slot_text(2)
+        self.assertIn("answers = ", txt)
+        self.assertIn("st = { id = 1217", txt)
+        self.assertIn('alt = { { id = 324, lk = "사라진 주괴" } }', txt)
+
+    def test_progress_factrefs_carry_fields(self):
+        """진행 레코드(22절)의 사실 버튼 factrefs 도 보강된다(_write_progress_record 경로)."""
+        qid = f"{QC}-003"
+        self.e.svc._recs[qid] = {"locale": "koKR", "question": ""}
+        self.e.svc._write_progress_record(qid, "ask", 3, __import__("time").time(), {}, [], [],
+                                          [{"k": "q", "id": 526, "n": "Lightforge Ingots"}, {"k": "g", "id": 240, "n": "x"}])
+        txt = self.slot_text(3)
+        self.assertIn("factrefs = ", txt)
+        self.assertIn("st = { id = 1217", txt)
+        self.assertIn('lk = "치안대장 더그한"', txt)
+
 
 if __name__ == "__main__":
     unittest.main()

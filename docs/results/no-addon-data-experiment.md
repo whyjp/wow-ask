@@ -1,6 +1,6 @@
 # 데이터 애드온(WowfAskData) 제거 실험
 
-브랜치 `exp/no-addon-data`(main `9e342c7` 기준). 병합 전 실험 문서라 `docs/index.md` 에 링크하지 않는다.
+브랜치 `exp/no-addon-data`, 기준 커밋 `9e342c7`(작업을 시작할 때의 main). 작업 중 main 이 `dceb60c` 로 나아갔다(개발 전용 애드온 `WowfAskDev` 분리 병합 등). 이 문서의 비교와 줄 번호는 모두 `9e342c7` 기준이다. `git merge-tree --write-tree dceb60c HEAD` 로 본 결과 충돌은 없다. 병합 전 실험 문서라 `docs/index.md` 에 링크하지 않는다.
 
 ## 1. 목적
 
@@ -19,12 +19,12 @@
 |---|---|---|---|---|---|
 | U1 한국어 이름 q/g/i | `Chat/Refs.lua:355-382` `A.RefName`(로컬 분기 372-379), `LocalName` 337 | koKR 이고 `refs.ko`, 이름 사전, 클라이언트 API 가 모두 이름을 못 줄 때 | 영어 `refs.n` | **백엔드 refs**. 서비스 `_apply_local`(service.py:2935)이 이미 `ko` 를 같은 DB 로 채운다. 남는 빈칸(자동 링크가 뒤에 더한 ref, `names_ko` 표에만 있는 83개 id)은 새 필드 `lk` 로 채운다. 게임 API 는 캐시에 있을 때만 이름을 준다 | `docs/14-local-db.md:1752`(스캔 툴팁은 캐시에 있는 NPC 만 `[관찰]`), `docs/results/quests/forever-quest-sources.md:123`(`GetTitleForQuestID` 는 캐시에 없으면 nil) |
 | U1' o/s 이름 | 없음 | 애드온이 읽지 않는다. `LOCAL_KIND = { q, g, i }`(`Chat/Refs.lua:326`)이고, 오브젝트 시작 퀘스트는 `QuestStarterRef` 가 버린다(`UI/Refs.lua:111`, kind 1 만) | 해당 없음 | 해당 없음. `Data_o1.lua`(약 295KB)와 `Data_s1.lua`(약 169KB)는 애드온에서 쓰이지 않는다 | `Data.lua:7-13`(적재만 한다) |
-| U2 NPC 좌표 | `Chat/Refs.lua:344-352` `A.RefCoords`, 호출 `RefPlace` 449, `UI/Refs.lua:139, 359, 371` | `g` ref 에 `map/x/y` 중 하나라도 없을 때. 로컬 `n[id]` 의 묶음을 통째로 쓴다 | 위치 줄 없음, 클릭하면 "위치 정보가 없습니다" | **백엔드 refs**. `_apply_local` 은 좌표 키가 하나도 없을 때만 채운다(service.py:2962). 새 `_addon_fields` 는 x/y 가 없을 때 로컬 묶음을 채운다(애드온과 같은 조건). 게임 API 로는 id 로 NPC 위치를 얻는 길을 카탈로그에서 찾지 못했다 `[미검증]` | 9003개 NPC 좌표가 애드온 표와 백엔드 `entity()` 에서 같았다(10절 측정) |
+| U2 NPC 좌표 | `Chat/Refs.lua:344-352` `A.RefCoords`, 호출 `RefPlace` 449, `UI/Refs.lua:139, 359, 371` | `g` ref 에 `map/x/y` 중 하나라도 없을 때. 로컬 `n[id]` 의 묶음을 통째로 쓴다 | 위치 줄 없음, 클릭하면 "위치 정보가 없습니다" | **백엔드 refs**. `_apply_local` 은 좌표 키가 하나도 없을 때만 채운다(service.py:2962). 새 `_addon_fields` 는 x/y 가 없을 때 로컬 묶음을 채운다(애드온과 같은 조건). 게임 API 로는 id 로 NPC 위치를 얻는 길을 카탈로그에서 찾지 못했다 `[미검증]` | 9003개 NPC 좌표가 애드온 표와 백엔드 `entity()` 에서 같았다(2.1 측정) |
 | U3 퀘스트 시작 NPC | `UI/Refs.lua:108-113` `QuestStarterRef`, 툴팁 201-206, 클릭 358-359 | 퀘스트가 로그에 없고 목표 좌표도 없을 때 | 툴팁에 `시작:` 줄 없음, 클릭하면 "진행 중이 아닌 퀘스트입니다" | **백엔드 refs** 새 필드 `st = {id, n?, lk?, map?, x?, y?}`(목표 좌표가 없을 때만). 게임 API 대체 없음 `[미검증]` | DB `quests.starter_kind/starter_id`, 시작 NPC 가 있는 퀘스트 5218개 |
 | U4 택일 퀘스트 | `UI/Refs.lua:225-231` `QuestAlts`, 236 `QuestLogId`, 245 `QuestDoneId`, 상태 아이콘 `Chat/Refs.lua:45-49` | 퀘스트 id 로 상태·툴팁·클릭을 고를 때마다 | 택일 없음(자기 퀘스트 기준) | **백엔드 refs** 새 필드 `alt = [{id, lk?}]`. 판정은 build.py 와 같은 `same_goal_exclusive`(같은 목표만, 209개). 원시 `exclusive_to` 를 쓰면 994/995 같은 다른 목표 택일이 섞인다. 게임 API 대체 없음 | `tools/wowf_db/build.py:872-903`(main) |
 | U5 출처 줄 | `UI/Bubbles.lua:37, 50, 69`, `UI/Refs.lua:97, 119, 209-213`, `Chat/Refs.lua:321-324` | 로컬 표로 이름이나 좌표를 해석한 항목이 있을 때 | 줄 없음 | 없앴다. 대신하려면 서비스가 DB `source_sha7` 를 레코드에 실어야 한다(미구현, 9절 결정 필요) | 계약 `docs/11-mvp-contract.md:583` |
 | U6 HELLO caps, `db_sha7`, 로드 시점 | `Query/Query.lua:209`(HELLO 직전 `LoadLocalDB`), 216(`db_sha7`), 245(`;db0/1`) | 접속할 때마다 한 번 2.87MB 를 적재 | `db0`, `db_sha7` 없음 | 서비스는 caps 를 상태 표시에만 쓴다. `parse_caps`(service.py:487)의 결과는 `/api/state` 의 `game.caps`(service.py:1540)로만 나가고, `collect.py:462` 는 `col` 만 읽는다. `db` 값으로 갈리는 경로는 없다 `[관찰: grep]`. 새 코드는 `;db0` 을 고정으로 보낸다 | |
-| U7 NPC 이름 수집 후보(개발 전용) | `Query/NpcNames.lua:347` `probeIds` | `/wask npc probe` 를 id 없이 부를 때 로컬 `n` 에서 이름 없는 NPC 를 고른다 | 빈 목록(가드가 있어 오류는 없다) | 개발 전용 애드온(`feat/npc-names-dev-only` 의 `dev/WowfAskDev`)이 후보를 따로 받아야 한다. 이 파일은 그 브랜치로 옮겨지는 중이라 이 실험에서는 고치지 않았다 | |
+| U7 NPC 이름 수집 후보(개발 전용) | `Query/NpcNames.lua:347` `probeIds`(9e342c7). 지금 main(`dceb60c`)에서는 `dev/WowfAskDev/NpcNames.lua:366` 으로 옮겨졌다 | `/wask npc probe` 를 id 없이 부를 때 로컬 `n` 에서 이름 없는 NPC 를 고른다 | 빈 목록(`type(A.LocalDB) == "function"` 가드가 있어 오류는 없다) | 개발 전용 애드온이 후보를 따로 받아야 한다(예: 서비스 CP 응답의 id 목록, 또는 개발 애드온만 데이터 애드온을 읽는다). 이 실험에서는 고치지 않았다. 병합하면 이 브랜치가 `A.LocalDB` 를 없애므로 그 파일은 항상 빈 후보가 된다 | |
 
 ### 2.1 백엔드가 지금 refs 에 주는 것
 
@@ -54,7 +54,7 @@
 | `tools/wowf_ask/service.py` | `_addon_fields`(2972): 슬롯에 쓰기 직전 빈칸만 채운다. `lk`(koKR), NPC 좌표 묶음, 퀘스트 `st`(목표 좌표가 없을 때), `alt`. 호출: `_finish` 의 `refs`(3046)와 누적 답(3059), 진행 레코드 `factrefs`(2553). 실패해도 답은 그대로 나간다 |
 | `tools/wowf_ask/localdb.py` | `quest_alts`(575, 처음 한 번 전체 계산 약 120ms 후 캐시), `quest_starter`(589). 필요한 열이 없는 옛 스키마나 시험 스키마에서는 빈 값 |
 | `tools/wowf_db/quest_alts.py` | 새 파일. `same_goal_exclusive` 와 `_goal_key` 를 build.py 에서 옮겼다. build.py 는 다시 가져와 쓰고(`test_build` 21건 그대로 통과), 서비스는 파일 경로로 읽는다(build.py 의 무거운 의존을 피함) |
-| 시험 | `tools/wowf_ask/test_addon_fields.py`(8건, 새 파일), `dev/WowfAsk/tests/run_tests.py` 로컬 DB 시나리오 갱신, `dev/WowfAsk/tests/compare_nodata.py`(새 파일, 예전과 새 파이프라인 대조) |
+| 시험 | `tools/wowf_ask/test_addon_fields.py`(10건, 새 파일), `dev/WowfAsk/tests/run_tests.py` 로컬 DB 시나리오 갱신, `dev/WowfAsk/tests/compare_nodata.py`(새 파일, 예전과 새 파이프라인 대조) |
 | `dev/WowfAsk/README.md` | v7.0 절을 새 동작으로 고침 |
 
 고치지 않은 것(영향만 기록): `tools/wowf_ask/install.ps1:15` 와 `uninstall.ps1:7` 은 여전히 `WowfAskData` 를 연결·해제한다. `tools/site/install_steps.json:151, 155, 218, 222, 235` 의 "연결 258개"와 `tools/test_publish_pages.py:711` 도 `WowfAskData` 를 전제한다. `Core/LicenseData.lua` 의 라이선스 전문 위치는 `WowfAskData/Licenses/...`(와스크 자체 GPL-3.0 포함)를 가리킨다.
@@ -74,8 +74,12 @@
 | `test_progress_svc` | 8 OK | 8 OK |
 | `test_local` / `test_local_first` | 15 / 11 OK | 같음 |
 | `test_build`(wowf_db) | 21 OK | 21 OK |
-| `test_addon_fields`(새) | 없음 | 8 OK |
-| `test_addon_licenses` / `test_publish_pages` | | 21 OK / OK |
+| `test_addon_fields`(새) | 없음 | 10 OK |
+| `test_addon_licenses` / `test_publish_pages` | 기준 미측정 | 21 OK / OK |
+| 전체 발견 실행 `tools/wowf_ask`(`unittest discover -p "test_*.py"`) | 기준 미측정 | 1965건, 실패 1(skip 96, 예상 실패 1) |
+| 전체 발견 실행 `tools/wowf_db` | 기준 미측정 | 309건 OK(skip 2) |
+
+브랜치에서 실패한 1건은 `test_npc_absent.HarnessSignal.test_repository_json_strings_have_no_signal` 이다. 저장소 JSON 의 화면 설명 문자열을 문제 삼는 시험이다. 기준 커밋 `9e342c7` 의 임시 워크트리에서도 같이 실패했고, 이 브랜치는 JSON 파일을 바꾸지 않았다. 원래 있던 실패다.
 
 ### 4.1 애드온 모의 시험에서 바뀐 검증
 
@@ -89,9 +93,10 @@
 
 입력: 실제 DB id 로 만든 모델 모양 refs 12개(`{k, id, n}`). NPC 좌표 있음/없음, 한국어 이름 없음, `names_ko` 표에만 있는 NPC·퀘스트·아이템, 시작 NPC 가 있는 퀘스트 7, 택일 526/324, 목표가 다른 택일 994, 지도만 있는 NPC ref(240, map 1436)를 담았다.
 
-- 예전: main 의 애드온(`git archive main`) + 서비스 `_apply_local` + 게임용 필터 + 표본 id 만 담은 실제 `addon_rows_db` 행으로 만든 `WowfAskData`.
+- 예전: 기준 커밋 `9e342c7` 의 애드온(`git archive`, 스크립트 기본값은 `git merge-base main HEAD`) + 서비스 `_apply_local` + 게임용 필터 + 표본 id 만 담은 실제 `addon_rows_db` 행으로 만든 `WowfAskData`.
 - 새것: 브랜치 애드온 + `_apply_local` + `_addon_fields`, 데이터 애드온 없음.
 - 비교 항목 38개: 본문, 말풍선 메타, 버튼마다 툴팁 줄과 클릭 호출·안내, 택일 상태(324 를 로그에 넣은 뒤 526 의 툴팁, 로그 id, 아이콘, 클릭), NAMES 내용.
+- 대조는 koKR 만 본다. enUS 는 `run_tests.py` 의 `localdb_en`(lk 를 싣지도 쓰지도 않음)과 `test_addon_fields` 의 `test_enus_no_korean` 만 확인한다.
 
 | 결과 | 수 | 항목 |
 |---|---|---|
@@ -110,6 +115,8 @@
 | `st` | 6 | 퀘스트 7/526/994 의 `시작:` 줄과 클릭 |
 | `alt` | 4 | 526 의 상태 아이콘, 툴팁, 로그 id, 클릭 |
 | NPC 좌표 | 7 | NPC 툴팁 위치 줄, 클릭, NAMES 의 지역 이름 |
+
+서비스 호출 지점을 하나씩 지운 변이(`test_addon_fields`): `_finish` 의 refs, 누적 답 refs, 진행 `factrefs` 세 곳 모두 각자의 시험(`test_slot_record_carries_fields`, `test_answers_path_carries_fields`, `test_progress_factrefs_carry_fields`)이 1건씩 실패했다.
 
 애드온 소스를 직접 바꾼 변이(시나리오 `localdb, quest_alt, quest_view, godjohnson`):
 - `CopyRefs` 가 `lk` 를 버림: 7건 실패

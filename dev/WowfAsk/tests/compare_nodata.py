@@ -5,7 +5,9 @@
 - 비교: 본문, 말풍선 메타 줄, 버튼마다 툴팁 줄·클릭 호출·안내, 택일 상태(324 가 로그에 있을 때 526), NAMES 내용
 - 입력 refs 는 실제 로컬 DB(읽기 전용)의 id 이고, 모델/자동 링크가 내는 모양({k, id, n})이다.
 
-    python -X utf8 dev/WowfAsk/tests/compare_nodata.py --db <local.sqlite> --work <임시 폴더> [--old-ref main] [--mutate lk|st|alt|coords]
+    python -X utf8 dev/WowfAsk/tests/compare_nodata.py --db <local.sqlite> --work <임시 폴더> [--old-ref <커밋>] [--mutate lk|st|alt|coords]
+
+--old-ref 기본값은 main 과 HEAD 의 merge-base(이 브랜치가 갈라진 지점)다. 대조는 koKR 만 본다(enUS 는 run_tests 의 localdb_en).
 
 --mutate 는 새 파이프라인에서 해당 보강을 빼 대조가 실패하는지(시험이 그 필드를 실제로 보는지) 확인하는 변이 시험이다.
 종료 코드: 기대한 차이(출처 줄) 밖의 차이가 없으면 0, 있으면 1.
@@ -213,7 +215,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--db", required=True)
     ap.add_argument("--work", required=True)
-    ap.add_argument("--old-ref", default="main")
+    ap.add_argument("--old-ref", default=None, help="예전 애드온 커밋(기본: git merge-base main HEAD)")
     ap.add_argument("--mutate", choices=("lk", "st", "alt", "coords"))
     ap.add_argument("--json", help="결과 저장 경로")
     a = ap.parse_args()
@@ -222,7 +224,9 @@ def main():
     R.ARGS = argparse.Namespace(flush_bytes=49152, only=None, keep=None)
     R.ROOT = os.path.join(a.work, "mock")
     os.makedirs(R.ROOT, exist_ok=True)
-    old_addon = export_old_addon(a.old_ref, a.work)
+    ref = a.old_ref or subprocess.run(["git", "-C", REPO, "merge-base", "main", "HEAD"], check=True, capture_output=True,
+                                      text=True).stdout.strip()
+    old_addon = export_old_addon(ref, a.work)
     refs = input_refs(db)
     old_refs = service_refs(db, refs, new=False, mutate=None)
     new_refs = service_refs(db, refs, new=True, mutate=a.mutate)
@@ -249,7 +253,7 @@ def main():
             diff.append({"key": k, "old": o, "new": n})
     sizes = {"old_refs_bytes": len(json.dumps(old_refs, ensure_ascii=False).encode()),
              "new_refs_bytes": len(json.dumps(new_refs, ensure_ascii=False).encode())}
-    rep = {"mutate": a.mutate, "same": len(same), "expected_source_line_only": expected, "coord_precision_only": precision,
+    rep = {"old_ref": ref, "mutate": a.mutate, "same": len(same), "expected_source_line_only": expected, "coord_precision_only": precision,
            "diff": diff, "sizes": sizes,
            "old_names": old["names"], "new_names": new["names"]}
     print(json.dumps({k: v for k, v in rep.items() if k != "diff"}, ensure_ascii=False, indent=1))
