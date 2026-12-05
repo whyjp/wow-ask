@@ -173,6 +173,24 @@ class AddonFieldsTest(unittest.TestCase):
         self.assertIn('alt = { { id = 324, ds = "QuestieDB@08d2eaa", lk = "사라진 주괴" } }', txt)
         self.assertIn("st = { id = 1217", txt)
 
+    def test_early_lines_path_carries_fields(self):
+        """줄 먼저 쓰기(_on_lines)로 쓴 최종 ok 레코드에도 보강이 있다. 최종 줄이 같으면 _finish 는 슬롯을 다시 쓰지 않으므로
+        게임은 이 레코드만 본다(인게임에서 자료 줄이 빠졌던 경로)."""
+        self.e.svc._pass_events = True
+        seen = {}
+
+        def ask_fn(q, on_event=None, on_lines=None, **_kw):
+            on_lines(["{q:526} 확인"], "high", "로컬 DB")
+            seen["early"] = (self.e.store.root / "WowfAskSlot001" / "Data.lua").read_text(encoding="utf-8")
+            return {"ok": True, "lines": ["{q:526} 확인"], "conf": "high", "src": "로컬 DB", "timing": {}}
+        self.e.svc.ask_fn = ask_fn
+        self.e.frame("Q", **{**BASE_Q, "intent": "ask"}, text="질문", qid=f"{QC}-001", slot="1")
+        self.e.settle()
+        early = seen["early"]
+        self.assertIn("st = { id = 1217", early)
+        self.assertIn('ds = "QuestieDB@08d2eaa"', early)
+        self.assertIn("alt = {", early)
+
     def slot_text(self, n):
         return (self.e.store.root / f"WowfAskSlot{n:03d}" / "Data.lua").read_text(encoding="utf-8")
 

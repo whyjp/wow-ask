@@ -2522,8 +2522,7 @@ class AskService:
             out = {"status": "ok", "qid": qid, "intent": job.q["intent"], "cached": False, "t": int(time.time()),
                    "ms": ms, "lines": list(res["lines"]), "src": res.get("src", ""), "conf": res.get("conf", "low")}
             if res.get("refs"):
-                out["refs"] = [{a: v for a, v in r.items() if a not in ("ip", "hp", "src")}
-                               for r in res["refs"][:REFS_MAX]]
+                out["refs"] = self._slot_refs(res["refs"], qid)
             with self._early_lock:
                 self._early[qid] = {"res": res, "lines": list(out["lines"]), "written": []}
             written, errs = self.slots.write_window(job.slot, self._win_by_qid.get(qid, WINDOW_MULTI), out)
@@ -2561,8 +2560,7 @@ class AskService:
                "progress": {**progress, "ms": ms}, "steps": list(steps)[-6:],
                "facts": [{k: f[k] for k in ("text", "kind", "src") if k in f} for f in facts][:FACTS_MAX]}
         if factrefs:
-            rec["factrefs"] = self._addon_fields([{a: b for a, b in r.items() if a not in ("ip", "hp", "src")}
-                                                  for r in factrefs][:REFS_MAX], qid)
+            rec["factrefs"] = self._slot_refs(factrefs, qid)
         if hb is not None:   # 계약 25.3 하트비트
             rec["hb"], rec["el"] = hb, el
         if stall:
@@ -2651,9 +2649,9 @@ class AskService:
                 res = {"ok": False, "error": "empty answer", "meta": res.get("meta")}
         self._on_tier(job, rec, st, tier, res, ms)
 
-    def _answer(self, st, tier, res, ms) -> dict:
+    def _answer(self, st, tier, res, ms, qid=None) -> dict:
         return {"n": len(st.answers) + 1, "tier": tier, "lines": list(res["lines"]),
-                "refs": [{a: b for a, b in r.items() if a not in ("ip", "hp", "src")} for r in (res.get("refs") or [])[:REFS_MAX]],
+                "refs": self._slot_refs(res.get("refs"), qid),
                 "conf": res.get("conf", "low"), "ms": ms}
 
     def _on_tier(self, job, rec, st, tier, res, ms):
@@ -2682,7 +2680,7 @@ class AskService:
                 if ok and other not in st.done:
                     st.kill("fast")  # deep 가 먼저 성공: fast 중단, 단일 최종
                 if ok:
-                    st.answers.append(self._answer(st, "deep", res, ms))
+                    st.answers.append(self._answer(st, "deep", res, ms, job.qid))
                     self._say(f"자세한 답 도착 ({sec}초)")
                     if job.qid not in self._nocache and not (self.rpc and (self.rpc.get(job.qid) or None)
                                                              and self.rpc.get(job.qid).n_calls):
@@ -2702,7 +2700,7 @@ class AskService:
                 # 그 밖: fast 진행 중 → fast 결과를 기다린다
             else:  # fast
                 if ok:
-                    st.answers.append(self._answer(st, "fast", res, ms))
+                    st.answers.append(self._answer(st, "fast", res, ms, job.qid))
                     st.last_ok = res
                     st.first_rel = time.time() - job.t_recv
                     self.ttfa_ms.append(int(st.first_rel * 1000))
@@ -2980,6 +2978,13 @@ class AskService:
         res["entities_used"] = {k: fix(e) for k, e in (res.get("entities_used") or {}).items()}
         return res
 
+    def _slot_refs(self, refs, qid=None) -> list:
+        """슬롯에 싣는 refs 의 한 지점: 게임용 필터(ip, hp, src 제외, REFS_MAX) + 로컬 DB 보강(_addon_fields).
+        슬롯 레코드를 쓰는 모든 경로(줄 먼저 쓰기 _on_lines, _finish, 누적 답, _write_part, 진행 factrefs)가 이것을 부른다."""
+        out = [{a: b for a, b in r.items() if a not in ("ip", "hp", "src")} for r in (refs or [])[:REFS_MAX]
+               if isinstance(r, dict)]
+        return self._addon_fields(out, qid)
+
     def _addon_fields(self, refs: list, qid=None) -> list:
         """슬롯에 쓰기 직전 마지막 보강(로컬 DB 값의 애드온 전달, docs/11 19.4). 빈 칸만 채운다. 모든 출력 경로(새 답,
         캐시 적중, 확인된 사실 폴백, 누적 답, 진행 레코드 사실 버튼)가 여기를 지난다.
@@ -3098,8 +3103,7 @@ class AskService:
             if self.grounding_slot and res.get("ls"):  # --grounding-slot 일 때만
                 rec["gr"], rec["ls"] = res["gr"], res["ls"]
             if res.get("refs"):
-                rec["refs"] = self._addon_fields([{a: b for a, b in r.items() if a not in ("ip", "hp", "src")}
-                                                  for r in res["refs"][:REFS_MAX]], qid)  # 게임용 (ip, hp 없음)
+                rec["refs"] = self._slot_refs(res["refs"], qid)  # 게임용 (ip, hp 없음) + 로컬 DB 보강
         else:
             rec["err"] = str(res.get("error") or "error")[:60]
             if res.get("msg"):
