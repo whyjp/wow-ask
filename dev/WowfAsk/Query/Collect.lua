@@ -203,12 +203,6 @@ function A.CollectStart(rec)
     C.cid = nil
     return false
   end
-  if rec.kind == "npc_names" then   -- 43절: NPC 이름 수집(사용자가 켠 때만, NpcNames.lua)
-    if type(A.NpcNamesRun) ~= "function" then return reject("kind") end
-    local started, why = A.NpcNamesRun(rec, cid)
-    if not started then return reject(why or "bad") end
-    return true
-  end
   if not A.CollectEnabled() then return reject("off") end
   if rec.kind ~= "quest_titles" then return reject("kind") end
   local maps = validMaps(rec.maps)
@@ -243,7 +237,6 @@ local function gate()
   if not C.worldAt or A.Now() < C.worldAt then return "loading" end
   return nil
 end
-A.CollectGate = gate   -- NPC 이름 수집(43절)도 같은 중지 규칙을 쓴다
 
 function A.CollectOnWorld(entering)
   if entering then
@@ -506,7 +499,6 @@ local function cpLoad()
     if st == "collect" then
       A.CollectStart(rec)
     elseif st == "idle" then
-      if rec.nnd == 1 and type(A.NpcNamesFinished) == "function" then A.NpcNamesFinished() end   -- 43절: 남은 NPC 없음
       local again = tonumber(rec.again)
       if again and again >= 10 and again <= 3600 and C.retry < K.RETRY_MAX then
         C.retry = C.retry + 1
@@ -522,12 +514,9 @@ local function cpLoad()
   A.After(3, cpLoad)
 end
 
-local function npcOn() return type(A.NpcNamesEnabled) == "function" and A.NpcNamesEnabled() end
-
 function A.CollectPoll(reason)
   if C.cpDead or C.state ~= "idle" then return false end
-  if type(A.NpcNamesBusy) == "function" and A.NpcNamesBusy() then return false end
-  if not (A.CollectEnabled() or npcOn()) or not A.CanSend() or not A.CanLoad() then return false end
+  if not A.CollectEnabled() or not A.CanSend() or not A.CanLoad() then return false end
   local s = S()
   if s.busy or A.SlotsLeft() < K.SLOT_RESERVE then return false end
   A.EnsureSid()
@@ -537,10 +526,7 @@ function A.CollectPoll(reason)
   local id = A.sid .. "-c" .. C.cpn
   C.state = "cp"
   C.cp = { id = id, slot = n, tries = 0 }
-  local f = { { "cpid", id }, { "slot", n }, { "cv", 1 } }
-  if npcOn() then f[#f+1] = { "nn", 1 } end                       -- 43절: NPC 이름 수집을 켬
-  if not A.CollectEnabled() then f[#f+1] = { "qc", 0 } end         -- 제목 수집은 꺼짐(백엔드가 제목 요청을 보내지 않는다)
-  A.Emit("CP", f)
+  A.Emit("CP", { { "cpid", id }, { "slot", n }, { "cv", 1 } })
   A.Pump()
   A.After(2, cpLoad)
   return true
@@ -548,7 +534,7 @@ end
 
 -- HELLO 직후 호출: CP 시각 예약
 function A.CollectSchedule()
-  if not (A.CollectEnabled() or npcOn()) then return end
+  if not A.CollectEnabled() then return end
   C.retry = 0
   for _, sec in ipairs(K.CP_DELAYS) do
     A.After(sec, function() A.CollectPoll("timer") end)

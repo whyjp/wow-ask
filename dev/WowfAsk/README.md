@@ -159,13 +159,6 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
   최소 창(520)에서 제목 줄 64 를 더해도 들어간다.
 - 인게임 확인 항목은 계약 42.5절이다(`[미검증: 게임 내 확인 전]`).
 
-## v13.18 NPC 한국어 이름 수집 (계약 43절) — 새 파일 `Query/NpcNames.lua`
-- 기본 꺼짐. `/wask npc start` 로 안내를 본 뒤 60초 안에 `/wask npc yes` 로 켠다(`WowfAskDB.state.npcNames`). `stop`, `rate 1~4`, `probe [id …]`(보내지 않고 채팅창에만), 인자 없으면 상태.
-- 켜져 있으면 CP 에 `nn=1` 을 싣고, 서비스가 준 묶음(`kind="npc_names"`, id ≤500)을 전용 스캔 툴팁(`WowfAskNpcScanTip`)의 `unit:Creature-0-0-0-0-<id>-0` 첫 줄로 읽어 `NAMES`(`nc=<cid>`, `g<id>=이름` ≤8)와 `QS` 로 보낸다. 한 id 최대 3회(2초 간격), 틱당 2회, 중지 규칙은 COLLECT 와 같다(`A.CollectGate`). `probe` 도 같은 상한과 중지 규칙을 따른다.
-- 이름 규칙: `|`·태그 모양·허용 목록 밖 글자(이모지, 기호)와 40자 초과는 보내지 않는다(`docs/14` 43.1).
-- 켜짐은 계정 단위 SavedVariables 라 `stop` 하기 전까지 같은 계정의 모든 캐릭터에서 켜져 있다. 와스크 창을 닫아도 멈추지 않는다.
-- 읽는 것은 툴팁 첫 줄(NPC 이름)뿐이다. **새 Lua 파일이라 최초 1회는 클라이언트를 다시 시작한다.** 인게임 확인 절차는 `docs/14` 43.8.
-
 ## v13.0 퀘스트 제목 수집 COLLECT (계약 27절) — 새 파일 `Query/Collect.lua`
 - 백엔드가 요청하는 **고정 수집 루틴**이다(전용 동사 COLLECT, 슬롯 레코드 `status="collect"`). 임의 API 실행 통로가 아니고 일반 RPC 규칙(`Rpc.lua`, `Request*` 거부)은 그대로다. 호출 API 는 `C_QuestLine.RequestQuestLinesForMap`, `GetAvailableQuestLines`, `GetQuestLineQuests`, `C_QuestLog.GetQuestsOnMap`, `RequestLoadQuestByID`, `GetTitleForQuestID` 6개뿐(`A.COLLECT_API` 하드코딩, 존재 검사 뒤 `pcall`).
 - 흐름: HELLO 뒤 `A.CollectSchedule()` 가 12초/10분/30분에 `CP` 프레임(수집 확인, 슬롯 1~2칸)을 보내고, 백엔드 응답에 `maps`(≤40)가 있으면 지도마다 요청 → 읽기 → 제목 `nil` 은 `RequestLoadQuestByID` 최대 3회 → `QT`(제목 조각 ≤2800바이트)·`QS`(진행) 프레임으로 스트리밍한다. 질문 중·전투 중·로딩 화면·월드 진입 8초 동안은 호출하지 않고 일시 중지한다. 지도 20초, 전체 600초 한도.
@@ -188,8 +181,6 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, 골드, 가방·은행 인벤토리, 채팅, 계정 정보가 없다. 위치·상태 정보는 켜고 끄는 옵션 없이 항상 보낸다. 창의 `전송:` 미리보기 줄이 실제 전송 내용과 같은 테이블에서 만들어진다.
 
 저장된 플레이어 상태(`STATE`, 계약 17절)는 따로 보낸다. 게임 API로 얻는 게임 데이터 카테고리는 골드(`money`), 가방(`bags`), 화폐(`currency`)를 포함해 모두 기본 켜짐이다. 근거는 사용자 결정(게임 데이터의 LLM 질의는 사용자 동의로 간주)이다. 이 데이터는 이 PC의 로컬 백엔드에만 저장하고 원격 저장소로 올리지 않으며, 답을 만들 때 모델이 `player_state` 도구로 읽는다. 기억 탭에서 카테고리별로 끌 수 있다. 계정 ID, GUID 원문, 인증 정보, API 키, 캐릭터명, 서버명, 길드, 파티원 이름, 채팅은 어느 카테고리도 읽거나 보내지 않는다 `[관찰]`(`State/State.lua` 수집기 22개 확인. 캐릭터는 GUID의 FNV-1a 해시 `pid`로만 구분).
-
-NPC 이름 수집(계약 43절, 기본 꺼짐)은 사용자가 `/wask npc start` → `yes` 로 켠 때만 돌고, 툴팁에서 읽은 NPC id 와 이름만 이 PC 의 서비스로 보낸다. 서비스는 로컬 DB 사이드카에만 쌓고 `claude -p` 로 보내지 않는다.
 
 설치 경로와 DB 경로(`ipath`, `dbpath`, 계약 41.5)는 서비스가 슬롯 레코드에 싣지 않고, 애드온은 읽지 않으며 게임 화면에도 보이지 않는다(계약 42.3절). 이 값은 Anthropic API, 웹 검색, 로그, 저장소로 나가지 않는다.
 
