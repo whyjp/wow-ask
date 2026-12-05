@@ -2311,6 +2311,16 @@ def sc_rpc_rules():
           {U(k) for k in m.to_py(m.g.WowfAsk.RPC_CVAR_ALLOW)} == set(api_catalog.CVAR_ALLOW))
     check("rpc_rules: 식별 낱말 Lua(A.RPC_IDENT_NAME_WORDS) == Python(IDENT_NAME_WORDS)",
           [U(x) for x in m.to_py(m.g.WowfAsk.RPC_IDENT_NAME_WORDS).values()] == list(api_catalog.IDENT_NAME_WORDS))
+    check("rpc_rules: R5b 예외 Lua(A.RPC_IDENT_NAME_EXCEPT) == Python(IDENT_NAME_EXCEPT)",
+          [U(x) for x in m.to_py(m.g.WowfAsk.RPC_IDENT_NAME_EXCEPT).values()] == list(api_catalog.IDENT_NAME_EXCEPT))
+    bad_x = []
+    for api in api_catalog.IDENT_NAME_EXCEPT:   # 예외 이름은 양쪽 모두 통과, 한 글자 다른 이름은 양쪽 모두 ident_name
+        for nm, want in ((api, True), (api + "X", False)):
+            lr = A(m).RpcAllowed(L(nm), lua_arg(m, []), 0)
+            pr = api_catalog.is_allowed(nm, None, [])
+            if bool(lr[0]) != want or pr[0] != want or (not want and (U(lr[1]) != "ident_name" or pr[1] != "ident_name")):
+                bad_x.append((nm, bool(lr[0]), U(lr[1]), pr))
+    check("rpc_rules: R5b 예외 이름은 Lua·Python 모두 통과, 예외 + 'X' 는 모두 ident_name", not bad_x and len(api_catalog.IDENT_NAME_EXCEPT) == 4, str(bad_x))
     check("rpc_rules: Query/RpcDeny.lua RPC_DENY_IDENT == api_deny_ident.json == api_catalog.IDENT_DENY",
           {U(k) for k in m.to_py(m.g.WowfAsk.RPC_DENY_IDENT)} == set(api_catalog.IDENT_DENY) and len(api_catalog.IDENT_DENY) > 0)
     bad_id = []
