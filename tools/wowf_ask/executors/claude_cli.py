@@ -4,7 +4,12 @@
 """
 from __future__ import annotations
 
+import json
+import os
 import re
+import subprocess
+import sys
+import threading
 
 ANSWER_TOOL = "StructuredOutput"      # CLI 가 구조화 답(--json-schema)을 받는 가상 도구
 
@@ -147,3 +152,363 @@ class RawEventParser:
             elif k == "thinking":
                 out.append({"type": "thinking"})
         return out
+
+
+# ---------------------------------------------------------------- 결과 즉시 반환과 기동 계측 (docs/32 2.5, 3.3, 7.1)
+EARLY_RETURN = True      # result 이벤트를 받으면 프로세스 종료를 기다리지 않고 반환한다(환경변수 WOWF_RESULT_RETURN=0 이면 끔)
+REAP_GRACE_S = 5.0       # 반환 뒤 프로세스가 스스로 끝나기를 기다리는 한도. 넘으면 자식 트리까지 강제 종료(WOWF_REAP_GRACE_S)
+_MAX_MSG_MARKS = 16      # timing.msg_start_ms 상한(질의 기록 한 줄 32KB 한도, qhistory 가 timing 은 줄이지 않는다)
+_MAX_MCP = 8
+_REAPERS: list = []      # 살아 있는 정리 스레드(시험이 join_reapers 로 끝을 기다린다)
+_REAPERS_LOCK = threading.Lock()
+
+
+def early_return_enabled() -> bool:
+    v = os.environ.get("WOWF_RESULT_RETURN")
+    if v is not None and v.strip():
+        return v.strip().lower() not in ("0", "off", "false", "no")
+    return bool(EARLY_RETURN)
+
+
+def reap_grace_s() -> float:
+    try:
+        v = float(os.environ.get("WOWF_REAP_GRACE_S", ""))
+        return v if v > 0 else REAP_GRACE_S
+    except ValueError:
+        return REAP_GRACE_S
+
+
+def _int(v, default=0) -> int:
+    return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else default
+
+
+def _cpu_times():
+    """(유휴, 전체) 시스템 CPU 시간(100ns). Windows 의 GetSystemTimes 만 쓴다(프로세스를 띄우지 않음). 불가하면 None."""
+    if sys.platform != "win32":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+        a, b, c = wintypes.FILETIME(), wintypes.FILETIME(), wintypes.FILETIME()
+        if not ctypes.windll.kernel32.GetSystemTimes(ctypes.byref(a), ctypes.byref(b), ctypes.byref(c)):
+            return None
+        v = [(x.dwHighDateTime << 32) | x.dwLowDateTime for x in (a, b, c)]
+        return v[0], v[1] + v[2]       # 커널 시간에 유휴가 들어 있다
+    except Exception:
+        return None
+
+
+def _cpu_pct(t0, t1):
+    if not t0 or not t1 or t1[1] <= t0[1]:
+        return None
+    busy = 1.0 - (t1[0] - t0[0]) / (t1[1] - t0[1])
+    return max(0, min(100, int(round(busy * 100))))
+
+
+def _result_usage(ev: dict):
+    """result 이벤트의 usage(질의 전체 합). 정수 필드만, 1시간/5분 캐시 구분이 있으면 함께."""
+    u = ev.get("usage")
+    if not isinstance(u, dict):
+        return None
+    out = {k: _int(u.get(k)) for k in UsageTally.KEYS}
+    cc = u.get("cache_creation")
+    if isinstance(cc, dict):
+        out["cache_1h_tokens"] = _int(cc.get("ephemeral_1h_input_tokens"))
+        out["cache_5m_tokens"] = _int(cc.get("ephemeral_5m_input_tokens"))
+    return out
+
+
+class RunInstr:
+    """한 번의 claude 실행에서 계측값을 모은다. 내용(질문, 답, 도구 입출력)은 보지 않는다. 시각은 실행 시작 기준 ms."""
+
+    def __init__(self):
+        self.first_out_ms = None
+        self.init_ms = None
+        self.result_ms = None
+        self.msg_start_ms: list = []
+        self.msgs = 0
+        self.mcp: list = []
+        self.mcp_failed = 0
+        self.usage = None
+        self.cpu0 = _cpu_times()
+        self.cpu_pct = None
+
+    def first_out(self, ms: int) -> None:
+        if self.first_out_ms is None:
+            self.first_out_ms = ms
+
+    def feed(self, ev: dict, ms: int) -> None:
+        t = ev.get("type")
+        if t == "system" and ev.get("subtype") == "init" and self.init_ms is None:
+            self.init_ms = ms
+            self.cpu_pct = _cpu_pct(self.cpu0, _cpu_times())
+            servers = ev.get("mcp_servers")
+            for sv in (servers if isinstance(servers, list) else [])[:_MAX_MCP]:
+                if isinstance(sv, dict):
+                    st = str(sv.get("status") or "?")[:16]
+                    self.mcp.append({"name": str(sv.get("name") or "?")[:24], "status": st})
+                    if st != "connected":
+                        self.mcp_failed += 1
+        elif t == "stream_event":
+            if (ev.get("event") or {}).get("type") == "message_start":
+                self.msgs += 1
+                if len(self.msg_start_ms) < _MAX_MSG_MARKS:
+                    self.msg_start_ms.append(ms)
+        elif t == "result" and self.result_ms is None:
+            self.result_ms = ms
+            self.usage = _result_usage(ev)
+
+    def timing(self, exit_info=None, boot_stalled: bool = False, tally: "UsageTally | None" = None, boot_extra=None) -> dict:
+        """timing 에 끝에 덧붙일 키. 모두 선택 키이며 옛 소비자는 무시한다."""
+        out = {"init_ms": self.init_ms, "result_ms": self.result_ms, "first_out_ms": self.first_out_ms,
+               "msg_start_ms": list(self.msg_start_ms), "msgs": self.msgs, "mcp": list(self.mcp),
+               "mcp_failed": self.mcp_failed, "boot_stalled": bool(boot_stalled)}
+        usage = self.usage
+        if usage is None and tally is not None and tally.msgs:
+            usage = tally.totals()
+        if usage is not None:
+            out["usage"] = usage
+        if self.cpu_pct is not None:
+            out["host_cpu_pct"] = self.cpu_pct
+        if boot_extra:
+            out.update(boot_extra)
+        if exit_info is not None:
+            out["exit"] = exit_info
+        return out
+
+
+def new_exit_info(mode: str) -> dict:
+    """result 수신부터 프로세스 종료까지의 기록. 키를 처음에 모두 만들어 두고 값만 바꾼다(반환 뒤 정리 스레드가 채우는 동안
+    다른 스레드가 json 으로 직렬화해도 안전하도록). mode: early(반환 뒤 뒤쪽에서 정리) | wait(옛 방식, 종료까지 기다림)."""
+    return {"mode": mode, "eof_ms": None, "wait_ms": None, "code": None, "killed": False, "post_events": 0,
+            "post_types": [], "post_stderr_bytes": 0, "pipe_open": False, "error": None, "done": False}
+
+
+def kill_tree(proc) -> None:
+    """claude 와 그 자식(MCP stdio 서버)을 끝낸다. Windows 는 taskkill /T /F 로 트리 전체, 아니면 proc.kill().
+    이미 끝난 프로세스(poll() 이 값을 줌)는 건드리지 않는다(pid 재사용 때문에 엉뚱한 프로세스를 끝내지 않도록)."""
+    poll = getattr(proc, "poll", None)
+    if callable(poll):
+        try:
+            if poll() is not None:
+                return
+        except Exception:
+            pass
+    pid = getattr(proc, "pid", None)
+    if sys.platform == "win32" and isinstance(pid, int) and pid > 0:
+        try:
+            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=5,
+                           creationflags=0x08000000)      # CREATE_NO_WINDOW
+        except Exception:
+            pass
+    try:
+        proc.kill()
+    except Exception:
+        pass
+
+
+def _wait(proc, timeout: float):
+    try:
+        return proc.wait(timeout=timeout)
+    except TypeError:       # timeout 을 받지 않는 가짜 프로세스
+        return proc.wait()
+
+
+def _reap(proc, info: dict, t_res: float, grace: float) -> None:
+    """result 를 받아 반환한 뒤 프로세스를 정리한다(뒤 스레드). 예외는 밖으로 내지 않는다.
+    1) stdout 과 stderr 를 끝까지 읽어 버린다(안 읽으면 자식이 파이프가 차서 멈출 수 있다). result 뒤 이벤트는 개수와 종류만 센다.
+    2) grace 안에 스스로 끝나기를 기다린다. 못 끝나면 kill_tree 로 자식까지 종료한다."""
+    import threading
+    import time as _time
+
+    def since() -> int:
+        return int((_time.monotonic() - t_res) * 1000)
+
+    def drain_out():
+        try:
+            for line in iter(proc.stdout):
+                line = line.strip()
+                if not line:
+                    continue
+                info["post_events"] += 1
+                try:
+                    t = str(json.loads(line).get("type") or "?")[:24]
+                except (ValueError, AttributeError):
+                    t = "?"
+                if t not in info["post_types"] and len(info["post_types"]) < 4:
+                    info["post_types"].append(t)
+        except Exception:
+            pass
+        finally:
+            info["eof_ms"] = since()
+
+    def drain_err():
+        try:
+            while True:
+                chunk = proc.stderr.read(4096)
+                if not chunk:
+                    break
+                info["post_stderr_bytes"] += len(chunk)
+        except Exception:
+            pass
+
+    t_out = threading.Thread(target=drain_out, daemon=True, name="wowf-drain-out")
+    t_err = threading.Thread(target=drain_err, daemon=True, name="wowf-drain-err")
+    try:
+        t_out.start()
+        t_err.start()
+        try:
+            rc = _wait(proc, max(0.0, grace - (_time.monotonic() - t_res)))
+        except subprocess.TimeoutExpired:
+            info["killed"] = True
+            kill_tree(proc)
+            try:
+                rc = _wait(proc, 5.0)
+            except subprocess.TimeoutExpired:
+                rc = None
+        info["wait_ms"] = since()
+        info["code"] = rc if isinstance(rc, int) else None
+        t_out.join(2.0)
+        t_err.join(2.0)
+        info["pipe_open"] = t_out.is_alive() or t_err.is_alive()
+        if not info["pipe_open"]:      # 읽기가 끝났으니 핸들을 닫는다(읽는 중에 닫으면 막힐 수 있어 끝난 뒤에만)
+            for st in (proc.stdout, proc.stderr):
+                try:
+                    st.close()
+                except Exception:
+                    pass
+    except Exception as e:      # 정리 실패가 질의 결과에 영향을 주지 않는다
+        info["error"] = type(e).__name__
+        try:
+            kill_tree(proc)
+        except Exception:
+            pass
+    finally:
+        info["done"] = True
+
+
+def start_reaper(proc, info: dict, t_res: float, grace: float):
+    th = threading.Thread(target=_reap, args=(proc, info, t_res, grace), daemon=True, name="wowf-reaper")
+    with _REAPERS_LOCK:
+        _REAPERS[:] = [t for t in _REAPERS if t.is_alive()]
+        _REAPERS.append(th)
+    th.start()
+    return th
+
+
+def join_reapers(timeout: float = 10.0) -> bool:
+    """(시험용) 정리 스레드가 모두 끝나기를 기다린다. 모두 끝났으면 True."""
+    import time as _time
+    end = _time.monotonic() + timeout
+    for th in list(_REAPERS):
+        th.join(max(0.0, end - _time.monotonic()))
+    return not any(t.is_alive() for t in _REAPERS)
+
+
+def _stderr_len(proc, wait_s: float = 1.0):
+    """기동 멈춤 진단용 stderr 길이(내용 없음). 자식이 파이프를 쥐고 있어도 막히지 않게 별도 스레드에서 읽고 wait_s 만 기다린다."""
+    import threading
+    box = [None]
+
+    def rd():
+        try:
+            box[0] = len(proc.stderr.read() or "")
+        except Exception:
+            pass
+    th = threading.Thread(target=rd, daemon=True, name="wowf-stderr-len")
+    th.start()
+    th.join(wait_s)
+    return box[0]
+
+
+# result 이벤트 전에 끝낸 실행의 비용 추정용 USD/백만 토큰(입력, 출력). 캐시 쓰기는 입력의 1.25배, 캐시 읽기는 0.1배.
+# 출처: Anthropic 1차 API 가격(2026-11 기준, claude-api 스킬 캐시). 모르는 모델이면 추정하지 않는다(cost_unknown).
+PRICE_PER_MTOK = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-5": (2.00, 10.00), "claude-opus-5-5": (4.00, 20.00),
+                  "claude-haiku-4-5": (1.00, 5.00), "claude-sonnet-4-6": (3.00, 15.00)}
+
+
+class UsageTally:
+    """stream-json 의 message_start/message_delta usage 를 메시지별로 모아 턴 수와 추정 비용을 낸다."""
+
+    KEYS = ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+
+    def __init__(self):
+        self.msgs: list = []
+        self.model = ""
+
+    def feed(self, ev: dict) -> None:
+        if ev.get("type") == "system" and ev.get("subtype") == "init" and ev.get("model"):
+            self.model = str(ev["model"])
+        if ev.get("type") != "stream_event":
+            return
+        se = ev.get("event") or {}
+        if se.get("type") == "message_start":
+            msg = se.get("message") or {}
+            self.model = str(msg.get("model") or self.model)
+            self.msgs.append({k: int((msg.get("usage") or {}).get(k) or 0) for k in self.KEYS})
+        elif se.get("type") == "message_delta" and self.msgs:
+            for k, v in (se.get("usage") or {}).items():   # 누적값이 온다(같은 메시지 안에서 덮어쓴다)
+                if k in self.KEYS and isinstance(v, int):
+                    self.msgs[-1][k] = v
+
+    def totals(self) -> dict:
+        return {k: sum(m[k] for m in self.msgs) for k in self.KEYS}
+
+    def cost(self) -> float | None:
+        price = next((p for name, p in PRICE_PER_MTOK.items() if self.model.startswith(name)), None)
+        if price is None or not self.msgs:
+            return None
+        t, (pin, pout) = self.totals(), price
+        usd = (t["input_tokens"] * pin + t["cache_creation_input_tokens"] * pin * 1.25
+               + t["cache_read_input_tokens"] * pin * 0.1 + t["output_tokens"] * pout) / 1e6
+        return round(usd, 6)
+
+
+MCP_TOOL_TIMEOUT_MS = 18000  # 계약 25: 워치독 wowdb 멈춤 한도(20초)보다 먼저 CLI 가 도구 오류로 끊게(모델이 계속 일한다). wowgame 호출당 15초보다 길다
+
+
+def claude_env() -> dict:
+    """claude 프로세스 환경: MCP 도구 호출 한도(MCP_TOOL_TIMEOUT, ms). 이미 설정돼 있으면 그 값을 쓴다.
+    wowgame 은 호출당 15초 한도(18.1)라 20초면 게임 왕복을 끊지 않는다."""
+    env = dict(os.environ)
+    env.setdefault("MCP_TOOL_TIMEOUT", str(MCP_TOOL_TIMEOUT_MS))
+    return env
+
+
+# ---------------------------------------------------------------- 실행 인자 조립(RunRequest → `claude -p` argv)
+SINGLE_SHOT_TIERS = ("salvage", "verify", "judge")     # 도구 없는 단발 호출: --max-turns 가 --json-schema 앞에 온다(인자 순서 고정)
+
+
+def mcp_config_json(servers) -> str:
+    """McpServer 목록 → `--mcp-config` JSON 문자열(서버 순서 유지)."""
+    out = {}
+    for s in servers:
+        if s.url and not s.command:
+            out[s.name] = {"type": "http", "url": s.url}
+        else:
+            out[s.name] = {"type": "stdio", "command": str(s.command), "args": [str(a) for a in s.args]}
+    return json.dumps({"mcpServers": out})
+
+
+def build_argv(req, *, stream: bool = False) -> list:
+    """RunRequest → argv. `--tools` 는 허용 목록 중 내장 도구(mcp__ 로 시작하지 않는 것)이고 `--allowedTools` 는 허용 목록 전부다.
+    stream=True 이면 stream-json 출력에 `--verbose --include-partial-messages` 를 더한다(부분 메시지: 긴 최종 생성 중에도 이벤트가 온다)."""
+    builtin = [t for t in req.tools if not t.startswith("mcp__")]
+    cmd = ["claude", "-p", req.prompt, "--model", req.model, "--system-prompt", req.system,
+           "--tools", ",".join(builtin), *(["--allowedTools", *req.tools] if req.tools else []),
+           "--mcp-config", mcp_config_json(req.mcp_servers),
+           "--strict-mcp-config", "--disable-slash-commands", "--setting-sources", "",
+           "--no-chrome", "--exclude-dynamic-system-prompt-sections",
+           "--output-format", "stream-json" if stream else "json",
+           *(["--verbose", "--include-partial-messages"] if stream else []),
+           "--no-session-persistence"]
+    single = req.tier in SINGLE_SHOT_TIERS
+    if single and req.max_turns:
+        cmd += ["--max-turns", str(int(req.max_turns))]
+    if req.schema is not None:
+        cmd += ["--json-schema", json.dumps(req.schema, ensure_ascii=False)]
+    if not single and req.max_turns:
+        cmd += ["--max-turns", str(int(req.max_turns))]
+    if req.budget_usd is not None:
+        cmd += ["--max-budget-usd", f"{req.budget_usd:.2f}"]
+    return cmd

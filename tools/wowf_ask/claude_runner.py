@@ -34,12 +34,70 @@ except ImportError:  # pragma: no cover
 
 try:   # 실행기 어댑터(Claude CLI)와 정규 이벤트 → 화면 이벤트 파생
     from executors import claude_cli as _claude_cli
-    from executors.claude_cli import _REJECT_KINDS, _REJECT_PATH, _kind_of, reject_kind  # noqa: F401
+    from executors.base import McpServer, RunRequest
+    from executors.claude_cli import (  # noqa: F401
+        EARLY_RETURN,
+        REAP_GRACE_S,
+        _MAX_MSG_MARKS,
+        _MAX_MCP,
+        _REAPERS,
+        _REAPERS_LOCK,
+        early_return_enabled,
+        reap_grace_s,
+        _int,
+        _cpu_times,
+        _cpu_pct,
+        _result_usage,
+        RunInstr,
+        new_exit_info,
+        kill_tree,
+        _wait,
+        _reap,
+        start_reaper,
+        join_reapers,
+        _stderr_len,
+        PRICE_PER_MTOK,
+        UsageTally,
+        MCP_TOOL_TIMEOUT_MS,
+        claude_env,
+        _REJECT_KINDS,
+        _REJECT_PATH,
+        _kind_of,
+        reject_kind)
     import harness_events as _harness_events
     from harness_events import short as _short  # noqa: F401
 except ImportError:  # pragma: no cover
     from .executors import claude_cli as _claude_cli
-    from .executors.claude_cli import _REJECT_KINDS, _REJECT_PATH, _kind_of, reject_kind  # noqa: F401
+    from .executors.base import McpServer, RunRequest
+    from .executors.claude_cli import (  # noqa: F401
+        EARLY_RETURN,
+        REAP_GRACE_S,
+        _MAX_MSG_MARKS,
+        _MAX_MCP,
+        _REAPERS,
+        _REAPERS_LOCK,
+        early_return_enabled,
+        reap_grace_s,
+        _int,
+        _cpu_times,
+        _cpu_pct,
+        _result_usage,
+        RunInstr,
+        new_exit_info,
+        kill_tree,
+        _wait,
+        _reap,
+        start_reaper,
+        join_reapers,
+        _stderr_len,
+        PRICE_PER_MTOK,
+        UsageTally,
+        MCP_TOOL_TIMEOUT_MS,
+        claude_env,
+        _REJECT_KINDS,
+        _REJECT_PATH,
+        _kind_of,
+        reject_kind)
     from . import harness_events as _harness_events
     from .harness_events import short as _short  # noqa: F401
 
@@ -619,42 +677,38 @@ def wowdb_server() -> dict:
     return {"type": "http", "url": WOWDB_URL}
 
 
-def mcp_config(state_mcp: dict | None = None, game_mcp: dict | None = None, local_mcp: dict | None = None,
-               wowdb: bool = True, wiki_mcp: dict | None = None) -> str:
-    servers = {MCP_NAME: wowdb_server()} if wowdb else {}
+def _mcp_servers(state_mcp, game_mcp, local_mcp, wiki_mcp, wowdb) -> tuple:
+    """붙일 MCP 서버(하네스의 결정): wowdb, 상태, 게임, 로컬 DB, 위키 순. JSON 형식은 어댑터(mcp_config_json)가 만든다."""
+    out = []
+    if wowdb:
+        w = wowdb_server()
+        out.append(McpServer(MCP_NAME, command=w.get("command", ""), args=tuple(w.get("args", ())), url=w.get("url", "")))
     for name, cfg in ((STATE_NAME, state_mcp), (GAME_NAME, game_mcp), (LOCAL_NAME, local_mcp), (WIKI_NAME, wiki_mcp)):
         if cfg:
-            servers[name] = {"type": "stdio", "command": str(cfg["command"]), "args": [str(a) for a in cfg.get("args", [])]}
-    return json.dumps({"mcpServers": servers})
+            out.append(McpServer(name, command=str(cfg["command"]), args=tuple(str(a) for a in cfg.get("args", []))))
+    return tuple(out)
 
 
+def mcp_config(state_mcp: dict | None = None, game_mcp: dict | None = None, local_mcp: dict | None = None,
+               wowdb: bool = True, wiki_mcp: dict | None = None) -> str:
+    return _claude_cli.mcp_config_json(_mcp_servers(state_mcp, game_mcp, local_mcp, wiki_mcp, wowdb))
+
+
+def request_fast(prompt: str, *, model: str = MODEL, budget: float | None = None, state_mcp: dict | None = None,
+                 local_mcp: dict | None = None, wiki_mcp: dict | None = None, persona: bool = False) -> RunRequest:
+    """빠른 첫 답용: 웹/원격 DB 없이 저장된 상태(읽기), 로컬 DB(읽기), 위키(읽기)만. 인터넷과 쓰기 도구는 붙이지 않는다."""
+    tools = [*(FAST_STATE_TOOLS if state_mcp else []), *(LOCAL_TOOLS if local_mcp else []), *(WIKI_TOOLS if wiki_mcp else [])]
+    return RunRequest(
+        system=fast_system_prompt(state_mcp=bool(state_mcp), local_mcp=bool(local_mcp), wiki_mcp=bool(wiki_mcp), persona=persona),
+        prompt=prompt, tools=tuple(tools), mcp_servers=_mcp_servers(state_mcp, None, local_mcp, wiki_mcp, False),
+        schema=FAST_SCHEMA, model=model, tier="fast", budget_usd=budget)
 
 
 def build_cmd_fast(prompt: str, *, model: str = MODEL, budget: float | None = None,
                    state_mcp: dict | None = None, local_mcp: dict | None = None,
                    wiki_mcp: dict | None = None, persona: bool = False) -> list[str]:
-    """빠른 첫 답용: 웹/원격 DB 없이 저장된 상태(읽기), 로컬 DB(읽기), 위키(읽기)만. 인터넷과 쓰기 도구는 붙이지 않는다."""
-    servers = {}
-    for name, cfg in ((STATE_NAME, state_mcp), (LOCAL_NAME, local_mcp), (WIKI_NAME, wiki_mcp)):
-        if cfg:
-            servers[name] = {"type": "stdio", "command": str(cfg["command"]),
-                             "args": [str(a) for a in cfg.get("args", [])]}
-    tools = [*(FAST_STATE_TOOLS if state_mcp else []), *(LOCAL_TOOLS if local_mcp else []),
-             *(WIKI_TOOLS if wiki_mcp else [])]
-    cmd = ["claude", "-p", prompt, "--model", model,
-           "--system-prompt", fast_system_prompt(state_mcp=bool(state_mcp), local_mcp=bool(local_mcp), wiki_mcp=bool(wiki_mcp),
-                                                 persona=persona),
-           "--tools", "", *(["--allowedTools", *tools] if tools else []),
-           "--mcp-config", json.dumps({"mcpServers": servers}),
-           "--strict-mcp-config", "--disable-slash-commands", "--setting-sources", "",
-           "--no-chrome", "--exclude-dynamic-system-prompt-sections",
-           "--output-format", "json", "--no-session-persistence",
-           "--json-schema", json.dumps(FAST_SCHEMA, ensure_ascii=False)]
-    if budget is not None:
-        cmd += ["--max-budget-usd", f"{budget:.2f}"]
-    return cmd
-
-
+    return _claude_cli.build_argv(request_fast(prompt, model=model, budget=budget, state_mcp=state_mcp, local_mcp=local_mcp,
+                                               wiki_mcp=wiki_mcp, persona=persona))
 
 
 # 깊은 답 턴 상한(계약 21.6 실측 결과에 따라 정한다). None 이면 붙이지 않는다
@@ -668,13 +722,14 @@ SALVAGE_MODEL_STALL_S = 10.0
 EVIDENCE_MAX_BYTES = 12_000
 
 
+def request_salvage(prompt: str, *, model: str = MODEL, persona: bool = False) -> RunRequest:
+    """salvage: 도구 없음, MCP 없음, 스키마 lines/conf/src."""
+    return RunRequest(system=salvage_system_prompt(persona), prompt=prompt, schema=SALVAGE_SCHEMA, model=model,
+                      tier="salvage", max_turns=3)
+
+
 def build_cmd_salvage(prompt: str, *, model: str = MODEL, persona: bool = False) -> list[str]:
-    """salvage: 도구 없음(--tools ""), MCP 없음, 스키마 lines/conf/src."""
-    return ["claude", "-p", prompt, "--model", model, "--system-prompt", salvage_system_prompt(persona),
-            "--tools", "", "--mcp-config", json.dumps({"mcpServers": {}}), "--strict-mcp-config",
-            "--disable-slash-commands", "--setting-sources", "", "--no-chrome", "--exclude-dynamic-system-prompt-sections",
-            "--output-format", "json", "--no-session-persistence", "--max-turns", "3",
-            "--json-schema", json.dumps(SALVAGE_SCHEMA, ensure_ascii=False)]
+    return _claude_cli.build_argv(request_salvage(prompt, model=model, persona=persona))
 
 
 _DIGEST_DROP = {"source", "viewer_faction", "viewer_race", "viewer_class", "faction_filtered", "race_filtered",
@@ -740,42 +795,42 @@ def salvage_prompt(q: dict, tool_events) -> str:
 
 
 
-def build_cmd(prompt: str, *, model: str = MODEL, budget: float | None = None,
-              state_mcp: dict | None = None, game_mcp: dict | None = None, tier: str = "deep",
-              local_mcp: dict | None = None, wowdb: bool = True, max_turns: int | None = -1,
-              wiki_mcp: dict | None = None, remote: bool = True, harness: str = "", persona: bool = False) -> list[str]:
-    """remote=False(로컬 우선 모드): 웹 검색, 웹 문서 읽기, wowdb 를 도구 목록과 MCP 설정에서 뺀다(느린 원격 호출을 아예 만들지 않는다).
-    wowlocal 의 wowf_io_lookup(NET_LOCAL_TOOLS)은 --allowedTools 에서만 빠진다. wowlocal 서버는 그대로 붙어 있어 tools/list 에는
+def build_request(prompt: str, *, model: str = MODEL, budget: float | None = None,
+                  state_mcp: dict | None = None, game_mcp: dict | None = None, tier: str = "deep",
+                  local_mcp: dict | None = None, wowdb: bool = True, max_turns: int | None = -1,
+                  wiki_mcp: dict | None = None, remote: bool = True, harness: str = "", persona: bool = False) -> RunRequest:
+    """등급과 붙일 도구로 실행 요청을 만든다(하네스의 결정: 허용 도구, 붙일 서버, 시스템 프롬프트, 스키마, 턴 상한).
+    remote=False(로컬 우선 모드): 웹 검색, 웹 문서 읽기, wowdb 를 도구 목록과 MCP 설정에서 뺀다(느린 원격 호출을 아예 만들지 않는다).
+    wowlocal 의 wowf_io_lookup(NET_LOCAL_TOOLS)은 허용 목록에서만 빠진다. wowlocal 서버는 그대로 붙어 있어 tools/list 에는
     보이고 호출만 거부된다(빠른 답도 같다).
-    wowdb=False: 서킷 브레이커가 열림. wowdb MCP 를 --mcp-config 와 --allowedTools 에서 빼고 프롬프트에 알린다.
-    max_turns: 깊은 답의 `--max-turns`(-1 이면 모듈 기본 DEEP_MAX_TURNS, None 이면 붙이지 않음).
+    wowdb=False: 서킷 브레이커가 열림. wowdb MCP 를 서버와 허용 목록에서 빼고 프롬프트에 알린다.
+    max_turns: 깊은 답의 턴 상한(-1 이면 모듈 기본 DEEP_MAX_TURNS, None 이면 붙이지 않음).
     wiki_mcp: LLM 위키 MCP(wowwiki, 읽기 전용). 두 tier 모두 붙는다."""
     if tier == "salvage":
-        return build_cmd_salvage(prompt, model=model, persona=persona)
+        return request_salvage(prompt, model=model, persona=persona)
     if tier == "fast":  # 빠른 답은 원래 wowdb 를 쓰지 않는다
-        return build_cmd_fast(prompt, model=model, budget=budget, state_mcp=state_mcp, local_mcp=local_mcp,
-                              wiki_mcp=wiki_mcp, persona=persona)
+        return request_fast(prompt, model=model, budget=budget, state_mcp=state_mcp, local_mcp=local_mcp,
+                            wiki_mcp=wiki_mcp, persona=persona)
     web = ["WebSearch", "WebFetch"] if remote else []
     use_wowdb = bool(wowdb and remote)
     allowed = [*web, *(MCP_TOOLS if use_wowdb else []), *(STATE_TOOLS if state_mcp else []), *(GAME_TOOLS if game_mcp else []),
                *(LOCAL_TOOLS if local_mcp else []), *(NET_LOCAL_TOOLS if local_mcp and remote else []),
                *(WIKI_TOOLS if wiki_mcp else [])]
-    cmd = ["claude", "-p", prompt, "--model", model,
-           "--system-prompt", deep_system_prompt(state_mcp=bool(state_mcp), game_mcp=bool(game_mcp),
-                                                 local_mcp=bool(local_mcp), wowdb=use_wowdb, wiki_mcp=bool(wiki_mcp),
-                                                 local_only=not remote, harness=harness, persona=persona),
-           "--tools", ",".join(web), *(["--allowedTools", *allowed] if allowed else []),
-           "--mcp-config", mcp_config(state_mcp, game_mcp, local_mcp, wowdb=use_wowdb, wiki_mcp=wiki_mcp),
-           "--strict-mcp-config", "--disable-slash-commands", "--setting-sources", "",
-           "--no-chrome", "--exclude-dynamic-system-prompt-sections",
-           "--output-format", "json", "--no-session-persistence",
-           "--json-schema", json.dumps(SCHEMA, ensure_ascii=False)]
-    mt = DEEP_MAX_TURNS if max_turns == -1 else max_turns
-    if mt:
-        cmd += ["--max-turns", str(int(mt))]
-    if budget is not None:
-        cmd += ["--max-budget-usd", f"{budget:.2f}"]
-    return cmd
+    return RunRequest(
+        system=deep_system_prompt(state_mcp=bool(state_mcp), game_mcp=bool(game_mcp), local_mcp=bool(local_mcp), wowdb=use_wowdb,
+                                  wiki_mcp=bool(wiki_mcp), local_only=not remote, harness=harness, persona=persona),
+        prompt=prompt, tools=tuple(allowed), mcp_servers=_mcp_servers(state_mcp, game_mcp, local_mcp, wiki_mcp, use_wowdb),
+        schema=SCHEMA, model=model, tier="deep", max_turns=DEEP_MAX_TURNS if max_turns == -1 else max_turns, budget_usd=budget)
+
+
+def build_cmd(prompt: str, *, model: str = MODEL, budget: float | None = None,
+              state_mcp: dict | None = None, game_mcp: dict | None = None, tier: str = "deep",
+              local_mcp: dict | None = None, wowdb: bool = True, max_turns: int | None = -1,
+              wiki_mcp: dict | None = None, remote: bool = True, harness: str = "", persona: bool = False) -> list[str]:
+    """등급별 `claude -p` 인자. 요청은 build_request, 인자 변환은 어댑터(executors/claude_cli.py)가 한다."""
+    return _claude_cli.build_argv(build_request(prompt, model=model, budget=budget, state_mcp=state_mcp, game_mcp=game_mcp,
+                                                tier=tier, local_mcp=local_mcp, wowdb=wowdb, max_turns=max_turns,
+                                                wiki_mcp=wiki_mcp, remote=remote, harness=harness, persona=persona))
 
 
 _CTRL = re.compile(r"[\x00-\x1f\x7f|]")
@@ -1314,274 +1369,6 @@ def normalize_events(ev: dict) -> list[dict]:
     return [d for cev in _claude_cli.RawEventParser().feed(ev) if cev["type"] != "mark" for d in _harness_events.to_dashboard(cev)]
 
 
-# ---------------------------------------------------------------- 결과 즉시 반환과 기동 계측 (docs/32 2.5, 3.3, 7.1)
-EARLY_RETURN = True      # result 이벤트를 받으면 프로세스 종료를 기다리지 않고 반환한다(환경변수 WOWF_RESULT_RETURN=0 이면 끔)
-REAP_GRACE_S = 5.0       # 반환 뒤 프로세스가 스스로 끝나기를 기다리는 한도. 넘으면 자식 트리까지 강제 종료(WOWF_REAP_GRACE_S)
-_MAX_MSG_MARKS = 16      # timing.msg_start_ms 상한(질의 기록 한 줄 32KB 한도, qhistory 가 timing 은 줄이지 않는다)
-_MAX_MCP = 8
-_REAPERS: list = []      # 살아 있는 정리 스레드(시험이 join_reapers 로 끝을 기다린다)
-_REAPERS_LOCK = threading.Lock()
-
-
-def early_return_enabled() -> bool:
-    v = os.environ.get("WOWF_RESULT_RETURN")
-    if v is not None and v.strip():
-        return v.strip().lower() not in ("0", "off", "false", "no")
-    return bool(EARLY_RETURN)
-
-
-def reap_grace_s() -> float:
-    try:
-        v = float(os.environ.get("WOWF_REAP_GRACE_S", ""))
-        return v if v > 0 else REAP_GRACE_S
-    except ValueError:
-        return REAP_GRACE_S
-
-
-def _int(v, default=0) -> int:
-    return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else default
-
-
-def _cpu_times():
-    """(유휴, 전체) 시스템 CPU 시간(100ns). Windows 의 GetSystemTimes 만 쓴다(프로세스를 띄우지 않음). 불가하면 None."""
-    if sys.platform != "win32":
-        return None
-    try:
-        import ctypes
-        from ctypes import wintypes
-        a, b, c = wintypes.FILETIME(), wintypes.FILETIME(), wintypes.FILETIME()
-        if not ctypes.windll.kernel32.GetSystemTimes(ctypes.byref(a), ctypes.byref(b), ctypes.byref(c)):
-            return None
-        v = [(x.dwHighDateTime << 32) | x.dwLowDateTime for x in (a, b, c)]
-        return v[0], v[1] + v[2]       # 커널 시간에 유휴가 들어 있다
-    except Exception:
-        return None
-
-
-def _cpu_pct(t0, t1):
-    if not t0 or not t1 or t1[1] <= t0[1]:
-        return None
-    busy = 1.0 - (t1[0] - t0[0]) / (t1[1] - t0[1])
-    return max(0, min(100, int(round(busy * 100))))
-
-
-def _result_usage(ev: dict):
-    """result 이벤트의 usage(질의 전체 합). 정수 필드만, 1시간/5분 캐시 구분이 있으면 함께."""
-    u = ev.get("usage")
-    if not isinstance(u, dict):
-        return None
-    out = {k: _int(u.get(k)) for k in UsageTally.KEYS}
-    cc = u.get("cache_creation")
-    if isinstance(cc, dict):
-        out["cache_1h_tokens"] = _int(cc.get("ephemeral_1h_input_tokens"))
-        out["cache_5m_tokens"] = _int(cc.get("ephemeral_5m_input_tokens"))
-    return out
-
-
-class RunInstr:
-    """한 번의 claude 실행에서 계측값을 모은다. 내용(질문, 답, 도구 입출력)은 보지 않는다. 시각은 실행 시작 기준 ms."""
-
-    def __init__(self):
-        self.first_out_ms = None
-        self.init_ms = None
-        self.result_ms = None
-        self.msg_start_ms: list = []
-        self.msgs = 0
-        self.mcp: list = []
-        self.mcp_failed = 0
-        self.usage = None
-        self.cpu0 = _cpu_times()
-        self.cpu_pct = None
-
-    def first_out(self, ms: int) -> None:
-        if self.first_out_ms is None:
-            self.first_out_ms = ms
-
-    def feed(self, ev: dict, ms: int) -> None:
-        t = ev.get("type")
-        if t == "system" and ev.get("subtype") == "init" and self.init_ms is None:
-            self.init_ms = ms
-            self.cpu_pct = _cpu_pct(self.cpu0, _cpu_times())
-            servers = ev.get("mcp_servers")
-            for sv in (servers if isinstance(servers, list) else [])[:_MAX_MCP]:
-                if isinstance(sv, dict):
-                    st = str(sv.get("status") or "?")[:16]
-                    self.mcp.append({"name": str(sv.get("name") or "?")[:24], "status": st})
-                    if st != "connected":
-                        self.mcp_failed += 1
-        elif t == "stream_event":
-            if (ev.get("event") or {}).get("type") == "message_start":
-                self.msgs += 1
-                if len(self.msg_start_ms) < _MAX_MSG_MARKS:
-                    self.msg_start_ms.append(ms)
-        elif t == "result" and self.result_ms is None:
-            self.result_ms = ms
-            self.usage = _result_usage(ev)
-
-    def timing(self, exit_info=None, boot_stalled: bool = False, tally: "UsageTally | None" = None, boot_extra=None) -> dict:
-        """timing 에 끝에 덧붙일 키. 모두 선택 키이며 옛 소비자는 무시한다."""
-        out = {"init_ms": self.init_ms, "result_ms": self.result_ms, "first_out_ms": self.first_out_ms,
-               "msg_start_ms": list(self.msg_start_ms), "msgs": self.msgs, "mcp": list(self.mcp),
-               "mcp_failed": self.mcp_failed, "boot_stalled": bool(boot_stalled)}
-        usage = self.usage
-        if usage is None and tally is not None and tally.msgs:
-            usage = tally.totals()
-        if usage is not None:
-            out["usage"] = usage
-        if self.cpu_pct is not None:
-            out["host_cpu_pct"] = self.cpu_pct
-        if boot_extra:
-            out.update(boot_extra)
-        if exit_info is not None:
-            out["exit"] = exit_info
-        return out
-
-
-def new_exit_info(mode: str) -> dict:
-    """result 수신부터 프로세스 종료까지의 기록. 키를 처음에 모두 만들어 두고 값만 바꾼다(반환 뒤 정리 스레드가 채우는 동안
-    다른 스레드가 json 으로 직렬화해도 안전하도록). mode: early(반환 뒤 뒤쪽에서 정리) | wait(옛 방식, 종료까지 기다림)."""
-    return {"mode": mode, "eof_ms": None, "wait_ms": None, "code": None, "killed": False, "post_events": 0,
-            "post_types": [], "post_stderr_bytes": 0, "pipe_open": False, "error": None, "done": False}
-
-
-def kill_tree(proc) -> None:
-    """claude 와 그 자식(MCP stdio 서버)을 끝낸다. Windows 는 taskkill /T /F 로 트리 전체, 아니면 proc.kill().
-    이미 끝난 프로세스(poll() 이 값을 줌)는 건드리지 않는다(pid 재사용 때문에 엉뚱한 프로세스를 끝내지 않도록)."""
-    poll = getattr(proc, "poll", None)
-    if callable(poll):
-        try:
-            if poll() is not None:
-                return
-        except Exception:
-            pass
-    pid = getattr(proc, "pid", None)
-    if sys.platform == "win32" and isinstance(pid, int) and pid > 0:
-        try:
-            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=5,
-                           creationflags=0x08000000)      # CREATE_NO_WINDOW
-        except Exception:
-            pass
-    try:
-        proc.kill()
-    except Exception:
-        pass
-
-
-def _wait(proc, timeout: float):
-    try:
-        return proc.wait(timeout=timeout)
-    except TypeError:       # timeout 을 받지 않는 가짜 프로세스
-        return proc.wait()
-
-
-def _reap(proc, info: dict, t_res: float, grace: float) -> None:
-    """result 를 받아 반환한 뒤 프로세스를 정리한다(뒤 스레드). 예외는 밖으로 내지 않는다.
-    1) stdout 과 stderr 를 끝까지 읽어 버린다(안 읽으면 자식이 파이프가 차서 멈출 수 있다). result 뒤 이벤트는 개수와 종류만 센다.
-    2) grace 안에 스스로 끝나기를 기다린다. 못 끝나면 kill_tree 로 자식까지 종료한다."""
-    import threading
-    import time as _time
-
-    def since() -> int:
-        return int((_time.monotonic() - t_res) * 1000)
-
-    def drain_out():
-        try:
-            for line in iter(proc.stdout):
-                line = line.strip()
-                if not line:
-                    continue
-                info["post_events"] += 1
-                try:
-                    t = str(json.loads(line).get("type") or "?")[:24]
-                except (ValueError, AttributeError):
-                    t = "?"
-                if t not in info["post_types"] and len(info["post_types"]) < 4:
-                    info["post_types"].append(t)
-        except Exception:
-            pass
-        finally:
-            info["eof_ms"] = since()
-
-    def drain_err():
-        try:
-            while True:
-                chunk = proc.stderr.read(4096)
-                if not chunk:
-                    break
-                info["post_stderr_bytes"] += len(chunk)
-        except Exception:
-            pass
-
-    t_out = threading.Thread(target=drain_out, daemon=True, name="wowf-drain-out")
-    t_err = threading.Thread(target=drain_err, daemon=True, name="wowf-drain-err")
-    try:
-        t_out.start()
-        t_err.start()
-        try:
-            rc = _wait(proc, max(0.0, grace - (_time.monotonic() - t_res)))
-        except subprocess.TimeoutExpired:
-            info["killed"] = True
-            kill_tree(proc)
-            try:
-                rc = _wait(proc, 5.0)
-            except subprocess.TimeoutExpired:
-                rc = None
-        info["wait_ms"] = since()
-        info["code"] = rc if isinstance(rc, int) else None
-        t_out.join(2.0)
-        t_err.join(2.0)
-        info["pipe_open"] = t_out.is_alive() or t_err.is_alive()
-        if not info["pipe_open"]:      # 읽기가 끝났으니 핸들을 닫는다(읽는 중에 닫으면 막힐 수 있어 끝난 뒤에만)
-            for st in (proc.stdout, proc.stderr):
-                try:
-                    st.close()
-                except Exception:
-                    pass
-    except Exception as e:      # 정리 실패가 질의 결과에 영향을 주지 않는다
-        info["error"] = type(e).__name__
-        try:
-            kill_tree(proc)
-        except Exception:
-            pass
-    finally:
-        info["done"] = True
-
-
-def start_reaper(proc, info: dict, t_res: float, grace: float):
-    th = threading.Thread(target=_reap, args=(proc, info, t_res, grace), daemon=True, name="wowf-reaper")
-    with _REAPERS_LOCK:
-        _REAPERS[:] = [t for t in _REAPERS if t.is_alive()]
-        _REAPERS.append(th)
-    th.start()
-    return th
-
-
-def join_reapers(timeout: float = 10.0) -> bool:
-    """(시험용) 정리 스레드가 모두 끝나기를 기다린다. 모두 끝났으면 True."""
-    import time as _time
-    end = _time.monotonic() + timeout
-    for th in list(_REAPERS):
-        th.join(max(0.0, end - _time.monotonic()))
-    return not any(t.is_alive() for t in _REAPERS)
-
-
-def _stderr_len(proc, wait_s: float = 1.0):
-    """기동 멈춤 진단용 stderr 길이(내용 없음). 자식이 파이프를 쥐고 있어도 막히지 않게 별도 스레드에서 읽고 wait_s 만 기다린다."""
-    import threading
-    box = [None]
-
-    def rd():
-        try:
-            box[0] = len(proc.stderr.read() or "")
-        except Exception:
-            pass
-    th = threading.Thread(target=rd, daemon=True, name="wowf-stderr-len")
-    th.start()
-    th.join(wait_s)
-    return box[0]
-
-
-
 def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = None, timeout: float = 180,
                popen=subprocess.Popen, state_mcp: dict | None = None, game_mcp: dict | None = None,
                tier: str = "deep", proc_holder: list | None = None, local_mcp: dict | None = None,
@@ -1873,49 +1660,6 @@ def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = 
 
 ACCEPT_REJECTED = True   # 거부된 StructuredOutput 시도라도 lines/conf 가 온전하면 그것으로 확정하고 CLI 재시도를 끊는다
 
-# result 이벤트 전에 끝낸 실행의 비용 추정용 USD/백만 토큰(입력, 출력). 캐시 쓰기는 입력의 1.25배, 캐시 읽기는 0.1배.
-# 출처: Anthropic 1차 API 가격(2026-11 기준, claude-api 스킬 캐시). 모르는 모델이면 추정하지 않는다(cost_unknown).
-PRICE_PER_MTOK = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-5": (2.00, 10.00), "claude-opus-5-5": (4.00, 20.00),
-                  "claude-haiku-4-5": (1.00, 5.00), "claude-sonnet-4-6": (3.00, 15.00)}
-
-
-class UsageTally:
-    """stream-json 의 message_start/message_delta usage 를 메시지별로 모아 턴 수와 추정 비용을 낸다."""
-
-    KEYS = ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
-
-    def __init__(self):
-        self.msgs: list = []
-        self.model = ""
-
-    def feed(self, ev: dict) -> None:
-        if ev.get("type") == "system" and ev.get("subtype") == "init" and ev.get("model"):
-            self.model = str(ev["model"])
-        if ev.get("type") != "stream_event":
-            return
-        se = ev.get("event") or {}
-        if se.get("type") == "message_start":
-            msg = se.get("message") or {}
-            self.model = str(msg.get("model") or self.model)
-            self.msgs.append({k: int((msg.get("usage") or {}).get(k) or 0) for k in self.KEYS})
-        elif se.get("type") == "message_delta" and self.msgs:
-            for k, v in (se.get("usage") or {}).items():   # 누적값이 온다(같은 메시지 안에서 덮어쓴다)
-                if k in self.KEYS and isinstance(v, int):
-                    self.msgs[-1][k] = v
-
-    def totals(self) -> dict:
-        return {k: sum(m[k] for m in self.msgs) for k in self.KEYS}
-
-    def cost(self) -> float | None:
-        price = next((p for name, p in PRICE_PER_MTOK.items() if self.model.startswith(name)), None)
-        if price is None or not self.msgs:
-            return None
-        t, (pin, pout) = self.totals(), price
-        usd = (t["input_tokens"] * pin + t["cache_creation_input_tokens"] * pin * 1.25
-               + t["cache_read_input_tokens"] * pin * 0.1 + t["output_tokens"] * pout) / 1e6
-        return round(usd, 6)
-
-
 def accept_rejected(inp, partial) -> dict | None:
     """거부된 시도에서 확정에 쓸 데이터. 도구 입력 전체(dict)를 먼저, 없거나 깨졌으면 부분 필드를 쓴다.
     lines 가 정리 뒤 비지 않은 문자열 배열이고 conf 가 enum 일 때만 돌려준다(아니면 None: CLI 재시도를 기다린다)."""
@@ -2065,17 +1809,6 @@ def prompt_with_prefetch(q: dict, tier: str, local_mcp: dict | None, wiki_mcp: d
     return (prompt + "\n" + block if block else prompt), (res if res.calls else None)
 
 
-MCP_TOOL_TIMEOUT_MS = 18000  # 계약 25: 워치독 wowdb 멈춤 한도(20초)보다 먼저 CLI 가 도구 오류로 끊게(모델이 계속 일한다). wowgame 호출당 15초보다 길다
-
-
-def claude_env() -> dict:
-    """claude 프로세스 환경: MCP 도구 호출 한도(MCP_TOOL_TIMEOUT, ms). 이미 설정돼 있으면 그 값을 쓴다.
-    wowgame 은 호출당 15초 한도(18.1)라 20초면 게임 왕복을 끊지 않는다."""
-    env = dict(os.environ)
-    env.setdefault("MCP_TOOL_TIMEOUT", str(MCP_TOOL_TIMEOUT_MS))
-    return env
-
-
 def ask(query: dict, *, model: str = MODEL, budget: float | None = None,
         timeout: float = 180, runner=subprocess.run, on_event=None, popen=subprocess.Popen,
         state_mcp: dict | None = None, game_mcp: dict | None = None, tier: str = "deep",
@@ -2119,12 +1852,12 @@ def ask(query: dict, *, model: str = MODEL, budget: float | None = None,
 # ---------------------------------------------------------------- 정정 단계 (계약 21.6, tier "verify")
 
 
+def request_verify(prompt: str, *, model: str = MODEL) -> RunRequest:
+    return RunRequest(system=VERIFY_PROMPT, prompt=prompt, schema=VERIFY_SCHEMA, model=model, tier="verify", max_turns=2)
+
+
 def build_verify_cmd(prompt: str, *, model: str = MODEL) -> list[str]:
-    return ["claude", "-p", prompt, "--model", model, "--system-prompt", VERIFY_PROMPT,
-            "--tools", "", "--mcp-config", json.dumps({"mcpServers": {}}), "--strict-mcp-config",
-            "--disable-slash-commands", "--setting-sources", "", "--no-chrome", "--exclude-dynamic-system-prompt-sections",
-            "--output-format", "json", "--no-session-persistence", "--max-turns", "2",
-            "--json-schema", json.dumps(VERIFY_SCHEMA, ensure_ascii=False)]
+    return _claude_cli.build_argv(request_verify(prompt, model=model))
 
 
 def verify_answers(question: str, fast_lines: list, deep_lines: list, *, model: str = MODEL, timeout: float = 12,
