@@ -3433,7 +3433,7 @@
     "name": "산"
    },
    "error": true,
-   "error_contains": "큐레이션 체인이 없습니다"
+   "error_contains": "큐레이션 연퀘가 없습니다"
   },
   {
    "id": "search-generic-word-no-zone-hint",

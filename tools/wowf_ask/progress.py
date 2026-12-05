@@ -237,7 +237,7 @@ def _spell(o: dict, ctx: dict) -> list:
 
 
 def _chain(o: dict, ctx: dict) -> list:
-    """local_chain(큐레이션 체인 + 플레이어 진행 대조)을 `체인: <이름> 완료 N/M, 현재 <단계>` 사실로 만든다.
+    """local_chain(큐레이션 연퀘 + 플레이어 진행 대조)을 `연퀘: <이름> 완료 N/M, 현재 <단계>` 사실로 만든다.
     진행 계산이 없으면(progress_available=False, 프로필 없음) 사실로 만들지 않는다. 진영은 ctx 진영 것만(없으면 하나일 때만).
     implied_done(뒤 단계가 진행돼 지난 것으로 본 단계)은 '(추정 k)'로 표기한다."""
     ch = o.get("chain") if isinstance(o.get("chain"), dict) else {}
@@ -259,12 +259,12 @@ def _chain(o: dict, ctx: dict) -> list:
         return []
     est = f"(추정 {implied} 포함)" if implied else ""
     if p.get("chain_complete") or (p.get("current_step") is None and not p.get("next_steps")):
-        text = f"체인: {name} 모두 완료 {done + implied}/{total}{est}, 다음 단계 없음"
+        text = f"연퀘: {name} 모두 완료 {done + implied}/{total}{est}, 다음 단계 없음"
     else:
         cur = p.get("current_step") or {}
         cname = _nm(cur)
         state = {"in_log": "진행 중", "in_log_complete": "완료, 제출 대기"}.get(cur.get("progress"), "")
-        text = f"체인: {name} 완료 {done + implied}/{total}{est}"
+        text = f"연퀘: {name} 완료 {done + implied}/{total}{est}"
         if cname:
             text += f", 현재 {cname}{'(' + state + ')' if state else ''}"
     return [_fact(text + " (자료: 로컬 DB 진행 대조)", "chain", "local")]
