@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 860" width="1280" height="860" role="img" aria-labelledby="t d" lang="ko">
-<title id="t">구조도</title><desc id="d">와스크 구조: 질문은 내 PC 안에서 처리하고, 밖으로 나가는 길은 세 가지입니다. 게임 애드온 - 슬롯 파일 채널 - 로컬 서비스 - claude -p와 도구(MCP) - 로컬 DB, 위키, 대시보드. 개발자 서버 없음 · 텔레메트리, 분석, 계정 없음 · 캐릭터 이력과 기억은 이 PC에만 저장</desc>
+<title id="t">구조도</title><desc id="d">와스크 구조: 질문은 내 PC의 로컬 서비스가 받아 처리하고, 밖으로 나가는 길은 세 묶음입니다. 게임 애드온 - 슬롯 파일 채널 - 로컬 서비스 - claude -p와 도구(MCP) - 로컬 DB, 위키, 대시보드. 개발자 서버 없음 · 텔레메트리, 분석, 계정 없음 · 캐릭터 상태와 기억은 이 PC에만 저장</desc>
 <defs><style>
 :root{--navy1:#1d3470;--navy2:#0b1534;--panel:#101b3d;--gold:#e0b043;--goldhi:#f6d77f;--ink:#eee6d2;--muted:#b3a78c;--link:#71d5ff;--ext:#ff9a3c;--extbg:#2a1a0c}
 text{font-family:"Wanted Sans","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;fill:#eee6d2}
@@ -27,7 +27,7 @@ text{font-family:"Wanted Sans","Malgun Gothic","Apple SD Gothic Neo","Noto Sans 
 .bannert{font-size:15px;font-weight:700;fill:#f6d77f}
 </style><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d3470"/><stop offset="1" stop-color="#0b1534"/></linearGradient><marker id="al" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#71d5ff"/></marker><marker id="ax" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#ff9a3c"/></marker><marker id="ag" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#e0b043"/></marker></defs>
 <rect width="1280" height="860" fill="url(#bg)"/>
-<text x="24" y="38" class="ttl">와스크 구조: 질문은 내 PC 안에서 처리하고, 밖으로 나가는 길은 세 가지입니다</text>
+<text x="24" y="38" class="ttl">와스크 구조: 질문은 내 PC의 로컬 서비스가 받아 처리하고, 밖으로 나가는 길은 세 묶음입니다</text>
 <text x="24" y="62" class="sub">게임 애드온 - 슬롯 파일 채널 - 로컬 서비스 - claude -p와 도구(MCP) - 로컬 DB, 위키, 대시보드</text>
 <rect x="20" y="90" width="860" height="700" rx="6" class="frame"/>
 <text x="34" y="112" class="bt">내 PC 안</text>
@@ -81,7 +81,7 @@ text{font-family:"Wanted Sans","Malgun Gothic","Apple SD Gothic Neo","Noto Sans 
 <text x="270" y="716" class="bs mono">wiki/</text>
 <rect x="476" y="640" width="186" height="110" rx="4" class="sbox"/>
 <text x="488" y="668" class="bt" style="font-size:15px">대화·기억·기록</text>
-<text x="488" y="692" class="bl" style="font-size:12px">내 캐릭터 이력</text>
+<text x="488" y="692" class="bl" style="font-size:12px">캐릭터 상태와 기억</text>
 <text x="488" y="716" class="bs mono">data/ask/</text>
 <rect x="694" y="640" width="186" height="110" rx="4" class="sbox"/>
 <text x="706" y="668" class="bt" style="font-size:15px">대시보드</text>
@@ -130,5 +130,5 @@ text{font-family:"Wanted Sans","Malgun Gothic","Apple SD Gothic Neo","Noto Sans 
 <circle cx="895" cy="409" r="9" class="badge"/><text x="895" y="413" text-anchor="middle" class="badget" style="font-size:11px">2</text>
 <circle cx="895" cy="624" r="9" class="badge"/><text x="895" y="628" text-anchor="middle" class="badget" style="font-size:11px">3</text>
 <rect x="20" y="802" width="1240" height="40" rx="4" class="banner"/>
-<text x="640" y="828" text-anchor="middle" class="bannert">개발자 서버 없음 · 텔레메트리, 분석, 계정 없음 · 캐릭터 이력과 기억은 이 PC에만 저장</text>
+<text x="640" y="828" text-anchor="middle" class="bannert">개발자 서버 없음 · 텔레메트리, 분석, 계정 없음 · 캐릭터 상태와 기억은 이 PC에만 저장</text>
 </svg>

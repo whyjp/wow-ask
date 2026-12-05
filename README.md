@@ -13,8 +13,8 @@
 
 와스크(와우 애스크, Wow Ask)는 WoW 포에버(WoW Forever) 한국어 클라이언트 플레이어를 위한 게임 안 AI 채팅입니다.  
 직업, 레벨, 위치, 진행 중인 퀘스트를 읽어 두고, "다음에 뭘 해야 하지", "이 NPC는 어디 있지" 같은 질문에 지금 내 상태에 맞춰 답합니다.  
-내 PC에서만 도는 개인용 로컬 앱입니다.  
-서버를 열지 않고, API 키 없이 Claude 구독 로그인만 씁니다.
+내 PC에서 도는 개인용 로컬 앱입니다.  
+외부에 서버를 열지 않고, API 키 없이 Claude 구독 로그인만 씁니다.
 
 ![와스크 답변 화면: 27레벨 마법사가 퀘스트 목표까지 가는 방법을 물은 답](docs/img/answer-route.png)
 
@@ -22,14 +22,14 @@
 27레벨 마법사가 퀘스트 목표까지 가는 방법을 물었습니다.  
 퀘스트와 장소 이름은 링크이고, 말풍선 아래에 신뢰도, 출처, 걸린 시간, 질의 ID가 붙습니다.*
 
-## 핵심 가치
+## 특징
 
-| | |
+| 특징 | 내용 |
 |---|---|
-| **내 캐릭터를 아는 답** | 직업, 레벨, 위치, 진행 중 퀘스트, 특성 포인트를 바탕으로 답합니다.<br>입력칸 아래 `위치·상태 정보 포함`이 켜져 있어야 합니다. |
-| **확인한 것만 답함** | 자료로 확인한 내용만 적고, 확인하지 못한 것은 확인하지 못했다고 적습니다.<br>답 아래에 신뢰도와 출처가 붙습니다. |
-| **링크로 상호작용** | 퀘스트, NPC, 아이템, 주문, 장소 이름이 링크입니다.<br>마우스를 올리면 툴팁이 뜨고, 누르면 지도에 표시되거나 길안내가 시작됩니다. |
-| **내 PC 안에서 처리** | 서비스는 내 PC에서 돌고, 캐릭터 이력과 기억은 내 PC에만 저장됩니다.<br>개발자 서버는 없습니다. |
+| 내 캐릭터를 아는 답 | 직업, 레벨, 위치, 진행 중 퀘스트, 특성 포인트를 바탕으로 답합니다.<br>위치와 상태 정보는 질문마다 함께 보냅니다. |
+| 확인한 것만 답함 | 자료로 확인한 내용만 적고, 확인하지 못한 것은 확인하지 못했다고 적습니다.<br>답 아래에 신뢰도와 출처가 붙습니다. |
+| 링크로 이용 | 퀘스트, NPC, 아이템, 주문, 장소 이름이 링크입니다.<br>마우스를 올리면 툴팁이 뜨고, 누르면 지도에 표시되거나 길안내가 시작됩니다. |
+| 내 PC의 로컬 서비스 | 서비스는 내 PC에서 돌고, 캐릭터 상태와 기억은 내 PC에만 저장됩니다.<br>개발자 서버는 없습니다. |
 
 ![퀘스트 진행 상태와 링크가 있는 답변](docs/img/answer-quests.png)
 
@@ -76,10 +76,10 @@
   갓존슨이 로드돼 있으면 별도 설정 없이 갓존슨 길안내도 함께 시작됩니다.
 - **답할 수 있는 질문.** 퀘스트 진행과 연계 퀘스트, NPC 위치(돌아다니는 NPC의 경로 포함), 이동 경로와 거리, 아이템과 장비 추천, 직업 성장과 주문, 던전 입구, 전문기술(제작), 평판 보상.
 - **창 사용.** 크기 조절, 투명 모드, 종족 색 테마, 호칭과 말투(페르소나) 설정.
-- **내 행동 이력을 기억합니다.**  
-  퀘스트, 아이템, 기술 같은 내 캐릭터의 행동 이벤트를 시간과 함께 기억합니다.  
-  일반 와우 애드온, 컴패니언, Battle.net API로는 지금 상태만 알 수 있습니다.  
-  기억은 내 PC 안에만 저장되고, 어떤 정보를 기억할지는 기억 버튼에서 22개 항목 중 항목별로 고릅니다.
+- **내 캐릭터의 상태를 기억합니다.**  
+  내 캐릭터의 지금 상태와 직전 상태를 기억합니다.  
+  진행 중·완료 퀘스트, 알고 있는 기술, 장비 같은 22개 항목을 수집하고 항목마다 시각을 붙여 비교합니다.  
+  기억은 내 PC 안에만 저장되고, 어떤 항목을 기억할지는 설정 > 기억 탭에서 항목별로 고릅니다.
 - **로컬 대시보드.**  
   최종 정리, 질문 이력과 파이프라인, 통계, 콘솔, 기억 보기.  
   주소는 `127.0.0.1`에서만 열립니다.
@@ -96,13 +96,14 @@
   기본 경로는 `C:\World of Warcraft\_forever_`이고, 다르면 `-GameRoot`로 지정합니다.
 - Python 3.10 이상(3.13에서 확인).  
   [python.org/downloads](https://www.python.org/downloads/)에서 설치합니다.  
-  런타임은 표준 라이브러리만 씁니다.
+  지금은 외부 패키지 없이 동작하며, 기능에 필요한 라이브러리는 추가해 씁니다([`docs/33`](docs/33-distribution-and-fe-shell.md)).
 - Claude Code(`claude`) 설치와 구독 로그인.  
   PowerShell에서 `irm https://claude.ai/install.ps1 | iex`로 설치하고, 새 PowerShell에서 `claude`를 실행해 로그인합니다.
 - GitHub CLI(`gh`) 설치와 로그인.  
-  로컬 DB를 만들 때만 씁니다.  
+  로컬 DB와 게임 API 목록(`api_catalog.py`)을 만들 때만 씁니다.  
   `winget install --id GitHub.cli --source winget` 다음 `gh auth login`을 실행합니다.
 - git, 또는 GitHub 저장소 페이지의 ZIP 내려받기.
+- 선택: `Pillow`(대시보드 아이콘 변환 가속). `python -m pip install Pillow`
 
 **1. 저장소 받기**
 
@@ -162,7 +163,7 @@ powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1
    기다리기 싫으면 취소를 누릅니다.  
    응답은 보통 20초 안팎이고, 길면 40초를 넘기도 합니다.
 4. 답 아래의 `신뢰도 · 근거 출처 · 걸린 시간`을 확인합니다.  
-   신뢰도가 낮거나 "근거가 약합니다"가 보이면 게임에서 직접 확인하세요.
+   신뢰도가 낮거나 "근거가 약합니다"가 보이면 게임에서 직접 확인해야 합니다.
 5. 링크에 마우스를 올리거나 눌러 툴팁, 퀘스트 로그, 지도를 엽니다.
 6. 슬롯이 모자라면 창에 나타나는 `리로드로 슬롯 복구` 버튼이나 `/reload`로 복구합니다.
 
@@ -233,6 +234,9 @@ powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1
 - **네이티브 창과 트레이.** pywebview 창과 트레이 아이콘(결정됨, 미구현).
 - **다른 에이전트 지원.** Codex, Cursor, Grok([`docs/21`](docs/21-providers.md)).
 - **전체 메모리 노트.** 위 [메모리 구조](#메모리-구조)의 설계됨 항목.
+- **행동 이력(시간순 이벤트 기록).**  
+  준비 중입니다.  
+  지금은 22개 상태 항목의 현재값과 직전값을 시각과 함께 보관합니다.
 - **CurseForge 배포.** 아직 없습니다.
 - **macOS.** 추후입니다.
 
@@ -243,28 +247,32 @@ powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1
 텔레메트리, 분석, 계정도 없습니다.  
 질문을 처리하는 과정에서 내 PC의 Claude(구독 로그인)가 질문과 필요한 자료를 Anthropic으로 보냅니다.  
 웹 조회 때는 검색어가 외부로 나갑니다.  
-캐릭터 이력과 기억은 내 PC에만 저장됩니다.
+캐릭터 상태와 기억은 내 PC에만 저장됩니다.
 
 **밖으로 나가는 것.**  
-코드로 확인한 외부 통신은 아래 세 가지입니다.  
-같은 목록이 [구조도](#작동-방식)에도 표시되어 있습니다.
+코드로 확인한 외부 통신은 아래 표와 같습니다.  
+[구조도](#작동-방식)에는 시점별로 세 묶음(질문마다, 필요할 때, 설치와 대시보드)으로 표시했습니다.
 
 | 시점 | 어디로 | 무엇이 나가나요 |
 |---|---|---|
-| 질문마다 | Anthropic(내 PC의 `claude -p`, 구독 로그인) | 질문, 답에 필요한 자료(종족, 진영, 직업, 레벨, 설정에 따라 지역과 좌표, 진행 중 퀘스트, 장비 아이템 ID 등 캐릭터 상태 일부), 에이전트가 도구로 조회한 결과, 후속 질문이면 이전 4턴 요약 |
+| 질문마다 | Anthropic(내 PC의 `claude -p`, 구독 로그인) | 질문, 답에 필요한 자료(종족, 진영, 직업, 레벨, 지역과 좌표, 진행 중 퀘스트, 장비 아이템 ID 등 캐릭터 상태 일부), 에이전트가 도구로 조회한 결과(저장된 상태의 가방, 소지금, 화폐, 평판 등 포함), 후속 질문이면 이전 4턴 요약 |
 | 질문마다 | 웹 검색과 열람(모델이 필요하다고 판단할 때) | 모델이 만든 검색어와 열람할 주소 |
-| 필요할 때만 | `azeroth.wiki`(wowdb 조회), `wowf.io`(질문별 소량 조회) | 게임 엔티티 이름, ID, 조회할 페이지 경로.<br>빠른 답과 로컬 우선 모드에서는 호출하지 않습니다 |
-| 대시보드를 볼 때 | `wago.tools`, `azeroth.wiki` | 아이콘 이미지 요청(파일 ID).<br>받은 이미지는 이 PC에 캐시합니다 |
-| 설치할 때 | GitHub(`gh api`), `wago.tools` | 로컬 DB를 만들기 위한 공개 데이터 내려받기.<br>내 정보는 보내지 않습니다 |
+| 필요할 때만 | `azeroth.wiki`(wowdb 조회), `wowf.io`(질문별 소량 조회) | 서비스는 로컬 DB에 없는 엔티티 이름을 조회합니다.<br>모델이 도구로 조회할 때는 모델이 정한 인자가 그대로 나갑니다.<br>`wowf.io` 조회는 빠른 답과 로컬 우선 모드에서는 호출하지 않습니다 |
+| 대시보드를 볼 때 | `wago.tools`, `azeroth.wiki` | 아이콘 경로(파일 ID) 요청.<br>받은 이미지는 이 PC에 캐시합니다 |
+| 설치할 때 | GitHub(`gh`), `wago.tools` | 로컬 DB와 게임 API 목록을 만들기 위한 공개 데이터 내려받기.<br>내 정보는 보내지 않습니다 |
 
 **읽지도 보내지도 않는 것.**  
 캐릭터 이름, 서버 이름, 길드 이름, 파티원 이름, 친구 목록, 채팅 내용, 우편, 경매장, 계정 정보입니다.  
+게임 API 조회에서도 이런 식별 계통은 차단 목록으로 거릅니다.  
+목록 방식이라 새로 발견되는 식별 API가 통과할 수 있습니다 `[미검증]`.  
+다만 가방(아이템 번호와 개수), 소지금, 화폐(수량)는 저장된 상태 22개 항목에 들어 있고 기본으로 켜져 있습니다.  
+설정 > 기억 탭에서 끌 수 있고, 켜 두면 에이전트가 필요할 때 읽어 Anthropic으로 전달될 수 있습니다.  
 캐릭터는 이름 대신 의미 없는 번호(해시)로만 구분합니다.  
-보내는 내용은 창의 전송 미리보기에 그대로 보입니다.  
-미리보기에 없는 정보는 보내지 않습니다.
+게임에서 서비스로 보내는 질문 정보는 창의 전송 미리보기에 보입니다.  
+에이전트가 필요할 때 읽는 저장된 상태(가방, 소지금, 화폐, 평판 등, 설정 > 기억에서 끌 수 있음)는 미리보기에 내용이 나오지 않습니다.
 
 **내 PC에만 저장되는 것.**  
-캐릭터 이력, 대화 스레드, 기억(메모), 질문 기록, 비용 기록이 `data/ask/` 아래에 저장됩니다.  
+캐릭터 상태, 대화 스레드, 기억(메모), 질문 기록, 비용 기록이 `data/ask/` 아래에 저장됩니다.  
 이 내용은 저장소나 개발자에게 올라가지 않습니다.  
 다만 답을 만들 때 필요한 부분(후속 질문의 이전 4턴, 에이전트가 조회한 상태와 메모)은 위 표대로 Claude로 전달될 수 있습니다.  
 저장 기간은 대화 스레드 30일(마지막 사용 기준), 플레이어 프로필 180일입니다.  
@@ -279,7 +287,7 @@ powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1
 대시보드는 `127.0.0.1`에서만 열리는 읽기 중심 화면입니다.  
 게임 폴더는 읽기만 하고, 코드가 게임 폴더에 쓰는 것은 `install.ps1`의 연결 생성뿐입니다.  
 메모리 읽기, 입력 합성, 코드 주입을 하지 않고 문서화된 애드온 API만 씁니다.  
-취약점이나 개인정보 노출은 공개 이슈 대신 [`SECURITY.md`](SECURITY.md)의 경로로 알려 주세요.
+취약점이나 개인정보 노출은 공개 이슈 대신 [`SECURITY.md`](SECURITY.md)의 경로로 알려 주시기 바랍니다.
 
 ## 문서
 
@@ -305,7 +313,7 @@ powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1
 
 **기여와 문의.**  
 개발자는 GitHub `whyjp`입니다.  
-버그와 제안은 저장소 [Issues](https://github.com/whyjp/wow-ask/issues)로 보내 주세요.  
+버그와 제안은 저장소 [Issues](https://github.com/whyjp/wow-ask/issues)로 보내 주시기 바랍니다.  
 개발 환경, 저장소 구조, 테스트, 규칙은 [`CONTRIBUTING.md`](CONTRIBUTING.md)에 있습니다.  
 CurseForge 페이지는 아직 없습니다.
 
@@ -322,12 +330,11 @@ QuestieDB 데이터의 라이선스 단서와 Blizzard 게임 데이터 고지�
 LLM 위키(`wiki/`)는 공략 글의 사실만 자기 표현으로 요약하고 페이지마다 출처를 적습니다([`wiki/README.md`](wiki/README.md)).
 
 **wow-ai.**  
-[wow-ai](https://github.com/chelinho139/wow-ai)(chelinho139, MIT)는 WoW Forever 안에서 로컬 코딩 에이전트와 대화하는 길을 보여 준 프로젝트입니다.  
-와스크는 그 설계를 읽고, 응답 전달용 LoD 슬롯 방식을 이어받았습니다.  
+[wow-ai](https://github.com/chelinho139/wow-ai)(chelinho139, MIT)는 WoW Forever 안에서 로컬 코딩 에이전트와 대화하는 프로젝트입니다.  
+와스크는 그 설계를 읽고, 응답 전달용 LoD 슬롯 방식을 참고했습니다.  
 코드는 복사하지 않았습니다.  
 질문을 내보내는 방식은 화면 캡처 대신 로그 읽기를 씁니다.  
-자세한 정독과 비교표는 [`docs/07`](docs/07-lua-external-ipc-research.md)에 있습니다.  
-먼저 길을 열어 준 wow-ai에 감사드립니다.
+자세한 정독과 비교표는 [`docs/07`](docs/07-lua-external-ipc-research.md)에 있습니다.
 
 **면책.**  
 이 프로젝트는 Blizzard Entertainment와 관련이 없고 승인받지 않은 비공식 도구입니다.  
@@ -340,7 +347,8 @@ World of Warcraft와 관련 이름은 Blizzard Entertainment, Inc.의 상표입�
 벤치마크 수치는 자체 보고와 논쟁이 있어 싣지 않았습니다.
 
 1. Sumers, Yao, Narasimhan, Griffiths. *Cognitive Architectures for Language Agents (CoALA).* 2023. TMLR 2024. [arXiv:2309.02427](https://arxiv.org/abs/2309.02427)  
-   쓰인 곳: 작업, 에피소드, 시맨틱 메모리를 나누는 개념 틀. 와스크의 메모리 계층 구분의 기준.
+   쓰인 곳: 작업, 에피소드, 시맨틱 메모리를 나누는 개념 틀.  
+   와스크의 메모리 계층 구분의 기준.
 2. Zhang 외. *A Survey on the Memory Mechanism of Large Language Model based Agents.* 2024. [arXiv:2404.13501](https://arxiv.org/abs/2404.13501)  
    쓰인 곳: 쓰기, 관리, 읽기 연산으로 설계를 점검하는 틀.
 3. Hu 외. *Memory in the Age of AI Agents.* 2025. [arXiv:2512.13564](https://arxiv.org/abs/2512.13564)  
@@ -348,13 +356,15 @@ World of Warcraft와 관련 이름은 Blizzard Entertainment, Inc.의 상표입�
 4. Packer 외. *MemGPT: Towards LLMs as Operating Systems.* 2023. [arXiv:2310.08560](https://arxiv.org/abs/2310.08560)  
    쓰인 곳: 작은 상주 블록과 필요할 때 도구로 꺼내는 구도(메모 `player_notes`).
 5. Park, O'Brien, Cai, Morris, Liang, Bernstein. *Generative Agents: Interactive Simulacra of Human Behavior.* 2023. [arXiv:2304.03442](https://arxiv.org/abs/2304.03442)  
-   쓰인 곳: 노트 선택 점수식(최신성, 중요도, 관련성). 중요도는 모델 점수 대신 종류별 고정값으로 대체(설계).
+   쓰인 곳: 노트 선택 점수식(최신성, 중요도, 관련성).  
+   중요도는 모델 점수 대신 종류별 고정값을 씁니다(설계).
 6. Zhong 외. *MemoryBank: Enhancing Large Language Models with Long-Term Memory.* 2023. [arXiv:2305.10250](https://arxiv.org/abs/2305.10250)  
    쓰인 곳: 노트가 쓰일 때마다 수명을 연장하는 규칙(설계).
 7. Rasmussen, Paliychuk, Beauvais, Ryan, Chalef. *Zep: A Temporal Knowledge Graph Architecture for Agent Memory.* 2025. [arXiv:2501.13956](https://arxiv.org/abs/2501.13956)  
-   쓰인 곳: 유효 구간 필드와 "삭제 대신 무효화" 원칙. 그래프 없이 JSON 노트로 축소(설계).
+   쓰인 곳: 사실 시간(`valid_from`, `valid_to`)과 기록 시간(`t`, `closed_t`)의 4필드, 그리고 "삭제 대신 무효화" 원칙(설계).
 8. Lee, Chen, Furuta, Canny, Fischer. *A Human-Inspired Reading Agent with Gist Memory of Very Long Contexts (ReadAgent).* ICML 2024. [arXiv:2402.09727](https://arxiv.org/abs/2402.09727)  
-   쓰인 곳: 요지와 원문을 함께 두는 구도. 밀려난 턴은 한 줄 요지로 남기고 사실은 원문에서 확인.
+   쓰인 곳: 요지와 원문을 함께 두는 구도.  
+   밀려난 턴은 한 줄 요지로 남기고 사실은 원문에서 확인합니다.
 9. Maharana 외. *Evaluating Very Long-Term Conversational Memory of LLM Agents (LoCoMo).* ACL 2024. [arXiv:2402.17753](https://arxiv.org/abs/2402.17753)  
    쓰인 곳: 평가 질문 유형 분류(설계).
 10. Wu 외. *LongMemEval: Benchmarking Chat Assistants on Long-Term Interactive Memory.* ICLR 2025. [arXiv:2410.10813](https://arxiv.org/abs/2410.10813)  
@@ -362,8 +372,10 @@ World of Warcraft와 관련 이름은 Blizzard Entertainment, Inc.의 상표입�
 11. Hu, Wang, McAuley. *Evaluating Memory in LLM Agents via Incremental Multi-Turn Interactions (MemoryAgentBench).* ICLR 2026. [arXiv:2507.05257](https://arxiv.org/abs/2507.05257)  
     쓰인 곳: 낡은 사실 버리기(선택적 망각)가 약점이라는 근거로, 무효화를 모델 판단이 아닌 게임 상태 대조 규칙으로 처리(설계).
 12. Pakhomov, Nijkamp, Xiong. *Convomem Benchmark: Why Your First 150 Conversations Don't Need RAG.* 2025. [arXiv:2511.10523](https://arxiv.org/abs/2511.10523)  
-    쓰인 곳: 대화 수가 적을 때는 전체 원문을 넣는 쪽이 낫다는 근거. 스레드 메모리가 최근 턴 원문을 그대로 넣는 결정.
+    쓰인 곳: 대화 수가 적을 때는 전체 원문을 넣는 쪽이 낫다는 근거.  
+    스레드 메모리가 최근 턴 원문을 그대로 넣는 결정의 바탕입니다.
 13. An. *Fidelity Before Structure: Verbatim Chunks Beat Lossy Artifact Extraction in Long-Conversation LLM Memory.* 2025. [arXiv:2601.00821](https://arxiv.org/abs/2601.00821)  
     쓰인 곳: 원문 우선, 요약과 추출은 보조라는 원칙.
 14. Dong 외. *Memory Injection Attacks on LLM Agents via Query-Only Interaction (MINJA).* 2025. [arXiv:2503.03704](https://arxiv.org/abs/2503.03704)  
-    쓰인 곳: 질문만으로 기억을 오염시킬 수 있다는 위협 모델. 기억 쓰기 전 검사와 격리(설계).
+    쓰인 곳: 질문만으로 기억을 오염시킬 수 있다는 위협 모델.  
+    기억 쓰기 전 검사와 격리의 바탕입니다(설계).

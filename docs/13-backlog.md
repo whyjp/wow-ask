@@ -29,7 +29,7 @@
   1. R1 시험: pywebview 창(`pythonnet` 휠, 팝업, `EventSource`, 저장소 값 유지)과 `--app` 폴백, `pystray` 트레이와 단일 인스턴스, uv의 `upgrade`와 롤백, uv 콘솔·GUI 시작 파일의 Smart App Control 반응.
   2. R2 패키징(평면 구조를 설치 가능한 패키지로, 사용자 데이터 경로 이동).
   3. R3 데이터 팩(85MB DB 사전 빌드와 `sha256`, 배포 권리 선행 확인: `release-audit.md` 11항, QuestieDB, wago).
-  4. R4 `wask install`(애드온 연결), R5 `wask update`와 롤백, R6 FE 창·트레이(pywebview, `pystray`), R7 README·랜딩페이지.
+  4. R4 `wask install`(애드온 연결), R5 `wask update`와 롤백, R6 FE 창·트레이(pywebview, `pystray`), R7 README·랜딩페이지, R8 PyPI 공개(비개발자 설치용, 공개 전 점검 33의 7.2절).
   5. 병행: 구독 로그인 쓰기 API 전에 쓰기 API 보안 W1~W7을 릴리스 HTTP에 적용(22의 5.2).
 - 위의 "에이전트 세션과 CLI 기동 비용" 5번(Rust `AgentSession`, 단일 실행 파일 MCP)은 Rust 보류에 따라 같이 보류다.
 

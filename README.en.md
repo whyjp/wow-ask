@@ -13,8 +13,8 @@
 
 Wask (Wow Ask) is an in-game AI chat for players of the WoW Forever Korean client.  
 It reads your class, level, location and active quests, and answers questions such as "what should I do next?" or "where is this NPC?" for your character as it is right now.  
-It is a personal local app that runs only on your PC.  
-It opens no server and needs no API key, only a Claude subscription login.
+It is a personal local app that runs on your PC.  
+It opens no server to the outside and needs no API key, only a Claude subscription login.
 
 ![Wask answer window: a level 27 mage asks how to reach a quest objective](docs/img/answer-route.png)
 
@@ -22,14 +22,14 @@ It opens no server and needs no API key, only a Claude subscription login.
 A level 27 mage asked how to reach a quest objective.  
 Quest and place names are links, and a line under the bubble shows confidence, sources, elapsed time and the query ID.*
 
-## Key points
+## Features at a glance
 
-| | |
+| Feature | Details |
 |---|---|
-| **Answers that know your character** | Answers use your class, level, location, active quests and talent points.<br>The `위치·상태 정보 포함` (include location and state) checkbox under the input box must be on. |
-| **Only what was checked** | It writes only what it confirmed from data, and says so when it could not confirm something.<br>Confidence and sources appear under each answer. |
-| **Links you can use** | Quest, NPC, item, spell and place names are links.<br>Hover for a tooltip, click to mark the map or start navigation. |
-| **Handled on your PC** | The service runs on your PC, and character history and memory are stored only on your PC.<br>There is no developer server. |
+| Answers that know your character | Answers use your class, level, location, active quests and talent points.<br>Location and state information is sent with every question. |
+| Only what was checked | It writes only what it confirmed from data, and says so when it could not confirm something.<br>Confidence and sources appear under each answer. |
+| Links you can use | Quest, NPC, item, spell and place names are links.<br>Hover for a tooltip, click to mark the map or start navigation. |
+| A local service on your PC | The service runs on your PC, and character state and memory are stored only on your PC.<br>There is no developer server. |
 
 ![An answer with quest progress states and links](docs/img/answer-quests.png)
 
@@ -72,10 +72,10 @@ The basis and measurements of the channel are in [`docs/08`](docs/08-beyond-wow-
   If GodJohnson is loaded, its navigation starts too, with no extra setup.
 - **What you can ask about.** Quest progress and quest chains, NPC locations (including paths of wandering NPCs), travel routes and distances, item and gear suggestions, class growth and spells, dungeon entrances, professions (crafting), reputation rewards.
 - **Window.** Resize, ghost (transparent) mode, race color themes, and a form of address and tone (persona) setting.
-- **It remembers your action history.**  
-  It remembers your character's action events, such as quests, items and abilities, together with their times.  
-  Ordinary WoW addons, companion apps, and the Battle.net API only see the current state.  
-  The memory is stored only on your PC, and you choose what to remember item by item (22 items) with the memory button.
+- **It remembers your character's state.**  
+  It remembers your character's current state and its previous state.  
+  It collects 22 items such as active and completed quests, known abilities and equipment, and compares them with a time stamp on each item.  
+  The memory is stored only on your PC, and you choose which items to remember in Settings > Memory tab.
 - **Local dashboard.** Final summaries, question history and pipeline, statistics, console and memory view.  
   It opens on `127.0.0.1` only.
 
@@ -91,23 +91,23 @@ The same guide is in the in-game Settings > Install tab (`/wask 설정 설치`) 
   The default path is `C:\World of Warcraft\_forever_`.  
   If yours differs, pass it with `-GameRoot`.
 - Python 3.10 or later (checked with 3.13), from [python.org/downloads](https://www.python.org/downloads/).  
-  The runtime uses only the standard library.
+  It currently runs without external packages, and libraries needed for a feature are added as required ([`docs/33`](docs/33-distribution-and-fe-shell.md)).
 - Claude Code (`claude`) installed and logged in with a subscription.  
   Install it in PowerShell with `irm https://claude.ai/install.ps1 | iex`, then run `claude` in a new PowerShell and log in.
 - GitHub CLI (`gh`) installed and logged in.  
-  It is used only to build the local DB. Run `winget install --id GitHub.cli --source winget`, then `gh auth login`.
+  It is used only to build the local DB and the game API list (`api_catalog.py`).  
+  Run `winget install --id GitHub.cli --source winget`, then `gh auth login`.
 - git, or the ZIP download from the GitHub repository page.
+- Optional: `Pillow` (speeds up dashboard icon conversion). `python -m pip install Pillow`
 
-**1.  
-Get the repository**
+**1. Get the repository**
 
 ```
 git clone https://github.com/whyjp/wow-ask.git
 cd wow-ask
 ```
 
-**2.  
-Prepare (game closed, PowerShell in the repository folder)**
+**2. Prepare (game closed, PowerShell in the repository folder)**
 
 ```
 python -X utf8 tools\wowf_ask\slots.py init
@@ -126,8 +126,7 @@ powershell -ExecutionPolicy Bypass -File tools\wowf_ask\install.ps1
   It copies no files and does not overwrite an existing folder.  
   If the game folder is not at the default path, add `-GameRoot <path>` at the end.
 
-**3.  
-Run the service**
+**3. Run the service**
 
 ```
 python -X utf8 tools\wowf_ask\service.py --game-root "C:\World of Warcraft\_forever_"
@@ -137,8 +136,7 @@ The service must be running while you play.
 If it is off, questions get no answer.  
 Add `--no-claude --fake-delay 3` to check the connection with fake answers and without `claude`.
 
-**4.  
-Start the game**
+**4. Start the game**
 
 Launch the game from Battle.net, then type `/wask` in the world or click the speech-bubble W icon to open the window.  
 After an update that adds a new TOC file, fully restart the client.  
@@ -234,6 +232,9 @@ The references are collected [below](#references).
 - **Native window and tray.** A pywebview window and tray icon (decided, not implemented).
 - **Other agents.** Codex, Cursor, Grok ([`docs/21`](docs/21-providers.md)).
 - **Long-term memory notes.** The "Designed" items in [Memory structure](#memory-structure) above.
+- **Action history (time-ordered event log).**  
+  In preparation.  
+  For now it keeps the current and previous values of the 22 state items, each with a time stamp.
 - **CurseForge release.** Not available yet.
 - **macOS.** Later.
 
@@ -244,28 +245,32 @@ Wask runs no developer server and sends no data to a developer server.
 There is no telemetry, analytics or account.  
 While processing a question, Claude on your PC (subscription login) sends the question and the material it needs to Anthropic.  
 When the model searches the web, the search terms leave your PC.  
-Character history and memory are stored only on your PC.
+Character state and memory are stored only on your PC.
 
 **What leaves your PC.**  
 These are the external connections confirmed in the code.  
-The same list is shown in the [diagram](#how-it-works).
+The [diagram](#how-it-works) groups them by time into three (per question, when needed, install and dashboard).
 
 | When | Where | What is sent |
 |---|---|---|
-| Every question | Anthropic (`claude -p` on your PC, subscription login) | The question, material needed for the answer (part of the character state: race, faction, class, level, and depending on settings location and coordinates, active quests, equipped item IDs), results the agent looked up with tools, and for a follow-up a summary of the previous 4 turns |
+| Every question | Anthropic (`claude -p` on your PC, subscription login) | The question, material needed for the answer (part of the character state: race, faction, class, level, location and coordinates, active quests, equipped item IDs), results the agent looked up with tools (including stored state such as bags, money, currencies and reputation), and for a follow-up a summary of the previous 4 turns |
 | Every question | Web search and page reads (when the model decides it needs them) | Search terms the model wrote and addresses of pages to read |
-| Only when needed | `azeroth.wiki` (wowdb lookups), `wowf.io` (small per-question lookups) | Game entity names, IDs and the page path to look up.<br>Not called in quick answers or local-first mode |
-| When you view the dashboard | `wago.tools`, `azeroth.wiki` | Icon image requests (file IDs).<br>Downloaded images are cached on your PC |
-| At install time | GitHub (`gh api`), `wago.tools` | Downloading public data to build the local DB. None of your information is sent |
+| Only when needed | `azeroth.wiki` (wowdb lookups), `wowf.io` (small per-question lookups) | The service looks up entity names that are not in the local DB.<br>When the model looks something up with a tool, the arguments the model chose are sent as they are.<br>`wowf.io` lookups are not made in quick answers or local-first mode |
+| When you view the dashboard | `wago.tools`, `azeroth.wiki` | Icon path (file ID) requests.<br>Downloaded images are cached on your PC |
+| At install time | GitHub (`gh`), `wago.tools` | Downloading public data to build the local DB and the game API list. None of your information is sent |
 
 **What is never read or sent.**  
 Character name, server name, guild name, party member names, friends list, chat, mail, auction house, account information.  
+Game API lookups also filter out these identity-related calls with a deny list.  
+Because it is a list, a newly discovered identity API could get through `[unverified]`.  
+However, bags (item IDs and counts), money and currencies (amounts) are among the 22 stored state items and are on by default.  
+You can turn them off in Settings > Memory tab, and while they are on, the agent may read them when needed and they may be passed to Anthropic.  
 Characters are told apart only by a meaningless number (a hash), not by name.  
-What is sent is shown as-is in the send preview in the window.  
-Information that is not in the preview is not sent.
+The question information the game sends to the service is shown in the send preview in the window.  
+Stored state that the agent reads when it needs it (bags, money, currencies, reputation and so on; it can be turned off in Settings > Memory) is not shown in the preview.
 
 **What is stored only on your PC.**  
-Character history, conversation threads, memory (notes), question records and cost records are stored under `data/ask/`.  
+Character state, conversation threads, memory (notes), question records and cost records are stored under `data/ask/`.  
 None of it is uploaded to the repository or to the developer.  
 The parts needed to build an answer (the previous 4 turns of a follow-up, state and notes the agent looked up) can still be passed to Claude as in the table above.  
 Retention is 30 days for conversation threads (from last use) and 180 days for player profiles.  
@@ -325,12 +330,11 @@ The license caveat for QuestieDB data and the Blizzard game data notice are in [
 The LLM wiki (`wiki/`) summarizes only the facts of guide articles in its own words and lists sources on every page ([`wiki/README.md`](wiki/README.md)).
 
 **wow-ai.**  
-[wow-ai](https://github.com/chelinho139/wow-ai) (by chelinho139, MIT) showed a way to talk to a local coding agent inside WoW Forever.  
-Wask read that design and inherits its load-on-demand slot approach for returning answers.  
+[wow-ai](https://github.com/chelinho139/wow-ai) (by chelinho139, MIT) is a project that talks to a local coding agent inside WoW Forever.  
+Wask read that design and took the load-on-demand slot approach for returning answers as a reference.  
 No code was copied.  
 For sending questions out, Wask reads the client log instead of capturing the screen.  
-The detailed reading and a comparison table are in [`docs/07`](docs/07-lua-external-ipc-research.md) (Korean).  
-Thanks to wow-ai for opening the way.
+The detailed reading and a comparison table are in [`docs/07`](docs/07-lua-external-ipc-research.md) (Korean).
 
 **Disclaimer.**  
 This project is unofficial, not affiliated with or endorsed by Blizzard Entertainment.  
@@ -355,9 +359,10 @@ Benchmark figures are not quoted because they are self-reported and disputed.
 6. Zhong et al. *MemoryBank: Enhancing Large Language Models with Long-Term Memory.* 2023. [arXiv:2305.10250](https://arxiv.org/abs/2305.10250)  
    Used for: the rule that a note's lifetime is extended each time it is used (designed).
 7. Rasmussen, Paliychuk, Beauvais, Ryan, Chalef. *Zep: A Temporal Knowledge Graph Architecture for Agent Memory.* 2025. [arXiv:2501.13956](https://arxiv.org/abs/2501.13956)  
-   Used for: validity-interval fields and the "invalidate instead of delete" principle, reduced to JSON notes without a graph (designed).
+   Used for: four time fields (fact time `valid_from`, `valid_to`; record time `t`, `closed_t`) and the "invalidate instead of delete" principle (designed).
 8. Lee, Chen, Furuta, Canny, Fischer. *A Human-Inspired Reading Agent with Gist Memory of Very Long Contexts (ReadAgent).* ICML 2024. [arXiv:2402.09727](https://arxiv.org/abs/2402.09727)  
-   Used for: keeping a gist alongside the original text. Turns pushed out of the window leave a one-line gist, and facts are checked against the original.
+   Used for: keeping a gist alongside the original text. Turns pushed out of the window leave a one-line gist.  
+   Facts are checked against the original.
 9. Maharana et al. *Evaluating Very Long-Term Conversational Memory of LLM Agents (LoCoMo).* ACL 2024. [arXiv:2402.17753](https://arxiv.org/abs/2402.17753)  
    Used for: the classification of evaluation question types (designed).
 10. Wu et al. *LongMemEval: Benchmarking Chat Assistants on Long-Term Interactive Memory.* ICLR 2025. [arXiv:2410.10813](https://arxiv.org/abs/2410.10813)  

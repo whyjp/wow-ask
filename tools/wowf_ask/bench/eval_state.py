@@ -288,6 +288,8 @@ def build(item: dict, *, rep: int = 0, db: Path, wiki_dir: Path | None, res: Res
     prof_path = store.path(pid)
     q = {"intent": "ask", "text": item["question"], "race": ctx["race"], "faction": ctx["faction"],
          "class": ctx["class"], "level": ctx["level"], "locale": ctx.get("locale", "koKR"), "meta": ctx.get("meta") or {}}
+    if isinstance(item.get("thread"), dict):      # 합성 스레드 메모리(문항의 thread). 러너가 검증·거른다(thread_policy)
+        q["thread"] = item["thread"]
     idx = store.index_strings(pid) if cats else []
     if idx:
         q["state_index"] = idx
