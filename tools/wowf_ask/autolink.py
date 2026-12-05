@@ -127,19 +127,29 @@ def _recipe_ents(x: dict):
     return [e for e in out if e]
 
 
-def _catalog_mount_ents(x: dict):
-    """local_catalog(kind=mount) 응답(kind:"catalog_mount")의 mounts[] 행({id, name_ko, name_en, ...})과 그 sold_by[] 항목({id, name_ko})은
-    kind 가 없다. 행은 탈것 아이템, sold_by 는 판매 NPC 로 모은다(모델이 {i:ID} {g:ID} 로 쓸 수 있는 ID 이므로 확인된 ID 로 인정한다)."""
-    keep = ("id", "name_ko", "name_en")
-    out = []
-    for m in x.get("mounts") or []:
-        if not isinstance(m, dict):
-            continue
-        out.append(_ent_from({k: v for k, v in m.items() if k in keep}, "item"))
-        for s in m.get("sold_by") or []:
-            if isinstance(s, dict):
-                out.append(_ent_from({k: v for k, v in s.items() if k in keep}, "npc"))
-    return [e for e in out if e]
+# kind 없는 행: 부모 키 이름으로 종류를 정한다. local_mcp 가 kind 를 줄여 빼는 응답이 이렇다(탈것 mounts[]·sold_by[], NPC sells[],
+# 퀘스트 acquire[].item·methods[].reagents[], npc_absent 의 npc·quests[], 교관 응답의 vendors·starters·preceded_by 등).
+# 모델이 이런 행의 ID 를 {i:ID} {g:ID} 로 쓰면 확인된 ID 로 인정해야 finalize_refs 가 지우지 않는다. 이름 공간이 다른 id(지역, 인카운터, 후보 목록의
+# 지역 id 등)가 섞이지 않게 키를 이 표에 있는 것으로만 한정한다. 행에 kind 가 있으면 이 표를 쓰지 않는다(kind:"object" 등은 토큰이 없다).
+_ROW_KIND = {"mounts": "item", "sells": "item", "items": "item", "reagents": "item", "teach_item": "item", "book_item": "item",
+             "taught_by_items": "item", "item": "item",
+             "sold_by": "npc", "drop_from": "npc", "vendors": "npc", "starters": "npc", "enders": "npc", "npc": "npc",
+             "quests": "quest", "preceded_by": "quest",
+             "ranks": "spell", "racial_abilities": "spell", "skills": "spell"}
+_ROW_ID = {"npc": ("id", "npc"), "spell": ("spell_id",)}     # 종류별 id 키(기본 id)
+
+
+def _row_ent(row: dict, kind: str):
+    """kind 없는 행 → 엔티티. id 와 이름(name_ko/name_en)이 있어야 하고, 아이템 목록 `items` 는 템 레벨 열이 있는 행만 인정한다(퀘스트 행이 섞인 같은 이름의 목록이 있다)."""
+    ident = next((row[k] for k in _ROW_ID.get(kind, ("id",)) if isinstance(row.get(k), int) and not isinstance(row.get(k), bool)), None)
+    if ident is None or not (row.get("name_ko") or row.get("name_en")):
+        return None
+    keep = {"id": ident, **{k: row[k] for k in ("name_ko", "name_en") if row.get(k)}}
+    if kind == "quest":
+        keep.update({k: row[k] for k in ("level", "min_level") if k in row})
+    elif kind == "npc" and isinstance(row.get("loc"), list):
+        keep["loc"] = row["loc"]
+    return _ent_from(keep, {"item": "item", "npc": "npc", "quest": "quest", "spell": "spell"}[kind])
 
 
 def _dungeon_ents(x: dict):
@@ -164,6 +174,7 @@ def harvest_local(body, store: dict) -> None:
     if "QuestieDB" not in src and "wago.tools" not in src:     # local_place/local_spell 은 wago.tools 로 시작한다
         return
     seen = [0]
+    root_kind = o.get("kind") if isinstance(o, dict) else None
 
     def put(e):
         key = f"{e['k']}:{e['id']}"
@@ -175,23 +186,27 @@ def harvest_local(body, store: dict) -> None:
                 if f not in cur or cur.get(f) in (None, ""):
                     cur[f] = v
 
-    def walk(x, depth=0):
+    def walk(x, depth=0, key=None):
         if depth > 6 or seen[0] > 400:
             return
         if isinstance(x, list):
             for y in x:
-                walk(y, depth + 1)
+                walk(y, depth + 1, key)
         elif isinstance(x, dict):
             seen[0] += 1
             kind = x.get("kind")
+            rk = _ROW_KIND.get(key) if kind is None else None
+            if key == "candidates" and kind is None and root_kind == "npc_absent":   # candidates 는 응답마다 id 이름 공간이 다르다(지역, 주문 등)
+                rk = "npc"
+            if rk and not (key == "items" and "item_level" not in x):
+                e = _row_ent(x, rk)
+                if e:
+                    put(e)
             if kind in ("recipe", "recipe_range") and depth == 0:
                 for e in _recipe_ents(x):
                     put(e)
             if kind == "dungeon" and depth == 0:
                 for e in _dungeon_ents(x):
-                    put(e)
-            if kind == "catalog_mount" and depth == 0:
-                for e in _catalog_mount_ents(x):
                     put(e)
             if kind in _KIND and isinstance(x.get("data"), dict):   # local_get: {kind, data:{...}}
                 e = _ent_from(x["data"], kind)
@@ -216,9 +231,10 @@ def harvest_local(body, store: dict) -> None:
                                        "x": n.get("x"), "y": n.get("y")}, "npc")
                         if e:
                             put(e)
-            for v in x.values():
+            for k, v in x.items():
                 if isinstance(v, (list, dict)):
-                    walk(v, depth + 1)
+                    # local_place 의 quests_started.sample 은 퀘스트 행이다(키 이름이 sample 이라 부모 키로 알 수 없다)
+                    walk(v, depth + 1, "quests" if k == "sample" and key == "quests_started" else k)
     walk(o)
 
 

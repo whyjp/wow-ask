@@ -2732,8 +2732,13 @@ class AskService:
 
     def _finalize(self, res: dict, q: dict, rec: dict | None, remote: bool = True, pid: str | None = None) -> dict:
         """이름 토큰을 wowdb로 병렬 해석(6개, 12초)한 뒤 finalize_refs 로 확정 (계약 15.2/15.3)."""
-        known = {(e.get("k"), str(e.get(f, "")).lower()) for e in (res.get("entities") or {}).values()
-                 for f in ("n", "ko")}     # 영어 이름과 한글 이름 둘 다 이미 아는 이름(원격 해석 대상이 아니다)
+        ents_all = [e for e in (res.get("entities") or {}).values() if isinstance(e, dict)]
+        known = {(e.get("k"), str(e.get("n", "")).lower()) for e in ents_all}
+        ko_n: dict = {}
+        for e in ents_all:       # 한글 이름은 한 엔티티뿐일 때만 이미 아는 이름(동명이 둘이면 원격 해석에 맡긴다)
+            if e.get("ko"):
+                ko_n[(e.get("k"), str(e["ko"]).lower())] = ko_n.get((e.get("k"), str(e["ko"]).lower()), 0) + 1
+        known |= {kk for kk, c in ko_n.items() if c == 1}
         pairs = [(k, n) for k, n in claude_runner.collect_name_tokens(res) if (k, n.lower()) not in known]
         resolved: dict = {}
         if pairs and self.resolver is not None:

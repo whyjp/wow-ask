@@ -1460,11 +1460,12 @@ def finalize_refs(res: dict, meta: dict | None = None, ko: dict | None = None, r
                 e["lv"] = qq["lv"]
             if qq.get("title"):
                 e["ko"] = qq["title"]
-    by_name = {}
+    by_name, by_ko = {}, {}
     for k, e in ents.items():
-        for nm in (e.get("n"), e.get("ko")):    # 영어 이름과 한글 이름 둘 다로 찾는다(모델이 한글 이름 토큰을 쓸 수 있다)
-            if nm and k not in by_name.setdefault((e["k"], nm.lower()), []):
-                by_name[(e["k"], nm.lower())].append(k)
+        if e.get("n"):
+            by_name.setdefault((e["k"], e["n"].lower()), []).append(k)
+        if e.get("ko"):                          # 모델이 한글 이름 토큰을 쓸 수 있다
+            by_ko.setdefault((e["k"], e["ko"].lower()), []).append(k)
     used_lines, used_all = [], []
 
     def make_sub(target):
@@ -1479,6 +1480,10 @@ def finalize_refs(res: dict, meta: dict | None = None, ko: dict | None = None, r
                     return _DROP          # 지운 자리는 _tidy_drops 가 주변만 정리한다
             else:
                 cand_keys = by_name.get((kind, val.lower())) or []
+                if not cand_keys:
+                    ko_keys = by_ko.get((kind, val.lower())) or []
+                    if len(ko_keys) == 1:        # 같은 한글 이름이 둘 이상이면 어느 것인지 모른다: 평문 폴백(또는 원격 해석)
+                        cand_keys = ko_keys
                 if cand_keys:
                     ent = pick_rank([ents[x] for x in cand_keys], level)
                     key = f"{ent['k']}:{ent['id']}"
