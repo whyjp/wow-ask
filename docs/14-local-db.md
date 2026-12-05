@@ -34,6 +34,7 @@ python -X utf8 -m unittest discover -s tools/wowf_db -p "test_*.py"
 - `build.py`는 경로를 CLI 로 받지 않고 저장소 루트의 `data/db`를 쓴다. 다른 폴더(작업 폴더)에서 새로 빌드한 DB 로 실제 DB 시험(`tools/wowf_ask`의 `RealDb` 시험과 조회 정답 세트)을 하려면 `WOWF_REAL_DB`와 `WOWF_EVAL_DB`를 **둘 다** 그 DB 파일로 지정한다(앞 변수는 각 `test_*.py`가, 뒤 변수는 `bench/eval_common.py`의 `default_db()`가 따로 읽는다).
 
 - 원본 캐시: `data/db/raw/<owner_repo>/<sha>/<path>` (gitignore).
+- 크기와 압축: `local.sqlite`는 압축하지 않은 일반 SQLite(약 85.5MB, 2026-12-05 [관찰])이고 빌드와 질의 모두 압축을 쓰지 않는다. 배포용 데이터 팩만 xz로 압축해 약 10.8MB로 줄이고 설치 때 한 번 푼다. 방식과 측정은 [33](33-distribution-and-fe-shell.md)의 R3.
 - 커밋 대상: 생성기, 테스트, `SOURCES.lock.json`, `dev/WowfAskData/WowfAskData.toc`, `dev/WowfAskData/Data.lua`(로더), `dev/WowfAskData/Licenses/*`. 커밋하지 않는 것: `data/db/`, `dev/WowfAskData*/Data_*.lua`(데이터). TOC와 Licenses의 날짜는 잠금의 취득일에서 오므로 같은 sha로 다시 빌드해도 git 변경이 생기지 않는다.
 - 게임 폴더에는 쓰지 않는다. `meta.build`에 넣는 클라이언트 빌드는 `C:\World of Warcraft\.build.info`를 읽기만 해서 얻는다.
 - 애드온을 게임에서 쓰려면 `AddOns`에 연결해야 한다. `tools/wowf_ask/install.ps1`은 이 작업 범위 밖이라 고치지 않았다(후속 작업자 A에게 넘김).
