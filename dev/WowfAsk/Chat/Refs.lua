@@ -364,7 +364,10 @@ function A.RefName(r)
   end
   local key = A.RefKey(r.k, r.id)
   if A.IsKo() then
-    if r.ko then return cleanName(r.ko), "ko" end
+    if r.ko then
+      A.NoteSource(r.ds)   -- 서비스가 로컬 DB 이름과 같다고 확인한 ko 면 ds 가 있다(자료 줄)
+      return cleanName(r.ko), "ko"
+    end
     local names = A.DB().names
     if type(names) == "table" and type(names[key]) == "string" and names[key] ~= "" then return names[key], "dict" end
   end

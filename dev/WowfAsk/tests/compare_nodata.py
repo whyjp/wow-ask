@@ -55,11 +55,8 @@ SAMPLE = [
 ]
 MAP_ONLY = {"k": "g", "id": 240, "map": 1436}   # wowdb 처럼 지도만 있고 x/y 없는 NPC ref
 SOURCE_MARK = "자료: "
-# 자료 줄만 달라도 되는 항목과 이유. 이 밖의 자료 줄 차이는 실패다.
-KNOWN_SOURCE_DIFF = {
-    "tip:i2460": "아이템 2460 은 엔티티 표에 한국어 이름이 없고 names_ko 표에만 이름이 있다. 서비스는 names_ko 로 lk 와 자료 줄을 "
-                 "붙이고, 기준 커밋의 데이터 표(addon_rows_db)는 엔티티 행이 있으면 names_ko 를 보지 않아 이름이 없다(표시 이름은 같다).",
-}
+# 자료 줄만 달라도 되는 항목과 이유(키 → 이유). 새 쪽에만 자료 줄이 있는 차이(source_line_added) 말고는 실패다.
+KNOWN_SOURCE_DIFF: dict[str, str] = {}
 
 
 def export_old_addon(ref: str, dst: str) -> str:
@@ -211,6 +208,14 @@ def strip_qid(v):
     return re.sub(r" · ID [0-9A-Z]{6}-\d{3}", "", v) if isinstance(v, str) else v
 
 
+def has_source(v) -> bool:
+    if isinstance(v, str):
+        return SOURCE_MARK in v
+    if isinstance(v, list):
+        return any(isinstance(x, str) and SOURCE_MARK in x for x in v)
+    return False
+
+
 def strip_source(v):
     """자료 줄(`자료: ...`)을 지운 값(KNOWN_SOURCE_DIFF 항목 판정용)."""
     if isinstance(v, str):
@@ -247,13 +252,15 @@ def main():
     new_addon = os.path.join(REPO, "dev", "WowfAsk")
     old = collect("cmp_old", old_addon, old_refs, old_data_addon(db, ids))
     new = collect("cmp_new", new_addon, new_refs, None)
-    same, diff, expected, precision = [], [], [], []
+    same, diff, expected, precision, added = [], [], [], [], []
     for k in sorted(set(old) | set(new)):
         if k == "_errors":
             continue
         o, n = strip_qid(old.get(k)), strip_qid(new.get(k))     # 질의 ID 는 실행마다 다르다
         if o == n:
             same.append(k)
+        elif strip_source(o) == strip_source(n) and not has_source(o) and has_source(n):
+            added.append(k)            # 새 동작: 앞 단계가 로컬 DB 값으로 채운 이름·좌표에도 자료 줄(docs/11 19.4)
         elif strip_source(o) == strip_source(n) and k in KNOWN_SOURCE_DIFF:
             expected.append(k)
         elif round_waypoint(o) == round_waypoint(n):
@@ -262,7 +269,7 @@ def main():
             diff.append({"key": k, "old": o, "new": n})
     sizes = {"old_refs_bytes": len(json.dumps(old_refs, ensure_ascii=False).encode()),
              "new_refs_bytes": len(json.dumps(new_refs, ensure_ascii=False).encode())}
-    rep = {"old_ref": ref, "mutate": a.mutate, "same": len(same), "known_source_line_only": expected, "coord_precision_only": precision,
+    rep = {"old_ref": ref, "mutate": a.mutate, "same": len(same), "source_line_added": added, "known_source_line_only": expected, "coord_precision_only": precision,
            "diff": diff, "sizes": sizes,
            "old_names": old["names"], "new_names": new["names"]}
     print(json.dumps({k: v for k, v in rep.items() if k != "diff"}, ensure_ascii=False, indent=1))

@@ -128,6 +128,28 @@ class AddonFieldsTest(unittest.TestCase):
         g = out[("g", 240)]
         self.assertEqual((g["ko"], g["map"], g["x"], "lk" in g, "ds" in g, "dx" in g), ("백엔드 이름", 1, 1.0, False, False, False))
 
+    def test_prefilled_local_values_get_sources(self):
+        """앞 단계(_apply_local, 자동 링크, 로컬 도구 엔티티)가 로컬 DB 값으로 채운 ko·좌표에도 출처를 싣는다."""
+        out = self.fields([{"k": "g", "id": 240, "n": "Marshal Dughan", "ko": "치안대장 더그한", "map": 1429, "x": 42.1, "y": 65.9},
+                           {"k": "q", "id": 526, "n": "Lightforge Ingots", "ko": "라이트포지 주괴"}])
+        g, q = out[("g", 240)], out[("q", 526)]
+        self.assertEqual((g["ds"], g["dx"], "lk" in g), ("게임 클라이언트@71309", "foreverdb@2026.12.03.70", False))
+        self.assertEqual(q["ds"], "QuestieDB@08d2eaa")
+
+    def test_prefilled_other_values_no_sources(self):
+        """게임·wowdb 가 준 다른 값(퀘스트 로그 제목, 다른 좌표)에는 출처를 싣지 않는다."""
+        out = self.fields([{"k": "g", "id": 240, "n": "x", "ko": "치안대장 더그한", "map": 1429, "x": 50.0, "y": 40.0},
+                           {"k": "q", "id": 526, "n": "x", "ko": "게임 속 다른 제목", "map": 1437, "x": 1.0, "y": 2.0}])
+        g, q = out[("g", 240)], out[("q", 526)]
+        self.assertEqual(("ds" in g, "dx" in g, g["x"]), (True, False, 50.0))   # 이름은 DB 와 같고 좌표는 다르다
+        self.assertFalse({"ds", "dx", "st"} & set(q))
+
+    def test_enus_prefilled_no_name_source(self):
+        """koKR 이 아니면 이름 출처(ds)를 싣지 않는다(이름은 클라이언트 언어). 좌표 출처는 같다."""
+        out = self.fields([{"k": "g", "id": 240, "n": "Marshal Dughan", "map": 1429, "x": 42.1, "y": 65.9}], locale="enUS")
+        g = out[("g", 240)]
+        self.assertEqual(("ds" in g, g.get("dx")), (False, "foreverdb@2026.12.03.70"))
+
     def test_enus_no_korean(self):
         out = self.fields([{"k": "q", "id": 526, "n": "Lightforge Ingots"}, {"k": "g", "id": 240, "n": "Marshal Dughan"}],
                           locale="enUS")

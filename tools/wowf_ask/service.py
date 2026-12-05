@@ -582,6 +582,15 @@ def apply_locale(res: dict, locale: str, names: dict, meta: dict | None) -> dict
     return refill_ko(res, names, meta) if locale == "koKR" else strip_ko(res)
 
 
+def _same_point(r: dict, le: dict) -> bool:
+    """ref 좌표가 로컬 엔티티 좌표와 같은가(지도 같고 x, y 가 소수 첫째 자리까지 같음)."""
+    try:
+        return (r.get("map") == le.get("map") and round(float(r["x"]), 1) == round(float(le["x"]), 1)
+                and round(float(r["y"]), 1) == round(float(le["y"]), 1))
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
 def ref_map(res: dict) -> dict:
     m = {f"{e['k']}:{e['id']}": e for e in res.get("refs") or [] if "k" in e and "id" in e}
     m.update(res.get("entities_used") or {})
@@ -2974,6 +2983,8 @@ class AskService:
         캐시 적중, 확인된 사실 폴백, 누적 답, 진행 레코드 사실 버튼)가 여기를 지난다.
         - `lk`(koKR, ko 가 없을 때): 로컬 한국어 이름(엔티티 name_ko, 없으면 names_ko 표). 애드온은 클라이언트 API 이름 다음,
           영어 n 앞에 쓴다. ko 로 넣지 않는 것은 클라이언트 이름이 앞서게 하기 위해서다. `ds` = 그 이름의 출처 표기.
+          앞 단계가 채운 `ko` 가 로컬 DB 이름과 같으면 그 `ko` 에도 `ds` 를 싣는다.
+        - 앞 단계가 채운 NPC 좌표가 로컬 DB 대표 좌표와 같으면 `dx` 를 싣는다(다른 좌표, 예: wowdb 값에는 싣지 않는다).
         - NPC 좌표: x/y 가 없으면 로컬 대표 좌표 묶음(map, x, y). `dx` = 그 좌표의 출처 표기.
         - 퀘스트: 목표 좌표가 없으면 시작 NPC `st` {id, n?, lk?, ds?, map?, x?, y?, dx?}, 같은 목표의 택일 `alt` [{id, lk?, ds?}].
           `loc="local"` 목표 좌표에 출처가 없으면 `dx` = 기본 원천.
@@ -3002,9 +3013,22 @@ class AskService:
                         r["lk"] = lk
                         if ds:
                             r["ds"] = ds
+                elif koKR and r.get("ko") and "ds" not in r:
+                    # 앞 단계(_apply_local, 자동 링크, 로컬 도구 엔티티)가 채운 이름: 값이 로컬 DB 이름과 같을 때만 출처를 싣는다
+                    # (퀘스트 로그 제목·NAMES 사전처럼 게임이 준 다른 이름에는 싣지 않는다)
+                    db_ko = le.get("ko") or L.ko(k, i)
+                    if db_ko and str(r["ko"]).strip() == str(db_ko).strip():
+                        ds = L.name_source(k, i)
+                        if ds:
+                            r["ds"] = ds
                 if k == "g" and (r.get("x") is None or r.get("y") is None) \
                         and le.get("x") is not None and le.get("y") is not None:
                     r.update(map=le["map"], x=le["x"], y=le["y"])
+                    dx = L.coord_source("g", i)
+                    if dx:
+                        r["dx"] = dx
+                elif k == "g" and "dx" not in r and le.get("x") is not None and _same_point(r, le):
+                    # 앞 단계가 채운 좌표: 로컬 DB 대표 좌표와 같을 때만 출처를 싣는다(wowdb·게임이 준 다른 좌표에는 싣지 않는다)
                     dx = L.coord_source("g", i)
                     if dx:
                         r["dx"] = dx
