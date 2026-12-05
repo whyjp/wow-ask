@@ -80,6 +80,34 @@ class MobXp(unittest.TestCase):
         self.assertEqual(len(XE.LEVEL_XP), 59)
 
 
+class KillVerb(unittest.TestCase):
+    def setUp(self):
+        self.srv = LM.LocalServer.__new__(LM.LocalServer)
+
+    def k(self, text, name="가"):
+        return self.srv._xpe_is_kill([text], name)
+
+    def test_conjugations(self):
+        for t in ("가를 처치해야 합니다.", "가를 물리친 후 돌아가야 합니다.", "가를 물리치고 돌아가야 합니다.",
+                  "가를 쓰러트려야 합니다.", "가를 쓰러뜨려야 합니다.", "가를 격퇴해야 합니다.", "가와 전면전을 벌이십시오.",
+                  "가의 죽음을 보고하십시오.", "가 6마리를 잡아야 합니다.", "가를 해치운 후 대화하십시오.", "Kill 가."):
+            self.assertTrue(self.k(t), t)
+
+    def test_talk_targets(self):
+        for t in ("가와 대화하십시오.", "가의 이야기를 들어야 합니다.", "가를 찾아 대화해야 합니다.",
+                  "나를 처치하십시오. 가에게 돌아가야 합니다."):
+            self.assertFalse(self.k(t), t)
+
+    def test_name_sentence_without_verb_uses_whole_text(self):
+        self.assertTrue(self.k("위협의 근원을 파괴해야 합니다. 가라는 이름을 외치는 것을 들었습니다."))
+        self.assertFalse(self.k("나를 처치해야 합니다. 가에게 돌아가 보고하십시오."))
+
+    def test_internal_names(self):
+        for nm in ("PvP Tower Credit Marker", "[DNT] Kill Credit: Place Explosives"):
+            self.assertFalse(self.srv._xpe_is_kill(["깃발을 파괴한 후 돌아가야 합니다."], nm), nm)
+        self.assertTrue(self.srv._xpe_is_kill([], "가"))                  # 목표 문장이 없으면 처치 대상으로 둔다
+
+
 class Estimate(unittest.TestCase):
     def test_known_xp_progress(self):
         r = XE.estimate(28, 1150, WOLF, xp_cur=16560, xp_max=41400, next_step={"id": 221, "xp": 1750})
@@ -289,6 +317,21 @@ class RealDb(unittest.TestCase):
             self.assertFalse(xe.get("kills"), (qid, xe.get("summary")))
             self.assertNotIn("마리", xe.get("summary", ""))
             self.assertNotIn("kills_of_main", xe.get("to_level") or {})
+
+    def test_kill_quests_kept(self):
+        # 활용형(물리친), 어휘(전면전, 죽음을), 이름이 없는 문장의 처치 동사(4701)로 처치 대상이 남는다
+        want = {6136: 11896, 7631: 14502, 4701: 10220, 6187: 11878, 6641: 12940, 95682: 275045}
+        for qid, nid in want.items():
+            xe = self.lq(qid, level=55).get("xp_estimate") or {}
+            self.assertIn(nid, {k["id"] for k in xe.get("kills") or []}, (qid, xe.get("summary")))
+        ids = {k["id"] for k in self.lq(95682, level=55)["xp_estimate"]["kills"]}
+        self.assertTrue({275045, 275044} <= ids)
+
+    def test_internal_credit_npcs_excluded(self):
+        for qid in (7102, 92753):
+            xe = self.lq(qid, level=55).get("xp_estimate") or {}
+            self.assertFalse(xe.get("kills"), (qid, xe.get("summary")))
+            self.assertNotIn("Credit", xe.get("summary", ""))
 
     def test_placeholder_level_npc(self):
         for qid in (81837, 92709):

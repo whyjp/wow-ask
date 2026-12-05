@@ -1239,19 +1239,30 @@ class LocalServer:
     XPE_ELITE_RANKS = (1, 2, 3)          # 정예, 희귀 정예, 우두머리. 일반(0)·희귀(4)는 아님(클래식 IsElite 규칙 [미검증])
     _XPE_COUNT = re.compile(r"^\s*(\d+)\s*(?:마리|개)")
     _XPE_ANY_COUNT = re.compile(r"(\d+)\s*마리")
-    # 처치 목표 동사. 목표 문장(그 NPC 이름이 든 문장, 없으면 전체)에 없으면 대화·호위·이야기 듣기 대상으로 보고 처치 대상에서 뺀다
-    _XPE_KILL = re.compile(r"처치|해치|죽이|죽여|죽인|물리치|물리쳐|쓰러뜨|사냥|섬멸|제거|파괴|베어|무찌|격파|없애|소탕|잡아|퇴치|처단|암살"
-                           r"|싸워|싸우|이겨|제압|굴복|꺾|현상금|해방|\d+\s*마리"
+    # 처치 목표 동사(활용형 포함). 목표 문장에 없으면 대화·호위·이야기 듣기 대상으로 보고 처치 대상에서 뺀다
+    _XPE_KILL = re.compile(r"처치|해치|죽이|죽여|죽인|죽음을|물리치|물리쳐|물리친|쓰러뜨|쓰러트|사냥|섬멸|제거|파괴|베어|무찌|격파|격퇴"
+                           r"|없애|소탕|잡아|퇴치|처단|암살|싸워|싸우|이겨|제압|굴복|꺾|현상금|해방|전면전|\d+\s*마리"
                            r"|\b(?:kill|slay|slain|destroy|defeat|hunt|slaughter)", re.I)
+    # 이름이 든 문장에 이 낱말이 있으면 그 NPC 는 대화·보고·호위 상대로 본다(다른 문장의 처치 동사로 넓혀 보지 않는다)
+    _XPE_TALK = re.compile(r"대화|돌아가|돌아와|말을 걸|이야기|만나|보고하|전해|가져가|데려|보호|기다")
     _XPE_SENT = re.compile(r"(?<=[.!?])\s+")
+    _XPE_INTERNAL = re.compile(r"credit|\[dnt\]|marker", re.I)      # 서버 내부 표식 NPC(처치 크레딧, 표식)
 
     def _xpe_is_kill(self, texts: list, name: str | None) -> bool:
-        """목표 문장으로 이 NPC 가 처치 대상인지. 목표 문장이 없으면 판단하지 못하므로 처치 대상으로 둔다."""
+        """목표 문장으로 이 NPC 가 처치 대상인지. 목표 문장이 없으면 판단하지 못하므로 처치 대상으로 둔다.
+        1) 이름이 든 문장(없으면 전체)에 처치 동사가 있으면 처치 대상.
+        2) 없을 때 이름이 든 문장에 대화·보고·호위 낱말이 없으면 목표 전체 문장의 처치 동사로 판단한다."""
+        if name and self._XPE_INTERNAL.search(name):
+            return False
         if not texts:
             return True
-        sents = [x for t in texts for x in self._XPE_SENT.split(t)]
+        sents = [x for t in texts for x in self._XPE_SENT.split(t) if x.strip()]
         mine = [x for x in sents if name and name in x] or sents
-        return any(self._XPE_KILL.search(x) for x in mine)
+        if any(self._XPE_KILL.search(x) for x in mine):
+            return True
+        if any(self._XPE_TALK.search(x) for x in mine):
+            return False
+        return any(self._XPE_KILL.search(x) for x in sents)
 
     def _xpe_count(self, texts: list, name: str | None) -> int | None:
         """목표 문장에서 '이름 N마리' / '이름 N개' 의 N. 없으면 None."""
