@@ -65,7 +65,7 @@ Anything Wask could not confirm is reported as unconfirmed.</p>
     <div class="chips"><span class="chip">Audience <b>WoW Forever players</b></span><span class="chip">Form <b>Personal local app</b></span><span class="chip">Repository <a href="https://github.com/whyjp/wow-ask" rel="noopener">GitHub</a></span><span class="chip">License <b>GPL-3.0</b></span><span class="chip">Version <b>0.0.1</b></span><span class="chip">Language <b>Korean (English support in preparation)</b></span><span class="chip">For developers <a href="https://github.com/whyjp/wow-ask/blob/main/docs/index.md" rel="noopener">Docs index (GitHub)</a></span></div>
     <div class="btnrow"><a class="btn" href="#start">Start installing</a><a class="btn btn-ghost" href="#first">See the first question</a></div>
   </div>
-  <figure><div class="frame"><img src="../img/hero-answer.png" width="1363" height="948" alt="The Wask answer view. At the upper right is my question bubble (a blue box reading Quests to do at your current location), and the Wask answer bubble lists quests in progress and newly available quests as yellow quest links, with the NPCs who give them as orange links. Below the bubble are a line reading confidence moderate, local DB and saved information, 30 seconds, ID 4K75N8-001, and a row of icon buttons."></div>
+  <figure><div class="frame"><img src="../img/hero-answer.png" width="1374" height="828" alt="The Wask answer view. At the upper right is my question bubble (a blue box reading Quests to do at your current location), and the Wask answer bubble lists quests in progress as yellow quest links, with the NPCs who give them as orange links, followed by quests you can accept now, quests not yet available and a suggested order. Below the bubble are a line reading confidence moderate, local DB and saved quest information, 26 seconds, ID 4KM7DD-003, and a row of icon buttons."></div>
   <figcaption>Real in-game screen (cropped to the answer view) · the answer to the question about quests to do at your current location.<br>
 Below the bubble are the confidence, sources, elapsed time and query ID.</figcaption></figure>
 </header>
@@ -295,14 +295,20 @@ As it proceeds, finished steps get a check mark (analyzing the question, queryin
 You can stop it with <b>취소</b> (Cancel) below.</figcaption>
   </figure>
   <h3 class="h" id="quest-picker">Putting a quest name into a question</h3>
-  <p>The <b>quest</b> button to the left of the input box picks a quest from your current quest log and puts it into the question.<br>
-The name goes in exactly as written, so it is easier for Wask to tell which quest you mean.</p>
+  <p>The <b>quest</b> button to the left of the input box picks a quest you are currently on and puts it into the question.<br>
+The quest goes in as a quest link, and the question carries the name exactly as the quest log shows it, so Wask can tell precisely which quest you mean.</p>
   <ul>
-    <li>Pressing the <b>quest</b> button opens a list grouped by the zones of your quest log.<br>
-The zone you are in comes first in yellow with <code>· 현재 지역</code> (current zone) next to it.</li>
-    <li>Pressing a quest name puts the name at the cursor in the input box.<br>
+    <li>Pressing the <b>quest</b> button opens a list of your quests in progress.<br>
+It is grouped by the zones of your quest log, and the zone you are in comes first in yellow with <code>· 현재 지역</code> (current zone) next to it.</li>
+    <li>Each quest line starts with the quest level, as in <code>[28]</code>, and the line text is colored by difficulty relative to your level.<br>
+The colors are gray, green, yellow, orange and red: quests below your level are gray or green, similar ones are yellow, and higher ones are orange or red.<br>
+A finished quest gets <code>(완료)</code> (done) at the end of its line.</li>
+    <li>Pressing a quest line puts that quest at the cursor in the input box as one quest link in its difficulty color.<br>
 Spaces are added before and after it when needed, and the text you already typed stays.<br>
-It does not send anything, so keep writing your question and press <b>send</b>.</li>
+It does not send anything automatically, so keep writing your question and press <b>send</b>.</li>
+    <li>A link alone is enough to send as a question.<br>
+When it is sent, the link turns into the quest name as plain text, and my question bubble shows only the name.<br>
+In the input box, deleting one character of a link with backspace deletes the whole link <span class="tag t-unk">unverified</span>.</li>
     <li>If there are many quests, scroll with the mouse wheel (<code>휠로 넘기기</code>, "scroll with the wheel", is shown at the upper right of the list).<br>
 Zones you have collapsed in the quest log are not listed, and when there are any, <code>접힌 지역이 있습니다. 퀘스트 일지에서 펼치면 더 보입니다</code> (there are collapsed zones; expand them in the quest log to see more) appears at the bottom.</li>
     <li>To close the list, click outside it, press the <b>quest</b> button again, or press ESC.<br>
@@ -316,29 +322,32 @@ The 4 above are the suggested-question buttons.</figcaption>
   </figure>
   <div class="shots">
   <figure class="shot u narrow" id="ph-qp2">
-    <img src="../img/user/23-quest-picker-popup.png" loading="lazy" width="465" height="1101" alt="Only the quest picker list, cropped. The title reads 진행 중 퀘스트 28개 (28 quests in progress) with 휠로 넘기기 (scroll with the wheel) at the right, 그늘숲 · 현재 지역 (the current zone) is first in yellow, and per-zone quest lines follow for zones such as 스톰윈드, 놈리건, 달라란, 돌발톱 산맥, 서부 몰락지대, 아라시 분지 and 저습지 (zone names as the Korean client shows them). The 숲 속의 늑대인간 line is highlighted and a note at the bottom says there are collapsed zones.">
+    <img src="../img/user/23-quest-picker-popup.png" loading="lazy" width="443" height="1035" alt="Only the quest picker list, cropped. The title reads 진행 중 퀘스트 28개 (28 quests in progress) with 휠로 넘기기 (scroll with the wheel) at the right, 그늘숲 · 현재 지역 (the current zone) is first in yellow, and per-zone quest lines follow for zones such as 놈리건, 달라란, 돌발톱 산맥, 발굴 현장: 저습지, 서부 몰락지대, 스톰윈드, 아라시 분지 and 저습지 (zone names as the Korean client shows them). Each quest line has its level in front, as in [28], and is colored gray, green, yellow, orange or red. A note at the bottom says there are collapsed zones.">
     <figcaption><b>The quest picker list.</b> The title shows the number of quests in progress (<code>진행 중 퀘스트 28개</code>, 28 quests in progress), and the current zone is shown first in yellow.<br>
-Zone names are dimmed, the indented lines below them are the quests, and the line under the mouse is highlighted.<br>
+Zone names are dimmed, and the indented lines below them are the quests.<br>
+Each line has its level in front (<code>[28]</code>) and is colored gray, green, yellow, orange or red by difficulty.<br>
 The <code>접힌 지역이 있습니다</code> (there are collapsed zones) note at the bottom appears only when there are collapsed zones.</figcaption>
   </figure>
   <figure class="shot u narrow" id="ph-qp3">
-    <img src="../img/user/25-quest-picker-inserted.png" loading="lazy" width="285" height="72" alt="Part of the input row. 숲 속의 늑대인간 is in the input box to the right of the quest button.">
-    <figcaption><b>The input box with the name in it.</b> The quest name picked from the list goes into the input box.<br>
-Keep writing your question and press <b>send</b>.</figcaption>
+    <img src="../img/user/25-quest-picker-inserted.png" loading="lazy" width="285" height="72" alt="Part of the input row. The yellow quest link [숲 속의 늑대인간] is in the input box to the right of the quest button.">
+    <figcaption><b>The input box with the link in it.</b> The quest picked from the list goes into the input box as one yellow quest link.<br>
+Keep writing your question and press <b>send</b>, or send the link alone.</figcaption>
   </figure>
   </div>
   <figure class="shot u" id="ph-qp4">
-    <img src="../img/user/26-quest-picker-answer.png" loading="lazy" width="1348" height="630" alt="A question asked with a quest name put in, and its answer. The question reads 숲 속의 늑대인간 는 어디서 하고 어떤 보상과 몹이 있나요 ? (where do I do 숲 속의 늑대인간, and what rewards and mobs does it have?), and the answer has in progress 0/6, hunting spot, hunting targets, rewards, turn-in location and chain entries, with a line below it reading confidence moderate, sources, 22 seconds, ID 4K75N8-002.">
-    <figcaption><b>The answer to a question with a name put in.</b> This is the answer to a question written after the chosen name.<br>
-It is divided into <code>[사냥 장소]</code> (hunting spot), <code>[사냥 대상]</code> (hunting targets), <code>[보상]</code> (rewards), <code>[완료 위치]</code> (turn-in location) and <code>[연계]</code> (chain), and the bottom line reads <code>신뢰도 보통 · 게임 클라이언트, 로컬 DB, wowf.io · 22초 · ID 4K75N8-002</code> (confidence moderate, game client, local DB, wowf.io, 22 seconds).<br>
-The answer itself notes that the rewards are based on community data (wowf.io) and not yet confirmed in the Forever client.</figcaption>
+    <img src="../img/user/26-quest-picker-answer.png" loading="lazy" width="1374" height="500" alt="A question sent as only a quest link, and its answer. The question bubble at the upper right reads only 숲 속의 늑대인간, and the Wask answer explains that this quest is in progress with objective 0/6, then gives the remaining objective, turn-in location, current location and next step (the first step of a quest chain), with a line below it reading confidence moderate, local DB, saved player info, 11 seconds, ID 4KM7DD-002.">
+    <figcaption><b>The answer to a question that was only a link.</b><br>
+Although only the quest name was sent, the answer is built around that quest.<br>
+After the progress (<code>0/6</code>) come <code>[남은 목표]</code> (remaining objective), <code>[완료 위치]</code> (turn-in location), <code>[현재 위치]</code> (current location) and <code>[다음 단계]</code> (next step), and the next step says this quest is the first step of a quest chain and names the quest that follows after completing it.<br>
+The bottom line reads <code>신뢰도 보통 · 로컬 DB, 저장된 플레이어 정보 · 11초 · ID 4KM7DD-002</code> (confidence moderate, local DB, saved player info, 11 seconds).</figcaption>
   </figure>
-  <p class="note">The input box takes up to 200 characters, so if a name would push it over, the name is not put in and a notice appears in the status line.<br>
+  <p class="note">The input box takes up to 200 characters, and a link counts as the number of characters in its name.<br>
+If a quest would push it over, it is not put in and a notice appears in the status line.<br>
 The log is read only when you open the list, and opening the list sends nothing to the service.<br>
-The name you pick goes along with the question only when you press <b>send</b>.<br>
+The quest you pick goes along with the question only when you press <b>send</b>.<br>
 If the list does not appear, quit the game completely and start it again (an update that adds a new file is not picked up by <code>/reload</code> alone).<br>
-That the list opens and the name goes into the input box was confirmed in the game.<br>
-That the cursor lands after the name and the notice when the 200 characters are exceeded were confirmed only in tests and not in the game <span class="tag t-unk">unverified</span>.</p>
+That the list opens, that the quest link goes into the input box and that a question sent as only a link gets an answer were confirmed in the game.<br>
+That the cursor lands after the link, that backspace deletes a whole link and the notice when the 200 characters are exceeded were confirmed only in tests and not in the game <span class="tag t-unk">unverified</span>.</p>
 </section>
 
 <section id="read">
@@ -623,7 +632,7 @@ The screen is shown below.</td></tr>
 Each entry has a title, the time it was last used (<code>방금</code>, <code>4분 전</code>) and a <b>delete</b> button, and the conversation you are viewing is highlighted.</figcaption>
   </figure>
   <figure class="shot u" id="ph-10">
-    <img src="../img/user/10-ghost-mode.png" loading="lazy" width="1644" height="1064" alt="The screen with transparent mode on. Only the title bar and the current conversation remain, semi-transparent, so the game behind shows through, and the title bar button has changed to turn off transparency. The conversation list and the input row are not shown.">
+    <img src="../img/user/10-ghost-mode.png" loading="lazy" width="1644" height="860" alt="The screen with transparent mode on. Only the title bar and the current conversation remain, semi-transparent, so the game behind shows through, and the title bar button has changed to turn off transparency. The conversation list and the input row are not shown.">
     <figcaption><b>Transparent mode.</b> The title bar and the current conversation remain, semi-transparent, so the game behind shows through, and the conversation list and the input row are hidden.<br>
 Clicks on the window body go through to the game behind.<br>
 To turn it off, press the <b>turn off transparency</b> button in the title bar (or <code>/wask 투명</code>).<br>
