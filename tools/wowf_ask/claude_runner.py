@@ -30,11 +30,15 @@ except ImportError:  # pragma: no cover
     from . import categories
     from . import persona as persona_mod
 
-try:  # wowlocal 결과 수집기(autolink.py). 없으면 수집하지 않는다
-    from autolink import harvest_local as _harvest_local
+REFS_LIMIT = 16   # 애드온 A.REF_MAX(dev/WowfAsk/Chat/Refs.lua)와 같다
+try:  # wowlocal 결과 수집기·refs 상한 처리(autolink.py). 없으면 수집하지 않는다
+    from autolink import harvest_local as _harvest_local, fit_refs
 except ImportError:  # pragma: no cover
     def _harvest_local(body, store):
         return None
+
+    def fit_refs(lines, order, ents, limit):
+        return lines, order
 
 MODEL = "haiku"
 # wowdb.wiki 는 https://azeroth.wiki/api/mcp 로 영구 이동(308)돼 있다(2026-12-02 확인, serverInfo wowdb-mcp 0.2.1).
@@ -1510,15 +1514,17 @@ def finalize_refs(res: dict, meta: dict | None = None, ko: dict | None = None, r
         t = dedupe_refs(re.sub(r"[ \t]{2,}", " ", _tidy_drops(TOKEN_RE.sub(make_sub(used_lines), ln))).strip())   # 이름 토큰이 같은 ID 로 풀려 생긴 중복도 정리
         if t and not is_empty_item(t):      # 토큰이 지워져 표지만 남은 항목('· ')은 버린다
             lines.append(t)
+    for key, name in (ko or {}).items():
+        if key in ents and isinstance(name, str) and name:
+            ents[key]["ko"] = clean_name(name, 60)
+    if len(used_lines) > REFS_LIMIT:     # 애드온은 refs 를 REFS_LIMIT 개까지만 받는다: 넘친 토큰은 refs 없는 토큰이 아니라 평문 이름으로
+        lines, used_lines = fit_refs(lines, used_lines, ents, REFS_LIMIT)
     res["lines"] = lines
     if res.get("report"):
         def rep_fn(text):
             return re.sub(r"[ \t]{2,}", " ", _tidy_drops(TOKEN_RE.sub(make_sub([]), text))).strip()
         res["report"] = _map_strings(res["report"], rep_fn)
-    for key, name in (ko or {}).items():
-        if key in ents and isinstance(name, str) and name:
-            ents[key]["ko"] = clean_name(name, 60)
-    res["refs"] = [{a: b for a, b in ents[k].items() if a not in ("ip", "hp")} for k in used_lines[:16]]
+    res["refs"] = [{a: b for a, b in ents[k].items() if a not in ("ip", "hp")} for k in used_lines[:REFS_LIMIT]]
     res["entities_used"] = {k: ents[k] for k in used_all[:24]}
     res.pop("entities", None)
     return res

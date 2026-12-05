@@ -99,7 +99,121 @@ class LinkTest(unittest.TestCase):
         out = self.apply([" ".join(f"퀘스트제목{i:02d}" for i in range(20))], log=log, ents={})
         self.assertEqual(len(out["refs"]), 16)
         self.assertEqual(out["refs"][0]["id"], 1000)
-        self.assertEqual(out["lines"][0].count("{q:"), 20)                  # 본문은 모두 토큰
+        self.assertEqual(out["lines"][0].count("{q:"), 16)                  # refs 가 있는 토큰만 남는다
+        self.assertTrue(out["lines"][0].endswith("퀘스트제목16 퀘스트제목17 퀘스트제목18 퀘스트제목19"))   # 넘친 것은 평문 이름
+
+
+class RefsOverflowTest(unittest.TestCase):
+    """애드온은 refs 를 16개까지만 받는다(A.REF_MAX). 넘친 토큰은 refs 가 없어 이름이 비므로 평문 이름으로 바꾼다."""
+
+    @staticmethod
+    def run22(extra_map=True):
+        ents = {}
+        toks = []
+        for i in range(8):
+            ents[f"q:{i}"] = {"k": "q", "id": i, "ko": f"퀘스트{i}"}
+            toks.append(f"{{q:{i}}}")
+        for i in range(8):
+            ents[f"g:{i}"] = {"k": "g", "id": i, "ko": f"엔피씨{i}"}
+            toks.append(f"{{g:{i}}}")
+        for i in range(4):
+            ents[f"i:{i}"] = {"k": "i", "id": i, "ko": f"아이템{i}"}
+            toks.append(f"{{i:{i}}}")
+        lines = ["{m:스톰윈드@10.0,20.0} 근처 " + " ".join(toks[:11]), " ".join(toks[11:]) + " 끝"]
+        if not extra_map:
+            lines[0] = lines[0].replace("{m:스톰윈드@10.0,20.0} 근처 ", "")
+        res = {"ok": True, "lines": lines, "refs": [], "entities_used": ents}
+        return al.apply(res, [], {}, limit=16, map_index={})
+
+    def test_gqi_first_overflow_plain(self):
+        out = self.run22()
+        keys = [f"{r['k']}:{r.get('id', r.get('n'))}" for r in out["refs"]]
+        self.assertEqual(len(out["refs"]), 16)
+        self.assertFalse(any(r["k"] == "m" for r in out["refs"]))             # g/q/i 가 지도 지점보다 먼저
+        text = " ".join(out["lines"])
+        self.assertIn("{m:스톰윈드@10.0,20.0} 근처", text)                      # 넘친 지도 토큰은 그대로(애드온이 아이콘과 이름만 그린다)
+        for r in out["refs"]:
+            self.assertIn("{%s:%s}" % (r["k"], r["id"]), text)
+        # 화면에 남은 토큰은 모두 refs 가 있다
+        import re
+        for m in re.finditer(r"\{([gqis]):(\d+)\}", text):
+            self.assertIn((m.group(1), int(m.group(2))), {(r["k"], r["id"]) for r in out["refs"]}, keys)
+        self.assertIn("아이템3", text)                                         # 뒤쪽 g/q/i: 넘치면 이름으로
+
+    def test_finalize_refs_also_limits(self):
+        """finalize_refs 만 거치는 경로(먼저 쓰는 답)도 같은 규칙: 넘친 토큰은 평문, 상한 이하는 그대로."""
+        import claude_runner as cr
+        ents = {f"q:{i}": {"k": "q", "id": i, "ko": f"퀘스트{i}"} for i in range(20)}
+        line = " ".join("{q:%d}" % i for i in range(20))
+        r = cr.finalize_refs({"lines": [line], "entities": dict(ents)})
+        self.assertEqual(len(r["refs"]), 16)
+        self.assertEqual(r["lines"][0].count("{q:"), 16)
+        self.assertTrue(r["lines"][0].endswith("퀘스트16 퀘스트17 퀘스트18 퀘스트19"))
+        small = " ".join("{q:%d}" % i for i in range(16))
+        r = cr.finalize_refs({"lines": [small], "entities": dict(ents)})
+        self.assertEqual((len(r["refs"]), r["lines"][0]), (16, small))
+
+    def test_under_limit_unchanged(self):
+        res = {"ok": True, "lines": ["{q:1}과 {g:2}와 {m:스톰윈드@10.0,20.0}"], "refs": [],
+               "entities_used": {"q:1": {"k": "q", "id": 1, "ko": "가"}, "g:2": {"k": "g", "id": 2, "ko": "나"}}}
+        out = al.apply(res, [], {}, limit=16, map_index={})
+        self.assertEqual(out["lines"], ["{q:1}과 {g:2}와 {m:스톰윈드@10.0,20.0}"])
+        self.assertEqual([r["k"] for r in out["refs"]], ["q", "g", "m"])
+
+    def test_map_gets_leftover_slots(self):
+        out = self.run22()
+        # 22종 중 g/q/i 가 20개라 지도 칸은 없다. g/q/i 가 16개 미만이면 지도가 남은 칸을 쓴다
+        lines = ["{m:스톰윈드@10.0,20.0} " + " ".join("{q:%d}" % i for i in range(15)) + " {m:엘윈 숲@30.0,40.0}"]
+        ents = {f"q:{i}": {"k": "q", "id": i, "ko": f"퀘스트{i}"} for i in range(15)}
+        out = al.apply({"ok": True, "lines": lines, "refs": [], "entities_used": ents}, [], {}, limit=16, map_index={})
+        self.assertEqual(len(out["refs"]), 16)
+        self.assertEqual([r["k"] for r in out["refs"]].count("m"), 1)
+        self.assertEqual(out["lines"][0].count("{m:"), 2)                       # refs 없는 지도 토큰은 그대로 남는다
+
+
+class LongestNameWinsTest(unittest.TestCase):
+    """더 긴 아이템 이름 안의 짧은 이름(기술 '검은 전투군마')이 먼저 링크되어 '{s:22717} 마구'가 되지 않는다(질의 DY3Q7K-001)."""
+    ITEM = {"k": "i", "id": 18241, "ko": "검은 전투군마 마구", "n": "Black War Steed Bridle"}
+    SPELL = {"k": "s", "id": 22717, "ko": "검은 전투군마", "n": "Black War Steed"}
+
+    def lookup(self, ph):
+        out = []
+        if "검은 전투군마 마구" in ph:
+            out.append(("검은 전투군마 마구", "i:18241", dict(self.ITEM)))
+        if "검은 전투군마" in ph:
+            out.append(("검은 전투군마", "s:22717", dict(self.SPELL)))
+        return out
+
+    def test_phrases_reach_item_with_glued_tail(self):
+        ln = ["판매 NPC는입니다. 검은 전투군마 마구는이며 가격은 100골드입니다."]
+        self.assertNotIn("검은 전투군마 마구", al.phrases(ln))                  # 기본 구절은 그대로
+        self.assertIn("검은 전투군마 마구", al.phrases(ln, glued=True))
+        seen = []
+        al.apply({"ok": True, "lines": ln, "refs": []}, [], {}, local_lookup=lambda ph: seen.append(set(ph)) or ())
+        self.assertIn("검은 전투군마 마구", seen[0])
+
+    def test_glued_phrases_do_not_crowd_out_base(self):
+        """기본 구절이 이미 400개 이상이면 보조 구절을 더하지 않는다(조회기가 앞에서부터 400개만 본다)."""
+        words = [f"가{chr(0xAC00 + i)}{chr(0xAC00 + j)}나다라" for i in range(20) for j in range(0, 20)]
+        ln = [" ".join(words)]
+        base = al.phrases(ln)
+        self.assertGreater(len(base), 400)
+        seen = []
+        al.apply({"ok": True, "lines": ln, "refs": []}, [], {}, local_lookup=lambda ph: seen.append(set(ph)) or ())
+        self.assertEqual(seen[0], base)
+
+    def test_item_wins_over_spell(self):
+        res = {"ok": True, "lines": ["검은 전투군마 마구는이며 가격은 100골드입니다.", "검은 전투군마를 탑니다."], "refs": []}
+        out = al.apply(res, [], {}, limit=16, local_lookup=self.lookup)
+        self.assertEqual(out["lines"], ["{i:18241}는이며 가격은 100골드입니다.", "{s:22717}를 탑니다."])
+
+    def test_fuzzy_skips_inside_longer_name(self):
+        ents = {"g:5": {"k": "g", "id": 5, "ko": "검은 전투군바"}}      # 한 글자 차이 NPC
+        cands = al.build_candidates(entities={"i:18241": dict(self.ITEM)})
+        t, added = al.link_fuzzy("검은 전투군마 마구를 샀다", ents, protect=cands)
+        self.assertEqual((t, added), ("검은 전투군마 마구를 샀다", []))
+        t, added = al.link_fuzzy("검은 전투군마를 샀다", ents, protect=cands)       # 긴 이름 밖이면 기존대로 보정
+        self.assertEqual((t, added), ("{g:5}를 샀다", ["g:5"]))
 
 
 class EnglishAndHarvestTest(unittest.TestCase):
@@ -554,8 +668,8 @@ class KindlessRowsTest(unittest.TestCase):
                        "starters": [{"kind": "npc", "id": 7, "name_ko": "NPC"}]})
         self.assertEqual(sorted(st), ["g:7", "q:1"])
 
-    def test_autolink_no_duplicate_with_tokens(self):
-        """수집한 엔티티가 늘어도 자동 링크가 이미 토큰인 줄을 다시 바꾸지 않는다(토큰은 그대로, 같은 토큰이 두 번 생기지 않음)."""
+    def test_autolink_leaves_existing_token_lines_alone(self):
+        """수집한 엔티티가 늘어도 이름이 따로 없는 토큰 줄은 자동 링크가 건드리지 않는다. (평문 이름 + 같은 ID 토큰이 이어진 줄은 이 시험 대상이 아니다: 기존 동작, 보고서 참고)"""
         st = kindless(CATALOG_MOUNT)
         res = {"ok": True, "lines": ["판매 NPC는 {g:12783}입니다."], "refs": [{"k": "g", "id": 12783, "ko": "부관 칼터"}],
                "entities": st}

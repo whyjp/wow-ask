@@ -26,6 +26,7 @@ _HANGUL = re.compile(r"[가-힣]")
 _PAIRS = {"'": "'", '"': '"', "‘": "’", "“": "”", "「": "」"}
 _KIND = {"quest": "q", "npc": "g", "item": "i", "spell": "s"}
 REFS_MAX = 16
+LOOKUP_PHRASES_MAX = 400      # localdb.lookup_phrases 가 한 번에 보는 구절 수
 
 
 # ---------------------------------------------------------------- wowlocal 결과 수집
@@ -347,8 +348,9 @@ def _rkey(r: dict) -> str | None:
     return f"{r['k']}:{r.get('id')}" if r.get("id") is not None else None
 
 
-def phrases(lines) -> set:
-    """한글 단어 1~4개 연속 구절(마지막 단어의 조사 1~2자 뗀 형태 포함). 로컬 사전 조회용."""
+def phrases(lines, glued: bool = False) -> set:
+    """한글 단어 1~4개 연속 구절(마지막 단어의 조사 1~2자 뗀 형태 포함). 로컬 사전 조회용.
+    glued=True 면 마지막 단어의 꼬리 3자를 뗀 형태만 돌려준다(토큰이 지워져 '마구는이며'처럼 붙은 경우의 보조 구절)."""
     out = set()
     for ln in lines or ():
         plain = TOKEN_RE.sub(" ", ln if isinstance(ln, str) else "")
@@ -359,9 +361,10 @@ def phrases(lines) -> set:
                     if i + n > len(words):
                         break
                     ph = " ".join(words[i:i + n])
-                    out.add(ph)
                     last = words[i + n - 1]
-                    for cut in (1, 2):
+                    if not glued:
+                        out.add(ph)
+                    for cut in ((3,) if glued else (1, 2)):
                         if len(last) > cut + 1:
                             out.add(" ".join(words[i:i + n - 1] + [last[:-cut]]))
     return out
@@ -397,9 +400,10 @@ def english_phrases(lines) -> set:
     return out
 
 
-def link_fuzzy(text: str, entities: dict | None) -> tuple[str, list]:
+def link_fuzzy(text: str, entities: dict | None, protect=()) -> tuple[str, list]:
     """이번 질의 도구 결과의 NPC 이름(한글 4자 이상)과 한 글자만 다른 구절을 그 NPC 토큰으로 바꾼다(모델 철자 오류 보정).
-    한 구절이 둘 이상의 NPC 와 한 글자 차이로 맞으면 건드리지 않는다. 뒤에 조사가 붙어도 이름 길이만큼만 비교한다."""
+    한 구절이 둘 이상의 NPC 와 한 글자 차이로 맞으면 건드리지 않는다. 뒤에 조사가 붙어도 이름 길이만큼만 비교한다.
+    protect: 더 긴 후보 이름(아이템·기술 등). 그 이름 안에 든 구절은 철자 오류 보정 대상이 아니다(최장 일치 우선)."""
     names: dict = {}
     for key, e in (entities or {}).items():
         if isinstance(e, dict) and e.get("k") == "g" and isinstance(e.get("ko"), str):
@@ -415,9 +419,14 @@ def link_fuzzy(text: str, entities: dict | None) -> tuple[str, list]:
         pats.append("(?:" + "|".join(alts) + ")")
     pat = re.compile("(?<![가-힣])(?:" + "|".join(pats) + ")")
     added = []
+    prot = re.compile("|".join(re.escape(n) for n in sorted({p for p in protect if isinstance(p, str) and len(p) >= 2},
+                                                           key=len, reverse=True))) if protect else None
+    spans: list = []
 
     def sub(m):
         w = m.group(0)
+        if any(a <= m.start() and m.end() <= b for a, b in spans):
+            return w
         hits = [ko for ko in names if len(ko) == len(w) and ko != w
                 and sum(1 for a, b in zip(ko, w) if a != b) == 1]
         if len(hits) != 1 or w in names:
@@ -428,6 +437,7 @@ def link_fuzzy(text: str, entities: dict | None) -> tuple[str, list]:
     out, pos = [], 0
     for m in list(TOKEN_RE.finditer(text)) + [None]:
         seg = text[pos:(m.start() if m else len(text))]
+        spans[:] = [b.span() for b in prot.finditer(seg)] if prot else []
         out.append(pat.sub(sub, seg))
         if m:
             out.append(m.group(0))
@@ -456,6 +466,27 @@ def link_english(text: str, en_cands: dict) -> tuple[str, list]:
     return "".join(out), added
 
 
+def fit_refs(lines: list, order: list, ents: dict, limit: int):
+    """refs 상한(limit)을 넘는 토큰 처리. 퀘스트·NPC·아이템·기술(g/q/i/s)을 지도 지점(m)보다 먼저, 각각 줄 등장 순으로 limit 개까지 남기고,
+    남은 자리를 m 에 준다. 넘친 g/q/i/s 토큰은 refs 가 없어 화면에서 이름이 비므로 평문 이름(한글 이름, 없으면 영어 이름)으로 바꾼다.
+    넘친 m 토큰은 그대로 둔다(애드온이 refs 가 없으면 아이콘과 이름만 그린다: Chat/Refs.lua renderMapToken).
+    이름을 모르는 토큰도 그대로 둔다. 반환: (새 lines, refs 에 넣을 key 순서)."""
+    first = [k for k in order if not k.startswith("m:")][:limit]
+    keep = set(first) | set([k for k in order if k.startswith("m:")][:max(0, limit - len(first))])
+    plain = {}
+    for k in order:
+        if k in keep or k.startswith("m:"):
+            continue
+        name = ((ents.get(k) or {}).get("ko") or (ents.get(k) or {}).get("n") or "").strip()
+        if name:
+            plain[k] = name
+
+    def sub(m):
+        return plain.get(f"{m.group(1)}:{m.group(2).strip()}", m.group(0))
+    lines = [TOKEN_RE.sub(sub, ln) if isinstance(ln, str) else ln for ln in lines]
+    return lines, [k for k in order if k in keep]
+
+
 def apply(res: dict, log_quests=(), entities: dict | None = None, limit: int = REFS_MAX,
           map_index: dict | None = None, cur_map=None, gear=(), bags=(), local_lookup=None, chain=(),
           en_lookup=None, cur_zone=None, npc_lookup=None) -> dict:
@@ -468,7 +499,10 @@ def apply(res: dict, log_quests=(), entities: dict | None = None, limit: int = R
     local = ()
     if local_lookup is not None:
         try:
-            local = local_lookup(phrases(lines)) or ()
+            ph = phrases(lines)
+            if len(ph) < LOOKUP_PHRASES_MAX:   # 보조 구절은 기본 구절을 밀어내지 않는 범위에서만(조회기는 400개를 넘으면 앞에서부터 자른다)
+                ph |= set(sorted(phrases(lines, glued=True) - ph)[:LOOKUP_PHRASES_MAX - len(ph)])
+            local = local_lookup(ph) or ()
         except Exception:
             local = ()
     cands = build_candidates(log_quests, entities, gear, bags, local, chain)
@@ -489,7 +523,7 @@ def apply(res: dict, log_quests=(), entities: dict | None = None, limit: int = R
     if entities:
         new = []
         for ln in lines:
-            t, a = link_fuzzy(ln, entities)
+            t, a = link_fuzzy(ln, entities, protect=cands)
             new.append(t)
             for k in a:
                 used.setdefault(k, dict(entities[k]))
@@ -531,7 +565,6 @@ def apply(res: dict, log_quests=(), entities: dict | None = None, limit: int = R
                     e = _parse_map_token(m.group(2), map_index)
                     if e:
                         used[key] = e
-    res["lines"] = lines
     res["entities_used"] = used
     order = []
     for ln in lines:
@@ -539,6 +572,9 @@ def apply(res: dict, log_quests=(), entities: dict | None = None, limit: int = R
             key = f"{m.group(1)}:{m.group(2).strip()}"
             if key not in order and (key in old or key in used):
                 order.append(key)
+    if len(order) > limit:     # 애드온이 받는 refs 는 limit(A.REF_MAX=16)개까지: 넘치는 토큰은 refs 없는 토큰이 아니라 평문 이름으로
+        lines, order = fit_refs(lines, order, {k: (old.get(k) or used[k]) for k in order}, limit)
+    res["lines"] = lines
     res["refs"] = [dict(old.get(k) or used[k]) for k in order][:limit]
     enrich_npc_refs(res, npc_lookup)
     return res
