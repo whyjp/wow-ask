@@ -48,6 +48,7 @@ CSS_URL_RE = re.compile(r"url\(\s*(['\"]?)(.*?)\1\s*\)", re.I | re.S)
 CSS_IMPORT_RE = re.compile(r"@import\s+(?:url\(\s*)?(['\"]?)([^'\")\s;]+)\1", re.I)
 NETWORK_RE = re.compile(r"\b(fetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket\s*\(|EventSource\s*\(|import\s*\()")
 NON_LOADING_RELS = {"canonical", "alternate", "author", "license", "me", "help", "next", "prev"}   # 이동·메타 링크라 자원을 읽어 오지 않는다
+BACKGROUND_TAGS = {"body", "table", "td", "th", "tr"}
 URL_ATTRS = {"script": ["src"], "img": ["src"], "source": ["src"], "iframe": ["src"], "audio": ["src"],
              "video": ["src", "poster"], "embed": ["src"], "track": ["src"], "object": ["data"]}
 
@@ -83,15 +84,28 @@ class PageScan(HTMLParser):
             key = a.get("name") or a.get("property")
             if key:
                 self.meta[key] = a.get("content", "")
+            if a.get("http-equiv", "").lower() == "refresh":   # 자동 이동: 외부 주소로 보내는 우회
+                m = re.search(r"url\s*=\s*['\"]?([^'\";]+)", a.get("content", ""), re.I)
+                self.loads.append(("meta", "refresh", m.group(1).strip() if m else a.get("content", "")))
         elif tag == "link":
             rel = set(a.get("rel", "").lower().split())
             href = a.get("href", "")
             self.rels.append((rel, href))
-            if href and not (rel & NON_LOADING_RELS):
+            # rel 토큰이 하나라도 자원을 읽어 오는 종류(stylesheet, icon, preload 등)이거나 rel 이 없으면 읽어 오는 링크로 본다
+            if href and (not rel or not rel <= NON_LOADING_RELS):
                 self.loads.append(("link", "href", href))
         elif tag == "a":
             if a.get("href"):
                 self.links.append(a["href"])
+            for u in a.get("ping", "").split():
+                self.loads.append(("a", "ping", u))
+        elif tag == "area" and a.get("ping"):
+            for u in a["ping"].split():
+                self.loads.append(("area", "ping", u))
+        elif tag == "input" and a.get("type", "").lower() == "image" and a.get("src"):
+            self.loads.append(("input", "src", a["src"]))
+        elif tag in BACKGROUND_TAGS and a.get("background"):
+            self.loads.append((tag, "background", a["background"]))
         elif tag in URL_ATTRS:
             for at in URL_ATTRS[tag]:
                 if a.get(at):
@@ -237,8 +251,12 @@ def read_text_file(p):
 
 
 # PNG 에 들어가도 되는 청크. tEXt, zTXt, iTXt, eXIf 같은 메타데이터 청크는 경로나 이메일을 숨길 수 있어 허용하지 않는다.
-PNG_ALLOWED_CHUNKS = {b"IHDR", b"PLTE", b"tRNS", b"IDAT", b"IEND", b"gAMA", b"cHRM", b"sRGB", b"pHYs", b"sBIT", b"bKGD", b"iCCP"}
-WEBP_BAD_CHUNKS = {b"EXIF", b"XMP ", b"ICCP"}
+PNG_ALLOWED_CHUNKS = {b"IHDR", b"PLTE", b"tRNS", b"IDAT", b"IEND", b"gAMA", b"cHRM", b"sRGB", b"pHYs", b"sBIT", b"bKGD"}
+# iCCP 는 압축된 프로필이라 안을 볼 수 없어 허용하지 않는다. 길이가 정해진 청크는 길이를 검사한다.
+PNG_FIXED_LEN = {b"IHDR": 13, b"gAMA": 4, b"cHRM": 32, b"sRGB": 1, b"pHYs": 9}
+MAX_TEXT_BYTES = 1024 * 1024   # 텍스트(HTML, CSS, JS, SVG)는 1MB 까지: 정규식 검사가 입력 길이에 이차로 늘 수 있어 상한을 둔다
+WEBP_ALLOWED_CHUNKS = {b"VP8 ", b"VP8L", b"VP8X", b"ALPH", b"ANIM", b"ANMF"}   # 대소문자 구분. EXIF, XMP, ICCP, 소문자 exif 등은 모두 거부
+WEBP_IMAGE_CHUNKS = {b"VP8 ", b"VP8L", b"ANMF"}
 SVG_BAD_TAGS = {"script", "foreignobject", "iframe", "embed", "object", "audio", "video"}
 
 
@@ -252,55 +270,88 @@ def scan_private(rel, label, data, errors):
 
 
 def check_png(rel, data, errors):
-    """서명, 청크 길이와 CRC, IHDR 로 시작, IEND 로 끝남(뒤에 붙은 데이터 금지), 허용 청크만, 메타 청크 안 개인정보."""
+    """서명, 청크 길이와 CRC, IHDR 하나로 시작, IEND 로 끝남(뒤 데이터 금지), 허용 청크만, 고정 길이 청크의 길이,
+    IDAT 를 이어 zlib 으로 풀어 끝까지 소비되는지(뒤에 붙은 데이터 금지), 메타 청크 안 개인정보."""
     if not data.startswith(PNG_MAGIC):
         errors.append(f"{rel}: PNG 가 아니다(매직 바이트 불일치)")
         return
-    i, first, ended = len(PNG_MAGIC), True, False
+    i, first, ended, idat, n_ihdr = len(PNG_MAGIC), True, False, [], 0
     while i + 12 <= len(data):
         n = struct.unpack(">I", data[i:i + 4])[0]
         ctype = data[i + 4:i + 8]
+        name = ctype.decode("latin-1")
         end = i + 12 + n
         if end > len(data):
             errors.append(f"{rel}: PNG 청크가 파일 끝에서 잘렸다")
             return
         body = data[i + 8:i + 8 + n]
         if zlib.crc32(ctype + body) & 0xFFFFFFFF != struct.unpack(">I", data[i + 8 + n:end])[0]:
-            errors.append(f"{rel}: PNG 청크 {ctype.decode('latin-1')} 의 CRC 가 맞지 않는다")
+            errors.append(f"{rel}: PNG 청크 {name} 의 CRC 가 맞지 않는다")
             return
         if first and ctype != b"IHDR":
             errors.append(f"{rel}: PNG 가 IHDR 로 시작하지 않는다")
             return
         first = False
+        if ctype == b"IHDR":
+            n_ihdr += 1
         if ctype not in PNG_ALLOWED_CHUNKS:
-            errors.append(f"{rel}: PNG 에 허용하지 않는 청크가 있다: {ctype.decode('latin-1')}(메타데이터 청크는 개인정보를 숨길 수 있다)")
-        elif ctype != b"IDAT":
-            scan_private(rel, f"PNG 청크 {ctype.decode('latin-1')}", body, errors)
+            errors.append(f"{rel}: PNG 에 허용하지 않는 청크가 있다: {name}(메타데이터와 압축 프로필 청크는 개인정보를 숨길 수 있다)")
+        elif ctype in PNG_FIXED_LEN and n != PNG_FIXED_LEN[ctype]:
+            errors.append(f"{rel}: PNG 청크 {name} 의 길이가 {PNG_FIXED_LEN[ctype]} 바이트가 아니다({n})")
+        if ctype == b"IDAT":
+            idat.append(body)
+        else:
+            scan_private(rel, f"PNG 청크 {name}", body, errors)
         i = end
         if ctype == b"IEND":
             ended = True
             break
+    if n_ihdr != 1:
+        errors.append(f"{rel}: PNG 의 IHDR 가 {n_ihdr}개다(하나여야 한다)")
     if not ended:
         errors.append(f"{rel}: PNG 가 IEND 로 끝나지 않는다")
     elif i != len(data):
         errors.append(f"{rel}: PNG 의 IEND 뒤에 {len(data) - i} 바이트가 더 붙어 있다")
+    if idat:
+        d = zlib.decompressobj()
+        try:
+            d.decompress(b"".join(idat), 1 << 28)
+            if d.unconsumed_tail:
+                errors.append(f"{rel}: PNG 의 IDAT 를 풀면 256MB 를 넘는다")
+            elif not d.eof:
+                errors.append(f"{rel}: PNG 의 IDAT zlib 스트림이 끝나지 않았다")
+            elif d.unused_data:
+                errors.append(f"{rel}: PNG 의 IDAT 압축 스트림 뒤에 {len(d.unused_data)} 바이트가 더 붙어 있다")
+        except zlib.error as e:
+            errors.append(f"{rel}: PNG 의 IDAT 를 zlib 으로 풀지 못했다({e})")
+    else:
+        errors.append(f"{rel}: PNG 에 IDAT 가 없다")
 
 
 def check_webp(rel, data, errors):
-    """RIFF 크기가 파일 크기와 같고, EXIF, XMP, ICCP 청크가 없고, 남는 데이터가 없다."""
+    """RIFF 크기가 파일 크기와 같고, 허용 청크(VP8, VP8L, VP8X, ALPH, ANIM, ANMF)만 있고, 이미지 청크가 하나 이상 있다."""
     if not (data[:4] == b"RIFF" and data[8:12] == b"WEBP"):
         errors.append(f"{rel}: WebP 가 아니다(매직 바이트 불일치)")
         return
     if struct.unpack("<I", data[4:8])[0] + 8 != len(data):
         errors.append(f"{rel}: WebP 의 RIFF 크기가 파일 크기와 다르다(뒤에 붙은 데이터가 있을 수 있다)")
         return
-    i = 12
-    while i + 8 <= len(data):
+    i, image = 12, 0
+    while i < len(data):
+        if i + 8 > len(data):
+            errors.append(f"{rel}: WebP 청크 머리가 잘렸다")
+            return
         ctype = data[i:i + 4]
         n = struct.unpack("<I", data[i + 4:i + 8])[0]
-        if ctype in WEBP_BAD_CHUNKS:
+        if i + 8 + n > len(data):
+            errors.append(f"{rel}: WebP 청크가 파일 끝에서 잘렸다")
+            return
+        if ctype not in WEBP_ALLOWED_CHUNKS:
             errors.append(f"{rel}: WebP 에 허용하지 않는 청크가 있다: {ctype.decode('latin-1').strip()}")
+        image += ctype in WEBP_IMAGE_CHUNKS
         i += 8 + n + (n & 1)
+    if not image:
+        errors.append(f"{rel}: WebP 에 이미지 청크(VP8, VP8L, ANMF)가 없다")
 
 
 def check_binary(rel, data, errors):
@@ -314,8 +365,14 @@ def check_binary(rel, data, errors):
         check_webp(rel, data, errors)
 
 
+def clean_url_text(v):
+    """URL 스킴 검사 전에 HTML 엔티티를 풀고 공백과 제어문자를 지운다(java&#9;script: 같은 우회)."""
+    t = html.unescape(v)
+    return "".join(ch for ch in t if ord(ch) > 32 and ord(ch) != 127).lower()
+
+
 def check_svg(rel, body, errors):
-    """루트가 svg 인 XML 이어야 하고, 스크립트, 이벤트 속성, 외부 참조, DOCTYPE 과 ENTITY 는 금지."""
+    """루트가 svg 인 XML 이어야 하고, 스크립트, 이벤트 속성, 외부 참조, @import, javascript:, DOCTYPE 과 ENTITY 는 금지."""
     low = body.lower()
     if "<!doctype" in low or "<!entity" in low or "<?xml-stylesheet" in low:
         errors.append(f"{rel}: SVG 에 DOCTYPE, ENTITY, xml-stylesheet 는 쓰지 않는다")
@@ -336,14 +393,19 @@ def check_svg(rel, body, errors):
         css = [el.text or ""] if name == "style" else []
         for a, v in el.attrib.items():
             an = a.rsplit("}", 1)[-1].lower()
+            cv = clean_url_text(v)
             if an.startswith("on"):
                 errors.append(f"{rel}: SVG 에 이벤트 속성({an})이 있다")
-            if an == "href" and (is_external(v) or v.strip().lower().startswith(("javascript:", "data:"))):
+            if an == "href" and (is_external(cv) or cv.startswith(("javascript:", "data:", "vbscript:"))):
                 errors.append(f"{rel}: SVG 에 외부 또는 스크립트 참조가 있다: {v}")
+            elif "javascript:" in cv or "vbscript:" in cv:
+                errors.append(f"{rel}: SVG 의 {an} 속성에 javascript: 가 들어 있다(<set>, <animate> 의 to, values 포함)")
             css.append(v)
         for c in css:
+            if re.search(r"@import", c, re.I):
+                errors.append(f"{rel}: SVG 스타일에 @import 가 있다")
             for m in CSS_URL_RE.finditer(c):
-                if is_external(m.group(2)):
+                if is_external(clean_url_text(m.group(2))):
                     errors.append(f"{rel}: SVG 의 url() 이 외부를 가리킨다: {m.group(2)}")
 
 
@@ -461,7 +523,9 @@ def check_page(site_dir, rel, errors, text=None):
         check_url(site_dir, rel, f"<{tag} {attr}>", val, errors)
     for href in scan.links:
         h = href.strip()
-        if h.startswith("/") and not h.startswith("//"):
+        if "\\" in h:
+            errors.append(f"{rel}: 링크 경로에 역슬래시(\\)가 있다. 슬래시(/)만 쓴다: {h}")
+        elif h.startswith("/") and not h.startswith("//"):
             errors.append(f"{rel}: 루트 절대 경로 링크는 하위 경로 배포에서 깨진다: {h}")
         elif not is_external(h) and not h.startswith(("#", "mailto:", "tel:")):
             tgt = resolve_local(site_dir, rel, h)
@@ -470,7 +534,7 @@ def check_page(site_dir, rel, errors, text=None):
     for css in scan.styles:
         check_css_text(site_dir, rel, css, errors)
     for js in scan.scripts:
-        m = NETWORK_RE.search(js)
+        m = NETWORK_RE.search(js) or NETWORK_RE.search(strip_js_comments(js))
         if m:
             errors.append(f"{rel}: 스크립트에 네트워크 호출이 있다(추적·분석 금지): {m.group(1)}")
     if not scan.lang:
@@ -518,6 +582,9 @@ def check_site(site_dir, lua_path=None):
             continue
         if suffix not in TEXT_SUFFIXES and p.name != ".nojekyll":
             continue
+        if size > MAX_TEXT_BYTES:
+            errors.append(f"{rel}: 텍스트 파일이 너무 크다({size} 바이트, 상한 {MAX_TEXT_BYTES})")
+            continue
         body = read_text_file(p)
         if body is None:
             errors.append(f"{rel}: UTF-8 이 아니다(텍스트 파일은 UTF-8 만 허용한다)")
@@ -533,7 +600,7 @@ def check_site(site_dir, lua_path=None):
         elif suffix == ".css":
             check_css_text(site_dir, rel, body, errors)
         elif suffix == ".js":
-            if NETWORK_RE.search(body):
+            if NETWORK_RE.search(body) or NETWORK_RE.search(strip_js_comments(body)):
                 errors.append(f"{rel}: 스크립트에 네트워크 호출이 있다(추적·분석 금지)")
         if EMAIL_RE.search(body):
             errors.append(f"{rel}: 이메일 평문이 들어 있다(스팸 수집 방지: 스크립트로 조립한다)")

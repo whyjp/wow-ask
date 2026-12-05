@@ -16,13 +16,13 @@ from tools import publish_pages as pp
 
 REPO = Path(__file__).resolve().parent.parent
 
-def make_png(chunks=(), trailing=b""):
+def make_png(chunks=(), trailing=b"", idat=None, ihdr_count=1):
     """합성 PNG 바이트: IHDR(1x1) + 추가 청크 + IDAT + IEND. 청크 CRC 를 맞춰 만든다."""
     def chunk(t, body=b""):
         return struct.pack(">I", len(body)) + t + body + struct.pack(">I", zlib.crc32(t + body) & 0xFFFFFFFF)
     ihdr = struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)
-    idat = zlib.compress(b"\x00\x00\x00\x00")
-    out = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr)
+    idat = zlib.compress(b"\x00\x00\x00\x00") if idat is None else idat
+    out = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) * ihdr_count
     for t, body in chunks:
         out += chunk(t, body)
     return out + chunk(b"IDAT", idat) + chunk(b"IEND") + trailing
@@ -173,10 +173,15 @@ class SiteCase(unittest.TestCase):
                 errs = self.png_site(make_png([(t, b"Comment" + chr(0).encode() + b"saved at C:" + chr(92).encode() + b"Users" + chr(92).encode() + b"someone" + chr(92).encode())]))
                 self.assertTrue(any(e.startswith("img/p.png") and t.decode() in e for e in errs), errs)
 
+    def test_png_iccp_rejected(self):
+        """iCCP 는 압축된 프로필이라 안을 볼 수 없어 허용하지 않는다."""
+        errs = self.png_site(make_png([(b"iCCP", b"sRGB" + chr(0).encode() * 2 + zlib.compress(b"profile"))]))
+        self.assertTrue(any("iCCP" in e and "허용하지 않는" in e for e in errs), errs)
+
     def test_png_allowed_ancillary_chunk_with_home_path_rejected(self):
-        """허용 목록의 보조 청크(iCCP)라도 안에 홈 경로나 이메일이 있으면 막는다."""
+        """허용 목록의 보조 청크(tRNS)라도 안에 홈 경로나 이메일이 있으면 막는다."""
         body = b"C:" + chr(92).encode() + b"Users" + chr(92).encode() + b"x" + chr(92).encode() + b" me@example.com"
-        errs = self.png_site(make_png([(b"iCCP", body)]))
+        errs = self.png_site(make_png([(b"tRNS", body)]))
         self.assertTrue(any("홈 경로" in e for e in errs), errs)
         self.assertTrue(any("이메일" in e for e in errs), errs)
 
@@ -185,6 +190,23 @@ class SiteCase(unittest.TestCase):
         bad[20] ^= 0xFF   # IHDR 본문 변조
         self.assertTrue(any("CRC" in e for e in self.png_site(bytes(bad))))
         self.assertTrue(any("잘렸다" in e or "IEND" in e for e in self.png_site(PNG_BYTES[:-10])))
+
+    def test_png_idat_stream_must_end_cleanly(self):
+        good = zlib.compress(b"\x00\x00\x00\x00")
+        errs = self.png_site(make_png(idat=good + b"SQLite format 3" + chr(0).encode()))   # IDAT 안, 압축 스트림 뒤에 붙인 데이터
+        self.assertTrue(any("IDAT 압축 스트림 뒤" in e for e in errs), errs)
+        errs = self.png_site(make_png(idat=good[:-6]))
+        self.assertTrue(any("IDAT" in e and ("끝나지 않았다" in e or "풀지 못했다" in e) for e in errs), errs)
+        errs = self.png_site(make_png(idat=b"not zlib at all"))
+        self.assertTrue(any("IDAT" in e for e in errs), errs)
+
+    def test_png_ihdr_once_and_fixed_length_chunks(self):
+        errs = self.png_site(make_png(ihdr_count=2))
+        self.assertTrue(any("IHDR 가 2개" in e for e in errs), errs)
+        errs = self.png_site(make_png([(b"gAMA", b"abc")]))
+        self.assertTrue(any("gAMA" in e and "4 바이트" in e for e in errs), errs)
+        errs = self.png_site(make_png([(b"pHYs", b"x" * 9), (b"gAMA", b"abcd")]))
+        self.assertEqual(errs, [])
 
     def test_webp_riff_size_and_metadata(self):
         def webp(extra=b"", pad=b""):
@@ -199,6 +221,15 @@ class SiteCase(unittest.TestCase):
         self.assertTrue(any("RIFF 크기" in e for e in errs) and any("SQLite" in e for e in errs), errs)
         (self.site / "img" / "w.webp").write_bytes(webp(extra=b"EXIF" + struct.pack("<I", 2) + b"zz"))
         self.assertTrue(any("EXIF" in e for e in self.errors()))
+        (self.site / "img" / "w.webp").write_bytes(webp(extra=b"exif" + struct.pack("<I", 2) + b"zz"))   # 소문자도 허용 목록 밖
+        self.assertTrue(any("exif" in e for e in self.errors()))
+        (self.site / "img" / "w.webp").write_bytes(webp(extra=b"junk" + struct.pack("<I", 0)))
+        self.assertTrue(any("허용하지 않는 청크" in e for e in self.errors()))
+        only_meta = b"WEBP" + b"ALPH" + struct.pack("<I", 2) + b"zz"
+        (self.site / "img" / "w.webp").write_bytes(b"RIFF" + struct.pack("<I", len(only_meta)) + only_meta)
+        self.assertTrue(any("이미지 청크" in e for e in self.errors()))
+        (self.site / "img" / "w.webp").write_bytes(webp(extra=b"ANIM" + struct.pack("<I", 2) + b"zz"))
+        self.assertEqual(self.errors(), [])
 
     def test_svg_must_be_clean_xml_with_svg_root(self):
         bad = {
@@ -209,6 +240,11 @@ class SiteCase(unittest.TestCase):
             "doctype": "<!DOCTYPE svg [<!ENTITY a 'b'>]><svg xmlns='http://www.w3.org/2000/svg'/>",
             "url": "<svg xmlns='http://www.w3.org/2000/svg'><rect style='fill:url(https://evil.example/x)'/></svg>",
             "broken": "<svg xmlns='http://www.w3.org/2000/svg'><g></svg>",
+            "import": "<svg xmlns='http://www.w3.org/2000/svg'><style>@import 'https://evil.example/a.css';</style></svg>",
+            "tab-js": "<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink'><a xlink:href='java&#9;script:alert(1)'><rect/></a></svg>",
+            "entity-js": "<svg xmlns='http://www.w3.org/2000/svg'><a href='&#106;avascript:alert(1)'><rect/></a></svg>",
+            "set-to": "<svg xmlns='http://www.w3.org/2000/svg'><a><set attributeName='href' to='javascript:alert(1)'/><rect/></a></svg>",
+            "animate-values": "<svg xmlns='http://www.w3.org/2000/svg'><a><animate attributeName='href' values='x;java&#10;script:alert(1)'/></a></svg>",
         }
         for name, text in bad.items():
             with self.subTest(case=name):
@@ -217,6 +253,42 @@ class SiteCase(unittest.TestCase):
                 self.assertTrue(errs, name)
         self.put("assets/i.svg", "<svg xmlns='http://www.w3.org/2000/svg'><path d='M0 0'/></svg>")
         self.assertEqual(self.errors(), [])
+
+    def test_html_loading_vectors_rejected(self):
+        cases = {
+            "stylesheet canonical": ('<link rel="stylesheet canonical" href="https://evil.example/a.css">', ""),
+            "no rel": ('<link href="https://evil.example/a.css">', ""),
+            "meta refresh": ('<meta http-equiv="refresh" content="0; url=https://evil.example/">', ""),
+            "input image": ("", '<input type="image" src="https://evil.example/a.png">'),
+            "ping": ("", '<a href="#x" ping="https://evil.example/p">x</a>'),
+            "area ping": ("", '<map name="m"><area href="#x" ping="https://evil.example/p"></map>'),
+            "background": ("", '<table background="https://evil.example/b.png"><tr><td>x</td></tr></table>'),
+            "body background": ("", '<td background="//evil.example/b.png">x</td>'),
+        }
+        for name, (head, body) in cases.items():
+            with self.subTest(case=name):
+                self.html_with(extra_head=head, extra_body=body)
+                errs = [e for e in self.errors() if "외부 URL" in e]
+                self.assertTrue(errs, name)
+        self.html_with(extra_head='<link rel="canonical alternate" href="https://whyjp.github.io/wow-ask/">')
+        self.assertFalse([e for e in self.errors() if "외부 URL" in e])   # 이동·메타 링크만이면 통과
+
+    def test_anchor_backslash_rejected(self):
+        self.html_with(extra_body='<a href="en\\index.html">x</a>')
+        self.assertTrue(any("역슬래시" in e for e in self.errors()))
+
+    def test_network_call_hidden_by_comment_rejected(self):
+        self.put("app.js", "fetch/**/('https://evil.example/x');")
+        self.assertTrue(any(e.startswith("app.js") and "네트워크" in e for e in self.errors()))
+        self.html_with(extra_body="<script>navigator.sendBeacon /* x */ ('a')</script>")
+        self.put("app.js", "document.title='x';")
+        self.assertTrue(any("네트워크" in e for e in self.errors()))
+        self.html_with(extra_body="<script>/* fetch( */ var a = 1;</script>")
+        self.assertTrue(any("네트워크" in e for e in self.errors()))   # 주석 속 fetch( 는 원문 검사에서 걸린다(보수적: 거짓 양성 허용)
+
+    def test_text_file_size_cap(self):
+        self.put("app.js", "var a='" + "x" * (pp.MAX_TEXT_BYTES + 10) + "';")
+        self.assertTrue(any(e.startswith("app.js") and "너무 크다" in e for e in self.errors()))
 
     def test_percent_encoding_and_backslash_paths(self):
         (self.site / "img").mkdir(exist_ok=True)
