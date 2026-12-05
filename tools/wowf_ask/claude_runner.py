@@ -32,6 +32,17 @@ except ImportError:  # pragma: no cover
     from . import persona as persona_mod
     from . import thread_policy
 
+try:   # 실행기 어댑터(Claude CLI)와 정규 이벤트 → 화면 이벤트 파생
+    from executors import claude_cli as _claude_cli
+    from executors.claude_cli import _REJECT_KINDS, _REJECT_PATH, _kind_of, reject_kind  # noqa: F401
+    import harness_events as _harness_events
+    from harness_events import short as _short  # noqa: F401
+except ImportError:  # pragma: no cover
+    from .executors import claude_cli as _claude_cli
+    from .executors.claude_cli import _REJECT_KINDS, _REJECT_PATH, _kind_of, reject_kind  # noqa: F401
+    from . import harness_events as _harness_events
+    from .harness_events import short as _short  # noqa: F401
+
 REFS_LIMIT = 16   # 애드온 A.REF_MAX(dev/WowfAsk/Chat/Refs.lua)와 같다
 try:  # wowlocal 결과 수집기·refs 상한 처리(autolink.py). 없으면 수집하지 않는다
     from autolink import harvest_local as _harvest_local, fit_refs
@@ -1298,42 +1309,9 @@ def finalize_refs(res: dict, meta: dict | None = None, ko: dict | None = None, r
     return res
 
 
-def _short(v, n: int) -> str:
-    t = v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)
-    t = re.sub(r"\s+", " ", t).strip()
-    return t if len(t) <= n else t[: n - 1] + "…"
-
-
 def normalize_events(ev: dict) -> list[dict]:
-    """claude stream-json 한 줄을 대시보드용 이벤트(0개 이상)로 바꾼다."""
-    out = []
-    t = ev.get("type")
-    if t == "system" and ev.get("subtype") == "init":
-        out.append({"type": "init", "model": ev.get("model"), "tools": len(ev.get("tools") or [])})
-    elif t in ("assistant", "user"):
-        content = (ev.get("message") or {}).get("content")
-        if not isinstance(content, list):
-            return out
-        for c in content:
-            k = c.get("type")
-            if k == "tool_use":
-                name = str(c.get("name") or "")
-                out.append({"type": "tool_use", "id": c.get("id"),
-                            "name": name.replace(f"mcp__{MCP_NAME}__", "wowdb."), "input": _short(c.get("input"), 240)})
-            elif k == "tool_result":
-                body = c.get("content")
-                if isinstance(body, list):
-                    body = " ".join(str(x.get("text", "")) for x in body if isinstance(x, dict))
-                out.append({"type": "tool_result", "id": c.get("tool_use_id"), "ok": not c.get("is_error"),
-                            "bytes": len(str(body or "").encode("utf-8"))})
-            elif k == "text" and t == "assistant":
-                out.append({"type": "text", "text": _short(c.get("text", ""), 800)})
-            elif k == "thinking":
-                out.append({"type": "thinking"})
-    elif t == "result":
-        out.append({"type": "result", "ok": not ev.get("is_error"), "subtype": ev.get("subtype"),
-                    "cost_usd": ev.get("total_cost_usd"), "ms": ev.get("duration_ms"), "turns": ev.get("num_turns")})
-    return out
+    """claude stream-json 한 줄을 대시보드용 이벤트(0개 이상)로 바꾼다: 원시 → 정규 이벤트(어댑터) → 화면 이벤트(하네스 파생)."""
+    return [d for cev in _claude_cli.RawEventParser().feed(ev) if cev["type"] != "mark" for d in _harness_events.to_dashboard(cev)]
 
 
 # ---------------------------------------------------------------- 결과 즉시 반환과 기동 계측 (docs/32 2.5, 3.3, 7.1)
@@ -1952,36 +1930,6 @@ def accept_rejected(inp, partial) -> dict | None:
                 and d.get("conf") in ("high", "mid", "low"):
             return d
     return None
-
-
-_REJECT_KINDS = (("parse", ("json", "parse", "unexpected token", "unterminated")),
-                 ("max_items", ("maxitems", "more than", "too many", "too_big")),
-                 ("max_length", ("maxlength", "longer than", "too long")),
-                 ("min_items", ("minitems", "fewer than", "too_small")),
-                 ("required", ("required",)),
-                 ("additional", ("additional",)),
-                 ("type", ("must be", "expected", "type")))
-_REJECT_PATH = re.compile(r"(?:^|[\s'\"`(])((?:/[A-Za-z_][\w]*|/\d+){1,8}|(?:[A-Za-z_]\w*)(?:\.(?:[A-Za-z_]\w*|\d+)|\[\d+\]){1,8})")
-
-
-def _kind_of(low: str) -> str:
-    return next((k for k, keys in _REJECT_KINDS if any(s in low for s in keys)), "other")
-
-
-def reject_kind(body) -> str:
-    """구조화 출력 거부 오류를 종류와 경로만으로 줄인다(예: 'max_items /lines, type /report/table'). 200자 이하.
-    JSON 파싱 실패 문구는 모델 출력 앞 200바이트를 인용하므로 'parse'만 남긴다. 모르는 형식도 종류만 남긴다(원문 저장 안 함)."""
-    text = str(body or "")[:4000]
-    low = text.lower()
-    if "could not be parsed as json" in low or "you sent" in low:
-        return "parse"
-    if "required schema:" in low:       # 'Output does not match required schema: /a: msg, /b: msg' (경로와 개수만 담긴다)
-        out = []
-        for p in re.split(r",\s*(?=/)", text[low.index("required schema:") + len("required schema:"):]):
-            m = _REJECT_PATH.search(" " + p.strip())
-            out.append(_kind_of(p.lower()) + (" " + m.group(1) if m else ""))
-        return ", ".join(dict.fromkeys(out))[:200]
-    return _kind_of(low)
 
 
 class PartialFields:

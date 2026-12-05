@@ -1,0 +1,4291 @@
+{
+"raw": [
+{
+"type": "system",
+"subtype": "init",
+"model": "claude-haiku-5-5",
+"tools": [
+"a",
+"b",
+"c"
+],
+"mcp_servers": [
+{
+"name": "wowlocal",
+"status": "connected"
+},
+{
+"name": "wowdb",
+"status": "connected"
+}
+]
+},
+{
+"type": "stream_event",
+"event": {
+"type": "message_start",
+"message": {
+"id": "m1",
+"model": "claude-haiku-5-5",
+"usage": {
+"input_tokens": 3,
+"output_tokens": 1,
+"cache_creation_input_tokens": 10,
+"cache_read_input_tokens": 100
+}
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 0,
+"delta": {
+"type": "text_delta",
+"text": "..."
+}
+}
+},
+{
+"type": "assistant",
+"message": {
+"id": "m1",
+"content": [
+{
+"type": "thinking",
+"thinking": "x"
+},
+{
+"type": "text",
+"text": "조회합니다 조회합니다 조회합니다 "
+},
+{
+"type": "tool_use",
+"id": "t1",
+"name": "mcp__wowlocal__local_quest",
+"input": {
+"id": 79192
+}
+},
+{
+"type": "tool_use",
+"id": "t2",
+"name": "mcp__wowdb__get_entity",
+"input": {
+"kind": "quest",
+"id": 79192
+}
+}
+]
+}
+},
+{
+"type": "assistant",
+"message": {
+"id": "m1",
+"content": [
+{
+"type": "tool_use",
+"id": "t3",
+"name": "WebSearch",
+"input": {
+"query": "WoW Forever Auberdine"
+}
+}
+]
+}
+},
+{
+"type": "user",
+"message": {
+"content": [
+{
+"type": "tool_result",
+"tool_use_id": "t1",
+"is_error": false,
+"content": [
+{
+"type": "text",
+"text": "{\"source\": \"QuestieDB\", \"kind\": \"quest\", \"id\": 79192, \"name_ko\": \"\\uc9d5\\uac80\\ub3cc\", \"level\": 20}"
+}
+]
+},
+{
+"type": "tool_result",
+"tool_use_id": "t2",
+"is_error": false,
+"content": [
+{
+"type": "text",
+"text": "{\"kind\": \"quest\", \"name\": \"Stepping Stones\", \"path\": \"/forever/quest/79192\", \"data\": [{\"id\": 79192, \"level\": 20, \"minimumLevel\": 18, \"name\": \"Stepping Stones\"}]}"
+}
+]
+}
+]
+}
+},
+{
+"type": "user",
+"message": {
+"content": [
+{
+"type": "tool_result",
+"tool_use_id": "t3",
+"is_error": false,
+"content": "{\"kind\": \"item\", \"name\": \"Linen Cloth\", \"data\": {\"id\": 2589, \"itemLevel\": 5}}"
+}
+]
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "message_start",
+"message": {
+"id": "m2",
+"model": "claude-haiku-5-5",
+"usage": {
+"input_tokens": 3,
+"output_tokens": 1,
+"cache_creation_input_tokens": 10,
+"cache_read_input_tokens": 100
+}
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_start",
+"index": 1,
+"content_block": {
+"type": "tool_use",
+"id": "so1",
+"name": "StructuredOutput"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "{\"lines\": [\"아우버다인은 어둠의 해안에 있습니다. {q:7"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "9192}\", \"다음으로 {i:2589} 를 모읍니다.\"], \"co"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "nf\": \"high\", \"src\": \"로컬 DB\", \"report\""
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": ": {\"headline\": \"요약\", \"sections\": [{\"h"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "eading\": \"h\", \"items\": [\"a\"]}]}, \"sou"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "rces\": [{\"title\": \"t\", \"url\": \"https:"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "//example.com/a\"}], \"rq\": \"아우버다인 할 일\""
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "}"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "message_delta",
+"usage": {
+"output_tokens": 55
+}
+}
+},
+{
+"type": "assistant",
+"message": {
+"id": "m2",
+"content": [
+{
+"type": "tool_use",
+"id": "so1",
+"name": "StructuredOutput",
+"input": {
+"lines": [
+"아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+"다음으로 {i:2589} 를 모읍니다."
+],
+"conf": "high",
+"src": "로컬 DB",
+"report": {
+"headline": "요약",
+"sections": [
+{
+"heading": "h",
+"items": [
+"a"
+]
+}
+]
+},
+"sources": [
+{
+"title": "t",
+"url": "https://example.com/a"
+}
+],
+"rq": "아우버다인 할 일"
+}
+}
+]
+}
+},
+{
+"type": "user",
+"message": {
+"content": [
+{
+"type": "tool_result",
+"tool_use_id": "so1",
+"is_error": false,
+"content": [
+{
+"type": "text",
+"text": "Structured output provided successfully"
+}
+]
+}
+]
+}
+},
+{
+"type": "result",
+"subtype": "success",
+"is_error": false,
+"total_cost_usd": 0.012,
+"duration_ms": 4321,
+"num_turns": 3,
+"structured_output": {
+"lines": [
+"아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+"다음으로 {i:2589} 를 모읍니다."
+],
+"conf": "high",
+"src": "로컬 DB",
+"report": {
+"headline": "요약",
+"sections": [
+{
+"heading": "h",
+"items": [
+"a"
+]
+}
+]
+},
+"sources": [
+{
+"title": "t",
+"url": "https://example.com/a"
+}
+],
+"rq": "아우버다인 할 일"
+},
+"usage": {
+"input_tokens": 9,
+"output_tokens": 20,
+"cache_creation_input_tokens": 30,
+"cache_read_input_tokens": 300,
+"cache_creation": {
+"ephemeral_1h_input_tokens": 30,
+"ephemeral_5m_input_tokens": 0
+}
+}
+},
+{
+"type": "system",
+"subtype": "init",
+"model": "claude-haiku-5-5",
+"tools": [
+"a",
+"b",
+"c"
+],
+"mcp_servers": [
+{
+"name": "wowlocal",
+"status": "connected"
+},
+{
+"name": "wowdb",
+"status": "connected"
+}
+]
+},
+{
+"type": "stream_event",
+"event": {
+"type": "message_start",
+"message": {
+"id": "m1",
+"model": "claude-haiku-5-5",
+"usage": {
+"input_tokens": 3,
+"output_tokens": 1,
+"cache_creation_input_tokens": 10,
+"cache_read_input_tokens": 100
+}
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 0,
+"delta": {
+"type": "text_delta",
+"text": "..."
+}
+}
+},
+{
+"type": "assistant",
+"message": {
+"id": "m1",
+"content": [
+{
+"type": "thinking",
+"thinking": "x"
+},
+{
+"type": "text",
+"text": "조회합니다 조회합니다 조회합니다 "
+},
+{
+"type": "tool_use",
+"id": "t1",
+"name": "mcp__wowlocal__local_quest",
+"input": {
+"id": 79192
+}
+},
+{
+"type": "tool_use",
+"id": "t2",
+"name": "mcp__wowdb__get_entity",
+"input": {
+"kind": "quest",
+"id": 79192
+}
+}
+]
+}
+},
+{
+"type": "assistant",
+"message": {
+"id": "m1",
+"content": [
+{
+"type": "tool_use",
+"id": "t3",
+"name": "WebSearch",
+"input": {
+"query": "WoW Forever Auberdine"
+}
+}
+]
+}
+},
+{
+"type": "user",
+"message": {
+"content": [
+{
+"type": "tool_result",
+"tool_use_id": "t1",
+"is_error": false,
+"content": [
+{
+"type": "text",
+"text": "{\"source\": \"QuestieDB\", \"kind\": \"quest\", \"id\": 79192, \"name_ko\": \"\\uc9d5\\uac80\\ub3cc\", \"level\": 20}"
+}
+]
+},
+{
+"type": "tool_result",
+"tool_use_id": "t2",
+"is_error": false,
+"content": [
+{
+"type": "text",
+"text": "{\"kind\": \"quest\", \"name\": \"Stepping Stones\", \"path\": \"/forever/quest/79192\", \"data\": [{\"id\": 79192, \"level\": 20, \"minimumLevel\": 18, \"name\": \"Stepping Stones\"}]}"
+}
+]
+}
+]
+}
+},
+{
+"type": "user",
+"message": {
+"content": [
+{
+"type": "tool_result",
+"tool_use_id": "t3",
+"is_error": false,
+"content": "{\"kind\": \"item\", \"name\": \"Linen Cloth\", \"data\": {\"id\": 2589, \"itemLevel\": 5}}"
+}
+]
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "message_start",
+"message": {
+"id": "m2",
+"model": "claude-haiku-5-5",
+"usage": {
+"input_tokens": 3,
+"output_tokens": 1,
+"cache_creation_input_tokens": 10,
+"cache_read_input_tokens": 100
+}
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_start",
+"index": 1,
+"content_block": {
+"type": "tool_use",
+"id": "so1",
+"name": "StructuredOutput"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "{\"lines\": [\"아우버다인은 어둠의 해안에 있습니다. {q:7"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "9192}\", \"다음으로 {i:2589} 를 모읍니다.\"], \"co"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "nf\": \"high\", \"src\": \"로컬 DB\", \"report\""
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": ": {\"headline\": \"요약\", \"sections\": [{\"h"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "eading\": \"h\", \"items\": [\"a\"]}]}, \"sou"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "rces\": [{\"title\": \"t\", \"url\": \"https:"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "//example.com/a\"}], \"rq\": \"아우버다인 할 일\""
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "}"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "message_delta",
+"usage": {
+"output_tokens": 55
+}
+}
+},
+{
+"type": "assistant",
+"message": {
+"id": "m2",
+"content": [
+{
+"type": "tool_use",
+"id": "so1",
+"name": "StructuredOutput",
+"input": {
+"lines": [
+"아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+"다음으로 {i:2589} 를 모읍니다."
+],
+"conf": "high",
+"src": "로컬 DB",
+"report": {
+"headline": "요약",
+"sections": [
+{
+"heading": "h",
+"items": [
+"a"
+]
+}
+]
+},
+"sources": [
+{
+"title": "t",
+"url": "https://example.com/a"
+}
+],
+"rq": "아우버다인 할 일"
+}
+}
+]
+}
+},
+{
+"type": "user",
+"message": {
+"content": [
+{
+"type": "tool_result",
+"tool_use_id": "so1",
+"is_error": false,
+"content": [
+{
+"type": "text",
+"text": "Structured output provided successfully"
+}
+]
+}
+]
+}
+},
+{
+"type": "result",
+"subtype": "success",
+"is_error": false,
+"total_cost_usd": 0.012,
+"duration_ms": 4321,
+"num_turns": 3,
+"structured_output": {
+"lines": [
+"아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+"다음으로 {i:2589} 를 모읍니다."
+],
+"conf": "high",
+"src": "로컬 DB",
+"report": {
+"headline": "요약",
+"sections": [
+{
+"heading": "h",
+"items": [
+"a"
+]
+}
+]
+},
+"sources": [
+{
+"title": "t",
+"url": "https://example.com/a"
+}
+],
+"rq": "아우버다인 할 일"
+},
+"usage": {
+"input_tokens": 9,
+"output_tokens": 20,
+"cache_creation_input_tokens": 30,
+"cache_read_input_tokens": 300,
+"cache_creation": {
+"ephemeral_1h_input_tokens": 30,
+"ephemeral_5m_input_tokens": 0
+}
+}
+},
+{
+"type": "system",
+"subtype": "init",
+"model": "claude-haiku-5-5",
+"tools": [
+"a",
+"b",
+"c"
+],
+"mcp_servers": [
+{
+"name": "wowlocal",
+"status": "connected"
+},
+{
+"name": "wowdb",
+"status": "connected"
+}
+]
+},
+{
+"type": "stream_event",
+"event": {
+"type": "message_start",
+"message": {
+"id": "m1",
+"model": "claude-haiku-5-5",
+"usage": {
+"input_tokens": 3,
+"output_tokens": 1,
+"cache_creation_input_tokens": 10,
+"cache_read_input_tokens": 100
+}
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 0,
+"delta": {
+"type": "text_delta",
+"text": "..."
+}
+}
+},
+{
+"type": "assistant",
+"message": {
+"id": "m1",
+"content": [
+{
+"type": "thinking",
+"thinking": "x"
+},
+{
+"type": "text",
+"text": "조회합니다 조회합니다 조회합니다 "
+},
+{
+"type": "tool_use",
+"id": "t1",
+"name": "mcp__wowlocal__local_quest",
+"input": {
+"id": 79192
+}
+},
+{
+"type": "tool_use",
+"id": "t2",
+"name": "mcp__wowdb__get_entity",
+"input": {
+"kind": "quest",
+"id": 79192
+}
+}
+]
+}
+},
+{
+"type": "assistant",
+"message": {
+"id": "m1",
+"content": [
+{
+"type": "tool_use",
+"id": "t3",
+"name": "WebSearch",
+"input": {
+"query": "WoW Forever Auberdine"
+}
+}
+]
+}
+},
+{
+"type": "user",
+"message": {
+"content": [
+{
+"type": "tool_result",
+"tool_use_id": "t1",
+"is_error": false,
+"content": [
+{
+"type": "text",
+"text": "{\"source\": \"QuestieDB\", \"kind\": \"quest\", \"id\": 79192, \"name_ko\": \"\\uc9d5\\uac80\\ub3cc\", \"level\": 20}"
+}
+]
+},
+{
+"type": "tool_result",
+"tool_use_id": "t2",
+"is_error": false,
+"content": [
+{
+"type": "text",
+"text": "{\"kind\": \"quest\", \"name\": \"Stepping Stones\", \"path\": \"/forever/quest/79192\", \"data\": [{\"id\": 79192, \"level\": 20, \"minimumLevel\": 18, \"name\": \"Stepping Stones\"}]}"
+}
+]
+}
+]
+}
+},
+{
+"type": "user",
+"message": {
+"content": [
+{
+"type": "tool_result",
+"tool_use_id": "t3",
+"is_error": false,
+"content": "{\"kind\": \"item\", \"name\": \"Linen Cloth\", \"data\": {\"id\": 2589, \"itemLevel\": 5}}"
+}
+]
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "message_start",
+"message": {
+"id": "m2",
+"model": "claude-haiku-5-5",
+"usage": {
+"input_tokens": 3,
+"output_tokens": 1,
+"cache_creation_input_tokens": 10,
+"cache_read_input_tokens": 100
+}
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_start",
+"index": 1,
+"content_block": {
+"type": "tool_use",
+"id": "so1",
+"name": "StructuredOutput"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "{\"lines\": [\"아우버다인은 어둠의 해안에 있습니다. {q:7"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "9192}\", \"다음으로 {i:2589} 를 모읍니다.\"], \"co"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "nf\": \"high\", \"src\": \"로컬 DB\", \"report\""
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": ": {\"headline\": \"요약\", \"sections\": [{\"h"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "eading\": \"h\", \"items\": [\"a\"]}]}, \"sou"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "rces\": [{\"title\": \"t\", \"url\": \"https:"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "//example.com/a\"}], \"rq\": \"아우버다인 할 일\""
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "}"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "message_delta",
+"usage": {
+"output_tokens": 55
+}
+}
+},
+{
+"type": "assistant",
+"message": {
+"id": "m2",
+"content": [
+{
+"type": "tool_use",
+"id": "so1",
+"name": "StructuredOutput",
+"input": {
+"lines": [
+"아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+"다음으로 {i:2589} 를 모읍니다."
+],
+"conf": "high",
+"src": "로컬 DB",
+"report": {
+"headline": "요약",
+"sections": [
+{
+"heading": "h",
+"items": [
+"a"
+]
+}
+]
+},
+"sources": [
+{
+"title": "t",
+"url": "https://example.com/a"
+}
+],
+"rq": "아우버다인 할 일"
+}
+}
+]
+}
+},
+{
+"type": "user",
+"message": {
+"content": [
+{
+"type": "tool_result",
+"tool_use_id": "so1",
+"is_error": false,
+"content": [
+{
+"type": "text",
+"text": "Structured output provided successfully"
+}
+]
+}
+]
+}
+},
+{
+"type": "result",
+"subtype": "success",
+"is_error": false,
+"total_cost_usd": 0.012,
+"duration_ms": 4321,
+"num_turns": 3,
+"structured_output": {
+"lines": [
+"아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+"다음으로 {i:2589} 를 모읍니다."
+],
+"conf": "high",
+"src": "로컬 DB",
+"report": {
+"headline": "요약",
+"sections": [
+{
+"heading": "h",
+"items": [
+"a"
+]
+}
+]
+},
+"sources": [
+{
+"title": "t",
+"url": "https://example.com/a"
+}
+],
+"rq": "아우버다인 할 일"
+},
+"usage": {
+"input_tokens": 9,
+"output_tokens": 20,
+"cache_creation_input_tokens": 30,
+"cache_read_input_tokens": 300,
+"cache_creation": {
+"ephemeral_1h_input_tokens": 30,
+"ephemeral_5m_input_tokens": 0
+}
+}
+},
+{
+"type": "system",
+"subtype": "init",
+"model": "claude-haiku-5-5",
+"tools": [
+"a",
+"b",
+"c"
+],
+"mcp_servers": [
+{
+"name": "wowlocal",
+"status": "connected"
+},
+{
+"name": "wowdb",
+"status": "connected"
+}
+]
+},
+{
+"type": "stream_event",
+"event": {
+"type": "message_start",
+"message": {
+"id": "m1",
+"model": "claude-haiku-5-5",
+"usage": {
+"input_tokens": 3,
+"output_tokens": 1,
+"cache_creation_input_tokens": 10,
+"cache_read_input_tokens": 100
+}
+}
+}
+},
+{
+"type": "assistant",
+"message": {
+"id": "m1",
+"content": [
+{
+"type": "tool_use",
+"id": "t1",
+"name": "mcp__wowlocal__local_quest",
+"input": {
+"id": 79192
+}
+}
+]
+}
+},
+{
+"type": "user",
+"message": {
+"content": [
+{
+"type": "tool_result",
+"tool_use_id": "t1",
+"is_error": false,
+"content": [
+{
+"type": "text",
+"text": "{\"source\": \"QuestieDB\", \"kind\": \"quest\", \"id\": 79192, \"name_ko\": \"\\uc9d5\\uac80\\ub3cc\", \"level\": 20}"
+}
+]
+}
+]
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "message_start",
+"message": {
+"id": "m2",
+"model": "claude-haiku-5-5",
+"usage": {
+"input_tokens": 3,
+"output_tokens": 1,
+"cache_creation_input_tokens": 10,
+"cache_read_input_tokens": 100
+}
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_start",
+"index": 1,
+"content_block": {
+"type": "tool_use",
+"id": "so1",
+"name": "StructuredOutput"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "{\"lines\": [\"아우버다인은 어둠의 해안에 있습니다. {q:79192}\", \"다음으로 {"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "i:2589} 를 모읍니다.\"], \"conf\": \"high\", \"src\": \"로컬 DB\", \""
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "report\": {\"headline\": \"요약\", \"sections\": [{\"heading\":"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": " \"h\", \"items\": [\"a\"]}]}, \"sources\": [{\"title\": \"t\", "
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "\"url\": \"https://example.com/a\"}], \"rq\": \"아우버다인 할 일\"}"
+}
+}
+},
+{
+"type": "assistant",
+"message": {
+"id": "m2",
+"content": [
+{
+"type": "tool_use",
+"id": "so1",
+"name": "StructuredOutput",
+"input": {
+"lines": [
+"아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+"다음으로 {i:2589} 를 모읍니다."
+],
+"conf": "high",
+"src": "로컬 DB",
+"report": {
+"headline": "요약",
+"sections": [
+{
+"heading": "h",
+"items": [
+"a"
+]
+}
+]
+},
+"sources": [
+{
+"title": "t",
+"url": "https://example.com/a"
+}
+],
+"rq": "아우버다인 할 일"
+}
+}
+]
+}
+},
+{
+"type": "user",
+"message": {
+"content": [
+{
+"type": "tool_result",
+"tool_use_id": "so1",
+"is_error": true,
+"content": [
+{
+"type": "text",
+"text": "Output does not match required schema: /lines: must NOT have more than 16 items"
+}
+]
+}
+]
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "message_start",
+"message": {
+"id": "m3",
+"model": "claude-haiku-5-5",
+"usage": {
+"input_tokens": 3,
+"output_tokens": 1,
+"cache_creation_input_tokens": 10,
+"cache_read_input_tokens": 100
+}
+}
+}
+},
+{
+"type": "result",
+"subtype": "should_not_be_reached",
+"is_error": false,
+"total_cost_usd": 0.012,
+"duration_ms": 4321,
+"num_turns": 3,
+"structured_output": {
+"lines": [
+"아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+"다음으로 {i:2589} 를 모읍니다."
+],
+"conf": "high",
+"src": "로컬 DB",
+"report": {
+"headline": "요약",
+"sections": [
+{
+"heading": "h",
+"items": [
+"a"
+]
+}
+]
+},
+"sources": [
+{
+"title": "t",
+"url": "https://example.com/a"
+}
+],
+"rq": "아우버다인 할 일"
+},
+"usage": {
+"input_tokens": 9,
+"output_tokens": 20,
+"cache_creation_input_tokens": 30,
+"cache_read_input_tokens": 300,
+"cache_creation": {
+"ephemeral_1h_input_tokens": 30,
+"ephemeral_5m_input_tokens": 0
+}
+}
+},
+{
+"type": "system",
+"subtype": "init",
+"model": "claude-haiku-5-5",
+"tools": [
+"a",
+"b",
+"c"
+],
+"mcp_servers": [
+{
+"name": "wowlocal",
+"status": "connected"
+},
+{
+"name": "wowdb",
+"status": "connected"
+}
+]
+},
+{
+"type": "stream_event",
+"event": {
+"type": "message_start",
+"message": {
+"id": "m1",
+"model": "claude-haiku-5-5",
+"usage": {
+"input_tokens": 3,
+"output_tokens": 1,
+"cache_creation_input_tokens": 10,
+"cache_read_input_tokens": 100
+}
+}
+}
+},
+{
+"type": "assistant",
+"message": {
+"id": "m1",
+"content": [
+{
+"type": "tool_use",
+"id": "t1",
+"name": "mcp__wowlocal__local_quest",
+"input": {
+"id": 79192
+}
+}
+]
+}
+},
+{
+"type": "user",
+"message": {
+"content": [
+{
+"type": "tool_result",
+"tool_use_id": "t1",
+"is_error": false,
+"content": [
+{
+"type": "text",
+"text": "{\"source\": \"QuestieDB\", \"kind\": \"quest\", \"id\": 79192, \"name_ko\": \"\\uc9d5\\uac80\\ub3cc\", \"level\": 20}"
+}
+]
+}
+]
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "message_start",
+"message": {
+"id": "m2",
+"model": "claude-haiku-5-5",
+"usage": {
+"input_tokens": 3,
+"output_tokens": 1,
+"cache_creation_input_tokens": 10,
+"cache_read_input_tokens": 100
+}
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_start",
+"index": 1,
+"content_block": {
+"type": "tool_use",
+"id": "so1",
+"name": "StructuredOutput"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "{\"lines\": [\"아우버다인은 어둠의 해안에 있습니다. {q:79192}\", \"다음으로 {"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "i:2589} 를 모읍니다.\"], \"conf\": \"high\", \"src\": \"로컬 DB\", \""
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "report\": {\"headline\": \"요약\", \"sections\": [{\"heading\":"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": " \"h\", \"items\": [\"a\"]}]}, \"sources\": [{\"title\": \"t\", "
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "\"url\": \"https://example.com/a\"}], \"rq\": \"아우버다인 할 일\"}"
+}
+}
+},
+{
+"type": "assistant",
+"message": {
+"id": "m2",
+"content": [
+{
+"type": "tool_use",
+"id": "so1",
+"name": "StructuredOutput",
+"input": {
+"lines": [
+"아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+"다음으로 {i:2589} 를 모읍니다."
+],
+"conf": "high",
+"src": "로컬 DB",
+"report": {
+"headline": "요약",
+"sections": [
+{
+"heading": "h",
+"items": [
+"a"
+]
+}
+]
+},
+"sources": [
+{
+"title": "t",
+"url": "https://example.com/a"
+}
+],
+"rq": "아우버다인 할 일"
+}
+}
+]
+}
+},
+{
+"type": "user",
+"message": {
+"content": [
+{
+"type": "tool_result",
+"tool_use_id": "so1",
+"is_error": true,
+"content": [
+{
+"type": "text",
+"text": "Output does not match required schema: /lines: must NOT have more than 16 items"
+}
+]
+}
+]
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "message_start",
+"message": {
+"id": "m3",
+"model": "claude-haiku-5-5",
+"usage": {
+"input_tokens": 3,
+"output_tokens": 1,
+"cache_creation_input_tokens": 10,
+"cache_read_input_tokens": 100
+}
+}
+}
+},
+{
+"type": "result",
+"subtype": "should_not_be_reached",
+"is_error": false,
+"total_cost_usd": 0.012,
+"duration_ms": 4321,
+"num_turns": 3,
+"structured_output": {
+"lines": [
+"아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+"다음으로 {i:2589} 를 모읍니다."
+],
+"conf": "high",
+"src": "로컬 DB",
+"report": {
+"headline": "요약",
+"sections": [
+{
+"heading": "h",
+"items": [
+"a"
+]
+}
+]
+},
+"sources": [
+{
+"title": "t",
+"url": "https://example.com/a"
+}
+],
+"rq": "아우버다인 할 일"
+},
+"usage": {
+"input_tokens": 9,
+"output_tokens": 20,
+"cache_creation_input_tokens": 30,
+"cache_read_input_tokens": 300,
+"cache_creation": {
+"ephemeral_1h_input_tokens": 30,
+"ephemeral_5m_input_tokens": 0
+}
+}
+},
+{
+"type": "system",
+"subtype": "init",
+"model": "claude-haiku-5-5",
+"tools": [
+"a",
+"b",
+"c"
+],
+"mcp_servers": [
+{
+"name": "wowlocal",
+"status": "connected"
+},
+{
+"name": "wowdb",
+"status": "connected"
+}
+]
+},
+{
+"type": "stream_event",
+"event": {
+"type": "message_start",
+"message": {
+"id": "m1",
+"model": "claude-haiku-5-5",
+"usage": {
+"input_tokens": 3,
+"output_tokens": 1,
+"cache_creation_input_tokens": 10,
+"cache_read_input_tokens": 100
+}
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_start",
+"index": 1,
+"content_block": {
+"type": "tool_use",
+"id": "so1",
+"name": "StructuredOutput"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "{\"lines\": [\"아우버다인은 어둠의 해안에 있습니다. {q:79192}\", \"다음으로 {"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "i:2589} 를 모읍니다.\"], \"conf\": \"high\", \"src\": \"로컬 DB\", \""
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "report\": {\"headline\": \"요약\", \"sections\": [{\"heading\":"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": " \"h\", \"items\": [\"a\"]}]}, \"sources\": [{\"title\": \"t\", "
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "\"url\": \"https://example.com/a\"}], \"rq\": \"아우버다인 할 일\"}"
+}
+}
+},
+{
+"type": "assistant",
+"message": {
+"id": "m1",
+"content": [
+{
+"type": "tool_use",
+"id": "so1",
+"name": "StructuredOutput",
+"input": {
+"lines": [
+"아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+"다음으로 {i:2589} 를 모읍니다."
+],
+"conf": "high",
+"src": "로컬 DB",
+"report": {
+"headline": "요약",
+"sections": [
+{
+"heading": "h",
+"items": [
+"a"
+]
+}
+]
+},
+"sources": [
+{
+"title": "t",
+"url": "https://example.com/a"
+}
+],
+"rq": "아우버다인 할 일"
+}
+}
+]
+}
+},
+{
+"type": "user",
+"message": {
+"content": [
+{
+"type": "tool_result",
+"tool_use_id": "so1",
+"is_error": true,
+"content": [
+{
+"type": "text",
+"text": "Output does not match required schema: /report/table: type"
+}
+]
+}
+]
+}
+},
+{
+"type": "result",
+"subtype": "error_max_structured_output_retries",
+"is_error": true,
+"total_cost_usd": 0.02,
+"duration_ms": 9000,
+"num_turns": 4
+},
+{
+"type": "system",
+"subtype": "init",
+"model": "claude-haiku-5-5",
+"tools": [
+"a",
+"b",
+"c"
+],
+"mcp_servers": [
+{
+"name": "wowlocal",
+"status": "connected"
+},
+{
+"name": "wowdb",
+"status": "connected"
+}
+]
+},
+{
+"type": "stream_event",
+"event": {
+"type": "message_start",
+"message": {
+"id": "m1",
+"model": "claude-haiku-5-5",
+"usage": {
+"input_tokens": 3,
+"output_tokens": 1,
+"cache_creation_input_tokens": 10,
+"cache_read_input_tokens": 100
+}
+}
+}
+},
+{
+"type": "assistant",
+"message": {
+"id": "m1",
+"content": [
+{
+"type": "tool_use",
+"id": "t1",
+"name": "mcp__wowdb__search",
+"input": {
+"q": "x"
+}
+},
+{
+"type": "tool_use",
+"id": "t2",
+"name": "mcp__wowlocal__local_search",
+"input": {}
+}
+]
+}
+},
+{
+"type": "user",
+"message": {
+"content": [
+{
+"type": "tool_result",
+"tool_use_id": "t2",
+"is_error": false,
+"content": [
+{
+"type": "text",
+"text": "{\"source\": \"QuestieDB\", \"kind\": \"quest\", \"id\": 79192, \"name_ko\": \"\\uc9d5\\uac80\\ub3cc\", \"level\": 20}"
+}
+]
+}
+]
+}
+},
+{
+"type": "system",
+"subtype": "init",
+"model": "claude-haiku-5-5",
+"tools": [
+"a",
+"b",
+"c"
+],
+"mcp_servers": [
+{
+"name": "wowlocal",
+"status": "connected"
+},
+{
+"name": "wowdb",
+"status": "connected"
+}
+]
+},
+{
+"type": "stream_event",
+"event": {
+"type": "message_start",
+"message": {
+"id": "m1",
+"model": "claude-haiku-5-5",
+"usage": {
+"input_tokens": 3,
+"output_tokens": 1,
+"cache_creation_input_tokens": 10,
+"cache_read_input_tokens": 100
+}
+}
+}
+},
+{
+"type": "assistant",
+"message": {
+"id": "m1",
+"content": [
+{
+"type": "tool_use",
+"id": "t1",
+"name": "mcp__wowlocal__local_quest",
+"input": {}
+}
+]
+}
+},
+{
+"type": "user",
+"message": {
+"content": [
+{
+"type": "tool_result",
+"tool_use_id": "t1",
+"is_error": false,
+"content": [
+{
+"type": "text",
+"text": "{\"source\": \"QuestieDB\", \"kind\": \"quest\", \"id\": 79192, \"name_ko\": \"\\uc9d5\\uac80\\ub3cc\", \"level\": 20}"
+}
+]
+}
+]
+}
+},
+{
+"type": "system",
+"subtype": "init",
+"model": "claude-haiku-5-5",
+"tools": [
+"a",
+"b",
+"c"
+],
+"mcp_servers": [
+{
+"name": "wowlocal",
+"status": "connected"
+},
+{
+"name": "wowdb",
+"status": "connected"
+}
+]
+},
+{
+"type": "stream_event",
+"event": {
+"type": "message_start",
+"message": {
+"id": "m1",
+"model": "claude-haiku-5-5",
+"usage": {
+"input_tokens": 3,
+"output_tokens": 1,
+"cache_creation_input_tokens": 10,
+"cache_read_input_tokens": 100
+}
+}
+}
+},
+{
+"type": "result",
+"subtype": "success",
+"is_error": false,
+"total_cost_usd": 0.012,
+"duration_ms": 4321,
+"num_turns": 3,
+"structured_output": {
+"lines": [],
+"conf": "high"
+},
+"usage": {
+"input_tokens": 9,
+"output_tokens": 20,
+"cache_creation_input_tokens": 30,
+"cache_read_input_tokens": 300,
+"cache_creation": {
+"ephemeral_1h_input_tokens": 30,
+"ephemeral_5m_input_tokens": 0
+}
+}
+},
+{
+"type": "system",
+"subtype": "init",
+"model": "claude-haiku-5-5",
+"tools": [
+"a",
+"b",
+"c"
+],
+"mcp_servers": [
+{
+"name": "wowlocal",
+"status": "connected"
+},
+{
+"name": "wowdb",
+"status": "connected"
+}
+]
+},
+{
+"type": "result",
+"subtype": "success",
+"is_error": false,
+"total_cost_usd": 0.012,
+"duration_ms": 4321,
+"num_turns": 3,
+"structured_output": null,
+"usage": {
+"input_tokens": 9,
+"output_tokens": 20,
+"cache_creation_input_tokens": 30,
+"cache_read_input_tokens": 300,
+"cache_creation": {
+"ephemeral_1h_input_tokens": 30,
+"ephemeral_5m_input_tokens": 0
+}
+},
+"result": "{\"lines\": [\"\\ubb38\\uc790\\uc5f4 \\uacb0\\uacfc\"], \"conf\": \"mid\"}"
+},
+{
+"type": "system",
+"subtype": "init",
+"model": "claude-haiku-5-5",
+"tools": [
+"a",
+"b",
+"c"
+],
+"mcp_servers": [
+{
+"name": "wowlocal",
+"status": "connected"
+},
+{
+"name": "wowdb",
+"status": "connected"
+}
+]
+},
+{
+"type": "result",
+"subtype": "error_during_execution",
+"is_error": true,
+"total_cost_usd": 0.001,
+"duration_ms": 10,
+"num_turns": 1
+},
+{
+"type": "system",
+"subtype": "init",
+"model": "claude-haiku-5-5",
+"tools": [
+"a",
+"b",
+"c"
+],
+"mcp_servers": [
+{
+"name": "wowlocal",
+"status": "connected"
+},
+{
+"name": "wowdb",
+"status": "connected"
+}
+]
+},
+{
+"type": "stream_event",
+"event": {
+"type": "message_start",
+"message": {
+"id": "m1",
+"model": "claude-haiku-5-5",
+"usage": {
+"input_tokens": 3,
+"output_tokens": 1,
+"cache_creation_input_tokens": 10,
+"cache_read_input_tokens": 100
+}
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_start",
+"index": 1,
+"content_block": {
+"type": "tool_use",
+"id": "so1",
+"name": "StructuredOutput"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "{\"lines\": [\"아우버다인은 어둠의 해안에 있습니다. {q:7"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "9192}\", \"다음으로 {i:2589} 를 모읍니다.\"], \"co"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "nf\": \"high\", \"src\": \"로컬 DB\", \"report\""
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": ": {\"headline\": \"요약\", \"sections\": [{\"h"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "eading\": \"h\", \"items\": [\"a\"]}]}, \"sou"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "rces\": [{\"title\": \"t\", \"url\": \"https:"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "//example.com/a\"}], \"rq\": \"아우버다인 할 일\""
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "}"
+}
+}
+},
+{
+"type": "result",
+"subtype": "success",
+"is_error": false,
+"total_cost_usd": 0.012,
+"duration_ms": 4321,
+"num_turns": 3,
+"structured_output": {
+"lines": [
+"아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+"다음으로 {i:2589} 를 모읍니다."
+],
+"conf": "high",
+"src": "로컬 DB",
+"report": {
+"headline": "요약",
+"sections": [
+{
+"heading": "h",
+"items": [
+"a"
+]
+}
+]
+},
+"sources": [
+{
+"title": "t",
+"url": "https://example.com/a"
+}
+],
+"rq": "아우버다인 할 일"
+},
+"usage": {
+"input_tokens": 9,
+"output_tokens": 20,
+"cache_creation_input_tokens": 30,
+"cache_read_input_tokens": 300,
+"cache_creation": {
+"ephemeral_1h_input_tokens": 30,
+"ephemeral_5m_input_tokens": 0
+}
+}
+},
+{
+"type": "system",
+"subtype": "init",
+"model": "claude-haiku-5-5",
+"tools": [
+"a",
+"b",
+"c"
+],
+"mcp_servers": [
+{
+"name": "wowlocal",
+"status": "connected"
+},
+{
+"name": "wowdb",
+"status": "connected"
+}
+]
+},
+{
+"type": "stream_event",
+"event": {
+"type": "message_start",
+"message": {
+"id": "m1",
+"model": "claude-haiku-5-5",
+"usage": {
+"input_tokens": 3,
+"output_tokens": 1,
+"cache_creation_input_tokens": 10,
+"cache_read_input_tokens": 100
+}
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 0,
+"delta": {
+"type": "text_delta",
+"text": "..."
+}
+}
+},
+{
+"type": "assistant",
+"message": {
+"id": "m1",
+"content": [
+{
+"type": "thinking",
+"thinking": "x"
+},
+{
+"type": "text",
+"text": "조회합니다 조회합니다 조회합니다 "
+},
+{
+"type": "tool_use",
+"id": "t1",
+"name": "mcp__wowlocal__local_quest",
+"input": {
+"id": 79192
+}
+},
+{
+"type": "tool_use",
+"id": "t2",
+"name": "mcp__wowdb__get_entity",
+"input": {
+"kind": "quest",
+"id": 79192
+}
+}
+]
+}
+},
+{
+"type": "assistant",
+"message": {
+"id": "m1",
+"content": [
+{
+"type": "tool_use",
+"id": "t3",
+"name": "WebSearch",
+"input": {
+"query": "WoW Forever Auberdine"
+}
+}
+]
+}
+},
+{
+"type": "user",
+"message": {
+"content": [
+{
+"type": "tool_result",
+"tool_use_id": "t1",
+"is_error": false,
+"content": [
+{
+"type": "text",
+"text": "{\"source\": \"QuestieDB\", \"kind\": \"quest\", \"id\": 79192, \"name_ko\": \"\\uc9d5\\uac80\\ub3cc\", \"level\": 20}"
+}
+]
+},
+{
+"type": "tool_result",
+"tool_use_id": "t2",
+"is_error": false,
+"content": [
+{
+"type": "text",
+"text": "{\"kind\": \"quest\", \"name\": \"Stepping Stones\", \"path\": \"/forever/quest/79192\", \"data\": [{\"id\": 79192, \"level\": 20, \"minimumLevel\": 18, \"name\": \"Stepping Stones\"}]}"
+}
+]
+}
+]
+}
+},
+{
+"type": "user",
+"message": {
+"content": [
+{
+"type": "tool_result",
+"tool_use_id": "t3",
+"is_error": false,
+"content": "{\"kind\": \"item\", \"name\": \"Linen Cloth\", \"data\": {\"id\": 2589, \"itemLevel\": 5}}"
+}
+]
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "message_start",
+"message": {
+"id": "m2",
+"model": "claude-haiku-5-5",
+"usage": {
+"input_tokens": 3,
+"output_tokens": 1,
+"cache_creation_input_tokens": 10,
+"cache_read_input_tokens": 100
+}
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_start",
+"index": 1,
+"content_block": {
+"type": "tool_use",
+"id": "so1",
+"name": "StructuredOutput"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "{\"lines\": [\"아우버다인은 어둠의 해안에 있습니다. {q:7"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "9192}\", \"다음으로 {i:2589} 를 모읍니다.\"], \"co"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "nf\": \"high\", \"src\": \"로컬 DB\", \"report\""
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": ": {\"headline\": \"요약\", \"sections\": [{\"h"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "eading\": \"h\", \"items\": [\"a\"]}]}, \"sou"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "rces\": [{\"title\": \"t\", \"url\": \"https:"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "//example.com/a\"}], \"rq\": \"아우버다인 할 일\""
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "}"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "message_delta",
+"usage": {
+"output_tokens": 55
+}
+}
+},
+{
+"type": "assistant",
+"message": {
+"id": "m2",
+"content": [
+{
+"type": "tool_use",
+"id": "so1",
+"name": "StructuredOutput",
+"input": {
+"lines": [
+"아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+"다음으로 {i:2589} 를 모읍니다."
+],
+"conf": "high",
+"src": "로컬 DB",
+"report": {
+"headline": "요약",
+"sections": [
+{
+"heading": "h",
+"items": [
+"a"
+]
+}
+]
+},
+"sources": [
+{
+"title": "t",
+"url": "https://example.com/a"
+}
+],
+"rq": "아우버다인 할 일"
+}
+}
+]
+}
+},
+{
+"type": "user",
+"message": {
+"content": [
+{
+"type": "tool_result",
+"tool_use_id": "so1",
+"is_error": false,
+"content": [
+{
+"type": "text",
+"text": "Structured output provided successfully"
+}
+]
+}
+]
+}
+},
+{
+"type": "result",
+"subtype": "success",
+"is_error": false,
+"total_cost_usd": 0.012,
+"duration_ms": 4321,
+"num_turns": 3,
+"structured_output": {
+"lines": [
+"아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+"다음으로 {i:2589} 를 모읍니다."
+],
+"conf": "high",
+"src": "로컬 DB",
+"report": {
+"headline": "요약",
+"sections": [
+{
+"heading": "h",
+"items": [
+"a"
+]
+}
+]
+},
+"sources": [
+{
+"title": "t",
+"url": "https://example.com/a"
+}
+],
+"rq": "아우버다인 할 일"
+},
+"usage": {
+"input_tokens": 9,
+"output_tokens": 20,
+"cache_creation_input_tokens": 30,
+"cache_read_input_tokens": 300,
+"cache_creation": {
+"ephemeral_1h_input_tokens": 30,
+"ephemeral_5m_input_tokens": 0
+}
+}
+},
+{
+"type": "system",
+"subtype": "init",
+"model": "claude-haiku-5-5",
+"tools": [
+"a",
+"b",
+"c"
+],
+"mcp_servers": [
+{
+"name": "wowlocal",
+"status": "connected"
+},
+{
+"name": "wowdb",
+"status": "connected"
+}
+]
+},
+{
+"type": "stream_event",
+"event": {
+"type": "message_start",
+"message": {
+"id": "m1",
+"model": "claude-haiku-5-5",
+"usage": {
+"input_tokens": 3,
+"output_tokens": 1,
+"cache_creation_input_tokens": 10,
+"cache_read_input_tokens": 100
+}
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_start",
+"index": 1,
+"content_block": {
+"type": "tool_use",
+"id": "so1",
+"name": "StructuredOutput"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "{\"lines\": [\"아우버다인은 어둠의 해안에 있습니다. {q:7"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "9192}\", \"다음으로 {i:2589} 를 모읍니다.\"], \"co"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "nf\": \"high\", \"src\": \"로컬 DB\", \"report\""
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": ": {\"headline\": \"요약\", \"sections\": [{\"h"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "eading\": \"h\", \"items\": [\"a\"]}]}, \"sou"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "rces\": [{\"title\": \"t\", \"url\": \"https:"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "//example.com/a\"}], \"rq\": \"아우버다인 할 일\""
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "}"
+}
+}
+},
+{
+"type": "result",
+"subtype": "success",
+"is_error": false,
+"total_cost_usd": 0.012,
+"duration_ms": 4321,
+"num_turns": 3,
+"structured_output": {
+"lines": [
+"아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+"다음으로 {i:2589} 를 모읍니다."
+],
+"conf": "high",
+"src": "로컬 DB",
+"report": {
+"headline": "요약",
+"sections": [
+{
+"heading": "h",
+"items": [
+"a"
+]
+}
+]
+},
+"sources": [
+{
+"title": "t",
+"url": "https://example.com/a"
+}
+],
+"rq": "아우버다인 할 일"
+},
+"usage": {
+"input_tokens": 9,
+"output_tokens": 20,
+"cache_creation_input_tokens": 30,
+"cache_read_input_tokens": 300,
+"cache_creation": {
+"ephemeral_1h_input_tokens": 30,
+"ephemeral_5m_input_tokens": 0
+}
+}
+},
+{
+"type": "system",
+"subtype": "init",
+"model": "claude-haiku-5-5",
+"tools": [
+"a",
+"b",
+"c"
+],
+"mcp_servers": [
+{
+"name": "wowlocal",
+"status": "connected"
+},
+{
+"name": "wowdb",
+"status": "connected"
+}
+]
+},
+{
+"type": "stream_event",
+"event": {
+"type": "message_start",
+"message": {
+"id": "m1",
+"model": "claude-haiku-5-5",
+"usage": {
+"input_tokens": 3,
+"output_tokens": 1,
+"cache_creation_input_tokens": 10,
+"cache_read_input_tokens": 100
+}
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_start",
+"index": 1,
+"content_block": {
+"type": "tool_use",
+"id": "so1",
+"name": "StructuredOutput"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "{\"lines\": [\"아우버다인은 어둠의 해안에 있습니다. {q:7"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "9192}\", \"다음으로 {i:2589} 를 모읍니다.\"], \"co"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "nf\": \"high\", \"src\": \"로컬 DB\", \"report\""
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": ": {\"headline\": \"요약\", \"sections\": [{\"h"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "eading\": \"h\", \"items\": [\"a\"]}]}, \"sou"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "rces\": [{\"title\": \"t\", \"url\": \"https:"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "//example.com/a\"}], \"rq\": \"아우버다인 할 일\""
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "}"
+}
+}
+},
+{
+"type": "result",
+"subtype": "success",
+"is_error": false,
+"total_cost_usd": 0.012,
+"duration_ms": 4321,
+"num_turns": 3,
+"structured_output": {
+"lines": [
+"아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+"다음으로 {i:2589} 를 모읍니다."
+],
+"conf": "high",
+"src": "로컬 DB",
+"report": {
+"headline": "요약",
+"sections": [
+{
+"heading": "h",
+"items": [
+"a"
+]
+}
+]
+},
+"sources": [
+{
+"title": "t",
+"url": "https://example.com/a"
+}
+],
+"rq": "아우버다인 할 일"
+},
+"usage": {
+"input_tokens": 9,
+"output_tokens": 20,
+"cache_creation_input_tokens": 30,
+"cache_read_input_tokens": 300,
+"cache_creation": {
+"ephemeral_1h_input_tokens": 30,
+"ephemeral_5m_input_tokens": 0
+}
+}
+},
+{
+"type": "system",
+"subtype": "init",
+"model": "claude-haiku-5-5",
+"tools": [
+"a",
+"b",
+"c"
+],
+"mcp_servers": [
+{
+"name": "wowlocal",
+"status": "connected"
+},
+{
+"name": "wowdb",
+"status": "connected"
+}
+]
+},
+{
+"type": "stream_event",
+"event": {
+"type": "message_start",
+"message": {
+"id": "m1",
+"model": "claude-haiku-5-5",
+"usage": {
+"input_tokens": 3,
+"output_tokens": 1,
+"cache_creation_input_tokens": 10,
+"cache_read_input_tokens": 100
+}
+}
+}
+},
+{
+"type": "assistant",
+"message": {
+"id": "m1",
+"content": [
+{
+"type": "tool_use",
+"id": "t1",
+"name": "mcp__wowlocal__local_search",
+"input": {
+"q": "x"
+}
+}
+]
+}
+},
+{
+"type": "user",
+"message": {
+"content": [
+{
+"type": "tool_result",
+"tool_use_id": "t1",
+"is_error": false,
+"content": [
+{
+"type": "text",
+"text": "{\"source\": \"QuestieDB\", \"kind\": \"quest\", \"id\": 79192, \"name_ko\": \"\\uc9d5\\uac80\\ub3cc\", \"level\": 20}"
+}
+]
+}
+]
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "message_start",
+"message": {
+"id": "m2",
+"model": "claude-haiku-5-5",
+"usage": {
+"input_tokens": 3,
+"output_tokens": 1,
+"cache_creation_input_tokens": 10,
+"cache_read_input_tokens": 100
+}
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_start",
+"index": 1,
+"content_block": {
+"type": "tool_use",
+"id": "so1",
+"name": "StructuredOutput"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "{\"lines\": ["
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "\"1\", \"2\", \""
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "3\", \"4\", \"5"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "\", \"6\", \"7\""
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": ", \"8\"], \"co"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "nf\": \"mid\","
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": " \"src\": \"로컬"
+}
+}
+},
+{
+"type": "stream_event",
+"event": {
+"type": "content_block_delta",
+"index": 1,
+"delta": {
+"type": "input_json_delta",
+"partial_json": "\"}"
+}
+}
+},
+{
+"type": "result",
+"subtype": "success",
+"is_error": false,
+"total_cost_usd": 0.012,
+"duration_ms": 4321,
+"num_turns": 3,
+"structured_output": {
+"lines": [
+"1",
+"2",
+"3",
+"4",
+"5",
+"6",
+"7",
+"8"
+],
+"conf": "mid",
+"src": "로컬"
+},
+"usage": {
+"input_tokens": 9,
+"output_tokens": 20,
+"cache_creation_input_tokens": 30,
+"cache_read_input_tokens": 300,
+"cache_creation": {
+"ephemeral_1h_input_tokens": 30,
+"ephemeral_5m_input_tokens": 0
+}
+}
+},
+{
+"type": "system",
+"subtype": "init"
+},
+{
+"type": "system",
+"subtype": "init",
+"model": null,
+"tools": null
+},
+{
+"type": "system",
+"subtype": "hook_started"
+},
+{
+"type": "assistant",
+"message": {
+"content": "plain string"
+}
+},
+{
+"type": "assistant",
+"message": {
+"content": []
+}
+},
+{
+"type": "assistant",
+"message": {
+"content": [
+{
+"type": "tool_use",
+"name": "WebFetch",
+"input": {
+"url": "http://x"
+}
+}
+]
+}
+},
+{
+"type": "assistant",
+"message": {
+"content": [
+{
+"type": "tool_use",
+"id": "a",
+"name": null,
+"input": null
+}
+]
+}
+},
+{
+"type": "assistant",
+"message": {
+"content": [
+{
+"type": "tool_use",
+"id": "a",
+"name": "mcp__wowdb__search",
+"input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+},
+{
+"type": "text",
+"text": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+},
+{
+"type": "thinking"
+},
+{
+"type": "redacted_thinking"
+}
+]
+}
+},
+{
+"type": "assistant",
+"message": {
+"id": "mm",
+"content": [
+{
+"type": "text"
+}
+]
+}
+},
+{
+"type": "user",
+"message": {
+"content": [
+{
+"type": "tool_result",
+"tool_use_id": "a",
+"content": "plain body"
+}
+]
+}
+},
+{
+"type": "user",
+"message": {
+"content": [
+{
+"type": "tool_result",
+"tool_use_id": "a",
+"content": null,
+"is_error": true
+}
+]
+}
+},
+{
+"type": "user",
+"message": {
+"content": [
+{
+"type": "tool_result",
+"content": [
+{
+"type": "text",
+"text": "한글 본문"
+},
+{
+"type": "image"
+},
+"raw"
+]
+}
+]
+}
+},
+{
+"type": "user",
+"message": {
+"content": [
+{
+"type": "text",
+"text": "ignored"
+},
+{
+"type": "thinking"
+}
+]
+}
+},
+{
+"type": "user",
+"message": {
+"content": [
+{
+"type": "tool_result",
+"tool_use_id": "b",
+"content": {
+"k": 1
+}
+}
+]
+}
+},
+{
+"type": "result"
+},
+{
+"type": "result",
+"is_error": true,
+"subtype": "error_max_turns",
+"total_cost_usd": 0.5,
+"duration_ms": 7,
+"num_turns": 9
+},
+{
+"type": "result",
+"is_error": false,
+"result": "text only"
+},
+{
+"type": "stream_event",
+"event": {
+"type": "message_start"
+}
+},
+{
+"type": "stream_event"
+},
+{
+"type": "rate_limit_event"
+},
+{
+"type": "unknown"
+},
+{}
+],
+"expected": [
+[
+{
+"type": "init",
+"model": "claude-haiku-5-5",
+"tools": 3
+}
+],
+[],
+[],
+[
+{
+"type": "thinking"
+},
+{
+"type": "text",
+"text": "조회합니다 조회합니다 조회합니다"
+},
+{
+"type": "tool_use",
+"id": "t1",
+"name": "mcp__wowlocal__local_quest",
+"input": "{\"id\": 79192}"
+},
+{
+"type": "tool_use",
+"id": "t2",
+"name": "wowdb.get_entity",
+"input": "{\"kind\": \"quest\", \"id\": 79192}"
+}
+],
+[
+{
+"type": "tool_use",
+"id": "t3",
+"name": "WebSearch",
+"input": "{\"query\": \"WoW Forever Auberdine\"}"
+}
+],
+[
+{
+"type": "tool_result",
+"id": "t1",
+"ok": true,
+"bytes": 99
+},
+{
+"type": "tool_result",
+"id": "t2",
+"ok": true,
+"bytes": 161
+}
+],
+[
+{
+"type": "tool_result",
+"id": "t3",
+"ok": true,
+"bytes": 77
+}
+],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[
+{
+"type": "tool_use",
+"id": "so1",
+"name": "StructuredOutput",
+"input": "{\"lines\": [\"아우버다인은 어둠의 해안에 있습니다. {q:79192}\", \"다음으로 {i:2589} 를 모읍니다.\"], \"conf\": \"high\", \"src\": \"로컬 DB\", \"report\": {\"headline\": \"요약\", \"sections\": [{\"heading\": \"h\", \"items\": [\"a\"]}]}, \"sources\": [{\"title\": \"t\", \"url\": \"https://example.com/a\"}…"
+}
+],
+[
+{
+"type": "tool_result",
+"id": "so1",
+"ok": true,
+"bytes": 39
+}
+],
+[
+{
+"type": "result",
+"ok": true,
+"subtype": "success",
+"cost_usd": 0.012,
+"ms": 4321,
+"turns": 3
+}
+],
+[
+{
+"type": "init",
+"model": "claude-haiku-5-5",
+"tools": 3
+}
+],
+[],
+[],
+[
+{
+"type": "thinking"
+},
+{
+"type": "text",
+"text": "조회합니다 조회합니다 조회합니다"
+},
+{
+"type": "tool_use",
+"id": "t1",
+"name": "mcp__wowlocal__local_quest",
+"input": "{\"id\": 79192}"
+},
+{
+"type": "tool_use",
+"id": "t2",
+"name": "wowdb.get_entity",
+"input": "{\"kind\": \"quest\", \"id\": 79192}"
+}
+],
+[
+{
+"type": "tool_use",
+"id": "t3",
+"name": "WebSearch",
+"input": "{\"query\": \"WoW Forever Auberdine\"}"
+}
+],
+[
+{
+"type": "tool_result",
+"id": "t1",
+"ok": true,
+"bytes": 99
+},
+{
+"type": "tool_result",
+"id": "t2",
+"ok": true,
+"bytes": 161
+}
+],
+[
+{
+"type": "tool_result",
+"id": "t3",
+"ok": true,
+"bytes": 77
+}
+],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[
+{
+"type": "tool_use",
+"id": "so1",
+"name": "StructuredOutput",
+"input": "{\"lines\": [\"아우버다인은 어둠의 해안에 있습니다. {q:79192}\", \"다음으로 {i:2589} 를 모읍니다.\"], \"conf\": \"high\", \"src\": \"로컬 DB\", \"report\": {\"headline\": \"요약\", \"sections\": [{\"heading\": \"h\", \"items\": [\"a\"]}]}, \"sources\": [{\"title\": \"t\", \"url\": \"https://example.com/a\"}…"
+}
+],
+[
+{
+"type": "tool_result",
+"id": "so1",
+"ok": true,
+"bytes": 39
+}
+],
+[
+{
+"type": "result",
+"ok": true,
+"subtype": "success",
+"cost_usd": 0.012,
+"ms": 4321,
+"turns": 3
+}
+],
+[
+{
+"type": "init",
+"model": "claude-haiku-5-5",
+"tools": 3
+}
+],
+[],
+[],
+[
+{
+"type": "thinking"
+},
+{
+"type": "text",
+"text": "조회합니다 조회합니다 조회합니다"
+},
+{
+"type": "tool_use",
+"id": "t1",
+"name": "mcp__wowlocal__local_quest",
+"input": "{\"id\": 79192}"
+},
+{
+"type": "tool_use",
+"id": "t2",
+"name": "wowdb.get_entity",
+"input": "{\"kind\": \"quest\", \"id\": 79192}"
+}
+],
+[
+{
+"type": "tool_use",
+"id": "t3",
+"name": "WebSearch",
+"input": "{\"query\": \"WoW Forever Auberdine\"}"
+}
+],
+[
+{
+"type": "tool_result",
+"id": "t1",
+"ok": true,
+"bytes": 99
+},
+{
+"type": "tool_result",
+"id": "t2",
+"ok": true,
+"bytes": 161
+}
+],
+[
+{
+"type": "tool_result",
+"id": "t3",
+"ok": true,
+"bytes": 77
+}
+],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[
+{
+"type": "tool_use",
+"id": "so1",
+"name": "StructuredOutput",
+"input": "{\"lines\": [\"아우버다인은 어둠의 해안에 있습니다. {q:79192}\", \"다음으로 {i:2589} 를 모읍니다.\"], \"conf\": \"high\", \"src\": \"로컬 DB\", \"report\": {\"headline\": \"요약\", \"sections\": [{\"heading\": \"h\", \"items\": [\"a\"]}]}, \"sources\": [{\"title\": \"t\", \"url\": \"https://example.com/a\"}…"
+}
+],
+[
+{
+"type": "tool_result",
+"id": "so1",
+"ok": true,
+"bytes": 39
+}
+],
+[
+{
+"type": "result",
+"ok": true,
+"subtype": "success",
+"cost_usd": 0.012,
+"ms": 4321,
+"turns": 3
+}
+],
+[
+{
+"type": "init",
+"model": "claude-haiku-5-5",
+"tools": 3
+}
+],
+[],
+[
+{
+"type": "tool_use",
+"id": "t1",
+"name": "mcp__wowlocal__local_quest",
+"input": "{\"id\": 79192}"
+}
+],
+[
+{
+"type": "tool_result",
+"id": "t1",
+"ok": true,
+"bytes": 99
+}
+],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[
+{
+"type": "tool_use",
+"id": "so1",
+"name": "StructuredOutput",
+"input": "{\"lines\": [\"아우버다인은 어둠의 해안에 있습니다. {q:79192}\", \"다음으로 {i:2589} 를 모읍니다.\"], \"conf\": \"high\", \"src\": \"로컬 DB\", \"report\": {\"headline\": \"요약\", \"sections\": [{\"heading\": \"h\", \"items\": [\"a\"]}]}, \"sources\": [{\"title\": \"t\", \"url\": \"https://example.com/a\"}…"
+}
+],
+[
+{
+"type": "tool_result",
+"id": "so1",
+"ok": false,
+"bytes": 79
+}
+],
+[],
+[
+{
+"type": "result",
+"ok": true,
+"subtype": "should_not_be_reached",
+"cost_usd": 0.012,
+"ms": 4321,
+"turns": 3
+}
+],
+[
+{
+"type": "init",
+"model": "claude-haiku-5-5",
+"tools": 3
+}
+],
+[],
+[
+{
+"type": "tool_use",
+"id": "t1",
+"name": "mcp__wowlocal__local_quest",
+"input": "{\"id\": 79192}"
+}
+],
+[
+{
+"type": "tool_result",
+"id": "t1",
+"ok": true,
+"bytes": 99
+}
+],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[
+{
+"type": "tool_use",
+"id": "so1",
+"name": "StructuredOutput",
+"input": "{\"lines\": [\"아우버다인은 어둠의 해안에 있습니다. {q:79192}\", \"다음으로 {i:2589} 를 모읍니다.\"], \"conf\": \"high\", \"src\": \"로컬 DB\", \"report\": {\"headline\": \"요약\", \"sections\": [{\"heading\": \"h\", \"items\": [\"a\"]}]}, \"sources\": [{\"title\": \"t\", \"url\": \"https://example.com/a\"}…"
+}
+],
+[
+{
+"type": "tool_result",
+"id": "so1",
+"ok": false,
+"bytes": 79
+}
+],
+[],
+[
+{
+"type": "result",
+"ok": true,
+"subtype": "should_not_be_reached",
+"cost_usd": 0.012,
+"ms": 4321,
+"turns": 3
+}
+],
+[
+{
+"type": "init",
+"model": "claude-haiku-5-5",
+"tools": 3
+}
+],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[
+{
+"type": "tool_use",
+"id": "so1",
+"name": "StructuredOutput",
+"input": "{\"lines\": [\"아우버다인은 어둠의 해안에 있습니다. {q:79192}\", \"다음으로 {i:2589} 를 모읍니다.\"], \"conf\": \"high\", \"src\": \"로컬 DB\", \"report\": {\"headline\": \"요약\", \"sections\": [{\"heading\": \"h\", \"items\": [\"a\"]}]}, \"sources\": [{\"title\": \"t\", \"url\": \"https://example.com/a\"}…"
+}
+],
+[
+{
+"type": "tool_result",
+"id": "so1",
+"ok": false,
+"bytes": 58
+}
+],
+[
+{
+"type": "result",
+"ok": false,
+"subtype": "error_max_structured_output_retries",
+"cost_usd": 0.02,
+"ms": 9000,
+"turns": 4
+}
+],
+[
+{
+"type": "init",
+"model": "claude-haiku-5-5",
+"tools": 3
+}
+],
+[],
+[
+{
+"type": "tool_use",
+"id": "t1",
+"name": "wowdb.search",
+"input": "{\"q\": \"x\"}"
+},
+{
+"type": "tool_use",
+"id": "t2",
+"name": "mcp__wowlocal__local_search",
+"input": "{}"
+}
+],
+[
+{
+"type": "tool_result",
+"id": "t2",
+"ok": true,
+"bytes": 99
+}
+],
+[
+{
+"type": "init",
+"model": "claude-haiku-5-5",
+"tools": 3
+}
+],
+[],
+[
+{
+"type": "tool_use",
+"id": "t1",
+"name": "mcp__wowlocal__local_quest",
+"input": "{}"
+}
+],
+[
+{
+"type": "tool_result",
+"id": "t1",
+"ok": true,
+"bytes": 99
+}
+],
+[
+{
+"type": "init",
+"model": "claude-haiku-5-5",
+"tools": 3
+}
+],
+[],
+[
+{
+"type": "result",
+"ok": true,
+"subtype": "success",
+"cost_usd": 0.012,
+"ms": 4321,
+"turns": 3
+}
+],
+[
+{
+"type": "init",
+"model": "claude-haiku-5-5",
+"tools": 3
+}
+],
+[
+{
+"type": "result",
+"ok": true,
+"subtype": "success",
+"cost_usd": 0.012,
+"ms": 4321,
+"turns": 3
+}
+],
+[
+{
+"type": "init",
+"model": "claude-haiku-5-5",
+"tools": 3
+}
+],
+[
+{
+"type": "result",
+"ok": false,
+"subtype": "error_during_execution",
+"cost_usd": 0.001,
+"ms": 10,
+"turns": 1
+}
+],
+[
+{
+"type": "init",
+"model": "claude-haiku-5-5",
+"tools": 3
+}
+],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[
+{
+"type": "result",
+"ok": true,
+"subtype": "success",
+"cost_usd": 0.012,
+"ms": 4321,
+"turns": 3
+}
+],
+[
+{
+"type": "init",
+"model": "claude-haiku-5-5",
+"tools": 3
+}
+],
+[],
+[],
+[
+{
+"type": "thinking"
+},
+{
+"type": "text",
+"text": "조회합니다 조회합니다 조회합니다"
+},
+{
+"type": "tool_use",
+"id": "t1",
+"name": "mcp__wowlocal__local_quest",
+"input": "{\"id\": 79192}"
+},
+{
+"type": "tool_use",
+"id": "t2",
+"name": "wowdb.get_entity",
+"input": "{\"kind\": \"quest\", \"id\": 79192}"
+}
+],
+[
+{
+"type": "tool_use",
+"id": "t3",
+"name": "WebSearch",
+"input": "{\"query\": \"WoW Forever Auberdine\"}"
+}
+],
+[
+{
+"type": "tool_result",
+"id": "t1",
+"ok": true,
+"bytes": 99
+},
+{
+"type": "tool_result",
+"id": "t2",
+"ok": true,
+"bytes": 161
+}
+],
+[
+{
+"type": "tool_result",
+"id": "t3",
+"ok": true,
+"bytes": 77
+}
+],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[
+{
+"type": "tool_use",
+"id": "so1",
+"name": "StructuredOutput",
+"input": "{\"lines\": [\"아우버다인은 어둠의 해안에 있습니다. {q:79192}\", \"다음으로 {i:2589} 를 모읍니다.\"], \"conf\": \"high\", \"src\": \"로컬 DB\", \"report\": {\"headline\": \"요약\", \"sections\": [{\"heading\": \"h\", \"items\": [\"a\"]}]}, \"sources\": [{\"title\": \"t\", \"url\": \"https://example.com/a\"}…"
+}
+],
+[
+{
+"type": "tool_result",
+"id": "so1",
+"ok": true,
+"bytes": 39
+}
+],
+[
+{
+"type": "result",
+"ok": true,
+"subtype": "success",
+"cost_usd": 0.012,
+"ms": 4321,
+"turns": 3
+}
+],
+[
+{
+"type": "init",
+"model": "claude-haiku-5-5",
+"tools": 3
+}
+],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[
+{
+"type": "result",
+"ok": true,
+"subtype": "success",
+"cost_usd": 0.012,
+"ms": 4321,
+"turns": 3
+}
+],
+[
+{
+"type": "init",
+"model": "claude-haiku-5-5",
+"tools": 3
+}
+],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[
+{
+"type": "result",
+"ok": true,
+"subtype": "success",
+"cost_usd": 0.012,
+"ms": 4321,
+"turns": 3
+}
+],
+[
+{
+"type": "init",
+"model": "claude-haiku-5-5",
+"tools": 3
+}
+],
+[],
+[
+{
+"type": "tool_use",
+"id": "t1",
+"name": "mcp__wowlocal__local_search",
+"input": "{\"q\": \"x\"}"
+}
+],
+[
+{
+"type": "tool_result",
+"id": "t1",
+"ok": true,
+"bytes": 99
+}
+],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[
+{
+"type": "result",
+"ok": true,
+"subtype": "success",
+"cost_usd": 0.012,
+"ms": 4321,
+"turns": 3
+}
+],
+[
+{
+"type": "init",
+"model": null,
+"tools": 0
+}
+],
+[
+{
+"type": "init",
+"model": null,
+"tools": 0
+}
+],
+[],
+[],
+[],
+[
+{
+"type": "tool_use",
+"id": null,
+"name": "WebFetch",
+"input": "{\"url\": \"http://x\"}"
+}
+],
+[
+{
+"type": "tool_use",
+"id": "a",
+"name": "",
+"input": "null"
+}
+],
+[
+{
+"type": "tool_use",
+"id": "a",
+"name": "wowdb.search",
+"input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"
+},
+{
+"type": "text",
+"text": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy…"
+},
+{
+"type": "thinking"
+}
+],
+[
+{
+"type": "text",
+"text": ""
+}
+],
+[
+{
+"type": "tool_result",
+"id": "a",
+"ok": true,
+"bytes": 10
+}
+],
+[
+{
+"type": "tool_result",
+"id": "a",
+"ok": false,
+"bytes": 0
+}
+],
+[
+{
+"type": "tool_result",
+"id": null,
+"ok": true,
+"bytes": 14
+}
+],
+[
+{
+"type": "thinking"
+}
+],
+[
+{
+"type": "tool_result",
+"id": "b",
+"ok": true,
+"bytes": 8
+}
+],
+[
+{
+"type": "result",
+"ok": true,
+"subtype": null,
+"cost_usd": null,
+"ms": null,
+"turns": null
+}
+],
+[
+{
+"type": "result",
+"ok": false,
+"subtype": "error_max_turns",
+"cost_usd": 0.5,
+"ms": 7,
+"turns": 9
+}
+],
+[
+{
+"type": "result",
+"ok": true,
+"subtype": null,
+"cost_usd": null,
+"ms": null,
+"turns": null
+}
+],
+[],
+[],
+[],
+[],
+[]
+]
+}
