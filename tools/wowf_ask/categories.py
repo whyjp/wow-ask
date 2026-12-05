@@ -13,6 +13,11 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+try:   # 같은 폴더의 모듈(서비스, 시험, 모듈 실행 모두에서 가져올 수 있게)
+    import stat_effects
+except ImportError:  # pragma: no cover
+    from . import stat_effects
+
 CATEGORIES = ("quest", "growth", "gear", "location", "profession", "reputation", "situation")
 LABEL = {"quest": "퀘스트", "growth": "성장(기술, 특성, 레벨업)", "gear": "장비와 아이템", "location": "위치와 지역(사냥터, 던전, 길찾기)",
          "profession": "전문기술과 제작", "reputation": "평판과 진영", "situation": "상황(다음 목표, 레벨업 동선)", "general": "일반"}
@@ -75,8 +80,8 @@ _INTENT_RE = [(n, re.compile(p)) for n, p in _INTENT_KEYS]
 
 
 def tool_intents(text: str) -> list[str]:
-    """질문에 나타난 도구 의도들(우선순위 순서). 없으면 빈 목록."""
-    s = str(text or "")
+    """질문에 나타난 도구 의도들(우선순위 순서). 없으면 빈 목록. '지능 1포인트'의 '포인트'는 특성 포인트(talent)가 아니다."""
+    s = stat_effects.strip_stat_points(text)
     return [n for n, rx in _INTENT_RE if rx.search(s)]
 
 
@@ -109,19 +114,25 @@ MAX_CLAUSES = 6
 def score(text: str) -> dict[str, int]:
     """범주별 키워드 점수(0 은 뺀다)."""
     s = str(text or "")
+    g = stat_effects.strip_stat_points(s)       # '지능 1포인트'의 '포인트'는 성장(특성 포인트) 낱말이 아니다. 성장 낱말은 이 글에서만 센다
     out: dict[str, int] = {}
     for cat, lst in _KEY_RE.items():
-        n = sum(w * len(rx.findall(s)) for rx, w in lst)
+        t = g if cat == "growth" else s
+        n = sum(w * len(rx.findall(t)) for rx, w in lst)
         if n:
             out[cat] = n
+    if stat_effects.stat_effect_signal(s):       # 능력치 1포인트·효과 질문은 장비(아이템 능력치) 질문이다
+        out["gear"] = out.get("gear", 0) + 3
     return out
 
 
-def top_categories(text: str, min_score: int = 2, limit: int = 3) -> list[str]:
+def top_categories(text: str, min_score: int = 2, limit: int = 3, stat_ctx: bool = False) -> list[str]:
     sc = score(text)
     if sc.get("profession", 0) >= 3 and sc.get("growth", 0) <= 2:   # '채광 스킬' 같은 전문기술 숙련은 성장(직업 기술)이 아니다
         sc.pop("growth", None)
     if sc.get("location", 0) >= 3 and MONSTER_SPELL_RE.search(str(text or "")):   # 보스·몬스터 기술은 플레이어 기술(성장)이 아니다
+        sc.pop("growth", None)
+    if (stat_ctx or stat_effects.stat_effect_signal(str(text or ""))) and sc.get("growth", 0) <= 2:   # '스킬 데미지에 어떤 영향'의 스킬은 배우는 기술이 아니다. stat_ctx: 같은 질문의 다른 절에 능력치 낱말이 있다
         sc.pop("growth", None)
     # 동점이면 상황(situation)을 앞에 둔다: 상황 질문은 퀘스트·위치 근거를 묶는 상위 질문이라 절마다 2개로 자를 때 빠지지 않게
     ranked = sorted((c for c, n in sc.items() if n >= min_score), key=lambda c: (-sc[c], c != "situation"))
@@ -159,7 +170,8 @@ def plan_for(text: str, intent: str | None = None) -> Plan:
         return Plan("single", cats, [], [cats], f"프리셋({intent})은 정해진 범주 묶음을 한 번에 답한다")
     text = str(text or "")
     parts = [p.strip() for p in _SPLIT.split(text) if p and p.strip()][:MAX_CLAUSES]
-    clauses = [{"text": p[:120], "cats": top_categories(p, min_score=2, limit=2)} for p in parts]
+    stat_ctx = stat_effects.stat_effect_signal(text)
+    clauses = [{"text": p[:120], "cats": top_categories(p, min_score=2, limit=2, stat_ctx=stat_ctx)} for p in parts]
     clauses = [c for c in clauses if c["cats"]] or []
     whole = top_categories(text, min_score=2, limit=3)
     if not clauses:
@@ -267,6 +279,22 @@ def harness_prompt(cats, mode: str = "single") -> str:
     if len([c for c in cats if c in HARNESS]) > 1:
         head += " 범주마다 '[소제목] 요점' 단락으로 나눠 답하고, 서로 연관된 내용은 같은 단락에서 근거로 이어 쓴다."
     return head + "".join(mods)
+
+
+# ---------------------------------------------------------------- 능력치(지능 등) 질문 안내(범주와 독립, 조건부 꼬리)
+# 능력치 1포인트·효과 질문('냉법 지능 1포인트 차이는 스킬 피해에 어떤 영향?')은 특성 포인트 질문이 아니다. 효과 근거는 local_list(kind=gear, stat) 응답의 stat_effect.
+# 이전 대화에서 '특성'으로 풀렸더라도 이번 질문의 낱말을 따르게 한다(스레드 메모리의 확증편향, thread_policy). 기본 프롬프트·도구 정의는 바꾸지 않는다.
+STAT_NOTICE = (
+    " [능력치 안내] 질문의 지능·민첩·정신력 같은 낱말은 아이템 능력치이지 특성 포인트가 아니다. 이전 대화에서 특성으로 읽었더라도 이번 질문의 낱말을 따른다. "
+    "효과는 local_list(kind=gear, stat=능력치)의 stat_effect 로 답한다: 주문 공격력 직접 증가 여부(spell_power), 마나, 치명타와 그 수치의 상태(status, at_player_level). "
+    "stat_effect 에 없거나 '확인하지 못함'인 수치는 지어내지 말고 확인하지 못했다고 쓴다. 참고치는 기준 레벨을 밝히고 플레이어 레벨의 값처럼 쓰지 않는다. ")
+STAT_TYPO_NOTICE = " 질문의 '기능 N포인트'는 능력치 '지능'의 오타로 읽었다고 답 첫 문장에서 한 번 밝힌다. "
+
+
+def _stat_notice(text: str) -> str:
+    if not stat_effects.stat_effect_signal(text):
+        return ""
+    return STAT_NOTICE + (STAT_TYPO_NOTICE if stat_effects.has_typo(text) else "")
 
 
 # ---------------------------------------------------------------- 범위 밖 신호와 고지(범주와 독립)
@@ -421,6 +449,22 @@ IN_LOG_NOTICE = (
     "모두 끝냈으면 완료 NPC로, 시작 NPC를 직접 물으면 starters 로 답한다. 진행을 모르면 진행 중이라고만 밝힌다. ")
 
 
+# ---------------------------------------------------------------- 지역 퀘스트 안내(질문이 지금 위치·지역에서 할 퀘스트를 물을 때만)
+# local_zone_quests 의 key_quests 는 퀘스트 분류 지역 기준이라 다른 지역에서 받아 이 지역에서 하는 퀘스트는 also_here 에 따로 있다(docs/14 39절).
+# 퀘스트 하네스 예산이 찼으므로 조건부 꼬리 문장. 신호는 '여기/이 지역/지금 위치/<지명>에서 할 …퀘'처럼 좁게 잡는다.
+_ZONE_QUEST_RE = re.compile(
+    r"(?:[가-힣]{2,}|여기|이 ?지역|이곳|지금 ?위치|현재 ?위치)(?:에서|서)\s?(?:할|하는|깰|깨는|진행|받을|받는|가능한)[^?.!\n]{0,10}퀘"
+    r"|(?:이 ?지역|이곳|여기|지금 ?위치|현재 ?위치|근처|주변)(?:의|에|에서)?\s?(?:있는|할|깰)?[^?.!\n]{0,6}퀘")
+ZONE_QUEST_NOTICE = (
+    " [지역 퀘스트 안내] local_zone_quests 의 also_here 도 읽는다. 다른 지역에서 받았지만 이 지역에서 목표·완료하는 퀘스트라 "
+    "'받은 곳은 starter.zone, 여기서 진행·완료'로 쓰고 state 가 있는 것을 먼저 쓴다. also_here 에 not_shown 이 있으면 total 건 중 최대 6건만 보인다고 밝힌다. ")
+
+
+def zone_quest_signal(text: str) -> bool:
+    """'지금 위치(지역)에서 할 퀘스트'를 묻는 질문인지(키워드, 모델 호출 없음). 순수 함수."""
+    return bool(_ZONE_QUEST_RE.search(str(text or "")))
+
+
 def _squash(s) -> str:
     return re.sub(r"\s+", "", str(s or "")).casefold()
 
@@ -448,6 +492,9 @@ def harness_for(q: dict) -> str:
         out += SERIES_NOTICE
     if "quest" in p.categories and in_log_quest_signal(q):
         out += IN_LOG_NOTICE
+    if "quest" in p.categories and zone_quest_signal(text):
+        out += ZONE_QUEST_NOTICE
     if mount_cost_signal(text):
         out += MOUNT_COST_NOTICE
+    out += _stat_notice(text)
     return out + SCOPE_NOTICE if scope_signals(text) else out

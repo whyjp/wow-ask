@@ -34,6 +34,7 @@ python -X utf8 -m unittest discover -s tools/wowf_db -p "test_*.py"
 - `build.py`는 경로를 CLI 로 받지 않고 저장소 루트의 `data/db`를 쓴다. 다른 폴더(작업 폴더)에서 새로 빌드한 DB 로 실제 DB 시험(`tools/wowf_ask`의 `RealDb` 시험과 조회 정답 세트)을 하려면 `WOWF_REAL_DB`와 `WOWF_EVAL_DB`를 **둘 다** 그 DB 파일로 지정한다(앞 변수는 각 `test_*.py`가, 뒤 변수는 `bench/eval_common.py`의 `default_db()`가 따로 읽는다).
 
 - 원본 캐시: `data/db/raw/<owner_repo>/<sha>/<path>` (gitignore).
+- 크기와 압축: `local.sqlite`는 압축하지 않은 일반 SQLite(약 85.5MB, 2026-12-05 [관찰])이고 빌드와 질의 모두 압축을 쓰지 않는다. 배포용 데이터 팩만 xz로 압축해 약 10.8MB로 줄이고 설치 때 한 번 푼다. 방식과 측정은 [33](33-distribution-and-fe-shell.md)의 R3.
 - 커밋 대상: 생성기, 테스트, `SOURCES.lock.json`, `dev/WowfAskData/WowfAskData.toc`, `dev/WowfAskData/Data.lua`(로더), `dev/WowfAskData/Licenses/*`. 커밋하지 않는 것: `data/db/`, `dev/WowfAskData*/Data_*.lua`(데이터). TOC와 Licenses의 날짜는 잠금의 취득일에서 오므로 같은 sha로 다시 빌드해도 git 변경이 생기지 않는다.
 - 게임 폴더에는 쓰지 않는다. `meta.build`에 넣는 클라이언트 빌드는 `C:\World of Warcraft\.build.info`를 읽기만 해서 얻는다.
 - 애드온을 게임에서 쓰려면 `AddOns`에 연결해야 한다. `tools/wowf_ask/install.ps1`은 이 작업 범위 밖이라 고치지 않았다(후속 작업자 A에게 넘김).
@@ -1307,3 +1308,91 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
 2. 검은 전투 탈것의 계급 요구와 실제 판매가.
 3. 클라이언트 표에 없는 서버 측 구매 요구(계급, 평판)의 전수 검사.
 4. 탈것 목록의 종족 필터(`AllowableRace`).
+
+## 38. 능력치(지능 등) 1포인트의 효과: `local_list` 응답의 `stat_effect` (사용자 보고 2026-12-05 D5DP5Y-002, `fix/int-stat-misread`)
+계기: "냉기 법사에게 지능 1포인트 차이는 스킬 데미지에 어떤 영향? (아이템 선택 참고용)"에 특성 포인트(얼음 파편, 산산조각) 이야기로 답했다. 원인은 낱말 규칙과 스레드 메모리 두 가지다(`docs/19` 5.9, `docs/23` 3.2).
+- **응답 필드(도구 정의는 그대로)**: `local_list(kind=gear, stat=지능|민첩성|정신력|힘|체력)` 응답에 `stat_effect` 를 더했다. `filters` 바로 뒤, `items` 앞에 둔다(사전 조회 블록이 뒤쪽을 자르므로). 도구 설명과 스키마는 바꾸지 않았다. 프롬프트 접두 캐시와 `TOOLS` 해시(`test_sells_list`)는 그대로다(응답 필드 추가). `stat` 인자가 5대 능력치가 아니면(방어도, 주문력 등) 필드가 없다. 구현: `tools/wowf_ask/stat_effects.py`.
+- **지능(`Intellect`)**: `known=true`, `status="unverified"`.
+  - `spell_power.direct=false`: 지능은 주문 공격력(스킬 피해 증가량)을 직접 올리지 않는다. `exceptions` 는 내 직업의 포에버 주문·특성 중 로컬 DB 설명에 '주문 공격력이 지능의 N%'가 있는 것이다(같은 이름은 하나, 직업별 최대 4개, 직업을 모르면 빈 목록이라 다른 직업의 주문을 보이지 않는다). 설명 `text` 는 '지능의'가 든 문장을 앞세워 문장 경계에서 자르고, 140자를 넘으면 마지막 쉼표나 공백에서 줄임표로 끝낸다. [관찰: 2026-12-05 `spells` 표에서 기민한 정신(30812), 비전 작렬(400574), 태우기, 충격과 공포 등]
+  - `effects[max_mana]`: 지능 1당 최대 마나 15. `[미검증]` 출처 상태: 검색 결과 요약으로만 봤고(여러 가이드가 같은 값, 답 기록 92EP5N-001 도 인용) 직접 연 문서(warcraft.wiki.gg Intellect, Attributes_(pre-6.0))에는 마나 수치가 없었다. 응답의 `basis` 는 이 작성 과정을 적지 않고 '클래식 일반 규칙이다. 포에버에서는 확인하지 못했다' 로만 말하며, 상태 `status="unverified"` 는 그대로다. 치명타 54 의 `checked` 도 같은 방식으로 '포에버 마법사 가이드를 인용한 값이고 직접 확인하지 못함' 이다.
+  - `effects[spell_crit_chance]`: 지능에 선형 비례하고 환산율은 직업·레벨마다 다르다. 참고치는 **마법사 60레벨**에서 지능 54~59.5당 1%(1포인트 ≈ 0.017~0.019%p)뿐이다(열어서 확인한 값은 59.5 하나다(warcraft.wiki.gg Attributes_(pre-6.0)). 54 는 포에버 마법사 가이드를 인용한 검색 요약·답 기록으로만 봤고 본문은 열지 못했다. 다른 자료 59, 69.88로 상충. 응답의 `reference.checked` 가 값마다 이 상태를 적는다). `at_player_level` 은 플레이어가 마법사 60레벨일 때만 값이고, 그 밖의 레벨·직업은 `"확인하지 못함"`(28레벨 값을 60레벨 참고치로 대신하지 않는다). `[미검증]`: 포에버 클라이언트에서 직접 확인하지 못했다.
+  - `unknown`(확인하지 못한 것 목록)과 `answer_rule`(주문 피해를 직접 늘린다고 쓰지 않는다, 특성 포인트 이야기가 아니다, 모르는 수치는 모른다고 쓴다)을 함께 준다.
+- **다른 능력치**: `known=false` 와 `caveat`(환산표가 없으니 수치를 지어내지 말고 확인하지 못했다고 답한다). 환산 값을 지어내지 않는다.
+- **사전 조회**: 질문이 능력치 1포인트·효과 질문이면(`stat_effects.stat_effect_signal`) `local_list(kind=gear, stat=<낱말>, limit=1)` 를 사전 조회에 넣는다(`prefetch.py`, 이름 일치가 아니라 `matches` 에는 안 넣는다). 이때 '지능 1포인트'의 '포인트'는 특성 포인트 낱말로 세지 않아 `local_talent` 사전 조회가 붙지 않는다.
+- **낱말 규칙**: `지능|민첩성|정신력`(조사 허용, '신비한 지능'·'확장된 지능' 주문 이름과 '지능적' 같은 낱말은 제외), `힘|체력`은 숫자·포인트·점과 붙을 때만. '포인트'·'점' 뒤에는 조사(은 는 이 가 당 의 에 로 도 만 를 을 과 와 마다 씩 에서 으로 …)가 붙어도 능력치 포인트 표현이다('지능 1포인트당 마나', '지능 한 포인트는'). 그 밖의 한글이 이어지면('포인트제') 지우지 않는다. 특성 포인트 질문('특성 1포인트 더', '냉기 트리 포인트')은 능력치 낱말이 없어 그대로 `local_talent` 로 간다. '기능 N포인트'(숫자 필수)는 같은 질문에 효과, 영향, 마나, 치명, 주문, 데미지, 피해, 스킬, 공격력, 치유, 스탯, 능력치 중 하나가 있을 때만 지능의 오타로 읽고, 하네스가 답 첫 문장에서 그렇게 읽었다고 밝히게 한다. 그런 낱말이 없는 '새로운 기능 2포인트 업데이트', '애드온 기능 1포인트 개선', '기능 2점 추가' 는 고치지 않는다. '기능'만 있는 질문도 고치지 않는다(흔한 낱말이라 오탐 위험).
+- **한계** `[미검증]`:
+  - 지시어 없는 후속 질문('라이딩 스킬은 얼마나 들어?', '화염으로 바꾸면 어때요')은 이전 대화와 낱말을 공유하지 않으면 fresh 로 처리되어 이전 맥락을 못 본다. 이어 묻기 표지(지시어, 접속어, 8자 미만)가 있어야 맥락이 유지된다(`docs/19` 5.9).
+  - 재질문 기준(유사도 0.8)에도 대상 이름 한 낱말만 바뀐 같은 틀의 질문(유사도 0.86~0.87)이 재질문으로 잡혀 이전 답이 숨겨질 수 있다. 진짜 재질문과 같은 대역이라 기준으로는 가를 수 없다.
+  - 능력치 낱말은 지능·민첩·정신력·힘·체력(한국어)만 본다. '공격력 1포인트', 영문 'INT', 'intellect', 능력치끼리 비교('지능 vs 정신력')는 `stat_effect` 가 붙지 않거나(낱말 없음) 한 능력치만 붙는다. 비교 질문에서는 먼저 나온 낱말의 효과만 사전 조회된다.
+- 시험: `test_int_stat.py`.
+- **평가(실제 모델 호출, 2026-12-05)** `[관찰]`: `bench/eval_int_stat.json` 4문항(INT-001 "지능-" 질문, INT-002 같은 질문 + 1턴 오해석 스레드 메모리 주입, INT-003 새 스레드 질문(92EP5N), INT-004 "기능" 오타 질문). 모두 특성 포인트를 설명하지 않았고, 지능이 주문 공격력을 직접 올리지 않는다고 답했으며 마나 약 15와 치명타(60레벨 참고치 0.017~0.019%p, 28레벨 값은 확인하지 못함)를 말했다. 답 비용 합계 $0.025, 채점 심사 $0.075, 전체 96.2(acc 96.4). INT-004 는 첫 문장에서 '기능'을 '지능'의 오타로 읽었다고 밝혔다. `thread` 문항 필드는 서비스 `assemble()` 결과와 같은 형식이고 `eval_state.build` 가 질의에 넣는다.
+- **재평가(실제 모델 호출, 2026-12-05, 조사 규칙·재질문 0.8·마나 `basis` 문구 반영)** `[관찰]`: 같은 4문항 전체 98.33(acc 98.90), 답 비용 합계 $0.0096, 채점 심사 $0.061. 모든 답이 지능은 주문 공격력을 직접 올리지 않는다고 했고 특성 포인트를 설명하지 않았다. 마나는 '클래식 일반 규칙으로는 지능 1당 15이지만 포에버에서는 확인하지 못했습니다'로 답했고 검색 요약·열어서 확인 같은 작성 과정 서술은 없었다. 예외는 비전 작렬 문장이 잘리지 않고 인용됐다.
+
+
+## 39. 받는 곳과 하는 곳이 다른 퀘스트: `local_zone_quests` 의 `also_here` (사용자 보고 2026-12-05, `fix/quest-giver-elsewhere`)
+
+`[관찰]` 「실종된 사신」(1241~1265 등 한 연퀘)은 그늘숲 NPC(순찰대원 바커스 840)가 시작·완료하는 단계가 있지만 `quests.zone_id`(퀘스트 분류 지역)가 연퀘 전체에서 스톰윈드(1519)로 같다.
+`local_zone_quests` 의 `key_quests` 는 이 `zone_id` 로만 고르므로 그늘숲 목록에는 이 연퀘가 없다. 시작·완료·목표 NPC의 실제 위치는 `key_quests` 규칙에 들어 있지 않다.
+그래서 위치로 찾은 퀘스트를 `also_here` 에 따로 싣는다.
+
+### 39.1 규칙
+- `key_quests`(분류 지역 기준)는 그대로 둔다. 새 키 `also_here` 는 응답에서 `key_quests` 바로 앞에 둔다(사전 조회 블록 6KB 에서 뒤쪽이 잘려도 남는다, 39.4). 후보가 없으면 키가 없다(응답 바이트 불변).
+- 후보: `quests.zone_id > 0` 이고 그 지역 트리(`areas` 하위 포함) 밖인데, 아래 중 하나가 이 지역에 스폰하는 퀘스트. 근거 NPC·오브젝트 위치는 `locations`(role=spawn)의 `area_id` 로 본다.
+  - `basis=ender`: 완료 NPC·오브젝트(`quests.enders`)
+  - `basis=objective_npc`: 목표 몹·NPC(`quest_objective_npcs`: `creature`, `killcredit`, 퀘스트 아이템을 떨구는 `item_drop`; 항목마다 `via`)
+  - `basis=starter`: 시작 NPC·오브젝트(`quests.starters`). 일지에 이미 있는 퀘스트는 제외한다(받은 뒤 남은 일은 시작 NPC가 아니라 다른 곳에 있다).
+  - 우선순위는 ender, objective_npc, starter 순이다(여럿이 맞으면 앞의 것이 `basis`).
+- 위치 근거가 없으면 지어내지 않는다. 시작·완료·목표 NPC가 이 지역에 스폰한다는 행이 없는 퀘스트는 이 목록에 없다. 프로필이 있고 일지의 퀘스트 중 시작·완료·목표 NPC 위치가 하나도 없는 것은
+  `also_here.in_log_location_unknown`(`count`, `ids` 최대 5, `note`)으로 따로 알린다(이 지역에서 하는지 알 수 없다는 뜻이고 아니라는 뜻이 아니다).
+- 필터는 `key_quests` 와 같다: 반대 진영, 종족, 직업 제외, 이미 완료·추정 완료·건너뛴 소개 퀘스트 제외(`_gate`). `faction_filtered` 등 응답 건수에는 이 목록의 제외를 세지 않는다.
+- 연퀘: 후보끼리 이어진 단계(다음 퀘스트·선행 관계)는 한 묶음으로 보고 지금 단계만 싣는다. 일지에 있는 단계가 있으면 그 단계(들), 없으면 받을 수 있는 가장 앞 단계, 모두 선행 미충족이면 맨 앞 단계.
+  항목의 `more_steps_here` 는 묶음에서 줄인 이어진 단계 수, `also_here.series_steps_collapsed` 는 전체 합계(`_chain_graph` 재사용).
+- 순서: 일지에 있는 퀘스트(`state=in_log_complete`, `in_log`)가 맨 위, 그다음 선행 미충족(`available=false`)이 뒤, 플레이어 레벨 ±3 이내 우선, ender·objective_npc 가 starter 보다 앞, 레벨 근접, id.
+  일지의 퀘스트에는 `progress`(`objectives_done`, `objectives_total`, `remaining` 최대 3)가 붙는다(`_quest_progress` 재사용).
+- 항목 필드(`key_quests` 항목과 같은 이름·모양): `kind`, `id`, `level`, `min_level`, 이름(`name_ko`/`name_en`+`name_ko_missing`, `display_name`), `chain_start`, `basis`, `available`, `state`, `progress`,
+  `blocked_by`+`blocked_mode`, `starter`, `ender`/`ender_same_as_starter`, `objective_npcs`, `objectives`(70자), `next_quest`(`kind`, `id`, 이름), `exclusive_with`(택일 퀘스트 id 최대 4),
+  `more_steps_here`, `status`(`community`). `starter`·`ender` 는 NPC 요약과 `zone`(받은 곳, 하는 곳). 이 지역 NPC에는 `here:true` 와 이 지역의 좌표만 싣고,
+  다른 지역 NPC는 이름과 `zone` 만 싣는다. 순찰 NPC는 `roaming:true` 와 경로 요약(`route.map_name`, `route.pattern_ko`)만 싣고 응답 끝에 `roaming_note` 가 붙는다.
+  항목 하나는 약 500~860바이트(중앙값 630)다.
+
+### 39.2 한도와 12KB 예산
+- 상한: `also_here` 는 `min(limit, 6)` 건까지다(`ALSO_HERE_MAX=6`). 6건을 넘는 후보는 `limit` 를 올려도 더 보이지 않고, 도구에 이를 넘겨 받는 인자가 없다.
+  못 실은 수는 `not_shown`, 전체 수는 `total`(묶음을 줄인 뒤의 수)로 항상 드러난다. 가시덤불 골짜기(`total` 79, 6건 표시)처럼 후보가 많으면 `total` 이 전체 규모를 알려 준다.
+- `not_shown_reason`: `limit`(`limit` 가 6보다 작아서, 올리면 늘어난다), `cap`(한 번에 싣는 상한 6건, `cap_note` 가 이를 적는다), `size`(12KB 한도, `retry_hint` 가 `limit` 를 줄이라고 안내한다).
+- 12KB 예산은 응답을 실제로 조립해 직렬화한 길이(포에버 메모 꼬리 `forever_note*`, `shown`, `not_shown`, `not_shown_reason`, `retry_hint`, `cap_note`, `roaming_note` 포함)로 센다. 상수로 잡은 꼬리 예산은 없다.
+- 순서: ① 일지에 있는 항목과 최소 3건(`ALSO_HERE_RESERVE`)을 `key_quests` 보다 먼저 확보한다(후보가 3건보다 적으면 있는 만큼, 한도에 안 들어가면 줄인다).
+  ② `key_quests` 를 남은 바이트에 순위순으로 담는다(못 담으면 `truncated_by_size`, `not_shown`). ③ 나머지 `also_here` 를 그 뒤 남은 바이트에 담는다.
+  `limit` 가 커서 `key_quests` 가 12KB 를 채워도 후보가 있으면 `also_here` 가 최소 2~3건 남는다. 일지에 있는 항목 우선 규칙은 그대로다.
+- 응답이 포에버 메모 꼬리까지 12KB 안이라 `_forever_attach` 가 본문 목록을 반으로 자르지 않는다(`shown` 과 목록 길이가 같다).
+- 후보가 없는 응답(`also_here` 키 없음)은 기존 규칙(여유 300바이트)을 쓴다. 포에버 메모가 붙는 응답은 그 꼬리의 크기까지 센다: 메모가 없으면 기존 응답과 바이트까지 같고, 메모 꼬리가 한도를 넘기면 `key_quests` 를 반으로 자르지 않고 그만큼 적게 싣는다(`shown` 과 목록 길이가 같다).
+- 호환: 위치 표(`locations`)에 행이 없거나 시작·완료 열(`starters`, `enders`)·`areas` 표가 없거나 JSON 이 깨진 행이 있어도 오류 없이 지나가고 키가 없다. `quest_objective_npcs` 표가 없으면 목표 근거만 빠진다.
+  DB 를 다시 만들 필요가 없다(기존 표만 읽는다). SQLite JSON1(`json_each`, `json_valid`)을 쓴다.
+
+### 39.3 `local_quest`, `local_npc`, `local_chain` 은 지역 분류와 무관하다
+`local_quest` 는 `starters[]`, `enders[]`(각각 `ui_map_id`, `x`, `y`)와 `zone_id` 를 주고, `local_npc` 는 `quest_starts`, `quest_ends` 를 준다. 받는 곳과 완료 위치가 다른 것은 이 필드로 이미 드러난다.
+이름이나 id 로 물을 때(`local_search`, 이름 해석)도 지역 분류와 무관하게 퀘스트를 찾는다. 지역을 기준으로 퀘스트를 고르는 곳은 `local_zone_quests` 뿐이라 이 도구에만 규칙이 있다.
+`local_level_route` 와 `local_zone_xp` 의 지역별 퀘스트 수·경험치는 분류 지역(`zone_id`) 기준이다 `[관찰]`.
+
+### 39.4 사전 조회 블록(`prefetch.py`)
+지역 퀘스트 질문의 사전 조회(`local_zone_quests`, `limit 8`)는 블록 상한 6,000바이트에서 뒤쪽이 잘린다. `also_here` 가 `key_quests` 앞에 있어 잘리지 않고,
+`_trim_zone_quests` 가 블록용으로 `also_here` 를 앞 3건(`ZONE_BLOCK_ALSO_HERE`)으로 줄이며 목표문과 순찰 경로 요약을 빼고 `not_shown_reason:"block"` 으로 못 실은 수를 밝힌다.
+그 결과 블록에 `also_here` 3건과 `key_quests` 5~7건이 남는다 `[관찰, 스톰윈드·그늘숲·엘윈 숲·다르나서스, 레벨 10~28]`. 도구를 직접 부른 응답은 줄이지 않는다.
+키 순서와 응답 필드는 `TOOLS` 정의(이름, 설명, 입력 스키마)에 들어 있지 않아 해시에 영향이 없다. `TOOLS` 앞 도구 정의 해시 접두 `7442b79b…`, `8d06958b…`, `59d70250…`, `296982fd…` 와 기본 시스템 프롬프트 상수는 그대로다(시험 `test_sells_list.py`, `test_giver_elsewhere.py`).
+
+### 39.5 한계 `[미검증]` / `[관찰]`
+- `[관찰]` 목표가 오브젝트(상호작용)·아이템 수집·탐험인 퀘스트는 `quest_objective_npcs` 에 행이 없어 위치 근거가 시작·완료 NPC 뿐이다. 완료 NPC가 다른 지역이고 목표가 이 지역의 오브젝트인 퀘스트는 목록에 없다.
+- `[관찰]` `item_drop` 은 그 아이템을 떨구는 몹이 이 지역에도 스폰한다는 뜻일 뿐이다. 그 몹이 여러 지역에 스폰하면 다른 지역에서도 같은 퀘스트가 후보가 된다.
+- `[관찰]` `locations.area_id` 는 상위 지역이다(NPC 위치 101,906행 모두 상위 지역, 83행은 값 없음). 하위 지역(마을 등) 이름으로 물었을 때 그 지역에 직접 붙은 퀘스트가 있으면 `also_here` 는 비어 있다(상위 지역으로 올라간 경우만 상위 지역 기준).
+  하위 지역에 직접 붙은 퀘스트가 없어 상위 지역 기준으로 다시 본 경우(`zone_scope`)는 상위 지역 전체의 NPC로 후보를 찾는다.
+- `[관찰]` 한 번에 6건만 보인다(39.2). 후보가 6건보다 많은 지역(가시덤불 골짜기 79건 등)에서는 `total` 과 `not_shown` 으로 규모만 알리고, 나머지는 `local_quest`·`local_npc`(`quest_starts`, `quest_ends`)로 하나씩 확인한다.
+- `[관찰]` 한 연퀘의 이어진 단계가 모두 같은 `zone_id` 라서 묶음 규칙이 필요하다(1243~1245 가 그늘숲에서 하나로 보인다).
+- `[미검증]` 포에버 클라이언트에서 같은 단계가 같은 지역 NPC에게 이어지는지 미확인이다. 위치는 QuestieDB 원천의 스폰 좌표다.
+- `[관찰]` 시작 NPC가 이 지역인데 `zone_id` 가 다른 퀘스트도 `basis=starter` 로 들어온다(전체 4,708개 중 시작 지역과 `zone_id` 지역이 다른 퀘스트 973개).
+- `[관찰]` 하네스 신호 `zone_quest_signal` 은 키워드 규칙이라 지시어(여기, 이 지역, `<지명>에서 할/받을 … 퀘`)가 있는 문장에 켜진다. 지시어가 없는 질문은 켜지지 않고
+  (예 '실종된 사신 지금 어디서 해?', '그늘숲 퀘스트 뭐 있어'), 지시어가 있어도 지역 목록을 묻지 않는 문장에는 켜질 수 있다(예 '여기서 받은 퀘스트 보상 뭐야', '스톰윈드에서 받는 퀘스트 선행이 뭐야').
+  꺼져 있어도 `also_here` 는 응답에 있고 안내 꼬리 `ZONE_QUEST_NOTICE` 만 없다. 신호는 넓히지 않는다(오탐이 늘면 다른 질문의 프롬프트가 길어진다).
+- `[관찰]` `locations.area_id` 에 인덱스가 없어 후보 조회(`json_each` 로 NPC 집합 비교)는 지역당 약 0.2초(중앙값)다. 인덱스는 DB 빌드 단계의 선택 사항이라 두지 않는다.
+
+### 39.6 시험
+`tools/wowf_ask/test_giver_elsewhere.py`: 합성 DB·합성 프로필(규칙, 필터, 연퀘 묶음, 한도와 사유, 12KB 예약, 포에버 꼬리, 항목 필드, 사전 조회 줄임), 실제 DB(읽기 전용: 그늘숲 사례, `limit` 30에서도 「실종된 사신」 유지, 다르나서스 꼬리, 지역 9곳 스윕, 스톰윈드 사전 조회 블록). 환경변수 `WOWF_FULL_SWEEP=1` 이면 스윕이 위치가 있는 모든 지역(90곳) x `limit` 8/15/30 x 프로필 유무 x 진영 2(1,080호출, 5분 안팎)로 늘어난다.
+스윕 기준(합성 프로필, 레벨 30): 옛 코드는 후보가 있는데 `also_here` 0건인 호출이 155건, 2건 미만이 161건, 12KB 응답에서 본문 목록이 반으로 잘린 호출이 8건이었다. 지금은 모두 0건이고 최대 응답은 12,286바이트다.

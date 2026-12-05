@@ -81,7 +81,7 @@
 ## 요구 사항
 
 - Windows, WoW Forever 클라이언트(기본 경로 `C:\World of Warcraft\_forever_`, 다르면 인자로 지정)
-- Python 3.10 이상(3.13에서 확인). 런타임은 표준 라이브러리만 쓴다
+- Python 3.10 이상(3.13에서 확인). 지금은 외부 패키지 없이 동작하며, 기능에 필요한 라이브러리는 추가해 쓴다(`docs/33`)
 - [Claude Code](https://claude.com/claude-code) CLI(`claude`) 로그인 상태. 답변 생성에 쓴다
 - GitHub CLI(`gh`): 로컬 DB 생성과 게임 API 목록 생성에만 쓴다
 - 선택: `lupa`(애드온 mock 테스트), `Pillow`(대시보드 아이콘 변환 가속). `python -m pip install lupa Pillow`

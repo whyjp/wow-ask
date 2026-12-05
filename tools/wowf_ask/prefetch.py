@@ -220,6 +220,35 @@ def _trim_mounts(body: str, keep: tuple = ()) -> str:
     return json.dumps(d, ensure_ascii=False, separators=(",", ":"))
 
 
+ZONE_BLOCK_ALSO_HERE = 3        # 블록(6KB)에 싣는 also_here 항목 수. 주 목록(key_quests)이 남도록 줄인다(도구를 직접 부르면 최대 6건)
+
+
+def _trim_zone_quests(body: str) -> str:
+    """local_zone_quests 응답을 블록용으로: also_here 는 앞 ZONE_BLOCK_ALSO_HERE 건만, 목표문과 순찰 경로 요약은 빼고 못 실은 수는 not_shown(block)으로 알린다.
+    also_here 는 key_quests 앞에 있어 6KB 에서 key_quests 쪽이 잘리므로 이 줄임이 주 목록 몫을 지킨다. also_here 가 없으면 그대로."""
+    try:
+        d = json.loads(body)
+    except ValueError:
+        return body
+    box = d.get("also_here") if isinstance(d, dict) else None
+    if not isinstance(box, dict) or not isinstance(box.get("items"), list) or len(box["items"]) <= ZONE_BLOCK_ALSO_HERE:
+        return body
+    box["items"] = box["items"][:ZONE_BLOCK_ALSO_HERE]
+    for it in box["items"]:
+        if isinstance(it, dict):
+            it.pop("objectives", None)
+            for w in ("starter", "ender"):
+                if isinstance(it.get(w), dict):
+                    it[w].pop("route", None)
+    box["shown"] = len(box["items"])
+    for k in ("retry_hint", "cap_note"):
+        box.pop(k, None)
+    if isinstance(box.get("total"), int) and box["total"] > box["shown"]:
+        box["not_shown"] = box["total"] - box["shown"]
+        box["not_shown_reason"] = "block"
+    return json.dumps(d, ensure_ascii=False, separators=(",", ":"))
+
+
 def _trim_for_block(tool: str, body: str, keep: tuple = ()) -> str:
     """사전 조회 블록(MAX_BLOCK_BYTES)용으로 응답을 줄인다. local_dungeon 은 보스별 드롭(loot)이 커서 보스 이름만 남기고,
     local_quest_series 는 단계를 한 줄씩으로, local_catalog 탈것 목록은 가격 묶음만 남긴다(도구를 직접 부른 응답은 그대로). JSON 이 아니면 그대로."""
@@ -227,6 +256,8 @@ def _trim_for_block(tool: str, body: str, keep: tuple = ()) -> str:
         return _trim_series(body)
     if tool.endswith("__local_catalog"):
         return _trim_mounts(body, keep)
+    if tool.endswith("__local_zone_quests"):
+        return _trim_zone_quests(body)
     if not tool.endswith("__local_dungeon"):
         return body
     try:
@@ -390,6 +421,21 @@ def categories_mount_signal(text: str) -> bool:
     return categories.mount_cost_signal(text)
 
 
+def _stat_word_for_call(text: str):
+    """능력치 1포인트·효과 질문이면 능력치 낱말(local_list 의 stat 인자), 아니면 None. '기능 1포인트' 오타는 지능으로 읽는다."""
+    import stat_effects
+    if not stat_effects.stat_effect_signal(text):
+        return None
+    hit = stat_effects.find_stat(text)
+    return hit[0] if hit else None
+
+
+def _talent_text(text: str) -> str:
+    """'지능 1포인트' 같은 능력치 포인트 표현을 뺀 글(특성 포인트 낱말 판정용)."""
+    import stat_effects
+    return stat_effects.strip_stat_points(text)
+
+
 def _int_or_none(v):
     try:
         return int(v)
@@ -496,6 +542,11 @@ class Prefetcher:
             # matches 에는 넣지 않는다(이름 일치가 아니다). 로컬 우선 판정은 claude_runner.local_sufficient 가 탈것 비용 신호로 따로 막는다
             lead.append(Call("mcp__wowlocal__local_catalog", {"kind": "mount"}, "탈것 비용",
                              keep=("rep_discount",) if _DISCOUNT_WORD.search(text) else ()))
+        sw = _stat_word_for_call(text)
+        if sw and not any(c.tool.endswith("local_list") for c in calls):
+            # 능력치 1포인트 질문: 능력치 효과(stat_effect: 주문 공격력 직접 증가 여부, 마나, 치명타)를 한 번에. 아이템은 1개만(블록 크기).
+            # matches 에는 넣지 않는다(이름 일치가 아니다). 응답 필드 추가라 도구 정의(캐시 접두)는 그대로다
+            lead.append(Call("mcp__wowlocal__local_list", {"kind": "gear", "stat": sw, "limit": 1}, "능력치 효과"))
         calls = lead + calls
         # 연퀘 시리즈 조회는 다른 조회가 모두 정해진 뒤 끝에 붙인다(_cap_calls 에서 가장 먼저 버린다). 탈것 조회(lead)까지 보고 판단해야
         # '퀘스트 하나만 조회할 때만' 정책이 지켜진다(탈것 비용 질문이면 시리즈 조회를 싣지 않는다)
@@ -544,7 +595,7 @@ class Prefetcher:
         elif _TIER_HALF.fullmatch(word):
             qid = self._tier_half_quest()
             return [Call(L + "local_quest", {"id": qid}, "진지한 제안")] if qid else []
-        elif word in _SPEC_SLANG and _TALENT_WORD.search(text) and not any(c.tool.endswith("local_talent") for c in calls)                 and any(m.group(1) == word for m in _SPEC_SLANG_RE.finditer(text)):
+        elif word in _SPEC_SLANG and _TALENT_WORD.search(_talent_text(text)) and not any(c.tool.endswith("local_talent") for c in calls)                 and any(m.group(1) == word for m in _SPEC_SLANG_RE.finditer(text)):
             cls, spec = _SPEC_SLANG[word]
             if self.klass not in (None, cls):          # 서버가 다른 직업으로 거르고 있으면 오류만 난다
                 return []
@@ -605,7 +656,7 @@ class Prefetcher:
     def _talent_call(self, text: str, calls: list):
         """특성/포인트/빌드/트리 질문이면 local_talent 한 번(전문화 이름과 레벨 숫자만 인자로). 직업을 알 수 없고 전문화 이름도
         없으면 하지 않는다. 이미 local_talent 조회가 있으면 중복하지 않는다."""
-        if not _TALENT_WORD.search(text) or any(c.tool.endswith("local_talent") for c in calls):
+        if not _TALENT_WORD.search(_talent_text(text)) or any(c.tool.endswith("local_talent") for c in calls):
             return None
         spec = next((n for n in self._spec_names() if n in text), None)
         if not (self.klass or spec):
