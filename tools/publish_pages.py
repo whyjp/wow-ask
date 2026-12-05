@@ -20,6 +20,7 @@
 """
 import argparse
 import html
+import os
 import posixpath
 import re
 import sys
@@ -188,8 +189,130 @@ def parse_guide_steps(lua_text):
     return steps
 
 
-def check_page(site_dir, rel, errors):
-    text = (site_dir / rel).read_text(encoding="utf-8")
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+SQLITE_MAGIC = b"SQLite format 3\x00"
+TEXT_ONLY_SUFFIXES = {".html", ".htm", ".css", ".js", ".svg", ".txt"}
+JS_PATH_RE = re.compile(r"""(["'`])([^"'`\s<>]{1,200}?\.(?:png|webp|svg|css|js|html|txt))\1""", re.I)
+META_IMAGE_KEYS = ("og:image", "twitter:image")
+
+
+def is_link(path):
+    """심볼릭 링크나 junction 이면 True(공개 폴더 밖 파일을 끌어들이는 우회를 막는다)."""
+    if os.path.islink(path):
+        return True
+    isj = getattr(os.path, "isjunction", None)
+    return bool(isj and isj(path))
+
+
+def scan_tree(site_dir):
+    """(파일 Path 목록, 링크 상대 경로 목록). os.walk 로 링크를 따라 들어가지 않고 돌며 링크는 파일 목록에서 뺀다."""
+    files, links = [], []
+    for root, dirs, names in os.walk(site_dir, followlinks=False):
+        for d in list(dirs):
+            if is_link(os.path.join(root, d)):
+                links.append(Path(root, d).relative_to(site_dir).as_posix())
+                dirs.remove(d)
+        for n in names:
+            path = Path(root, n)
+            if is_link(path):
+                links.append(path.relative_to(site_dir).as_posix())
+            else:
+                files.append(path)
+    return sorted(files), sorted(links)
+
+
+def read_text_file(p):
+    """UTF-8 텍스트면 문자열, 아니면 None."""
+    try:
+        return p.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
+def check_magic(rel, head, errors):
+    """확장자와 내용이 맞는지(그림으로 위장한 DB, 스크립트 등을 막는다)."""
+    suffix = Path(rel).suffix.lower()
+    if head.startswith(SQLITE_MAGIC):
+        errors.append(f"{rel}: SQLite 데이터베이스 파일이다(공개 금지)")
+    elif suffix == ".png" and not head.startswith(PNG_MAGIC):
+        errors.append(f"{rel}: PNG 가 아니다(매직 바이트 불일치)")
+    elif suffix == ".webp" and not (head[:4] == b"RIFF" and head[8:12] == b"WEBP"):
+        errors.append(f"{rel}: WebP 가 아니다(매직 바이트 불일치)")
+
+
+def local_target(site_dir, from_rel, url, files):
+    """상대 URL 이 가리키는 사이트 안 파일의 상대 경로(없으면 None). 폴더 주소는 그 안의 index.html 로 본다."""
+    u = url.strip()
+    if not u or u.startswith(("#", "mailto:", "tel:", "javascript:", "data:")) or is_external(u) or u.startswith("/"):
+        return None
+    t = resolve_local(site_dir, from_rel, u)
+    if t is None:
+        return None
+    rel = Path(t).relative_to(site_dir).as_posix() if Path(t) != site_dir else ""
+    if rel in files:
+        return rel
+    idx = (rel + "/index.html") if rel else "index.html"
+    return idx if idx in files else None
+
+
+def referenced_files(site_dir, texts, files):
+    """index.html 에서 출발해 페이지, CSS, JS 가 쓰는 파일의 상대 경로 집합(정확한 경로 대조).
+    texts: {상대 경로: 텍스트}(UTF-8 로 읽힌 html, css, js). 읽히지 않는 파일은 따라가지 않는다."""
+    seen, queue = set(), ["index.html"] if "index.html" in files else []
+    page_dirs = set()
+    while True:
+        if not queue:   # 더 갈 곳이 없으면 JS 의 파일 이름만 적힌 문자열(예: 같은 폴더의 다른 아이콘으로 바꾸기)을 본다
+            queue.extend(bare_name_siblings(texts, files, seen))
+            if not queue:
+                break
+        rel = queue.pop()
+        if rel in seen:
+            continue
+        seen.add(rel)
+        suffix = Path(rel).suffix.lower()
+        text = texts.get(rel)
+        if text is None:
+            continue
+        found = []
+        if suffix in (".html", ".htm"):
+            page_dirs.add(posixpath.dirname(rel))
+            scan = PageScan()
+            scan.feed(text)
+            urls = [v for _, _, v in scan.loads] + list(scan.links)
+            urls += [scan.meta[k] for k in META_IMAGE_KEYS if scan.meta.get(k)]
+            for css in scan.styles:
+                urls += [m.group(2) for m in CSS_URL_RE.finditer(css)] + [m.group(2) for m in CSS_IMPORT_RE.finditer(css)]
+            found = [local_target(site_dir, rel, u, files) for u in urls]
+        elif suffix == ".css":
+            urls = [m.group(2) for m in CSS_URL_RE.finditer(text)] + [m.group(2) for m in CSS_IMPORT_RE.finditer(text)]
+            found = [local_target(site_dir, rel, u, files) for u in urls]
+        elif suffix == ".js":
+            # 문자열로 적힌 경로: 문서(페이지 폴더) 기준과 스크립트 폴더 기준 둘 다 본다
+            bases = {posixpath.join(d, "x") for d in page_dirs} | {posixpath.join(posixpath.dirname(rel), "x")}
+            for m in JS_PATH_RE.finditer(text):
+                found += [local_target(site_dir, b, m.group(2), files) for b in bases]
+        queue.extend(f for f in found if f and f not in seen)
+
+        # 페이지가 나중에 발견되면 JS 해석 기준이 늘어나므로, JS 는 모든 페이지를 본 뒤 다시 본다
+        if suffix in (".html", ".htm"):
+            for j in [f for f in seen if f.endswith(".js")]:
+                seen.discard(j)
+                queue.append(j)
+    return seen
+
+
+def bare_name_siblings(texts, files, seen):
+    """이미 쓰이는 파일과 같은 폴더에 있고 JS 안에 이름이 문자열로 적힌 파일(아직 안 본 것)."""
+    dirs = {posixpath.dirname(r) for r in seen if not r.endswith((".js", ".html", ".htm"))}
+    names = set()
+    for r in seen:
+        if r.endswith(".js") and texts.get(r):
+            names |= {m.group(2) for m in JS_PATH_RE.finditer(texts[r]) if "/" not in m.group(2)}
+    return [f for f in files if f not in seen and posixpath.basename(f) in names and posixpath.dirname(f) in dirs]
+
+
+def check_page(site_dir, rel, errors, text=None):
+    text = (site_dir / rel).read_text(encoding="utf-8") if text is None else text
     scan = PageScan()
     scan.feed(text)
     if scan.has_base:
@@ -234,9 +357,12 @@ def check_site(site_dir, lua_path=None):
         errors.append("index.html 이 없다")
     if not (site_dir / ".nojekyll").is_file():
         errors.append(".nojekyll 이 없다(Jekyll 처리를 끈다)")
-    files = sorted(p for p in site_dir.rglob("*") if p.is_file())
+    files, links = scan_tree(site_dir)
+    for rel in links:
+        errors.append(f"{rel}: 심볼릭 링크(또는 junction)는 공개하지 않는다(폴더 밖 파일이 딸려 나갈 수 있다)")
     total = 0
     page_texts = {}
+    texts = {}
     for p in files:
         rel = p.relative_to(site_dir).as_posix()
         size = p.stat().st_size
@@ -247,37 +373,38 @@ def check_site(site_dir, lua_path=None):
         if rel not in ALLOWED_NAMES and suffix not in ALLOWED_SUFFIXES:
             errors.append(f"{rel}: 공개 허용 목록에 없는 파일이다(허용: {', '.join(sorted(ALLOWED_SUFFIXES))}, {', '.join(sorted(ALLOWED_NAMES))})")
             continue
-        if suffix in (".html", ".htm"):
-            page_texts[rel] = check_page(site_dir, rel, errors)
-        elif suffix == ".css":
-            check_css_text(site_dir, rel, p.read_text(encoding="utf-8"), errors)
-        elif suffix == ".js":
-            if NETWORK_RE.search(p.read_text(encoding="utf-8")):
-                errors.append(f"{rel}: 스크립트에 네트워크 호출이 있다(추적·분석 금지)")
-        if suffix in TEXT_SUFFIXES or p.name == ".nojekyll":
-            try:
-                body = p.read_text(encoding="utf-8")
-            except UnicodeDecodeError:
-                warnings.append(f"{rel}: UTF-8 이 아니라 평문 검사를 건너뜀")
-                continue
-            if EMAIL_RE.search(body):
-                errors.append(f"{rel}: 이메일 평문이 들어 있다(스팸 수집 방지: 스크립트로 조립한다)")
-            if HOME_PATH_RE.search(body):
-                errors.append(f"{rel}: 사용자 홈 경로가 들어 있다")
-    # 어떤 페이지, 스타일, 스크립트에서도 쓰이지 않는 파일(고아)은 공개하지 않는다.
-    corpus = ""
-    for p in files:
-        if p.suffix.lower() in (".html", ".css", ".js"):
-            try:
-                corpus += p.read_text(encoding="utf-8") + chr(10)
-            except UnicodeDecodeError:
-                pass
-    for p in files:
-        rel = p.relative_to(site_dir).as_posix()
-        if rel in (".nojekyll", "index.html") or p.suffix.lower() in (".html", ".htm"):
+        with open(p, "rb") as fh:
+            head = fh.read(16)
+        check_magic(rel, head, errors)
+        if suffix not in TEXT_SUFFIXES and p.name != ".nojekyll":
             continue
-        if p.name not in corpus:
-            errors.append(f"{rel}: 어떤 페이지, 스타일, 스크립트에서도 쓰이지 않는 파일이다(고아 파일)")
+        body = read_text_file(p)
+        if body is None:
+            errors.append(f"{rel}: UTF-8 이 아니다(텍스트 파일은 UTF-8 만 허용한다)")
+            continue
+        if chr(0) in body:
+            errors.append(f"{rel}: 텍스트 파일에 NUL 바이트가 들어 있다(바이너리를 위장한 파일일 수 있다)")
+            continue
+        if suffix == ".svg" and "<svg" not in body:
+            errors.append(f"{rel}: SVG 가 아니다(<svg 가 없다)")
+        texts[rel] = body
+        if suffix in (".html", ".htm"):
+            page_texts[rel] = check_page(site_dir, rel, errors, body)
+        elif suffix == ".css":
+            check_css_text(site_dir, rel, body, errors)
+        elif suffix == ".js":
+            if NETWORK_RE.search(body):
+                errors.append(f"{rel}: 스크립트에 네트워크 호출이 있다(추적·분석 금지)")
+        if EMAIL_RE.search(body):
+            errors.append(f"{rel}: 이메일 평문이 들어 있다(스팸 수집 방지: 스크립트로 조립한다)")
+        if HOME_PATH_RE.search(body):
+            errors.append(f"{rel}: 사용자 홈 경로가 들어 있다")
+    # index.html 에서 출발해 정확한 경로로 이어지지 않는 파일(고아)은 공개하지 않는다.
+    relset = {p.relative_to(site_dir).as_posix() for p in files}
+    reached = referenced_files(site_dir, texts, relset)
+    for rel in sorted(relset):
+        if rel != ".nojekyll" and rel not in reached:
+            errors.append(f"{rel}: index.html 에서 이어지는 페이지, 스타일, 스크립트 어디에서도 이 경로로 쓰이지 않는 파일이다(고아 파일)")
     if total > WARN_TOTAL_BYTES:
         warnings.append(f"합계 크기가 크다: {total} 바이트")
     if lua_path is not None and Path(lua_path).is_file() and "index.html" in page_texts:

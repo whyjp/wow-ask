@@ -2,15 +2,19 @@
 
     python -X utf8 -m unittest tools.test_publish_pages
 """
+import os
 import re
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from tools import publish_pages as pp
 
 REPO = Path(__file__).resolve().parent.parent
+
+PNG = chr(0x89) + "PNG" + chr(13) + chr(10) + chr(0x1a) + chr(10) + "data"
 
 GOOD_HTML = """<!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><title>t</title>
@@ -51,6 +55,11 @@ class SiteCase(unittest.TestCase):
         p = self.site / rel
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text, encoding="utf-8")
+        if rel == "en/index.html":   # 영문 페이지는 한국어 페이지에서 이어져야 고아가 아니다
+            idx = self.site / "index.html"
+            body = idx.read_text(encoding="utf-8")
+            if 'href="en/"' not in body:
+                idx.write_text(body.replace("</body>", '<a href="en/">English</a></body>'), encoding="utf-8")
 
     def html_with(self, extra_head="", extra_body=""):
         self.put("index.html", GOOD_HTML.replace("</head>", extra_head + "</head>").replace("</body>", extra_body + "</body>"))
@@ -83,7 +92,105 @@ class SiteCase(unittest.TestCase):
         errs = self.errors()
         self.assertTrue(any("orphan.png" in e and "고아" in e for e in errs), errs)
         self.html_with(extra_body='<img src="img/orphan.png" alt="">')
+        self.assertFalse(any("고아" in e for e in self.errors()))
+
+    def test_orphan_check_uses_exact_paths_not_file_names(self):
+        """같은 이름의 다른 폴더 파일이나 이름만 닮은 문자열로는 참조로 치지 않는다."""
+        self.put("logs/guide.js", "document.title='x';")
+        self.put("logs/style.css", "body{}")
+        errs = self.errors()
+        self.assertTrue(any(e.startswith("logs/guide.js") and "고아" in e for e in errs), errs)
+        self.assertTrue(any(e.startswith("logs/style.css") and "고아" in e for e in errs), errs)
+        # 본문에 파일 이름이 적혀 있어도(텍스트, 주석) 경로가 이어지지 않으면 고아
+        self.html_with(extra_body="<p>img/notes.png 와 logs/guide.js 를 설명하는 글</p>")
+        (self.site / "img").mkdir(exist_ok=True)
+        (self.site / "img" / "notes.png").write_bytes(PNG.encode("latin-1"))
+        self.assertTrue(any(e.startswith("img/notes.png") and "고아" in e for e in self.errors()))
+        # 정확한 경로로 이어지면 통과
+        self.html_with(extra_body='<img src="img/notes.png" alt=""><script src="logs/guide.js"></script>')
+        self.put("logs/style.css", "body{}")
+        errs = self.errors()
+        self.assertFalse(any(e.startswith(("img/notes.png", "logs/guide.js")) for e in errs), errs)
+
+    def test_orphan_reachable_through_css_and_js(self):
+        self.put("fonts/a.svg", "<svg xmlns='http://www.w3.org/2000/svg'/>")
+        self.put("style.css", "body{background:url(fonts/a.svg)}")
+        self.put("assets/other.svg", "<svg xmlns='http://www.w3.org/2000/svg'/>")
+        self.put("app.js", "var x = 'other.svg';")   # 이미 쓰이는 assets/i.svg 와 같은 폴더의 다른 파일 이름
         self.assertEqual(self.errors(), [])
+        self.put("logs/other.svg", "<svg xmlns='http://www.w3.org/2000/svg'/>")   # 쓰이는 파일이 없는 폴더의 같은 이름
+        self.assertTrue(any(e.startswith("logs/other.svg") and "고아" in e for e in self.errors()))
+
+    def test_disguised_files_rejected(self):
+        """확장자와 내용이 다른 파일(그림으로 위장한 DB, 스크립트)은 참조돼도 막는다."""
+        self.put("img/r.png", "SQLite format 3" + chr(0) + "rest")
+        self.html_with(extra_body='<img src="img/r.png" alt="">')
+        errs = self.errors()
+        self.assertTrue(any(e.startswith("img/r.png") for e in errs), errs)
+        (self.site / "img" / "r.png").write_bytes(b"<script>alert(1)</script>")
+        self.assertTrue(any(e.startswith("img/r.png") and "PNG" in e for e in self.errors()))
+        (self.site / "img" / "r.png").write_bytes(PNG.encode("latin-1"))
+        self.assertEqual(self.errors(), [])
+        (self.site / "img" / "w.webp").write_bytes(b"RIFF" + b"\x00" * 4 + b"WAVE")
+        self.html_with(extra_body='<img src="img/r.png" alt=""><img src="img/w.webp" alt="">')
+        self.assertTrue(any(e.startswith("img/w.webp") and "WebP" in e for e in self.errors()))
+        (self.site / "img" / "w.webp").write_bytes(b"RIFF" + b"\x00" * 4 + b"WEBPVP8 ")
+        self.assertEqual(self.errors(), [])
+        self.put("assets/i.svg", "not an svg")
+        self.assertTrue(any(e.startswith("assets/i.svg") and "SVG" in e for e in self.errors()))
+
+    def test_text_file_with_nul_rejected(self):
+        self.put("app.js", "var a = 1;" + chr(0) + "SQLite")
+        self.assertTrue(any(e.startswith("app.js") and "NUL" in e for e in self.errors()))
+
+    def test_non_utf8_text_reported_without_traceback(self):
+        for rel in ("app.js", "style.css", "index.html"):
+            with self.subTest(rel=rel):
+                original = (self.site / rel).read_bytes()
+                (self.site / rel).write_bytes(b"\xff\xfe\xfa bad " + original[:10])
+                errs = self.errors()
+                self.assertTrue(any(e.startswith(rel) and "UTF-8 이 아니다" in e for e in errs), errs)
+                (self.site / rel).write_bytes(original)
+        self.assertEqual(self.errors(), [])
+
+    def test_symlinks_rejected(self):
+        outside = self.tmp / "secret.png"
+        outside.write_bytes(PNG.encode("latin-1"))
+        link = self.site / "img-link.png"
+        try:
+            os.symlink(outside, link)
+        except (OSError, NotImplementedError, AttributeError):
+            self.skipTest("이 환경에서는 심볼릭 링크를 만들 수 없다(코드 경로는 test_link_detection_with_patched_islink 가 본다)")
+        self.html_with(extra_body='<img src="img-link.png" alt="">')
+        errs = self.errors()
+        self.assertTrue(any(e.startswith("img-link.png") and "심볼릭" in e for e in errs), errs)
+        (self.site / "d").mkdir()
+        link.unlink()
+        try:
+            os.symlink(self.tmp, self.site / "d" / "up", target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("디렉터리 링크를 만들 수 없다")
+        self.assertTrue(any(e.startswith("d/up") and "심볼릭" in e for e in self.errors()))
+
+    def test_link_detection_with_patched_islink(self):
+        """링크를 만들 수 없는 환경에서도 탐지 코드 경로를 본다: 파일 링크와 폴더 링크를 흉내 내고 따라 들어가지 않는지 확인."""
+        (self.site / "real").mkdir()
+        (self.site / "real" / "inner.png").write_bytes(PNG.encode("latin-1"))
+        (self.site / "linkdir").mkdir()
+        (self.site / "linkdir" / "deep.png").write_bytes(PNG.encode("latin-1"))
+        (self.site / "filelink.png").write_bytes(PNG.encode("latin-1"))
+        fake = {str(self.site / "linkdir"), str(self.site / "filelink.png")}
+        real_islink = os.path.islink
+        with mock.patch.object(pp.os.path, "islink", lambda p: str(p) in fake or real_islink(p)):
+            files, links = pp.scan_tree(self.site)
+            errs = self.errors()
+        rels = {f.relative_to(self.site).as_posix() for f in files}
+        self.assertEqual(links, ["filelink.png", "linkdir"])
+        self.assertIn("real/inner.png", rels)
+        self.assertNotIn("linkdir/deep.png", rels)   # 링크 폴더 안으로 들어가지 않는다
+        self.assertNotIn("filelink.png", rels)
+        self.assertTrue(any(e.startswith("linkdir") and "심볼릭" in e for e in errs), errs)
+        self.assertTrue(any(e.startswith("filelink.png") and "심볼릭" in e for e in errs), errs)
 
     def test_missing_site_dir(self):
         self.assertTrue(pp.check_site(self.tmp / "none")[0])
