@@ -35,7 +35,7 @@
  "head.35": "For developers <a href=\"https://github.com/whyjp/wow-ask/blob/main/docs/index.md\" rel=\"noopener\">Docs index (GitHub)</a>",
  "head.36": "Start installing",
  "head.37": "See the first question",
- "head.38": "The Wask answer view. At the upper right is my question bubble (a blue box reading Quests to do at your current location), and the Wask answer bubble lists quests in progress as yellow quest links, with the NPCs who give them as orange links, followed by quests you can accept now, quests not yet available and a suggested order. Below the bubble are a line reading confidence moderate, local DB and saved quest information, 26 seconds, ID 4KM7DD-003, and a row of icon buttons.",
+ "head.38": "The Wask answer view. At the upper right is my question bubble (a blue box reading Quests to do at your current location), and the Wask answer bubble lists quests in progress as yellow quest links, with the related NPCs as orange links, followed by quests you can accept now, quests not yet available and a suggested order. Below the bubble are a line reading confidence moderate, local DB and saved quest information, 26 seconds, ID 4KM7DD-003, and a row of icon buttons.",
  "head.39": "Real in-game screen (cropped to the answer view) · the answer to the question about quests to do at your current location. Below the bubble are the confidence, sources, elapsed time and query ID.",
  "what.01": "1. What is Wask",
  "what.02": "Labels: <span class=\"badge b-ok\">available</span> ready to use now · <span class=\"badge b-unk\">being improved</span> works but is being fixed · <span class=\"badge b-wip\">planned</span> not included yet · <span class=\"tag t-unk\">unverified</span> not confirmed.",
