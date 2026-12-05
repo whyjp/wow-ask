@@ -26,6 +26,7 @@
 | [20-performance](20-performance.md) | LLM 호출 시간을 뺀 성능 점검과 구조 개선(언어·구현·라이브러리·DB·검색 원천 검토, 로드맵, 측정 `results/performance/`) |
 | [22-subscription-login-and-rust](22-subscription-login-and-rust.md) | 구독 로그인 연동(벤더 CLI 서브프로세스), Claude Agent SDK 판정, 대시보드 제공자·모델 선택, 쓰기 API 보안(릴리스 HTTP에도 적용), OS 추상화. Rust 이행과 Tauri 셸 설계는 보류로 보존 (배포·FE 형태는 [33](33-distribution-and-fe-shell.md)) (부속 [login-research](results/subscription/login-research.md), [rust-research](results/subscription/rust-research.md), [fe-research](results/subscription/fe-research.md)) |
 | [33-distribution-and-fe-shell](33-distribution-and-fe-shell.md) | 배포·FE 형태 결정(2026-12-05): 일반 플레이어 대상, uv tool 배포(Python 서비스 유지), FE는 `--app` 창, Rust 전환·npm 배포·Tauri는 보류와 재검토 조건, 구현 전 할 일(패키징, 데이터 팩, 설치·갱신 명령), 랜딩페이지 문구 수정안 |
+| [34-rpc-api-dictionary](34-rpc-api-dictionary.md) | RPC API 사전 설계와 현황 감사: 허용·거부 판정 집계(5147개), 오판 표본(`Cancel*`·`Unit*` 쓰기 허용, 카탈로그 밖 906개 통과), 정보원 비교(Blizzard 문서·Ketho·위키), 두 계층 위협 모델(L1 애드온 내부 / L2 서비스 RPC)과 규칙 번호, 식별자 변환·솔트 해시, 사전 버전 핸드셰이크, default-deny 이행, LLM 검수 파이프라인, PR 단계 |
 | [32-agent-session-and-boot-cost-research](32-agent-session-and-boot-cost-research.md) | 에이전트 세션 유지와 CLI 기동 비용 조사: 질의 시간 분해(기동·모델·도구·종료 대기), 세션 방식 후보 비교(예비 프로세스, 상주 다중 턴, SDK 재검토), 구독 로그인 제공자별 상주 프로토콜, Supervisor 설계안, 파일럿 실험 계획 |
 | [23-question-categories-harness](23-question-categories-harness.md) | 질문 범주 분류와 범주별 하네스, 선행 퀘스트(gate), 좌표 비표시 정책, 파이프라인 화면과 로컬 우선 모드, 두 세대 기억 |
 | [24-remote-data-gap](24-remote-data-gap.md) | 원격 wowdb 대 로컬 DB 공백 분석, 1차 출처 채움 계획(승인 전), 원격 호출 줄이기 설계 |
