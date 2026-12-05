@@ -26,7 +26,8 @@ MAX_LEVEL = 60                      # 클래식 최대 레벨. Forever 의 최�
 BASE_EXP = 45                       # 클래식 대륙 몹 기본값
 
 BASIS = "보상: QuestieDB·포에버 감쇠 코드[관찰]. 처치: 클래식 공식 추정[미검증, 포에버 배율 미확인]. 혼자 기준, 버프 미반영."
-USE = "보상·경험치를 말할 때 summary 의 수치(완료 보상, 처치 예상, 진행률 변화)를 한두 줄로 그대로 쓰고 다시 계산하지 않는다. 처치 경험치는 예상이라고 쓴다."
+USE = ("보상·경험치를 말할 때 summary 의 수치(완료 보상, 진행률 '지금 % → 예상 %', 처치 예상)를 한두 줄로 그대로 쓰고 "
+       "다시 계산하거나 반올림하지 않는다. 처치 경험치는 예상이라고 쓴다.")
 
 
 def gray_level(pl: int) -> int:
@@ -138,6 +139,10 @@ def estimate(level: int, quest_xp: int | None, kills: list[dict] | None = None, 
             row["gray"] = True
             rows.append((row, f"{name}은 회색 몹이라 처치 경험치 없음"))
             continue
+        if cnt == 0 and k.get("count_src") == "progress":   # 진행 중이고 이 목표는 이미 채움: 더 잡으라고 읽히지 않게
+            row["count"], row["done"] = 0, True
+            rows.append((row, f"{name} 처치 목표는 이미 채웠다"))
+            continue
         s = f"{name} 1마리 약 {_rng(*r)}"
         if isinstance(cnt, int) and cnt > 0:
             row["count"] = cnt
@@ -204,7 +209,7 @@ def estimate(level: int, quest_xp: int | None, kills: list[dict] | None = None, 
         else:
             pr["levelup"] = "expected"
         out["progress"] = pr
-        parts.append(s)
+        parts.insert(1, s)                             # 진행률은 완료 보상 바로 뒤(답에서 빠지지 않게 앞쪽에)
         left = need - cur
         tl: dict = {"xp": left}
         if q:

@@ -212,6 +212,20 @@ class RealDb(unittest.TestCase):
         xe = self.lq(173, level=28, profile=prof)["xp_estimate"]
         self.assertEqual((xe["kills"][0]["count"], xe["kills"][0]["count_src"]), (4, "progress"))
 
+    def test_in_log_objective_already_met(self):
+        prof = self.dir / "m.json"
+        cats = {"quests": {"v": 1, "t": 1, "n": 1, "received": 1,
+                           "data": [{"id": 222, "lv": 31, "done": 0, "zone": "", "title": "숲 속의 늑대인간",
+                                     "obj": "8/8 파멸의어둠일족 송곳니투사 처치; 3/8 파멸의어둠일족 타락전사 처치"}]}}
+        prof.write_text(json.dumps({"pid": "abcd1234", "created": 1, "updated": 1, "notes": [], "wants": [], "cats": cats},
+                                   ensure_ascii=False), encoding="utf-8")
+        xe = self.lq(222, level=28, profile=prof)["xp_estimate"]
+        k = {x["id"]: x for x in xe["kills"]}
+        self.assertTrue(k[206]["done"])
+        self.assertEqual(k[920]["count"], 5)
+        self.assertIn("송곳니투사 처치 목표는 이미 채웠다", xe["summary"])
+        self.assertNotIn("송곳니투사 1마리", xe["summary"])
+
     def test_done_quest_has_no_estimate(self):
         prof = self.dir / "d.json"
         cats = {"quests_done": {"v": 1, "t": 1, "n": 1, "received": 1, "data": [173]}}
