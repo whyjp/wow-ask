@@ -218,6 +218,33 @@ class HarvestApplyTest(unittest.TestCase):
         self.assertEqual(r["filled"], 1)
         self.assertEqual(dict((i, n) for i, n, _ in dump(self.db)["npcs"])[1], "앞 0 이름")
 
+    def test_sidecar_long_numeric_key_is_dropped_not_crash(self):
+        """4,300자리를 넘는 숫자 키는 int() 가 ValueError 를 낸다. 항목만 버리고 센다(strict 든 아니든)."""
+        self.write_side({"names": {"9" * 5000: {"name": "가"}, "1" * 11: {"name": "나"}, "0000000001": {"name": "앞 0"},
+                                   "1": {"name": "같은 id"}}})
+        for strict in (True, False):
+            side = CW.read_sidecar(self.side, strict=strict)
+            self.assertEqual(list(side["names"]), ["1"])
+            self.assertEqual(side["long_keys"], 2)
+            self.assertEqual(side["duplicate_ids"], 1)
+        self.assertEqual(CW.apply(self.db, None, strict=True, **QUIET)["filled"], 1)
+        self.write_cache([record(2, "새 이름")])
+        CW.harvest(self.side, self.root, now="2026-12-05", **QUIET)           # --npc-names 도 트레이스백 없이
+        saved = json.loads(self.side.read_text(encoding="utf-8"))
+        self.assertEqual(sorted(saved["names"], key=int), ["1", "2"])
+        self.assertNotIn("long_keys", saved)
+
+    def test_programming_error_in_apply_rolls_back(self):
+        """apply 도중 TypeError·KeyError 가 나면 한 트랜잭션이 되돌려져 DB 가 이전 채움 상태 그대로다."""
+        self.harvest_all()
+        CW.apply(self.db, None, **QUIET)
+        before = dump(self.db)
+        bad = {"_meta": {}, "names": {"1": {"name": "다른 이름", "build": 1}, "2": {"build": 1}}}   # 2 는 "name" 이 없다
+        with mock.patch.object(CW, "read_sidecar", return_value=bad):
+            with self.assertRaises(KeyError):
+                CW.apply(self.db, None, **QUIET)
+        self.assertEqual(dump(self.db), before)
+
     def test_sidecar_names_not_object(self):
         for bad in ([1], "x", None, 3):
             self.write_side({"names": bad})
@@ -277,6 +304,17 @@ class BuildPathTest(unittest.TestCase):
             out = self.build()
         self.assertIn("error", out["npc_names"])
         self.assertIn("validate", out)
+
+    def test_programming_error_is_not_swallowed(self):
+        """입력 오류는 npc_names.error 로 남기고 넘어가지만, TypeError·KeyError 는 build 를 실패시킨다."""
+        self.build()
+        for exc in (TypeError("x"), KeyError("y")):
+            with mock.patch.object(CW, "apply", side_effect=exc):
+                with self.assertRaises(type(exc)):
+                    self.build()
+        for exc in (CW.WdbError("w"), sqlite3.OperationalError("s"), OSError("o"), ValueError("v")):
+            with mock.patch.object(CW, "apply", side_effect=exc):
+                self.assertIn("error", self.build()["npc_names"])
 
     def test_wago_and_foreverdb_paths_reset_first(self):
         """--wago, --foreverdb 는 reset → 자기 채움 → 사이드카 적용 순서다(전체 build 와 같은 결과를 고정)."""

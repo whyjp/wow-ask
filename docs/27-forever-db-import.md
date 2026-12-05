@@ -121,7 +121,10 @@
 - 값: NPC는 `loc.koKR.npc`, 퀘스트 목표는 `loc.koKR.qtext[id].o`(우리 `objectives_ko`와 같은 목표 문장)에서 한글이 있는 것만.
 - 결과 `[관찰]`: NPC 이름 1,835개(비어 있던 6,464개 중), 퀘스트 목표 1,491개(비어 있던 2,533개 중). 2026-12-04 같은 규칙을 오브젝트·아이템 이름에도 넓혔다: 오브젝트 484개, 아이템 464개(`foreverdb.name_candidates`). 앞선 추정 1,838·1,588과의 차이는 클래식 원천에도 있는 id를 뺀 것이다.
 - 기록: 행마다 `ko_source='foreverdb@2026.12.03.70'`, 그리고 `value_fills(table_name, row_id, field, final_value, source, policy_id, build_id)`. 덮어쓰기가 아니라서 `value_overrides`에는 넣지 않는다.
-- 우선순위(정책 `ko_fill_foreverdb_delta_only`): 클라이언트 캐시(WDB)·클라이언트 API 수집값 > QuestieDB l10n(고정 sha) > forever-db koKR(델타 전용 id). 앞 순위 출처가 값을 주면 `ko_source='foreverdb@…'`인 행만 덮어쓸 수 있다. 다시 빌드할 때는 그 행만 비우고 다시 판단한다.
+- forever-db 채움 값을 기준으로 한 우선순위(정책 `ko_fill_foreverdb_delta_only`): forever-db koKR(델타 전용 id)은 QuestieDB l10n(고정 sha)과 wago 값을 덮어쓰지 않는다.
+  forever-db 값이 들어간 `ko_source='foreverdb@…'` 행은 NPC에 한해 클라이언트 캐시(WDB) 사이드카 이름이 나중 단계에서 승격시킬 수 있다.
+  l10n·wago 행은 사이드카도 덮어쓰지 않고 다르면 `disagree`로만 센다(docs/14 41.4).
+  다시 빌드할 때는 `ko_source='foreverdb@…'` 행만 비우고 다시 판단한다.
 - 도구: `local_npc`는 `ko_source` 열을 그대로 내고, `local_quest`는 `ko_source`를 붙인다.
 - 요구 레벨 충돌 351건 중 `suspect_client_value`와 겹치는 134건은 `value_conflicts`(규칙 `foreverdb_item_fields`)에 근거로 남아 있다. 정책(클라이언트 값 우선)은 유지한다. 조회: `SELECT … FROM value_conflicts f JOIN value_overrides v ON v.row_id=f.row_id AND v.field=f.field WHERE f.rule_id='foreverdb_item_fields' AND v.note='suspect_client_value'`.
 
