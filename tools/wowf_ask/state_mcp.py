@@ -21,7 +21,7 @@ if str(HERE) not in sys.path:
 import profiles as pf  # noqa: E402
 
 PROTOCOL = "2025-03-26"
-SERVER_INFO = {"name": "wowfstate", "version": "1.0.0"}
+SERVER_INFO = {"name": "wowfstate", "version": "0.0.1"}
 MAX_TEXT_BYTES = 12 * 1024
 MAX_RECORDS = 50
 MAX_CONTAINS = 60
