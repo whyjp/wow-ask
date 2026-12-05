@@ -215,7 +215,9 @@ MCP 자식의 인터프리터: GUI 시작 파일로 뜬 프로세스에서 `sys.
 
 **사용자 결정 2026-12-05**: 데이터 애드온(`WowfAskData`, `Data_*.lua`)을 배포에서 뺀다. 출처 줄은 서비스가 DB 출처 필드로 올려 보내 유지한다. 인게임 라이선스 탭의 전문 위치는 저장소 경로로 표기한다. 갱신 직후 저장된 대화 기록의 일시적 표시 저하를 받아들인다. 인게임 점검은 사용자가 하고 점검 통과 뒤 병합한다.
 
-근거: EX = `docs/results/no-addon-data-experiment.md`(브랜치 `exp/no-addon-data`, 커밋 `181da02`·`ec95555`·`cba0a72`, 병합 전). `[시험 EX]` 는 그 문서가 보고한 결과다. `[관찰]` 은 main `dceb60c` 의 코드다.
+근거: EX = `docs/results/no-addon-data-experiment.md`(`exp/no-addon-data` 브랜치 안, 미병합. main 에는 병합 시점에 들어오고 병합하지 않으면 들어오지 않는다. 커밋 `181da02`·`ec95555`·`cba0a72`). `[시험 EX]` 는 그 문서가 보고한 결과다. `[관찰]` 은 main `dceb60c` 의 코드다.
+
+`dev/WowfAskData` 는 데이터 생성기 출력과 고지 원천 폴더다. 게임 AddOns 에는 연결하지 않는다.
 
 현재 구현과 결정된 설계:
 
@@ -226,9 +228,9 @@ MCP 자식의 인터프리터: GUI 시작 파일로 뜬 프로세스에서 `sys.
 | NPC 좌표 | 참조에 좌표가 없으면 로컬 표 `n[id]`(`Chat/Refs.lua` 344-352) | 서비스가 참조의 좌표 묶음을 채운다 |
 | 퀘스트 시작 NPC | 로컬 표 `q[id]` 의 시작 NPC(`UI/Refs.lua` 108-113) | 참조의 `st`(`{id, n, lk, map, x, y}`, 목표 좌표가 없을 때) |
 | 택일 퀘스트 판정 | 로컬 표 `q[id][8]`(`UI/Refs.lua` 225-250) | 참조의 `alt`(`[{id, lk}]`, 같은 목표의 택일만. 생성기와 같은 기준) |
-| 출처 줄 `자료: QuestieDB@<sha7>` | 로컬 표에서 값을 읽었을 때 애드온이 붙인다(`UI/Bubbles.lua` 69, `UI/Refs.lua` 210-211) | 서비스가 레코드에 DB 출처 필드를 싣고 애드온이 그 값으로 표시한다. 실험 브랜치에는 이 필드가 아직 없다 `[시험 EX 9절]` |
+| 출처 줄 `자료: QuestieDB@<sha7>` | 로컬 표에서 값을 읽었을 때 애드온이 붙인다(`UI/Bubbles.lua` 69, `UI/Refs.lua` 210-211) | 서비스가 레코드에 DB 출처 필드를 싣고 애드온이 그 값으로 표시한다(미구현. 실험 브랜치에 이 필드가 없다 `[시험 EX 9절]`) |
 | HELLO 의 `db_sha7`, 능력 `db` 비트 | 애드온이 보낸다(`Query/Query.lua` 209-216, 245). 서비스에 이 값으로 갈리는 경로는 없다 `[관찰]` | 보내지 않는다(`db0` 고정) |
-| 인게임 라이선스 탭의 전문 위치 | 설치된 `WowfAskData/Licenses/` 를 가리킨다(`tools/addon_licenses.json`, `Core/LicenseData.lua`) | 저장소 경로로 표기한다 |
+| 인게임 라이선스 탭의 전문 위치 | 설치된 `WowfAskData/Licenses/` 를 가리킨다(`tools/addon_licenses.json`, `Core/LicenseData.lua`) | 저장소 경로로 표기한다(미구현) |
 | 개발 전용 NPC 이름 수집의 후보 | 로컬 표에서 고른다(`dev/WowfAskDev/NpcNames.lua` 366) | 후보의 원천을 따로 둔다(개발 체크아웃에서 데이터 애드온을 생성해 읽거나 서비스가 id 목록을 준다). 개발 전용이라 배포와 무관하다 |
 
 사실:
@@ -268,8 +270,9 @@ MCP 자식의 인터프리터: GUI 시작 파일로 뜬 프로세스에서 `sys.
 2. 라이선스 탭의 전문 위치를 저장소 경로로 표기(`tools/addon_licenses.json`, 생성기, `Core/LicenseData.lua`).
 3. 계약 개정: docs/11 13.2(참조 필드 `lk`·`st`·`alt` 와 출처 필드), 19.4, docs/14 5절.
 4. 연결 수를 전제한 파일: `tools/wowf_ask/install.ps1`(15행), `uninstall.ps1`(7행), `tools/site/install_steps.json`("연결 258개"), `tools/test_publish_pages.py`(711행) `[시험 EX: 영향만 기록]`.
-5. 독립 검수.
-6. **사용자의 인게임 점검(C7).** 절차는 EX 8절이다: NPC 이름과 위치, 퀘스트 시작 NPC, 아이템 이름, 택일 퀘스트, 출처 줄, `/reload` 뒤와 게임 재시작 뒤의 표시, Lua 오류 없음. 점검을 통과한 뒤 병합한다.
+5. **사용자의 인게임 점검(C7).** 절차는 EX 8절이다: NPC 이름과 위치, 퀘스트 시작 NPC, 아이템 이름, 택일 퀘스트, 출처 줄, `/reload` 뒤와 게임 재시작 뒤의 표시, Lua 오류 없음.
+6. 독립 검수(점검 통과 뒤).
+7. 병합. 브랜치 병합 시점 = 점검 시점이다.
 
 
 ## 7. `wask` 명령
