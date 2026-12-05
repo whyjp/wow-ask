@@ -8630,6 +8630,9 @@ def sc_quest_tag():
           [dc(x) for x in (12, 8, 3, 15, 17, 0)] == ["ffffd100", "ff40bf40", "ff808080", "ffff8040", "ffff1a1a", None], str([dc(x) for x in (12, 8, 3, 15, 17, 0)]))
     m.lua.execute(L("C_QuestLog.GetTrivialRange = function() return 2 end GetQuestDifficultyColor = function(lv) return { r = 1, g = 0.5, b = 0.25 } end"))
     check("tag(1): Forever 녹색 범위(C_QuestLog.GetTrivialRange=2)가 있으면 GetQuestDifficultyColor 보다 먼저(8 -> 회색, 12 -> 노랑)", dc(8) == "ff808080" and dc(12) == "ffffd100", str((dc(8), dc(12))))
+    m.lua.execute(L("QT_UL = UnitLevel UnitLevel = function() return nil end"))
+    check("tag(2검수): 내 레벨을 못 읽으면 GetTrivialRange 가 있어도 GetQuestDifficultyColor 로 넘어감", dc(8) == "ffff8040", str(dc(8)))
+    m.lua.execute(L("UnitLevel = QT_UL"))
     m.lua.execute(L("C_QuestLog.GetTrivialRange = nil"))
     check("tag(1): GetTrivialRange 가 없고 GetQuestDifficultyColor 가 있으면 그 색(1, 0.5, 0.25 -> ffff8040)", dc(3) == "ffff8040", str(dc(3)))
     m.lua.execute(L("Enum = Enum or {} Enum.RelativeContentDifficulty = { Trivial = 0, Easy = 1, Fair = 2, Difficult = 3, Impossible = 4 } "
@@ -8679,7 +8682,7 @@ def sc_quest_tag():
     check("tag(4): 링크 첫 글자(Delete 키로 `|`)가 지워졌어도 링크 전체 삭제", rp(base, base[:i] + base[i + 1:]) == ("가  나", 2))
     check("tag(4): 클라이언트가 링크를 한 번에 지우면 할 일 없음(nil)", rp(base, base[:i] + base[j:]) == (None, None))
     check("tag(4): 선택 영역이 링크 앞부분까지 걸쳐 지워지면 링크와 선택을 함께 지움", rp(base, base[i + 5:]) == (" 나", 0), str(rp(base, base[i + 5:])))
-    check("tag(4): 링크 일부를 붙여 넣은 글로 바꾸면 링크를 지우고 붙여 넣은 글은 남김", rp(base, base[:k] + "zz" + base[k + 2:]) == ("가 zz 나", 4), str(rp(base, base[:k] + "zz" + base[k + 2:])))
+    check("tag(4): 링크 이름 일부를 붙여 넣은 글로 바꾸면 링크를 통째로 지움(링크 안에 든 붙여 넣은 글도 함께, 조각 없음)", rp(base, base[:k] + "zz" + base[k + 2:]) == ("가  나", 2), str(rp(base, base[:k] + "zz" + base[k + 2:])))
     check("tag(4): 링크 안쪽에 친 글자는 링크 바로 뒤로 옮김", rp(base, base[:k] + "x" + base[k:]) == ("가 " + lk + "x 나", 2 + len(lk) + 1), str(rp(base, base[:k] + "x" + base[k:])))
     two = lk + " " + lk2 + " "
     jj = len(two) - 1
@@ -8707,6 +8710,31 @@ def sc_quest_tag():
     sp_ = lambda t: U(m.lua.eval("function(t) local o = {} for _, x in ipairs(WowfAsk.InputLinkSpans(t)) do o[#o + 1] = x[1] .. '-' .. x[2] end return table.concat(o, ',') end")(L(t)))
     check("tag(4): 링크 구간: `||` 뒤의 `|c` 는 색 코드, `||H` 는 친 글자", sp_("||" + L1) == f"3-{2 + len(L1.encode())}" and sp_("||Hquest:1:2|h[a]|h") == "",
           str((sp_("||" + L1), sp_("||Hquest:1:2|h[a]|h"))))
+    # 링크 가운데 코드(`|H`, `|h[`)만 지워진 글은 완전한 링크가 아니다(정상 변경으로 보지 않고 링크 전체 삭제)
+    base2 = "a " + L1 + " b"
+    check("tag(4): 링크 가운데 `|H` 가 지워지면 링크 전체 삭제", rp(base2, base2.replace("|H", "", 1)) == ("a  b", 2), str(rp(base2, base2.replace("|H", "", 1))))
+    check("tag(4): 링크 가운데 `|h[` 가 지워지면 링크 전체 삭제", rp(base2, base2.replace("|h[", "", 1)) == ("a  b", 2), str(rp(base2, base2.replace("|h[", "", 1))))
+    # 링크를 고른 채 붙여 넣어 바꾸기: 같은 퀘스트 다른 색, 같은 이름 다른 ID -> 조각 없이 통째로(여기서는 버림)
+    rq = "질문 " + L1 + " 끝"
+    for alt in (qlink(10, 3, "가나", "ffffd100"), qlink(11, 3, "가나", "ff40bf40")):
+        r_ = rp(rq, "질문 " + alt + " 끝")
+        check(f"tag(3검수): 링크를 같은 이름·다른 원문 링크로 바꿔 붙여 넣으면 평문 조각이 남지 않음({alt[2:10]}, {alt[12:20]})",
+              r_[0] is None or r_[0] in ("질문  끝", "질문 " + alt + " 끝"), str(r_))
+    check("tag(3검수): 같은 링크를 링크 앞·뒤·사이에 하나 더 넣으면 그대로(다중집합)",
+          rp(L1 + " ", L1 + " " + L1 + " ") == (None, None) and rp(L1 + " " + L2, L1 + " " + L1 + " " + L2) == (None, None) and rp("x" + L1, "x" + L1 + L1) == (None, None))
+    check("tag(5검수): 공백 없이 붙은 두 링크에서 앞 링크 끝 `r` 을 지우면 앞 링크만 지움", rp(L1 + L2 + " x", L1[:-1] + L2 + " x") == (L2 + " x", 0), str(rp(L1 + L2 + " x", L1[:-1] + L2 + " x")))
+    ii = base2.index("가나")
+    check("tag(5검수): 링크 이름 일부를 고른 채 글자를 치면 링크와 함께 그 글자도 지워짐(알려진 한계, 40.4)", rp(base2, base2[:ii] + "가" + base2[ii + 2:]) == ("a  b", 2))
+    # `||`(친 `|`) 는 한 글자: 링크 바로 뒤 `||` 가 있어도 링크 끝을 지우면 `||` 는 남음
+    check("tag(4검수): `링크||` 에서 링크 끝 `r` 을 지우면 링크만 지워지고 `||` 그대로, `||` 통째 지우기는 그대로",
+          rp("b" + L1 + "|| , ", "b" + L1[:-1] + "|| , ") == ("b|| , ", 1) and rp("b" + L1 + "|| , ", "b" + L1 + " , ") == (None, None),
+          str(rp("b" + L1 + "|| , ", "b" + L1[:-1] + "|| , ")))
+    td = m.lua.eval("function(a, b) return WowfAsk.TextDiff(a, b) end")
+    check("tag(4검수): TextDiff 가 `||` 가운데서 갈리지 않음", tuple(td(L("x||"), L("x|"))) == (1, 0) and tuple(td(L("a||b"), L("a||c"))) == (3, 0), str((td(L("x||"), L("x|")), td(L("a||b"), L("a||c")))))
+    # 원문 1000자 상한(SetMaxLetters): 평문 200 안이어도 원문이 넘으면 넣지 않음
+    many = (L1 + " ") * 30
+    cr = m.lua.eval("function(t, n) local a, b = WowfAsk.QuestPickerCompose(t, nil, n, 200) return a, b end")(L(many), L(L2))
+    check("tag(6검수): 원문이 1000자를 넘게 되는 넣기는 nil + raw(평문은 200 안)", cr[0] is None and U(cr[1]) == "raw" and a.InputPlainLen(L(many)) < 200 and len(many) + len(L2) > 1000, str((cr, len(many))))
     # 200자 상한(평문 기준)
     full = lk + " " + "가" * (200 - 9 - 1)
     check("tag(200): 평문 200자(원문은 더 김)에서 한 글자 더 치면 직전 글로 되돌림, 지우기는 그대로",
@@ -8757,6 +8785,17 @@ def sc_quest_tag():
     check("tag(1검수): 퀘스트를 넣는 SetText 는 정리 대상이 아님(직전 글을 넣은 글로 맞춰 두어 정리 함수가 불리지 않음)",
           m.g.QT_N == 0 and U(u.input._text).endswith(lk3 + " "), str((m.g.QT_N, U(u.input._text))))
     m.lua.execute(L("WowfAsk.InputRepair = QT_ORIG"))
+    # 원문 상한: mock 입력줄은 SetMaxLetters(1000) 를 넘는 SetText 를 자른다. 퀘스트 넣기는 넘을 것 같으면 넣지 않고 안내
+    u.input._clip = True
+    u.input.SetText(u.input, L((lk3 + " ") * 40))
+    check("tag(6검수): 입력줄 원문 상한 1000(mock 은 넘는 SetText 를 자름)", len(U(u.input._text)) <= 1000 and u.input._max == 1000, str(len(U(u.input._text))))
+    many2 = (qlink(10, 3, "가나", "ff40bf40") + " ") * 28 + "가" * 40
+    qp_set(m, "")
+    u.input.SetText(u.input, L(many2))
+    u.questBtn.Click(u.questBtn)
+    qp_click(m, "숲 속의 늑대인간")
+    check("tag(6검수): 원문이 상한을 넘을 넣기는 하지 않고 상태 줄에 안내(글 그대로, 평문은 200 안)", len(many2) < 1000 and len(many2) + len(lk) > 1000 and a.InputPlainLen(L(many2)) < 190 and U(u.input._text) == many2 and "링크가 많아" in U(a.ui.noticeText), str((len(U(u.input._text)), U(a.ui.noticeText))))
+    qp_set(m, "")
     # 한 질문에 퀘스트 둘 + 전송: 서버로 가는 글, 말풍선, 대화 제목, 보낸 글에 이스케이프 없음
     qp_set(m, "")
     u.questBtn.Click(u.questBtn)

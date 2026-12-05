@@ -281,6 +281,17 @@ function F:SetMotionScriptsWhileDisabled(v) self._motionWhileDisabled = v and tr
 function F:IsEnabled() return self._enabled end
 local function utf8len(t) local n = 0 for _ in string.gmatch(t or "", "[^\128-\191]") do n = n + 1 end return n end
 function F:SetText(t)
+  -- EditBox 는 SetMaxLetters 상한(문자 수, 이스케이프 포함으로 본다 [미검증: 클라이언트])을 넘는 글을 자른다.
+  -- 시험이 켠 입력칸(_clip = true)만 자른다(기존 시나리오는 상한을 넘는 글을 넣어 애드온 쪽 점검을 시험한다)
+  if self._clip and self._type == "EditBox" and type(t) == "string" and type(self._max) == "number" and self._max > 0 and utf8len(t) > self._max then
+    local n, i = 0, 1
+    while i <= #t and n < self._max do
+      local c = string.byte(t, i)
+      i = i + ((c >= 0xF0 and 4) or (c >= 0xE0 and 3) or (c >= 0xC0 and 2) or 1)
+      n = n + 1
+    end
+    t = string.sub(t, 1, i - 1)
+  end
   self._text = t
   if self._type == "EditBox" then
     self._cursor = utf8len(t)   -- 글을 통째로 바꾸면 커서는 끝(문자 단위)
