@@ -1,0 +1,1015 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script>
+(function () {
+  /* 언어 자동 선택(정적 페이지라 브라우저에서 판정한다). 우선순위: ?lang=ko|en > 전환 버튼으로 고른 저장값(wask.lang) > navigator.languages 의 첫 항목(ko 로 시작하면 한국어, 그 외와 판정 불가는 영어). 서버로 아무것도 보내지 않고 선택은 이 브라우저의 localStorage 에만 저장한다. */
+  try {
+    var cur = (document.documentElement.getAttribute('lang') || 'ko').slice(0, 2);
+    var m = /[?&]lang=(ko|en)(?:&|$)/.exec(location.search);
+    var pick = m ? m[1] : null;
+    if (!pick) {
+      var saved = null;
+      try { saved = localStorage.getItem('wask.lang'); } catch (e) {}
+      if (saved === 'ko' || saved === 'en') { pick = saved; }
+    }
+    if (!pick) {
+      var list = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language || ''];
+      var first = String(list[0] || '').toLowerCase();
+      pick = (first === 'ko' || first.indexOf('ko-') === 0) ? 'ko' : 'en';   // 첫 항목이 ko 면 한국어, 그 외 모든 로케일과 판정 불가는 영어
+    }
+    if (pick === cur) { return; }
+    // 두 언어 페이지는 섹션 id 와 단계 id 가 같아서 해시를 그대로 둔다.
+    location.replace((pick === 'en' ? 'en/' : '../') + location.search + location.hash);
+  } catch (e) {}
+})();
+</script>
+<title>와스크 사용 가이드 - WoW 포에버 인게임 AI 채팅</title>
+<meta name="description" content="와스크(와우 애스크, Wow Ask)는 WoW 포에버 게임 안에서 한국어로 묻고 내 캐릭터 상태에 맞는 답을 받는 비공식 애드온입니다. 내 PC에서 도는 로컬 서비스와 Claude Code 구독 로그인으로 동작하며 설치 안내와 사용법을 담았습니다.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="와스크 사용 가이드 - WoW 포에버 인게임 AI 채팅">
+<meta property="og:description" content="게임 안에서 한국어로 묻고 내 캐릭터에 맞는 답을 받는 비공식 애드온. 개인용 로컬 앱이며 설치 안내와 사용법.">
+<meta property="og:url" content="https://whyjp.github.io/wow-ask/">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:locale:alternate" content="en_US">
+<link rel="canonical" href="https://whyjp.github.io/wow-ask/">
+<link rel="alternate" hreflang="ko" href="https://whyjp.github.io/wow-ask/">
+<link rel="alternate" hreflang="en" href="https://whyjp.github.io/wow-ask/en/">
+<link rel="alternate" hreflang="x-default" href="https://whyjp.github.io/wow-ask/en/">
+<link rel="icon" type="image/svg+xml" href="brand/wask-icon.svg">
+<style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<div class="head">
+<header class="topbar">
+  <div class="brand"><img class="brand-logo" src="brand/wask-icon.svg" width="28" height="28" alt="Wask"><span class="brand-name">와스크</span><span class="brand-sub">Wow Ask · 사용 가이드</span></div>
+  <div class="topright"><span class="topbadge">기준일 2026-12-04</span><div class="langbox" role="group" aria-label="언어"><span class="themelbl">언어</span><span class="seg"><a class="btn btn-ghost btn-sm toggle" href="./" lang="ko" hreflang="ko" aria-current="true">한국어</a><a class="btn btn-ghost btn-sm toggle" href="en/" lang="en" hreflang="en" aria-current="false">English</a></span></div><div class="themebox" role="group" aria-label="테마"><span class="themelbl" id="themelbl">테마</span><span class="seg"><button type="button" class="btn btn-ghost btn-sm toggle" data-f="alliance" aria-pressed="true">얼라이언스</button><button type="button" class="btn btn-ghost btn-sm toggle" data-f="horde" aria-pressed="false">호드</button></span></div><button type="button" class="icon-btn icon-only" id="theme" aria-label="다크 모드와 라이트 모드 전환"></button></div>
+</header>
+<div class="views-wrap"><button type="button" class="views-btn views-prev" aria-label="이전 탭 보기" hidden></button><nav class="views" id="views" aria-label="가이드 목차"><a class="view-link" href="#what">1 와스크란</a><a class="view-link" href="#start">2 설치</a><a class="view-link" href="#first">3 첫 질문</a><a class="view-link" href="#read">4 답 읽기</a><a class="view-link" href="#cases">5 활용</a><a class="view-link" href="#window">6 창 사용</a><a class="view-link" href="#nav">7 길안내</a><a class="view-link" href="#cmd">8 명령어</a><a class="view-link" href="#privacy">9 개인정보</a><a class="view-link" href="#limits">10 한계</a><a class="view-link" href="#faq">11 FAQ</a><a class="view-link" href="#words">12 용어</a><a class="view-link" href="#license">13 정보·출처</a></nav><button type="button" class="views-btn views-next" aria-label="다음 탭 보기" hidden></button></div>
+</div>
+<main class="main">
+<header class="hero">
+  <div>
+    <span class="kick">WoW Forever · 와스크 = Wow Ask</span>
+    <h1>내 캐릭터를 아는<br><em>인게임 AI 채팅</em></h1>
+    <p class="lead">와스크는 게임 안에서 쓰는 AI 채팅 에이전트입니다.<br>
+내 캐릭터의 직업, 레벨, 위치, 진행 중인 퀘스트와 배운 주문을 읽어 두고, 물으면 지금 내 상태에 맞춘 답을 줍니다.</p>
+    <p class="lead2">퀘스트, 아이템, 주문은 마우스를 올리거나 누르면 반응하는 링크가 됩니다.<br>
+내 캐릭터의 지금 상태와 직전 상태를 내 PC 안에서 기억합니다.<br>
+확인하지 못한 것은 확인하지 못했다고 적습니다.</p>
+    <div class="chips"><span class="chip">대상 <b>포에버 플레이어</b></span><span class="chip">형태 <b>개인용 로컬 앱</b></span><span class="chip">저장소 <a href="https://github.com/whyjp/wow-ask" rel="noopener">GitHub</a></span><span class="chip">라이선스 <b>GPL-3.0</b></span><span class="chip">버전 <b>0.0.1</b></span><span class="chip">언어 <b>한국어 (영문 지원 준비 중)</b></span><span class="chip">개발자용 <a href="https://github.com/whyjp/wow-ask/blob/main/docs/index.md" rel="noopener">문서 목차(GitHub)</a></span></div>
+    <div class="btnrow"><a class="btn" href="#start">설치 시작</a><a class="btn btn-ghost" href="#first">첫 질문 보기</a></div>
+  </div>
+  <figure><div class="frame"><img src="img/hero-answer.png" width="1374" height="828" alt="와스크 답변 화면. 오른쪽 위에 내 질문 말풍선(파란 상자, 지금 위치에서 할 퀘스트)이 보이고, 와스크의 답 말풍선에는 진행 중 퀘스트가 노란 퀘스트 링크로, 관련 NPC가 주황 링크로 나열돼 있으며, 이어서 지금 새로 받을 수 있는 퀘스트, 아직 받을 수 없는 퀘스트, 다음 순서 제안이 있다. 말풍선 아래에 신뢰도 보통, 로컬 DB와 저장된 퀘스트 정보, 26초, ID 4KM7DD-003이 적힌 줄과 아이콘 버튼 줄이 있다."></div>
+  <figcaption>실제 게임 화면(답변 화면만 잘라 냄) · 지금 위치에서 할 퀘스트를 물은 답.<br>
+말풍선 아래에 신뢰도, 출처, 걸린 시간, 질의 ID가 붙습니다.</figcaption></figure>
+</header>
+
+<section id="what">
+  <h2>1. 와스크란</h2>
+  <p class="sub">표기: <span class="badge b-ok">사용 가능</span> 지금 쓸 수 있음 · <span class="badge b-unk">개선 중</span> 동작하지만 고치는 중 · <span class="badge b-wip">예정</span> 아직 포함되지 않음 · <span class="tag t-unk">미검증</span> 확인하지 못함.</p>
+  <div class="decide callout-sec"><b>언어.</b> 와스크는 한국어 클라이언트(koKR)와 한국어 답을 기준으로 만들었습니다. <b>애드온과 서비스의 영문 지원은 아직 준비되지 않았습니다</b>(영문 클라이언트, 영문 화면, 영문 답변은 준비 중). <a href="en/" hreflang="en" lang="en">English page</a>는 한국어 가이드와 같은 내용을 옮긴 영문판입니다.</div>
+  <div class="grid g2">
+    <div class="card"><h3>게임 안의 채팅 AI</h3><p>AI 채팅을 게임 창 안에서 씁니다.<br>
+게임을 나가 공략 사이트를 찾지 않고 그 자리에서 물으면 됩니다.<br>
+질문은 왼쪽 대화 목록에 쌓이고, 앞선 질문을 이어서 물을 수 있습니다(대화 기억, 6절).</p></div>
+    <div class="card"><h3>내 상태를 아는 답</h3><p>직업, 레벨, 위치, 진행 중 퀘스트, 특성 포인트를 바탕으로 답합니다.<br>
+위치와 상태 정보는 켜고 끄는 옵션 없이 질문과 함께 항상 보냅니다(9절).</p></div>
+    <div class="card"><h3>내 캐릭터의 지금 상태와 직전 상태를 기억합니다</h3><p>진행 중·완료 퀘스트, 알고 있는 기술, 장비 같은 22개 항목을 수집하고 항목마다 시각을 붙여 비교합니다.<br>
+기억은 내 PC 안에만 저장되고, 어떤 항목을 기억할지는 <b>설정 &gt; 기억</b> 탭에서 항목별로 고릅니다(6절).</p></div>
+    <div class="card"><h3>상호작용하는 답</h3><p>답에 나온 퀘스트, NPC, 아이템, 주문, 장소는 링크입니다.<br>
+마우스를 올리면(hover) 툴팁이 뜨고, 누르면(click) 게임 지도에 표시되거나 길안내가 시작됩니다.<br>
+갓존슨 길안내, Questie 퀘스트 추적 같은 다른 애드온과 게임 자체 기능이 함께 반응합니다.</p></div>
+    <div class="card" style="grid-column:1/-1"><h3>확인한 것만 답합니다</h3><p>자료로 확인한 내용만 적고, 확인하지 못한 것은 확인하지 못했다고 적습니다.<br>
+답 아래에는 신뢰도와 출처가 붙습니다.</p></div>
+  </div>
+  <h3 class="h">어떻게 동작하나요</h3>
+  <p class="sub" style="margin-top:0">질문은 내 PC 안의 로컬 서비스가 받고, 서비스가 내 PC의 Claude를 실행해 Anthropic 서버에서 답을 만들게 합니다.<br>
+답은 같은 길로 게임에 돌아옵니다.</p>
+  <figure class="diagram" aria-label="와스크 동작 구조도">
+  <svg viewBox="0 0 960 400" role="img" aria-labelledby="dgT dgD">
+    <title id="dgT">와스크 동작 구조</title>
+    <desc id="dgD">게임 안의 와스크 애드온이 질문과 내 캐릭터의 상태를 내 PC의 와스크 로컬 서비스로 보낸다. 서비스는 내 PC 안의 와우 자료와 저장해 둔 내 상태를 조회한다. 답을 쓰는 Claude는 내 PC의 프로그램이 질문과 상태 일부를 Anthropic 서버로 보내 실행하고, 자세한 답에서는 모델이 필요할 때 인터넷 검색과 열람도 한다. 게임 API 호출은 설정에서 허용하고 게임 API 목록 파일(catalog.json)이 있을 때만 서비스가 애드온에 요청한다. 답은 같은 길로 게임에 돌아온다.</desc>
+    <defs>
+      <marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" class="d-arrow"/></marker>
+      <marker id="ar2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" class="d-arrow-out"/></marker>
+    </defs>
+    <rect x="1" y="1" width="958" height="398" rx="4" class="d-frame"/>
+    <text x="24" y="30" class="d-cap">게임 안</text>
+    <text x="414" y="30" class="d-cap">내 PC</text>
+
+    <rect x="24" y="118" width="210" height="188" rx="4" class="d-box d-game"/>
+    <text x="129" y="160" class="d-title" text-anchor="middle">와우 게임</text>
+    <text x="129" y="186" class="d-title" text-anchor="middle">+ 와스크 애드온</text>
+    <text x="129" y="224" class="d-sub" text-anchor="middle">질문 입력</text>
+    <text x="129" y="246" class="d-sub" text-anchor="middle">상태 읽기</text>
+    <text x="129" y="268" class="d-sub" text-anchor="middle">답과 링크 표시</text>
+
+    <rect x="404" y="100" width="170" height="210" rx="4" class="d-box d-svc"/>
+    <text x="489" y="142" class="d-title" text-anchor="middle">와스크</text>
+    <text x="489" y="168" class="d-title" text-anchor="middle">로컬 서비스</text>
+    <text x="489" y="206" class="d-sub" text-anchor="middle">질문 분류</text>
+    <text x="489" y="228" class="d-sub" text-anchor="middle">자료·상태 조회</text>
+    <text x="489" y="250" class="d-sub" text-anchor="middle">답 정리와 검증</text>
+    <text x="489" y="282" class="d-sub d-flag-in" text-anchor="middle">claude 프로그램 실행</text>
+
+    <rect x="724" y="40" width="228" height="152" rx="6" class="d-zone d-zone-in"/>
+    <text x="736" y="58" class="d-cap">내 PC 안에 저장</text>
+    <rect x="736" y="66" width="204" height="54" rx="4" class="d-box d-data"/>
+    <text x="838" y="88" class="d-title" text-anchor="middle">와우 자료</text>
+    <text x="838" y="109" class="d-sub" text-anchor="middle">로컬 DB · 지도 · 내 상태</text>
+    <rect x="736" y="128" width="204" height="54" rx="4" class="d-box d-mem"/>
+    <text x="838" y="150" class="d-title" text-anchor="middle">내 상태 기억</text>
+    <text x="838" y="171" class="d-sub" text-anchor="middle">시각과 함께 · 내 PC에 저장</text>
+
+    <rect x="724" y="204" width="228" height="190" rx="6" class="d-zone d-zone-out"/>
+    <text x="736" y="222" class="d-cap d-cap-out">내 PC 밖으로 나감</text>
+    <rect x="736" y="230" width="204" height="78" rx="4" class="d-box d-ai"/>
+    <text x="838" y="252" class="d-title" text-anchor="middle">AI 모델</text>
+    <text x="838" y="274" class="d-sub" text-anchor="middle">Anthropic 서버가 답 작성</text>
+    <text x="838" y="296" class="d-sub d-flag" text-anchor="middle">질문과 상태 일부 전송</text>
+    <rect x="736" y="316" width="204" height="72" rx="4" class="d-box d-net"/>
+    <text x="838" y="338" class="d-title" text-anchor="middle">인터넷 조회</text>
+    <text x="838" y="360" class="d-sub" text-anchor="middle">자세한 답에서 필요할 때</text>
+    <text x="838" y="379" class="d-sub d-flag" text-anchor="middle">검색어와 주소 전송</text>
+
+    <path d="M236 160 H402" class="d-line" marker-end="url(#ar)"/>
+    <path d="M402 206 H236" class="d-line" marker-end="url(#ar)"/>
+    <path d="M236 284 H402" class="d-line d-rpc" marker-start="url(#ar)" marker-end="url(#ar)"/>
+    <path d="M576 136 H610 V93 H734" class="d-line" marker-start="url(#ar)" marker-end="url(#ar)"/>
+    <path d="M576 186 H610 V155 H734" class="d-line" marker-start="url(#ar)" marker-end="url(#ar)"/>
+    <path d="M576 236 H610 V269 H734" class="d-line d-out" marker-start="url(#ar2)" marker-end="url(#ar2)"/>
+    <path d="M576 284 H610 V352 H734" class="d-line d-out" marker-start="url(#ar2)" marker-end="url(#ar2)"/>
+
+    <g class="d-step"><circle cx="319" cy="160" r="12"/><text x="319" y="165" text-anchor="middle">1</text></g>
+    <g class="d-step"><circle cx="319" cy="206" r="12"/><text x="319" y="211" text-anchor="middle">4</text></g>
+    <g class="d-step"><circle cx="672" cy="93" r="12"/><text x="672" y="98" text-anchor="middle">2</text></g>
+    <g class="d-step"><circle cx="672" cy="269" r="12"/><text x="672" y="274" text-anchor="middle">3</text></g>
+    <text x="319" y="136" class="d-note" text-anchor="middle">질문·상태</text>
+    <text x="319" y="238" class="d-note" text-anchor="middle">답과 링크</text>
+    <text x="319" y="264" class="d-note" text-anchor="middle">게임 API 호출(RPC)</text>
+    <text x="319" y="304" class="d-note" text-anchor="middle">설정에서 허용했을 때만</text>
+  </svg>
+  <figcaption><b>1</b> 애드온이 질문과 내 캐릭터의 상태를 서비스에 보냅니다.<br>
+서비스는 상태 항목을 시각과 함께 내 PC에 저장해 둡니다. <b>2</b> 서비스가 내 PC 안의 퀘스트, NPC, 지도 같은 자료와 저장해 둔 내 상태를 조회합니다.<br>
+게임 API 호출은 설정에서 허용하고 게임 API 목록 파일(catalog.json)이 있을 때만 서비스가 애드온에 요청합니다. <b>3</b> 확인한 자료를 Claude가 읽고 추론해 답을 씁니다.<br>
+이때 질문과 상태 일부가 Anthropic 서버로 나가고, 자세한 답에서는 모델이 필요할 때 인터넷 검색과 열람도 하므로 검색어가 밖으로 나갑니다. <b>4</b> 서비스가 답을 검증해 게임으로 돌려주고, 애드온이 링크를 붙여 보여 줍니다.<br>
+개인용 로컬 앱이라 서버를 열지 않고, API 키 없이 Claude 구독 로그인만 씁니다.</figcaption>
+  </figure>
+</section>
+
+<section id="start">
+  <h2>2. 설치와 시작</h2>
+  <p class="sub">처음 설치는 한 번만 합니다.<br>
+이후에는 게임을 켤 때 서비스도 함께 켜 두면 됩니다.<br>
+설치와 제거 방법은 이 페이지에서 안내합니다(2026-12-05 기준).<br>
+게임 안에서는 설정 &gt; 기본 탭의 <code>설치 방법</code> 버튼을 누르면 이 페이지 주소가 나타납니다.<br>
+자동 설치는 없고 글과 복사용 명령만 있습니다.<br>
+Windows 에서 확인했습니다.<br>
+상태 표시: <span class="badge b-ok">지금 가능</span> 지금 쓸 수 있음 · <span class="badge b-wip">준비 중</span> 아직 명령이 정해지지 않아 쓸 수 없음.</p>
+  <p class="note" style="margin:0 0 14px">저장소 받기(<code>git clone</code>)는 공개된 저장소 주소로 동작합니다.<br>
+페이지 자체는 GitHub Pages 설정(Source를 GitHub Actions로)을 마치면 열립니다.<br>
+서비스 연결 상태는 게임 안 설정 &gt; 기본 탭에서 봅니다.<br>
+설치 폴더와 DB 파일의 경로에는 Windows 사용자 이름이 들어갈 수 있어 게임 안에 표시하지 않습니다.</p>
+  <h3 class="h">준비물</h3>
+  <p class="sub" style="margin-top:0">아래 도구가 이미 있으면 건너뜁니다. uv 는 선택입니다.</p>
+  <div class="flow flow-cmd">
+    <div class="step" id="step-uv"><div class="who">준비물</div><h3>1. uv 설치 (선택, Windows PowerShell)</h3><p><span class="badge b-ok">지금 가능</span>준비 중인 uv tool install 방식에 쓰입니다.<br>
+지금 방식에서는 건너뛰어도 됩니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-uv">powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"</code></pre><button type="button" class="cmd-copy" data-for="cmd-uv" aria-label="명령 복사: 1. uv 설치 (선택, Windows PowerShell)"></button></div></div>
+    <div class="step" id="step-uv-winget"><div class="who">준비물</div><h3>1. uv 설치 (선택, winget 으로 대신)</h3><p><span class="badge b-ok">지금 가능</span>winget 을 쓰는 경우의 대안입니다. uv 공식 설치 문서에 있는 명령입니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-uv-winget">winget install --id=astral-sh.uv  -e</code></pre><button type="button" class="cmd-copy" data-for="cmd-uv-winget" aria-label="명령 복사: 1. uv 설치 (선택, winget 으로 대신)"></button></div></div>
+    <div class="step" id="step-claude"><div class="who">준비물</div><h3>2. claude 설치</h3><p><span class="badge b-ok">지금 가능</span>와스크는 Claude Code 구독 로그인을 씁니다(API 키는 쓰지 않습니다).<br>
+PowerShell 에 한 줄입니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-claude">irm https://claude.ai/install.ps1 | iex</code></pre><button type="button" class="cmd-copy" data-for="cmd-claude" aria-label="명령 복사: 2. claude 설치"></button></div></div>
+    <div class="step" id="step-claude-login"><div class="who">준비물</div><h3>2. claude 구독 로그인</h3><p><span class="badge b-ok">지금 가능</span>설치 뒤 새 PowerShell 에서 아래를 실행하고 브라우저 안내대로 로그인합니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-claude-login">claude</code></pre><button type="button" class="cmd-copy" data-for="cmd-claude-login" aria-label="명령 복사: 2. claude 구독 로그인"></button></div></div>
+    <div class="step" id="step-python"><div class="who">준비물</div><h3>3-0. Python 3.10 이상 설치 (지금 방식에 필요)</h3><p><span class="badge b-ok">지금 가능</span>아래 설치 페이지에서 3.10 이상(3.13에서 확인)을 설치합니다.<br>
+이 방식의 설치 명령은 확인하지 못했습니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-python">https://www.python.org/downloads/</code></pre><button type="button" class="cmd-copy" data-for="cmd-python" aria-label="명령 복사: 3-0. Python 3.10 이상 설치 (지금 방식에 필요)"></button></div></div>
+    <div class="step" id="step-gh"><div class="who">준비물</div><h3>3-0. GitHub CLI(gh) 설치 (로컬 DB 만들기에 필요)</h3><p><span class="badge b-ok">지금 가능</span>gh 공식 설치 문서(Windows, WinGet)에 있는 명령입니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-gh">winget install --id GitHub.cli --source winget</code></pre><button type="button" class="cmd-copy" data-for="cmd-gh" aria-label="명령 복사: 3-0. GitHub CLI(gh) 설치 (로컬 DB 만들기에 필요)"></button></div></div>
+    <div class="step" id="step-gh-login"><div class="who">준비물</div><h3>3-0. gh 로그인</h3><p><span class="badge b-ok">지금 가능</span>설치 뒤 새 PowerShell 에서 실행하고 안내대로 GitHub 에 로그인합니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-gh-login">gh auth login</code></pre><button type="button" class="cmd-copy" data-for="cmd-gh-login" aria-label="명령 복사: 3-0. gh 로그인"></button></div></div>
+  </div>
+  <h3 class="h">저장소 받기와 서비스 설치</h3>
+  <p class="sub" style="margin-top:0">게임을 끈 상태에서 한 번 준비합니다.<br>
+저장소를 받은 뒤의 명령은 받은 폴더의 PowerShell 에서 실행합니다.</p>
+  <div class="flow flow-cmd">
+    <div class="step" id="step-repo"><div class="who">저장소 받기와 서비스 설치</div><h3>3-0. 저장소 받기</h3><p><span class="badge b-ok">지금 가능</span>저장소를 받습니다. git 이 없으면 git-scm.com 에서 설치합니다.<br>
+받은 wow-ask 폴더의 PowerShell 에서 아래 단계를 합니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-repo">git clone https://github.com/whyjp/wow-ask.git</code></pre><button type="button" class="cmd-copy" data-for="cmd-repo" aria-label="명령 복사: 3-0. 저장소 받기"></button></div></div>
+    <div class="step" id="step-slots"><div class="who">저장소 받기와 서비스 설치</div><h3>3-1. 슬롯 만들기</h3><p><span class="badge b-ok">지금 가능</span>저장소 폴더에서 실행합니다.<br>
+응답 전달용 슬롯 256개를 만듭니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-slots">python -X utf8 tools\wowf_ask\slots.py init</code></pre><button type="button" class="cmd-copy" data-for="cmd-slots" aria-label="명령 복사: 3-1. 슬롯 만들기"></button></div></div>
+    <div class="step" id="step-db"><div class="who">저장소 받기와 서비스 설치</div><h3>3-2. 로컬 DB 만들기</h3><p><span class="badge b-ok">지금 가능</span>같은 폴더에서 실행합니다. gh 로그인이 되어 있어야 합니다.<br>
+데이터 팩 내려받기는 준비 중입니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-db">python -X utf8 tools\wowf_db\build.py build</code></pre><button type="button" class="cmd-copy" data-for="cmd-db" aria-label="명령 복사: 3-2. 로컬 DB 만들기"></button></div></div>
+    <div class="step" id="step-link"><div class="who">저장소 받기와 서비스 설치</div><h3>3-3. 애드온 연결 (게임을 끈 상태)</h3><p><span class="badge b-ok">지금 가능</span>AddOns 폴더에 연결 258개를 만듭니다(복사 없음).<br>
+게임 폴더가 기본 경로가 아니면 끝에 -GameRoot &lt;경로&gt; 를 붙입니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-link">powershell -ExecutionPolicy Bypass -File tools\wowf_ask\install.ps1</code></pre><button type="button" class="cmd-copy" data-for="cmd-link" aria-label="명령 복사: 3-3. 애드온 연결 (게임을 끈 상태)"></button></div></div>
+    <div class="step" id="step-run"><div class="who">저장소 받기와 서비스 설치</div><h3>4. 서비스 실행</h3><p><span class="badge b-ok">지금 가능</span>게임 폴더가 다르면 경로를 바꿉니다.<br>
+실행 중 대시보드는 http://127.0.0.1:8777 에서 봅니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-run">python -X utf8 tools\wowf_ask\service.py --game-root "C:\World of Warcraft\_forever_"</code></pre><button type="button" class="cmd-copy" data-for="cmd-run" aria-label="명령 복사: 4. 서비스 실행"></button></div></div>
+  </div>
+  <h3 class="h">준비 중인 방식</h3>
+  <p class="sub" style="margin-top:0">아직 명령이 정해지지 않아 쓸 수 없습니다.<br>
+위의 방법이 지금의 설치 방법입니다.</p>
+  <div class="flow flow-cmd">
+    <div class="step" id="step-uv-tool"><div class="who">준비 중인 방식</div><h3>uv tool install 로 서비스 설치</h3><p><span class="badge b-wip">준비 중</span>uv 로 한 번에 설치하는 방식입니다.<br>
+설치할 패키지가 아직 없어 명령이 정해지지 않았습니다.</p></div>
+    <div class="step" id="step-wask"><div class="who">준비 중인 방식</div><h3>wask 명령으로 실행</h3><p><span class="badge b-wip">준비 중</span>설치 뒤 wask 명령 하나로 서비스와 창을 띄우는 방식입니다.<br>
+명령 이름은 가칭입니다.</p></div>
+    <div class="step" id="step-shortcut"><div class="who">준비 중인 방식</div><h3>바탕화면 바로가기 (권장)</h3><p><span class="badge b-wip">준비 중</span>서비스 실행 바로가기를 바탕화면에 두길 권합니다.<br>
+바로가기 만들기까지 wask install 이 맡을 예정입니다(준비 중).</p></div>
+  </div>
+  <h3 class="h">제거</h3>
+  <p class="sub" style="margin-top:0">연결을 먼저 끊고, 폴더와 DB 파일을 지웁니다.</p>
+  <div class="flow flow-cmd">
+    <div class="step" id="step-uninstall"><div class="who">제거</div><h3>제거 1. 연결 끊기 (게임을 끈 상태)</h3><p><span class="badge b-ok">지금 가능</span>AddOns 의 연결 258개를 제거합니다.<br>
+저장소 원본은 지우지 않습니다.<br>
+게임 폴더가 다르면 끝에 -GameRoot &lt;경로&gt; 를 붙입니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-uninstall">powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1</code></pre><button type="button" class="cmd-copy" data-for="cmd-uninstall" aria-label="명령 복사: 제거 1. 연결 끊기 (게임을 끈 상태)"></button></div></div>
+    <div class="step" id="step-remove"><div class="who">제거</div><h3>제거 2. 폴더와 DB 파일 지우기</h3><p><span class="badge b-ok">지금 가능</span>서비스를 끄고 제거 1로 연결을 끊은 뒤, 받은 wow-ask 폴더를 지웁니다.<br>
+로컬 DB 파일(local.sqlite)은 이 폴더 안 data\db 에 있어 함께 지워집니다.<br>
+연결을 끊지 않고 폴더만 지우면 AddOns 에 끊긴 연결 258개가 남습니다.</p></div>
+  </div>
+  <h3 class="h">게임 켜기와 창 열기</h3>
+  <p class="sub" style="margin-top:0">서비스를 켠 상태에서 게임을 시작합니다.<br>
+서비스가 꺼져 있으면 질문을 보내도 답이 오지 않습니다.</p>
+  <div class="flow">
+    <div class="step"><div class="who">게임 안에서</div><h3>애드온 활성화</h3><p>캐릭터 선택 화면 왼쪽 아래 <b>애드온</b> 버튼에서 와스크(Wow Ask)와 슬롯 애드온이 모두 켜져 있는지 확인합니다.<br>
+새 애드온 폴더가 생긴 뒤 첫 실행은 <code>/reload</code>가 아니라 <b>게임을 완전히 다시 시작</b>해야 인식됩니다.</p></div>
+    <div class="step"><div class="who">게임 안에서</div><h3><code>/reload</code></h3><p>월드에 들어간 뒤 설정을 바꾼 경우에는 채팅창에 <code>/reload</code>를 입력해 화면을 다시 불러옵니다.<br>
+슬롯이 다 떨어졌을 때도 같은 방법으로 복구합니다(11절).</p></div>
+    <div class="step"><div class="who">게임 안에서</div><h3>창 열기</h3><p>화면의 말풍선 모양 <b>W 아이콘 버튼</b>(아래 그림)을 왼쪽 클릭하거나 채팅창에 <code>/wask</code>를 입력합니다.<br>
+한 번 더 누르면 창이 닫힙니다.</p></div>
+  </div>
+  <p class="note" id="copy-status" role="status" aria-live="polite" style="min-height:1.4em"></p>
+  <figure class="shot u launcher" id="ph-17">
+    <img src="img/user/17-launcher.png" loading="lazy" width="406" height="129" alt="와스크 런처 버튼. 말풍선 안에 금색 W와 물음표 아이콘이 있고, 마우스를 올리면 와스크 Wow Ask (/wask), 오른쪽 클릭: 투명 모드 (반투명, 클릭 통과)라는 설명이 뜬다.">
+    <figcaption><b>런처 버튼.</b> 말풍선 안에 금색 W와 물음표가 있는 <b>아이콘 버튼</b>입니다.<br>
+왼쪽 클릭은 창 열기와 닫기, 오른쪽 클릭은 투명 모드이고, 마우스를 올리면 이 설명이 뜹니다.<br>
+버튼은 끌어서 옮길 수 있습니다.</figcaption>
+  </figure>
+  <figure class="shot u" id="ph-01">
+    <img src="img/user/01-addon-list.png" loading="lazy" width="778" height="735" alt="애드온 목록 화면. 와스크 슬롯 애드온 WowfAskSlot241부터 256과 와스크가 모두 체크돼 있고, 슬롯 애드온은 요청 시 로드로 표시된다.">
+    <figcaption><b>애드온 목록.</b> WowfAskSlot001부터 256까지의 슬롯 애드온과 <b>와스크</b>가 모두 체크돼 있어야 합니다.<br>
+슬롯 애드온 상태가 <code>요청 시 로드</code>인 것이 정상입니다(필요할 때만 읽습니다).<br>
+캐릭터 이름이 보이는 선택 칸은 가렸습니다.</figcaption>
+  </figure>
+  <p class="note">슬롯은 답을 게임으로 돌려주는 통로입니다.<br>
+한 번 읽은 슬롯은 다시 쓰지 못해서 질문을 많이 하면 줄어들고, 다 쓰면 <code>/reload</code>로 복구합니다.<br>
+남은 슬롯이 24개 이하이면 상태 줄에 강조가 붙습니다.</p>
+</section>
+
+<section id="first">
+  <h2>3. 첫 질문</h2>
+  <p class="sub">창 아래에 추천 질문 버튼 4개가 있습니다.<br>
+처음에는 이 버튼부터 눌러 보는 것을 권합니다.</p>
+  <div class="tw"><table>
+    <thead><tr><th>버튼</th><th>이럴 때</th><th>이런 답이 옵니다</th></tr></thead>
+    <tbody>
+      <tr><td class="k">추천 사냥터</td><td>지금 어디서 잡으면 좋을지 모를 때</td><td>레벨과 위치에 맞는 사냥터 후보</td></tr>
+      <tr><td class="k">다음 레벨 성장</td><td>다음 레벨에 무엇을 배우고 무엇을 해야 하는지 궁금할 때</td><td>다음 목표 레벨, 새로 배울 주문, 특성, 이어 할 퀘스트</td></tr>
+      <tr><td class="k">지금 위치에서 할 퀘스트</td><td>지금 있는 곳에서 받거나 마무리할 퀘스트를 찾을 때</td><td>가까운 퀘스트와 진행 중 퀘스트의 남은 목표</td></tr>
+      <tr><td class="k">이 직업의 다음 목표</td><td>직업 기준으로 다음에 챙길 것을 알고 싶을 때</td><td>직업 주문, 특성 포인트, 전문기술, 장비 상태에서 뽑은 목록</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">직접 입력하려면 아래 입력칸에 200자까지 쓰고 <b>전송</b>을 누릅니다.<br>
+내 레벨, 위치, 퀘스트는 질문과 함께 항상 보내므로 더 맞는 답이 옵니다(9절).<br>
+답을 기다리는 동안은 <code>생각하는 중</code> 말풍선에 지금 하는 일(예: 질문 분석, 로컬 DB 조회, 저장된 내 정보 확인)이 단계별로 보입니다.<br>
+도구가 확인한 사실이 먼저 한 줄씩 나타날 수 있습니다.<br>
+기다리기 싫으면 <b>취소</b>를 누릅니다.</p>
+  <figure class="shot u" id="ph-02">
+    <img src="img/user/02-window-first.png" loading="lazy" width="1646" height="1186" alt="와스크 창을 처음 연 화면. 제목 줄에 크기, 설정, 투명 모드 버튼이 있고, 왼쪽에 새 채팅 목록이, 아래에 추천 질문 버튼 4개와 퀘스트 버튼이 붙은 입력칸, 전송 버튼, 슬롯 남음 255/256이 보인다.">
+    <figcaption><b>첫 화면.</b> 제목 줄에 <b>크기</b>, <b>설정</b>, <b>투명 모드</b> 버튼이 있고, 왼쪽 대화 목록 아래에 <code>최근 사용 순 1/15</code>가 보입니다.<br>
+아래에는 추천 질문 버튼 4개, 200자 입력칸, <b>전송</b>, 남은 슬롯(<code>슬롯 남음 255/256</code>)이 있습니다.<br>
+입력칸 왼쪽의 <b>퀘스트</b> 버튼은 내 퀘스트 이름을 질문에 넣을 때 씁니다(바로 아래).<br>
+위쪽 한 줄은 종족, 직업, 레벨, 진영, 위치 요약입니다.<br>
+위치·상태 정보는 질문과 함께 항상 보내며 끄는 옵션이 없습니다(9절).</figcaption>
+  </figure>
+  <figure class="shot u" id="ph-03">
+    <img src="img/user/03-progress-a.png" loading="lazy" width="1130" height="189" alt="질문을 분석하는 중 2초라고 표시된 생각하는 중 말풍선과 취소 링크.">
+    <img src="img/user/03-progress-b.png" loading="lazy" width="1104" height="328" alt="확인한 자료로 추론·답 작성 11초라는 제목 아래에 질문 분석, 로컬 DB 조회, 확인한 자료로 추론·답 작성, 저장된 내 정보 확인 단계가 체크 표시로 나열된 진행 말풍선.">
+    <figcaption><b>생각하는 중.</b> 처음에는 <code>질문을 분석하는 중. 2초</code>처럼 지금 하는 일과 경과 시간이 보이고, 진행되면 끝낸 단계에 체크 표시가 붙습니다(질문 분석, 로컬 DB 조회, 확인한 자료로 추론·답 작성, 저장된 내 정보 확인).<br>
+아래 <b>취소</b>로 중단할 수 있습니다.</figcaption>
+  </figure>
+  <h3 class="h" id="quest-picker">퀘스트 이름을 질문에 넣기</h3>
+  <p>입력칸 왼쪽의 <b>퀘스트</b> 버튼은 지금 진행 중인 퀘스트를 골라 질문에 넣는 도구입니다.<br>
+고른 퀘스트는 퀘스트 링크로 들어가고, 질문에는 일지에 보이는 이름 그대로 전달되므로 와스크가 어떤 퀘스트를 말하는지 정확하게 알아봅니다.</p>
+  <ul>
+    <li><b>퀘스트</b> 버튼을 누르면 진행 중인 퀘스트 목록이 열립니다.<br>
+퀘스트 일지의 지역별로 묶여 나오고, 지금 있는 지역은 맨 앞에 노란색으로 나오며 <code>· 현재 지역</code>이 붙습니다.</li>
+    <li>퀘스트 줄 앞에는 퀘스트 레벨이 <code>[28]</code>처럼 붙고, 줄 글자는 내 레벨과 견준 난이도 색으로 칠해집니다.<br>
+색은 회색, 초록, 노랑, 주황, 빨강이고, 내 레벨보다 낮은 퀘스트는 회색이나 초록, 비슷한 퀘스트는 노랑, 높은 퀘스트는 주황이나 빨강입니다.<br>
+완료한 퀘스트는 줄 끝에 <code>(완료)</code>가 붙습니다.</li>
+    <li>퀘스트 줄을 누르면 입력줄의 커서 위치에 그 퀘스트가 난이도 색의 퀘스트 링크 한 덩어리로 들어갑니다.<br>
+앞뒤에 공백이 필요하면 붙고, 이미 쓴 글은 그대로 남습니다.<br>
+자동으로 전송하지 않으니 이어서 질문을 쓰고 <b>전송</b>을 누릅니다.</li>
+    <li>링크만 있어도 질문으로 전송할 수 있습니다.<br>
+전송할 때 링크는 퀘스트 이름 글로 바뀌어 전송되고, 내 질문 말풍선에도 이름만 보입니다.<br>
+입력줄에서 백스페이스로 링크의 글자 하나를 지우면 그 링크가 통째로 지워집니다 <span class="tag t-unk">미검증</span>.</li>
+    <li>퀘스트가 많으면 마우스 휠로 넘깁니다(목록 오른쪽 위에 <code>휠로 넘기기</code>가 보입니다).<br>
+일지에서 접어 둔 지역은 목록에 나오지 않고, 그런 지역이 있으면 맨 아래에 <code>접힌 지역이 있습니다. 퀘스트 일지에서 펼치면 더 보입니다</code>가 나옵니다.</li>
+    <li>목록을 닫으려면 목록 바깥을 누르거나, <b>퀘스트</b> 버튼을 다시 누르거나, ESC를 누릅니다.<br>
+답을 기다리는 중에도 열 수 있습니다.<br>
+투명 모드에서는 입력줄과 함께 숨고, 설정에 끄는 옵션은 없습니다.</li>
+  </ul>
+  <figure class="shot u" id="ph-qp1">
+    <img src="img/user/22-quest-picker-button.png" loading="lazy" width="1646" height="190" alt="퀘스트 버튼과 입력줄. 입력칸 왼쪽에 퀘스트 버튼이 있고, 오른쪽에 전송 버튼, i 버튼, 0/200 글자 수가 있으며, 위쪽에 추천 질문 버튼 4개가 있다.">
+    <figcaption><b>입력줄.</b> 왼쪽 <b>퀘스트</b> 버튼, 입력칸, <b>전송</b>, <b>i</b> 버튼, 글자 수(<code>0/200</code>)가 한 줄에 있습니다.<br>
+위쪽 4개는 추천 질문 버튼입니다.</figcaption>
+  </figure>
+  <div class="shots">
+  <figure class="shot u narrow" id="ph-qp2">
+    <img src="img/user/23-quest-picker-popup.png" loading="lazy" width="443" height="1035" alt="퀘스트 고르기 목록만 잘라 낸 그림. 제목 진행 중 퀘스트 28개와 오른쪽 휠로 넘기기가 있고, 그늘숲 · 현재 지역이 노란색으로 맨 앞에 있으며 놈리건, 달라란, 돌발톱 산맥, 발굴 현장: 저습지, 서부 몰락지대, 스톰윈드, 아라시 분지, 저습지 같은 지역별 퀘스트 줄이 이어진다. 퀘스트 줄은 [28]처럼 레벨이 앞에 붙고 회색, 초록, 노랑, 주황, 빨강으로 칠해져 있다. 맨 아래에 접힌 지역이 있다는 안내가 있다.">
+    <figcaption><b>퀘스트 고르기 목록.</b> 제목에 진행 중 퀘스트 수(<code>진행 중 퀘스트 28개</code>)가 나오고, 현재 지역이 맨 앞에서 노란색으로 보입니다.<br>
+지역 이름은 흐린 색, 그 아래 들여쓴 줄이 퀘스트입니다.<br>
+줄 앞에 레벨(<code>[28]</code>)이 붙고 난이도에 따라 회색, 초록, 노랑, 주황, 빨강으로 칠해집니다.<br>
+아래의 <code>접힌 지역이 있습니다</code> 안내는 접힌 지역이 있을 때만 나옵니다.</figcaption>
+  </figure>
+  <figure class="shot u narrow" id="ph-qp3">
+    <img src="img/user/25-quest-picker-inserted.png" loading="lazy" width="285" height="72" alt="입력줄 일부. 퀘스트 버튼 오른쪽 입력칸에 노란색 퀘스트 링크 [숲 속의 늑대인간]이 들어가 있다.">
+    <figcaption><b>링크가 들어간 입력줄.</b> 목록에서 고른 퀘스트가 노란 퀘스트 링크 한 덩어리로 입력칸에 들어갑니다.<br>
+이어서 질문을 쓰고 <b>전송</b>을 누르며, 링크만 보내도 됩니다.</figcaption>
+  </figure>
+  </div>
+  <figure class="shot u" id="ph-qp4">
+    <img src="img/user/26-quest-picker-answer.png" loading="lazy" width="1374" height="500" alt="퀘스트 링크만 보낸 질문과 그 답. 오른쪽 위 질문 말풍선에는 숲 속의 늑대인간만 있고, 와스크의 답에는 이 퀘스트가 진행 중이며 목표가 0/6이라는 설명, 남은 목표, 완료 위치, 현재 위치, 다음 단계(연퀘의 첫 단계)가 있으며 아래에 신뢰도 보통, 로컬 DB, 저장된 플레이어 정보, 11초, ID 4KM7DD-002 줄이 있다.">
+    <figcaption><b>링크만 보낸 질문의 답.</b> 퀘스트 이름만 보냈는데도 답이 이 퀘스트를 기준으로 나옵니다.<br>
+진행 상태(<code>0/6</code>)에 이어 <code>[남은 목표]</code>, <code>[완료 위치]</code>, <code>[현재 위치]</code>, <code>[다음 단계]</code>가 나뉘어 있고, 다음 단계에는 이 퀘스트가 연퀘의 첫 단계이며 완료 후 이어지는 퀘스트가 적혀 있습니다.<br>
+맨 아래 줄에 <code>신뢰도 보통 · 로컬 DB, 저장된 플레이어 정보 · 11초 · ID 4KM7DD-002</code>가 붙습니다.</figcaption>
+  </figure>
+  <p class="note">입력줄은 200자까지이고, 링크는 이름 글자 수로 셉니다.<br>
+넘게 되는 퀘스트는 넣지 않고 상태 줄에 안내가 나옵니다.<br>
+일지는 목록을 열 때만 읽고, 목록을 여는 것만으로는 서비스로 아무것도 보내지 않습니다.<br>
+고른 퀘스트는 <b>전송</b>을 눌러야 질문과 함께 갑니다.<br>
+이 목록이 나오지 않으면 게임을 완전히 껐다 켭니다(새 파일이 추가된 업데이트는 <code>/reload</code>만으로는 읽히지 않습니다).<br>
+목록이 열리고 퀘스트 링크가 입력줄에 들어가며 링크만 보낸 질문에 답이 오는 것은 게임에서 확인했습니다.<br>
+링크 뒤에 커서가 놓이는 동작, 백스페이스로 링크를 지우는 동작, 200자를 넘길 때의 안내는 시험에서만 확인했고 게임 안에서는 확인하지 못했습니다 <span class="tag t-unk">미검증</span>.</p>
+</section>
+
+<section id="read">
+  <h2>4. 답 읽는 법</h2>
+  <div class="grid g2">
+    <div class="card">
+      <h3>말풍선 아래 한 줄</h3>
+      <p><code>신뢰도 보통 · 로컬 DB, 게임 클라이언트 · 46초</code> 같은 줄입니다. <b>신뢰도</b>는 높음, 보통, 낮음 세 단계이고, 도구가 하나도 확인하지 않은 답은 높음이 될 수 없습니다. <b>근거 출처</b>는 답의 내용을 어디서 확인했는지입니다. <b>시간</b>은 질문부터 답까지 걸린 초입니다.</p>
+    </div>
+    <div class="card">
+      <h3>근거 출처 이름</h3>
+      <ul>
+        <li><b>로컬 DB</b>(<code>wowlocal</code>): PC에 만들어 둔 포에버용 퀘스트, NPC, 아이템, 주문 자료</li>
+        <li><b>저장된 내 정보</b>(<code>wowfstate</code>): 게임이 보내 준 내 캐릭터 상태</li>
+        <li><b>위키</b>(<code>wowwiki</code>): 연퀘 같은 정리된 공략</li>
+        <li><b>게임 클라이언트</b>: 설정을 켠 경우 게임에서 직접 읽은 값</li>
+        <li><b>wowdb, 웹</b>: 위 자료로 부족할 때만 질문 단위로 확인</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3 class="h">링크 색과 클릭</h3>
+  <div class="tw"><table>
+    <thead><tr><th>종류</th><th>색</th><th>마우스를 올리면</th><th>클릭하면</th></tr></thead>
+    <tbody>
+      <tr><td class="k">퀘스트</td><td>노란색, 상태별 아이콘</td><td>진행 중이면 상태와 남은 목표(예: 몇 마리 중 몇 마리)를 보여 줍니다.<br>
+진행 중이 아니면 퀘스트를 주는 NPC 위치</td><td>진행 중인 퀘스트는 퀘스트 창을 열고 추적합니다. <b>오른쪽 클릭</b>이나 Shift+왼쪽 클릭은 목표 위치 지도</td></tr>
+      <tr><td class="k">NPC</td><td>주황색, 대화 아이콘, <code>(지역 x, y)</code></td><td>이름과 위치</td><td>월드맵을 열고 그 위치에 웨이포인트를 찍습니다</td></tr>
+      <tr><td class="k">아이템</td><td>품질 색(회색, 흰색, 초록, 파랑, 보라 등)</td><td>게임 아이템 툴팁.<br>
+장비면 <b>착용 중</b> 표시, Shift를 누르면 비교</td><td>툴팁과 같습니다</td></tr>
+      <tr><td class="k">주문·기술</td><td>하늘색</td><td>게임 주문 툴팁과 요구 레벨 <code>(Lv N)</code></td><td>툴팁과 같습니다</td></tr>
+      <tr><td class="k">지도 지점</td><td>청록색, 지도 아이콘</td><td>지점 이름과 좌표</td><td>지도 바로가기</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">답 아래 줄의 작은 아이콘 버튼은 본문에 나온 항목을 한 번에 누를 수 있게 모은 것입니다.<br>
+전투 중에는 지도 열기와 웨이포인트가 동작하지 않습니다.<br>
+퀘스트 위치가 좌표 숫자 대신 링크 안에 들어 있는 것은 의도한 것입니다.</p>
+  <figure class="shot u" id="ph-04">
+    <img src="img/user/04-answer-anatomy.png" loading="lazy" width="1131" height="881" alt="지금 위치에서 할 퀘스트에 대한 답. 진행 중 지하감옥 퀘스트와 지금 받을 수 있는 퀘스트가 노란 퀘스트 링크, 주황 NPC 링크, 아이콘으로 표시되고 아래에 신뢰도 보통과 출처, 22초, 질의 ID, 자료 표기, 아이콘 버튼 줄이 있다.">
+    <figcaption><b>답 한 개 전체.</b> <code>지금 위치에서 할 퀘스트</code> 버튼의 답입니다.<br>
+<code>[진행 중]</code>, <code>[지금 받을 수 있음]</code>, <code>[레벨이 모자라 대기]</code>처럼 상태를 먼저 적습니다.<br>
+퀘스트는 노란색, 퀘스트를 주는 NPC는 주황색 링크입니다.<br>
+말풍선 아래에 <code>신뢰도 보통 · 로컬 DB, 게임 클라이언트 진행 정보 · 22초 · ID QYjMTR-1</code>과 <code>자료: QuestieDB@e185058</code>이 붙습니다.<br>
+그 아래 한 줄이 본문 링크를 모은 아이콘 버튼 줄입니다.</figcaption>
+  </figure>
+  <h3 class="h" id="same-q">같은 질문을 게임과 대시보드에서 보기</h3>
+  <p class="sub" style="margin-top:0">질문: <b>얼라이언스 연합 둘러보기 하려면 이제 뭘 해야 하나요?</b> (질의 ID <code>4KM7DD-001</code>, 28레벨 마법사, 그늘숲).<br>
+같은 질의를 게임과 대시보드에서 어떻게 보여 주는지 봅니다.</p>
+  <figure class="shot u" id="ph-18">
+    <img src="img/user/18-ask-route-window.png" loading="lazy" width="1353" height="538" alt="와스크 답변 화면. 질문에 대한 답이 진행 중 4개 목표 중 3개 완료와 남은 목표, 가는 길(예상 소요 약 13분), 주의, 보상 순서로 나온다. 맨 아래에 신뢰도 보통, 로컬 DB와 저장된 정보, 22초, ID 4KM7DD-001 줄과 아이콘 버튼 4개가 있다.">
+    <figcaption><b>게임 안의 답.</b> 퀘스트와 NPC 이름이 링크로 나오고, <code>[남은 목표]</code>, <code>[가는 길]</code>, <code>[주의]</code>, <code>[보상]</code>으로 나뉩니다.<br>
+더 자세히 물으면 <code>[가는 길]</code>에 구간별 목록이 붙을 수 있습니다.<br>
+예상 소요(약 13분)는 배 대기 시간이 포함된 추정치이고 걷기·배 속도는 클래식 규칙 기준이라 포에버에서는 검증되지 않았다는 단서가 붙습니다.<br>
+맨 아래 줄에 신뢰도, 출처(로컬 DB, 저장된 정보), 걸린 시간 22초, 질의 ID가 있습니다.</figcaption>
+  </figure>
+  <div class="shots">
+  <figure class="shot u narrow" id="ph-19">
+    <img src="img/user/19-quest-tracker.png" loading="lazy" width="389" height="165" alt="퀘스트 추적창. 스톰윈드 구역의 13레벨 퀘스트 얼라이언스 연합 둘러보기 아래에 랜들 에머슨에게 지시서 받기, 땜장이왕 멕카토크와 대화, 국왕 마그니 브론즈비어드와 대화가 완료로, 티란데 위스퍼윈드와 대화가 0 of 1로 표시된다.">
+    <figcaption><b>퀘스트 추적창과 맞춰 보기.</b> 답의 "남은 목표"는 게임의 퀘스트 목표와 같습니다.<br>
+이 화면은 티란데 위스퍼윈드와 대화만 남은 상태입니다.</figcaption>
+  </figure>
+  <figure class="shot u narrow" id="ph-20">
+    <img src="img/user/20-link-tooltip-map.png" loading="lazy" width="383" height="138" alt="티란데 위스퍼윈드 링크 위에 마우스를 올린 툴팁. 티란데 위스퍼윈드 〈엘룬의 대여사제〉, 레벨 63, 다르나서스 39.1, 81.6, 클릭하면 지도에 표시합니다가 보인다.">
+    <figcaption><b>NPC 링크.</b> 답의 NPC 이름에 마우스를 올리면 이름과 레벨, 위치 좌표가 뜨고, 누르면 지도에 표시됩니다.</figcaption>
+  </figure>
+  </div>
+  <h3 class="h" id="dash-view">대시보드에서 답이 만들어진 과정 보기</h3>
+  <p class="sub" style="margin-top:0">같은 질의를 대시보드의 <b>질문 상세</b>에서 열면 게임 화면에는 없는 정보가 보입니다.<br>
+아래는 같은 질의 <code>4KM7DD-001</code>의 대시보드 캡처입니다.</p>
+  <figure class="shot u" id="ph-22">
+    <img src="img/user/dash-pipeline.png" loading="lazy" width="662" height="616" alt="대시보드 질문 상세의 위쪽. 질문 얼라이언스 연합 둘러보기 하려면 이제 뭘 해야 하나요?와 제목, 질의 ID 4KM7DD-001, 자유 질문, 신뢰 보통, 범주 상황·성장, 비용 0.0058달러, 22.7초, 그늘숲 28레벨 마법사, 16:45 접수가 표시된다. 아래 파이프라인에는 전체 22.7초, 호출 6건, 사전 조회 2건 병렬 0.1초가 있고, 접수부터 사전 조회, 자세한 답, LLM 구간, 도구 호출을 시간축으로 보여 주는 차트가 있다.">
+    <figcaption><b>파이프라인.</b> 질문이 접수된 뒤 미리 조회, 모델 호출 구간, 도구 호출이 시간순으로 어떻게 이어졌는지 보여 줍니다.<br>
+이 질의는 전체 22.7초가 걸렸고, 모델 구간이 19.5초(답 작성 4.6초), 도구 대기가 0.7초입니다.</figcaption>
+  </figure>
+  <figure class="shot u" id="ph-23">
+    <img src="img/user/dash-summary.png" loading="lazy" width="662" height="605" alt="대시보드의 최종 정리. 도구가 확인한 사실 3줄(연합 둘러보기 퀘스트, 티란데 위스퍼윈드의 지도 위치, 다르나서스), 한 줄 결론(남은 목표는 다르나서스의 티란데 위스퍼윈드와 대화하기 하나라는 문장), 게임으로 전달한 요약(6줄)이 보인다.">
+    <figcaption><b>게임으로 전달한 요약.</b> 도구가 확인한 사실, 한 줄 결론, 게임 창에 실제로 보낸 요약(6줄)이 한눈에 나옵니다.<br>
+게임 화면과 비교해 무엇이 전달됐는지 확인합니다.</figcaption>
+  </figure>
+  <figure class="shot u" id="ph-24">
+    <img src="img/user/dash-evidence.png" loading="lazy" width="662" height="684" alt="대시보드의 근거 검증. 근거 문장 비율 100퍼센트, 주장 14개 중 근거 있음 14개로 표시되고, 근거 있음 14, 근거 없음 0, 모순 0이 있으며, 문장마다 근거 있음 표지와 기준 조회 결과가 붙는다.">
+    <figcaption><b>근거 검증.</b> 답의 문장마다 도구 조회 결과로 뒷받침되는지 표시합니다.<br>
+이 질의는 주장 14개가 모두 근거 있음이고, 근거가 없는 문장이 있으면 "근거 없음"으로 구분됩니다.</figcaption>
+  </figure>
+  <figure class="shot u" id="ph-25">
+    <img src="img/user/dash-route.png" loading="lazy" width="662" height="656" alt="대시보드의 경로 정리. 진행 상황(완료 3/4, 남은 목표 티란데 위스퍼윈드와 대화 0/1), 가는 길 4단계, 완료 후, 이동 구간 예상 표(그늘숲에서 스톰윈드 비행 약 1분 30초 등 4구간), 주의점 3개가 있다.">
+    <figcaption><b>경로와 주의점.</b> 답을 구조화해 진행 상황, 가는 길, 완료 후, 구간별 예상 시간으로 정리하고, 확인하지 못한 것(클래식 속도 규칙 기준 추정, 다른 지도에 저장된 퀘스트 목표 핀 등)은 주의점에 적습니다.</figcaption>
+  </figure>
+</section>
+
+<section id="cases">
+  <h2>5. 이럴 때 이렇게</h2>
+  <p class="sub">아래는 잘 맞는 질문과 그때 알아 둘 점입니다.</p>
+
+  <h3 class="h">퀘스트 진행 <span class="badge b-ok">사용 가능</span></h3>
+  <div class="grid g2">
+    <div class="card">
+      <h3>이렇게 물어보세요</h3>
+      <ul>
+        <li>"죽음의 폐광 입장 퀘스트 모두 알려줘"</li>
+        <li>"○○ 퀘스트 하기 전에 더 챙겨야 할 퀘스트 연계는?"</li>
+        <li>"지금 위치에서 할 퀘스트 알려줘"</li>
+        <li>"침낭퀘 하려면?"</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>알아 둘 점</h3>
+      <ul>
+        <li>같은 목표를 주는 <b>택일 퀘스트</b>(하나를 받으면 다른 하나는 못 받는 것)가 퀘스트 로그에 있으면 그 퀘스트 기준으로 진행 상태를 보여 줍니다.</li>
+        <li>퀘스트 링크 위에 마우스를 올리면 목표별 진행도가 나옵니다.</li>
+        <li>이름만 같은 종족·직업 변형 퀘스트는 택일로 묶지 않습니다.</li>
+      </ul>
+    </div>
+  </div>
+  <figure class="shot u" id="ph-05">
+    <img src="img/user/05-quest-tooltip-a.png" loading="lazy" width="701" height="271" alt="퀘스트 링크 위의 툴팁. 얼라이언스 연합 둘러보기 퀘스트의 레벨, 진행 중 표시, 목표별 1/1 완료와 0/1 진행 상황, 클릭하면 퀘스트 보기 안내.">
+    <img src="img/user/05-quest-tooltip-b.png" loading="lazy" width="765" height="242" alt="같은 툴팁을 다른 위치에서 본 화면.">
+    <figcaption><b>퀘스트 툴팁.</b><br>
+진행 중인 퀘스트 링크에 마우스를 올리면 레벨, <b>진행 중</b> 표시, 목표별 진행도가 나옵니다.<br>
+<code>1/1</code> 완료는 초록색, <code>0/1</code> 남은 것은 흰색입니다.<br>
+맨 아래 파란 글자는 클릭하면 <b>퀘스트 보기(로그 열기 + 추적)</b>가 된다는 안내입니다.</figcaption>
+  </figure>
+  <div class="card" style="margin-top:14px">
+    <h3>연퀘: 침낭, 별 관측</h3>
+    <p>포에버에서 새로 생긴 연퀘는 위키에 정리해 두었고, 내 완료 목록과 맞춰 지금 단계를 알려 줍니다. <b>침낭</b> 연퀘는 진영마다 7단계입니다.<br>
+그중 모닥불 피우기 1단계는 건너뛰어도 되는 선택이라 진행 수(6/6)에는 세지 않습니다. 7단계 가운데 5단계는 커뮤니티 자료 기준, 2단계는 자료끼리 내용이 달라(캠프 방향, 레벨 등) 확정이 아닙니다. <b>별 관측</b> 연퀘는 그늘숲 다크샤이어의 빅토리 프리즘안트라스에서 시작하는 얼라이언스용 4단계로, 포에버 퀘스트 자료 세 곳에서 같은 4단계가 확인됐습니다.<br>
+그 뒤로 이어지는 숨은 단계는 확인한 범위에서 찾지 못했습니다 <span class="tag t-unk">미검증</span>.</p>
+  </div>
+  <figure class="shot u" id="ph-12">
+    <img src="img/user/12-cozy-bedroll-a.png" loading="lazy" width="1143" height="257" alt="침낭퀘 하려면? 질문 뒤 미리 확인 5초 단계. 확인됨 체인: 아늑한 침낭 모두 완료 6/6, 다음 단계 없음.">
+    <img src="img/user/12-cozy-bedroll-b.png" loading="lazy" width="1109" height="465" alt="침낭 연퀘 답. 아늑한 침낭 연퀘가 얼라이언스 기준으로 모두 끝난 것으로 확인된다는 답과 단계별 퀘스트 링크, 보상, 주의, 다시 하려면 항목이 있다.">
+    <figcaption><b>침낭 연퀘.</b> 위 화면은 답을 쓰는 중에 먼저 보인 <code>확인됨 체인: 아늑한 침낭 모두 완료 6/6, 다음 단계 없음</code>이고, 아래가 완성된 답입니다.<br>
+내 완료 목록과 맞춰 <b>6/6 단계 완료</b>를 확인했습니다.<br>
+마지막 단계 보상, <code>conflict</code>로 표시된 단계(공략 글 기준, 포에버 확인 필요), 다시 진행할 단계는 확인하지 못했다는 점까지 적었습니다.</figcaption>
+  </figure>
+
+  <h3 class="h">NPC와 위치 찾기 <span class="badge b-ok">사용 가능</span></h3>
+  <div class="grid g2">
+    <div class="card">
+      <h3>이렇게 물어보세요</h3>
+      <ul>
+        <li>"내 직업 교관은 어디 있고 지금 레벨에 뭘 배워?"</li>
+        <li>"○○를 파는 NPC 중 가장 가까운 곳은?"</li>
+        <li>"○○ NPC는 어디 있어? 돌아다니는 NPC면 경로도 알려줘"</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>알아 둘 점: 돌아다니는 NPC</h3>
+      <p>일부 NPC는 정해진 길을 따라 걷습니다.<br>
+이런 NPC는 한 점이 아니라 경로로 안내합니다.<br>
+"순환(같은 길을 돌아옴)", "왕복(갔다가 같은 길로 돌아옴)", "편도"와 시작점, 가장 먼 지점을 알려 주고, 직접 본 위치가 DB 좌표와 다른 것은 오류가 아니라 걸어 다니기 때문일 수 있습니다.<br>
+방향과 몇 분 만에 한 바퀴 도는지는 자료에 없습니다.<br>
+경로 자료가 없는 NPC에게 이동한다고 지어내지 않습니다.</p>
+    </div>
+  </div>
+  <figure class="shot u" id="ph-06">
+    <img src="img/user/06-link-tooltip.png" loading="lazy" width="848" height="1073" alt="지도 지점 링크에 마우스를 올린 툴팁에 서부 몰락지대 좌표 42.5, 71.7과 클릭하면 지도에 표시가 보이고, 맨 아래 채팅 줄에 지도에 표시했습니다: 서부 몰락지대 42.5, 71.7 갓존슨 길안내 연동 메시지가 있다.">
+    <figcaption><b>지도 링크 툴팁과 클릭 결과.</b> 링크 위의 툴팁에는 이름, 좌표, <b>클릭: 지도에 표시</b>가 나옵니다.<br>
+클릭하면 화면 맨 아래 채팅 줄에 <code>지도에 표시했습니다: 서부 몰락지대 42.5, 71.7 · 갓존슨 길안내 연동</code>이 출력됩니다.</figcaption>
+  <img src="img/user/06-map-waypoint.png" loading="lazy" width="672" height="346" alt="월드맵. 서부 몰락지대의 목표 지점에 금색 마름모 웨이포인트와 빨간 체크 표시가 찍혀 있고, 아래에 출처: 리트릭스맵, 커서 14.3, 70.5, 플레이어 53.0, 71.1 스톰윈드라는 줄이 보인다." style="margin-top:12px">
+  <figcaption style="margin-top:2px"><b>월드맵과 바로가기 표시.</b> 링크를 누르면 월드맵이 열리고 목표 지점에 웨이포인트가 찍힙니다.<br>
+갓존슨 지도와 연동되어 찍힌 바로가기 표시입니다.<br>
+아래 줄에는 지도 출처(리트릭스맵)와 커서, 플레이어 좌표가 나옵니다.</figcaption>
+  </figure>
+
+  <h3 class="h">이동 경로와 거리 <span class="badge b-ok">사용 가능</span></h3>
+  <div class="grid g2">
+    <div class="card">
+      <h3>이렇게 물어보세요</h3>
+      <ul>
+        <li>"가장 가까운 그리폰 조련사는?"</li>
+        <li>"저습지 가려면 최단거리는?"</li>
+        <li>"스톰윈드에서 다르나서스까지 가장 빠른 길은?"</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>알아 둘 점</h3>
+      <ul>
+        <li>걷기, 비행, 배, 포털 같은 이동 수단을 이어 붙여 단계별로 안내하고 거리(야드)와 걸리는 시간을 어림으로 알려 줍니다.</li>
+        <li>거리는 지도 위 <b>직선거리</b> 기준이라 실제 길은 더 길 수 있고, 탈것을 타면 시간이 줄어듭니다.</li>
+        <li>저장된 비행 경로 목록에 이미 있는 지점이면 그곳에서 바로 이용할 수 있다고 알려 줍니다.</li>
+      </ul>
+    </div>
+  </div>
+  <figure class="shot u" id="ph-15">
+    <img src="img/user/15-route-griffon.png" loading="lazy" width="1101" height="365" alt="가장 가까운 그리폰 질문의 답. 가장 가까운 그리폰 조련사는 스톰윈드의 입구이고 직선거리 약 313야드, 걸어서 약 1분이라는 안내와 비행 경로 안내, 신뢰도 높음 출처 줄이 있다.">
+    <figcaption><b>이동 경로 예시: 가장 가까운 그리폰.</b> 가장 가까운 비행 조련사, 직선거리와 걸리는 시간, 그다음으로 가까운 조련사, 저장된 비행 경로 정보를 정리해 줍니다.</figcaption>
+  </figure>
+  <figure class="shot u" id="ph-16">
+    <img src="img/user/16-route-shortest.png" loading="lazy" width="1108" height="508" alt="저습지 가려면 최단거리는 질문의 답. 걷기, 비행, 다시 걷기 단계로 나뉜 추천 경로와 더 가까운 대안, 저습지 안 시설, 참고 문구가 있다.">
+    <figcaption><b>경로 안내 예시.</b></figcaption>
+  </figure>
+
+  <h3 class="h">아이템과 장비 추천 <span class="badge b-ok">사용 가능</span></h3>
+  <div class="grid g2">
+    <div class="card">
+      <h3>이렇게 물어보세요</h3>
+      <ul>
+        <li>"20레벨대 마법사 무기 뭐 쓰는 게 좋아?"</li>
+        <li>"○○ 퀘스트 보상 중 내 직업에 맞는 건?"</li>
+        <li>"○○ 아이템은 누가 팔아? 평판이 필요해?"</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>알아 둘 점</h3>
+      <ul>
+        <li>NPC 판매 목록은 부제(예: 직업 교관, 병참장교)로도 찾습니다.<br>
+판매 목록이 길면 요구 레벨이 높은 것부터 보여 줍니다.</li>
+        <li>평판이 필요한 판매 품목은 어느 평판 단계인지 자료가 비어 있는 경우가 있고, 그때는 비어 있다고 알려 줍니다.</li>
+        <li><b>가격, 경매장 시세는 답할 수 없습니다.</b><br>
+자료에 시세가 없습니다.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3 class="h">직업 성장과 주문 <span class="badge b-ok">사용 가능</span></h3>
+  <p>"내 캐릭터에 가장 어울리는 전문기술은?", "다음 레벨에 배우는 주문", "특성 포인트 어디에 찍어?", "다음 랭크는 몇 레벨에?" 같은 질문에 답합니다.<br>
+직업 주문과 특성은 게임 클라이언트 자료(주문 랭크, 요구 레벨)를 기준으로 하고, 내가 이미 배운 것과 남은 특성 포인트는 저장된 내 정보와 맞춰 봅니다.<br>
+주문 링크에 마우스를 올리면 게임 툴팁이 뜹니다.<br>
+훈련사 비용도 찾을 수 있습니다.</p>
+
+  <h3 class="h">던전 입구 <span class="badge b-ok">사용 가능</span></h3>
+  <p>"죽음의 폐광 입구 위치와 권장 레벨은?" 같은 질문에 입구 위치와 권장 레벨대를 알려 줍니다.<br>
+이 PC의 로컬 DB에서 센 값으로, 던전 76곳 중 73곳에 레벨대가 있고 입구 위치는 40곳(던전 35곳에 연결)이 들어 있습니다 <span class="tag t-obs">관찰</span>.<br>
+입구 위치가 없는 던전은 없다고 말합니다.</p>
+  <figure class="shot u" id="ph-13">
+    <img src="img/user/13-dungeon-entrance.png" loading="lazy" width="1125" height="347" alt="죽음의 폐광 입구 질문의 답. 입구는 서부 몰락지대에 있고, 권장 레벨 17~26, 입장 최소 레벨 10, 최대 인원 10명과 보스 목록이 있으며, 서부 몰락지대 지도 링크 툴팁에 좌표와 클릭하면 지도에 표시가 보인다.">
+    <figcaption><b>던전 입구.</b> <code>폐광 입구어디야?</code>에 대한 답입니다.<br>
+입구 지역(<b>서부 몰락지대</b>)을 청록색 지도 링크로 주고, 권장 레벨, 입장 최소 레벨, 최대 인원, 보스를 알려 줍니다.<br>
+링크 위에 마우스를 올리면 좌표(<code>42.5, 71.7</code>)와 <b>클릭: 지도에 표시</b>가 보입니다.</figcaption>
+  </figure>
+
+  <h3 class="h">전문기술(제작) <span class="badge b-ok">사용 가능</span></h3>
+  <p>제작법을 어디서 배우는지, 숙련도 몇에 배우는지, 필요한 재료와 훈련 비용을 알려 줍니다.<br>
+도안을 파는 NPC와 숙련도 단계에 맞는 제작 주문이 링크로 나옵니다.<br>
+제작 결과물의 시세는 답할 수 없습니다.</p>
+
+  <h3 class="h">평판 <span class="badge b-ok">사용 가능</span></h3>
+  <p>평판 단계별 보상이나 어느 NPC에게서 무엇을 살 수 있는지는 답할 수 있습니다.<br>
+내 현재 평판 상태를 게임에서 읽어 답에 반영하는 기능도 게임에서 정상 동작하는 것을 확인했습니다.<br>
+평판 표기 일부는 다듬는 중입니다.</p>
+</section>
+
+<section id="window">
+  <h2>6. 창 사용</h2>
+  <div class="tw"><table>
+    <thead><tr><th>하고 싶은 일</th><th>방법</th></tr></thead>
+    <tbody>
+      <tr><td class="k">창 옮기기</td><td>제목 줄을 마우스로 끌어 옮깁니다.<br>
+위치는 저장됩니다.<br>
+가끔 옮겨지지 않는 문제를 고치는 중입니다 <span class="badge b-unk">개선 중</span></td></tr>
+      <tr><td class="k">크기 바꾸기</td><td>제목 줄의 <b>크기: 대</b> 같은 버튼으로 소, 중, 대 단계를 바꾸거나(<code>/wask 크기</code>), 창 모서리의 크기 조절 손잡이를 끌어 바꿉니다.</td></tr>
+      <tr><td class="k">투명 모드</td><td>제목 줄의 <b>투명 모드</b> 버튼(켜면 <b>투명 해제</b>로 바뀝니다) 또는 <code>/wask 투명</code>.<br>
+제목 줄과 현재 대화만 반투명으로 남고 뒤쪽 화면을 클릭할 수 있습니다.<br>
+제목 줄은 그대로 남아 있어 투명 모드에서도 끌어서 창을 옮길 수 있습니다.<br>
+이때 입력줄과 버튼은 숨겨져 글만 읽을 수 있지만, <code>/wask hunt</code>와 <code>/wask growth</code> 같은 슬래시 명령은 투명 모드에서도 질문을 보냅니다.<br>
+투명도는 <code>/wask 투명 0.3</code>처럼 0.2~0.8로 정합니다.</td></tr>
+      <tr><td class="k">대화 나누기</td><td>창 왼쪽의 세로 목록이 대화(스레드)입니다. <b>새 채팅</b>으로 주제를 나누고, 항목을 눌러 전환하고, 오른쪽 클릭이나 더블클릭으로 이름을 바꾸고, 항목 오른쪽의 <b>삭제</b> 버튼으로 지웁니다.<br>
+최근에 쓴 대화 15개만 남고 16번째가 생기면 가장 오래 안 쓴 대화가 지워집니다.<br>
+목록 옆 <b>◀ ▶</b> 탭으로 접을 수 있습니다.</td></tr>
+      <tr><td class="k">대화 지우기</td><td>대화 패널 맨 아래의 <b>모든 대화 삭제</b> 버튼 또는 <code>/wask clearall</code>(모든 대화 삭제, 설정은 유지)</td></tr>
+      <tr><td class="k">기억 설정</td><td><b>설정 &gt; 기억</b> 탭에서 정합니다(<code>/wask 설정 기억</code>으로도 열립니다).<br>
+아래에 화면이 있습니다.</td></tr>
+    </tbody>
+  </table></div>
+  <figure class="shot u narrow" id="ph-09">
+    <img src="img/user/09-thread-panel.png" loading="lazy" width="261" height="272" alt="대화 목록만 잘라 낸 그림. 맨 위에 새 채팅 버튼이 있고, 아래에 대화 4개(얼라이언스 연합 둘러보기, 이 직업의 다음 목표, 추천 사냥터, 지금 위치에서 할 퀘스트)가 있다. 항목마다 방금 또는 4분 전 같은 시각과 삭제 버튼이 있고 맨 위 대화가 강조돼 있다.">
+    <figcaption><b>대화 목록.</b> 맨 위의 <b>새 채팅</b> 버튼으로 주제를 나누고, 아래에 대화가 최근 사용 순으로 쌓입니다(여기서는 4개).<br>
+항목마다 제목, 마지막으로 쓴 시각(<code>방금</code>, <code>4분 전</code>)과 <b>삭제</b> 버튼이 있고, 지금 보는 대화가 강조됩니다.</figcaption>
+  </figure>
+  <figure class="shot u" id="ph-10">
+    <img src="img/user/10-ghost-mode.png" loading="lazy" width="1644" height="860" alt="투명 모드를 켠 화면. 제목 줄과 현재 대화만 반투명으로 남아 뒤쪽 게임 화면이 비쳐 보이고, 제목 줄의 버튼은 투명 해제로 바뀌어 있다. 대화 목록과 입력줄은 보이지 않는다.">
+    <figcaption><b>투명 모드.</b> 제목 줄과 현재 대화가 반투명으로 남아 뒤쪽 게임 화면이 비쳐 보이고, 대화 목록과 입력줄은 숨습니다.<br>
+창 본문을 클릭하면 뒤쪽 화면이 눌립니다.<br>
+해제하려면 제목 줄의 <b>투명 해제</b> 버튼(또는 <code>/wask 투명</code>)을 누릅니다.<br>
+제목 줄은 그대로라서 끌어서 창을 옮길 수 있습니다.</figcaption>
+  </figure>
+
+  <h3 class="h">설정 &gt; 기억 탭의 설정</h3>
+  <div class="tw"><table>
+    <thead><tr><th>설정</th><th>기본</th><th>의미</th></tr></thead>
+    <tbody>
+      <tr><td class="k">대화 기억</td><td>켜짐</td><td>후속 질문에서 앞선 대화의 최근 4턴(질문 200자, 답 400자까지)과 그보다 앞선 턴의 요지(질문 앞 60자씩, 최대 10줄), 앞선 대화에 나온 대상 목록, 답하지 못한 질문을 함께 보내 문맥을 이어 갑니다.<br>
+끄면 질문마다 새로 시작합니다.</td></tr>
+      <tr><td class="k">대화 구분 전송</td><td>-</td><td>대화 번호를 함께 보내 서비스가 대화별로 맥락을 이어 가게 합니다.</td></tr>
+      <tr><td class="k">게임 API 호출 허용</td><td>켜짐</td><td>켜 두면 와스크가 게임에서 읽기 전용 값을 직접 조회해 답에 반영합니다.<br>
+전투 중에는 실행하지 않습니다.<br>
+서비스 쪽에 게임 API 목록 파일(<code>data/ask/api/catalog.json</code>)이 있어야 동작하고, 없으면 켜 두어도 쓰이지 않습니다.<br>
+목록은 저장소 폴더에서 <code>python -X utf8 tools/wowf_ask/api_catalog.py build</code>로 만듭니다.<br>
+이 명령은 <code>gh</code> 로그인이 필요하고 GitHub의 Blizzard UI 소스(Gethe/wow-ui-source)에서 문서를 받습니다.<br>
+설치 단계에는 이 명령이 들어 있지 않습니다.</td></tr>
+      <tr><td class="k">상태 카테고리</td><td>22개 모두 켜짐(항목별로 끌 수 있음)</td><td>어떤 정보를 서비스에 보낼지 항목별로 고릅니다(9절).</td></tr>
+      <tr><td class="k">지금 모두 보내기</td><td>-</td><td>켜진 항목의 현재 값을 한 번에 보냅니다.<br>
+전투 중에는 눌러지지 않습니다.</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">대화는 최근 사용한 15개를 30일 동안 보관하고 그 뒤 지웁니다.<br>
+위치·상태 정보는 끄는 옵션 없이 항상 보내고, 보내는 상태 항목은 설정 &gt; 기억 탭에서 항목별로 끌 수 있습니다.</p>
+  <figure class="shot u" id="ph-08">
+    <img src="img/user/08-memory-panel.png" loading="lazy" width="1646" height="1186" alt="설정 창의 기억 탭 화면. 두 열에 진행 중 퀘스트, 퀘스트 위치, 완료한 퀘스트, 비행 경로, 기술 숙련, 알고 있는 기술, 특성, 장비, 능력치, 평판, 파티와 버프, 가방, 소지금, 화폐, 제작법, 귀속 던전, 탈것, 애완동물, 업적, 탐험, 귀환석 위치가 체크돼 있고 항목마다 9분 전이 적혀 있다. 아래에 대화 기억, 대화 구분 전송, 지금 모두 보내기, 게임 API 호출 허용이 있다.">
+    <figcaption><b>설정 &gt; 기억 탭.</b> 22개 항목이 두 열로 있고, 항목마다 마지막으로 보낸 시각(<code>9분 전</code> 등)이 보입니다.<br>
+기본으로 모두 켜져 있고, 이 화면에서도 모두 켜진 상태입니다.<br>
+아래에 <b>대화 기억</b>, <b>대화 구분 전송</b>, <b>게임 API 호출 허용</b>, <b>지금 모두 보내기</b>가 있습니다.</figcaption>
+  </figure>
+  <h3 class="h" id="settings-tabs">설정 창의 탭 6개</h3>
+  <div class="tw"><table>
+    <thead><tr><th>탭</th><th>하는 일</th><th>자세한 설명</th></tr></thead>
+    <tbody>
+      <tr><td class="k">기본</td><td>창 색(테마)과 글꼴을 고릅니다.<br>
+색은 자동, 얼라 공통, 내 진영의 종족별 색 중에서 고르고, 반대 진영의 색은 고를 수 없습니다.<br>
+글꼴은 게임 공통 글꼴과 와스크 글꼴(Wanted Sans, 대시보드와 같음) 중에서 고릅니다.<br>
+아래쪽 서비스 연결에는 연결 상태(연결됨, 연결 안 됨, 확인 중)가 보입니다.<br>
+<code>설치 방법</code> 버튼을 누르면 이 페이지 주소가 읽기 전용 입력칸에 선택된 채 나타나고, Ctrl+C로 복사합니다.</td><td>8절의 <code>/wask 테마</code>, <code>/wask 글꼴</code>, 설치는 2절</td></tr>
+      <tr><td class="k">페르소나</td><td>와스크가 나를 부를 호칭(12자까지)과 답변 말투(40자까지)를 정합니다.<br>
+지시가 아니라 취향이고, 대시보드와 같은 값을 씁니다.<br>
+저장하면 이후 질문에 함께 가므로 Claude로 전달됩니다(9절).<br>
+샘플 버튼을 누르면 입력칸만 채워지고 저장은 하지 않습니다.</td><td>9절(보내는 내용)</td></tr>
+      <tr><td class="k">연동</td><td>갓존슨, Questie, Leatrix Maps와 함께 쓸지 켜고 끄고, 각 애드온이 감지됐는지 한 줄로 보여 줍니다.</td><td>7절</td></tr>
+      <tr><td class="k">기억</td><td>게임에서 읽어 서비스에 보낼 상태 22개 항목을 켜고 끄고, 대화 기억, 대화 구분 전송, 게임 API 호출 허용을 정합니다.</td><td>이 절의 위쪽 표와 그림</td></tr>
+      <tr><td class="k">라이선스</td><td>와스크가 쓰는 데이터, 글꼴, 코드의 이름, 라이선스, 조건을 목록으로 읽습니다.<br>
+한 번에 4개씩 보이고 마우스 휠이나 이전, 다음 버튼으로 넘깁니다.<br>
+출처는 읽기 전용 입력칸이라 눌러서 복사합니다.</td><td>13절</td></tr>
+      <tr><td class="k">정보</td><td>이름, 버전, 개발자(이메일), GitHub와 CurseForge 주소를 읽기 전용 입력칸에서 복사하고, 데이터 안내를 읽습니다.<br>
+게임 안에서는 링크를 열 수 없어 복사해서 브라우저에 붙입니다.</td><td>9절</td></tr>
+    </tbody>
+  </table></div>
+  <figure class="shot u" id="ph-set1">
+    <img src="img/user/24-settings-basic.png" loading="lazy" width="1646" height="1186" alt="설정 창 기본 탭 화면. 설정 탭이 한 줄로 있고, 기본 탭이 선택돼 있다. 테마와 종족 색은 자동, 얼라 공통, 인간, 드워프, 나이트 엘프, 노움, 스카이본 버튼 중 얼라 공통이 선택돼 있고, 글꼴은 전체 공통 글꼴과 와스크 글꼴 버튼 중 와스크 글꼴이 선택돼 있다.">
+    <figcaption><b>설정 &gt; 기본 탭.</b> 위 줄에 탭이 있고 지금 탭이 <code>[기본]</code>처럼 대괄호와 밑줄로 표시됩니다.<br>
+위쪽은 테마 / 종족 색, 아래쪽은 글꼴입니다.<br>
+지금 고른 값은 <code>지금: …</code> 줄에 적힙니다.</figcaption>
+  </figure>
+</section>
+
+<section id="nav">
+  <h2>7. 길안내 연동</h2>
+  <p class="sub">NPC나 지도 지점 링크를 누르면 와스크가 먼저 게임 기본 웨이포인트를 찍습니다.<br>
+길안내 애드온이 있으면 그쪽에도 같은 목적지를 넘깁니다.</p>
+  <div class="tw"><table>
+    <thead><tr><th>애드온</th><th>상태</th><th>동작</th></tr></thead>
+    <tbody>
+      <tr><td class="k">갓존슨</td><td><span class="badge b-ok">자동</span></td><td>갓존슨이 로드돼 있으면 별도 설정 없이 NPC·지도 링크를 누를 때 갓존슨 길안내가 함께 시작됩니다.<br>
+퀘스트 링크는 갓존슨이 알아서 따라가므로 추가 호출이 없습니다.<br>
+<code>/wask gj</code>로 연동 상태를 보고 <code>/wask gj off</code>로 끌 수 있습니다.<br>
+링크를 누르면 채팅 줄에 <code>지도에 표시했습니다: … · 갓존슨 길안내 연동</code>이 나오고 화면에 길안내 화살표와 남은 거리가 뜨는 것을 게임에서 확인했습니다(아래 그림).</td></tr>
+      <tr><td class="k">Questie</td><td><span class="badge b-unk">게임 확인 전</span></td><td>설정 화면에서 <code>연동 켜짐 · 설치됨, 꺼져 있음</code>으로 감지되는 것은 확인했습니다.<br>
+추적 동작은 Questie가 켜진 상태에서 확인하지 못했습니다.<br>
+갓존슨이 퀘스트를 따라가지 않을 때 Questie 추적창에 퀘스트를 넣습니다.<br>
+추적은 한 번에 하나만 되고, 바꾸면 이전 추적은 꺼집니다.<br>
+설정 &gt; 연동 또는 <code>/wask questie on|off</code>로 켜고 끕니다.</td></tr>
+      <tr><td class="k">Leatrix Maps</td><td><span class="badge b-wip">효과 없음</span></td><td>호출할 수 있는 길안내 방법이 없어 켜고 끄는 값만 저장되고 동작은 바뀌지 않습니다.<br>
+설정 화면에는 <code>설치됨, 꺼져 있음 · 효과 없음</code>처럼 감지 상태만 나옵니다.</td></tr>
+    </tbody>
+  </table></div>
+  <figure class="shot u" id="ph-07">
+    <img src="img/user/07-godjohnson-arrow.png" loading="lazy" width="304" height="268" alt="게임 화면에 보이는 초록색 길안내 화살표와 아래 거리 2.2 km 표시, 위에 스톰윈드 지하감옥 만남의 돌 이름표.">
+    <figcaption><b>갓존슨 길안내.</b> 링크를 누르면 목적지 방향으로 초록 화살표와 남은 거리(<code>2.2 km</code>)가 화면에 뜹니다.<br>
+앞의 <a href="#ph-06">지도 링크 그림</a> 아래 채팅 줄 메시지(<code>…· 갓존슨 길안내 연동</code>)가 함께 나옵니다.</figcaption>
+  </figure>
+  <figure class="shot u" id="ph-14">
+    <img src="img/user/14-settings-links.png" loading="lazy" width="1646" height="1186" alt="설정 창의 연동 탭 화면. 갓존슨은 연동 켜짐·활성, Questie는 연동 켜짐·설치됨, 꺼져 있음, Leatrix Maps는 연동 켜짐·설치됨, 꺼져 있음·효과 없음 문구가 보이고 각각 체크 칸이 있다.">
+    <figcaption><b>설정 &gt; 연동 탭.</b> 연동 애드온마다 켜고 끄는 체크와 감지 상태가 한 줄로 나옵니다.<br>
+이 화면의 예: 갓존슨 <code>연동 켜짐 · 활성</code>, Questie <code>연동 켜짐 · 설치됨, 꺼져 있음</code>, Leatrix Maps <code>연동 켜짐 · 설치됨, 꺼져 있음 · 효과 없음</code>.</figcaption>
+  </figure>
+</section>
+
+<section id="cmd">
+  <h2>8. 명령어</h2>
+  <p class="sub">채팅창에 입력합니다.<br>
+아래는 코드에서 확인한 명령만 적었습니다.</p>
+  <div class="tw"><table>
+    <thead><tr><th>명령</th><th>하는 일</th></tr></thead>
+    <tbody>
+      <tr><td class="k"><code>/wask</code></td><td>창 열기와 닫기.<br>
+같은 뜻의 이름: <code>/wowfask</code>, <code>/wfa</code>, <code>/와스크</code></td></tr>
+      <tr><td class="k"><code>/wask hunt</code> · <code>growth</code></td><td>추천 사냥터, 다음 레벨 성장 질문을 바로 보냅니다.</td></tr>
+      <tr><td class="k"><code>/wask new</code></td><td>새 채팅을 시작합니다.</td></tr>
+      <tr><td class="k"><code>/wask 투명</code> (<code>ghost</code>)</td><td>투명 모드 켜고 끄기. <code>on</code>, <code>off</code>, <code>0.2~0.8</code>(투명도)</td></tr>
+      <tr><td class="k"><code>/wask clearall</code></td><td>모든 대화 지우기(설정과 캐릭터 정보는 유지)</td></tr>
+      <tr><td class="k"><code>/wask cancel</code></td><td>진행 중인 질문 취소</td></tr>
+      <tr><td class="k"><code>/wask status</code></td><td>연결 상태, 다음 슬롯, 남은 슬롯 보기</td></tr>
+      <tr><td class="k"><code>/wask collect on|off</code></td><td>퀘스트 제목 수집 켜고 끄기.<br>
+게임이 한국어 제목을 알려 주면 서비스가 모아 둡니다(제목만 읽습니다).</td></tr>
+      <tr><td class="k"><code>/wask gj</code> (<code>on</code>|<code>off</code>)</td><td>갓존슨 길안내 연동 상태 보기, 켜고 끄기</td></tr>
+      <tr><td class="k"><code>/wask poi</code></td><td>퀘스트 위치 진단 출력(문제를 찾을 때 쓰는 개발자용)</td></tr>
+      <tr><td class="k"><code>/wask 설정 [탭]</code></td><td>설정 창을 열고 닫습니다.<br>
+뒤에 탭 이름(기본, 페르소나, 연동, 기억, 라이선스, 정보)을 쓰면 그 탭으로 엽니다.<br>
+같은 뜻의 이름: <code>options</code>, <code>settings</code></td></tr>
+      <tr><td class="k"><code>/wask theme</code> · <code>테마</code></td><td>창 색(테마)을 정합니다.<br>
+<code>auto</code>, <code>공통</code>, 또는 이 진영의 종족 이름을 씁니다.<br>
+값 없이 쓰면 현재 상태를 보여 줍니다.<br>
+같은 뜻의 이름: <code>종족색</code></td></tr>
+      <tr><td class="k"><code>/wask font</code> · <code>글꼴</code></td><td>글꼴을 고릅니다.<br>
+<code>game</code>(게임 공통 글꼴, 기본) 또는 <code>wask</code>(와스크 글꼴)</td></tr>
+      <tr><td class="k"><code>/wask scale</code> · <code>크기</code></td><td>창 크기 단계를 고릅니다.<br>
+<code>소</code>, <code>중</code>, <code>대</code>, <code>다음</code></td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">연동 애드온은 <code>/wask 설정</code>의 <b>연동</b> 화면이나 <code>/wask gj</code>, <code>/wask questie</code>, <code>/wask leatrix</code>(뒤에 <code>on</code> 또는 <code>off</code>)로 켜고 끕니다.<br>
+애드온이 없어도 미리 설정해 두면 나중에 켜질 때 적용됩니다.</p>
+</section>
+
+<section id="privacy">
+  <h2>9. 개인정보와 수집 범위</h2>
+  <p class="sub">질문과 함께 가는 메타는 창의 전송 미리보기에 그대로 보입니다.<br>
+모델이 답을 만들 때 도구로 읽는 저장 상태와 조회 결과는 미리보기에 없지만, 설정 &gt; 기억 탭에서 항목별로 끌 수 있습니다.</p>
+  <div class="decide callout-sec"><b>저장은 내 PC 안에서 이뤄집니다.</b><br>
+와스크는 개발자가 운영하는 서버를 두지 않고, 개발자나 분석·광고용 서버로 데이터를 보내지 않습니다(계정, 텔레메트리, 분석 없음).<br>
+질문을 처리하려고 내 PC의 Claude(구독 로그인)가 질문과 캐릭터 정보 일부를 Anthropic으로 보내고, 웹 조회 때 검색어가 외부로 나갑니다.<br>
+그 밖에 대시보드 아이콘과 이름 확인 요청, 로컬 DB와 게임 API 목록을 만들 때의 요청이 있고, 코드 검색으로 확인한 외부 통신 목적지는 아래 표에 모두 적었습니다.<br>
+캐릭터 상태와 기억은 내 PC에만 저장됩니다.</div>
+  <div class="tw"><table>
+    <thead><tr><th>어디로</th><th>무엇이 나가나</th><th>언제</th><th>줄이는 방법</th></tr></thead>
+    <tbody>
+      <tr><td class="k">Anthropic (Claude)</td><td>질문(200자), 설정했다면 호칭과 말투, 종족, 진영, 직업, 레벨, 위치와 상태 메타(지역, 좌표, 진행 중 퀘스트, 평균 템 레벨, 착용 아이템 번호 등), 대화 기억을 켠 경우 이전 4턴(질문 200자, 답 400자까지 잘라 보관한 글)과 그보다 앞선 턴의 요지(질문 앞 60자씩, 최대 10줄), 앞선 대화에 나온 지역, 지도 지점, 퀘스트, NPC, 아이템, 기술 이름의 목록(종류당 최대 3개, 합쳐 300자까지), 앞서 답하지 못한 질문 최대 2개(합쳐 150자까지), 모델이 도구로 읽은 저장 상태와 조회 결과</td><td>질문마다.<br>
+내 PC의 <code>claude</code>가 구독 로그인으로 보냅니다.</td><td>설정 &gt; 기억 탭에서 항목 끄기와 대화 기억 끄기, 서비스 옵션 <code>--no-profiles</code>, <code>--thread-memory off</code>.<br>
+위치·상태 메타는 끌 수 없습니다.</td></tr>
+      <tr><td class="k">웹 검색과 페이지 열람</td><td>모델이 정한 검색어와 URL(프롬프트는 영어 엔티티 이름으로 검색하게 하지만 질문 내용이 섞일 수 있음)</td><td>자세한 답을 만들 때</td><td>끄는 옵션이 없습니다.</td></tr>
+      <tr><td class="k">azeroth.wiki</td><td>엔티티 이름(답의 이름 표기를 확인할 때, 질문 문장은 아님), 모델의 도구 호출 인자, 대시보드 아이콘 경로</td><td>로컬 DB에 없을 때, 아이콘을 열 때</td><td><code>--no-wowdb</code>(이름 확인만)</td></tr>
+      <tr><td class="k">wowf.io</td><td>허용된 경로 조회(쿼리 없음, 질문당 2회 이하)</td><td>자세한 답에서 모델이 부를 때</td><td>전용 옵션이 없습니다.</td></tr>
+      <tr><td class="k">wago.tools</td><td>대시보드 아이콘의 파일 번호</td><td>대시보드가 아이콘을 열 때</td><td><code>--no-icon-fetch</code></td></tr>
+      <tr><td class="k">GitHub(<code>gh</code>), wago.tools</td><td>로컬 DB나 게임 API 목록을 만들 때 원천 파일 받기(요청 주소뿐, 내 데이터 없음)</td><td>DB나 게임 API 목록을 만들 때만</td><td>만들지 않으면 없습니다.<br>
+게임 API 목록은 <code>tools/wowf_ask/api_catalog.py build</code>가 <code>gh api</code>로 Gethe/wow-ui-source를 조회해 만들고, 요청은 <code>gh</code> 로그인 계정으로 갑니다.</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">모든 요청은 내 PC의 IP 주소가 상대 서버에 보입니다.<br>
+Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며 와스크는 이를 확인하지 못했습니다.<br>
+<code>claude</code> 프로그램 자체의 통신(로그인, 업데이트, 텔레메트리)은 와스크 코드 밖이라 확인하지 못했습니다 <span class="tag t-unk">미검증</span>.<br>
+와스크 쪽에는 업데이트 확인, 오류 보고, 사용 통계를 보내는 코드가 없습니다(코드 검색으로 확인).<br>
+이 안내 페이지는 분석 스크립트와 외부 요청이 없고, 언어와 테마 선택은 이 브라우저(localStorage)에만 저장되며 서버로 보내지 않습니다.<br>
+대시보드(<code>127.0.0.1:8777</code>)는 이 PC에서만 열리고 외부 글꼴과 스크립트를 쓰지 않습니다.<br>
+근거와 전체 표는 저장소의 <a href="https://github.com/whyjp/wow-ask/blob/main/docs/privacy.md" rel="noopener">docs/privacy.md</a>에 있습니다.</p>
+  <div class="grid g2">
+    <div class="card">
+      <h3>읽지도 보내지도 않는 것</h3>
+      <p>캐릭터 이름, 서버 이름, 길드 이름, 파티원 이름, 친구 목록, 채팅 내용, 우편, 경매장, 계정 정보.<br>
+캐릭터는 내부에서 이름 대신 의미 없는 번호(해시)로만 구분합니다.</p>
+    </div>
+    <div class="card">
+      <h3>외부로 나갈 수 있는 것</h3>
+      <p>질문, 설정했다면 호칭과 말투, 종족, 진영, 직업, 레벨, 지역과 좌표, 진행 중 퀘스트, 평균 템 레벨과 착용 아이템 번호, 대화 기억을 켠 경우 이전 4턴(질문 200자, 답 400자까지 잘라 보관한 글)과 그보다 앞선 턴의 요지(질문 앞 60자씩, 최대 10줄), 앞선 대화에 나온 지역, 지도 지점, 퀘스트, NPC, 아이템, 기술 이름의 목록(종류당 최대 3개, 합쳐 300자까지), 앞서 답하지 못한 질문 최대 2개(합쳐 150자까지), 모델이 도구로 읽은 저장 상태입니다.<br>
+이 내용은 답을 만드는 Claude로 전달됩니다.<br>
+위치·상태 정보는 끄는 옵션 없이 항상 보냅니다.<br>
+서비스가 직접 보내는 요청(이름 확인, 아이콘)에는 질문 문장이 들어 있지 않습니다.</p>
+    </div>
+  </div>
+  <h3 class="h">수집 항목 22개와 기본값</h3>
+  <div class="tw"><table>
+    <thead><tr><th>기본</th><th>항목</th></tr></thead>
+    <tbody>
+      <tr><td class="k">처음부터 켜짐 12개</td><td>진행 중 퀘스트, 퀘스트 위치, 완료한 퀘스트, 비행 경로, 기술 숙련, 알고 있는 기술, 특성, 장비, 능력치, 평판, 파티, 버프</td></tr>
+      <tr><td class="k">켜짐 10개(2단계 항목)</td><td>가방, 소지금, 화폐, 제작법, 귀속 던전, 탈것, 애완동물, 업적, 탐험, 귀환석 위치.<br>
+게임 데이터를 질의에 쓰는 것을 사용자가 동의한 것으로 보고 기본을 켰습니다.<br>
+가방은 아이템 번호와 개수, 소지금은 금액만, 화폐는 화폐 번호와 이름과 수량을 담습니다.<br>
+원치 않으면 끕니다.</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">22개 모두 <b>설정 &gt; 기억 탭</b>에서 항목별로 끌 수 있고, 끈 항목은 보내지 않습니다.<br>
+이 값은 이 PC의 서비스에만 저장되고, 모델이 도구로 읽을 때만 답변 생성을 위해 Claude로 전달됩니다.<br>
+저장된 상태는 180일, 대화는 30일 뒤 지워집니다.<br>
+저장된 내 정보를 직접 지우는 명령은 서비스 쪽에 있습니다(<code>--forget</code>).</p>
+</section>
+
+<section id="limits">
+  <h2>10. 틀린 답과 한계</h2>
+  <div class="decide">
+    <b>먼저 확인하세요.</b><br>
+신뢰도가 <b>낮음</b>이거나 말풍선에 "근거가 약합니다"가 보이면 확인되지 않은 부분이 있다는 뜻입니다.<br>
+그대로 믿지 말고 게임에서 직접 확인해 주세요.
+  </div>
+  <ol class="q" style="margin-top:14px">
+    <li><b>영어는 아직 지원하지 않습니다.</b><br>
+애드온 화면과 서비스의 답은 한국어입니다.<br>
+영문 클라이언트·영문 화면·영문 답변은 준비 중입니다(한국어 이름이 없는 항목은 영어 이름이 그대로 나옵니다).<br>
+영문 페이지는 한국어 가이드와 같은 내용의 영문판이며, 애드온과 서비스 자체의 영문 지원은 준비 중입니다.</li>
+    <li><b>가격과 경매장 시세</b>는 답하지 못합니다.<br>
+자료에 시세가 없습니다.<br>
+경매장에서 사는 방법이 궁금하면 직접 검색하세요.</li>
+    <li><b>커뮤니티 관행</b>(파티 모집 규칙, 선입템 약속, 길드 분쟁 같은 사람 사이의 일)은 단정하지 않습니다.<br>
+와스크가 모르는 영역입니다.</li>
+    <li><b>계정, 결제, 접속 오류, 인증기</b> 같은 질문은 첫 문장에서 범위 밖이라고 밝히고 공식 지원을 안내합니다.</li>
+    <li>자료와 실제 서버가 다를 수 있습니다.<br>
+퀘스트 레벨이나 위치가 포에버와 다르면 게임 화면이 맞습니다.<br>
+새로 열린 퀘스트 연장 단계는 아직 자료에 없을 수 있습니다.</li>
+    <li><b>한국어 이름</b>이 비어 있는 NPC(약 31%, 15,837개 중 4,872개), 오브젝트(약 54%, 12,125개 중 6,575개)가 있어 영어 이름으로 나올 수 있습니다.<br>
+이 PC의 로컬 DB에서 센 값입니다 <span class="tag t-obs">관찰</span>.</li>
+    <li><b>평판</b>: 표기 일부를 다듬는 중입니다(5절).</li>
+    <li><b>돌아다니는 NPC</b>: 경로 자료가 없는 NPC는 이동을 설명하지 못하고, 경로가 있어도 방향이나 도는 시간은 모릅니다.</li>
+    <li>숫자 좌표는 본문에 쓰지 않고 링크에 맡깁니다.<br>
+링크가 없으면 지도 지점 링크를 요청하세요.</li>
+    <li><b>행동 이력(시간순 이벤트 기록)</b>: 준비 중 <span class="badge b-wip">예정</span>.<br>
+지금은 상태 항목의 현재값과 직전값만 시각과 함께 보관합니다.</li>
+  </ol>
+</section>
+
+<section id="faq">
+  <h2>11. 자주 묻는 질문</h2>
+  <div class="grid g2">
+    <div class="card"><h3>질문을 보냈는데 답이 안 와요</h3><p>먼저 와스크 서비스가 PC에서 켜져 있는지 봅니다.<br>
+브라우저에서 <code>http://127.0.0.1:8777</code>를 열었을 때 대시보드가 보이면 켜져 있는 것입니다.<br>
+꺼져 있으면 서비스를 켜고, 이미 보낸 질문은 다시 보내 주세요.<br>
+켜져 있는데도 안 오면 <code>/wask status</code>로 남은 슬롯을 확인합니다.</p></div>
+    <div class="card"><h3>"슬롯이 소진되었습니다"가 떠요</h3><p>답을 받는 통로(슬롯)가 다 찼다는 뜻입니다.<br>
+창에 나타난 <b>리로드로 슬롯 복구</b> 버튼을 누르거나 <code>/reload</code>를 입력하세요.<br>
+버튼을 누를 때만 화면이 다시 불러와지고, 전투 중에는 눌러지지 않습니다.</p></div>
+    <div class="card"><h3>너무 오래 걸려요(시간 초과)</h3><p>보통 20초 안팎이고 길면 40초 넘게 걸리기도 합니다. 25초 동안 아무 진행이 없으면 와스크가 질문을 멈추고 알려 줍니다.<br>
+일부만 확인된 경우 확인된 사실만 낮은 신뢰도로 보여 줍니다.<br>
+다시 한 번 질문하거나 질문을 짧게 나누어 보세요.</p></div>
+    <div class="card"><h3>같은 질문을 또 하면 빠른가요</h3><p>자주 쓰는 질문은 저장된 답을 쓰기도 합니다(프리셋 7일, 일반 질문 1일, 낮은 신뢰도 1시간).<br>
+이전 대화가 붙는 질문(이어 묻기)과, 저장된 상태가 하나라도 있을 때의 모든 자유 질문에는 쓰지 않습니다(추천 질문 버튼은 상태가 있어도 씁니다).<br>
+저장된 답은 진영, 종족, 직업, 지역, 5레벨 구간(그리고 호칭과 말투를 설정했다면 그 설정)이 같을 때만 후보가 되고, 그 안에서도 정확한 레벨, 경험치(정확한 값이라 조금만 올라도 새로 만듭니다), 특성, 쓰지 않은 특성 포인트, 파티 구성이 같을 때만 나갑니다.<br>
+하나라도 달라지면 새로 만듭니다.<br>
+퀘스트 진행, 장비, 가방이 바뀐 것은 이 판단에 들어가지 않습니다.<br>
+프롬프트 코드(claude_runner.py), 로컬 DB와 위키 조회 도구 코드, 로컬 DB 파일, 위키 문서가 바뀌어도 새로 만듭니다.<br>
+그 밖의 파일이 바뀐 것은 이 판단에 들어가지 않습니다.</p></div>
+    <div class="card"><h3>서버를 따로 열어야 하나요</h3><p>아니요.<br>
+내 PC에서만 돌아가는 개인용 앱이고, 다른 사람이 쓰는 서버는 제공하지 않습니다.<br>
+API 키도 필요 없고 구독 로그인만 씁니다.</p></div>
+    <div class="card"><h3>답이 틀렸어요</h3><p>출처 줄과 신뢰도를 보고, 낮으면 확인하세요.<br>
+같은 질문에 틀린 답이 반복되면 질문 번호(답에 붙는 <code>A3FvFc-5</code> 같은 ID)를 알려 주면 개발자가 같은 질의를 찾아볼 수 있습니다.</p></div>
+  </div>
+  <figure class="shot" style="margin-top:18px">
+    <img src="img/dash-stats-live.png" loading="lazy" width="1270" height="1249"
+      alt="와스크 대시보드 통계 보기. 오늘 비용, 질문 수, 평균 응답 22.7초, 첫 답까지 17.5초, 자세한 답 중앙값 20.0초, 시간 초과 0%, 슬롯 256칸이 표시된다.">
+    <figcaption><b>서비스가 켜져 있을 때의 대시보드(통계 보기).</b> 주소는 <code>http://127.0.0.1:8777</code>입니다.<br>
+이 PC 안에서만 열리고 읽기 전용입니다.<br>
+위 화면 기준 평균 응답은 22.7초, 자세한 답의 중앙값은 20.0초였습니다(2026-12-04, 이 PC의 실제 기록).</figcaption>
+  </figure>
+</section>
+
+<section id="words">
+  <h2>12. 용어</h2>
+  <div class="tw"><table>
+    <thead><tr><th>용어</th><th>뜻</th></tr></thead>
+    <tbody>
+      <tr><td class="k">와스크 서비스</td><td>내 PC에서 돌면서 질문을 받아 조사하고 답을 돌려주는 프로그램.<br>
+원격 서버가 아닙니다.</td></tr>
+      <tr><td class="k">슬롯</td><td>답을 게임으로 돌려주는 통로.<br>
+한 번 읽으면 못 쓰고 256개를 미리 만들어 둡니다.</td></tr>
+      <tr><td class="k">로컬 DB</td><td>PC에 만들어 둔 포에버용 퀘스트, NPC, 아이템, 주문 자료 모음</td></tr>
+      <tr><td class="k">신뢰도</td><td>답이 얼마나 확인된 자료에 기대는지 나타내는 높음/보통/낮음.<br>
+정답률이 아닙니다.</td></tr>
+      <tr><td class="k">링크 버튼</td><td>답 아래에 모아 둔 작은 아이콘 버튼.<br>
+본문 링크와 같은 동작</td></tr>
+      <tr><td class="k">스레드</td><td>주제별로 나눈 대화 하나</td></tr>
+      <tr><td class="k">택일 퀘스트</td><td>같은 목표를 주어 하나를 받으면 다른 하나는 받을 수 없는 퀘스트</td></tr>
+      <tr><td class="k">순찰(로밍) NPC</td><td>정해진 길을 따라 걸어 다니는 NPC</td></tr>
+      <tr><td class="k">연퀘(체인 퀘스트)</td><td>앞 퀘스트를 끝내야 다음이 열리는 퀘스트 묶음</td></tr>
+      <tr><td class="k">웨이포인트</td><td>지도 위에 찍는 목적지 표시</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="license">
+  <h2>13. 라이선스와 데이터 출처</h2>
+  <p class="sub">와스크의 답은 아래 출처의 데이터와 게임에서 읽은 값을 바탕으로 합니다.<br>
+와스크 코드는 GPL-3.0입니다.<br>
+원천 데이터 파일은 저장소에 올리지 않고, 고정한 버전을 이 PC에서 받아 로컬 DB로 만듭니다.<br>
+예외는 Leatrix에서 추출한 값 한 묶음입니다.<br>
+확인하지 못한 항목은 <span class="tag t-unk">미검증</span>으로 적습니다.</p>
+  <h3 class="h">프로젝트 정보</h3>
+  <div class="tw"><table>
+    <tbody>
+      <tr><td class="k">개발자</td><td>whyjp (<a href="https://github.com/whyjp" rel="noopener">GitHub</a>) · 이메일 <span id="mail"><noscript><a href="https://github.com/whyjp/wow-ask/issues" rel="noopener">GitHub Issues</a></noscript></span></td></tr>
+      <tr><td class="k">저장소</td><td><a href="https://github.com/whyjp/wow-ask" rel="noopener">https://github.com/whyjp/wow-ask</a></td></tr>
+      <tr><td class="k">이 페이지</td><td><a href="https://whyjp.github.io/wow-ask/">https://whyjp.github.io/wow-ask/</a> (GitHub Pages)</td></tr>
+      <tr><td class="k">CurseForge</td><td>아직 없음</td></tr>
+      <tr><td class="k">버전</td><td>0.0.1 (애드온 TOC <code>## Version</code>)</td></tr>
+      <tr><td class="k">라이선스</td><td>코드는 GPL-3.0입니다. <a href="https://github.com/whyjp/wow-ask/blob/main/LICENSE" rel="noopener">LICENSE</a> · 제3자 고지 <a href="https://github.com/whyjp/wow-ask/blob/main/NOTICE.md" rel="noopener">NOTICE.md</a> · Copyright (C) 2026 whyjp</td></tr>
+      <tr><td class="k">성격</td><td>비공식 개인 실험 프로젝트이고 Blizzard Entertainment와 관련이 없습니다.<br>
+개인용 로컬 앱이라 서버를 제공하지 않고, 답을 만들려면 Claude Code 구독 로그인이 필요합니다.</td></tr>
+    </tbody>
+  </table></div>
+  <h3 class="h">주요 출처 네 곳</h3>
+  <div class="grid g2">
+    <div class="card"><h3>Questie, QuestieDB</h3>
+      <p><span class="badge b-unk">GPL-3.0 의도, 불균일</span></p>
+      <ul>
+        <li><b>쓰는 것:</b> 퀘스트, NPC, 아이템, 오브젝트의 위치, 한국어 이름, 드롭과 판매 연결, 포에버 보정 데이터.</li>
+        <li><b>라이선스:</b> QuestieDB 안내문은 이 데이터가 Questie에서 왔고, 과거 기여자 100여 명의 동의를 모두 받지 못했다고 적습니다.<br>
+Questie 팀은 GPL-3.0 조건의 복사를 용인하지만 모든 기여자를 대신해 약속할 수는 없다고 밝힙니다.<br>
+그래서 와스크는 이 데이터를 "GPL-3.0으로 확정된 데이터"로 다루지 않습니다.</li>
+        <li><b>처리:</b> 고정한 커밋만 받아 로컬 DB로 변환합니다.<br>
+라이선스 사본과 변경 고지를 함께 둡니다.<br>
+Questie 이름과 로고는 쓰지 않습니다.</li>
+        <li><b>한계:</b> 포에버 보정 계층에는 Wowhead 유래 주석과 플레이어 관측 집계가 섞여 있고, 그 재배포 권리는 정리되지 않았습니다 <span class="tag t-unk">미검증</span>.</li>
+      </ul></div>
+    <div class="card"><h3>wowsims/forever</h3>
+      <p><span class="badge b-ok">MIT</span></p>
+      <ul>
+        <li><b>쓰는 것:</b> 아이템 능력치, 무기 피해와 공격 속도.</li>
+        <li><b>라이선스:</b> MIT, Copyright (c) 2022 wowsims team.<br>
+전문 사본을 보관합니다.</li>
+        <li><b>처리:</b> 고정한 커밋의 데이터 파일 4개에서 값만 읽습니다. wowsims가 직접 판단해 붙인 값(획득처, 단계 등)은 쓰지 않습니다.</li>
+      </ul></div>
+    <div class="card"><h3>Leatrix Maps (리트릭스맵)</h3>
+      <p><span class="badge b-unk">All Rights Reserved</span> <span class="tag t-unk">저작자 허락 미확인</span></p>
+      <ul>
+        <li><b>작성자:</b> Leatrix.<br>
+CurseForge 표기가 All Rights Reserved입니다.</li>
+        <li><b>쓰는 것:</b> 지역 레벨, 던전과 레이드 입구와 레벨, 영혼의 치유사, 포털, 이동 수단 지점.<br>
+값만 추출했고 코드, 번역, 그림은 가져오지 않았습니다.</li>
+        <li><b>표기:</b> 답이 이 값을 쓰면 말풍선 아래 출처 줄에 <b>리트릭스맵 (Leatrix)</b>이 붙습니다.</li>
+        <li><b>제거:</b> 권리자가 요청하면 추출 값을 지웁니다.<br>
+나머지 기능은 그대로 동작합니다.</li>
+      </ul></div>
+    <div class="card"><h3>갓존슨(GodJohnson) 통합 애드온</h3>
+      <p><span class="badge b-skip">데이터로 포함하지 않음</span></p>
+      <ul>
+        <li><b>길안내 연동:</b> 설치돼 있으면 링크를 눌렀을 때 갓존슨의 길안내를 함께 시작합니다(7절).</li>
+        <li><b>값 비교:</b> 이 PC에 설치된 파일의 일부 표를 읽기 전용으로 읽어, 와스크 DB 값과 맞는지 견주는 데만 씁니다.</li>
+        <li><b>복사 없음:</b> 갓존슨의 코드, 데이터, 미디어는 저장소에 복사하지 않습니다.<br>
+그 안의 Leatrix 표도 읽지 않고 Leatrix 값은 위처럼 따로 받습니다.</li>
+        <li><b>라이선스:</b> 본체는 "GPL-3.0 (original code)"이고 제3자 자료는 각자의 라이선스를 따른다고 표기합니다.<br>
+저작자가 직접 쓴 안내 문장과 관측 좌표는 쓰지 않습니다.</li>
+      </ul></div>
+  </div>
+  <h3 class="h">그 밖의 출처</h3>
+  <div class="tw"><table>
+    <thead><tr><th>출처</th><th>쓰는 것</th><th>라이선스와 처리</th></tr></thead>
+    <tbody>
+      <tr><td class="k">wago.tools DB2</td><td>주문, 특성, 제작법, 업적, 평판, 지역과 던전, 비행 지점, 아이템 속성 등 클라이언트 표</td><td>Blizzard Entertainment 게임 데이터입니다.<br>
+오픈소스 라이선스를 주장하지 않으며 권리는 각 권리자에게 있습니다.<br>
+개인 사용 목적으로 공개 CSV만 받습니다.</td></tr>
+      <tr><td class="k">OpenMap</td><td>지역 레벨대, 던전 입구와 레벨</td><td>MIT.<br>
+Blizzard 아트로 만든 텍스처는 제외되며 쓰지 않습니다.<br>
+상류 표가 Warcraft Wiki에서 옮긴 것이라 위키 콘텐츠 라이선스는 확인하지 못했습니다 <span class="tag t-unk">미검증</span>.</td></tr>
+      <tr><td class="k">What's Training</td><td>직업 교관의 배우는 레벨과 훈련 비용, 전문기술 숙련 단계와 제조법 요구 숙련도</td><td>MIT.<br>
+비용은 교관 기본 가격이고 평판 할인은 반영하지 않습니다.</td></tr>
+      <tr><td class="k">forever-db</td><td>드롭 확률, 처치당 골드, 판매처, 이동망(비행, 배, 포털), 포에버 전용 데이터</td><td>GPL-3.0 병합 데이터.<br>
+상류 원천은 QuestieDB, VMaNGOS(GPL-2.0 이상), cMaNGOS(GPL-3.0), AllTheThings(MIT), pfQuest(MIT), LegacyForever와 Shortest Path Forever(GPL-3.0 이상), Drop Tables(CC BY-SA 4.0)입니다.<br>
+원천별 고지 사본을 보관합니다.</td></tr>
+      <tr><td class="k">azeroth.wiki</td><td>질문마다 필요한 엔티티 이름 조회</td><td>대량 수집은 하지 않습니다.<br>
+서비스가 직접 보내는 요청에는 게임 엔티티 이름만 들어가고 질문 문장은 없습니다.<br>
+모델이 도구로 조회할 때의 인자는 모델이 정합니다.<br>
+데이터 라이선스는 밝혀져 있지 않습니다.</td></tr>
+      <tr><td class="k">Warcraft Wiki, 커뮤니티 공략 글</td><td>정리해 둔 위키 요약의 참고 자료</td><td>원문을 옮기지 않고 자기 표현으로 요약하며 출처를 적습니다.<br>
+권리는 각 작성자에게 있습니다.</td></tr>
+      <tr><td class="k">Blizzard UI 소스 미러(Gethe/wow-ui-source)</td><td>API 문서 참고. <code>api_catalog.py build</code>를 실행할 때 <code>gh api</code>로 문서를 받아 허용 API 목록을 만듭니다.</td><td>파생 상수 1개(API 이름 목록)만 저장소에 있습니다.<br>
+Blizzard 권리입니다.</td></tr>
+      <tr><td class="k">wowf.io (비공식 팬 사이트)</td><td>질문 단위 소량 조회, 위키 항목의 출처 인용</td><td>라이선스 고지는 없습니다.<br>
+이용약관은 출처를 밝힌 인용을 허용하고 통째 복제와 자동 대량 수집을 금지합니다.<br>
+와스크는 질문당 요청 수를 제한하고 사실 몇 줄만 인용합니다.</td></tr>
+      <tr><td class="k">비공식센터(begchi.com) 탈것 가격 글</td><td>위키 항목의 훈련비·할인 사실 출처</td><td>CC BY-NC-ND.<br>
+출처를 밝히고 수치 사실만 인용합니다.</td></tr>
+      <tr><td class="k">games.gg 와우 포에버 탈것 가이드</td><td>같은 위키 항목의 훈련비·첫 탈것 사실 출처</td><td>각 작성자 권리입니다.<br>
+라이선스 고지는 확인하지 못했습니다.</td></tr>
+      <tr><td class="k">Blizzard 뉴스 'WoW Forever deep dive panel recap'</td><td>탈것 비용 방식의 출처</td><td>Blizzard 권리입니다.<br>
+한 문장 요지만 씁니다.</td></tr>
+      <tr><td class="k">wow-ai</td><td>애드온과 외부 프로그램을 잇는 방식의 설계 참고</td><td>MIT.<br>
+코드는 복사하지 않았습니다.</td></tr>
+      <tr><td class="k">Wanted Sans</td><td>이 문서와 대시보드의 글꼴</td><td>SIL Open Font License 1.1(전문: <a href="OFL.txt">OFL.txt</a>).<br>
+필요한 글자만 남긴 서브셋입니다.</td></tr>
+      <tr><td class="k">AI 모델(Claude)</td><td>답을 읽고 추론해 작성</td><td>Anthropic의 모델이며, 이 PC에 로그인된 구독으로 사용합니다.<br>
+무엇이 전달되는지는 9절을 보세요.</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">World of Warcraft와 관련 이름은 Blizzard Entertainment, Inc.의 상표 또는 등록 상표입니다.<br>
+와스크는 Blizzard와 제휴하거나 승인받은 프로젝트가 아닙니다.<br>
+위 내용은 법률 자문이 아니며, 권리자가 문제를 제기하면 해당 내용을 내리고 고칩니다.<br>
+전체 고지문(<a href="https://github.com/whyjp/wow-ask/blob/main/NOTICE.md" rel="noopener">NOTICE.md</a>)과 라이선스 사본은 저장소에 있습니다.</p>
+</section>
+
+<footer>
+  와스크 사용 가이드 · 기준일 2026-12-04 · 이 문서의 기능은 2026-12-04 병합 기준이며, 병합 전 기능은 "예정" 또는 "개선 중"으로 표시했습니다.<br>
+동작을 게임에서 직접 확인하지 못한 것은 <span class="tag t-unk">미검증</span>으로 적었습니다.<br>
+개발자용 상세 문서: <a href="https://github.com/whyjp/wow-ask/blob/main/docs/index.md" rel="noopener">저장소 문서 목차</a>.<br>
+데이터 흐름과 개인정보: <a href="#privacy">9절</a>, <a href="https://github.com/whyjp/wow-ask/blob/main/docs/privacy.md" rel="noopener">docs/privacy.md</a>.<br>
+와스크는 Blizzard Entertainment와 관련이 없는 비공식 도구입니다. <a href="https://github.com/whyjp/wow-ask" rel="noopener">GitHub</a> · <a href="en/" hreflang="en" lang="en">English</a>
+</footer>
+</main>
+<script src="guide.js"></script>
+</body>
+</html>

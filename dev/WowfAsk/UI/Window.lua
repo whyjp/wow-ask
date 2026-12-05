@@ -8,6 +8,16 @@ local FONT_TITLE, FONT_SMALL, WHITE, HEADER_H, SHIELD_TOP, PAD, Y_STATUS, Y_INPU
 local Y_PREVIEW, ROW_STATUS, ROW_INPUT, ROW_CHIPS, ROW_PREVIEW, C = K.Y_PREVIEW, K.ROW_STATUS, K.ROW_INPUT, K.ROW_CHIPS, K.ROW_PREVIEW, K.C
 
 ---------------------------------------------------------------------------
+-- 퀘스트 고르기(UI/QuestPicker.lua)는 TOC 에 새로 추가된 파일이라 /reload 만으로는 로드되지 않는다(클라이언트 재시작 필요).
+-- 없으면 창은 그대로 만들어지고 이 버튼과 팝업만 빠진다.
+---------------------------------------------------------------------------
+local function qpCall(name, ...)
+  local fn = A[name]
+  if type(fn) == "function" then return fn(...) end
+  return nil
+end
+
+---------------------------------------------------------------------------
 -- 창 크기
 ---------------------------------------------------------------------------
 -- 최대 크기는 창 좌표 단위(UIParent 단위 / 크기 단계 배율). 대에서는 같은 화면 90% 안에 들도록 작아진다.
@@ -380,12 +390,16 @@ local function buildInputRow(f)
   U.input = makeFrame("EditBox", "WowfAskInput", f, { "InputBoxTemplate", "BackdropTemplate" }, "controls")
   if U.input then
     call(U.input, "SetAutoFocus", false)
-    call(U.input, "SetMaxLetters", A.TEXT_MAX_CHARS)
+    call(U.input, "SetMaxLetters", A.INPUT_RAW_MAX)   -- 원문 상한(링크 이스케이프 포함). 질문 200자는 A.OnInputTextChanged 가 평문으로 센다
     K.setFont(U.input, FONT, "ChatFontNormal")   -- 글꼴 결정은 Kit 한 곳(와스크 글꼴 -> 게임 글꼴 -> 글꼴 객체)
     call(U.input, "SetScript", "OnEnterPressed", function() A.OnSendClick() end)
-    call(U.input, "SetScript", "OnEscapePressed", function(self) call(self, "ClearFocus") end)
-    call(U.input, "SetScript", "OnTextChanged", function() A.RefreshSafe() end)
+    call(U.input, "SetScript", "OnEscapePressed", function(self)
+      if qpCall("QuestPickerOpen") then qpCall("CloseQuestPicker"); return end   -- 퀘스트 팝업이 열려 있으면 ESC 한 번에 팝업만 닫는다
+      call(self, "ClearFocus")
+    end)
+    call(U.input, "SetScript", "OnTextChanged", function() A.OnInputTextChanged() end)
   end
+  qpCall("BuildQuestButton", f)   -- 입력 칸 왼쪽 `퀘스트` 버튼 (UI/QuestPicker.lua)
   U.send = makeButton(f, "WowfAskSendButton", "전송", 90, ROW_INPUT, "controls")
   call(U.send, "SetScript", "OnClick", function() A.OnSendClick() end)
   U.count = makeText(f, FONT_SMALL, "dim")
@@ -460,7 +474,7 @@ function A.BuildWindow()
     if type(A.EnsureOnScreen) == "function" then A.EnsureOnScreen(f) end   -- 엔진 클램프를 쓰지 않으므로 화면이 바뀌었으면 안으로
     A.ReapplyZ(); A.Layout(); A.RefreshSafe()
   end)
-  call(f, "SetScript", "OnHide", function() A.DragStop(); if U.ghost then A.SetGhost(false, true) end end)   -- 닫으면(ESC 등) 고스트도 해제
+  call(f, "SetScript", "OnHide", function() A.DragStop(); qpCall("CloseQuestPicker"); if U.ghost then A.SetGhost(false, true) end end)   -- 닫으면(ESC 등) 고스트도 해제
   A.Layout()
   A.ScrollToBottom()   -- 복원된 대화는 맨 아래부터
   return f
@@ -542,12 +556,16 @@ function A.Layout()
     call(b, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", pos.x, Y_CHIPS + (rows - pos.row) * (ROW_CHIPS + CHIP_ROW_GAP))
     show(b, not U.ghost)
   end
-  -- 입력 줄: 입력 칸, 전송, i(전송 미리보기 펼치기), 글자 수
+  -- 입력 줄: 퀘스트 버튼, 입력 칸, 전송, i(전송 미리보기 펼치기), 글자 수
   local countW, sendW, infoW = 70, 90, 26
-  local inputW = w - 2 * PAD - sendW - infoW - countW - 16 - 8 - 8
-  local sendX = PAD + 8 + inputW + 8
+  local qW = (A.QBTN_W or 0) + (A.QBTN_GAP or 0)
+  local inputW = w - 2 * PAD - qW - sendW - infoW - countW - 16 - 8 - 8
+  local inputX = PAD + qW + 8   -- InputBoxTemplate 왼쪽 테두리 여백
+  local sendX = inputX + inputW + 8
+  call(U.questBtn, "ClearAllPoints")
+  call(U.questBtn, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", PAD, Y_INPUT)
   call(U.input, "ClearAllPoints")
-  call(U.input, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", PAD + 8, Y_INPUT)   -- InputBoxTemplate 왼쪽 테두리 여백
+  call(U.input, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", inputX, Y_INPUT)
   call(U.input, "SetSize", inputW, ROW_INPUT)
   call(U.send, "ClearAllPoints")
   call(U.send, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", sendX, Y_INPUT)
@@ -575,6 +593,7 @@ function A.Layout()
     call(U.memShield, "SetSize", w - 2, U.h - SHIELD_TOP - 1)
   end
   A.LayoutThreadPanel()
+  qpCall("LayoutQuestPicker")
   A.LayoutChat()
 end
 
@@ -615,6 +634,25 @@ function A.InputText()
   return ""
 end
 
+-- 입력줄 글이 바뀔 때마다(타자, 붙여 넣기, SetText): 직전 글과 비교해 깨진 퀘스트 링크를 통째로 지우고 평문 200자 상한을 지킨다(A.InputRepair).
+-- userInput 인자에 기대지 않는다(프로그램이 바꾼 글도 비교하지만, 링크를 깨지 않는 변경은 그대로 둔다). 고쳐 쓰는 SetText 는 다시 들어오지 않게 막는다.
+function A.OnInputTextChanged()
+  if U.inputFixing then return end
+  local cur = A.InputText()
+  if cur ~= (U.inputPrev or "") then
+    local ok, fixed, pos = pcall(A.InputRepair, U.inputPrev or "", cur, A.TEXT_MAX_CHARS)
+    if ok and type(fixed) == "string" then
+      U.inputFixing = true
+      call(U.input, "SetText", fixed)
+      U.inputFixing = false
+      if type(pos) == "number" and pos < A.Utf8Len(fixed) then call(U.input, "SetCursorPosition", pos) end   -- 끝이면 SetText 가 둔 끝 그대로
+      cur = fixed
+    end
+  end
+  U.inputPrev = cur
+  A.RefreshSafe()
+end
+
 function A.Refresh()
   local f = U.frame
   if not f then return end
@@ -631,7 +669,7 @@ function A.Refresh()
   for _, c in ipairs(U.chipOrder or {}) do setEnabled(U.chips[c.key], can) end
   local text = A.InputText()
   setEnabled(U.send, can and A.CleanText(text) ~= "")
-  call(U.count, "SetText", A.Utf8Len(text) .. "/" .. A.TEXT_MAX_CHARS)
+  call(U.count, "SetText", A.InputPlainLen(text) .. "/" .. A.TEXT_MAX_CHARS)   -- 링크는 이름 글자 수로 센다(전송되는 글 기준)
   show(U.recover, left == 0 and not S.busy and not U.ghost)
   A.RefreshMemory()
   A.RefreshThreads()

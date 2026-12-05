@@ -24,12 +24,12 @@
 - 사용자 결정(2026-12-04): A1, A3, A5 결정됨. A2, A4, A6 미결정(docs/32 7.5, 7.6).
 
 ## 배포와 FE 실행 형태 (사용자 결정 2026-12-05, 근거와 상세 [33](33-distribution-and-fe-shell.md))
-- 결정: 설치 대상은 일반 플레이어까지. 배포는 **uv tool**(서비스는 Python 유지), FE는 **`--app` 창**. **Rust 전환·npm 배포·Tauri는 차후로 보류**(재검토 조건은 33의 6절). 구독 로그인은 별건([22](22-subscription-login-and-rust.md)).
+- 결정: 설치 대상은 일반 플레이어까지. 배포는 **uv tool**(서비스는 Python 유지), FE는 **pywebview 네이티브 창 + 트레이**(폴백은 `--app` 창, 탭). **Rust 전환·npm 배포·Tauri는 차후로 보류**(재검토 조건은 33의 6절). 구독 로그인은 별건([22](22-subscription-login-and-rust.md)).
 - 착수 시점: 진행 중인 기능 수정이 끝난 뒤. 33의 5절 순서를 따른다.
-  1. R1 시험: `--app` 창 동작, uv의 `upgrade`와 롤백, uv 시작 파일의 Smart App Control 반응.
+  1. R1 시험: pywebview 창(`pythonnet` 휠, 팝업, `EventSource`, 저장소 값 유지)과 `--app` 폴백, `pystray` 트레이와 단일 인스턴스, uv의 `upgrade`와 롤백, uv 콘솔·GUI 시작 파일의 Smart App Control 반응.
   2. R2 패키징(평면 구조를 설치 가능한 패키지로, 사용자 데이터 경로 이동).
   3. R3 데이터 팩(85MB DB 사전 빌드와 `sha256`, 배포 권리 선행 확인: `release-audit.md` 11항, QuestieDB, wago).
-  4. R4 `wask install`(애드온 연결), R5 `wask update`와 롤백, R6 `wask app`, R7 README·랜딩페이지.
+  4. R4 `wask install`(애드온 연결), R5 `wask update`와 롤백, R6 FE 창·트레이(pywebview, `pystray`), R7 README·랜딩페이지, R8 PyPI 공개(비개발자 설치용, 공개 전 점검 33의 7.2절).
   5. 병행: 구독 로그인 쓰기 API 전에 쓰기 API 보안 W1~W7을 릴리스 HTTP에 적용(22의 5.2).
 - 위의 "에이전트 세션과 CLI 기동 비용" 5번(Rust `AgentSession`, 단일 실행 파일 MCP)은 Rust 보류에 따라 같이 보류다.
 
@@ -63,6 +63,14 @@
 ## 지역 퀘스트 경험치 합계 후속 (`feat/zone-quest-xp`, `docs/14` 31절)
 - 게임에서 확인할 것 `[미검증]`: 도구가 말한 퀘스트 보상 경험치가 실제 지급량과 같은지(특히 classic 단독 997건과 레벨 감쇠 50% 바닥), `xpc`/`xpm` 전송이 실제로 읽히는지, 최대 레벨(60?)에서 퀘스트 경험치가 0 인지.
 - 후속 과제: ① 휴식 경험치(`GetXPExhaustion`)와 경험치 버프(침낭 Well-Rested 등)를 읽어 합계에 곱하기 ② 레벨별 필요 경험치 표를 확보해 레벨업 뒤 남는 %와 '몇 레벨이 오르는가'를 계산 ③ 그룹·던전·정예 퀘스트를 거르기(QuestieDB `questFlags`, `specialFlags` 적재) ④ 지역을 가로지르는 체인의 선행을 지역 밖까지 따라가기 ⑤ `QUEST_HARNESS` 는 994/1000자라 퀘스트 범주 전용 한 문장이 필요하면 앞 항목을 줄이고 골든(`test_categories_golden.json`)을 갱신해야 한다 ⑥ 퀘스트 경험치가 없는 1,616개(25%) 채우기(갓존슨 `QuestGuide.lua` 등 확인).
+
+## 퀘스트 경험치 예상 후속 (`feat/quest-xp-estimate`, `docs/14` 42절)
+- 휴식 경험치: 애드온이 `GetXPExhaustion` 을 새 메타 키 `xpr` 로 보내고 서비스가 `--xp-rest` 로 넘기면 `xp_estimate` 가 처치 경험치에 더한다.
+  계산 함수는 이미 `rested` 를 받는다.
+  고칠 곳은 `Meta.lua`, Lua 시험, `service.META_KEYS`·`validate_meta`·`cache_sig`·`local_mcp_for`, `local_mcp` 인자, `prefetch`, `eval_state`, `docs/11` 32절, 애드온 README 다.
+- `local_zone_xp` 순위에 처치 경험치 더하기: 지역 질문("경험치 가장 좋은 퀘스트")은 보상 경험치 순이다.
+  `quests[]` 에 퀘스트별 처치 경험치 예상을 더하면 응답 바이트가 바뀌므로 `test_zone_xp` 의 응답 비교를 함께 고친다.
+- 게임에서 확인할 것 `[미검증]`: 휴식 상태가 아닐 때 몹 1마리 처치 경험치가 `per_kill` 범위와 같은지(포에버 처치 배율), 우두머리(rank 3) 처치 경험치가 2배인지.
 
 ## 거리와 이동 경로 도구·로직 (사용자 TODO, 2026-12-04)
 - 요구: 거리 계산과 이동 경로를 다루는 도구와 로직을 추가한다. 지금은 `feat/zone-route`의 `local_level_route`(레벨 동선, 지역 후보)뿐이고, 두 지점 사이 거리·이동 시간·경로는 계산하지 못한다.
@@ -187,3 +195,15 @@
 - 5번 구현 상태(`feat/sells-list`, 스키마·TOOLS 불변 범위): 5-1 부제 정확 일치 검색(이름 일치 뒤, 상한 6)과 `same_role`·`sells_summary`, 5-2 중 정렬(장비·탈것·평판·계급 우선)·sells 전용 바이트 예산·`sells_omitted`, 5-3 중 '평판 요구 단계는 로컬 데이터에 없음' 고지(`sells_note`·`local_item.standing_note`)를 넣었다. 인자 `sells_filter`·`sells_offset`과 평판 단계 데이터 채움은 하지 않았다. 시험: `test_sells_list.py`, `lookup_golden.json`의 `sells-*` 항목.
 - 5번 전체 우선순위: 중. 5-1(근본 원인)을 먼저, 5-2는 5-1 뒤, 5-3은 새 forever-db 릴리스 확인과 같이. 모두 `local_mcp.py`·`lookup_golden.json`을 건드리므로 `feat/rank-note` 병합 뒤 시작한다. 4번과는 파일이 겹치지 않아 병렬 가능.
 - 이 조사에서 정정할 검토 문서 표현: '12096에 고품질 판매 행 0개는 forever-db 또는 QuestieDB 어느 쪽에도 없어서'가 아니라, 두 출처 모두 12096이 소모품 상인으로 일관되고 보상 장비는 다른 NPC(13216·13217)에 있다. 검토 문서의 `sells_filter` 시험 예(12096에 `quality_min:3`)는 빈 결과로 끝나므로 13216을 기준으로 바꾼다.
+
+## NPC 한국어 이름 전체 채우기 (사용자 TODO, 2026-12-05)
+- 목표: 로컬 DB(`npcs`)에 있는 모든 NPC 중 한국어 이름(`name_ko`)이 비어 있는 것을 전부 채운다. 퀘스트 시작·완료 NPC만이 아니라 DB 의 모든 NPC 가 대상이다.
+- 방법: 애드온 API 를 쓴다(사용자 지시). 게임이 한국어 이름을 아는 NPC 를 애드온이 배워 서비스로 보내는 경로를 확장한다.
+- 현황 `[관찰]`: 이름이 빈 NPC 는 약 4,866 행이다(2026-12-05, 작업 폴더 DB). 클라이언트 캐시(`creaturecache.wdb`)로 채운 것은 19 행뿐이고, 이 방식은 개발 과정의 학습 도구이며 배포 후에는 쓰지 않는다(사용자 결정).
+- 이미 있는 경로: 애드온이 보내는 `NAMES` 프레임을 서비스가 `data/ask/names_ko.json` 에 모은다. 이 사전은 링크 해석에는 쓰이지만 DB(`npcs.name_ko`, `names_ko` 표)에는 반영되지 않는다. 그래서 도구는 이름이 있어도 "한국어 이름 미확인"으로 답한다.
+- 해야 할 일:
+  1. 애드온이 NPC 한국어 이름을 모으는 방법을 정한다(`[미검증]` 어떤 API 로 id 별 이름을 읽을 수 있는지, 대상 NPC 를 어떻게 순회하는지, 사용자 조작 없이 가능한지).
+  2. 모은 이름을 `data/ask/names_ko.json` 에서 DB 로 반영하는 단계를 만든다(`quest_titles_ko` 병합과 같은 방식, `ko_source` 구분, 되돌릴 수 있게).
+  3. 반영 뒤 이름 비어 있는 NPC 수와 `quest_npc` 채움률(2,225/2,253)을 다시 측정한다.
+  4. 배포 경계: 개발 PC 에서 학습한 이름은 공개 데이터 팩에 넣지 않고 `docs/33` R3 의 거를 대상 목록에 포함한다.
+- 관련: 개발용 캐시 학습은 `docs/14` 41절과 `tools/wowf_db/client_wdb.py`, 문구 후처리 안전망은 `docs/11` 15.3과 `autolink.drop_ko_missing`.

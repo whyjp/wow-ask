@@ -31,7 +31,10 @@ python -X utf8 tools/wowf_db/build.py stats
 python -X utf8 -m unittest discover -s tools/wowf_db -p "test_*.py"
 ```
 
+- `build.py`는 경로를 CLI 로 받지 않고 저장소 루트의 `data/db`를 쓴다. 다른 폴더(작업 폴더)에서 새로 빌드한 DB 로 실제 DB 시험(`tools/wowf_ask`의 `RealDb` 시험과 조회 정답 세트)을 하려면 `WOWF_REAL_DB`와 `WOWF_EVAL_DB`를 **둘 다** 그 DB 파일로 지정한다(앞 변수는 각 `test_*.py`가, 뒤 변수는 `bench/eval_common.py`의 `default_db()`가 따로 읽는다).
+
 - 원본 캐시: `data/db/raw/<owner_repo>/<sha>/<path>` (gitignore).
+- 크기와 압축: `local.sqlite`는 압축하지 않은 일반 SQLite(약 85.5MB, 2026-12-05 [관찰])이고 빌드와 질의 모두 압축을 쓰지 않는다. 배포용 데이터 팩만 xz로 압축해 약 10.8MB로 줄이고 설치 때 한 번 푼다. 방식과 측정은 [33](33-distribution-and-fe-shell.md)의 R3.
 - 커밋 대상: 생성기, 테스트, `SOURCES.lock.json`, `dev/WowfAskData/WowfAskData.toc`, `dev/WowfAskData/Data.lua`(로더), `dev/WowfAskData/Licenses/*`. 커밋하지 않는 것: `data/db/`, `dev/WowfAskData*/Data_*.lua`(데이터). TOC와 Licenses의 날짜는 잠금의 취득일에서 오므로 같은 sha로 다시 빌드해도 git 변경이 생기지 않는다.
 - 게임 폴더에는 쓰지 않는다. `meta.build`에 넣는 클라이언트 빌드는 `C:\World of Warcraft\.build.info`를 읽기만 해서 얻는다.
 - 애드온을 게임에서 쓰려면 `AddOns`에 연결해야 한다. `tools/wowf_ask/install.ps1`은 이 작업 범위 밖이라 고치지 않았다(후속 작업자 A에게 넘김).
@@ -63,7 +66,7 @@ QuestieDB `LICENSE.md`(고정 sha) 원문 인용:
 | 표 | 열 |
 |---|---|
 | `meta(key, value)` | `source`, `source_repo`, `source_sha`, `acquired`, `license`, `schema`, `build`(이 PC 클라이언트 빌드), `data_target_build`(QuestieDB 변환 대상 빌드), `generated_at`, `report`(JSON) |
-| `quests` | `id, name_ko, name_en, level, min_level, max_level, race_mask, class_mask, zone_id, ui_map_id, starter_kind, starter_id, ender_kind, ender_id, starters, enders, objectives_ko, objectives_en, pre_quest_group, pre_quest_single, next_quest, source_item_id, reward_items, exclusive_to` |
+| `quests` | `id, name_ko, name_en, level, min_level, max_level, race_mask, class_mask, zone_id, ui_map_id, starter_kind, starter_id, ender_kind, ender_id, starters, enders, objectives_ko, objectives_en, pre_quest_group, pre_quest_single, next_quest, source_item_id, reward_items, exclusive_to, breadcrumb_for, breadcrumbs` |
 | `quest_xp` | `quest_id PK, level, xp, source('classic'|'traces')`: 퀘스트별 기본 보상 경험치(QuestieDB QuestXP, 31절). 행이 없으면 '모름' |
 | `npcs` | `id, name_ko, name_en, subname_ko, subname_en, level_min, level_max, rank, zone_id, ui_map_id, friendly_to, npc_flags, quest_starts, quest_ends` |
 | `items` | `id, name_ko, name_en, quality, icon_file_id, item_level, required_level, class_id, subclass_id, start_quest, npc_drops, object_drops, item_drops, vendors, quest_rewards, teaches_spell` |
@@ -79,7 +82,8 @@ QuestieDB `LICENSE.md`(고정 sha) 원문 인용:
 - 퀘스트 데이터에는 보상 아이템 필드가 없다. `quests.reward_items`는 아이템의 `questRewards`를 거꾸로 모은 것이다.
 - `quality`, `icon_file_id`는 QuestieDB에 없어서 항상 NULL이다(6절).
 - `race_mask`는 QuestieDB 값 그대로다(예: `4294967373`처럼 32비트를 넘는 Questie식 마스크). 게임 API 비트와 같다고 가정하지 말 것 `[미검증]`.
-- QuestieDB 보정 중 **델타 계층(Base/Traces/Fixes)만** 16절대로 적용한다(`origin`, `layers` 열). 클래식 보정(`legacy/`)과 동적 보정은 적용하지 않는다.
+- QuestieDB 보정 중 **포에버 델타 계층(Base/Traces/Fixes)과 `src/corrections/Forever/legacy/classicQuestFixes.lua`(퀘스트 보정 하나)만** 16절대로 적용한다(`origin`, `layers` 열; legacy 는 맨 앞 계층이라 `layers` 가 `base,legacy,...` 로 남고 `origin` 은 `base` 그대로다). 나머지 legacy 5개와 동적 보정은 적용하지 않는다.
+- 선택적 브레드크럼(건너뛰어도 되는 소개 퀘스트): `quests.breadcrumb_for`(INTEGER, 이 퀘스트가 이어지는 퀘스트 ID)와 `quests.breadcrumbs`(TEXT, 이 퀘스트로 이어지는 브레드크럼 ID 의 JSON 정수 배열). 값이 없으면 둘 다 NULL 이다(`pre_quest_single` 의 `[]` 와 다르다). QuestieDB 키 `breadcrumbForQuestId`·`breadcrumbs` 에서 온다. 두 방향이 서로 맞지 않는 원천 항목이 있으므로(예: 8415↔8414, 1200←1198) 소비하는 쪽이 양쪽을 합쳐 읽어야 한다 `[관찰]`. 예: 165 은둔자 → 148 다크샤이어로부터의 보급품(`breadcrumb_for=148`, 148 의 `breadcrumbs=[165]`, 148 의 `pre_quest_single=[]`). 보정은 Forever/legacy 에서만 이 사실을 준다. 클래식(`Era/classicQuestFixes.lua`) 파일과 (퀘스트 ID, 필드) 단위로 비교하면 71곳이 다르고(항목 ID 15개는 Era 에만, 2개는 legacy 에만 있다) 브레드크럼 쌍 6개(165→148 등)는 모두 같다 `[관찰]`. 포에버 클라이언트용 데이터가 상속하는 쪽은 `Forever/legacy/`(README: 변환된 클래식 기준선, 계속 활성)다.
 
 ## 5. 애드온 데이터 스키마 (`dev/WowfAskData/`, 후속 작업자 A용)
 
@@ -536,8 +540,8 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 
 ### 16.1 원천과 고정
 - 같은 QuestieDB 저장소의 HEAD `e1850586952b2968cfe17bc2382eb7ece3cdb5af`(2026-12-02T23:30:40Z)로 고정을 올렸다(이전 `08d2eaa`). 기존에 고정했던 19개 파일(`data/Forever/*`, `l10n/Forever/*`, `src/meta/*`, 우리가 읽는 `support/Forever/Zones/areaIdToUiMapId.lua`, `dungeons.lua`)의 blob sha 는 **모두 같았다** `[관찰]`(상류에서 `support/Forever/Zones/` 두 파일이 바뀌었다고 했으나 그 파일들은 우리가 고정한 목록에 없다). 기본 DB 값은 그대로다. Questie 라이선스 참고 고정도 HEAD 로 따라 올라갔다(`6c70af1`, `LICENSE.md` blob 동일).
-- 추가 파일(파일 단위, 순차): `src/corrections/Forever/generated/foreverBase{Quest,Npc,Object,Item}.lua`, `traces/forever{Quest,Npc,Object,Item}Traces.lua`, `traces/foreverQuestRelationTraces.lua`, `foreverQuest/NPC/Object/ItemFixes.lua`, 심볼 해석용 `src/corrections/enum/{zones,quests,npcs,items,expansions}.lua`(`delta.py`의 `DELTA_FILES`, `ENUM_FILES`). 잠금과 blob sha 검증은 기존 규약 그대로이고 `build --update` 때 HEAD 로 올린다.
-- **의도적으로 벗어난 것**: (1) `legacy/`(클래식 보정 6개)는 적용하지 않았다. 순서상 기본 다음이지만 기존 클래식 ID 의 값을 고치는 파일이라 신규 콘텐츠(이번 목적)와 무관하고, 파일에 `LoadFactionFixes`, 함수 값 등 리터럴이 아닌 코드가 많다. 델타의 `_add`/`_remove`는 이 보정이 적용된 기준선을 가정하므로 기존 ID 일부(약 60개 `touched_existing`)는 상류와 다를 수 있다. (2) 모든 `LoadDynamic`(진영별 동적 보정)은 적용하지 않았다. 다만 `traces/foreverQuestDynamicTraces.lua`는 정적 트레이스가 시작/종료 주체를 비워 둔 퀘스트의 진영별 값이라, 두 진영 표의 `startedBy`/`finishedBy`를 **합집합으로 더했다**(118건; 다른 필드는 읽지 않음). 진영 전용 주체가 양쪽 진영에 모두 나타날 수 있고, 반대 진영 NPC 는 도구의 진영 필터가 거른다. (3) `traces/foreverQuestRelationTraces.lua`의 주석 처리된 제안은 읽지 않는다. 문서(`docs/forever-data.md`, `docs/forever-delta-base.md`, `forever.md`)가 정한 적용 순서는 **기본 → (legacy) → generated delta-base(1302) → traces(1402) → quest relation traces(1403) → authored Fixes(1411)** 이고, 이 빌드는 legacy 를 건너뛰고 나머지를 그 순서로 적용한다.
+- 추가 파일(파일 단위, 순차): `src/corrections/Forever/generated/foreverBase{Quest,Npc,Object,Item}.lua`, `traces/forever{Quest,Npc,Object,Item}Traces.lua`, `traces/foreverQuestRelationTraces.lua`, `foreverQuest/NPC/Object/ItemFixes.lua`, 클래식 기준선 퀘스트 보정 `legacy/classicQuestFixes.lua`(맨 앞 계층), 심볼 해석용 `src/corrections/enum/{zones,quests,npcs,items,expansions}.lua`(`delta.py`의 `DELTA_FILES`, `ENUM_FILES`). 잠금과 blob sha 검증은 기존 규약 그대로이고 `build --update` 때 HEAD 로 올린다.
+- **의도적으로 벗어난 것**: (1) `legacy/`(클래식 보정 6개) 중 `classicQuestFixes.lua` 하나만 적용한다(브레드크럼·선행 정정이 여기에 있다). 맨 앞 계층이고 기본 DB 에 없는 퀘스트 ID 항목은 새 행을 만들지 않고 건너뛴다. 나머지 5개(NPC, 오브젝트, 아이템, 평판, itemStart)는 신규 콘텐츠와 무관해 적용하지 않고, 함수 값 같은 리터럴이 아닌 코드는 필드 단위로 건너뛴다. 예외 하나: legacy 의 빈 `objectivesText`(`{}`, 클래식 영문 목표문 삭제)는 삭제로 읽지 않고 포에버 기본 DB 값을 유지한다(`delta.py`의 `LEGACY_KEEP_ON_EMPTY`). 그러지 않으면 57개 퀘스트가 목표문을 잃는다. 다른 필드의 `{}`(예: `preQuestSingle={}`)는 계속 삭제다. 효과 `[관찰]`: 목표 문구 없는 퀘스트(`objectives_en`, `objectives_ko` 모두 NULL)는 982건으로 legacy 가 없을 때와 같다. 퀘스트 6,361행 중 1,835행이 바뀐다(`layers` 만 바뀐 행 포함; `pre_quest_single` 295, `next_quest` 520, `exclusive_to` 178, `repeatable` 155, `race_mask` 136, `starters` 117 등), 행 수는 같고, 교차 검증 `foreverdb_quest_fields` 불일치는 107건에서 1건으로 줄고(forever-db 와 맞는 쪽으로 바뀐다) `value_conflicts` 전체는 2,928행에서 2,822행이 된다. 이 때문에 `_add`/`_remove` 델타가 가정하는 기준선과도 맞게 된다. (2) 모든 `LoadDynamic`(진영별 동적 보정)은 적용하지 않았다. 다만 `traces/foreverQuestDynamicTraces.lua`는 정적 트레이스가 시작/종료 주체를 비워 둔 퀘스트의 진영별 값이라, 두 진영 표의 `startedBy`/`finishedBy`를 **합집합으로 더했다**(118건; 다른 필드는 읽지 않음). 진영 전용 주체가 양쪽 진영에 모두 나타날 수 있고, 반대 진영 NPC 는 도구의 진영 필터가 거른다. (3) `traces/foreverQuestRelationTraces.lua`의 주석 처리된 제안은 읽지 않는다. 문서(`docs/forever-data.md`, `docs/forever-delta-base.md`, `forever.md`)가 정한 적용 순서는 **기본 → legacy → generated delta-base(1302) → traces(1402) → quest relation traces(1403) → authored Fixes(1411)** 이고, 이 빌드는 legacy 중 퀘스트 파일 하나만 포함해 그 순서로 적용한다.
 
 ### 16.2 해석(`tools/wowf_db/delta.py`, Lua 실행 없음)
 - `api_catalog._Parser`(수정 없이 import)를 서브클래스해 `[questKeys.name] = ...`, `[zoneIDs.X] = ...` 같은 심볼 키를 보존한다. 파일마다 `function X:Load()`의 첫 `return { [id] = { [키표.필드] = 값 } }` 만 읽고, 필드 단위로 실패(`l10n("...")` 호출 등)를 건너뛴다.
@@ -568,6 +572,8 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - wago `QuestV2`(6,626 ID) 대조: 델타 신규 퀘스트(ID>9665) 1,831건 중 1,781건(97.3%)이 존재, 강물터 174/174(100%). 트레이스 전용 165건은 141건(85.5%). 기본 DB 4,262건은 3,553건(83.4%; 클래식 ID 중 포에버에서 제거된 것이 있다는 뜻일 수 있다 `[미검증]`).
 
 ### 16.6 한계 `[미검증]`
+- legacy 보정이 기본 DB 에 없는 퀘스트 ID 13개(960, 5640, 5678, 7668, 7669, 7670, 65593, 65597, 65601, 65602, 65603, 65604, 65610)는 새 행을 만들지 않아 건너뛴다. 이 ID 는 다른 계층(forever-db, fixes, traces)이 만든 행으로 DB 에 있지만 legacy 값은 닿지 않는다. 후속 과제(구현하지 않았다).
+- legacy 가 시작 주체를 바꾸는 퀘스트가 117건이고 그중 85건은 기존 시작 주체 일부가 빠진다. 4건(8871, 8872, 8874, 8875)은 시작 주체가 모두 사라진다. 검수에서 11건을 악화로 분류했다. 필드별 선택 적용(시작 주체는 합집합으로 더하기 등)은 후속 과제다(구현하지 않았다).
 - 델타의 레벨, 지역, 시작/종료 NPC 는 Wowhead 유래 값과 플레이어 트레이스 집계라 포에버 클라이언트에서 확인된 것이 아니다. 트레이스는 `questLevel` 등을 델타 값 위에 덮는다. `foreverQuestFixes.lua`의 일부 필드(`extraObjectives`의 `l10n()` 호출 21건)는 해석하지 못했다(목표 구조는 이 DB 가 저장하지 않는다).
 - `zoneOrSort`는 조직상 분류이지 지리적 증거가 아니다(상류 문서). 지역이 없는 퀘스트(약 64건)는 어떤 지역 목록에도 나오지 않는다. NPC 좌표가 없는 시작 NPC 의 퀘스트는 좌표 없이 나온다.
 - 한국어 제목은 이 빌드에 없다(사이드카 대기). 영어 이름은 상류 값 그대로다.
@@ -754,7 +760,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
   - creaturecache 1,699건 중 한글 1,684건. 우리 빈 NPC 이름을 채울 수 있는 것은 28건이다.
   - gameobjectcache 1,658건 중 한글 1,603건. 빈 오브젝트 이름 263건을 채울 수 있고, 우리 DB에 없는 id가 998건이다.
   - questcache 2,065건. 제목 필드 위치를 확정하지 않아 퀘스트 수치는 믿기 어렵다.
-  - 정책(`ko_fill_foreverdb_delta_only`)상 WDB는 forever-db보다 앞 순위라, 쓰게 되면 `ko_source='client-wdb'`로 덮어쓸 수 있다. 파서는 아직 만들지 않았다.
+  - 정책(`ko_fill_foreverdb_delta_only`)상 WDB는 forever-db보다 앞 순위다. NPC 이름은 41절의 `client_wdb` 가 개발자 PC 에서 학습해 `ko_source='client-wdb@<빌드>'`로 채운다. 배포 빌드는 캐시를 읽지 않는다. 오브젝트와 퀘스트 캐시는 읽지 않는다.
 
 - 클라이언트 DB2 로 채움(2026-12-04, 정책 `ko_fill_client_db2`): wago `Creature`(189행)·`GameObjects`(1,526행, 표지판 같은 고정 배치 오브젝트) koKR 이름을, 같은 id 의 영어 이름이 우리 `name_en`과 같을 때만 빈 칸(또는 forever-db 로 채운 값)에 쓴다. `[관찰]` NPC 87행(새로 12, forever-db 값 승격 75, 값은 모두 같음), 오브젝트 639행을 채웠고 영어가 달라 뺀 NPC 23행(예: Arctic Hare 대 Spotted Rabbit). 빈 칸은 NPC 4,884→4,872, 오브젝트 7,214→6,575. `ItemSearchName`은 빈 아이템을 더 채우지 못한다(0). 퀘스트 제목 표는 클라이언트 DB2 에 없다. 남은 forever-db koKR 후보는 모두 클래식 원천에도 있는 id 라 규칙상 쓰지 않는다.
 
@@ -1198,7 +1204,7 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
 | 15 | 253 | 장의사의 신부 | 30/20 | 엘로 이본로크 경 → 엘로 이본로크 경 |
 
 - 연결은 대부분 `pre_quest_single` 과 `next_quest` 가 함께 가리킨다. 251 은 `next_quest` 가 비어 있고 401 의 `pre_quest_single` 이 251 이라 이어진다. 그래서 두 방향을 모두 간선으로 본다. 보상 아이템은 252(장의사가 보낸 번역된 편지)와 253(명예의 어깨보호대, 다크샤이어 문장방패, 다크샤이어 어깨보호대)에만 있다. 253 보상이 선택형인지는 로컬 원천에 표시가 없다 `[미검증]`.
-- DB 전체 모양(퀘스트 6,361개): 선행이 있는 퀘스트 3,150, 후속이 있는 퀘스트 2,823, `pre_quest_single` 이 둘 이상(하나만 끝내면 되는 선행) 191, `pre_quest_group`(전부 끝내야 하는 선행) 93, 후속이 둘 이상 285, 순환 0. 조상+자손(공동 선행 제외) 크기는 4 이하가 4,032, 5~9 가 1,360, 10~14 가 432, 60 이상이 149 이고 가장 큰 것은 108(783 '내부의 위협'에서 후속 107개, 인간 시작 지역 허브)이다.
+- DB 전체 모양(퀘스트 6,361개): 선행이 있는 퀘스트 3,211, 후속이 있는 퀘스트 2,863, `pre_quest_single` 이 둘 이상(하나만 끝내면 되는 선행) 246, `pre_quest_group`(전부 끝내야 하는 선행) 117, 후속이 둘 이상 371, 순환 0(legacy 보정 적용 뒤). 조상+자손(공동 선행 제외) 크기는 4 이하가 3,901, 5~9 가 1,420, 10~14 가 438, 60 이상이 150 이고 가장 큰 것은 108(783 '내부의 위협'에서 후속 107개, 인간 시작 지역 허브)이다.
 
 ### 36.2 설계 결정
 - **새 도구 + 짧은 힌트 + 사전 조회.** 세 방식을 비교했다(253 실측).
@@ -1302,3 +1308,372 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
 2. 검은 전투 탈것의 계급 요구와 실제 판매가.
 3. 클라이언트 표에 없는 서버 측 구매 요구(계급, 평판)의 전수 검사.
 4. 탈것 목록의 종족 필터(`AllowableRace`).
+
+## 38. 능력치(지능 등) 1포인트의 효과: `local_list` 응답의 `stat_effect` (사용자 보고 2026-12-05 D5DP5Y-002, `fix/int-stat-misread`)
+계기: "냉기 법사에게 지능 1포인트 차이는 스킬 데미지에 어떤 영향? (아이템 선택 참고용)"에 특성 포인트(얼음 파편, 산산조각) 이야기로 답했다. 원인은 낱말 규칙과 스레드 메모리 두 가지다(`docs/19` 5.9, `docs/23` 3.2).
+- **응답 필드(도구 정의는 그대로)**: `local_list(kind=gear, stat=지능|민첩성|정신력|힘|체력)` 응답에 `stat_effect` 를 더했다. `filters` 바로 뒤, `items` 앞에 둔다(사전 조회 블록이 뒤쪽을 자르므로). 도구 설명과 스키마는 바꾸지 않았다. 프롬프트 접두 캐시와 `TOOLS` 해시(`test_sells_list`)는 그대로다(응답 필드 추가). `stat` 인자가 5대 능력치가 아니면(방어도, 주문력 등) 필드가 없다. 구현: `tools/wowf_ask/stat_effects.py`.
+- **지능(`Intellect`)**: `known=true`, `status="unverified"`.
+  - `spell_power.direct=false`: 지능은 주문 공격력(스킬 피해 증가량)을 직접 올리지 않는다. `exceptions` 는 내 직업의 포에버 주문·특성 중 로컬 DB 설명에 '주문 공격력이 지능의 N%'가 있는 것이다(같은 이름은 하나, 직업별 최대 4개, 직업을 모르면 빈 목록이라 다른 직업의 주문을 보이지 않는다). 설명 `text` 는 '지능의'가 든 문장을 앞세워 문장 경계에서 자르고, 140자를 넘으면 마지막 쉼표나 공백에서 줄임표로 끝낸다. [관찰: 2026-12-05 `spells` 표에서 기민한 정신(30812), 비전 작렬(400574), 태우기, 충격과 공포 등]
+  - `effects[max_mana]`: 지능 1당 최대 마나 15. `[미검증]` 출처 상태: 검색 결과 요약으로만 봤고(여러 가이드가 같은 값, 답 기록 92EP5N-001 도 인용) 직접 연 문서(warcraft.wiki.gg Intellect, Attributes_(pre-6.0))에는 마나 수치가 없었다. 응답의 `basis` 는 이 작성 과정을 적지 않고 '클래식 일반 규칙이다. 포에버에서는 확인하지 못했다' 로만 말하며, 상태 `status="unverified"` 는 그대로다. 치명타 54 의 `checked` 도 같은 방식으로 '포에버 마법사 가이드를 인용한 값이고 직접 확인하지 못함' 이다.
+  - `effects[spell_crit_chance]`: 지능에 선형 비례하고 환산율은 직업·레벨마다 다르다. 참고치는 **마법사 60레벨**에서 지능 54~59.5당 1%(1포인트 ≈ 0.017~0.019%p)뿐이다(열어서 확인한 값은 59.5 하나다(warcraft.wiki.gg Attributes_(pre-6.0)). 54 는 포에버 마법사 가이드를 인용한 검색 요약·답 기록으로만 봤고 본문은 열지 못했다. 다른 자료 59, 69.88로 상충. 응답의 `reference.checked` 가 값마다 이 상태를 적는다). `at_player_level` 은 플레이어가 마법사 60레벨일 때만 값이고, 그 밖의 레벨·직업은 `"확인하지 못함"`(28레벨 값을 60레벨 참고치로 대신하지 않는다). `[미검증]`: 포에버 클라이언트에서 직접 확인하지 못했다.
+  - `unknown`(확인하지 못한 것 목록)과 `answer_rule`(주문 피해를 직접 늘린다고 쓰지 않는다, 특성 포인트 이야기가 아니다, 모르는 수치는 모른다고 쓴다)을 함께 준다.
+- **다른 능력치**: `known=false` 와 `caveat`(환산표가 없으니 수치를 지어내지 말고 확인하지 못했다고 답한다). 환산 값을 지어내지 않는다.
+- **사전 조회**: 질문이 능력치 1포인트·효과 질문이면(`stat_effects.stat_effect_signal`) `local_list(kind=gear, stat=<낱말>, limit=1)` 를 사전 조회에 넣는다(`prefetch.py`, 이름 일치가 아니라 `matches` 에는 안 넣는다). 이때 '지능 1포인트'의 '포인트'는 특성 포인트 낱말로 세지 않아 `local_talent` 사전 조회가 붙지 않는다.
+- **낱말 규칙**: `지능|민첩성|정신력`(조사 허용, '신비한 지능'·'확장된 지능' 주문 이름과 '지능적' 같은 낱말은 제외), `힘|체력`은 숫자·포인트·점과 붙을 때만. '포인트'·'점' 뒤에는 조사(은 는 이 가 당 의 에 로 도 만 를 을 과 와 마다 씩 에서 으로 …)가 붙어도 능력치 포인트 표현이다('지능 1포인트당 마나', '지능 한 포인트는'). 그 밖의 한글이 이어지면('포인트제') 지우지 않는다. 특성 포인트 질문('특성 1포인트 더', '냉기 트리 포인트')은 능력치 낱말이 없어 그대로 `local_talent` 로 간다. '기능 N포인트'(숫자 필수)는 같은 질문에 효과, 영향, 마나, 치명, 주문, 데미지, 피해, 스킬, 공격력, 치유, 스탯, 능력치 중 하나가 있을 때만 지능의 오타로 읽고, 하네스가 답 첫 문장에서 그렇게 읽었다고 밝히게 한다. 그런 낱말이 없는 '새로운 기능 2포인트 업데이트', '애드온 기능 1포인트 개선', '기능 2점 추가' 는 고치지 않는다. '기능'만 있는 질문도 고치지 않는다(흔한 낱말이라 오탐 위험).
+- **한계** `[미검증]`:
+  - 지시어 없는 후속 질문('라이딩 스킬은 얼마나 들어?', '화염으로 바꾸면 어때요')은 이전 대화와 낱말을 공유하지 않으면 fresh 로 처리되어 이전 맥락을 못 본다. 이어 묻기 표지(지시어, 접속어, 8자 미만)가 있어야 맥락이 유지된다(`docs/19` 5.9).
+  - 재질문 기준(유사도 0.8)에도 대상 이름 한 낱말만 바뀐 같은 틀의 질문(유사도 0.86~0.87)이 재질문으로 잡혀 이전 답이 숨겨질 수 있다. 진짜 재질문과 같은 대역이라 기준으로는 가를 수 없다.
+  - 능력치 낱말은 지능·민첩·정신력·힘·체력(한국어)만 본다. '공격력 1포인트', 영문 'INT', 'intellect', 능력치끼리 비교('지능 vs 정신력')는 `stat_effect` 가 붙지 않거나(낱말 없음) 한 능력치만 붙는다. 비교 질문에서는 먼저 나온 낱말의 효과만 사전 조회된다.
+- 시험: `test_int_stat.py`.
+- **평가(실제 모델 호출, 2026-12-05)** `[관찰]`: `bench/eval_int_stat.json` 4문항(INT-001 "지능-" 질문, INT-002 같은 질문 + 1턴 오해석 스레드 메모리 주입, INT-003 새 스레드 질문(92EP5N), INT-004 "기능" 오타 질문). 모두 특성 포인트를 설명하지 않았고, 지능이 주문 공격력을 직접 올리지 않는다고 답했으며 마나 약 15와 치명타(60레벨 참고치 0.017~0.019%p, 28레벨 값은 확인하지 못함)를 말했다. 답 비용 합계 $0.025, 채점 심사 $0.075, 전체 96.2(acc 96.4). INT-004 는 첫 문장에서 '기능'을 '지능'의 오타로 읽었다고 밝혔다. `thread` 문항 필드는 서비스 `assemble()` 결과와 같은 형식이고 `eval_state.build` 가 질의에 넣는다.
+- **재평가(실제 모델 호출, 2026-12-05, 조사 규칙·재질문 0.8·마나 `basis` 문구 반영)** `[관찰]`: 같은 4문항 전체 98.33(acc 98.90), 답 비용 합계 $0.0096, 채점 심사 $0.061. 모든 답이 지능은 주문 공격력을 직접 올리지 않는다고 했고 특성 포인트를 설명하지 않았다. 마나는 '클래식 일반 규칙으로는 지능 1당 15이지만 포에버에서는 확인하지 못했습니다'로 답했고 검색 요약·열어서 확인 같은 작성 과정 서술은 없었다. 예외는 비전 작렬 문장이 잘리지 않고 인용됐다.
+
+
+## 39. 받는 곳과 하는 곳이 다른 퀘스트: `local_zone_quests` 의 `also_here` (사용자 보고 2026-12-05, `fix/quest-giver-elsewhere`)
+
+`[관찰]` 「실종된 사신」(1241~1265 등 한 연퀘)은 그늘숲 NPC(순찰대원 바커스 840)가 시작·완료하는 단계가 있지만 `quests.zone_id`(퀘스트 분류 지역)가 연퀘 전체에서 스톰윈드(1519)로 같다.
+`local_zone_quests` 의 `key_quests` 는 이 `zone_id` 로만 고르므로 그늘숲 목록에는 이 연퀘가 없다. 시작·완료·목표 NPC의 실제 위치는 `key_quests` 규칙에 들어 있지 않다.
+그래서 위치로 찾은 퀘스트를 `also_here` 에 따로 싣는다.
+
+### 39.1 규칙
+- `key_quests`(분류 지역 기준)는 그대로 둔다. 새 키 `also_here` 는 응답에서 `key_quests` 바로 앞에 둔다(사전 조회 블록 6KB 에서 뒤쪽이 잘려도 남는다, 39.4). 후보가 없으면 키가 없다(응답 바이트 불변).
+- 후보: `quests.zone_id > 0` 이고 그 지역 트리(`areas` 하위 포함) 밖인데, 아래 중 하나가 이 지역에 스폰하는 퀘스트. 근거 NPC·오브젝트 위치는 `locations`(role=spawn)의 `area_id` 로 본다.
+  - `basis=ender`: 완료 NPC·오브젝트(`quests.enders`)
+  - `basis=objective_npc`: 목표 몹·NPC(`quest_objective_npcs`: `creature`, `killcredit`, 퀘스트 아이템을 떨구는 `item_drop`; 항목마다 `via`)
+  - `basis=starter`: 시작 NPC·오브젝트(`quests.starters`). 일지에 이미 있는 퀘스트는 제외한다(받은 뒤 남은 일은 시작 NPC가 아니라 다른 곳에 있다).
+  - 우선순위는 ender, objective_npc, starter 순이다(여럿이 맞으면 앞의 것이 `basis`).
+- 위치 근거가 없으면 지어내지 않는다. 시작·완료·목표 NPC가 이 지역에 스폰한다는 행이 없는 퀘스트는 이 목록에 없다. 프로필이 있고 일지의 퀘스트 중 시작·완료·목표 NPC 위치가 하나도 없는 것은
+  `also_here.in_log_location_unknown`(`count`, `ids` 최대 5, `note`)으로 따로 알린다(이 지역에서 하는지 알 수 없다는 뜻이고 아니라는 뜻이 아니다).
+- 필터는 `key_quests` 와 같다: 반대 진영, 종족, 직업 제외, 이미 완료·추정 완료·건너뛴 소개 퀘스트 제외(`_gate`). `faction_filtered` 등 응답 건수에는 이 목록의 제외를 세지 않는다.
+- 연퀘: 후보끼리 이어진 단계(다음 퀘스트·선행 관계)는 한 묶음으로 보고 지금 단계만 싣는다. 일지에 있는 단계가 있으면 그 단계(들), 없으면 받을 수 있는 가장 앞 단계, 모두 선행 미충족이면 맨 앞 단계.
+  항목의 `more_steps_here` 는 묶음에서 줄인 이어진 단계 수, `also_here.series_steps_collapsed` 는 전체 합계(`_chain_graph` 재사용).
+- 순서: 일지에 있는 퀘스트(`state=in_log_complete`, `in_log`)가 맨 위, 그다음 선행 미충족(`available=false`)이 뒤, 플레이어 레벨 ±3 이내 우선, ender·objective_npc 가 starter 보다 앞, 레벨 근접, id.
+  일지의 퀘스트에는 `progress`(`objectives_done`, `objectives_total`, `remaining` 최대 3)가 붙는다(`_quest_progress` 재사용).
+- 항목 필드(`key_quests` 항목과 같은 이름·모양): `kind`, `id`, `level`, `min_level`, 이름(`name_ko`/`name_en`+`name_ko_missing`, `display_name`), `chain_start`, `basis`, `available`, `state`, `progress`,
+  `blocked_by`+`blocked_mode`, `starter`, `ender`/`ender_same_as_starter`, `objective_npcs`, `objectives`(70자), `next_quest`(`kind`, `id`, 이름), `exclusive_with`(택일 퀘스트 id 최대 4),
+  `more_steps_here`, `status`(`community`). `starter`·`ender` 는 NPC 요약과 `zone`(받은 곳, 하는 곳). 이 지역 NPC에는 `here:true` 와 이 지역의 좌표만 싣고,
+  다른 지역 NPC는 이름과 `zone` 만 싣는다. 순찰 NPC는 `roaming:true` 와 경로 요약(`route.map_name`, `route.pattern_ko`)만 싣고 응답 끝에 `roaming_note` 가 붙는다.
+  항목 하나는 약 500~860바이트(중앙값 630)다.
+
+### 39.2 한도와 12KB 예산
+- 상한: `also_here` 는 `min(limit, 6)` 건까지다(`ALSO_HERE_MAX=6`). 6건을 넘는 후보는 `limit` 를 올려도 더 보이지 않고, 도구에 이를 넘겨 받는 인자가 없다.
+  못 실은 수는 `not_shown`, 전체 수는 `total`(묶음을 줄인 뒤의 수)로 항상 드러난다. 가시덤불 골짜기(`total` 79, 6건 표시)처럼 후보가 많으면 `total` 이 전체 규모를 알려 준다.
+- `not_shown_reason`: `limit`(`limit` 가 6보다 작아서, 올리면 늘어난다), `cap`(한 번에 싣는 상한 6건, `cap_note` 가 이를 적는다), `size`(12KB 한도, `retry_hint` 가 `limit` 를 줄이라고 안내한다).
+- 12KB 예산은 응답을 실제로 조립해 직렬화한 길이(포에버 메모 꼬리 `forever_note*`, `shown`, `not_shown`, `not_shown_reason`, `retry_hint`, `cap_note`, `roaming_note` 포함)로 센다. 상수로 잡은 꼬리 예산은 없다.
+- 순서: ① 일지에 있는 항목과 최소 3건(`ALSO_HERE_RESERVE`)을 `key_quests` 보다 먼저 확보한다(후보가 3건보다 적으면 있는 만큼, 한도에 안 들어가면 줄인다).
+  ② `key_quests` 를 남은 바이트에 순위순으로 담는다(못 담으면 `truncated_by_size`, `not_shown`). ③ 나머지 `also_here` 를 그 뒤 남은 바이트에 담는다.
+  `limit` 가 커서 `key_quests` 가 12KB 를 채워도 후보가 있으면 `also_here` 가 최소 2~3건 남는다. 일지에 있는 항목 우선 규칙은 그대로다.
+- 응답이 포에버 메모 꼬리까지 12KB 안이라 `_forever_attach` 가 본문 목록을 반으로 자르지 않는다(`shown` 과 목록 길이가 같다).
+- 후보가 없는 응답(`also_here` 키 없음)은 기존 규칙(여유 300바이트)을 쓴다. 포에버 메모가 붙는 응답은 그 꼬리의 크기까지 센다: 메모가 없으면 기존 응답과 바이트까지 같고, 메모 꼬리가 한도를 넘기면 `key_quests` 를 반으로 자르지 않고 그만큼 적게 싣는다(`shown` 과 목록 길이가 같다).
+- 호환: 위치 표(`locations`)에 행이 없거나 시작·완료 열(`starters`, `enders`)·`areas` 표가 없거나 JSON 이 깨진 행이 있어도 오류 없이 지나가고 키가 없다. `quest_objective_npcs` 표가 없으면 목표 근거만 빠진다.
+  DB 를 다시 만들 필요가 없다(기존 표만 읽는다). SQLite JSON1(`json_each`, `json_valid`)을 쓴다.
+
+### 39.3 `local_quest`, `local_npc`, `local_chain` 은 지역 분류와 무관하다
+`local_quest` 는 `starters[]`, `enders[]`(각각 `ui_map_id`, `x`, `y`)와 `zone_id` 를 주고, `local_npc` 는 `quest_starts`, `quest_ends` 를 준다. 받는 곳과 완료 위치가 다른 것은 이 필드로 이미 드러난다.
+이름이나 id 로 물을 때(`local_search`, 이름 해석)도 지역 분류와 무관하게 퀘스트를 찾는다. 지역을 기준으로 퀘스트를 고르는 곳은 `local_zone_quests` 뿐이라 이 도구에만 규칙이 있다.
+`local_level_route` 와 `local_zone_xp` 의 지역별 퀘스트 수·경험치는 분류 지역(`zone_id`) 기준이다 `[관찰]`.
+
+### 39.4 사전 조회 블록(`prefetch.py`)
+지역 퀘스트 질문의 사전 조회(`local_zone_quests`, `limit 8`)는 블록 상한 6,000바이트에서 뒤쪽이 잘린다. `also_here` 가 `key_quests` 앞에 있어 잘리지 않고,
+`_trim_zone_quests` 가 블록용으로 `also_here` 를 앞 3건(`ZONE_BLOCK_ALSO_HERE`)으로 줄이며 목표문과 순찰 경로 요약을 빼고 `not_shown_reason:"block"` 으로 못 실은 수를 밝힌다.
+그 결과 블록에 `also_here` 3건과 `key_quests` 5~7건이 남는다 `[관찰, 스톰윈드·그늘숲·엘윈 숲·다르나서스, 레벨 10~28]`. 도구를 직접 부른 응답은 줄이지 않는다.
+키 순서와 응답 필드는 `TOOLS` 정의(이름, 설명, 입력 스키마)에 들어 있지 않아 해시에 영향이 없다. `TOOLS` 앞 도구 정의 해시 접두 `7442b79b…`, `8d06958b…`, `59d70250…`, `296982fd…` 와 기본 시스템 프롬프트 상수는 그대로다(시험 `test_sells_list.py`, `test_giver_elsewhere.py`).
+
+### 39.5 한계 `[미검증]` / `[관찰]`
+- `[관찰]` 목표가 오브젝트(상호작용)·아이템 수집·탐험인 퀘스트는 `quest_objective_npcs` 에 행이 없어 위치 근거가 시작·완료 NPC 뿐이다. 완료 NPC가 다른 지역이고 목표가 이 지역의 오브젝트인 퀘스트는 목록에 없다.
+- `[관찰]` `item_drop` 은 그 아이템을 떨구는 몹이 이 지역에도 스폰한다는 뜻일 뿐이다. 그 몹이 여러 지역에 스폰하면 다른 지역에서도 같은 퀘스트가 후보가 된다.
+- `[관찰]` `locations.area_id` 는 상위 지역이다(NPC 위치 101,906행 모두 상위 지역, 83행은 값 없음). 하위 지역(마을 등) 이름으로 물었을 때 그 지역에 직접 붙은 퀘스트가 있으면 `also_here` 는 비어 있다(상위 지역으로 올라간 경우만 상위 지역 기준).
+  하위 지역에 직접 붙은 퀘스트가 없어 상위 지역 기준으로 다시 본 경우(`zone_scope`)는 상위 지역 전체의 NPC로 후보를 찾는다.
+- `[관찰]` 한 번에 6건만 보인다(39.2). 후보가 6건보다 많은 지역(가시덤불 골짜기 79건 등)에서는 `total` 과 `not_shown` 으로 규모만 알리고, 나머지는 `local_quest`·`local_npc`(`quest_starts`, `quest_ends`)로 하나씩 확인한다.
+- `[관찰]` 한 연퀘의 이어진 단계가 모두 같은 `zone_id` 라서 묶음 규칙이 필요하다(1243~1245 가 그늘숲에서 하나로 보인다).
+- `[미검증]` 포에버 클라이언트에서 같은 단계가 같은 지역 NPC에게 이어지는지 미확인이다. 위치는 QuestieDB 원천의 스폰 좌표다.
+- `[관찰]` 시작 NPC가 이 지역인데 `zone_id` 가 다른 퀘스트도 `basis=starter` 로 들어온다(전체 4,708개 중 시작 지역과 `zone_id` 지역이 다른 퀘스트 973개).
+- `[관찰]` 하네스 신호 `zone_quest_signal` 은 키워드 규칙이라 지시어(여기, 이 지역, `<지명>에서 할/받을 … 퀘`)가 있는 문장에 켜진다. 지시어가 없는 질문은 켜지지 않고
+  (예 '실종된 사신 지금 어디서 해?', '그늘숲 퀘스트 뭐 있어'), 지시어가 있어도 지역 목록을 묻지 않는 문장에는 켜질 수 있다(예 '여기서 받은 퀘스트 보상 뭐야', '스톰윈드에서 받는 퀘스트 선행이 뭐야').
+  꺼져 있어도 `also_here` 는 응답에 있고 안내 꼬리 `ZONE_QUEST_NOTICE` 만 없다. 신호는 넓히지 않는다(오탐이 늘면 다른 질문의 프롬프트가 길어진다).
+- `[관찰]` `locations.area_id` 에 인덱스가 없어 후보 조회(`json_each` 로 NPC 집합 비교)는 지역당 약 0.2초(중앙값)다. 인덱스는 DB 빌드 단계의 선택 사항이라 두지 않는다.
+
+### 39.6 시험
+`tools/wowf_ask/test_giver_elsewhere.py`: 합성 DB·합성 프로필(규칙, 필터, 연퀘 묶음, 한도와 사유, 12KB 예약, 포에버 꼬리, 항목 필드, 사전 조회 줄임), 실제 DB(읽기 전용: 그늘숲 사례, `limit` 30에서도 「실종된 사신」 유지, 다르나서스 꼬리, 지역 9곳 스윕, 스톰윈드 사전 조회 블록). 환경변수 `WOWF_FULL_SWEEP=1` 이면 스윕이 위치가 있는 모든 지역(90곳) x `limit` 8/15/30 x 프로필 유무 x 진영 2(1,080호출, 5분 안팎)로 늘어난다.
+스윕 기준(합성 프로필, 레벨 30): 옛 코드는 후보가 있는데 `also_here` 0건인 호출이 155건, 2건 미만이 161건, 12KB 응답에서 본문 목록이 반으로 잘린 호출이 8건이었다. 지금은 모두 0건이고 최대 응답은 12,286바이트다.
+
+## 40. 용어 '연퀘': 이어지는 퀘스트 묶음 (사용자 결정 2026-12-05, `fix/term-yeonque`)
+
+이어지는 퀘스트 묶음은 한글 은어 '연퀘'로 부릅니다.
+"연작", "체인퀘스트", "체인 퀘스트"는 사용자와 모델이 읽는 글에 쓰지 않습니다.
+코드 식별자(`chain_start`, `chain_length`, `next_quest`, `local_chain`, `local_quest_series`)와 영어 필드명은 그대로입니다.
+
+### 40.1 모델이 읽는 문구 `[관찰]`
+- 같은 시작 NPC에서 이어지는 묶음은 `local_zone_quests` 응답의 `chain_start`, `chain_length`(단계 수, `key_quests` 항목), `next_quest`, `more_steps_here`(`also_here` 항목), `series_steps_collapsed` 로 표현됩니다.
+- 저장소 전체에 "연작"이라는 낱말은 없습니다.
+- 모델이 읽는 한국어 문구는 아래 위치에서 '연퀘'를 씁니다.
+
+### 40.2 용어를 쓰는 위치 `[관찰]`
+| 위치 | 문구 |
+|---|---|
+| `local_zone_quests` 의 `ranking` | "연퀘 시작점(chain_start, 후속 있음) > 긴 연퀘(chain_length) > 레벨 근접" |
+| `local_zone_xp` 의 `progress_note` | "선행이 다른 지역에 있는 연퀘는 못 셌다" |
+| `local_chain` 지역 폴백 `note` | "큐레이션 연퀘가 아니라 DB 의 선행·후속 퀘스트 관계로 구성한 추정", "연퀘를 찾지 못했다"(0건) |
+| `local_chain` 오류 문장 | "큐레이션 연퀘 표가 없습니다", "그 이름의 큐레이션 연퀘가 없습니다" |
+| `local_chain` 의 `progress_basis_note`, `local_quest_series` 위키 연퀘 `use` | "연퀘 순서대로 정렬했다", "위키 연퀘를 따른다" |
+| 진행 사실 문장(`progress.py` `_chain`) | "연퀘: <이름> 완료 N/M, 현재 <단계>", "연퀘: <이름> 모두 완료 N/M, 다음 단계 없음" |
+| `QUEST_HARNESS` 2번 | "연퀘는 앞 퀘스트를 끝내야 다음이 열린다"(994자) |
+| `ZONE_QUEST_NOTICE`(지역 퀘스트 질문 꼬리) | 끝 문장 "이어지는 퀘스트 묶음은 '연퀘'라고 부른다."(220자, 시험 상한 220자) |
+
+`ranking` 이 `chain_start`, `chain_length` 이름을 함께 적어서 그늘숲 `local_zone_quests` 응답은 11,910바이트이고 12KB(12,288바이트) 안입니다.
+
+### 40.3 캐시와 예산 `[관찰]`
+- `TOOLS` 정의와 `SYSTEM_PROMPT` 는 용어 때문에 바꾸지 않습니다.
+  `TOOLS[:-5]` `7442b79b`, `TOOLS[:-2]` `8d06958b`, `TOOLS[:-1]` `59d70250`, `TOOLS` 전체 `296982fd`, 키 정렬 직렬화 29개 `33037393`, `SYSTEM_PROMPT` `62daab772287` 입니다.
+- `QUEST_HARNESS` 는 994자로 모듈 상한 1000자 안입니다.
+  범주 골든(`test_categories_golden.json`)은 그대로이고, 시험은 2번 문장의 '연퀘는'을 골든 기준 낱말로 되돌려 비교합니다.
+- `claude_runner.py` 의 시스템 프롬프트 문장(`LOCAL_PROMPT`, `CHAIN_PROMPT`, `WIKI_PROMPT` 등)과 `TOOLS` 설명문에는 "체인"이 있습니다.
+  바꾸면 접두 캐시가 달라지므로 용어 때문에 건드리지 않습니다.
+
+### 40.4 사용자 화면과 남은 곳 `[관찰]`
+- 진행 사실 문장은 `facts_from_tool_result`(`progress.py`)가 도구 결과 템플릿으로 만듭니다.
+  `service.py` 의 진행 추적이 이 문장을 슬롯 진행 레코드, 대시보드 진행 이벤트, 확인된 사실만으로 내는 최종 답(`FALLBACK_HEAD` 뒤 줄)에 싣습니다.
+  `claude_runner.py`, `memory.py`, `prefetch.py` 는 이 문장을 읽지 않아 접두(TOOLS, 시스템 프롬프트)에 들어가지 않고 사용자 화면에 보입니다.
+  폴백 최종 답이 스레드에 저장되면 다음 턴의 이전 답 요약으로만 들어갈 수 있습니다(재질문이면 숨김).
+- 사용자 화면에 노출되는 "체인"을 `git grep` 으로 전수 확인했습니다.
+  대시보드 정적 파일(`tools/wowf_ask/dashboard`)과 애드온 UI(`dev/WowfAsk`)에는 없습니다.
+  `dev/WowfAsk/UI/Drag.lua`, `tests/mock_wow.py` 의 "부모 체인"은 프레임 상속 설명 주석이고, `tests/run_tests.py` 의 한 줄은 진행 말풍선 폭 시험용 가짜 라벨이라 둡니다.
+- 식별자, 주석, 정규식(`categories.py` 의 신호 낱말), 질문 분류 이름, 평가 범주 이름 "인기 체인", 개발 문서(`docs/`, `README.md`, `docs/html/project-overview.html`)의 `chains`·`chain_steps` 표와 위키 chain 블록 이름은 기능 이름과 맞물려 있어 바꾸지 않습니다.
+- `wiki/guides/*.md`(침낭 3페이지, 별 관측, 은어 페이지, 차이 페이지)의 "퀘스트 체인", "체인"은 모델이 `wiki_search` 와 사전 조회로 읽습니다.
+  `local_chain` 단계 본문(`chain_steps` 의 설명)도 위키에서 오므로 바꾸려면 로컬 DB 를 다시 빌드해야 합니다.
+  제목과 태그의 "퀘스트 체인"은 `prefetch._GENERIC_TAGS` 와 검색이 쓰므로, 고친다면 본문만 고치고 태그에는 '연퀘'를 더하는 쪽이 안전합니다.
+- `ZONE_QUEST_NOTICE` 는 `zone_quest_signal` 이 켜질 때만 붙습니다(39.5).
+  꺼진 질문에서는 도구 결과 문구(`ranking`, `ALSO_HERE_NOTE`)가 용어를 이끕니다.
+- 모델이 쓰는 "시리즈"는 막지 않습니다(`series_note`, `other_series` 필드 이름 때문입니다).
+
+### 40.5 시험과 실제 모델 확인
+- `test_term_yeonque.py`(13건): 안내 꼬리와 하네스에 용어가 있고 금지어("연작", "체인퀘스트", "체인")가 없음, 합성 DB 와 그늘숲 실제 DB 의 `local_zone_quests`·`local_quest_series`·`local_quest`·`local_chain` 응답에 금지어가 없음, `local_chain` 지역 폴백 `note`(건수 있음, 0건)·오류 문장·`progress_basis_note` 에 금지어가 없음, `ranking` 문구, 응답 12KB 이내.
+  실제 DB 시험 3건(`RealDb`)은 `WOWF_REAL_DB` 나 `data/db/local.sqlite` 가 없으면 건너뜁니다.
+- 진행 사실 문장은 `test_progress.py` 가 "연퀘: …" 로 고정합니다.
+- 실제 모델 확인: 기본 답 모델 haiku, `bench/eval_run.py`, 채점 없음, 서비스 8777 미사용, 그늘숲 28레벨 얼라이언스 마법사, 진행 정보 없음, 사전 조회 켬.
+  지금 위치에서 할 퀘스트를 묻는 3문항을 한 번씩 돌린 답에서 "연작"은 0회, "연퀘"는 14회, "체인"은 1회입니다.
+  "체인" 1회는 별 관측 위키 본문을 읽은 질문에서 나왔습니다.
+  답 비용은 합계 $0.0264 입니다.
+  문항 수가 적어 효과 크기는 판단할 수 없습니다.
+
+## 41. 클라이언트 캐시(WDB) NPC 한국어 이름 `client_wdb` (사용자 결정 2026-12-05)
+
+퀘스트 시작·완료 NPC 의 한국어 이름이 원천 어디에도 없을 때 포에버 클라이언트의 캐시에서 이름을 학습해 채웁니다.
+정책은 `override_policy.json` 의 `ko_fill_client_wdb`(fill_only)입니다.
+사용자 결정(`docs/24` D2): 게임 클라이언트 캐시(`creaturecache.wdb`)를 읽는 방식은 개발 과정에서 학습 방식으로 씁니다.
+배포 후에는 유지할 수 없는 방식입니다.
+
+### 41.1 학습 도구와 배포 경계
+- WDB 파싱은 개발자 PC 에서 이름을 모으는 학습 도구입니다.
+- 배포 빌드와 최종 사용자 PC 는 게임 캐시를 읽지 않습니다.
+학습 결과는 개인용 로컬 빌드의 DB 에만 일반 행으로 들어가고, 공개 데이터 팩에는 넣지 않습니다(41.5).
+- 캐시를 읽는 경로는 `build --npc-names` 하나입니다.
+전체 `build`, `build --wago`, `build --foreverdb` 는 사이드카만 적용합니다(`client_wdb.apply`, `client_wdb.reset`).
+- 이 경계는 시험으로 고정합니다(`test_client_wdb.BuildPathTest`: 전체 build 에서 `harvest` 나 캐시 파서가 불리면 실패).
+- 유지하기 어려운 이유 `[관찰]`:
+  - 형식 의존: 레코드 배치에 공개 문서가 없어 관찰로 맞춘 것입니다.
+  클라이언트 패치로 배치가 바뀌면 읽기가 깨질 수 있습니다.
+  - 비워지는 원천: 캐시는 게임이 받은 NPC 만 담고 패치나 정리 때 비워집니다(2026-12-05 기준 132건).
+  - 개인 범위: 사용자 PC 의 게임이 본 것만 쌓이므로 다른 PC 에서 같은 결과를 만들 수 없습니다.
+- 그래서 형식 의존이 없는 게임 안 수집(`data/db/collected/quest_titles_ko.json` 방식)이 더 안전한 길입니다.
+WDB 학습은 그것이 없는 동안 개발자 PC 에서만 씁니다.
+
+### 41.2 원천과 형식 `[관찰]`
+- 파일: `<게임>/Cache/WDB/koKR/creaturecache.wdb`(기본 `C:\World of Warcraft\_forever_`, `--game-root` 나 `WOWF_GAME_ROOT` 로 바꿈).
+읽기만 합니다.
+- 머리말 24바이트(`WMOB`, 빌드, 로케일 `RKok`, 레코드 크기, 판) 뒤에 `(id u32, 길이 u32, 내용)` 레코드가 이어집니다.
+- 내용의 오프셋 4(0부터)가 이름 길이(NUL 포함)이고 오프셋 15부터 이름입니다.
+배치는 실제 캐시 132건으로 맞춘 것이고 공개 문서 근거는 없습니다 `[미검증]`.
+- 이 규칙에 맞지 않는 레코드는 추측하지 않고 건너뛰어 `invalid` 로 셉니다.
+머리말이 `WMOB` 가 아니거나 로케일이 koKR 이 아니면 실패합니다.
+- 이름은 포에버 클라이언트가 그 id 로 받은 값입니다 `[관찰]`.
+영어 이름은 캐시에 없어서 대조하지 않습니다.
+
+### 41.3 이름 정책
+판정 순서는 NFC 정규화, 공백 구분자 접기, 앞뒤 공백 제거, 길이 검사, 글자 판정입니다(`client_wdb.clean_name`).
+NFD 로 들어온 한글도 NFC 로 바꾼 뒤 판정합니다.
+
+| 경우 | 처리 |
+|---|---|
+| 공백 구분자(Zs: 일반 공백, NBSP, U+3000 등) | 일반 공백 하나로 접어서 씀 |
+| 유니코드 범주 C*(Cc 제어문자, C1 포함, Cf 폭 없는 공백·BOM·소프트 하이픈, Cs, Co, Cn) 또는 줄·문단 구분자(Zl U+2028, Zp U+2029)가 있음 | 버림(`invalid`) |
+| 앞뒤 공백을 뺀 뒤 빈 값이거나 100자 초과 | 버림(`invalid`) |
+| 한글이 하나도 없음(예: `Generic Hunter Pet`) | 버림(`no_hangul`). 번역이 없는 영어 원문은 name_ko 를 NULL 로 두는 11.2절 규칙과 같습니다 |
+| 한글과 한글 아닌 글자(L* 범주: 라틴, 전각 라틴, 키릴 등)가 섞임(예: `MK-II 로봇`) | 클라이언트가 보여 주는 값 그대로 씀(`mixed` 로 셈). 숫자와 기호는 섞임으로 세지 않습니다 |
+| 그 밖의 한글 이름(한글 자모 포함) | 씀 |
+
+사이드카를 읽을 때도 같은 정책을 적용합니다.
+
+### 41.4 사이드카와 적용
+- `build --npc-names`: 캐시를 읽어 `data/db/collected/npc_names_ko.json` 에 누적하고(새 id 추가, 이름이 바뀌면 최신 값) 곧바로 DB 에 적용합니다.
+네트워크를 쓰지 않습니다.
+- 사이드카 형식: `{"_meta": {"source": "client-wdb", "build", "harvested_at", "locale"}, "names": {"<npcID>": {"name", "build", "seen"}}}`.
+- 사이드카 키는 ASCII 숫자만 받고 정수로 정규화합니다(`"0221471"` 은 221471).
+같은 id 가 두 번 나오면 처음 것만 쓰고 `duplicate_ids` 로 셉니다.
+전각 숫자, 위 첨자 숫자, 음수 키와 11자리 이상 숫자 키는 버립니다(11자리 이상은 `long_keys` 로 셉니다).
+`build` 가 정수가 아니면 NULL 로 둡니다.
+- 캐시가 비워져도 사이드카의 이름은 남습니다.
+같은 사이드카로 다시 빌드하면 같은 결과가 나옵니다.
+- 오류: 캐시 머리말이 다르거나 사이드카가 JSON 이 아니면 `build --npc-names` 는 `오류: …` 한 줄과 종료 코드 2로 끝납니다.
+이때 사이드카와 DB 는 바뀌지 않습니다.
+배포 경로(전체 build, `--wago`, `--foreverdb`)는 깨진 사이드카(JSON 이 아님, `names` 가 객체가 아님)를 건너뛰고 로그에 남깁니다.
+이때와 사이드카 파일이 없을 때는 이전 실행이 채운 행을 채우기 전 값으로 되돌립니다.
+적용 중 입력 오류(`WdbError`, `sqlite3.Error`, `OSError`, `ValueError`)가 나도 build 는 멈추지 않고 `npc_names.error` 에 남긴 뒤 다음 단계로 갑니다(`build.apply_npc_names`).
+`TypeError`·`KeyError` 같은 프로그래밍 오류는 잡지 않아 트레이스백과 종료 코드 1로 드러납니다.
+표식과 경고 줄을 더하는 것보다 잡는 예외 목록만 좁히는 쪽이 고칠 곳이 적고, `strict` 인자 없이도 종료 코드로 드러나서 이쪽을 택했습니다.
+적용은 한 트랜잭션이라 어느 쪽이든 그 단계 전 상태로 남습니다.
+- 적용 순서는 wago 클라이언트 DB2 채움(`ko_fill_client_db2`)과 forever-db 채움 다음, `OV.apply_sync` 앞입니다.
+- 실제 우선순위:
+  1. QuestieDB l10n 과 wago 값은 그대로 둡니다.
+  다르면 `meta.client_wdb_report` 의 `disagree` 로만 셉니다.
+  2. 사이드카 이름이 빈 칸과 forever-db 로 채운 행을 채웁니다.
+  3. forever-db 값은 사이드카가 이름을 주지 않는 행에만 남습니다.
+- 그래서 게임에서 그 NPC 를 다시 보기 전까지는 사이드카 이름이 더 새로운 forever-db 값보다 우선합니다.
+- 다시 적용할 때는 이전 실행이 채운 행을 먼저 채우기 전 값으로 되돌린 뒤 다시 판단합니다(wago, forever-db 단계와 같은 방식).
+사이드카에서 지운 id 는 원래 값으로 돌아갑니다.
+- 채우기 전 값은 표 `client_wdb_prev(npc_id, name_ko, ko_source)` 와 `value_fills.source`(`… (이전 foreverdb@…: 값)`)에 남고, `meta.client_wdb_report` 의 `replaced_sample` 에도 남습니다.
+다시 실행해도 같은 기록이 유지됩니다.
+- 채운 행은 `ko_source='client-wdb@<캐시 빌드>'`, `value_fills(policy_id='ko_fill_client_wdb')`, `names_ko` 에도 반영합니다.
+- 실행 경로: `build --wago` 와 `build --foreverdb` 는 자기 채움 전에 `client_wdb.reset` 으로 사이드카 채움을 되돌리고, 자기 채움 뒤에 다시 적용합니다.
+그래서 세 경로의 NPC 이름 결과가 전체 build 와 같습니다 `[관찰]`(2026-12-05: 전체 build, `--foreverdb`, `--wago`, `--npc-names` 를 차례로 돌려 `npcs(id, name_ko, ko_source)` 와 `value_fills` 해시가 같음).
+
+### 41.5 공개 데이터 팩에서 거를 것
+공개 데이터 팩(`docs/33` R3)은 `docs/25` 6절에 따라 사용자 PC 의 학습·수집값을 넣지 않으므로 아래를 걸러야 합니다.
+지금 생성기에는 거르는 단계가 없습니다.
+- `npcs` 에서 `ko_source LIKE 'client-wdb@%'` 인 행의 `name_ko`, `ko_source`(`client_wdb_prev` 의 값으로 되돌리거나 NULL).
+- `names_ko` 에서 같은 NPC id 의 `name_ko`.
+- `value_fills` 에서 `policy_id='ko_fill_client_wdb'` 인 행.
+- 표 `client_wdb_prev` 와 `meta.client_wdb_report`.
+- 애드온 데이터 `dev/WowfAskData*/Data_*.lua`(`build.addon_rows_db` 가 `npcs`, `names_ko` 에서 만듦).
+- 퀘스트 제목 사이드카(`quest_titles_ko` 표와 그 값으로 바뀐 `quests.name_ko`, `names_ko`)도 같은 이유로 거릅니다.
+
+### 41.6 현재 데이터 `[관찰]` (2026-12-05, 메인 DB 복사본에 적용)
+| 항목 | 값 |
+|---|---|
+| 캐시 레코드 / 규칙 불일치 / 한글 없음 | 132 / 0 / 1(165189 `Generic Hunter Pet`) |
+| 채운 NPC 행 / 새로 채운 행 / forever-db 값을 바꾼 행 | 19 / 6 / 1 |
+| QuestieDB l10n 값과 다름(덮어쓰지 않음) | 2 |
+| `npcs.name_ko` NULL | 4,872 → 4,866 |
+| 퀘스트 시작·완료 NPC 의 빈 한국어 이름 | 29 → 28 |
+
+- 예: 221471 Field Captain Palandar → 야전 지휘관 팔란다르(그늘숲 임무 I~XVIII 81730~81747 의 시작·완료 NPC).
+- forever-db 값을 바꾼 행: 264850(영어 `Unknown`) 무엇인가 → 매.
+교차 검증 `foreverdb_npc_name_ko` 경고가 이 1건만큼 늘어납니다.
+
+### 41.7 포에버 차이 메모 후보(`forever_note`, DB 는 바꾸지 않음)
+클래식 번역(QuestieDB l10n)과 포에버 클라이언트 캐시가 다른 NPC 입니다.
+위키의 포에버 차이 메모(35절) 후보로 남깁니다.
+
+| NPC | 영어(DB) | DB(QuestieDB l10n) | 포에버 클라이언트 캐시 | 메모 |
+|---|---|---|---|---|
+| 1860 | Voidwalker | 보이드워커 | 공허방랑자 | 같은 대상의 번역어가 다릅니다 `[관찰]` |
+| 7559 | Spotted Rabbit | 점박이토끼 | 북극 토끼 | 포에버에서 같은 id 가 다른 NPC 일 수 있습니다(25절의 wago `Creature` 영어도 Arctic Hare) `[미검증]` |
+
+### 41.8 회귀 지표
+- `python -X utf8 tools/wowf_db/name_coverage.py` 의 `quest_npc` 줄이 퀘스트 시작·완료 NPC 의 채움률과 빈 id 목록(`--json` 의 `missing_ids`)입니다.
+- 캐시가 없는 PC 에서도 빌드가 돌아야 하므로 `check` 에 기준값을 두지 않습니다.
+이 지표를 빌드 전후로 비교합니다.
+
+### 41.9 시험
+`tools/wowf_db/test_client_wdb.py`:
+- 합성 캐시: 이름 추출, 머리말 오류, 길이 불일치, 이름 정책(C*, 한글 없음, 섞인 이름).
+- 사이드카: 누적(캐시가 비워져도 유지), 채움 규칙(빈 칸, forever-db 승격, l10n 과 wago 보존, 다름 집계), 다시 실행해도 같은 결과와 이전 값 기록, 지운 id 의 원래 값 복원과 `npcs`·`value_fills` 일치, `reset`.
+- 경로: 전체 build 가 캐시를 읽지 않음, `--npc-names` 만 읽음, CLI 오류가 짧은 메시지와 종료 코드 2이고 사이드카와 DB 가 그대로임, 깨진 사이드카나 적용 중 입력 오류에도 이후 단계가 돎, `--wago`·`--foreverdb` 가 reset → 자기 채움 → 사이드카 적용 순서임.
+- 사이드카: 키 정규화(앞 0, 전각·위 첨자 숫자, 중복 id, 11자리 이상 숫자 키), 적용 중 프로그래밍 오류의 롤백과 전파, `names` 가 객체가 아님, 파일이 없을 때 이전 채움 되돌림.
+- 실제 캐시(`RealCacheTest`): 캐시(`WOWF_WDB_CACHE` 또는 게임 폴더)와 실제 DB(`WOWF_REAL_DB` 또는 `data/db/local.sqlite`)가 있을 때만 돕니다.
+읽기 전용으로 캐시 이름과 DB 한국어 이름이 95% 이상 같은지 봅니다.
+이 단계가 채운 행(`client-wdb@…`)은 채우기 전 값(`client_wdb_prev`)과 비교합니다.
+
+### 41.10 한계 `[미검증]`
+- 퀘스트 시작·완료 NPC 의 빈 이름 28개는 개발자가 게임에서 그 NPC 를 본 뒤 `build --npc-names` 를 다시 돌려야 채워집니다.
+- 오브젝트 캐시(`gameobjectcache.wdb`)와 퀘스트 캐시(`questcache.wdb`)는 형식을 확인하지 않아 읽지 않습니다.
+- `client_wdb_prev` 에 남은 forever-db 값은 채운 시점의 판입니다.
+`build --foreverdb` 나 전체 build 가 forever-db 값을 다시 판단합니다.
+
+## 42. 퀘스트 경험치 예상: `local_quest` 응답의 `xp_estimate` (사용자 요청 2026-12-05 4K75N8-002, `feat/quest-xp-estimate`)
+
+질문 예: "숲 속의 늑대인간은 어디서 하고 어떤 보상과 몹이 있나요?", "이 퀘스트 하면 레벨업 할 수 있어?".
+퀘스트 하나의 보상 경험치와 목표 몹 처치 경험치를 더해, 현재 경험치 기준으로 레벨 진행률과 레벨업 여부를 답에 싣습니다.
+계산은 `tools/wowf_ask/xp_estimate.py`(순수 함수)가 하고, 모델은 응답의 `summary` 문장을 인용합니다.
+
+### 42.1 붙는 조건
+- `local_quest` 응답에서 `forever_note*` 를 제외하면 맨 끝에 붙습니다.
+  포에버 메모(`forever_note`, `forever_note_use`)가 있는 응답은 그 뒤에 메모가 옵니다(예: 395, 396, 96996).
+- 앞 필드의 순서와 바이트는 그대로입니다.
+- 서버가 플레이어 레벨(`--level`)을 알 때만 붙습니다.
+- 퀘스트가 완료, 추정 완료, 건너뛴 브레드크럼이면 붙지 않습니다.
+- 보상 경험치(`quest_xp`)도 처치 목표도 없으면 붙지 않습니다.
+- 플레이어 레벨이 60 이상이면 붙지 않습니다(응답 불변).
+  60은 클래식 최대 레벨이고, 포에버 최대 레벨은 확인하지 못했습니다 `[미검증]`.
+- 계산 중 예외가 나면 키를 빼고 퀘스트 응답은 그대로 냅니다(표준 오류에 한 줄 기록).
+- 사전 조회 블록에는 `summary`, `basis`, `use` 만 싣습니다.
+  도구를 직접 부르면 구조 필드까지 받습니다.
+
+### 42.2 처치 목표
+- 대상은 `quest_objective_npcs` 의 `creature`·`killcredit` 행과 `item_drop` 행(아이템마다 하나로 묶음)이고, 최대 3개입니다.
+- 이름에 `Credit`, `[DNT]`, `Marker` 가 든 NPC 는 서버 내부 표식이라 처치 대상에서 뺍니다.
+- 대화·이야기 듣기·호위 대상은 처치 대상에서 뺍니다.
+  판정은 목표 문장으로 합니다.
+  1. 그 NPC 이름이 든 문장(이름이 든 문장이 없으면 목표 문장 전체)에 처치 동사가 있으면 처치 대상입니다.
+     처치 동사는 처치, 해치우, 죽이, 물리치·물리친, 쓰러뜨·쓰러트, 격퇴, 퇴치, 처단, 암살, 싸워 이기기, 제압, 전면전, '죽음을', 'N마리' 등입니다.
+  2. 없을 때, 이름이 든 문장에 대화·보고·호위 낱말(대화, 돌아가, 말을 걸, 이야기, 만나, 보고하, 보호, 기다 등)이 있으면 처치 대상이 아닙니다.
+  3. 그 밖에는 목표 문장 전체에 처치 동사가 있으면 처치 대상입니다.
+     예: 4701 은 이름(할리콘)이 든 문장에 동사가 없고, 앞 문장 "근원을 파괴해야"로 처치 대상이 됩니다.
+  4. 목표 문장이 없으면 판단하지 못하므로 처치 대상으로 둡니다.
+- `npcs.friendly_to` 로는 거를 수 없습니다(적대 몹도 값이 있습니다).
+- 처치 수의 출처 순서는 다음과 같습니다.
+  1. 진행 중이면 프로필 목표 진행(`obj`, "2/6 …")의 남은 수입니다(`count_src: progress`).
+     이미 채운 목표는 "처치 목표는 이미 채움"으로 씁니다.
+  2. 목표 문장의 "이름 N마리 / N개"입니다(`objectives`).
+     처치 대상이 하나이고 문장에 'N마리'가 하나뿐이면 이름 표기가 달라도 그 수를 씁니다.
+  3. 아이템 목표는 필요(남은) 개수를 떨구는 NPC 들의 forever-db 평균 드롭 확률로 나눈 값입니다(`drop_rate`, 추정).
+  4. 모두 없으면 `count: null` 이고 1마리 경험치만 냅니다.
+     이때 처치 합계는 하한이라 `kill_xp_partial: true` 입니다.
+- 몹 레벨이 100을 넘거나(원천 자리값 9999) 범위가 뒤집혀 있으면 레벨을 모르는 것으로 보고 계산하지 않습니다(`level_unknown`).
+- 엘리트: `npcs.rank` 1(정예), 2(희귀 정예), 3(우두머리)은 처치 경험치 2배입니다.
+  0(일반), 4(희귀), NULL 은 1배입니다.
+  클래식 서버의 IsElite 규칙(일반·희귀만 제외)을 따른 것입니다 `[미검증]`.
+
+### 42.3 레벨 진행률과 레벨업 판정
+- 진행률과 레벨업 판정은 게임이 보낸 현재 경험치와 필요 경험치(`xpc`, `xpm`)가 있을 때만 냅니다.
+  없으면 보상·처치 경험치와 "레벨 N 필요 경험치의 X%"(클래식 표 값)까지만 내고 `player_xp_known: false` 입니다.
+- 처치 경험치는 몹 레벨 범위 때문에 [최소, 최대] 범위입니다.
+  범위의 최솟값으로도 넘으면 `levelup: expected`, 최댓값으로만 넘으면 `borderline`, 아니면 `no` 입니다.
+- 퀘스트 보상만으로 넘으면 `levelup_by_quest` 이고, 문구에 "처치 경험치는 더하지 않은 값"이라고 밝힙니다.
+- 반올림하면 100.0% 인데 아직 모자라면 `almost_levelup: true` 와 "레벨업 직전(약 N 부족)"으로 씁니다.
+  31절 `local_zone_xp` 와 같은 정책입니다.
+- 처치 수나 레벨을 모르는 목표가 섞인 `no` 판정에는 "그 목표의 경험치는 빠져 있어 실제로는 더 오를 수 있다"를 덧붙입니다.
+- `to_level` 은 지금 레벨업까지 남은 경험치, 같은 보상 규모 퀘스트 수(`quests_like_this`), 첫 처치 대상의 처치 수(`kills_of_main`, 레벨을 아는 대상만)입니다.
+- 다음 단계(`next_step`)는 `quests.next_quest` 의 보상 경험치(캐릭터 레벨 감쇠 적용)입니다.
+  이 퀘스트로 레벨업하지 않으면 '지금 경험치 + 이 퀘스트의 보상과 처치(범위의 낮은 값) + 다음 단계 보상'으로 레벨업 여부나 진행률을 냅니다.
+  다음 단계의 처치 경험치는 더하지 않습니다.
+- 휴식 경험치: 계산 함수는 `rested` 를 받아 처치 경험치에만 더합니다.
+  서비스는 아직 휴식 경험치를 보내지 않으므로, 응답은 "휴식 경험치는 반영하지 않았다(휴식 상태면 처치 경험치가 최대 2배)"라고 밝힙니다.
+
+### 42.4 근거
+| 항목 | 근거 | 구분 |
+|---|---|---|
+| 퀘스트 보상과 레벨 감쇠 | `quest_xp`(31절)와 Questie 포에버 분기 `zone_xp.scaled_xp` | `[관찰 코드 읽음]`, 게임 지급량 일치는 `[미검증]` |
+| 레벨 28 필요 경험치 41,400 | 이 PC 의 게임 상태 `UnitXPMax` 와 클래식 표가 같음 | `[관찰]` |
+| 그 밖의 레벨별 필요 경험치(`LEVEL_XP`) | 클래식 표, 외부 지식 | `[미검증]` |
+| 몹 처치 경험치 | 클래식 서버 공식: 같은 레벨 레벨×5+45, 몹이 높으면 레벨당 +5%(+4레벨까지), 낮으면 ×(ZD−레벨차)/ZD, 회색 레벨 이하 0, 엘리트 2배 | `[미검증]` |
+| 포에버 처치 경험치 배율, 최대 레벨 | 확인하지 못함 | `[미검증]` |
+| 휴식 경험치 규칙 | 처치 경험치에만, 남은 휴식량 상한 | `[미검증]` |
+
+### 42.5 캐시와 크기
+- `lm.TOOLS` 정의, `claude_runner.SYSTEM_PROMPT`, 하네스 꼬리는 바뀌지 않습니다.
+  응답 필드만 늘었습니다.
+- 측정(2026-12-05, 작업 폴더 DB, forever-db 2026.12.03.70): 퀘스트 6,361개를 레벨 없음·28·60으로 19,083회 호출했습니다.
+  레벨 없음과 60 응답은 main 코드와 바이트가 같습니다.
+  `xp_estimate` 가 붙은 응답도 그 키를 빼면 main 과 같습니다.
+  가장 큰 응답은 7,365B 이고 `xp_estimate` 단독 최대는 2,106B 입니다(12KB 한도).
+- 사전 조회기는 서비스의 `--xp-cur`, `--xp-max` 를 그대로 받아 도구 직접 호출과 같은 값을 냅니다.
+
+### 42.6 한계
+- 파티 분배, 경험치 버프(침낭, 축제 등), 휴식 경험치는 반영하지 않습니다.
+- 목표 문장 형식이 다르면(예: "각각 10마리씩") 처치 수를 모릅니다.
+- 처치 판정은 문장의 낱말로 합니다.
+  한 문장에 대화와 처치가 섞이면 처치 대상으로 남고, 처치 동사가 목록에 없으면 빠집니다.
+  NPC 이름이 든 문장에 대화 낱말이 있고 처치 동사는 다른 문장에 있으면 처치 대상에서 빠집니다(434, 5721 `[관찰]`).
+- 드롭 확률로 낸 처치 수는 평균값이라 실제 처치 수와 차이가 큽니다.
+- 지역 질문 순위(`local_zone_xp`)에는 처치 경험치가 들어가지 않습니다(`docs/13` 후속).

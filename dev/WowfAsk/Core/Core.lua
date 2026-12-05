@@ -3,7 +3,7 @@
 WowfAsk = WowfAsk or {}
 local A = WowfAsk
 
-A.VERSION = "1"
+A.VERSION = "0.0.1"
 A.SLOT_COUNT = 256   -- 계약 18.1: 슬롯 풀 256 (WowfAskSlot001..256)
 -- 슬롯 윈도우 (한 곳에서 관리): 백엔드가 응답을 쓰는 칸 수. 애드온은 크기를 가정하지 않고(empty/다른 qid 면 다음 칸)
 -- 다음 질의는 "읽은 가장 큰 슬롯 + 1" 부터 시작한다(잔여 칸 재사용). 상수는 문서·테스트 기준값.
@@ -251,6 +251,7 @@ A.Z = {
   float    = { strata = "DIALOG", level = 40 },            -- '↓ 새 답변' (대화 영역 위에 뜸)
   alert    = { strata = "DIALOG", level = 42 },            -- 슬롯 소진 복구 버튼
   grip     = { strata = "DIALOG", level = 44 },            -- 크기 조절 손잡이
+  picker   = { strata = "DIALOG", level = 46 },            -- 퀘스트 고르기: 바깥 클릭 받이(+0), 목록 팝업(+1), 목록 항목(+2)
   header   = { strata = "DIALOG", level = 50 },            -- 제목 줄(+0), 설정/투명 모드/X(+1)
   modal    = { strata = "FULLSCREEN_DIALOG", level = 10 }, -- 설정 창 가림막 (헤더 아래 창 전체, 마우스·휠 흡수)
   overlay  = { strata = "FULLSCREEN_DIALOG", level = 20 }, -- 설정 창(기억 탭 포함, +0)과 그 자식(+1~)

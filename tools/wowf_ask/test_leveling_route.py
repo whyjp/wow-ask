@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import sys
 import unittest
@@ -249,8 +250,9 @@ class TravelNetwork(unittest.TestCase):
 
 
 def _real_db() -> Path | None:
-    for p in (HERE.parents[1] / "data" / "db" / "local.sqlite",
-              Path(r"C:\Users\cxx\orca\projects\wow-f\data\db\local.sqlite")):
+    """저장소의 data/db/local.sqlite. 워크트리처럼 data/ 가 없는 곳에서는 환경 변수 WOWF_LOCAL_DB 로 경로를 준다."""
+    env = os.environ.get("WOWF_LOCAL_DB")
+    for p in ((Path(env),) if env else ()) + (HERE.parents[1] / "data" / "db" / "local.sqlite",):
         if p.is_file():
             return p
     return None

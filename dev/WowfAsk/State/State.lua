@@ -107,43 +107,63 @@ local function objectives(qid)
   return A.Utf8Truncate(table.concat(parts, "; "), 120)
 end
 
-cat("quests", "진행 중 퀘스트", 1, function()
+-- 퀘스트 일지 읽기(상태 수집 quests 와 UI/QuestPicker.lua 가 함께 쓴다): 레코드 { id, lv, done, zone, title, obj }, 일지를 읽을 수 없으면 nil.
+-- 둘째 반환값 collapsed: 접힌 지역 헤더가 있으면 true(클래식 계열은 접힌 헤더 아래 퀘스트를 열거하지 않을 수 있다 [미검증]). 일지 상태를 바꾸는 호출(ExpandQuestHeader 등)은 쓰지 않는다.
+-- zone 은 일지의 지역 헤더 이름. withObj=false 면 퀘스트마다 목표 문구(obj)를 읽는 호출을 하지 않는다(obj = "").
+local function readQuestLog(withObj)
   local n = int(ret1(A.CallP("C_QuestLog.GetNumQuestLogEntries"))) or int(ret1(A.CallG("GetNumQuestLogEntries")))
   if not n then return nil end
-  local out, zone = {}, ""
+  local out, zone, collapsed = {}, "", false
   if fexists("C_QuestLog.GetInfo") then
     for i = 1, math.min(n, 200) do
       A.StateYield()
       local ok, info = A.CallP("C_QuestLog.GetInfo", i)
       if ok and type(info) == "table" then
         local title = str(A.Field(info, "title"))
-        if A.Field(info, "isHeader") == true then zone = title or ""
+        if A.Field(info, "isHeader") == true then
+          zone = title or ""
+          if A.Field(info, "isCollapsed") == true then collapsed = true end
         elseif title then
           local id = int(A.Field(info, "questID")) or 0
           local done = A.Field(info, "isComplete")
           out[#out+1] = { id, int(A.Field(info, "level")) or 0, (done == true or done == 1) and 1 or 0, zone, title,
-                          id > 0 and objectives(id) or "" }
+                          (withObj and id > 0) and objectives(id) or "" }
         end
       end
     end
   elseif A.G("GetQuestLogTitle") then
     for i = 1, math.min(n, 200) do
       A.StateYield()
-      local ok, title, level, _, isHeader, _, isComplete, _, questID = A.CallG("GetQuestLogTitle", i)
+      local ok, title, level, _, isHeader, isCollapsedHeader, isComplete, _, questID = A.CallG("GetQuestLogTitle", i)
       if ok and str(title) then
-        if isHeader == true or isHeader == 1 then zone = title
+        if isHeader == true or isHeader == 1 then
+          zone = title
+          if isCollapsedHeader == true or isCollapsedHeader == 1 then collapsed = true end
         else
           local id = int(questID) or 0
           out[#out+1] = { id, int(level) or 0, (isComplete == true or isComplete == 1) and 1 or 0, zone, title,
-                          id > 0 and objectives(id) or "" }
+                          (withObj and id > 0) and objectives(id) or "" }
         end
       end
     end
   else
     return nil
   end
-  return out
-end)
+  return out, collapsed
+end
+
+cat("quests", "진행 중 퀘스트", 1, function() local recs = readQuestLog(true); return recs end)
+
+-- UI 클릭에서 부른다: 상태 수집 코루틴이 아닌 곳이므로 중간에 양보(A.StateYield)하지 않도록 플래그를 잠시 내린다.
+function A.QuestLogRecords()
+  local inCo = A.stateInCo
+  A.stateInCo = false
+  local ok, res, collapsed = pcall(readQuestLog, false)
+  A.stateInCo = inCo
+  if ok then return res, collapsed end
+  A.ReportError(res)
+  return nil
+end
 
 -- quest_pois: 로그 퀘스트별 게임이 아는 다음 목표 위치 questID,mapID,x,y,text
 -- C_QuestLog.GetNextWaypoint(questID) -> mapID, x, y. x,y 가 둘 다 0~1 이면 비율로 보고 ×100, 이미 0~100 이면 그대로.

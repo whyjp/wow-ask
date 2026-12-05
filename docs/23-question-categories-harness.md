@@ -21,6 +21,31 @@
 `available=true` 지금 받을 수 있음, `false` 불가(이미 완료, 진행 중, 선행 미완료), `null` 진행 정보가 없어 모름. 완료 가능(`in_log_complete`)은 완료가 아니다.
 선행 미완료 퀘스트는 목록 맨 뒤로 가고, 이미 완료한 퀘스트는 목록에서 빠지며 건수(`already_done_excluded`)만 준다. 시험 `test_quest_gate.py`.
 
+### 1.1 완료 기록에 없는 지난 퀘스트와 건너뛴 소개 퀘스트 (2026-12-05)
+`[관찰]` 그늘숲 은둔자(165)는 완료·진행 목록에 없는데 165를 선행으로 둔 후손(148, 149, 154, 156~159)은 완료 목록에 있었다. `gate` 가 완료 목록의 직접 일치만 봐서
+"지금 받을 수 있음"으로 나갔다. 외부 근거(조사 결과)로는 165가 148의 건너뛸 수 있는 소개 퀘스트(브레드크럼)라 완료한 것이 아니라 건너뛴 것일 수 있다 `[미검증: 포에버 클라이언트 확인 전]`.
+- 추정 규칙(`LocalServer._implied_done`, `_player_progress()["implied"]` = `{조상 id: 근거 퀘스트 id}`): 후손이 완료됐거나 진행 중이면 그 선행은 받을 수 없는 지난 퀘스트로 본다.
+  `preQuestGroup`(전부 필요)은 모두, `preQuestSingle`(하나만 필요)은 후보가 하나뿐일 때만 따라간다. 반복 퀘스트는 추정하지 않는다. 완료 목록(`quests_done`)이 없으면 추정하지 않는다.
+  출력은 `gate.state="implied_done"`, `basis="implied"`, `implied_by`, `note`("완료했다고 단정하지 않는다"). 기록으로 확인된 완료는 `basis="record"`.
+- 브레드크럼(`quests.breadcrumb_for`, `quests.breadcrumbs` 열이 있을 때만): 목적 퀘스트(또는 그 후손)가 완료·진행 중이면 `gate.state=reason="skipped_breadcrumb"`, `basis="breadcrumb"`,
+  `breadcrumb_for`, 완료가 아니라는 `note`. 목적 퀘스트의 선행 검사에서 브레드크럼은 건너뛸 수 있어 빠지고(`requires_*` 항목에 `optional_breadcrumb`), 완료 추정의 선행으로도 따라가지 않는다.
+  현재 로컬 DB 에는 이 열이 없다(Questie 고전 보정 파일이 빌더 원천 목록에 없다). 열이 생기면 코드는 그대로 쓴다.
+- `local_zone_quests`: 추정으로 뺀 퀘스트는 `already_done_excluded` 에 들고 그중 추정 건수를 `already_done_implied`(+`already_done_note`)로 준다. 건너뛴 소개 퀘스트는
+  `already_done_excluded` 에 넣지 않고 `skipped_breadcrumb_excluded` 로 따로 센다. 목록이 `limit`·12KB 한도로 잘리면 `not_shown`(못 실은 수)을 준다(`total_quests` 는 전체 수).
+- `local_zone_xp`, `local_level_route` 는 추정 완료와 건너뛴 소개 퀘스트를 더 할 일이 아닌 것으로 본다(`LocalServer._done_ids`). `local_quest_series` 의 `implied_done` 은
+  하나만 끝내면 되는 선행 후보가 둘 이상이면 따라가지 않는다. 시험 `tools/wowf_ask/test_implied_done.py`.
+
+### 1.2 받는 곳과 하는 곳이 다른 퀘스트 (2026-12-05, `fix/quest-giver-elsewhere`)
+`[관찰]` 「실종된 사신」은 분류 지역(`zone_id`)이 스톰윈드라 `key_quests` 의 그늘숲 목록에는 없지만 1243~1245 단계의 시작·완료 NPC(순찰대원 바커스)는 그늘숲에 있다.
+`local_zone_quests` 의 `key_quests` 는 그대로 두고, 시작·완료·목표 NPC가 이 지역에 있는 다른 지역 퀘스트를 `also_here` 에 따로 싣는다(규칙과 필드는 `docs/14` 39절).
+- 일지에 있는 퀘스트가 맨 위이고 `progress`(남은 목표)가 붙는다. 같은 연퀘의 이어진 단계는 지금 단계만 싣는다(`more_steps_here`). `limit` 가 커도 `also_here` 는 12KB 안에서 최소 2~3건을 먼저 확보한다.
+  한 번에 최대 6건이라 더 있으면 `total`, `not_shown`, `not_shown_reason`(`limit`, `cap`, `size`)으로 알린다.
+- 하네스: 지역 퀘스트 질문('그늘숲에서 할 퀘스트', '이 지역 퀘스트', '지금 위치에서 할 퀘스트')에만 조건부 꼬리 `ZONE_QUEST_NOTICE`(195자)가 붙는다.
+  신호는 `zone_quest_signal`(퀘스트 범주이고 `<지명|여기|이 지역|지금 위치>에서 할/받을 … 퀘` 또는 `이 지역|여기|근처 … 퀘`). 평가 세트 156문항에서 켜지는 문항은 0개다.
+  `QUEST_HARNESS` 본문, 기본 시스템 프롬프트 상수, `TOOLS` 정의는 그대로다(`TOOLS` 해시 접두 `7442b79b…`, `8d06958b…`, `59d70250…`, `296982fd…`). 응답 필드와 키 순서는 도구 정의 해시에 영향이 없다.
+- 이름으로 묻는 질문(`local_search`, 이름 해석)과 `local_quest`, `local_npc`, `local_chain` 은 지역 분류와 무관하게 퀘스트를 찾는다. 지역을 기준으로 퀘스트를 고르는 도구는 `local_zone_quests` 뿐이다.
+- 시험 `tools/wowf_ask/test_giver_elsewhere.py`.
+
 ## 2. 참조 토큰 중복 정리
 `lines_clean.dedupe_refs`가 바로 이어 반복된 같은 토큰과 `토큰 (같은 토큰, 레벨 N)`을 하나로 줄인다. 서로 다른 토큰이나 뜻이 다른 괄호는 건드리지 않는다.
 `claude_runner.clamp_lines`가 모든 답 줄에 적용한다.
@@ -51,6 +76,12 @@
 - 데이터 공백: 퀘스트별 경험치는 wago `QuestXP`(레벨×난이도 표, 퀘스트별 난이도 열이 클라이언트 DB2에 없음)로는 못 구하지만 QuestieDB `QuestXP` 파일(퀘스트 ID별 값)로 채웠고 `local_zone_xp` 가 합산한다(`docs/14` 31절, 이 도구 `local_level_route` 는 여전히 합산하지 않는다), 반복·정예·상호 배타 퀘스트를 거르지 못함
   (`questFlags` 미적재. 상호 배타는 `exclusive_to`로 적재, `docs/14` 28절), 지역 인접 정보 없음. 비행 경로와 배·비행선·포털은 빌드의 이동망 단계(`travel.py`, `docs/14` 23절)가 만드는 `taxi_nodes`, `taxi_paths`, `travel_links`를 쓴다
   (노드 지역은 이름 접미사 휴리스틱). 평가 문항: `tools/wowf_ask/bench/eval_capability_route.json`(RT-001~007).
+
+### 3.2 능력치 질문은 장비 범주 (2026-12-05, `fix/int-stat-misread`)
+- '지능 1포인트 차이는 스킬 데미지에 어떤 영향', '민첩 1점', '정신력이 중요해?', '지능 1포인트당 마나는?' 같은 질문은 아이템 능력치 질문이다. '포인트'·'점' 뒤에는 조사(은 는 이 가 당 의 에 로 도 만 를 을 과 와 마다 씩 …)가 붙어도 되고, 그 밖의 한글이 이어지면('포인트제') 다른 낱말이라 지우지 않는다. '한·두·세·네·몇 포인트'도 같다. '포인트'는 성장(특성 포인트) 낱말(3점)이라 능력치 포인트 표현을 지우지 않으면 성장으로 분류되고 특성 사전 조회(`local_talent`)가 붙는다 `[관찰: 사용자 질의 D5DP5Y 두 건, 범주 growth 와 growth+gear split]`.
+- `categories.score` 는 성장 낱말을 센 글에서 '능력치 + (숫자) + 포인트|점' 표현을 지우고(`stat_effects.strip_stat_points`), 능력치 낱말이 효과 낱말(영향, 효과, 차이 …)이나 포인트와 함께 있으면 장비 +3을 준다. 성장 점수가 2 이하면(스킬·주문 낱말만) 성장을 뺀다(같은 질문의 다른 절에 능력치 낱말이 있어도 마찬가지, 절마다 갈라 `split` 이 되지 않게). `특성`·`트리` 낱말이 있으면 성장이 남는다. `tool_intents` 의 `talent` 의도도 같은 지움 규칙을 쓴다.
+- 조건부 꼬리(`STAT_NOTICE`, 범주 하네스 뒤): 능력치는 특성 포인트가 아니라고 하고, 효과는 `local_list(kind=gear, stat)` 의 `stat_effect` 로 답하며 없는 수치는 확인하지 못했다고 쓰게 한다. '기능 N포인트' 오타(같은 질문에 효과, 영향, 마나, 치명, 주문, 데미지, 피해, 스킬, 공격력, 치유, 스탯, 능력치 중 하나가 있을 때만 고친다. '새로운 기능 2포인트 업데이트' 같은 기능(feature) 문장은 그대로)가 있으면 지능으로 읽었다고 첫 문장에서 밝히게 하는 문장이 더 붙는다(`STAT_TYPO_NOTICE`). 기본 프롬프트·도구 정의는 안 바뀐다. 데이터는 `docs/14` 38절, 스레드 메모리 쪽은 `docs/19` 5.9.
+- 시험: `test_int_stat.ClassifyTest`, `PrefetchTest`.
 
 ## 4. 좌표는 본문에 쓰지 않는다 (사용자 결정 2026-12-03)
 - 프롬프트: 답 문장에 좌표 숫자(x, y)와 지도 ID를 직접 쓰지 않고 `{m:지역@x,y}`, `{g:ID}`, `{q:ID}` 토큰에 담는다.

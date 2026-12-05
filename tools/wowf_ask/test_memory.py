@@ -453,6 +453,41 @@ class OnLinesTest(unittest.TestCase):
         self.assertEqual(d["timing"]["lines_ms"], 5)
         self.assertEqual(self.e.svc._early, {})
 
+    QUEST_BODY = json.dumps({
+        "source": "QuestieDB@e185058", "kind": "quest", "id": 396, "name_ko": "국왕 알현", "name_en": "An Audience with the King",
+        "level": 31, "min_level": 16,
+        "starters": [{"kind": "npc", "id": 1646, "name_ko": "바로스 알렉스턴", "name_en": "Baros Alexston",
+                      "loc": [{"ui_map_id": 1453, "x": 57.74, "y": 47.86}]}],
+        "enders": [{"kind": "npc", "id": 1749, "name_ko": "여군주 카트라나 프레스톨", "name_en": "Lady Katrana Prestor",
+                    "loc": [{"ui_map_id": 1453, "x": 80.1, "y": 38.17}]}],
+        "reward_items": [{"kind": "item", "id": 2933, "name_ko": "린의 인장", "name_en": "Seal of Wrynn"}]}, ensure_ascii=False)
+    TOKEN_LINES = ["[받는 곳] 시작 NPC는 {g:1646}이고, 같은 퀘스트를 끝내는 NPC는 {g:1749}입니다.",
+                   "[주의] 완료 NPC는 {g:1749} 한 명뿐이고, 국왕이 아니라 여군주 카트라나 프레스톨에게 전달합니다. 보상은 {i:2933}입니다."]
+
+    def test_early_keeps_tokens_from_tool_results(self):
+        """게임은 먼저 쓴 답만 보여 준다(finish 뒤 슬롯 재기록은 무시). 도구 결과에서 확인된 NPC·아이템 ID 토큰이
+        먼저 쓴 답에서 지워지면 '시작 NPC는이고'처럼 이름이 빈다: 먼저 쓴 답도 최종 답과 같은 토큰과 refs 를 가져야 한다."""
+        seen = self.seen
+
+        def ask_fn(q, on_event=None, on_lines=None, **_kw):
+            on_event({"type": "tool_use", "id": "t1", "name": "mcp__wowlocal__local_quest", "input": "x"})
+            on_event({"type": "tool_result", "id": "t1", "name": "mcp__wowlocal__local_quest", "ok": True, "body": self.QUEST_BODY})
+            on_lines(list(self.TOKEN_LINES), "high", "로컬 DB")
+            seen["early"] = read_slot(self.e.store.root, 1)
+            return {"ok": True, "lines": list(self.TOKEN_LINES), "conf": "high", "src": "로컬 DB", "timing": {}}
+        self.e.svc.ask_fn = ask_fn
+        self.e.frame("Q", **ASK, text="질문", qid=f"{QC}-001", slot="1")
+        self.e.settle()
+        early = seen["early"]
+        for tok in ("{g:1646}", "{g:1749}", "{i:2933}"):
+            self.assertIn(tok, early)
+        self.assertNotIn("NPC는이고", early)
+        self.assertEqual(early.count("{g:1749}"), 3)              # 본문의 평문 이름도 같은 토큰으로 이어진다(자동 링크)
+        self.assertNotIn("여군주 카트라나 프레스톨에게", early)
+        for ko in ("바로스 알렉스턴", "여군주 카트라나 프레스톨", "린의 인장"):
+            self.assertIn(f'ko = "{ko}"', early)                   # refs 에 한글 이름
+        self.assertIn("map = 1453", early)
+
     def test_early_then_different_final(self):
         self.run_q(["최종 답은 다르다"])
         txt = read_slot(self.e.store.root, 1)

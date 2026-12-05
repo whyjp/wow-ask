@@ -1,4 +1,4 @@
-# 최소 프로젝트 메타데이터. 런타임(백엔드, 대시보드, DB 생성기)은 표준 라이브러리만 쓴다.
+# 최소 프로젝트 메타데이터. 런타임(백엔드, 대시보드, DB 생성기)은 지금 외부 패키지가 없다. "표준 라이브러리만" 원칙은 2026-12-05에 폐기했고(docs/33 D8), 필요한 라이브러리는 `dependencies`에 추가한다.
 # 이 저장소는 설치형 패키지가 아니라 스크립트 모음이다(`python -X utf8 tools/...`로 실행).
 # 선택 의존성만 설치하려면:  python -m pip install lupa Pillow fonttools   (또는 python -m pip install ".[dev]")
 [build-system]
@@ -7,7 +7,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "wow-ask"
-version = "0.1.0"
+version = "0.0.1"
 description = "와스크(Wask, Wow Ask): WoW Forever 인게임 질문 도우미(애드온 + 로컬 claude -p 백엔드 + 로컬 DB/위키)"
 readme = "README.md"
 license = { file = "LICENSE" }

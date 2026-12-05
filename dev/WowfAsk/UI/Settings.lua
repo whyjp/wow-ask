@@ -1,9 +1,11 @@
--- WowfAsk UI/Settings: 설정 창. 탭 5개: 기본 / 페르소나 / 연동 / 기억 / 라이선스. 창 하나(U.settings)에 탭 버튼 줄과 탭별 본문 프레임이 들어 있고, 한 번에 한 탭만 보인다.
---   기본: 구역 목록(A.SettingsBasicSections)을 위에서 아래로 쌓는다. 지금은 '테마'(종족 색)와 '글꼴'. 새 구역은 목록에 { build, refresh } 를 하나 더하면 붙는다.
+-- WowfAsk UI/Settings: 설정 창. 탭 6개: 기본 / 페르소나 / 연동 / 기억 / 라이선스 / 정보. 창 하나(U.settings)에 탭 버튼 줄과 탭별 본문 프레임이 들어 있고, 한 번에 한 탭만 보인다.
+--   기본: 구역 목록(A.SettingsBasicSections)을 위에서 아래로 쌓는다. 지금은 '테마'(종족 색), '글꼴', '서비스 연결'(연결 상태와 설치 방법 버튼). 새 구역은 목록에 { build, refresh } 를 하나 더하면 붙는다.
 --   페르소나: 연결 구멍 U.buildPersonaTab(parent) 하나. 함수가 없으면 안내 한 줄만 보인다.
 --   연동: 갓존슨, Questie, Leatrix Maps 체크박스. 켜기/끄기는 슬래시(/wask gj|questie|leatrix on|off)와 같은 저장소·함수(A.Integrations.SetEnabled/Enabled)를 쓴다(단일 진실).
 --   기억: UI/Memory.lua 가 본문을 채운다. 기억 탭은 이 창의 탭으로만 열린다(`/wask 설정 기억`).
 --   라이선스: UI/License.lua 가 본문(읽기 전용 목록)을 채운다. 항목은 Core/LicenseData.lua(생성 파일).
+--   정보: U.buildInfoTab(parent) (UI/InfoTab.lua). 이름, 버전, 개발자, 저장소, CurseForge. 값은 Core/Info.lua. 함수가 없거나 오류면 안내 한 줄.
+-- 설치와 제거 방법은 게임 안에 두지 않는다: 기본 탭의 '설치 방법' 버튼이 랜딩 페이지 주소(A.INFO.landingUrl)를 복사용 입력칸에 보여 준다.
 -- 애드온이 없거나 꺼져 있어도 미리 설정할 수 있고, 나중에 애드온이 켜지면 그 설정이 적용된다.
 -- 보호 프레임이 아니므로 전투 중에도 열 수 있다. 외부 호출(감지)은 어댑터 안에서 pcall 로 격리된다.
 local A = WowfAsk
@@ -13,7 +15,8 @@ local call, makeText, makeFrame, backdrop, makeButton, show, FONT, FONT_SMALL, H
 local PAD, C = K.PAD, K.C
 
 local PW = 540                  -- 창 폭
-local TAB_TOP, TAB_BTN_W, TAB_BTN_H, TAB_GAP = 6, 96, 24, 6   -- 탭 버튼 줄: 위 여백, 버튼 크기, 간격
+-- 탭 버튼 줄: 위 여백, 버튼 크기, 간격. 탭 6개가 한 줄에 들어가야 한다: 12 + 6 x 70 + 5 x 4 = 452 <= 창 폭 540 - 12(오른쪽 여백)
+local TAB_TOP, TAB_BTN_W, TAB_BTN_H, TAB_GAP = 6, 70, 24, 4
 local TAB_H = 36                -- 탭 줄이 차지하는 높이(본문은 이 아래). 선택 표시 줄(3px)이 버튼 바로 아래에 들어간다
 local FOOT_H = 36               -- 본문 맨 아래 닫기 버튼 줄
 local SET_ROW_H = 62            -- 연동 행: 이름 줄 + 설명 최대 2줄(y-26 부터 32px)
@@ -151,6 +154,79 @@ end
 
 A.SettingsBasicSections[#A.SettingsBasicSections + 1] = { id = "font", build = buildFont, refresh = refreshFont }
 
+-- 서비스 연결 구역: 제목, 상태 글(A.ServiceConn, Query/Query.lua), '설치 방법' 버튼과 복사용 입력칸.
+-- 경로(설치 폴더, DB 파일)는 보이지 않는다: Windows 사용자 이름이 들어갈 수 있다(계약 42절).
+-- 게임 안에서는 링크를 열거나 클립보드에 쓸 수 없으므로, 버튼을 누르면 주소가 읽기 전용 입력칸에 선택된 채 나타나 Ctrl+C 로 복사한다.
+local SVC_BTN_W, SVC_EDIT_MAX = 96, 200
+local SVC_STATUS = {
+  connected = { "ok", "연결됨. 마지막 응답: %s." },
+  down = { "warn", "연결 안 됨. 서비스가 응답하지 않았습니다. 서비스를 켜고 질문을 한 번 해 보세요." },
+  checking = { "dim", "확인 중. 서비스를 켜 두고 질문을 한 번 하면 표시됩니다." },
+}
+
+function A.ServiceStatusText()
+  local st, info = "checking", nil
+  if type(A.ServiceConn) == "function" then st, info = A.ServiceConn() end
+  local e = SVC_STATUS[st] or SVC_STATUS.checking
+  local msg = e[2]
+  if st == "connected" then msg = string.format(msg, K.ago(info and info.at)) end
+  return msg, e[1]
+end
+
+-- 상태 글만 다시 쓴다(주소 입력칸은 건드리지 않는다: 다시 쓰면 선택이 풀린다). 서비스 응답 상태가 바뀔 때 Query.lua 가 부른다.
+function A.RefreshServiceStatus()
+  if not U.svcStatus then return end
+  local msg, kind = A.ServiceStatusText()
+  call(U.svcStatus, "SetText", msg)
+  call(U.svcStatus, "SetTextColor", statusColor(kind))
+end
+
+function A.ShowInstallUrl()
+  if not U.svcEdit then return end
+  K.setLocked(U.svcEdit, (A.INFO and A.INFO.landingUrl) or "")
+  show(U.svcHint, false)
+  show(U.svcEdit, true)
+  call(U.svcEdit, "SetFocus")       -- 포커스를 받으면 전체 선택(K.lockEdit)
+  call(U.svcEdit, "HighlightText")
+end
+
+local function buildService(body, y)
+  local t = makeText(body, FONT)
+  call(t, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -y)
+  call(t, "SetText", "서비스 연결")
+  U.svcStatus = makeText(body, FONT_SMALL, "dim")
+  call(U.svcStatus, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -(y + 24))
+  call(U.svcStatus, "SetWidth", PW - 24)
+  call(U.svcStatus, "SetWordWrap", true)
+  local by = y + 56
+  U.svcBtn = makeButton(body, "WowfAskInstallGuide", "설치 방법", SVC_BTN_W, 24)
+  call(U.svcBtn, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -by)
+  call(U.svcBtn, "SetScript", "OnClick", function() A.ShowInstallUrl() end)
+  call(U.svcBtn, "SetScript", "OnEnter", function(self)
+    local g = A.G("GameTooltip")
+    if g then
+      call(g, "SetOwner", self, "ANCHOR_TOP")
+      call(g, "SetText", "설치와 제거 방법은 와스크 웹 페이지에 있습니다. 누르면 주소가 선택된 채 나타나니 Ctrl+C 로 복사해 브라우저에서 여세요.")
+      call(g, "Show")
+    end
+  end)
+  call(U.svcBtn, "SetScript", "OnLeave", function() call(A.G("GameTooltip"), "Hide") end)
+  local ex = 12 + SVC_BTN_W + 10
+  U.svcHint = makeText(body, FONT_SMALL, "dim")
+  call(U.svcHint, "SetPoint", "TOPLEFT", body, "TOPLEFT", ex, -(by + 6))
+  call(U.svcHint, "SetWidth", PW - ex - 12)
+  call(U.svcHint, "SetWordWrap", false)
+  call(U.svcHint, "SetText", "누르면 설치 안내 페이지 주소가 나타납니다.")
+  U.svcEdit = makeFrame("EditBox", nil, body, { "InputBoxTemplate", "BackdropTemplate" })
+  call(U.svcEdit, "SetSize", PW - ex - 16, 18)
+  call(U.svcEdit, "SetPoint", "TOPLEFT", body, "TOPLEFT", ex + 4, -(by + 3))
+  K.lockEdit(U.svcEdit, SVC_EDIT_MAX)
+  show(U.svcEdit, false)
+  return by + 24
+end
+
+A.SettingsBasicSections[#A.SettingsBasicSections + 1] = { id = "service", build = buildService, refresh = A.RefreshServiceStatus }
+
 local function buildBasic(body)
   local y = 10
   for i, sec in ipairs(A.SettingsBasicSections) do
@@ -281,6 +357,31 @@ local function buildLicense(body)
   return TAB_FALLBACK_H
 end
 
+-- 정보 탭: 연결 함수 U[name](parent)를 전용 상자(host)에 만든다. 함수가 없거나 오류면 상자를 숨기고(오류는 보고) 안내 한 줄만 보인다.
+-- 연결 함수는 내용 높이(닫기 줄 제외)를 돌려준다(상한 PERSONA_MAX_H).
+local function buildHooked(body, name, fallbackText)
+  local host = makeFrame("Frame", nil, body, {})
+  call(host, "SetPoint", "TOPLEFT", body, "TOPLEFT", 0, 0)
+  call(host, "SetSize", PW, PERSONA_MAX_H)
+  if type(U[name]) == "function" then
+    local ok, ret = pcall(U[name], host)
+    if ok and type(ret) == "number" and ret == ret and ret > 0 then
+      local h = math.min(ret, PERSONA_MAX_H)
+      call(host, "SetSize", PW, h)
+      return h + FOOT_H
+    end
+    if not ok then A.ReportError(ret) end
+  end
+  call(host, "Hide")
+  U.infoRows = nil   -- 반쯤 만들어졌어도 새로고침이 건드리지 않게
+  local t = makeText(body, FONT_SMALL, "dim")
+  call(t, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -10)
+  call(t, "SetText", fallbackText)
+  return TAB_FALLBACK_H
+end
+
+local function buildInfo(body) return buildHooked(body, "buildInfoTab", "정보를 불러오지 못했습니다. README.md 에서 확인하세요.") end
+
 ---------------------------------------------------------------------------
 -- 탭 목록 (순서 = 화면 순서). build(body) -> 본문 높이(닫기 줄 포함), refresh()
 ---------------------------------------------------------------------------
@@ -290,12 +391,14 @@ local TAB_SPECS = {
   { id = "integrations", label = "연동", build = buildIntegrations, refresh = refreshIntegrations },
   { id = "memory", label = "기억", build = function(body) return A.BuildMemoryTab(body) end, refresh = function() A.RefreshMemory() end },
   { id = "license", label = "라이선스", build = buildLicense, refresh = function() A.RefreshLicense() end },
+  { id = "info", label = "정보", build = buildInfo, refresh = function() if type(U.refreshInfoTab) == "function" then U.refreshInfoTab() end end },
 }
 
 -- 슬래시 인자(한글 이름, 영문 id) -> 탭 id. 모르면 nil
 local TAB_ALIAS = { ["기본"] = "basic", basic = "basic", ["페르소나"] = "persona", persona = "persona",
   ["연동"] = "integrations", integrations = "integrations", ["기억"] = "memory", memory = "memory",
-  ["라이선스"] = "license", ["라이센스"] = "license", license = "license", licenses = "license" }
+  ["라이선스"] = "license", ["라이센스"] = "license", license = "license", licenses = "license",
+  ["정보"] = "info", info = "info" }
 function A.SettingsTabId(s)
   return TAB_ALIAS[string.lower(tostring(s or ""))]
 end

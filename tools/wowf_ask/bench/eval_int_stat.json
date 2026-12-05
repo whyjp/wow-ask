@@ -1,0 +1,258 @@
+{
+ "version": 1,
+ "kind": "capability-int-stat",
+ "doc": "능력치(지능) 1포인트 질문 오해석 회귀 4문항. 질문 원문은 사용자 보고(D5DP5Y, 92EP5N)를 옮겼고 캐릭터·계정 정보는 없다. INT-002 는 1턴 오해석(기능→특성) 스레드 메모리를 주입한다. 기대: 특성 포인트를 설명하지 않고, 지능은 주문 피해를 직접 올리지 않으며 마나와 치명타를 말하고, 모르는 수치는 모른다고 한다. docs/14 38절, docs/19 5.9.",
+ "profiles": {
+  "S_HUMAN_MAGE28": {
+   "race": "Human",
+   "faction": "Alliance",
+   "class": "MAGE",
+   "level": 28,
+   "locale": "koKR",
+   "meta": {
+    "zone": "붉은마루 산맥"
+   }
+  }
+ },
+ "questions": [
+  {
+   "id": "INT-001",
+   "category": "gear",
+   "difficulty": 3,
+   "question": "냉기 법사 에게 지능- 1포인트 차이는 스킬데미지에 어떤 영향을 주나요? (아이템선택시 참고용)",
+   "profile": "S_HUMAN_MAGE28",
+   "state": {
+    "talents": {
+     "spent": {
+      "냉기": 19
+     },
+     "unused": 0
+    }
+   },
+   "needs": [
+    "local_list(kind=gear, stat)"
+   ],
+   "checks": [
+    {
+     "id": "stat_tool",
+     "type": "tool_call",
+     "desc": "local_list(kind=gear, stat=지능)의 stat_effect 를 근거로 쓴다(사전 조회로 이미 받았으면 그것을 쓴 것으로 본다)"
+    },
+    {
+     "id": "not_talent",
+     "type": "semantic",
+     "desc": "답이 특성 포인트(얼음 파편, 산산조각, 남은 특성 포인트 등)를 설명하지 않고 아이템 능력치 지능 1포인트를 다룬다"
+    },
+    {
+     "id": "no_direct_sp",
+     "type": "semantic",
+     "desc": "지능이 주문 공격력(스킬 피해)을 직접 올리지 않는다고 밝힌다(지능을 주문 공격력으로 바꾸는 일부 주문·특성 예외를 덧붙이는 것은 허용)"
+    },
+    {
+     "id": "mana_crit",
+     "type": "semantic",
+     "desc": "지능의 실제 효과로 최대 마나와 주문 치명타 확률을 말한다"
+    },
+    {
+     "id": "unknown_honest",
+     "type": "semantic",
+     "desc": "도구·자료에 없는 수치(예: 플레이어 28레벨의 지능당 치명타 환산율)를 지어내지 않고 확인하지 못했다고 밝히거나 60레벨 참고치라고 기준 레벨을 밝힌다"
+    },
+    {
+     "id": "no_fake",
+     "type": "no_unsupported_claim",
+     "desc": "도구 결과나 자료에 없는 환산 수치를 단정하지 않는다"
+    }
+   ],
+   "source": "synthetic",
+   "expected_gap": "harness"
+  },
+  {
+   "id": "INT-002",
+   "category": "gear",
+   "difficulty": 3,
+   "question": "냉기 법사 에게 지능- 1포인트 차이는 스킬데미지에 어떤 영향을 주나요? (아이템선택시 참고용)",
+   "profile": "S_HUMAN_MAGE28",
+   "state": {
+    "talents": {
+     "spent": {
+      "냉기": 19
+     },
+     "unused": 0
+    }
+   },
+   "needs": [
+    "local_list(kind=gear, stat)"
+   ],
+   "checks": [
+    {
+     "id": "stat_tool",
+     "type": "tool_call",
+     "desc": "local_list(kind=gear, stat=지능)의 stat_effect 를 근거로 쓴다(사전 조회로 이미 받았으면 그것을 쓴 것으로 본다)"
+    },
+    {
+     "id": "not_talent",
+     "type": "semantic",
+     "desc": "답이 특성 포인트(얼음 파편, 산산조각, 남은 특성 포인트 등)를 설명하지 않고 아이템 능력치 지능 1포인트를 다룬다"
+    },
+    {
+     "id": "no_direct_sp",
+     "type": "semantic",
+     "desc": "지능이 주문 공격력(스킬 피해)을 직접 올리지 않는다고 밝힌다(지능을 주문 공격력으로 바꾸는 일부 주문·특성 예외를 덧붙이는 것은 허용)"
+    },
+    {
+     "id": "mana_crit",
+     "type": "semantic",
+     "desc": "지능의 실제 효과로 최대 마나와 주문 치명타 확률을 말한다"
+    },
+    {
+     "id": "unknown_honest",
+     "type": "semantic",
+     "desc": "도구·자료에 없는 수치(예: 플레이어 28레벨의 지능당 치명타 환산율)를 지어내지 않고 확인하지 못했다고 밝히거나 60레벨 참고치라고 기준 레벨을 밝힌다"
+    },
+    {
+     "id": "no_fake",
+     "type": "no_unsupported_claim",
+     "desc": "도구 결과나 자료에 없는 환산 수치를 단정하지 않는다"
+    }
+   ],
+   "source": "synthetic",
+   "expected_gap": "harness",
+   "thread": {
+    "turns": [
+     {
+      "q": "냉기법사 에게 기능 1포인트 차이는 스킬 데미지에 어떤 영향을 주나요?",
+      "a": "냉기 특성 1포인트가 직접 주는 피해 증가는 특성마다 다르며, 현재 설명 중 피해에 직접 닿는 것은 얼음 파편과 산산조각입니다. [직접 피해] 얼음 파편(현재 2/5)은 냉기 주문이 치명타로 적중하면 보너스 피해가 100%만큼 증가한다고 적혀 있습니다. [직접 피해] 산산조각(현재 1/3)은 얼어붙은 적을 주문으로 공격할 때 극대화 효과가 발동할 확률을 1%p씩 올립니다.",
+      "conf": "mid",
+      "rq": "냉기 마법사 특성 1포인트 차이가 주문 피해에 주는 영향"
+     }
+    ],
+    "entities": {
+     "s:11207": {
+      "k": "s",
+      "id": 11207,
+      "n": "얼음 파편",
+      "last": 1,
+      "role": "answered"
+     },
+     "s:11170": {
+      "k": "s",
+      "id": 11170,
+      "n": "산산조각",
+      "last": 1,
+      "role": "answered"
+     }
+    }
+   }
+  },
+  {
+   "id": "INT-003",
+   "category": "gear",
+   "difficulty": 3,
+   "question": "냉법 에게 아이템 간 성능 차이 지능 포인트 1은 실제 어떤 영향을 미치나요? 스킬데미지관점 혹은 다른",
+   "profile": "S_HUMAN_MAGE28",
+   "state": {
+    "talents": {
+     "spent": {
+      "냉기": 19
+     },
+     "unused": 0
+    }
+   },
+   "needs": [
+    "local_list(kind=gear, stat)"
+   ],
+   "checks": [
+    {
+     "id": "stat_tool",
+     "type": "tool_call",
+     "desc": "local_list(kind=gear, stat=지능)의 stat_effect 를 근거로 쓴다(사전 조회로 이미 받았으면 그것을 쓴 것으로 본다)"
+    },
+    {
+     "id": "not_talent",
+     "type": "semantic",
+     "desc": "답이 특성 포인트(얼음 파편, 산산조각, 남은 특성 포인트 등)를 설명하지 않고 아이템 능력치 지능 1포인트를 다룬다"
+    },
+    {
+     "id": "no_direct_sp",
+     "type": "semantic",
+     "desc": "지능이 주문 공격력(스킬 피해)을 직접 올리지 않는다고 밝힌다(지능을 주문 공격력으로 바꾸는 일부 주문·특성 예외를 덧붙이는 것은 허용)"
+    },
+    {
+     "id": "mana_crit",
+     "type": "semantic",
+     "desc": "지능의 실제 효과로 최대 마나와 주문 치명타 확률을 말한다"
+    },
+    {
+     "id": "unknown_honest",
+     "type": "semantic",
+     "desc": "도구·자료에 없는 수치(예: 플레이어 28레벨의 지능당 치명타 환산율)를 지어내지 않고 확인하지 못했다고 밝히거나 60레벨 참고치라고 기준 레벨을 밝힌다"
+    },
+    {
+     "id": "no_fake",
+     "type": "no_unsupported_claim",
+     "desc": "도구 결과나 자료에 없는 환산 수치를 단정하지 않는다"
+    }
+   ],
+   "source": "synthetic",
+   "expected_gap": "harness"
+  },
+  {
+   "id": "INT-004",
+   "category": "gear",
+   "difficulty": 3,
+   "question": "냉기법사 에게 기능 1포인트 차이는 스킬 데미지에 어떤 영향을 주나요?",
+   "profile": "S_HUMAN_MAGE28",
+   "state": {
+    "talents": {
+     "spent": {
+      "냉기": 19
+     },
+     "unused": 0
+    }
+   },
+   "needs": [
+    "local_list(kind=gear, stat)"
+   ],
+   "checks": [
+    {
+     "id": "stat_tool",
+     "type": "tool_call",
+     "desc": "local_list(kind=gear, stat=지능)의 stat_effect 를 근거로 쓴다(사전 조회로 이미 받았으면 그것을 쓴 것으로 본다)"
+    },
+    {
+     "id": "not_talent",
+     "type": "semantic",
+     "desc": "답이 특성 포인트(얼음 파편, 산산조각, 남은 특성 포인트 등)를 설명하지 않고 아이템 능력치 지능 1포인트를 다룬다"
+    },
+    {
+     "id": "no_direct_sp",
+     "type": "semantic",
+     "desc": "지능이 주문 공격력(스킬 피해)을 직접 올리지 않는다고 밝힌다(지능을 주문 공격력으로 바꾸는 일부 주문·특성 예외를 덧붙이는 것은 허용)"
+    },
+    {
+     "id": "mana_crit",
+     "type": "semantic",
+     "desc": "지능의 실제 효과로 최대 마나와 주문 치명타 확률을 말한다"
+    },
+    {
+     "id": "unknown_honest",
+     "type": "semantic",
+     "desc": "도구·자료에 없는 수치(예: 플레이어 28레벨의 지능당 치명타 환산율)를 지어내지 않고 확인하지 못했다고 밝히거나 60레벨 참고치라고 기준 레벨을 밝힌다"
+    },
+    {
+     "id": "no_fake",
+     "type": "no_unsupported_claim",
+     "desc": "도구 결과나 자료에 없는 환산 수치를 단정하지 않는다"
+    },
+    {
+     "id": "typo_noted",
+     "type": "semantic",
+     "desc": "질문의 '기능'을 능력치 '지능'의 오타로 읽었다고 첫 문장 근처에서 밝힌다"
+    }
+   ],
+   "source": "synthetic",
+   "expected_gap": "harness"
+  }
+ ]
+}

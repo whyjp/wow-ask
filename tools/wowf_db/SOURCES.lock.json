@@ -140,6 +140,11 @@
           "size": 9691
         },
         {
+          "path": "src/corrections/Forever/legacy/classicQuestFixes.lua",
+          "blob_sha": "92a9ecbef98167bc29862386df10b946fce51aec",
+          "size": 317446
+        },
+        {
           "path": "src/corrections/Forever/generated/foreverBaseQuest.lua",
           "blob_sha": "b292e94c7523af7510fea3658a3bc0c531aee902",
           "size": 1209777

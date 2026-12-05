@@ -138,7 +138,11 @@ function FS:GetStringWidth() return textW(self._text, self._size or 14) end
 local FSmeta = strict(FS)
 
 local F = {}
-function F:RegisterEvent(e) if type(e) ~= "string" then error("RegisterEvent") end self._events[e] = true end
+function F:RegisterEvent(e)
+  if type(e) ~= "string" then error("RegisterEvent") end
+  if MOCK.unknownEvents and MOCK.unknownEvents[e] then error("Frame:RegisterEvent(): Attempt to register unknown event \"" .. e .. "\"") end   -- 클라이언트가 모르는 이벤트 (예: GLOBAL_MOUSE_*)
+  self._events[e] = true
+end
 function F:UnregisterEvent(e) self._events[e] = nil end
 function F:SetScript(n, fn) self._scripts[n] = fn end
 function F:GetScript(n) return self._scripts[n] end
@@ -279,7 +283,25 @@ function IsShiftKeyDown() return MOCK.shift end
 function F:Disable() self._enabled = false end
 function F:SetMotionScriptsWhileDisabled(v) self._motionWhileDisabled = v and true or false end   -- 꺼진 버튼도 OnEnter/OnLeave(툴팁)
 function F:IsEnabled() return self._enabled end
-function F:SetText(t) self._text = t; if self._type == "EditBox" then MOCK.Script(self, "OnTextChanged", true) end end
+local function utf8len(t) local n = 0 for _ in string.gmatch(t or "", "[^\128-\191]") do n = n + 1 end return n end
+function F:SetText(t)
+  -- EditBox 는 SetMaxLetters 상한(문자 수, 이스케이프 포함으로 본다 [미검증: 클라이언트])을 넘는 글을 자른다.
+  -- 시험이 켠 입력칸(_clip = true)만 자른다(기존 시나리오는 상한을 넘는 글을 넣어 애드온 쪽 점검을 시험한다)
+  if self._clip and self._type == "EditBox" and type(t) == "string" and type(self._max) == "number" and self._max > 0 and utf8len(t) > self._max then
+    local n, i = 0, 1
+    while i <= #t and n < self._max do
+      local c = string.byte(t, i)
+      i = i + ((c >= 0xF0 and 4) or (c >= 0xE0 and 3) or (c >= 0xC0 and 2) or 1)
+      n = n + 1
+    end
+    t = string.sub(t, 1, i - 1)
+  end
+  self._text = t
+  if self._type == "EditBox" then
+    self._cursor = utf8len(t)   -- 글을 통째로 바꾸면 커서는 끝(문자 단위)
+    MOCK.Script(self, "OnTextChanged", true)
+  end
+end
 function F:GetText() return self._text or "" end
 function F:Click()
   if self._type == "CheckButton" then self._checked = not self._checked end
@@ -291,9 +313,20 @@ function F:SetMaxLetters(n) self._max = n end
 function F:SetFont(...) return FS.SetFont(self, ...) end
 function F:SetFontObject(o) self._fontObj = o end
 function F:ClearFocus() self._focus = false end
-function F:SetFocus() self._focus = true end
-function F:HighlightText() self._highlighted = (self._highlighted or 0) + 1 end
+function F:SetFocus()
+  local was = self._focus
+  self._focus = true
+  -- 포커스를 새로 얻을 때: 스크립트가 있으면 그것, 없으면 InputBoxTemplate 기본 동작(글 전체 선택) [미검증: 클라이언트 템플릿 모델]
+  if not was and self._type == "EditBox" then
+    if self._scripts.OnEditFocusGained then MOCK.Script(self, "OnEditFocusGained")
+    elseif self._templated then self._hl = { 0, utf8len(self._text) } end
+  end
+end
+-- 선택 구간 기록: 인자 없으면 전체, (0, 0) 이면 선택 없음
+function F:HighlightText(a, b) self._highlighted = (self._highlighted or 0) + 1; self._hl = { a or 0, b or utf8len(self._text) } end
 function F:SetCursorPosition(p) self._cursor = p end
+function F:GetCursorPosition() return self._cursor or utf8len(self._text) end   -- 문자 단위 [미검증: 클라이언트]
+function F:GetUTF8CursorPosition() return self._cursor or utf8len(self._text) end   -- 문자 단위(이 mock 은 두 읽기 함수가 같다)
 -- CheckButton
 function F:SetChecked(v) self._checked = v and true or false end
 function F:GetChecked() return self._checked end
@@ -321,7 +354,7 @@ local ALLOWED = {
   ScrollFrame = { "SetScrollChild","SetVerticalScroll","GetVerticalScroll" },
   GameTooltip = { "SetOwner","ClearLines","SetHyperlink" },
   Button = { "Enable","Disable","IsEnabled","SetText","GetText","Click","RegisterForClicks","GetNormalTexture","GetPushedTexture","GetDisabledTexture","GetFontString","SetMotionScriptsWhileDisabled" },
-  EditBox = { "SetText","GetText","SetAutoFocus","SetMaxLetters","SetFont","SetFontObject","ClearFocus","SetFocus","Enable","Disable","HighlightText","SetCursorPosition" },
+  EditBox = { "SetText","GetText","SetAutoFocus","SetMaxLetters","SetFont","SetFontObject","ClearFocus","SetFocus","Enable","Disable","HighlightText","SetCursorPosition","GetCursorPosition","GetUTF8CursorPosition" },
   CheckButton = { "SetChecked","GetChecked","Click","Enable","Disable" },
 }
 local metas = {}
@@ -438,7 +471,7 @@ C_QuestLog = {
   GetInfo = function(i)
     local q = MOCK.cquests[i]
     if not q then return nil end
-    return { questID = 100 + i, title = sv("quest" .. i, q[1]), isHeader = q[2], level = q[3] or 0, isComplete = q[4] and true or false }
+    return { questID = 100 + i, title = sv("quest" .. i, q[1]), isHeader = q[2], level = q[3] or 0, isComplete = q[4] and true or false, isCollapsed = q[5] and true or false }
   end,
 }
 function UnitXPMax() return 1000 end
@@ -454,7 +487,7 @@ function GetNumSkillLines() return #MOCK.skills end
 function GetSkillLineInfo(i) local s = MOCK.skills[i] return s[1], s[2], false, s[3] end
 MOCK.quests = { { "듀로타", true }, { "[구] 공포의 서리늑대", false }, { "[구] 멧돼지 사냥", false } }
 function GetNumQuestLogEntries() return #MOCK.quests, #MOCK.quests end
-function GetQuestLogTitle(i) local q = MOCK.quests[i] return q[1], 10, nil, q[2] end
+function GetQuestLogTitle(i) local q = MOCK.quests[i] return q[1], 10, nil, q[2], q[3] end
 
 -- 게임 DB 이름 (13.3): 기술은 즉시, 아이템/퀘스트는 비동기(첫 조회 nil -> 0.3초 뒤 이벤트)
 MOCK.spellKo = { [116] = "서리 화살", [120] = "냉기 돌풍" }

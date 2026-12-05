@@ -81,11 +81,11 @@ function A.Slash(msg)
     elseif arg == "on" then A.CollectSetEnabled(true); A.Print("제목 수집을 켰습니다")
     else A.Print(A.CollectStatusText()) end
   elseif string.match(cmd, "^(%S+)") == "설정" or string.match(cmd, "^(%S+)") == "options" or string.match(cmd, "^(%S+)") == "settings" then
-    -- 설정 창. 탭 이름을 주면 그 탭으로 연다: /wfa 설정 연동 (기본, 페르소나, 연동, 기억, 라이선스)
+    -- 설정 창. 탭 이름을 주면 그 탭으로 연다: /wfa 설정 연동 (기본, 페르소나, 연동, 기억, 라이선스, 정보)
     local arg = A.Trim(string.match(cmd, "^%S+%s*(.*)$") or "")
     if arg == "" then A.ToggleSettings()
     elseif A.SettingsTabId(arg) then A.ToggleSettings(A.SettingsTabId(arg))
-    else A.Print("알 수 없는 탭입니다: " .. arg .. " (기본, 페르소나, 연동, 기억, 라이선스)") end
+    else A.Print("알 수 없는 탭입니다: " .. arg .. " (기본, 페르소나, 연동, 기억, 라이선스, 정보)") end
   elseif A.Integrations.Get(string.match(cmd, "^(%S+)") or "") then
     -- 외부 애드온 연동 상태/켜기/끄기: gj, questie, leatrix
     A.Integrations.Slash(A.Integrations.Get(string.match(cmd, "^(%S+)")), A.Trim(string.match(cmd, "^%S+%s*(.*)$") or ""))

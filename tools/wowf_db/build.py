@@ -51,6 +51,7 @@ import reward_links as RL  # noqa: E402
 import validate as VD  # noqa: E402
 import roaming as RM  # noqa: E402
 import questxp as QX  # noqa: E402
+import client_wdb as CW  # noqa: E402
 
 LOCK_PATH = HERE / "SOURCES.lock.json"
 RAW_DIR = REPO_ROOT / "data" / "db" / "raw"
@@ -72,7 +73,7 @@ QDB_FILES = [
     "src/meta/questMeta.lua", "src/meta/npcMeta.lua", "src/meta/itemMeta.lua", "src/meta/objectMeta.lua",
     "support/Forever/Zones/areaIdToUiMapId.lua",
     "support/Forever/Zones/dungeons.lua",          # OpenMap 던전 입구가 어느 존 지도에 속하는지 가르는 참고(openmap.py)
-] + QX.QX_FILES + DL.ENUM_FILES + DL.DELTA_FILES                  # 델타 계층(delta.py): 심볼 enum 4개 + Base/Traces/Fixes 파일
+] + QX.QX_FILES + DL.ENUM_FILES + DL.DELTA_FILES                  # 델타 계층(delta.py): 심볼 enum 4개 + legacy 퀘스트 보정 1개 + Base/Traces/Fixes 파일
 QUESTIE_FILES = ["LICENSE.md"]
 
 KINDS = ("quest", "npc", "item", "object")
@@ -558,6 +559,7 @@ def transform(raw: dict, log=print) -> dict:
             # QuestieDB specialFlags 비트 1 = 반복 가능(포에버 fixes 가 183개를 REPEATABLE 로 정정). 일일/주간 여부는 원천에 없다
             "repeatable": repeatable(r, fq),
             "exclusive_to": _ids(at(r, fq["exclusiveTo"])) if "exclusiveTo" in fq else [],
+            **breadcrumb_cols(r, fq),
         })
     symmetrize_exclusive(rows["quest"])
 
@@ -660,6 +662,14 @@ def symmetrize_exclusive(qrows: list[dict]) -> None:
         r["exclusive_to"] = json.dumps(sorted(ex[r["id"]]))
 
 
+def breadcrumb_cols(r, fq: dict) -> dict:
+    """선택적 브레드크럼(건너뛰어도 되는 소개 퀘스트) 열. breadcrumb_for: 이 퀘스트가 이어지는 퀘스트 ID.
+    breadcrumbs: 이 퀘스트로 이어지는 브레드크럼 ID 목록(JSON). 값이 없으면 둘 다 NULL(`pre_quest_single` 의 "[]" 와 다르다)."""
+    bf = _int(at(r, fq["breadcrumbForQuestId"])) if "breadcrumbForQuestId" in fq else None
+    bs = _ids(at(r, fq["breadcrumbs"])) if "breadcrumbs" in fq else []
+    return {"breadcrumb_for": bf or None, "breadcrumbs": json.dumps(bs) if bs else None}
+
+
 def repeatable(r, fq: dict) -> int | None:
     """QuestieDB specialFlags 비트 1(REPEATABLE) → 1, 아니면 NULL. 필드 순서에 specialFlags 가 없으면 NULL."""
     return 1 if "specialFlags" in fq and (_int(at(r, fq["specialFlags"])) or 0) & 1 else None
@@ -684,7 +694,7 @@ CREATE TABLE quests(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, level IN
   starter_kind TEXT, starter_id INTEGER, ender_kind TEXT, ender_id INTEGER, starters TEXT, enders TEXT,
   objectives_ko TEXT, objectives_en TEXT, pre_quest_group TEXT, pre_quest_single TEXT, next_quest INTEGER,
   source_item_id INTEGER, reward_items TEXT, origin TEXT, layers TEXT, repeatable INTEGER,
-  exclusive_to TEXT);
+  exclusive_to TEXT, breadcrumb_for INTEGER, breadcrumbs TEXT);
 CREATE TABLE npcs(id INTEGER PRIMARY KEY, name_ko TEXT, name_en TEXT, subname_ko TEXT, subname_en TEXT,
   level_min INTEGER, level_max INTEGER, rank INTEGER, zone_id INTEGER, ui_map_id INTEGER, friendly_to TEXT,
   npc_flags INTEGER, quest_starts TEXT, quest_ends TEXT, origin TEXT, layers TEXT, faction_template INTEGER);
@@ -1096,9 +1106,9 @@ def license_files(raw: dict, questie_license: str, lock: dict, wago: dict) -> di
    한국어 이름이 없으면 비워 두었다(영어로 대체하지 않음).
 4. 좌표: 원본 spawn 의 지역(AreaTable) ID 를 support/Forever/Zones/areaIdToUiMapId.lua 로 uiMapId 로 바꾸고,
    엔티티마다 대표 좌표 1개를 골랐다. 좌표 값 자체는 재투영하지 않았다(원본이 이미 Forever 변환본).
-5. 원본의 보정 중 포에버 델타 계층(src/corrections/Forever 의 generated 델타 베이스, 트레이스, forever*Fixes)만 적용했다.
-   클래식 보정(legacy/)과 진영별 동적 보정(LoadDynamic)은 적용하지 않았다(동적 트레이스의 시작/종료 주체는 양 진영 합집합으로
-   더했다). 델타에는 Wowhead 유래 주석과 플레이어 트레이스 집계가 섞여 있다(NOTICE.md).
+5. 원본의 보정 중 포에버 델타 계층(src/corrections/Forever 의 generated 델타 베이스, 트레이스, forever*Fixes)과
+   legacy/classicQuestFixes.lua(클래식 퀘스트 보정, 선택적 브레드크럼 포함)만 적용했다. 나머지 클래식 보정(legacy/ 의 다른 파일)과
+   진영별 동적 보정(LoadDynamic)은 적용하지 않았다(동적 트레이스의 시작/종료 주체는 양 진영 합집합으로 더했다). 델타에는 Wowhead 유래 주석과 플레이어 트레이스 집계가 섞여 있다(NOTICE.md).
 원본 Lua 는 실행하지 않고 리터럴 파서로 읽었다.
 {wago_changes(wago)}"""
     prov_sum = f"""PROVENANCE 요약 (QuestieDB PROVENANCE.md @ {q['sha'][:12]})
@@ -1501,12 +1511,23 @@ def apply_wago(lock: dict, raw_dir: Path, db_path: Path, update: bool = False, f
             "spell_data": spells, "seconds": round(time.time() - t0, 1)}
 
 
+def apply_npc_names(db_path: Path, log=print) -> dict:
+    """배포 경로의 사이드카 적용(41절). 사이드카·DB 입력 문제(WdbError, sqlite3.Error, OSError, ValueError)로는 build 전체가
+    멈추지 않게 오류를 기록하고 넘어간다. TypeError·KeyError 같은 프로그래밍 오류는 잡지 않아 트레이스백과 종료 코드 1로 드러난다
+    (apply 는 한 트랜잭션이라 어느 쪽이든 DB 는 그 단계 전 상태다)."""
+    try:
+        return CW.apply(db_path, None, log)
+    except (CW.WdbError, sqlite3.Error, OSError, ValueError) as ex:
+        log(f"  client-wdb: 적용 실패, 건너뜀: {type(ex).__name__}: {str(ex)[:120]}")
+        return {"error": f"{type(ex).__name__}: {str(ex)[:120]}"}
+
+
 def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: Path = DB_PATH,
               dev_dir: Path = DEV_DIR, lock_path: Path = LOCK_PATH, log=print, fetch=None,
               wago: bool = False, wago_fetch=None, wiki_dir: Path = CU.WIKI_DIR, curated: bool = False, openmap: bool = False,
               leatrix: bool = False, game_root=None, no_leatrix: bool = False, titles: bool = False,
               titles_path: Path | None = None, wowsims: bool = False, training: bool = False,
-              foreverdb: bool = False, questxp: bool = False) -> dict:
+              foreverdb: bool = False, questxp: bool = False, npc_names: bool = False) -> dict:
     """build: QuestieDB 단계(+ wago 캐시가 잠금대로 있으면 오프라인으로 wago 재적용 + 위키 chain 재적용) → 애드온.
     build --wago: wago 단계만(기존 SQLite 에 추가, 필요한 CSV 만 받음) → 애드온.
     build --curated: 위키 chain 블록만 기존 SQLite 에 다시 적용(네트워크·애드온 없음).
@@ -1517,6 +1538,9 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
     build --openmap: OpenMap 고정 sha 의 파일 4개를 받아 zone_levels/dungeon_entrances/dungeon_boss_places 만 다시 만든다(--update 면 HEAD 로 재고정).
       전체 build 와 build --wago 도 끝에서 캐시된 OpenMap 파일로 이 표를 다시 만든다(areas/dungeons 가 바뀌므로).
     build --titles: 한국어 퀘스트 제목 사이드카(data/db/collected/quest_titles_ko.json)만 기존 SQLite 에 병합(전체 build 도 끝에서 한다).
+    build --npc-names: 개발자 PC 의 학습 단계. 클라이언트 캐시(WDB) koKR 크리처 이름을 사이드카(data/db/collected/npc_names_ko.json)에
+      누적하고 npcs.name_ko 에 채운다(게임 폴더는 읽기만, 네트워크 없음). 캐시를 읽는 경로는 이것뿐이다.
+      전체 build, build --wago, build --foreverdb 는 캐시를 읽지 않고 사이드카만 적용한다(docs/14 41절).
     build --only addon: 기존 SQLite 에서 애드온만 다시 만든다."""
     t0 = time.time()
     out: dict = {}
@@ -1527,6 +1551,12 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
     if titles:
         out["titles"] = DL.apply_titles(db_path, titles_path, log)
         out["overrides"] = OV.apply_sync(db_path)                  # 제목이 바꾼 이름을 감사 표에 다시 옮김
+        out["seconds"] = round(time.time() - t0, 1)
+        return out
+    if npc_names:
+        side = CW.sidecar_path_for(db_path)
+        out["harvest"] = CW.harvest(side, game_root, log=log)
+        out["npc_names"] = CW.apply(db_path, side, log, strict=True)
         out["seconds"] = round(time.time() - t0, 1)
         return out
     if openmap:
@@ -1544,7 +1574,9 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         pin_foreverdb(lock, lock_path, update, log)
         lock = load_lock(lock_path)
         out["fetch"] = fetch_sources(lock, raw_dir, log, fetch)         # 대부분 캐시. forever-db 라이선스 4개
+        out["npc_names_reset"] = CW.reset(db_path)                      # 전체 build 와 같은 순서가 되게 사이드카 채움을 먼저 되돌림
         out["foreverdb"] = apply_foreverdb(lock, raw_dir, db_path, log)
+        out["npc_names"] = apply_npc_names(db_path, log)            # forever-db 채움 다음(41절, 사이드카만)
         out["travel"] = apply_travel(lock, raw_dir, db_path, log)
         out["reward_links"] = RL.apply(db_path, log=log)
         out["overrides"] = OV.apply_sync(db_path)
@@ -1581,10 +1613,12 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         lock = load_lock(lock_path)
         if not Path(db_path).is_file():
             raise BuildError("local.sqlite 가 없다. 먼저 QuestieDB 단계(build)를 실행하라")
+        out["npc_names_reset"] = CW.reset(db_path)                      # 전체 build 와 같은 순서가 되게 사이드카 채움을 먼저 되돌림
         out["wago"] = apply_wago(lock, raw_dir, db_path, update, wago_fetch, log, network=True)
         write_json(lock_path, lock)
         out["wowsims"] = apply_wowsims(lock, raw_dir, db_path, log)
         out["foreverdb"] = apply_foreverdb(lock, raw_dir, db_path, log)
+        out["npc_names"] = apply_npc_names(db_path, log)            # wago·forever-db 채움 다음(41절, 사이드카만)
         out["training"] = apply_training(lock, raw_dir, db_path, log)
         out["openmap"] = apply_openmap(lock, raw_dir, db_path, log)
         out["leatrix"] = apply_leatrix(db_path, False, None, not no_leatrix, log)
@@ -1615,6 +1649,7 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         out["travel"] = apply_travel(lock, raw_dir, db_path, log)   # 이동망(zone_levels 다음, travel.py)
         out["curated"] = CU.apply(db_path, wiki_dir, log)          # 위키 chain 블록(docs/14 13절)
         out["titles"] = DL.apply_titles(db_path, titles_path, log)   # 한국어 제목 사이드카(있으면)
+        out["npc_names"] = apply_npc_names(db_path, log)            # NPC 이름 사이드카(있으면, 41절). 캐시는 읽지 않는다
         out["reward_links"] = RL.apply(db_path, log=log)           # 수동 보상 연결(사용자 승인 목록, items 를 다시 쓴 뒤여야 한다)
         out["overrides"] = OV.apply_sync(db_path)                  # delta_overrides(계층, 제목, l10n 정정) → value_overrides
         out["validate"] = apply_validate(lock, raw_dir, db_path, log, game_root)   # 교차 검증(docs/26 5절)
@@ -1865,6 +1900,7 @@ def main(argv=None) -> int:
     b.add_argument("--no-leatrix", action="store_true", help="Leatrix 행 없이 빌드(추출 파일은 그대로, 나머지 정상)")
     b.add_argument("--game-root", help="게임 폴더(기본 WOWF_GAME_ROOT 또는 C:/World of Warcraft/_forever_)")
     b.add_argument("--titles", action="store_true", help="한국어 퀘스트 제목 사이드카(data/db/collected/quest_titles_ko.json)만 병합")
+    b.add_argument("--npc-names", action="store_true", help="개발자 PC 학습 단계: 클라이언트 캐시(WDB) koKR NPC 이름을 사이드카(data/db/collected/npc_names_ko.json)에 누적하고 npcs.name_ko 에 채움(게임 폴더 읽기 전용, 배포 빌드는 캐시를 읽지 않음)")
     b.add_argument("--foreverdb", action="store_true", help="forever-db(GPL-3.0) 릴리스로 드롭 확률·판매처·이동망·포에버 전용 행만 적용(--update: latest 로 재고정)")
     b.add_argument("--training", action="store_true", help="What's Training(MIT) 포에버 교관 주문·전문기술 비용·레벨만 받아 기존 SQLite 에 적용(--update: HEAD 로 재고정)")
     b.add_argument("--wowsims", action="store_true", help="wowsims/forever(MIT) 아이템 능력치·무기 피해만 받아 기존 SQLite 에 적용(--update: HEAD 로 재고정)")
@@ -1877,7 +1913,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     try:
         if a.cmd == "build":
-            print(json.dumps(cmd_build(a.update, a.only, wago=a.wago, curated=a.curated, openmap=a.openmap, leatrix=a.leatrix, game_root=a.game_root, no_leatrix=a.no_leatrix, titles=a.titles, wowsims=a.wowsims, training=a.training, foreverdb=a.foreverdb, questxp=a.questxp), ensure_ascii=False, indent=1))
+            print(json.dumps(cmd_build(a.update, a.only, wago=a.wago, curated=a.curated, openmap=a.openmap, leatrix=a.leatrix, game_root=a.game_root, no_leatrix=a.no_leatrix, titles=a.titles, wowsims=a.wowsims, training=a.training, foreverdb=a.foreverdb, questxp=a.questxp, npc_names=a.npc_names), ensure_ascii=False, indent=1))
         elif a.cmd == "validate":
             vok, vmsgs, rep_ = check_validation()
             print("\n".join(vmsgs))
@@ -1893,8 +1929,11 @@ def main(argv=None) -> int:
             return 0 if ok else 1
         else:
             print(json.dumps(cmd_stats(), ensure_ascii=False, indent=1))
-    except (BuildError, W.WagoError) as ex:
+    except (BuildError, W.WagoError, CW.WdbError) as ex:
         print(f"오류: {ex}", file=sys.stderr)
+        return 2
+    except json.JSONDecodeError as ex:
+        print(f"오류: JSON 을 읽지 못함: {ex}", file=sys.stderr)
         return 2
     return 0
 

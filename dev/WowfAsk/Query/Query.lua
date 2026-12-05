@@ -48,6 +48,18 @@ function A.IsSlotLoaded(n)
   return v == true or (v ~= false and v ~= nil)
 end
 
+-- 구버전 서비스가 슬롯 레코드에 싣는 경로 필드(ipath, dbpath)를 읽는 즉시 걷어낸다(42.3절).
+-- 같은 레코드 표를 전역 WowfAskSlotData 와 A.state.result 가 함께 가리키므로 여기서 지우면 둘 다 경로가 남지 않는다.
+local PATH_FIELDS = { "ipath", "dbpath" }
+local function stripPathFields(rec)
+  if type(rec) ~= "table" then return end
+  for i = 1, #PATH_FIELDS do pcall(function() rec[PATH_FIELDS[i]] = nil end) end
+end
+local function stripAllSlotPaths(data)
+  if type(data) ~= "table" then return end
+  pcall(function() for _, r in pairs(data) do stripPathFields(r) end end)
+end
+
 -- 반환: record(table 또는 nil), loaded, reason
 function A.LoadSlot(n)
   local f = addonApi("LoadAddOn")
@@ -61,6 +73,7 @@ function A.LoadSlot(n)
   end
   local data = A.G("WowfAskSlotData")
   local rec = nil
+  stripAllSlotPaths(data)
   if type(data) == "table" then
     local okr, r = pcall(function() return data[A.SlotKey(n)] end)
     if okr and type(r) == "table" then rec = r end
@@ -116,6 +129,36 @@ function A.SlotsLeft()
   local left = A.SLOT_COUNT - S.nextSlot + 1
   if left < 0 then left = 0 end
   return left
+end
+
+---------------------------------------------------------------------------
+-- 서비스 연결 판정 (설정 기본 탭의 서비스 연결 구역, 계약 41절과 42절). 새 신호를 만들지 않고 이미 있는 것만 쓴다:
+--   이 질의의 슬롯 레코드(하트비트, 진행, 답)나 제목 수집 확인(CP)의 응답 레코드를 읽으면 서비스가 살아 있다(A.NoteService).
+--   무활동 한도(A.IDLE_LIMIT_SEC)로 끝난 질의는 응답 없음(S.svcFail). 가장 최근 사건이 이긴다.
+-- 구버전 서비스가 슬롯 레코드에 싣던 경로 필드(ipath, dbpath)는 읽지 않고 슬롯을 읽을 때 지운다(A.LoadSlot): 경로에 Windows 사용자 이름이 들어갈 수 있다(42.3절).
+---------------------------------------------------------------------------
+
+-- 기본 탭이 열려 있으면 상태가 바뀐 때만 다시 그린다(레코드마다 다시 그리지 않는다)
+local function statusRefresh() if type(A.RefreshServiceStatus) == "function" then pcall(A.RefreshServiceStatus) end end
+
+function A.NoteService(rec)
+  if type(rec) ~= "table" then return end
+  local was = A.ServiceConn()
+  S.svc = { at = A.Epoch() }
+  if was ~= "connected" then statusRefresh() end
+end
+
+local function noteNoResponse()
+  S.svcFail = A.Epoch()
+  statusRefresh()
+end
+
+-- 반환: "connected" | "down" | "checking", 연결됨일 때 { at }(마지막 응답 시각)
+function A.ServiceConn()
+  local svc, fail = S.svc, S.svcFail
+  if svc and (not fail or svc.at >= fail) then return "connected", svc end
+  if fail then return "down", nil end
+  return "checking", nil
 end
 
 ---------------------------------------------------------------------------
@@ -555,7 +598,7 @@ poll = function(q)
   q.lastSlot = n
   local rec, loaded, reason = A.LoadSlot(n)
   q.lastReason = reason
-  if rec and rec.qid == q.qid then noteActivity(q, rec) end
+  if rec and rec.qid == q.qid then noteActivity(q, rec); A.NoteService(rec) end
   -- 중간 답 (20.3): 표시하고 계속 폴링
   if rec and rec.qid == q.qid and rec.status == "part" then
     if type(rec.want) == "table" and type(A.HandleWant) == "function" and not q.wantDone then
@@ -623,6 +666,7 @@ poll = function(q)
     return finish("timeout", "시간 초과", "timeout")
   end
   if now - (q.lastAct or q.t0) >= A.IDLE_LIMIT_SEC - 0.05 then
+    noteNoResponse()
     if (q.shownN or 0) > 0 then return partTimeout(q, "idle") end
     return finish("idle", A.IDLE_TEXT, "idle")
   end

@@ -1,7 +1,7 @@
-# 33. 배포 형태와 FE 실행 형태 결정 (uv 배포, `--app` 창, Rust 전환 보류)
+# 33. 배포 형태와 FE 실행 형태 결정 (uv 배포, pywebview 창과 트레이, Rust 전환 보류)
 
 ## 문서 정보
-- 작성: 2026-12-05. 상태: **결정됨, 미구현**. 이 문서는 코드를 바꾸지 않는다. 구현은 진행 중인 기능 수정이 끝난 뒤 이 문서를 기준으로 시작한다.
+- 작성: 2026-12-05. 개정: 2026-12-05(FE를 `--app` 창에서 pywebview 창과 트레이로 변경, D3·D7). 상태: **결정됨, 미구현**. 이 문서는 코드를 바꾸지 않는다. 구현은 진행 중인 기능 수정이 끝난 뒤 이 문서를 기준으로 시작한다.
 - 이 문서의 범위: (1) 일반 플레이어가 와스크를 설치하고 갱신하는 방법, (2) 설치된 서비스를 사람이 보는 FE 창의 형태, (3) Rust 전환과 npm 배포의 위치. 구독 로그인과 모델 선택은 별건이며 [22-subscription-login-and-rust](22-subscription-login-and-rust.md)가 다룬다.
 - 근거 자료: [results/subscription/rust-research.md](results/subscription/rust-research.md)(이하 RR), [results/subscription/fe-research.md](results/subscription/fe-research.md)(이하 FR), `docs/20`(성능 실측), `docs/release-audit.md`(공개 전 점검), 2026-12-05 논의의 웹 조사(3절 출처).
 - 표기: `[관찰]` 이 PC에서 확인, `[인용]` 외부 문서에서 확인, `[추정]` 근거를 붙인 판단, `[미검증]` 확인하지 못함.
@@ -12,12 +12,15 @@
 |---|---|---|
 | D1 | 설치 대상은 **일반 플레이어까지** 고려한다. | Python, Node, `gh`를 갖췄다고 가정할 수 없다. |
 | D2 | 지금의 배포는 **uv(`uv tool install`)** 로 한다. 서비스는 Python 그대로다. | Node 기술이 없고, uv는 Python을 자동으로 받아 오며 갱신 명령이 있다. |
-| D3 | FE는 **`--app` 창**(브라우저 앱 창, 이하 B')으로 기록한다. 서비스는 지금처럼 로컬 웹서버이고, 사용자는 브라우저 탭이 아닌 앱 모양 창으로 연다. | 코드 변경이 거의 없고 되돌리기 쉽다. |
+| D3 | **개정(사용자 2026-12-05)**: FE는 **pywebview 네이티브 창**(이하 P)으로 한다. 서비스는 지금처럼 로컬 웹서버(`127.0.0.1`)이고, 창은 OS 웹뷰(Windows는 WebView2)로 그 주소를 연다. 처음 기록은 `--app` 창(B')이었고, 이제는 pywebview를 쓸 수 없을 때의 **폴백**이다(탭 열기 A가 그 다음). | Tauri와 같은 렌더러를 Rust 없이 Python 의존만으로 쓰고, 브라우저 종류에 기대지 않으며, `app.js`는 그대로다. |
+| D7 | **트레이 아이콘을 계획에 포함한다**(사용자 2026-12-05). 서비스는 트레이 프로세스가 맡고, 창을 닫아도 서비스와 트레이는 남는다. 종료는 트레이 메뉴에서 한다. | 서비스는 게임 로그를 계속 읽어야 하므로 창과 수명이 달라야 한다. |
+| D8 | **"표준 라이브러리만 쓴다"는 원칙을 폐기한다**(사용자 2026-12-05). 필요한 라이브러리는 `pyproject.toml`의 `dependencies`에 추가해 쓴다. | pywebview, pystray처럼 앱 방식 실행과 트레이에 필요한 것을 직접 만들 이유가 없다. |
+| D9 | **PyPI 공개 배포를 계획에 포함한다**(사용자 2026-12-05). 일반 게이머(비개발자)가 `uv tool install <이름>` 한 줄로 설치하게 한다. 개발과 시험은 로컬 경로·git URL로 하고, 공개 전 점검(7.2절)이 끝난 뒤 PyPI에 올린다. | 비개발자에게 git URL과 `git` 설치를 요구할 수 없고, `uv tool upgrade`의 정석 경로가 PyPI다. |
 | D4 | **Rust 전환과 npm 배포는 차후**로 한다. Tauri 셸도 Rust와 함께 보류한다. 재검토 조건은 6절이다. | 지금 이득이 큰 것은 설치와 갱신 경로이고 Rust 이식은 2.5~3.5개월이 든다 `[추정 RR]`. |
 | D5 | 구독 로그인은 이 논의와 **분리**해 docs/22에서 별건으로 진행한다. | 방침(구독 로그인 전용, API 키 없음, 개인용 로컬 앱)은 바뀌지 않는다. |
-| D6 | 랜딩페이지 설치 문구는 저장소에서 찾지 못했다. 수정안만 8절에 둔다. | `[관찰]` 저장소에 랜딩페이지가 없다. |
+| D6 | 랜딩페이지는 `site/index.html`(GitHub Pages `https://whyjp.github.io/wow-ask/`)이다. 설치 문구는 지금 가능한 절차(저장소 받기, `python` 스크립트)이고 8절의 수정안은 R2 이후에 반영한다. | `[관찰]` `site/index.html` 이 있고 설치 단계의 원천은 `tools/site/install_steps.json` 한 곳이다(`tools/publish_pages.py` 가 페이지의 명령과 제목이 원천과 같은지 검사). 배포는 GitHub Actions(`.github/workflows/pages.yml`)가 main 병합 때 한다. |
 
-표기 메모: D3의 사용자 표기는 "B --app"이었다. 이 문서는 이를 Tauri 창(B)이 아니라 **`--app` 모드 창(B')** 으로 해석했다. Tauri는 D4에 따라 보류다. 해석이 다르면 3.2절과 D3만 고친다.
+표기 메모: 처음 D3의 사용자 표기는 "B --app"이었고 문서는 이를 `--app` 모드 창(B')으로 해석했다. 같은 날 사용자가 Python 안에서 앱 방식으로 실행하는 길을 물었고, 그 답으로 pywebview(P)와 트레이를 택했다. Tauri(B)는 D4에 따라 계속 보류다. 서비스, 로컬 HTTP, uv 배포는 바뀌지 않는다.
 
 ## 1. 현재 상태 `[관찰]`
 
@@ -26,10 +29,10 @@
 | 서비스 | `python -X utf8 tools\wowf_ask\service.py --game-root <경로>` 한 프로세스. 대시보드는 같은 프로세스의 `ThreadingHTTPServer`(`dashboard_server.py`), 기본 포트 8777, `127.0.0.1` 바인딩. |
 | 게임 연동 | `Logs/General.log`를 tail해 질문을 읽고, 답은 슬롯 애드온 256개의 `Data.lua`에 쓴다. 서비스는 게임이 꺼져 있어도 떠 있을 수 있다. |
 | 설치 절차 | README: 저장소 clone, `slots.py init`, `build.py build`(QuestieDB 때문에 `gh` 필요), `install.ps1`(AddOns에 junction 258개). 파일 복사는 없다. |
-| 런타임 의존 | Python 3.10 이상(표준 라이브러리만), `claude` CLI. `pyproject.toml`은 "설치형 패키지가 아니라 스크립트 모음"이고 `packages = []`다. |
+| 런타임 의존 | Python 3.10 이상, `claude` CLI. 지금은 외부 패키지 없이 표준 라이브러리만으로 돈다(이 원칙은 D8로 폐기했고, 이미 있는 모듈을 다시 쓰자는 뜻은 아니다). `pyproject.toml`은 "설치형 패키지가 아니라 스크립트 모음"이고 `packages = []`다. |
 | 데이터 | `data/db/local.sqlite` 85.5MB, git 제외. 사용자가 `build.py`로 만든다. 위키(`wiki/`)와 애드온 데이터(`dev/WowfAskData`)는 별도다. |
 | 이 PC 도구 | Python 3.13, Node 24.13, npm 11.12, uv, winget, cargo. pipx와 scoop은 없다. `claude`는 npm이 아닌 네이티브 설치다(`~/.local/bin/claude.exe`). |
-| 랜딩페이지 | 없다. `docs/html/`에는 `project-overview.html`과 `wow-ipc-research.html`만 있고, 설치 안내는 README와 project-overview 11절에 있다. |
+| 랜딩페이지 | `site/index.html`과 `site/en/index.html`(자급형 정적 페이지, main 에 합쳐질 때 `.github/workflows/pages.yml` 이 검사(`build_site.py --check`, `publish_pages.py`, 시험)를 돌린 뒤 `site/` 를 GitHub Pages 로 올린다. 저장소 Settings > Pages > Source 는 GitHub Actions. 원천은 `tools/site/`: 구조 템플릿 하나와 `i18n/ko.json`, `i18n/en.json`, 구조도 `diagrams/architecture.svg`를 `tools/build_site.py`가 합쳐 두 페이지를 만든다. 가이드의 구조도(게임, 로컬 서비스, AI·자료·이력·인터넷)는 README의 `docs/img/architecture*.svg`(외부 통신 표시 중심)와 내용이 달라 원천을 합치지 않고 따로 둔다. 목적지와 용어는 두 도형이 같은 말을 쓰도록 유지한다). 설치 안내는 README, project-overview 11절, 랜딩페이지에 있고 명령은 같다. 게임 안에는 설치 안내가 없고, 설정 `기본` 탭의 `설치 방법` 버튼이 랜딩페이지 주소를 복사용 입력칸에 보여 준다(사용자 2026-12-05, docs/11 42절). |
 
 ## 2. 기존 결정과의 관계
 
@@ -49,7 +52,7 @@
 | 안 | 사용자가 먼저 갖춰야 할 것 | 설치와 갱신 | 평가 |
 |---|---|---|---|
 | GitHub zip | Python, `gh` | 수동 교체 | 업데이트 감지와 롤백이 없다. 일반 플레이어에게 부적합하다. |
-| **uv tool(채택)** | uv(Python은 자동) | `uv tool install`, `uv tool upgrade` | 아래 설명. |
+| **uv tool + PyPI 공개(채택, D2·D9)** | uv(Python은 자동) | `uv tool install <이름>`, `uv tool upgrade` | 아래 설명. 개발·시험 단계는 로컬 경로나 git URL에서 설치한다. |
 | npm 전역 설치 + Python 코드 | Node와 Python | `npm i -g`, `npm update -g` | 래퍼일 뿐이고 Python이 따로 필요하다. Node 기술이 없다. |
 | npm + 플랫폼 바이너리 | Node | `npm i -g` | Rust 이행 이후의 안이다(D4). |
 | 자체 업데이터 + 바이너리 | 없음 | 앱이 직접 갱신 | 서명과 업데이터를 직접 만들어야 한다. RR은 1차 릴리스에서 보류했다. |
@@ -64,11 +67,20 @@ Claude Code 근거 `[인용]`: 네이티브 설치는 백그라운드에서 스�
 
 | 안 | 상태 |
 |---|---|
-| A. 브라우저 탭(현재) | 코드 변경 없음. 탭을 닫아도 서비스는 돈다. |
-| **B'. `--app` 창(채택)** | 브라우저의 앱 모드(`--app=<url>`)로 같은 대시보드를 탭 없는 창에 띄운다. `app.js` 변경 0, 새 의존 0. 이 PC에서 동작을 시험하지 않았다 `[미검증]`. |
+| A. 브라우저 탭(현재) | 코드 변경 없음. 탭을 닫아도 서비스는 돈다. 마지막 폴백이다. |
+| **P. pywebview 창 + 트레이(채택, D3·D7)** | `pywebview`가 OS 웹뷰(Windows는 WebView2, mac은 WKWebView)로 같은 대시보드 주소를 자체 제목과 아이콘의 네이티브 창에 연다 `[인용]`. Rust가 필요 없고 `app.js` 변경은 0을 목표로 한다. 트레이는 `pystray`로 만든다. 새 의존이 생긴다(아래). 이 PC에서 동작을 시험하지 않았다 `[미검증]`. |
+| B'. `--app` 창(폴백) | 브라우저의 앱 모드(`--app=<url>`)로 같은 대시보드를 탭 없는 창에 띄운다. 새 의존 0. pywebview를 쓸 수 없을 때(의존 설치 실패, WebView2 없음) 쓴다. 이 PC에서 동작을 시험하지 않았다 `[미검증]`. |
 | B. Tauri v2 창 | 서비스가 Rust일 때 이득이 크다(포트 없음, 트레이, 단일 인스턴스). Python 서비스 위에서는 얇은 창일 뿐이라 Rust 툴체인 부담만 늘어난다. 보류(D4). |
 
-WebView2 근거 `[인용]`: Windows 11에는 Evergreen WebView2 런타임이 OS에 포함된다. Microsoft는 없는 경우를 대비해 확인과 설치를 권한다. Tauri를 쓰게 되는 시점의 근거다. `tauri build --no-bundle`은 설치 프로그램 없이 실행 파일만 만든다.
+WebView2 근거 `[인용]`: Windows 11에는 Evergreen WebView2 런타임이 OS에 포함된다. Microsoft는 없는 경우를 대비해 확인과 설치를 권한다. pywebview(P)가 Windows에서 쓰는 렌더러이고, Tauri를 쓰게 되는 시점의 근거이기도 하다. `tauri build --no-bundle`은 설치 프로그램 없이 실행 파일만 만든다.
+
+P안의 의존과 쟁점 `[인용 또는 추정, 모두 이 PC에서 미검증]`:
+- **의존**: `pywebview`(Windows에서는 `pythonnet` 같은 바이너리 휠에 기댄다), `pystray`(아이콘 이미지에 `Pillow` 필요). "표준 라이브러리만" 원칙은 D8로 폐기했으므로 기본 의존성으로 추가한다. 다만 설치와 동작이 되는지(Python 3.13용 `pythonnet` 휠 등)는 R1에서 확인한다.
+- **진입점**: `pyproject.toml`의 `[project.gui-scripts]`로 콘솔 창이 없는 시작 파일을 만든다. uv가 이를 `uv tool install`에서 창 없는 시작 파일로 만드는지 R1에서 확인한다. 바로가기(`.lnk`)는 이 시작 파일을 가리킨다.
+- **창 상태**: 크기·위치 기억은 pywebview가 해 주지 않을 수 있어 직접 저장한다(`%LOCALAPPDATA%`). 대시보드의 브라우저 저장소 값(테마 등)이 창을 닫아도 유지되는지(비영구 모드가 기본일 수 있다)와 저장 경로 지정이 필요한지 확인한다.
+- **팝업과 이벤트**: `window.open` 팝업, `EventSource`(서버 푸시)가 pywebview 창에서 지금과 같이 도는지 확인한다(docs/22 P10의 팝업 연결 배지와 같은 시험).
+- **스레드**: pywebview는 보통 메인 스레드에서 창 루프를 돈다. `pystray`도 일부 OS(mac)에서는 메인 스레드를 요구한다. 그래서 4절은 창과 트레이를 **별개 프로세스**로 나눈다.
+- **WebView2가 없을 때**: Windows 10 등에서 pywebview의 동작은 확인하지 못했다. 없으면 B'(`--app`)로 되돌린다.
 
 ### 3.3 서명과 보안 경고 `[인용, 2차 자료]`
 
@@ -79,6 +91,7 @@ WebView2 근거 `[인용]`: Windows 11에는 Evergreen WebView2 런타임이 OS�
 - npm 플랫폼 바이너리: https://www.github.com/evanw/esbuild/issues/789 , https://blog.sentry.io/publishing-binaries-on-npm/
 - WebView2 배포: https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution
 - Tauri CLI(`--no-bundle`): https://v2.tauri.app/reference/cli/
+- pywebview(웹뷰 창): https://pywebview.flowrl.com/ , pystray(트레이): https://pystray.readthedocs.io/ . 2026-12-05 개정에서는 이 페이지들을 열어 확인하지 않았고 일반 지식으로 적었다. R1에서 문서와 실제 동작을 확인한다 `[미검증]`.
 - Claude Code 설치와 갱신: https://code.claude.com/docs/en/setup
 - Mark-of-the-Web, 평판: https://textslashplain.com/2016/04/04/downloads-and-the-mark-of-the-web/ , https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation
 
@@ -86,17 +99,22 @@ WebView2 근거 `[인용]`: Windows 11에는 Evergreen WebView2 런타임이 OS�
 
 ```
 사용자 PC
-  uv(설치 1회)  ──>  wask 패키지(Python, uv tool 환경)  ──>  `wask` 명령
+  uv(설치 1회)  ──>  wask 패키지(Python, uv tool 환경)
                             │
-   ┌────────────────────────┼─────────────────────────────┐
-   wask serve               wask app                      wask install / update
-   (서비스, 로컬 HTTP)       (--app 창 열기)               (애드온 연결, 데이터 팩)
-        │
-        └─ General.log tail, 슬롯 쓰기, claude -p 서브프로세스
+   ┌──────────────┬─────────┴───────────┬──────────────────────┐
+   wask(콘솔)      waskw(GUI 시작 파일)    (내부) 트레이 프로세스    (내부) 창 프로세스
+   install·update  바탕화면·시작 메뉴      서비스 스레드 + 트레이   pywebview 창
+   serve           바로가기가 가리킴       (로컬 HTTP 127.0.0.1)    (없으면 --app, 탭)
+                            │                    ▲                      │
+                            └─ 단일 인스턴스 ────┘ ◄── 창이 이 주소에 접속 ┘
+        서비스: General.log tail, 슬롯 쓰기, claude -p 서브프로세스
 ```
 
 - 서비스와 창은 **별개 프로세스**다. 게임 로그를 계속 읽어야 하므로 창을 닫아도 서비스는 살아 있어야 한다. 창은 서비스에 접속하는 클라이언트다.
-- 명령 이름(`wask`, `wask serve` 등)은 가칭이다. 확정은 패키징 착수 때 한다.
+- **트레이 프로세스(D7)** 가 서비스를 스레드로 품고 `pystray` 아이콘을 띄운다. 메뉴는 `열기`, 서비스 상태(읽기 전용 표시), `종료`로 최소화한다. 종료는 서비스를 정리하고 창 프로세스에 닫기를 알린다. 로그인 때 자동 시작은 선택 기능으로 두고 지금 정하지 않는다(7절 열린 질문).
+- **`waskw`(GUI 시작 파일)** 는 단일 인스턴스를 확인하고, 트레이 프로세스가 없으면 띄운 뒤 창을 연다. 이미 있으면 새 서비스 없이 창만 연다(또는 기존 창을 앞으로 가져온다). 창은 pywebview가 되면 P, 아니면 B'(`--app`), 그것도 안 되면 A(탭) 순으로 연다.
+- 창과 트레이를 한 프로세스에 넣지 않는 이유: pywebview와 `pystray`가 둘 다 메인 스레드를 요구할 수 있고(특히 mac), 창이 죽어도 서비스는 남아야 하기 때문이다 `[추정]`.
+- 명령 이름(`wask`, `waskw`, `wask serve` 등)은 가칭이다. 콘솔 `wask`로 앱을 열면 콘솔 창이 보이므로 바로가기는 GUI 시작 파일을 가리킨다. 확정은 패키징 착수 때 한다.
 
 ## 5. 구현 전 할 일 (착수 순서, 모두 미구현)
 
@@ -104,13 +122,14 @@ WebView2 근거 `[인용]`: Windows 11에는 Evergreen WebView2 런타임이 OS�
 
 | 단계 | 내용 | 규모 |
 |---|---|---|
-| R1 시험 | (a) `--app` 창이 이 PC의 Edge와 Chrome에서 뜨는지, 크기와 위치 기억, 팝업(`window.open`) 동작, 앱 전용 프로필(`--user-data-dir`) 격리, 서비스 포트 충돌 처리. (b) 로컬 경로로 `uv tool install`한 뒤 `upgrade`와 고정 버전 재설치(롤백)가 되는지. (c) uv가 만든 시작 파일이 Smart App Control·SmartScreen·백신에서 막히는지. | S |
-| R2 패키징 | 평면 구조(`tools/`, `dev/`, `docs/`, `wiki/`)를 설치 가능한 패키지로 바꾼다. `pyproject.toml`의 `packages = []`와 저장소 상대 경로(`data/ask/`, 대시보드 정적 파일, 위키, 애드온 소스)를 정리한다. 사용자 데이터는 `%LOCALAPPDATA%` 아래로 옮기고 5.5의 `Paths` 추상화를 쓴다. | L |
-| R3 데이터 팩 | `local.sqlite`와 `WowfAskData`는 사용자가 만들 수 없다(`gh`와 QuestieDB가 필요). 릴리스 자산으로 미리 빌드해 두고 `sha256`을 붙여 `wask update-data`로 내려받는다. **공개 전 선행 조건**: `docs/release-audit.md` 11항(Leatrix 추출 데이터의 허락 미확인), QuestieDB 라이선스 혼재 단서, wago 권리(개인 사용 목적)를 확인하고, GPL-3.0 배포 방침에 따라 고지·사본·생성기 소스를 동봉한다. | M~L |
+| R1 시험 | (a) **pywebview 창**: 이 PC(Python 3.13, WebView2)에서 `pythonnet` 포함 설치와 창 표시, 대시보드 로드, `EventSource`와 `window.open` 팝업, 브라우저 저장소 값 유지, 창 크기·위치 저장, 서비스 포트 충돌 처리. (a') **폴백**: `--app` 창이 Edge와 Chrome에서 뜨는지, 앱 전용 프로필(`--user-data-dir`) 격리. (b) 로컬 경로로 `uv tool install`한 뒤 `upgrade`와 고정 버전 재설치(롤백)가 되는지. (c) uv가 만든 **콘솔·GUI 시작 파일**이 Smart App Control·SmartScreen·백신에서 막히는지, `[project.gui-scripts]`가 콘솔 창 없는 시작 파일이 되는지. (d) **트레이**: `pystray` 아이콘 표시·메뉴·종료, 서비스 스레드와 창 프로세스의 수명 분리, 두 번 실행해도 인스턴스 하나. | S~M |
+| R2 패키징 | 평면 구조(`tools/`, `dev/`, `docs/`, `wiki/`)를 설치 가능한 패키지로 바꾼다. `pyproject.toml`의 `packages = []`와 저장소 상대 경로(`data/ask/`, 대시보드 정적 파일, 위키, 애드온 소스)를 정리한다. 진입점은 콘솔 `wask`와 `[project.gui-scripts]`의 GUI 시작 파일 둘이다. GUI 의존(`pywebview`, `pystray`, `Pillow`)은 D8에 따라 **기본 의존성(Windows 조건)** 으로 `dependencies`에 둔다. 코드는 가져오기 실패 시 폴백(B', A)으로 동작한다. 하한 버전을 적고, 의존 추가 기준은 7절 아래에 둔다. 사용자 데이터는 `%LOCALAPPDATA%` 아래로 옮기고 5.5의 `Paths` 추상화를 쓴다. | L |
+| R3 데이터 팩 | `local.sqlite`와 `WowfAskData`는 사용자가 만들 수 없다(`gh`와 QuestieDB가 필요). 릴리스 자산으로 미리 빌드해 두고 `sha256`을 붙여 `wask update-data`로 내려받는다. **공개 전 선행 조건**: `docs/release-audit.md` 11항(Leatrix 추출 데이터의 허락 미확인), QuestieDB 라이선스 혼재 단서, wago 권리(개인 사용 목적)를 확인하고, GPL-3.0 배포 방침에 따라 고지·사본·생성기 소스를 동봉한다. **압축**: 릴리스 자산은 `local.sqlite`를 xz(파이썬 표준 `lzma`, 프리셋 6)로 압축해 올리고 `wask update-data`가 내려받은 뒤 `sha256`을 확인하고 한 번 풀어 `%LOCALAPPDATA%`의 일반 SQLite 파일로 둔다. 실행 중에는 압축하지 않은 파일을 그대로 읽으므로 질의 속도에 영향이 없다. 압축 풀기는 설치와 갱신 때 한 번이다. 측정 [관찰, 2026-12-05, 이 PC의 `data/db/local.sqlite` 85.5MB]: xz 6 → 10.8MB(12.7%, 압축 16.1초, 풀기 0.57초), gzip 9 → 18.2MB(21.3%, 압축 4.2초, 풀기 0.17초). 파이썬 3.13 표준 라이브러리에는 zstd가 없어서(3.14의 `compression.zstd`부터) xz를 고른다. DB 안에서 칼럼 단위로 압축하는 방식은 질의마다 풀어야 해서 채택하지 않는다. 해시는 압축 파일과 풀린 파일 둘 다 적는다. **거를 대상**(사용자 PC 학습·수집값, `docs/25` 6절, `docs/14` 41.5절): `npcs` 의 `ko_source LIKE 'client-wdb@%'` 행 이름, 같은 id 의 `names_ko`, `value_fills` 의 `policy_id='ko_fill_client_wdb'` 행, 표 `client_wdb_prev` 와 `meta.client_wdb_report`, 퀘스트 제목 사이드카 값(`quest_titles_ko` 와 그 값으로 바뀐 `quests.name_ko`·`names_ko`), 애드온 데이터 `Data_*.lua`(`addon_rows_db` 가 위 표에서 만듦). 지금 생성기에는 거르는 단계가 없다. | M~L |
 | R4 설치 명령 | `install.ps1`을 `wask install`로 옮긴다. 게임 종료 확인, AddOns junction, 슬롯 생성은 지금과 같고 게임 폴더는 읽기만 하는 원칙을 유지한다. 패키지 폴더가 갱신 때 바뀌어도 junction이 끊기지 않는지가 쟁점이다 `[미검증]`. 끊기면 복사 방식으로 바꾼다. | M |
 | R5 갱신과 롤백 | `wask update`(코드는 `uv tool upgrade`, 데이터는 R3), 시작 때 새 버전 확인, 실패 시 고정 버전으로 되돌리기. | M |
-| R6 FE 창 | `wask app`: 서비스가 없으면 띄우고 `--app` 창을 연다. 브라우저가 없을 때 안내, 두 번 실행해도 창 하나. | S~M |
+| R6 FE 창과 트레이 | (1) 창 프로세스: pywebview 창을 열고, 안 되면 `--app`, 그것도 안 되면 탭으로 내려간다(브라우저가 없을 때 안내). 창 크기·위치와 저장소 값 유지. (2) 트레이 프로세스: 서비스 스레드 + `pystray` 아이콘(`열기`, 상태, `종료`), 단일 인스턴스, 종료 때 서비스 정리와 창 닫기. (3) GUI 시작 파일: 인스턴스 확인 후 트레이를 띄우고 창을 연다. (4) `wask install`이 시작 메뉴·바탕화면 바로가기(`.lnk`)를 GUI 시작 파일로 만든다. | M |
 | R7 문서 | README 설치 절 개정, 랜딩페이지(8절), `project-overview.html` 11절. | S |
+| R8 PyPI 공개 | 7.2절의 공개 전 점검을 끝낸다. 배포 이름을 확정한다. TestPyPI에 올려 `uv tool install`(인덱스 지정)과 `upgrade`, 롤백을 시험한다. GitHub Actions 등에서 자동으로 올리는 구성(PyPI의 신뢰할 수 있는 게시)을 정한다. 첫 공개는 0.x 버전으로 한다. `wask update`의 새 버전 확인은 PyPI의 공개 버전 조회만 쓰고 사용자 정보를 보내지 않는다. | M |
 | 병행 | docs/22 P3: 쓰기 API 보안 W1~W7을 릴리스 HTTP에 적용한다(구독 로그인 쓰기 API 전에 필수). | M |
 
 **첫 설치 마찰**: 일반 플레이어는 uv도 `claude`도 없다. 설치 안내는 (1) uv 설치, (2) `claude` 설치와 로그인(구독 로그인은 docs/22 소관), (3) `uv tool install ...`과 `wask install`의 순서가 된다. uv 설치 방법(공식 설치 스크립트, winget)과 winget 패키지 이름은 R1에서 확인한다 `[미검증]`. 이 마찰이 일반 플레이어에게 큰지는 6절의 재검토 조건 ①로 판단한다.
@@ -120,7 +139,7 @@ WebView2 근거 `[인용]`: Windows 11에는 Evergreen WebView2 런타임이 OS�
 | 보류한 안 | 재검토 조건 |
 |---|---|
 | Rust 전환(단일 실행 파일, npm 플랫폼 패키지 배포) | 아래 중 둘 이상이 성립할 때. ① uv 설치 단계 자체나 Python 환경 문제로 일반 플레이어의 설치 실패가 실제로 반복된다. ② Python 서비스의 메모리·프로세스 수명 문제가 사용에 지장을 준다(어휘 33MB x 2 중복 등 `[인용 RR 1.1]`). ③ 기능이 안정돼 이식 기간 동안 Python 기능 동결이 가능하다. ④ Node 배포 경험이 생겼거나 npm 대신 다른 실행 파일 배포 수단을 고를 수 있다. ⑤ 서명 인증서가 생겼다. |
-| Tauri v2 셸 | Rust 서비스가 생길 때 함께 재검토한다. 포트 없는 구조, 트레이, 단일 인스턴스가 필요해지는 것이 계기다. FR의 시험 세트를 다시 돌린다. |
+| Tauri v2 셸 | Rust 서비스가 생길 때 함께 재검토한다. 트레이와 단일 인스턴스는 pywebview+`pystray`(P, D7)로 이미 다루므로, 리스닝 포트 없는 구조와 단일 실행 파일 배포가 필요해지는 것이 계기다. FR의 시험 세트를 다시 돌린다. |
 | npm 래퍼(Python 코드를 npm으로 배포) | 채택하지 않는다. Python이 어차피 필요해 이득이 없다. |
 | 자체 업데이터 | 서명 인증서와 Rust 이행 이후. |
 
@@ -136,22 +155,55 @@ WebView2 근거 `[인용]`: Windows 11에는 Evergreen WebView2 런타임이 OS�
 | 갱신 중 서비스 | 서비스가 떠 있는 동안 코드를 갱신하면 파일이 잠기거나 반쪽 상태가 된다. | `wask update`가 서비스를 먼저 멈추고 갱신한다(R5). |
 | 슬롯 연결 | junction이 패키지 폴더를 가리키면 갱신 때 끊길 수 있다. | R4에서 확인하고 복사 방식으로 전환한다. |
 | HTTP 보안 | 로컬 HTTP가 릴리스에 남는다. | docs/22 5.2의 W1~W7, 그리고 `127.0.0.1` 바인딩. |
-| `--app` 의존 | 브라우저가 없거나 앱 모드가 막힌 환경이 있다 `[미검증]`. | 브라우저 탭 열기(A)로 되돌아간다. 둘 다 같은 대시보드다. |
+| GUI 의존 | `pywebview`(`pythonnet` 휠 포함)와 `pystray`, `Pillow`가 설치되지 않거나 Python 3.13에서 안 돌 수 있다 `[미검증]`. | R1(a)에서 먼저 확인한다. 폴백은 `--app`(B'), 탭(A) 순이고 모두 같은 대시보드다. 휠 문제가 있으면 버전을 고정하거나 대체 라이브러리를 고른다. |
+| PyPI 공개의 비가역성 | 올린 파일과 버전 번호는 다시 쓸 수 없고 문제가 있으면 숨김(yank)만 된다 `[인용, 일반 지식]`. 공개된 내용(위키, 데이터 파일, 고지)에 권리 문제가 있으면 되돌리기 어렵다. 일반 게이머가 설치하므로 계정 탈취나 악성 버전 게시의 피해가 크다 `[추정]`. | 7.2절 점검 후 공개, 계정 2단계 인증, 자동 게시는 신뢰할 수 있는 게시(토큰 저장 없음)로, 첫 공개는 TestPyPI 시험 뒤. |
+| PyPI 파일 크기 | 85MB 데이터 파일을 패키지에 넣으면 PyPI의 파일 크기 제한(기본 100MB 안팎 `[인용, 일반 지식]`)에 걸리거나 아슬아슬하다. | 패키지에는 코드와 대시보드 정적 파일, 작은 자원만 넣고 데이터 팩은 GitHub 릴리스 자산(R3)에서 받는다. R2에서 wheel 크기를 잰다. |
+| uv 설치 자체의 마찰 | PyPI로 명령은 짧아져도 uv 설치(PowerShell 한 줄이나 winget)와 `claude` 설치가 비개발자에게 남는 가장 큰 마찰이다 `[추정]`. | 랜딩페이지에 복사 가능한 한 줄과 화면 안내를 둔다. 설치 실패가 반복되면 6절의 재검토 조건 ①로 판단한다. |
+| 의존 라이선스·재배포 | 기본 의존성이 늘면 GPL-3.0 배포 방침과 `release-audit.md`의 라이선스 점검 범위에 의존 라이브러리가 들어온다. 각 라이선스와 고지 의무를 확인하지 못했다 `[미검증]`. | 의존을 추가할 때 라이선스를 적고, 공개 전 점검(R3 선행 조건)에 의존 라이브러리를 포함한다. |
+| WebView2·`--app` 의존 | WebView2가 없거나 브라우저 앱 모드가 막힌 환경이 있다 `[미검증]`. | 한 단계씩 낮춘다(P, B', A). |
+| 창 안의 동작 차이 | 팝업, `EventSource`, 저장소 값 유지, 창 크기·위치 기억이 브라우저와 다를 수 있다 `[미검증]`. | R1(a)의 시험 항목이다. 안 되는 항목은 서비스 쪽 우회(팝업 대신 패널 등)보다 폴백을 먼저 고려한다. |
+| 트레이와 수명 | 트레이 프로세스가 죽으면 서비스도 죽는다. 종료 메뉴와 창 프로세스의 정리 순서가 어긋나면 고아 프로세스가 남는다. 트레이 아이콘은 기본적으로 숨김 영역에 들어가 눈에 띄지 않는다 `[추정]`. | 단일 인스턴스와 정상 종료 경로를 R1(d)에서 시험한다. 첫 실행에 아이콘 고정을 안내하거나, 창이 열려 있을 때는 작업 표시줄 버튼이 보이게 한다. |
+| 서비스 중단 안내 | 트레이 종료 후 게임에서 질문하면 답이 오지 않는다. | 애드온이 서비스 연결 상태를 이미 구분하는지 확인해 문구를 맞춘다 `[미검증]`. |
 
-열린 질문: 패키지를 PyPI에 공개할지 git URL로 설치하게 할지, 공개 시 이름은 무엇인지(미결정). 갱신 확인 주기. 데이터 팩을 코드와 같은 릴리스에 둘지 따로 둘지.
+열린 질문: 배포 이름(PyPI 이름과 명령 이름을 같게 할지. `wask`, `wow-ask`, `wowask`, `wask-wow`는 2026-12-05에 PyPI에 등록돼 있지 않았다 `[관찰]`. 이름은 첫 업로드 때 점유되고 지금의 확인은 예약이 아니다). 갱신 확인 주기. 데이터 팩을 코드와 같은 릴리스에 둘지 따로 둘지. 트레이의 로그인 때 자동 시작(시작 프로그램 바로가기)을 제공할지와 기본값. 트레이 메뉴에 더 넣을 항목(데이터 갱신 확인, 로그 폴더 열기 등)은 필요가 생기면 추가한다.
+
+### 7.1 의존 라이브러리를 추가하는 기준 (D8)
+원칙은 "필요하면 쓴다"이지 "무엇이든 쓴다"가 아니다. 추가할 때 아래를 PR이나 문서에 한 줄씩 적는다 `[추정, 제안]`.
+1. **이유**: 표준 라이브러리나 몇십 줄 코드로 안 되는 이유.
+2. **Windows 설치**: Python 3.13용 휠이 있는지(없으면 컴파일러가 필요해 일반 플레이어에게 부적합).
+3. **라이선스**: GPL-3.0 배포와 양립하는지, 고지 의무가 있는지.
+4. **폴백**: 없어도 핵심 기능(질문과 답)은 도는지. 안 되면 필수 의존으로 표시한다.
+5. **버전**: `pyproject.toml`에 하한을 쓰고, 재현이 필요하면 `uv.lock`을 쓴다.
+6. **크기와 시작 시간**: 서비스 기동과 질의 경로에 import 비용이 얹히지 않는지(docs/20의 측정 기준).
+기존 표준 라이브러리 모듈을 라이브러리로 갈아타는 일은 이 결정의 범위가 아니다. 이득이 측정되는 곳만 건별로 한다.
+
+### 7.2 PyPI 공개 전 점검 (D9, R8)
+공개는 되돌리기 어렵다. 아래가 모두 끝나기 전에는 올리지 않는다 `[추정, 제안]`.
+1. `docs/release-audit.md`의 공개 전 점검 전부. 특히 11항(Leatrix 추출 데이터의 허락 미확인), QuestieDB 라이선스 혼재 단서, wago 권리.
+2. 패키지에 들어가는 파일의 목록과 라이선스. wheel에 위키, 애드온 소스, 아이콘, 글꼴이 들어가면 각각의 출처와 고지를 확인한다(생성기 소스와 GPL-3.0 사본 동봉 포함).
+3. 의존 라이브러리의 라이선스와 고지 의무(7.1절 3항).
+4. 배포 이름 확정과 `pyproject.toml`의 메타데이터(이름, 버전, 설명, 라이선스, 프로젝트 주소, 지원 Python 범위, 분류).
+5. 로컬 경로 설치, TestPyPI 설치, `upgrade`, 고정 버전 재설치(R1(b), R8) 통과.
+6. 프라이버시: 패키지와 로그에 이 PC의 경로, 계정 ID, 캐릭터명이 들어가지 않았는지(프로젝트 규칙의 개인정보 제외).
+7. 게시 계정 2단계 인증, 자동 게시는 토큰을 저장하지 않는 방식.
 
 ## 8. 랜딩페이지 설치 문구 수정안 `[미검증: 대상 페이지를 저장소에서 찾지 못함]`
 
 대상 페이지가 정해지면 아래 흐름으로 쓴다. 명령어는 R2 이후 확정된 것으로 바꾼다.
 
 1. 필요한 것: Windows, 와우 포에버 클라이언트, Claude 구독(Claude Code 설치).
-2. 설치: uv를 설치하고 `uv tool install <패키지>`를 실행한다. Python은 uv가 자동으로 받는다.
+2. 설치: uv를 설치하고 `uv tool install <이름>`을 실행한다(PyPI에서 받는다, D9). Python은 uv가 자동으로 받는다. 이름은 R8에서 확정한다.
 3. 연결: 게임을 끈 상태에서 `wask install`(애드온 연결과 데이터 내려받기).
-4. 실행: `wask app`. 갱신은 `wask update`.
+4. 실행: 바탕화면이나 시작 메뉴의 와스크 아이콘(`wask install`이 만든다). 창을 닫아도 트레이에 남고, 종료는 트레이 메뉴에서 한다. 갱신은 `wask update`.
 
 피해야 할 문구: npm, npx 명령(Node 불필요), "Python 3.10 이상을 설치하세요", "clone 후 `build.py` 실행".
 
 ## 9. 결정 기록
 
 - 2026-12-05 사용자: 설치 대상은 일반 플레이어까지 고려한다. Node 기술이 없으므로 배포는 uv로 진행하고 문서를 수정한다. Rust 전환(npm 배포)은 차후로 결정해 문서를 갱신한다. FE 형태는 "B --app"으로 기록한다. 이 결정에 맞춰 문서를 갱신하고 병합한다. 진행 중인 기능 수정이 끝난 뒤 이 문서를 사용한다.
+- 2026-12-05 사용자(후속): Python과 uv 배포에서도 Tauri처럼 앱 방식으로 실행할 수 있는지 물었고, **pywebview 네이티브 창으로 문서를 갱신하고 트레이까지 계획에 포함**하라고 지시했다(D3 개정, D7). `--app`은 폴백으로 내렸다. Rust, Tauri, npm 보류(D4)와 uv 배포(D2)는 그대로다.
+- 2026-12-05 사용자(후속 2): **"표준 라이브러리만 쓴다"는 가정을 더 이상 유지하지 않고 필요한 라이브러리를 확장해 쓴다**(D8). GUI 의존은 선택 설치가 아니라 기본 의존성이다. 영향: CONTRIBUTING, README, `pyproject.toml` 주석, docs/19(제약 목록), docs/20 3.3절. 과거 계약·평가 문서(docs/09, 11, 12, 17, results/memory)의 "표준 라이브러리만"은 당시 제약의 기록이라 고치지 않았다.
+- 2026-12-05 사용자(후속 3): 앱은 **비개발자인 일반 게이머**도 쓸 수 있어야 하므로 **PyPI 공개 배포를 계획에 포함**하라고 지시했다(D9, R8). git URL 설치는 개발·시험용으로 내렸다.
+- 2026-12-05 사용자(후속 4): 게임 안 설정의 `설치` 탭을 없애고(탭 7개 -> 6개) 서비스 연결 상태는 `기본` 탭으로, 설치·제거 방법은 랜딩페이지로 옮겼다. 이유: 설치 탭은 정보가 많고 설치 경로·DB 경로에 Windows 사용자 이름이 보인다. 설치 안내를 웹 한 곳에서 관리하면 파편화가 없다. 설치 단계의 원천은 애드온(`Core/Info.lua` 의 설치 단계)에서 `tools/site/install_steps.json` 으로 옮겼다. 영향: docs/11 42절, README, 랜딩페이지 설정 탭 표, CONTRIBUTING.
+- 영향받은 문서(후속): docs/22(S12, 서두 개정 기록, P10 표기), docs/13(배포와 FE 항목), docs/index.md, `results/subscription/fe-research.md` 상태 안내.
 - 영향받은 문서: docs/22(S4, S12, 5.2, 5.4, 5.5, P6, P8, P10 표기), docs/13(백로그 항목), docs/index.md, docs/results/subscription의 `fe-research.md`와 `rust-research.md`(상태 안내), `project-overview.html`(예정 기능 표). docs/11에는 배포·FE 형태를 다루는 절이 없어 변경하지 않았다.

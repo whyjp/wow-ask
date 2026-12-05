@@ -21,7 +21,7 @@ if str(HERE) not in sys.path:
 import wiki as W  # noqa: E402
 
 PROTOCOL = "2025-03-26"
-SERVER_INFO = {"name": "wowwiki", "version": "1.0.0"}
+SERVER_INFO = {"name": "wowwiki", "version": "0.0.1"}
 MAX_TEXT_BYTES = 12 * 1024
 MAX_LINE_BYTES = 1024 * 1024
 MAX_LIMIT = 10

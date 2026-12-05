@@ -51,8 +51,8 @@ function A.GhostApplyAlpha()
 end
 
 -- 투명 모드에서 숨기는 입력/조작 요소 (읽기 전용이라 쓸 수 없다). 칩/미리보기/복구 버튼/패널은 Layout·Refresh 가 모드에 맞춰 정한다.
-local GHOST_HIDE = { "input", "send", "count", "info", "preview", "slots", "notice", "recover", "grip" }
-local GHOST_SHOW = { "input", "send", "count", "info", "slots", "notice", "grip" }
+local GHOST_HIDE = { "questBtn", "input", "send", "count", "info", "preview", "slots", "notice", "recover", "grip" }
+local GHOST_SHOW = { "questBtn", "input", "send", "count", "info", "slots", "notice", "grip" }
 
 function A.GhostChrome(on)
   for _, k in ipairs(on and GHOST_HIDE or GHOST_SHOW) do show(U[k], not on) end
@@ -82,6 +82,7 @@ function A.SetGhost(on, quiet)
     local _, shown = call(f, "IsShown")
     if not shown then call(f, "Show") end   -- 숨김(닫힘)과 구분: 고스트는 보이는 창에서만 켠다
     A.EndRename()
+    if type(A.CloseQuestPicker) == "function" then A.CloseQuestPicker() end
     call(U.input, "ClearFocus")   -- 이동 키가 입력줄에 먹히지 않게
     call(U.settings, "Hide")
     call(U.confirm, "Hide")

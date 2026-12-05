@@ -196,7 +196,7 @@ def chain_body(prog: dict, fac="Alliance", **extra):
 
 
 class ChainFactTest(unittest.TestCase):
-    """K 보고(침낭 체인): 진행 대조 결과를 사실로. 완료면 다음 단계 없음, 추정은 표기."""
+    """K 보고(침낭 연퀘): 진행 대조 결과를 사실로. 완료면 다음 단계 없음, 추정은 표기."""
 
     def f(self, body, ctx=ALLY):
         return [x["text"] for x in pg.facts_from_tool_result("mcp__wowlocal__local_chain", body, ctx)]
@@ -204,13 +204,13 @@ class ChainFactTest(unittest.TestCase):
     def test_complete_chain(self):
         body = chain_body({"progress_available": True, "done_count": 5, "implied_done_count": 1, "total": 6,
                            "current_step": None, "next_steps": [], "chain_complete": True})
-        self.assertEqual(self.f(body), ["체인: 아늑한 침낭 모두 완료 6/6(추정 1 포함), 다음 단계 없음 (자료: 로컬 DB 진행 대조)"])
+        self.assertEqual(self.f(body), ["연퀘: 아늑한 침낭 모두 완료 6/6(추정 1 포함), 다음 단계 없음 (자료: 로컬 DB 진행 대조)"])
 
     def test_in_progress_chain(self):
         body = chain_body({"progress_available": True, "done_count": 2, "implied_done_count": 0, "total": 6,
                            "current_step": {"ordinal": 3, "name_ko": "흙무더기", "progress": "in_log"},
                            "next_steps": [{"name_ko": "다음"}]})
-        self.assertEqual(self.f(body), ["체인: 아늑한 침낭 완료 2/6, 현재 흙무더기(진행 중) (자료: 로컬 DB 진행 대조)"])
+        self.assertEqual(self.f(body), ["연퀘: 아늑한 침낭 완료 2/6, 현재 흙무더기(진행 중) (자료: 로컬 DB 진행 대조)"])
 
     def test_no_progress_or_other_faction(self):
         self.assertEqual(self.f(chain_body({"progress_available": False})), [])

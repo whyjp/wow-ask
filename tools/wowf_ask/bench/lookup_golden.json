@@ -1171,6 +1171,11 @@
     [
      "eq",
      "starters[0].name_ko",
+     "라고 블랙렌치"
+    ],
+    [
+     "eq",
+     "starters[1].name_ko",
      "대흑마법사 게이킨"
     ],
     [
@@ -3428,7 +3433,7 @@
     "name": "산"
    },
    "error": true,
-   "error_contains": "큐레이션 체인이 없습니다"
+   "error_contains": "큐레이션 연퀘가 없습니다"
   },
   {
    "id": "search-generic-word-no-zone-hint",

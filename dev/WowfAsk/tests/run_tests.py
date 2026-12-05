@@ -700,7 +700,7 @@ def layout_check(tag, m):
     u = A(m).ui
     W, H = u.w, u.h
     items = {}
-    for k in ("input", "send", "count", "info", "slots", "notice"):
+    for k in ("questBtn", "input", "send", "count", "info", "slots", "notice"):
         if u[k] is not None:
             items[k] = u[k]
     if u.recover._shown:
@@ -2311,6 +2311,16 @@ def sc_rpc_rules():
           {U(k) for k in m.to_py(m.g.WowfAsk.RPC_CVAR_ALLOW)} == set(api_catalog.CVAR_ALLOW))
     check("rpc_rules: 식별 낱말 Lua(A.RPC_IDENT_NAME_WORDS) == Python(IDENT_NAME_WORDS)",
           [U(x) for x in m.to_py(m.g.WowfAsk.RPC_IDENT_NAME_WORDS).values()] == list(api_catalog.IDENT_NAME_WORDS))
+    check("rpc_rules: R5b 예외 Lua(A.RPC_IDENT_NAME_EXCEPT) == Python(IDENT_NAME_EXCEPT)",
+          [U(x) for x in m.to_py(m.g.WowfAsk.RPC_IDENT_NAME_EXCEPT).values()] == list(api_catalog.IDENT_NAME_EXCEPT))
+    bad_x = []
+    for api in api_catalog.IDENT_NAME_EXCEPT:   # 예외 이름은 양쪽 모두 통과, 한 글자 다른 이름은 양쪽 모두 ident_name
+        for nm, want in ((api, True), (api + "X", False)):
+            lr = A(m).RpcAllowed(L(nm), lua_arg(m, []), 0)
+            pr = api_catalog.is_allowed(nm, None, [])
+            if bool(lr[0]) != want or pr[0] != want or (not want and (U(lr[1]) != "ident_name" or pr[1] != "ident_name")):
+                bad_x.append((nm, bool(lr[0]), U(lr[1]), pr))
+    check("rpc_rules: R5b 예외 이름은 Lua·Python 모두 통과, 예외 + 'X' 는 모두 ident_name", not bad_x and len(api_catalog.IDENT_NAME_EXCEPT) == 4, str(bad_x))
     check("rpc_rules: Query/RpcDeny.lua RPC_DENY_IDENT == api_deny_ident.json == api_catalog.IDENT_DENY",
           {U(k) for k in m.to_py(m.g.WowfAsk.RPC_DENY_IDENT)} == set(api_catalog.IDENT_DENY) and len(api_catalog.IDENT_DENY) > 0)
     bad_id = []
@@ -4268,7 +4278,7 @@ def sc_thread_panel():
           tg._point[4] == PAD_ + PW + 1 and tg._point[4] + tg._w <= sp[4] and tg._parent == u.frame if False else
           (tg._point[4] == PAD_ + PW + 1 and tg._point[4] + tg._w <= sp[4] and -tg._point[5] >= 64), str((tg._point[4], tg._w, sp[4])))
     layout_check("panel(펼침)", m)
-    check("panel: 입력 줄/칩/슬롯 앵커 불변(창 아래 기준 고정 좌표)", rect_of(m, u.input, H)[0] == PAD_ + 8 and rect_of(m, u.slots, H)[0] == PAD_ and rect_of(m, u.chips.hunt, H)[0] == PAD_)
+    check("panel: 퀘스트 버튼/입력 줄/칩/슬롯 앵커 불변(창 아래 기준 고정 좌표)", rect_of(m, u.questBtn, H)[0] == PAD_ and rect_of(m, u.input, H)[0] == PAD_ + A(m).QBTN_W + A(m).QBTN_GAP + 8 and rect_of(m, u.slots, H)[0] == PAD_ and rect_of(m, u.chips.hunt, H)[0] == PAD_)
     check("panel: 층 표 일치(패널과 항목 포함)", not z_table_errors(m), str(z_table_errors(m)[:3]))
     check("panel: 패널(controls 층)이 대화 스크롤 위, 접기 토글(header 층)이 패널 위",
           zkey(m, u.thr) > zkey(m, u.scroll) and zkey(m, u.thrToggle) > zkey(m, u.thr))
@@ -5123,7 +5133,7 @@ def sc_thread_memory():
     A(m).ToggleSettings("memory")
     check("thread_memory: 기억 패널 '대화 기억'/'대화 구분 전송' 체크(켜짐) + 보관 안내",
           u.threadMemCheck._checked is True and u.sendTidCheck._checked is True and text(u.threadMemLabel) == "대화 기억"
-          and text(u.threadMemNote) == "켜면 같은 대화의 최근 4턴(질문과 답 요약)이 답변 생성을 위해 전송되고, 대화는 최근 사용한 15개만 이 PC에 최대 30일 저장됩니다. 원격 저장소로 올리지 않습니다.")
+          and text(u.threadMemNote) == "켜면 같은 대화의 최근 4턴(질문은 앞 200자, 답은 앞 400자까지 자른 원문)과 더 앞선 턴의 요지(질문 앞 60자씩, 최대 10줄), 언급된 대상 목록, 답하지 못한 질문이 답변 생성을 위해 전송되고, 대화는 최근 사용한 15개만 이 PC에 최대 30일 저장됩니다. 원격 저장소로 올리지 않습니다.")
     check("thread_memory: 패널 층 표 일치", not z_table_errors(m), str(z_table_errors(m)[:3]))
     u.threadMemCheck.Click(u.threadMemCheck)
     A(m).ToggleSettings("memory")
@@ -5936,6 +5946,242 @@ def sc_drag():
     bf._scripts["OnDragStop"](bf)
     common("drag(폴백)", mf)
 
+
+
+def sc_launcher_drag():
+    print("[launcher_drag] 런처 합성 클릭에서 '포인터에 붙은 채' 남지 않음: 문턱, 뗌 선행, 포인터 튐, 클릭 취소, 전역 마우스 이벤트, 새 누름")
+    m = new_mock("launcher_drag", Backend())
+    boot(m)
+    m.slash("")
+    a = A(m)
+    u = a.ui
+    b = u.launcher
+    set_screen(m, 0.7)
+    a.PlaceLauncher()
+    fe = b.GetEffectiveScale(b)
+
+    def pos():
+        return (b.GetLeft(b), b.GetBottom(b))
+
+    def same(p, q, eps=1e-4):
+        return near(p[0], q[0], eps) and near(p[1], q[1], eps)
+
+    def idle():
+        d = u.dragDriver
+        return not d or d._scripts.OnUpdate is None
+
+    def no_events():
+        d = u.dragDriver
+        return not d or len(list(d._events.keys())) == 0
+
+    def pos2():
+        return m.to_py(m.g.WowfAskDB)["pos2"]
+
+    def saved_ok(p):
+        d = m.to_py(m.g.WowfAskDB)["pos2"]
+        return abs(d["x"] - round(p[0])) <= 1 and abs(d["y"] - round(p[1])) <= 1
+
+    def reset_pos():
+        a.PlaceLauncher()
+        m.mock.mouseDown = True
+        cursor(m, 300, 400)
+        return pos()
+
+    p0 = pos()
+    pos2_0 = dict(pos2())   # 수정 전 저장값 (합성 클릭 뒤에도 같아야 한다)
+    # --- 보고된 증상: 합성 클릭. 누름 뒤 포인터가 멀리 튀고(OnDragStart 는 그 뒤), 버튼 상태는 계속 눌림으로 읽히며, 뗌 이벤트는 오지 않는다
+    m.mock.mouseDown = True
+    cursor(m, 300, 400)
+    b._scripts["OnMouseDown"](b, "LeftButton")
+    cursor(m, 3900, 120)   # 포인터가 닫기 버튼 쪽으로 튐
+    b._scripts["OnDragStart"](b)
+    m.advance(0.05)
+    cursor(m, 3912, 118)
+    m.advance(0.05)
+    check("launcher_drag 합성(튐, 눌림 고착): 드래그를 시작하지 않고 아이콘은 제자리", u.drag is None and same(pos(), p0) and not b._startMoving, str((pos(), p0)))
+    cursor(m, 1000, 900)
+    m.advance(0.1)
+    check("launcher_drag 합성: 이후 커서를 따라가지 않고 pos2 도 바뀌지 않음", same(pos(), p0) and idle() and pos2() == pos2_0, str((pos2(), pos2_0)))
+
+    # --- 뗌이 먼저 오고 OnDragStart 가 늦게 오는 순서 (포인터 튐이 작아 거리 가드로는 못 거름)
+    p0 = reset_pos()
+    b._scripts["OnMouseDown"](b, "LeftButton")
+    b._scripts["OnMouseUp"](b)
+    cursor(m, 380, 400)
+    b._scripts["OnDragStart"](b)
+    m.advance(0.05)
+    cursor(m, 900, 900)
+    m.advance(0.05)
+    check("launcher_drag 뗌 선행: 늦게 온 OnDragStart 는 무시, 고착 없음", u.drag is None and same(pos(), p0), str(pos()))
+
+    # --- 반대 순서(OnDragStart 가 OnMouseDown 보다 먼저)의 가정: 실제 WoW 는 OnMouseDown -> OnDragStart 순서라고 가정한다 [미검증: 게임 내 확인 전].
+    #     앞 누름의 뗌이 이미 보인 상태(launcherHeld=false)에서 반대 순서로 오면 그 OnDragStart 는 무시되고, 다음 누름은 정상 시작한다.
+    p0 = reset_pos()
+    check("launcher_drag 반대 순서 전제: 앞 뗌 뒤 launcherHeld=false", u.launcherHeld is False)
+    b._scripts["OnDragStart"](b)
+    check("launcher_drag 반대 순서: OnMouseDown 전의 OnDragStart 는 무시", u.drag is None and same(pos(), p0))
+    b._scripts["OnMouseDown"](b, "LeftButton")
+    cursor(m, 340, 400)
+    b._scripts["OnDragStart"](b)
+    m.advance(0.05)
+    cursor(m, 400, 400)
+    m.advance(0.05)
+    check("launcher_drag 반대 순서: 다음 누름에서는 정상 시작·이동", u.drag is not None and near(b.GetLeft(b), p0[0] + 100 / fe, 1e-3), str(pos()))
+    b._scripts["OnMouseUp"](b)
+    check("launcher_drag 반대 순서: 정상 종료·저장", u.drag is None and saved_ok(pos()), str((pos2(), pos())))
+
+    # --- 가까운 튐(150px 이내)이라 시작됐지만 곧바로 OnClick 이 오는 경우: 움직임 전 드래그는 취소
+    p0 = reset_pos()
+    b._scripts["OnMouseDown"](b, "LeftButton")
+    cursor(m, 400, 400)
+    b._scripts["OnDragStart"](b)
+    check("launcher_drag 클릭 취소: 가까운 튐은 드래그가 일단 시작됨(준비 상태)", u.drag is not None and u.drag.active is not True)
+    m.lua.execute(L("WowfAsk._Toggle0 = WowfAsk.Toggle; WowfAsk.Toggle = function() end"))   # 창 열기/닫기가 드래그를 끝내는 경로와 분리해 OnClick 취소만 본다
+    b._scripts["OnClick"](b, "LeftButton")
+    m.lua.execute(L("WowfAsk.Toggle = WowfAsk._Toggle0"))
+    check("launcher_drag 클릭 취소: 움직임 전 OnClick -> 드래그 취소", u.drag is None and idle())
+    cursor(m, 900, 900)
+    m.advance(0.1)
+    check("launcher_drag 클릭 취소: 이후 포인터를 따라가지 않음", same(pos(), p0), str(pos()))
+    check("launcher_drag: Lua 에러 없음(여기까지)", not m.lua_errors, str(m.lua_errors[:2]))
+
+    # --- 문턱: 누른 지점에서 4px 미만 움직임은 프레임을 움직이지 않는다. 단순 클릭(누름-시작-뗌)은 위치 불변
+    p0 = reset_pos()
+    b._scripts["OnMouseDown"](b, "LeftButton")
+    cursor(m, 302, 401)
+    b._scripts["OnDragStart"](b)
+    m.advance(0.05)
+    check("launcher_drag 문턱: 2px 움직임은 따라가지 않음", u.drag is not None and same(pos(), p0) and u.drag.changed is False, str((u.drag, pos(), p0)))
+    cursor(m, 300 + 70, 400)
+    m.advance(0.05)
+    check("launcher_drag 문턱: 넘은 뒤에는 누른 지점 기준 델타 전체가 1:1 (+70px)", near(b.GetLeft(b), p0[0] + 70 / fe, 1e-3) and u.drag.active is True, str(pos()))
+    b._scripts["OnMouseUp"](b)
+    p1 = pos()
+    d = m.to_py(m.g.WowfAskDB)["pos2"]
+    check("launcher_drag 정상 드래그: OnMouseUp 에서 종료·저장(OnDragStop 이 없어도)", u.drag is None and idle()
+          and abs(d["x"] - round(p1[0])) <= 1 and abs(d["y"] - round(p1[1])) <= 1, str((d, p1)))
+    check("launcher_drag 정상 드래그: 종료 뒤 전역 이벤트 구독 해제", no_events())
+    # 이후 OnDragStop 이 따라와도 안전(저장만 반복)
+    b._scripts["OnDragStop"](b)
+    check("launcher_drag 정상 드래그: 뒤늦은 OnDragStop 도 위치 불변", same(pos(), p1))
+
+    a.PlaceLauncher()
+    p0 = pos()
+    p0 = reset_pos()
+    m.lua.execute(L("WowfAskDB.pos2.mark = 8"))
+    pos2_1 = dict(pos2())
+    b._scripts["OnMouseDown"](b, "LeftButton")
+    b._scripts["OnDragStart"](b)
+    b._scripts["OnMouseUp"](b)
+    b._scripts["OnClick"](b, "LeftButton")
+    m.advance(0.05)
+    check("launcher_drag 단순 클릭: 누름-시작-뗌-클릭 -> 위치 불변, 드래그 없음, pos2 다시 쓰지 않음", u.drag is None and same(pos(), p0) and pos2() == pos2_1, str((pos2(), pos2_1)))
+    a.Toggle()
+
+    # --- 움직인 뒤 눌림 고착 + 다른 곳의 새 누름(GLOBAL_MOUSE_DOWN) -> 취소하고 복원
+    a.PlaceLauncher()
+    p0 = pos()
+    p0 = reset_pos()
+    m.lua.execute(L("WowfAskDB.pos2.mark = 7"))   # 표식: SaveLauncherPos 가 pos2 를 다시 쓰면 사라진다
+    pos2_0 = dict(pos2())
+    b._scripts["OnMouseDown"](b, "LeftButton")
+    cursor(m, 320, 400)
+    b._scripts["OnDragStart"](b)
+    m.mock.Fire("GLOBAL_MOUSE_DOWN", "LeftButton")   # 시작 직후(틱 전)의 전역 누름은 시작시킨 바로 그 누름: 무시
+    check("launcher_drag 전역 누름: 시작 직후(틱 전) 이벤트는 무시", u.drag is not None)
+    m.advance(0.05)
+    cursor(m, 500, 450)
+    m.advance(0.05)
+    moved = pos()
+    check("launcher_drag 전역 누름: 눌림이 계속 읽히는 동안 따라 움직임(고착 재현)", not same(moved, p0) and u.drag is not None and u.drag.active is True and u.drag.ev is True,
+          str((moved, p0)))
+    m.mock.Fire("GLOBAL_MOUSE_DOWN", "RightButton")
+    check("launcher_drag 전역 누름: 오른쪽 버튼은 무시", u.drag is not None)
+    m.mock.Fire("GLOBAL_MOUSE_DOWN", "LeftButton")
+    check("launcher_drag 전역 누름: 다른 곳 왼쪽 누름 -> 드래그 취소, 원래 위치로 복원", u.drag is None and same(pos(), p0) and no_events(), str((pos(), p0)))
+    check("launcher_drag 전역 누름: 취소하면 pos2 를 다시 쓰지 않음(저장값 그대로)", pos2() == pos2_0, str((pos2(), pos2_0)))
+    cursor(m, 1500, 100)
+    m.advance(0.1)
+    check("launcher_drag 전역 누름: 취소 뒤 따라가지 않음", same(pos(), p0))
+
+    # --- 전역 뗌: 움직인 드래그는 정상 종료(저장)
+    p0 = reset_pos()
+    b._scripts["OnMouseDown"](b, "LeftButton")
+    cursor(m, 320, 400)
+    b._scripts["OnDragStart"](b)
+    m.advance(0.05)
+    cursor(m, 400, 400)
+    m.advance(0.05)
+    m.mock.Fire("GLOBAL_MOUSE_UP", "LeftButton")
+    p1 = pos()
+    check("launcher_drag 전역 뗌: 움직인 드래그는 정상 종료(위치 유지)", u.drag is None and not same(p1, p0) and near(p1[0], p0[0] + 100 / fe, 1e-3), str((p1, p0)))
+
+    # --- 남은 드래그가 있는 채로 런처에 새 OnMouseDown -> 먼저 취소하고 복원 후 새 누름 기준
+    a.PlaceLauncher()
+    p0 = pos()
+    p0 = reset_pos()
+    b._scripts["OnMouseDown"](b, "LeftButton")
+    cursor(m, 330, 400)
+    b._scripts["OnDragStart"](b)
+    m.advance(0.05)
+    cursor(m, 360, 400)
+    m.advance(0.05)
+    b._scripts["OnMouseDown"](b, "LeftButton")
+    check("launcher_drag 새 누름: 남은 드래그를 먼저 취소·복원", u.drag is None and same(pos(), p0), str((pos(), p0)))
+    b._scripts["OnMouseUp"](b)
+
+    # --- 눌림 상태 읽기가 '뗌'이면: 문턱 전이든 후든 안전 (문턱 전은 위치 불변)
+    p0 = reset_pos()
+    b._scripts["OnMouseDown"](b, "LeftButton")
+    cursor(m, 301, 400)
+    b._scripts["OnDragStart"](b)
+    m.mock.mouseDown = False
+    cursor(m, 900, 900)
+    m.advance(0.05)
+    check("launcher_drag 뗌 관측(문턱 전): 위치 불변, 드래그 종료", u.drag is None and same(pos(), p0), str(pos()))
+    m.mock.mouseDown = True
+
+    # --- 이벤트를 모르는 클라이언트(GLOBAL_MOUSE_* 없음): 구독 실패해도 드래그는 정상, 에러 없음
+    m.mock.unknownEvents = m.lua.table_from({"GLOBAL_MOUSE_DOWN": True, "GLOBAL_MOUSE_UP": True})
+    p0 = reset_pos()
+    b._scripts["OnMouseDown"](b, "LeftButton")
+    cursor(m, 340, 400)
+    b._scripts["OnDragStart"](b)
+    m.advance(0.05)
+    cursor(m, 400, 400)
+    m.advance(0.05)
+    check("launcher_drag 전역 이벤트 없음: 구독 실패(ev=false)여도 이동은 정상", u.drag is not None and u.drag.ev is False and near(b.GetLeft(b), p0[0] + 100 / fe, 1e-3), str(u.drag.ev if u.drag else None))
+    b._scripts["OnMouseUp"](b)
+    check("launcher_drag 전역 이벤트 없음: OnMouseUp 으로 정상 종료", u.drag is None)
+    m.mock.unknownEvents = None
+
+    # --- GLOBAL_MOUSE_UP 만 모르는 클라이언트: 부분 등록(DOWN)이 남지 않는다 (드래그 중에도, 끝난 뒤에도)
+    m.mock.unknownEvents = m.lua.table_from({"GLOBAL_MOUSE_UP": True})
+    p0 = reset_pos()
+    b._scripts["OnMouseDown"](b, "LeftButton")
+    cursor(m, 340, 400)
+    b._scripts["OnDragStart"](b)
+    m.advance(0.05)
+    cursor(m, 400, 400)
+    m.advance(0.05)
+    check("launcher_drag UP 만 미지원: 구독 실패(ev=false)이고 DOWN 구독도 남지 않음, 이동은 정상", u.drag is not None and u.drag.ev is False and no_events()
+          and near(b.GetLeft(b), p0[0] + 100 / fe, 1e-3), str(u.drag.ev if u.drag else None))
+    b._scripts["OnMouseUp"](b)
+    check("launcher_drag UP 만 미지원: 종료 뒤에도 구독 없음", u.drag is None and no_events())
+    m.mock.unknownEvents = None
+
+    # --- 창 제목 줄 드래그도 같은 문턱: 클릭만(2px)은 위치 불변
+    f, bar = u.frame, u.titleBar
+    set_screen(m, 0.7)
+    wl = fr_rect(f)
+    cursor(m, 1000, 700)
+    bar._scripts["OnMouseDown"](bar, "LeftButton")
+    cursor(m, 1002, 701)
+    m.advance(0.05)
+    bar._scripts["OnMouseUp"](bar)
+    check("launcher_drag 창: 제목 줄 2px 클릭은 창을 움직이지 않음", fr_rect(f) == wl, str((fr_rect(f), wl)))
+    check("launcher_drag: Lua 에러 없음", not m.lua_errors, str(m.lua_errors[:3]))
+    common("launcher_drag", m)
 
 
 def sc_collect_rules():
@@ -6774,7 +7020,7 @@ def sc_persona_tab():
     # 설정을 닫았다 열어도 칸이 거울과 같다
     m.slash("설정")
     m.slash("설정 페르소나")
-    check("persona_tab: 다시 열어도 같은 입력 화면(위젯 중복 없음)", m.g.rawequal(u.personaName, nm) and len(lua_list(u.setTabs)) == 5)
+    check("persona_tab: 다시 열어도 같은 입력 화면(위젯 중복 없음)", m.g.rawequal(u.personaName, nm) and len(lua_list(u.setTabs)) == 6)
     # 질문 없이 60초가 지나도 '서버에 저장됨'이 되지 않는다(확인은 서버 답 레코드로만)
     nm.SetText(nm, L("동료"))
     st.SetText(st, L("밝게"))
@@ -6884,7 +7130,7 @@ def tab_visible(u):
 
 
 def sc_settings_tabs():
-    print("[settings_tabs] 설정 창 탭 5개: 생성, 전환(표시/숨김), 연동 내용 보존, 페르소나 연결 구멍, 기억 탭과 기억 버튼, 라이선스 탭 연결, 슬래시 탭 지정, 높이, 재칠, 기본 탭 구역 목록")
+    print("[settings_tabs] 설정 창 탭 6개: 생성, 전환(표시/숨김), 연동 내용 보존, 페르소나 연결 구멍, 기억 탭과 기억 버튼, 라이선스 탭 연결, 슬래시 탭 지정, 높이, 재칠, 기본 탭 구역 목록")
     data = json.load(open(RACE_JSON, encoding="utf-8"))
     m = theme_mock("set_tabs", "Human", "Alliance")
     m.slash("")
@@ -6894,10 +7140,10 @@ def sc_settings_tabs():
           and m.g.WowfAskMemoryButton is None and not [f for f in lua_list(m.mock.frames) if f._type == "Button" and f._text == "기억"], str([f._name for f in lua_list(m.mock.frames) if f._type == "Button" and f._text == "기억"]))
     m.slash("설정")
     tabs = lua_list(u.setTabs)
-    check("settings_tabs: 탭 5개 기본, 페르소나, 연동, 기억, 라이선스 (id basic, persona, integrations, memory, license)",
-          [U(t.label) for t in tabs] == ["기본", "페르소나", "연동", "기억", "라이선스"] and tab_ids(u) == ["basic", "persona", "integrations", "memory", "license"])
+    check("settings_tabs: 탭 6개 기본, 페르소나, 연동, 기억, 라이선스, 정보 (id basic, persona, integrations, memory, license, info)",
+          [U(t.label) for t in tabs] == ["기본", "페르소나", "연동", "기억", "라이선스", "정보"] and tab_ids(u) == ["basic", "persona", "integrations", "memory", "license", "info"])
     check("settings_tabs: 처음엔 기본 탭만 보인다, 선택한 탭 버튼은 대괄호", u.setTab == "basic" and tab_visible(u) == ["basic"]
-          and [text(t.btn) for t in tabs] == ["[기본]", "페르소나", "연동", "기억", "라이선스"], str([text(t.btn) for t in tabs]))
+          and [text(t.btn) for t in tabs] == ["[기본]", "페르소나", "연동", "기억", "라이선스", "정보"], str([text(t.btn) for t in tabs]))
     # 설정 창 안의 문구: "설정 >" 접두와 "화면" 표기가 없고 구역 제목은 테마 / 글꼴 / 연동 / 페르소나
     def under_settings(o):
         while o is not None:
@@ -6988,7 +7234,16 @@ def sc_settings_tabs():
           all(36 + t.h <= mn for t in tabs) and all(36 + t.h <= u.h - 64 for t in tabs), str([(U(t.id), 36 + t.h, mn) for t in tabs]))
     # 기억 탭 아래 줄(보내기, 대화 기억 체크, 안내)이 마지막 카테고리 줄 아래에 있다(겹침 없음)
     last_y = max(-r.check._point[5] for r in lua_list(u.memRows)) + 22
-    check("settings_tabs: 기억 탭 - 마지막 카테고리 줄 아래에 아래 줄 영역(대화 기억 안내 위쪽)이 시작", last_y <= u.memH - 112, str((last_y, u.memH)))
+    check("settings_tabs: 기억 탭 - 마지막 카테고리 줄 아래에 아래 줄 영역(대화 기억 안내 위쪽)이 시작", last_y <= u.memH - 126, str((last_y, u.memH)))
+    # 대화 기억 안내(아래에서 70 위에 붙은 글): 줄 수가 네 줄 이내이고, 늘어난 글 위쪽이 마지막 카테고리 줄 아래에 머문다(두 글꼴)
+    note_fit = []
+    for font in ("wask", "game"):
+        m.slash("font " + font)
+        n_h = int(m.lua.eval("WowfAsk.ui.threadMemNote:GetStringHeight()"))
+        note_fit.append((font, n_h, 70 + n_h, u.memH - last_y))
+    m.slash("font wask")
+    check("settings_tabs: 기억 탭 - 대화 기억 안내(요지, 대상 목록, 미해결 포함)가 네 줄 이내로 마지막 카테고리 줄과 겹치지 않는다(두 글꼴)",
+          all(h <= 4 * 16 and bottom_plus_h <= room for _, h, bottom_plus_h, room in note_fit) and len(note_fit) == 2, str(note_fit))
     # 기본 탭 레이아웃: 버튼이 본문 폭 안, 서로 겹치지 않고, 아래쪽이 닫기 줄 위(얼라이언스/호드 모두)
     bad = []
     for race, fac in (("Human", "Alliance"), ("Orc", "Horde")):
@@ -7276,8 +7531,8 @@ def sc_font():
     # 설정 창은 탭 구조이고 글꼴 구역은 기본 탭 안에 있다: 기본 창과 최소 창(640x520) 모두 HEADER_H(64)를 포함해 창 안에 들어간다.
     check("font: 설정 창(기본 탭, 글꼴 구역 포함)이 기본 창 크기에서 HEADER_H(64)를 포함해 창 안에 들어간다", u.h >= 720 and 64 + u.setH <= u.h and u.settings._shown is True and u.setTab == "basic", f"{u.setH} {u.h}")
     check("font: 최소 창(520)에서도 넘치지 않는다(64 + 창 높이 <= 520, 모든 탭)", 64 + u.setH <= A(m).MIN_H and all(64 + 36 + t.h <= A(m).MIN_H for t in lua_list(u.setTabs)), f"{u.setH} {A(m).MIN_H} {[t.h for t in lua_list(u.setTabs)]}")
-    # 안내 줄을 뺀 높이: 글꼴 구역 106(제목·상태 46 + 버튼 2 x 30), 기본 탭 본문 276, 창 312 (계약 36.1)
-    check("font: 기본 탭 본문 276, 설정 창 312(글꼴 구역 106, 안내 줄 없음)", lua_list(u.setTabs)[0].h == 276 and u.setH == 312, f"{lua_list(u.setTabs)[0].h} {u.setH}")
+    # 안내 줄을 뺀 높이: 글꼴 구역 106(제목·상태 46 + 버튼 2 x 30), 서비스 연결 구역 80(제목·상태 56 + 버튼 24, 간격 14), 기본 탭 본문 370, 창 406 (계약 36.1, 42절)
+    check("font: 기본 탭 본문 370, 설정 창 406(글꼴 구역 106, 서비스 연결 구역 80, 안내 줄 없음)", lua_list(u.setTabs)[0].h == 370 and u.setH == 406, f"{lua_list(u.setTabs)[0].h} {u.setH}")
     # 글꼴 버튼 문구는 버튼 폭 안(크기 13 기준, 양쪽 여백 20): 세로로 쌓아 전체 폭을 쓴다
     # 버튼 글자 폭은 버튼의 _text(선택되면 대괄호 포함)로 잰다. 두 글꼴 선택 상태(대괄호가 어느 쪽에 붙는지)를 모두 본다.
     fws = {}
@@ -7796,6 +8051,253 @@ def sc_msg_id():
     common("msg_id_reload", m2)
 
 
+# ---------------------------------------------------------------------------- 설정 > 정보 탭, 기본 탭의 서비스 연결 구역 (UI/InfoTab.lua, UI/Settings.lua, docs/11 41절, 42절)
+FAKE_INSTALL, FAKE_DB = "C:/fake/wask", "C:/fake/wask/data/db/local.sqlite"   # 합성 경로(실제 PC 경로를 시험에 쓰지 않는다)
+LANDING_URL = "https://whyjp.github.io/wow-ask/"
+
+
+def info_vals(u):
+    """정보 탭 줄 -> {key: (입력칸 보임, 입력칸 글, 글자 보임, 글자)}"""
+    out = {}
+    for r in lua_list(u.infoRows):
+        out[U(r.key)] = (r.edit is not None and r.edit._shown is True, U(r.edit._text) if r.edit is not None else None,
+                         r.text._shown is True, text(r.text))
+    return out
+
+
+def svc_view(u):
+    """기본 탭 서비스 연결 구역 -> (상태 글, 안내 글 보임, 주소 입력칸 보임, 입력칸 글)"""
+    return (text(u.svcStatus), u.svcHint._shown is not False, u.svcEdit._shown is True, U(u.svcEdit._text) if u.svcEdit._text is not None else None)
+
+
+def settings_texts(m):
+    """만들어진 모든 글자 칸과 입력칸의 글(경로 노출 검사용)"""
+    out = [text(f) for f in lua_list(m.mock.fstrings)]
+    out += [U(f._text) for f in lua_list(m.mock.frames) if f._type == "EditBox" and f._text is not None]
+    return out
+
+
+def toc_version():
+    for ln in open(os.path.join(ADDON, "WowfAsk.toc"), encoding="utf-8").read().splitlines():
+        if ln.startswith("## Version:"):
+            return ln.split(":", 1)[1].strip()
+    return None
+
+
+def sc_info_guide():
+    print("[info_guide] 설정 > 정보 탭과 기본 탭의 서비스 연결: 탭 6개와 폭, 슬래시, 정보 값과 복사용 입력칸, 연결 상태(경로는 보이지 않음), 설치 방법 버튼과 주소 입력칸, 오류 대체")
+    m = theme_mock("info_guide", "Human", "Alliance")
+    m.slash("")
+    u, a = A(m).ui, A(m)
+    m.slash("설정")
+    tabs = lua_list(u.setTabs)
+    # (a) 탭 6개와 폭
+    check("info_guide: 탭 6개, 마지막 탭은 정보(info), 설치 탭 없음", len(tabs) == 6 and [U(t.label) for t in tabs][5:] == ["정보"] and tab_ids(u)[5:] == ["info"] and "guide" not in tab_ids(u), str(tab_ids(u)))
+    edges = [(t.btn._point[4], t.btn._point[4] + t.btn._w) for t in tabs]
+    check("info_guide: 탭 버튼 6개가 한 줄, 창 폭 540 안(오른쪽 여백 12)에 겹침 없이 들어간다", len(set(t.btn._point[5] for t in tabs)) == 1 and edges[0][0] >= 0 and edges[-1][1] <= u.setW - 12
+          and all(edges[i][1] <= edges[i + 1][0] for i in range(5)) and u.setTabMark._w == tabs[0].btn._w, str(edges))
+    wide = []
+    for font in ("game", "wask"):
+        m.slash("font " + font)
+        for t in tabs:
+            a.SelectSettingsTab(t.id)
+            if btn_text_w(t.btn) + 8 > t.btn._w:   # 대괄호 포함(선택 상태) 글자 폭 + 좌우 여유 8
+                wide.append((font, U(t.id), round(btn_text_w(t.btn)), t.btn._w))
+    check("info_guide: 모든 탭 버튼의 글자(선택 상태 대괄호 포함)가 버튼 폭 안(좌우 여유 8, 두 글꼴 선택)", not wide, str(wide))
+    m.slash("font game")
+    mark_x = lambda: u.setTabMark._point[4]
+    a.SelectSettingsTab("info")
+    check("info_guide: 선택 표시 줄이 정보(여섯째) 탭 버튼 아래", mark_x() == tabs[5].btn._point[4] and u.setTab == "info" and tab_visible(u) == ["info"], str((mark_x(), tabs[5].btn._point)))
+    a.SelectSettingsTab("basic")
+    # (b) 슬래시: 정보, 별칭, 같은 탭이면 닫음, 설치는 알 수 없는 탭
+    u.settings.Hide(u.settings)
+    m.slash("설정 정보")
+    c1 = u.setTab == "info" and u.settings._shown is True and tab_visible(u) == ["info"] and text(tabs[5].btn) == "[정보]"
+    m.slash("설정 정보")
+    c2 = u.settings._shown is False
+    m.slash("설정 info")
+    c3 = u.setTab == "info" and u.settings._shown is True
+    m.slash("설정 설치")
+    c4 = "알 수 없는 탭입니다: 설치" in m.chat[-1] and "(기본, 페르소나, 연동, 기억, 라이선스, 정보)" in m.chat[-1]
+    check("info_guide: /wfa 설정 정보(별칭 info)로 열리고 같은 탭이면 닫음, '설치'는 알 수 없는 탭 안내(탭 6개 이름)",
+          c1 and c2 and c3 and c4 and a.SettingsTabId("install") is None and a.SettingsTabId("guide") is None, str((c1, c2, c3, c4, m.chat[-1])))
+    # (c) 정보 탭 값
+    m.slash("설정 정보")
+    I = a.INFO
+    rows = lua_list(u.infoRows)
+    iv = info_vals(u)
+    check("info_guide: 정보 탭 줄 5개(이름, 버전, 개발자, GitHub, CurseForge), 설정 창 안에서 위에서 아래로 겹치지 않음",
+          [U(r.key) for r in rows] == ["name", "version", "developer", "repo", "curse"]
+          and all(-rows[i].text._points[5] < -rows[i + 1].text._points[5] for i in range(4)), str([r.text._points for r in rows]))
+    check("info_guide: 이름 = A.INFO.name, 버전 = A.VERSION = TOC ## Version, 개발자 = A.INFO.developer('@' 포함)",
+          iv["name"][3] == U(I.name) and iv["name"][2] and iv["version"][3] == U(a.VERSION) == toc_version() and "@" in U(I.developer) and iv["developer"][:2] == (True, U(I.developer)), str(iv))
+    check("info_guide: 기본값 = 저장소 주소(https://github.com/whyjp/wow-ask)는 복사용 입력칸(글자 숨김), CurseForge 는 아직 없어 입력칸 없이 '아직 없음' 글자",
+          U(I.repoUrl) == "https://github.com/whyjp/wow-ask" and U(I.curseUrl) == ""
+          and iv["repo"][:3] == (True, "https://github.com/whyjp/wow-ask", False) and iv["curse"][0] is False and iv["curse"][2:] == (True, "아직 없음"), str(iv))
+    pn = U(a.PRIVACY_NOTE)
+    pcard = u.infoPrivacyCard
+    check("info_guide: 데이터 안내 카드(보안 고지): 개발자 서버 없음, Anthropic 전달, 웹 조회와 검색어, 내 PC 저장, docs/privacy.md 를 담고 위 줄들 아래에 놓인다",
+          all(k in pn for k in ("개발자 서버를 운영하지 않으며", "개발자나 분석·광고 서버로", "텔레메트리", "Anthropic", "웹 조회", "내 PC에만 저장", "docs/privacy.md")) and "제3의" not in pn
+          and U(u.infoPrivacy._text) == pn and -pcard._point[5] > -rows[4].text._points[5] + 18, pn[:60])
+    check("info_guide: 데이터 안내 카드는 '서버로 보내지 않는다'로 끝내지 않고 외부 전송 목적지를 숨기지 않는다(Anthropic, 검색어 둘 다 있음)",
+          pn.index("Anthropic") < pn.index("내 PC에만 저장") and "검색어" in pn, pn[:60])
+    check("info_guide: 정보 탭 전체 높이가 설정 창 본문 상한(A.MIN_H - 제목 줄 64 - 탭 줄 36 - 닫기 줄 36 = 384) 안에 든다",
+          u.infoTabH is not None and u.infoTabH <= a.MIN_H - 64 - 36 - 36, str(u.infoTabH))
+    eb = rows[2].edit
+    eb.SetText(eb, L("고쳐 봄"))
+    n0 = eb._highlighted or 0
+    eb._scripts.OnEditFocusGained(eb)
+    eb._scripts.OnEscapePressed(eb)
+    check("info_guide: 개발자 입력칸은 읽기 전용(고쳐도 되돌아감), 포커스를 받으면 전체 선택, ESC 로 포커스 해제", U(eb._text) == U(I.developer) and (eb._highlighted or 0) == n0 + 1 and eb._focus is False, U(eb._text))
+    m.lua.execute(L("WowfAsk.INFO.repoUrl = 'https://example.invalid/wow-ask'; WowfAsk.INFO.curseUrl = 'https://example.invalid/curse'"))
+    u.refreshInfoTab()
+    iv2 = info_vals(u)
+    reb = rows[3].edit
+    reb.SetText(reb, L("고쳐 봄"))
+    check("info_guide: 주소(http)가 있으면 복사용 읽기 전용 입력칸으로 보이고 '준비 중' 글자는 사라진다",
+          iv2["repo"][:2] == (True, "https://example.invalid/wow-ask") and iv2["repo"][2] is False and iv2["curse"][:2] == (True, "https://example.invalid/curse") and U(reb._text) == "https://example.invalid/wow-ask", str(iv2))
+    m.lua.execute(L("WowfAsk.INFO.repoUrl = ''; WowfAsk.INFO.curseUrl = ''"))
+    u.refreshInfoTab()
+    iv3 = info_vals(u)
+    check("info_guide: 주소를 비우면 저장소는 '준비 중', CurseForge 는 '아직 없음'(입력칸 없음)",
+          iv3["repo"][0] is False and iv3["repo"][2:] == (True, "준비 중") and iv3["curse"][0] is False and iv3["curse"][2:] == (True, "아직 없음"), str(iv3))
+    m.lua.execute(L("WowfAsk.INFO.repoUrl = 'https://github.com/whyjp/wow-ask'"))
+    u.refreshInfoTab()
+    # (d) 기본 탭의 서비스 연결 구역: 상태 글, 설치 방법 버튼, 주소 입력칸
+    m.slash("설정 기본")
+    v0 = svc_view(u)
+    check("info_guide: 기본 탭 맨 아래 구역 '서비스 연결', 처음엔 상태 '확인 중'(A.ServiceConn = checking), 주소 입력칸은 숨김이고 안내 글이 보인다",
+          [U(s.id) for s in lua_list(a.SettingsBasicSections)][-1] == "service" and U(a.ServiceConn()[0]) == "checking" and v0[0].startswith("확인 중.")
+          and v0[1] and not v0[2] and text(u.svcHint) == "누르면 설치 안내 페이지 주소가 나타납니다." and text(u.svcBtn) == "설치 방법", str(v0))
+    check("info_guide: 설치 방법 주소 = A.INFO.landingUrl = 랜딩 페이지(https://whyjp.github.io/wow-ask/)", U(I.landingUrl) == LANDING_URL, U(I.landingUrl))
+    u.svcBtn._scripts.OnEnter(u.svcBtn)
+    tip = U(m.g.GameTooltip._text)
+    u.svcBtn._scripts.OnLeave(u.svcBtn)
+    check("info_guide: 설치 방법 버튼 툴팁은 웹 페이지와 Ctrl+C 복사를 안내한다", "웹 페이지" in tip and "Ctrl+C" in tip and "설치와 제거" in tip, tip)
+    hl0 = u.svcEdit._highlighted or 0
+    u.svcBtn.Click(u.svcBtn)
+    v1 = svc_view(u)
+    check("info_guide: 설치 방법 버튼을 누르면 안내 글이 숨고 주소 입력칸이 주소를 담아 보이며 포커스와 전체 선택을 받는다",
+          not v1[1] and v1[2] and v1[3] == LANDING_URL and u.svcEdit._focus is True and (u.svcEdit._highlighted or 0) > hl0, str(v1))
+    se = u.svcEdit
+    se.SetText(se, L("고쳐 봄"))
+    se._scripts.OnEscapePressed(se)
+    check("info_guide: 주소 입력칸은 읽기 전용(고쳐도 되돌아감), ESC 로 포커스 해제", U(se._text) == LANDING_URL and se._focus is False, U(se._text))
+    bx = u.svcBtn._point
+    ex = se._point
+    check("info_guide: 버튼과 입력칸이 한 줄에 겹치지 않고, 입력칸 오른쪽 끝이 설정 창 폭(540) 안", bx[4] + u.svcBtn._w <= ex[4] and ex[4] + se._w <= u.setW - 12 and abs(bx[5] - ex[5]) <= 6, str((bx, ex, se._w)))
+    over = []
+    for font in ("game", "wask"):
+        m.slash("font " + font)
+        for st in ("checking", "down", "connected"):
+            m.lua.execute(L({"checking": "WowfAsk.state.svc = nil; WowfAsk.state.svcFail = nil",
+                             "down": "WowfAsk.state.svc = nil; WowfAsk.state.svcFail = 1",
+                             "connected": "WowfAsk.state.svcFail = nil; WowfAsk.NoteService({ status = 'ok', qid = 'w' })"}[st]))
+            a.RefreshServiceStatus()
+            if u.svcStatus.GetStringWidth(u.svcStatus) > 2 * u.svcStatus._w:
+                over.append((font, st, round(u.svcStatus.GetStringWidth(u.svcStatus))))
+        if u.svcHint.GetStringWidth(u.svcHint) > u.svcHint._w:
+            over.append((font, "hint", round(u.svcHint.GetStringWidth(u.svcHint))))
+    m.slash("font game")
+    m.lua.execute(L("WowfAsk.state.svc = nil; WowfAsk.state.svcFail = nil"))
+    a.RefreshServiceStatus()
+    check("info_guide: 상태 글은 두 줄 이내, 버튼 옆 안내 글은 한 줄 폭 안(세 상태, 두 글꼴 선택)", not over, str(over))
+    bt = tabs[0]
+    check("info_guide: 기본 탭 본문 높이가 최소 창에 들어간다(64 + 36 + 본문 <= 520), 구역이 닫기 줄(36) 위", 64 + 36 + bt.h <= a.MIN_H
+          and -bx[5] + u.svcBtn._h <= bt.h - 36, str((bt.h, bx)))
+    check("info_guide: 층 표 일치", not z_table_errors(m), str(z_table_errors(m)[:3]))
+    # (g) 연결 상태: 서비스가 슬롯 레코드에 실은 경로(ipath, dbpath)는 읽지도 보이지도 않는다
+    mc = theme_mock("info_guide_conn", "Human", "Alliance")
+    mc.slash("설정")
+    uc, ac = A(mc).ui, A(mc)
+    check("info_guide: 처음엔 연결 상태 '확인 중'", U(ac.ServiceConn()[0]) == "checking" and svc_view(uc)[0].startswith("확인 중."))
+    mc.lua.execute(L("WowfAsk.NoteService({ status = 'ok', qid = 'x', ipath = '%s', dbpath = '%s' })" % (FAKE_INSTALL, FAKE_DB)))
+    gc = svc_view(uc)
+    check("info_guide: 서비스 레코드를 읽으면 기본 탭이 저절로 '연결됨'과 마지막 응답 시각을 보인다(새로고침 호출 없이)",
+          gc[0].startswith("연결됨. 마지막 응답:") and U(ac.ServiceConn()[0]) == "connected", str(gc))
+    uc.svcBtn.Click(uc.svcBtn)
+    leaked = [x for x in settings_texts(mc) if "fake/wask" in (x or "") or "local.sqlite" in (x or "")]
+    check("info_guide: 경로(설치 폴더, DB 파일)는 설정 창의 어느 글자 칸과 입력칸에도 보이지 않고 메모리에도 두지 않는다(Windows 사용자 이름 노출 방지)",
+          not leaked and ac.state.svc.ipath is None and ac.state.svc.dbpath is None, str(leaked[:2]))
+    check("info_guide: 경로는 SavedVariables(WowfAskDB)에 저장되지 않는다", "fake/wask" not in json.dumps(mc.to_py(mc.g.WowfAskDB), ensure_ascii=False, default=str) and "fake/wask" not in sv_source(mc))
+    common("info_guide_conn", mc)
+    # 질의 경로: 응답이 오면 연결됨, 무활동 25초로 끝나면 연결 안 됨, 다시 응답이 오면 연결됨
+    be = Backend(modes={"hunt": {"delay": 1.0, "extra": {"ipath": FAKE_INSTALL, "dbpath": FAKE_DB}}, "growth": {"none": True}})
+    mq = new_mock("info_guide_q", be)
+    boot(mq)
+    rpc_off(mq)
+    mq.slash("")
+    ask_click(mq, "hunt")
+    wait_idle(mq, 120)
+    mq.slash("설정")
+    uq = A(mq).ui
+    check("info_guide: 질문에 서비스가 답하면(레코드에 ipath, dbpath) 기본 탭이 '연결됨', 경로는 보이지 않는다",
+          svc_view(uq)[0].startswith("연결됨.") and not [x for x in settings_texts(mq) if "fake/wask" in (x or "")], svc_view(uq)[0])
+    ask_click(mq, "growth")
+    wait_idle(mq, 120)
+    check("info_guide: 다음 질문이 응답 없이 끝나면(무활동 25초) 열린 기본 탭이 저절로 '연결 안 됨'", svc_view(uq)[0].startswith("연결 안 됨."), svc_view(uq)[0])
+    be.modes["growth"] = {"delay": 1.0, "extra": {"ipath": FAKE_INSTALL, "dbpath": FAKE_DB}}
+    ask_click(mq, "growth")
+    wait_idle(mq, 120)
+    check("info_guide: 다시 응답이 오면 '연결됨'으로 돌아온다(가장 최근 사건이 이긴다)", svc_view(uq)[0].startswith("연결됨."), svc_view(uq)[0])
+    # 경로 필드는 메모리에서도 걷어낸다: 최종 답 레코드(A.state.result)와 전역 WowfAskSlotData 어디에도 남지 않는다(/dump 로도 안 보임)
+    res_has = int(mq.lua.eval("(function() local r = WowfAsk.state.result; return (r ~= nil and (r.ipath ~= nil or r.dbpath ~= nil)) and 1 or 0 end)()"))
+    glob_n = int(mq.lua.eval("(function() local c = 0; for _, r in pairs(WowfAskSlotData) do if type(r) == 'table' and (r.ipath ~= nil or r.dbpath ~= nil) then c = c + 1 end end; return c end)()"))
+    check("info_guide: 응답 레코드에 경로가 실려 와도 A.state.result 에 ipath, dbpath 가 없고(nil) 전역 WowfAskSlotData 의 어느 레코드에도 없다",
+          A(mq).state.result is not None and A(mq).state.result.status == "ok" and res_has == 0 and A(mq).state.result.ipath is None and A(mq).state.result.dbpath is None and glob_n == 0,
+          str((res_has, glob_n)))
+    mq.lua.execute(L("WowfAskSlotData['050'] = { status = 'ok', qid = 'zz', ipath = '%s', dbpath = '%s', lines = { 'x' } }; WowfAsk.LoadSlot(1)" % (FAKE_INSTALL, FAKE_DB)))
+    check("info_guide: 아직 읽지 않은 슬롯 레코드의 경로도 슬롯을 읽을 때 함께 걷어내고 다른 필드(lines)는 그대로 둔다",
+          int(mq.lua.eval("(WowfAskSlotData['050'].ipath == nil and WowfAskSlotData['050'].dbpath == nil) and 1 or 0")) == 1
+          and U(mq.lua.eval("WowfAskSlotData['050'].lines[1]")) == "x" and U(mq.lua.eval("WowfAskSlotData['050'].qid")) == "zz", "")
+    # 상태가 바뀔 때만 다시 그린다(같은 상태의 레코드가 반복되면 다시 그리지 않아 주소 입력칸 선택이 유지된다)
+    mq.lua.execute(L("WowfAsk.state.svc = nil; WowfAsk.state.svcFail = nil"))
+    a_q = A(mq)
+    a_q.RefreshServiceStatus()
+    mq.lua.execute(L("REFRESH_N = 0; local orig = WowfAsk.RefreshServiceStatus; WowfAsk.RefreshServiceStatus = function() REFRESH_N = REFRESH_N + 1; return orig() end"))
+    uq.svcBtn.Click(uq.svcBtn)
+    hl1 = uq.svcEdit._highlighted or 0
+    mq.lua.execute(L("WowfAsk.NoteService({ status = 'busy', qid = 'h', hb = 1 })"))
+    n_first = int(mq.g.REFRESH_N)
+    mq.lua.execute(L("WowfAsk.NoteService({ status = 'busy', qid = 'h', hb = 2 }); WowfAsk.NoteService({ status = 'ok', qid = 'h' })"))
+    check("info_guide: 확인 중 -> 연결됨에서 한 번만 다시 그리고 같은 상태가 반복되면 다시 그리지 않으며, 주소 입력칸은 그대로(선택 유지)",
+          n_first == 1 and int(mq.g.REFRESH_N) == 1 and U(uq.svcEdit._text) == LANDING_URL and uq.svcEdit._shown is True and (uq.svcEdit._highlighted or 0) == hl1,
+          str((n_first, int(mq.g.REFRESH_N))))
+    check("info_guide: 슬롯 레코드의 경로가 SavedVariables 와 질의 전송 프레임에 새지 않는다", "fake/wask" not in json.dumps(mq.to_py(mq.g.WowfAskDB), ensure_ascii=False, default=str)
+          and not any("fake/wask" in ln for ln in mq.lines), "")
+    common("info_guide_q", mq)
+    # 제목 수집 확인(CP) 응답으로도 연결됨(질문 없이)
+    mp, bep = collect_mock("info_guide_cp", {"status": "idle", "again": 0, "ipath": FAKE_INSTALL, "dbpath": FAKE_DB})
+    mp.advance(20)
+    check("info_guide: 제목 수집 확인(CP)에 서비스가 응답하면 질문 없이도 '연결됨', 경로 필드는 두지 않는다", U(A(mp).ServiceConn()[0]) == "connected" and A(mp).state.svc.ipath is None and A(mp).state.svc.dbpath is None, str(bep.cp))
+    # (e) 정보 탭 연결 함수가 오류면 안내 한 줄, 설정 창 전체는 만들어진다
+    mf = theme_mock("info_guide_fail", "Human", "Alliance")
+    mf.lua.execute(L("WowfAsk.ui.buildInfoTab = function() error('info boom') end"))
+    mf.slash("")
+    mf.slash("설정 정보")
+    uf, af = A(mf).ui, A(mf)
+    tf = lua_list(uf.setTabs)
+    fs_all = [text(f) for f in lua_list(mf.mock.fstrings)]
+    check("info_guide: 정보 탭 연결 함수 오류 -> 설정 창은 6개 탭으로 만들어지고 정보 탭은 안내 한 줄(높이 120), 오류는 보고",
+          uf.settings is not None and len(tf) == 6 and tf[5].h == 120 and uf.infoRows is None and any("info boom" in str(U(x)) for x in af.errors.values())
+          and any("정보를 불러오지 못했습니다" in x for x in fs_all) and uf.setTab == "info" and uf.settings._shown is True, str((len(tf), [t.h for t in tf], list(af.errors.values())[:2])))
+    mf.slash("설정 기본")
+    mf.slash("")
+    check("info_guide: 오류 뒤에도 탭 전환과 새로고침이 동작(다른 탭 영향 없음)", uf.setTab == "basic" and tab_visible(uf) == ["basic"] and not mf.lua_errors, str(mf.lua_errors[:2]))
+    # 종족 색을 바꿔도 동작, ESC 로 닫힘
+    m.slash("설정 정보")
+    m.slash("종족색 노움")
+    esc(m)
+    check("info_guide: 종족 색을 바꿔도 정보 탭이 유지되고 ESC 로 닫힌다", u.setTab == "info" and u.settings._shown is False and u.memShield._shown is False)
+    check("info_guide: 설치 탭 코드와 설치 단계 데이터가 애드온에 남지 않는다(GuideTab.lua, GUIDE_STEPS, GuideCards, RefreshGuide, guideRows, 경로 필드 읽기)",
+          not os.path.exists(os.path.join(ADDON, "UI", "GuideTab.lua")) and a.GUIDE_STEPS is None and a.GuideCards is None and a.RefreshGuide is None
+          and not [w for w in ("GUIDE_STEPS", "GuideCards", "RefreshGuide", "guideRows", "buildGuideTab", ".ipath", ".dbpath")
+                   if any(w in open(os.path.join(ADDON, *f.split("\\")), encoding="utf-8").read() for f in addon_lua_files())])
+    check("info_guide: 한국어 문구에 '칩' 없음(InfoTab.lua, Info.lua, Settings.lua)", all("칩" not in open(os.path.join(ADDON, *f.split("/")), encoding="utf-8").read() for f in ("UI/InfoTab.lua", "Core/Info.lua", "UI/Settings.lua")))
+    common("info_guide", m)
+    common("info_guide_cp", mp)
+
+
 LIC_JSON = os.path.join(REPO_ROOT, "tools", "addon_licenses.json")
 
 
@@ -7953,9 +8455,9 @@ def sc_license_tab():
     m.slash("설정 라이선스")
     m.slash("종족색 노움")
     check("license_tab: 종족 색을 바꿔도 목록이 유지되고 오류 없음", text(u.licPos) == f"3-6 / {N}" and tab_visible(u) == ["license"], text(u.licPos))
-    # 5개 탭 버튼이 설정 창 폭 안
+    # 6개 탭 버튼이 설정 창 폭 안
     right_edge = max(-t.btn._point[4] * 0 + t.btn._point[4] + t.btn._w for t in tabs)
-    check("license_tab: 탭 버튼 5개가 창 폭(540) 안에 겹침 없이 들어간다", right_edge <= u.setW and all(tabs[i].btn._point[4] + tabs[i].btn._w <= tabs[i + 1].btn._point[4] for i in range(4)), str(right_edge))
+    check("license_tab: 탭 버튼 6개가 창 폭(540) 안에 겹침 없이 들어간다", len(tabs) == 6 and right_edge <= u.setW and all(tabs[i].btn._point[4] + tabs[i].btn._w <= tabs[i + 1].btn._point[4] for i in range(5)), str(right_edge))
     check("license_tab: 층 표 일치", not z_table_errors(m), str(z_table_errors(m)[:3]))
     common("license_tab", m)
     # 연결 함수가 오류를 내도 설정 창 전체는 만들어진다: 라이선스 탭만 안내 한 줄, 오류는 보고
@@ -7965,13 +8467,564 @@ def sc_license_tab():
     mf.slash("설정 라이선스")
     uf, af = A(mf).ui, A(mf)
     tabsf = lua_list(uf.setTabs)
-    check("license_tab: BuildLicenseTab 오류 -> 설정 창은 5개 탭으로 만들어지고 라이선스 탭은 안내 한 줄(높이 120), 오류는 A.errors 에 보고, 새로고침도 오류 없음",
-          uf.settings is not None and len(tabsf) == 5 and tabsf[4].h == 120 and uf.licBody is None and any("lic boom" in str(U(x)) for x in af.errors.values())
+    check("license_tab: BuildLicenseTab 오류 -> 설정 창은 6개 탭으로 만들어지고 라이선스 탭은 안내 한 줄(높이 120), 오류는 A.errors 에 보고, 새로고침도 오류 없음",
+          uf.settings is not None and len(tabsf) == 6 and tabsf[4].h == 120 and uf.licBody is None and any("lic boom" in str(U(x)) for x in af.errors.values())
           and any("불러오지 못했습니다" in text(f) for f in lua_list(mf.mock.fstrings)) and uf.setTab == "license" and uf.settings._shown is True, str((len(tabsf), uf.licBody, list(af.errors.values())[:2])))
     mf.slash("설정 기본")
     check("license_tab: 오류 뒤에도 다른 탭 전환과 새로고침이 동작", uf.setTab == "basic" and tab_visible(uf) == ["basic"])
 
 
+
+# ---------------------------------------------------------------------------- 퀘스트 고르기 (입력줄 옆 `퀘스트` 버튼 -> 팝업 -> 입력줄에 이름)
+QP_LOG = ("MOCK.cquests = { { '붉은마루 산맥', true }, { '얼라이언스 연합 둘러보기', false, 12, false }, { '고블린 소탕', false, 10, true },"
+          " { '엘윈 숲', true }, { '늑대 사냥', false, 8, false }, { '늑대 사냥', false, 8, false }, { '파이프|이름', false, 9, false } }")
+
+
+def qp_rows(m):
+    """팝업에 보이는 줄: [(종류, 글자)] (보이는 줄만, 위에서 아래로)"""
+    u = A(m).ui
+    out = []
+    for i in range(1, len(lua_list(u.qpRows)) + 1):
+        r = u.qpRows[i]
+        if r.frame._shown is not False and r.item is not None:
+            out.append((U(r.item.kind), text(r.text)))
+    return out
+
+
+def qp_click(m, name):
+    """보이는 퀘스트 줄 중 이름이 같은 첫 줄을 누른다(헤더 줄은 누를 수 없다)"""
+    u = A(m).ui
+    for i in range(1, len(lua_list(u.qpRows)) + 1):
+        r = u.qpRows[i]
+        if r.frame._shown is not False and r.item is not None and U(r.item.kind) == "quest" and U(r.item.name) == name:
+            r.frame.Click(r.frame)
+            return True
+    return False
+
+
+def qlink(qid, lv, name, esc):
+    """입력줄 퀘스트 링크의 기대값(게임 표준 형식)"""
+    return f"|c{esc}|Hquest:{qid}:{lv}|h[{name}]|h|r"
+
+
+def qp_set(m, txt, cursor=None, focus=True):
+    u = A(m).ui
+    u.input.SetText(u.input, L(txt))
+    if cursor is not None:
+        u.input.SetCursorPosition(u.input, cursor)
+    u.input._focus = focus
+
+
+def sc_quest_picker():
+    print("[quest_picker] 퀘스트 고르기: 지역 묶음과 순서, 커서 위치 삽입(공백, 기존 글 보존), 포커스, 빈 일지, 글자수 상한, ESC/바깥 클릭, 열 때마다 다시 읽기")
+    be = Backend(default={"delay": 3.0, "lines": ["답"]})
+    m = new_mock("quest_picker", be)
+    boot(m)
+    m.slash("")
+    a, u = A(m), A(m).ui
+    m.lua.execute(L(QP_LOG))
+    m.lua.execute(L("GetRealZoneText = function() return '엘윈 숲' end"))
+    m.lua.execute(L("QP_CALLS = { info = 0, obj = 0 } local gi, go = C_QuestLog.GetInfo, C_QuestLog.GetQuestObjectives "
+                    "C_QuestLog.GetInfo = function(i) QP_CALLS.info = QP_CALLS.info + 1 return gi(i) end "
+                    "C_QuestLog.GetQuestObjectives = function(id) QP_CALLS.obj = QP_CALLS.obj + 1 return go(id) end"))
+    # 버튼: 입력 칸 왼쪽, 입력 줄 높이, controls 층
+    check("qp: `퀘스트` 버튼이 입력 칸 왼쪽(입력 줄 높이, controls 층, 템플릿 버튼), 닫힌 상태", text(u.questBtn) == "퀘스트"
+          and u.questBtn._point[4] == 12 and u.questBtn._h == 28 and U(u.questBtn.waZ.layer) == "controls"
+          and u.input._point[4] >= u.questBtn._point[4] + u.questBtn._w and not a.QuestPickerOpen(), str((u.questBtn._point, u.input._point)))
+    layout_check("qp(기본)", m)
+    # (a) 열기: 지역 묶음과 순서
+    calls0 = m.g.QP_CALLS.info
+    u.questBtn.Click(u.questBtn)
+    check("qp(a): 버튼 -> 팝업과 바깥 클릭 받이가 열림", a.QuestPickerOpen() and u.qpCatch._shown is True)
+    rows = qp_rows(m)
+    want = [("head", "엘윈 숲  · 현재 지역"), ("quest", "[8] 늑대 사냥"), ("quest", "[8] 늑대 사냥"), ("quest", "[9] 파이프 이름"),
+            ("head", "붉은마루 산맥"), ("quest", "[12] 얼라이언스 연합 둘러보기"), ("quest", "[10] 고블린 소탕  (완료)")]
+    check("qp(a): 지역 헤더별 묶음, 현재 지역(엘윈 숲)이 맨 위, 나머지는 일지 순서, 줄 앞에 `[레벨]`, 완료 줄 끝의 `(완료)` 는 표시일 뿐 이름에 없음, `|` 는 이름에서 빠짐", rows == want, str(rows))
+    check("qp(a): 제목 `진행 중 퀘스트 5개`, 일지를 읽을 때 퀘스트 목표 조회는 하지 않음, 일지 항목 7개를 한 번 읽음",
+          text(u.qpTitle) == "진행 중 퀘스트 5개" and m.g.QP_CALLS.obj == 0 and m.g.QP_CALLS.info - calls0 == 7, str((text(u.qpTitle), m.g.QP_CALLS.obj, m.g.QP_CALLS.info - calls0)))
+    tc = lambda i: tuple(round(u.qpRows[i].text._tc[k], 3) for k in (1, 2, 3))
+    check("qp(a): 퀘스트 줄은 내 레벨(12) 대비 난이도 색(8·9 = 초록, 10·12 = 노랑, 완료 줄도 난이도 색), 현재 지역 헤더는 강조색, 헤더 줄은 마우스를 받지 않음",
+          tc(2) == tc(4) == (0.251, 0.749, 0.251) and tc(6) == tc(7) == (1.0, 0.82, 0.0)
+          and u.qpRows[1].text._tc[1] == a.ui.kit.C.accent[1] and u.qpRows[1].frame._mouse is False and u.qpRows[2].frame._mouse is True, str([tc(i) for i in (2, 4, 6, 7)]))
+    check("qp(a): 층 표 일치(받이 picker+0, 팝업 +1, 줄 +2)", not z_table_errors(m), str(z_table_errors(m)[:3]))
+    h = u.qpPop._h
+    rr = rect_of(m, u.qpPop, u.h)
+    check("qp(a): 팝업이 창 안, 입력 줄 위, 제목 줄 아래", rr is not None and rr[1] >= 28 + 40 and rr[3] <= u.h - 33 and rr[0] >= 0 and rr[2] <= u.w, str((rr, h)))
+    # (b)(c) 삽입: 빈 입력줄 + 포커스가 풀린 상태(버튼 클릭으로 포커스를 잃은 클라이언트 모델)
+    qp_set(m, "", focus=False)
+    qp_click(m, "얼라이언스 연합 둘러보기")
+    name = "얼라이언스 연합 둘러보기"
+    lk = qlink(102, 12, name, "ffffd100")
+    check("qp(b,c): 빈 입력줄 -> 퀘스트 링크 + 뒤 공백, 커서는 삽입 뒤, 포커스가 입력줄로 돌아옴, 팝업 닫힘",
+          U(u.input._text) == lk + " " and u.input._cursor == len(lk) + 1 and u.input._focus is True and not a.QuestPickerOpen() and u.qpCatch._shown is False,
+          str((U(u.input._text), u.input._cursor, u.input._focus)))
+    check("qp(3): 포커스를 다시 얻을 때 템플릿이 한 전체 선택을 풀어 선택(블록) 없음(HighlightText(0, 0)), 한 프레임 뒤에도 선택 없음",
+          u.input._hl is not None and u.input._hl[1] == 0 and u.input._hl[2] == 0, str(u.input._hl and (u.input._hl[1], u.input._hl[2])))
+    m.advance(0.1)
+    check("qp(3): 한 프레임 뒤 다시 풀어도 글·커서 그대로", U(u.input._text) == lk + " " and u.input._cursor == len(lk) + 1 and u.input._hl[2] == 0)
+    check("qp(b): 자동 전송 없음(Q 프레임 0, 조회 중 아님)", not frames(m, "Q") and not S(m).busy)
+    # 커서 위치 삽입: 맨 앞, 중간, 끝(뒤 공백 있음/없음)
+    cases = [
+        ("에서 뭘 해?", 0, lk + " 에서 뭘 해?", len(lk) + 1),
+        ("앞 뒤", 1, "앞 " + lk + " 뒤", 1 + 1 + len(lk)),
+        ("퀘스트 ", 4, "퀘스트 " + lk + " ", 4 + len(lk) + 1),
+        ("abc", 3, "abc " + lk + " ", 3 + 1 + len(lk) + 1),
+        ("가나 다라", 2, "가나 " + lk + " 다라", 2 + 1 + len(lk)),
+    ]
+    for txt, cur, want_t, want_c in cases:
+        qp_set(m, txt, cur, focus=True)
+        u.questBtn.Click(u.questBtn)
+        qp_click(m, name)
+        check(f"qp(b): '{txt}' 커서 {cur} -> 기존 글 보존, 공백 처리, 커서 뒤로", U(u.input._text) == want_t and u.input._cursor == want_c and u.input._focus is True,
+              str((U(u.input._text), u.input._cursor)))
+    # 읽은 커서가 범위 밖이면 끝에 붙인다
+    qp_set(m, "가나", 99)
+    u.questBtn.Click(u.questBtn)
+    qp_click(m, name)
+    check("qp(b): 커서 위치가 글자 수를 넘으면 끝에 붙임", U(u.input._text) == "가나 " + lk + " ", U(u.input._text))
+    # 열린 동안 커서가 바뀌어도(포커스 풀림) 열 때 읽은 위치를 쓴다, 글이 바뀌었으면 지금 위치를 쓴다
+    qp_set(m, "가나다라", 2)
+    u.questBtn.Click(u.questBtn)
+    u.input._cursor = 0
+    qp_click(m, name)
+    check("qp(b): 열린 동안 글이 그대로면 열 때의 커서(2)에 삽입", U(u.input._text) == "가나 " + lk + " 다라", U(u.input._text))
+    qp_set(m, "가나다라", 2)
+    u.questBtn.Click(u.questBtn)
+    u.input.SetText(u.input, L("마바사"))
+    u.input.SetCursorPosition(u.input, 1)
+    qp_click(m, name)
+    check("qp(b): 열린 동안 글이 바뀌었으면 지금 커서(1)에 삽입", U(u.input._text) == "마 " + lk + " 바사", U(u.input._text))
+    # 특수 이름: 일지가 준 제목 그대로(완료 여부는 표시만), `|` 는 공백으로
+    qp_set(m, "")
+    u.questBtn.Click(u.questBtn)
+    qp_click(m, "고블린 소탕")
+    check("qp(b): 완료 퀘스트도 일지 제목 그대로(표시용 `(완료)` 는 들어가지 않음)", U(u.input._text) == qlink(103, 10, "고블린 소탕", "ffffd100") + " ", U(u.input._text))
+    qp_set(m, "")
+    u.questBtn.Click(u.questBtn)
+    qp_click(m, "파이프 이름")
+    check("qp(b): `|` 가 든 이름은 `|` 를 공백으로 바꿔 링크 이름에 넣음(링크 밖 이스케이프 없음, 평문은 이름 그대로)", U(u.input._text) == qlink(107, 9, "파이프 이름", "ff40bf40") + " " and U(a.InputPlain(u.input._text)) == "파이프 이름 ", U(u.input._text))
+    qp_set(m, "")
+    u.questBtn.Click(u.questBtn)
+    qp_click(m, "늑대 사냥")
+    check("qp(b): 같은 이름 퀘스트가 둘이어도(줄 2개) 동작(처음 줄의 ID)", U(u.input._text) == qlink(105, 8, "늑대 사냥", "ff40bf40") + " ", U(u.input._text))
+    check("qp: 이름 규칙(순수): 제목은 그대로(대괄호 접두·괄호 접미도 지우지 않음), `|` 와 제어 문자는 공백, 연속 공백 하나로, 빈 이름은 nil",
+          [U(a.QuestPickerName(L(t))) if a.QuestPickerName(L(t)) is not None else None for t in ("[28] 가나", "가나 (완료)", "가|나", "가\n나", "[구]  가나 ", "  ", "|")]
+          == ["[28] 가나", "가나 (완료)", "가 나", "가 나", "[구] 가나", None, None])
+    # 조회 중에도 동작하고 전송은 하지 않는다
+    be.default = {"delay": 6.0, "lines": ["답"]}
+    qp_set(m, "")
+    u.input.SetText(u.input, L("얼라 질문"))
+    a.OnSendClick()
+    m.advance(0.5)
+    nq = len(frames(m, "Q"))
+    check("qp: 조회 중(busy)", S(m).busy is True and nq == 1)
+    u.questBtn.Click(u.questBtn)
+    qp_click(m, name)
+    check("qp(b): 조회 중에도 삽입 가능, 새 전송 없음", U(u.input._text) == lk + " " and len(frames(m, "Q")) == nq and S(m).busy is True and u.input._focus is True, U(u.input._text))
+    wait_idle(m)
+    # (e) 글자수 상한
+    L_ = len(name)
+    qp_set(m, "가" * (a.TEXT_MAX_CHARS - 5), None)
+    u.questBtn.Click(u.questBtn)
+    qp_click(m, name)
+    check("qp(e): 상한을 넘으면 넣지 않고(글 그대로), 팝업은 닫히고 포커스는 입력줄, 상태 줄에 이유",
+          U(u.input._text) == "가" * (a.TEXT_MAX_CHARS - 5) and not a.QuestPickerOpen() and u.input._focus is True and "가득 차서" in U(a.ui.noticeText), str(U(a.ui.noticeText)))
+    n_fit = a.TEXT_MAX_CHARS - 1 - L_
+    qp_set(m, "가" * n_fit, None)
+    u.questBtn.Click(u.questBtn)
+    qp_click(m, name)
+    t = U(u.input._text)
+    check("qp(e): 앞 공백과 링크만 들어가면 상한(평문 길이) 안이면 뒤 공백만 빼고 넣음(평문 정확히 상한, 원문은 더 길어도 됨)", t == "가" * n_fit + " " + lk and a.InputPlainLen(L(t)) == a.TEXT_MAX_CHARS and len(t) > a.TEXT_MAX_CHARS and u.input._cursor == len(t), str(len(t)))
+    def comp(t, c, n, mx=200):
+        r = a.QuestPickerCompose(L(t), c, L(n), mx)
+        return r[0] if isinstance(r, tuple) else r
+    check("qp(e): 순수 함수: 이름 자체가 상한보다 길면 nil, 앞뒤 공백 규칙",
+          comp("", 0, "가" * 201) is None and U(comp("가 ", 2, "나")) == "가 나 " and U(comp("가", 1, "나")) == "가 나 " and U(comp("가 나", 1, "다")) == "가 다 나")
+    # (f) 닫기: ESC(입력줄 포커스), ESC(UISpecialFrames), 바깥 클릭, 버튼 다시 누름, 설정 창 열림, 창 닫힘, 투명 모드
+    qp_set(m, "초안", 2)
+    u.questBtn.Click(u.questBtn)
+    sp = [U(x) for x in lua_list(m.g.UISpecialFrames)]
+    check("qp(f): 열리면 UISpecialFrames 에서 메인 창을 빼고 팝업을 넣음(ESC 한 번에 팝업만 닫히게)", "WowfAskFrame" not in sp and sp.count("WowfAskQuestPicker") == 1, str(sp))
+    u.input._scripts.OnEscapePressed(u.input)
+    check("qp(f): 입력줄 포커스 중 ESC -> 팝업만 닫힘(창 그대로, 글 그대로)", not a.QuestPickerOpen() and u.frame._shown is True and U(u.input._text) == "초안")
+    m.advance(0.1)
+    check("qp(f): 닫힌 다음 프레임에 메인 창이 UISpecialFrames 로 돌아옴(중복 없음)", [U(x) for x in lua_list(m.g.UISpecialFrames)].count("WowfAskFrame") == 1)
+    u.questBtn.Click(u.questBtn)
+    esc(m)
+    check("qp(f): ESC(UISpecialFrames) 한 번 -> 팝업만 닫히고 창은 그대로", not a.QuestPickerOpen() and u.frame._shown is True and u.qpCatch._shown is False)
+    m.advance(0.1)
+    esc(m)
+    check("qp(f): 팝업이 없을 때 ESC 는 창을 닫음", u.frame._shown is False)
+    m.slash("")
+    check("qp(f): 창을 다시 열면 팝업은 닫힌 상태", u.frame._shown is True and not a.QuestPickerOpen())
+    u.questBtn.Click(u.questBtn)
+    u.qpCatch.Click(u.qpCatch)
+    check("qp(f): 바깥 클릭(받이) -> 닫힘, 입력줄 글 그대로", not a.QuestPickerOpen() and U(u.input._text) == "초안")
+    a.ToggleQuestPicker()
+    a.ToggleQuestPicker()
+    check("qp(f): 버튼을 다시 누르면(토글) 닫힘", not a.QuestPickerOpen())
+    u.questBtn.Click(u.questBtn)
+    u.closeX.Click(u.closeX)
+    check("qp(f): 창을 닫으면(X) 팝업도 닫힘", not a.QuestPickerOpen() and u.qpPop._shown is False)
+    m.advance(0.1)
+    check("qp(f): 창을 닫은 뒤에도 UISpecialFrames 에 메인 창이 한 번만 있음", [U(x) for x in lua_list(m.g.UISpecialFrames)].count("WowfAskFrame") == 1)
+    m.slash("")
+    u.questBtn.Click(u.questBtn)
+    m.slash("설정")
+    check("qp(f): 설정 창이 열리면 팝업이 닫힘", u.settings._shown is True and not a.QuestPickerOpen())
+    esc(m)
+    m.slash("")
+    u.questBtn.Click(u.questBtn)
+    u.ghostBtn.Click(u.ghostBtn)
+    check("qp(f): 투명 모드를 켜면 팝업이 닫히고 `퀘스트` 버튼도 숨음, 투명 중에는 열리지 않음", not a.QuestPickerOpen() and u.questBtn._shown is False and a.OpenQuestPicker() is False)
+    u.ghostBtn.Click(u.ghostBtn)
+    check("qp(f): 투명 모드를 끄면 `퀘스트` 버튼이 다시 보임", u.questBtn._shown is True)
+    # (g) 열 때마다 다시 읽음 + 스크롤
+    m.lua.execute(L("MOCK.cquests = { { '듀로타', true }, { '새 퀘스트', false, 5, false } }"))
+    u.questBtn.Click(u.questBtn)
+    r1 = qp_rows(m)
+    a.CloseQuestPicker()
+    m.lua.execute(L("MOCK.cquests = { { '듀로타', true }, { '새 퀘스트', false, 5, false }, { '또 새 퀘스트', false, 6, false } }"))
+    u.questBtn.Click(u.questBtn)
+    r2 = qp_rows(m)
+    check("qp(g): 열 때마다 일지를 다시 읽음(수락 직후 목록에 반영)", r1 == [("head", "듀로타"), ("quest", "[5] 새 퀘스트")] and r2 == [("head", "듀로타"), ("quest", "[5] 새 퀘스트"), ("quest", "[6] 또 새 퀘스트")], str((r1, r2)))
+    a.CloseQuestPicker()
+    # 줄이 많으면 휠로 넘김 (최소 창 높이)
+    m.lua.execute(L("MOCK.cquests = {} for z = 1, 4 do MOCK.cquests[#MOCK.cquests + 1] = { '지역' .. z, true } for q = 1, 5 do MOCK.cquests[#MOCK.cquests + 1] = { '퀘스트' .. z .. '-' .. q, false, 5, false } end end"))
+    u.frame.SetSize(u.frame, 640, 520)
+    u.questBtn.Click(u.questBtn)
+    shown = qp_rows(m)
+    cap = len(shown)
+    rr = rect_of(m, u.qpPop, u.h)
+    check("qp(g): 줄이 많으면 보이는 줄 수를 제한하고(창 안, 제목 줄 아래), 안내 `휠로 넘기기`", 3 <= cap < 24 and text(u.qpHint) == "휠로 넘기기" and rr[3] <= u.h - 33 and shown[0] == ("head", "지역1"), str((cap, rr, text(u.qpHint))))
+    layout_check("qp(열림, 최소 창)", m)
+    u.qpPop._scripts.OnMouseWheel(u.qpPop, -3)
+    mid = qp_rows(m)
+    u.qpPop._scripts.OnMouseWheel(u.qpPop, -99)
+    after = qp_rows(m)
+    check("qp(g): 휠로 넘기면 보이는 줄이 이동(맨 아래에서 멈춤, 줄 수는 그대로)", mid[0] != shown[0] and len(mid) == cap == len(after) and after[-1] == ("quest", "[5] 퀘스트4-5"), str((mid[0], after[0], after[-1])))
+    u.qpPop._scripts.OnMouseWheel(u.qpPop, 99)
+    check("qp(g): 위로 끝까지 올리면 처음으로", qp_rows(m)[0] == ("head", "지역1"))
+    a.CloseQuestPicker()
+    # UISpecialFrames 복구 경쟁: 열기 -> 닫기 -> (타이머 전) 열기 -> 한 프레임 -> 닫기 뒤에도 메인 창이 목록에 돌아온다
+    m.lua.execute(L(QP_LOG))
+    sp = lambda: [U(x) for x in lua_list(m.g.UISpecialFrames)]
+    a.OpenQuestPicker()
+    a.CloseQuestPicker()
+    a.OpenQuestPicker()
+    m.advance(0.1)
+    check("qp(f): 닫았다가 타이머 전에 다시 열면 타이머가 닫힌 동안 메인 창을 되돌리지 않음(열려 있는 동안 목록에 없음)", a.QuestPickerOpen() and "WowfAskFrame" not in sp(), str(sp()))
+    a.CloseQuestPicker()
+    m.advance(0.1)
+    check("qp(f): 두 번째 닫힘 뒤에도 메인 창이 목록에 한 번 돌아옴(영구히 빠지지 않음)", sp().count("WowfAskFrame") == 1 and sp().count("WowfAskQuestPicker") == 1, str(sp()))
+    for _ in range(3):   # 닫기-열기를 몇 번 되풀이해도 같다
+        a.OpenQuestPicker()
+        a.CloseQuestPicker()
+        a.OpenQuestPicker()
+        a.CloseQuestPicker()
+        m.advance(0.1)
+    esc(m)
+    check("qp(f): 되풀이 뒤에도 팝업이 없을 때 ESC 는 창을 닫음", u.frame._shown is False and sp().count("WowfAskFrame") == 1, str(sp()))
+    m.slash("")
+    # 접힌 지역 헤더: 퀘스트가 열거되지 않을 수 있어 안내 한 줄을 보인다(일지 상태를 바꾸는 호출은 하지 않음)
+    m.lua.execute(L("QP_EXP = 0 ExpandQuestHeader = function() QP_EXP = QP_EXP + 1 end C_QuestLog.ExpandQuestHeader = ExpandQuestHeader "
+                    "MOCK.cquests = { { '듀로타', true }, { '새 퀘스트', false, 5, false }, { '엘윈 숲', true, nil, nil, true } }"))
+    u.questBtn.Click(u.questBtn)
+    h_note = u.qpPop._h
+    note = text(u.qpNote)
+    check("qp(접힘): 접힌 헤더가 있으면 안내 두 줄이 팝업 맨 아래에 보임(흐린 색, 줄 바꿈), 퀘스트 N개는 열거된 것만",
+          u.qpNote._shown is not False and note == "접힌 지역이 있습니다. 퀘스트 일지에서 펼치면 더 보입니다" and u.qpNote._tc[1] == a.ui.kit.C.dim[1]
+          and text(u.qpTitle) == "진행 중 퀘스트 1개", str((note, text(u.qpTitle))))
+    a.CloseQuestPicker()
+    m.lua.execute(L("MOCK.cquests = { { '듀로타', true }, { '새 퀘스트', false, 5, false }, { '엘윈 숲', true } }"))
+    u.questBtn.Click(u.questBtn)
+    check("qp(접힘): 접힌 헤더가 없으면 안내가 숨고 팝업 높이는 안내 높이(36)만큼 낮음", u.qpNote._shown is False and abs((h_note - u.qpPop._h) - 36) < 0.5, str((h_note, u.qpPop._h)))
+    a.CloseQuestPicker()
+    # 줄이 넘칠 때도 안내는 팝업 안에 들어가고(보이는 줄 수가 안내만큼 줄어듦) 창 밖으로 나가지 않음
+    m.lua.execute(L("MOCK.cquests = {} for z = 1, 4 do MOCK.cquests[#MOCK.cquests + 1] = { '지역' .. z, true, nil, nil, z == 2 } for q = 1, 5 do MOCK.cquests[#MOCK.cquests + 1] = { '퀘스트' .. z .. '-' .. q, false, 5, false } end end"))
+    u.frame.SetSize(u.frame, 640, 520)
+    u.questBtn.Click(u.questBtn)
+    cap_c = len(qp_rows(m))
+    rr = rect_of(m, u.qpPop, u.h)
+    a.CloseQuestPicker()
+    m.lua.execute(L("for i = 1, #MOCK.cquests do MOCK.cquests[i][5] = nil end"))
+    u.questBtn.Click(u.questBtn)
+    cap_n = len(qp_rows(m))
+    a.CloseQuestPicker()
+    check("qp(접힘): 줄이 넘치는 최소 창에서 안내가 있으면 보이는 줄 수가 줄고(2줄) 팝업은 제목 줄 아래·창 안", cap_n - cap_c == 2 and rr[3] <= u.h - 33 and rr[1] >= 70, str((cap_c, cap_n, rr)))
+    u.frame.SetSize(u.frame, 860, 720)
+    # 구형 API(GetQuestLogTitle 5번째 반환)도 같다
+    m.lua.execute(L("QP_GI = C_QuestLog.GetInfo C_QuestLog.GetInfo = nil MOCK.cquests = { 1, 2, 3 } MOCK.quests = { { '듀로타', true, true }, { '구형 퀘스트', false }, { '엘윈 숲', true } }"
+                    " QP_GN = C_QuestLog.GetNumQuestLogEntries C_QuestLog.GetNumQuestLogEntries = nil"))
+    u.questBtn.Click(u.questBtn)
+    check("qp(접힘): 구형 GetQuestLogTitle 의 접힘 반환도 읽음", u.qpNote._shown is not False and text(u.qpTitle) == "진행 중 퀘스트 1개", str(text(u.qpTitle)))
+    a.CloseQuestPicker()
+    m.lua.execute(L("C_QuestLog.GetInfo = QP_GI C_QuestLog.GetNumQuestLogEntries = QP_GN"))
+    check("qp(접힘): 일지를 접거나 펼치는 호출(ExpandQuestHeader)은 부르지 않음", m.g.QP_EXP == 0, str(m.g.QP_EXP))
+    # (d) 빈 일지, 일지를 읽을 수 없음
+    m.lua.execute(L("MOCK.cquests = {}"))
+    u.questBtn.Click(u.questBtn)
+    check("qp(d): 빈 일지 -> `진행 중인 퀘스트가 없습니다` 한 줄(눌러도 아무 일 없음), 버튼은 그대로 켜짐",
+          qp_rows(m) == [("head", "진행 중인 퀘스트가 없습니다")] and u.qpRows[1].frame._mouse is False and u.questBtn._enabled is not False and text(u.qpTitle) == "진행 중 퀘스트", str(qp_rows(m)))
+    u.qpRows[1].frame.Click(u.qpRows[1].frame)
+    check("qp(d): 안내 줄을 눌러도 입력줄은 그대로, 팝업은 열려 있음", a.QuestPickerOpen() and U(u.input._text) == "초안")
+    a.CloseQuestPicker()
+    m.lua.execute(L("QP_SAVE = { C_QuestLog.GetNumQuestLogEntries, GetNumQuestLogEntries } C_QuestLog.GetNumQuestLogEntries = nil GetNumQuestLogEntries = nil"))
+    u.questBtn.Click(u.questBtn)
+    check("qp(d): 일지 API 가 없으면 안내 한 줄(오류 없음)", qp_rows(m) == [("head", "퀘스트 일지를 읽을 수 없습니다")], str(qp_rows(m)))
+    a.CloseQuestPicker()
+    m.lua.execute(L("C_QuestLog.GetNumQuestLogEntries, GetNumQuestLogEntries = QP_SAVE[1], QP_SAVE[2]"))
+    # 상태 수집(quests)은 그대로: 목표 문구 포함, 같은 읽기 함수
+    m.lua.execute(L("MOCK.cquests = { { '듀로타', true }, { '가시덩굴 골짜기 토벌', false, 9, false } }"))
+    recs, coll = a.QuestLogRecords()
+    a.stateInCo, a.stateFrameStart = True, -1e9   # 상태 수집 코루틴 안으로 보이는 상태에서 열어도 양보(yield) 오류가 없다
+    u.questBtn.Click(u.questBtn)
+    check("qp: 상태 수집 코루틴 플래그가 켜진 채 열어도 오류 없이 열림(일지 읽기가 양보하지 않음)", a.QuestPickerOpen() and a.stateInCo is True and not list(a.errors.values()), str(list(a.errors.values())[:2]))
+    a.CloseQuestPicker()
+    a.stateInCo = False
+    check("qp: 일지 읽기 함수(QuestLogRecords)는 상태 수집과 같은 레코드 모양(id, 레벨, 완료, 지역, 제목, 목표 없음)",
+          len(lua_list(recs)) == 1 and recs[1][1] == 102 and recs[1][2] == 9 and recs[1][3] == 0 and U(recs[1][4]) == "듀로타" and U(recs[1][5]) == "가시덩굴 골짜기 토벌" and U(recs[1][6]) == "" and coll is False, str(U(recs[1][5])))
+    # 팝업 줄의 종족 색·글꼴: 하드코딩 색 없이 토큰, 테마 바꿔도 동작
+    m.slash("종족색 노움")
+    u.questBtn.Click(u.questBtn)
+    check("qp: 종족 색을 바꿔도 팝업이 열리고 줄 글자색은 새 팔레트(토큰)를 따름", a.QuestPickerOpen() and u.qpRows[1].text._tc is not None, "")
+    a.CloseQuestPicker()
+    common("quest_picker", m)
+    # TOC 에 새로 추가된 파일은 /reload 만으로는 로드되지 않는다: 파일이 없어도 창은 만들어지고 버튼·팝업만 빠진다
+    mn = new_mock("quest_picker_absent", Backend())
+    orig_toc = mn.toc_files
+    mn.toc_files = lambda: [f for f in orig_toc() if "QuestPicker" not in f]
+    boot(mn)
+    mn.slash("")
+    un = A(mn).ui
+    un.ghostBtn.Click(un.ghostBtn)
+    un.ghostBtn.Click(un.ghostBtn)
+    un.input._scripts.OnEscapePressed(un.input)
+    un.closeX.Click(un.closeX)
+    check("qp: QuestPicker.lua 가 로드되지 않아도 창·입력줄·투명 모드·ESC 가 오류 없이 동작(버튼 없음, 입력 칸이 왼쪽 끝)",
+          un.questBtn is None and un.input is not None and un.input._point[4] == 20 and un.frame._shown is False, str(un.input._point))
+    common("quest_picker_absent", mn)
+
+
+
+def sc_quest_tag():
+    print("[quest_tag] 퀘스트 태그: 레벨 난이도 색 구간, 링크 문자열, 평문 변환, 백스페이스 정리, 200자 상한, 전송 글에 이스케이프 없음")
+    be = Backend(default={"delay": 1.0, "lines": ["답"]})
+    m = new_mock("quest_tag", be)
+    boot(m)
+    m.slash("")
+    a, u = A(m), A(m).ui
+    # (1) 난이도 구간(순수 함수): 레벨 차 d = 퀘스트 - 나
+    key = lambda q, p, g=None: (U(a.QuestDiffKey(q, p, g)) if a.QuestDiffKey(q, p, g) is not None else None)
+    want = {33: "impossible", 32: "verydifficult", 31: "verydifficult", 30: "difficult", 28: "difficult", 26: "difficult",
+            25: "standard", 22: "standard", 21: "trivial", 1: "trivial", 0: None, -1: None}
+    got = {q: key(q, 28) for q in want}
+    check("tag(1): 내 레벨 28 구간 경계(+5 빨강, +3~4 주황, -2~+2 노랑, -3~-6 초록, -7 이하 회색, 0·-1 은 없음)", got == want, str(got))
+    gl = (1, 4, 5, 13, 14, 22, 23, 31, 32, 40, 41, 49, 50, 58, 59, 60)
+    check("tag(1): 회색이 되는 내 레벨(Era 표: 퀘스트 레벨 4 이하 +5, 13 +6, 22 +7, 31 +8, 40 +9, 49 +10, 58 +11, 그 위 +12), 표 경계에서 초록/회색",
+          [a.QuestGrayLevel(x) for x in gl] == [6, 9, 11, 19, 21, 29, 31, 39, 41, 49, 51, 59, 61, 69, 71, 72] and a.QuestGrayLevel(0) is None
+          and key(1, 5) == "standard" and key(50, 60) == "standard" and key(49, 60) == "trivial" and key(37, 45) == "standard" and key(36, 45) == "trivial",
+          str([a.QuestGrayLevel(x) for x in gl]))
+    check("tag(1): 녹색 범위를 넘겨 주면 그 값(C_QuestLog.GetTrivialRange)", key(8, 12, 2) == "trivial" and key(10, 12, 2) == "difficult" and key(9, 12, 3) == "standard")
+    # 색: 폴백(테마 표), GetQuestDifficultyColor, 퀘스트 ID API, GetTrivialRange
+    def dc(lv, qid=None):
+        r = a.QuestDiffColor(lv, qid)
+        return None if r is None else U(m.lua.eval("function(lv, id) local c, e = WowfAsk.QuestDiffColor(lv, id) return e end")(lv, qid))
+    check("tag(1): 폴백 색(API 없음, 내 레벨 12): 12 노랑 ffffd100, 8 초록 ff40bf40, 3 회색 ff808080, 15 주황 ffff8040, 17 빨강 ffff1a1a, 0 은 nil",
+          [dc(x) for x in (12, 8, 3, 15, 17, 0)] == ["ffffd100", "ff40bf40", "ff808080", "ffff8040", "ffff1a1a", None], str([dc(x) for x in (12, 8, 3, 15, 17, 0)]))
+    m.lua.execute(L("C_QuestLog.GetTrivialRange = function() return 2 end GetQuestDifficultyColor = function(lv) return { r = 1, g = 0.5, b = 0.25 } end"))
+    check("tag(1): Forever 녹색 범위(C_QuestLog.GetTrivialRange=2)가 있으면 GetQuestDifficultyColor 보다 먼저(8 -> 회색, 12 -> 노랑)", dc(8) == "ff808080" and dc(12) == "ffffd100", str((dc(8), dc(12))))
+    m.lua.execute(L("QT_UL = UnitLevel UnitLevel = function() return nil end"))
+    check("tag(2검수): 내 레벨을 못 읽으면 GetTrivialRange 가 있어도 GetQuestDifficultyColor 로 넘어감", dc(8) == "ffff8040", str(dc(8)))
+    m.lua.execute(L("UnitLevel = QT_UL"))
+    m.lua.execute(L("C_QuestLog.GetTrivialRange = nil"))
+    check("tag(1): GetTrivialRange 가 없고 GetQuestDifficultyColor 가 있으면 그 색(1, 0.5, 0.25 -> ffff8040)", dc(3) == "ffff8040", str(dc(3)))
+    m.lua.execute(L("Enum = Enum or {} Enum.RelativeContentDifficulty = { Trivial = 0, Easy = 1, Fair = 2, Difficult = 3, Impossible = 4 } "
+                    "C_PlayerInfo = { GetContentDifficultyQuestForPlayer = function(id) return 0 end } HaveQuestData = function(id) return id == 777 end"))
+    check("tag(1): 퀘스트 ID 난이도 API(자료가 캐시에 있을 때)가 가장 먼저(Trivial -> 회색), 캐시에 없으면 다음 순서(GetQuestDifficultyColor)",
+          dc(12, 777) == "ff808080" and dc(12, 778) == "ffff8040", str((dc(12, 777), dc(12, 778))))
+    m.lua.execute(L("C_QuestLog.GetTrivialRange = function() return 9 end"))
+    check("tag(1): 퀘스트 ID API 가 GetTrivialRange 보다도 먼저", dc(12, 777) == "ff808080" and dc(12, 778) == "ffffd100", str((dc(12, 777), dc(12, 778))))
+    m.lua.execute(L("GetQuestDifficultyColor = nil C_PlayerInfo = nil HaveQuestData = nil C_QuestLog.GetTrivialRange = nil"))
+    # 레벨 0(가변·특수) 줄: 레벨 표기 없음, 기본 글자색, 링크 색은 퀘스트 참조 색
+    m.lua.execute(L("GetRealZoneText = function() return '듀로타' end MOCK.cquests = { { '듀로타', true }, { '가변 퀘스트', false, 0, false }, { '보통 퀘스트', false, 12, false } }"))
+    u.questBtn.Click(u.questBtn)
+    rows = qp_rows(m)
+    check("tag(1): 레벨 0 줄은 `[레벨]` 없이 이름만, 기본 글자색(text)", rows[1] == ("quest", "가변 퀘스트") and rows[2] == ("quest", "[12] 보통 퀘스트")
+          and u.qpRows[2].text._tc[1] == a.ui.kit.C.text[1] and u.qpRows[2].text._tc[2] == a.ui.kit.C.text[2], str(rows))
+    qp_set(m, "")
+    qp_click(m, "가변 퀘스트")
+    check("tag(2): 레벨 0 퀘스트 링크는 레벨 0, 색은 퀘스트 참조 색(ffffd100)", U(u.input._text) == qlink(102, 0, "가변 퀘스트", "ffffd100") + " ", U(u.input._text))
+    # (2) 링크 문자열(순수)
+    mk = lambda *x: (U(a.QuestLinkMake(*x)) if a.QuestLinkMake(*x) is not None else None)
+    check("tag(2): 링크 형식 |c색|Hquest:ID:레벨|h[이름]|h|r, ID 없음·0·소수·`|` 든 이름·빈 이름은 nil, 색이 이상하면 참조 색",
+          mk(123, 28, L("숲 속의 늑대인간"), "ff40bf40") == qlink(123, 28, "숲 속의 늑대인간", "ff40bf40")
+          and mk(None, 28, L("가")) is None and mk(0, 28, L("가")) is None and mk(1.5, 28, L("가")) is None and mk(5, 1, L("가|나")) is None and mk(5, 1, L("")) is None
+          and mk(5, -1, L("가"), "zz") == qlink(5, -1, "가", "ffffd100") and mk(5, None, L("가]나")) == qlink(5, 0, "가]나", "ffffd100"))
+    # (전송 변환) 평문(순수)
+    lk = qlink(102, 12, "숲 속의 늑대인간", "ffffd100")
+    lk2 = qlink(205, 30, "가]나 (특수)", "ff40bf40")
+    pl = lambda t: U(a.InputPlain(L(t)))
+    check("tag(전송): 링크 -> 이름 평문, 색 없는 링크, 여러 링크, 대괄호 든 이름, 남은 코드 조각 제거, `||` 와 단독 `|` 는 그대로, `|` 없는 글은 그대로",
+          pl(lk + " 어디서 해?") == "숲 속의 늑대인간 어디서 해?" and pl("|Hquest:1:2|h[가나]|h 다") == "가나 다"
+          and pl(lk + " 와 " + lk2 + " 순서") == "숲 속의 늑대인간 와 가]나 (특수) 순서"
+          and pl("|cffffd100깨진|r |Hquest:1:2|h조각") == "깨진 조각" and pl("a || b | c") == "a || b | c" and pl("그냥 글") == "그냥 글",
+          str([pl(lk + " 어디서 해?"), pl("|cffffd100깨진|r |Hquest:1:2|h조각"), pl("a || b | c")]))
+    check("tag(전송): CleanText 도 같은 변환(전송 글, 말풍선, 대화 제목의 원천)", U(a.CleanText(L("  " + lk + " 위치  "))) == "숲 속의 늑대인간 위치")
+    # (4) 백스페이스 정리(순수)
+    def rp(prev, cur, mx=200):
+        f = m.lua.eval("function(p, c, mx) local t, pos = WowfAsk.InputRepair(p, c, mx) return t, pos end")
+        r = f(L(prev), L(cur), mx)
+        t, pos = (r if isinstance(r, tuple) else (r, None))
+        return (U(t) if t is not None else None), pos
+    base = "가 " + lk + " 나"
+    i = base.index(lk)
+    j = i + len(lk)
+    check("tag(4): 링크 끝 글자(`|r` 의 r)만 지워졌으면 링크 전체를 지우고 커서는 지운 자리", rp(base, base[:j - 1] + base[j:]) == ("가  나", 2), str(rp(base, base[:j - 1] + base[j:])))
+    k = base.index("늑대")
+    check("tag(4): 링크 이름 안 글자가 지워졌어도 링크 전체 삭제", rp(base, base[:k] + base[k + 1:]) == ("가  나", 2))
+    check("tag(4): 링크 첫 글자(Delete 키로 `|`)가 지워졌어도 링크 전체 삭제", rp(base, base[:i] + base[i + 1:]) == ("가  나", 2))
+    check("tag(4): 클라이언트가 링크를 한 번에 지우면 할 일 없음(nil)", rp(base, base[:i] + base[j:]) == (None, None))
+    check("tag(4): 선택 영역이 링크 앞부분까지 걸쳐 지워지면 링크와 선택을 함께 지움", rp(base, base[i + 5:]) == (" 나", 0), str(rp(base, base[i + 5:])))
+    check("tag(4): 링크 이름 일부를 붙여 넣은 글로 바꾸면 링크를 통째로 지움(링크 안에 든 붙여 넣은 글도 함께, 조각 없음)", rp(base, base[:k] + "zz" + base[k + 2:]) == ("가  나", 2), str(rp(base, base[:k] + "zz" + base[k + 2:])))
+    check("tag(4): 링크 안쪽에 친 글자는 링크 바로 뒤로 옮김", rp(base, base[:k] + "x" + base[k:]) == ("가 " + lk + "x 나", 2 + len(lk) + 1), str(rp(base, base[:k] + "x" + base[k:])))
+    two = lk + " " + lk2 + " "
+    jj = len(two) - 1
+    check("tag(4): 링크 두 개 중 뒤 링크만 지워짐, 링크 뒤에 이어 친 글자는 그대로(nil)",
+          rp(two, two[:jj - 1] + two[jj:]) == (lk + "  ", len(lk) + 1) and rp(two, two + "가") == (None, None) and rp(two, two[:-1]) == (None, None), str(rp(two, two[:jj - 1] + two[jj:])))
+    check("tag(4): 한글 바꾸기의 공통 앞부분은 글자 경계(가나/가다 -> 3바이트)", tuple(m.lua.eval("function(a, b) return WowfAsk.TextDiff(a, b) end")(L("가나"), L("가다"))) == (3, 0))
+    # 넣기 위치(순수): 커서가 링크 안쪽이면 링크 바로 뒤에 넣는다
+    def comp2(t, c, n):
+        f = m.lua.eval("function(t, c, n) local a, b = WowfAsk.QuestPickerCompose(t, c, n, 200) return a, b end")
+        r = f(L(t), c, L(n))
+        return (U(r[0]), r[1]) if isinstance(r, tuple) and r[0] is not None else None
+    lkc = qlink(10, 3, "가나", "ff40bf40")
+    check("tag(3): 커서가 링크 안쪽(3, 링크 길이-1)이면 링크 뒤에 넣고 커서는 넣은 글 뒤, 링크 바로 뒤(경계)는 그대로",
+          comp2(lkc + " 끝", 3, "X") == (lkc + " X 끝", len(lkc) + 2) and comp2(lkc + " 끝", len(lkc) - 1, "X") == (lkc + " X 끝", len(lkc) + 2)
+          and comp2(lkc + " 끝", 0, "X") == ("X " + lkc + " 끝", 2) and comp2(lkc + "끝", len(lkc), "X") == (lkc + " X 끝", len(lkc) + 3),
+          str([comp2(lkc + " 끝", 3, "X"), comp2(lkc + "끝", len(lkc), "X")]))
+    # 링크 경계에서 갈리는 비교(같은 `|c` 로 시작하는 새 링크, 끝 글자 `r` 이 겹치는 글), 이스케이프된 `|`
+    L1, L2, L3 = qlink(10, 3, "가나", "ff40bf40"), qlink(12, 5, "다라", "ff40bf40"), qlink(40, 9, "마바", "ffffd100")
+    check("tag(4): 링크 앞(커서 0)에 같은 색 링크를 통째로 넣으면 그대로(nil)", rp(L1 + " ", L2 + " " + L1 + " ") == (None, None))
+    check("tag(4): 공백 뒤 링크 앞에 다른 색 링크를 넣어도 그대로", rp("질문 " + L1, "질문 " + L3 + " " + L1) == (None, None))
+    check("tag(4): 같은 색 링크 사이에 링크를 넣어도 그대로", rp(L1 + " " + L1, L1 + " " + L2 + " " + L1) == (None, None))
+    check("tag(4): 전체 선택 뒤 `r` 로 덮어 치기, `bar` 붙여 넣기는 그대로(링크 끝 `|r` 과 겹쳐도)",
+          rp("x " + L1, "r") == (None, None) and rp(L1, "bar") == (None, None) and rp(L1 + " ", "r ") == (None, None))
+    check("tag(4): `||` 바로 뒤 링크에서 `||` 를 지우면 그대로(링크 보존)", rp("||" + L1, L1) == (None, None) and rp("a||" + L1, "a" + L1) == (None, None))
+    sp_ = lambda t: U(m.lua.eval("function(t) local o = {} for _, x in ipairs(WowfAsk.InputLinkSpans(t)) do o[#o + 1] = x[1] .. '-' .. x[2] end return table.concat(o, ',') end")(L(t)))
+    check("tag(4): 링크 구간: `||` 뒤의 `|c` 는 색 코드, `||H` 는 친 글자", sp_("||" + L1) == f"3-{2 + len(L1.encode())}" and sp_("||Hquest:1:2|h[a]|h") == "",
+          str((sp_("||" + L1), sp_("||Hquest:1:2|h[a]|h"))))
+    # 링크 가운데 코드(`|H`, `|h[`)만 지워진 글은 완전한 링크가 아니다(정상 변경으로 보지 않고 링크 전체 삭제)
+    base2 = "a " + L1 + " b"
+    check("tag(4): 링크 가운데 `|H` 가 지워지면 링크 전체 삭제", rp(base2, base2.replace("|H", "", 1)) == ("a  b", 2), str(rp(base2, base2.replace("|H", "", 1))))
+    check("tag(4): 링크 가운데 `|h[` 가 지워지면 링크 전체 삭제", rp(base2, base2.replace("|h[", "", 1)) == ("a  b", 2), str(rp(base2, base2.replace("|h[", "", 1))))
+    # 링크를 고른 채 붙여 넣어 바꾸기: 같은 퀘스트 다른 색, 같은 이름 다른 ID -> 조각 없이 통째로(여기서는 버림)
+    rq = "질문 " + L1 + " 끝"
+    for alt in (qlink(10, 3, "가나", "ffffd100"), qlink(11, 3, "가나", "ff40bf40")):
+        r_ = rp(rq, "질문 " + alt + " 끝")
+        check(f"tag(3검수): 링크를 같은 이름·다른 원문 링크로 바꿔 붙여 넣으면 평문 조각이 남지 않음({alt[2:10]}, {alt[12:20]})",
+              r_[0] is None or r_[0] in ("질문  끝", "질문 " + alt + " 끝"), str(r_))
+    check("tag(3검수): 같은 링크를 링크 앞·뒤·사이에 하나 더 넣으면 그대로(다중집합)",
+          rp(L1 + " ", L1 + " " + L1 + " ") == (None, None) and rp(L1 + " " + L2, L1 + " " + L1 + " " + L2) == (None, None) and rp("x" + L1, "x" + L1 + L1) == (None, None))
+    check("tag(5검수): 공백 없이 붙은 두 링크에서 앞 링크 끝 `r` 을 지우면 앞 링크만 지움", rp(L1 + L2 + " x", L1[:-1] + L2 + " x") == (L2 + " x", 0), str(rp(L1 + L2 + " x", L1[:-1] + L2 + " x")))
+    ii = base2.index("가나")
+    check("tag(5검수): 링크 이름 일부를 고른 채 글자를 치면 링크와 함께 그 글자도 지워짐(알려진 한계, 40.4)", rp(base2, base2[:ii] + "가" + base2[ii + 2:]) == ("a  b", 2))
+    # `||`(친 `|`) 는 한 글자: 링크 바로 뒤 `||` 가 있어도 링크 끝을 지우면 `||` 는 남음
+    check("tag(4검수): `링크||` 에서 링크 끝 `r` 을 지우면 링크만 지워지고 `||` 그대로, `||` 통째 지우기는 그대로",
+          rp("b" + L1 + "|| , ", "b" + L1[:-1] + "|| , ") == ("b|| , ", 1) and rp("b" + L1 + "|| , ", "b" + L1 + " , ") == (None, None),
+          str(rp("b" + L1 + "|| , ", "b" + L1[:-1] + "|| , ")))
+    td = m.lua.eval("function(a, b) return WowfAsk.TextDiff(a, b) end")
+    check("tag(4검수): TextDiff 가 `||` 가운데서 갈리지 않음", tuple(td(L("x||"), L("x|"))) == (1, 0) and tuple(td(L("a||b"), L("a||c"))) == (3, 0), str((td(L("x||"), L("x|")), td(L("a||b"), L("a||c")))))
+    # 원문 1000자 상한(SetMaxLetters): 평문 200 안이어도 원문이 넘으면 넣지 않음
+    many = (L1 + " ") * 30
+    cr = m.lua.eval("function(t, n) local a, b = WowfAsk.QuestPickerCompose(t, nil, n, 200) return a, b end")(L(many), L(L2))
+    check("tag(6검수): 원문이 1000자를 넘게 되는 넣기는 nil + raw(평문은 200 안)", cr[0] is None and U(cr[1]) == "raw" and a.InputPlainLen(L(many)) < 200 and len(many) + len(L2) > 1000, str((cr, len(many))))
+    # 200자 상한(평문 기준)
+    full = lk + " " + "가" * (200 - 9 - 1)
+    check("tag(200): 평문 200자(원문은 더 김)에서 한 글자 더 치면 직전 글로 되돌림, 지우기는 그대로",
+          rp(full, full + "나") == (full, len(full)) and rp(full, full[:-1]) == (None, None) and len(full) > 200, str(rp(full, full + "나")[1]))
+    near = lk + " " + "가" * (200 - 9 - 3)
+    check("tag(200): 붙여 넣은 글은 남는 칸만큼만 들어감, 링크 조각이 섞인 붙여 넣기는 넘치면 되돌림",
+          rp(near, near + "나다라마") == (near + "나다", len(near) + 2) and rp(near, near + lk2) == (near, len(near)), str(rp(near, near + "나다라마")))
+    check("tag(200): 링크가 여러 개라 원문이 200을 넘어도 평문이 200 안이면 계속 칠 수 있음(nil)",
+          rp(two * 3, two * 3 + "가") == (None, None) and len(two * 3) > 200)
+    # 입력줄에서: 넣기 -> 백스페이스 두 번(공백, 링크) -> 빈 입력줄
+    m.lua.execute(L("MOCK.cquests = { { '엘윈 숲', true }, { '숲 속의 늑대인간', false, 12, false }, { '가]나 (특수)', false, 8, false }, { '같은 색 퀘스트', false, 11, false } }"))
+    a.CloseQuestPicker()
+    qp_set(m, "")
+    u.questBtn.Click(u.questBtn)
+    qp_click(m, "숲 속의 늑대인간")
+    t0 = U(u.input._text)
+    check("tag(2,3): 넣은 뒤 원문 = 링크 + 공백, 글자 수 표시는 평문(10/200: 이름 9 + 공백), 커서는 끝, 선택 없음",
+          t0 == lk + " " and text(u.count) == "10/200" and u.input._cursor == len(t0) and u.input._hl[2] == 0, str((t0, text(u.count))))
+    u.input.SetText(u.input, L(t0[:-1]))
+    check("tag(4): 백스페이스 1번 -> 뒤 공백만 지워짐(링크 그대로)", U(u.input._text) == lk)
+    u.input.SetText(u.input, L(lk[:-1]))
+    check("tag(4): 백스페이스 2번 -> 링크 전체가 지워져 빈 입력줄, 글자 수 0/200", U(u.input._text) == "" and text(u.count) == "0/200", U(u.input._text))
+    # 기존 링크 앞(커서 0, 공백 뒤)에 두 번째 퀘스트: 같은 색, 다른 색
+    lk3 = qlink(104, 11, "같은 색 퀘스트", "ffffd100")
+    lk2c = qlink(103, 8, "가]나 (특수)", "ff40bf40")
+    u.questBtn.Click(u.questBtn)
+    qp_click(m, "숲 속의 늑대인간")
+    u.input.SetCursorPosition(u.input, 0)
+    u.questBtn.Click(u.questBtn)
+    qp_click(m, "같은 색 퀘스트")
+    check("tag(1검수): 링크 앞(커서 0)에 같은 색 링크를 넣으면 두 링크 모두 온전, 글자 수는 평문(19/200), 커서는 새 링크 뒤 공백 뒤",
+          U(u.input._text) == lk3 + " " + lk + " " and text(u.count) == "19/200" and u.input._cursor == len(lk3) + 1, str((U(u.input._text), text(u.count))))
+    u.input.SetText(u.input, L("질문 " + lk))
+    u.input.SetCursorPosition(u.input, 3)
+    u.questBtn.Click(u.questBtn)
+    qp_click(m, "가]나 (특수)")
+    check("tag(1검수): `질문 ` 뒤(커서 3) 링크 앞에 다른 색 링크를 넣어도 두 링크 모두 온전",
+          U(u.input._text) == "질문 " + lk2c + " " + lk and U(a.InputPlain(u.input._text)) == "질문 가]나 (특수) 숲 속의 늑대인간", U(u.input._text))
+    # 재진입 방지: 정리한 SetText 가 OnTextChanged 를 다시 부르지만 정리는 한 번만
+    m.lua.execute(L("QT_ORIG = WowfAsk.InputRepair QT_N = 0 local f = QT_ORIG WowfAsk.InputRepair = function(...) QT_N = QT_N + 1 return f(...) end"))
+    t1 = U(u.input._text)
+    u.input.SetText(u.input, L(t1[:-1]))
+    check("tag(5): 링크 끝을 지운 변경 한 번에 정리 함수 호출 한 번(고쳐 쓰는 SetText 는 다시 들어오지 않음), 결과는 링크 삭제",
+          m.g.QT_N == 1 and U(u.input._text) == "질문 " + lk2c + " ", str((m.g.QT_N, U(u.input._text))))
+    m.lua.execute(L("QT_N = 0"))
+    u.questBtn.Click(u.questBtn)
+    qp_click(m, "같은 색 퀘스트")
+    check("tag(1검수): 퀘스트를 넣는 SetText 는 정리 대상이 아님(직전 글을 넣은 글로 맞춰 두어 정리 함수가 불리지 않음)",
+          m.g.QT_N == 0 and U(u.input._text).endswith(lk3 + " "), str((m.g.QT_N, U(u.input._text))))
+    m.lua.execute(L("WowfAsk.InputRepair = QT_ORIG"))
+    # 원문 상한: mock 입력줄은 SetMaxLetters(1000) 를 넘는 SetText 를 자른다. 퀘스트 넣기는 넘을 것 같으면 넣지 않고 안내
+    u.input._clip = True
+    u.input.SetText(u.input, L((lk3 + " ") * 40))
+    check("tag(6검수): 입력줄 원문 상한 1000(mock 은 넘는 SetText 를 자름)", len(U(u.input._text)) <= 1000 and u.input._max == 1000, str(len(U(u.input._text))))
+    many2 = (qlink(10, 3, "가나", "ff40bf40") + " ") * 28 + "가" * 40
+    qp_set(m, "")
+    u.input.SetText(u.input, L(many2))
+    u.questBtn.Click(u.questBtn)
+    qp_click(m, "숲 속의 늑대인간")
+    check("tag(6검수): 원문이 상한을 넘을 넣기는 하지 않고 상태 줄에 안내(글 그대로, 평문은 200 안)", len(many2) < 1000 and len(many2) + len(lk) > 1000 and a.InputPlainLen(L(many2)) < 190 and U(u.input._text) == many2 and "링크가 많아" in U(a.ui.noticeText), str((len(U(u.input._text)), U(a.ui.noticeText))))
+    qp_set(m, "")
+    # 한 질문에 퀘스트 둘 + 전송: 서버로 가는 글, 말풍선, 대화 제목, 보낸 글에 이스케이프 없음
+    qp_set(m, "")
+    u.questBtn.Click(u.questBtn)
+    qp_click(m, "숲 속의 늑대인간")
+    u.input.SetText(u.input, L(U(u.input._text) + "와 "))
+    u.questBtn.Click(u.questBtn)
+    qp_click(m, "가]나 (특수)")
+    u.input.SetText(u.input, L(U(u.input._text) + "중 뭐 먼저?"))
+    raw = U(u.input._text)
+    lk2b = qlink(103, 8, "가]나 (특수)", "ff40bf40")
+    check("tag(여럿): 링크 두 개가 한 입력줄에 들어감", raw == lk + " 와 " + lk2b + " 중 뭐 먼저?", raw)
+    tid = U(a.activeTid)
+    n_q = len(frames(m, "Q"))
+    a.OnSendClick()
+    q = frames(m, "Q")
+    qf = q[-1]["fields"] if len(q) > n_q else {}
+    want_t = "숲 속의 늑대인간 와 가]나 (특수) 중 뭐 먼저?"
+    bubble = [U(A(m).chat[i].text) for i in range(1, len(A(m).chat) + 1) if U(A(m).chat[i].role) == "user"]
+    title = db_of(m)["threads"][tid]["title"]
+    check("tag(전송): Q 프레임 text 는 이름 평문(`|c`, `|H` 없음)", qf.get("text") == want_t, str(qf.get("text")))
+    check("tag(전송): 질문 말풍선·보낸 글(sentText)·대화 제목에 이스케이프 없음",
+          bubble and bubble[-1] == want_t and U(S(m).sentText) == want_t and "|" not in title and title.startswith("숲 속의 늑대인간"), str((bubble[-1:] if bubble else None, title)))
+    check("tag(전송): 전송 뒤 입력줄 비움", U(u.input._text) == "")
+    wait_idle(m)
+    common("quest_tag", m)
 
 SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt_growth), ("cache", sc_cache),
              ("timeout", sc_timeout), ("error", sc_error), ("exhaust", sc_exhaust), ("reload", sc_reload),
@@ -7989,11 +9042,11 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("state_taxi", sc_state_taxi), ("state_dirty", sc_state_dirty), ("state_panel", sc_state_panel), ("memory_defaults", sc_memory_defaults),
              ("rpc_rules", sc_rpc_rules), ("rpc_exec", sc_rpc_exec), ("rpc_guard", sc_rpc_guard), ("state_budget", sc_state_budget), ("reputation", sc_reputation),
              ("multi_fast_deep", sc_multi_fast_deep), ("multi_variants", sc_multi_variants), ("window", sc_window),
-             ("localdb", sc_localdb), ("zorder", sc_zorder), ("drag", sc_drag), ("threads", sc_threads), ("threads_limits", sc_threads_limits), ("thread_panel", sc_thread_panel), ("thread_clear_all", sc_thread_clear_all),("ghost", sc_ghost), ("ghost_readonly", sc_ghost_readonly),
+             ("localdb", sc_localdb), ("zorder", sc_zorder), ("drag", sc_drag), ("launcher_drag", sc_launcher_drag), ("threads", sc_threads), ("threads_limits", sc_threads_limits), ("thread_panel", sc_thread_panel), ("thread_clear_all", sc_thread_clear_all),("ghost", sc_ghost), ("ghost_readonly", sc_ghost_readonly),
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
              ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules),
              ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard),
-             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step), ("license_tab", sc_license_tab)]
+             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step), ("license_tab", sc_license_tab), ("quest_picker", sc_quest_picker), ("quest_tag", sc_quest_tag), ("info_guide", sc_info_guide)]
 
 
 def main():

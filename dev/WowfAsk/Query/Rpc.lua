@@ -35,6 +35,13 @@ local BLOCK_PREFIXES = {
 local IDENT_NAME_WORDS = { "Guild", "Realm", "Leader", "Roster", "Applicant", "Owner", "Author", "Sender", "Petition",
   "Neighborhood", "AutoComplete", "Inspect" }
 A.RPC_IDENT_NAME_WORDS = IDENT_NAME_WORDS
+-- R5b 예외: 전체 이름이 정확히 같을 때만 면제(api_catalog.IDENT_NAME_EXCEPT 와 같다, 근거는 그쪽 주석).
+-- 면제는 R5b 에만 적용되고 차단 접두와 인자 규칙은 그대로 걸린다.
+local IDENT_NAME_EXCEPT_LIST = { "GetQuestLogLeaderBoard", "GetNumQuestLeaderBoards", "GetInspectSpecialization",
+  "C_SpecializationInfo.GetInspectSpecialization" }
+A.RPC_IDENT_NAME_EXCEPT = IDENT_NAME_EXCEPT_LIST
+local IDENT_NAME_EXCEPT = {}
+for _, n in ipairs(IDENT_NAME_EXCEPT_LIST) do IDENT_NAME_EXCEPT[n] = true end
 -- CVar 읽기는 허용 목록 이름만(소문자 비교). api_catalog.CVAR_ALLOW 와 같다. 식별 CVar(accountName, realmName,
 -- lastCharacterIndex, portal ...)는 목록에 없어 거부된다.
 local CVAR_ALLOW = {}
@@ -161,7 +168,7 @@ function A.RpcAllowed(full, args, n)
   for _, p in ipairs(BLOCK_PREFIXES) do if startsWith(full, p) then return false, "blocked:" .. p end end
   for _, p in ipairs(BLOCK_PREFIXES) do if startsWith(name, p) then return false, "blocked:" .. p end end
   if startsWith(name, "Unit") and string.find(name, "Name", 1, true) then return false, "unit_name" end
-  if startsWith(name, "Get") or startsWith(name, "Find") or startsWith(name, "Lookup") then
+  if not IDENT_NAME_EXCEPT[full] and (startsWith(name, "Get") or startsWith(name, "Find") or startsWith(name, "Lookup")) then
     for _, w in ipairs(IDENT_NAME_WORDS) do
       if string.find(name, w, 1, true) then return false, "ident_name" end
     end

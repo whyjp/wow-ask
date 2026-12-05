@@ -26,6 +26,7 @@ _HANGUL = re.compile(r"[가-힣]")
 _PAIRS = {"'": "'", '"': '"', "‘": "’", "“": "”", "「": "」"}
 _KIND = {"quest": "q", "npc": "g", "item": "i", "spell": "s"}
 REFS_MAX = 16
+LOOKUP_PHRASES_MAX = 400      # localdb.lookup_phrases 가 한 번에 보는 구절 수
 
 
 # ---------------------------------------------------------------- wowlocal 결과 수집
@@ -127,6 +128,31 @@ def _recipe_ents(x: dict):
     return [e for e in out if e]
 
 
+# kind 없는 행: 부모 키 이름으로 종류를 정한다. local_mcp 가 kind 를 줄여 빼는 응답이 이렇다(탈것 mounts[]·sold_by[], NPC sells[],
+# 퀘스트 acquire[].item·methods[].reagents[], npc_absent 의 npc·quests[], 교관 응답의 vendors·starters·preceded_by 등).
+# 모델이 이런 행의 ID 를 {i:ID} {g:ID} 로 쓰면 확인된 ID 로 인정해야 finalize_refs 가 지우지 않는다. 이름 공간이 다른 id(지역, 인카운터, 후보 목록의
+# 지역 id 등)가 섞이지 않게 키를 이 표에 있는 것으로만 한정한다. 행에 kind 가 있으면 이 표를 쓰지 않는다(kind:"object" 등은 토큰이 없다).
+_ROW_KIND = {"mounts": "item", "sells": "item", "items": "item", "reagents": "item", "teach_item": "item", "book_item": "item",
+             "taught_by_items": "item", "item": "item",
+             "sold_by": "npc", "drop_from": "npc", "vendors": "npc", "starters": "npc", "enders": "npc", "npc": "npc",
+             "quests": "quest", "preceded_by": "quest",
+             "ranks": "spell", "racial_abilities": "spell", "skills": "spell"}
+_ROW_ID = {"npc": ("id", "npc"), "spell": ("spell_id",)}     # 종류별 id 키(기본 id)
+
+
+def _row_ent(row: dict, kind: str):
+    """kind 없는 행 → 엔티티. id 와 이름(name_ko/name_en)이 있어야 하고, 아이템 목록 `items` 는 템 레벨 열이 있는 행만 인정한다(퀘스트 행이 섞인 같은 이름의 목록이 있다)."""
+    ident = next((row[k] for k in _ROW_ID.get(kind, ("id",)) if isinstance(row.get(k), int) and not isinstance(row.get(k), bool)), None)
+    if ident is None or not (row.get("name_ko") or row.get("name_en")):
+        return None
+    keep = {"id": ident, **{k: row[k] for k in ("name_ko", "name_en") if row.get(k)}}
+    if kind == "quest":
+        keep.update({k: row[k] for k in ("level", "min_level") if k in row})
+    elif kind == "npc" and isinstance(row.get("loc"), list):
+        keep["loc"] = row["loc"]
+    return _ent_from(keep, {"item": "item", "npc": "npc", "quest": "quest", "spell": "spell"}[kind])
+
+
 def _dungeon_ents(x: dict):
     """local_dungeon 응답의 encounters[].loot[]({id, name_ko, ...}, kind 없음)을 아이템으로. encounters[].id 는
     인카운터 id, npc_ids 는 이름 없는 id 라 수집하지 않는다."""
@@ -149,6 +175,7 @@ def harvest_local(body, store: dict) -> None:
     if "QuestieDB" not in src and "wago.tools" not in src:     # local_place/local_spell 은 wago.tools 로 시작한다
         return
     seen = [0]
+    root_kind = o.get("kind") if isinstance(o, dict) else None
 
     def put(e):
         key = f"{e['k']}:{e['id']}"
@@ -160,15 +187,22 @@ def harvest_local(body, store: dict) -> None:
                 if f not in cur or cur.get(f) in (None, ""):
                     cur[f] = v
 
-    def walk(x, depth=0):
+    def walk(x, depth=0, key=None):
         if depth > 6 or seen[0] > 400:
             return
         if isinstance(x, list):
             for y in x:
-                walk(y, depth + 1)
+                walk(y, depth + 1, key)
         elif isinstance(x, dict):
             seen[0] += 1
             kind = x.get("kind")
+            rk = _ROW_KIND.get(key) if kind is None else None
+            if key == "candidates" and kind is None and root_kind == "npc_absent":   # candidates 는 응답마다 id 이름 공간이 다르다(지역, 주문 등)
+                rk = "npc"
+            if rk and not (key == "items" and "item_level" not in x):
+                e = _row_ent(x, rk)
+                if e:
+                    put(e)
             if kind in ("recipe", "recipe_range") and depth == 0:
                 for e in _recipe_ents(x):
                     put(e)
@@ -198,9 +232,10 @@ def harvest_local(body, store: dict) -> None:
                                        "x": n.get("x"), "y": n.get("y")}, "npc")
                         if e:
                             put(e)
-            for v in x.values():
+            for k, v in x.items():
                 if isinstance(v, (list, dict)):
-                    walk(v, depth + 1)
+                    # local_place 의 quests_started.sample 은 퀘스트 행이다(키 이름이 sample 이라 부모 키로 알 수 없다)
+                    walk(v, depth + 1, "quests" if k == "sample" and key == "quests_started" else k)
     walk(o)
 
 
@@ -313,8 +348,9 @@ def _rkey(r: dict) -> str | None:
     return f"{r['k']}:{r.get('id')}" if r.get("id") is not None else None
 
 
-def phrases(lines) -> set:
-    """한글 단어 1~4개 연속 구절(마지막 단어의 조사 1~2자 뗀 형태 포함). 로컬 사전 조회용."""
+def phrases(lines, glued: bool = False) -> set:
+    """한글 단어 1~4개 연속 구절(마지막 단어의 조사 1~2자 뗀 형태 포함). 로컬 사전 조회용.
+    glued=True 면 마지막 단어의 꼬리 3자를 뗀 형태만 돌려준다(토큰이 지워져 '마구는이며'처럼 붙은 경우의 보조 구절)."""
     out = set()
     for ln in lines or ():
         plain = TOKEN_RE.sub(" ", ln if isinstance(ln, str) else "")
@@ -325,9 +361,10 @@ def phrases(lines) -> set:
                     if i + n > len(words):
                         break
                     ph = " ".join(words[i:i + n])
-                    out.add(ph)
                     last = words[i + n - 1]
-                    for cut in (1, 2):
+                    if not glued:
+                        out.add(ph)
+                    for cut in ((3,) if glued else (1, 2)):
                         if len(last) > cut + 1:
                             out.add(" ".join(words[i:i + n - 1] + [last[:-cut]]))
     return out
@@ -363,9 +400,10 @@ def english_phrases(lines) -> set:
     return out
 
 
-def link_fuzzy(text: str, entities: dict | None) -> tuple[str, list]:
+def link_fuzzy(text: str, entities: dict | None, protect=()) -> tuple[str, list]:
     """이번 질의 도구 결과의 NPC 이름(한글 4자 이상)과 한 글자만 다른 구절을 그 NPC 토큰으로 바꾼다(모델 철자 오류 보정).
-    한 구절이 둘 이상의 NPC 와 한 글자 차이로 맞으면 건드리지 않는다. 뒤에 조사가 붙어도 이름 길이만큼만 비교한다."""
+    한 구절이 둘 이상의 NPC 와 한 글자 차이로 맞으면 건드리지 않는다. 뒤에 조사가 붙어도 이름 길이만큼만 비교한다.
+    protect: 더 긴 후보 이름(아이템·기술 등). 그 이름 안에 든 구절은 철자 오류 보정 대상이 아니다(최장 일치 우선)."""
     names: dict = {}
     for key, e in (entities or {}).items():
         if isinstance(e, dict) and e.get("k") == "g" and isinstance(e.get("ko"), str):
@@ -381,9 +419,14 @@ def link_fuzzy(text: str, entities: dict | None) -> tuple[str, list]:
         pats.append("(?:" + "|".join(alts) + ")")
     pat = re.compile("(?<![가-힣])(?:" + "|".join(pats) + ")")
     added = []
+    prot = re.compile("|".join(re.escape(n) for n in sorted({p for p in protect if isinstance(p, str) and len(p) >= 2},
+                                                           key=len, reverse=True))) if protect else None
+    spans: list = []
 
     def sub(m):
         w = m.group(0)
+        if any(a <= m.start() and m.end() <= b for a, b in spans):
+            return w
         hits = [ko for ko in names if len(ko) == len(w) and ko != w
                 and sum(1 for a, b in zip(ko, w) if a != b) == 1]
         if len(hits) != 1 or w in names:
@@ -394,6 +437,7 @@ def link_fuzzy(text: str, entities: dict | None) -> tuple[str, list]:
     out, pos = [], 0
     for m in list(TOKEN_RE.finditer(text)) + [None]:
         seg = text[pos:(m.start() if m else len(text))]
+        spans[:] = [b.span() for b in prot.finditer(seg)] if prot else []
         out.append(pat.sub(sub, seg))
         if m:
             out.append(m.group(0))
@@ -422,6 +466,27 @@ def link_english(text: str, en_cands: dict) -> tuple[str, list]:
     return "".join(out), added
 
 
+def fit_refs(lines: list, order: list, ents: dict, limit: int):
+    """refs 상한(limit)을 넘는 토큰 처리. 퀘스트·NPC·아이템·기술(g/q/i/s)을 지도 지점(m)보다 먼저, 각각 줄 등장 순으로 limit 개까지 남기고,
+    남은 자리를 m 에 준다. 넘친 g/q/i/s 토큰은 refs 가 없어 화면에서 이름이 비므로 평문 이름(한글 이름, 없으면 영어 이름)으로 바꾼다.
+    넘친 m 토큰은 그대로 둔다(애드온이 refs 가 없으면 아이콘과 이름만 그린다: Chat/Refs.lua renderMapToken).
+    이름을 모르는 토큰도 그대로 둔다. 반환: (새 lines, refs 에 넣을 key 순서)."""
+    first = [k for k in order if not k.startswith("m:")][:limit]
+    keep = set(first) | set([k for k in order if k.startswith("m:")][:max(0, limit - len(first))])
+    plain = {}
+    for k in order:
+        if k in keep or k.startswith("m:"):
+            continue
+        name = ((ents.get(k) or {}).get("ko") or (ents.get(k) or {}).get("n") or "").strip()
+        if name:
+            plain[k] = name
+
+    def sub(m):
+        return plain.get(f"{m.group(1)}:{m.group(2).strip()}", m.group(0))
+    lines = [TOKEN_RE.sub(sub, ln) if isinstance(ln, str) else ln for ln in lines]
+    return lines, [k for k in order if k in keep]
+
+
 def apply(res: dict, log_quests=(), entities: dict | None = None, limit: int = REFS_MAX,
           map_index: dict | None = None, cur_map=None, gear=(), bags=(), local_lookup=None, chain=(),
           en_lookup=None, cur_zone=None, npc_lookup=None) -> dict:
@@ -434,7 +499,10 @@ def apply(res: dict, log_quests=(), entities: dict | None = None, limit: int = R
     local = ()
     if local_lookup is not None:
         try:
-            local = local_lookup(phrases(lines)) or ()
+            ph = phrases(lines)
+            if len(ph) < LOOKUP_PHRASES_MAX:   # 보조 구절은 기본 구절을 밀어내지 않는 범위에서만(조회기는 400개를 넘으면 앞에서부터 자른다)
+                ph |= set(sorted(phrases(lines, glued=True) - ph)[:LOOKUP_PHRASES_MAX - len(ph)])
+            local = local_lookup(ph) or ()
         except Exception:
             local = ()
     cands = build_candidates(log_quests, entities, gear, bags, local, chain)
@@ -455,7 +523,7 @@ def apply(res: dict, log_quests=(), entities: dict | None = None, limit: int = R
     if entities:
         new = []
         for ln in lines:
-            t, a = link_fuzzy(ln, entities)
+            t, a = link_fuzzy(ln, entities, protect=cands)
             new.append(t)
             for k in a:
                 used.setdefault(k, dict(entities[k]))
@@ -497,7 +565,6 @@ def apply(res: dict, log_quests=(), entities: dict | None = None, limit: int = R
                     e = _parse_map_token(m.group(2), map_index)
                     if e:
                         used[key] = e
-    res["lines"] = lines
     res["entities_used"] = used
     order = []
     for ln in lines:
@@ -505,6 +572,9 @@ def apply(res: dict, log_quests=(), entities: dict | None = None, limit: int = R
             key = f"{m.group(1)}:{m.group(2).strip()}"
             if key not in order and (key in old or key in used):
                 order.append(key)
+    if len(order) > limit:     # 애드온이 받는 refs 는 limit(A.REF_MAX=16)개까지: 넘치는 토큰은 refs 없는 토큰이 아니라 평문 이름으로
+        lines, order = fit_refs(lines, order, {k: (old.get(k) or used[k]) for k in order}, limit)
+    res["lines"] = lines
     res["refs"] = [dict(old.get(k) or used[k]) for k in order][:limit]
     enrich_npc_refs(res, npc_lookup)
     return res
@@ -921,4 +991,96 @@ def cleanup(res: dict, ents: dict | None = None) -> dict:
     res["lines"] = [cleanup_line(ln, em, conf) for ln in res.get("lines") or []]
     if conf:
         res["link_conflict"] = (res.get("link_conflict") or []) + conf
+    return res
+
+
+# ---------------------------------------------------------------- '(한국어 이름 미확인)' 꼬리 정리 (docs/11 15.3)
+# 도구(local_*)는 로컬 DB 만 봐서 name_ko 가 비면 모델이 '영문(한국어 이름 미확인)'을 쓴다. 서비스는 확정 단계에서 게임이 알려 준 이름
+# 사전(names_ko.json)·퀘스트 로그 제목·로컬 names_ko 로 ref 의 ko 를 채우므로, 링크는 한국어로 보이는데 문구가 병기될 수 있다.
+_KO_MISSING = r"한(?:국어|글)[ \t]*이름[ \t]*미확인"
+_KO_MISSING_WRAP = (rf"(?:[ \t]*[(（\[［][ \t]*{_KO_MISSING}[ \t]*[)）\]］]"      # 줄바꿈은 넘지 않는다
+                    rf"|[ \t]*{_KO_MISSING}(?=[ \t]*(?:$|[.,;:!?…)\]」』”’·、。，])))")    # 괄호 없는 단독 문구는 문장 끝·문장 부호 앞일 때만
+_TOKEN_KO_MISSING_RE = re.compile(r"(\{([siqg]):(\d{1,12})\})" + _KO_MISSING_WRAP)
+_NAME_BOUND = r"(?<![0-9A-Za-z가-힣_'’\-])"
+
+
+def _latin_word_before(s: str, i: int) -> bool:
+    """s[i] 바로 앞이(공백·탭만 건너뛰고) 영문자·숫자이면 True. 영문 이름 앞이 다른 영문 단어면 더 긴 이름의 뒷부분일 수 있다.
+    슬라이스 없이 뒤로 한 글자씩 보므로 매치마다 앞쪽 문자열을 복사하지 않는다(개행은 건너뛰지 않는다)."""
+    while i > 0 and s[i - 1] in " \t":
+        i -= 1
+    return i > 0 and s[i - 1] in _ASCII_ALNUM
+
+
+_ASCII_ALNUM = frozenset("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
+
+
+def _ko_names(ents: dict) -> dict:
+    """이름(영어 n 또는 ko, 소문자) → 한국어 이름. 같은 이름에 한국어가 둘 이상이거나, 한국어 없는 ref 가 같은 이름이면 뺀다(어느 쪽인지 모른다)."""
+    kos: dict[str, set] = {}
+    for e in ents.values():
+        if not isinstance(e, dict):
+            continue
+        ko = e.get("ko")
+        ko = ko.strip() if isinstance(ko, str) and ko.strip() else None
+        for nm in (e.get("n"), ko):
+            if isinstance(nm, str) and len(nm.strip()) >= 2:
+                kos.setdefault(nm.strip().lower(), set()).add(ko)       # ko 없는 ref 는 None 으로 센다
+    return {n: next(iter(s)) for n, s in kos.items() if len(s) == 1 and None not in s}
+
+
+def drop_ko_missing(res: dict) -> dict:
+    """한국어 이름(ko)을 가진 ref 뒤에 붙은 '(한국어 이름 미확인)'을 지운다(res 의 lines 와 report 문자열, 제자리).
+    1) `{g:ID}(한국어 이름 미확인)`: 그 ref 에 ko 가 있을 때만(괄호 종류와 공백, 괄호 없는 단독 문구 포함). ko 가 없으면 그대로 둔다.
+    2) 토큰 없이 쓴 `영문 이름(한국어 이름 미확인)`: 같은 ref 목록에서 그 이름(영어 n 또는 ko)이 한국어 이름 하나로만 정해질 때
+       한국어 이름으로 바꾸고 문구를 지운다. 이름이 겹치거나(한국어가 다르거나 한국어 없는 ref 가 같은 이름) ref 에 없으면 그대로 둔다.
+       영문 이름 바로 앞이 다른 영문 단어이면(더 긴 이름의 뒷부분일 수 있다) 바꾸지 않는다.
+    토큰 `{k:..}` 자체와 `{m:..}` 는 건드리지 않는다. 앞에 이름이나 토큰이 없는 문구(설명하는 문장 속 인용 등)도 그대로 둔다.
+    고칠 문자열을 모두 만든 뒤에 res 에 넣으므로, 도중에 예외가 나면 res 는 바뀌지 않는다."""
+    ents: dict = {}
+    for r in res.get("refs") or []:
+        if isinstance(r, dict) and r.get("k") and r.get("id") is not None:
+            ents[f"{r['k']}:{r['id']}"] = r
+    for k, e in (res.get("entities_used") or {}).items():
+        if isinstance(e, dict):
+            ents.setdefault(k, e)
+    names = _ko_names(ents)
+    if not names:
+        return res
+    name_re = re.compile(_NAME_BOUND + "(" + "|".join(re.escape(n) for n in sorted(names, key=len, reverse=True)) + ")"
+                         + _KO_MISSING_WRAP, re.IGNORECASE)
+
+    def tok(m):
+        e = ents.get(f"{m.group(2)}:{int(m.group(3))}")
+        return m.group(1) if isinstance(e, dict) and isinstance(e.get("ko"), str) and e["ko"].strip() else m.group(0)
+
+    def named(m):
+        nm = m.group(1)
+        ko = names.get(nm.lower())          # 대소문자 변환이 다른 문자(ſ 등)는 사전에 없을 수 있다
+        if ko is None or (nm[0].isascii() and _latin_word_before(m.string, m.start())):
+            return m.group(0)
+        return ko
+
+    def fix(s):
+        if not isinstance(s, str) or "미확인" not in s:
+            return s
+        s = _TOKEN_KO_MISSING_RE.sub(tok, s)
+        if "미확인" in s:
+            s = name_re.sub(named, s)
+        return s
+
+    def walk(x):
+        if isinstance(x, str):
+            return fix(x)
+        if isinstance(x, list):
+            return [walk(i) for i in x]
+        if isinstance(x, dict):
+            return {k: walk(v) for k, v in x.items()}
+        return x
+    lines = [fix(x) for x in res["lines"]] if res.get("lines") else None
+    report = walk(res["report"]) if isinstance(res.get("report"), dict) else None
+    if lines is not None:
+        res["lines"] = lines
+    if report is not None:
+        res["report"] = report
     return res

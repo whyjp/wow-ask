@@ -383,6 +383,142 @@ class TestApply(unittest.TestCase):
             shutil.rmtree(d, ignore_errors=True)
 
 
+LEGACY_QUEST = """function QuestieQuestFixes:Load()
+    local questKeys = QuestieDB.questKeys
+    return {
+        [7] = { -- 148 에 해당: 선행을 비우고 브레드크럼을 건다
+            [questKeys.preQuestSingle] = {},
+            [questKeys.breadcrumbs] = {8}, -- #1173
+            [questKeys.questLevel] = 4,
+            [questKeys.objectivesText] = {}, -- 클래식 영문 목표문 삭제(349 같은 항목): 기본 DB 값을 유지한다
+        },
+        [8] = { -- 165 에 해당
+            [questKeys.breadcrumbForQuestId] = 7,
+            [questKeys.nextQuestInChain] = 7,
+            [questKeys.objectivesText] = {"Find it, legacy text."},
+        },
+        [99999] = { -- 기본 DB 에 없는 ID: 행을 만들지 않는다
+            [questKeys.name] = "Not In Base",
+            [questKeys.breadcrumbForQuestId] = 7,
+        },
+    }
+end
+"""
+TRACES_BREADCRUMB = """function ForeverQuestTraces:Load()
+    local questKeys = QuestieDB.questKeys
+    return {
+        [7] = { [questKeys.breadcrumbs_add] = {90001} },
+        [8] = { [questKeys.breadcrumbForQuestId] = 90001 },
+    }
+end
+"""
+
+
+def raw_with_legacy(breadcrumb_keys: bool = True, traces: bool = False) -> dict:
+    """합성 퀘스트 7(=148), 8(=165)에 브레드크럼 보정을 건 입력. 기본 데이터 파일의 키 목록에 두 키를 더한다."""
+    raw = raw_with_delta()
+    raw[D.CORR + "legacy/classicQuestFixes.lua"] = LEGACY_QUEST
+    if traces:
+        raw[D.CORR + "traces/foreverQuestTraces.lua"] = TRACES_BREADCRUMB
+    if breadcrumb_keys:
+        src = raw["data/Forever/foreverQuestDB.lua"]
+        raw["data/Forever/foreverQuestDB.lua"] = src.replace(
+            "    ['nextQuestInChain'] = 22,\n", "    ['nextQuestInChain'] = 22,\n    ['breadcrumbForQuestId'] = 23,\n    ['breadcrumbs'] = 24,\n")
+        raw["src/meta/questMeta.lua"] = TB._meta(TB.QUEST_KEYS + ["breadcrumbForQuestId", "breadcrumbs", "requiredMaxLevel"])
+    return raw
+
+
+class TestLegacyBreadcrumbs(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        quiet = lambda *a: None  # noqa: E731
+        cls.t = B.transform(raw_with_legacy(), log=quiet)
+        cls.q = {r["id"]: r for r in cls.t["rows"]["quest"]}
+        cls.plain = {r["id"]: r for r in B.transform(raw_with_delta(), log=quiet)["rows"]["quest"]}
+        cls.chained = {r["id"]: r for r in B.transform(raw_with_legacy(traces=True), log=quiet)["rows"]["quest"]}
+
+    def test_breadcrumb_columns_filled_and_prerequisite_cleared(self):
+        q7, q8 = self.q[7], self.q[8]
+        self.assertEqual(q7["breadcrumbs"], "[8]")
+        self.assertIsNone(q7["breadcrumb_for"])
+        self.assertEqual(q7["pre_quest_single"], "[]")                # 기본 DB 는 {783}: 보정의 `{}` 가 비운다
+        self.assertEqual(self.plain[7]["pre_quest_single"], "[]")     # delta/fixes 가 이미 비우는 퀘스트라 이 쪽에서도 같다
+        self.assertEqual(q8["breadcrumb_for"], 7)
+        self.assertIsNone(q8["breadcrumbs"])
+
+    def test_prerequisite_is_cleared_by_legacy_alone(self):
+        raw = raw_with_legacy()
+        for p in (D.CORR + "foreverQuestFixes.lua", D.CORR + "generated/foreverBaseQuest.lua"):
+            raw[p] = "function X:Load()\n  return {\n  }\nend\n"
+        q = {r["id"]: r for r in B.transform(raw, log=lambda *a: None)["rows"]["quest"]}
+        self.assertEqual(q[7]["pre_quest_single"], "[]")
+        self.assertEqual(q[7]["breadcrumbs"], "[8]")
+        self.assertEqual(q[7]["layers"], "base,legacy")
+
+    def test_quests_without_breadcrumb_values_are_null(self):
+        self.assertTrue(all(r["breadcrumb_for"] is None and r["breadcrumbs"] is None
+                            for qid, r in self.q.items() if qid not in (7, 8)))
+        self.assertTrue(all("breadcrumb_for" in r and "breadcrumbs" in r for r in self.q.values()))
+
+    def test_columns_are_null_when_data_has_no_breadcrumb_keys(self):
+        t = B.transform(raw_with_legacy(breadcrumb_keys=False), log=lambda *a: None)
+        self.assertTrue(all(r["breadcrumb_for"] is None and r["breadcrumbs"] is None for r in t["rows"]["quest"]))
+        t = B.transform(dict(TB.RAW), log=lambda *a: None)             # 보정 파일이 하나도 없는 입력
+        self.assertTrue(all(r["breadcrumb_for"] is None and r["breadcrumbs"] is None for r in t["rows"]["quest"]))
+
+    def test_legacy_runs_first_and_later_layers_win(self):
+        self.assertEqual(self.q[7]["level"], 3)                        # legacy 4 -> delta 3
+        self.assertEqual(self.q[7]["layers"], "base,legacy,delta,fixes")
+        self.assertEqual(self.q[7]["origin"], "base")                  # legacy 는 기존 행만 고친다. 출처 구분(base)은 그대로
+        self.assertEqual(self.chained[7]["breadcrumbs"], "[8, 90001]")  # traces 의 add 가 legacy 값 뒤에 붙는다
+        self.assertEqual(self.chained[8]["breadcrumb_for"], 90001)     # traces 의 교체가 legacy 값을 이긴다
+        ov = {(k, i, f, l): (o, n) for k, i, f, l, o, n in self.t["overrides"]}
+        self.assertEqual(ov[("quest", 7, "questLevel", "legacy")], ("2", "4"))
+        self.assertEqual(ov[("quest", 7, "questLevel", "delta")], ("4", "3"))
+        self.assertIn(("quest", 7, "preQuestSingle", "legacy"), ov)
+
+    def test_empty_objectives_text_keeps_base_value_but_other_empties_still_delete(self):
+        self.assertEqual(json.loads(self.q[7]["objectives_en"]), ["Kill 10 Kobold Vermin."])   # `{}` 는 삭제로 읽지 않는다
+        self.assertEqual(self.q[7]["pre_quest_single"], "[]")                                    # 다른 필드의 `{}` 는 그대로 삭제
+        self.assertEqual(json.loads(self.q[8]["objectives_en"]), ["Find it, legacy text."])      # 비어 있지 않은 값은 적용
+        self.assertEqual(self.t["report"]["delta"]["layers"]["legacy"]["quest"]["kept_on_empty"], 1)
+        ov = {(k, i, f, l) for k, i, f, l, o, n in self.t["overrides"]}
+        self.assertNotIn(("quest", 7, "objectivesText", "legacy"), ov)
+
+    def test_ids_missing_from_base_are_skipped_not_created(self):
+        self.assertNotIn(99999, self.q)
+        self.assertEqual(len(self.q), len(self.plain))
+        self.assertEqual(self.t["report"]["delta"]["layers"]["legacy"]["quest"]["skipped_missing"], 1)
+        self.assertEqual(self.t["report"]["new_by_origin"]["quest"], {"base": 2, "delta": 4, "traces": 1, "fixes": 0})
+
+    def test_columns_reach_sqlite_and_layer_is_audited(self):
+        import overrides as OV
+        self.assertEqual(OV.LAYER_POLICY["legacy"], "questie_delta_layers")
+        d = Path(tempfile.mkdtemp(prefix="wowf_legacy_"))
+        try:
+            db = d / "local.sqlite"
+            B.write_sqlite(self.t, {"source": "QuestieDB", "source_sha": TB.SHA, "schema": 1}, db)
+            con = sqlite3.connect(db)
+            self.assertEqual(con.execute("SELECT breadcrumb_for, breadcrumbs, pre_quest_single FROM quests WHERE id=7").fetchone(),
+                             (None, "[8]", "[]"))
+            self.assertEqual(con.execute("SELECT breadcrumb_for, breadcrumbs FROM quests WHERE id=8").fetchone(), (7, None))
+            self.assertEqual(con.execute("SELECT typeof(breadcrumb_for), typeof(breadcrumbs) FROM quests WHERE id=90001").fetchone(),
+                             ("null", "null"))
+            con.close()
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_legacy_quest_file_is_pinned_before_the_generated_layer(self):
+        path = D.CORR + "legacy/classicQuestFixes.lua"
+        self.assertEqual([p for p in D.DELTA_FILES if "legacy" in p], [path])         # 퀘스트 파일 하나만
+        self.assertLess(D.DELTA_FILES.index(path), D.DELTA_FILES.index(D.CORR + "generated/foreverBaseQuest.lua"))
+        self.assertIn(path, B.QDB_FILES)
+        lock = json.loads(Path(B.LOCK_PATH).read_text(encoding="utf-8"))
+        pinned = {f["path"]: f for f in lock["sources"][0]["files"]}
+        self.assertRegex(pinned[path]["blob_sha"], r"^[0-9a-f]{40}$")
+        self.assertEqual([f["path"] for f in lock["sources"][0]["files"]], B.QDB_FILES)    # 잠금과 빌더 목록이 같은 순서
+
+
 class TestTitles(unittest.TestCase):
     def setUp(self):
         self.d = Path(tempfile.mkdtemp(prefix="wowf_titles_"))

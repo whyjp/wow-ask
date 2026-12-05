@@ -59,6 +59,14 @@ BLOCK_PREFIXES = (
 IDENT_NAME_WORDS = ("Guild", "Realm", "Leader", "Roster", "Applicant", "Owner", "Author", "Sender", "Petition",
                     "Neighborhood", "AutoComplete", "Inspect")
 IDENT_NAME_RE = re.compile(r"^(Get|Find|Lookup).*(" + "|".join(IDENT_NAME_WORDS) + ")")
+# R5b 예외: 부분 문자열 일치가 식별과 무관한 이름을 잘못 거르는 경우만 전체 이름(full)이 정확히 같을 때 면제한다.
+# 낱말 경계 일치로 바꾸지 않는 이유: Leader+Board 처럼 낱말이 그대로 들어 있어 경계로는 못 구분하고, 경계 일치는
+# 풀리는 범위가 넓어 확인 못 한 이름(GetGuilds, GetOwnership ...)까지 통과시킨다. 아래 이름만 푼다(나머지는 보수적으로 거부).
+#  - GetQuestLogLeaderBoard, GetNumQuestLeaderBoards: 퀘스트 목표 진행(LeaderBoard = 목표 줄) 조회, 사람과 무관
+#  - GetInspectSpecialization, C_SpecializationInfo.GetInspectSpecialization: 전문화 번호(숫자)만 돌려준다
+# 면제는 R5b 에만 적용한다. R4 차단 접두, 인자 규칙(다른 유닛 거부), R10b 는 그대로 걸린다. Lua 쪽 목록과 같아야 한다.
+IDENT_NAME_EXCEPT = ("GetQuestLogLeaderBoard", "GetNumQuestLeaderBoards", "GetInspectSpecialization",
+                     "C_SpecializationInfo.GetInspectSpecialization")
 # R10b: 카탈로그 반환 구조(구조체 재귀)에 식별 필드가 있는 함수. 빌드가 flags.identityFields 로 표시하고,
 # gen_rpc_deny.py 가 같은 판정으로 api_deny_ident.json(백엔드)과 Query/RpcDeny.lua 의 RPC_DENY_IDENT(애드온)를 만든다.
 IDENT_FIELD_WORDS = ("guild", "realm", "leader", "owner", "member", "comment", "author", "sender", "player", "target")
@@ -210,8 +218,7 @@ def is_allowed(full_name, entry: dict | None = None, args=None) -> tuple[bool, s
         return False, "blocked:" + m.group(1)
     if name.startswith("Unit") and "Name" in name:
         return False, "unit_name"
-    m = IDENT_NAME_RE.match(name)
-    if m:
+    if full_name not in IDENT_NAME_EXCEPT and IDENT_NAME_RE.match(name):
         return False, "ident_name"
     if name.startswith("GetCVar") and args is not None:
         a1 = args[0] if isinstance(args, list) and args else None
