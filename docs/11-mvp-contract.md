@@ -1568,7 +1568,7 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 | 3-0. Python 3.10 이상 설치 | 지금 가능 | 설치 페이지 `https://www.python.org/downloads/` (Python 공식 문서의 winget 명령은 Python 본체가 아니라 설치 관리자를 설치하므로 명령으로 쓰지 않았다) | `pyproject.toml` `requires-python = ">=3.10"`, README(3.13에서 확인), docs.python.org/3/using/windows.html |
 | 3-0. GitHub CLI(gh) 설치 | 지금 가능 | `winget install --id GitHub.cli --source winget` | gh 공식 문서 `docs/install_windows.md`(WinGet) |
 | 3-0. gh 로그인 | 지금 가능 | `gh auth login` | gh 공식 매뉴얼(cli.github.com/manual/gh_auth_login) |
-| 3-0. 저장소 받기 | 지금 가능 | `git clone https://github.com/whyjp/wow-ask.git` (git 이 없으면 git-scm.com 에서 설치한다고 카드에 적는다) | 저장소 주소는 사용자 지시(2026-12-05). `[미검증: 공개 전]` 저장소가 아직 비공개이면 인증 없이는 클론이 실패한다. 공개 전환 뒤 확인한다 |
+| 3-0. 저장소 받기 | 지금 가능 | `git clone https://github.com/whyjp/wow-ask.git` (git 이 없으면 git-scm.com 에서 설치한다고 카드에 적는다) | 저장소 주소는 사용자 지시(2026-12-05). `[관찰 2026-12-05]` 저장소는 이미 공개 상태(`gh repo view`)라 인증 없이 클론된다. 소개 페이지(GitHub Pages)는 설정의 Source 를 GitHub Actions 로 바꾸면 열린다 |
 | 3-1~3-3, 4. 슬롯, DB, 애드온 연결, 서비스 실행 | 지금 가능 | README.md 의 설치와 실행 명령 그대로. 연결 카드에 `-GameRoot <경로>`(게임 폴더가 기본이 아닐 때) 안내 | `README.md`, `tools/wowf_ask/install.ps1`(AddOns 연결 258개 = 애드온 1 + 데이터 1 + 슬롯 256) |
 | 제거 1. 연결 끊기 | 지금 가능 | `powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1` (`-GameRoot` 인자, 게임 종료 필수, `cmd /c rmdir` 로 연결만 제거하고 저장소 원본은 지우지 않음, repo 밖을 가리키는 연결은 건너뜀) | `tools/wowf_ask/uninstall.ps1` 를 읽어 확인 |
 | 제거 2. 폴더와 DB 파일 지우기 | 지금 가능 | 명령 없음(설치 탭의 설치 경로 폴더, DB 경로 파일을 지운다. 연결을 먼저 끊는다) | 설치 경로 칸 안내 |
