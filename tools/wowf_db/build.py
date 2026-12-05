@@ -1131,6 +1131,7 @@ def license_files(raw: dict, questie_license: str, lock: dict, wago: dict) -> di
         out["wowsims-forever-MIT.txt"] = WS_LICENSE_COPY.read_text(encoding="utf-8")
     for fname, src in other_license_copies(lock).items():           # [4] 이후 원천의 고지 사본(THIRD_PARTY.txt 가 가리킨다)
         out[fname] = src.read_text(encoding="utf-8")
+    out["THIRD_PARTY.txt"] = third + "이 폴더(Licenses/)의 고지 파일: " + ", ".join(sorted(out)) + "\n"   # 동봉 목록(시험이 폴더와 대조)
     return out
 
 
@@ -1173,9 +1174,12 @@ def other_sources_section(lock: dict) -> str:
             f" 취득일 {fdb.get('acquired', '')}\n"
             "    쓰는 값: 드롭 확률, 처치당 골드, 판매처와 관측 가격, 이동망, 비행 조련사(local.sqlite), 우리 DB 에 없던\n"
             "    npc/object/item/quest 행(local.sqlite 와 이 애드온의 Data_*.lua).\n"
-            "    라이선스: 병합 데이터 전체가 GPL-3.0. 원천별 고지 사본: ForeverDB-LICENSE-DATA.txt, ForeverDB-LICENSE-AllTheThings.txt(MIT),\n"
-            "    ForeverDB-LICENSE-pfQuest.txt(MIT), ForeverDB-LICENSE-DropTables.txt(CC BY-SA 4.0, Drop Tables contributors,\n"
-            "    https://github.com/valcheffnet/DropTables). 원천 목록(QuestieDB, VMaNGOS, cMaNGOS 등)은 ForeverDB-LICENSE-DATA.txt.\n")
+            "    라이선스: forever-db 는 병합 데이터 전체를 GPL-3.0 으로 배포한다고 표기한다. QuestieDB 유래분의 혼재 단서는 [1] 과 같고,\n"
+            "    Drop Tables 자료는 CC BY-SA 4.0 을 유지한다. 원천별 고지 사본: ForeverDB-LICENSE-DATA.txt, ForeverDB-LICENSE-AllTheThings.txt(MIT),\n"
+            "    ForeverDB-LICENSE-pfQuest.txt(MIT), ForeverDB-LICENSE-DropTables.txt(CC BY-SA 4.0). 원천 목록(QuestieDB, VMaNGOS, cMaNGOS 등)은\n"
+            "    ForeverDB-LICENSE-DATA.txt 에 있고, 그 파일이 가리키는 LICENSE-GPL.txt 는 이 폴더의 GPL-3.0.md 다.\n"
+            "    Drop Tables 표기: \"Forever Drop Tables contributors, https://github.com/valcheffnet/DropTables\"\n"
+            "    (권리자가 ForeverDB-LICENSE-DropTables.txt 에 정한 형식. ForeverDB-LICENSE-DATA.txt 의 \"Drop Tables contributors\" 는 상류의 짧은 표기 오류).\n")
         n += 1
     om = _lock_source(lock, OPENMAP_REPO)
     if om:
@@ -1213,7 +1217,8 @@ def other_sources_section(lock: dict) -> str:
         "    value_conflicts 표: 원천끼리 값이 다른 항목의 비교 기록. 빌드한 PC 에 갓존슨 통합 애드온이 설치돼 있으면\n"
         "    그 ItemCatalogData(wago DB2 변환본, Blizzard 게임 데이터) 값 중 우리 값과 다른 것이 비교 값으로 남는다.\n"
         "    갓존슨이 직접 쓴 안내와 좌표는 남기지 않는다.\n"
-        "    chains, forever_notes 표: 이 저장소 wiki/ 의 연퀘·포에버 차이 메모(GPL-3.0, 페이지마다 출처 URL).\n")
+        "    chains, forever_notes 표: 이 저장소 wiki/ 의 연퀘·포에버 차이 메모(GPL-3.0, 페이지마다 출처 URL. 인용한 사실의\n"
+        "    출처 글은 원 작성자의 권리다).\n")
     return "\n".join(parts) + "\n"
 
 

@@ -147,7 +147,7 @@ class AddonLicensesTest(unittest.TestCase):
         for old, new, eid in (
             ("- 라이선스: MIT, `Copyright (c) 2022 wowsims team`", "- 라이선스: GPL-2.0, `Copyright (c) 2022 wowsims team`", "wowsims"),
             ("- 라이선스: MIT, `Copyright (c) 2019`", "- 라이선스: GPL-2.0, `Copyright (c) 2019`", "whatstraining"),
-            ("- 라이선스: 병합 데이터 전체가 GPL-3.0이다.", "- 라이선스: 병합 데이터 전체가 GPL-2.0이다.", "foreverdb"),
+            ("- 라이선스: forever-db 는 병합 데이터 전체를 GPL-3.0으로 배포한다고 표기한다.", "- 라이선스: forever-db 는 병합 데이터 전체를 GPL-2.0으로 배포한다고 표기한다.", "foreverdb"),
             ("- 라이선스: MIT, `Copyright (c) 2026 OpenMap contributors`", "- 라이선스: GPL-2.0, `Copyright (c) 2026 OpenMap contributors`", "openmap"),
             ("- 라이선스: SIL Open Font License 1.1", "- 라이선스: CC0", "wanted-sans"),
         ):

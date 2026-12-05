@@ -120,7 +120,7 @@
 11. **Leatrix 추출 데이터(`tools/wowf_db/vendor/leatrix/`) 허락 상태.** Leatrix Maps는 All Rights Reserved이고 저작자 허락은 미확인이다(사용자 결정 2026-12-03: 표기와 함께 최소 추출 포함).
     - **사용자 결정 2026-12-05: 표기 후 포함, 허락 미확보.** 저작자 표기와 함께 공개 데이터 팩(`docs/33` R3의 `local.sqlite`)에도 그대로 넣는다. 허락을 포함 조건으로 두지 않았고, 사용 사실을 알리며 허락과 이의 여부를 묻는 협조 메일을 보낸다(초안은 저장소 밖, 발송은 사용자). 이 결정은 허락을 대신하지 않는다. 그래서 이 항목은 해결된 것이 아니다.
     - 남은 위험: (a) 권리자 이의. All Rights Reserved 자료를 허락 없이 공개 배포하므로 이의가 오면 즉시 빼야 한다. (b) 노출 제한. 저장소와 데이터 팩은 공개라 누구나 받을 수 있고, 표기만으로 사용 범위를 줄이지 못한다. (c) PyPI 영구 게시. 데이터 팩이나 wheel 에 들어간 파일은 PyPI 에서 삭제하거나 숨길(yank) 수 있어도 이미 받은 사본과 미러는 회수할 수 없다 `[추정]`. 같은 파일 이름·버전은 다시 올릴 수 없다 `[미검증: PyPI 문서에서 이 문장을 직접 확인하지 못함]`.
-    - 지우는 조건은 저작자나 권리자의 요청이다(2026-12-05 결정. 제거 절차는 그 폴더의 `README.md`, 문안 `docs/results/leatrix-permission-request.md` 는 "설치본을 읽는 방식으로 바꾼다"는 옛 대안을 담고 있어 새 결정과 맞지 않는다).
+    - 지우는 조건은 저작자나 권리자의 요청이다(2026-12-05 결정. 제거 절차는 그 폴더의 `README.md`, 문안 `docs/results/leatrix-permission-request.md` 는 "설치본을 읽는 방식으로 바꾼다"는 대안을 담고 있고, 그 대안은 2026-12-05 결정과 맞지 않는다).
     - 아직 남은 불일치: 애드온 데이터 패키지 생성기(`tools/wowf_db/export_lua.py` 의 `EXCLUDED_SPECS`, `openmap@%` 필터)는 Leatrix 지점을 배포 후보에서 뺀다. 결정이 데이터 팩(`local.sqlite`)만인지 애드온 데이터 패키지까지인지는 사용자가 정한다.
     확인 명령(검증):
     - `git ls-files tools/wowf_db/vendor/leatrix` (추출 파일과 README/NOTICE가 같이 있는지, 뺄 때는 비어야 한다)
@@ -131,8 +131,9 @@
 
 13. **데이터 팩의 수집·학습값(사용자 결정 2026-12-05).** 클라이언트 캐시(`creaturecache.wdb`)에서 학습한 값과 게임 안에서 수집한 값(NPC 한국어 이름, 퀘스트 제목)은 로컬 UI 에서 확인한 값의 수기 기록으로 보고 데이터 팩에 포함한다. 데이터 팩을 만들 때 거르는 단계를 두지 않는다(`docs/14` 41.5, `docs/25` 6절, `docs/33` R3). 이 값들은 Blizzard 게임 클라이언트 데이터에서 온다. 와스크는 패키징된 DB 에 대한 데이터 권리를 주장하지 않는다. 포함 여부의 권리 판단은 사용자가 내렸고 근거 문서는 없다 `[미검증]`. 이 결정은 11항(Leatrix 허락), 12항(델타), QuestieDB 혼재, wago 권리 점검을 대신하지 않는다.
 
-14. **QuestieDB 혼재와 GPL-3.0 범위(2026-12-05 점검, 해결 아님).** 와스크 코드는 GPL-3.0이고 forever-db 병합 데이터도 GPL-3.0이라 데이터 팩을 GPL-3.0 조건(고지, 사본, 생성기 소스)으로 낸다. 그러나 QuestieDB `LICENSE.md` 는 과거 기여분을 "all rights reserved"로 보라고 적으므로, GPL-3.0 조건을 지킨다고 그 부분의 권리가 정리되지는 않는다. forever-db 안의 Drop Tables 자료는 CC BY-SA 4.0이고, Creative Commons 는 BY-SA 4.0 에서 GPLv3 로 한 방향 호환을 인정한다(https://creativecommons.org/share-your-work/licensing-considerations/compatible-licenses/ , 2026-12-05 확인). 데이터 팩 전체를 어느 라이선스로 표기할지(예: "각 원천 라이선스를 따름"과 GPL-3.0 의 관계)는 사용자가 정한다.
+14. **QuestieDB 혼재와 GPL-3.0 범위(2026-12-05 점검, 해결 아님).** 와스크 코드는 GPL-3.0이고 forever-db 병합 데이터도 GPL-3.0이라 데이터 팩을 GPL-3.0 조건(고지, 사본, 생성기 소스)으로 낸다. 그러나 QuestieDB `LICENSE.md` 는 과거 기여분을 "의심스러우면(when in doubt) all rights reserved"로 보라고 적으므로, GPL-3.0 조건을 지킨다고 그 부분의 권리가 정리되지는 않는다. forever-db 안의 Drop Tables 자료는 CC BY-SA 4.0이고, Creative Commons 는 BY-SA 4.0 에서 GPLv3 로 한 방향 호환을 인정한다(https://creativecommons.org/share-your-work/licensing-considerations/compatible-licenses/ , 2026-12-05 확인). 데이터 팩 전체를 어느 라이선스로 표기할지(예: "각 원천 라이선스를 따름"과 GPL-3.0 의 관계)는 사용자가 정한다.
 15. **데이터 팩 고지 동봉(2026-12-05).** `dev/WowfAskData/Licenses/THIRD_PARTY.txt`(생성기 `tools/wowf_db/build.py` `license_files`)가 QuestieDB, wago, wowsims 외에 forever-db, OpenMap, What's Training, Leatrix, 게임 클라이언트에서 확인한 한국어 이름, 교차 검증 기록을 적고, 고지 사본(`ForeverDB-LICENSE-*.txt`, `OpenMap-MIT.txt`, `WhatsTraining-MIT.txt`, `Leatrix-NOTICE.txt`)을 같은 폴더에 둔다. R3 데이터 팩(`local.sqlite` xz) 생성기는 아직 없다. 만들 때 이 `Licenses/` 폴더를 함께 넣어야 한다. `Blizzard-WagoDB2.txt`, 랜딩 `license.41`, wago 요청 User-Agent 의 "개인 사용 목적" 문구는 공개 데이터 팩과 맞지 않으므로 공개 전에 사용자가 문구를 정한다.
+16. **갓존슨 비교 값과 랜딩 문구의 모순(2026-12-05, 사용자 결정 대기).** 빌드한 PC 에 갓존슨 통합 애드온이 있으면 로컬 DB `value_conflicts` 표에 그 `ItemCatalogData`(wago DB2 변환본) 값 중 우리 값과 다른 것이 비교 값으로 남고(`tools/wowf_db/validate.py` `chk_gj_item_catalog`), 이 표는 데이터 팩(`local.sqlite`)에 들어간다. 랜딩 `license.31`("데이터로 포함하지 않음")과 `license.33`("견주는 데만 씁니다")은 이와 맞지 않는다. 데이터 팩에 이 값을 남길지(남기면 랜딩 문구를 고친다), R3 에서 뺄지는 사용자가 정한다.
 
 ## 5. `CLAUDE.md`를 공개할 때의 문제와 일반화 안 (제안, 수정하지 않음)
 
