@@ -1897,3 +1897,13 @@ NPC 한국어 이름 수집은 로컬 개발자 전용 디버그 모드이며 �
 ### 43.6 시험과 인게임 확인
 - `python -X utf8 dev/WowfAskDev/tests/run_dev_tests.py`(배포 애드온 시험 하네스로 두 애드온을 같은 mock 세계에 로드한다), `python -X utf8 dev/WowfAsk/tests/run_tests.py --only dev_isolation`, `tools/wowf_ask/test_npc_names.py`, `tools/wowf_db/test_client_wdb.py`(`AddonSourceTest`, `test_npc_names_apply_never_reads_cache`). 항목은 `docs/14` 43.7.
 - `[미검증: 게임 내 확인 전]` 인게임 확인 목록(절차는 `docs/14` 43.8): (1) `probe` 로 캐시에 없는 NPC 의 이름이 2차 이후에라도 나오는지, (2) `start` → `yes` 로 시작되고 서비스 로그에 묶음 전송이 보이는지, (3) `/wask npc` 진행률, (4) 첫 묶음 동안 끊김·프레임 저하·연결 끊김, (5) 전투·질문 중 일시 정지와 재개, (6) `stop` 과 다시 켜서 재개, (7) `/reload` 뒤 자동 재개, (8) 끝난 뒤 `build --npc-names-apply` 의 채움 건수와 남은 NULL 수.
+
+## 44. 개정 v13.19: 하네스와 실행기 경계 (2026-12-06, 프로토콜·슬롯 필드·답 캐시 키 변경 없음)
+
+백엔드 `tools/wowf_ask` 의 모델 호출은 두 층으로 갈라져 있다. 설계는 `docs/36a`, 파일별 구조는 `tools/wowf_ask/executors/README.md` 다.
+- 하네스가 정하는 것: 시스템 프롬프트와 범주 하네스, 스키마, 허용 도구와 붙일 MCP 서버, 턴·예산 상한, 사전 조회, 워치독 판정, 증거 수집, 답 정리, 신뢰도 강등.
+- 실행기가 하는 것: 그 요청(`RunRequest`)을 모델 호출 수단(현재 `claude -p`)으로 돌리고 정규 이벤트(session, tool_start, tool_end, text, thinking, partial, heartbeat, final, schema_reject, mark)로 되돌려 준다. 취소 요청(`CancelToken`)을 듣는다. 인자 조립, 프로세스, 원시 이벤트 형식, 기동 계측, 사용량 집계, 결과 뒤 정리가 여기 안에 있다.
+- 의존 방향은 하네스 → 실행기 한쪽이다. `executors/` 는 하네스 모듈을 import 하지 않는다(`test_executor_boundary`).
+- `claude_runner` 는 파사드로 남는다. 공개 이름과 시그니처(`test_runner_facade`), `build_cmd*` 가 돌려주는 인자(`test_argv_golden`), `ask_stream` 의 반환값과 이벤트(`test_rawloop_golden`)는 경계 이동 전과 같다.
+- 프롬프트 접두 캐시: 시스템 프롬프트, 도구 정의, 스키마, 범주 하네스의 바이트는 `test_prompt_hashes` 와 인자 골든이 고정한다. 의도한 변경일 때만 골든을 갱신하고 이유를 커밋 메시지에 적는다.
+- 평가 도구(`bench/eval_run.py`, `bench/eval_score.py`)는 원시 stream-json 을 직접 읽지 않는다. 토큰 사용량과 스키마 거부 수는 러너 결과의 `timing.usage`, `timing.schema_rejects` 에서 읽고, 판정기 인자는 어댑터의 `build_argv` 로 만든다. 판정기는 Claude 로 고정이다.
