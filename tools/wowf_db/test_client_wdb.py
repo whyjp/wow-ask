@@ -261,6 +261,85 @@ class HarvestApplyTest(unittest.TestCase):
             CW.apply(self.db, None, strict=True, **QUIET)                    # --npc-names 는 실패
 
 
+class AddonSourceTest(HarvestApplyTest):
+    """애드온 툴팁 수집분(src addon-tooltip, docs/14 43절): 사이드카 병합 검증, 적용, 캐시 학습분과 섞였을 때 되돌리기·재실행."""
+
+    def test_merge_addon_validates(self):
+        r = CW.merge_addon(self.side, {1: "야전 지휘관 팔란다르", "2": "새 이름", 5: "알 수 없음", 6: "Guard", 7: "가" * 30,
+                                       "0": "영", "abc": "가", "1" * 11: "가", 8: "경비\u200b병", 9: None}, "2026-12-05")
+        self.assertEqual((r["added"], r["changed"], r["same"], r["rejected"]), (2, 0, 0, 8))
+        self.assertEqual(CW.merge_addon(self.side, {True: "참"}, "2026-12-05")["rejected"], 1)   # bool 키는 id 가 아니다
+        side = json.loads(self.side.read_text(encoding="utf-8"))
+        self.assertEqual(side["names"], {"1": {"name": "야전 지휘관 팔란다르", "build": None, "seen": "2026-12-05", "src": "addon-tooltip"},
+                                         "2": {"name": "새 이름", "build": None, "seen": "2026-12-05", "src": "addon-tooltip"}})
+        r = CW.merge_addon(self.side, {1: "야전 지휘관 팔란다르", 2: "다른 이름"}, "2026-12-06")
+        self.assertEqual((r["added"], r["changed"], r["same"]), (0, 1, 1))
+        self.assertEqual(CW.read_sidecar(self.side)["names"]["2"], {"name": "다른 이름", "build": None, "seen": "2026-12-06",
+                                                                    "src": "addon-tooltip"})
+        self.assertEqual(CW.merge_addon(self.side, {3: "가" * 29}, "bad-day")["added"], 1)   # 29자는 받는다, 날짜 형식이 틀리면 오늘
+        self.assertRegex(CW.read_sidecar(self.side)["names"]["3"]["seen"], r"^\d{4}-\d{2}-\d{2}$")
+
+    def test_merge_addon_broken_sidecar_is_not_overwritten(self):
+        self.side.parent.mkdir(parents=True, exist_ok=True)
+        self.side.write_text("{broken", encoding="utf-8")
+        with self.assertRaises(CW.WdbError):
+            CW.merge_addon(self.side, {1: "이름"}, "2026-12-05")
+        self.assertEqual(self.side.read_text(encoding="utf-8"), "{broken")
+
+    def test_apply_addon_source(self):
+        CW.merge_addon(self.side, {1: "야전 지휘관 팔란다르", 2: "새 이름", 3: "북극 토끼", 99: "없는 NPC"}, "2026-12-05")
+        r = CW.apply(self.db, None, **QUIET)
+        self.assertEqual((r["filled"], r["new"], r["replaced_foreverdb"], r["unknown_npc_ids"], r["disagree"]), (2, 1, 1, 1, 1))
+        self.assertEqual(r["filled_by_source"], {"client-wdb": 0, "addon-tooltip": 2})
+        d = dump(self.db)
+        npcs = {i: (n, s) for i, n, s in d["npcs"]}
+        self.assertEqual(npcs[1], ("야전 지휘관 팔란다르", "addon-tooltip@2026-12-05"))
+        self.assertEqual(npcs[2], ("새 이름", "addon-tooltip@2026-12-05"))
+        self.assertEqual(npcs[3], ("점박이토끼", None))                         # l10n 값은 덮어쓰지 않는다
+        self.assertTrue(all("koKR addon tooltip" in f[2] for f in d["fills"]), d["fills"])
+        self.assertIn((1, "야전 지휘관 팔란다르"), d["names_ko"])
+
+    def test_mixed_sources_idempotent_and_reset(self):
+        before = dump(self.db)
+        self.write_cache([record(1, "야전 지휘관 팔란다르")])
+        CW.harvest(self.side, self.root, now="2026-12-05", **QUIET)
+        CW.merge_addon(self.side, {2: "새 이름"}, "2026-12-05")
+        CW.apply(self.db, None, **QUIET)
+        first = dump(self.db)
+        r = CW.apply(self.db, None, **QUIET)                                 # 다시 돌려도 같은 결과(이전 채움을 되돌린 뒤 다시 판단)
+        self.assertEqual(dump(self.db), first)
+        self.assertEqual(r["filled_by_source"], {"client-wdb": 1, "addon-tooltip": 1})
+        npcs = {i: s for i, _, s in first["npcs"]}
+        self.assertEqual((npcs[1], npcs[2]), ("client-wdb@71309", "addon-tooltip@2026-12-05"))
+        self.assertEqual(CW.reset(self.db), 2)                                # 두 출처 모두 되돌린다
+        after = dump(self.db)
+        self.assertEqual((after["npcs"], after["names_ko"], after["fills"]), (before["npcs"], before["names_ko"], []))
+
+    def test_conflict_between_sources_latest_wins(self):
+        self.write_cache([record(1, "캐시 이름")])
+        CW.harvest(self.side, self.root, now="2026-12-05", **QUIET)
+        r = CW.merge_addon(self.side, {1: "툴팁 이름"}, "2026-12-06")         # 같은 id 를 툴팁이 다르게 읽음: 충돌로 세고 최신 값
+        self.assertEqual(r["changed"], 1)
+        self.assertEqual(CW.read_sidecar(self.side)["names"]["1"]["src"], "addon-tooltip")
+        h = CW.harvest(self.side, self.root, now="2026-12-07", **QUIET)       # 다음 캐시 학습이 다시 다르게 보면 그 값(src 없음)
+        self.assertEqual(h["changed"], 1)
+        self.assertNotIn("src", CW.read_sidecar(self.side)["names"]["1"])
+
+    def test_harvest_keeps_addon_entries(self):
+        CW.merge_addon(self.side, {2: "새 이름"}, "2026-12-05")
+        self.write_cache([record(1, "야전 지휘관 팔란다르")])
+        CW.harvest(self.side, self.root, now="2026-12-05", **QUIET)
+        names = CW.read_sidecar(self.side)["names"]
+        self.assertEqual(names["2"]["src"], "addon-tooltip")
+        self.assertNotIn("src", names["1"])
+
+    def test_placeholder_in_sidecar_is_ignored(self):
+        self.write_side({"names": {"1": {"name": "알 수 없음", "src": "addon-tooltip"}, "2": {"name": "새 이름", "src": "weird"}}})
+        names = CW.read_sidecar(self.side)["names"]
+        self.assertEqual(list(names), ["2"])
+        self.assertNotIn("src", names["2"])                                   # 모르는 src 는 캐시 학습분으로 본다
+
+
 class BuildPathTest(unittest.TestCase):
     """배포 경로(전체 build)는 캐시를 읽지 않고, --npc-names 만 읽는다. CLI 오류는 짧은 메시지와 비0 종료."""
 
@@ -373,6 +452,24 @@ class BuildPathTest(unittest.TestCase):
             self.assertTrue(err.startswith("오류: "), err)
             self.assertNotIn("Traceback", err)
             self.assertEqual((dump(self.db), side.read_bytes()), before)
+
+    def test_npc_names_apply_never_reads_cache(self):
+        self.build()
+        CW.merge_addon(CW.sidecar_path_for(self.db), {240: "툴팁 이름"}, "2026-12-05")
+        (self.root / CW.CACHE_REL).write_bytes(wdb([record(240, "캐시 이름")]))
+        boom = mock.Mock(side_effect=AssertionError("--npc-names-apply 가 캐시를 읽음"))
+        with mock.patch.object(CW, "harvest", boom), mock.patch.object(CW, "parse_creature_cache", boom):
+            out = self.build(npc_names_apply=True, game_root=str(self.root))
+        boom.assert_not_called()
+        self.assertEqual(set(out), {"npc_names", "seconds"})
+        self.assertEqual(out["npc_names"]["sidecar_names"], 1)
+        side = CW.sidecar_path_for(self.db)
+        side.write_text("{broken", encoding="utf-8")
+        before = dump(self.db)
+        rc, err = self.run_main("build", "--npc-names-apply")
+        self.assertEqual(rc, 2)
+        self.assertTrue(err.startswith("오류: "), err)
+        self.assertEqual(dump(self.db), before)
 
 
 REAL_CACHE = Path(os.environ.get("WOWF_WDB_CACHE") or CW.cache_path())

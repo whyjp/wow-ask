@@ -11,6 +11,9 @@
   C*(Cc, Cf, Cs, Co, Cn)와 Zl/Zp(U+2028/2029)가 있으면 버린다. 한글이 하나도 없으면 버린다(번역이 없는 영어 원문은
   name_ko 를 NULL 로 두는 기존 규칙, 11.2절). 한글이 아닌 글자(라틴, 전각 라틴, 키릴 등)가 섞인 이름은 클라이언트가
   보여 주는 값 그대로 쓰고 `mixed` 로 센다.
+- 같은 사이드카에 애드온이 게임 툴팁으로 읽은 이름도 모은다(docs/14 43절, 출처 `addon-tooltip`, 항목의 `src`).
+  와스크 서비스가 NAMES 프레임의 `g<id>` 를 `merge_addon` 으로 넣는다. 이 경로는 캐시를 읽지 않아 배포 후에도 쓴다.
+  채운 행은 ko_source='addon-tooltip@<받은 날짜>' 이고, 되돌리기·우선순위·이전 값 기록은 캐시 학습분과 같다.
 """
 import json
 import os
@@ -26,6 +29,12 @@ CACHE_REL = Path("Cache") / "WDB" / "koKR" / "creaturecache.wdb"
 SIDECAR_NAME = "collected/npc_names_ko.json"
 POLICY = "ko_fill_client_wdb"
 SOURCE = "client-wdb"
+ADDON_SOURCE = "addon-tooltip"                                # 애드온 툴팁 수집(43절). 항목의 src 로 구분한다
+SOURCES = (SOURCE, ADDON_SOURCE)
+OURS_SQL = "(ko_source LIKE 'client-wdb@%' OR ko_source LIKE 'addon-tooltip@%')"   # 이 단계가 채운 행
+PLACEHOLDERS = frozenset({"알 수 없음", "알수없음"})            # 게임이 이름 대신 보여 주는 자리표시(UNKNOWNOBJECT). 이름으로 쓰지 않는다
+ADDON_NAME_MAX = 29                                           # NAMES 는 30자에서 잘릴 수 있어 29자 이하만 받는다(43절)
+_DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 HEADER = 24
 NAME_OFF = 15
 MAX_NAME = 100
@@ -149,9 +158,13 @@ def read_sidecar(path: Path, strict: bool = True) -> dict:
         if key in out:
             dup += 1                                            # 같은 id 는 처음 것만
             continue
+        if name in PLACEHOLDERS:
+            continue
         b = v.get("build")
         out[key] = {"name": name, "build": b if isinstance(b, int) and not isinstance(b, bool) else None,
                     "seen": v.get("seen") if isinstance(v.get("seen"), str) else None}
+        if v.get("src") == ADDON_SOURCE:                        # 캐시 학습분은 src 를 두지 않는다(예전 파일과 같은 모양)
+            out[key]["src"] = ADDON_SOURCE
     meta = d.get("_meta") if isinstance(d.get("_meta"), dict) else {}
     return {"_meta": dict(meta, source=SOURCE), "names": out, "duplicate_ids": dup, "long_keys": long_keys}
 
@@ -176,14 +189,8 @@ def harvest(sidecar: Path, game_root=None, now=None, log=print) -> dict:
         elif cur.get("build") == parsed["build"]:
             continue
         side["names"][str(rid)] = {"name": name, "build": parsed["build"], "seen": day}
-    side.pop("duplicate_ids", None)
-    side.pop("long_keys", None)
     side["_meta"].update({"build": parsed["build"], "harvested_at": day, "locale": parsed["locale"]})
-    side["names"] = dict(sorted(side["names"].items(), key=lambda kv: int(kv[0])))
-    Path(sidecar).parent.mkdir(parents=True, exist_ok=True)
-    tmp = Path(str(sidecar) + ".tmp")
-    tmp.write_text(json.dumps(side, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(tmp, sidecar)
+    _write_sidecar(sidecar, side)
     res = {"cache_build": parsed["build"], "records": parsed["records"], "invalid": parsed["invalid"],
            "no_hangul": parsed["no_hangul"], "mixed": parsed["mixed"], "cache_names": len(parsed["names"]),
            "added": added, "changed": changed, "sidecar_names": len(side["names"])}
@@ -192,11 +199,54 @@ def harvest(sidecar: Path, game_root=None, now=None, log=print) -> dict:
     return res
 
 
+def _write_sidecar(sidecar: Path, side: dict) -> None:
+    side.pop("duplicate_ids", None)
+    side.pop("long_keys", None)
+    side["names"] = dict(sorted(side["names"].items(), key=lambda kv: int(kv[0])))
+    Path(sidecar).parent.mkdir(parents=True, exist_ok=True)
+    tmp = Path(str(sidecar) + f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(side, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, sidecar)
+
+
+def merge_addon(sidecar: Path, names: dict, day: str | None = None) -> dict:
+    """애드온이 게임 툴팁으로 읽은 NPC 이름(서비스가 NAMES 의 g<id> 로 받음)을 사이드카에 누적한다(43절).
+    names: {id(int 또는 숫자 문자열): 이름}. 키는 read_sidecar 와 같은 규칙(ASCII 숫자, 10자리 이하, 1 이상),
+    이름은 clean_name(한글 필수, C* 거부)과 자리표시 거부, 29자 이하만 받는다. 같은 이름이면 그대로 두고,
+    다른 이름(캐시 학습분 포함)이면 최신 값으로 바꾸고 changed 로 센다. 사이드카가 깨졌으면 WdbError 이고 쓰지 않는다."""
+    side = read_sidecar(sidecar, strict=True)
+    day = day if isinstance(day, str) and _DAY.fullmatch(day) else time.strftime("%Y-%m-%d")
+    added = changed = same = rejected = 0
+    for k, v in (names or {}).items():
+        key = str(k) if isinstance(k, (str, int)) and not isinstance(k, bool) else ""
+        if not (_ID.fullmatch(key) and len(key) <= MAX_ID_DIGITS and int(key) > 0):
+            rejected += 1
+            continue
+        st, name = clean_name(v)
+        if st not in ("ok", "mixed") or name in PLACEHOLDERS or len(name) > ADDON_NAME_MAX:
+            rejected += 1
+            continue
+        key = str(int(key))
+        cur = side["names"].get(key)
+        if cur is not None and cur["name"] == name:
+            same += 1
+            continue
+        if cur is None:
+            added += 1
+        else:
+            changed += 1
+        side["names"][key] = {"name": name, "build": None, "seen": day, "src": ADDON_SOURCE}
+    if added or changed:
+        side["_meta"]["addon_merged_at"] = day
+        _write_sidecar(sidecar, side)
+    return {"added": added, "changed": changed, "same": same, "rejected": rejected, "sidecar_names": len(side["names"])}
+
+
 def _restore(con) -> None:
-    """이전 실행이 채운 행(ko_source client-wdb@…)을 채우기 전 값으로 되돌린다(client_wdb_prev, 없으면 NULL)."""
+    """이전 실행이 채운 행(ko_source client-wdb@…, addon-tooltip@…)을 채우기 전 값으로 되돌린다(client_wdb_prev, 없으면 NULL)."""
     con.execute("UPDATE npcs SET name_ko=(SELECT p.name_ko FROM client_wdb_prev p WHERE p.npc_id=npcs.id), "
                 "ko_source=(SELECT p.ko_source FROM client_wdb_prev p WHERE p.npc_id=npcs.id) "
-                "WHERE ko_source LIKE 'client-wdb@%'")
+                f"WHERE {OURS_SQL}")
     if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='names_ko'").fetchone():
         con.execute("UPDATE names_ko SET name_ko=(SELECT n.name_ko FROM npcs n WHERE n.id=names_ko.id) "
                     "WHERE kind='npc' AND id IN (SELECT npc_id FROM client_wdb_prev)")
@@ -215,7 +265,7 @@ def reset(db_path: Path) -> int:
             cols = {r[1] for r in con.execute("PRAGMA table_info(npcs)")}
             if "ko_source" not in cols:
                 return 0
-            n = con.execute("SELECT COUNT(*) FROM npcs WHERE ko_source LIKE 'client-wdb@%'").fetchone()[0]
+            n = con.execute(f"SELECT COUNT(*) FROM npcs WHERE {OURS_SQL}").fetchone()[0]
             con.execute(FILLS_SCHEMA)
             con.execute(PREV_SCHEMA)
             _restore(con)
@@ -256,7 +306,8 @@ def apply(db_path: Path, sidecar: Path | None = None, log=print, strict: bool = 
                     continue
                 cur, src = ours[i]
                 if cur is None or (src or "").startswith("foreverdb@"):
-                    fill.append((i, v["name"], f"{SOURCE}@{v.get('build')}", cur, src))
+                    tag = f"{ADDON_SOURCE}@{v.get('seen')}" if v.get("src") == ADDON_SOURCE else f"{SOURCE}@{v.get('build')}"
+                    fill.append((i, v["name"], tag, cur, src))
                     if cur is not None and cur != v["name"]:
                         replaced.append([i, cur, v["name"], src])
                 elif cur != v["name"]:
@@ -264,17 +315,19 @@ def apply(db_path: Path, sidecar: Path | None = None, log=print, strict: bool = 
             con.executemany("INSERT INTO client_wdb_prev VALUES(?,?,?)", [(i, cur, src) for i, _, _, cur, src in fill])
             con.executemany("UPDATE npcs SET name_ko=?, ko_source=? WHERE id=?", [(n, t, i) for i, n, t, _, _ in fill])
             con.executemany("INSERT INTO value_fills VALUES(?,?,?,?,?,?,?)",
-                            [("npcs", i, "name_ko", n, t + " koKR creaturecache" + (f" (이전 {src}: {cur})" if cur else ""),
-                              POLICY, bid) for i, n, t, cur, src in fill])
+                            [("npcs", i, "name_ko", n, t + (" koKR addon tooltip" if t.startswith(ADDON_SOURCE) else " koKR creaturecache")
+                              + (f" (이전 {src}: {cur})" if cur else ""), POLICY, bid) for i, n, t, cur, src in fill])
             if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='names_ko'").fetchone():
                 con.executemany("UPDATE names_ko SET name_ko=? WHERE kind='npc' AND id=?", [(n, i) for i, n, _, _, _ in fill])
             new = sum(1 for f in fill if f[3] is None)
+            by_src = {s_: sum(1 for f in fill if f[2].startswith(s_ + "@")) for s_ in SOURCES}
             rep = {"sidecar_names": len(names), "filled": len(fill), "new": new, "replaced_foreverdb": len(replaced),
+                   "filled_by_source": by_src,
                    "unknown_npc_ids": unknown, "disagree": len(disagree),
                    "replaced_sample": replaced[:20], "disagree_sample": disagree[:20]}
             con.execute("INSERT OR REPLACE INTO meta VALUES('client_wdb_report', ?)", (json.dumps(rep, ensure_ascii=False),))
     finally:
         con.close()
-    log(f"  client-wdb: npcs.name_ko 채움 {len(fill)}(새로 {new}, forever-db 값 바꿈 {len(replaced)}), "
-        f"DB 에 없는 id {unknown}, 기존 값과 다름 {len(disagree)}")
+    log(f"  client-wdb: npcs.name_ko 채움 {len(fill)}(새로 {new}, forever-db 값 바꿈 {len(replaced)}; "
+        f"캐시 {by_src[SOURCE]}, 애드온 툴팁 {by_src[ADDON_SOURCE]}), DB 에 없는 id {unknown}, 기존 값과 다름(충돌) {len(disagree)}")
     return {k: v for k, v in rep.items() if not k.endswith("_sample")}

@@ -145,7 +145,7 @@ def common(tag, m):
     # Q/HELLO 직후 PUMP 14줄, payload 3900 바이트. GIVEUP 뒤에는 pump 없음
     ok = True
     for i, f in enumerate(fr):
-        if f["kind"] in ("HELLO", "Q", "NAMES"):
+        if f["kind"] in ("HELLO", "Q", "NAMES") and not (f["kind"] == "NAMES" and "nc" in f["fields"]):   # 43절: 수집 NAMES 는 바이트로 pump
             nxt = fr[i + 1:i + 15]
             ok = ok and len(nxt) == 14 and all(p["kind"] == "PUMP" and len(p["payload"].encode()) == 3900 for p in nxt)
             ok = ok and [p["fields"]["n"] for p in nxt] == [str(n) for n in range(1, 15)]
@@ -5505,6 +5505,218 @@ def sc_collect_ids():
     common("collect_ids_bad", m2)
 
 
+# ---------------------------------------------------------------------------- NPC 한국어 이름 수집 (계약 43절)
+NPCN_LUA = r"""
+local names = { [501] = "가로수 경비병", [502] = "늦게 오는 상인", [503] = "아주 긴 이름을 가진 엔피씨 하나 둘 셋 넷 다섯 여섯 일곱",
+                [504] = "알 수 없음", [505] = "English Only", [507] = "세미콜론;이퀄=파이프|이름", [508] = "두 번째 묶음 이름" }
+for id, n in pairs(names) do MOCK.npcKo[id] = n end
+for i = 0, 19 do MOCK.npcKo[600 + i] = "대량 엔피씨 " .. i end
+MOCK.npcDelay = { [502] = 1 }        -- 첫 조회는 빈 이름, 두 번째에 도착
+NPCN_TICKS = { max = 0, n = 0 }
+local origStep = WowfAsk.NpcNamesStep
+WowfAsk.NpcNamesStep = function()
+  local before = #(MOCK.scanLinks or {})
+  origStep()
+  local d = #(MOCK.scanLinks or {}) - before
+  NPCN_TICKS.n = NPCN_TICKS.n + 1
+  if d > NPCN_TICKS.max then NPCN_TICKS.max = d end
+end
+NPCN_G0 = {}
+for k in pairs(_G) do NPCN_G0[k] = true end
+"""
+
+
+def npcn_mock(name, ids_batches):
+    """CP 에 nn=1 이 있으면 ids 묶음을 차례로 준다. 없으면 idle. 묶음이 다 떨어지면 idle nnd=1."""
+    state = {"i": 0}
+
+    def reply(fl):
+        if fl.get("nn") != "1":
+            return {"status": "idle", "again": 0}
+        if state["i"] >= len(ids_batches):
+            return {"status": "idle", "again": 0, "nnd": 1}
+        ids = ids_batches[state["i"]]
+        state["i"] += 1
+        more = 1 if state["i"] < len(ids_batches) else 0
+        left = sum(len(b) for b in ids_batches[state["i"]:])
+        return {"status": "collect", "cid": f"nn00000{state['i']}", "kind": "npc_names", "ids": ids, "more": more, "left": left}
+    be = Backend(default={"delay": 3.0})
+    be.collect = reply
+    m = new_mock(name, be, collect_poll=True)
+    m.boot()
+    m.lua.execute(L(NPCN_LUA))
+    return m, be
+
+
+def npc_links(m):
+    return [U(x) for x in m.to_py(m.mock.scanLinks).values()] if m.mock.scanLinks else []
+
+
+def npc_names_sent(m, cid=None):
+    out = {}
+    for f in frames(m, "NAMES"):
+        fl = f["fields"]
+        if "nc" in fl and (cid is None or fl["nc"] == cid):
+            out.update({int(k[1:]): v for k, v in fl.items() if k.startswith("g")})
+    return out
+
+
+def sc_npc_names():
+    print("[npc_names] NPC 이름 수집: 승인 없이는 동작 안 함, 묶음 처리, 재시도, 틱당 상한, 중지·재개, 전투·질문 중 정지")
+    batch1 = [501, 502, 503, 504, 505, 506, 507]
+    batch2 = [501, 508]                     # 501 은 이미 보낸 id: 건너뜀
+    m, be = npcn_mock("npc_names", [batch1, batch2])
+    # ---- 승인 전: 자동 CP 에 nn 없음, npc 레코드를 받아도 거부(off), 툴팁 조회 없음
+    m.advance(16)
+    cps = be.cp
+    check("npc_names: 승인 전 자동 CP 에 nn 없음", cps and all("nn" not in c for c in cps), str(cps))
+    A(m).CollectStart(m.lua.table_from({"status": "collect", "cid": "nnoff001", "kind": "npc_names",
+                                         "ids": m.lua.table_from([501])}))
+    m.advance(1)
+    d = [q for q in qs_frames(m, "done") if q.get("cid") == "nnoff001"]
+    check("npc_names: 승인 전 npc 레코드는 done why=off, 툴팁 조회 없음", d and d[0].get("why") == "off" and not npc_links(m), str(d))
+    m.slash("npc yes")
+    check("npc_names: start 없이 yes 는 켜지 않음", not A(m).NpcNamesEnabled())
+    m.slash("npc start")
+    check("npc_names: start 는 안내만(아직 꺼짐), 안내에 'NPC 이름 말고는' 문구",
+          not A(m).NpcNamesEnabled() and any("NPC 이름 말고는" in c for c in m.chat), str(m.chat[-2:]))
+    m.advance(61)
+    m.slash("npc yes")
+    check("npc_names: 60초 지난 yes 는 무효", not A(m).NpcNamesEnabled())
+    # ---- 승인: start → yes
+    m.slash("npc start")
+    n_cp = len(be.cp)
+    m.slash("npc yes")
+    check("npc_names: yes 뒤 켜짐(저장), 바로 CP nn=1", A(m).NpcNamesEnabled() and m.to_py(m.g.WowfAskDB)["state"].get("npcNames") is True
+          and len(be.cp) == n_cp + 1 and be.cp[-1].get("nn") == "1", str(be.cp[-1:]))
+    m.run_until(lambda mm: any(q.get("cid") == "nn000001" for q in qs_frames(mm, "done")), 120)
+    d1 = [q for q in qs_frames(m, "done") if q.get("cid") == "nn000001"][0]
+    sent = npc_names_sent(m, "nn000001")
+    check("npc_names: 이름 501, 지연 502, 기호 섞인 507 을 보냄", sent.get(501) == "가로수 경비병" and sent.get(502) == "늦게 오는 상인"
+          and sent.get(507) == "세미콜론;이퀄=파이프|이름", str(sent))
+    check("npc_names: 긴 이름(503)·자리표시(504)·영어(505)·없음(506)은 보내지 않음", not ({503, 504, 505, 506} & set(sent)), str(sent))
+    calls = m.to_py(m.mock.npcCalls)
+    check("npc_names: 지연 502 는 2회, 없는 506·자리표시 504·영어 505 는 3회, 긴 503 은 1회 조회",
+          calls.get(502) == 2 and calls.get(506) == 3 and calls.get(504) == 3 and calls.get(505) == 3 and calls.get(503) == 1, str(calls))
+    check("npc_names: done why=done, names=3, fail=4, skip=0", (d1.get("why"), d1.get("names"), d1.get("fail"), d1.get("skip")) == ("done", "3", "4", "0"), str(d1))
+    nf = [f for f in frames(m, "NAMES") if f["fields"].get("nc") == "nn000001"]
+    check("npc_names: NAMES 프레임 수 = done fr, 프레임당 이름 8개 이하, nc 가 첫 필드",
+          len(nf) == int(d1.get("fr", -1)) and all(len(f["fields"]) <= 9 for f in nf) and all(f["payload"].startswith("nc=") for f in nf), str(len(nf)))
+    check("npc_names: 툴팁 링크 형식 unit:Creature-0-0-0-0-<id>-0", all(re.fullmatch(r"unit:Creature-0-0-0-0-\d+-0", x) for x in npc_links(m)))
+    check("npc_names: 틱당 조회 2회 이하(기본 rate)", 0 < m.to_py(m.g.NPCN_TICKS)["max"] <= 2, str(m.to_py(m.g.NPCN_TICKS)))
+    st = [q for q in qs_frames(m, "start") if q.get("cid") == "nn000001"]
+    check("npc_names: QS start ids=7", st and st[0].get("ids") == "7", str(st))
+    # ---- more=1 이라 3초 뒤 다음 묶음: 이미 보낸 501 은 건너뜀(조회 없음)
+    c501 = calls.get(501)
+    m.run_until(lambda mm: any(q.get("cid") == "nn000002" for q in qs_frames(mm, "done")), 60)
+    d2 = [q for q in qs_frames(m, "done") if q.get("cid") == "nn000002"][0]
+    check("npc_names: 두 번째 묶음 자동 이어받기, 501 건너뜀(재조회 없음), 508 보냄",
+          d2.get("skip") == "1" and d2.get("names") == "1" and m.to_py(m.mock.npcCalls).get(501) == c501
+          and npc_names_sent(m, "nn000002") == {508: "두 번째 묶음 이름"}, str(d2))
+    check("npc_names: 마지막 묶음(more=0) 뒤에는 CP 를 더 보내지 않음", be.cp[-1].get("nn") == "1" and len([c for c in be.cp if c.get("nn") == "1"]) == 2)
+    # ---- 수집 프레임 뒤에는 pump 를 쌓인 바이트로만(프레임마다 아님)
+    fr = frames(m)
+    after = [fr[i + 1]["kind"] for i, f in enumerate(fr[:-1]) if f["kind"] == "NAMES" and "nc" in f["fields"]]
+    check("npc_names: NAMES(nc) 바로 뒤에 pump 없음(12000바이트 전에는 묶음 끝·일시 중지 때만)", after and "PUMP" not in after, str(after))
+    newg = sorted(k for k in m.to_py(m.lua.eval("function() local o={} for k in pairs(_G) do if not NPCN_G0[k] then o[#o+1]=k end end return o end")()).values())
+    check("npc_names: 새 전역은 스캔 툴팁 두 개뿐", set(map(U, newg)) <= {"WowfAskNpcScanTip", "WowfAskNpcScanTipTextLeft1", "WowfAskSlotData"}, str(newg))
+    common("npc_names", m)
+    # ---- 백엔드에 남은 대상이 없으면(nnd=1) 끔
+    A(m).CollectPoll("npc")
+    m.advance(6)
+    check("npc_names: idle nnd=1 응답이면 수집 꺼짐", not A(m).NpcNamesEnabled() and any("마쳤습니다" in c for c in m.chat), str(m.chat[-2:]))
+
+    # ---- 중지·재개, 전투·질문 중 정지, 리로드
+    big = list(range(600, 620))
+    m2, be2 = npcn_mock("npc_names_pause", [big, [610, 611]])
+    m2.advance(10)                          # 월드 진입 뒤 8초 대기(loading)가 지난 뒤
+    m2.slash("npc rate 1")
+    m2.slash("npc start")
+    m2.slash("npc yes")
+    m2.run_until(lambda mm: A(mm).NpcNamesBusy(), 30)
+    m2.advance(1.0)
+    check("npc_names: rate 1 이면 틱당 1회", m2.to_py(m2.g.NPCN_TICKS)["max"] == 1, str(m2.to_py(m2.g.NPCN_TICKS)))
+    m2.mock.combat = True
+    m2.advance(0.5)
+    c0 = len(npc_links(m2))
+    m2.advance(5)
+    check("npc_names: 전투 중 조회 없음, pause why=combat", len(npc_links(m2)) == c0
+          and [q.get("why") for q in qs_frames(m2, "pause")] == ["combat"], str(qs_frames(m2, "pause")))
+    m2.mock.combat = False
+    m2.advance(1)
+    check("npc_names: 전투 끝나면 resume 후 조회 재개", len(qs_frames(m2, "resume")) == 1 and len(npc_links(m2)) > c0)
+    A(m2).Ask("ask", L("수집 중 질문"))
+    m2.advance(0.6)
+    c1 = len(npc_links(m2))
+    m2.advance(2)
+    check("npc_names: 질문 중 조회 없음, pause why=query", len(npc_links(m2)) == c1 and "query" in [q.get("why") for q in qs_frames(m2, "pause")])
+    wait_idle(m2, 90)
+    m2.slash("npc stop")
+    c2 = len(npc_links(m2))
+    m2.advance(5)
+    d = qs_frames(m2, "done")
+    check("npc_names: stop 이면 done why=off, 꺼짐, 그 뒤 조회 없음", d and d[-1].get("why") == "off" and not A(m2).NpcNamesEnabled()
+          and len(npc_links(m2)) == c2, str(d[-1:]))
+    sent_before = set(npc_names_sent(m2))
+    check("npc_names: 중지 전까지 받은 이름은 보냄(멈춘 묶음의 일부)", sent_before and sent_before < set(big), str(sorted(sent_before)))
+    # 재개: start → yes 로 다시 켜면 백엔드가 남은 id 를 준다(여기서는 두 번째 묶음)
+    m2.slash("npc start")
+    m2.slash("npc yes")
+    m2.run_until(lambda mm: any(q.get("cid") == "nn000002" for q in qs_frames(mm, "done")), 60)
+    check("npc_names: 다시 켜면 다음 묶음을 받아 이어감(이미 보낸 id 는 건너뜀)",
+          any(q.get("cid") == "nn000002" and q.get("why") == "done" for q in qs_frames(m2, "done")))
+    common("npc_names_pause", m2)
+    # 리로드: 켜 둔 설정은 저장되고, 새 세션의 자동 CP 에 nn=1 이 실린다
+    m3, be3 = npcn_mock("npc_names_reload", [[612]])
+    m3.slash("npc start")
+    m3.slash("npc yes")
+    m3.run_until(lambda mm: any(q.get("why") == "done" for q in qs_frames(mm, "done")), 60)
+    m3.slash("npc start")
+    sv = sv_source(m3)
+    m4 = new_mock("npc_names_reload", be3, keep_work=True, slots=False, collect_poll=True)
+    be3.collect = lambda fl: {"status": "idle", "again": 0}
+    m4.boot(sv)
+    m4.advance(16)
+    check("npc_names: /reload 뒤에도 켜짐 유지, 자동 CP 에 nn=1", A(m4).NpcNamesEnabled() and be3.cp and be3.cp[-1].get("nn") == "1", str(be3.cp[-1:]))
+    check("npc_names: /reload 뒤 진행 중 묶음 없음(백엔드가 남은 id 를 다시 준다)", not A(m4).NpcNamesBusy())
+    common("npc_names_reload", m4)
+
+    # ---- 검증: 형식이 틀린 묶음은 거부(bad), 조회 없음. 501개는 거부, 500개는 시작
+    m5, be5 = npcn_mock("npc_names_bad", [])
+    m5.slash("npc start")
+    m5.slash("npc yes")
+    m5.advance(5)
+    for tag, ids in (("비어 있음", []), ("0", [0]), ("소수", [1.5]), ("501개", list(range(1, 502))), ("범위 밖", [100000000])):
+        c = len(npc_links(m5))
+        A(m5).CollectStart(m5.lua.table_from({"status": "collect", "cid": "nnbad001", "kind": "npc_names", "ids": m5.lua.table_from(ids)}))
+        m5.advance(1)
+        d = qs_frames(m5, "done")
+        check(f"npc_names: 거부({tag}) done why=bad, 조회 없음", d and d[-1].get("why") == "bad" and len(npc_links(m5)) == c, str(d[-1:]))
+    A(m5).CollectStart(m5.lua.table_from({"status": "collect", "cid": "nnok0001", "kind": "npc_names", "ids": m5.lua.table_from(list(range(1, 501)))}))
+    check("npc_names: 500개는 시작", A(m5).NpcNamesBusy())
+    m5.slash("npc stop")
+    # 툴팁을 만들 수 없으면 묶음만 끝냄(why=api), 오류 없음
+    m5.lua.execute(L("WowfAsk.npcn.tip = nil; local cf = CreateFrame; CreateFrame = function(t, ...) if t == 'GameTooltip' then return nil end return cf(t, ...) end"))
+    m5.slash("npc start")
+    m5.slash("npc yes")
+    A(m5).CollectStart(m5.lua.table_from({"status": "collect", "cid": "nnapi001", "kind": "npc_names", "ids": m5.lua.table_from([501])}))
+    m5.advance(2)
+    d = qs_frames(m5, "done")
+    check("npc_names: 툴팁 없음 -> done why=api", d and d[-1].get("cid") == "nnapi001" and d[-1].get("why") == "api", str(d[-1:]))
+    common("npc_names_bad", m5)
+
+    # ---- probe: 보내지 않고 채팅창에 시도별 결과
+    m6, be6 = npcn_mock("npc_names_probe", [])
+    n0 = len(frames(m6, "NAMES"))
+    m6.slash("npc probe 502 506")
+    m6.advance(10)
+    check("npc_names: probe 는 NAMES 를 보내지 않음", len(frames(m6, "NAMES")) == n0)
+    check("npc_names: probe 결과 줄(502 는 2차부터 이름, 506 은 empty)",
+          any("502: empty / '늦게 오는 상인'" in c for c in m6.chat) and any("506: empty / empty / empty / empty" in c for c in m6.chat)
+          and any("1/2 개 이름 읽음" in c for c in m6.chat), str(m6.chat[-4:]))
+    common("npc_names_probe", m6)
+
+
 def drag_env(name, ui_scale=1.0, frame_scale=1.0, phys=(2560, 1440), fallback=False):
     """드래그 시험용 환경: UIParent 를 물리 해상도/UI 스케일에 맞추고(UIParent 단위 = 물리 / 스케일), 창은 화면 중앙(CENTER)에서 시작."""
     m = zorder_mock(name)
@@ -9044,7 +9256,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("multi_fast_deep", sc_multi_fast_deep), ("multi_variants", sc_multi_variants), ("window", sc_window),
              ("localdb", sc_localdb), ("zorder", sc_zorder), ("drag", sc_drag), ("launcher_drag", sc_launcher_drag), ("threads", sc_threads), ("threads_limits", sc_threads_limits), ("thread_panel", sc_thread_panel), ("thread_clear_all", sc_thread_clear_all),("ghost", sc_ghost), ("ghost_readonly", sc_ghost_readonly),
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
-             ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules),
+             ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules), ("npc_names", sc_npc_names),
              ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard),
              ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step), ("license_tab", sc_license_tab), ("quest_picker", sc_quest_picker), ("quest_tag", sc_quest_tag), ("info_guide", sc_info_guide)]
 

@@ -1527,7 +1527,8 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
               wago: bool = False, wago_fetch=None, wiki_dir: Path = CU.WIKI_DIR, curated: bool = False, openmap: bool = False,
               leatrix: bool = False, game_root=None, no_leatrix: bool = False, titles: bool = False,
               titles_path: Path | None = None, wowsims: bool = False, training: bool = False,
-              foreverdb: bool = False, questxp: bool = False, npc_names: bool = False) -> dict:
+              foreverdb: bool = False, questxp: bool = False, npc_names: bool = False,
+              npc_names_apply: bool = False) -> dict:
     """build: QuestieDB 단계(+ wago 캐시가 잠금대로 있으면 오프라인으로 wago 재적용 + 위키 chain 재적용) → 애드온.
     build --wago: wago 단계만(기존 SQLite 에 추가, 필요한 CSV 만 받음) → 애드온.
     build --curated: 위키 chain 블록만 기존 SQLite 에 다시 적용(네트워크·애드온 없음).
@@ -1541,6 +1542,8 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
     build --npc-names: 개발자 PC 의 학습 단계. 클라이언트 캐시(WDB) koKR 크리처 이름을 사이드카(data/db/collected/npc_names_ko.json)에
       누적하고 npcs.name_ko 에 채운다(게임 폴더는 읽기만, 네트워크 없음). 캐시를 읽는 경로는 이것뿐이다.
       전체 build, build --wago, build --foreverdb 는 캐시를 읽지 않고 사이드카만 적용한다(docs/14 41절).
+    build --npc-names-apply: 사이드카(캐시 학습분과 애드온 툴팁 수집분, docs/14 43절)만 기존 SQLite 에 적용한다. 캐시를 읽지 않는다
+      (배포 후에도 쓰는 경로). 사이드카가 깨졌으면 짧은 오류와 종료 코드 2.
     build --only addon: 기존 SQLite 에서 애드온만 다시 만든다."""
     t0 = time.time()
     out: dict = {}
@@ -1557,6 +1560,10 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
         side = CW.sidecar_path_for(db_path)
         out["harvest"] = CW.harvest(side, game_root, log=log)
         out["npc_names"] = CW.apply(db_path, side, log, strict=True)
+        out["seconds"] = round(time.time() - t0, 1)
+        return out
+    if npc_names_apply:
+        out["npc_names"] = CW.apply(db_path, CW.sidecar_path_for(db_path), log, strict=True)
         out["seconds"] = round(time.time() - t0, 1)
         return out
     if openmap:
@@ -1901,6 +1908,7 @@ def main(argv=None) -> int:
     b.add_argument("--game-root", help="게임 폴더(기본 WOWF_GAME_ROOT 또는 C:/World of Warcraft/_forever_)")
     b.add_argument("--titles", action="store_true", help="한국어 퀘스트 제목 사이드카(data/db/collected/quest_titles_ko.json)만 병합")
     b.add_argument("--npc-names", action="store_true", help="개발자 PC 학습 단계: 클라이언트 캐시(WDB) koKR NPC 이름을 사이드카(data/db/collected/npc_names_ko.json)에 누적하고 npcs.name_ko 에 채움(게임 폴더 읽기 전용, 배포 빌드는 캐시를 읽지 않음)")
+    b.add_argument("--npc-names-apply", action="store_true", help="NPC 이름 사이드카(data/db/collected/npc_names_ko.json: 캐시 학습분 + 애드온 툴팁 수집분)만 npcs.name_ko 에 적용(캐시를 읽지 않음, docs/14 43절)")
     b.add_argument("--foreverdb", action="store_true", help="forever-db(GPL-3.0) 릴리스로 드롭 확률·판매처·이동망·포에버 전용 행만 적용(--update: latest 로 재고정)")
     b.add_argument("--training", action="store_true", help="What's Training(MIT) 포에버 교관 주문·전문기술 비용·레벨만 받아 기존 SQLite 에 적용(--update: HEAD 로 재고정)")
     b.add_argument("--wowsims", action="store_true", help="wowsims/forever(MIT) 아이템 능력치·무기 피해만 받아 기존 SQLite 에 적용(--update: HEAD 로 재고정)")
@@ -1913,7 +1921,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     try:
         if a.cmd == "build":
-            print(json.dumps(cmd_build(a.update, a.only, wago=a.wago, curated=a.curated, openmap=a.openmap, leatrix=a.leatrix, game_root=a.game_root, no_leatrix=a.no_leatrix, titles=a.titles, wowsims=a.wowsims, training=a.training, foreverdb=a.foreverdb, questxp=a.questxp, npc_names=a.npc_names), ensure_ascii=False, indent=1))
+            print(json.dumps(cmd_build(a.update, a.only, wago=a.wago, curated=a.curated, openmap=a.openmap, leatrix=a.leatrix, game_root=a.game_root, no_leatrix=a.no_leatrix, titles=a.titles, wowsims=a.wowsims, training=a.training, foreverdb=a.foreverdb, questxp=a.questxp, npc_names=a.npc_names, npc_names_apply=a.npc_names_apply), ensure_ascii=False, indent=1))
         elif a.cmd == "validate":
             vok, vmsgs, rep_ = check_validation()
             print("\n".join(vmsgs))

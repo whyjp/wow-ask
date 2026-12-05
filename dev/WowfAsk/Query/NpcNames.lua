@@ -1,0 +1,385 @@
+-- WowfAsk NpcNames: NPC 한국어 이름 수집 (계약 43절). 고정 루틴이며 임의 API 실행 통로가 아니다.
+-- 사용자가 `/wask npc start` 뒤 `/wask npc yes` 로 켠 때만 동작한다(기본 꺼짐, 설정에 저장).
+-- 켜져 있으면 수집 확인(CP, 27절)에 `nn=1` 을 싣고, 백엔드가 슬롯 레코드(status="collect", kind="npc_names", ids=[…])로
+-- 한국어 이름이 빈 NPC id 묶음을 주면 숨은 스캔 툴팁에 `unit:Creature-0-0-0-0-<id>-0` 을 걸고 첫 줄(이름)만 읽어
+-- 기존 NAMES 프레임(`nc=<cid>`, `g<id>=이름`)으로 보낸다. 진행은 기존 QS 프레임으로 알린다.
+-- 읽는 것은 툴팁 첫 줄 하나뿐이다. 플레이어·대상·파티·위치 정보는 읽지도 보내지도 않는다.
+local A = WowfAsk
+
+A.NPCN = {
+  ID_MAX = 500,             -- 한 묶음 id 수 상한(백엔드 BATCH 와 같다)
+  ID_HI = 99999999,         -- id 범위 1..ID_HI
+  TICK = 0.25,              -- 틱 간격(초)
+  PER_TICK = 2,             -- 틱당 툴팁 조회 수 기본값(초당 8회). /wask npc rate 1~4 로 바꾼다
+  PER_TICK_MAX = 4,
+  TRY_MAX = 3,              -- 한 id 조회 시도 횟수. 그 뒤 실패로 센다
+  TRY_GAP = 2.0,            -- 시도 간격(초): 첫 조회가 서버에 이름을 요청하고, 다음 조회가 받은 이름을 읽는다 [미검증]
+  INFLIGHT_MAX = 64,        -- 다시 볼 id 대기열 상한(넘으면 새 id 를 시작하지 않는다)
+  NAMES_PER_FRAME = 8,      -- NAMES 한 프레임의 이름 수(13.4 와 같다)
+  NAME_CHARS = 29,          -- 이름 글자 수 상한. 넘는 이름은 자르지 않고 보내지 않는다(long)
+  PUMP_BYTES = 12000,       -- 이만큼 쌓였을 때, 일시 중지 때, 끝날 때만 pump(27.2 와 같다)
+  TOTAL_LIMIT = 600,        -- 한 묶음 활동 시간 한도(초). 일시 중지 시간은 세지 않는다
+  PAUSE_LIMIT = 300,        -- 일시 중지가 이만큼 이어지면 그 묶음을 끝낸다(초)
+  CONFIRM_SEC = 60,         -- start 뒤 yes 를 받을 시간(초)
+  PROBE_MAX = 10,           -- probe 로 볼 id 수
+  PROBE_AT = { 0, 1.5, 4, 8 },   -- probe 조회 시각(초)
+  MORE_DELAY = 3,           -- 묶음이 끝난 뒤 다음 묶음을 묻기까지(초)
+}
+local K = A.NPCN
+
+-- 이름이 아닌 자리표시 문구(게임 전역 UNKNOWNOBJECT, UNKNOWN 도 함께 거른다)
+local PLACEHOLDER = { ["알 수 없음"] = true, ["Unknown"] = true, ["UNKNOWN"] = true, ["???"] = true }
+
+local N = {
+  state = "idle",           -- idle | running
+  gen = 0,
+  sent = {},                -- 이 세션에서 이미 보낸 id -> true (다시 조회하지 않는다)
+  confirmUntil = nil,       -- start 뒤 yes 를 기다리는 마감(GetTime)
+  probe = nil,
+}
+A.npcn = N
+
+local function S() return A.state end
+
+local function settings()
+  return A.StateSettings and A.StateSettings() or A.DB()
+end
+
+function A.NpcNamesEnabled()
+  return settings().npcNames == true
+end
+
+function A.NpcNamesBusy()
+  return N.state == "running"
+end
+
+local function perTick()
+  local r = tonumber(settings().npcRate)
+  if not r or r ~= math.floor(r) or r < 1 or r > K.PER_TICK_MAX then return K.PER_TICK end
+  return r
+end
+
+---------------------------------------------------------------------------
+-- 툴팁 읽기 (전용 스캔 툴팁. 채팅 참조용 A.scanTip 과 따로 쓴다)
+---------------------------------------------------------------------------
+local function mcall(obj, method, ...)
+  if obj == nil then return false end
+  local okm, f = pcall(function() return obj[method] end)
+  if not okm or type(f) ~= "function" then return false end
+  return A.Filter(pcall(f, obj, ...))
+end
+
+local function scanTip()
+  if N.tip then return N.tip end
+  local ok, tip = A.CallG("CreateFrame", "GameTooltip", "WowfAskNpcScanTip", nil, "GameTooltipTemplate")
+  if ok and tip then N.tip = tip end
+  return N.tip
+end
+
+-- 반환: 이름 또는 nil, 이유("empty" | "unknown" | "nohangul" | "long" | "link" | "notip")
+local function cleanNpcName(t)
+  if type(t) ~= "string" or not A.Pub(t) then return nil, "empty" end
+  t = A.Trim((string.gsub(t, "[%z\1-\31\127]", " ")))
+  if t == "" then return nil, "empty" end
+  if PLACEHOLDER[t] or t == A.G("UNKNOWNOBJECT") or t == A.G("UNKNOWN") then return nil, "unknown" end
+  if not string.find(t, "[\128-\255]") then return nil, "nohangul" end
+  if A.Utf8Len(t) > K.NAME_CHARS then return nil, "long" end
+  return t
+end
+
+local function lookup(id)
+  local tip = scanTip()
+  if not tip then return nil, "notip" end
+  mcall(tip, "SetOwner", A.G("UIParent"), "ANCHOR_NONE")
+  mcall(tip, "ClearLines")
+  local ok = mcall(tip, "SetHyperlink", "unit:Creature-0-0-0-0-" .. id .. "-0")
+  local okt, t = mcall(A.G("WowfAskNpcScanTipTextLeft1"), "GetText")
+  mcall(tip, "Hide")
+  if not ok then return nil, "link" end
+  if not okt then return nil, "empty" end
+  return cleanNpcName(t)
+end
+A.NpcNameLookup = lookup   -- 시험·probe 용
+
+---------------------------------------------------------------------------
+-- 프레임 (NAMES 와 QS 재사용)
+---------------------------------------------------------------------------
+local function pumpNow()
+  if N.unpumped and N.unpumped > 0 then A.Pump() end
+  N.unpumped = 0
+end
+
+local function flushNames()
+  if not N.buf or #N.buf == 0 then return end
+  local f = { { "nc", N.cid } }
+  for _, kv in ipairs(N.buf) do f[#f+1] = { "g" .. kv[1], kv[2] } end
+  local ok, _, line = A.Emit("NAMES", f)
+  N.buf = {}
+  if ok then N.frames = N.frames + 1 else N.sendFail = true end
+  N.unpumped = N.unpumped + (line and string.len(line) or 0)
+  if N.unpumped >= K.PUMP_BYTES then pumpNow() end
+end
+
+local function sendQS(fields)
+  local ok, _, line = A.Emit("QS", fields)
+  N.unpumped = (N.unpumped or 0) + (line and string.len(line) or 0)
+  return ok
+end
+
+local function got(id, name)
+  N.sent[id] = true
+  N.nNames = N.nNames + 1
+  N.buf[#N.buf+1] = { id, name }
+  if #N.buf >= K.NAMES_PER_FRAME then flushNames() end
+end
+
+local function fail(id, why)
+  N.nFail = N.nFail + 1
+  if why == "long" then N.nLong = N.nLong + 1 end
+end
+
+---------------------------------------------------------------------------
+-- 실행
+---------------------------------------------------------------------------
+local function schedule()
+  local gen = N.gen
+  A.After(K.TICK, function() if N.gen == gen and N.state == "running" then A.NpcNamesStep() end end)
+end
+
+local function validIds(list)
+  if type(list) ~= "table" then return nil end
+  local out, seen = {}, {}
+  for i = 1, #list do
+    local v = list[i]
+    if type(v) ~= "number" or v ~= v or v ~= math.floor(v) or v < 1 or v > K.ID_HI then return nil end
+    if not seen[v] then seen[v] = true; out[#out+1] = v end
+  end
+  if #out == 0 or #out > K.ID_MAX then return nil end
+  return out
+end
+
+local function finish(why)
+  if N.state ~= "running" then return end
+  flushNames()
+  sendQS({ { "cid", N.cid }, { "ev", "done" }, { "why", why }, { "names", N.nNames }, { "fail", N.nFail },
+           { "skip", N.nSkip }, { "fr", N.frames } })
+  pumpNow()
+  N.state, N.gen = "idle", N.gen + 1
+  N.cid, N.wait = nil, nil
+  N.lastRun = { names = N.nNames, fail = N.nFail, skip = N.nSkip, long = N.nLong, total = #N.ids, why = why, left = N.left }
+  local msg = string.format("NPC 이름 수집: 묶음 끝 (id %d개 중 이름 %d, 못 읽음 %d, 건너뜀 %d)", #N.ids, N.nNames, N.nFail, N.nSkip)
+  if why == "done" and N.more and A.NpcNamesEnabled() then
+    A.Print(msg .. string.format(", 남은 약 %d개를 이어서 받습니다", N.left or 0))
+    A.After(K.MORE_DELAY, function() if type(A.CollectPoll) == "function" then A.CollectPoll("npc") end end)
+  elseif why == "done" then
+    A.Print(msg)
+  else
+    A.Print(msg .. " · 멈춤(" .. why .. ")")
+  end
+end
+
+-- COLLECT 레코드(kind="npc_names") 시작. 켜져 있지 않거나 형식이 틀리면 false (호출한 쪽이 거부 QS 를 보낸다)
+function A.NpcNamesRun(rec, cid)
+  if N.state == "running" or not A.NpcNamesEnabled() then return false, "off" end
+  local ids = validIds(rec.ids)
+  if not ids then return false, "bad" end
+  N.state, N.gen = "running", N.gen + 1
+  N.cid, N.ids, N.next, N.wait = cid, ids, 1, {}
+  N.more = rec.more == 1 or rec.more == true
+  N.left = tonumber(rec.left)
+  N.buf, N.frames, N.unpumped = {}, 0, 0
+  N.nNames, N.nFail, N.nSkip, N.nLong, N.calls, N.sendFail = 0, 0, 0, 0, 0, false
+  N.active, N.paused, N.pausedFor, N.lastTick = 0, nil, 0, A.Now()
+  sendQS({ { "cid", cid }, { "ev", "start" }, { "ids", #ids } })
+  schedule()
+  return true
+end
+
+local function stepInner()
+  local now = A.Now()
+  local dt = now - (N.lastTick or now)
+  N.lastTick = now
+  if dt < 0 or dt > 1 then dt = K.TICK end
+  local why = type(A.CollectGate) == "function" and A.CollectGate() or nil
+  if why then
+    if N.paused == nil then
+      flushNames()
+      sendQS({ { "cid", N.cid }, { "ev", "pause" }, { "why", why } })
+      pumpNow()
+    end
+    N.paused = why
+    N.pausedFor = N.pausedFor + dt
+    if N.pausedFor >= K.PAUSE_LIMIT then return finish("pause_limit") end
+    return schedule()
+  end
+  if N.paused then
+    sendQS({ { "cid", N.cid }, { "ev", "resume" } })
+    N.paused, N.pausedFor = nil, 0
+  end
+  N.active = N.active + dt
+  if N.sendFail then return finish("nosend") end
+  if N.active >= K.TOTAL_LIMIT then return finish("limit") end
+  local budget = perTick()
+  local calls = 0
+  -- 1) 다시 볼 id (시도 간격이 지난 것)
+  local keep = {}
+  for _, w in ipairs(N.wait) do
+    if calls < budget and now >= w.at then
+      calls = calls + 1
+      local name, r = lookup(w.id)
+      w.tries = w.tries + 1
+      if name then got(w.id, name)
+      elseif r == "notip" then return finish("api")
+      elseif r == "long" or w.tries >= K.TRY_MAX then fail(w.id, r)
+      else w.at = now + K.TRY_GAP; keep[#keep+1] = w end
+    else
+      keep[#keep+1] = w
+    end
+  end
+  N.wait = keep
+  -- 2) 새 id
+  while calls < budget and #N.wait < K.INFLIGHT_MAX and N.next <= #N.ids do
+    local id = N.ids[N.next]
+    N.next = N.next + 1
+    if N.sent[id] or (type(A.LocalName) == "function" and A.LocalName("g", id)) then
+      N.nSkip = N.nSkip + 1        -- 이미 보냈거나 로컬 DB 에 한국어 이름이 있다: 조회하지 않는다
+    else
+      calls = calls + 1
+      local name, r = lookup(id)
+      if name then got(id, name)
+      elseif r == "notip" then return finish("api")
+      elseif r == "long" or K.TRY_MAX <= 1 then fail(id, r)
+      else N.wait[#N.wait+1] = { id = id, tries = 1, at = now + K.TRY_GAP } end
+    end
+  end
+  N.calls = N.calls + calls
+  if N.next > #N.ids and #N.wait == 0 then return finish("done") end
+  schedule()
+end
+
+function A.NpcNamesStep()
+  if N.state ~= "running" then return end
+  local ok, err = pcall(stepInner)
+  if not ok then
+    A.ReportError(err)
+    finish("error")   -- 어떤 오류도 게임 동작을 막지 않는다: 이 묶음만 끝내고 백엔드가 나중에 다시 준다
+  end
+end
+
+-- 백엔드가 "남은 일 없음"(idle, nnd=1)이라고 답함
+function A.NpcNamesFinished()
+  if not A.NpcNamesEnabled() then return end
+  settings().npcNames = false
+  A.Print("NPC 이름 수집: 백엔드에 남은 대상이 없어 마쳤습니다 (수집 꺼짐)")
+end
+
+---------------------------------------------------------------------------
+-- 명령: /wask npc [start | yes | stop | rate N | probe [id …]]
+---------------------------------------------------------------------------
+local NOTICE = "NPC 이름 수집: 와스크 서비스가 알려 준, 한국어 이름이 빈 NPC id 의 이름을 게임 툴팁에서 읽어 이 PC 의 서비스로만 보냅니다. "
+  .. "NPC 이름 말고는 읽거나 보내지 않습니다. 툴팁 조회는 초당 최대 %d회이고 전투·로딩·질문 중에는 멈춥니다. 멈추려면 /wask npc stop."
+
+function A.NpcNamesStatusText()
+  local en = A.NpcNamesEnabled() and "켜짐" or "꺼짐"
+  if N.state == "running" then
+    local done = (N.next or 1) - 1 - #(N.wait or {})
+    return string.format("NPC 이름 수집 %s · 이번 묶음 %d/%d, 이름 %d, 못 읽음 %d, 남은 약 %d개%s", en, done, #N.ids, N.nNames, N.nFail,
+      N.left or 0, N.paused and (" (일시 중지: " .. N.paused .. ")") or "")
+  end
+  local r = N.lastRun
+  if r then
+    return string.format("NPC 이름 수집 %s · 대기 중 (지난 묶음 이름 %d, 못 읽음 %d, 남은 약 %d개)", en, r.names, r.fail, r.left or 0)
+  end
+  return "NPC 이름 수집 " .. en .. " · 대기 중 (시작: /wask npc start)"
+end
+
+local function probeIds(arg)
+  local out = {}
+  for tok in string.gmatch(arg or "", "%d+") do
+    local v = tonumber(tok)
+    if v and v >= 1 and v <= K.ID_HI and #out < K.PROBE_MAX then out[#out+1] = v end
+  end
+  if #out > 0 then return out end
+  local D = type(A.LocalDB) == "function" and A.LocalDB() or nil
+  local t = type(D) == "table" and D.n or nil
+  if type(t) ~= "table" then return out end
+  local cand = {}
+  for id, row in pairs(t) do
+    if type(id) == "number" and type(row) == "table" and row[1] == nil then cand[#cand+1] = id end
+  end
+  table.sort(cand)
+  for i = 1, math.min(#cand, K.PROBE_MAX) do out[i] = cand[i] end
+  return out
+end
+
+-- 확인용: 보내지 않고 채팅창에만 시도별 결과를 찍는다(게임 안 확인 1단계)
+local function probe(arg)
+  if N.probe then return A.Print("NPC 이름 확인이 이미 진행 중입니다") end
+  local ok, combat = A.CallG("InCombatLockdown")
+  if ok and combat == true then return A.Print("전투 중에는 확인하지 않습니다") end
+  local ids = probeIds(arg)
+  if #ids == 0 then return A.Print("확인할 id 가 없습니다. 예: /wask npc probe 221471 3100") end
+  local P = { ids = ids, res = {} }
+  N.probe = P
+  A.Print(string.format("NPC 이름 확인: id %d개를 %d번(0, 1.5, 4, 8초) 조회합니다. 결과는 보내지 않습니다", #ids, #K.PROBE_AT))
+  for step, at in ipairs(K.PROBE_AT) do
+    A.After(at, function()
+      for _, id in ipairs(ids) do
+        local name, r = lookup(id)
+        P.res[id] = P.res[id] or {}
+        P.res[id][step] = name and ("'" .. name .. "'") or (r or "empty")
+      end
+      if step == #K.PROBE_AT then
+        local hit = 0
+        for _, id in ipairs(ids) do
+          local row = P.res[id]
+          local first = nil
+          for i = 1, #K.PROBE_AT do if string.sub(row[i] or "", 1, 1) == "'" then first = first or i end end
+          if first then hit = hit + 1 end
+          A.Print(string.format("  %d: %s", id, table.concat(row, " / ")))
+        end
+        A.Print(string.format("NPC 이름 확인 끝: %d/%d 개 이름 읽음", hit, #ids))
+        N.probe = nil
+      end
+    end)
+  end
+end
+
+function A.NpcNamesSlash(arg)
+  arg = A.Trim(tostring(arg or ""))
+  local cmd, rest = string.match(arg, "^(%S*)%s*(.-)$")
+  if cmd == "start" or cmd == "시작" then
+    if A.NpcNamesEnabled() then return A.Print("NPC 이름 수집이 이미 켜져 있습니다. " .. A.NpcNamesStatusText()) end
+    N.confirmUntil = A.Now() + K.CONFIRM_SEC
+    A.Print(string.format(NOTICE, perTick() * 4))
+    A.Print(string.format("시작하려면 %d초 안에 /wask npc yes 를 입력하세요", K.CONFIRM_SEC))
+  elseif cmd == "yes" or cmd == "확인" then
+    if not N.confirmUntil or A.Now() > N.confirmUntil then
+      N.confirmUntil = nil
+      return A.Print("먼저 /wask npc start 로 안내를 확인하세요")
+    end
+    N.confirmUntil = nil
+    settings().npcNames = true
+    A.Print("NPC 이름 수집을 켰습니다. 서비스에 대상 id 를 묻습니다")
+    if type(A.CollectPoll) == "function" and not A.CollectPoll("npc") then
+      A.Print("지금은 서비스에 물을 수 없습니다(질문 중이거나 수집 확인이 진행 중). 다음 수집 확인 때 이어집니다")
+    end
+  elseif cmd == "stop" or cmd == "중지" then
+    N.confirmUntil = nil
+    settings().npcNames = false
+    if N.state == "running" then finish("off") end
+    A.Print("NPC 이름 수집을 껐습니다")
+  elseif cmd == "rate" then
+    local r = tonumber(rest)
+    if not r or r ~= math.floor(r) or r < 1 or r > K.PER_TICK_MAX then
+      return A.Print(string.format("rate 는 1~%d (틱당 조회 수, 틱 0.25초). 지금 %d", K.PER_TICK_MAX, perTick()))
+    end
+    settings().npcRate = r
+    A.Print(string.format("NPC 이름 조회 속도: 초당 최대 %d회", r * 4))
+  elseif cmd == "probe" or cmd == "확인시험" then
+    probe(rest)
+  else
+    A.Print(A.NpcNamesStatusText())
+    A.Print("사용법: /wask npc start (안내 뒤 yes 로 시작) | stop | rate 1~4 | probe [id …] (보내지 않고 채팅창에 결과만)")
+  end
+end

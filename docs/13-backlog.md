@@ -197,14 +197,16 @@
 - 5번 전체 우선순위: 중. 5-1(근본 원인)을 먼저, 5-2는 5-1 뒤, 5-3은 새 forever-db 릴리스 확인과 같이. 모두 `local_mcp.py`·`lookup_golden.json`을 건드리므로 `feat/rank-note` 병합 뒤 시작한다. 4번과는 파일이 겹치지 않아 병렬 가능.
 - 이 조사에서 정정할 검토 문서 표현: '12096에 고품질 판매 행 0개는 forever-db 또는 QuestieDB 어느 쪽에도 없어서'가 아니라, 두 출처 모두 12096이 소모품 상인으로 일관되고 보상 장비는 다른 NPC(13216·13217)에 있다. 검토 문서의 `sells_filter` 시험 예(12096에 `quality_min:3`)는 빈 결과로 끝나므로 13216을 기준으로 바꾼다.
 
-## NPC 한국어 이름 전체 채우기 (사용자 TODO, 2026-12-05)
+## NPC 한국어 이름 전체 채우기 (사용자 TODO, 2026-12-05): 구현됨, 게임 안 확인 대기
 - 목표: 로컬 DB(`npcs`)에 있는 모든 NPC 중 한국어 이름(`name_ko`)이 비어 있는 것을 전부 채운다. 퀘스트 시작·완료 NPC만이 아니라 DB 의 모든 NPC 가 대상이다.
-- 방법: 애드온 API 를 쓴다(사용자 지시). 게임이 한국어 이름을 아는 NPC 를 애드온이 배워 서비스로 보내는 경로를 확장한다.
-- 현황 `[관찰]`: 이름이 빈 NPC 는 약 4,866 행이다(2026-12-05, 작업 폴더 DB). 클라이언트 캐시(`creaturecache.wdb`)로 채운 것은 19 행뿐이고, 이 방식은 개발 과정의 학습 도구이며 배포 후에는 쓰지 않는다(사용자 결정).
-- 이미 있는 경로: 애드온이 보내는 `NAMES` 프레임을 서비스가 `data/ask/names_ko.json` 에 모은다. 이 사전은 링크 해석에는 쓰이지만 DB(`npcs.name_ko`, `names_ko` 표)에는 반영되지 않는다. 그래서 도구는 이름이 있어도 "한국어 이름 미확인"으로 답한다.
-- 해야 할 일:
-  1. 애드온이 NPC 한국어 이름을 모으는 방법을 정한다(`[미검증]` 어떤 API 로 id 별 이름을 읽을 수 있는지, 대상 NPC 를 어떻게 순회하는지, 사용자 조작 없이 가능한지).
-  2. 모은 이름을 `data/ask/names_ko.json` 에서 DB 로 반영하는 단계를 만든다(`quest_titles_ko` 병합과 같은 방식, `ko_source` 구분, 되돌릴 수 있게).
-  3. 반영 뒤 이름 비어 있는 NPC 수와 `quest_npc` 채움률(2,225/2,253)을 다시 측정한다.
-  4. 배포 경계: 개발 PC 에서 학습한 이름은 공개 데이터 팩에 넣지 않고 `docs/33` R3 의 거를 대상 목록에 포함한다.
+- 방법: 애드온 API(숨은 스캔 툴팁 `unit:Creature-0-0-0-0-<id>-0` 의 첫 줄)로 읽는다. 클라이언트 캐시(`creaturecache.wdb`) 파싱은 개발 과정의 학습 도구이고 배포 후에는 쓰지 않는다(사용자 결정, `docs/14` 41절).
+- 상태: 구현됨, 게임 안 확인 대기(`feat/npc-names-addon`). 설계·조사·확인 절차는 `docs/14` 43절, 프로토콜은 `docs/11` 43절(v13.18).
+  - 애드온: `/wask npc start` → `/wask npc yes` 로 켜면 수집 확인(CP)에 `nn=1` 을 싣고, 서비스가 준 id 묶음(500개 이하)을 툴팁으로 읽어 기존 `NAMES`(`nc`, `g<id>`)와 `QS` 로 보낸다. 전투·로딩·질문 중 정지, 틱당 조회 상한, 중단·재개, `/reload` 뒤 재개, 보내지 않는 확인 명령 `/wask npc probe`.
+  - 서비스: `tools/wowf_ask/npc_names.py` 가 대상(이름 빈 NPC, 퀘스트 NPC 먼저)을 묶음으로 주고, 받은 이름과 학습 `NAMES` 의 `g<id>` 를 사이드카 `data/db/collected/npc_names_ko.json`(`src` `addon-tooltip`)에 쌓는다. 수집 이름은 `names_ko.json` 에 넣지 않는다.
+  - DB: `build --npc-names-apply`(캐시를 읽지 않음)와 전체 build 가 사이드카를 적용한다. 채운 행은 `ko_source='addon-tooltip@<날짜>'`, l10n·wago 값은 덮어쓰지 않고 충돌(`disagree`)로 센다. 요약에 출처별 채움 건수(`filled_by_source`).
+- 게임 안 확인 대기 `[미검증]`: 캐시에 없는 NPC 를 툴팁이 서버에서 받아오는지(`probe` 1단계), 끊김 여부, 진행률, 중단·재개, 결과 건수. 절차는 `docs/14` 43.8.
+- 확인 뒤 할 일:
+  1. 수집이 끝나면 `build --npc-names-apply` 뒤 이름 비어 있는 NPC 수와 `quest_npc` 채움률(2,225/2,253)을 다시 측정한다.
+  2. 툴팁이 캐시에 없는 NPC 를 받아오지 못하면 `C_TooltipInfo.GetHyperlink` 와 `TOOLTIP_DATA_UPDATE` 경로를 검토한다(`docs/14` 43.1).
+  3. 배포 경계: 학습·수집한 이름은 공개 데이터 팩에 넣지 않는다(`docs/14` 41.5 의 거를 목록에 `addon-tooltip@` 포함). 생성기에 거르는 단계는 아직 없다.
 - 관련: 개발용 캐시 학습은 `docs/14` 41절과 `tools/wowf_db/client_wdb.py`, 문구 후처리 안전망은 `docs/11` 15.3과 `autolink.drop_ko_missing`.

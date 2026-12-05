@@ -490,6 +490,8 @@ class CollectManager:
         slot = _int(str(payload.get("slot", "")), 1, 256)
         if not CPID_RE.match(cpid) or slot is None or self.channel is None:
             return None
+        if str(payload.get("qc", "")) == "0":    # 게임 안에서 제목 수집을 꺼 둠(NPC 이름 수집 때문에 CP 를 보냄, 43절)
+            return None
         with self.lock:
             if sid != self.sid or not self.addon_col or not self.enabled:
                 return None

@@ -1548,7 +1548,7 @@ NFD 로 들어온 한글도 NFC 로 바꾼 뒤 판정합니다.
 ### 41.5 공개 데이터 팩에서 거를 것
 공개 데이터 팩(`docs/33` R3)은 `docs/25` 6절에 따라 사용자 PC 의 학습·수집값을 넣지 않으므로 아래를 걸러야 합니다.
 지금 생성기에는 거르는 단계가 없습니다.
-- `npcs` 에서 `ko_source LIKE 'client-wdb@%'` 인 행의 `name_ko`, `ko_source`(`client_wdb_prev` 의 값으로 되돌리거나 NULL).
+- `npcs` 에서 `ko_source LIKE 'client-wdb@%'` 또는 `ko_source LIKE 'addon-tooltip@%'`(43절) 인 행의 `name_ko`, `ko_source`(`client_wdb_prev` 의 값으로 되돌리거나 NULL).
 - `names_ko` 에서 같은 NPC id 의 `name_ko`.
 - `value_fills` 에서 `policy_id='ko_fill_client_wdb'` 인 행.
 - 표 `client_wdb_prev` 와 `meta.client_wdb_report`.
@@ -1685,3 +1685,140 @@ NFD 로 들어온 한글도 NFC 로 바꾼 뒤 판정합니다.
   NPC 이름이 든 문장에 대화 낱말이 있고 처치 동사는 다른 문장에 있으면 처치 대상에서 빠집니다(434, 5721 `[관찰]`).
 - 드롭 확률로 낸 처치 수는 평균값이라 실제 처치 수와 차이가 큽니다.
 - 지역 질문 순위(`local_zone_xp`)에는 처치 경험치가 들어가지 않습니다(`docs/13` 후속).
+
+## 43. NPC 한국어 이름 수집: 애드온 툴팁 → 사이드카 → `npcs.name_ko` (사용자 지시 2026-12-05, `feat/npc-names-addon`)
+
+사용자 지시(2026-12-05): DB 의 모든 NPC 중 한국어 이름이 빈 것(`npcs.name_ko` NULL, 4,866행)을 애드온 API 로 채웁니다.
+클라이언트 캐시 파싱(41절)은 개발 과정의 학습 도구로만 쓰고 배포 후에는 유지하지 않습니다.
+게임 안 동작은 `[미검증: 게임 내 확인 전]` 입니다(오프라인 mock 시험과 Python 시험만 통과).
+프로토콜은 `docs/11` 43절(개정 v13.18)에 있습니다.
+
+### 43.1 조사: 애드온이 NPC id 로 한국어 이름을 읽는 방법
+| 방법 | 근거 | 판정 |
+|---|---|---|
+| 숨은 스캔 툴팁 `GameTooltip:SetHyperlink("unit:Creature-0-0-0-0-<id>-0")` 뒤 첫 줄(`<툴팁 이름>TextLeft1`) | 와스크 `Chat/Refs.lua` 의 `A.NpcName`(16.3절)이 이미 이 방식으로 채팅 참조의 NPC 이름을 읽습니다. 이 경로가 보낸 NAMES 값 `g:221471` = `야전 지휘관 팔란다르` 가 `data/ask/names_ko.json` 에 있습니다(NAMES 는 클라이언트 API 로 얻은 이름만 보냅니다) | `[관찰]` 이 클라이언트에서 캐시에 있는 NPC 의 이름을 돌려줍니다 |
+| 같은 방식으로 캐시에 없는 NPC | 221471 은 `creaturecache.wdb` 에도 있는 NPC 입니다(41.6절의 19행 중 하나). 첫 조회가 서버에 이름을 요청하고 다음 조회에서 이름이 나오는지는 확인하지 못했습니다 | `[미검증]` 이 결과가 전체 수집의 성패를 정합니다. 게임 안 확인 1단계(43.8)가 이것을 봅니다 |
+| `C_TooltipInfo.GetHyperlink(link)` 의 `lines[1].leftText`, 비동기 도착 이벤트 `TOOLTIP_DATA_UPDATE` | 갓존슨 `EquipmentComparison.lua`, `BiSComparison.lua` 가 아이템 링크로 `C_TooltipInfo.GetHyperlink` 를 부르고, `DungeonItemReference.lua` 가 `TOOLTIP_DATA_UPDATE` 를 등록합니다(존재 검사 뒤 호출) | `[미검증]` unit 링크에도 되는지 모릅니다. 이번 구현은 쓰지 않습니다(위 방식으로 안 될 때의 대안) |
+| `UnitName("npc"/"target")` + `UnitGUID` | 갓존슨 `ClassQuestEvidence.lua` 의 `C.RecordKnownNPCName` 이 대화·대상 지정 때 이 둘로 한국어 이름을 저장합니다 | id 로 부를 수 없고 사용자가 그 NPC 를 대상으로 잡아야 합니다. 전체 수집에 맞지 않습니다 |
+| Questie, Leatrix | 설치본 Lua 에서 `Creature-0-0-0-0`, `SetHyperlink("unit:`, `creaturecache` 검색 결과가 없습니다. Questie 는 자체 DB(l10n)의 이름을 씁니다 | 해당 기법 없음 `[관찰]` |
+| `C_CreatureInfo`, 퀘스트 로그·지도 API | `C_CreatureInfo` 는 종족·직업 정보 API 이고 NPC id 로 이름을 주지 않습니다. 퀘스트 API 는 퀘스트 제목만 줍니다(27절) | 쓸 수 없습니다 `[미검증]`(문서 근거) |
+
+- 판정: 스캔 툴팁 방식을 씁니다.
+같은 기법이 이미 애드온 안에 있고, 이 클라이언트에서 한국어 이름을 돌려준 기록이 있습니다.
+캐시에 없는 NPC 를 서버에서 받아오는지는 게임 안 확인 전까지 모릅니다.
+- 첫 조회가 빈 이름을 주는 경우를 위해 한 id 를 2초 간격으로 최대 3번 조회합니다.
+3번 모두 이름이 없으면 그 id 는 실패로 셉니다.
+- 이름이 아닌 값은 거릅니다: 빈 값, 게임 전역 `UNKNOWNOBJECT`·`UNKNOWN` 과 같은 값, `알 수 없음`, 바이트가 모두 ASCII 인 값(번역 없는 영어 이름), 29자를 넘는 값.
+264850(`Unknown`)처럼 자리표시가 이름으로 새는 사례가 DB 에 있습니다(41.6절).
+
+### 43.2 호출량과 속도
+- 대상은 4,866개이고 이 중 3,514개는 id 200000 이상(포에버 신규 대역)입니다 `[관찰]`(메인 DB, 2026-12-05).
+- 기본 속도는 0.25초 틱마다 2회(초당 8회)입니다.
+`/wask npc rate 1~4` 로 틱당 1~4회(초당 4~16회)로 바꿉니다.
+근거가 되는 서버 제한 값은 찾지 못해 보수적으로 시작합니다 `[미검증]`.
+- 한 묶음은 id 500개 이하이고 활동 시간 600초를 넘지 않습니다.
+다시 볼 id 는 64개까지만 들고 있습니다.
+- 모두 실패해도(500 x 3회 / 초당 8회) 한 묶음은 약 190초입니다.
+4,866개 전체는 10묶음, 재시도 포함 약 20~30분으로 봅니다 `[미검증]`.
+- 전투 중, 로딩 화면과 월드 진입 뒤 8초, 질문 처리 중에는 조회하지 않습니다(27.4절의 중지 규칙을 그대로 씁니다).
+일시 중지가 300초 이어지면 그 묶음을 끝내고 남은 id 는 서비스가 다음에 다시 줍니다.
+- 끊김 위험: 한 틱에 최대 4회 조회라 프레임 시간에 주는 부담은 작다고 봅니다.
+서버가 짧은 시간의 많은 크리처 조회를 막거나 연결을 끊는지는 모릅니다 `[미검증]`.
+첫 실행은 기본 속도로 한 묶음만 보고 판단합니다(43.8).
+
+### 43.3 개인정보와 라이선스
+- 읽는 것은 툴팁 첫 줄(NPC 이름) 하나뿐입니다.
+플레이어, 대상, 파티, 위치, 진행 정보는 읽지도 보내지도 않습니다.
+- 보내는 것은 NPC id 와 이름, 묶음 번호(`cid`), 건수뿐입니다.
+서비스 로그와 상태 파일에는 건수만 남기고 이름은 남기지 않습니다.
+- 받은 이름은 이 PC 의 사이드카 `data/db/collected/npc_names_ko.json` 과 로컬 DB(`data/db/local.sqlite`)에만 들어갑니다(둘 다 git 제외).
+- 공개 데이터 팩에는 넣지 않습니다(`docs/33` R3, `docs/25` 6절의 사용자 PC 학습·수집값 제외).
+41.5절의 거를 목록에 `ko_source LIKE 'addon-tooltip@%'` 를 더했습니다.
+- 이름은 게임 클라이언트가 보여 주는 게임 데이터입니다.
+41절의 캐시 학습분과 같은 취급(로컬 전용)입니다.
+
+### 43.4 전송 경로(새 채널 없음)
+```
+/wask npc start → /wask npc yes (설정에 저장)
+애드온 CP(nn=1) ─▶ 서비스 npc_names.py ─ 슬롯 n..n+2(status="collect", kind="npc_names", ids=[≤500], more, left) ─▶ 애드온 NpcNames.lua
+애드온 ─ NAMES(nc=<cid>, g<id>=이름 ≤8개) · QS(start/pause/resume/done) ─▶ 서비스 → 사이드카(src addon-tooltip)
+build --npc-names-apply (또는 전체 build) → npcs.name_ko, names_ko, value_fills
+```
+- 서비스→애드온은 27절의 수집 확인(CP)과 슬롯 레코드를 그대로 씁니다.
+새 종류 `kind="npc_names"` 만 더했습니다.
+- 애드온→서비스는 13.4절의 `NAMES` 와 27절의 `QS` 를 그대로 씁니다.
+수집 프레임은 `nc` 필드로 구분합니다.
+- 진행 상태(남은 id, 실패한 id)는 서비스 쪽 `data/ask/collect/npc_names_status.json` 에만 둡니다.
+애드온은 켜짐 여부(`WowfAskDB.state.npcNames`)와 속도(`npcRate`)만 저장합니다.
+
+### 43.5 대상 id
+`tools/wowf_ask/npc_names.py` 의 `default_npc_ids`(로컬 DB 읽기 전용):
+- `npcs.name_ko` 가 NULL 이거나 빈 문자열인 id.
+- 사이드카에 이미 이름이 있는 id 와 실패한 id 는 뺍니다.
+- 순서는 퀘스트 시작·완료 NPC, 좌표가 있는 NPC, 나머지이고 안에서는 id 순입니다.
+- 대상은 첫 `nn=1` CP 때 한 번 고르고 서비스를 다시 시작할 때까지 그 목록을 씁니다.
+
+### 43.6 사이드카와 적용
+- 사이드카는 41.4절과 같은 파일, 같은 형식입니다.
+애드온 수집분 항목에는 `"src": "addon-tooltip"` 이 붙습니다.
+예: `"221471": {"name": "야전 지휘관 팔란다르", "build": null, "seen": "2026-12-05", "src": "addon-tooltip"}`.
+- 서비스의 `merge_addon`(`tools/wowf_db/client_wdb.py`)이 넣습니다.
+키는 `read_sidecar` 규칙(ASCII 숫자, 10자리 이하)에 더해 0 과 bool 을 거부합니다.
+이름은 `clean_name`(41.3절) 뒤 자리표시와 29자 초과를 거부합니다.
+NAMES 는 13.4절 규칙상 30자에서 잘릴 수 있어서 잘린 이름이 DB 에 들어가지 않게 29자 이하만 받습니다.
+- 같은 id 를 다른 이름으로 받으면 나중 값으로 바꾸고 `changed` 로 셉니다.
+캐시 학습분과 툴팁 수집분이 다를 때도 같습니다(둘 다 같은 클라이언트가 본 값이라 최신 관찰을 씁니다).
+- 사이드카가 JSON 이 아니면 덮어쓰지 않고 받은 이름을 메모리에 들고 다음에 다시 씁니다.
+- 수집 프레임(`nc`)의 이름은 이름 사전(`data/ask/names_ko.json`, 5000개 상한)에 넣지 않습니다.
+대량 수집이 다른 이름(기술, 아이템, 지역)을 밀어내지 않게 하기 위해서입니다.
+일반 대화에서 배운 `g<id>` 는 이름 사전과 사이드카 양쪽에 들어갑니다.
+서비스를 시작할 때 이름 사전에 이미 있는 `g:<id>` 도 사이드카로 옮깁니다.
+- 적용(`client_wdb.apply`)은 41.4절 규칙 그대로입니다.
+QuestieDB l10n 과 wago 값은 덮어쓰지 않고 `disagree`(충돌)로 셉니다.
+빈 칸과 forever-db 로 채운 행만 채웁니다.
+채운 행은 `ko_source='addon-tooltip@<받은 날짜>'` 이고 `value_fills.source` 끝에 `koKR addon tooltip` 을 남깁니다.
+정책 id 는 같은 `ko_fill_client_wdb` 입니다.
+- 되돌리기(`_restore`, `reset`)는 `client-wdb@` 와 `addon-tooltip@` 두 접두를 모두 이 단계의 채움으로 봅니다.
+같은 사이드카로 다시 적용하면 같은 결과가 나옵니다.
+- 요약: `apply` 결과와 `meta.client_wdb_report` 에 `filled_by_source`(`client-wdb`, `addon-tooltip` 건수), `disagree`(충돌), `replaced_foreverdb` 가 있습니다.
+- 명령: `python -X utf8 tools/wowf_db/build.py build --npc-names-apply` 는 사이드카만 적용하고 캐시를 읽지 않습니다(배포 후에도 쓰는 경로).
+전체 build 도 같은 적용을 합니다.
+`--npc-names` 는 지금처럼 캐시 학습(개발자 PC)과 적용을 함께 합니다.
+- 진행 보기: `python -X utf8 tools/wowf_ask/npc_names.py`(상태 파일 요약), 대시보드 `GET /api/collect/status` 의 `npc_names`.
+
+### 43.7 시험
+- 애드온 `run_tests.py --only npc_names`: 승인 전 CP 에 `nn` 없음, 승인 전 묶음 거부(`off`)와 조회 없음, `start` 없는 `yes` 와 60초 지난 `yes` 무효, 지연 이름(2회째 도착), 자리표시·영어·긴 이름·없는 id 를 보내지 않음과 시도 횟수, 기호가 든 이름의 이스케이프, 틱당 조회 상한(기본 2, `rate 1` 이면 1), 다음 묶음 자동 이어받기와 이미 보낸 id 건너뜀, 수집 NAMES 뒤에 pump 없음, 새 전역은 스캔 툴팁 둘뿐, 전투·질문 중 정지와 재개, `stop` 중지와 다시 켜서 재개, `/reload` 뒤 켜짐 유지와 자동 CP 의 `nn=1`, 묶음 형식 검증(빈 목록, 0, 소수, 501개, 범위 밖), 툴팁을 만들 수 없을 때 `why=api`, `probe` 가 보내지 않음.
+- 서비스 `tools/wowf_ask/test_npc_names.py`: 대상 순서, `nn` 없는 CP 무응답, 500개 묶음과 질문 우선, 이름 검증과 사이드카 반영, 실패 id 기록, 중간에 멈춘 묶음과 빠진 프레임의 되돌림, 리로드와 잃은 done, 깨진 사이드카 보존, 이름 사전 옮기기, 로그·상태 파일에 이름 없음, 서비스 통합(CP → 슬롯, 수집 NAMES 는 이름 사전 제외, `qc=0` 이면 제목 요청 없음).
+- `tools/wowf_db/test_client_wdb.py` `AddonSourceTest`: `merge_addon` 검증, 깨진 사이드카, 툴팁 출처 적용, 두 출처가 섞였을 때 재실행 동일과 `reset`, 출처 간 충돌, 캐시 학습이 툴팁 항목을 보존, 사이드카의 자리표시 거부.
+`BuildPathTest.test_npc_names_apply_never_reads_cache`: `--npc-names-apply` 가 캐시를 읽지 않고 깨진 사이드카면 종료 코드 2.
+
+### 43.8 게임 안 확인 절차 `[미검증: 게임 내 확인 전]`
+준비: 애드온 파일을 설치본에 반영하고(새 파일 `Query/NpcNames.lua` 가 있으므로 `/reload` 가 아니라 클라이언트를 다시 시작), 서비스를 새 코드로 다시 켭니다.
+1. 툴팁 조회 확인(보내지 않음): `/wask npc probe` 를 입력합니다.
+로컬 데이터에서 이름이 빈 NPC 10개(219, 420, 1233, 2756, 14242, 15384, 15991, 17286, 17293, 17689)를 0, 1.5, 4, 8초에 조회해 채팅창에 `id: 1차 / 2차 / 3차 / 4차` 로 찍습니다.
+`'이름'` 이 하나라도 보이면 캐시에 없는 NPC 도 서버에서 받아오는 것입니다.
+모두 `empty` 면 수집을 시작하지 않고 결과를 알려 주세요(43.1의 대안 검토).
+비교용으로 `/wask npc probe 221471` 은 캐시에 있는 NPC 라 1차부터 이름이 나와야 합니다.
+2. 시작: `/wask npc start` 로 안내 문구를 보고 60초 안에 `/wask npc yes` 를 입력합니다.
+채팅창에 `서비스에 대상 id 를 묻습니다` 가 나오고 서비스 로그에 `[NPC 이름] 대상 N개`, `묶음 전송: id 500개` 가 나오는지 봅니다.
+3. 진행률: `/wask npc` 로 `이번 묶음 x/500, 이름 a, 못 읽음 b, 남은 약 c개` 를 봅니다.
+서비스 쪽은 `python -X utf8 tools/wowf_ask/npc_names.py` 로 `names_added`, `ids_left`, `ids_failed` 를 봅니다.
+4. 끊김: 첫 묶음 동안 화면 끊김, 프레임 저하, 연결 끊김이 있는지 봅니다.
+문제가 있으면 `/wask npc stop` 뒤 `/wask npc rate 1` 로 낮춥니다.
+5. 일시 중지: 전투에 들어가면 진행이 멈추고(`/wask npc` 에 `일시 중지: combat`) 전투가 끝나면 이어지는지, 질문을 하나 하면 그동안 멈추는지 봅니다.
+6. 중단과 재개: `/wask npc stop` 뒤 `NPC 이름 수집을 껐습니다` 와 서비스 로그 `묶음 끝(off)` 를 봅니다.
+다시 `start` → `yes` 로 켜면 남은 id 로 이어지는지 봅니다.
+7. `/reload`: 수집 중에 `/reload` 하면 약 14초 뒤(HELLO 2초 + CP 12초) 다음 묶음이 저절로 시작되는지 봅니다(켜짐은 저장됩니다).
+8. 결과 건수: 모두 끝나면 채팅창에 `백엔드에 남은 대상이 없어 마쳤습니다` 가 나옵니다.
+그 뒤 `python -X utf8 tools/wowf_db/build.py build --npc-names-apply` 를 돌려 `filled_by_source.addon-tooltip`, `disagree` 를 보고, `python -X utf8 tools/wowf_db/name_coverage.py` 로 `npcs.name_ko` NULL 수와 `quest_npc` 채움률(2,225/2,253 → ?)을 다시 잽니다.
+
+### 43.9 한계 `[미검증]`
+- 캐시에 없는 NPC 를 툴팁이 서버에서 받아오는지 모릅니다(43.1). 안 되면 이 방식은 41절 캐시 학습과 같은 범위만 채웁니다.
+- 포에버 클라이언트에 없는 id(클래식 전용이나 삭제된 NPC)는 끝까지 이름이 없고 실패로 남습니다.
+그래서 4,866개가 모두 채워지지는 않습니다. 반영 전후의 NULL 수로 보고합니다.
+- 서버 조회 제한 값을 모릅니다. 속도는 관찰로 조정합니다.
+- 서비스가 꺼진 동안 보낸 NAMES 는 서비스가 읽지 못해 잃습니다.
+서비스는 사이드카에 없는 id 를 다시 주지만, 애드온은 같은 세션에서 이미 보낸 id 를 건너뛰므로 그 id 는 `/reload` 뒤에 다시 받습니다.
+서비스를 켠 채로 수집합니다(서비스가 꺼져 있으면 CP 응답이 없어 묶음이 시작되지 않습니다).
+- 서비스가 묶음 끝(QS done)을 받지 못하면 그 묶음의 남은 id 는 다음 CP 에서 다시 줍니다.
+- 서비스가 사이드카를 쓰는 동안 `build --npc-names`(캐시 학습)를 동시에 돌리면 한쪽 쓰기가 사라질 수 있습니다. 수집 중에는 캐시 학습을 돌리지 않습니다.

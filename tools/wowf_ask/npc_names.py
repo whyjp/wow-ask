@@ -1,0 +1,291 @@
+"""계약 43: NPC 한국어 이름 수집(애드온 툴팁) 관리자. 표준 라이브러리만.
+
+사용자가 게임 안에서 `/wask npc start` → `/wask npc yes` 로 켜면 애드온의 수집 확인(CP, 27절)에 `nn=1` 이 실린다.
+이 모듈은 그때만 한국어 이름이 빈 NPC id 묶음을 CP 응답 슬롯 레코드(status="collect", kind="npc_names", ids=[…])로 준다.
+애드온은 툴팁 첫 줄(이름)만 읽어 기존 NAMES 프레임(`nc=<cid>`, `g<id>=이름`)으로 보내고, 진행은 기존 QS 프레임으로 알린다.
+받은 이름은 `data/db/collected/npc_names_ko.json`(client_wdb 사이드카, 출처 addon-tooltip)에만 쌓고,
+DB 반영은 `build --npc-names-apply`(또는 전체 build)가 한다. 일반 대화에서 배운 NAMES 의 g<id> 도 같은 사이드카에 넣는다.
+
+진행 상태(남은 id, 실패한 id)는 서비스 쪽 `data/ask/collect/npc_names_status.json` 에만 둔다. 애드온은 켜짐 여부만 저장한다.
+로그와 상태 파일에는 건수만 남기고 이름은 남기지 않는다. 모든 파일은 `data/` 아래(gitignore)이고 원격으로 보내지 않는다.
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import re
+import secrets
+import sqlite3
+import sys
+import threading
+import time
+from pathlib import Path
+
+from collect import write_json_atomic, _read_json, _int, CID_RE, CPID_RE
+
+
+def _load_client_wdb():
+    """tools/wowf_db/client_wdb.py(표준 라이브러리만)를 sys.path 를 바꾸지 않고 읽는다(같은 이름 모듈과 섞이지 않게)."""
+    name = "wowf_db_client_wdb"
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parent.parent / "wowf_db" / "client_wdb.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+CW = _load_client_wdb()
+
+KIND = "npc_names"
+BATCH_IDS = 500            # 애드온 상한 A.NPCN.ID_MAX 와 같다. 레코드 약 4KB(슬롯 Data.lua 상한 24KB)
+AGAIN_BUSY = 30
+SAVE_SEC = 5.0
+FAILED_KEEP = 20000
+NAME_KEY_RE = re.compile(r"^g([0-9]{1,10})$")
+WHY_RETRY = {"off", "bad", "nosend", "error", "api", "limit", "pause_limit"}   # 이 이유로 끝난 묶음은 실패로 세지 않고 되돌린다
+WHY_TEXT = {"off": "게임 안에서 수집을 끔(/wask npc stop)", "bad": "묶음 형식 거부", "nosend": "애드온이 프레임을 보내지 못함",
+            "error": "애드온 수집 루틴 오류", "api": "툴팁을 만들지 못함"}
+
+
+def default_npc_ids(db_path: Path | None, have=(), failed=()) -> list[int]:
+    """로컬 DB(읽기 전용)에서 한국어 이름이 빈 NPC id. 퀘스트 시작·완료 NPC → 좌표가 있는 NPC → 나머지, 안에서는 id 순.
+    사이드카에 이미 이름이 있는 id(have, 문자열 키)와 실패한 id 는 뺀다. DB 가 없으면 빈 목록."""
+    if not (db_path and Path(db_path).is_file()):
+        return []
+    skip = {int(x) for x in failed} | {int(x) for x in have if str(x).isdigit()}
+    try:
+        con = sqlite3.connect(f"file:{Path(db_path).resolve().as_posix()}?mode=ro", uri=True)
+        try:
+            def ids(sql):
+                try:
+                    return {r[0] for r in con.execute(sql) if isinstance(r[0], int)}
+                except sqlite3.Error:
+                    return set()
+            quest = ids("SELECT starter_id FROM quests WHERE starter_kind='npc' UNION SELECT ender_id FROM quests WHERE ender_kind='npc'")
+            loc = ids("SELECT id FROM locations WHERE kind='npc'")
+            rows = [r[0] for r in con.execute("SELECT id FROM npcs WHERE name_ko IS NULL OR name_ko='' ORDER BY id")
+                    if isinstance(r[0], int) and 1 <= r[0] <= 99_999_999 and r[0] not in skip]
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return []
+    return sorted(rows, key=lambda i: (0 if i in quest else 1 if i in loc else 2, i))
+
+
+class NpcNameCollector:
+    def __init__(self, repo: Path | str, channel=None, say=print, clock=time.time, mono=time.monotonic,
+                 db_path: Path | None = None, enabled: bool = True):
+        self.repo = Path(repo)
+        self.channel, self.say, self.clock, self.mono = channel, say, clock, mono
+        self.enabled = enabled
+        self.db_path = Path(db_path) if db_path else self.repo / "data" / "db" / "local.sqlite"
+        self.sidecar = CW.sidecar_path_for(self.db_path)
+        self.status_path = self.repo / "data" / "ask" / "collect" / "npc_names_status.json"
+        self.lock = threading.RLock()
+        self.sid: str | None = None
+        self.queue: list[int] | None = None   # None: 아직 DB 에서 고르지 않음(첫 nn=1 CP 때 고른다)
+        self.inflight: dict | None = None
+        self.pending: dict[int, str] = {}      # 사이드카에 아직 쓰지 않은 이름
+        self._last_save = 0.0
+        st = _read_json(self.status_path) if self.status_path.is_file() else None
+        st = st if isinstance(st, dict) else {}
+        self.st = {"state": "idle", "updated_at": None, "batches": 0, "ids_sent": 0, "names_received": 0, "names_added": 0,
+                   "names_changed": 0, "names_rejected": 0, "ids_failed": 0, "ids_left": None, "frames_missing": 0,
+                   "last_error": None,
+                   "failed_ids": [x for x in st.get("failed_ids", []) if isinstance(x, int)][-FAILED_KEEP:]}
+
+    # ---------- 사이드카 ----------
+    def _flush(self) -> None:
+        if not self.pending:
+            return
+        names, self.pending = self.pending, {}
+        try:
+            r = CW.merge_addon(self.sidecar, names, time.strftime("%Y-%m-%d", time.localtime(self.clock())))
+        except (CW.WdbError, OSError) as e:
+            self.pending = {**names, **self.pending}       # 깨진 사이드카는 덮어쓰지 않는다. 다음에 다시 시도
+            self.st["last_error"] = f"사이드카 쓰기 실패({type(e).__name__})"
+            self.say(f"[NPC 이름] 오류: 사이드카 쓰기 실패 ({type(e).__name__}), 이름 {len(names)}개 보류")
+            return
+        self.st["names_added"] += r["added"]
+        self.st["names_changed"] += r["changed"]
+        self.st["names_rejected"] += r["rejected"]
+        if r["added"] or r["changed"]:
+            self.say(f"[NPC 이름] 사이드카 반영: 새 {r['added']}, 바뀜 {r['changed']}, 거부 {r['rejected']} (누적 {r['sidecar_names']})")
+
+    def import_names_ko(self, names: dict) -> dict:
+        """data/ask/names_ko.json 에 이미 쌓인 g:<id> 이름을 사이드카로 옮긴다(서비스 시작 때 한 번)."""
+        pairs = {}
+        for k, v in (names or {}).items():
+            m = re.fullmatch(r"g:([0-9]{1,10})", str(k))
+            if m and isinstance(v, str):
+                pairs[m.group(1)] = v
+        if not pairs:
+            return {"added": 0, "changed": 0, "same": 0, "rejected": 0}
+        try:
+            return CW.merge_addon(self.sidecar, pairs, time.strftime("%Y-%m-%d", time.localtime(self.clock())))
+        except (CW.WdbError, OSError) as e:
+            self.say(f"[NPC 이름] 오류: 이름 사전 옮기기 실패 ({type(e).__name__})")
+            return {"error": type(e).__name__}
+
+    def tick(self, now: float | None = None) -> None:
+        now = self.mono() if now is None else now
+        with self.lock:
+            if self.pending and now - self._last_save >= SAVE_SEC:
+                self._flush()
+                self._write_status()
+                self._last_save = now
+
+    def close(self) -> None:
+        with self.lock:
+            self._flush()
+            self._write_status()
+
+    def _write_status(self) -> None:
+        self.st["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(self.clock()))
+        self.st["ids_failed"] = len(self.st["failed_ids"])
+        if self.queue is not None:
+            self.st["ids_left"] = len(self.queue)
+        try:
+            write_json_atomic(self.status_path, self.st, indent=1)
+        except OSError:
+            pass
+
+    def status_view(self) -> dict:
+        with self.lock:
+            v = {k: x for k, x in self.st.items() if k != "failed_ids"}
+            v["ids_failed"] = len(self.st["failed_ids"])
+            v["enabled"] = self.enabled
+            return v
+
+    # ---------- 프레임 ----------
+    def on_hello(self, sid: str) -> None:
+        with self.lock:
+            self.sid = sid
+            if self.inflight is not None:            # /reload: 진행 중이던 묶음의 남은 id 는 큐 앞으로
+                back = self._without_names(self.inflight["ids"])
+                if self.queue is not None:
+                    self.queue = back + [i for i in self.queue if i not in set(back)]
+                self.inflight = None
+                self.st["state"] = "idle"
+                self.say(f"[NPC 이름] 게임 리로드로 묶음 중단 (남은 {len(back)}개는 다음 CP 에서 이어감)")
+
+    def on_cp(self, sid: str, payload: dict) -> dict | None:
+        """nn=1 인 CP 에만 답한다. 줄 일이 있으면 collect 레코드, 다 끝났으면 idle(nnd=1)을 쓰고 레코드를 돌려준다.
+        nn 이 없거나 다른 세션이면 None(제목 수집 관리자가 답한다)."""
+        if str(payload.get("nn", "")) != "1" or self.channel is None or not self.enabled:
+            return None
+        cpid = str(payload.get("cpid", ""))
+        slot = _int(str(payload.get("slot", "")), 1, 256)
+        if not CPID_RE.match(cpid) or slot is None:
+            return None
+        with self.lock:
+            if self.sid is not None and sid != self.sid:
+                return None
+            if self.inflight is not None:     # 애드온은 묶음이 끝나야 CP 를 보낸다: 끝 알림(QS done)을 잃은 묶음이다
+                self._on_done(self.inflight, {"why": "lost"})
+            if self.queue is None:
+                have = CW.read_sidecar(self.sidecar, strict=False)["names"]
+                self.queue = default_npc_ids(self.db_path, have, self.st["failed_ids"])
+                self.say(f"[NPC 이름] 대상 {len(self.queue)}개 (한국어 이름이 빈 NPC, 사이드카·실패 제외)")
+            if self.channel.question_active():
+                rec = {"status": "idle", "qid": cpid, "again": AGAIN_BUSY}
+            elif not self.queue:
+                rec = {"status": "idle", "qid": cpid, "again": 0, "nnd": 1}
+            else:
+                batch, rest = self.queue[:BATCH_IDS], self.queue[BATCH_IDS:]
+                rec = {"status": "collect", "qid": cpid, "cid": secrets.token_hex(4), "kind": KIND, "ids": batch,
+                       "more": 1 if rest else 0, "left": len(rest), "t": int(self.clock())}
+            written = self.channel.reply(slot, rec)
+            if not written:
+                self.say("[NPC 이름] 오류: CP 응답 슬롯 쓰기 실패")
+                return None
+            if rec["status"] == "collect":
+                self.queue = rest
+                self.inflight = {"cid": rec["cid"], "ids": list(batch), "frames": 0}
+                self.st.update(state="running", batches=self.st["batches"] + 1, ids_sent=self.st["ids_sent"] + len(batch))
+                self.say(f"[NPC 이름] 묶음 전송: id {len(batch)}개, 남은 {len(rest)}개 → 슬롯 {written[0]}~{written[-1]}")
+            elif rec.get("nnd"):
+                self.st["state"] = "done"
+            self._write_status()
+            return rec
+
+    def on_names(self, sid: str, payload: dict) -> bool:
+        """NAMES 의 g<id> 를 사이드카 대기열에 넣는다. 수집 프레임(nc 가 있음)이면 True(이름 사전에는 넣지 않는다).
+        값은 이스케이프를 푼 원문 그대로 받고(자르지 않음) 검증은 client_wdb.merge_addon 이 한다."""
+        nc = str(payload.get("nc", ""))
+        coll = bool(nc) and bool(CID_RE.match(nc))
+        pairs = {}
+        for k, v in payload.items():
+            m = NAME_KEY_RE.match(str(k))
+            if m and isinstance(v, str) and len(pairs) < 8:
+                pairs[int(m.group(1))] = v
+        with self.lock:
+            inf = self.inflight if (coll and self.inflight and self.inflight["cid"] == nc) else None
+            if inf is not None:
+                inf["frames"] += 1
+            if coll:
+                self.st["names_received"] += len(pairs)
+            self.pending.update(pairs)
+        return coll
+
+    def on_qs(self, sid: str, payload: dict) -> bool:
+        """이 관리자의 묶음(cid)에 대한 QS 면 처리하고 True."""
+        cid, ev = str(payload.get("cid", "")), str(payload.get("ev", ""))
+        with self.lock:
+            inf = self.inflight
+            if inf is None or cid != inf["cid"]:
+                return False
+            if ev == "done":
+                self._on_done(inf, payload)
+            return True
+
+    def _without_names(self, ids: list) -> list:
+        """사이드카(검증을 통과해 쓰인 이름)에 이름이 없는 id 만. 받은 이름을 먼저 쓴다."""
+        self._flush()
+        have = CW.read_sidecar(self.sidecar, strict=False)["names"]
+        return [i for i in ids if str(i) not in have and i not in self.pending]
+
+    def _on_done(self, inf: dict, payload: dict) -> None:
+        why = str(payload.get("why", ""))
+        fr = _int(str(payload.get("fr", "0")), 0, 100_000) or 0
+        missing = max(0, fr - inf["frames"])
+        self.st["frames_missing"] += missing
+        rest = self._without_names(inf["ids"])
+        if why == "done" and not missing:
+            # 끝까지 돌았는데 이름이 없는 id: 실패(애드온이 3번 조회). 다시 요청하지 않는다
+            fs = set(self.st["failed_ids"])
+            self.st["failed_ids"] += [i for i in rest if i not in fs]
+            self.st["failed_ids"] = self.st["failed_ids"][-FAILED_KEEP:]
+        else:
+            # 중간에 멈췄거나 프레임이 빠짐: 실패로 세지 않고 큐 앞으로 되돌린다
+            if self.queue is not None:
+                self.queue = rest + [i for i in self.queue if i not in set(rest)]
+            if why in WHY_TEXT:
+                self.st["last_error"] = WHY_TEXT[why]
+            elif missing:
+                self.st["last_error"] = f"NAMES 프레임 {missing}개 누락(해당 id 는 다시 요청)"
+        self.inflight = None
+        self.st["state"] = "idle"
+        self._write_status()
+        self.say(f"[NPC 이름] 묶음 끝({why}): 이름 {len(inf['ids']) - len(rest)}/{len(inf['ids'])}, "
+                 f"남은 {len(self.queue) if self.queue is not None else '?'}, 실패 누적 {len(self.st['failed_ids'])}")
+
+
+def main(argv=None) -> int:
+    """상태 보기: python -X utf8 tools/wowf_ask/npc_names.py [--repo PATH]"""
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--repo", default=str(Path(__file__).resolve().parent.parent.parent))
+    a = ap.parse_args(argv)
+    p = Path(a.repo) / "data" / "ask" / "collect" / "npc_names_status.json"
+    st = _read_json(p) if p.is_file() else None
+    if isinstance(st, dict):
+        st = {k: v for k, v in st.items() if k != "failed_ids"} | {"ids_failed": len(st.get("failed_ids") or [])}
+    print(json.dumps(st or {"state": "없음"}, ensure_ascii=False, indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
