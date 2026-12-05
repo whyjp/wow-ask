@@ -3,6 +3,10 @@
 -- (현재 커서 - 시작 커서) / 프레임 유효 스케일 = 프레임 좌표 단위 델타만큼 SetPoint/SetSize 한다. 엔진의 커서 오프셋 환산을 쓰지 않으므로
 -- UI 스케일(0.70 등)·앵커 종류·클램프와 무관하게 커서와 창이 1:1 로 움직인다.
 -- 종료: OnMouseUp, OnDragStop, 창 숨김, 그리고 OnUpdate 에서 왼쪽 버튼이 눌려 있지 않으면(IsMouseButtonDown) 즉시 (플래그 고착 방지).
+-- 합성 클릭(눌렀다 뗌이 한 번에 오고 포인터가 그 순간 튐)에서 '아이콘이 포인터에 붙은 채 남는' 것을 막는 보강 [가설, docs/11]:
+--   (1) 눌린 지점에서 DRAG_THRESHOLD(4px, 원시 커서) 이상 움직이기 전에는 프레임을 움직이지 않는다 (단순 클릭은 이동·저장 없음).
+--   (2) 움직임이 시작되기 전에 끝나는 드래그는 취소(원래 위치 복원)다. 움직인 뒤 버튼이 떼어진 것이 관측되면 정상 종료(저장).
+--   (3) 드래그 중 전역 마우스 이벤트(GLOBAL_MOUSE_DOWN/UP, 클라이언트가 지원할 때만): 다른 곳의 새 왼쪽 누름이 오면 취소·복원, 뗌이 오면 종료.
 -- 모든 호출은 call(pcall) 로 격리한다. 커서/스케일/사각형을 읽지 못하면 A.DragBegin 이 false 를 돌려주고 호출부가 엔진 폴백을 쓴다.
 local A = WowfAsk
 local U = A.ui
@@ -10,6 +14,8 @@ local K = U.kit
 local call, num = K.call, K.num
 
 local SAMPLES, SAMPLE_DT = 5, 0.1   -- dragdebug: 드래그 한 번당 OnUpdate 샘플 수와 간격(초)
+local DRAG_THRESHOLD = 4              -- 이 거리(원시 커서 px)만큼 움직여야 프레임이 따라 움직인다
+A.DRAG_THRESHOLD = DRAG_THRESHOLD
 
 ---------------------------------------------------------------------------
 -- 순수 계산 (테스트 대상)
@@ -25,6 +31,13 @@ function A.ClampPos(x, y, w, h, sw, sh)
     y = math.max(lo, math.min(hi, y))
   end
   return x, y
+end
+
+-- 두 원시 커서 점 사이 거리(px). 점이 없으면 nil
+function A.CursorDist(x0, y0, x1, y1)
+  if type(x0) ~= "number" or type(y0) ~= "number" or type(x1) ~= "number" or type(y1) ~= "number" then return nil end
+  local dx, dy = x1 - x0, y1 - y0
+  return math.sqrt(dx * dx + dy * dy)
 end
 
 ---------------------------------------------------------------------------
@@ -236,6 +249,7 @@ function A.DragBegin(f, mode, onEnd, soft, start, who)
   if mode == "size" then call(f, "SetPoint", "TOPLEFT", up, "BOTTOMLEFT", l, t) else place(D, l, b) end
   call(f, "SetClampedToScreen", false)   -- 화면 경계는 우리가 같은 규칙(A.ClampPos)으로 보정한다. 엔진 클램프는 끝난 뒤에도 켜지 않는다 (앵커와 어긋나 끼어들 수 있음)
   call(d, "SetScript", "OnUpdate", A.DragTick)
+  D.ev = A.DragWatchEvents(d, true)
   return true
 end
 
@@ -245,9 +259,15 @@ local function tick(elapsed)
     call(U.dragDriver, "SetScript", "OnUpdate", nil)
     return
   end
-  if leftDown() == false then A.DragEnd(); return end   -- 마우스 업을 놓쳤을 때
+  D.ticks = (D.ticks or 0) + 1
+  if leftDown() == false then A.DragEnd(); return end   -- 마우스 업을 놓쳤을 때 (움직임이 시작되기 전이면 DragEnd 가 취소로 처리)
   local cx, cy = cursor()
   if not cx then return end
+  if not D.active then   -- 문턱 전에는 움직이지 않는다: 단순 클릭/합성 클릭이 위치를 바꾸지 못하게
+    local dist = A.CursorDist(D.cx0, D.cy0, cx, cy)
+    if not dist or dist < DRAG_THRESHOLD then return end
+    D.active = true
+  end
   local dx, dy = (cx - D.cx0) / D.fe, (cy - D.cy0) / D.fe
   local f = D.f
   local tx, ty
@@ -293,13 +313,53 @@ function A.DragTick(_, elapsed)
   end
 end
 
+-- 전역 마우스 이벤트 구독 (드래그 중에만). 클라이언트에 이 이벤트가 없으면 조용히 건너뛴다 [미검증: 게임 내 확인 전]. 반환: 구독했는가
+function A.DragWatchEvents(d, on)
+  if not d then return false end
+  local okd = false
+  if on then
+    local ok1 = call(d, "RegisterEvent", "GLOBAL_MOUSE_DOWN")
+    local ok2 = call(d, "RegisterEvent", "GLOBAL_MOUSE_UP")
+    okd = ok1 and ok2 and true or false
+    if okd then
+      call(d, "SetScript", "OnEvent", function(_, event, button) A.DragOnGlobalMouse(event, button) end)
+    else   -- 한쪽만 등록됐으면 남기지 않는다 (DOWN 만 남으면 끝난 뒤에도 구독이 새고, UP 이 없으면 짝이 안 맞는다)
+      call(d, "UnregisterEvent", "GLOBAL_MOUSE_DOWN")
+      call(d, "UnregisterEvent", "GLOBAL_MOUSE_UP")
+    end
+  else
+    call(d, "UnregisterEvent", "GLOBAL_MOUSE_DOWN")
+    call(d, "UnregisterEvent", "GLOBAL_MOUSE_UP")
+    call(d, "SetScript", "OnEvent", nil)
+  end
+  return okd
+end
+
+-- 전역 마우스 이벤트 처리. 시작 직후(첫 OnUpdate 전)의 이벤트는 드래그를 시작시킨 바로 그 누름의 것일 수 있어 무시한다.
+function A.DragOnGlobalMouse(event, button)
+  local D = U.drag
+  if not D or (D.ticks or 0) < 1 then return end
+  if button ~= nil and button ~= "LeftButton" then return end
+  if event == "GLOBAL_MOUSE_DOWN" then A.DragEnd(true)   -- 드래그 중 새 왼쪽 누름 = 앞 누름의 뗌을 놓쳤다: 취소하고 복원
+  elseif event == "GLOBAL_MOUSE_UP" then A.DragEnd() end
+end
+
+-- 취소: 움직인 만큼 되돌리고(원래 위치/크기) 종료한다. 이동이 없었으면 일반 종료와 같다.
+function A.DragCancel() return A.DragEnd(true) end
+
 -- 종료 (이미 끝났으면 무시). 크기조절은 TOPLEFT 고정 앵커를 BOTTOMLEFT 로 되돌려 저장 형식을 하나로 유지한다.
-function A.DragEnd()
+-- cancel = true 이면 이미 움직인 위치/크기를 원래대로 복원한다. 문턱 미달로 움직임이 시작되지 않았다면 복원할 것이 없다(위치 불변).
+function A.DragEnd(cancel)
   local D = U.drag
   if not D then return end
   U.drag, U.dragging = nil, false
   call(U.dragDriver, "SetScript", "OnUpdate", nil)
+  A.DragWatchEvents(U.dragDriver, false)   -- 구독 여부와 무관하게 항상 해제 (해제는 안전)
   local f = D.f
+  if cancel == true and D.changed then   -- 취소: 이미 움직인 만큼 되돌린다
+    if D.mode == "size" then call(f, "SetSize", D.w0, D.h0); A.OnResized() else place(D, D.left0, D.bottom0) end
+    D.x, D.y, D.changed = (D.mode == "size") and D.w0 or D.left0, (D.mode == "size") and D.h0 or D.bottom0, false
+  end
   -- 저장 좌표는 마지막으로 직접 적용한 값 (엔진이 덮어썼는지는 dragdebug 의 delta 로 본다). 엔진 SetClampedToScreen 은 되돌리지 않는다.
   local l, b = D.x, D.y
   if D.mode == "size" then

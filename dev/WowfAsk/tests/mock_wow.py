@@ -138,7 +138,11 @@ function FS:GetStringWidth() return textW(self._text, self._size or 14) end
 local FSmeta = strict(FS)
 
 local F = {}
-function F:RegisterEvent(e) if type(e) ~= "string" then error("RegisterEvent") end self._events[e] = true end
+function F:RegisterEvent(e)
+  if type(e) ~= "string" then error("RegisterEvent") end
+  if MOCK.unknownEvents and MOCK.unknownEvents[e] then error("Frame:RegisterEvent(): Attempt to register unknown event \"" .. e .. "\"") end   -- 클라이언트가 모르는 이벤트 (예: GLOBAL_MOUSE_*)
+  self._events[e] = true
+end
 function F:UnregisterEvent(e) self._events[e] = nil end
 function F:SetScript(n, fn) self._scripts[n] = fn end
 function F:GetScript(n) return self._scripts[n] end
