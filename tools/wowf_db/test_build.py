@@ -446,7 +446,7 @@ class TestCommittedThirdParty(unittest.TestCase):
         if B.LEATRIX_NOTICE.is_file():
             self.assertIn("Leatrix Maps", self.third)
             self.assertIn("All Rights Reserved", self.third)
-        self.assertIn("게임 클라이언트에서 확인한 한국어 이름", self.third)
+        self.assertIn("게임 클라이언트에서 얻은 한국어 이름", self.third)
 
     def test_notice_copies_are_bundled_byte_for_byte(self):
         copies = B.other_license_copies(self.lock)

@@ -1203,16 +1203,17 @@ def other_sources_section(lock: dict) -> str:
             "    고지: Leatrix-NOTICE.txt\n")
         n += 1
     parts.append(
-        f"[{n}] 게임 클라이언트에서 확인한 한국어 이름(Blizzard 게임 데이터)\n"
-        "    쓰는 값(그 기록이 있는 빌드): 원천 표에 한국어가 비어 있던 NPC 이름과 퀘스트 제목 일부를 게임 클라이언트 화면에서 확인해 적은 기록\n"
-        "    (local.sqlite 와 이 애드온의 Data_*.lua). 값의 권리는 Blizzard Entertainment 에 있다.\n")
+        f"[{n}] 게임 클라이언트에서 얻은 한국어 이름(Blizzard 게임 데이터)\n"
+        "    쓰는 값(그 기록이 있는 빌드): 원천 표에 한국어가 비어 있던 NPC 이름과 퀘스트 제목 일부. 로컬 UI 에서 확인한 값의\n"
+        "    수기 기록으로 취급한다(사용자 결정 2026-12-05). local.sqlite 와 이 애드온의 Data_*.lua 에 들어간다.\n"
+        "    값의 권리는 Blizzard Entertainment 에 있다.\n")
     n += 1
     parts.append(
         f"[{n}] 교차 검증 기록과 저장소 위키 메모(local.sqlite 만)\n"
         "    value_conflicts 표: 원천끼리 값이 다른 항목의 비교 기록. 빌드한 PC 에 갓존슨 통합 애드온이 설치돼 있으면\n"
         "    그 ItemCatalogData(wago DB2 변환본, Blizzard 게임 데이터) 값 중 우리 값과 다른 것이 비교 값으로 남는다.\n"
         "    갓존슨이 직접 쓴 안내와 좌표는 남기지 않는다.\n"
-        "    chains, forever_notes 표: 이 저장소 wiki/ 의 연퀘·포에버 차이 메모(GPL-3.0, 항목마다 출처 URL).\n")
+        "    chains, forever_notes 표: 이 저장소 wiki/ 의 연퀘·포에버 차이 메모(GPL-3.0, 페이지마다 출처 URL).\n")
     return "\n".join(parts) + "\n"
 
 
