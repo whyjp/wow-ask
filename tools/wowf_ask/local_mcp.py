@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import argparse
+from collections import deque
 from contextlib import contextmanager
 import json
 import os
@@ -1222,7 +1223,7 @@ class LocalServer:
         return self._wrap("quest", body, cands, tail or None)
 
     def _series_hint(self, qid: int, gate: dict) -> dict | None:
-        if (gate or {}).get("state") == "done":
+        if (gate or {}).get("state") in ("done", "implied_done", "skipped_breadcrumb"):
             return None
         try:
             z = self._series_size(qid)
@@ -3809,11 +3810,90 @@ class LocalServer:
             return f"퀘스트 {qid}"
         return self._disp(r[0]["name_ko"], r[0]["name_en"])[0] or f"퀘스트 {qid}"
 
+    def _pre_map(self) -> tuple[dict, set, dict]:
+        """({id: (전부 필요한 선행 튜플, 하나만 필요한 선행 튜플)}, 반복 퀘스트 id 집합, {브레드크럼 id: 목적 퀘스트 id 집합}). 서버 객체에 캐시.
+        브레드크럼 = 목적 퀘스트로 이어지는 건너뛸 수 있는 소개 퀘스트. quests 에 breadcrumb_for(정수)·breadcrumbs(ID 목록 JSON) 열이 있을 때만 채운다.
+        표나 열이 없으면 빈 값."""
+        g = getattr(self, "_pre_cache", None)
+        if g is not None:
+            return g
+        pre: dict[int, tuple] = {}
+        rep: set = set()
+        crumbs: dict[int, set] = {}
+        try:
+            cols = {r["name"] for r in self.db.q("PRAGMA table_info(quests)")}
+            rep_col = "repeatable" if "repeatable" in cols else "0"
+            bf_col = "breadcrumb_for" if "breadcrumb_for" in cols else "NULL"
+            bl_col = "breadcrumbs" if "breadcrumbs" in cols else "NULL"
+            for r in self.db.q(f"SELECT id, pre_quest_group, pre_quest_single, {rep_col} AS rep, {bf_col} AS bf, {bl_col} AS bl FROM quests"):
+                qid = r["id"]
+                if r["rep"]:
+                    rep.add(qid)
+                grp = tuple(dict.fromkeys(x for x in self._ids(r["pre_quest_group"]) if x != qid))
+                sgl = tuple(dict.fromkeys(x for x in self._ids(r["pre_quest_single"]) if x != qid))
+                if grp or sgl:
+                    pre[qid] = (grp, sgl)
+                if isinstance(r["bf"], int) and not isinstance(r["bf"], bool) and r["bf"] > 0 and r["bf"] != qid:
+                    crumbs.setdefault(qid, set()).add(r["bf"])
+                for c in self._ids(r["bl"]):
+                    if c != qid:
+                        crumbs.setdefault(c, set()).add(qid)
+        except sqlite3.Error:
+            pre, rep, crumbs = {}, set(), {}
+        self._pre_cache = (pre, rep, crumbs)
+        return self._pre_cache
+
+    def _implied_done(self, done: set, log, have_done_list: bool) -> tuple[dict, dict]:
+        """(implied, skipped). 완료 목록이 없으면 둘 다 비어 있다(추정하지 않는다).
+        implied {조상 id: 근거 퀘스트 id}: 완료 기록에는 없지만 후손이 완료·진행 중이라 지난 것으로 추정하는 퀘스트.
+          pre_quest_group(전부 필요)은 모두, pre_quest_single(하나만 필요)은 후보가 하나뿐일 때만 따라간다(둘 이상이면 어느 쪽을
+          했는지 모른다). 반복 퀘스트는 추정하지 않는다(다시 받을 수 있다). 브레드크럼(건너뛸 수 있는 소개 퀘스트)은 선행으로 치지 않는다.
+        skipped {브레드크럼 id: 근거 목적 퀘스트 id}: 목적 퀘스트(또는 그 후손)를 이미 완료·진행 중이라 더 받을 수 없는 건너뛴 소개 퀘스트."""
+        if not have_done_list:
+            return {}, {}
+        pre, rep, crumbs = self._pre_map()
+        seen = set(done) | set(log)
+        queue = deque(sorted(seen))
+        out: dict[int, int] = {}
+        while queue:
+            x = queue.popleft()
+            grp, sgl = pre.get(x, ((), ()))
+            for p in (*grp, *(sgl if len(sgl) == 1 else ())):
+                if p in seen or x in crumbs.get(p, ()):       # 브레드크럼은 건너뛸 수 있어 x 가 끝났어도 p 를 했다고 볼 수 없다
+                    continue
+                seen.add(p)
+                queue.append(p)
+                if p not in rep:
+                    out[p] = out.get(x, x)
+        skipped: dict[int, int] = {}
+        passed = set(done) | set(log) | set(out)
+        for c, targets in crumbs.items():
+            if c in passed or c in rep:
+                continue
+            hit = sorted(t for t in targets if t in passed and t != c)
+            if hit:
+                skipped[c] = hit[0]
+        return out, skipped
+
+    @staticmethod
+    def _done_ids(pp: dict | None) -> set:
+        """완료 기록 + 추정 완료(implied) + 건너뛴 브레드크럼(skipped): 더 할 일이 아닌 퀘스트. 프로필이 없으면 빈 집합."""
+        return (set(pp["done"]) | set(pp.get("implied") or ()) | set(pp.get("skipped") or ())) if pp else set()
+
     def _gate(self, qid: int, group, single, pp) -> dict:
         """선행 퀘스트 평가. preQuestGroup 은 전부 완료해야 하고 preQuestSingle 은 그중 하나만 완료하면 된다(QuestieDB 정의).
         pp(_player_progress)가 없으면 판정할 수 없어 available=None. available 은 '지금 받을 수 있는가'다(이미 완료했거나 진행 중이면 False).
-        반환: {state, available, reason?, requires_all?, requires_any?, blocked_by?}."""
+        완료 기록이 없어도 후손이 완료·진행 중이면 이미 지난 것으로 본다(state=implied_done, basis=implied, 근거 implied_by).
+        건너뛸 수 있는 소개 퀘스트(브레드크럼)는 목적 퀘스트(또는 그 후손)를 시작·완료했으면 받을 수 없고(state=skipped_breadcrumb,
+        reason=skipped_breadcrumb, 완료가 아니다), 목적 퀘스트의 선행 검사에서는 건너뛸 수 있으므로 빼 준다.
+        반환: {state, available, reason?, basis?, requires_all?, requires_any?, blocked_by?}."""
         group, single = self._ids(group), self._ids(single)
+        implied = (pp.get("implied") or {}) if pp is not None else {}
+        skipped = (pp.get("skipped") or {}) if pp is not None else {}
+        crumbs = self._pre_map()[2] if pp is not None else {}
+
+        def is_crumb(x):                                 # x 는 이 퀘스트(qid)로 이어지는 건너뛸 수 있는 소개 퀘스트인가
+            return qid in crumbs.get(x, ())
 
         def st(x):
             if pp is None:
@@ -3822,16 +3902,46 @@ class LocalServer:
                 return "done"
             if x in pp["log"]:
                 return "in_log_complete" if pp["log"][x] else "in_log"
+            if x in skipped:
+                return "skipped_breadcrumb"
+            if x in implied:
+                return "implied_done"
             return "todo" if pp["have_done_list"] else "unknown"
+
+        def passed(x):
+            return st(x) in ("done", "implied_done", "skipped_breadcrumb") or is_crumb(x)    # 브레드크럼 선행은 안 해도 된다
         own = st(qid)
         g: dict = {"state": own}
-        ent = lambda x: {"id": x, "display_name": self._qname(x), "state": st(x)}      # noqa: E731
+
+        def ent(x):
+            e = {"id": x, "display_name": self._qname(x), "state": st(x)}
+            if e["state"] == "implied_done":
+                e["basis"] = "implied"
+            if is_crumb(x):
+                e["optional_breadcrumb"] = True
+            return e
         if group:
             g["requires_all"] = [ent(x) for x in group][: self.GATE_NAMES * 2]
         if single:
             g["requires_any"] = [ent(x) for x in single][: self.GATE_NAMES * 2]
         if own in ("done", "in_log", "in_log_complete"):
             g.update(available=False, reason="done" if own == "done" else "in_log")
+            if own == "done":
+                g["basis"] = "record"
+            return g
+        if own == "skipped_breadcrumb":
+            by = skipped[qid]
+            g.update(available=False, reason="skipped_breadcrumb", basis="breadcrumb",
+                     breadcrumb_for={"id": by, "display_name": self._qname(by), "state": st(by)},
+                     note="건너뛸 수 있는 소개 퀘스트인데 이어지는 목적 퀘스트를 이미 시작·완료해 더 받을 수 없다. 이 퀘스트를 완료했다는 뜻이 아니다 "
+                          "(포에버 클라이언트 확인 전, community)")
+            return g
+        if own == "implied_done":
+            by = implied[qid]
+            g.update(available=False, reason="done", basis="implied",
+                     implied_by={"id": by, "display_name": self._qname(by), "state": st(by)},
+                     note="완료 기록에는 없다. 뒤 퀘스트를 이미 완료·진행 중이라 받을 수 없는 지난 퀘스트로 추정한다"
+                          "(건너뛴 소개 퀘스트일 수 있어 완료했다고 단정하지 않는다)")
             return g
         if not group and not single:
             g["available"] = True if pp is not None else None
@@ -3841,12 +3951,12 @@ class LocalServer:
             g["available"] = None
             g["note"] = "플레이어 완료 목록이 없어 선행 퀘스트 충족 여부를 알 수 없다"
             return g
-        ok_all = all(st(x) == "done" for x in group)
-        ok_any = (not single) or any(st(x) == "done" for x in single)
+        ok_all = all(passed(x) for x in group)
+        ok_any = (not single) or all(is_crumb(x) for x in single) or any(passed(x) for x in single)
         g["available"] = bool(ok_all and ok_any)
         if not g["available"]:
             g["reason"] = "prereq"
-            blocked = [ent(x) for x in group if st(x) != "done"]
+            blocked = [ent(x) for x in group if not passed(x)]
             if single and not ok_any:
                 blocked += [ent(x) for x in single]
             g["blocked_by"] = blocked[: self.GATE_NAMES]
@@ -3894,7 +4004,7 @@ class LocalServer:
         has_pred, succ = self._chain_graph()
         memo: dict = {}
         pp = self._player_progress()
-        already_done = 0
+        already_done = already_implied = skipped_crumb = 0
         items = []
         for r in rows:
             mask = r["race_mask"]
@@ -3909,6 +4019,10 @@ class LocalServer:
             gate = self._gate(r["id"], r["pre_quest_group"], r["pre_quest_single"], pp)
             if gate.get("reason") == "done":           # 이미 완료한 퀘스트는 할 일 목록에서 뺀다(건수만 알린다)
                 already_done += 1
+                already_implied += gate.get("basis") == "implied"
+                continue
+            if gate.get("reason") == "skipped_breadcrumb":    # 건너뛴 소개 퀘스트(목적 퀘스트를 이미 시작·완료): 완료가 아니라 따로 센다
+                skipped_crumb += 1
                 continue
             ko = titles.get(r["id"]) or r["name_ko"]
             clen = self._chain_len(r["id"], succ, memo)
@@ -4014,6 +4128,14 @@ class LocalServer:
             res["progress_note"] = "플레이어 진행 정보가 없어 선행 퀘스트 충족 여부를 모른다(available=null)."
         else:
             res["already_done_excluded"] = already_done
+            if already_implied:                      # 완료 기록 없이 후손 퀘스트 완료·진행 중으로 지난 것으로 추정해 뺀 건수(위 건수에 포함)
+                res["already_done_implied"] = already_implied
+                res["already_done_note"] = (f"already_done_excluded 중 {already_implied}건은 완료 기록 없이 뒤 퀘스트가 완료·진행 중이라 받을 수 없는 "
+                                            "지난 퀘스트로 추정해 뺐다(기록으로 확인한 것이 아니니 '완료했다'고 단정하지 않는다).")
+            if skipped_crumb:                        # already_done_excluded 에 들지 않는다
+                res["skipped_breadcrumb_excluded"] = skipped_crumb
+                res["skipped_breadcrumb_note"] = ("건너뛴 소개 퀘스트(이어지는 목적 퀘스트를 이미 시작·완료해 더 받을 수 없음) 건수. 완료한 퀘스트가 아니다. "
+                                                  "포에버 클라이언트 확인 전(community).")
             res["unavailable_count"] = sum(1 for it in items if it["gate"].get("available") is False
                                            and it["gate"].get("reason") == "prereq")
         res["ranking"] = ("선행 퀘스트가 끝나지 않아 받을 수 없는 퀘스트(available=false)는 맨 뒤. 정렬: 플레이어 level 이 있으면 ±3 이내 우선, 그 안에서 체인 시작점(후속 있음) > 긴 체인 > 레벨 근접 > "
@@ -4030,6 +4152,8 @@ class LocalServer:
                 res["truncated_by_size"] = True
                 break
         res["shown"] = len(res["key_quests"])
+        if total > res["shown"]:
+            res["not_shown"] = total - res["shown"]      # limit 와 12KB 한도로 못 실은 퀘스트 수(같은 시리즈의 나머지가 있을 수 있어 목록 길이를 전체 수로 말하지 않는다)
         if total == 0 and (self._filtered or self._race_filtered or self._class_filtered):
             res["note"] = "이 지역의 퀘스트는 플레이어 진영/종족/직업 필터로 모두 제외됐다(faction_filtered 등 건수 참고)."
         elif total == 0:
@@ -4104,7 +4228,7 @@ class LocalServer:
         if self._has("quest_titles_ko"):
             titles = {r[0]: r[1] for r in self.db.q("SELECT quest_id, title_ko FROM quest_titles_ko")}
         pp = self._player_progress()
-        done = set(pp["done"]) if pp else set()
+        done = self._done_ids(pp)                                # 완료 기록 + 후손 완료로 추정한 지난 퀘스트
         log = dict(pp["log"]) if pp else {}
         excl = {"done": 0, "repeatable": 0, "exclusive_alternative": 0, "blocked_by_prereq": 0, "level_locked": 0, "no_xp_data": 0}
         taken = self._zx_taken_exclusive(set(done) | set(log), exc != "NULL")        # 완료·진행 중 퀘스트와 택일로 묶인 퀘스트 id
@@ -4740,7 +4864,7 @@ class LocalServer:
             raise ToolError("completed 는 정수 퀘스트 id 목록이어야 합니다.")
         a, _ = self._zq_area(args)
         pp = self._player_progress()
-        done = set(pp["done"]) if pp else set()
+        done = self._done_ids(pp)
         done.update(extra)
         in_log = set(pp["log"]) if pp else set()
 
@@ -4770,7 +4894,7 @@ class LocalServer:
 
     # ---- 큐레이션 체인 (docs/14 13절): 위키 chain 블록 → chains/chain_steps, 프로필과 진행 대조
     def _player_progress(self) -> dict | None:
-        """프로필(읽기 전용)에서 완료 ID 집합, 로그 {id: 완료 여부}, 로그 제목 {제목: 완료 여부}. 없거나 못 읽으면 None.
+        """프로필(읽기 전용)에서 완료 ID 집합, 로그 {id: 완료 여부}, 로그 제목 {제목: 완료 여부}, 추정 완료 {id: 근거 id}(implied), 건너뛴 브레드크럼 {id: 목적 퀘스트 id}(skipped). 없거나 못 읽으면 None.
         캐릭터 이름 등 다른 필드는 읽지 않는다."""
         if self.profile_path is None:
             return None
@@ -4800,8 +4924,9 @@ class LocalServer:
             t = r.get("title")
             if isinstance(t, str) and t.strip():
                 titles[t.strip().casefold()] = fin
-        return {"done": done, "log": log, "titles": titles,
-                "have_done_list": isinstance(cats.get("quests_done"), dict)}
+        have = isinstance(cats.get("quests_done"), dict)
+        implied, skipped = self._implied_done(done, log, have)
+        return {"done": done, "log": log, "titles": titles, "have_done_list": have, "implied": implied, "skipped": skipped}
 
     @staticmethod
     def _step_progress(st: dict, pp: dict) -> tuple[str, str]:
@@ -5535,8 +5660,14 @@ class LocalServer:
         hard = [s for s in steps if s["progress"] in PROGRESS_HARD]
         anc: set = set(target_pred or ()) if target_state in PROGRESS_HARD else set()   # 반복 퀘스트 대상이 진행 중이면 그 앞 단계도 지났다
         stack = [s["id"] for s in hard] + list(anc)
+        rep = self._series_graph()[2]
         while stack:
-            for p in epred.get(stack.pop(), set()):
+            x = stack.pop()
+            ps = epred.get(x, set())
+            n_any = sum(1 for p in ps if self._pred_mode(x, p, rep) == "any")
+            for p in ps:
+                if self._pred_mode(x, p, rep) == "any" and n_any > 1:     # 하나만 끝내면 되는 선행 후보가 둘 이상이면 어느 쪽인지 모른다
+                    continue
                 if p not in anc:
                     anc.add(p)
                     stack.append(p)

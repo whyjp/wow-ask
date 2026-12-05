@@ -21,6 +21,20 @@
 `available=true` 지금 받을 수 있음, `false` 불가(이미 완료, 진행 중, 선행 미완료), `null` 진행 정보가 없어 모름. 완료 가능(`in_log_complete`)은 완료가 아니다.
 선행 미완료 퀘스트는 목록 맨 뒤로 가고, 이미 완료한 퀘스트는 목록에서 빠지며 건수(`already_done_excluded`)만 준다. 시험 `test_quest_gate.py`.
 
+### 1.1 완료 기록에 없는 지난 퀘스트와 건너뛴 소개 퀘스트 (2026-12-05)
+`[관찰]` 그늘숲 은둔자(165)는 완료·진행 목록에 없는데 165를 선행으로 둔 후손(148, 149, 154, 156~159)은 완료 목록에 있었다. `gate` 가 완료 목록의 직접 일치만 봐서
+"지금 받을 수 있음"으로 나갔다. 외부 근거(조사 결과)로는 165가 148의 건너뛸 수 있는 소개 퀘스트(브레드크럼)라 완료한 것이 아니라 건너뛴 것일 수 있다 `[미검증: 포에버 클라이언트 확인 전]`.
+- 추정 규칙(`LocalServer._implied_done`, `_player_progress()["implied"]` = `{조상 id: 근거 퀘스트 id}`): 후손이 완료됐거나 진행 중이면 그 선행은 받을 수 없는 지난 퀘스트로 본다.
+  `preQuestGroup`(전부 필요)은 모두, `preQuestSingle`(하나만 필요)은 후보가 하나뿐일 때만 따라간다. 반복 퀘스트는 추정하지 않는다. 완료 목록(`quests_done`)이 없으면 추정하지 않는다.
+  출력은 `gate.state="implied_done"`, `basis="implied"`, `implied_by`, `note`("완료했다고 단정하지 않는다"). 기록으로 확인된 완료는 `basis="record"`.
+- 브레드크럼(`quests.breadcrumb_for`, `quests.breadcrumbs` 열이 있을 때만): 목적 퀘스트(또는 그 후손)가 완료·진행 중이면 `gate.state=reason="skipped_breadcrumb"`, `basis="breadcrumb"`,
+  `breadcrumb_for`, 완료가 아니라는 `note`. 목적 퀘스트의 선행 검사에서 브레드크럼은 건너뛸 수 있어 빠지고(`requires_*` 항목에 `optional_breadcrumb`), 완료 추정의 선행으로도 따라가지 않는다.
+  현재 로컬 DB 에는 이 열이 없다(Questie 고전 보정 파일이 빌더 원천 목록에 없다). 열이 생기면 코드는 그대로 쓴다.
+- `local_zone_quests`: 추정으로 뺀 퀘스트는 `already_done_excluded` 에 들고 그중 추정 건수를 `already_done_implied`(+`already_done_note`)로 준다. 건너뛴 소개 퀘스트는
+  `already_done_excluded` 에 넣지 않고 `skipped_breadcrumb_excluded` 로 따로 센다. 목록이 `limit`·12KB 한도로 잘리면 `not_shown`(못 실은 수)을 준다(`total_quests` 는 전체 수).
+- `local_zone_xp`, `local_level_route` 는 추정 완료와 건너뛴 소개 퀘스트를 더 할 일이 아닌 것으로 본다(`LocalServer._done_ids`). `local_quest_series` 의 `implied_done` 은
+  하나만 끝내면 되는 선행 후보가 둘 이상이면 따라가지 않는다. 시험 `tools/wowf_ask/test_implied_done.py`.
+
 ## 2. 참조 토큰 중복 정리
 `lines_clean.dedupe_refs`가 바로 이어 반복된 같은 토큰과 `토큰 (같은 토큰, 레벨 N)`을 하나로 줄인다. 서로 다른 토큰이나 뜻이 다른 괄호는 건드리지 않는다.
 `claude_runner.clamp_lines`가 모든 답 줄에 적용한다.
