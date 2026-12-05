@@ -361,8 +361,14 @@ PowerShell 에 한 줄입니다.</p><div class="cmd"><pre tabindex="0"><code id=
 그 아래 한 줄이 본문 링크를 모은 아이콘 버튼 줄입니다.</figcaption>
   </figure>
   <h3 class="h" id="same-q">같은 질문을 게임과 대시보드에서 보기</h3>
-  <p class="sub" style="margin-top:0">질문: <b>현재 얼라이언스 연합 둘러보기 퀘스트를 마무리 하려면 어딜가야해? 가는방법은?</b> (질의 ID <code>f5DaKq-1</code>, 27레벨 마법사, 스톰윈드).<br>
+  <p class="sub" style="margin-top:0">질문: <b>얼라이언스 연합 둘러보기 하려면 이제 뭘 해야 하나요?</b> (질의 ID <code>4KM7DD-001</code>, 28레벨 마법사, 그늘숲).<br>
 같은 질의를 게임과 대시보드에서 어떻게 보여 주는지 봅니다.</p>
+  <figure class="shot u" id="ph-18">
+    <img src="img/user/18-ask-route-window.png" loading="lazy" width="1353" height="538" alt="와스크 답변 화면. 질문에 대한 답이 진행 중 4개 목표 중 3개 완료와 남은 목표, 가는 길(예상 소요 약 13분), 주의, 보상 순서로 나온다. 맨 아래에 신뢰도 보통, 로컬 DB와 저장된 정보, 22초, ID 4KM7DD-001 줄과 아이콘 버튼 4개가 있다.">
+    <figcaption><b>게임 안의 답.</b> 퀘스트와 NPC 이름이 링크로 나오고, <code>[남은 목표]</code>, <code>[가는 길]</code>, <code>[주의]</code>, <code>[보상]</code>으로 나뉩니다.<br>
+예상 소요(약 13분)는 배 대기 시간이 포함된 추정치이고 걷기·배 속도는 클래식 규칙 기준이라 포에버에서는 검증되지 않았다는 단서가 붙습니다.<br>
+맨 아래 줄에 신뢰도, 출처(로컬 DB, 저장된 정보), 걸린 시간 22초, 질의 ID가 있습니다.</figcaption>
+  </figure>
   <div class="shots">
   <figure class="shot u narrow" id="ph-19">
     <img src="img/user/19-quest-tracker.png" loading="lazy" width="389" height="165" alt="퀘스트 추적창. 스톰윈드 구역의 13레벨 퀘스트 얼라이언스 연합 둘러보기 아래에 랜들 에머슨에게 지시서 받기, 땜장이왕 멕카토크와 대화, 국왕 마그니 브론즈비어드와 대화가 완료로, 티란데 위스퍼윈드와 대화가 0 of 1로 표시된다.">
@@ -381,25 +387,25 @@ PowerShell 에 한 줄입니다.</p><div class="cmd"><pre tabindex="0"><code id=
   </figure>
   <h3 class="h" id="dash-view">대시보드에서 답이 만들어진 과정 보기</h3>
   <p class="sub" style="margin-top:0">같은 질의를 대시보드의 <b>질문 상세</b>에서 열면 게임 화면에는 없는 정보가 보입니다.<br>
-아래는 같은 질의 <code>f5DaKq-1</code>의 대시보드 캡처입니다.</p>
+아래는 같은 질의 <code>4KM7DD-001</code>의 대시보드 캡처입니다.</p>
   <figure class="shot u" id="ph-22">
-    <img src="img/user/dash-pipeline.png" loading="lazy" width="662" height="569" alt="대시보드 질문 상세. 제목은 얼라이언스 연합 둘러보기 마무리 경로이고, 질의 ID, 자유 질문, 신뢰 보통, 범주 퀘스트, 비용 0.0059달러, 46.9초가 표시된다. 아래 파이프라인 차트는 접수부터 사전 조회, 자세한 답, LLM 구간, 도구 호출 구간을 시간축으로 보여 준다.">
+    <img src="img/user/dash-pipeline.png" loading="lazy" width="662" height="616" alt="대시보드 질문 상세의 위쪽. 질문 얼라이언스 연합 둘러보기 하려면 이제 뭘 해야 하나요?와 제목, 질의 ID 4KM7DD-001, 자유 질문, 신뢰 보통, 범주 상황·성장, 비용 0.0058달러, 22.7초, 그늘숲 28레벨 마법사, 16:45 접수가 표시된다. 아래 파이프라인에는 전체 22.7초, 호출 6건, 사전 조회 2건 병렬 0.1초가 있고, 접수부터 사전 조회, 자세한 답, LLM 구간, 도구 호출을 시간축으로 보여 주는 차트가 있다.">
     <figcaption><b>파이프라인.</b> 질문이 접수된 뒤 미리 조회, 모델 호출 구간, 도구 호출이 시간순으로 어떻게 이어졌는지 보여 줍니다.<br>
-이 질의는 전체 46.9초가 걸렸습니다.</figcaption>
+이 질의는 전체 22.7초가 걸렸고, 모델 구간이 19.5초(답 작성 4.6초), 도구 대기가 0.7초입니다.</figcaption>
   </figure>
   <figure class="shot u" id="ph-23">
-    <img src="img/user/dash-summary.png" loading="lazy" width="662" height="735" alt="대시보드의 최종 정리. 도구가 확인한 사실, 목표 핀은 텔드랏실에 있으며 스톰윈드에서 배와 다르나서스 포털을 거쳐 약 10분 거리라는 제목, 게임으로 전달한 요약이 보인다.">
-    <figcaption><b>게임으로 전달한 요약.</b> 도구가 확인한 사실, 한 줄 결론, 게임 창에 실제로 보낸 요약(11줄)이 한눈에 나옵니다.<br>
+    <img src="img/user/dash-summary.png" loading="lazy" width="662" height="605" alt="대시보드의 최종 정리. 도구가 확인한 사실 3줄(연합 둘러보기 퀘스트, 티란데 위스퍼윈드의 지도 위치, 다르나서스), 한 줄 결론(남은 목표는 다르나서스의 티란데 위스퍼윈드와 대화하기 하나라는 문장), 게임으로 전달한 요약(6줄)이 보인다.">
+    <figcaption><b>게임으로 전달한 요약.</b> 도구가 확인한 사실, 한 줄 결론, 게임 창에 실제로 보낸 요약(6줄)이 한눈에 나옵니다.<br>
 게임 화면과 비교해 무엇이 전달됐는지 확인합니다.</figcaption>
   </figure>
   <figure class="shot u" id="ph-24">
-    <img src="img/user/dash-evidence.png" loading="lazy" width="662" height="642" alt="대시보드의 근거 검증. 근거 문장 비율 69퍼센트, 주장 26개 중 근거 있음 18개로 표시되고, 문장마다 근거 있음 또는 근거 없음 표지와 기준 도구 결과가 붙는다.">
+    <img src="img/user/dash-evidence.png" loading="lazy" width="662" height="684" alt="대시보드의 근거 검증. 근거 문장 비율 100퍼센트, 주장 14개 중 근거 있음 14개로 표시되고, 근거 있음 14, 근거 없음 0, 모순 0이 있으며, 문장마다 근거 있음 표지와 기준 조회 결과가 붙는다.">
     <figcaption><b>근거 검증.</b> 답의 문장마다 도구 조회 결과로 뒷받침되는지 표시합니다.<br>
-이 질의는 주장 26개 중 18개가 근거 있음이고, 배 시간 같은 추정 문장은 "근거 없음"으로 구분됩니다.</figcaption>
+이 질의는 주장 14개가 모두 근거 있음이고, 근거가 없는 문장이 있으면 "근거 없음"으로 구분됩니다.</figcaption>
   </figure>
   <figure class="shot u" id="ph-25">
-    <img src="img/user/dash-route.png" loading="lazy" width="662" height="745" alt="대시보드의 목적지, 가는 방법, 남은 목표, 구간별 예상 시간 표와 주의점. 목표 핀의 NPC 이름은 확인하지 못했고 진행 단계는 추정이라는 안내가 있다.">
-    <figcaption><b>목적지와 가는 방법.</b> 답을 구조화해 목적지, 가는 방법, 남은 목표, 구간별 예상 시간으로 정리하고, 확인하지 못한 것은 주의점에 적습니다.</figcaption>
+    <img src="img/user/dash-route.png" loading="lazy" width="662" height="656" alt="대시보드의 경로 정리. 진행 상황(완료 3/4, 남은 목표 티란데 위스퍼윈드와 대화 0/1), 가는 길 4단계, 완료 후, 이동 구간 예상 표(그늘숲에서 스톰윈드 비행 약 1분 30초 등 4구간), 주의점 3개가 있다.">
+    <figcaption><b>경로와 주의점.</b> 답을 구조화해 진행 상황, 가는 길, 완료 후, 구간별 예상 시간으로 정리하고, 확인하지 못한 것(클래식 속도 규칙 기준 추정, 다른 지도에 저장된 퀘스트 목표 핀 등)은 주의점에 적습니다.</figcaption>
   </figure>
 </section>
 
@@ -577,6 +583,11 @@ PowerShell 에 한 줄입니다.</p><div class="cmd"><pre tabindex="0"><code id=
 아래에 화면이 있습니다.</td></tr>
     </tbody>
   </table></div>
+  <figure class="shot u narrow" id="ph-09">
+    <img src="img/user/09-thread-panel.png" loading="lazy" width="261" height="272" alt="대화 목록만 잘라 낸 그림. 맨 위에 새 채팅 버튼이 있고, 아래에 대화 4개(얼라이언스 연합 둘러보기, 이 직업의 다음 목표, 추천 사냥터, 지금 위치에서 할 퀘스트)가 있다. 항목마다 방금 또는 4분 전 같은 시각과 삭제 버튼이 있고 맨 위 대화가 강조돼 있다.">
+    <figcaption><b>대화 목록.</b> 맨 위의 <b>새 채팅</b> 버튼으로 주제를 나누고, 아래에 대화가 최근 사용 순으로 쌓입니다(여기서는 4개).<br>
+항목마다 제목, 마지막으로 쓴 시각(<code>방금</code>, <code>4분 전</code>)과 <b>삭제</b> 버튼이 있고, 지금 보는 대화가 강조됩니다.</figcaption>
+  </figure>
   <figure class="shot u" id="ph-10">
     <img src="img/user/10-ghost-mode.png" loading="lazy" width="1644" height="1064" alt="투명 모드를 켠 화면. 제목 줄과 현재 대화만 반투명으로 남아 뒤쪽 게임 화면이 비쳐 보이고, 제목 줄의 버튼은 투명 해제로 바뀌어 있다. 대화 목록과 입력줄은 보이지 않는다.">
     <figcaption><b>투명 모드.</b> 제목 줄과 현재 대화가 반투명으로 남아 뒤쪽 게임 화면이 비쳐 보이고, 대화 목록과 입력줄은 숨습니다.<br>

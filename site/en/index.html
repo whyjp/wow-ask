@@ -378,8 +378,14 @@ Under the bubble you see <code>신뢰도 보통 · 로컬 DB, 게임 클라이�
 The line below that is a row of icon buttons that gathers the links in the text.</figcaption>
   </figure>
   <h3 class="h" id="same-q">Seeing the same question in the game and in the dashboard</h3>
-  <p class="sub" style="margin-top:0">Question: <b>현재 얼라이언스 연합 둘러보기 퀘스트를 마무리 하려면 어딜가야해? 가는방법은?</b> (Where do I go to finish the current Alliance tour quest? How do I get there?) Query ID <code>f5DaKq-1</code>, level 27 mage, Stormwind.<br>
+  <p class="sub" style="margin-top:0">Question: <b>얼라이언스 연합 둘러보기 하려면 이제 뭘 해야 하나요?</b> (What do I need to do now for the Alliance tour?) Query ID <code>4KM7DD-001</code>, level 28 mage, Shadowglen (그늘숲).<br>
 This shows how the same query looks in the game and in the dashboard.</p>
+  <figure class="shot u" id="ph-18">
+    <img src="../img/user/18-ask-route-window.png" loading="lazy" width="1353" height="538" alt="The Wask answer view. The answer lists 3 of 4 objectives done and the remaining objective, then the way there (estimated about 13 minutes), a caution and the reward. At the bottom are a line reading confidence moderate, local DB and saved information, 22 seconds, ID 4KM7DD-001, and 4 icon buttons.">
+    <figcaption><b>The answer in the game.</b> Quest and NPC names appear as links, and the answer is divided into <code>[남은 목표]</code> (remaining objective), <code>[가는 길]</code> (the way there), <code>[주의]</code> (caution) and <code>[보상]</code> (reward).<br>
+The estimated time (about 13 minutes) is an estimate that includes waiting for the boat, and it carries the caveat that walking and boat speeds follow classic rules and are not verified in Forever.<br>
+The bottom line has the confidence, the sources (local DB, saved information), the elapsed time of 22 seconds and the query ID.</figcaption>
+  </figure>
   <div class="shots">
   <figure class="shot u narrow" id="ph-19">
     <img src="../img/user/19-quest-tracker.png" loading="lazy" width="389" height="165" alt="The quest tracker. Under the level 13 Stormwind quest 연합 둘러보기, getting the instructions from 랜들 에머슨, talking to 땜장이왕 멕카토크, and talking to 국왕 마그니 브론즈비어드 show as complete, and talking to 티란데 위스퍼윈드 shows 0 of 1.">
@@ -398,27 +404,26 @@ Click it to mark the place on the map.</figcaption>
 A note comes with it that the boat time includes waiting time and may differ from the real time.</figcaption>
   </figure>
   <h3 class="h" id="dash-view">Seeing how the answer was made in the dashboard</h3>
-  <p class="sub" style="margin-top:0">If you open the same query in the dashboard's <b>질문 상세</b> (Question details), you can see information that the game screen does not show.<br>
-Below is the dashboard capture of the same query <code>f5DaKq-1</code>.</p>
+  <p class="sub" style="margin-top:0">If you open the same query in the dashboard's <b>질문 상세</b> (Question detail), you see information that the game screen does not show.<br>
+Below are dashboard captures of the same query, <code>4KM7DD-001</code>.</p>
   <figure class="shot u" id="ph-22">
-    <img src="../img/user/dash-pipeline.png" loading="lazy" width="662" height="569" alt="The dashboard question details. The title is the 연합 둘러보기 completion route, and it shows the query ID, a free-form question, medium confidence, the category quest, a cost of 0.0059 dollars, and 46.9 seconds. The pipeline chart below shows intake, pre-lookup, the detailed answer, the LLM segments, and the tool-call segments on a time axis.">
-    <figcaption><b>Pipeline.</b> It shows how the pre-lookup, the model-call segments, and the tool calls followed one another in time order after the question was received.<br>
-This query took 46.9 seconds in total.</figcaption>
+    <img src="../img/user/dash-pipeline.png" loading="lazy" width="662" height="616" alt="The top of the dashboard Question detail. It shows the question, the title, the query ID 4KM7DD-001, free question, confidence moderate, category situation/growth, a cost of 0.0058 dollars, 22.7 seconds, level 28 mage in Shadowglen (그늘숲) and 16:45 received. The pipeline below shows 22.7 seconds in total, 6 calls and 2 pre-lookups in parallel for 0.1 seconds, with a chart that lays out receipt, pre-lookups, the detailed answer, the LLM spans and the tool calls on a time axis.">
+    <figcaption><b>The pipeline.</b> It shows how the pre-lookups, the model spans and the tool calls followed one another after the question was received.<br>
+This query took 22.7 seconds in total, of which the model spans were 19.5 seconds (4.6 seconds of writing the answer) and tool waiting was 0.7 seconds.</figcaption>
   </figure>
   <figure class="shot u" id="ph-23">
-    <img src="../img/user/dash-summary.png" loading="lazy" width="662" height="735" alt="The dashboard's final summary. It shows the facts confirmed by the tools, a heading saying the objective pin is in Teldrassil and about 10 minutes from Stormwind by boat and the Darnassus portal, and the summary sent to the game.">
-    <figcaption><b>Summary sent to the game.</b> The facts confirmed by the tools, a one-line conclusion, and the summary actually sent to the game window (11 lines) appear at a glance.<br>
-Compare it with the game screen to check what was delivered.</figcaption>
+    <img src="../img/user/dash-summary.png" loading="lazy" width="662" height="605" alt="The dashboard's final summary. It shows 3 lines of facts the tools confirmed (the tour quest, the map location of 티란데 위스퍼윈드, and Darnassus), a one-line conclusion saying the only remaining objective is to talk to 티란데 위스퍼윈드 in Darnassus, and the summary delivered to the game (6 lines).">
+    <figcaption><b>The summary delivered to the game.</b> The facts the tools confirmed, the one-line conclusion and the summary actually sent to the game window (6 lines) appear at a glance.<br>
+Compare it with the game screen to see what was delivered.</figcaption>
   </figure>
   <figure class="shot u" id="ph-24">
-    <img src="../img/user/dash-evidence.png" loading="lazy" width="662" height="642" alt="The dashboard's evidence check. It shows an evidence-sentence ratio of 69 percent and 18 of 26 claims supported, and each sentence carries a supported or unsupported mark and the reference tool result.">
+    <img src="../img/user/dash-evidence.png" loading="lazy" width="662" height="684" alt="The dashboard's evidence check. It shows an evidence sentence ratio of 100 percent, 14 of 14 claims with evidence, with counts of 14 with evidence, 0 without and 0 contradictions, and each sentence carries a with-evidence mark and the lookup result it is based on.">
     <figcaption><b>Evidence check.</b> It marks whether each sentence of the answer is backed by a tool lookup result.<br>
-In this query, 18 of 26 claims are supported, and estimated sentences such as the boat times are marked "근거 없음" (unsupported).</figcaption>
+In this query all 14 claims have evidence, and a sentence without evidence would be marked "근거 없음" (no evidence).</figcaption>
   </figure>
   <figure class="shot u" id="ph-25">
-    <img src="../img/user/dash-route.png" loading="lazy" width="662" height="745" alt="The dashboard's table of the destination, how to get there, the remaining objectives, and the estimated time for each leg, with cautions. It notes that the NPC name of the objective pin could not be confirmed and that the progress step is an estimate.">
-    <figcaption><b>Destination and route.</b> The answer is structured into the destination, how to get there, the remaining objectives, and the estimated time for each leg.<br>
-Anything that could not be confirmed is written under the cautions.</figcaption>
+    <img src="../img/user/dash-route.png" loading="lazy" width="662" height="656" alt="The dashboard's route summary. It has the progress (3 of 4 done, the remaining objective of talking to 티란데 위스퍼윈드 at 0/1), the 4 steps of the way there, what comes after completion, a table of estimated travel legs (4 legs, such as the flight from 그늘숲 to Stormwind in about 1 minute 30 seconds), and 3 cautions.">
+    <figcaption><b>Route and cautions.</b> The answer is structured into progress, the way there, what comes after completion and the estimated time per leg, and what could not be confirmed (estimates based on classic speed rules, the quest objective pin saved on a different map, and so on) is written in the cautions.</figcaption>
   </figure>
 </section>
 
@@ -604,6 +609,11 @@ You can collapse the list with the <b>◀ ▶</b> tab beside it.</td></tr>
 The screen is shown below.</td></tr>
     </tbody>
   </table></div>
+  <figure class="shot u narrow" id="ph-09">
+    <img src="../img/user/09-thread-panel.png" loading="lazy" width="261" height="272" alt="Only the conversation list, cropped. The new chat button is at the top, with 4 conversations below (얼라이언스 연합 둘러보기, 이 직업의 다음 목표, 추천 사냥터 and 지금 위치에서 할 퀘스트). Each entry has a time such as 방금 (just now) or 4분 전 (4 minutes ago) and a delete button, and the top conversation is highlighted.">
+    <figcaption><b>The conversation list.</b> The <b>new chat</b> button at the top splits topics, and conversations pile up below in order of most recent use (4 here).<br>
+Each entry has a title, the time it was last used (<code>방금</code>, <code>4분 전</code>) and a <b>delete</b> button, and the conversation you are viewing is highlighted.</figcaption>
+  </figure>
   <figure class="shot u" id="ph-10">
     <img src="../img/user/10-ghost-mode.png" loading="lazy" width="1644" height="1064" alt="The screen with transparent mode on. Only the title bar and the current conversation remain, semi-transparent, so the game behind shows through, and the title bar button has changed to turn off transparency. The conversation list and the input row are not shown.">
     <figcaption><b>Transparent mode.</b> The title bar and the current conversation remain, semi-transparent, so the game behind shows through, and the conversation list and the input row are hidden.<br>

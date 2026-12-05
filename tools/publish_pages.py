@@ -157,7 +157,7 @@ def check_css_text(site_dir, from_rel, css, errors):
 
 
 def parse_lua_string(raw):
-    q, body = raw[0], raw[1:-1]
+    body = raw[1:-1]
     out, i = [], 0
     while i < len(body):
         c = body[i]
@@ -188,7 +188,7 @@ def parse_guide_steps(lua_text):
     return steps
 
 
-def check_page(site_dir, rel, errors, warnings):
+def check_page(site_dir, rel, errors):
     text = (site_dir / rel).read_text(encoding="utf-8")
     scan = PageScan()
     scan.feed(text)
@@ -248,7 +248,7 @@ def check_site(site_dir, lua_path=None):
             errors.append(f"{rel}: 공개 허용 목록에 없는 파일이다(허용: {', '.join(sorted(ALLOWED_SUFFIXES))}, {', '.join(sorted(ALLOWED_NAMES))})")
             continue
         if suffix in (".html", ".htm"):
-            page_texts[rel] = check_page(site_dir, rel, errors, warnings)
+            page_texts[rel] = check_page(site_dir, rel, errors)
         elif suffix == ".css":
             check_css_text(site_dir, rel, p.read_text(encoding="utf-8"), errors)
         elif suffix == ".js":
