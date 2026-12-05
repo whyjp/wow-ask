@@ -1091,7 +1091,8 @@ def license_files(raw: dict, questie_license: str, lock: dict, wago: dict) -> di
     집계가 섞여 있고, 그 재배포 권리는 QuestieDB 고지로 정리되지 않았다(미검증).
 
 {wago_section(wago)}
-{wowsims_section(lock)}다른 원천은 쓰지 않는다(계약 docs/11-mvp-contract.md 19.1, 19.6).
+{wowsims_section(lock)}{other_sources_section(lock)}위 목록 밖의 원천은 쓰지 않는다.
+와스크는 이 데이터에 대한 소유권이나 독점 권리를 주장하지 않는다. 권리는 위 각 원천의 권리자에게 있다.
 """
     changes = f"""변경 고지 (CHANGES.txt) - GPLv3 5(a) 취지의 수정 사실 고지
 ========================================================
@@ -1128,10 +1129,91 @@ def license_files(raw: dict, questie_license: str, lock: dict, wago: dict) -> di
         out["Blizzard-WagoDB2.txt"] = blizzard_notice(wago)
     if wowsims_source(lock) and WS_LICENSE_COPY.is_file():           # 아이템 품질 일부가 wowsims 값이다(MIT 고지 동봉)
         out["wowsims-forever-MIT.txt"] = WS_LICENSE_COPY.read_text(encoding="utf-8")
+    for fname, src in other_license_copies(lock).items():           # [4] 이후 원천의 고지 사본(THIRD_PARTY.txt 가 가리킨다)
+        out[fname] = src.read_text(encoding="utf-8")
     return out
 
 
 WS_LICENSE_COPY = HERE / "licenses" / "wowsims-forever-MIT.txt"
+LEATRIX_NOTICE = HERE / "vendor" / "leatrix" / "NOTICE.txt"
+FDB_LICENSE_REPO = "foreverfraddons/forever-db"
+OPENMAP_REPO = "openmap-world/openmap"
+TRAINING_REPO = "fusionpit/WhatsTraining"
+
+
+def _lock_source(lock: dict, repo: str) -> dict | None:
+    return next((s for s in lock.get("sources", []) if s.get("repo") == repo), None)
+
+
+def other_license_copies(lock: dict) -> dict[str, Path]:
+    """THIRD_PARTY.txt 의 [4] 이후 원천 고지 사본(잠금에 원천이 있고 저장소에 사본이 있을 때만). 데이터·스키마와 무관한 고지 파일이다."""
+    lic = HERE / "licenses"
+    out: dict[str, Path] = {}
+    if lock.get("foreverdb"):
+        for p in sorted(lic.glob("ForeverDB-LICENSE-*.txt")):
+            out[p.name] = p
+    if _lock_source(lock, OPENMAP_REPO) and (lic / "OpenMap-MIT.txt").is_file():
+        out["OpenMap-MIT.txt"] = lic / "OpenMap-MIT.txt"
+    if _lock_source(lock, TRAINING_REPO) and (lic / "WhatsTraining-MIT.txt").is_file():
+        out["WhatsTraining-MIT.txt"] = lic / "WhatsTraining-MIT.txt"
+    if LEATRIX_NOTICE.is_file():
+        out["Leatrix-NOTICE.txt"] = LEATRIX_NOTICE
+    return out
+
+
+def other_sources_section(lock: dict) -> str:
+    """[1]~[3] 밖의 원천. 애드온 Data_*.lua 와 백엔드 local.sqlite(데이터 팩) 중 어디에 들어가는지 함께 적는다."""
+    parts: list[str] = []
+    n = 4
+    fdb = lock.get("foreverdb")
+    if fdb:
+        parts.append(
+            f"[{n}] forever-db (ForeverDB 병합 DB)  https://github.com/{fdb.get('repo', FDB_LICENSE_REPO)}\n"
+            f"    릴리스 {fdb.get('version', '')} (커밋 {fdb.get('commit', '')}), 자산 {fdb.get('asset', '')} sha256 {fdb.get('sha256', '')[:16]},"
+            f" 취득일 {fdb.get('acquired', '')}\n"
+            "    쓰는 값: 드롭 확률, 처치당 골드, 판매처와 관측 가격, 이동망, 비행 조련사(local.sqlite), 우리 DB 에 없던\n"
+            "    npc/object/item/quest 행(local.sqlite 와 이 애드온의 Data_*.lua).\n"
+            "    라이선스: 병합 데이터 전체가 GPL-3.0. 원천별 고지 사본: ForeverDB-LICENSE-DATA.txt, ForeverDB-LICENSE-AllTheThings.txt(MIT),\n"
+            "    ForeverDB-LICENSE-pfQuest.txt(MIT), ForeverDB-LICENSE-DropTables.txt(CC BY-SA 4.0, Drop Tables contributors,\n"
+            "    https://github.com/valcheffnet/DropTables). 원천 목록(QuestieDB, VMaNGOS, cMaNGOS 등)은 ForeverDB-LICENSE-DATA.txt.\n")
+        n += 1
+    om = _lock_source(lock, OPENMAP_REPO)
+    if om:
+        parts.append(
+            f"[{n}] OpenMap  https://github.com/{om['repo']}\n"
+            f"    커밋: {om['sha']} ({om.get('commit_date', '')}), 취득일 {om.get('acquired', '')}\n"
+            "    쓰는 값: 지역 레벨대, 던전 입구, 던전 보스 위치(local.sqlite 만).\n"
+            "    라이선스: MIT, Copyright (c) 2026 OpenMap contributors. Blizzard 아트로 만든 텍스처와 지도 아트는 라이선스\n"
+            "    범위 밖이며 쓰지 않는다(사본: OpenMap-MIT.txt).\n")
+        n += 1
+    tr = _lock_source(lock, TRAINING_REPO)
+    if tr:
+        parts.append(
+            f"[{n}] What's Training  https://github.com/{tr['repo']}\n"
+            f"    커밋: {tr['sha']} ({tr.get('commit_date', '')}), 취득일 {tr.get('acquired', '')}\n"
+            "    쓰는 값: 직업 교관 주문의 배우는 레벨·훈련 비용, 퀘스트로 배우는 직업 주문, 전문기술 숙련 단계와 제조법(local.sqlite 만).\n"
+            "    라이선스: MIT, Copyright (c) 2019 (사본: WhatsTraining-MIT.txt)\n")
+        n += 1
+    if LEATRIX_NOTICE.is_file():
+        parts.append(
+            f"[{n}] Leatrix Maps (작성자 Leatrix)  https://www.curseforge.com/wow/addons/leatrix-maps\n"
+            "    쓰는 값: 지역 레벨, 던전/레이드 입구, 영혼의 치유사, 포털, 이동 수단 지점의 값만(local.sqlite 만, 행 출처 leatrix@<버전>).\n"
+            "    코드, 주석, 번역, 그림은 없다.\n"
+            "    라이선스: All Rights Reserved(CurseForge 표기). 저작자 허락은 확인하지 못했다. 저작자나 권리자가 요청하면 제거한다.\n"
+            "    고지: Leatrix-NOTICE.txt\n")
+        n += 1
+    parts.append(
+        f"[{n}] 게임 클라이언트에서 확인한 한국어 이름(Blizzard 게임 데이터)\n"
+        "    쓰는 값(그 기록이 있는 빌드): 원천 표에 한국어가 비어 있던 NPC 이름과 퀘스트 제목 일부를 게임 클라이언트 화면에서 확인해 적은 기록\n"
+        "    (local.sqlite 와 이 애드온의 Data_*.lua). 값의 권리는 Blizzard Entertainment 에 있다.\n")
+    n += 1
+    parts.append(
+        f"[{n}] 교차 검증 기록과 저장소 위키 메모(local.sqlite 만)\n"
+        "    value_conflicts 표: 원천끼리 값이 다른 항목의 비교 기록. 빌드한 PC 에 갓존슨 통합 애드온이 설치돼 있으면\n"
+        "    그 ItemCatalogData(wago DB2 변환본, Blizzard 게임 데이터) 값 중 우리 값과 다른 것이 비교 값으로 남는다.\n"
+        "    갓존슨이 직접 쓴 안내와 좌표는 남기지 않는다.\n"
+        "    chains, forever_notes 표: 이 저장소 wiki/ 의 연퀘·포에버 차이 메모(GPL-3.0, 항목마다 출처 URL).\n")
+    return "\n".join(parts) + "\n"
 
 
 def wowsims_section(lock: dict) -> str:

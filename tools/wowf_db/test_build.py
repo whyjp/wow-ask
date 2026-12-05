@@ -424,5 +424,37 @@ class TestOutputs(unittest.TestCase):
         self.assertFalse((self.dev / "WowfAskData2" / "WowfAskData2.toc").exists())
 
 
+class TestCommittedThirdParty(unittest.TestCase):
+    """커밋된 데이터 고지(dev/WowfAskData/Licenses)가 잠금 파일의 원천을 모두 적고 고지 사본을 함께 두는지(데이터 없이 검사)."""
+
+    LIC = HERE.parent.parent / "dev" / "WowfAskData" / "Licenses"
+
+    def setUp(self):
+        self.lock = json.loads((HERE / "SOURCES.lock.json").read_text(encoding="utf-8"))
+        self.third = (self.LIC / "THIRD_PARTY.txt").read_text(encoding="utf-8")
+
+    def test_lists_every_locked_source(self):
+        for s in self.lock["sources"]:
+            self.assertIn(s["repo"], self.third, s["repo"])
+        if self.lock.get("foreverdb"):
+            self.assertIn(self.lock["foreverdb"]["version"], self.third)
+        self.assertIn(B.other_sources_section(self.lock), self.third)   # 생성기 문구와 같다(재생성 누락 검사)
+        self.assertNotIn("다른 원천은 쓰지 않는다", self.third)
+        self.assertIn("소유권이나 독점 권리를 주장하지 않는다", self.third)
+
+    def test_leatrix_and_client_names_are_listed(self):
+        if B.LEATRIX_NOTICE.is_file():
+            self.assertIn("Leatrix Maps", self.third)
+            self.assertIn("All Rights Reserved", self.third)
+        self.assertIn("게임 클라이언트에서 확인한 한국어 이름", self.third)
+
+    def test_notice_copies_are_bundled_byte_for_byte(self):
+        copies = B.other_license_copies(self.lock)
+        self.assertTrue(copies)
+        for name, src in copies.items():
+            self.assertEqual((self.LIC / name).read_text(encoding="utf-8"), src.read_text(encoding="utf-8"), name)
+            self.assertIn(name, self.third, name)
+
+
 if __name__ == "__main__":
     unittest.main()
