@@ -184,22 +184,22 @@ class Replay9JE2HETest(unittest.TestCase):
             e.svc.names.update({"g:221471": "야전 지휘관 팔란다르"})
             ents = {"g:221471": {"k": "g", "id": 221471, "n": "Field Captain Palandar"},
                     "g:777": {"k": "g", "id": 777, "n": "Nameless Guard"}}
-            lines = ["연작을 {g:221471}(한국어 이름 미확인)에게서 받습니다.", "{g:777}(한국어 이름 미확인)도 있습니다."]
+            lines = ["연퀘를 {g:221471}(한국어 이름 미확인)에게서 받습니다.", "{g:777}(한국어 이름 미확인)도 있습니다."]
             res = {"ok": True, "conf": "mid", "lines": list(lines), "entities": json.loads(json.dumps(ents)),
                    "report": {"title": "t", "headline": "h", "sections": [
                        {"heading": "받기", "items": ["{g:221471}(한국어 이름 미확인)에게서"]}]}}
             q = {**BASE_Q, "level": 28, "locale": "koKR", "meta": {}}
             out = e.svc._finalize(json.loads(json.dumps(res)), q, None, remote=False)
-            self.assertEqual(out["lines"], ["연작을 {g:221471}에게서 받습니다.", "{g:777}(한국어 이름 미확인)도 있습니다."])
+            self.assertEqual(out["lines"], ["연퀘를 {g:221471}에게서 받습니다.", "{g:777}(한국어 이름 미확인)도 있습니다."])
             self.assertEqual({r["id"]: r.get("ko") for r in out["refs"]}, {221471: "야전 지휘관 팔란다르", 777: None})
             self.assertEqual(out["report"]["sections"][0]["items"], ["{g:221471}에게서"])
             # 이름 사전에 없으면(ko 없음) 문구를 둔다
             e.svc.names = sv.NamesKo(None)
             out2 = e.svc._finalize(json.loads(json.dumps(res)), q, None, remote=False)
-            self.assertEqual(out2["lines"][0], "연작을 {g:221471}(한국어 이름 미확인)에게서 받습니다.")
+            self.assertEqual(out2["lines"][0], "연퀘를 {g:221471}(한국어 이름 미확인)에게서 받습니다.")
             # enUS 는 ko 를 싣지 않으므로 손대지 않는다
             en = e.svc._finalize(json.loads(json.dumps(res)), {**q, "locale": "enUS"}, None, remote=False)
-            self.assertEqual(en["lines"][0], "연작을 {g:221471}(한국어 이름 미확인)에게서 받습니다.")
+            self.assertEqual(en["lines"][0], "연퀘를 {g:221471}(한국어 이름 미확인)에게서 받습니다.")
         finally:
             e.close()
 
@@ -253,7 +253,7 @@ class Replay9JE2HETest(unittest.TestCase):
             def ask_fn(q, on_event=None, tier="deep", proc_holder=None, timeout=None, **_):
                 calls.append(1)
                 return {"ok": True, "tier": tier, "conf": "mid", "src": "fake",
-                        "lines": ["연작을 {g:221471}(한국어 이름 미확인)에게서 받습니다."],
+                        "lines": ["연퀘를 {g:221471}(한국어 이름 미확인)에게서 받습니다."],
                         "entities": {"g:221471": {"k": "g", "id": 221471, "n": "Field Captain Palandar"}}}
             e.svc.ask_fn = ask_fn
             e.svc.names = sv.NamesKo(None)
@@ -270,7 +270,7 @@ class Replay9JE2HETest(unittest.TestCase):
             self.assertEqual(len(calls), 1)                              # 캐시 적중
             txt = read_slot(e.store.root, 24)
             self.assertIn("cached = true", txt)
-            self.assertIn("연작을 {g:221471}에게서 받습니다.", txt)
+            self.assertIn("연퀘를 {g:221471}에게서 받습니다.", txt)
             self.assertNotIn("미확인", txt)
         finally:
             e.close()

@@ -717,7 +717,7 @@ def extract_claims(lines, entity_lexicon: Lexicon, ctx: dict | None = None) -> l
                         cl.append(Claim("coord", span=t.group(0), value=(float(mm.group(1)), float(mm.group(2))), **base))
             used_nums = set()
             for m in _COUNT.finditer(sent):
-                if m.group(2) == "단계" and not re.search(r"\d+\s*단계\s*(?:로|짜리|입니다|이며|체인)", sent[m.start():m.end() + 6]):
+                if m.group(2) == "단계" and not re.search(r"\d+\s*단계\s*(?:로|짜리|입니다|이며|체인|연퀘)", sent[m.start():m.end() + 6]):
                     continue
                 cl.append(Claim("count", span=m.group(0).strip(), value=int(m.group(1)),
                                 extra={"unit": m.group(2), "qual": m.group(3) or ""}, **base))
