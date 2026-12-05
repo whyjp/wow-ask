@@ -75,7 +75,7 @@ except ImportError:  # pragma: no cover
         return []
 
 REPO = HERE.parent.parent
-INFO_PATH_MAX = 400   # 슬롯 레코드의 ipath/dbpath 길이 상한(애드온 설치 탭의 입력칸 한도와 같다, docs/11 41절)
+INFO_PATH_MAX = 400   # 슬롯 레코드의 ipath/dbpath 길이 상한(UTF-8 바이트, 애드온 cleanPath 의 string.len 과 같은 단위, docs/11 41절)
 DEFAULT_GAME_ROOT = r"C:\World of Warcraft\_forever_"
 MARKER = "WFA|1|"
 KINDS = ("HELLO", "Q", "GIVEUP", "PUMP", "RESET", "NAMES", "STATE", "RPC", "THREAD", "CP", "QT", "QS", "PERSONA")   # CP/QT/QS: 계약 27
@@ -1990,8 +1990,13 @@ class AskService:
         out = dict(record)
         for k in ("ipath", "dbpath"):
             v = ip.get(k)
-            if isinstance(v, str) and 0 < len(v) <= INFO_PATH_MAX:
-                out[k] = v
+            if isinstance(v, str) and v:
+                try:
+                    n = len(v.encode("utf-8"))
+                except UnicodeEncodeError:   # 짝 없는 surrogate 같은 경로: 슬롯 쓰기 전체를 깨뜨리지 않게 그 필드만 뺀다
+                    continue
+                if n <= INFO_PATH_MAX:
+                    out[k] = v
         return out
 
     def _persona_echo(self, record: dict) -> dict:

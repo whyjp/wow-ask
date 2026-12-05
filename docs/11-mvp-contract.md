@@ -1553,17 +1553,23 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 
 ### 41.3 설치 탭 (`UI/GuideTab.lua`, 안내 `Core/Info.lua` 의 `A.GUIDE_STEPS`)
 
-- 구성: 맨 위에 서비스 연결 상태 3칸(연결 상태, 설치 경로, DB 경로), 이어서 설치 단계 11칸. 한 번에 4칸을 보이고 마우스 휠(한 칸씩)이나 이전/다음 버튼(한 쪽씩)으로 넘긴다(라이선스 탭과 같은 방식). 설치 자동화는 없다: 글과 복사용 명령(읽기 전용 입력칸)만 보인다.
+- 구성: 맨 위에 서비스 연결 상태 3칸(연결 상태, 설치 경로, DB 경로), 이어서 설치 단계 17칸(총 20칸). 한 번에 4칸(칸 높이 86, 설명은 최대 3줄)을 보이고 마우스 휠(한 칸씩)이나 이전/다음 버튼(한 쪽씩)으로 넘긴다(라이선스 탭과 같은 방식). 설치 자동화는 없다: 글과 복사용 명령(읽기 전용 입력칸)만 보인다.
 - 연결 상태와 경로를 이 탭 맨 위에 둔 이유: 서비스를 설치하고 실행하는 사람이 가장 먼저 보는 곳이고, 정보 탭은 서비스와 무관한 소개만 둔다.
 - 단계 표(근거, 확정 구분):
 
 | 단계 | 상태 | 명령 | 근거 |
 |---|---|---|---|
-| 1. uv 설치 | 지금 가능 | `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 \| iex"` | uv 공식 설치 문서(docs.astral.sh/uv/getting-started/installation/)에서 확인한 원문 |
+| 1. uv 설치(선택: 준비 중인 `uv tool install` 방식에 쓰이고 지금 방식에서는 건너뛰어도 된다고 카드에 적는다) | 지금 가능 | `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 \| iex"` | uv 공식 설치 문서(docs.astral.sh/uv/getting-started/installation/)에서 확인한 원문 |
 | 1. uv 설치(winget) | 지금 가능 | `winget install --id=astral-sh.uv  -e` | 같은 문서(공백 두 칸 포함 원문) |
 | 2. claude 설치 | 지금 가능 | `irm https://claude.ai/install.ps1 \| iex` | Claude Code 공식 설치 문서(code.claude.com/docs/en/setup) Windows PowerShell 원문 |
 | 2. claude 구독 로그인 | 지금 가능 | `claude` | 같은 문서 Authenticate 절: `claude` 를 실행하고 브라우저 안내를 따른다 |
-| 3-1~3-3, 4. 슬롯, DB, 애드온 연결, 서비스 실행 | 지금 가능 | README.md 의 설치와 실행 명령 그대로 | `README.md`, `tools/wowf_ask/install.ps1` |
+| 3-0. Python 3.10 이상 설치 | 지금 가능 | 설치 페이지 `https://www.python.org/downloads/` (Python 공식 문서의 winget 명령은 Python 본체가 아니라 설치 관리자를 설치하므로 명령으로 쓰지 않았다) | `pyproject.toml` `requires-python = ">=3.10"`, README(3.13에서 확인), docs.python.org/3/using/windows.html |
+| 3-0. GitHub CLI(gh) 설치 | 지금 가능 | `winget install --id GitHub.cli --source winget` | gh 공식 문서 `docs/install_windows.md`(WinGet) |
+| 3-0. gh 로그인 | 지금 가능 | `gh auth login` | gh 공식 매뉴얼(cli.github.com/manual/gh_auth_login) |
+| 저장소 받기 | 준비 중 | 없음(공개 URL 미정) | 저장소에 git remote 가 없다 |
+| 3-1~3-3, 4. 슬롯, DB, 애드온 연결, 서비스 실행 | 지금 가능 | README.md 의 설치와 실행 명령 그대로. 연결 카드에 `-GameRoot <경로>`(게임 폴더가 기본이 아닐 때) 안내 | `README.md`, `tools/wowf_ask/install.ps1`(AddOns 연결 258개 = 애드온 1 + 데이터 1 + 슬롯 256) |
+| 제거 1. 연결 끊기 | 지금 가능 | `powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1` (`-GameRoot` 인자, 게임 종료 필수, `cmd /c rmdir` 로 연결만 제거하고 저장소 원본은 지우지 않음, repo 밖을 가리키는 연결은 건너뜀) | `tools/wowf_ask/uninstall.ps1` 를 읽어 확인 |
+| 제거 2. 폴더와 DB 파일 지우기 | 지금 가능 | 명령 없음(설치 탭의 설치 경로 폴더, DB 경로 파일을 지운다. 연결을 먼저 끊는다) | 설치 경로 칸 안내 |
 | uv tool install 로 서비스 설치 | 준비 중 | 없음(패키지와 명령 미정) | `docs/33` R2 패키징 |
 | wask 명령으로 실행 | 준비 중 | 없음(`wask` 는 가칭) | `docs/33` R4 설치 명령, R6 FE 창 |
 | 바탕화면 바로가기(권장) | 준비 중 | 없음 | 바로가기 설치까지 `wask install` 이 맡을 예정(`docs/33` R4) |
@@ -1575,7 +1581,7 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 ### 41.4 서비스 연결 판정 (새 신호 없음)
 
 - 이미 있는 신호만 쓴다. 연결됨 = 이 세션에서 서비스가 쓴 응답 레코드를 한 번이라도 읽었다: 이 질의의 슬롯 레코드(하트비트, 진행, 답, 오류, 계약 25.3)를 읽었거나, 제목 수집 확인(CP, 27절)의 응답 레코드를 읽었다(`A.NoteService`). 연결 안 됨 = 질의가 무활동 한도(25초, 25.4)로 끝났다. 확인 중 = 아직 위 두 사건이 없다. 더 나중 사건이 이긴다(`A.ServiceConn()`).
-- 애드온에는 서비스가 살아 있는지 묻는 전용 신호가 없다(슬롯은 애드온이 읽을 때만 전달된다). 그래서 질문을 하기 전에는 `확인 중` 이고, 수집 설정이 켜져 있으면 HELLO 12초 뒤 CP 응답으로 질문 없이도 `연결됨` 이 된다. 수집 설정이 꺼져 있거나 서비스를 `--no-collect` 로 띄우면 CP 응답이 없으므로 첫 질문까지 `확인 중` 이다. 마지막 응답 뒤 서비스를 끈 경우는 다음 질문이 응답 없이 끝날 때까지 `연결됨`(마지막 확인 시각을 함께 표시)으로 남는다.
+- 애드온에는 서비스가 살아 있는지 묻는 전용 신호가 없다(슬롯은 애드온이 읽을 때만 전달된다). 그래서 질문을 하기 전에는 `확인 중` 이고, 수집 설정이 켜져 있으면 HELLO 12초 뒤 CP 응답으로 질문 없이도 `연결됨` 이 된다. 수집 설정이 꺼져 있거나 서비스를 `--no-collect` 로 띄우면 CP 응답이 없으므로 첫 질문까지 `확인 중` 이다. 마지막 응답 뒤 서비스를 끈 경우는 다음 질문이 응답 없이 끝날 때까지 `연결됨`(보조 문구로 `마지막 응답: N분 전` 을 함께 표시, 사실만 적는다)으로 남는다.
 
 ### 41.5 슬롯 필드 `ipath`, `dbpath` (서비스 -> 애드온, 선택)
 
@@ -1584,9 +1590,10 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 | `ipath` | 서비스 코드가 있는 폴더(`Path(--repo).resolve()`). 제거할 때 지울 폴더 안내용 | `status` 가 `ok`, `error`, `idle`, `collect` 인 레코드 |
 | `dbpath` | 서비스가 연 `local.sqlite` 의 `resolve()` 경로. 로컬 DB 를 열지 못했거나 `--no-local` 이면 필드 없음 | 위와 같음 |
 
-- 서비스: `AskService(info_paths={"ipath", "dbpath"})`(기본 None = 싣지 않음), `slots.decorate` 가 `write_window` 의 쓰기 직전에 한 번 적용한다(`pn`/`ps` 와 같은 방식). 값이 문자열이 아니거나 400자(`INFO_PATH_MAX`)를 넘으면 그 필드는 싣지 않는다(잘라서 틀린 경로를 보이지 않는다). 레코드 크기는 `fit_record` 의 24KB 상한 안(두 경로 합쳐 수백 바이트)이고 상한을 넘을 때 줄이는 필드(`refs`, `lines` 등)는 바뀌지 않는다.
-- 애드온: 구버전 서비스에는 필드가 없고(연결됨 + `서비스를 갱신하면 표시됩니다.`), 구버전 애드온은 모르는 키를 무시한다(슬롯 `Data.lua` 는 Lua 표라 추가 키가 해가 없다). 값은 문자열이고 1~400자이며 제어문자가 없을 때만 받는다. `A.state.svc` 에만 두고 SavedVariables(`WowfAskDB`)에는 저장하지 않는다. 경로를 알면 읽기 전용 복사용 입력칸(최대 400자)에 보이고, 연결 안 됨이면 `서비스 연결 후 표시됩니다.` 로 숨긴다.
-- **개인정보**: 경로에 Windows 사용자 이름이 들어갈 수 있다. 이 값은 서비스가 쓰는 슬롯 파일(`dev/WowfAskSlots/`, 저장소 밖 게임 폴더에서 읽힌다)과 게임 UI 에만 있고 이 PC 밖으로 나가지 않는다: 모델 입력(`claude -p` 질의, 도구 입력), 서비스 로그, `/api/state` 와 다른 대시보드 API, `queries.jsonl`, 비용 기록, 저장소 파일에는 들어가지 않는다(`tools/wowf_ask/test_info_paths.py` 가 상태 API, 로그, 비용, 질의 기록, 모델 입력에 합성 경로가 없음과 소스(`dashboard_server`, `qhistory`, `claude_runner`, `local_mcp`, `rpc_bridge`, `memory`, `retention`)가 이 필드를 읽지 않음을 확인한다). 시험은 합성 경로(`C:/fake/wask`)만 쓴다. 스크린샷이나 로그를 공유할 때는 설치 탭 경로 칸이 보이지 않게 한다.
+- 서비스: `AskService(info_paths={"ipath", "dbpath"})`(기본 None = 싣지 않음), `slots.decorate` 가 `write_window` 의 쓰기 직전에 한 번 적용한다(`pn`/`ps` 와 같은 방식). 값이 문자열이 아니거나 UTF-8 400바이트(`INFO_PATH_MAX`, 애드온 `cleanPath` 의 `string.len` 과 같은 단위, 한글 경로는 글자당 3바이트)를 넘거나 짝 없는 surrogate 처럼 UTF-8 로 인코딩되지 않으면 그 필드만 싣지 않는다(잘라서 틀린 경로를 보이지 않고, 슬롯 쓰기 전체가 예외로 깨지지 않는다). 레코드 크기는 `fit_record` 의 24KB 상한 안(두 경로 합쳐 수백 바이트)이고 상한을 넘을 때 줄이는 필드(`refs`, `lines` 등)는 바뀌지 않는다.
+- 애드온: 구버전 서비스에는 필드가 없고(연결됨 + `서비스를 갱신하면 표시됩니다.`), 구버전 애드온은 모르는 키를 무시한다(슬롯 `Data.lua` 는 Lua 표라 추가 키가 해가 없다). 값은 문자열이고 1~400바이트이며 제어문자가 없을 때만 받는다. `A.state.svc` 에만 두고 SavedVariables(`WowfAskDB`)에는 저장하지 않는다. 경로를 알면 읽기 전용 복사용 입력칸(최대 400자)에 보이고, 연결 안 됨이면 `서비스 연결 후 표시됩니다.` 로 숨긴다.
+- **개인정보**: 경로에 Windows 사용자 이름이 들어갈 수 있다. 이 값은 서비스가 쓰는 슬롯 파일(`dev/WowfAskSlots/`, 저장소 밖 게임 폴더에서 읽힌다)과 게임 UI 에만 있고 이 PC 밖으로 나가지 않는다: 모델 입력(`claude -p` 질의, 도구 입력), 서비스 로그, `/api/state` 와 다른 대시보드 API, `queries.jsonl`, 비용 기록, 저장소 파일에는 들어가지 않는다(`tools/wowf_ask/test_info_paths.py` 가 상태 API, 로그, 비용, 질의 기록, 모델 입력에 합성 경로가 없음과 소스(`dashboard_server`, `qhistory`, `claude_runner`, `local_mcp`, `rpc_bridge`, `memory`, `retention`)가 이 필드를 읽지 않음을 확인한다). 시험은 합성 경로(`C:/fake/wask`)만 쓴다. 설치 탭의 두 경로 칸 설명에 `경로에 Windows 사용자 이름이 들어갈 수 있으니 스크린샷을 공유할 때 가리세요` 를 적는다. `[관찰]` 슬롯 데이터는 전역 표 `WowfAskSlotData` 에 대입되는 `Data.lua` 이므로(`tools/wowf_ask/slots.py` 의 `render_data`) 같은 클라이언트에서 로드된 다른 애드온도 이 표를 읽을 수 있다. 그래서 경로는 사용자 PC 안의 다른 애드온에게 보일 수 있는 값이고, 이 문서가 말하는 `PC 밖으로 나가지 않는다` 는 외부 서비스로 나가지 않는다는 뜻이다. 서비스는 이 전역을 쓰는 애드온이 이 PC 의 설치 정보를 읽을 수 있다는 사실을 사용자에게 숨기지 않는다.
+- **`ipath` 의 의미는 패키징(`docs/33` R2)을 구현할 때 다시 정한다**: 지금은 저장소 폴더 하나(코드와 `data/` 가 같은 곳)지만, uv 설치 뒤에는 코드 폴더와 사용자 데이터 폴더(`%LOCALAPPDATA%`)가 달라질 수 있어 `제거할 때 지울 폴더` 가 하나가 아닐 수 있다.
 
 ### 41.6 시험
 

@@ -7906,23 +7906,25 @@ def sc_info_guide():
     steps = lua_list(a.GUIDE_STEPS)
     cards = lua_list(a.GuideCards())
     m.slash("설정 설치")
-    check("info_guide: 설치 탭 카드 = 상태 3칸 + 단계 %d칸, 한 번에 4칸, 첫 쪽 위치 1-4 / %d" % (len(steps), len(steps) + 3),
+    check("info_guide: 설치 탭 카드 = 상태 3칸 + 단계 %d칸(총 20칸), 한 번에 4칸, 첫 쪽 위치 1-4 / %d" % (len(steps), len(steps) + 3),
           len(cards) == len(steps) + 3 and len(lua_list(u.guideRows)) == 4 and text(u.guidePos) == f"1-4 / {len(steps) + 3}" and u.guidePrev._enabled is False and u.guideNext._enabled is not False, text(u.guidePos))
     g1 = guide_rows(u)
     check("info_guide: 맨 위 세 칸은 서비스 연결 상태, 설치 경로, DB 경로(연결 전: 확인 중, 경로는 '서비스 연결 후 표시됩니다', 입력칸 없음)",
           [x[0] for x in g1[:3]] == ["서비스 연결 상태", "설치 경로", "DB 경로"] and g1[0][1] == "확인 중" and g1[1][2] == "서비스 연결 후 표시됩니다." and g1[2][2] == "서비스 연결 후 표시됩니다."
           and not g1[1][3] and not g1[2][3], str(g1[:3]))
     seen = list(g1)
-    for _ in range(4):
+    for _ in range(5):
         u.guideNext.Click(u.guideNext)
         seen += [x for x in guide_rows(u) if x not in seen]
     check("info_guide: 다음 버튼으로 끝까지 가면 모든 카드가 순서대로 나오고 끝에서 다음 버튼 꺼짐", [x[0] for x in seen] == [U(c.title) for c in cards] and u.guideNext._enabled is False and text(u.guidePos).endswith(f"/ {len(cards)}"), str([x[0] for x in seen]))
     by_title = {x[0]: x for x in seen}
     soon = [s for s in steps if U(s.state) == "soon"]
-    now = [s for s in steps if U(s.state) == "now"]
-    check("info_guide: 준비 중 단계는 태그 '준비 중'이고 명령 입력칸이 없고, 지금 가능한 단계는 태그 '지금 가능'이고 명령 입력칸이 있다",
-          len(soon) == 3 and all(by_title[U(s.title)][1] == "준비 중" and not by_title[U(s.title)][3] and s.cmd is None for s in soon)
-          and len(now) == 8 and all(by_title[U(s.title)][1] == "지금 가능" and by_title[U(s.title)][3] and by_title[U(s.title)][4] == U(s.cmd) for s in now), str([(x[0], x[1], x[3]) for x in seen]))
+    now = [s for s in steps if U(s.state) == "now" and s.cmd is not None]
+    now_text = [s for s in steps if U(s.state) == "now" and s.cmd is None]
+    check("info_guide: 준비 중 단계 4개(저장소 받기, uv tool install, wask, 바탕화면 바로가기)는 태그 '준비 중'이고 명령 입력칸이 없고, 지금 가능한 단계는 태그 '지금 가능'이고 명령 입력칸이 있다(폴더 지우기만 글)",
+          [U(s.id) for s in soon] == ["repo", "uv-tool", "wask", "shortcut"] and all(by_title[U(s.title)][1] == "준비 중" and not by_title[U(s.title)][3] and s.cmd is None for s in soon)
+          and [U(s.id) for s in now_text] == ["remove"] and by_title[U(now_text[0].title)][1] == "지금 가능" and not by_title[U(now_text[0].title)][3]
+          and len(now) == 12 and all(by_title[U(s.title)][1] == "지금 가능" and by_title[U(s.title)][3] and by_title[U(s.title)][4] == U(s.cmd) for s in now), str([(x[0], x[1], x[3]) for x in seen]))
     cmds = {U(s.id): U(s.cmd) for s in now}
     check("info_guide: uv 설치 명령은 uv 공식 문서(docs.astral.sh/uv/getting-started/installation)의 원문, winget 대안도 원문(공백 두 칸 포함)",
           cmds["uv"] == 'powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"' and cmds["uv-winget"] == "winget install --id=astral-sh.uv  -e", str((cmds["uv"], cmds["uv-winget"])))
@@ -7933,6 +7935,21 @@ def sc_info_guide():
           and run_cmd.startswith("python -X utf8 tools\\wowf_ask\\service.py --game-root") and not any(("uv tool" in c or re.search(r"\bwask\b", c)) for c in cmds.values()), str(cmds))
     readme = open(os.path.join(REPO_ROOT, "README.md"), encoding="utf-8").read()
     check("info_guide: 지금 되는 명령은 README.md 에 같은 문장으로 있다", all(c.replace("\\\\", "\\") in readme for c in (cmds["slots"], cmds["db"])) and "tools\\wowf_ask\\install.ps1" in readme and "tools\\wowf_ask\\service.py --game-root" in readme)
+    # 제거 안내, uv 문구, 빠진 단계(Python, gh, -GameRoot)
+    un = cmds["uninstall"]
+    ins_ps = open(os.path.join(REPO_ROOT, "tools", "wowf_ask", "install.ps1"), encoding="utf-8").read()
+    unins_ps = open(os.path.join(REPO_ROOT, "tools", "wowf_ask", "uninstall.ps1"), encoding="utf-8").read()
+    t_un, t_link, t_rm = by_title["제거 1. 연결 끊기 (게임을 끈 상태)"], by_title["3-3. 애드온 연결 (게임을 끈 상태)"], by_title["제거 2. 폴더와 DB 파일 지우기"]
+    check("info_guide: 제거 1 = uninstall.ps1(실존, GameRoot 인자 있음), 연결 개수 258 = install.ps1 의 1 + 1 + 1..256, 제거 2 = 설치 경로 폴더와 DB 파일 지우기 안내",
+          un == "powershell -ExecutionPolicy Bypass -File tools\\wowf_ask\\uninstall.ps1" and "[string]$GameRoot" in unins_ps and "[string]$GameRoot" in ins_ps
+          and "1..256" in ins_ps and "'WowfAsk'" in ins_ps and "'WowfAskData'" in ins_ps and "258" in t_un[2] and "258" in t_link[2]
+          and "-GameRoot" in t_un[2] and "-GameRoot" in t_link[2] and "설치 경로" in t_rm[2] and "DB 경로" in t_rm[2], str(un))
+    t_uv = by_title["1. uv 설치 (선택, Windows PowerShell)"]
+    check("info_guide: uv 카드는 선택이고 '준비 중인 uv tool install 방식에 쓰입니다. 지금 방식에서는 건너뛰어도 됩니다.'", "선택" in t_uv[0] and "건너뛰어도 됩니다" in t_uv[2] and "uv tool install 방식에 쓰입니다" in t_uv[2])
+    check("info_guide: 빠진 단계 보충 = Python 3.10 이상(pyproject requires-python 과 같은 값, 설치 페이지 python.org), gh 설치(공식 문서 winget 명령)와 gh auth login, 저장소 받기는 준비 중",
+          "3.10" in by_title["3-0. Python 3.10 이상 설치 (지금 방식에 필요)"][2] and 'requires-python = ">=3.10"' in open(os.path.join(REPO_ROOT, "pyproject.toml"), encoding="utf-8").read()
+          and cmds["python"] == "https://www.python.org/downloads/" and cmds["gh"] == "winget install --id GitHub.cli --source winget" and cmds["gh-login"] == "gh auth login"
+          and by_title["저장소 받기"][1] == "준비 중", str((cmds["python"], cmds["gh"])))
     sc = by_title["바탕화면 바로가기 (권장)"]
     check("info_guide: 바탕화면 바로가기는 권장 문구와 '준비 중'(바로가기 설치는 wask install 이 맡을 예정)", sc[1] == "준비 중" and "바탕화면" in sc[2] and "wask install" in sc[2], str(sc))
     # 글자 폭: 제목은 한 줄, 설명은 두 줄 이내(mock 근사)
@@ -7974,7 +7991,8 @@ def sc_info_guide():
     pe = ebs[1].edit
     pe.SetText(pe, L("고쳐 봄"))
     check("info_guide: 서비스 레코드를 읽으면 '연결됨', 설치 경로와 DB 경로가 읽기 전용 복사용 입력칸에 보인다(제거할 때 지울 곳 안내)",
-          gc[0][1] == "연결됨" and gc[1][3] and gc[1][4] == FAKE_INSTALL and gc[2][3] and gc[2][4] == FAKE_DB and "제거할 때 지울" in gc[1][2] and "제거할 때 지울" in gc[2][2] and U(pe._text) == FAKE_INSTALL and pe._max == 400, str(gc[:3]))
+          gc[0][1] == "연결됨" and gc[1][3] and gc[1][4] == FAKE_INSTALL and gc[2][3] and gc[2][4] == FAKE_DB and "제거할 때 지울" in gc[1][2] and "제거할 때 지울" in gc[2][2] and "uninstall.ps1" in gc[1][2] and "258개" in gc[1][2]
+          and "스크린샷" in gc[1][2] and "Windows 사용자 이름" in gc[1][2] and "스크린샷" in gc[2][2] and "마지막 응답" in gc[0][2] and "마지막 확인" not in gc[0][2] and U(pe._text) == FAKE_INSTALL and pe._max == 400, str(gc[:3]))
     check("info_guide: 경로는 SavedVariables(WowfAskDB)에 저장되지 않는다(메모리에만)", "fake/wask" not in json.dumps(mc.to_py(mc.g.WowfAskDB), ensure_ascii=False, default=str) and "fake/wask" not in sv_source(mc))
     mc.lua.execute(L("WowfAsk.state.svc = nil; WowfAsk.state.svcFail = nil; WowfAsk.NoteService({ status = 'ok', qid = 'y' })"))
     uc.refreshGuideTab()
@@ -8013,6 +8031,18 @@ def sc_info_guide():
     uq.refreshGuideTab()
     check("info_guide: 다시 응답이 오면 '연결됨'으로 돌아온다(가장 최근 사건이 이긴다)", guide_rows(uq)[0][1] == "연결됨")
     # 설치 탭이 열린 채 상태가 바뀌면 저절로 다시 그려진다(새로고침 호출 없이)
+    mq.lua.execute(L("WowfAsk.state.svc = nil; WowfAsk.state.svcFail = nil"))
+    uq.refreshGuideTab()
+    mq.lua.execute(L("WowfAsk.state.svc = nil; WowfAsk.state.svcFail = nil; WowfAsk.NoteService({ status = 'busy', qid = 'h', hb = 1 })"))
+    uq.refreshGuideTab()
+    mq.lua.execute(L("REFRESH_N = 0; local orig = WowfAsk.RefreshGuide; WowfAsk.RefreshGuide = function() REFRESH_N = REFRESH_N + 1; return orig() end"))
+    mq.lua.execute(L("WowfAsk.NoteService({ status = 'busy', qid = 'h', hb = 2 })"))
+    n_same = int(mq.g.REFRESH_N)
+    mq.lua.execute(L("WowfAsk.NoteService({ status = 'ok', qid = 'h', ipath = '%s', dbpath = '%s' })" % (FAKE_INSTALL, FAKE_DB)))
+    n_path = int(mq.g.REFRESH_N)
+    mq.lua.execute(L("WowfAsk.NoteService({ status = 'ok', qid = 'h', ipath = '%s', dbpath = '%s' })" % (FAKE_INSTALL, FAKE_DB)))
+    check("info_guide: 경로 없는 하트비트로 연결된 뒤 경로가 든 레코드가 오면 다시 그린다(old 가 S.svc 자체인 별칭 결함 회귀), 같은 값이 반복되면 다시 그리지 않는다",
+          n_same == 0 and n_path == 1 and int(mq.g.REFRESH_N) == 1 and guide_rows(uq)[1][4] == FAKE_INSTALL, str((n_same, n_path, int(mq.g.REFRESH_N))))
     mq.lua.execute(L("WowfAsk.state.svc = nil; WowfAsk.state.svcFail = nil"))
     uq.refreshGuideTab()
     mq.lua.execute(L("WowfAsk.NoteService({ status = 'ok', qid = 'k', ipath = '%s' })" % FAKE_INSTALL))

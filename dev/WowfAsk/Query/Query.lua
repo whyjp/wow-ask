@@ -137,12 +137,13 @@ local function guideRefresh() if type(A.RefreshGuide) == "function" then pcall(A
 function A.NoteService(rec)
   if type(rec) ~= "table" then return end
   local was, old = A.ServiceConn()
+  local oldIp = old and old.ipath   -- old 는 S.svc 자체라 갱신 전에 값을 복사해 둔다
   local svc = S.svc or {}
   svc.at = A.Epoch()
   local ip = cleanPath(rec.ipath)
   if ip then svc.ipath, svc.dbpath = ip, cleanPath(rec.dbpath) end
   S.svc = svc
-  if was ~= "connected" or (old and old.ipath) ~= svc.ipath then guideRefresh() end
+  if was ~= "connected" or oldIp ~= svc.ipath then guideRefresh() end
 end
 
 local function noteNoResponse()

@@ -11,7 +11,7 @@ local FONT, FONT_SMALL, C = K.FONT, K.FONT_SMALL, K.C
 
 local PW = 540
 local ROW_W = PW - 24
-local GUIDE_ROWS, ROW_PITCH, ROW_H = 4, 76, 74
+local GUIDE_ROWS, ROW_PITCH, ROW_H = 4, 88, 86   -- 설명은 최대 3줄
 local LIST_Y = 8
 local FOOT_H = 36
 local GUIDE_H = LIST_Y + GUIDE_ROWS * ROW_PITCH + 4        -- 닫기 줄 제외한 내용 높이
@@ -26,7 +26,7 @@ function A.GuideCards()
   if type(A.ServiceConn) == "function" then st, info = A.ServiceConn() end
   local cards = {}
   local conn = {
-    connected = { "연결됨", "ok", "서비스가 응답했습니다(마지막 확인 " .. ago(info and info.at) .. ")." },
+    connected = { "연결됨", "ok", "서비스 응답을 받았습니다. 마지막 응답: " .. ago(info and info.at) .. "." },
     down = { "연결 안 됨", "warn", "서비스가 응답하지 않았습니다. 서비스를 켜고 질문을 한 번 해 보세요." },
     checking = { "확인 중", "dim", "서비스를 켜 두고 질문을 한 번 하면 표시됩니다." },
   }
@@ -34,9 +34,9 @@ function A.GuideCards()
   cards[#cards + 1] = { title = "서비스 연결 상태", tag = c[1], tagKind = c[2], desc = c[3] }
   local ip, dp = info and info.ipath, info and info.dbpath
   local noPath = (st == "connected") and "서비스를 갱신하면 표시됩니다." or "서비스 연결 후 표시됩니다."
-  cards[#cards + 1] = { title = "설치 경로", tagKind = "dim", desc = ip and "제거할 때 지울 폴더입니다. (서비스 코드가 있는 곳)" or noPath, cmd = ip }
+  cards[#cards + 1] = { title = "설치 경로", tagKind = "dim", desc = ip and "제거할 때 지울 폴더입니다. 폴더만 지우면 게임 AddOns 에 끊긴 연결 258개가 남으니 먼저 제거 안내의 uninstall.ps1 을 실행하세요. 경로에 Windows 사용자 이름이 들어갈 수 있으니 스크린샷을 공유할 때 가리세요." or noPath, cmd = ip }
   local dbNone = ip and "서비스가 연 로컬 DB 가 없습니다." or noPath
-  cards[#cards + 1] = { title = "DB 경로", tagKind = "dim", desc = dp and "제거할 때 지울 파일입니다. (서비스가 연 local.sqlite)" or dbNone, cmd = dp }
+  cards[#cards + 1] = { title = "DB 경로", tagKind = "dim", desc = dp and "제거할 때 지울 파일입니다(서비스가 연 local.sqlite). 경로에 Windows 사용자 이름이 들어갈 수 있으니 스크린샷을 공유할 때 가리세요." or dbNone, cmd = dp }
   for _, s in ipairs(A.GUIDE_STEPS or {}) do
     cards[#cards + 1] = { title = s.title, tag = (s.state == "soon") and "준비 중" or "지금 가능", tagKind = (s.state == "soon") and "warn" or "ok", desc = s.desc, cmd = s.cmd }
   end
@@ -76,12 +76,12 @@ function U.buildGuideTab(body)
     call(r.tag, "SetJustifyH", "RIGHT")
     call(r.tag, "SetWordWrap", false)
     r.desc = makeText(row, FONT_SMALL, "dim")
-    call(r.desc, "SetPoint", "TOPLEFT", row, "TOPLEFT", 8, -23)
+    call(r.desc, "SetPoint", "TOPLEFT", row, "TOPLEFT", 8, -22)
     call(r.desc, "SetWidth", ROW_W - 16)
     call(r.desc, "SetWordWrap", true)
     r.edit = makeFrame("EditBox", nil, row, { "InputBoxTemplate", "BackdropTemplate" })
     call(r.edit, "SetSize", EDIT_W, 18)
-    call(r.edit, "SetPoint", "TOPLEFT", row, "TOPLEFT", EDIT_X, -52)
+    call(r.edit, "SetPoint", "TOPLEFT", row, "TOPLEFT", EDIT_X, -64)
     K.lockEdit(r.edit, PATH_MAX)
     U.guideRows[i] = r
   end

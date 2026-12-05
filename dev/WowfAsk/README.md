@@ -115,13 +115,14 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 ## v13.16 설정 > 정보, 설치 탭 (계약 41절) — 새 파일 `Core/Info.lua`, `UI/InfoTab.lua`, `UI/GuideTab.lua`
 - 설정 창 여섯째, 일곱째 탭(탭 7개). 열기: 탭 버튼, `/wask 설정 정보`, `/wask 설정 설치`(별칭 `info`, `install`, `guide`, `가이드`). 탭 버튼은 폭 70, 간격 4(12 + 7 x 70 + 6 x 4 = 526 <= 540 - 12)로 한 줄에 들어간다.
 - **정보 탭**: 이름, 버전(`A.VERSION`), 개발자 이메일, GitHub 저장소, CurseForge. 값은 `Core/Info.lua` 의 `A.INFO` 한곳이다. 이메일과 주소는 읽기 전용 복사용 입력칸(눌러서 Ctrl+C, `UI/Kit.lua` 의 `K.lockEdit`/`K.setLocked`)이고, 주소가 http 로 시작하지 않으면 `준비 중` 글자만 보인다. 저장소 주소와 CurseForge 경로는 아직 없다(`repoUrl`, `curseUrl` 이 빈 값. 정해지면 그 한 줄만 바꾼다).
-- **설치 탭**: 맨 위에 서비스 연결 상태 3칸(연결 상태, 설치 경로, DB 경로), 아래에 uv 설치 안내 카드(한 번에 4칸, 휠과 이전/다음). 자동 설치는 없고 글과 복사용 명령만 있다. 연결 상태는 새 신호 없이 질문과 제목 수집 확인(CP)에서 서비스 레코드를 읽었는지로 판정한다(`A.ServiceConn()`). 경로는 서비스가 슬롯 레코드(`ok`, `error`, `idle`, `collect`)에 실어 보내는 선택 필드 `ipath`, `dbpath` 이고 메모리에만 두며 저장하지 않는다. 경로 필드가 없는 구버전 서비스에는 `서비스를 갱신하면 표시됩니다.` 로 안내한다. 경로는 이 PC 밖으로 나가지 않는다(계약 41.5).
+- **설치 탭**: 맨 위에 서비스 연결 상태 3칸(연결 상태, 설치 경로, DB 경로), 아래에 설치·제거 안내 카드 17칸(uv는 선택, claude, Python, gh, 현재 설치 절차, 준비 중 항목, 제거 2단계. 한 번에 4칸, 휠과 이전/다음). 설치 경로 칸 설명에 uninstall.ps1 을 먼저 실행하라는 안내와 스크린샷 주의가 있다. 자동 설치는 없고 글과 복사용 명령만 있다. 연결 상태는 새 신호 없이 질문과 제목 수집 확인(CP)에서 서비스 레코드를 읽었는지로 판정한다(`A.ServiceConn()`). 경로는 서비스가 슬롯 레코드(`ok`, `error`, `idle`, `collect`)에 실어 보내는 선택 필드 `ipath`, `dbpath` 이고 메모리에만 두며 저장하지 않는다. 경로 필드가 없는 구버전 서비스에는 `서비스를 갱신하면 표시됩니다.` 로 안내한다. 경로는 이 PC 밖으로 나가지 않는다(계약 41.5).
 - **준비 중 항목과 `docs/33` 의 연결**:
 
 | 설치 탭의 준비 중 항목 | `docs/33` 항목 | 지금 대신 되는 방법 |
 |---|---|---|
 | `uv tool install` 로 서비스 설치 | R2 패키징(`pyproject.toml` 의 `packages = []` 정리) | 저장소 폴더에서 `python -X utf8 tools\wowf_ask\service.py` |
 | `wask` 명령으로 실행 | R4 설치 명령(`wask install`), R6 FE 창(`wask app`). 명령 이름은 가칭 | 위와 같음 |
+| 저장소 받기 | 저장소 공개 URL 확정 전(`git clone` 명령 없음) | 저장소 폴더를 직접 받는다 |
 | 바탕화면 바로가기(권장) | R4(바로가기 만들기까지 `wask install` 이 맡을 예정) | 서비스 실행 명령의 바로가기를 직접 만든다 |
 | 데이터 팩 내려받기 | R3 | `python -X utf8 tools\wowf_db\build.py build`(gh 필요) |
 

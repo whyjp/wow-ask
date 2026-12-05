@@ -82,6 +82,31 @@ class PathsInSlotsTest(unittest.TestCase):
         finally:
             e.close()
 
+    def test_limit_is_utf8_bytes_like_the_addon(self):
+        """애드온 cleanPath 는 string.len(바이트)로 400 을 자르므로 서비스도 UTF-8 바이트로 센다(한글 경로 3바이트/글자)."""
+        e = ts_.Env()
+        try:
+            ok_path = "C:/" + "가" * 132      # 3 + 396 = 399 바이트
+            long_path = "C:/" + "가" * 133    # 3 + 399 = 402 바이트 (글자 수 기준이면 통과해 버린다)
+            e.svc.info_paths = {"ipath": long_path, "dbpath": ok_path}
+            out = e.svc._paths_echo({"status": "ok", "qid": "x"})
+            self.assertNotIn("ipath", out)
+            self.assertEqual(out["dbpath"], ok_path)
+        finally:
+            e.close()
+
+    def test_lone_surrogate_path_does_not_break_slot_write(self):
+        e = ts_.Env()
+        try:
+            e.svc.info_paths = {"ipath": "C:/fake/" + chr(0xD800) + "bad", "dbpath": FAKE_DB}
+            ask(e)   # write_window 가 예외 없이 끝나야 한다
+            txt = ts_.read_slot(e.store.root, 12)
+            self.assertIn('status = "ok"', txt)
+            self.assertNotIn("ipath", txt)
+            self.assertIn("dbpath", txt)
+        finally:
+            e.close()
+
     def test_only_final_and_collect_records_are_decorated(self):
         e = ts_.Env()
         try:
