@@ -39,7 +39,7 @@ class NameEchoTest(unittest.TestCase):
         self.assertEqual(link("{g:344} 마리"), "{g:344} 마리")
 
     def test_runner_finalize_collapses_tokens_that_resolve_to_the_same_id(self):
-        src = (Path(__file__).resolve().parent / "claude_runner.py").read_text(encoding="utf-8")
+        src = (Path(__file__).resolve().parent / "entities.py").read_text(encoding="utf-8")
         self.assertIn("dedupe_refs(re.sub(", src)
         self.assertEqual(cr.clamp_lines(["{g:344} {g:344}에게"]), ["{g:344}에게"])
 

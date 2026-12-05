@@ -1,4 +1,4 @@
-"""계약 25.1: 활동 기반 멈춤 감지(watchdog). 표준 라이브러리만, 시계 주입 가능.
+"""계약 25.1: 활동 기반 멈춤 감지(watchdog). 시계 주입 가능. 정규 이벤트만 읽는다(원시 줄은 on_raw 가 어댑터 파서로 바꾼다).
 
 질의 전체 시간 한도 대신 **단계별 멈춤**을 본다.
 - 도구 호출이 진행 중(inflight)인데 그 도구 한도를 넘으면 멈춤(phase="tool"). 한도: wowlocal/wowwiki/wowfstate 8초,
@@ -8,7 +8,7 @@
 어떤 이벤트든 오면 모델 시계가 리셋된다. 다른 도구가 끝나도 리셋. 그래서 총 시간이 길어도 활동이 이어지면 멈춤이 아니다.
 
     wd = Watchdog(limits=None, hard_cap=180, clock=time.monotonic)
-    wd.on_raw(ev)          # claude stream-json 한 줄(dict)마다
+    wd.on_event(cev)       # 실행기의 정규 이벤트마다(on_raw(ev)는 claude stream-json 원시 줄용 호환 입구)
     wd.check()  -> None | {"tool", "phase", "waited_s", "limit_s"}
     wd.candidate() -> None | {"tool", "waited_s", "limit_s", "label"}   # 한도의 절반을 넘은 단계(진행 표시용)
 """
@@ -64,8 +64,7 @@ class Watchdog:
         self.inflight: dict = {}      # tool_use_id → (name, start, batch)
         self.done_ms: dict = {}       # tool_use_id → ms (끝난 도구)
         self.batches: dict = {}       # batch → (start, [도구 이름]) 한 assistant 메시지에서 함께 시작한 도구들
-        self._nb = 0
-        self._mid_batch: dict = {}    # message.id → batch (같은 메시지의 블록이 이벤트 여러 개로 쪼개져 와도 한 묶음)
+        self._raw_parser = None       # on_raw 호환 입구가 처음 쓸 때 만든다
         self.trace_on = bool(trace)
         self.trace: list = []         # 진단(기본 꺼짐): [(t초, 이벤트 종류, message.id)] 만. 답 원문·도구 입력은 담지 않는다
 
@@ -75,39 +74,40 @@ class Watchdog:
                 return v
         return self.limits.get("_default", 25.0)
 
-    def on_raw(self, ev: dict) -> None:
+    def on_event(self, cev: dict) -> None:
+        """정규 이벤트(executors/base.py) 하나마다 부른다. 어떤 이벤트든 모델 시계가 리셋된다(heartbeat 포함).
+        같은 모델 메시지(message.id)의 도구들은 어댑터가 같은 묶음 번호(batch)로 준다: CLI 가 묶음 안 도구를 차례로 실행할 수 있어
+        (실측: 40초 wowdb 뒤의 로컬 조회가 8초 한도에 걸림) 묶음 시계 하나로, 묶음 안 가장 큰 한도로 판정한다."""
         now = self.clock()
         self.last_event = now
-        if not isinstance(ev, dict):
-            return
-        msg = ev.get("message") or {}
-        mid = msg.get("id") if isinstance(msg.get("id"), str) else None
-        if self.trace_on:
-            kinds = [str(c.get("type")) for c in (msg.get("content") if isinstance(msg.get("content"), list) else [])
-                     if isinstance(c, dict)]
-            self.trace.append({"t": round(now - self.t0, 2), "type": str(ev.get("type")), "blocks": kinds, "message_id": mid})
-        content = msg.get("content") if isinstance(msg.get("content"), list) else []
-        if ev.get("type") == "assistant":
-            # 같은 메시지(message.id)의 도구들은 한 묶음(id 가 없으면 이벤트 하나가 한 메시지): CLI 가 묶음 안 도구를 차례로 실행할 수 있어(실측: 40초 wowdb 뒤의 로컬 조회가
-            # 8초 한도에 걸림) 묶음 시계 하나로, 묶음 안 가장 큰 한도로 판정한다.
-            batch = self._mid_batch.get(mid) if mid else None
-            for c in content:
-                if isinstance(c, dict) and c.get("type") == "tool_use" and c.get("id") and c.get("name") != "StructuredOutput":
-                    if batch is None:
-                        self._nb += 1
-                        batch = self._nb
-                        self.batches[batch] = (now, [])
-                        if mid:
-                            self._mid_batch[mid] = batch
-                    self.batches[batch][1].append(str(c.get("name") or ""))
-                    self.inflight.setdefault(str(c["id"]), (str(c.get("name") or ""), now, batch))
-        elif ev.get("type") == "user":
-            for c in content:
-                if isinstance(c, dict) and c.get("type") == "tool_result":
-                    tid = str(c.get("tool_use_id"))
-                    got = self.inflight.pop(tid, None)
-                    if got:
-                        self.done_ms[tid] = int((now - got[1]) * 1000)
+        tr = cev.get("trace")
+        if self.trace_on and isinstance(tr, dict):
+            self.trace.append({"t": round(now - self.t0, 2), **tr})
+        t = cev.get("type")
+        if t == "tool_start":
+            b, tid = cev.get("batch"), cev.get("id")
+            if b is not None and tid and not cev.get("answer"):
+                if b not in self.batches:
+                    self.batches[b] = (now, [])
+                name = str(cev.get("name") or "")
+                self.batches[b][1].append(name)
+                self.inflight.setdefault(str(tid), (name, now, b))
+        elif t == "tool_end":
+            tid = str(cev.get("id"))
+            got = self.inflight.pop(tid, None)
+            if got:
+                self.done_ms[tid] = int((now - got[1]) * 1000)
+
+    def on_raw(self, ev: dict) -> None:
+        """claude stream-json 원시 줄 하나(시험과 진단 도구용 호환 입구). 어댑터의 파서로 정규 이벤트로 바꿔 on_event 에 넘긴다."""
+        if self._raw_parser is None:
+            try:
+                from executors.claude_cli import RawEventParser
+            except ImportError:  # pragma: no cover
+                from .executors.claude_cli import RawEventParser
+            self._raw_parser = RawEventParser(trace=self.trace_on)
+        for cev in self._raw_parser.feed(ev):
+            self.on_event(cev)
 
     def _open_batches(self) -> dict:
         """진행 중 도구가 남은 묶음: batch → (시작, 묶음 도구 이름들, 묶음 한도=가장 큰 한도, (원인 후보 이름, id)).

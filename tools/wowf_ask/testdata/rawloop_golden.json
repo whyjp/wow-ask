@@ -1,0 +1,3334 @@
+{
+ "bad_final": {
+  "cmd": [
+   "claude",
+   "-p",
+   "월드 오브 워크래프트: 포에버(WoW Forever) 기준.\n[캐릭터] 종족 Human, 진영 Alliance, 직업 MAGE, 레벨 25\n[질문] <<<아우버다인에 가면 뭐해?>>>\n위 [질문]에 답해 줘.",
+   "--model",
+   "haiku",
+   "--system-prompt",
+   "<6121:9294a307a3cd7924a82ec0a78e9c562fd43d923cbc144a4fa5ebd399dc505fc9>",
+   "--tools",
+   "WebSearch,WebFetch",
+   "--allowedTools",
+   "WebSearch",
+   "WebFetch",
+   "mcp__wowdb__search",
+   "mcp__wowdb__get_entity",
+   "mcp__wowdb__list_entities",
+   "--mcp-config",
+   "{\"mcpServers\": {\"wowdb\": {\"type\": \"stdio\", \"command\": \"<PY>\", \"args\": [\"<TOOLS>\\\\wowdb_proxy_mcp.py\", \"--url\", \"https://azeroth.wiki/api/mcp\"]}}}",
+   "--strict-mcp-config",
+   "--disable-slash-commands",
+   "--setting-sources",
+   "",
+   "--no-chrome",
+   "--exclude-dynamic-system-prompt-sections",
+   "--output-format",
+   "stream-json",
+   "--verbose",
+   "--include-partial-messages",
+   "--no-session-persistence",
+   "--json-schema",
+   "<949:a6f84c2b84a56bee45dd3ea5dbf6bacb4f87e7c56991da4e6d46950c6d958d0d>"
+  ],
+  "events": [
+   {
+    "name": "spawn",
+    "type": "mark"
+   },
+   {
+    "name": "first_output",
+    "type": "mark"
+   },
+   {
+    "model": "claude-haiku-5-5",
+    "tools": 3,
+    "type": "init"
+   },
+   {
+    "cost_usd": 0.012,
+    "ms": 4321,
+    "ok": true,
+    "subtype": "success",
+    "turns": 3,
+    "type": "result"
+   }
+  ],
+  "kills": [
+   false
+  ],
+  "on_lines": [],
+  "result": {
+   "entities": {},
+   "error": "empty answer",
+   "key": "ask|Alliance|Human|MAGE|25-29||330f66dca343",
+   "local_only": false,
+   "meta": {
+    "duration_ms": 4321,
+    "is_error": false,
+    "num_turns": 3,
+    "schema_rejects": 0,
+    "subtype": "success",
+    "total_cost_usd": 0.012
+   },
+   "ok": false,
+   "plan": {
+    "categories": [],
+    "groups": [],
+    "mode": "single",
+    "reason": "분류할 키워드가 없거나 한 덩어리 질문"
+   },
+   "prefetch": null,
+   "tier": "deep",
+   "timing": {
+    "boot_stalled": false,
+    "done_ms": 2000,
+    "exit": {
+     "code": 0,
+     "done": true,
+     "eof_ms": "<int>",
+     "error": null,
+     "killed": false,
+     "mode": "early",
+     "pipe_open": false,
+     "post_events": 0,
+     "post_stderr_bytes": 0,
+     "post_types": [],
+     "wait_ms": "<int>"
+    },
+    "first_out_ms": 0,
+    "init_ms": 0,
+    "lines_ms": null,
+    "lines_truncated": 0,
+    "mcp": [
+     {
+      "name": "wowlocal",
+      "status": "connected"
+     },
+     {
+      "name": "wowdb",
+      "status": "connected"
+     }
+    ],
+    "mcp_failed": 0,
+    "msg_start_ms": [
+     1000
+    ],
+    "msgs": 1,
+    "result_ms": 2000,
+    "schema_accepted": false,
+    "schema_errors": [],
+    "schema_rejects": 0,
+    "usage": {
+     "cache_1h_tokens": 30,
+     "cache_5m_tokens": 0,
+     "cache_creation_input_tokens": 30,
+     "cache_read_input_tokens": 300,
+     "input_tokens": 9,
+     "output_tokens": 20
+    }
+   },
+   "tool_counts": {},
+   "tool_events": [],
+   "wowdb": []
+  }
+ },
+ "error_final": {
+  "cmd": [
+   "claude",
+   "-p",
+   "월드 오브 워크래프트: 포에버(WoW Forever) 기준.\n[캐릭터] 종족 Human, 진영 Alliance, 직업 MAGE, 레벨 25\n[질문] <<<아우버다인에 가면 뭐해?>>>\n위 [질문]에 답해 줘.",
+   "--model",
+   "haiku",
+   "--system-prompt",
+   "<6121:9294a307a3cd7924a82ec0a78e9c562fd43d923cbc144a4fa5ebd399dc505fc9>",
+   "--tools",
+   "WebSearch,WebFetch",
+   "--allowedTools",
+   "WebSearch",
+   "WebFetch",
+   "mcp__wowdb__search",
+   "mcp__wowdb__get_entity",
+   "mcp__wowdb__list_entities",
+   "--mcp-config",
+   "{\"mcpServers\": {\"wowdb\": {\"type\": \"stdio\", \"command\": \"<PY>\", \"args\": [\"<TOOLS>\\\\wowdb_proxy_mcp.py\", \"--url\", \"https://azeroth.wiki/api/mcp\"]}}}",
+   "--strict-mcp-config",
+   "--disable-slash-commands",
+   "--setting-sources",
+   "",
+   "--no-chrome",
+   "--exclude-dynamic-system-prompt-sections",
+   "--output-format",
+   "stream-json",
+   "--verbose",
+   "--include-partial-messages",
+   "--no-session-persistence",
+   "--json-schema",
+   "<949:a6f84c2b84a56bee45dd3ea5dbf6bacb4f87e7c56991da4e6d46950c6d958d0d>"
+  ],
+  "events": [
+   {
+    "name": "spawn",
+    "type": "mark"
+   },
+   {
+    "name": "first_output",
+    "type": "mark"
+   },
+   {
+    "model": "claude-haiku-5-5",
+    "tools": 3,
+    "type": "init"
+   },
+   {
+    "cost_usd": 0.001,
+    "ms": 10,
+    "ok": false,
+    "subtype": "error_during_execution",
+    "turns": 1,
+    "type": "result"
+   }
+  ],
+  "kills": [
+   false
+  ],
+  "on_lines": [],
+  "result": {
+   "entities": {},
+   "error": "error_during_execution",
+   "key": "ask|Alliance|Human|MAGE|25-29||330f66dca343",
+   "local_only": false,
+   "meta": {
+    "duration_ms": 10,
+    "is_error": true,
+    "num_turns": 1,
+    "schema_rejects": 0,
+    "subtype": "error_during_execution",
+    "total_cost_usd": 0.001
+   },
+   "ok": false,
+   "plan": {
+    "categories": [],
+    "groups": [],
+    "mode": "single",
+    "reason": "분류할 키워드가 없거나 한 덩어리 질문"
+   },
+   "prefetch": null,
+   "tier": "deep",
+   "timing": {
+    "boot_stalled": false,
+    "done_ms": 1000,
+    "exit": {
+     "code": 0,
+     "done": true,
+     "eof_ms": "<int>",
+     "error": null,
+     "killed": false,
+     "mode": "early",
+     "pipe_open": false,
+     "post_events": 0,
+     "post_stderr_bytes": 0,
+     "post_types": [],
+     "wait_ms": "<int>"
+    },
+    "first_out_ms": 0,
+    "init_ms": 0,
+    "lines_ms": null,
+    "lines_truncated": 0,
+    "mcp": [
+     {
+      "name": "wowlocal",
+      "status": "connected"
+     },
+     {
+      "name": "wowdb",
+      "status": "connected"
+     }
+    ],
+    "mcp_failed": 0,
+    "msg_start_ms": [],
+    "msgs": 0,
+    "result_ms": 1000,
+    "schema_accepted": false,
+    "schema_errors": [],
+    "schema_rejects": 0
+   },
+   "tool_counts": {},
+   "tool_events": [],
+   "wowdb": []
+  }
+ },
+ "fast": {
+  "cmd": [
+   "claude",
+   "-p",
+   "월드 오브 워크래프트: 포에버(WoW Forever) 기준.\n[캐릭터] 종족 Human, 진영 Alliance, 직업 MAGE, 레벨 25\n[질문] <<<마법사 기본 주문 알려줘>>>\n위 [질문]에 답해 줘.",
+   "--model",
+   "haiku",
+   "--system-prompt",
+   "<4004:374d2ae583feef7aaa5622917a424ae354b6edd2619d132634efea1c026928f4>",
+   "--tools",
+   "",
+   "--allowedTools",
+   "mcp__wowlocal__local_search",
+   "mcp__wowlocal__local_get",
+   "mcp__wowlocal__local_quest",
+   "mcp__wowlocal__local_npc",
+   "mcp__wowlocal__local_item",
+   "mcp__wowlocal__local_spell",
+   "mcp__wowlocal__local_ability",
+   "mcp__wowlocal__local_talent",
+   "mcp__wowlocal__local_recipe",
+   "mcp__wowlocal__local_enchant",
+   "mcp__wowlocal__local_achievement",
+   "mcp__wowlocal__local_faction",
+   "mcp__wowlocal__local_race",
+   "mcp__wowlocal__local_dungeon",
+   "mcp__wowlocal__local_place",
+   "mcp__wowlocal__local_chain",
+   "mcp__wowlocal__local_poi",
+   "mcp__wowlocal__local_zone_quests",
+   "mcp__wowlocal__local_find_text",
+   "mcp__wowlocal__local_level_route",
+   "mcp__wowlocal__local_catalog",
+   "mcp__wowlocal__local_distance",
+   "mcp__wowlocal__local_route",
+   "mcp__wowlocal__local_list",
+   "mcp__wowlocal__local_zone_xp",
+   "mcp__wowlocal__local_npc_absent",
+   "mcp__wowlocal__local_recipe_range",
+   "mcp__wowlocal__local_quest_series",
+   "--mcp-config",
+   "{\"mcpServers\": {\"wowlocal\": {\"type\": \"stdio\", \"command\": \"PYX\", \"args\": [\"local_srv.py\"]}}}",
+   "--strict-mcp-config",
+   "--disable-slash-commands",
+   "--setting-sources",
+   "",
+   "--no-chrome",
+   "--exclude-dynamic-system-prompt-sections",
+   "--output-format",
+   "stream-json",
+   "--verbose",
+   "--include-partial-messages",
+   "--no-session-persistence",
+   "--json-schema",
+   "<367:302ca1bcedbb55691b425fa7710205d830b4bea1f8089409aa2282e6e5dec1ff>"
+  ],
+  "events": [
+   {
+    "name": "spawn",
+    "type": "mark"
+   },
+   {
+    "name": "first_output",
+    "type": "mark"
+   },
+   {
+    "model": "claude-haiku-5-5",
+    "tools": 3,
+    "type": "init"
+   },
+   {
+    "id": "t1",
+    "input": "{\"q\": \"x\"}",
+    "name": "mcp__wowlocal__local_search",
+    "type": "tool_use"
+   },
+   {
+    "body": "{\"source\": \"QuestieDB\", \"kind\": \"quest\", \"id\": 79192, \"name_ko\": \"\\uc9d5\\uac80\\ub3cc\", \"level\": 20}",
+    "bytes": 99,
+    "id": "t1",
+    "name": "mcp__wowlocal__local_search",
+    "ok": true,
+    "type": "tool_result"
+   },
+   {
+    "name": "compose_start",
+    "type": "mark"
+   },
+   {
+    "cost_usd": 0.012,
+    "ms": 4321,
+    "ok": true,
+    "subtype": "success",
+    "turns": 3,
+    "type": "result"
+   }
+  ],
+  "kills": [
+   false
+  ],
+  "on_lines": [
+   [
+    [
+     "1",
+     "2",
+     "3",
+     "4",
+     "5",
+     "6"
+    ],
+    "mid",
+    "로컬"
+   ]
+  ],
+  "result": {
+   "conf": "mid",
+   "entities": {
+    "q:79192": {
+     "id": 79192,
+     "k": "q",
+     "ko": "징검돌",
+     "lv": 20,
+     "src": "local"
+    }
+   },
+   "key": "ask|Alliance|Human|MAGE|25-29||96044821e0cb",
+   "lines": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6"
+   ],
+   "local_only": false,
+   "meta": {
+    "duration_ms": 4321,
+    "is_error": false,
+    "num_turns": 3,
+    "schema_rejects": 0,
+    "subtype": "success",
+    "total_cost_usd": 0.012
+   },
+   "ok": true,
+   "plan": {
+    "categories": [
+     "growth"
+    ],
+    "groups": [
+     [
+      "growth"
+     ]
+    ],
+    "mode": "single",
+    "reason": "범주가 하나이거나 서로 연관돼 한 번에 답한다"
+   },
+   "prefetch": null,
+   "report": {},
+   "rq": "",
+   "sources": [],
+   "src": "로컬",
+   "tier": "fast",
+   "timing": {
+    "boot_stalled": false,
+    "done_ms": 4000,
+    "exit": {
+     "code": 0,
+     "done": true,
+     "eof_ms": "<int>",
+     "error": null,
+     "killed": false,
+     "mode": "early",
+     "pipe_open": false,
+     "post_events": 0,
+     "post_stderr_bytes": 0,
+     "post_types": [],
+     "wait_ms": "<int>"
+    },
+    "first_out_ms": 0,
+    "init_ms": 0,
+    "lines_ms": 3000,
+    "lines_truncated": 2,
+    "mcp": [
+     {
+      "name": "wowlocal",
+      "status": "connected"
+     },
+     {
+      "name": "wowdb",
+      "status": "connected"
+     }
+    ],
+    "mcp_failed": 0,
+    "msg_start_ms": [
+     1000,
+     3000
+    ],
+    "msgs": 2,
+    "result_ms": 4000,
+    "schema_accepted": false,
+    "schema_errors": [],
+    "schema_rejects": 0,
+    "usage": {
+     "cache_1h_tokens": 30,
+     "cache_5m_tokens": 0,
+     "cache_creation_input_tokens": 30,
+     "cache_read_input_tokens": 300,
+     "input_tokens": 9,
+     "output_tokens": 20
+    }
+   },
+   "tool_counts": {
+    "mcp__wowlocal__local_search": 1
+   },
+   "tool_events": [
+    {
+     "body": "{\"source\": \"QuestieDB\", \"kind\": \"quest\", \"id\": 79192, \"name_ko\": \"\\uc9d5\\uac80\\ub3cc\", \"level\": 20}",
+     "input": "{\"q\": \"x\"}",
+     "ms": 1000,
+     "name": "mcp__wowlocal__local_search",
+     "ok": true
+    }
+   ],
+   "wowdb": []
+  }
+ },
+ "no_result": {
+  "cmd": [
+   "claude",
+   "-p",
+   "월드 오브 워크래프트: 포에버(WoW Forever) 기준.\n[캐릭터] 종족 Human, 진영 Alliance, 직업 MAGE, 레벨 25\n[질문] <<<아우버다인에 가면 뭐해?>>>\n위 [질문]에 답해 줘.",
+   "--model",
+   "haiku",
+   "--system-prompt",
+   "<6121:9294a307a3cd7924a82ec0a78e9c562fd43d923cbc144a4fa5ebd399dc505fc9>",
+   "--tools",
+   "WebSearch,WebFetch",
+   "--allowedTools",
+   "WebSearch",
+   "WebFetch",
+   "mcp__wowdb__search",
+   "mcp__wowdb__get_entity",
+   "mcp__wowdb__list_entities",
+   "--mcp-config",
+   "{\"mcpServers\": {\"wowdb\": {\"type\": \"stdio\", \"command\": \"<PY>\", \"args\": [\"<TOOLS>\\\\wowdb_proxy_mcp.py\", \"--url\", \"https://azeroth.wiki/api/mcp\"]}}}",
+   "--strict-mcp-config",
+   "--disable-slash-commands",
+   "--setting-sources",
+   "",
+   "--no-chrome",
+   "--exclude-dynamic-system-prompt-sections",
+   "--output-format",
+   "stream-json",
+   "--verbose",
+   "--include-partial-messages",
+   "--no-session-persistence",
+   "--json-schema",
+   "<949:a6f84c2b84a56bee45dd3ea5dbf6bacb4f87e7c56991da4e6d46950c6d958d0d>"
+  ],
+  "events": [
+   {
+    "name": "spawn",
+    "type": "mark"
+   },
+   {
+    "name": "first_output",
+    "type": "mark"
+   },
+   {
+    "model": "claude-haiku-5-5",
+    "tools": 3,
+    "type": "init"
+   },
+   {
+    "id": "t1",
+    "input": "{}",
+    "name": "mcp__wowlocal__local_quest",
+    "type": "tool_use"
+   },
+   {
+    "body": "{\"source\": \"QuestieDB\", \"kind\": \"quest\", \"id\": 79192, \"name_ko\": \"\\uc9d5\\uac80\\ub3cc\", \"level\": 20}",
+    "bytes": 99,
+    "id": "t1",
+    "name": "mcp__wowlocal__local_quest",
+    "ok": true,
+    "type": "tool_result"
+   }
+  ],
+  "kills": [
+   false
+  ],
+  "on_lines": [],
+  "result": {
+   "error": "no result (exit 2) boom happened",
+   "key": "ask|Alliance|Human|MAGE|25-29||330f66dca343",
+   "ok": false,
+   "prefetch": null,
+   "timing": {
+    "boot_stalled": false,
+    "done_ms": 3000,
+    "first_out_ms": 0,
+    "init_ms": 0,
+    "mcp": [
+     {
+      "name": "wowlocal",
+      "status": "connected"
+     },
+     {
+      "name": "wowdb",
+      "status": "connected"
+     }
+    ],
+    "mcp_failed": 0,
+    "msg_start_ms": [
+     1000
+    ],
+    "msgs": 1,
+    "result_ms": null,
+    "schema_accepted": false,
+    "schema_errors": [],
+    "schema_rejects": 0,
+    "usage": {
+     "cache_creation_input_tokens": 10,
+     "cache_read_input_tokens": 100,
+     "input_tokens": 3,
+     "output_tokens": 1
+    }
+   },
+   "tool_counts": {
+    "mcp__wowlocal__local_quest": 1
+   },
+   "tool_events": [
+    {
+     "body": "{\"source\": \"QuestieDB\", \"kind\": \"quest\", \"id\": 79192, \"name_ko\": \"\\uc9d5\\uac80\\ub3cc\", \"level\": 20}",
+     "input": "{}",
+     "ms": 1000,
+     "name": "mcp__wowlocal__local_quest",
+     "ok": true
+    }
+   ],
+   "wowdb": []
+  }
+ },
+ "no_tools_demote": {
+  "cmd": [
+   "claude",
+   "-p",
+   "월드 오브 워크래프트: 포에버(WoW Forever) 기준.\n[캐릭터] 종족 Human, 진영 Alliance, 직업 MAGE, 레벨 25\n[질문] <<<아우버다인에 가면 뭐해?>>>\n위 [질문]에 답해 줘.",
+   "--model",
+   "haiku",
+   "--system-prompt",
+   "<6121:9294a307a3cd7924a82ec0a78e9c562fd43d923cbc144a4fa5ebd399dc505fc9>",
+   "--tools",
+   "WebSearch,WebFetch",
+   "--allowedTools",
+   "WebSearch",
+   "WebFetch",
+   "mcp__wowdb__search",
+   "mcp__wowdb__get_entity",
+   "mcp__wowdb__list_entities",
+   "--mcp-config",
+   "{\"mcpServers\": {\"wowdb\": {\"type\": \"stdio\", \"command\": \"<PY>\", \"args\": [\"<TOOLS>\\\\wowdb_proxy_mcp.py\", \"--url\", \"https://azeroth.wiki/api/mcp\"]}}}",
+   "--strict-mcp-config",
+   "--disable-slash-commands",
+   "--setting-sources",
+   "",
+   "--no-chrome",
+   "--exclude-dynamic-system-prompt-sections",
+   "--output-format",
+   "stream-json",
+   "--verbose",
+   "--include-partial-messages",
+   "--no-session-persistence",
+   "--json-schema",
+   "<949:a6f84c2b84a56bee45dd3ea5dbf6bacb4f87e7c56991da4e6d46950c6d958d0d>"
+  ],
+  "events": [
+   {
+    "name": "spawn",
+    "type": "mark"
+   },
+   {
+    "name": "first_output",
+    "type": "mark"
+   },
+   {
+    "model": "claude-haiku-5-5",
+    "tools": 3,
+    "type": "init"
+   },
+   {
+    "name": "compose_start",
+    "type": "mark"
+   },
+   {
+    "cost_usd": 0.012,
+    "ms": 4321,
+    "ok": true,
+    "subtype": "success",
+    "turns": 3,
+    "type": "result"
+   }
+  ],
+  "kills": [
+   false
+  ],
+  "on_lines": [
+   [
+    [
+     "아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+     "다음으로 {i:2589} 를 모읍니다."
+    ],
+    "high",
+    "로컬 DB"
+   ]
+  ],
+  "result": {
+   "conf": "low",
+   "conf_demoted": true,
+   "conf_from": "high",
+   "entities": {},
+   "key": "ask|Alliance|Human|MAGE|25-29||330f66dca343",
+   "lines": [
+    "아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+    "다음으로 {i:2589} 를 모읍니다."
+   ],
+   "local_only": false,
+   "meta": {
+    "duration_ms": 4321,
+    "is_error": false,
+    "num_turns": 3,
+    "schema_rejects": 0,
+    "subtype": "success",
+    "total_cost_usd": 0.012
+   },
+   "ok": true,
+   "plan": {
+    "categories": [],
+    "groups": [],
+    "mode": "single",
+    "reason": "분류할 키워드가 없거나 한 덩어리 질문"
+   },
+   "prefetch": null,
+   "report": {
+    "headline": "요약",
+    "sections": [
+     {
+      "heading": "h",
+      "items": [
+       "a"
+      ]
+     }
+    ]
+   },
+   "rq": "아우버다인 할 일",
+   "sources": [
+    {
+     "title": "t",
+     "url": "https://example.com/a"
+    }
+   ],
+   "src": "로컬 DB",
+   "tier": "deep",
+   "timing": {
+    "boot_stalled": false,
+    "done_ms": 2000,
+    "exit": {
+     "code": 0,
+     "done": true,
+     "eof_ms": "<int>",
+     "error": null,
+     "killed": false,
+     "mode": "early",
+     "pipe_open": false,
+     "post_events": 0,
+     "post_stderr_bytes": 0,
+     "post_types": [],
+     "wait_ms": "<int>"
+    },
+    "first_out_ms": 0,
+    "init_ms": 0,
+    "lines_ms": 1000,
+    "lines_truncated": 0,
+    "mcp": [
+     {
+      "name": "wowlocal",
+      "status": "connected"
+     },
+     {
+      "name": "wowdb",
+      "status": "connected"
+     }
+    ],
+    "mcp_failed": 0,
+    "msg_start_ms": [
+     1000
+    ],
+    "msgs": 1,
+    "result_ms": 2000,
+    "schema_accepted": false,
+    "schema_errors": [],
+    "schema_rejects": 0,
+    "usage": {
+     "cache_1h_tokens": 30,
+     "cache_5m_tokens": 0,
+     "cache_creation_input_tokens": 30,
+     "cache_read_input_tokens": 300,
+     "input_tokens": 9,
+     "output_tokens": 20
+    }
+   },
+   "tool_counts": {},
+   "tool_events": [],
+   "wowdb": []
+  }
+ },
+ "normal": {
+  "cmd": [
+   "claude",
+   "-p",
+   "월드 오브 워크래프트: 포에버(WoW Forever) 기준.\n[캐릭터] 종족 Human, 진영 Alliance, 직업 MAGE, 레벨 25\n[질문] <<<아우버다인에 가면 뭐해?>>>\n위 [질문]에 답해 줘.",
+   "--model",
+   "haiku",
+   "--system-prompt",
+   "<6121:9294a307a3cd7924a82ec0a78e9c562fd43d923cbc144a4fa5ebd399dc505fc9>",
+   "--tools",
+   "WebSearch,WebFetch",
+   "--allowedTools",
+   "WebSearch",
+   "WebFetch",
+   "mcp__wowdb__search",
+   "mcp__wowdb__get_entity",
+   "mcp__wowdb__list_entities",
+   "--mcp-config",
+   "{\"mcpServers\": {\"wowdb\": {\"type\": \"stdio\", \"command\": \"<PY>\", \"args\": [\"<TOOLS>\\\\wowdb_proxy_mcp.py\", \"--url\", \"https://azeroth.wiki/api/mcp\"]}}}",
+   "--strict-mcp-config",
+   "--disable-slash-commands",
+   "--setting-sources",
+   "",
+   "--no-chrome",
+   "--exclude-dynamic-system-prompt-sections",
+   "--output-format",
+   "stream-json",
+   "--verbose",
+   "--include-partial-messages",
+   "--no-session-persistence",
+   "--json-schema",
+   "<949:a6f84c2b84a56bee45dd3ea5dbf6bacb4f87e7c56991da4e6d46950c6d958d0d>"
+  ],
+  "events": [
+   {
+    "name": "spawn",
+    "type": "mark"
+   },
+   {
+    "name": "first_output",
+    "type": "mark"
+   },
+   {
+    "model": "claude-haiku-5-5",
+    "tools": 3,
+    "type": "init"
+   },
+   {
+    "type": "thinking"
+   },
+   {
+    "text": "조회합니다 조회합니다 조회합니다",
+    "type": "text"
+   },
+   {
+    "id": "t1",
+    "input": "{\"id\": 79192}",
+    "name": "mcp__wowlocal__local_quest",
+    "type": "tool_use"
+   },
+   {
+    "id": "t2",
+    "input": "{\"kind\": \"quest\", \"id\": 79192}",
+    "name": "wowdb.get_entity",
+    "type": "tool_use"
+   },
+   {
+    "id": "t3",
+    "input": "{\"query\": \"WoW Forever Auberdine\"}",
+    "name": "WebSearch",
+    "type": "tool_use"
+   },
+   {
+    "body": "{\"source\": \"QuestieDB\", \"kind\": \"quest\", \"id\": 79192, \"name_ko\": \"\\uc9d5\\uac80\\ub3cc\", \"level\": 20}",
+    "bytes": 99,
+    "id": "t1",
+    "name": "mcp__wowlocal__local_quest",
+    "ok": true,
+    "type": "tool_result"
+   },
+   {
+    "body": "{\"kind\": \"quest\", \"name\": \"Stepping Stones\", \"path\": \"/forever/quest/79192\", \"data\": [{\"id\": 79192, \"level\": 20, \"minimumLevel\": 18, \"name\": \"Stepping Stones\"}]}",
+    "bytes": 161,
+    "id": "t2",
+    "name": "mcp__wowdb__get_entity",
+    "ok": true,
+    "type": "tool_result"
+   },
+   {
+    "body": "{\"kind\": \"item\", \"name\": \"Linen Cloth\", \"data\": {\"id\": 2589, \"itemLevel\": 5}}",
+    "bytes": 77,
+    "id": "t3",
+    "name": "WebSearch",
+    "ok": true,
+    "type": "tool_result"
+   },
+   {
+    "name": "compose_start",
+    "type": "mark"
+   },
+   {
+    "id": "so1",
+    "input": "{\"lines\": [\"아우버다인은 어둠의 해안에 있습니다. {q:79192}\", \"다음으로 {i:2589} 를 모읍니다.\"], \"conf\": \"high\", \"src\": \"로컬 DB\", \"report\": {\"headline\": \"요약\", \"sections\": [{\"heading\": \"h\", \"items\": [\"a\"]}]}, \"sources\": [{\"title\": \"t\", \"url\": \"https://example.com/a\"}…",
+    "name": "StructuredOutput",
+    "type": "tool_use"
+   },
+   {
+    "body": "Structured output provided successfully",
+    "bytes": 39,
+    "id": "so1",
+    "name": "StructuredOutput",
+    "ok": true,
+    "type": "tool_result"
+   },
+   {
+    "cost_usd": 0.012,
+    "ms": 4321,
+    "ok": true,
+    "subtype": "success",
+    "turns": 3,
+    "type": "result"
+   }
+  ],
+  "kills": [
+   false
+  ],
+  "on_lines": [
+   [
+    [
+     "아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+     "다음으로 {i:2589} 를 모읍니다."
+    ],
+    "high",
+    "로컬 DB"
+   ]
+  ],
+  "result": {
+   "conf": "high",
+   "entities": {
+    "i:2589": {
+     "id": 2589,
+     "k": "i",
+     "lv": 5,
+     "n": "Linen Cloth"
+    },
+    "q:79192": {
+     "hp": "/forever/quest/79192",
+     "id": 79192,
+     "k": "q",
+     "lv": 20,
+     "min": 18,
+     "n": "Stepping Stones"
+    }
+   },
+   "key": "ask|Alliance|Human|MAGE|25-29||330f66dca343",
+   "lines": [
+    "아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+    "다음으로 {i:2589} 를 모읍니다."
+   ],
+   "local_only": false,
+   "meta": {
+    "duration_ms": 4321,
+    "is_error": false,
+    "num_turns": 3,
+    "schema_rejects": 0,
+    "subtype": "success",
+    "total_cost_usd": 0.012
+   },
+   "ok": true,
+   "plan": {
+    "categories": [],
+    "groups": [],
+    "mode": "single",
+    "reason": "분류할 키워드가 없거나 한 덩어리 질문"
+   },
+   "prefetch": null,
+   "report": {
+    "headline": "요약",
+    "sections": [
+     {
+      "heading": "h",
+      "items": [
+       "a"
+      ]
+     }
+    ]
+   },
+   "rq": "아우버다인 할 일",
+   "sources": [
+    {
+     "title": "t",
+     "url": "https://example.com/a"
+    }
+   ],
+   "src": "로컬 DB",
+   "tier": "deep",
+   "timing": {
+    "boot_stalled": false,
+    "done_ms": 10000,
+    "exit": {
+     "code": 0,
+     "done": true,
+     "eof_ms": "<int>",
+     "error": null,
+     "killed": false,
+     "mode": "early",
+     "pipe_open": false,
+     "post_events": 0,
+     "post_stderr_bytes": 0,
+     "post_types": [],
+     "wait_ms": "<int>"
+    },
+    "first_out_ms": 0,
+    "init_ms": 0,
+    "lines_ms": 8000,
+    "lines_truncated": 0,
+    "mcp": [
+     {
+      "name": "wowlocal",
+      "status": "connected"
+     },
+     {
+      "name": "wowdb",
+      "status": "connected"
+     }
+    ],
+    "mcp_failed": 0,
+    "msg_start_ms": [
+     1000,
+     8000
+    ],
+    "msgs": 2,
+    "result_ms": 10000,
+    "schema_accepted": false,
+    "schema_errors": [],
+    "schema_rejects": 0,
+    "usage": {
+     "cache_1h_tokens": 30,
+     "cache_5m_tokens": 0,
+     "cache_creation_input_tokens": 30,
+     "cache_read_input_tokens": 300,
+     "input_tokens": 9,
+     "output_tokens": 20
+    }
+   },
+   "tool_counts": {
+    "WebSearch": 1,
+    "mcp__wowdb__get_entity": 1,
+    "mcp__wowlocal__local_quest": 1
+   },
+   "tool_events": [
+    {
+     "body": "{\"source\": \"QuestieDB\", \"kind\": \"quest\", \"id\": 79192, \"name_ko\": \"\\uc9d5\\uac80\\ub3cc\", \"level\": 20}",
+     "input": "{\"id\": 79192}",
+     "ms": 2000,
+     "name": "mcp__wowlocal__local_quest",
+     "ok": true
+    },
+    {
+     "body": "{\"kind\": \"quest\", \"name\": \"Stepping Stones\", \"path\": \"/forever/quest/79192\", \"data\": [{\"id\": 79192, \"level\": 20, \"minimumLevel\": 18, \"name\": \"Stepping Stones\"}]}",
+     "input": "{\"kind\": \"quest\", \"id\": 79192}",
+     "ms": 2000,
+     "name": "mcp__wowdb__get_entity",
+     "ok": true
+    },
+    {
+     "body": "{\"kind\": \"item\", \"name\": \"Linen Cloth\", \"data\": {\"id\": 2589, \"itemLevel\": 5}}",
+     "input": "{\"query\": \"WoW Forever Auberdine\"}",
+     "ms": 5000,
+     "name": "WebSearch",
+     "ok": true
+    }
+   ],
+   "wowdb": [
+    {
+     "ms": 2000,
+     "ok": true
+    }
+   ]
+  }
+ },
+ "normal_wait_mode": {
+  "cmd": [
+   "claude",
+   "-p",
+   "월드 오브 워크래프트: 포에버(WoW Forever) 기준.\n[캐릭터] 종족 Human, 진영 Alliance, 직업 MAGE, 레벨 25\n[질문] <<<아우버다인에 가면 뭐해?>>>\n위 [질문]에 답해 줘.",
+   "--model",
+   "haiku",
+   "--system-prompt",
+   "<6121:9294a307a3cd7924a82ec0a78e9c562fd43d923cbc144a4fa5ebd399dc505fc9>",
+   "--tools",
+   "WebSearch,WebFetch",
+   "--allowedTools",
+   "WebSearch",
+   "WebFetch",
+   "mcp__wowdb__search",
+   "mcp__wowdb__get_entity",
+   "mcp__wowdb__list_entities",
+   "--mcp-config",
+   "{\"mcpServers\": {\"wowdb\": {\"type\": \"stdio\", \"command\": \"<PY>\", \"args\": [\"<TOOLS>\\\\wowdb_proxy_mcp.py\", \"--url\", \"https://azeroth.wiki/api/mcp\"]}}}",
+   "--strict-mcp-config",
+   "--disable-slash-commands",
+   "--setting-sources",
+   "",
+   "--no-chrome",
+   "--exclude-dynamic-system-prompt-sections",
+   "--output-format",
+   "stream-json",
+   "--verbose",
+   "--include-partial-messages",
+   "--no-session-persistence",
+   "--json-schema",
+   "<949:a6f84c2b84a56bee45dd3ea5dbf6bacb4f87e7c56991da4e6d46950c6d958d0d>"
+  ],
+  "events": [
+   {
+    "name": "spawn",
+    "type": "mark"
+   },
+   {
+    "name": "first_output",
+    "type": "mark"
+   },
+   {
+    "model": "claude-haiku-5-5",
+    "tools": 3,
+    "type": "init"
+   },
+   {
+    "type": "thinking"
+   },
+   {
+    "text": "조회합니다 조회합니다 조회합니다",
+    "type": "text"
+   },
+   {
+    "id": "t1",
+    "input": "{\"id\": 79192}",
+    "name": "mcp__wowlocal__local_quest",
+    "type": "tool_use"
+   },
+   {
+    "id": "t2",
+    "input": "{\"kind\": \"quest\", \"id\": 79192}",
+    "name": "wowdb.get_entity",
+    "type": "tool_use"
+   },
+   {
+    "id": "t3",
+    "input": "{\"query\": \"WoW Forever Auberdine\"}",
+    "name": "WebSearch",
+    "type": "tool_use"
+   },
+   {
+    "body": "{\"source\": \"QuestieDB\", \"kind\": \"quest\", \"id\": 79192, \"name_ko\": \"\\uc9d5\\uac80\\ub3cc\", \"level\": 20}",
+    "bytes": 99,
+    "id": "t1",
+    "name": "mcp__wowlocal__local_quest",
+    "ok": true,
+    "type": "tool_result"
+   },
+   {
+    "body": "{\"kind\": \"quest\", \"name\": \"Stepping Stones\", \"path\": \"/forever/quest/79192\", \"data\": [{\"id\": 79192, \"level\": 20, \"minimumLevel\": 18, \"name\": \"Stepping Stones\"}]}",
+    "bytes": 161,
+    "id": "t2",
+    "name": "mcp__wowdb__get_entity",
+    "ok": true,
+    "type": "tool_result"
+   },
+   {
+    "body": "{\"kind\": \"item\", \"name\": \"Linen Cloth\", \"data\": {\"id\": 2589, \"itemLevel\": 5}}",
+    "bytes": 77,
+    "id": "t3",
+    "name": "WebSearch",
+    "ok": true,
+    "type": "tool_result"
+   },
+   {
+    "name": "compose_start",
+    "type": "mark"
+   },
+   {
+    "id": "so1",
+    "input": "{\"lines\": [\"아우버다인은 어둠의 해안에 있습니다. {q:79192}\", \"다음으로 {i:2589} 를 모읍니다.\"], \"conf\": \"high\", \"src\": \"로컬 DB\", \"report\": {\"headline\": \"요약\", \"sections\": [{\"heading\": \"h\", \"items\": [\"a\"]}]}, \"sources\": [{\"title\": \"t\", \"url\": \"https://example.com/a\"}…",
+    "name": "StructuredOutput",
+    "type": "tool_use"
+   },
+   {
+    "body": "Structured output provided successfully",
+    "bytes": 39,
+    "id": "so1",
+    "name": "StructuredOutput",
+    "ok": true,
+    "type": "tool_result"
+   },
+   {
+    "cost_usd": 0.012,
+    "ms": 4321,
+    "ok": true,
+    "subtype": "success",
+    "turns": 3,
+    "type": "result"
+   }
+  ],
+  "kills": [
+   false
+  ],
+  "on_lines": [
+   [
+    [
+     "아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+     "다음으로 {i:2589} 를 모읍니다."
+    ],
+    "high",
+    "로컬 DB"
+   ]
+  ],
+  "result": {
+   "conf": "high",
+   "entities": {
+    "i:2589": {
+     "id": 2589,
+     "k": "i",
+     "lv": 5,
+     "n": "Linen Cloth"
+    },
+    "q:79192": {
+     "hp": "/forever/quest/79192",
+     "id": 79192,
+     "k": "q",
+     "lv": 20,
+     "min": 18,
+     "n": "Stepping Stones"
+    }
+   },
+   "key": "ask|Alliance|Human|MAGE|25-29||330f66dca343",
+   "lines": [
+    "아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+    "다음으로 {i:2589} 를 모읍니다."
+   ],
+   "local_only": false,
+   "meta": {
+    "duration_ms": 4321,
+    "is_error": false,
+    "num_turns": 3,
+    "schema_rejects": 0,
+    "subtype": "success",
+    "total_cost_usd": 0.012
+   },
+   "ok": true,
+   "plan": {
+    "categories": [],
+    "groups": [],
+    "mode": "single",
+    "reason": "분류할 키워드가 없거나 한 덩어리 질문"
+   },
+   "prefetch": null,
+   "report": {
+    "headline": "요약",
+    "sections": [
+     {
+      "heading": "h",
+      "items": [
+       "a"
+      ]
+     }
+    ]
+   },
+   "rq": "아우버다인 할 일",
+   "sources": [
+    {
+     "title": "t",
+     "url": "https://example.com/a"
+    }
+   ],
+   "src": "로컬 DB",
+   "tier": "deep",
+   "timing": {
+    "boot_stalled": false,
+    "done_ms": 10000,
+    "exit": {
+     "code": 0,
+     "done": true,
+     "eof_ms": "<int>",
+     "error": null,
+     "killed": false,
+     "mode": "wait",
+     "pipe_open": false,
+     "post_events": 0,
+     "post_stderr_bytes": 0,
+     "post_types": [],
+     "wait_ms": "<int>"
+    },
+    "first_out_ms": 0,
+    "init_ms": 0,
+    "lines_ms": 8000,
+    "lines_truncated": 0,
+    "mcp": [
+     {
+      "name": "wowlocal",
+      "status": "connected"
+     },
+     {
+      "name": "wowdb",
+      "status": "connected"
+     }
+    ],
+    "mcp_failed": 0,
+    "msg_start_ms": [
+     1000,
+     8000
+    ],
+    "msgs": 2,
+    "result_ms": 10000,
+    "schema_accepted": false,
+    "schema_errors": [],
+    "schema_rejects": 0,
+    "usage": {
+     "cache_1h_tokens": 30,
+     "cache_5m_tokens": 0,
+     "cache_creation_input_tokens": 30,
+     "cache_read_input_tokens": 300,
+     "input_tokens": 9,
+     "output_tokens": 20
+    }
+   },
+   "tool_counts": {
+    "WebSearch": 1,
+    "mcp__wowdb__get_entity": 1,
+    "mcp__wowlocal__local_quest": 1
+   },
+   "tool_events": [
+    {
+     "body": "{\"source\": \"QuestieDB\", \"kind\": \"quest\", \"id\": 79192, \"name_ko\": \"\\uc9d5\\uac80\\ub3cc\", \"level\": 20}",
+     "input": "{\"id\": 79192}",
+     "ms": 2000,
+     "name": "mcp__wowlocal__local_quest",
+     "ok": true
+    },
+    {
+     "body": "{\"kind\": \"quest\", \"name\": \"Stepping Stones\", \"path\": \"/forever/quest/79192\", \"data\": [{\"id\": 79192, \"level\": 20, \"minimumLevel\": 18, \"name\": \"Stepping Stones\"}]}",
+     "input": "{\"kind\": \"quest\", \"id\": 79192}",
+     "ms": 2000,
+     "name": "mcp__wowdb__get_entity",
+     "ok": true
+    },
+    {
+     "body": "{\"kind\": \"item\", \"name\": \"Linen Cloth\", \"data\": {\"id\": 2589, \"itemLevel\": 5}}",
+     "input": "{\"query\": \"WoW Forever Auberdine\"}",
+     "ms": 5000,
+     "name": "WebSearch",
+     "ok": true
+    }
+   ],
+   "wowdb": [
+    {
+     "ms": 2000,
+     "ok": true
+    }
+   ]
+  }
+ },
+ "normal_with_servers": {
+  "cmd": [
+   "claude",
+   "-p",
+   "월드 오브 워크래프트: 포에버(WoW Forever) 기준.\n[캐릭터] 종족 Human, 진영 Alliance, 직업 MAGE, 레벨 25\n[질문] <<<아우버다인에 가면 뭐해?>>>\n위 [질문]에 답해 줘.",
+   "--model",
+   "haiku",
+   "--system-prompt",
+   "<10957:f1599cb5b59c34b6c166f57b1c3748e8a08896811087fb84aaba86b3eb16601b>",
+   "--tools",
+   "WebSearch,WebFetch",
+   "--allowedTools",
+   "WebSearch",
+   "WebFetch",
+   "mcp__wowdb__search",
+   "mcp__wowdb__get_entity",
+   "mcp__wowdb__list_entities",
+   "mcp__wowfstate__player_state_index",
+   "mcp__wowfstate__player_state",
+   "mcp__wowfstate__player_notes",
+   "mcp__wowfstate__remember",
+   "mcp__wowfstate__forget_note",
+   "mcp__wowfstate__request_state",
+   "mcp__wowlocal__local_search",
+   "mcp__wowlocal__local_get",
+   "mcp__wowlocal__local_quest",
+   "mcp__wowlocal__local_npc",
+   "mcp__wowlocal__local_item",
+   "mcp__wowlocal__local_spell",
+   "mcp__wowlocal__local_ability",
+   "mcp__wowlocal__local_talent",
+   "mcp__wowlocal__local_recipe",
+   "mcp__wowlocal__local_enchant",
+   "mcp__wowlocal__local_achievement",
+   "mcp__wowlocal__local_faction",
+   "mcp__wowlocal__local_race",
+   "mcp__wowlocal__local_dungeon",
+   "mcp__wowlocal__local_place",
+   "mcp__wowlocal__local_chain",
+   "mcp__wowlocal__local_poi",
+   "mcp__wowlocal__local_zone_quests",
+   "mcp__wowlocal__local_find_text",
+   "mcp__wowlocal__local_level_route",
+   "mcp__wowlocal__local_catalog",
+   "mcp__wowlocal__local_distance",
+   "mcp__wowlocal__local_route",
+   "mcp__wowlocal__local_list",
+   "mcp__wowlocal__local_zone_xp",
+   "mcp__wowlocal__local_npc_absent",
+   "mcp__wowlocal__local_recipe_range",
+   "mcp__wowlocal__local_quest_series",
+   "mcp__wowlocal__wowf_io_lookup",
+   "mcp__wowwiki__wiki_search",
+   "mcp__wowwiki__wiki_read",
+   "mcp__wowwiki__wiki_list",
+   "--mcp-config",
+   "<354:42f8f1c7950d5b2b826d2b8d75873ebdb54cbc8eb0424a4ed4c6a09ae6ce0c3e>",
+   "--strict-mcp-config",
+   "--disable-slash-commands",
+   "--setting-sources",
+   "",
+   "--no-chrome",
+   "--exclude-dynamic-system-prompt-sections",
+   "--output-format",
+   "stream-json",
+   "--verbose",
+   "--include-partial-messages",
+   "--no-session-persistence",
+   "--json-schema",
+   "<949:a6f84c2b84a56bee45dd3ea5dbf6bacb4f87e7c56991da4e6d46950c6d958d0d>",
+   "--max-turns",
+   "6",
+   "--max-budget-usd",
+   "0.50"
+  ],
+  "events": [
+   {
+    "name": "spawn",
+    "type": "mark"
+   },
+   {
+    "name": "first_output",
+    "type": "mark"
+   },
+   {
+    "model": "claude-haiku-5-5",
+    "tools": 3,
+    "type": "init"
+   },
+   {
+    "type": "thinking"
+   },
+   {
+    "text": "조회합니다 조회합니다 조회합니다",
+    "type": "text"
+   },
+   {
+    "id": "t1",
+    "input": "{\"id\": 79192}",
+    "name": "mcp__wowlocal__local_quest",
+    "type": "tool_use"
+   },
+   {
+    "id": "t2",
+    "input": "{\"kind\": \"quest\", \"id\": 79192}",
+    "name": "wowdb.get_entity",
+    "type": "tool_use"
+   },
+   {
+    "id": "t3",
+    "input": "{\"query\": \"WoW Forever Auberdine\"}",
+    "name": "WebSearch",
+    "type": "tool_use"
+   },
+   {
+    "body": "{\"source\": \"QuestieDB\", \"kind\": \"quest\", \"id\": 79192, \"name_ko\": \"\\uc9d5\\uac80\\ub3cc\", \"level\": 20}",
+    "bytes": 99,
+    "id": "t1",
+    "name": "mcp__wowlocal__local_quest",
+    "ok": true,
+    "type": "tool_result"
+   },
+   {
+    "body": "{\"kind\": \"quest\", \"name\": \"Stepping Stones\", \"path\": \"/forever/quest/79192\", \"data\": [{\"id\": 79192, \"level\": 20, \"minimumLevel\": 18, \"name\": \"Stepping Stones\"}]}",
+    "bytes": 161,
+    "id": "t2",
+    "name": "mcp__wowdb__get_entity",
+    "ok": true,
+    "type": "tool_result"
+   },
+   {
+    "body": "{\"kind\": \"item\", \"name\": \"Linen Cloth\", \"data\": {\"id\": 2589, \"itemLevel\": 5}}",
+    "bytes": 77,
+    "id": "t3",
+    "name": "WebSearch",
+    "ok": true,
+    "type": "tool_result"
+   },
+   {
+    "name": "compose_start",
+    "type": "mark"
+   },
+   {
+    "id": "so1",
+    "input": "{\"lines\": [\"아우버다인은 어둠의 해안에 있습니다. {q:79192}\", \"다음으로 {i:2589} 를 모읍니다.\"], \"conf\": \"high\", \"src\": \"로컬 DB\", \"report\": {\"headline\": \"요약\", \"sections\": [{\"heading\": \"h\", \"items\": [\"a\"]}]}, \"sources\": [{\"title\": \"t\", \"url\": \"https://example.com/a\"}…",
+    "name": "StructuredOutput",
+    "type": "tool_use"
+   },
+   {
+    "body": "Structured output provided successfully",
+    "bytes": 39,
+    "id": "so1",
+    "name": "StructuredOutput",
+    "ok": true,
+    "type": "tool_result"
+   },
+   {
+    "cost_usd": 0.012,
+    "ms": 4321,
+    "ok": true,
+    "subtype": "success",
+    "turns": 3,
+    "type": "result"
+   }
+  ],
+  "kills": [
+   false
+  ],
+  "on_lines": [
+   [
+    [
+     "아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+     "다음으로 {i:2589} 를 모읍니다."
+    ],
+    "high",
+    "로컬 DB"
+   ]
+  ],
+  "result": {
+   "conf": "high",
+   "entities": {
+    "i:2589": {
+     "id": 2589,
+     "k": "i",
+     "lv": 5,
+     "n": "Linen Cloth"
+    },
+    "q:79192": {
+     "hp": "/forever/quest/79192",
+     "id": 79192,
+     "k": "q",
+     "lv": 20,
+     "min": 18,
+     "n": "Stepping Stones"
+    }
+   },
+   "key": "ask|Alliance|Human|MAGE|25-29||330f66dca343",
+   "lines": [
+    "아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+    "다음으로 {i:2589} 를 모읍니다."
+   ],
+   "local_only": false,
+   "meta": {
+    "duration_ms": 4321,
+    "is_error": false,
+    "num_turns": 3,
+    "schema_rejects": 0,
+    "subtype": "success",
+    "total_cost_usd": 0.012
+   },
+   "ok": true,
+   "plan": {
+    "categories": [],
+    "groups": [],
+    "mode": "single",
+    "reason": "분류할 키워드가 없거나 한 덩어리 질문"
+   },
+   "prefetch": null,
+   "report": {
+    "headline": "요약",
+    "sections": [
+     {
+      "heading": "h",
+      "items": [
+       "a"
+      ]
+     }
+    ]
+   },
+   "rq": "아우버다인 할 일",
+   "sources": [
+    {
+     "title": "t",
+     "url": "https://example.com/a"
+    }
+   ],
+   "src": "로컬 DB",
+   "tier": "deep",
+   "timing": {
+    "boot_stalled": false,
+    "done_ms": 10000,
+    "exit": {
+     "code": 0,
+     "done": true,
+     "eof_ms": "<int>",
+     "error": null,
+     "killed": false,
+     "mode": "early",
+     "pipe_open": false,
+     "post_events": 0,
+     "post_stderr_bytes": 0,
+     "post_types": [],
+     "wait_ms": "<int>"
+    },
+    "first_out_ms": 0,
+    "init_ms": 0,
+    "lines_ms": 8000,
+    "lines_truncated": 0,
+    "mcp": [
+     {
+      "name": "wowlocal",
+      "status": "connected"
+     },
+     {
+      "name": "wowdb",
+      "status": "connected"
+     }
+    ],
+    "mcp_failed": 0,
+    "msg_start_ms": [
+     1000,
+     8000
+    ],
+    "msgs": 2,
+    "result_ms": 10000,
+    "schema_accepted": false,
+    "schema_errors": [],
+    "schema_rejects": 0,
+    "usage": {
+     "cache_1h_tokens": 30,
+     "cache_5m_tokens": 0,
+     "cache_creation_input_tokens": 30,
+     "cache_read_input_tokens": 300,
+     "input_tokens": 9,
+     "output_tokens": 20
+    }
+   },
+   "tool_counts": {
+    "WebSearch": 1,
+    "mcp__wowdb__get_entity": 1,
+    "mcp__wowlocal__local_quest": 1
+   },
+   "tool_events": [
+    {
+     "body": "{\"source\": \"QuestieDB\", \"kind\": \"quest\", \"id\": 79192, \"name_ko\": \"\\uc9d5\\uac80\\ub3cc\", \"level\": 20}",
+     "input": "{\"id\": 79192}",
+     "ms": 2000,
+     "name": "mcp__wowlocal__local_quest",
+     "ok": true
+    },
+    {
+     "body": "{\"kind\": \"quest\", \"name\": \"Stepping Stones\", \"path\": \"/forever/quest/79192\", \"data\": [{\"id\": 79192, \"level\": 20, \"minimumLevel\": 18, \"name\": \"Stepping Stones\"}]}",
+     "input": "{\"kind\": \"quest\", \"id\": 79192}",
+     "ms": 2000,
+     "name": "mcp__wowdb__get_entity",
+     "ok": true
+    },
+    {
+     "body": "{\"kind\": \"item\", \"name\": \"Linen Cloth\", \"data\": {\"id\": 2589, \"itemLevel\": 5}}",
+     "input": "{\"query\": \"WoW Forever Auberdine\"}",
+     "ms": 5000,
+     "name": "WebSearch",
+     "ok": true
+    }
+   ],
+   "wowdb": [
+    {
+     "ms": 2000,
+     "ok": true
+    }
+   ]
+  }
+ },
+ "popen_missing": {
+  "cmd": null,
+  "events": [],
+  "kills": [],
+  "on_lines": [],
+  "result": {
+   "error": "claude CLI not found",
+   "key": "ask|Alliance|Human|MAGE|25-29||330f66dca343",
+   "ok": false
+  }
+ },
+ "prefetch": {
+  "cmd": [
+   "claude",
+   "-p",
+   "월드 오브 워크래프트: 포에버(WoW Forever) 기준.\n[캐릭터] 종족 Human, 진영 Alliance, 직업 MAGE, 레벨 25\n[질문] <<<아우버다인에 가면 뭐해?>>>\n위 [질문]에 답해 줘.\n[사전 조회 결과]\n(대역)",
+   "--model",
+   "haiku",
+   "--system-prompt",
+   "<9816:ba88d7dbfbbde2275af14b6761ad1c24cdc3a3ed20330e2e13b011a8ade748a4>",
+   "--tools",
+   "WebSearch,WebFetch",
+   "--allowedTools",
+   "WebSearch",
+   "WebFetch",
+   "mcp__wowdb__search",
+   "mcp__wowdb__get_entity",
+   "mcp__wowdb__list_entities",
+   "mcp__wowlocal__local_search",
+   "mcp__wowlocal__local_get",
+   "mcp__wowlocal__local_quest",
+   "mcp__wowlocal__local_npc",
+   "mcp__wowlocal__local_item",
+   "mcp__wowlocal__local_spell",
+   "mcp__wowlocal__local_ability",
+   "mcp__wowlocal__local_talent",
+   "mcp__wowlocal__local_recipe",
+   "mcp__wowlocal__local_enchant",
+   "mcp__wowlocal__local_achievement",
+   "mcp__wowlocal__local_faction",
+   "mcp__wowlocal__local_race",
+   "mcp__wowlocal__local_dungeon",
+   "mcp__wowlocal__local_place",
+   "mcp__wowlocal__local_chain",
+   "mcp__wowlocal__local_poi",
+   "mcp__wowlocal__local_zone_quests",
+   "mcp__wowlocal__local_find_text",
+   "mcp__wowlocal__local_level_route",
+   "mcp__wowlocal__local_catalog",
+   "mcp__wowlocal__local_distance",
+   "mcp__wowlocal__local_route",
+   "mcp__wowlocal__local_list",
+   "mcp__wowlocal__local_zone_xp",
+   "mcp__wowlocal__local_npc_absent",
+   "mcp__wowlocal__local_recipe_range",
+   "mcp__wowlocal__local_quest_series",
+   "mcp__wowlocal__wowf_io_lookup",
+   "--mcp-config",
+   "<220:5c4e28f2422468f4064b7f9541098f27e0a6bc7059deda8e03d27f151dad49cb>",
+   "--strict-mcp-config",
+   "--disable-slash-commands",
+   "--setting-sources",
+   "",
+   "--no-chrome",
+   "--exclude-dynamic-system-prompt-sections",
+   "--output-format",
+   "stream-json",
+   "--verbose",
+   "--include-partial-messages",
+   "--no-session-persistence",
+   "--json-schema",
+   "<949:a6f84c2b84a56bee45dd3ea5dbf6bacb4f87e7c56991da4e6d46950c6d958d0d>"
+  ],
+  "events": [
+   {
+    "id": "pf-local_quest",
+    "input": "{\"id\": 79192}",
+    "name": "prefetch.local_quest",
+    "type": "tool_use"
+   },
+   {
+    "body": "{\"source\": \"QuestieDB\", \"kind\": \"quest\", \"id\": 79192, \"name_ko\": \"\\uc9d5\\uac80\\ub3cc\", \"level\": 20}",
+    "bytes": 99,
+    "id": "pf-local_quest",
+    "name": "prefetch.local_quest",
+    "ok": true,
+    "type": "tool_result"
+   },
+   {
+    "id": "pf-wiki_search",
+    "input": "{\"q\": \"x\"}",
+    "name": "prefetch.wiki_search",
+    "type": "tool_use"
+   },
+   {
+    "body": "{}",
+    "bytes": 2,
+    "id": "pf-wiki_search",
+    "name": "prefetch.wiki_search",
+    "ok": false,
+    "type": "tool_result"
+   },
+   {
+    "name": "spawn",
+    "type": "mark"
+   },
+   {
+    "name": "first_output",
+    "type": "mark"
+   },
+   {
+    "model": "claude-haiku-5-5",
+    "tools": 3,
+    "type": "init"
+   },
+   {
+    "type": "thinking"
+   },
+   {
+    "text": "조회합니다 조회합니다 조회합니다",
+    "type": "text"
+   },
+   {
+    "id": "t1",
+    "input": "{\"id\": 79192}",
+    "name": "mcp__wowlocal__local_quest",
+    "type": "tool_use"
+   },
+   {
+    "id": "t2",
+    "input": "{\"kind\": \"quest\", \"id\": 79192}",
+    "name": "wowdb.get_entity",
+    "type": "tool_use"
+   },
+   {
+    "id": "t3",
+    "input": "{\"query\": \"WoW Forever Auberdine\"}",
+    "name": "WebSearch",
+    "type": "tool_use"
+   },
+   {
+    "body": "{\"source\": \"QuestieDB\", \"kind\": \"quest\", \"id\": 79192, \"name_ko\": \"\\uc9d5\\uac80\\ub3cc\", \"level\": 20}",
+    "bytes": 99,
+    "id": "t1",
+    "name": "mcp__wowlocal__local_quest",
+    "ok": true,
+    "type": "tool_result"
+   },
+   {
+    "body": "{\"kind\": \"quest\", \"name\": \"Stepping Stones\", \"path\": \"/forever/quest/79192\", \"data\": [{\"id\": 79192, \"level\": 20, \"minimumLevel\": 18, \"name\": \"Stepping Stones\"}]}",
+    "bytes": 161,
+    "id": "t2",
+    "name": "mcp__wowdb__get_entity",
+    "ok": true,
+    "type": "tool_result"
+   },
+   {
+    "body": "{\"kind\": \"item\", \"name\": \"Linen Cloth\", \"data\": {\"id\": 2589, \"itemLevel\": 5}}",
+    "bytes": 77,
+    "id": "t3",
+    "name": "WebSearch",
+    "ok": true,
+    "type": "tool_result"
+   },
+   {
+    "name": "compose_start",
+    "type": "mark"
+   },
+   {
+    "id": "so1",
+    "input": "{\"lines\": [\"아우버다인은 어둠의 해안에 있습니다. {q:79192}\", \"다음으로 {i:2589} 를 모읍니다.\"], \"conf\": \"high\", \"src\": \"로컬 DB\", \"report\": {\"headline\": \"요약\", \"sections\": [{\"heading\": \"h\", \"items\": [\"a\"]}]}, \"sources\": [{\"title\": \"t\", \"url\": \"https://example.com/a\"}…",
+    "name": "StructuredOutput",
+    "type": "tool_use"
+   },
+   {
+    "body": "Structured output provided successfully",
+    "bytes": 39,
+    "id": "so1",
+    "name": "StructuredOutput",
+    "ok": true,
+    "type": "tool_result"
+   },
+   {
+    "cost_usd": 0.012,
+    "ms": 4321,
+    "ok": true,
+    "subtype": "success",
+    "turns": 3,
+    "type": "result"
+   }
+  ],
+  "kills": [
+   false
+  ],
+  "on_lines": [
+   [
+    [
+     "아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+     "다음으로 {i:2589} 를 모읍니다."
+    ],
+    "high",
+    "로컬 DB"
+   ]
+  ],
+  "result": {
+   "conf": "high",
+   "entities": {
+    "i:2589": {
+     "id": 2589,
+     "k": "i",
+     "lv": 5,
+     "n": "Linen Cloth"
+    },
+    "q:79192": {
+     "hp": "/forever/quest/79192",
+     "id": 79192,
+     "k": "q",
+     "lv": 20,
+     "min": 18,
+     "n": "Stepping Stones"
+    }
+   },
+   "key": "ask|Alliance|Human|MAGE|25-29||330f66dca343",
+   "lines": [
+    "아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+    "다음으로 {i:2589} 를 모읍니다."
+   ],
+   "local_only": false,
+   "meta": {
+    "duration_ms": 4321,
+    "is_error": false,
+    "num_turns": 3,
+    "schema_rejects": 0,
+    "subtype": "success",
+    "total_cost_usd": 0.012
+   },
+   "ok": true,
+   "plan": {
+    "categories": [],
+    "groups": [],
+    "mode": "single",
+    "reason": "분류할 키워드가 없거나 한 덩어리 질문"
+   },
+   "prefetch": {
+    "ms": 40,
+    "n": 2,
+    "n_ok": 1
+   },
+   "report": {
+    "headline": "요약",
+    "sections": [
+     {
+      "heading": "h",
+      "items": [
+       "a"
+      ]
+     }
+    ]
+   },
+   "rq": "아우버다인 할 일",
+   "sources": [
+    {
+     "title": "t",
+     "url": "https://example.com/a"
+    }
+   ],
+   "src": "로컬 DB",
+   "tier": "deep",
+   "timing": {
+    "boot_stalled": false,
+    "done_ms": 10000,
+    "exit": {
+     "code": 0,
+     "done": true,
+     "eof_ms": "<int>",
+     "error": null,
+     "killed": false,
+     "mode": "early",
+     "pipe_open": false,
+     "post_events": 0,
+     "post_stderr_bytes": 0,
+     "post_types": [],
+     "wait_ms": "<int>"
+    },
+    "first_out_ms": 0,
+    "init_ms": 0,
+    "lines_ms": 8000,
+    "lines_truncated": 0,
+    "mcp": [
+     {
+      "name": "wowlocal",
+      "status": "connected"
+     },
+     {
+      "name": "wowdb",
+      "status": "connected"
+     }
+    ],
+    "mcp_failed": 0,
+    "msg_start_ms": [
+     1000,
+     8000
+    ],
+    "msgs": 2,
+    "result_ms": 10000,
+    "schema_accepted": false,
+    "schema_errors": [],
+    "schema_rejects": 0,
+    "usage": {
+     "cache_1h_tokens": 30,
+     "cache_5m_tokens": 0,
+     "cache_creation_input_tokens": 30,
+     "cache_read_input_tokens": 300,
+     "input_tokens": 9,
+     "output_tokens": 20
+    }
+   },
+   "tool_counts": {
+    "WebSearch": 1,
+    "mcp__wowdb__get_entity": 1,
+    "mcp__wowlocal__local_quest": 1
+   },
+   "tool_events": [
+    {
+     "body": "{\"source\": \"QuestieDB\", \"kind\": \"quest\", \"id\": 79192, \"name_ko\": \"\\uc9d5\\uac80\\ub3cc\", \"level\": 20}",
+     "input": "{\"id\": 79192}",
+     "ms": 12,
+     "name": "prefetch.local_quest",
+     "ok": true
+    },
+    {
+     "body": "{}",
+     "input": "{\"q\": \"x\"}",
+     "ms": 40,
+     "name": "prefetch.wiki_search",
+     "ok": false
+    },
+    {
+     "body": "{\"source\": \"QuestieDB\", \"kind\": \"quest\", \"id\": 79192, \"name_ko\": \"\\uc9d5\\uac80\\ub3cc\", \"level\": 20}",
+     "input": "{\"id\": 79192}",
+     "ms": 2000,
+     "name": "mcp__wowlocal__local_quest",
+     "ok": true
+    },
+    {
+     "body": "{\"kind\": \"quest\", \"name\": \"Stepping Stones\", \"path\": \"/forever/quest/79192\", \"data\": [{\"id\": 79192, \"level\": 20, \"minimumLevel\": 18, \"name\": \"Stepping Stones\"}]}",
+     "input": "{\"kind\": \"quest\", \"id\": 79192}",
+     "ms": 2000,
+     "name": "mcp__wowdb__get_entity",
+     "ok": true
+    },
+    {
+     "body": "{\"kind\": \"item\", \"name\": \"Linen Cloth\", \"data\": {\"id\": 2589, \"itemLevel\": 5}}",
+     "input": "{\"query\": \"WoW Forever Auberdine\"}",
+     "ms": 5000,
+     "name": "WebSearch",
+     "ok": true
+    }
+   ],
+   "wowdb": [
+    {
+     "ms": 2000,
+     "ok": true
+    }
+   ]
+  }
+ },
+ "prefetch_demote_skipped": {
+  "cmd": [
+   "claude",
+   "-p",
+   "월드 오브 워크래프트: 포에버(WoW Forever) 기준.\n[캐릭터] 종족 Human, 진영 Alliance, 직업 MAGE, 레벨 25\n[질문] <<<아우버다인에 가면 뭐해?>>>\n위 [질문]에 답해 줘.\n[사전 조회 결과]\n(대역)",
+   "--model",
+   "haiku",
+   "--system-prompt",
+   "<9816:ba88d7dbfbbde2275af14b6761ad1c24cdc3a3ed20330e2e13b011a8ade748a4>",
+   "--tools",
+   "WebSearch,WebFetch",
+   "--allowedTools",
+   "WebSearch",
+   "WebFetch",
+   "mcp__wowdb__search",
+   "mcp__wowdb__get_entity",
+   "mcp__wowdb__list_entities",
+   "mcp__wowlocal__local_search",
+   "mcp__wowlocal__local_get",
+   "mcp__wowlocal__local_quest",
+   "mcp__wowlocal__local_npc",
+   "mcp__wowlocal__local_item",
+   "mcp__wowlocal__local_spell",
+   "mcp__wowlocal__local_ability",
+   "mcp__wowlocal__local_talent",
+   "mcp__wowlocal__local_recipe",
+   "mcp__wowlocal__local_enchant",
+   "mcp__wowlocal__local_achievement",
+   "mcp__wowlocal__local_faction",
+   "mcp__wowlocal__local_race",
+   "mcp__wowlocal__local_dungeon",
+   "mcp__wowlocal__local_place",
+   "mcp__wowlocal__local_chain",
+   "mcp__wowlocal__local_poi",
+   "mcp__wowlocal__local_zone_quests",
+   "mcp__wowlocal__local_find_text",
+   "mcp__wowlocal__local_level_route",
+   "mcp__wowlocal__local_catalog",
+   "mcp__wowlocal__local_distance",
+   "mcp__wowlocal__local_route",
+   "mcp__wowlocal__local_list",
+   "mcp__wowlocal__local_zone_xp",
+   "mcp__wowlocal__local_npc_absent",
+   "mcp__wowlocal__local_recipe_range",
+   "mcp__wowlocal__local_quest_series",
+   "mcp__wowlocal__wowf_io_lookup",
+   "--mcp-config",
+   "<220:5c4e28f2422468f4064b7f9541098f27e0a6bc7059deda8e03d27f151dad49cb>",
+   "--strict-mcp-config",
+   "--disable-slash-commands",
+   "--setting-sources",
+   "",
+   "--no-chrome",
+   "--exclude-dynamic-system-prompt-sections",
+   "--output-format",
+   "stream-json",
+   "--verbose",
+   "--include-partial-messages",
+   "--no-session-persistence",
+   "--json-schema",
+   "<949:a6f84c2b84a56bee45dd3ea5dbf6bacb4f87e7c56991da4e6d46950c6d958d0d>"
+  ],
+  "events": [
+   {
+    "id": "pf-local_quest",
+    "input": "{\"id\": 79192}",
+    "name": "prefetch.local_quest",
+    "type": "tool_use"
+   },
+   {
+    "body": "{\"source\": \"QuestieDB\", \"kind\": \"quest\", \"id\": 79192, \"name_ko\": \"\\uc9d5\\uac80\\ub3cc\", \"level\": 20}",
+    "bytes": 99,
+    "id": "pf-local_quest",
+    "name": "prefetch.local_quest",
+    "ok": true,
+    "type": "tool_result"
+   },
+   {
+    "id": "pf-wiki_search",
+    "input": "{\"q\": \"x\"}",
+    "name": "prefetch.wiki_search",
+    "type": "tool_use"
+   },
+   {
+    "body": "{}",
+    "bytes": 2,
+    "id": "pf-wiki_search",
+    "name": "prefetch.wiki_search",
+    "ok": false,
+    "type": "tool_result"
+   },
+   {
+    "name": "spawn",
+    "type": "mark"
+   },
+   {
+    "name": "first_output",
+    "type": "mark"
+   },
+   {
+    "model": "claude-haiku-5-5",
+    "tools": 3,
+    "type": "init"
+   },
+   {
+    "name": "compose_start",
+    "type": "mark"
+   },
+   {
+    "cost_usd": 0.012,
+    "ms": 4321,
+    "ok": true,
+    "subtype": "success",
+    "turns": 3,
+    "type": "result"
+   }
+  ],
+  "kills": [
+   false
+  ],
+  "on_lines": [],
+  "result": {
+   "conf": "high",
+   "entities": {
+    "q:79192": {
+     "id": 79192,
+     "k": "q",
+     "ko": "징검돌",
+     "lv": 20,
+     "src": "local"
+    }
+   },
+   "key": "ask|Alliance|Human|MAGE|25-29||330f66dca343",
+   "lines": [
+    "아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+    "다음으로 {i:2589} 를 모읍니다."
+   ],
+   "local_only": false,
+   "meta": {
+    "duration_ms": 4321,
+    "is_error": false,
+    "num_turns": 3,
+    "schema_rejects": 0,
+    "subtype": "success",
+    "total_cost_usd": 0.012
+   },
+   "ok": true,
+   "plan": {
+    "categories": [],
+    "groups": [],
+    "mode": "single",
+    "reason": "분류할 키워드가 없거나 한 덩어리 질문"
+   },
+   "prefetch": {
+    "ms": 40,
+    "n": 2,
+    "n_ok": 1
+   },
+   "report": {
+    "headline": "요약",
+    "sections": [
+     {
+      "heading": "h",
+      "items": [
+       "a"
+      ]
+     }
+    ]
+   },
+   "rq": "아우버다인 할 일",
+   "sources": [
+    {
+     "title": "t",
+     "url": "https://example.com/a"
+    }
+   ],
+   "src": "로컬 DB",
+   "tier": "deep",
+   "timing": {
+    "boot_stalled": false,
+    "done_ms": 2000,
+    "exit": {
+     "code": 0,
+     "done": true,
+     "eof_ms": "<int>",
+     "error": null,
+     "killed": false,
+     "mode": "early",
+     "pipe_open": false,
+     "post_events": 0,
+     "post_stderr_bytes": 0,
+     "post_types": [],
+     "wait_ms": "<int>"
+    },
+    "first_out_ms": 0,
+    "init_ms": 0,
+    "lines_ms": null,
+    "lines_truncated": 0,
+    "mcp": [
+     {
+      "name": "wowlocal",
+      "status": "connected"
+     },
+     {
+      "name": "wowdb",
+      "status": "connected"
+     }
+    ],
+    "mcp_failed": 0,
+    "msg_start_ms": [
+     1000
+    ],
+    "msgs": 1,
+    "result_ms": 2000,
+    "schema_accepted": false,
+    "schema_errors": [],
+    "schema_rejects": 0,
+    "usage": {
+     "cache_1h_tokens": 30,
+     "cache_5m_tokens": 0,
+     "cache_creation_input_tokens": 30,
+     "cache_read_input_tokens": 300,
+     "input_tokens": 9,
+     "output_tokens": 20
+    }
+   },
+   "tool_counts": {},
+   "tool_events": [
+    {
+     "body": "{\"source\": \"QuestieDB\", \"kind\": \"quest\", \"id\": 79192, \"name_ko\": \"\\uc9d5\\uac80\\ub3cc\", \"level\": 20}",
+     "input": "{\"id\": 79192}",
+     "ms": 12,
+     "name": "prefetch.local_quest",
+     "ok": true
+    },
+    {
+     "body": "{}",
+     "input": "{\"q\": \"x\"}",
+     "ms": 40,
+     "name": "prefetch.wiki_search",
+     "ok": false
+    }
+   ],
+   "wowdb": []
+  }
+ },
+ "reject_accept_disabled": {
+  "cmd": [
+   "claude",
+   "-p",
+   "월드 오브 워크래프트: 포에버(WoW Forever) 기준.\n[캐릭터] 종족 Human, 진영 Alliance, 직업 MAGE, 레벨 25\n[질문] <<<아우버다인에 가면 뭐해?>>>\n위 [질문]에 답해 줘.",
+   "--model",
+   "haiku",
+   "--system-prompt",
+   "<6121:9294a307a3cd7924a82ec0a78e9c562fd43d923cbc144a4fa5ebd399dc505fc9>",
+   "--tools",
+   "WebSearch,WebFetch",
+   "--allowedTools",
+   "WebSearch",
+   "WebFetch",
+   "mcp__wowdb__search",
+   "mcp__wowdb__get_entity",
+   "mcp__wowdb__list_entities",
+   "--mcp-config",
+   "{\"mcpServers\": {\"wowdb\": {\"type\": \"stdio\", \"command\": \"<PY>\", \"args\": [\"<TOOLS>\\\\wowdb_proxy_mcp.py\", \"--url\", \"https://azeroth.wiki/api/mcp\"]}}}",
+   "--strict-mcp-config",
+   "--disable-slash-commands",
+   "--setting-sources",
+   "",
+   "--no-chrome",
+   "--exclude-dynamic-system-prompt-sections",
+   "--output-format",
+   "stream-json",
+   "--verbose",
+   "--include-partial-messages",
+   "--no-session-persistence",
+   "--json-schema",
+   "<949:a6f84c2b84a56bee45dd3ea5dbf6bacb4f87e7c56991da4e6d46950c6d958d0d>"
+  ],
+  "events": [
+   {
+    "name": "spawn",
+    "type": "mark"
+   },
+   {
+    "name": "first_output",
+    "type": "mark"
+   },
+   {
+    "model": "claude-haiku-5-5",
+    "tools": 3,
+    "type": "init"
+   },
+   {
+    "id": "t1",
+    "input": "{\"id\": 79192}",
+    "name": "mcp__wowlocal__local_quest",
+    "type": "tool_use"
+   },
+   {
+    "body": "{\"source\": \"QuestieDB\", \"kind\": \"quest\", \"id\": 79192, \"name_ko\": \"\\uc9d5\\uac80\\ub3cc\", \"level\": 20}",
+    "bytes": 99,
+    "id": "t1",
+    "name": "mcp__wowlocal__local_quest",
+    "ok": true,
+    "type": "tool_result"
+   },
+   {
+    "name": "compose_start",
+    "type": "mark"
+   },
+   {
+    "id": "so1",
+    "input": "{\"lines\": [\"아우버다인은 어둠의 해안에 있습니다. {q:79192}\", \"다음으로 {i:2589} 를 모읍니다.\"], \"conf\": \"high\", \"src\": \"로컬 DB\", \"report\": {\"headline\": \"요약\", \"sections\": [{\"heading\": \"h\", \"items\": [\"a\"]}]}, \"sources\": [{\"title\": \"t\", \"url\": \"https://example.com/a\"}…",
+    "name": "StructuredOutput",
+    "type": "tool_use"
+   },
+   {
+    "body": "Output does not match required schema: /lines: must NOT have more than 16 items",
+    "bytes": 79,
+    "id": "so1",
+    "name": "StructuredOutput",
+    "ok": false,
+    "type": "tool_result"
+   },
+   {
+    "cost_usd": 0.012,
+    "ms": 4321,
+    "ok": true,
+    "subtype": "should_not_be_reached",
+    "turns": 3,
+    "type": "result"
+   }
+  ],
+  "kills": [
+   false
+  ],
+  "on_lines": [
+   [
+    [
+     "아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+     "다음으로 {i:2589} 를 모읍니다."
+    ],
+    "high",
+    "로컬 DB"
+   ]
+  ],
+  "result": {
+   "conf": "high",
+   "entities": {
+    "q:79192": {
+     "id": 79192,
+     "k": "q",
+     "ko": "징검돌",
+     "lv": 20,
+     "src": "local"
+    }
+   },
+   "key": "ask|Alliance|Human|MAGE|25-29||330f66dca343",
+   "lines": [
+    "아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+    "다음으로 {i:2589} 를 모읍니다."
+   ],
+   "local_only": false,
+   "meta": {
+    "duration_ms": 4321,
+    "is_error": false,
+    "num_turns": 3,
+    "schema_rejects": 1,
+    "subtype": "should_not_be_reached",
+    "total_cost_usd": 0.012
+   },
+   "ok": true,
+   "plan": {
+    "categories": [],
+    "groups": [],
+    "mode": "single",
+    "reason": "분류할 키워드가 없거나 한 덩어리 질문"
+   },
+   "prefetch": null,
+   "report": {
+    "headline": "요약",
+    "sections": [
+     {
+      "heading": "h",
+      "items": [
+       "a"
+      ]
+     }
+    ]
+   },
+   "rq": "아우버다인 할 일",
+   "sources": [
+    {
+     "title": "t",
+     "url": "https://example.com/a"
+    }
+   ],
+   "src": "로컬 DB",
+   "tier": "deep",
+   "timing": {
+    "boot_stalled": false,
+    "done_ms": 10000,
+    "exit": {
+     "code": 0,
+     "done": true,
+     "eof_ms": "<int>",
+     "error": null,
+     "killed": false,
+     "mode": "early",
+     "pipe_open": false,
+     "post_events": 0,
+     "post_stderr_bytes": 0,
+     "post_types": [],
+     "wait_ms": "<int>"
+    },
+    "first_out_ms": 0,
+    "init_ms": 0,
+    "lines_ms": 3000,
+    "lines_truncated": 0,
+    "mcp": [
+     {
+      "name": "wowlocal",
+      "status": "connected"
+     },
+     {
+      "name": "wowdb",
+      "status": "connected"
+     }
+    ],
+    "mcp_failed": 0,
+    "msg_start_ms": [
+     1000,
+     3000,
+     5000
+    ],
+    "msgs": 3,
+    "result_ms": 10000,
+    "schema_accepted": false,
+    "schema_errors": [
+     "max_items /lines"
+    ],
+    "schema_rejects": 1,
+    "usage": {
+     "cache_1h_tokens": 30,
+     "cache_5m_tokens": 0,
+     "cache_creation_input_tokens": 30,
+     "cache_read_input_tokens": 300,
+     "input_tokens": 9,
+     "output_tokens": 20
+    }
+   },
+   "tool_counts": {
+    "mcp__wowlocal__local_quest": 1
+   },
+   "tool_events": [
+    {
+     "body": "{\"source\": \"QuestieDB\", \"kind\": \"quest\", \"id\": 79192, \"name_ko\": \"\\uc9d5\\uac80\\ub3cc\", \"level\": 20}",
+     "input": "{\"id\": 79192}",
+     "ms": 1000,
+     "name": "mcp__wowlocal__local_quest",
+     "ok": true
+    }
+   ],
+   "wowdb": []
+  }
+ },
+ "reject_accepted": {
+  "cmd": [
+   "claude",
+   "-p",
+   "월드 오브 워크래프트: 포에버(WoW Forever) 기준.\n[캐릭터] 종족 Human, 진영 Alliance, 직업 MAGE, 레벨 25\n[질문] <<<아우버다인에 가면 뭐해?>>>\n위 [질문]에 답해 줘.",
+   "--model",
+   "haiku",
+   "--system-prompt",
+   "<6121:9294a307a3cd7924a82ec0a78e9c562fd43d923cbc144a4fa5ebd399dc505fc9>",
+   "--tools",
+   "WebSearch,WebFetch",
+   "--allowedTools",
+   "WebSearch",
+   "WebFetch",
+   "mcp__wowdb__search",
+   "mcp__wowdb__get_entity",
+   "mcp__wowdb__list_entities",
+   "--mcp-config",
+   "{\"mcpServers\": {\"wowdb\": {\"type\": \"stdio\", \"command\": \"<PY>\", \"args\": [\"<TOOLS>\\\\wowdb_proxy_mcp.py\", \"--url\", \"https://azeroth.wiki/api/mcp\"]}}}",
+   "--strict-mcp-config",
+   "--disable-slash-commands",
+   "--setting-sources",
+   "",
+   "--no-chrome",
+   "--exclude-dynamic-system-prompt-sections",
+   "--output-format",
+   "stream-json",
+   "--verbose",
+   "--include-partial-messages",
+   "--no-session-persistence",
+   "--json-schema",
+   "<949:a6f84c2b84a56bee45dd3ea5dbf6bacb4f87e7c56991da4e6d46950c6d958d0d>"
+  ],
+  "events": [
+   {
+    "name": "spawn",
+    "type": "mark"
+   },
+   {
+    "name": "first_output",
+    "type": "mark"
+   },
+   {
+    "model": "claude-haiku-5-5",
+    "tools": 3,
+    "type": "init"
+   },
+   {
+    "id": "t1",
+    "input": "{\"id\": 79192}",
+    "name": "mcp__wowlocal__local_quest",
+    "type": "tool_use"
+   },
+   {
+    "body": "{\"source\": \"QuestieDB\", \"kind\": \"quest\", \"id\": 79192, \"name_ko\": \"\\uc9d5\\uac80\\ub3cc\", \"level\": 20}",
+    "bytes": 99,
+    "id": "t1",
+    "name": "mcp__wowlocal__local_quest",
+    "ok": true,
+    "type": "tool_result"
+   },
+   {
+    "name": "compose_start",
+    "type": "mark"
+   },
+   {
+    "id": "so1",
+    "input": "{\"lines\": [\"아우버다인은 어둠의 해안에 있습니다. {q:79192}\", \"다음으로 {i:2589} 를 모읍니다.\"], \"conf\": \"high\", \"src\": \"로컬 DB\", \"report\": {\"headline\": \"요약\", \"sections\": [{\"heading\": \"h\", \"items\": [\"a\"]}]}, \"sources\": [{\"title\": \"t\", \"url\": \"https://example.com/a\"}…",
+    "name": "StructuredOutput",
+    "type": "tool_use"
+   },
+   {
+    "body": "Output does not match required schema: /lines: must NOT have more than 16 items",
+    "bytes": 79,
+    "id": "so1",
+    "name": "StructuredOutput",
+    "ok": false,
+    "type": "tool_result"
+   }
+  ],
+  "kills": [
+   true
+  ],
+  "on_lines": [
+   [
+    [
+     "아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+     "다음으로 {i:2589} 를 모읍니다."
+    ],
+    "high",
+    "로컬 DB"
+   ]
+  ],
+  "result": {
+   "conf": "high",
+   "entities": {
+    "q:79192": {
+     "id": 79192,
+     "k": "q",
+     "ko": "징검돌",
+     "lv": 20,
+     "src": "local"
+    }
+   },
+   "key": "ask|Alliance|Human|MAGE|25-29||330f66dca343",
+   "lines": [
+    "아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+    "다음으로 {i:2589} 를 모읍니다."
+   ],
+   "local_only": false,
+   "meta": {
+    "cost_estimated": true,
+    "duration_ms": 4000,
+    "is_error": false,
+    "num_turns": 2,
+    "schema_rejects": 1,
+    "subtype": "accepted_rejected",
+    "total_cost_usd": 6e-06,
+    "usage": {
+     "cache_creation_input_tokens": 20,
+     "cache_read_input_tokens": 200,
+     "input_tokens": 6,
+     "output_tokens": 2
+    }
+   },
+   "ok": true,
+   "plan": {
+    "categories": [],
+    "groups": [],
+    "mode": "single",
+    "reason": "분류할 키워드가 없거나 한 덩어리 질문"
+   },
+   "prefetch": null,
+   "report": {
+    "headline": "요약",
+    "sections": [
+     {
+      "heading": "h",
+      "items": [
+       "a"
+      ]
+     }
+    ]
+   },
+   "rq": "아우버다인 할 일",
+   "sources": [
+    {
+     "title": "t",
+     "url": "https://example.com/a"
+    }
+   ],
+   "src": "로컬 DB",
+   "tier": "deep",
+   "timing": {
+    "boot_stalled": false,
+    "done_ms": 4000,
+    "first_out_ms": 0,
+    "init_ms": 0,
+    "lines_ms": 3000,
+    "lines_truncated": 0,
+    "mcp": [
+     {
+      "name": "wowlocal",
+      "status": "connected"
+     },
+     {
+      "name": "wowdb",
+      "status": "connected"
+     }
+    ],
+    "mcp_failed": 0,
+    "msg_start_ms": [
+     1000,
+     3000
+    ],
+    "msgs": 2,
+    "result_ms": null,
+    "schema_accepted": true,
+    "schema_errors": [
+     "max_items /lines"
+    ],
+    "schema_rejects": 1,
+    "usage": {
+     "cache_creation_input_tokens": 20,
+     "cache_read_input_tokens": 200,
+     "input_tokens": 6,
+     "output_tokens": 2
+    }
+   },
+   "tool_counts": {
+    "mcp__wowlocal__local_quest": 1
+   },
+   "tool_events": [
+    {
+     "body": "{\"source\": \"QuestieDB\", \"kind\": \"quest\", \"id\": 79192, \"name_ko\": \"\\uc9d5\\uac80\\ub3cc\", \"level\": 20}",
+     "input": "{\"id\": 79192}",
+     "ms": 1000,
+     "name": "mcp__wowlocal__local_quest",
+     "ok": true
+    }
+   ],
+   "wowdb": []
+  }
+ },
+ "reject_after_error": {
+  "cmd": [
+   "claude",
+   "-p",
+   "월드 오브 워크래프트: 포에버(WoW Forever) 기준.\n[캐릭터] 종족 Human, 진영 Alliance, 직업 MAGE, 레벨 25\n[질문] <<<아우버다인에 가면 뭐해?>>>\n위 [질문]에 답해 줘.",
+   "--model",
+   "haiku",
+   "--system-prompt",
+   "<6121:9294a307a3cd7924a82ec0a78e9c562fd43d923cbc144a4fa5ebd399dc505fc9>",
+   "--tools",
+   "WebSearch,WebFetch",
+   "--allowedTools",
+   "WebSearch",
+   "WebFetch",
+   "mcp__wowdb__search",
+   "mcp__wowdb__get_entity",
+   "mcp__wowdb__list_entities",
+   "--mcp-config",
+   "{\"mcpServers\": {\"wowdb\": {\"type\": \"stdio\", \"command\": \"<PY>\", \"args\": [\"<TOOLS>\\\\wowdb_proxy_mcp.py\", \"--url\", \"https://azeroth.wiki/api/mcp\"]}}}",
+   "--strict-mcp-config",
+   "--disable-slash-commands",
+   "--setting-sources",
+   "",
+   "--no-chrome",
+   "--exclude-dynamic-system-prompt-sections",
+   "--output-format",
+   "stream-json",
+   "--verbose",
+   "--include-partial-messages",
+   "--no-session-persistence",
+   "--json-schema",
+   "<949:a6f84c2b84a56bee45dd3ea5dbf6bacb4f87e7c56991da4e6d46950c6d958d0d>"
+  ],
+  "events": [
+   {
+    "name": "spawn",
+    "type": "mark"
+   },
+   {
+    "name": "first_output",
+    "type": "mark"
+   },
+   {
+    "model": "claude-haiku-5-5",
+    "tools": 3,
+    "type": "init"
+   },
+   {
+    "name": "compose_start",
+    "type": "mark"
+   },
+   {
+    "id": "so1",
+    "input": "{\"lines\": [\"아우버다인은 어둠의 해안에 있습니다. {q:79192}\", \"다음으로 {i:2589} 를 모읍니다.\"], \"conf\": \"high\", \"src\": \"로컬 DB\", \"report\": {\"headline\": \"요약\", \"sections\": [{\"heading\": \"h\", \"items\": [\"a\"]}]}, \"sources\": [{\"title\": \"t\", \"url\": \"https://example.com/a\"}…",
+    "name": "StructuredOutput",
+    "type": "tool_use"
+   },
+   {
+    "body": "Output does not match required schema: /report/table: type",
+    "bytes": 58,
+    "id": "so1",
+    "name": "StructuredOutput",
+    "ok": false,
+    "type": "tool_result"
+   }
+  ],
+  "kills": [
+   true
+  ],
+  "on_lines": [
+   [
+    [
+     "아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+     "다음으로 {i:2589} 를 모읍니다."
+    ],
+    "high",
+    "로컬 DB"
+   ]
+  ],
+  "result": {
+   "conf": "low",
+   "conf_demoted": true,
+   "conf_from": "high",
+   "entities": {},
+   "key": "ask|Alliance|Human|MAGE|25-29||330f66dca343",
+   "lines": [
+    "아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+    "다음으로 {i:2589} 를 모읍니다."
+   ],
+   "local_only": false,
+   "meta": {
+    "cost_estimated": true,
+    "duration_ms": 2000,
+    "is_error": false,
+    "num_turns": 1,
+    "schema_rejects": 1,
+    "subtype": "accepted_rejected",
+    "total_cost_usd": 3e-06,
+    "usage": {
+     "cache_creation_input_tokens": 10,
+     "cache_read_input_tokens": 100,
+     "input_tokens": 3,
+     "output_tokens": 1
+    }
+   },
+   "ok": true,
+   "plan": {
+    "categories": [],
+    "groups": [],
+    "mode": "single",
+    "reason": "분류할 키워드가 없거나 한 덩어리 질문"
+   },
+   "prefetch": null,
+   "report": {
+    "headline": "요약",
+    "sections": [
+     {
+      "heading": "h",
+      "items": [
+       "a"
+      ]
+     }
+    ]
+   },
+   "rq": "아우버다인 할 일",
+   "sources": [
+    {
+     "title": "t",
+     "url": "https://example.com/a"
+    }
+   ],
+   "src": "로컬 DB",
+   "tier": "deep",
+   "timing": {
+    "boot_stalled": false,
+    "done_ms": 2000,
+    "first_out_ms": 0,
+    "init_ms": 0,
+    "lines_ms": 1000,
+    "lines_truncated": 0,
+    "mcp": [
+     {
+      "name": "wowlocal",
+      "status": "connected"
+     },
+     {
+      "name": "wowdb",
+      "status": "connected"
+     }
+    ],
+    "mcp_failed": 0,
+    "msg_start_ms": [
+     1000
+    ],
+    "msgs": 1,
+    "result_ms": null,
+    "schema_accepted": true,
+    "schema_errors": [
+     "type /report/table"
+    ],
+    "schema_rejects": 1,
+    "usage": {
+     "cache_creation_input_tokens": 10,
+     "cache_read_input_tokens": 100,
+     "input_tokens": 3,
+     "output_tokens": 1
+    }
+   },
+   "tool_counts": {},
+   "tool_events": [],
+   "wowdb": []
+  }
+ },
+ "result_text": {
+  "cmd": [
+   "claude",
+   "-p",
+   "월드 오브 워크래프트: 포에버(WoW Forever) 기준.\n[캐릭터] 종족 Human, 진영 Alliance, 직업 MAGE, 레벨 25\n[질문] <<<아우버다인에 가면 뭐해?>>>\n위 [질문]에 답해 줘.",
+   "--model",
+   "haiku",
+   "--system-prompt",
+   "<6121:9294a307a3cd7924a82ec0a78e9c562fd43d923cbc144a4fa5ebd399dc505fc9>",
+   "--tools",
+   "WebSearch,WebFetch",
+   "--allowedTools",
+   "WebSearch",
+   "WebFetch",
+   "mcp__wowdb__search",
+   "mcp__wowdb__get_entity",
+   "mcp__wowdb__list_entities",
+   "--mcp-config",
+   "{\"mcpServers\": {\"wowdb\": {\"type\": \"stdio\", \"command\": \"<PY>\", \"args\": [\"<TOOLS>\\\\wowdb_proxy_mcp.py\", \"--url\", \"https://azeroth.wiki/api/mcp\"]}}}",
+   "--strict-mcp-config",
+   "--disable-slash-commands",
+   "--setting-sources",
+   "",
+   "--no-chrome",
+   "--exclude-dynamic-system-prompt-sections",
+   "--output-format",
+   "stream-json",
+   "--verbose",
+   "--include-partial-messages",
+   "--no-session-persistence",
+   "--json-schema",
+   "<949:a6f84c2b84a56bee45dd3ea5dbf6bacb4f87e7c56991da4e6d46950c6d958d0d>"
+  ],
+  "events": [
+   {
+    "name": "spawn",
+    "type": "mark"
+   },
+   {
+    "name": "first_output",
+    "type": "mark"
+   },
+   {
+    "model": "claude-haiku-5-5",
+    "tools": 3,
+    "type": "init"
+   },
+   {
+    "cost_usd": 0.012,
+    "ms": 4321,
+    "ok": true,
+    "subtype": "success",
+    "turns": 3,
+    "type": "result"
+   }
+  ],
+  "kills": [
+   false
+  ],
+  "on_lines": [],
+  "result": {
+   "conf": "low",
+   "conf_demoted": true,
+   "conf_from": "mid",
+   "entities": {},
+   "key": "ask|Alliance|Human|MAGE|25-29||330f66dca343",
+   "lines": [
+    "문자열 결과"
+   ],
+   "local_only": false,
+   "meta": {
+    "duration_ms": 4321,
+    "is_error": false,
+    "num_turns": 3,
+    "schema_rejects": 0,
+    "subtype": "success",
+    "total_cost_usd": 0.012
+   },
+   "ok": true,
+   "plan": {
+    "categories": [],
+    "groups": [],
+    "mode": "single",
+    "reason": "분류할 키워드가 없거나 한 덩어리 질문"
+   },
+   "prefetch": null,
+   "report": {},
+   "rq": "",
+   "sources": [],
+   "src": "",
+   "tier": "deep",
+   "timing": {
+    "boot_stalled": false,
+    "done_ms": 1000,
+    "exit": {
+     "code": 0,
+     "done": true,
+     "eof_ms": "<int>",
+     "error": null,
+     "killed": false,
+     "mode": "early",
+     "pipe_open": false,
+     "post_events": 0,
+     "post_stderr_bytes": 0,
+     "post_types": [],
+     "wait_ms": "<int>"
+    },
+    "first_out_ms": 0,
+    "init_ms": 0,
+    "lines_ms": null,
+    "lines_truncated": 0,
+    "mcp": [
+     {
+      "name": "wowlocal",
+      "status": "connected"
+     },
+     {
+      "name": "wowdb",
+      "status": "connected"
+     }
+    ],
+    "mcp_failed": 0,
+    "msg_start_ms": [],
+    "msgs": 0,
+    "result_ms": 1000,
+    "schema_accepted": false,
+    "schema_errors": [],
+    "schema_rejects": 0,
+    "usage": {
+     "cache_1h_tokens": 30,
+     "cache_5m_tokens": 0,
+     "cache_creation_input_tokens": 30,
+     "cache_read_input_tokens": 300,
+     "input_tokens": 9,
+     "output_tokens": 20
+    }
+   },
+   "tool_counts": {},
+   "tool_events": [],
+   "wowdb": []
+  }
+ },
+ "salvage": {
+  "cmd": [
+   "claude",
+   "-p",
+   "<262:592177f11dd3685337be9d50c9374b3eabe2b10544a3fc358b377fb74c83da32>",
+   "--model",
+   "haiku",
+   "--system-prompt",
+   "<758:9a505289e69479ac05350f9c18ab460ccdb04d28cb141478f590a82fcf525a3c>",
+   "--tools",
+   "",
+   "--mcp-config",
+   "{\"mcpServers\": {}}",
+   "--strict-mcp-config",
+   "--disable-slash-commands",
+   "--setting-sources",
+   "",
+   "--no-chrome",
+   "--exclude-dynamic-system-prompt-sections",
+   "--output-format",
+   "stream-json",
+   "--verbose",
+   "--include-partial-messages",
+   "--no-session-persistence",
+   "--max-turns",
+   "3",
+   "--json-schema",
+   "<315:4bbf1962ed731bd0bea515075eef6cf5c9aab859d383509db067677a23ed2aa7>"
+  ],
+  "events": [
+   {
+    "name": "spawn",
+    "type": "mark"
+   },
+   {
+    "name": "first_output",
+    "type": "mark"
+   },
+   {
+    "model": "claude-haiku-5-5",
+    "tools": 3,
+    "type": "init"
+   },
+   {
+    "name": "compose_start",
+    "type": "mark"
+   },
+   {
+    "cost_usd": 0.012,
+    "ms": 4321,
+    "ok": true,
+    "subtype": "success",
+    "turns": 3,
+    "type": "result"
+   }
+  ],
+  "kills": [
+   false
+  ],
+  "on_lines": [
+   [
+    [
+     "아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+     "다음으로 {i:2589} 를 모읍니다."
+    ],
+    "high",
+    "로컬 DB"
+   ]
+  ],
+  "result": {
+   "conf": "mid",
+   "entities": {},
+   "key": "ask|Alliance|Human|MAGE|25-29||330f66dca343",
+   "lines": [
+    "아우버다인은 어둠의 해안에 있습니다. {q:79192}",
+    "다음으로 {i:2589} 를 모읍니다."
+   ],
+   "local_only": false,
+   "meta": {
+    "duration_ms": 4321,
+    "is_error": false,
+    "num_turns": 3,
+    "schema_rejects": 0,
+    "subtype": "success",
+    "total_cost_usd": 0.012
+   },
+   "ok": true,
+   "plan": {
+    "categories": [],
+    "groups": [],
+    "mode": "single",
+    "reason": "분류할 키워드가 없거나 한 덩어리 질문"
+   },
+   "prefetch": null,
+   "report": {
+    "headline": "요약",
+    "sections": [
+     {
+      "heading": "h",
+      "items": [
+       "a"
+      ]
+     }
+    ]
+   },
+   "rq": "아우버다인 할 일",
+   "salvaged": true,
+   "sources": [
+    {
+     "title": "t",
+     "url": "https://example.com/a"
+    }
+   ],
+   "src": "로컬 DB",
+   "tier": "salvage",
+   "timing": {
+    "boot_stalled": false,
+    "done_ms": 2000,
+    "exit": {
+     "code": 0,
+     "done": true,
+     "eof_ms": "<int>",
+     "error": null,
+     "killed": false,
+     "mode": "early",
+     "pipe_open": false,
+     "post_events": 0,
+     "post_stderr_bytes": 0,
+     "post_types": [],
+     "wait_ms": "<int>"
+    },
+    "first_out_ms": 0,
+    "init_ms": 0,
+    "lines_ms": 1000,
+    "lines_truncated": 0,
+    "mcp": [
+     {
+      "name": "wowlocal",
+      "status": "connected"
+     },
+     {
+      "name": "wowdb",
+      "status": "connected"
+     }
+    ],
+    "mcp_failed": 0,
+    "msg_start_ms": [
+     1000
+    ],
+    "msgs": 1,
+    "result_ms": 2000,
+    "schema_accepted": false,
+    "schema_errors": [],
+    "schema_rejects": 0,
+    "usage": {
+     "cache_1h_tokens": 30,
+     "cache_5m_tokens": 0,
+     "cache_creation_input_tokens": 30,
+     "cache_read_input_tokens": 300,
+     "input_tokens": 9,
+     "output_tokens": 20
+    }
+   },
+   "tool_counts": {},
+   "tool_events": [],
+   "wowdb": []
+  }
+ },
+ "stall_tool": {
+  "cmd": [
+   "claude",
+   "-p",
+   "월드 오브 워크래프트: 포에버(WoW Forever) 기준.\n[캐릭터] 종족 Human, 진영 Alliance, 직업 MAGE, 레벨 25\n[질문] <<<아우버다인에 가면 뭐해?>>>\n위 [질문]에 답해 줘.",
+   "--model",
+   "haiku",
+   "--system-prompt",
+   "<6121:9294a307a3cd7924a82ec0a78e9c562fd43d923cbc144a4fa5ebd399dc505fc9>",
+   "--tools",
+   "WebSearch,WebFetch",
+   "--allowedTools",
+   "WebSearch",
+   "WebFetch",
+   "mcp__wowdb__search",
+   "mcp__wowdb__get_entity",
+   "mcp__wowdb__list_entities",
+   "--mcp-config",
+   "{\"mcpServers\": {\"wowdb\": {\"type\": \"stdio\", \"command\": \"<PY>\", \"args\": [\"<TOOLS>\\\\wowdb_proxy_mcp.py\", \"--url\", \"https://azeroth.wiki/api/mcp\"]}}}",
+   "--strict-mcp-config",
+   "--disable-slash-commands",
+   "--setting-sources",
+   "",
+   "--no-chrome",
+   "--exclude-dynamic-system-prompt-sections",
+   "--output-format",
+   "stream-json",
+   "--verbose",
+   "--include-partial-messages",
+   "--no-session-persistence",
+   "--json-schema",
+   "<949:a6f84c2b84a56bee45dd3ea5dbf6bacb4f87e7c56991da4e6d46950c6d958d0d>"
+  ],
+  "events": [
+   {
+    "name": "spawn",
+    "type": "mark"
+   },
+   {
+    "name": "first_output",
+    "type": "mark"
+   },
+   {
+    "model": "claude-haiku-5-5",
+    "tools": 3,
+    "type": "init"
+   },
+   {
+    "id": "t1",
+    "input": "{\"q\": \"x\"}",
+    "name": "wowdb.search",
+    "type": "tool_use"
+   },
+   {
+    "id": "t2",
+    "input": "{}",
+    "name": "mcp__wowlocal__local_search",
+    "type": "tool_use"
+   },
+   {
+    "body": "{\"source\": \"QuestieDB\", \"kind\": \"quest\", \"id\": 79192, \"name_ko\": \"\\uc9d5\\uac80\\ub3cc\", \"level\": 20}",
+    "bytes": 99,
+    "id": "t2",
+    "name": "mcp__wowlocal__local_search",
+    "ok": true,
+    "type": "tool_result"
+   }
+  ],
+  "kills": [
+   true
+  ],
+  "on_lines": [],
+  "result": {
+   "entities": {
+    "q:79192": {
+     "id": 79192,
+     "k": "q",
+     "ko": "징검돌",
+     "lv": 20,
+     "src": "local"
+    }
+   },
+   "error": "stalled",
+   "key": "ask|Alliance|Human|MAGE|25-29||330f66dca343",
+   "ok": false,
+   "prefetch": null,
+   "stalled": {
+    "batch": [
+     "mcp__wowdb__search",
+     "mcp__wowlocal__local_search"
+    ],
+    "limit_s": 20.0,
+    "phase": "tool",
+    "tool": "mcp__wowdb__search",
+    "waited_s": 31.0
+   },
+   "tier": "deep",
+   "timing": {
+    "boot_stalled": false,
+    "done_ms": 32000,
+    "first_out_ms": 0,
+    "init_ms": 0,
+    "mcp": [
+     {
+      "name": "wowlocal",
+      "status": "connected"
+     },
+     {
+      "name": "wowdb",
+      "status": "connected"
+     }
+    ],
+    "mcp_failed": 0,
+    "msg_start_ms": [
+     1000
+    ],
+    "msgs": 1,
+    "result_ms": null,
+    "schema_accepted": false,
+    "schema_errors": [],
+    "schema_rejects": 0,
+    "usage": {
+     "cache_creation_input_tokens": 10,
+     "cache_read_input_tokens": 100,
+     "input_tokens": 3,
+     "output_tokens": 1
+    }
+   },
+   "tool_counts": {
+    "mcp__wowdb__search": 1,
+    "mcp__wowlocal__local_search": 1
+   },
+   "tool_events": [
+    {
+     "body": "{\"source\": \"QuestieDB\", \"kind\": \"quest\", \"id\": 79192, \"name_ko\": \"\\uc9d5\\uac80\\ub3cc\", \"level\": 20}",
+     "input": "{}",
+     "ms": 1000,
+     "name": "mcp__wowlocal__local_search",
+     "ok": true
+    }
+   ],
+   "wowdb": [
+    {
+     "ms": 31000,
+     "ok": false,
+     "pending": true
+    }
+   ]
+  }
+ }
+}

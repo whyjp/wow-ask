@@ -1632,15 +1632,6 @@ class AskService:
             return None
         try:
             digest = claude_runner.build_evidence_digest(events, EVIDENCE_DIGEST_MAX)
-        except AttributeError:
-            parts, size = [], 0
-            for e in events:
-                piece = f"[{e.get('name')}] {str(e.get('body'))[:4000]}"
-                if size + len(piece.encode('utf-8')) > EVIDENCE_DIGEST_MAX:
-                    break
-                parts.append(piece)
-                size += len(piece.encode("utf-8"))
-            digest = "\n".join(parts)
         except Exception:
             return None
         kw = {"tier": "salvage"}
@@ -2482,7 +2473,7 @@ class AskService:
                     tools_used = sum((rec or {}).get("tools", {}).values()) if rec else 0
                     if prog is not None:
                         tools_used = max(tools_used, getattr(prog.tracker, "n", 0) or 0)
-                    if tools_used == 0 and res.get("conf") in ("mid", "high"):
+                    if claude_runner.lacks_evidence(res.get("conf"), tools_used):
                         res["conf"] = "low"
                         if rec is not None:
                             rec["demoted"] = True

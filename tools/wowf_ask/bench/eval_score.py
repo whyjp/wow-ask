@@ -282,27 +282,27 @@ def judge_prompt(item: dict, row: dict, rendered: list, checks: list) -> str:
 
 
 def build_judge_cmd(prompt: str, model: str) -> list[str]:
-    return ["claude", "-p", prompt, "--model", model, "--system-prompt", JUDGE_SYSTEM,
-            "--tools", "", "--mcp-config", json.dumps({"mcpServers": {}}), "--strict-mcp-config",
-            "--disable-slash-commands", "--setting-sources", "", "--no-chrome", "--exclude-dynamic-system-prompt-sections",
-            "--output-format", "json", "--no-session-persistence", "--max-turns", "3",
-            "--json-schema", json.dumps(JUDGE_SCHEMA, ensure_ascii=False)]
+    """판정기 호출 인자. 판정기는 Claude 로 고정이다(제공자를 비교하는 잣대는 하나): 인자는 Claude 어댑터의 빌더로 만든다."""
+    from executors.base import RunRequest
+    from executors.claude_cli import build_argv
+    return build_argv(RunRequest(system=JUDGE_SYSTEM, prompt=prompt, schema=JUDGE_SCHEMA, model=model, tier="judge", max_turns=3))
 
 
 def claude_judge(prompt: str, model: str, runner=subprocess.run) -> dict:
     import claude_runner as cr
+    from executors.claude_cli import final_fields
     try:
         cp = runner(build_judge_cmd(prompt, model), cwd=str(cr.sandbox_dir()), capture_output=True, text=True,
                     encoding="utf-8", timeout=JUDGE_TIMEOUT, env=cr.claude_env())
-        outer = json.loads(cp.stdout)
+        fin = final_fields(json.loads(cp.stdout))
     except subprocess.TimeoutExpired:
         return {"ok": False, "error": "timeout"}
     except (OSError, ValueError, TypeError) as e:
         return {"ok": False, "error": type(e).__name__}
-    data = outer.get("structured_output")
-    if outer.get("is_error") or not isinstance(data, dict):
-        return {"ok": False, "error": str(outer.get("subtype") or "no output"), "cost_usd": outer.get("total_cost_usd")}
-    return {"ok": True, "verdicts": data.get("verdicts") or [], "cost_usd": outer.get("total_cost_usd")}
+    data = fin["data"]
+    if fin["is_error"] or not isinstance(data, dict):
+        return {"ok": False, "error": str(fin["subtype"] or "no output"), "cost_usd": fin["cost_usd"]}
+    return {"ok": True, "verdicts": data.get("verdicts") or [], "cost_usd": fin["cost_usd"]}
 
 
 class JudgeCache:
