@@ -2,7 +2,7 @@
 
 와스크는 개발자가 운영하는 서버를 두지 않고, 개발자나 제3의 분석·광고 서버로 데이터를 보내지 않습니다(계정, 텔레메트리, 분석 없음).
 질문을 처리하려고 내 PC의 Claude(구독 로그인)가 질문과 캐릭터 정보 일부를 Anthropic으로 보내고, 웹 조회 때 검색어가 외부로 나갑니다.
-캐릭터 이력과 기억은 내 PC에만 저장됩니다.
+캐릭터 상태와 기억은 내 PC에만 저장됩니다.
 
 이 문서는 위 문장의 근거입니다.
 아래 표가 외부로 나가는 통신의 전부이고, 근거는 코드 검색과 읽기입니다 `[관찰]`.
@@ -13,7 +13,7 @@ English summary: [Summary in English](#summary-in-english).
 
 | 어디로 | 무엇이 나가나 | 언제 | 줄이는 방법 | 근거 |
 |---|---|---|---|---|
-| Anthropic (내 PC의 `claude -p`) | 질문(200자), 종족·진영·직업·레벨, 위치와 상태 메타(지역, 하위 지역, 지도와 좌표, 경험치, 특성 포인트, 전문화, 파티 형태, 전투 여부, 전문기술, 진행 중 퀘스트 최대 15개, 평균 아이템 레벨, 착용 아이템 번호), 이름 토큰과 저장된 상태의 목차, 대화 기억을 켠 경우 최근 4턴의 질문·답 요약, 모델이 도구(`player_state`)로 읽은 저장 상태, 로컬 DB와 게임 API 조회 결과 | 질문마다 | 위치·상태 메타는 끌 수 없습니다. 기억 패널에서 상태 항목별로 끄기, 대화 기억 끄기(`nomem`), 서비스 옵션 `--no-profiles`, `--thread-memory off`, `--no-rpc`, `--no-local` | `claude_runner.py` `build_prompt`, `build_cmd`, `Meta.lua`, `Main.lua` |
+| Anthropic (내 PC의 `claude -p`) | 질문(200자), 종족·진영·직업·레벨, 위치와 상태 메타(지역, 하위 지역, 지도와 좌표, 경험치, 특성 포인트, 전문화, 파티 형태, 전투 여부, 전문기술, 진행 중 퀘스트 최대 15개, 평균 아이템 레벨, 착용 아이템 번호), 이름 토큰과 저장된 상태의 목차, 대화 기억을 켠 경우 최근 4턴의 질문·답 요약, 모델이 도구(`player_state`)로 읽은 저장 상태, 로컬 DB와 게임 API 조회 결과 | 질문마다 | 위치·상태 메타는 끌 수 없습니다. 설정 > 기억 탭에서 상태 항목별로 끄기, 대화 기억 끄기(`nomem`), 서비스 옵션 `--no-profiles`, `--thread-memory off`, `--no-rpc`, `--no-local` | `claude_runner.py` `build_prompt`, `build_cmd`, `Meta.lua`, `Main.lua` |
 | 웹 검색과 페이지 열람(모델의 WebSearch, WebFetch) | 모델이 정한 검색어와 URL. 프롬프트는 영어 엔티티 이름으로 검색하게 하지만, 질문 내용이 검색어에 섞이지 않게 막는 장치는 없습니다. 도메인 제한도 없습니다 | 자세한 답을 만들 때 | 끄는 옵션이 없습니다(`--local-first`는 로컬 조회가 충분한 질문에만 적용되고 기본은 꺼짐) | `claude_runner.py` `--tools WebSearch,WebFetch` |
 | azeroth.wiki | 서비스가 직접: 답의 이름 토큰에 든 엔티티 이름(로컬 DB에 없을 때만, 30일 캐시, 질문 문장은 아님). 모델의 도구 호출: 모델이 준 이름과 인자를 그대로 전달. 대시보드: 아이콘 경로 | 답을 만든 뒤, 모델이 도구를 부를 때, 아이콘을 열 때 | `--no-wowdb`는 서비스의 이름 확인만 끕니다. 모델의 도구 호출과 아이콘 요청은 끌 수 없습니다 | `wowdb.py`, `wowdb_proxy_mcp.py`, `dashboard_server.py` |
 | wowf.io | 허용된 경로의 GET만(쿼리 없음, `/players/` 거부). 질문당 2회 이하, 요청 간격 2초, 24시간 캐시, 사용자 에이전트에는 프로젝트 이름만 | 자세한 답에서 모델이 부를 때 | 전용 옵션이 없습니다(`--local-first`로 빠질 수 있음) | `wowf_io.py` |
@@ -42,7 +42,7 @@ Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며, 
   캐릭터는 GUID 원문이 아니라 8자리 해시로만 구분합니다.
 - 게임 API 프록시는 식별 계통 API를 접두사·이름·필드 규칙으로 거부합니다(`UnitName`, `GetRealmName`, `UnitGUID`, `C_Mail`, `C_ChatInfo`, `C_GuildInfo`, `C_FriendList`, `C_BattleNet` 등).
 - 설치 경로는 슬롯 레코드로 게임 화면에만 보이고, SavedVariables, 로그, 질의 기록, 모델 입력에 넣지 않습니다.
-- 저장된 상태 22개 항목은 모두 기억 패널에서 끌 수 있고, 끈 항목은 보내지 않습니다.
+- 저장된 상태 22개 항목은 모두 설정 > 기억 탭에서 끌 수 있고, 끈 항목은 보내지 않습니다.
   처음부터 켜진 12개와, 게임 데이터를 질의에 쓰는 것에 사용자가 동의한 것으로 보고 기본을 켠 10개(가방, 소지금, 화폐 포함)가 있습니다.
   가방은 아이템 번호와 개수, 소지금과 화폐는 수량만 담습니다.
 - 내 PC에 남는 것은 모두 `data/ask/` 아래입니다: 대화(기본 30일, 최대 15개), 플레이어 상태(180일), 질의 기록 `queries.jsonl`(최근 200건, 질문 원문 포함), 비용 기록, 캐시.
@@ -66,10 +66,10 @@ Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며, 
 
 Wask has no developer-run server and sends no data to the developer or to third-party analytics or advertising servers (no accounts, telemetry or analytics).
 To answer a question, the `claude` program on your PC (using your own subscription login) sends the question and part of your character state to Anthropic, and web lookups send search terms outside.
-Character history and memory stay on your PC.
+Character state and memory stay on your PC.
 
 The table in section 1 lists every outside destination: Anthropic, web search and page reading by the model, azeroth.wiki, wowf.io, wago.tools (dashboard icons) and GitHub or wago.tools (only when you build the local DB, request addresses only).
 Every request exposes your PC's IP address to the other side.
 How Anthropic stores data and whether it trains on it follows Anthropic's terms and has not been verified here.
 Wask reads no character name, realm, guild, chat, mail, auction or account data.
-The location and state metadata cannot be turned off, web search cannot be turned off, and the saved-state items can be turned off one by one in the memory panel.
+The location and state metadata cannot be turned off, web search cannot be turned off, and the saved-state items can be turned off one by one in the Settings > Memory tab.

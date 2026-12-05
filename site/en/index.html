@@ -60,8 +60,7 @@
 It reads your character's class, level, location, quests in progress, and learned spells.<br>
 When you ask a question, it answers based on your current state.</p>
     <p class="lead2">Quests, items, and spells become links that react when you hover over or click them.<br>
-Your character's action history is remembered on your PC, together with timestamps.<br>
-Anything Wask could not confirm is reported as unconfirmed.</p>
+Your character's current and previous state are remembered on your PC. Anything Wask could not confirm is reported as unconfirmed.</p>
     <div class="chips"><span class="chip">Audience <b>WoW Forever players</b></span><span class="chip">Form <b>Personal local app</b></span><span class="chip">Repository <a href="https://github.com/whyjp/wow-ask" rel="noopener">GitHub</a></span><span class="chip">License <b>GPL-3.0</b></span><span class="chip">Version <b>1</b></span><span class="chip">Language <b>Korean (English support in preparation)</b></span><span class="chip">For developers <a href="https://github.com/whyjp/wow-ask/blob/main/docs/index.md" rel="noopener">Docs index (GitHub)</a></span></div>
     <div class="btnrow"><a class="btn" href="#start">Start installing</a><a class="btn btn-ghost" href="#first">See the first question</a></div>
   </div>
@@ -81,8 +80,8 @@ You do not need to leave the game and look for a guide site, because you can ask
 Your questions pile up in the conversation list on the left, and you can follow up on an earlier question (conversation memory, section 6).</p></div>
     <div class="card"><h3>Answers that know your state</h3><p>Answers are based on your class, level, location, quests in progress, and talent points.<br>
 Location and state information is always sent along with your question, and there is no option to turn it off (section 9).</p></div>
-    <div class="card"><h3>It remembers your action history</h3><p>It remembers your character's action events, such as quests, items, and skills, <b>together with timestamps</b>. Ordinary WoW addons, companion apps, and the Battle.net API can only tell you the current state.<br>
-Memory is stored only on your PC, and you choose which information to remember, item by item, with the <b>기억</b> button (Memory) (section 6).</p></div>
+    <div class="card"><h3>It remembers your character's current and previous state</h3><p>It collects 22 items, such as quests in progress and completed, known abilities, and equipment, and compares them with a timestamp on each item.<br>
+Memory is stored only on your PC, and you choose which items to remember, one by one, in the <b>Settings &gt; 기억</b> tab (Memory) (section 6).</p></div>
     <div class="card"><h3>Interactive answers</h3><p>Quests, NPCs, items, spells, and places in an answer are links.<br>
 Hovering over one shows a tooltip, and clicking one marks it on the game map or starts route guidance.<br>
 Other addons, such as GodJohnson route guidance and Questie quest tracking, and the game's own features react together.</p></div>
@@ -94,7 +93,7 @@ Each answer carries a confidence level and sources below it.</p></div>
   <figure class="diagram" aria-label="Diagram of how Wask works">
   <svg viewBox="0 0 960 400" role="img" aria-labelledby="dgT dgD">
     <title id="dgT">How Wask works</title>
-    <desc id="dgD">The Wask addon in the game sends the question, your character's state, and action events to the Wask local service on your PC. The service builds an answer using the AI model, WoW data, your action history, and internet lookups, and returns it to the game the same way.</desc>
+    <desc id="dgD">The Wask addon in the game sends the question and your character's state to the Wask local service on your PC. The service builds an answer using the AI model, WoW data, your stored state, and internet lookups, and returns it to the game the same way.</desc>
     <defs>
       <marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" class="d-arrow"/></marker>
     </defs>
@@ -107,14 +106,14 @@ Each answer carries a confidence level and sources below it.</p></div>
     <text x="129" y="171" class="d-title" text-anchor="middle">WoW game</text>
     <text x="129" y="197" class="d-title" text-anchor="middle">+ Wask addon</text>
     <text x="129" y="231" class="d-sub" text-anchor="middle">Enter a question</text>
-    <text x="129" y="253" class="d-sub" text-anchor="middle">Read state and action events</text>
+    <text x="129" y="253" class="d-sub" text-anchor="middle">Read state</text>
     <text x="129" y="275" class="d-sub" text-anchor="middle">Show answers and links</text>
 
     <rect x="384" y="110" width="190" height="200" rx="4" class="d-box d-svc"/>
     <text x="479" y="152" class="d-title" text-anchor="middle">Wask</text>
     <text x="479" y="178" class="d-title" text-anchor="middle">Local service</text>
     <text x="479" y="216" class="d-sub" text-anchor="middle">Classify the question</text>
-    <text x="479" y="238" class="d-sub" text-anchor="middle">Look up data and history</text>
+    <text x="479" y="238" class="d-sub" text-anchor="middle">Look up data and state</text>
     <text x="479" y="260" class="d-sub" text-anchor="middle">Check the answer</text>
 
     <rect x="744" y="48" width="192" height="72" rx="4" class="d-box d-ai"/>
@@ -126,7 +125,7 @@ Each answer carries a confidence level and sources below it.</p></div>
     <text x="840" y="188" class="d-sub" text-anchor="middle">Local DB · map · your state</text>
 
     <rect x="744" y="220" width="192" height="72" rx="4" class="d-box d-mem"/>
-    <text x="840" y="252" class="d-title" text-anchor="middle">Your action history</text>
+    <text x="840" y="252" class="d-title" text-anchor="middle">Your state memory</text>
     <text x="840" y="274" class="d-sub" text-anchor="middle">Timestamped · on your PC</text>
 
     <rect x="744" y="306" width="192" height="72" rx="4" class="d-box d-net"/>
@@ -144,12 +143,12 @@ Each answer carries a confidence level and sources below it.</p></div>
     <g class="d-step"><circle cx="309" cy="240" r="12"/><text x="309" y="245" text-anchor="middle">4</text></g>
     <g class="d-step"><circle cx="680" cy="170" r="12"/><text x="680" y="175" text-anchor="middle">2</text></g>
     <g class="d-step"><circle cx="680" cy="84" r="12"/><text x="680" y="89" text-anchor="middle">3</text></g>
-    <text x="309" y="164" class="d-note" text-anchor="middle">Question · state · events</text>
+    <text x="309" y="164" class="d-note" text-anchor="middle">Question · state</text>
     <text x="309" y="270" class="d-note" text-anchor="middle">Answer and links</text>
   </svg>
-  <figcaption><b>1</b> The addon sends the question, your character's state, and action events to the service.<br>
-The service stores the events on your PC together with timestamps.<br>
-<b>2</b> The service looks up data such as quests, NPCs, and maps, along with your action history, and checks some parts on the internet when needed.<br>
+  <figcaption><b>1</b> The addon sends the question and your character's state to the service.<br>
+The service stores the state items on your PC together with timestamps.<br>
+<b>2</b> The service looks up data such as quests, NPCs, and maps, along with your stored state, and checks some parts on the internet when needed.<br>
 <b>3</b> The AI model reads the confirmed data, reasons over it, and writes the answer.<br>
 <b>4</b> The service verifies the answer and returns it to the game, and the addon adds the links and shows it.<br>
 Wask is a personal local app, so it does not open a server.<br>
@@ -267,7 +266,7 @@ Facts that the tools have confirmed may appear first, one line at a time.<br>
 If you don't want to wait, press <b>취소</b> (Cancel).</p>
   <figure class="shot u" id="ph-02">
     <img src="../img/user/02-window-first.png" loading="lazy" width="1348" height="1046" alt="The Wask window when first opened. On the left is the new chat list. Below are the four suggested-question buttons, the input box, the check box for including location and status info, and 256/256 slots remaining.">
-    <figcaption><b>First screen.</b> The title bar has the <b>설정</b> (Settings), <b>투명 모드</b> (transparent mode), and <b>기억</b> (Memory) buttons.<br>
+    <figcaption><b>First screen.</b> The title bar has the <b>설정</b> (Settings) and <b>투명 모드</b> (transparent mode) buttons.<br>
 Below are the four suggested-question buttons, the 200-character input box, <b>전송</b> (Send), and the remaining slots (<code>슬롯 남음 256/256</code>).<br>
 The top line summarizes race, class, level, faction, and location.<br>
 This screenshot shows a <b>위치·상태 정보 포함</b> (Include location and status info) check box, but the current version has no such check box and always sends location and status info.</figcaption>
@@ -547,15 +546,17 @@ The window is read-only in this mode, so you cannot send questions.<br>
 Set the transparency level between 0.2 and 0.8, as in <code>/wask 투명 0.3</code>.</td></tr>
       <tr><td class="k">Separate conversations</td><td>The vertical list on the left side of the window shows your conversations.<br>
 Use <b>새 채팅</b> (New chat) to split topics, click an item to switch to it, right-click or double-click to rename it, and use the <b>삭제</b> button (Delete) on the right of an item to remove it.<br>
-Only the 10 most recently used conversations are kept, and when an 11th is created, the one unused for the longest time is deleted.<br>
+Only the 15 most recently used conversations are kept, and when a 16th is created, the one unused for the longest time is deleted.<br>
 You can collapse the list with the <b>◀ ▶</b> tab beside it.</td></tr>
-      <tr><td class="k">Clear conversations</td><td>Use the <b>대화 지우기</b> button (Clear conversations) in the title bar, or type <code>/wask clearall</code> (deletes all conversations and keeps your settings).</td></tr>
-      <tr><td class="k">Memory settings</td><td>Click the <b>기억</b> button (Memory) in the title bar to open the settings panel (below).</td></tr>
+      <tr><td class="k">Clear conversations</td><td>Use the <b>모든 대화 삭제</b> button (Delete all conversations) at the bottom of the conversation panel, or type <code>/wask clearall</code> (deletes all conversations and keeps your settings).</td></tr>
+      <tr><td class="k">Memory settings</td><td>Set them in the <b>Settings &gt; 기억</b> tab (Memory).<br>
+<code>/wask 설정 기억</code> also opens it.<br>
+The screen is shown below.</td></tr>
     </tbody>
   </table></div>
   <figure class="shot u" id="ph-09">
-    <img src="../img/user/09-thread-panel.png" loading="lazy" width="1399" height="1133" alt="In the conversation panel on the left, four conversations are listed in order of most recent use: 폐광 입구어디야 (Where is the Deadmines entrance), 가장 가까운 그리폰 (The nearest gryphon), 침낭퀘 하려면 (To do the sleeping bag quest), and 지금 위치에서 할 퀘스트 (Quests to do from my current location). Each item has a delete button. At the bottom, 최근 사용 순 4/10 (Most recently used, 4/10) is shown.">
-    <figcaption><b>Conversation list.</b> Conversations stack up in the left panel in order of most recent use (<code>최근 사용 순 4/10</code>), and each item shows how many minutes ago you used it and has a <b>삭제</b> button (Delete).<br>
+    <img src="../img/user/09-thread-panel.png" loading="lazy" width="1399" height="1133" alt="In the conversation panel on the left, four conversations are listed in order of most recent use: 폐광 입구어디야 (Where is the Deadmines entrance), 가장 가까운 그리폰 (The nearest gryphon), 침낭퀘 하려면 (To do the sleeping bag quest), and 지금 위치에서 할 퀘스트 (Quests to do from my current location). Each item has a delete button.">
+    <figcaption><b>Conversation list.</b> Conversations stack up in the left panel in order of most recent use, and each item shows how many minutes ago you used it and has a <b>삭제</b> button (Delete).<br>
 The conversation you are viewing is highlighted, and the <b>새 채팅</b> button (New chat) splits topics.</figcaption>
   </figure>
   <figure class="shot u" id="ph-10">
@@ -565,7 +566,7 @@ The title bar button changes to <b>투명 해제</b> (Turn off transparency), an
 The part where another player's name appears has been covered.</figcaption>
   </figure>
 
-  <h3 class="h">Settings in the memory panel</h3>
+  <h3 class="h">Settings in the Settings &gt; 기억 tab (Memory)</h3>
   <div class="tw"><table>
     <thead><tr><th>Setting</th><th>Default</th><th>Meaning</th></tr></thead>
     <tbody>
@@ -580,11 +581,11 @@ The button cannot be clicked during combat.</td></tr>
     </tbody>
   </table></div>
   <p class="note">Conversations are kept for the 15 most recently used, for 30 days, and then deleted.<br>
-Location and state information is always sent, with no option to turn it off, and the state items that are sent can be turned off one by one in the memory panel.<br>
+Location and state information is always sent, with no option to turn it off, and the state items that are sent can be turned off one by one in the Settings &gt; 기억 tab (Memory).<br>
 The screen below shows older wording (the 10 most recently used, and a check box lower in the same window).</p>
   <figure class="shot u" id="ph-08">
-    <img src="../img/user/08-memory-panel.png" loading="lazy" width="721" height="695" alt="The panel for information to remember. These items are checked: quests in progress, quest locations, completed quests, flight paths, skill ranks, known abilities, talents, equipment, stats, reputation, party, buffs, and the optional items bags, money, currency, recipes, bound dungeons, mounts, pets, achievements, exploration and hearthstone location. Each item shows the time it was last sent. At the bottom are 대화 기억 (Conversation memory), 대화 구분 전송 (Send conversation number), 지금 모두 보내기 (Send all now) and 게임 API 호출 허용 (Allow game API calls).">
-    <figcaption><b>Memory panel.</b> Each of the 22 items shows the time it was last sent (for example <code>10분 전</code>).<br>
+    <img src="../img/user/08-memory-panel.png" loading="lazy" width="721" height="695" alt="The Settings &gt; 기억 tab (Memory). These items are checked: quests in progress, quest locations, completed quests, flight paths, skill ranks, known abilities, talents, equipment, stats, reputation, party, buffs, and the optional items bags, money, currency, recipes, bound dungeons, mounts, pets, achievements, exploration and hearthstone location. Each item shows the time it was last sent. At the bottom are 대화 기억 (Conversation memory), 대화 구분 전송 (Send conversation number), 지금 모두 보내기 (Send all now) and 게임 API 호출 허용 (Allow game API calls).">
+    <figcaption><b>Settings &gt; 기억 tab (Memory).</b> Each of the 22 items shows the time it was last sent (for example <code>10분 전</code>).<br>
 The items marked <b>(선택)</b> (Optional) are the tier-2 items.<br>
 They are on by default, and in this screenshot all of them are on.<br>
 At the bottom are <b>대화 기억</b> (Conversation memory), <b>대화 구분 전송</b> (Send conversation number), <b>게임 API 호출 허용</b> (Allow game API calls) and <b>지금 모두 보내기</b> (Send all now).</figcaption>
@@ -653,16 +654,16 @@ Even if an addon is not installed, a setting made in advance applies when it is 
 <section id="privacy">
   <h2>9. Privacy and what is collected</h2>
   <p class="sub">The metadata sent along with your question appears as it is in the send preview of the window.<br>
-The saved state and lookup results that the model reads through tools while building an answer are not in the preview, but you can turn them off item by item in the memory panel.</p>
+The saved state and lookup results that the model reads through tools while building an answer are not in the preview, but you can turn them off item by item in the Settings &gt; 기억 tab (Memory).</p>
   <div class="decide callout-sec"><b>Your data is processed on your own PC.</b> Wask has no server run by the developer, and it sends no data to the developer or to analytics or advertising servers (no accounts, no telemetry, no analytics).<br>
 To handle your question, Claude on your PC (with your subscription login) sends your question and some character information to Anthropic, and search terms leave your PC when the model looks things up on the web.<br>
 The only outside communication is what is needed to handle your question, and the table below lists all of the destinations.<br>
-Your character history and memory are stored only on your PC.</div>
+Your character state and memory are stored only on your PC.</div>
   <div class="tw"><table>
     <thead><tr><th>Where to</th><th>What leaves your PC</th><th>When</th><th>How to reduce it</th></tr></thead>
     <tbody>
       <tr><td class="k">Anthropic (Claude)</td><td>Your question (200 characters), race, faction, class, level, location and state metadata (zone, coordinates, quests in progress, average item level, equipped item IDs and so on), a summary of the previous 4 turns if conversation memory is on, and the saved state and lookup results that the model read through tools</td><td>With every question.<br>
-The <code>claude</code> program on your PC sends it with your subscription login.</td><td>Turn items off in the memory panel, turn conversation memory off, or use the service options <code>--no-profiles</code> and <code>--thread-memory off</code>. The location and state metadata cannot be turned off.</td></tr>
+The <code>claude</code> program on your PC sends it with your subscription login.</td><td>Turn items off in the Settings &gt; 기억 tab (Memory), turn conversation memory off, or use the service options <code>--no-profiles</code> and <code>--thread-memory off</code>. The location and state metadata cannot be turned off.</td></tr>
       <tr><td class="k">Web search and page reading</td><td>Search terms and URLs chosen by the model (the prompt tells it to search by English entity names, but parts of your question may be mixed in)</td><td>When a detailed answer is being built</td><td>There is no option to turn it off.</td></tr>
       <tr><td class="k">azeroth.wiki</td><td>Entity names (when checking how a name is spelled in an answer, never the question sentence), the arguments of the model's tool calls, and dashboard icon paths</td><td>When the entry is not in the local DB, and when icons are opened</td><td><code>--no-wowdb</code> (name checks only)</td></tr>
       <tr><td class="k">wowf.io</td><td>Lookups of allowed paths only (no query string, at most 2 per question)</td><td>When the model calls it in a detailed answer</td><td>There is no dedicated option.</td></tr>
@@ -695,13 +696,13 @@ The requests the service sends directly (name checks, icons) do not contain the 
     <thead><tr><th>Default</th><th>Items</th></tr></thead>
     <tbody>
       <tr><td class="k">12 on from the start</td><td>Quests in progress, quest locations, completed quests, flight paths, skill ranks, known abilities, talents, equipment, stats, reputation, party, buffs</td></tr>
-      <tr><td class="k">10 on (the items labeled &quot;선택&quot; (Optional) in the memory panel)</td><td>Bags, money, currency, recipes, bound dungeons, mounts, pets, achievements, exploration, hearthstone location.<br>
+      <tr><td class="k">10 on (the items labeled &quot;선택&quot; (Optional) in the Settings &gt; 기억 tab)</td><td>Bags, money, currency, recipes, bound dungeons, mounts, pets, achievements, exploration, hearthstone location.<br>
 They are on by default because using game data in queries is treated as your consent.<br>
 Bags hold only item IDs and counts, and money and currency hold only amounts.<br>
 Turn them off if you do not want them sent.</td></tr>
     </tbody>
   </table></div>
-  <p class="note">All 22 can be turned off item by item in the memory panel (the <b>기억</b> button, Memory), and an item that is turned off is not sent.<br>
+  <p class="note">All 22 can be turned off item by item in the <b>Settings &gt; 기억</b> tab (Memory), and an item that is turned off is not sent.<br>
 These values are stored only by the service on this PC, and they are passed to Claude to build an answer only when the model reads them through a tool.<br>
 Saved state is deleted after 180 days, and conversations after 30 days.<br>
 The command to delete your saved information yourself is on the service side (<code>--forget</code>).</p>
@@ -716,7 +717,7 @@ Do not trust it as it is, and check in the game yourself.
   <ol class="q" style="margin-top:14px">
     <li><b>English is not supported yet.</b> The add-on screens and the service's answers are in Korean.<br>
 The English client, English screens and English answers are in preparation (entries that have no Korean name appear with their English name as it is).<br>
-This English page is only an overview guide.</li>
+This English page has the same content as the Korean guide, but English support in the addon and the service themselves is in preparation.</li>
     <li><b>Prices and auction house prices</b> cannot be answered, because the data has no prices.<br>
 If you wonder how to buy something at the auction house, search for it yourself.</li>
     <li><b>Community customs</b> (party recruitment rules, agreements about who gets an item first, guild disputes and other matters between people) are not stated as fact.<br>
@@ -730,6 +731,7 @@ Newly opened extension stages of quests may not be in the data yet.</li>
     <li><b>Roaming NPCs</b>: for an NPC with no route data, Wask cannot describe its movement, and even when a route exists, it does not know the direction or how long a loop takes.</li>
     <li>Numeric coordinates are not written in the text and are left to the links.<br>
 If there is no link, ask for a map point link.</li>
+    <li><b>Action history (a time-ordered log of events)</b>: in preparation <span class="badge b-wip">Planned</span>. For now, only the current and previous values of the state items are kept, with timestamps.</li>
   </ol>
 </section>
 

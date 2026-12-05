@@ -59,7 +59,7 @@
     <p class="lead">와스크는 게임 안에서 쓰는 AI 채팅 에이전트입니다.<br>
 내 캐릭터의 직업, 레벨, 위치, 진행 중인 퀘스트와 배운 주문을 읽어 두고, 물으면 지금 내 상태에 맞춘 답을 줍니다.</p>
     <p class="lead2">퀘스트, 아이템, 주문은 마우스를 올리거나 누르면 반응하는 링크가 됩니다.<br>
-내 캐릭터의 행동 이력은 시간과 함께 내 PC 안에서 기억합니다.<br>
+내 캐릭터의 지금 상태와 직전 상태를 내 PC 안에서 기억합니다.<br>
 확인하지 못한 것은 확인하지 못했다고 적습니다.</p>
     <div class="chips"><span class="chip">대상 <b>포에버 플레이어</b></span><span class="chip">형태 <b>개인용 로컬 앱</b></span><span class="chip">저장소 <a href="https://github.com/whyjp/wow-ask" rel="noopener">GitHub</a></span><span class="chip">라이선스 <b>GPL-3.0</b></span><span class="chip">버전 <b>1</b></span><span class="chip">언어 <b>한국어 (영문 지원 준비 중)</b></span><span class="chip">개발자용 <a href="https://github.com/whyjp/wow-ask/blob/main/docs/index.md" rel="noopener">문서 목차(GitHub)</a></span></div>
     <div class="btnrow"><a class="btn" href="#start">설치 시작</a><a class="btn btn-ghost" href="#first">첫 질문 보기</a></div>
@@ -80,9 +80,8 @@
 질문은 왼쪽 대화 목록에 쌓이고, 앞선 질문을 이어서 물을 수 있습니다(대화 기억, 6절).</p></div>
     <div class="card"><h3>내 상태를 아는 답</h3><p>직업, 레벨, 위치, 진행 중 퀘스트, 특성 포인트를 바탕으로 답합니다.<br>
 위치와 상태 정보는 켜고 끄는 옵션 없이 질문과 함께 항상 보냅니다(9절).</p></div>
-    <div class="card"><h3>내 행동 이력을 기억합니다</h3><p>퀘스트, 아이템, 기술 같은 내 캐릭터의 행동 이벤트를 <b>시간과 함께</b> 기억합니다.<br>
-일반 와우 애드온, 컴패니언, Battle.net API로는 지금 상태만 알 수 있습니다.<br>
-기억은 내 PC 안에만 저장되고, 어떤 정보를 기억할지는 <b>기억</b> 버튼에서 항목별로 고릅니다(6절).</p></div>
+    <div class="card"><h3>내 캐릭터의 지금 상태와 직전 상태를 기억합니다</h3><p>진행 중·완료 퀘스트, 알고 있는 기술, 장비 같은 22개 항목을 수집하고 항목마다 시각을 붙여 비교합니다.<br>
+기억은 내 PC 안에만 저장되고, 어떤 항목을 기억할지는 <b>설정 &gt; 기억</b> 탭에서 항목별로 고릅니다(6절).</p></div>
     <div class="card"><h3>상호작용하는 답</h3><p>답에 나온 퀘스트, NPC, 아이템, 주문, 장소는 링크입니다.<br>
 마우스를 올리면(hover) 툴팁이 뜨고, 누르면(click) 게임 지도에 표시되거나 길안내가 시작됩니다.<br>
 갓존슨 길안내, Questie 퀘스트 추적 같은 다른 애드온과 게임 자체 기능이 함께 반응합니다.</p></div>
@@ -94,7 +93,7 @@
   <figure class="diagram" aria-label="와스크 동작 구조도">
   <svg viewBox="0 0 960 400" role="img" aria-labelledby="dgT dgD">
     <title id="dgT">와스크 동작 구조</title>
-    <desc id="dgD">게임 안의 와스크 애드온이 질문과 내 캐릭터의 상태, 행동 이벤트를 내 PC의 와스크 로컬 서비스로 보낸다. 서비스는 AI 모델, 와우 자료, 내 행동 이력, 인터넷 조회를 사용해 답을 만들고 같은 길로 게임에 돌려준다.</desc>
+    <desc id="dgD">게임 안의 와스크 애드온이 질문과 내 캐릭터의 상태를 내 PC의 와스크 로컬 서비스로 보낸다. 서비스는 AI 모델, 와우 자료, 저장해 둔 내 상태, 인터넷 조회를 사용해 답을 만들고 같은 길로 게임에 돌려준다.</desc>
     <defs>
       <marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" class="d-arrow"/></marker>
     </defs>
@@ -107,14 +106,14 @@
     <text x="129" y="171" class="d-title" text-anchor="middle">와우 게임</text>
     <text x="129" y="197" class="d-title" text-anchor="middle">+ 와스크 애드온</text>
     <text x="129" y="231" class="d-sub" text-anchor="middle">질문 입력</text>
-    <text x="129" y="253" class="d-sub" text-anchor="middle">상태·행동 이벤트 읽기</text>
+    <text x="129" y="253" class="d-sub" text-anchor="middle">상태 읽기</text>
     <text x="129" y="275" class="d-sub" text-anchor="middle">답과 링크 표시</text>
 
     <rect x="384" y="110" width="190" height="200" rx="4" class="d-box d-svc"/>
     <text x="479" y="152" class="d-title" text-anchor="middle">와스크</text>
     <text x="479" y="178" class="d-title" text-anchor="middle">로컬 서비스</text>
     <text x="479" y="216" class="d-sub" text-anchor="middle">질문 분류</text>
-    <text x="479" y="238" class="d-sub" text-anchor="middle">자료·이력 조회</text>
+    <text x="479" y="238" class="d-sub" text-anchor="middle">자료·상태 조회</text>
     <text x="479" y="260" class="d-sub" text-anchor="middle">답 정리와 검증</text>
 
     <rect x="744" y="48" width="192" height="72" rx="4" class="d-box d-ai"/>
@@ -126,8 +125,8 @@
     <text x="840" y="188" class="d-sub" text-anchor="middle">로컬 DB · 지도 · 내 상태</text>
 
     <rect x="744" y="220" width="192" height="72" rx="4" class="d-box d-mem"/>
-    <text x="840" y="252" class="d-title" text-anchor="middle">내 행동 이력</text>
-    <text x="840" y="274" class="d-sub" text-anchor="middle">시간과 함께 · 내 PC에 저장</text>
+    <text x="840" y="252" class="d-title" text-anchor="middle">내 상태 기억</text>
+    <text x="840" y="274" class="d-sub" text-anchor="middle">시각과 함께 · 내 PC에 저장</text>
 
     <rect x="744" y="306" width="192" height="72" rx="4" class="d-box d-net"/>
     <text x="840" y="338" class="d-title" text-anchor="middle">인터넷 조회</text>
@@ -144,12 +143,12 @@
     <g class="d-step"><circle cx="309" cy="240" r="12"/><text x="309" y="245" text-anchor="middle">4</text></g>
     <g class="d-step"><circle cx="680" cy="170" r="12"/><text x="680" y="175" text-anchor="middle">2</text></g>
     <g class="d-step"><circle cx="680" cy="84" r="12"/><text x="680" y="89" text-anchor="middle">3</text></g>
-    <text x="309" y="164" class="d-note" text-anchor="middle">질문·상태·이벤트</text>
+    <text x="309" y="164" class="d-note" text-anchor="middle">질문·상태</text>
     <text x="309" y="270" class="d-note" text-anchor="middle">답과 링크</text>
   </svg>
-  <figcaption><b>1</b> 애드온이 질문과 내 캐릭터의 상태, 행동 이벤트를 서비스에 보냅니다.<br>
-서비스는 이벤트를 시간과 함께 내 PC에 쌓아 둡니다.<br>
-<b>2</b> 서비스가 퀘스트, NPC, 지도 같은 자료와 내 행동 이력을 조회하고 필요할 때 인터넷에서 일부를 확인합니다.<br>
+  <figcaption><b>1</b> 애드온이 질문과 내 캐릭터의 상태를 서비스에 보냅니다.<br>
+서비스는 상태 항목을 시각과 함께 내 PC에 저장해 둡니다.<br>
+<b>2</b> 서비스가 퀘스트, NPC, 지도 같은 자료와 저장해 둔 내 상태를 조회하고 필요할 때 인터넷에서 일부를 확인합니다.<br>
 <b>3</b> 확인한 자료를 AI 모델이 읽고 추론해 답을 씁니다.<br>
 <b>4</b> 서비스가 답을 검증해 게임으로 돌려주고, 애드온이 링크를 붙여 보여 줍니다.<br>
 개인용 로컬 앱이라 서버를 열지 않고, API 키 없이 Claude 구독 로그인만 씁니다.</figcaption>
@@ -267,7 +266,7 @@ gh 로그인이 되어 있어야 합니다.<br>
 기다리기 싫으면 <b>취소</b>를 누릅니다.</p>
   <figure class="shot u" id="ph-02">
     <img src="img/user/02-window-first.png" loading="lazy" width="1348" height="1046" alt="와스크 창을 처음 연 화면. 왼쪽에 새 채팅 목록, 아래에 추천 질문 버튼 4개와 입력칸, 위치·상태 정보 포함 체크, 슬롯 남음 256/256이 보인다.">
-    <figcaption><b>첫 화면.</b> 제목 줄에 <b>설정</b>, <b>투명 모드</b>, <b>기억</b> 버튼이 있고, 아래에 추천 질문 버튼 4개, 200자 입력칸, <b>전송</b>, 남은 슬롯(<code>슬롯 남음 256/256</code>)이 보입니다.<br>
+    <figcaption><b>첫 화면.</b> 제목 줄에 <b>설정</b>, <b>투명 모드</b> 버튼이 있고, 아래에 추천 질문 버튼 4개, 200자 입력칸, <b>전송</b>, 남은 슬롯(<code>슬롯 남음 256/256</code>)이 보입니다.<br>
 위쪽 한 줄은 종족, 직업, 레벨, 진영, 위치 요약입니다.<br>
 이 화면에는 <b>위치·상태 정보 포함</b> 체크가 있지만 지금 버전에서는 이 체크가 없고 위치·상태 정보를 항상 보냅니다.</figcaption>
   </figure>
@@ -541,15 +540,16 @@ gh 로그인이 되어 있어야 합니다.<br>
 투명도는 <code>/wask 투명 0.3</code>처럼 0.2~0.8로 정합니다.</td></tr>
       <tr><td class="k">대화 나누기</td><td>창 왼쪽의 세로 목록이 대화(스레드)입니다.<br>
 <b>새 채팅</b>으로 주제를 나누고, 항목을 눌러 전환하고, 오른쪽 클릭이나 더블클릭으로 이름을 바꾸고, 항목 오른쪽의 <b>삭제</b> 버튼으로 지웁니다.<br>
-최근에 쓴 대화 10개만 남고 11번째가 생기면 가장 오래 안 쓴 대화가 지워집니다.<br>
+최근에 쓴 대화 15개만 남고 16번째가 생기면 가장 오래 안 쓴 대화가 지워집니다.<br>
 목록 옆 <b>◀ ▶</b> 탭으로 접을 수 있습니다.</td></tr>
-      <tr><td class="k">대화 지우기</td><td>제목 줄의 <b>대화 지우기</b> 버튼 또는 <code>/wask clearall</code>(모든 대화 삭제, 설정은 유지)</td></tr>
-      <tr><td class="k">기억 설정</td><td>제목 줄의 <b>기억</b> 버튼을 누르면 설정 패널이 열립니다(아래).</td></tr>
+      <tr><td class="k">대화 지우기</td><td>대화 패널 맨 아래의 <b>모든 대화 삭제</b> 버튼 또는 <code>/wask clearall</code>(모든 대화 삭제, 설정은 유지)</td></tr>
+      <tr><td class="k">기억 설정</td><td><b>설정 &gt; 기억</b> 탭에서 정합니다(<code>/wask 설정 기억</code>으로도 열립니다).<br>
+아래에 화면이 있습니다.</td></tr>
     </tbody>
   </table></div>
   <figure class="shot u" id="ph-09">
-    <img src="img/user/09-thread-panel.png" loading="lazy" width="1399" height="1133" alt="왼쪽 대화 패널에 폐광 입구어디야, 가장 가까운 그리폰, 침낭퀘 하려면, 지금 위치에서 할 퀘스트 네 개 대화가 최근 사용 순으로 있고 각 항목에 삭제 버튼이 있다. 맨 아래에 최근 사용 순 4/10이 표시된다.">
-    <figcaption><b>대화 목록.</b> 왼쪽 패널에 대화가 최근 사용 순으로 쌓이고(<code>최근 사용 순 4/10</code>), 항목마다 몇 분 전에 썼는지와 <b>삭제</b> 버튼이 있습니다.<br>
+    <img src="img/user/09-thread-panel.png" loading="lazy" width="1399" height="1133" alt="왼쪽 대화 패널에 폐광 입구어디야, 가장 가까운 그리폰, 침낭퀘 하려면, 지금 위치에서 할 퀘스트 네 개 대화가 최근 사용 순으로 있고 각 항목에 삭제 버튼이 있다.">
+    <figcaption><b>대화 목록.</b> 왼쪽 패널에 대화가 최근 사용 순으로 쌓이고, 항목마다 몇 분 전에 썼는지와 <b>삭제</b> 버튼이 있습니다.<br>
 지금 보는 대화가 강조되고, <b>새 채팅</b> 버튼으로 주제를 나눕니다.</figcaption>
   </figure>
   <figure class="shot u" id="ph-10">
@@ -559,7 +559,7 @@ gh 로그인이 되어 있어야 합니다.<br>
 다른 플레이어의 이름이 보이는 부분은 가렸습니다.</figcaption>
   </figure>
 
-  <h3 class="h">기억 패널의 설정</h3>
+  <h3 class="h">설정 &gt; 기억 탭의 설정</h3>
   <div class="tw"><table>
     <thead><tr><th>설정</th><th>기본</th><th>의미</th></tr></thead>
     <tbody>
@@ -574,11 +574,11 @@ gh 로그인이 되어 있어야 합니다.<br>
     </tbody>
   </table></div>
   <p class="note">대화는 최근 사용한 15개를 30일 동안 보관하고 그 뒤 지웁니다.<br>
-위치·상태 정보는 끄는 옵션 없이 항상 보내고, 보내는 상태 항목은 기억 패널에서 항목별로 끌 수 있습니다.<br>
+위치·상태 정보는 끄는 옵션 없이 항상 보내고, 보내는 상태 항목은 설정 &gt; 기억 탭에서 항목별로 끌 수 있습니다.<br>
 아래 화면에는 옛 문구(최근 사용한 10개, 같은 창 아래 체크)가 있습니다.</p>
   <figure class="shot u" id="ph-08">
-    <img src="img/user/08-memory-panel.png" loading="lazy" width="721" height="695" alt="기억할 정보 패널. 진행 중 퀘스트, 퀘스트 위치, 완료한 퀘스트, 비행 경로, 기술 숙련, 알고 있는 기술, 특성, 장비, 능력치, 평판, 파티, 버프와 선택 항목 가방, 소지금, 화폐, 제작법, 귀속 던전, 탈것, 애완동물, 업적, 탐험, 귀환석 위치가 체크돼 있고, 각 항목 옆에 마지막으로 보낸 시각이 있으며 아래에 대화 기억, 대화 구분 전송, 지금 모두 보내기, 게임 API 호출 허용이 있다.">
-    <figcaption><b>기억 패널.</b> 22개 항목마다 마지막으로 보낸 시각(<code>10분 전</code> 등)이 보입니다.<br>
+    <img src="img/user/08-memory-panel.png" loading="lazy" width="721" height="695" alt="설정 &gt; 기억 탭 화면. 진행 중 퀘스트, 퀘스트 위치, 완료한 퀘스트, 비행 경로, 기술 숙련, 알고 있는 기술, 특성, 장비, 능력치, 평판, 파티, 버프와 선택 항목 가방, 소지금, 화폐, 제작법, 귀속 던전, 탈것, 애완동물, 업적, 탐험, 귀환석 위치가 체크돼 있고, 각 항목 옆에 마지막으로 보낸 시각이 있으며 아래에 대화 기억, 대화 구분 전송, 지금 모두 보내기, 게임 API 호출 허용이 있다.">
+    <figcaption><b>설정 &gt; 기억 탭.</b> 22개 항목마다 마지막으로 보낸 시각(<code>10분 전</code> 등)이 보입니다.<br>
 <b>(선택)</b>이 붙은 항목은 2단계 항목입니다.<br>
 기본으로 켜져 있고, 이 화면에서도 모두 켜진 상태입니다.<br>
 아래에 <b>대화 기억</b>, <b>대화 구분 전송</b>, <b>게임 API 호출 허용</b>, <b>지금 모두 보내기</b>가 있습니다.</figcaption>
@@ -643,16 +643,16 @@ gh 로그인이 되어 있어야 합니다.<br>
 <section id="privacy">
   <h2>9. 개인정보와 수집 범위</h2>
   <p class="sub">질문과 함께 가는 메타는 창의 전송 미리보기에 그대로 보입니다.<br>
-모델이 답을 만들 때 도구로 읽는 저장 상태와 조회 결과는 미리보기에 없지만, 기억 패널에서 항목별로 끌 수 있습니다.</p>
+모델이 답을 만들 때 도구로 읽는 저장 상태와 조회 결과는 미리보기에 없지만, 설정 &gt; 기억 탭에서 항목별로 끌 수 있습니다.</p>
   <div class="decide callout-sec"><b>데이터는 내 PC 안에서 처리됩니다.</b> 와스크는 개발자가 운영하는 서버를 두지 않고, 개발자나 분석·광고용 서버로 데이터를 보내지 않습니다(계정, 텔레메트리, 분석 없음).<br>
 질문을 처리하려고 내 PC의 Claude(구독 로그인)가 질문과 캐릭터 정보 일부를 Anthropic으로 보내고, 웹 조회 때 검색어가 외부로 나갑니다.<br>
 외부 통신은 질문 처리에 필요한 것뿐이며 그 목적지는 아래 표가 전부입니다.<br>
-캐릭터 이력과 기억은 내 PC에만 저장됩니다.</div>
+캐릭터 상태와 기억은 내 PC에만 저장됩니다.</div>
   <div class="tw"><table>
     <thead><tr><th>어디로</th><th>무엇이 나가나</th><th>언제</th><th>줄이는 방법</th></tr></thead>
     <tbody>
       <tr><td class="k">Anthropic (Claude)</td><td>질문(200자), 종족, 진영, 직업, 레벨, 위치와 상태 메타(지역, 좌표, 진행 중 퀘스트, 평균 템 레벨, 착용 아이템 번호 등), 대화 기억을 켠 경우 이전 4턴 요약, 모델이 도구로 읽은 저장 상태와 조회 결과</td><td>질문마다.<br>
-내 PC의 <code>claude</code>가 구독 로그인으로 보냅니다.</td><td>기억 패널에서 항목 끄기와 대화 기억 끄기, 서비스 옵션 <code>--no-profiles</code>, <code>--thread-memory off</code>. 위치·상태 메타는 끌 수 없습니다.</td></tr>
+내 PC의 <code>claude</code>가 구독 로그인으로 보냅니다.</td><td>설정 &gt; 기억 탭에서 항목 끄기와 대화 기억 끄기, 서비스 옵션 <code>--no-profiles</code>, <code>--thread-memory off</code>. 위치·상태 메타는 끌 수 없습니다.</td></tr>
       <tr><td class="k">웹 검색과 페이지 열람</td><td>모델이 정한 검색어와 URL(프롬프트는 영어 엔티티 이름으로 검색하게 하지만 질문 내용이 섞일 수 있음)</td><td>자세한 답을 만들 때</td><td>끄는 옵션이 없습니다.</td></tr>
       <tr><td class="k">azeroth.wiki</td><td>엔티티 이름(답의 이름 표기를 확인할 때, 질문 문장은 아님), 모델의 도구 호출 인자, 대시보드 아이콘 경로</td><td>로컬 DB에 없을 때, 아이콘을 열 때</td><td><code>--no-wowdb</code>(이름 확인만)</td></tr>
       <tr><td class="k">wowf.io</td><td>허용된 경로 조회(쿼리 없음, 질문당 2회 이하)</td><td>자세한 답에서 모델이 부를 때</td><td>전용 옵션이 없습니다.</td></tr>
@@ -684,12 +684,12 @@ Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며 �
     <thead><tr><th>기본</th><th>항목</th></tr></thead>
     <tbody>
       <tr><td class="k">처음부터 켜짐 12개</td><td>진행 중 퀘스트, 퀘스트 위치, 완료한 퀘스트, 비행 경로, 기술 숙련, 알고 있는 기술, 특성, 장비, 능력치, 평판, 파티, 버프</td></tr>
-      <tr><td class="k">켜짐 10개(기억 패널의 &quot;선택&quot; 표시 항목)</td><td>가방, 소지금, 화폐, 제작법, 귀속 던전, 탈것, 애완동물, 업적, 탐험, 귀환석 위치. 게임 데이터를 질의에 쓰는 것을 사용자가 동의한 것으로 보고 기본을 켰습니다.<br>
+      <tr><td class="k">켜짐 10개(설정 &gt; 기억 탭의 &quot;선택&quot; 표시 항목)</td><td>가방, 소지금, 화폐, 제작법, 귀속 던전, 탈것, 애완동물, 업적, 탐험, 귀환석 위치. 게임 데이터를 질의에 쓰는 것을 사용자가 동의한 것으로 보고 기본을 켰습니다.<br>
 가방은 아이템 번호와 개수, 소지금과 화폐는 수량만 담습니다.<br>
 원치 않으면 끕니다.</td></tr>
     </tbody>
   </table></div>
-  <p class="note">22개 모두 기억 패널(<b>기억</b> 버튼)에서 항목별로 끌 수 있고, 끈 항목은 보내지 않습니다.<br>
+  <p class="note">22개 모두 <b>설정 &gt; 기억 탭</b>에서 항목별로 끌 수 있고, 끈 항목은 보내지 않습니다.<br>
 이 값은 이 PC의 서비스에만 저장되고, 모델이 도구로 읽을 때만 답변 생성을 위해 Claude로 전달됩니다.<br>
 저장된 상태는 180일, 대화는 30일 뒤 지워집니다.<br>
 저장된 내 정보를 직접 지우는 명령은 서비스 쪽에 있습니다(<code>--forget</code>).</p>
@@ -704,7 +704,7 @@ Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며 �
   <ol class="q" style="margin-top:14px">
     <li><b>영어는 아직 지원하지 않습니다.</b> 애드온 화면과 서비스의 답은 한국어입니다.<br>
 영문 클라이언트·영문 화면·영문 답변은 준비 중입니다(한국어 이름이 없는 항목은 영어 이름이 그대로 나옵니다).<br>
-영문 페이지는 개요 안내용입니다.</li>
+영문 페이지는 한국어 가이드와 같은 내용의 영문판이며, 애드온과 서비스 자체의 영문 지원은 준비 중입니다.</li>
     <li><b>가격과 경매장 시세</b>는 답하지 못합니다.<br>
 자료에 시세가 없습니다.<br>
 경매장에서 사는 방법이 궁금하면 직접 검색하세요.</li>
@@ -719,6 +719,7 @@ Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며 �
     <li><b>돌아다니는 NPC</b>: 경로 자료가 없는 NPC는 이동을 설명하지 못하고, 경로가 있어도 방향이나 도는 시간은 모릅니다.</li>
     <li>숫자 좌표는 본문에 쓰지 않고 링크에 맡깁니다.<br>
 링크가 없으면 지도 지점 링크를 요청하세요.</li>
+    <li><b>행동 이력(시간순 이벤트 기록)</b>: 준비 중 <span class="badge b-wip">예정</span>. 지금은 상태 항목의 현재값과 직전값만 시각과 함께 보관합니다.</li>
   </ol>
 </section>
 
