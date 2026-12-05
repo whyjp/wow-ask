@@ -1,0 +1,183 @@
+"""한국어와 영어 랜딩 페이지가 한 원천에서 어긋나지 않게 만들어지는지 본다.
+
+    python -X utf8 -m unittest tools.test_site_sync
+
+원천: tools/site/template.html(구조), tools/site/i18n/ko.json 과 en.json(문장), Info.lua(설치 단계). 생성은 tools/build_site.py.
+"""
+import json
+import re
+import unittest
+from collections import Counter
+from pathlib import Path
+
+from tools import build_site as bs
+from tools import publish_pages as pp
+
+I18N = bs.SRC / "i18n"
+HANGUL = re.compile(r"[가-힣]")
+LATIN = re.compile(r"[A-Za-z]")
+TAG = re.compile(r"<[^>]+>")
+# 영어 문자열이 한국어와 같아도 되는 키(언어 이름 등)
+SAME_OK = set()
+BUILDER_KEYS = ("inst.", "m.")   # 템플릿이 아니라 빌더가 쓰는 키
+STEP_RE = re.compile(r"^step\.([a-z-]+)\.(title|desc)$")
+
+
+def load(lang):
+    return json.loads((I18N / f"{lang}.json").read_text(encoding="utf-8"))
+
+
+def template_keys():
+    text = (bs.SRC / "template.html").read_text(encoding="utf-8")
+    for svg in (bs.SRC / "diagrams").glob("*.svg"):
+        text += svg.read_text(encoding="utf-8")
+    return set(re.findall(r"\{\{@?([a-z]+\.[0-9a-z_]+)\}\}", text))
+
+
+def inline_tags(s):
+    """문장 안 인라인 태그(속성 포함) 목록. 순서는 번역에서 바뀔 수 있어 개수 집합으로 비교한다."""
+    return Counter(re.sub(r"\s+", " ", t) for t in TAG.findall(s))
+
+
+def code_texts(s):
+    return Counter(re.findall(r"<code[^>]*>(.*?)</code>", s, flags=re.S))
+
+
+def placeholders(s):
+    return Counter(re.findall(r"@@[A-Z_]+@@", s))
+
+
+def hangul_share(s):
+    s = re.sub(r"<code[^>]*>.*?</code>", "", s, flags=re.S)
+    s = TAG.sub("", s)
+    h, a = len(HANGUL.findall(s)), len(LATIN.findall(s))
+    return h / (h + a) if h + a else 0.0
+
+
+class KeysCase(unittest.TestCase):
+    def setUp(self):
+        self.ko, self.en = load("ko"), load("en")
+        self.steps = pp.parse_guide_steps(bs.INFO_LUA.read_text(encoding="utf-8"))
+
+    def test_key_sets_match(self):
+        ko = {k for k in self.ko}
+        en = {k for k in self.en if not STEP_RE.match(k)}
+        self.assertEqual(sorted(ko - en), [], "영어에 없는 키")
+        self.assertEqual(sorted(en - ko), [], "한국어에 없는 키")
+
+    def test_step_keys_match_addon(self):
+        want = {f"step.{s['id']}.{f}" for s in self.steps for f in ("title", "desc")}
+        got = {k for k in self.en if STEP_RE.match(k)}
+        self.assertEqual(sorted(want - got), [], "Info.lua 단계에 영어 문장이 없다")
+        self.assertEqual(sorted(got - want), [], "Info.lua 에 없는 단계의 영어 문장")
+
+    def test_template_uses_every_key(self):
+        used = template_keys()
+        for k in self.ko:
+            if k.startswith(BUILDER_KEYS):
+                continue
+            self.assertIn(k, used, f"템플릿이 쓰지 않는 키: {k}")
+        for k in used:
+            self.assertIn(k, self.ko, f"ko.json 에 없는 키: {k}")
+
+    def test_no_empty_or_untranslated(self):
+        for k, v in self.en.items():
+            self.assertTrue(v.strip(), f"빈 번역: {k}")
+            if k in SAME_OK or k not in self.ko:
+                continue
+            if HANGUL.search(re.sub(r"<code[^>]*>.*?</code>", "", self.ko[k], flags=re.S)):
+                self.assertNotEqual(v, self.ko[k], f"번역하지 않음: {k}")
+        for k, v in self.en.items():
+            self.assertLessEqual(hangul_share(v), 0.5, f"한글 문장이 남음({k}): {v[:80]}")
+
+    def test_inline_structure_matches(self):
+        """태그(속성 포함), <code> 안 글자, 자리표시자는 두 언어가 같다. 링크 주소와 명령은 한 곳의 값을 따른다."""
+        for k, ko in self.ko.items():
+            en = self.en[k]
+            self.assertEqual(inline_tags(ko), inline_tags(en), f"인라인 태그가 다름: {k}")
+            self.assertEqual(code_texts(ko), code_texts(en), f"<code> 안 글자가 다름: {k}")
+            self.assertEqual(placeholders(ko), placeholders(en), f"자리표시자가 다름: {k}")
+
+    def test_attribute_keys_have_no_quotes(self):
+        text = (bs.SRC / "template.html").read_text(encoding="utf-8")
+        for k in re.findall(r'="\{\{@([a-z]+\.[0-9a-z_]+)\}\}"', text):
+            self.assertNotIn('"', self.en[k], k)
+            self.assertNotIn('"', self.ko[k], k)
+
+
+class PagesCase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.ko = (pp.SITE_DIR / "index.html").read_text(encoding="utf-8")
+        cls.en = (pp.SITE_DIR / "en" / "index.html").read_text(encoding="utf-8")
+
+    def test_generated_pages_are_current(self):
+        self.assertEqual(bs.main(["--check"]), 0, "site/ 가 원천과 다르다. python -X utf8 tools/build_site.py 를 다시 돌린다")
+
+    @staticmethod
+    def attrs(page, name):
+        return re.findall(r'\b%s="([^"]*)"' % name, page)
+
+    @staticmethod
+    def norm_path(p):
+        return p[3:] if p.startswith("../") else p
+
+    def test_same_structure(self):
+        self.assertEqual(self.attrs(self.ko, "id"), self.attrs(self.en, "id"), "id 목록과 순서")
+        self.assertEqual(len(re.findall(r'class="view-link"', self.ko)), 13)
+        self.assertEqual(len(re.findall(r'class="view-link"', self.en)), 13)
+        self.assertEqual(re.findall(r"<(h[1-4]|section|table|figure|figcaption|li|tr|td|th)\b", self.ko),
+                         re.findall(r"<(h[1-4]|section|table|figure|figcaption|li|tr|td|th)\b", self.en), "요소 순서와 개수")
+
+    def test_same_images_commands_links(self):
+        self.assertEqual([self.norm_path(p) for p in self.attrs(self.ko, "src")], [self.norm_path(p) for p in self.attrs(self.en, "src")], "이미지와 스크립트 경로")
+        cmds = lambda page: re.findall(r'<code id="cmd-[^"]+">(.*?)</code>', page, flags=re.S)
+        self.assertEqual(cmds(self.ko), cmds(self.en), "설치 명령")
+        self.assertEqual(len(cmds(self.ko)), 13)
+        skip = {"./", "../", "en/"}
+        links = lambda page: [self.norm_path(h) for h in re.findall(r"<a [^>]*?href=\"([^\"]*)\"", page) if h not in skip]
+        self.assertEqual(links(self.ko), links(self.en), "링크 목록")
+        self.assertEqual(Counter(re.findall(r'class="(badge [^"]+|tag [^"]+)"', self.ko)), Counter(re.findall(r'class="(badge [^"]+|tag [^"]+)"', self.en)), "배지 종류와 개수")
+
+    def test_architecture_svg_same_shapes(self):
+        """구조도는 한 파일(tools/site/diagrams/architecture.svg)에서 만든다. 두 페이지의 도형 구조(요소, 좌표, 클래스, 화살표 id)는 같고 글자만 다르다."""
+        def svg(page):
+            m = re.search(r"<svg viewBox=\"0 0 960 400\".*?</svg>", page, flags=re.S)
+            self.assertIsNotNone(m)
+            return m.group(0)
+        ko, en = svg(self.ko), svg(self.en)
+        strip = lambda x: re.sub(r">[^<]+<", "><", x)
+        self.assertEqual(strip(ko), strip(en), "도형 구조가 다름")
+        self.assertIn("aria-labelledby=\"dgT dgD\"", en)
+        for tag in ("title", "desc"):
+            kt = re.search(r"<%s[^>]*>(.*?)</%s>" % (tag, tag), ko, flags=re.S).group(1)
+            et = re.search(r"<%s[^>]*>(.*?)</%s>" % (tag, tag), en, flags=re.S).group(1)
+            self.assertTrue(et.strip() and not HANGUL.search(et), f"영문 SVG 의 {tag} 가 번역되지 않음")
+            self.assertNotEqual(kt, et)
+        self.assertFalse(HANGUL.search(re.sub(r"<[^>]+>", "", en)), "영문 SVG 에 한글이 남음")
+        src = (bs.SRC / "diagrams" / "architecture.svg").read_text(encoding="utf-8")
+        dg = set(re.findall(r"\{\{(dg\.[0-9]+)\}\}", src))
+        self.assertEqual(dg, {k for k in load("ko") if k.startswith("dg.") and "@" not in k} , "dg.* 키와 SVG 원천이 다름")
+
+    def test_english_page_has_no_korean_prose(self):
+        """영어 페이지 본문 줄마다 한글 비율이 낮다. 게임 안 화면 글자(버튼, 탭 이름)는 한국어로 두므로 비율로 본다. <code>, <pre>, 언어 링크는 제외."""
+        body = self.en.split("<body>", 1)[1]
+        body = re.sub(r"<(code|pre|script|style)\b.*?</\1>", "", body, flags=re.S)
+        body = re.sub(r"<a [^>]*lang=\"ko\"[^>]*>.*?</a>", "", body, flags=re.S)
+        body = re.sub(r"</?(b|a|span|em|i|strong|small)\b[^>]*>", "", body)
+        bad = []
+        for line in TAG.sub("\n", body).splitlines():
+            h, a = len(HANGUL.findall(line)), len(LATIN.findall(line))
+            if h and h / (h + a) > 0.5 and line.strip() != "한국어":
+                bad.append(line.strip()[:100])
+        self.assertEqual(bad, [], "영어 페이지에 한국어 문장이 남음")
+
+    def test_language_labels(self):
+        self.assertIn('lang="ko"', self.ko.split("<head>", 1)[0])
+        self.assertIn('lang="en"', self.en.split("<head>", 1)[0])
+        for page in (self.ko, self.en):
+            self.assertEqual(len(re.findall(r'class="btn btn-ghost btn-sm toggle" href="[^"]*" lang="(ko|en)"', page)), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

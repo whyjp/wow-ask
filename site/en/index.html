@@ -21,24 +21,16 @@
       pick = (first === 'ko' || first.indexOf('ko-') === 0) ? 'ko' : 'en';   // 첫 항목이 ko 면 한국어, 그 외 모든 로케일과 판정 불가는 영어
     }
     if (pick === cur) { return; }
-    var toEn = { what: 'what', start: 'start', privacy: 'data', limits: 'limits', license: 'about' };
-    var toKo = { what: 'what', start: 'start', data: 'privacy', limits: 'limits', about: 'license' };
-    var map = pick === 'en' ? toEn : toKo;
-    var id = location.hash.replace(/^#/, '');
-    var hash = '';
-    if (id) {
-      if (id.indexOf('step-') === 0) { hash = '#' + id; }
-      else if (map.hasOwnProperty(id)) { hash = '#' + map[id]; }
-    }
-    location.replace((pick === 'en' ? 'en/' : '../') + location.search + hash);
+    // 두 언어 페이지는 섹션 id 와 단계 id 가 같아서 해시를 그대로 둔다.
+    location.replace((pick === 'en' ? 'en/' : '../') + location.search + location.hash);
   } catch (e) {}
 })();
 </script>
-<title>Wask (Wow Ask) - an in-game AI chat for WoW Forever</title>
-<meta name="description" content="Wask (Wow Ask) is an unofficial addon for WoW Forever that answers questions about your own character inside the game. It runs a local service on your PC with a Claude Code subscription login. English overview; the addon and service are Korean only for now.">
+<title>Wask User Guide - an in-game AI chat for WoW Forever</title>
+<meta name="description" content="Wask (Wow Ask) is an unofficial addon for WoW Forever. You ask questions inside the game and get answers that fit your own character. It runs a local service on your PC with a Claude Code subscription login, and this guide covers installation and usage. The addon and service themselves are Korean only for now.">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Wask (Wow Ask) - an in-game AI chat for WoW Forever">
-<meta property="og:description" content="Unofficial in-game AI chat addon for WoW Forever. Personal local app. English overview; the addon and service are Korean only for now.">
+<meta property="og:title" content="Wask User Guide - an in-game AI chat for WoW Forever">
+<meta property="og:description" content="An unofficial in-game AI chat addon for WoW Forever that answers for your own character. Personal local app. Install guide and usage. The addon and service are Korean only for now.">
 <meta property="og:url" content="https://whyjp.github.io/wow-ask/en/">
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="ko_KR">
@@ -54,10 +46,10 @@
 <body>
 <div class="head">
 <header class="topbar">
-  <div class="brand"><img class="brand-logo" src="../brand/wask-icon.svg" width="28" height="28" alt="Wask"><span class="brand-name">Wask</span><span class="brand-sub">Wow Ask · English overview</span></div>
-  <div class="topright"><div class="langbox" role="group" aria-label="Language"><span class="themelbl">Language</span><span class="seg"><a class="btn btn-ghost btn-sm toggle" href="../" lang="ko" hreflang="ko" aria-current="false">한국어</a><a class="btn btn-ghost btn-sm toggle" href="./" lang="en" hreflang="en" aria-current="true">English</a></span></div><div class="themebox" role="group" aria-label="Theme"><span class="themelbl" id="themelbl">Theme</span><span class="seg"><button type="button" class="btn btn-ghost btn-sm toggle" data-f="alliance" aria-pressed="true">Alliance</button><button type="button" class="btn btn-ghost btn-sm toggle" data-f="horde" aria-pressed="false">Horde</button></span></div><button type="button" class="icon-btn icon-only" id="theme" aria-label="Switch between dark and light mode"></button></div>
+  <div class="brand"><img class="brand-logo" src="../brand/wask-icon.svg" width="28" height="28" alt="Wask"><span class="brand-name">Wask</span><span class="brand-sub">Wow Ask · User guide</span></div>
+  <div class="topright"><span class="topbadge">As of 2026-12-04</span><div class="langbox" role="group" aria-label="Language"><span class="themelbl">Language</span><span class="seg"><a class="btn btn-ghost btn-sm toggle" href="../" lang="ko" hreflang="ko" aria-current="false">한국어</a><a class="btn btn-ghost btn-sm toggle" href="./" lang="en" hreflang="en" aria-current="true">English</a></span></div><div class="themebox" role="group" aria-label="Theme"><span class="themelbl" id="themelbl">Theme</span><span class="seg"><button type="button" class="btn btn-ghost btn-sm toggle" data-f="alliance" aria-pressed="true">Alliance</button><button type="button" class="btn btn-ghost btn-sm toggle" data-f="horde" aria-pressed="false">Horde</button></span></div><button type="button" class="icon-btn icon-only" id="theme" aria-label="Switch between dark mode and light mode"></button></div>
 </header>
-<nav class="views" id="views" aria-label="Contents"><a class="view-link" href="#what">1 Overview</a><a class="view-link" href="#start">2 Install</a><a class="view-link" href="#data">3 Privacy</a><a class="view-link" href="#limits">4 Limits</a><a class="view-link" href="#about">5 About</a></nav>
+<div class="views-wrap"><button type="button" class="views-btn views-prev" aria-label="Show previous tabs" hidden></button><nav class="views" id="views" aria-label="Guide contents"><a class="view-link" href="#what">1 What is Wask</a><a class="view-link" href="#start">2 Install</a><a class="view-link" href="#first">3 First question</a><a class="view-link" href="#read">4 Answers</a><a class="view-link" href="#cases">5 Use cases</a><a class="view-link" href="#window">6 Window</a><a class="view-link" href="#nav">7 Navigation</a><a class="view-link" href="#cmd">8 Commands</a><a class="view-link" href="#privacy">9 Privacy</a><a class="view-link" href="#limits">10 Limits</a><a class="view-link" href="#faq">11 FAQ</a><a class="view-link" href="#words">12 Glossary</a><a class="view-link" href="#license">13 Info &amp; credits</a></nav><button type="button" class="views-btn views-next" aria-label="Show next tabs" hidden></button></div>
 </div>
 <main class="main">
 <header class="hero">
@@ -65,58 +57,118 @@
     <span class="kick">WoW Forever · Wask = Wow Ask</span>
     <h1>An in-game AI chat<br><em>that knows your character</em></h1>
     <p class="lead">Wask is an AI chat agent you use inside the game.<br>
-It reads your character's class, level, location, active quests and learned spells, and when you ask a question it answers for your current state.</p>
-    <p class="lead2">Quests, items and spells in an answer become links that react to hover and click, and your character's action history is remembered with timestamps on your own PC. What it could not verify, it says it could not verify.</p>
-    <div class="chips"><span class="chip">For <b>WoW Forever players</b></span><span class="chip">Repository <a href="https://github.com/whyjp/wow-ask" rel="noopener">GitHub</a></span><span class="chip">License <b>GPL-3.0</b></span><span class="chip">Version <b>1</b></span><span class="chip">Type <b>personal local app</b></span><span class="chip">Language <b>Korean only (English support in preparation)</b></span></div>
-    <div class="btnrow"><a class="btn" href="#start">Start installing</a><a class="btn btn-ghost" href="../" hreflang="ko" lang="ko">한국어 전체 가이드</a></div>
+It reads your character's class, level, location, quests in progress, and learned spells.<br>
+When you ask a question, it answers based on your current state.</p>
+    <p class="lead2">Quests, items, and spells become links that react when you hover over or click them.<br>
+Your character's action history is remembered on your PC, together with timestamps.<br>
+Anything Wask could not confirm is reported as unconfirmed.</p>
+    <div class="chips"><span class="chip">Audience <b>WoW Forever players</b></span><span class="chip">Form <b>Personal local app</b></span><span class="chip">Repository <a href="https://github.com/whyjp/wow-ask" rel="noopener">GitHub</a></span><span class="chip">License <b>GPL-3.0</b></span><span class="chip">Version <b>1</b></span><span class="chip">Language <b>Korean (English support in preparation)</b></span><span class="chip">For developers <a href="https://github.com/whyjp/wow-ask/blob/main/docs/index.md" rel="noopener">Docs index (GitHub)</a></span></div>
+    <div class="btnrow"><a class="btn" href="#start">Start installing</a><a class="btn btn-ghost" href="#first">See the first question</a></div>
   </div>
-  <figure><div class="frame"><img src="../img/hero.png" alt="The Wask window in the game (Korean UI). A level 27 mage asks where to finish the Alliance sightseeing quest and how to get there; the answer shows a link to the target spot and a list of route legs."></div>
-  <figcaption>Actual in-game screen (Korean UI): a level 27 mage asking how to reach a quest objective</figcaption></figure>
+  <figure><div class="frame"><img src="../img/hero.png" alt="A real Wask window. A level 27 mage asks where to finish the quest 연합 둘러보기 (Alliance tour) and how to get there. The answer shows a link to the objective and a list of directions."></div>
+  <figcaption>Real game screen · the answer to a level 27 mage asking how to reach a quest objective</figcaption></figure>
 </header>
 
 <section id="what">
-  <h2>1. What Wask is</h2>
-  <div class="decide callout-sec"><b>Language.</b> <b>The addon and the service do not support English yet.</b> The addon screens and the service's answers are Korean, and an English client, English UI and English answers are in preparation.<br>
-This English page is an overview only; the full guide is in <a href="../" hreflang="ko" lang="ko">Korean</a>.</div>
+  <h2>1. What is Wask</h2>
+  <p class="sub">Labels: <span class="badge b-ok">available</span> ready to use now · <span class="badge b-unk">being improved</span> works but is being fixed · <span class="badge b-wip">planned</span> not included yet · <span class="tag t-unk">unverified</span> not confirmed.</p>
+  <div class="decide callout-sec"><b>Language.</b> Wask was built for the Korean client (koKR) and Korean answers.<br>
+<b>English support in the addon and the service is not ready yet</b> (the English client, English screens, and English answers are in preparation).<br>
+This page is an English edition of the same content as the <a href="../" hreflang="ko" lang="ko">Korean page</a>, which is the original guide.</div>
   <div class="grid g2">
-    <div class="card"><h3>A chat AI inside the game</h3><p>You use the AI chat in a game window.<br>
-Instead of leaving the game to search guide sites, you ask on the spot.<br>
-Questions pile up in the chat list on the left, and you can follow up on earlier ones.</p></div>
-    <div class="card"><h3>Answers that know your state</h3><p>It answers from your class, level, location, active quests and talent points.<br>
-The <b>include location and state</b> option under the input box must be on.</p></div>
-    <div class="card"><h3>It remembers your action history</h3><p>Events such as quests, items and spells are remembered together with the time.<br>
-Ordinary WoW addons, companion apps, and the Battle.net API only see the current state.<br>
-The memory stays on your own PC, and you choose which kinds of information to remember, item by item.</p></div>
-    <div class="card"><h3>Interactive answers</h3><p>Quests, NPCs, items, spells and places in an answer are links.<br>
-Hover for a tooltip; click to mark the in-game map or start route guidance.<br>
-Other addons such as GodJohnson route guidance and Questie quest tracking can react too.</p></div>
-    <div class="card" style="grid-column:1/-1"><h3>Quest tooltip</h3><p>Hover over an active quest link to see the level, an in-progress marker and the progress of each objective.<br>
-A completed <code>1/1</code> is green and a remaining <code>0/1</code> is white.<br>
-The blue text at the bottom tells you that clicking opens the quest view (opens the quest log and tracks the quest).</p></div>
-    <div class="card" style="grid-column:1/-1"><h3>It answers only what it verified</h3><p>It writes only what it could confirm from its sources and says so when it could not.<br>
-A confidence label and the sources are attached below each answer.</p></div>
+    <div class="card"><h3>An AI chat inside the game</h3><p>You use the AI chat inside the game window.<br>
+You do not need to leave the game and look for a guide site, because you can ask right there.<br>
+Your questions pile up in the conversation list on the left, and you can follow up on an earlier question (conversation memory, section 6).</p></div>
+    <div class="card"><h3>Answers that know your state</h3><p>Answers are based on your class, level, location, quests in progress, and talent points.<br>
+Location and state information is always sent along with your question, and there is no option to turn it off (section 9).</p></div>
+    <div class="card"><h3>It remembers your action history</h3><p>It remembers your character's action events, such as quests, items, and skills, <b>together with timestamps</b>. Ordinary WoW addons, companion apps, and the Battle.net API can only tell you the current state.<br>
+Memory is stored only on your PC, and you choose which information to remember, item by item, with the <b>기억</b> button (Memory) (section 6).</p></div>
+    <div class="card"><h3>Interactive answers</h3><p>Quests, NPCs, items, spells, and places in an answer are links.<br>
+Hovering over one shows a tooltip, and clicking one marks it on the game map or starts route guidance.<br>
+Other addons, such as GodJohnson route guidance and Questie quest tracking, and the game's own features react together.</p></div>
+    <div class="card" style="grid-column:1/-1"><h3>It answers only what it has confirmed</h3><p>Wask writes only what it has confirmed from its data, and says so when it could not confirm something.<br>
+Each answer carries a confidence level and sources below it.</p></div>
   </div>
   <h3 class="h">How it works</h3>
-  <ol class="q">
-    <li>The addon in the game sends your question, your character's state and action events to the Wask local service on your PC. The service stores the events on your PC together with the time.</li>
-    <li>The service looks up quest, NPC and map data and your action history, and checks a small part on the internet when needed.</li>
-    <li>An AI model (Claude, through your own Claude Code subscription login) reads the verified material and writes the answer.</li>
-    <li>The service verifies the answer and returns it to the game, and the addon shows it with links.<br>
-It is a personal local app: it does not open a server and uses no API key.</li>
-  </ol>
+  <p class="sub" style="margin-top:0">A question goes through the local service on your PC to the AI model, and the answer returns to the game the same way.</p>
+  <figure class="diagram" aria-label="Diagram of how Wask works">
+  <svg viewBox="0 0 960 400" role="img" aria-labelledby="dgT dgD">
+    <title id="dgT">How Wask works</title>
+    <desc id="dgD">The Wask addon in the game sends the question, your character's state, and action events to the Wask local service on your PC. The service builds an answer using the AI model, WoW data, your action history, and internet lookups, and returns it to the game the same way.</desc>
+    <defs>
+      <marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" class="d-arrow"/></marker>
+    </defs>
+    <rect x="1" y="1" width="958" height="398" rx="4" class="d-frame"/>
+    <text x="24" y="30" class="d-cap">In game</text>
+    <text x="394" y="30" class="d-cap">Your PC</text>
+    <text x="744" y="30" class="d-cap">Sources and brain</text>
+
+    <rect x="24" y="135" width="210" height="150" rx="4" class="d-box d-game"/>
+    <text x="129" y="171" class="d-title" text-anchor="middle">WoW game</text>
+    <text x="129" y="197" class="d-title" text-anchor="middle">+ Wask addon</text>
+    <text x="129" y="231" class="d-sub" text-anchor="middle">Enter a question</text>
+    <text x="129" y="253" class="d-sub" text-anchor="middle">Read state and action events</text>
+    <text x="129" y="275" class="d-sub" text-anchor="middle">Show answers and links</text>
+
+    <rect x="384" y="110" width="190" height="200" rx="4" class="d-box d-svc"/>
+    <text x="479" y="152" class="d-title" text-anchor="middle">Wask</text>
+    <text x="479" y="178" class="d-title" text-anchor="middle">Local service</text>
+    <text x="479" y="216" class="d-sub" text-anchor="middle">Classify the question</text>
+    <text x="479" y="238" class="d-sub" text-anchor="middle">Look up data and history</text>
+    <text x="479" y="260" class="d-sub" text-anchor="middle">Check the answer</text>
+
+    <rect x="744" y="48" width="192" height="72" rx="4" class="d-box d-ai"/>
+    <text x="840" y="80" class="d-title" text-anchor="middle">AI model</text>
+    <text x="840" y="102" class="d-sub" text-anchor="middle">Claude · reads, writes</text>
+
+    <rect x="744" y="134" width="192" height="72" rx="4" class="d-box d-data"/>
+    <text x="840" y="166" class="d-title" text-anchor="middle">WoW data</text>
+    <text x="840" y="188" class="d-sub" text-anchor="middle">Local DB · map · your state</text>
+
+    <rect x="744" y="220" width="192" height="72" rx="4" class="d-box d-mem"/>
+    <text x="840" y="252" class="d-title" text-anchor="middle">Your action history</text>
+    <text x="840" y="274" class="d-sub" text-anchor="middle">Timestamped · on your PC</text>
+
+    <rect x="744" y="306" width="192" height="72" rx="4" class="d-box d-net"/>
+    <text x="840" y="338" class="d-title" text-anchor="middle">Internet lookup</text>
+    <text x="840" y="360" class="d-sub" text-anchor="middle">Only parts, when needed</text>
+
+    <path d="M236 188 H382" class="d-line" marker-end="url(#ar)"/>
+    <path d="M382 240 H236" class="d-line" marker-end="url(#ar)"/>
+    <path d="M576 136 H610 V84 H742" class="d-line" marker-start="url(#ar)" marker-end="url(#ar)"/>
+    <path d="M576 184 H610 V170 H742" class="d-line" marker-start="url(#ar)" marker-end="url(#ar)"/>
+    <path d="M576 236 H610 V256 H742" class="d-line" marker-start="url(#ar)" marker-end="url(#ar)"/>
+    <path d="M576 284 H610 V342 H742" class="d-line" marker-start="url(#ar)" marker-end="url(#ar)"/>
+
+    <g class="d-step"><circle cx="309" cy="188" r="12"/><text x="309" y="193" text-anchor="middle">1</text></g>
+    <g class="d-step"><circle cx="309" cy="240" r="12"/><text x="309" y="245" text-anchor="middle">4</text></g>
+    <g class="d-step"><circle cx="680" cy="170" r="12"/><text x="680" y="175" text-anchor="middle">2</text></g>
+    <g class="d-step"><circle cx="680" cy="84" r="12"/><text x="680" y="89" text-anchor="middle">3</text></g>
+    <text x="309" y="164" class="d-note" text-anchor="middle">Question · state · events</text>
+    <text x="309" y="270" class="d-note" text-anchor="middle">Answer and links</text>
+  </svg>
+  <figcaption><b>1</b> The addon sends the question, your character's state, and action events to the service.<br>
+The service stores the events on your PC together with timestamps.<br>
+<b>2</b> The service looks up data such as quests, NPCs, and maps, along with your action history, and checks some parts on the internet when needed.<br>
+<b>3</b> The AI model reads the confirmed data, reasons over it, and writes the answer.<br>
+<b>4</b> The service verifies the answer and returns it to the game, and the addon adds the links and shows it.<br>
+Wask is a personal local app, so it does not open a server.<br>
+It uses only a Claude subscription login, with no API key.</figcaption>
+  </figure>
 </section>
 
 <section id="start">
-  <h2>2. Install</h2>
-  <p class="sub">Installing is a one-time job; afterwards keep the service running whenever you play.<br>
-The steps and commands below are the same as the in-game Settings &gt; Install tab (<code>/wask 설정 설치</code>, as of 2026-12-05).<br>
-There is no automatic installer, only text and copyable commands.<br>
-Verified on Windows.<br>
-Status labels: <span class="badge b-ok">Available now</span> usable today · <span class="badge b-wip">Preparing</span> command not decided yet, cannot be used.</p>
-  <p class="note" style="margin:0 0 14px">Getting the repository (<code>git clone</code>) works only once the repository is public; before that it may fail <span class="tag t-unk">unverified</span>. The connection status, install path and DB path are shown only in the in-game Install tab.<br>
-The installer's text and the in-game screens are Korean.</p>
+  <h2>2. Install and start</h2>
+  <p class="sub">You install only once.<br>
+After that, just keep the service running whenever you start the game.<br>
+The install steps and commands below match the in-game 설정 &gt; 설치 tab (Settings &gt; Install, <code>/wask 설정 설치</code>) (as of 2026-12-05).<br>
+There is no automatic installer, only text and commands to copy.<br>
+Checked on Windows.<br>
+Status labels: <span class="badge b-ok">available now</span> ready to use now · <span class="badge b-wip">in preparation</span> the command is not decided yet, so it cannot be used.</p>
+  <p class="note" style="margin:0 0 14px">Cloning the repository (<code>git clone</code>) works only after the repository is public.<br>
+Before that, it may fail <span class="tag t-unk">unverified</span>. The service connection status, install path, and DB path are shown only on the in-game install tab.</p>
   <h3 class="h">Prerequisites</h3>
-  <p class="sub" style="margin-top:0">Skip anything you already have. uv is optional.</p>
+  <p class="sub" style="margin-top:0">Skip any tool you already have. uv is optional.</p>
   <div class="flow flow-cmd">
     <div class="step" id="step-uv"><div class="who">Prerequisites</div><h3>1. Install uv (optional, Windows PowerShell)</h3><p><span class="badge b-ok">Available now</span> Used by the upcoming uv tool install method.<br>
 You can skip it for the current method.</p><div class="cmd"><pre tabindex="0"><code id="cmd-uv">powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"</code></pre><button type="button" class="cmd-copy" data-for="cmd-uv" aria-label="Copy command: 1. Install uv (optional, Windows PowerShell)"></button></div></div>
@@ -132,7 +184,7 @@ No install command was verified for this method.</p><div class="cmd"><pre tabind
   </div>
   <h3 class="h">Get the repository and install the service</h3>
   <p class="sub" style="margin-top:0">Prepare once, with the game closed.<br>
-Run the commands after getting the repository in PowerShell inside the downloaded folder.</p>
+After getting the repository, run the commands in PowerShell inside the downloaded folder.</p>
   <div class="flow flow-cmd">
     <div class="step" id="step-repo"><div class="who">Get the repository and install the service</div><h3>3-0. Get the repository</h3><p><span class="badge b-ok">Available now</span> Downloads the repository.<br>
 If git is missing, install it from git-scm.com.<br>
@@ -167,107 +219,685 @@ If the game folder differs, append -GameRoot &lt;path&gt;.</p><div class="cmd"><
     <div class="step" id="step-remove"><div class="who">Uninstall</div><h3>Uninstall 2. Delete the folder and the DB file</h3><p><span class="badge b-ok">Available now</span> After removing the links, delete the 'install path' folder and the 'DB path' file shown in the addon's Install tab (with the service stopped).</p></div>
   </div>
   <h3 class="h">Start the game and open the window</h3>
-  <p class="sub" style="margin-top:0">Start the game with the service running; if the service is off, questions get no answer.<br>
-Enable Wask and the slot addons in the character-select AddOns list.<br>
-After a new addon folder appears, the first launch needs a <b>full game restart</b>, not <code>/reload</code>. In the world, click the speech-bubble W button or type <code>/wask</code> to open the window.</p>
+  <p class="sub" style="margin-top:0">Start the game with the service running.<br>
+If the service is off, a question gets no answer.</p>
+  <div class="flow">
+    <div class="step"><div class="who">In game</div><h3>Enable the addons</h3><p>On the character select screen, use the <b>애드온</b> button (AddOns) at the lower left to check that Wask (Wow Ask) and the slot addons are all enabled.<br>
+After a new addon folder appears, the first run is recognized only if you <b>fully restart the game</b>, not with <code>/reload</code>.</p></div>
+    <div class="step"><div class="who">In game</div><h3><code>/reload</code></h3><p>If you changed settings after entering the world, type <code>/reload</code> in the chat window to reload the screen.<br>
+You recover the same way when slots run out (section 11).</p></div>
+    <div class="step"><div class="who">In game</div><h3>Open the window</h3><p>Left-click the speech-bubble-shaped <b>W icon button</b> (figure below) on the screen, or type <code>/wask</code> in the chat window.<br>
+Press it once more to close the window.</p></div>
+  </div>
   <p class="note" id="copy-status" role="status" aria-live="polite" style="min-height:1.4em"></p>
+  <figure class="shot u launcher" id="ph-17">
+    <img src="../img/user/17-launcher.png" loading="lazy" width="406" height="129" alt="The Wask launcher button at the lower left of the screen. It is a speech bubble with a gold W and a question mark. Hovering over it shows the tooltip 와스크 Wow Ask (/wask), 오른쪽 클릭: 투명 모드 (반투명, 클릭 통과) (right-click: transparent mode, semi-transparent and click-through).">
+    <figcaption><b>Launcher button.</b> It is an <b>icon button</b> with a gold W and a question mark inside a speech bubble.<br>
+Left-click opens and closes the window, right-click toggles transparent mode, and hovering over it shows this explanation.<br>
+You can drag the button to move it.</figcaption>
+  </figure>
+  <figure class="shot u" id="ph-01">
+    <img src="../img/user/01-addon-list.png" loading="lazy" width="778" height="735" alt="The addon list screen. The Wask slot addons WowfAskSlot241 through 256 and Wask are all checked, and the slot addons are shown as load on demand.">
+    <figcaption><b>Addon list.</b> The slot addons WowfAskSlot001 through 256 and <b>와스크</b> (Wask) must all be checked.<br>
+It is normal for the slot addon status to be <code>요청 시 로드</code> (load on demand), because they are read only when needed.<br>
+The selection box that shows the character name is covered.</figcaption>
+  </figure>
+  <p class="note">Slots are the channel that returns answers to the game.<br>
+A slot that has been read cannot be used again, so the slots run down as you ask more questions.<br>
+When they are used up, recover them with <code>/reload</code>. When 8 or fewer slots remain, the status line is highlighted.</p>
 </section>
 
-<section id="data">
-  <h2>3. Data and privacy</h2>
-  <div class="decide callout-sec"><b>Your data is processed on your own PC.</b> Wask has no developer-run server and sends no data to the developer or to analytics or advertising servers (no accounts, no telemetry, no analytics).<br>
-It makes only the outside connections needed to answer your question, and the table below lists all of them.<br>
+<section id="first">
+  <h2>3. First question</h2>
+  <p class="sub">Four suggested-question buttons appear under the window.<br>
+We recommend pressing one of these first.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Button</th><th>When to use it</th><th>What you get</th></tr></thead>
+    <tbody>
+      <tr><td class="k">추천 사냥터 (Suggested hunting spots)</td><td>When you don't know where to hunt right now</td><td>Hunting spot candidates that fit your level and location</td></tr>
+      <tr><td class="k">다음 레벨 성장 (Next level growth)</td><td>When you wonder what to learn and what to do at the next level</td><td>Your next target level, new spells to learn, talents, and quests to continue</td></tr>
+      <tr><td class="k">지금 위치에서 할 퀘스트 (Quests to do at your current location)</td><td>When you want to find quests to pick up or finish where you are now</td><td>Nearby quests and the remaining objectives of quests in progress</td></tr>
+      <tr><td class="k">이 직업의 다음 목표 (Next goals for this class)</td><td>When you want to know what to work on next for your class</td><td>A list drawn from class spells, talent points, professions, and equipment status</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">To type your own question, write up to 200 characters in the input box below and press <b>전송</b> (Send).<br>
+Your level, location, and quests are always sent with the question, so you get a better-fitting answer (section 9).<br>
+While you wait for the answer, the <code>생각하는 중</code> bubble shows what is being done (for example, analyzing the question, querying the local DB, or checking your saved info), step by step.<br>
+Facts that the tools have confirmed may appear first, one line at a time.<br>
+If you don't want to wait, press <b>취소</b> (Cancel).</p>
+  <figure class="shot u" id="ph-02">
+    <img src="../img/user/02-window-first.png" loading="lazy" width="1348" height="1046" alt="The Wask window when first opened. On the left is the new chat list. Below are the four suggested-question buttons, the input box, the check box for including location and status info, and 256/256 slots remaining.">
+    <figcaption><b>First screen.</b> The title bar has the <b>설정</b> (Settings), <b>투명 모드</b> (transparent mode), and <b>기억</b> (Memory) buttons.<br>
+Below are the four suggested-question buttons, the 200-character input box, <b>전송</b> (Send), and the remaining slots (<code>슬롯 남음 256/256</code>).<br>
+The top line summarizes race, class, level, faction, and location.<br>
+This screenshot shows a <b>위치·상태 정보 포함</b> (Include location and status info) check box, but the current version has no such check box and always sends location and status info.</figcaption>
+  </figure>
+  <figure class="shot u" id="ph-03">
+    <img src="../img/user/03-progress-a.png" loading="lazy" width="1130" height="189" alt="A thinking bubble reading analyzing the question, 2 seconds, with a cancel link.">
+    <img src="../img/user/03-progress-b.png" loading="lazy" width="1104" height="328" alt="A progress bubble titled reasoning and writing the answer from confirmed sources, 11 seconds. Below the title, the steps are listed with check marks: analyzing the question, querying the local DB, reasoning and writing the answer from confirmed sources, and checking saved personal info.">
+    <figcaption><b>생각하는 중 (Thinking).</b> At first you see what is being done and the elapsed time, as in <code>질문을 분석하는 중. 2초</code> (Analyzing the question, 2 seconds).<br>
+As it proceeds, finished steps get a check mark (analyzing the question, querying the local DB, reasoning and writing the answer from confirmed sources, and checking saved personal info).<br>
+You can stop it with <b>취소</b> (Cancel) below.</figcaption>
+  </figure>
+</section>
+
+<section id="read">
+  <h2>4. How to read an answer</h2>
+  <div class="grid g2">
+    <div class="card">
+      <h3>The line under the bubble</h3>
+      <p>It is a line like <code>신뢰도 보통 · 로컬 DB, 게임 클라이언트 · 46초</code>. The <b>신뢰도</b> (confidence) has three levels, high, medium, and low, and an answer that no tool confirmed cannot be high.<br>
+The <b>근거 출처</b> (sources) shows where the content of the answer was checked.<br>
+The <b>시간</b> (time) is the number of seconds from the question to the answer.</p>
+    </div>
+    <div class="card">
+      <h3>Source names</h3>
+      <ul>
+        <li><b>로컬 DB</b> (local DB, <code>wowlocal</code>): Forever quest, NPC, item, and spell data prepared on your PC</li>
+        <li><b>저장된 내 정보</b> (saved personal info, <code>wowfstate</code>): your character's state as sent by the game</li>
+        <li><b>위키</b> (wiki, <code>wowwiki</code>): organized guides, such as quest chains</li>
+        <li><b>게임 클라이언트</b> (game client): values read directly from the game when the setting is on</li>
+        <li><b>wowdb, 웹</b> (wowdb, web): checked per question, only when the sources above are not enough</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3 class="h">Link colors and clicks</h3>
+  <div class="tw"><table>
+    <thead><tr><th>Type</th><th>Color</th><th>On mouse-over</th><th>On click</th></tr></thead>
+    <tbody>
+      <tr><td class="k">Quest</td><td>Yellow, status icons</td><td>If the quest is in progress, it shows the status and the remaining objectives (for example, how many of how many monsters).<br>
+If it is not in progress, it shows the location of the NPC who gives the quest</td><td>For a quest in progress, it opens the quest window and tracks the quest.<br>
+<b>Right-click</b> or Shift+left-click shows a map of the objective locations</td></tr>
+      <tr><td class="k">NPC</td><td>Orange, speech-bubble icon, <code>(지역 x, y)</code></td><td>Name and location</td><td>Opens the world map and places a waypoint at that location</td></tr>
+      <tr><td class="k">Item</td><td>Quality color (gray, white, green, blue, purple, and so on)</td><td>The game's item tooltip.<br>
+For equipment, it shows an <b>착용 중</b> (equipped) mark, and holding Shift compares items</td><td>Same as the tooltip</td></tr>
+      <tr><td class="k">Spell or skill</td><td>Sky blue</td><td>The game's spell tooltip and the required level <code>(Lv N)</code></td><td>Same as the tooltip</td></tr>
+      <tr><td class="k">Map point</td><td>Teal, map icon</td><td>Point name and coordinates</td><td>Map shortcut</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">The small icon buttons on the line below an answer collect the items mentioned in the text so you can click them all in one place.<br>
+Opening the map and placing waypoints do not work during combat.<br>
+It is intended that a quest location sits inside a link instead of appearing as coordinate numbers.</p>
+  <figure class="shot u" id="ph-04">
+    <img src="../img/user/04-answer-anatomy.png" loading="lazy" width="1131" height="881" alt="An answer to the button for quests to do at your current location. A dungeon quest in progress and a quest available now are shown with yellow quest links, orange NPC links, and icons. Below are medium confidence with sources, 22 seconds, the query ID, the data notation, and a row of icon buttons.">
+    <figcaption><b>One full answer.</b> This is the answer to the <code>지금 위치에서 할 퀘스트</code> button (Quests to do at your current location).<br>
+It states the status first, as in <code>[진행 중]</code>, <code>[지금 받을 수 있음]</code>, and <code>[레벨이 모자라 대기]</code> (in progress, available now, waiting for more levels).<br>
+Quests are yellow links, and the NPCs who give them are orange links.<br>
+Under the bubble you see <code>신뢰도 보통 · 로컬 DB, 게임 클라이언트 진행 정보 · 22초 · ID QYjMTR-1</code> (confidence medium, local DB, game client progress info, 22 seconds, query ID QYjMTR-1) and <code>자료: QuestieDB@e185058</code> (data: QuestieDB@e185058).<br>
+The line below that is a row of icon buttons that gathers the links in the text.</figcaption>
+  </figure>
+  <h3 class="h" id="same-q">Seeing the same question in the game and in the dashboard</h3>
+  <p class="sub" style="margin-top:0">Question: <b>현재 얼라이언스 연합 둘러보기 퀘스트를 마무리 하려면 어딜가야해? 가는방법은?</b> (Where do I go to finish the current 연합 둘러보기 (Alliance tour) quest? How do I get there?) Query ID <code>f5DaKq-1</code>, level 27 mage, Stormwind.<br>
+You can see the answer received in the game and the same query opened in the dashboard side by side.</p>
+  <figure class="shot u" id="ph-18">
+    <img src="../img/user/18-ask-route-window.png" loading="lazy" width="1394" height="1042" alt="The Wask window. It says the objective pin of the current 연합 둘러보기 (Alliance tour) quest is in Teldrassil, and it lists the route, the estimated time for each leg, and the remaining objectives. Below are medium confidence with sources, 46 seconds, the query ID, and three icon buttons.">
+    <figcaption><b>The answer in the game.</b> Quest and place names appear as links.<br>
+The bottom line carries the confidence, the sources (the pin saved in the game client, the local DB, and community map data), the elapsed time of 46 seconds, and the query ID. In the chat list on the left, the question you just asked appears at the top.</figcaption>
+  </figure>
+  <div class="shots">
+  <figure class="shot u narrow" id="ph-19">
+    <img src="../img/user/19-quest-tracker.png" loading="lazy" width="389" height="165" alt="The quest tracker. Under the level 13 Stormwind quest 연합 둘러보기 (Alliance tour), getting the instructions from 랜들 에머슨, talking to 땜장이왕 멕카토크 (Tinker King Mekkatorque), and talking to King Magni Bronzebeard show as complete, and talking to Tyrande Whisperwind shows 0 of 1.">
+    <figcaption><b>Checking against the quest tracker.</b> The "남은 목표" (remaining objectives) in the answer match the quest objectives in the game.<br>
+In this screenshot, only talking to Tyrande Whisperwind remains.</figcaption>
+  </figure>
+  <figure class="shot u narrow" id="ph-20">
+    <img src="../img/user/20-link-tooltip-map.png" loading="lazy" width="361" height="123" alt="Hovering over the Teldrassil link shows a tooltip reading Teldrassil 25.3, 63.9 and click: mark on map.">
+    <figcaption><b>Place link.</b> Hover over a place name in the answer to see its coordinates.<br>
+Click it to mark the place on the map.</figcaption>
+  </figure>
+  </div>
+  <figure class="shot u" id="ph-21">
+    <img src="../img/user/21-route-lines.png" loading="lazy" width="803" height="203" alt="A list of the route, leg by leg. It guides you with about 1 minute 20 seconds on foot from the Stormwind canal to the boat dock, about 1 minute by boat from Stormwind to Darkshore, about 1 minute 30 seconds by boat from Darkshore to Teldrassil, and about 1 minute from the Teldrassil boat dock through the Darnassus portal to the target point.">
+    <figcaption><b>The route.</b> It divides the trip into walking, boat, and portal legs and gives a time for each.<br>
+A note comes with it that the boat time includes waiting time and may differ from the real time.</figcaption>
+  </figure>
+  <h3 class="h" id="dash-view">Seeing how the answer was made in the dashboard</h3>
+  <p class="sub" style="margin-top:0">If you open the same query in the dashboard's <b>질문 상세</b> (Question details), you can see information that the game screen does not show.<br>
+Below is the dashboard capture of the same query <code>f5DaKq-1</code>.</p>
+  <figure class="shot u" id="ph-22">
+    <img src="../img/user/dash-pipeline.png" loading="lazy" width="662" height="569" alt="The dashboard question details. The title is the 연합 둘러보기 (Alliance tour) completion route, and it shows the query ID, a free-form question, medium confidence, the category quest, a cost of 0.0059 dollars, and 46.9 seconds. The pipeline chart below shows intake, pre-lookup, the detailed answer, the LLM segments, and the tool-call segments on a time axis.">
+    <figcaption><b>Pipeline.</b> It shows how the pre-lookup, the model-call segments, and the tool calls followed one another in time order after the question was received.<br>
+This query took 46.9 seconds in total.</figcaption>
+  </figure>
+  <figure class="shot u" id="ph-23">
+    <img src="../img/user/dash-summary.png" loading="lazy" width="662" height="735" alt="The dashboard's final summary. It shows the facts confirmed by the tools, a heading saying the objective pin is in Teldrassil and about 10 minutes from Stormwind by boat and the Darnassus portal, and the summary sent to the game.">
+    <figcaption><b>Summary sent to the game.</b> The facts confirmed by the tools, a one-line conclusion, and the summary actually sent to the game window (11 lines) appear at a glance.<br>
+Compare it with the game screen to check what was delivered.</figcaption>
+  </figure>
+  <figure class="shot u" id="ph-24">
+    <img src="../img/user/dash-evidence.png" loading="lazy" width="662" height="642" alt="The dashboard's evidence check. It shows an evidence-sentence ratio of 69 percent and 18 of 26 claims supported, and each sentence carries a supported or unsupported mark and the reference tool result.">
+    <figcaption><b>Evidence check.</b> It marks whether each sentence of the answer is backed by a tool lookup result.<br>
+In this query, 18 of 26 claims are supported, and estimated sentences such as the boat times are marked "근거 없음" (unsupported).</figcaption>
+  </figure>
+  <figure class="shot u" id="ph-25">
+    <img src="../img/user/dash-route.png" loading="lazy" width="662" height="745" alt="The dashboard's table of the destination, how to get there, the remaining objectives, and the estimated time for each leg, with cautions. It notes that the NPC name of the objective pin could not be confirmed and that the progress step is an estimate.">
+    <figcaption><b>Destination and route.</b> The answer is structured into the destination, how to get there, the remaining objectives, and the estimated time for each leg.<br>
+Anything that could not be confirmed is written under the cautions.</figcaption>
+  </figure>
+</section>
+
+<section id="cases">
+  <h2>5. In these situations</h2>
+  <p class="sub">Below are questions that work well and what to keep in mind for each.</p>
+
+  <h3 class="h">Quest progress <span class="badge b-ok">available</span></h3>
+  <div class="grid g2">
+    <div class="card">
+      <h3>Try asking</h3>
+      <ul>
+        <li>"Tell me all the entry quests for the Deadmines"</li>
+        <li>"Before I do the ○○ quest, which linked quests should I also take care of?"</li>
+        <li>"Tell me the quests to do at my current location"</li>
+        <li>"How do I do the sleeping bag quest?"</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Good to know</h3>
+      <ul>
+        <li>If an <b>either-or quest</b> (one where taking one locks you out of the other) that gives the same objective is in your quest log, the progress is shown based on that quest.</li>
+        <li>Hover over a quest link to see the progress of each objective.</li>
+        <li>Race or class variant quests that only share a name are not grouped as either-or.</li>
+      </ul>
+    </div>
+  </div>
+  <figure class="shot u" id="ph-05">
+    <img src="../img/user/05-quest-tooltip-a.png" loading="lazy" width="701" height="271" alt="A tooltip over a quest link. It shows the level of the 연합 둘러보기 (Alliance tour) quest, an in-progress mark, the status of each objective (1/1 complete and 0/1 in progress), and a hint that clicking views the quest.">
+    <img src="../img/user/05-quest-tooltip-b.png" loading="lazy" width="765" height="242" alt="The same tooltip seen at a different location.">
+    <figcaption><b>Quest tooltip.</b><br>
+Hover over the link of a quest in progress to see the level, an <b>진행 중</b> (in progress) mark, and the progress of each objective.<br>
+A completed <code>1/1</code> is green, and a remaining <code>0/1</code> is white.<br>
+The blue text at the bottom says that clicking gives <b>퀘스트 보기(로그 열기 + 추적)</b> (View quest: open the log and track it).</figcaption>
+  </figure>
+  <div class="card" style="margin-top:14px">
+    <h3>Quest chains: sleeping bag, stargazing</h3>
+    <p>Quest chains newly added in Forever are collected in the wiki, and Wask tells you your current step by matching them against your list of completed quests.<br>
+The <b>sleeping bag</b> chain has 7 steps per faction.<br>
+Of those, 5 steps are based on community data, and for 2 steps the sources disagree (such as the camp direction and the level), so they are not confirmed.<br>
+The <b>stargazing</b> chain is a 4-step Alliance chain that starts with 빅토리 프리즘안트라스 in Darkshire, Duskwood, and the same 4 steps were confirmed in three Forever quest data sources.<br>
+No hidden steps after that were found within the range checked <span class="tag t-unk">unverified</span>.</p>
+  </div>
+  <figure class="shot u" id="ph-12">
+    <img src="../img/user/12-cozy-bedroll-a.png" loading="lazy" width="1143" height="257" alt="The 5-second pre-check step after the question about doing the sleeping bag quest. Confirmed chain: 아늑한 침낭 (cozy sleeping bag) all complete 6/6, no next step.">
+    <img src="../img/user/12-cozy-bedroll-b.png" loading="lazy" width="1109" height="465" alt="The sleeping bag chain answer. It says the 아늑한 침낭 (cozy sleeping bag) chain is confirmed complete for the Alliance, and it has quest links for each step and sections for rewards, cautions, and doing it again.">
+    <figcaption><b>Sleeping bag chain.</b> The screenshot above shows <code>확인됨 체인: 아늑한 침낭 모두 완료 6/6, 다음 단계 없음</code> (Confirmed chain: 아늑한 침낭 (cozy sleeping bag) all complete 6/6, no next step), which appeared first while the answer was being written.<br>
+The completed answer is below.<br>
+Matching against your list of completed quests, it confirmed <b>6/6 steps complete</b>. It also states that three things could not be confirmed: the reward of the last step, the step marked <code>conflict</code> (based on a guide post, needs confirmation in Forever), and the steps to redo.</figcaption>
+  </figure>
+
+  <h3 class="h">Finding NPCs and locations <span class="badge b-ok">available</span></h3>
+  <div class="grid g2">
+    <div class="card">
+      <h3>Try asking</h3>
+      <ul>
+        <li>"Where is my class trainer, and what can I learn at my current level?"</li>
+        <li>"Which NPC that sells ○○ is the closest?"</li>
+        <li>"Where is the NPC ○○? If it is a roaming NPC, tell me the route too"</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Good to know: roaming NPCs</h3>
+      <p>Some NPCs walk along a set path.<br>
+For these NPCs, Wask gives a route instead of a single point.<br>
+It tells you whether the route is a loop (circles back along the same path), a round trip (goes and then returns along the same path), or one-way, and it gives the start point and the farthest point.<br>
+If a location you saw yourself differs from the DB coordinates, it may be because the NPC walks around, not because of an error.<br>
+The direction and how many minutes one lap takes are not in the data.<br>
+For an NPC with no route data, Wask does not make up a movement.</p>
+    </div>
+  </div>
+  <figure class="shot u" id="ph-06">
+    <img src="../img/user/06-link-tooltip.png" loading="lazy" width="848" height="1073" alt="A tooltip over a map-point link shows the Westfall coordinates 42.5, 71.7 and click: mark on map. The chat line at the bottom has the message marked on the map: Westfall 42.5, 71.7, GodJohnson route guidance link.">
+    <figcaption><b>Map link tooltip and click result.</b> The tooltip over the link shows the name, the coordinates, and <b>클릭: 지도에 표시</b> (Click: mark on map).<br>
+Clicking prints <code>지도에 표시했습니다: 서부 몰락지대 42.5, 71.7 · 갓존슨 길안내 연동</code> (Marked on the map: Westfall 42.5, 71.7, GodJohnson route guidance link) in the chat line at the bottom of the screen.</figcaption>
+  <img src="../img/user/06-map-waypoint.png" loading="lazy" width="672" height="346" alt="The world map. A gold diamond waypoint and a red check mark are placed on the target point in Westfall. Below is a line reading source: Leatrix Maps, cursor 14.3, 70.5, player 53.0, 71.1 Stormwind." style="margin-top:12px">
+  <figcaption style="margin-top:2px"><b>World map and shortcut mark.</b> Clicking the link opens the world map and places a waypoint on the target point.<br>
+It is a shortcut mark placed through the link with the GodJohnson map.<br>
+The line below shows the map source (Leatrix Maps) and the cursor and player coordinates.</figcaption>
+  </figure>
+
+  <h3 class="h">Routes and distances <span class="badge b-ok">available</span></h3>
+  <div class="grid g2">
+    <div class="card">
+      <h3>Try asking</h3>
+      <ul>
+        <li>"Where is the nearest gryphon master?"</li>
+        <li>"What is the shortest way to the Wetlands?"</li>
+        <li>"What is the fastest way from Stormwind to Darnassus?"</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Good to know</h3>
+      <ul>
+        <li>It chains together means of travel such as walking, flying, boats, and portals into step-by-step directions, and it gives rough distances (in yards) and travel times.</li>
+        <li>Distances are based on the <b>straight-line distance</b> on the map, so the real path may be longer, and riding a mount shortens the time.</li>
+        <li>If a point is already in your saved flight path list, it tells you that you can use it right there.</li>
+      </ul>
+    </div>
+  </div>
+  <figure class="shot u" id="ph-15">
+    <img src="../img/user/15-route-griffon.png" loading="lazy" width="1101" height="365" alt="The answer to the nearest gryphon question. It says the nearest gryphon master is at the Stormwind entrance, about 313 yards in a straight line and about 1 minute on foot, with flight path directions and a sources line showing high confidence.">
+    <figcaption><b>Route example: nearest gryphon.</b> It gives the nearest flight master, the straight-line distance and travel time, the next nearest master, and the saved flight path info.</figcaption>
+  </figure>
+  <figure class="shot u" id="ph-16">
+    <img src="../img/user/16-route-shortest.png" loading="lazy" width="1108" height="508" alt="The answer to the question about the shortest way to the Wetlands. It has a recommended route split into walking, flying, and walking again, a closer alternative, facilities in the Wetlands, and a reference note.">
+    <figcaption><b>Route guidance example.</b></figcaption>
+  </figure>
+
+  <h3 class="h">Item and gear recommendations <span class="badge b-ok">available</span></h3>
+  <div class="grid g2">
+    <div class="card">
+      <h3>Try asking</h3>
+      <ul>
+        <li>"What weapon should a level 20s mage use?"</li>
+        <li>"Which rewards from the ○○ quest suit my class?"</li>
+        <li>"Who sells the ○○ item? Do I need reputation?"</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Good to know</h3>
+      <ul>
+        <li>NPC sell lists can also be searched by subtitle (for example, class trainer or quartermaster).<br>
+If a sell list is long, items with higher required levels are shown first.</li>
+        <li>For items that need reputation, the data sometimes lacks which reputation level is required.<br>
+In that case, Wask tells you it is blank.</li>
+        <li><b>It cannot answer about prices or auction house market values.</b> The data has no market prices.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3 class="h">Class growth and spells <span class="badge b-ok">available</span></h3>
+  <p>It answers questions such as "What profession suits my character best?", "Spells learned at the next level", "Where do I put my talent points?", and "At what level is the next rank?".<br>
+Class spells and talents are based on game client data (spell ranks and required levels), and what you have already learned and your remaining talent points are matched against your saved info.<br>
+Hovering over a spell link shows the game tooltip.<br>
+It can also look up trainer costs.</p>
+
+  <h3 class="h">Dungeon entrances <span class="badge b-ok">available</span></h3>
+  <p>For questions such as "Where is the Deadmines entrance, and what is the recommended level?", it tells you the entrance location and the recommended level range.<br>
+Of 76 dungeons, 73 have a level range, and 40 have an entrance location.<br>
+For a dungeon with no entrance location, it says so.</p>
+  <figure class="shot u" id="ph-13">
+    <img src="../img/user/13-dungeon-entrance.png" loading="lazy" width="1125" height="347" alt="The answer to the Deadmines entrance question. The entrance is in Westfall. It lists a recommended level of 17 to 26, a minimum entry level of 10, a maximum party size of 10, and the boss list, and the tooltip on the Westfall map link shows the coordinates and click: mark on map.">
+    <figcaption><b>Dungeon entrance.</b> This is the answer to <code>폐광 입구어디야?</code> (Where is the Deadmines entrance?).<br>
+It gives the entrance area (<b>서부 몰락지대</b> (Westfall)) as a teal map link, and it tells you the recommended level, the minimum entry level, the maximum party size, and the bosses.<br>
+Hover over the link to see the coordinates (<code>42.5, 71.7</code>) and <b>클릭: 지도에 표시</b> (Click: mark on map).</figcaption>
+  </figure>
+
+  <h3 class="h">Professions (crafting) <span class="badge b-ok">available</span></h3>
+  <p>It tells you where a recipe is learned, at what skill level you learn it, and the materials and training cost you need.<br>
+The NPCs who sell the patterns and the crafting spells that fit your skill level appear as links.<br>
+It cannot answer about the market prices of crafted goods.</p>
+
+  <h3 class="h">Reputation <span class="badge b-ok">available</span></h3>
+  <p>It can answer what the rewards are at each reputation level and what you can buy from which NPC. The feature that reads your current reputation status from the game and reflects it in the answer has also been confirmed to work normally in the game.<br>
+Part of the reputation display is still being polished.</p>
+</section>
+
+<section id="window">
+  <h2>6. Using the window</h2>
+  <div class="tw"><table>
+    <thead><tr><th>What you want to do</th><th>How</th></tr></thead>
+    <tbody>
+      <tr><td class="k">Move the window</td><td>Drag the title bar with the mouse to move the window.<br>
+The position is saved.<br>
+An issue where the window sometimes does not move is being fixed <span class="badge b-unk">being improved</span></td></tr>
+      <tr><td class="k">Resize the window</td><td>Drag the resize handle at the corner of the window to change its size.</td></tr>
+      <tr><td class="k">Transparent mode</td><td>Use the <b>투명 모드</b> button (Transparent mode) in the title bar, which changes to <b>투명 해제</b> (Turn off transparency) when it is on, or type <code>/wask 투명</code>. Only the title bar and the current conversation stay semi-transparent, and you can click on the screen behind the window.<br>
+The title bar stays as it is, so you can still drag it to move the window in transparent mode.<br>
+The window is read-only in this mode, so you cannot send questions.<br>
+Set the transparency level between 0.2 and 0.8, as in <code>/wask 투명 0.3</code>.</td></tr>
+      <tr><td class="k">Separate conversations</td><td>The vertical list on the left side of the window shows your conversations.<br>
+Use <b>새 채팅</b> (New chat) to split topics, click an item to switch to it, right-click or double-click to rename it, and use the <b>삭제</b> button (Delete) on the right of an item to remove it.<br>
+Only the 10 most recently used conversations are kept, and when an 11th is created, the one unused for the longest time is deleted.<br>
+You can collapse the list with the <b>◀ ▶</b> tab beside it.</td></tr>
+      <tr><td class="k">Clear conversations</td><td>Use the <b>대화 지우기</b> button (Clear conversations) in the title bar, or type <code>/wask clearall</code> (deletes all conversations and keeps your settings).</td></tr>
+      <tr><td class="k">Memory settings</td><td>Click the <b>기억</b> button (Memory) in the title bar to open the settings panel (below).</td></tr>
+    </tbody>
+  </table></div>
+  <figure class="shot u" id="ph-09">
+    <img src="../img/user/09-thread-panel.png" loading="lazy" width="1399" height="1133" alt="In the conversation panel on the left, four conversations are listed in order of most recent use: 폐광 입구어디야 (Where is the Deadmines entrance), 가장 가까운 그리폰 (The nearest gryphon), 침낭퀘 하려면 (To do the sleeping bag quest), and 지금 위치에서 할 퀘스트 (Quests to do from my current location). Each item has a delete button. At the bottom, 최근 사용 순 4/10 (Most recently used, 4/10) is shown.">
+    <figcaption><b>Conversation list.</b> Conversations stack up in the left panel in order of most recent use (<code>최근 사용 순 4/10</code>), and each item shows how many minutes ago you used it and has a <b>삭제</b> button (Delete).<br>
+The conversation you are viewing is highlighted, and the <b>새 채팅</b> button (New chat) splits topics.</figcaption>
+  </figure>
+  <figure class="shot u" id="ph-10">
+    <img src="../img/user/10-ghost-mode.png" loading="lazy" width="1398" height="735" alt="The screen with transparent mode on. The Wask window overlaps the game screen semi-transparently, the answer about the Deadmines entrance is readable, and the button in the title bar has changed to 투명 해제 (Turn off transparency).">
+    <figcaption><b>Transparent mode.</b> The window background and the conversation area become semi-transparent, so the game screen shows through.<br>
+The title bar button changes to <b>투명 해제</b> (Turn off transparency), and it was confirmed that the title bar stays as it is, so you can drag it to move the window.<br>
+The part where another player's name appears has been covered.</figcaption>
+  </figure>
+
+  <h3 class="h">Settings in the memory panel</h3>
+  <div class="tw"><table>
+    <thead><tr><th>Setting</th><th>Default</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td class="k">대화 기억 (Conversation memory)</td><td>On</td><td>With a follow-up question, it also sends the 4 most recent turns of the earlier conversation so the context carries on.<br>
+If you turn it off, every question starts fresh.</td></tr>
+      <tr><td class="k">대화 구분 전송 (Send conversation number)</td><td>-</td><td>It also sends the conversation number so the service can keep the context for each conversation separately.</td></tr>
+      <tr><td class="k">게임 API 호출 허용 (Allow game API calls)</td><td>Off</td><td>If you turn it on, Wask looks up read-only values directly from the game and reflects them in the answer.<br>
+It does not run during combat.</td></tr>
+      <tr><td class="k">State categories</td><td>All 22 on (each can be turned off)</td><td>You choose, item by item, which information is sent to the service (section 9).</td></tr>
+      <tr><td class="k">지금 모두 보내기 (Send all now)</td><td>-</td><td>It sends the current values of all the items that are turned on, at once.<br>
+The button cannot be clicked during combat.</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">Conversations are kept for the 15 most recently used, for 30 days, and then deleted.<br>
+Location and state information is always sent, with no option to turn it off, and the state items that are sent can be turned off one by one in the memory panel.<br>
+The screen below shows older wording (the 10 most recently used, and a check box lower in the same window).</p>
+  <figure class="shot u" id="ph-08">
+    <img src="../img/user/08-memory-panel.png" loading="lazy" width="721" height="695" alt="The panel for information to remember. These items are checked: quests in progress, quest locations, completed quests, flight paths, skill ranks, known abilities, talents, equipment, stats, reputation, party, buffs, and the optional items bags, money, currency, recipes, bound dungeons, mounts, pets, achievements, exploration and hearthstone location. Each item shows the time it was last sent. At the bottom are 대화 기억 (Conversation memory), 대화 구분 전송 (Send conversation number), 지금 모두 보내기 (Send all now) and 게임 API 호출 허용 (Allow game API calls).">
+    <figcaption><b>Memory panel.</b> Each of the 22 items shows the time it was last sent (for example <code>10분 전</code>).<br>
+The items marked <b>(선택)</b> (Optional) are the tier-2 items.<br>
+They are on by default, and in this screenshot all of them are on.<br>
+At the bottom are <b>대화 기억</b> (Conversation memory), <b>대화 구분 전송</b> (Send conversation number), <b>게임 API 호출 허용</b> (Allow game API calls) and <b>지금 모두 보내기</b> (Send all now).</figcaption>
+  </figure>
+</section>
+
+<section id="nav">
+  <h2>7. Route guidance integration</h2>
+  <p class="sub">When you click an NPC or map point link, Wask first places the game's default waypoint.<br>
+If you have a route guidance addon, Wask passes the same destination to it as well.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Addon</th><th>Status</th><th>Behavior</th></tr></thead>
+    <tbody>
+      <tr><td class="k">GodJohnson</td><td><span class="badge b-ok">automatic</span></td><td>If GodJohnson is loaded, clicking an NPC or map link also starts GodJohnson route guidance, with no extra setup.<br>
+Quest links need no extra call, because GodJohnson follows quests on its own.<br>
+<code>/wask gj</code> shows the integration status, and <code>/wask gj off</code> turns it off.<br>
+I confirmed in the game that clicking a link prints <code>지도에 표시했습니다: … · 갓존슨 길안내 연동</code> in the chat line, and that a route guidance arrow and the remaining distance appear on screen (figure below).</td></tr>
+      <tr><td class="k">Questie</td><td><span class="badge b-unk">not yet checked in game</span></td><td>I confirmed that the settings screen detects it as <code>연동 켜짐 · 설치됨, 꺼져 있음</code>. I could not confirm the tracking behavior with Questie turned on.<br>
+When GodJohnson does not follow a quest, Wask puts the quest in the Questie tracker.<br>
+Only one quest can be tracked at a time, and changing it turns off the previous one.<br>
+Turn it on or off in 설정 &gt; 연동 (Settings &gt; Integrations) or with <code>/wask questie on|off</code>.</td></tr>
+      <tr><td class="k">Leatrix Maps</td><td><span class="badge b-wip">no effect</span></td><td>There is no route guidance method Wask can call, so only the on/off value is saved and the behavior does not change.<br>
+The settings screen shows only the detection status, such as <code>설치됨, 꺼져 있음 · 효과 없음</code>.</td></tr>
+    </tbody>
+  </table></div>
+  <figure class="shot u" id="ph-07">
+    <img src="../img/user/07-godjohnson-arrow.png" loading="lazy" width="304" height="268" alt="A green route guidance arrow on the game screen with the distance 2.2 km below it, and above it a Meeting Stone label for the Stormwind Stockade.">
+    <figcaption><b>GodJohnson route guidance.</b> Clicking a link shows a green arrow toward the destination and the remaining distance (<code>2.2 km</code>) on screen.<br>
+The chat line message (<code>…· 갓존슨 길안내 연동</code>) under the earlier <a href="#ph-06">map link figure</a> appears together with it.</figcaption>
+  </figure>
+  <figure class="shot u" id="ph-14">
+    <img src="../img/user/14-settings-links.png" loading="lazy" width="765" height="499" alt="The Settings > Integrations screen (설정 > 연동).<br>
+GodJohnson shows 연동 켜짐 · 활성 (integration on, active), Questie shows 연동 켜짐 · 설치됨, 꺼져 있음 (integration on, installed, off), and Leatrix Maps shows 연동 켜짐 · 설치됨, 꺼져 있음 · 효과 없음 (integration on, installed, off, no effect).<br>
+Each has a check box.">
+    <figcaption><b>The 설정 &gt; 연동 screen (Settings &gt; Integrations).</b> Each integration addon gets one line with an on/off check and its detection status.<br>
+Examples on this screen: GodJohnson <code>연동 켜짐 · 활성</code>, Questie <code>연동 켜짐 · 설치됨, 꺼져 있음</code>, Leatrix Maps <code>연동 켜짐 · 설치됨, 꺼져 있음 · 효과 없음</code>.</figcaption>
+  </figure>
+</section>
+
+<section id="cmd">
+  <h2>8. Commands</h2>
+  <p class="sub">Type these in the chat window.<br>
+Only commands confirmed in the code are listed below.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td class="k"><code>/wask</code></td><td>Opens and closes the window.<br>
+Aliases: <code>/wowfask</code>, <code>/wfa</code>, <code>/와스크</code></td></tr>
+      <tr><td class="k"><code>/wask hunt</code> · <code>growth</code></td><td>Immediately sends the questions about recommended hunting grounds and growth toward the next level.</td></tr>
+      <tr><td class="k"><code>/wask new</code></td><td>Starts a new chat.</td></tr>
+      <tr><td class="k"><code>/wask 투명</code> (<code>ghost</code>)</td><td>Turns transparent mode on or off.<br>
+Options: <code>on</code>, <code>off</code>, <code>0.2~0.8</code> (transparency)</td></tr>
+      <tr><td class="k"><code>/wask clearall</code></td><td>Deletes all conversations (settings and character info are kept)</td></tr>
+      <tr><td class="k"><code>/wask cancel</code></td><td>Cancels the question in progress</td></tr>
+      <tr><td class="k"><code>/wask status</code></td><td>Shows the connection status, the next slot, and the remaining slots</td></tr>
+      <tr><td class="k"><code>/wask collect on|off</code></td><td>Turns quest title collection on or off.<br>
+When the game gives a Korean title, the service collects it (only the title is read).</td></tr>
+      <tr><td class="k"><code>/wask gj</code> (<code>on</code>|<code>off</code>)</td><td>Shows the GodJohnson route guidance integration status, and turns it on or off</td></tr>
+      <tr><td class="k"><code>/wask poi</code></td><td>Prints quest location diagnostics (for developers, used to track down problems)</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">Turn integration addons on or off in the <b>연동</b> screen (Integrations) of <code>/wask 설정</code>, or with <code>/wask gj</code>, <code>/wask questie</code>, or <code>/wask leatrix</code> (followed by <code>on</code> or <code>off</code>).<br>
+Even if an addon is not installed, a setting made in advance applies when it is enabled later.</p>
+</section>
+
+<section id="privacy">
+  <h2>9. Privacy and what is collected</h2>
+  <p class="sub">The metadata sent along with your question appears as it is in the send preview of the window.<br>
+The saved state and lookup results that the model reads through tools while building an answer are not in the preview, but you can turn them off item by item in the memory panel.</p>
+  <div class="decide callout-sec"><b>Your data is processed on your own PC.</b> Wask has no server run by the developer, and it sends no data to the developer or to analytics or advertising servers (no accounts, no telemetry, no analytics).<br>
+To handle your question, Claude on your PC (with your subscription login) sends your question and some character information to Anthropic, and search terms leave your PC when the model looks things up on the web.<br>
+The only outside communication is what is needed to handle your question, and the table below lists all of the destinations.<br>
 Your character history and memory are stored only on your PC.</div>
   <div class="tw"><table>
     <thead><tr><th>Where to</th><th>What leaves your PC</th><th>When</th><th>How to reduce it</th></tr></thead>
     <tbody>
-      <tr><td class="k">Anthropic (Claude)</td><td>Your question (up to 200 characters), race, faction, class, level, location and state metadata (zone, coordinates, active quests, average item level, equipped item IDs and so on), a summary of the previous 4 turns if conversation memory is on, and the saved state and lookup results the model reads through tools.</td><td>Every question.<br>
+      <tr><td class="k">Anthropic (Claude)</td><td>Your question (200 characters), race, faction, class, level, location and state metadata (zone, coordinates, quests in progress, average item level, equipped item IDs and so on), a summary of the previous 4 turns if conversation memory is on, and the saved state and lookup results that the model read through tools</td><td>With every question.<br>
 The <code>claude</code> program on your PC sends it with your subscription login.</td><td>Turn items off in the memory panel, turn conversation memory off, or use the service options <code>--no-profiles</code> and <code>--thread-memory off</code>. The location and state metadata cannot be turned off.</td></tr>
-      <tr><td class="k">Web search and page reading</td><td>Search terms and URLs chosen by the model.<br>
-The prompt tells it to search by English entity names, but parts of your question may end up in a query.</td><td>When a detailed answer is built.</td><td>There is no option to turn it off.</td></tr>
-      <tr><td class="k">azeroth.wiki</td><td>Entity names (when checking name spelling in an answer, never the question sentence), arguments of the model's tool calls, and dashboard icon paths.</td><td>When the local DB lacks an entry, and when icons are opened.</td><td><code>--no-wowdb</code> (name checks only).</td></tr>
-      <tr><td class="k">wowf.io</td><td>Lookups of allowed paths only (no query string, at most 2 per question).</td><td>When the model calls it in a detailed answer.</td><td>There is no dedicated option.</td></tr>
-      <tr><td class="k">wago.tools</td><td>File numbers of dashboard icons.</td><td>When the dashboard opens icons.</td><td><code>--no-icon-fetch</code></td></tr>
-      <tr><td class="k">GitHub (<code>gh</code>), wago.tools</td><td>Downloading source files when you build the local DB (only request addresses, none of your data).</td><td>Only when you build the DB.</td><td>Nothing is sent if you do not build it.</td></tr>
+      <tr><td class="k">Web search and page reading</td><td>Search terms and URLs chosen by the model (the prompt tells it to search by English entity names, but parts of your question may be mixed in)</td><td>When a detailed answer is being built</td><td>There is no option to turn it off.</td></tr>
+      <tr><td class="k">azeroth.wiki</td><td>Entity names (when checking how a name is spelled in an answer, never the question sentence), the arguments of the model's tool calls, and dashboard icon paths</td><td>When the entry is not in the local DB, and when icons are opened</td><td><code>--no-wowdb</code> (name checks only)</td></tr>
+      <tr><td class="k">wowf.io</td><td>Lookups of allowed paths only (no query string, at most 2 per question)</td><td>When the model calls it in a detailed answer</td><td>There is no dedicated option.</td></tr>
+      <tr><td class="k">wago.tools</td><td>File numbers of dashboard icons</td><td>When the dashboard opens icons</td><td><code>--no-icon-fetch</code></td></tr>
+      <tr><td class="k">GitHub(<code>gh</code>), wago.tools</td><td>Downloading source files when you build the local DB (only request addresses, none of your data)</td><td>Only when you build the DB</td><td>Nothing is sent if you do not build it.</td></tr>
     </tbody>
   </table></div>
-  <p class="note">The other side of every request can see your PC's IP address.<br>
-How Anthropic stores your data and whether it trains on it follows Anthropic's terms, which Wask has not verified.<br>
-Wask has no code that sends update checks, error reports or usage statistics (confirmed by code search).<br>
-This guide page has no analytics scripts or external requests, and your language and theme choices are stored only in this browser (localStorage) and never sent to a server.<br>
+  <p class="note">The server on the other side of every request can see your PC's IP address.<br>
+How Anthropic stores your data and whether it trains on it follows Anthropic's terms, and Wask has not verified this.<br>
+On the Wask side, there is no code that sends update checks, error reports or usage statistics (confirmed by code search).<br>
+This guide page has no analytics scripts or external requests, and your language and theme choices are stored only in this browser (localStorage) and are not sent to a server.<br>
 The dashboard (<code>127.0.0.1:8777</code>) opens only on this PC and uses no external fonts or scripts.<br>
-The full table and its evidence are in <a href="https://github.com/whyjp/wow-ask/blob/main/docs/privacy.md" rel="noopener">docs/privacy.md</a> in the repository.</p>
+The evidence and the full table are in <a href="https://github.com/whyjp/wow-ask/blob/main/docs/privacy.md" rel="noopener">docs/privacy.md</a> in the repository.</p>
   <div class="grid g2">
-    <div class="card"><h3>What it neither reads nor sends</h3><p>Character name, server name, guild name, party member names, friend list, chat, mail, auction house and account information.<br>
-A character is told apart internally only by a meaningless number (a hash).</p></div>
-    <div class="card"><h3>What can leave your PC</h3><p>Your question, race, faction, class, level, zone and coordinates, active quests, average item level and equipped item IDs, a summary of the previous 4 turns when conversation memory is on, and the saved state the model reads through tools.<br>
-The location and state metadata is always sent, with no option to turn it off.<br>
-The requests the service sends directly (name checks, icons) contain no question text.</p></div>
+    <div class="card">
+      <h3>What it neither reads nor sends</h3>
+      <p>Character name, realm name, guild name, party member names, friend list, chat content, mail, auction house and account information.<br>
+Internally, a character is told apart only by a meaningless number (a hash), not by name.</p>
+    </div>
+    <div class="card">
+      <h3>What can leave your PC</h3>
+      <p>Your question, race, faction, class, level, zone and coordinates, quests in progress, average item level and equipped item IDs, a summary of the previous 4 turns if conversation memory is on, and the saved state that the model read through tools.<br>
+This content is passed to Claude, which builds the answer.<br>
+Location and state information is always sent, with no option to turn it off.<br>
+The requests the service sends directly (name checks, icons) do not contain the question sentence.</p>
+    </div>
   </div>
-  <h3 class="h">Collected items</h3>
-  <p class="sub" style="margin-top:0">There are 22 state items. 12 are on from the start: active quests, quest locations, completed quests, flight paths, skill ranks, known abilities, talents, equipment, stats, reputation, party and buffs.<br>
-The other 10 are also on by default, because using game data in queries is treated as your consent: bags, money, currency, recipes, bound dungeons, mounts, pets, achievements, exploration and hearthstone location.<br>
-Bags hold item IDs and counts, and money and currency hold amounts only.<br>
-You can turn off any of the 22 in the memory panel, and a turned-off item is not sent.<br>
-The values are stored only by the service on this PC, and they reach Claude only when the model reads them through a tool to build an answer.<br>
-Saved state is deleted after 180 days and conversations after 30 days.</p>
-
+  <h3 class="h">The 22 collected items and their defaults</h3>
+  <div class="tw"><table>
+    <thead><tr><th>Default</th><th>Items</th></tr></thead>
+    <tbody>
+      <tr><td class="k">12 on from the start</td><td>Quests in progress, quest locations, completed quests, flight paths, skill ranks, known abilities, talents, equipment, stats, reputation, party, buffs</td></tr>
+      <tr><td class="k">10 on (the items labeled &quot;선택&quot; (Optional) in the memory panel)</td><td>Bags, money, currency, recipes, bound dungeons, mounts, pets, achievements, exploration, hearthstone location.<br>
+They are on by default because using game data in queries is treated as your consent.<br>
+Bags hold only item IDs and counts, and money and currency hold only amounts.<br>
+Turn them off if you do not want them sent.</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">All 22 can be turned off item by item in the memory panel (the <b>기억</b> button, Memory), and an item that is turned off is not sent.<br>
+These values are stored only by the service on this PC, and they are passed to Claude to build an answer only when the model reads them through a tool.<br>
+Saved state is deleted after 180 days, and conversations after 30 days.<br>
+The command to delete your saved information yourself is on the service side (<code>--forget</code>).</p>
 </section>
 
 <section id="limits">
-  <h2>4. Limits</h2>
-  <ol class="q">
-    <li><b>English is not supported yet.</b> Addon screens and answers are Korean.<br>
-An English client, English UI and English answers are in preparation.<br>
-Items without a Korean name may show their English name.</li>
-    <li><b>Answers can be wrong.</b> A <b>low</b> confidence label or a "weak evidence" notice means some parts were not verified; check in the game.<br>
-The confidence label is not an accuracy rate.</li>
-    <li>Verified only on Windows and the Korean WoW Forever client (build 1.60.1.x).<br>
-A client update may break communication.</li>
-    <li>Answer generation uses your Claude Code usage.<br>
-A daily cap can be set with the service option <code>--daily-usd</code>.</li>
-    <li>Prices and auction house data, community etiquette, and account or payment issues are out of scope.</li>
+  <h2>10. Wrong answers and limits</h2>
+  <div class="decide">
+    <b>Check first.</b> If the confidence is <b>낮음</b> (low), or the speech bubble shows "근거가 약합니다" (The evidence is weak), it means some part has not been verified.<br>
+Do not trust it as it is, and check in the game yourself.
+  </div>
+  <ol class="q" style="margin-top:14px">
+    <li><b>English is not supported yet.</b> The add-on screens and the service's answers are in Korean.<br>
+The English client, English screens and English answers are in preparation (entries that have no Korean name appear with their English name as it is).<br>
+This English page is only an overview guide.</li>
+    <li><b>Prices and auction house prices</b> cannot be answered, because the data has no prices.<br>
+If you wonder how to buy something at the auction house, search for it yourself.</li>
+    <li><b>Community customs</b> (party recruitment rules, agreements about who gets an item first, guild disputes and other matters between people) are not stated as fact.<br>
+They are an area Wask does not know.</li>
+    <li>For questions about <b>accounts, payment, connection errors or the authenticator</b>, Wask says in the first sentence that they are out of scope and points you to official support.</li>
+    <li>The data and the actual server may differ.<br>
+If a quest level or location differs from Forever, the game screen is right.<br>
+Newly opened extension stages of quests may not be in the data yet.</li>
+    <li><b>Missing Korean names</b>: about 31% of NPCs and about 54% of objects have no Korean name, so they may appear with their English names.</li>
+    <li><b>Reputation</b>: some of the labels are being refined (section 5).</li>
+    <li><b>Roaming NPCs</b>: for an NPC with no route data, Wask cannot describe its movement, and even when a route exists, it does not know the direction or how long a loop takes.</li>
+    <li>Numeric coordinates are not written in the text and are left to the links.<br>
+If there is no link, ask for a map point link.</li>
   </ol>
 </section>
 
-<section id="about">
-  <h2>5. About</h2>
+<section id="faq">
+  <h2>11. Frequently asked questions</h2>
+  <div class="grid g2">
+    <div class="card"><h3>I sent a question but no answer comes</h3><p>First, check whether the Wask service is running on your PC. If you open <code>http://127.0.0.1:8777</code> in a browser and see the dashboard, it is running.<br>
+If it is off, turn the service on and send again any question you already sent.<br>
+If it is running but still no answer comes, check your remaining slots with <code>/wask status</code>.</p></div>
+    <div class="card"><h3>I see "슬롯이 소진되었습니다" (Slots are used up)</h3><p>It means the channels (slots) that receive answers are full.<br>
+Click the <b>리로드로 슬롯 복구</b> button (Restore slots by reloading) that appears in the window, or type <code>/reload</code>. The screen reloads only when you click the button, and the button cannot be clicked during combat.</p></div>
+    <div class="card"><h3>It takes too long (timeout)</h3><p>It usually takes around 20 seconds, and a long one can take more than 40 seconds.<br>
+If there is no progress for 25 seconds, Wask stops the question and tells you.<br>
+If only part of the answer was confirmed, it shows only the confirmed facts, with low confidence.<br>
+Ask once more, or split the question into shorter ones.</p></div>
+    <div class="card"><h3>Is it faster if I ask the same question again?</h3><p>Frequently asked questions sometimes use a saved answer (preset questions 7 days, ordinary questions 1 day, low-confidence answers 1 hour).<br>
+If your state has changed, the saved answer is not used.</p></div>
+    <div class="card"><h3>Do I need to run a server separately?</h3><p>No. It is a personal app that runs only on your PC, and it does not provide a server for other people to use.<br>
+No API key is needed, and it uses only your subscription login.</p></div>
+    <div class="card"><h3>The answer is wrong</h3><p>Look at the sources line and the confidence, and check it yourself if the confidence is low.<br>
+If the same question keeps getting a wrong answer, tell the developer the query ID (an ID attached to the answer, such as <code>A3FvFc-5</code>) so that they can look up the same query.</p></div>
+  </div>
+  <figure class="shot" style="margin-top:18px">
+    <img src="../img/dash-stats-live.png" loading="lazy" width="1270" height="1249"
+      alt="The Wask dashboard statistics view. It shows today's cost, the number of questions, an average response of 22.7 seconds, 17.5 seconds to the first answer, a median of 20.0 seconds for detailed answers, 0% timeouts, and 256 slots.">
+    <figcaption><b>The dashboard while the service is running (statistics view).</b> Its address is <code>http://127.0.0.1:8777</code>. It opens only on this PC and is read-only.<br>
+In the screen above, the average response was 22.7 seconds and the median for detailed answers was 20.0 seconds (2026-12-04, actual records from this PC).</figcaption>
+  </figure>
+</section>
+
+<section id="words">
+  <h2>12. Glossary</h2>
+  <div class="tw"><table>
+    <thead><tr><th>Term</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td class="k">Wask service</td><td>A program that runs on your PC, takes your question, researches it, and returns the answer.<br>
+It is not a remote server.</td></tr>
+      <tr><td class="k">Slot</td><td>The channel that carries an answer back into the game.<br>
+A slot can be read only once, so 256 are prepared in advance.</td></tr>
+      <tr><td class="k">Local DB</td><td>A collection of quest, NPC, item, and spell data for Forever, built on your PC</td></tr>
+      <tr><td class="k">Confidence</td><td>High, medium, or low, showing how much the answer relies on verified data.<br>
+It is not an accuracy rate.</td></tr>
+      <tr><td class="k">Link buttons</td><td>Small icon buttons gathered under an answer.<br>
+They do the same thing as the links in the text</td></tr>
+      <tr><td class="k">Conversation</td><td>One conversation, split by topic</td></tr>
+      <tr><td class="k">Either-or quest</td><td>Quests that give the same goal, where taking one means you cannot take the other</td></tr>
+      <tr><td class="k">Roaming (patrolling) NPC</td><td>An NPC that walks along a set path</td></tr>
+      <tr><td class="k">Quest chain</td><td>A set of quests where finishing the earlier one opens the next</td></tr>
+      <tr><td class="k">Waypoint</td><td>A destination marker placed on the map</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="license">
+  <h2>13. Licenses and data sources</h2>
+  <p class="sub">Wask's answers are based on data from the sources below and on values read from the game.<br>
+Wask's code is GPL-3.0.<br>
+Raw data files are not uploaded to the repository.<br>
+A pinned version is downloaded on this PC and turned into the local DB. The one exception is a set of values extracted from Leatrix.<br>
+Items that could not be confirmed are marked <span class="tag t-unk">unverified</span>.</p>
+  <h3 class="h">Project information</h3>
   <div class="tw"><table>
     <tbody>
       <tr><td class="k">Developer</td><td>whyjp (<a href="https://github.com/whyjp" rel="noopener">GitHub</a>) · email <span id="mail"><noscript><a href="https://github.com/whyjp/wow-ask/issues" rel="noopener">GitHub Issues</a></noscript></span></td></tr>
       <tr><td class="k">Repository</td><td><a href="https://github.com/whyjp/wow-ask" rel="noopener">https://github.com/whyjp/wow-ask</a></td></tr>
-      <tr><td class="k">This page</td><td><a href="https://whyjp.github.io/wow-ask/en/">https://whyjp.github.io/wow-ask/en/</a> (GitHub Pages)</td></tr>
-      <tr><td class="k">CurseForge</td><td>Not yet</td></tr>
+      <tr><td class="k">This page</td><td><a href="https://whyjp.github.io/wow-ask/">https://whyjp.github.io/wow-ask/</a> (GitHub Pages)</td></tr>
+      <tr><td class="k">CurseForge</td><td>None yet</td></tr>
       <tr><td class="k">Version</td><td>1 (addon TOC <code>## Version</code>)</td></tr>
-      <tr><td class="k">License</td><td>Code is GPL-3.0. <a href="https://github.com/whyjp/wow-ask/blob/main/LICENSE" rel="noopener">LICENSE</a> · third-party notices <a href="https://github.com/whyjp/wow-ask/blob/main/NOTICE.md" rel="noopener">NOTICE.md</a> · Copyright (C) 2026 whyjp</td></tr>
-      <tr><td class="k">Data sources</td><td>Wask answers from the sources below plus values read in the game.<br>
-Source data files are not committed to the repository; pinned versions are downloaded on your PC to build the local DB. The one exception is a set of values extracted from Leatrix Maps.</td></tr>
+      <tr><td class="k">License</td><td>The code is GPL-3.0.<br>
+<a href="https://github.com/whyjp/wow-ask/blob/main/LICENSE" rel="noopener">LICENSE</a> · Third-party notices <a href="https://github.com/whyjp/wow-ask/blob/main/NOTICE.md" rel="noopener">NOTICE.md</a> · Copyright (C) 2026 whyjp</td></tr>
+      <tr><td class="k">Nature</td><td>An unofficial personal experiment, not affiliated with Blizzard Entertainment.<br>
+It is a personal local app, so no server is provided.<br>
+Generating answers requires a Claude Code subscription login.</td></tr>
     </tbody>
   </table></div>
-  <div class="tw" style="margin-top:14px"><table>
-    <thead><tr><th>Source</th><th>Used for</th><th>License as noted</th></tr></thead>
+  <h3 class="h">Four main sources</h3>
+  <div class="grid g2">
+    <div class="card"><h3>Questie, QuestieDB</h3>
+      <p><span class="badge b-unk">GPL-3.0 intended, uneven</span></p>
+      <ul>
+        <li><b>Used:</b> locations of quests, NPCs, items, and objects, Korean names, drop and vendor links, and Forever correction data.</li>
+        <li><b>License:</b> The QuestieDB notice says this data came from Questie and that consent could not be obtained from all of the 100 or so past contributors.<br>
+The Questie team tolerates copying under GPL-3.0 terms but says it cannot make promises on behalf of every contributor.<br>
+So Wask does not treat this data as "data confirmed as GPL-3.0".</li>
+        <li><b>Handling:</b> Only a pinned commit is downloaded and converted into the local DB. A copy of the license and a change notice are kept with it.<br>
+The Questie name and logo are not used.</li>
+        <li><b>Limitation:</b> The Forever correction layer mixes in annotations derived from Wowhead and aggregates of player observations.<br>
+The rights to redistribute them are not settled <span class="tag t-unk">unverified</span>.</li>
+      </ul></div>
+    <div class="card"><h3>wowsims/forever</h3>
+      <p><span class="badge b-ok">MIT</span></p>
+      <ul>
+        <li><b>Used:</b> item stats, weapon damage, and attack speed.</li>
+        <li><b>License:</b> MIT, Copyright (c) 2022 wowsims team.<br>
+A full copy is kept.</li>
+        <li><b>Handling:</b> Only values are read, from 4 data files at a pinned commit.<br>
+Values that wowsims added by its own judgment (sources, phases, and so on) are not used.</li>
+      </ul></div>
+    <div class="card"><h3>Leatrix Maps</h3>
+      <p><span class="badge b-unk">All Rights Reserved</span> <span class="tag t-unk">Author permission unconfirmed</span></p>
+      <ul>
+        <li><b>Author:</b> Leatrix.<br>
+The CurseForge listing says All Rights Reserved.</li>
+        <li><b>Used:</b> zone levels, dungeon and raid entrances and levels, spirit healers, portals, and transport points.<br>
+Only values were extracted.<br>
+No code, translations, or images were taken.</li>
+        <li><b>Credit:</b> When an answer uses these values, <b>리트릭스맵 (Leatrix)</b> is added to the source line under the speech bubble.</li>
+        <li><b>Removal:</b> If the rights holder asks, the extracted values will be deleted.<br>
+The rest of the features keep working as before.</li>
+      </ul></div>
+    <div class="card"><h3>GodJohnson integrated addon</h3>
+      <p><span class="badge b-skip">Not included as data</span></p>
+      <ul>
+        <li><b>Route guidance link:</b> If it is installed, clicking a link also starts GodJohnson's route guidance (section 7).</li>
+        <li><b>Value comparison:</b> Wask reads some tables from the installed files on this PC, read-only, and uses them only to check whether they match the Wask DB values.</li>
+        <li><b>No copying:</b> GodJohnson's code, data, and media are not copied into the repository.<br>
+The Leatrix tables inside it are not read either.<br>
+Leatrix values are obtained separately, as described above.</li>
+        <li><b>License:</b> The main body is marked "GPL-3.0 (original code)", and third-party material follows its own license.<br>
+Explanatory text written directly by the author and observed coordinates are not used.</li>
+      </ul></div>
+  </div>
+  <h3 class="h">Other sources</h3>
+  <div class="tw"><table>
+    <thead><tr><th>Source</th><th>Used for</th><th>License and handling</th></tr></thead>
     <tbody>
-      <tr><td class="k">Questie, QuestieDB</td><td>Quest, NPC, item and object positions, Korean names, drops and vendors, Forever corrections</td><td>GPL-3.0 intended, contributions uneven.<br>
-Wask does not treat this data as confirmed GPL-3.0.<br>
-The Forever correction layer may contain Wowhead-derived notes whose redistribution rights are not settled <span class="tag t-unk">unverified</span>.</td></tr>
-      <tr><td class="k">wowsims/forever</td><td>Item stats, weapon damage and speed</td><td>MIT</td></tr>
-      <tr><td class="k">Leatrix Maps (Leatrix)</td><td>Zone levels, dungeon and raid entrances, spirit healers, portals, transport points (values only)</td><td>All Rights Reserved (CurseForge); <span class="tag t-unk">author's permission not confirmed</span>. Removed on request of the rights holder.</td></tr>
-      <tr><td class="k">wago.tools DB2</td><td>Client tables: spells, talents, recipes, achievements, reputations, zones, flight points, item properties</td><td>Blizzard Entertainment game data; no open-source license is claimed.</td></tr>
-      <tr><td class="k">OpenMap, What's Training, forever-db</td><td>Zone level ranges and entrances; trainer costs and recipes; drop rates, gold, vendors, travel network</td><td>MIT, MIT, GPL-3.0 (merged data with mixed upstream licenses)</td></tr>
-      <tr><td class="k">azeroth.wiki, wowf.io, Warcraft Wiki, community guides, news</td><td>Per-question lookups and cited facts for the LLM wiki</td><td>Mostly no license notice or other authors' rights; only short facts with a source are used.<br>
-See NOTICE.md.</td></tr>
-      <tr><td class="k">Wanted Sans</td><td>Font of this page and the dashboard (subset)</td><td>SIL Open Font License 1.1</td></tr>
+      <tr><td class="k">wago.tools DB2</td><td>Client tables such as spells, talents, recipes, achievements, reputations, zones and dungeons, flight points, and item properties</td><td>Blizzard Entertainment game data.<br>
+Wask claims no open-source license for it, and the rights belong to their respective owners.<br>
+Only public CSVs are downloaded, for personal use.</td></tr>
+      <tr><td class="k">OpenMap</td><td>Zone level ranges, dungeon entrances and levels</td><td>MIT. Textures made from Blizzard art are excluded and not used.<br>
+The upstream table was copied from Warcraft Wiki, so the license of the wiki content could not be confirmed <span class="tag t-unk">unverified</span>.</td></tr>
+      <tr><td class="k">What's Training</td><td>Learn levels and training costs from class trainers, profession skill tiers, and the skill levels that recipes require</td><td>MIT. Costs are the trainer's base price and do not reflect reputation discounts.</td></tr>
+      <tr><td class="k">forever-db</td><td>Drop rates, gold per kill, vendors, the travel network (flights, boats, portals), and Forever-specific data</td><td>GPL-3.0 merged data.<br>
+The upstream sources are QuestieDB, VMaNGOS (GPL-2.0 or later), cMaNGOS (GPL-3.0), AllTheThings (MIT), pfQuest (MIT), LegacyForever and Shortest Path Forever (GPL-3.0 or later), and Drop Tables (CC BY-SA 4.0).<br>
+Notice copies for each source are kept.</td></tr>
+      <tr><td class="k">azeroth.wiki</td><td>Lookups of the entity names each question needs</td><td>No bulk collection.<br>
+Requests the service sends itself contain only game entity names, not the question text.<br>
+When the model looks something up with a tool, the model decides the arguments.<br>
+The data license is not stated.</td></tr>
+      <tr><td class="k">Warcraft Wiki, community guides</td><td>Reference material for the curated wiki summaries</td><td>Wask does not copy the original text.<br>
+It summarizes in its own words and cites the source.<br>
+The rights belong to each author.</td></tr>
+      <tr><td class="k">Blizzard UI source mirror (Gethe/wow-ui-source)</td><td>API documentation reference, and downloading the allowed-API list at run time</td><td>Only one derived constant (the list of API names) is in the repository.<br>
+The rights belong to Blizzard.</td></tr>
+      <tr><td class="k">wowf.io (unofficial fan site)</td><td>Small per-question lookups, and source citations for wiki entries</td><td>No license notice is given.<br>
+Its terms of use allow quotation with the source named, and prohibit wholesale copying and automated bulk collection.<br>
+Wask limits the number of requests per question and quotes only a few lines of facts.</td></tr>
+      <tr><td class="k">Mount price post from Unofficial Center (begchi.com)</td><td>Source for training cost and discount facts in wiki entries</td><td>CC BY-NC-ND. Wask names the source and quotes only numeric facts.</td></tr>
+      <tr><td class="k">games.gg WoW Forever mount guide</td><td>Source for training cost and first mount facts in the same wiki entries</td><td>The rights belong to each author.<br>
+A license notice could not be confirmed.</td></tr>
+      <tr><td class="k">Blizzard news 'WoW Forever deep dive panel recap'</td><td>Source for how mount costs work</td><td>The rights belong to Blizzard.<br>
+Only a one-sentence summary is used.</td></tr>
+      <tr><td class="k">wow-ai</td><td>Design reference for how an addon connects to an external program</td><td>MIT. No code was copied.</td></tr>
+      <tr><td class="k">Wanted Sans</td><td>Fonts for this document and the dashboard</td><td>SIL Open Font License 1.1.<br>
+A subset that keeps only the needed characters.</td></tr>
+      <tr><td class="k">AI model (Claude)</td><td>Reads the data and reasons to write the answer</td><td>An Anthropic model, used through the subscription logged in on this PC. See section 9 for what gets sent.</td></tr>
     </tbody>
   </table></div>
-  <p class="note">The full list with licenses and handling is in section 13 of the <a href="../#license" hreflang="ko" lang="ko">Korean guide</a> and in <a href="https://github.com/whyjp/wow-ask/blob/main/NOTICE.md" rel="noopener">NOTICE.md</a>. This is not legal advice.<br>
-Wask is an unofficial tool, not affiliated with or endorsed by Blizzard Entertainment.<br>
-World of Warcraft and related names are trademarks or registered trademarks of Blizzard Entertainment, Inc.</p>
+  <p class="note">World of Warcraft and related names are trademarks or registered trademarks of Blizzard Entertainment, Inc.<br>
+Wask is not a project affiliated with or approved by Blizzard.<br>
+The above is not legal advice, and if a rights holder raises a concern, the content in question will be taken down and corrected.<br>
+The full notice (<a href="https://github.com/whyjp/wow-ask/blob/main/NOTICE.md" rel="noopener">NOTICE.md</a>) and the license copies are in the repository.</p>
 </section>
 
 <footer>
-  Wask guide (English overview) · page content as of 2026-12-05.<br>
-Wask is an unofficial tool not affiliated with Blizzard Entertainment.<br>
-Unverified items are marked <span class="tag t-unk">unverified</span>. Data flow and privacy: <a href="#data">section 3</a>, <a href="https://github.com/whyjp/wow-ask/blob/main/docs/privacy.md" rel="noopener">docs/privacy.md</a>. <a href="https://github.com/whyjp/wow-ask" rel="noopener">GitHub</a> · <a href="../" hreflang="ko" lang="ko">한국어</a>
+  Wask user guide · as of 2026-12-04 · The features in this document are as merged on 2026-12-04. Features not yet merged are marked "planned" or "being improved".<br>
+Anything whose behavior has not been confirmed directly in the game is marked <span class="tag t-unk">unverified</span>. Detailed developer documentation: <a href="https://github.com/whyjp/wow-ask/blob/main/docs/index.md" rel="noopener">repository docs index</a>. Data flow and privacy: <a href="#privacy">section 9</a>, <a href="https://github.com/whyjp/wow-ask/blob/main/docs/privacy.md" rel="noopener">docs/privacy.md</a>. Wask is an unofficial tool with no affiliation to Blizzard Entertainment.<br>
+<a href="https://github.com/whyjp/wow-ask" rel="noopener">GitHub</a> · <a href="../" hreflang="ko" lang="ko">한국어</a>
 </footer>
 </main>
 <script src="../guide.js"></script>

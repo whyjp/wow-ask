@@ -145,18 +145,12 @@ button { font: inherit; color: inherit; }
 code, kbd, .num, .clock { font-family: var(--font-mono); }
 
 /* 금속 트랙 스크롤바 */
-/* Chrome 121+ 은 표준 속성(scrollbar-width, scrollbar-color)이 있으면 ::-webkit-scrollbar 규칙을 무시한다.
-   그래서 표준 속성은 webkit 의사요소를 지원하지 않는 브라우저(Firefox)에만 준다. */
-@supports not selector(::-webkit-scrollbar) {
-  * { scrollbar-width: thin; scrollbar-color: var(--gold-lo) var(--surface-2); }
-}
+* { scrollbar-width: thin; scrollbar-color: var(--gold-lo) var(--surface-2); }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
-html::-webkit-scrollbar, body::-webkit-scrollbar { width: 16px; }   /* 페이지 스크롤바는 잡기 쉽게 넓힌다(Chrome 은 뷰포트 스크롤바 스타일을 body 에서 읽는다) */
 ::-webkit-scrollbar-track { background: var(--surface-2); border: 1px solid var(--edge); }
 ::-webkit-scrollbar-thumb {
   background: linear-gradient(90deg, var(--gold-hi), var(--gold-lo) 60%, var(--gold-dim));
   border: 1px solid var(--edge); border-radius: 2px;
-  min-height: 56px; min-width: 56px;   /* 페이지가 길어도 손잡이가 너무 작아지지 않게 */
 }
 ::-webkit-scrollbar-thumb:hover { background: linear-gradient(90deg, #fff0b0, var(--gold)); }
 ::-webkit-scrollbar-corner { background: var(--surface-2); }
@@ -663,7 +657,7 @@ footer{margin:6px 6px 14px;padding-top:14px;border-top:1px solid var(--line);col
 
 
 
-/* ===== 랜딩 겸용 추가(설치 명령 복사 줄, 언어 전환, 정보 표). 색은 위 토큰만 쓴다 ===== */
+/* ===== 가이드 전용 추가(설치 명령 복사 줄, 언어 전환, 정보 표, 고지 카드). 색은 위 토큰만 쓴다 ===== */
 a.toggle { text-decoration: none; }
 .toggle[aria-current="true"] { background: linear-gradient(#e0b043, #8a621a); color: #1a1004; text-shadow: none; border-color: #3a2a08; }
 .toggle[aria-current="true"]:hover { background: linear-gradient(#f6d77f, #a8761f); color: #1a1004; }
@@ -695,3 +689,38 @@ a.toggle { text-decoration: none; }
 .flow > * { min-width: 0; }
 .step { min-width: 0; }
 .step .cmd { min-width: 0; max-width: 100%; }
+
+/* ===== 스크롤바(가이드 전용 덮어쓰기). 위 공용 구획의 금속 스크롤바 규칙은 그대로 둔다 =====
+   Chrome 121+ 는 scrollbar-width/scrollbar-color 가 있으면 ::-webkit-scrollbar 규칙을 무시해 막대가 10px 에 손잡이도 작았다.
+   webkit 의사요소를 지원하는 브라우저에서는 표준 속성을 auto 로 돌리고, 페이지 스크롤바를 넓히고 손잡이 최소 크기를 준다.
+   (Chrome 은 뷰포트 스크롤바 스타일을 body 에서 읽으므로 html 과 body 에 함께 쓴다. Firefox 는 공용 구획의 표준 속성을 그대로 쓴다.) */
+@supports selector(::-webkit-scrollbar) {
+  * { scrollbar-width: auto; scrollbar-color: auto; }
+}
+html::-webkit-scrollbar, body::-webkit-scrollbar { width: 16px; }
+::-webkit-scrollbar-thumb { min-height: 56px; min-width: 56px; }
+
+/* ===== 탭 줄 반응형(가이드 전용). 탭 글자는 잘리지 않는 가변 폭이고, 넘치면 가로 스크롤과 이전/다음 버튼으로 옮긴다 ===== */
+.views-wrap { position: relative; width: min(100% - 32px, var(--page-w, 100%)); margin-left: auto; margin-right: auto; }
+.views-wrap .views { width: 100%; scroll-snap-type: x proximity; overscroll-behavior-x: contain; }
+.view-link {
+  flex: 0 0 auto; width: auto; min-width: 0; padding: 0 clamp(8px, 1vw, 14px); overflow: visible; text-overflow: clip;
+  font-size: clamp(13px, 0.55vw + 8px, 15px); scroll-snap-align: nearest;
+}
+.view-link[aria-current="page"] { padding-bottom: 2px; }
+.views-btn {
+  position: absolute; bottom: 4px; z-index: 3; width: 26px; height: 34px; padding: 0; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--surface-2); color: var(--head-ink); border: 1px solid var(--gold-lo); border-radius: var(--radius-s);
+}
+.views-btn::before {
+  content: ""; width: 14px; height: 14px; background: currentColor; --ic: url("assets/ic-chev.svg");
+  -webkit-mask: var(--ic) center / 14px 14px no-repeat; mask: var(--ic) center / 14px 14px no-repeat;
+}
+.views-prev { left: 0; } .views-prev::before { transform: scaleX(-1); }
+.views-next { right: 0; }
+.views-btn:hover { background: var(--surface); color: var(--gold-hi); }
+.views-btn:focus-visible { outline: 2px dotted var(--focus); outline-offset: 2px; }
+/* 상단 바: 좁아지면 덜 중요한 것(기준일, 부제, 라벨 글자)부터 줄인다. 대상 폭은 900px 이상 */
+@media (max-width: 1180px) { .topbadge, .brand-sub { display: none; } }
+@media (max-width: 1000px) { .themelbl { display: none; } .topbar { gap: 8px 12px; padding: 0 12px; } }

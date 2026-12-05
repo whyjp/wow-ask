@@ -42,7 +42,11 @@ PR 전에 세 가지를 모두 돌린다. 게임, 네트워크, `claude`를 부�
 
 랜딩 페이지는 `site/`(한국어 `index.html`, 영문 `en/index.html`, 자산 `assets/`)에 있는 외부 의존이 없는 정적 파일이다. GitHub Pages 프로젝트 페이지(`https://whyjp.github.io/wow-ask/`)로 `gh-pages` 브랜치에서 서빙하며, 하위 경로 배포이므로 모든 자산은 상대 경로여야 한다. 설치 단계와 명령은 애드온 설치 탭(`dev/WowfAsk/Core/Info.lua` 의 `GUIDE_STEPS`)과 같아야 하고, 설치 단계를 고치면 `Info.lua` 와 `site/` 두 곳을 함께 고친다.
 
+`site/index.html`(한국어)과 `site/en/index.html`(English)은 생성물이므로 직접 고치지 않는다. 원천은 `tools/site/`다: `template.html`(구조 하나), `i18n/ko.json`과 `i18n/en.json`(문장), `diagrams/architecture.svg`(구조도, 글자는 `dg.*` 키), 설치 단계는 `dev/WowfAsk/Core/Info.lua`. 고친 뒤 `python -X utf8 tools/build_site.py`로 다시 만든다. 두 언어가 어긋나면 `tools/test_site_sync.py`가 실패한다.
+
 ```
+python -X utf8 tools/build_site.py             # site/index.html, site/en/index.html 생성
+python -X utf8 -m unittest tools.test_site_sync
 python -X utf8 tools/publish_pages.py          # 검사(상대 경로, 외부 로드 금지, 이메일 평문 금지, 명령 일치, 크기)와 배포 명령 출력
 python -X utf8 -m unittest tools.test_publish_pages
 ```

@@ -30,7 +30,7 @@
 | 런타임 의존 | Python 3.10 이상(표준 라이브러리만), `claude` CLI. `pyproject.toml`은 "설치형 패키지가 아니라 스크립트 모음"이고 `packages = []`다. |
 | 데이터 | `data/db/local.sqlite` 85.5MB, git 제외. 사용자가 `build.py`로 만든다. 위키(`wiki/`)와 애드온 데이터(`dev/WowfAskData`)는 별도다. |
 | 이 PC 도구 | Python 3.13, Node 24.13, npm 11.12, uv, winget, cargo. pipx와 scoop은 없다. `claude`는 npm이 아닌 네이티브 설치다(`~/.local/bin/claude.exe`). |
-| 랜딩페이지 | `site/index.html`(단일 HTML, 자급형, GitHub Pages `gh-pages` 브랜치로 배포). 설치 안내는 README, project-overview 11절, 랜딩페이지, 애드온 설치 탭에 있고 명령은 같다. |
+| 랜딩페이지 | `site/index.html`과 `site/en/index.html`(자급형 정적 페이지, GitHub Pages `gh-pages` 브랜치로 배포. 원천은 `tools/site/`: 구조 템플릿 하나와 `i18n/ko.json`, `i18n/en.json`, 구조도 `diagrams/architecture.svg`를 `tools/build_site.py`가 합쳐 두 페이지를 만든다. 가이드의 구조도(게임, 로컬 서비스, AI·자료·이력·인터넷)는 README의 `docs/img/architecture*.svg`(외부 통신 표시 중심)와 내용이 달라 원천을 합치지 않고 따로 둔다. 목적지와 용어는 두 도형이 같은 말을 쓰도록 유지한다). 설치 안내는 README, project-overview 11절, 랜딩페이지, 애드온 설치 탭에 있고 명령은 같다. |
 
 ## 2. 기존 결정과의 관계
 

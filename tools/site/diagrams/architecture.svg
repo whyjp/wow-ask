@@ -1,0 +1,55 @@
+<svg viewBox="0 0 960 400" role="img" aria-labelledby="dgT dgD">
+    <title id="dgT">{{dg.01}}</title>
+    <desc id="dgD">{{dg.02}}</desc>
+    <defs>
+      <marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" class="d-arrow"/></marker>
+    </defs>
+    <rect x="1" y="1" width="958" height="398" rx="4" class="d-frame"/>
+    <text x="24" y="30" class="d-cap">{{dg.03}}</text>
+    <text x="394" y="30" class="d-cap">{{dg.04}}</text>
+    <text x="744" y="30" class="d-cap">{{dg.05}}</text>
+
+    <rect x="24" y="135" width="210" height="150" rx="4" class="d-box d-game"/>
+    <text x="129" y="171" class="d-title" text-anchor="middle">{{dg.06}}</text>
+    <text x="129" y="197" class="d-title" text-anchor="middle">{{dg.07}}</text>
+    <text x="129" y="231" class="d-sub" text-anchor="middle">{{dg.08}}</text>
+    <text x="129" y="253" class="d-sub" text-anchor="middle">{{dg.09}}</text>
+    <text x="129" y="275" class="d-sub" text-anchor="middle">{{dg.10}}</text>
+
+    <rect x="384" y="110" width="190" height="200" rx="4" class="d-box d-svc"/>
+    <text x="479" y="152" class="d-title" text-anchor="middle">{{dg.11}}</text>
+    <text x="479" y="178" class="d-title" text-anchor="middle">{{dg.12}}</text>
+    <text x="479" y="216" class="d-sub" text-anchor="middle">{{dg.13}}</text>
+    <text x="479" y="238" class="d-sub" text-anchor="middle">{{dg.14}}</text>
+    <text x="479" y="260" class="d-sub" text-anchor="middle">{{dg.15}}</text>
+
+    <rect x="744" y="48" width="192" height="72" rx="4" class="d-box d-ai"/>
+    <text x="840" y="80" class="d-title" text-anchor="middle">{{dg.16}}</text>
+    <text x="840" y="102" class="d-sub" text-anchor="middle">{{dg.17}}</text>
+
+    <rect x="744" y="134" width="192" height="72" rx="4" class="d-box d-data"/>
+    <text x="840" y="166" class="d-title" text-anchor="middle">{{dg.18}}</text>
+    <text x="840" y="188" class="d-sub" text-anchor="middle">{{dg.19}}</text>
+
+    <rect x="744" y="220" width="192" height="72" rx="4" class="d-box d-mem"/>
+    <text x="840" y="252" class="d-title" text-anchor="middle">{{dg.20}}</text>
+    <text x="840" y="274" class="d-sub" text-anchor="middle">{{dg.21}}</text>
+
+    <rect x="744" y="306" width="192" height="72" rx="4" class="d-box d-net"/>
+    <text x="840" y="338" class="d-title" text-anchor="middle">{{dg.22}}</text>
+    <text x="840" y="360" class="d-sub" text-anchor="middle">{{dg.23}}</text>
+
+    <path d="M236 188 H382" class="d-line" marker-end="url(#ar)"/>
+    <path d="M382 240 H236" class="d-line" marker-end="url(#ar)"/>
+    <path d="M576 136 H610 V84 H742" class="d-line" marker-start="url(#ar)" marker-end="url(#ar)"/>
+    <path d="M576 184 H610 V170 H742" class="d-line" marker-start="url(#ar)" marker-end="url(#ar)"/>
+    <path d="M576 236 H610 V256 H742" class="d-line" marker-start="url(#ar)" marker-end="url(#ar)"/>
+    <path d="M576 284 H610 V342 H742" class="d-line" marker-start="url(#ar)" marker-end="url(#ar)"/>
+
+    <g class="d-step"><circle cx="309" cy="188" r="12"/><text x="309" y="193" text-anchor="middle">1</text></g>
+    <g class="d-step"><circle cx="309" cy="240" r="12"/><text x="309" y="245" text-anchor="middle">4</text></g>
+    <g class="d-step"><circle cx="680" cy="170" r="12"/><text x="680" y="175" text-anchor="middle">2</text></g>
+    <g class="d-step"><circle cx="680" cy="84" r="12"/><text x="680" y="89" text-anchor="middle">3</text></g>
+    <text x="309" y="164" class="d-note" text-anchor="middle">{{dg.24}}</text>
+    <text x="309" y="270" class="d-note" text-anchor="middle">{{dg.25}}</text>
+  </svg>

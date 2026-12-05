@@ -216,6 +216,19 @@ class RealSiteCase(unittest.TestCase):
         self.assertTrue((pp.SITE_DIR / "en" / "index.html").is_file())
         self.assertLess(total, 25 * 1024 * 1024)
 
+    def test_tab_row_is_responsive(self):
+        """탭 줄: 고정 폭과 말줄임이 없고(가변 폭, 안 잘림), 넘치면 이전/다음 버튼으로 가로 이동한다."""
+        css = (pp.SITE_DIR / "guide.css").read_text(encoding="utf-8")
+        tail = css[css.index("탭 줄 반응형"):]
+        self.assertRegex(tail, r"\.view-link \{[^}]*flex: 0 0 auto;[^}]*width: auto;[^}]*overflow: visible;[^}]*text-overflow: clip")
+        self.assertIn("overflow-x: auto", css)
+        js = (pp.SITE_DIR / "guide.js").read_text(encoding="utf-8")
+        self.assertIn("views-prev", js)
+        for rel in ("index.html", "en/index.html"):
+            page = (pp.SITE_DIR / rel).read_text(encoding="utf-8")
+            self.assertEqual(page.count('class="view-link"'), 13, rel)
+            self.assertEqual(len(re.findall(r'<button type="button" class="views-btn views-(?:prev|next)" aria-label="[^"]+" hidden>', page)), 2, rel)
+
     def test_addon_steps_shape(self):
         steps = pp.parse_guide_steps(pp.INFO_LUA.read_text(encoding="utf-8"))
         self.assertEqual(len(steps), 17)
@@ -239,7 +252,7 @@ class RealSiteCase(unittest.TestCase):
             self.assertIn("https://github.com/whyjp/wow-ask", page)
             self.assertIn("NOTICE.md", page)
         self.assertIn("영문 지원은 아직 준비되지 않았습니다", ko)
-        self.assertIn("do not support English yet", en)
+        self.assertIn("English support in the addon and the service is not ready yet", en)
 
     def test_hreflang_and_canonical_both_pages(self):
         ko = (pp.SITE_DIR / "index.html").read_text(encoding="utf-8")
@@ -284,7 +297,7 @@ class RealSiteCase(unittest.TestCase):
             self.assertIn("docs/privacy.md", page)
             self.assertIn("Anthropic", page)
         self.assertIn("개발자가 운영하는 서버를 두지 않고", ko)
-        self.assertIn("no developer-run server", en)
+        self.assertIn("no server run by the developer", en)
 
 
 def md_links(path):

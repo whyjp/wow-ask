@@ -50,13 +50,39 @@
     });
   });
 
+  // 탭 줄: 넘치면 이전/다음 버튼을 보이고, 좌우 화살표 키로 탭 사이를 옮긴다.
+  var views = document.getElementById('views'), vprev = document.querySelector('.views-prev'), vnext = document.querySelector('.views-next');
+  var reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  function paintViewsBtns() {
+    if (!views || !vprev || !vnext) { return; }
+    var max = views.scrollWidth - views.clientWidth;
+    vprev.hidden = !(max > 1 && views.scrollLeft > 1);
+    vnext.hidden = !(max > 1 && views.scrollLeft < max - 1);
+  }
+  function scrollViews(dir) { views.scrollBy({ left: dir * Math.round(views.clientWidth * 0.6), behavior: reduce.matches ? 'auto' : 'smooth' }); }
+  if (views && vprev && vnext) {
+    vprev.addEventListener('click', function () { scrollViews(-1); });
+    vnext.addEventListener('click', function () { scrollViews(1); });
+    views.addEventListener('scroll', paintViewsBtns, { passive: true });
+    addEventListener('resize', paintViewsBtns);
+    views.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') { return; }
+      var all = [].slice.call(views.querySelectorAll('.view-link')), i = all.indexOf(document.activeElement);
+      if (i < 0) { return; }
+      var n = all[ev.key === 'ArrowRight' ? Math.min(i + 1, all.length - 1) : Math.max(i - 1, 0)];
+      n.focus();
+      ev.preventDefault();
+    });
+    paintViewsBtns();
+  }
+
   var links = [].slice.call(document.querySelectorAll('.view-link')), secs = links.map(function (a) { return document.querySelector(a.getAttribute('href')); });
   function spy() {
     var cur = 0;
     secs.forEach(function (s, i) { if (s && s.getBoundingClientRect().top < 150) { cur = i; } });
     links.forEach(function (a, i) { if (i === cur) { a.setAttribute('aria-current', 'page'); } else { a.removeAttribute('aria-current'); } });
     var a = links[cur];
-    if (a && a.scrollIntoView) { try { var v = document.getElementById('views'); v.scrollLeft = a.offsetLeft - v.clientWidth / 2 + a.clientWidth / 2; } catch (e) {} }
+    if (a && a.scrollIntoView) { try { var v = document.getElementById('views'); v.scrollLeft = a.offsetLeft - v.clientWidth / 2 + a.clientWidth / 2; paintViewsBtns(); } catch (e) {} }
   }
   if (links.length) { addEventListener('scroll', spy, { passive: true }); spy(); }
 
