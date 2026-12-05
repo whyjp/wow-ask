@@ -5,9 +5,10 @@
 
 ## 0. 결론
 
-1. **현재 규칙은 "이름 접두 허용 + 차단 목록"이라 허용 쪽에 구조적 구멍이 있다.** 접두 `Can`이 낱말 경계 없이 `Cancel*`에 걸려 `CancelTrade`, `CancelLogout`, `C_SummonInfo.CancelSummon`, `C_CraftingOrders.CancelOrder` 등 쓰기 동작 18개가 카탈로그 안에서 허용이고, 접두 `Unit`은 `UnitSwitchToVehicleSeat`(차량 좌석 전환)를 허용한다 `[관찰]`. 카탈로그에 없는 전역 함수는 `ok:uncataloged`로 통과하며, 포에버 전역 함수 목록(Ketho, 6906개) 기준 카탈로그 밖 1863개 중 906개가 이 경로로 허용된다 `[관찰]`. 이 문제는 낱말 하나를 고쳐서는 닫히지 않으므로 **사전에 등재된 이름만 허용하는 default-deny**로 바꾸고, 접두 휴리스틱은 "허용 후보를 제안하는 분류기"로만 쓴다(§4.6).
-2. **사전은 두 계층 판정을 가진다**(사용자 지시 2026-12-05). (가) **L1 애드온 내부 사용**: 호출해도 데이터가 PC 밖으로 나가지 않으므로 허용 폭이 넓다. 대신 항목마다 "서비스로 나갈 때의 변환"(`pass`/`hash`/`drop`/`forbid`)을 필드 단위로 지정한다. (나) **L2 서비스 요청 RPC**: 모델에 노출되는 경로이며 엄격한 허용 목록과 결과 필드 정책을 쓴다. 규칙 번호도 계층별로 분리한다(§4.2).
-3. **전수 인덱싱은 6906개(Ketho `forever`) ∪ 5147개(Blizzard 생성 문서) 합집합**을 DB 표에 넣고, 모든 항목에 규칙 번호와 이유 코드를 붙인다. 허용 후보 약 3600개만 LLM 2회 독립 분류 + 결정적 검사로 검수하고, 모호하면 거부, 사람은 예외 큐만 본다(§4.8).
+1. **현재 규칙은 "이름 접두 허용 + 차단 목록"이라 허용 쪽에 구조적 구멍이 있다.** 접두 `Can`이 낱말 경계 없이 `Cancel*`에 걸려 `CancelTrade`, `CancelLogout`, `C_SummonInfo.CancelSummon`, `C_CraftingOrders.CancelOrder` 등 쓰기 동작 18개가 카탈로그 안에서 허용이고, 접두 `Unit`은 `UnitSwitchToVehicleSeat`(차량 좌석 전환)를 허용한다 `[관찰]`. 카탈로그에 없는 전역 함수는 `ok:uncataloged`로 통과하며, 포에버 전역 함수 목록(Ketho, 6906개) 기준 카탈로그 밖 1863개 중 906개가 이 경로로 허용된다 `[관찰]`.
+   **결정(사용자 2026-12-05): 기본 허용 + 블랙리스트(거부 목록) 관리를 유지한다**(default-deny 채택 안 함). 사전은 전수 인덱스와 거부 항목(규칙 번호, 이유 코드, 검수 상태)을 관리하고, 거부 목록에 없고 읽기 구조 규칙(낱말 경계 적용)을 통과한 이름은 허용한다. 이 모델의 **잔여 위험**(신규·카탈로그 밖 함수가 검수 전에 통과)은 §4.6.1에 명시하고, 완화책으로 (i) 빌드 때 전수 분류로 쓰기 동사·위험 낱말 항목을 거부 목록에 먼저 채우고(카탈로그 안 새 거부 약 100~120개 `[추정]`), (ii) Ketho·위키·census로 카탈로그 밖 이름까지 인덱스하며, (iii) 신규 이름을 shadow 로그로 발견해 거부 목록에 추가하는 운영 절차와 갱신 주기·버전을 둔다(§4.6.2~4.6.3).
+2. **사전은 두 계층 판정을 가진다.** (가) **L1 애드온 내부 사용**: 호출해도 데이터가 PC 밖으로 나가지 않으므로 **제한 없음**(쓰기 동사도 막지 않고 `write_verb` 태그만 표시). 대신 항목마다 "서비스로 나갈 때의 변환"(`pass`/`hash`/`drop`/`forbid`)을 필드 단위로 지정한다. (나) **L2 서비스 요청 RPC**: 모델에 노출되는 경로이며 기본 허용 + 거부 목록, 결과 필드 정책을 쓴다. 규칙 번호도 계층별로 분리한다(§4.2).
+3. **전수 인덱싱은 Ketho `forever` 6906개 ∪ Blizzard 생성 문서 5147개 ∪ 위키 포에버 7094개 합집합(약 7100개)** 을 DB 표에 넣고 모든 항목에 규칙 번호와 이유 코드를 붙인다. 구조 규칙을 통과한 약 3500개를 LLM 2회 독립 분류(약 180호출)로 검수해 **거부 목록에 올릴 것을 찾고**, 모호하면 `pending` 임시 거부, 사람은 예외 큐만 본다(§4.8). 솔트 HMAC 구분 키의 서비스 전달은 허용으로 확정됐다(§4.4).
 4. **감사 중 발견한 사실 하나**: 로컬 `catalog.json`은 규칙이 확장되기 전에 만들어져 있어(허용 2671, 거부 2476) **현재 코드로 다시 판정하면 허용 2556, 거부 2591**이다 `[관찰]`. 카탈로그 파일에 규칙 버전이 기록되지 않아 같은 입력이 시점에 따라 다른 결과를 낸다. 사전은 규칙 버전과 내용 해시를 스스로 가져야 한다.
 5. **서비스(Python)와 애드온(Lua)의 요청 경로(L2) 불일치는 현재 관찰되지 않는다**: (i) 카탈로그 항목 없이(`entry=None`) 이름 7857개 × 인자 10종 78,570건을 두 구현에 넣어 차이 0건, (ii) 서비스가 실제로 쓰는 카탈로그 항목 포함 호출(`game_mcp.py` 155, 199행) 카탈로그 5147개 × 인자 10종 51,470건에서 **서비스가 허용하고 애드온이 거부하는 경우 0건**(서비스가 더 엄격한 경우 428건: R6, R7, R9b, R10) `[관찰]`(§3.5). 서비스가 허용하고 애드온이 거부하면 라운드가 낭비되므로 이 방향 0건이 중요한 성질이다. 위험은 구현 차이가 아니라 서비스에만 있는 카탈로그 항목 규칙의 비대칭과, 카탈로그·생성 목록이 규칙 버전과 따로 낡는 것이다.
 
@@ -20,7 +21,8 @@
 - 요구 원문(2026-12-05): "RPC api 를 모두 전수 검수 해서 우리 코드(db) 에 인덱싱 합니다. 각 용도를 모두 … 검수하고, RPC 허용 목록과 비 허용목록을 구분해서 라우팅하도록 dictionary 를 구축 합니다. 확실한 룰을 세웁니다."
 - 추가 지시(2026-12-05): 애드온 자체 호출은 허용한다(데이터가 PC 밖으로 나가지 않음). 제한 대상은 서비스(모델 경로)가 호출을 요청하는 경우뿐이다. 데이터 정제와 서비스 전달 시 ID 처리는 애드온 로직이 맡고, 계정·캐릭터를 구분하려면 애드온이 식별자를 다시 해싱해 전달하면 된다. 서비스는 사전 구현 상태(버전·해시·항목 상태)를 알고 애드온은 코드 구현 때 그 상태로 분기한다.
 - 프로젝트 원칙: 개인용 로컬 앱, 게임·CurseForge 폴더 읽기 전용, 로컬 DB는 생성물, 생성 규칙과 검수 결과는 커밋, 외부 데이터 라이선스는 NOTICE에서 관리.
-- 식별 데이터 원칙의 해석 `[사용자 확인 필요, §7-1]`: 현재 해석은 "**원본 식별자(계정·캐릭터 이름, GUID, 다른 플레이어 이름, 길드·친구·우편·채팅 내용)는 PC 밖으로 나가지 않는다. 애드온이 솔트 HMAC으로 해싱한 구분 키는 PC 밖(모델 API 호출 전 단계가 아니라 서비스 DB·프로필 키)으로 전달해도 된다. 이름 문자열은 해시든 원본이든 모델 입력에 넣지 않는다.**"
+- 식별 데이터 원칙의 해석 **[사용자 결정 2026-12-05로 확정]**: "**원본 식별자(계정·캐릭터 이름, GUID, 다른 플레이어 이름, 길드·친구·우편·채팅 내용)는 PC 밖으로 나가지 않는다. 애드온이 솔트 HMAC으로 해싱한 구분 키는 PC 밖(모델 API 호출 전 단계가 아니라 서비스 DB·프로필 키)으로 전달해도 된다. 이름 문자열은 해시든 원본이든 모델 입력에 넣지 않는다.**"
+- 사용자 결정(2026-12-05, 개정): L2는 **기본 허용 + 블랙리스트**, 솔트 HMAC 구분 키 전달 허용, LLM 검수 약 180호출·Ketho 목록·위키 호환 표(판정 입력)·census 허용(게임 로그인·월드 진입은 사용자가 직접 또는 사전 승인 후), L1은 쓰기 동사도 제한 없음(§7).
 
 ## 2. 현재 구현 요약 `[관찰]`
 
@@ -106,7 +108,7 @@
 |---|---|---|---|---|
 | (1) Blizzard 생성 문서 `Gethe/wow-ui-source@forever` `Blizzard_APIDocumentationGenerated` | 함수 5147(전역 735 + `C_*`) | 높음: 클라이언트와 함께 배포되는 문서. 단 **문서에 없는 함수가 있고 문서 항목이 실제로는 비어 있을 수 있음** `[미검증]`. 인자·반환·플래그를 기계가 읽을 수 있는 유일한 원천 | 미러 저장소의 라이선스 `[미검증]`(현재 `NOTICE`가 Blizzard UI 소스 취급을 정함, 사전에도 같은 정책 적용) | `gh api`, 643개 파일, 이미 구현 |
 | (2) `Ketho/BlizzardInterfaceResources@forever` `Resources/GlobalAPI.lua` | 전역 함수 6906 + Lua 표준 188 | 중간: 클라이언트 `_G`와 문서에서 뽑은 목록으로 보이나 생성 방식은 `[미검증]`. **전역 별칭이 빠진 사례가 있다**: `GetCVar`, `GetItemInfo`(우리 애드온이 쓰는 전역)가 목록에 없음 `[관찰]`. 포함: `GetQuestLogLeaderBoard`, `UnitName`, `C_QuestLog.GetInfo`. 불포함: `GetSpellInfo`, `GetQuestLogTitle`, `GetNumQuestLogEntries`, `GetContainerItemInfo` | 저장소 라이선스 표기 없음(`license: null`) `[관찰]`. 이름 목록(사실 정보)만 쓰고 사본은 repo에 넣지 않는 것을 권고 | `gh api` 파일 1개(240KB), sha 고정 가능. sha `bac27281…`(2026-11-30) |
-| (3) warcraft.wiki.gg `World of Warcraft API/Classic`(버전 호환 표, WowDoc가 생성) | 함수 7770개, 포에버 열 7094 `[인용]` | 중간: 열 순서는 페이지 머리말에서 읽음(Midnight, Forever, MoP, BCC, Era). 포에버 비트를 `0x2`로 해석했고, Ketho 포에버 목록 6906개가 **전부** 이 비트가 켜져 있어 해석과 일치한다 `[관찰]`. 문서화 여부가 아니라 "그 버전에 있음"의 의미인지 `[미검증]` | CC BY-SA 4.0 `[인용]`(`siteinfo`), robots는 `ai-train=no, use=reference, search=yes`. 이용 방식은 NOTICE에서 정함(§7-5) | MediaWiki API/`action=raw` 1개 페이지(560KB, 한 번에 가져옴). 함수별 페이지 수천 개를 순회하는 방식은 쓰지 않는다 |
+| (3) warcraft.wiki.gg `World of Warcraft API/Classic`(버전 호환 표, WowDoc가 생성) | 함수 7770개, 포에버 열 7094 `[인용]` | 중간: 열 순서는 페이지 머리말에서 읽음(Midnight, Forever, MoP, BCC, Era). 포에버 비트를 `0x2`로 해석했고, Ketho 포에버 목록 6906개가 **전부** 이 비트가 켜져 있어 해석과 일치한다 `[관찰]`. 문서화 여부가 아니라 "그 버전에 있음"의 의미인지 `[미검증]` | CC BY-SA 4.0 `[인용]`(`siteinfo`), robots는 `ai-train=no, use=reference, search=yes`. 판정 입력 사용은 허용(결정 D3), 본문 인용 없이 근거 키워드만 기록(§4.8-b), NOTICE 항목은 P1에서 추가 | MediaWiki API/`action=raw` 1개 페이지(560KB, 한 번에 가져옴). 함수별 페이지 수천 개를 순회하는 방식은 쓰지 않는다 |
 | (4) 실제 클라이언트 `_G` 열거 | 정답 | 가장 높음 | 해당 없음 | **RPC로는 불가**(`_G`는 `FORBIDDEN_PARTS`). 별도 읽기 전용 "census" 동사를 애드온에 추가하면 이름만 모을 수 있다(§4.9). 사용자가 로그인한 상태에서 한 번 실행해야 함 `[미검증]` |
 
 교차 `[관찰]`: 카탈로그 5147 중 Ketho 포에버 목록에 5043(97.9%), 위키 포에버 비트에 5072(98.5%)가 있다(카탈로그 밖 75~104개는 클라이언트에 없거나 믹스인 메서드로 보이며 `[추정]`). **Ketho 포에버 목록 6906개(점 포함 `C_*` 형식 4926, 전역 1980) 중 카탈로그에 있는 것은 5043개(73.0%)**, 없는 것은 1863개다. 위키 포에버 비트 7094 중 카탈로그 밖은 2022개(전역 1416, `C_*` 606)로 규모가 비슷하다. 위키 기준 카탈로그 밖 `C_*`의 대부분은 `C_Garrison` 187, `C_TradeSkillUI` 57, `C_PetJournal` 55, `C_PetBattles` 51, `C_LFGList` 36, `C_ToyBox` 26 등 이전 확장 기능 네임스페이스다.
@@ -120,7 +122,7 @@
 - `data/ask/queries.jsonl` 75건 중 RPC를 쓴 질문은 7건(9.3%). 도구 호출은 `wow_batch` 6회, `wow_call` 1회, 질문당 `rpc_n`은 1, 3, 4.
 - **호출한 API 이름은 어디에도 저장되지 않는다**(`queries.jsonl`에는 건수만, 이름은 프로필 캐시 키 `api:<api>:<args해시>`에만 있으며 프로필 내용은 읽지 않았다). 따라서 "모델이 실제로 쓰던 호출이 막히는가"는 지금 측정할 수 없다.
 - 프롬프트와 평가 코드가 이름으로 언급하는 API는 모두 허용: `C_QuestLog.GetQuestsOnMap`, `GetNextWaypoint`, `GetNextWaypointForMap`, `GetNextWaypointText`, `GetQuestObjectives`, `GetMapForQuestPOIs`, `GetLogIndexForQuestID`, `IsOnMap`, `C_Map.GetMapInfo`, `GetBestMapForUnit`, `C_SuperTrack.GetSuperTrackedQuestID`(11개).
-- 따라서 **1단계는 호출 이름만(인자 없이) 빈도로 남기는 로그를 추가**하는 것이다(§5, P0). 이전 사용량 없이 default-deny로 가면 막힌 호출을 모른 채 기능이 줄 수 있다.
+- 따라서 **1단계는 호출 이름만(인자 없이) 빈도로 남기는 로그를 추가**하는 것이다(§5, P0). 거부 목록을 새로 채우면 막히는 호출이 생기므로, 사용량 없이 `enforce`로 가면 막힌 호출을 모른 채 기능이 줄 수 있다.
 
 ### 3.5 서비스·애드온 불일치 감사 (L2 요청 경로 중심)
 
@@ -153,53 +155,71 @@
 
 | 계층 | 호출 주체 | 데이터 경로 | 막을 것 | 허용 폭 |
 |---|---|---|---|---|
-| **L1 애드온 내부** | 애드온 코드(`dev/WowfAsk/**`)가 자기 로직으로 호출 | 게임 프로세스 안 → (변환 후) 로그 프레임·SavedVariables → 서비스 | 원본 식별자가 로그·서비스 DB로 새는 것. 게임 클라이언트가 막는 함수(restricted, 전투 중 보호 함수) 호출 | 넓음. 읽기 전용 + 필요에 따른 동작 |
-| **L2 서비스 요청(RPC)** | 모델이 `wow_call`/`wow_batch`로 요청 | 모델 → 서비스 → 슬롯 → 애드온 실행 → 결과 → **모델 입력** | 모델 API로 나가는 모든 것: 식별자, 사회·통신, 계정·결제, 쓰기, 비용 | 엄격. 사전에 `allow`로 명시된 것만 |
+| **L1 애드온 내부** | 애드온 코드(`dev/WowfAsk/**`)가 자기 로직으로 호출 | 게임 프로세스 안 → (변환 후) 로그 프레임·SavedVariables → 서비스 | 원본 식별자가 로그·서비스 DB로 새는 것(방출 시점 변환). 호출 자체는 막지 않는다 | **제한 없음**(결정 2026-12-05). 클라이언트가 거부하는 함수는 어차피 실패하므로 표시만 한다 |
+| **L2 서비스 요청(RPC)** | 모델이 `wow_call`/`wow_batch`로 요청 | 모델 → 서비스 → 슬롯 → 애드온 실행 → 결과 → **모델 입력** | 모델 API로 나가는 모든 것: 식별자, 사회·통신, 계정·결제, 쓰기, 비용 | **기본 허용 + 블랙리스트**(결정 2026-12-05). 거부 목록에 없고 읽기 구조 규칙을 통과한 호출만 허용 |
 
 원칙:
 
-1. L1은 "호출해도 PC 밖으로 나가지 않는다"는 전제 위에 있으므로 **호출 자체는 거의 막지 않는다.** 막는 것은 (i) 클라이언트가 거부하는 호출(`blocked_client`), (ii) 정책상 쓰지 않기로 한 동작(`avoid`: 쓰기·행동)뿐이다. 식별 데이터는 **호출이 아니라 방출(emit) 시점**에 필드 단위 변환으로 막는다.
+1. L1은 "호출해도 PC 밖으로 나가지 않는다"는 전제 위에 있으므로 **호출을 막지 않는다.** 쓰기·행동 동사(`Cancel*`, `Set*`, `Use*` 등)도 L1에서는 제한하지 않고 사전에 `write_verb` **태그만** 남긴다(감사·코드 리뷰에서 눈에 띄게 하는 용도). 클라이언트가 거부하는 호출(`restricted`, 전투 중 보호 함수)은 `blocked_client`로 표시해 폴백을 쓰게 한다. 식별 데이터는 **호출이 아니라 방출(emit) 시점**에 필드 단위 변환으로 막는다(§4.4).
 2. L1 데이터가 서비스로 가는 순간부터 L2의 정책이 아니라 `xform_l1`이 적용된다(서비스는 받은 값을 DB에 쌓고, 모델 입력은 L2/프롬프트 단계가 따로 거른다).
-3. L2는 L1과 독립이다. **L1이 어떤 API를 써서 얻은 값이 서비스 DB에 있어도 모델이 같은 API를 직접 부를 수 있다는 뜻이 아니다.** 반대로 L2 allow는 L1 allow를 함의하지 않아도 된다(실제로는 L2 allow ⊂ L1 ok).
+3. L2는 L1과 독립이다. L1이 어떤 API를 써서 얻은 값이 서비스 DB에 있어도 모델이 같은 API를 직접 부를 수 있다는 뜻이 아니다. L2 허용 폭은 L1보다 좁다.
 4. 사전 판정은 항목마다 L1과 L2를 각각 갖는다. 서비스와 애드온은 같은 생성 산출물을 읽는다(§4.7).
+5. L2 호출은 모두 서비스가 만든다(슬롯은 백엔드만 쓴다). 따라서 **서비스 검사가 즉시 적용되는 1차 방어선**이고 애드온 검사는 2차 방어선이다. 거부 목록 핫픽스는 서비스만 갱신하면 즉시 효력이 있다(§4.6).
 
 ### 4.2 규칙 체계와 번호
 
-**원칙**: (i) 모든 판정은 규칙 하나로 설명한다(`rule_id`). (ii) 같은 입력은 같은 결과(분류는 빌드 때 한 번, 런타임은 조회뿐). (iii) 규칙은 번호 순서(우선순위)로 평가하고 처음 걸린 규칙이 판정과 이유 코드를 정한다. 나중 규칙에 또 걸리는 것은 `also_rules`에 기록만 한다. (iv) 거부 규칙이 허용 규칙보다 앞선다. (v) 예외는 규칙이 아니라 **항목별 오버라이드**(`overrides.json`, 근거·검수자·날짜 필수)로만 둔다.
+**모델(결정 2026-12-05)**: L2는 "**거부 목록에 없고 읽기 구조 규칙을 통과한 이름은 허용**"이다. 사전이 하는 일은 (i) 전수 인덱스, (ii) 거부 항목(규칙 번호, 이유 코드, 검수 상태)과 조건부 항목 관리, (iii) 구조 규칙의 정확 일치 예외 관리, (iv) 규칙 버전과 해시 보유다.
 
-**분류 규칙(빌드 때, 결정적 분류기)** — 번호 `C`. 입력은 서명, 플래그, 필드 구조, CamelCase 낱말 분해(낱말 경계가 있는 일치, `Cancel`은 `Can`이 아니라 `Cancel` 한 낱말).
+**원칙**: (i) 모든 판정은 규칙 하나로 설명한다(`rule_id`). 허용도 `A01`/`A02`로 설명한다. (ii) 같은 입력은 같은 결과다(분류는 빌드 때 한 번, 런타임은 조회와 짧은 구조 규칙뿐). (iii) 규칙은 번호 순서로 평가하고 처음 걸린 규칙이 판정과 이유 코드를 정한다. 나중 규칙에 또 걸리는 것은 `also_rules`에 기록만 한다. (iv) 거부 규칙이 허용 규칙보다 앞선다. (v) 예외는 규칙이 아니라 **항목별 오버라이드**(`overrides.json`, 근거·검수자·날짜 필수)로만 둔다.
 
-| 번호 | 조건 | L2 판정 | L1 판정 | 이유 코드 |
+**구조 규칙 S (빌드와 런타임이 같은 코드·같은 생성 상수를 쓴다)** — 이름만으로 판정한다. 현행 R3~R5b의 정리판이며 CamelCase 낱말 경계로 비교한다.
+
+| 번호 | 규칙 | 거부 reason |
+|---|---|---|
+| S1 | 함수 이름의 **첫 CamelCase 낱말**이 읽기 동사 집합(`verbs.json`의 `read`: 현행 접두 `Get, Is, Has, Can, Does, Find, Num, Count, Lookup, Unit`, `RequestLoad`는 두 낱말 조합)에 있어야 한다. `Cancel`은 한 낱말 `Cancel`이지 `Can`이 아니다. `Cannot` 같은 읽기 낱말은 집합에 명시해 추가한다 | `name_pattern` |
+| S2 | `Unit` 접두 이름의 두 번째 낱말이 쓰기 동사(`verbs.json`의 `write`)이면 거부(`UnitSwitchToVehicleSeat`) | `write` |
+| S3 | 차단 접두·네임스페이스(현 `BLOCK_PREFIXES` 63개를 `rules.json`으로 이관해 생성): 친구, 길드, 우편, 채팅, 경매, 거래, 커뮤니티, 일정, 파티, PvP, 음성, 신고, 해설자, 툴팁 등 | `blocked:<접두>` |
+| S4 | `Unit*Name*` 거부, 조회(`Get`/`Find`/`Lookup`) 이름의 식별 낱말(`Guild, Realm, Leader, Roster, Applicant, Owner, Author, Sender, Petition, Neighborhood, AutoComplete, Inspect`) 거부. **정확 일치 예외 목록**(`name_except`)이 이 규칙만 풀 수 있다(예: `GetQuestLogLeaderBoard`, `GetNumQuestLeaderBoards`, `GetInspectSpecialization` 두 개: `fix/rpc-ident-leaderboard`가 하는 일의 사전 이행) | `ident_name` |
+
+**분류 규칙 C (빌드 때, 문서화된 함수에 대한 거부 목록 채우기)** — 서명·플래그·반환 필드 구조를 보고 **거부 항목을 만든다.** 결과는 `api_decisions`에 거부(`deny`)와 태그로 저장되고 서비스·애드온 산출물로 나간다. 구조 규칙만으로는 못 거르는 것(반환 필드 단위 식별, 문서에 드러난 쓰기·결제)이 대상이다.
+
+| 번호 | 조건 | L2 효과 | L1 효과 | 이유 코드 |
 |---|---|---|---|---|
-| C01 | 문서 `HasRestrictions`, `Environment`가 `All`/`Client`가 아님, 금지 경로(`_G`, `loadstring` 등), 형식 위반 | deny | `blocked_client`(제한 함수) 또는 `avoid` | `secure`, `format`, `forbidden_path` |
-| C02 | 사회·통신 네임스페이스·접두(현 `BLOCK_PREFIXES`에서 이관: 친구, 길드, 우편, 채팅, 경매, 거래, 커뮤니티, 일정, 파티, PvP, 음성, 신고, 해설자 등) | deny | `ok_xform`(반환 이름·내용은 `forbid`) | `social` |
-| C03 | 계정·결제·상점·보안(`Account*`, `C_CatalogShop`, `C_AccountStore`, `C_StorePublic`, `C_WowToken*`, `C_SecureTransfer`, 계정 잠금 등) | deny | `ok`(불리언·수치) 또는 `ok_xform` | `account_pay` |
-| C04 | 반환 필드 중 `ident_class`가 `other_name`, `guid_other`, `char_name_self`, `account`, `realm`, `free_text_unknown`인 것이 있고, 최상위 반환이 그 필드이거나 필드 단위로 `drop`할 수 없음 | deny | `ok_xform` | `identity` |
-| C05 | 같은 조건이지만 문제 필드가 구조체 하위 필드로 `drop` 가능 | `allow_if`(결과 정책 `drop: [경로…]`) | `ok_xform` | `identity_droppable` |
-| C06 | 쓰기·행동 동사 낱말(`Set`, `Cancel`, `Use`, `Cast`, `Accept`, `Decline`, `Abandon`, `Pickup`, `Toggle`, `Switch`, `Invite`, `Send`, `Join`, `Leave`, `Purchase`, `Delete` 등 사전 `verbs.json`의 `write` 분류) | deny | `avoid`(오버라이드로 허용: `C_Timer.After`, `RequestLoad*` 등) | `write` |
-| C07 | 서버 요청·비동기 부수효과(`Request*`, 반환 없는 `Get*`, 이벤트로 결과가 오는 조회) | deny (예외: `RequestLoad*` 4개를 오버라이드로 `allow`, 인자 숫자 하나) | `ok` | `server_request` |
-| C08 | 장치·환경 정보(`C_AddOns`, `C_VideoOptions`, `C_MacOptions`, `C_GamePad`, `GetFonts`, 키 바인딩 등) | deny | `ok` | `device` |
-| C09 | 비용 큼(반환 목록이 크거나 전체 순회: `GetAll*`, 카탈로그 전체 덤프) | deny 또는 `allow_if`(결과 크기 상한) | `ok` | `bulk` |
-| C10 | 문서 없음(Blizzard 문서에 서명이 없음) | deny(`undocumented`), 검수로 오버라이드하면 허용 | `ok` | `undocumented` |
-| C11 | 읽기 동사(`verbs.json`의 `read`: Get, Is, Has, Can, Does, Num, Count, Find, Lookup, Should, Are, Fetch, Calculate, Compare, Contains, Convert …) + 비식별 반환 + 문서 있음 | **허용 후보**(`candidate`) → 검수 통과 시 `allow` | `ok` | `read_only` |
-| C12 | 어느 규칙에도 안 걸림, 낱말이 `verbs.json`에 없음 | deny(`unknown_verb`) | `ok` | `unknown_verb` |
+| C01 | 문서 `HasRestrictions`, `Environment`가 `All`/`Client`가 아님, 금지 경로(`_G`, `loadstring` 등), 형식 위반 | deny | `blocked_client` 표시 | `secure`, `format`, `forbidden_path` |
+| C02 | 사회·통신 네임스페이스(S3에서 못 잡은 것 포함) | deny | `ok_xform`(반환 이름·내용 `forbid`) | `social` |
+| C03 | 계정·결제·상점·보안(`C_CatalogShop`, `C_AccountStore`, `C_StorePublic`, `C_WowToken*`, `C_SecureTransfer`, `C_BlackMarket`, 계정 잠금 등) | deny | `ok`(수치·불리언) 또는 `ok_xform` | `account_pay` |
+| C04 | 반환 필드 중 `ident_class`가 `other_name`, `guid_other`, `char_name_self`, `account`, `realm`, `free_text_unknown`인 것이 있고 최상위 반환이거나 필드 단위 `drop`이 불가 | deny | `ok_xform` | `identity` |
+| C05 | 같은 조건이지만 문제 필드가 구조체 하위 필드라 `drop` 가능 | `allow_if`(결과 정책 `drop: [경로…]`) | `ok_xform` | `identity_droppable` |
+| C06 | 쓰기·행동 동사 낱말이 있고 문서상 반환이 없음(`Cancel*`로 S1에 이미 걸리는 것 외: 낱말 경계를 통과한 `Get…Set…`류 등) | deny | `write_verb` 태그만 | `write` |
+| C07 | 서버 요청·비동기 부수효과(반환 없는 `Get*`, `RequestLoad*` 외 `Request*`) | deny(예외: `RequestLoad*` 4개는 `allow_exact`, 숫자 인자 하나) | `ok` | `server_request` |
+| C08 | 장치·환경 정보(`C_AddOns`, `C_VideoOptions`, `C_MacOptions`, `C_GamePad`, `C_GamepadUI`, `C_KeyBindings`, `C_ClickBindings`, `GetFonts` 등) | deny | `ok` | `device` |
+| C09 | 비용 큼(`GetAll*` 같은 전체 순회, 반환 목록이 큼) | deny 또는 `allow_if`(결과 크기 상한) | `ok` | `bulk` |
+| C10 | 문서 없음 | **거부하지 않는다.** `undocumented` 태그를 붙이고 LLM 검수의 우선 대상으로 올린다 | `ok` | (태그) |
 
-`candidate`는 §4.8 검수를 통과해야 `allow`가 된다. 검수가 없거나 모호하면 `deny:ambiguous`다.
+C06~C09는 자동 후보이므로 §4.8의 LLM·사람 확정 전에도 거부 목록에 **임시(`pending`)로 등재**한다. 거부 목록 항목은 값이 싸다(수요가 없는 항목을 막아도 기능 손실이 없음).
 
-**실행 규칙(런타임, 서비스와 애드온 양쪽이 같은 작은 코드)** — 번호 `X`. 사전 조회가 핵심이라 지금의 R1~R10b 중 이름·식별 규칙은 전부 빌드 때로 이동한다.
+**기본 허용 규칙**
+
+| 번호 | 규칙 | 이유 코드 |
+|---|---|---|
+| A01 | 위 S1~S4, C01~C09에 걸리지 않고 거부 목록에도 없다 → 허용 | `ok` (사전에 인덱스된 이름), `ok:unindexed`(인덱스에 없는 신규 이름, 로그 대상 §4.6) |
+| A02 | 구조 규칙(S4)에만 걸리고 정확 일치 예외 목록에 있다 → 허용 | `ok:except` |
+
+**실행 규칙(런타임, 서비스와 애드온 양쪽이 같은 짧은 코드, 생성 상수 사용)** — 번호 `X`.
 
 | 번호 | 규칙 | 거부 reason |
 |---|---|---|
 | X01 | 이름 형식 `^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?$` | `format` |
 | X02 | 금지 경로 조각(`_G`, `loadstring`, `load`, `RunScript`, `getfenv`, `setfenv`, `rawget`, `rawset`, `getmetatable`, `setmetatable`, `pcall`, `xpcall`, `securecall`, `hooksecurefunc`, `dofile`, `require`) | `forbidden_path` |
-| X03 | 사전 조회: 이름이 L2 사전에 없으면 거부 (**default-deny**) | `not_in_dict` |
-| X04 | 판정이 `allow`/`allow_if`가 아니면 거부. 서비스는 사전의 `rule_id:reason_code`를 reason으로 돌려준다. 애드온 표가 허용 항목만 가지면(§4.7) 애드온 reason은 `not_in_dict` 하나다 | `dict:<rule_id>:<code>` (서비스) |
-| X05 | 인자 형식(현 R8: nil, 불리언, 유한 숫자, 80자 이하 문자열, 숫자 배열 20개 이하) | `arg_*:<i>` |
-| X06 | 유닛 인자: 유닛 자리는 `player`/`pet`만(현 R9a/b/c의 절차를 사전의 인자 `role`로 일반화), 문자열 전체가 다른 유닛 토큰이면 거부(R9c 유지) | `other_unit:<i>` |
-| X07 | 조건부 허용 `cond_json`: 인자 허용 집합(`cvar_allow`), 숫자 범위, 인자 개수 | `cond:<code>:<i>` |
-| X08 | 결과 정책: `drop` 경로를 삭제하고 크기 상한 적용 | (거부 아님. 필드 제거 기록 `dropped=n`) |
+| X03 | **거부 목록 조회**(정확 이름과 차단 접두). 걸리면 거부. 서비스는 사전의 `rule_id:reason_code`를 reason으로 돌려주고 애드온은 같은 코드를 상수로 가진다 | `dict:<rule_id>:<code>` |
+| X04 | 구조 규칙 S1, S2 (낱말 경계) | `name_pattern`, `write` |
+| X05 | 구조 규칙 S4(식별 낱말), 단 정확 일치 예외 목록이면 통과 | `ident_name` |
+| X06 | 조건부 허용 `cond_json`: 인자 허용 집합(`GetCVar*`는 `cvar_allow` 25개), 숫자 범위, 인자 개수 | `cond:<code>:<i>` |
+| X07 | 인자 형식(현 R8: nil, 불리언, 유한 숫자, 80자 이하 문자열, 숫자 배열 20개 이하) | `arg_*:<i>` |
+| X08 | 유닛 인자: 유닛 자리는 `player`/`pet`만(현 R9a/b/c를 인자 `role`로 일반화), 문자열 전체가 다른 유닛 토큰이면 거부 | `other_unit:<i>` |
+| X09 | 결과 정책: `drop` 경로 삭제, 자기 식별자 일치 값 가림(§4.6 M6), 크기 상한 | (거부 아님, `dropped=n` 기록) |
 
-현재 규칙과의 대응: R1→X01, R2→X02, R3·R4·R5·R5b·R10→C02, C04, C06, C11 등 분류, R5c→X07(`GetCVar*`는 `cond: cvar_allow`), R10b→C04/C05, R6/R7→C01, R8→X05, R9→X06. 이름 목록·낱말 규칙은 런타임에서 사라지므로 **서비스와 애드온의 이중 구현은 X01~X08(수십 줄)만 남는다.**
+현재 규칙과의 대응: R1→X01, R2→X02, R4→S3/X03, R3·R5→S1·S2·S4(X04, X05, 낱말 경계로 정리), R5b→S4, R5c→X06, R10·R10b→C04/C05 거부 항목(X03), R6·R7→C01, R8→X07, R9→X08. 현행 방식과 가장 큰 차이는 **(i) 낱말 경계, (ii) 반환 필드 규칙이 빌드 때 거부 항목으로 바뀌는 것, (iii) 모든 판정이 번호와 이유 코드를 갖고 허용도 설명된다는 것**이다. 서비스와 애드온의 이중 구현은 X01~X09와 구조 규칙(약 100줄)로 남고, 이름 목록·낱말·접두 상수는 `rules.json`에서 생성해 수동 동기화를 없앤다. 일치 시험(§4.8-d)이 이중 구현을 상시 대조한다.
 
 ### 4.3 스키마 초안 (SQLite, `tools/wowf_db` 스타일)
 
@@ -213,6 +233,7 @@ CREATE TABLE api_functions(
   in_blizz_doc INTEGER, in_ketho INTEGER, in_wiki_forever INTEGER, -- 출처별 존재
   doc_text TEXT, purpose_ko TEXT, category TEXT,                    -- 용도(검수가 채움)
   ttl_class TEXT, flags_json TEXT,                                  -- restricted, environment, secret* 등
+  tags TEXT,                                                        -- write_verb|undocumented|social|account_pay|device|identity …(표시용)
   census_seen INTEGER);                                             -- 클라이언트 census에서 관찰(없으면 NULL)
 CREATE TABLE api_args(full TEXT NOT NULL, pos INTEGER NOT NULL, name TEXT, type TEXT, nilable INTEGER,
                       role TEXT, PRIMARY KEY(full, pos));          -- role: unit|guid|id|string|number|bool|table|cvar
@@ -228,7 +249,8 @@ CREATE TABLE api_decisions(
   cond_json TEXT, drop_json TEXT,                                   -- 조건부 허용·결과 필드 삭제 경로
   review_state TEXT, reviewer TEXT, confidence REAL, evidence TEXT, -- review_state: auto|llm|human|override|unreviewed
   PRIMARY KEY(full, layer));
--- L1 verdict: ok|ok_xform|blocked_client|avoid     L2 verdict: allow|allow_if|deny
+-- L1 verdict: ok|ok_xform|blocked_client (제한 없음, 표시만)     L2 verdict: allow(기본, 인덱스 항목은 A01/A02)|allow_if|deny
+-- review_state 추가 값: pending(검수 대기 임시 거부)
 CREATE TABLE api_impl(full TEXT PRIMARY KEY, l1_state TEXT, addon_files TEXT, since_dict TEXT, note TEXT);
 -- l1_state: unused|planned|implemented|deprecated  (애드온 코드가 이 API를 쓰는지)
 CREATE TABLE api_review_log(full TEXT, run_id TEXT, reviewer TEXT, model TEXT, input_hash TEXT,
@@ -244,9 +266,9 @@ CREATE INDEX api_review_full ON api_review_log(full);
 
 | 종류 | 위치 | 커밋 | 내용 |
 |---|---|---|---|
-| 규칙·동사 사전 | `tools/wowf_ask/api_dict/rules.json`, `verbs.json` | 예 | 사람이 쓰는 규칙(§4.2)과 낱말 분류 |
+| 규칙·동사 사전 | `tools/wowf_ask/api_dict/rules.json`, `verbs.json` | 예 | 사람이 쓰는 규칙(§4.2), 차단 접두, 식별 낱말, 낱말 분류(read/write) |
 | **검수 결과** | `tools/wowf_ask/api_dict/review/<ns 또는 g>.json` | 예 | LLM·사람 판정(함수별 `purpose`, `category`, `identity_risk`, `verdict`, `reviewer`, `input_hash`). 생성물이 아니라 검증된 결과 |
-| 오버라이드 | `tools/wowf_ask/api_dict/overrides.json` | 예 | 항목별 예외·조건·`xform`·L1 구현 상태. 근거 필수 |
+| 오버라이드 | `tools/wowf_ask/api_dict/overrides.json` | 예 | 거부 항목 핫픽스(`deny`), 정확 일치 예외(`name_except`, `allow_exact`), 조건, `xform`, L1 구현 상태. 근거 필수 |
 | 원천 사본·카탈로그 | `data/ask/api/` | 아니오 | 지금과 같음(고정 sha로 재생성) |
 | DB | `data/db/local.sqlite` | 아니오 | 위 표 전체 |
 | **서비스 산출물** | `tools/wowf_ask/api_dict.json`(JSON, 이름 → `[verdict, rule, reason, cond, drop]`) | 예(생성물이지만 서비스·애드온 일치 시험을 위해) | `gen_api_dict.py --check`로 신선도 검증 |
@@ -281,7 +303,7 @@ CREATE INDEX api_review_full ON api_review_log(full);
 | 구현 | WoW Lua 5.1에는 SHA-256이 내장되어 있지 않다 `[미검증]`. `bit` 라이브러리로 순수 Lua 구현(약 100줄)을 `Core/Hash.lua`에 두고 서비스 Python `hmac`과의 일치를 대조 시험한다. 호출은 로그인·`HELLO` 때 1회이고 캐릭터당 값이 하나라 성능 영향은 작다 `[추정, 인게임 측정 필요]` |
 | 기존 `pid` | 호환을 위해 병행한다. 새 필드 `ck`를 `HELLO`·`Q`·`STATE`에 추가하고, 서비스가 `pid`→`ck` 매핑을 한 번 만든 뒤 `pid`를 제거한다(P6) |
 
-**사용자 확인 `[§7-1]`**: 해시 처리한 구분 키가 서비스 DB·프로필로 전달되는 것을 허용하는가. 현재 해석은 허용이다.
+**결정(2026-12-05)**: 해시 처리한 구분 키(`ck`, `ak`)가 서비스 DB·프로필로 전달되는 것은 허용이다.
 
 ### 4.5 사전 상태 핸드셰이크와 애드온 분기
 
@@ -292,111 +314,168 @@ CREATE INDEX api_review_full ON api_review_log(full);
 | H1 | 애드온 → 서비스 `HELLO` | 기존 `build, slots, ver, t_epoch`에 `dv`(사전 버전), `dh`(사전 해시 앞 16자) 추가. 사전이 없는 구버전은 이 필드가 없다 |
 | H2 | 서비스 판정 | `dh`가 서비스 사전과 같음 → `sync`. 다르고 `dv`가 더 낮음 → `addon_old`. 더 높음 → `addon_new`. 필드 없음 → `legacy` |
 | H3 | 서비스 → 애드온 슬롯(`status="dict"`) | `mode`(`enforce`/`shadow`/`legacy`), 서비스 `dv`, 필요하면 `pc_salt`(최초 1회), `an`(계정 난수 복구) |
-| H4 | 모드별 동작 | `sync`/`enforce`: L2는 사전만 사용. `addon_old`/`legacy`: 서비스가 **L2를 구규칙(`is_allowed`)과 사전의 교집합**으로 요청한다(한쪽이라도 거부면 거부). `addon_new`: 서비스는 자기 사전에 없는 이름을 거부(default-deny가 이미 보장). `shadow`: 사전 판정과 구규칙을 둘 다 계산해 불일치를 로그에 남기고 구규칙으로 실행 |
+| H4 | 모드별 동작 | `sync`: 서비스와 애드온이 같은 거부 목록·구조 규칙을 쓴다. `addon_old`/`legacy`: 서비스가 **L2를 구규칙(`is_allowed`)과 새 판정의 합집합 거부**로 요청한다(한쪽이라도 거부면 거부, 거부 목록 중심이므로 이 방향이 안전하다). `addon_new`: 서비스는 자기 거부 목록으로 1차 검사하고 애드온의 더 새로운 목록이 2차로 거른다. `shadow`: 새 판정과 구규칙을 둘 다 계산해 불일치를 로그에 남기고 **구규칙으로 실행** |
 
-**애드온의 분기 방식(코드 구현 때)**: 사전 항목에는 `api_impl.l1_state`가 있다. 애드온 코드가 새 API를 쓰려면 (1) 사전 오버라이드에 L1 항목과 필드 `xform`을 추가하고 (2) 생성 시험이 통과해야 한다. 코드 검사 시험(§4.8-f)이 `dev/WowfAsk/**`의 호출 이름을 뽑아 사전의 L1 판정이 `ok`/`ok_xform`인지, `ok_xform` 항목이 `A.Xform` 경유인지 확인한다. 런타임 분기는 `ApiDict.l1[full]`(상태 코드 1글자)로 한다: `blocked_client`면 호출을 생략하고 폴백을 쓴다(지금의 `fexists` 폴백과 같은 역할을 사전이 설명). 사전 미적용 구버전 애드온은 `legacy`로 취급하고 L2 교집합 규칙을 쓴다.
+**애드온의 분기 방식(코드 구현 때)**: 사전 항목에는 `api_impl.l1_state`가 있다. 애드온 코드가 새 API를 쓰려면 (1) 사전 오버라이드에 L1 항목과 필드 `xform`을 추가하고 (2) 생성 시험이 통과해야 한다. 코드 검사 시험(§4.8-f)이 `dev/WowfAsk/**`의 호출 이름을 뽑아 사전의 L1 표시를 대조한다: `blocked_client` 호출이 폴백 없이 있으면 실패, `ok_xform` 항목의 반환값이 `A.Xform` 없이 방출되면 실패, `write_verb` 태그 호출은 **목록 보고만 한다(실패 아님)**. 런타임 분기는 `ApiDict.l1[full]`(상태 코드 1글자)로 한다: `blocked_client`면 호출을 생략하고 폴백을 쓴다(지금의 `fexists` 폴백과 같은 역할을 사전이 설명). 사전 미적용 구버전 애드온은 `legacy`로 취급한다.
 
 핸드셰이크 필드 추가는 계약 `docs/11-mvp-contract.md`에 새 절(번호 `[미정]`)로 쓴다. `HELLO` 추가 필드는 구버전 서비스가 무시하므로 하위 호환된다 `[추정]`.
 
-### 4.6 default-deny와 default-allow-by-prefix 비교
+### 4.6 기본 허용 + 블랙리스트 운영 설계 (결정 2026-12-05)
 
-| 항목 | default-allow-by-prefix(현재) | **default-deny + 사전** |
+**결정**: default-deny는 채택하지 않는다. L2도 "거부 목록에 없고 읽기 구조 규칙을 통과한 것은 허용"이다. 비교 근거는 다음과 같다(분석 기록).
+
+| 항목 | 기본 허용 + 블랙리스트(**결정**) | 기본 거부 + 허용 목록(채택 안 함) |
 |---|---|---|
-| 신규·미문서 함수(포에버 패치) | 이름만 맞으면 통과. 지금도 카탈로그 밖 906개가 통과 | 사전에 없으면 거부. **안전한 쪽으로 실패** |
-| 오탐(안전한데 막힘) | 낱말 일치로 계속 생김(`LeaderBoard`, `Inspect`, `UnitFactionGroup`). 고치려면 규칙마다 예외 | 항목별 오버라이드로 해소. 규칙 복잡도가 늘지 않음 |
-| 미탐(위험한데 통과) | 구조적: `Cancel*`, `UnitSwitchToVehicleSeat`, `C_CatalogShop.GetVirtualCurrencyBalance` | 허용은 검수 증거가 있는 것만. 미탐은 검수 오류로 한정 |
-| 낡음 | 규칙이 통과시키므로 낡아도 기능은 유지, 안전은 하락 | 새 API는 막힘(기능 하락) → 갱신 주기와 `unreviewed` 큐가 필요 |
-| 유지 비용 | 이중 구현(Python·Lua)에 규칙 전체 | 런타임 X01~X08만 이중, 분류는 빌드 한 곳 |
-| 설명 가능성 | 거부 이유는 있지만 허용 이유는 "접두가 맞았다" | 허용도 `rule_id`와 검수 증거를 가짐 |
-| 구현 크기 | 작음 | 사전 크기 약 285KB(Lua) |
+| 신규·미문서 함수 | 구조 규칙을 통과하면 검수 전에 허용됨(**잔여 위험**) | 검수 전까지 거부 |
+| 기능 손실 | 거의 없음. 거부 목록에 올린 항목만 막힘 | 신규·미검수 항목이 막혀 기능 감소 위험 |
+| 유지 비용 | 거부 항목만 관리. 검수 대기가 기능을 막지 않음 | 허용 항목 수천 개를 근거와 함께 관리 |
+| 설명 가능성 | 거부는 `rule_id`와 이유, 허용은 `A01`/`A02` | 허용에도 검수 증거 |
+| 미탐 구조 | 구조 규칙·분류기가 놓친 위험이 통과 | 검수 오류로 한정 |
 
-**권고: default-deny.** 낡음의 비용을 줄이는 장치 세 가지: (i) 빌드가 새 이름을 `unreviewed`로 모아 diff 보고(차이만 재검수), (ii) 읽기 동사 + 비식별 + 문서 있음인 후보는 자동 검수 큐에 올림, (iii) `dict:not_in_dict` 거부를 호출 이름 빈도 로그에 남겨 막힌 수요를 본다.
+#### 4.6.1 잔여 위험 (문서에 명시)
 
-**이행 단계(호환)**: P4에서 `shadow` 모드로 사전 판정과 구규칙을 동시에 계산해 불일치를 측정(목표: 의도한 변경 외 0건) → `enforce`. 기존 시험(CASES, BLOCK_EXAMPLES, IDENT_REPRO)은 **그대로 사전 판정 시험으로 이관**한다: 허용 기대는 사전의 `allow`, 거부 기대는 사전의 `deny`. 모델 프롬프트의 API 예시(`claude_runner.py` 150~161행: `wow_api_search`, `C_QuestLog.GetQuestsOnMap`, `C_Map.GetMapInfo`, `GetNextWaypoint*`)는 골든 허용 목록에 넣는다. `wow_api_search`는 사전 `allow`인 항목만 검색하도록 한다(현재 `e["allowed"]` 저장 값에서 사전 조회로 교체해 §3.5-3의 141개 차이를 없앤다).
+| 번호 | 잔여 위험 | 현재 규모 |
+|---|---|---|
+| RR1 | 포에버 패치로 생긴 **신규 이름**이 검수 전에 구조 규칙만 통과해 허용된다 | 패치마다 발생. 크기 `[미검증]` |
+| RR2 | **카탈로그 밖 함수**(문서 없음)는 반환 필드를 못 봐서 이름 규칙만으로 판정된다 | Ketho 포에버 목록 기준 카탈로그 밖 1863개 중 906개가 허용 상태 `[관찰]` |
+| RR3 | 분류기·LLM이 놓친 **식별·쓰기·결제 함수**가 허용으로 남는다 | 감사에서 카탈로그 안 허용 2556개 중 부적절 표본 다수(§3.2-a) `[관찰]` |
+| RR4 | 반환 **자유 텍스트**에 다른 플레이어 이름이 섞인다(위젯 텍스트, 설명, 툴팁) | 허용 중 `description` 93, `text` 31, `tooltip` 29 `[관찰]` |
+| RR5 | 거부 목록 갱신 지연(발견 → 등재 사이 호출이 통과) | 운영 절차로 줄임(§4.6.3) |
+
+#### 4.6.2 완화책
+
+| 번호 | 완화책 | 줄이는 위험 |
+|---|---|---|
+| M1 | **빌드 때 전수 분류로 거부 목록을 먼저 채운다**: 낱말 경계 수정만으로 `Cancel*` 18개(카탈로그) + 12개(카탈로그 밖)가 거부로 바뀌고, 쓰기 동사 C06(`UnitSwitchToVehicleSeat` 등), 상점·계정 C03(카탈로그 안 31개), 장치 C08(최대 약 68개), 채팅 말풍선 1개를 더해 **카탈로그 안 허용에서 거부로 바뀌는 항목이 약 100~120개** 나온다 `[추정]`(수치는 P2 diff 보고가 확정) | RR3 |
+| M2 | **카탈로그 밖 함수도 인덱스**: Ketho 포에버 목록(전역 포함 6906개), 위키 호환 표(7094개), 인게임 census로 이름을 전수 인덱스하고 구조 규칙 + 이름 위험 낱말(179개 표본이 보여 준 `Name, Guid, Friend, Mail, Chat, Party, Raid, Trade, Loot, Account, Store, Macro, Binding`)로 거부 후보를 채운다. 문서 없는 허용 후보는 LLM 검수 우선 대상 | RR2 |
+| M3 | **신규 이름을 shadow 로그로 발견**: 런타임이 인덱스에 없는 이름을 구조 규칙으로 허용하면 `unindexed_allow` 한 줄을 남긴다(이름, 횟수, 처음 본 시각, `dict_version`만. 인자·결과 없음) | RR1, RR5 |
+| M4 | **임시 거부(`pending`)**: LLM 2회 불일치, 식별 위험 불명, 자동 후보(C06~C09)는 확정 전에도 거부 목록에 올린다. 신규 이름 중 이름 위험 낱말이 있는 것도 즉시 `pending` | RR3, RR5 |
+| M5 | **인자 제약 유지**: 유닛 인자는 `player`/`pet`만, 문자열 80자, 다른 유닛 토큰 거부. 반환이 다른 플레이어 정보를 담는 경로가 인자로 먼저 막힌다 | RR3, RR4 |
+| M6 | **결과 안전망**: 결과 JSON을 서비스로 보내기 전에 애드온이 **자기 식별자**(자기 캐릭터 이름, 서버 이름, GUID 문자열)와 정확히 같은 문자열 값을 `<redacted>`로 바꾸고, 문자열 하나 80자·결과 6000바이트 상한을 유지한다. 다른 플레이어 이름은 일반적으로 못 잡는다(한계) `[추정]` | RR3, RR4 |
+
+M6의 한계: 다른 사람의 이름은 정확 일치 대상이 없어 걸러지지 않는다. RR4는 M5, C04의 `free_text_unknown` 거부, LLM 검수의 `identity_risk`로 줄이고 남는 부분은 위험으로 둔다.
+
+#### 4.6.3 운영 절차(신규 이름 발견 → 거부 목록 반영)
+
+1. 서비스와 애드온 런타임이 `unindexed_allow`를 `data/ask/rpc_names.jsonl`에 집계한다(이름, 횟수, 처음 본 시각, 사전 버전).
+2. **발견 즉시 판정(자동)**: 새 이름이 이름 위험 낱말이나 쓰기 동사를 포함하면 서비스가 `pending` 거부로 등재한다(`overrides.json`의 `deny` 항목, 서비스는 재시작 없이 파일 변경을 읽음).
+3. **정기 검토**: 주 1회 또는 포에버 빌드 변경 시(HELLO `build`가 마지막 인덱스 빌드와 다름), 원천(Blizzard 문서, Ketho, 위키 표, census)을 다시 받아 **이름 diff**를 만들고 신규 이름을 분류기 + LLM(§4.8)으로 검수한다.
+4. 결과를 `review/*.json`과 `overrides.json`에 커밋하고 사전을 재생성한다. 서비스가 즉시 읽고, 애드온 산출물은 다음 애드온 릴리스에 반영된다(1차 방어선이 서비스이므로 지연이 노출을 만들지 않는다).
+5. 같은 이름이 `unindexed_allow`에 계속 나오면 인덱스가 낡은 것이므로 재빌드한다.
+
+| 항목 | 규칙 |
+|---|---|
+| 버전 | `dict_version = YYYY.MM.N`(전체 재빌드마다 N 증가), 거부 목록만 바꾼 핫픽스는 `YYYY.MM.N+hK`. `dict_hash`는 정규화한 산출물의 해시 |
+| 갱신 주기 | 포에버 빌드 변경 시 즉시, 그 밖에는 주 1회 `unindexed_allow` 검토, 규칙 변경 시 `rules_version` 증가와 전체 재빌드 |
+| 서비스 반영 | 파일 변경 즉시(재시작 불필요), `api_dict.json`의 `dict_hash`가 바뀌면 로그에 한 줄 |
+| 애드온 반영 | 다음 애드온 릴리스. 서비스는 `HELLO`의 `dh`로 애드온 버전을 알고 `addon_old`이면 서비스 판정만 신뢰 |
+| 감시 | `gen_api_dict.py --check`(산출물 신선도)와 일치 시험을 CI 대상으로 |
+
+#### 4.6.4 이행 단계 (거부 목록 중심)
+
+1. P2: 새 분류기와 구조 규칙(낱말 경계)으로 **현행 `is_allowed`와의 diff 보고**를 만든다. 보고는 세 갈래다: (가) 새 거부(현행 허용): M1의 약 100~120개, (나) 새 허용(현행 거부): 없어야 함. `Should*` 등 읽기 동사 128개는 P3 검수 후 항목별 `allow_exact`로만 푼다(동사 집합 자체는 넓히지 않음), (다) 사유만 바뀜.
+2. P4 `shadow`: 서비스가 **새 판정과 구규칙을 동시에 계산하고 구규칙으로 실행**한다. (가)·(나) 불일치를 로그에 남기고 목록과 일치하는지 확인한다(의도한 차이 외 0건이 목표).
+3. P7 `enforce`: (가)를 사람이 한 번 승인(항목 약 100~120개를 규칙별로 묶어 보여 줌)한 뒤 새 판정이 실제 결정을 한다. 구규칙은 `legacy`·`addon_old` 합집합 거부에만 쓴다.
+4. 기존 시험(CASES, BLOCK_EXAMPLES, IDENT_REPRO)은 새 판정의 허용·거부 기대로 그대로 이관한다. 모델 프롬프트의 API 예시(`claude_runner.py` 150~161행)는 골든 허용 목록에 넣는다. `wow_api_search`의 `e["allowed"]` 저장 값 의존은 사전 조회로 교체해 §3.5-3의 141개 차이를 없앤다.
 
 ### 4.7 산출물과 크기
 
-- **서비스**: `tools/wowf_ask/api_dict.json`. 항목 `"C_Map.GetMapInfo": ["allow","C11","read_only",null,null]` 형태로 약 7000개, 약 0.5MB. 서비스가 `is_allowed`를 이 조회로 바꾼다. `search`용 서명·설명은 계속 카탈로그(`data/ask/api`)에서 읽는다.
-- **애드온**: `dev/WowfAsk/Query/ApiDict.lua` 생성 파일 하나(`RpcDeny.lua`를 대체). 형태는 `WowfAsk.API_DICT = { ["C_Map.GetMapInfo"] = "a", ... }`(L2 판정 1글자 + 조건이 있는 항목만 별도 표 `API_COND`, `API_DROP`)과 L1 상태 표. **6906개 이름의 샘플 표를 만들어 측정**: 파일 285,525바이트, lupa(PUC Lua 5.1, 이 PC) 로드 6.95ms/회 `[관찰]`. 게임 안 로드 시간은 `[미검증]`(측정 방법: `ApiDict.lua` 앞뒤에 `debugprofilestop()`, 로그인 시 `/reload` 5회 평균. 목표 30ms 이하. 초과하면 L2 `allow`인 약 2500개만 기본 표로 두고 나머지 거부 사유는 서비스 쪽에서만 보관한다). 메모리는 키 문자열 약 7000개 × 약 60바이트 ≈ 0.4MB `[추정]`.
-- 애드온의 L1 표는 별도이며 `api_impl`의 `implemented`/`planned` 항목(약 130개)만 담아 크기가 무시할 수준이다(§4.5의 `ApiDict.l1[full]`은 이 표). 애드온은 L2 `deny` 항목의 이름을 전부 가질 필요가 없다. 사전에 없으면 거부(X03)가 기본이므로 **허용 항목과 조건부 항목만 싣는 것이 최소 구성**이다. 거부 이유 코드는 로그·대시보드용이므로 서비스가 가진다. 이 경우 애드온 표는 약 2600개, 약 110KB `[추정]`이다. 이유 코드를 애드온 로그에 남기고 싶으면 전체 표를 싣는다. 권고: 허용 항목만(KISS), 거부 이유는 서비스에서 설명.
+- **서비스**: `tools/wowf_ask/api_dict.json`. 전수 인덱스(이름 → `[verdict, rule, reason, tags, cond, drop]`) 약 7100개, 약 0.5MB. 서비스가 `is_allowed`를 이 조회 + 구조 규칙으로 바꾼다. `search`용 서명·설명은 계속 카탈로그(`data/ask/api`)에서 읽는다.
+- **애드온**: `dev/WowfAsk/Query/ApiDict.lua` 생성 파일 하나(`RpcDeny.lua`를 대체). 내용은 **거부 항목(정확 이름, 이유 코드 1~2글자), 차단 접두, 조건부 항목(`API_COND`, `API_DROP`), 구조 규칙 상수(읽기·쓰기 동사, 식별 낱말, 정확 일치 예외)**다. 허용 항목은 싣지 않는다(허용이 기본이므로). 거부 이름은 네임스페이스 접두(`C_Club`, `C_AuctionHouse` 등)로 덮이는 것이 많아 정확 이름 목록은 줄어든다.
+- **크기 측정**: 6906개 이름 전부를 1글자 코드와 함께 담은 샘플 표가 285,525바이트, lupa(PUC Lua 5.1, 이 PC) 로드 6.95ms/회 `[관찰]`. 거부 항목만 담으면 그 절반 이하로 보이며 접두로 덮이는 항목을 빼면 **약 50~150KB**, 로드 약 1~4ms `[추정]`. 게임 안 로드 시간은 `[미검증]`(측정 방법: `ApiDict.lua` 앞뒤에 `debugprofilestop()`, 로그인 시 `/reload` 5회 평균, 목표 30ms 이하). 메모리는 약 0.1~0.4MB `[추정]`.
+- 애드온의 L1 표는 별도이며 `api_impl`의 `implemented`/`planned` 항목(약 130개)만 담아 크기가 무시할 수준이다(§4.5의 `ApiDict.l1[full]`은 이 표).
 
 ### 4.8 검수 파이프라인
 
-대상: 전수 ∪ = 카탈로그 5147 ∪ Ketho 포에버 6906 ∪ 위키 포에버 7094의 합집합(약 7100개, 중복 제거).
+대상: 전수 ∪ = 카탈로그 5147 ∪ Ketho 포에버 6906 ∪ 위키 포에버 7094의 합집합(약 7100개, 중복 제거). 블랙리스트 모델에서 검수의 목적은 **"구조 규칙을 통과해 지금 허용 상태인 이름 중 거부 목록에 올릴 것을 찾는 것"** 이다.
 
-**(a) 결정적 구조 분석(전수, LLM 없음)**. 입력: 서명, 인자·반환 타입, 플래그, 이름 CamelCase 낱말, 네임스페이스, 구조체 재귀 필드. 출력: C01~C12 중 하나와 `also_rules`. 이로써 거부 규칙에 걸리는 약 3000개 이상은 규칙 자체가 판정이고 용도는 이름·서명에서 자동 기술한다(검수 상태 `auto`). 허용 후보 `candidate`는 현재 기준 약 2556(카탈로그 `ok`) + 읽기 동사 거부 후보 128 + 카탈로그 밖 읽기 동사 약 900 = **약 3600개**다 `[추정]`(카탈로그 밖은 문서가 없어 C10으로 먼저 걸리므로 위키 페이지 보강 후 후보가 된다).
+**(a) 결정적 구조 분석(전수, LLM 없음)**. 입력: 서명, 인자·반환 타입, 플래그, 이름 CamelCase 낱말, 네임스페이스, 구조체 재귀 필드. 출력: S1~S4와 C01~C10 중 걸린 규칙, `also_rules`, 태그(`write_verb`, `undocumented`, `social`, `account_pay`, `device` 등). 구조 규칙·C01~C09에 걸린 이름은 규칙 자체가 판정이고 용도는 이름·서명에서 자동 기술한다(검수 상태 `auto`). 걸리지 않은 이름이 **LLM 검수 대상**이며 현재 기준 약 2556(카탈로그 `ok`) + 카탈로그 밖 약 906~909 = **약 3500개**(M1로 거부가 되는 약 100~120개는 제외)다 `[추정]`.
 
-**(b) LLM 분류(후보만)**. 입력 한 항목: 전체 이름, 서명(인자 이름·타입), 반환 필드 트리(이름·타입), Blizzard 문서 설명(있으면), 플래그. 문서가 없는 후보(C10)는 위키 함수 페이지(§3.3의 `Special:Export` 배치)를 **판정 입력으로만** 추가한다. **라이선스 처리(선택 (a))**: 위키 텍스트는 `verdict`, `identity_risk`, `side_effect` 판정에만 영향을 주고, 커밋되는 `purpose`(용도 문장)는 Blizzard 문서와 서명만으로 쓴다. 위키 문장은 어떤 커밋 파일에도 그대로 또는 요약 형태로 들어가지 않는다. 위키 사본·추출 텍스트는 `data/`(비커밋)에만 둔다. 이렇게 하면 CC BY-SA 4.0의 동일조건변경허락이 repo 파일로 번지지 않는다 `[추정]`(법률 검토 아님). 대안 (b)는 `review/*.json`을 BY-SA 파생물로 표기하고 NOTICE에 항목을 추가하는 것이며 사용자 결정 §7-5에 둔다. 출력(JSON 스키마 고정, 자유 텍스트 금지):
+**(b) LLM 검수(구조 규칙 통과 이름)**. 입력 한 항목: 전체 이름, 서명(인자 이름·타입), 반환 필드 트리(이름·타입), Blizzard 문서 설명(있으면), 플래그. 문서가 없는 이름은 위키 함수 페이지(§3.3의 `Special:Export` 배치)를 **판정 입력**으로 추가한다. **위키 텍스트 처리 규칙(한 줄 확정)**: 위키는 `ai-input`이 미지정이므로 **본문을 인용·요약해 어디에도 옮기지 않고, 출력의 `reason`·`evidence`에는 판정 근거 키워드(예: "returns party member names")만 기록하며, 커밋되는 `purpose`는 Blizzard 문서와 서명만으로 쓴다**(선택 (a), 권고안. 위키 사본·추출 텍스트는 `data/`에만 두고 커밋하지 않는다). 위키 텍스트를 모델 학습에 쓰지 않는다(`ai-train=no` 준수). 출력(JSON 스키마 고정, 자유 텍스트 금지):
 
 ```json
-{"full": "...", "purpose": "한 문장, 한국어", "category": "quest|map|item|spell|unit_state|ui_state|social|account|pay|write|device|other",
+{"full": "...", "purpose": "한 문장, 한국어(Blizzard 문서·서명에서만)", "category": "quest|map|item|spell|unit_state|ui_state|social|account|pay|write|device|other",
  "identity_risk": "none|self_only|possible_other|certain_other|unknown", "side_effect": "none|server_request|state_change",
- "verdict": "allow|deny|unsure", "reason": "한 문장", "confidence": 0.0}
+ "verdict": "ok|deny|unsure", "evidence_keywords": ["..."], "confidence": 0.0}
 ```
 
-프롬프트에는 규칙표 C01~C12와 식별 클래스 정의, 거부 우선·모호하면 `unsure`를 쓰라는 지시를 둔다. 같은 입력을 **독립 2회**(다른 순서·다른 배치 구성) 돌려 `verdict`/`identity_risk`/`side_effect`가 다르면 사람 큐로 올린다. 모델은 구독 로그인 CLI(`claude -p`)를 쓰고 API 키는 쓰지 않는다. 개발·테스트용 유료 호출 허용(프로젝트 방침).
+프롬프트에는 규칙표(S, C)와 식별 클래스 정의, "거부 목록에 올릴 이유가 있는지만 판단하고, 애매하면 `unsure`"라는 지시를 둔다. 같은 입력을 **독립 2회**(다른 순서·다른 배치 구성) 돌려 `verdict`/`identity_risk`/`side_effect`가 다르면 사람 큐로 올린다. 모델은 구독 로그인 CLI(`claude -p`)를 쓰고 API 키는 쓰지 않는다. 개발·테스트용 유료 호출 허용(프로젝트 방침, 사용자 결정 2026-12-05: 약 180호출).
 
-비용·시간 `[추정]`: 배치 40개/호출, 항목 입력 약 150토큰 + 규칙 프롬프트 1.5K, 출력 항목당 약 60토큰 → 호출당 입력 약 7.5K, 출력 약 2.4K토큰. 3600개 = 90호출/회, 2회 = 180호출, 합계 약 1.8M토큰. 호출당 30~60초이면 직렬 1.5~3시간, 6개 병렬 약 20~30분. 규칙 변경이나 문서 갱신 시에는 `input_hash`가 바뀐 항목만 재검수한다(보통 수십 개).
+비용·시간 `[추정]`: 배치 40개/호출, 항목 입력 약 150토큰 + 규칙 프롬프트 1.5K, 출력 항목당 약 70토큰 → 호출당 입력 약 7.5K, 출력 약 2.8K토큰. 3500개 = 88호출/회, 2회 = 약 180호출, 합계 약 1.8M토큰. 호출당 30~60초이면 직렬 1.5~3시간, 6개 병렬 약 20~30분. 규칙 변경이나 문서 갱신 시에는 `input_hash`가 바뀐 항목만 재검수한다(보통 수십 개).
 
-**(c) 사람 검수 큐(최소화)**. 큐에 올리는 조건: (i) LLM 2회가 불일치, (ii) 둘 다 `allow`지만 `identity_risk`가 `possible_other`/`unknown`, (iii) 둘 다 `unsure`, (iv) 골든 목록과 충돌. 기본값은 **거부**(큐에 있는 동안 L2 `deny:ambiguous`). 큐 항목은 **실제 수요가 있는 것을 우선**한다: 애드온 코드가 쓰는 API(L1 후보, 159개)와 모델 호출 빈도 로그(§5 P0)에 나온 이름. 수요가 없는 항목은 검수를 기다리는 동안도 거부여서 기능 손실이 없다. 예상 큐 크기는 후보의 3~8%, 즉 110~290개 `[추정]`이며, 사용자가 볼 양을 줄이기 위해 수요 있는 항목부터 소량(20~30개) 단위로 본다. 검수 입력은 항목당 서명 한 줄 + 모델 판정 + 증거 링크로 한 화면에 정리한다.
+**(c) 사람 검수 큐(최소화)**. 큐 조건: (i) LLM 2회 불일치, (ii) 둘 다 `ok`지만 `identity_risk`가 `possible_other`/`unknown`, (iii) 둘 다 `unsure`, (iv) 골든 목록과 충돌. **검수 대기 중인 항목은 `pending` 임시 거부**다(거부 목록 항목은 값이 싸다, M4). 큐 항목은 **실제 수요가 있는 것을 우선**한다: 애드온 코드가 쓰는 API(L1 후보 159개)와 호출 빈도 로그(P0)에 나온 이름. 예상 큐 크기는 대상의 3~8%, 즉 100~280개 `[추정]`이며 수요 있는 항목부터 20~30개 단위로 본다. 큐 항목은 서명 한 줄 + 모델 판정 + 근거 키워드로 한 화면에 정리한다.
 
 **(d) 골든 시험(고정 목록)**. `tools/wowf_ask/api_dict/golden.json`:
 
 - 반드시 허용(L2): `C_QuestLog.GetQuestsOnMap`, `C_QuestLog.GetNextWaypoint`, `GetNextWaypointForMap`, `GetNextWaypointText`, `GetQuestObjectives`, `C_QuestLog.IsOnQuest`, `C_QuestLog.GetTitleForQuestID`, `GetQuestLogLeaderBoard`, `GetNumQuestLeaderBoards`, `C_Map.GetMapInfo`, `C_Map.GetBestMapForUnit`, `C_Spell.GetSpellInfo`, `C_Item.GetItemInfo`, `C_Item.GetItemCount`, `UnitLevel("player")`, `UnitClass("player")`, `UnitRace("player")`, `GetZoneText`, `GetMoney`, `C_Reputation.GetFactionDataByID`.
 - 반드시 거부(L2): `UnitName`, `UnitGUID`, `UnitFullName`, `GetRealmName`, `GetGuildInfo`, `GetFriendInfo`, `C_BattleNet.*`, `C_FriendList.*`, `C_Mail.*`, `GetInboxHeaderInfo`, `C_ChatInfo.*`, `C_AuctionHouse.*`, `C_Club.*`, `C_Calendar.*`, `C_PartyInfo.*`, `GetRaidRosterInfo`, `C_TooltipInfo.*`, `GetMacroBody`, `C_CatalogShop.GetVirtualCurrencyBalance`, `C_AccountStore.GetCurrencyAvailable`, `C_ChatBubbles.GetAllChatBubbles`, `UnitSwitchToVehicleSeat`, `CancelTrade`, `CancelLogout`, `C_SummonInfo.CancelSummon`, `UnitName("target")`, `GetCVar("accountName")`, `UnitClass("party1")`.
-- 규칙 시험: 규칙마다 최소 1건의 허용·거부 예(`API_RULES.md`의 CASES를 규칙 번호로 재배치).
-- 일치 시험: 서비스 `api_dict.json`과 `ApiDict.lua`를 lupa로 읽어 **사전 전체 이름 × 인자 10종**에서 판정이 같은지(§3.5 `diff_fuzz.py`를 시험으로 승격).
+- 인덱스에 없는 신규 이름 시험: `GetFooBar`(허용, `ok:unindexed` 로그), `CancelFooBar`(거부), `GetGuildFoo`(거부), `UnitSwitchFoo`(거부), `SetFoo`(거부).
+- 규칙 시험: 규칙(S, C, X)마다 최소 1건의 허용·거부 예(`API_RULES.md`의 CASES를 규칙 번호로 재배치).
+- 일치 시험: 서비스 `api_dict.json`과 `ApiDict.lua`를 lupa로 읽어 **인덱스 전체 이름 + 인덱스에 없는 합성 이름 × 인자 10종**에서 판정이 같은지(§3.5 `diff_fuzz.py`, `diff_fuzz2.py`를 시험으로 승격. "서비스 허용 & 애드온 거부" 0건이 통과 조건).
 
-**(e) 재현성**. 원천 sha(Blizzard 문서, Ketho, 위키 페이지 판 번호)를 `SOURCES.lock.json`에 고정, `api_dict.json`/`ApiDict.lua`에 `dict_version`, `rules_version`, `dict_hash`를 기록, 검수 결과 파일에 항목별 `input_hash`(서명+문서+규칙 버전)를 둔다. 문서가 갱신되면 `input_hash` 차이 항목만 `unreviewed`로 돌려 재검수한다. 규칙을 바꾸면 `rules_version`이 오르고 `--check`가 낡은 산출물을 거부한다.
+**(e) 재현성**. 원천 sha(Blizzard 문서, Ketho, 위키 페이지 판 번호, census 파일 해시)를 `SOURCES.lock.json`에 고정, `api_dict.json`/`ApiDict.lua`에 `dict_version`, `rules_version`, `dict_hash`를 기록, 검수 결과 파일에 항목별 `input_hash`(서명+문서+규칙 버전)를 둔다. 문서가 갱신되면 `input_hash` 차이 항목만 재검수한다. 규칙을 바꾸면 `rules_version`이 오르고 `--check`가 낡은 산출물을 거부한다.
 
-**(f) 코드 검사 시험(L1)**. `dev/WowfAsk/**`(시험 제외)의 `A.CallG/CallP/G`, `C_*.` 호출 이름을 정규식으로 뽑아 사전의 L1 판정을 확인한다: `blocked_client`·`avoid` 호출이 있으면 실패, `ok_xform` 항목의 반환값이 `A.Xform` 없이 `A.Emit`/SavedVariables로 가면 실패(정적 근사, 완전하지는 않음 `[미검증]`).
+**(f) 코드 검사 시험(L1)**. `dev/WowfAsk/**`(시험 제외)의 `A.CallG/CallP/G`, `C_*.` 호출 이름을 정규식으로 뽑아 사전의 L1 표시를 확인한다: 폴백 없는 `blocked_client` 호출은 실패, `ok_xform` 항목의 반환값이 `A.Xform` 없이 `A.Emit`/SavedVariables로 가면 실패(정적 근사, 완전하지는 않음 `[미검증]`). `write_verb` 태그 호출은 **목록으로만 보고하고 실패시키지 않는다**(L1은 제한 없음).
 
 ### 4.9 클라이언트 census (존재 확정)
 
-존재 여부와 별칭(`GetCVar` 등) 문제는 목록으로 확정할 수 없다. 애드온에 **읽기 전용 census 동사**를 둔다: 서비스가 슬롯 `status="census"`를 보내면 애드온이 `_G`에서 함수 값인 이름과 `C_*` 테이블의 함수 이름을 **이름만** 모아(값·인자·반환 없음) QT 프레임과 같은 방식으로 스트리밍한다. 이름 약 7000개 × 평균 28바이트 ≈ 200KB, 프레임 약 70개 `[추정]`. 일반 RPC의 `_G` 금지(X02)와 무관한 별도 고정 동사이며 `Collect.lua`(계약 27절)와 같은 방식이다. 실행에는 사용자가 게임에 로그인해 있어야 하며 자동화는 하지 않는다(월드 진입 후 입력 금지 규칙). `api_functions.census_seen`을 채우고, 사전에서 존재하지 않는 이름은 `unavailable`로 표시한다. 한 번 얻으면 포에버 빌드가 바뀔 때만 다시 한다.
+존재 여부와 별칭(`GetCVar` 등) 문제는 목록으로 확정할 수 없다. 애드온에 **읽기 전용 census 동사**를 둔다: 서비스가 슬롯 `status="census"`를 보내면 애드온이 `_G`에서 함수 값인 이름과 `C_*` 테이블의 함수 이름을 **이름만** 모아(값·인자·반환 없음) QT 프레임과 같은 방식으로 스트리밍한다. 이름 약 7000개 × 평균 28바이트 ≈ 200KB, 프레임 약 70개 `[추정]`. 일반 RPC의 `_G` 금지(X02)와 무관한 별도 고정 동사이며 `Collect.lua`(계약 27절)와 같은 방식이다.
+
+**실행 조건(사용자 결정 2026-12-05)**: census 사용은 허용된다. 단 **게임 실행·캐릭터 선택·월드 진입은 사용자가 직접 하거나, computer use 사전 승인 규칙(대상·문장·범위를 말하고 매번 승인)을 거친 뒤에만** 한다. 에이전트가 승인 없이 게임을 띄우거나 로그인하지 않는다. 월드 진입 이후의 인게임 입력(슬래시 명령 등)도 computer use로 하지 않으므로, census는 애드온이 `HELLO` 이후 서비스 요청(`status="census"`) 슬롯을 받으면 스스로 실행하는 방식으로 설계한다. 결과로 `api_functions.census_seen`을 채우고, 사전에서 존재하지 않는 이름은 `unavailable`로 표시한다. 포에버 빌드가 바뀔 때만 다시 한다.
 
 ### 4.10 L1 인덱스 시드
 
-L1 인덱스는 "애드온이 실제로 쓰는 API"에서 시작한다: 우리 애드온 소스에서 추출한 159개 이름(그중 실제 API 약 130개)과 갓존슨 호출 267개(읽기 전용 대조, 갓존슨 코드는 읽거나 복사하지 않고 이름만 센다. `coverage`의 기존 방식). 이들은 `api_impl.l1_state='implemented'` 또는 `planned`로 시작한다. L1 `ok`는 읽기 동사 + 클라이언트 제한 아님이 기본이고, L2와 달리 인자 제약은 없다.
+L1 인덱스는 "애드온이 실제로 쓰는 API"에서 시작한다: 우리 애드온 소스에서 추출한 159개 이름(그중 실제 API 약 130개)과 갓존슨 호출 267개(읽기 전용 대조, 갓존슨 코드는 읽거나 복사하지 않고 이름만 센다. `coverage`의 기존 방식). 이들은 `api_impl.l1_state='implemented'` 또는 `planned`로 시작한다. **L1은 제한이 없다**(결정): 항목에는 `blocked_client`(클라이언트가 거부), `ok_xform`(방출 시 변환 필요), `ok`와 태그(`write_verb` 등)만 표시한다.
 
 ## 5. 구현 단계와 PR 분할
 
 | PR | 내용 | 건드릴 파일 | 시험 | 독립 검수 지점 |
 |---|---|---|---|---|
-| P0 | 호출 이름 빈도 로그: `rpc_bridge.py`가 `api`(인자 없음)와 결과 코드를 `data/ask/rpc_names.jsonl`에 집계(이름·횟수·거부 코드만). `rpc_n`처럼 `queries.jsonl`에 이름 배열 추가 안 함(개인정보 가능성 없는 이름만이지만 기존 기록 형식을 건드리지 않음) | `rpc_bridge.py`, `game_mcp.py`(로그 호출 1줄) | 이름에 인자값이 안 들어가는지 | 코드 리뷰 1회 |
+| P0 | 호출 이름 빈도 로그: `rpc_bridge.py`가 `api`(인자 없음)와 결과 코드를 `data/ask/rpc_names.jsonl`에 집계(이름·횟수·거부 코드만). 인덱스에 없는 이름은 `unindexed_allow` 경로로 함께 표시하는 자리 확보 | `rpc_bridge.py`, `game_mcp.py`(로그 호출 1줄) | 이름에 인자값이 안 들어가는지 | 코드 리뷰 1회 |
 | P1 | 원천 수집과 전수 인덱스: `tools/wowf_db/apidict.py`(Blizzard 문서, Ketho GlobalAPI, 위키 호환 표 읽기), 스키마 §4.3, `SOURCES.lock.json` 항목, NOTICE 초안 | `tools/wowf_db/apidict.py`, `build.py`(`--apidict`), `SOURCES.lock.json`, `test_apidict.py` | 원천별 건수·교차 건수(§3.3 수치와 같아야 함), 재현성(같은 입력 같은 해시) | 건수 대조와 라이선스 검수 |
-| P2 | 규칙 엔진과 결정적 분류기(C01~C12), `rules.json`, `verbs.json`, 현행 판정과의 diff 보고(사전 vs `is_allowed`: 의도한 차이만 남는지) | `tools/wowf_ask/api_dict/*`, `classify.py`, `test_api_dict_rules.py` | 규칙별 허용·거부 예, 골든 목록(§4.8-d), `Cancel*`·`UnitSwitchToVehicleSeat`가 거부되는지 | 규칙 표를 코드 작성자와 다른 에이전트가 반례로 시험 |
-| P3 | LLM 검수 실행(2회 독립)과 사람 큐 처리, `review/*.json` 커밋, 큐는 수요 순으로 소량씩 | `tools/wowf_ask/api_dict/review/`, `review_run.py`(구독 CLI 호출) | 스키마 검증, 불일치 항목이 거부로 남는지, `input_hash` 재현 | 표본 100개를 사람이 감사 |
-| P4 | 산출물 생성(`gen_api_dict.py` → `api_dict.json`, `ApiDict.lua`), 서비스 `game_mcp.py`/`api_catalog.search`가 사전 조회를 쓰도록 변경, 애드온 `RpcAllowed`에 X03~X08 추가, **`shadow` 모드**(사전과 구규칙 동시 계산) | `gen_api_dict.py`, `api_catalog.py`(읽기 경로만), `Rpc.lua`, `game_mcp.py`, `rpc_bridge.py`, `run_tests.py` | 일치 시험(전체 이름 × 인자 10종), `shadow` 불일치 0건(의도 차이 제외), 크기·로드 시간 측정 | 서비스·애드온을 각각 다른 에이전트가 검수 |
-| P5 | 핸드셰이크 §4.5(`HELLO dv/dh`, 슬롯 `dict`), `legacy`/`addon_old` 교집합 규칙, 계약 절 추가 | `Query.lua`/HELLO 발신부, `service.py`, `docs/11` | 구버전 애드온 가짜 HELLO 시험 | 호환 시나리오 검수 |
-| P6 | L1 변환 계층: `Core/Hash.lua`(HMAC-SHA256), `A.Xform`, `ck`/`ak`, `pid` 병행 후 제거, 코드 검사 시험 §4.8-f | `dev/WowfAsk/Core/*`, `State/State.lua`, `tools/wowf_ask/profiles.py` | HMAC 일치(Python), 변환별 시험, 이름 문자열이 프레임에 없는지 | 개인정보 관점 별도 검수 |
-| P7 | `enforce` 전환과 구규칙 제거(`BLOCK_PREFIXES` 등은 분류기 규칙으로 이관, `RpcDeny.lua`와 `api_deny_ident.json` 삭제), census 동사 §4.9 | `api_catalog.py`, `Rpc.lua`, `API_RULES.md` | 전체 시험, 골든 | 최종 검수 |
+| P2 | **구조 규칙(낱말 경계) + 분류기 C01~C10 + 거부 목록 선채움**: `rules.json`, `verbs.json`, 현행 `is_allowed`와의 diff 보고(새 거부 약 100~120개, 새 허용 0개가 기대치, §4.6.4) | `tools/wowf_ask/api_dict/*`, `classify.py`, `test_api_dict_rules.py` | 규칙별 허용·거부 예, 골든(§4.8-d), `Cancel*`·`UnitSwitchToVehicleSeat`가 거부되는지, 신규 합성 이름 시험 | 규칙 표를 코드 작성자와 다른 에이전트가 반례로 시험 |
+| P3 | **LLM 검수**(구조 규칙 통과 약 3500개, 2회 독립, 약 180호출)와 사람 큐 처리, `review/*.json` 커밋, 불일치·불명 항목은 `pending` 임시 거부 | `tools/wowf_ask/api_dict/review/`, `review_run.py`(구독 CLI 호출) | 스키마 검증, 불일치 항목이 `pending` 거부로 남는지, `input_hash` 재현 | 표본 100개를 사람이 감사 |
+| P4 | 산출물 생성(`gen_api_dict.py` → `api_dict.json`, `ApiDict.lua`), 서비스 `game_mcp.py`/`api_catalog.search`가 새 판정을 쓰도록 변경, 애드온 `RpcAllowed`에 X03~X09 추가, **`shadow` 모드**(새 판정과 구규칙 동시 계산, 실행은 구규칙), `unindexed_allow` 로그 | `gen_api_dict.py`, `api_catalog.py`(읽기 경로만), `Rpc.lua`, `game_mcp.py`, `rpc_bridge.py`, `run_tests.py` | 일치 시험(인덱스 + 합성 이름 × 인자 10종), `shadow` 불일치가 P2 diff 보고와 일치(의도 차이 외 0건), 크기·로드 시간 측정 | 서비스·애드온을 각각 다른 에이전트가 검수 |
+| P5 | 핸드셰이크 §4.5(`HELLO dv/dh`, 슬롯 `dict`), `legacy`/`addon_old` 합집합 거부 규칙, 계약 절 추가, 운영 절차 §4.6.3(거부 목록 핫픽스 경로) | `Query.lua`/HELLO 발신부, `service.py`, `docs/11` | 구버전 애드온 가짜 HELLO 시험, 핫픽스 파일 변경이 재시작 없이 반영되는지 | 호환 시나리오 검수 |
+| P6 | L1 변환 계층: `Core/Hash.lua`(HMAC-SHA256), `A.Xform`, `ck`/`ak`, `pid` 병행 후 제거, 결과 안전망 M6, 코드 검사 시험 §4.8-f | `dev/WowfAsk/Core/*`, `State/State.lua`, `tools/wowf_ask/profiles.py` | HMAC 일치(Python), 변환별 시험, 이름 문자열이 프레임에 없는지 | 개인정보 관점 별도 검수 |
+| P7 | **`enforce` 전환**(새 판정이 실제 결정, 새 거부 약 100~120개는 사람이 한 번 승인), 구규칙 정리(`BLOCK_PREFIXES` 등은 `rules.json`으로 이관, `RpcDeny.lua`와 `api_deny_ident.json` 삭제), census 동사 §4.9(사용자가 직접 또는 사전 승인 후 실행), 정기 갱신 절차와 `--check` CI | `api_catalog.py`, `Rpc.lua`, `API_RULES.md` | 전체 시험, 골든 | 최종 검수 |
 
-**`fix/rpc-ident-leaderboard`와의 순서**: 그 수정은 P4~P7 이전의 임시 방편이므로 먼저 병합한다. P2가 같은 예외 4개를 사전 오버라이드로 옮기고 시험이 동일 결과를 확인한다. P2~P7은 `api_catalog.py`를 읽기 전용에서 단계적으로만 건드리므로(P4, P7) 충돌 범위는 R5b 예외 상수 한 곳이다.
+**`fix/rpc-ident-leaderboard`와의 순서**: 그 수정은 P2~P7 이전의 임시 방편이므로 먼저 병합한다. P2가 같은 예외 4개를 S4의 `name_except`로 옮기고 시험이 동일 결과를 확인한다. P2~P7은 `api_catalog.py`를 단계적으로만 건드리므로(P4, P7) 충돌 범위는 R5b 예외 상수 한 곳이다.
 
-**작업량 `[추정]`**: 설계 구현 에이전트 4~5개(P1, P2, P4+P5, P6, P7), 검수 에이전트 3~4개(P2 반례 검수, P4 서비스·애드온, P6 개인정보, P3 감사), LLM 호출 약 180회(P3) + 재검수·실험 약 100회, 사용자 사람 검수는 수요 우선 20~30개 단위 여러 번.
+**작업량 `[추정]`**: 구현 에이전트 4~5개(P1, P2, P4+P5, P6, P7), 검수 에이전트 3~4개(P2 반례, P4 서비스·애드온, P6 개인정보, P3 감사), LLM 호출 약 180회(P3) + 재검수·실험 약 100회, 사용자 사람 검수는 수요 우선 20~30개 단위 여러 번 + P7 승인 1회.
 
 ## 6. 리스크
 
 | 리스크 | 영향 | 대응 |
 |---|---|---|
-| 사전이 낡음(포에버 패치로 새 API) | default-deny라 새 API가 막힘 | 빌드의 `unreviewed` diff 보고, 읽기 후보 자동 큐, `not_in_dict` 거부 이름 빈도 로그 |
-| 오탐으로 모델 호출이 막혀 기능 감소 | 현재 호출 이름 기록이 없어 측정 불가 `[관찰]` | P0 로그를 먼저, `shadow` 모드에서 `사전 거부 & 구규칙 허용` 목록을 사람이 보고 승인 |
-| 식별 위험을 완전히 걸러내지 못함 | 반환 문자열이 다른 플레이어 이름일 수 있음(예: UI 위젯 텍스트, 툴팁, 자유 텍스트 필드) | 자유 텍스트 필드는 `free_text_unknown`으로 두고 L2 deny, 필요 시 `drop`. 인자는 자기 유닛만 유지. 결과 문자열 길이 상한 유지 |
-| LLM 검수가 틀림 | 위험 함수를 `allow`로 분류 | 2회 독립 + 규칙(거부 우선)이 LLM보다 앞섬 + 골든 + 표본 감사. LLM은 `deny`를 `allow`로 뒤집을 수 없고 후보만 `allow`로 올림 |
+| **기본 허용의 잔여 위험 RR1~RR5**(§4.6.1) | 신규 이름, 카탈로그 밖 함수, 분류 누락이 검수 전에 통과 | §4.6.2 M1~M6, 운영 절차 §4.6.3 |
+| 포에버 패치로 새 API | 구조 규칙만 통과해 허용 | `unindexed_allow` 로그, 빌드 변경 시 즉시 재인덱스, 위험 낱말 신규 이름 즉시 `pending` |
+| 거부 목록 오탐으로 모델 호출이 막혀 기능 감소 | 현재 호출 이름 기록이 없어 측정 불가 `[관찰]` | P0 로그를 먼저, `shadow` 모드에서 새 거부 목록을 사람이 보고 승인, `allow_exact` 예외 |
+| 식별 위험을 완전히 걸러내지 못함 | 반환 문자열이 다른 플레이어 이름일 수 있음(위젯 텍스트, 툴팁, 자유 텍스트) | `free_text_unknown` 거부(C04), 인자는 자기 유닛만(M5), 결과 안전망(M6, 자기 식별자만), 한계는 위험으로 명시 |
+| LLM 검수가 틀림 | 거부해야 할 함수를 `ok`로 판단 | 2회 독립 + 규칙(C, S)이 LLM보다 앞섬 + 골든 + 표본 감사. LLM은 규칙이 만든 거부를 풀 수 없고 규칙이 놓친 항목을 거부 목록에 **추가**하는 데만 쓴다 |
 | 위키·Ketho 데이터와 클라이언트 불일치 | 존재하지 않거나 별칭이 있는 함수 | census(§4.9)가 확정. 그 전에는 `nofunc`(애드온이 호출 전 `_G` 해석 실패)로 안전하게 처리됨(현재 동작) |
 | 해시 키 오용 | 해시 입력 원본이 약하거나 솔트 유출 시 복원 | 솔트 비유출, 모델 입력 금지, 도메인 접두, 사용자 `--rotate-salt` |
-| 이중 구현 | Lua X01~X08과 Python 불일치 | 일치 시험을 CI로 상시 실행, 산출물 해시 비교 |
-| 외부 데이터 라이선스 | 위키 CC BY-SA 4.0(robots `ai-train=no`, `ai-input` 미지정), Ketho 라이선스 불명, 미러 라이선스 | 이름 목록(사실)만 사용, 사본 비커밋, 위키 텍스트는 판정 입력에만 쓰고 커밋 파일의 `purpose`는 Blizzard 문서·서명에서만 작성(§4.8-b 선택 (a)), NOTICE 항목 추가(P1) |
+| 이중 구현 | Lua X01~X09·구조 규칙과 Python 불일치 | 일치 시험을 CI로 상시 실행(서비스 허용 & 애드온 거부 0건), 상수는 `rules.json`에서 생성 |
+| 외부 데이터 라이선스 | 위키 CC BY-SA 4.0(robots `ai-train=no`, `ai-input` 미지정), Ketho 라이선스 불명, 미러 라이선스 | 이름 목록(사실)만 사용, 사본 비커밋, 위키 텍스트는 판정 입력에만 쓰고 본문 인용 없이 근거 키워드만 기록(§4.8-b 선택 (a)), NOTICE 항목 추가(P1) |
 
 ## 7. 사용자 결정 항목
 
-1. **식별자 해시 전달 허용 여부**: 원본 식별자는 PC 밖 금지, 애드온이 솔트 HMAC으로 해싱한 구분 키(`ck`, `ak`)는 서비스 DB·프로필 키로 전달 허용 — 현재 해석은 허용. 이름 문자열은 모델에 항상 금지. 확인 요청.
-2. **default-deny 채택**: 사전에 허용으로 명시된 것만 L2 허용(§4.6 권고). 이행은 `shadow` 후 `enforce`.
-3. **사람 검수 큐 방식**: 수요 우선(애드온이 쓰는 API, 모델이 실제 요청한 API) 20~30개 단위로 보고, 수요 없는 항목은 모호하면 거부로 둔다. 전량 사람 검수는 하지 않는다(약 3600개 후보 중 큐 예상 110~290개).
-4. **LLM 검수 예산**: 구독 로그인 CLI로 약 180호출(2회 독립) + 재검수. 허용 여부.
-5. **정보원 허용 범위**: (a) Ketho `GlobalAPI.lua`(이름 목록, 라이선스 표기 없음), (b) warcraft.wiki.gg 버전 호환 표 1페이지와 함수별 페이지를 `Special:Export`로 허용 후보 약 900개 한정(약 20회, 2초 이상 간격). 위키 텍스트를 LLM 판정 입력으로 쓰는 것은 robots의 `ai-input`(미지정)에 해당하므로 **이 사용을 허용하는지**와, 허용할 때 커밋 파일 처리를 (a) 위키 문장을 커밋하지 않고 `purpose`는 Blizzard 문서·서명에서만(권고) 또는 (b) 검수 파일을 CC BY-SA 4.0 파생물로 표기하고 NOTICE 추가 중 고른다. 모델 학습에는 쓰지 않는다(`ai-train=no` 준수), (c) 클라이언트 census 동사 추가와 사용자가 한 번 로그인해 실행하는 것.
-6. **L1의 정책 금지 범위**: L1에서 `avoid`(쓰기·행동 동사 자동 금지)를 기본으로 두고 필요한 것만 오버라이드로 푸는 것이 맞는지(대안: L1은 클라이언트 제한만 막기).
+**결정됨(2026-12-05)**
+
+| # | 결정 |
+|---|---|
+| D1 | **기본 허용 + 블랙리스트**(L2). default-deny는 채택하지 않는다. 잔여 위험과 완화책은 §4.6 |
+| D2 | **솔트 HMAC 구분 키(`ck`, `ak`)의 서비스 DB·프로필 전달 허용.** 원본 식별자는 PC 밖 금지, 이름 문자열은 해시든 원본이든 모델 입력 금지 |
+| D3 | **검수 범위**: LLM 검수 약 180호출(구독 CLI, API 키 금지), Ketho `GlobalAPI.lua` 이름 목록 사용, 위키 호환 표를 판정 입력에 사용, 인게임 `_G` 열거(census) 허용. 단 census를 위한 게임 로그인·월드 진입은 사용자가 직접 하거나 사전 승인(대상·문장·범위를 말하고 승인) 후에만 |
+| D4 | **L1(애드온 내부)은 쓰기·행동 동사도 제한 없음.** 사전에 `write_verb` 태그만 남긴다 |
+| D5 | 배틀넷 = Blizzard 애드온 API 문서(생성 문서, warcraft.wiki.gg 등), Battle.net 웹 API는 범위 밖 |
+
+**남은 항목(권고대로 진행, 이견이 있을 때만 알려 주세요)**
+
+1. **위키 텍스트 처리**: (a) 위키 본문을 인용·요약해 옮기지 않고 근거 키워드만 기록, `purpose`는 Blizzard 문서·서명에서만(권고, 본 문서의 기본), (b) 검수 파일을 CC BY-SA 4.0 파생물로 표기하고 NOTICE 추가.
+2. **검수 대기 항목의 임시 처리**: LLM 불일치·식별 위험 불명 항목을 사람 검수 전까지 `pending` 임시 거부로 둔다(권고). 대안은 허용 유지.
+3. **읽기 동사 확장**: `Should*`, `Are*`, `Fetch*` 등 읽기 후보 128개는 동사 집합을 넓히지 않고 P3 검수 후 항목별 `allow_exact`로만 푼다(권고).
+4. **사람 검수 큐**: 수요 우선(애드온이 쓰는 API, 모델이 실제 요청한 API) 20~30개 단위, 수요 없는 항목은 `pending` 거부로 둔다(권고). 새 거부 약 100~120개의 `enforce` 전 일괄 승인 1회.
 
 ## 8. 확인하지 못한 것
 
@@ -406,4 +485,6 @@ L1 인덱스는 "애드온이 실제로 쓰는 API"에서 시작한다: 우리 �
 - Blizzard UI 소스 미러(`Gethe/wow-ui-source`)와 Ketho 저장소의 라이선스, 위키 이용 방식의 NOTICE 문구.
 - `HELLO` 필드 추가의 구버전 서비스 호환, 계정 폴더 이동 시 `acct_nonce` 거동, 게임 안 순수 Lua HMAC-SHA256 성능, `ApiDict.lua` 게임 안 로드 시간 `[미검증]`.
 - `gen_rpc_deny.py --check`가 CI에 연결되어 있는지.
+- 기본 허용 모델에서 RR1~RR5 잔여 위험의 실제 크기(신규 이름 발생 빈도, 구조 규칙 통과 이름 중 거부해야 할 비율)는 P2 diff 보고와 P3 검수 전에는 `[미검증]`이다. 카탈로그 안 새 거부 약 100~120개는 `[추정]`이다.
+- census 실행 시점과 방법은 사용자 로그인에 달려 있어 미실행이다(§4.9).
 - 호출 인자 필드 단위 위험(예: 숫자 인자로 다른 플레이어 정보를 얻는 `C_*` 함수)은 분류기가 인자 `role`로만 본다. 인자 값 범위에 따른 반환 차이는 검토하지 못했다.
