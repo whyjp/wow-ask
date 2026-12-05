@@ -1512,11 +1512,12 @@ def apply_wago(lock: dict, raw_dir: Path, db_path: Path, update: bool = False, f
 
 
 def apply_npc_names(db_path: Path, log=print) -> dict:
-    """배포 경로의 사이드카 적용(41절). 사이드카 문제로 build 전체가 멈추지 않게 오류를 기록하고 넘어간다
-    (apply 는 한 트랜잭션이라 실패하면 DB 는 그 단계 전 상태다)."""
+    """배포 경로의 사이드카 적용(41절). 사이드카·DB 입력 문제(WdbError, sqlite3.Error, OSError, ValueError)로는 build 전체가
+    멈추지 않게 오류를 기록하고 넘어간다. TypeError·KeyError 같은 프로그래밍 오류는 잡지 않아 트레이스백과 종료 코드 1로 드러난다
+    (apply 는 한 트랜잭션이라 어느 쪽이든 DB 는 그 단계 전 상태다)."""
     try:
         return CW.apply(db_path, None, log)
-    except (CW.WdbError, sqlite3.Error, OSError, ValueError, TypeError, KeyError) as ex:
+    except (CW.WdbError, sqlite3.Error, OSError, ValueError) as ex:
         log(f"  client-wdb: 적용 실패, 건너뜀: {type(ex).__name__}: {str(ex)[:120]}")
         return {"error": f"{type(ex).__name__}: {str(ex)[:120]}"}
 
