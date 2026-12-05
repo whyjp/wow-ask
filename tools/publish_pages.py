@@ -12,7 +12,8 @@
   4. 이메일 평문과 사용자 홈 경로(C:\\Users\\ 등)가 사이트 파일에 없다(스팸 수집·개인정보 방지).
   5. <html lang>, <title>, meta description, og:title, 파비콘 링크가 있다.
   6. 크기: 파일 하나 25MB 초과는 오류, 합계 10MB 초과는 경고.
-  7. (단계 원천이 있으면) 모든 페이지의 설치 안내 명령이 `tools/site/install_steps.json` 과 글자 하나까지 같다
+  7. (단계 원천이 있으면) 원천 `tools/site/install_steps.json` 의 형식(id 형식과 중복, state, group, ko·en 의 title·desc,
+     준비 중 단계에 cmd 없음, 깨진 JSON)이 맞고, 모든 페이지의 설치 안내 명령이 원천과 글자 하나까지 같다
      (모든 페이지에 단계 칸 `id="step-<id>"` 가 있고, 한국어 index.html 은 한국어 제목, 그 밖의 페이지는 영어 제목도 확인).
 
 배포: main 에 합쳐지면 `.github/workflows/pages.yml` 이 같은 검사를 다시 돌리고 site/ 를 GitHub Pages 로 올린다.
@@ -179,9 +180,73 @@ def check_css_text(site_dir, from_rel, css, errors):
         check_url(site_dir, from_rel, "CSS @import", m.group(2), errors)
 
 
+STEP_ID_RE = re.compile(r"^[a-z][a-z0-9-]*$")
+STEP_STATES = ("now", "soon")
+STEP_LANGS = ("ko", "en")
+
+
+def validate_install_steps(data):
+    """install_steps.json 을 읽은 값(data)을 검사해 (단계 목록, 오류 목록)을 돌려준다. 예외를 던지지 않는다.
+    단계 = {id, group, state, cmd?, ko: {title, desc}, en: {title, desc}}.
+    id 는 `^[a-z][a-z0-9-]*$` 이고 겹치지 않는다(HTML id 로 그대로 쓰인다). state 는 now 또는 soon, group 은 정수,
+    ko 와 en 모두 title 과 desc 가 있고, cmd 는 있으면 문자열이며 준비 중(soon) 단계에는 없다."""
+    errors = []
+    steps = data.get("steps") if isinstance(data, dict) else None
+    if not isinstance(steps, list):
+        return [], ["install_steps.json: 최상위에 단계 목록 `steps` 가 없다"]
+    seen = set()
+    good = []
+    for n, s in enumerate(steps, 1):
+        if not isinstance(s, dict):
+            errors.append(f"install_steps.json: {n}번째 단계가 객체가 아니다")
+            continue
+        sid = s.get("id")
+        tag = f"{n}번째 단계" + (f" [{sid}]" if isinstance(sid, str) and sid else "")
+        before = len(errors)
+        if not isinstance(sid, str) or not STEP_ID_RE.match(sid):
+            errors.append(f"install_steps.json: {tag}: id 는 영문 소문자로 시작하고 영문 소문자, 숫자, 하이픈만 쓴다: {sid!r}")
+        elif sid in seen:
+            errors.append(f"install_steps.json: {tag}: id 가 겹친다")
+        else:
+            seen.add(sid)
+        if s.get("state") not in STEP_STATES:
+            errors.append(f"install_steps.json: {tag}: state 는 now 또는 soon 이다: {s.get('state')!r}")
+        g = s.get("group")
+        if not isinstance(g, int) or isinstance(g, bool):
+            errors.append(f"install_steps.json: {tag}: group 은 정수다: {g!r}")
+        for lang in STEP_LANGS:
+            tx = s.get(lang)
+            if not isinstance(tx, dict):
+                errors.append(f"install_steps.json: {tag}: {lang} 가 없다")
+                continue
+            for key in ("title", "desc"):
+                if not isinstance(tx.get(key), str) or not tx[key].strip():
+                    errors.append(f"install_steps.json: {tag}: {lang}.{key} 가 없다")
+        if "cmd" in s:
+            if not isinstance(s["cmd"], str) or not s["cmd"].strip():
+                errors.append(f"install_steps.json: {tag}: cmd 는 비어 있지 않은 문자열이다")
+            elif s.get("state") == "soon":
+                errors.append(f"install_steps.json: {tag}: 준비 중(soon) 단계에는 cmd 를 두지 않는다")
+        if len(errors) == before:
+            good.append(s)
+    return (good if not errors else []), errors
+
+
+def read_install_steps(path):
+    """파일을 읽어 (단계 목록, 오류 목록). 파일이 없거나 JSON 이 깨져도 오류 목록으로 돌려준다."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:   # JSONDecodeError 와 UnicodeDecodeError 는 ValueError
+        return [], [f"install_steps.json 을 읽지 못했다: {type(e).__name__}: {e}"]
+    return validate_install_steps(data)
+
+
 def load_install_steps(path):
-    """tools/site/install_steps.json 의 단계 목록 [{id, group, state, cmd?, ko: {title, desc}, en: {title, desc}}, ...]."""
-    return json.loads(Path(path).read_text(encoding="utf-8"))["steps"]
+    """tools/site/install_steps.json 의 단계 목록. 잘못되었으면 오류 전체를 담은 ValueError 를 던진다(빌더가 메시지로 보여 준다)."""
+    steps, errors = read_install_steps(path)
+    if errors:
+        raise ValueError(chr(10).join(errors))
+    return steps
 
 
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
@@ -589,8 +654,9 @@ def check_site(site_dir, steps_path=None):
     if total > WARN_TOTAL_BYTES:
         warnings.append(f"합계 크기가 크다: {total} 바이트")
     if steps_path is not None and Path(steps_path).is_file() and "index.html" in page_texts:
-        steps = load_install_steps(steps_path)
-        if not steps:
+        steps, step_errors = read_install_steps(steps_path)
+        errors.extend(step_errors)
+        if not steps and not step_errors:
             errors.append("install_steps.json 에서 설치 단계를 읽지 못했다")
         for rel, raw in sorted(page_texts.items()):
             page = html.unescape(raw)

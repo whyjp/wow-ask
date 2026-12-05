@@ -262,7 +262,7 @@
  "window.23": "Meaning",
  "window.24": "대화 기억 (Conversation memory)",
  "window.25": "On",
- "window.26": "With a follow-up question, it also sends the 4 most recent turns of the earlier conversation (questions cut to 200 characters, answers to 400) and a digest of the turns before them (the first 60 characters of each question) so the context carries on. If you turn it off, every question starts fresh.",
+ "window.26": "With a follow-up question, it also sends the 4 most recent turns of the earlier conversation (questions cut to 200 characters, answers to 400), a digest of the turns before them (the first 60 characters of each question, up to 10 lines), the list of things named earlier in the conversation, and questions that were not answered, so the context carries on. If you turn it off, every question starts fresh.",
  "window.27": "대화 구분 전송 (Send conversation number)",
  "window.28": "It also sends the conversation number so the service can keep the context for each conversation separately.",
  "window.29": "게임 API 호출 허용 (Allow game API calls)",

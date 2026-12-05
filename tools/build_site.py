@@ -86,7 +86,12 @@ def sentence_breaks(text, ko):
             if m.end() == len(t) and (nxt.startswith("</") or nxt.lower().startswith("<br")):
                 return m.group(0)
             return ".<br>" + chr(10)
-        out.append(pat.sub(rp, t))
+        t = pat.sub(rp, t)
+        # 글자 덩어리가 문장 끝(다, 요 + 마침표)과 공백으로 끝나고 바로 다음이 코드(<code>)로 시작하는 새 문장이면 거기서도 줄을 바꾼다
+        # (정규식은 뒤따르는 글자를 보므로 태그가 오면 문장 끝을 못 찾는다. 라벨 끝 마침표("끄기.")는 문장으로 보지 않는다)
+        if ko and re.search(r"[다요]\.\s+$", t) and re.match(r"<code[\s>]", nxt, re.I):
+            t = re.sub(r"\s+$", "", t) + "<br>" + chr(10)
+        out.append(t)
     return "".join(out)
 
 
@@ -153,7 +158,7 @@ def install_html(lang, tab, steps):
         who = tr(tab, f"inst.g{gn}.t")
         items = []
         for s in group:
-            i = s["id"]
+            i = html.escape(s["id"])   # id 는 형식 검사를 거치지만 속성에 들어가므로 한 번 더 이스케이프한다
             title, desc = s[lang]["title"], s[lang]["desc"]
             soon = s["state"] == "soon"
             badge = f'<span class="badge b-wip">{tr(tab, "inst.soon")}</span>' if soon else f'<span class="badge b-ok">{tr(tab, "inst.now")}</span>'
@@ -222,7 +227,11 @@ def main(argv=None):
     if waiting and not args.check:
         print(f"이미지 대기 {len(waiting)}개(파일이 생기면 다시 만들 때 나타난다): " + ", ".join(waiting))
     for lang, rel in (("ko", "index.html"), ("en", "en/index.html")):
-        text, _ = render(lang, i18n)
+        try:
+            text, _ = render(lang, i18n)
+        except ValueError as e:   # 설치 단계 원천(install_steps.json)이 잘못된 경우: traceback 대신 오류 목록
+            print(f"오류: {e}")
+            return 1
         path = SITE / rel
         if args.check:
             now = path.read_text(encoding="utf-8") if path.is_file() else ""
