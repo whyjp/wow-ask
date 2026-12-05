@@ -4388,7 +4388,7 @@ class LocalServer:
                                                   "포에버 클라이언트 확인 전(community).")
             res["unavailable_count"] = sum(1 for it in items if it["gate"].get("available") is False
                                            and it["gate"].get("reason") == "prereq")
-        res["ranking"] = ("선행 퀘스트가 끝나지 않아 받을 수 없는 퀘스트(available=false)는 맨 뒤. 정렬: 플레이어 level 이 있으면 ±3 이내 우선, 그 안에서 체인 시작점(후속 있음) > 긴 체인 > 레벨 근접 > "
+        res["ranking"] = ("선행 퀘스트가 끝나지 않아 받을 수 없는 퀘스트(available=false)는 맨 뒤. 정렬: 플레이어 level 이 있으면 ±3 이내 우선, 그 안에서 연퀘 시작점(chain_start, 후속 있음) > 긴 연퀘(chain_length) > 레벨 근접 > "
                           "시작 NPC 위치가 있는 것 > ID. QuestSort(음수 zone) 퀘스트는 제외.")
         if any(b in DELTA_ORIGINS for b in by_origin):
             res["status_note"] = DELTA_NOTE
@@ -4613,7 +4613,7 @@ class LocalServer:
         res["not_counted"] = {"below_band": {"count": below_n, "xp_if_done": below_xp}, "above_band": {"count": above_n},
                               **{k: v for k, v in excl.items() if v}}
         if pp is None:
-            res["progress_note"] = ("플레이어 완료 퀘스트 정보가 없어 이미 끝낸 퀘스트도 셌고(합계가 크게 잡힐 수 있다), 선행이 다른 지역에 있는 체인은 못 셌다. "
+            res["progress_note"] = ("플레이어 완료 퀘스트 정보가 없어 이미 끝낸 퀘스트도 셌고(합계가 크게 잡힐 수 있다), 선행이 다른 지역에 있는 연퀘는 못 셌다. "
                                     "진행 중 퀘스트도 모른다.")
         elif not pp["have_done_list"]:
             res["progress_note"] = "완료 목록이 아직 수집되지 않아 이미 끝낸 퀘스트가 섞였을 수 있다."
@@ -5401,7 +5401,7 @@ class LocalServer:
                "next_steps": [brief(s) if req(s) else dict(brief(s), optional=True) for s in rest][:3],
                "completed_in_order": [dict(brief(s), basis="implied" if s.get("implied_done") else s["progress_basis"])
                                       for s in steps if settled(s)],
-               "progress_basis_note": "완료 목록에는 시각이 없어 체인 순서대로 정렬했다. quest_id 가 없는 단계는 로그 제목으로만 "
+               "progress_basis_note": "완료 목록에는 시각이 없어 연퀘 순서대로 정렬했다. quest_id 가 없는 단계는 로그 제목으로만 "
                                       "찾고, 뒤 단계가 진행·완료됐으면 implied_done(지난 것으로 추정)으로 표시한다."}
         if cur is None:
             out["chain_complete"] = True
@@ -5552,10 +5552,10 @@ class LocalServer:
         zone = {k: v for k, v in {"id": a["id"], "name_ko": a.get("name_ko"), "name_en": a.get("name_en")}.items() if v is not None}
         res = {"source": "zone_chains", "db": self.db.source(), **self._faction_info(), "query": name, "zone": zone,
                "count": len(chains), "candidates_total": len(cands), "chains": chains,
-               "note": "큐레이션 체인이 아니라 DB 의 선행·후속 퀘스트 관계로 구성한 추정이다(지역 안에서 이어진 퀘스트 "
-                       f"{self.ZC_MIN}개 이상, 보상 아이템이 연결된 체인 우선). 퀘스트별 상세는 local_quest(id), 지역 전체는 local_zone_quests."}
+               "note": "큐레이션 연퀘가 아니라 DB 의 선행·후속 퀘스트 관계로 구성한 추정이다(지역 안에서 이어진 퀘스트 "
+                       f"{self.ZC_MIN}개 이상, 보상 아이템이 연결된 연퀘 우선). 퀘스트별 상세는 local_quest(id), 지역 전체는 local_zone_quests."}
         if not chains:
-            res["note"] = (f"이 지역에서 선행 관계로 이어진 퀘스트 {self.ZC_MIN}개 이상 체인을 찾지 못했다(0건은 정상 결과). "
+            res["note"] = (f"이 지역에서 선행 관계로 이어진 퀘스트 {self.ZC_MIN}개 이상 연퀘를 찾지 못했다(0건은 정상 결과). "
                            "지역 퀘스트 전체는 local_zone_quests 로 본다.")
         return res
 
@@ -5567,7 +5567,7 @@ class LocalServer:
 
     def local_chain(self, args) -> str:
         if not self.db.q("SELECT 1 FROM sqlite_master WHERE type='table' AND name='chain_steps'"):
-            raise ToolError("로컬 DB 에 큐레이션 체인 표가 없습니다(tools/wowf_db/curated.py apply). wiki_search 를 쓰세요.")
+            raise ToolError("로컬 DB 에 큐레이션 연퀘 표가 없습니다(tools/wowf_db/curated.py apply). wiki_search 를 쓰세요.")
         name = args.get("name")
         if name is not None and (not isinstance(name, str) or len(name) > MAX_QUERY):
             raise ToolError(f"name 은 {MAX_QUERY}자 이하 문자열입니다.")
@@ -5594,7 +5594,7 @@ class LocalServer:
             zc = self._zone_chains(name)
             if zc is not None:
                 return fit(zc)
-            raise ToolError("그 이름의 큐레이션 체인이 없습니다. wiki_search 나 local_quest 를 쓰세요.")
+            raise ToolError("그 이름의 큐레이션 연퀘가 없습니다. wiki_search 나 local_quest 를 쓰세요.")
         cid = hit[0]["id"]
         c = self.db.q("SELECT * FROM chains WHERE id=?", (cid,))[0]
         sources = json.loads(c["sources_json"] or "{}")
@@ -6059,7 +6059,7 @@ class LocalServer:
         steps = self._chain_steps(cid, fac, srcs)
         prog = self._chain_progress(steps, self._player_progress())
         return {"source": CHAIN_SOURCE, "chain_id": cid, "name_ko": c[0]["name_ko"] if c else None, "faction": fac,
-                "use": f"단계 순서와 유의점은 위키 체인을 따른다(local_chain name={cid} 와 같은 자료).",
+                "use": f"단계 순서와 유의점은 위키 연퀘를 따른다(local_chain name={cid} 와 같은 자료).",
                 **prog, "steps": steps}
 
     def _series_size(self, qid: int) -> dict:

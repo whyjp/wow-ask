@@ -405,7 +405,7 @@ class Synthetic(unittest.TestCase):
         self.assertEqual((c["chain_id"], c["source"], c["faction"]), ("test-chain", "wiki(curated)", "Alliance"))
         self.assertEqual([s["quest_id"] for s in c["steps"]], [1001, 1002, 1003, 1004])
         self.assertEqual(c["steps"][0]["notes"], "사람이 쓴 유의점")
-        self.assertIn("위키 체인을 따른다", c["use"])
+        self.assertIn("위키 연퀘를 따른다", c["use"])
         self.assertEqual(self.ids(d), [1001, 1002, 1003, 1004])         # 자동 도출 단계(DB 좌표)도 함께
         self.assertNotIn("curated", self.s(2004, db=self.cur))           # 위키 체인이 덮지 않는 시리즈는 그대로
 
