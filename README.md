@@ -16,11 +16,8 @@
 내 PC에서 도는 개인용 로컬 앱입니다.  
 외부에 서버를 열지 않고, API 키 없이 Claude 구독 로그인만 씁니다.
 
-![와스크 답변 화면: 27레벨 마법사가 퀘스트 목표까지 가는 방법을 물은 답](docs/img/answer-route.png)
-
-*실제 게임 화면입니다.  
-27레벨 마법사가 퀘스트 목표까지 가는 방법을 물었습니다.  
-퀘스트와 장소 이름은 링크이고, 말풍선 아래에 신뢰도, 출처, 걸린 시간, 질의 ID가 붙습니다.*
+퀘스트 목표까지 가는 방법을 물으면 퀘스트와 장소 이름이 링크로 나옵니다.  
+말풍선 아래에는 신뢰도, 출처, 걸린 시간, 질의 ID가 붙습니다.
 
 ## 특징
 
@@ -193,7 +190,7 @@ powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1
 | 지시어 해소 | "거기", "그 퀘스트" 같은 후속 질문에서 앞 대화에 나온 대상을 후보로 찾아 줍니다 | 구현됨 |
 | 플레이어 상태와 메모 | 게임이 보낸 상태 22개 항목과, 에이전트가 `remember`로 남기고 `player_notes` 도구로 읽는 메모(최대 50개, 200자).<br>작은 상주 블록과 필요할 때 도구 조회라는 구도를 참고했습니다 [4] | 구현됨 |
 | 메모리 유형 구분 | 이번 질문의 프롬프트, 대화 이력, 사용자 메모, 게임 상태, 지식(위키·DB)으로 나누는 틀 [1][2][3] | 설계 기준 |
-| 전체 메모리 노트의 유효 구간 | 노트에 `valid_from`, `valid_to`를 두고, 게임 상태와 어긋나면 지우지 않고 무효로 닫습니다 [7][11] | 설계됨, 구현 전 |
+| 전체 메모리 노트의 유효 구간 | 노트에 `valid_from`, `valid_to`를 두고, 게임 상태와 어긋나면 무효로 닫고 기록은 남깁니다 [7][11] | 설계됨, 구현 전 |
 | 노트 선택과 수명 | 최신성, 중요도, 관련성 점수로 프롬프트에 넣을 노트를 고르고, 쓰일 때마다 수명을 연장합니다 [5][6] | 설계됨, 구현 전 |
 | 기억 쓰기 검사 | 웹을 읽은 같은 실행에서 나온 `remember`는 격리하고, 지시문 꼴 문장은 버립니다 [14] | 설계됨, 구현 전 |
 | 평가 계획 | 후속 질문, 스레드 격리, 낡은 사실 처리, 주입 시험을 나눈 평가 범주 [9][10][11] | 설계됨, 구현 전 |
@@ -255,7 +252,7 @@ powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1
 
 | 시점 | 어디로 | 무엇이 나가나요 |
 |---|---|---|
-| 질문마다 | Anthropic(내 PC의 `claude -p`, 구독 로그인) | 질문, 답에 필요한 자료(종족, 진영, 직업, 레벨, 지역과 좌표, 진행 중 퀘스트, 장비 아이템 ID 등 캐릭터 상태 일부), 에이전트가 도구로 조회한 결과(저장된 상태의 가방, 소지금, 화폐, 평판 등 포함), 후속 질문이면 이전 4턴 요약 |
+| 질문마다 | Anthropic(내 PC의 `claude -p`, 구독 로그인) | 질문, 답에 필요한 자료(종족, 진영, 직업, 레벨, 지역과 좌표, 진행 중 퀘스트, 장비 아이템 ID 등 캐릭터 상태 일부), 에이전트가 도구로 조회한 결과(저장된 상태의 가방, 소지금, 화폐, 평판 등 포함), 후속 질문이면 이전 4턴(잘라낸 원문) |
 | 질문마다 | 웹 검색과 열람(모델이 필요하다고 판단할 때) | 모델이 만든 검색어와 열람할 주소 |
 | 필요할 때만 | `azeroth.wiki`(wowdb 조회), `wowf.io`(질문별 소량 조회) | 서비스는 로컬 DB에 없는 엔티티 이름을 조회합니다.<br>모델이 도구로 조회할 때는 모델이 정한 인자가 그대로 나갑니다.<br>`wowf.io` 조회는 빠른 답과 로컬 우선 모드에서는 호출하지 않습니다 |
 | 대시보드를 볼 때 | `wago.tools`, `azeroth.wiki` | 아이콘 경로(파일 ID) 요청.<br>받은 이미지는 이 PC에 캐시합니다 |
@@ -267,7 +264,7 @@ powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1
 목록 방식이라 새로 발견되는 식별 API가 통과할 수 있습니다 `[미검증]`.  
 다만 가방(아이템 번호와 개수), 소지금, 화폐(수량)는 저장된 상태 22개 항목에 들어 있고 기본으로 켜져 있습니다.  
 설정 > 기억 탭에서 끌 수 있고, 켜 두면 에이전트가 필요할 때 읽어 Anthropic으로 전달될 수 있습니다.  
-캐릭터는 이름 대신 의미 없는 번호(해시)로만 구분합니다.  
+캐릭터는 의미 없는 번호(해시)로만 구분합니다.  
 게임에서 서비스로 보내는 질문 정보는 창의 전송 미리보기에 보입니다.  
 에이전트가 필요할 때 읽는 저장된 상태(가방, 소지금, 화폐, 평판 등, 설정 > 기억에서 끌 수 있음)는 미리보기에 내용이 나오지 않습니다.
 
@@ -333,7 +330,7 @@ LLM 위키(`wiki/`)는 공략 글의 사실만 자기 표현으로 요약하고 
 [wow-ai](https://github.com/chelinho139/wow-ai)(chelinho139, MIT)는 WoW Forever 안에서 로컬 코딩 에이전트와 대화하는 프로젝트입니다.  
 와스크는 그 설계를 읽고, 응답 전달용 LoD 슬롯 방식을 참고했습니다.  
 코드는 복사하지 않았습니다.  
-질문을 내보내는 방식은 화면 캡처 대신 로그 읽기를 씁니다.  
+질문을 내보내는 방식은 클라이언트 로그 읽기입니다.  
 자세한 정독과 비교표는 [`docs/07`](docs/07-lua-external-ipc-research.md)에 있습니다.
 
 **면책.**  
@@ -357,11 +354,11 @@ World of Warcraft와 관련 이름은 Blizzard Entertainment, Inc.의 상표입�
    쓰인 곳: 작은 상주 블록과 필요할 때 도구로 꺼내는 구도(메모 `player_notes`).
 5. Park, O'Brien, Cai, Morris, Liang, Bernstein. *Generative Agents: Interactive Simulacra of Human Behavior.* 2023. [arXiv:2304.03442](https://arxiv.org/abs/2304.03442)  
    쓰인 곳: 노트 선택 점수식(최신성, 중요도, 관련성).  
-   중요도는 모델 점수 대신 종류별 고정값을 씁니다(설계).
+   중요도는 종류별 고정값을 씁니다(설계).
 6. Zhong 외. *MemoryBank: Enhancing Large Language Models with Long-Term Memory.* 2023. [arXiv:2305.10250](https://arxiv.org/abs/2305.10250)  
    쓰인 곳: 노트가 쓰일 때마다 수명을 연장하는 규칙(설계).
 7. Rasmussen, Paliychuk, Beauvais, Ryan, Chalef. *Zep: A Temporal Knowledge Graph Architecture for Agent Memory.* 2025. [arXiv:2501.13956](https://arxiv.org/abs/2501.13956)  
-   쓰인 곳: 사실 시간(`valid_from`, `valid_to`)과 기록 시간(`t`, `closed_t`)의 4필드, 그리고 "삭제 대신 무효화" 원칙(설계).
+   쓰인 곳: 사실 시간(`valid_from`, `valid_to`)과 기록 시간(`t`, `closed_t`)의 4필드, 그리고 무효로 닫고 기록은 남기는 원칙(설계).
 8. Lee, Chen, Furuta, Canny, Fischer. *A Human-Inspired Reading Agent with Gist Memory of Very Long Contexts (ReadAgent).* ICML 2024. [arXiv:2402.09727](https://arxiv.org/abs/2402.09727)  
    쓰인 곳: 요지와 원문을 함께 두는 구도.  
    밀려난 턴은 한 줄 요지로 남기고 사실은 원문에서 확인합니다.
@@ -370,7 +367,7 @@ World of Warcraft와 관련 이름은 Blizzard Entertainment, Inc.의 상표입�
 10. Wu 외. *LongMemEval: Benchmarking Chat Assistants on Long-Term Interactive Memory.* ICLR 2025. [arXiv:2410.10813](https://arxiv.org/abs/2410.10813)  
     쓰인 곳: 평가 범주와 지표(정보 추출, 다중 세션 추론, 시간 추론, 지식 갱신, 기권)를 와스크 상황으로 옮김(설계).
 11. Hu, Wang, McAuley. *Evaluating Memory in LLM Agents via Incremental Multi-Turn Interactions (MemoryAgentBench).* ICLR 2026. [arXiv:2507.05257](https://arxiv.org/abs/2507.05257)  
-    쓰인 곳: 낡은 사실 버리기(선택적 망각)가 약점이라는 근거로, 무효화를 모델 판단이 아닌 게임 상태 대조 규칙으로 처리(설계).
+    쓰인 곳: 낡은 사실 버리기(선택적 망각)가 약점이라는 근거로, 무효화는 게임 상태 대조 규칙으로 처리합니다(설계).
 12. Pakhomov, Nijkamp, Xiong. *Convomem Benchmark: Why Your First 150 Conversations Don't Need RAG.* 2025. [arXiv:2511.10523](https://arxiv.org/abs/2511.10523)  
     쓰인 곳: 대화 수가 적을 때는 전체 원문을 넣는 쪽이 낫다는 근거.  
     스레드 메모리가 최근 턴 원문을 그대로 넣는 결정의 바탕입니다.

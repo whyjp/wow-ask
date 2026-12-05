@@ -16,11 +16,8 @@ It reads your class, level, location and active quests, and answers questions su
 It is a personal local app that runs on your PC.  
 It opens no server to the outside and needs no API key, only a Claude subscription login.
 
-![Wask answer window: a level 27 mage asks how to reach a quest objective](docs/img/answer-route.png)
-
-*A real in-game screenshot.  
-A level 27 mage asked how to reach a quest objective.  
-Quest and place names are links, and a line under the bubble shows confidence, sources, elapsed time and the query ID.*
+When you ask how to reach a quest objective, quest and place names come back as links.  
+A line under the bubble shows confidence, sources, elapsed time and the query ID.
 
 ## Features at a glance
 
@@ -191,7 +188,7 @@ The papers were used as design references, and their ideas were applied in reduc
 | Reference resolution | For follow-ups such as "there" or "that quest", it finds candidate entities from the earlier conversation | Implemented |
 | Player state and notes | 22 state items sent by the game, and notes the agent leaves with `remember` and reads with the `player_notes` tool (up to 50, 200 characters each).<br>The pattern of a small resident block plus tool lookup on demand was used as a reference [4] | Implemented |
 | Memory types | A framework that separates the prompt for this question, conversation history, user notes, game state and knowledge (wiki, DB) [1][2][3] | Design basis |
-| Validity intervals for long-term notes | Notes carry `valid_from` and `valid_to`, and when game state disagrees they are closed as invalid instead of being deleted [7][11] | Designed, not yet implemented |
+| Validity intervals for long-term notes | Notes carry `valid_from` and `valid_to`, and when game state disagrees they are closed as invalid and the record is kept [7][11] | Designed, not yet implemented |
 | Note selection and lifetime | Notes for the prompt are chosen by recency, importance and relevance, and a note's lifetime is extended each time it is used [5][6] | Designed, not yet implemented |
 | Write checks for memory | A `remember` call made in a run that read the web is quarantined, and instruction-like sentences are dropped [14] | Designed, not yet implemented |
 | Evaluation plan | Evaluation categories covering follow-ups, thread isolation, stale facts and injection tests [9][10][11] | Designed, not yet implemented |
@@ -253,7 +250,7 @@ The [diagram](#how-it-works) groups them by time into three (per question, when 
 
 | When | Where | What is sent |
 |---|---|---|
-| Every question | Anthropic (`claude -p` on your PC, subscription login) | The question, material needed for the answer (part of the character state: race, faction, class, level, location and coordinates, active quests, equipped item IDs), results the agent looked up with tools (including stored state such as bags, money, currencies and reputation), and for a follow-up a summary of the previous 4 turns |
+| Every question | Anthropic (`claude -p` on your PC, subscription login) | The question, material needed for the answer (part of the character state: race, faction, class, level, location and coordinates, active quests, equipped item IDs), results the agent looked up with tools (including stored state such as bags, money, currencies and reputation), and for a follow-up the previous 4 turns (truncated original text) |
 | Every question | Web search and page reads (when the model decides it needs them) | Search terms the model wrote and addresses of pages to read |
 | Only when needed | `azeroth.wiki` (wowdb lookups), `wowf.io` (small per-question lookups) | The service looks up entity names that are not in the local DB.<br>When the model looks something up with a tool, the arguments the model chose are sent as they are.<br>`wowf.io` lookups are not made in quick answers or local-first mode |
 | When you view the dashboard | `wago.tools`, `azeroth.wiki` | Icon path (file ID) requests.<br>Downloaded images are cached on your PC |
@@ -333,7 +330,7 @@ The LLM wiki (`wiki/`) summarizes only the facts of guide articles in its own wo
 [wow-ai](https://github.com/chelinho139/wow-ai) (by chelinho139, MIT) is a project that talks to a local coding agent inside WoW Forever.  
 Wask read that design and took the load-on-demand slot approach for returning answers as a reference.  
 No code was copied.  
-For sending questions out, Wask reads the client log instead of capturing the screen.  
+For sending questions out, Wask reads the client log.  
 The detailed reading and a comparison table are in [`docs/07`](docs/07-lua-external-ipc-research.md) (Korean).
 
 **Disclaimer.**  
@@ -355,20 +352,22 @@ Benchmark figures are not quoted because they are self-reported and disputed.
 4. Packer et al. *MemGPT: Towards LLMs as Operating Systems.* 2023. [arXiv:2310.08560](https://arxiv.org/abs/2310.08560)  
    Used for: the pattern of a small resident block plus tool lookup on demand (notes via `player_notes`).
 5. Park, O'Brien, Cai, Morris, Liang, Bernstein. *Generative Agents: Interactive Simulacra of Human Behavior.* 2023. [arXiv:2304.03442](https://arxiv.org/abs/2304.03442)  
-   Used for: the note selection score (recency, importance, relevance), with importance replaced by fixed values per note kind instead of a model score (designed).
+   Used for: the note selection score (recency, importance, relevance).  
+   Importance uses fixed values per note kind (designed).
 6. Zhong et al. *MemoryBank: Enhancing Large Language Models with Long-Term Memory.* 2023. [arXiv:2305.10250](https://arxiv.org/abs/2305.10250)  
    Used for: the rule that a note's lifetime is extended each time it is used (designed).
 7. Rasmussen, Paliychuk, Beauvais, Ryan, Chalef. *Zep: A Temporal Knowledge Graph Architecture for Agent Memory.* 2025. [arXiv:2501.13956](https://arxiv.org/abs/2501.13956)  
-   Used for: four time fields (fact time `valid_from`, `valid_to`; record time `t`, `closed_t`) and the "invalidate instead of delete" principle (designed).
+   Used for: four time fields (fact time `valid_from`, `valid_to`; record time `t`, `closed_t`) and the principle of closing a note as invalid and keeping the record (designed).
 8. Lee, Chen, Furuta, Canny, Fischer. *A Human-Inspired Reading Agent with Gist Memory of Very Long Contexts (ReadAgent).* ICML 2024. [arXiv:2402.09727](https://arxiv.org/abs/2402.09727)  
-   Used for: keeping a gist alongside the original text. Turns pushed out of the window leave a one-line gist.  
+   Used for: keeping a gist alongside the original text.  
+   Turns pushed out of the window leave a one-line gist.  
    Facts are checked against the original.
 9. Maharana et al. *Evaluating Very Long-Term Conversational Memory of LLM Agents (LoCoMo).* ACL 2024. [arXiv:2402.17753](https://arxiv.org/abs/2402.17753)  
    Used for: the classification of evaluation question types (designed).
 10. Wu et al. *LongMemEval: Benchmarking Chat Assistants on Long-Term Interactive Memory.* ICLR 2025. [arXiv:2410.10813](https://arxiv.org/abs/2410.10813)  
     Used for: evaluation categories and metrics (information extraction, multi-session reasoning, temporal reasoning, knowledge update, abstention), adapted to Wask's situation (designed).
 11. Hu, Wang, McAuley. *Evaluating Memory in LLM Agents via Incremental Multi-Turn Interactions (MemoryAgentBench).* ICLR 2026. [arXiv:2507.05257](https://arxiv.org/abs/2507.05257)  
-    Used for: the finding that discarding stale facts (selective forgetting) is a weak point, so invalidation is handled by comparison with game state rather than model judgment (designed).
+    Used for: the finding that discarding stale facts (selective forgetting) is a weak point, so invalidation is handled by comparison with game state (designed).
 12. Pakhomov, Nijkamp, Xiong. *Convomem Benchmark: Why Your First 150 Conversations Don't Need RAG.* 2025. [arXiv:2511.10523](https://arxiv.org/abs/2511.10523)  
     Used for: the finding that putting the whole original text in is better when conversations are few; the decision that thread memory inserts recent turns verbatim.
 13. An. *Fidelity Before Structure: Verbatim Chunks Beat Lossy Artifact Extraction in Long-Conversation LLM Memory.* 2025. [arXiv:2601.00821](https://arxiv.org/abs/2601.00821)  
