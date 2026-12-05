@@ -10,6 +10,9 @@ SavedVariables/
 # 이미지는 docs/img 만 커밋(개인 캡처 방지)
 *.png
 !docs/img/*.png
+# 랜딩 페이지(site/)의 사용 가이드 이미지: 커밋 전에 캐릭터명, 길드, 계정·서버 식별자, 파일 경로의 사용자 이름이 없음을 눈으로 확인한 것만 둔다
+!site/img/*.png
+!site/img/user/*.png
 
 # 로컬 실행 데이터 전체(data/): 백엔드 런타임 데이터(캐시, 비용, 이름 사전, 플레이어 프로필, 이력, 아이콘),
 # 로컬 DB(QuestieDB 원본 캐시, SQLite), 스캐너 스냅숏(addons.json). 개인 정보가 들어갈 수 있고 재생성 가능하다.

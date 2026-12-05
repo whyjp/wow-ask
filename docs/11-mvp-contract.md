@@ -1547,8 +1547,9 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 
 ### 41.2 정보 탭 (`UI/InfoTab.lua`, 값 `Core/Info.lua`)
 
+- 데이터 안내 카드(보안 고지): 정보 탭 맨 아래에 읽기 전용 글 카드로 `A.PRIVACY_NOTE` 를 보여 준다. 문구: "와스크는 개발자 서버를 운영하지 않으며 개발자나 제3의 서버로 데이터를 보내지 않습니다(텔레메트리, 분석, 계정 없음). 질문을 처리하려고 내 PC의 Claude(구독 로그인)가 질문과 캐릭터 정보 일부를 Anthropic으로 보내고, 웹 조회 때 검색어가 외부로 나갑니다. 캐릭터 이력과 기억은 내 PC에만 저장됩니다. 자세한 내용은 저장소의 docs/privacy.md 에 있습니다." 근거와 전체 표는 [privacy](privacy.md). 카드는 외부 전송을 숨기지 않아야 하므로 Anthropic 전달과 웹 검색어를 반드시 포함하고, 시험(`sc_info_guide`)이 이를 확인한다.
 - 줄: 이름(와스크 (Wow Ask, Wask)), 버전(`A.VERSION`, TOC `## Version` 과 같은 값. 버전 상수는 `Core/Core.lua` 에 있다), 개발자 이메일, GitHub 저장소, CurseForge. 값은 `A.INFO`(`name`, `developer`, `repoUrl`, `curseUrl`) 한곳이다.
-- 이메일과 주소는 읽기 전용 복사용 입력칸(`K.lockEdit`/`K.setLocked`, 라이선스 탭의 출처 칸과 같은 부품을 `UI/Kit.lua` 로 옮겨 공용화)에 넣고, 눌러서 Ctrl+C 로 복사한다(게임 안에서는 링크를 열 수 없다). `repoUrl`, `curseUrl` 이 `http` 로 시작하는 문자열일 때만 입력칸으로, 아니면 `준비 중` 글자로 보인다. 저장소 공개 주소와 CurseForge 경로는 아직 정해지지 않아 비어 있다(지어내지 않았다). 주소가 정해지면 `Core/Info.lua` 의 해당 한 줄만 바꾼다.
+- 이메일과 주소는 읽기 전용 복사용 입력칸(`K.lockEdit`/`K.setLocked`, 라이선스 탭의 출처 칸과 같은 부품을 `UI/Kit.lua` 로 옮겨 공용화)에 넣고, 눌러서 Ctrl+C 로 복사한다(게임 안에서는 링크를 열 수 없다). `repoUrl`, `curseUrl` 이 `http` 로 시작하는 문자열일 때만 입력칸으로, 아니면 글자로 보인다(저장소는 `준비 중`, CurseForge 는 `아직 없음`). 저장소 주소는 `https://github.com/whyjp/wow-ask` 이고 CurseForge 경로는 아직 없어 `curseUrl` 이 비어 있다(지어내지 않았다). 주소가 바뀌면 `Core/Info.lua` 의 해당 한 줄만 바꾼다.
 - 개발자 이메일 `whyj.park@gmail.com` 은 사용자가 정보 탭에 표시하라고 직접 지시한 공개 연락처다. 코드(`Core/Info.lua`)와 이 문서 밖(시험 픽스처 등)에는 두지 않는다.
 
 ### 41.3 설치 탭 (`UI/GuideTab.lua`, 안내 `Core/Info.lua` 의 `A.GUIDE_STEPS`)
@@ -1566,7 +1567,7 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 | 3-0. Python 3.10 이상 설치 | 지금 가능 | 설치 페이지 `https://www.python.org/downloads/` (Python 공식 문서의 winget 명령은 Python 본체가 아니라 설치 관리자를 설치하므로 명령으로 쓰지 않았다) | `pyproject.toml` `requires-python = ">=3.10"`, README(3.13에서 확인), docs.python.org/3/using/windows.html |
 | 3-0. GitHub CLI(gh) 설치 | 지금 가능 | `winget install --id GitHub.cli --source winget` | gh 공식 문서 `docs/install_windows.md`(WinGet) |
 | 3-0. gh 로그인 | 지금 가능 | `gh auth login` | gh 공식 매뉴얼(cli.github.com/manual/gh_auth_login) |
-| 저장소 받기 | 준비 중 | 없음(공개 URL 미정) | 저장소에 git remote 가 없다 |
+| 3-0. 저장소 받기 | 지금 가능 | `git clone https://github.com/whyjp/wow-ask.git` (git 이 없으면 git-scm.com 에서 설치한다고 카드에 적는다) | 저장소 주소는 사용자 지시(2026-12-05). `[미검증: 공개 전]` 저장소가 아직 비공개이면 인증 없이는 클론이 실패한다. 공개 전환 뒤 확인한다 |
 | 3-1~3-3, 4. 슬롯, DB, 애드온 연결, 서비스 실행 | 지금 가능 | README.md 의 설치와 실행 명령 그대로. 연결 카드에 `-GameRoot <경로>`(게임 폴더가 기본이 아닐 때) 안내 | `README.md`, `tools/wowf_ask/install.ps1`(AddOns 연결 258개 = 애드온 1 + 데이터 1 + 슬롯 256) |
 | 제거 1. 연결 끊기 | 지금 가능 | `powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1` (`-GameRoot` 인자, 게임 종료 필수, `cmd /c rmdir` 로 연결만 제거하고 저장소 원본은 지우지 않음, repo 밖을 가리키는 연결은 건너뜀) | `tools/wowf_ask/uninstall.ps1` 를 읽어 확인 |
 | 제거 2. 폴더와 DB 파일 지우기 | 지금 가능 | 명령 없음(설치 탭의 설치 경로 폴더, DB 경로 파일을 지운다. 연결을 먼저 끊는다) | 설치 경로 칸 안내 |
@@ -1574,7 +1575,7 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 | wask 명령으로 실행 | 준비 중 | 없음(`wask` 는 가칭) | `docs/33` R4 설치 명령, R6 FE 창 |
 | 바탕화면 바로가기(권장) | 준비 중 | 없음 | 바로가기 설치까지 `wask install` 이 맡을 예정(`docs/33` R4) |
 
-  저장소를 받는 `git clone` 명령은 쓰지 않았다(공개 URL 이 아직 없다). 준비 중 칸은 명령 입력칸이 없고 태그 `준비 중` 으로 구분한다(색만으로 구분하지 않는다).
+  준비 중 칸(`uv tool install`, `wask`, 바탕화면 바로가기)은 명령 입력칸이 없고 태그 `준비 중` 으로 구분한다(색만으로 구분하지 않는다). 설치 단계는 17칸 중 지금 가능 14칸, 준비 중 3칸이다. 같은 단계와 명령이 랜딩 페이지(`site/index.html`)에도 있고 `tools/publish_pages.py` 가 두 곳의 명령이 같은지 검사한다.
 - 새 TOC 파일(`Core\Info.lua`, `UI\InfoTab.lua`, `UI\GuideTab.lua`)이므로 `/reload` 로는 로드되지 않고 클라이언트를 완전히 다시 시작해야 한다.
 - 연결 함수 규칙(라이선스 탭과 같다): 설정 창은 `U.buildInfoTab(parent)`, `U.buildGuideTab(parent)` 를 전용 상자에서 `pcall` 로 부르고, 함수가 없거나 오류면 상자를 숨기고(오류는 `A.ReportError` 로 보고) 안내 한 줄(높이 120)만 보인다. 설정 창 전체는 만들어진다.
 

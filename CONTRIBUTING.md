@@ -37,3 +37,21 @@ PR 전에 세 가지를 모두 돌린다. 게임, 네트워크, `claude`를 부�
 ## PR
 
 [PR 템플릿](.github/PULL_REQUEST_TEMPLATE.md)의 개인정보 체크리스트를 채운다. 기여한 코드는 이 저장소의 라이선스(GPL-3.0)로 배포되는 데 동의한 것으로 본다.
+
+## 랜딩 페이지 배포
+
+랜딩 페이지는 `site/`(한국어 `index.html`, 영문 `en/index.html`, 자산 `assets/`)에 있는 외부 의존이 없는 정적 파일이다. GitHub Pages 프로젝트 페이지(`https://whyjp.github.io/wow-ask/`)로 `gh-pages` 브랜치에서 서빙하며, 하위 경로 배포이므로 모든 자산은 상대 경로여야 한다. 설치 단계와 명령은 애드온 설치 탭(`dev/WowfAsk/Core/Info.lua` 의 `GUIDE_STEPS`)과 같아야 하고, 설치 단계를 고치면 `Info.lua` 와 `site/` 두 곳을 함께 고친다.
+
+```
+python -X utf8 tools/publish_pages.py          # 검사(상대 경로, 외부 로드 금지, 이메일 평문 금지, 명령 일치, 크기)와 배포 명령 출력
+python -X utf8 -m unittest tools.test_publish_pages
+```
+
+검사를 통과하면 병합한 `main` 의 저장소 루트에서 출력된 두 줄을 실행한다.
+
+```
+git subtree split --prefix=site --branch=gh-pages
+git push origin gh-pages:gh-pages
+```
+
+처음 한 번은 저장소 Settings > Pages 에서 Source 를 `Deploy from a branch`, 브랜치 `gh-pages`, 폴더 `/ (root)` 로 정한다. Actions 워크플로 파일은 쓰지 않는다. 이메일은 페이지 원문에 평문으로 두지 않고 스크립트로 조립한다(스팸 수집 방지). 로컬 확인은 `site/` 를 `<임시>/wow-ask/` 로 복사해 `python -m http.server` 로 서빙한다(하위 경로 재현).

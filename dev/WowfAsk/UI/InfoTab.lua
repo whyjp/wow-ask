@@ -1,6 +1,6 @@
 -- WowfAsk UI/InfoTab: 설정 창의 정보 탭 본문(읽기 전용). 항목: 이름, 버전, 개발자, GitHub 저장소, CurseForge. 값은 Core/Info.lua(A.INFO)와 A.VERSION 에서 온다.
 -- 게임 안에서는 링크를 열 수 없으므로 이메일과 주소는 읽기 전용 입력칸에 넣어 눌러서 Ctrl+C 로 복사하게 한다(K.lockEdit, 라이선스 탭과 같은 부품).
--- 주소가 아직 없으면(http 로 시작하지 않으면) 입력칸 대신 '준비 중' 글자만 보인다.
+-- 주소가 없으면(http 로 시작하지 않으면) 입력칸 대신 글자만 보인다: 저장소는 '준비 중', CurseForge 는 '아직 없음'.
 -- 설정 창이 만든 본문 프레임(parent)에 채우고 내용 높이(닫기 줄 제외)를 돌려준다. 가림막, ESC, 닫기 버튼은 설정 창이 맡는다.
 local A = WowfAsk
 local U = A.ui
@@ -13,14 +13,16 @@ local LABEL_X, VALUE_X = 12, 112
 local VALUE_W = PW - VALUE_X - 12
 local ROW_Y0, ROW_PITCH = 40, 40
 local SOON = "준비 중"
+local NONE = "아직 없음"
+local PRIVACY_H = 112             -- 데이터 안내 카드 높이(작은 글꼴로 6줄 안팎)
 
--- 줄 정의(위에서 아래). kind: text = 글자만, copy = 복사용 입력칸(값이 있을 때), url = 주소가 http 로 시작할 때만 입력칸
+-- 줄 정의(위에서 아래). kind: text = 글자만, copy = 복사용 입력칸(값이 있을 때), url = 주소가 http 로 시작할 때만 입력칸. empty = 주소가 없을 때 보이는 글자(기본 준비 중)
 local ROWS = {
   { key = "name", label = "이름", kind = "text" },
   { key = "version", label = "버전", kind = "text" },
   { key = "developer", label = "개발자", kind = "copy" },
   { key = "repo", label = "GitHub", kind = "url" },
-  { key = "curse", label = "CurseForge", kind = "url" },
+  { key = "curse", label = "CurseForge", kind = "url", empty = NONE },
 }
 
 local function valueOf(key)
@@ -42,7 +44,7 @@ function U.buildInfoTab(body)
   U.infoRows = {}
   for i, def in ipairs(ROWS) do
     local y = ROW_Y0 + (i - 1) * ROW_PITCH
-    local r = { key = def.key, kind = def.kind }
+    local r = { key = def.key, kind = def.kind, empty = def.empty or SOON }
     r.label = makeText(body, FONT_SMALL, "dim")
     call(r.label, "SetPoint", "TOPLEFT", body, "TOPLEFT", LABEL_X, -(y + 2))
     call(r.label, "SetText", def.label)
@@ -64,8 +66,21 @@ function U.buildInfoTab(body)
   call(n, "SetWidth", PW - 24)
   call(n, "SetWordWrap", true)
   call(n, "SetText", "이메일과 주소는 입력칸을 눌러 Ctrl+C 로 복사합니다. 게임 안에서는 링크를 열 수 없습니다.")
+  -- 데이터 안내 카드(보안 고지): 문구는 Core/Info.lua 의 A.PRIVACY_NOTE
+  local card = makeFrame("Frame", nil, body, { "BackdropTemplate" })
+  U.infoPrivacyCard = card
+  local cy = ROW_Y0 + #ROWS * ROW_PITCH + 4 + 30
+  call(card, "SetSize", PW - 24, PRIVACY_H)
+  call(card, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -cy)
+  K.backdrop(card, "panelBg", "border")
+  local pt = makeText(card, FONT_SMALL, "text")
+  U.infoPrivacy = pt
+  call(pt, "SetPoint", "TOPLEFT", card, "TOPLEFT", 8, -6)
+  call(pt, "SetWidth", PW - 24 - 16)
+  call(pt, "SetWordWrap", true)
+  call(pt, "SetText", (A.PRIVACY_NOTE or ""))
   U.refreshInfoTab()
-  return ROW_Y0 + #ROWS * ROW_PITCH + 4 + 30
+  return cy + PRIVACY_H + 8
 end
 
 function U.refreshInfoTab()
@@ -76,7 +91,7 @@ function U.refreshInfoTab()
       K.setLocked(r.edit, v)
       call(r.text, "SetText", "")
     else
-      call(r.text, "SetText", (v ~= "" and r.kind ~= "url") and v or SOON)
+      call(r.text, "SetText", (v ~= "" and r.kind ~= "url") and v or r.empty)
     end
     show(r.edit, copy)
     show(r.text, not copy)

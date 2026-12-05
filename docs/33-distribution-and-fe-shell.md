@@ -16,7 +16,7 @@
 | D7 | **트레이 아이콘을 계획에 포함한다**(사용자 2026-12-05). 서비스는 트레이 프로세스가 맡고, 창을 닫아도 서비스와 트레이는 남는다. 종료는 트레이 메뉴에서 한다. | 서비스는 게임 로그를 계속 읽어야 하므로 창과 수명이 달라야 한다. |
 | D4 | **Rust 전환과 npm 배포는 차후**로 한다. Tauri 셸도 Rust와 함께 보류한다. 재검토 조건은 6절이다. | 지금 이득이 큰 것은 설치와 갱신 경로이고 Rust 이식은 2.5~3.5개월이 든다 `[추정 RR]`. |
 | D5 | 구독 로그인은 이 논의와 **분리**해 docs/22에서 별건으로 진행한다. | 방침(구독 로그인 전용, API 키 없음, 개인용 로컬 앱)은 바뀌지 않는다. |
-| D6 | 랜딩페이지 설치 문구는 저장소에서 찾지 못했다. 수정안만 8절에 둔다. | `[관찰]` 저장소에 랜딩페이지가 없다. |
+| D6 | 랜딩페이지는 `site/index.html`(GitHub Pages `https://whyjp.github.io/wow-ask/`)이다. 설치 문구는 지금 가능한 절차(저장소 받기, `python` 스크립트)이고 8절의 수정안은 R2 이후에 반영한다. | `[관찰]` `site/index.html` 이 있고 설치 단계가 애드온 설치 탭과 같다(`tools/publish_pages.py` 가 검사). 배포는 `gh-pages` 브랜치(`docs/` CONTRIBUTING 의 "랜딩 페이지 배포")다. |
 
 표기 메모: 처음 D3의 사용자 표기는 "B --app"이었고 문서는 이를 `--app` 모드 창(B')으로 해석했다. 같은 날 사용자가 Python 안에서 앱 방식으로 실행하는 길을 물었고, 그 답으로 pywebview(P)와 트레이를 택했다. Tauri(B)는 D4에 따라 계속 보류다. 서비스, 로컬 HTTP, uv 배포는 바뀌지 않는다.
 
@@ -30,7 +30,7 @@
 | 런타임 의존 | Python 3.10 이상(표준 라이브러리만), `claude` CLI. `pyproject.toml`은 "설치형 패키지가 아니라 스크립트 모음"이고 `packages = []`다. |
 | 데이터 | `data/db/local.sqlite` 85.5MB, git 제외. 사용자가 `build.py`로 만든다. 위키(`wiki/`)와 애드온 데이터(`dev/WowfAskData`)는 별도다. |
 | 이 PC 도구 | Python 3.13, Node 24.13, npm 11.12, uv, winget, cargo. pipx와 scoop은 없다. `claude`는 npm이 아닌 네이티브 설치다(`~/.local/bin/claude.exe`). |
-| 랜딩페이지 | 없다. `docs/html/`에는 `project-overview.html`과 `wow-ipc-research.html`만 있고, 설치 안내는 README와 project-overview 11절에 있다. |
+| 랜딩페이지 | `site/index.html`(단일 HTML, 자급형, GitHub Pages `gh-pages` 브랜치로 배포). 설치 안내는 README, project-overview 11절, 랜딩페이지, 애드온 설치 탭에 있고 명령은 같다. |
 
 ## 2. 기존 결정과의 관계
 
@@ -126,7 +126,7 @@ P안의 의존과 쟁점 `[인용 또는 추정, 모두 이 PC에서 미검증]`
 | R4 설치 명령 | `install.ps1`을 `wask install`로 옮긴다. 게임 종료 확인, AddOns junction, 슬롯 생성은 지금과 같고 게임 폴더는 읽기만 하는 원칙을 유지한다. 패키지 폴더가 갱신 때 바뀌어도 junction이 끊기지 않는지가 쟁점이다 `[미검증]`. 끊기면 복사 방식으로 바꾼다. | M |
 | R5 갱신과 롤백 | `wask update`(코드는 `uv tool upgrade`, 데이터는 R3), 시작 때 새 버전 확인, 실패 시 고정 버전으로 되돌리기. | M |
 | R6 FE 창과 트레이 | (1) 창 프로세스: pywebview 창을 열고, 안 되면 `--app`, 그것도 안 되면 탭으로 내려간다(브라우저가 없을 때 안내). 창 크기·위치와 저장소 값 유지. (2) 트레이 프로세스: 서비스 스레드 + `pystray` 아이콘(`열기`, 상태, `종료`), 단일 인스턴스, 종료 때 서비스 정리와 창 닫기. (3) GUI 시작 파일: 인스턴스 확인 후 트레이를 띄우고 창을 연다. (4) `wask install`이 시작 메뉴·바탕화면 바로가기(`.lnk`)를 GUI 시작 파일로 만든다. | M |
-| R7 문서 | README 설치 절 개정, 랜딩페이지(8절), `project-overview.html` 11절. | S |
+| R7 문서 | README 설치 절 개정, 랜딩페이지(`site/index.html`은 있고 8절 흐름으로의 개정은 R2 이후), `project-overview.html` 11절. | S |
 | 병행 | docs/22 P3: 쓰기 API 보안 W1~W7을 릴리스 HTTP에 적용한다(구독 로그인 쓰기 API 전에 필수). | M |
 
 **첫 설치 마찰**: 일반 플레이어는 uv도 `claude`도 없다. 설치 안내는 (1) uv 설치, (2) `claude` 설치와 로그인(구독 로그인은 docs/22 소관), (3) `uv tool install ...`과 `wask install`의 순서가 된다. uv 설치 방법(공식 설치 스크립트, winget)과 winget 패키지 이름은 R1에서 확인한다 `[미검증]`. 이 마찰이 일반 플레이어에게 큰지는 6절의 재검토 조건 ①로 판단한다.

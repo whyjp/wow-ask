@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script>
+(function () {
+  /* 언어 자동 선택(정적 페이지라 브라우저에서 판정한다). 우선순위: ?lang=ko|en > 전환 버튼으로 고른 저장값(wask.lang) > navigator.languages 의 첫 항목(ko 로 시작하면 한국어, 그 외와 판정 불가는 영어). 서버로 아무것도 보내지 않고 선택은 이 브라우저의 localStorage 에만 저장한다. */
+  try {
+    var cur = (document.documentElement.getAttribute('lang') || 'ko').slice(0, 2);
+    var m = /[?&]lang=(ko|en)(?:&|$)/.exec(location.search);
+    var pick = m ? m[1] : null;
+    if (!pick) {
+      var saved = null;
+      try { saved = localStorage.getItem('wask.lang'); } catch (e) {}
+      if (saved === 'ko' || saved === 'en') { pick = saved; }
+    }
+    if (!pick) {
+      var list = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language || ''];
+      var first = String(list[0] || '').toLowerCase();
+      pick = (first === 'ko' || first.indexOf('ko-') === 0) ? 'ko' : 'en';   // 첫 항목이 ko 면 한국어, 그 외 모든 로케일과 판정 불가는 영어
+    }
+    if (pick === cur) { return; }
+    var toEn = { what: 'what', start: 'start', privacy: 'data', limits: 'limits', license: 'about' };
+    var toKo = { what: 'what', start: 'start', data: 'privacy', limits: 'limits', about: 'license' };
+    var map = pick === 'en' ? toEn : toKo;
+    var id = location.hash.replace(/^#/, '');
+    var hash = '';
+    if (id) {
+      if (id.indexOf('step-') === 0) { hash = '#' + id; }
+      else if (map.hasOwnProperty(id)) { hash = '#' + map[id]; }
+    }
+    location.replace((pick === 'en' ? 'en/' : '../') + location.search + hash);
+  } catch (e) {}
+})();
+</script>
+<title>Wask (Wow Ask) - an in-game AI chat for WoW Forever</title>
+<meta name="description" content="Wask (Wow Ask) is an unofficial addon for WoW Forever that answers questions about your own character inside the game. It runs a local service on your PC with a Claude Code subscription login. English overview; the addon and service are Korean only for now.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Wask (Wow Ask) - an in-game AI chat for WoW Forever">
+<meta property="og:description" content="Unofficial in-game AI chat addon for WoW Forever. Personal local app. English overview; the addon and service are Korean only for now.">
+<meta property="og:url" content="https://whyjp.github.io/wow-ask/en/">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="ko_KR">
+<link rel="canonical" href="https://whyjp.github.io/wow-ask/en/">
+<link rel="alternate" hreflang="ko" href="https://whyjp.github.io/wow-ask/">
+<link rel="alternate" hreflang="en" href="https://whyjp.github.io/wow-ask/en/">
+<link rel="alternate" hreflang="x-default" href="https://whyjp.github.io/wow-ask/en/">
+<link rel="icon" type="image/svg+xml" href="../brand/wask-icon.svg">
+<style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style>
+<link rel="stylesheet" href="../fonts.css">
+<link rel="stylesheet" href="../guide.css">
+</head>
+<body>
+<div class="head">
+<header class="topbar">
+  <div class="brand"><img class="brand-logo" src="../brand/wask-icon.svg" width="28" height="28" alt="Wask"><span class="brand-name">Wask</span><span class="brand-sub">Wow Ask · English overview</span></div>
+  <div class="topright"><div class="langbox" role="group" aria-label="Language"><span class="themelbl">Language</span><span class="seg"><a class="btn btn-ghost btn-sm toggle" href="../" lang="ko" hreflang="ko" aria-current="false">한국어</a><a class="btn btn-ghost btn-sm toggle" href="./" lang="en" hreflang="en" aria-current="true">English</a></span></div><div class="themebox" role="group" aria-label="Theme"><span class="themelbl" id="themelbl">Theme</span><span class="seg"><button type="button" class="btn btn-ghost btn-sm toggle" data-f="alliance" aria-pressed="true">Alliance</button><button type="button" class="btn btn-ghost btn-sm toggle" data-f="horde" aria-pressed="false">Horde</button></span></div><button type="button" class="icon-btn icon-only" id="theme" aria-label="Switch between dark and light mode"></button></div>
+</header>
+<nav class="views" id="views" aria-label="Contents"><a class="view-link" href="#what">1 Overview</a><a class="view-link" href="#start">2 Install</a><a class="view-link" href="#data">3 Privacy</a><a class="view-link" href="#limits">4 Limits</a><a class="view-link" href="#about">5 About</a></nav>
+</div>
+<main class="main">
+<header class="hero">
+  <div>
+    <span class="kick">WoW Forever · Wask = Wow Ask</span>
+    <h1>An in-game AI chat<br><em>that knows your character</em></h1>
+    <p class="lead">Wask is an AI chat agent you use inside the game.<br>
+It reads your character's class, level, location, active quests and learned spells, and when you ask a question it answers for your current state.</p>
+    <p class="lead2">Quests, items and spells in an answer become links that react to hover and click, and your character's action history is remembered with timestamps on your own PC. What it could not verify, it says it could not verify.</p>
+    <div class="chips"><span class="chip">For <b>WoW Forever players</b></span><span class="chip">Repository <a href="https://github.com/whyjp/wow-ask" rel="noopener">GitHub</a></span><span class="chip">License <b>GPL-3.0</b></span><span class="chip">Version <b>1</b></span><span class="chip">Type <b>personal local app</b></span><span class="chip">Language <b>Korean only (English support in preparation)</b></span></div>
+    <div class="btnrow"><a class="btn" href="#start">Start installing</a><a class="btn btn-ghost" href="../" hreflang="ko" lang="ko">한국어 전체 가이드</a></div>
+  </div>
+  <figure><div class="frame"><img src="../img/hero.png" alt="The Wask window in the game (Korean UI). A level 27 mage asks where to finish the Alliance sightseeing quest and how to get there; the answer shows a link to the target spot and a list of route legs."></div>
+  <figcaption>Actual in-game screen (Korean UI): a level 27 mage asking how to reach a quest objective</figcaption></figure>
+</header>
+
+<section id="what">
+  <h2>1. What Wask is</h2>
+  <div class="decide callout-sec"><b>Language.</b> <b>The addon and the service do not support English yet.</b> The addon screens and the service's answers are Korean, and an English client, English UI and English answers are in preparation.<br>
+This English page is an overview only; the full guide is in <a href="../" hreflang="ko" lang="ko">Korean</a>.</div>
+  <div class="grid g2">
+    <div class="card"><h3>A chat AI inside the game</h3><p>You use the AI chat in a game window.<br>
+Instead of leaving the game to search guide sites, you ask on the spot.<br>
+Questions pile up in the chat list on the left, and you can follow up on earlier ones.</p></div>
+    <div class="card"><h3>Answers that know your state</h3><p>It answers from your class, level, location, active quests and talent points.<br>
+The <b>include location and state</b> option under the input box must be on.</p></div>
+    <div class="card"><h3>It remembers your action history</h3><p>Events such as quests, items and spells are remembered together with the time.<br>
+Ordinary WoW addons, companion apps, and the Battle.net API only see the current state.<br>
+The memory stays on your own PC, and you choose which kinds of information to remember, item by item.</p></div>
+    <div class="card"><h3>Interactive answers</h3><p>Quests, NPCs, items, spells and places in an answer are links.<br>
+Hover for a tooltip; click to mark the in-game map or start route guidance.<br>
+Other addons such as GodJohnson route guidance and Questie quest tracking can react too.</p></div>
+    <div class="card" style="grid-column:1/-1"><h3>Quest tooltip</h3><p>Hover over an active quest link to see the level, an in-progress marker and the progress of each objective.<br>
+A completed <code>1/1</code> is green and a remaining <code>0/1</code> is white.<br>
+The blue text at the bottom tells you that clicking opens the quest view (opens the quest log and tracks the quest).</p></div>
+    <div class="card" style="grid-column:1/-1"><h3>It answers only what it verified</h3><p>It writes only what it could confirm from its sources and says so when it could not.<br>
+A confidence label and the sources are attached below each answer.</p></div>
+  </div>
+  <h3 class="h">How it works</h3>
+  <ol class="q">
+    <li>The addon in the game sends your question, your character's state and action events to the Wask local service on your PC. The service stores the events on your PC together with the time.</li>
+    <li>The service looks up quest, NPC and map data and your action history, and checks a small part on the internet when needed.</li>
+    <li>An AI model (Claude, through your own Claude Code subscription login) reads the verified material and writes the answer.</li>
+    <li>The service verifies the answer and returns it to the game, and the addon shows it with links.<br>
+It is a personal local app: it does not open a server and uses no API key.</li>
+  </ol>
+</section>
+
+<section id="start">
+  <h2>2. Install</h2>
+  <p class="sub">Installing is a one-time job; afterwards keep the service running whenever you play.<br>
+The steps and commands below are the same as the in-game Settings &gt; Install tab (<code>/wask 설정 설치</code>, as of 2026-12-05).<br>
+There is no automatic installer, only text and copyable commands.<br>
+Verified on Windows.<br>
+Status labels: <span class="badge b-ok">Available now</span> usable today · <span class="badge b-wip">Preparing</span> command not decided yet, cannot be used.</p>
+  <p class="note" style="margin:0 0 14px">Getting the repository (<code>git clone</code>) works only once the repository is public; before that it may fail <span class="tag t-unk">unverified</span>. The connection status, install path and DB path are shown only in the in-game Install tab.<br>
+The installer's text and the in-game screens are Korean.</p>
+  <h3 class="h">Prerequisites</h3>
+  <p class="sub" style="margin-top:0">Skip anything you already have. uv is optional.</p>
+  <div class="flow flow-cmd">
+    <div class="step" id="step-uv"><div class="who">Prerequisites</div><h3>1. Install uv (optional, Windows PowerShell)</h3><p><span class="badge b-ok">Available now</span> Used by the upcoming uv tool install method.<br>
+You can skip it for the current method.</p><div class="cmd"><pre tabindex="0"><code id="cmd-uv">powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"</code></pre><button type="button" class="cmd-copy" data-for="cmd-uv" aria-label="Copy command: 1. Install uv (optional, Windows PowerShell)"></button></div></div>
+    <div class="step" id="step-uv-winget"><div class="who">Prerequisites</div><h3>1. Install uv (optional, with winget instead)</h3><p><span class="badge b-ok">Available now</span> An alternative if you use winget.<br>
+The command is from the official uv installation docs.</p><div class="cmd"><pre tabindex="0"><code id="cmd-uv-winget">winget install --id=astral-sh.uv  -e</code></pre><button type="button" class="cmd-copy" data-for="cmd-uv-winget" aria-label="Copy command: 1. Install uv (optional, with winget instead)"></button></div></div>
+    <div class="step" id="step-claude"><div class="who">Prerequisites</div><h3>2. Install claude</h3><p><span class="badge b-ok">Available now</span> Wask uses a Claude Code subscription login (no API key).<br>
+One line in PowerShell.</p><div class="cmd"><pre tabindex="0"><code id="cmd-claude">irm https://claude.ai/install.ps1 | iex</code></pre><button type="button" class="cmd-copy" data-for="cmd-claude" aria-label="Copy command: 2. Install claude"></button></div></div>
+    <div class="step" id="step-claude-login"><div class="who">Prerequisites</div><h3>2. Log in to claude with your subscription</h3><p><span class="badge b-ok">Available now</span> After installing, run this in a new PowerShell and log in as the browser prompts.</p><div class="cmd"><pre tabindex="0"><code id="cmd-claude-login">claude</code></pre><button type="button" class="cmd-copy" data-for="cmd-claude-login" aria-label="Copy command: 2. Log in to claude with your subscription"></button></div></div>
+    <div class="step" id="step-python"><div class="who">Prerequisites</div><h3>3-0. Install Python 3.10 or later (needed for the current method)</h3><p><span class="badge b-ok">Available now</span> Install 3.10 or later (confirmed on 3.13) from the page below.<br>
+No install command was verified for this method.</p><div class="cmd"><pre tabindex="0"><code id="cmd-python">https://www.python.org/downloads/</code></pre><button type="button" class="cmd-copy" data-for="cmd-python" aria-label="Copy command: 3-0. Install Python 3.10 or later (needed for the current method)"></button></div></div>
+    <div class="step" id="step-gh"><div class="who">Prerequisites</div><h3>3-0. Install GitHub CLI (gh) (needed to build the local DB)</h3><p><span class="badge b-ok">Available now</span> The command is from the official gh docs (Windows, WinGet).</p><div class="cmd"><pre tabindex="0"><code id="cmd-gh">winget install --id GitHub.cli --source winget</code></pre><button type="button" class="cmd-copy" data-for="cmd-gh" aria-label="Copy command: 3-0. Install GitHub CLI (gh) (needed to build the local DB)"></button></div></div>
+    <div class="step" id="step-gh-login"><div class="who">Prerequisites</div><h3>3-0. Log in to gh</h3><p><span class="badge b-ok">Available now</span> After installing, run this in a new PowerShell and log in to GitHub as prompted.</p><div class="cmd"><pre tabindex="0"><code id="cmd-gh-login">gh auth login</code></pre><button type="button" class="cmd-copy" data-for="cmd-gh-login" aria-label="Copy command: 3-0. Log in to gh"></button></div></div>
+  </div>
+  <h3 class="h">Get the repository and install the service</h3>
+  <p class="sub" style="margin-top:0">Prepare once, with the game closed.<br>
+Run the commands after getting the repository in PowerShell inside the downloaded folder.</p>
+  <div class="flow flow-cmd">
+    <div class="step" id="step-repo"><div class="who">Get the repository and install the service</div><h3>3-0. Get the repository</h3><p><span class="badge b-ok">Available now</span> Downloads the repository.<br>
+If git is missing, install it from git-scm.com.<br>
+Run the following steps in PowerShell inside the downloaded wow-ask folder.</p><div class="cmd"><pre tabindex="0"><code id="cmd-repo">git clone https://github.com/whyjp/wow-ask.git</code></pre><button type="button" class="cmd-copy" data-for="cmd-repo" aria-label="Copy command: 3-0. Get the repository"></button></div></div>
+    <div class="step" id="step-slots"><div class="who">Get the repository and install the service</div><h3>3-1. Create slots</h3><p><span class="badge b-ok">Available now</span> Run in the repository folder.<br>
+Creates 256 slots for delivering answers.</p><div class="cmd"><pre tabindex="0"><code id="cmd-slots">python -X utf8 tools\wowf_ask\slots.py init</code></pre><button type="button" class="cmd-copy" data-for="cmd-slots" aria-label="Copy command: 3-1. Create slots"></button></div></div>
+    <div class="step" id="step-db"><div class="who">Get the repository and install the service</div><h3>3-2. Build the local DB</h3><p><span class="badge b-ok">Available now</span> Run in the same folder.<br>
+You must be logged in to gh.<br>
+Downloading a prebuilt data pack is in preparation.</p><div class="cmd"><pre tabindex="0"><code id="cmd-db">python -X utf8 tools\wowf_db\build.py build</code></pre><button type="button" class="cmd-copy" data-for="cmd-db" aria-label="Copy command: 3-2. Build the local DB"></button></div></div>
+    <div class="step" id="step-link"><div class="who">Get the repository and install the service</div><h3>3-3. Link the addon (with the game closed)</h3><p><span class="badge b-ok">Available now</span> Creates 258 links in the AddOns folder (no copying).<br>
+If the game folder is not the default, append -GameRoot &lt;path&gt;.</p><div class="cmd"><pre tabindex="0"><code id="cmd-link">powershell -ExecutionPolicy Bypass -File tools\wowf_ask\install.ps1</code></pre><button type="button" class="cmd-copy" data-for="cmd-link" aria-label="Copy command: 3-3. Link the addon (with the game closed)"></button></div></div>
+    <div class="step" id="step-run"><div class="who">Get the repository and install the service</div><h3>4. Run the service</h3><p><span class="badge b-ok">Available now</span> Change the path if your game folder differs.<br>
+While the service runs, the dashboard is at http://127.0.0.1:8777.</p><div class="cmd"><pre tabindex="0"><code id="cmd-run">python -X utf8 tools\wowf_ask\service.py --game-root "C:\World of Warcraft\_forever_"</code></pre><button type="button" class="cmd-copy" data-for="cmd-run" aria-label="Copy command: 4. Run the service"></button></div></div>
+  </div>
+  <h3 class="h">Methods in preparation</h3>
+  <p class="sub" style="margin-top:0">Their commands are not decided yet, so they cannot be used.<br>
+The steps above are the current way to install.</p>
+  <div class="flow flow-cmd">
+    <div class="step" id="step-uv-tool"><div class="who">Methods in preparation</div><h3>Install the service with uv tool install</h3><p><span class="badge b-wip">Preparing</span> A one-step install with uv.<br>
+The command is not decided yet because there is no package to install.</p></div>
+    <div class="step" id="step-wask"><div class="who">Methods in preparation</div><h3>Run with the wask command</h3><p><span class="badge b-wip">Preparing</span> A way to start the service and window with a single wask command after installing.<br>
+The command name is provisional.</p></div>
+    <div class="step" id="step-shortcut"><div class="who">Methods in preparation</div><h3>Desktop shortcut (recommended)</h3><p><span class="badge b-wip">Preparing</span> We recommend keeping a shortcut that starts the service on your desktop.<br>
+Creating the shortcut is planned for wask install (in preparation).</p></div>
+  </div>
+  <h3 class="h">Uninstall</h3>
+  <p class="sub" style="margin-top:0">Remove the links first, then delete the folder and the DB file.</p>
+  <div class="flow flow-cmd">
+    <div class="step" id="step-uninstall"><div class="who">Uninstall</div><h3>Uninstall 1. Remove the links (with the game closed)</h3><p><span class="badge b-ok">Available now</span> Removes the 258 links in AddOns.<br>
+The repository itself is not deleted.<br>
+If the game folder differs, append -GameRoot &lt;path&gt;.</p><div class="cmd"><pre tabindex="0"><code id="cmd-uninstall">powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1</code></pre><button type="button" class="cmd-copy" data-for="cmd-uninstall" aria-label="Copy command: Uninstall 1. Remove the links (with the game closed)"></button></div></div>
+    <div class="step" id="step-remove"><div class="who">Uninstall</div><h3>Uninstall 2. Delete the folder and the DB file</h3><p><span class="badge b-ok">Available now</span> After removing the links, delete the 'install path' folder and the 'DB path' file shown in the addon's Install tab (with the service stopped).</p></div>
+  </div>
+  <h3 class="h">Start the game and open the window</h3>
+  <p class="sub" style="margin-top:0">Start the game with the service running; if the service is off, questions get no answer.<br>
+Enable Wask and the slot addons in the character-select AddOns list.<br>
+After a new addon folder appears, the first launch needs a <b>full game restart</b>, not <code>/reload</code>. In the world, click the speech-bubble W button or type <code>/wask</code> to open the window.</p>
+  <p class="note" id="copy-status" role="status" aria-live="polite" style="min-height:1.4em"></p>
+</section>
+
+<section id="data">
+  <h2>3. Data and privacy</h2>
+  <div class="decide callout-sec"><b>Your data is processed on your own PC.</b> Wask has no developer-run server and sends no data to the developer or to analytics or advertising servers (no accounts, no telemetry, no analytics).<br>
+It makes only the outside connections needed to answer your question, and the table below lists all of them.<br>
+Your character history and memory are stored only on your PC.</div>
+  <div class="tw"><table>
+    <thead><tr><th>Where to</th><th>What leaves your PC</th><th>When</th><th>How to reduce it</th></tr></thead>
+    <tbody>
+      <tr><td class="k">Anthropic (Claude)</td><td>Your question (up to 200 characters), race, faction, class, level, location and state metadata (zone, coordinates, active quests, average item level, equipped item IDs and so on), a summary of the previous 4 turns if conversation memory is on, and the saved state and lookup results the model reads through tools.</td><td>Every question.<br>
+The <code>claude</code> program on your PC sends it with your subscription login.</td><td>Turn items off in the memory panel, turn conversation memory off, or use the service options <code>--no-profiles</code> and <code>--thread-memory off</code>. The location and state metadata cannot be turned off.</td></tr>
+      <tr><td class="k">Web search and page reading</td><td>Search terms and URLs chosen by the model.<br>
+The prompt tells it to search by English entity names, but parts of your question may end up in a query.</td><td>When a detailed answer is built.</td><td>There is no option to turn it off.</td></tr>
+      <tr><td class="k">azeroth.wiki</td><td>Entity names (when checking name spelling in an answer, never the question sentence), arguments of the model's tool calls, and dashboard icon paths.</td><td>When the local DB lacks an entry, and when icons are opened.</td><td><code>--no-wowdb</code> (name checks only).</td></tr>
+      <tr><td class="k">wowf.io</td><td>Lookups of allowed paths only (no query string, at most 2 per question).</td><td>When the model calls it in a detailed answer.</td><td>There is no dedicated option.</td></tr>
+      <tr><td class="k">wago.tools</td><td>File numbers of dashboard icons.</td><td>When the dashboard opens icons.</td><td><code>--no-icon-fetch</code></td></tr>
+      <tr><td class="k">GitHub (<code>gh</code>), wago.tools</td><td>Downloading source files when you build the local DB (only request addresses, none of your data).</td><td>Only when you build the DB.</td><td>Nothing is sent if you do not build it.</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">The other side of every request can see your PC's IP address.<br>
+How Anthropic stores your data and whether it trains on it follows Anthropic's terms, which Wask has not verified.<br>
+Wask has no code that sends update checks, error reports or usage statistics (confirmed by code search).<br>
+This guide page has no analytics scripts or external requests, and your language and theme choices are stored only in this browser (localStorage) and never sent to a server.<br>
+The dashboard (<code>127.0.0.1:8777</code>) opens only on this PC and uses no external fonts or scripts.<br>
+The full table and its evidence are in <a href="https://github.com/whyjp/wow-ask/blob/main/docs/privacy.md" rel="noopener">docs/privacy.md</a> in the repository.</p>
+  <div class="grid g2">
+    <div class="card"><h3>What it neither reads nor sends</h3><p>Character name, server name, guild name, party member names, friend list, chat, mail, auction house and account information.<br>
+A character is told apart internally only by a meaningless number (a hash).</p></div>
+    <div class="card"><h3>What can leave your PC</h3><p>Your question, race, faction, class, level, zone and coordinates, active quests, average item level and equipped item IDs, a summary of the previous 4 turns when conversation memory is on, and the saved state the model reads through tools.<br>
+The location and state metadata is always sent, with no option to turn it off.<br>
+The requests the service sends directly (name checks, icons) contain no question text.</p></div>
+  </div>
+  <h3 class="h">Collected items</h3>
+  <p class="sub" style="margin-top:0">There are 22 state items. 12 are on from the start: active quests, quest locations, completed quests, flight paths, skill ranks, known abilities, talents, equipment, stats, reputation, party and buffs.<br>
+The other 10 are also on by default, because using game data in queries is treated as your consent: bags, money, currency, recipes, bound dungeons, mounts, pets, achievements, exploration and hearthstone location.<br>
+Bags hold item IDs and counts, and money and currency hold amounts only.<br>
+You can turn off any of the 22 in the memory panel, and a turned-off item is not sent.<br>
+The values are stored only by the service on this PC, and they reach Claude only when the model reads them through a tool to build an answer.<br>
+Saved state is deleted after 180 days and conversations after 30 days.</p>
+
+</section>
+
+<section id="limits">
+  <h2>4. Limits</h2>
+  <ol class="q">
+    <li><b>English is not supported yet.</b> Addon screens and answers are Korean.<br>
+An English client, English UI and English answers are in preparation.<br>
+Items without a Korean name may show their English name.</li>
+    <li><b>Answers can be wrong.</b> A <b>low</b> confidence label or a "weak evidence" notice means some parts were not verified; check in the game.<br>
+The confidence label is not an accuracy rate.</li>
+    <li>Verified only on Windows and the Korean WoW Forever client (build 1.60.1.x).<br>
+A client update may break communication.</li>
+    <li>Answer generation uses your Claude Code usage.<br>
+A daily cap can be set with the service option <code>--daily-usd</code>.</li>
+    <li>Prices and auction house data, community etiquette, and account or payment issues are out of scope.</li>
+  </ol>
+</section>
+
+<section id="about">
+  <h2>5. About</h2>
+  <div class="tw"><table>
+    <tbody>
+      <tr><td class="k">Developer</td><td>whyjp (<a href="https://github.com/whyjp" rel="noopener">GitHub</a>) · email <span id="mail"><noscript><a href="https://github.com/whyjp/wow-ask/issues" rel="noopener">GitHub Issues</a></noscript></span></td></tr>
+      <tr><td class="k">Repository</td><td><a href="https://github.com/whyjp/wow-ask" rel="noopener">https://github.com/whyjp/wow-ask</a></td></tr>
+      <tr><td class="k">This page</td><td><a href="https://whyjp.github.io/wow-ask/en/">https://whyjp.github.io/wow-ask/en/</a> (GitHub Pages)</td></tr>
+      <tr><td class="k">CurseForge</td><td>Not yet</td></tr>
+      <tr><td class="k">Version</td><td>1 (addon TOC <code>## Version</code>)</td></tr>
+      <tr><td class="k">License</td><td>Code is GPL-3.0. <a href="https://github.com/whyjp/wow-ask/blob/main/LICENSE" rel="noopener">LICENSE</a> · third-party notices <a href="https://github.com/whyjp/wow-ask/blob/main/NOTICE.md" rel="noopener">NOTICE.md</a> · Copyright (C) 2026 whyjp</td></tr>
+      <tr><td class="k">Data sources</td><td>Wask answers from the sources below plus values read in the game.<br>
+Source data files are not committed to the repository; pinned versions are downloaded on your PC to build the local DB. The one exception is a set of values extracted from Leatrix Maps.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="tw" style="margin-top:14px"><table>
+    <thead><tr><th>Source</th><th>Used for</th><th>License as noted</th></tr></thead>
+    <tbody>
+      <tr><td class="k">Questie, QuestieDB</td><td>Quest, NPC, item and object positions, Korean names, drops and vendors, Forever corrections</td><td>GPL-3.0 intended, contributions uneven.<br>
+Wask does not treat this data as confirmed GPL-3.0.<br>
+The Forever correction layer may contain Wowhead-derived notes whose redistribution rights are not settled <span class="tag t-unk">unverified</span>.</td></tr>
+      <tr><td class="k">wowsims/forever</td><td>Item stats, weapon damage and speed</td><td>MIT</td></tr>
+      <tr><td class="k">Leatrix Maps (Leatrix)</td><td>Zone levels, dungeon and raid entrances, spirit healers, portals, transport points (values only)</td><td>All Rights Reserved (CurseForge); <span class="tag t-unk">author's permission not confirmed</span>. Removed on request of the rights holder.</td></tr>
+      <tr><td class="k">wago.tools DB2</td><td>Client tables: spells, talents, recipes, achievements, reputations, zones, flight points, item properties</td><td>Blizzard Entertainment game data; no open-source license is claimed.</td></tr>
+      <tr><td class="k">OpenMap, What's Training, forever-db</td><td>Zone level ranges and entrances; trainer costs and recipes; drop rates, gold, vendors, travel network</td><td>MIT, MIT, GPL-3.0 (merged data with mixed upstream licenses)</td></tr>
+      <tr><td class="k">azeroth.wiki, wowf.io, Warcraft Wiki, community guides, news</td><td>Per-question lookups and cited facts for the LLM wiki</td><td>Mostly no license notice or other authors' rights; only short facts with a source are used.<br>
+See NOTICE.md.</td></tr>
+      <tr><td class="k">Wanted Sans</td><td>Font of this page and the dashboard (subset)</td><td>SIL Open Font License 1.1</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">The full list with licenses and handling is in section 13 of the <a href="../#license" hreflang="ko" lang="ko">Korean guide</a> and in <a href="https://github.com/whyjp/wow-ask/blob/main/NOTICE.md" rel="noopener">NOTICE.md</a>. This is not legal advice.<br>
+Wask is an unofficial tool, not affiliated with or endorsed by Blizzard Entertainment.<br>
+World of Warcraft and related names are trademarks or registered trademarks of Blizzard Entertainment, Inc.</p>
+</section>
+
+<footer>
+  Wask guide (English overview) · page content as of 2026-12-05.<br>
+Wask is an unofficial tool not affiliated with Blizzard Entertainment.<br>
+Unverified items are marked <span class="tag t-unk">unverified</span>. Data flow and privacy: <a href="#data">section 3</a>, <a href="https://github.com/whyjp/wow-ask/blob/main/docs/privacy.md" rel="noopener">docs/privacy.md</a>. <a href="https://github.com/whyjp/wow-ask" rel="noopener">GitHub</a> · <a href="../" hreflang="ko" lang="ko">한국어</a>
+</footer>
+</main>
+<script src="../guide.js"></script>
+</body>
+</html>

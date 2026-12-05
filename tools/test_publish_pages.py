@@ -1,0 +1,317 @@
+"""tools/publish_pages.py 시험. 합성 사이트 폴더로 검사 로직을 보고, 실제 site/ 가 검사를 통과하는지와 문서 링크도 본다.
+
+    python -X utf8 -m unittest tools.test_publish_pages
+"""
+import re
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from tools import publish_pages as pp
+
+REPO = Path(__file__).resolve().parent.parent
+
+GOOD_HTML = """<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>t</title>
+<meta name="description" content="d"><meta property="og:title" content="t">
+<link rel="icon" href="assets/i.svg"><link rel="canonical" href="https://example.github.io/x/">
+<link rel="stylesheet" href="style.css"><style>.a{background:url("assets/i.svg")}</style></head>
+<body><a href="https://example.com/">out</a><img src="assets/i.svg" alt=""><script src="app.js"></script></body></html>
+"""
+
+LUA = '''A.GUIDE_STEPS = {
+  { id = "uv", state = "now", title = "1. uv",
+    desc = "d", cmd = 'powershell -c "irm https://x/i.ps1 | iex"' },
+  { id = "db", state = "now", title = "3-2. DB",
+    desc = "d", cmd = "python -X utf8 tools\\\\wowf_db\\\\build.py build" },
+  { id = "soon", state = "soon", title = "준비 중", desc = "d" },
+}
+'''
+
+
+class SiteCase(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.site = self.tmp / "site"
+        (self.site / "assets").mkdir(parents=True)
+        (self.site / "index.html").write_text(GOOD_HTML, encoding="utf-8")
+        (self.site / ".nojekyll").write_text("", encoding="utf-8")
+        (self.site / "assets" / "i.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>", encoding="utf-8")
+        (self.site / "style.css").write_text("body{background:url(assets/i.svg)}", encoding="utf-8")
+        (self.site / "app.js").write_text("document.title='x';", encoding="utf-8")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def errors(self, lua=None):
+        return pp.check_site(self.site, lua)[0]
+
+    def put(self, rel, text):
+        p = self.site / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+
+    def html_with(self, extra_head="", extra_body=""):
+        self.put("index.html", GOOD_HTML.replace("</head>", extra_head + "</head>").replace("</body>", extra_body + "</body>"))
+
+    def test_good_site_passes(self):
+        errors, warnings, files, total = pp.check_site(self.site)
+        self.assertEqual(errors, [])
+        self.assertEqual(len(files), 5)
+        self.assertGreater(total, 0)
+
+    def test_missing_site_dir(self):
+        self.assertTrue(pp.check_site(self.tmp / "none")[0])
+
+    def test_requires_index_and_nojekyll(self):
+        (self.site / ".nojekyll").unlink()
+        self.assertTrue(any(".nojekyll" in e for e in self.errors()))
+        (self.site / "index.html").unlink()
+        self.assertTrue(any("index.html" in e for e in self.errors()))
+
+    def test_external_loads_rejected(self):
+        for tag in ('<script src="https://cdn.example.com/x.js"></script>',
+                    '<link rel="stylesheet" href="//fonts.googleapis.com/css">',
+                    '<img src="http://example.com/a.png" alt="">',
+                    '<link rel="preload" href="https://x/y.woff2" as="font">',
+                    '<iframe src="https://example.com"></iframe>'):
+            self.html_with(extra_body=tag)
+            errs = self.errors()
+            self.assertTrue(any("외부 URL" in e for e in errs), tag + str(errs))
+
+    def test_external_links_and_canonical_allowed(self):
+        self.html_with(extra_head='<link rel="alternate" hreflang="en" href="https://example.github.io/x/en/">', extra_body='<a href="https://github.com/o/r">g</a>')
+        self.assertEqual(self.errors(), [])
+
+    def test_root_absolute_paths_rejected(self):
+        self.html_with(extra_body='<img src="/assets/i.svg" alt="">')
+        self.assertTrue(any("루트 절대 경로" in e for e in self.errors()))
+        self.html_with(extra_body='<a href="/other/">x</a>')
+        self.assertTrue(any("루트 절대 경로" in e for e in self.errors()))
+
+    def test_missing_and_escaping_paths_rejected(self):
+        self.html_with(extra_body='<img src="assets/none.svg" alt="">')
+        self.assertTrue(any("파일이 없다" in e for e in self.errors()))
+        self.html_with(extra_body='<img src="../outside.svg" alt="">')
+        self.assertTrue(any("사이트 밖" in e for e in self.errors()))
+        self.html_with(extra_body='<a href="gone.html">x</a>')
+        self.assertTrue(any("링크 대상" in e for e in self.errors()))
+
+    def test_nested_page_relative_paths(self):
+        self.put("en/index.html", GOOD_HTML.replace('href="assets/i.svg"', 'href="../assets/i.svg"').replace('href="style.css"', 'href="../style.css"').replace('src="assets/i.svg"', 'src="../assets/i.svg"').replace('src="app.js"', 'src="../app.js"').replace('url("assets/i.svg")', 'url("../assets/i.svg")'))
+        self.assertEqual(self.errors(), [])
+        self.put("en/index.html", GOOD_HTML)   # en/ 기준으로 assets/i.svg 는 없다
+        self.assertTrue(any(e.startswith("en/index.html") and "파일이 없다" in e for e in self.errors()))
+
+    def test_css_urls_checked(self):
+        self.put("style.css", "@import url('https://fonts.googleapis.com/css');")
+        self.assertTrue(any("외부 URL" in e for e in self.errors()))
+        self.put("style.css", "a{background:url(//cdn.example.com/a.png)}")
+        self.assertTrue(any("외부 URL" in e for e in self.errors()))
+        self.put("style.css", "a{background:url(assets/gone.svg)}")
+        self.assertTrue(any("파일이 없다" in e for e in self.errors()))
+        self.put("style.css", "a{background:url(data:image/svg+xml,%3Csvg%3E)}")
+        self.assertEqual(self.errors(), [])
+
+    def test_network_calls_rejected(self):
+        for js in ("fetch('/x')", "new XMLHttpRequest()", "navigator.sendBeacon('u')", "new WebSocket('ws://x')", "import('./m.js')"):
+            self.put("app.js", js)
+            self.assertTrue(any("네트워크 호출" in e for e in self.errors()), js)
+        self.html_with(extra_body="<script>fetch('x')</script>")
+        self.assertTrue(any("네트워크 호출" in e for e in self.errors()))
+
+    def test_email_and_home_path_rejected(self):
+        self.html_with(extra_body='<p>contact someone@example.com</p>')
+        self.assertTrue(any("이메일" in e for e in self.errors()))
+        self.put("index.html", GOOD_HTML)
+        self.put("app.js", "var a='x@y.io'")
+        self.assertTrue(any("이메일" in e for e in self.errors()))
+        self.put("app.js", "var u=['a','b'].join('.')+String.fromCharCode(64)+['gmail','com'].join('.')")
+        self.assertEqual(self.errors(), [])
+        self.html_with(extra_body='<p>C:\\Users\\someone\\x</p>')
+        self.assertTrue(any("홈 경로" in e for e in self.errors()))
+
+    def test_required_metadata(self):
+        self.put("index.html", GOOD_HTML.replace('<html lang="ko">', "<html>"))
+        self.assertTrue(any("lang" in e for e in self.errors()))
+        self.put("index.html", GOOD_HTML.replace('<meta name="description" content="d">', ""))
+        self.assertTrue(any("description" in e for e in self.errors()))
+        self.put("index.html", GOOD_HTML.replace('<meta property="og:title" content="t">', ""))
+        self.assertTrue(any("og:title" in e for e in self.errors()))
+        self.put("index.html", GOOD_HTML.replace('<link rel="icon" href="assets/i.svg">', ""))
+        self.assertTrue(any("파비콘" in e for e in self.errors()))
+        self.put("index.html", GOOD_HTML.replace("<title>t</title>", ""))
+        self.assertTrue(any("title" in e for e in self.errors()))
+
+    def test_base_tag_rejected(self):
+        self.html_with(extra_head='<base href="/">')
+        self.assertTrue(any("<base>" in e for e in self.errors()))
+
+    def test_size_limits(self):
+        old = pp.MAX_FILE_BYTES, pp.WARN_TOTAL_BYTES
+        try:
+            pp.MAX_FILE_BYTES, pp.WARN_TOTAL_BYTES = 10, 20
+            errors, warnings, _, _ = pp.check_site(self.site)
+            self.assertTrue(any("너무 크다" in e for e in errors))
+            self.assertTrue(any("합계" in w for w in warnings))
+        finally:
+            pp.MAX_FILE_BYTES, pp.WARN_TOTAL_BYTES = old
+
+    def test_lua_step_parser(self):
+        steps = pp.parse_guide_steps(LUA)
+        self.assertEqual([s["id"] for s in steps], ["uv", "db", "soon"])
+        self.assertEqual(steps[0]["cmd"], 'powershell -c "irm https://x/i.ps1 | iex"')
+        self.assertEqual(steps[1]["cmd"], "python -X utf8 tools\\wowf_db\\build.py build")   # Lua 의 \\ 는 역슬래시 하나
+        self.assertNotIn("cmd", steps[2])
+
+    def test_commands_must_match_addon(self):
+        lua = self.tmp / "Info.lua"
+        lua.write_text(LUA, encoding="utf-8")
+        steps_html = ('<div id="step-uv"><h3>1. uv</h3><pre>powershell -c &quot;irm https://x/i.ps1 | iex&quot;</pre></div>'
+                      '<div id="step-db"><h3>3-2. DB</h3><pre>python -X utf8 tools\\wowf_db\\build.py build</pre></div>'
+                      '<div id="step-soon"><h3>준비 중</h3></div>')
+        self.html_with(extra_body=steps_html)
+        self.assertEqual(self.errors(lua), [])
+        self.html_with(extra_body=steps_html.replace("build.py build", "build.py build --x"))
+        self.assertEqual(self.errors(lua), [])   # 접두가 같으면 포함 검사를 통과한다(원문이 그대로 들어 있음)
+        self.html_with(extra_body=steps_html.replace("wowf_db", "wowf_xx"))
+        self.assertTrue(any("[db]" in e and "명령" in e for e in self.errors(lua)))
+        self.html_with(extra_body=steps_html.replace("3-2. DB", "3-2. 다른 제목"))
+        self.assertTrue(any("[db]" in e and "제목" in e for e in self.errors(lua)))
+
+    def test_other_pages_need_step_cells(self):
+        lua = self.tmp / "Info.lua"
+        lua.write_text(LUA, encoding="utf-8")
+        steps_html = ('<div id="step-uv"><pre>powershell -c &quot;irm https://x/i.ps1 | iex&quot;</pre></div>'
+                      '<div id="step-db"><pre>python -X utf8 tools\\wowf_db\\build.py build</pre></div><div id="step-soon"></div>')
+        self.html_with(extra_body=steps_html.replace("<div id=\"step-uv\">", '<div id="step-uv"><h3>1. uv</h3>').replace("<div id=\"step-db\">", '<div id="step-db"><h3>3-2. DB</h3>').replace('<div id="step-soon">', '<div id="step-soon"><h3>준비 중</h3>'))
+        en = GOOD_HTML.replace('href="assets/i.svg"', 'href="../assets/i.svg"').replace('href="style.css"', 'href="../style.css"').replace('src="assets/i.svg"', 'src="../assets/i.svg"').replace('src="app.js"', 'src="../app.js"').replace('url("assets/i.svg")', 'url("../assets/i.svg")')
+        self.put("en/index.html", en.replace("</body>", steps_html + "</body>"))
+        self.assertEqual(self.errors(lua), [])
+        self.put("en/index.html", en.replace("</body>", steps_html.replace('id="step-soon"', 'id="x"') + "</body>"))
+        self.assertTrue(any(e.startswith("en/index.html") and "[soon]" in e for e in self.errors(lua)))
+
+    def test_main_exit_codes_and_commands(self):
+        import io
+        from contextlib import redirect_stdout
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = pp.main(["--site", str(self.site), "--lua", str(self.tmp / "none.lua")])
+        out = buf.getvalue()
+        self.assertEqual(rc, 0)
+        for c in pp.deploy_commands():
+            self.assertIn(c, out)
+        self.assertEqual(len(pp.deploy_commands()), 2)
+        (self.site / ".nojekyll").unlink()
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(pp.main(["--site", str(self.site)]), 1)
+
+
+class RealSiteCase(unittest.TestCase):
+    def test_real_site_passes_checks(self):
+        errors, warnings, files, total = pp.check_site(pp.SITE_DIR, pp.INFO_LUA)
+        self.assertEqual(errors, [])
+        self.assertTrue((pp.SITE_DIR / "index.html").is_file())
+        self.assertTrue((pp.SITE_DIR / "en" / "index.html").is_file())
+        self.assertLess(total, 25 * 1024 * 1024)
+
+    def test_addon_steps_shape(self):
+        steps = pp.parse_guide_steps(pp.INFO_LUA.read_text(encoding="utf-8"))
+        self.assertEqual(len(steps), 17)
+        self.assertEqual([s["id"] for s in steps if s["state"] == "soon"], ["uv-tool", "wask", "shortcut"])
+        repo = [s for s in steps if s["id"] == "repo"][0]
+        self.assertEqual(repo["cmd"], "git clone https://github.com/whyjp/wow-ask.git")
+
+    def test_no_plain_email_in_site(self):
+        for p in pp.SITE_DIR.rglob("*"):
+            if p.is_file() and p.suffix.lower() in (".html", ".js", ".css", ".svg", ".txt"):
+                self.assertIsNone(pp.EMAIL_RE.search(p.read_text(encoding="utf-8")), p.name)
+
+    def test_site_links_both_languages(self):
+        ko = (pp.SITE_DIR / "index.html").read_text(encoding="utf-8")
+        en = (pp.SITE_DIR / "en" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('lang="ko"', ko)
+        self.assertIn('lang="en"', en)
+        self.assertIn('href="en/"', ko)
+        self.assertIn('href="../"', en)
+        for page in (ko, en):
+            self.assertIn("https://github.com/whyjp/wow-ask", page)
+            self.assertIn("NOTICE.md", page)
+        self.assertIn("영문 지원은 아직 준비되지 않았습니다", ko)
+        self.assertIn("do not support English yet", en)
+
+    def test_hreflang_and_canonical_both_pages(self):
+        ko = (pp.SITE_DIR / "index.html").read_text(encoding="utf-8")
+        en = (pp.SITE_DIR / "en" / "index.html").read_text(encoding="utf-8")
+        for page, canon in ((ko, "https://whyjp.github.io/wow-ask/"), (en, "https://whyjp.github.io/wow-ask/en/")):
+            self.assertIn('<link rel="canonical" href="%s">' % canon, page)
+            self.assertIn('hreflang="ko" href="https://whyjp.github.io/wow-ask/"', page)
+            self.assertIn('hreflang="en" href="https://whyjp.github.io/wow-ask/en/"', page)
+            self.assertIn('hreflang="x-default" href="https://whyjp.github.io/wow-ask/en/"', page)
+
+    def test_language_auto_select_script(self):
+        """루트와 영문 페이지 head 의 인라인 언어 선택 스크립트: 저장값 키, ?lang, 첫 언어 기준 ko 외 영어 폴백, 외부 요청 없음."""
+        for rel in ("index.html", "en/index.html"):
+            page = (pp.SITE_DIR / rel).read_text(encoding="utf-8")
+            head = page.split("</head>", 1)[0]
+            self.assertIn("wask.lang", head, rel)
+            self.assertIn("lang=(ko|en)", head, rel)
+            self.assertIn("navigator.languages", head, rel)
+            self.assertIn("location.replace", head, rel)
+            self.assertLess(head.index("location.replace"), head.index("<link rel=\"stylesheet\""), rel)   # 스타일보다 먼저(깜빡임 방지)
+            self.assertNotRegex(head, r"fetch\(|XMLHttpRequest|sendBeacon", rel)
+        js = (pp.SITE_DIR / "guide.js").read_text(encoding="utf-8")
+        self.assertIn("wask.lang", js)   # 전환 링크가 선택을 저장한다
+
+    def test_install_boxes_cannot_overflow_panel(self):
+        """긴 명령이 카드 밖으로 밀어내지 않게 격자 항목과 명령 상자에 min-width:0 이 있다(브라우저 측정은 수동 시험)."""
+        css = (pp.SITE_DIR / "guide.css").read_text(encoding="utf-8")
+        self.assertIn(".flow.flow-cmd { grid-template-columns: minmax(0, 1fr); }", css)
+        self.assertIn(".flow > * { min-width: 0; }", css)
+        self.assertIn(".step .cmd { min-width: 0; max-width: 100%; }", css)
+
+    def test_copy_buttons_are_icon_only(self):
+        for rel in ("index.html", "en/index.html"):
+            page = (pp.SITE_DIR / rel).read_text(encoding="utf-8")
+            self.assertEqual(len(re.findall(r'<button type="button" class="cmd-copy" data-for="cmd-[a-z-]+" aria-label="[^"]+"></button>', page)), 13, rel)
+        self.assertTrue((pp.SITE_DIR / "assets" / "ic-copy.svg").is_file())
+
+    def test_notice_and_privacy_links(self):
+        ko = (pp.SITE_DIR / "index.html").read_text(encoding="utf-8")
+        en = (pp.SITE_DIR / "en" / "index.html").read_text(encoding="utf-8")
+        for page in (ko, en):
+            self.assertIn("docs/privacy.md", page)
+            self.assertIn("Anthropic", page)
+        self.assertIn("개발자가 운영하는 서버를 두지 않고", ko)
+        self.assertIn("no developer-run server", en)
+
+
+def md_links(path):
+    text = path.read_text(encoding="utf-8")
+    text = re.sub(r"```.*?```", "", text, flags=re.S)
+    out = []
+    for m in re.finditer(r"\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)", text):
+        target = m.group(1)
+        if target.startswith(("http:", "https:", "mailto:", "#")):
+            continue
+        out.append(target.split("#")[0])
+    return out
+
+
+class DocsLinksCase(unittest.TestCase):
+    """docs/index.md, CONTRIBUTING.md, SECURITY.md, docs/privacy.md 의 상대 링크가 실제 파일을 가리킨다(README 는 별도 작성자 몫)."""
+
+    def test_relative_links_exist(self):
+        for rel in ("docs/index.md", "CONTRIBUTING.md", "SECURITY.md", "docs/privacy.md"):
+            p = REPO / rel
+            if not p.is_file():
+                self.fail(f"{rel} 가 없다")
+            for target in md_links(p):
+                if not target:
+                    continue
+                self.assertTrue((p.parent / target).exists(), f"{rel}: 링크 대상이 없다: {target}")
+
+
+if __name__ == "__main__":
+    unittest.main()

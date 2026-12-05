@@ -114,15 +114,14 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 
 ## v13.16 설정 > 정보, 설치 탭 (계약 41절) — 새 파일 `Core/Info.lua`, `UI/InfoTab.lua`, `UI/GuideTab.lua`
 - 설정 창 여섯째, 일곱째 탭(탭 7개). 열기: 탭 버튼, `/wask 설정 정보`, `/wask 설정 설치`(별칭 `info`, `install`, `guide`, `가이드`). 탭 버튼은 폭 70, 간격 4(12 + 7 x 70 + 6 x 4 = 526 <= 540 - 12)로 한 줄에 들어간다.
-- **정보 탭**: 이름, 버전(`A.VERSION`), 개발자 이메일, GitHub 저장소, CurseForge. 값은 `Core/Info.lua` 의 `A.INFO` 한곳이다. 이메일과 주소는 읽기 전용 복사용 입력칸(눌러서 Ctrl+C, `UI/Kit.lua` 의 `K.lockEdit`/`K.setLocked`)이고, 주소가 http 로 시작하지 않으면 `준비 중` 글자만 보인다. 저장소 주소와 CurseForge 경로는 아직 없다(`repoUrl`, `curseUrl` 이 빈 값. 정해지면 그 한 줄만 바꾼다).
-- **설치 탭**: 맨 위에 서비스 연결 상태 3칸(연결 상태, 설치 경로, DB 경로), 아래에 설치·제거 안내 카드 17칸(uv는 선택, claude, Python, gh, 현재 설치 절차, 준비 중 항목, 제거 2단계. 한 번에 4칸, 휠과 이전/다음). 설치 경로 칸 설명에 uninstall.ps1 을 먼저 실행하라는 안내와 스크린샷 주의가 있다. 자동 설치는 없고 글과 복사용 명령만 있다. 연결 상태는 새 신호 없이 질문과 제목 수집 확인(CP)에서 서비스 레코드를 읽었는지로 판정한다(`A.ServiceConn()`). 경로는 서비스가 슬롯 레코드(`ok`, `error`, `idle`, `collect`)에 실어 보내는 선택 필드 `ipath`, `dbpath` 이고 메모리에만 두며 저장하지 않는다. 경로 필드가 없는 구버전 서비스에는 `서비스를 갱신하면 표시됩니다.` 로 안내한다. 경로는 이 PC 밖으로 나가지 않는다(계약 41.5).
+- **정보 탭**: 이름, 버전(`A.VERSION`), 개발자 이메일, GitHub 저장소, CurseForge. 값은 `Core/Info.lua` 의 `A.INFO` 한곳이다. 이메일과 주소는 읽기 전용 복사용 입력칸(눌러서 Ctrl+C, `UI/Kit.lua` 의 `K.lockEdit`/`K.setLocked`)이고, 주소가 http 로 시작하지 않으면 글자만 보인다(저장소는 `준비 중`, CurseForge 는 `아직 없음`). 저장소 주소는 `https://github.com/whyjp/wow-ask` 이고 CurseForge 경로는 아직 없다(`curseUrl` 이 빈 값. 정해지면 그 한 줄만 바꾼다).
+- **설치 탭**: 맨 위에 서비스 연결 상태 3칸(연결 상태, 설치 경로, DB 경로), 아래에 설치·제거 안내 카드 17칸(uv는 선택, claude, Python, gh, 저장소 받기(`git clone`), 현재 설치 절차, 준비 중 항목 3개, 제거 2단계. 한 번에 4칸, 휠과 이전/다음). 설치 경로 칸 설명에 uninstall.ps1 을 먼저 실행하라는 안내와 스크린샷 주의가 있다. 자동 설치는 없고 글과 복사용 명령만 있다. 연결 상태는 새 신호 없이 질문과 제목 수집 확인(CP)에서 서비스 레코드를 읽었는지로 판정한다(`A.ServiceConn()`). 경로는 서비스가 슬롯 레코드(`ok`, `error`, `idle`, `collect`)에 실어 보내는 선택 필드 `ipath`, `dbpath` 이고 메모리에만 두며 저장하지 않는다. 경로 필드가 없는 구버전 서비스에는 `서비스를 갱신하면 표시됩니다.` 로 안내한다. 경로는 이 PC 밖으로 나가지 않는다(계약 41.5).
 - **준비 중 항목과 `docs/33` 의 연결**:
 
 | 설치 탭의 준비 중 항목 | `docs/33` 항목 | 지금 대신 되는 방법 |
 |---|---|---|
 | `uv tool install` 로 서비스 설치 | R2 패키징(`pyproject.toml` 의 `packages = []` 정리) | 저장소 폴더에서 `python -X utf8 tools\wowf_ask\service.py` |
 | `wask` 명령으로 실행 | R4 설치 명령(`wask install`), R6 FE 창(`wask app`). 명령 이름은 가칭 | 위와 같음 |
-| 저장소 받기 | 저장소 공개 URL 확정 전(`git clone` 명령 없음) | 저장소 폴더를 직접 받는다 |
 | 바탕화면 바로가기(권장) | R4(바로가기 만들기까지 `wask install` 이 맡을 예정) | 서비스 실행 명령의 바로가기를 직접 만든다 |
 | 데이터 팩 내려받기 | R3 | `python -X utf8 tools\wowf_db\build.py build`(gh 필요) |
 
@@ -139,6 +138,8 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 `docs/11-mvp-contract.md`(v1.1 자유 질문·메타, v1.2 적응형 폴링·슬롯 복구, v1.3 이 클라이언트에서 검증된 API 근거 포함)를 구현한 MVP 애드온이다. 현재 캐릭터 기준으로 "추천 사냥터", "다음 레벨 성장", 자유 질문을 백엔드(`tools/wowf_ask`)에 보내고, LoD 슬롯 애드온(`WowfAskSlotNNN`)으로 답을 받아 표시한다. PoC 애드온(WowfProbe)의 검증된 코드(C_Log 래퍼, pump, 이스케이프, 타이머 대체, mock)를 단순화해 옮겼으며, WowfProbe에 의존하지 않는다.
 
 ## 외부로 나가는 정보 (사용자 고지)
+**데이터 흐름 요약.** 와스크는 개발자 서버를 운영하지 않으며 개발자나 제3의 서버로 데이터를 보내지 않습니다(텔레메트리, 분석, 계정 없음). 질문을 처리하려고 내 PC의 Claude(구독 로그인)가 질문과 캐릭터 정보 일부를 Anthropic으로 보내고, 웹 조회 때 검색어가 외부로 나갑니다. 캐릭터 이력과 기억은 내 PC에만 저장됩니다. 외부 통신 목적지의 전체 표와 근거는 [docs/privacy.md](../../docs/privacy.md)에 있고, 이 내용은 설정 > 정보 탭의 데이터 안내 카드(`A.PRIVACY_NOTE`)로도 보인다.
+
 `claude -p`(Anthropic API)와 웹 검색으로 전달되는 정보:
 - 종족, 진영, 직업, 레벨
 - 위치·상태(항상 보낸다. 게임이 값을 주지 않으면 그 항목만 빠지고, 프레임이 3500바이트를 넘으면 착용 아이템, 퀘스트, 전문기술 순으로 줄인다): 지역과 하위 지역, 지도 ID와 좌표, 경험치(%와 현재/필요 값), 미사용 특성 수, 전문화, 파티 형태(솔로·파티·공격대), 전투 중 여부, 전문기술 이름과 숙련도, 퀘스트 로그의 퀘스트(ID, 레벨, 완료 여부, 제목 30자, 최대 15개), 평균 장비 레벨, 착용 아이템 ID
