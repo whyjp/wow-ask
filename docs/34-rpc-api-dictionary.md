@@ -158,15 +158,22 @@ Ketho 목록(`bac27281…`)과 위키 호환 표(페이지 머리말 기준 2026
 
 사용자가 든 예시의 존재 여부: Ketho 포에버 목록에서 `GetQuestLogLeaderBoard` 있음, `GetSpellInfo`·`GetItemInfo`·`GetQuestLogTitle` 없음.
 그러나 `GetItemInfo`가 우리 애드온 코드(폴백 경로)에 쓰이고 `GetCVar`가 목록에 없는 점으로 **목록이 클라이언트 `_G`와 일치한다고 단정할 수 없다** `[관찰]`.
-애드온 소스(`dev/WowfAsk/**`)에서 `A.CallG`, `A.CallP`, `A.G`, `fexists`의 문자열 인자로 호출 이름을 뽑으면 161개(프레임·상수·SavedVariables 이름 포함)이고, 114개가 Ketho 포에버 목록에, 94개가 카탈로그에 있다.
+애드온 소스(`dev/WowfAsk/**`)에서 `A.CallG`, `A.CallP`, `A.G`, `fexists`의 문자열 인자로 호출 이름을 뽑으면(정규식에 따라 ±1개가 나온다) 161개(프레임·상수·SavedVariables 이름 포함)이고, 114개가 Ketho 포에버 목록에, 94개가 카탈로그에 있다.
 목록에 없는 실제 API는 28개 안팎이다(`GetFactionInfo`, `GetNumFactions`, `GetSpellInfo`, `GetQuestLogTitle`, `GetNumQuestLogEntries`, `GetSkillLineInfo`, `GetSpellBookItemInfo`, `GetSpellTexture`, `GetItemInfo`, `GetUnspentTalentPoints`, `GetCVar` 등).
 `A.CallG`와 `A.CallP`는 없는 함수를 `missing`으로 돌려주므로(`Core/Core.lua`) 목록에 없어도 호출이 깨지지 않는다 `[관찰]`.
+
+**위키 접근 방식의 제한**: `warcraft.wiki.gg`의 robots.txt는 `/index.php`, `/api.php`, `/*?action=`, `/*?title=Special:` 경로를 금지한다.
+따라서 `action=raw`, `api.php`, `Special:Export` 배치로 위키를 받는 방법은 robots 방침과 `docs/18-web-search.md`의 "API는 쓰지 않는다"와 충돌한다.
+D3은 위키 호환 표를 판정 입력으로 쓰는 것을 허용했을 뿐 받는 방법까지 정하지 않았다.
+이 문서의 위키 기반 수치(7770, 7094, 합집합 7169 등)는 위 방법으로 받은 사본을 쓴 값이며 `[미검증: 접근 방식 사용자 확인 전]`이다.
+방법은 `/wiki/<페이지>` 일반 열람 경로로 바꾸거나 사용자가 확인한 뒤에 쓴다.
 
 **정보원 조합 권고**: 존재·이름 전수 = (2) Ketho 포에버 ∪ (1) 문서 ∪ (3) 위키 포에버 비트(교차 표시), 서명·타입 = (1), 문서 없는 함수의 서명·설명 = 필요한 항목만 (3)의 함수별 페이지(§4.8, 허용 후보 약 900개를 50개 단위 `Special:Export`로 약 20회, 요청 간 2초 이상), 최종 존재 확인 = (4) census.
 
 ### 3.4 실제 사용된 호출 `[관찰]`
 
-- `data/ask/queries.jsonl` 105건 중 RPC를 쓴 질문은 7건(6.7%).
+- `data/ask/queries.jsonl` 111건 중 RPC를 쓴 질문은 9건(8.1%)이다.
+이 값은 측정 시점의 것이고 기록이 계속 늘어난다.
   도구 호출은 `wow_batch` 6회, `wow_call` 1회, 질문당 `rpc_n`은 1, 3, 4.
 - **호출한 API 이름은 디스크에 남지 않는다**: `queries.jsonl`에는 건수(`rpc_n`)만 있다.
   이름은 서비스 메모리의 대시보드 레코드 `rpc` 목록(`RpcBridge._respond`가 쌓는 `items`)에 있다가 서비스를 끄면 사라지고, 질문별 `rpc/<qid>/` 요청 파일에도 있으나 질문이 끝나면 지우며, 결과 캐시 `data/ask/rpc_cache.json`의 키(`<pid>|api:<api>:<args해시>`)에는 TTL이 있는 호출의 이름이 TTL 동안 남는다(이 PC에는 지금 파일이 없다).
@@ -446,7 +453,7 @@ L2도 "거부 목록에 없고 읽기 구조 규칙을 통과한 것은 허용"�
 | RR1 | 포에버 패치로 생긴 **신규 이름**이 검수 전에 구조 규칙만 통과해 허용된다 | 패치마다 발생. 크기 `[미검증]` |
 | RR2 | **카탈로그 밖 함수**(문서 없음)는 반환 필드를 못 봐서 이름 규칙만으로 판정된다 | Ketho 포에버 목록 기준 카탈로그 밖 1863개 중 908개가 허용 상태 `[관찰]` |
 | RR3 | 분류기·LLM이 놓친 **식별·쓰기·결제 함수**가 허용으로 남는다 | 감사에서 카탈로그 안 허용 2557개 중 부적절 표본 다수(§3.2-a) `[관찰]` |
-| RR4 | 반환 **자유 텍스트**에 다른 플레이어 이름이 섞인다(위젯 텍스트, 설명, 툴팁) | 허용 중 `description` 93, `text` 31, `tooltip` 29 `[관찰]` |
+| RR4 | 반환 **자유 텍스트**에 다른 플레이어 이름이 섞인다(위젯 텍스트, 설명, 툴팁) | 허용 중 `description` 79, `text` 29, `tooltip` 25(구조체 필드를 포함한 함수 수) `[관찰]` |
 | RR5 | 거부 목록 갱신 지연(발견 → 등재 사이 호출이 통과) | 운영 절차로 줄임(§4.6.3) |
 
 #### 4.6.2 완화책
@@ -522,7 +529,7 @@ RR4는 M5, C04의 `free_text_unknown` 거부, LLM 검수의 `identity_risk`로 �
 
 **(b) LLM 검수(구조 규칙 통과 이름)**.
 입력 한 항목: 전체 이름, 서명(인자 이름·타입), 반환 필드 트리(이름·타입), Blizzard 문서 설명(있으면), 플래그.
-문서가 없는 이름은 위키 함수 페이지(§3.3의 `Special:Export` 배치)를 **판정 입력**으로 추가한다.
+문서가 없는 이름은 위키 함수 페이지(§3.3의 `Special:Export` 배치, 접근 방식 제한은 §3.3 참고)를 **판정 입력**으로 추가한다.
 **위키 텍스트 처리 규칙(한 줄 확정)**: 위키는 `ai-input`이 미지정이므로 **본문을 인용·요약해 어디에도 옮기지 않고, 출력의 `reason`·`evidence`에는 판정 근거 키워드(예: "returns party member names")만 기록하며, 커밋되는 `purpose`는 Blizzard 문서와 서명만으로 쓴다**(선택 (a), 권고안, 위키 사본·추출 텍스트는 `data/`에만 두고 커밋하지 않는다).
 위키 텍스트를 모델 학습에 쓰지 않는다(`ai-train=no` 준수).
 출력(JSON 스키마 고정, 자유 텍스트 금지):
