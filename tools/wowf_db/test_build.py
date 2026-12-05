@@ -424,5 +424,55 @@ class TestOutputs(unittest.TestCase):
         self.assertFalse((self.dev / "WowfAskData2" / "WowfAskData2.toc").exists())
 
 
+class TestCommittedThirdParty(unittest.TestCase):
+    """커밋된 데이터 고지(dev/WowfAskData/Licenses)가 잠금 파일의 원천을 모두 적고 고지 사본을 함께 두는지(데이터 없이 검사)."""
+
+    LIC = HERE.parent.parent / "dev" / "WowfAskData" / "Licenses"
+
+    def setUp(self):
+        self.lock = json.loads((HERE / "SOURCES.lock.json").read_text(encoding="utf-8"))
+        self.third = (self.LIC / "THIRD_PARTY.txt").read_text(encoding="utf-8")
+
+    def test_lists_every_locked_source(self):
+        for s in self.lock["sources"]:
+            self.assertIn(s["repo"], self.third, s["repo"])
+        if self.lock.get("foreverdb"):
+            self.assertIn(self.lock["foreverdb"]["version"], self.third)
+        self.assertIn(B.other_sources_section(self.lock), self.third)   # 생성기 문구와 같다(재생성 누락 검사)
+        self.assertNotIn("다른 원천은 쓰지 않는다", self.third)
+        self.assertIn("소유권이나 독점 권리를 주장하지 않는다", self.third)
+
+    def test_leatrix_and_client_names_are_listed(self):
+        if B.LEATRIX_NOTICE.is_file():
+            self.assertIn("Leatrix Maps", self.third)
+            self.assertIn("All Rights Reserved", self.third)
+        self.assertIn("게임 클라이언트에서 얻은 한국어 이름", self.third)
+
+    def test_notice_copies_are_bundled_byte_for_byte(self):
+        copies = B.other_license_copies(self.lock)
+        self.assertTrue(copies)
+        for name, src in copies.items():
+            self.assertEqual((self.LIC / name).read_text(encoding="utf-8"), src.read_text(encoding="utf-8"), name)
+            self.assertIn(name, self.third, name)
+
+    # 고지 파일 이름 꼴: <원천>-LICENSE*, <원천>-MIT, <원천>-NOTICE, Blizzard-WagoDB2, GPL-3.0.md. 상류 파일 이름(LICENSE.md, LICENSE-GPL.txt)은 해당 없음
+    NAME_RX = re.compile(r"(?<![\w./-])(?:[A-Za-z][\w.]*-(?:LICENSE[\w-]*|MIT|NOTICE|WagoDB2)\.(?:txt|md)|GPL-3\.0\.md)(?![\w])")
+
+    def test_every_named_notice_file_is_bundled(self):
+        named = set(self.NAME_RX.findall(self.third))
+        self.assertTrue(named)
+        missing = sorted(n for n in named if not (self.LIC / n).is_file())
+        self.assertEqual(missing, [], "THIRD_PARTY.txt 가 가리키는데 Licenses/ 에 없는 고지 파일")
+
+    def test_folder_matches_manifest_line(self):
+        line = next((ln for ln in self.third.splitlines() if ln.startswith("이 폴더(Licenses/)의 고지 파일: ")), None)
+        self.assertIsNotNone(line, "THIRD_PARTY.txt 에 동봉 목록 줄이 없다")
+        listed = set(line.split(": ", 1)[1].split(", "))
+        actual = {p.name for p in self.LIC.iterdir() if p.is_file()}
+        self.assertEqual(sorted(actual - listed), [], "Licenses/ 에 THIRD_PARTY.txt 가 언급하지 않는 파일")
+        self.assertEqual(sorted(listed - actual), [], "동봉 목록에 있는데 Licenses/ 에 없는 파일")
+        self.assertEqual(listed - {"THIRD_PARTY.txt"}, listed & actual - {"THIRD_PARTY.txt"})
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -2,6 +2,7 @@
 python -X utf8 -m unittest discover -s tools/wowf_ask -p "test_npc_names.py"
 """
 import json
+import os
 import re
 import shutil
 import sqlite3
@@ -9,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -48,8 +50,23 @@ def make_db(path: Path, n_plain: int = 0) -> None:
     con.close()
 
 
+def dev_on(tc: unittest.TestCase) -> None:
+    """이 시험 동안 로컬 개발 스위치를 켠다(셸 환경과 무관)."""
+    p = mock.patch.dict(os.environ, {nn.DEV_ENV: "1"})
+    p.start()
+    tc.addCleanup(p.stop)
+
+
+def dev_off(tc: unittest.TestCase) -> None:
+    p = mock.patch.dict(os.environ, {})
+    p.start()
+    os.environ.pop(nn.DEV_ENV, None)
+    tc.addCleanup(p.stop)
+
+
 class Base(unittest.TestCase):
     def setUp(self):
+        dev_on(self)
         self.tmp = Path(tempfile.mkdtemp(prefix="wowf_npcn_"))
         self.db = self.tmp / "data" / "db" / "local.sqlite"
         self.db.parent.mkdir(parents=True)
@@ -267,6 +284,7 @@ class ReviewFixTest(Base):
 
 class ServiceTest(unittest.TestCase):
     def setUp(self):
+        dev_on(self)
         self.env = ts_.Env()
         e = self.env
         self.db = e.tmp / "data" / "db" / "local.sqlite"
@@ -321,6 +339,108 @@ class ServiceTest(unittest.TestCase):
         e.settle()
         self.assertIn('status = "empty"', ts_.read_slot(e.store.root, 20))
         self.assertEqual(e.svc.collect.queue, [2548])                           # 제목 요청은 그대로 남는다
+
+
+class DevSwitchTest(unittest.TestCase):
+    """로컬 개발 스위치(WASK_DEV=1). 꺼져 있으면 이 기능의 부수 효과가 하나도 없다. 두 곳(attach, 수집기)을 따로 시험한다."""
+
+    def setUp(self):
+        dev_off(self)
+        self.env = ts_.Env()
+        e = self.env
+        self.db = e.tmp / "data" / "db" / "local.sqlite"
+        self.db.parent.mkdir(parents=True)
+        make_db(self.db)
+        self.ch = rpc_bridge.CollectChannel(None, lambda s, c, r: e.store.write_window(s, c, r), e.svc.collect_busy)
+        e.svc.collect = co.CollectManager(e.tmp, channel=self.ch, say=e.out.append, db_path=self.db)
+        e.svc.names.update({"g:77": "옛 이름 사전 엔피씨"})
+        self.sidecar = CW.sidecar_path_for(self.db)
+        self.status = e.tmp / "data" / "ask" / "collect" / "npc_names_status.json"
+
+    def tearDown(self):
+        self.env.close()
+
+    def test_switch_values(self):
+        self.assertTrue(nn.dev_mode({"WASK_DEV": "1"}))
+        for env in ({}, {"WASK_DEV": "0"}, {"WASK_DEV": ""}, {"WASK_DEV": "true"}, {"WASK_DEV": " 1"}):
+            self.assertFalse(nn.dev_mode(env), env)
+        self.assertFalse(nn.dev_mode())            # dev_off: 셸에 켜져 있어도 이 시험에서는 꺼짐
+
+    def test_attach_off_does_nothing(self):
+        e = self.env
+        with mock.patch.object(nn.NpcNameCollector, "import_names_ko") as imp:
+            self.assertIsNone(nn.attach(e.svc, e.tmp, self.ch, self.db))
+            imp.assert_not_called()
+        self.assertIsNone(e.svc.npcn)
+        self.assertFalse(self.sidecar.exists())     # 이름 사전 이관 없음
+
+    def test_attach_on(self):
+        e = self.env
+        r = nn.attach(e.svc, e.tmp, self.ch, self.db, env={"WASK_DEV": "1"})
+        self.assertIsNotNone(r)
+        self.assertIs(e.svc.npcn, r[0])
+        self.assertEqual(r[1]["added"], 1)
+        self.assertEqual(CW.read_sidecar(self.sidecar)["names"]["77"]["name"], "옛 이름 사전 엔피씨")
+
+    def _run(self, nn_field: bool):
+        e = self.env
+        e.frame("HELLO", build="99999", slots="256", ver="1", caps="wp1", col="1")
+        extra = {"nn": "1"} if nn_field else {}
+        e.frame("CP", cpid=f"{SID}-c1", slot="7", cv="1", **extra)
+        e.frame("NAMES", g20="대화에서 배운 이름")
+        e.pump()
+        e.settle()
+        return ts_.read_slot(e.store.root, 7)
+
+    def test_service_off_ignores_nn_and_learning(self):
+        e = self.env
+        nn.attach(e.svc, e.tmp, self.ch, self.db)
+        txt = self._run(nn_field=True)
+        self.assertNotIn("npc_names", txt)
+        self.assertNotIn("nnd", txt)
+        self.assertEqual(e.svc.names.snapshot().get("g:20"), "대화에서 배운 이름")   # 일반 학습(이름 사전)은 그대로
+        self.assertFalse(self.sidecar.exists())                                     # 사이드카 쓰기 없음
+        self.assertFalse(self.status.exists())
+        self.assertNotIn("npc_names", e.svc.collect_status())
+
+    def test_service_off_response_same_as_without_nn(self):
+        a = self._run(nn_field=True)
+        self.env.close()
+        self.setUp()
+        b = self._run(nn_field=False)
+        strip = lambda t: re.sub(r"\b(t|cid|ts|at) = [^,\n}]+", "", t)
+        self.assertEqual(strip(a), strip(b))
+
+    def test_collector_gate_off(self):
+        """attach 를 거치지 않고 만든 수집기도 스위치가 꺼져 있으면 아무것도 하지 않는다."""
+        c = nn.NpcNameCollector(self.env.tmp, channel=FakeChannel(), say=lambda m: None, db_path=self.db)
+        self.assertFalse(c.enabled)
+        c.on_hello(SID)
+        self.assertIsNone(c.on_cp(SID, {"cpid": f"{SID}-c1", "slot": "1", "cv": "1", "nn": "1"}))
+        self.assertFalse(c.on_names(SID, {"nc": "abcd1234", "g40": "이름"}))
+        self.assertFalse(c.on_names(SID, {"g40": "이름"}))
+        self.assertEqual(c.pending, {})
+        self.assertEqual(c.import_names_ko({"g:40": "이름"})["added"], 0)
+        self.assertFalse(c.on_qs(SID, {"cid": "abcd1234", "ev": "done"}))
+        c.tick(1e9)
+        c.close()
+        self.assertFalse(self.sidecar.exists())
+        self.assertFalse(self.status.exists())
+
+
+
+class InstallIsolationTest(unittest.TestCase):
+    """설치 스크립트와 설치 안내는 개발 전용 애드온(dev/WowfAskDev)을 연결하지도 언급하지도 않는다."""
+    REPO = Path(__file__).resolve().parent.parent.parent
+
+    def test_install_scripts_skip_dev_addon(self):
+        for rel in ("tools/wowf_ask/install.ps1", "tools/wowf_ask/uninstall.ps1", "tools/site/install_steps.json"):
+            txt = (self.REPO / rel).read_text(encoding="utf-8")
+            self.assertNotIn("WowfAskDev", txt, rel)
+        txt = (self.REPO / "tools/wowf_ask/install.ps1").read_text(encoding="utf-8")
+        names = set(re.findall(r"@\('([A-Za-z]+)'", txt))
+        self.assertEqual(names, {"WowfAsk", "WowfAskData"})          # 슬롯 256개는 WowfAskSlot<번호> 로 따로 만든다
+        self.assertNotIn("Get-ChildItem", txt)                         # dev 아래를 훑어 연결하지 않는다
 
 
 if __name__ == "__main__":

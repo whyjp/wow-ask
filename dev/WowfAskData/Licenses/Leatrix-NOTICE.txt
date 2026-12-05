@@ -1,0 +1,8 @@
+Leatrix Maps (author: Leatrix)
+https://www.curseforge.com/wow/addons/leatrix-maps
+License: All Rights Reserved (as stated on CurseForge). Permission from the author: not yet confirmed.
+
+leatrix_extract.json contains only values read mechanically from a user-installed copy of Leatrix Maps
+(zone level ranges, and map points: dungeon/raid entrances, spirit healers, portals, transports:
+map ids, coordinates, levels, English name keys). It contains no Leatrix source code, comments,
+translations, images or discovery data. If the author objects, remove this folder (see README.md).
