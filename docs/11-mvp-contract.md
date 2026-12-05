@@ -1798,13 +1798,15 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 ### 43.1 시작과 끝 (사용자가 켤 때만)
 - 기본 꺼짐. `/wask npc start` 가 안내(읽는 것: NPC 이름뿐, 보내는 곳: 이 PC 의 서비스, 속도, 멈추는 법)를 보여 주고, 60초 안에 `/wask npc yes` 를 입력해야 켜진다.
 `start` 없는 `yes`, 60초가 지난 `yes` 는 무시한다.
-- 켜짐은 `WowfAskDB.state.npcNames = true` 로 저장된다. `/reload` 뒤에도 켜져 있고 다음 자동 CP(27.1절)에서 이어 간다.
+- 켜짐은 `WowfAskDB.state.npcNames = true` 로 저장된다(계정 단위 SavedVariables, 만료 없음). `stop` 하기 전까지 같은 계정의 모든 캐릭터에서 켜져 있고, `/reload`·재접속 뒤 다음 자동 CP(27.1절)에서 이어 간다. `start` 안내에 이 사실과 `stop` 방법이 있다.
+- 와스크 창을 닫아도 수집은 멈추지 않는다.
 - `yes` 는 그 세션의 CP 무응답 표시(`cpDead`, 27.1절)를 지우고 바로 CP 를 보낸다(서비스를 게임보다 늦게 켠 경우).
 - `/wask npc stop`: 끄고 진행 중 묶음을 `why=off` 로 끝낸다.
 `/wask npc`: 상태 한 줄(`이번 묶음 x/n, 이름 a, 못 읽음 b, 남은 약 c개`, 일시 중지 이유).
 `/wask npc rate 1~4`: 틱(0.25초)당 조회 수(기본 2).
 `/wask npc probe [id …]`: 보내지 않고 id 최대 10개를 0, 1.5, 4, 8초에 조회해 채팅창에 시도별 결과만 찍는다(id 를 주지 않으면 로컬 데이터 `n` 에서 이름이 빈 id 10개).
-- 서비스가 남은 대상이 없다고 답하면(`status="idle"`, `nnd=1`) 애드온이 스스로 끈다.
+`probe` 는 수집과 같은 틱당 상한과 중지 규칙을 따르고(멈춘 시간만큼 조회 시각을 미룬다), 수집 묶음이 도는 동안에는 시작하지 않는다. `probe` 중에는 CP 를 보내지 않는다.
+- 서비스가 남은 대상이 없다고 답하면(`status="idle"`, `nnd=1`) 애드온이 스스로 끈다. 서비스는 대상 DB 를 읽지 못하면 `nnd` 를 보내지 않는다.
 
 ### 43.2 프레임과 레코드 (기존 CP, 슬롯 레코드, NAMES, QS 재사용)
 - `CP`(27.2절)에 선택 필드: `nn=1`(NPC 이름 수집 켜짐), `qc=0`(제목 수집 꺼짐). 둘 중 하나라도 켜져 있으면 CP 를 보낸다.
@@ -1812,19 +1814,19 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 - 서비스 응답 슬롯 레코드(27.1절과 같은 3칸 윈도우):
 `{ status = "collect", qid = <cpid>, cid = <8자 16진>, kind = "npc_names", ids = { … }, more = 0|1, left = <남은 수>, t = <epoch> }`.
 `ids` 는 정수 1..99999999, 1~500개. `maps` 는 없다.
-남은 일이 없으면 `{ status = "idle", qid, again = 0, nnd = 1 }`, 질문 중이면 `{ status = "idle", qid, again = 30 }`.
+남은 일이 없으면 `{ status = "idle", qid, again = 0, nnd = 1 }`, 질문 중이거나 대상 DB 를 읽지 못하면 `{ status = "idle", qid, again = 30 }`.
 - 애드온 검증: 켜져 있지 않으면 `QS done why=off`, 한국어 클라이언트가 아니면 `why=locale`, 형식이 틀리면 `why=bad`(조회 없음). 구버전 애드온은 `why=kind` 로 거부한다(27.7절).
 - `NAMES`(13.4절) 수집 프레임: 첫 필드 `nc=<cid>`, 그 뒤 `g<id>=<이름>` 최대 8개.
-이름은 이스케이프(3절)만 하고 자르지 않는다(29자를 넘는 이름은 보내지 않는다).
+이름은 이스케이프(3절)만 하고 자르지 않는다(40자를 넘는 이름은 보내지 않는다).
 수집 NAMES 는 프레임마다 pump 하지 않고 쌓인 바이트가 12000 이상일 때, 일시 중지 때, 묶음 끝에서 pump 한다(27.2절과 같은 규칙). 13.4절의 "NAMES 뒤 pump" 는 `nc` 가 없는 학습 프레임에만 적용된다.
-- `QS`(27.2절) 필드: `start`(`ids`=묶음 id 수), `pause`(`why`=`query`/`combat`/`loading`), `resume`, `done`(`why`=`done`/`off`/`locale`/`bad`/`limit`/`pause_limit`/`nosend`/`error`/`api`, `names`=보낸 이름 수, `fail`=못 읽은 수, `skip`=건너뛴 수, `fr`=보낸 수집 NAMES 프레임 수).
+- `QS`(27.2절) 필드: `start`(`ids`=묶음 id 수), `pause`(`why`=`query`/`combat`/`loading`), `resume`, `done`(`why`=`done`/`off`/`locale`/`bad`/`limit`/`pause_limit`/`nosend`/`error`/`api`, `names`=보낸 이름 수, `fail`=못 읽은 수, `skip`=건너뛴 수(이 판의 애드온은 건너뛰지 않아 늘 0), `fr`=보낸 수집 NAMES 프레임 수). 거부 이유 `busy` 는 `probe` 중에 묶음이 온 경우다.
 
 ### 43.3 애드온 (`Query/NpcNames.lua`, TOC 에서 `Query/Collect.lua` 바로 다음)
 - 전용 스캔 툴팁 `WowfAskNpcScanTip`(`GameTooltipTemplate`, 채팅 참조용 `WowfAskScanTip` 과 따로)에 `SetOwner(UIParent, "ANCHOR_NONE")`, `ClearLines`, `SetHyperlink("unit:Creature-0-0-0-0-<id>-0")` 를 부르고 `WowfAskNpcScanTipTextLeft1:GetText()` 만 읽은 뒤 `Hide`. 모두 pcall, 반환값은 `A.Filter`(10절).
-- 한 id 최대 3회, 2초 간격. 이름이 아닌 값(빈 값, `UNKNOWNOBJECT`·`UNKNOWN`·`알 수 없음`, 모두 ASCII, 29자 초과)은 보내지 않는다. 29자 초과는 바로 실패로 센다.
+- 한 id 최대 3회, 2초 간격. 이름이 아닌 값(빈 값, `UNKNOWNOBJECT`·`UNKNOWN`·`알 수 없음`, 한글 음절 없음, `|`·태그 모양, 허용 목록 밖 글자, 40자 초과)은 보내지 않는다. 40자 초과, 마크업, 허용 밖 글자는 바로 실패로 센다. 허용 글자 목록은 `docs/14` 43.1.
 - 틱 0.25초, 틱당 조회 2회(설정 1~4), 다시 볼 id 64개까지, 묶음 활동 시간 600초, 일시 중지 300초면 그 묶음을 끝낸다.
 - 중지 규칙은 27.4절과 같다(`A.CollectGate`: 질문 중, 전투 중, 로딩 화면과 월드 진입 뒤 8초).
-- 같은 세션에서 이미 보낸 id 와 로컬 데이터에 한국어 이름이 있는 id 는 조회하지 않고 `skip` 으로 센다.
+- 서비스가 준 id 는 모두 조회한다(건너뛰지 않는다). 서비스는 이름을 받은 id 를 다시 주지 않으므로, 다시 온 id 는 서비스가 이름을 받지 못한 id 다.
 - 수집 중에는 다른 CP 를 보내지 않는다(`A.NpcNamesBusy`). `more=1` 이면 묶음이 끝나고 3초 뒤 CP 를 한 번 더 보낸다.
 - 툴팁을 만들 수 없으면 `why=api`, 루틴 오류는 `A.ReportError` 뒤 `why=error` 로 그 묶음만 끝낸다. 게임 동작은 막지 않는다.
 - 새 전역은 `WowfAskNpcScanTip`, `WowfAskNpcScanTipTextLeft1` 뿐이다.
@@ -1835,6 +1837,8 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 - 받은 `g<id>` 는 `client_wdb.merge_addon` 으로 사이드카 `data/db/collected/npc_names_ko.json` 에 넣는다(5초마다·묶음 끝·종료 때 저장).
 수집 NAMES(`nc`)는 이름 사전 `names_ko.json` 에 넣지 않는다. 학습 NAMES 의 `g<id>` 는 이름 사전과 사이드카 둘 다에 넣는다.
 - `QS done why=done` 이고 NAMES 프레임 수(`fr`)가 맞으면 사이드카에 이름이 없는 id 를 실패로 기록하고 다시 주지 않는다.
+단 `skip` 이 0 보다 크면(건너뛰는 구버전 애드온) 이름이 없는 id 를 실패로 세지 않고 다음 HELLO 까지 다시 주지 않는다.
+- 학습 NAMES 의 `g<id>` 는 29자, 수집 NAMES 는 40자까지 받는다. id 는 1~99,999,999. 서비스 시작 때 이름 사전의 `g:<id>` 는 사이드카에 없는 id 만 옮긴다.
 그 밖의 이유(`off`, `limit`, `error` 등)나 프레임이 빠졌으면 실패로 세지 않고 큐 앞으로 되돌린다. HELLO(리로드)와 done 을 잃은 채 온 다음 CP 도 같다.
 - 상태 `data/ask/collect/npc_names_status.json`(건수와 실패 id 목록, 이름 없음), `GET /api/collect/status` 의 `npc_names`, `python -X utf8 tools/wowf_ask/npc_names.py`.
 실패 id 를 다시 요청하려면 서비스를 끄고 `python -X utf8 tools/wowf_ask/npc_names.py --reset-failed`.

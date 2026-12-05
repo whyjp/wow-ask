@@ -43,18 +43,20 @@ BATCH_IDS = 500            # 애드온 상한 A.NPCN.ID_MAX 와 같다. 레코�
 AGAIN_BUSY = 30
 SAVE_SEC = 5.0
 FAILED_KEEP = 20000
-NAME_KEY_RE = re.compile(r"^g([0-9]{1,10})$")
+NAME_KEY_RE = re.compile(r"^g([0-9]{1,8})$")          # 1..99,999,999 (애드온 ID_HI, client_wdb.ADDON_ID_MAX)
 WHY_TEXT = {"off": "게임 안에서 수집을 끔(/wask npc stop)", "bad": "묶음 형식 거부", "nosend": "애드온이 프레임을 보내지 못함",
-            "error": "애드온 수집 루틴 오류", "api": "툴팁을 만들지 못함", "locale": "한국어 클라이언트가 아님"}
+            "error": "애드온 수집 루틴 오류", "api": "툴팁을 만들지 못함", "locale": "한국어 클라이언트가 아님",
+            "busy": "애드온이 NPC 이름 확인(probe) 중"}
 # why=done 이 아닌 묶음(위 이유, limit, pause_limit, lost)은 실패로 세지 않고 큐 앞으로 되돌린다
 
 
-def default_npc_ids(db_path: Path | None, have=(), failed=()) -> list[int]:
+def default_npc_ids(db_path: Path | None, have=(), failed=(), skipped=()) -> list[int] | None:
     """로컬 DB(읽기 전용)에서 한국어 이름이 빈 NPC id. 퀘스트 시작·완료 NPC → 좌표가 있는 NPC → 나머지, 안에서는 id 순.
-    사이드카에 이미 이름이 있는 id(have, 문자열 키)와 실패한 id 는 뺀다. DB 가 없으면 빈 목록."""
+    사이드카에 이미 이름이 있는 id(have, 문자열 키), 실패한 id, 건너뛴 id 는 뺀다.
+    DB 가 없거나 npcs 를 읽지 못하면 None(대상 0 과 구분한다. 호출한 쪽은 '끝남'으로 답하지 않는다)."""
     if not (db_path and Path(db_path).is_file()):
-        return []
-    skip = {int(x) for x in failed} | {int(x) for x in have if str(x).isdigit()}
+        return None
+    skip = {int(x) for x in failed} | {int(x) for x in skipped} | {int(x) for x in have if str(x).isdigit()}
     try:
         con = sqlite3.connect(f"file:{Path(db_path).resolve().as_posix()}?mode=ro", uri=True)
         try:
@@ -70,7 +72,7 @@ def default_npc_ids(db_path: Path | None, have=(), failed=()) -> list[int]:
         finally:
             con.close()
     except sqlite3.Error:
-        return []
+        return None
     return sorted(rows, key=lambda i: (0 if i in quest else 1 if i in loc else 2, i))
 
 
@@ -88,11 +90,12 @@ class NpcNameCollector:
         self.queue: list[int] | None = None   # None: 아직 DB 에서 고르지 않음(첫 nn=1 CP 때 고른다)
         self.inflight: dict | None = None
         self.pending: dict[int, str] = {}      # 사이드카에 아직 쓰지 않은 이름
+        self.skipped: set[int] = set()         # 애드온이 건너뛴(skip) 묶음에서 이름을 받지 못한 id. 실패로 세지 않고 다음 HELLO 까지 다시 주지 않는다
         self._last_save = 0.0
         st = _read_json(self.status_path) if self.status_path.is_file() else None
         st = st if isinstance(st, dict) else {}
         self.st = {"state": "idle", "updated_at": None, "batches": 0, "ids_sent": 0, "names_received": 0, "names_added": 0,
-                   "names_changed": 0, "names_rejected": 0, "ids_failed": 0, "ids_left": None, "frames_missing": 0,
+                   "names_changed": 0, "names_rejected": 0, "ids_failed": 0, "ids_skipped": 0, "ids_left": None, "frames_missing": 0,
                    "last_error": None,
                    "failed_ids": [x for x in st.get("failed_ids", []) if isinstance(x, int)][-FAILED_KEEP:]}
 
@@ -115,16 +118,19 @@ class NpcNameCollector:
             self.say(f"[NPC 이름] 사이드카 반영: 새 {r['added']}, 바뀜 {r['changed']}, 거부 {r['rejected']} (누적 {r['sidecar_names']})")
 
     def import_names_ko(self, names: dict) -> dict:
-        """data/ask/names_ko.json 에 이미 쌓인 g:<id> 이름을 사이드카로 옮긴다(서비스 시작 때 한 번)."""
+        """data/ask/names_ko.json 에 이미 쌓인 g:<id> 이름을 사이드카로 옮긴다(서비스 시작 때 한 번).
+        사이드카에 없는 id 만 더한다(add_only): 더 최근에 받은 툴팁 값을 옛 이름 사전 값으로 되돌리지 않는다.
+        이름 사전 값은 30자에서 잘려 오므로 29자 이하만 받는다."""
         pairs = {}
         for k, v in (names or {}).items():
-            m = re.fullmatch(r"g:([0-9]{1,10})", str(k))
+            m = re.fullmatch(r"g:([0-9]{1,8})", str(k))
             if m and isinstance(v, str):
                 pairs[m.group(1)] = v
         if not pairs:
-            return {"added": 0, "changed": 0, "same": 0, "rejected": 0}
+            return {"added": 0, "changed": 0, "same": 0, "rejected": 0, "kept": 0}
         try:
-            return CW.merge_addon(self.sidecar, pairs, time.strftime("%Y-%m-%d", time.localtime(self.clock())))
+            return CW.merge_addon(self.sidecar, pairs, time.strftime("%Y-%m-%d", time.localtime(self.clock())),
+                                  max_len=CW.LEARN_NAME_MAX, add_only=True)
         except (CW.WdbError, OSError) as e:
             self.say(f"[NPC 이름] 오류: 이름 사전 옮기기 실패 ({type(e).__name__})")
             return {"error": type(e).__name__}
@@ -163,6 +169,10 @@ class NpcNameCollector:
     def on_hello(self, sid: str) -> None:
         with self.lock:
             self.sid = sid
+            if self.skipped and self.queue is not None:   # 새 게임 세션: 건너뛴 id 를 다시 줄 수 있다
+                self.queue = sorted(self.skipped) + self.queue
+            self.skipped.clear()
+            self.st["ids_skipped"] = 0
             if self.inflight is not None:            # /reload: 진행 중이던 묶음의 남은 id 는 큐 앞으로
                 back = self._without_names(self.inflight["ids"])
                 if self.queue is not None:
@@ -187,7 +197,16 @@ class NpcNameCollector:
                 self._on_done(self.inflight, {"why": "lost"})
             if self.queue is None:
                 have = CW.read_sidecar(self.sidecar, strict=False)["names"]
-                self.queue = default_npc_ids(self.db_path, have, self.st["failed_ids"])
+                q = default_npc_ids(self.db_path, have, self.st["failed_ids"], self.skipped)
+                if q is None:
+                    # DB 가 없거나 읽지 못함: '끝남(nnd)'으로 답하지 않고 나중에 다시 묻게 한다(애드온 수집은 켜진 채로 남는다)
+                    self.st["last_error"] = "대상 DB 를 읽지 못함(data/db/local.sqlite)"
+                    self.say("[NPC 이름] 오류: 대상 DB 를 읽지 못해 대상을 고르지 못함, 나중에 다시 시도")
+                    rec = {"status": "idle", "qid": cpid, "again": AGAIN_BUSY}
+                    written = self.channel.reply(slot, rec)
+                    self._write_status()
+                    return rec if written else None
+                self.queue = q
                 self.say(f"[NPC 이름] 대상 {len(self.queue)}개 (한국어 이름이 빈 NPC, 사이드카·실패 제외)")
             if self.channel.question_active():
                 rec = {"status": "idle", "qid": cpid, "again": AGAIN_BUSY}
@@ -213,13 +232,18 @@ class NpcNameCollector:
 
     def on_names(self, sid: str, payload: dict) -> bool:
         """NAMES 의 g<id> 를 사이드카 대기열에 넣는다. 수집 프레임(nc 가 있음)이면 True(이름 사전에는 넣지 않는다).
-        값은 이스케이프를 푼 원문 그대로 받고(자르지 않음) 검증은 client_wdb.merge_addon 이 한다."""
+        값은 이스케이프를 푼 원문 그대로 받고(자르지 않음) 검증은 client_wdb.merge_addon 이 한다(40자 이하).
+        학습 프레임(nc 없음)의 이름은 애드온이 30자로 잘라 보내므로 29자를 넘으면 받지 않는다."""
         nc = str(payload.get("nc", ""))
         coll = bool(nc) and bool(CID_RE.match(nc))
         pairs = {}
         for k, v in payload.items():
             m = NAME_KEY_RE.match(str(k))
             if m and isinstance(v, str) and len(pairs) < 8:
+                if not coll and len(CW.clean_name(v)[1] or "") > CW.LEARN_NAME_MAX:
+                    with self.lock:
+                        self.st["names_rejected"] += 1
+                    continue
                 pairs[int(m.group(1))] = v
         with self.lock:
             inf = self.inflight if (coll and self.inflight and self.inflight["cid"] == nc) else None
@@ -253,7 +277,13 @@ class NpcNameCollector:
         missing = max(0, fr - inf["frames"])
         self.st["frames_missing"] += missing
         rest = self._without_names(inf["ids"])
-        if why == "done" and not missing:
+        skip = _int(str(payload.get("skip", "0")), 0, 100_000) or 0
+        if why == "done" and not missing and skip:
+            # 애드온이 건너뛴 id 가 있다(그 세션에서 이미 보낸 id 등). 어느 id 가 건너뛴 것인지 알 수 없으므로 실패로 세지 않고,
+            # 같은 세션에서는 다시 주지 않는다(다시 줘도 또 건너뛴다). 다음 HELLO(리로드·재접속) 때 큐로 돌린다
+            self.skipped.update(rest)
+            self.st["ids_skipped"] = len(self.skipped)
+        elif why == "done" and not missing:
             # 끝까지 돌았는데 이름이 없는 id: 실패(애드온이 3번 조회). 다시 요청하지 않는다
             fs = set(self.st["failed_ids"])
             self.st["failed_ids"] += [i for i in rest if i not in fs]

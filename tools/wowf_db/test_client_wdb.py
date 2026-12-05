@@ -264,8 +264,21 @@ class HarvestApplyTest(unittest.TestCase):
 class AddonSourceTest(HarvestApplyTest):
     """애드온 툴팁 수집분(src addon-tooltip, docs/14 43절): 사이드카 병합 검증, 적용, 캐시 학습분과 섞였을 때 되돌리기·재실행."""
 
+    def test_merge_addon_rejects_markup_and_symbols(self):
+        r = CW.merge_addon(self.side, {1: "|cffff0000색깔|r", 2: "<b>굵게</b>", 3: "이모지😀", 4: "별★표", 5: "세미콜론;이름",
+                                       6: "\"꽃미남\" 던컨", 7: "기계타조 (Red/Blue)", 8: "Henria Derth <늑대 조련사>", 9: "Ⅳ 경비병",
+                                       10: "중·점 이름", 11: "SI:7 요원", 12: "유도 로봇 OOX-17/TN"}, "2026-12-05")
+        self.assertEqual(r["reject_reasons"], {"markup": 2, "symbol": 3})
+        self.assertEqual(sorted(CW.read_sidecar(self.side)["names"], key=int), [str(i) for i in range(6, 13)])
+
+    def test_addon_name_check_matches_db_shapes(self):
+        for n in ("[NOT USED] 죽음의발톱 새끼용", "환영: 검은용혈족", "매트윈 \"Q\" 폰스", "늑대 조련사", "O'Neil 경비병"):
+            self.assertIsNone(CW.addon_name_check(n)[0], n)
+        self.assertEqual(CW.addon_name_check("가" * 41)[0], "long")
+        self.assertEqual(CW.addon_name_check("가" * 30, CW.LEARN_NAME_MAX)[0], "long")
+
     def test_merge_addon_validates(self):
-        r = CW.merge_addon(self.side, {1: "야전 지휘관 팔란다르", "2": "새 이름", 5: "알 수 없음", 6: "Guard", 7: "가" * 30,
+        r = CW.merge_addon(self.side, {1: "야전 지휘관 팔란다르", "2": "새 이름", 5: "알 수 없음", 6: "Guard", 7: "가" * 41,
                                        "0": "영", "abc": "가", "1" * 11: "가", 8: "경비\u200b병", 9: None}, "2026-12-05")
         self.assertEqual((r["added"], r["changed"], r["same"], r["rejected"]), (2, 0, 0, 8))
         self.assertEqual(CW.merge_addon(self.side, {True: "참"}, "2026-12-05")["rejected"], 1)   # bool 키는 id 가 아니다
@@ -275,8 +288,8 @@ class AddonSourceTest(HarvestApplyTest):
         r = CW.merge_addon(self.side, {1: "야전 지휘관 팔란다르", 2: "다른 이름"}, "2026-12-06")
         self.assertEqual((r["added"], r["changed"], r["same"]), (0, 1, 1))
         self.assertEqual(CW.read_sidecar(self.side)["names"]["2"], {"name": "다른 이름", "build": None, "seen": "2026-12-06",
-                                                                    "src": "addon-tooltip"})
-        self.assertEqual(CW.merge_addon(self.side, {3: "가" * 29}, "bad-day")["added"], 1)   # 29자는 받는다, 날짜 형식이 틀리면 오늘
+                                                                    "src": "addon-tooltip", "alt": ["새 이름"]})   # 앞 이름은 alt 에
+        self.assertEqual(CW.merge_addon(self.side, {3: "가" * 40}, "bad-day")["added"], 1)   # 40자는 받는다, 날짜 형식이 틀리면 오늘
         self.assertRegex(CW.read_sidecar(self.side)["names"]["3"]["seen"], r"^\d{4}-\d{2}-\d{2}$")
 
     def test_merge_addon_broken_sidecar_is_not_overwritten(self):

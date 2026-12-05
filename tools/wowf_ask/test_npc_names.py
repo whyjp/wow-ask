@@ -73,7 +73,7 @@ class TargetsTest(Base):
     def test_order_quest_then_location_then_rest(self):
         self.assertEqual(nn.default_npc_ids(self.db), [40, 60, 20, 10, 50, 70])   # 30 은 이름 있음, 50 은 빈 문자열
         self.assertEqual(nn.default_npc_ids(self.db, have={"60": 1}, failed=[10]), [40, 20, 50, 70])
-        self.assertEqual(nn.default_npc_ids(self.tmp / "none.sqlite"), [])
+        self.assertIsNone(nn.default_npc_ids(self.tmp / "none.sqlite"))   # DB 없음은 대상 0 과 구분
 
 
 class FlowTest(Base):
@@ -89,7 +89,7 @@ class FlowTest(Base):
         self.assertTrue(re.fullmatch(r"[0-9a-f]{8}", rec["cid"]))
         self.assertNotIn("maps", rec)
         cid = rec["cid"]
-        coll = self.c.on_names(SID, {"nc": cid, "g40": "퀘스트 주는 이", "g60": "알 수 없음", "g20": "가" * 30, "g999": "목록 밖"})
+        coll = self.c.on_names(SID, {"nc": cid, "g40": "퀘스트 주는 이", "g60": "알 수 없음", "g20": "가" * 41, "g999": "목록 밖"})
         self.assertTrue(coll)
         self.assertFalse(self.c.on_names(SID, {"g70": "대화에서 배운 이름"}))       # 일반 NAMES: 이름 사전도 갱신하라는 뜻
         self.assertTrue(self.c.on_qs(SID, {"cid": cid, "ev": "done", "why": "done", "names": "4", "fail": "2", "fr": "1"}))
@@ -193,6 +193,78 @@ class FlowTest(Base):
         self.assertEqual(json.loads(txt)["ids_left"], 0)
 
 
+class ReviewFixTest(Base):
+    """독립 검수 지적(2026-12-05) 회귀: 건너뜀은 실패가 아님, 이름 사전 옮기기는 추가만, DB 오류는 끝남이 아님, 길이·id 상한."""
+
+    def test_skipped_ids_are_not_failed(self):
+        c = nn.NpcNameCollector(self.tmp, channel=self.ch, say=self.out.append, db_path=self.db)   # 새 수집기(재현 조건)
+        c.on_hello(SID)
+        rec = c.on_cp(SID, {"cpid": f"{SID}-c1", "slot": "1", "nn": "1"})
+        self.assertEqual(rec["ids"], [40, 60, 20, 10, 50, 70])
+        c.on_qs(SID, {"cid": rec["cid"], "ev": "done", "why": "done", "names": "0", "fail": "0", "skip": "6", "fr": "0"})
+        self.assertEqual(c.st["failed_ids"], [])                               # 건너뛴 id 는 실패로 기록하지 않는다
+        self.assertEqual(c.status_view()["ids_skipped"], 6)
+        rec = c.on_cp(SID, {"cpid": f"{SID}-c2", "slot": "2", "nn": "1"})
+        self.assertNotEqual(rec["status"], "collect")                          # 같은 세션에는 다시 주지 않는다(또 건너뛴다)
+        c.on_hello(SID)                                                        # 리로드·재접속 뒤에는 다시 준다
+        rec = c.on_cp(SID, {"cpid": f"{SID}-c3", "slot": "3", "nn": "1"})
+        self.assertEqual(sorted(rec["ids"]), [10, 20, 40, 50, 60, 70])
+        self.assertEqual(c.status_view()["ids_skipped"], 0)
+
+    def test_skip_with_some_names_and_real_failures(self):
+        rec = self.cp(nn="1")
+        self.c.on_names(SID, {"nc": rec["cid"], "g40": "퀘스트 주는 이"})
+        self.c.on_qs(SID, {"cid": rec["cid"], "ev": "done", "why": "done", "names": "1", "fail": "3", "skip": "2", "fr": "1"})
+        self.assertEqual(self.c.st["failed_ids"], [])
+        self.assertEqual(sorted(self.c.skipped), [10, 20, 50, 60, 70])
+
+    def test_import_names_ko_adds_only(self):
+        CW.merge_addon(self.c.sidecar, {10: "새이름"}, "2026-12-05")
+        r = self.c.import_names_ko({"g:10": "옛이름", "g:11": "다른 엔피씨", "g:12": "가" * 30, "s:5": "기술"})
+        self.assertEqual((r["added"], r["changed"], r["kept"], r["rejected"]), (1, 0, 1, 1))   # 30자는 잘린 값일 수 있어 거부
+        side = self.side()
+        self.assertEqual((side["10"]["name"], side["11"]["name"]), ("새이름", "다른 엔피씨"))
+
+    def test_learning_vs_collection_length(self):
+        rec = self.cp(nn="1")
+        self.c.on_names(SID, {"nc": rec["cid"], "g40": "가" * 39})              # 수집 프레임: 40자까지
+        self.c.on_names(SID, {"g60": "나" * 30})                                # 학습 프레임: 30자는 잘렸을 수 있다
+        self.c.on_names(SID, {"g20": "다" * 29})
+        self.c.close()
+        side = self.side()
+        self.assertEqual(sorted(side), ["20", "40"])
+
+    def test_id_cap(self):
+        rec = self.cp(nn="1")
+        self.c.on_names(SID, {"nc": rec["cid"], "g4294967296": "너무 큰 아이디", "g100000000": "범위 밖", "g99999999": "범위 끝"})
+        self.c.close()
+        self.assertEqual(sorted(self.side()), ["99999999"])
+        r = CW.merge_addon(self.c.sidecar, {4294967296: "큰 수", "9999999999": "열 자리", 100000000: "범위 밖"}, "2026-12-05")
+        self.assertEqual((r["added"], r["rejected"], r["reject_reasons"]), (0, 3, {"id": 3}))
+
+    def test_db_error_is_not_done(self):
+        missing = self.tmp / "nope" / "local.sqlite"
+        c = nn.NpcNameCollector(self.tmp, channel=self.ch, say=self.out.append, db_path=missing)
+        c.on_hello(SID)
+        rec = c.on_cp(SID, {"cpid": f"{SID}-c1", "slot": "1", "nn": "1"})
+        self.assertEqual(rec["status"], "idle")
+        self.assertNotIn("nnd", rec)                                           # 끝남이 아니다(애드온이 수집을 끄지 않는다)
+        self.assertGreaterEqual(rec["again"], 10)                              # 애드온이 다시 묻는 범위(10~3600)
+        self.assertIn("DB", c.status_view()["last_error"])
+        st = json.loads(c.status_path.read_text(encoding="utf-8"))
+        self.assertIn("DB", st["last_error"])
+        missing.parent.mkdir(parents=True)
+        make_db(missing)
+        rec = c.on_cp(SID, {"cpid": f"{SID}-c2", "slot": "2", "nn": "1"})
+        self.assertEqual(rec["status"], "collect")                             # DB 가 생기면 다음 CP 에서 시작
+        bad = self.tmp / "bad.sqlite"
+        bad.write_bytes(b"not a database" * 100)
+        c2 = nn.NpcNameCollector(self.tmp, channel=self.ch, say=self.out.append, db_path=bad)
+        c2.on_hello(SID)
+        rec = c2.on_cp(SID, {"cpid": f"{SID}-c3", "slot": "3", "nn": "1"})
+        self.assertEqual((rec["status"], "nnd" in rec), ("idle", False))      # SQLite 오류도 같다
+
+
 class ServiceTest(unittest.TestCase):
     def setUp(self):
         self.env = ts_.Env()
@@ -217,7 +289,7 @@ class ServiceTest(unittest.TestCase):
         self.assertIn('kind = "npc_names"', txt)
         self.assertIn("ids = { 40, 60, 20, 10, 50, 70 }", txt)
         cid = re.search(r'cid = "([0-9a-f]{8})"', txt).group(1)
-        e.frame("NAMES", nc=cid, g40="퀘스트 주는 이", g60="두번째;이름=값")
+        e.frame("NAMES", nc=cid, g40="퀘스트 주는 이", g60="두번째 이름", g10="|cffff0000색깔|r")   # 색 코드는 거부
         e.frame("NAMES", g20="대화에서 배운 이름", s116="서리 화살")              # 일반 학습 프레임
         e.frame("QS", cid=cid, ev="done", why="done", names="2", fail="4", fr="1")
         e.pump()
@@ -226,7 +298,7 @@ class ServiceTest(unittest.TestCase):
         names = e.svc.names.snapshot()
         self.assertEqual(names, {"g:20": "대화에서 배운 이름", "s:116": "서리 화살"})   # 수집 프레임은 이름 사전에 넣지 않는다
         side = CW.read_sidecar(e.svc.npcn.sidecar)["names"]
-        self.assertEqual({k: v["name"] for k, v in side.items()}, {"40": "퀘스트 주는 이", "60": "두번째;이름=값", "20": "대화에서 배운 이름"})
+        self.assertEqual({k: v["name"] for k, v in side.items()}, {"40": "퀘스트 주는 이", "60": "두번째 이름", "20": "대화에서 배운 이름"})
         self.assertEqual(e.svc.collect_status()["npc_names"]["names_added"], 3)
         self.assertFalse(any("퀘스트 주는 이" in m for m in e.out))
         # DB 반영(build --npc-names-apply 와 같은 함수): ko_source 가 addon-tooltip@날짜

@@ -33,7 +33,15 @@ ADDON_SOURCE = "addon-tooltip"                                # 애드온 툴팁
 SOURCES = (SOURCE, ADDON_SOURCE)
 OURS_SQL = "(ko_source LIKE 'client-wdb@%' OR ko_source LIKE 'addon-tooltip@%')"   # 이 단계가 채운 행
 PLACEHOLDERS = frozenset({"알 수 없음", "알수없음"})            # 게임이 이름 대신 보여 주는 자리표시(UNKNOWNOBJECT). 이름으로 쓰지 않는다
-ADDON_NAME_MAX = 29                                           # NAMES 는 30자에서 잘릴 수 있어 29자 이하만 받는다(43절)
+ADDON_NAME_MAX = 40                                           # 수집 NAMES(nc) 이름 상한. DB 의 한국어 NPC 이름 최대 39자(43절). 애드온 NAME_CHARS 와 같다
+LEARN_NAME_MAX = 29                                           # 학습 NAMES·이름 사전 값은 30자에서 잘려 오므로 29자 이하만 받는다(13.4절)
+ADDON_ID_MAX = 99_999_999                                     # 애드온 ID_HI 와 같다. npcs.id 최대 6,110,000 [관찰 2026-12-05]
+ALT_KEEP = 5                                                  # 같은 id 에 앞서 받은 다른 이름을 이만큼 남긴다(verify 의 충돌 보고)
+_TAG = re.compile(r"</?[A-Za-z][^<>]*>")
+_ASCII_OK = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,'\"-()[]:/!?&<>")
+_CP_OK = ((0xA0, 0xA0), (0xB7, 0xB7), (0xC0, 0xD6), (0xD8, 0xF6), (0xF8, 0x24F), (0x1100, 0x11FF), (0x2013, 0x2014),
+          (0x2018, 0x2019), (0x201C, 0x201D), (0x2160, 0x217F), (0x30FB, 0x30FB), (0x3130, 0x318F), (0xA960, 0xA97F),
+          (0xAC00, 0xD7A3), (0xD7B0, 0xD7FF))   # 애드온 NpcNames.lua 의 CP_OK 와 같은 목록
 _DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 HEADER = 24
 NAME_OFF = 15
@@ -84,6 +92,41 @@ def clean_name(name) -> tuple[str, str | None]:
         return "no_hangul", None
     mixed = any(unicodedata.category(ch).startswith("L") and not _is_hangul(ch) for ch in t)
     return ("mixed" if mixed else "ok"), t
+
+
+def addon_name_check(name, max_len: int = ADDON_NAME_MAX) -> tuple[str | None, str | None]:
+    """애드온 툴팁 이름의 품질 검사(43절). (거부 사유 또는 None, 정규화한 이름).
+    사유: bad(C*·빈 값), placeholder, markup(| 또는 태그 모양), symbol(허용 목록 밖 글자: 이모지·기호 등), no_hangul, long.
+    허용 글자: ASCII 영문·숫자·공백·. , ' " - ( ) [ ] : / ! ? & < >, 한글 블록, 라틴 확장(×÷ 제외), 중점(U+00B7, U+30FB),
+    로마 숫자(U+2160~217F), 따옴표·대시(U+2013~2014, 2018~2019, 201C~201D). 애드온 cleanNpcName 과 같은 규칙이다."""
+    st, t = clean_name(name)
+    if st == "bad":
+        return "bad", None
+    t = t if t is not None else unicodedata.normalize("NFC", name).strip()
+    if t in PLACEHOLDERS:
+        return "placeholder", None
+    if "|" in t or _TAG.search(t):
+        return "markup", None
+    for ch in t:
+        o = ord(ch)
+        if o < 0x80:
+            if ch not in _ASCII_OK:
+                return "symbol", None
+        elif not any(a <= o <= b for a, b in _CP_OK):
+            return "symbol", None
+    if st == "no_hangul":
+        return "no_hangul", None
+    if len(t) > max_len:
+        return "long", None
+    return None, t
+
+
+def addon_id_ok(k) -> str | None:
+    """사이드카 키 규칙(ASCII 숫자, 1..ADDON_ID_MAX). 통과하면 정규화한 키 문자열."""
+    key = str(k) if isinstance(k, (str, int)) and not isinstance(k, bool) else ""
+    if not (_ID.fullmatch(key) and len(key) <= MAX_ID_DIGITS and 0 < int(key) <= ADDON_ID_MAX):
+        return None
+    return str(int(key))
 
 
 def name_status(name) -> str:
@@ -165,6 +208,11 @@ def read_sidecar(path: Path, strict: bool = True) -> dict:
                     "seen": v.get("seen") if isinstance(v.get("seen"), str) else None}
         if v.get("src") == ADDON_SOURCE:                        # 캐시 학습분은 src 를 두지 않는다(예전 파일과 같은 모양)
             out[key]["src"] = ADDON_SOURCE
+        alt = v.get("alt")
+        if isinstance(alt, list):
+            alt = [a for a in alt if isinstance(a, str) and a != name][:ALT_KEEP]
+            if alt:
+                out[key]["alt"] = alt
     meta = d.get("_meta") if isinstance(d.get("_meta"), dict) else {}
     return {"_meta": dict(meta, source=SOURCE), "names": out, "duplicate_ids": dup, "long_keys": long_keys}
 
@@ -209,37 +257,43 @@ def _write_sidecar(sidecar: Path, side: dict) -> None:
     os.replace(tmp, sidecar)
 
 
-def merge_addon(sidecar: Path, names: dict, day: str | None = None) -> dict:
+def merge_addon(sidecar: Path, names: dict, day: str | None = None, max_len: int = ADDON_NAME_MAX, add_only: bool = False) -> dict:
     """애드온이 게임 툴팁으로 읽은 NPC 이름(서비스가 NAMES 의 g<id> 로 받음)을 사이드카에 누적한다(43절).
-    names: {id(int 또는 숫자 문자열): 이름}. 키는 read_sidecar 와 같은 규칙(ASCII 숫자, 10자리 이하, 1 이상),
-    이름은 clean_name(한글 필수, C* 거부)과 자리표시 거부, 29자 이하만 받는다. 같은 이름이면 그대로 두고,
-    다른 이름(캐시 학습분 포함)이면 최신 값으로 바꾸고 changed 로 센다. 사이드카가 깨졌으면 WdbError 이고 쓰지 않는다."""
+    names: {id(int 또는 숫자 문자열): 이름}. 키는 addon_id_ok(ASCII 숫자, 1..99,999,999), 이름은 addon_name_check(max_len) 를 통과해야 한다.
+    같은 이름이면 그대로 두고, 다른 이름(캐시 학습분 포함)이면 최신 값으로 바꾸고 changed 로 센다. 앞의 이름은 항목의 alt 에 남긴다.
+    add_only 면 사이드카에 없는 id 만 더한다(이름 사전 옮기기: 더 최근의 툴팁 값을 옛 값으로 되돌리지 않게).
+    사이드카가 깨졌으면 WdbError 이고 쓰지 않는다."""
     side = read_sidecar(sidecar, strict=True)
     day = day if isinstance(day, str) and _DAY.fullmatch(day) else time.strftime("%Y-%m-%d")
-    added = changed = same = rejected = 0
+    added = changed = same = rejected = kept = 0
+    reasons: dict[str, int] = {}
     for k, v in (names or {}).items():
-        key = str(k) if isinstance(k, (str, int)) and not isinstance(k, bool) else ""
-        if not (_ID.fullmatch(key) and len(key) <= MAX_ID_DIGITS and int(key) > 0):
+        key = addon_id_ok(k)
+        why, name = ("id", None) if key is None else addon_name_check(v, max_len)
+        if why:
             rejected += 1
+            reasons[why] = reasons.get(why, 0) + 1
             continue
-        st, name = clean_name(v)
-        if st not in ("ok", "mixed") or name in PLACEHOLDERS or len(name) > ADDON_NAME_MAX:
-            rejected += 1
-            continue
-        key = str(int(key))
         cur = side["names"].get(key)
+        if cur is not None and add_only:
+            kept += 1
+            continue
         if cur is not None and cur["name"] == name:
             same += 1
             continue
+        ent = {"name": name, "build": None, "seen": day, "src": ADDON_SOURCE}
         if cur is None:
             added += 1
         else:
             changed += 1
-        side["names"][key] = {"name": name, "build": None, "seen": day, "src": ADDON_SOURCE}
+            alt = [cur["name"]] + [a for a in cur.get("alt", []) if a not in (cur["name"], name)]
+            ent["alt"] = alt[:ALT_KEEP]
+        side["names"][key] = ent
     if added or changed:
         side["_meta"]["addon_merged_at"] = day
         _write_sidecar(sidecar, side)
-    return {"added": added, "changed": changed, "same": same, "rejected": rejected, "sidecar_names": len(side["names"])}
+    return {"added": added, "changed": changed, "same": same, "rejected": rejected, "kept": kept,
+            "reject_reasons": dict(sorted(reasons.items())), "sidecar_names": len(side["names"])}
 
 
 def _restore(con) -> None:

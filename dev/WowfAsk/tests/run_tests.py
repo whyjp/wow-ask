@@ -5507,7 +5507,7 @@ def sc_collect_ids():
 
 # ---------------------------------------------------------------------------- NPC 한국어 이름 수집 (계약 43절)
 NPCN_LUA = r"""
-local names = { [501] = "가로수 경비병", [502] = "늦게 오는 상인", [503] = "아주 긴 이름을 가진 엔피씨 하나 둘 셋 넷 다섯 여섯 일곱",
+local names = { [501] = "가로수 경비병", [502] = "늦게 오는 상인", [503] = "아주 긴 이름을 가진 엔피씨 하나 둘 셋 넷 다섯 여섯 일곱 여덟 아홉 열 열하나",
                 [504] = "알 수 없음", [505] = "English Only", [507] = "세미콜론;이퀄=파이프|이름", [508] = "두 번째 묶음 이름" }
 for id, n in pairs(names) do MOCK.npcKo[id] = n end
 for i = 0, 19 do MOCK.npcKo[600 + i] = "대량 엔피씨 " .. i end
@@ -5564,7 +5564,7 @@ def npc_names_sent(m, cid=None):
 def sc_npc_names():
     print("[npc_names] NPC 이름 수집: 승인 없이는 동작 안 함, 묶음 처리, 재시도, 틱당 상한, 중지·재개, 전투·질문 중 정지")
     batch1 = [501, 502, 503, 504, 505, 506, 507]
-    batch2 = [501, 508]                     # 501 은 이미 보낸 id: 건너뜀
+    batch2 = [501, 508]                     # 501 은 이미 보낸 id: 서비스가 다시 주면 다시 조회한다(건너뛰지 않음)
     m, be = npcn_mock("npc_names", [batch1, batch2])
     # ---- 승인 전: 자동 CP 에 nn 없음, npc 레코드를 받아도 거부(off), 툴팁 조회 없음
     m.advance(16)
@@ -5592,13 +5592,14 @@ def sc_npc_names():
     m.run_until(lambda mm: any(q.get("cid") == "nn000001" for q in qs_frames(mm, "done")), 120)
     d1 = [q for q in qs_frames(m, "done") if q.get("cid") == "nn000001"][0]
     sent = npc_names_sent(m, "nn000001")
-    check("npc_names: 이름 501, 지연 502, 기호 섞인 507 을 보냄", sent.get(501) == "가로수 경비병" and sent.get(502) == "늦게 오는 상인"
-          and sent.get(507) == "세미콜론;이퀄=파이프|이름", str(sent))
-    check("npc_names: 긴 이름(503)·자리표시(504)·영어(505)·없음(506)은 보내지 않음", not ({503, 504, 505, 506} & set(sent)), str(sent))
+    check("npc_names: 이름 501, 지연 502 를 보냄", sent.get(501) == "가로수 경비병" and sent.get(502) == "늦게 오는 상인", str(sent))
+    check("npc_names: 긴 이름(503)·자리표시(504)·영어(505)·없음(506)·기호와 | 가 든 이름(507)은 보내지 않음",
+          not ({503, 504, 505, 506, 507} & set(sent)), str(sent))
     calls = m.to_py(m.mock.npcCalls)
-    check("npc_names: 지연 502 는 2회, 없는 506·자리표시 504·영어 505 는 3회, 긴 503 은 1회 조회",
-          calls.get(502) == 2 and calls.get(506) == 3 and calls.get(504) == 3 and calls.get(505) == 3 and calls.get(503) == 1, str(calls))
-    check("npc_names: done why=done, names=3, fail=4, skip=0", (d1.get("why"), d1.get("names"), d1.get("fail"), d1.get("skip")) == ("done", "3", "4", "0"), str(d1))
+    check("npc_names: 지연 502 는 2회, 없는 506·자리표시 504·영어 505 는 3회, 긴 503·마크업 507 은 1회 조회",
+          calls.get(502) == 2 and calls.get(506) == 3 and calls.get(504) == 3 and calls.get(505) == 3 and calls.get(503) == 1
+          and calls.get(507) == 1, str(calls))
+    check("npc_names: done why=done, names=2, fail=5, skip=0", (d1.get("why"), d1.get("names"), d1.get("fail"), d1.get("skip")) == ("done", "2", "5", "0"), str(d1))
     nf = [f for f in frames(m, "NAMES") if f["fields"].get("nc") == "nn000001"]
     check("npc_names: NAMES 프레임 수 = done fr, 프레임당 이름 8개 이하, nc 가 첫 필드",
           len(nf) == int(d1.get("fr", -1)) and all(len(f["fields"]) <= 9 for f in nf) and all(f["payload"].startswith("nc=") for f in nf), str(len(nf)))
@@ -5606,13 +5607,13 @@ def sc_npc_names():
     check("npc_names: 틱당 조회 2회 이하(기본 rate)", 0 < m.to_py(m.g.NPCN_TICKS)["max"] <= 2, str(m.to_py(m.g.NPCN_TICKS)))
     st = [q for q in qs_frames(m, "start") if q.get("cid") == "nn000001"]
     check("npc_names: QS start ids=7", st and st[0].get("ids") == "7", str(st))
-    # ---- more=1 이라 3초 뒤 다음 묶음: 이미 보낸 501 은 건너뜀(조회 없음)
+    # ---- more=1 이라 3초 뒤 다음 묶음: 서비스가 다시 준 501 도 조회해 보낸다(skip 없음. 서비스는 받은 id 를 다시 주지 않는다)
     c501 = calls.get(501)
     m.run_until(lambda mm: any(q.get("cid") == "nn000002" for q in qs_frames(mm, "done")), 60)
     d2 = [q for q in qs_frames(m, "done") if q.get("cid") == "nn000002"][0]
-    check("npc_names: 두 번째 묶음 자동 이어받기, 501 건너뜀(재조회 없음), 508 보냄",
-          d2.get("skip") == "1" and d2.get("names") == "1" and m.to_py(m.mock.npcCalls).get(501) == c501
-          and npc_names_sent(m, "nn000002") == {508: "두 번째 묶음 이름"}, str(d2))
+    check("npc_names: 두 번째 묶음 자동 이어받기, 다시 준 501 도 조회(skip=0), 501·508 보냄",
+          d2.get("skip") == "0" and d2.get("names") == "2" and m.to_py(m.mock.npcCalls).get(501) == c501 + 1
+          and npc_names_sent(m, "nn000002") == {501: "가로수 경비병", 508: "두 번째 묶음 이름"}, str(d2))
     check("npc_names: 마지막 묶음(more=0) 뒤에는 CP 를 더 보내지 않음", be.cp[-1].get("nn") == "1" and len([c for c in be.cp if c.get("nn") == "1"]) == 2)
     # ---- 수집 프레임 뒤에는 pump 를 쌓인 바이트로만(프레임마다 아님)
     fr = frames(m)
@@ -5663,7 +5664,7 @@ def sc_npc_names():
     m2.slash("npc start")
     m2.slash("npc yes")
     m2.run_until(lambda mm: any(q.get("cid") == "nn000002" for q in qs_frames(mm, "done")), 60)
-    check("npc_names: 다시 켜면 다음 묶음을 받아 이어감(이미 보낸 id 는 건너뜀)",
+    check("npc_names: 다시 켜면 다음 묶음을 받아 이어감",
           any(q.get("cid") == "nn000002" and q.get("why") == "done" for q in qs_frames(m2, "done")))
     common("npc_names_pause", m2)
     # 리로드: 켜 둔 설정은 저장되고, 새 세션의 자동 CP 에 nn=1 이 실린다
@@ -5726,6 +5727,7 @@ def sc_npc_names():
 
     # ---- probe: 보내지 않고 채팅창에 시도별 결과
     m6, be6 = npcn_mock("npc_names_probe", [])
+    m6.advance(10)                          # 월드 진입 뒤 8초(loading)가 지난 뒤
     n0 = len(frames(m6, "NAMES"))
     m6.slash("npc probe 502 506")
     m6.advance(10)
@@ -5733,7 +5735,100 @@ def sc_npc_names():
     check("npc_names: probe 결과 줄(502 는 2차부터 이름, 506 은 empty)",
           any("502: empty / '늦게 오는 상인'" in c for c in m6.chat) and any("506: empty / empty / empty / empty" in c for c in m6.chat)
           and any("1/2 개 이름 읽음" in c for c in m6.chat), str(m6.chat[-4:]))
+    # probe 도 틱당 상한(기본 2)과 전투·로딩·질문 중 정지를 따르고, 총 조회 수는 id 수 x 4 다
+    ids10 = " ".join(str(600 + i) for i in range(10))
+    l0 = len(npc_links(m6))
+    m6.slash("npc probe " + ids10)
+    check("npc_names: probe 중에는 CP 를 보내지 않음(NpcNamesBusy)", A(m6).NpcNamesBusy() and A(m6).CollectPoll("timer") is False)
+    mx, prev = 0, len(npc_links(m6))
+    for _ in range(12):
+        m6.advance(0.1)
+        cur = len(npc_links(m6))
+        mx, prev = max(mx, cur - prev), cur
+    check("npc_names: probe 는 틱당 2회 이하", 0 < mx <= 2, str(mx))
+    m6.mock.combat = True
+    m6.advance(0.3)
+    c0 = len(npc_links(m6))
+    m6.advance(5)
+    check("npc_names: 전투 중 probe 조회 없음", len(npc_links(m6)) == c0 and A(m6).npcn.probe is not None)
+    m6.mock.combat = False
+    m6.run_until(lambda mm: A(mm).npcn.probe is None, 60)
+    check("npc_names: probe 총 조회 수 = id 10 x 4", len(npc_links(m6)) - l0 == 40, str(len(npc_links(m6)) - l0))
+    check("npc_names: probe 끝 줄(10/10)", any("10/10 개 이름 읽음" in c for c in m6.chat), str(m6.chat[-2:]))
+    A(m6).Ask("ask", L("probe 중 질문"))
+    m6.advance(0.6)
+    m6.slash("npc probe 600")
+    m6.advance(0.6)
+    c1 = len(npc_links(m6))
+    m6.advance(2)
+    check("npc_names: 질문 중 probe 조회 없음", len(npc_links(m6)) == c1 and A(m6).npcn.probe is not None)
+    wait_idle(m6, 90)
+    m6.run_until(lambda mm: A(mm).npcn.probe is None, 60)
+    check("npc_names: 질문이 끝나면 probe 가 이어서 끝남", A(m6).npcn.probe is None)
     common("npc_names_probe", m6)
+    # 수집 묶음이 도는 동안 probe 는 거부된다
+    m8, be8 = npcn_mock("npc_names_probe_busy", [list(range(600, 620))])
+    m8.advance(10)
+    m8.slash("npc start")
+    m8.slash("npc yes")
+    m8.run_until(lambda mm: A(mm).NpcNamesBusy(), 30)
+    m8.slash("npc probe 501")
+    check("npc_names: 수집 중 probe 거부", A(m8).npcn.probe is None and any("확인하지 않습니다" in c for c in m8.chat[-2:]), str(m8.chat[-2:]))
+    m8.slash("npc stop")
+    common("npc_names_probe_busy", m8)
+
+    # ---- 이름 규칙(애드온 cleanNpcName): 마크업·기호 거부, 합법 기호 허용, 40자 상한
+    m9, _ = npcn_mock("npc_names_clean", [])
+    clean = m9.lua.eval("function(s) local a, b = WowfAsk.NpcNameClean(s) return a, b end")
+    for n, want in (("|cffff0000색깔|r", "markup"), ("<b>굵게</b>", "markup"), ("이모지😀", "symbol"), ("별★표", "symbol"),
+                    ("세미콜론;이름", "symbol"), ("English", "nohangul"), ("가" * 41, "long")):
+        r = clean(L(n))
+        check(f"npc_names: 이름 거부 {want}", r[0] is None and r[1] == want, str(r))
+    for n in ("\"꽃미남\" 던컨", "기계타조 (Red/Blue)", "Henria Derth <늑대\u00a0조련사>", "Ⅳ 경비병", "중·점 이름", "SI:7 요원",
+              "[NOT USED] 죽음의발톱 새끼용", "O'Neil 경비병", "가" * 40):
+        r = clean(L(n))
+        check(f"npc_names: 이름 허용 {n[:12]}", r[0] is not None and U(r[0]) == n.replace("\u00a0", "\u00a0"), str(r))
+    common("npc_names_clean", m9)
+
+    # ---- 변이 방지: 저장된 npcRate=100 이어도 틱당 상한(4) 안. 기본값(2)으로 돌아간다
+    m10, be10 = npcn_mock("npc_names_rate_sv", [list(range(600, 620))])
+    m10.advance(10)
+    m10.lua.execute(L("WowfAsk.StateSettings().npcRate = 100"))
+    m10.slash("npc start")
+    m10.slash("npc yes")
+    m10.run_until(lambda mm: any(q.get("why") == "done" for q in qs_frames(mm, "done")), 120)
+    t10 = m10.to_py(m10.g.NPCN_TICKS)
+    check("npc_names: 설정 npcRate=100 이어도 틱당 조회 2회 이하(범위 밖 값은 기본값)", 0 < t10["max"] <= 2, str(t10))
+    common("npc_names_rate_sv", m10)
+
+    # ---- 변이 방지: 수집 루틴 안의 오류는 pcall 로 묶음만 끝낸다(why=error), 상태는 idle
+    m11, be11 = npcn_mock("npc_names_error", [list(range(600, 620))])
+    m11.advance(10)
+    m11.slash("npc start")
+    m11.slash("npc yes")
+    m11.run_until(lambda mm: A(mm).NpcNamesBusy(), 30)
+    m11.lua.execute(L("NPCN_GATE0 = WowfAsk.CollectGate; WowfAsk.CollectGate = function() error('gate boom') end"))
+    m11.advance(1)
+    d = qs_frames(m11, "done")
+    check("npc_names: 루틴 오류면 done why=error, 수집 상태 idle", d and d[-1].get("why") == "error" and not A(m11).NpcNamesBusy(), str(d[-1:]))
+    errs = [U(e) for e in A(m11).errors.values()]
+    check("npc_names: 루틴 오류는 A.ReportError 로 기록(게임 오류로 번지지 않음)", any("gate boom" in e for e in errs) and not m11.lua_errors, str(errs))
+    m11.lua.execute(L("WowfAsk.CollectGate = NPCN_GATE0; for k in pairs(WowfAsk.errors) do WowfAsk.errors[k] = nil end"))
+    m11.slash("npc stop")
+    common("npc_names_error", m11)
+
+    # ---- NPC 이름 수집만 켬(제목 수집 꺼짐): CP 에 nn=1, qc=0, 이름 전송
+    m12, be12 = npcn_mock("npc_names_only", [[600, 601]])
+    A(m12).CollectSetEnabled(False)
+    m12.advance(10)
+    m12.slash("npc start")
+    m12.slash("npc yes")
+    m12.run_until(lambda mm: any(q.get("why") == "done" for q in qs_frames(mm, "done")), 60)
+    check("npc_names: 제목 수집 꺼짐 + NPC 켬이면 CP 에 nn=1, qc=0", be12.cp and be12.cp[-1].get("nn") == "1" and be12.cp[-1].get("qc") == "0",
+          str(be12.cp[-1:]))
+    check("npc_names: 제목 수집 꺼짐에서도 이름 전송", npc_names_sent(m12) == {600: "대량 엔피씨 0", 601: "대량 엔피씨 1"}, str(npc_names_sent(m12)))
+    check("npc_names: 이 경우 QT(제목) 프레임 없음", not frames(m12, "QT"))
+    common("npc_names_only", m12)
 
 
 def drag_env(name, ui_scale=1.0, frame_scale=1.0, phys=(2560, 1440), fallback=False):

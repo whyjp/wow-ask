@@ -161,7 +161,9 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 
 ## v13.18 NPC 한국어 이름 수집 (계약 43절) — 새 파일 `Query/NpcNames.lua`
 - 기본 꺼짐. `/wask npc start` 로 안내를 본 뒤 60초 안에 `/wask npc yes` 로 켠다(`WowfAskDB.state.npcNames`). `stop`, `rate 1~4`, `probe [id …]`(보내지 않고 채팅창에만), 인자 없으면 상태.
-- 켜져 있으면 CP 에 `nn=1` 을 싣고, 서비스가 준 묶음(`kind="npc_names"`, id ≤500)을 전용 스캔 툴팁(`WowfAskNpcScanTip`)의 `unit:Creature-0-0-0-0-<id>-0` 첫 줄로 읽어 `NAMES`(`nc=<cid>`, `g<id>=이름` ≤8)와 `QS` 로 보낸다. 한 id 최대 3회(2초 간격), 틱당 2회, 중지 규칙은 COLLECT 와 같다(`A.CollectGate`).
+- 켜져 있으면 CP 에 `nn=1` 을 싣고, 서비스가 준 묶음(`kind="npc_names"`, id ≤500)을 전용 스캔 툴팁(`WowfAskNpcScanTip`)의 `unit:Creature-0-0-0-0-<id>-0` 첫 줄로 읽어 `NAMES`(`nc=<cid>`, `g<id>=이름` ≤8)와 `QS` 로 보낸다. 한 id 최대 3회(2초 간격), 틱당 2회, 중지 규칙은 COLLECT 와 같다(`A.CollectGate`). `probe` 도 같은 상한과 중지 규칙을 따른다.
+- 이름 규칙: `|`·태그 모양·허용 목록 밖 글자(이모지, 기호)와 40자 초과는 보내지 않는다(`docs/14` 43.1).
+- 켜짐은 계정 단위 SavedVariables 라 `stop` 하기 전까지 같은 계정의 모든 캐릭터에서 켜져 있다. 와스크 창을 닫아도 멈추지 않는다.
 - 읽는 것은 툴팁 첫 줄(NPC 이름)뿐이다. **새 Lua 파일이라 최초 1회는 클라이언트를 다시 시작한다.** 인게임 확인 절차는 `docs/14` 43.8.
 
 ## v13.0 퀘스트 제목 수집 COLLECT (계약 27절) — 새 파일 `Query/Collect.lua`
