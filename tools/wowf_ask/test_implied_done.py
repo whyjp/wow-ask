@@ -371,13 +371,31 @@ class RealDb(unittest.TestCase):
         self.assertFalse(r["isError"], r["content"][0]["text"])
         return json.loads(r["content"][0]["text"])
 
+    @staticmethod
+    def has_crumb_cols() -> bool:
+        """DB 에 브레드크럼 열(quests.breadcrumb_for)이 있으면 165 는 건너뛴 소개 퀘스트(skipped), 없으면 후손 완료로 추정(implied)."""
+        con = sqlite3.connect(f"file:{REAL.resolve().as_posix()}?mode=ro", uri=True)
+        try:
+            return "breadcrumb_for" in {r[1] for r in con.execute("PRAGMA table_info(quests)")}
+        finally:
+            con.close()
+
     def test_f_duskwood_hermit_is_dropped_when_descendants_are_done(self):
         srv = self.server([148, 149])
         z = self.call(srv, "local_zone_quests", {"zone": "그늘숲", "level": 28, "limit": 30})
         self.assertNotIn(165, {q["id"] for q in z["key_quests"]})
-        self.assertGreaterEqual(z["already_done_implied"], 1)
-        self.assertEqual(self.call(srv, "local_quest", {"id": 165})["gate"]["basis"], "implied")
-        self.assertEqual(srv._player_progress()["implied"][165], 148)
+        g = self.call(srv, "local_quest", {"id": 165})["gate"]
+        pp = srv._player_progress()
+        if self.has_crumb_cols():
+            self.assertGreaterEqual(z["skipped_breadcrumb_excluded"], 1)
+            self.assertEqual((g["state"], g["reason"], g["basis"]), ("skipped_breadcrumb", "skipped_breadcrumb", "breadcrumb"))
+            self.assertEqual(pp["skipped"][165], 148)
+            self.assertNotIn(165, pp["implied"])
+        else:
+            self.assertGreaterEqual(z["already_done_implied"], 1)
+            self.assertIn(165, {e["id"] for e in z["already_done_implied_ids"]})
+            self.assertEqual((g["state"], g["reason"], g["basis"]), ("implied_done", "implied", "implied"))
+            self.assertEqual(pp["implied"][165], 148)
 
     def test_f_without_descendants_the_hermit_is_offered(self):
         srv = self.server([1])
@@ -387,7 +405,8 @@ class RealDb(unittest.TestCase):
 
     def test_f_in_log_descendant_also_counts(self):
         srv = self.server([1], log=[148])
-        self.assertEqual(srv._player_progress()["implied"][165], 148)
+        pp = srv._player_progress()
+        self.assertEqual((pp["skipped"] if self.has_crumb_cols() else pp["implied"])[165], 148)
 
     def test_f_or_candidates_in_real_db_are_never_inferred(self):
         con = sqlite3.connect(f"file:{REAL.resolve().as_posix()}?mode=ro", uri=True)
