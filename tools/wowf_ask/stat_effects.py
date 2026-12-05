@@ -29,22 +29,32 @@ _BEFORE = r"(?<![가-힣])"
 _AFTER = r"(?![가-힣])"
 # 능력치 단어 단독(힘, 체력은 일상 낱말이라 포인트·점과 붙을 때만 능력치로 본다)
 STAT_WORD_RE = re.compile(_BEFORE + _NOT_SPELL + r"(지능|민첩성?|정신력)" + _PARTICLE + _AFTER)
-# '지능 1포인트', '지능- 1포인트', '힘 3점': 능력치 + (부호) + (숫자) + 포인트|점
-_POINT = r"\s*[-+~]?\s*\d*\s*(?:포인트|점)" + _AFTER
+# '포인트'·'점' 바로 뒤에 붙을 수 있는 조사. 이 밖의 한글이 이어지면(포인트제) 다른 낱말이라 지우지 않는다
+_END_PARTICLE = r"(?:에서|으로|이랑|이나|까지|부터|보다|마다|이란|은|는|이|가|당|의|에|로|도|만|를|을|과|와|씩|나|랑|란)?"
+_POINT_END = _END_PARTICLE + _AFTER
+# '지능 1포인트', '지능- 1포인트', '지능 한 포인트당', '힘 3점': 능력치 + (부호) + (숫자나 한 두 세 네 몇) + 포인트|점 + (조사)
+_POINT = r"\s*[-+~]?\s*(?:\d+|한|두|세|네|몇)?\s*(?:포인트|점)" + _POINT_END
 STAT_POINT_RE = re.compile(_BEFORE + _NOT_SPELL + r"(지능|민첩성?|정신력|힘|체력)" + _PARTICLE + _POINT)
 # '기능 1포인트'(지능의 오타): 숫자가 꼭 있을 때만(기능은 흔한 낱말). WoW 질문에서 '기능 N포인트'는 기능(feature)이 아니다
-TYPO_RE = re.compile(_BEFORE + r"기능\s*[-+~]?\s*\d+\s*(?:포인트|점)" + _AFTER)
+TYPO_RE = re.compile(_BEFORE + r"기능\s*[-+~]?\s*\d+\s*(?:포인트|점)" + _POINT_END)
+# 오타 보정은 같은 질문에 게임·효과 낱말이 있을 때만('새로운 기능 2포인트 업데이트', '애드온 기능 1포인트 개선'은 기능(feature)이다)
+_TYPO_CONTEXT = re.compile(r"효과|영향|마나|치명|주문|데미지|피해|스킬|공격력|치유|스탯|능력치")
 # 능력치가 무엇을 하는지 묻는 낱말
 EFFECT_RE = re.compile(r"영향|효과|차이|의미|얼마나|올라|오르|증가|늘어|높으면|올리면|도움|가치|환산|데미지|피해|치명|마나|어떻게 되|뭐가 달라")
 
 
 def normalize_typo(text: str) -> str:
-    """'기능 1포인트' → '지능 1포인트'(능력치 오타만, 숫자와 포인트가 붙은 경우에 한함). 분류와 사전 조회에만 쓰고 모델에 가는 질문 원문은 바꾸지 않는다."""
-    return TYPO_RE.sub(lambda m: m.group(0).replace("기능", "지능", 1), str(text or ""))
+    """'기능 1포인트' → '지능 1포인트'(능력치 오타만, 숫자와 포인트가 붙고 같은 질문에 게임·효과 낱말이 있는 경우에 한함).
+    분류와 사전 조회에만 쓰고 모델에 가는 질문 원문은 바꾸지 않는다."""
+    t = str(text or "")
+    if not _TYPO_CONTEXT.search(t):
+        return t
+    return TYPO_RE.sub(lambda m: m.group(0).replace("기능", "지능", 1), t)
 
 
 def has_typo(text: str) -> bool:
-    return bool(TYPO_RE.search(str(text or "")))
+    t = str(text or "")
+    return bool(TYPO_RE.search(t) and _TYPO_CONTEXT.search(t))
 
 
 def strip_stat_points(text: str) -> str:
@@ -85,8 +95,30 @@ _SP_ABILITY_SQL = ("SELECT a.spell_id AS id, a.name_ko AS name_ko, s.description
                    "WHERE (a.class_mask & ?) != 0 AND (s.description_resolved_ko LIKE ? OR s.description_resolved_ko LIKE ?) ORDER BY a.spell_id")
 
 
+EXCEPTION_TEXT_MAX = 140
+
+
+def _clip_sentence(d: str, limit: int = EXCEPTION_TEXT_MAX) -> str:
+    """설명을 문장 경계에서 자른다. '지능의'가 든 첫 문장(핵심 사실)을 앞세우고, 그래도 길면 마지막 쉼표나 공백에서 줄임표로 끝낸다."""
+    if len(d) <= limit:
+        return d
+    sents = [x for x in re.split(r"(?<=[.!?。])\s+", d) if x]
+    key = next((x for x in sents if "지능의" in x), None)
+    out = key if key is not None else ""
+    if key is None:
+        for x in sents:
+            if out and len(out) + 1 + len(x) > limit:
+                break
+            out = (out + " " + x).strip()
+    if len(out) <= limit:
+        return out
+    cut = out[:limit]
+    i = max(cut.rfind(", "), cut.rfind(" "))
+    return (cut[:i] if i > limit // 2 else cut).rstrip(" ,") + "…"
+
+
 def _int_to_sp_spells(db, klass: str | None) -> list:
-    """지능의 일부를 주문 공격력으로 바꾸는 이 직업의 포에버 주문·특성(로컬 DB 해석 설명 근거). 같은 이름은 하나만, 최대 4개.
+    """지능의 일부를 주문 공격력으로 바꾸는 이 직업의 포에버 주문·특성(로컬 DB 해석 설명 근거). 같은 이름은 하나만, 직업별 최대 4개. 설명은 문장 경계에서 자른다.
     직업을 모르면 빈 목록(다른 직업의 주문을 보이지 않는다). 표가 없는 DB 면 빈 목록."""
     bit = _CLASS_BIT.get((klass or "").upper())
     if bit is None or db is None:
@@ -101,7 +133,7 @@ def _int_to_sp_spells(db, klass: str | None) -> list:
         if r["name_ko"] in seen or not d or "$" in d:      # 풀리지 않은 변수($m1 등)가 남은 설명은 싣지 않는다
             continue
         seen.add(r["name_ko"])
-        out.append({"id": r["id"], "name_ko": r["name_ko"], "text": d[:90]})
+        out.append({"id": r["id"], "name_ko": r["name_ko"], "text": _clip_sentence(d)})
         if len(out) >= 4:
             break
     return out
@@ -123,7 +155,7 @@ def stat_effect(skey: str, klass: str | None = None, level: int | None = None, d
         crit = {"scales_with_intellect": True, "formula": formula,
                 "reference": {"class": "MAGE", "level": MAGE_REF["level"], "int_per_1pct": MAGE_REF["int_per_1pct"], "per_point_pct": pcts,
                               "status": "unverified",
-                              "checked": {"59.5": "warcraft.wiki.gg Attributes_(pre-6.0) 본문에서 확인", "54": "포에버 마법사 가이드를 인용한 검색 요약으로만 봄, 열어서 확인하지 못함"},
+                              "checked": {"59.5": "warcraft.wiki.gg Attributes_(pre-6.0) 본문에서 확인", "54": "포에버 마법사 가이드를 인용한 값이고 직접 확인하지 못함"},
                               "basis": "60레벨 마법사 기준 참고치이고 다른 레벨의 값이 아니다. 두 값이 다르니 범위로 말한다"},
                 "at_player_level": pcts if level == MAGE_REF["level"] else "확인하지 못함"}
     else:
@@ -133,7 +165,7 @@ def stat_effect(skey: str, klass: str | None = None, level: int | None = None, d
                             "basis": "지능은 주문 공격력(스킬 피해 증가량)을 직접 올리지 않는다: 클래식 기반 규칙, 아이템 능력치에서도 지능과 주문 공격력은 별개 키",
                             "exceptions": _int_to_sp_spells(db, klass),
                             "exceptions_basis": "이 직업의 주문·특성 중 로컬 DB 설명에 '주문 공격력이 지능의 N%'가 있는 것(직업을 모르면 비어 있다)"},
-            "effects": [{"effect": "max_mana", "per_point": INT_MANA_PER_POINT, "basis": "클래식 일반 규칙. 검색 결과 요약으로만 봤고 직접 열어서 확인하지 못했다(포에버 클라이언트도 미확인)"},
+            "effects": [{"effect": "max_mana", "per_point": INT_MANA_PER_POINT, "basis": "클래식 일반 규칙이다. 포에버에서는 확인하지 못했다"},
                         {"effect": "spell_crit_chance", **crit}],
             "unknown": INT_UNKNOWN,
             "answer_rule": "지능 1포인트가 스킬 피해를 직접 늘린다고 쓰지 않는다. 마나와 치명타 확률이 오르는 것만 쓰고, 확인하지 못한 수치는 확인하지 못했다고 쓴다. 특성 포인트 이야기가 아니다."}

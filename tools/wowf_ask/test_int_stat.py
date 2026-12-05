@@ -68,6 +68,46 @@ class StatWordTest(unittest.TestCase):
         self.assertNotIn("포인트", SE.strip_stat_points(Q_INT))
         self.assertIn("특성 1포인트", SE.strip_stat_points("냉기 특성 1포인트 + 지능 2포인트"))
 
+    def test_particle_after_point_is_stripped(self):
+        """'지능 1포인트는/가/당/의/에/로…'처럼 조사가 붙어도 능력치 포인트 표현이라 지우고, 특성 의도(talent)가 켜지지 않는다."""
+        for text in ("지능 1포인트는 마나를 얼마나 올려?", "지능 1포인트가 스킬 데미지에 영향 있어?", "지능 1포인트당 마나 얼마야?", "지능 1포인트의 효과가 뭐야",
+                     "지능 1포인트에 치명타 얼마야", "지능 1포인트로 마나 얼마나 올라?", "지능 한 포인트당 마나가 얼마야?", "지능 1포인트마다 치명타 얼마야",
+                     "지능 2포인트씩 올리면 마나는?", "지능 1포인트도 의미 있어?"):
+            self.assertNotIn("포인트", SE.strip_stat_points(text), text)
+            self.assertTrue(SE.stat_effect_signal(text), text)
+            self.assertEqual(SE.find_stat(text), ("지능", "Intellect"), text)
+            self.assertNotIn("talent", C.tool_intents(text), text)
+            self.assertNotIn("growth", C.plan_for(text).categories, text)
+            self.assertIn("gear", C.plan_for(text).categories, text)
+
+    def test_other_word_starting_with_point_is_not_stripped(self):
+        """'포인트제'처럼 '포인트'로 시작하는 다른 낱말은 지우지 않는다."""
+        self.assertIn("포인트제", SE.strip_stat_points("지능 1포인트제 효과"))
+        self.assertIn("포인트제", SE.strip_stat_points("지능 포인트제 문서"))
+        self.assertIsNone(SE.STAT_POINT_RE.search("지능 1포인트제 효과"))
+
+    def test_talent_point_questions_stay_talent(self):
+        for text in ("특성 1포인트 더 찍으면 뭐가 좋아?", "냉기 트리 포인트 어디에 써?", "talent point 어디에 써야 해?", "냉기 특성 1포인트는 뭐 찍어?"):
+            self.assertEqual(SE.strip_stat_points(text), text, text)
+            self.assertFalse(SE.stat_effect_signal(text), text)
+            self.assertEqual(C.tool_intents(text), C.tool_intents(SE.strip_stat_points(text)), text)      # 능력치 처리가 특성 질문의 의도를 바꾸지 않는다
+        for text in ("특성 1포인트 더 찍으면 뭐가 좋아?", "냉기 트리 포인트 어디에 써?"):
+            self.assertIn("talent", C.tool_intents(text), text)
+            self.assertIn("growth", C.plan_for(text).categories, text)
+
+    def test_typo_needs_game_context(self):
+        """'기능 N포인트/점'은 같은 질문에 게임·효과 낱말이 있을 때만 지능 오타로 고친다."""
+        for text in ("새로운 기능 2포인트 업데이트", "애드온 기능 1포인트 개선", "기능 2점 추가", "신규 기능 1점 업데이트"):
+            self.assertFalse(SE.has_typo(text), text)
+            self.assertEqual(SE.normalize_typo(text), text, text)
+            self.assertIsNone(SE.find_stat(text), text)
+            self.assertFalse(SE.stat_effect_signal(text), text)
+            self.assertNotIn("[능력치 안내]", C.harness_for(base_q(text)), text)
+        for text in ("기능 1포인트 효과", Q_TYPO, "기능 1포인트가 마나에 영향 있어?", "기능 3점 치명타 차이"):
+            self.assertTrue(SE.has_typo(text), text)
+            self.assertEqual(SE.find_stat(text), ("지능", "Intellect"), text)
+            self.assertTrue(SE.stat_effect_signal(text), text)
+
 
 class ClassifyTest(unittest.TestCase):
     def test_stat_questions_are_gear_not_growth(self):
@@ -131,6 +171,16 @@ class StatEffectToolTest(tto.Base):
         self.assertTrue(e["unknown"])
         self.assertIn("answer_rule", e)
         self.assertNotIn("note", e)                                       # 사전 조회 블록이 note 키를 지운다
+
+    def test_basis_texts_do_not_leak_working_process(self):
+        e = self.effect(klass="MAGE", level=28)["stat_effect"]
+        self.assertEqual(e["status"], "unverified")
+        txt = json.dumps(e, ensure_ascii=False)
+        for w in ("검색 결과 요약", "검색 요약", "열어서", "본문은 열지"):
+            self.assertNotIn(w, txt, w)
+        mana = [x for x in e["effects"] if x["effect"] == "max_mana"][0]
+        self.assertIn("확인하지 못했", mana["basis"])
+        self.assertEqual(mana["per_point"], 15)
 
     def test_level_60_mage_gets_value_and_other_class_has_no_reference(self):
         crit = [x for x in self.effect(klass="MAGE", level=60)["stat_effect"]["effects"] if x["effect"] == "spell_crit_chance"][0]
@@ -208,6 +258,36 @@ class ThreadPolicyTest(unittest.TestCase):
         self.assertNotIn("특성으로 보고 답합니다", p)                       # 해석 가정 문장은 다음 턴에 물려주지 않는다
         self.assertIn("냉기 특성 1포인트", p)                              # 나머지 답은 그대로
 
+    def test_requery_threshold_keeps_same_frame_different_questions(self):
+        """틀만 같은 다른 질문(유사도 0.67~0.75)은 재질문이 아니다. 원 사건 쌍(0.87)은 재질문이다."""
+        import difflib
+        self.assertGreaterEqual(TP.REQUERY_RATIO, 0.8)
+        sq = TP._squash
+        self.assertGreater(difflib.SequenceMatcher(None, sq(Q_TYPO), sq(Q_INT)).ratio(), 0.85)
+        pairs = (("화염 법사 특성 추천", "냉기 법사 특성 추천"),
+                 ("스톰윈드에서 다크샤이어 가는 길", "스톰윈드에서 아이언포지 가는 길"),
+                 ("엘윈 숲 퀘스트 보상 좋은 순으로 추천", "엘윈 숲 퀘스트 추천"),
+                 ("정신력 1포인트 효과는?", "지능 1포인트 효과"),
+                 ("냉기 법사 특성 추천 그리고 이유", "냉기 법사 특성 추천"))
+        for new, old in pairs:
+            r = difflib.SequenceMatcher(None, sq(new), sq(old)).ratio()
+            self.assertTrue(0.6 <= r < 0.8, (new, r))
+            th = {"turns": [{"q": old, "a": "냉기 특성은 얼음 파편과 산산조각이 핵심입니다. 스톰윈드 길찾기 엘윈 숲 정신력 지능."}], "entities": []}
+            self.assertNotEqual(TP.view(th, new)[1]["mode"], "requery", new)
+        for new, old in (("냉기 법사 특성 추천", "냉기 법사 특성 추천"), ("냉법 특성 추천", "냉기 법사 특성 추천"), ("스톰윈드 마구간 어디야???", "스톰윈드 마구간 어디야")):
+            th = {"turns": [{"q": old, "a": "답"}], "entities": []}
+            self.assertEqual(TP.view(th, new)[1]["mode"], "requery", new)
+
+    def test_assumption_sentences_only_are_stripped(self):
+        """사용자·질문 해석을 밝힌 '~로 보고 답합니다' 꼴만 걷어내고, 수치·좌표·결과를 말하는 문장은 그대로 둔다."""
+        for s in ("질문의 '기능'은 특성으로 보고 답합니다.", "당신이 마법사라고 가정하고 답합니다.", "플레이어를 28레벨 마법사로 가정하고 설명드립니다.",
+                  "질문의 지능은 능력치로 해석해 답합니다."):
+            self.assertEqual(TP.strip_assumptions(s + " 본문 문장입니다."), "본문 문장입니다.", s)
+        for s in ("치명타율은 약 0.02%로 추정됩니다.", "위치는 (45, 30)으로 추정됩니다.", "이 정도면 정상 범위로 보고 있습니다.",
+                  "이 길은 지하철 경로로 읽을 수 있는 구간입니다.", "이 순서로 이해하시면 쉽습니다.", "순서로 보고 드립니다.", "그 값으로 보고 답을 찾았습니다."):
+            self.assertEqual(TP.strip_assumptions(s + " 다음 문장입니다."), s + " 다음 문장입니다.", s)
+        self.assertEqual(TP.strip_assumptions("당신이 마법사라고 가정하고 답합니다."), "당신이 마법사라고 가정하고 답합니다.")   # 남는 문장이 없으면 원문 그대로
+
     def test_no_thread_is_noop(self):
         self.assertEqual(TP.view(None, Q_INT), (None, {"mode": "none"}))
         self.assertNotIn("[이전 대화", cr.build_prompt(base_q(Q_INT)))
@@ -239,8 +319,24 @@ class RealDbExceptionsTest(unittest.TestCase):
         self.assertIn("비전 작렬", [x["name_ko"] for x in mage])
         self.assertNotIn("기민한 정신", [x["name_ko"] for x in mage])       # 주술사 특성
         self.assertTrue(all("$" not in x["text"] for x in mage))
+        self.assertLessEqual(len(mage), 4)
+        for x in self.exceptions("MAGE") + self.exceptions("SHAMAN") + self.exceptions("PALADIN"):
+            self.assertIn("지능의", x["text"])                              # 핵심 문장이 잘리지 않고 들어 있다
+            self.assertTrue(x["text"].endswith(("다.", "…")), x["text"])      # 문장 중간에서 끊기지 않는다
         self.assertEqual(self.exceptions("PRIEST"), [])
         self.assertEqual(self.exceptions(None), [])
+
+
+class ClipSentenceTest(unittest.TestCase):
+    def test_clip_at_sentence_boundary(self):
+        short = "주문 공격력이 지능의 30%만큼 증가합니다."
+        self.assertEqual(SE._clip_sentence(short), short)
+        d = "가" * 100 + ". 시작합니다. 시전할 때마다 지능의 12%를 주문 공격력으로 얻습니다. " + "나" * 80 + "."
+        self.assertEqual(SE._clip_sentence(d), "시전할 때마다 지능의 12%를 주문 공격력으로 얻습니다.")   # 지능의 문장을 앞세운다
+        long_ = "앞 문장입니다. " + "아주 긴 설명이 이어지고 " * 20
+        out = SE._clip_sentence(long_)
+        self.assertLessEqual(len(out), SE.EXCEPTION_TEXT_MAX + 1)
+        self.assertTrue(out.endswith("…") or out.endswith("."))
 
 
 class EvalSetThreadTest(unittest.TestCase):
