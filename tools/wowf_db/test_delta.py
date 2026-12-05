@@ -390,10 +390,12 @@ LEGACY_QUEST = """function QuestieQuestFixes:Load()
             [questKeys.preQuestSingle] = {},
             [questKeys.breadcrumbs] = {8}, -- #1173
             [questKeys.questLevel] = 4,
+            [questKeys.objectivesText] = {}, -- 클래식 영문 목표문 삭제(349 같은 항목): 기본 DB 값을 유지한다
         },
         [8] = { -- 165 에 해당
             [questKeys.breadcrumbForQuestId] = 7,
             [questKeys.nextQuestInChain] = 7,
+            [questKeys.objectivesText] = {"Find it, legacy text."},
         },
         [99999] = { -- 기본 DB 에 없는 ID: 행을 만들지 않는다
             [questKeys.name] = "Not In Base",
@@ -474,6 +476,14 @@ class TestLegacyBreadcrumbs(unittest.TestCase):
         self.assertEqual(ov[("quest", 7, "questLevel", "legacy")], ("2", "4"))
         self.assertEqual(ov[("quest", 7, "questLevel", "delta")], ("4", "3"))
         self.assertIn(("quest", 7, "preQuestSingle", "legacy"), ov)
+
+    def test_empty_objectives_text_keeps_base_value_but_other_empties_still_delete(self):
+        self.assertEqual(json.loads(self.q[7]["objectives_en"]), ["Kill 10 Kobold Vermin."])   # `{}` 는 삭제로 읽지 않는다
+        self.assertEqual(self.q[7]["pre_quest_single"], "[]")                                    # 다른 필드의 `{}` 는 그대로 삭제
+        self.assertEqual(json.loads(self.q[8]["objectives_en"]), ["Find it, legacy text."])      # 비어 있지 않은 값은 적용
+        self.assertEqual(self.t["report"]["delta"]["layers"]["legacy"]["quest"]["kept_on_empty"], 1)
+        ov = {(k, i, f, l) for k, i, f, l, o, n in self.t["overrides"]}
+        self.assertNotIn(("quest", 7, "objectivesText", "legacy"), ov)
 
     def test_ids_missing_from_base_are_skipped_not_created(self):
         self.assertNotIn(99999, self.q)

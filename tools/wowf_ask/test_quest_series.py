@@ -671,7 +671,7 @@ class RealDb(unittest.TestCase):
         self.assertEqual(d["series_use"], LM.SERIES_USE_CUT)
 
     def test_repeatable_bridges_same_series_from_every_member(self):
-        """반복 퀘스트 뒤에 비반복 후속이 이어지는 곳(1641→1642, 1645→1646, 5122→5125; 3629, 8314 는 legacy 보정으로 반복이 아니다).
+        """반복 퀘스트 뒤에 비반복 후속이 이어지는 곳(1641→1642, 1645→1646, 5122→5125; 3629, 8314 는 legacy 보정 기준으로 반복이 아니다).
         갈래가 갈라지지 않는 시리즈(선형·합류)는 반복 퀘스트 자신을 포함한 모든 멤버로 물어도 순서·머리·꼬리·모양·길이가 같다.
         형제 갈래가 있으면 그 갈래는 대상에 따라 빠질 수 있어, 반복 퀘스트와 그 앞뒤 이웃끼리만 같음을 본다."""
         for fac in ("Alliance", "Horde"):
@@ -709,15 +709,15 @@ class RealDb(unittest.TestCase):
         """연결 성분으로 합치지 않는다: 허브·형제 갈래가 섞여 불어나지 않는다."""
         want = {9034: [9121, 9122, 9123, 9033],      # 9034 는 반복 퀘스트(legacy 보정)라 선행 4단계까지만
                 805: [792, 1470, 1485, 1499, 794, 805], 234: [179, 233, 234],     # 1470: legacy 보정이 1499 의 선행에 1485 와 택일로 더한다
-                92463: [92460, 92462, 92463], 2852: [2847, 2848, 2849, 2850, 2851, 2852, 2853, 5143]}   # 2853 은 2848~2852 를 요구(합류), legacy 보정 뒤 2853 -> 5143
+                92463: [92460, 92462, 92463], 2852: [2847, 2848, 2849, 2850, 2851, 2852, 2853, 5143]}   # 2853 은 2851, 2852 를 요구(합류)하고 다음이 5143
         for q, ids in want.items():
             d = self.s(q)
             self.assertEqual([x["id"] for x in d["steps"]], ids, q)
             self.assertNotIn("series_truncated", d, q)
-        d = self.s(9033)                                               # legacy 보정 뒤: 9033 을 선행으로 하는 72개가 반복 퀘스트라 허브가 아니다(허브 잘림은 783 시험이 본다)
+        d = self.s(9033)                                               # 9033 을 선행으로 하는 74개 중 72개가 반복 퀘스트라 허브가 아니다(허브 잘림은 783 시험이 본다)
         self.assertEqual([x["id"] for x in d["steps"]][:5], [9121, 9122, 9123, 9033, 9229])   # legacy 보정이 9033 뒤에 9229 를 잇는다
         self.assertNotIn("series_truncated", d)
-        d = self.s(8577)                                               # 실제 머리 8286 이 남는 완전한 24단계(legacy 보정 뒤 8742 는 30단계로 잘려 8577 로 바꿨다)
+        d = self.s(8577)                                               # 실제 머리 8286 이 남는 완전한 24단계(8742 는 30단계라 상한에 걸린다)
         ids = [x["id"] for x in d["steps"]]
         self.assertEqual((len(ids), ids[0], d["length"]), (24, 8286, 24))
         self.assertNotIn("series_truncated", d)
@@ -726,7 +726,7 @@ class RealDb(unittest.TestCase):
 
     def test_members_are_target_line_only_and_truncation_stable(self):
         """전수(양 진영): 멤버는 대상의 조상, 자손, 자손(과 대상)의 조상(공동 선행)뿐이다. 형제 갈래·허브의 다른 후속은 없다.
-        상한에 걸리는 퀘스트 수는 얼라이언스 133, 호드 150 이다(2026-12-05 DB, legacy 퀘스트 보정 적용 뒤, 공동 선행·대안은 상한 판정에 넣지 않는다)."""
+        상한에 걸리는 퀘스트 수는 얼라이언스 133, 호드 150 이다(legacy 퀘스트 보정을 적용한 DB, 공동 선행·대안은 상한 판정에 넣지 않는다)."""
         pred, succ, _rep = LM.LocalServer(REAL)._series_graph()
 
         def clos(starts, adj):

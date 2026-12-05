@@ -31,6 +31,8 @@ python -X utf8 tools/wowf_db/build.py stats
 python -X utf8 -m unittest discover -s tools/wowf_db -p "test_*.py"
 ```
 
+- `build.py`는 경로를 CLI 로 받지 않고 저장소 루트의 `data/db`를 쓴다. 다른 폴더(작업 폴더)에서 새로 빌드한 DB 로 실제 DB 시험(`tools/wowf_ask`의 `RealDb` 시험과 조회 정답 세트)을 하려면 `WOWF_REAL_DB`와 `WOWF_EVAL_DB`를 **둘 다** 그 DB 파일로 지정한다(앞 변수는 각 `test_*.py`가, 뒤 변수는 `bench/eval_common.py`의 `default_db()`가 따로 읽는다).
+
 - 원본 캐시: `data/db/raw/<owner_repo>/<sha>/<path>` (gitignore).
 - 커밋 대상: 생성기, 테스트, `SOURCES.lock.json`, `dev/WowfAskData/WowfAskData.toc`, `dev/WowfAskData/Data.lua`(로더), `dev/WowfAskData/Licenses/*`. 커밋하지 않는 것: `data/db/`, `dev/WowfAskData*/Data_*.lua`(데이터). TOC와 Licenses의 날짜는 잠금의 취득일에서 오므로 같은 sha로 다시 빌드해도 git 변경이 생기지 않는다.
 - 게임 폴더에는 쓰지 않는다. `meta.build`에 넣는 클라이언트 빌드는 `C:\World of Warcraft\.build.info`를 읽기만 해서 얻는다.
@@ -537,8 +539,8 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 
 ### 16.1 원천과 고정
 - 같은 QuestieDB 저장소의 HEAD `e1850586952b2968cfe17bc2382eb7ece3cdb5af`(2026-12-02T23:30:40Z)로 고정을 올렸다(이전 `08d2eaa`). 기존에 고정했던 19개 파일(`data/Forever/*`, `l10n/Forever/*`, `src/meta/*`, 우리가 읽는 `support/Forever/Zones/areaIdToUiMapId.lua`, `dungeons.lua`)의 blob sha 는 **모두 같았다** `[관찰]`(상류에서 `support/Forever/Zones/` 두 파일이 바뀌었다고 했으나 그 파일들은 우리가 고정한 목록에 없다). 기본 DB 값은 그대로다. Questie 라이선스 참고 고정도 HEAD 로 따라 올라갔다(`6c70af1`, `LICENSE.md` blob 동일).
-- 추가 파일(파일 단위, 순차): `src/corrections/Forever/generated/foreverBase{Quest,Npc,Object,Item}.lua`, `traces/forever{Quest,Npc,Object,Item}Traces.lua`, `traces/foreverQuestRelationTraces.lua`, `foreverQuest/NPC/Object/ItemFixes.lua`, 심볼 해석용 `src/corrections/enum/{zones,quests,npcs,items,expansions}.lua`(`delta.py`의 `DELTA_FILES`, `ENUM_FILES`). 잠금과 blob sha 검증은 기존 규약 그대로이고 `build --update` 때 HEAD 로 올린다.
-- **의도적으로 벗어난 것**: (1) `legacy/`(클래식 보정 6개) 중 `classicQuestFixes.lua` 하나만 적용한다(2026-12-05, 브레드크럼·선행 정정이 여기에 있다). 맨 앞 계층이고 기본 DB 에 없는 퀘스트 ID 항목은 새 행을 만들지 않고 건너뛴다. 나머지 5개(NPC, 오브젝트, 아이템, 평판, itemStart)는 신규 콘텐츠와 무관해 적용하지 않고, 함수 값 같은 리터럴이 아닌 코드는 필드 단위로 건너뛴다. 효과 `[관찰]`: 퀘스트 6,361행 중 1,835행이 바뀐다(`layers` 만 바뀐 행 포함; `pre_quest_single` 295, `next_quest` 520, `exclusive_to` 178, `repeatable` 155, `race_mask` 136, `starters` 117 등), 행 수는 같고, 교차 검증 `foreverdb_quest_fields` 불일치는 107건에서 1건으로 준다(forever-db 와 맞는 쪽으로 바뀐다). 이 때문에 `_add`/`_remove` 델타가 가정하는 기준선과도 맞게 된다. (2) 모든 `LoadDynamic`(진영별 동적 보정)은 적용하지 않았다. 다만 `traces/foreverQuestDynamicTraces.lua`는 정적 트레이스가 시작/종료 주체를 비워 둔 퀘스트의 진영별 값이라, 두 진영 표의 `startedBy`/`finishedBy`를 **합집합으로 더했다**(118건; 다른 필드는 읽지 않음). 진영 전용 주체가 양쪽 진영에 모두 나타날 수 있고, 반대 진영 NPC 는 도구의 진영 필터가 거른다. (3) `traces/foreverQuestRelationTraces.lua`의 주석 처리된 제안은 읽지 않는다. 문서(`docs/forever-data.md`, `docs/forever-delta-base.md`, `forever.md`)가 정한 적용 순서는 **기본 → (legacy) → generated delta-base(1302) → traces(1402) → quest relation traces(1403) → authored Fixes(1411)** 이고, 이 빌드는 legacy 를 건너뛰고 나머지를 그 순서로 적용한다.
+- 추가 파일(파일 단위, 순차): `src/corrections/Forever/generated/foreverBase{Quest,Npc,Object,Item}.lua`, `traces/forever{Quest,Npc,Object,Item}Traces.lua`, `traces/foreverQuestRelationTraces.lua`, `foreverQuest/NPC/Object/ItemFixes.lua`, 클래식 기준선 퀘스트 보정 `legacy/classicQuestFixes.lua`(맨 앞 계층), 심볼 해석용 `src/corrections/enum/{zones,quests,npcs,items,expansions}.lua`(`delta.py`의 `DELTA_FILES`, `ENUM_FILES`). 잠금과 blob sha 검증은 기존 규약 그대로이고 `build --update` 때 HEAD 로 올린다.
+- **의도적으로 벗어난 것**: (1) `legacy/`(클래식 보정 6개) 중 `classicQuestFixes.lua` 하나만 적용한다(브레드크럼·선행 정정이 여기에 있다). 맨 앞 계층이고 기본 DB 에 없는 퀘스트 ID 항목은 새 행을 만들지 않고 건너뛴다. 나머지 5개(NPC, 오브젝트, 아이템, 평판, itemStart)는 신규 콘텐츠와 무관해 적용하지 않고, 함수 값 같은 리터럴이 아닌 코드는 필드 단위로 건너뛴다. 예외 하나: legacy 의 빈 `objectivesText`(`{}`, 클래식 영문 목표문 삭제)는 삭제로 읽지 않고 포에버 기본 DB 값을 유지한다(`delta.py`의 `LEGACY_KEEP_ON_EMPTY`). 그러지 않으면 57개 퀘스트가 목표문을 잃는다. 다른 필드의 `{}`(예: `preQuestSingle={}`)는 계속 삭제다. 효과 `[관찰]`: 목표 문구 없는 퀘스트(`objectives_en`, `objectives_ko` 모두 NULL)는 982건으로 legacy 가 없을 때와 같다. 퀘스트 6,361행 중 1,835행이 바뀐다(`layers` 만 바뀐 행 포함; `pre_quest_single` 295, `next_quest` 520, `exclusive_to` 178, `repeatable` 155, `race_mask` 136, `starters` 117 등), 행 수는 같고, 교차 검증 `foreverdb_quest_fields` 불일치는 107건에서 1건으로 줄고(forever-db 와 맞는 쪽으로 바뀐다) `value_conflicts` 전체는 2,928행에서 2,822행이 된다. 이 때문에 `_add`/`_remove` 델타가 가정하는 기준선과도 맞게 된다. (2) 모든 `LoadDynamic`(진영별 동적 보정)은 적용하지 않았다. 다만 `traces/foreverQuestDynamicTraces.lua`는 정적 트레이스가 시작/종료 주체를 비워 둔 퀘스트의 진영별 값이라, 두 진영 표의 `startedBy`/`finishedBy`를 **합집합으로 더했다**(118건; 다른 필드는 읽지 않음). 진영 전용 주체가 양쪽 진영에 모두 나타날 수 있고, 반대 진영 NPC 는 도구의 진영 필터가 거른다. (3) `traces/foreverQuestRelationTraces.lua`의 주석 처리된 제안은 읽지 않는다. 문서(`docs/forever-data.md`, `docs/forever-delta-base.md`, `forever.md`)가 정한 적용 순서는 **기본 → legacy → generated delta-base(1302) → traces(1402) → quest relation traces(1403) → authored Fixes(1411)** 이고, 이 빌드는 legacy 중 퀘스트 파일 하나만 포함해 그 순서로 적용한다.
 
 ### 16.2 해석(`tools/wowf_db/delta.py`, Lua 실행 없음)
 - `api_catalog._Parser`(수정 없이 import)를 서브클래스해 `[questKeys.name] = ...`, `[zoneIDs.X] = ...` 같은 심볼 키를 보존한다. 파일마다 `function X:Load()`의 첫 `return { [id] = { [키표.필드] = 값 } }` 만 읽고, 필드 단위로 실패(`l10n("...")` 호출 등)를 건너뛴다.
@@ -569,6 +571,8 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - wago `QuestV2`(6,626 ID) 대조: 델타 신규 퀘스트(ID>9665) 1,831건 중 1,781건(97.3%)이 존재, 강물터 174/174(100%). 트레이스 전용 165건은 141건(85.5%). 기본 DB 4,262건은 3,553건(83.4%; 클래식 ID 중 포에버에서 제거된 것이 있다는 뜻일 수 있다 `[미검증]`).
 
 ### 16.6 한계 `[미검증]`
+- legacy 보정이 기본 DB 에 없는 퀘스트 ID 13개(960, 5640, 5678, 7668, 7669, 7670, 65593, 65597, 65601, 65602, 65603, 65604, 65610)는 새 행을 만들지 않아 건너뛴다. 이 ID 는 다른 계층(forever-db, fixes, traces)이 만든 행으로 DB 에 있지만 legacy 값은 닿지 않는다. 후속 과제(구현하지 않았다).
+- legacy 가 시작 주체를 바꾸는 퀘스트가 117건이고 그중 85건은 기존 시작 주체 일부가 빠진다. 4건(8871, 8872, 8874, 8875)은 시작 주체가 모두 사라진다. 검수에서 11건을 악화로 분류했다. 필드별 선택 적용(시작 주체는 합집합으로 더하기 등)은 후속 과제다(구현하지 않았다).
 - 델타의 레벨, 지역, 시작/종료 NPC 는 Wowhead 유래 값과 플레이어 트레이스 집계라 포에버 클라이언트에서 확인된 것이 아니다. 트레이스는 `questLevel` 등을 델타 값 위에 덮는다. `foreverQuestFixes.lua`의 일부 필드(`extraObjectives`의 `l10n()` 호출 21건)는 해석하지 못했다(목표 구조는 이 DB 가 저장하지 않는다).
 - `zoneOrSort`는 조직상 분류이지 지리적 증거가 아니다(상류 문서). 지역이 없는 퀘스트(약 64건)는 어떤 지역 목록에도 나오지 않는다. NPC 좌표가 없는 시작 NPC 의 퀘스트는 좌표 없이 나온다.
 - 한국어 제목은 이 빌드에 없다(사이드카 대기). 영어 이름은 상류 값 그대로다.
@@ -1199,7 +1203,7 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
 | 15 | 253 | 장의사의 신부 | 30/20 | 엘로 이본로크 경 → 엘로 이본로크 경 |
 
 - 연결은 대부분 `pre_quest_single` 과 `next_quest` 가 함께 가리킨다. 251 은 `next_quest` 가 비어 있고 401 의 `pre_quest_single` 이 251 이라 이어진다. 그래서 두 방향을 모두 간선으로 본다. 보상 아이템은 252(장의사가 보낸 번역된 편지)와 253(명예의 어깨보호대, 다크샤이어 문장방패, 다크샤이어 어깨보호대)에만 있다. 253 보상이 선택형인지는 로컬 원천에 표시가 없다 `[미검증]`.
-- DB 전체 모양(퀘스트 6,361개): 선행이 있는 퀘스트 3,150, 후속이 있는 퀘스트 2,823, `pre_quest_single` 이 둘 이상(하나만 끝내면 되는 선행) 191, `pre_quest_group`(전부 끝내야 하는 선행) 93, 후속이 둘 이상 285, 순환 0. 조상+자손(공동 선행 제외) 크기는 4 이하가 4,032, 5~9 가 1,360, 10~14 가 432, 60 이상이 149 이고 가장 큰 것은 108(783 '내부의 위협'에서 후속 107개, 인간 시작 지역 허브)이다.
+- DB 전체 모양(퀘스트 6,361개): 선행이 있는 퀘스트 3,211, 후속이 있는 퀘스트 2,863, `pre_quest_single` 이 둘 이상(하나만 끝내면 되는 선행) 246, `pre_quest_group`(전부 끝내야 하는 선행) 117, 후속이 둘 이상 371, 순환 0(legacy 보정 적용 뒤). 조상+자손(공동 선행 제외) 크기는 4 이하가 3,901, 5~9 가 1,420, 10~14 가 438, 60 이상이 150 이고 가장 큰 것은 108(783 '내부의 위협'에서 후속 107개, 인간 시작 지역 허브)이다.
 
 ### 36.2 설계 결정
 - **새 도구 + 짧은 힌트 + 사전 조회.** 세 방식을 비교했다(253 실측).

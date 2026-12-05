@@ -6,7 +6,7 @@
   `LoadDynamic`(진영별 동적 보정)은 적용하지 않는다.
 legacy 는 `Forever/legacy/classicQuestFixes.lua` 만 적용한다. 선택적 브레드크럼(`breadcrumbs`, `breadcrumbForQuestId`)과 그 퀘스트의
 `preQuestSingle` 정정이 여기에 있어서다. 나머지 legacy 5개(NPC, 오브젝트, 아이템, 평판, itemStart)와 `LoadFactionFixes` 같은
-함수 값은 읽지 않는다. 기본 DB 에 없는 퀘스트 ID 의 legacy 항목은 새 행을 만들지 않고 건너뛴다(기본 행이 없는 퀘스트를 만들지 않는다).
+함수 값은 읽지 않는다. legacy 의 빈 `objectivesText` 는 삭제로 읽지 않고 기본 DB 값을 유지한다(`LEGACY_KEEP_ON_EMPTY`). 기본 DB 에 없는 퀘스트 ID 의 legacy 항목은 새 행을 만들지 않고 건너뛴다(기본 행이 없는 퀘스트를 만들지 않는다).
 
 의미(docs/adr/0016): 일반 필드는 스칼라 교체 또는 표 통째 교체이고 `{}` 는 삭제다. `<필드>_add` / `<필드>_remove` 는
 목록/묶음/지역별 좌표 표에 값을 더하거나 뺀다. 이 모듈은 QuestieDB 필드 이름 그대로 레코드(dict)를 다루고,
@@ -45,6 +45,8 @@ ENUM_FILES = ["src/corrections/enum/zones.lua", "src/corrections/enum/quests.lua
               "src/corrections/enum/npcs.lua", "src/corrections/enum/items.lua", "src/corrections/enum/expansions.lua"]
 # 진영별 동적 트레이스(LoadDynamic): 정적 트레이스가 시작/종료 주체를 비워 둔 퀘스트의 양 진영 값을 합집합으로 더한다(apply_layers)
 DYNAMIC_QUEST_TRACES = (CORR + "traces/foreverQuestDynamicTraces.lua", ("questFixesHorde", "questFixesAlliance"))
+# legacy 계층에서 빈 값(`{}`)이 삭제로 읽히면 안 되는 필드. 클래식 영문 목표문을 지우는 항목이 있으나 포에버 기본 DB 의 목표문을 유지한다.
+LEGACY_KEEP_ON_EMPTY = ("objectivesText",)
 DELTA_FILES = [p for _n, per in LAYERS for ps in per.values() for p in ps] + [DYNAMIC_QUEST_TRACES[0]]
 # 보정 파일 안의 함수 이름 접두(키 표 이름): `questKeys.name` 의 questKeys
 KEY_TABLE = {"quest": "questKeys", "npc": "npcKeys", "object": "objectKeys", "item": "itemKeys"}
@@ -574,6 +576,9 @@ def apply_layers(raw: dict, data: dict, fields: dict, log=print) -> dict:
                             if _is_empty(rec[fname]):
                                 rec.pop(fname, None)
                         else:
+                            if layer == "legacy" and fname in LEGACY_KEEP_ON_EMPTY and _is_empty(val):
+                                kp["kept_on_empty"] = kp.get("kept_on_empty", 0) + 1
+                                continue
                             old = rec.get(fname)
                             if _is_empty(val):
                                 rec.pop(fname, None)
