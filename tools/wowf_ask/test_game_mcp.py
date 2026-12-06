@@ -12,10 +12,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-import game_mcp as gm  # noqa: E402
+import wask.game_mcp as gm  # noqa: E402
 from test_api_catalog import sample_catalog  # noqa: E402
 
-SERVER = HERE / "game_mcp.py"
+SERVER = ["-m", "wask.game_mcp"]          # 자식은 모듈로 실행한다(작업 폴더가 코드 폴더이면 wask 를 찾는다)
 
 
 class Responder(threading.Thread):
@@ -71,8 +71,8 @@ class McpTest(unittest.TestCase):
 
     def start(self, *extra, responder=True, make=None):
         self.proc = subprocess.Popen(
-            [sys.executable, str(SERVER), "--rpc-dir", str(self.rpc), "--catalog", str(self.catalog), *extra],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            [sys.executable, *SERVER, "--rpc-dir", str(self.rpc), "--catalog", str(self.catalog), *extra],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=str(HERE))
         self.lines = queue.Queue()
 
         def reader():

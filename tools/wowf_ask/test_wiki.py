@@ -16,9 +16,9 @@ sys.path.insert(0, str(HERE.parent / "wowf_db"))
 
 import test_curated as TC  # noqa: E402
 import wask.wiki as W  # noqa: E402
-import wiki_mcp as WM  # noqa: E402
+import wask.wiki_mcp as WM  # noqa: E402
 
-SERVER = HERE / "wiki_mcp.py"
+SERVER = ["-m", "wask.wiki_mcp"]          # 자식은 모듈로 실행한다(작업 폴더가 코드 폴더이면 wask 를 찾는다)
 
 
 class TestParse(unittest.TestCase):
@@ -173,9 +173,9 @@ class TestMcp(unittest.TestCase):
 
     def run_server(self, msgs):
         msgs = [{"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {}}] + msgs
-        r = subprocess.run([sys.executable, "-X", "utf8", str(SERVER), "--wiki-dir", str(self.root)],
+        r = subprocess.run([sys.executable, "-X", "utf8", *SERVER, "--wiki-dir", str(self.root)],
                            input="".join((m if isinstance(m, str) else json.dumps(m, ensure_ascii=False)) + "\n"
-                                         for m in msgs).encode("utf-8"), capture_output=True, timeout=30)
+                                         for m in msgs).encode("utf-8"), capture_output=True, timeout=30, cwd=str(HERE))
         return {x.get("id"): x for x in map(json.loads, r.stdout.decode("utf-8").splitlines())}
 
     def call(self, i, name, args):

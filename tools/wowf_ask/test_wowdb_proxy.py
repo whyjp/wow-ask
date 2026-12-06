@@ -13,9 +13,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import claude_runner as cr  # noqa: E402
-import wowdb_proxy_mcp as px  # noqa: E402
+import wask.wowdb_proxy_mcp as px  # noqa: E402
 
-PROXY = str(HERE / "wowdb_proxy_mcp.py")
+PROXY = ["-m", "wask.wowdb_proxy_mcp"]          # 자식은 모듈로 실행한다(작업 폴더가 코드 폴더이면 wask 를 찾는다)
 
 
 class FakeRemote:
@@ -191,8 +191,8 @@ class ProxyStdio(unittest.TestCase):
     def run_proxy(self, lines, timeout=1.0):
         payload = b"".join((ln if isinstance(ln, bytes) else json.dumps(ln).encode()) + b"\n" for ln in lines)
         t0 = time.monotonic()
-        p = subprocess.run([sys.executable, PROXY, "--url", self.remote.url, "--timeout", str(timeout)],
-                           input=payload, capture_output=True, timeout=30)
+        p = subprocess.run([sys.executable, *PROXY, "--url", self.remote.url, "--timeout", str(timeout)],
+                           input=payload, capture_output=True, timeout=30, cwd=str(HERE))
         return p, time.monotonic() - t0
 
     def test_stdout_is_only_jsonrpc(self):
@@ -211,8 +211,8 @@ class ProxyStdio(unittest.TestCase):
 
     def test_parallel_calls_not_serialized(self):
         self.remote.mode = "slow"   # 호출마다 2초. 한도 3초로 3건을 함께 보낸다
-        cmd = [sys.executable, PROXY, "--url", self.remote.url, "--timeout", "3"]
-        p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        cmd = [sys.executable, *PROXY, "--url", self.remote.url, "--timeout", "3"]
+        p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=str(HERE))
         t0 = time.monotonic()
         for i in range(3):
             p.stdin.write(json.dumps(rpc(10 + i, "tools/call", {"name": "search", "arguments": {"query": f"q{i}"}})).encode() + b"\n")
@@ -233,9 +233,9 @@ class McpConfig(unittest.TestCase):
         cfg = json.loads(cr.mcp_config())["mcpServers"]["wowdb"]
         self.assertEqual(cfg["type"], "stdio")
         self.assertEqual(cfg["command"], sys.executable)
-        self.assertEqual(Path(cfg["args"][0]).name, "wowdb_proxy_mcp.py")
-        self.assertTrue(Path(cfg["args"][0]).is_file())
-        self.assertEqual(cfg["args"][1:], ["--url", cr.WOWDB_URL])
+        self.assertEqual(cfg["args"][:2], ["-m", "wask.wowdb_proxy_mcp"])
+        self.assertTrue(Path(cr.WOWDB_PROXY_SCRIPT).is_file())
+        self.assertEqual(cfg["args"][2:], ["--url", cr.WOWDB_URL])
 
     def test_build_cmd_allowed_tools_unchanged(self):
         c = cr.build_cmd("p")

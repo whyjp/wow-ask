@@ -446,7 +446,7 @@ class RealDb(unittest.TestCase):
         self.assertEqual({e.faction for e in self.lex.get("오그리마") if e.kind == "place"}, {"Horde"})
 
     def test_auberdine_real_tool_output(self):
-        import local_mcp
+        import wask.local_mcp as local_mcp
         s = local_mcp.LocalServer(REAL_DB, faction="Alliance", race="Human", klass="MAGE")
         try:
             body = s.local_place({"name": "아우버다인"})

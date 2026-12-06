@@ -655,7 +655,7 @@ If you turn it off, every question starts fresh.</td></tr>
       <tr><td class="k">게임 API 호출 허용 (Allow game API calls)</td><td>On</td><td>If it is on, Wask looks up read-only values directly from the game and reflects them in the answer.<br>
 It does not run during combat.<br>
 It works only when the service has the game API list file (<code>data/ask/api/catalog.json</code>); without it, the setting has no effect even when it is on.<br>
-You build the list in the repository folder with <code>python -X utf8 tools/wowf_ask/api_catalog.py build</code>.<br>
+You build the list in the <code>tools/wowf_ask</code> folder with <code>python -X utf8 -m wask.api_catalog build</code>.<br>
 This command needs a <code>gh</code> login and downloads the documentation from the Blizzard UI source on GitHub (Gethe/wow-ui-source).<br>
 The install steps do not include this command.</td></tr>
       <tr><td class="k">State categories</td><td>All 22 on (each can be turned off)</td><td>You choose, item by item, which information is sent to the service (section 9).</td></tr>
@@ -789,7 +789,7 @@ The location and state metadata cannot be turned off.</td></tr>
       <tr><td class="k">wowf.io</td><td>Lookups of allowed paths only (no query string, at most 2 per question)</td><td>When the model calls it in a detailed answer</td><td>There is no dedicated option.</td></tr>
       <tr><td class="k">wago.tools</td><td>File numbers of dashboard icons</td><td>When the dashboard opens icons</td><td><code>--no-icon-fetch</code></td></tr>
       <tr><td class="k">GitHub(<code>gh</code>), wago.tools</td><td>Downloading source files when you build the local DB or the game API list (only request addresses, none of your data)</td><td>Only when you build the DB or the game API list</td><td>Nothing is sent if you do not build them.<br>
-The game API list is made by <code>tools/wowf_ask/api_catalog.py build</code>, which queries Gethe/wow-ui-source through <code>gh api</code>, and the requests are made with your <code>gh</code> login.</td></tr>
+The game API list is made by <code>tools/wowf_ask/wask/api_catalog.py build</code>, which queries Gethe/wow-ui-source through <code>gh api</code>, and the requests are made with your <code>gh</code> login.</td></tr>
     </tbody>
   </table></div>
   <p class="note">The server on the other side of every request can see your PC's IP address.<br>

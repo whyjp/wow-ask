@@ -1,7 +1,7 @@
 """wowdb 원격 MCP 를 호출 때만 여는 로컬 stdio 프록시 `wowdb`. 표준 라이브러리만 쓴다.
 
-    python wowdb_proxy_mcp.py --url https://azeroth.wiki/api/mcp
-    python -X utf8 wowdb_proxy_mcp.py --check-schema     # 고정한 도구 목록과 원격 tools/list 비교(수동, 원격 1회)
+    python -m wask.wowdb_proxy_mcp --url https://azeroth.wiki/api/mcp
+    python -X utf8 -m wask.wowdb_proxy_mcp --check-schema     # 고정한 도구 목록과 원격 tools/list 비교(수동, 원격 1회)
 
 - 왜: claude -p 는 기동할 때 HTTP MCP 에 접속해 도구 목록을 받을 때까지 기다린다(질문마다 2~9초, 가끔 30초).
   이 프록시는 initialize, tools/list 를 원격 없이 즉시 답하고, tools/call 이 올 때만 원격에 POST 한다.

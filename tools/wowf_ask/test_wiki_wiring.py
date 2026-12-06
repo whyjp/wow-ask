@@ -104,14 +104,14 @@ class TestService(unittest.TestCase):
         s = self.fake_self()
         s._local_profile_ok = False
         self.assertNotIn("--profile", sv.AskService.local_mcp_for(s, q, "abcd1234")["args"])
-        self.assertIn("--profile", (HERE / "local_mcp.py").read_text(encoding="utf-8"))
+        self.assertIn("--profile", (HERE / "wask" / "local_mcp.py").read_text(encoding="utf-8"))
 
     def test_wiki_config(self):
         self.assertIsNone(sv.wiki_mcp_config(self.dir))
         (self.dir / "wiki").mkdir()
         cfg = sv.wiki_mcp_config(self.dir)
-        self.assertEqual(cfg["args"][1:], ["--wiki-dir", str(self.dir / "wiki")])
-        self.assertTrue(cfg["args"][0].endswith("wiki_mcp.py"))
+        self.assertEqual(cfg["args"][2:], ["--wiki-dir", str(self.dir / "wiki")])
+        self.assertEqual(cfg["args"][:2], ["-m", "wask.wiki_mcp"])
 
     def test_chain_counts(self):
         self.assertEqual(sv.chain_counts(self.dir / "none.sqlite"), {"chains": 0, "chain_steps": 0})

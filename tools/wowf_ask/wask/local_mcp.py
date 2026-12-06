@@ -1,6 +1,6 @@
 """이 PC의 로컬 게임 DB(QuestieDB 파생) stdio MCP 서버 `wowlocal` (계약 19.3). 표준 라이브러리만 쓴다.
 
-    python local_mcp.py --db data/db/local.sqlite
+    python -m wask.local_mcp --db data/db/local.sqlite
 
 - 전송: 줄 단위 JSON-RPC 2.0(Content-Length 헤더 없음), 프로토콜 2025-03-26. 네트워크를 쓰지 않는다.
 - DB 는 읽기 전용(`file:...?mode=ro` URI)으로 열고, 모든 질의는 매개변수화한다(LIKE 의 % _ 도 이스케이프).
@@ -20,10 +20,6 @@ import sqlite3
 import sys
 from pathlib import Path
 from urllib.parse import quote
-
-HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
-    sys.path.insert(0, str(HERE))      # profiles.py(진행 상태 읽기 재사용)
 
 import wask.wask_paths as wask_paths  # noqa: E402  경로 계층(wowf.io 캐시 기본 위치)
 import wask.rep_standing as rs  # noqa: E402  평판 단계 이름의 단일 출처(인게임 한국어 표기)

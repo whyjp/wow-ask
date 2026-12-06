@@ -15,16 +15,16 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(DB_TOOLS))
 
 import build as B  # noqa: E402
-import local_mcp as LM  # noqa: E402
+import wask.local_mcp as LM  # noqa: E402
 import test_build as TB  # noqa: E402
 
-SERVER = HERE / "local_mcp.py"
+SERVER = ["-m", "wask.local_mcp"]          # 자식은 모듈로 실행한다(작업 폴더가 코드 폴더이면 wask 를 찾는다)
 
 
 def run_server(db, messages, timeout=20):
     payload = "".join((m if isinstance(m, str) else json.dumps(m, ensure_ascii=False)) + "\n" for m in messages)
-    p = subprocess.run([sys.executable, "-X", "utf8", str(SERVER), "--db", str(db)], input=payload.encode("utf-8"),
-                       capture_output=True, timeout=timeout)
+    p = subprocess.run([sys.executable, "-X", "utf8", *SERVER, "--db", str(db)], input=payload.encode("utf-8"),
+                       capture_output=True, timeout=timeout, cwd=str(HERE))
     return p.returncode, {r.get("id"): r for r in (json.loads(x) for x in p.stdout.decode("utf-8").splitlines() if x.strip())}
 
 
@@ -173,8 +173,8 @@ class TestFaction(unittest.TestCase):
     def run_f(self, messages, faction=None):
         args = [str(self.db)] + (["--faction", faction] if faction else [])
         payload = "".join(json.dumps(m, ensure_ascii=False) + "\n" for m in INIT + messages)
-        p = subprocess.run([sys.executable, "-X", "utf8", str(SERVER), "--db", *args], input=payload.encode("utf-8"),
-                           capture_output=True, timeout=20)
+        p = subprocess.run([sys.executable, "-X", "utf8", *SERVER, "--db", *args], input=payload.encode("utf-8"),
+                           capture_output=True, timeout=20, cwd=str(HERE))
         return {r.get("id"): r for r in (json.loads(x) for x in p.stdout.decode("utf-8").splitlines() if x.strip())}
 
     def test_classifiers(self):
@@ -239,8 +239,8 @@ class TestFaction(unittest.TestCase):
     def run_r(self, messages, faction=None, race=None):
         extra = (["--faction", faction] if faction else []) + (["--race", race] if race else [])
         payload = "".join(json.dumps(m, ensure_ascii=False) + "\n" for m in INIT + messages)
-        p = subprocess.run([sys.executable, "-X", "utf8", str(SERVER), "--db", str(self.db), *extra],
-                           input=payload.encode("utf-8"), capture_output=True, timeout=20)
+        p = subprocess.run([sys.executable, "-X", "utf8", *SERVER, "--db", str(self.db), *extra],
+                           input=payload.encode("utf-8"), capture_output=True, timeout=20, cwd=str(HERE))
         return {r.get("id"): r for r in (json.loads(x) for x in p.stdout.decode("utf-8").splitlines() if x.strip())}
 
     def test_race_ok(self):
@@ -314,8 +314,8 @@ class TestWagoTools(unittest.TestCase):
         extra = ((["--faction", faction] if faction else []) + (["--race", race] if race else [])
                  + (["--class", klass] if klass else []) + (["--level", str(level)] if level else []))
         payload = "".join(json.dumps(m, ensure_ascii=False) + "\n" for m in INIT + messages)
-        p = subprocess.run([sys.executable, "-X", "utf8", str(SERVER), "--db", str(db or self.db), *extra],
-                           input=payload.encode("utf-8"), capture_output=True, timeout=20)
+        p = subprocess.run([sys.executable, "-X", "utf8", *SERVER, "--db", str(db or self.db), *extra],
+                           input=payload.encode("utf-8"), capture_output=True, timeout=20, cwd=str(HERE))
         return {r.get("id"): r for r in (json.loads(x) for x in p.stdout.decode("utf-8").splitlines() if x.strip())}
 
     def test_tools_listed(self):
@@ -601,7 +601,7 @@ class TestWagoTools(unittest.TestCase):
 
     def test_wowdb_mentions_only_for_missing_db(self):
         """wowdb 안내는 DB 파일·표 자체가 없을 때만 남긴다. 0건·노트 문구가 원격으로 보내면 로컬로 풀리는 문항도 원격을 탄다."""
-        src = (HERE / "local_mcp.py").read_text(encoding="utf-8").splitlines()
+        src = (HERE / "wask" / "local_mcp.py").read_text(encoding="utf-8").splitlines()
         hits = [ln for ln in src if "wowdb" in ln and not ln.lstrip().startswith("#")]
         # "확인된 기술 데이터가 없다": local_dungeon.monster_spells. 몬스터 기술은 로컬 DB 에 없다고 확인된 사실이라 원격 확인 경로를 알려 준다(docs/14 32절)
         allowed = ("파일이 없", "wago 표가 없", "Leatrix 지점 표가 없", "읽지 못했", "status_legend", "확인된 기술 데이터가 없다")
@@ -723,8 +723,8 @@ class TestOpenMapTools(unittest.TestCase):
     def run_w(self, messages, db=None, faction=None):
         extra = ["--faction", faction] if faction else []
         payload = "".join(json.dumps(m, ensure_ascii=False) + "\n" for m in INIT + messages)
-        p = subprocess.run([sys.executable, "-X", "utf8", str(SERVER), "--db", str(db or self.db), *extra],
-                           input=payload.encode("utf-8"), capture_output=True, timeout=20)
+        p = subprocess.run([sys.executable, "-X", "utf8", *SERVER, "--db", str(db or self.db), *extra],
+                           input=payload.encode("utf-8"), capture_output=True, timeout=20, cwd=str(HERE))
         return {r.get("id"): r for r in (json.loads(x) for x in p.stdout.decode("utf-8").splitlines() if x.strip())}
 
     def test_descriptions_route_level_questions_here(self):
@@ -851,8 +851,8 @@ class TestLeatrixTools(unittest.TestCase):
     def run_w(self, messages, db=None, faction=None):
         extra = ["--faction", faction] if faction else []
         payload = "".join(json.dumps(m, ensure_ascii=False) + "\n" for m in INIT + messages)
-        p = subprocess.run([sys.executable, "-X", "utf8", str(SERVER), "--db", str(db or self.db), *extra],
-                           input=payload.encode("utf-8"), capture_output=True, timeout=20)
+        p = subprocess.run([sys.executable, "-X", "utf8", *SERVER, "--db", str(db or self.db), *extra],
+                           input=payload.encode("utf-8"), capture_output=True, timeout=20, cwd=str(HERE))
         return {r.get("id"): r for r in (json.loads(x) for x in p.stdout.decode("utf-8").splitlines() if x.strip())}
 
     def test_poi_by_name_with_source_and_kind_filter(self):

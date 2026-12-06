@@ -34,8 +34,9 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 
-import api_catalog  # noqa: E402
+import wask.api_catalog as api_catalog  # noqa: E402
 import claude_runner  # noqa: E402
+import wask.wask_paths as wask_paths  # noqa: E402
 import rpc_bridge  # noqa: E402
 import service  # noqa: E402
 
@@ -227,7 +228,7 @@ def build_service(root: Path, model: str, port: int | None, fake: bool = False):
     import wask.localdb as localdb
     local = localdb.LocalDb.open(LOCAL_DB)
     if local is not None:
-        local_cfg = {"command": sys.executable, "args": [str(HERE / "local_mcp.py"), "--db", str(LOCAL_DB)]}
+        local_cfg = wask_paths.mcp_command("local_mcp", "--db", str(LOCAL_DB))
     import wowdb
     resolver = wowdb.Resolver(client=None, cache=wowdb.EntityCache(root / "entities_cache.json"), local=local)
     rpc = rpc_bridge.RpcBridge(root / "rpc", rpc_bridge.RpcCache(root / "rpc_cache.json"), write_calls=lambda s, r: None,
@@ -391,7 +392,7 @@ def main(argv=None) -> int:
     if a.port == 8777:
         ap.error("8777 은 라이브 서비스 포트다")
     if not CATALOG.is_file():
-        print("API 카탈로그가 없다: python -X utf8 tools/wowf_ask/api_catalog.py build")
+        print("API 카탈로그가 없다: tools/wowf_ask 폴더에서 python -X utf8 -m wask.api_catalog build")
         return 2
     results = []
     for name in [x.strip() for x in a.scenarios.split(",") if x.strip()]:

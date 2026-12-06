@@ -14,8 +14,10 @@ B가 소유하는 파일은 `service.py`, `slots.py`, `test_service.py`, 이 REA
 - 글 정리: `answer_clean`, `autolink`, `harness_events`, `categories`, `thread_policy`
 - 데이터 사용: `profiles`, `collect`, `localdb`
 - 하네스 조립: `entities`
+- 게임 API 카탈로그: `api_catalog`(+ `api_deny_ident.json`)
+- MCP 자식 5개(`python -m wask.<이름>` 으로 실행): `local_mcp`, `wiki_mcp`, `state_mcp`, `game_mcp`, `wowdb_proxy_mcp`(+ `wowdb_tools.json`)
 
-옮기지 않은 것: 명령줄 진입이 있는 `slots`·`api_catalog`·`report`·`iconstore`·`npc_names`(문서의 명령이 그대로라 K5), `executors/` 를 import 하는 `watchdog`·`harness_run`(K4), MCP 자식 5개(K3), 서비스·하네스·대시보드(K4), 평가·개발 도구(K5). 이유와 묶음 표는 docs/36c 3.3.3.
+옮기지 않은 것: 명령줄 진입이 있는 `slots`·`report`·`iconstore`·`npc_names`(문서의 명령이 그대로라 K5), `executors/` 를 import 하는 `watchdog`·`harness_run`(K4), 서비스·하네스·대시보드(K4), 평가·개발 도구(K5). 이유와 묶음 표는 docs/36c 3.3.3.
 
 버전 확인: `tools/wowf_ask` 에서 `python -m wask --version`(설치한 환경에서는 `wask --version`). 패키지 안 모듈은 아직 옮기지 않은 최상위 모듈을 import 하지 않는다(`test_wask_package`).
 
@@ -137,7 +139,7 @@ service 옵션:
 - **want:** `Q`를 받으면 `sv`를 파싱하고 `stale_categories` + `pop_wants`(에이전트 요청)를 합쳐 최대 4개를 고른다.
   고른 결과로 `mark_wanted`를 부르고, 그 질의의 슬롯 레코드(성공·오류 모두)에 `want = { "quests", ... }`를 쓴다.
 - **질의 입력과 캐시:** `index_strings`를 `state_index`로 질의에 넣는다.
-  - 프로필 파일이 있으면 `ask_fn(..., state_mcp={"command": python, "args": [state_mcp.py, "--profile", 경로, "--wants", 경로]})`로 호출한다.
+  - 프로필 파일이 있으면 `ask_fn(..., state_mcp={"command": python, "args": ["-m", "wask.state_mcp", "--profile", 경로, "--wants", 경로]})`로 호출한다.
   - `state_index`가 있는 ask는 캐시 조회와 저장을 하지 않는다. 프리셋은 그대로 캐시를 쓴다.
 - **페르소나 API(`/api/persona`, 대시보드가 쓰기를 받는 유일한 경로):** `GET`/`PUT`/`DELETE`. 검수는 `persona.py` 한 곳(규칙 기반, LLM 아님), 게임의 `PERSONA` 프레임도 같은 검수·같은 저장소를 쓴다. 자세한 규칙과 시험은 `docs/11` 38절, 화면과 응답 모양은 `dashboard/README.md`. 시험: `test_persona.py`(검수 규칙), `test_persona_flow.py`(프롬프트 합성, 캐시 키, API, 프레임, 새어 나감).
 - **대시보드 API(GET):**
@@ -154,7 +156,7 @@ service 옵션:
 
 ## 게임 API 프록시 브리지 (계약 18, v6.0, `rpc_bridge.py`)
 - **wowgame MCP 연결:** 작업 스레드로 넘어가는 질의마다 `data/ask/rpc/<qid>/`를 만든다.
-  `data/ask/api/catalog.json`과 `game_mcp.py`가 둘 다 있을 때만 `ask_fn(..., game_mcp={"command": python, "args": [game_mcp.py, "--rpc-dir", 폴더, "--catalog", 카탈로그]})`로 wowgame MCP를 붙인다. `--no-rpc`면 끈다.
+  `data/ask/api/catalog.json`과 `wask/game_mcp.py`가 둘 다 있을 때만 `ask_fn(..., game_mcp={"command": python, "args": ["-m", "wask.game_mcp", "--rpc-dir", 폴더, "--catalog", 카탈로그]})`로 wowgame MCP를 붙인다. `--no-rpc`면 끈다.
 - **요청 처리:** 서비스 루프가 폴더를 100ms마다 본다. `<id>.req.json`이 오면 다음 순서로 처리한다.
   1. `Q`에 `rpc=1`이 없으면 `err=rpc_off`로 답한다.
   2. 형식 오류는 `badargs`다. `_G`, `loadstring` 같은 경로나 `api_catalog.is_allowed`에 걸리면 `denied`다.
@@ -211,7 +213,7 @@ service 옵션:
 - **좌표 문장 정리**(`cleanup_line`): `좌표는 (x, y)`가 같은 줄 토큰의 좌표와 같으면 그 문장을 지운다.
 
 ## 로컬 DB 연결 (docs/14, `localdb.py`)
-- **연결 조건:** `data/db/local.sqlite`가 있으면 `LocalDb`(읽기 전용, `mode=ro`, `query_only`)를 연다. `tools/wowf_ask/local_mcp.py`까지 있으면 `local_mcp`를 fast와 deep 두 tier 모두와 단일 경로에 붙인다. `--no-local`이면 끈다.
+- **연결 조건:** `data/db/local.sqlite`가 있으면 `LocalDb`(읽기 전용, `mode=ro`, `query_only`)를 연다. `tools/wowf_ask/wask/local_mcp.py`까지 있으면 `local_mcp`를 fast와 deep 두 tier 모두와 단일 경로에 붙인다. `--no-local`이면 끈다.
 - **위키 검색 관련도 하한**(`wiki.py`의 `MIN_COVER`=0.25): BM25 검색에서 청크가 8개 이상(`MIN_CHUNKS_FOR_GATE`)이면, 질의 토큰(2글자 조각 포함) 중 일치한 비율이 하한보다 낮은 청크는 관련 없는 것으로 보고 거른다. 흔한 낱말 하나만 겹친 청크가 모든 질문에 걸리는 것을 막는다.
 - **상태 노출:** `/api/state.local_db`는 `{present, source_sha7, acquired, quests, npcs, items}`이고, DB가 없으면 `{present:false}`다.
 - **지역 레벨대와 던전 입구**(`local_place`의 `level_range`, `local_dungeon`의 `level_range`/`entrances`, docs/14 14절): 원천은 OpenMap(MIT) 고정 sha의 `Levels.lua`/`Places.lua`(`build --openmap`), 결과는 `status: community`(포에버 클라이언트 확인 전)와 `openmap@sha` 출처를 함께 낸다. 월드 좌표에서 계산한 입구는 `approx: true`. 시험: `test_local_mcp.py`(`TestOpenMapTools`).
@@ -327,7 +329,7 @@ python -X utf8 tools/wowf_ask/report.py K7R4XQ-003 --full # 전부 (--json, --of
 에이전트의 wowdb 도구(`mcp__wowdb__search`, `get_entity`, `list_entities`)는 로컬 stdio 프록시 `wowdb_proxy_mcp.py`를 거친다. `claude -p`가 원격 HTTP MCP 접속을 기다리느라 질문마다 기동이 수 초 늦어지던 문제 때문이다.
 - `initialize`와 `tools/list`는 원격에 묻지 않고 `wowdb_tools.json`(원격 `tools/list` 응답 그대로)으로 답한다. 원격에는 `tools/call`이 올 때만, 모델이 준 도구 이름과 인자만 보낸다(같은 UA).
 - 원격 시간 초과(호출당 12초), 연결 실패, HTTP 오류, 잘못된 JSON은 `isError` 도구 결과로 돌려준다. 러너의 `wd_calls`가 이것을 실패로 세어 서킷 브레이커가 예전처럼 동작한다.
-- 원격 스키마가 바뀌었는지는 `python -X utf8 tools/wowf_ask/wowdb_proxy_mcp.py --check-schema`(원격 1회)로 확인하고, 다르면 `wowdb_tools.json`을 갱신한다.
+- 원격 스키마가 바뀌었는지는 `python -X utf8 -m wask.wowdb_proxy_mcp --check-schema`(`tools/wowf_ask` 폴더에서, 원격 1회)로 확인하고, 다르면 `wask/wowdb_tools.json`을 갱신한다.
 - `WOWF_WOWDB_PROXY=0`이면 예전처럼 CLI가 원격 HTTP MCP에 직접 붙는다(되돌리기와 지연 비교용).
 
 캐릭터명과 계정 정보는 전달되지 않는다. 로컬 `data/ask/cache.json`의 키에는 지역 이름과 질문 해시가 들어가고, 답변 본문도 저장된다.

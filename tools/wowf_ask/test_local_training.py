@@ -13,7 +13,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "wowf_db"))
 
-import local_mcp as LM  # noqa: E402
+import wask.local_mcp as LM  # noqa: E402
 import wago_transform as WT  # noqa: E402
 import whatstraining as T  # noqa: E402
 

@@ -30,6 +30,7 @@ for _p in (str(ASK), str(BENCH)):
         sys.path.insert(0, _p)
 
 import wask.profiles as P  # noqa: E402
+import wask.wask_paths as wask_paths  # noqa: E402
 
 SLOT_IDS = {"HEAD": 1, "NECK": 2, "SHOULDER": 3, "SHIRT": 4, "CHEST": 5, "WAIST": 6, "LEGS": 7, "FEET": 8,
             "WRIST": 9, "HANDS": 10, "FINGER1": 11, "FINGER2": 12, "TRINKET1": 13, "TRINKET2": 14, "BACK": 15,
@@ -63,7 +64,7 @@ class Resolver:
         self._servers: dict = {}
 
     def server(self, ctx: dict, profile: Path | None = None):
-        import local_mcp as L
+        import wask.local_mcp as L
         return L.LocalServer(self.db, ctx.get("faction") if ctx.get("faction") in L.FACTIONS else None, ctx.get("race"),
                              ctx.get("class"), profile, ctx.get("level"))
 
@@ -295,10 +296,8 @@ def build(item: dict, *, rep: int = 0, db: Path, wiki_dir: Path | None, res: Res
         q["state_index"] = idx
     state_mcp = None
     if cats:   # 서비스도 프로필 파일이 있을 때만 wowfstate 를 붙인다
-        state_mcp = {"command": sys.executable, "args": [str(ASK / "state_mcp.py"), "--profile", str(prof_path),
-                                                         "--wants", str(tmp / f"{pid}.wants.json")]}
-    largs = [str(ASK / "local_mcp.py"), "--db", str(db), "--faction", ctx["faction"], "--race", ctx["race"],
-             "--class", ctx["class"]]
+        state_mcp = wask_paths.mcp_command("state_mcp", "--profile", str(prof_path), "--wants", str(tmp / f"{pid}.wants.json"))
+    largs = ["--db", str(db), "--faction", ctx["faction"], "--race", ctx["race"], "--class", ctx["class"]]
     if isinstance(ctx.get("level"), int) and 1 <= ctx["level"] <= 100:
         largs += ["--level", str(ctx["level"])]       # 서버가 플레이어 레벨을 알아야 랭크·지역 퀘스트 요약이 켜진다
     m = ctx.get("meta") or {}
@@ -307,10 +306,10 @@ def build(item: dict, *, rep: int = 0, db: Path, wiki_dir: Path | None, res: Res
         largs += ["--xp-cur", str(xpc), "--xp-max", str(xpm)]
     if cats:
         largs += ["--profile", str(prof_path)]
-    local_mcp = {"command": sys.executable, "args": largs}
+    local_mcp = wask_paths.mcp_command("local_mcp", *largs)
     wiki_mcp = None
-    if wiki_dir is not None and Path(wiki_dir).is_dir() and (ASK / "wiki_mcp.py").is_file():
-        wiki_mcp = {"command": sys.executable, "args": [str(ASK / "wiki_mcp.py"), "--wiki-dir", str(wiki_dir)]}
+    if wiki_dir is not None and Path(wiki_dir).is_dir() and wask_paths.mcp_available("wiki_mcp"):
+        wiki_mcp = wask_paths.mcp_command("wiki_mcp", "--wiki-dir", str(wiki_dir))
     vr = {}
     if verify:
         try:

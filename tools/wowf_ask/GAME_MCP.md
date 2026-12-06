@@ -1,9 +1,11 @@
 # wowgame MCP 서버와 파일 IPC (계약 18.3)
 
-`game_mcp.py`는 `claude -p`가 stdio로 띄우는 MCP 서버다. 줄 단위 JSON-RPC 2.0을 쓰고 프로토콜 버전은 `2025-03-26`이며, `initialize`, `notifications/initialized`, `tools/list`, `tools/call`, `ping`을 처리한다. 네트워크는 쓰지 않는다. 읽는 것은 카탈로그와 `--rpc-dir`뿐이고 쓰는 것은 `--rpc-dir` 안의 요청 파일뿐이다. 입출력은 스크립트 안에서 UTF-8로 고정하므로 `-X utf8` 없이 띄워도 된다.
+`wask/game_mcp.py`는 `claude -p`가 stdio로 띄우는 MCP 서버다. 줄 단위 JSON-RPC 2.0을 쓰고 프로토콜 버전은 `2025-03-26`이며, `initialize`, `notifications/initialized`, `tools/list`, `tools/call`, `ping`을 처리한다. 네트워크는 쓰지 않는다. 읽는 것은 카탈로그와 `--rpc-dir`뿐이고 쓰는 것은 `--rpc-dir` 안의 요청 파일뿐이다. 입출력은 스크립트 안에서 UTF-8로 고정하므로 `-X utf8` 없이 띄워도 된다.
+
+`tools/wowf_ask` 폴더에서 실행한다(또는 `PYTHONPATH` 에 그 폴더를 둔다).
 
 ```
-python tools/wowf_ask/game_mcp.py --rpc-dir data/ask/rpc/<qid> --catalog data/ask/api/catalog.json \
+python -m wask.game_mcp --rpc-dir data/ask/rpc/<qid> --catalog data/ask/api/catalog.json \
     --max-rounds 2 --max-calls 24 --timeout 15
 ```
 

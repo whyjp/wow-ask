@@ -79,8 +79,8 @@ class StateTest(unittest.TestCase):
         self.assertTrue(kw["q"]["state_index"][0].startswith("quests 1건"))
         smcp = kw["state_mcp"]
         self.assertEqual(smcp["command"], sys.executable)
-        self.assertTrue(smcp["args"][0].endswith("state_mcp.py"))
-        self.assertEqual(smcp["args"][1:], ["--profile", str(self.root / f"{PID}.json"),
+        self.assertEqual(smcp["args"][:2], ["-m", "wask.state_mcp"])
+        self.assertEqual(smcp["args"][2:], ["--profile", str(self.root / f"{PID}.json"),
                                             "--wants", str(self.root / f"{PID}.wants.json")])
         self.assertFalse(any(k.startswith("ask|") for k in self.e.cache.data))   # state_index 있는 ask 는 캐시 안 함
         # 30초 안 같은 카테고리 반복 요청 없음

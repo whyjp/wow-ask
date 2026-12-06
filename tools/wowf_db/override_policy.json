@@ -177,7 +177,7 @@
       "date": "2026-12-03",
       "impl": [
         "tools/wowf_db/openmap.py link_dungeon_levels",
-        "tools/wowf_ask/local_mcp.py local_dungeon (Leatrix 값은 level_range.sources 로 나란히)"
+        "tools/wowf_ask/wask/local_mcp.py local_dungeon (Leatrix 값은 level_range.sources 로 나란히)"
       ],
       "audit": false,
       "audit_reason": "원래 NULL 인 칸만 채우고, 다른 출처(Leatrix) 값은 덮어쓰지 않고 응답에 나란히 낸다."
@@ -197,7 +197,7 @@
       "impl": [
         "tools/wowf_db/openmap.py apply",
         "tools/wowf_db/leatrix.py apply",
-        "tools/wowf_ask/local_mcp.py _level_range (zone_levels ORDER BY openmap 먼저)"
+        "tools/wowf_ask/wask/local_mcp.py _level_range (zone_levels ORDER BY openmap 먼저)"
       ],
       "audit": false,
       "audit_reason": "덮어쓰기가 없다(두 값을 모두 저장)."

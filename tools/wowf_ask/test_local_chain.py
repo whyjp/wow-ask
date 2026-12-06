@@ -14,11 +14,11 @@ sys.path.insert(0, str(DB_TOOLS))
 
 import build as B  # noqa: E402
 import curated as CU  # noqa: E402
-import local_mcp as LM  # noqa: E402
+import wask.local_mcp as LM  # noqa: E402
 import test_build as TB  # noqa: E402
 import test_curated as TC  # noqa: E402
 
-SERVER = HERE / "local_mcp.py"
+SERVER = ["-m", "wask.local_mcp"]          # 자식은 모듈로 실행한다(작업 폴더가 코드 폴더이면 wask 를 찾는다)
 
 
 def profile(done=(), log=()):
@@ -130,9 +130,9 @@ class TestLocalChain(unittest.TestCase):
                 {"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
                 {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
                  "params": {"name": "local_chain", "arguments": {"name": "표본"}}}]
-        r = subprocess.run([sys.executable, "-X", "utf8", str(SERVER), "--db", str(self.db), "--faction", "Alliance",
+        r = subprocess.run([sys.executable, "-X", "utf8", *SERVER, "--db", str(self.db), "--faction", "Alliance",
                             "--profile", str(p)], input="".join(json.dumps(m) + "\n" for m in msgs).encode("utf-8"),
-                           capture_output=True, timeout=30)
+                           capture_output=True, timeout=30, cwd=str(HERE))
         out = {x["id"]: x for x in map(json.loads, r.stdout.decode("utf-8").splitlines())}
         self.assertIn("local_chain", {t["name"] for t in out[1]["result"]["tools"]})
         d = json.loads(out[2]["result"]["content"][0]["text"])

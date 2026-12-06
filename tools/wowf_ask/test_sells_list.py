@@ -13,7 +13,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-import local_mcp as LM  # noqa: E402
+import wask.local_mcp as LM  # noqa: E402
 
 # local_mcp.TOOLS 바이트 해시(도구 설명·스키마·순서). 바꾸면 도구 정의 캐시 접두가 깨진다(docs/28). master fdf3c33 에서 계산한 값.
 TOOLS_SHA256 = "7442b79bafc8b44028d271fb6ebeaee36d91567a62e8d8895409692fb282a3bf"

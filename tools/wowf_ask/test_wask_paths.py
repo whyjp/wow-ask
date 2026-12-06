@@ -224,11 +224,33 @@ class McpCommandTest(unittest.TestCase):
         self.assertEqual(wp.mcp_python(), sys.executable)
         c = wp.mcp_command("state_mcp", "--profile", "P")
         self.assertEqual(c["command"], sys.executable)
-        self.assertEqual(c["args"], [str(HERE / "state_mcp.py"), "--profile", "P"])
+        self.assertEqual(c["args"], ["-m", "wask.state_mcp", "--profile", "P"])
+        self.assertEqual(c["env"], {"PYTHONPATH": str(HERE)})       # 개발 체크아웃: 자식이 wask 를 찾도록 코드 폴더를 더한다
 
-    def test_every_mcp_script_exists(self):
-        for n in ("state_mcp", "local_mcp", "game_mcp", "wiki_mcp", "wowdb_proxy_mcp"):
-            self.assertTrue(wp.mcp_script(n).is_file(), n)
+    def test_every_mcp_module_is_available_and_listed(self):
+        self.assertEqual(set(wp.MCP_SERVERS), {"state_mcp", "local_mcp", "game_mcp", "wiki_mcp", "wowdb_proxy_mcp"})
+        for n in wp.MCP_SERVERS:
+            self.assertTrue(wp.mcp_available(n), n)
+            self.assertTrue((wp.HERE / f"{n}.py").is_file(), n)
+        self.assertFalse(wp.mcp_available("no_such_mcp"))
+
+    def test_mcp_source_reads_the_module_text(self):
+        self.assertIn('"local_place"', wp.mcp_source("local_mcp"))
+        self.assertEqual(wp.mcp_source("no_such_mcp"), "")
+
+    def test_env_is_empty_when_code_dir_is_the_site_packages(self):
+        """wheel 설치 환경: 코드 폴더가 이 인터프리터의 site-packages 이면 자식도 wask 를 찾으므로 env 가 없다."""
+        import sysconfig
+        site_dir = Path(sysconfig.get_paths()["purelib"])
+        orig = wp.CODE_DIR
+        wp.CODE_DIR = site_dir
+        try:
+            self.assertEqual(wp.mcp_env(), {})
+            self.assertNotIn("env", wp.mcp_command("local_mcp", "--db", "X"))
+            self.assertEqual(wp.mcp_command("local_mcp")["args"], ["-m", "wask.local_mcp"])
+        finally:
+            wp.CODE_DIR = orig
+        self.assertEqual(wp.mcp_env(), {"PYTHONPATH": str(orig)})
 
     def test_pythonw_is_swapped_for_python_when_sibling_exists(self):
         with tempfile.TemporaryDirectory() as d:

@@ -308,7 +308,7 @@ class RealDbExceptionsTest(unittest.TestCase):
     """지능을 주문 공격력으로 바꾸는 주문·특성(예외)은 내 직업 것만 보인다(로컬 DB 설명 근거)."""
 
     def exceptions(self, klass):
-        import local_mcp as LM
+        import wask.local_mcp as LM
         r = LM.LocalServer(REAL_DB, klass=klass, level=28).handle(
             {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
              "params": {"name": "local_list", "arguments": {"kind": "gear", "stat": "지능", "limit": 1}}})["result"]

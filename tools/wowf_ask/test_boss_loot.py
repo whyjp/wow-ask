@@ -12,7 +12,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-import local_mcp as LM  # noqa: E402
+import wask.local_mcp as LM  # noqa: E402
 
 ENC = [{"id": 1, "name_ko": "보스 갑", "name_en": "Boss A", "order": 0}, {"id": 2, "name_ko": "보스 을", "name_en": "Boss B", "order": 1},
        {"id": 3, "name_ko": "없는 보스", "name_en": "Nobody", "order": 2},

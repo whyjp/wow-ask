@@ -17,10 +17,10 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "wowf_db"))
 
-import local_mcp as LM  # noqa: E402
+import wask.local_mcp as LM  # noqa: E402
 import test_wago as TW  # noqa: E402
 
-SERVER = HERE / "local_mcp.py"
+SERVER = ["-m", "wask.local_mcp"]          # 자식은 모듈로 실행한다(작업 폴더가 코드 폴더이면 wask 를 찾는다)
 
 # 합성 배분: (노드 ID → 랭크). 6001 냉기의 수호 2/2, 6002 얼음 화살 연마 3/5, 6003 얼음 파편 0.
 def prof(nodes, unused=0, state=None, extra=None):
@@ -164,8 +164,8 @@ class TestTalentTool(unittest.TestCase):
         p.write_text(json.dumps(prof({6001: 2})), encoding="utf-8")
         msgs = [{"jsonrpc": "2.0", "id": 1, "method": "tools/call",
                  "params": {"name": "local_talent", "arguments": {"class": "MAGE", "spec": "냉기"}}}]
-        r = subprocess.run([sys.executable, "-X", "utf8", str(SERVER), "--db", str(self.db), "--profile", str(p)],
-                           input="".join(json.dumps(m) + "\n" for m in msgs).encode("utf-8"), capture_output=True, timeout=20)
+        r = subprocess.run([sys.executable, "-X", "utf8", *SERVER, "--db", str(self.db), "--profile", str(p)],
+                           input="".join(json.dumps(m) + "\n" for m in msgs).encode("utf-8"), capture_output=True, timeout=20, cwd=str(HERE))
         res = json.loads(r.stdout.decode("utf-8").splitlines()[0])["result"]
         self.assertFalse(res["isError"])
         self.assertEqual(json.loads(res["content"][0]["text"])["player"]["points_spent_total"], 2)

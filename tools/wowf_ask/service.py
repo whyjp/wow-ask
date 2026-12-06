@@ -318,12 +318,12 @@ EPOCH_FILES = (
     "progress.py",              # 확인된 사실의 참조(facts_from_tool_result → DeepProgress.factrefs): 줄 먼저 쓰기(_on_lines)가
                                 # 엔티티로 넣어 finalize_refs 뒤 refs 에 남고, deep 실패 시 그 답이 최종으로 캐시된다
     # 도구(MCP 서버와 그 계산 모듈): 도구 정의와 결과 문장이 답을 바꾼다
-    "local_mcp.py", "wask/rep_standing.py", "wask/stat_effects.py", "wask/xp_estimate.py", "wask/zone_xp.py", "wask/routing_geo.py",
+    "wask/local_mcp.py", "wask/rep_standing.py", "wask/stat_effects.py", "wask/xp_estimate.py", "wask/zone_xp.py", "wask/routing_geo.py",
     "wask/leveling_route.py", "wask/wowf_io.py", "wask/profiles.py",
-    "wiki_mcp.py", "wask/wiki.py",
-    "state_mcp.py",
-    "game_mcp.py",              # 도구 정의가 요청에 붙는다(게임 값을 실제로 쓴 답은 캐시하지 않는다)
-    "wowdb_proxy_mcp.py", "wowdb_tools.json",
+    "wask/wiki_mcp.py", "wask/wiki.py",
+    "wask/state_mcp.py",
+    "wask/game_mcp.py",              # 도구 정의가 요청에 붙는다(게임 값을 실제로 쓴 답은 캐시하지 않는다)
+    "wask/wowdb_proxy_mcp.py", "wask/wowdb_tools.json",
     # 저장 전 결정적 후처리가 부르는 모듈(저장본에 그대로 남는다)
     "wowdb.py",                 # 이름 토큰 해석(_finalize 의 resolver)
     "wask/localdb.py",               # 로컬 DB 조회: _apply_local(빈 칸 채움), _keep_quest_ids, _link_sources 의 입력
@@ -354,7 +354,7 @@ EPOCH_EXCLUDED = {
     "watchdog.py": "멈춤 판정. 멈춘 답은 salvage 로 가고 캐시하지 않는다",
     "wask/thread_policy.py": "스레드 맥락 정책. 스레드·이력이 있는 질의는 캐시하지 않는다",
     "memory.py": "스레드 메모리 저장소. 맥락 의존 질의는 캐시하지 않는다",
-    "api_catalog.py": "게임 API 목록. 게임 호출을 쓴 답은 캐시하지 않는다",
+    "wask/api_catalog.py": "게임 API 목록. 게임 호출을 쓴 답은 캐시하지 않는다",
     "rpc_bridge.py": "게임 호출 통로. 게임 호출을 쓴 답은 캐시하지 않는다",
     "gen_rpc_deny.py": "게임 API 거부 목록 생성 도구(개발용)",
     "wask/circuit.py": "wowdb 차단 상태 판정(시간·실패 수)",
@@ -1601,7 +1601,7 @@ class AskService:
         self._mcp_by_qid: dict = {}
         self._nocache: set = set()  # 캐시 저장하지 않을 qid (맥락 의존)
         self._pass_state = _accepts(self.ask_fn, "state_mcp")
-        # 게임 API 프록시 (계약 18). 카탈로그와 game_mcp.py 가 있을 때만 wowgame MCP 를 붙인다
+        # 게임 API 프록시 (계약 18). 카탈로그와 wask/game_mcp.py 가 있을 때만 wowgame MCP 를 붙인다
         self.rpc = rpc
         self.catalog_path = Path(catalog_path) if catalog_path else None
         self._game_by_qid: dict = {}
@@ -1617,11 +1617,8 @@ class AskService:
         self.local = local
         self.local_mcp = local_mcp
         self._pass_local = _accepts(self.ask_fn, "local_mcp")
-        # local_mcp.py 가 --faction 인자를 아는지(G 반영 전에는 붙이지 않아 서버 시작 실패를 피한다)
-        try:
-            src = wask_paths.mcp_script("local_mcp").read_text(encoding="utf-8")
-        except OSError:
-            src = ""
+        # wask/local_mcp.py 가 --faction 인자를 아는지(G 반영 전에는 붙이지 않아 서버 시작 실패를 피한다)
+        src = wask_paths.mcp_source("local_mcp")
         self._local_faction_ok = "--faction" in src
         self._local_race_ok = "--race" in src
         self._local_class_ok = "--class" in src
@@ -2455,7 +2452,7 @@ class AskService:
                          has_text="text" in q)
             return
         if self.rpc is not None and self.catalog_path and self.catalog_path.is_file() \
-                and wask_paths.mcp_script("game_mcp").is_file():
+                and wask_paths.mcp_available("game_mcp"):
             d = self.rpc.open(qid, fr.sid, pid, slot, rpc_on=p.get("rpc") == "1")
             self._game_by_qid[qid] = wask_paths.mcp_command("game_mcp", "--rpc-dir", str(d), "--catalog", str(self.catalog_path))
         if q["intent"] == "ask":  # 계약 22: 질의 시작 즉시(첫 폴링 전) '질문 분석' 진행 레코드, 윈도우 WINDOW_MULTI칸
@@ -3070,6 +3067,8 @@ class AskService:
         """질의별 wowlocal 인자: 검증된 진영(q['faction'])을 --faction 으로 붙인다. 서버가 인자를 지원할 때만.
         pid 의 프로필 파일이 있으면 --profile(읽기 전용, local_chain 진행 대조)도 붙인다."""
         cfg = {"command": self.local_mcp["command"], "args": list(self.local_mcp.get("args") or [])}
+        if self.local_mcp.get("env"):
+            cfg["env"] = dict(self.local_mcp["env"])
         fac = q.get("faction")
         if fac in LOCAL_FACTIONS and self._local_faction_ok:
             cfg["args"] += ["--faction", fac]
@@ -3447,7 +3446,7 @@ def make_rpc(repo: "Path | wask_paths.Paths") -> "rpc_bridge.RpcBridge":
     cat = paths.catalog
     check = None
     try:
-        import api_catalog
+        import wask.api_catalog as api_catalog
         check = lambda api, entry, args: api_catalog.is_allowed(api, entry, args)  # noqa: E731  (사전 검사)
     except Exception:
         pass
@@ -3505,7 +3504,7 @@ def local_mcp_config(paths: "wask_paths.Paths", db_path: Path) -> dict:
 def wiki_mcp_config(repo: "Path | wask_paths.Paths") -> dict | None:
     """LLM 위키 MCP(wowwiki) 실행 설정. 위키 폴더와 서버 파일이 있을 때만."""
     wiki_dir = _as_paths(repo).wiki_dir
-    if not (wiki_dir.is_dir() and wask_paths.mcp_script("wiki_mcp").is_file()):
+    if not (wiki_dir.is_dir() and wask_paths.mcp_available("wiki_mcp")):
         return None
     return wask_paths.mcp_command("wiki_mcp", "--wiki-dir", str(wiki_dir))
 
@@ -3658,7 +3657,7 @@ def _main(argv=None) -> int:
     if not a.no_local:
         import wask.localdb as localdb
         local = localdb.LocalDb.open(db_path)
-        if local is not None and wask_paths.mcp_script("local_mcp").is_file():
+        if local is not None and wask_paths.mcp_available("local_mcp"):
             local_cfg = local_mcp_config(paths, db_path)
         print(f"[ask] 로컬 DB: {'연결' if local else '없음'}{', wowlocal MCP' if local_cfg else ''}")
     wiki_cfg = wiki_mcp_config(paths)

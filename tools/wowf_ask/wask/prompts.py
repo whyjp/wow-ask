@@ -24,11 +24,10 @@ LOCAL_TOOLS = [f"mcp__{LOCAL_NAME}__{t}" for t in
 
 
 def _local_has(tool: str) -> bool:
-    """local_mcp.py 소스에 도구가 정의돼 있는지. 서버에 없는 도구를 먼저 허용하지 않으려고 확인한다."""
-    try:
-        return f'"{tool}"' in (wask_paths.CODE_DIR / "local_mcp.py").read_text(encoding="utf-8")
-    except OSError:
-        return False
+    """wask/local_mcp.py 소스에 도구가 정의돼 있는지. 서버에 없는 도구를 먼저 허용하지 않으려고 확인한다.
+    원문은 모듈 로더로 읽는다(개발 체크아웃과 wheel 설치 환경에서 같다). 못 읽으면 False 라서 선택 도구가 빠지므로
+    설치 배치 시험(test_installed_layout)이 이 경로를 지킨다."""
+    return f'"{tool}"' in wask_paths.mcp_source("local_mcp")
 
 
 # 서버 소스에 정의가 있을 때만 허용하는 도구(docs/14)

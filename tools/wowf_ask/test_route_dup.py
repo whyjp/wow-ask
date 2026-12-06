@@ -18,7 +18,7 @@ sys.path.insert(0, str(HERE.parent / "wowf_db"))
 
 import wask.autolink as AL  # noqa: E402
 import claude_runner as CR  # noqa: E402
-import local_mcp as LM  # noqa: E402
+import wask.local_mcp as LM  # noqa: E402
 import wask.routing_geo as G  # noqa: E402
 import test_routing_geo as TG  # noqa: E402
 

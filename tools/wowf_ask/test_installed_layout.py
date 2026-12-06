@@ -341,11 +341,92 @@ class DevRunTest(LayoutRunBase):
         self.assertIn("제목 수집: 끔", res.out)
 
 
+SITE_PROBE = r'''
+import json, sys
+import wask.wask_paths as wp
+import wask.prompts as pr
+a = json.loads(sys.argv[1])
+out = {"code_dir": str(wp.CODE_DIR), "wask_file": wp.HERE.as_posix(),
+       "cmds": {n: wp.mcp_command(n, *a[n]) for n in wp.MCP_SERVERS},
+       "available": {n: wp.mcp_available(n) for n in wp.MCP_SERVERS},
+       "local_tools": len(pr.LOCAL_TOOLS), "has_place": "mcp__wowlocal__local_place" in pr.LOCAL_TOOLS,
+       "net_tools": len(pr.NET_LOCAL_TOOLS)}
+print(json.dumps(out))
+'''
+
+INIT_MSGS = [{"jsonrpc": "2.0", "id": 1, "method": "initialize",
+              "params": {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}}},
+             {"jsonrpc": "2.0", "method": "notifications/initialized"},
+             {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}]
+
+
+def tools_list(cfg: dict, cwd: Path, base_env: dict) -> tuple:
+    """MCP 설정(command, args, env)으로 자식을 띄워 tools/list 를 받는다. (도구 수, 정의 해시). 클로드가 하는 것과 같이 env 는 설정의 값만 더한다."""
+    env = {**base_env, **cfg.get("env", {})}
+    p = subprocess.run([cfg["command"], *cfg["args"]], input="".join(json.dumps(m) + "\n" for m in INIT_MSGS), cwd=str(cwd), env=env,
+                       capture_output=True, text=True, encoding="utf-8", timeout=60)
+    rows = [json.loads(x) for x in p.stdout.splitlines() if x.strip()]
+    res = next((r["result"] for r in rows if r.get("id") == 2), None)
+    assert res is not None, (cfg["args"][:2], p.stderr[-800:])
+    tools = res["tools"]
+    import hashlib
+    return len(tools), hashlib.sha256(json.dumps(tools, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:12]
+
+
+class ModuleRunTest(LayoutRunBase):
+    """MCP 자식을 `python -m wask.<모듈>` 로 띄우는 경로(36c 3.3 K3): wheel 처럼 `wask/` 패키지만 있는 폴더(site)에서도 같은 도구 목록이 나온다.
+    site 에는 `local_mcp.py` 같은 스크립트가 코드 폴더에 없고, 작업 폴더는 빈 폴더이며, 모듈 경로는 site 뿐이다."""
+
+    def make_site(self) -> Path:
+        site = self.root / "site"
+        shutil.copytree(HERE / "wask", site / "wask", ignore=shutil.ignore_patterns("__pycache__"))
+        return site
+
+    def child_args(self) -> dict:
+        db = self.root / "local.sqlite"
+        if not db.exists():
+            make_small_db(REPO / "data" / "db" / "local.sqlite", db) if (REPO / "data" / "db" / "local.sqlite").is_file() else sqlite3.connect(str(db)).close()
+        return {"local_mcp": ["--db", str(db)], "wiki_mcp": ["--wiki-dir", str(REPO / "wiki")],
+                "state_mcp": ["--profile", str(self.root / "p.json")],
+                "game_mcp": ["--rpc-dir", str(self.root / "rpc"), "--catalog", str(self.root / "catalog.json")],
+                "wowdb_proxy_mcp": ["--url", "http://127.0.0.1:9/mcp"]}
+
+    def test_children_start_as_modules_from_a_package_only_folder(self):
+        site = self.make_site()
+        self.assertFalse(any((site / f"{n}.py").exists() for n in wp.MCP_SERVERS))        # 코드 폴더에 스크립트가 없다
+        args = self.child_args()
+        base = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+        probe = subprocess.run([sys.executable, "-B", "-X", "utf8", "-c", SITE_PROBE, json.dumps(args)], cwd=str(self.root / "game"),
+                               env={**base, "PYTHONPATH": str(site)}, capture_output=True, text=True, encoding="utf-8", timeout=60)
+        self.assertEqual(probe.returncode, 0, probe.stderr[-1500:])
+        got = json.loads(probe.stdout)
+        self.assertEqual(Path(got["code_dir"]), site)                                   # 이 프로세스의 wask 는 site 의 것이다
+        self.assertTrue(all(got["available"].values()), got["available"])
+        # 선택 도구 확인이 `CODE_DIR/local_mcp.py` 없이도 개발 배치와 같은 값을 낸다(없으면 선택 도구가 프롬프트에서 조용히 빠진다)
+        import wask.prompts as pr
+        self.assertEqual((got["local_tools"], got["has_place"], got["net_tools"]),
+                         (len(pr.LOCAL_TOOLS), "mcp__wowlocal__local_place" in pr.LOCAL_TOOLS, len(pr.NET_LOCAL_TOOLS)))
+        self.assertTrue(got["has_place"])
+        cwd = self.root / "cwd"
+        cwd.mkdir()
+        want = {"local_mcp": 29, "wiki_mcp": 3, "state_mcp": 6, "game_mcp": 4, "wowdb_proxy_mcp": 3}
+        for name, n in want.items():
+            with self.subTest(name):
+                cfg = got["cmds"][name]
+                self.assertEqual(cfg["args"][:2], ["-m", f"wask.{name}"])
+                dev = wp.mcp_command(name, *args[name])
+                self.assertEqual(cfg["args"][2:], dev["args"][2:])
+                site_res = tools_list(cfg, cwd, base)                                    # site 의 wask 로
+                dev_res = tools_list(dev, cwd, base)                                     # 개발 체크아웃의 wask 로
+                self.assertEqual(site_res[0], n)
+                self.assertEqual(site_res, dev_res)
+
+
 class LocalMcpConfigTest(unittest.TestCase):
     def test_dev_argv_unchanged_and_installed_adds_cache(self):
         db = Path("X") / "local.sqlite"
         dev = sv.local_mcp_config(wp.Paths.dev(), db)
-        self.assertEqual(dev["args"], [str(HERE / "local_mcp.py"), "--db", str(db)])
+        self.assertEqual(dev["args"], ["-m", "wask.local_mcp", "--db", str(db)])
         self.assertEqual(dev["command"], sys.executable)
         with tempfile.TemporaryDirectory() as d:
             ins = sv.local_mcp_config(wp.Paths.installed(Path(d) / "pkg", Path(d) / "u"), db)
@@ -366,7 +447,7 @@ class LocalMcpConfigTest(unittest.TestCase):
             p = wp.Paths.installed(Path(d) / "pkg", Path(d) / "u")
             self.assertIsNone(sv.wiki_mcp_config(p))                       # 읽기 폴더가 없으면 끈다
             p.wiki_dir.mkdir(parents=True)
-            self.assertEqual(sv.wiki_mcp_config(p)["args"][1:], ["--wiki-dir", str(p.wiki_dir)])
+            self.assertEqual(sv.wiki_mcp_config(p)["args"][2:], ["--wiki-dir", str(p.wiki_dir)])
             rpc = sv.make_rpc(p)
             self.assertEqual(Path(rpc.dir), p.rpc_dir) if hasattr(rpc, "dir") else None
 
@@ -381,7 +462,7 @@ class LocalMcpConfigTest(unittest.TestCase):
 
     def test_local_mcp_accepts_wowf_io_cache_option(self):
         """local_mcp 는 --wowf-io-cache 를 받고 그 위치를 쓴다(자식 프로세스는 환경 변수가 닿는다고 가정하지 않는다)."""
-        import local_mcp as lm
+        import wask.local_mcp as lm
         old = lm.LocalServer.WOWF_IO_CACHE
         try:
             with tempfile.TemporaryDirectory() as d:

@@ -13,7 +13,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "wowf_db"))
 
-import local_mcp as LM  # noqa: E402
+import wask.local_mcp as LM  # noqa: E402
 
 SCHEMA = """
 CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT); INSERT INTO meta VALUES('source_sha','abcdef0');
@@ -214,7 +214,7 @@ class ListTool(Base):
         self.assertTrue(all(lines.values()))
         self.assertIn("몹 드롭", lines[100])
         self.assertTrue(all(x["source_line"].count(" / ") + 1 == len(x["sources"]) for x in d["items"]))
-        import local_mcp as M
+        import wask.local_mcp as M
         self.assertEqual(M._gear_source_line(["drop"], [{"name_ko": "늑대"}], 1), "몹 드롭(늑대)")           # 한 마리면 '등' 없음
         self.assertEqual(M._gear_source_line(["drop"], [{"name_ko": "늑대"}, {"name_ko": "곰"}], 3), "몹 드롭(늑대, 곰 등)")
         self.assertEqual(M._gear_source_line(["drop"], [{"name_ko": "늑대"}, {"name_ko": "곰"}], 2), "몹 드롭(늑대, 곰)")   # 획득처 종류마다 한 항목

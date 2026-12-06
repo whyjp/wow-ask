@@ -61,7 +61,7 @@
 
 | 저장소 | 배포 위치 | 비고 |
 |---|---|---|
-| `tools/wowf_ask/*.py` 가운데 런타임 모듈 | wheel(코드) | 시험(`test_*.py`), 평가(`eval_*`, `eval_grounding/`, `bench/`), `testdata/`, 개발 도구(`api_catalog.py`, `report.py`, `gen_rpc_deny.py`), `install.ps1`·`uninstall.ps1` 은 넣지 않는다 |
+| `tools/wowf_ask/*.py` 가운데 런타임 모듈 | wheel(코드) | 시험(`test_*.py`), 평가(`eval_*`, `eval_grounding/`, `bench/`), `testdata/`, 개발 도구(`report.py`, `gen_rpc_deny.py`), `install.ps1`·`uninstall.ps1` 은 넣지 않는다 |
 | `tools/wowf_ask/dashboard/`(`dev_mock.py`, `check_layout_stability.py` 제외), `themes/` | wheel(코드) | |
 | `css/` | wheel(코드) | 저장소에서는 루트에 그대로 둔다(docs/35: 대시보드와 랜딩이 함께 쓰는 한 폴더). 빌드 때 패키지 안으로 대응시킨다 |
 | `dev/WowfAsk/`(`tests/` 제외) | wheel(코드) | 애드온은 서비스와 프로토콜을 맞춰야 하므로 코드와 같이 간다 |
@@ -82,7 +82,7 @@
 
 사용자 답(2026-12-06): "단계적으로 변경-테스트 하며 최대한 이번에 리펙토링 합니다". 확정된 것은 단계적으로 바꾸고 시험하며 가능한 범위에서 이번에 패키지화한다는 방향이고, 아래의 단계 K0~K5 는 사용자가 승인했다(Q15 "승인하고 시작", 2026-12-06). 모든 런타임 모듈을 패키지 `wask` 아래로 옮겨 import 를 패키지 경로로 바꾸는 전면 이전과 단계 안의 세부는 `[설계 판단]` 이다. 규모는 XL 이고 시험 파일의 대량 수정이 따른다.
 
-현재 상태 `[관찰]`: 옮기지 않은 런타임 모듈은 서로를 최상위 이름으로 import 한다(예: `import watchdog`, `import local_mcp`). 스크립트 폴더가 `sys.path` 에 있는 것을 전제한 구조다. 옮긴 모듈은 `import wask.<이름> as <이름>` 으로 가져온다(3.3.3). `tools/wowf_ask` 바로 아래에 시험이 아닌 `.py` 26개(평가·개발 도구 포함)와 `executors/` 3개, 시험 파일(`test_*.py`) 121개가 있고, `tools/wowf_ask/wask/` 에 모듈 27개와 `__init__`·`__main__`·`cli` 가 있다. 시험 파일에서 `sys.path` 가 나오는 줄은 152곳이다. MCP 자식 5개는 스크립트 경로로 실행된다.
+현재 상태 `[관찰]`: 옮기지 않은 런타임 모듈은 서로를 최상위 이름으로 import 한다(예: `import watchdog`, `import progress`). 스크립트 폴더가 `sys.path` 에 있는 것을 전제한 구조다. 옮긴 모듈은 `import wask.<이름> as <이름>` 으로 가져온다(3.3.3). `tools/wowf_ask` 바로 아래에 시험이 아닌 `.py` 20개(평가·개발 도구 포함)와 `executors/` 3개, 시험 파일(`test_*.py`) 121개가 있고, `tools/wowf_ask/wask/` 에 모듈 33개와 `__init__`·`__main__`·`cli` 가 있다. 시험 파일에서 `sys.path` 가 나오는 줄은 152곳이다. MCP 자식 5개는 `python -m wask.<모듈>` 로 실행된다(3.3.4).
 
 **단계 구성(승인됨).** 사용자가 단계 K0~K5 를 승인했다(Q15). P3a 는 P2 병합 뒤에 시작한다(36의 6절 P3a). 단계 안의 세부는 `[설계 판단]` 이다.
 
@@ -91,7 +91,7 @@
 | K0 기준선 | 전체 시험, P1 의 안전망(`test_prompt_hashes.py`, `test_argv_golden.py`, `test_rawloop_golden.py`, `test_executor_boundary.py`·`test_executor_claude.py`·`test_executor_run.py`), 애드온 시험, 문서 시험의 결과를 기록한다. 이미 실패하는 시험(36의 9.3)을 따로 적는다 | 기록만 |
 | K1 골격 | 패키지 폴더 `wask/` 와 진입점, P2 의 `Paths` 를 둔다. 기존 모듈은 옮기지 않는다 | 기존 시험 전부, 새 진입점의 `--version` |
 | K2 잎 모듈 | 다른 우리 모듈을 import 하지 않는 모듈(상수, 파서, 유틸)부터 옮기고, 그 모듈을 쓰는 런타임·시험의 import 줄만 바꾼다. 의존 순서대로 몇 묶음으로 나눈다 | 기존 시험 전부(시험의 단언은 고치지 않고 import 줄과 경로 설정만 고친다), 해시 시험, argv 골든, 원시 루프 골든 동일 |
-| K3 MCP 서버 5개 | 자식 실행을 스크립트 경로에서 패키지 모듈 실행(`python -m wask.<모듈>` 형태)으로 바꾼다. 명령은 `Paths.mcp_command(이름)` 한 곳에서 만든다 | 위와 같다. 단 argv 골든의 `--mcp-config` 부분은 **의도한 변경**이라 골든을 고치고 차이를 커밋에 기록한다(경로는 이미 자리 표시로 비교한다 `[관찰 test_argv_golden.py]`). MCP 서버를 실제로 띄워 `tools/list` 응답이 같은지 본다 |
+| K3 MCP 서버 5개 | 자식 실행을 스크립트 경로에서 패키지 모듈 실행(`python -m wask.<모듈>` 형태)으로 바꾼다. 명령은 `Paths.mcp_command(이름)` 한 곳에서 만든다 | 위와 같다. 단 argv 골든의 `--mcp-config` 부분은 **의도한 변경**이라 골든을 고치고 차이를 커밋에 기록한다(경로는 이미 자리 표시로 비교한다 `[관찰 test_argv_golden.py]`). MCP 서버를 실제로 띄워 `tools/list` 응답이 같은지 본다(결과 3.3.4) |
 | K4 하네스·서비스·대시보드 | `claude_runner.py`(파사드), `executors/`, `service.py`, `dashboard_server.py` 와 나머지를 옮긴다 | 위 안전망 전부, `--fake` 서비스와 대시보드 응답 |
 | K5 시험과 도구 정리 | 시험 탐색 경로와 `sys.path` 조작을 정리하고, 9.3 의 재현 명령과 문서 시험이 가리키는 경로를 바꾼다. 평가 도구(`bench/`, `eval_*`)의 import 를 맞춘다 | 전체 시험, 문서 시험, 설치 환경 방식의 모듈 이름 검사(우리 모듈이 우리 파일로 풀린다) |
 
@@ -145,24 +145,23 @@
 | B4 데이터 사용 | `profiles`(6/8), `collect`(2/3), `localdb`(3/7) |
 | B5 하네스 조립 | `entities`(2/0) |
 
-옮기지 않은 것과 이유(남은 최상위 모듈 26개):
+옮기지 않은 것과 이유(K2 가 끝난 때 남은 최상위 모듈 26개. K3 가 `api_catalog` 와 MCP 자식 5개를 옮겨 20개가 됐다):
 
 | 모듈 | 이유 | 갈 단계 |
 |---|---|---|
-| `slots`, `api_catalog`, `report`, `iconstore`, `npc_names` | 명령줄 진입(`__main__`)이 있고 README·랜딩(`site/`, `tools/site/install_steps.json`)이 `python -X utf8 tools\wowf_ask\slots.py init`, `api_catalog.py build` 같은 명령으로 안내한다. 옮기면 그 명령과 랜딩·시험이 함께 바뀌므로 문서와 같이 다룬다 | K5 |
-| `rpc_bridge` | `api_catalog` 를 함수 안에서 import 한다 | `api_catalog` 와 같이 |
+| `slots`, `report`, `iconstore`, `npc_names` | 명령줄 진입(`__main__`)이 있고 README·랜딩(`site/`, `tools/site/install_steps.json`)이 `python -X utf8 tools\wowf_ask\slots.py init` 같은 명령으로 안내한다. 옮기면 그 명령과 랜딩·시험이 함께 바뀌므로 문서와 같이 다룬다 | K5 |
+| `rpc_bridge` | 서비스의 게임 호출 채널이다. `api_catalog` 가 `wask/` 에 있어 표준 라이브러리와 `wask.api_catalog` 만 쓰는 잎이다 | K4 |
 | `watchdog` | 함수 안에서 `executors.claude_cli.RawEventParser` 를 import 한다(`executors/` 는 K4) | K4 |
 | `harness_run` | `executors.base` 를 import 한다 | K4 |
-| `local_mcp`, `game_mcp`, `wiki_mcp`, `state_mcp`, `wowdb_proxy_mcp` | MCP 자식. 실행 방식을 스크립트에서 모듈 실행으로 바꾼다 | K3 |
 | `claude_runner`, `service`, `dashboard_server`, `memory`, `retention`, `wowdb`, `progress`, `prefetch`, `executors/`, `dashboard/` | 하네스·서비스·대시보드. `prefetch` 는 MCP 자식 모듈을 import 한다 | K4 |
 | `eval_grounding`, `eval_place_knowledge`, `eval_quest_location`, `gen_rpc_deny`, `persona_cases`, `bench/`, `eval_grounding/` | 평가·개발 도구와 시험 자료. 패키지 밖에 남는다 | K5 |
 
-MCP 자식 5개는 스크립트 경로로 실행된다. 옮긴 모듈이 `tools/wowf_ask/wask/` 에 있어서 자식 스크립트가 시작하면 스크립트 폴더(`sys.path[0]`)에서 `wask` 패키지를 찾는다. 그래서 자식이 import 하는 잎(`stat_effects`, `rep_standing`, `routing_geo`, `leveling_route`, `xp_estimate`, `zone_xp`, `wowf_io`, `wiki`, `profiles`)도 옮길 수 있어서 K3 로 미룬 모듈은 없다. 각 묶음 뒤에 5개 자식을 `Paths.mcp_command` 로 띄워 `initialize` 와 `tools/list` 를 보내 확인한다. 도구 수는 `wowlocal` 29, `wowwiki` 3, `wowfstate` 6, `wowgame` 4, `wowdb-proxy` 3 이고 정의 해시는 이동 전과 같다 `[관찰]`.
+K2 가 끝난 때 MCP 자식 5개는 스크립트 경로로 실행됐다. 옮긴 모듈이 `tools/wowf_ask/wask/` 에 있어서 자식 스크립트가 시작하면 스크립트 폴더(`sys.path[0]`)에서 `wask` 패키지를 찾았다. 그래서 자식이 import 하는 잎(`stat_effects`, `rep_standing`, `routing_geo`, `leveling_route`, `xp_estimate`, `zone_xp`, `wowf_io`, `wiki`, `profiles`)도 옮길 수 있어서 K3 로 미룬 모듈은 없다. 각 묶음 뒤에 5개 자식을 `Paths.mcp_command` 로 띄워 `initialize` 와 `tools/list` 를 보내 확인한다. 도구 수는 `wowlocal` 29, `wowwiki` 3, `wowfstate` 6, `wowgame` 4, `wowdb-proxy` 3 이고 정의 해시는 이동 전과 같다 `[관찰]`.
 
 묶음에서 import 줄 말고 달라진 곳은 다음뿐이다.
 
 - 이중 import 블록(`try: import X` / `except ImportError: from . import X`): 옮긴 모듈은 블록 밖의 일반 `import wask.X` 이고 상대 import 사본은 없다. 옮기지 않은 모듈(`executors` 등)의 블록은 그대로다. `entities` 의 `autolink` 가져오기는 같은 패키지에 항상 있으므로 stub 없이 일반 import 다.
-- `prompts._local_has` 는 `local_mcp.py` 원문을 `wask_paths.CODE_DIR / "local_mcp.py"` 로 읽는다(`Path(__file__)` 기준이 아니다). 이 읽기는 아래 K3 이월 항목이다.
+- `prompts._local_has` 는 `local_mcp` 원문에서 도구 이름을 찾는다(K3 가 읽는 방식을 모듈 로더로 바꿨다, 3.3.4).
 - `service.EPOCH_FILES`·`EPOCH_EXCLUDED`, `test_cache_route` 의 `REACHABLE_NOT_MATERIAL`·`CORE_MATERIAL`: 이름이 `wask/<이름>.py` 다.
 - 시험의 단언·경로 다섯 곳: `test_cache_route` 의 import 스캐너 자체 시험 기대 문자열(`wask/zone_xp.py`), `test_term_yeonque_post` 의 `service.py` 원문 단언(`import wask.term_yeonque as term_yeonque`), `test_query_id`·`test_dup_evidence` 가 모듈 원문을 읽는 경로(`wask/…`), `test_path_sources` 의 허용 목록 이름. 그 밖의 시험 파일은 import 줄만 다르다.
 
@@ -179,13 +178,49 @@ MCP 자식 5개는 스크립트 경로로 실행된다. 옮긴 모듈이 `tools/
 
 답 캐시 epoch 는 `EPOCH_FILES` 의 이름과 바이트가 묶음마다 달라지고, 이 변경을 처음 실행하면 기존 답 캐시가 한 번 비워진다(docs/11 45절 릴리스 메모).
 
-K3 로 넘기는 항목 `[관찰]`:
-
-- `prompts._local_has` 는 `CODE_DIR / "local_mcp.py"` 가 있어야 원문에서 도구 이름을 찾는다. wheel 배치에는 이 파일이 없으면(K3 에서 `local_mcp` 가 패키지 모듈이 되거나 wheel 에서 빠지면) 예외 없이 `False` 를 돌려 선택 도구가 프롬프트에서 조용히 빠진다. K3 에서 읽는 대상을 패키지 안의 위치나 `local_mcp` 가 내놓는 도구 목록으로 바꾸고, 설치 배치 시험에 이 경로를 넣는다.
-- `Paths.mcp_script`(`mcp_command` 가 쓴다)는 코드 폴더의 `<이름>.py` 를 가리킨다. wheel 배치에서는 이 파일이 없으므로 K3 에서 `python -m wask.<모듈>` 형태로 바꾸고, 설치 배치 시험의 도구 목록 확인이 그 명령을 쓰게 한다.
-- K5 의 문서 경로 일괄 갱신은 배포 고지 `NOTICE.md`(204행의 `tools/wowf_ask/wowf_io.py`)를 가장 먼저 처리한다.
-
 문서의 `tools/wowf_ask/<이름>.py` 표기는 옮긴 모듈에서 `tools/wowf_ask/wask/<이름>.py` 로 읽는다(목록은 `tools/wowf_ask/README.md`). 일괄 갱신은 K5 에서 한다(`docs/14`, `docs/18` 은 다른 브랜치가 고치는 중이다).
+
+#### 3.3.4 K3 MCP 서버 5개 `[관찰]` `[설계 판단]`
+
+**범위.** `local_mcp`, `wiki_mcp`, `state_mcp`, `game_mcp`, `wowdb_proxy_mcp` 를 `wask/` 로 옮기고 자식 실행을 `python -m wask.<이름>` 으로 바꾼다. 5개 가운데 `game_mcp` 만 최상위 `api_catalog` 를 import 했다(K2 에서 명령줄 진입 때문에 미룬 모듈). 패키지 안 모듈은 최상위 모듈을 import 할 수 없고 wheel 에도 최상위 `api_catalog` 가 없으므로 `api_catalog` 와 그것이 같은 폴더에서 읽는 `api_deny_ident.json` 을 먼저 옮겼다(커밋 하나). 5개 가운데 `executors/` 를 참조하는 것은 없다. `wowdb_proxy_mcp` 가 같은 폴더에서 읽는 `wowdb_tools.json` 도 옮겼다(패키지 자료로 wheel 에 실린다). `api_catalog` 의 명령줄 안내는 `tools/wowf_ask` 폴더에서 `python -X utf8 -m wask.api_catalog build` 로 바뀌었다(NOTICE.md, `docs/privacy.md`, `docs/release-audit.md`, 랜딩 원천 `tools/site/i18n/*.json` 과 산출물 `site/` 의 해당 문장. 나머지 문서의 경로 표기는 K5).
+
+**실행 방식.** `wask_paths.mcp_command(이름, *인자)`(`Paths.mcp_command` 가 부른다) 한 곳이 `{"command": 인터프리터, "args": ["-m", "wask.<이름>", *인자]}` 를 만든다. 코드 폴더(`wask_paths.CODE_DIR`)가 이 인터프리터의 site-packages(`purelib`, `platlib`, 사용자 site)가 아니면 `"env": {"PYTHONPATH": <코드 폴더>}` 를 더한다. 개발 체크아웃이 이 경우이고, wheel 설치 환경은 env 가 없다. 자식 5개는 `sys.path` 에 `HERE` 를 삽입하지 않는다. `mcp_source` 가 소스를 읽지 못하면(바이트코드만 있는 설치 등) 예외 없이 `""` 를 돌려주어 선택 도구가 프롬프트에서 빠진다. 현재 구성의 hatchling wheel 은 `.py` 원문을 싣기 때문에 해당 없다 `[관찰]`.
+
+| 결정 `[설계 판단]` | 이유 |
+|---|---|
+| 모듈 실행(`-m`) + 설정의 `env` | 자식의 작업 폴더는 클로드의 빈 작업 폴더라 `wask` 를 찾을 곳이 없다. 설정의 `env` 로 모듈 경로를 주면 부모 프로세스 환경의 상속에 기대지 않는다. 스크립트 경로 실행(`<폴더>/wask/<이름>.py`)은 스크립트 폴더(`wask/`)가 `sys.path[0]` 가 돼 패키지 안 모듈 이름이 최상위로 보이므로 쓰지 않는다 |
+| 실행기에 `McpServer.env` 필드(기본 비어 있음) | `--mcp-config` JSON 은 `executors/claude_cli.mcp_config_json` 이 `McpServer` 에서 만든다. env 가 비면 JSON 은 이전과 같고 있을 때만 `"env"` 를 낸다. `executors/` 를 건드리는 유일한 변경이다 |
+| 서버 파일 확인은 `mcp_available`(모듈 찾기), 서버 소스 원문은 `mcp_source`(모듈 로더의 `get_source`) | 코드 폴더의 `<이름>.py` 파일에 기대지 않는다. 같은 문자열 포함 검사(`prompts._local_has` 의 `"<도구>"`, 서비스의 `--faction` 등 인자 지원 확인)를 그대로 하되 원문을 모듈로 읽으므로 wheel 배치에서 값이 같다. `local_mcp` 를 import 해 `TOOLS` 를 보는 방식은 6.7천 줄 모듈을 프롬프트 import 때 실행하게 되고 판정 의미(원문 문자열)가 달라져 택하지 않았다 |
+| `mcp_script` 폐지 | 호출하는 쪽은 `mcp_command`·`mcp_available`·`mcp_source` 만 쓴다 |
+| `claude_runner.WOWDB_PROXY_SCRIPT` 이름 유지 | 파사드 골든(`runner_facade.json`)이 이름을 고정한다. 값은 프록시 모듈 파일 경로이고 쓰이지 않는다 |
+
+**결과.** 이동 전(main 의 K2 상태)과 이동 후에 5개 서버를 `Paths.mcp_command` 로 띄워 `initialize` 와 `tools/list` 를 보낸 결과가 같다.
+
+| 서버 | 도구 수 | 정의 해시(sha256 12자) | 이동 전 | 이동 후 |
+|---|---|---|---|---|
+| `wowlocal` | 29 | `33037393562d` | 같음 | 같음 |
+| `wowwiki` | 3 | `bffae6763ca8` | 같음 | 같음 |
+| `wowfstate` | 6 | `ddfd1ac29da1` | 같음 | 같음 |
+| `wowgame` | 4 | `46f4b133f8ef` | 같음 | 같음 |
+| `wowdb-proxy` | 3 | `4d8c61012818` | 같음 | 같음 |
+
+- 실제 클로드 CLI(2.1.337)에 `--mcp-config` 로 `wowdb` 프록시와 `wowwiki` 를 주고 빈 작업 폴더에서 한 번 띄워 두 서버가 `connected` 로 시작하고 도구가 보이는 것을 확인했다 `[관찰]`(모델 호출 1회, 약 0.001달러). 서비스·게임은 쓰지 않았다.
+- 골든 변경(의도한 변경): `argv_golden.json` 과 `rawloop_golden.json` 은 `--mcp-config` 값의 `wowdb` 프록시 항목만 바뀐다. `"args": ["<TOOLS>\\wowdb_proxy_mcp.py", "--url", …]` 가 `"args": ["-m", "wask.wowdb_proxy_mcp", "--url", …], "env": {"PYTHONPATH": "<TOOLS>"}` 가 되어 인수 길이가 33자 늘어난다. 바뀐 인자는 argv 골든 82개(80개는 `--mcp-config` 값, 2개는 `mcp_config` 단독 사례)와 원시 루프 골든 14개이고 다른 인자는 같다.
+- 설치 환경 시험 `test_installed_layout.ModuleRunTest`: `wask/` 패키지 폴더만 복사한 폴더(wheel 의 site-packages 에 해당)를 모듈 경로로 하고 빈 작업 폴더에서 5개 자식을 `mcp_command` 가 만든 명령으로 띄운다. 도구 수와 정의 해시가 개발 체크아웃에서 띄운 것과 같고, 코드 폴더에 `local_mcp.py` 가 없어도 `prompts` 의 선택 도구(`LOCAL_TOOLS` 28개, `local_place` 포함, `NET_LOCAL_TOOLS` 1개)가 개발 체크아웃과 같다(K2 의 이월 항목이던 조용한 누락이 없다).
+- `test_wask_paths` 에 모듈 존재 확인, 소스 읽기, site-packages 판정(env 없음)을 더했다.
+
+답 캐시 epoch 는 `EPOCH_FILES` 의 이름과 바이트가 바뀌어 달라지고(`wask/<이름>.py`, `wask/wowdb_tools.json`, `executors/base.py`, `executors/claude_cli.py`, `claude_runner.py`, `service.py`, `wask/prompts.py`), 처음 실행하면 답 캐시가 한 번 비워진다. `CACHE_SCHEMA`(2)와 `EPOCH_SERVICE_NAMES` 본문 해시는 같다.
+
+K4 가 알아야 할 것.
+
+- `McpServer.env` 는 `executors/base.py` 의 필드다. K4 가 `executors/` 를 옮길 때 `mcp_config_json` 의 env 출력과 `test_executor_claude.py` 의 설정 검사를 같이 옮긴다.
+- `mcp_env()` 는 `wask_paths.CODE_DIR` 가 site-packages 인지로 정한다. K4 가 서비스를 패키지로 옮겨 `CODE_DIR` 의 의미가 바뀌면(36c 3.3.2 `wask_paths` 행) 이 판정과 `Paths.code_dir`, `mcp_command` 의 `PYTHONPATH` 값(패키지의 부모 폴더)을 같이 확인한다.
+- `prefetch.py`(K4)는 자식 설정의 `args` 를 이름으로 찾아 읽고(`_args_of`) 앞의 두 칸(`-m`, 모듈)과 무관하다. `service.local_mcp_for` 는 `env` 를 그대로 복사한다.
+- `rpc_bridge` 는 `api_catalog` 가 `wask/` 에 있어 잎이 됐다. `gen_rpc_deny`(K5)는 `wask/api_deny_ident.json` 을 쓴다.
+- 평가·개발 도구(`bench/`, `eval_*`)는 자식 설정을 `wask_paths.mcp_command` 로 만든다. `bench_spawn` 은 자식 환경에 `mcp_env()` 를 더한다.
+- K4 에서 `executors/` 를 옮길 때 `McpServer.env` 지원 여부를 `Capabilities`(36a 6절)로 알릴지 정한다 `[설계 판단]`.
+- K5 후보: `test_cache_route` 가 `.py` 외 데이터 파일(`wask/wowdb_tools.json` 등)의 `EPOCH_FILES` 등록도 감시하게 한다.
+- 자식은 `python -m` 이라 작업 폴더가 모듈 경로 맨 앞에 든다. 클로드가 주는 작업 폴더는 빈 폴더라 영향이 없지만, 다른 곳에서 자식을 띄울 때는 작업 폴더에 `wask` 이름의 폴더가 없게 한다.
 
 ### 3.4 `pyproject.toml` 목표 형태 (스케치)
 
@@ -263,14 +298,14 @@ wheel 의 데이터 폴더(패키지 안 위치와 이름은 3.3 의 K1 에서 �
 
 | 항목 | `Paths` 필드 | 개발 배치 | 설치 환경 배치 `[설계 판단]`(폴더 이름은 K1 에서 확정) |
 |---|---|---|---|
-| 코드 폴더 | `code_dir` | `tools/wowf_ask/` | 모듈이 있는 폴더. 서비스는 `mcp_script("local_mcp")` 원문을 읽어 `--faction` 지원 여부를 검사하고(`AskService.__init__`), 답 캐시 epoch 은 코드 폴더의 재료 파일(`compute_cache_epoch` 와 `EPOCH_FILES`)을 읽는다 |
+| 코드 폴더 | `code_dir` | `tools/wowf_ask/` | 모듈이 있는 폴더. 서비스는 `mcp_source("local_mcp")` 원문(모듈 로더로 읽는다)에서 `--faction` 지원 여부를 검사하고(`AskService.__init__`), 답 캐시 epoch 은 코드 폴더의 재료 파일(`compute_cache_epoch` 와 `EPOCH_FILES`)을 읽는다 |
 | 대시보드 정적 파일 | `dashboard_dir` | `<코드 폴더>/dashboard` | 같음 |
 | 와스크 CSS | `css_dir` | `<저장소>/css`(코드와 같이 오는 것은 이 파일 기준이라 `--repo` 와 무관) | `<resource>/css` |
 | LLM 위키 | `wiki_dir` | `<repo>/wiki` | `<resource>/data/wiki` |
 | 애드온 소스(junction 대상, P4) | `addon_dir` | `<저장소>/dev/WowfAsk` | `<resource>/addon/WowfAsk` |
 | 게임 API 사전 | `api_dir`, `catalog` | `<repo>/data/ask/api/catalog.json` | `<resource>/data/api/catalog.json` |
 | 로컬 DB | `db_path` | `<repo>/data/db/local.sqlite` | `<쓰기 루트>/db/<data_version>/local.sqlite`(패키지 밖에 풀어 둔 것. 풀기와 검사는 P3, 4절) |
-| MCP 자식 5개 | `mcp_command(이름, *인자)` | `{"command": 인터프리터, "args": [<코드 폴더>/<이름>.py, …]}` | 같음. 모듈 실행으로 바꾸는 것은 K3 이고 바뀌는 곳은 `mcp_script` 한 함수다 |
+| MCP 자식 5개 | `mcp_command(이름, *인자)` | `{"command": 인터프리터, "args": ["-m", "wask.<이름>", …], "env": {"PYTHONPATH": <코드 폴더>}}`(env 는 코드 폴더가 site-packages 가 아닐 때만) | `{"command": 인터프리터, "args": ["-m", "wask.<이름>", …]}`(wheel 설치 환경은 env 없음) |
 
 MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)의 명령은 `wask_paths.mcp_command` 한 곳에서 만든다 `[관찰]`. 인터프리터는 `sys.executable` 문자열 그대로이고, `pythonw.exe` 이면서 옆에 `python.exe` 가 있으면 그것으로 바꾼다. GUI 서브시스템 인터프리터로 stdio MCP 서버를 띄우면 어떻게 되는지는 확인하지 못했다 `[미검증]`(docs/22 5.5).
 
@@ -316,15 +351,15 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 | 의존 `[관찰]` | 영향 | P3 에서 할 일 |
 |---|---|---|
 | `localdb.quest_alts` 가 `tools/wowf_db/quest_alts.py` 를 파일 경로로 읽는다. 읽지 못하면 `OSError` 를 삼켜 빈 목록이 된다 | 설치 환경(3.2 가 `tools/wowf_db` 를 wheel 에서 뺀다)에서는 택일 퀘스트(`alt`)가 조용히 비어 나온다 | `quest_alts.py` 를 wheel 에 넣거나 그 결과를 DB 에 싣는 쪽을 정한다. 경로는 `wask_paths.wowf_db_dir()` 한 곳이다 |
-| `game_mcp.py` 가 맨 위에서 `import api_catalog as ac` 한다. 3.2 는 `api_catalog.py` 를 wheel 에서 뺀다 | 설치 환경에서 `game_mcp` 자식이 시작하지 못해 **게임 호출이 통째로 꺼진다**(검사 없이 나가지 않는다). 요청 파일(`c<번호>.req.json`)을 쓰는 것은 `game_mcp` 뿐이고(평가 도구 `eval_quest_location.py` 는 wheel 에 들어가지 않는다) 쓰기 전에 `ac.is_allowed` 를 스스로 부른다(`GameServer._prepare`). `service.make_rpc` 는 `import api_catalog` 에 실패하면 `check=None` 으로 브리지를 만들지만(`rpc_bridge` 는 `check` 가 `None` 이면 검사를 건너뛴다) 그 앞에서 요청이 만들어지지 않는다. 자식이 시작하지 못할 때 `claude` CLI 가 MCP 도구 없이 답을 이어 가는지는 `[미검증]` | `api_catalog.py` 를 wheel 에 넣는다(런타임 모듈로 분류) |
-| `api_catalog._load_ident_deny` 가 같은 폴더의 `api_deny_ident.json` 을 읽고, 없으면 오류 없이 빈 집합이 된다. 3.2 의 제외 목록은 이 파일을 적지 않았다 | `api_catalog.py` 만 싣고 이 파일을 빼면 식별 필드 거부 목록이 조용히 비어 있다. 개인정보 거부의 한 층(백엔드 `IDENT_DENY`, `api_catalog._load_ident_deny`)이 꺼진다. 카탈로그 `flags.identityFields` 검사(`api_catalog.is_allowed`)와 애드온 `RPC_DENY_IDENT` 는 남는다 | `api_deny_ident.json` 을 `api_catalog.py` 와 같이 wheel 에 넣는다 |
+| `game_mcp.py` 가 맨 위에서 `import api_catalog as ac` 한다. 3.2 는 `api_catalog.py` 를 wheel 에서 뺀다 | 설치 환경에서 `game_mcp` 자식이 시작하지 못해 **게임 호출이 통째로 꺼진다**(검사 없이 나가지 않는다). 요청 파일(`c<번호>.req.json`)을 쓰는 것은 `game_mcp` 뿐이고(평가 도구 `eval_quest_location.py` 는 wheel 에 들어가지 않는다) 쓰기 전에 `ac.is_allowed` 를 스스로 부른다(`GameServer._prepare`). `service.make_rpc` 는 `import api_catalog` 에 실패하면 `check=None` 으로 브리지를 만들지만(`rpc_bridge` 는 `check` 가 `None` 이면 검사를 건너뛴다) 그 앞에서 요청이 만들어지지 않는다. 자식이 시작하지 못할 때 `claude` CLI 가 MCP 도구 없이 답을 이어 가는지는 `[미검증]` | `api_catalog` 는 `wask/` 안에 있어 패키지에 들어간다(런타임 모듈로 분류, K3) |
+| `api_catalog._load_ident_deny` 가 같은 폴더의 `api_deny_ident.json` 을 읽고, 없으면 오류 없이 빈 집합이 된다. 3.2 의 제외 목록은 이 파일을 적지 않았다 | `api_catalog.py` 만 싣고 이 파일을 빼면 식별 필드 거부 목록이 조용히 비어 있다. 개인정보 거부의 한 층(백엔드 `IDENT_DENY`, `api_catalog._load_ident_deny`)이 꺼진다. 카탈로그 `flags.identityFields` 검사(`api_catalog.is_allowed`)와 애드온 `RPC_DENY_IDENT` 는 남는다 | `api_deny_ident.json` 은 `wask/api_catalog.py` 와 같은 폴더에 있어 같이 들어간다(K3) |
 | `service.query_report` 와 `dashboard_server` 의 `format=md` 경로가 호출할 때 `import report` 한다. 3.2 는 `report.py` 를 wheel 에서 뺀다 | 설치 환경에서 대시보드의 질의 리포트(`/api/query/<ID>/report`)가 import 실패로 오류가 난다. 서비스 시작과 질의 처리는 막히지 않는다 | `report.py` 를 wheel 에 넣는다(`report.py` 는 `qhistory`, `wask_paths` 만 쓴다) |
 | `gen_rpc_deny.py` 는 런타임 모듈이 import 하지 않는다(`service.py` 의 설명 표에 이름만 있다) | 3.2 의 제외가 맞다. 이 도구가 만드는 `api_deny_ident.json` 은 위의 런타임 입력이다 | 없음 |
 | `npc_names.py` 가 `tools/wowf_db/client_wdb.py` 를 읽는다 | import 때 읽으면 설치 환경에서 서비스 import 가 실패한다 | **처음 쓸 때 읽는다**(`_LazyModule`. 수집은 개발 전용이라 설치 환경에서는 쓰지 않는다) |
 | `local_mcp` 가 wowf.io 조회 캐시를 저장소 아래에 쓴다(5.2 표에 없던 항목) | 설치 환경에서 패키지 폴더에 쓰려 한다 | **`--wowf-io-cache` 인자로 쓰기 폴더를 받는다** |
 | 서비스가 실행 중에 `local.sqlite` 에 쓰는가 | 4절의 `[미검증]` | **쓰지 않는다**: 런타임 코드의 `sqlite3.connect` 는 모두 `mode=ro` URI 다(`service.chain_counts`, `localdb`, `local_mcp`, `prefetch`, `grounding`, `collect`, `npc_names`, `iconstore`). 수집 사이드카는 DB 가 아니라 별도 JSON 이다 |
 
-3.2 의 제외 목록(`api_catalog.py`, `report.py`, `gen_rpc_deny.py`)은 위 세 줄에서 보듯 코드 의존과 맞지 않는다. P3 가 wheel 구성을 만들 때 이 목록을 코드 의존에 맞춰 다시 정한다. `InstalledRunTest` 는 `tools/wowf_ask` 를 통째로 복사하는 시험이라 `api_catalog.py`, `report.py`, `gen_rpc_deny.py` 도 패키지 사본에 들어간다. 3.2 의 wheel 구성을 재현하지 않으므로 이 의존들은 그 시험에 걸리지 않는다 `[관찰]`. wheel 구성을 만드는 P3 가 구성 시험을 더한다.
+3.2 의 제외 목록(`report.py`, `gen_rpc_deny.py`. `api_catalog.py` 는 K3 에서 패키지 안으로 옮겨 제외가 아니다)은 위 줄에서 보듯 코드 의존과 맞지 않는다. P3 가 wheel 구성을 만들 때 이 목록을 코드 의존에 맞춰 다시 정한다. `InstalledRunTest` 는 `tools/wowf_ask` 를 통째로 복사하는 시험이라 `api_catalog.py`, `report.py`, `gen_rpc_deny.py` 도 패키지 사본에 들어간다. 3.2 의 wheel 구성을 재현하지 않으므로 이 의존들은 그 시험에 걸리지 않는다 `[관찰]`. wheel 구성을 만드는 P3 가 구성 시험을 더한다.
 
 ### 5.6 P2 의 결정과 설계 판단
 

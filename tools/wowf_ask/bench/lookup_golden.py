@@ -24,7 +24,7 @@ ASK = HERE.parent
 sys.path.insert(0, str(ASK))
 sys.path.insert(0, str(HERE))
 
-import local_mcp as LM  # noqa: E402
+import wask.local_mcp as LM  # noqa: E402
 
 GOLDEN = HERE / "lookup_golden.json"
 _STEP = re.compile(r"([^.\[\]]+)|\[(\d*)\]")

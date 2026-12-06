@@ -312,24 +312,26 @@ Codex의 남은 위험: read-only 샌드박스는 **읽기를 막지 않는다**
 }
 ```
 ```
-claude mcp add wowlocal -- python -X utf8 <REPO>/tools/wowf_ask/local_mcp.py --db <REPO>/data/db/local.sqlite --faction Alliance
+claude mcp add wowlocal --env PYTHONPATH=<REPO>/tools/wowf_ask -- python -X utf8 -m wask.local_mcp --db <REPO>/data/db/local.sqlite --faction Alliance
 ```
 
 **OpenAI Codex CLI** (`~/.codex/config.toml`, 또는 `codex mcp add`)
 ```toml
 [mcp_servers.wowlocal]
 command = "python"
-args = ["-X", "utf8", "<REPO>/tools/wowf_ask/local_mcp.py", "--db", "<REPO>/data/db/local.sqlite", "--faction", "Alliance"]
+args = ["-X", "utf8", "-m", "wask.local_mcp", "--db", "<REPO>/data/db/local.sqlite", "--faction", "Alliance"]
+env = { PYTHONPATH = "<REPO>/tools/wowf_ask" }   # 자식이 wask 패키지를 찾는 경로(env 키 사용은 [미검증])
 startup_timeout_sec = 10
 tool_timeout_sec = 18
 default_tools_approval_mode = "auto"   # 읽기 전용 서버라 자동 승인. 0.172에서 파싱 통과 [관찰], 값의 의미는 문서 정의가 부족함 [미검증]
 
 [mcp_servers.wowwiki]
 command = "python"
-args = ["-X", "utf8", "<REPO>/tools/wowf_ask/wiki_mcp.py", "--wiki-dir", "<REPO>/wiki"]
+args = ["-X", "utf8", "-m", "wask.wiki_mcp", "--wiki-dir", "<REPO>/wiki"]
+env = { PYTHONPATH = "<REPO>/tools/wowf_ask" }
 ```
 ```
-codex mcp add wowlocal -- python -X utf8 <REPO>/tools/wowf_ask/local_mcp.py --db <REPO>/data/db/local.sqlite
+codex mcp add wowlocal --env PYTHONPATH=<REPO>/tools/wowf_ask -- python -X utf8 -m wask.local_mcp --db <REPO>/data/db/local.sqlite
 codex mcp list
 ```
 일회성 확인(설정 파일을 바꾸지 않음): `codex mcp list --json -c 'mcp_servers.wowlocal={command="python",args=[...]}'` `[관찰: 파싱 확인]`.

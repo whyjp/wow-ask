@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import threading
@@ -20,8 +21,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _common as C  # noqa: E402
+import wask.wask_paths as wask_paths  # noqa: E402
 
 PY = sys.executable
+ENV = {**os.environ, **wask_paths.mcp_env()}      # 자식이 `python -m wask.<모듈>` 로 뜨려면 코드 폴더가 모듈 경로에 있어야 한다
 INIT = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
         "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "bench", "version": "0"}}}
 INITED = {"jsonrpc": "2.0", "method": "notifications/initialized"}
@@ -36,13 +39,13 @@ def servers(tmp: Path) -> dict:
     rpc = tmp / "rpc"
     rpc.mkdir(exist_ok=True)
     return {
-        "wowlocal": ([PY, "-X", "utf8", str(C.ASK / "local_mcp.py"), "--db", str(C.DB), "--faction", "Alliance"],
+        "wowlocal": ([PY, "-X", "utf8", "-m", "wask.local_mcp", "--db", str(C.DB), "--faction", "Alliance"],
                      {"name": "local_place", "arguments": {"name": "스톰윈드"}}),
-        "wowwiki": ([PY, "-X", "utf8", str(C.ASK / "wiki_mcp.py"), "--wiki-dir", str(C.WIKI)],
+        "wowwiki": ([PY, "-X", "utf8", "-m", "wask.wiki_mcp", "--wiki-dir", str(C.WIKI)],
                     {"name": "wiki_search", "arguments": {"query": "퀘스트 체인"}}),
-        "wowfstate": ([PY, "-X", "utf8", str(C.ASK / "state_mcp.py"), "--profile", str(prof)],
+        "wowfstate": ([PY, "-X", "utf8", "-m", "wask.state_mcp", "--profile", str(prof)],
                       {"name": "player_state_index", "arguments": {}}),
-        "wowgame": ([PY, "-X", "utf8", str(C.ASK / "game_mcp.py"), "--rpc-dir", str(rpc), "--catalog", str(C.CATALOG)],
+        "wowgame": ([PY, "-X", "utf8", "-m", "wask.game_mcp", "--rpc-dir", str(rpc), "--catalog", str(C.CATALOG)],
                     {"name": "wow_api_search", "arguments": {"query": "quest location"}}),
     }
 
@@ -51,7 +54,7 @@ class Proc:
     def __init__(self, cmd):
         self.t0 = time.perf_counter()
         self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                  cwd=str(C.REPO))
+                                  cwd=str(C.REPO), env=ENV)
 
     def send(self, obj):
         self.p.stdin.write((json.dumps(obj, ensure_ascii=False) + "\n").encode("utf-8"))
@@ -83,7 +86,7 @@ def b_exec(cmd, n) -> dict:
     out = []
     for _ in range(n):
         t0 = time.perf_counter()
-        subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=ENV)
         out.append((time.perf_counter() - t0) * 1000)
     return C.stats(out)
 
@@ -130,8 +133,8 @@ def b_mcp_parallel(srv: dict, n: int) -> dict:
 
 
 def b_mcp_warm(srv: dict, n: int) -> dict:
-    import local_mcp
-    import wiki_mcp
+    import wask.local_mcp as local_mcp
+    import wask.wiki_mcp as wiki_mcp
     res = {}
     for name in ("wowlocal", "wowwiki"):
         cmd, call = srv[name]

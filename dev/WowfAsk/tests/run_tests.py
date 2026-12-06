@@ -2250,12 +2250,12 @@ def lua_arg(m, v):
 def sc_rpc_rules():
     print("[rpc_rules] 허용 규칙 Lua 구현 == tools/wowf_ask/api_catalog.is_allowed (같은 입력 표)")
     tools = os.path.join(os.path.dirname(os.path.dirname(ADDON)), "tools", "wowf_ask")
-    if not os.path.exists(os.path.join(tools, "api_catalog.py")):
-        print("  (api_catalog.py 없음: 건너뜀)")
+    if not os.path.exists(os.path.join(tools, "wask", "api_catalog.py")):
+        print("  (wask/api_catalog.py 없음: 건너뜀)")
         return
     sys.path.insert(0, tools)
     try:
-        import api_catalog
+        import wask.api_catalog as api_catalog
         import test_api_catalog as tac
     finally:
         sys.path.remove(tools)

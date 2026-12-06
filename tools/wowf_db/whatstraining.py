@@ -27,7 +27,7 @@ ASK_DIR = HERE.parent / "wowf_ask"
 if str(ASK_DIR) not in sys.path:
     sys.path.insert(0, str(ASK_DIR))
 
-from api_catalog import LuaParseError, _Parser  # noqa: E402  (재사용, 수정 금지)
+from wask.api_catalog import LuaParseError, _Parser  # noqa: E402  (재사용, 수정 금지)
 
 WT_REPO = "fusionpit/WhatsTraining"
 WT_PIN = "59763c2105428ccf99926919824c23d850bfbaa4"      # 처음 고정한 커밋(2026-11-26T14:56:35Z master)

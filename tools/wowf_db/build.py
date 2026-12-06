@@ -36,7 +36,7 @@ for _p in (ASK_DIR, HERE):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-from api_catalog import LuaParseError, _Parser, git_blob_sha  # noqa: E402  (재사용, 수정 금지)
+from wask.api_catalog import LuaParseError, _Parser, git_blob_sha  # noqa: E402  (재사용, 수정 금지)
 import wago as W  # noqa: E402
 import wago_transform as WT  # noqa: E402
 import spell_data as SPD  # noqa: E402

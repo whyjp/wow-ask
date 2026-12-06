@@ -1,6 +1,6 @@
 """계약 18.3: 에이전트용 MCP 서버 `wowgame` (stdio, 줄 단위 JSON-RPC 2.0).
 
-    python -X utf8 tools/wowf_ask/game_mcp.py --rpc-dir data/ask/rpc/<qid> --catalog data/ask/api/catalog.json
+    python -X utf8 -m wask.game_mcp --rpc-dir data/ask/rpc/<qid> --catalog data/ask/api/catalog.json
         [--max-rounds 2] [--max-calls 24] [--timeout 15]
 
 네트워크를 쓰지 않는다. 읽는 것은 카탈로그 파일과 --rpc-dir 폴더뿐이고, 쓰는 것은 --rpc-dir 안의
@@ -17,9 +17,7 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-import api_catalog as ac  # noqa: E402
+import wask.api_catalog as ac  # noqa: E402
 
 PROTOCOL = "2025-03-26"
 SERVER_INFO = {"name": "wowgame", "version": "0.0.1"}

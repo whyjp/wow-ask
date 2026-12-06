@@ -16,8 +16,11 @@ OS 에 묶인 계산(사용자 데이터 폴더)은 `user_data_root()` 한 함�
 """
 from __future__ import annotations
 
+import importlib.util
 import os
+import site
 import sys
+import sysconfig
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -80,15 +83,57 @@ def mcp_python() -> str:
     return exe
 
 
-def mcp_script(name: str) -> Path:
-    """MCP 자식 스크립트(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)의 경로. 지금은 코드 폴더의 `<name>.py`
-    (K3 에서 패키지 모듈 실행으로 바뀐다. 호출하는 쪽은 `mcp_command` 만 부르므로 이 함수가 바뀌는 곳이다)."""
-    return CODE_DIR / f"{name}.py"
+MCP_SERVERS = ("state_mcp", "local_mcp", "game_mcp", "wiki_mcp", "wowdb_proxy_mcp")   # MCP 자식 모듈(패키지 `wask` 안)
+
+
+def mcp_module(name: str) -> str:
+    """MCP 자식의 모듈 이름: `wask.<name>`. 자식은 `python -m <모듈>` 로 실행한다."""
+    return f"wask.{name}"
+
+
+def mcp_available(name: str) -> bool:
+    """이 환경에 MCP 자식 모듈이 있는가(서버 파일이 있는지 보던 확인). 모듈을 실행하지 않고 찾기만 한다."""
+    try:
+        return importlib.util.find_spec(mcp_module(name)) is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def mcp_source(name: str) -> str:
+    """MCP 자식 모듈의 소스 원문(서버가 어떤 인자와 도구를 아는지 문자열로 확인할 때). 못 읽으면 빈 문자열이다.
+    개발 체크아웃과 wheel 설치 환경에서 같은 방식으로 읽는다(`CODE_DIR/<name>.py` 파일에 기대지 않는다)."""
+    try:
+        spec = importlib.util.find_spec(mcp_module(name))
+        text = spec.loader.get_source(mcp_module(name)) if spec is not None and spec.loader is not None else None
+    except (ImportError, ValueError, OSError):
+        return ""
+    return text or ""
+
+
+def _is_site_dir(path: Path) -> bool:
+    """path 가 이 인터프리터의 site-packages(설치한 패키지가 놓이는 폴더)인가."""
+    cands = {sysconfig.get_paths().get(k) for k in ("purelib", "platlib")}
+    try:
+        cands.add(site.getusersitepackages())
+    except Exception:   # noqa: BLE001
+        pass
+    norm = lambda x: os.path.normcase(os.path.realpath(str(x)))     # noqa: E731
+    return norm(path) in {norm(c) for c in cands if c}
+
+
+def mcp_env() -> dict:
+    """MCP 자식에 줄 환경 변수. 코드 폴더가 site-packages 이면(wheel 설치 환경) 자식도 `wask` 를 찾으므로 비어 있다.
+    개발 체크아웃(코드 폴더가 저장소의 `tools/wowf_ask`)에서는 자식의 모듈 경로에 코드 폴더를 더한다(`PYTHONPATH`)."""
+    return {} if _is_site_dir(CODE_DIR) else {"PYTHONPATH": str(CODE_DIR)}
 
 
 def mcp_command(name: str, *args) -> dict:
-    """MCP 자식 실행 설정 `{"command", "args"}` 를 만드는 한 곳(36c 5.1)."""
-    return {"command": mcp_python(), "args": [str(mcp_script(name)), *[str(a) for a in args]]}
+    """MCP 자식 실행 설정 `{"command", "args"[, "env"]}` 를 만드는 한 곳(36c 5.1). 자식은 `python -m wask.<name>` 로 뜬다."""
+    cfg = {"command": mcp_python(), "args": ["-m", mcp_module(name), *[str(a) for a in args]]}
+    env = mcp_env()
+    if env:
+        cfg["env"] = env
+    return cfg
 
 
 def wowf_db_dir() -> Path:

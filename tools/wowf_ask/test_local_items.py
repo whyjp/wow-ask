@@ -14,7 +14,7 @@ DB_TOOLS = HERE.parent / "wowf_db"
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(DB_TOOLS))
 
-import local_mcp as LM  # noqa: E402
+import wask.local_mcp as LM  # noqa: E402
 import openmap as OM  # noqa: E402
 import overrides as OV  # noqa: E402
 import wago_transform as WT  # noqa: E402

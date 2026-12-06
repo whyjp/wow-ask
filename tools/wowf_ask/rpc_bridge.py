@@ -194,7 +194,7 @@ class RpcBridge:
         if self.catalog is None:
             return None
         try:
-            import api_catalog
+            import wask.api_catalog as api_catalog
             return api_catalog.lookup(api, self.catalog)
         except Exception:
             return None

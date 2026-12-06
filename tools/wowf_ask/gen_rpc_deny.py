@@ -1,4 +1,4 @@
-"""data/ask/api/deny_extra.json + catalog.json -> dev/WowfAsk/Query/RpcDeny.lua, tools/wowf_ask/api_deny_ident.json
+"""data/ask/api/deny_extra.json + catalog.json -> dev/WowfAsk/Query/RpcDeny.lua, tools/wowf_ask/wask/api_deny_ident.json
 (애드온 정적 상수와 백엔드 목록, 계약 18.2 R10/R10b 대체).
 
 애드온은 카탈로그가 없으므로 두 목록을 해시 테이블 상수로 넣는다(API_RULES.md).
@@ -8,7 +8,7 @@
 카탈로그를 다시 빌드하면 이 스크립트도 다시 돌린다. 표준 라이브러리만 쓴다. 입력 파일은 읽기만 한다.
 
 사용: python -X utf8 tools/wowf_ask/gen_rpc_deny.py [--src data/ask/api/deny_extra.json] [--catalog data/ask/api/catalog.json]
-        [--out dev/WowfAsk/Query/RpcDeny.lua] [--ident-out tools/wowf_ask/api_deny_ident.json] [--check]
+        [--out dev/WowfAsk/Query/RpcDeny.lua] [--ident-out tools/wowf_ask/wask/api_deny_ident.json] [--check]
   --check: 파일을 쓰지 않고 현재 출력이 입력과 같은지만 확인(다르면 종료 코드 1).
 """
 from __future__ import annotations
@@ -24,7 +24,7 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 SRC = os.path.join(REPO, "data", "ask", "api", "deny_extra.json")
 CATALOG = os.path.join(REPO, "data", "ask", "api", "catalog.json")
 OUT = os.path.join(REPO, "dev", "WowfAsk", "Query", "RpcDeny.lua")
-IDENT_OUT = os.path.join(HERE, "api_deny_ident.json")
+IDENT_OUT = os.path.join(HERE, "wask", "api_deny_ident.json")
 FORMAT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?$")
 
 
@@ -43,7 +43,7 @@ def load_names(path: str) -> list[str]:
 
 def load_ident(catalog_path: str) -> list[str]:
     sys.path.insert(0, HERE)
-    import api_catalog
+    import wask.api_catalog as api_catalog
     with open(catalog_path, encoding="utf-8") as f:
         cat = json.load(f)
     return api_catalog.deny_ident(cat)
