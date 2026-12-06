@@ -236,6 +236,8 @@ docs/21 4.2 는 11개 필드다. 하네스가 실제로 분기하는 7개만 남
 | `openai.siwc`(실험) | False | schema `[추정]` | True `[추정]` | True(ToolLoop 가 낸다) | none | True(준 함수만 보인다) | tokens |
 | `claude.oauth.research`(실험) | False | schema `[추정]` | True `[추정]` | True | none | True | tokens |
 
+`McpServer.env`(stdio 서버가 받을 환경, 기본 비어 있음)는 능력 필드로 알리지 않고 계약으로 둔다 `[설계 판단]`: 어댑터는 stdio 서버를 띄울 때 이 값을 줘야 한다(Claude 어댑터는 설정 JSON 의 `"env"`). 하네스가 분기할 곳이 없어 필드를 더하지 않았고, `env` 를 전달하지 못하는 어댑터가 생기면 필드와 하네스의 분기를 함께 더한다(docs/36c 3.3.5).
+
 `[미검증]` 칸은 각 어댑터의 유료 관문(docs/21 8.1 의 2a 방식)에서 채운다. 관문은 사용자 승인 뒤에만 돈다(36의 C27: 그때마다 예상 횟수를 제시하고 사전 승인).
 
 ## 7. 이미 두 벌인 하네스 로직의 단일화
