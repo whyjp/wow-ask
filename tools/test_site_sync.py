@@ -247,7 +247,7 @@ class PagesCase(unittest.TestCase):
         lua = (bs.REPO / "dev" / "WowfAsk" / "UI" / "Settings.lua").read_text(encoding="utf-8")
         specs = lua[lua.index("local TAB_SPECS"):]
         specs = specs[:specs.index("\n}\n")]
-        self.assertEqual(re.findall(r'\{ id = "[a-z]+", label = "([^"]+)"', specs), ko_tabs, "애드온의 탭 이름과 순서")
+        self.assertEqual(re.findall(r'\{ id = "[a-z]+", label = (?:N\()?"([^"]+)"', specs), ko_tabs, "애드온의 탭 이름과 순서")
         for page in (self.ko, self.en):
             row = re.search(r'id="settings-tabs".*?<tr><td class="k">[^<]*기본[^<]*</td>(.*?)</tr>', page, re.S).group(1)
             self.assertIn("<code>설치 방법</code>", row)

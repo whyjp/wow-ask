@@ -2,6 +2,8 @@
 
 작성자 표기: "유튜버 갓존슨" `[관찰: TOC Author]`. v5.278 (2026-11-17), 라이선스 TOC: `GPL-3.0 (original code); third-party materials under their respective terms`. 정확한 수치/목록은 `generated/inventory.md` (로컬에서 `python -X utf8 tools/scan_addons.py` 로 생성, 저장소에는 없음).
 
+버전 표기 주의: 위 v5.278 은 CurseForge 설치 파일(`GodJohnson-5.278.zip`, docs/02) 기준이고, 2-2절을 열람한 시점의 TOC 버전은 6.0.1 로 더 새 버전이다 `[관찰]`.
+
 ## 1. 폴더 구성 `[관찰]`
 | 그룹 | 폴더 | 역할 | 로드 |
 |---|---|---|---|

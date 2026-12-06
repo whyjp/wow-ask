@@ -3,6 +3,7 @@
 -- 로컬 DB 값(로컬 한국어 이름 lk, NPC 좌표, 퀘스트 시작 NPC st, 택일 퀘스트 alt, 출처 ds/dx)은 서비스가 refs 에 채운다(계약 19.4)
 -- 아이콘: 클라이언트 API 가 1순위, 그다음 refs.ic, 끝까지 없으면 종류 글자(기/템/퀘) 자리 표시
 local A = WowfAsk
+local L = A.L
 
 A.NAMES_MAX = 300
 A.NAMES_PER_FRAME = 8
@@ -32,7 +33,7 @@ A.NPC_KIND = {
   trainer = { icons = { "Interface\\GossipFrame\\TrainerGossipIcon" } },
   vendor  = { icons = { "Interface\\GossipFrame\\VendorGossipIcon" } },
 }
-A.NPC_GRADE = { [1] = "엘리트", [2] = "희귀 엘리트", [3] = "보스", [4] = "희귀" }   -- refs.cl (Questie rank)
+A.NPC_GRADE = { [1] = A.N("엘리트"), [2] = A.N("희귀 엘리트"), [3] = A.N("보스"), [4] = A.N("희귀") }   -- refs.cl (Questie rank). 값은 한국어 원문, 보일 때 A.L
 -- 퀘스트 상태별 아이콘(한 표): todo = 로그에 없고 미완료(아직 안 받음, 회색 ?), active = 로그에 있음(받음, 노란 !),
 -- done = 완료(노란 ! + 초록 틴트). tint 는 칩 텍스처에는 SetVertexColor, 본문/툴팁 인라인 |T 에는 r:g:b 확장 인자로 준다
 -- (클라이언트가 인라인 색을 못 받으면 A.QUEST_ICON_INLINE_TINT = false 로 끈다). 상태는 A.QuestInLog / A.QuestDone 만 쓴다(같은 목표의 택일 퀘스트가 로그에 있거나 완료면 그쪽 기준, UI/Refs.lua A.QuestLogId).
@@ -68,7 +69,7 @@ local GRAY = "|c" .. A.Theme.Esc(SEM.text.gray)
 A.refPending = {}     -- "i2589" = true : 비동기 이름 대기 중
 A.questRequested = {} -- RequestLoadQuestByID 를 이미 부른 퀘스트
 A.itemRequested = {}  -- C_Item.RequestLoadItemDataByID 를 이미 부른 아이템
-A.KIND_LETTER = { s = "기", i = "템", q = "퀘", g = "인", m = "지" }
+A.KIND_LETTER = { s = A.N("기"), i = A.N("템"), q = A.N("퀘"), g = A.N("인"), m = A.N("지") }   -- 값은 한국어 원문, 보일 때 A.L
 
 function A.IsKo()
   local ok, loc = A.CallG("GetLocale")
@@ -123,7 +124,7 @@ function A.NoteSource(label)
 end
 function A.SourceLine()
   if #A.renderSources == 0 then return nil end
-  return A.Utf8Truncate("자료: " .. table.concat(A.renderSources, ", "), A.SOURCE_LINE_MAX)
+  return A.Utf8Truncate(L("자료: %s", table.concat(A.renderSources, ", ")), A.SOURCE_LINE_MAX)
 end
 local function srcLabel(v) if type(v) == "string" and v ~= "" then return A.Utf8Truncate(string.gsub(v, "[|%c]", ""), 30) end return nil end
 
@@ -427,7 +428,7 @@ function A.FormatRef(r)
   local ic = A.RefIcon(r)
   local s
   if ic then s = A.InlineIcon(r, ic)
-  else s = GRAY .. "[" .. (A.KIND_LETTER[r.k] or "?") .. "]|r " end   -- 아이콘 자리 유지
+  else s = GRAY .. "[" .. (A.KIND_LETTER[r.k] and L(A.KIND_LETTER[r.k]) or "?") .. "]|r " end   -- 아이콘 자리 유지
   if r.k == "m" then
     -- 위치는 지도 핀 아이콘 하나로 보인다(사용자 결정 2026-12-03). 이름과 좌표는 마우스를 올리면 툴팁에, 클릭하면 지도에 표시한다.
     -- 목표가 지금 있는 지역이 아니면 지역 이름을 글자로 함께 보인다(지금 지역을 모르거나 지도가 없으면 이름을 보인다).
@@ -440,14 +441,14 @@ function A.FormatRef(r)
   local color = A.KindColor(r)
   if r.k == "i" then
     color = A.QualityColor(A.ItemQuality(r)) or color
-    if r.eq then s = s .. GRAY .. "착용|r " end   -- 장비: 아이콘 옆 작은 '착용' 표식(글자)
+    if r.eq then s = s .. GRAY .. L("착용") .. "|r " end   -- 장비: 아이콘 옆 작은 '착용' 표식(글자)
   end
   s = "|Hwfa:" .. r.k .. ":" .. r.id .. "|h" .. s .. color .. "[" .. name .. "]|r|h"
   if r.k == "g" then
     -- NPC 위치(지역 x, y)는 본문에 쓰지 않는다: 툴팁(A.RefPlace)과 클릭 지도 표시로 본다(사용자 결정 2026-12-03).
     -- RefPlace 는 좌표 출처(dx)를 말풍선 자료 줄에 모으므로 계산만 해 둔다.
     A.RefPlace(r)
-  elseif r.k == "i" and r.lv then s = s .. " " .. GRAY .. "(템렙 " .. r.lv .. ")|r"
+  elseif r.k == "i" and r.lv then s = s .. " " .. GRAY .. L("(템렙 %s)", r.lv) .. "|r"
   elseif r.lv then s = s .. " " .. GRAY .. "(Lv " .. r.lv .. ")|r" end
   return s
 end
@@ -474,15 +475,15 @@ A.NPC_TIP_ROWS = {
   function(r) if r.sub then return "<" .. r.sub .. ">", 0.75, 0.75, 0.75 end end,                -- 직책
   function(r)                                                                                      -- 레벨, 등급
     local parts = {}
-    if r.lv then parts[#parts+1] = "레벨 " .. r.lv .. ((r.lx and r.lx > r.lv) and ("-" .. r.lx) or "") end
-    if r.nk == "boss" and r.cl ~= 3 then parts[#parts+1] = "보스" end
-    if A.NPC_GRADE[r.cl] then parts[#parts+1] = A.NPC_GRADE[r.cl] end
+    if r.lv then parts[#parts+1] = L("레벨 %s", r.lv .. ((r.lx and r.lx > r.lv) and ("-" .. r.lx) or "")) end
+    if r.nk == "boss" and r.cl ~= 3 then parts[#parts+1] = L("보스") end
+    if A.NPC_GRADE[r.cl] then parts[#parts+1] = L(A.NPC_GRADE[r.cl]) end
     if #parts > 0 then return table.concat(parts, ", "), 1, 1, 1 end
   end,
-  function(r) if r.dg then return (r.dk == "raid" and "레이드: " or "던전: ") .. r.dg, 1, 0.82, 0 end end,   -- 소속 던전
+  function(r) if r.dg then return (r.dk == "raid" and L("레이드: %s", r.dg) or L("던전: %s", r.dg)), 1, 0.82, 0 end end,   -- 소속 던전
   function(r)                                                                                      -- 위치 (던전 보스의 좌표는 입구)
     local where = A.RefPlace(r)
-    if where then return (r.loc == "entrance" and "입구: " or "") .. where, 1, 1, 1 end
+    if where then return (r.loc == "entrance" and L("입구: %s", where) or where), 1, 1, 1 end
   end,
 }
 

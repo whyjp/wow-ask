@@ -3,6 +3,7 @@ local A = WowfAsk
 local S = A.state
 local U = A.ui
 local K = U.kit
+local L = A.L
 local call, makeText, makeFrame, backdrop, makeLink, show, num, FONT, FONT_SMALL, C, CHIP = K.call, K.makeText, K.makeFrame, K.backdrop, K.makeLink, K.show, K.num, K.FONT, K.FONT_SMALL, K.C, K.CHIP
 
 ---------------------------------------------------------------------------
@@ -17,7 +18,7 @@ local function roleColors(role)
   return "bot", "botBorder"
 end
 
-local CONF_KO = { high = "높음", mid = "보통", low = "낮음" }
+local CONF_KO = { high = A.N("신뢰도 높음"), mid = A.N("신뢰도 보통"), low = A.N("신뢰도 낮음") }
 
 -- 본문 줄바꿈용 폭 측정기: 본문과 같은 글꼴의 줄바꿈 없는 FontString (숨겨 둔다)
 local function measurer()
@@ -43,6 +44,7 @@ local function bubbleText(m, wrapW)
         return num(call(fs, "GetStringWidth")) or 0
       end)
       if okL and type(res) == "string" then t = res end
+      call(fs, "SetText", "")   -- 숨긴 측정기에 측정용 글자('가')를 남기지 않는다
     end
     if not t then   -- 폭 측정기가 없거나 줄바꿈 계산이 실패하면 기존 경로(엔진 줄바꿈)
       t = A.RenderTokens(table.concat(m.lines or {}, "\n"), m.refs)   -- 참조 토큰 치환 (13.3)
@@ -50,8 +52,8 @@ local function bubbleText(m, wrapW)
     m.dsrc = A.SourceLine()   -- 서비스가 로컬 DB 로 채운 값을 쓴 항목이 있으면 자료 줄 (19.4)
     return t
   end
-  if m.role == "error" then return m.text or "오류" end
-  return "생각하는 중"
+  if m.role == "error" then return m.text or L("오류") end
+  return L("생각하는 중")
 end
 
 local function metaText(m)
@@ -60,14 +62,14 @@ local function metaText(m)
   end
   if m.role ~= "bot" then return nil end
   local parts = {}
-  if m.conf then parts[#parts+1] = "신뢰도 " .. (CONF_KO[m.conf] or tostring(m.conf)) end
+  if m.conf then parts[#parts+1] = CONF_KO[m.conf] and L(CONF_KO[m.conf]) or L("신뢰도 %s", tostring(m.conf)) end
   if type(m.src) == "string" and m.src ~= "" then parts[#parts+1] = m.src end
-  if m.cached then parts[#parts+1] = "캐시" end
-  if type(m.ms) == "number" then parts[#parts+1] = math.floor(m.ms / 1000 + 0.5) .. "초" end
+  if m.cached then parts[#parts+1] = L("캐시") end
+  if type(m.ms) == "number" then parts[#parts+1] = L("%s초", math.floor(m.ms / 1000 + 0.5)) end
   if type(m.qid) == "string" and m.qid ~= "" then parts[#parts+1] = "ID " .. m.qid end   -- 디버깅 요청용 질의 ID(28절)
   local line = table.concat(parts, " · ")
   if type(m.dsrc) == "string" and m.dsrc ~= "" then line = line .. "\n" .. m.dsrc end
-  if type(m.noted) == "string" and m.noted ~= "" then line = line .. "\n기억함: " .. m.noted end   -- 26 D5
+  if type(m.noted) == "string" and m.noted ~= "" then line = line .. "\n" .. L("기억함: %s", m.noted) end   -- 26 D5
   return line
 end
 
@@ -85,13 +87,13 @@ local function createBubble(m)
   if m.role == "bot" and type(m.label) == "string" then
     -- '빠른 답'(예전 레코드) / '자세히 확인한 결과' (작고 옅은 머리 라벨), '일부 확인된 사실만'(시간 초과 폴백, 주황)
     b.label = makeText(fr, FONT_SMALL, m.partialFacts and "hot" or (m.salvaged and "salvage") or "dim")
-    call(b.label, "SetText", m.label)
+    call(b.label, "SetText", L(m.label))   -- 라벨은 한국어 원문으로 저장된다(Query.lua)
   end
   if m.role == "bot" or (m.role == "error" and type(m.qid) == "string" and m.qid ~= "") then
     b.meta = makeText(fr, FONT_SMALL, "dim")
     if m.conf == "low" then
       b.warn = makeText(fr, FONT_SMALL, "warn")
-      call(b.warn, "SetText", "근거가 약합니다")
+      call(b.warn, "SetText", L("근거가 약합니다"))
     end
   end
   if m.role ~= "user" then
@@ -133,10 +135,10 @@ local function createBubble(m)
     end
   end
   if m.role == "pending" then
-    b.link = makeLink(U.content, "취소", function() A.Cancel() end)
+    b.link = makeLink(U.content, L("취소"), function() A.Cancel() end)
   elseif m.role == "error" and type(m.retry) == "table" then
     local id = m.id
-    b.link = makeLink(U.content, "다시 시도", function() A.Retry(id) end)
+    b.link = makeLink(U.content, L("다시 시도"), function() A.Retry(id) end)
   end
   return b
 end
@@ -229,8 +231,8 @@ end
 
 -- 진행 말풍선 (22): 끝난 단계 체크는 텍스처(갓존슨이 같은 빌드에서 인라인으로 쓰는 UI-CheckBox-Check), 사실 출처 표기
 A.CHECK_ICON = "|TInterface\\Buttons\\UI-CheckBox-Check:14:14:0:0|t"
-A.FACT_SRC = { ["local"] = "자료: 로컬 DB", wowdb = "자료: wowdb", game = "자료: 게임", web = "자료: 웹", state = "자료: 저장된 내 정보",
-               wiki = "자료: 위키" }
+A.FACT_SRC = { ["local"] = A.N("자료: 로컬 DB"), wowdb = A.N("자료: wowdb"), game = A.N("자료: 게임"), web = A.N("자료: 웹"), state = A.N("자료: 저장된 내 정보"),
+               wiki = A.N("자료: 위키") }   -- 값은 한국어 원문, 그릴 때 A.L
 
 -- 진행 말풍선의 factrefs 칩을 레코드 갱신에 맞춘다(같은 말풍선 제자리)
 function A.SyncProgressChips(b, m)
@@ -252,9 +254,9 @@ end
 
 -- 화면에 보이는 제목(현재 단계 라벨). 자세한 답 대기 말풍선(waitDeep)은 progress.label 이 있어도 제목을 덮어쓴다(20.3).
 function A.PendingHead(m)
-  if m and m.waitDeep then return "자세한 답 확인 중" end
+  if m and m.waitDeep then return A.N("자세한 답 확인 중") end
   if m and m.progress and m.progress.label then return m.progress.label end   -- 22.2 현재 단계 라벨
-  return "생각하는 중"
+  return A.N("생각하는 중")
 end
 
 -- 끝난 단계 표시 목록 (22.2): 백엔드 steps 는 끝난 단계를 시간 순으로 주고(연속 같은 라벨은 백엔드가 이미 거른다) 이력은 그대로 둔다.
@@ -273,10 +275,10 @@ function A.PendingText(m, sizing, timeOwnLine)
   local t0 = (m and m.t0) or A.Now()
   local el = math.max(0, A.Now() - t0)
   local dots = sizing and "..." or string.rep(".", (math.floor(el / 0.4 + 0.001) % 3) + 1)
-  local head = A.PendingHead(m)
+  local head = L(A.PendingHead(m))   -- 기본 제목만 번역 표에 있다(서비스가 보낸 단계 라벨은 그대로)
   local secs = tostring(math.floor(el))
   if sizing then secs = string.rep("0", #secs) end
-  local s = head .. dots .. (timeOwnLine and "\n" or "  ") .. secs .. "초"
+  local s = head .. dots .. (timeOwnLine and "\n" or "  ") .. L("%s초", secs)
   -- 25.4: 멈춤 후보(stall) / 하트비트 끊김은 주황으로 강조 (이 말풍선의 질의일 때만)
   if m and S.q and S.q.pendingId == m.id and type(A.QueryStageText) == "function" then
     local st, hot = A.QueryStageText(S.q)
@@ -288,14 +290,14 @@ function A.PendingText(m, sizing, timeOwnLine)
   for _, st in ipairs(A.DoneSteps(m)) do s = s .. "\n" .. A.CHECK_ICON .. " " .. st end   -- 끝난 단계 (텍스처 체크)
   if m and m.facts then
     for _, f in ipairs(m.facts) do
-      local src = A.FACT_SRC[f.src or ""] or (f.src and ("자료: " .. f.src)) or nil
-      s = s .. "\n|c" .. T.Esc(T.SEMANTIC.text.gray) .. "확인됨|r " .. A.RenderTokens(f.text, m.factrefs) .. (src and (" |c" .. T.Esc(T.SEMANTIC.text.gray) .. "(" .. src .. ")|r") or "")
+      local src = (A.FACT_SRC[f.src or ""] and L(A.FACT_SRC[f.src or ""])) or (f.src and L("자료: %s", f.src)) or nil
+      s = s .. "\n|c" .. T.Esc(T.SEMANTIC.text.gray) .. L("확인됨") .. "|r " .. A.RenderTokens(f.text, m.factrefs) .. (src and (" |c" .. T.Esc(T.SEMANTIC.text.gray) .. "(" .. src .. ")|r") or "")
     end
   end
   if S.q and (S.q.rpcCalls or 0) > 0 then
     local n = tostring(S.q.rpcCalls)
     if sizing then n = string.rep("0", #n) end   -- 호출 건수 숫자도 자릿수만 (건수가 바뀔 때마다 재배치하지 않는다)
-    s = s .. " · 게임 API 호출 중 (" .. n .. "건)"
+    s = s .. " · " .. L("게임 API 호출 중 (%s건)", n)
   end
   return s
 end
@@ -303,7 +305,7 @@ end
 -- 게임 API 호출 진행 (18.5): 상태 줄과 조회 중 말풍선
 function A.OnRpcProgress()
   local n = S.q and S.q.rpcCalls or A.rpcCount or 0
-  A.Notice("게임 API 호출 중 (" .. n .. "건)")
+  A.Notice(L("게임 API 호출 중 (%s건)", n))
   A.UpdatePending()
 end
 

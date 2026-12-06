@@ -11,6 +11,7 @@
 local A = WowfAsk
 local U = A.ui
 local K = U.kit
+local L = A.L
 local call, num = K.call, K.num
 
 local SAMPLES, SAMPLE_DT = 5, 0.1   -- dragdebug: 드래그 한 번당 OnUpdate 샘플 수와 간격(초)
@@ -172,7 +173,7 @@ local function probeTick()
       inWin = tostring(x >= l and x <= l + w and y >= b and y <= b + h)
     end
     local fo = mouseFocus()
-    A.Print(string.format("dragdebug [클릭] focus=%s cursor=%s,%s win=%s,%s,%s,%s inWin=%s", fo or "?", fmt(cx), fmt(cy), fmt(l), fmt(b), fmt(w), fmt(h), inWin))
+    A.Print(string.format("dragdebug [" .. L("클릭") .. "] focus=%s cursor=%s,%s win=%s,%s,%s,%s inWin=%s", fo or "?", fmt(cx), fmt(cy), fmt(l), fmt(b), fmt(w), fmt(h), inWin))
   end
   U.probeDown = (down == true)
 end
@@ -193,8 +194,8 @@ end
 function A.DragDebugSet(on)
   U.dragDebug = on and true or false
   probeSet(U.dragDebug)
-  A.Print(U.dragDebug and "dragdebug 켬: 창을 옮기거나 크기를 바꾼 뒤 채팅창의 dragdebug 줄을 복사해 알려주세요 (/wask dragdebug off 로 끄기)"
-    or "dragdebug 끔")
+  A.Print(U.dragDebug and L("dragdebug 켬: 창을 옮기거나 크기를 바꾼 뒤 채팅창의 dragdebug 줄을 복사해 알려주세요 (/wask dragdebug off 로 끄기)")
+    or L("dragdebug 끔"))
   return U.dragDebug
 end
 
@@ -243,7 +244,7 @@ function A.DragBegin(f, mode, onEnd, soft, start, who)
               onEnd = onEnd, x = l, y = b, n = 0, t = 0, changed = false }
   if mode == "size" then D.x, D.y = w, h end   -- 크기조절에서 x,y 는 마지막으로 적용한 너비,높이
   U.drag = D
-  if U.dragDebug then debugLine(mode .. " 시작", f, "by=" .. tostring(who or "?") .. " start=" .. fmt(cx) .. "," .. fmt(cy) .. " " .. envExtra()) end   -- 앵커 절대화 전의 원래 앵커(pt1)를 보이기 위해 먼저
+  if U.dragDebug then debugLine(L("%s 시작", mode), f, "by=" .. tostring(who or "?") .. " start=" .. fmt(cx) .. "," .. fmt(cy) .. " " .. envExtra()) end   -- 앵커 절대화 전의 원래 앵커(pt1)를 보이기 위해 먼저
   -- 시작 앵커를 절대 좌표로 고정: 이동은 BOTTOMLEFT, 크기조절은 TOPLEFT (반대편 모서리가 움직이지 않는다)
   call(f, "ClearAllPoints")
   if mode == "size" then call(f, "SetPoint", "TOPLEFT", up, "BOTTOMLEFT", l, t) else place(D, l, b) end
@@ -368,7 +369,7 @@ function A.DragEnd(cancel)
     call(f, "SetPoint", "BOTTOMLEFT", A.G("UIParent"), "BOTTOMLEFT", l, b)
   end
   if not (l and b) then l, b = num(call(f, "GetLeft")), num(call(f, "GetBottom")) end   -- nil 일 때만 재조회
-  if U.dragDebug then debugLine(D.mode .. " 끝", f, "changed=" .. tostring(D.changed)) end
+  if U.dragDebug then debugLine(L("%s 끝", D.mode), f, "changed=" .. tostring(D.changed)) end
   if D.onEnd then
     local ok, err = pcall(D.onEnd, f, D.changed, l, b)
     if not ok then A.ReportError(err) end

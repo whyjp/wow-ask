@@ -87,6 +87,7 @@ end
 ---------------------------------------------------------------------------
 local C = {}
 A.STATE_CATS = {}
+-- ko(이름)·note(갱신 안내)는 화면 문구의 한국어 원문이다. 보일 때 A.L(c.ko), A.L(c.note)
 local function cat(name, ko, tier, fn, note)
   local c = { name = name, ko = ko, tier = tier, collect = fn, note = note }
   A.STATE_CATS[#A.STATE_CATS+1] = c
@@ -152,7 +153,7 @@ local function readQuestLog(withObj)
   return out, collapsed
 end
 
-cat("quests", "진행 중 퀘스트", 1, function() local recs = readQuestLog(true); return recs end)
+cat("quests", A.N("진행 중 퀘스트"), 1, function() local recs = readQuestLog(true); return recs end)
 
 -- UI 클릭에서 부른다: 상태 수집 코루틴이 아닌 곳이므로 중간에 양보(A.StateYield)하지 않도록 플래그를 잠시 내린다.
 function A.QuestLogRecords()
@@ -394,7 +395,7 @@ local function poiWantFull()
   return false
 end
 
-cat("quest_pois", "퀘스트 위치", 1, function()
+cat("quest_pois", A.N("퀘스트 위치"), 1, function()
   if not fexists("C_QuestLog.GetNextWaypoint") and not fexists("C_QuestLog.GetQuestsOnMap") then return nil end
   local ids = logQuestIds()
   if not ids then return nil end
@@ -437,7 +438,7 @@ function A.CompressRanges(ids)
   return out
 end
 
-cat("quests_done", "완료한 퀘스트", 1, function()
+cat("quests_done", A.N("완료한 퀘스트"), 1, function()
   if not fexists("C_QuestLog.GetAllCompletedQuestIDs") then return nil end
   local ok, list = A.CallP("C_QuestLog.GetAllCompletedQuestIDs")
   if not ok or type(list) ~= "table" then return nil end
@@ -452,7 +453,7 @@ cat("quests_done", "완료한 퀘스트", 1, function()
 end)
 
 -- taxi: 저장본 (TAXIMAP_OPENED 에서 누적) nodeID,name,map
-cat("taxi", "비행 경로", 1, function()
+cat("taxi", A.N("비행 경로"), 1, function()
   local out = {}
   local keys = {}
   for k in pairs(A.CharDB().taxi) do keys[#keys+1] = k end
@@ -462,12 +463,12 @@ cat("taxi", "비행 경로", 1, function()
     if type(t) == "table" then out[#out+1] = { t.id or 0, t.name or "", t.map or 0 } end
   end
   return out
-end, "비행 관리인에게 말을 걸면 갱신됩니다")
+end, A.N("비행 관리인에게 말을 걸면 갱신됩니다"))
 
 -- skills: name,rank,max,kind
 local SKILL_KIND = { ["Professions"] = "prof", ["전문 기술"] = "prof", ["Secondary Skills"] = "secondary", ["보조 기술"] = "secondary",
                      ["Weapon Skills"] = "weapon", ["무기 기술"] = "weapon" }
-cat("skills", "기술 숙련", 1, function()
+cat("skills", A.N("기술 숙련"), 1, function()
   local out, seen, any = {}, {}, false
   if A.G("GetProfessions") and A.G("GetProfessionInfo") then
     any = true
@@ -498,7 +499,7 @@ cat("skills", "기술 숙련", 1, function()
 end)
 
 -- spells: 알고 있는 기술 ID (최대 3000)
-cat("spells", "알고 있는 기술", 1, function()
+cat("spells", A.N("알고 있는 기술"), 1, function()
   local out, seen = {}, {}
   local function add(id) id = int(id); if id and id > 0 and not seen[id] and #out < 3000 then seen[id] = true; out[#out+1] = { id } end end
   if fexists("C_SpellBook.GetNumSpellBookSkillLines") and fexists("C_SpellBook.GetSpellBookItemInfo") then
@@ -536,7 +537,7 @@ cat("spells", "알고 있는 기술", 1, function()
 end)
 
 -- talents: "t,<트리 이름>,<미사용>" + "n,<nodeID>,<rank>" (최대 300)
-cat("talents", "특성", 1, function()
+cat("talents", A.N("특성"), 1, function()
   if not fexists("C_ClassTalents.GetActiveConfigID") or not fexists("C_Traits.GetConfigInfo") then return nil end
   local out = {}
   local specName = ""
@@ -587,7 +588,7 @@ cat("talents", "특성", 1, function()
 end)
 
 -- equipment: slot,itemID,enchant,gems(공백 구분) + "ilvl,<평균>"
-cat("equipment", "장비", 1, function()
+cat("equipment", A.N("장비"), 1, function()
   if not A.G("GetInventoryItemID") then return nil end
   local out = {}
   for slot = 1, 19 do
@@ -615,7 +616,7 @@ cat("equipment", "장비", 1, function()
 end)
 
 -- stats: name,value
-cat("stats", "능력치", 1, function()
+cat("stats", A.N("능력치"), 1, function()
   local out = {}
   local names = { "str", "agi", "sta", "int", "spi" }
   if A.G("UnitStat") then
@@ -772,7 +773,7 @@ local function repRestore(expanded)
   return firstErr
 end
 
-cat("reputation", "평판", 1, function()
+cat("reputation", A.N("평판"), 1, function()
   A.repBusy = true                 -- 펼침/접힘이 쏘는 UPDATE_FACTION 이 다시 수집을 부르지 않게
   local expanded = {}
   local ok, recs, total = pcall(repScan, expanded)
@@ -794,7 +795,7 @@ cat("reputation", "평판", 1, function()
 end)
 
 -- group: n,<인원> / raid,<0|1> / class,<직업 토큰> (이름 제외)
-cat("group", "파티", 1, function()
+cat("group", A.N("파티"), 1, function()
   if not A.G("GetNumGroupMembers") then return nil end
   local n = int(ret1(A.CallG("GetNumGroupMembers"))) or 0
   local raid = ret1(A.CallG("IsInRaid")) == true
@@ -808,7 +809,7 @@ cat("group", "파티", 1, function()
 end)
 
 -- buffs: spellID,kind(b|d) (전투 중에는 보내지 않음: 묶음 전송 자체가 비전투)
-cat("buffs", "버프", 1, function()
+cat("buffs", A.N("버프"), 1, function()
   if not fexists("C_UnitAuras.GetAuraDataByIndex") then return nil end
   local out = {}
   for _, f in ipairs({ { "HELPFUL", "b" }, { "HARMFUL", "d" } }) do
@@ -823,7 +824,7 @@ cat("buffs", "버프", 1, function()
 end)
 
 -- 2단계 (기본 켜짐)
-cat("bags", "가방", 2, function()
+cat("bags", A.N("가방"), 2, function()
   if not fexists("C_Container.GetContainerNumSlots") or not fexists("C_Container.GetContainerItemInfo") then return nil end
   local counts, order = {}, {}
   for bag = 0, 4 do
@@ -845,14 +846,14 @@ cat("bags", "가방", 2, function()
   return out
 end)
 
-cat("money", "소지금", 2, function()
+cat("money", A.N("소지금"), 2, function()
   if not A.G("GetMoney") then return nil end
   local v = int(ret1(A.CallG("GetMoney")))
   if not v then return nil end
   return { { v } }
 end)
 
-cat("currency", "화폐", 2, function()
+cat("currency", A.N("화폐"), 2, function()
   if not fexists("C_CurrencyInfo.GetCurrencyListSize") or not fexists("C_CurrencyInfo.GetCurrencyListInfo") then return nil end
   local n = int(ret1(A.CallP("C_CurrencyInfo.GetCurrencyListSize"))) or 0
   local out = {}
@@ -868,15 +869,15 @@ cat("currency", "화폐", 2, function()
   return out
 end)
 
-cat("recipes", "제작법", 2, function()
+cat("recipes", A.N("제작법"), 2, function()
   local r = A.CharDB().recipes
   if type(r) ~= "table" then return {} end
   local out = {}
   for i = 1, math.min(#r, 3000) do out[#out+1] = { r[i] } end
   return out
-end, "제작 창을 열면 갱신됩니다")
+end, A.N("제작 창을 열면 갱신됩니다"))
 
-cat("instances", "귀속 던전", 2, function()
+cat("instances", A.N("귀속 던전"), 2, function()
   if not A.G("GetNumSavedInstances") or not A.G("GetSavedInstanceInfo") then return nil end
   local n = int(ret1(A.CallG("GetNumSavedInstances"))) or 0
   local out = {}
@@ -888,7 +889,7 @@ cat("instances", "귀속 던전", 2, function()
   return out
 end)
 
-cat("mounts", "탈것", 2, function()
+cat("mounts", A.N("탈것"), 2, function()
   if not fexists("C_MountJournal.GetMountIDs") or not fexists("C_MountJournal.GetMountInfoByID") then return nil end
   local ok, ids = A.CallP("C_MountJournal.GetMountIDs")
   if not ok or type(ids) ~= "table" then return nil end
@@ -901,21 +902,21 @@ cat("mounts", "탈것", 2, function()
   return out
 end)
 
-cat("pets", "애완동물", 2, function()
+cat("pets", A.N("애완동물"), 2, function()
   if not fexists("C_PetJournal.GetNumPets") then return nil end
   local ok, total, owned = A.CallP("C_PetJournal.GetNumPets")
   if not ok then return nil end
   return { { int(total) or 0, int(owned) or 0 } }
 end)
 
-cat("achievements", "업적", 2, function()
+cat("achievements", A.N("업적"), 2, function()
   if not A.G("GetTotalAchievementPoints") then return nil end
   local v = int(ret1(A.CallG("GetTotalAchievementPoints")))
   if not v then return nil end
   return { { v } }
 end)
 
-cat("explored", "탐험", 2, function()
+cat("explored", A.N("탐험"), 2, function()
   if not fexists("C_MapExplorationInfo.GetExploredMapTextures") then return nil end
   local map = int(ret1(A.CallP("C_Map.GetBestMapForUnit", "player")))
   if not map then return nil end
@@ -924,7 +925,7 @@ cat("explored", "탐험", 2, function()
   return { { map, #list } }
 end)
 
-cat("bind", "귀환석 위치", 2, function()
+cat("bind", A.N("귀환석 위치"), 2, function()
   if not A.G("GetBindLocation") then return nil end
   local v = str(ret1(A.CallG("GetBindLocation")))
   if not v then return nil end
@@ -1318,9 +1319,9 @@ A.STATE_EVENTS = {
 
 -- 진단 (/wfa poi): 퀘스트 위치 API 반환값을 채팅창에 한 줄씩 (읽기 전용, 전투 중에도 안전, 개인 정보 없음)
 local function desc(ok, ...)
-  if not ok then return "오류" end
+  if not ok then return A.L("오류") end
   local n = select("#", ...)
-  if n == 0 then return "(반환 없음)" end
+  if n == 0 then return A.L("(반환 없음)") end
   local parts = {}
   for i = 1, n do
     local v = select(i, ...)
@@ -1336,14 +1337,14 @@ end
 -- 순회 요약 (한 줄씩): 찾은 퀘스트 N/로그 M, 순회한 지도 수, 소요 ms, 지도별 건수 상위 5
 function A.PoiSummary(say)
   local st = A.poiStats
-  if not st then say("순회: 아직 없음 (/wfa poi all 로 전체 순회)"); return end
-  say(string.format("순회(%s): 찾은 퀘스트 %d/로그 %d, 지도 %d개, %dms", st.full and "전체" or "현재 지도", st.found, st.log, st.maps, math.floor(st.ms + 0.5)))
+  if not st then say(A.L("순회: 아직 없음 (/wfa poi all 로 전체 순회)")); return end
+  say(A.L("순회(%s): 찾은 퀘스트 %d/로그 %d, 지도 %d개, %dms", st.full and A.L("전체") or A.L("현재 지도"), st.found, st.log, st.maps, math.floor(st.ms + 0.5)))
   local list = {}
   for map, n in pairs(st.perMap or {}) do list[#list+1] = { map, n } end
   table.sort(list, function(a, b) if a[2] ~= b[2] then return a[2] > b[2] end return a[1] < b[1] end)
   local parts = {}
   for i = 1, math.min(5, #list) do parts[#parts+1] = list[i][1] .. ":" .. list[i][2] end
-  say("지도별 핀 상위: " .. ((#parts > 0) and table.concat(parts, ", ") or "없음"))
+  say(A.L("지도별 핀 상위: %s", (#parts > 0) and table.concat(parts, ", ") or A.L("없음")))
 end
 
 function A.PoiDiagnose(all)
@@ -1363,29 +1364,29 @@ function A.PoiDiagnose(all)
     A.stateIfChanged = A.stateIfChanged or {}
     A.stateIfChanged.quest_pois = true
     A.StateEnqueue({ { name = "quest_pois" } }, A.STATE_BATCH)
-    say("poi: 전체 지도 순회를 시작합니다")
+    say(A.L("poi: 전체 지도 순회를 시작합니다"))
     return out
   end
   local okm, cur = A.CallP("C_Map.GetBestMapForUnit", "player")
   cur = okm and int(cur) or nil
-  say("poi 진단: 현재 지도 " .. desc(okm, cur) .. ", 상위 " .. table.concat(cur and A.MapChain(cur) or {}, ">"))
+  say(A.L("poi 진단: 현재 지도 %s, 상위 %s", desc(okm, cur), table.concat(cur and A.MapChain(cur) or {}, ">")))
   if fexists("C_QuestLog.GetQuestsOnMap") and cur then
     local ok, list = A.CallP("C_QuestLog.GetQuestsOnMap", cur)
     local n = (ok and type(list) == "table") and #list or 0
     local first = (n > 0 and type(list[1]) == "table") and list[1] or nil
-    say("GetQuestsOnMap(" .. cur .. "): " .. n .. "건" .. (first and (", 첫 항목 " .. desc(true, A.Field(first, "questID"), A.Field(first, "x"), A.Field(first, "y"))) or ""))
+    say(A.L("GetQuestsOnMap(%s): %s건", cur, n) .. (first and A.L(", 첫 항목 %s", desc(true, A.Field(first, "questID"), A.Field(first, "x"), A.Field(first, "y"))) or ""))
   else
-    say("GetQuestsOnMap: 없음")
+    say("GetQuestsOnMap: " .. A.L("없음"))
   end
-  say("GetSuperTrackedQuestID: " .. (fexists("C_SuperTrack.GetSuperTrackedQuestID") and desc(A.CallP("C_SuperTrack.GetSuperTrackedQuestID")) or "없음"))
+  say("GetSuperTrackedQuestID: " .. (fexists("C_SuperTrack.GetSuperTrackedQuestID") and desc(A.CallP("C_SuperTrack.GetSuperTrackedQuestID")) or A.L("없음")))
   local ids = logQuestIds() or {}
-  say("로그 퀘스트 " .. #ids .. "개 (최대 5개 표시)")
+  say(A.L("로그 퀘스트 %d개 (최대 5개 표시)", #ids))
   for k = 1, math.min(5, #ids) do
     local id = ids[k]
     local title = str(ret1(A.CallP("C_QuestLog.GetTitleForQuestID", id))) or ""
-    local wp = fexists("C_QuestLog.GetNextWaypoint") and desc(A.CallP("C_QuestLog.GetNextWaypoint", id)) or "없음"
-    local wpm = (fexists("C_QuestLog.GetNextWaypointForMap") and cur) and desc(A.CallP("C_QuestLog.GetNextWaypointForMap", id, cur)) or "없음"
-    local wpt = fexists("C_QuestLog.GetNextWaypointText") and desc(A.CallP("C_QuestLog.GetNextWaypointText", id)) or "없음"
+    local wp = fexists("C_QuestLog.GetNextWaypoint") and desc(A.CallP("C_QuestLog.GetNextWaypoint", id)) or A.L("없음")
+    local wpm = (fexists("C_QuestLog.GetNextWaypointForMap") and cur) and desc(A.CallP("C_QuestLog.GetNextWaypointForMap", id, cur)) or A.L("없음")
+    local wpt = fexists("C_QuestLog.GetNextWaypointText") and desc(A.CallP("C_QuestLog.GetNextWaypointText", id)) or A.L("없음")
     say(id .. " " .. title .. " | wp: " .. wp .. " | wpm: " .. wpm .. " | text: " .. wpt)
   end
   A.PoiSummary(say)
