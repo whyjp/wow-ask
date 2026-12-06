@@ -394,6 +394,11 @@ K5 가 넘겨받은 항목의 처리는 3.3.6 이다.
 | `uv tool install --reinstall … wow-ask` | 0.0.2 로 올라가고 고정이 풀린다 |
 | 버전을 바꿔도 데이터가 같으면 | `wask install` 이 "이미 있습니다"(같은 데이터 버전 폴더) |
 
+**한계 `[관찰]`.**
+
+- C: 에 있는 저장소에서 `WASK_TEST_TMP`·`UV_CACHE_DIR` 없이 `WheelContentsTest`·`SdistTest` 를 돌리면 sdist(약 14MB), wheel(약 14MB), uv 빌드 임시물이 시스템 임시 폴더(C:)에 생긴다(85MB 해제는 없다). 표준 전체 시험 명령은 두 변수를 D: 로 준다(`tools/wowf_ask/README.md`).
+- 서비스는 시작할 때 wheel 에 실린 게임 API 사전의 sha256 을 검사하지 않고 `catalog_path.is_file()` 만 본다. 사전이 손상됐으면 `wask doctor` 만 실패로 알린다.
+
 ### 3.4 `pyproject.toml` 목표 형태 (스케치)
 
 ```toml
