@@ -55,3 +55,6 @@ desktop.ini
 
 # 개인 에이전트 설정(공유 설정은 커밋 가능)
 .claude/settings.local.json
+
+# PyPI 배포 토큰 (절대 커밋 금지)
+.pypi/
