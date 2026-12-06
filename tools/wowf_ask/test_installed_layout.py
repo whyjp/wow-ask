@@ -1,4 +1,4 @@
-"""설치 환경 배치(wask_paths.Paths.installed)와 개발 배치의 실제 서비스 실행 시험(docs/36c 5.4, P2).
+"""설치 환경 배치(wask_paths.Paths.installed)와 개발 배치의 실제 서비스 실행 시험(docs/36c 5.7, P2).
 
 `service.py --fake` 를 별도 프로세스로 돌린다(모델 호출 없음, 대시보드는 임시 포트).
 - 설치 환경 배치: 코드와 읽기 자원을 임시 "패키지 사본"에 복사하고 파일을 읽기 전용으로 만든 뒤 그 사본의 service.py 를 돈다.
@@ -299,6 +299,16 @@ class LocalMcpConfigTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             ins = sv.local_mcp_config(wp.Paths.installed(Path(d) / "pkg", Path(d) / "u"), db)
             self.assertEqual(ins["args"][-2:], ["--wowf-io-cache", str(Path(d) / "u" / "cache" / "wowf_io")])
+
+    def test_dev_layout_with_other_repo_or_data_dir_passes_cache_option(self):
+        """개발 배치도 쓰기 위치가 기본과 다르면(--repo 가 이 체크아웃과 다르거나 --data-dir 를 주면) 캐시 인자를 붙인다."""
+        db = Path("X") / "local.sqlite"
+        with tempfile.TemporaryDirectory() as d:
+            other = sv.local_mcp_config(wp.Paths.dev(Path(d) / "repo"), db)
+            self.assertEqual(other["args"][-2:], ["--wowf-io-cache", str(Path(d) / "repo" / "data" / "cache" / "wowf_io")])
+            moved = sv.local_mcp_config(wp.Paths.dev(None, Path(d) / "u"), db)
+            self.assertEqual(moved["args"][-2:], ["--wowf-io-cache", str(Path(d) / "u" / "cache" / "wowf_io")])
+        self.assertEqual(wp.Paths.dev().wowf_io_args(), [])
 
     def test_wiki_and_rpc_follow_paths(self):
         with tempfile.TemporaryDirectory() as d:

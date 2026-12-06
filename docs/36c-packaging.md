@@ -206,7 +206,7 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 | 설정, 감사 로그, 창 저장소, 창 크기·위치, 로그, vault | 아직 없음 | 없음 | P4·P5 가 만든다(`ask\settings.json`, `audit.jsonl`, `webview\`, `window.json`, `logs\`, `vault\`) |
 
 - 샌드박스는 하네스(`claude_runner.py`)가 `RunRequest.workdir` 에 `sandbox_dir()` 를 담아 실행기에 준다. 실행기(`executors/`)는 경로 계층을 import 하지 않는다(P1 경계). 실행기의 마지막 기본값(`workdir` 없이 부를 때)은 개발 위치와 같은 값이다.
-- `local_mcp` 자식은 설치 환경 배치에서만 `--wowf-io-cache <폴더>` 를 받는다(개발 배치의 인자에는 없다). 환경 변수가 MCP 자식에게 닿는다고 가정하지 않고 인자로 준다.
+- `local_mcp` 자식은 캐시 위치가 개발 기본(이 체크아웃의 `data/cache/wowf_io`)과 다를 때 `--wowf-io-cache <폴더>` 를 받는다. 설치 환경 배치에서는 항상 붙고, 개발 배치에서는 `--repo` 가 이 체크아웃과 다르거나 `--data-dir` 를 줬을 때 붙는다(`Paths.wowf_io_args`). 환경 변수가 MCP 자식에게 닿는다고 가정하지 않고 인자로 준다.
 - 질문 원문이 든 `queries.jsonl`, 프로필, 스레드 메모리는 쓰기 폴더에만 있다.
 
 ### 5.3 중복된 기본 경로(게임 폴더)
@@ -230,10 +230,15 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 | 의존 `[관찰]` | 영향 | P3 에서 할 일 |
 |---|---|---|
 | `localdb.quest_alts` 가 `tools/wowf_db/quest_alts.py` 를 파일 경로로 읽는다. 읽지 못하면 `OSError` 를 삼켜 빈 목록이 된다 | 설치 환경(3.2 가 `tools/wowf_db` 를 wheel 에서 뺀다)에서는 택일 퀘스트(`alt`)가 조용히 비어 나온다 | `quest_alts.py` 를 wheel 에 넣거나 그 결과를 DB 에 싣는 쪽을 정한다. 경로는 `wask_paths.wowf_db_dir()` 한 곳이다 |
-| `service.make_rpc` 가 `import api_catalog` 에 실패하면 사전 검사(`check`)를 끈 채로 만든다(`rpc_bridge` 는 `check` 가 `None` 이면 검사하지 않는다). `api_catalog.py` 와 `api_deny_ident.json` 은 3.2 에서 wheel 제외다 | 허용 API 사전 검사가 조용히 꺼질 수 있다. 꺼졌을 때 게임 호출이 어디까지 나가는지는 `[미검증]` | `api_catalog.is_allowed` 를 wheel 에 넣거나, 못 불러오면 게임 호출을 끈다 |
+| `game_mcp.py` 가 맨 위에서 `import api_catalog as ac` 한다. 3.2 는 `api_catalog.py` 를 wheel 에서 뺀다 | 설치 환경에서 `game_mcp` 자식이 시작하지 못해 **게임 호출이 통째로 꺼진다**(검사 없이 나가지 않는다). 요청 파일(`c<번호>.req.json`)을 쓰는 것은 `game_mcp` 뿐이고(평가 도구 `eval_quest_location.py` 는 wheel 에 들어가지 않는다) 쓰기 전에 `ac.is_allowed` 를 스스로 부른다(`GameServer._prepare`). `service.make_rpc` 는 `import api_catalog` 에 실패하면 `check=None` 으로 브리지를 만들지만(`rpc_bridge` 는 `check` 가 `None` 이면 검사를 건너뛴다) 그 앞에서 요청이 만들어지지 않는다. 자식이 시작하지 못할 때 `claude` CLI 가 MCP 도구 없이 답을 이어 가는지는 `[미검증]` | `api_catalog.py` 를 wheel 에 넣는다(런타임 모듈로 분류) |
+| `api_catalog._load_ident_deny` 가 같은 폴더의 `api_deny_ident.json` 을 읽고, 없으면 오류 없이 빈 집합이 된다. 3.2 의 제외 목록은 이 파일을 적지 않았다 | `api_catalog.py` 만 싣고 이 파일을 빼면 식별 필드 거부 목록이 조용히 비어 있다 | `api_deny_ident.json` 을 `api_catalog.py` 와 같이 wheel 에 넣는다 |
+| `service.query_report` 와 `dashboard_server` 의 `format=md` 경로가 호출할 때 `import report` 한다. 3.2 는 `report.py` 를 wheel 에서 뺀다 | 설치 환경에서 대시보드의 질의 리포트(`/api/query/<ID>/report`)가 import 실패로 오류가 난다. 서비스 시작과 질의 처리는 막히지 않는다 | `report.py` 를 wheel 에 넣는다(`report.py` 는 `qhistory`, `wask_paths` 만 쓴다) |
+| `gen_rpc_deny.py` 는 런타임 모듈이 import 하지 않는다(`service.py` 의 설명 표에 이름만 있다) | 3.2 의 제외가 맞다. 이 도구가 만드는 `api_deny_ident.json` 은 위의 런타임 입력이다 | 없음 |
 | `npc_names.py` 가 `tools/wowf_db/client_wdb.py` 를 읽는다 | import 때 읽으면 설치 환경에서 서비스 import 가 실패한다 | **처음 쓸 때 읽는다**(`_LazyModule`. 수집은 개발 전용이라 설치 환경에서는 쓰지 않는다) |
 | `local_mcp` 가 wowf.io 조회 캐시를 저장소 아래에 쓴다(5.2 표에 없던 항목) | 설치 환경에서 패키지 폴더에 쓰려 한다 | **`--wowf-io-cache` 인자로 쓰기 폴더를 받는다** |
 | 서비스가 실행 중에 `local.sqlite` 에 쓰는가 | 4절의 `[미검증]` | **쓰지 않는다**: 런타임 코드의 `sqlite3.connect` 는 모두 `mode=ro` URI 다(`service.chain_counts`, `localdb`, `local_mcp`, `prefetch`, `grounding`, `collect`, `npc_names`, `iconstore`). 수집 사이드카는 DB 가 아니라 별도 JSON 이다 |
+
+3.2 의 제외 목록(`api_catalog.py`, `report.py`, `gen_rpc_deny.py`)은 위 세 줄에서 보듯 코드 의존과 맞지 않는다. P3 가 wheel 구성을 만들 때 이 목록을 코드 의존에 맞춰 다시 정한다. `InstalledRunTest` 는 `tools/wowf_ask` 를 통째로 복사하는 시험이라 `api_catalog.py`, `report.py`, `gen_rpc_deny.py` 도 패키지 사본에 들어간다. 3.2 의 wheel 구성을 재현하지 않으므로 이 의존들은 그 시험에 걸리지 않는다 `[관찰]`. wheel 구성을 만드는 P3 가 구성 시험을 더한다.
 
 ### 5.6 P2 의 결정과 설계 판단
 
