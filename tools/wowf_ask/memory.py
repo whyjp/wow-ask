@@ -14,7 +14,7 @@ import threading
 import time
 from pathlib import Path
 
-from qhistory import THREAD_CODE  # noqa: E402  대화 식별자 = 질의 ID 의 스레드 코드(계약 28절)
+from wask.qhistory import THREAD_CODE  # noqa: E402  대화 식별자 = 질의 ID 의 스레드 코드(계약 28절)
 
 TID_RE = re.compile(r"^(?:" + THREAD_CODE + r"|default)\Z")
 DEFAULT_TID = "default"

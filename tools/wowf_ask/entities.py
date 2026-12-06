@@ -7,14 +7,13 @@ from __future__ import annotations
 import json
 import re
 
+from wask.lines_clean import dedupe_refs, is_empty_item
+from wask.prompts import GAME_NAME
+
 try:
-    from lines_clean import dedupe_refs, is_empty_item
     from answer_clean import _num, clamp_lines, clean_name, clean_text
-    from prompts import GAME_NAME
 except ImportError:  # pragma: no cover
-    from .lines_clean import dedupe_refs, is_empty_item
     from .answer_clean import _num, clamp_lines, clean_name, clean_text
-    from .prompts import GAME_NAME
 
 REFS_LIMIT = 16   # 애드온 A.REF_MAX(dev/WowfAsk/Chat/Refs.lua)와 같다
 try:  # wowlocal 결과 수집기·refs 상한 처리(autolink.py). 없으면 수집하지 않는다

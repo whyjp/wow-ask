@@ -23,16 +23,14 @@ import threading
 from pathlib import Path
 
 import wask.wask_paths as wask_paths
+from wask.lines_clean import dedupe_refs, is_empty_item, normalize_indent
+import wask.persona as persona_mod
 
 try:   # 같은 폴더의 모듈(서비스, 시험, 모듈 실행 모두에서 가져올 수 있게)
-    from lines_clean import dedupe_refs, is_empty_item, normalize_indent
     import categories
-    import persona as persona_mod
     import thread_policy
 except ImportError:  # pragma: no cover
-    from .lines_clean import dedupe_refs, is_empty_item, normalize_indent
     from . import categories
-    from . import persona as persona_mod
     from . import thread_policy
 
 try:   # 실행기 어댑터(Claude CLI)와 정규 이벤트 → 화면 이벤트 파생
@@ -235,100 +233,52 @@ WOWDB_URL = os.environ.get("WOWF_WOWDB_MCP", "https://azeroth.wiki/api/mcp")
 WOWDB_PROXY = os.environ.get("WOWF_WOWDB_PROXY", "1") != "0"
 WOWDB_PROXY_SCRIPT = wask_paths.mcp_script("wowdb_proxy_mcp")
 # 프롬프트 상수와 조립 함수는 prompts.py 로 옮겼고 여기서 다시 내보낸다(기존 import 경로 유지)
-try:
-    from prompts import (  # noqa: F401
-        MCP_NAME,
-        MCP_TOOLS,
-        STATE_NAME,
-        STATE_TOOLS,
-        LOCAL_NAME,
-        LOCAL_TOOLS,
-        _local_has,
-        OPTIONAL_LOCAL_TOOLS,
-        NET_LOCAL_TOOLS,
-        HAS_LOCAL_PLACE,
-        PLACE_TOOL,
-        LOCAL_PROMPT,
-        HAS_LOCAL_CHAIN,
-        CHAIN_PROMPT,
-        WIKI_NAME,
-        WIKI_TOOLS,
-        WIKI_PROMPT,
-        FAST_WIKI_PROMPT,
-        GAME_NAME,
-        GAME_TOOLS,
-        GAME_PROMPT,
-        EVIDENCE_PROMPT,
-        TONE_PROMPT,
-        PERSONA_PROMPT,
-        PREFETCH_PROMPT,
-        MEMORY_PROMPT,
-        CONF_DESC,
-        DEEP_POLICY_PROMPT,
-        STATE_PROMPT,
-        SYSTEM_PROMPT,
-        FAST_STATE_TOOLS,
-        FAST_PROMPT,
-        FAST_STATE_PROMPT,
-        FAST_SCHEMA,
-        SCHEMA,
-        FAST_LOCAL_PROMPT,
-        fast_system_prompt,
-        WOWDB_DOWN_PROMPT,
-        SALVAGE_SCHEMA,
-        SALVAGE_PROMPT,
-        salvage_system_prompt,
-        LOCAL_ONLY_PROMPT,
-        deep_system_prompt,
-        VERIFY_SCHEMA,
-        VERIFY_PROMPT)
-except ImportError:  # pragma: no cover
-    from .prompts import (  # noqa: F401
-        MCP_NAME,
-        MCP_TOOLS,
-        STATE_NAME,
-        STATE_TOOLS,
-        LOCAL_NAME,
-        LOCAL_TOOLS,
-        _local_has,
-        OPTIONAL_LOCAL_TOOLS,
-        NET_LOCAL_TOOLS,
-        HAS_LOCAL_PLACE,
-        PLACE_TOOL,
-        LOCAL_PROMPT,
-        HAS_LOCAL_CHAIN,
-        CHAIN_PROMPT,
-        WIKI_NAME,
-        WIKI_TOOLS,
-        WIKI_PROMPT,
-        FAST_WIKI_PROMPT,
-        GAME_NAME,
-        GAME_TOOLS,
-        GAME_PROMPT,
-        EVIDENCE_PROMPT,
-        TONE_PROMPT,
-        PERSONA_PROMPT,
-        PREFETCH_PROMPT,
-        MEMORY_PROMPT,
-        CONF_DESC,
-        DEEP_POLICY_PROMPT,
-        STATE_PROMPT,
-        SYSTEM_PROMPT,
-        FAST_STATE_TOOLS,
-        FAST_PROMPT,
-        FAST_STATE_PROMPT,
-        FAST_SCHEMA,
-        SCHEMA,
-        FAST_LOCAL_PROMPT,
-        fast_system_prompt,
-        WOWDB_DOWN_PROMPT,
-        SALVAGE_SCHEMA,
-        SALVAGE_PROMPT,
-        salvage_system_prompt,
-        LOCAL_ONLY_PROMPT,
-        deep_system_prompt,
-        VERIFY_SCHEMA,
-        VERIFY_PROMPT)
+from wask.prompts import (  # noqa: F401
+    MCP_NAME,
+    MCP_TOOLS,
+    STATE_NAME,
+    STATE_TOOLS,
+    LOCAL_NAME,
+    LOCAL_TOOLS,
+    _local_has,
+    OPTIONAL_LOCAL_TOOLS,
+    NET_LOCAL_TOOLS,
+    HAS_LOCAL_PLACE,
+    PLACE_TOOL,
+    LOCAL_PROMPT,
+    HAS_LOCAL_CHAIN,
+    CHAIN_PROMPT,
+    WIKI_NAME,
+    WIKI_TOOLS,
+    WIKI_PROMPT,
+    FAST_WIKI_PROMPT,
+    GAME_NAME,
+    GAME_TOOLS,
+    GAME_PROMPT,
+    EVIDENCE_PROMPT,
+    TONE_PROMPT,
+    PERSONA_PROMPT,
+    PREFETCH_PROMPT,
+    MEMORY_PROMPT,
+    CONF_DESC,
+    DEEP_POLICY_PROMPT,
+    STATE_PROMPT,
+    SYSTEM_PROMPT,
+    FAST_STATE_TOOLS,
+    FAST_PROMPT,
+    FAST_STATE_PROMPT,
+    FAST_SCHEMA,
+    SCHEMA,
+    FAST_LOCAL_PROMPT,
+    fast_system_prompt,
+    WOWDB_DOWN_PROMPT,
+    SALVAGE_SCHEMA,
+    SALVAGE_PROMPT,
+    salvage_system_prompt,
+    LOCAL_ONLY_PROMPT,
+    deep_system_prompt,
+    VERIFY_SCHEMA,
+    VERIFY_PROMPT)
 INTENTS = ("hunt", "growth", "ask")
 MAX_TEXT_CHARS = 200
 MAX_HISTORY_TURNS = 4

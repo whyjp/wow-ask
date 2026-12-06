@@ -31,17 +31,17 @@ if str(HERE) not in sys.path:
 import wask.wask_paths as wask_paths  # noqa: E402  (경로 계층: 읽기 자원과 쓰기 데이터의 위치는 여기서만 계산한다, docs/36c 5절)
 import claude_runner  # noqa: E402  (완성본, 수정 금지)
 from slots import WINDOW, SlotStore, N_SLOTS  # noqa: E402
-import circuit  # noqa: E402
+import wask.circuit as circuit  # noqa: E402
 import rpc_bridge  # noqa: E402
 import autolink  # noqa: E402
-import term_yeonque  # noqa: E402  (용어 '연퀘' 결정적 후처리, docs/14 40절)
-import attribution  # noqa: E402  (출처 하단 표시: 도구 결과에 Leatrix 값이 있을 때만)
+import wask.term_yeonque as term_yeonque  # noqa: E402  (용어 '연퀘' 결정적 후처리, docs/14 40절)
+import wask.attribution as attribution  # noqa: E402  (출처 하단 표시: 도구 결과에 Leatrix 값이 있을 때만)
 import memory  # noqa: E402  (계약 26 L1 스레드 메모리)
 import retention as retention_mod  # noqa: E402  (계약 26.4 보관 정리)
 import collect as collect_mod  # noqa: E402  (계약 27 퀘스트 제목 수집)
 import npc_names as npcn_mod  # noqa: E402  (계약 43 NPC 한국어 이름 수집, 로컬 개발 스위치일 때만)
-import qhistory  # noqa: E402  (질의 ID: 영구 기록, 로그 링, ID 해석)
-import persona as persona_mod  # noqa: E402  (페르소나 검수·저장, docs/11 38절)
+import wask.qhistory as qhistory  # noqa: E402  (질의 ID: 영구 기록, 로그 링, ID 해석)
+import wask.persona as persona_mod  # noqa: E402  (페르소나 검수·저장, docs/11 38절)
 from executors.claude_cli import ClaudeCliExecutor  # noqa: E402  (답 캐시 서명의 경로 id)
 
 try:  # 진행 단계·확인된 사실 (계약 22, Q 소유 progress.py). 없으면 같은 시그니처의 최소 스텁
@@ -303,9 +303,9 @@ CACHE_SCHEMA = 2
 EPOCH_FILES = (
     # 프롬프트와 질의 해석
     "claude_runner.py",         # 사용자 프롬프트 조립, 질의 검증, 참조 확정(finalize_refs), 파사드
-    "prompts.py",               # 시스템 프롬프트·스키마 상수
+    "wask/prompts.py",               # 시스템 프롬프트·스키마 상수
     "categories.py",            # 범주 하네스 문구와 범주 판정
-    "persona.py",               # 페르소나 블록 문구와 검수(통과한 값만 프롬프트에 들어간다)
+    "wask/persona.py",               # 페르소나 블록 문구와 검수(통과한 값만 프롬프트에 들어간다)
     "prefetch.py",              # 사전 조회: 결과가 프롬프트에 들어간다
     "grounding.py",             # 사전 조회 계획(prefetch.plan)이 쓰는 이름 사전·일치 규칙
     # 실행기와 결과 조립
@@ -314,7 +314,7 @@ EPOCH_FILES = (
     "harness_events.py",        # 도구 결과 이벤트의 이름 변환: 출처 표시와 참조 수집이 읽는다
     "answer_clean.py",          # 답 정리
     "entities.py",              # 참조 수집과 확정
-    "lines_clean.py",           # 줄 정리, 참조 중복 제거
+    "wask/lines_clean.py",           # 줄 정리, 참조 중복 제거
     "progress.py",              # 확인된 사실의 참조(facts_from_tool_result → DeepProgress.factrefs): 줄 먼저 쓰기(_on_lines)가
                                 # 엔티티로 넣어 finalize_refs 뒤 refs 에 남고, deep 실패 시 그 답이 최종으로 캐시된다
     # 도구(MCP 서버와 그 계산 모듈): 도구 정의와 결과 문장이 답을 바꾼다
@@ -328,8 +328,8 @@ EPOCH_FILES = (
     "wowdb.py",                 # 이름 토큰 해석(_finalize 의 resolver)
     "localdb.py",               # 로컬 DB 조회: _apply_local(빈 칸 채움), _keep_quest_ids, _link_sources 의 입력
     "autolink.py",              # 자동 링크(저장 때는 도구 결과에서 모은 이름을 쓴다. 꺼낼 때 다시 돌리는 것과 입력이 다르다)
-    "term_yeonque.py",          # 용어 '연퀘' 후처리
-    "attribution.py",           # 출처 표시
+    "wask/term_yeonque.py",          # 용어 '연퀘' 후처리
+    "wask/attribution.py",           # 출처 표시
 )
 
 # service.py 안에서 저장 전 답을 바꾸는 이름(함수, 클래스 메서드 `클래스.메서드`, 모듈 상수). 이 원문만 epoch 에 들어간다.
@@ -357,13 +357,13 @@ EPOCH_EXCLUDED = {
     "api_catalog.py": "게임 API 목록. 게임 호출을 쓴 답은 캐시하지 않는다",
     "rpc_bridge.py": "게임 호출 통로. 게임 호출을 쓴 답은 캐시하지 않는다",
     "gen_rpc_deny.py": "게임 API 거부 목록 생성 도구(개발용)",
-    "circuit.py": "wowdb 차단 상태 판정(시간·실패 수)",
+    "wask/circuit.py": "wowdb 차단 상태 판정(시간·실패 수)",
     "wask/__init__.py": "패키지 표시와 버전 문자열(다른 우리 모듈을 import 하지 않는다)",
     "wask/__main__.py": "`python -m wask` 진입점(답 경로가 import 하지 않는다)",
     "wask/cli.py": "`wask` 명령 진입점(지금은 --version 만. 답 경로가 import 하지 않는다)",
     "wask/wask_paths.py": "경로 계산(Paths). 어느 파일을 읽고 쓰는지만 정하고 답의 내용을 만들지 않는다",
     "slots.py": "슬롯 파일 쓰기",
-    "qhistory.py": "질의 기록",
+    "wask/qhistory.py": "질의 기록",
     "retention.py": "보관 기간 정리",
     "collect.py": "퀘스트 제목 수집",
     "npc_names.py": "NPC 이름 수집(개발 전용)",

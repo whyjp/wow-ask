@@ -140,9 +140,9 @@ REACHABLE_NOT_MATERIAL = {"executors/__init__.py", "executors/base.py", "watchdo
                           "api_catalog.py", "wask/__init__.py", "wask/wask_paths.py"}
 # 반드시 재료인 모듈: docs/36a 8절이 이름으로 든 것, 그리고 service.py 의 저장 전 경로가 쓰는 모듈(폐포 시험은 service.py 에서
 # 출발하지 않으므로 여기서 고정한다): progress(확인된 사실의 참조 → _on_lines 엔티티), localdb, wowdb, attribution
-CORE_MATERIAL = {"claude_runner.py", "prompts.py", "categories.py", "local_mcp.py", "wiki_mcp.py",
-                 "executors/claude_cli.py", "answer_clean.py", "entities.py", "term_yeonque.py", "autolink.py",
-                 "progress.py", "localdb.py", "wowdb.py", "attribution.py"}
+CORE_MATERIAL = {"claude_runner.py", "wask/prompts.py", "categories.py", "local_mcp.py", "wiki_mcp.py",
+                 "executors/claude_cli.py", "answer_clean.py", "entities.py", "wask/term_yeonque.py", "autolink.py",
+                 "progress.py", "localdb.py", "wowdb.py", "wask/attribution.py"}
 
 
 # EPOCH_SERVICE_NAMES 의 함수가 참조하지만 저장되는 답을 바꾸지 않는 service.py 이름과 이유

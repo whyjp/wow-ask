@@ -17,7 +17,7 @@ sys.path.insert(0, str(HERE))
 
 import claude_runner as cr  # noqa: E402
 import service as sv  # noqa: E402
-import term_yeonque as ty  # noqa: E402
+import wask.term_yeonque as ty  # noqa: E402
 from test_service import BASE_Q, SID, QC, Env, read_slot  # noqa: E402
 
 ASK = {**BASE_Q, "intent": "ask"}
@@ -412,7 +412,7 @@ class WiringTest(unittest.TestCase):
 
     def test_call_sites_exist(self):
         s = self.SRC
-        self.assertIn("import term_yeonque", s)
+        self.assertIn("import wask.term_yeonque as term_yeonque", s)
         self.assertEqual(s.count("self._term_yeonque("), 3)            # _finalize 1곳, _finish 의 res 와 answers
         self.assertIn("term_yeonque.normalize_res(res, question)", s)
 

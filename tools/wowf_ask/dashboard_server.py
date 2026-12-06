@@ -280,7 +280,7 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---------- 질의 리포트 ----------
     def _report(self, key: str, q: dict):
-        import qhistory
+        import wask.qhistory as qhistory
         if not qhistory.valid_id(key):
             return self._error(400, "bad id")
         fn = getattr(self.server.svc, "query_report", None)

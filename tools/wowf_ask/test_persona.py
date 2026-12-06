@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import persona as P  # noqa: E402
+import wask.persona as P  # noqa: E402
 import persona_cases as C  # noqa: E402
 
 # (호칭, 말투) 정상 조합. 지시문처럼 보이기 쉬운 가까운 문장(near-miss)을 일부러 많이 넣었다

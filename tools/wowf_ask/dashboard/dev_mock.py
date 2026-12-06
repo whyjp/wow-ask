@@ -25,7 +25,7 @@ from urllib.parse import parse_qs, urlparse
 
 import sys  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import persona as persona_mod  # noqa: E402  (페르소나 설정 화면 개발용 메모리 저장소)
+import wask.persona as persona_mod  # noqa: E402  (페르소나 설정 화면 개발용 메모리 저장소)
 
 PERSONA_STORE = persona_mod.PersonaStore(None)
 
