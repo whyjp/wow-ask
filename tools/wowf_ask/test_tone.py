@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import categories as K  # noqa: E402
+import wask.categories as K  # noqa: E402
 import claude_runner as cr  # noqa: E402
 
 Q = {"intent": "ask", "race": "Human", "faction": "Alliance", "class": "MAGE", "level": 27, "locale": "koKR",

@@ -45,7 +45,7 @@ def stable_prefix(cr) -> str:
 
 
 def measure(st: dict) -> dict:
-    import categories as K
+    import wask.categories as K
     import claude_runner as cr
     import eval_state as S
     pre = stable_prefix(cr)

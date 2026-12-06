@@ -26,12 +26,39 @@ import wask.wask_paths as wask_paths
 from wask.lines_clean import dedupe_refs, is_empty_item, normalize_indent
 import wask.persona as persona_mod
 
-try:   # 같은 폴더의 모듈(서비스, 시험, 모듈 실행 모두에서 가져올 수 있게)
-    import categories
-    import thread_policy
-except ImportError:  # pragma: no cover
-    from . import categories
-    from . import thread_policy
+import wask.categories as categories
+import wask.thread_policy as thread_policy
+
+import wask.harness_events as _harness_events
+from wask.answer_clean import (  # noqa: F401
+    MAX_LINES,
+    MAX_BYTES,
+    MAX_LINE_CHARS,
+    FAST_MAX_LINES,
+    _CTRL_ALL,
+    _NAME_OK,
+    clean_text,
+    clean_name,
+    _num,
+    _CTRL,
+    sanitize,
+    _EN_GLOSS,
+    strip_en_gloss,
+    _as_list,
+    flat_text,
+    _cut_safe,
+    clamp_lines_n,
+    clamp_lines,
+    clean_report,
+    _table,
+    _URL_RE,
+    clean_sources,
+    parse_final,
+    accept_rejected,
+    PartialFields,
+    demote_conf,
+    lacks_evidence)
+from wask.harness_events import short as _short  # noqa: F401
 
 try:   # 실행기 어댑터(Claude CLI)와 정규 이벤트 → 화면 이벤트 파생
     from executors import claude_cli as _claude_cli
@@ -65,36 +92,7 @@ try:   # 실행기 어댑터(Claude CLI)와 정규 이벤트 → 화면 이벤�
         _REJECT_PATH,
         _kind_of,
         reject_kind)
-    import harness_events as _harness_events
     from harness_run import RunCollector, StallWatch
-    from answer_clean import (  # noqa: F401
-        MAX_LINES,
-        MAX_BYTES,
-        MAX_LINE_CHARS,
-        FAST_MAX_LINES,
-        _CTRL_ALL,
-        _NAME_OK,
-        clean_text,
-        clean_name,
-        _num,
-        _CTRL,
-        sanitize,
-        _EN_GLOSS,
-        strip_en_gloss,
-        _as_list,
-        flat_text,
-        _cut_safe,
-        clamp_lines_n,
-        clamp_lines,
-        clean_report,
-        _table,
-        _URL_RE,
-        clean_sources,
-        parse_final,
-        accept_rejected,
-        PartialFields,
-        demote_conf,
-        lacks_evidence)
     from entities import (  # noqa: F401
         _B_CLOSE,
         _B_OPEN,
@@ -127,7 +125,6 @@ try:   # 실행기 어댑터(Claude CLI)와 정규 이벤트 → 화면 이벤�
         _DROP_RULES,
         _tidy_drops,
         finalize_refs)
-    from harness_events import short as _short  # noqa: F401
 except ImportError:  # pragma: no cover
     from .executors import claude_cli as _claude_cli
     from .executors.base import CancelToken, McpServer, RunRequest
@@ -160,36 +157,7 @@ except ImportError:  # pragma: no cover
         _REJECT_PATH,
         _kind_of,
         reject_kind)
-    from . import harness_events as _harness_events
     from .harness_run import RunCollector, StallWatch
-    from .answer_clean import (  # noqa: F401
-        MAX_LINES,
-        MAX_BYTES,
-        MAX_LINE_CHARS,
-        FAST_MAX_LINES,
-        _CTRL_ALL,
-        _NAME_OK,
-        clean_text,
-        clean_name,
-        _num,
-        _CTRL,
-        sanitize,
-        _EN_GLOSS,
-        strip_en_gloss,
-        _as_list,
-        flat_text,
-        _cut_safe,
-        clamp_lines_n,
-        clamp_lines,
-        clean_report,
-        _table,
-        _URL_RE,
-        clean_sources,
-        parse_final,
-        accept_rejected,
-        PartialFields,
-        demote_conf,
-        lacks_evidence)
     from .entities import (  # noqa: F401
         _B_CLOSE,
         _B_OPEN,
@@ -222,7 +190,6 @@ except ImportError:  # pragma: no cover
         _DROP_RULES,
         _tidy_drops,
         finalize_refs)
-    from .harness_events import short as _short  # noqa: F401
 
 MODEL = "haiku"
 # wowdb.wiki 는 https://azeroth.wiki/api/mcp 로 영구 이동(308)돼 있다(2026-12-02 확인, serverInfo wowdb-mcp 0.2.1).

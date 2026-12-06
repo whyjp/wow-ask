@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import autolink as al  # noqa: E402
+import wask.autolink as al  # noqa: E402
 import service as sv  # noqa: E402
 from test_service import BASE_Q, QC, Env, read_slot  # noqa: E402
 

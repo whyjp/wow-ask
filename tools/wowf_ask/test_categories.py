@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import categories as C  # noqa: E402
+import wask.categories as C  # noqa: E402
 import claude_runner as cr  # noqa: E402
 
 DASH = Path(__file__).resolve().parent / "dashboard"

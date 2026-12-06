@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import autolink as al  # noqa: E402
+import wask.autolink as al  # noqa: E402
 import claude_runner as cr  # noqa: E402
 from wask.lines_clean import is_empty_item, normalize_indent  # noqa: E402
 

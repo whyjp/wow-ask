@@ -435,7 +435,7 @@ def _cap_calls(calls: list, cap: int = MAX_CALLS) -> tuple[list, int]:
 
 
 def categories_mount_signal(text: str) -> bool:
-    import categories
+    import wask.categories as categories
     return categories.mount_cost_signal(text)
 
 
@@ -643,7 +643,7 @@ class Prefetcher:
     def _ability_call(self, text: str, calls: list):
         """기술 이름 없이 '어떤 힐 쓰면 돼', '새로 배울 기술' 같은 질문이면 서버 직업의 레벨대 기술 목록 한 번.
         직업과 레벨을 둘 다 알 때만 하고, 이미 local_ability/local_spell 조회가 있으면 하지 않는다."""
-        import categories
+        import wask.categories as categories
         if not (self.klass and getattr(self, "_level", None)):
             return None
         if "ability_list" not in categories.tool_intents(text) or categories.MONSTER_SPELL_RE.search(text):

@@ -10,20 +10,10 @@ import re
 from wask.lines_clean import dedupe_refs, is_empty_item
 from wask.prompts import GAME_NAME
 
-try:
-    from answer_clean import _num, clamp_lines, clean_name, clean_text
-except ImportError:  # pragma: no cover
-    from .answer_clean import _num, clamp_lines, clean_name, clean_text
+from wask.answer_clean import _num, clamp_lines, clean_name, clean_text
 
 REFS_LIMIT = 16   # 애드온 A.REF_MAX(dev/WowfAsk/Chat/Refs.lua)와 같다
-try:  # wowlocal 결과 수집기·refs 상한 처리(autolink.py). 없으면 수집하지 않는다
-    from autolink import harvest_local as _harvest_local, fit_refs
-except ImportError:  # pragma: no cover
-    def _harvest_local(body, store):
-        return None
-
-    def fit_refs(lines, order, ents, limit):
-        return lines, order
+from wask.autolink import harvest_local as _harvest_local, fit_refs
 
 TOKEN_RE = re.compile(r"\{([siqgm]):([^{}|\n]{1,60})\}")  # m = 지도 지점 {m:이름@x,y} (서비스 autolink 가 refs 생성)
 _ICON_RE = re.compile(r"/icons/(\d+)-")

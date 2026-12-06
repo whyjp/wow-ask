@@ -33,7 +33,7 @@ import claude_runner  # noqa: E402  (완성본, 수정 금지)
 from slots import WINDOW, SlotStore, N_SLOTS  # noqa: E402
 import wask.circuit as circuit  # noqa: E402
 import rpc_bridge  # noqa: E402
-import autolink  # noqa: E402
+import wask.autolink as autolink  # noqa: E402
 import wask.term_yeonque as term_yeonque  # noqa: E402  (용어 '연퀘' 결정적 후처리, docs/14 40절)
 import wask.attribution as attribution  # noqa: E402  (출처 하단 표시: 도구 결과에 Leatrix 값이 있을 때만)
 import memory  # noqa: E402  (계약 26 L1 스레드 메모리)
@@ -304,15 +304,15 @@ EPOCH_FILES = (
     # 프롬프트와 질의 해석
     "claude_runner.py",         # 사용자 프롬프트 조립, 질의 검증, 참조 확정(finalize_refs), 파사드
     "wask/prompts.py",               # 시스템 프롬프트·스키마 상수
-    "categories.py",            # 범주 하네스 문구와 범주 판정
+    "wask/categories.py",            # 범주 하네스 문구와 범주 판정
     "wask/persona.py",               # 페르소나 블록 문구와 검수(통과한 값만 프롬프트에 들어간다)
     "prefetch.py",              # 사전 조회: 결과가 프롬프트에 들어간다
     "wask/grounding.py",             # 사전 조회 계획(prefetch.plan)이 쓰는 이름 사전·일치 규칙
     # 실행기와 결과 조립
     "executors/claude_cli.py",  # 인자 조립(모델·시스템 프롬프트·스키마·허용 도구)과 최종 결과 해석
     "harness_run.py",           # 결과 조립(줄 자르기, 거부된 답 채택)
-    "harness_events.py",        # 도구 결과 이벤트의 이름 변환: 출처 표시와 참조 수집이 읽는다
-    "answer_clean.py",          # 답 정리
+    "wask/harness_events.py",        # 도구 결과 이벤트의 이름 변환: 출처 표시와 참조 수집이 읽는다
+    "wask/answer_clean.py",          # 답 정리
     "entities.py",              # 참조 수집과 확정
     "wask/lines_clean.py",           # 줄 정리, 참조 중복 제거
     "progress.py",              # 확인된 사실의 참조(facts_from_tool_result → DeepProgress.factrefs): 줄 먼저 쓰기(_on_lines)가
@@ -327,7 +327,7 @@ EPOCH_FILES = (
     # 저장 전 결정적 후처리가 부르는 모듈(저장본에 그대로 남는다)
     "wowdb.py",                 # 이름 토큰 해석(_finalize 의 resolver)
     "localdb.py",               # 로컬 DB 조회: _apply_local(빈 칸 채움), _keep_quest_ids, _link_sources 의 입력
-    "autolink.py",              # 자동 링크(저장 때는 도구 결과에서 모은 이름을 쓴다. 꺼낼 때 다시 돌리는 것과 입력이 다르다)
+    "wask/autolink.py",              # 자동 링크(저장 때는 도구 결과에서 모은 이름을 쓴다. 꺼낼 때 다시 돌리는 것과 입력이 다르다)
     "wask/term_yeonque.py",          # 용어 '연퀘' 후처리
     "wask/attribution.py",           # 출처 표시
 )
@@ -352,7 +352,7 @@ EPOCH_EXCLUDED = {
     "executors/__init__.py": "빈 패키지 표시",
     "executors/base.py": "요청·결과 형식 정의. 값은 claude_runner 가 채운다",
     "watchdog.py": "멈춤 판정. 멈춘 답은 salvage 로 가고 캐시하지 않는다",
-    "thread_policy.py": "스레드 맥락 정책. 스레드·이력이 있는 질의는 캐시하지 않는다",
+    "wask/thread_policy.py": "스레드 맥락 정책. 스레드·이력이 있는 질의는 캐시하지 않는다",
     "memory.py": "스레드 메모리 저장소. 맥락 의존 질의는 캐시하지 않는다",
     "api_catalog.py": "게임 API 목록. 게임 호출을 쓴 답은 캐시하지 않는다",
     "rpc_bridge.py": "게임 호출 통로. 게임 호출을 쓴 답은 캐시하지 않는다",

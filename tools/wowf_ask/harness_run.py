@@ -10,16 +10,15 @@ import threading
 
 from wask.prompts import MCP_NAME
 
+from wask.answer_clean import FAST_MAX_LINES, PartialFields, accept_rejected, clamp_lines, flat_text, sanitize, strip_en_gloss
+from wask.harness_events import short, to_dashboard
+
 try:
-    from answer_clean import FAST_MAX_LINES, PartialFields, accept_rejected, clamp_lines, flat_text, sanitize, strip_en_gloss
     from entities import harvest_result
     from executors.base import CANCEL_ANSWERED, CANCEL_HARD_CAP, CANCEL_STALLED
-    from harness_events import short, to_dashboard
 except ImportError:  # pragma: no cover
-    from .answer_clean import FAST_MAX_LINES, PartialFields, accept_rejected, clamp_lines, flat_text, sanitize, strip_en_gloss
     from .entities import harvest_result
     from .executors.base import CANCEL_ANSWERED, CANCEL_HARD_CAP, CANCEL_STALLED
-    from .harness_events import short, to_dashboard
 
 
 class RunCollector:

@@ -12,7 +12,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-import autolink as al  # noqa: E402
+import wask.autolink as al  # noqa: E402
 import localdb  # noqa: E402
 import local_mcp  # noqa: E402
 import service as sv  # noqa: E402

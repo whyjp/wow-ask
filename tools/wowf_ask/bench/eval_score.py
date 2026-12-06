@@ -208,7 +208,7 @@ def check_gate(lines: list, tool_events: list, blocked: dict | None = None) -> d
 
 
 def format_rules(row: dict, zone: str | None) -> list[dict]:
-    import autolink as A
+    import wask.autolink as A
     lines = [x for x in row.get("lines") or [] if isinstance(x, str)]
     text = "\n".join(lines)
     out = [{"id": "lines", "pass": 1 <= len(lines) <= 16 and all(0 < len(x) <= 700 for x in lines),

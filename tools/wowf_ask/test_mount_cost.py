@@ -19,7 +19,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-import categories as C  # noqa: E402
+import wask.categories as C  # noqa: E402
 import wask.grounding as gr  # noqa: E402
 import local_mcp as LM  # noqa: E402
 import prefetch as P  # noqa: E402

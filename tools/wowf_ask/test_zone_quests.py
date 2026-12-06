@@ -249,7 +249,7 @@ class TestZoneQuests(unittest.TestCase):
         self.assertTrue(all(abs(x["level"] - 33) <= 3 for x in b["key_quests"]))
 
     def test_autolink_harvest_nested_locations(self):
-        import autolink as AL
+        import wask.autolink as AL
         b, _, _ = self.zq({"zone": "시험 땅", "level": 12, "limit": 5})
         store: dict = {}
         AL.harvest_local(json.dumps(b, ensure_ascii=False), store)
