@@ -148,11 +148,11 @@
    "cmd": "powershell -ExecutionPolicy Bypass -File tools\\wowf_ask\\install.ps1",
    "ko": {
     "title": "3-3. 애드온 연결 (게임을 끈 상태)",
-    "desc": "AddOns 폴더에 항목 257개(WowAsk-dev 폴더 1개와 슬롯 연결 256개)를 만듭니다(복사 없음). 예전에 정식 이름 연결을 만든 적이 있으면 제거 1을 먼저 실행합니다(남아 있으면 경고합니다). 게임 폴더가 기본 경로가 아니면 끝에 -GameRoot <경로> 를 붙입니다."
+    "desc": "AddOns 폴더에 항목 257개(WowAsk-dev 폴더 1개와 슬롯 연결 256개)를 만듭니다(복사 없음). AddOns에 이 저장소가 만든 정식 이름 연결(WowAsk, WowAskSlot*)이 있으면 제거 1을 먼저 실행합니다(WowAsk나 WowAskSlot001이 있으면 알려 줍니다). 게임 폴더가 기본 경로가 아니면 끝에 -GameRoot <경로> 를 붙입니다."
    },
    "en": {
     "title": "3-3. Link the addon (with the game closed)",
-    "desc": "Creates 257 entries in the AddOns folder (the WowAsk-dev folder and 256 slot links; no copying). If you once made release-name links, run Uninstall 1 first (a warning appears if they remain). If the game folder is not the default, append -GameRoot <path>."
+    "desc": "Creates 257 entries in the AddOns folder (the WowAsk-dev folder and 256 slot links; no copying). If AddOns holds release-name links made by this repository (WowAsk, WowAskSlot*), run Uninstall 1 first (a note appears if WowAsk or WowAskSlot001 is present). If the game folder is not the default, append -GameRoot <path>."
    }
   },
   {

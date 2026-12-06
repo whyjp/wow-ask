@@ -903,6 +903,59 @@ class HeldByTest(unittest.TestCase):
             si.held_by(lock)
             self.assertEqual(lock.read_bytes(), before)               # 파일 내용을 바꾸지 않는다
 
+    def test_probe_does_not_take_the_lock_on_windows(self):
+        """Windows 의 확인은 잠금을 잡지 않는다(잡으면 그 순간 시작하는 서비스가 거짓으로 충돌한다)."""
+        if os.name != "nt":
+            self.skipTest("Windows 전용 방식")
+        with tempfile.TemporaryDirectory() as d:
+            lock = Path(d) / "service.lock"
+            with si.InstanceLock(lock, "WowAskService", "prod"):
+                with mock.patch.object(si, "_try_lock", side_effect=AssertionError("확인이 잠금을 잡았다")):
+                    self.assertEqual(si.held_by(lock)["pid"], os.getpid())
+            with mock.patch.object(si, "_try_lock", side_effect=AssertionError("확인이 잠금을 잡았다")):
+                self.assertIsNone(si.held_by(lock))
+
+    def test_acquire_retries_a_short_conflict_but_a_real_second_start_still_fails(self):
+        calls = []
+
+        def flaky(n_fail):
+            def fn(fd):
+                calls.append(1)
+                return len(calls) > n_fail
+            return fn
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(si, "ACQUIRE_RETRIES", 3), mock.patch.object(si.time, "sleep"):
+            lock = Path(d) / "service.lock"
+            with mock.patch.object(si, "_try_lock", flaky(3)):                       # 읽는 쪽이 잠깐 잡은 경우: 3번째 재시도에서 얻는다
+                l = si.InstanceLock(lock, "WowAskService", "prod").acquire()
+            l.release()
+            self.assertEqual(len(calls), 4)
+            calls.clear()
+            with mock.patch.object(si, "_try_lock", flaky(99)):                      # 진짜 이중 시작: 재시도 뒤에도 AlreadyRunning
+                with self.assertRaises(si.AlreadyRunning):
+                    si.InstanceLock(lock, "WowAskService", "prod").acquire()
+            self.assertEqual(len(calls), 4)                                           # 첫 시도 + 재시도 3회, 그 이상 기다리지 않는다
+
+    def test_parallel_probes_never_make_a_start_fail(self):
+        """한 프로세스가 held_by 를 반복하는 동안 다른 프로세스가 acquire/release 를 반복해도 AlreadyRunning 이 한 번도 나지 않는다."""
+        with tempfile.TemporaryDirectory() as d:
+            lock = Path(d) / "service.lock"
+            head = "import sys, time; sys.path.insert(0, sys.argv[1]); import wask.single_instance as si"
+            code_probe = chr(10).join([head, "end = time.time() + float(sys.argv[3]); n = 0",
+                                       "while time.time() < end:", "    si.held_by(sys.argv[2]); n += 1", "print(n)"])
+            code_start = chr(10).join([head, "end = time.time() + float(sys.argv[3]); ok = bad = 0",
+                                       "while time.time() < end:", "    try:",
+                                       "        l = si.InstanceLock(sys.argv[2], 'WowAskService', 'prod').acquire(); l.release(); ok += 1",
+                                       "    except si.AlreadyRunning:", "        bad += 1", "print(ok, bad)"])
+            env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+            lock.write_bytes(b"L")                                                    # 파일이 있어야 확인이 판정한다
+            a = subprocess.Popen([sys.executable, "-c", code_probe, str(HERE), str(lock), "2.5"], stdout=subprocess.PIPE, text=True, env=env)
+            b = subprocess.Popen([sys.executable, "-c", code_start, str(HERE), str(lock), "2.5"], stdout=subprocess.PIPE, text=True, env=env)
+            probes = int(a.communicate(timeout=60)[0])
+            ok, bad = map(int, b.communicate(timeout=60)[0].split())
+            self.assertGreater(probes, 50)
+            self.assertGreater(ok, 20)
+            self.assertEqual(bad, 0, f"확인 {probes}회 중 시작 {ok + bad}회에서 거짓 충돌 {bad}회")
+
     def test_unopenable_location_raises_lock_unavailable(self):
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / "service.lock").mkdir()

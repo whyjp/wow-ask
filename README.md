@@ -125,7 +125,7 @@ powershell -ExecutionPolicy Bypass -File tools\wowf_ask\install.ps1
   데이터 팩 내려받기는 준비 중입니다.
 - `build.py build --wago`는 wago.tools DB2 표(주문, 특성, 업적 등)를 추가합니다([`docs/14`](docs/14-local-db.md) 11절).
 - `install.ps1`은 AddOns 폴더에 개발용 애드온 폴더 `WowAsk-dev`(TOC와 표시 파일 `.wowask-deploy.json`을 쓰고 하위 폴더를 연결)와 슬롯 연결 256개, 항목 257개를 만듭니다(서비스 `WowAskService-dev`의 짝).  
-  예전에 정식 이름 연결(`WowAsk`, `WowAskSlot*`)을 만든 적이 있으면 `uninstall.ps1`을 먼저 실행합니다. 남아 있으면 `install.ps1`이 경고합니다(정식·dev 애드온이 함께 로드됩니다).  
+  AddOns에 이 저장소가 만든 정식 이름 연결(`WowAsk`, `WowAskSlot*`)이 있으면 `uninstall.ps1`을 먼저 실행합니다. `WowAsk`나 `WowAskSlot001`이 있으면 `install.ps1`이 알립니다(정식·dev 애드온이 함께 로드됩니다. CurseForge로 설치한 정식 애드온이면 의도한 것인지 확인만 하면 됩니다).  
   파일을 복사하지 않고, 이미 다른 폴더가 있으면 덮어쓰지 않습니다.  
   게임 폴더가 기본 경로가 아니면 끝에 `-GameRoot <경로>`를 붙입니다.
 

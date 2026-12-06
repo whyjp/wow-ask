@@ -121,7 +121,7 @@ powershell -ExecutionPolicy Bypass -File tools\wowf_ask\install.ps1
 - `build.py build --wago` adds the wago.tools DB2 tables (spells, talents, achievements and so on).  
   See [`docs/14`](docs/14-local-db.md) section 11.
 - `install.ps1` creates 257 entries in the AddOns folder: the development addon folder `WowAsk-dev` (it writes the TOC and a marker file `.wowask-deploy.json` and links the subfolders) and 256 slot links (the pair of the service `WowAskService-dev`).  
-  If you once made the release-name links (`WowAsk`, `WowAskSlot*`), run `uninstall.ps1` first. `install.ps1` warns when they remain (the release and dev addons would load together).  
+  If AddOns holds release-name links made by this repository (`WowAsk`, `WowAskSlot*`), run `uninstall.ps1` first. `install.ps1` notes it when `WowAsk` or `WowAskSlot001` is present (the release and dev addons load together; if it is the release addon installed from CurseForge, just confirm it is intended).  
   It copies no files and does not overwrite an existing folder.  
   If the game folder is not at the default path, add `-GameRoot <path>` at the end.
 
