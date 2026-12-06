@@ -22,7 +22,7 @@ sys.path.insert(0, str(HERE.parent / "wowf_db"))
 import build as B  # noqa: E402
 import claude_runner as cr  # noqa: E402
 import wask.local_mcp as LM  # noqa: E402
-import prefetch as PF  # noqa: E402
+import wask.prefetch as PF  # noqa: E402
 import test_build as TB  # noqa: E402
 
 LIMIT = 12 * 1024

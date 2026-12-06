@@ -13,7 +13,7 @@ sys.path.insert(0, str(HERE))
 
 import claude_runner as cr  # noqa: E402
 import service as sv  # noqa: E402
-from executors.claude_cli import ClaudeCliExecutor  # noqa: E402
+from wask.executors.claude_cli import ClaudeCliExecutor  # noqa: E402
 from test_service import BASE_Q, QC, Env, read_slot  # noqa: E402
 
 CLAUDE = ClaudeCliExecutor.route_id
@@ -136,12 +136,12 @@ class ServiceCachePathTest(unittest.TestCase):
 
 # ---------------------------------------------------------------- epoch 재료 목록
 # 재료 모듈이 import 하지만 재료가 아닌 모듈. 이 집합을 바꾸려면 service.EPOCH_EXCLUDED 의 이유와 함께 여기서도 고친다(이중 확인).
-REACHABLE_NOT_MATERIAL = {"executors/__init__.py", "executors/base.py", "watchdog.py", "wask/thread_policy.py",
+REACHABLE_NOT_MATERIAL = {"wask/executors/__init__.py", "wask/executors/base.py", "wask/watchdog.py", "wask/thread_policy.py",
                           "wask/api_catalog.py", "wask/__init__.py", "wask/wask_paths.py"}
 # 반드시 재료인 모듈: docs/36a 8절이 이름으로 든 것, 그리고 service.py 의 저장 전 경로가 쓰는 모듈(폐포 시험은 service.py 에서
 # 출발하지 않으므로 여기서 고정한다): progress(확인된 사실의 참조 → _on_lines 엔티티), localdb, wowdb, attribution
 CORE_MATERIAL = {"claude_runner.py", "wask/prompts.py", "wask/categories.py", "wask/local_mcp.py", "wask/wiki_mcp.py",
-                 "executors/claude_cli.py", "wask/answer_clean.py", "wask/entities.py", "wask/term_yeonque.py", "wask/autolink.py",
+                 "wask/executors/claude_cli.py", "wask/answer_clean.py", "wask/entities.py", "wask/term_yeonque.py", "wask/autolink.py",
                  "progress.py", "wask/localdb.py", "wowdb.py", "wask/attribution.py"}
 
 
@@ -179,17 +179,14 @@ def local_imports(rel: str, mods: set) -> set:
 
     def add(dotted: str):
         parts = dotted.split(".")
-        if (HERE / parts[0]).is_dir():               # 하위 패키지(executors 등): 패키지 표시와 하위 모듈
-            if f"{parts[0]}/__init__.py" in mods:
-                out.add(f"{parts[0]}/__init__.py")
-            if len(parts) > 1 and f"{parts[0]}/{parts[1]}.py" in mods:
-                out.add(f"{parts[0]}/{parts[1]}.py")
-            elif len(parts) > 1 and (HERE / parts[0] / f"{parts[1]}.py").is_file():
-                out.add(f"{parts[0]}/{parts[1]}.py")  # DEV_DIRS 아래 모듈도 경로로 돌려준다(재료 목록에 없으면 실패)
-        elif f"{parts[0]}.py" in mods:
-            out.add(f"{parts[0]}.py")
+        for i in range(1, len(parts) + 1):           # 점으로 이은 이름의 앞부분마다: 패키지 표시(__init__.py)와 모듈 파일
+            d = "/".join(parts[:i])
+            if f"{d}/__init__.py" in mods:
+                out.add(f"{d}/__init__.py")
+            if f"{d}.py" in mods or (HERE / f"{d}.py").is_file():   # DEV_DIRS 아래 모듈도 경로로 돌려준다(재료 목록에 없으면 실패)
+                out.add(f"{d}.py")
 
-    in_exec = rel.startswith("executors/")
+    in_exec = rel.startswith("wask/executors/")
     for n in ast.walk(tree):
         if isinstance(n, ast.Import):
             for a in n.names:
@@ -197,7 +194,7 @@ def local_imports(rel: str, mods: set) -> set:
         elif isinstance(n, ast.ImportFrom):
             base = n.module or ""
             if n.level == 1 and in_exec:
-                base = "executors" + (f".{base}" if base else "")
+                base = "wask.executors" + (f".{base}" if base else "")
             for a in n.names:
                 add(f"{base}.{a.name}" if base else a.name)
     return out
@@ -254,10 +251,10 @@ class EpochMaterialTest(unittest.TestCase):
     def test_import_scanner_sees_function_level_and_package_imports(self):
         """누락 시험이 쓰는 스캐너 자체의 확인(함수 안 import, executors 하위 모듈)."""
         mods = package_modules()
-        self.assertIn("executors/claude_cli.py", local_imports("claude_runner.py", mods))
-        self.assertIn("prefetch.py", local_imports("claude_runner.py", mods))          # 함수 안 import
+        self.assertIn("wask/executors/claude_cli.py", local_imports("claude_runner.py", mods))
+        self.assertIn("wask/prefetch.py", local_imports("claude_runner.py", mods))          # 함수 안 import
         self.assertIn("wask/zone_xp.py", local_imports("wask/local_mcp.py", mods))
-        self.assertIn("executors/base.py", local_imports("executors/claude_cli.py", mods))
+        self.assertIn("wask/executors/base.py", local_imports("wask/executors/claude_cli.py", mods))
 
     def test_each_listed_file_changes_the_epoch(self):
         with tempfile.TemporaryDirectory() as d:

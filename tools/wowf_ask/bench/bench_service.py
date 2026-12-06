@@ -120,7 +120,7 @@ class StubWowdb:
 
 def tool_body_for(text: str, prof: dict) -> tuple[str, list[str]]:
     """질문의 사전 조회 계획 첫 조회를 프로세스 안에서 실행한 본문(합성 스트림의 도구 결과로 쓴다)과 일치 이름."""
-    import prefetch
+    import wask.prefetch as prefetch
     pf = prefetch.Prefetcher.from_configs(local_cfg(), wiki_cfg())
     _intent, matches, calls, _sk = pf.plan(text)
     names = [n for _k, n in matches]
@@ -216,7 +216,7 @@ COLD_SNIPPET = r"""
 import sys, time, json
 t0 = time.perf_counter()
 sys.path.insert(0, sys.argv[1])
-import claude_runner, prefetch, wask.grounding, wask.local_mcp, wask.wiki_mcp, wask.wask_paths as wask_paths
+import claude_runner, wask.prefetch as prefetch, wask.grounding, wask.local_mcp, wask.wiki_mcp, wask.wask_paths as wask_paths
 t1 = time.perf_counter()
 lc = wask_paths.mcp_command("local_mcp", "--db", sys.argv[2], "--faction", "Alliance")
 wc = wask_paths.mcp_command("wiki_mcp", "--wiki-dir", sys.argv[3])

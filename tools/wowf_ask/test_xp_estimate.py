@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import wask.local_mcp as LM  # noqa: E402
-import prefetch as PF  # noqa: E402
+import wask.prefetch as PF  # noqa: E402
 import wask.xp_estimate as XE  # noqa: E402
 
 REAL = Path(os.environ.get("WOWF_REAL_DB") or HERE.parents[1] / "data" / "db" / "local.sqlite")

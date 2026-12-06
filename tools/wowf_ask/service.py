@@ -42,7 +42,7 @@ import wask.collect as collect_mod  # noqa: E402  (계약 27 퀘스트 제목 �
 import npc_names as npcn_mod  # noqa: E402  (계약 43 NPC 한국어 이름 수집, 로컬 개발 스위치일 때만)
 import wask.qhistory as qhistory  # noqa: E402  (질의 ID: 영구 기록, 로그 링, ID 해석)
 import wask.persona as persona_mod  # noqa: E402  (페르소나 검수·저장, docs/11 38절)
-from executors.claude_cli import ClaudeCliExecutor  # noqa: E402  (답 캐시 서명의 경로 id)
+from wask.executors.claude_cli import ClaudeCliExecutor  # noqa: E402  (답 캐시 서명의 경로 id)
 
 try:  # 진행 단계·확인된 사실 (계약 22, Q 소유 progress.py). 없으면 같은 시그니처의 최소 스텁
     from progress import StageTracker, facts_from_tool_result  # noqa: E402
@@ -306,11 +306,11 @@ EPOCH_FILES = (
     "wask/prompts.py",               # 시스템 프롬프트·스키마 상수
     "wask/categories.py",            # 범주 하네스 문구와 범주 판정
     "wask/persona.py",               # 페르소나 블록 문구와 검수(통과한 값만 프롬프트에 들어간다)
-    "prefetch.py",              # 사전 조회: 결과가 프롬프트에 들어간다
+    "wask/prefetch.py",         # 사전 조회: 결과가 프롬프트에 들어간다
     "wask/grounding.py",             # 사전 조회 계획(prefetch.plan)이 쓰는 이름 사전·일치 규칙
     # 실행기와 결과 조립
-    "executors/claude_cli.py",  # 인자 조립(모델·시스템 프롬프트·스키마·허용 도구)과 최종 결과 해석
-    "harness_run.py",           # 결과 조립(줄 자르기, 거부된 답 채택)
+    "wask/executors/claude_cli.py",  # 인자 조립(모델·시스템 프롬프트·스키마·허용 도구)과 최종 결과 해석
+    "wask/harness_run.py",      # 결과 조립(줄 자르기, 거부된 답 채택)
     "wask/harness_events.py",        # 도구 결과 이벤트의 이름 변환: 출처 표시와 참조 수집이 읽는다
     "wask/answer_clean.py",          # 답 정리
     "wask/entities.py",              # 참조 수집과 확정
@@ -349,9 +349,9 @@ EPOCH_SERVICE_NAMES = (
 EPOCH_EXCLUDED = {
     "service.py": "파일 전체는 넣지 않는다(접수·큐·슬롯·대시보드처럼 답과 무관한 변경이 잦다). 저장 전 후처리 함수 본문은 "
                   "EPOCH_SERVICE_NAMES 로 해시되고, 호출 순서·조립이 바뀌면 CACHE_SCHEMA 를 올린다",
-    "executors/__init__.py": "빈 패키지 표시",
-    "executors/base.py": "요청·결과 형식 정의. 값은 claude_runner 가 채운다",
-    "watchdog.py": "멈춤 판정. 멈춘 답은 salvage 로 가고 캐시하지 않는다",
+    "wask/executors/__init__.py": "빈 패키지 표시",
+    "wask/executors/base.py": "요청·결과 형식 정의. 값은 claude_runner 가 채운다",
+    "wask/watchdog.py": "멈춤 판정. 멈춘 답은 salvage 로 가고 캐시하지 않는다",
     "wask/thread_policy.py": "스레드 맥락 정책. 스레드·이력이 있는 질의는 캐시하지 않는다",
     "memory.py": "스레드 메모리 저장소. 맥락 의존 질의는 캐시하지 않는다",
     "wask/api_catalog.py": "게임 API 목록. 게임 호출을 쓴 답은 캐시하지 않는다",

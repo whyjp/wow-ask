@@ -93,72 +93,39 @@ from wask.entities import (  # noqa: F401
     _tidy_drops,
     finalize_refs)
 
-try:   # 실행기 어댑터(Claude CLI)와 정규 이벤트 → 화면 이벤트 파생
-    from executors import claude_cli as _claude_cli
-    from executors.base import CancelToken, McpServer, RunRequest
-    from executors.claude_cli import (  # noqa: F401
-        EARLY_RETURN,
-        REAP_GRACE_S,
-        _MAX_MSG_MARKS,
-        _MAX_MCP,
-        _REAPERS,
-        _REAPERS_LOCK,
-        early_return_enabled,
-        reap_grace_s,
-        _int,
-        _cpu_times,
-        _cpu_pct,
-        _result_usage,
-        RunInstr,
-        new_exit_info,
-        kill_tree,
-        _wait,
-        _reap,
-        start_reaper,
-        join_reapers,
-        _stderr_len,
-        PRICE_PER_MTOK,
-        UsageTally,
-        MCP_TOOL_TIMEOUT_MS,
-        claude_env,
-        _REJECT_KINDS,
-        _REJECT_PATH,
-        _kind_of,
-        reject_kind)
-    from harness_run import RunCollector, StallWatch
-except ImportError:  # pragma: no cover
-    from .executors import claude_cli as _claude_cli
-    from .executors.base import CancelToken, McpServer, RunRequest
-    from .executors.claude_cli import (  # noqa: F401
-        EARLY_RETURN,
-        REAP_GRACE_S,
-        _MAX_MSG_MARKS,
-        _MAX_MCP,
-        _REAPERS,
-        _REAPERS_LOCK,
-        early_return_enabled,
-        reap_grace_s,
-        _int,
-        _cpu_times,
-        _cpu_pct,
-        _result_usage,
-        RunInstr,
-        new_exit_info,
-        kill_tree,
-        _wait,
-        _reap,
-        start_reaper,
-        join_reapers,
-        _stderr_len,
-        PRICE_PER_MTOK,
-        UsageTally,
-        MCP_TOOL_TIMEOUT_MS,
-        claude_env,
-        _REJECT_KINDS,
-        _REJECT_PATH,
-        _kind_of,
-        reject_kind)
-    from .harness_run import RunCollector, StallWatch
+# 실행기 어댑터(Claude CLI)와 정규 이벤트 → 화면 이벤트 파생
+from wask.executors import claude_cli as _claude_cli
+from wask.executors.base import CancelToken, McpServer, RunRequest
+from wask.executors.claude_cli import (  # noqa: F401
+    EARLY_RETURN,
+    REAP_GRACE_S,
+    _MAX_MSG_MARKS,
+    _MAX_MCP,
+    _REAPERS,
+    _REAPERS_LOCK,
+    early_return_enabled,
+    reap_grace_s,
+    _int,
+    _cpu_times,
+    _cpu_pct,
+    _result_usage,
+    RunInstr,
+    new_exit_info,
+    kill_tree,
+    _wait,
+    _reap,
+    start_reaper,
+    join_reapers,
+    _stderr_len,
+    PRICE_PER_MTOK,
+    UsageTally,
+    MCP_TOOL_TIMEOUT_MS,
+    claude_env,
+    _REJECT_KINDS,
+    _REJECT_PATH,
+    _kind_of,
+    reject_kind)
+from wask.harness_run import RunCollector, StallWatch
 
 MODEL = "haiku"
 # wowdb.wiki 는 https://azeroth.wiki/api/mcp 로 영구 이동(308)돼 있다(2026-12-02 확인, serverInfo wowdb-mcp 0.2.1).
@@ -845,7 +812,7 @@ def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = 
     timing 의 계측 키(init_ms, result_ms, msg_start_ms, mcp, usage, boot_stalled, exit 등)는 RunInstr.timing 이 만든다."""
     import time as _time
     clock = clock or _time.monotonic
-    import watchdog as _wdg
+    import wask.watchdog as _wdg
     if tier == "salvage":   # 계약 25.2: 수집된 증거만으로, 도구 없이
         prompt, pf = salvage_prompt(q, evidence or []), None
         timeout = min(float(timeout or SALVAGE_HARD_S), SALVAGE_HARD_S)
@@ -964,7 +931,7 @@ def prompt_with_prefetch(q: dict, tier: str, local_mcp: dict | None, wiki_mcp: d
     if not (enabled and PREFETCH_ENABLED and tier == "deep" and q.get("intent") == "ask" and local_mcp):
         return prompt, None
     try:
-        import prefetch as _pf
+        import wask.prefetch as _pf
         pfr = _pf.Prefetcher.from_configs(local_mcp, wiki_mcp)
         if pfr is None:
             return prompt, None

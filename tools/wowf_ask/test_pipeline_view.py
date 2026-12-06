@@ -276,7 +276,7 @@ class MarksTest(unittest.TestCase):
         self.assertIn('"single": True', src)
 
     def test_runner_emits_spawn_and_first_output(self):
-        src = (Path(__file__).resolve().parent / "executors" / "claude_cli.py").read_text(encoding="utf-8")
+        src = (Path(__file__).resolve().parent / "wask" / "executors" / "claude_cli.py").read_text(encoding="utf-8")
         self.assertIn('{"type": "mark", "name": "spawn"}', src)
         self.assertIn('{"type": "mark", "name": "first_output"}', src)
         self.assertIn('{"type": "mark", "name": "compose_start"}', src)

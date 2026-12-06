@@ -13,10 +13,7 @@ import threading
 import time
 from pathlib import Path
 
-try:
-    from executors.base import CANCEL_ANSWERED, CANCEL_STALL_REASONS, Capabilities, ErrorInfo, RunResult
-except ImportError:  # pragma: no cover
-    from .base import CANCEL_ANSWERED, CANCEL_STALL_REASONS, Capabilities, ErrorInfo, RunResult
+from wask.executors.base import CANCEL_ANSWERED, CANCEL_STALL_REASONS, Capabilities, ErrorInfo, RunResult
 
 ANSWER_TOOL = "StructuredOutput"      # CLI 가 구조화 답(--json-schema)을 받는 가상 도구
 

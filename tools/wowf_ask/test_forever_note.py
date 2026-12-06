@@ -16,7 +16,7 @@ import build as B  # noqa: E402
 import curated as CU  # noqa: E402
 import forever_notes as FN  # noqa: E402
 import wask.local_mcp as LM  # noqa: E402
-import prefetch as PF  # noqa: E402
+import wask.prefetch as PF  # noqa: E402
 import test_build as TB  # noqa: E402
 import wask.wiki as W  # noqa: E402
 

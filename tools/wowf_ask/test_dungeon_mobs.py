@@ -18,7 +18,7 @@ sys.path.insert(0, str(HERE.parent / "wowf_db"))
 import wask.categories as K  # noqa: E402
 import wask.local_mcp as LM  # noqa: E402
 import openmap as OM  # noqa: E402
-import prefetch as PF  # noqa: E402
+import wask.prefetch as PF  # noqa: E402
 
 ENC = [{"id": 1, "name_ko": "보스 갑", "name_en": "Boss A", "order": 0},
        {"id": 2, "name_ko": "보스 을", "name_en": "The Boss B's", "order": 1},

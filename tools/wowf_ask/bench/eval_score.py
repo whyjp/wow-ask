@@ -283,14 +283,14 @@ def judge_prompt(item: dict, row: dict, rendered: list, checks: list) -> str:
 
 def build_judge_cmd(prompt: str, model: str) -> list[str]:
     """판정기 호출 인자. 판정기는 Claude 로 고정이다(제공자를 비교하는 잣대는 하나): 인자는 Claude 어댑터의 빌더로 만든다."""
-    from executors.base import RunRequest
-    from executors.claude_cli import build_argv
+    from wask.executors.base import RunRequest
+    from wask.executors.claude_cli import build_argv
     return build_argv(RunRequest(system=JUDGE_SYSTEM, prompt=prompt, schema=JUDGE_SCHEMA, model=model, tier="judge", max_turns=3))
 
 
 def claude_judge(prompt: str, model: str, runner=subprocess.run) -> dict:
     import claude_runner as cr
-    from executors.claude_cli import final_fields
+    from wask.executors.claude_cli import final_fields
     try:
         cp = runner(build_judge_cmd(prompt, model), cwd=str(cr.sandbox_dir()), capture_output=True, text=True,
                     encoding="utf-8", timeout=JUDGE_TIMEOUT, env=cr.claude_env())

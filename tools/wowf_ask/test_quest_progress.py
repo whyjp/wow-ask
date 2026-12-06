@@ -20,7 +20,7 @@ sys.path.insert(0, str(HERE.parent / "wowf_db"))
 
 import wask.categories as C  # noqa: E402
 import wask.local_mcp as LM  # noqa: E402
-import prefetch as PF  # noqa: E402
+import wask.prefetch as PF  # noqa: E402
 import test_quest_series as TS  # noqa: E402
 
 # 합성 퀘스트: 4001 "혼자"(시작 가 NPC, 완료 가 NPC). 목표 4개 중 3개 완료 상태를 만든다.

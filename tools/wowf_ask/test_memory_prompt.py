@@ -7,7 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import claude_runner as cr  # noqa: E402
-import prefetch as pf  # noqa: E402
+import wask.prefetch as pf  # noqa: E402
 
 BASE = {"intent": "ask", "race": "Human", "faction": "Alliance", "class": "MAGE", "level": 25, "text": "거기서 뭐 팔아?"}
 
