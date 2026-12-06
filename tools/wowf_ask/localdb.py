@@ -12,7 +12,7 @@ import sqlite3
 import threading
 from pathlib import Path
 
-import wask_paths
+import wask.wask_paths as wask_paths
 
 KINDS = {"q": "quests", "g": "npcs", "i": "items"}
 # NPC 역할 아이콘 종류와 npc_flags 비트(QuestieDB 값, local_mcp.PLACE_FLAGS 와 같다. test_npc_kind 가 어긋남을 잡는다).

@@ -28,7 +28,7 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import wask_paths  # noqa: E402  (경로 계층: 읽기 자원과 쓰기 데이터의 위치는 여기서만 계산한다, docs/36c 5절)
+import wask.wask_paths as wask_paths  # noqa: E402  (경로 계층: 읽기 자원과 쓰기 데이터의 위치는 여기서만 계산한다, docs/36c 5절)
 import claude_runner  # noqa: E402  (완성본, 수정 금지)
 from slots import WINDOW, SlotStore, N_SLOTS  # noqa: E402
 import circuit  # noqa: E402
@@ -358,7 +358,10 @@ EPOCH_EXCLUDED = {
     "rpc_bridge.py": "게임 호출 통로. 게임 호출을 쓴 답은 캐시하지 않는다",
     "gen_rpc_deny.py": "게임 API 거부 목록 생성 도구(개발용)",
     "circuit.py": "wowdb 차단 상태 판정(시간·실패 수)",
-    "wask_paths.py": "경로 계산(Paths). 어느 파일을 읽고 쓰는지만 정하고 답의 내용을 만들지 않는다",
+    "wask/__init__.py": "패키지 표시와 버전 문자열(다른 우리 모듈을 import 하지 않는다)",
+    "wask/__main__.py": "`python -m wask` 진입점(답 경로가 import 하지 않는다)",
+    "wask/cli.py": "`wask` 명령 진입점(지금은 --version 만. 답 경로가 import 하지 않는다)",
+    "wask/wask_paths.py": "경로 계산(Paths). 어느 파일을 읽고 쓰는지만 정하고 답의 내용을 만들지 않는다",
     "slots.py": "슬롯 파일 쓰기",
     "qhistory.py": "질의 기록",
     "retention.py": "보관 기간 정리",

@@ -1,18 +1,21 @@
-# 최소 프로젝트 메타데이터. 런타임(백엔드, 대시보드, DB 생성기)은 지금 외부 패키지가 없다. "표준 라이브러리만" 원칙은 2026-12-05에 폐기했고(docs/33 D8), 필요한 라이브러리는 `dependencies`에 추가한다.
-# 이 저장소는 설치형 패키지가 아니라 스크립트 모음이다(`python -X utf8 tools/...`로 실행).
+# 프로젝트 메타데이터와 빌드 설정. 런타임 패키지는 `wask`(저장소의 tools/wowf_ask/wask/)이고, 아직 패키지로 옮기지 않은 모듈은 지금처럼 스크립트로 실행한다(`python -X utf8 tools/...`, docs/36c 3.3).
+# "표준 라이브러리만" 원칙은 2026-12-05에 폐기했고(docs/33 D8), 필요한 라이브러리는 `dependencies`에 추가한다. 현재 런타임 의존은 없다.
 # 선택 의존성만 설치하려면:  python -m pip install lupa Pillow fonttools   (또는 python -m pip install ".[dev]")
 [build-system]
-requires = ["setuptools>=61"]
-build-backend = "setuptools.build_meta"
+requires = ["hatchling"]
+build-backend = "hatchling.build"
 
 [project]
 name = "wow-ask"
-version = "0.0.1"
+dynamic = ["version"]                       # 값은 tools/wowf_ask/wask/__init__.py 의 __version__ 한 곳이다
 description = "와스크(Wask, Wow Ask): WoW Forever 인게임 질문 도우미(애드온 + 로컬 claude -p 백엔드 + 로컬 DB/위키)"
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.10"
 dependencies = []
+
+[project.scripts]
+wask = "wask.cli:main"
 
 [project.optional-dependencies]
 # lupa: 애드온 오프라인 mock 테스트(dev/WowfAsk/tests)와 슬롯 Lua 왕복 테스트. lupa.lua51 모듈이 필요하다(2.x).
@@ -20,6 +23,9 @@ dependencies = []
 # fonttools: 애드온 글꼴 생성·검사(tools/gen_addon_fonts.py)와 그 시험(test_addon_fonts, 없으면 건너뜀).
 dev = ["lupa>=2.0", "Pillow>=9", "fonttools>=4.40"]
 
-[tool.setuptools]
-# 평면 구조(tools/, dev/, docs/, wiki/)라 자동 패키지 탐색을 끈다.
-packages = []
+[tool.hatch.version]
+path = "tools/wowf_ask/wask/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+# 패키지 폴더만 담는다(경로 앞부분은 빠지고 wheel 안에서는 `wask/`). css·애드온·데이터 폴더의 대응과 제외는 P3b 가 force-include 로 더한다.
+packages = ["tools/wowf_ask/wask"]

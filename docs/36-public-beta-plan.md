@@ -251,7 +251,7 @@ P0·P1 의 선행 컨펌(C1·C23)은 2026-12-06 에 확정됐다(9.5). P1 은 �
 
 ### P2 경로와 데이터 이관 — 구현 완료, 독립 검수 대기(브랜치 `feat/p2-paths`)
 
-구현은 `tools/wowf_ask/wask_paths.py`(`Paths`)이고 위치 표, 수용 기준별 증거, 결정은 36c 5절에 있다. 새 시험은 `test_wask_paths.py`(경로 표, 덮어쓰기, 읽기·쓰기 분리, 게임 폴더 순서, OS 경계, MCP 명령), `test_installed_layout.py`(읽기 전용 패키지 사본에서 `--fake` 서비스 실행의 쓰기 0건, 개발 배치 위치), `test_path_sources.py`(저장소 경로 직접 조합 소스 검사)다 `[관찰]`. 아래 표는 단계의 계획과 수용 기준이다.
+구현은 `tools/wowf_ask/wask/wask_paths.py`(`Paths`)이고 위치 표, 수용 기준별 증거, 결정은 36c 5절에 있다. 새 시험은 `test_wask_paths.py`(경로 표, 덮어쓰기, 읽기·쓰기 분리, 게임 폴더 순서, OS 경계, MCP 명령), `test_installed_layout.py`(읽기 전용 패키지 사본에서 `--fake` 서비스 실행의 쓰기 0건, 개발 배치 위치), `test_path_sources.py`(저장소 경로 직접 조합 소스 검사)다 `[관찰]`. 아래 표는 단계의 계획과 수용 기준이다.
 
 | 항목 | 내용 |
 |---|---|

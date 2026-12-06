@@ -20,7 +20,7 @@ service 옵션:
 
 `--game-root`는 `Logs\General.log`를 읽는 데만 쓴다. 기본값은 환경 변수 `WOWF_GAME_ROOT`, 없으면 `C:\World of Warcraft\_forever_` 이고 한 함수(`wask_paths.resolve_game_root`)가 계산한다. 서비스가 쓰는 위치는 슬롯 폴더와 `data/ask/`뿐이다(개발 배치. 아래 경로 계층).
 
-## 경로 계층 (`wask_paths.py`, docs/36c 5절)
+## 경로 계층 (`wask/wask_paths.py`, docs/36c 5절)
 서비스와 MCP 자식이 읽고 쓰는 경로는 `wask_paths.Paths` 한 곳에서 계산한다. 읽기 자원(css, 대시보드 정적 파일, 위키, 게임 API 사전, 로컬 DB, 애드온 소스)과 쓰기 데이터(캐시, 비용, 프로필, 스레드 메모리, 질의 기록, 아이콘, 슬롯, 작업 폴더, wowf.io 조회 캐시)가 필드로 갈라져 있다.
 - 개발 체크아웃(기본): 위치는 `--repo` 기준 그대로다(`data/ask/…`, `dev/WowfAskSlots`, `data/db/local.sqlite`). `--repo` 로 저장소를 바꾼다.
 - 설치 환경: `--resource-dir <패키지 폴더>`(또는 `WASK_RESOURCE_DIR`)를 주면 읽기는 그 폴더에서, 쓰기는 사용자 데이터 폴더(Windows `%LOCALAPPDATA%\wask\`)에서 한다. 제목 수집과 NPC 이름 수집은 붙이지 않는다. 패키지 안의 폴더 이름(`css/`, `data/wiki/`, `data/api/`, `addon/WowfAsk/`)은 K1 에서 확정한다(`[설계 판단]`).

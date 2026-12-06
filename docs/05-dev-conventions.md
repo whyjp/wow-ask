@@ -34,7 +34,7 @@
 - 변경 후 `python -X utf8 tools/scan_addons.py` 로 TOC 파일목록-디스크 일치(누락 0) 확인.
 
 ## 경로 (서비스·MCP 코드)
-- 서비스가 읽고 쓰는 경로는 `tools/wowf_ask/wask_paths.py` 의 `Paths` 한 곳에서 계산한다. 런타임 모듈에서 저장소 루트를 위로 찾아 올라가거나(`.parent.parent`, `.parents[n]`) 저장소 하위 폴더(`data`, `dev`, `css`, `wiki`)를 직접 조합하지 않는다. `test_path_sources` 가 AST 로 검사하고, 허용은 파일 단위로 이유와 함께 둔다.
+- 서비스가 읽고 쓰는 경로는 `tools/wowf_ask/wask/wask_paths.py` 의 `Paths` 한 곳에서 계산한다. 런타임 모듈에서 저장소 루트를 위로 찾아 올라가거나(`.parent.parent`, `.parents[n]`) 저장소 하위 폴더(`data`, `dev`, `css`, `wiki`)를 직접 조합하지 않는다. `test_path_sources` 가 AST 로 검사하고, 허용은 파일 단위로 이유와 함께 둔다.
 - 읽기 자원(코드와 같이 오는 것)과 쓰기 데이터(실행 중 바뀌는 것)를 가른다. 새 경로는 `Paths` 에 필드로 두고 둘 중 하나로 분류한다. 읽기 자원 폴더는 읽기 전용이어도 서비스가 돌아야 한다(`test_installed_layout`).
 - MCP 자식 명령은 `wask_paths.mcp_command(이름, *인자)` 로만 만든다. 게임 폴더 기본 경로는 `wask_paths.resolve_game_root()`(환경 변수 `WOWF_GAME_ROOT`)만 쓴다. 자세한 위치 표는 `docs/36c-packaging.md` 5절.
 

@@ -22,7 +22,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import wask_paths
+import wask.wask_paths as wask_paths
 
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = wask_paths.DEV_REPO

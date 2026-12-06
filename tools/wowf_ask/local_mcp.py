@@ -25,7 +25,7 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))      # profiles.py(진행 상태 읽기 재사용)
 
-import wask_paths  # noqa: E402  경로 계층(wowf.io 캐시 기본 위치)
+import wask.wask_paths as wask_paths  # noqa: E402  경로 계층(wowf.io 캐시 기본 위치)
 import rep_standing as rs  # noqa: E402  평판 단계 이름의 단일 출처(인게임 한국어 표기)
 import stat_effects as se  # noqa: E402  능력치 1포인트의 효과 표(local_list kind=gear stat 응답의 stat_effect)
 

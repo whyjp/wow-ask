@@ -101,6 +101,38 @@
 - 저장소 구조: `tools/wowf_ask/` 를 패키지 폴더로 옮기는 위치(예: 저장소 루트의 `src/wask/`)는 K1 에서 정한다 `[설계 판단]`. 빌드 백엔드는 "저장소의 다른 폴더(`css/`, `dev/WowfAsk/`, 데이터)를 패키지 안의 경로로 대응시키고 일부 파일을 빼는" 기능이 필요하다. setuptools 로 불편하면 hatchling(`force-include`, `exclude`)으로 바꾼다. 수용 기준은 wheel 파일 목록 골든이다 `[설계 판단]`.
 - 규모: XL(3주 이상) `[추정]`.
 
+#### 3.3.1 K0 기준선 `[관찰]`
+
+기준: main `64d1af9`(P2 병합 직후), 워크트리 브랜치 `feat/p3a-kpack`. 서비스 시험의 로컬 DB 는 메인 체크아웃의 `data/db/local.sqlite` 사본(sha256 앞 8자 `673fdfbd`)과 `data/ask/api/` 사본을 워크트리의 gitignored `data/` 에 두어 썼다(메인 체크아웃의 파일은 읽기만 했다).
+
+| 시험·검사 | 결과 |
+|---|---|
+| 서비스 `python -X utf8 -m unittest discover -s tools/wowf_ask -p "test_*.py"` | 2095건, 실패 1건(`test_npc_absent.HarnessSignal.test_repository_json_strings_have_no_signal`, 36 의 9.3 이 적은 기준 실패와 같다), 건너뜀 4, 예상 실패 1. 다른 시험 세 개와 같이 돌려 613초 |
+| 애드온 mock `dev/WowfAsk/tests/run_tests.py` | 3226/3226 |
+| 개발 애드온 `dev/WowfAskDev/tests/run_dev_tests.py` | 155/155 |
+| `tools/wowf_db` | 335건 통과 |
+| 문서 시험 `tools.test_site_sync tools.test_publish_pages tools.wowf_ask.test_addon_licenses` | 106건 통과(`tools.test_css_package` 를 더하면 124건) |
+| `build_site.py --check`, `gen_addon_fonts.py --check`, `gen_addon_licenses.py --check`, `gen_build_info.py --check`, `gen_race_palettes.py --check`, `wowf_ask/gen_rpc_deny.py --check` | 모두 통과 |
+| `tools/wowf_db/build.py pack --check` | 팩 해제와 `licenses/` 는 일치하고 "팩이 현재 local.sqlite 와 다름"으로 종료 코드 1. 이 PC 의 DB 가 팩 이후 바뀐 것이고 K 단계와 무관하다(메인 체크아웃의 DB 로 같은 결과) |
+
+접두 캐시 해시 앵커(K 단계 내내 같아야 한다): `SYSTEM_PROMPT` sha256 앞 12자 `62daab772287`, `TOOLS` 29개와 `296982fd`(정렬 `33037393`), `QUEST_HARNESS` 994자, `ZONE_QUEST_NOTICE` 220자, `deep_system_prompt(local_mcp=True, wiki_mcp=True, wowdb=True)` 10320자. `test_rpc` 는 부하에서 시간 초과로 흔들리는 기존 시험이다(단독 실행은 통과).
+
+#### 3.3.2 K1 골격: 결정 `[설계 판단]`
+
+| 항목 | 결정 | 근거 |
+|---|---|---|
+| 패키지 위치 | `tools/wowf_ask/wask/`(저장소 루트의 `src/wask/` 가 아니다) | 스크립트(`service.py` 등), 시험 117개(`sys.path.insert` 148곳), MCP 자식 5개, 설치 환경 시험(`test_installed_layout` 이 `tools/wowf_ask` 를 통째로 복사한다)이 모두 `tools/wowf_ask` 를 모듈 경로의 기준으로 쓴다. 그 폴더 안의 패키지는 경로 줄을 하나도 더하지 않고 `import wask.<이름>` 이 된다. 루트 `src/` 는 위 파일 대부분에 경로 줄을 더하고 실행기 경계 시험(`harness_modules`)의 범위를 바꾼다. 패키지 밖에 남는 것(시험, 평가, `bench/`, `testdata/`)이 위치로 wheel 밖이 되어 3.2 의 제외가 목록이 아니라 구조로 정해진다. K5 에서 `src/` 가 낫다고 판단하면 폴더 이동 한 번이다. 단점: 저장소 루트에서 `python -m wask` 는 코드 폴더가 모듈 경로에 없어 실패한다(`tools/wowf_ask` 에서 실행하거나 `PYTHONPATH=tools/wowf_ask`). 설치한 환경에서는 해당 없다 |
+| 이름 | import·명령·패키지 폴더 `wask`, PyPI 프로젝트 `wow-ask`(2절) | |
+| 빌드 백엔드 | hatchling | 3.2 가 요구하는 "저장소의 다른 폴더(`css/`, `dev/WowfAsk/`, `wiki/`, `datapack/`)를 패키지 안 경로로 대응시키고 일부(`tests/`)를 빼는" 일이 `force-include`·`exclude` 선언이다. setuptools 는 패키지 밖 폴더를 담으려면 심볼릭 링크나 `build_py` 확장이 필요하다. 같은 일을 setuptools 로 해 보고 비교하지는 않았다 `[미검증]` |
+| `pyproject.toml` 골격 | `[build-system] hatchling`, `[project] dynamic = ["version"]`, `[project.scripts] wask = "wask.cli:main"`, `[tool.hatch.build.targets.wheel] packages = ["tools/wowf_ask/wask"]`. 이름, 설명, `requires-python`(`>=3.10`), `dependencies`, 선택 의존성은 그대로 | css·애드온·데이터 폴더의 대응과 제외, 라이선스 표기, 의존 추가는 P3b 의 일이다 |
+| 버전 | `wask/__init__.py` 의 `__version__`(`0.0.1`) 한 곳. `pyproject.toml` 은 이 파일을 가리킨다 | 값을 두 곳에 두면 어긋난다 |
+| 진입점 | `wask/cli.py` 의 `main`(지금은 `--version`), `python -m wask`(`wask/__main__.py`) | 하위 명령(`doctor`, `serve`, `install`)은 P3b 이후 |
+| `wask_paths` | 이름을 바꾸지 않고 `wask/wask_paths.py` 로 옮긴다(`wask.wask_paths`). `Paths.code_dir` 는 `wask_paths.CODE_DIR`(= `tools/wowf_ask`, 아직 패키지 밖인 스크립트 모듈이 있는 폴더)이고 K4 에서 서비스를 옮기면 패키지 폴더가 된다 | 호출 지점과 시험과 문서가 이 이름을 쓴다. 이름 변경은 K5 에서 본다 |
+| import 형태 | 옮긴 모듈은 `import wask.<이름> as <이름>`(또는 `from wask.<이름> import …`) | 호출 지점(`<이름>.함수`)이 그대로이고, 답 캐시 epoch 시험의 import 스캐너가 `wask/<이름>.py` 로 푼다. 패키지 안 모듈은 절대 경로로만 가져오고 아직 옮기지 않은 최상위 모듈을 import 하지 않는다(`test_wask_package`) |
+| 호환 층 | 만들지 않는다 | 전면 이전이 목표다(`test_wask_package.test_no_stale_compat_shims`) |
+
+`[관찰]` 검증: `uv build --wheel` 을 임시 폴더에 만들어 파일 목록(`wask/` 4개 파일, 메타데이터, 진입점 `wask = wask.cli:main`)을 보고, 임시 가상 환경에 설치해 `wask --version`, `python -I -m wask --version` 이 `wask 0.0.1` 을 출력한다. 전역 환경에는 설치하지 않았고 업로드하지 않았다. 새 시험은 `test_wask_package`(버전, `python -m wask --version`, pyproject 대응, 의존 방향).
+
 ### 3.4 `pyproject.toml` 목표 형태 (스케치)
 
 ```toml
@@ -162,7 +194,7 @@ wheel 의 데이터 폴더(패키지 안 위치와 이름은 3.3 의 K1 에서 �
 
 서비스는 실행 중에 `local.sqlite` 에 쓰지 않는다. 런타임 코드의 `sqlite3.connect` 는 모두 읽기 전용(`mode=ro`)이다 `[관찰, 5.5절]`.
 
-## 5. 저장소 경로 의존 이관 (P2 구현: `tools/wowf_ask/wask_paths.py`)
+## 5. 저장소 경로 의존 이관 (P2 구현: `tools/wowf_ask/wask/wask_paths.py`)
 
 경로는 `wask_paths.Paths` 한 곳에서 계산한다 `[관찰]`. 읽기 자원(코드와 같이 오는 것)과 쓰기 데이터(실행 중 바뀌는 것)가 필드로 갈라져 있고, 서비스와 MCP 자식은 이 필드만 쓴다. 배치(layout)는 둘이다. docs/22 5.5 의 OS 추상화 규칙을 따른다.
 

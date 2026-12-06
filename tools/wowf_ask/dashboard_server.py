@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
-import wask_paths
+import wask.wask_paths as wask_paths
 
 HERE = Path(__file__).resolve().parent
 _DEV = wask_paths.Paths.dev()          # 기본값은 개발 체크아웃 배치. 서비스는 start(static_dir=, css_dir=) 로 Paths 의 값을 넘긴다

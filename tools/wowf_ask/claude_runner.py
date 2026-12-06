@@ -22,15 +22,15 @@ import sys
 import threading
 from pathlib import Path
 
+import wask.wask_paths as wask_paths
+
 try:   # 같은 폴더의 모듈(서비스, 시험, 모듈 실행 모두에서 가져올 수 있게)
     from lines_clean import dedupe_refs, is_empty_item, normalize_indent
-    import wask_paths
     import categories
     import persona as persona_mod
     import thread_policy
 except ImportError:  # pragma: no cover
     from .lines_clean import dedupe_refs, is_empty_item, normalize_indent
-    from . import wask_paths
     from . import categories
     from . import persona as persona_mod
     from . import thread_policy

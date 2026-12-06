@@ -28,7 +28,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-import wask_paths
+import wask.wask_paths as wask_paths
 
 HERE = Path(__file__).resolve().parent
 WAGO_HOST = "wago.tools"

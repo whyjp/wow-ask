@@ -302,7 +302,7 @@ class RestoredQuestionTest(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         src = (Path(__file__).resolve().parent / "service.py").read_text(encoding="utf-8")
         self.assertIn('qhistory.RecordFile(paths.queries)', src)
-        import wask_paths
+        import wask.wask_paths as wask_paths
         self.assertEqual(wask_paths.Paths.dev().queries, root / "data" / "ask" / "queries.jsonl")
         self.assertIn("data/", [x.strip() for x in (root / ".gitignore").read_text(encoding="utf-8").splitlines()])
 

@@ -11,7 +11,7 @@ import json, os, re, sys, datetime, hashlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "wowf_ask"))
-import wask_paths  # 게임 폴더 기본값과 환경 변수 WOWF_GAME_ROOT 를 한 곳에서 계산한다(docs/36c 5.3)
+import wask.wask_paths as wask_paths  # 게임 폴더 기본값과 환경 변수 WOWF_GAME_ROOT 를 한 곳에서 계산한다(docs/36c 5.3)
 
 GAME = Path(wask_paths.resolve_game_root())
 LAUNCHER_ROOT = GAME.parent
