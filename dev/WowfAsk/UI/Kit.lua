@@ -6,6 +6,7 @@ local A = WowfAsk
 
 A.ui = { bubbles = {} }
 local U = A.ui
+local L = A.L
 
 -- 크기 / 글꼴 (계약 11.2: 기본 860x720, 최소 640x520, 최대 화면 90%, 글꼴 한 단계 크게; UI 스케일 0.70 감안)
 A.WIN_W, A.WIN_H, A.MIN_W, A.MIN_H = 860, 720, 640, 520
@@ -13,9 +14,9 @@ A.WIN_W, A.WIN_H, A.MIN_W, A.MIN_H = 860, 720, 640, 520
 -- 픽셀 환산: UIParent 높이는 768 / UI 스케일 단위라 1080p·UI 스케일 0.7 에서 1단위 ≈ 0.98px. 본문 16 은 중 ≈15.7px, 대 ≈19.7px, 보조 13 은 소 ≈11.5px.
 -- 대 1.25: UIParent 90% 높이는 691 / UI 스케일 단위라 대의 최대 창 높이는 553 / UI 스케일. 1.5 는 UI 스케일 1.0 에서 최소 창(520 x 1.5 = 780)도 화면 90% 를 넘는다.
 A.SCALE_STEPS = {
-  { id = "s", label = "소", factor = 0.9 },
-  { id = "m", label = "중", factor = 1.0 },
-  { id = "l", label = "대", factor = 1.25 },
+  { id = "s", label = A.N("소"), factor = 0.9 },
+  { id = "m", label = A.N("중"), factor = 1.0 },
+  { id = "l", label = A.N("대"), factor = 1.25 },
 }
 A.SCALE_DEFAULT = "m"
 A.SCALE_BTN_W, A.SCALE_BTN_GAP = 76, 6   -- 제목 줄 크기 단계 버튼 폭(문구 `크기: 중` + 여백), 설정 버튼과의 간격
@@ -272,10 +273,10 @@ local function num(ok, v) if ok and type(v) == "number" and v == v then return v
 local function ago(t)
   if type(t) ~= "number" then return "-" end
   local d = math.max(0, A.Epoch() - t)
-  if d < 60 then return "방금" end
-  if d < 3600 then return math.floor(d / 60) .. "분 전" end
-  if d < 86400 then return math.floor(d / 3600) .. "시간 전" end
-  return math.floor(d / 86400) .. "일 전"
+  if d < 60 then return L("방금") end
+  if d < 3600 then return L("%s분 전", math.floor(d / 60)) end
+  if d < 86400 then return L("%s시간 전", math.floor(d / 3600)) end
+  return L("%s일 전", math.floor(d / 86400))
 end
 
 local function dot(parent)
@@ -398,9 +399,9 @@ end
 
 -- 지금 상태 한 줄(설정 화면, 슬래시). 실제로 적용된 단계를 보고한다(저장값만 읽지 않는다).
 function U.kit.fontStatusText()
-  if fontSetting() == "game" then return "전체 공통 글꼴 (게임 전역 글꼴을 따름)" end
+  if fontSetting() == "game" then return L("전체 공통 글꼴 (게임 전역 글꼴을 따름)") end
   if fontUsed == "game" or fontUsed == "object" then
-    return "와스크 글꼴을 읽지 못해 게임 글꼴을 쓰는 중"
+    return L("와스크 글꼴을 읽지 못해 게임 글꼴을 쓰는 중")
   end
-  return "와스크 글꼴 (Wanted Sans, 대시보드와 같음)"
+  return L("와스크 글꼴 (Wanted Sans, 대시보드와 같음)")
 end

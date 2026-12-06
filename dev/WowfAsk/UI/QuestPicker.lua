@@ -1,5 +1,6 @@
 -- WowfAsk UI/QuestPicker: 입력줄 옆 `퀘스트` 버튼과 보유 퀘스트 고르기 팝업. 공용 도구(call, makeFrame, 색 표 등)는 UI/Kit.lua 가 A.ui.kit 으로 내놓는다.
 local A = WowfAsk
+local L = A.L
 local U = A.ui
 local K = U.kit
 local call, makeText, makeFrame, backdrop, show, num = K.call, K.makeText, K.makeFrame, K.backdrop, K.show, K.num
@@ -14,7 +15,7 @@ local FONT_SMALL, WHITE, SHIELD_TOP, PAD, Y_INPUT, ROW_INPUT, C = K.FONT_SMALL, 
 A.QBTN_W, A.QBTN_GAP = 64, 6      -- 입력줄 왼쪽 `퀘스트` 버튼 폭, 입력 칸과의 간격
 local POP_W, ROW_H, TITLE_H, POP_PAD = 340, 22, 26, 6
 local NOTE_H = 36                  -- 접힌 지역 안내(두 줄) 높이
-local NOTE_TEXT = "접힌 지역이 있습니다. 퀘스트 일지에서 펼치면 더 보입니다"
+local NOTE_TEXT = A.N("접힌 지역이 있습니다. 퀘스트 일지에서 펼치면 더 보입니다")
 local MIN_ROWS = 3
 local SPECIAL_MAIN = "WowfAskFrame"
 
@@ -181,7 +182,7 @@ end
 function A.QuestPickerLabel(item)
   local s = item.name
   if type(item.lv) == "number" and item.lv > 0 then s = "[" .. math.floor(item.lv) .. "] " .. s end
-  if item.done then s = s .. "  (완료)" end
+  if item.done then s = L("%s  (완료)", s) end
   return s
 end
 
@@ -217,8 +218,8 @@ function A.QuestPickerInsert(q)
   A.CloseQuestPicker()
   if not new then
     if not U.ghost then call(input, "SetFocus"); clearHighlight(input) end
-    if why == "raw" then A.Notice("입력줄에 퀘스트 링크가 많아 더 넣지 못했습니다 (링크를 지우고 다시 넣으세요)")
-    else A.Notice("입력줄이 가득 차서 퀘스트 이름을 넣지 못했습니다 (최대 " .. A.TEXT_MAX_CHARS .. "자)") end
+    if why == "raw" then A.Notice(L("입력줄에 퀘스트 링크가 많아 더 넣지 못했습니다 (링크를 지우고 다시 넣으세요)"))
+    else A.Notice(L("입력줄이 가득 차서 퀘스트 이름을 넣지 못했습니다 (최대 %d자)", A.TEXT_MAX_CHARS)) end
     return false
   end
   U.inputPrev = new   -- 이 SetText 는 정리(A.InputRepair) 대상이 아니다: 새 링크가 기존 링크와 같은 `|c` 로 시작해 비교가 링크 안에서 갈린다
@@ -345,7 +346,7 @@ function A.RefreshQuestPicker()
   call(p, "SetSize", POP_W, TITLE_H + rows * ROW_H + (U.qpCollapsed and NOTE_H or 0) + POP_PAD)
   show(U.qpNote, U.qpCollapsed and true or false)
   call(U.qpTitle, "SetText", U.qpTitleText or "")
-  call(U.qpHint, "SetText", over and "휠로 넘기기" or "")
+  call(U.qpHint, "SetText", over and L("휠로 넘기기") or "")
 end
 
 -- 팝업과 바깥 클릭 받이를 창 크기에 맞춘다(Layout 이 부른다)
@@ -394,7 +395,7 @@ local function build()
   call(U.qpNote, "SetWidth", POP_W - 2 * POP_PAD - 4)
   call(U.qpNote, "SetWordWrap", true)
   call(U.qpNote, "SetJustifyV", "BOTTOM")
-  call(U.qpNote, "SetText", NOTE_TEXT)
+  call(U.qpNote, "SetText", L(NOTE_TEXT))
   call(U.qpNote, "Hide")
   call(p, "SetScript", "OnShow", function()
     specialRemove(SPECIAL_MAIN)
@@ -423,7 +424,8 @@ function A.OpenQuestPicker()
   local groups = A.QuestPickerGroups(recs, (zok and type(cur) == "string" and cur ~= "") and cur or nil)
   local items, count = {}, 0
   for _, g in ipairs(groups) do
-    items[#items + 1] = { kind = "head", zone = (g.zone ~= "" and g.zone or "기타") .. (g.current and "  · 현재 지역" or ""), current = g.current }
+    local z = (g.zone ~= "" and g.zone or L("기타"))
+    items[#items + 1] = { kind = "head", zone = g.current and L("%s  · 현재 지역", z) or z, current = g.current }
     for _, q in ipairs(g.items) do
       local color, esc = A.QuestDiffColor(q.lv, q.id)   -- 열 때 한 번 정한다(팝업이 열린 동안 레벨이 올라도 다음에 열 때 반영)
       items[#items + 1] = { kind = "quest", name = q.name, done = q.done, id = q.id, lv = q.lv, color = color, esc = esc }
@@ -431,13 +433,13 @@ function A.OpenQuestPicker()
     end
   end
   if recs == nil then
-    items = { { kind = "head", zone = "퀘스트 일지를 읽을 수 없습니다" } }
-    U.qpTitleText = "진행 중 퀘스트"
+    items = { { kind = "head", zone = L("퀘스트 일지를 읽을 수 없습니다") } }
+    U.qpTitleText = L("진행 중 퀘스트")
   elseif count == 0 then
-    items = { { kind = "head", zone = "진행 중인 퀘스트가 없습니다" } }
-    U.qpTitleText = "진행 중 퀘스트"
+    items = { { kind = "head", zone = L("진행 중인 퀘스트가 없습니다") } }
+    U.qpTitleText = L("진행 중 퀘스트")
   else
-    U.qpTitleText = "진행 중 퀘스트 " .. count .. "개"
+    U.qpTitleText = L("진행 중 퀘스트 %d개", count)
   end
   U.qpItems, U.qpOffset = items, 0
   U.qpText, U.qpPos = A.InputText(), cursorPos()
@@ -456,14 +458,14 @@ end
 
 -- 입력줄 왼쪽 `퀘스트` 버튼 (Window.lua 의 입력 줄 만들기에서 부른다)
 function A.BuildQuestButton(f)
-  U.questBtn = K.makeButton(f, "WowfAskQuestButton", "퀘스트", A.QBTN_W, ROW_INPUT, "controls")
+  U.questBtn = K.makeButton(f, "WowfAskQuestButton", L("퀘스트"), A.QBTN_W, ROW_INPUT, "controls")
   call(U.questBtn, "SetScript", "OnClick", function() A.ToggleQuestPicker() end)
   call(U.questBtn, "SetScript", "OnEnter", function(self)
     local tt = A.G("GameTooltip")
     if tt then
       call(tt, "SetOwner", self, "ANCHOR_TOP")
-      call(tt, "SetText", "진행 중인 퀘스트 고르기")
-      call(tt, "AddLine", "지역별로 묶인 퀘스트 중 하나를 고르면 입력줄 커서 위치에 퀘스트 링크가 들어갑니다. 백스페이스 한 번에 링크 전체가 지워집니다. 전송은 하지 않습니다.", 1, 1, 1, true)
+      call(tt, "SetText", L("진행 중인 퀘스트 고르기"))
+      call(tt, "AddLine", L("지역별로 묶인 퀘스트 중 하나를 고르면 입력줄 커서 위치에 퀘스트 링크가 들어갑니다. 백스페이스 한 번에 링크 전체가 지워집니다. 전송은 하지 않습니다."), 1, 1, 1, true)
       call(tt, "Show")
     end
   end)

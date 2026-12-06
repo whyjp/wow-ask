@@ -11,6 +11,12 @@
 
 Core\Core.lua
 Core\BuildInfo.lua
+Core\Locale.lua
+Locale\En_Core.lua
+Locale\En_Chat.lua
+Locale\En_UI.lua
+Locale\En_Panels.lua
+Locale\En_Settings.lua
 Core\Theme.lua
 Core\Meta.lua
 Core\Integrations.lua

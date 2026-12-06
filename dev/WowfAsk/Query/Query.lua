@@ -1,5 +1,6 @@
 -- WowfAsk Query: HELLO, 질의(Q), 슬롯 윈도우 폴링, GIVEUP, 기록. (계약 3~4절, 6절)
 local A = WowfAsk
+local L = A.L
 
 A.state = {
   nextSlot = 1,          -- 다음 질의의 시작 슬롯 (A.SLOT_COUNT 를 넘으면 소진)
@@ -10,7 +11,7 @@ A.state = {
   q = nil,               -- 진행 중 질의
   token = 0,
   status = "idle",       -- idle | busy | done | error | timeout | exhausted | cancel | unavailable
-  statusText = "대기",
+  statusText = A.N("대기"),   -- 모듈 수준이라 원문 키. 화면(Main 상태 줄)이 A.L 로 바꾼다. 실행 중에 넣는 값은 이미 번역한 글
   result = nil,          -- 마지막 응답 레코드(표시용)
   helloSent = false,
 }
@@ -100,7 +101,7 @@ function A.ScanSlots()
   S.nextSlot = firstFree or (A.SLOT_COUNT + 1)
   if S.nextSlot > A.SLOT_COUNT then
     S.status = "exhausted"
-    S.statusText = "슬롯이 소진되었습니다. /reload 후 다시 시도하세요"
+    S.statusText = L("슬롯이 소진되었습니다. /reload 후 다시 시도하세요")
   end
   return loaded
 end
@@ -114,7 +115,7 @@ end
 -- (2, 6, 10 ... 58, 62, 70, 78 ... 294, 300: 46회, ask 윈도우 48칸 안). 판정은 무활동 25초 / 절대 300초.
 A.IDLE_LIMIT_SEC = 25    -- 하트비트(3초) 대비 여유
 A.ABS_LIMIT_SEC = 300
-A.IDLE_TEXT = "백엔드 응답이 없습니다(서비스 확인 필요)"
+A.IDLE_TEXT = A.N("백엔드 응답이 없습니다(서비스 확인 필요)")   -- 원문 키: 쓸 때 L(A.IDLE_TEXT)
 function A.PollTimes()
   local times, t = {}, 2
   while t <= A.ABS_LIMIT_SEC + 1e-9 do
@@ -183,7 +184,7 @@ function A.PlayerQuery()
   }
 end
 
-local FACTION_KO = { Alliance = "얼라이언스", Horde = "호드", Neutral = "중립" }
+local FACTION_KO = { Alliance = A.N("얼라이언스"), Horde = A.N("호드"), Neutral = A.N("중립") }
 -- 표시용: 로컬 이름
 function A.PlayerDisplay()
   local race = first(A.CallG("UnitRace", "player"))
@@ -193,9 +194,9 @@ function A.PlayerDisplay()
   local parts = {}
   if type(race) == "string" then parts[#parts+1] = race end
   if type(class) == "string" then parts[#parts+1] = class end
-  if type(level) == "number" then parts[#parts+1] = level .. "레벨" end
-  if type(faction) == "string" then parts[#parts+1] = FACTION_KO[faction] or faction end
-  if #parts == 0 then return "캐릭터 정보 없음" end
+  if type(level) == "number" then parts[#parts+1] = L("%s레벨", level) end
+  if type(faction) == "string" then parts[#parts+1] = L(FACTION_KO[faction] or faction) end
+  if #parts == 0 then return L("캐릭터 정보 없음") end
   return table.concat(parts, " · ")
 end
 
@@ -276,16 +277,17 @@ end
 ---------------------------------------------------------------------------
 -- 오류 문구
 ---------------------------------------------------------------------------
-local ERR_KO = {
-  timeout = "응답 생성 시간이 초과되었습니다",
-  budget = "비용 상한에 도달했습니다",
-  daily_budget = "오늘의 비용 상한에 도달했습니다",
-  ["claude CLI not found"] = "백엔드 설정 오류(claude 없음)",
-  invalid = "질의 형식이 올바르지 않습니다",
+local ERR_KO = {   -- 백엔드 오류 코드 -> 표시 문구(원문 키, 쓸 때 L)
+  timeout = A.N("응답 생성 시간이 초과되었습니다"),
+  budget = A.N("비용 상한에 도달했습니다"),
+  daily_budget = A.N("오늘의 비용 상한에 도달했습니다"),
+  ["claude CLI not found"] = A.N("백엔드 설정 오류(claude 없음)"),
+  invalid = A.N("질의 형식이 올바르지 않습니다"),
 }
 function A.ErrorText(code)
   code = tostring(code or "")
-  return ERR_KO[code] or ("백엔드 오류: " .. (code ~= "" and code or "알 수 없음"))
+  if ERR_KO[code] then return L(ERR_KO[code]) end
+  return L("백엔드 오류: %s", code ~= "" and code or L("알 수 없음"))
 end
 
 ---------------------------------------------------------------------------
@@ -328,8 +330,8 @@ end
 ---------------------------------------------------------------------------
 -- 질의 (말풍선 대화와 연동, 계약 12절)
 ---------------------------------------------------------------------------
-A.PRESET_LABEL = { hunt = "추천 사냥터", growth = "다음 레벨 성장" }
-local EXHAUSTED = "슬롯이 소진되었습니다. /reload 후 다시 시도하세요"
+A.PRESET_LABEL = { hunt = A.N("추천 사냥터"), growth = A.N("다음 레벨 성장") }   -- 원문 키: 화면은 L(값)
+local EXHAUSTED = A.N("슬롯이 소진되었습니다. /reload 후 다시 시도하세요")   -- 원문 키: 쓸 때 L(EXHAUSTED)
 
 -- 백엔드가 이번 답으로 기억한 것(26, D5): 선택 필드 noted (문자열 또는 문자열 목록). 없으면 nil
 local function notedOf(...)
@@ -363,13 +365,13 @@ local function resolveBubble(q, status, rec, text)
   elseif status == "error" then
     msg = { role = "error", text = A.ErrorText(rec and rec.err), retry = retry, qid = q.qid }
   elseif status == "timeout" then
-    msg = { role = "error", text = "응답 시간이 초과되었습니다", retry = retry, qid = q.qid }
+    msg = { role = "error", text = L("응답 시간이 초과되었습니다"), retry = retry, qid = q.qid }
   elseif status == "idle" then
-    msg = { role = "error", text = A.IDLE_TEXT, retry = retry, qid = q.qid }
+    msg = { role = "error", text = L(A.IDLE_TEXT), retry = retry, qid = q.qid }
   elseif status == "cancel" then
-    msg = { role = "error", text = "취소했습니다", retry = retry, qid = q.qid }
+    msg = { role = "error", text = L("취소했습니다"), retry = retry, qid = q.qid }
   else
-    msg = { role = "error", text = text or "오류", qid = q.qid }
+    msg = { role = "error", text = text or L("오류"), qid = q.qid }
   end
   A.ChatReplace(q.pendingId, msg)
   if msg.refs and #msg.refs > 0 then A.LearnNames(msg.refs) end   -- 새 한글 이름 -> NAMES (13.4)
@@ -424,13 +426,13 @@ local function showAnswers(q, rec)
   for _, a in ipairs(answersOf(rec)) do
     if a.n > (q.shownN or 0) then
       local label, partialFacts
-      if a.tier == "fast" then label = "빠른 답"   -- 예전 병렬 레코드(--fast-answer)에서만
-      elseif (q.shownN or 0) > 0 then label = "자세히 확인한 결과" end
+      if a.tier == "fast" then label = L("빠른 답")   -- 예전 병렬 레코드(--fast-answer)에서만
+      elseif (q.shownN or 0) > 0 then label = L("자세히 확인한 결과") end
       -- 시간 초과 폴백(22.1): 확인된 사실만 담은 최종 답 -> 주황 라벨, 대화 저장 제외
-      if rec.status == "ok" and rec.err == "deep_timeout" then label, partialFacts = "일부 확인된 사실만", true end
+      if rec.status == "ok" and rec.err == "deep_timeout" then label, partialFacts = L("일부 확인된 사실만"), true end
       -- 25.2: 멈춤 뒤 수집된 증거로 정리한 답 (주황 계열 작은 라벨, 저장은 일반 답과 같다)
       local salvaged = (rec.status == "ok" and rec.salvaged == true and not partialFacts) or nil
-      if salvaged then label = "수집된 자료로 정리한 답" end
+      if salvaged then label = L("수집된 자료로 정리한 답") end
       local msg = { role = "bot", lines = A.CleanLines(a.lines), refs = A.CopyRefs(a.refs), conf = a.conf or rec.conf,
                     src = rec.src, cached = rec.cached and true or false,
                     ms = a.ms or math.floor((A.Now() - q.t0) * 1000 + 0.5), tier = a.tier, label = label, n = a.n,
@@ -515,8 +517,8 @@ end
 local function partTimeout(q, reason)
   dropWaitBubble(q)
   q.resolved = true
-  if reason == "idle" then return finish("done", "백엔드 응답이 없어 지금까지의 답으로 마쳤습니다", "idle") end
-  return finish("done", "자세한 답을 기다리다 시간이 지나 마쳤습니다", "timeout")
+  if reason == "idle" then return finish("done", L("백엔드 응답이 없어 지금까지의 답으로 마쳤습니다"), "idle") end
+  return finish("done", L("자세한 답을 기다리다 시간이 지나 마쳤습니다"), "timeout")
 end
 
 -- 활동 서명 (25.4): hb, progress.n, steps, facts, answers, el 중 하나라도 바뀌면 활동
@@ -551,10 +553,10 @@ function A.QueryStageText(q)
   if not q then return nil end
   if q.stall then
     local s = string.gsub(q.stall, "[%z\1-\31\127|]", " ")
-    return "응답 대기 중 (" .. A.Utf8Truncate(s, 40) .. ")", true
+    return L("응답 대기 중 (%s)", A.Utf8Truncate(s, 40)), true
   end
   if q.lastAct and A.Now() - q.lastAct >= 9 and (q.hbSeen or A.Now() - q.t0 >= 9) then
-    return "백엔드 응답 대기…", true
+    return L("백엔드 응답 대기…"), true
   end
   if q.stageLabel then return A.Utf8Truncate((string.gsub(q.stageLabel, "[%z\1-\31\127|]", " ")), 60), false end
   return nil
@@ -588,7 +590,7 @@ end
 poll = function(q)
   if S.q ~= q then return end
   if S.nextSlot > A.SLOT_COUNT then
-    return finish("exhausted", EXHAUSTED, "slots")
+    return finish("exhausted", L(EXHAUSTED), "slots")
   end
   local n = S.nextSlot
   S.nextSlot = n + 1
@@ -607,7 +609,7 @@ poll = function(q)
     q.partial = true   -- answers 가 없어도 part (22.1)
     if (q.shownN or 0) > 0 then
       ensureWaitBubble(q)
-      if type(A.Notice) == "function" then pcall(A.Notice, "자세한 답 확인 중…") end
+      if type(A.Notice) == "function" then pcall(A.Notice, L("자세한 답 확인 중…")) end
     else
       A.UpdateProgress(q, rec)
     end
@@ -628,9 +630,9 @@ poll = function(q)
     db.last = { intent = q.intent, status = rec.status, lines = rec.lines, src = rec.src, conf = rec.conf,
                 cached = rec.cached and true or false, t = rec.t }
     if rec.status == "ok" then
-      return finish("done", "완료", nil, rec)
+      return finish("done", L("완료"), nil, rec)
     else
-      return finish("error", "오류: " .. A.ErrorText(rec.err), nil, rec)
+      return finish("error", L("오류: %s", A.ErrorText(rec.err)), nil, rec)
     end
   end
   -- 게임 API 호출 슬롯 (18.1): 같은 호출 묶음은 한 번만 실행하고, 다음 폴을 1.5초 뒤로 당긴다(연속 3회까지)
@@ -661,16 +663,16 @@ poll = function(q)
   local now = A.Now()
   if now - q.t0 >= A.ABS_LIMIT_SEC - 0.05 then
     if (q.shownN or 0) > 0 then return partTimeout(q) end
-    return finish("timeout", "시간 초과", "timeout")
+    return finish("timeout", L("시간 초과"), "timeout")
   end
   if now - (q.lastAct or q.t0) >= A.IDLE_LIMIT_SEC - 0.05 then
     noteNoResponse()
     if (q.shownN or 0) > 0 then return partTimeout(q, "idle") end
-    return finish("idle", A.IDLE_TEXT, "idle")
+    return finish("idle", L(A.IDLE_TEXT), "idle")
   end
   if not scheduleNext(q) then
     if (q.shownN or 0) > 0 then return partTimeout(q) end
-    return finish("timeout", "시간 초과", "timeout")
+    return finish("timeout", L("시간 초과"), "timeout")
   end
 end
 
@@ -682,13 +684,13 @@ function A.Ask(intent, text)
   if S.busy then return false, "busy" end
   if S.nextSlot > A.SLOT_COUNT then
     S.status = "exhausted"
-    S.statusText = EXHAUSTED
+    S.statusText = L(EXHAUSTED)
     refresh()
     return false, "exhausted"
   end
   if not A.CanSend() or not A.CanLoad() then
     S.status = "unavailable"
-    S.statusText = "오류: 이 클라이언트에서 필요한 기능(C_Log/LoadAddOn)을 쓸 수 없습니다"
+    S.statusText = L("오류: 이 클라이언트에서 필요한 기능(C_Log/LoadAddOn)을 쓸 수 없습니다")
     refresh()
     return false, "unavailable"
   end
@@ -711,7 +713,7 @@ function A.Ask(intent, text)
   A.Pump()
   if not ok then
     S.status = "error"
-    S.statusText = "오류: 질의를 보내지 못했습니다"
+    S.statusText = L("오류: 질의를 보내지 못했습니다")
     A.ReportError(err)
     refresh()
     return false, "send"
@@ -720,9 +722,9 @@ function A.Ask(intent, text)
   S.q = q
   S.result = nil
   S.status = "busy"
-  S.statusText = "조회 중 0초"
+  S.statusText = L("조회 중 %s초", 0)
   -- 말풍선: 사용자(칩이면 칩 이름) + 조회 중
-  A.ChatAdd({ role = "user", text = (intent == "ask") and info.text or A.PRESET_LABEL[intent] }, q.tid)
+  A.ChatAdd({ role = "user", text = (intent == "ask") and info.text or L(A.PRESET_LABEL[intent]) }, q.tid)
   q.pendingId = A.ChatAdd({ role = "pending", t0 = q.t0 }, q.tid)
   refresh()
   scheduleNext(q)
@@ -730,7 +732,7 @@ function A.Ask(intent, text)
   local function tick()
     if S.q ~= q then return end
     local stage = A.QueryStageText(q)
-    S.statusText = "조회 중 " .. A.ElapsedSec(q) .. "초" .. (stage and (" · " .. stage) or "")
+    S.statusText = L("조회 중 %s초", A.ElapsedSec(q)) .. (stage and (" · " .. stage) or "")
     if type(A.UpdatePending) == "function" then pcall(A.UpdatePending) end
     A.After(0.4, tick)
   end
@@ -740,7 +742,7 @@ end
 
 function A.Cancel()
   if not S.busy then return false end
-  finish("cancel", "취소됨", "cancel")
+  finish("cancel", L("취소됨"), "cancel")
   return true
 end
 

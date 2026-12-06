@@ -3,6 +3,7 @@ local ADDON = ...
 if type(ADDON) ~= "string" then ADDON = "WowfAsk" end
 local A = WowfAsk
 local S = A.state
+local L = A.L
 
 local ok, ev = A.CallG("CreateFrame", "Frame", "WowfAskEventFrame")
 if ok and ev then
@@ -20,6 +21,7 @@ if ok and ev then
     local okh, err = pcall(function()
       if event == "ADDON_LOADED" and arg1 == ADDON then
         A.DB()   -- SavedVariables 는 이 시점에 로드돼 있다
+        A.langLoaded = A.Lang()   -- 이번 접속에서 글자 칸을 만들 언어(바꾼 언어는 다시 불러온 뒤 적용, 설정 > 기본 > 언어)
         A.DB().includeMeta = nil   -- 쓰지 않는 키: 위치·상태 메타는 항상 보낸다(남은 저장값은 지운다)
         A.ChatLoad()   -- 최근 대화 복원 (계약 12.2)
         A.Theme.Reload()   -- 저장된 종족 색 선택 반영(파일 로드 때는 SavedVariables 가 아직 없다)
@@ -69,7 +71,7 @@ function A.Slash(msg)
     if type(A.DragDebugSlash) == "function" then
       A.DragDebugSlash(string.sub(cmd, 11))   -- 창 이동/크기조절 진단 줄 출력 (꺼짐이 기본, 저장 안 함)
     else
-      A.Print("창 이동 진단(dragdebug)은 새 파일(UI/Drag.lua)이라 클라이언트를 완전히 다시 시작해야 로드됩니다")
+      A.Print(L("창 이동 진단(dragdebug)은 새 파일(UI/Drag.lua)이라 클라이언트를 완전히 다시 시작해야 로드됩니다"))
     end
   elseif cmd == "new" then
     A.NewChat()   -- 새 채팅 (24.4)
@@ -77,15 +79,15 @@ function A.Slash(msg)
     A.ClearAllThreads()   -- 모든 대화 스레드 지우기(설정·캐릭터 상태는 유지)
   elseif cmd == "collect" or string.sub(cmd, 1, 8) == "collect " then
     local arg = string.sub(cmd, 9)
-    if arg == "off" then A.CollectSetEnabled(false); A.Print("제목 수집을 껐습니다 (/wfa collect on 으로 켭니다)")
-    elseif arg == "on" then A.CollectSetEnabled(true); A.Print("제목 수집을 켰습니다")
+    if arg == "off" then A.CollectSetEnabled(false); A.Print(L("제목 수집을 껐습니다 (/wfa collect on 으로 켭니다)"))
+    elseif arg == "on" then A.CollectSetEnabled(true); A.Print(L("제목 수집을 켰습니다"))
     else A.Print(A.CollectStatusText()) end
   elseif string.match(cmd, "^(%S+)") == "설정" or string.match(cmd, "^(%S+)") == "options" or string.match(cmd, "^(%S+)") == "settings" then
     -- 설정 창. 탭 이름을 주면 그 탭으로 연다: /wfa 설정 연동 (기본, 페르소나, 연동, 기억, 라이선스, 정보)
     local arg = A.Trim(string.match(cmd, "^%S+%s*(.*)$") or "")
     if arg == "" then A.ToggleSettings()
     elseif A.SettingsTabId(arg) then A.ToggleSettings(A.SettingsTabId(arg))
-    else A.Print("알 수 없는 탭입니다: " .. arg .. " (기본, 페르소나, 연동, 기억, 라이선스, 정보)") end
+    else A.Print(L("알 수 없는 탭입니다: %s (기본, 페르소나, 연동, 기억, 라이선스, 정보)", arg)) end
   elseif A.Integrations.Get(string.match(cmd, "^(%S+)") or "") then
     -- 외부 애드온 연동 상태/켜기/끄기: gj, questie, leatrix
     A.Integrations.Slash(A.Integrations.Get(string.match(cmd, "^(%S+)")), A.Trim(string.match(cmd, "^%S+%s*(.*)$") or ""))
@@ -93,14 +95,16 @@ function A.Slash(msg)
     A.ThemeSlash(A.Trim(string.match(cmd, "^%S+%s*(.*)$") or ""))   -- 테마(종족 색) (auto | 공통 | 종족 키)
   elseif string.match(cmd, "^(%S+)") == "font" or string.match(cmd, "^(%S+)") == "글꼴" then
     A.FontSlash(A.Trim(string.match(cmd, "^%S+%s*(.*)$") or ""))   -- 글꼴 (game | wask)
+  elseif string.match(cmd, "^(%S+)") == "lang" or string.match(cmd, "^(%S+)") == "language" or string.match(cmd, "^(%S+)") == "언어" then
+    A.LangSlash(A.Trim(string.match(cmd, "^%S+%s*(.*)$") or ""))   -- 화면 언어 (auto | ko | en)
   elseif string.match(cmd, "^(%S+)") == "scale" or string.match(cmd, "^(%S+)") == "크기" then
     A.ScaleSlash(A.Trim(string.match(cmd, "^%S+%s*(.*)$") or ""))   -- 창 크기 단계 (소 | 중 | 대 | 다음)
   elseif cmd == "cancel" then
-    if not A.Cancel() then A.Print("진행 중인 조회가 없습니다") end
+    if not A.Cancel() then A.Print(L("진행 중인 조회가 없습니다")) end
   elseif cmd == "status" then
-    A.Print(string.format("%s · 다음 슬롯 %d · 남은 슬롯 %d", S.statusText or "", S.nextSlot, A.SlotsLeft()))
+    A.Print(L("%s · 다음 슬롯 %d · 남은 슬롯 %d", L(S.statusText or ""), S.nextSlot, A.SlotsLeft()))
   else
-    A.Print("와스크(Wask) 사용법: /wask 또는 /wfa (창 열기/닫기) | hunt | growth | new (새 채팅) | ghost 또는 투명 (투명 모드 토글) | clearall (모든 대화 지우기) | cancel | status | poi | collect (off/on) | 설정 또는 options (설정 창: 기본, 페르소나, 연동, 기억, 라이선스 탭. 예: 설정 연동) | theme 또는 테마 (테마: 종족 색 auto/공통/종족) | font 또는 글꼴 (game/wask) | scale 또는 크기 (창 크기 소/중/대/다음) | gj (갓존슨 연동 상태, on/off) | questie (Questie 연동, on/off) | leatrix (Leatrix Maps 상태) | dragdebug (창 이동·크기 진단 출력 on/off)")
+    A.Print(L("와스크(Wask) 사용법: /wask 또는 /wfa (창 열기/닫기) | hunt | growth | new (새 채팅) | ghost 또는 투명 (투명 모드 토글) | clearall (모든 대화 지우기) | cancel | status | poi | collect (off/on) | 설정 또는 options (설정 창: 기본, 페르소나, 연동, 기억, 라이선스 탭. 예: 설정 연동) | theme 또는 테마 (테마: 종족 색 auto/공통/종족) | font 또는 글꼴 (game/wask) | lang 또는 언어 (화면 언어 auto/ko/en) | scale 또는 크기 (창 크기 소/중/대/다음) | gj (갓존슨 연동 상태, on/off) | questie (Questie 연동, on/off) | leatrix (Leatrix Maps 상태) | dragdebug (창 이동·크기 진단 출력 on/off)"))
   end
 end
 

@@ -310,18 +310,32 @@ function T.ParseChoice(s)
     if string.lower(k) == flat or string.gsub(T.RACE[k].name, "%s", "") == flat then return k end
   end
   for alias, k in pairs(T.ALIAS) do if string.lower(alias) == flat then return k end end
+  -- 영어 표시 이름(A.EN, 예: "night elf", "alliance common")도 받는다. 이 파일만 읽는 도구(A.EN 없음)에서는 건너뛴다
+  local EN = type(A.EN) == "table" and A.EN or nil
+  if EN then
+    local function en(ko) local e = EN[ko]; return type(e) == "string" and string.lower((string.gsub(e, "%s", ""))) or nil end
+    for _, f in ipairs(T.FACTIONS) do
+      if flat == en(T.COMMON_LABEL[f]) or flat == en(T.FACTION_KO[f]) or flat == string.lower(f) .. "common" then return f end
+    end
+    for _, k in ipairs(T.ORDER) do if flat == en(T.RACE[k].name) then return k end end
+  end
   return nil
 end
 
--- 지금 상태를 한국어 한 줄로 (설정 화면, 슬래시)
+-- 지금 상태를 화면 언어 한 줄로 (설정 화면, 슬래시)
+-- 표(T.RACE[].name, FACTION_KO, COMMON_LABEL, ChoicesFor 의 label)는 한국어 원문 키 그대로 둔다: tools/gen_race_palettes.py 가
+-- 이 파일만 따로 읽고(A.L 없음) ParseChoice 가 한글 이름을 맞춘다. 화면에 낼 때 A.L(값)으로 바꾼다.
 function T.StatusText()
+  local L = A.L
   local _, info = T.Current()
-  local fk = T.FACTION_KO[info.faction] or info.faction
-  if info.source == "off" then return "공통: 진영을 몰라 기본 색 (얼라이언스)" end
-  if info.source == "common" then return "직접 선택: " .. T.COMMON_LABEL[info.faction] end
+  local fk = L(T.FACTION_KO[info.faction] or info.faction)
+  if info.source == "off" then return L("공통: 진영을 몰라 기본 색 (얼라이언스)") end
+  if info.source == "common" then return L("직접 선택: %s", L(T.COMMON_LABEL[info.faction])) end
   if info.race then
-    return (info.source == "manual" and "직접 선택: " or "자동: ") .. T.RACE[info.race].name .. " (" .. fk .. " 바탕)"
+    local rn = L(T.RACE[info.race].name)
+    if info.source == "manual" then return L("직접 선택: %s (%s 바탕)", rn, fk) end
+    return L("자동: %s (%s 바탕)", rn, fk)
   end
-  if info.source == "faction" then return "자동: 종족을 몰라 진영 색 (" .. fk .. ")" end
-  return "자동: 종족과 진영을 몰라 기본 색 (얼라이언스)"
+  if info.source == "faction" then return L("자동: 종족을 몰라 진영 색 (%s)", fk) end
+  return L("자동: 종족과 진영을 몰라 기본 색 (얼라이언스)")
 end

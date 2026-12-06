@@ -6,6 +6,7 @@
 -- 메시지(세션)는 스레드별 목록 A.threadChat[tid] 에 있고, A.chat 은 활성 스레드 목록을 가리킨다.
 -- 저장은 턴 단위(화면 표시용 최근 A.THREAD_TURNS_SHOWN 턴), 스레드는 최근 사용한 A.THREAD_MAX 개(LRU). 캐릭터명·메타는 넣지 않는다. 저장 형식 버전(global.msgIdV)이 다른 대화 기록은 A.MsgIdStoreCheck 가 버린다(28절).
 local A = WowfAsk
+local L = A.L
 
 local CHAT_MEM = 60
 -- 상수 (24.2): THREAD_MAX 는 스레드 수(LRU)다. 모델로 보내는 이전 대화(4턴)와 화면 표시용 턴(10)은 별개.
@@ -18,7 +19,7 @@ A.TURN_REFS = 8
 A.THREAD_BYTES = 40960
 A.ALL_BYTES = 409600
 A.TITLE_MAX = 24
-A.NEW_TITLE = "새 채팅"
+A.NEW_TITLE = A.N("새 채팅")   -- 자동 제목 기본값. 저장·비교는 이 한국어 원문 그대로, 화면에는 A.ThreadTitle 로 번역해 보인다
 
 A.chat = {}
 A.chatSeq = 0
@@ -82,6 +83,13 @@ local function orderRemove(tid)
   for i = #order, 1, -1 do if order[i] == tid then table.remove(order, i) end end
 end
 
+-- 화면에 보일 스레드 제목: 저장된 기본 제목(A.NEW_TITLE)만 지금 언어로 바꾸고, 그 밖의 제목은 저장된 그대로
+function A.ThreadTitle(t)
+  local title = type(t) == "table" and t.title or nil
+  if title == nil or title == "" or title == A.NEW_TITLE then return L(A.NEW_TITLE) end
+  return title
+end
+
 function A.ThreadTouch(tid)
   local t = A.Thread(tid)
   if not t then return end
@@ -127,7 +135,7 @@ function A.ThreadCreate(title, send)
     if not victim then break end
     local vt = db.threads[victim]
     A.ThreadDelete(victim, true)
-    if type(A.Notice) == "function" then pcall(A.Notice, "대화가 " .. A.THREAD_MAX .. "개를 넘어 가장 오래 사용하지 않은 대화를 지웠습니다: " .. ((vt and vt.title) or victim)) end
+    if type(A.Notice) == "function" then pcall(A.Notice, L("대화가 %d개를 넘어 가장 오래 사용하지 않은 대화를 지웠습니다: %s", A.THREAD_MAX, (vt and vt.title and A.ThreadTitle(vt)) or victim)) end
   end
   if send ~= false then A.SendThreadFrame("new", tid) end
   threadsChanged()

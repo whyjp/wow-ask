@@ -1,6 +1,7 @@
 -- WowfAsk Meta: 질의 내용 수집 (계약 9.2). 미리보기와 Q 프레임이 같은 테이블을 쓴다.
 -- Q 메타로 읽지도 보내지도 않는 것: 캐릭터명, 렐름, 길드, 파티원 이름, 골드, 인벤토리/은행, 채팅, 우편, 계정, 친구.
 local A = WowfAsk
+local L = A.L
 
 A.FRAME_MAX = 3500
 A.TEXT_MAX_CHARS = 200
@@ -552,10 +553,10 @@ function A.PreviewQuery(intent, text)
   return A.FitQuery(info, string.rep("X", A.MSGID_LEN_MAX) .. "-99999", 64, seq)
 end
 
-local FACTION_KO = { Alliance = "얼라이언스", Horde = "호드" }
-local GROUP_KO = { solo = "솔로", party = "파티", raid = "공격대" }
+local FACTION_KO = { Alliance = A.N("얼라이언스"), Horde = A.N("호드") }
+local GROUP_KO = { solo = A.N("솔로"), party = A.N("파티"), raid = A.N("공격대") }
 
--- 한국어 한 줄 미리보기 (info 에 있는 것만)
+-- 화면 언어 한 줄 미리보기 (info 에 있는 것만)
 function A.PreviewText(info)
   local parts = {}
   local okR, raceLoc = A.CallG("UnitRace", "player")
@@ -564,41 +565,41 @@ function A.PreviewText(info)
   local who = {}
   if p.race ~= "" then who[#who+1] = (okR and str(raceLoc)) or p.race end
   if p.class ~= "" then who[#who+1] = (okC and str(classLoc)) or p.class end
-  if p.level and p.level > 0 then who[#who+1] = p.level .. "레벨" end
-  if p.faction ~= "" then who[#who+1] = "(" .. (FACTION_KO[p.faction] or p.faction) .. ")" end
+  if p.level and p.level > 0 then who[#who+1] = L("%s레벨", p.level) end
+  if p.faction ~= "" then who[#who+1] = "(" .. L(FACTION_KO[p.faction] or p.faction) .. ")" end
   if #who > 0 then parts[#parts+1] = table.concat(who, " ") end
   local m = info.meta
   if m then
     local loc = m.zone or ""
     if m.subzone then loc = loc .. (loc ~= "" and "/" or "") .. m.subzone end
     if m.x and m.y then loc = loc .. " (" .. m.x .. ", " .. m.y .. ")" end
-    if m.mapid and loc == "" then loc = "맵 " .. m.mapid end
+    if m.mapid and loc == "" then loc = L("맵 %s", m.mapid) end
     if loc ~= "" then parts[#parts+1] = loc end
-    if m.xp then parts[#parts+1] = "경험치 " .. m.xp .. "%" end
-    if m.spec then parts[#parts+1] = "특성 " .. m.spec end
-    if m.talents and m.talents > 0 then parts[#parts+1] = "미사용 특성 " .. m.talents end
-    if m.group then parts[#parts+1] = GROUP_KO[m.group] or m.group end
-    if m.combat == 1 then parts[#parts+1] = "전투 중" end
-    if m.quests then parts[#parts+1] = "퀘스트 " .. #m.quests .. "개" end
-    if m.ilvl then parts[#parts+1] = "장비 템렙 " .. m.ilvl end
-    if m.items then parts[#parts+1] = "착용 " .. #m.items .. "부위" end
-    if m.profs then parts[#parts+1] = "전문기술 " .. #m.profs .. "개" end
+    if m.xp then parts[#parts+1] = L("경험치 %s%%", m.xp) end
+    if m.spec then parts[#parts+1] = L("특성 %s", m.spec) end
+    if m.talents and m.talents > 0 then parts[#parts+1] = L("미사용 특성 %s", m.talents) end
+    if m.group then parts[#parts+1] = L(GROUP_KO[m.group] or m.group) end
+    if m.combat == 1 then parts[#parts+1] = L("전투 중") end
+    if m.quests then parts[#parts+1] = L("퀘스트 %s개", #m.quests) end
+    if m.ilvl then parts[#parts+1] = L("장비 템렙 %s", m.ilvl) end
+    if m.items then parts[#parts+1] = L("착용 %s부위", #m.items) end
+    if m.profs then parts[#parts+1] = L("전문기술 %s개", #m.profs) end
   end
   -- 식별·버전·호출 허용도 보내는 정보이므로 표시한다 (QueryFields 와 같은 함수)
-  if type(A.Pid) == "function" and A.Pid() then parts[#parts+1] = "캐릭터 구분 해시 " .. A.Pid() end
+  if type(A.Pid) == "function" and A.Pid() then parts[#parts+1] = L("캐릭터 구분 해시 %s", A.Pid()) end
   if type(A.StateSv) == "function" then
     local sv = A.StateSv()
     if sv ~= "" then
       local n = 1
       for _ in string.gmatch(sv, ",") do n = n + 1 end
-      parts[#parts+1] = "상태 버전 " .. n .. "종"
+      parts[#parts+1] = L("상태 버전 %s종", n)
     end
   end
-  if type(A.RpcEnabled) == "function" and A.RpcEnabled() then parts[#parts+1] = "게임 API 호출 허용" end
-  if info.tid then parts[#parts+1] = "대화 구분 " .. info.tid end   -- 24.3
-  if info.nomem then parts[#parts+1] = "대화 기억 끔"
-  elseif info.hist and info.hist > 0 then parts[#parts+1] = "이전 대화 " .. info.hist .. "턴 포함" end   -- 9.7
-  return "전송: " .. table.concat(parts, " · ")
+  if type(A.RpcEnabled) == "function" and A.RpcEnabled() then parts[#parts+1] = L("게임 API 호출 허용") end
+  if info.tid then parts[#parts+1] = L("대화 구분 %s", info.tid) end   -- 24.3
+  if info.nomem then parts[#parts+1] = L("대화 기억 끔")
+  elseif info.hist and info.hist > 0 then parts[#parts+1] = L("이전 대화 %s턴 포함", info.hist) end   -- 9.7
+  return L("전송: %s", table.concat(parts, " · "))
 end
 
 ---------------------------------------------------------------------------
@@ -716,7 +717,7 @@ function A.PersonaSync(rec)
     p.pending, p.unconfirmed, p.name, p.style = nil, nil, n, s    -- 거부된 값은 서버에 없다. 거울을 서버 값으로 되돌린다
     p.rejectCode, p.rejectMsg = rec.pe, type(rec.pm) == "string" and rec.pm or ""
     if type(A.Notice) == "function" then
-      pcall(A.Notice, type(rec.pm) == "string" and rec.pm ~= "" and ("페르소나를 저장하지 못했습니다. " .. rec.pm) or "페르소나를 저장하지 못했습니다.")
+      pcall(A.Notice, type(rec.pm) == "string" and rec.pm ~= "" and L("페르소나를 저장하지 못했습니다. %s", rec.pm) or L("페르소나를 저장하지 못했습니다."))
     end
     if type(A.ui) == "table" and type(A.ui.refreshPersonaTab) == "function" then pcall(A.ui.refreshPersonaTab) end   -- 열려 있는 설정 탭에 거부 문구
     return rec.pe

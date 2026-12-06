@@ -1,12 +1,14 @@
 -- WowfAsk 외부 애드온 연동 어댑터 (docs/31-godjohnson-integration.md).
 -- 원칙: 표준 동작(웨이포인트, SetSuperTrackedQuestID)이 항상 먼저다. 연동은 그 뒤에 덧붙는 선택 기능이고,
 -- 모든 외부 호출은 pcall 로 격리하며 실패해도 표준 동작은 그대로다. 상대 애드온 코드는 복사하지 않고 공개 전역만 호출한다.
+-- 표시 글(name, desc, nofuncShort, nofuncText, activeText)은 한국어 원문 키(A.N)이고 화면에 낼 때 A.L 로 바꾼다.
 -- 어댑터 표: { id, alias(슬래시), name, addon(애드온 폴더명), state() -> "none"|"nofunc"|"active", detail(), navigateMap(map,x,y,name),
 --   followsQuest(퀘스트 추적을 스스로 따라가는 어댑터: 활성이면 다른 어댑터의 trackQuest 를 부르지 않는다),
 --   trackQuest(questID) -> true|false, noEffect(효과 없음 표기), desc, nofuncShort(설정 화면용), nofuncText, activeText }
 -- 우선순위는 등록 순서다: 갓존슨 > Questie > Leatrix.
 WowfAsk = WowfAsk or {}
 local A = WowfAsk
+local L = A.L
 
 local I = {}
 A.Integrations = I
@@ -50,7 +52,7 @@ function I.NavigateMap(map, x, y, name)
   for _, ad in ipairs(I.adapters) do
     if I.State(ad) == "active" and type(ad.navigateMap) == "function" then
       local ok, res = pcall(ad.navigateMap, map, x, y, name)
-      if ok and res == true then used = used or {}; used[#used + 1] = ad.name end
+      if ok and res == true then used = used or {}; used[#used + 1] = L(ad.name) end
     end
   end
   return used
@@ -76,7 +78,7 @@ function I.TrackQuest(questID)
   for _, ad in ipairs(I.adapters) do
     if type(ad.trackQuest) == "function" and I.State(ad) == "active" then
       local ok, res = pcall(ad.trackQuest, questID)
-      if ok and (res == true or res == "tracked") then return { ad.name }, res == "tracked" end
+      if ok and (res == true or res == "tracked") then return { L(ad.name) }, res == "tracked" end
     end
   end
   return nil
@@ -103,32 +105,35 @@ function I.RowStatus(ad)
   local text, kind
   if st == "none" then
     local ins = installed(ad.addon)
-    text = (ins == true and "설치됨, 꺼져 있음") or (ins == false and "미설치") or "없음 또는 꺼져 있음"
+    text = (ins == true and L("설치됨, 꺼져 있음")) or (ins == false and L("미설치")) or L("없음 또는 꺼져 있음")
     kind = "dim"
   elseif st == "nofunc" then
-    text = ad.nofuncShort or "감지됨, 연동 함수 없음"
+    text = ad.nofuncShort and L(ad.nofuncShort) or L("감지됨, 연동 함수 없음")
     kind = "warn"
   else
-    text = "활성"
+    text = L("활성")
     kind = "ok"
   end
-  if ad.noEffect then text = text .. " · 효과 없음" end
-  return "연동 " .. (on and "켜짐" or "꺼짐") .. " · " .. text, kind   -- 핵심(연동 켜짐/꺼짐)을 앞에 둔다
+  if ad.noEffect then text = L("%s · 효과 없음", text) end
+  return (on and L("연동 켜짐 · %s", text) or L("연동 꺼짐 · %s", text)), kind   -- 핵심(연동 켜짐/꺼짐)을 앞에 둔다
 end
 
 function I.StatusText(ad)
   local st = I.State(ad)
-  if st == "off" then return ad.name .. " 연동: 꺼짐 (/wask " .. ad.alias .. " on 으로 켭니다)" end
-  if st == "none" then return ad.name .. " 연동: " .. ad.name .. " 애드온이 없거나 활성 상태가 아닙니다 (없어도 와스크는 그대로 동작합니다)" end
+  local name = L(ad.name)
+  if st == "off" then return L("%s 연동: 꺼짐 (/wask %s on 으로 켭니다)", name, ad.alias) end
+  if st == "none" then return L("%s 연동: %s 애드온이 없거나 활성 상태가 아닙니다 (없어도 와스크는 그대로 동작합니다)", name, name) end
   local okd, ver = pcall(ad.detail)
   local v = (okd and type(ver) == "string" and ver ~= "") and (" v" .. ver) or ""
-  if st == "nofunc" then return ad.name .. " 연동: " .. ad.name .. v .. " 감지, " .. (ad.nofuncText or "지도 안내 함수를 찾지 못해 연동하지 않습니다") end
-  return ad.name .. " 연동: 사용 중" .. v .. " (" .. (ad.activeText or ("지도 버튼 클릭 시 " .. ad.name .. " 길안내도 함께 켭니다")) .. ")"
+  if st == "nofunc" then
+    return L("%s 연동: %s%s 감지, %s", name, name, v, ad.nofuncText and L(ad.nofuncText) or L("지도 안내 함수를 찾지 못해 연동하지 않습니다"))
+  end
+  return L("%s 연동: 사용 중%s (%s)", name, v, ad.activeText and L(ad.activeText) or L("지도 버튼 클릭 시 %s 길안내도 함께 켭니다", name))
 end
 
 function I.Slash(ad, arg)
-  if arg == "on" then I.SetEnabled(ad.id, true); A.Print(ad.name .. " 연동을 켰습니다")
-  elseif arg == "off" then I.SetEnabled(ad.id, false); A.Print(ad.name .. " 연동을 껐습니다 (/wask " .. ad.alias .. " on 으로 켭니다)")
+  if arg == "on" then I.SetEnabled(ad.id, true); A.Print(L("%s 연동을 켰습니다", L(ad.name)))
+  elseif arg == "off" then I.SetEnabled(ad.id, false); A.Print(L("%s 연동을 껐습니다 (/wask %s on 으로 켭니다)", L(ad.name), ad.alias))
   end
   A.Print(I.StatusText(ad))
 end
@@ -160,8 +165,8 @@ local function gjFunc()
 end
 
 I.Register({
-  id = "godjohnson", alias = "gj", name = "갓존슨", addon = GJ_ADDON,
-  desc = "지도 버튼 길안내를 함께 켭니다. 퀘스트는 갓존슨이 따라옵니다 (원본 Questie 활성 시 Questie 가 이어받음)", nofuncShort = "감지됨, 지도 안내 함수 없음",
+  id = "godjohnson", alias = "gj", name = A.N("갓존슨"), addon = GJ_ADDON,
+  desc = A.N("지도 버튼 길안내를 함께 켭니다. 퀘스트는 갓존슨이 따라옵니다 (원본 Questie 활성 시 Questie 가 이어받음)"), nofuncShort = A.N("감지됨, 지도 안내 함수 없음"),
   -- 갓존슨은 GJCompanion.IsOriginalAddonActive('Questie') 가 참이면 SuperTrack 훅을 달지 않는다(Navigation.lua:1443, 1462).
   -- 그때는 퀘스트를 따라가지 않는 것으로 보고 Questie 어댑터가 이어받게 한다. 함수가 없거나 오류면 따라가는 것으로 본다.
   followsQuest = function()
@@ -219,9 +224,9 @@ end
 
 I.Register({
   id = "questie", alias = "questie", name = "Questie", addon = QUESTIE_ADDON,
-  desc = "퀘스트 버튼 클릭 시 추적에 등록해 Questie 가 따라오게 합니다 (하나씩 전환)", nofuncShort = "감지됨, 준비 중 또는 추적 함수 없음",
-  nofuncText = "아직 준비 중이거나 퀘스트 추적 함수(C_QuestLog.AddQuestWatch)가 없어 연동하지 않습니다",
-  activeText = "퀘스트 버튼 클릭 시 퀘스트 로그 추적에 추가(이전에 와스크가 추가한 퀘스트는 전환)해 Questie 가 따라오게 합니다(추적창, 추적창을 껐다면 지도 핀만)",
+  desc = A.N("퀘스트 버튼 클릭 시 추적에 등록해 Questie 가 따라오게 합니다 (하나씩 전환)"), nofuncShort = A.N("감지됨, 준비 중 또는 추적 함수 없음"),
+  nofuncText = A.N("아직 준비 중이거나 퀘스트 추적 함수(C_QuestLog.AddQuestWatch)가 없어 연동하지 않습니다"),
+  activeText = A.N("퀘스트 버튼 클릭 시 퀘스트 로그 추적에 추가(이전에 와스크가 추가한 퀘스트는 전환)해 Questie 가 따라오게 합니다(추적창, 추적창을 껐다면 지도 핀만)"),
   state = function()
     if not addonLoaded(QUESTIE_ADDON) then return "none" end
     local api = questieApi()
@@ -263,8 +268,8 @@ I.Register({
 ---------------------------------------------------------------------------
 I.Register({
   id = "leatrix", alias = "leatrix", name = "Leatrix Maps", addon = "Leatrix_Maps", noEffect = true,
-  desc = "공개 인터페이스가 없어 연동할 기능이 없습니다 (감지만 합니다)", nofuncShort = "감지됨, 지원 안 함",
-  nofuncText = "추적/길안내 공개 인터페이스가 없어 연동하지 않습니다 (표준 웨이포인트와 지도 열기는 그대로 Leatrix 지도에 표시됩니다)",
+  desc = A.N("공개 인터페이스가 없어 연동할 기능이 없습니다 (감지만 합니다)"), nofuncShort = A.N("감지됨, 지원 안 함"),
+  nofuncText = A.N("추적/길안내 공개 인터페이스가 없어 연동하지 않습니다 (표준 웨이포인트와 지도 열기는 그대로 Leatrix 지도에 표시됩니다)"),
   state = function()
     if not addonLoaded("Leatrix_Maps") then return "none" end
     return "nofunc"

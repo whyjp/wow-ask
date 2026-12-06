@@ -2,6 +2,7 @@
 local A = WowfAsk
 local U = A.ui
 local K = U.kit
+local L = A.L
 local call, makeText, makeFrame, backdrop, FONT, C = K.call, K.makeText, K.makeFrame, K.backdrop, K.FONT, K.C
 
 ---------------------------------------------------------------------------
@@ -69,7 +70,7 @@ function A.BuildLauncher()
       U.engineLauncher = true
       call(self, "SetClampedToScreen", true)
       call(self, "StartMoving")
-      if helper then A.DragDebugNote("launcher 폴백(StartMoving)", self) end
+      if helper then A.DragDebugNote(L("launcher 폴백(StartMoving)"), self) end
     end
   end)
   call(b, "SetScript", "OnDragStop", function(self)
@@ -94,8 +95,8 @@ function A.BuildLauncher()
     local tt = A.G("GameTooltip")
     if tt then
       call(tt, "SetOwner", self, "ANCHOR_RIGHT")
-      call(tt, "SetText", "와스크 Wow Ask (/wask)")
-      call(tt, "AddLine", U.ghost and "클릭: 투명 모드 해제" or "오른쪽 클릭: 투명 모드 (반투명, 클릭 통과)", 0.5, 0.8, 1)
+      call(tt, "SetText", L("와스크 Wow Ask (/wask)"))
+      call(tt, "AddLine", U.ghost and L("클릭: 투명 모드 해제") or L("오른쪽 클릭: 투명 모드 (반투명, 클릭 통과)"), 0.5, 0.8, 1)
       call(tt, "Show")
     end
   end)
