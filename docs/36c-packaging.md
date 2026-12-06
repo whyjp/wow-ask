@@ -250,7 +250,7 @@ K4 가 이어받은 항목(처리는 3.3.5).
 
 | 파일 | 이유 | 갈 단계 |
 |---|---|---|
-| `service.py`(시작 파일) | 한 줄 진입. 아래 결정 | P3b 에서 시작 명령을 `wask` 명령으로 바꿀 때 지운다 |
+| `service.py`(시작 파일) | 한 줄 진입. 아래 결정 | P3b 에서 시작 파일 5개 제거와 안내·시험·재시작 절차의 일괄 전환을 한다(P3b 수용 기준 (8), docs/36) |
 | `slots`, `report`, `iconstore`, `npc_names` | 3.3.3 의 이유(명령줄 진입 안내). 패키지 안 모듈이 최상위 이름으로 가져오는 것을 허용하는 예외 목록(`SCRIPT_MODULES_KEPT_FOR_K5`)에 있었고, 이 모듈들이 우리 다른 모듈을 최상위 이름으로 가져오지 않는 잎임을 시험이 확인했다 | K5 가 옮겼다(3.3.6) |
 | `eval_grounding`, `eval_place_knowledge`, `eval_quest_location`, `gen_rpc_deny`, `persona_cases`, `bench/`, `eval_grounding/`, `dashboard/` | 평가·개발 도구, 시험 자료, 정적 파일 | 도구는 남는다(3.3.6), 정적 파일은 P3b |
 
@@ -309,7 +309,7 @@ B 로 바꾸려면 시작 명령을 쓰는 모든 안내·시험·재시작 절�
 
 K5 가 넘기는 것(P3b).
 
-- 시작 파일 5개의 제거와 시작 명령 표기(`wask` 명령)는 P3b 에서 한 번에 바꾼다(위 비교의 A).
+- 시작 파일 5개의 제거와 시작 명령 표기(`wask` 명령)는 P3b 에서 한 번에 바꾼다(위 비교의 A). P3b 수용 기준 (8): 시작 파일 5개 제거, README·랜딩·`install_steps.json`·`test_publish_pages`·`report.py` 재현 명령과 서비스 재시작 절차의 일괄 전환.
 - `dashboard/` 정적 파일의 wheel 대응은 P3b 의 구성에서 정한다(`Paths.dashboard_dir`).
 - `LauncherTest` 의 모양 비교는 AST 라 문자열 상수(독스트링)를 무시한다. 시작 파일의 안내 문구는 시험이 고정하지 않는다.
 - 접두 없는 모듈 이름은 읽는 규칙으로 처리하므로 문서가 바뀔 때 접두를 붙이면 된다.
