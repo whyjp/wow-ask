@@ -66,9 +66,26 @@ def make_toc(src_text: str, variant: str) -> str:
 
 
 # ---------------------------------------------------------------- 링크
+_REPARSE = 0x400   # FILE_ATTRIBUTE_REPARSE_POINT(Windows junction·심볼릭 링크)
+
+
 def is_link(p: Path) -> bool:
-    isj = getattr(os.path, "isjunction", None)
-    return p.is_symlink() or bool(isj and isj(p))
+    """심볼릭 링크나 Windows junction 인가. os.path.isjunction(3.12+) 없이 lstat 속성으로 본다(requires-python >=3.10)."""
+    try:
+        st = os.lstat(p)
+    except OSError:
+        return False
+    return p.is_symlink() or bool(getattr(st, "st_file_attributes", 0) & _REPARSE)
+
+
+def _norm(x) -> str:
+    return os.path.normcase(os.path.abspath(str(x)).removeprefix("\\\\?\\"))   # 긴 경로 접두 \\?\ 무시
+
+
+def under(p: Path, root: Path) -> bool:
+    """p 가 root 이거나 그 아래인가(대소문자·긴 경로 접두 무시)."""
+    a, b = _norm(p), _norm(root)
+    return a == b or a.startswith(b.rstrip(os.sep) + os.sep)
 
 
 def link_target(p: Path) -> Path | None:
@@ -79,8 +96,7 @@ def link_target(p: Path) -> Path | None:
 
 
 def same_path(a: Path, b: Path) -> bool:
-    norm = lambda x: os.path.normcase(os.path.abspath(str(x)).removeprefix("\\\\?\\"))  # noqa: E731
-    return norm(a) == norm(b)
+    return _norm(a) == _norm(b)
 
 
 def make_link(link: Path, target: Path) -> None:
@@ -100,10 +116,9 @@ def remove_link(p: Path) -> None:
 
 
 # ---------------------------------------------------------------- 안전 확인
-def game_running(addons: Path) -> bool:
-    """AddOns 가 게임 폴더(<루트>/Interface/AddOns, 루트에 Wow.exe)이고 Wow.exe 가 실행 중이면 True."""
-    root = addons.resolve().parent.parent
-    if not (root / "Wow.exe").exists() or os.name != "nt":
+def game_running() -> bool:
+    """Wow.exe 가 실행 중이면 True(Windows). 대상 폴더와 무관하게 본다."""
+    if os.name != "nt":
         return False
     r = subprocess.run(["tasklist", "/FI", "IMAGENAME eq Wow.exe", "/NH"], capture_output=True, text=True)
     return "Wow.exe" in r.stdout
@@ -155,11 +170,17 @@ def deploy_addon(addons: Path, variant: str, mode: str = "link", src: Path = SRC
     dst = addons / n["folder"]
     src_toc = (src / "WowAsk.toc").read_text(encoding="utf-8")
     if variant == "prod" and mode == "link":     # TOC 가 같으므로 폴더 하나를 통째로 연결한다(install.ps1 과 같은 방식)
-        if _check_free(dst, variant, src, src) == "same":
+        state = _check_free(dst, variant, src, src)
+        if state == "same":
             return dst
+        if state == "ours":                       # 이 스크립트가 복사로 놓은 것 -> 지우고 연결
+            _clear_owned(dst)
         make_link(dst, src)
         return dst
-    if _check_free(dst, variant, src, None) == "ours":
+    state = _check_free(dst, variant, src, src)
+    if state == "same":                           # 이 스크립트가 통째로 연결한 정식 폴더 -> 링크만 지우고 다시 만든다
+        remove_link(dst)
+    elif state == "ours":
         _clear_owned(dst)
     dst.mkdir()
     for child in sorted(src.iterdir()):
@@ -188,30 +209,43 @@ def deploy_slots(addons: Path, variant: str, slots_root: Path, mode: str = "link
     for k in range(1, store.n + 1):
         src = store.dir(k)
         dst = addons / src.name
+        state = _check_free(dst, variant, src, src)   # 남의 것이면 DeployError
         if mode == "link":
-            if _check_free(dst, variant, src, src) == "same":
+            if state == "same":
                 continue
+            if state == "ours":                    # 복사로 놓은 것 -> 지우고 연결
+                _clear_owned(dst)
             make_link(dst, src)
         else:
-            if os.path.lexists(dst):
-                if is_link(dst) or not (dst / MARK).exists():
-                    raise DeployError(f"이미 다른 것이 있습니다. 덮어쓰지 않습니다: {dst}")
-                shutil.rmtree(dst)
+            if state == "same":
+                remove_link(dst)
+            elif state == "ours":
+                _clear_owned(dst)
             shutil.copytree(src, dst)
             _write_mark(dst, variant, src, mode)
         made += 1
     return made
 
 
-def remove(addons: Path, variant: str, src: Path = SRC) -> int:
-    """이 스크립트가 놓은 변형의 애드온과 슬롯만 지운다. 링크는 링크만, 남의 폴더는 건너뛴다."""
+def default_slots_root(variant: str) -> Path:
+    return REPO / "dev" / names(variant)["slots_dir"]
+
+
+def remove(addons: Path, variant: str, src: Path = SRC, slots_root: Path | None = None) -> int:
+    """이 스크립트가 놓은 변형의 애드온과 슬롯만 지운다. 링크는 대상이 소스(src)나 슬롯 원본 폴더(slots_root) 아래일 때만
+    링크만 지우고(uninstall.ps1 과 같은 기준), 남의 링크·폴더는 건너뛴다."""
     n = names(variant)
+    roots = [src, slots_root or default_slots_root(variant)]
     count = 0
     targets = [addons / n["folder"]] + [addons / f"{n['slot_prefix']}{k:03d}" for k in range(1, 257)]
     for p in targets:
         if not os.path.lexists(p):
             continue
         if is_link(p):
+            t = link_target(p)
+            if t is None or not any(under(t, r) for r in roots):
+                print(f"[deploy] 소스·슬롯 폴더 밖을 가리켜 건너뜀: {p} -> {t}")
+                continue
             remove_link(p)
             count += 1
         elif p.is_dir() and (p / MARK).exists():
@@ -235,17 +269,21 @@ def main(argv=None) -> int:
     if not addons.is_dir():
         print(f"[deploy] AddOns 폴더가 없습니다: {addons}", file=sys.stderr)
         return 2
-    if game_running(addons):
+    if addons.name.lower() != "addons":
+        print(f"[deploy] --addons 는 이름이 AddOns 인 폴더여야 합니다: {addons}", file=sys.stderr)
+        return 2
+    if game_running():
         print("[deploy] Wow.exe 가 실행 중입니다. 게임을 끈 뒤 실행하세요.", file=sys.stderr)
         return 2
     try:
         if a.remove:
-            print(f"[deploy] 제거: {remove(addons, a.variant)}개")
+            root = Path(a.slots_root) if a.slots_root else None
+            print(f"[deploy] 제거: {remove(addons, a.variant, slots_root=root)}개")
             return 0
         dst = deploy_addon(addons, a.variant, a.mode)
         print(f"[deploy] {a.variant}: {dst} ({a.mode})")
         if not a.no_slots:
-            root = Path(a.slots_root) if a.slots_root else REPO / "dev" / names(a.variant)["slots_dir"]
+            root = Path(a.slots_root) if a.slots_root else default_slots_root(a.variant)
             print(f"[deploy] 슬롯: 새로 {deploy_slots(addons, a.variant, root, a.mode)}개 ({root})")
     except DeployError as e:
         print(f"[deploy] {e}", file=sys.stderr)

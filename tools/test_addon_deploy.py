@@ -65,7 +65,10 @@ class DeployTest(unittest.TestCase):
 
     def tearDown(self):
         for v in ("prod", "dev"):        # 링크를 먼저 지워 정리가 소스를 따라가지 않게 한다
-            ad.remove(self.addons, v)
+            ad.remove(self.addons, v, slots_root=self.root / f"slots-{v}")
+        for p in list(self.addons.iterdir()):   # 시험이 만든 남의 링크
+            if ad.is_link(p):
+                ad.remove_link(p)
         self.t.cleanup()
 
     def test_dev_link(self):
@@ -98,7 +101,7 @@ class DeployTest(unittest.TestCase):
         self.assertIn('WowAskSlotData["007"]', (self.addons / "WowAskSlot007" / "Data.lua").read_text(encoding="utf-8"))
         self.assertEqual(ad.deploy_slots(self.addons, "dev", self.root / "slots-dev", "link"), 0, "다시 실행하면 새로 놓는 것이 없다")
         # dev 만 지우면 정식은 그대로, 소스도 그대로
-        self.assertEqual(ad.remove(self.addons, "dev"), 257)
+        self.assertEqual(ad.remove(self.addons, "dev", slots_root=self.root / "slots-dev"), 257)
         left = sorted(x.name for x in self.addons.iterdir())
         self.assertEqual(len(left), 257)
         self.assertIn("WowAsk", left)
@@ -116,17 +119,64 @@ class DeployTest(unittest.TestCase):
             ad.deploy_addon(self.addons, "prod", "link")
         self.assertEqual(ad.remove(self.addons, "dev"), 0, "이 스크립트가 만들지 않은 폴더는 지우지 않는다")
         self.assertTrue((self.addons / "WowAsk-dev").is_dir())
-        ad.remove_link(self.addons / "WowAsk")
+        self.assertEqual(ad.remove(self.addons, "prod"), 0, "소스 밖을 가리키는 남의 링크는 지우지 않는다")
+        self.assertTrue(ad.is_link(self.addons / "WowAsk"))
+        ad.make_link(self.addons / "WowAskSlot001", other)
+        self.assertEqual(ad.remove(self.addons, "prod", slots_root=self.root / "slots-prod"), 0, "슬롯 원본 밖을 가리키는 링크도 지우지 않는다")
+        self.assertTrue(ad.is_link(self.addons / "WowAskSlot001"))
+        self.assertTrue(other.is_dir())
+
+    def test_copy_then_link_and_back(self):
+        """복사 배포를 연결 배포로(또는 반대로) 바꿔도 FileExistsError 없이 바뀐다(정식·dev·슬롯)."""
+        for v in ("prod", "dev"):
+            ad.deploy_addon(self.addons, v, "copy")
+            ad.deploy_slots(self.addons, v, self.root / f"slots-{v}", "copy")
+            dst = ad.deploy_addon(self.addons, v, "link")
+            self.assertEqual(ad.deploy_slots(self.addons, v, self.root / f"slots-{v}", "link"), 256)
+            self.assertTrue(ad.is_link(dst) if v == "prod" else ad.is_link(dst / "Core"), v)
+            self.assertTrue(ad.is_link(self.addons / (ad.names(v)["slot_prefix"] + "001")), v)
+            ad.deploy_addon(self.addons, v, "copy")
+            self.assertEqual(ad.deploy_slots(self.addons, v, self.root / f"slots-{v}", "copy"), 256)
+            self.assertFalse(ad.is_link(self.addons / ad.names(v)["folder"]), v)
+        self.assertTrue((ad.SRC / "Core" / "Core.lua").is_file(), "소스는 그대로")
+
+    def test_is_link_without_isjunction(self):
+        """os.path.isjunction 이 없는 파이썬(3.10, 3.11)에서도 junction 을 링크로 본다."""
+        other = self.root / "other"
+        other.mkdir()
+        ad.make_link(self.addons / "x", other)
+        saved = getattr(os.path, "isjunction", None)
+        try:
+            if saved is not None:
+                del os.path.isjunction
+            self.assertTrue(ad.is_link(self.addons / "x"))
+            self.assertFalse(ad.is_link(other))
+        finally:
+            if saved is not None:
+                os.path.isjunction = saved
+        ad.remove_link(self.addons / "x")
 
     def test_main_refuses_running_game(self):
-        (self.root / "Wow.exe").write_bytes(b"")
         orig = ad.subprocess.run
         ad.subprocess.run = lambda *a, **k: type("R", (), {"stdout": "Wow.exe  1234 Console"})()
         try:
             if os.name == "nt":
-                self.assertTrue(ad.game_running(self.addons))
+                self.assertTrue(ad.game_running())
                 self.assertEqual(ad.main(["--variant", "dev", "--addons", str(self.addons), "--no-slots"]), 2)
                 self.assertFalse((self.addons / "WowAsk-dev").exists())
+        finally:
+            ad.subprocess.run = orig
+
+    def test_main_requires_addons_folder_name(self):
+        other = self.root / "NotAddOns"
+        other.mkdir()
+        orig = ad.subprocess.run
+        ad.subprocess.run = lambda *a, **k: type("R", (), {"stdout": ""})()
+        try:
+            self.assertEqual(ad.main(["--variant", "dev", "--addons", str(other), "--no-slots"]), 2)
+            self.assertFalse((other / "WowAsk-dev").exists())
+            self.assertEqual(ad.main(["--variant", "dev", "--addons", str(self.addons), "--no-slots"]), 0)
+            self.assertTrue((self.addons / "WowAsk-dev" / "WowAsk-dev.toc").is_file())
         finally:
             ad.subprocess.run = orig
 
@@ -202,6 +252,20 @@ class CoexistMockTest(unittest.TestCase):
     def test_slot_names(self):
         self.assertEqual(self.U(self.m.g.WowAsk.SlotName(1)), "WowAskSlot001")
         self.assertEqual(self.U(self.m.g.WowAskDev.SlotName(1)), "WowAskDevSlot001")
+
+    def test_usage_text_uses_variant_slash(self):
+        """안내 문구의 슬래시 명령은 변형의 것이다: dev 사용법은 /waskdev·/wfd, 정식은 /wask·/wfa."""
+        n = len(self.m.chat)
+        self.m.mock.Slash("no-such-command", "WOWASKDEV")
+        dev_out = " ".join(self.m.chat[n:])
+        self.assertIn("/waskdev", dev_out)
+        self.assertIn("/wfd", dev_out)
+        self.assertNotRegex(dev_out, r"/wask(?!dev)|/wfa")
+        n = len(self.m.chat)
+        self.m.slash("no-such-command")
+        prod_out = " ".join(self.m.chat[n:])
+        self.assertRegex(prod_out, r"/wask(?!dev)")
+        self.assertNotIn("/waskdev", prod_out)
 
     def test_devtools_attaches_to_dev(self):
         """둘 다 있으면 개발 도구는 dev(WowAskDev)에 붙는다: dev 슬래시의 `npc` 는 개발 도구가 받고, 정식 슬래시의 `npc` 는 사용법 줄만."""

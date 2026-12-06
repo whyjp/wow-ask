@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import sys
 import tempfile
@@ -28,6 +29,39 @@ PERSONAL = [
     re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"),   # 이메일 주소
     re.compile(r"WTF[\\/]+Account[\\/]+[^\\/<\s]+[\\/]"),     # 계정 폴더 이름이 든 WTF 경로
 ]
+TOKENS = [
+    re.compile(r"pypi-[A-Za-z0-9_-]{16,}"),                    # PyPI 토큰
+    re.compile(r"gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,}"),   # GitHub 토큰
+    re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", re.I),   # UUID 모양(CurseForge 토큰 형식 후보)
+    re.compile(r"X-Api-Token|CF_API_KEY|BEGIN [A-Z ]*PRIVATE KEY"),
+]
+
+
+def zip_violations(names) -> list[str]:
+    """zip 항목 이름 규칙 위반(시험과 변이 시험이 같이 쓴다)."""
+    bad = []
+    for n in names:
+        parts = n.split("/")
+        if "tests" in parts or "__pycache__" in parts or parts[-1] == "README.md":
+            bad.append(n)
+        elif Path(n).suffix.lower() in BANNED_SUFFIXES:
+            bad.append(n)
+        elif any(x in n for x in ("Slot", "-dev", "DevTools", "WowAskDev", "WowfAskData")):
+            bad.append(n)
+    return bad
+
+
+def copy_tracked(dst_root: Path) -> tuple[Path, set]:
+    """추적 파일만 임시 폴더의 WowAsk/ 로 복사한다(변이 시험용). (폴더, 추적 목록)"""
+    tracked = bz.tracked_files()
+    dst = dst_root / "WowAsk"
+    for rel in tracked:
+        d = dst / rel
+        d.parent.mkdir(parents=True, exist_ok=True)
+        d.write_bytes((bz.ADDON / rel).read_bytes())
+    return dst, set(tracked)
+
+
 # 공개해도 된다고 사용자가 정한 값(zip 안 경로, 값의 sha256). 값은 저장소 시험에 쓰지 않는다.
 ALLOWED_PUBLIC = {("WowAsk/Core/Info.lua", "6848cfbb6d778a6723cfdee8717cf45db707921ca9e0c80b606f0cd3dea97561")}   # 정보 탭 개발자 연락처
 
@@ -35,7 +69,7 @@ ALLOWED_PUBLIC = {("WowAsk/Core/Info.lua", "6848cfbb6d778a6723cfdee8717cf45db707
 class ZipTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.tmp = tempfile.TemporaryDirectory()
+        cls.tmp = tempfile.TemporaryDirectory(dir=os.environ.get("WASK_TEST_TMP") or None)
         cls.path = bz.build(Path(cls.tmp.name))
         cls.z = zipfile.ZipFile(cls.path)
         cls.names = cls.z.namelist()
@@ -58,14 +92,7 @@ class ZipTest(unittest.TestCase):
             self.assertIn(f"WowAsk/{f}", self.names)
 
     def test_excluded(self):
-        for n in self.names:
-            parts = n.split("/")
-            self.assertNotIn("tests", parts, n)
-            self.assertNotIn("__pycache__", parts, n)
-            self.assertNotEqual(parts[-1], "README.md", n)
-            self.assertNotIn(Path(n).suffix.lower(), BANNED_SUFFIXES, n)
-            for bad in ("Slot", "-dev", "DevTools", "WowAskDev", "WowfAskData"):
-                self.assertNotIn(bad, n, n)
+        self.assertEqual(zip_violations(self.names), [])
 
     def test_same_as_source_minus_exclusions(self):
         """원본에서 제외 규칙만 빠진다: 조용히 빠지는 파일이 없다."""
@@ -100,6 +127,12 @@ class ZipTest(unittest.TestCase):
                     h = hashlib.sha256(m.group(0).encode("utf-8")).hexdigest()
                     self.assertIn((n, h), ALLOWED_PUBLIC, f"{n}: 허용 목록에 없는 개인정보 형태")
 
+    def test_no_tokens(self):
+        for n, s in self._texts():
+            for rx in TOKENS:
+                m = rx.search(s)
+                self.assertIsNone(m, f"{n}: 토큰 모양")
+
     def test_no_forbidden_values(self):
         import forbidden
         fb = forbidden.load()
@@ -115,17 +148,86 @@ class ZipTest(unittest.TestCase):
         self.assertEqual(self.path.name, f"WowAsk-{m['version']}.zip")
 
     def test_reproducible(self):
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory(dir=os.environ.get("WASK_TEST_TMP") or None) as d:
             again = bz.build(Path(d))
             self.assertEqual(hashlib.sha256(again.read_bytes()).hexdigest(), hashlib.sha256(self.path.read_bytes()).hexdigest())
 
     def test_unknown_interface_fails(self):
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory(dir=os.environ.get("WASK_TEST_TMP") or None) as d:
             fake = Path(d) / "WowAsk"
             fake.mkdir()
             (fake / "WowAsk.toc").write_text("## Interface: 99999\n## Version: 0.0.1\n## X-Curse-Project-ID: 1\n", encoding="utf-8")
             with self.assertRaises(bz.BuildError):
                 bz.meta(fake)
+
+
+class ZipMutationTest(unittest.TestCase):
+    """입력 규칙이 실제로 막는지: 추적하지 않는 파일, 링크, 허용하지 않는 형식, 제외 규칙 삭제, 시각이 다른 재빌드."""
+
+    def setUp(self):
+        self.t = tempfile.TemporaryDirectory(dir=os.environ.get("WASK_TEST_TMP") or None)
+        self.root = Path(self.t.name)
+        self.addon, self.tracked = copy_tracked(self.root / "src")
+
+    def tearDown(self):
+        for p in self.addon.rglob("*"):
+            if bz._is_link(p):
+                os.rmdir(p) if os.name == "nt" else os.unlink(p)
+        self.t.cleanup()
+
+    def test_copy_builds(self):
+        self.assertEqual(zip_violations(zipfile.ZipFile(bz.build(self.root / "o", self.addon, self.tracked)).namelist()), [])
+
+    def test_untracked_file_fails(self):
+        (self.addon / "Media" / "Thumbs.db").write_bytes(b"x")
+        with self.assertRaises(bz.BuildError):
+            bz.build(self.root / "o", self.addon, self.tracked)
+        (self.addon / "Media" / "Thumbs.db").unlink()
+        (self.addon / "Media" / "extra.tga").write_bytes(b"x")     # 허용 형식이어도 추적하지 않으면 실패
+        with self.assertRaises(bz.BuildError):
+            bz.build(self.root / "o", self.addon, self.tracked)
+
+    def test_disallowed_suffix_fails_even_if_tracked(self):
+        (self.addon / "Media" / "tool.exe").write_bytes(b"MZ")
+        with self.assertRaises(bz.BuildError):
+            bz.build(self.root / "o", self.addon, self.tracked | {"Media/tool.exe"})
+
+    def test_link_fails(self):
+        other = self.root / "other"
+        other.mkdir()
+        (other / "a.lua").write_text("x", encoding="utf-8")
+        link = self.addon / "Media" / "linked"
+        if os.name == "nt":
+            import _winapi
+            _winapi.CreateJunction(str(other), str(link))
+        else:
+            os.symlink(other, link, target_is_directory=True)
+        with self.assertRaises(bz.BuildError):
+            bz.build(self.root / "o", self.addon, self.tracked | {"Media/linked/a.lua"})
+
+    def test_removing_tests_rule_is_caught(self):
+        (self.addon / "tests").mkdir(exist_ok=True)
+        (self.addon / "tests" / "fixture.lua").write_text("-- x", encoding="utf-8")
+        tracked = self.tracked | {"tests/fixture.lua"}
+        saved = bz.EXCLUDE_DIRS
+        try:
+            bz.EXCLUDE_DIRS = {"__pycache__"}           # 변이: tests 제외 규칙을 지운다
+            names = zipfile.ZipFile(bz.build(self.root / "o", self.addon, tracked)).namelist()
+        finally:
+            bz.EXCLUDE_DIRS = saved
+        self.assertIn("WowAsk/tests/fixture.lua", zip_violations(names))
+        names = zipfile.ZipFile(bz.build(self.root / "o2", self.addon, tracked)).namelist()
+        self.assertEqual(zip_violations(names), [])
+
+    def test_reproducible_across_mtimes(self):
+        a = hashlib.sha256(bz.build(self.root / "a", self.addon, self.tracked).read_bytes()).hexdigest()
+        for p in self.addon.rglob("*"):
+            if p.is_file():
+                os.utime(p, (1_000_000_000, 1_000_000_000))      # 원본 시각을 바꿔도
+        b = hashlib.sha256(bz.build(self.root / "b", self.addon, self.tracked).read_bytes()).hexdigest()
+        self.assertEqual(a, b)
+        with zipfile.ZipFile(self.root / "b" / f"WowAsk-{bz.meta(self.addon)['version']}.zip") as z:
+            self.assertEqual({i.date_time for i in z.infolist()}, {bz.FIXED_TIME})
 
 
 class UploadPlanTest(unittest.TestCase):
@@ -144,7 +246,7 @@ class UploadPlanTest(unittest.TestCase):
         self.assertEqual(cu.release_type(None), "alpha")
 
     def test_plan_dry_run(self):
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory(dir=os.environ.get("WASK_TEST_TMP") or None) as d:
             z = bz.build(Path(d))
             ver = bz.meta()["version"]
             p = cu.plan(z, f"v{ver}-beta", "First beta.")
@@ -167,7 +269,7 @@ class UploadPlanTest(unittest.TestCase):
         import contextlib
         import io
         import os
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory(dir=os.environ.get("WASK_TEST_TMP") or None) as d:
             z = bz.build(Path(d))
             old = os.environ.pop("CF_API_KEY", None)
             os.environ["CF_API_KEY"] = "sentinel-token-value"
@@ -210,6 +312,29 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("::add-mask::", self.s)
         self.assertNotRegex(self.s, r"echo\s+\"?\$\{?CF_API_KEY")
         self.assertNotIn("set -x", self.s)
+        package, upload = self.s.split("\n  upload:\n", 1)
+        self.assertNotIn("secrets.", package, "빌드·검사 작업에는 비밀이 없다")
+        self.assertIn("secrets.CF_API_KEY", upload)
+
+    def test_upload_job_guarded(self):
+        upload = self.s.split("\n  upload:\n", 1)[1]
+        self.assertIn("    needs: package\n", upload)
+        self.assertIn("    environment: curseforge\n", upload)
+        cond = re.search(r"(?m)^    if: (.+)$", upload).group(1)
+        self.assertEqual(cond, "(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || "
+                               "(github.event_name == 'workflow_dispatch' && inputs.dry_run == false && github.ref == 'refs/heads/main')")
+        self.assertNotIn("env.UPLOAD", self.s)
+        self.assertIn('if [ "$got" != "$WANT" ]', upload, "올리는 zip 은 검사한 zip 과 같은 바이트")
+
+    def test_checkout_without_persisted_credentials(self):
+        n_checkout = len(re.findall(r"uses: actions/checkout@", self.s))
+        self.assertGreaterEqual(n_checkout, 2)
+        self.assertEqual(len(re.findall(r"uses: actions/checkout@\S+[^\n]*\n\s+with:\n\s+persist-credentials: false\n", self.s)), n_checkout)
+
+    def test_changelog_excludes_signature(self):
+        self.assertIn("%(contents:subject)", self.s)
+        self.assertIn("%(contents:body)", self.s)
+        self.assertNotRegex(self.s, r"%\(contents\)")
 
 
 if __name__ == "__main__":

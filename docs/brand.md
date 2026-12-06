@@ -12,8 +12,8 @@
 
 GitHub 저장소 설명 문구 초안(제안만, 실제 변경은 하지 않았다): `Wow Ask (Wask) - ask questions in-game about your WoW Forever character. Lua addon + local claude -p backend.`
 
-## 금지: 내부 이름은 바꾸지 않는다
-폴더 `WowAsk`, SavedVariables `WowAskDB`, 슬롯 애드온 `WowAskSlotNNN`, 프로토콜 `WFA`, 슬래시 `/wask` `/wfa` `/wowfask` `/와스크`, 저장소 이름 `wow-ask`. 인용된 이력 문장과 사용자 정정 날짜 기록도 그대로 둔다(`docs/11` 의 v1 계약 본문에 남은 `포에버 도우미` 는 당시 명세 인용이다).
+## 화면 이름과 내부 이름
+화면에 보이는 제품 이름은 브랜딩대로 `와스크`/`Wask` 다. 폴더·식별자·패키지 이름은 `WowAsk` 계열이다: 정식 애드온 폴더 `WowAsk`(SavedVariables `WowAskDB`, 슬롯 애드온 `WowAskSlotNNN`, 로그 표지 `WFA`), dev 빌드 `WowAsk-dev`(`WowAskDevDB`, `WowAskDevSlotNNN`, `WFD`), 개발 도구 애드온 `WowAskDevTools`, 저장소·PyPI 이름 `wow-ask`, 명령 `wask`. 슬래시는 정식 `/wask` `/wfa` `/wowfask` `/와스크`, dev `/waskdev` `/wfd`(docs/36c 14절). CurseForge 프로젝트 이름은 `WowAsk`(슬러그 `wowask`)이고 검색어로 `Wask`, `Wow Ask`, `와스크` 를 함께 적는다(docs/curseforge-listing.md). 인용된 이력 문장과 사용자 정정 날짜 기록도 그대로 둔다(`docs/11` 의 v1 계약 본문에 남은 `포에버 도우미` 는 당시 명세 인용이다).
 
 ## 로고 파일 (`docs/brand/`)
 | 파일 | 용도 |

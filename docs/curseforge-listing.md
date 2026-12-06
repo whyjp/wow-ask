@@ -15,7 +15,7 @@ CurseForge 의 제목·요약·설명은 영어로 쓴다. 이 파일이 원본�
 | 공개 주소 | `https://www.curseforge.com/wow/addons/wowask`. 모더레이션 승인 전이라 지금은 404 다 `[관찰 2026-12-06, Aside 보고]` |
 | Project ID | `1855158`(바뀌지 않는다) |
 | 주 분류 | Chat & Communication |
-| 추가 분류 | Quests & Leveling. Tooltip, Miscellaneous 를 더할지는 사용자 확인 대기 |
+| 추가 분류 | Quests & Leveling, Tooltip, Miscellaneous. 이 분류가 실제 기능과 심사에 맞는지는 확인하지 않았다 `[미검증]` |
 | 태그 | CurseForge 에 태그 칸이 없다. 아래 키워드를 설명 맨 아래 한 줄로 대신한다 |
 | License | GNU General Public License v3.0 (GPL-3.0) |
 | Logo | `docs/brand/wask-icon-512.png` (512x512) |
