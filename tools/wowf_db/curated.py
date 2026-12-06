@@ -42,7 +42,8 @@ CREATE INDEX chain_steps_quest ON chain_steps(quest_id);
 """
 
 
-# chains.sources_json 에 담는 출처 항목의 허용 키. 공개 글 작성자 닉네임(`author`)은 데이터 팩에 넣지 않는다(docs/14 44절).
+# chains.sources_json 에 담는 출처 항목의 허용 키. 공개 글 작성자 닉네임(`author`)은 데이터 팩에 넣지 않는다.
+# 개인이 쓴 공개 글의 제목·주소도 위키에서 중립 항목(`local:third-party-public-guide-*`)으로 적어 DB·팩에 들어가지 않는다(docs/14 44절, wiki/README.md).
 SOURCE_KEYS = ("url", "title", "date", "accessed")
 
 
@@ -106,6 +107,7 @@ def apply(db_path: Path = DB_PATH, wiki_dir: Path = WIKI_DIR, log=print) -> dict
     for rel, errs in {**note_errors, **errors}.items():
         log(f"  위키 페이지 건너뜀 {rel}: {'; '.join(errs[:3])}")
     con = sqlite3.connect(str(db_path), timeout=30)
+    con.execute("PRAGMA secure_delete=ON")        # 지운 표의 쪽을 0으로 덮어 이전 출처 값이 DB 파일(와 데이터 팩)에 남지 않게 한다
     try:
         with con:
             con.executescript("BEGIN;" + SCHEMA)     # 표 교체와 삽입을 한 트랜잭션으로(실패하면 with 가 롤백)

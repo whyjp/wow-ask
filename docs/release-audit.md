@@ -83,7 +83,7 @@
 - **azeroth.wiki(wowdb)**: 대량 복제물 없음. `docs/results/data-source-wowdb.md`가 약관 검토와 "질문 단위 조회만" 결정을 기록한다. `tools/wowf_ask/test_wowdb.py`는 `FakeClient`(손으로 쓴 몇 건)만 쓴다(파일 머리말과 코드로 확인).
 - **pfQuest, WhatsTraining, wowsims**: `docs/results/data-source-matrix.md`에서 후보로 조사만 했다. `tools/`, `dev/`, `wiki/`에 이름이 나오지 않는다.
 - **HTML 문서**: `docs/html/*.html` 2개에 `data:image` 내장 이미지는 없다(이미지는 모두 `docs/img/` 참조).
-- **LLM 위키** `wiki/guides/*.md` 3개: 모두 frontmatter `sources`에 URL, 제목, 작성일, 접근일이 있다(작성자 닉네임은 쓰지 않는다). 본문에서 25자 넘는 따옴표 인용과 `>` 인용 블록은 찾지 못했다(따옴표 문자열은 출처 제목뿐). **원문과의 문장 대조는 하지 않았다** `[미검증]`.
+- **LLM 위키** `wiki/guides/*.md` 3개: 모두 frontmatter `sources`에 접근일이 있고, 개인이 쓴 공개 글은 작성자 닉네임, 글 제목, 주소 없이 중립 항목(`local:third-party-public-guide-*`)으로 적는다. `tools/wowf_db/forbidden_sources.json`(값 없는 해시 목록)과 시험 `test_forbidden` 이 저장소 전체를 확인한다. 본문에서 25자 넘는 따옴표 인용과 `>` 인용 블록은 찾지 못했다. **원문과의 문장 대조는 하지 않았다** `[미검증]`.
 
 ### 3.2 슬롯 풀을 저장소에서 뺀 이유 `[결정]`
 
@@ -109,7 +109,7 @@
 
    대시보드 캡처도 플레이어 메모리 보기(`dash-memory-view`)에 프로필 id 앞부분이 보이는지 한 번 확인하면 좋다.
 2. **서버명·길드명**: 로컬에서 비교 값을 찾지 못했다. 알고 있는 서버명과 길드명으로 `git grep -n "<값>"`을 한 번 돌려 확인한다(이 명령은 커밋 뒤 실행).
-3. **위키 공략 원문 대조**: `wiki/guides/cozy-bedroll*.md`가 인벤, 티스토리 원문 문장을 옮기지 않았는지 원문과 한 번 비교한다. 공개 전환 전에 확인하면 된다.
+3. **위키 공략 원문 대조**: `wiki/guides/cozy-bedroll*.md`가 제3자 공개 글(인벤 게시판 1건, 티스토리 2건) 원문 문장을 옮기지 않았는지 원문과 한 번 비교한다. 글의 주소는 저장소에 없으므로 사용자가 직접 찾는다. 공개 전환 전에 확인하면 된다.
 4. **`docs/generated/inventory.md` 제외**: 제외하면 `docs/index.md` 28행, `docs/02-curseforge.md` 28행, `docs/html/project-overview.html` 950행, `CLAUDE.md` 15·19행의 링크가 새 clone에서 끊긴다. 제안: `docs/index.md` 표의 그 줄을 "로컬 생성(`tools/scan_addons.py`), 저장소 미포함"으로 바꾼다. 커밋해야 한다면 GUID와 설치 시각을 지운 공개용 판을 따로 만든다.
 5. **새 문서 `docs/21-providers.md`와 `docs/results/providers/`**: 점검 중에 다른 작업자가 추가했다. 이 시점 기준 비밀, 홈 경로, 캐릭터명 검사는 통과했다. 커밋 직전에 6절 검증 명령을 다시 돌린다.
 6. **`CLAUDE.md` 공개 여부**: 5절 참고. 일반화하기 전까지는 마지막 묶음으로 미루거나 빼는 것을 권한다.

@@ -1,0 +1,85 @@
+{
+ "format": "wowf-forbidden-sources/1",
+ "entries": [
+  {
+   "len": 4,
+   "head": 2371202757,
+   "sha256": "9c89b823c89ee60de21bbfc442e0c5cdaca9c10156eaea1d62c0e21719556e96"
+  },
+  {
+   "len": 4,
+   "head": 3010783808,
+   "sha256": "da5696c51f6f5e6c844ace58af7799a0d8169bd408f74bcf4020a15073875d13"
+  },
+  {
+   "len": 8,
+   "head": 3580821391,
+   "sha256": "d2d5297ec599e2c5d752a1a3af59906e5aff58b7be2674b49daa18f011739cbb"
+  },
+  {
+   "len": 10,
+   "head": 2944839123,
+   "sha256": "f010c9fac9b67a6483e12ceded59c37b0b86095b40b67c2cd5b37e7724b45af4"
+  },
+  {
+   "len": 14,
+   "head": 1105497692,
+   "sha256": "259b4122be0eb2f82f2e0666723a9103e8903102156729e13e61a420d51b785a"
+  },
+  {
+   "len": 14,
+   "head": 2049535353,
+   "sha256": "8f69369d08171e63b1bed7e49bd42b5f2ecd364a371dc2afe62ad601c4f34312"
+  },
+  {
+   "len": 14,
+   "head": 2048887235,
+   "sha256": "d889b3429de0dc3c5f8e064a8f8a8522ec9d0a5449b1bebb853ea332baf9ecb3"
+  },
+  {
+   "len": 15,
+   "head": 2722219148,
+   "sha256": "c2d0fb4ff82476ff76644603c723d9df8cea0fc0a546ed2cde5da07e33ea4919"
+  },
+  {
+   "len": 16,
+   "head": 3504966131,
+   "sha256": "d256c2af887d652612f1916d54f2d154e6d7b4bc95f91ac34f5383b9c1d4eef3"
+  },
+  {
+   "len": 20,
+   "head": 1330857165,
+   "sha256": "6134389e2bb3d7cf53d00c9298340a9f34b00833bb803daf358a7e735e054318"
+  },
+  {
+   "len": 20,
+   "head": 3580821391,
+   "sha256": "8646d561b4dd26d8677e43d974628b6b9a0bc2935987bef01622b387c98b6949"
+  },
+  {
+   "len": 20,
+   "head": 1212817156,
+   "sha256": "b89df1457ff33e5c146b83096528b7ed553625d11194a0e1540e598db96b797e"
+  },
+  {
+   "len": 32,
+   "head": 1609338446,
+   "sha256": "11315dc361addc768131242aae268df4198b256b87d46221d2d8ce52723f58d4"
+  },
+  {
+   "len": 34,
+   "head": 1105497692,
+   "sha256": "cc41c3510bec4b143122f350f877f11172f3b3017cd78105085a308b7d47dbd4"
+  },
+  {
+   "len": 72,
+   "head": 20738520,
+   "sha256": "f26835ee6d623d382f08c9218f9ccd8f7e70237927c84f82da2b2f9a8225ff23"
+  },
+  {
+   "len": 75,
+   "head": 20738520,
+   "sha256": "d766dc5faadf79b6342a0a49d3b7506faab54a54f760f6783128caa36c4f9f68"
+  }
+ ]
+}

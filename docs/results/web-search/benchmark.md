@@ -130,5 +130,5 @@
 | `와우 포에버 아늑한 침낭 디딤돌` + `allowed_domains: ["inven.co.kr", "tistory.com"]` | inven 결과 10건이 모두 포에버 게시판 글이다. 요약 문단에 디딤돌 흐름과 `/way 87.3, 49.6`(인벤 글)이 인용됐다. 한국어 원천 접근에 효과가 있다 |
 | `site:inven.co.kr 와우 포에버 침낭 퀘스트` | 18건 모두 inven이다. `site:` 연산자를 지킨다. 다만 제목이 도메인 이름뿐인 결과가 많다 |
 | `"Stepping Stones" quest WoW Forever -"Season of Discovery" -sod` | SoD 결과가 여전히 다수였다. **`-` 제외 연산자는 지켜지지 않는다** |
-| WebFetch `inven.co.kr/board/wow/1896/52219` | 성공. 포에버 글이고 디딤돌 완료 좌표 `/way 40.8 52.6`이 있다. 로컬 위키 값과 일치한다 |
-| WebFetch `green909.tistory.com/1833` | 성공. 포에버 글이지만 숫자 좌표는 없다 |
+| WebFetch 인벤 포에버 게시판의 제3자 공개 공략 글 1건 (식별 정보 생략) | 성공. 포에버 글이고 디딤돌 완료 좌표 `/way 40.8 52.6`이 있다. 로컬 위키 값과 일치한다 |
+| WebFetch 티스토리의 제3자 공개 후기 글 1건 (식별 정보 생략) | 성공. 포에버 글이지만 숫자 좌표는 없다 |
