@@ -5,9 +5,9 @@
 ## 0. 소유권
 | 소유자 | 범위 |
 |---|---|
-| B (서버) | `tools/wowf_ask/dashboard_server.py`, `tools/wowf_ask/service.py` 연동(이벤트 버스, 레코드 저장), `--fake` 러너의 샘플 `report`, `test_dashboard.py` |
+| B (서버) | `tools/wowf_ask/wask/dashboard_server.py`, `tools/wowf_ask/service.py` 연동(이벤트 버스, 레코드 저장), `--fake` 러너의 샘플 `report`, `test_dashboard.py` |
 | D (화면) | `tools/wowf_ask/dashboard/**` : `index.html`, `app.js`, `dev_mock.py`(서버 없이 화면을 개발하는 가짜 API), `README.md`. CSS·에셋·글꼴은 와스크 CSS 원천 `css/`(`fonts.css`, `wow.css`, `dashboard.css`, `faction-horde.css`, `assets/`, docs/35) |
-| 완성본 | `tools/wowf_ask/claude_runner.py`(수정 금지) |
+| 완성본 | `tools/wowf_ask/wask/claude_runner.py`(수정 금지) |
 
 게임 폴더에 쓰지 말 것. 커밋 금지. 테스트용 파이썬: `<VENV>\Scripts\python.exe`. 서버는 표준 라이브러리만(`http.server`), 화면은 프레임워크·CDN 없이 바닐라 JS/CSS.
 

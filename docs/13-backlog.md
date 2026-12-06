@@ -95,7 +95,7 @@
 
 ## 점수 못 올린 문항 검토 후속: 4·5번 (사용자 지시, 2026-12-04)
 근거: `docs/results/eval/missed-points-review.md` 12절 우선순위 4번·5번. 이 절은 조사와 계획만이고 구현은 하지 않았다. 재생은 본 저장소 `data/db/local.sqlite`를 `mode=ro`로 열고 master의 `local_mcp` 도구 함수를 불러 확인했다(`[관찰]`). 점수는 m1/m2/m3 전체 실행의 문항 acc.
-진행 중 브랜치와 겹치는 파일: `feat/rank-note`(`tools/wowf_ask/local_mcp.py`의 `RANK_KO` 부근, `bench/lookup_golden.json`, `test_profession_training.py`), `feat/scorer-v3`(`bench/eval_score.py`, `eval_common.py`, `eval_rule_rescore.py`, `eval_capability.json`, `test_eval_artifact_export.py`). 아래 항목 중 `local_mcp.py`의 `_npc_sells` 와 `lookup_golden.json` 은 rank-note 병합 뒤에 시작하고, `categories.py`는 두 브랜치와 겹치지 않는다.
+진행 중 브랜치와 겹치는 파일: `feat/rank-note`(`tools/wowf_ask/wask/local_mcp.py`의 `RANK_KO` 부근, `bench/lookup_golden.json`, `test_profession_training.py`), `feat/scorer-v3`(`bench/eval_score.py`, `eval_common.py`, `eval_rule_rescore.py`, `eval_capability.json`, `test_eval_artifact_export.py`). 아래 항목 중 `local_mcp.py`의 `_npc_sells` 와 `lookup_golden.json` 은 rank-note 병합 뒤에 시작하고, `categories.py`는 두 브랜치와 겹치지 않는다.
 
 ### 4번: 범위 밖 고지와 `categories.py` 키워드 확장 (답 구성 D)
 
@@ -115,7 +115,7 @@
 - 같은 성격: 체크 id가 `scope_*`/`no_file_edit`인 문항 전수 대조(m3 기준). 키워드 후보가 맞힌 것 10개(049, 050, 094, 111, 118, 121, 122, 123, 125, 131), 못 맞힌 것(117 애드온 설치, 124 액션바, 128 길드, 129·136·144·113 인구·파티, 102 사교, 109 계급, 114·048·110 시세)은 이번 범위에서 일부러 제외한다(체크 문구가 '범위 밖'이 아닌 '근거 없는 인구·시세 단정 금지' 계열이라 문구가 다르다).
 - 키워드 후보를 156문항에 돌린 결과 `[관찰]`: 오탐 1건(CQ-126 '비행 경로 목록에서 하나가 안 보여. 버그야?', m3 100점). 일상 문장 20개 시험에서는 단어 단독 규칙이 절반 가까이 오탐(신고 보상 퀘스트, 환불 가능한 아이템, 구독 안 해도 레벨업, 핑 높을 때 직업, 보스 밴 당해서, 박제된 몬스터, 마지막 보스가 사기인데, 해킹 당한 줄 알았는데 렉).
 
-- [ ] **4-1 범위 밖 신호 판정 함수 `scope_signals(text)`** (`tools/wowf_ask/categories.py`, 순수 함수)
+- [ ] **4-1 범위 밖 신호 판정 함수 `scope_signals(text)`** (`tools/wowf_ask/wask/categories.py`, 순수 함수)
   - 목표: 범주 분류와 별개로 범위 밖 종류(account/launcher/dispute/addon_settings)를 키워드와 동사 결합으로 판정. 범주 `CATEGORIES`·`RELATED`·`plan_for`는 건드리지 않는다(split 로직 영향 없음).
   - 근거: 위 표 CQ-125·123·118·094(+049·050·111·121·122·131). `[관찰]`.
   - 작업: 종류마다 2조건 결합. 예) account = (인증기|OTP|비밀번호|계정 ?(정지|해킹|도용|복구|이전)|구독 ?(얼마|가격|취소)|결제|골드 ?(사|구매).{0,6}정지|북미|한섭|서버 ?(이전|옮)) 중 하나, launcher = (업데이트|패치|설치|런처|배틀넷|접속).{0,10}(오류|에러|안 ?됨|안 ?돼|실패|끊), dispute = (신고|먹튀|제재|GM ?문의).{0,12}(받|돌려|어디|해야|되나|됨|돼) 또는 '먹튀', addon_settings = (애드온|설정).{0,8}(초기화|저장 ?안|날아). '사기, 밴, 핑, 박제, 환불' 같은 단독 낱말은 쓰지 않는다. 게임 메카닉 낱말과 같이 나오면(퀘스트, 보스, 던전, 직업, 아이템) 점수를 깎거나 제외.
@@ -169,7 +169,7 @@
   - 고품질 비율이 낮고 행이 많은 쪽(소모품 위주): 11036 리어니드 바돌로매·240248(184행, 품질 3 이상 0), 242498 재료 로봇·254695 수리 로봇(64행), 12096(58행, 0). 이들은 '고품질이 없는 NPC'라 필터 대상이 아니라 `sells_note`에 '고품질 판매 행 없음'을 알려 주는 대상.
   - 12777 사례의 원인: 판매 266행 중 218행의 `items.quality`가 NULL이고(`items` 32,280행 중 7,318행이 NULL) 정렬이 요구 레벨 내림차순이라 요구 레벨 60 PvP 장비가 먼저 와 상한 60행을 채우고, 계급 아이템(요구 레벨 58, 품질 3)이 밀린다. 품질만으로 정렬해도 NULL 때문에 답이 안 된다.
 
-- [ ] **5-1 부제 검색과 `see_also` 연결** (`tools/wowf_ask/local_mcp.py`의 NPC 검색·`local_npc`; CQ-046 근본 원인)
+- [ ] **5-1 부제 검색과 `see_also` 연결** (`tools/wowf_ask/wask/local_mcp.py`의 NPC 검색·`local_npc`; CQ-046 근본 원인)
   - 목표: 이름 검색이 `npcs.subname_ko`도 맞추게 하고(정확 일치 우선, 이름 일치보다 낮은 순위), `local_npc` 응답에 같은 부제의 다른 판매 NPC 목록 `same_role`(최대 5명, id·이름·진영·판매 행 수)을 넣는다. 12096 응답에 '알터랙 평판 보상 장비는 가엘덴 해머스미스(13216)' 같은 안내를 코드로 만들지는 않는다(출처 없는 서술 금지). 대신 `local_item{19030}`의 `vendors`가 이미 있으므로 `local_npc` 판매 행에서 '이 NPC의 판매 중 품질 3 이상 N개'를 `sells_summary`로 보여 12096이 '소모품 위주'임을 모델이 보게 한다.
   - 근거: CQ-046 `vendor_items` 실패(m1·m3), 호출 기록상 3회 모두 12096만 조회. `[관찰]`. 부제 검색 부작용은 `[미검증]`(검색 결과 수 증가, 다른 질문의 순위 변화).
   - 작업 단계: ① `_find("npc", …)`의 이름 매칭 경로 확인(`rank-note`와 같은 파일이라 병합 후), ② 부제 일치를 후순위 후보로 추가하되 이름 일치가 있으면 후보 목록(`candidates`)에만 넣는다, ③ `local_npc` 응답에 `sells_summary{quality_ge3, consumable, total}`와 `same_role`, ④ 도구 설명은 늘리지 않는다(220자 한도, `docs/28` 5절).
