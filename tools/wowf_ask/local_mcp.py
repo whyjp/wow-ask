@@ -26,8 +26,8 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))      # profiles.py(진행 상태 읽기 재사용)
 
 import wask.wask_paths as wask_paths  # noqa: E402  경로 계층(wowf.io 캐시 기본 위치)
-import rep_standing as rs  # noqa: E402  평판 단계 이름의 단일 출처(인게임 한국어 표기)
-import stat_effects as se  # noqa: E402  능력치 1포인트의 효과 표(local_list kind=gear stat 응답의 stat_effect)
+import wask.rep_standing as rs  # noqa: E402  평판 단계 이름의 단일 출처(인게임 한국어 표기)
+import wask.stat_effects as se  # noqa: E402  능력치 1포인트의 효과 표(local_list kind=gear stat 응답의 stat_effect)
 
 PROTOCOL = "2025-03-26"
 SERVER_INFO = {"name": "wowlocal", "version": "0.0.1"}
@@ -1293,8 +1293,8 @@ class LocalServer:
         lvl = self.server_level
         if lvl is None or (gate or {}).get("state") in ("done", "implied_done", "skipped_breadcrumb"):
             return None
-        import xp_estimate as XE
-        import zone_xp as ZX
+        import wask.xp_estimate as XE
+        import wask.zone_xp as ZX
         has_xp = self._has("quest_xp")
 
         def qxp(i):
@@ -3215,7 +3215,7 @@ class LocalServer:
         """대륙 월드 좌표 → 그 점을 포함하는 지역 지도(ui_map_bounds map_type 3)마다 지도 좌표(0~100). 경계 사각형이 겹치므로 여럿일 수 있다."""
         if continent is None or wx is None or wy is None or not self._has("ui_map_bounds"):
             return []
-        import routing_geo as G
+        import wask.routing_geo as G
         out = []
         for r in self.db.q("SELECT ui_map_id, continent_id, x0, x1, y0, y1 FROM ui_map_bounds WHERE continent_id=? AND map_type=3",
                            (continent,)):
@@ -4610,7 +4610,7 @@ class LocalServer:
         "레벨이 오르면 낮은 레벨 퀘스트의 경험치가 줄 수 있다(레벨 -5 이하부터). 합계는 지금 레벨 기준이다.")
 
     def local_zone_xp(self, args) -> str:
-        import zone_xp as ZX
+        import wask.zone_xp as ZX
         self._need("areas")
         lvl = args.get("level") if args.get("level") is not None else self.server_level
         if isinstance(lvl, bool) or not isinstance(lvl, int) or not 1 <= lvl <= 100:
@@ -5037,7 +5037,7 @@ class LocalServer:
 
     def _geo_points(self, spec, bounds: dict) -> tuple[str, list[dict]]:
         """지점 → (이름, [{w: (대륙, wx, wy), ui_map_id, x, y}]). 월드 경계가 없는 지도의 좌표는 뺀다."""
-        import routing_geo as G
+        import wask.routing_geo as G
         if not isinstance(spec, dict) or not spec:
             raise ToolError("지점은 {npc|object|quest: id}, {place: 지명}, {ui_map_id, x, y} 중 하나입니다.")
         for k in ("npc", "object", "quest", "ui_map_id"):
@@ -5104,7 +5104,7 @@ class LocalServer:
 
     @staticmethod
     def _closest_pair(a: list, b: list):
-        import routing_geo as G
+        import wask.routing_geo as G
         best = None
         for p in a:
             for q in b:
@@ -5118,7 +5118,7 @@ class LocalServer:
         return {"name": label, "ui_map_id": p["ui_map_id"], "x": p["x"], "y": p["y"], "basis": p["basis"]}
 
     def local_distance(self, args) -> str:
-        import routing_geo as G
+        import wask.routing_geo as G
         bounds = G.load_bounds(self.db.con())
         if not bounds:
             raise ToolError("로컬 DB 에 지도 경계(ui_map_bounds)가 없습니다(build 로 다시 만드세요).")
@@ -5142,7 +5142,7 @@ class LocalServer:
         return self._wrap("distance", body)
 
     def _nearest(self, args, fl: str, fp: list, bounds: dict) -> str:
-        import routing_geo as G
+        import wask.routing_geo as G
         kind, lim = args["nearest"], args.get("limit", 5)
         if kind != "spirit" and kind not in NEAREST_KINDS:
             raise ToolError(f"nearest 는 {', '.join(NEAREST_KINDS + ('spirit',))} 중 하나입니다.")
@@ -5212,7 +5212,7 @@ class LocalServer:
         return any(m & self._class_bit for m in cms) or (self._class or "").upper() in tokens
 
     def local_route(self, args) -> str:
-        import routing_geo as G
+        import wask.routing_geo as G
         con = self.db.con()
         bounds = G.load_bounds(con)
         if not bounds:
@@ -5351,7 +5351,7 @@ class LocalServer:
 
     def local_level_route(self, args) -> str:
         """동선 근거. 계산은 leveling_route.plan(정적 데이터만), 여기서는 인자·프로필·필터만 넘긴다."""
-        import leveling_route as LR
+        import wask.leveling_route as LR
         lvl = args.get("level") if args.get("level") is not None else self.server_level
         if isinstance(lvl, bool) or not isinstance(lvl, int) or not 1 <= lvl <= 100:
             raise ToolError("level(1~100 정수)이 필요합니다.")
@@ -6607,7 +6607,7 @@ class LocalServer:
     _wowf_io = None
 
     def wowf_io_lookup(self, args) -> str:
-        import wowf_io as WI
+        import wask.wowf_io as WI
         if self._wowf_io is None:
             self._wowf_io = WI.WowfIo(cache_dir=self.WOWF_IO_CACHE)
         try:

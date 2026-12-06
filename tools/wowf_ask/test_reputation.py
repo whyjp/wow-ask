@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import categories as C  # noqa: E402
 import local_mcp as LM  # noqa: E402
 import profiles as pf  # noqa: E402
-import rep_standing as rs  # noqa: E402
+import wask.rep_standing as rs  # noqa: E402
 import state_mcp as sm  # noqa: E402
 
 PID = "3fa9c2d1"

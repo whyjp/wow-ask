@@ -239,7 +239,7 @@ def b_fts(n: int) -> dict:
 
 
 def b_lexicon(tmp: Path, n: int) -> dict:
-    import grounding as gr
+    import wask.grounding as gr
     xs = []
     for _ in range(max(3, n)):
         t0 = time.perf_counter()
@@ -282,7 +282,7 @@ def b_lexicon(tmp: Path, n: int) -> dict:
 
 
 def synth_chunks(nchunks: int):
-    import wiki as W
+    import wask.wiki as W
     random.seed(11)
     syll = [chr(c) for c in range(0xAC00, 0xAC00 + 400, 7)]
     words = ["".join(random.choice(syll) for _ in range(random.randint(2, 4))) for _ in range(3000)] + \
@@ -300,7 +300,7 @@ def synth_chunks(nchunks: int):
 
 
 def b_wiki(tmp: Path, n: int) -> dict:
-    import wiki as W
+    import wask.wiki as W
     out = {"real_pages": len(W.iter_page_paths(C.WIKI))}
     store = W.WikiStore(C.WIKI)
     store.search("퀘스트")

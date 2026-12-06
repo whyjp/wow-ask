@@ -28,7 +28,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 
-import grounding as gr  # noqa: E402
+import wask.grounding as gr  # noqa: E402
 
 EVAL_DIR = HERE / "eval_grounding"
 QUESTIONS = EVAL_DIR / "questions.json"

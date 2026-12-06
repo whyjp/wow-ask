@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import autolink as A  # noqa: E402
 import claude_runner as cr  # noqa: E402
-import grounding as G  # noqa: E402
+import wask.grounding as G  # noqa: E402
 
 DASH = Path(__file__).resolve().parent / "dashboard"
 

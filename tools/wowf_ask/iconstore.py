@@ -97,7 +97,7 @@ def to_png(data: bytes, use_pillow: bool = True) -> bytes | None:
                 return png
         except ImportError:
             pass  # Pillow 없음 또는 Pillow 가 못 읽음 → 순수 파이썬 디코더
-    import iconstore_blp
+    import wask.iconstore_blp as iconstore_blp
     try:
         return iconstore_blp.blp_to_png(data)
     except Exception:

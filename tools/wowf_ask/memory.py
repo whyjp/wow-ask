@@ -435,7 +435,7 @@ def entities_from_result(res: dict, question: str = "", answer: str = "", lexico
                  "y": r.get("y"), "role": "answered"})
     if lexicon is not None:
         try:
-            import grounding
+            import wask.grounding as grounding
             for text, role in ((question, "asked"), (answer, "answered")):
                 for sent in grounding.split_sentences(text or ""):
                     for m in grounding.find_mentions(sent, lexicon):

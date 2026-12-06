@@ -2601,7 +2601,7 @@ def sc_reputation():
     # 내장 표 8개는 백엔드 단일 출처(rep_standing.STANDING_KO)와 같아야 한다
     lua_tbl = re.search(r"local REP_STANDING_KO = \{([^}]*)\}", open(os.path.join(ADDON, "State", "State.lua"), encoding="utf-8").read())
     names = re.findall(r'"([^"]+)"', lua_tbl.group(1)) if lua_tbl else []
-    import rep_standing as _rs
+    import wask.rep_standing as _rs
     check("rep_table: State.lua 내장 단계 표 == rep_standing.STANDING_KO(인게임 이름 단일 출처)", tuple(names) == _rs.STANDING_KO, str(names))
     # 시크릿: 값/이름을 못 읽는 진영은 건너뜀
     m = rep_mock("rep_secret", "modern", extra='MOCK.S["repname76"] = "secret"; MOCK.S["repvalue"] = "secret"; ')

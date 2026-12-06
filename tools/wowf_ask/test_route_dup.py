@@ -19,7 +19,7 @@ sys.path.insert(0, str(HERE.parent / "wowf_db"))
 import autolink as AL  # noqa: E402
 import claude_runner as CR  # noqa: E402
 import local_mcp as LM  # noqa: E402
-import routing_geo as G  # noqa: E402
+import wask.routing_geo as G  # noqa: E402
 import test_routing_geo as TG  # noqa: E402
 
 B103 = (0, 0.0, 2314.6, -6941.6, -3470.8)      # 지도 103: 지도 102 의 서쪽 이웃(먼 지역)

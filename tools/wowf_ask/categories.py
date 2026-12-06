@@ -13,10 +13,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-try:   # 같은 폴더의 모듈(서비스, 시험, 모듈 실행 모두에서 가져올 수 있게)
-    import stat_effects
-except ImportError:  # pragma: no cover
-    from . import stat_effects
+import wask.stat_effects as stat_effects
 
 CATEGORIES = ("quest", "growth", "gear", "location", "profession", "reputation", "situation")
 LABEL = {"quest": "퀘스트", "growth": "성장(기술, 특성, 레벨업)", "gear": "장비와 아이템", "location": "위치와 지역(사냥터, 던전, 길찾기)",

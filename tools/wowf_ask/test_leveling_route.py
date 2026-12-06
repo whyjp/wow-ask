@@ -12,7 +12,7 @@ from urllib.parse import quote
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "wowf_db"))
-import leveling_route as R  # noqa: E402
+import wask.leveling_route as R  # noqa: E402
 import local_mcp as M  # noqa: E402
 import travel as taxi  # noqa: E402
 
@@ -327,7 +327,7 @@ class McpTool(unittest.TestCase):
 
     def test_status_note_only_with_community(self):
         """community(QuestieDB 델타) 퀘스트가 섞일 때만 local_zone_quests 와 같은 status_note. 12KB 상한 유지."""
-        import leveling_route as LR
+        import wask.leveling_route as LR
         srv = M.LocalServer(_real_db(), faction="Alliance", race="Human", klass="WARRIOR")
         r = self.call(srv, {"zone": "엘윈 숲", "level": 5})
         text = r["content"][0]["text"]

@@ -16,7 +16,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "wowf_db"))
 
 import local_mcp as LM  # noqa: E402
-import routing_geo as G  # noqa: E402
+import wask.routing_geo as G  # noqa: E402
 import test_routing_geo as TG  # noqa: E402
 
 ARGS = {"from": {"npc": 1}, "to": {"npc": 2}, "modes": ["walk", "flight", "teleport"]}      # 걸어서 약 50초(347야드), 순간이동 10초

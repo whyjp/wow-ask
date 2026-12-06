@@ -13,7 +13,7 @@ sys.path.insert(0, str(HERE))
 
 import claude_runner as cr  # noqa: E402
 import local_mcp as LM  # noqa: E402
-import wowf_io as W  # noqa: E402
+import wask.wowf_io as W  # noqa: E402
 
 PAGE = """<html><body><nav>메뉴 PvP 통계 캐릭터</nav><main class="x"><h1 class="t">40레벨 <b>탈것</b></h1><div>광고</div>
 <table><thead><tr><th>종족</th><th>가격</th></tr></thead><tbody>

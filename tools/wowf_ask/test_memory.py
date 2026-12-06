@@ -503,7 +503,7 @@ class OnLinesTest(unittest.TestCase):
 
     def test_thread_not_in_grounding_evidence(self):
         got = {}
-        import grounding
+        import wask.grounding as grounding
         orig = grounding.grade
 
         def spy(lines, evidence, lex, ctx=None, question=None):

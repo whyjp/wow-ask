@@ -307,7 +307,7 @@ EPOCH_FILES = (
     "categories.py",            # 범주 하네스 문구와 범주 판정
     "wask/persona.py",               # 페르소나 블록 문구와 검수(통과한 값만 프롬프트에 들어간다)
     "prefetch.py",              # 사전 조회: 결과가 프롬프트에 들어간다
-    "grounding.py",             # 사전 조회 계획(prefetch.plan)이 쓰는 이름 사전·일치 규칙
+    "wask/grounding.py",             # 사전 조회 계획(prefetch.plan)이 쓰는 이름 사전·일치 규칙
     # 실행기와 결과 조립
     "executors/claude_cli.py",  # 인자 조립(모델·시스템 프롬프트·스키마·허용 도구)과 최종 결과 해석
     "harness_run.py",           # 결과 조립(줄 자르기, 거부된 답 채택)
@@ -318,9 +318,9 @@ EPOCH_FILES = (
     "progress.py",              # 확인된 사실의 참조(facts_from_tool_result → DeepProgress.factrefs): 줄 먼저 쓰기(_on_lines)가
                                 # 엔티티로 넣어 finalize_refs 뒤 refs 에 남고, deep 실패 시 그 답이 최종으로 캐시된다
     # 도구(MCP 서버와 그 계산 모듈): 도구 정의와 결과 문장이 답을 바꾼다
-    "local_mcp.py", "rep_standing.py", "stat_effects.py", "xp_estimate.py", "zone_xp.py", "routing_geo.py",
-    "leveling_route.py", "wowf_io.py", "profiles.py",
-    "wiki_mcp.py", "wiki.py",
+    "local_mcp.py", "wask/rep_standing.py", "wask/stat_effects.py", "wask/xp_estimate.py", "wask/zone_xp.py", "wask/routing_geo.py",
+    "wask/leveling_route.py", "wask/wowf_io.py", "profiles.py",
+    "wiki_mcp.py", "wask/wiki.py",
     "state_mcp.py",
     "game_mcp.py",              # 도구 정의가 요청에 붙는다(게임 값을 실제로 쓴 답은 캐시하지 않는다)
     "wowdb_proxy_mcp.py", "wowdb_tools.json",
@@ -370,7 +370,7 @@ EPOCH_EXCLUDED = {
     "report.py": "디버깅 리포트",
     "dashboard_server.py": "대시보드",
     "iconstore.py": "아이콘 저장소(대시보드)",
-    "iconstore_blp.py": "아이콘 변환(대시보드)",
+    "wask/iconstore_blp.py": "아이콘 변환(대시보드)",
     "persona_cases.py": "시험 자료",
     "eval_grounding.py": "평가 도구",
     "eval_place_knowledge.py": "평가 도구",
@@ -1832,7 +1832,7 @@ class AskService:
             return
         t0 = time.perf_counter()
         try:
-            import grounding
+            import wask.grounding as grounding
             ctx = {k: v for k, v in job.q.items() if k not in ("thread", "history")}   # 26.7: 이전 대화는 증거 아님
             g = grounding.grade(res.get("lines") or [], list(prog.evidence), self.lexicon, ctx=ctx,
                                 question=job.q.get("text"))
@@ -3458,7 +3458,7 @@ def make_rpc(repo: "Path | wask_paths.Paths") -> "rpc_bridge.RpcBridge":
 def load_lexicon(db_path: Path):
     """근거 검증 엔티티 사전(docs/16): 로컬 DB 에서 1회 적재. 실패하면 검증을 끈다."""
     try:
-        import grounding
+        import wask.grounding as grounding
         t0 = time.perf_counter()
         lex = grounding.Lexicon.from_sqlite(db_path)
         print(f"[ask] 근거 검증 사전 적재 {time.perf_counter() - t0:.2f}초")

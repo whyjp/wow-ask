@@ -256,7 +256,7 @@ class EpochMaterialTest(unittest.TestCase):
         mods = package_modules()
         self.assertIn("executors/claude_cli.py", local_imports("claude_runner.py", mods))
         self.assertIn("prefetch.py", local_imports("claude_runner.py", mods))          # 함수 안 import
-        self.assertIn("zone_xp.py", local_imports("local_mcp.py", mods))
+        self.assertIn("wask/zone_xp.py", local_imports("local_mcp.py", mods))
         self.assertIn("executors/base.py", local_imports("executors/claude_cli.py", mods))
 
     def test_each_listed_file_changes_the_epoch(self):

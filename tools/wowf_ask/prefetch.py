@@ -72,7 +72,7 @@ _LEX_LOCK = threading.Lock()
 
 def lexicon(db: Path):
     """grounding.Lexicon 을 DB 경로별로 1회 적재해 재사용한다(읽기 전용)."""
-    import grounding as gr
+    import wask.grounding as gr
     key = str(Path(db).resolve())
     with _LEX_LOCK:
         if key not in _LEX_CACHE:
@@ -95,7 +95,7 @@ def topic_vocab(db: Path | None, wiki_root: Path | None) -> dict:
             con.close()
     if wiki_root and Path(wiki_root).is_dir():
         try:
-            import wiki as W
+            import wask.wiki as W
             for p in W.load_pages(Path(wiki_root)):
                 for t in p.meta.get("tags") or []:
                     t = str(t).strip()
@@ -441,7 +441,7 @@ def categories_mount_signal(text: str) -> bool:
 
 def _stat_word_for_call(text: str):
     """능력치 1포인트·효과 질문이면 능력치 낱말(local_list 의 stat 인자), 아니면 None. '기능 1포인트' 오타는 지능으로 읽는다."""
-    import stat_effects
+    import wask.stat_effects as stat_effects
     if not stat_effects.stat_effect_signal(text):
         return None
     hit = stat_effects.find_stat(text)
@@ -450,7 +450,7 @@ def _stat_word_for_call(text: str):
 
 def _talent_text(text: str) -> str:
     """'지능 1포인트' 같은 능력치 포인트 표현을 뺀 글(특성 포인트 낱말 판정용)."""
-    import stat_effects
+    import wask.stat_effects as stat_effects
     return stat_effects.strip_stat_points(text)
 
 
@@ -510,7 +510,7 @@ class Prefetcher:
     # ---------------------------------------------------------------- 계획
     def plan(self, text: str, ctx: dict | None = None) -> tuple[str, list, list, list]:
         """(의도, 일치 [(kind, name)], 조회 [Call], 건너뜀 [name]). 모델 호출 없음. ctx 는 질문 컨텍스트(level 만 쓴다)."""
-        import grounding as gr
+        import wask.grounding as gr
         text = str(text or "")[:200]
         lv = (ctx or {}).get("level")
         self._level = lv if isinstance(lv, int) and not isinstance(lv, bool) and 1 <= lv <= 100 else None

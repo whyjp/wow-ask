@@ -746,7 +746,7 @@ class WowfIoIsRemote(unittest.TestCase):
 
     def test_sources_and_grounding_and_progress(self):
         import bench_sources as BS
-        import grounding as gr
+        import wask.grounding as gr
         import progress as PG
         for src_of in (BS.src_of, gr.src_of):
             self.assertEqual(src_of(self.NAME), "wowf.io")
