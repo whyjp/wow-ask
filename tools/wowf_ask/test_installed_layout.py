@@ -93,6 +93,9 @@ def hook(ev, args):
             note(ev, args[1])
         elif ev in ("shutil.copyfile", "shutil.copy2", "shutil.copymode", "shutil.move"):
             note(ev, args[1])
+        elif ev in ("subprocess.Popen", "os.system", "os.startfile", "os.posix_spawn", "os.spawn", "os.exec", "ctypes.dlopen"):
+            # 감사 훅은 같은 프로세스 안 Python 호출만 본다. 자식 프로세스나 네이티브 코드로 쓰면 우회되므로 띄우는 것 자체를 기록한다
+            os.write(fd, (ev + "\t" + repr(args[0])[:200] + "\n").encode("utf-8"))
     finally:
         busy.on = False
 
