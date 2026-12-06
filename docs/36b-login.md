@@ -168,7 +168,7 @@ oauth_pkce (UD 8절 그대로):
   1. 경로의 "시험한 최고 버전"을 넘는 CLI 에서 경고를 띄운다(5절).
   2. 질의가 인증 오류로 실패했는데 `auth status` 는 로그인됨이면 "CLI 기본 동작 변경 의심"으로 분류해 안내한다(8절의 실패 뒤 상태 재확인).
   3. 릴리스마다 CLI 변경 기록에서 bare 관련 항목을 확인하고, 구독 로그인을 유지하는 공식 플래그가 나오면 어댑터 argv 에 더한다.
-  4. `claude setup-token` 으로 받은 토큰을 환경 변수로 주는 방식은 쓰지 않는다. 우리가 토큰을 다루게 되어 기본 경로의 전제(토큰 비접촉)가 깨진다(36의 C15).
+  4. `claude setup-token` 으로 받은 토큰을 환경 변수로 주는 방식은 쓰지 않는다. 우리가 토큰을 다루게 되어 기본 경로의 전제(토큰 비접촉)가 깨진다(36의 C15, 2026-12-06 권고대로 확정).
 - 과금: 2026-06-15 공지 기준으로 `claude -p` 와 SDK 사용분은 구독 한도에서 차감된다. 그에 앞서 4월부터 6월 사이에 과금 방식에 관한 발표가 세 번 있었다(4/4 extra usage 전환, 5/13 크레딧안 발표, 6/15 그 안의 보류) `[인용 LG A2]`. 고지에는 "구독 한도에서 차감"만 적고 정책이 바뀔 수 있음을 덧붙인다.
 - 약관(필자 해석): 무수정 CLI 에 사용자가 본인 구독으로 로그인하는 형태는 막지 않는다는 문구가 있다. 남는 위험은 셋이다. (가) 게임 중 상시 대기하는 호출이 "ordinary, individual usage" 안인지 기준이 없다. (나) Consumer Terms §3.7 의 자동화 금지에서 예외가 API 키와 명시적 허용뿐이다. (다) 공개 배포하는 앱이 Claude Code 를 실행하면 "preinstalling or running Claude Code in your products" 문장의 대상이 될 수 있고 그 경우 Commercial Terms 동의가 조건이다. (다)는 확인하지 못했다 `[미검증]`. 공개 전에 Anthropic 에 문의할지는 36의 C25 다.
 - 표기: 평문으로 "Claude Code 를 실행합니다"는 쓸 수 있고 제품명과 로고는 쓸 수 없다 `[인용]`. 와스크의 이름·아이콘·설명에 Claude 상표를 넣지 않는다.
@@ -195,7 +195,7 @@ oauth_pkce (UD 8절 그대로):
 | 다. 자격 증명 파일 존재 확인 | `agy` 의 캐시 파일이 있는지 본다 | 벤더 자격 증명 저장소에 손대는 것이라 I1 과 어긋난다. 채택하지 않는다 |
 | 라. 미문서 명령 탐색 | 설치 뒤 `agy --help` 로 상태 하위 명령이 있는지 확인 | P5 의 선행 확인 항목 `[미검증]` |
 
-  권고는 **가 + 나**(주기적 확인 호출은 하지 않는다)이고, 라에서 공식 명령이 확인되면 그것으로 바꾼다(36의 C13).
+  **가 + 나**(주기적 확인 호출은 하지 않는다)로 확정됐고(36의 C13, 2026-12-06 권고대로), 라에서 공식 명령이 확인되면 그것으로 바꾼다.
 - 실행: `agy -p --output-format stream-json --json-schema <스키마> --print-timeout <초>`. stream-json 이벤트는 `init`, `step_update`, `result`, json 결과의 필드는 `conversation_id`, `status`, `response`, `error`, `duration_seconds`, `num_turns`, `structured_output`, `usage` 다 `[인용]`.
 - 권한: `-p` 의 기본 모드가 `auto`(작업 공간 쓰기 자동 승인)이고 읽기 전용 프리셋이 없다 `[인용]`. 빈 작업 폴더, `permissions.deny:["command(*)"]`, `--sandbox` 를 함께 쓴다. 승인할 수 없는 셸 요청은 soft-deny 뒤 종료 코드 0으로 끝나므로 `[인용]` 종료 코드만으로 성공을 판단하지 않는다.
 - 관문에서 확인할 것 `[미검증]`: 호출마다 MCP 서버를 주는 방법, 시스템 프롬프트를 바꾸는 방법, `step_update` 가 도구 호출 단위인지, 도구 결과 본문이 오는지, Windows 에서의 `--sandbox` 동작, 환경에서 읽는 API 키 변수 이름.
@@ -287,7 +287,7 @@ SIWC 문서는 다른 방식도 안내한다. 앱이 `codex app-server` 를 띄�
 
 ### 9.4 Gemini 직접 OAuth: 만들지 않는다
 
-Antigravity Terms §6 이 OAuth 토큰을 공식 런타임 밖 제3자 소프트웨어에서 직접 쓰는 것을 금지하고, Gemini CLI ToS(개정 2026-04-10)가 "(for example, using OpenClaw with Gemini CLI OAuth) is a violation of applicable terms and policies." 라고 적으며, 2026-02 부터 그렇게 쓴 유료 사용자의 대량 정지가 보고됐다 `[인용 LG C]`. Google 쪽에는 SIWC 같은 공식 직접 연동이 없다. Gemini 는 `gemini.agy` 만 둔다(36의 C20).
+Antigravity Terms §6 이 OAuth 토큰을 공식 런타임 밖 제3자 소프트웨어에서 직접 쓰는 것을 금지하고, Gemini CLI ToS(개정 2026-04-10)가 "(for example, using OpenClaw with Gemini CLI OAuth) is a violation of applicable terms and policies." 라고 적으며, 2026-02 부터 그렇게 쓴 유료 사용자의 대량 정지가 보고됐다 `[인용 LG C]`. Google 쪽에는 SIWC 같은 공식 직접 연동이 없다. Gemini 는 `gemini.agy` 만 둔다(36의 C20, 2026-12-06 권고대로 확정).
 
 ## 10. 자격 증명 vault, 갱신, 로그아웃, 마스킹
 
@@ -303,7 +303,7 @@ Windows 자격 증명 관리자의 한 항목은 `CredentialBlobSize` 가 최대
 | **V2 DPAPI 암호화 파일(권고)** | `CryptProtectData`(사용자 범위, `ctypes`)로 암호화한 한 파일을 `%LOCALAPPDATA%\wask\vault\<키 해시>.bin` 에 둔다. 임시 파일에 쓰고 `os.replace` | 크기 한도가 없다. 한 파일이라 원자적 교체와 CAS 가 단순하다. 새 의존이 없다. 자격 증명 관리자도 같은 사용자 범위 보호라 보안 수준이 같은 급이다 `[추정]` |
 | V3 키만 보관 | 자격 증명 관리자에는 32바이트 키만 두고 파일을 AES 로 암호화 | `cryptography` 의존이 생긴다. V2 보다 얻는 것이 없다 |
 
-- 권고 V2(36의 C17). UD 8절의 "Windows Credential Manager/DPAPI, 평문 fallback 금지"와 같은 방향이고 2,560바이트 한도 때문에 DPAPI 쪽을 고른 것이다. DPAPI 를 쓸 수 없으면 실험 경로를 켜지 않는다(평문으로 내려가지 않는다).
+- V2 로 확정(36의 C17, 2026-12-06 권고대로). DPAPI 는 Windows 전용이다. UD 8절의 "Windows Credential Manager/DPAPI, 평문 fallback 금지"와 같은 방향이고 2,560바이트 한도 때문에 DPAPI 쪽을 고른 것이다. DPAPI 를 쓸 수 없으면 실험 경로를 켜지 않는다(평문으로 내려가지 않는다).
 - 한계: 같은 Windows 사용자로 도는 다른 프로세스는 복호화할 수 있다. 벤더 CLI 의 자격 증명 파일이 평문인 것(docs/22 7절)보다 나쁘지 않지만 "안전한 금고"라고 표현하지 않는다.
 - 레코드: `{v, route, account, client_id, scope, access_token, refresh_token, expires_at, updated_at}`. `v` 는 쓸 때마다 1 늘어나는 버전이다. vault 키는 `route + issuer + client + account` 의 해시다(UD 8절). 설정 파일과 화면에는 불투명한 계정 핸들만 둔다.
 - macOS 는 후순위다. 같은 `Vault` 인터페이스 뒤에 Keychain 구현을 나중에 붙인다.
@@ -376,7 +376,7 @@ Route 마다 기본값이 다르므로(2절) 흐름도 둘이다.
 - 문안 버전이 바뀌면 다음 실행 전에 다시 동의·고지를 보인다. 동의를 철회하면 Route 를 끄고 vault 레코드를 지운다 `[설계 판단]`.
 - 끄는 방식(C32 ii)과 고지 문구 범위(C32 iii)는 열려 있다.
 
-쓰기 API(설정 저장, 터미널 열기, 실험 경로 켜기, 연결·해제)는 docs/22 5.2 의 W1~W7 을 적용한 뒤에만 연다(36의 C11).
+쓰기 API(설정 저장, 터미널 열기, 실험 경로 켜기, 연결·해제)는 docs/22 5.2 의 W1~W7 을 적용한 뒤에만 연다(36의 C11, 2026-12-06 권고대로 확정). W1~W7 은 로그인을 막지 않는다. 대시보드는 `GET /api/csrf` 의 토큰과 같은 출처 `Origin` 으로 쓰기 요청을 보내 통과하고, 거부되는 것은 외부 출처의 요청이다.
 
 ## 13. Claude 실험 경로: 설계와 근거
 

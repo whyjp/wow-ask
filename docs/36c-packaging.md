@@ -136,7 +136,7 @@ Source = "<저장소 주소>"
 - GUI 의존은 기본 의존성이다(docs/33 D8). import 에 실패하면 `--app` 창, 그다음 탭으로 내려간다(10절).
 - 실험 경로가 새 의존(`httpx` 등)을 요구하게 되면 그때 docs/33 7.1 의 기준으로 더한다. 지금은 없다.
 - 데이터는 같은 패키지의 데이터 폴더(4절)로 들어가고 별도 `pyproject.toml` 이 없다. 데이터 버전은 매니페스트에만 적는다.
-- 라이선스 표기(C31 확정: 단일 `GPL-3.0` 을 적지 않고 `LicenseRef` 식별자와 원천별 `licenses/`). 단일 wheel 은 GPL-3.0-only 인 코드와 원천이 섞인 데이터를 함께 담으므로 메타데이터 한 칸에 둘을 모두 나타내야 한다. 후보는 `GPL-3.0-only AND LicenseRef-wow-ask-data-mixed` 같은 결합 표현과 `license-files` 로 `LICENSE` 와 `licenses/` 를 모두 싣는 형태다 `[설계 판단]`. 결합 표현 자체가 데이터의 조건에 관한 표시가 되므로 구체 서식은 법률 검토 전까지 열어 둔다(36d 3.2). 빌드 백엔드와 PyPI 가 `LicenseRef-` 를 담은 표현을 받는지는 P3 에서 확인한다 `[미검증]`.
+- 라이선스 표기(C31 확정: 단일 `GPL-3.0` 을 적지 않고 `LicenseRef` 식별자와 원천별 `licenses/`). 단일 wheel 은 GPL-3.0-only 인 코드와 원천이 섞인 데이터를 함께 담으므로 메타데이터 한 칸에 둘을 모두 나타내야 한다. 후보는 `GPL-3.0-only AND LicenseRef-wask-mixed-data` 같은 결합 표현과 `license-files` 로 `LICENSE` 와 `licenses/` 를 모두 싣는 형태다 `[설계 판단]`. 결합 표현 자체가 데이터의 조건에 관한 표시가 되므로 구체 서식은 법률 검토 전까지 열어 둔다(36d 3.2). 빌드 백엔드와 PyPI 가 `LicenseRef-` 를 담은 표현을 받는지는 P3 에서 확인한다 `[미검증]`.
 
 ## 4. wheel 안의 데이터와 첫 실행 해제
 
