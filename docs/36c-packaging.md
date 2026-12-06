@@ -718,3 +718,78 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 | 게시 승인 주체 | 사용자. 게시 작업의 환경 보호에서 필수 검토자를 사용자로 둔다 |
 | 막힐 때 | 캡차, 추가 본인 확인, 약관 동의 화면에서는 Aside 가 멈추고 사용자에게 넘긴다. 우회하지 않는다 |
 | 확인하지 못한 것 | 이 PC 의 Aside 가 두 사이트의 2단계 인증 설정, 게시자 등록, GitHub 환경 보호 화면을 실제로 조작할 수 있는지 시험하지 않았다 `[미검증]`. 두 사이트가 자동화된 브라우저 조작을 어떻게 다루는지 확인하지 못했다 `[미검증]` |
+
+## 14. 애드온 이름 WowAsk 와 정식·dev 나란히 설치 `[설계 판단]`
+
+사용자 결정(2026-12-06): 애드온의 정식 이름은 **WowAsk** 다. 정식과 dev 를 구분해 같은 PC 에 나란히 설치하고 쓰고 로컬에서 시험할 수 있어야 한다. CurseForge 에는 정식 `WowAsk` 만 올리고, 배포는 GitHub Actions 로 한다(릴리스 절차는 [37-curseforge-release](37-curseforge-release.md)).
+
+| | 정식 | dev |
+|---|---|---|
+| 애드온 | `WowAsk` | `WowAsk-dev` |
+| 서비스 | `WowAskService` | `WowAskService-dev` |
+| 만드는 곳 | wheel 설치(`wask install` 이 패키지 안 애드온 폴더로 연결), CurseForge | 저장소 체크아웃에서 로컬 배포 스크립트(`tools/addon_deploy.py`) |
+
+아래 표는 애드온 쪽 결정이다. 서비스 쪽(서비스 이름, 시작 명령, 프레임 표지와 슬롯 이름을 변형별로 고르는 부분, 대시보드 포트)은 P3b 병합 뒤 별도 단계(14.5)에서 한다.
+
+### 14.1 원칙: 이름은 애드온 폴더 이름 한 곳에서 정한다
+
+소스는 `dev/WowAsk/` 하나다. 소스 안에는 변형별 사본이나 분기 파일이 없다. 모든 Lua 파일은 WoW 가 애드온마다 따로 주는 이름 공간(`local ADDON, A = ...`)을 쓰고, 첫 파일 `Core/Core.lua` 가 폴더 이름 `ADDON` 으로 변형을 정해 변형별 값(14.2)을 `A` 에 둔다. 이름 끝이 `-dev` 이면 dev, 아니면 정식이다. 그래서 dev 배포는 **TOC 하나만 새로 쓰고** 나머지 파일은 소스 그대로 쓴다.
+
+| 대안 | 택하지 않은 이유 |
+|---|---|
+| 소스를 둘 둔다(`dev/WowAsk`, `dev/WowAsk-dev`) | 같은 코드가 두 벌이 되어 고칠 때마다 맞춰야 한다 |
+| 배포 때 Lua 본문의 이름을 글자 치환한다 | 치환 규칙이 코드 모양에 묶여 깨지기 쉽고, 배포본과 소스의 바이트가 달라 빌드 리비전(`A.BUILD`)과 시험이 배포본을 대표하지 못한다 |
+
+### 14.2 이름 표
+
+| 항목 | 정식 `WowAsk` | dev `WowAsk-dev` | 정하는 곳 |
+|---|---|---|---|
+| 폴더·TOC 파일 | `WowAsk/WowAsk.toc` | `WowAsk-dev/WowAsk-dev.toc` | 정식은 저장소 파일, dev 는 배포 스크립트가 만든다 |
+| `## Title` / `## Title-koKR` | `Wow Ask` / `와스크` | `Wow Ask (dev)` / `와스크 (dev)` | TOC |
+| `## SavedVariables` | `WowAskDB` | `WowAskDevDB` | TOC, 코드는 `A.SV` 로 읽는다 |
+| 전역 Lua 표 | `WowAsk` | `WowAskDev` | `Core.lua` 가 `_G[A.GLOBAL] = A` 로 내보낸다(하이픈은 Lua 식별자에 쓸 수 없어 `-dev` 를 `Dev` 로 쓴다). 매크로·`/dump`·개발 도구가 이 이름으로 찾는다 |
+| 이름 붙은 프레임 | `WowAskEventFrame`, `WowAskLauncher` 등 | `WowAskDevEventFrame` 등 | `A.GLOBAL .. "<접미>"` |
+| 슬래시 명령 | `/wask`, `/wowask`, `/wfa`, `/와스크`(키 `WOWASK`) | `/waskdev`, `/wfd`(키 `WOWASKDEV`) | `Core.lua` 의 변형 표. 두 변형이 함께 켜져도 명령과 키가 겹치지 않는다 |
+| 아이콘·글꼴 경로 | `Interface\AddOns\WowAsk\Media\…`, `…\WowAsk\Fonts\…` | `Interface\AddOns\WowAsk-dev\Media\…` | `"Interface\\AddOns\\" .. ADDON .. …`. TOC 의 `## IconTexture` 는 배포 스크립트가 폴더 이름으로 쓴다 |
+| 로케일 | `Locale/En_*.lua` | 같은 파일 | 변형과 무관하다 |
+| 슬롯 애드온(256개) | `WowAskSlot001`~`256`, 전역 `WowAskSlotData` | `WowAskDevSlot001`~`256`, 전역 `WowAskDevSlotData` | 애드온은 `A.SLOT_PREFIX`, `A.SLOT_DATA` 로 읽는다. 슬롯 폴더는 `slots.py init`(정식 이름)과 `tools/addon_deploy.py --variant dev`(dev 이름)가 만든다 |
+| 로그 프레임 표지 | `WFA\|1\|` | `WFD\|1\|` | `A.MARKER`. 두 변형이 같은 `Logs\General.log` 에 쓰므로 표지로 갈라 읽는다 |
+| `## X-Curse-Project-ID` | 있다 | 없다(배포 스크립트가 지운다) | CurseForge 앱이 dev 폴더를 자기 프로젝트로 여기지 않게 한다 |
+| 빌드 리비전 `A.BUILD` | 소스 빌드 | 같은 값 | `Core/BuildInfo.lua` 는 소스의 `WowAsk.toc` 와 파일로 만든다. dev 는 같은 소스를 쓰므로 같은 빌드를 보인다 |
+
+애드온과 서비스 사이의 통로가 섞이지 않는 방법: 애드온 → 서비스는 `General.log` 의 프레임이고 표지(`WFA`/`WFD`)로 가른다. 서비스 → 애드온은 슬롯 애드온이고 폴더 이름과 전역 표가 변형마다 달라 서로의 슬롯을 읽지 않는다. 게임 호출 왕복 파일(`rpc_dir`)과 답 캐시 같은 쓰기 데이터는 서비스마다 쓰기 폴더가 다르다(정식은 사용자 데이터 폴더, dev 는 저장소 `data/ask/`, 5.2).
+
+### 14.3 개발 도구 애드온 이름: `WowAskDevTools`
+
+NPC 이름 수집용 개발 전용 애드온(배포하지 않음)은 `WowAskDevTools` 다(전역 `WowAskDevTools`, `## SavedVariables: WowAskDevToolsDB`, 소스 `dev/WowAskDevTools/`). dev 빌드 `WowAsk-dev` 와 이름이 겹치지 않게 하고, 하는 일(개발용 도구)을 이름에 드러낸다. `## OptionalDeps: WowAsk-dev, WowAsk` 로 둘 뒤에 로드되고 `WowAskDev` 가 있으면 그것에, 없으면 `WowAsk` 에 붙는다. 수집은 dev 서비스(`WASK_DEV=1`)에서만 켜진다(5.6).
+
+### 14.4 로컬 배포
+
+| 변형 | 방법 |
+|---|---|
+| dev | `python -X utf8 tools/addon_deploy.py --variant dev --addons <AddOns 폴더>`. `<AddOns>/WowAsk-dev/` 에 `WowAsk-dev.toc` 를 쓰고, 소스의 하위 폴더(`Core`, `UI` 등, `tests` 제외)를 junction 으로 연결한다(`--mode copy` 는 복사). 소스를 고치고 `/reload` 하면 바로 반영된다. 슬롯은 `--slots-root` 에 `WowAskDevSlot001`~`256` 을 만들고 같은 AddOns 에 연결한다 |
+| 정식 | wheel 설치 뒤 `wask install`(P3b·P4). 체크아웃에서 정식 이름으로 시험할 때는 `--variant prod`(폴더 `WowAsk`, 저장소의 `WowAsk.toc` 그대로) |
+
+- 같은 이름의 폴더가 다른 대상(다른 junction, 일반 폴더)으로 이미 있으면 덮어쓰지 않고 멈춘다. 두 변형은 폴더·TOC·전역·저장 변수·슬래시·슬롯 이름이 모두 달라 같은 AddOns 에 둘 다 있어도 서로 덮어쓰지 않는다(시험 `tools/test_addon_deploy.py`).
+- 게임 폴더에 쓰는 것은 사용자가 이 스크립트를 직접 실행했을 때뿐이다. 게임이 실행 중이면 멈춘다.
+- `tools/wowf_ask/install.ps1`·`uninstall.ps1` 은 체크아웃을 정식 이름 `WowAsk` 로 연결하는 현재의 개발 흐름이다. 14.5 의 서비스 단계에서 dev 서비스가 `WFD` 표지와 dev 슬롯을 쓰게 되면 체크아웃의 기본 배포는 `WowAsk-dev` 로 바뀐다.
+
+### 14.5 서비스 단계(P3b 병합 뒤)로 넘기는 것
+
+| 항목 | 내용 |
+|---|---|
+| 프레임 표지 | 서비스의 `MARKER`(`WFA\|1\|`)를 변형별로 고른다(정식 `WFA`, dev `WFD`) |
+| 슬롯 이름과 폴더 | 서비스가 슬롯을 쓸 때 변형별 접두(`WowAskSlot`/`WowAskDevSlot`)와 전역 표 이름을 쓴다. dev 슬롯 폴더 후보 `dev/WowAskDevSlots` |
+| 서비스 이름과 시작 명령 | `WowAskService`, `WowAskService-dev`. wheel 이름·명령(`wow-ask`/`wask`)과의 관계 |
+| 대시보드 포트 | 정식 8777, dev 후보 8778 `[설계 판단, 사용자 확정 필요]` |
+
+그 전까지 `WowAsk-dev` 는 설치와 공존은 되지만 서비스와 대화하지 않는다(서비스가 `WFD` 프레임을 읽지 않는다). 체크아웃의 개발 흐름은 정식 이름 `WowAsk` 로 이어진다.
+
+### 14.6 사용자 확정이 필요한 것
+
+| 항목 | 기본값 `[설계 판단]` |
+|---|---|
+| SavedVariables 이전 | 하지 않는다. WoW 는 저장 변수를 애드온 폴더 이름별 파일(`WTF\Account\<계정>\SavedVariables\<폴더>.lua`)로 두므로 폴더 이름이 바뀌면 이전 파일을 읽지 않는다. 0.0.1 사용자는 대화 기록과 설정이 새로 시작한다. 이전하려면 WTF 파일을 옮겨야 하는데 이 저장소는 WTF 에 쓰지 않는다 |
+| dev 슬래시 명령 | `/waskdev`, `/wfd` |
+| dev 대시보드 포트 | 8778 |
+| 화면 문구의 제품 이름 | "와스크"/"Wask" 는 그대로 둔다(정식 표기 WowAsk 와의 관계는 별도 확인) |

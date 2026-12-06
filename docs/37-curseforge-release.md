@@ -1,0 +1,75 @@
+# 37. CurseForge 릴리스 (애드온 `WowAsk`)
+
+## 문서 정보
+- 상위 문서: [36c-packaging](36c-packaging.md) 14절(정식·dev 이름). 작성 2026-12-06.
+- 표기: `[관찰]` 이 PC 에서 확인, `[미검증]` 추정·외부 확인 필요, `[설계 판단]`.
+- 범위: CurseForge 에 올리는 것은 정식 애드온 `WowAsk` 하나다. 서비스(PyPI `wow-ask`)와 dev 빌드 `WowAsk-dev`, 개발 도구 애드온 `WowAskDevTools`, 슬롯 애드온은 올리지 않는다.
+
+## 1. 프로젝트 사실
+
+| 항목 | 값 |
+|---|---|
+| Project ID | `1855158`(숫자, 비밀이 아니다). TOC 의 `## X-Curse-Project-ID` 와 같다 |
+| 상태 | 등록됨, 실험(Experimental) 프로젝트, 파일 없음, 모더레이션 전 `[관찰 2026-12-06, Aside 보고]` |
+| 실험 프로젝트의 제약 | 파일이 CurseForge 네트워크(앱 포함)로 동기화되지 않는다. 첫 파일을 올린 뒤 프로젝트 페이지의 "Submit for approval as non-experimental" 을 눌러야 한다 `[Aside 보고]` |
+| 게임 버전 | WoW Forever `1.60.1` = 게임 버전 id `17053`(apiVersion `16001`). TOC `## Interface: 16001` 과 맞는다 `[Aside 보고]` |
+| 프로젝트 이름·슬러그 | 등록 때의 이름은 `Wask (Wow Ask)`, 슬러그 `wask-wow-ask` 다. 이름을 `WowAsk` 로 바꾸는 일은 Aside·사용자가 한다(6절) |
+| 등록 문안 | [curseforge-listing](curseforge-listing.md)(영어) |
+
+## 2. 묶는 방식: 저장소 안 스크립트 `[설계 판단]`
+
+`tools/build_addon_zip.py` 가 `dev/WowAsk/` 에서 zip 을 만들고, `tools/test_addon_zip.py` 가 그 zip 을 검사한다. BigWigs packager(`.pkgmeta`)는 쓰지 않는다.
+
+| 비교 | 저장소 스크립트(채택) | BigWigs packager |
+|---|---|---|
+| 제외 규칙의 시험 | 같은 Python 시험이 로컬과 워크플로에서 돈다 | bash 스크립트라 Windows 로컬에서 같은 결과를 보기 어렵다 |
+| 애드온 위치 | `dev/WowAsk/` 를 그대로 읽는다 | 저장소 루트를 애드온으로 보고 `move-folders` 로 옮겨야 한다 |
+| 결과 | 같은 입력이면 같은 바이트(파일 순서·시각 고정) | 태그·커밋 정보로 치환과 변경 이력을 만든다 |
+| 업로드 | `tools/curseforge_upload.py`(표준 라이브러리, `--dry-run` 시험) | packager 가 직접 올린다 |
+| 서드파티 코드 | 없다 | 워크플로에 외부 액션 하나가 더 든다 |
+
+zip 내용:
+
+| 들어간다 | 빠진다 |
+|---|---|
+| `WowAsk/` 아래 TOC 와 TOC 가 적재하는 Lua, `Media/`, `Fonts/`(글꼴, `OFL.txt`, `NOTICE.txt`), 저장소의 GPL-3.0 전문을 복사한 `WowAsk/LICENSE.txt` | `tests/`, `README.md`, `__pycache__`, `*.py`, `*.pyc`, 슬롯 애드온, `WowAsk-dev`, `WowAskDevTools` |
+
+검사(`tools/test_addon_zip.py`): 최상위가 `WowAsk/` 하나, `WowAsk/WowAsk.toc` 있음, TOC 가 적재하는 파일 전부 있음, 제외 대상과 실행 파일(`.exe`, `.dll`, `.py`, `.bat`, `.ps1` 등) 없음, 크기 3,000,000 바이트 이하, `LICENSE.txt` 가 GPL-3.0 전문, `Fonts/OFL.txt`·`Fonts/NOTICE.txt` 있음, 개인정보 패턴(사용자 홈 경로, 이메일 주소)과 `tools/wowf_db/forbidden.py` 의 금지 값 0건, TOC 의 Project ID 가 숫자, Interface 가 알려진 게임 버전 id 로 대응됨.
+
+## 3. 워크플로 `.github/workflows/curseforge.yml`
+
+| 항목 | 내용 |
+|---|---|
+| 트리거 | `v*` 태그 푸시, 수동 실행(`workflow_dispatch`, 입력 `dry_run` 기본 `true`) |
+| 단계 | 체크아웃 → zip 빌드 → zip 검사와 업로드 스크립트 시험 → 태그와 TOC 버전 대조(태그 푸시일 때) → zip 을 실행 아티팩트로 보관 → dry_run 이 아니면 업로드 |
+| 권한 | `permissions: contents: read` 만 |
+| 비밀 | 저장소 시크릿 `CF_API_KEY` 하나. 업로드 단계의 환경 변수로만 받고 `::add-mask::` 로 가린다. 값을 출력하지 않는다 |
+| 서드파티 액션 | `actions/checkout`, `actions/setup-python`, `actions/upload-artifact` 를 커밋 SHA 로 고정한다(주석에 태그). `upload-artifact` 의 SHA 와 태그의 대응은 이 PC 에서 네트워크로 확인하지 않았다 `[미검증]`. 첫 실행 전에 확인한다 |
+| 업로드 | `POST https://wow.curseforge.com/api/projects/1855158/upload-file`, 헤더 `X-Api-Token`, `multipart/form-data` 의 `metadata`(JSON)와 `file`(zip) |
+| `metadata` | `changelog`(태그 메시지, 없으면 기본 문장), `changelogType` `markdown`, `displayName` `WowAsk <버전>`, `releaseType`(태그 이름에 `beta` 가 있으면 `beta`, 그 밖에는 `alpha`), `gameVersions` `[17053]` |
+| 게임 버전 확인 | TOC 의 `## Interface` 를 `tools/build_addon_zip.py` 의 대응표(`16001 → 17053`)로 바꾼다. 표에 없는 Interface 면 빌드가 실패한다. 게임이 패치되면 CurseForge 의 게임 버전 목록에서 새 id 를 찾아 표에 더한다 |
+
+공개 베타 동안 `releaseType` 은 `alpha` 와 `beta` 만 쓴다 `[설계 판단]`.
+
+## 4. 릴리스 절차
+
+1. TOC `## Version` 을 올린다(예 `0.0.2`). `python -X utf8 tools/gen_build_info.py` 로 `Core/BuildInfo.lua` 를 다시 만든다(빌드 해시가 TOC 를 포함한다).
+2. 로컬 확인: `python -X utf8 tools/build_addon_zip.py` 와 `python -X utf8 -m unittest tools.test_addon_zip tools.test_curseforge_upload`.
+3. main 에 병합한 뒤 수동 실행(`dry_run` 그대로 `true`)으로 아티팩트의 zip 을 받아 내용을 본다.
+4. 주석 태그를 만든다. 태그 이름은 `v<TOC Version>` 이고 단계 꼬리 `-alpha`, `-alpha.N`, `-beta`, `-beta.N` 을 붙일 수 있다(예 `v0.0.2-beta`). 태그 메시지가 변경 이력(changelog)이 된다. 태그의 버전 부분과 TOC `## Version` 이 다르면 워크플로가 업로드 전에 실패한다.
+5. 태그를 푸시하면 워크플로가 올린다. 태그 푸시는 사용자가 한다.
+6. 첫 업로드 뒤: Aside 에 "Submit for approval as non-experimental" 을 요청한다. 모더레이터 검토가 끝나기 전에는 다른 사람에게 보이지 않는다. 결과는 Aside 에 확인을 요청한다.
+
+## 5. 시크릿 등록과 토큰
+
+- 사용자가 등록한다: 로컬의 토큰 파일을 표준 입력으로 넘겨 `gh secret set CF_API_KEY < <토큰 파일>`(값을 명령줄 인자나 화면에 쓰지 않는다). 에이전트는 등록하지 않는다.
+- 토큰 재발급(노출 의심 때 즉시): Aside 에 요청해 CurseForge 의 API 토큰 화면에서 새 토큰을 만들고 이전 토큰을 지운다. 새 값으로 시크릿을 다시 등록한다.
+
+## 6. 롤백과 사용자·Aside 의 몫
+
+| 일 | 하는 사람 |
+|---|---|
+| 잘못 올린 파일 | 고친 다음 버전을 먼저 올린다. 파일 삭제나 보관(archive)은 Aside 또는 사용자가 CurseForge 화면에서 한다 |
+| 프로젝트 이름을 `WowAsk` 로, 슬러그를 `wowask` 로 바꾸기 | Aside·사용자(슬러그 변경이 가능한지와 옛 주소의 전달은 `[미검증]`) |
+| 등록 문안 반영 | [curseforge-listing](curseforge-listing.md) 의 영어 문안을 Aside 가 프로젝트 설명에 넣는다 |
+| 시크릿 등록, 태그 푸시 | 사용자 |
