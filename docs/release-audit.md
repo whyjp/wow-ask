@@ -50,7 +50,7 @@
 
 | 위치 | 기본값 | 바꾸는 방법 | 제안 |
 |---|---|---|---|
-| `tools/wowf_ask/service.py` `DEFAULT_GAME_ROOT` | `C:\World of Warcraft\_forever_` | `--game-root` | 그대로 둬도 됨. 선택: 환경 변수(`WOWF_GAME_ROOT`)도 읽기 |
+| `tools/wowf_ask/wask/service.py` `DEFAULT_GAME_ROOT` | `C:\World of Warcraft\_forever_` | `--game-root` | 그대로 둬도 됨. 선택: 환경 변수(`WOWF_GAME_ROOT`)도 읽기 |
 | `tools/wowf_ask/install.ps1`, `uninstall.ps1` | 같은 경로 | `-GameRoot` | 그대로 |
 | `tools/scan_addons.py` | 같은 경로 | 환경 변수 `WOWF_GAME_ROOT` | 그대로 |
 | `tools/wowf_db/build.py` `DEFAULT_BUILD_INFO` | `C:\World of Warcraft\.build.info` | 인자 없음. 파일이 없으면 빌드 번호만 빈 값 | 선택: 같은 환경 변수에서 유도 |

@@ -1806,7 +1806,7 @@ build --npc-names-apply (또는 전체 build) → npcs.name_ko, names_ko, value_
 개발 애드온은 켜짐 여부(`WowfAskDevDB.npcNames`)와 속도(`WowfAskDevDB.npcRate`)만 저장합니다.
 
 ### 43.5 대상 id
-`tools/wowf_ask/npc_names.py` 의 `default_npc_ids`(로컬 DB 읽기 전용):
+`tools/wowf_ask/wask/npc_names.py` 의 `default_npc_ids`(로컬 DB 읽기 전용):
 - `npcs.name_ko` 가 NULL 이거나 빈 문자열인 id.
 - 사이드카에 이미 이름이 있는 id 와 실패한 id 는 뺍니다.
 - 순서는 퀘스트 시작·완료 NPC, 좌표가 있는 NPC, 나머지이고 안에서는 id 순입니다.

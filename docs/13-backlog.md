@@ -202,7 +202,7 @@
 - 방법: 애드온 API(숨은 스캔 툴팁 `unit:Creature-0-0-0-0-<id>-0` 의 첫 줄)로 읽는다. 로컬 개발자 전용 디버그 모드이며 배포하지 않고 사용자에게 설명하지 않는다(사용자 결정 2026-12-05, `docs/14` 43.0). 클라이언트 캐시(`creaturecache.wdb`) 파싱은 개발 과정의 학습 도구이고 배포 후에는 쓰지 않는다(사용자 결정, `docs/14` 41절).
 - 상태: 구현됨, 게임 안 확인 대기(`feat/npc-names-addon`). 설계·조사·확인 절차는 `docs/14` 43절, 프로토콜은 `docs/11` 43절(v13.18).
   - 개발 전용 애드온 `dev/WowfAskDev`(배포 애드온 `dev/WowfAsk` 는 바꾸지 않음, 설치 스크립트가 연결하지 않음): `/wask npc start` → `/wask npc yes` 로 켜면 수집 확인(CP)에 `nn=1` 을 싣고, 서비스가 준 id 묶음(500개 이하)을 툴팁으로 읽어 기존 `NAMES`(`nc`, `g<id>`)와 `QS` 로 보낸다. 전투·로딩·질문 중 정지, 틱당 조회 상한, 중단·재개, `/reload` 뒤 재개, 보내지 않는 확인 명령 `/wask npc probe`.
-  - 서비스(로컬 개발 스위치가 켜졌을 때만, `docs/14` 43.0): `tools/wowf_ask/npc_names.py` 가 대상(이름 빈 NPC, 퀘스트 NPC 먼저)을 묶음으로 주고, 받은 이름과 학습 `NAMES` 의 `g<id>` 를 사이드카 `data/db/collected/npc_names_ko.json`(`src` `addon-tooltip`)에 쌓는다. 수집 이름은 `names_ko.json` 에 넣지 않는다.
+  - 서비스(로컬 개발 스위치가 켜졌을 때만, `docs/14` 43.0): `tools/wowf_ask/wask/npc_names.py` 가 대상(이름 빈 NPC, 퀘스트 NPC 먼저)을 묶음으로 주고, 받은 이름과 학습 `NAMES` 의 `g<id>` 를 사이드카 `data/db/collected/npc_names_ko.json`(`src` `addon-tooltip`)에 쌓는다. 수집 이름은 `names_ko.json` 에 넣지 않는다.
   - DB: `build --npc-names-apply`(캐시를 읽지 않음)와 전체 build 가 사이드카를 적용한다. 채운 행은 `ko_source='addon-tooltip@<날짜>'`, l10n·wago 값은 덮어쓰지 않고 충돌(`disagree`)로 센다. 요약에 출처별 채움 건수(`filled_by_source`).
 - 게임 안 확인 대기 `[미검증]`: 캐시에 없는 NPC 를 툴팁이 서버에서 받아오는지(`probe` 1단계), 끊김 여부, 진행률, 중단·재개, 결과 건수. 절차는 `docs/14` 43.8.
 - 확인 뒤 할 일:

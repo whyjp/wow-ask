@@ -93,7 +93,7 @@ Lua 문자열 이스케이프는 백엔드가 `\ddd` 십진 이스케이프 + `\
   - 일일 비용 상한 옵션 `--daily-usd`(기본 없음). 상한 초과 시 `err="daily_budget"`.
   - 콘솔 로그는 한국어 한 줄 요약(질의 수신, 캐시 적중, 호출 시작, 완료, 오류).
   - `--no-claude`/`--fake`: 가짜 runner(지연·결과 주입)로 동작해 게임 없이 통합 테스트 가능.
-- `tools/wowf_ask/slots.py`: `init`(64개 슬롯 폴더·TOC·Data.lua 생성, 멱등), `reset`(Data.lua만 empty로), `write(slot, record)`, `write_window(start, count, record)`; 서비스가 import.
+- `tools/wowf_ask/wask/slots.py`: `init`(64개 슬롯 폴더·TOC·Data.lua 생성, 멱등), `reset`(Data.lua만 empty로), `write(slot, record)`, `write_window(start, count, record)`; 서비스가 import.
 - 테스트: `tools/wowf_ask/test_service.py`(unittest): 파서, 중복, 윈도우 쓰기(경계: start=60이면 60..64), 캐시 TTL, 가짜 runner로 Q → 슬롯 파일 내용 확인, HELLO 리셋, GIVEUP, 로그 재생성 처리, Lua 문자열 이스케이프를 lupa(있으면)로 load해 round-trip.
 
 ## 8. 통합 테스트(메인)
@@ -587,7 +587,7 @@ claude -p ──stdio MCP "wowgame"──▶ 파일 IPC ──▶ 서비스 ─�
 - `claude_runner`: `local_mcp` 인자(`state_mcp`, `game_mcp`와 같은 방식)와 프롬프트 지침 "이 PC의 로컬 DB(wowlocal)를 먼저 쓰고 없을 때만 wowdb를 쓴다. 기술(주문) 랭크는 wowdb". DB 파일이 없으면 붙이지 않는다. 이름 해석기(`Resolver`)도 로컬 DB를 먼저 보고 없을 때만 wowdb.
 - 지역 퀘스트(`local_zone_quests`): `key_quests` 는 퀘스트 분류 지역(`zone_id`) 기준이고, 다른 지역에서 받아 이 지역 NPC에게서 목표·완료·시작하는 퀘스트는 `also_here` 에 따로 있다(필드와 규칙 `docs/14` 39절).
 ### 19.4 애드온 사용
-- 애드온은 로컬 DB 를 직접 읽지 않는다. 서비스가 슬롯에 쓰기 직전 refs 의 빈칸을 로컬 DB 로 채운다(`tools/wowf_ask/service.py` `_addon_fields`, 필드는 13.2). 새 답, 캐시 적중, 확인된 사실 폴백, 누적 답, 진행 레코드의 사실 버튼이 모두 이 단계를 지난다.
+- 애드온은 로컬 DB 를 직접 읽지 않는다. 서비스가 슬롯에 쓰기 직전 refs 의 빈칸을 로컬 DB 로 채운다(`tools/wowf_ask/wask/service.py` `_addon_fields`, 필드는 13.2). 새 답, 캐시 적중, 확인된 사실 폴백, 누적 답, 진행 레코드의 사실 버튼이 모두 이 단계를 지난다.
 - 이름 순서(koKR): `ko` → 이름 사전(`WowfAskDB.names`) → 클라이언트 API → `lk` → `n`. 영어 로케일은 `lk` 를 쓰지 않는다. 애드온은 받은 `lk`·`ds` 를 세션 동안 id 별로 기억해 refs 밖의 같은 id(택일 줄 등)에도 쓴다.
 - NAMES 는 애드온에서 서비스로 가는 단방향 프레임이다(13.4). 애드온은 클라이언트 API 로 새로 확인한 이름만 보내고 `lk` 는 보내지 않는다.
 - 좌표, 시작 NPC 지도 이동, 택일 상태(상태 아이콘, 툴팁의 택일 줄, 클릭 대상)는 refs 의 `map/x/y`, `st`, `alt` 만 쓴다.
@@ -1873,7 +1873,7 @@ NPC 한국어 이름 수집은 로컬 개발자 전용 디버그 모드이며 �
 - 툴팁을 만들 수 없으면 `why=api`, 루틴 오류는 `A.ReportError` 뒤 `why=error` 로 그 묶음만 끝낸다. 게임 동작은 막지 않는다.
 - 새 전역은 `WowfAskNpcScanTip`, `WowfAskNpcScanTipTextLeft1` 뿐이다.
 
-### 43.4 서비스 (`tools/wowf_ask/npc_names.py`, `NpcNameCollector`, 개발 스위치가 켜졌을 때만)
+### 43.4 서비스 (`tools/wowf_ask/wask/npc_names.py`, `NpcNameCollector`, 개발 스위치가 켜졌을 때만)
 - 서비스 시작 때 `npc_names.attach` 가 개발 스위치를 보고 켜져 있을 때만 수집기를 만든다. 수집기도 스위치가 꺼져 있으면 모든 프레임을 무시한다.
 - `nn=1` CP 에만 답한다(없으면 제목 수집 관리자 차례). 대상은 첫 `nn=1` CP 때 로컬 DB(읽기 전용)에서 고른다(`docs/14` 43.5).
 - 묶음 500개(레코드 약 4KB, 슬롯 상한 24KB). 4,866개면 10묶음, 묶음마다 CP 슬롯 1~2칸이라 슬롯 20칸 안쪽이다(27.5절의 남은 64칸 예약은 그대로).

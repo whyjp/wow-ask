@@ -93,7 +93,7 @@
 | K2 잎 모듈 | 다른 우리 모듈을 import 하지 않는 모듈(상수, 파서, 유틸)부터 옮기고, 그 모듈을 쓰는 런타임·시험의 import 줄만 바꾼다. 의존 순서대로 몇 묶음으로 나눈다 | 기존 시험 전부(시험의 단언은 고치지 않고 import 줄과 경로 설정만 고친다), 해시 시험, argv 골든, 원시 루프 골든 동일 |
 | K3 MCP 서버 5개 | 자식 실행을 스크립트 경로에서 패키지 모듈 실행(`python -m wask.<모듈>` 형태)으로 바꾼다. 명령은 `Paths.mcp_command(이름)` 한 곳에서 만든다 | 위와 같다. 단 argv 골든의 `--mcp-config` 부분은 **의도한 변경**이라 골든을 고치고 차이를 커밋에 기록한다(경로는 이미 자리 표시로 비교한다 `[관찰 test_argv_golden.py]`). MCP 서버를 실제로 띄워 `tools/list` 응답이 같은지 본다(결과 3.3.4) |
 | K4 하네스·서비스·대시보드 | `claude_runner.py`(파사드), `executors/`, `service.py`, `dashboard_server.py` 와 나머지를 옮긴다(5묶음, 결과 3.3.5) | 위 안전망 전부, `--fake` 서비스와 대시보드 응답 |
-| K5 명령줄 도구와 표기 정리 | `slots`, `report`, `iconstore`, `npc_names` 를 옮기고 시작 파일 4개를 남긴다. 예외 목록을 없애고 옛 경로 표기를 고친다(결과 3.3.6). 시험 탐색 경로의 `sys.path` 줄은 개발 체크아웃이 `wask` 를 찾는 데 필요해서 둔다 | 전체 시험, 문서 시험, 설치 환경 방식의 모듈 이름 검사(우리 모듈이 우리 파일로 풀린다) |
+| K5 명령줄 도구와 표기 정리 | `slots`, `report`, `iconstore`, `npc_names` 는 `wask/` 에 있고 시작 파일 4개가 남는다. 예외 목록이 없고 모듈 경로 표기는 `wask/` 아래로 적는다(결과 3.3.6). 시험 탐색 경로의 `sys.path` 줄은 개발 체크아웃이 `wask` 를 찾는 데 필요해서 둔다 | 전체 시험, 문서 시험, 설치 환경 방식의 모듈 이름 검사(우리 모듈이 우리 파일로 풀린다) |
 
 - 접두 캐시 해시: 해시 대상은 문자열 상수와 도구 정의 JSON 이라 파일 이동과 독립이다. 상수의 내용이 한 글자라도 바뀌면 해시 시험이 잡는다.
 - 답 캐시 epoch: 재료는 `service.EPOCH_FILES` 가 이름으로 가리키는 파일의 이름과 바이트다(`service.compute_cache_epoch`). 모듈을 옮기거나 import 줄을 바꾸면 이름이나 바이트가 달라져 epoch 가 바뀌고 캐시가 한 번 비워진다 `[관찰 20b1970]`. 옮긴 모듈은 `EPOCH_FILES` 나 `EPOCH_EXCLUDED` 의 이름도 함께 고쳐야 하고 `test_cache_route.py` 가 누락을 잡는다(36a 8절). 릴리스 메모(`docs/11` 45절)에 적는다.
@@ -149,7 +149,7 @@
 
 | 모듈 | 이유 | 갈 단계 |
 |---|---|---|
-| `slots`, `report`, `iconstore`, `npc_names` | 명령줄 진입(`__main__`)이 있고 README·랜딩(`site/`, `tools/site/install_steps.json`)이 `python -X utf8 tools\wowf_ask\slots.py init` 같은 명령으로 안내한다 | K5 가 옮겼고 시작 파일을 남겼다(3.3.6) |
+| `slots`, `report`, `iconstore`, `npc_names` | 명령줄 진입(`__main__`)이 있고 README·랜딩(`site/`, `tools/site/install_steps.json`)이 `python -X utf8 tools\wowf_ask\slots.py init` 같은 명령으로 안내한다 | `wask/` 에 있고 시작 파일이 남는다(3.3.6) |
 | `rpc_bridge`, `watchdog`, `harness_run`, `claude_runner`, `service`, `dashboard_server`, `memory`, `retention`, `wowdb`, `progress`, `prefetch`, `executors/` | 하네스·서비스·대시보드. 의존 그래프와 묶음은 3.3.5 | K4(옮김) |
 | `eval_grounding`, `eval_place_knowledge`, `eval_quest_location`, `gen_rpc_deny`, `persona_cases`, `bench/`, `eval_grounding/` | 평가·개발 도구와 시험 자료. 패키지 밖에 남는다 | 남는다(3.3.6) |
 
@@ -251,13 +251,13 @@ K4 가 이어받은 항목(처리는 3.3.5).
 | 파일 | 이유 | 갈 단계 |
 |---|---|---|
 | `service.py`(시작 파일) | 한 줄 진입. 아래 결정 | P3b 에서 시작 파일 5개 제거와 안내·시험·재시작 절차의 일괄 전환을 한다(P3b 수용 기준 (8), docs/36) |
-| `slots`, `report`, `iconstore`, `npc_names` | 3.3.3 의 이유(명령줄 진입 안내). 패키지 안 모듈이 최상위 이름으로 가져오는 것을 허용하는 예외 목록(`SCRIPT_MODULES_KEPT_FOR_K5`)에 있었고, 이 모듈들이 우리 다른 모듈을 최상위 이름으로 가져오지 않는 잎임을 시험이 확인했다 | K5 가 옮겼다(3.3.6) |
+| `slots`, `report`, `iconstore`, `npc_names` | 3.3.3 의 이유(명령줄 진입 안내). 패키지 안 모듈이 최상위 이름으로 가져오는 것을 허용하는 `wask/` 에 있고 시작 파일 4개가 남는다 | 3.3.6 |
 | `eval_grounding`, `eval_place_knowledge`, `eval_quest_location`, `gen_rpc_deny`, `persona_cases`, `bench/`, `eval_grounding/`, `dashboard/` | 평가·개발 도구, 시험 자료, 정적 파일 | 도구는 남는다(3.3.6), 정적 파일은 P3b |
 
 | 결정 `[설계 판단]` | 이유 |
 |---|---|
 | 서비스 시작 파일 `tools/wowf_ask/service.py` 를 한 줄 진입(`from wask.service import main`, `sys.exit(main())`)으로 남긴다. 호환 층 금지의 유일한 예외다 | 시작 명령 `python -X utf8 tools\wowf_ask\service.py …` 가 README 두 개, 랜딩(`tools/site/install_steps.json`, `site/`)과 그 시험(`tools/test_publish_pages.py` 의 단언), 설치 안내, 서비스가 찍는 재현 명령(`report.py`)에 있다. 이 표기를 바꾸는 단계는 3.3.6 이 비교한다. 시작 파일 없이는 개발 체크아웃에서 `python -m wask.service` 가 코드 폴더를 모듈 경로에 둬야 해서(`cd tools/wowf_ask` 또는 `PYTHONPATH`) 모든 안내와 실행 중 서비스의 시작 명령이 같이 바뀐다. 예외가 정당한 이유: ① 아무것도 다시 내보내지 않는 진입점이다. 옛 이름으로 패키지 모듈을 되살리는 호환 층(두 경로가 생기는 것)이 아니다. ② `import service` 하는 곳이 없고 시험이 이를 막는다. 서비스 모듈은 `wask.service` 하나라 `__main__` 로 두 번 가져와지지 않는다. ③ 모양(AST)과 `service.py --help` 가 `python -m wask.service --help` 와 같은 인자 목록을 내는지 `test_wask_package.LauncherTest` 가 고정한다. wheel 설치 환경에는 이 파일이 없다(콘솔 명령 `wask`, 3.3.2). |
-| 패키지 안 모듈은 K5 모듈 4개(`slots`, `report`, `iconstore`, `npc_names`)만 최상위 이름으로 가져와도 된다(K4 가 끝난 때의 예외) | 4개는 명령줄 진입 안내가 걸려 있어 K4 에서 옮기지 않았다. 안쪽이 바깥을 가져오는 방향은 예외 목록과 잎 확인 시험으로 한정했다. K5 가 4개를 옮기면서 예외와 두 시험을 없앴다(3.3.6) |
+| 패키지 안 모듈은 최상위 모듈(시작 파일 포함)을 가져오지 않는다 | `slots`, `report`, `iconstore`, `npc_names` 가 `wask/` 에 있어 예외 목록이 없다. 안쪽이 바깥을 가져오는 방향이 없음을 `test_wask_package` 가 고정한다(3.3.6) |
 | 답 캐시 epoch 의 재료 기준 폴더는 코드 폴더(`wask_paths.CODE_DIR`)이고 `EPOCH_SERVICE_NAMES` 원문은 `<코드 폴더>/wask/service.py` 에서 읽는다 | 재료 이름이 모두 `wask/<이름>` 이라 기준은 `wask` 의 부모이고, 서비스 모듈이 `wask/` 안에 있어 원문 경로가 `wask/service.py` 다. 재료의 이름과 바이트가 바뀌는 묶음에서 epoch 가 바뀌고, 함수 본문 해시는 파일 경로를 넣지 않아 경로와 무관하다 |
 | 실행기 경계 시험(`test_executor_boundary`)은 새 위치에서 같은 규칙을 쓴다 | `wask/executors/` 가 `wask.executors` 밖의 우리 모듈(`wask.<이름>`)과 패키지 밖 최상위 모듈을 가져오지 않고, 실행기만 가져와도 그것들이 로드되지 않는다. 옮기면서 `wask.executors.*` 는 허용하도록 가져온 이름을 이름 단위로 세분화했고, 상대 import 는 수준 1 이상을 모두 금지로 강화했다. 한계 `[관찰]`: 이 시험은 정적 AST 라 `importlib.import_module` 같은 동적 import 는 잡지 못한다(실행 시점의 `sys.modules` 검사가 일부를 보완한다) |
 | `McpServer.env` 지원은 `Capabilities` 필드로 알리지 않는다(보류) | 비교. 안 A: `Capabilities.mcp_env` 를 더한다. 하네스가 분기할 코드가 없고(36a 6절은 하네스가 실제로 분기하는 것만 둔다) 쓰는 곳이 없는 필드가 된다. 안 B(채택): 계약으로만 둔다. `McpServer.env` 는 stdio 서버가 받을 환경이고, 어댑터는 stdio 서버를 띄울 때 이를 줘야 한다(Claude 어댑터는 설정 JSON 의 `"env"`). 두 번째 어댑터(P5)가 `env` 를 전달하지 못하면 그때 필드와 하네스 분기를 함께 더한다. 동작 변화 0 이다(36a 6절 참고) |
@@ -279,14 +279,14 @@ K5 가 넘겨받은 항목의 처리는 3.3.6 이다.
 
 #### 3.3.6 K5 명령줄 도구와 표기 정리 `[관찰]` `[설계 판단]`
 
-**범위.** `slots`, `report`, `iconstore`, `npc_names` 를 `wask/` 로 옮기고, 예외 목록(`SCRIPT_MODULES_KEPT_FOR_K5`)을 없애고, 옛 경로 표기를 고친다. 이동은 순수하다. 모듈 내용이 바뀐 곳은 import 경로, `report`·`iconstore` 의 `HERE`/`sys.path` 블록 제거, `wask/service.py` 의 제외 목록 키뿐이다.
+**범위.** `slots`, `report`, `iconstore`, `npc_names` 는 `wask/` 에 있고, 패키지 안 모듈에는 최상위 모듈을 가져오는 예외가 없으며, 문서·랜딩·주석의 모듈 경로는 `wask/` 아래로 적는다. 이동은 순수하다. 모듈 내용이 바뀐 곳은 import 경로, `report`·`iconstore` 의 `HERE`/`sys.path` 블록 제거, `wask/service.py` 의 제외 목록 키뿐이다.
 
 | 묶음 | 내용 |
 |---|---|
 | K5-a | 4개 이동, 시작 파일 4개, 경계 시험 정리, `test_cache_route` 데이터 파일 감시 |
-| K5-b | 옛 경로 표기 일괄 정리, 랜딩 재생성, 애드온 주석과 `BuildInfo`, 이 절과 릴리스 메모 |
+| K5-b | 모듈 경로 표기 정리, 랜딩 재생성, 애드온 주석과 `BuildInfo`, 이 절과 릴리스 메모 |
 
-**시작 명령 표기 비교 `[설계 판단]`.** 사용자 안내의 시작 명령(`python -X utf8 tools\wowf_ask\service.py …`, `slots.py init`, `report.py <ID>`, `iconstore.py warm …`)을 어떻게 둘지 두 안을 비교했다.
+**시작 명령 표기 비교 `[설계 판단]`.** 사용자 안내의 시작 명령(`python -X utf8 tools\wowf_ask\service.py …`, `slots.py init`, `report.py <ID>`, `iconstore.py warm …`)을 어떻게 둘지에 대한 두 안이다.
 
 | 안 | 내용 | 평가 |
 |---|---|---|
@@ -298,14 +298,14 @@ B 로 바꾸려면 시작 명령을 쓰는 모든 안내·시험·재시작 절�
 | 결정 `[설계 판단]` | 이유 |
 |---|---|
 | `LAUNCHERS` 는 5개이고 각 파일은 `import sys`, `from wask.<이름> import main`, `sys.exit(main())` 뿐이다 | 5개 모두 `main(argv=None) -> int` 를 가진다. `test_wask_package.LauncherTest` 가 파일마다 AST 모양, `python <시작 파일> --help`(저장소 루트에서)와 `python -m wask.<이름> --help`(코드 폴더에서)의 인자 목록 동일성, 시험이 아닌 최상위 파일이 시작 파일 5개와 평가·개발 도구 5개뿐임을 고정한다 |
-| `SCRIPT_MODULES_KEPT_FOR_K5` 예외와 잎 확인·목록 고정 시험을 없앴다 | 패키지 안 모듈은 최상위 모듈(시작 파일 포함)을 가져오지 않는다는 규칙(`test_package_modules_do_not_import_script_modules`)이 예외 없이 선다. `test_no_module_in_the_package_imports_service` 는 `wask/` 안 어디서도(함수 안 포함) `service` 계열을 가져오지 못하게 막고, `test_nobody_imports_a_launcher_as_a_module` 이 시작 파일 이름 5개를 최상위로 가져오는 곳이 없음을 막는다 |
+| 패키지 안 모듈의 최상위 import 예외가 없다(`SCRIPT_MODULES_KEPT_FOR_K5` 목록과 그 잎 확인·목록 고정 시험이 없다) | 패키지 안 모듈은 최상위 모듈(시작 파일 포함)을 가져오지 않는다는 규칙(`test_package_modules_do_not_import_script_modules`)이 예외 없이 선다. `test_no_module_in_the_package_imports_service` 는 `wask/` 안 어디서도(함수 안 포함) `service` 계열을 가져오지 못하게 막고, `test_nobody_imports_a_launcher_as_a_module` 이 시작 파일 이름 5개를 최상위로 가져오는 곳이 없음을 막는다 |
 | 평가·개발 도구(`eval_*`, `gen_rpc_deny`, `persona_cases`, `bench/`, `eval_grounding/`)와 `dashboard/`(정적 파일과 `dev_mock`)는 패키지 밖에 둔다 | 배포물에 들어가지 않는 개발 자료다(3.2). 이들과 시험의 `sys.path` 삽입 줄(시험 파일 중 117개가 가진다)은 개발 체크아웃에서 `wask` 를 찾는 데 필요하고, 설치 환경 방식의 시험(`test_installed_layout`)이 패키지 폴더만으로 서비스와 MCP 자식이 뜨는 것을 따로 확인한다. 줄을 없애려면 시험 실행기(`python -m unittest` 의 기준 폴더)를 바꿔야 하는데 이득이 작아 두지 않는다 |
-| 접두가 있는 옛 경로 표기(`tools/wowf_ask/<모듈>.py`, `…/executors/`)를 일괄로 `tools/wowf_ask/wask/…` 로 고쳤다 | 고친 곳: `NOTICE.md`, docs 11·12·13·14·15·16·17·21·29·30·34·35·36·36d, `release-audit`, `project-overview.html`, `privacy.md` 의 근거 열, 랜딩 문구(`tools/site/i18n` 두 줄과 `build_site` 로 다시 만든 `site/`), `tools/wowf_db` 도구 주석 3곳, 애드온 Lua 주석 5곳과 애드온 README. 시작 파일 5개의 `.py` 표기는 그대로 맞다 |
+| 접두가 있는 모듈 경로 표기(`tools/wowf_ask/<모듈>.py`, `…/executors/`)는 모두 `tools/wowf_ask/wask/…` 로 적는다 | 대상: `NOTICE.md`, docs 11·12·13·14·15·16·17·21·29·30·34·35·36·36d, `release-audit`, `project-overview.html`, `privacy.md` 의 근거 열, 랜딩 문구(`tools/site/i18n` 두 줄과 `build_site` 로 만드는 `site/`), `tools/wowf_db` 도구 주석 3곳, 애드온 Lua 주석 5곳과 애드온 README. 시작 파일 5개의 `.py` 표기는 그대로 맞다 |
 | 접두 없는 모듈 이름(`claude_runner.py`, `executors/` 등)은 문서마다 읽는 규칙으로 처리한다 | `tools/wowf_ask/README.md` 와 36a 의 머리에 "목록의 이름은 `tools/wowf_ask/wask/` 아래로 읽는다"가 있다. 문서 수십 개의 수백 곳을 정규식으로 바꾸면 `wiki/`·`memory/` 같은 폴더 이름과 섞여 오탈 위험이 크고 진행 중인 위키·docs 브랜치와 겹친다 |
-| 애드온 Lua 주석의 경로 5곳을 고쳐 `BuildInfo.lua` 를 다시 만들었다(빌드 `93615a9` → `10add59`) | 동작 변경은 없다. 애드온 파일의 바이트가 바뀌므로 내용 해시가 달라지고 설정 정보 탭의 빌드 표시도 바뀐다 |
-| `test_cache_route` 가 `wask/` 아래 데이터 파일(`.md` 제외)도 재료 목록이나 제외 목록(이유)에 있는지 감시한다 | `wowdb_tools.json` 은 재료이고 `api_deny_ident.json` 은 게임 API 거부 이름 데이터라 제외 목록에 이유와 함께 올렸다. 게임 호출을 쓴 답은 캐시하지 않는다. 새 데이터 파일을 두면 어느 쪽인지 정해야 시험이 통과한다 |
+| 애드온 Lua 주석의 경로 5곳은 `wask/` 아래로 적고 `BuildInfo.lua` 는 그 바이트로 만든다(빌드 `10add59`) | 동작은 같다. 애드온 파일의 바이트가 내용 해시에 들어가므로 설정 정보 탭의 빌드 표시가 주석 경로 표기에 따라 달라진다 |
+| `test_cache_route` 가 `wask/` 아래 데이터 파일(`.md` 제외)도 재료 목록이나 제외 목록(이유)에 있는지 감시한다 | `wowdb_tools.json` 은 재료이고 `api_deny_ident.json` 은 게임 API 거부 이름 데이터라 제외 목록에 이유와 함께 있다. 게임 호출을 쓴 답은 캐시하지 않는다. 새 데이터 파일을 두면 어느 쪽인지 정해야 시험이 통과한다 |
 
-**결과.** 서비스 시험 2113(샤드 6개, `test_wask_package` 의 예외 목록 시험 2개를 없애고 시작 파일 모양·집합과 `test_cache_route` 의 데이터 파일 감시 등을 더한 수) 가운데 실패는 기준 실패 1건(`test_npc_absent…test_repository_json_strings_have_no_signal`)뿐이다. 애드온 mock 3226, dev 155, `wowf_db` 351, 문서 106, css 18, `--check` 6개는 통과한다. 앵커와 해시는 같다: `SYSTEM_PROMPT 62daab772287`, `TOOLS 29 296982fd 33037393`, `QH 994`, `ZQN 220`, `deep 10320`, `EPOCH_SERVICE_NAMES` 본문 해시 `2ecca5dae80e2413`, `CACHE_SCHEMA 2`. 답 캐시 epoch 는 DB·위키를 뺀 재료만으로 이동 전(main)과 같은 값(`056f4746b55f`)이라 답 캐시가 비워지지 않는다(docs/11 45절). 골든은 갱신하지 않았다. 애드온 `BuildInfo` 의 빌드 표시만 `93615a9` 에서 `10add59` 로 바뀐다.
+**결과.** 서비스 시험 2113(샤드 6개) 가운데 실패는 기준 실패 1건(`test_npc_absent…test_repository_json_strings_have_no_signal`)뿐이다. 애드온 mock 3226, dev 155, `wowf_db` 351, 문서 106, css 18, `--check` 6개는 통과한다. 앵커와 해시는 같다: `SYSTEM_PROMPT 62daab772287`, `TOOLS 29 296982fd 33037393`, `QH 994`, `ZQN 220`, `deep 10320`, `EPOCH_SERVICE_NAMES` 본문 해시 `2ecca5dae80e2413`, `CACHE_SCHEMA 2`. 답 캐시 epoch 는 DB·위키를 뺀 재료만으로 이동 전(main)과 같은 값(`056f4746b55f`)이라 답 캐시가 비워지지 않는다(docs/11 45절). 골든은 갱신하지 않았다. 애드온 `BuildInfo` 의 빌드 표시는 `10add59` 이고, 주석의 경로 표기가 달라 K4 가 끝난 때의 `93615a9` 와 다르다.
 
 K5 가 넘기는 것(P3b).
 
@@ -313,6 +313,7 @@ K5 가 넘기는 것(P3b).
 - `dashboard/` 정적 파일의 wheel 대응은 P3b 의 구성에서 정한다(`Paths.dashboard_dir`).
 - `LauncherTest` 의 모양 비교는 AST 라 문자열 상수(독스트링)를 무시한다. 시작 파일의 안내 문구는 시험이 고정하지 않는다.
 - 접두 없는 모듈 이름은 읽는 규칙으로 처리하므로 문서가 바뀔 때 접두를 붙이면 된다.
+- 애드온 파일의 바이트가 바뀌어 K5 에서 건드리지 않은 모듈 경로 표기(시작 파일 표기와 함께 일괄 정리): `dev/WowfAsk/README.md` 295행의 `tools/wowf_ask/service.py` `_addon_fields`, `dev/WowfAsk/tests/run_tests.py` 2884행 주석.
 
 ### 3.4 `pyproject.toml` 목표 형태 (스케치)
 
