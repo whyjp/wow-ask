@@ -226,7 +226,7 @@ P0·P1 의 선행 컨펌(C1·C23)은 2026-12-06 에 확정됐다(9.5). P1 은 �
 | 항목 | 내용 |
 |---|---|
 | 목표 | 36a 의 경계 1 을 만든다. 겉으로 달라지는 것이 없다(답 캐시 키는 P1b 다) |
-| 변경 범위 | `tools/wowf_ask/claude_runner.py`(파사드로 남김), `watchdog.py`(`on_event` 추가), 새 `executors/`(base, claude_cli), 새 하네스 모듈(상수, 실행부), `service.py`(중복 단일화), `bench/eval_run.py`·`eval_score.py` |
+| 변경 범위 | `tools/wowf_ask/wask/claude_runner.py`(파사드로 남김), `watchdog.py`(`on_event` 추가), 새 `executors/`(base, claude_cli), 새 하네스 모듈(상수, 실행부), `service.py`(중복 단일화), `bench/eval_run.py`·`eval_score.py` |
 | 수용 기준 | **주 기준**: (가) 기존 시험 파일을 고치지 않고 전부 통과, (나) argv 골든 동일(`--system-prompt` 전체와 범주 하네스 전체, `--mcp-config` JSON, `--json-schema` 문자열 포함), (다) 원시 루프 골든 동일, (라) 해시 시험 통과. **보조 기준**: `eval_grounding.py --rescore`(러너를 지나지 않는다. 채점·근거 검증 모듈의 회귀만 본다. 기준 실행 파일의 이름과 sha 를 9.5절에 적는다)와 `--fake` 슬롯 출력(`ask_fn` 을 통째로 바꾸므로 서비스 쪽 회귀만 본다). 단계별 기준은 36a 12절 |
 | 시험 | 추가: `test_prompt_hashes`(36a 9절의 대상 전부), argv 골든, 원시 루프 골든 5종, `test_executor_claude`(픽스처 → 정규 이벤트 → 파생 이벤트). 변이: 파서에 고의 결함 3~5건을 넣어 골든이 잡는지 확인하고 기록 |
 | 롤백 | 단계(S0~S6)마다 커밋 묶음을 되돌린다. 호출부는 파사드라 바뀌지 않는다 |

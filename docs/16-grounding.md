@@ -4,7 +4,7 @@
 
 | 산출물 | 경로 |
 |---|---|
-| 검증기 | `tools/wowf_ask/grounding.py` (표준 라이브러리만, 서비스 미연결) |
+| 검증기 | `tools/wowf_ask/wask/grounding.py` (표준 라이브러리만, 서비스 미연결) |
 | 단위 테스트 | `tools/wowf_ask/test_grounding.py` |
 | 평가 세트 | `tools/wowf_ask/eval_grounding/questions.json`(74문항), 생성기 `eval_grounding/make_truth.py` |
 | 채점·실행 | `tools/wowf_ask/eval_grounding.py` (`--run`, `--rescore`, `--sample-flags`) |

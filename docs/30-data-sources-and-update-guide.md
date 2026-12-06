@@ -201,7 +201,7 @@
 
 ## 4. 표와 도구 응답의 연결
 
-도구 쪽 상세는 `docs/14` 해당 절과 `tools/wowf_ask/local_mcp.py`를 본다.
+도구 쪽 상세는 `docs/14` 해당 절과 `tools/wowf_ask/wask/local_mcp.py`를 본다.
 
 | 도구 | 주로 읽는 표 | 출처 |
 |---|---|---|

@@ -36,9 +36,9 @@ CSS 패키지는 MIT로 확정했고, 비제휴·비영리 문구를 패키지�
 | 대상 | 판단 |
 |---|---|
 | `docs/html/*.html`, `tools/wowf_ask/bench/eval_artifact_page/index.html`, `tools/wowf_ask/bench/eval_report_html.py`의 인라인 `<style>` | 와스크 토큰(`--gold`, `WantedWow`, 스크롤바)을 쓰지 않는 독립 보고서 페이지라 범위 밖입니다. |
-| `tools/wowf_ask/wowf_io.py`의 `<style>` | 외부 페이지를 파싱하는 코드이며 CSS가 아닙니다. |
+| `tools/wowf_ask/wask/wowf_io.py`의 `<style>` | 외부 페이지를 파싱하는 코드이며 CSS가 아닙니다. |
 | `site/guide.js`, `tools/site/langsel.js` | 스크립트이며 CSS를 담지 않습니다. |
-| `tools/wowf_ask/dashboard_server.py` | `/static/`을 `dashboard/` 한 폴더에서 서빙했습니다(이름 규칙, `assets/`·`assets/fonts/` 한 단계). |
+| `tools/wowf_ask/wask/dashboard_server.py` | `/static/`을 `dashboard/` 한 폴더에서 서빙했습니다(이름 규칙, `assets/`·`assets/fonts/` 한 단계). |
 | `tools/wowf_ask/dashboard/dev_mock.py` | 같은 규칙을 따로 구현합니다. |
 | `tools/build_site.py`, `tools/publish_pages.py` | 랜딩 HTML 생성과 공개 전 검사. CSS 사본은 다루지 않았습니다. |
 | `pyproject.toml` | `packages = []`이라 패키지 데이터가 없습니다. |
