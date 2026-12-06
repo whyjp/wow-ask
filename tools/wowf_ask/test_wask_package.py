@@ -140,6 +140,17 @@ class LauncherTest(unittest.TestCase):
         self.assertEqual(ast.dump(ast.Module(body=body, type_ignores=[])),
                          ast.dump(ast.parse(EXPECTED_LAUNCHER)))
 
+    def test_nobody_imports_the_launcher_as_a_module(self):
+        """시작 파일은 실행만 한다. 최상위 이름 `service` 를 가져오는 곳이 있으면 서비스 모듈이 둘로 갈린다(`wask.service` 만 쓴다)."""
+        bad = []
+        for f in sorted(list(HERE.rglob("*.py")) + list((REPO / "tools").glob("*.py")) + list((REPO / "dev").rglob("*.py"))):
+            if "__pycache__" in f.parts or f.name == "test_wask_package.py":
+                continue
+            for line, name, level in _imports(f):
+                if name == "service" and level == 0:
+                    bad.append((str(f.relative_to(REPO)), line))
+        self.assertEqual(bad, [])
+
     def test_launcher_and_module_run_start_the_same_main(self):
         """다른 작업 폴더에서 시작 파일로, 코드 폴더에서 `-m wask.service` 로 같은 인자 도움말이 나온다."""
         outs = []
