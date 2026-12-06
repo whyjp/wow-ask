@@ -12,9 +12,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import memory  # noqa: E402
-import retention  # noqa: E402
-import rpc_bridge  # noqa: E402
+import wask.memory as memory  # noqa: E402
+import wask.retention as retention  # noqa: E402
+import wask.rpc_bridge as rpc_bridge  # noqa: E402
 import service as sv  # noqa: E402
 from test_service import BASE_Q, SID, QC, Env, read_slot  # noqa: E402
 
@@ -376,8 +376,8 @@ class ServiceMemoryTest(unittest.TestCase):
         self.assertIn(SECRET_Q, (self.root / "threads" / f"{TID}.json").read_text(encoding="utf-8"))  # 로컬 L1 만
 
     def test_service_has_no_upload_code(self):
-        for name in ("memory.py", "retention.py"):
-            src = (Path(sv.__file__).parent / name).read_text(encoding="utf-8")
+        for mod in (memory, retention):
+            src = Path(mod.__file__).read_text(encoding="utf-8")
             for bad in ("urllib", "requests", "http.client", "socket"):
                 self.assertNotIn(bad, src)
 

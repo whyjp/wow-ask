@@ -17,7 +17,7 @@ import threading
 import time
 from pathlib import Path
 
-from memory import THREADS_MAX as THREAD_MAX   # 계약 24.2/26.4: 최근 사용한 스레드 수 상한(LRU). 값은 memory.py 한 곳
+from wask.memory import THREADS_MAX as THREAD_MAX   # 계약 24.2/26.4: 최근 사용한 스레드 수 상한(LRU). 값은 memory.py 한 곳
 
 THREAD_DAYS = 30
 THREAD_BYTES_MAX = 4 * 1024 * 1024

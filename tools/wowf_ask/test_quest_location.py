@@ -209,7 +209,7 @@ class GameHarvestTest(unittest.TestCase):
         self.assertNotIn("q:7", st)                                    # 0,0 은 위치 없음
         cr.harvest_state_pois(json.dumps({"category": "quests", "data": [{"questID": 1, "mapID": 1, "x": 5, "y": 5}]}), st)
         self.assertNotIn("q:1", st)                                    # 다른 카테고리는 무시
-        import progress as pg
+        import wask.progress as pg
         f = pg.facts_from_tool_result("mcp__wowfstate__player_state", body, {"quests": [{"id": QID, "title": "디딤돌"}]})
         self.assertEqual(f[0]["text"], "디딤돌 목표 위치: 지도 ID 1442 (43.7, 61.2) (자료: 저장된 게임 핀)")
         self.assertEqual(f[0]["ref"]["loc"], "game")

@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import service as sv  # noqa: E402
-import wowdb as wd  # noqa: E402
+import wask.wowdb as wd  # noqa: E402
 from test_service import BASE_Q, SID, QC, Env, LuaRuntime, lua_load, read_slot  # noqa: E402
 
 

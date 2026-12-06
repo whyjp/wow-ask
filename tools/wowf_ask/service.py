@@ -32,12 +32,12 @@ import wask.wask_paths as wask_paths  # noqa: E402  (경로 계층: 읽기 자�
 import wask.claude_runner as claude_runner  # noqa: E402  (완성본, 수정 금지)
 from slots import WINDOW, SlotStore, N_SLOTS  # noqa: E402
 import wask.circuit as circuit  # noqa: E402
-import rpc_bridge  # noqa: E402
+import wask.rpc_bridge as rpc_bridge  # noqa: E402
 import wask.autolink as autolink  # noqa: E402
 import wask.term_yeonque as term_yeonque  # noqa: E402  (용어 '연퀘' 결정적 후처리, docs/14 40절)
 import wask.attribution as attribution  # noqa: E402  (출처 하단 표시: 도구 결과에 Leatrix 값이 있을 때만)
-import memory  # noqa: E402  (계약 26 L1 스레드 메모리)
-import retention as retention_mod  # noqa: E402  (계약 26.4 보관 정리)
+import wask.memory as memory  # noqa: E402  (계약 26 L1 스레드 메모리)
+import wask.retention as retention_mod  # noqa: E402  (계약 26.4 보관 정리)
 import wask.collect as collect_mod  # noqa: E402  (계약 27 퀘스트 제목 수집)
 import npc_names as npcn_mod  # noqa: E402  (계약 43 NPC 한국어 이름 수집, 로컬 개발 스위치일 때만)
 import wask.qhistory as qhistory  # noqa: E402  (질의 ID: 영구 기록, 로그 링, ID 해석)
@@ -45,7 +45,7 @@ import wask.persona as persona_mod  # noqa: E402  (페르소나 검수·저장, 
 from wask.executors.claude_cli import ClaudeCliExecutor  # noqa: E402  (답 캐시 서명의 경로 id)
 
 try:  # 진행 단계·확인된 사실 (계약 22, Q 소유 progress.py). 없으면 같은 시그니처의 최소 스텁
-    from progress import StageTracker, facts_from_tool_result  # noqa: E402
+    from wask.progress import StageTracker, facts_from_tool_result  # noqa: E402
 except ImportError:  # pragma: no cover
     _STUB_MAP = (("mcp__wowlocal", "lookup", "로컬 DB 조회"), ("wowlocal", "lookup", "로컬 DB 조회"),
                  ("mcp__wowdb", "lookup", "wowdb에서 확인"), ("wowdb", "lookup", "wowdb에서 확인"),
@@ -315,7 +315,7 @@ EPOCH_FILES = (
     "wask/answer_clean.py",          # 답 정리
     "wask/entities.py",              # 참조 수집과 확정
     "wask/lines_clean.py",           # 줄 정리, 참조 중복 제거
-    "progress.py",              # 확인된 사실의 참조(facts_from_tool_result → DeepProgress.factrefs): 줄 먼저 쓰기(_on_lines)가
+    "wask/progress.py",         # 확인된 사실의 참조(facts_from_tool_result → DeepProgress.factrefs): 줄 먼저 쓰기(_on_lines)가
                                 # 엔티티로 넣어 finalize_refs 뒤 refs 에 남고, deep 실패 시 그 답이 최종으로 캐시된다
     # 도구(MCP 서버와 그 계산 모듈): 도구 정의와 결과 문장이 답을 바꾼다
     "wask/local_mcp.py", "wask/rep_standing.py", "wask/stat_effects.py", "wask/xp_estimate.py", "wask/zone_xp.py", "wask/routing_geo.py",
@@ -325,7 +325,7 @@ EPOCH_FILES = (
     "wask/game_mcp.py",              # 도구 정의가 요청에 붙는다(게임 값을 실제로 쓴 답은 캐시하지 않는다)
     "wask/wowdb_proxy_mcp.py", "wask/wowdb_tools.json",
     # 저장 전 결정적 후처리가 부르는 모듈(저장본에 그대로 남는다)
-    "wowdb.py",                 # 이름 토큰 해석(_finalize 의 resolver)
+    "wask/wowdb.py",            # 이름 토큰 해석(_finalize 의 resolver)
     "wask/localdb.py",               # 로컬 DB 조회: _apply_local(빈 칸 채움), _keep_quest_ids, _link_sources 의 입력
     "wask/autolink.py",              # 자동 링크(저장 때는 도구 결과에서 모은 이름을 쓴다. 꺼낼 때 다시 돌리는 것과 입력이 다르다)
     "wask/term_yeonque.py",          # 용어 '연퀘' 후처리
@@ -353,9 +353,9 @@ EPOCH_EXCLUDED = {
     "wask/executors/base.py": "요청·결과 형식 정의. 값은 claude_runner 가 채운다",
     "wask/watchdog.py": "멈춤 판정. 멈춘 답은 salvage 로 가고 캐시하지 않는다",
     "wask/thread_policy.py": "스레드 맥락 정책. 스레드·이력이 있는 질의는 캐시하지 않는다",
-    "memory.py": "스레드 메모리 저장소. 맥락 의존 질의는 캐시하지 않는다",
+    "wask/memory.py": "스레드 메모리 저장소. 맥락 의존 질의는 캐시하지 않는다",
     "wask/api_catalog.py": "게임 API 목록. 게임 호출을 쓴 답은 캐시하지 않는다",
-    "rpc_bridge.py": "게임 호출 통로. 게임 호출을 쓴 답은 캐시하지 않는다",
+    "wask/rpc_bridge.py": "게임 호출 통로. 게임 호출을 쓴 답은 캐시하지 않는다",
     "gen_rpc_deny.py": "게임 API 거부 목록 생성 도구(개발용)",
     "wask/circuit.py": "wowdb 차단 상태 판정(시간·실패 수)",
     "wask/__init__.py": "패키지 표시와 버전 문자열(다른 우리 모듈을 import 하지 않는다)",
@@ -364,7 +364,7 @@ EPOCH_EXCLUDED = {
     "wask/wask_paths.py": "경로 계산(Paths). 어느 파일을 읽고 쓰는지만 정하고 답의 내용을 만들지 않는다",
     "slots.py": "슬롯 파일 쓰기",
     "wask/qhistory.py": "질의 기록",
-    "retention.py": "보관 기간 정리",
+    "wask/retention.py": "보관 기간 정리",
     "wask/collect.py": "퀘스트 제목 수집",
     "npc_names.py": "NPC 이름 수집(개발 전용)",
     "report.py": "디버깅 리포트",
@@ -3664,7 +3664,7 @@ def _main(argv=None) -> int:
     print(f"[ask] LLM 위키: {'wowwiki MCP' if wiki_cfg else '없음'}")
     resolver = None
     if not a.no_wowdb or local is not None:
-        import wowdb
+        import wask.wowdb as wowdb
         offline = a.no_wowdb or (a.fake and not a.fake_wowdb)  # 원격 wowdb 를 쓰지 않는 모드: 로컬+캐시만
         resolver = wowdb.Resolver(client=wowdb.OfflineClient() if offline else None,
                                   cache=wowdb.EntityCache(paths.entities_cache), local=local)

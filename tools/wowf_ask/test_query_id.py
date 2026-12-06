@@ -259,7 +259,7 @@ class RestoredQuestionTest(unittest.TestCase):
     질문 필드가 없는 기록은 원문 없음으로 둔다(스레드 턴에서 보충하지 않는다)."""
 
     def setUp(self):
-        import memory
+        import wask.memory as memory
         self.e = Env()
         self.rec_path = self.e.tmp / "queries.jsonl"
         self.e.svc.store = sv.QueryStore(file=qhistory.RecordFile(self.rec_path))

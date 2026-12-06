@@ -114,7 +114,7 @@ class StubWowdb:
     """원격 wowdb 대신: 네트워크 없이 즉시 실패(원격 해석 구간은 문헌·이전 실측으로 따로 적는다)."""
 
     def call(self, tool, args):
-        import wowdb
+        import wask.wowdb as wowdb
         raise wowdb.WowdbError("bench: network disabled")
 
 
@@ -382,8 +382,8 @@ class Timed:
 
 def b_service_e2e(tmp: Path, qs: list[dict], n: int) -> dict:
     import wask.localdb as localdb
-    import memory
-    import wowdb
+    import wask.memory as memory
+    import wask.wowdb as wowdb
     (tmp / "game" / "Logs").mkdir(parents=True, exist_ok=True)
     glog = tmp / "game" / "Logs" / "General.log"
     glog.write_text("", encoding="utf-8")

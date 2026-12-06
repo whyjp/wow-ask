@@ -13,7 +13,7 @@ sys.path.insert(0, str(HERE))
 import wask.claude_runner as cr  # noqa: E402
 import wask.grounding as gr  # noqa: E402
 import wask.prefetch as pf  # noqa: E402
-import progress as pg  # noqa: E402
+import wask.progress as pg  # noqa: E402
 
 LEX = gr.Lexicon([
     gr.Entity("place", 442, "아우버다인", "Alliance", parent="어둠의 해안"),

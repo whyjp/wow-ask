@@ -142,7 +142,7 @@ REACHABLE_NOT_MATERIAL = {"wask/executors/__init__.py", "wask/executors/base.py"
 # 출발하지 않으므로 여기서 고정한다): progress(확인된 사실의 참조 → _on_lines 엔티티), localdb, wowdb, attribution
 CORE_MATERIAL = {"wask/claude_runner.py", "wask/prompts.py", "wask/categories.py", "wask/local_mcp.py", "wask/wiki_mcp.py",
                  "wask/executors/claude_cli.py", "wask/answer_clean.py", "wask/entities.py", "wask/term_yeonque.py", "wask/autolink.py",
-                 "progress.py", "wask/localdb.py", "wowdb.py", "wask/attribution.py"}
+                 "wask/progress.py", "wask/localdb.py", "wask/wowdb.py", "wask/attribution.py"}
 
 
 # EPOCH_SERVICE_NAMES 의 함수가 참조하지만 저장되는 답을 바꾸지 않는 service.py 이름과 이유
@@ -329,7 +329,7 @@ class EpochMaterialTest(unittest.TestCase):
                         missing.add(m)
         self.assertEqual(missing - set(SERVICE_REF_NOT_MATERIAL), set(), "목록 함수가 참조하는데 목록에 없는 이름")
         self.assertEqual(set(SERVICE_REF_NOT_MATERIAL) - missing, set(), "더 이상 참조하지 않는 예외는 지운다")
-        self.assertIn("progress.py", mods)            # facts_from_tool_result 처럼 from-import 한 이름도 잡는다
+        self.assertIn("wask/progress.py", mods)            # facts_from_tool_result 처럼 from-import 한 이름도 잡는다
         self.assertEqual(mods - set(sv.EPOCH_FILES), set(), "목록 함수가 쓰는 모듈이 재료 목록에 없다")
 
     def _service_copy_epoch(self, d: Path, edit=None) -> str:

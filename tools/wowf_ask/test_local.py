@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import wask.localdb as localdb  # noqa: E402
 import service as sv  # noqa: E402
-import wowdb as wd  # noqa: E402
+import wask.wowdb as wd  # noqa: E402
 from test_service import BASE_Q, SID, QC, Env  # noqa: E402
 from test_wowdb import FakeClient  # noqa: E402
 
