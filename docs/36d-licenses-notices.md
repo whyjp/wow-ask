@@ -1,7 +1,7 @@
 # 36d. 라이선스·권리·약관 이행과 사용자 고지 (36 부록)
 
 ## 문서 정보
-- 상위 문서: [36-public-beta-plan](36-public-beta-plan.md) 5절. 작성 2026-12-05. 상태: **일부 확정(25/31), 열린 항목은 36 의 7.3**. 이 문서는 고지 파일과 코드를 바꾸지 않는다.
+- 상위 문서: [36-public-beta-plan](36-public-beta-plan.md) 5절. 작성 2026-12-05. 상태: **일부 확정(29/31), 열린 항목은 36 의 7.3**. 이 문서는 고지 파일과 코드를 바꾸지 않는다.
 - 근거: `NOTICE.md`, `docs/release-audit.md`, `docs/14-local-db.md` 41.5절, 패키징 조사 보고서(이하 PK) E3, 구독 로그인 재조사 보고서(이하 LG). 보고서 위치는 36의 9절.
 - 표기: `[관찰]`, `[인용 PK]`, `[인용 LG]`, `[추정]`, `[미검증]`, `[설계 판단]`. 이 문서의 라이선스·약관 서술은 사실 정리와 필자 해석이며 **법률 자문이 아니다**.
 - 데이터 고지의 현재 위치: `NOTICE.md`, `licenses/`(`THIRD_PARTY.txt`, `ForeverDB-LICENSE-*.txt`, `Leatrix-NOTICE.txt`, `OpenMap-MIT.txt`, `WhatsTraining-MIT.txt` 등), `docs/release-audit.md` 11·14·15항, `tools/wowf_db/build.py` 의 고지 파일 목록. 모두 main 에 있다 `[관찰]`.
@@ -77,7 +77,7 @@ LGPL-3.0 4절(결합 저작물)의 요구 `[인용 PK E3]`: (a) 라이브러리�
 
 - 와스크 코드는 GPL-3.0 이다. 종류와 식별자는 3.3절(36의 C26)이다.
 - **데이터는 단일 GPL-3.0 으로 표기하지 않는다(36의 C31, 2026-12-06 권고대로 확정).** 한 SQLite 안에 조건이 다른 원천이 함께 있다: GPL 원천(QuestieDB, forever-db), MIT 원천(OpenMap, wowsims, What's Training), All Rights Reserved 인 Leatrix(허락 미확보), 고지문이 "개인 사용 목적"인 wago DB2, Blizzard UI 문서의 파생물, 게임 클라이언트에서 확인한 값. 그래서 데이터에는 `LicenseRef` 식별자(예: `LicenseRef-wask-mixed-data`)를 쓰고, 조건은 `licenses/` 의 원천별 사본과 `THIRD_PARTY.txt` 로 밝힌다.
-- **단일 wheel 의 표기 `[설계 판단]`.** 단일 패키지(C3)라 한 wheel 에 GPL-3.0-only 인 코드와 원천이 섞인 데이터가 함께 있다. 한 wheel 의 메타데이터에 코드와 데이터를 함께 나타내는 후보는 `GPL-3.0-only AND LicenseRef-wask-mixed-data` 같은 결합 표현에 `license-files` 로 `LICENSE` 와 `licenses/` 를 싣는 것이다(36c 3.4). 결합 표현은 그 자체로 데이터의 조건에 관한 표시가 되므로 구체 서식은 아래 열린 질문과 함께 법률 검토 전까지 열어 둔다.
+- **단일 wheel 의 표기(36의 Q14, 권고대로 확정).** 단일 패키지(C3)라 한 wheel 에 GPL-3.0-only 인 코드와 원천이 섞인 데이터가 함께 있다. 한 wheel 의 메타데이터에 코드와 데이터를 함께 나타내는 후보는 `GPL-3.0-only AND LicenseRef-wask-mixed-data` 같은 결합 표현에 `license-files` 로 `LICENSE` 와 `licenses/` 를 싣는 것이다(36c 3.4). 결합 표현은 그 자체로 데이터의 조건에 관한 표시가 되므로 구체 서식은 아래 열린 질문과 함께 법률 검토 전까지 열어 둔다. 사용자는 이 후보를 법률 검토에 붙이고 검토 전에는 게시하지 않는 것으로 확정했고, 검토의 주체·시점은 정해지지 않았다.
 - **열린 질문(법률 검토 필요, 이 문서는 법률 자문이 아니다).** GPL 원천의 행과 그 밖의 원천의 행을 한 DB 로 합친 것이 서로 독립인 저작물의 집합물인지, GPL 조건이 전체에 미치는 결합물인지는 판단하지 않는다. 집합물이라면 원천별 표기로 충분하고, 결합물이라면 All Rights Reserved 와 "개인 사용 목적" 원천을 같은 조건으로 낼 수 없다는 문제가 생긴다. 코드와 같은 wheel 에 담는 것이 이 판단에 영향을 주는지도 검토 대상이다. `docs/release-audit.md` 14항이 같은 혼재를 "해결 아님"으로 적는다. 검토 전까지 이 질문은 열어 두고, 검토 결과에 따라 원천을 DB 파일 단위로 나누는 방안까지 고려한다 `[설계 판단]`.
 - docs/33 R3 의 "데이터 팩을 GPL-3.0 조건(고지, 사본, 생성기 소스)으로 낸다"는 GPL 원천에 대한 의무의 이행으로 유지한다(고지, 사본, 생성기 소스 제공).
 - 소스 제공: `wow-ask` 의 wheel 과 함께 sdist 하나를 PyPI 에 올린다. sdist 에는 코드와 함께 데이터 생성기(`tools/wowf_db/`), 원천 잠금 파일(`SOURCES.lock.json`), 고지를 넣고(C22 의 권고 "데이터 sdist"를 단일 패키지에 맞춘 형태 `[설계 판단]`), `manifest.json` 에 만든 커밋을 적는다. 내려받은 원천 파일과 85MB 의 DB 는 sdist 에 넣지 않는다. 그래서 sdist 만으로 wheel 을 다시 빌드할 수 있는지(sdist 에 `local.sqlite.xz` 를 넣을지)는 열린 설계 판단이고 빌드 동작은 `[미검증]` 이다. 이것으로 GPL 의 "대응 소스" 요건이 충족되는지는 해석의 문제다 `[미검증]`.
