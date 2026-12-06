@@ -319,7 +319,8 @@ class TestFetch(unittest.TestCase):
         self.assertEqual(W.url_for("SpellName", "koKR"),
                          "https://wago.tools/db2/SpellName/csv?build=1.60.1.71139&locale=koKR")
         self.assertEqual(W.url_for("Item", "enUS"), "https://wago.tools/db2/Item/csv?build=1.60.1.71139")
-        self.assertEqual(W.USER_AGENT, "wowf-db/1.0 (personal use)")
+        self.assertEqual(W.USER_AGENT, "wowf-db/1.0 (open-source data build)")
+        self.assertNotIn("personal use", W.USER_AGENT)
         self.assertGreaterEqual(W.MIN_INTERVAL, 1.2)
 
     def test_once_per_table_locale_and_cache(self):
@@ -334,6 +335,23 @@ class TestFetch(unittest.TestCase):
         res2 = W.fetch_tables(res["lock"], self.dir, fetch=fake_wago(calls2), log=lambda *a: None)
         self.assertEqual(calls2, [])                               # 캐시 재사용
         self.assertEqual(res2["stats"]["cached"], n)
+
+    def test_lock_keeps_recorded_user_agent_when_nothing_is_requested(self):
+        """이미 보낸 요청의 UA 기록은 캐시만 읽는 재실행으로 바뀌지 않는다. 새로 받으면 지금 값, 섞이면 둘 다."""
+        old = "wowf-db/1.0 (personal use)"
+        res = W.fetch_tables({"build": W.WAGO_BUILD, "user_agent": old}, self.dir, fetch=fake_wago([]), log=lambda *a: None)
+        self.assertEqual(res["lock"]["user_agent"], f"{old}; {W.USER_AGENT}")      # 처음 받음: 이전 기록이 있던 잠금에서 새 값으로 받은 것
+        lock = dict(res["lock"], user_agent=old)                                   # 기록이 이미 있는 잠금, 캐시는 모두 있음
+        res2 = W.fetch_tables(lock, self.dir, fetch=fake_wago([]), log=lambda *a: None)
+        self.assertEqual(res2["stats"]["requested"], 0)
+        self.assertEqual(res2["lock"]["user_agent"], old)                          # 바뀌지 않는다
+        self.assertEqual(W.recorded_user_agent(None, 3, False), W.USER_AGENT)
+        self.assertEqual(W.recorded_user_agent(old, 3, True), W.USER_AGENT)        # update 는 전부 다시 받는다
+        self.assertEqual(W.recorded_user_agent(W.USER_AGENT, 3, False), W.USER_AGENT)
+        both = f"{old}; {W.USER_AGENT}"
+        self.assertEqual(W.recorded_user_agent(both, 3, False), both)               # 이미 둘 다 적혀 있으면 세 번째를 붙이지 않는다
+        self.assertEqual(W.recorded_user_agent(both, 0, False), both)
+        self.assertEqual(W.recorded_user_agent(both, 3, True), W.USER_AGENT)
 
     def test_sha_mismatch_fails(self):
         res = W.fetch_tables({"build": W.WAGO_BUILD}, self.dir, fetch=fake_wago([]), log=lambda *a: None)
@@ -525,9 +543,16 @@ class TestMergeAndNotices(unittest.TestCase):
         d = self.dir / "licenses"
         lic = (d / "Blizzard-WagoDB2.txt").read_text(encoding="utf-8")
         self.assertIn("Blizzard Entertainment 게임 데이터. wago.tools DB2 공개 내보내기(빌드 1.60.1.71139", lic)
-        self.assertIn("오픈소스 라이선스를 주장하지 않으며 권리는 각 권리자에게 있다. 개인 사용 목적.", lic)
+        self.assertIn("오픈소스 라이선스를 주장하지 않으며 권리는 각 권리자에게 있다.", lic)
+        self.assertIn("공개 DB2 CSV 내보내기에서 받아", lic)
+        self.assertIn("데이터 팩(datapack/local.sqlite.xz)에 포함해 배포한다", lic)
+        self.assertIn("재배포를 허락했는지는\n확인하지 못했다", lic)                       # 허락을 받았다고 쓰지 않는다
+        self.assertIn("권리자가 요청하면 해당 내용을 뺀 새 버전을 낸다", lic)
+        self.assertNotIn("개인 사용", lic)
         third = (d / "THIRD_PARTY.txt").read_text(encoding="utf-8")
         self.assertIn("wago.tools DB2 공개 CSV", third)
+        self.assertIn("재배포를 허락했는지는 확인하지 못했다(미검증)", third)
+        self.assertNotIn("개인 사용", third)
         self.assertIn("wago.tools DB2", (d / "CHANGES.txt").read_text(encoding="utf-8"))
 
     def test_questie_rebuild_reapplies_wago_offline(self):

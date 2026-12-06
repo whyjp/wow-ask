@@ -2,6 +2,7 @@
 
     python -X utf8 tools/wowf_db/build.py build [--update] [--only sqlite|notices]
     python -X utf8 tools/wowf_db/build.py check
+    python -X utf8 tools/wowf_db/build.py pack [--check] [--forbid 문자열]
     python -X utf8 tools/wowf_db/build.py stats
 
 - 데이터 원천은 QuestieDB(github.com/Questie/QuestieDB)의 고정 커밋(`SOURCES.lock.json`), wago.tools DB2, 그리고
@@ -12,7 +13,8 @@
 - `--update` 일 때만 HEAD sha 로 잠금 파일을 갱신한다. 그 외에는 잠긴 sha 의 파일만 받는다.
 - 다운로드는 `gh api` 를 순차로 부른다. 받은 파일은 신뢰할 수 없는 데이터다: Lua 로 실행하지 않고
   `api_catalog` 의 리터럴 파서(토큰화 + 값 파서)로 한 항목씩 읽는다.
-- 산출물: `data/db/local.sqlite`(백엔드, 데이터 팩)와 데이터 고지 `licenses/`(THIRD_PARTY.txt, CHANGES.txt 등, 저장소 루트). 표준 라이브러리만 쓴다.
+- 산출물: `data/db/local.sqlite`(백엔드, git 제외)와 데이터 고지 `licenses/`(THIRD_PARTY.txt, CHANGES.txt 등, 저장소 루트). 표준 라이브러리만 쓴다.
+- `pack` 은 기존 `local.sqlite` 를 xz 로 압축해 `datapack/local.sqlite.xz` + `manifest.json`(커밋·배포 대상)을 만든다(`packer.py`).
 """
 from __future__ import annotations
 
@@ -52,10 +54,12 @@ import validate as VD  # noqa: E402
 import roaming as RM  # noqa: E402
 import questxp as QX  # noqa: E402
 import client_wdb as CW  # noqa: E402
+import packer as PK  # noqa: E402
 
 LOCK_PATH = HERE / "SOURCES.lock.json"
 RAW_DIR = REPO_ROOT / "data" / "db" / "raw"
 DB_PATH = REPO_ROOT / "data" / "db" / "local.sqlite"
+DATAPACK_DIR = PK.DATAPACK_DIR                   # 압축 데이터 팩(local.sqlite.xz + manifest.json). 커밋·배포한다
 LICENSES_DIR = REPO_ROOT / "licenses"            # 데이터 고지와 라이선스 사본(빌드가 생성 고지를 다시 쓴다)
 DEFAULT_BUILD_INFO = Path(r"C:\World of Warcraft\.build.info")   # 읽기 전용
 
@@ -803,7 +807,7 @@ def license_files(raw: dict, questie_license: str, lock: dict, wago: dict) -> di
     files_tbl = "\n".join(f"  {f['path']}  blob {f['blob_sha'][:12]}  {f['size']:,} B" for f in q["files"])
     third = f"""와스크 제3자 데이터 고지 (THIRD_PARTY.txt)
 ========================================================
-로컬 DB data/db/local.sqlite(공개 데이터 팩에 들어가는 파일)는 아래 원천에서 생성되었다.
+로컬 DB data/db/local.sqlite 는 아래 원천에서 생성되었고, 압축한 사본(datapack/local.sqlite.xz)을 공개 데이터 팩으로 배포한다.
 
 [1] QuestieDB  https://github.com/{q['repo']}
     커밋: {q['sha']} ({q['commit_date']})
@@ -832,7 +836,8 @@ def license_files(raw: dict, questie_license: str, lock: dict, wago: dict) -> di
 
 원본에 가한 변환:
 1. 필드 선택: 퀘스트, NPC, 오브젝트, 아이템 원본 표의 필드를 로컬 DB 의 표와 열(quests, npcs, objects, items,
-   names_ko, locations, quest_objective_npcs, waypoints, roaming, sources; 와스크 저장소 docs/14-local-db.md 4절)로 옮겼다.
+   names_ko, locations, quest_objective_npcs, waypoints, roaming, sources, delta_overrides(보정 계층이 바꾼 값의 old/new 표);
+   와스크 저장소 docs/14-local-db.md 4절)로 옮겼다.
 2. 재구성: 엔티티를 SQLite 표(data/db/local.sqlite)의 행으로 다시 썼다.
 3. 한국어 이름 병합: l10n/Forever/lookup*/koKR.lua 와 lookupOverrides.lua(koKR) 의 이름을 같은 행에 합쳤다.
    한국어 이름이 없으면 비워 두었다(영어로 대체하지 않음).
@@ -991,6 +996,8 @@ def wago_section(w: dict) -> str:
             f"    사용 테이블: {', '.join(tables)}\n{rows}\n"
             "    게임의 이름·텍스트·데이터에 대한 권리는 Blizzard Entertainment 에 있다. wago.tools 의 웹 UI·코드는\n"
             "    쓰지 않았고 공개 CSV 의 사실 값만 변환했다. 이 데이터에 오픈소스 라이선스가 부여됐다고 주장하지 않는다.\n"
+            "    가공한 값은 데이터 팩(datapack/local.sqlite.xz)에 포함해 배포한다. wago.tools 나 Blizzard Entertainment 가\n"
+            "    재배포를 허락했는지는 확인하지 못했다(미검증). 권리자가 요청하면 해당 내용을 뺀 새 버전을 낸다.\n"
             "    클라이언트에 등록된 항목이라고 해서 현재 서버에서 개방되었거나 획득 가능하다는 뜻은 아니다.\n"
             "    고지 전문: Blizzard-WagoDB2.txt\n")
 
@@ -1012,7 +1019,9 @@ def wago_changes(w: dict) -> str:
 
 def blizzard_notice(w: dict) -> str:
     return (f"Blizzard Entertainment 게임 데이터. wago.tools DB2 공개 내보내기(빌드 {w['build']}, 취득일 {w['acquired']}).\n"
-            "오픈소스 라이선스를 주장하지 않으며 권리는 각 권리자에게 있다. 개인 사용 목적.\n\n"
+            "오픈소스 라이선스를 주장하지 않으며 권리는 각 권리자에게 있다. 이 데이터는 wago.tools 의 공개 DB2 CSV 내보내기에서 받아\n"
+            "가공해 데이터 팩(datapack/local.sqlite.xz)에 포함해 배포한다. wago.tools 나 Blizzard Entertainment 가 재배포를 허락했는지는\n"
+            "확인하지 못했다. 권리자가 요청하면 해당 내용을 뺀 새 버전을 낸다.\n\n"
             f"- 제품: {w['product']} (World of Warcraft Forever 클라이언트 DB2)\n"
             f"- 받은 방법: https://wago.tools/db2/<Table>/csv?build={w['build']}[&locale=koKR] (CSV 경로만, 순차, "
             f"UA '{w.get('user_agent', '')}')\n"
@@ -1499,7 +1508,8 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
 
 
 def cmd_check(raw_dir: Path = RAW_DIR, db_path: Path = DB_PATH, licenses_dir: Path = LICENSES_DIR,
-              lock_path: Path = LOCK_PATH) -> tuple[bool, list[str]]:
+              lock_path: Path = LOCK_PATH, pack_dir: Path | None = None) -> tuple[bool, list[str]]:
+    """pack_dir 를 주면 데이터 팩(datapack/)도 검사한다(CLI 는 DATAPACK_DIR 를 준다). 팩이 현재 DB·licenses/·잠금과 다르면 다른 불일치처럼 실패다."""
     lock = load_lock(lock_path)
     sha = lock["sources"][0]["sha"]
     msgs, ok = [], True
@@ -1601,6 +1611,10 @@ def cmd_check(raw_dir: Path = RAW_DIR, db_path: Path = DB_PATH, licenses_dir: Pa
             ok = False
         else:
             msgs.append(f"데이터 고지 일치 ({sha[:7]})")
+    if pack_dir is not None:
+        pok, pmsgs = PK.check_pack(pack_dir, licenses_dir, lock_path, db_path)
+        ok = ok and pok
+        msgs += pmsgs
     if Path(db_path).is_file():
         ook, omsgs, _ = check_overrides(raw_dir, db_path, lock_path)
         vok, vmsgs, _ = check_validation(raw_dir, db_path, lock_path)
@@ -1734,6 +1748,9 @@ def main(argv=None) -> int:
     b.add_argument("--questxp", action="store_true", help="QuestieDB 고정 sha 의 QuestXP 파일 둘로 quest_xp 표만 기존 SQLite 에 다시 만듦")
     b.add_argument("--openmap", action="store_true", help="OpenMap(MIT) 지역 레벨대·던전 입구만 받아 기존 SQLite 에 적용(--update: HEAD 로 재고정)")
     sub.add_parser("check")
+    pk = sub.add_parser("pack", help="data/db/local.sqlite 를 xz 로 압축해 datapack/local.sqlite.xz + manifest.json 을 만든다(DB 는 읽기만)")
+    pk.add_argument("--check", action="store_true", help="만들지 않고 팩이 manifest·licenses/·잠금 파일·현재 DB 와 맞는지만 검사")
+    pk.add_argument("--forbid", action="append", default=[], help="DB 에 있으면 안 되는 개인 문자열(캐릭터 이름 등, 반복 가능. 저장소에 쓰지 말고 명령줄로만)")
     sub.add_parser("validate", help="교차 검증(value_conflicts) 다시 계산해 규칙별 상태와 예시 출력(DB 를 쓰지 않음)")
     sub.add_parser("overrides", help="override 감사 표 요약, 정책 검사, 의심 목록(suspect_client_value) 상위 20")
     sub.add_parser("stats")
@@ -1755,13 +1772,20 @@ def main(argv=None) -> int:
             r = CW.verify(DB_PATH)
             print(json.dumps(r, ensure_ascii=False, indent=1))
             return 2 if "error" in r else 0
+        elif a.cmd == "pack":
+            if a.check:
+                pok, pmsgs = PK.check_pack(DATAPACK_DIR, LICENSES_DIR, LOCK_PATH, DB_PATH)
+                print("\n".join(pmsgs))
+                return 0 if pok else 1
+            man = PK.cmd_pack(DB_PATH, DATAPACK_DIR, LICENSES_DIR, LOCK_PATH, forbid=a.forbid)
+            print(json.dumps(man, ensure_ascii=False, indent=1))
         elif a.cmd == "check":
-            ok, msgs = cmd_check()
+            ok, msgs = cmd_check(pack_dir=DATAPACK_DIR)
             print("\n".join(msgs))
             return 0 if ok else 1
         else:
             print(json.dumps(cmd_stats(), ensure_ascii=False, indent=1))
-    except (BuildError, W.WagoError, CW.WdbError) as ex:
+    except (BuildError, W.WagoError, CW.WdbError, PK.PackError) as ex:
         print(f"오류: {ex}", file=sys.stderr)
         return 2
     except json.JSONDecodeError as ex:

@@ -1,5 +1,7 @@
 Blizzard Entertainment 게임 데이터. wago.tools DB2 공개 내보내기(빌드 1.60.1.71139, 취득일 2026-12-03).
-오픈소스 라이선스를 주장하지 않으며 권리는 각 권리자에게 있다. 개인 사용 목적.
+오픈소스 라이선스를 주장하지 않으며 권리는 각 권리자에게 있다. 이 데이터는 wago.tools 의 공개 DB2 CSV 내보내기에서 받아
+가공해 데이터 팩(datapack/local.sqlite.xz)에 포함해 배포한다. wago.tools 나 Blizzard Entertainment 가 재배포를 허락했는지는
+확인하지 못했다. 권리자가 요청하면 해당 내용을 뺀 새 버전을 낸다.
 
 - 제품: wowf (World of Warcraft Forever 클라이언트 DB2)
 - 받은 방법: https://wago.tools/db2/<Table>/csv?build=1.60.1.71139[&locale=koKR] (CSV 경로만, 순차, UA 'wowf-db/1.0 (personal use)')

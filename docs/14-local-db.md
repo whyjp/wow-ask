@@ -27,7 +27,8 @@ python -X utf8 tools/wowf_db/build.py build              # 잠긴 sha로 SQLite 
 python -X utf8 tools/wowf_db/build.py build --only sqlite
 python -X utf8 tools/wowf_db/build.py build --only notices  # 기존 SQLite 와 잠금으로 데이터 고지만
 python -X utf8 tools/wowf_db/build.py build --update     # QuestieDB HEAD로 잠금 갱신 후 빌드
-python -X utf8 tools/wowf_db/build.py check              # 잠금 sha = 원본 캐시 = SQLite meta = 데이터 고지(THIRD_PARTY.txt)의 커밋인지
+python -X utf8 tools/wowf_db/build.py check              # 잠금 sha = 원본 캐시 = SQLite meta = 데이터 고지(THIRD_PARTY.txt)의 커밋인지, 데이터 팩이 현재 DB 와 같은지(44절)
+python -X utf8 tools/wowf_db/build.py pack               # local.sqlite -> datapack/local.sqlite.xz + manifest.json (44절)
 python -X utf8 tools/wowf_db/build.py stats
 python -X utf8 -m unittest discover -s tools/wowf_db -p "test_*.py"
 ```
@@ -35,8 +36,8 @@ python -X utf8 -m unittest discover -s tools/wowf_db -p "test_*.py"
 - `build.py`는 경로를 CLI 로 받지 않고 저장소 루트의 `data/db`를 쓴다. 다른 폴더(작업 폴더)에서 새로 빌드한 DB 로 실제 DB 시험(`tools/wowf_ask`의 `RealDb` 시험과 조회 정답 세트)을 하려면 `WOWF_REAL_DB`와 `WOWF_EVAL_DB`를 **둘 다** 그 DB 파일로 지정한다(앞 변수는 각 `test_*.py`가, 뒤 변수는 `bench/eval_common.py`의 `default_db()`가 따로 읽는다).
 
 - 원본 캐시: `data/db/raw/<owner_repo>/<sha>/<path>` (gitignore).
-- 크기와 압축: `local.sqlite`는 압축하지 않은 일반 SQLite(약 85.5MB, 2026-12-05 [관찰])이고 빌드와 질의 모두 압축을 쓰지 않는다. 배포용 데이터 팩만 xz로 압축해 약 10.8MB로 줄이고 설치 때 한 번 푼다. 방식과 측정은 [33](33-distribution-and-fe-shell.md)의 R3.
-- 커밋 대상: 생성기, 테스트, `SOURCES.lock.json`, 데이터 고지 `licenses/*`(5절). 커밋하지 않는 것: `data/db/`. 고지의 날짜는 잠금의 취득일에서 오므로 같은 sha로 다시 빌드해도 git 변경이 생기지 않는다.
+- 크기와 압축: `local.sqlite`는 압축하지 않은 일반 SQLite(약 85.5MB, 2026-12-05 [관찰])이고 빌드와 질의 모두 압축을 쓰지 않는다. 배포용 데이터 팩만 xz로 압축해 약 10.9MB로 줄이고 설치 때 한 번 푼다. 생성과 검사는 44절, 방식과 측정은 [33](33-distribution-and-fe-shell.md)의 R3.
+- 커밋 대상: 생성기, 테스트, `SOURCES.lock.json`, 데이터 고지 `licenses/*`(5절), 압축 데이터 팩 `datapack/`(44절). 커밋하지 않는 것: `data/db/`(원본 `local.sqlite`와 원본 캐시). 고지의 날짜는 잠금의 취득일에서 오므로 같은 sha로 다시 빌드해도 git 변경이 생기지 않는다.
 - 게임 폴더에는 쓰지 않는다. `meta.build`에 넣는 클라이언트 빌드는 `C:\World of Warcraft\.build.info`를 읽기만 해서 얻는다.
 - `tools/wowf_ask/install.ps1` 은 `WowfAsk` 와 슬롯 256개만 AddOns 에 연결한다.
 
@@ -88,10 +89,10 @@ QuestieDB `LICENSE.md`(고정 sha) 원문 인용:
 
 ## 5. 데이터 고지 (`licenses/`)
 
-- 저장소 루트 `licenses/` 한 폴더에 데이터 고지와 제3자 라이선스 전문 사본을 둔다. 공개 데이터 팩(`local.sqlite`)과 함께 나가는 고지가 이 폴더다(`docs/33` R3).
+- 저장소 루트 `licenses/` 한 폴더에 데이터 고지와 제3자 라이선스 전문 사본을 둔다. 공개 데이터 팩(`datapack/local.sqlite.xz`)과 함께 나가는 고지가 이 폴더다(`docs/33` R3). 데이터 팩의 manifest 가 이 폴더 파일의 해시를 적는다(44절).
 - 생성 고지: `THIRD_PARTY.txt`(원천 목록, 커밋 sha, 쓰는 값, 라이선스 단서, 마지막 줄에 폴더의 파일 목록), `CHANGES.txt`(변경 고지), `PROVENANCE-summary.txt`, `Blizzard-WagoDB2.txt`. `build.py build`(또는 `build --only notices`)의 `license_files`가 잠금 파일과 원본 캐시로 다시 쓴다. 손으로 고치지 않는다. 문구를 바꾸려면 생성기를 고치고 다시 만든다. 시험 `TestCommittedThirdParty`(`tools/wowf_db/test_build.py`)는 커밋된 `THIRD_PARTY.txt`가 잠금의 원천을 모두 적는지, [4] 이후 원천 절이 생성기 문구(`other_sources_section`)와 같은지, 마지막 줄의 파일 목록이 폴더와 같은지, 전문 사본의 git blob sha 가 잠금의 상류 파일과 같은지 본다. `CHANGES.txt`와 THIRD_PARTY [1]~[3] 절은 대조하지 않는다.
 - 전문 사본: `GPL-3.0.md`, `QuestieDB-LICENSE.md`, `Questie-LICENSE.md`(원본 캐시에서 쓴다), `ForeverDB-LICENSE-*.txt`, `OpenMap-MIT.txt`, `WhatsTraining-MIT.txt`, `wowsims-forever-MIT.txt`(상류 파일 바이트 그대로, 이 폴더가 원본), `Leatrix-NOTICE.txt`(원본 `tools/wowf_db/vendor/leatrix/NOTICE.txt`).
-- `build.py check`는 `THIRD_PARTY.txt`의 QuestieDB 커밋이 잠금 sha 와 같은지 본다.
+- `build.py check`는 `THIRD_PARTY.txt`의 QuestieDB 커밋이 잠금 sha 와 같은지 보고, 데이터 팩 manifest 의 `licenses` 해시가 이 폴더와 같은지도 본다(44절).
 - 인게임 라이선스 탭은 이 폴더의 파일을 "전문 위치(저장소 경로, 게임 폴더에는 없음)"로 보인다(`tools/addon_licenses.json`, 계약 39절).
 
 ## 6. 좌표 변환과 한계
@@ -198,7 +199,7 @@ python -X utf8 tools/wowf_ask/local_mcp.py --db data/db/local.sqlite
   - 일반 `build`(QuestieDB 단계)는 SQLite를 새로 만든 뒤, wago 캐시가 잠금대로 있으면 **네트워크 없이** wago 표를 다시 적용한다.
 - 요청 규칙:
   - `https://wago.tools/db2/<Table>/csv?build=1.60.1.71139[&locale=koKR]`만 요청한다(HTML `/db2` 금지). enUS는 locale 파라미터 없이 요청한다(사이트 기본값).
-  - 테이블·로케일당 1회, 순차, 요청 간격 1.25초 이상, UA는 `wowf-db/1.0 (personal use)`다.
+  - 테이블·로케일당 1회, 순차, 요청 간격 1.25초 이상, UA는 `wowf-db/1.0 (open-source data build)`다. 잠금(`SOURCES.lock.json`)의 `user_agent` 는 그 파일들을 받을 때 실제로 보낸 값이며, 캐시만 읽는 재실행은 이 값을 바꾸지 않는다(`wago.recorded_user_agent`).
   - 응답이 `text/csv`가 아니면 실패한다(예: `{"errors":"Table not found."}`).
 - 캐시: `data/db/raw/wago/1.60.1.71139/<Table>.<locale>.csv`(gitignore).
 - 잠금: `SOURCES.lock.json`의 `wago.files`에 테이블, 로케일, URL, SHA-256, 크기, 줄 수를 적는다. 캐시나 다시 받은 파일의 SHA-256이 잠금과 다르면 실패한다.
@@ -422,7 +423,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 ### 13.3 표
 | 표 | 열 |
 |---|---|
-| `chains` | `id, name_ko, name_en, summary, sources_json`(진영별 frontmatter sources), `updated, pages_json` |
+| `chains` | `id, name_ko, name_en, summary, sources_json`(진영별 frontmatter sources 에서 `url, title, date, accessed` 만, `curated.SOURCE_KEYS`), `updated, pages_json` |
 | `chain_steps` | `chain_id, faction, ordinal, quest_id, name_ko, name_en, giver_kind, giver_id, giver_name, zone, map_id, x, y, objective, requires, rewards, notes, status, source_idx, branches_json, segment, repeatable, alt_locations_json, page` |
 
 - `location`은 그 단계의 목표(완료) 지점이다. 시작 지점은 `giver_name`에, 다른 지도의 보조 지점(예: 오르기 시작점)은 `alt_locations_json`에 지도별로 둔다.
@@ -1906,3 +1907,76 @@ QuestieDB l10n 과 wago 값은 덮어쓰지 않고 `disagree`(충돌)로 셉니�
 - 한 번 실패로 기록된 id 는 다시 요청하지 않습니다. 다시 받으려면 서비스를 끄고 `npc_names.py --reset-failed` 를 실행합니다.
 - 서비스가 묶음 끝(QS done)을 받지 못하면 그 묶음의 남은 id 는 다음 CP 에서 다시 줍니다.
 - 서비스가 사이드카를 쓰는 동안 `build --npc-names`(캐시 학습)를 동시에 돌리면 한쪽 쓰기가 사라질 수 있습니다. 수집 중에는 캐시 학습을 돌리지 않습니다.
+
+## 44. 데이터 팩 `datapack/` (사용자 결정 2026-12-06)
+
+결정: 원본 `data/db/local.sqlite`(약 86MB)는 계속 git 에서 뺀다. 그것을 xz 로 압축한 약 10.9MB 데이터 팩은 저장소에 커밋하고 배포한다. LFS 는 쓰지 않는다(파일 하나가 100MB 한도 아래다).
+이 팩은 `docs/33` R3 와 `docs/36c` 4절의 `local.sqlite.xz` 이며, wago 데이터 고지(`licenses/Blizzard-WagoDB2.txt`)가 "데이터 팩에 포함해 배포한다"고 적는 대상이다.
+
+### 44.1 만들기와 검사
+
+```
+python -X utf8 tools/wowf_db/build.py pack                  # 만들기. data/db/local.sqlite 를 읽기만 한다(새로 build 하지 않는다)
+python -X utf8 tools/wowf_db/build.py pack --forbid 문자열   # 위에 더해 DB 에 있으면 안 되는 개인 문자열을 거른다(반복 가능, 문자열은 명령줄로만 준다)
+python -X utf8 tools/wowf_db/build.py pack --check          # 만들지 않고 팩이 manifest, licenses/, 잠금 파일, 현재 DB 와 맞는지만 본다
+python -X utf8 tools/wowf_db/build.py check                 # 위 검사가 기존 검사에 포함된다
+```
+
+- 구현은 `tools/wowf_db/packer.py`(표준 라이브러리만), 시험은 `tools/wowf_db/test_pack.py` 와 `test_pack_committed.py`.
+- 산출물: `datapack/local.sqlite.xz`, `datapack/manifest.json`. `data/` 밖이라 `.gitignore` 에 걸리지 않는다(`*.sqlite` 규칙은 `.xz` 에 적용되지 않는다 `[관찰 git check-ignore]`). `.gitattributes` 에 `*.xz binary`.
+- 압축: xz 한 스트림(LZMA2, 프리셋 6, CRC64). 파일 이름과 수정 시각이 들어가지 않고 스레드를 쓰지 않는다.
+- 재현성 `[관찰]`: 같은 DB 로 두 번 만든 팩과 manifest 의 바이트가 같다. 다른 liblzma 버전에서는 같은 압축 해제본이 다른 압축 바이트와 해시가 될 수 있다 `[미검증]`. 식별의 기준은 manifest 의 원본 sha256(`db.sha256`)이다.
+- `pack` 은 입력이 SQLite 가 아니면, 압축 해제본이 원본과 다르면, 개인 정보 감사(44.3)에 걸리면 팩을 쓰지 않는다. 팩은 임시 파일에 쓰고 검증한 뒤 바꿔 놓는다.
+
+### 44.2 manifest.json
+
+생성 시각은 넣지 않는다(재현성). 경로, 계정, 캐릭터 이름은 넣지 않는다(시험이 확인한다).
+
+| 항목 | 내용 |
+|---|---|
+| `format`, `generator`, `generator_version` | `wowf-datapack/1`, `tools/wowf_db/packer.py`, 생성기 버전 |
+| `compression` | xz, lzma2, 프리셋 6, crc64 |
+| `db` | 원본 파일 이름, `sha256`, `bytes`(풀린 파일의 값) |
+| `pack` | 압축본 파일 이름, `sha256`, `bytes` |
+| `schema` | DB `meta.schema` 와 `PRAGMA user_version`(지금 `"1"`과 0) |
+| `sources_lock_sha256` | `tools/wowf_db/SOURCES.lock.json` 의 sha256 |
+| `meta` | DB `meta` 표의 원천 식별값만: `schema`, `source_sha`, `build`, `wago_build`, `foreverdb_version` |
+| `licenses` | `licenses/` 의 모든 파일 이름과 sha256(이름순) |
+
+`docs/36c` 4절의 wheel 데이터 폴더 `manifest.json` 은 이 파일의 항목에 데이터 버전을 더한 것이다 `[설계 판단]`.
+
+### 44.3 개인 정보 감사 `[관찰 2026-12-06]`
+
+대상: `data/db/local.sqlite` 의 61개 표, 662개 열, TEXT·BLOB 칸 2,183,671개를 읽기 전용으로 모두 훑었다(BLOB 칸 없음).
+찾은 것: 윈도 경로(`X:\`), 사용자 폴더(`\Users\`, `/home/`), 게임 설정 경로(`SavedVariables`, `WTF/`, `Interface\AddOns`, `/Account/`), 이메일, 사용자 PC 이름, 사용자가 지정한 캐릭터 이름(이 문서에는 적지 않는다).
+결과: 해당 없음. 확인한 거짓 양성은 다음뿐이다.
+
+- `foreverdb@2026.12.03.70`, `leatrix@1.60.39` 같은 출처 줄(`@` 뒤 버전). 이메일이 아니다.
+- 게임 항목 이름(`Account Bank Tab Bag (DNT)`, `Nature's Whisper` 등)과 한국어 게임 이름에 든 짧은 글자열.
+- `chains.sources_json` 의 공개 공략 글 URL, 제목, 게시일, 접근일과 `local:data/db/local.sqlite` 라는 상대 표기. 공개 글 작성자 닉네임은 이 표에 넣지 않는다(`author` 키 없음, 아래 한계).
+
+이 PC 의 `WTF/Account/` 아래 계정 폴더 이름 1개(번호 부분 포함)와 캐릭터 폴더 이름 6개를 같은 방식으로 찾았다: 0곳(이름은 적지 않는다). 서버 폴더 이름은 2글자 토큰이라 일반 문자열과 구분되지 않아 증거로 삼지 않았다.
+
+한계: 패턴과 지정한 문자열만 찾는다. 임의의 개인 정보가 없다는 증명은 아니다. 수집·학습값(NPC 이름, 퀘스트 제목)은 게임 데이터 값이고(docs/14 41.5), 사용자 계정·캐릭터 정보가 아니다. 생성기는 같은 패턴을 `pack` 때마다 다시 돌리고(`packer.PRIVACY_PATTERNS`), 걸리면 팩을 만들지 않는다.
+
+### 44.4 검사 규칙과 낡은 팩
+
+`check` 와 `pack --check` 는 다음이 어긋나면 실패(종료 코드 1)한다. 기존 `check` 의 다른 불일치(잠금 sha, 원본 캐시, SQLite 메타)와 같은 처리다.
+
+1. `manifest.json` 이 없거나 필수 항목이 빠졌다, 또는 팩 파일이 없다.
+2. 압축본의 크기·sha256 이 manifest 와 다르다(한 바이트 변조, 잘림 포함).
+3. 압축 해제본의 sha256·크기가 manifest 의 `db` 와 다르다.
+4. manifest 의 `licenses` 가 현재 `licenses/` 와 다르다(파일 추가·삭제·수정).
+5. manifest 의 `sources_lock_sha256` 이 현재 `SOURCES.lock.json` 과 다르다.
+6. `data/db/local.sqlite` 가 있고 그 sha256 이 manifest 의 `db.sha256` 과 다르다(팩이 낡았다: DB 가 팩 이후 바뀌었다). 해결은 `pack` 으로 다시 만드는 것이다.
+
+DB 가 없는 환경(복제 직후, 배포 점검)에서는 1~5 만 본다. 다른 항목이 같은 DB 없음을 실패로 세는 것은 기존 `check` 의 동작이다.
+`licenses/` 나 `SOURCES.lock.json` 을 고치면 manifest 가 낡는다. 같은 DB 로 `pack` 을 다시 돌리면 팩 바이트는 그대로고 manifest 만 바뀐다. DB 가 없는 사람은 팩을 다시 만들 수 없다 `[설계 판단: 데이터 팩 갱신은 DB 를 가진 사람이 한다]`.
+
+### 44.5 한계 `[미검증]`
+
+- wago.tools 나 Blizzard Entertainment 가 이 데이터의 재배포를 허락했는지는 확인하지 못했다. 이 팩을 커밋·배포하는 것은 허락을 받았다는 뜻이 아니다(`docs/release-audit.md` 15항에 열린 항목으로 둔다).
+- Leatrix 추출 값(허락 미확보, `docs/36d` 4절)과 QuestieDB 델타 계층의 Wowhead 유래 주석(`docs/release-audit.md` 12·14항)도 이 팩에 들어 있다.
+- 커밋한 팩은 git 이력에 남는다. 한 번 올린 팩은 이력에서 지워도 이미 받은 사본을 회수할 수 없다. 팩을 다시 만들어 커밋할 때마다 git 이력이 약 11MB 늘어난다.
+- wago 값만 팩에서 빼는 빌드 옵션은 아직 없다(`build --no-leatrix` 는 Leatrix 전용). 필요해지면 만든다 `[미검증]`.
+- 작성자 닉네임은 팩에 넣지 않는다. 위키 frontmatter 의 `author` 는 쓰지 않고(`wiki/README.md`), `curated.py` 가 `chains.sources_json` 에 `url, title, date, accessed` 만 옮긴다(`SOURCE_KEYS`, 시험 `test_curated`). 공개 글 URL 자체(블로그 주소의 식별자 포함)와 위키 본문 "출처" 절의 표기는 팩의 `chains` 가 아닌 위키·문서에 남아 있다 `[관찰]`.

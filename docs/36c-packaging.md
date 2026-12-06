@@ -11,7 +11,7 @@
 | 주제 | 사실 | 근거 |
 |---|---|---|
 | PyPI 한도 | 파일당 100MB, 프로젝트 총 10GB. 상향은 한도 안의 릴리스를 먼저 올린 뒤 신청한다. yank 는 용량을 줄이지 않고 삭제는 영구다 | `[인용 PK 1.1]` |
-| 크기 | `local.sqlite` 85,958,656 B → xz(프리셋 6) 10.8MB. 풀기 0.57초. 코드와 데이터를 합친 단일 wheel 약 15MB: 코드 쪽 약 2.8MB(`css`·`dashboard`·`dev/WowfAsk`·`tools/wowf_ask/*.py` 의 zip 크기 합), 데이터 쪽 약 11.7MB(`local.sqlite.xz` 10.8 + `wiki`·`data/ask/api` 의 zip 크기 합) | `[시험 PK 1.2]`, 풀기 시간은 `[관찰 docs/33 R3]`, wheel 크기는 아래 묶음별 크기를 필자가 합산한 `[추정]` 이다(새 모듈과 고지 파일은 빠져 있다) |
+| 크기 | `local.sqlite` 85,958,656 B → xz(프리셋 6) 10,907,364 B(10.9MB). 풀기 0.57초. 코드와 데이터를 합친 단일 wheel 약 15MB: 코드 쪽 약 2.8MB(`css`·`dashboard`·`dev/WowfAsk`·`tools/wowf_ask/*.py` 의 zip 크기 합), 데이터 쪽 약 11.8MB(`local.sqlite.xz` 10.9 + `wiki`·`data/ask/api` 의 zip 크기 합) | `[시험 PK 1.2]`, 풀기 시간은 `[관찰 docs/33 R3]`, wheel 크기는 아래 묶음별 크기를 필자가 합산한 `[추정]` 이다(새 모듈과 고지 파일은 빠져 있다) |
 | 묶음별 zip 크기 | `css` 0.63MB, `dashboard` 0.10, `wiki` 0.05, `dev/WowfAsk` 1.41, `dev/WowfAskData` 0.82, `tools/wowf_ask/*.py` 0.70, `data/ask/api` 0.89 | `[시험 PK 1.2]` |
 | 갱신과 롤백 | `uv tool upgrade` 가 새 버전으로 올리고, 고정 버전 재설치(`uv tool install "<이름>==<버전>"`)로 되돌아간다. 보고서는 코드·데이터 두 패키지 구성으로 시험했다. 와스크는 단일 패키지(C3)라 두 패키지 사이의 의존 처리는 쓰지 않는다 | `[시험 PK 1.3]`(로컬 폴더 인덱스) |
 | 패키지 안 파일 | `importlib.resources.files()` 는 site-packages 안의 일반 파일 경로를 준다. uv 는 캐시에서 하드링크로 설치하므로 패키지 폴더 안 파일을 고쳐 쓰면 캐시 사본도 바뀐다 | `[시험]`, 하드링크의 영향은 `[추정 PK 1.3]` |
@@ -68,7 +68,7 @@
 | `dev/WowfAskDev/` | **넣지 않는다** | NPC 이름 수집은 개발 전용이다(결정 6). 서비스는 `WASK_DEV=1` 일 때만 수집을 붙인다 `[관찰 service.py:3419, npc_names.py:44]` |
 | 새 코드(진입점, 경로, 설치기, 갱신, 창, 트레이) | wheel(코드) | P2~P4 에서 만든다 |
 | 로그인·실험 경로 모듈(`connect/`, `executors/`, Claude 실험 경로의 두 어댑터) | wheel(코드, 포함) | 사용자 결정(결정 10, C19)으로 Claude 실험 경로를 **배포물에 넣고 기본 켬**이다(C32 i). 두 어댑터(공식 등록 경로·사례와 같은 방식)를 함께 싣는다. 식별자·헤더·접두·scope 같은 사칭 값은 소스·저장소에 두지 않는다(36b 13절). `connect/` 와 Claude 실험 경로 어댑터는 P5·P6 에서 만들어진다(`executors/` 는 P1 으로 있다). 그래서 그 전 단계(P3)의 wheel 과 골든은 그때까지 만들어진 만큼만 담는다. P6 은 P7 의 선행 조건이 아니라서, P7 시점에 P6 이 끝나지 않았으면 그때까지 만들어진 모듈만 배포물에 실린다 |
-| `data/db/local.sqlite` | wheel 의 데이터 폴더에 `local.sqlite.xz` | 미리 빌드한다. 사용자는 만들 수 없다(`gh` 와 원천이 필요, docs/33 R3) |
+| `data/db/local.sqlite` | wheel 의 데이터 폴더에 `local.sqlite.xz` | 미리 빌드해 저장소 `datapack/`(`local.sqlite.xz` + `manifest.json`)에 커밋해 둔 것을 그대로 담는다(`build.py pack`, docs/14 44절). 사용자는 만들 수 없다(`gh` 와 원천이 필요, docs/33 R3) |
 | `wiki/` | wheel(데이터) | DB 의 `forever_notes` 가 위키에서 만들어지므로 같은 커밋의 것을 함께 싣는다 `[설계 판단]` |
 | `data/ask/api/catalog.json` 등 런타임이 읽는 생성물 | wheel(데이터. 범위는 P3 에서 확정) | `api_catalog.py` 가 Blizzard UI 문서에서 만든 파생물이다. 현재 구현은 사용자의 PC 에서 내려받아 만든다(`gh` 필요). 배포물에 싣는 범위(허용 API 이름 목록까지인지, 문서 본문의 파생까지인지)와 런타임이 읽는 파일은 P3 에서 확정하고 36d 1절의 같은 행과 맞춘다 `[미검증]` |
 | `licenses/`(데이터 고지, 라이선스 사본) | wheel 의 `licenses/` 로 담는다 | 저장소 루트의 이 한 폴더가 원본이다(36d 1절) |
@@ -144,8 +144,8 @@ wheel 의 데이터 폴더(패키지 안 위치와 이름은 3.3 의 K1 에서 �
 
 ```
 <데이터 폴더>/
-  manifest.json          데이터 버전, 스키마 번호, 만든 커밋, 원천 잠금 파일의 해시, 파일별 sha256·크기(압축본과 풀린 파일 둘 다)
-  local.sqlite.xz        약 10.8MB
+  manifest.json          데이터 버전, 스키마 번호, 만든 커밋, 원천 잠금 파일의 해시, 파일별 sha256·크기(압축본과 풀린 파일 둘 다). 저장소 `datapack/manifest.json` 의 항목에 데이터 버전을 더한 것(docs/14 44.2)
+  local.sqlite.xz        약 10.9MB (저장소 `datapack/local.sqlite.xz` 와 바이트가 같다)
   wiki/                  LLM 위키
   api/catalog.json       게임 API 사전
   licenses/              데이터 원천별 고지와 라이선스 사본(36d 1절)

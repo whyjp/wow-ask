@@ -42,6 +42,14 @@ CREATE INDEX chain_steps_quest ON chain_steps(quest_id);
 """
 
 
+# chains.sources_json 에 담는 출처 항목의 허용 키. 공개 글 작성자 닉네임(`author`)은 데이터 팩에 넣지 않는다(docs/14 44절).
+SOURCE_KEYS = ("url", "title", "date", "accessed")
+
+
+def public_sources(sources: list) -> list:
+    """위키 frontmatter 의 sources 에서 허용 키만 남긴다(author 등은 위키에 있어도 DB·데이터 팩에 옮기지 않는다)."""
+    return [{k: s[k] for k in SOURCE_KEYS if k in s} for s in sources if isinstance(s, dict)]
+
 def collect(wiki_dir: Path = WIKI_DIR) -> tuple[dict, dict]:
     """→ ({chain_id: {meta..., factions: {faction: (page, block)}}}, {page_rel: [오류]})."""
     chains: dict = {}
@@ -105,7 +113,7 @@ def apply(db_path: Path = DB_PATH, wiki_dir: Path = WIKI_DIR, log=print) -> dict
             for cid, ch in sorted(chains.items()):
                 srcs = {}
                 for fac, (page, _b) in ch["factions"].items():
-                    srcs[fac] = page.sources
+                    srcs[fac] = public_sources(page.sources)
                 con.execute("INSERT INTO chains VALUES(?,?,?,?,?,?,?)",
                             (cid, ch["name_ko"], ch["name_en"], ch["summary"],
                              json.dumps(srcs, ensure_ascii=False), ch["updated"],

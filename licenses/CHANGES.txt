@@ -5,7 +5,8 @@
 
 원본에 가한 변환:
 1. 필드 선택: 퀘스트, NPC, 오브젝트, 아이템 원본 표의 필드를 로컬 DB 의 표와 열(quests, npcs, objects, items,
-   names_ko, locations, quest_objective_npcs, waypoints, roaming, sources; 와스크 저장소 docs/14-local-db.md 4절)로 옮겼다.
+   names_ko, locations, quest_objective_npcs, waypoints, roaming, sources, delta_overrides(보정 계층이 바꾼 값의 old/new 표);
+   와스크 저장소 docs/14-local-db.md 4절)로 옮겼다.
 2. 재구성: 엔티티를 SQLite 표(data/db/local.sqlite)의 행으로 다시 썼다.
 3. 한국어 이름 병합: l10n/Forever/lookup*/koKR.lua 와 lookupOverrides.lua(koKR) 의 이름을 같은 행에 합쳤다.
    한국어 이름이 없으면 비워 두었다(영어로 대체하지 않음).
