@@ -28,9 +28,9 @@
 
 | 항목 | 내용 |
 |---|---|
-| 서비스 | `python -X utf8 tools\wowf_ask\service.py --game-root <경로>` 한 프로세스. 대시보드는 같은 프로세스의 `ThreadingHTTPServer`(`dashboard_server.py`), 기본 포트 8777, `127.0.0.1` 바인딩. |
+| 서비스 | `python -X utf8 -m wask serve --game-root <경로>` 한 프로세스. 대시보드는 같은 프로세스의 `ThreadingHTTPServer`(`dashboard_server.py`), 기본 포트 8777, `127.0.0.1` 바인딩. |
 | 게임 연동 | `Logs/General.log`를 tail해 질문을 읽고, 답은 슬롯 애드온 256개의 `Data.lua`에 쓴다. 서비스는 게임이 꺼져 있어도 떠 있을 수 있다. |
-| 설치 절차 | README: 저장소 clone, `slots.py init`, `build.py build`(QuestieDB 때문에 `gh` 필요), `install.ps1`(AddOns에 junction 257개). 파일 복사는 없다. |
+| 설치 절차 | README: 저장소 clone, `wask.slots init`, `build.py build`(QuestieDB 때문에 `gh` 필요), `install.ps1`(AddOns에 junction 257개). 파일 복사는 없다. |
 | 런타임 의존 | Python 3.10 이상, `claude` CLI. 지금은 외부 패키지 없이 표준 라이브러리만으로 돈다(이 원칙은 D8로 폐기했고, 이미 있는 모듈을 다시 쓰자는 뜻은 아니다). `pyproject.toml`은 "설치형 패키지가 아니라 스크립트 모음"이고 `packages = []`다. |
 | 데이터 | `data/db/local.sqlite` 85.5MB, git 제외. 사용자가 `build.py`로 만든다. 위키(`wiki/`)와 데이터 고지(`licenses/`)는 별도다. |
 | 이 PC 도구 | Python 3.13, Node 24.13, npm 11.12, uv, winget, cargo. pipx와 scoop은 없다. `claude`는 npm이 아닌 네이티브 설치다(`~/.local/bin/claude.exe`). |

@@ -868,9 +868,9 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:v
 <pre class="tree">powershell -ExecutionPolicy Bypass -File tools\wowf_ask\install.ps1
     # 게임 종료 상태에서. AddOns 에 junction 257개(WowfAsk, 슬롯 256) 연결. 파일 복사 없음
 python -X utf8 tools\wowf_db\build.py build            # 로컬 DB와 데이터 고지(licenses/) 생성(잠긴 sha, wago 캐시)
-python -X utf8 tools\wowf_ask\service.py --game-root "C:\World of Warcraft\_forever_"
+python -X utf8 -m wask serve --game-root "C:\World of Warcraft\_forever_"
     # 대시보드 http://127.0.0.1:8777  (?view=report | console | queries | stats | memory)
-python -X utf8 tools\wowf_ask\service.py --forget &lt;pid|all&gt;   # 저장된 상태와 메모 삭제</pre>
+python -X utf8 -m wask serve --forget &lt;pid|all&gt;   # 저장된 상태와 메모 삭제</pre>
   <p class="note">게임은 Battle.net에서 와우 포에버 Play로 실행하고, 월드에서 <code>/wask</code>(별칭 <code>/wfa</code>)로 창을 연다. 주요 서비스 옵션: <code>--hard-cap</code>, <code>--no-salvage</code>, <code>--no-prefetch</code>, <code>--no-grounding</code>, <code>--grounding-slot</code>, <code>--fast-answer</code>, <code>--no-rpc</code>, <code>--no-wowdb</code>, <code>--no-icon-fetch</code>, <code>--keep-history</code>, <code>--fake</code>.</p>
 
   <h3 class="h">디렉터리</h3>

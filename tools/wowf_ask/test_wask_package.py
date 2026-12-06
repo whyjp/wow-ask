@@ -86,10 +86,9 @@ def _imports(path: Path) -> list:
     return out
 
 
-# 시작 파일: 문서·랜딩·설치 안내의 시작 명령(`python -X utf8 tools\wowf_ask\service.py …`, `slots.py init`, `report.py <ID>` 등)이 가리키는 한 줄 진입.
-# 호환 층 금지의 유일한 예외이고 모양을 LauncherTest 가 고정한다(36c 3.3.5). 시작 명령을 `wask` 명령으로 바꾸는 P3b 에서 지운다.
-LAUNCHERS = {"service": "service", "slots": "slots", "report": "report", "iconstore": "iconstore", "npc_names": "npc_names"}   # 시작 파일 이름 -> 부르는 wask 모듈
-LAUNCHER_FILES = {f"{n}.py" for n in LAUNCHERS}
+# 명령줄 진입이 있는 패키지 모듈. 안내의 시작 명령은 `wask serve`(서비스), `wask install`(설치 환경의 슬롯), 개발 체크아웃에서는
+# `python -X utf8 -m wask.<이름>`(tools/wowf_ask 폴더에서)이다. tools/wowf_ask 바로 아래에 같은 이름의 시작 파일을 두지 않는다(36c 3.3.7).
+MODULE_ENTRIES = ("service", "slots", "report", "iconstore", "npc_names")
 
 
 class PackageBoundaryTest(unittest.TestCase):
@@ -142,51 +141,48 @@ class PackageBoundaryTest(unittest.TestCase):
         """옛 최상위 이름으로 패키지 모듈을 다시 내보내는 얇은 별칭 파일을 두지 않는다(전면 이전이 목표)."""
         shim = re.compile(r"^\s*(from\s+wask\b|import\s+wask\b)", re.M)
         names = {f.stem for f in pkg_files()}
-        bad = [p.name for p in HERE.glob("*.py") if p.stem in names and not p.name.startswith("test_") and p.name not in LAUNCHER_FILES
+        bad = [p.name for p in HERE.glob("*.py") if p.stem in names and not p.name.startswith("test_")
                and len(p.read_text(encoding="utf-8").strip().splitlines()) < 12 and shim.search(p.read_text(encoding="utf-8"))]
         self.assertEqual(bad, [])
 
 
-def expected_launcher(module: str) -> str:
-    return "\n".join(["import sys", f"from wask.{module} import main", "if __name__ == '__main__':", "    sys.exit(main())", ""])
-
-
-class LauncherTest(unittest.TestCase):
-    def test_launchers_are_one_line_entries(self):
-        """시작 파일은 `from wask.<이름> import main` 과 `sys.exit(main())` 뿐이다(논리·경로 조작이 없다)."""
-        for name, module in LAUNCHERS.items():
-            tree = ast.parse((HERE / f"{name}.py").read_text(encoding="utf-8"))
-            body = [n for n in tree.body if not (isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant))]
-            self.assertEqual(ast.dump(ast.Module(body=body, type_ignores=[])), ast.dump(ast.parse(expected_launcher(module))), name)
-
-    def test_launcher_set_is_exactly_the_documented_entries(self):
-        """코드 폴더 바로 아래에서 시작 파일 모양인 파일은 이 5개뿐이고 시험이 아닌 다른 최상위 모듈이 새로 생기지 않는다(옮기지 않은 모듈은 평가·개발 도구다)."""
+class EntryCommandTest(unittest.TestCase):
+    def test_no_launcher_files_and_only_dev_tools_at_top(self):
+        """코드 폴더 바로 아래의 시험이 아닌 파일은 평가·개발 도구 5개뿐이다. 시작 파일(`service.py` 등)은 없다(명령은 `wask`)."""
         tools = {"eval_grounding", "eval_place_knowledge", "eval_quest_location", "gen_rpc_deny", "persona_cases"}
         top = {p.stem for p in HERE.glob("*.py") if not p.name.startswith("test_")}
-        self.assertEqual(top - set(LAUNCHERS) - tools, set())
+        self.assertEqual(top, tools)
+        self.assertFalse(any((HERE / f"{n}.py").exists() for n in MODULE_ENTRIES))
 
-    def test_nobody_imports_a_launcher_as_a_module(self):
-        """시작 파일은 실행만 한다. 최상위 이름(`service`, `slots` …)을 가져오는 곳이 있으면 모듈이 둘로 갈린다(`wask.<이름>` 만 쓴다)."""
+    def test_nobody_imports_an_entry_module_by_its_top_level_name(self):
+        """최상위 이름(`service`, `slots` …)으로 가져오는 곳이 있으면 모듈이 둘로 갈린다(`wask.<이름>` 만 쓴다)."""
         bad = []
         for f in sorted(list(HERE.rglob("*.py")) + list((REPO / "tools").glob("*.py")) + list((REPO / "dev").rglob("*.py"))):
             if "__pycache__" in f.parts or f.name == "test_wask_package.py":
                 continue
             for line, name, level in _imports(f):
-                if name in LAUNCHERS and level == 0:
+                if name in MODULE_ENTRIES and level == 0:
                     bad.append((str(f.relative_to(REPO)), line, name))
         self.assertEqual(bad, [])
 
-    def test_launcher_and_module_run_start_the_same_main(self):
-        """다른 작업 폴더에서 시작 파일로, 코드 폴더에서 `-m wask.<이름>` 으로 같은 인자 도움말이 나온다."""
-        for name, module in LAUNCHERS.items():
-            outs = []
-            for cmd, cwd in (([sys.executable, "-B", "-X", "utf8", str(HERE / f"{name}.py"), "--help"], str(REPO)),
-                             ([sys.executable, "-B", "-X", "utf8", "-m", f"wask.{module}", "--help"], str(HERE))):
-                r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8")
-                self.assertEqual(r.returncode, 0, r.stderr[-800:])
-                outs.append(r.stdout.replace(f"{name}.py", "<prog>").replace(f"python -m wask.{module}", "<prog>").replace("__main__.py", "<prog>"))
-            self.assertTrue(outs[0].strip(), name)
-            self.assertEqual(outs[0], outs[1], name)
+    def test_wask_serve_and_module_run_take_the_same_arguments(self):
+        """`wask serve --help`(명령 진입)와 `python -m wask.service --help` 가 같은 인자 목록을 낸다(서비스 옵션을 그대로 넘긴다)."""
+        outs = []
+        for cmd in ([sys.executable, "-B", "-X", "utf8", "-m", "wask", "serve", "--help"],
+                    [sys.executable, "-B", "-X", "utf8", "-m", "wask.service", "--help"]):
+            r = subprocess.run(cmd, cwd=str(HERE), capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(r.returncode, 0, r.stderr[-800:])
+            outs.append(sorted(set(re.findall(r"(?<![\w-])--[a-z][\w-]*", r.stdout))))
+        self.assertGreater(len(outs[0]), 40)
+        self.assertEqual(outs[0], outs[1])
+
+    def test_entry_modules_run_with_dash_m(self):
+        """안내하는 모듈 실행(`python -m wask.<이름> --help`)이 코드 폴더에서 뜬다."""
+        for name in MODULE_ENTRIES:
+            r = subprocess.run([sys.executable, "-B", "-X", "utf8", "-m", f"wask.{name}", "--help"], cwd=str(HERE),
+                               capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(r.returncode, 0, (name, r.stderr[-800:]))
+            self.assertIn("usage:", r.stdout, name)
 
 
 if __name__ == "__main__":

@@ -88,8 +88,8 @@
 ### 3.2 슬롯 풀을 저장소에서 뺀 이유 `[결정]`
 
 - 백엔드가 실행 중 `Data.lua`를 다시 쓰므로 커밋해 두면 작업 트리가 항상 더러워지고, 응답 내용이 실수로 커밋될 수 있다.
-- `tools/wowf_ask/slots.py init`은 빈 폴더에서 256개 폴더, TOC, 빈 `Data.lua`를 만든다(멱등). README 설치 절차의 첫 줄에 넣었다.
-- 영향: `install.ps1`은 슬롯 폴더가 없으면 경고하고 건너뛴다. 그래서 `slots.py init`을 먼저 실행해야 한다. `test_service.RepoSlotsTest`는 슬롯 폴더가 없으면 건너뛴다.
+- `python -X utf8 -m wask.slots init`(`tools/wowf_ask` 폴더에서)은 빈 폴더에서 256개 폴더, TOC, 빈 `Data.lua`를 만든다(멱등). README 설치 절차의 첫 줄에 넣었다.
+- 영향: `install.ps1`은 슬롯 폴더가 없으면 경고하고 건너뛴다. 그래서 `wask.slots init`을 먼저 실행해야 한다. `test_service.RepoSlotsTest`는 슬롯 폴더가 없으면 건너뛴다.
 - 되돌리려면 `.gitignore`의 `dev/WowfAskSlots/` 줄을 지우고 `slots.py reset`으로 비운 뒤 커밋한다.
 
 ## 4. 사용자 확인이 필요한 항목
@@ -171,7 +171,7 @@
 - 게임 실행과 인게임 조작은 자동화하지 않는다. 사람이 실행하고, 에이전트는 로그와 대시보드로 결과를 본다.
 
 ## 명령
-python -X utf8 tools/wowf_ask/slots.py init
+python -X utf8 -m wask.slots init
 python -X utf8 tools/scan_addons.py          # 로컬 인벤토리(저장소에 커밋하지 않음)
 python -X utf8 -m unittest discover -s tools/wowf_ask -p "test_*.py"
 python -X utf8 dev/WowfAsk/tests/run_tests.py

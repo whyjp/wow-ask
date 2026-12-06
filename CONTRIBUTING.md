@@ -22,7 +22,7 @@
 | `docs/` | 설계, 계약, 조사 문서. 시작은 [`docs/index.md`](docs/index.md) |
 
 응답 전달용 슬롯 애드온 256개(`dev/WowfAskSlots/`)는 실행 중 내용이 바뀌므로 저장소에 넣지 않는다.  
-`python -X utf8 tools\wowf_ask\slots.py init`으로 만든다.
+`python -X utf8 -m wask.slots init`으로 만든다.
 
 통신 방식은 다음과 같다.
 - 질문은 `C_Log`로 `Logs\General.log`에 쓴다.

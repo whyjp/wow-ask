@@ -150,7 +150,7 @@ python -X utf8 tools/wowf_ask/dashboard/dev_mock.py --port 8799 --interval 6
 ## 실서버로 보기
 `service.py`가 `dashboard_server.py`로 이 폴더를 서빙한다(기본 `http://127.0.0.1:8765`). 가짜 러너로 확인할 때:
 ```
-python -X utf8 tools/wowf_ask/service.py --fake --fake-mix --dashboard-port 8765 --game-root <임시폴더>
+python -X utf8 -m wask serve --fake --fake-mix --dashboard-port 8765 --game-root <임시폴더>
 ```
 (`<임시폴더>\Logs\General.log`에 프레임을 써 넣어 질의를 흉내 낸다. 실제 게임 폴더에 쓰지 말 것.)
 

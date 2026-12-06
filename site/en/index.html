@@ -207,14 +207,17 @@ After getting the repository, run the commands in PowerShell inside the download
 If git is missing, install it from git-scm.com.<br>
 Run the following steps in PowerShell inside the downloaded wow-ask folder.</p><div class="cmd"><pre tabindex="0"><code id="cmd-repo">git clone https://github.com/whyjp/wow-ask.git</code></pre><button type="button" class="cmd-copy" data-for="cmd-repo" aria-label="Copy command: 3-0. Get the repository"></button></div></div>
     <div class="step" id="step-slots"><div class="who">Get the repository and install the service</div><h3>3-1. Create slots</h3><p><span class="badge b-ok">Available now</span> Run in the repository folder.<br>
-Creates 256 slots for delivering answers.</p><div class="cmd"><pre tabindex="0"><code id="cmd-slots">python -X utf8 tools\wowf_ask\slots.py init</code></pre><button type="button" class="cmd-copy" data-for="cmd-slots" aria-label="Copy command: 3-1. Create slots"></button></div></div>
+The command moves into tools\wowf_ask, runs the slot module and comes back.<br>
+Creates 256 slots for delivering answers.</p><div class="cmd"><pre tabindex="0"><code id="cmd-slots">pushd tools\wowf_ask; python -X utf8 -m wask.slots init; popd</code></pre><button type="button" class="cmd-copy" data-for="cmd-slots" aria-label="Copy command: 3-1. Create slots"></button></div></div>
     <div class="step" id="step-db"><div class="who">Get the repository and install the service</div><h3>3-2. Build the local DB</h3><p><span class="badge b-ok">Available now</span> Run in the same folder.<br>
 You must be logged in to gh.<br>
 Downloading a prebuilt data pack is in preparation.</p><div class="cmd"><pre tabindex="0"><code id="cmd-db">python -X utf8 tools\wowf_db\build.py build</code></pre><button type="button" class="cmd-copy" data-for="cmd-db" aria-label="Copy command: 3-2. Build the local DB"></button></div></div>
     <div class="step" id="step-link"><div class="who">Get the repository and install the service</div><h3>3-3. Link the addon (with the game closed)</h3><p><span class="badge b-ok">Available now</span> Creates 257 links in the AddOns folder (no copying).<br>
 If the game folder is not the default, append -GameRoot &lt;path&gt;.</p><div class="cmd"><pre tabindex="0"><code id="cmd-link">powershell -ExecutionPolicy Bypass -File tools\wowf_ask\install.ps1</code></pre><button type="button" class="cmd-copy" data-for="cmd-link" aria-label="Copy command: 3-3. Link the addon (with the game closed)"></button></div></div>
-    <div class="step" id="step-run"><div class="who">Get the repository and install the service</div><h3>4. Run the service</h3><p><span class="badge b-ok">Available now</span> Change the path if your game folder differs.<br>
-While the service runs, the dashboard is at http://127.0.0.1:8777.</p><div class="cmd"><pre tabindex="0"><code id="cmd-run">python -X utf8 tools\wowf_ask\service.py --game-root "C:\World of Warcraft\_forever_"</code></pre><button type="button" class="cmd-copy" data-for="cmd-run" aria-label="Copy command: 4. Run the service"></button></div></div>
+    <div class="step" id="step-run"><div class="who">Get the repository and install the service</div><h3>4. Run the service</h3><p><span class="badge b-ok">Available now</span> Run in the repository folder.<br>
+The command moves into tools\wowf_ask and starts the service (wask serve).<br>
+Change the path if your game folder differs.<br>
+While the service runs, the dashboard is at http://127.0.0.1:8777.</p><div class="cmd"><pre tabindex="0"><code id="cmd-run">pushd tools\wowf_ask; python -X utf8 -m wask serve --game-root "C:\World of Warcraft\_forever_"</code></pre><button type="button" class="cmd-copy" data-for="cmd-run" aria-label="Copy command: 4. Run the service"></button></div></div>
   </div>
   <h3 class="h">Methods in preparation</h3>
   <p class="sub" style="margin-top:0">Their commands are not decided yet, so they cannot be used.<br>

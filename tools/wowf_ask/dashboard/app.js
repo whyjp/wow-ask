@@ -621,7 +621,7 @@
   // ------------------------------------------------------------------ 칩
   function chip(text, cls, title) { return h('span', { class: `chip ${cls || ''}`.trim(), title }, text); }
 
-  // 질의 ID 칩: 눌러서 복사. 디버깅을 부탁할 때 이 ID 하나만 알려 주면 된다(report.py <ID>)
+  // 질의 ID 칩: 눌러서 복사. 디버깅을 부탁할 때 이 ID 하나만 알려 주면 된다(python -m wask.report <ID>)
   function copyText(text) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       return navigator.clipboard.writeText(text).then(() => true, () => copyFallback(text));
@@ -2730,7 +2730,7 @@
   function renderThreadsTab(body) {
     body.appendChild(h('p', { class: 'mem-note' },
       '이 PC의 data/ask/threads 에만 저장되고 30일 뒤 삭제되며 원격으로 올라가지 않습니다. 읽기 전용입니다. 삭제는 ',
-      h('code', null, 'service.py --forget-thread <tid>'), ' 로 합니다.'));
+      h('code', null, 'wask serve --forget-thread <tid>'), ' 로 합니다.'));
     if (T.error) { body.appendChild(h('p', { class: 'err-box' }, T.error)); return; }
     if (!T.list) { body.appendChild(h('p', { class: 'muted' }, '불러오는 중입니다.')); return; }
     if (!T.list.length) {

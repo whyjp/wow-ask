@@ -108,13 +108,13 @@ cd wow-ask
 **2. Prepare (game closed, PowerShell in the repository folder)**
 
 ```
-python -X utf8 tools\wowf_ask\slots.py init
+pushd tools\wowf_ask; python -X utf8 -m wask.slots init; popd
 python -X utf8 tools\wowf_db\build.py build
 python -X utf8 tools\wowf_db\build.py build --wago
 powershell -ExecutionPolicy Bypass -File tools\wowf_ask\install.ps1
 ```
 
-- `slots.py init` creates the 256 slots used to deliver answers.
+- `wask.slots init` creates the 256 slots used to deliver answers (it moves into `tools\wowf_ask`, runs, and comes back).
 - `build.py build` builds the local DB (about 85MB).  
   It needs a `gh` login.  
   Downloading a prebuilt data pack is in preparation.
@@ -127,9 +127,10 @@ powershell -ExecutionPolicy Bypass -File tools\wowf_ask\install.ps1
 **3. Run the service**
 
 ```
-python -X utf8 tools\wowf_ask\service.py --game-root "C:\World of Warcraft\_forever_"
+pushd tools\wowf_ask; python -X utf8 -m wask serve --game-root "C:\World of Warcraft\_forever_"
 ```
 
+It moves into `tools\wowf_ask` and starts the service (`wask serve`). See the options with `python -X utf8 -m wask serve --help`.  
 The service must be running while you play.  
 If it is off, questions get no answer.  
 Add `--no-claude --fake-delay 3` to check the connection with fake answers and without `claude`.

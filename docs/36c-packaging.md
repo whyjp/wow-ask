@@ -256,7 +256,7 @@ K4 가 이어받은 항목(처리는 3.3.5).
 
 | 결정 `[설계 판단]` | 이유 |
 |---|---|
-| 서비스 시작 파일 `tools/wowf_ask/service.py` 를 한 줄 진입(`from wask.service import main`, `sys.exit(main())`)으로 남긴다. 호환 층 금지의 유일한 예외다 | 시작 명령 `python -X utf8 tools\wowf_ask\service.py …` 가 README 두 개, 랜딩(`tools/site/install_steps.json`, `site/`)과 그 시험(`tools/test_publish_pages.py` 의 단언), 설치 안내, 서비스가 찍는 재현 명령(`report.py`)에 있다. 이 표기를 바꾸는 단계는 3.3.6 이 비교한다. 시작 파일 없이는 개발 체크아웃에서 `python -m wask.service` 가 코드 폴더를 모듈 경로에 둬야 해서(`cd tools/wowf_ask` 또는 `PYTHONPATH`) 모든 안내와 실행 중 서비스의 시작 명령이 같이 바뀐다. 예외가 정당한 이유: ① 아무것도 다시 내보내지 않는 진입점이다. 옛 이름으로 패키지 모듈을 되살리는 호환 층(두 경로가 생기는 것)이 아니다. ② `import service` 하는 곳이 없고 시험이 이를 막는다. 서비스 모듈은 `wask.service` 하나라 `__main__` 로 두 번 가져와지지 않는다. ③ 모양(AST)과 `service.py --help` 가 `python -m wask.service --help` 와 같은 인자 목록을 내는지 `test_wask_package.LauncherTest` 가 고정한다. wheel 설치 환경에는 이 파일이 없다(콘솔 명령 `wask`, 3.3.2). |
+| (K4~K5) 서비스 시작 파일 `tools/wowf_ask/service.py` 를 한 줄 진입(`from wask.service import main`, `sys.exit(main())`)으로 남긴다. 호환 층 금지의 유일한 예외다 | 시작 명령 `python -X utf8 tools\wowf_ask\service.py …` 가 README 두 개, 랜딩(`tools/site/install_steps.json`, `site/`)과 그 시험(`tools/test_publish_pages.py` 의 단언), 설치 안내, 서비스가 찍는 재현 명령(`report.py`)에 있다. 이 표기를 바꾸는 단계는 3.3.6 이 비교한다. 시작 파일 없이는 개발 체크아웃에서 `python -m wask.service` 가 코드 폴더를 모듈 경로에 둬야 해서(`cd tools/wowf_ask` 또는 `PYTHONPATH`) 모든 안내와 실행 중 서비스의 시작 명령이 같이 바뀐다. 예외가 정당한 이유: ① 아무것도 다시 내보내지 않는 진입점이다. 옛 이름으로 패키지 모듈을 되살리는 호환 층(두 경로가 생기는 것)이 아니다. ② `import service` 하는 곳이 없고 시험이 이를 막는다. 서비스 모듈은 `wask.service` 하나라 `__main__` 로 두 번 가져와지지 않는다. ③ 모양(AST)과 `service.py --help` 가 `python -m wask.service --help` 와 같은 인자 목록을 내는지 `test_wask_package.LauncherTest` 가 고정한다. wheel 설치 환경에는 이 파일이 없다(콘솔 명령 `wask`, 3.3.2).. P3b 에서 시작 파일을 지웠다(3.3.7) |
 | 패키지 안 모듈은 최상위 모듈(시작 파일 포함)을 가져오지 않는다 | `slots`, `report`, `iconstore`, `npc_names` 가 `wask/` 에 있어 예외 목록이 없다. 안쪽이 바깥을 가져오는 방향이 없음을 `test_wask_package` 가 고정한다(3.3.6) |
 | 답 캐시 epoch 의 재료 기준 폴더는 코드 폴더(`wask_paths.CODE_DIR`)이고 `EPOCH_SERVICE_NAMES` 원문은 `<코드 폴더>/wask/service.py` 에서 읽는다 | 재료 이름이 모두 `wask/<이름>` 이라 기준은 `wask` 의 부모이고, 서비스 모듈이 `wask/` 안에 있어 원문 경로가 `wask/service.py` 다. 재료의 이름과 바이트가 바뀌는 묶음에서 epoch 가 바뀌고, 함수 본문 해시는 파일 경로를 넣지 않아 경로와 무관하다 |
 | 실행기 경계 시험(`test_executor_boundary`)은 새 위치에서 같은 규칙을 쓴다 | `wask/executors/` 가 `wask.executors` 밖의 우리 모듈(`wask.<이름>`)과 패키지 밖 최상위 모듈을 가져오지 않고, 실행기만 가져와도 그것들이 로드되지 않는다. 옮기면서 `wask.executors.*` 는 허용하도록 가져온 이름을 이름 단위로 세분화했고, 상대 import 는 수준 1 이상을 모두 금지로 강화했다. 한계 `[관찰]`: 이 시험은 정적 AST 라 `importlib.import_module` 같은 동적 import 는 잡지 못한다(실행 시점의 `sys.modules` 검사가 일부를 보완한다) |
@@ -265,10 +265,10 @@ K4 가 이어받은 항목(처리는 3.3.5).
 
 명령 진입(모듈 실행은 코드 폴더 `tools/wowf_ask` 에서, 또는 `PYTHONPATH` 에 그 폴더를 두고 한다):
 
-| 지금 | 명령 |
+| 할 일 | 명령 |
 |---|---|
-| 서비스 시작(개발 체크아웃) | `python -X utf8 tools\wowf_ask\service.py …`(시작 파일), 또는 `python -X utf8 -m wask.service …` |
-| 러너 직접 호출 | `python -X utf8 -m wask.claude_runner --intent … --show-cmd`(`report.py` 의 재현 문구) |
+| 서비스 시작 | 설치 환경 `wask serve …`. 개발 체크아웃 `python -X utf8 -m wask serve …` 또는 `python -X utf8 -m wask.service …` |
+| 러너 직접 호출 | `python -X utf8 -m wask.claude_runner --intent … --show-cmd`(`wask.report` 의 재현 문구) |
 | wowdb 한 건 조회 | `python -X utf8 -m wask.wowdb s "Frostbolt" --level 20` |
 
 **결과.** 서비스 시험 2107 → 2111(`test_wask_package` 의 시험 4개 추가: 예외 모듈이 잎임, 시작 파일의 모양, 시작 파일을 가져오는 곳 없음, 시작 파일과 모듈 실행의 인자 목록). 애드온 mock 3226, dev 155, `wowf_db` 351, 문서 106, css 18 은 그대로 통과한다. 기준 실패 1건(`test_npc_absent…test_repository_json_strings_have_no_signal`)은 K3 이전부터 같고, 병렬 샤드에서는 `test_wowdb_proxy.test_failures_become_iserror`(시간 제한 단언)가 부하에 따라 실패할 수 있고 단독 실행은 통과한다 `[미검증: 원인]`. 앵커와 해시는 모든 묶음에서 같다: `SYSTEM_PROMPT 62daab772287`, `TOOLS 29 296982fd 33037393`, `QH 994`, `ZQN 220`, `deep 10320`, `EPOCH_SERVICE_NAMES` 본문 해시 `2ecca5dae80e2413`, `CACHE_SCHEMA 2`. 본문 해시 산출: `tools/wowf_ask` 폴더에서 `python -B -X utf8 -c "import hashlib, pathlib, wask.service as sv; p = sv.service_name_sources(pathlib.Path('wask/service.py').read_text(encoding='utf-8')); h = hashlib.sha256(); [h.update(n.encode() + b'\0' + (p[n] or '-').encode() + b'\0') for n in sorted(p)]; print(h.hexdigest()[:16])"` (이름별 소스 구간을 이름 순으로 `이름 NUL 본문 NUL` 로 이어 sha256, 앞 16자. 없는 이름은 `-`). K3 가 끝난 `service.py` 에서도 같은 식이 같은 값을 낸다. argv 골든, 원시 루프 골든, 파사드 골든, 프롬프트 해시 골든은 갱신하지 않았다(고칠 변경이 없다).
@@ -290,7 +290,7 @@ K5 가 넘겨받은 항목의 처리는 3.3.6 이다.
 
 | 안 | 내용 | 평가 |
 |---|---|---|
-| A(채택) | 시작 파일 5개(`service`, `slots`, `report`, `iconstore`, `npc_names`)를 한 줄 진입으로 남기고 문서·랜딩의 명령은 그대로 둔다 | 실행 중인 서비스의 시작 명령, README 두 개, 랜딩(`install_steps.json`, `site/`)과 `test_publish_pages` 의 단언, 서비스가 찍는 재현 명령(`report.py`)이 모두 유효하다. 예외는 5개 파일이고 모양·인자 동일성·가져오는 곳 없음을 시험이 고정한다. `wask` 명령이 생기는 P3b 에서 표기와 시작 파일 제거를 한 번에 한다 |
+| A(K5 에서 채택) | 시작 파일 5개(`service`, `slots`, `report`, `iconstore`, `npc_names`)를 한 줄 진입으로 남기고 문서·랜딩의 명령은 그대로 둔다 | 실행 중인 서비스의 시작 명령, README 두 개, 랜딩(`install_steps.json`, `site/`)과 `test_publish_pages` 의 단언, 서비스가 찍는 재현 명령(`report.py`)이 모두 유효하다. 예외는 5개 파일이고 모양·인자 동일성·가져오는 곳 없음을 시험이 고정한다. `wask` 명령이 생기는 P3b 에서 표기와 시작 파일 제거를 한 번에 한다 |
 | B | 시작 파일을 모두 지우고 명령을 `python -X utf8 -m wask.<이름>`(코드 폴더 기준)으로 바꾼다 | 설치 안내의 "저장소 폴더에서 실행" 단계가 `tools\wowf_ask` 로 이동하는 선행 단계를 필요로 하고, 서비스 재시작 절차·랜딩·README·시험을 한 번에 바꾼다. 같은 표기를 P3b 에서 `wask <하위 명령>` 으로 다시 바꾸게 되어 두 번 바뀐다 |
 
 B 로 바꾸려면 시작 명령을 쓰는 모든 안내·시험·재시작 절차를 한 묶음으로 바꾸는 승인이 필요하다.
@@ -309,11 +309,11 @@ B 로 바꾸려면 시작 명령을 쓰는 모든 안내·시험·재시작 절�
 
 K5 가 넘기는 것(P3b).
 
-- 시작 파일 5개의 제거와 시작 명령 표기(`wask` 명령)는 P3b 에서 한 번에 바꾼다(위 비교의 A). P3b 수용 기준 (8): 시작 파일 5개 제거, README·랜딩·`install_steps.json`·`test_publish_pages`·`report.py` 재현 명령과 서비스 재시작 절차의 일괄 전환.
+- 시작 파일 5개의 제거와 시작 명령 표기(`wask` 명령)는 P3b 에서 한 번에 바꾼다(위 비교의 A). P3b 수용 기준 (8): 시작 파일 5개 제거, README·랜딩·`install_steps.json`·`test_publish_pages`·`report.py` 재현 명령과 서비스 재시작 절차의 일괄 전환. 처리는 3.3.7 의 "시작 파일 제거".
 - `dashboard/` 정적 파일의 wheel 대응은 P3b 의 구성에서 정한다(`Paths.dashboard_dir`).
 - `LauncherTest` 의 모양 비교는 AST 라 문자열 상수(독스트링)를 무시한다. 시작 파일의 안내 문구는 시험이 고정하지 않는다.
 - 접두 없는 모듈 이름은 읽는 규칙으로 처리하므로 문서가 바뀔 때 접두를 붙이면 된다.
-- 애드온 파일의 바이트가 바뀌어 K5 에서 건드리지 않은 모듈 경로 표기(시작 파일 표기와 함께 일괄 정리): `dev/WowfAsk/README.md` 295행의 `tools/wowf_ask/service.py` `_addon_fields`, `dev/WowfAsk/tests/run_tests.py` 2884행 주석.
+- 애드온 파일의 바이트가 바뀌어 K5 에서 건드리지 않은 모듈 경로 표기(시작 파일 표기와 함께 일괄 정리): `dev/WowfAsk/README.md` 295행의 `tools/wowf_ask/service.py` `_addon_fields`, `dev/WowfAsk/tests/run_tests.py` 2884행 주석. P3b 에서 `tools/wowf_ask/wask/service.py` 로 적었다(README 와 시험 파일이라 `BuildInfo` 는 그대로).
 
 #### 3.3.7 P3b 단일 wheel 구성 `[관찰]` `[설계 판단]`
 
@@ -375,6 +375,21 @@ K5 가 넘기는 것(P3b).
 | 설치 환경(1) | 임시 가상환경에 색인 없이 설치(`uv pip install --offline --no-index`)하고, utf8 모드 없이 `wask.exe` 로 `--version`, `install`(데이터 해제와 슬롯), `doctor --json`, `serve --fake`(질의 3건, 임의 포트의 대시보드 `/`, `/static/wow.css`, `/static/app.js` 200, `로컬 DB: 연결`, `제목 수집: 끔`) |
 | 모듈 이름(6) | 설치 환경에서 `wask` 와 하위 모듈 전부가 그 환경 site-packages 의 `wask/` 안 파일로 풀리고, 코드 폴더는 site-packages, 읽기 자원은 `wask/resources`, `wowf_db_dir()` 는 `wask/resources/wowf_db` 다 |
 | MCP 자식(6a) | 설치 환경의 `mcp_command` 에 `env` 가 없고 인터프리터는 가상환경의 것이다. 빈 작업 폴더에서 5개를 띄운 `tools/list` 의 도구 수·정의 해시가 3.3.4 의 표(`wowlocal` 29 `33037393562d`, `wowwiki` 3 `bffae6763ca8`, `wowfstate` 6 `ddfd1ac29da1`, `wowgame` 4 `46f4b133f8ef`, `wowdb-proxy` 3 `4d8c61012818`)와 개발 배치의 실행 결과와 같다 `[관찰]` |
+
+**시작 파일 제거(P3b 수용 기준 (8)) `[관찰]`.** `tools/wowf_ask` 바로 아래의 시작 파일 5개(`service.py`, `slots.py`, `report.py`, `iconstore.py`, `npc_names.py`)가 없다. 시작 명령은 다음과 같다.
+
+| 할 일 | 설치 환경 | 개발 체크아웃(`tools\wowf_ask` 폴더에서) |
+|---|---|---|
+| 서비스 시작 | `wask serve …` | `python -X utf8 -m wask serve …`(옵션은 그대로) |
+| 슬롯 만들기 | `wask install` | `python -X utf8 -m wask.slots init` |
+| 질의 리포트 | (대시보드 `/api/query/<ID>/report`) | `python -X utf8 -m wask.report <ID>` |
+| 아이콘 미리 받기 | | `python -X utf8 -m wask.iconstore warm …` |
+| NPC 이름 수집 상태(개발 전용) | | `python -X utf8 -m wask.npc_names` |
+
+- README 두 개와 랜딩(`tools/site/install_steps.json` 에서 `build_site.py` 로 만드는 `site/`)은 저장소 폴더에서 한 줄로 실행하도록 `pushd tools\wowf_ask; python -X utf8 -m wask.slots init; popd`, `pushd tools\wowf_ask; python -X utf8 -m wask serve --game-root "…"` 로 적는다. 다른 단계(`tools\wowf_db\build.py`, `install.ps1`, `uninstall.ps1`)의 명령은 저장소 폴더 기준 그대로다. 설치 환경의 `wask` 명령(`uv tool install` 뒤)은 패키지가 색인에 없어 랜딩의 명령 칸에 쓰지 않는다(`test_publish_pages`).
+- 서비스가 찍는 재현 명령(`wask.report.repro`)과 슬롯 폴더가 없을 때의 경고, 대시보드의 스레드 삭제 안내, 모듈 머리글의 사용 예는 위 명령이다.
+- 시험: `test_wask_package.EntryCommandTest` 가 시험이 아닌 최상위 파일이 평가·개발 도구 5개뿐임, 최상위 이름(`service` 등)으로 가져오는 곳이 없음, `wask serve --help` 와 `python -m wask.service --help` 의 인자 목록이 같음, 다섯 모듈의 `python -m wask.<이름> --help` 가 뜸을 본다. 설치 환경 시험(`test_installed_layout`)은 감사 훅 아래에서 `wask.service` 모듈을 실행한다(`python -m wask.service` 와 같다).
+- 서비스 재시작 절차: 서비스를 끈 뒤(Ctrl+C) 저장소 폴더에서 `pushd tools\wowf_ask; python -X utf8 -m wask serve <이전과 같은 옵션>` 으로 다시 띄운다. 답 캐시 epoch 는 바뀌지 않는다(docs/11 45절 릴리스 메모).
 
 **결과 `[관찰]`.** wheel `wow_ask-0.0.1-py3-none-any.whl` 13,573,829 바이트, 파일 203개(데이터 팩 10,907,028 바이트 포함). 글 파일의 개인정보 패턴 0건(허용 1건). 풀린 DB 에 생성기의 개인정보 감사(`packer.audit_privacy`, `audit_file_bytes`, 금지 값 목록 포함)를 다시 돌려 0건. 정리 작업의 금지 값 목록(저장소 밖, 값은 어디에도 옮기지 않음) 177개로 wheel 의 글 파일과 풀린 DB 를 찾아 1개 값이 2곳에 나왔고, 그 값은 그 작업이 "일반 낱말이라 고쳐 쓰지 않는다"로 분류한 목록의 것이다.
 
@@ -633,7 +648,7 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 1. `Wow.exe` 가 실행 중이면 멈춘다.
 2. AddOns 폴더를 찾는다: `--game-root` → 저장된 설정 → 환경 변수 → 기본 경로. 없으면 경로를 묻는다. 드라이브를 뒤지거나 레지스트리를 읽지 않는다.
 3. 할 일을 보여 주고 묻는다: "`<경로>` 에 연결 257개를 만듭니다. 파일은 복사하지 않습니다. 계속할까요? [y/N]".
-4. 데이터를 풀고(4절) 슬롯 256개를 만든다(`slots.py init` 과 같다).
+4. 데이터를 풀고(4절) 슬롯 256개를 만든다(`python -m wask.slots init` 과 같다).
 5. junction 을 만든다. 같은 대상이면 건너뛰고, 다른 것이 있으면 덮어쓰지 않고 멈춘다.
 6. 바로가기를 묻는다(8절): "바탕화면에 와스크 바로가기를 만들까요? (권장) [Y/n]", "시작 메뉴에도 만들까요? [Y/n]".
 7. 결과와 다음 할 일(벤더 CLI 설치와 로그인, 실행 방법)을 보여 준다.

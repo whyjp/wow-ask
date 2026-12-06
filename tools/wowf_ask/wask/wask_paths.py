@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent            # 이 패키지 폴더(wask/)
-CODE_DIR = HERE.parent                             # 코드 폴더(wask 의 부모): 패키지 밖에 두는 파일(서비스 시작 파일 service.py, K5 에서 옮길 slots·report·iconstore·npc_names, dashboard/ 정적 파일, 개발·평가 도구)이 있는 폴더
+CODE_DIR = HERE.parent                             # 코드 폴더(wask 의 부모). 개발 체크아웃은 tools/wowf_ask(dashboard/ 정적 파일, 시험, 개발·평가 도구), wheel 설치 환경은 site-packages
 DEV_REPO = CODE_DIR.parent.parent                  # 개발 체크아웃의 저장소 루트(이 파일 기준)
 
 APP_DIR = "wask"                                   # 사용자 데이터 폴더 이름(36c 5.2)

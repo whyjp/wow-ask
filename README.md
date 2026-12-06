@@ -113,13 +113,13 @@ cd wow-ask
 **2. 준비 (게임을 끈 상태, 저장소 폴더의 PowerShell)**
 
 ```
-python -X utf8 tools\wowf_ask\slots.py init
+pushd tools\wowf_ask; python -X utf8 -m wask.slots init; popd
 python -X utf8 tools\wowf_db\build.py build
 python -X utf8 tools\wowf_db\build.py build --wago
 powershell -ExecutionPolicy Bypass -File tools\wowf_ask\install.ps1
 ```
 
-- `slots.py init`은 응답 전달용 슬롯 256개를 만듭니다.
+- `wask.slots init`은 응답 전달용 슬롯 256개를 만듭니다(`tools\wowf_ask` 폴더로 옮겨 실행하고 돌아옵니다).
 - `build.py build`는 로컬 DB(약 85MB)를 만듭니다.  
   `gh` 로그인이 필요합니다.  
   데이터 팩 내려받기는 준비 중입니다.
@@ -131,9 +131,10 @@ powershell -ExecutionPolicy Bypass -File tools\wowf_ask\install.ps1
 **3. 서비스 실행**
 
 ```
-python -X utf8 tools\wowf_ask\service.py --game-root "C:\World of Warcraft\_forever_"
+pushd tools\wowf_ask; python -X utf8 -m wask serve --game-root "C:\World of Warcraft\_forever_"
 ```
 
+`tools\wowf_ask` 폴더로 옮겨 서비스(`wask serve`)를 시작합니다. 옵션은 `python -X utf8 -m wask serve --help`로 봅니다.  
 게임을 하는 동안 서비스가 켜져 있어야 합니다.  
 서비스가 꺼져 있으면 질문을 보내도 답이 오지 않습니다.  
 `--no-claude --fake-delay 3`을 붙이면 `claude` 없이 가짜 응답으로 연결만 확인할 수 있습니다.
