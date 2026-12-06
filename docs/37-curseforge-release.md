@@ -28,13 +28,13 @@
 | 업로드 | `tools/curseforge_upload.py`(표준 라이브러리, `--dry-run` 시험) | packager 가 직접 올린다 |
 | 서드파티 코드 | 없다 | 워크플로에 외부 액션 하나가 더 든다 |
 
-zip 내용:
+zip 크기는 1,190,988 바이트다(버전 0.0.1, 2026-12-06) `[관찰]`. zip 내용:
 
 | 들어간다 | 빠진다 |
 |---|---|
 | `WowAsk/` 아래 TOC 와 TOC 가 적재하는 Lua, `Media/`, `Fonts/`(글꼴, `OFL.txt`, `NOTICE.txt`), 저장소의 GPL-3.0 전문을 복사한 `WowAsk/LICENSE.txt` | `tests/`, `README.md`, `__pycache__`, `*.py`, `*.pyc`, 슬롯 애드온, `WowAsk-dev`, `WowAskDevTools` |
 
-검사(`tools/test_addon_zip.py`): 최상위가 `WowAsk/` 하나, `WowAsk/WowAsk.toc` 있음, TOC 가 적재하는 파일 전부 있음, 제외 대상과 실행 파일(`.exe`, `.dll`, `.py`, `.bat`, `.ps1` 등) 없음, 크기 3,000,000 바이트 이하, `LICENSE.txt` 가 GPL-3.0 전문, `Fonts/OFL.txt`·`Fonts/NOTICE.txt` 있음, 개인정보 패턴(사용자 홈 경로, 이메일 주소)과 `tools/wowf_db/forbidden.py` 의 금지 값 0건, TOC 의 Project ID 가 숫자, Interface 가 알려진 게임 버전 id 로 대응됨.
+검사(`tools/test_addon_zip.py`): 최상위가 `WowAsk/` 하나, `WowAsk/WowAsk.toc` 있음, TOC 가 적재하는 파일 전부 있음, 제외 대상과 실행 파일(`.exe`, `.dll`, `.py`, `.bat`, `.ps1` 등) 없음, 크기 3,000,000 바이트 이하, `LICENSE.txt` 가 GPL-3.0 전문, `Fonts/OFL.txt`·`Fonts/NOTICE.txt` 있음, 개인정보 패턴(사용자 홈 경로, 계정 폴더 이름이 든 WTF 경로, 이메일 주소)과 `tools/wowf_db/forbidden.py` 의 금지 값 0건(예외는 정보 탭의 개발자 연락처 한 줄 `Core/Info.lua` 의 `developer`. 사용자가 표시하라고 정한 공개 연락처다, docs/11 41절), TOC 의 Project ID 가 숫자, Interface 가 알려진 게임 버전 id 로 대응됨.
 
 ## 3. 워크플로 `.github/workflows/curseforge.yml`
 

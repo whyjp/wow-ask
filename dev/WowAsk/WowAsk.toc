@@ -8,6 +8,7 @@
 ## Version: 0.0.1
 ## OptionalDeps: GodJohnsonGoldBorder, Questie, Leatrix_Maps
 ## SavedVariables: WowAskDB
+## X-Curse-Project-ID: 1855158
 
 Core\Core.lua
 Core\BuildInfo.lua
