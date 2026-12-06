@@ -137,7 +137,7 @@ class ServiceCachePathTest(unittest.TestCase):
 # ---------------------------------------------------------------- epoch 재료 목록
 # 재료 모듈이 import 하지만 재료가 아닌 모듈. 이 집합을 바꾸려면 service.EPOCH_EXCLUDED 의 이유와 함께 여기서도 고친다(이중 확인).
 REACHABLE_NOT_MATERIAL = {"executors/__init__.py", "executors/base.py", "watchdog.py", "thread_policy.py",
-                          "api_catalog.py"}
+                          "api_catalog.py", "wask_paths.py"}
 # 반드시 재료인 모듈: docs/36a 8절이 이름으로 든 것, 그리고 service.py 의 저장 전 경로가 쓰는 모듈(폐포 시험은 service.py 에서
 # 출발하지 않으므로 여기서 고정한다): progress(확인된 사실의 참조 → _on_lines 엔티티), localdb, wowdb, attribution
 CORE_MATERIAL = {"claude_runner.py", "prompts.py", "categories.py", "local_mcp.py", "wiki_mcp.py",

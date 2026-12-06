@@ -10,11 +10,13 @@ import sys
 import time
 from pathlib import Path
 
+import wask_paths
+
 N_SLOTS = 256  # 계약 18.1: RPC 모드가 질의당 슬롯을 더 쓴다
 WINDOW = 12
 INTERFACE = 16001
-REPO = Path(__file__).resolve().parent.parent.parent
-DEFAULT_ROOT = REPO / "dev" / "WowfAskSlots"
+REPO = wask_paths.DEV_REPO
+DEFAULT_ROOT = wask_paths.Paths.dev().slots_root           # 개발 체크아웃의 슬롯 폴더(설치 환경 배치는 Paths.slots_root)
 
 # 레코드 키 출력 순서 (계약 4절)
 _KEYS = ("status", "qid", "intent", "cid", "kind", "maps", "more", "again", "lines", "refs", "want", "calls", "answers", "total_ms", "tiers_pending",

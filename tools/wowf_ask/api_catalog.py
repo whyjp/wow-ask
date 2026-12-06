@@ -22,9 +22,11 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import wask_paths
+
 HERE = Path(__file__).resolve().parent
-REPO_ROOT = HERE.parent.parent
-DEFAULT_OUT = REPO_ROOT / "data" / "ask" / "api"
+REPO_ROOT = wask_paths.DEV_REPO
+DEFAULT_OUT = wask_paths.Paths.dev().api_dir
 DEFAULT_CATALOG = DEFAULT_OUT / "catalog.json"
 SOURCE_REPO = "Gethe/wow-ui-source"
 DOC_DIR = "Interface/AddOns/Blizzard_APIDocumentationGenerated/"

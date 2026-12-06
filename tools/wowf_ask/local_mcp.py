@@ -25,6 +25,7 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))      # profiles.py(진행 상태 읽기 재사용)
 
+import wask_paths  # noqa: E402  경로 계층(wowf.io 캐시 기본 위치)
 import rep_standing as rs  # noqa: E402  평판 단계 이름의 단일 출처(인게임 한국어 표기)
 import stat_effects as se  # noqa: E402  능력치 1포인트의 효과 표(local_list kind=gear stat 응답의 stat_effect)
 
@@ -6602,7 +6603,7 @@ class LocalServer:
         return t
 
     # ---- wowf.io 질문별 소량 조회(wowf_io.py, 허용 경로·간격·캐시). 로컬 DB 를 읽지 않는다
-    WOWF_IO_CACHE = Path(os.environ.get("WOWF_IO_CACHE") or Path(__file__).resolve().parents[2] / "data" / "cache" / "wowf_io")
+    WOWF_IO_CACHE = Path(os.environ.get("WOWF_IO_CACHE") or wask_paths.Paths.dev().wowf_io_cache)   # --wowf-io-cache 가 덮어쓴다(설치 환경)
     _wowf_io = None
 
     def wowf_io_lookup(self, args) -> str:
@@ -6743,7 +6744,10 @@ def main(argv=None) -> int:
     ap.add_argument("--profile", help="플레이어 프로필 JSON(<pid>.json, 읽기 전용). local_chain 진행 상태 계산에만 쓴다")
     ap.add_argument("--xp-cur", type=int, help="현재 경험치(UnitXP, 선택). --xp-max 와 함께 있을 때만 local_zone_xp 가 레벨업까지 남은 %%를 계산")
     ap.add_argument("--xp-max", type=int, help="이번 레벨에 필요한 경험치(UnitXPMax, 선택)")
+    ap.add_argument("--wowf-io-cache", help="wowf.io 질문별 조회 캐시 폴더(쓰기). 기본은 환경 변수 WOWF_IO_CACHE, 없으면 개발 체크아웃의 data/cache/wowf_io")
     a = ap.parse_args(argv)
+    if a.wowf_io_cache:
+        LocalServer.WOWF_IO_CACHE = Path(a.wowf_io_cache)
     serve(LocalServer(Path(a.db), a.faction, a.race, a.klass, Path(a.profile) if a.profile else None, a.level,
                       a.xp_cur, a.xp_max))
     return 0

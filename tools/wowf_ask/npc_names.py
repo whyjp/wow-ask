@@ -24,6 +24,7 @@ import threading
 import time
 from pathlib import Path
 
+import wask_paths
 from collect import write_json_atomic, _read_json, _int, CID_RE, CPID_RE
 
 
@@ -32,7 +33,7 @@ def _load_client_wdb():
     name = "wowf_db_client_wdb"
     if name in sys.modules:
         return sys.modules[name]
-    spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parent.parent / "wowf_db" / "client_wdb.py")
+    spec = importlib.util.spec_from_file_location(name, wask_paths.wowf_db_dir() / "client_wdb.py")
     mod = importlib.util.module_from_spec(spec)
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
@@ -88,14 +89,17 @@ def default_npc_ids(db_path: Path | None, have=(), failed=(), skipped=()) -> lis
 
 
 class NpcNameCollector:
-    def __init__(self, repo: Path | str, channel=None, say=print, clock=time.time, mono=time.monotonic,
+    def __init__(self, repo: "Path | str | wask_paths.Paths", channel=None, say=print, clock=time.time, mono=time.monotonic,
                  db_path: Path | None = None, enabled: bool | None = None):
-        self.repo = Path(repo)
+        paths = repo if isinstance(repo, wask_paths.Paths) else wask_paths.Paths.dev(repo)
+        if paths.collect_dir is None:
+            raise ValueError("이 배치에서는 NPC 이름 수집을 쓰지 않는다(Paths.collect_dir 없음)")
+        self.repo = paths.write_root
         self.channel, self.say, self.clock, self.mono = channel, say, clock, mono
         self.enabled = dev_mode() if enabled is None else bool(enabled)   # 개발 스위치가 꺼져 있으면 모든 프레임을 무시한다
-        self.db_path = Path(db_path) if db_path else self.repo / "data" / "db" / "local.sqlite"
+        self.db_path = Path(db_path) if db_path else paths.db_path
         self.sidecar = CW.sidecar_path_for(self.db_path)
-        self.status_path = self.repo / "data" / "ask" / "collect" / "npc_names_status.json"
+        self.status_path = paths.collect_dir / "npc_names_status.json"
         self.lock = threading.RLock()
         self.sid: str | None = None
         self.queue: list[int] | None = None   # None: 아직 DB 에서 고르지 않음(첫 nn=1 CP 때 고른다)
@@ -322,7 +326,7 @@ class NpcNameCollector:
                  f"남은 {len(self.queue) if self.queue is not None else '?'}, 실패 누적 {len(self.st['failed_ids'])}")
 
 
-def attach(svc, repo: Path | str, channel, db_path: Path | None, env=None):
+def attach(svc, repo: "Path | str | wask_paths.Paths", channel, db_path: Path | None, env=None):
     """개발 스위치가 켜져 있을 때만 수집기를 만들어 svc.npcn 에 붙이고 이름 사전의 g:<id> 를 사이드카로 옮긴다(한 번).
     꺼져 있으면 아무것도 하지 않고 None(svc.npcn 은 None 그대로: CP 의 nn, NAMES 의 g<id> 는 기존 경로로만 간다)."""
     if not dev_mode(env):
@@ -349,10 +353,10 @@ def main(argv=None) -> int:
     --reset-failed: 실패한 id 를 다시 요청하게 비운다(서비스를 끈 뒤에 실행)."""
     import argparse
     ap = argparse.ArgumentParser()
-    ap.add_argument("--repo", default=str(Path(__file__).resolve().parent.parent.parent))
+    ap.add_argument("--repo", default=str(wask_paths.DEV_REPO))
     ap.add_argument("--reset-failed", action="store_true", help="실패한 id 목록을 비움(서비스를 끈 뒤에)")
     a = ap.parse_args(argv)
-    p = Path(a.repo) / "data" / "ask" / "collect" / "npc_names_status.json"
+    p = wask_paths.Paths.dev(a.repo).collect_dir / "npc_names_status.json"
     if a.reset_failed:
         print(f"실패한 id {reset_failed(p)}개를 비웠습니다. 서비스를 다시 켜면 다시 요청합니다")
         return 0

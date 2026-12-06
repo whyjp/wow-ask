@@ -28,6 +28,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+import wask_paths
+
 HERE = Path(__file__).resolve().parent
 WAGO_HOST = "wago.tools"
 WAGO_BUILD = "1.60.1.71139"
@@ -313,23 +315,23 @@ def main(argv=None) -> int:
     w = sub.add_parser("warm", help="프로필의 장비/가방/기술 아이콘을 순차로 미리 받는다(선택)")
     w.add_argument("--from-profile", required=True, metavar="PID")
     w.add_argument("--max", type=int, default=60)
-    w.add_argument("--repo", default=str(HERE.parent.parent))
+    w.add_argument("--repo", default=str(wask_paths.DEV_REPO))
     w.add_argument("--icons-dir", default=None)
     w.add_argument("--dry-run", action="store_true", help="받지 않고 대상 fileID 만 출력")
     a = ap.parse_args(argv)
-    repo = Path(a.repo)
+    paths = wask_paths.Paths.dev(a.repo)
     pid = a.from_profile.lower()
     if not re.match(r"^[0-9a-f]{8}$", pid):
         print("pid 는 8자리 16진")
         return 2
     sys.path.insert(0, str(HERE))
     import profiles as P
-    prof = P.read_json(repo / "data" / "ask" / "profiles" / f"{pid}.json")
+    prof = P.read_json(paths.profiles_dir / f"{pid}.json")
     if not isinstance(prof, dict):
         print("프로필 없음")
         return 1
-    fids = profile_file_ids(prof, repo / "data" / "db" / "local.sqlite", max(1, min(a.max, 500)))
-    store = IconStore(Path(a.icons_dir) if a.icons_dir else repo / "data" / "ask" / "icons")
+    fids = profile_file_ids(prof, paths.db_path, max(1, min(a.max, 500)))
+    store = IconStore(Path(a.icons_dir) if a.icons_dir else paths.icons_dir)
     todo = [f for f in fids if store._disk(f) is None]
     print(f"대상 {len(fids)}개, 캐시 없음 {len(todo)}개")
     if a.dry_run:

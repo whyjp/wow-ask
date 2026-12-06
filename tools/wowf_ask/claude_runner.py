@@ -13,6 +13,7 @@
 """
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import re
@@ -23,11 +24,13 @@ from pathlib import Path
 
 try:   # 같은 폴더의 모듈(서비스, 시험, 모듈 실행 모두에서 가져올 수 있게)
     from lines_clean import dedupe_refs, is_empty_item, normalize_indent
+    import wask_paths
     import categories
     import persona as persona_mod
     import thread_policy
 except ImportError:  # pragma: no cover
     from .lines_clean import dedupe_refs, is_empty_item, normalize_indent
+    from . import wask_paths
     from . import categories
     from . import persona as persona_mod
     from . import thread_policy
@@ -230,7 +233,7 @@ WOWDB_URL = os.environ.get("WOWF_WOWDB_MCP", "https://azeroth.wiki/api/mcp")
 # 기본은 로컬 stdio 프록시(wowdb_proxy_mcp.py): CLI 기동 때 원격 접속을 기다리지 않고 도구 호출 때만 원격에 간다.
 # WOWF_WOWDB_PROXY=0 이면 예전처럼 CLI 가 원격 HTTP MCP 에 직접 붙는다(되돌리기, 지연 비교용)
 WOWDB_PROXY = os.environ.get("WOWF_WOWDB_PROXY", "1") != "0"
-WOWDB_PROXY_SCRIPT = Path(__file__).resolve().with_name("wowdb_proxy_mcp.py")
+WOWDB_PROXY_SCRIPT = wask_paths.mcp_script("wowdb_proxy_mcp")
 # 프롬프트 상수와 조립 함수는 prompts.py 로 옮겼고 여기서 다시 내보낸다(기존 import 경로 유지)
 try:
     from prompts import (  # noqa: F401
@@ -342,8 +345,8 @@ class QueryError(ValueError):
 
 
 def sandbox_dir() -> Path:
-    base = os.environ.get("LOCALAPPDATA") or os.environ.get("TEMP") or "."
-    d = Path(base) / "wowf_ask" / "sandbox"
+    """claude 프로세스의 빈 작업 폴더. 위치는 현재 배치(wask_paths.active())가 정한다: 개발은 지금 위치, 설치 환경은 쓰기 폴더 아래."""
+    d = wask_paths.active().sandbox_dir
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -760,7 +763,7 @@ def build_prompt(q: dict) -> str:
 
 def wowdb_server() -> dict:
     if WOWDB_PROXY:
-        return {"type": "stdio", "command": sys.executable, "args": [str(WOWDB_PROXY_SCRIPT), "--url", WOWDB_URL]}
+        return {"type": "stdio", **wask_paths.mcp_command("wowdb_proxy_mcp", "--url", WOWDB_URL)}
     return {"type": "http", "url": WOWDB_URL}
 
 
@@ -960,6 +963,7 @@ def ask_stream(q: dict, on_event, *, model: str = MODEL, budget: float | None = 
     req = build_request(prompt, model=model, budget=budget, state_mcp=state_mcp, game_mcp=game_mcp, tier=tier,
                         local_mcp=local_mcp, wowdb=wowdb, max_turns=max_turns, wiki_mcp=wiki_mcp, remote=not local_only,
                         harness=categories.harness_for(q) if tier == "deep" else "", persona=bool(q.get("persona")))
+    req = dataclasses.replace(req, workdir=sandbox_dir())    # 작업 폴더는 하네스(경로 계층)가 정해 실행기에 준다. 실행기는 경로 계층을 모른다
     key = cache_key(q)
     t_run0 = clock()
     trace = bool(os.environ.get("WOWF_WATCHDOG_TRACE"))
