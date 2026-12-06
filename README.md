@@ -280,7 +280,7 @@ powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1
 
 **지우는 방법.**  
 대화 목록 맨 아래 `모든 대화 삭제` 버튼이나 `/wask clearall`로 대화를 지웁니다.  
-서비스 쪽 저장 정보는 `wask serve --forget <캐릭터 번호|all>`로 지웁니다.  
+서비스 쪽 저장 정보는 서비스를 끈 뒤 `wask serve --forget <캐릭터 번호|all>`로 지웁니다(서비스가 떠 있으면 거부합니다).  
 질문 기록을 지우려면 서비스를 끈 뒤 `data/ask/queries.jsonl`을 지웁니다.
 
 **그 밖의 보안.**  

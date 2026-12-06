@@ -278,7 +278,7 @@ The question record (`data/ask/queries.jsonl`) keeps the question text (up to 20
 
 **How to delete.**  
 Delete conversations with the `모든 대화 삭제` (delete all conversations) button at the bottom of the conversation list, or with `/wask clearall`.  
-Delete service-side stored information with `wask serve --forget <character number|all>`.  
+Stop the service, then delete service-side stored information with `wask serve --forget <character number|all>` (it is refused while the service runs).  
 To delete the question record, stop the service and delete `data/ask/queries.jsonl`.
 
 **Other security.**  

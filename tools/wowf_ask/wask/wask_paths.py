@@ -34,7 +34,7 @@ HERE = Path(__file__).resolve().parent            # 이 패키지 폴더(wask/)
 CODE_DIR = HERE.parent                             # 코드 폴더(wask 의 부모). 개발 체크아웃은 tools/wowf_ask(dashboard/ 정적 파일, 시험, 개발·평가 도구), wheel 설치 환경은 site-packages
 DEV_REPO = CODE_DIR.parent.parent                  # 개발 체크아웃의 저장소 루트(이 파일 기준)
 
-LEGACY_SANDBOX_DIR = "wowf_ask"                    # 개발 배치의 샌드박스 폴더 이름(지금 위치를 바꾸지 않는다)
+LEGACY_SANDBOX_DIR = "wowf_ask"                    # 개발 체크아웃 정식 변형의 샌드박스 폴더 이름(%LOCALAPPDATA% 아래)
 
 DEFAULT_GAME_ROOT = r"C:\World of Warcraft\_forever_"
 DEFAULT_DASHBOARD_PORT = 8777                      # 정식 변형의 대시보드 고정 포트(36c 10절). 변형별 기본값은 default_port()
@@ -136,7 +136,7 @@ def checkout_sandbox_dir(write_root: str | os.PathLike, variant: str = DEV, envi
 
 
 def legacy_sandbox_dir(environ=None) -> Path:
-    """서비스를 시작하지 않은 프로세스(평가·하네스)의 빈 작업 폴더(이전부터 같은 위치): `%LOCALAPPDATA%\\wowf_ask\\sandbox`(없으면 TEMP, 그것도 없으면 '.'). 계산만 하고 만들지 않는다."""
+    """서비스를 시작하지 않은 프로세스(평가·하네스)의 빈 작업 폴더(`active()` 의 기본): `%LOCALAPPDATA%\\wowf_ask\\sandbox`(없으면 TEMP, 그것도 없으면 '.'). 계산만 하고 만들지 않는다."""
     env = os.environ if environ is None else environ
     base = env.get("LOCALAPPDATA") or env.get("TEMP") or "."
     return Path(base) / LEGACY_SANDBOX_DIR / "sandbox"
@@ -312,7 +312,7 @@ class Paths:
     def dev(repo: str | os.PathLike | None = None, data_dir: str | os.PathLike | None = None, variant: str = DEV) -> "Paths":
         """개발 체크아웃 배치(기본). repo 기본값은 이 파일이 있는 저장소. data_dir 을 주면 쓰기만 그 폴더로 옮긴다
         (읽기는 그대로, 수집은 끈다). variant 는 슬롯 폴더(정식 `dev/WowAskSlots`, dev `dev/WowAskDevSlots`)와 빈 작업 폴더를 정한다.
-        정식 변형의 나머지 위치는 이전과 같다."""
+        정식 변형의 나머지 위치는 `<repo>/data/ask/…` 다."""
         check_variant(variant)
         code_root = DEV_REPO                       # css, 애드온처럼 코드와 같이 오는 것은 이 파일 기준(--repo 와 무관, 지금과 같다)
         r = Path(repo) if repo is not None else DEV_REPO
@@ -388,7 +388,7 @@ _active: Paths | None = None
 
 
 def active() -> Paths:
-    """이 프로세스의 현재 배치. 서비스가 시작할 때 `activate` 로 정한다. 정하지 않았으면(평가·하네스) 이전과 같은 개발 체크아웃 정식 배치다
+    """이 프로세스의 현재 배치. 서비스가 시작할 때 `activate` 로 정한다. 정하지 않았으면(평가·하네스) 개발 체크아웃 정식 배치다
     (슬롯 `dev/WowAskSlots`, 빈 작업 폴더 `%LOCALAPPDATA%\\wowf_ask\\sandbox`). 경로를 인자로 받을 수 없는 곳(실행기의 작업 폴더 등)만 쓴다."""
     if _active is not None:
         return _active

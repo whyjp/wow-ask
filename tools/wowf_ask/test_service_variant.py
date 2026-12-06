@@ -481,6 +481,8 @@ class SingleInstanceServiceTest(unittest.TestCase):
         # 같은 저장소에서 변형만 바꿔도(같은 data/ask) 거부
         c = self.start("prod_same_repo", ["--variant", "prod"], repo=self.td / "dev_a" / "repo", root=self.td / "prod_same_repo")
         self.assertEqual(c.proc.wait(timeout=60), 3, c.text()[-1500:])
+        self.assertIn("WowAskService-dev 가 이미 실행 중입니다", c.text())          # 락을 쥔 쪽(dev)의 이름이다. 요청한 정식의 이름이 아니다
+        self.assertNotIn("WowAskService 가 이미", c.text())
         # 다른 쓰기 위치의 정식 서비스는 dev 가 떠 있어도 뜬다
         d = self.start("prod", ["--variant", "prod"])
         self.assertTrue(d.wait_for("서비스 시작: WowAskService,"), d.text()[-1500:])
@@ -518,7 +520,12 @@ class SingleInstanceServiceTest(unittest.TestCase):
             self.assertEqual(b.proc.wait(timeout=60), sv.EXIT_FORGET_BUSY, b.text()[-1500:])
             self.assertIn("서비스를 끈 뒤", b.text())
             self.assertIn(f"pid {a.proc.pid}", b.text())
+            self.assertIn("WowAskService-dev 가 실행 중입니다", b.text())
             self.assertNotIn("삭제:", b.text())
+        p = self.start("dev_pf", ["--variant", "prod", "--forget", "all"], repo=self.td / "dev_a" / "repo", root=self.td / "dev_pf")    # 정식으로 지우려는데 dev 가 쥐고 있다
+        self.assertEqual(p.proc.wait(timeout=60), sv.EXIT_FORGET_BUSY, p.text()[-1500:])
+        self.assertIn("WowAskService-dev 가 실행 중입니다", p.text())
+        self.assertNotIn("WowAskService 가 실행 중", p.text())
         a.stop()
         c = self.start("dev_f2", ["--forget", "all"], repo=self.td / "dev_a" / "repo", root=self.td / "dev_f2")
         self.assertEqual(c.proc.wait(timeout=60), 0, c.text()[-1500:])

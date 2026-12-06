@@ -31,7 +31,7 @@ class DevLayoutTest(unittest.TestCase):
         self.assertEqual(wp.DEV_REPO, REPO)
 
     def test_default_positions_match_current_code(self):
-        p = wp.Paths.dev(variant="prod")        # 개발 체크아웃에서 정식 변형(--variant prod)의 위치는 이전과 같다. dev 변형은 test_service_variant
+        p = wp.Paths.dev(variant="prod")        # 개발 체크아웃에서 정식 변형(--variant prod)의 위치는 `data/ask` 와 `dev/WowAskSlots` 다. dev 변형은 test_service_variant
         self.assertEqual(p.mode, "dev")
         self.assertEqual(p.base_dir, REPO)
         self.assertEqual(p.code_dir, HERE)

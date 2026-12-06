@@ -20,12 +20,14 @@ INFO_BYTES = 512        # 안내 정보 구간(고정 길이, 공백으로 채�
 
 
 class AlreadyRunning(RuntimeError):
-    """같은 락을 다른 프로세스가 쥐고 있다. info 는 그 프로세스가 적은 안내 정보(못 읽으면 빈 dict)."""
+    """같은 락을 다른 프로세스가 쥐고 있다. info 는 그 프로세스가 적은 안내 정보(못 읽으면 빈 dict). 메시지의 이름은 쥔 쪽의 이름이다
+    (같은 저장소의 정식이 쥐고 있는데 dev 로 띄우면 "정식 서비스가 실행 중"이라고 말해야 한다)."""
 
     def __init__(self, path: Path, name: str, info: dict):
         self.path, self.service, self.info = Path(path), name, dict(info)
+        self.holder = info.get("name") or name
         pid = info.get("pid")
-        super().__init__(f"{name} 가 이미 실행 중입니다{f'(pid {pid})' if pid else ''}. 같은 쓰기 위치를 쓰는 서비스는 하나만 실행할 수 있습니다 "
+        super().__init__(f"{self.holder} 가 이미 실행 중입니다{f'(pid {pid})' if pid else ''}. 같은 쓰기 위치를 쓰는 서비스는 하나만 실행할 수 있습니다 "
                          f"(잠금 파일 {self.path})")
 
 

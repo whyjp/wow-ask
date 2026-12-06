@@ -3663,7 +3663,7 @@ def _main(argv=None) -> int:
     except single_instance.AlreadyRunning as ex:
         if forgetting:
             pid = ex.info.get("pid")
-            print(f"[ask] 오류: {paths.service_name} 가 실행 중입니다{f'(pid {pid})' if pid else ''}. "
+            print(f"[ask] 오류: {ex.holder} 가 실행 중입니다{f'(pid {pid})' if pid else ''}. "
                   "서비스를 끈 뒤 --forget / --forget-thread 를 실행하세요(실행 중인 서비스가 지운 것을 다시 저장합니다)")
             return EXIT_FORGET_BUSY
         print(f"[ask] 오류: {ex}")
