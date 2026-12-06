@@ -305,7 +305,7 @@ B 로 바꾸려면 시작 명령을 쓰는 모든 안내·시험·재시작 절�
 | 애드온 Lua 주석의 경로 5곳을 고쳐 `BuildInfo.lua` 를 다시 만들었다(빌드 `93615a9` → `10add59`) | 동작 변경은 없다. 애드온 파일의 바이트가 바뀌므로 내용 해시가 달라지고 설정 정보 탭의 빌드 표시도 바뀐다 |
 | `test_cache_route` 가 `wask/` 아래 데이터 파일(`.md` 제외)도 재료 목록이나 제외 목록(이유)에 있는지 감시한다 | `wowdb_tools.json` 은 재료이고 `api_deny_ident.json` 은 게임 API 거부 이름 데이터라 제외 목록에 이유와 함께 올렸다. 게임 호출을 쓴 답은 캐시하지 않는다. 새 데이터 파일을 두면 어느 쪽인지 정해야 시험이 통과한다 |
 
-**결과.** `K5_RESULT`
+**결과.** 서비스 시험 2113(샤드 6개, `test_wask_package` 의 예외 목록 시험 2개를 없애고 시작 파일 모양·집합과 `test_cache_route` 의 데이터 파일 감시 등을 더한 수) 가운데 실패는 기준 실패 1건(`test_npc_absent…test_repository_json_strings_have_no_signal`)뿐이다. 애드온 mock 3226, dev 155, `wowf_db` 351, 문서 106, css 18, `--check` 6개는 통과한다. 앵커와 해시는 같다: `SYSTEM_PROMPT 62daab772287`, `TOOLS 29 296982fd 33037393`, `QH 994`, `ZQN 220`, `deep 10320`, `EPOCH_SERVICE_NAMES` 본문 해시 `2ecca5dae80e2413`, `CACHE_SCHEMA 2`. 답 캐시 epoch 는 DB·위키를 뺀 재료만으로 이동 전(main)과 같은 값(`056f4746b55f`)이라 답 캐시가 비워지지 않는다(docs/11 45절). 골든은 갱신하지 않았다. 애드온 `BuildInfo` 의 빌드 표시만 `93615a9` 에서 `10add59` 로 바뀐다.
 
 K5 가 넘기는 것(P3b).
 
