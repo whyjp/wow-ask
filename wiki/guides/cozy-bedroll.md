@@ -5,12 +5,12 @@ kind: guide
 factions: [Alliance, Horde]
 tags: [침낭, 아늑한 침낭, cozy sleeping bag, 퀘스트 체인, 연퀘, 디딤돌, 경험치 버프, FAQ]
 sources:
-  - {"url": "https://www.inven.co.kr/board/wow/1896/52219", "title": "포에버 아늑한 침낭 가이드 - 추가 경험치 버프를 얻으십시오.", "date": "2026-11-09", "accessed": "2026-12-03"}
-  - {"url": "https://green909.tistory.com/1833", "title": "와우 포에버 침낭 퀘스트 '손 더럽히는 일' 연퀘 진행 후 '아늑한 침낭' 획득하고 사용해본 후기!(얼라이언스로 진행한 침낭퀘2)", "date": "2026-11-07", "accessed": "2026-12-03"}
+  - {"url": "local:third-party-public-guide-a", "title": "제3자 공개 공략 글(인벤 게시판, 식별 정보 생략)", "accessed": "2026-12-03"}
+  - {"url": "local:third-party-public-guide-b", "title": "제3자 공개 후기 글 1편(티스토리 연재 2편 중 한 편, 식별 정보 생략)", "accessed": "2026-12-03"}
   - {"url": "https://warcraft.wiki.gg/wiki/Cozy_Sleeping_Bag", "title": "Cozy Sleeping Bag - Warcraft Wiki", "accessed": "2026-12-03"}
   - {"url": "https://warcraft.wiki.gg/wiki/This_Must_Be_The_Place", "title": "This Must Be The Place - Warcraft Wiki", "accessed": "2026-12-03"}
   - {"url": "https://warcraft.wiki.gg/wiki/...and_that_note_you_found", "title": "...and that note you found - Warcraft Wiki", "accessed": "2026-12-03"}
-  - {"url": "https://green909.tistory.com/1832", "title": "와우 포에버 12칸 가방 퀘스트 '...그때 찾은 그 기록' 연퀘 진행 후 '낡은 연장통' 획득한 후기!(얼라이언스로 진행한 침낭퀘1)", "date": "2026-11-07", "accessed": "2026-12-03"}
+  - {"url": "local:third-party-public-guide-c", "title": "제3자 공개 후기 글 1편(티스토리 연재 2편 중 다른 한 편, 식별 정보 생략)", "accessed": "2026-12-03"}
 status: conflict
 updated: 2026-12-03
 game_build: 1.60.1.71139
@@ -70,8 +70,8 @@ game_build: 1.60.1.71139
 
 ## 출처
 
-- [0] 인벤 `포에버 아늑한 침낭 가이드`, 장미저택, 2026-11-09 (본문이 Icy Veins 가이드를 출처로 밝힘). 접근 2026-12-03
-- [1] 티스토리 `침낭퀘2` 후기, 노움짱짱, 2026-11-07. 접근 2026-12-03
-- [5] 티스토리 `침낭퀘1`(12칸 가방 편), 노움짱짱, 2026-11-07. 접근 2026-12-03. 단계 순서와 낡은 연장통 획득, 허겁지겁 좌표(39.63, 49.88)만 사실로 확인
+- [0] 제3자 공개 공략 글(인벤 게시판, 식별 정보 생략) (본문이 Icy Veins 가이드를 출처로 밝힘). 접근 2026-12-03
+- [1] 제3자 공개 후기 글 1편(티스토리 연재 2편 중 한 편, 식별 정보 생략). 접근 2026-12-03
+- [5] 제3자 공개 후기 글 1편(티스토리 연재 2편 중 다른 한 편, 식별 정보 생략) (12칸 가방 편). 접근 2026-12-03. 단계 순서와 낡은 연장통 획득, 허겁지겁 좌표(39.63, 49.88)만 사실로 확인
 - [2]~[4] Warcraft Wiki 의 Cozy Sleeping Bag, This Must Be The Place, ...and that note you found. 접근 2026-12-03
 - 퀘스트 ID 79974, 79975, 79976은 wowdb 질문 단위 조회 결과, 79192는 wowdb, 아이템 211527과 지도 ID는 로컬 DB(wago DB2 71139)로 확인했다.

@@ -404,8 +404,8 @@ python -X utf8 tools/wowf_ask/local_mcp.py --db data/db/local.sqlite
 ### 13.1 원천
 | 출처 | 접근 | 쓰임 |
 |---|---|---|
-| 인벤 `https://www.inven.co.kr/board/wow/1896/52219` (장미저택, 2026-11-09) | 2026-12-03 성공 | 진영별 시작/완료 지점, 단계 좌표 |
-| 티스토리 `https://green909.tistory.com/1833` (노움짱짱, 2026-11-07, 연재 2편) | 2026-12-03 성공 | 후반 단계 한국어 이름, 이동 경로 |
+| 인벤 게시판의 제3자 공개 공략 글 1건 (식별 정보 생략) | 2026-12-03 성공 | 진영별 시작/완료 지점, 단계 좌표 |
+| 티스토리의 제3자 공개 후기 글 1건 (연재 2편 중 한 편, 식별 정보 생략) | 2026-12-03 성공 | 후반 단계 한국어 이름, 이동 경로 |
 | Warcraft Wiki `Cozy_Sleeping_Bag`, `This_Must_Be_The_Place`, `...and_that_note_you_found` | 2026-12-03 성공(3페이지) | 영어 이름, 체인 순서, ID 79007/79008/79976, 선택 단계 |
 | wowdb | 이번 작업의 직접 MCP 호출은 권한 거부로 0건. 백엔드가 2026-12-02에 질문 단위로 조회해 둔 이름 캐시의 79974/79975/79976, 그리고 79192 | 퀘스트 ID 확인 |
 | 로컬 DB(wago 71139) | - | 아이템 211527 `아늑한 침낭`, 지도 ID |
@@ -1926,7 +1926,7 @@ python -X utf8 tools/wowf_db/build.py check                 # 위 검사가 기�
 - 산출물: `datapack/local.sqlite.xz`, `datapack/manifest.json`. `data/` 밖이라 `.gitignore` 에 걸리지 않는다(`*.sqlite` 규칙은 `.xz` 에 적용되지 않는다 `[관찰 git check-ignore]`). `.gitattributes` 에 `*.xz binary`.
 - 압축: xz 한 스트림(LZMA2, 프리셋 6, CRC64). 파일 이름과 수정 시각이 들어가지 않고 스레드를 쓰지 않는다.
 - 재현성 `[관찰]`: 같은 DB 로 두 번 만든 팩과 manifest 의 바이트가 같다. 다른 liblzma 버전에서는 같은 압축 해제본이 다른 압축 바이트와 해시가 될 수 있다 `[미검증]`. 식별의 기준은 manifest 의 원본 sha256(`db.sha256`)이다.
-- `pack` 은 입력이 SQLite 가 아니면, 압축 해제본이 원본과 다르면, 개인 정보 감사(44.3)에 걸리면 팩을 쓰지 않는다. 팩은 임시 파일에 쓰고 검증한 뒤 바꿔 놓는다.
+- `pack` 은 입력이 SQLite 가 아니면, 압축 해제본이 원본과 다르면, 개인 정보 감사와 금지 값 점검(44.3: 살아 있는 칸과 DB 파일 바이트 둘 다)에 걸리면 팩을 쓰지 않는다. 팩은 임시 파일에 쓰고 검증한 뒤 바꿔 놓는다. 파일 바이트 점검이 85MB 를 훑어 `pack` 은 감사 포함 약 1.5분 걸린다 `[관찰]`.
 
 ### 44.2 manifest.json
 
@@ -1953,9 +1953,11 @@ python -X utf8 tools/wowf_db/build.py check                 # 위 검사가 기�
 
 - `foreverdb@2026.12.03.70`, `leatrix@1.60.39` 같은 출처 줄(`@` 뒤 버전). 이메일이 아니다.
 - 게임 항목 이름(`Account Bank Tab Bag (DNT)`, `Nature's Whisper` 등)과 한국어 게임 이름에 든 짧은 글자열.
-- `chains.sources_json` 의 공개 공략 글 URL, 제목, 게시일, 접근일과 `local:data/db/local.sqlite` 라는 상대 표기. 공개 글 작성자 닉네임은 이 표에 넣지 않는다(`author` 키 없음, 아래 한계).
+- `chains.sources_json` 의 출처 항목: 위키·데이터베이스 사이트의 주소와 제목, 접근일, `local:data/db/local.sqlite` 라는 상대 표기, 제3자 공개 글을 가리키는 중립 항목(`local:third-party-public-guide-<구분 글자>`, 제목 `제3자 공개 ... 글 ...(플랫폼, 식별 정보 생략)`). 공개 글 작성자 닉네임, 개인이 쓴 공개 글의 제목과 주소는 이 표에 넣지 않는다(`author` 키 없음, 아래 금지 값 점검).
 
 이 PC 의 `WTF/Account/` 아래 계정 폴더 이름 1개(번호 부분 포함)와 캐릭터 폴더 이름 6개를 같은 방식으로 찾았다: 0곳(이름은 적지 않는다). 서버 폴더 이름은 2글자 토큰이라 일반 문자열과 구분되지 않아 증거로 삼지 않았다.
+
+금지 값 점검: 제3자 공개 글의 작성자 닉네임, 글 제목, 주소(블로그 계정 포함)는 값을 저장소에 쓰지 않고 해시로만 둔다(`tools/wowf_db/forbidden_sources.json`: 정규화한 값의 글자 수, sha256, 앞 두 글자의 crc32. 구현·사용법은 `tools/wowf_db/forbidden.py`). `pack` 은 (1) DB 의 살아 있는 TEXT 칸과 (2) DB 파일 바이트 전체(지운 행이 남은 빈 쪽 포함)에서, 낱말이 시작되는 자리마다 저장된 글자 수만큼 잘라 해시를 대조하고, (2)에는 개인 정보 패턴(`PRIVACY_PATTERNS`)과 `--forbid` 문자열도 함께 적용한다. 걸리면 팩을 만들지 않고 걸린 `표.열`(1)이나 이유(2)와 개수만 알린다(값은 출력하지 않는다). (2)가 따로 있는 까닭: SQLite 는 지우거나 고친 행의 내용을 파일의 빈 쪽에 남길 수 있어 살아 있는 칸만 읽는 (1)과 패턴 감사는 그것을 보지 못한다. `curated.apply` 는 표를 지우고 다시 만들 때 `PRAGMA secure_delete=ON` 으로 지운 쪽을 0 으로 덮어쓴다. 시험 `test_forbidden` 은 저장소가 추적하는 모든 텍스트 파일, 위키 frontmatter 의 키와 중립 항목 형식, 해시 목록에 한글이 없음, 합성 카나리아 값 탐지, 지운 행이 파일에 남은 경우의 탐지와 `pack` 거부, `secure_delete` 효과를 확인한다. 한계: 이 해시는 비밀이 아니다. 짧은 값(4글자 닉네임, 계정 식별자, 숫자 경로)은 앞 두 글자의 crc32 와 글자 수가 후보를 크게 줄여 주므로, 저장소의 해시 목록만으로 값을 되살릴 수 있다고 보아야 한다 `[설계 판단: 저장소 검색에 값이 걸리지 않게 하고 재발을 시험이 잡게 하는 장치이지 비밀 보호가 아니다]`. 낱말 앞에 다른 글자가 붙은 경우, 4글자 미만 값, UTF-16 로 저장된 값은 찾지 못한다. 새 값은 `python -X utf8 tools/wowf_db/forbidden.py add <값>` 으로 더한다(명령줄 기록에 값이 남는다). [관찰 2026-12-06] 이 팩의 DB: 살아 있는 칸 0곳, 파일 바이트 0곳(패턴 4종, 저장소 해시 목록, 지정 문자열), `PRAGMA freelist_count` 0, 압축 해제본을 UTF-8·UTF-16LE·UTF-16BE 로 대조한 금지 값 0곳.
 
 한계: 패턴과 지정한 문자열만 찾는다. 임의의 개인 정보가 없다는 증명은 아니다. 수집·학습값(NPC 이름, 퀘스트 제목)은 게임 데이터 값이고(docs/14 41.5), 사용자 계정·캐릭터 정보가 아니다. 생성기는 같은 패턴을 `pack` 때마다 다시 돌리고(`packer.PRIVACY_PATTERNS`), 걸리면 팩을 만들지 않는다.
 
@@ -1979,4 +1981,5 @@ DB 가 없는 환경(복제 직후, 배포 점검)에서는 1~5 만 본다. 다�
 - Leatrix 추출 값(허락 미확보, `docs/36d` 4절)과 QuestieDB 델타 계층의 Wowhead 유래 주석(`docs/release-audit.md` 12·14항)도 이 팩에 들어 있다.
 - 커밋한 팩은 git 이력에 남는다. 한 번 올린 팩은 이력에서 지워도 이미 받은 사본을 회수할 수 없다. 팩을 다시 만들어 커밋할 때마다 git 이력이 약 11MB 늘어난다.
 - wago 값만 팩에서 빼는 빌드 옵션은 아직 없다(`build --no-leatrix` 는 Leatrix 전용). 필요해지면 만든다 `[미검증]`.
-- 작성자 닉네임은 팩에 넣지 않는다. 위키 frontmatter 의 `author` 는 쓰지 않고(`wiki/README.md`), `curated.py` 가 `chains.sources_json` 에 `url, title, date, accessed` 만 옮긴다(`SOURCE_KEYS`, 시험 `test_curated`). 공개 글 URL 자체(블로그 주소의 식별자 포함)와 위키 본문 "출처" 절의 표기는 팩의 `chains` 가 아닌 위키·문서에 남아 있다 `[관찰]`.
+- 제3자 공개 글의 작성자 닉네임, 글 제목, 주소는 팩과 위키·문서에 넣지 않는다. 위키 frontmatter 의 `author` 는 쓰지 않고(`wiki/README.md`), `curated.py` 가 `chains.sources_json` 에 `url, title, date, accessed` 만 옮긴다(`SOURCE_KEYS`, 시험 `test_curated`). 해당 글은 `local:third-party-public-guide-<구분 글자>` 중립 항목으로 표기한다. 개인 공개 글을 근거로 한 위키 문장과 단계의 `status`(community, conflict)는 그대로이고 근거 줄만 중립 표기다 `[관찰]`. `guides/korean-slang*.md` 의 용례 출처는 개인 게시글의 제목과 주소를 쓰고(작성자 닉네임은 없음), 이 팩의 `chains` 에는 들어가지 않는다 `[관찰]`. 닉네임이 없어도 제목과 주소로 글과 작성자를 특정할 수 있다. 이 5개 파일은 이번 범위에 포함하지 않았다 `[관찰]`.
+- 원격 `origin/main` 과 `v0.0.1` 태그(둘 다 같은 이력에 속한다)에는 이미 올라간 위키·문서의 식별 값이 있다. 이 저장소의 변경으로 회수되지 않고, 로컬 이력에도 이전 팩 blob 이 남을 수 있다 `[관찰 git ls-remote, git grep]`.

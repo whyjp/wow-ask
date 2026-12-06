@@ -18,9 +18,14 @@ import json
 import lzma
 import re
 import sqlite3
+import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+import forbidden as FB          # noqa: E402  (저장소에 쓰지 않기로 한 문자열의 해시 목록)
+
 REPO_ROOT = HERE.parent.parent
 DATAPACK_DIR = REPO_ROOT / "datapack"
 PACK_NAME = "local.sqlite.xz"
@@ -107,9 +112,11 @@ def read_meta(db_path: Path) -> dict:
     return meta
 
 
-def audit_privacy(db_path: Path, forbid: tuple[str, ...] | list[str] = ()) -> list[str]:
+def audit_privacy(db_path: Path, forbid: tuple[str, ...] | list[str] = (), forbidden: "FB.Forbidden | None" = None) -> list[str]:
     """DB 의 모든 TEXT/BLOB 칸을 읽기 전용으로 훑어 개인 정보 의심 문자열을 찾는다. 찾은 곳의 목록(표.열: 이유)을 돌려준다.
-    forbid: 호출자가 아는 개인 문자열(캐릭터 이름 등. 저장소에 쓰지 않고 명령줄로만 받는다)."""
+    forbid: 호출자가 아는 개인 문자열(캐릭터 이름 등. 저장소에 쓰지 않고 명령줄로만 받는다).
+    forbidden: 저장소에 해시로만 둔 금지 값 목록(`forbidden_sources.json`, 제3자 공개 글 식별 값). 없으면 저장소 것을 쓴다."""
+    fb = FB.load() if forbidden is None else forbidden
     pats = dict(PRIVACY_PATTERNS)
     for i, term in enumerate(t for t in forbid if t):
         pats[f"금지 문자열 #{i + 1}"] = re.compile(re.escape(term))
@@ -130,9 +137,39 @@ def audit_privacy(db_path: Path, forbid: tuple[str, ...] | list[str] = ()) -> li
                         if rx.search(v):
                             k = f"{t}.{c}: {why}"
                             found[k] = found.get(k, 0) + 1
+                    if fb and fb.count(v):
+                        k = f"{t}.{c}: 금지 값(저장소 해시 목록)"
+                        found[k] = found.get(k, 0) + 1
     finally:
         con.close()
     return [f"{k} ({n}곳)" for k, n in sorted(found.items())]
+
+
+def audit_file_bytes(db_path: Path, forbidden: "FB.Forbidden | None" = None, forbid: tuple[str, ...] | list[str] = ()) -> dict[str, int]:
+    """DB 파일 바이트 전체(지운 행이 남은 빈 쪽 포함)에서 개인 정보 패턴, 지정 문자열, 금지 값을 찾는다({이유: 개수}, 없으면 빈 dict).
+    `audit_privacy` 는 살아 있는 칸만 읽으므로 이것이 따로 필요하다. SQLite 는 지운 내용을 파일에 남길 수 있다
+    (`curated.apply` 는 `secure_delete` 로 덮어쓴다). 8MiB 씩 읽고 1KiB 겹쳐 본다(UTF-8 기준, 겹친 곳은 두 번 셀 수 있다)."""
+    fb = FB.load() if forbidden is None else forbidden
+    pats = dict(PRIVACY_PATTERNS)
+    for i, term in enumerate(t for t in forbid if t):
+        pats[f"금지 문자열 #{i + 1}"] = re.compile(re.escape(term))
+    found: dict[str, int] = {}
+    size, chunk, overlap = Path(db_path).stat().st_size, 8 << 20, 1024
+    with open(db_path, "rb") as f:
+        pos = 0
+        while pos < size:
+            f.seek(pos)
+            seg = f.read(chunk + overlap).decode("utf-8", "replace")
+            for why, rx in pats.items():
+                n = len(rx.findall(seg))
+                if n:
+                    found[why] = found.get(why, 0) + n
+            if fb:
+                n = fb.count(seg)
+                if n:
+                    found["금지 값(저장소 해시 목록)"] = found.get("금지 값(저장소 해시 목록)", 0) + n
+            pos += chunk
+    return found
 
 
 def build_manifest(db_path: Path, pack_path: Path, db_sha: str, db_bytes: int, licenses_dir: Path, lock_path: Path) -> dict:
@@ -167,6 +204,11 @@ def cmd_pack(db_path: Path, pack_dir: Path, licenses_dir: Path, lock_path: Path,
     hits = audit_privacy(db_path, forbid)
     if hits:
         raise PackError("개인 정보 의심 문자열이 있어 팩을 만들지 않는다: " + "; ".join(hits))
+    raw = audit_file_bytes(db_path, forbid=forbid)
+    if raw:
+        raise PackError("DB 파일 바이트(지운 행이 남은 쪽 포함)에 걸린 것이 있어 팩을 만들지 않는다: "
+                        + "; ".join(f"{k} ({n}곳)" for k, n in sorted(raw.items()))
+                        + ". `build --curated` 로 다시 적용하거나 VACUUM 으로 파일을 다시 쓴 뒤 만든다")
     pack_dir.mkdir(parents=True, exist_ok=True)
     pack_path = pack_dir / PACK_NAME
     tmp = pack_dir / (PACK_NAME + ".tmp")

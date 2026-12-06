@@ -5,14 +5,14 @@ kind: guide
 factions: [Horde]
 tags: [침낭, 아늑한 침낭, cozy sleeping bag, 퀘스트 체인, 연퀘, 디딤돌, 호드]
 sources:
-  - {"url": "https://www.inven.co.kr/board/wow/1896/52219", "title": "포에버 아늑한 침낭 가이드 - 추가 경험치 버프를 얻으십시오.", "date": "2026-11-09", "accessed": "2026-12-03"}
-  - {"url": "https://green909.tistory.com/1833", "title": "와우 포에버 침낭 퀘스트 '손 더럽히는 일' 연퀘 진행 후 '아늑한 침낭' 획득하고 사용해본 후기!(얼라이언스로 진행한 침낭퀘2)", "date": "2026-11-07", "accessed": "2026-12-03"}
+  - {"url": "local:third-party-public-guide-a", "title": "제3자 공개 공략 글(인벤 게시판, 식별 정보 생략)", "accessed": "2026-12-03"}
+  - {"url": "local:third-party-public-guide-b", "title": "제3자 공개 후기 글 1편(티스토리 연재 2편 중 한 편, 식별 정보 생략)", "accessed": "2026-12-03"}
   - {"url": "https://warcraft.wiki.gg/wiki/Cozy_Sleeping_Bag", "title": "Cozy Sleeping Bag - Warcraft Wiki", "accessed": "2026-12-03"}
   - {"url": "https://warcraft.wiki.gg/wiki/This_Must_Be_The_Place", "title": "This Must Be The Place - Warcraft Wiki", "accessed": "2026-12-03"}
   - {"url": "https://warcraft.wiki.gg/wiki/...and_that_note_you_found", "title": "...and that note you found - Warcraft Wiki", "accessed": "2026-12-03"}
   - {"url": "https://wowdb.wiki/", "title": "wowdb(포에버) 퀘스트 레코드: 백엔드가 앞서 질문 단위로 조회해 둔 결과(79974, 79975, 79976, 79192, 79980, 80001)", "accessed": "2026-12-02"}
   - {"url": "local:data/db/local.sqlite", "title": "로컬 DB(wago DB2 71139): 아이템 211527, 지도 ID", "accessed": "2026-12-03"}
-  - {"url": "https://green909.tistory.com/1832", "title": "와우 포에버 12칸 가방 퀘스트 '...그때 찾은 그 기록' 연퀘 진행 후 '낡은 연장통' 획득한 후기!(얼라이언스로 진행한 침낭퀘1)", "date": "2026-11-07", "accessed": "2026-12-03"}
+  - {"url": "local:third-party-public-guide-c", "title": "제3자 공개 후기 글 1편(티스토리 연재 2편 중 다른 한 편, 식별 정보 생략)", "accessed": "2026-12-03"}
 status: conflict
 updated: 2026-12-03
 game_build: 1.60.1.71139
@@ -113,14 +113,14 @@ chain: cozy-bedroll
 
 ## 출처
 
-- [0] 포에버 아늑한 침낭 가이드 - 추가 경험치 버프를 얻으십시오., 장미저택, 2026-11-09. https://www.inven.co.kr/board/wow/1896/52219 (접근 2026-12-03)
-- [1] 와우 포에버 침낭 퀘스트 '손 더럽히는 일' 연퀘 진행 후 '아늑한 침낭' 획득하고 사용해본 후기!(얼라이언스로 진행한 침낭퀘2), 노움짱짱, 2026-11-07. https://green909.tistory.com/1833 (접근 2026-12-03)
+- [0] 제3자 공개 공략 글(인벤 게시판, 식별 정보 생략). local:third-party-public-guide-a (접근 2026-12-03)
+- [1] 제3자 공개 후기 글 1편(티스토리 연재 2편 중 한 편, 식별 정보 생략). local:third-party-public-guide-b (접근 2026-12-03)
 - [2] Cozy Sleeping Bag - Warcraft Wiki. https://warcraft.wiki.gg/wiki/Cozy_Sleeping_Bag (접근 2026-12-03)
 - [3] This Must Be The Place - Warcraft Wiki. https://warcraft.wiki.gg/wiki/This_Must_Be_The_Place (접근 2026-12-03)
 - [4] ...and that note you found - Warcraft Wiki. https://warcraft.wiki.gg/wiki/...and_that_note_you_found (접근 2026-12-03)
 - [5] wowdb(포에버) 퀘스트 레코드: 백엔드가 앞서 질문 단위로 조회해 둔 결과(79974, 79975, 79976, 79192, 79980, 80001). https://wowdb.wiki/ (접근 2026-12-02)
 - [6] 로컬 DB(wago DB2 71139): 아이템 211527, 지도 ID. local:data/db/local.sqlite (접근 2026-12-03)
-- [7] 와우 포에버 12칸 가방 퀘스트 '...그때 찾은 그 기록' 연퀘 진행 후 '낡은 연장통' 획득한 후기!(침낭퀘1), 노움짱짱, 2026-11-07. https://green909.tistory.com/1832 (접근 2026-12-03). 단계 순서, 낡은 연장통 획득, 허겁지겁 좌표만 사실로 확인
+- [7] 제3자 공개 후기 글 1편(티스토리 연재 2편 중 다른 한 편, 식별 정보 생략). local:third-party-public-guide-c (접근 2026-12-03). 단계 순서, 낡은 연장통 획득, 허겁지겁 좌표만 사실로 확인
 
 ## 진행 계산용 데이터
 
