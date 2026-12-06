@@ -25,7 +25,7 @@ import wask.qhistory as qhistory  # noqa: E402
 import wask.wask_paths as wask_paths  # noqa: E402
 
 REPO = wask_paths.DEV_REPO
-DEFAULT_PORT = 8777
+DEFAULT_PORT = wask_paths.default_port("prod")     # 정식 변형의 포트(호환 이름). 기본은 변형별(개발 체크아웃은 dev 의 8778)
 SHORT_LOG = 8
 SHORT_CALLS = 6
 
@@ -246,14 +246,23 @@ def main(argv=None) -> int:
     ap.add_argument("id", help="대시보드·게임에 보이는 질의 ID (예: K7R4XQ-003)")
     ap.add_argument("--full", action="store_true", help="구간·호출·로그 전부")
     ap.add_argument("--json", action="store_true", help="JSON 출력")
-    ap.add_argument("--port", type=int, default=DEFAULT_PORT, help="서비스 대시보드 포트")
+    ap.add_argument("--variant", choices=sorted(wask_paths.VARIANTS), default=None,
+                    help="묻을 서비스의 변형(기본: 환경 변수 WASK_VARIANT, 없으면 설치 환경은 prod=WowAskService, 개발 체크아웃은 dev=WowAskService-dev)")
+    ap.add_argument("--port", type=int, default=None, help="서비스 대시보드 포트(기본: 변형의 기본 포트 정식 8777, dev 8778)")
     ap.add_argument("--offline", action="store_true", help="서비스에 묻지 않고 data/ask 파일만 읽기")
     ap.add_argument("--repo", default=str(REPO))
     a = ap.parse_args(argv)
     if not qhistory.valid_id(a.id):
         print("질의 ID 형식이 아닙니다 (<대문자·숫자 6~7자>-<3자리 이상 번호>, 예: K7R4XQ-003)", file=sys.stderr)
         return 2
-    rep, live = (None, False) if a.offline else fetch_report(a.id, a.port)
+    layout = "installed" if wask_paths.packaged_resource_dir() is not None else "dev"
+    try:
+        variant = wask_paths.resolve_variant(a.variant, layout)
+    except ValueError as ex:
+        print(str(ex), file=sys.stderr)
+        return 2
+    port = a.port if a.port is not None else wask_paths.default_port(variant)
+    rep, live = (None, False) if a.offline else fetch_report(a.id, port)
     src = "서비스" if rep else None
     if rep is None:
         rep = offline_report(a.id, Path(a.repo))
