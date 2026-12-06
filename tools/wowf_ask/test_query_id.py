@@ -297,11 +297,13 @@ class RestoredQuestionTest(unittest.TestCase):
         self.assertFalse(any(SECRET in str(x) for x in live.get("log") or []))
 
     def test_main_wires_records_under_data_ask_and_data_is_gitignored(self):
-        """소스 배선 단언: service.main 이 질의 기록기를 repo 의 data/ask/queries.jsonl 로 만들고, .gitignore 가 data/ 를 제외한다.
-        (기록기가 받은 경로에만 쓰는 것은 이 클래스의 다른 시험이 임시 디렉터리에서 확인한다.)"""
+        """소스 배선 단언: service.main 이 질의 기록기를 경로 계층의 queries 로 만들고(개발 배치의 그 값은 repo 의 data/ask/queries.jsonl),
+        .gitignore 가 data/ 를 제외한다. (기록기가 받은 경로에만 쓰는 것은 이 클래스의 다른 시험이 임시 디렉터리에서 확인한다.)"""
         root = Path(__file__).resolve().parents[2]
         src = (Path(__file__).resolve().parent / "service.py").read_text(encoding="utf-8")
-        self.assertIn('qhistory.RecordFile(repo / "data" / "ask" / "queries.jsonl")', src)
+        self.assertIn('qhistory.RecordFile(paths.queries)', src)
+        import wask_paths
+        self.assertEqual(wask_paths.Paths.dev().queries, root / "data" / "ask" / "queries.jsonl")
         self.assertIn("data/", [x.strip() for x in (root / ".gitignore").read_text(encoding="utf-8").splitlines()])
 
     def test_restart_restores_question_without_thread(self):

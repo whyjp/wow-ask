@@ -3515,6 +3515,13 @@ def _resolve(p: str | None, base: Path) -> Path | None:
 
 
 def main(argv=None) -> int:
+    try:
+        return _main(argv)
+    finally:
+        wask_paths.activate(None)       # 이 프로세스의 현재 배치는 main 이 도는 동안만 정한다(시험에서 main 을 여러 번 불러도 새지 않는다)
+
+
+def _main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="WowfAsk 백엔드 서비스")
     ap.add_argument("--game-root", default=None,
                     help="읽기 전용: Logs\\General.log 위치. 기본은 환경 변수 WOWF_GAME_ROOT, 없으면 " + DEFAULT_GAME_ROOT)

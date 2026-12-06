@@ -309,6 +309,15 @@ class LocalMcpConfigTest(unittest.TestCase):
             rpc = sv.make_rpc(p)
             self.assertEqual(Path(rpc.dir), p.rpc_dir) if hasattr(rpc, "dir") else None
 
+    def test_main_does_not_leak_active_paths(self):
+        """main 은 도는 동안만 현재 배치를 정한다(끝나면 개발 배치로 돌아간다). --forget 은 서비스를 띄우지 않고 끝난다."""
+        with tempfile.TemporaryDirectory() as d:
+            rc = sv.main(["--forget", "all", "--resource-dir", str(Path(d) / "pkg"), "--data-dir", str(Path(d) / "u"),
+                          "--no-local", "--no-wowdb", "--fake"])
+            self.assertEqual(rc, 0)
+            self.assertEqual(wp.active().mode, "dev")
+            self.assertFalse((Path(d) / "pkg").exists())          # 읽기 폴더에는 아무것도 만들지 않는다
+
     def test_local_mcp_accepts_wowf_io_cache_option(self):
         """local_mcp 는 --wowf-io-cache 를 받고 그 위치를 쓴다(자식 프로세스는 환경 변수가 닿는다고 가정하지 않는다)."""
         import local_mcp as lm
