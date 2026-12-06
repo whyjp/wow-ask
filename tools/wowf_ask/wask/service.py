@@ -1,11 +1,13 @@
-"""WowAsk 백엔드 서비스 (docs/11 7절). 표준 라이브러리만.
+"""WowAskService(정식) / WowAskService-dev(dev) 백엔드 서비스 (docs/11 7절). 표준 라이브러리만.
 
-    wask serve --game-root "C:\\World of Warcraft\\_forever_"                 # 설치 환경
-    python -X utf8 -m wask serve --game-root "C:\\World of Warcraft\\_forever_"  # 개발 체크아웃(tools/wowf_ask 폴더에서)
+    wask serve --game-root "C:\\World of Warcraft\\_forever_"                 # 설치 환경(기본 변형 prod)
+    python -X utf8 -m wask serve --game-root "C:\\World of Warcraft\\_forever_"  # 개발 체크아웃(tools/wowf_ask 폴더에서, 기본 변형 dev)
     python -X utf8 -m wask serve --no-claude --fake-delay 3                   # 가짜 runner
+    python -X utf8 -m wask serve --variant prod ...                           # 개발 체크아웃에서 정식 이름(WowAsk, WFA)으로 돌리기
 
-General.log tail → WFA 프레임 → HELLO(슬롯 리셋) / Q(검증→캐시→claude_runner.ask, 작업 스레드 1개) / GIVEUP.
-응답은 슬롯 윈도우 12개(`start..min(start+11, 256)`)에 원자적으로 쓴다.
+General.log tail → 이 변형의 프레임(정식 WFA, dev WFD) → HELLO(슬롯 리셋) / Q(검증→캐시→claude_runner.ask, 작업 스레드 1개) / GIVEUP.
+응답은 이 변형의 슬롯 윈도우 12개(`start..min(start+11, 256)`)에 원자적으로 쓴다. 정식과 dev 는 표지·슬롯·쓰기 위치·락·포트가 달라 같은 PC 에서
+함께 떠도 서로의 프레임을 읽지 않고 서로의 폴더에 쓰지 않는다(docs/36c 14.6).
 """
 from __future__ import annotations
 
@@ -29,6 +31,7 @@ import wask.wask_paths as wask_paths  # noqa: E402  (경로 계층: 읽기 자�
 import wask.claude_runner as claude_runner  # noqa: E402  (완성본, 수정 금지)
 from wask.slots import WINDOW, SlotStore, N_SLOTS  # noqa: E402
 import wask.circuit as circuit  # noqa: E402
+import wask.single_instance as single_instance  # noqa: E402  (변형별 단일 실행 락, docs/36c 14.6)
 import wask.rpc_bridge as rpc_bridge  # noqa: E402
 import wask.autolink as autolink  # noqa: E402
 import wask.term_yeonque as term_yeonque  # noqa: E402  (용어 '연퀘' 결정적 후처리, docs/14 40절)
@@ -77,7 +80,8 @@ except ImportError:  # pragma: no cover
 
 REPO = wask_paths.DEV_REPO                       # 개발 체크아웃의 저장소 루트(호환 이름. 경로 계산은 wask_paths.Paths)
 DEFAULT_GAME_ROOT = wask_paths.DEFAULT_GAME_ROOT
-MARKER = "WFA|1|"
+MARKERS = {v: info["marker"] for v, info in wask_paths.VARIANTS.items()}   # 변형별 프레임 표지(정식 WFA, dev WFD). 서비스는 자기 변형의 표지만 읽는다(docs/36c 14.6)
+MARKER = MARKERS["prod"]                         # 정식 변형의 표지(호환 이름)
 KINDS = ("HELLO", "Q", "GIVEUP", "PUMP", "RESET", "NAMES", "STATE", "RPC", "THREAD", "CP", "QT", "QS", "PERSONA")   # CP/QT/QS: 계약 27
 PID_RE = re.compile(r"^[0-9a-f]{8}$")      # 계약 17.2: UnitGUID 의 8자리 16진 해시
 CAT_RE = re.compile(r"^[a-z_]{1,20}$")
@@ -138,9 +142,9 @@ def unescape_value(s: str) -> str:
     return _UNESC_RE.sub(lambda m: _UNESC["%" + m.group(1).upper()], s)
 
 
-def encode_frame(sid: str, seq: int, kind: str, fields: dict) -> str:
+def encode_frame(sid: str, seq: int, kind: str, fields: dict, variant: str = "prod") -> str:
     pl = ";".join(f"{escape_value(str(k))}={escape_value(str(v))}" for k, v in fields.items())
-    return f"{MARKER}{sid}|{seq}|{kind}|{pl}"
+    return f"{MARKERS[variant]}{sid}|{seq}|{kind}|{pl}"
 
 
 @dataclass
@@ -152,12 +156,13 @@ class Frame:
     raw_len: int = 0
 
 
-def parse_frame(line: str) -> Frame | None:
-    """줄 안의 `WFA|1|`을 find로 찾아 파싱(로그 접두 무시). 형식이 틀리면 None."""
-    i = line.find(MARKER)
+def parse_frame(line: str, variant: str = "prod") -> Frame | None:
+    """줄 안의 이 변형의 표지(정식 `WFA|1|`, dev `WFD|1|`)를 find로 찾아 파싱(로그 접두 무시). 상대 변형의 표지는 찾지 않는다. 형식이 틀리면 None."""
+    marker = MARKERS[variant]
+    i = line.find(marker)
     if i < 0:
         return None
-    rest = line[i + len(MARKER):].rstrip("\r\n")
+    rest = line[i + len(marker):].rstrip("\r\n")
     parts = rest.split("|", 3)
     if len(parts) < 3:
         return None
@@ -176,7 +181,7 @@ def parse_frame(line: str) -> Frame | None:
                 payload[unescape_value(k)] = unescape_value(v)
             elif part:
                 payload.setdefault("_bare", []).append(unescape_value(part))
-    return Frame(sid, seq, kind, payload, len(MARKER) + len(rest))
+    return Frame(sid, seq, kind, payload, len(marker) + len(rest))
 
 
 META_KEYS = ("zone", "subzone", "mapid", "x", "y", "xp", "xpc", "xpm", "talents", "group", "combat", "spec")
@@ -362,6 +367,7 @@ EPOCH_EXCLUDED = {
     "wask/datapack.py": "데이터 팩 해제와 스키마 검사. 풀린 DB 의 바이트는 DB 재료(크기·수정 시각)로 따로 들어간다",
     "wask/wask_paths.py": "경로 계산(Paths). 어느 파일을 읽고 쓰는지만 정하고 답의 내용을 만들지 않는다",
     "wask/slots.py": "슬롯 파일 쓰기",
+    "wask/single_instance.py": "단일 실행 락(같은 쓰기 위치의 서비스 하나만 실행)",
     "wask/qhistory.py": "질의 기록",
     "wask/retention.py": "보관 기간 정리",
     "wask/collect.py": "퀘스트 제목 수집",
@@ -1546,6 +1552,9 @@ class AskService:
         # 페르소나(docs/11 38절): 백엔드 저장소 하나가 유일한 원천이다. 대시보드 API 와 게임의 PERSONA 프레임이 같은 setter 를 쓴다
         self.persona = persona if persona is not None else persona_mod.PersonaStore(None)
         slots.decorate = self._decorate
+        # 변형(docs/36c 14.6): 슬롯 이름의 변형이 곧 프레임 표지의 변형이다. 서비스는 자기 변형의 프레임만 읽고 자기 변형의 슬롯에만 쓴다
+        self.variant = getattr(slots, "variant", "prod")
+        self.service_name = wask_paths.service_name(self.variant)
         self.cache_epoch = cache_epoch      # None 이면 지문 검사를 하지 않는다(시험, 구버전 호환)
         # 답 캐시 서명의 앞부분(경로|모델, docs/36a 8절). 다른 경로·모델이 만든 답을 돌려주지 않는다. 빈 값은 '-'
         self.cache_route = cache_route(route_id, model)
@@ -1687,7 +1696,7 @@ class AskService:
         with self.lock:
             running = 1 if self.current else 0
         age = None if self.last_frame_t is None else round(now - self.last_frame_t, 1)
-        return {"version": VERSION, "started_at": self.started_at, "uptime_s": round(now - self.started_at, 1),
+        return {"version": VERSION, "service": self.service_name, "variant": self.variant, "started_at": self.started_at, "uptime_s": round(now - self.started_at, 1),
                 "session": dict(self.session),
                 "queue": {"running": running, "pending": self.jobs.qsize()},
                 "cost": {"today_usd": round(self.costs.spent_today(), 6), "total_usd": round(self.costs.total, 6),
@@ -1947,7 +1956,7 @@ class AskService:
         live = self.logring.find((rec.get("qid"),), since=rec.get("t_recv"))
         costs = report.cost_rows(self.costs.path, rec.get("qid"), rec.get("t_recv"), rec.get("t_done"))
         return report.build_report(rec, costs, live or rec.get("log") or [],
-                                   service={"stale_rejected": self.cache.stale}, port=port or report.DEFAULT_PORT)
+                                   service={"stale_rejected": self.cache.stale}, port=port or wask_paths.default_port(self.variant))
 
     def _new_record(self, qid, sid, p, q, key, slot, t_recv) -> dict:
         n = qid.rsplit("-", 1)[-1]   # 대화 안 일련번호
@@ -2053,7 +2062,7 @@ class AskService:
         return n
 
     def handle_line(self, line: str) -> bool:
-        fr = parse_frame(line)
+        fr = parse_frame(line, self.variant)
         if fr is None:
             return False
         if (fr.sid, fr.seq) in self.seen:
@@ -3409,7 +3418,8 @@ class AskService:
     def run(self, max_seconds: float | None = None):
         self.start()
         t0 = time.monotonic()
-        self._say(f"서비스 시작: {self.tail.path} tail (슬롯 {self.slots.root})", pub="서비스 시작")
+        self._say(f"서비스 시작: {self.service_name}, {MARKERS[self.variant]} 프레임, {self.tail.path} tail (슬롯 {self.slots.root})",
+                  pub=f"서비스 시작: {self.service_name}")
         try:
             while not self.stop_event.is_set():
                 mono = time.monotonic()
@@ -3524,15 +3534,19 @@ def main(argv=None) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     """서비스 옵션 파서. `wask serve`(wask.cli)가 데이터를 풀기 전에 같은 파서로 인자를 먼저 검사한다."""
-    ap = argparse.ArgumentParser(description="WowAsk 백엔드 서비스", allow_abbrev=False)   # 약어 옵션 금지: wask serve 가 옵션 이름 그대로 읽는다
+    ap = argparse.ArgumentParser(description="WowAskService(정식) / WowAskService-dev(dev) 백엔드 서비스", allow_abbrev=False)   # 약어 옵션 금지: wask serve 가 옵션 이름 그대로 읽는다
     ap.add_argument("--game-root", default=None,
                     help="읽기 전용: Logs\\General.log 위치. 기본은 환경 변수 WOWF_GAME_ROOT, 없으면 " + DEFAULT_GAME_ROOT)
+    ap.add_argument("--variant", choices=sorted(wask_paths.VARIANTS), default=None,
+                    help="서비스 변형: prod=WowAskService(애드온 WowAsk, 프레임 WFA, 포트 8777), dev=WowAskService-dev(애드온 WowAsk-dev, 프레임 WFD, 포트 8778). "
+                         "기본은 환경 변수 WASK_VARIANT, 없으면 설치 환경 배치는 prod, 개발 체크아웃 배치는 dev. 변형마다 슬롯·쓰기 위치·락이 달라 둘이 함께 떠도 겹치지 않는다")
     ap.add_argument("--repo", default=str(REPO), help="개발 체크아웃의 저장소 루트(위치 규칙은 wask_paths.Paths.dev)")
     ap.add_argument("--resource-dir", default=None,
                     help="설치 환경 배치: 읽기 자원(패키지) 폴더. 기본은 환경 변수 WASK_RESOURCE_DIR, 없으면 개발 체크아웃 배치(wask_paths.Paths.installed)")
     ap.add_argument("--data-dir", default=None,
                     help="쓰기 데이터 폴더(사용자 데이터 폴더). 기본은 환경 변수 WASK_DATA_DIR, 없으면 개발 배치는 --repo 아래, 설치 환경 배치는 OS 의 사용자 폴더")
-    ap.add_argument("--slots-root", default=None, help="기본 <repo>/dev/WowAskSlots(설치 환경 배치는 <쓰기 폴더>/slots)")
+    ap.add_argument("--slots-root", default=None,
+                    help="기본 <repo>/dev/WowAskDevSlots(개발 체크아웃 dev), <repo>/dev/WowAskSlots(개발 체크아웃 prod), <쓰기 폴더>/slots(설치 환경 배치)")
     ap.add_argument("--cache", default=None, help="기본 data/ask/cache.json. 상대 경로는 --repo(설치 환경 배치는 쓰기 폴더) 기준")
     ap.add_argument("--costs", default=None, help="기본 data/ask/costs.jsonl")
     ap.add_argument("--persona", default=None, help="페르소나(호칭·말투) 저장 파일(기본 data/ask/persona.json, 상대 경로는 --repo 기준, git 제외)")
@@ -3577,7 +3591,8 @@ def build_parser() -> argparse.ArgumentParser:
                          "깊은 답에서 웹 검색, 웹 문서 읽기, wowdb 도구를 빼서 느린 원격 호출을 만들지 않는다. 기본은 꺼짐")
     ap.add_argument("--fake-wowdb", action="store_true", help="--fake 에서도 실제 wowdb 이름 해석 사용")
     ap.add_argument("--max-seconds", type=float, default=None)
-    ap.add_argument("--dashboard-port", type=int, default=wask_paths.DEFAULT_DASHBOARD_PORT)
+    ap.add_argument("--dashboard-port", type=int, default=None,
+                    help="대시보드 포트(기본: 변형의 기본값 prod 8777, dev 8778. 0 은 OS 가 고르는 임시 포트)")
     ap.add_argument("--no-dashboard", action="store_true")
     ap.add_argument("--no-icon-fetch", action="store_true", help="대시보드 아이콘(?f=)을 받지 않고 디스크 캐시만 사용")
     ap.add_argument("--no-query-records", action="store_true",
@@ -3596,12 +3611,45 @@ def _main(argv=None) -> int:
         claude_runner.PREFETCH_ENABLED = False
     if a.local_first:
         claude_runner.LOCAL_FIRST = True
-    paths = wask_paths.Paths.from_options(repo=a.repo, resource_dir=a.resource_dir, data_dir=a.data_dir)
+    try:
+        paths = wask_paths.Paths.from_options(repo=a.repo, resource_dir=a.resource_dir, data_dir=a.data_dir, variant=a.variant)
+    except ValueError as ex:             # 환경 변수 WASK_VARIANT 의 잘못된 값
+        print(f"[ask] 오류: {ex}")
+        return 2
     wask_paths.activate(paths)           # 인자를 받을 수 없는 곳(실행기의 작업 폴더 등)이 같은 배치를 쓴다
+    if a.dashboard_port is None:
+        a.dashboard_port = paths.default_port
+    lock = None
+    if not a.forget and not a.forget_thread:     # 삭제만 하는 실행은 서비스가 아니다
+        lock = single_instance.InstanceLock(paths.lock, paths.service_name, paths.variant)
+        try:
+            lock.acquire()
+        except single_instance.AlreadyRunning as ex:
+            print(f"[ask] 오류: {ex}")
+            return 3
+    _set_console_title(paths.service_name, lock is not None)
+    try:
+        return _serve(a, paths)
+    finally:
+        if lock is not None:
+            lock.release()
+
+
+def _set_console_title(name: str, serving: bool) -> None:
+    """콘솔 창 제목을 서비스 이름으로(Windows 콘솔이 있을 때만. 프로세스의 이미지 이름은 python.exe 그대로다)."""
+    if serving and os.name == "nt":
+        try:
+            import ctypes
+            ctypes.windll.kernel32.SetConsoleTitleW(name)
+        except (OSError, AttributeError):
+            pass
+
+
+def _serve(a, paths) -> int:
     game_root = wask_paths.resolve_game_root(a.game_root)
-    store = SlotStore(paths.resolve(a.slots_root, paths.slots_root))
+    store = SlotStore(paths.resolve(a.slots_root, paths.slots_root), variant=paths.variant)
     if not store.root.is_dir():
-        print(f"[ask] 경고: 슬롯 폴더 없음 {store.root} — 설치 환경은 `wask install`, 개발 체크아웃은 `python -X utf8 -m wask.slots init`(tools/wowf_ask 폴더에서) 필요")
+        print(f"[ask] 경고: 슬롯 폴더 없음 {store.root} — 설치 환경은 `wask install`, 개발 체크아웃은 `python -X utf8 -m wask.slots init --variant {paths.variant} --root {store.root}`(tools/wowf_ask 폴더에서) 필요")
     if a.fake:
         ask_fn = make_fake_ask(a.fake_delay, a.fake_conf, a.fake_fail, mix=a.fake_mix, long=not a.fake_short,
                                fast_delay=a.fake_fast_delay)
@@ -3654,6 +3702,7 @@ def _main(argv=None) -> int:
         print(f"[ask] 삭제: 프로필 {n}개, 스레드 메모리 {nt}개, 게임 호출 캐시 {nr}건"
               + ("" if profiles is not None else " (프로필 저장소 없음)"))
         return 0
+    print(f"[ask] {paths.service_name}: 변형 {paths.variant}, 프레임 {MARKERS[paths.variant]}, 쓰기 위치 {paths.write_root}")
     threads = None
     if a.thread_memory != "off":
         threads = memory.ThreadStore(threads_root, mode=a.thread_memory)
