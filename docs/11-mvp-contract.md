@@ -40,7 +40,7 @@ WowfAskSlotData["NNN"] = { status = "empty" }
 | `GIVEUP` | 사용자가 취소하거나 타임아웃 | `qid`, `reason` |
 - `Q` 와 `HELLO` 직후에만 pump를 보낸다. 다른 프레임은 pump 없이 보내도 되나(`GIVEUP`은 즉시 필요 없음) 보내는 것은 이 셋뿐이다.
 - 질의 필드 값은 **게임 API에서만** 채운다. `race = select(2, UnitRace("player"))`, `faction = UnitFactionGroup("player")`(영어 토큰), `class = select(2, UnitClass("player"))`, `level = UnitLevel("player")`, `locale = GetLocale()`. **`UnitName`/캐릭터명, 길드명 등은 읽지도 보내지도 않는다.**
-- 백엔드는 `tools/wowf_ask/claude_runner.validate_query`로 화이트리스트 검증한다.
+- 백엔드는 `tools/wowf_ask/wask/claude_runner.validate_query`로 화이트리스트 검증한다.
 
 ## 4. 슬롯 응답 형식 (백엔드 → 애드온)
 `Data.lua`:

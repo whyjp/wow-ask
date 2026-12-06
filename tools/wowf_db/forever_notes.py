@@ -3,7 +3,7 @@
     python -X utf8 tools/wowf_db/forever_notes.py check            # 위키 페이지 형식 검사와 항목 목록
     python -X utf8 tools/wowf_db/forever_notes.py apply [--db ...]  # 검사 통과한 페이지만 SQLite 에 다시 쓴다
 
-- 파싱과 검사는 `tools/wowf_ask/wiki.py`(`validate_forever`)가 한다. 오류가 있는 페이지는 통째로 건너뛴다(chain 블록과 같다).
+- 파싱과 검사는 `tools/wowf_ask/wask/wiki.py`(`validate_forever`)가 한다. 오류가 있는 페이지는 통째로 건너뛴다(chain 블록과 같다).
 - 표는 `curated.apply` 의 같은 트랜잭션에서 다시 만든다(`build --curated`, 일반 `build` 마지막 단계에 포함).
 - 항목 하나가 대상 여러 개(퀘스트 id, NPC id)를 가지면 대상마다 행이 하나 생긴다.
 """

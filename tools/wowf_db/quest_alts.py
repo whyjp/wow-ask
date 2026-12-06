@@ -1,6 +1,6 @@
 """같은 목표의 택일(exclusive_to) 퀘스트 판정. 표준 라이브러리만.
 
-백엔드(tools/wowf_ask/localdb.py, refs 의 alt 필드)가 쓴다.
+백엔드(tools/wowf_ask/wask/localdb.py, refs 의 alt 필드)가 쓴다.
 백엔드는 build.py 를 가져오지 않고(무거운 의존) 이 파일만 경로로 읽는다.
 """
 from __future__ import annotations

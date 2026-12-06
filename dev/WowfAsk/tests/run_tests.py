@@ -2248,7 +2248,7 @@ def lua_arg(m, v):
 
 
 def sc_rpc_rules():
-    print("[rpc_rules] 허용 규칙 Lua 구현 == tools/wowf_ask/api_catalog.is_allowed (같은 입력 표)")
+    print("[rpc_rules] 허용 규칙 Lua 구현 == tools/wowf_ask/wask/api_catalog.is_allowed (같은 입력 표)")
     tools = os.path.join(os.path.dirname(os.path.dirname(ADDON)), "tools", "wowf_ask")
     if not os.path.exists(os.path.join(tools, "wask", "api_catalog.py")):
         print("  (wask/api_catalog.py 없음: 건너뜀)")
