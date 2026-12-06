@@ -87,7 +87,7 @@ class DashboardServer(ThreadingHTTPServer):
         self.icon_fetches = 0
         # fileID 아이콘(?f=): iconstore 가 디스크 캐시와 wago 직렬 큐를 맡는다. icon_fetch=False 면 디스크 캐시만
         if icon_store is None and self.icons_dir is not None:
-            import iconstore
+            import wask.iconstore as iconstore
             icon_store = iconstore.IconStore(self.icons_dir, network=icon_fetch)
         self.icon_store = icon_store
         self.local = local  # ?i=/?s= 를 fileID 로 바꾸는 LocalDb. 없으면 svc.local
@@ -288,7 +288,7 @@ class Handler(BaseHTTPRequestHandler):
         if rep is None:
             return self._error(404, "not found")
         if (q.get("format") or ["json"])[0] == "md":
-            import report
+            import wask.report as report
             full = (q.get("full") or ["0"])[0] in ("1", "true")
             return self._send(200, report.render_md(rep, full).encode("utf-8"), "text/plain; charset=utf-8")
         return self._json(200, rep)
@@ -373,7 +373,7 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---------- 아이콘 fileID (?f=fileID, ?i=itemID, ?s=spellID → 로컬 DB 의 아이콘 fileID) ----------
     def _icon_fid(self, key: str, raw: str):
-        import iconstore
+        import wask.iconstore as iconstore
         srv = self.server
         n = iconstore.parse_fid(raw)
         if n is None:

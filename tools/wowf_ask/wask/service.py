@@ -26,7 +26,7 @@ from pathlib import Path
 
 import wask.wask_paths as wask_paths  # noqa: E402  (경로 계층: 읽기 자원과 쓰기 데이터의 위치는 여기서만 계산한다, docs/36c 5절)
 import wask.claude_runner as claude_runner  # noqa: E402  (완성본, 수정 금지)
-from slots import WINDOW, SlotStore, N_SLOTS  # noqa: E402
+from wask.slots import WINDOW, SlotStore, N_SLOTS  # noqa: E402
 import wask.circuit as circuit  # noqa: E402
 import wask.rpc_bridge as rpc_bridge  # noqa: E402
 import wask.autolink as autolink  # noqa: E402
@@ -35,7 +35,7 @@ import wask.attribution as attribution  # noqa: E402  (출처 하단 표시: 도
 import wask.memory as memory  # noqa: E402  (계약 26 L1 스레드 메모리)
 import wask.retention as retention_mod  # noqa: E402  (계약 26.4 보관 정리)
 import wask.collect as collect_mod  # noqa: E402  (계약 27 퀘스트 제목 수집)
-import npc_names as npcn_mod  # noqa: E402  (계약 43 NPC 한국어 이름 수집, 로컬 개발 스위치일 때만)
+import wask.npc_names as npcn_mod  # noqa: E402  (계약 43 NPC 한국어 이름 수집, 로컬 개발 스위치일 때만)
 import wask.qhistory as qhistory  # noqa: E402  (질의 ID: 영구 기록, 로그 링, ID 해석)
 import wask.persona as persona_mod  # noqa: E402  (페르소나 검수·저장, docs/11 38절)
 from wask.executors.claude_cli import ClaudeCliExecutor  # noqa: E402  (답 캐시 서명의 경로 id)
@@ -352,6 +352,7 @@ EPOCH_EXCLUDED = {
     "wask/thread_policy.py": "스레드 맥락 정책. 스레드·이력이 있는 질의는 캐시하지 않는다",
     "wask/memory.py": "스레드 메모리 저장소. 맥락 의존 질의는 캐시하지 않는다",
     "wask/api_catalog.py": "게임 API 목록. 게임 호출을 쓴 답은 캐시하지 않는다",
+    "wask/api_deny_ident.json": "게임 API 거부 이름 데이터(api_catalog 가 읽는다). 게임 호출을 쓴 답은 캐시하지 않는다",
     "wask/rpc_bridge.py": "게임 호출 통로. 게임 호출을 쓴 답은 캐시하지 않는다",
     "gen_rpc_deny.py": "게임 API 거부 목록 생성 도구(개발용)",
     "wask/circuit.py": "wowdb 차단 상태 판정(시간·실패 수)",
@@ -359,14 +360,18 @@ EPOCH_EXCLUDED = {
     "wask/__main__.py": "`python -m wask` 진입점(답 경로가 import 하지 않는다)",
     "wask/cli.py": "`wask` 명령 진입점(지금은 --version 만. 답 경로가 import 하지 않는다)",
     "wask/wask_paths.py": "경로 계산(Paths). 어느 파일을 읽고 쓰는지만 정하고 답의 내용을 만들지 않는다",
-    "slots.py": "슬롯 파일 쓰기",
+    "slots.py": "슬롯 파일 쓰기의 시작 파일(한 줄 진입). 답과 무관하다",
+    "wask/slots.py": "슬롯 파일 쓰기",
     "wask/qhistory.py": "질의 기록",
     "wask/retention.py": "보관 기간 정리",
     "wask/collect.py": "퀘스트 제목 수집",
-    "npc_names.py": "NPC 이름 수집(개발 전용)",
-    "report.py": "디버깅 리포트",
+    "npc_names.py": "NPC 이름 수집(개발 전용)의 시작 파일(한 줄 진입). 답과 무관하다",
+    "wask/npc_names.py": "NPC 이름 수집(개발 전용)",
+    "report.py": "디버깅 리포트의 시작 파일(한 줄 진입). 답과 무관하다",
+    "wask/report.py": "디버깅 리포트",
     "wask/dashboard_server.py": "대시보드",
-    "iconstore.py": "아이콘 저장소(대시보드)",
+    "iconstore.py": "아이콘 저장소(대시보드)의 시작 파일(한 줄 진입). 답과 무관하다",
+    "wask/iconstore.py": "아이콘 저장소(대시보드)",
     "wask/iconstore_blp.py": "아이콘 변환(대시보드)",
     "persona_cases.py": "시험 자료",
     "eval_grounding.py": "평가 도구",
@@ -1938,7 +1943,7 @@ class AskService:
 
     def query_report(self, key: str, port: int | None = None) -> dict | None:
         """`/api/query/<ID>/report`: ID 하나로 레코드·비용 기록·로그 줄을 묶은 리포트(report.build_report)."""
-        import report
+        import wask.report as report
         rec = self.store.resolve(key)
         if rec is None:
             return None

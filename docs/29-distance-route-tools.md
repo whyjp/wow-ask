@@ -81,7 +81,7 @@
 ## 4. 구현 위치
 
 - `tools/wowf_db/travel.py`: `ui_map_bounds`, `travel_teleports` 표를 같은 단계에서 만든다(입력: `UiMapAssignment`, `UiMap`, forever-db `Teleports`).
-- `tools/wowf_ask/routing_geo.py`(새 파일, 순수 함수):
+- `tools/wowf_ask/wask/routing_geo.py`(새 파일, 순수 함수):
   - `to_world(bounds, ui, x, y)`, `to_map(bounds, ui, wx, wy)`
   - `distance(a, b)`
   - `resolve_point(con, spec)`

@@ -172,6 +172,12 @@ def package_modules(root: Path = HERE) -> set:
     return out
 
 
+def package_data_files(root: Path = HERE) -> set:
+    """`wask/` 아래 `.py` 와 설명 문서(`.md`)가 아닌 파일(데이터). 읽는 쪽 모듈과 같은 폴더에 있어 바이트가 답에 영향을 줄 수 있다."""
+    return {p.relative_to(root).as_posix() for p in (root / "wask").rglob("*")
+            if p.is_file() and p.suffix not in (".py", ".pyc", ".md") and "__pycache__" not in p.parts}
+
+
 def local_imports(rel: str, mods: set) -> set:
     """파일 하나가 정적으로 import 하는 패키지 모듈(함수 안 import, 상대 import 포함). 동적 import 는 보지 않는다."""
     tree = ast.parse((HERE / rel).read_text(encoding="utf-8"))
@@ -211,6 +217,12 @@ class EpochMaterialTest(unittest.TestCase):
         for name in files | excl:
             self.assertTrue((HERE / name).is_file(), f"목록의 파일이 없다(이름이 바뀌었나): {name}")
         self.assertTrue(all(str(r).strip() for r in sv.EPOCH_EXCLUDED.values()), "제외 이유가 비었다")
+
+    def test_every_data_file_is_classified_once(self):
+        """`wask/` 아래 데이터 파일(`wowdb_tools.json` 등)도 재료 목록이나 제외 목록(이유와 함께)에 있어야 한다."""
+        listed = set(sv.EPOCH_FILES) | set(sv.EPOCH_EXCLUDED)
+        self.assertEqual(package_data_files() - listed, set(), "재료 목록에도 제외 목록에도 없는 데이터 파일")
+        self.assertIn("wask/wowdb_tools.json", set(sv.EPOCH_FILES))
 
     def test_core_material_listed(self):
         self.assertEqual(CORE_MATERIAL - set(sv.EPOCH_FILES), set())

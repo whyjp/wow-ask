@@ -15,7 +15,7 @@ import wask.claude_runner as cr  # noqa: E402
 import wask.dashboard_server as ds  # noqa: E402
 import wask.persona as P  # noqa: E402
 import wask.service as sv  # noqa: E402
-import slots as sl  # noqa: E402
+import wask.slots as sl  # noqa: E402
 
 SID = "PeRs0n12"
 Q = {"intent": "ask", "race": "Human", "faction": "Alliance", "class": "MAGE", "level": 27, "locale": "koKR",

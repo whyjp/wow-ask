@@ -16,7 +16,7 @@ import wask.autolink as al  # noqa: E402
 import wask.localdb as localdb  # noqa: E402
 import wask.local_mcp as local_mcp  # noqa: E402
 import wask.service as sv  # noqa: E402
-import slots  # noqa: E402
+import wask.slots as slots  # noqa: E402
 
 ENC1 = [{"id": 1, "name_ko": "보스 갑", "name_en": "Boss A"}]
 ENC2 = [{"id": 3, "name_ko": "날개 보스", "name_en": "Wing Boss"}, {"id": 4, "name_ko": "다른 보스", "name_en": "Other Boss"}]

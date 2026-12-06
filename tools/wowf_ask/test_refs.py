@@ -208,7 +208,7 @@ class EntitiesShapeTest(unittest.TestCase):
         self.assertNotIn("zone_ko", ents["g:246"])                 # enUS 에는 넣지 않음
 
     def test_slot_24kb_trim(self):
-        from slots import DATA_MAX_BYTES, fit_record, render_data
+        from wask.slots import DATA_MAX_BYTES, fit_record, render_data
         rec = {"status": "ok", "qid": "q-1", "lines": ["가" * 700] * 16,
                "refs": [{"k": "s", "id": i, "n": "N" * 60} for i in range(16)]}
         small = fit_record(1, rec, limit=12000)

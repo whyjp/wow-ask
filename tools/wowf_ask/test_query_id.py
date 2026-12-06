@@ -13,7 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import wask.qhistory as qhistory  # noqa: E402
-import report  # noqa: E402
+import wask.report as report  # noqa: E402
 import wask.service as sv  # noqa: E402
 from test_dashboard import Env, Q  # noqa: E402
 from test_service import read_slot  # noqa: E402
@@ -198,7 +198,7 @@ class QueryIdTest(unittest.TestCase):
         self.q()
         repo = self.e.tmp / "repo"
         (repo / "data" / "ask").mkdir(parents=True)
-        cli = [sys.executable, "-X", "utf8", str(Path(report.__file__)), "--repo", str(repo)]
+        cli = [sys.executable, "-X", "utf8", str(Path(report.__file__).parent.parent / "report.py"), "--repo", str(repo)]
         run = lambda *a: subprocess.run(cli + list(a), capture_output=True, timeout=30)  # noqa: E731
         r = run("k7r4xq-001", "--port", str(self.e.port))
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -420,7 +420,7 @@ class RecordFileTest(unittest.TestCase):
 
     def test_no_other_id_systems(self):
         # 질의 ID 외의 ID 계통(로그 ID, 접미사 붙은 표시 ID, 별도 표시 필드, sid 기반 번호)이 코드에 남아 있지 않다
-        for name in ("wask/service.py", "wask/qhistory.py", "report.py", "dashboard/app.js", "wask/dashboard_server.py"):
+        for name in ("wask/service.py", "wask/qhistory.py", "wask/report.py", "dashboard/app.js", "wask/dashboard_server.py"):
             src = (HERE / name).read_text(encoding="utf-8")
             for word in ("log_id", "base_id", "_display_id", "anon_qid", "qref", "also_matched", "sid 앞 6자"):
                 self.assertNotIn(word, src, f"{name}: {word}")
