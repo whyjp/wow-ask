@@ -1,6 +1,8 @@
 # 정식 애드온 WowAsk 를 CurseForge 에 올린다(docs/37-curseforge-release.md).
 # v* 태그 푸시: 빌드·검사 뒤 업로드. 수동 실행: dry_run(기본 true)이면 zip 을 실행 아티팩트로만 남기고 올리지 않는다.
-# 비밀은 저장소 시크릿 CF_API_KEY 하나이고 업로드 단계에서만 쓴다(사용자가 gh secret set 으로 등록한다).
+# 수동 실행으로 올리는 것은 main 에서 dry_run 을 끈 때뿐이다. 업로드 작업은 환경 curseforge 에서 돌고(필수 검토자는 사용자가 GitHub 에서 정한다),
+# 비밀은 그 작업의 업로드 단계에서만 쓰는 저장소 시크릿 CF_API_KEY 하나다(사용자가 gh secret set 으로 등록한다).
+# 워크플로는 파일만 올린다. 프로젝트 이름·요약·설명은 바꾸지 않는다.
 name: curseforge
 
 on:
@@ -21,12 +23,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
+  package:
     runs-on: ubuntu-latest
-    env:
-      UPLOAD: ${{ github.event_name == 'push' || inputs.dry_run == false }}
+    outputs:
+      zip: ${{ steps.build.outputs.zip }}
+      sha256: ${{ steps.build.outputs.sha256 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (tag v4)
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0 (tag v5)
         with:
           python-version: "3.12"
@@ -37,41 +42,63 @@ jobs:
           python -X utf8 tools/build_addon_zip.py --meta
           zip_path="$(python -X utf8 tools/build_addon_zip.py --out-dir dist)"
           echo "zip=$zip_path" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(sha256sum "$zip_path" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - name: zip 검사와 업로드 요청 시험(네트워크 없음)
         run: python -X utf8 -m unittest tools.test_addon_zip
-      - name: 변경 이력과 태그·버전 대조
-        id: tag
+      - name: 태그·버전 대조(dry-run)
         env:
           ZIP: ${{ steps.build.outputs.zip }}
         run: |
           set -eu
-          : > changelog.md
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then
-            git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
-            git tag -l --format='%(contents)' "$GITHUB_REF_NAME" > changelog.md
-            echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
-            python -X utf8 tools/curseforge_upload.py --zip "$ZIP" --tag "$GITHUB_REF_NAME" --changelog-file changelog.md --dry-run
+            python -X utf8 tools/curseforge_upload.py --zip "$ZIP" --tag "$GITHUB_REF_NAME" --dry-run
           else
-            echo "tag=" >> "$GITHUB_OUTPUT"
-            python -X utf8 tools/curseforge_upload.py --zip "$ZIP" --changelog-file changelog.md --dry-run
+            python -X utf8 tools/curseforge_upload.py --zip "$ZIP" --dry-run
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2 (tag v4)
         with:
           name: wowask-zip
           path: ${{ steps.build.outputs.zip }}
           retention-days: 14
+
+  upload:
+    needs: package
+    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && inputs.dry_run == false && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    environment: curseforge
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (tag v4)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0 (tag v5)
+        with:
+          python-version: "3.12"
+      - name: 같은 zip 다시 빌드(같은 입력이면 같은 바이트)와 대조
+        env:
+          WANT: ${{ needs.package.outputs.sha256 }}
+        run: |
+          set -eu
+          zip_path="$(python -X utf8 tools/build_addon_zip.py --out-dir dist)"
+          got="$(sha256sum "$zip_path" | cut -d' ' -f1)"
+          if [ "$got" != "$WANT" ]; then echo "zip 이 package 작업과 다르다" >&2; exit 1; fi
+      - name: 변경 이력(주석 태그의 제목과 본문, 서명 제외)
+        run: |
+          set -eu
+          : > changelog.md
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            git fetch --force --no-tags origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+            git tag -l --format='%(contents:subject)%0a%0a%(contents:body)' "$GITHUB_REF_NAME" > changelog.md
+          fi
       - name: CurseForge 업로드
-        if: env.UPLOAD == 'true'
         env:
           CF_API_KEY: ${{ secrets.CF_API_KEY }}
-          ZIP: ${{ steps.build.outputs.zip }}
-          TAG: ${{ steps.tag.outputs.tag }}
+          ZIP: ${{ needs.package.outputs.zip }}
         run: |
           set -eu
           if [ -z "$CF_API_KEY" ]; then echo "시크릿 CF_API_KEY 가 없습니다" >&2; exit 1; fi
           echo "::add-mask::$CF_API_KEY"
-          if [ -n "$TAG" ]; then
-            python -X utf8 tools/curseforge_upload.py --zip "$ZIP" --tag "$TAG" --changelog-file changelog.md
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            python -X utf8 tools/curseforge_upload.py --zip "$ZIP" --tag "$GITHUB_REF_NAME" --changelog-file changelog.md
           else
             python -X utf8 tools/curseforge_upload.py --zip "$ZIP" --changelog-file changelog.md
           fi
