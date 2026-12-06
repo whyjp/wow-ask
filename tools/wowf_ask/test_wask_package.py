@@ -106,6 +106,27 @@ class PackageBoundaryTest(unittest.TestCase):
                     bad.append((f.name, line, f"최상위 모듈 {name}"))
         self.assertEqual(bad, [])
 
+    def test_k5_exception_list_is_fixed(self):
+        """예외 목록은 4개로 고정한다. 모듈을 더 얹으려면 이 시험과 36c 3.3.5 를 함께 고친다."""
+        self.assertEqual(SCRIPT_MODULES_KEPT_FOR_K5, {"slots", "report", "iconstore", "npc_names"})
+
+    def test_no_module_in_the_package_imports_service(self):
+        """`wask/` 안 어떤 모듈(함수 안 lazy import 포함)도 `wask.service` 나 최상위 `service` 를 가져오지 않는다.
+        `python -m wask.service` 로 뜬 `__main__` 과 가져온 `wask.service` 가 둘이 되는 이중 import 를 막는다."""
+        bad = []
+        for f in pkg_files():
+            for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
+                if isinstance(node, ast.Import):
+                    names = [a.name for a in node.names]
+                elif isinstance(node, ast.ImportFrom):
+                    base = ("." * node.level) + (node.module or "")
+                    names = [base] + [f"{base}.{a.name}" for a in node.names]
+                else:
+                    continue
+                if any(n in ("service", "wask.service") or n.lstrip(".") == "service" for n in names):
+                    bad.append((f.name, node.lineno))
+        self.assertEqual(bad, [])
+
     def test_k5_pending_modules_are_leaves(self):
         """허용한 최상위 모듈은 우리 모듈을 최상위 이름으로 가져오지 않는다(패키지 → 스크립트 → 패키지 되돌림이 없다)."""
         top = {p.stem for p in HERE.glob("*.py") if not p.name.startswith("test_")} - SCRIPT_MODULES_KEPT_FOR_K5
