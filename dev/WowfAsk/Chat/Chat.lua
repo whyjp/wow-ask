@@ -10,7 +10,7 @@ local L = A.L
 
 local CHAT_MEM = 60
 -- 상수 (24.2): THREAD_MAX 는 스레드 수(LRU)다. 모델로 보내는 이전 대화(4턴)와 화면 표시용 턴(10)은 별개.
--- 서비스 쪽 같은 값은 tools/wowf_ask/memory.py THREADS_MAX 이고, 두 값이 같은지 tools/wowf_ask/test_memory.py 가 확인한다.
+-- 서비스 쪽 같은 값은 tools/wowf_ask/wask/memory.py THREADS_MAX 이고, 두 값이 같은지 tools/wowf_ask/test_memory.py 가 확인한다.
 A.THREAD_MAX = 15            -- 채팅 스레드는 최근 사용한 15개만 유지(LRU: 질문하거나 열면 맨 앞으로)
 A.THREAD_TURNS_SHOWN = 10    -- 스레드 안 화면 표시용 이력(영속 저장 턴 수). 모델 전송 맥락과 무관
 A.HIST_SEND_MAX = 4          -- 서비스가 모델에 보내는 이전 대화 턴 수(미리보기 N 상한). 애드온은 본문을 보내지 않는다

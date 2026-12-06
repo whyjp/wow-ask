@@ -613,7 +613,7 @@ A.PERSONA_NAME_MAX = 12
 A.PERSONA_STYLE_MAX = 40
 A.PERSONA_PENDING_SEC = 60   -- 보낸 값을 서버 값보다 우선해 보여 주는 시간(서버가 받는 데 걸리는 시간)
 -- 샘플 버튼(설정 > 페르소나): 누르면 입력칸만 채우고 저장은 사용자가 한다. 항목 { label, name, style }(이름 12자, 말투 40자 이내, 서버 검수를 통과하는 값).
--- 대시보드의 PERSONA_SAMPLES(tools/wowf_ask/persona.py)와 같은 내용을 두 곳에 둔다(test_persona 가 일치와 검수 통과를 확인한다). 비어 있으면 샘플 줄이 없다.
+-- 대시보드의 PERSONA_SAMPLES(tools/wowf_ask/wask/persona.py)와 같은 내용을 두 곳에 둔다(test_persona 가 일치와 검수 통과를 확인한다). 비어 있으면 샘플 줄이 없다.
 A.PERSONA_SAMPLES = {}
 
 local function personaDb()
