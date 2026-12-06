@@ -35,4 +35,4 @@
 
 ## 원칙
 KISS, 모듈 분리, 데이터와 로직 분리, 외부 코드 복사 시 라이선스 파일 동봉(갓존슨 `Licenses/` 방식 참고).
-하네스(프롬프트, 범주, 답 정리)와 실행기(`tools/wowf_ask/executors/`, CLI 인자·프로세스·원시 이벤트)는 가른다: 실행기는 하네스 모듈을 import 하지 않고, 프롬프트 접두 바이트를 바꾸는 변경은 해시 시험과 인자 골든 갱신 이유를 커밋 메시지에 적는다(`docs/11` 44절).
+하네스(프롬프트, 범주, 답 정리)와 실행기(`tools/wowf_ask/executors/`, CLI 인자·프로세스·원시 이벤트)는 가른다: 실행기는 하네스 모듈을 import 하지 않고, 프롬프트 접두 바이트를 바꾸는 변경은 해시 시험과 인자 골든 갱신 이유를 커밋 메시지에 적는다(`docs/11` 44절). `tools/wowf_ask` 에 모듈을 새로 만들면 답 캐시 epoch 의 재료 목록(`service.EPOCH_FILES`)이나 제외 목록(`service.EPOCH_EXCLUDED`, 이유 포함) 중 한 곳에 넣는다. `service.py` 에 저장 전 답을 바꾸는 함수를 더하면 `service.EPOCH_SERVICE_NAMES` 에 넣고, 저장 전 호출 순서·조립을 바꾸면 `CACHE_SCHEMA` 를 올린다(`docs/11` 45절, `test_cache_route`).
