@@ -17,7 +17,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "wowf_db"))
 
-import categories as C  # noqa: E402
+import wask.categories as C  # noqa: E402
 import claude_runner as cr  # noqa: E402
 import local_mcp as LM  # noqa: E402
 import test_roaming_tools as TRT  # noqa: E402

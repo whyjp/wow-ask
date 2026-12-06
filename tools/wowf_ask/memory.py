@@ -14,7 +14,7 @@ import threading
 import time
 from pathlib import Path
 
-from qhistory import THREAD_CODE  # noqa: E402  대화 식별자 = 질의 ID 의 스레드 코드(계약 28절)
+from wask.qhistory import THREAD_CODE  # noqa: E402  대화 식별자 = 질의 ID 의 스레드 코드(계약 28절)
 
 TID_RE = re.compile(r"^(?:" + THREAD_CODE + r"|default)\Z")
 DEFAULT_TID = "default"
@@ -435,7 +435,7 @@ def entities_from_result(res: dict, question: str = "", answer: str = "", lexico
                  "y": r.get("y"), "role": "answered"})
     if lexicon is not None:
         try:
-            import grounding
+            import wask.grounding as grounding
             for text, role in ((question, "asked"), (answer, "answered")):
                 for sent in grounding.split_sentences(text or ""):
                     for m in grounding.find_mentions(sent, lexicon):

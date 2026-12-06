@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import localdb  # noqa: E402
+import wask.localdb as localdb  # noqa: E402
 import test_dashboard as td  # noqa: E402
 
 

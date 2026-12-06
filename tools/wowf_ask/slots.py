@@ -10,7 +10,7 @@ import sys
 import time
 from pathlib import Path
 
-import wask_paths
+import wask.wask_paths as wask_paths
 
 N_SLOTS = 256  # 계약 18.1: RPC 모드가 질의당 슬롯을 더 쓴다
 WINDOW = 12

@@ -9,10 +9,7 @@ from __future__ import annotations
 import json
 import re
 
-try:
-    from prompts import MCP_NAME
-except ImportError:  # pragma: no cover
-    from .prompts import MCP_NAME
+from wask.prompts import MCP_NAME
 
 
 def short(v, n: int) -> str:

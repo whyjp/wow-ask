@@ -16,10 +16,7 @@ from __future__ import annotations
 import json
 import re
 
-try:
-    from lines_clean import dedupe_refs, is_empty_item
-except ImportError:  # pragma: no cover
-    from .lines_clean import dedupe_refs, is_empty_item
+from wask.lines_clean import dedupe_refs, is_empty_item
 
 TOKEN_RE = re.compile(r"\{([siqgm]):([^{}|\n]{1,60})\}")  # m = 지도 지점 {m:이름@x,y}
 _HANGUL = re.compile(r"[가-힣]")

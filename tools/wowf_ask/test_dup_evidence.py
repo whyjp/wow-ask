@@ -5,9 +5,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import autolink as A  # noqa: E402
+import wask.autolink as A  # noqa: E402
 import claude_runner as cr  # noqa: E402
-import grounding as G  # noqa: E402
+import wask.grounding as G  # noqa: E402
 
 DASH = Path(__file__).resolve().parent / "dashboard"
 
@@ -39,7 +39,7 @@ class NameEchoTest(unittest.TestCase):
         self.assertEqual(link("{g:344} 마리"), "{g:344} 마리")
 
     def test_runner_finalize_collapses_tokens_that_resolve_to_the_same_id(self):
-        src = (Path(__file__).resolve().parent / "entities.py").read_text(encoding="utf-8")
+        src = (Path(__file__).resolve().parent / "wask" / "entities.py").read_text(encoding="utf-8")
         self.assertIn("dedupe_refs(re.sub(", src)
         self.assertEqual(cr.clamp_lines(["{g:344} {g:344}에게"]), ["{g:344}에게"])
 

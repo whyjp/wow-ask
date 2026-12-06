@@ -10,8 +10,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-import grounding as g  # noqa: E402
-from grounding import Entity as E  # noqa: E402
+import wask.grounding as g  # noqa: E402
+from wask.grounding import Entity as E  # noqa: E402
 
 REAL_DB = HERE.parents[1] / "data" / "db" / "local.sqlite"
 ALLY = {"faction": "Alliance", "race": "Human", "class": "MAGE", "level": 25,

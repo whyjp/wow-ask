@@ -8,10 +8,7 @@ from __future__ import annotations
 import json
 import re
 
-try:
-    from lines_clean import dedupe_refs, is_empty_item, normalize_indent
-except ImportError:  # pragma: no cover
-    from .lines_clean import dedupe_refs, is_empty_item, normalize_indent
+from wask.lines_clean import dedupe_refs, is_empty_item, normalize_indent
 
 MAX_LINES = 16
 MAX_BYTES = 8000

@@ -15,7 +15,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "wowf_db"))
 
 import test_curated as TC  # noqa: E402
-import wiki as W  # noqa: E402
+import wask.wiki as W  # noqa: E402
 import wiki_mcp as WM  # noqa: E402
 
 SERVER = HERE / "wiki_mcp.py"

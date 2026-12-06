@@ -28,7 +28,7 @@ OUT_DEFAULT = REPO / "docs" / "results" / "performance"
 if str(ASK) not in sys.path:
     sys.path.insert(0, str(ASK))
 
-import wask_paths  # noqa: E402
+import wask.wask_paths as wask_paths  # noqa: E402
 
 GAME_ROOT = Path(wask_paths.resolve_game_root())      # 명시 → WOWF_GAME_ROOT → 기본 경로(36c 5.3)
 FORBIDDEN = [REPO / "data", REPO / "dev", GAME_ROOT]

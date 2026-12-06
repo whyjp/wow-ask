@@ -63,7 +63,7 @@ P0 문서·표기 ──▶ P1 하네스·실행기 분리(동작 불변, 다른
                    P7 공개 베타 릴리스 (P3, P4, P5 의 5a~5c 가 필요. 5d·5e 는 관문을 통과한 것만 싣는다)
 ```
 
-P0·P1 의 선행 컨펌(C1·C23)은 2026-12-06 에 확정됐다. **P1 은 완료됐다**: 사용자의 "각 태스크를 가능한 계속 진행" 지시로 구현하고 독립 검수를 거쳐 main `3533c7e` 에 병합했다(2026-12-06). 그 안전망(해시 시험, argv 골든, 원시 루프 골든, 실행기 경계 시험)이 이후 단계의 회귀 시험이다. **P1b 도 완료됐다**: Q16 의 "지금 시작" 지시로 구현해 main `20b1970` 에 병합했다(2026-12-06). P0(문서 정리)와 P2 이후 단계의 시작은 단계마다 사용자 지시를 따른다. P2 는 Q15 의 "승인하고 시작" 으로 먼저 시작하라는 지시를 받았고(시작 대상이 P2 라는 것은 권고 선택지에서 읽은 것이다 `[설계 판단]`), P3a 는 P2 병합 뒤에 시작한다.
+P0·P1 의 선행 컨펌(C1·C23)은 2026-12-06 에 확정됐다. **P1 은 완료됐다**: 사용자의 "각 태스크를 가능한 계속 진행" 지시로 구현하고 독립 검수를 거쳐 main `3533c7e` 에 병합했다(2026-12-06). 그 안전망(해시 시험, argv 골든, 원시 루프 골든, 실행기 경계 시험)이 이후 단계의 회귀 시험이다. **P1b 도 완료됐다**: Q16 의 "지금 시작" 지시로 구현해 main `20b1970` 에 병합했다(2026-12-06). P0(문서 정리)와 P2 이후 단계의 시작은 단계마다 사용자 지시를 따른다. P2 는 Q15 의 "승인하고 시작" 으로 먼저 시작하라는 지시를 받았고(시작 대상이 P2 라는 것은 권고 선택지에서 읽은 것이다 `[설계 판단]`), P3a 는 P2 병합 뒤에 시작한다. **P3a 의 K0~K2 는 구현돼 검수를 기다린다**(브랜치 `feat/p3a-kpack`: 기준선과 K1 결정과 K2 묶음은 36c 3.3.1~3.3.3, 패키지 `tools/wowf_ask/wask/` 에 모듈 27개). K3 부터는 검수 뒤에 한다.
 
 
 ## 1. 목표, 비목표, 결정
@@ -251,7 +251,7 @@ P0·P1 의 선행 컨펌(C1·C23)은 2026-12-06 에 확정됐다(9.5). P1 은 �
 
 ### P2 경로와 데이터 이관 — 구현 완료, 독립 검수 대기(브랜치 `feat/p2-paths`)
 
-구현은 `tools/wowf_ask/wask_paths.py`(`Paths`)이고 위치 표, 수용 기준별 증거, 결정은 36c 5절에 있다. 새 시험은 `test_wask_paths.py`(경로 표, 덮어쓰기, 읽기·쓰기 분리, 게임 폴더 순서, OS 경계, MCP 명령), `test_installed_layout.py`(읽기 전용 패키지 사본에서 `--fake` 서비스 실행의 쓰기 0건, 개발 배치 위치), `test_path_sources.py`(저장소 경로 직접 조합 소스 검사)다 `[관찰]`. 아래 표는 단계의 계획과 수용 기준이다.
+구현은 `tools/wowf_ask/wask/wask_paths.py`(`Paths`)이고 위치 표, 수용 기준별 증거, 결정은 36c 5절에 있다. 새 시험은 `test_wask_paths.py`(경로 표, 덮어쓰기, 읽기·쓰기 분리, 게임 폴더 순서, OS 경계, MCP 명령), `test_installed_layout.py`(읽기 전용 패키지 사본에서 `--fake` 서비스 실행의 쓰기 0건, 개발 배치 위치), `test_path_sources.py`(저장소 경로 직접 조합 소스 검사)다 `[관찰]`. 아래 표는 단계의 계획과 수용 기준이다.
 
 | 항목 | 내용 |
 |---|---|
@@ -564,7 +564,7 @@ git status --short && git branch -a && git worktree list
 git log --oneline -5 -- docs/36-public-beta-plan.md
 
 # 프롬프트 접두 해시(1.4절의 값과 같아야 한다). tools/wowf_ask 에서 실행
-python -B -X utf8 -c "import hashlib, json, claude_runner as cr, local_mcp as lm, categories as cat; d=lambda o,**k: hashlib.sha256(json.dumps(o, ensure_ascii=False, **k).encode()).hexdigest()[:8]; print(hashlib.sha256(cr.SYSTEM_PROMPT.encode()).hexdigest()[:12], len(lm.TOOLS), d(lm.TOOLS), d(lm.TOOLS, sort_keys=True), len(cat.QUEST_HARNESS), len(cat.ZONE_QUEST_NOTICE))"
+python -B -X utf8 -c "import hashlib, json, claude_runner as cr, local_mcp as lm, wask.categories as cat; d=lambda o,**k: hashlib.sha256(json.dumps(o, ensure_ascii=False, **k).encode()).hexdigest()[:8]; print(hashlib.sha256(cr.SYSTEM_PROMPT.encode()).hexdigest()[:12], len(lm.TOOLS), d(lm.TOOLS), d(lm.TOOLS, sort_keys=True), len(cat.QUEST_HARNESS), len(cat.ZONE_QUEST_NOTICE))"
 # 기대 출력: 62daab772287 29 296982fd 33037393 994 220
 
 # 시험(단계 시작 전의 기준선). 저장소 루트에서 실행

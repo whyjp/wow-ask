@@ -14,7 +14,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "wowf_db"))
 
 import local_mcp as LM  # noqa: E402
-import routing_geo as G  # noqa: E402
+import wask.routing_geo as G  # noqa: E402
 import travel as TR  # noqa: E402
 
 # 대륙 0: 지도 101(엘윈 숲 크기 3470.8 x 2314.6 야드), 102(서쪽 이웃). 대륙 1: 지도 201. 지도 301 은 경계 없음(던전).

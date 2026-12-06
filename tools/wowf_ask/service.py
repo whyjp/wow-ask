@@ -28,20 +28,20 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import wask_paths  # noqa: E402  (경로 계층: 읽기 자원과 쓰기 데이터의 위치는 여기서만 계산한다, docs/36c 5절)
+import wask.wask_paths as wask_paths  # noqa: E402  (경로 계층: 읽기 자원과 쓰기 데이터의 위치는 여기서만 계산한다, docs/36c 5절)
 import claude_runner  # noqa: E402  (완성본, 수정 금지)
 from slots import WINDOW, SlotStore, N_SLOTS  # noqa: E402
-import circuit  # noqa: E402
+import wask.circuit as circuit  # noqa: E402
 import rpc_bridge  # noqa: E402
-import autolink  # noqa: E402
-import term_yeonque  # noqa: E402  (용어 '연퀘' 결정적 후처리, docs/14 40절)
-import attribution  # noqa: E402  (출처 하단 표시: 도구 결과에 Leatrix 값이 있을 때만)
+import wask.autolink as autolink  # noqa: E402
+import wask.term_yeonque as term_yeonque  # noqa: E402  (용어 '연퀘' 결정적 후처리, docs/14 40절)
+import wask.attribution as attribution  # noqa: E402  (출처 하단 표시: 도구 결과에 Leatrix 값이 있을 때만)
 import memory  # noqa: E402  (계약 26 L1 스레드 메모리)
 import retention as retention_mod  # noqa: E402  (계약 26.4 보관 정리)
-import collect as collect_mod  # noqa: E402  (계약 27 퀘스트 제목 수집)
+import wask.collect as collect_mod  # noqa: E402  (계약 27 퀘스트 제목 수집)
 import npc_names as npcn_mod  # noqa: E402  (계약 43 NPC 한국어 이름 수집, 로컬 개발 스위치일 때만)
-import qhistory  # noqa: E402  (질의 ID: 영구 기록, 로그 링, ID 해석)
-import persona as persona_mod  # noqa: E402  (페르소나 검수·저장, docs/11 38절)
+import wask.qhistory as qhistory  # noqa: E402  (질의 ID: 영구 기록, 로그 링, ID 해석)
+import wask.persona as persona_mod  # noqa: E402  (페르소나 검수·저장, docs/11 38절)
 from executors.claude_cli import ClaudeCliExecutor  # noqa: E402  (답 캐시 서명의 경로 id)
 
 try:  # 진행 단계·확인된 사실 (계약 22, Q 소유 progress.py). 없으면 같은 시그니처의 최소 스텁
@@ -303,33 +303,33 @@ CACHE_SCHEMA = 2
 EPOCH_FILES = (
     # 프롬프트와 질의 해석
     "claude_runner.py",         # 사용자 프롬프트 조립, 질의 검증, 참조 확정(finalize_refs), 파사드
-    "prompts.py",               # 시스템 프롬프트·스키마 상수
-    "categories.py",            # 범주 하네스 문구와 범주 판정
-    "persona.py",               # 페르소나 블록 문구와 검수(통과한 값만 프롬프트에 들어간다)
+    "wask/prompts.py",               # 시스템 프롬프트·스키마 상수
+    "wask/categories.py",            # 범주 하네스 문구와 범주 판정
+    "wask/persona.py",               # 페르소나 블록 문구와 검수(통과한 값만 프롬프트에 들어간다)
     "prefetch.py",              # 사전 조회: 결과가 프롬프트에 들어간다
-    "grounding.py",             # 사전 조회 계획(prefetch.plan)이 쓰는 이름 사전·일치 규칙
+    "wask/grounding.py",             # 사전 조회 계획(prefetch.plan)이 쓰는 이름 사전·일치 규칙
     # 실행기와 결과 조립
     "executors/claude_cli.py",  # 인자 조립(모델·시스템 프롬프트·스키마·허용 도구)과 최종 결과 해석
     "harness_run.py",           # 결과 조립(줄 자르기, 거부된 답 채택)
-    "harness_events.py",        # 도구 결과 이벤트의 이름 변환: 출처 표시와 참조 수집이 읽는다
-    "answer_clean.py",          # 답 정리
-    "entities.py",              # 참조 수집과 확정
-    "lines_clean.py",           # 줄 정리, 참조 중복 제거
+    "wask/harness_events.py",        # 도구 결과 이벤트의 이름 변환: 출처 표시와 참조 수집이 읽는다
+    "wask/answer_clean.py",          # 답 정리
+    "wask/entities.py",              # 참조 수집과 확정
+    "wask/lines_clean.py",           # 줄 정리, 참조 중복 제거
     "progress.py",              # 확인된 사실의 참조(facts_from_tool_result → DeepProgress.factrefs): 줄 먼저 쓰기(_on_lines)가
                                 # 엔티티로 넣어 finalize_refs 뒤 refs 에 남고, deep 실패 시 그 답이 최종으로 캐시된다
     # 도구(MCP 서버와 그 계산 모듈): 도구 정의와 결과 문장이 답을 바꾼다
-    "local_mcp.py", "rep_standing.py", "stat_effects.py", "xp_estimate.py", "zone_xp.py", "routing_geo.py",
-    "leveling_route.py", "wowf_io.py", "profiles.py",
-    "wiki_mcp.py", "wiki.py",
+    "local_mcp.py", "wask/rep_standing.py", "wask/stat_effects.py", "wask/xp_estimate.py", "wask/zone_xp.py", "wask/routing_geo.py",
+    "wask/leveling_route.py", "wask/wowf_io.py", "wask/profiles.py",
+    "wiki_mcp.py", "wask/wiki.py",
     "state_mcp.py",
     "game_mcp.py",              # 도구 정의가 요청에 붙는다(게임 값을 실제로 쓴 답은 캐시하지 않는다)
     "wowdb_proxy_mcp.py", "wowdb_tools.json",
     # 저장 전 결정적 후처리가 부르는 모듈(저장본에 그대로 남는다)
     "wowdb.py",                 # 이름 토큰 해석(_finalize 의 resolver)
-    "localdb.py",               # 로컬 DB 조회: _apply_local(빈 칸 채움), _keep_quest_ids, _link_sources 의 입력
-    "autolink.py",              # 자동 링크(저장 때는 도구 결과에서 모은 이름을 쓴다. 꺼낼 때 다시 돌리는 것과 입력이 다르다)
-    "term_yeonque.py",          # 용어 '연퀘' 후처리
-    "attribution.py",           # 출처 표시
+    "wask/localdb.py",               # 로컬 DB 조회: _apply_local(빈 칸 채움), _keep_quest_ids, _link_sources 의 입력
+    "wask/autolink.py",              # 자동 링크(저장 때는 도구 결과에서 모은 이름을 쓴다. 꺼낼 때 다시 돌리는 것과 입력이 다르다)
+    "wask/term_yeonque.py",          # 용어 '연퀘' 후처리
+    "wask/attribution.py",           # 출처 표시
 )
 
 # service.py 안에서 저장 전 답을 바꾸는 이름(함수, 클래스 메서드 `클래스.메서드`, 모듈 상수). 이 원문만 epoch 에 들어간다.
@@ -352,22 +352,25 @@ EPOCH_EXCLUDED = {
     "executors/__init__.py": "빈 패키지 표시",
     "executors/base.py": "요청·결과 형식 정의. 값은 claude_runner 가 채운다",
     "watchdog.py": "멈춤 판정. 멈춘 답은 salvage 로 가고 캐시하지 않는다",
-    "thread_policy.py": "스레드 맥락 정책. 스레드·이력이 있는 질의는 캐시하지 않는다",
+    "wask/thread_policy.py": "스레드 맥락 정책. 스레드·이력이 있는 질의는 캐시하지 않는다",
     "memory.py": "스레드 메모리 저장소. 맥락 의존 질의는 캐시하지 않는다",
     "api_catalog.py": "게임 API 목록. 게임 호출을 쓴 답은 캐시하지 않는다",
     "rpc_bridge.py": "게임 호출 통로. 게임 호출을 쓴 답은 캐시하지 않는다",
     "gen_rpc_deny.py": "게임 API 거부 목록 생성 도구(개발용)",
-    "circuit.py": "wowdb 차단 상태 판정(시간·실패 수)",
-    "wask_paths.py": "경로 계산(Paths). 어느 파일을 읽고 쓰는지만 정하고 답의 내용을 만들지 않는다",
+    "wask/circuit.py": "wowdb 차단 상태 판정(시간·실패 수)",
+    "wask/__init__.py": "패키지 표시와 버전 문자열(다른 우리 모듈을 import 하지 않는다)",
+    "wask/__main__.py": "`python -m wask` 진입점(답 경로가 import 하지 않는다)",
+    "wask/cli.py": "`wask` 명령 진입점(지금은 --version 만. 답 경로가 import 하지 않는다)",
+    "wask/wask_paths.py": "경로 계산(Paths). 어느 파일을 읽고 쓰는지만 정하고 답의 내용을 만들지 않는다",
     "slots.py": "슬롯 파일 쓰기",
-    "qhistory.py": "질의 기록",
+    "wask/qhistory.py": "질의 기록",
     "retention.py": "보관 기간 정리",
-    "collect.py": "퀘스트 제목 수집",
+    "wask/collect.py": "퀘스트 제목 수집",
     "npc_names.py": "NPC 이름 수집(개발 전용)",
     "report.py": "디버깅 리포트",
     "dashboard_server.py": "대시보드",
     "iconstore.py": "아이콘 저장소(대시보드)",
-    "iconstore_blp.py": "아이콘 변환(대시보드)",
+    "wask/iconstore_blp.py": "아이콘 변환(대시보드)",
     "persona_cases.py": "시험 자료",
     "eval_grounding.py": "평가 도구",
     "eval_place_knowledge.py": "평가 도구",
@@ -1829,7 +1832,7 @@ class AskService:
             return
         t0 = time.perf_counter()
         try:
-            import grounding
+            import wask.grounding as grounding
             ctx = {k: v for k, v in job.q.items() if k not in ("thread", "history")}   # 26.7: 이전 대화는 증거 아님
             g = grounding.grade(res.get("lines") or [], list(prog.evidence), self.lexicon, ctx=ctx,
                                 question=job.q.get("text"))
@@ -3455,7 +3458,7 @@ def make_rpc(repo: "Path | wask_paths.Paths") -> "rpc_bridge.RpcBridge":
 def load_lexicon(db_path: Path):
     """근거 검증 엔티티 사전(docs/16): 로컬 DB 에서 1회 적재. 실패하면 검증을 끈다."""
     try:
-        import grounding
+        import wask.grounding as grounding
         t0 = time.perf_counter()
         lex = grounding.Lexicon.from_sqlite(db_path)
         print(f"[ask] 근거 검증 사전 적재 {time.perf_counter() - t0:.2f}초")
@@ -3468,7 +3471,7 @@ def load_lexicon(db_path: Path):
 def load_profiles(root: Path) -> "ProfileLink | None":
     """E 의 profiles.ProfileStore 를 연결한다. 없으면 상태 기억 기능을 끈다."""
     try:
-        import profiles as _profiles
+        import wask.profiles as _profiles
         return ProfileLink(_profiles.ProfileStore(root), root, module=_profiles)
     except Exception as e:  # 아직 없거나 생성 실패
         print(f"[ask] 경고: 플레이어 상태 기억 꺼짐 ({type(e).__name__}: {e})")
@@ -3653,7 +3656,7 @@ def _main(argv=None) -> int:
     local, local_cfg = None, None
     db_path = paths.db_path
     if not a.no_local:
-        import localdb
+        import wask.localdb as localdb
         local = localdb.LocalDb.open(db_path)
         if local is not None and wask_paths.mcp_script("local_mcp").is_file():
             local_cfg = local_mcp_config(paths, db_path)

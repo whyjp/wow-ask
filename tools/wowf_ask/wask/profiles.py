@@ -22,7 +22,7 @@ import time
 import uuid
 from pathlib import Path
 
-import rep_standing as rs
+import wask.rep_standing as rs
 
 # ---------------------------------------------------------------- 카탈로그
 # 필드 정의: (이름, 형식 "int"|"str", 필수 여부). 선택 필드가 없거나 비면 int=0, str="". 스키마보다 많은 필드는 무시.

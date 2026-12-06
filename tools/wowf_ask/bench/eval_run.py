@@ -221,7 +221,7 @@ def _attempt(item: dict, rep: int, *, ask_fn, db: Path, wiki_dir: Path | None, m
 
 
 def grade_row(row: dict, q: dict, lex, events: list | None = None) -> dict | None:
-    import grounding as gr
+    import wask.grounding as gr
     evs = events if events is not None else row.get("tool_events") or []
     try:
         g = gr.grade(row.get("lines") or [], [dict(e, type="tool_result") for e in evs],
@@ -402,7 +402,7 @@ def main(argv=None, ask_fn=None) -> int:
         print(f"이미 있는 tag: {tag} (--force 로 덮어쓰기)")
         return 2
     import claude_runner as cr
-    import grounding as gr
+    import wask.grounding as gr
     if a.no_prefetch:
         cr.PREFETCH_ENABLED = False
     model = a.model or cr.MODEL

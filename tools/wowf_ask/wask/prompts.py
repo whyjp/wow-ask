@@ -7,7 +7,7 @@
 """
 from __future__ import annotations
 
-from pathlib import Path
+import wask.wask_paths as wask_paths
 
 MCP_NAME = "wowdb"
 MCP_TOOLS = [f"mcp__{MCP_NAME}__search", f"mcp__{MCP_NAME}__get_entity", f"mcp__{MCP_NAME}__list_entities"]
@@ -26,7 +26,7 @@ LOCAL_TOOLS = [f"mcp__{LOCAL_NAME}__{t}" for t in
 def _local_has(tool: str) -> bool:
     """local_mcp.py 소스에 도구가 정의돼 있는지. 서버에 없는 도구를 먼저 허용하지 않으려고 확인한다."""
     try:
-        return f'"{tool}"' in (Path(__file__).resolve().parent / "local_mcp.py").read_text(encoding="utf-8")
+        return f'"{tool}"' in (wask_paths.CODE_DIR / "local_mcp.py").read_text(encoding="utf-8")
     except OSError:
         return False
 

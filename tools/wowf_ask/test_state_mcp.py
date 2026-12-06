@@ -9,7 +9,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-import profiles as pf  # noqa: E402
+import wask.profiles as pf  # noqa: E402
 
 PID = "3fa9c2d1"
 SERVER = HERE / "state_mcp.py"

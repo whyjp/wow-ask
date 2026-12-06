@@ -29,7 +29,7 @@ for _p in (str(ASK), str(BENCH)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-import profiles as P  # noqa: E402
+import wask.profiles as P  # noqa: E402
 
 SLOT_IDS = {"HEAD": 1, "NECK": 2, "SHOULDER": 3, "SHIRT": 4, "CHEST": 5, "WAIST": 6, "LEGS": 7, "FEET": 8,
             "WRIST": 9, "HANDS": 10, "FINGER1": 11, "FINGER2": 12, "TRINKET1": 13, "TRINKET2": 14, "BACK": 15,

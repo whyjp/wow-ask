@@ -13,7 +13,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import local_mcp as LM  # noqa: E402
-import profiles as pf  # noqa: E402
+import wask.profiles as pf  # noqa: E402
 
 PID = "3fa9c2d1"
 ZONE = 100

@@ -21,7 +21,7 @@ REPO = ASK.parent.parent
 if str(ASK) not in sys.path:
     sys.path.insert(0, str(ASK))
 
-import wask_paths  # noqa: E402
+import wask.wask_paths as wask_paths  # noqa: E402
 SET_DEFAULT = BENCH / "eval_capability.json"
 SET_SAMPLE = BENCH / "eval_capability.sample.json"
 DOCS_EVAL = REPO / "docs" / "results" / "eval"

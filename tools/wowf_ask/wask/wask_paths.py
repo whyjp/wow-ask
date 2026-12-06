@@ -21,8 +21,9 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent            # 코드 폴더(모듈이 있는 폴더)
-DEV_REPO = HERE.parent.parent                      # 개발 체크아웃의 저장소 루트(이 파일 기준)
+HERE = Path(__file__).resolve().parent            # 이 패키지 폴더(wask/)
+CODE_DIR = HERE.parent                             # 코드 폴더: 아직 패키지로 옮기지 않은 모듈(service.py 등)이 있는 폴더(K4 에서 패키지 폴더가 된다)
+DEV_REPO = CODE_DIR.parent.parent                  # 개발 체크아웃의 저장소 루트(이 파일 기준)
 
 APP_DIR = "wask"                                   # 사용자 데이터 폴더 이름(36c 5.2)
 LEGACY_SANDBOX_DIR = "wowf_ask"                    # 개발 배치의 샌드박스 폴더 이름(지금 위치를 바꾸지 않는다)
@@ -82,7 +83,7 @@ def mcp_python() -> str:
 def mcp_script(name: str) -> Path:
     """MCP 자식 스크립트(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)의 경로. 지금은 코드 폴더의 `<name>.py`
     (K3 에서 패키지 모듈 실행으로 바뀐다. 호출하는 쪽은 `mcp_command` 만 부르므로 이 함수가 바뀌는 곳이다)."""
-    return HERE / f"{name}.py"
+    return CODE_DIR / f"{name}.py"
 
 
 def mcp_command(name: str, *args) -> dict:
@@ -92,7 +93,7 @@ def mcp_command(name: str, *args) -> dict:
 
 def wowf_db_dir() -> Path:
     """`tools/wowf_db/`(quest_alts 와 client_wdb 를 읽는다). 개발 체크아웃에만 있다. 설치 환경에 싣는지는 P3 에서 정한다 `[미검증]`(36c 3.2)."""
-    return HERE.parent / "wowf_db"
+    return CODE_DIR.parent / "wowf_db"
 
 
 # ---------------------------------------------------------------- Paths
@@ -165,7 +166,7 @@ class Paths:
         r = Path(repo) if repo is not None else DEV_REPO
         api = r / "data" / "ask" / "api"
         db = r / "data" / "db" / "local.sqlite"
-        read = dict(code_dir=HERE, dashboard_dir=HERE / "dashboard", css_dir=code_root / "css", wiki_dir=r / "wiki",
+        read = dict(code_dir=CODE_DIR, dashboard_dir=CODE_DIR / "dashboard", css_dir=code_root / "css", wiki_dir=r / "wiki",
                     addon_dir=code_root / "dev" / "WowfAsk", api_dir=api, catalog=api / "catalog.json", db_path=db)
         if data_dir is not None:
             return Paths(mode="dev", base_dir=Path(data_dir), **read, **_user_write_layout(Path(data_dir)))
@@ -188,7 +189,7 @@ class Paths:
         res = Path(resource_dir)
         root = Path(data_dir) if data_dir is not None else user_data_root()
         api = res / "data" / "api"
-        read = dict(code_dir=HERE, dashboard_dir=HERE / "dashboard", css_dir=res / "css", wiki_dir=res / "data" / "wiki",
+        read = dict(code_dir=CODE_DIR, dashboard_dir=CODE_DIR / "dashboard", css_dir=res / "css", wiki_dir=res / "data" / "wiki",
                     addon_dir=res / "addon" / "WowfAsk", api_dir=api, catalog=api / "catalog.json",
                     db_path=root / "db" / data_version / "local.sqlite")
         return Paths(mode="installed", base_dir=root, **read, **_user_write_layout(root))

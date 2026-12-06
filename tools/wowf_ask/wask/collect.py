@@ -22,7 +22,7 @@ import threading
 import time
 from pathlib import Path
 
-import wask_paths
+import wask.wask_paths as wask_paths
 
 KIND = "quest_titles"
 BATCH_MAPS = 40            # 애드온 상한(A.COLLECT.MAX_MAPS)과 같다

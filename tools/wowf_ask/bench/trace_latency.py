@@ -16,7 +16,7 @@ OUT = REPO / "data" / "ask" / "bench"     # 결과 파일(원문 답 포함 가�
 OUT.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(REPO / "tools" / "wowf_ask"))
 import claude_runner as c  # noqa: E402
-import categories  # noqa: E402
+import wask.categories as categories  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--kill-at-init", action="store_true")

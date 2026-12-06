@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import profiles as pf  # noqa: E402
+import wask.profiles as pf  # noqa: E402
 import state_mcp as sm  # noqa: E402
 
 PID = "3fa9c2d1"

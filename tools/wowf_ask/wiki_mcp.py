@@ -18,7 +18,7 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import wiki as W  # noqa: E402
+import wask.wiki as W  # noqa: E402
 
 PROTOCOL = "2025-03-26"
 SERVER_INFO = {"name": "wowwiki", "version": "0.0.1"}

@@ -10,7 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import local_mcp as LM  # noqa: E402
-import profiles as pf  # noqa: E402
+import wask.profiles as pf  # noqa: E402
 
 PID = "3fa9c2d1"
 # 실제 사례: 타릴준(19)과 어둠의 마법(115)은 preQuestGroup [20, 98387] 이라 둘 다 끝내야 받는다. 98387 은 진행 중, 20 은 완료.

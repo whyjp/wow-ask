@@ -71,7 +71,7 @@ STATE_VIA_TOOL = {"talents": ("local_talent",),
 def _state_cats() -> set:
     global STATE_CATS
     if STATE_CATS is None:
-        import profiles as P
+        import wask.profiles as P
         STATE_CATS = set(P.CATEGORIES)
     return STATE_CATS
 
@@ -208,7 +208,7 @@ def check_gate(lines: list, tool_events: list, blocked: dict | None = None) -> d
 
 
 def format_rules(row: dict, zone: str | None) -> list[dict]:
-    import autolink as A
+    import wask.autolink as A
     lines = [x for x in row.get("lines") or [] if isinstance(x, str)]
     text = "\n".join(lines)
     out = [{"id": "lines", "pass": 1 <= len(lines) <= 16 and all(0 < len(x) <= 700 for x in lines),
@@ -336,7 +336,7 @@ class JudgeCache:
 def render(row: dict, lex) -> list[str]:
     if lex is None:
         return list(row.get("lines") or [])
-    import grounding as gr
+    import wask.grounding as gr
     return [gr.render_tokens(x, lex, row.get("entities")) for x in row.get("lines") or []]
 
 
@@ -749,7 +749,7 @@ def main(argv=None, judge_fn=None, lex=None) -> int:
         rp = root / C.valid_tag(a.tag) / "results.json"
         doc = json.loads(rp.read_text(encoding="utf-8"))
         if lex is None:
-            import grounding as gr
+            import wask.grounding as gr
             lex = gr.Lexicon.from_sqlite(Path(a.db) if a.db else C.default_db())
         cache = JudgeCache(root / "judge_cache.jsonl", root)
         sc = score_results(doc, judge_fn=judge_fn, judge_model=a.judge_model, cache=cache, lex=lex, jobs=a.jobs,

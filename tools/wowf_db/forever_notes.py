@@ -21,7 +21,7 @@ ASK_DIR = REPO_ROOT / "tools" / "wowf_ask"
 if str(ASK_DIR) not in sys.path:
     sys.path.insert(0, str(ASK_DIR))
 
-import wiki as W  # noqa: E402
+import wask.wiki as W  # noqa: E402
 
 WIKI_DIR = REPO_ROOT / "wiki"
 DB_PATH = REPO_ROOT / "data" / "db" / "local.sqlite"

@@ -16,10 +16,10 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "wowf_db"))
 
-import autolink as AL  # noqa: E402
+import wask.autolink as AL  # noqa: E402
 import claude_runner as CR  # noqa: E402
 import local_mcp as LM  # noqa: E402
-import routing_geo as G  # noqa: E402
+import wask.routing_geo as G  # noqa: E402
 import test_routing_geo as TG  # noqa: E402
 
 B103 = (0, 0.0, 2314.6, -6941.6, -3470.8)      # 지도 103: 지도 102 의 서쪽 이웃(먼 지역)
@@ -263,17 +263,17 @@ class NameEcho(unittest.TestCase):
 
 class Classify(unittest.TestCase):
     def test_travel_chips_reach_the_location_harness(self):
-        import categories as C
+        import wask.categories as C
         for q in ("저습지 가려면 최단거리는?", "가장 가까운 그리폰"):
             self.assertEqual(C.plan_for(q).categories, ["location"], q)
 
     def test_go_to_without_place_context_is_not_location(self):
-        import categories as C
+        import wask.categories as C
         for q in ("마법사로 가려면 특성 뭐 찍어?", "화염 저항 가려면 몇 필요해?", "길드 가려면 어떻게 해?"):
             self.assertNotIn("location", C.plan_for(q).categories, q)
 
     def test_location_note_fits_and_says_the_route_ends_at_the_flight_point(self):
-        import categories as C
+        import wask.categories as C
         self.assertIn("더 걸을 수 있다", C.LOCATION_ROUTE_NOTE)
         self.assertLessEqual(len(C.LOCATION_HARNESS), 1000)
 

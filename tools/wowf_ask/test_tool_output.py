@@ -157,7 +157,7 @@ class Sells(Base):
 
 class Entrance(Base):
     def test_world_coords_projected_to_every_zone(self):
-        import routing_geo as G
+        import wask.routing_geo as G
         srv = LM.LocalServer(self.db)
         row = {"name_ko": "검은바위 나락", "name_en": "Blackrock Depths", "map_name_ko": None, "raid": 0, "level_min": 52,
                "level_max": 60, "max_players": 5, "ui_map_id": None, "x": None, "y": None, "coord_method": None,

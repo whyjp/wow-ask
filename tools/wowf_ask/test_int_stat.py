@@ -13,12 +13,12 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "wowf_db"))
 
-import categories as C  # noqa: E402
+import wask.categories as C  # noqa: E402
 import claude_runner as cr  # noqa: E402
-import stat_effects as SE  # noqa: E402
+import wask.stat_effects as SE  # noqa: E402
 import test_prefetch as tp  # noqa: E402
 import test_tool_output as tto  # noqa: E402
-import thread_policy as TP  # noqa: E402
+import wask.thread_policy as TP  # noqa: E402
 
 Q_TYPO = "냉기법사 에게 기능 1포인트 차이는 스킬 데미지에 어떤 영향을 주나요?"
 Q_INT = "냉기 법사 에게 지능- 1포인트 차이는 스킬데미지에 어떤 영향을 주나요? (아이템선택시 참고용)"

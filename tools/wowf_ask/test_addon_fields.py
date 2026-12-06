@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import localdb  # noqa: E402
+import wask.localdb as localdb  # noqa: E402
 import service as sv  # noqa: E402
 from test_service import BASE_Q, QC, Env  # noqa: E402
 

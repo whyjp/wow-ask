@@ -24,8 +24,8 @@ import threading
 import time
 from pathlib import Path
 
-import wask_paths
-from collect import write_json_atomic, _read_json, _int, CID_RE, CPID_RE
+import wask.wask_paths as wask_paths
+from wask.collect import write_json_atomic, _read_json, _int, CID_RE, CPID_RE
 
 
 def _load_client_wdb():

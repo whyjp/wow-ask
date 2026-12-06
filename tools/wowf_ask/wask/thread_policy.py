@@ -18,7 +18,7 @@ import copy
 import difflib
 import re
 
-import stat_effects
+import wask.stat_effects as stat_effects
 
 REQUERY_RATIO = 0.8          # 새 질문과 이전 질문(공백·구두점 뺌, 능력치 오타 보정)의 유사도가 이 이상이면 재질문. 틀만 같은 다른 질문(0.67~0.75)은 제외
 REQUERY_LOOKBACK = 2         # 최근 몇 턴과 비교하나

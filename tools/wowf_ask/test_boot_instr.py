@@ -13,7 +13,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import claude_runner as cr  # noqa: E402
-import qhistory  # noqa: E402
+import wask.qhistory as qhistory  # noqa: E402
 import service  # noqa: E402
 
 Q = cr.validate_query({"intent": "ask", "race": "Human", "faction": "Alliance", "class": "MAGE", "level": 25,

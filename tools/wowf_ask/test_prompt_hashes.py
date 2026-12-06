@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import categories as cat  # noqa: E402
+import wask.categories as cat  # noqa: E402
 import claude_runner as cr  # noqa: E402
 import game_mcp  # noqa: E402
 import local_mcp  # noqa: E402

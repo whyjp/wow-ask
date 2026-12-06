@@ -7,7 +7,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-import attribution as at  # noqa: E402
+import wask.attribution as at  # noqa: E402
 import test_service as ts  # noqa: E402
 
 LABEL = "리트릭스맵 (Leatrix)"

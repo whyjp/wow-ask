@@ -535,7 +535,7 @@ class Synthetic(unittest.TestCase):
         self.assertEqual(PF._lend(1000, [200, 900, 2500], keep=500), [1000, 1000, 1400])   # 메모 줄 몫은 빌려주지 않는다
 
     def test_autolink_reads_step_and_npc_names(self):
-        import autolink as A
+        import wask.autolink as A
         err, d = call(self.db, "local_quest_series", {"id": 1003}, faction="Alliance")
         st: dict = {}
         A.harvest_local(json.dumps(d, ensure_ascii=False), st)

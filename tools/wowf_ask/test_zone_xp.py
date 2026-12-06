@@ -17,7 +17,7 @@ sys.path.insert(0, str(HERE.parent / "wowf_db"))
 
 import local_mcp as LM  # noqa: E402
 import questxp as QX  # noqa: E402
-import zone_xp as ZX  # noqa: E402
+import wask.zone_xp as ZX  # noqa: E402
 
 ALLIANCE_MASK = 1 + (1 << 32)
 HORDE_MASK = 2 + (1 << 33)

@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "wowf_db"))
 
-import categories as K  # noqa: E402
+import wask.categories as K  # noqa: E402
 import local_mcp as LM  # noqa: E402
 import openmap as OM  # noqa: E402
 import prefetch as PF  # noqa: E402

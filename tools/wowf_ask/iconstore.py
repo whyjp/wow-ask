@@ -28,7 +28,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-import wask_paths
+import wask.wask_paths as wask_paths
 
 HERE = Path(__file__).resolve().parent
 WAGO_HOST = "wago.tools"
@@ -97,7 +97,7 @@ def to_png(data: bytes, use_pillow: bool = True) -> bytes | None:
                 return png
         except ImportError:
             pass  # Pillow 없음 또는 Pillow 가 못 읽음 → 순수 파이썬 디코더
-    import iconstore_blp
+    import wask.iconstore_blp as iconstore_blp
     try:
         return iconstore_blp.blp_to_png(data)
     except Exception:
@@ -325,7 +325,7 @@ def main(argv=None) -> int:
         print("pid 는 8자리 16진")
         return 2
     sys.path.insert(0, str(HERE))
-    import profiles as P
+    import wask.profiles as P
     prof = P.read_json(paths.profiles_dir / f"{pid}.json")
     if not isinstance(prof, dict):
         print("프로필 없음")

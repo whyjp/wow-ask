@@ -16,7 +16,7 @@ sys.path.insert(0, str(HERE))
 
 import local_mcp as LM  # noqa: E402
 import prefetch as PF  # noqa: E402
-import xp_estimate as XE  # noqa: E402
+import wask.xp_estimate as XE  # noqa: E402
 
 REAL = Path(os.environ.get("WOWF_REAL_DB") or HERE.parents[1] / "data" / "db" / "local.sqlite")
 WOLF = [{"id": 533, "name": "흑마술사", "lmin": 27, "lmax": 28, "elite": False, "count": 6, "count_src": "objectives"}]
@@ -347,13 +347,13 @@ class RealDb(unittest.TestCase):
         self.assertEqual(k["per_kill"], [804, 804])                # 일반이면 402
 
     def test_reward_decay_at_other_level(self):
-        import zone_xp as ZX
+        import wask.zone_xp as ZX
         xe = self.lq(173, level=35)["xp_estimate"]                  # 퀘스트 28레벨을 35레벨이 받으면 60%
         self.assertEqual(xe["quest_xp"], ZX.scaled_xp(1150, 28, 35))
         self.assertEqual(xe["quest_xp"], 700)
 
     def test_estimate_failure_keeps_response(self):
-        import xp_estimate as X
+        import wask.xp_estimate as X
         orig = X.estimate
         X.estimate = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("주입"))
         try:

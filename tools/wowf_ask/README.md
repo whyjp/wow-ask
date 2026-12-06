@@ -5,6 +5,20 @@ B가 소유하는 파일은 `service.py`, `slots.py`, `test_service.py`, 이 REA
 `claude_runner.py`, `test_claude_runner.py`는 완성본이라 import만 한다. `install.ps1`, `uninstall.ps1`은 메인 소유다.
 모두 표준 라이브러리만 쓴다. tail과 이스케이프 코드는 초기 PoC(통신 방식 검증용, 코드는 저장소 밖 보관함으로 옮김)에서 가져와 단순화했다.
 
+## 패키지 `wask/` (docs/36c 3.3)
+런타임 모듈은 단계(K1~K5)로 이 폴더의 하위 패키지 `wask/` 로 옮기고 있다. 옮긴 모듈은 `import wask.<이름> as <이름>` 또는 `from wask.<이름> import …` 로 가져온다(스크립트와 시험 모두 이 폴더가 모듈 경로에 있으면 된다). 이 README 와 다른 문서에 `tools/wowf_ask/<이름>.py` 로 적힌 모듈 가운데 아래 목록은 `tools/wowf_ask/wask/<이름>.py` 로 읽는다.
+
+- 경로 계층: `wask_paths`
+- 프롬프트·후처리·판정: `prompts`, `persona`, `lines_clean`, `term_yeonque`, `attribution`, `qhistory`, `circuit`
+- 계산·조회: `stat_effects`, `rep_standing`, `routing_geo`, `leveling_route`, `xp_estimate`, `zone_xp`, `wowf_io`, `wiki`, `grounding`, `iconstore_blp`
+- 글 정리: `answer_clean`, `autolink`, `harness_events`, `categories`, `thread_policy`
+- 데이터 사용: `profiles`, `collect`, `localdb`
+- 하네스 조립: `entities`
+
+옮기지 않은 것: 명령줄 진입이 있는 `slots`·`api_catalog`·`report`·`iconstore`·`npc_names`(문서의 명령이 그대로라 K5), `executors/` 를 import 하는 `watchdog`·`harness_run`(K4), MCP 자식 5개(K3), 서비스·하네스·대시보드(K4), 평가·개발 도구(K5). 이유와 묶음 표는 docs/36c 3.3.3.
+
+버전 확인: `tools/wowf_ask` 에서 `python -m wask --version`(설치한 환경에서는 `wask --version`). 패키지 안 모듈은 아직 옮기지 않은 최상위 모듈을 import 하지 않는다(`test_wask_package`).
+
 ## 사용법
 ```
 python -X utf8 tools/wowf_ask/slots.py init      # dev/WowfAskSlots/WowfAskSlot001..256 (멱등, 게임 시작 전에)
@@ -20,7 +34,7 @@ service 옵션:
 
 `--game-root`는 `Logs\General.log`를 읽는 데만 쓴다. 기본값은 환경 변수 `WOWF_GAME_ROOT`, 없으면 `C:\World of Warcraft\_forever_` 이고 한 함수(`wask_paths.resolve_game_root`)가 계산한다. 서비스가 쓰는 위치는 슬롯 폴더와 `data/ask/`뿐이다(개발 배치. 아래 경로 계층).
 
-## 경로 계층 (`wask_paths.py`, docs/36c 5절)
+## 경로 계층 (`wask/wask_paths.py`, docs/36c 5절)
 서비스와 MCP 자식이 읽고 쓰는 경로는 `wask_paths.Paths` 한 곳에서 계산한다. 읽기 자원(css, 대시보드 정적 파일, 위키, 게임 API 사전, 로컬 DB, 애드온 소스)과 쓰기 데이터(캐시, 비용, 프로필, 스레드 메모리, 질의 기록, 아이콘, 슬롯, 작업 폴더, wowf.io 조회 캐시)가 필드로 갈라져 있다.
 - 개발 체크아웃(기본): 위치는 `--repo` 기준 그대로다(`data/ask/…`, `dev/WowfAskSlots`, `data/db/local.sqlite`). `--repo` 로 저장소를 바꾼다.
 - 설치 환경: `--resource-dir <패키지 폴더>`(또는 `WASK_RESOURCE_DIR`)를 주면 읽기는 그 폴더에서, 쓰기는 사용자 데이터 폴더(Windows `%LOCALAPPDATA%\wask\`)에서 한다. 제목 수집과 NPC 이름 수집은 붙이지 않는다. 패키지 안의 폴더 이름(`css/`, `data/wiki/`, `data/api/`, `addon/WowfAsk/`)은 K1 에서 확정한다(`[설계 판단]`).

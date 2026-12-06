@@ -22,7 +22,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 sys.path.insert(0, str(HERE.parent))
 
-import grounding as g  # noqa: E402
+import wask.grounding as g  # noqa: E402
 
 OUT = HERE / "questions.json"
 FAC_KO = {"Alliance": "(?:얼라이언스|얼라)", "Horde": "호드"}

@@ -12,7 +12,7 @@ ALIASES = REPO_WIKI / "aliases" / "slang_aliases.json"
 EVAL = HERE / "bench" / "eval_capability.json"
 sys.path.insert(0, str(HERE))
 
-import wiki as W  # noqa: E402
+import wask.wiki as W  # noqa: E402
 
 KINDS = {"quest", "npc", "item", "zone", "dungeon", "spell", "faction", "spec", "chain", "profession",
          "system", "concept"}

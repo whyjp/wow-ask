@@ -18,7 +18,7 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import profiles as pf  # noqa: E402
+import wask.profiles as pf  # noqa: E402
 
 PROTOCOL = "2025-03-26"
 SERVER_INFO = {"name": "wowfstate", "version": "0.0.1"}

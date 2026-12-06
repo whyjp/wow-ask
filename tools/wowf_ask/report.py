@@ -25,8 +25,8 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import qhistory  # noqa: E402
-import wask_paths  # noqa: E402
+import wask.qhistory as qhistory  # noqa: E402
+import wask.wask_paths as wask_paths  # noqa: E402
 
 REPO = wask_paths.DEV_REPO
 DEFAULT_PORT = 8777

@@ -18,7 +18,7 @@ import forever_notes as FN  # noqa: E402
 import local_mcp as LM  # noqa: E402
 import prefetch as PF  # noqa: E402
 import test_build as TB  # noqa: E402
-import wiki as W  # noqa: E402
+import wask.wiki as W  # noqa: E402
 
 REPO = HERE.parent.parent
 REPO_WIKI = REPO / "wiki"

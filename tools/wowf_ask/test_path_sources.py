@@ -8,7 +8,7 @@ AST 로 본다(독스트링과 도움말 문장의 `data/ask/…` 같은 설명�
 - 문자열 `LOCALAPPDATA`, `World of Warcraft`(게임 폴더 기본값) 상수
 - argparse `default="data/…"`, `"dev/…"`, `"wiki"` 같은 저장소 상대 기본 경로
 
-경로 계층(`wask_paths.py`)은 그것을 계산하는 곳이라 허용한다. 개발·평가 도구와 직접 실행용 기본값은 아래 허용 목록에 이유와 함께 둔다.
+경로 계층(`wask/wask_paths.py`)은 그것을 계산하는 곳이라 허용한다. 개발·평가 도구와 직접 실행용 기본값은 아래 허용 목록에 이유와 함께 둔다.
 허용 목록은 파일 단위(`ALLOWED`)와, 파일 안의 특정 argparse 옵션 하나 단위(`ALLOWED_OPTIONS`)가 있다. 더 이상 걸리지 않는 항목은
 지워야 한다(목록이 줄어드는 방향으로만 바뀐다).
 검사 대상은 tools/wowf_ask 아래의 시험(`test_*.py`)이 아닌 .py 이다. tools/wowf_db 는 빌드 도구이고 wheel 에 싣지 않는다(36c 3.2).
@@ -26,7 +26,7 @@ REL_DEFAULT = re.compile(r"^(data|dev|wiki|css)(/|\\|$)")
 
 # 파일(또는 `폴더/` 접두) → 허용 이유
 ALLOWED = {
-    "wask_paths.py": "경로 계층: 이 모듈이 경로를 계산하는 한 곳이다",
+    "wask/wask_paths.py": "경로 계층: 이 모듈이 경로를 계산하는 한 곳이다",
     "executors/claude_cli.py": "실행기 계층은 경로 계층을 import 하지 않는다(test_executor_boundary). 작업 폴더는 하네스가 RunRequest.workdir 로 항상 주고, "
                                "이 값은 workdir 없이 부르는 단독 사용의 마지막 기본값이다",
     "gen_rpc_deny.py": "게임 API 거부 목록 생성 도구(개발용, wheel 에 넣지 않는다. 36c 5.5). 저장소 루트 기준으로 동작한다",
@@ -189,7 +189,7 @@ class PathSourceTest(unittest.TestCase):
         """게임 폴더 기본 경로 문자열은 wask_paths 한 곳(36c 5.3). 다른 런타임·도구 파일은 resolve_game_root 를 부른다."""
         for rel in runtime_files():
             src = (HERE / rel).read_text(encoding="utf-8")
-            if rel == "wask_paths.py":
+            if rel == "wask/wask_paths.py":
                 continue
             tree = ast.parse(src)
             docs = _docstrings(tree)

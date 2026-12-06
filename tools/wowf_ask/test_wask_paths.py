@@ -8,7 +8,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import wask_paths as wp  # noqa: E402
+import wask.wask_paths as wp  # noqa: E402
 
 REPO = HERE.parent.parent
 READ_FIELDS = ("code_dir", "dashboard_dir", "css_dir", "wiki_dir", "addon_dir", "api_dir", "catalog", "db_path")

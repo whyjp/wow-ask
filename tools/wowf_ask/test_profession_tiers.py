@@ -112,7 +112,7 @@ class HarnessInteraction(unittest.TestCase):
     """feat/npc-absent 의 신호 고지(ABSENT_NOTICE, 끝에 덧붙음)와 이 브랜치의 범주 문장(PROFESSION_TIER_NOTE)은 서로 영향이 없다."""
 
     def test_notices_are_independent(self):
-        import categories as C
+        import wask.categories as C
         q1 = "응급치료 숙련 150이상 올리는곳은?"
         h = C.harness_for({"text": q1})
         self.assertEqual(h.count(C.PROFESSION_TIER_NOTE), 1)
