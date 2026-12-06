@@ -16,7 +16,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import wask.api_catalog as ac  # noqa: E402
-import claude_runner as cr  # noqa: E402
+import wask.claude_runner as cr  # noqa: E402
 import wask.game_mcp as gm  # noqa: E402
 
 QID = 79192

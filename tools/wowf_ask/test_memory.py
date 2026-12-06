@@ -43,7 +43,7 @@ class ThreadStoreTest(unittest.TestCase):
         self.st = memory.ThreadStore(tmpdir() / "threads", clock=self.clock)
 
     def test_constants_follow_runner(self):
-        import claude_runner as cr
+        import wask.claude_runner as cr
         self.assertEqual(memory.TURNS_MAX, getattr(cr, "THREAD_TURNS", 4))
         self.assertEqual(memory.TURNS_MAX, 4)
         if hasattr(cr, "THREAD_BLOCK_MAX_CHARS"):
@@ -117,7 +117,7 @@ class ThreadStoreTest(unittest.TestCase):
         self.assertEqual(th["turns"][1]["other"], 1)
         self.assertEqual(th["turns"][1]["flag"], "uncertain")
         self.assertEqual(th["unresolved"], [{"q": "열쇠", "why": "deep_fail"}])
-        import claude_runner
+        import wask.claude_runner as claude_runner
         if hasattr(claude_runner, "validate_thread"):
             v = claude_runner.validate_thread(th)
             self.assertEqual(len(v["turns"]), 2)

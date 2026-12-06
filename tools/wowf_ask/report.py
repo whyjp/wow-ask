@@ -128,8 +128,8 @@ def repro(rec: dict, port: int = DEFAULT_PORT) -> list[str]:
         out.append('python -X utf8 tools/wowf_ask/bench/trace_latency.py --text "<질문>" --tag repro   '
                    '# 같은 질문 재실행(구독 사용량 듦)')
     elif rec.get("intent"):
-        out.append(f"python -X utf8 tools/wowf_ask/claude_runner.py --intent {rec['intent']} --race <종족> "
-                   f"--faction <진영> --class <직업> --level {rec.get('level') or '<레벨>'} --show-cmd")
+        out.append(f"python -X utf8 -m wask.claude_runner --intent {rec['intent']} --race <종족> "
+                   f"--faction <진영> --class <직업> --level {rec.get('level') or '<레벨>'} --show-cmd   # tools/wowf_ask 폴더에서")
     out.append("python -X utf8 tools/wowf_ask/service.py --no-claude --fake-delay 3   # 가짜 러너로 흐름 재현")
     return out
 

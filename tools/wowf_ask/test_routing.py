@@ -15,7 +15,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE / "bench"))
 
 import wask.categories as C  # noqa: E402
-import claude_runner as R  # noqa: E402
+import wask.claude_runner as R  # noqa: E402
 
 CAP = HERE / "bench" / "eval_capability.json"
 

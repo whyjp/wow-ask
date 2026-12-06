@@ -289,7 +289,7 @@ def build_judge_cmd(prompt: str, model: str) -> list[str]:
 
 
 def claude_judge(prompt: str, model: str, runner=subprocess.run) -> dict:
-    import claude_runner as cr
+    import wask.claude_runner as cr
     from wask.executors.claude_cli import final_fields
     try:
         cp = runner(build_judge_cmd(prompt, model), cwd=str(cr.sandbox_dir()), capture_output=True, text=True,

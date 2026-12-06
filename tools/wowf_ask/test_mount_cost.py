@@ -255,7 +255,7 @@ class MountPrefetchTest(unittest.TestCase):
             res = Many(db, faction="Alliance", vocab={}, lex=gr.Lexicon(), budget=5).run("탈것 가격")
             self.assertEqual((len(res.calls), res.dropped), (P.MAX_CALLS, 2))
             self.assertEqual(res.calls[0].args, {"kind": "mount"})                # 질문 주제 조회는 남고 뒤쪽 이름 조회가 빠진다
-            import claude_runner as cr
+            import wask.claude_runner as cr
             self.assertFalse(cr.local_sufficient(res, {"text": "아이템 x"}))     # 버린 조회가 있으면 로컬 우선 아님
         finally:
             shutil.rmtree(d, ignore_errors=True)
@@ -274,7 +274,7 @@ class MountPrefetchTest(unittest.TestCase):
             _i, _m, calls, _s = pf.plan("소지금 7골드인데 정상이야?", {"level": 30})
             self.assertEqual(calls, [])
             res = pf.run("말 타려면 골드 얼마 필요해?", {"level": 42})
-            import claude_runner as cr
+            import wask.claude_runner as cr
             self.assertFalse(cr.local_sufficient(res, {"text": "말 타려면 골드 얼마 필요해?"}))   # 웹·wowf.io 를 빼지 않는다
             block = res.prompt_block()
             self.assertLessEqual(len(block.encode("utf-8")), P.MAX_BLOCK_BYTES)
@@ -374,7 +374,7 @@ class RealDbMountReproTest(unittest.TestCase):
             con.close()
 
     def test_repro_questions(self):
-        import claude_runner as cr
+        import wask.claude_runner as cr
         old = cr.LOCAL_FIRST
         cr.LOCAL_FIRST = True
         try:

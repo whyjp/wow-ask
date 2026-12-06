@@ -35,7 +35,7 @@ REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 
 import wask.api_catalog as api_catalog  # noqa: E402
-import claude_runner  # noqa: E402
+import wask.claude_runner as claude_runner  # noqa: E402
 import wask.wask_paths as wask_paths  # noqa: E402
 import rpc_bridge  # noqa: E402
 import service  # noqa: E402

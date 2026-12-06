@@ -6379,7 +6379,7 @@ INDENT_RAW = [
 
 
 def indent_mock(name, raw=INDENT_RAW, refs=REFS):
-    import claude_runner as cr
+    import wask.claude_runner as cr
     lines = cr.clamp_lines(list(raw))
     m = new_mock(name, Backend(default={"delay": 0.5, "lines": lines, "refs": refs}))
     boot(m)
@@ -6411,7 +6411,7 @@ def lead_spaces(s):
 
 def sc_indent():
     print("[indent] 하위 항목 들여쓰기: 백엔드 표준형('>' 접두) -> 슬롯 -> 말풍선, 걸이식 줄바꿈, 폭 상한, 토큰 보존")
-    import claude_runner as cr
+    import wask.claude_runner as cr
     import slots as slotmod
     m, lines = indent_mock("indent")
     check("indent: 백엔드 표준형 ('>' 접두, 표지 정규화)", lines[2:7] == [

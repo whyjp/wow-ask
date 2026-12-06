@@ -3,7 +3,7 @@ import subprocess
 import unittest
 from types import SimpleNamespace
 
-import claude_runner as cr
+import wask.claude_runner as cr
 
 GOOD = {"intent": "hunt", "race": "Human", "faction": "Alliance", "class": "HUNTER", "level": 12, "locale": "koKR"}
 

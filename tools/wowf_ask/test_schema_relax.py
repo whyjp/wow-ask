@@ -6,7 +6,7 @@ import io
 import json
 import unittest
 
-import claude_runner as cr
+import wask.claude_runner as cr
 
 GOOD = {"intent": "hunt", "race": "Human", "faction": "Alliance", "class": "HUNTER", "level": 12, "locale": "koKR"}
 LIMIT_KEYS = ("maxItems", "maxLength", "minItems", "additionalProperties")

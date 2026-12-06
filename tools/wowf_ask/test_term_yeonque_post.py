@@ -15,7 +15,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-import claude_runner as cr  # noqa: E402
+import wask.claude_runner as cr  # noqa: E402
 import service as sv  # noqa: E402
 import wask.term_yeonque as ty  # noqa: E402
 from test_service import BASE_Q, SID, QC, Env, read_slot  # noqa: E402
@@ -417,7 +417,7 @@ class WiringTest(unittest.TestCase):
         self.assertIn("term_yeonque.normalize_res(res, question)", s)
 
     def test_prompt_modules_untouched_by_this_feature(self):
-        for name in ("claude_runner.py", "wask/local_mcp.py"):
+        for name in ("wask/claude_runner.py", "wask/local_mcp.py"):
             self.assertNotIn("term_yeonque", (HERE / name).read_text(encoding="utf-8"))
 
 

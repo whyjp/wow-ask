@@ -16,7 +16,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import wask.categories as cat  # noqa: E402
-import claude_runner as cr  # noqa: E402
+import wask.claude_runner as cr  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 GOLDEN = HERE / "testdata" / "argv_golden.json"

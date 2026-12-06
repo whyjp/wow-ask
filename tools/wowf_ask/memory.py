@@ -20,7 +20,7 @@ TID_RE = re.compile(r"^(?:" + THREAD_CODE + r"|default)\Z")
 DEFAULT_TID = "default"
 TURNS_MAX = 4                 # 계약 26.1: 이전 대화는 최근 4턴(5번째부터 요지 줄로)
 try:  # 러너(Q) 상수와 맞춘다: claude_runner.THREAD_TURNS
-    import claude_runner as _cr
+    import wask.claude_runner as _cr
     TURNS_MAX = int(getattr(_cr, "THREAD_TURNS", TURNS_MAX))
 except Exception:
     pass
@@ -450,7 +450,7 @@ def entities_from_result(res: dict, question: str = "", answer: str = "", lexico
 def prompt_max_chars() -> int:
     """미리보기 max_chars. 러너가 노출한 블록 합계 상한(Q 소유)을 쓰고, 없으면 러너의 블록별 상한 합 + 머리 몫."""
     try:
-        import claude_runner as cr
+        import wask.claude_runner as cr
     except Exception:
         return PROMPT_MAX_CHARS_FALLBACK
     for name in ("THREAD_BLOCK_MAX_CHARS", "THREAD_BLOCKS_MAX", "THREAD_MAX_CHARS"):
@@ -470,7 +470,7 @@ def prompt_preview(store: ThreadStore, tid: str, pid: str = "") -> dict:
     text = ""
     if th:
         try:
-            import claude_runner
+            import wask.claude_runner as claude_runner
             v = claude_runner.validate_thread(th) if hasattr(claude_runner, "validate_thread") else th
             text = claude_runner.thread_blocks(v) if hasattr(claude_runner, "thread_blocks") else ""
         except Exception:

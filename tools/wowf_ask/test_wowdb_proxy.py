@@ -12,7 +12,7 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-import claude_runner as cr  # noqa: E402
+import wask.claude_runner as cr  # noqa: E402
 import wask.wowdb_proxy_mcp as px  # noqa: E402
 
 PROXY = ["-m", "wask.wowdb_proxy_mcp"]          # 자식은 모듈로 실행한다(작업 폴더가 코드 폴더이면 wask 를 찾는다)

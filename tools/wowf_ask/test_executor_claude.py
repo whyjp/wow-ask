@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import claude_runner as cr  # noqa: E402
+import wask.claude_runner as cr  # noqa: E402
 import wask.harness_events as he  # noqa: E402
 from wask.executors import base  # noqa: E402
 from wask.executors import claude_cli as cc  # noqa: E402

@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import claude_runner as cr  # noqa: E402
+import wask.claude_runner as cr  # noqa: E402
 import progress as pg  # noqa: E402
 
 ALLY = {"faction": "Alliance", "race": "Human", "class": "MAGE"}
@@ -137,7 +137,7 @@ class DeepRulesTest(unittest.TestCase):
             self.assertIn(frag, p)
 
     def test_local_place_conditional(self):
-        has = '"local_place"' in (Path(cr.__file__).parent / "wask" / "local_mcp.py").read_text(encoding="utf-8")
+        has = '"local_place"' in (Path(cr.__file__).parent / "local_mcp.py").read_text(encoding="utf-8")
         self.assertEqual(f"mcp__{cr.LOCAL_NAME}__local_place" in cr.LOCAL_TOOLS, has)
         self.assertEqual(cr.PLACE_TOOL, "local_place" if has else "local_search")
 

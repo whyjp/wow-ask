@@ -46,7 +46,7 @@ def stable_prefix(cr) -> str:
 
 def measure(st: dict) -> dict:
     import wask.categories as K
-    import claude_runner as cr
+    import wask.claude_runner as cr
     import eval_state as S
     pre = stable_prefix(cr)
     parts = [(n, getattr(cr, n)) for n in ("SYSTEM_PROMPT", "DEEP_POLICY_PROMPT", "EVIDENCE_PROMPT", "MEMORY_PROMPT",

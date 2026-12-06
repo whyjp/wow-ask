@@ -30,7 +30,7 @@ sys.path.insert(0, os.path.join(REPO, "tools", "wowf_ask"))
 import lupa.lua51 as lua51  # noqa: E402
 import run_tests as R  # noqa: E402
 from mock_wow import L, U  # noqa: E402
-import claude_runner  # noqa: E402
+import wask.claude_runner as claude_runner  # noqa: E402
 import wask.localdb as localdb  # noqa: E402
 import wask.local_mcp as local_mcp  # noqa: E402
 import service as sv  # noqa: E402

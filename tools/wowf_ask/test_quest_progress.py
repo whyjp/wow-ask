@@ -174,7 +174,7 @@ class ProgressTest(unittest.TestCase):
 
     def test_notice_reaches_deep_tier_query_from_game_payload(self):
         """게임 Q 페이로드 -> service.query_input -> validate_query -> harness_for 로 이어져도 meta.quests 가 남아 꼬리 문장이 붙는다."""
-        import claude_runner as cr
+        import wask.claude_runner as cr
         import service as S
         p = {"intent": "ask", "race": "Human", "faction": "Alliance", "class": "MAGE", "level": 28, "locale": "koKR",
              "text": "현재 혼자 가는 퀘스트를 마무리 하려면 어딜가야해? 가는방법은?",

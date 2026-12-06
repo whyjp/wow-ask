@@ -458,7 +458,7 @@ class RealDb(unittest.TestCase):
         self.assertEqual((fac["verdict"], fac["basis"]), ("contradicted", "corpus"))
 
     def test_prose_has_few_collisions(self):
-        import claude_runner as cr
+        import wask.claude_runner as cr
         hits = [m.text for line in cr.SYSTEM_PROMPT.split(". ") for m in g.find_mentions(line, self.lex) if not m.token]
         self.assertLessEqual(len(hits), 3, hits)
 

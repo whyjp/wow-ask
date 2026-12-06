@@ -339,7 +339,7 @@ class RestoredQuestionTest(unittest.TestCase):
 
     def test_question_capped_and_flattened(self):
         """레코드와 파일의 question: 200자 상한, 줄바꿈·제어문자는 공백."""
-        import claude_runner
+        import wask.claude_runner as claude_runner
         self.ask(text="줄1\n줄2 " + "가" * 400)
         q = self.e.svc.get_query("K7R4XQ-001")["question"]
         self.assertLessEqual(len(q), claude_runner.MAX_TEXT_CHARS)

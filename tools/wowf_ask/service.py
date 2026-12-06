@@ -29,7 +29,7 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 import wask.wask_paths as wask_paths  # noqa: E402  (경로 계층: 읽기 자원과 쓰기 데이터의 위치는 여기서만 계산한다, docs/36c 5절)
-import claude_runner  # noqa: E402  (완성본, 수정 금지)
+import wask.claude_runner as claude_runner  # noqa: E402  (완성본, 수정 금지)
 from slots import WINDOW, SlotStore, N_SLOTS  # noqa: E402
 import wask.circuit as circuit  # noqa: E402
 import rpc_bridge  # noqa: E402
@@ -302,7 +302,7 @@ CACHE_SCHEMA = 2
 # 슬롯에 쓰기 직전 사본에만 붙이고(저장본에 없다) 캐시 적중 때도 다시 계산한다. st/dx/lk/ds 도 같다.
 EPOCH_FILES = (
     # 프롬프트와 질의 해석
-    "claude_runner.py",         # 사용자 프롬프트 조립, 질의 검증, 참조 확정(finalize_refs), 파사드
+    "wask/claude_runner.py",    # 사용자 프롬프트 조립, 질의 검증, 참조 확정(finalize_refs), 파사드
     "wask/prompts.py",               # 시스템 프롬프트·스키마 상수
     "wask/categories.py",            # 범주 하네스 문구와 범주 판정
     "wask/persona.py",               # 페르소나 블록 문구와 검수(통과한 값만 프롬프트에 들어간다)

@@ -269,7 +269,7 @@ class TestZoneQuests(unittest.TestCase):
 
 class TestRunnerWiring(unittest.TestCase):
     def test_prompt_and_allowlist(self):
-        import claude_runner as cr
+        import wask.claude_runner as cr
         self.assertIn("mcp__wowlocal__local_zone_quests", cr.LOCAL_TOOLS)
         for frag in ("local_zone_quests", "display_name", "지어내", "community", "has_objectives"):
             self.assertIn(frag, cr.LOCAL_PROMPT)

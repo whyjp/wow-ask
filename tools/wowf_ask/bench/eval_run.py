@@ -99,7 +99,7 @@ USAGE_KEYS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_t
 
 def default_ask(q, *, on_event, local_mcp, wiki_mcp, state_mcp, model, timeout):
     """깊은 답 파이프라인을 한 번 돈다. 토큰 사용량과 스키마 거부 수는 러너 결과(timing)에서 읽는다(원시 형식을 보지 않는다)."""
-    import claude_runner as cr
+    import wask.claude_runner as cr
     r = cr.ask(q, model=model, timeout=timeout, on_event=on_event, local_mcp=local_mcp, wiki_mcp=wiki_mcp,
                state_mcp=state_mcp, tier="deep")
     if isinstance(r, dict):
@@ -401,7 +401,7 @@ def main(argv=None, ask_fn=None) -> int:
     if out.exists() and not a.force:
         print(f"이미 있는 tag: {tag} (--force 로 덮어쓰기)")
         return 2
-    import claude_runner as cr
+    import wask.claude_runner as cr
     import wask.grounding as gr
     if a.no_prefetch:
         cr.PREFETCH_ENABLED = False

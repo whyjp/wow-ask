@@ -11,7 +11,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-import claude_runner as cr  # noqa: E402
+import wask.claude_runner as cr  # noqa: E402
 import service as sv  # noqa: E402
 from wask.executors.claude_cli import ClaudeCliExecutor  # noqa: E402
 from test_service import BASE_Q, QC, Env, read_slot  # noqa: E402
@@ -140,7 +140,7 @@ REACHABLE_NOT_MATERIAL = {"wask/executors/__init__.py", "wask/executors/base.py"
                           "wask/api_catalog.py", "wask/__init__.py", "wask/wask_paths.py"}
 # 반드시 재료인 모듈: docs/36a 8절이 이름으로 든 것, 그리고 service.py 의 저장 전 경로가 쓰는 모듈(폐포 시험은 service.py 에서
 # 출발하지 않으므로 여기서 고정한다): progress(확인된 사실의 참조 → _on_lines 엔티티), localdb, wowdb, attribution
-CORE_MATERIAL = {"claude_runner.py", "wask/prompts.py", "wask/categories.py", "wask/local_mcp.py", "wask/wiki_mcp.py",
+CORE_MATERIAL = {"wask/claude_runner.py", "wask/prompts.py", "wask/categories.py", "wask/local_mcp.py", "wask/wiki_mcp.py",
                  "wask/executors/claude_cli.py", "wask/answer_clean.py", "wask/entities.py", "wask/term_yeonque.py", "wask/autolink.py",
                  "progress.py", "wask/localdb.py", "wowdb.py", "wask/attribution.py"}
 
@@ -251,8 +251,8 @@ class EpochMaterialTest(unittest.TestCase):
     def test_import_scanner_sees_function_level_and_package_imports(self):
         """누락 시험이 쓰는 스캐너 자체의 확인(함수 안 import, executors 하위 모듈)."""
         mods = package_modules()
-        self.assertIn("wask/executors/claude_cli.py", local_imports("claude_runner.py", mods))
-        self.assertIn("wask/prefetch.py", local_imports("claude_runner.py", mods))          # 함수 안 import
+        self.assertIn("wask/executors/claude_cli.py", local_imports("wask/claude_runner.py", mods))
+        self.assertIn("wask/prefetch.py", local_imports("wask/claude_runner.py", mods))          # 함수 안 import
         self.assertIn("wask/zone_xp.py", local_imports("wask/local_mcp.py", mods))
         self.assertIn("wask/executors/base.py", local_imports("wask/executors/claude_cli.py", mods))
 

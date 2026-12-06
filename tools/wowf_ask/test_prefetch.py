@@ -10,7 +10,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-import claude_runner as cr  # noqa: E402
+import wask.claude_runner as cr  # noqa: E402
 import wask.grounding as gr  # noqa: E402
 import wask.prefetch as pf  # noqa: E402
 import progress as pg  # noqa: E402

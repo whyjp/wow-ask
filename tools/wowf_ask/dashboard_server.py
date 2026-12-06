@@ -343,7 +343,7 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---------- 아이콘 프록시 (계약 13.5) ----------
     def _icon(self, p: str):
-        import claude_runner
+        import wask.claude_runner as claude_runner
         srv = self.server
         path = claude_runner.icon_path(p)
         if not path:

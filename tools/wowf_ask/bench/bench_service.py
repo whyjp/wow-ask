@@ -28,7 +28,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _common as C  # noqa: E402
 
-import claude_runner  # noqa: E402
+import wask.claude_runner as claude_runner  # noqa: E402
 import service  # noqa: E402
 import wask.wask_paths as wask_paths  # noqa: E402
 from slots import SlotStore, render_data, fit_record  # noqa: E402
@@ -216,7 +216,7 @@ COLD_SNIPPET = r"""
 import sys, time, json
 t0 = time.perf_counter()
 sys.path.insert(0, sys.argv[1])
-import claude_runner, wask.prefetch as prefetch, wask.grounding, wask.local_mcp, wask.wiki_mcp, wask.wask_paths as wask_paths
+import wask.claude_runner as claude_runner, wask.prefetch as prefetch, wask.grounding, wask.local_mcp, wask.wiki_mcp, wask.wask_paths as wask_paths
 t1 = time.perf_counter()
 lc = wask_paths.mcp_command("local_mcp", "--db", sys.argv[2], "--faction", "Alliance")
 wc = wask_paths.mcp_command("wiki_mcp", "--wiki-dir", sys.argv[3])
