@@ -3711,9 +3711,21 @@ def _coexistence_warnings(paths) -> list:
             f"{wask_paths.marker(paths.variant)} 프레임을 둘 다 처리해 답이 두 번 나올 수 있습니다. 둘 중 하나를 끄거나 다른 변형(--variant)으로 띄우세요 ({other})"]
 
 
+def _attached_to_console() -> bool:
+    """표준 출력이나 표준 오류가 콘솔(tty)에 붙어 있는가. 파이프·파일로 돌리는 실행(시험, --fake 점검, 자식 프로세스)은 아니다."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            if stream is not None and stream.isatty():
+                return True
+        except (OSError, ValueError, AttributeError):
+            continue
+    return False
+
+
 def _set_console_title(name: str, serving: bool) -> None:
-    """콘솔 창 제목을 서비스 이름으로(Windows 콘솔이 있을 때만. 프로세스의 이미지 이름은 python.exe 그대로다)."""
-    if serving and os.name == "nt":
+    """콘솔 창 제목을 서비스 이름으로(Windows 콘솔에 붙어 있을 때만. 프로세스의 이미지 이름은 python.exe 그대로다).
+    콘솔이 아니면 ctypes 를 불러오지 않는다: 네이티브 DLL 로드는 시험의 쓰기 감사 훅이 위반으로 보는 호출이다."""
+    if serving and os.name == "nt" and _attached_to_console():
         try:
             import ctypes
             ctypes.windll.kernel32.SetConsoleTitleW(name)

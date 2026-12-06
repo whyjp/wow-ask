@@ -623,6 +623,23 @@ class SingleInstanceServiceTest(unittest.TestCase):
             time.sleep(0.2)
         self.assertIsNone(service_info.read(paths)["port"])
 
+    def test_piped_run_never_loads_ctypes(self):
+        """파이프로 돌리는 서비스는 콘솔 제목을 바꾸려고 네이티브 DLL(ctypes)을 로드하지 않는다(쓰기 감사 훅의 ctypes.dlopen 위반 방지)."""
+        hook = self.td / "hook"
+        hook.mkdir()
+        log = self.td / "audit.log"
+        code = ["import sys",
+                f"_log = {str(log)!r}",
+                "def _h(event, args):",
+                "    if event.startswith('ctypes.'):",
+                "        with open(_log, 'a', encoding='utf-8') as f:",
+                "            f.write(event + chr(9) + repr(args[:1]) + chr(10))",
+                "sys.addaudithook(_h)", ""]
+        (hook / "sitecustomize.py").write_text(chr(10).join(code), encoding="utf-8")
+        p = self.start("noctypes", ["--max-seconds", "3"], env_extra={"PYTHONPATH": f"{hook}{os.pathsep}{HERE}"})
+        self.assertEqual(p.proc.wait(timeout=90), 0, p.text()[-1500:])
+        self.assertEqual(log.read_text(encoding="utf-8") if log.exists() else "", "", "ctypes 를 로드했다")
+
     def test_unwritable_lock_location_is_a_clean_error(self):
         """락 파일을 열 수 없으면 traceback 대신 한 줄 오류와 종료 코드 5."""
         repo = self.td / "ro" / "repo"
@@ -1162,6 +1179,34 @@ class ServiceInfoTest(unittest.TestCase):
                     service_info.write(self.paths, started=lock.started, port=18002, version="1")
             self.assertEqual(service_info.read(self.paths)["port"], 18001)       # 쓰다 실패해도 이전 파일은 온전하다
             self.assertEqual(sorted(p.name for p in self.paths.lock.parent.iterdir() if p.name != "service.lock"), ["service.json"])
+
+
+class ConsoleTitleTest(unittest.TestCase):
+    """콘솔 제목은 콘솔(tty)에 붙어 있을 때만 바꾼다."""
+
+    class _Stream:
+        def __init__(self, tty):
+            self.tty = tty
+
+        def isatty(self):
+            return self.tty
+
+    def _run(self, out_tty, err_tty, serving=True):
+        import types
+        fake = types.SimpleNamespace(windll=types.SimpleNamespace(kernel32=types.SimpleNamespace(SetConsoleTitleW=mock.Mock())))
+        with mock.patch.dict(sys.modules, {"ctypes": fake}), mock.patch.object(sv.os, "name", "nt"),                 mock.patch.object(sys, "stdout", self._Stream(out_tty)), mock.patch.object(sys, "stderr", self._Stream(err_tty)):
+            sv._set_console_title("WowAskService-dev", serving)
+        return fake.windll.kernel32.SetConsoleTitleW
+
+    def test_title_is_set_only_on_a_console(self):
+        self.assertEqual(self._run(True, False).call_args_list, [mock.call("WowAskService-dev")])
+        self.assertEqual(self._run(False, True).call_args_list, [mock.call("WowAskService-dev")])
+        self.assertFalse(self._run(False, False).called)                       # 파이프·파일: ctypes 를 건드리지 않는다
+        self.assertFalse(self._run(True, True, serving=False).called)         # 서비스를 돌리지 않는 실행(forget 등)
+
+    def test_streams_without_isatty_are_not_a_console(self):
+        with mock.patch.object(sys, "stdout", None), mock.patch.object(sys, "stderr", object()):
+            self.assertFalse(sv._attached_to_console())
 
 
 class CliVariantTest(unittest.TestCase):
