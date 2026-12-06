@@ -1,0 +1,235 @@
+"""경로 계층(docs/36c 5절, 공개 베타 P2). 런타임이 쓰는 경로는 전부 이 모듈에서 계산한다.
+
+표준 라이브러리만. 다른 우리 모듈을 import 하지 않는다(어느 모듈에서든 가장 먼저 불러도 순환이 없다).
+
+두 가지 배치(layout)를 같은 필드 이름으로 낸다.
+- `Paths.dev(repo)`: 개발 체크아웃. 지금 위치 그대로(`<repo>/data/ask/…`, `<repo>/dev/WowfAskSlots`). 기본값이고 값이 바뀌지 않는다.
+- `Paths.installed(resource_dir)`: 설치 환경. 읽기는 패키지 폴더(`resource_dir`), 쓰기는 사용자 데이터 폴더
+  (Windows `%LOCALAPPDATA%\\wask\\`). 쓰기 폴더는 `data_dir` 로 바꿀 수 있다(시험, 이동식 설치).
+  패키지 안의 위치와 DB 를 풀어 놓는 일은 P3(36c 4절)이고, 여기서는 위치 규칙만 정한다 `[설계 판단]`.
+
+읽기 필드는 코드와 같이 오는 것(css, 대시보드, 위키, 애드온, 게임 API 사전, 로컬 DB)이고 서비스는 쓰지 않는다.
+쓰기 필드는 캐시, 비용, 프로필, 로그, 슬롯, 샌드박스처럼 실행 중에 바뀌는 것이다.
+
+OS 에 묶인 계산(사용자 데이터 폴더)은 `user_data_root()` 한 함수 뒤에 둔다. Windows 만 구현하고 macOS 는
+인터페이스만 둔다(`NotImplementedError`, 후보 위치는 `[미검증]`). 개발 배치는 이 함수를 부르지 않는다.
+"""
+from __future__ import annotations
+
+import os
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent            # 코드 폴더(모듈이 있는 폴더)
+DEV_REPO = HERE.parent.parent                      # 개발 체크아웃의 저장소 루트(이 파일 기준)
+
+APP_DIR = "wask"                                   # 사용자 데이터 폴더 이름(36c 5.2)
+LEGACY_SANDBOX_DIR = "wowf_ask"                    # 개발 배치의 샌드박스 폴더 이름(지금 위치를 바꾸지 않는다)
+
+DEFAULT_GAME_ROOT = r"C:\World of Warcraft\_forever_"
+ENV_GAME_ROOT = "WOWF_GAME_ROOT"                   # wowf_db·bench 가 이미 쓰는 이름. 하나로 맞춘다(36c 5.3)
+ENV_DATA_DIR = "WASK_DATA_DIR"                     # 쓰기 데이터 폴더 덮어쓰기
+ENV_RESOURCE_DIR = "WASK_RESOURCE_DIR"             # 설치 환경 배치의 읽기 자원 폴더(없으면 개발 배치)
+
+DEFAULT_DATA_VERSION = "current"                   # 설치 환경의 db\<버전>\ 기본 폴더 이름(풀기는 P3)
+
+
+# ---------------------------------------------------------------- 게임 폴더(36c 5.3)
+def resolve_game_root(explicit: str | os.PathLike | None = None, saved: str | os.PathLike | None = None,
+                      environ=None) -> str:
+    """게임 클라이언트 루트. 명시한 값 → 설정에 저장된 값(설치 때 확인한 것, 설정 파일은 P4) → 환경 변수 WOWF_GAME_ROOT → 기본 경로.
+    비어 있는 값은 건너뛴다. 게임 폴더는 읽기 전용이다."""
+    env = os.environ if environ is None else environ
+    for v in (explicit, saved, env.get(ENV_GAME_ROOT)):
+        if v is not None and str(v).strip():
+            return str(v)
+    return DEFAULT_GAME_ROOT
+
+
+# ---------------------------------------------------------------- OS 경계
+def user_data_root(platform: str | None = None, environ=None) -> Path:
+    """사용자 데이터 폴더(설치 환경의 쓰기 루트). OS 에 묶인 계산은 여기 한 곳.
+    Windows: `%LOCALAPPDATA%\\wask`(없으면 `~/AppData/Local/wask`). macOS 는 구현하지 않는다:
+    `~/Library/Application Support/wask` 가 후보이나 `[미검증]`(36c 6.1)."""
+    plat = sys.platform if platform is None else platform
+    env = os.environ if environ is None else environ
+    if plat == "win32":
+        base = env.get("LOCALAPPDATA")
+        return (Path(base) if base else Path.home() / "AppData" / "Local") / APP_DIR
+    raise NotImplementedError(f"사용자 데이터 폴더가 이 OS({plat})에는 아직 없습니다(Windows 만 구현, macOS 후보는 [미검증])")
+
+
+def legacy_sandbox_dir(environ=None) -> Path:
+    """개발 배치의 빈 작업 폴더 위치: `%LOCALAPPDATA%\\wowf_ask\\sandbox`(없으면 TEMP, 그것도 없으면 '.'). 계산만 하고 만들지 않는다."""
+    env = os.environ if environ is None else environ
+    base = env.get("LOCALAPPDATA") or env.get("TEMP") or "."
+    return Path(base) / LEGACY_SANDBOX_DIR / "sandbox"
+
+
+def mcp_python() -> str:
+    """MCP 자식을 띄울 인터프리터. 기본은 `sys.executable` 그대로. GUI 서브시스템 인터프리터(`pythonw.exe`)이고
+    옆에 `python.exe` 가 있으면 그것을 쓴다(stdio MCP 서버는 콘솔 서브시스템이어야 한다, 36c 5.1 `[미검증]`)."""
+    exe = sys.executable
+    p = Path(exe)
+    if p.name.lower() == "pythonw.exe":
+        sib = p.with_name("python.exe")
+        if sib.is_file():
+            return str(sib)
+    return exe
+
+
+def mcp_script(name: str) -> Path:
+    """MCP 자식 스크립트(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)의 경로. 지금은 코드 폴더의 `<name>.py`
+    (K3 에서 패키지 모듈 실행으로 바뀐다. 호출하는 쪽은 `mcp_command` 만 부르므로 이 함수가 바뀌는 곳이다)."""
+    return HERE / f"{name}.py"
+
+
+def mcp_command(name: str, *args) -> dict:
+    """MCP 자식 실행 설정 `{"command", "args"}` 를 만드는 한 곳(36c 5.1)."""
+    return {"command": mcp_python(), "args": [str(mcp_script(name)), *[str(a) for a in args]]}
+
+
+def wowf_db_dir() -> Path:
+    """`tools/wowf_db/`(quest_alts 와 client_wdb 를 읽는다). 개발 체크아웃에만 있다. 설치 환경에 싣는지는 P3 에서 정한다 `[미검증]`(36c 3.2)."""
+    return HERE.parent / "wowf_db"
+
+
+# ---------------------------------------------------------------- Paths
+@dataclass(frozen=True)
+class Paths:
+    """모든 경로의 단일 원천. 필드는 읽기(코드와 같이 오는 것)와 쓰기(실행 중 바뀌는 것)로 나뉜다. 만들기만 하고 폴더를 만들지 않는다."""
+    mode: str                          # "dev" | "installed"
+    base_dir: Path                     # 상대 경로 옵션(--cache 등)의 기준: 개발은 저장소 루트, 설치 환경은 쓰기 루트
+    # ---- 읽기 자원
+    code_dir: Path                     # 모듈 폴더
+    dashboard_dir: Path                # 대시보드 정적 파일
+    css_dir: Path                      # 와스크 CSS(docs/35)
+    wiki_dir: Path                     # LLM 위키
+    addon_dir: Path                    # WowfAsk 애드온 소스(junction 대상, P4)
+    api_dir: Path                      # 게임 API 사전 폴더
+    catalog: Path                      # api_dir/catalog.json
+    db_path: Path                      # local.sqlite(서비스는 mode=ro 로만 연다)
+    # ---- 쓰기 데이터
+    write_root: Path                   # 쓰기 데이터의 루트(개발은 저장소 루트, 설치 환경은 사용자 데이터 폴더)
+    ask_dir: Path
+    cache: Path
+    costs: Path
+    persona: Path
+    rpc_dir: Path
+    rpc_cache: Path
+    profiles_dir: Path
+    threads_dir: Path
+    entities_cache: Path
+    names_ko: Path
+    history: Path
+    queries: Path
+    icons_dir: Path
+    slots_root: Path
+    sandbox_dir: Path
+    wowf_io_cache: Path
+    collect_dir: Path | None           # 수집(개발 전용). 설치 환경에서는 None = 쓰지 않는다(36c 5.2, P2 결정)
+    collected_dir: Path | None         # 수집 사이드카 폴더(data/db/collected)
+
+    # ---- 파생
+    @property
+    def collect_enabled(self) -> bool:
+        return self.collect_dir is not None
+
+    def resolve(self, p: str | os.PathLike | None, default: Path | None = None) -> Path | None:
+        """옵션으로 받은 경로: 없으면 default, 상대 경로는 base_dir 기준."""
+        if not p:
+            return default
+        pp = Path(p)
+        return pp if pp.is_absolute() else self.base_dir / pp
+
+    def mcp_command(self, name: str, *args) -> dict:
+        return mcp_command(name, *args)
+
+    def wowf_io_args(self) -> list:
+        """local_mcp 자식에 줄 `--wowf-io-cache` 인자. 자식의 기본 위치(개발 체크아웃)와 같으면 비워서 개발 배치의 argv 를 바꾸지 않는다."""
+        return [] if self.wowf_io_cache == _default_wowf_io() else ["--wowf-io-cache", str(self.wowf_io_cache)]
+
+    def writable_roots(self) -> list:
+        """서비스가 쓸 수 있는 폴더 목록(시험과 점검용)."""
+        roots = [self.write_root, self.sandbox_dir, self.slots_root, self.wowf_io_cache, self.ask_dir]
+        roots += [p for p in (self.collect_dir, self.collected_dir) if p is not None]
+        return roots
+
+    # ---- 만들기
+    @staticmethod
+    def dev(repo: str | os.PathLike | None = None, data_dir: str | os.PathLike | None = None) -> "Paths":
+        """개발 체크아웃 배치(기본). repo 기본값은 이 파일이 있는 저장소. data_dir 을 주면 쓰기만 그 폴더로 옮긴다
+        (읽기는 그대로, 수집은 끈다)."""
+        code_root = DEV_REPO                       # css, 애드온처럼 코드와 같이 오는 것은 이 파일 기준(--repo 와 무관, 지금과 같다)
+        r = Path(repo) if repo is not None else DEV_REPO
+        api = r / "data" / "ask" / "api"
+        db = r / "data" / "db" / "local.sqlite"
+        read = dict(code_dir=HERE, dashboard_dir=HERE / "dashboard", css_dir=code_root / "css", wiki_dir=r / "wiki",
+                    addon_dir=code_root / "dev" / "WowfAsk", api_dir=api, catalog=api / "catalog.json", db_path=db)
+        if data_dir is not None:
+            return Paths(mode="dev", base_dir=Path(data_dir), **read, **_user_write_layout(Path(data_dir)))
+        ask = r / "data" / "ask"
+        write = dict(
+            write_root=r, ask_dir=ask, cache=ask / "cache.json", costs=ask / "costs.jsonl", persona=ask / "persona.json",
+            rpc_dir=ask / "rpc", rpc_cache=ask / "rpc_cache.json", profiles_dir=ask / "profiles", threads_dir=ask / "threads",
+            entities_cache=ask / "entities_cache.json", names_ko=ask / "names_ko.json", history=ask / "history.jsonl",
+            queries=ask / "queries.jsonl", icons_dir=ask / "icons", slots_root=r / "dev" / "WowfAskSlots",
+            sandbox_dir=legacy_sandbox_dir(), wowf_io_cache=r / "data" / "cache" / "wowf_io",
+            collect_dir=ask / "collect", collected_dir=r / "data" / "db" / "collected")
+        return Paths(mode="dev", base_dir=r, **read, **write)
+
+    @staticmethod
+    def installed(resource_dir: str | os.PathLike, data_dir: str | os.PathLike | None = None,
+                  data_version: str = DEFAULT_DATA_VERSION) -> "Paths":
+        """설치 환경 배치. 읽기: resource_dir 아래 `css/`, `addon/WowfAsk/`, `data/wiki/`, `data/api/`. 쓰기: data_dir(기본은 OS 의 사용자 데이터 폴더).
+        로컬 DB 는 패키지 밖 `<쓰기 루트>/db/<data_version>/local.sqlite` 에 풀어 둔 것을 읽는다(36c 4절, 풀기는 P3).
+        폴더 이름은 `[설계 판단]` 이고 K1 에서 확정한다."""
+        res = Path(resource_dir)
+        root = Path(data_dir) if data_dir is not None else user_data_root()
+        api = res / "data" / "api"
+        read = dict(code_dir=HERE, dashboard_dir=HERE / "dashboard", css_dir=res / "css", wiki_dir=res / "data" / "wiki",
+                    addon_dir=res / "addon" / "WowfAsk", api_dir=api, catalog=api / "catalog.json",
+                    db_path=root / "db" / data_version / "local.sqlite")
+        return Paths(mode="installed", base_dir=root, **read, **_user_write_layout(root))
+
+    @staticmethod
+    def from_options(repo=None, resource_dir=None, data_dir=None, environ=None) -> "Paths":
+        """서비스 옵션과 환경 변수에서: resource_dir(옵션 또는 WASK_RESOURCE_DIR)가 있으면 설치 환경, 없으면 개발 체크아웃.
+        data_dir 은 옵션 또는 WASK_DATA_DIR."""
+        env = os.environ if environ is None else environ
+        res = resource_dir or env.get(ENV_RESOURCE_DIR) or None
+        data = data_dir or env.get(ENV_DATA_DIR) or None
+        if res:
+            return Paths.installed(res, data)
+        return Paths.dev(repo, data)
+
+
+def _user_write_layout(root: Path) -> dict:
+    ask = root / "ask"
+    return dict(
+        write_root=root, ask_dir=ask, cache=ask / "cache.json", costs=ask / "costs.jsonl", persona=ask / "persona.json",
+        rpc_dir=ask / "rpc", rpc_cache=ask / "rpc_cache.json", profiles_dir=ask / "profiles", threads_dir=ask / "threads",
+        entities_cache=ask / "entities_cache.json", names_ko=ask / "names_ko.json", history=ask / "history.jsonl",
+        queries=ask / "queries.jsonl", icons_dir=ask / "icons", slots_root=root / "slots", sandbox_dir=root / "sandbox",
+        wowf_io_cache=root / "cache" / "wowf_io", collect_dir=None, collected_dir=None)
+
+
+def _default_wowf_io() -> Path:
+    """local_mcp 자식이 인자 없이 쓰는 위치(개발 체크아웃의 data/cache/wowf_io)."""
+    return DEV_REPO / "data" / "cache" / "wowf_io"
+
+
+# ---------------------------------------------------------------- 프로세스의 현재 배치
+_active: Paths | None = None
+
+
+def active() -> Paths:
+    """이 프로세스의 현재 배치. 서비스가 시작할 때 `activate` 로 정하고, 정하지 않았으면 개발 체크아웃 배치다.
+    경로를 인자로 받을 수 없는 곳(실행기의 작업 폴더 등)만 쓴다."""
+    return _active if _active is not None else Paths.dev()
+
+
+def activate(paths: Paths | None) -> None:
+    global _active
+    _active = paths

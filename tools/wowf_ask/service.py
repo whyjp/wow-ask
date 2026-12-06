@@ -357,6 +357,7 @@ EPOCH_EXCLUDED = {
     "rpc_bridge.py": "게임 호출 통로. 게임 호출을 쓴 답은 캐시하지 않는다",
     "gen_rpc_deny.py": "게임 API 거부 목록 생성 도구(개발용)",
     "circuit.py": "wowdb 차단 상태 판정(시간·실패 수)",
+    "wask_paths.py": "경로 계산(Paths). 어느 파일을 읽고 쓰는지만 정하고 답의 내용을 만들지 않는다",
     "slots.py": "슬롯 파일 쓰기",
     "qhistory.py": "질의 기록",
     "retention.py": "보관 기간 정리",
