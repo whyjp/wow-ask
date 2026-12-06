@@ -22,7 +22,7 @@ service 옵션:
 
 ## 경로 계층 (`wask_paths.py`, docs/36c 5절)
 서비스와 MCP 자식이 읽고 쓰는 경로는 `wask_paths.Paths` 한 곳에서 계산한다. 읽기 자원(css, 대시보드 정적 파일, 위키, 게임 API 사전, 로컬 DB, 애드온 소스)과 쓰기 데이터(캐시, 비용, 프로필, 스레드 메모리, 질의 기록, 아이콘, 슬롯, 작업 폴더, wowf.io 조회 캐시)가 필드로 갈라져 있다.
-- 개발 체크아웃(기본): 위치가 이전과 같다(`data/ask/…`, `dev/WowfAskSlots`, `data/db/local.sqlite`). `--repo` 로 저장소를 바꾼다.
+- 개발 체크아웃(기본): 위치는 `--repo` 기준 그대로다(`data/ask/…`, `dev/WowfAskSlots`, `data/db/local.sqlite`). `--repo` 로 저장소를 바꾼다.
 - 설치 환경: `--resource-dir <패키지 폴더>`(또는 `WASK_RESOURCE_DIR`)를 주면 읽기는 그 폴더에서, 쓰기는 사용자 데이터 폴더(Windows `%LOCALAPPDATA%\wask\`)에서 한다. 제목 수집과 NPC 이름 수집은 붙이지 않는다. 패키지 안의 폴더 이름(`css/`, `data/wiki/`, `data/api/`, `addon/WowfAsk/`)은 K1 에서 확정한다(`[설계 판단]`).
 - `--data-dir <폴더>`(또는 `WASK_DATA_DIR`): 쓰기 폴더만 옮긴다(`ask/`, `slots/`, `sandbox/`, `cache/wowf_io/`). 개발 배치와 함께 쓰면 읽기는 저장소에서 한다.
 - 새 경로가 필요하면 `Paths` 에 필드를 두고 읽기·쓰기 중 한쪽에 분류한다(`test_wask_paths.test_every_field_is_classified`). 런타임 모듈에서 `repo / "data"`, `.parent.parent` 같은 조합을 쓰면 `test_path_sources` 가 실패한다.

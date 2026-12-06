@@ -168,7 +168,7 @@ wheel 의 데이터 폴더(패키지 안 위치와 이름은 3.3 의 K1 에서 �
 
 | 배치 | 만드는 법 | 읽기 | 쓰기 |
 |---|---|---|---|
-| 개발 체크아웃(기본) | `Paths.dev(repo=None, data_dir=None)` | 저장소 | 저장소 아래 `data/ask/…`, `dev/WowfAskSlots`. 위치는 이전과 같다 |
+| 개발 체크아웃(기본) | `Paths.dev(repo=None, data_dir=None)` | 저장소 | 저장소 아래 `data/ask/…`, `dev/WowfAskSlots`. 위치는 `--repo` 기준 그대로다 |
 | 설치 환경 | `Paths.installed(resource_dir, data_dir=None, data_version="current")` | `resource_dir`(패키지 폴더) | 사용자 데이터 폴더(Windows `%LOCALAPPDATA%\wask\`) |
 
 서비스 옵션: `--resource-dir`(또는 환경 변수 `WASK_RESOURCE_DIR`)가 있으면 설치 환경, 없으면 개발 체크아웃(`--repo`, 기본은 이 저장소). `--data-dir`(또는 `WASK_DATA_DIR`)는 쓰기 폴더만 옮긴다. 개발 배치에 `--data-dir` 를 주면 읽기는 저장소에서, 쓰기는 그 폴더에서 하고 제목 수집은 끈다. 옵션이 환경 변수보다 앞선다. `--cache`, `--costs`, `--persona`, `--slots-root` 는 그대로 개별 덮어쓰기이고, 상대 경로는 `Paths.base_dir`(개발은 저장소, 설치 환경은 쓰기 폴더) 기준이다.
@@ -190,7 +190,7 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 
 ### 5.2 쓰기 데이터
 
-| 항목 | `Paths` 필드 | 개발 배치(기본, 이전과 같다) | 설치 환경 배치(`<쓰기 루트>` = `%LOCALAPPDATA%\wask\` 또는 `--data-dir`) |
+| 항목 | `Paths` 필드 | 개발 배치(기본, `--repo` 기준 그대로) | 설치 환경 배치(`<쓰기 루트>` = `%LOCALAPPDATA%\wask\` 또는 `--data-dir`) |
 |---|---|---|---|
 | 답 캐시, 비용, 페르소나 | `cache`, `costs`, `persona` | `data/ask/cache.json`, `costs.jsonl`, `persona.json` | `ask\` |
 | 게임 호출 왕복과 캐시 | `rpc_dir`, `rpc_cache` | `data/ask/rpc/`, `rpc_cache.json` | `ask\` |
@@ -200,13 +200,13 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 | 질의 기록(질문 원문 포함), 이력(기본 꺼짐) | `queries`, `history` | `data/ask/queries.jsonl`, `history.jsonl` | `ask\` |
 | 아이콘 캐시 | `icons_dir` | `data/ask/icons/` | `ask\icons\` |
 | 슬롯 256개(실행 중 `Data.lua` 를 다시 쓴다) | `slots_root` | `dev/WowfAskSlots/` | `slots\`(패키지 폴더 안에 두면 안 된다, 1절) |
-| 빈 작업 폴더 | `sandbox_dir` | `%LOCALAPPDATA%\wowf_ask\sandbox`(위치를 바꾸지 않았다. 없으면 `TEMP`) | `sandbox\`(폴더 이름을 하나로 맞췄다) |
+| 빈 작업 폴더 | `sandbox_dir` | `%LOCALAPPDATA%\wowf_ask\sandbox`(`LOCALAPPDATA` 가 없으면 `TEMP`) | `sandbox\`(폴더 이름 하나) |
 | wowf.io 질문별 조회 캐시 `[이 표에 없던 항목, 코드를 읽어 보탰다]` | `wowf_io_cache` | `data/cache/wowf_io/` | `cache\wowf_io\` |
 | 수집(개발 전용): 요청·상태 파일, 사이드카 | `collect_dir`, `collected_dir` | `data/ask/collect/`, `data/db/collected/` | **없음(`None`)**. 서비스는 제목 수집과 NPC 이름 수집을 붙이지 않는다 |
 | 설정, 감사 로그, 창 저장소, 창 크기·위치, 로그, vault | 아직 없음 | 없음 | P4·P5 가 만든다(`ask\settings.json`, `audit.jsonl`, `webview\`, `window.json`, `logs\`, `vault\`) |
 
 - 샌드박스는 하네스(`claude_runner.py`)가 `RunRequest.workdir` 에 `sandbox_dir()` 를 담아 실행기에 준다. 실행기(`executors/`)는 경로 계층을 import 하지 않는다(P1 경계). 실행기의 마지막 기본값(`workdir` 없이 부를 때)은 개발 위치와 같은 값이다.
-- `local_mcp` 자식은 설치 환경 배치에서만 `--wowf-io-cache <폴더>` 를 받는다(개발 배치의 인자는 이전과 같다). 환경 변수가 MCP 자식에게 닿는다고 가정하지 않고 인자로 준다.
+- `local_mcp` 자식은 설치 환경 배치에서만 `--wowf-io-cache <폴더>` 를 받는다(개발 배치의 인자에는 없다). 환경 변수가 MCP 자식에게 닿는다고 가정하지 않고 인자로 준다.
 - 질문 원문이 든 `queries.jsonl`, 프로필, 스레드 메모리는 쓰기 폴더에만 있다.
 
 ### 5.3 중복된 기본 경로(게임 폴더)
@@ -217,7 +217,7 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 |---|---|
 | `service.py --game-root` | 한 함수를 부른다(옵션 기본값 없음) |
 | `bench/_common.py`, `bench/eval_common.py` | 한 함수를 부른다 |
-| `tools/scan_addons.py` | 한 함수를 부른다. 환경 변수는 `WOW_ROOT` 에서 `WOWF_GAME_ROOT` 로 맞췄다 |
+| `tools/scan_addons.py` | 한 함수를 부른다. 환경 변수는 `WOWF_GAME_ROOT` 다 |
 | `install.ps1`, `uninstall.ps1` | 같은 환경 변수 `WOWF_GAME_ROOT` 를 기본값으로 읽는다(junction 대상과 만드는 방식은 그대로, 36 의 Q10) |
 | `tools/wowf_db/` 의 `client_wdb.py`, `godjohnson.py`, `leatrix.py`, `build.py` | **보류**: 각자 기본 경로 문자열을 갖고 환경 변수 이름은 이미 `WOWF_GAME_ROOT` 다. 데이터 생성기라 wheel 에 싣지 않고(3.2), 서비스 쪽 모듈을 import 하게 하면 의존 방향이 거꾸로다. 공용 잎 모듈은 K1 에서 둔다 |
 
@@ -231,8 +231,8 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 |---|---|---|
 | `localdb.quest_alts` 가 `tools/wowf_db/quest_alts.py` 를 파일 경로로 읽는다. 읽지 못하면 `OSError` 를 삼켜 빈 목록이 된다 | 설치 환경(3.2 가 `tools/wowf_db` 를 wheel 에서 뺀다)에서는 택일 퀘스트(`alt`)가 조용히 비어 나온다 | `quest_alts.py` 를 wheel 에 넣거나 그 결과를 DB 에 싣는 쪽을 정한다. 경로는 `wask_paths.wowf_db_dir()` 한 곳이다 |
 | `service.make_rpc` 가 `import api_catalog` 에 실패하면 사전 검사(`check`)를 끈 채로 만든다(`rpc_bridge` 는 `check` 가 `None` 이면 검사하지 않는다). `api_catalog.py` 와 `api_deny_ident.json` 은 3.2 에서 wheel 제외다 | 허용 API 사전 검사가 조용히 꺼질 수 있다. 꺼졌을 때 게임 호출이 어디까지 나가는지는 `[미검증]` | `api_catalog.is_allowed` 를 wheel 에 넣거나, 못 불러오면 게임 호출을 끈다 |
-| `npc_names.py` 가 import 때 `tools/wowf_db/client_wdb.py` 를 읽었다 | 설치 환경에서 서비스 import 가 실패했다 | **P2 에서 처음 쓸 때 읽도록 바꿨다**(수집은 개발 전용이라 설치 환경에서는 쓰지 않는다) |
-| `local_mcp` 가 wowf.io 조회 캐시를 저장소 아래에 쓴다(5.2 표에 없던 항목) | 설치 환경에서 패키지 폴더에 쓰려 한다 | **P2 에서 `--wowf-io-cache` 인자로 쓰기 폴더를 받게 했다** |
+| `npc_names.py` 가 `tools/wowf_db/client_wdb.py` 를 읽는다 | import 때 읽으면 설치 환경에서 서비스 import 가 실패한다 | **처음 쓸 때 읽는다**(`_LazyModule`. 수집은 개발 전용이라 설치 환경에서는 쓰지 않는다) |
+| `local_mcp` 가 wowf.io 조회 캐시를 저장소 아래에 쓴다(5.2 표에 없던 항목) | 설치 환경에서 패키지 폴더에 쓰려 한다 | **`--wowf-io-cache` 인자로 쓰기 폴더를 받는다** |
 | 서비스가 실행 중에 `local.sqlite` 에 쓰는가 | 4절의 `[미검증]` | **쓰지 않는다**: 런타임 코드의 `sqlite3.connect` 는 모두 `mode=ro` URI 다(`service.chain_counts`, `localdb`, `local_mcp`, `prefetch`, `grounding`, `collect`, `npc_names`, `iconstore`). 수집 사이드카는 DB 가 아니라 별도 JSON 이다 |
 
 ### 5.6 P2 의 결정과 설계 판단
@@ -240,7 +240,7 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 - 개발 배치의 쓰기 위치는 바꾸지 않는다 `[설계 판단]`. 개발자가 위치를 옮기려면 `--data-dir` 를 준다. 쓰기 기본 위치를 `%LOCALAPPDATA%` 로 바꾸는 것은 개발 흐름(대시보드, 평가 도구, 이 PC 의 실행 중 서비스)을 건드리므로 하지 않았다.
 - 설치 환경에서는 제목 수집(계약 27)과 NPC 이름 수집을 끈다(5.2 의 권고를 확정). 수집값은 DB 를 다시 만들 때만 쓰이고 DB 는 미리 빌드해 싣는다.
 - 경로를 받을 수 없는 곳(실행기의 작업 폴더 등)만 `wask_paths.active()` 를 읽는다. 서비스가 시작할 때 `activate(paths)` 로 한 번 정하고, 정하지 않으면 개발 배치다. 숨은 전역이므로 쓰는 곳을 늘리지 않는다(지금은 `claude_runner.sandbox_dir` 하나).
-- 개발 배치에서도 `--repo` 가 이 파일의 저장소와 다르면 데이터·위키·슬롯은 그 `--repo` 를 따르고, css 와 애드온 소스는 코드와 같이 오는 것이라 이 파일의 저장소를 따른다(이전 동작과 같다).
+- 개발 배치에서도 `--repo` 가 이 파일의 저장소와 다르면 데이터·위키·슬롯은 그 `--repo` 를 따르고, css 와 애드온 소스는 코드와 같이 오는 것이라 이 파일의 저장소를 따른다(`--repo` 의 의미는 그대로다).
 - 답 캐시 epoch: 재료 파일(`claude_runner.py`, `local_mcp.py`, `localdb.py`)의 바이트가 바뀌어 새 코드의 첫 실행에서 기존 답 캐시가 한 번 비워진다. 저장 전 후처리 함수 본문(`EPOCH_SERVICE_NAMES`)과 `CACHE_SCHEMA` 는 바꾸지 않았다. 새 모듈 `wask_paths.py` 는 `EPOCH_EXCLUDED` 에 있다(경로 계산뿐).
 
 ### 5.7 수용 기준 (P2)와 증거
