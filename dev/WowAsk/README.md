@@ -1,6 +1,6 @@
 # 와스크 (와우 애스크, Wow Ask)
 
-내부 이름(폴더 `WowAsk`, SavedVariables `WowAskDB`, 슬롯 애드온 `WowAskSlotNNN`, 프로토콜 `WFA`)은 바꾸지 않았다(junction, 저장 데이터, 슬롯 호환). 화면·툴팁·안내·TOC 표기는 `와스크`다. 슬래시는 `/wask`, `/wfa`(별칭), `/wowfask`, `/와스크`(지원 클라이언트만).
+이름: 화면·툴팁·안내·TOC 표기의 제품 이름은 브랜딩대로 `와스크`/`Wask` 다. 폴더·식별자·패키지 이름은 `WowAsk` 계열이다. 정식 빌드는 폴더 `WowAsk`(전역 `WowAsk`, SavedVariables `WowAskDB`, 슬롯 애드온 `WowAskSlotNNN`, 로그 표지 `WFA`, 슬래시 `/wask`, `/wfa`, `/wowfask`, `/와스크`(지원 클라이언트만)), dev 빌드는 폴더 `WowAsk-dev`(전역 `WowAskDev`, `WowAskDevDB`, `WowAskDevSlotNNN`, `WFD`, `/waskdev`, `/wfd`)다. 변형별 이름은 `Core/Core.lua` 가 폴더 이름으로 정한다(`docs/36c-packaging.md` 14절). dev 빌드의 로컬 배포는 `tools/addon_deploy.py`.
 
 ## 화면 언어 (한국어/영어)
 

@@ -15,6 +15,7 @@
 | 게임 버전 | WoW Forever `1.60.1` = 게임 버전 id `17053`(apiVersion `16001`). TOC `## Interface: 16001` 과 맞는다 `[Aside 보고]` |
 | 프로젝트 이름·슬러그 | 이름 `WowAsk`, 슬러그 `wowask` 로 변경 완료(이전 `wask-wow-ask` 는 새 주소로 넘겨준다). Project ID 는 그대로 `[관찰 2026-12-06, Aside 보고]` |
 | 공개 주소 | `https://www.curseforge.com/wow/addons/wowask`. 모더레이션 승인 전이라 지금은 404 다 |
+| 분류 | 주 Chat & Communication, 추가 Quests & Leveling·Tooltip·Miscellaneous. 실제 기능과 심사에 맞는지는 확인하지 않았다 `[미검증]` |
 | 첫 업로드 시점 | 애드온과 서비스의 이름 변경(서비스 단계, 36c 14.5)이 끝난 뒤 |
 | 등록 문안 | [curseforge-listing](curseforge-listing.md)(영어) |
 
@@ -36,26 +37,28 @@ zip 크기는 1,190,988 바이트다(버전 0.0.1, 2026-12-06) `[관찰]`. zip �
 |---|---|
 | `WowAsk/` 아래 TOC 와 TOC 가 적재하는 Lua, `Media/`, `Fonts/`(글꼴, `OFL.txt`, `NOTICE.txt`), 저장소의 GPL-3.0 전문을 복사한 `WowAsk/LICENSE.txt` | `tests/`, `README.md`, `__pycache__`, `*.py`, `*.pyc`, 슬롯 애드온, `WowAsk-dev`, `WowAskDevTools` |
 
-검사(`tools/test_addon_zip.py`): 최상위가 `WowAsk/` 하나, `WowAsk/WowAsk.toc` 있음, TOC 가 적재하는 파일 전부 있음, 제외 대상과 실행 파일(`.exe`, `.dll`, `.py`, `.bat`, `.ps1` 등) 없음, 크기 3,000,000 바이트 이하, `LICENSE.txt` 가 GPL-3.0 전문, `Fonts/OFL.txt`·`Fonts/NOTICE.txt` 있음, 개인정보 패턴(사용자 홈 경로, 계정 폴더 이름이 든 WTF 경로, 이메일 주소)과 `tools/wowf_db/forbidden.py` 의 금지 값 0건(예외는 사용자가 공개해도 된다고 정한 정보 탭의 개발자 연락처 하나다. 시험에는 값이 아니라 zip 안 경로와 sha256 으로 둔다, docs/11 41절), TOC 의 Project ID 가 숫자, Interface 가 알려진 게임 버전 id 로 대응됨.
+넣는 파일의 규칙: git 이 추적하는 파일만 넣고, 확장자는 허용 목록(`.lua`, `.toc`, `.tga`, `.blp`, `.ttf`, `.txt`, `.xml`)만이며, 링크(심볼릭 링크, junction)는 거부한다. 원본 폴더에 추적하지 않는 파일(예 `Media/Thumbs.db`)이나 허용하지 않는 형식이 있으면 빌드가 실패한다.
+
+검사(`tools/test_addon_zip.py`): 최상위가 `WowAsk/` 하나, `WowAsk/WowAsk.toc` 있음, TOC 가 적재하는 파일 전부 있음, 제외 대상과 실행 파일(`.exe`, `.dll`, `.py`, `.bat`, `.ps1` 등) 없음, 크기 3,000,000 바이트 이하, `LICENSE.txt` 가 GPL-3.0 전문, `Fonts/OFL.txt`·`Fonts/NOTICE.txt` 있음, 개인정보 패턴(사용자 홈 경로, 계정 폴더 이름이 든 WTF 경로, 이메일 주소)과 `tools/wowf_db/forbidden.py` 의 금지 값 0건(예외는 사용자가 공개해도 된다고 정한 정보 탭의 개발자 연락처 하나다. 시험에는 값이 아니라 zip 안 경로와 sha256 으로 둔다, docs/11 41절), TOC 의 Project ID 가 숫자, Interface 가 알려진 게임 버전 id 로 대응됨, 토큰 모양(PyPI·GitHub 토큰, UUID, 개인 키 머리) 0건. 변이 시험: 추적하지 않는 파일, 링크, 허용하지 않는 형식이 빌드를 실패시키고, `tests` 제외 규칙을 지우면 검사가 잡고, 원본 시각을 바꿔 다시 빌드해도 같은 바이트다.
 
 ## 3. 워크플로 `.github/workflows/curseforge.yml`
 
 | 항목 | 내용 |
 |---|---|
-| 트리거 | `v*` 태그 푸시, 수동 실행(`workflow_dispatch`, 입력 `dry_run` 기본 `true`) |
-| 단계 | 체크아웃 → zip 빌드 → zip 검사와 업로드 스크립트 시험 → 태그와 TOC 버전 대조(태그 푸시일 때) → zip 을 실행 아티팩트로 보관 → dry_run 이 아니면 업로드 |
-| 권한 | `permissions: contents: read` 만 |
-| 비밀 | 저장소 시크릿 `CF_API_KEY` 하나. 업로드 단계의 환경 변수로만 받고 `::add-mask::` 로 가린다. 값을 출력하지 않는다 |
+| 트리거 | `v*` 태그 푸시, 수동 실행(`workflow_dispatch`, 입력 `dry_run` 기본 `true`). 수동 실행으로 올리는 것은 main 에서 `dry_run` 을 끈 때뿐이다 |
+| 작업 | `package`: 체크아웃 → zip 빌드(sha256 기록) → zip 검사와 업로드 스크립트 시험 → 태그와 TOC 버전 대조(dry-run) → zip 을 실행 아티팩트로 보관. `upload`(`package` 뒤, 조건 `(push 이고 refs/tags/v…) 또는 (workflow_dispatch 이고 dry_run == false 이고 refs/heads/main)`): 같은 zip 을 다시 빌드해 sha256 이 `package` 와 같은지 대조 → 변경 이력 → 업로드 |
+| 권한 | `permissions: contents: read` 만. 체크아웃은 `persist-credentials: false`(작업 토큰을 git 설정에 남기지 않는다) |
+| 비밀과 승인 | 저장소 시크릿 `CF_API_KEY` 하나. `upload` 작업의 업로드 단계 환경 변수로만 받고 `::add-mask::` 로 가린다. 값을 출력하지 않는다. `upload` 작업은 환경 `curseforge` 에서 돈다. 필수 검토자(사람의 승인)는 사용자가 GitHub 저장소 Settings > Environments > curseforge 에서 정한다. 정하지 않으면 승인 없이 돈다 |
 | 서드파티 액션 | `actions/checkout`, `actions/setup-python`, `actions/upload-artifact` 를 커밋 SHA 로 고정한다(주석에 태그). `upload-artifact` 의 SHA 와 태그의 대응은 이 PC 에서 네트워크로 확인하지 않았다 `[미검증]`. 첫 실행 전에 확인한다 |
 | 업로드 | `POST https://wow.curseforge.com/api/projects/1855158/upload-file`, 헤더 `X-Api-Token`, `multipart/form-data` 의 `metadata`(JSON)와 `file`(zip) |
-| `metadata` | `changelog`(태그 메시지, 없으면 기본 문장), `changelogType` `markdown`, `displayName` `WowAsk <버전>`, `releaseType`(태그 이름에 `beta` 가 있으면 `beta`, 그 밖에는 `alpha`), `gameVersions` `[17053]` |
+| `metadata` | `changelog`(주석 태그의 제목과 본문, `git tag -l --format='%(contents:subject)%0a%0a%(contents:body)'` 라 서명은 빠진다. 없으면 기본 문장), `changelogType` `markdown`, `displayName` `WowAsk <버전>`, `releaseType`(태그 이름에 `beta` 가 있으면 `beta`, 그 밖에는 `alpha`), `gameVersions` `[17053]` |
 | 게임 버전 확인 | TOC 의 `## Interface` 를 `tools/build_addon_zip.py` 의 대응표(`16001 → 17053`)로 바꾼다. 표에 없는 Interface 면 빌드가 실패한다. 게임이 패치되면 CurseForge 의 게임 버전 목록에서 새 id 를 찾아 표에 더한다 |
 
 공개 베타 동안 `releaseType` 은 `alpha` 와 `beta` 만 쓴다 `[설계 판단]`.
 
 워크플로는 파일만 올린다. 프로젝트 이름, 요약, 설명, 분류는 바꾸지 않고, 그 변경은 Aside 나 사용자가 CurseForge 화면에서 한다.
 
-알려진 차이: zip 의 `WowAsk/LICENSE.txt` 는 CurseForge 설치에만 있다. 인게임 라이선스 탭은 와스크 항목의 전문을 저장소 경로(`LICENSE`)로 보인다. 맞추는 방법은 사용자 확정 대상이다(36c 14.7).
+알려진 차이: zip 의 `WowAsk/LICENSE.txt` 는 CurseForge 설치에만 있다. 인게임 라이선스 탭은 와스크 항목의 전문을 저장소 경로(`LICENSE`)로 보인다. 이 차이는 받아들인다(36c 14.7).
 
 ## 4. 릴리스 절차
 
