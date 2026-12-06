@@ -213,7 +213,7 @@ service 옵션:
 - **좌표 문장 정리**(`cleanup_line`): `좌표는 (x, y)`가 같은 줄 토큰의 좌표와 같으면 그 문장을 지운다.
 
 ## 로컬 DB 연결 (docs/14, `localdb.py`)
-- **연결 조건:** `data/db/local.sqlite`가 있으면 `LocalDb`(읽기 전용, `mode=ro`, `query_only`)를 연다. `tools/wowf_ask/local_mcp.py`까지 있으면 `local_mcp`를 fast와 deep 두 tier 모두와 단일 경로에 붙인다. `--no-local`이면 끈다.
+- **연결 조건:** `data/db/local.sqlite`가 있으면 `LocalDb`(읽기 전용, `mode=ro`, `query_only`)를 연다. `tools/wowf_ask/wask/local_mcp.py`까지 있으면 `local_mcp`를 fast와 deep 두 tier 모두와 단일 경로에 붙인다. `--no-local`이면 끈다.
 - **위키 검색 관련도 하한**(`wiki.py`의 `MIN_COVER`=0.25): BM25 검색에서 청크가 8개 이상(`MIN_CHUNKS_FOR_GATE`)이면, 질의 토큰(2글자 조각 포함) 중 일치한 비율이 하한보다 낮은 청크는 관련 없는 것으로 보고 거른다. 흔한 낱말 하나만 겹친 청크가 모든 질문에 걸리는 것을 막는다.
 - **상태 노출:** `/api/state.local_db`는 `{present, source_sha7, acquired, quests, npcs, items}`이고, DB가 없으면 `{present:false}`다.
 - **지역 레벨대와 던전 입구**(`local_place`의 `level_range`, `local_dungeon`의 `level_range`/`entrances`, docs/14 14절): 원천은 OpenMap(MIT) 고정 sha의 `Levels.lua`/`Places.lua`(`build --openmap`), 결과는 `status: community`(포에버 클라이언트 확인 전)와 `openmap@sha` 출처를 함께 낸다. 월드 좌표에서 계산한 입구는 `approx: true`. 시험: `test_local_mcp.py`(`TestOpenMapTools`).
