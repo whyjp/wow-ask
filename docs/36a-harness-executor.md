@@ -199,7 +199,7 @@ class Executor(Protocol):
 1. 위로 새는 차이는 `Capabilities`(6절)로만 표현한다. 하네스가 경로 이름으로 분기하는 코드는 두지 않는다.
 2. Claude CLI 가 암묵적으로 해 주는 일(병렬 도구 호출, 턴 상한, 스키마 재시도, 부분 JSON, 접두 캐시)을 `ToolLoop` 가 다시 구현해야 한다. 같은 평가 세트(docs/21 6.2)로 동등성을 확인하기 전에는 그 경로를 "실험"으로 표시한다.
 3. 프로세스 안 디스패치의 범위: `prefetch._server()` 는 `wowlocal`, `wowwiki`, `wowfstate` 만 만든다 `[관찰 prefetch.py:757-769]`. `game_mcp.GameServer`, `wowdb_proxy_mcp.ProxyServer` 에도 `handle` 이 있으나 `[관찰]` 프로세스 안에서 만들어 부르는 경로는 확인하지 않았다 `[미검증]`. P6 의 선행 확인 항목이다.
-4. Antigravity 약관은 하니스를 외부 에이전트 루프의 모델 프록시로 쓰는 것을 금지한다(36b 6.3). 그래서 `gemini.agy` 는 `LoopExecutor` 의 전송 계층으로 쓰지 않고 CLI 소유 루프로만 쓴다(36의 C14).
+4. Antigravity 약관은 하니스를 외부 에이전트 루프의 모델 프록시로 쓰는 것을 금지한다(36b 6.3). 그래서 `gemini.agy` 는 `LoopExecutor` 의 전송 계층으로 쓰지 않고 CLI 소유 루프로만 쓰는 것을 권한다(권고이며 C14 는 열림, 36 의 7.3 Q3).
 
 ## 6. Capabilities 와 하네스 쪽 처리
 

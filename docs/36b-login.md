@@ -1,7 +1,7 @@
 # 36b. 로그인·자격 증명 계층 설계 (36 부록)
 
 ## 문서 정보
-- 상위 문서: [36-public-beta-plan](36-public-beta-plan.md) 3절. 작성 2026-12-05. 상태: **설계안, 컨펌 대기**. 코드 변경 없음.
+- 상위 문서: [36-public-beta-plan](36-public-beta-plan.md) 3절. 작성 2026-12-05. 상태: **일부 확정(25/31), 열린 항목은 36 의 7.3**. 코드 변경 없음.
 - 근거: 구독 로그인 재조사 보고서(이하 LG, 웹 조사, 접속일 2026-12-05, 로그인·토큰 시험 없음), 패키징 조사 보고서(이하 PK), 하네스 결합도 보고서(이하 HN), 사용자 설계 문서 `llm-connect-design.md`(이하 UD, Go 개념 문서), `docs/22-subscription-login-and-rust.md`, `docs/21-providers.md`. 보고서와 UD 의 위치는 36의 9절이다.
 - 표기: `[인용 LG]` 보고서가 인용한 외부 문서, `[관찰]` 이 저장소 코드에서 확인, `[추정]`, `[미검증]`, `[설계 판단]`. 약관에 관한 서술은 사실과 필자 해석을 나눠 적으며 **법률 자문이 아니다**.
 - 인용 정확도(LG 서두 그대로): `code.claude.com` 의 문서와 GitHub 원본 코드는 원문이다. Antigravity·Gemini CLI 약관, OpenAI 문서, SIWC 문서, Consumer Terms 는 가져오기 도구의 요약이고 따옴표는 요약 안에 있던 짧은 조각이다. 구현 전에 원문을 다시 연다.
@@ -69,7 +69,7 @@ Route 는 제공자 이름이 아니라 **인증 방식 + 실행기 + 사용 자
 | `openai.siwc` | OpenAI | `oauth_pkce`(SIWC 동적 등록) | `LoopExecutor` + Responses | 구독, 앱별 주간 한도 | `experimental` | C16(기본 꺼짐) |
 | `claude.oauth.research` | Anthropic | `oauth_pkce` | `LoopExecutor` + Messages | 구독 | `experimental` | **포함, 기본 켜짐**(결정 10: C18·C19·C32 i) |
 
-- 만들지 않는 Route: Gemini 직접 OAuth(9.4), API 키 경로 전부(UD 의 `openai.api`, `anthropic.api`, `xai.api`, `custom.api`. 구독 로그인 전용 방침, 36의 C21), xAI(이번 범위 밖).
+- 만들지 않는 Route: Gemini 직접 OAuth(9.4), API 키 경로 전부(UD 의 `openai.api`, `anthropic.api`, `xai.api`, `custom.api`. 구독 로그인 전용 방침. 기존 정책 유지, 재검토 여부는 C21 로 열림, 36 의 7.3 Q1), xAI(이번 범위 밖).
 - 정책 값: `default` 는 외부 전송 고지 확인만으로 쓴다. `experimental` 은 기본 꺼짐이고 위험 동의를 받아야 켜진다(12절). `claude.oauth.research` 는 결정 10(C18·C19·C32 i)으로 배포물에 포함되고 기본 켬이다. 켜짐·끄기와 두 어댑터의 전환은 13절, 설계 제약(자격 증명 읽기 전 동의, 첫 사용 위험 고지)은 12·13절이다.
 - 평가 게이트: docs/21 6.2 의 수용 기준을 통과한 `(Route, 모델, CLI 버전 범위)` 만 "평가 통과"이고, 통과 전에는 실험 배지를 달며 기본 제공자로 지정할 수 없다(docs/22 4.6, S9 유지). 정책의 `experimental` 과 평가의 "실험 배지"는 다른 축이다. 화면에서는 "실험 경로"와 "평가 전"으로 나눠 부른다.
 - 매니페스트는 패키지 안의 **코드 상수**다. 사용자 설정 파일로 Route 를 추가하거나 주소를 바꿀 수 없다(UD 6절 "사용자 설정은 제한을 완화하지 못한다"). 설정이 할 수 있는 일은 고르기와 끄기뿐이다.
@@ -199,7 +199,7 @@ oauth_pkce (UD 8절 그대로):
 - 실행: `agy -p --output-format stream-json --json-schema <스키마> --print-timeout <초>`. stream-json 이벤트는 `init`, `step_update`, `result`, json 결과의 필드는 `conversation_id`, `status`, `response`, `error`, `duration_seconds`, `num_turns`, `structured_output`, `usage` 다 `[인용]`.
 - 권한: `-p` 의 기본 모드가 `auto`(작업 공간 쓰기 자동 승인)이고 읽기 전용 프리셋이 없다 `[인용]`. 빈 작업 폴더, `permissions.deny:["command(*)"]`, `--sandbox` 를 함께 쓴다. 승인할 수 없는 셸 요청은 soft-deny 뒤 종료 코드 0으로 끝나므로 `[인용]` 종료 코드만으로 성공을 판단하지 않는다.
 - 관문에서 확인할 것 `[미검증]`: 호출마다 MCP 서버를 주는 방법, 시스템 프롬프트를 바꾸는 방법, `step_update` 가 도구 호출 단위인지, 도구 결과 본문이 오는지, Windows 에서의 `--sandbox` 동작, 환경에서 읽는 API 키 변수 이름.
-- **"raw model proxy" 경계(C14).** 약관 §6 의 허용 예(헤드리스, 다른 하니스에서 도구·서브에이전트로 호출)와 금지 예(하니스를 외부 에이전트 루프나 추론 백엔드의 "raw model proxy" 로 사용)를 나란히 놓으면, `agy` 에 에이전트 작업을 맡기는 것은 허용 예와 같은 형태이고 와스크가 돌리는 루프의 완성 엔드포인트로 쓰는 것은 금지 예와 같은 형태다 `[추정 LG 1.1, 법적 판단 아님]`. 설계 규칙: `gemini.agy` 는 **`agy` 가 도구 루프를 소유하는 실행**에만 쓴다. `LoopExecutor` 의 전송 계층으로 쓰지 않는다(36a 5절). **권고 기본값은 이 Route 에서 도구 없는 salvage 단발 호출도 끄는 것이다.** salvage 는 와스크가 모은 증거를 넘겨 도구 없이 문장만 받는 호출이라, 이 Route 의 호출 가운데 금지 예(추론 백엔드로 사용)와 형태가 가장 가깝다. 끄면 멈춘 질문은 "확인된 사실" 폴백으로 끝난다. salvage 를 같은 Route 로 두는 것은 덜 보수적인 선택지다.
+- **"raw model proxy" 경계(C14).** 약관 §6 의 허용 예(헤드리스, 다른 하니스에서 도구·서브에이전트로 호출)와 금지 예(하니스를 외부 에이전트 루프나 추론 백엔드의 "raw model proxy" 로 사용)를 나란히 놓으면, `agy` 에 에이전트 작업을 맡기는 것은 허용 예와 같은 형태이고 와스크가 돌리는 루프의 완성 엔드포인트로 쓰는 것은 금지 예와 같은 형태다 `[추정 LG 1.1, 법적 판단 아님]`. 권고(C14 는 열림, 36 의 7.3 Q3): `gemini.agy` 는 **`agy` 가 도구 루프를 소유하는 실행**에만 쓰고 `LoopExecutor` 의 전송 계층으로 쓰지 않는다(36a 5절). **또 이 Route 에서 도구 없는 salvage 단발 호출도 끈다.** salvage 는 와스크가 모은 증거를 넘겨 도구 없이 문장만 받는 호출이라, 이 Route 의 호출 가운데 금지 예(추론 백엔드로 사용)와 형태가 가장 가깝다. 끄면 멈춘 질문은 "확인된 사실" 폴백으로 끝난다. salvage 를 같은 Route 로 두는 것은 덜 보수적인 선택지다.
 - 데이터: 대화(Interactions)가 Google 의 평가·개발·개선에 쓰이고 설정에서 거부할 수 있다 `[인용]`. 이 약관은 가져오기 도구의 요약으로 읽었으므로 고지 문안을 확정하기 전에 원문을 다시 확인한다. 외부 전송 고지에 적는다(36d 7절).
 - 격리(36의 R26): `-p` 의 기본 모드가 `auto` 이고 읽기 전용 프리셋이 없으며 거부된 셸 요청이 종료 코드 0 으로 끝난다는 세 가지가 겹친다. `hard_isolation=False` 로 두고(기본 지정 불가), 허용 밖 도구 이벤트가 보이면 결과를 버리고 Route 를 차단하며, 관문에서 deny 규칙과 `--sandbox` 의 실제 동작을 확인한다.
 - 한도: 무료는 주간 기본 한도, Pro·Ultra 는 5시간 단위 한도에 주간 한도가 더해진다. 일일 요청 수 수치는 공개돼 있지 않다 `[인용]`.
@@ -233,7 +233,7 @@ UD 10절의 표를 Python 분류로 옮기고 이 프로젝트에 있는 것(격
 | `policy_blocked` | Gate 실패(차단 스위치, 동의 없음, 환경 키 충돌) | 실행 전 차단 | 사유 |
 | `unsupported_capability` | 등급이 요구하는 능력이 Route 에 없음 | 실행 전 차단. 기능을 조용히 빼지 않는다 | 안내 |
 | `isolation_violation` | 허용 밖 도구 이벤트 | 결과 폐기, Route 차단 | 경고 |
-| `stalled`, `timeout` | 워치독(하네스) | salvage, 그다음 확인된 사실 폴백(현행). `gemini.agy` 는 salvage 없이 폴백(C14) | 현행 |
+| `stalled`, `timeout` | 워치독(하네스) | salvage, 그다음 확인된 사실 폴백(현행). `gemini.agy` 는 salvage 없이 폴백(권고이며 C14 는 열림, 36 의 7.3 Q3) | 현행 |
 | `bad_output` | 구조화 답 해석 실패 | 현행 | 현행 |
 | `transient_network` | (직접 HTTP) 연결 실패 | 첫 출력 전에만 1회 재시도. 출력이 나온 뒤에는 자동 재실행하지 않는다 | |
 | `cancelled` | 사용자·상위 취소 | 정리 | |
@@ -306,7 +306,7 @@ Windows 자격 증명 관리자의 한 항목은 `CredentialBlobSize` 가 최대
 - V2 로 확정(36의 C17, 2026-12-06 권고대로). DPAPI 는 Windows 전용이다. UD 8절의 "Windows Credential Manager/DPAPI, 평문 fallback 금지"와 같은 방향이고 2,560바이트 한도 때문에 DPAPI 쪽을 고른 것이다. DPAPI 를 쓸 수 없으면 실험 경로를 켜지 않는다(평문으로 내려가지 않는다).
 - 한계: 같은 Windows 사용자로 도는 다른 프로세스는 복호화할 수 있다. 벤더 CLI 의 자격 증명 파일이 평문인 것(docs/22 7절)보다 나쁘지 않지만 "안전한 금고"라고 표현하지 않는다.
 - 레코드: `{v, route, account, client_id, scope, access_token, refresh_token, expires_at, updated_at}`. `v` 는 쓸 때마다 1 늘어나는 버전이다. vault 키는 `route + issuer + client + account` 의 해시다(UD 8절). 설정 파일과 화면에는 불투명한 계정 핸들만 둔다.
-- macOS 는 후순위다. 같은 `Vault` 인터페이스 뒤에 Keychain 구현을 나중에 붙인다.
+- macOS 는 후순위다. 같은 `Vault` 인터페이스 뒤의 Keychain 구현은 `[미검증]` 후보다(36c 6.1).
 
 ### 10.2 갱신 coordinator
 
@@ -376,7 +376,7 @@ Route 마다 기본값이 다르므로(2절) 흐름도 둘이다.
 - 문안 버전이 바뀌면 다음 실행 전에 다시 동의·고지를 보인다. 동의를 철회하면 Route 를 끄고 vault 레코드를 지운다 `[설계 판단]`.
 - 끄는 방식(C32 ii)과 고지 문구 범위(C32 iii)는 열려 있다.
 
-쓰기 API(설정 저장, 터미널 열기, 실험 경로 켜기, 연결·해제)는 docs/22 5.2 의 W1~W7 을 적용한 뒤에만 연다(36의 C11, 2026-12-06 권고대로 확정). W1~W7 은 로그인을 막지 않는다. 대시보드는 `GET /api/csrf` 의 토큰과 같은 출처 `Origin` 으로 쓰기 요청을 보내 통과하고, 거부되는 것은 외부 출처의 요청이다.
+쓰기 API(설정 저장, 터미널 열기, 실험 경로 켜기, 연결·해제)는 docs/22 5.2 의 W1~W7 을 적용한 뒤에만 연다(36의 C11, 2026-12-06 권고대로 확정). W1~W7 은 정상적인 로그인 버튼 사용을 막지 않는다(단 W7 의 `login/start` 제공자당 분당 3회 속도 제한 `[추정]` 은 적용된다). 대시보드는 `GET /api/csrf` 의 토큰(`X-Wowf-Token`)과 같은 출처 `Origin` 으로 쓰기 요청을 보내 통과하고, 거부되는 것은 주로 외부 출처의 요청이다. W7 의 기기 코드 읽기 항목은 터미널 로그인 설계에서는 대상이 없다.
 
 ## 13. Claude 실험 경로: 설계와 근거
 
