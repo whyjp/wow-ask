@@ -136,7 +136,7 @@
 
 - 목표: 지역(uimap)별로 `questID -> 한국어 제목, 퀘스트라인, 좌표, 중요도 플래그`를 모아 로컬 "지역 퀘스트" 표에 쌓는다. 델타가 ID·영어 이름을 주므로 수집기는 한국어 제목만 채워도 된다.
 - 방식 1(RPC): `wow_batch` 1회 최대 12호출(질문당 24호출, 2라운드). 강물터 167건 제목은 `GetTitleForQuestID` 167호출이라 14배치 이상이고 질문 1건에 넣을 수 없다. 질문 경로가 아니라 별도 수집 작업이어야 한다. 비동기 로드: 캐시에 없으면 nil이고 `RequestLoadQuestByID` 후 `QUEST_DATA_LOAD_RESULT`를 기다려야 한다. RPC는 이벤트를 기다릴 수 없으므로 "요청 배치 -> 몇 초 뒤 읽기 배치" 2단계가 된다.
-- 방식 2(애드온 수집기, 권장): 우리 애드온이 월드맵 지역별로 `GetAvailableQuestLines`/`GetQuestsOnMap`을 읽고, 제목 없는 ID는 `RequestLoadQuestByID` 후 이벤트에서 채워 `WowfAskDB`에 쓴다. 호출 비용은 지역 수(포에버 신규 uimap 수십 개) x 지도 1회 + ID당 1회. 백엔드로 보내는 것은 `questID, 제목, 좌표` 같은 공용 정의 데이터뿐이다.
+- 방식 2(애드온 수집기, 권장): 우리 애드온이 월드맵 지역별로 `GetAvailableQuestLines`/`GetQuestsOnMap`을 읽고, 제목 없는 ID는 `RequestLoadQuestByID` 후 이벤트에서 채워 `WowAskDB`에 쓴다. 호출 비용은 지역 수(포에버 신규 uimap 수십 개) x 지도 1회 + ID당 1회. 백엔드로 보내는 것은 `questID, 제목, 좌표` 같은 공용 정의 데이터뿐이다.
 - 개인 데이터 분리: 수집 대상은 지도·퀘스트 정의(제목, 레벨, 좌표)로 한정하고 `inProgress`, `isAccountCompleted`, 완료 여부, 로그 순서는 저장하지 않는다. `GetQuestsOnMap`의 `inProgress`, `GetAvailableQuestLines`의 `isAccountCompleted`/`inProgress`는 버린다. 저장 표는 `quests`(정의)와 분리하고 `state`(진행) 경로와 섞지 않는다. 가용 퀘스트 목록은 플레이어의 진행에 따라 달라지므로 한 캐릭터가 모두 얻지는 못한다. 한 번 수집한 ID는 누적한다(여러 레벨·진영에서 모이는 합집합). 수집 결과 완전성은 보장되지 않는다.
 - 한계: 제목은 클라이언트 언어(koKR)로만 나온다. 영어 이름은 델타에서 온다. 두 출처를 `questID`로 잇는다.
 

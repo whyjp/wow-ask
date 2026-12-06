@@ -312,7 +312,7 @@ class ServiceAutolinkTest(unittest.TestCase):
             e.settle()
             d = e.svc.get_query("K7R4XQ-001")
             self.assertEqual([a["lines"] for a in d["answers"]], [["진행 중인 {q:256}부터 끝내세요"], ["자세히: {q:256}"]])
-            txt = (e.store.root / "WowfAskSlot001" / "Data.lua").read_text(encoding="utf-8")
+            txt = (e.store.root / "WowAskSlot001" / "Data.lua").read_text(encoding="utf-8")
             self.assertIn("{q:256}", txt)
             self.assertIn('ko = "초크술 현상수배"', txt)              # 빠른 답에도 refs
         finally:

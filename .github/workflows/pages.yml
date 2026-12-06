@@ -13,8 +13,8 @@ on:
       - "tools/test_css_package.py"
       - "tools/build_site.py"
       - "tools/publish_pages.py"
-      - "dev/WowfAsk/UI/Settings.lua"
-      - "dev/WowfAsk/WowfAsk.toc"
+      - "dev/WowAsk/UI/Settings.lua"
+      - "dev/WowAsk/WowAsk.toc"
       - ".github/workflows/pages.yml"
   pull_request:
     paths:
@@ -24,8 +24,8 @@ on:
       - "tools/test_css_package.py"
       - "tools/build_site.py"
       - "tools/publish_pages.py"
-      - "dev/WowfAsk/UI/Settings.lua"
-      - "dev/WowfAsk/WowfAsk.toc"
+      - "dev/WowAsk/UI/Settings.lua"
+      - "dev/WowAsk/WowAsk.toc"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 

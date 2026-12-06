@@ -6,7 +6,7 @@
   mkdir, rename, remove, rmdir, truncate, chmod, utime, symlink, link, shutil 의 복사·이동·삭제, sqlite3.connect(읽기 전용 URI 가 아니면 위치와 무관하게).
   실행 전후 패키지 사본과 임시 루트의 (경로, 크기, 수정 시각) 목록도 같아야 한다.
   작업 폴더는 빈 폴더다(상대 경로 기본값에 기대는 코드가 있으면 드러난다).
-- 개발 배치: 임시 저장소 루트(--repo)를 주고, 쓰기가 지금 위치(data/ask/…, dev/WowfAskSlots)에 생기는지 본다.
+- 개발 배치: 임시 저장소 루트(--repo)를 주고, 쓰기가 지금 위치(data/ask/…, dev/WowAskSlots)에 생기는지 본다.
 """
 import json
 import os
@@ -292,7 +292,7 @@ class InstalledRunTest(LayoutRunBase):
             self.assertTrue((ask / name).is_file(), name)
         costs = [json.loads(x) for x in (ask / "costs.jsonl").read_text(encoding="utf-8").splitlines()]
         self.assertEqual(sorted(c["qid"] for c in costs), [f"{QC}-00{i}" for i in (1, 2, 3)])    # 세 질의가 모두 처리돼 비용 기록이 남았다
-        self.assertIn(f'qid = "{QC}-001"', (udata / "slots" / "WowfAskSlot001" / "Data.lua").read_text(encoding="utf-8"))
+        self.assertIn(f'qid = "{QC}-001"', (udata / "slots" / "WowAskSlot001" / "Data.lua").read_text(encoding="utf-8"))
         self.assertIn("제목 수집: 끔", res.out)
         if real_db is not None:
             self.assertIn("로컬 DB: 연결, wowlocal MCP", res.out)         # 스키마만 있는 DB 로도 읽기 전용 연결 경로를 지난다
@@ -309,12 +309,12 @@ class InstalledRunTest(LayoutRunBase):
 
 
 class DevRunTest(LayoutRunBase):
-    """개발 배치: 쓰기가 지금 위치(<repo>/data/ask/…, <repo>/dev/WowfAskSlots)에 생긴다. 읽기 자원은 이 저장소의 것이다."""
+    """개발 배치: 쓰기가 지금 위치(<repo>/data/ask/…, <repo>/dev/WowAskSlots)에 생긴다. 읽기 자원은 이 저장소의 것이다."""
 
     def test_dev_layout_keeps_current_positions(self):
         repo = self.root / "repo"
         repo.mkdir()
-        sl.SlotStore(repo / "dev" / "WowfAskSlots").init()
+        sl.SlotStore(repo / "dev" / "WowAskSlots").init()
         res = run_service(self.root, HERE / "service.py",
                           ["--fake", "--fake-delay", "0", "--from-start", "--game-root", str(self.game),
                            "--repo", str(repo), "--dashboard-port", "0", "--no-wowdb", "--no-local", "--max-seconds", "6"],
@@ -324,7 +324,7 @@ class DevRunTest(LayoutRunBase):
         ask = repo / "data" / "ask"
         for name in ("cache.json", "costs.jsonl", "queries.jsonl"):
             self.assertTrue((ask / name).is_file(), name)
-        self.assertIn(f'qid = "{QC}-001"', (repo / "dev" / "WowfAskSlots" / "WowfAskSlot001" / "Data.lua").read_text(encoding="utf-8"))
+        self.assertIn(f'qid = "{QC}-001"', (repo / "dev" / "WowAskSlots" / "WowAskSlot001" / "Data.lua").read_text(encoding="utf-8"))
         self.assertIn("요청 파일 감시", res.out)                     # 개발 배치는 수집을 그대로 켠다
         self.assertTrue((ask / "collect").exists() or "제목 수집" in res.out)
 

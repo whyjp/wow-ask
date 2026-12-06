@@ -80,14 +80,14 @@ intent ∈ { hunt, growth }
 
 응답(백엔드 → 애드온):
 ```lua
-WowfAskAnswers["<qid>"] = { intent="hunt", lines={"...", "...", "..."}, src="wowhead.com", conf="high|mid|low", t=<epoch>, cached=true|false }
+WowAskAnswers["<qid>"] = { intent="hunt", lines={"...", "...", "..."}, src="wowhead.com", conf="high|mid|low", t=<epoch>, cached=true|false }
 ```
 - 줄 수 ≤ 3, 총 ≤ 480바이트(UTF-8), 제어문자·색상 이스케이프·`|` 제거. Lua 문자열 이스케이프는 백엔드에서 한다(`%q` 방식).
 
 ## 5. 컴포넌트와 소유
 | 컴포넌트 | 위치 | 설명 |
 |---|---|---|
-| `WowfAsk` 애드온 | `dev/WowfAsk/` | UI 버튼 2개(+ 결과 패널), 질의 생성, 응답 표시, 리로드 버튼, 상태 표시 |
+| `WowAsk` 애드온 | `dev/WowAsk/` | UI 버튼 2개(+ 결과 패널), 질의 생성, 응답 표시, 리로드 버튼, 상태 표시 |
 | 백엔드 서비스 | `tools/wowf_ask/` | 질의 수신(로그 tail 또는 SV 감시), 캐시(SQLite 또는 JSON), `claude -p` 호출기, 응답 쓰기(슬롯 또는 `Answers.lua`), 비용 집계 |
 | 공용 전송 라이브러리 | `dev/WowfProbe`(P-시리즈 코드) 에서 추출 | `W.Flush`, 프레임 직렬화, 풀·슬롯 리더. PoC 검증된 부분만 승격 |
 - 프로세스는 데스크톱에서 상시 실행하는 작은 서비스(Python 표준 라이브러리 + `subprocess`). 게임 실행 중에만 돈다.
@@ -103,7 +103,7 @@ WowfAskAnswers["<qid>"] = { intent="hunt", lines={"...", "...", "..."}, src="wow
 | 구간 | 확정 | 근거 |
 |---|---|---|
 | (A) 질의 → 백엔드 | **`C_Log` + 50KB 이상 pump + `General.log` tail** | 로그 버퍼 약 50KB, pump 56~64KB 뒤 마커 도착 16~20ms. pump 없이는 3~6초 이상 `docs/08` 9절 |
-| (B) 응답 → 애드온 | **LoD 슬롯 풀**(`WowfAskSlotNNN`, 시작 전에 만들어 둔 폴더의 `Data.lua`를 실행 중 갱신, 애드온이 `LoadAddOn`) | `s1_fresh=1`, 로드 6~14ms. 슬롯당 1회용 |
+| (B) 응답 → 애드온 | **LoD 슬롯 풀**(`WowAskSlotNNN`, 시작 전에 만들어 둔 폴더의 `Data.lua`를 실행 중 갱신, 애드온이 `LoadAddOn`) | `s1_fresh=1`, 로드 6~14ms. 슬롯당 1회용 |
 | 폰트 채널 / 실행 중 새 파일 | **사용 안 함** | 생성 폰트 10개 모두 `SetFont=false`, 실행 중 만든 파일은 클라이언트가 인식하지 못함 |
 | 안전판 | `Answers.lua` + `ReloadUI()` 클릭 | 슬롯 풀 소진 시 폴백 |
 

@@ -38,7 +38,7 @@ class DevLayoutTest(unittest.TestCase):
         self.assertEqual(p.dashboard_dir, HERE / "dashboard")
         self.assertEqual(p.css_dir, REPO / "css")
         self.assertEqual(p.wiki_dir, REPO / "wiki")
-        self.assertEqual(p.addon_dir, REPO / "dev" / "WowfAsk")
+        self.assertEqual(p.addon_dir, REPO / "dev" / "WowAsk")
         self.assertEqual(p.catalog, REPO / "data" / "ask" / "api" / "catalog.json")
         self.assertEqual(p.db_path, REPO / "data" / "db" / "local.sqlite")
         ask = REPO / "data" / "ask"
@@ -54,7 +54,7 @@ class DevLayoutTest(unittest.TestCase):
         self.assertEqual(p.history, ask / "history.jsonl")
         self.assertEqual(p.queries, ask / "queries.jsonl")
         self.assertEqual(p.icons_dir, ask / "icons")
-        self.assertEqual(p.slots_root, REPO / "dev" / "WowfAskSlots")
+        self.assertEqual(p.slots_root, REPO / "dev" / "WowAskSlots")
         self.assertEqual(p.collect_dir, ask / "collect")
         self.assertEqual(p.collected_dir, REPO / "data" / "db" / "collected")
         self.assertEqual(p.wowf_io_cache, REPO / "data" / "cache" / "wowf_io")
@@ -72,9 +72,9 @@ class DevLayoutTest(unittest.TestCase):
             p = wp.Paths.dev(d)
             self.assertEqual(p.cache, Path(d) / "data" / "ask" / "cache.json")
             self.assertEqual(p.wiki_dir, Path(d) / "wiki")
-            self.assertEqual(p.slots_root, Path(d) / "dev" / "WowfAskSlots")
+            self.assertEqual(p.slots_root, Path(d) / "dev" / "WowAskSlots")
             self.assertEqual(p.css_dir, REPO / "css")
-            self.assertEqual(p.addon_dir, REPO / "dev" / "WowfAsk")
+            self.assertEqual(p.addon_dir, REPO / "dev" / "WowAsk")
 
     def test_dev_never_asks_for_user_data_root(self):
         """개발 배치는 OS 별 사용자 데이터 폴더 계산을 부르지 않는다(macOS 에서도 막히지 않는다)."""

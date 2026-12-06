@@ -1,4 +1,4 @@
-# WowfAsk 와 슬롯 256개를 AddOns 에 junction 으로 연결한다. 파일 복사 없음. GodJohnson* 은 건드리지 않는다.
+# WowAsk 와 슬롯 256개를 AddOns 에 junction 으로 연결한다. 파일 복사 없음. GodJohnson* 은 건드리지 않는다.
 # 사용: powershell -ExecutionPolicy Bypass -File tools\wowf_ask\install.ps1 [-GameRoot <경로>] [-WhatIf]
 param(
   [string]$GameRoot = $(if ($env:WOWF_GAME_ROOT) { $env:WOWF_GAME_ROOT } else { 'C:\World of Warcraft\_forever_' }),
@@ -11,8 +11,8 @@ if (-not (Test-Path $addons)) { throw "AddOns 폴더가 없습니다: $addons" }
 if (Get-Process -Name 'Wow' -ErrorAction SilentlyContinue) { throw 'Wow.exe 가 실행 중입니다. 새 애드온 폴더는 클라이언트 종료 상태에서만 설치합니다.' }
 
 $links = @()
-$links += ,@('WowfAsk', (Join-Path $repo 'dev\WowfAsk'))
-1..256 | ForEach-Object { $n = '{0:D3}' -f $_; $links += ,@("WowfAskSlot$n", (Join-Path $repo "dev\WowfAskSlots\WowfAskSlot$n")) }
+$links += ,@('WowAsk', (Join-Path $repo 'dev\WowAsk'))
+1..256 | ForEach-Object { $n = '{0:D3}' -f $_; $links += ,@("WowAskSlot$n", (Join-Path $repo "dev\WowAskSlots\WowAskSlot$n")) }
 
 $made = 0
 foreach ($l in $links) {

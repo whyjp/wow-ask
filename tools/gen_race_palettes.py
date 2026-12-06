@@ -1,4 +1,4 @@
-"""종족 색 팔레트를 JSON 으로 내보낸다 (진실 공급원은 dev/WowfAsk/Core/Theme.lua).
+"""종족 색 팔레트를 JSON 으로 내보낸다 (진실 공급원은 dev/WowAsk/Core/Theme.lua).
 
 사용:
     python -X utf8 tools/gen_race_palettes.py            # tools/wowf_ask/themes/race-palettes.json 을 다시 쓴다
@@ -22,7 +22,7 @@ import lupa.lua51 as lua51
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
-THEME_LUA = os.path.join(REPO, "dev", "WowfAsk", "Core", "Theme.lua")
+THEME_LUA = os.path.join(REPO, "dev", "WowAsk", "Core", "Theme.lua")
 OUT = os.path.join(HERE, "wowf_ask", "themes", "race-palettes.json")
 
 SCHEMA = 1
@@ -107,10 +107,10 @@ def over(fg: str, bg: str, alpha: float) -> str:
 
 def load_theme():
     lua = lua51.LuaRuntime(unpack_returned_tuples=True)
-    lua.execute("WowfAsk = {}")
+    lua.execute("WowAsk = {}")
     with open(THEME_LUA, encoding="utf-8") as fh:
         lua.execute(fh.read())
-    return lua, lua.eval("WowfAsk.Theme")
+    return lua, lua.eval("WowAsk.Theme")
 
 
 def lua_list(t):
@@ -174,7 +174,7 @@ def build() -> dict:
     css = {k: T.CSS[k] for k in sorted(T.CSS.keys())}
     out = {
         "schema": SCHEMA,
-        "source": "dev/WowfAsk/Core/Theme.lua",
+        "source": "dev/WowAsk/Core/Theme.lua",
         "generator": "tools/gen_race_palettes.py",
         "note": "값은 Lua 표에서 생성한다. 직접 고치지 말고 Theme.lua 를 고친 뒤 생성기를 다시 돌린다. 종족 키는 UnitRace 의 raceFile 과 같다(웹 data-race 속성).",
         "colorFormat": "tokens 는 #rrggbb(불투명 부분), 알파는 alpha 에 따로(없으면 1). barLine 은 제목 줄 아래 선 색(없으면 null).",

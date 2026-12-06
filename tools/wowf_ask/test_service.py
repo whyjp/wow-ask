@@ -36,7 +36,7 @@ def ts():
 def lua_load(path: Path, key: str):
     lua = LuaRuntime(unpack_returned_tuples=True)
     lua.execute(path.read_bytes().decode("utf-8"))
-    t = lua.globals().WowfAskSlotData[key]
+    t = lua.globals().WowAskSlotData[key]
 
     def conv(v):
         if hasattr(v, "items"):
@@ -148,14 +148,14 @@ class SlotTest(unittest.TestCase):
         self.assertEqual(sl.N_SLOTS, 256)
         self.assertEqual(self.store.init(), sl.N_SLOTS * 2)
         self.assertEqual(self.store.init(), 0)
-        toc = (self.tmp / "WowfAskSlot256" / "WowfAskSlot256.toc").read_text(encoding="utf-8")
+        toc = (self.tmp / "WowAskSlot256" / "WowAskSlot256.toc").read_text(encoding="utf-8")
         self.assertEqual(toc, "## Interface: 16001\n## Title: Wask Slot 256\n## Title-koKR: 와스크 슬롯 256\n"
                          "## Notes: Data slot Wask uses to deliver answers. Do not disable.\n"
                          "## Notes-koKR: 와스크가 답을 전달하는 데이터 슬롯입니다. 끄지 마세요.\n"
-                         "## IconTexture: Interface\\AddOns\\WowfAsk\\Media\\wask-icon\n"
+                         "## IconTexture: Interface\\AddOns\\WowAsk\\Media\\wask-icon\n"
                          "## Group: 와스크\n## Category: 와스크\n## LoadOnDemand: 1\nData.lua\n")
         self.assertEqual(read_slot(self.tmp, 1),
-                         'WowfAskSlotData = WowfAskSlotData or {}\nWowfAskSlotData["001"] = { status = "empty" }\n')
+                         'WowAskSlotData = WowAskSlotData or {}\nWowAskSlotData["001"] = { status = "empty" }\n')
 
     def test_window_boundary(self):
         self.store.init()
@@ -171,11 +171,11 @@ class SlotTest(unittest.TestCase):
 
     def test_missing_folder_continues(self):
         self.store.init()
-        shutil.rmtree(self.tmp / "WowfAskSlot003")
+        shutil.rmtree(self.tmp / "WowAskSlot003")
         ok, errs = self.store.write_window(1, 5, {"status": "ok", "qid": "q"})
         self.assertEqual(ok, [1, 2, 4, 5])
         self.assertEqual(len(errs), 1)
-        self.assertFalse((self.tmp / "WowfAskSlot003").exists())  # 실행 중 새 폴더를 만들지 않는다
+        self.assertFalse((self.tmp / "WowAskSlot003").exists())  # 실행 중 새 폴더를 만들지 않는다
 
     def test_reset(self):
         self.store.init()
@@ -194,12 +194,12 @@ class SlotTest(unittest.TestCase):
         rec = {"status": "ok", "qid": "AbCd1234-3", "intent": "ask", "lines": nasty, "src": "wowdb guide",
                "conf": "low", "cached": False, "t": 1796207657, "ms": 12345}
         self.store.write(7, rec)
-        got = lua_load(self.tmp / "WowfAskSlot007" / "Data.lua", "007")
+        got = lua_load(self.tmp / "WowAskSlot007" / "Data.lua", "007")
         self.assertEqual(got["lines"], nasty)
         self.assertEqual({k: got[k] for k in ("status", "qid", "intent", "src", "conf", "cached", "t", "ms")},
                          {k: rec[k] for k in ("status", "qid", "intent", "src", "conf", "cached", "t", "ms")})
         self.store.reset()
-        self.assertEqual(lua_load(self.tmp / "WowfAskSlot007" / "Data.lua", "007"), {"status": "empty"})
+        self.assertEqual(lua_load(self.tmp / "WowAskSlot007" / "Data.lua", "007"), {"status": "empty"})
 
 
 class CacheTest(unittest.TestCase):
@@ -275,7 +275,7 @@ class ServiceTest(unittest.TestCase):
             self.assertIn('status = "ok"', txt)
             self.assertIn("cached = false", txt)
             if LuaRuntime:
-                got = lua_load(e.store.root / "WowfAskSlot001" / "Data.lua", "001")
+                got = lua_load(e.store.root / "WowAskSlot001" / "Data.lua", "001")
                 self.assertEqual(got["intent"], "hunt")
                 self.assertTrue(got["lines"][1].endswith('"따옴표" \\ 백슬래시'))
             e.frame("Q", **BASE_Q, qid=f"{QC}-002", slot="13")  # 같은 레벨, 같은 상태 → 캐시
@@ -542,14 +542,14 @@ class RepoSlotsTest(unittest.TestCase):
     def test_committed_initial_slots(self):
         root = sl.DEFAULT_ROOT
         if not root.is_dir():
-            self.skipTest("dev/WowfAskSlots 없음")
+            self.skipTest("dev/WowAskSlots 없음")
         names = sorted(p.name for p in root.iterdir() if p.is_dir())
         self.assertEqual(names, [sl.slot_name(n) for n in range(1, sl.N_SLOTS + 1)])
         for n in (1, sl.N_SLOTS):
             # 실제 사용 중이면 Data.lua 에 응답이 들어 있다. 구조(슬롯 표 선언)만 확인하고 내용 일치는 보지 않는다.
             text = (root / sl.slot_name(n) / "Data.lua").read_text(encoding="utf-8")
-            self.assertIn('WowfAskSlotData = WowfAskSlotData or {}', text)
-            self.assertIn('WowfAskSlotData["%03d"] = {' % n, text)
+            self.assertIn('WowAskSlotData = WowAskSlotData or {}', text)
+            self.assertIn('WowAskSlotData["%03d"] = {' % n, text)
             self.assertTrue(re.search(r"## LoadOnDemand: 1", (root / sl.slot_name(n) / f"{sl.slot_name(n)}.toc")
                                       .read_text(encoding="utf-8")))
 

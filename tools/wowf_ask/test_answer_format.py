@@ -81,7 +81,7 @@ class StatusLabelParityTest(unittest.TestCase):
     def test_dashboard_and_addon_share_status_labels(self):
         root = Path(__file__).resolve().parent
         js = (root / "dashboard" / "app.js").read_text(encoding="utf-8")
-        lua = (root.parent.parent / "dev" / "WowfAsk" / "UI" / "Wrap.lua").read_text(encoding="utf-8")
+        lua = (root.parent.parent / "dev" / "WowAsk" / "UI" / "Wrap.lua").read_text(encoding="utf-8")
         mj = re.search(r"STATUS_LABELS = new Set\(\[(.*?)\]\)", js, re.S)
         ml = re.search(r"A\.STATUS_LABELS = \{(.*?)\n\}", lua.replace("\r\n", "\n"), re.S)
         self.assertTrue(mj and ml)

@@ -53,7 +53,7 @@ class ThreadStoreTest(unittest.TestCase):
 
     def test_thread_max_matches_addon(self):
         """드리프트 방지: 애드온 Chat.lua 의 A.THREAD_MAX 와 서비스 memory.THREADS_MAX 가 같다."""
-        lua = Path(__file__).resolve().parents[2] / "dev" / "WowfAsk" / "Chat" / "Chat.lua"
+        lua = Path(__file__).resolve().parents[2] / "dev" / "WowAsk" / "Chat" / "Chat.lua"
         src = lua.read_text(encoding="utf-8")
         found = re.findall(r"^A\.THREAD_MAX\s*=\s*(\d+)", src, re.M)
         self.assertEqual(len(found), 1, "Chat.lua 에 A.THREAD_MAX 정의가 하나여야 한다")
@@ -429,7 +429,7 @@ class OnLinesTest(unittest.TestCase):
             on_lines(list(early), "high", "로컬 DB")
             on_lines(["두번째 호출은 무시"], "high", "x")
             seen["after_lines"] = read_slot(self.e.store.root, 1)
-            seen["mtime"] = (self.e.store.root / "WowfAskSlot001" / "Data.lua").stat().st_mtime_ns
+            seen["mtime"] = (self.e.store.root / "WowAskSlot001" / "Data.lua").stat().st_mtime_ns
             time.sleep(0.05)
             if fail:
                 return {"ok": False, "error": "timeout", "timing": {"lines_ms": 5, "done_ms": 9}}
@@ -446,7 +446,7 @@ class OnLinesTest(unittest.TestCase):
         self.assertIn('status = "ok"', self.seen["after_lines"])
         self.assertIn("먼저 나온 답", self.seen["after_lines"])
         self.assertNotIn("두번째 호출은 무시", self.seen["after_lines"])
-        mt = (self.e.store.root / "WowfAskSlot001" / "Data.lua").stat().st_mtime_ns
+        mt = (self.e.store.root / "WowAskSlot001" / "Data.lua").stat().st_mtime_ns
         self.assertEqual(mt, self.seen["mtime"])                  # 같은 줄이면 다시 쓰지 않음
         self.assertEqual(d["report"]["headline"], "요약")         # 최종 결과의 report/sources 는 대시보드에
         self.assertEqual(d["sources"][0]["url"], "https://x")

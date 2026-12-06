@@ -208,7 +208,7 @@ class TestStandingNames(RepBase):
         self.assertEqual([rs.name0(i) for i in range(8)], list(rs.STANDING_KO))
         self.assertIsNone(rs.name0(8))
         self.assertIsNone(rs.name(0))
-        lua = (Path(__file__).resolve().parents[2] / "dev" / "WowfAsk" / "State" / "State.lua").read_text(encoding="utf-8")
+        lua = (Path(__file__).resolve().parents[2] / "dev" / "WowAsk" / "State" / "State.lua").read_text(encoding="utf-8")
         import re
         tbl = re.search(r"local REP_STANDING_KO = \{([^}]*)\}", lua)
         self.assertEqual(tuple(re.findall(r'"([^"]+)"', tbl.group(1))), rs.STANDING_KO)

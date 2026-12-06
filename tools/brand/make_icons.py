@@ -3,7 +3,7 @@
 사용: python -X utf8 tools/brand/make_icons.py
 - SVG 는 표준 라이브러리만으로 쓴다(항상 생성).
 - PNG/TGA 는 Pillow 가 있을 때만 만든다(4배 슈퍼샘플링 후 축소).
-출력: docs/brand/*.svg, docs/brand/*.png, dev/WowfAsk/Media/*.tga,
+출력: docs/brand/*.svg, docs/brand/*.png, dev/WowAsk/Media/*.tga,
       tools/wowf_ask/dashboard/wask-icon.svg, wask-icon-horde.svg (대시보드 정적 서빙용 사본)
 
 디자인: 말풍선(질문) 모양의 둥근 사각 배경 + 금색 W + 윗봉우리 위의 물음표.
@@ -19,7 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 BRAND = ROOT / "docs" / "brand"
-MEDIA = ROOT / "dev" / "WowfAsk" / "Media"
+MEDIA = ROOT / "dev" / "WowAsk" / "Media"
 DASH = ROOT / "tools" / "wowf_ask" / "dashboard"
 
 # ---- 색 (docs/brand.md 와 같은 값) ----

@@ -1,5 +1,5 @@
-"""애드온 빌드 리비전 생성: dev/WowfAsk 의 TOC 와 TOC 가 적재하는 파일(Core/BuildInfo.lua 자신 제외)의 내용 해시 앞 7자를
-`dev/WowfAsk/Core/BuildInfo.lua` 의 `A.BUILD` 로 쓴다. 게임 안에서 지금 로드된 애드온 코드가 어느 빌드인지 설정 > 정보 탭과
+"""애드온 빌드 리비전 생성: dev/WowAsk 의 TOC 와 TOC 가 적재하는 파일(Core/BuildInfo.lua 자신 제외)의 내용 해시 앞 7자를
+`dev/WowAsk/Core/BuildInfo.lua` 의 `A.BUILD` 로 쓴다. 게임 안에서 지금 로드된 애드온 코드가 어느 빌드인지 설정 > 정보 탭과
 HELLO 프레임(`bld`)으로 확인한다. git sha 는 커밋하는 파일 안에 넣을 수 없으므로 내용 해시를 쓴다.
 
     python -X utf8 tools/gen_build_info.py           # 다시 만든다
@@ -15,27 +15,27 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-ADDON = REPO / "dev" / "WowfAsk"
+ADDON = REPO / "dev" / "WowAsk"
 OUT_REL = "Core\\BuildInfo.lua"
 
 
 def toc_files(root: Path) -> list[str]:
-    toc = (root / "WowfAsk.toc").read_text(encoding="utf-8")
+    toc = (root / "WowAsk.toc").read_text(encoding="utf-8")
     return [ln.strip() for ln in toc.splitlines() if ln.strip() and not ln.startswith("#")]
 
 
 def build_id(root: Path = ADDON) -> str:
     h = hashlib.sha256()
-    for rel in ["WowfAsk.toc"] + [f for f in toc_files(root) if f != OUT_REL]:
+    for rel in ["WowAsk.toc"] + [f for f in toc_files(root) if f != OUT_REL]:
         data = (root / Path(*rel.split("\\"))).read_bytes().replace(b"\r\n", b"\n")
         h.update(rel.encode("utf-8") + b"\n" + data + b"\n")
     return h.hexdigest()[:7]
 
 
 def render(bid: str) -> str:
-    return ("-- WowfAsk Core/BuildInfo: 생성 파일이라 직접 고치지 않는다. 다시 만들기: python -X utf8 tools/gen_build_info.py (검사: --check).\n"
+    return ("-- WowAsk Core/BuildInfo: 생성 파일이라 직접 고치지 않는다. 다시 만들기: python -X utf8 tools/gen_build_info.py (검사: --check).\n"
             "-- A.BUILD = TOC 와 TOC 가 적재하는 파일(이 파일 제외)의 내용 해시 앞 7자. 설정 > 정보 탭과 HELLO 의 bld 필드에 쓴다.\n"
-            "local A = WowfAsk\n"
+            "local A = WowAsk\n"
             f'A.BUILD = "{bid}"\n')
 
 

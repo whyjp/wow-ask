@@ -336,7 +336,7 @@ class SaveFailureTest(unittest.TestCase):
 class SamplesTest(unittest.TestCase):
     """샘플 버튼(docs/11 38.9): 대시보드 PERSONA_SAMPLES 와 애드온 A.PERSONA_SAMPLES 는 같은 내용이고, 모두 검수와 한도를 통과한다."""
 
-    LUA = Path(__file__).resolve().parents[2] / "dev" / "WowfAsk" / "Core" / "Meta.lua"
+    LUA = Path(__file__).resolve().parents[2] / "dev" / "WowAsk" / "Core" / "Meta.lua"
 
     def lua_samples(self):
         src = self.LUA.read_text(encoding="utf-8")

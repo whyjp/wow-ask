@@ -1,7 +1,7 @@
-# tools/wowf_ask — WowfAsk 백엔드 (B)
+# tools/wowf_ask — WowAsk 백엔드 (B)
 
 기준 문서: `docs/11-mvp-contract.md`(2~4, 7, 9절). 배경 설명: `docs/10-mvp-design.md`.
-B가 소유하는 파일은 `wask/service.py`, `wask/slots.py`, `test_service.py`, 이 README, 그리고 `dev/WowfAskSlots/**`다.
+B가 소유하는 파일은 `wask/service.py`, `wask/slots.py`, `test_service.py`, 이 README, 그리고 `dev/WowAskSlots/**`다.
 `claude_runner.py`, `test_claude_runner.py`는 완성본이라 import만 한다. `install.ps1`, `uninstall.ps1`은 메인 소유다.
 모두 표준 라이브러리만 쓴다. tail과 이스케이프 코드는 초기 PoC(통신 방식 검증용, 코드는 저장소 밖 보관함으로 옮김)에서 가져와 단순화했다.
 
@@ -25,7 +25,7 @@ B가 소유하는 파일은 `wask/service.py`, `wask/slots.py`, `test_service.py
 
 ## 사용법
 ```
-python -X utf8 tools/wowf_ask/slots.py init      # dev/WowfAskSlots/WowfAskSlot001..256 (멱등, 게임 시작 전에)
+python -X utf8 tools/wowf_ask/slots.py init      # dev/WowAskSlots/WowAskSlot001..256 (멱등, 게임 시작 전에)
 python -X utf8 tools/wowf_ask/service.py --game-root "C:\World of Warcraft\_forever_"
 python -X utf8 tools/wowf_ask/service.py --no-claude --fake-delay 3          # 가짜 runner (claude 실행 안 함)
 python -X utf8 -m unittest discover -s tools/wowf_ask -p "test_*.py"
@@ -40,14 +40,14 @@ service 옵션:
 
 ## 경로 계층 (`wask/wask_paths.py`, docs/36c 5절)
 서비스와 MCP 자식이 읽고 쓰는 경로는 `wask_paths.Paths` 한 곳에서 계산한다. 읽기 자원(css, 대시보드 정적 파일, 위키, 게임 API 사전, 로컬 DB, 애드온 소스)과 쓰기 데이터(캐시, 비용, 프로필, 스레드 메모리, 질의 기록, 아이콘, 슬롯, 작업 폴더, wowf.io 조회 캐시)가 필드로 갈라져 있다.
-- 개발 체크아웃(기본): 위치는 `--repo` 기준 그대로다(`data/ask/…`, `dev/WowfAskSlots`, `data/db/local.sqlite`). `--repo` 로 저장소를 바꾼다.
-- 설치 환경: `--resource-dir <패키지 폴더>`(또는 `WASK_RESOURCE_DIR`)를 주면 읽기는 그 폴더에서, 쓰기는 사용자 데이터 폴더(Windows `%LOCALAPPDATA%\wask\`)에서 한다. 제목 수집과 NPC 이름 수집은 붙이지 않는다. 패키지 안의 폴더 이름(`css/`, `data/wiki/`, `data/api/`, `addon/WowfAsk/`)은 K1 에서 확정한다(`[설계 판단]`).
+- 개발 체크아웃(기본): 위치는 `--repo` 기준 그대로다(`data/ask/…`, `dev/WowAskSlots`, `data/db/local.sqlite`). `--repo` 로 저장소를 바꾼다.
+- 설치 환경: `--resource-dir <패키지 폴더>`(또는 `WASK_RESOURCE_DIR`)를 주면 읽기는 그 폴더에서, 쓰기는 사용자 데이터 폴더(Windows `%LOCALAPPDATA%\wask\`)에서 한다. 제목 수집과 NPC 이름 수집은 붙이지 않는다. 패키지 안의 폴더 이름(`css/`, `data/wiki/`, `data/api/`, `addon/WowAsk/`)은 K1 에서 확정한다(`[설계 판단]`).
 - `--data-dir <폴더>`(또는 `WASK_DATA_DIR`): 쓰기 폴더만 옮긴다(`ask/`, `slots/`, `sandbox/`, `cache/wowf_io/`). 개발 배치와 함께 쓰면 읽기는 저장소에서 한다.
 - 새 경로가 필요하면 `Paths` 에 필드를 두고 읽기·쓰기 중 한쪽에 분류한다(`test_wask_paths.test_every_field_is_classified`). 런타임 모듈에서 `repo / "data"`, `.parent.parent` 같은 조합을 쓰면 `test_path_sources` 가 실패한다.
 - 시험: `test_wask_paths`(경로 표), `test_installed_layout`(읽기 전용 패키지 사본에서 `--fake` 서비스를 별도 프로세스로 돌려 쓰기 호출을 감사 훅으로 기록, 사용자 데이터 폴더 밖 0건), `test_path_sources`.
 - macOS: 사용자 데이터 폴더 함수가 `NotImplementedError` 를 낸다(인터페이스만, 후보 위치는 `[미검증]`). 개발 배치는 그 함수를 부르지 않는다.
 
-슬롯 TOC 표시: 애드온 목록에서 슬롯 256개는 와스크와 별개의 최상위 항목으로 보인다. 클라이언트는 `AddOns/<폴더>/<폴더>.toc` 를 최상위 한 단계만 찾으므로 슬롯 폴더를 `WowfAsk` 안으로 넣으면 발견되지 않아 답 전달이 끊긴다(그래서 중첩하지 않는다). 대신 슬롯 TOC 에 읽기 좋은 표시를 넣었다: `## Title: Wask Slot NNN`/`Title-koKR: 와스크 슬롯 NNN`, `Notes`(와스크가 답을 전달하는 데이터 슬롯, 끄지 말 것), `IconTexture`(와스크 로고), 그리고 목록 그룹화용 `## Group: 와스크`/`## Category: 와스크`. Group/Category 는 이 클라이언트가 지원하는지 `[미검증]`이며 시험용이다(지원하지 않으면 무시된다). `## Dependencies: WowfAsk` 는 목록에서 슬롯을 와스크 아래로 묶는 효과가 있을 수 있으나, LoadOnDemand 로드 조건이 바뀔 위험이 있어 적용하지 않았다. TOC 변경은 `python -X utf8 tools/wowf_ask/slots.py init` 을 다시 실행해야 반영되고(TOC 는 내용이 다를 때만 다시 쓰고 기존 `Data.lua` 는 건드리지 않는다), 클라이언트 재시작이 필요하다.
+슬롯 TOC 표시: 애드온 목록에서 슬롯 256개는 와스크와 별개의 최상위 항목으로 보인다. 클라이언트는 `AddOns/<폴더>/<폴더>.toc` 를 최상위 한 단계만 찾으므로 슬롯 폴더를 `WowAsk` 안으로 넣으면 발견되지 않아 답 전달이 끊긴다(그래서 중첩하지 않는다). 대신 슬롯 TOC 에 읽기 좋은 표시를 넣었다: `## Title: Wask Slot NNN`/`Title-koKR: 와스크 슬롯 NNN`, `Notes`(와스크가 답을 전달하는 데이터 슬롯, 끄지 말 것), `IconTexture`(와스크 로고), 그리고 목록 그룹화용 `## Group: 와스크`/`## Category: 와스크`. Group/Category 는 이 클라이언트가 지원하는지 `[미검증]`이며 시험용이다(지원하지 않으면 무시된다). `## Dependencies: WowAsk` 는 목록에서 슬롯을 와스크 아래로 묶는 효과가 있을 수 있으나, LoadOnDemand 로드 조건이 바뀔 위험이 있어 적용하지 않았다. TOC 변경은 `python -X utf8 tools/wowf_ask/slots.py init` 을 다시 실행해야 반영되고(TOC 는 내용이 다를 때만 다시 쓰고 기존 `Data.lua` 는 건드리지 않는다), 클라이언트 재시작이 필요하다.
 
 ## 동작
 - **tail**: 20ms마다 stat → 열기 → 읽기 → 닫기를 한다. 시작은 파일 끝에서 한다.
@@ -177,7 +177,7 @@ service 옵션:
   - 질의가 끝나면 rpc 폴더를 지운다.
   - 대시보드 상세의 `rpc`: `[{api, args(요약 60자), ok, ms, bytes, cached, err}]`.
   - SSE `rpc` 이벤트를 보내고, 로그에는 `게임 호출 N건(캐시 M건) 완료`처럼 건수만 남긴다.
-- **슬롯 풀:** 256개다(`slots.N_SLOTS`). `python -X utf8 tools/wowf_ask/slots.py init`으로 `dev/WowfAskSlots/WowfAskSlot001..256`을 만든다.
+- **슬롯 풀:** 256개다(`slots.N_SLOTS`). `python -X utf8 tools/wowf_ask/slots.py init`으로 `dev/WowAskSlots/WowAskSlot001..256`을 만든다.
 
 ## 1Q-N답: fast/deep 병렬 (계약 20, v8.0)
 - **적용 범위:** 자유 질문(`intent=ask`)이고 `ask_fn`이 `tier`를 받을 때만 `fast`와 `deep`을 스레드 두 개로 동시에 시작한다. 프리셋, 응답 캐시 적중, `--no-fast`는 기존 단일 답이다.
@@ -342,5 +342,5 @@ python -X utf8 tools/wowf_ask/report.py K7R4XQ-003 --full # 전부 (--json, --of
 3. 캐시 적중, 검증 실패, 일일 상한 초과는 작업 스레드를 거치지 않고 프레임을 처리하는 스레드에서 바로 슬롯에 쓴다.
 4. 형식이 잘못된 `qid`(영숫자, `-`, `_`, 1~40자가 아님)나 범위 밖 `slot`이 오면 응답을 쓸 곳이 없으므로 버리고 로그만 남긴다.
 5. 슬롯 폴더가 없으면 만들지 않는다. 실행 중 새로 만든 폴더는 클라이언트가 인식하지 못하므로 오류 로그만 남긴다. 폴더 생성은 `slots.py init`만 한다.
-6. 슬롯 폴더 `dev/WowfAskSlots/`는 gitignore 대상이라 저장소에 없고, 런타임 응답이 그 안의 `Data.lua`를 바꿔도 작업 트리는 dirty해지지 않는다. 새 환경에서는 `slots.py init`으로 다시 만든다.
+6. 슬롯 폴더 `dev/WowAskSlots/`는 gitignore 대상이라 저장소에 없고, 런타임 응답이 그 안의 `Data.lua`를 바꿔도 작업 트리는 dirty해지지 않는다. 새 환경에서는 `slots.py init`으로 다시 만든다.
 7. `slots.py init`은 TOC는 내용이 다를 때만, `Data.lua`는 없을 때만 쓴다. `reset`은 내용이 다른 `Data.lua`만 다시 쓴다.

@@ -17,7 +17,7 @@ Wow Ask(와스크, 저장소 `wow-ask`)의 코드는 GPL-3.0으로 배포한다(
 | [forever-db](https://github.com/foreverfraddons/forever-db) (ForeverDB) | 드롭 확률, 처치당 골드, 판매처·관측 가격, 이동망, 포에버 전용 행(병합 DB 릴리스) | 원천별 라이선스 사본(`licenses/ForeverDB-*.txt`), 그리고 압축 데이터 팩(`datapack/local.sqlite.xz`)에 가공한 값이 들어간다 | GPL-3.0(forever-db 표기, 병합 데이터 전체. QuestieDB 유래분 단서는 QuestieDB 행, Drop Tables 는 CC BY-SA 4.0 유지. 원천: QuestieDB, VMaNGOS GPL-2.0+, cMaNGOS GPL-3.0, AllTheThings MIT, pfQuest MIT, LegacyForever·Shortest Path Forever GPL-3.0+, Drop Tables CC BY-SA 4.0) |
 | [Leatrix Maps](https://www.curseforge.com/wow/addons/leatrix-maps) (작성자 Leatrix) | 지역 레벨과 지도 지점(던전/레이드 입구, 영혼의 치유사, 포털, 이동 수단) 최소 추출 | **추출 값을 포함해 배포함**(`tools/wowf_db/vendor/leatrix/`, 압축 데이터 팩에도 포함). 코드, 번역, 그림은 없음 | **All Rights Reserved**(CurseForge 표기). **저작자 허락 미확인** |
 | [wago.tools](https://wago.tools) DB2 내보내기 | 로컬 DB 생성 원천 | 고지문(`licenses/Blizzard-WagoDB2.txt`), 그리고 압축 데이터 팩(`datapack/local.sqlite.xz`)에 가공한 값이 들어간다. 재배포 허락은 확인하지 못했다 `[미검증]` | 오픈소스 라이선스 없음(Blizzard 게임 데이터) |
-| Blizzard UI 소스 미러([Gethe/wow-ui-source](https://github.com/Gethe/wow-ui-source) `forever` 브랜치), [Warcraft Wiki](https://warcraft.wiki.gg) | API 문서 참고, 실행 시 API 목록 내려받기 | 파생 상수 1개(`dev/WowfAsk/Query/RpcDeny.lua`, API 이름 목록). 테스트 표본은 손으로 쓴 모양 흉내 | Blizzard 권리. 위키 라이선스는 각 페이지 표기 참고 |
+| Blizzard UI 소스 미러([Gethe/wow-ui-source](https://github.com/Gethe/wow-ui-source) `forever` 브랜치), [Warcraft Wiki](https://warcraft.wiki.gg) | API 문서 참고, 실행 시 API 목록 내려받기 | 파생 상수 1개(`dev/WowAsk/Query/RpcDeny.lua`, API 이름 목록). 테스트 표본은 손으로 쓴 모양 흉내 | Blizzard 권리. 위키 라이선스는 각 페이지 표기 참고 |
 | [azeroth.wiki](https://azeroth.wiki)(구 wowdb.wiki) | 질문 단위 실시간 조회 | 없음(대량 수집 안 함) | 데이터 라이선스 없음 |
 | [wowf.io](https://wowf.io/ko) (비공식 팬 사이트) | 질문 단위 소량 조회(`wowf_io_lookup`, 허용 경로만), 위키 포에버 차이 항목의 출처 | 없음(사실 몇 줄과 URL 을 출처로 인용. 대량 수집·복제 안 함) | 라이선스 고지 없음. 이용약관은 출처를 밝힌 인용 허용, 통째 복제·자동 대량 수집 금지 |
 | 비공식센터(begchi.com) 탈것 가격 글(2026-11-15) | 위키 `forever-mount-costs` 의 훈련비·할인 사실 출처(사용자 제공) | 없음(수치 사실만 인용, 문장·구성은 옮기지 않음) | CC BY-NC-ND(저작자 표시, 비영리, 변경 금지). 출처를 밝히고 사실만 쓴다 |
@@ -187,7 +187,7 @@ SOFTWARE.
 
 - `tools/wowf_ask/wask/api_catalog.py`는 실행할 때 `gh api`로 Gethe/wow-ui-source `forever` 브랜치의 `Blizzard_APIDocumentationGenerated` 문서를 내려받아 로컬에서 허용 API 목록을 만든다. 받은 파일은 저장소에 넣지 않는다.
 - `tools/wowf_ask/testdata/api_sample*.lua`는 그 문서의 모양을 손으로 흉내 낸 테스트 표본이다(파일 첫 줄에 명시).
-- `dev/WowfAsk/Query/RpcDeny.lua`는 그 목록에서 `tools/wowf_ask/gen_rpc_deny.py`가 뽑은 거부 API 이름 상수다. 함수 이름만 담고 문서 본문은 담지 않는다.
+- `dev/WowAsk/Query/RpcDeny.lua`는 그 목록에서 `tools/wowf_ask/gen_rpc_deny.py`가 뽑은 거부 API 이름 상수다. 함수 이름만 담고 문서 본문은 담지 않는다.
 - 문서의 API 설명은 공개 문서(Warcraft Wiki, UI 소스 미러)를 읽고 요약한 것이다.
 - World of Warcraft와 관련 이름은 Blizzard Entertainment, Inc.의 상표 또는 등록 상표다.
 
@@ -221,6 +221,6 @@ SOFTWARE.
 - 저장소에 들어간 것: Regular, Bold, ExtraBold 세 웨이트를 한글 KS X 1001 2350자와 라틴, 기본 기호만 남긴 woff2 서브셋(`WantedSans-*.subset.woff2`, 각 약 195KB, 합계 약 590KB). 글꼴을 단독으로 팔지 않고 OFL 전문과 함께 둔다. 서브셋 생성은 `tools/brand/make_ui_fonts.py`(재현 가능, 원본 sha256 출력)
 - 원본 sha256(otf): Regular `1944767d948318570793eda00986d463e07017d9dcc7cef3bd7e77fe032fd2fb`, Bold `bf29dc540812833b954ae2531a119256305849530d8e191def07f4a9cdeea5c7`, ExtraBold `9289a05774bca91bc11687b3a23c763404c712480a52897add693403ba73bea1`
 - 서브셋 산출물 sha256: Regular `9782de702f6bb233c71e0bca9a7049b4fc2926852c943041b72b77f5ec680ef6`, Bold `b76b544afa3bcfa24923e799cc7c0e721aef65a2f89fa32d1f7832ba4d5d0db9`, ExtraBold `1906dbc30de8101f3b6c3903da006d73ce89607a0b532968963c6bab182abfb6`
-- 인게임(애드온) 글꼴: `dev/WowfAsk/Fonts/WantedSans-Regular.ttf` 한 개(약 2.2MB). WoW 클라이언트가 woff2 나 CFF 윤곽 otf 를 읽는지 확인하지 못해(갓존슨이 배포하는 글꼴은 모두 .ttf) Regular otf 를 서브셋하고 TrueType 윤곽으로 변환했다(힌팅과 GSUB/GPOS 제거, 한글 음절 11172자 전부, 라틴 확장·기호 포함 11926자). 원본 otf 는 저장소에 넣지 않고 위 sha256(Regular)으로만 확인한다. OFL 전문과 파생본 표시는 같은 폴더의 `OFL.txt`, `NOTICE.txt`. 생성은 `tools/gen_addon_fonts.py`(결과 sha256 은 `dev/WowfAsk/Fonts/NOTICE.txt`).
-- 인게임 표기: 설정 > 라이선스 탭에도 Wanted Sans 의 라이선스(SIL OFL 1.1)와 출처가 표기된다(`tools/addon_licenses.json` 의 `wanted-sans` 항목, 생성 파일 `dev/WowfAsk/Core/LicenseData.lua`). 이 문서의 모든 항목이 같은 탭에 나온다.
+- 인게임(애드온) 글꼴: `dev/WowAsk/Fonts/WantedSans-Regular.ttf` 한 개(약 2.2MB). WoW 클라이언트가 woff2 나 CFF 윤곽 otf 를 읽는지 확인하지 못해(갓존슨이 배포하는 글꼴은 모두 .ttf) Regular otf 를 서브셋하고 TrueType 윤곽으로 변환했다(힌팅과 GSUB/GPOS 제거, 한글 음절 11172자 전부, 라틴 확장·기호 포함 11926자). 원본 otf 는 저장소에 넣지 않고 위 sha256(Regular)으로만 확인한다. OFL 전문과 파생본 표시는 같은 폴더의 `OFL.txt`, `NOTICE.txt`. 생성은 `tools/gen_addon_fonts.py`(결과 sha256 은 `dev/WowAsk/Fonts/NOTICE.txt`).
+- 인게임 표기: 설정 > 라이선스 탭에도 Wanted Sans 의 라이선스(SIL OFL 1.1)와 출처가 표기된다(`tools/addon_licenses.json` 의 `wanted-sans` 항목, 생성 파일 `dev/WowAsk/Core/LicenseData.lua`). 이 문서의 모든 항목이 같은 탭에 나온다.
 - 와스크 CSS 패키지(`css/`, 대시보드·랜딩 공용): 이 글꼴 서브셋은 `css/assets/fonts/` 에 있고 OFL 그대로다. 패키지의 CSS와 `css/assets/*.svg` 는 저장소의 GPL-3.0 과 달리 MIT(`css/LICENSE`)라 CSS만 따로 가져다 써도 된다. 비공식·비영리 팬메이드이며 Blizzard Entertainment 와 제휴하지 않았고, World of Warcraft 와 관련 상표는 Blizzard Entertainment, Inc. 의 것이다(문구 전문은 한국어·영어로 `css/NOTICE.md`). 게임의 글꼴, 텍스처, 아이콘, 로고, 진영 문장은 넣지 않았다. SVG 는 직접 그린 도형이고 CSS 의 `url()` 은 이 SVG 와 Wanted Sans, 내장 SVG 만 가리킨다(`tools/test_css_package.py`, `docs/35-css-package.md`).

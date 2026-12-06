@@ -5,7 +5,7 @@
   tools/site/i18n/ko.json    한국어 문장(키 -> 문자열). 문장 안의 인라인 태그(<b>, <code>, <a href>)는 문자열에 그대로 둔다.
   tools/site/i18n/en.json    영어 문장. ko.json 과 키 집합이 같아야 하고, 문장 안의 인라인 태그(속성 포함)도 같아야 한다.
   tools/site/install_steps.json  설치 절의 단계(id, 묶음, 상태, 명령, 언어별 제목과 설명). 평문이며 빌더가 HTML 이스케이프한다.
-  dev/WowfAsk/WowfAsk.toc    버전(## Version).
+  dev/WowAsk/WowAsk.toc    버전(## Version).
   css/                       와스크 CSS 원천(대시보드와 함께 쓴다, docs/35). 랜딩이 읽는 파일만 site/css/ 로 옮긴다.
 산출물 site/index.html, site/en/index.html, site/css/**, site/OFL.txt 는 생성물이므로 직접 고치지 않는다. 고친 뒤에는 이 스크립트를 다시 돌린다.
 site/css/ 의 CSS 와 SVG 는 원천과 바이트가 같은 사본이다. site/css/fonts.css 만 글꼴(woff2)을 data URI 로 넣어 만든다
@@ -26,7 +26,7 @@ REPO = Path(__file__).resolve().parent.parent
 SRC = REPO / "tools" / "site"
 SITE = REPO / "site"
 STEPS_JSON = SRC / "install_steps.json"   # publish_pages.STEPS_JSON 과 같은 파일
-TOC = REPO / "dev" / "WowfAsk" / "WowfAsk.toc"
+TOC = REPO / "dev" / "WowAsk" / "WowAsk.toc"
 CSS_SRC = REPO / "css"            # 와스크 CSS 원천(docs/35)
 SITE_CSS = "css"                 # 사이트 안의 사본 폴더(site/css/)
 # 랜딩이 읽는 순서. 초기화 -> 글꼴 -> 공용 토큰과 틀 -> 랜딩 전용 -> 호드 진영 색(마지막)

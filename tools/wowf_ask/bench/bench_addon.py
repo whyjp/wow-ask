@@ -4,8 +4,8 @@
 
 - slots: 슬롯 Data.lua 크기(최종/진행/상한 24KB), 질의당 LoadAddOn 횟수(폴링 스케줄)
 - log: 질의 1건이 General.log 에 남기는 바이트(Q 프레임 + pump 14×3900)
-- savedvars: WowfAskDB 합성(스레드 10 × 턴 10, 계약 상한) 직렬화 크기(WoW SavedVariables 와 비슷한 Lua 테이블 문법)
-- addon_lua_bytes: dev/WowfAsk 의 Lua 파일 크기(tests 제외)
+- savedvars: WowAskDB 합성(스레드 10 × 턴 10, 계약 상한) 직렬화 크기(WoW SavedVariables 와 비슷한 Lua 테이블 문법)
+- addon_lua_bytes: dev/WowAsk 의 Lua 파일 크기(tests 제외)
 읽기만 한다(dev/ 아래는 읽기 전용). 결과 파일만 --out 에 쓴다.
 """
 from __future__ import annotations
@@ -19,7 +19,7 @@ import _common as C  # noqa: E402
 import wask.service as service  # noqa: E402
 from wask.slots import render_data, fit_record, DATA_MAX_BYTES  # noqa: E402
 
-ADDON = C.REPO / "dev" / "WowfAsk"
+ADDON = C.REPO / "dev" / "WowAsk"
 
 
 def lua_val(v, ind=0) -> str:
@@ -80,7 +80,7 @@ def b_savedvars() -> dict:
     db = {"global": {"settings": {"collect": True, "rpc": True, "w": 520, "h": 600}},
           "threads": {f"{i:08x}": th for i in range(10)}, "order": [f"{i:08x}" for i in range(10)],
           "chars": {"00000000": {"state": {"zone": "x"}}}}
-    s = "WowfAskDB = " + lua_val(db) + "\n"
+    s = "WowAskDB = " + lua_val(db) + "\n"
     one = lua_val(th)
     return {"wowfaskdb_10x10_bytes": len(s.encode("utf-8")), "thread_bytes": len(one.encode("utf-8")),
             "contract_caps": {"turn_lines_bytes": 3072, "refs_per_turn": 8, "thread_bytes": 40 * 1024, "total_bytes": 400 * 1024},

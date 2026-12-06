@@ -306,7 +306,7 @@ def b_slots(tmp: Path, n: int) -> dict:
         rec = dict(part, hb=1000 + i)
         t0 = time.perf_counter()
         st.write(5, rec)
-        txt = (root / "WowfAskSlot005" / "Data.lua").read_text(encoding="utf-8")
+        txt = (root / "WowAskSlot005" / "Data.lua").read_text(encoding="utf-8")
         vis.append((time.perf_counter() - t0) * 1000)
         assert f"hb = {1000 + i}" in txt
     out["write_then_read_visible_ms"] = C.stats(vis)
@@ -452,7 +452,7 @@ def b_service_e2e(tmp: Path, qs: list[dict], n: int) -> dict:
                 break
             current["stream"] = streams[item["id"]]
             qid = f"BENCHQ-{runs + 1:03d}"   # 질의 ID 형식(계약 28절)
-            path = slots_root / f"WowfAskSlot{slot:03d}" / "Data.lua"
+            path = slots_root / f"WowAskSlot{slot:03d}" / "Data.lua"
             t0 = time.perf_counter()
             frame("Q", **q_frame_fields(item["text"], slot=slot, qid=qid, tid="BENCHT"))
             t_part = t_ok = None

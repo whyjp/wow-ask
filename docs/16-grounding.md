@@ -183,7 +183,7 @@ grounding = {ratio, claim_ratio, n_claims, n_supported, n_ref_only, n_unsupporte
 | `claude_runner.py` | 변경 없음(이벤트에 `name`, `body`가 이미 있음). 3단계 (iii) 실험 때만 스키마에 줄별 `ev` 추가 |
 | `progress.py` | 변경 없음. `확인된 사실` 텍스트를 정정 문구로 재사용하는 함수만 노출(`fact_for(entity)`) 검토 |
 | `dashboard/*` | 질의 상세에 `근거 검증` 카드(줄별 점 색, 이유, 증거 항목), 통계에 근거 비율 중앙값과 모순 건수 |
-| 애드온 `dev/WowfAsk*` (A) | `ls` 읽어 줄 흐리게/표식, `fix` 툴팁, `gr.r` 를 상태 줄에 `근거 83%`(선택) |
+| 애드온 `dev/WowAsk*` (A) | `ls` 읽어 줄 흐리게/표식, `fix` 툴팁, `gr.r` 를 상태 줄에 `근거 83%`(선택) |
 | 계약 `11-mvp-contract.md` | 23절(근거 검증): 레코드 필드 `gr, ls, fix`, 표시 규칙, 롤아웃 단계 |
 
 롤아웃:

@@ -2,7 +2,7 @@
 
 개발 스위치(환경변수 WASK_DEV=1, docs/14 43절)가 켜진 서비스에서만 만들어지고 동작한다. 꺼져 있으면
 CP 의 nn, NAMES 의 g<id> 사이드카 기록, 이름 사전 이관, nnd 응답이 모두 일어나지 않는다.
-개발 애드온(dev/WowfAskDev)을 연결한 게임에서 개발자가 `/wask npc start` → `/wask npc yes` 로 켜면 애드온의 수집 확인(CP, 27절)에 `nn=1` 이 실린다.
+개발 애드온(dev/WowAskDevTools)을 연결한 게임에서 개발자가 `/wask npc start` → `/wask npc yes` 로 켜면 애드온의 수집 확인(CP, 27절)에 `nn=1` 이 실린다.
 이 모듈은 그때만 한국어 이름이 빈 NPC id 묶음을 CP 응답 슬롯 레코드(status="collect", kind="npc_names", ids=[…])로 준다.
 애드온은 툴팁 첫 줄(이름)만 읽어 기존 NAMES 프레임(`nc=<cid>`, `g<id>=이름`)으로 보내고, 진행은 기존 QS 프레임으로 알린다.
 받은 이름은 `data/db/collected/npc_names_ko.json`(client_wdb 사이드카, 출처 addon-tooltip)에만 쌓고,

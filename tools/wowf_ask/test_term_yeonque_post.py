@@ -272,14 +272,14 @@ class ServicePathTest(unittest.TestCase):
     def test_early_then_final_same_text_not_rewritten(self):
         def ask_fn(q, on_event=None, on_lines=None, **_kw):
             on_lines([REAL_L1, REAL_L2], "high", "로컬 DB")
-            self.mt = (self.e.store.root / "WowfAskSlot001" / "Data.lua").stat().st_mtime_ns
+            self.mt = (self.e.store.root / "WowAskSlot001" / "Data.lua").stat().st_mtime_ns
             time.sleep(0.05)
             return {"ok": True, "lines": [REAL_L1, REAL_L2], "conf": "high", "src": "로컬 DB"}
         self.e.svc.ask_fn = ask_fn
         self.q()
         self.e.settle()
         good(self, slot_text(self.e))
-        self.assertEqual((self.e.store.root / "WowfAskSlot001" / "Data.lua").stat().st_mtime_ns, self.mt)
+        self.assertEqual((self.e.store.root / "WowAskSlot001" / "Data.lua").stat().st_mtime_ns, self.mt)
 
     def test_cache_hit_path_cleans_old_cache_entries(self):
         self.e.svc.ask_fn = lambda q, on_event=None, **kw: {"ok": True, "lines": ["처음 답"], "conf": "mid", "src": "x"}

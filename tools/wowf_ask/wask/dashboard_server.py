@@ -1,4 +1,4 @@
-"""WowfAsk 로컬 대시보드 서버 (docs/12 2·3절). 표준 라이브러리(http.server)만.
+"""WowAsk 로컬 대시보드 서버 (docs/12 2·3절). 표준 라이브러리(http.server)만.
 
 읽기 전용 GET과, 페르소나 설정 하나(`/api/persona` 의 PUT·DELETE)만 제공한다. 127.0.0.1에만 바인딩하고, Host 헤더가 127.0.0.1:<port>/localhost:<port>가
 아니면 421(DNS 리바인딩 방어). 정적 파일은 두 폴더에서만 서빙한다(없으면 404): 화면 코드와 로고는 tools/wowf_ask/dashboard/,
@@ -105,7 +105,7 @@ class DashboardServer(ThreadingHTTPServer):
 class Handler(BaseHTTPRequestHandler):
     server: DashboardServer
     protocol_version = "HTTP/1.1"
-    server_version = "WowfAsk"
+    server_version = "WowAsk"
     sys_version = ""
 
     def log_message(self, fmt, *args):  # 콘솔을 어지럽히지 않는다

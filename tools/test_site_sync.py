@@ -244,7 +244,7 @@ class PagesCase(unittest.TestCase):
     def test_all_six_settings_tabs_are_introduced(self):
         """설정 창의 탭 6개가 모두 표에 소개돼 있다(애드온 Settings.lua 의 탭 이름과 같은 순서). 설치 탭은 없고, 기본 탭 줄이 설치 방법 버튼을 소개한다."""
         ko_tabs = ["기본", "페르소나", "연동", "기억", "라이선스", "정보"]
-        lua = (bs.REPO / "dev" / "WowfAsk" / "UI" / "Settings.lua").read_text(encoding="utf-8")
+        lua = (bs.REPO / "dev" / "WowAsk" / "UI" / "Settings.lua").read_text(encoding="utf-8")
         specs = lua[lua.index("local TAB_SPECS"):]
         specs = specs[:specs.index("\n}\n")]
         self.assertEqual(re.findall(r'\{ id = "[a-z]+", label = (?:N\()?"([^"]+)"', specs), ko_tabs, "애드온의 탭 이름과 순서")

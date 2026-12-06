@@ -13,7 +13,7 @@ except ImportError:
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "tools" / "gen_addon_fonts.py"
-ADDON = ROOT / "dev" / "WowfAsk"
+ADDON = ROOT / "dev" / "WowAsk"
 FONTS = ADDON / "Fonts"
 MAX_BYTES = 3 * 1024 * 1024
 SYMBOL_ONLY = {"◀", "▶"}   # Wanted Sans 에 없는 기호. Kit.makeText 의 symbol=true(게임 글꼴) 칸에서만 쓴다
@@ -42,7 +42,7 @@ class AddonFontTest(unittest.TestCase):
         self.assertIn("1944767d948318570793eda00986d463e07017d9dcc7cef3bd7e77fe032fd2fb", notice)
         root_notice = (ROOT / "NOTICE.md").read_text(encoding="utf-8")
         self.assertIn("1944767d948318570793eda00986d463e07017d9dcc7cef3bd7e77fe032fd2fb", root_notice)
-        self.assertIn("dev/WowfAsk/Fonts", root_notice)
+        self.assertIn("dev/WowAsk/Fonts", root_notice)
 
     def test_common_symbols_are_in_the_font(self):
         from fontTools.ttLib import TTFont
@@ -51,7 +51,7 @@ class AddonFontTest(unittest.TestCase):
             self.assertIn(ord(ch), cmap, ch)
 
     def test_toc_does_not_list_fonts(self):
-        toc = (ADDON / "WowfAsk.toc").read_text(encoding="utf-8")
+        toc = (ADDON / "WowAsk.toc").read_text(encoding="utf-8")
         self.assertNotRegex(toc, r"(?i)\.ttf|\.otf|Fonts[\\/]")
 
     def test_kit_path_matches_file(self):
@@ -59,8 +59,8 @@ class AddonFontTest(unittest.TestCase):
         m = re.search(r'A\.FONT_WASK = "([^"]+)"', kit)
         self.assertIsNotNone(m)
         rel = m.group(1).replace("\\\\", "/")
-        self.assertEqual(rel, "Interface/AddOns/WowfAsk/Fonts/WantedSans-Regular.ttf")
-        self.assertTrue((ADDON / rel.split("WowfAsk/", 1)[1]).is_file())
+        self.assertEqual(rel, "Interface/AddOns/WowAsk/Fonts/WantedSans-Regular.ttf")
+        self.assertTrue((ADDON / rel.split("WowAsk/", 1)[1]).is_file())
 
     def test_addon_text_is_covered_by_the_font(self):
         """코드 안의 비 ASCII 글자(주석 제외)가 글꼴에 있다. 없는 기호는 허용 목록(게임 글꼴 칸)만."""

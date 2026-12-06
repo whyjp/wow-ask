@@ -430,16 +430,16 @@ class DevSwitchTest(unittest.TestCase):
 
 
 class InstallIsolationTest(unittest.TestCase):
-    """설치 스크립트와 설치 안내는 개발 전용 애드온(dev/WowfAskDev)을 연결하지도 언급하지도 않는다."""
+    """설치 스크립트와 설치 안내는 개발 전용 애드온(dev/WowAskDevTools)을 연결하지도 언급하지도 않는다."""
     REPO = Path(__file__).resolve().parent.parent.parent
 
     def test_install_scripts_skip_dev_addon(self):
         for rel in ("tools/wowf_ask/install.ps1", "tools/wowf_ask/uninstall.ps1", "tools/site/install_steps.json"):
             txt = (self.REPO / rel).read_text(encoding="utf-8")
-            self.assertNotIn("WowfAskDev", txt, rel)
+            self.assertNotIn("WowAskDevTools", txt, rel)
         txt = (self.REPO / "tools/wowf_ask/install.ps1").read_text(encoding="utf-8")
         names = set(re.findall(r"@\('([A-Za-z]+)'", txt))
-        self.assertEqual(names, {"WowfAsk"})                         # 슬롯 256개는 WowfAskSlot<번호> 로 따로 만든다
+        self.assertEqual(names, {"WowAsk"})                         # 슬롯 256개는 WowAskSlot<번호> 로 따로 만든다
         self.assertNotIn("Get-ChildItem", txt)                         # dev 아래를 훑어 연결하지 않는다
 
 

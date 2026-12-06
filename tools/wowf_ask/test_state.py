@@ -73,7 +73,7 @@ class StateTest(unittest.TestCase):
         txt = read_slot(self.e.store.root, 1)
         self.assertIn('want = { "' + '", "'.join(want) + '" }', txt)
         if LuaRuntime:
-            self.assertEqual(lua_load(self.e.store.root / "WowfAskSlot001" / "Data.lua", "001")["want"], want)
+            self.assertEqual(lua_load(self.e.store.root / "WowAskSlot001" / "Data.lua", "001")["want"], want)
         self.assertEqual(profiles.read_wants_file(self.link.wants_path(PID)), [])   # 요청 파일 비움
         kw = self.seen_kw[-1]
         self.assertTrue(kw["q"]["state_index"][0].startswith("quests 1건"))
@@ -87,7 +87,7 @@ class StateTest(unittest.TestCase):
         self.e.frame("Q", **{**BASE_Q, "intent": "ask"}, text="질문", pid=PID, qid=f"{QC}-002", slot="13")
         self.e.settle()
         self.assertEqual(len(self.seen_kw), 2)
-        w2 = lua_load(self.e.store.root / "WowfAskSlot013" / "Data.lua", "013").get("want") if LuaRuntime else None
+        w2 = lua_load(self.e.store.root / "WowAskSlot013" / "Data.lua", "013").get("want") if LuaRuntime else None
         if w2:
             self.assertFalse(set(w2) & set(want))
         self.assertNotIn(SECRET_TITLE, self.logs())

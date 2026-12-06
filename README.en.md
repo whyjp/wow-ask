@@ -304,7 +304,7 @@ Most documents are in Korean.
 | [`docs/07`](docs/07-lua-external-ipc-research.md), [`docs/08`](docs/08-beyond-wow-ai-architecture.md) | Research on addon-to-external-program channels, comparison with wow-ai |
 | [`docs/brand.md`](docs/brand.md) | Name usage, logo, colors |
 | [`docs/html/project-overview.html`](docs/html/project-overview.html) | Overview of structure, features and cases (download the repository and open it in a browser) |
-| [`tools/wowf_ask/README.md`](tools/wowf_ask/README.md), [`dev/WowfAsk/README.md`](dev/WowfAsk/README.md) | Service options, addon behavior |
+| [`tools/wowf_ask/README.md`](tools/wowf_ask/README.md), [`dev/WowAsk/README.md`](dev/WowAsk/README.md) | Service options, addon behavior |
 | [`wiki/README.md`](wiki/README.md) | LLM wiki rules |
 
 ## Contributing, license and notices

@@ -25,7 +25,7 @@ def slot_rec(e, n=1):
 
 def _slot_rec(e, n=1):
     if LuaRuntime:
-        return lua_load(e.store.root / f"WowfAskSlot{n:03d}" / "Data.lua", f"{n:03d}")
+        return lua_load(e.store.root / f"WowAskSlot{n:03d}" / "Data.lua", f"{n:03d}")
     txt = read_slot(e.store.root, n)
     st = txt.split('status = "', 1)[1].split('"', 1)[0]
     return {"status": st, "_raw": txt}
@@ -273,9 +273,9 @@ class TrimTest(unittest.TestCase):
             st = sl.SlotStore(tmp)
             st.init()
             st.write(1, rec)
-            got = lua_load(tmp / "WowfAskSlot001" / "Data.lua", "001")
+            got = lua_load(tmp / "WowAskSlot001" / "Data.lua", "001")
             self.assertEqual(got["answers"][1]["lines"], new["lines"])
-            self.assertLessEqual((tmp / "WowfAskSlot001" / "Data.lua").stat().st_size, sl.DATA_MAX_BYTES)
+            self.assertLessEqual((tmp / "WowAskSlot001" / "Data.lua").stat().st_size, sl.DATA_MAX_BYTES)
             __import__("shutil").rmtree(tmp, ignore_errors=True)
 
 

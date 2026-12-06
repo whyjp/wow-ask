@@ -154,7 +154,7 @@ class FakeAddon(threading.Thread):
         while not self.stop_ev.is_set():
             for n in self.window:
                 try:
-                    txt = (self.slots_root / f"WowfAskSlot{n:03d}" / "Data.lua").read_text(encoding="utf-8")
+                    txt = (self.slots_root / f"WowAskSlot{n:03d}" / "Data.lua").read_text(encoding="utf-8")
                 except OSError:
                     continue
                 if 'status = "call"' not in txt:
@@ -293,7 +293,7 @@ def run_scenario(name: str, model: str, port: int | None, keep: bool, fake: bool
     slot_txt = ""
     for n in range(1, 21):  # 최종 레코드(status ok)
         try:
-            t = (root / "slots" / f"WowfAskSlot{n:03d}" / "Data.lua").read_text(encoding="utf-8")
+            t = (root / "slots" / f"WowAskSlot{n:03d}" / "Data.lua").read_text(encoding="utf-8")
         except OSError:
             continue
         if 'status = "ok"' in t:

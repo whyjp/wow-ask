@@ -11,8 +11,8 @@
 | 주제 | 사실 | 근거 |
 |---|---|---|
 | PyPI 한도 | 파일당 100MB, 프로젝트 총 10GB. 상향은 한도 안의 릴리스를 먼저 올린 뒤 신청한다. yank 는 용량을 줄이지 않고 삭제는 영구다 | `[인용 PK 1.1]` |
-| 크기 | `local.sqlite` 85,958,656 B → xz(프리셋 6) 10,907,072 B(10.9MB). 풀기 0.57초. 코드와 데이터를 합친 단일 wheel 약 15MB: 코드 쪽 약 2.8MB(`css`·`dashboard`·`dev/WowfAsk`·`tools/wowf_ask/*.py` 의 zip 크기 합), 데이터 쪽 약 11.8MB(`local.sqlite.xz` 10.9 + `wiki`·`data/ask/api` 의 zip 크기 합) | `[시험 PK 1.2]`, 풀기 시간은 `[관찰 docs/33 R3]`, wheel 크기는 아래 묶음별 크기를 필자가 합산한 `[추정]` 이다(새 모듈과 고지 파일은 빠져 있다) |
-| 묶음별 zip 크기 | `css` 0.63MB, `dashboard` 0.10, `wiki` 0.05, `dev/WowfAsk` 1.41, `dev/WowfAskData` 0.82, `tools/wowf_ask/*.py` 0.70, `data/ask/api` 0.89 | `[시험 PK 1.2]` |
+| 크기 | `local.sqlite` 85,958,656 B → xz(프리셋 6) 10,907,072 B(10.9MB). 풀기 0.57초. 코드와 데이터를 합친 단일 wheel 약 15MB: 코드 쪽 약 2.8MB(`css`·`dashboard`·`dev/WowAsk`·`tools/wowf_ask/*.py` 의 zip 크기 합), 데이터 쪽 약 11.8MB(`local.sqlite.xz` 10.9 + `wiki`·`data/ask/api` 의 zip 크기 합) | `[시험 PK 1.2]`, 풀기 시간은 `[관찰 docs/33 R3]`, wheel 크기는 아래 묶음별 크기를 필자가 합산한 `[추정]` 이다(새 모듈과 고지 파일은 빠져 있다) |
+| 묶음별 zip 크기 | `css` 0.63MB, `dashboard` 0.10, `wiki` 0.05, `dev/WowAsk` 1.41, `dev/WowfAskData` 0.82, `tools/wowf_ask/*.py` 0.70, `data/ask/api` 0.89 | `[시험 PK 1.2]` |
 | 갱신과 롤백 | `uv tool upgrade` 가 새 버전으로 올리고, 고정 버전 재설치(`uv tool install "<이름>==<버전>"`)로 되돌아간다. 보고서는 코드·데이터 두 패키지 구성으로 시험했다. 와스크는 단일 패키지(C3)라 두 패키지 사이의 의존 처리는 쓰지 않는다 | `[시험 PK 1.3]`(로컬 폴더 인덱스) |
 | 패키지 안 파일 | `importlib.resources.files()` 는 site-packages 안의 일반 파일 경로를 준다. uv 는 캐시에서 하드링크로 설치하므로 패키지 폴더 안 파일을 고쳐 쓰면 캐시 사본도 바뀐다 | `[시험]`, 하드링크의 영향은 `[추정 PK 1.3]` |
 | 압축 | `lzma` 는 3.13 표준 라이브러리에 있다. `compression.zstd` 는 3.13 에 없다 | `[시험 PK 1.4]` |
@@ -64,8 +64,8 @@
 | `tools/wowf_ask/*.py` 가운데 런타임 모듈 | wheel(코드) | 시험(`test_*.py`), 평가(`eval_*`, `eval_grounding/`, `bench/`), `testdata/`, 개발 도구(`report.py`, `gen_rpc_deny.py`), `install.ps1`·`uninstall.ps1` 은 넣지 않는다 |
 | `tools/wowf_ask/dashboard/`(`dev_mock.py`, `check_layout_stability.py` 제외), `themes/` | wheel(코드) | |
 | `css/` | wheel(코드) | 저장소에서는 루트에 그대로 둔다(docs/35: 대시보드와 랜딩이 함께 쓰는 한 폴더). 빌드 때 패키지 안으로 대응시킨다 |
-| `dev/WowfAsk/`(`tests/` 제외) | wheel(코드) | 애드온은 서비스와 프로토콜을 맞춰야 하므로 코드와 같이 간다 |
-| `dev/WowfAskDev/` | **넣지 않는다** | NPC 이름 수집은 개발 전용이다(결정 6). 서비스는 `WASK_DEV=1` 일 때만 수집을 붙인다 `[관찰 service.py:3419, npc_names.py:44]` |
+| `dev/WowAsk/`(`tests/` 제외) | wheel(코드) | 애드온은 서비스와 프로토콜을 맞춰야 하므로 코드와 같이 간다 |
+| `dev/WowAskDevTools/` | **넣지 않는다** | NPC 이름 수집은 개발 전용이다(결정 6). 서비스는 `WASK_DEV=1` 일 때만 수집을 붙인다 `[관찰 service.py:3419, npc_names.py:44]` |
 | 새 코드(진입점, 경로, 설치기, 갱신, 창, 트레이) | wheel(코드) | P2~P4 에서 만든다 |
 | 로그인·실험 경로 모듈(`connect/`, `executors/`, Claude 실험 경로의 두 어댑터) | wheel(코드, 포함) | 사용자 결정(결정 10, C19)으로 Claude 실험 경로를 **배포물에 넣고 기본 켬**이다(C32 i). 두 어댑터(공식 등록 경로·사례와 같은 방식)를 함께 싣는다. 식별자·헤더·접두·scope 같은 사칭 값은 소스·저장소에 두지 않는다(36b 13절). `connect/` 와 Claude 실험 경로 어댑터는 P5·P6 에서 만들어진다(`executors/` 는 P1 으로 있다). 그래서 그 전 단계(P3)의 wheel 과 골든은 그때까지 만들어진 만큼만 담는다. P6 은 P7 의 선행 조건이 아니라서, P7 시점에 P6 이 끝나지 않았으면 그때까지 만들어진 모듈만 배포물에 실린다 |
 | `data/db/local.sqlite` | wheel 의 데이터 폴더에 `local.sqlite.xz` | 미리 빌드해 저장소 `datapack/`(`local.sqlite.xz` + `manifest.json`)에 커밋해 둔 것을 그대로 담는다(`build.py pack`, docs/14 44절). 사용자는 만들 수 없다(`gh` 와 원천이 필요, docs/33 R3) |
@@ -73,7 +73,7 @@
 | `data/ask/api/catalog.json` 등 런타임이 읽는 생성물 | wheel(데이터. 범위는 P3 에서 확정) | `api_catalog.py` 가 Blizzard UI 문서에서 만든 파생물이다. 현재 구현은 사용자의 PC 에서 내려받아 만든다(`gh` 필요). 배포물에 싣는 범위(허용 API 이름 목록까지인지, 문서 본문의 파생까지인지)와 런타임이 읽는 파일은 P3 에서 확정하고 36d 1절의 같은 행과 맞춘다 `[미검증]` |
 | `licenses/`(데이터 고지, 라이선스 사본) | wheel 의 `licenses/` 로 담는다 | 저장소 루트의 이 한 폴더가 원본이다(36d 1절) |
 | 고지·라이선스 파일 | wheel | 36d |
-| `dev/WowfAskSlots/` | 배포하지 않는다 | 설치 때 사용자 데이터 폴더에 만든다 |
+| `dev/WowAskSlots/` | 배포하지 않는다 | 설치 때 사용자 데이터 폴더에 만든다 |
 | `tools/wowf_db/`, `tools/brand/`, `tools/site/`, `build_site.py`, `publish_pages.py`, `scan_addons.py`, `docs/`, `site/` | wheel 에 넣지 않는다 | 데이터의 생성기 소스(`tools/wowf_db/`)는 sdist 에 넣는다(36d 3절) |
 
 개발 도구를 wheel 에서 빼고 데이터 생성기를 sdist 에 넣는 것은 C22 로 확정됐다(2026-12-06). 단일 패키지(C3)라 그 sdist 는 `wow-ask` 의 sdist 하나다 `[설계 판단]`. wheel 의 파일 목록은 골든 파일로 고정하고 빌드 때 비교한다(목록에 없는 파일이 들어가면 실패).
@@ -98,7 +98,7 @@
 - 접두 캐시 해시: 해시 대상은 문자열 상수와 도구 정의 JSON 이라 파일 이동과 독립이다. 상수의 내용이 한 글자라도 바뀌면 해시 시험이 잡는다.
 - 답 캐시 epoch: 재료는 `service.EPOCH_FILES` 가 이름으로 가리키는 파일의 이름과 바이트다(`service.compute_cache_epoch`). 모듈을 옮기거나 import 줄을 바꾸면 이름이나 바이트가 달라져 epoch 가 바뀌고 캐시가 한 번 비워진다 `[관찰 20b1970]`. 옮긴 모듈은 `EPOCH_FILES` 나 `EPOCH_EXCLUDED` 의 이름도 함께 고쳐야 하고 `test_cache_route.py` 가 누락을 잡는다(36a 8절). 릴리스 메모(`docs/11` 45절)에 적는다.
 - 위험: 단계마다 수십 개 파일을 건드리므로 진행 중인 다른 브랜치와 부딪힌다(36의 R23). 이동 커밋 묶음은 다른 기능 변경과 섞지 않고, 같은 파일을 고치는 P5 작업은 그 묶음이 병합된 위에서 한다 `[설계 판단]`. 시험 파일의 대량 수정이 단언을 바꾸는 실수를 숨길 수 있어, K2~K5 의 시험 변경은 import 줄과 경로 설정에 한정하고 그 밖의 줄이 바뀌면 검수에서 따로 본다 `[설계 판단]`.
-- 저장소 구조: `tools/wowf_ask/` 를 패키지 폴더로 옮기는 위치(예: 저장소 루트의 `src/wask/`)는 K1 에서 정한다 `[설계 판단]`. 빌드 백엔드는 "저장소의 다른 폴더(`css/`, `dev/WowfAsk/`, 데이터)를 패키지 안의 경로로 대응시키고 일부 파일을 빼는" 기능이 필요하다. setuptools 로 불편하면 hatchling(`force-include`, `exclude`)으로 바꾼다. 수용 기준은 wheel 파일 목록 골든이다 `[설계 판단]`.
+- 저장소 구조: `tools/wowf_ask/` 를 패키지 폴더로 옮기는 위치(예: 저장소 루트의 `src/wask/`)는 K1 에서 정한다 `[설계 판단]`. 빌드 백엔드는 "저장소의 다른 폴더(`css/`, `dev/WowAsk/`, 데이터)를 패키지 안의 경로로 대응시키고 일부 파일을 빼는" 기능이 필요하다. setuptools 로 불편하면 hatchling(`force-include`, `exclude`)으로 바꾼다. 수용 기준은 wheel 파일 목록 골든이다 `[설계 판단]`.
 - 규모: XL(3주 이상) `[추정]`.
 
 #### 3.3.1 K0 기준선 `[관찰]`
@@ -108,8 +108,8 @@
 | 시험·검사 | 결과 |
 |---|---|
 | 서비스 `python -X utf8 -m unittest discover -s tools/wowf_ask -p "test_*.py"` | 2095건, 실패 1건(`test_npc_absent.HarnessSignal.test_repository_json_strings_have_no_signal`, 36 의 9.3 이 적은 기준 실패와 같다), 건너뜀 4, 예상 실패 1. 다른 시험 세 개와 같이 돌려 613초 |
-| 애드온 mock `dev/WowfAsk/tests/run_tests.py` | 3226/3226 |
-| 개발 애드온 `dev/WowfAskDev/tests/run_dev_tests.py` | 155/155 |
+| 애드온 mock `dev/WowAsk/tests/run_tests.py` | 3226/3226 |
+| 개발 애드온 `dev/WowAskDevTools/tests/run_dev_tests.py` | 155/155 |
 | `tools/wowf_db` | 335건 통과 |
 | 문서 시험 `tools.test_site_sync tools.test_publish_pages tools.wowf_ask.test_addon_licenses` | 106건 통과(`tools.test_css_package` 를 더하면 124건) |
 | `build_site.py --check`, `gen_addon_fonts.py --check`, `gen_addon_licenses.py --check`, `gen_build_info.py --check`, `gen_race_palettes.py --check`, `wowf_ask/gen_rpc_deny.py --check` | 모두 통과 |
@@ -123,7 +123,7 @@
 |---|---|---|
 | 패키지 위치 | `tools/wowf_ask/wask/`(저장소 루트의 `src/wask/` 가 아니다) | 스크립트(`service.py` 등), 시험 121개(`sys.path` 가 나오는 줄 152곳), MCP 자식 5개, 설치 환경 시험(`test_installed_layout` 이 `tools/wowf_ask` 를 통째로 복사한다)이 모두 `tools/wowf_ask` 를 모듈 경로의 기준으로 쓴다. 그 폴더 안의 패키지는 경로 줄을 하나도 더하지 않고 `import wask.<이름>` 이 된다. 루트 `src/` 는 위 파일 대부분에 경로 줄을 더하고 실행기 경계 시험(`harness_modules`)의 범위를 바꾼다. 패키지 밖에 남는 것(시험, 평가, `bench/`, `testdata/`)이 위치로 wheel 밖이 되어 3.2 의 제외가 목록이 아니라 구조로 정해진다. K5 에서 `src/` 가 낫다고 판단하면 폴더 이동 한 번이다. 단점: 저장소 루트에서 `python -m wask` 는 코드 폴더가 모듈 경로에 없어 실패한다(`tools/wowf_ask` 에서 실행하거나 `PYTHONPATH=tools/wowf_ask`). 설치한 환경에서는 해당 없다 |
 | 이름 | import·명령·패키지 폴더 `wask`, PyPI 프로젝트 `wow-ask`(2절) | |
-| 빌드 백엔드 | hatchling | 3.2 가 요구하는 "저장소의 다른 폴더(`css/`, `dev/WowfAsk/`, `wiki/`, `datapack/`)를 패키지 안 경로로 대응시키고 일부(`tests/`)를 빼는" 일이 `force-include`·`exclude` 선언이다. setuptools 는 패키지 밖 폴더를 담으려면 심볼릭 링크나 `build_py` 확장이 필요하다. 같은 일을 setuptools 로 해 보고 비교하지는 않았다 `[미검증]` |
+| 빌드 백엔드 | hatchling | 3.2 가 요구하는 "저장소의 다른 폴더(`css/`, `dev/WowAsk/`, `wiki/`, `datapack/`)를 패키지 안 경로로 대응시키고 일부(`tests/`)를 빼는" 일이 `force-include`·`exclude` 선언이다. setuptools 는 패키지 밖 폴더를 담으려면 심볼릭 링크나 `build_py` 확장이 필요하다. 같은 일을 setuptools 로 해 보고 비교하지는 않았다 `[미검증]` |
 | `pyproject.toml` 골격 | `[build-system] hatchling`, `[project] dynamic = ["version"]`, `[project.scripts] wask = "wask.cli:main"`, `[tool.hatch.build.targets.wheel] packages = ["tools/wowf_ask/wask"]`. 이름, 설명, `requires-python`(`>=3.10`), `dependencies`, 선택 의존성은 그대로 | css·애드온·데이터 폴더의 대응과 제외, 라이선스 표기, 의존 추가는 P3b 의 일이다 |
 | 버전 | `wask/__init__.py` 의 `__version__`(`0.0.1`) 한 곳. `pyproject.toml` 은 이 파일을 가리킨다 | 값을 두 곳에 두면 어긋난다 |
 | 진입점 | `wask/cli.py` 의 `main`(지금은 `--version`), `python -m wask`(`wask/__main__.py`) | 하위 명령(`doctor`, `serve`, `install`)은 P3b 이후 |
@@ -313,7 +313,7 @@ K5 가 넘기는 것(P3b).
 - `dashboard/` 정적 파일의 wheel 대응은 P3b 의 구성에서 정한다(`Paths.dashboard_dir`).
 - `LauncherTest` 의 모양 비교는 AST 라 문자열 상수(독스트링)를 무시한다. 시작 파일의 안내 문구는 시험이 고정하지 않는다.
 - 접두 없는 모듈 이름은 읽는 규칙으로 처리하므로 문서가 바뀔 때 접두를 붙이면 된다.
-- 애드온 파일의 바이트가 바뀌어 K5 에서 건드리지 않은 모듈 경로 표기(시작 파일 표기와 함께 일괄 정리): `dev/WowfAsk/README.md` 295행의 `tools/wowf_ask/service.py` `_addon_fields`, `dev/WowfAsk/tests/run_tests.py` 2884행 주석.
+- 애드온 파일의 바이트가 바뀌어 K5 에서 건드리지 않은 모듈 경로 표기(시작 파일 표기와 함께 일괄 정리): `dev/WowAsk/README.md` 295행의 `tools/wowf_ask/service.py` `_addon_fields`, `dev/WowAsk/tests/run_tests.py` 2884행 주석.
 
 ### 3.4 `pyproject.toml` 목표 형태 (스케치)
 
@@ -382,7 +382,7 @@ wheel 의 데이터 폴더(패키지 안 위치와 이름은 3.3 의 K1 에서 �
 
 | 배치 | 만드는 법 | 읽기 | 쓰기 |
 |---|---|---|---|
-| 개발 체크아웃(기본) | `Paths.dev(repo=None, data_dir=None)` | 저장소 | 저장소 아래 `data/ask/…`, `dev/WowfAskSlots`. 위치는 `--repo` 기준 그대로다 |
+| 개발 체크아웃(기본) | `Paths.dev(repo=None, data_dir=None)` | 저장소 | 저장소 아래 `data/ask/…`, `dev/WowAskSlots`. 위치는 `--repo` 기준 그대로다 |
 | 설치 환경 | `Paths.installed(resource_dir, data_dir=None, data_version="current")` | `resource_dir`(패키지 폴더) | 사용자 데이터 폴더(Windows `%LOCALAPPDATA%\wask\`) |
 
 서비스 옵션: `--resource-dir`(또는 환경 변수 `WASK_RESOURCE_DIR`)가 있으면 설치 환경, 없으면 개발 체크아웃(`--repo`, 기본은 이 저장소). `--data-dir`(또는 `WASK_DATA_DIR`)는 쓰기 폴더만 옮긴다. 개발 배치에 `--data-dir` 를 주면 읽기는 저장소에서, 쓰기는 그 폴더에서 하고 제목 수집은 끈다. 옵션이 환경 변수보다 앞선다. `--cache`, `--costs`, `--persona`, `--slots-root` 는 그대로 개별 덮어쓰기이고, 상대 경로는 `Paths.base_dir`(개발은 저장소, 설치 환경은 쓰기 폴더) 기준이다.
@@ -395,7 +395,7 @@ wheel 의 데이터 폴더(패키지 안 위치와 이름은 3.3 의 K1 에서 �
 | 대시보드 정적 파일 | `dashboard_dir` | `<코드 폴더>/dashboard` | 같음 |
 | 와스크 CSS | `css_dir` | `<저장소>/css`(코드와 같이 오는 것은 이 파일 기준이라 `--repo` 와 무관) | `<resource>/css` |
 | LLM 위키 | `wiki_dir` | `<repo>/wiki` | `<resource>/data/wiki` |
-| 애드온 소스(junction 대상, P4) | `addon_dir` | `<저장소>/dev/WowfAsk` | `<resource>/addon/WowfAsk` |
+| 애드온 소스(junction 대상, P4) | `addon_dir` | `<저장소>/dev/WowAsk` | `<resource>/addon/WowAsk` |
 | 게임 API 사전 | `api_dir`, `catalog` | `<repo>/data/ask/api/catalog.json` | `<resource>/data/api/catalog.json` |
 | 로컬 DB | `db_path` | `<repo>/data/db/local.sqlite` | `<쓰기 루트>/db/<data_version>/local.sqlite`(패키지 밖에 풀어 둔 것. 풀기와 검사는 P3, 4절) |
 | MCP 자식 5개 | `mcp_command(이름, *인자)` | `{"command": 인터프리터, "args": ["-m", "wask.<이름>", …], "env": {"PYTHONPATH": <코드 폴더>}}`(env 는 코드 폴더가 site-packages 가 아닐 때만) | `{"command": 인터프리터, "args": ["-m", "wask.<이름>", …]}`(wheel 설치 환경은 env 없음) |
@@ -413,7 +413,7 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 | 엔티티 캐시, 이름 사전 | `entities_cache`, `names_ko` | `data/ask/entities_cache.json`, `names_ko.json` | `ask\` |
 | 질의 기록(질문 원문 포함), 이력(기본 꺼짐) | `queries`, `history` | `data/ask/queries.jsonl`, `history.jsonl` | `ask\` |
 | 아이콘 캐시 | `icons_dir` | `data/ask/icons/` | `ask\icons\` |
-| 슬롯 256개(실행 중 `Data.lua` 를 다시 쓴다) | `slots_root` | `dev/WowfAskSlots/` | `slots\`(패키지 폴더 안에 두면 안 된다, 1절) |
+| 슬롯 256개(실행 중 `Data.lua` 를 다시 쓴다) | `slots_root` | `dev/WowAskSlots/` | `slots\`(패키지 폴더 안에 두면 안 된다, 1절) |
 | 빈 작업 폴더 | `sandbox_dir` | `%LOCALAPPDATA%\wowf_ask\sandbox`(`LOCALAPPDATA` 가 없으면 `TEMP`) | `sandbox\`(폴더 이름 하나) |
 | wowf.io 질문별 조회 캐시 `[이 표에 없던 항목, 코드를 읽어 보탰다]` | `wowf_io_cache` | `data/cache/wowf_io/` | `cache\wowf_io\` |
 | 수집(개발 전용): 요청·상태 파일, 사이드카 | `collect_dir`, `collected_dir` | `data/ask/collect/`, `data/db/collected/` | **없음(`None`)**. 서비스는 제목 수집과 NPC 이름 수집을 붙이지 않는다 |
@@ -476,14 +476,14 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 
 ### 6.1 링크 대상과 플랫폼 경계 (C6 확정)
 
-사용자 답(2026-12-06): "WowfAsk는 설치 환경 폴더로 junction을 만들고 - windows/mac 모두 고려한 설계를 해야 합니다". `WowfAsk` 는 설치 환경(패키지) 폴더를 가리키는 링크로 연결하고, 설계는 Windows 와 macOS 를 모두 고려한다.
+사용자 답(2026-12-06): "WowAsk는 설치 환경 폴더로 junction을 만들고 - windows/mac 모두 고려한 설계를 해야 합니다". `WowAsk` 는 설치 환경(패키지) 폴더를 가리키는 링크로 연결하고, 설계는 Windows 와 macOS 를 모두 고려한다.
 
-연결은 257개다(`WowfAsk` 하나와 슬롯 256개). 데이터 애드온(`WowfAskData`)은 배포하지 않으므로 연결하지 않는다(6.2절, 결정 9).
+연결은 257개다(`WowAsk` 하나와 슬롯 256개). 데이터 애드온(`WowfAskData`)은 배포하지 않으므로 연결하지 않는다(6.2절, 결정 9).
 
 | 애드온 폴더 | 원본 위치 | 이유 |
 |---|---|---|
-| `WowfAsk` | 설치 환경(패키지) 안의 애드온 폴더 | 읽기만 한다. 갱신하면 링크가 새 내용을 가리킨다 `[시험 PK 2.5]`(Windows junction) |
-| `WowfAskSlot001`~`256` | 사용자 데이터 폴더의 `slots\` | 서비스가 실행 중에 다시 쓴다 |
+| `WowAsk` | 설치 환경(패키지) 안의 애드온 폴더 | 읽기만 한다. 갱신하면 링크가 새 내용을 가리킨다 `[시험 PK 2.5]`(Windows junction) |
+| `WowAskSlot001`~`256` | 사용자 데이터 폴더의 `slots\` | 서비스가 실행 중에 다시 쓴다 |
 
 - 애드온 파일을 사용자 데이터 폴더에 복사해 그곳을 가리키는 방식은 쓰지 않는다. 게임이 애드온 파일을 연 채로 있을 때 갱신이 막히는지는 `[미검증]` 이고, 9절의 갱신은 게임이 꺼진 상태를 전제로 한다.
 - `uv tool uninstall` 만 하면 대상 없는 junction 이 남는다 `[시험]`. 그래서 제거는 `wask uninstall` 을 먼저 실행하게 안내하고, `wask doctor` 가 끊긴 링크를 찾아 알려 준다.
@@ -523,8 +523,8 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 | 출처 줄 `자료: …` | 서비스가 DB 필드(이름: 행의 `ko_source`·`origin`·퀘스트 제목 사이드카, 좌표: `locations.origin`, 원천 이름과 버전: `meta`)로 `ds`/`dx` 를 싣고, 애드온이 그 값으로 말풍선 메타 아래와 버튼 툴팁 끝에 표시한다 |
 | HELLO | `caps` 에 `db` 항목이 없다. 애드온 빌드 리비전 `bld` 를 보내고 서비스는 `/api/state` 의 `game.addon_build` 로 보인다 |
 | 인게임 라이선스 탭의 전문 위치 | `licenses/…` 를 "전문 위치(저장소 경로, 게임 폴더에는 없음)" 로 표기한다 |
-| 연결 | `install.ps1` 은 257개(`WowfAsk`, 슬롯 256)를 만들고, `uninstall.ps1` 은 AddOns 에 `WowfAskData` 연결이 남아 있으면 그것도 지운다 |
-| 개발 전용 NPC 이름 수집의 후보 | `dev/WowfAskDev/NpcNames.lua` 는 로컬 표(`A.LocalDB`)에서 후보를 고르는데 그 표가 없어 id 를 주지 않으면 후보가 빈 목록이다(가드로 오류는 없다). 후보의 원천은 개발 쪽에서 따로 둔다. 배포와 무관하다 |
+| 연결 | `install.ps1` 은 257개(`WowAsk`, 슬롯 256)를 만들고, `uninstall.ps1` 은 AddOns 에 `WowfAskData` 연결이 남아 있으면 그것도 지운다 |
+| 개발 전용 NPC 이름 수집의 후보 | `dev/WowAskDevTools/NpcNames.lua` 는 로컬 표(`A.LocalDB`)에서 후보를 고르는데 그 표가 없어 id 를 주지 않으면 후보가 빈 목록이다(가드로 오류는 없다). 후보의 원천은 개발 쪽에서 따로 둔다. 배포와 무관하다 |
 
 사실:
 
@@ -588,7 +588,7 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 
 판단 `[설계 판단]`(헬퍼 방식은 필자의 설계로 사용자가 확정하지 않았다. 자동 적용 방향과 확인·알림·조회 기본값은 확정이다):
 
-- `WowfAsk` 는 설치 환경 폴더를 가리키는 링크라(6.1) 패키지 갱신이 곧 애드온 갱신이다 `[시험 PK 2.5]`. 애드온만 따로 갱신하는 단계는 없다.
+- `WowAsk` 는 설치 환경 폴더를 가리키는 링크라(6.1) 패키지 갱신이 곧 애드온 갱신이다 `[시험 PK 2.5]`. 애드온만 따로 갱신하는 단계는 없다.
 - 자동 갱신을 막는 것은 두 가지다. (가) 환경의 프로세스가 파일을 잡은 채 갱신하면 `os error 32` 로 실패하고 환경이 반쯤 지워진다 `[시험 PK 2.4]`. (나) 게임 중에 애드온 파일이 바뀌면 게임이 읽는 애드온과 서비스의 프로토콜이 어긋날 수 있다 `[추정]`.
 - 그래서 가능한 형태는 "게임, 서비스·트레이, 창이 모두 꺼진 시점에 환경 밖 헬퍼가 갱신을 적용"하는 것이다. 예: 트레이 메뉴의 `종료` 때 새 버전이 있으면 헬퍼가 적용하고 다음 실행에서 새 버전이 뜬다.
 - 방향(확정, Q11·Q12): 자동 적용(게임·서비스·창이 모두 꺼진 시점에 환경 밖 헬퍼가 적용)을 기본 방향으로 P4 에서 설계·구현한다. 적용 전 한 번 확인하고 실패하면 다음 실행 때 알린다. 새 버전 조회의 기본값은 켬이다(하루 1회 이하, 설정으로 끔. pypi.org 로 가는 새 통신이라 `docs/privacy.md` 개정이 따른다). P4 수용 기준 (7)(실행 정책, job 이탈, 복구 3종)을 통과하지 못하면 권고안으로 돌아가고 사용자에게 알린다 `[설계 판단]`(36 의 9.5 Q11).
@@ -749,7 +749,7 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 | `## SavedVariables` | `WowAskDB` | `WowAskDevDB` | TOC, 코드는 `A.SV` 로 읽는다 |
 | 전역 Lua 표 | `WowAsk` | `WowAskDev` | `Core.lua` 가 `_G[A.GLOBAL] = A` 로 내보낸다(하이픈은 Lua 식별자에 쓸 수 없어 `-dev` 를 `Dev` 로 쓴다). 매크로·`/dump`·개발 도구가 이 이름으로 찾는다 |
 | 이름 붙은 프레임 | `WowAskEventFrame`, `WowAskLauncher` 등 | `WowAskDevEventFrame` 등 | `A.GLOBAL .. "<접미>"` |
-| 슬래시 명령 | `/wask`, `/wowask`, `/wfa`, `/와스크`(키 `WOWASK`) | `/waskdev`, `/wfd`(키 `WOWASKDEV`) | `Core.lua` 의 변형 표. 두 변형이 함께 켜져도 명령과 키가 겹치지 않는다 |
+| 슬래시 명령 | `/wask`, `/wowfask`, `/wfa`, `/와스크`(키 `WOWASK`) | `/waskdev`, `/wfd`(키 `WOWASKDEV`) | `Core.lua` 의 변형 표. 두 변형이 함께 켜져도 명령과 키가 겹치지 않는다 |
 | 아이콘·글꼴 경로 | `Interface\AddOns\WowAsk\Media\…`, `…\WowAsk\Fonts\…` | `Interface\AddOns\WowAsk-dev\Media\…` | `"Interface\\AddOns\\" .. ADDON .. …`. TOC 의 `## IconTexture` 는 배포 스크립트가 폴더 이름으로 쓴다 |
 | 로케일 | `Locale/En_*.lua` | 같은 파일 | 변형과 무관하다 |
 | 슬롯 애드온(256개) | `WowAskSlot001`~`256`, 전역 `WowAskSlotData` | `WowAskDevSlot001`~`256`, 전역 `WowAskDevSlotData` | 애드온은 `A.SLOT_PREFIX`, `A.SLOT_DATA` 로 읽는다. 슬롯 폴더는 `slots.py init`(정식 이름)과 `tools/addon_deploy.py --variant dev`(dev 이름)가 만든다 |

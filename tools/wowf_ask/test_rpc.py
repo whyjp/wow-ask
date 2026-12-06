@@ -92,7 +92,7 @@ class RpcFlowTest(unittest.TestCase):
                 continue
             for _ in range(50):  # 서비스가 같은 파일을 os.replace 하는 순간 Windows 읽기 거부 → 재시도
                 try:
-                    rec = lua_load(self.e.store.root / f"WowfAskSlot{n:03d}" / "Data.lua", f"{n:03d}")
+                    rec = lua_load(self.e.store.root / f"WowAskSlot{n:03d}" / "Data.lua", f"{n:03d}")
                     break
                 except PermissionError:
                     time.sleep(0.02)
@@ -153,7 +153,7 @@ class RpcFlowTest(unittest.TestCase):
         self.assertEqual(gm["args"][:2], ["-m", "wask.game_mcp"])
         self.assertEqual(gm["args"][4:], ["--catalog", str(self.e.tmp / "catalog.json")])
         self.assertFalse(Path(gm["args"][3]).exists())               # 질의 완료 후 정리
-        final = lua_load(self.e.store.root / "WowfAskSlot002" / "Data.lua", "002")
+        final = lua_load(self.e.store.root / "WowAskSlot002" / "Data.lua", "002")
         self.assertEqual(final["status"], "ok")                      # 남은 윈도우 슬롯에 최종 답
         d = self.e.svc.get_query("K7R4XQ-001")
         self.assertEqual([(x["api"], x["ok"], x["cached"]) for x in d["rpc"]],
@@ -220,7 +220,7 @@ class RpcFlowTest(unittest.TestCase):
         self.bridge.window_exhausted = lambda s, w: True
         self.q(2, slot=13)
         self.drive(self.done, slot_from=13)
-        final = lua_load(self.e.store.root / "WowfAskSlot020" / "Data.lua", "020")
+        final = lua_load(self.e.store.root / "WowAskSlot020" / "Data.lua", "020")
         self.assertEqual((final["status"], final["err"]), ("error", "slots"))
         self.assertEqual(self.e.svc.get_query("K7R4XQ-002")["err"], "slots")
 

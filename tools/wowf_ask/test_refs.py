@@ -39,7 +39,7 @@ class TokenSlotTest(unittest.TestCase):
         self.assertIn("refs = {", txt)
         self.assertNotIn("ip =", txt)                # 게임용 refs에는 아이콘 경로 없음
         if LuaRuntime:
-            got = lua_load(self.e.store.root / "WowfAskSlot001" / "Data.lua", "001")
+            got = lua_load(self.e.store.root / "WowAskSlot001" / "Data.lua", "001")
             refs = got["refs"]
             self.assertEqual([(r["k"], r["id"]) for r in refs], [("s", 116), ("i", 2589), ("q", 7777)])
             self.assertEqual((refs[0]["n"], refs[0]["lv"], refs[0]["ic"], refs[0]["rk"]), ("Frostbolt", 4, 135846, 1))
@@ -190,7 +190,7 @@ class EntitiesShapeTest(unittest.TestCase):
         self.q(1, 1)
         txt = read_slot(self.e.store.root, 1)
         if LuaRuntime:
-            got = lua_load(self.e.store.root / "WowfAskSlot001" / "Data.lua", "001")
+            got = lua_load(self.e.store.root / "WowAskSlot001" / "Data.lua", "001")
             self.assertEqual(len(got["lines"]), 13)               # 3줄 한도 해제(최대 16)
             g = [r for r in got["refs"] if r["k"] == "g"][0]
             self.assertEqual((g["id"], g["map"], g["x"], g["y"], g["zone"]), (246, 1429, 34.5, 84.2, "Elwynn Forest"))
@@ -220,7 +220,7 @@ class EntitiesShapeTest(unittest.TestCase):
         self.assertEqual((len(mid["refs"]), len(mid["lines"])), (4, 16))
         self.assertEqual(fit_record(1, rec), rec) if len(render_data(1, rec).encode()) <= DATA_MAX_BYTES else None
         self.e.store.write(5, {**rec, "lines": ["가" * 700] * 16 * 2})
-        self.assertLessEqual((self.e.store.root / "WowfAskSlot005" / "Data.lua").stat().st_size, DATA_MAX_BYTES)
+        self.assertLessEqual((self.e.store.root / "WowAskSlot005" / "Data.lua").stat().st_size, DATA_MAX_BYTES)
 
     def test_hello_addon_build(self):
         """HELLO 의 bld(애드온 빌드 리비전, 7자 16진)가 /api/state 의 game.addon_build 로 보인다. 형식이 아니면 None."""

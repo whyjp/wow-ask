@@ -149,7 +149,7 @@ class LocalTest(unittest.TestCase):
         e.frame("Q", **{**BASE_Q, "intent": "ask"}, text="질문", qid=f"{QC}-001", slot="1")
         e.settle()
         self.assertEqual(sorted(t for t, c in seen if c and c["args"][:3] == cfg["args"]), ["deep", "fast"])
-        txt = (e.store.root / "WowfAskSlot001" / "Data.lua").read_text(encoding="utf-8")
+        txt = (e.store.root / "WowAskSlot001" / "Data.lua").read_text(encoding="utf-8")
         self.assertNotIn("src = \"local\"", txt)                         # 게임 refs 에는 src 를 넣지 않는다
         e.svc.local_mcp = None
         e.frame("Q", **BASE_Q, qid=f"{QC}-002", slot="30")

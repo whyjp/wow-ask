@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "tools" / "gen_addon_licenses.py"
-ADDON = ROOT / "dev" / "WowfAsk"
+ADDON = ROOT / "dev" / "WowAsk"
 
 _spec = importlib.util.spec_from_file_location("gen_addon_licenses", SCRIPT)
 GEN = importlib.util.module_from_spec(_spec)
@@ -94,7 +94,7 @@ class AddonLicensesTest(unittest.TestCase):
         self.assertEqual((ADDON / "Core" / "LicenseData.lua").read_bytes().decode("utf-8"), GEN.render(self.data))
 
     def test_toc_loads_data_before_settings(self):
-        toc = (ADDON / "WowfAsk.toc").read_text(encoding="utf-8").splitlines()
+        toc = (ADDON / "WowAsk.toc").read_text(encoding="utf-8").splitlines()
         i = toc.index("Core\\LicenseData.lua")
         self.assertLess(i, toc.index("UI\\Settings.lua"))
         self.assertLess(toc.index("UI\\License.lua"), toc.index("UI\\Settings.lua"))
@@ -195,11 +195,11 @@ class AddonLicensesTest(unittest.TestCase):
         self.assertIn("Leatrix", NOTICE)
 
     def test_split_files(self):
-        inst, repo = GEN.split_files(["LICENSE", "dev/WowfAsk/Fonts/OFL.txt", "licenses/GPL-3.0.md", "licenses/x.txt", "docs/a.md"])
-        self.assertEqual(inst, ["WowfAsk/Fonts/OFL.txt"])   # licenses/ 는 게임 AddOns 에 연결하지 않는다: 저장소 경로
+        inst, repo = GEN.split_files(["LICENSE", "dev/WowAsk/Fonts/OFL.txt", "licenses/GPL-3.0.md", "licenses/x.txt", "docs/a.md"])
+        self.assertEqual(inst, ["WowAsk/Fonts/OFL.txt"])   # licenses/ 는 게임 AddOns 에 연결하지 않는다: 저장소 경로
         self.assertEqual(repo, ["LICENSE", "licenses/GPL-3.0.md", "licenses/x.txt", "docs/a.md"])
         lua = (ADDON / "Core" / "LicenseData.lua").read_text(encoding="utf-8")
-        self.assertNotIn('"dev/WowfAsk/', lua)               # 게임 폴더 안 파일은 dev/ 를 뗀 경로
+        self.assertNotIn('"dev/WowAsk/', lua)               # 게임 폴더 안 파일은 dev/ 를 뗀 경로
         self.assertIn('repo = { "licenses/', lua)           # 데이터 고지 전문은 저장소 경로로만
 
     def test_leatrix_docs_agree_with_the_repository(self):

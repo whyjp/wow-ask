@@ -176,7 +176,7 @@ class LocalSkillGearTest(unittest.TestCase):
         if LuaRuntime:
             e.svc.slots.write(1, {"status": "ok", "qid": "q", "lines": out["lines"],
                                   "refs": [{a: b for a, b in x.items() if a not in ("src",)} for x in out["refs"]]})
-            got = lua_load(e.store.root / "WowfAskSlot001" / "Data.lua", "001")
+            got = lua_load(e.store.root / "WowAskSlot001" / "Data.lua", "001")
             g = [x for x in got["refs"] if x["id"] == 14115][0]
             self.assertEqual((g["slot"], g["eq"], g["q"], g["ic"]), (9, 1, 1, 132607))
 
