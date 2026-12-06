@@ -9,6 +9,7 @@
 """
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -17,6 +18,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -128,8 +130,8 @@ def write_frames(log: Path):
 
 
 class RunResult:
-    def __init__(self, code, out, violations):
-        self.code, self.out, self.violations = code, out, violations
+    def __init__(self, code, out, violations, http=None):
+        self.code, self.out, self.violations, self.http = code, out, violations, http or {}
 
 
 def run_service(root: Path, service: Path, args: list, allowed: list, env_extra: dict | None = None, timeout=240) -> RunResult:
@@ -140,7 +142,7 @@ def run_service(root: Path, service: Path, args: list, allowed: list, env_extra:
     log = scripts / "violations.log"
     cwd = root / "cwd"
     cwd.mkdir(exist_ok=True)
-    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1",
+    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1",
            "LOCALAPPDATA": str(root / "fake_local"), "TEMP": str(root / "fake_temp"), "TMP": str(root / "fake_temp"),
            "WASK_AUDIT_CFG": json.dumps({"allowed": [str(p) for p in allowed] + [str(scripts), str(root / "fake_temp")],
                                          "log": str(log), "service": str(service), "args": args}),
@@ -150,8 +152,26 @@ def run_service(root: Path, service: Path, args: list, allowed: list, env_extra:
     (root / "fake_temp").mkdir(exist_ok=True)
     proc = subprocess.Popen([sys.executable, "-B", "-X", "utf8", str(wrapper)], cwd=str(cwd), env=env,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
-    buf = []
-    t = threading.Thread(target=lambda: [buf.append(x) for x in proc.stdout], daemon=True)
+    buf, http = [], {}
+
+    def probe(base):
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))     # 환경의 프록시를 타지 않는다
+        for path in ("/", "/static/wow.css", "/static/app.js"):
+            try:
+                with opener.open(base + path, timeout=10) as r:
+                    http[path] = (r.status, len(r.read()))
+            except Exception as e:      # noqa: BLE001
+                http[path] = (type(e).__name__, 0)
+
+    def reader():
+        """서비스 출력을 모으고, 대시보드 주소가 나오면 화면과 CSS 를 한 번씩 받아 본다(읽기 자원이 닿는지)."""
+        for x in proc.stdout:
+            buf.append(x)
+            m = re.search(r"대시보드: (http://127\.0\.0\.1:\d+)/", x)
+            if m and not http:
+                threading.Thread(target=probe, args=(m.group(1),), daemon=True).start()
+
+    t = threading.Thread(target=reader, daemon=True)
     t.start()
     try:
         code = proc.wait(timeout=timeout)
@@ -161,7 +181,7 @@ def run_service(root: Path, service: Path, args: list, allowed: list, env_extra:
     t.join(5)
     proc.stdout.close()
     viol = [x for x in (log.read_text(encoding="utf-8").splitlines() if log.exists() else []) if x]
-    return RunResult(code, "".join(buf), viol)
+    return RunResult(code, "".join(buf), viol, http)
 
 
 class LayoutRunBase(unittest.TestCase):
@@ -225,6 +245,9 @@ class InstalledRunTest(LayoutRunBase):
         self.assertEqual(sorted(c["qid"] for c in costs), [f"{QC}-00{i}" for i in (1, 2, 3)])    # 세 질의가 모두 처리돼 비용 기록이 남았다
         self.assertIn(f'qid = "{QC}-001"', (udata / "slots" / "WowfAskSlot001" / "Data.lua").read_text(encoding="utf-8"))
         self.assertIn("제목 수집: 끔", res.out)
+        for path in ("/", "/static/wow.css", "/static/app.js"):       # 대시보드가 패키지 사본의 정적 파일과 CSS 를 읽는다
+            self.assertEqual(res.http.get(path, (None, 0))[0], 200, (path, res.http))
+            self.assertGreater(res.http[path][1], 100)
         self.assertFalse((ask / "collect").exists())
         self.assertFalse((udata / "ask" / "icons").exists() and any((udata / "ask" / "icons").iterdir()))
 
