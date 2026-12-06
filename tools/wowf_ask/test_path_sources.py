@@ -3,6 +3,7 @@
 AST 로 본다(독스트링과 도움말 문장의 `data/ask/…` 같은 설명은 잡지 않는다). 찾는 것:
 - `X / "data"`, `X / "dev"`, `X / "css"`, `X / "wiki"`, `X / "docs"`, `X / "tools"`, `X / "wowf_db"` (저장소 하위 폴더 조합)
 - `.parent.parent`, `.parents[n]`, `os.path.dirname(os.path.dirname(…))` (저장소 루트를 위로 올라가 찾는 방식)
+- `"../../data"` 처럼 `..` 구간 뒤에 저장소 하위 폴더 이름이 따라오는 경로 문자열
 - `os.path.join(…, "data", …)` 처럼 저장소 하위 폴더 이름이나 `".."` 를 잇는 조합
 - 문자열 `LOCALAPPDATA`, `World of Warcraft`(게임 폴더 기본값) 상수
 - argparse `default="data/…"`, `"dev/…"`, `"wiki"` 같은 저장소 상대 기본 경로
@@ -59,6 +60,12 @@ def _is_dirname(n) -> bool:
                                         or (isinstance(n.func, ast.Name) and n.func.id == "dirname"))
 
 
+def _climbs_to_subdir(value: str) -> bool:
+    """`"../../data"` 처럼 `..` 구간 뒤에 저장소 하위 폴더 이름이 따라오는 경로 문자열인지."""
+    parts = re.split(r"[\\/]", value)
+    return any(p == ".." and any(q in SUBDIRS for q in parts[i + 1:]) for i, p in enumerate(parts))
+
+
 def _option_name(call) -> str | None:
     """`add_argument("--db", …)` 호출이면 첫 문자열 인자(옵션 이름), 아니면 None."""
     if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute) and call.func.attr == "add_argument" \
@@ -97,6 +104,8 @@ def scan_source(src: str) -> list:
         elif isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs:
             if n.value == "LOCALAPPDATA" or "World of Warcraft" in n.value:
                 hits.append((n.lineno, f"문자열 {n.value[:30]!r}", None))
+            elif _climbs_to_subdir(n.value):
+                hits.append((n.lineno, f"상위 폴더 경로 문자열 {n.value[:30]!r}", None))
         elif isinstance(n, ast.keyword) and n.arg == "default" and isinstance(n.value, ast.Constant) \
                 and isinstance(n.value.value, str) and REL_DEFAULT.match(n.value.value):
             hits.append((n.value.lineno, f"기본값 {n.value.value!r}", option_of.get(id(n))))
@@ -153,14 +162,15 @@ class PathSourceTest(unittest.TestCase):
                     'ap.add_argument("--cache", default="data/ask/cache.json")', 'q = base / "wiki"', 'w = r / "wowf_db" / "x.py"',
                     'import os\np = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "x.json")',
                     'import os\nr = os.path.dirname(os.path.dirname(HERE))', 'import os\np = os.path.join(REPO, "dev", "x")',
-                    'import os\np = os.path.join(HERE, "..", "x")'):
+                    'import os\np = os.path.join(HERE, "..", "x")',
+                    'import os\np = os.path.join(os.path.dirname(__file__), "../../data")', 'p = base + r"..\\dev\\x"'):
             with self.subTest(src):
                 self.assertTrue(scan_source(src), src)
         for src in ('"""data/ask/cache.json 에 쓴다. World of Warcraft"""\nx = 1',
                     'def f():\n    """repo / "data" 설명"""\n    return 1',
                     'ap.add_argument("--cache", default=None, help="기본 data/ask/cache.json")',
                     'p = paths.cache / "x"', 'p = HERE / "state_mcp.py"', 'r = p.parent / "sandbox"',
-                    'import os\np = os.path.join(paths.cache, "x")', 'import os\nd = os.path.dirname(os.path.abspath(__file__))'):
+                    'p = "../x/y"', 'p = "a/data/b"', 'import os\np = os.path.join(paths.cache, "x")', 'import os\nd = os.path.dirname(os.path.abspath(__file__))'):
             with self.subTest(src):
                 self.assertEqual(scan_source(src), [], src)
 

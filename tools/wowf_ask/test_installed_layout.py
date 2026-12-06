@@ -252,12 +252,22 @@ class InstalledRunTest(LayoutRunBase):
         return pkg
 
     def test_fake_service_writes_only_user_data(self):
+        """로컬 DB 를 켠 채로 돈다. 이 저장소의 DB(data/db/local.sqlite, 로컬에서 만든다)가 없으면 이 시험만 건너뛴다(조용히 넘어가지 않는다)."""
+        real_db = REPO / "data" / "db" / "local.sqlite"
+        if not real_db.is_file():
+            self.skipTest("data/db/local.sqlite 가 없어 로컬 DB 를 켠 설치 환경 실행을 건너뛴다(--no-local 실행은 test_fake_service_without_local_db)")
+        self._run_installed(real_db)
+
+    def test_fake_service_without_local_db(self):
+        """로컬 DB 없이(--no-local) 도는 설치 환경 실행. DB 유무와 상관없이 항상 돈다."""
+        self._run_installed(None)
+
+    def _run_installed(self, real_db):
         pkg = self.make_package()
         udata = self.root / "udata"
         sl.SlotStore(udata / "slots").init()
-        real_db = REPO / "data" / "db" / "local.sqlite"
         local_args = []
-        if real_db.is_file():
+        if real_db is not None:
             (udata / "db" / "current").mkdir(parents=True)
             make_small_db(real_db, udata / "db" / "current" / "local.sqlite")       # 스키마만(전체 사본은 85MB)
         else:
@@ -284,7 +294,7 @@ class InstalledRunTest(LayoutRunBase):
         self.assertEqual(sorted(c["qid"] for c in costs), [f"{QC}-00{i}" for i in (1, 2, 3)])    # 세 질의가 모두 처리돼 비용 기록이 남았다
         self.assertIn(f'qid = "{QC}-001"', (udata / "slots" / "WowfAskSlot001" / "Data.lua").read_text(encoding="utf-8"))
         self.assertIn("제목 수집: 끔", res.out)
-        if not local_args:
+        if real_db is not None:
             self.assertIn("로컬 DB: 연결, wowlocal MCP", res.out)         # 스키마만 있는 DB 로도 읽기 전용 연결 경로를 지난다
         for path in ("/", "/static/wow.css", "/static/app.js"):       # 대시보드가 패키지 사본의 정적 파일과 CSS 를 읽는다
             self.assertEqual(res.http.get(path, (None, 0))[0], 200, (path, res.http))
