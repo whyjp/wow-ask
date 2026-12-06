@@ -660,7 +660,7 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:v
       <tr><td class="k">거부 목록</td><td>애드온 금지 API(<code>UnitName</code>, <code>SendChatMessage</code>, <code>GetMoney</code> 등) 호출을 mock이 기록해 실패시킨다. 게임 API 차단 목록은 애드온과 백엔드 양쪽(<code>Query/RpcDeny.lua</code> 생성)</td><td><span class="badge b-test">오프라인 테스트</span></td></tr>
       <tr><td class="k">시크릿 값 방어</td><td>모든 게임 API 반환값을 <code>issecretvalue</code>/<code>canaccessvalue</code>로 검사한 뒤 사용</td><td><span class="badge b-test">오프라인 테스트</span></td></tr>
       <tr><td class="k">대시보드 격리</td><td>127.0.0.1 바인딩, Host 검사(421), GET만, CSP, <code>textContent</code>만 사용</td><td><span class="badge b-test">오프라인 테스트</span></td></tr>
-      <tr><td class="k">삭제</td><td><code>service.py --forget &lt;pid|all&gt;</code>로 프로필과 메모 삭제</td><td><span class="badge b-test">오프라인 테스트</span></td></tr>
+      <tr><td class="k">삭제</td><td><code>wask serve --forget &lt;pid|all&gt;</code>로 프로필과 메모 삭제</td><td><span class="badge b-test">오프라인 테스트</span></td></tr>
     </tbody>
   </table></div>
 </section>
@@ -868,9 +868,9 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:v
 <pre class="tree">powershell -ExecutionPolicy Bypass -File tools\wowf_ask\install.ps1
     # 게임 종료 상태에서. AddOns 에 junction 257개(WowAsk, 슬롯 256) 연결. 파일 복사 없음
 python -X utf8 tools\wowf_db\build.py build            # 로컬 DB와 데이터 고지(licenses/) 생성(잠긴 sha, wago 캐시)
-python -X utf8 tools\wowf_ask\service.py --game-root "C:\World of Warcraft\_forever_"
+python -X utf8 -m wask serve --game-root "C:\World of Warcraft\_forever_"
     # 대시보드 http://127.0.0.1:8777  (?view=report | console | queries | stats | memory)
-python -X utf8 tools\wowf_ask\service.py --forget &lt;pid|all&gt;   # 저장된 상태와 메모 삭제</pre>
+python -X utf8 -m wask serve --forget &lt;pid|all&gt;   # 저장된 상태와 메모 삭제</pre>
   <p class="note">게임은 Battle.net에서 와우 포에버 Play로 실행하고, 월드에서 <code>/wask</code>(별칭 <code>/wfa</code>)로 창을 연다. 주요 서비스 옵션: <code>--hard-cap</code>, <code>--no-salvage</code>, <code>--no-prefetch</code>, <code>--no-grounding</code>, <code>--grounding-slot</code>, <code>--fast-answer</code>, <code>--no-rpc</code>, <code>--no-wowdb</code>, <code>--no-icon-fetch</code>, <code>--keep-history</code>, <code>--fake</code>.</p>
 
   <h3 class="h">디렉터리</h3>

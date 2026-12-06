@@ -23,6 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 SRC = os.path.join(REPO, "data", "ask", "api", "deny_extra.json")
 CATALOG = os.path.join(REPO, "data", "ask", "api", "catalog.json")
+PACKED = os.path.join(REPO, "datapack", "api")      # 저장소에 추적하는 사전(build.py pack-api). data/ask/api 가 없는 깨끗한 클론에서 읽는다
 OUT = os.path.join(REPO, "dev", "WowAsk", "Query", "RpcDeny.lua")
 IDENT_OUT = os.path.join(HERE, "wask", "api_deny_ident.json")
 FORMAT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?$")
@@ -79,11 +80,16 @@ def main():
     ap.add_argument("--ident-out", default=IDENT_OUT)
     ap.add_argument("--check", action="store_true")
     a = ap.parse_args()
+    for attr, default in (("src", SRC), ("catalog", CATALOG)):
+        if getattr(a, attr) == default and not os.path.exists(default):
+            packed = os.path.join(PACKED, os.path.basename(default))
+            print(f"data/ask/api 에 {os.path.basename(default)} 이 없어 추적본 datapack/api/{os.path.basename(default)} 를 읽는다")
+            setattr(a, attr, packed)
     names = load_names(a.src)
     ident = load_ident(a.catalog)
     try:
         rel = os.path.relpath(a.src, REPO).replace("\\", "/")
-        if rel.startswith(".."):
+        if rel.startswith("..") or rel.startswith("datapack/"):
             raise ValueError
     except ValueError:
         rel = "data/ask/api/" + os.path.basename(a.src)   # 다른 체크아웃의 data 를 읽어도 머리글은 같게

@@ -208,8 +208,8 @@ def fake_ask_fn(q, on_event=None, state_mcp=None, game_mcp=None, tier="deep", pr
 
 def build_service(root: Path, model: str, port: int | None, fake: bool = False):
     """service.main() 과 같은 구성, 단 쓰기 경로는 모두 root 아래. 카탈로그와 로컬 DB 는 읽기만."""
-    subprocess.run([sys.executable, "-X", "utf8", str(HERE / "slots.py"), "--root", str(root / "slots"), "init"],
-                   check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([sys.executable, "-X", "utf8", "-m", "wask.slots", "--root", str(root / "slots"), "init"],
+                   check=True, stdout=subprocess.DEVNULL, cwd=str(HERE))
     (root / "game" / "Logs").mkdir(parents=True, exist_ok=True)
     (root / "game" / "Logs" / "General.log").write_text("", encoding="utf-8")
 

@@ -6,7 +6,7 @@
 | 소유자 | 디렉터리 |
 |---|---|
 | A (애드온) | `dev/WowAsk/**` |
-| B (백엔드) | `tools/wowf_ask/**` (단 `claude_runner.py`, `test_claude_runner.py`는 완성본이므로 **수정 금지**, import해서 쓴다), `dev/WowAskSlots/**` (슬롯 생성은 `tools/wowf_ask/slots.py`) |
+| B (백엔드) | `tools/wowf_ask/**` (단 `claude_runner.py`, `test_claude_runner.py`는 완성본이므로 **수정 금지**, import해서 쓴다), `dev/WowAskSlots/**` (슬롯 생성은 `tools/wowf_ask/wask/slots.py`) |
 | 메인 | `tools/wowf_ask/install.ps1`, `uninstall.ps1`, 통합 테스트, 이 문서 |
 
 게임 폴더에 쓰지 말 것, 게임·`claude`를 실행하지 말 것(백엔드 단위 테스트는 가짜 runner), 커밋 금지. 테스트용 파이썬: `<VENV>\Scripts\python.exe` (lupa, fonttools 설치됨). 저장소 코드는 표준 라이브러리만.
@@ -83,7 +83,7 @@ Lua 문자열 이스케이프는 백엔드가 `\ddd` 십진 이스케이프 + `\
 `## SavedVariables: WowAskDB` — `{ pos = {...}, medianMs = <최근 응답 시간 중앙값>, history = { {intent,ms,slotsUsed,ok}... 최근 20건 } }`. 질의 텍스트·결과는 저장하지 않는다(선택). 최근 결과 1건은 저장해도 된다.
 
 ## 7. 백엔드 서비스 (B) 요구
-- `python -X utf8 tools/wowf_ask/service.py --game-root "C:\World of Warcraft\_forever_" [--cache data/ask/cache.json] [--no-claude]`:
+- `python -X utf8 -m wask serve --game-root "C:\World of Warcraft\_forever_" [--cache data/ask/cache.json] [--no-claude]`:
   - `Logs\General.log`를 tail(stat + 열기-읽기-닫기, 재생성/절단 감지, 바이트 오프셋). 시작 시 **파일 끝에서 시작**(`--from-start`로 바꿈).
   - `WFA|1|` 프레임 파싱, `(sid,seq)` 중복 제거, PUMP 프레임은 개수만 센다.
   - `HELLO`: 슬롯 64개 리셋, 세션 상태 초기화. `Q`: 검증 → 캐시 조회(키 = `claude_runner.cache_key`, TTL 기본 7일, 단 `conf=low` 응답은 TTL 1시간) → 미스면 `claude_runner.ask`를 작업 스레드 1개에서 실행(큐, 동시 1개) → 결과를 **슬롯 윈도우 12개**에 원자적 쓰기. `ok=False`이면 `status="error"`와 `err`.
@@ -150,7 +150,7 @@ mock 애드온(A의 mock) + B의 서비스(가짜 runner) + 로그 버퍼링 모
 `claude -p`(Anthropic API)로 전달될 수 있는 정보가 늘었다. 아래는 설정이 켜져 있을 때(모두 기본 켜짐, 기억 탭에서 끌 수 있음), **에이전트가 질문에 필요하다고 판단해 도구로 조회한 만큼만** 나간다(한 질문에 전부 나가지 않는다).
 - **저장된 플레이어 상태**(`docs/11` 17절): 진행 중 퀘스트와 목표, 완료한 퀘스트 ID, 열린 비행 경로, 기술, 특성, 장비(아이템 ID), 능력치, 평판, 전문기술, 파티 직업 구성, 버프, 가방 아이템, 소지금, 화폐, 제작법, 귀속 던전, 탈것, 애완동물 수, 업적 점수, 탐험, 귀환석 위치. 22개 카테고리 모두 기본 켜짐이고(사용자 동의 간주, 사용자 결정), 기억 탭에서 끈 카테고리는 보내지 않는다. 캐릭터는 이름이 아니라 GUID 해시(`pid`)로만 구분한다.
 - **게임 API 호출 결과**(18절, 설정 `게임 API 호출 허용`, 기본 켜짐): 허용된 읽기 전용 API의 반환값. 18.2의 차단 목록(이름, GUID, 렐름, 길드, 친구, 우편, 채팅·채널, 경매, 계정, 공격대·전리품·소환·청원·누구·차단 목록의 플레이어 이름, 매크로 본문, 툴팁)과 허용 목록 밖의 CVar는 거부되고, 다른 유닛(`target`, `party1`, `raid1`, `mouseover`, GUID 문자열 등)을 인자로 받는 호출도 거부된다. 조회 함수 이름에 식별 낱말(`Guild`, `Realm`, `Leader`, `Roster`, `Applicant`, `Owner`, `Author`, `Sender`, `Petition`, `Neighborhood`, `AutoComplete`, `Inspect`)이 있는 호출과 카탈로그 반환 필드가 식별 계통인 함수(생성 목록)도 거부한다(18.2). **한계**: 차단은 목록과 낱말 방식이라 새로 발견되는 식별 API가 통과할 수 있다. 목록은 카탈로그 반환 필드 기준으로 만들었고 `[관찰]`, 실제 클라이언트가 돌려주는 값은 `[미검증]`이다. 새로 발견되면 목록에 추가한다.
-- **에이전트 메모**: 에이전트가 `remember`로 남긴 문장(플레이어의 목표, 선호)이 다음 질문 때 다시 전달된다. 대시보드 `?view=memory`에서 확인하고, 삭제는 `service.py --forget <pid|all>`.
+- **에이전트 메모**: 에이전트가 `remember`로 남긴 문장(플레이어의 목표, 선호)이 다음 질문 때 다시 전달된다. 대시보드 `?view=memory`에서 확인하고, 삭제는 `wask serve --forget <pid|all>`.
 - 이 정보는 이 PC의 `data/ask/profiles/`에만 저장되고 저장소에는 커밋되지 않는다.
 
 ---
@@ -866,7 +866,7 @@ Q: 러너(`ask_stream` watchdog, 단계별 한도, 이벤트 훅, salvage 프롬
 
 ### 26.3 쓰기·모순·삭제
 - 턴/엔티티는 답을 슬롯에 쓴 뒤 서비스가 기록(수 ms, 응답 경로 모델 호출 추가 없음). 노트는 내용 필터(URL, 연락처 꼴, 지시문 꼴), 웹 도구 결과 뒤의 `remember` 는 질문에 없는 내용어가 많으면 `pending` 격리. 같은 key 의 새 노트가 옛 노트 유효 구간을 닫음, 게임 상태(fresh)가 노트를 닫음.
-- 삭제: `THREAD del` = 해당 스레드 파일 즉시 삭제, `RESET tid` = 스레드 비우기, `service.py --forget <pid|all>` = 프로필·메모리·그 pid 가 낀 스레드까지, `--forget-thread <tid>`, `--forget-note <id>`.
+- 삭제: `THREAD del` = 해당 스레드 파일 즉시 삭제, `RESET tid` = 스레드 비우기, `wask serve --forget <pid|all>` = 프로필·메모리·그 pid 가 낀 스레드까지, `--forget-thread <tid>`, `--forget-note <id>`.
 
 ### 26.4 보관 정책(retention) — 필수 (결정 D1)
 | 데이터 | 위치 | 보관 | 비고 |
@@ -954,7 +954,7 @@ Q: 러너(`ask_stream` watchdog, 단계별 한도, 이벤트 훅, salvage 프롬
 - 기존 프레임·슬롯 형식은 바뀌지 않는다. 슬롯 레코드에 선택 키 `cid`, `kind`, `maps`, `more`, `again` 이 추가됐다(`slots.py` 출력 순서).
 
 ### 27.8 백엔드 (`tools/wowf_ask/wask/collect.py`, `rpc_bridge.CollectChannel`)
-- 시작: `service.py --collect quests`(서비스 시작 뒤 **첫 HELLO** 에서 한 번 기본 지도 목록으로 요청) 또는 `data/ask/collect/request.json`(서비스가 2초마다 감시; 처리하면 `request.done.json` 으로 바꿈, 형식 오류는 `request.bad.json`). 파일 형식 `{"kind":"quest_titles","maps":[2548,...],"force":false}`(`maps`, `force` 선택). 대시보드 버튼은 쓰기 API 보안 조건(`docs/22` W1~W7)이 없어 만들지 않았다.
+- 시작: `wask serve --collect quests`(서비스 시작 뒤 **첫 HELLO** 에서 한 번 기본 지도 목록으로 요청) 또는 `data/ask/collect/request.json`(서비스가 2초마다 감시; 처리하면 `request.done.json` 으로 바꿈, 형식 오류는 `request.bad.json`). 파일 형식 `{"kind":"quest_titles","maps":[2548,...],"force":false}`(`maps`, `force` 선택). 대시보드 버튼은 쓰기 API 보안 조건(`docs/22` W1~W7)이 없어 만들지 않았다.
 - 대상 지도(`maps` 없을 때): 강물터 `2548` 먼저, 로컬 DB(`data/db/local.sqlite`, 읽기 전용)의 델타(`id>9665`) 신규 퀘스트가 많은 `ui_map_id`, 그다음 `zone_levels` 의 지역 지도(레벨대가 있는 큰 지역; mapType 3 은 DB 에 없어 근사), 마지막으로 `areas kind='uimap'`. DB 가 없으면 작은 기본 목록. 완료한 지도는 `force` 가 아니면 제외한다.
 - 질문 우선: `CollectChannel.question_active()` 가 질문 RPC 세션이나 대기 질문을 보면 응답을 `idle(again=30)` 으로 돌려 수집 레코드를 쓰지 않는다. 쓰기 실패하면 지도는 큐에 남는다.
 - 상태 `data/ask/collect/status.json`(원자적, 1초 이상 간격): `state`(`idle`/`waiting_hello`/`queued`/`running`/`done`/`error`), 지도 수(`maps_total`, `maps_done`, `maps_failed`, `maps_pending`), `titles_received`, `titles_added`, `titles_changed`, `titles_total`, `pending_count`, `pending_ids`(≤200), `chunks_received`, `chunks_missing`, `last_error`, `build`, `done_maps`(재요청 방지 메모). 같은 내용을 `GET /api/collect/status`(읽기 전용, 제목 내용 없음)로 본다.
@@ -965,7 +965,7 @@ Q: 러너(`ask_stream` watchdog, 단계별 한도, 이벤트 훅, salvage 프롬
 지도 순회는 클라이언트가 지도에 보여 주는 퀘스트만 준다. `[관찰]` 지도 60곳을 돌아 제목 24건을 받았고 새 이름은 6건이었다. 그래서 한국어 제목이 없는 퀘스트 ID 를 직접 조회하는 모드를 추가했다. 새 API 는 없고 27.3 의 `GetTitleForQuestID`, `RequestLoadQuestByID` 두 개만 쓴다.
 - 요청 레코드: `maps=[99999]`(가상 지도 번호 `IDS_MARK`)와 `ids=[questID…]`(1~**100개**, 정수 1..99999999). `maps` 가 `[99999]` 하나가 아니거나 `ids` 가 비었거나 범위를 벗어나면 `why=bad`(API 호출 없음). 지도 API(`RequestQuestLinesForMap`, `GetAvailableQuestLines`, `GetQuestLineQuests`, `GetQuestsOnMap`)는 부르지 않는다.
 - 처리: 각 ID 를 `GetTitleForQuestID` 로 확인하고 비어 있으면 `RequestLoadQuestByID` 를 최대 3회(2.5초 간격) 시도한다. 한도와 질문 우선 규칙은 27.4 와 같다. 보내는 항목은 `T,<questID>,99999,0,<제목>` 이고 `QS map` 은 `m=99999`, `p`(못 찾은 수), `pi`(앞 30개)를 싣는다.
-- 백엔드: `submit_ids`(로컬 DB 의 한국어 이름이 없는 퀘스트, 델타 신규 먼저, 이미 받은 제목과 실패한 ID 제외), `service.py --collect ids` 또는 `request.json` 의 `"ids": "missing"|true|[정수…]`. 묶음이 끝나면 ID 별로 센다. 제목이 왔으면 `ids_done`, 끝까지 돌았는데 없으면 시도 +1(2회 넘으면 `failed_ids`, `force=true` 로 초기화), 오류·한도·조각 누락으로 끝까지 못 돈 경우는 횟수 없이 대기열 뒤로 되돌린다. 가상 지도 번호는 `done_maps`에 올리지 않고 `quest_map`에도 넣지 않는다.
+- 백엔드: `submit_ids`(로컬 DB 의 한국어 이름이 없는 퀘스트, 델타 신규 먼저, 이미 받은 제목과 실패한 ID 제외), `wask serve --collect ids` 또는 `request.json` 의 `"ids": "missing"|true|[정수…]`. 묶음이 끝나면 ID 별로 센다. 제목이 왔으면 `ids_done`, 끝까지 돌았는데 없으면 시도 +1(2회 넘으면 `failed_ids`, `force=true` 로 초기화), 오류·한도·조각 누락으로 끝까지 못 돈 경우는 횟수 없이 대기열 뒤로 되돌린다. 가상 지도 번호는 `done_maps`에 올리지 않고 `quest_map`에도 넣지 않는다.
 - 상태: `ids_total`, `ids_done`, `ids_pending`, `ids_failed`(`status.json`에는 실패 ID 목록 `failed_ids`가 있고 API 응답에서는 뺀다).
 - `[미검증]` 지도에 나오지 않은 임의의 questID 에 `RequestLoadQuestByID` 가 이 클라이언트에서 제목을 돌려주는지는 첫 실행 결과로 확인한다.
 
@@ -1747,7 +1747,7 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 
 - 서비스: `AskService(info_paths={"ipath", "dbpath"})`(기본 None = 싣지 않음), `slots.decorate` 가 `write_window` 의 쓰기 직전에 한 번 적용한다(`pn`/`ps` 와 같은 방식). 값이 문자열이 아니거나 UTF-8 400바이트(`INFO_PATH_MAX`, 애드온 `cleanPath` 의 `string.len` 과 같은 단위, 한글 경로는 글자당 3바이트)를 넘거나 짝 없는 surrogate 처럼 UTF-8 로 인코딩되지 않으면 그 필드만 싣지 않는다(잘라서 틀린 경로를 보이지 않고, 슬롯 쓰기 전체가 예외로 깨지지 않는다). 레코드 크기는 `fit_record` 의 24KB 상한 안(두 경로 합쳐 수백 바이트)이고 상한을 넘을 때 줄이는 필드(`refs`, `lines` 등)는 바뀌지 않는다.
 - 애드온: 구버전 서비스에는 필드가 없고(연결됨 + `서비스를 갱신하면 표시됩니다.`), 구버전 애드온은 모르는 키를 무시한다(슬롯 `Data.lua` 는 Lua 표라 추가 키가 해가 없다). 값은 문자열이고 1~400바이트이며 제어문자가 없을 때만 받는다. `A.state.svc` 에만 두고 SavedVariables(`WowAskDB`)에는 저장하지 않는다. 경로를 알면 읽기 전용 복사용 입력칸(최대 400자)에 보이고, 연결 안 됨이면 `서비스 연결 후 표시됩니다.` 로 숨긴다.
-- **개인정보**: 경로에 Windows 사용자 이름이 들어갈 수 있다. 이 값은 서비스가 쓰는 슬롯 파일(`dev/WowAskSlots/`, 저장소 밖 게임 폴더에서 읽힌다)과 게임 UI 에만 있고 이 PC 밖으로 나가지 않는다: 모델 입력(`claude -p` 질의, 도구 입력), 서비스 로그, `/api/state` 와 다른 대시보드 API, `queries.jsonl`, 비용 기록, 저장소 파일에는 들어가지 않는다(`tools/wowf_ask/test_info_paths.py` 가 상태 API, 로그, 비용, 질의 기록, 모델 입력에 합성 경로가 없음과 소스(`dashboard_server`, `qhistory`, `claude_runner`, `local_mcp`, `rpc_bridge`, `memory`, `retention`)가 이 필드를 읽지 않음을 확인한다). 시험은 합성 경로(`C:/fake/wask`)만 쓴다. 설치 탭의 두 경로 칸 설명에 `경로에 Windows 사용자 이름이 들어갈 수 있으니 스크린샷을 공유할 때 가리세요` 를 적는다. `[관찰]` 슬롯 데이터는 전역 표 `WowAskSlotData` 에 대입되는 `Data.lua` 이므로(`tools/wowf_ask/slots.py` 의 `render_data`) 같은 클라이언트에서 로드된 다른 애드온도 이 표를 읽을 수 있다. 그래서 경로는 사용자 PC 안의 다른 애드온에게 보일 수 있는 값이고, 이 문서가 말하는 `PC 밖으로 나가지 않는다` 는 외부 서비스로 나가지 않는다는 뜻이다. 서비스는 이 전역을 쓰는 애드온이 이 PC 의 설치 정보를 읽을 수 있다는 사실을 사용자에게 숨기지 않는다.
+- **개인정보**: 경로에 Windows 사용자 이름이 들어갈 수 있다. 이 값은 서비스가 쓰는 슬롯 파일(`dev/WowAskSlots/`, 저장소 밖 게임 폴더에서 읽힌다)과 게임 UI 에만 있고 이 PC 밖으로 나가지 않는다: 모델 입력(`claude -p` 질의, 도구 입력), 서비스 로그, `/api/state` 와 다른 대시보드 API, `queries.jsonl`, 비용 기록, 저장소 파일에는 들어가지 않는다(`tools/wowf_ask/test_info_paths.py` 가 상태 API, 로그, 비용, 질의 기록, 모델 입력에 합성 경로가 없음과 소스(`dashboard_server`, `qhistory`, `claude_runner`, `local_mcp`, `rpc_bridge`, `memory`, `retention`)가 이 필드를 읽지 않음을 확인한다). 시험은 합성 경로(`C:/fake/wask`)만 쓴다. 설치 탭의 두 경로 칸 설명에 `경로에 Windows 사용자 이름이 들어갈 수 있으니 스크린샷을 공유할 때 가리세요` 를 적는다. `[관찰]` 슬롯 데이터는 전역 표 `WowAskSlotData` 에 대입되는 `Data.lua` 이므로(`tools/wowf_ask/wask/slots.py` 의 `render_data`) 같은 클라이언트에서 로드된 다른 애드온도 이 표를 읽을 수 있다. 그래서 경로는 사용자 PC 안의 다른 애드온에게 보일 수 있는 값이고, 이 문서가 말하는 `PC 밖으로 나가지 않는다` 는 외부 서비스로 나가지 않는다는 뜻이다. 서비스는 이 전역을 쓰는 애드온이 이 PC 의 설치 정보를 읽을 수 있다는 사실을 사용자에게 숨기지 않는다.
 - **`ipath` 의 의미는 패키징(`docs/33` R2)을 구현할 때 다시 정한다**: 지금은 저장소 폴더 하나(코드와 `data/` 가 같은 곳)지만, uv 설치 뒤에는 코드 폴더와 사용자 데이터 폴더(`%LOCALAPPDATA%`)가 달라질 수 있어 `제거할 때 지울 폴더` 가 하나가 아닐 수 있다.
 
 ### 41.6 시험
@@ -1883,8 +1883,8 @@ NPC 한국어 이름 수집은 로컬 개발자 전용 디버그 모드이며 �
 단 `skip` 이 0 보다 크면(건너뛰는 구버전 애드온) 이름이 없는 id 를 실패로 세지 않고 다음 HELLO 까지 다시 주지 않는다.
 - 학습 NAMES 의 `g<id>` 는 29자, 수집 NAMES 는 40자까지 받는다. id 는 1~99,999,999. 서비스 시작 때 이름 사전의 `g:<id>` 는 사이드카에 없는 id 만 옮긴다.
 그 밖의 이유(`off`, `limit`, `error` 등)나 프레임이 빠졌으면 실패로 세지 않고 큐 앞으로 되돌린다. HELLO(리로드)와 done 을 잃은 채 온 다음 CP 도 같다.
-- 상태 `data/ask/collect/npc_names_status.json`(건수와 실패 id 목록, 이름 없음), `GET /api/collect/status` 의 `npc_names`, `python -X utf8 tools/wowf_ask/npc_names.py`.
-실패 id 를 다시 요청하려면 서비스를 끄고 `python -X utf8 tools/wowf_ask/npc_names.py --reset-failed`.
+- 상태 `data/ask/collect/npc_names_status.json`(건수와 실패 id 목록, 이름 없음), `GET /api/collect/status` 의 `npc_names`, `python -X utf8 -m wask.npc_names`.
+실패 id 를 다시 요청하려면 서비스를 끄고 `python -X utf8 -m wask.npc_names --reset-failed`.
 - DB 반영은 서비스가 하지 않는다. `python -X utf8 tools/wowf_db/build.py build --npc-names-apply` 또는 전체 build 가 한다(`docs/14` 43.6).
 반영 전 검증 보고(읽기 전용)는 `python -X utf8 tools/wowf_db/build.py npc-names-verify` 다(`docs/14` 43.6).
 
@@ -1929,6 +1929,7 @@ NPC 한국어 이름 수집은 로컬 개발자 전용 디버그 모드이며 �
 - 경로 계층(`wask/wask_paths.py`, docs/36c 5절)은 `EPOCH_EXCLUDED` 에 있다(경로 계산뿐, 답 내용을 만들지 않는다). 이 계층을 쓰도록 `claude_runner.py`, `local_mcp.py`, `localdb.py` 를 고쳤으므로 그 바이트가 바뀌어 새 코드의 첫 실행에서 기존 답 캐시가 한 번 비워진다. `service.py` 의 저장 전 후처리 함수 본문과 `CACHE_SCHEMA` 는 그대로다.
 - **릴리스 메모(패키지 이전)**: 런타임 모듈을 `tools/wowf_ask/` 에서 하위 패키지 `tools/wowf_ask/wask/` 로 옮기는 단계(docs/36c 3.3, P3a K1~K2)에서 `EPOCH_FILES`·`EPOCH_EXCLUDED` 의 이름이 `wask/<이름>.py` 로 바뀌고 import 줄이 바뀐 모듈의 바이트가 달라진다. 이 변경을 처음 실행하면 기존 답 캐시가 한 번 비워진다. `CACHE_SCHEMA`(2)는 올리지 않는다(저장되는 답의 로직 변경이 아니다). `EPOCH_SERVICE_NAMES` 의 함수·상수 본문 해시와 프롬프트 접두 캐시 바이트는 같다(`test_prompt_hashes`, 인자 골든).
 - **릴리스 메모(MCP 자식 모듈 실행)**: MCP 자식 5개(`local_mcp`, `wiki_mcp`, `state_mcp`, `game_mcp`, `wowdb_proxy_mcp`)와 `api_catalog` 가 `wask/` 로 옮겨지고 자식이 `python -m wask.<이름>` 으로 뜬다(docs/36c 3.3.4). `EPOCH_FILES` 의 이름과 `executors/base.py`·`executors/claude_cli.py`·`claude_runner.py`·`service.py`·`prompts` 의 바이트가 바뀌어 이 변경을 처음 실행하면 기존 답 캐시가 한 번 비워진다. `CACHE_SCHEMA`(2)와 `EPOCH_SERVICE_NAMES` 본문 해시는 같고, 접두 캐시 바이트(시스템 프롬프트, 도구 정의, 스키마)도 같다. 클로드 CLI 에 주는 `--mcp-config` 의 `wowdb` 프록시 항목 형태만 달라진다(개발 체크아웃의 `args` 가 `-m wask.wowdb_proxy_mcp` 와 `env.PYTHONPATH`).
-- **릴리스 메모(하네스·서비스·대시보드 이동)**: `claude_runner`, `service`, `dashboard_server`, `executors/`, `harness_run`, `watchdog`, `prefetch`, `memory`, `retention`, `wowdb`, `progress`, `rpc_bridge` 가 `wask/` 로 옮겨졌다(docs/36c 3.3.5, P3a K4). `EPOCH_FILES` 의 이름(`wask/claude_runner.py`, `wask/executors/claude_cli.py`, `wask/prefetch.py`, `wask/harness_run.py`, `wask/progress.py`, `wask/wowdb.py`)이 바뀌고, 재료 기준 폴더가 서비스 파일이 있던 폴더에서 코드 폴더(`wask` 의 부모)가 되어 이 변경을 처음 실행하면 기존 답 캐시가 한 번 비워진다. `CACHE_SCHEMA`(2)와 `EPOCH_SERVICE_NAMES` 본문 해시(`2ecca5dae80e2413`)는 같고, 접두 캐시 바이트(시스템 프롬프트, 도구 정의, 스키마)와 `claude` 로 나가는 인자도 같다(argv 골든과 원시 루프 골든은 갱신하지 않았다). 서비스 시작 명령 `python -X utf8 tools\wowf_ask\service.py …` 은 그대로 동작한다(시작 파일이 `wask.service` 의 main 을 부른다).
-- **릴리스 메모(명령줄 도구 이동)**: `slots`, `report`, `iconstore`, `npc_names` 가 `wask/` 로 옮겨지고 `tools/wowf_ask/` 에는 같은 이름의 한 줄 시작 파일이 남는다(docs/36c 3.3.6). 시작 명령(`python -X utf8 tools\wowf_ask\slots.py init` 등)은 그대로다. `EPOCH_FILES` 의 이름과 바이트가 같아(`epoch` 값은 DB·위키를 뺀 재료만으로 이동 전과 같다) 답 캐시는 비워지지 않는다. `CACHE_SCHEMA`(2)와 `EPOCH_SERVICE_NAMES` 본문 해시도 같다. 애드온 Lua 주석의 경로 표기가 바뀌어 `BuildInfo` 의 빌드 표시가 `93615a9` 에서 `10add59` 로 바뀐다(동작 변경 없음).
-- **릴리스 메모(애드온 이름 WowAsk)**: 애드온 폴더와 이름이 `WowfAsk` 에서 `WowAsk` 로 바뀌었다(소스 `dev/WowAsk`, docs/36c 14절). `EPOCH_FILES` 가운데 `wask/persona.py`, `wask/entities.py`, `wask/profiles.py` 의 주석 경로가 바뀌어 바이트가 달라지므로 이 변경을 처음 실행하면 기존 답 캐시가 한 번 비워진다. `CACHE_SCHEMA`(2)와 `EPOCH_SERVICE_NAMES` 본문 해시, 접두 캐시 바이트는 같다. 슬롯 폴더 이름이 `WowAskSlot001`~`256`(저장소 `dev/WowAskSlots`)이므로 `slots.py init` 을 다시 실행하고 AddOns 의 연결을 다시 만든다(`uninstall.ps1` 뒤 `install.ps1`). 애드온의 저장 변수는 `WowAskDB` 로 새로 시작한다(WoW 는 저장 변수를 애드온 폴더 이름별 파일로 둔다).
+- **릴리스 메모(하네스·서비스·대시보드 이동)**: `claude_runner`, `service`, `dashboard_server`, `executors/`, `harness_run`, `watchdog`, `prefetch`, `memory`, `retention`, `wowdb`, `progress`, `rpc_bridge` 가 `wask/` 로 옮겨졌다(docs/36c 3.3.5, P3a K4). `EPOCH_FILES` 의 이름(`wask/claude_runner.py`, `wask/executors/claude_cli.py`, `wask/prefetch.py`, `wask/harness_run.py`, `wask/progress.py`, `wask/wowdb.py`)이 바뀌고, 재료 기준 폴더가 서비스 파일이 있던 폴더에서 코드 폴더(`wask` 의 부모)가 되어 이 변경을 처음 실행하면 기존 답 캐시가 한 번 비워진다. `CACHE_SCHEMA`(2)와 `EPOCH_SERVICE_NAMES` 본문 해시(`2ecca5dae80e2413`)는 같고, 접두 캐시 바이트(시스템 프롬프트, 도구 정의, 스키마)와 `claude` 로 나가는 인자도 같다(argv 골든과 원시 루프 골든은 갱신하지 않았다). 서비스 시작 명령 `python -X utf8 -m wask serve …` 은 그대로 동작한다(시작 파일이 `wask.service` 의 main 을 부른다).
+- **릴리스 메모(명령줄 도구 이동)**: `slots`, `report`, `iconstore`, `npc_names` 가 `wask/` 로 옮겨진다(docs/36c 3.3.6). `EPOCH_FILES` 의 이름과 바이트가 같아(`epoch` 값은 DB·위키를 뺀 재료만으로 이동 전과 같다) 답 캐시는 비워지지 않는다. `CACHE_SCHEMA`(2)와 `EPOCH_SERVICE_NAMES` 본문 해시도 같다. 애드온 Lua 주석의 경로 표기가 바뀌어 `BuildInfo` 의 빌드 표시가 `93615a9` 에서 `10add59` 로 바뀐다(동작 변경 없음).
+- **릴리스 메모(단일 wheel 과 `wask` 명령, P3b)**: 시작 파일 5개(`tools/wowf_ask/service.py`, `slots.py`, `report.py`, `iconstore.py`, `npc_names.py`)가 없다. 서비스 시작은 설치 환경에서 `wask serve …`, 개발 체크아웃에서 `tools/wowf_ask` 폴더의 `python -X utf8 -m wask serve …`(옵션은 그대로)이고, 슬롯은 `wask install` 또는 `python -X utf8 -m wask.slots init` 이다(docs/36c 3.3.7). 새 모듈 `wask/datapack.py`, `wask/cli.py` 의 하위 명령은 답 캐시 재료가 아니다(`EPOCH_EXCLUDED`). `EPOCH_FILES` 의 이름과 바이트가 같아 DB·위키를 뺀 재료만의 `epoch` 가 이전과 같고(`056f4746b55f`) 답 캐시는 비워지지 않는다. `CACHE_SCHEMA`(2)와 `EPOCH_SERVICE_NAMES` 본문 해시(`2ecca5dae80e2413`)도 같다. 설치 환경의 로컬 DB 는 `%LOCALAPPDATA%\wask\db\<데이터 버전>\` 에 풀린 것이고 그 크기·수정 시각이 `epoch` 재료라, 같은 데이터를 다시 풀면 답 캐시가 한 번 비워진다.
+- **릴리스 메모(애드온 이름 WowAsk)**: 애드온 폴더와 이름이 `WowfAsk` 에서 `WowAsk` 로 바뀌었다(소스 `dev/WowAsk`, docs/36c 14절). `EPOCH_FILES` 가운데 `wask/persona.py`, `wask/entities.py`, `wask/profiles.py` 의 주석 경로가 바뀌어 바이트가 달라지므로 이 변경을 처음 실행하면 기존 답 캐시가 한 번 비워진다. `CACHE_SCHEMA`(2)와 `EPOCH_SERVICE_NAMES` 본문 해시, 접두 캐시 바이트는 같다. 슬롯 폴더 이름이 `WowAskSlot001`~`256`(저장소 `dev/WowAskSlots`)이므로 `python -X utf8 -m wask.slots init`(`tools/wowf_ask` 폴더에서)을 다시 실행하고 AddOns 의 연결을 다시 만든다(`uninstall.ps1` 뒤 `install.ps1`). 애드온의 저장 변수는 `WowAskDB` 로 새로 시작한다(WoW 는 저장 변수를 애드온 폴더 이름별 파일로 둔다).

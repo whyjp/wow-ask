@@ -1,8 +1,8 @@
 """질의 ID 하나로 보는 디버깅 리포트 (JSON / 읽기 쉬운 텍스트).
 
-    python -X utf8 tools/wowf_ask/report.py <ID>            # 한 화면 요약
-    python -X utf8 tools/wowf_ask/report.py <ID> --full     # 구간·호출·로그 전부
-    python -X utf8 tools/wowf_ask/report.py <ID> --json     # JSON
+    python -X utf8 -m wask.report <ID>            # 한 화면 요약(개발 체크아웃은 tools/wowf_ask 폴더에서)
+    python -X utf8 -m wask.report <ID> --full     # 구간·호출·로그 전부
+    python -X utf8 -m wask.report <ID> --json     # JSON
 
 ID 는 게임 답변창 아래와 대시보드에 보이는 질의 ID `<스레드 코드>-<일련번호>`(예: `K7R4XQ-003`, 대소문자 무시,
 docs/11 28절)다. 비용 기록과 로그도 같은 ID 를 쓴다. 먼저 실행 중인 서비스(`/api/query/<ID>/report`, 진행 중 질의 포함)를 묻고,
@@ -118,7 +118,7 @@ def build_report(rec: dict, costs: list | None = None, log: list | None = None,
 
 def repro(rec: dict, port: int = DEFAULT_PORT) -> list[str]:
     qid = rec.get("qid") or "<ID>"
-    out = [f"python -X utf8 tools/wowf_ask/report.py {qid} --full",
+    out = [f"python -X utf8 -m wask.report {qid} --full   # tools/wowf_ask 폴더에서",
            f"curl -s http://127.0.0.1:{port}/api/query/{qid}/report?format=md"]
     if rec.get("intent") == "ask":
         out.append('python -X utf8 tools/wowf_ask/bench/trace_latency.py --text "<질문>" --tag repro   '
@@ -126,7 +126,7 @@ def repro(rec: dict, port: int = DEFAULT_PORT) -> list[str]:
     elif rec.get("intent"):
         out.append(f"python -X utf8 -m wask.claude_runner --intent {rec['intent']} --race <종족> "
                    f"--faction <진영> --class <직업> --level {rec.get('level') or '<레벨>'} --show-cmd   # tools/wowf_ask 폴더에서")
-    out.append("python -X utf8 tools/wowf_ask/service.py --no-claude --fake-delay 3   # 가짜 러너로 흐름 재현")
+    out.append("python -X utf8 -m wask serve --no-claude --fake-delay 3   # 가짜 러너로 흐름 재현(tools/wowf_ask 폴더에서)")
     return out
 
 

@@ -8,7 +8,7 @@
   디스크에 남는다).
 - 프리페치하지 않는다. `warm` 명령은 사용자가 직접 실행할 때만 장비/가방/기술 아이콘을 순차로 받는다.
 
-    python -X utf8 tools/wowf_ask/iconstore.py warm --from-profile <pid> [--max 60]
+    python -X utf8 -m wask.iconstore warm --from-profile <pid> [--max 60]   # tools/wowf_ask 폴더에서
 
 아이콘 이미지 권리는 Blizzard Entertainment 에 있다. 개인 PC 로컬 캐시 용도이며 배포하지 않는다.
 """

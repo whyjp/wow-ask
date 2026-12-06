@@ -39,7 +39,9 @@ class DevLayoutTest(unittest.TestCase):
         self.assertEqual(p.css_dir, REPO / "css")
         self.assertEqual(p.wiki_dir, REPO / "wiki")
         self.assertEqual(p.addon_dir, REPO / "dev" / "WowAsk")
-        self.assertEqual(p.catalog, REPO / "data" / "ask" / "api" / "catalog.json")
+        built = REPO / "data" / "ask" / "api" / "catalog.json"       # 로컬에서 만든 사전이 있으면 그것, 없으면 저장소의 사전(datapack/api)
+        self.assertEqual(p.catalog, built if built.is_file() else REPO / "datapack" / "api" / "catalog.json")
+        self.assertEqual(p.api_dir, REPO / "data" / "ask" / "api")      # api_catalog build 의 출력 폴더는 그대로
         self.assertEqual(p.db_path, REPO / "data" / "db" / "local.sqlite")
         ask = REPO / "data" / "ask"
         self.assertEqual(p.cache, ask / "cache.json")
@@ -111,7 +113,7 @@ class InstalledLayoutTest(unittest.TestCase):
     def test_read_under_package_write_under_data(self):
         p = self.p
         self.assertEqual(p.mode, "installed")
-        for f in ("css_dir", "wiki_dir", "addon_dir", "api_dir", "catalog"):
+        for f in ("dashboard_dir", "css_dir", "wiki_dir", "addon_dir", "api_dir", "catalog"):
             self.assertTrue(under(getattr(p, f), self.pkg), f)
         for f in WRITE_FIELDS:
             v = getattr(p, f)
@@ -122,6 +124,16 @@ class InstalledLayoutTest(unittest.TestCase):
         self.assertEqual(self.p.db_path, self.data / "db" / "current" / "local.sqlite")
         q = wp.Paths.installed(self.pkg, self.data, data_version="2026.12.1")
         self.assertEqual(q.db_path, self.data / "db" / "2026.12.1" / "local.sqlite")
+
+    def test_db_folder_is_the_manifest_data_version(self):
+        """매니페스트가 있는 읽기 자원(wheel 의 wask/resources)은 db/<풀린 DB sha256 앞 12자>/ 를 읽는다(36c 3.3.7)."""
+        (self.pkg / "data").mkdir(parents=True)
+        (self.pkg / "data" / "manifest.json").write_text('{"db": {"sha256": "' + "ab12" * 16 + '"}}', encoding="utf-8")
+        self.assertEqual(wp.resource_data_version(self.pkg), "ab12ab12ab12")
+        self.assertEqual(wp.Paths.installed(self.pkg, self.data).db_path, self.data / "db" / "ab12ab12ab12" / "local.sqlite")
+        for bad in ('{"db": {"sha256": "../x"}}', '{"db": {}}', "not json", '{"db": {"sha256": "AB12"}}'):
+            (self.pkg / "data" / "manifest.json").write_text(bad, encoding="utf-8")
+            self.assertEqual(wp.resource_data_version(self.pkg), "current", bad)
 
     def test_collection_is_off(self):
         self.assertIsNone(self.p.collect_dir)
@@ -159,6 +171,31 @@ class InstalledLayoutTest(unittest.TestCase):
             self.assertEqual(wp.Paths.installed(self.pkg).cache, self.data / "ask" / "cache.json")
         finally:
             wp.user_data_root = orig
+
+
+class DevCatalogFallbackTest(unittest.TestCase):
+    def test_repo_catalog_is_used_when_nothing_was_built(self):
+        """--repo 에 data/ask/api/catalog.json 이 없으면 저장소에 추적하는 사전(datapack/api/catalog.json)을 읽는다."""
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(wp.Paths.dev(d).catalog, REPO / "datapack" / "api" / "catalog.json")
+            self.assertTrue(wp.Paths.dev(d).catalog.is_file())
+            built = Path(d) / "data" / "ask" / "api" / "catalog.json"
+            built.parent.mkdir(parents=True)
+            built.write_text("{}", encoding="utf-8")
+            self.assertEqual(wp.Paths.dev(d).catalog, built)
+
+
+class PackagedResourceTest(unittest.TestCase):
+    """wheel 안의 읽기 자원 뿌리(wask/resources). 개발 체크아웃에는 없다(pyproject 의 sources 가 빌드 때만 만든다)."""
+
+    def test_dev_checkout_has_no_packaged_resources(self):
+        self.assertEqual(wp.RESOURCES_DIR, HERE / "wask" / "resources")
+        self.assertFalse(wp.RESOURCES_DIR.exists())
+        self.assertIsNone(wp.packaged_resource_dir())
+
+    def test_wowf_db_dir_is_the_repo_folder_in_dev(self):
+        self.assertEqual(wp.wowf_db_dir(), REPO / "tools" / "wowf_db")
+        self.assertTrue((wp.wowf_db_dir() / "quest_alts.py").is_file())
 
 
 class FromOptionsTest(unittest.TestCase):

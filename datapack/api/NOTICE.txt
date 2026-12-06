@@ -1,0 +1,23 @@
+와스크 게임 API 사전 고지 (datapack/api/NOTICE.txt)
+
+catalog.json 과 deny_extra.json 은 Blizzard Entertainment 가 공개한 WoW 애드온 UI 소스의 API 문서
+(GitHub 미러 Gethe/wow-ui-source, 브랜치 forever, 커밋은 manifest.json 의 source.sha)에 있는
+*APIDocumentation.lua 파일을 읽어 와스크가 만든 목록이다(생성기: tools/wowf_ask/wask/api_catalog.py).
+함수·이벤트·표의 이름, 인자와 반환 형식, 플래그만 담고 원본 Lua 파일은 담지 않는다.
+
+- 이 사전의 배포는 사용자(저장소 관리자)의 판단으로 한다.
+- 원천에 대한 별도 라이선스 문구는 확인하지 못했다. 재배포 허락을 받았다거나 라이선스로 허용된다고 확인한 사실은 없다.
+- World of Warcraft 와 그 API 에 관한 권리는 Blizzard Entertainment 에 있다.
+- 권리자의 요청이 있으면 해당 내용을 뺀 새 버전을 낸다(docs/36d 4절).
+
+Wask game API dictionary notice
+
+catalog.json and deny_extra.json are lists that Wask builds by reading the *APIDocumentation.lua files of the
+WoW addon UI source published by Blizzard Entertainment (GitHub mirror Gethe/wow-ui-source, branch forever,
+commit in manifest.json source.sha; generator tools/wowf_ask/wask/api_catalog.py). They hold only the names,
+argument and return types, and flags of functions, events and tables, not the original Lua files.
+
+- These files are distributed at the repository owner's discretion.
+- No separate license text for the source was found. Permission to redistribute has not been confirmed.
+- Rights in World of Warcraft and its API belong to Blizzard Entertainment.
+- On request from the rights holder, a new version without the affected content will be released.

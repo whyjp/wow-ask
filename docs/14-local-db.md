@@ -1848,7 +1848,7 @@ QuestieDB l10n 과 wago 값은 덮어쓰지 않고 `disagree`(충돌)로 셉니�
 - 명령: `python -X utf8 tools/wowf_db/build.py build --npc-names-apply` 는 사이드카만 적용하고 캐시를 읽지 않습니다(배포 후에도 쓰는 경로).
 전체 build 도 같은 적용을 합니다.
 `--npc-names` 는 지금처럼 캐시 학습(개발자 PC)과 적용을 함께 합니다.
-- 진행 보기: `python -X utf8 tools/wowf_ask/npc_names.py`(상태 파일 요약), 대시보드 `GET /api/collect/status` 의 `npc_names`(개발 스위치가 켜진 서비스에서만 있습니다).
+- 진행 보기: `python -X utf8 -m wask.npc_names`(상태 파일 요약), 대시보드 `GET /api/collect/status` 의 `npc_names`(개발 스위치가 켜진 서비스에서만 있습니다).
 
 ### 43.7 시험
 - 개발 애드온 `python -X utf8 dev/WowAskDevTools/tests/run_dev_tests.py`(배포 애드온 시험 하네스 `dev/WowAsk/tests` 로 두 애드온을 같은 mock 세계에 로드합니다). `dev_toc`: TOC 의 의존·SavedVariables·로컬 디버그 표시. `dev_off`: 로드했지만 켜지 않았으면 CP 가 정확히 `cpid`·`slot`·`cv=1` 이고 제목 수집을 끄면 CP 가 없음, `npc` 명령만 개발 애드온이 받음. `npc_names`: 승인 전 CP 에 `nn` 없음, 승인 전 묶음 거부(`off`)와 조회 없음, `start` 없는 `yes` 와 60초 지난 `yes` 무효, 지연 이름(2회째 도착), 자리표시·영어·긴 이름·마크업·없는 id 를 보내지 않음과 시도 횟수, 이름 규칙(마크업·이모지·기호 거부, DB 에 있는 기호 모양 허용, 40자), 틱당 조회 상한(기본 2, `rate 1` 이면 1, 저장값 `npcRate=100` 이면 기본값), 다음 묶음 자동 이어받기와 다시 준 id 재조회(`skip=0`), 수집 루틴 오류가 `why=error` 로 묶음만 끝냄, 제목 수집을 끈 채 NPC 수집만 켠 CP(`nn=1`, `qc=0`)와 이름 전송, 수집 NAMES 뒤에 pump 없음, 새 전역은 스캔 툴팁 둘뿐, 전투·질문 중 정지와 재개, `stop` 중지와 다시 켜서 재개, `/reload` 뒤 켜짐 유지와 자동 CP 의 `nn=1`, 묶음 형식 검증(빈 목록, 0, 소수, 501개, 범위 밖), 툴팁을 만들 수 없을 때 `why=api`, 한국어 클라이언트가 아니면 `why=locale`, 서비스 무응답으로 CP 가 멈춘 세션에서도 `yes` 가 다시 묻기, `probe` 가 보내지 않음, `probe` 의 틱당 상한·전투·질문 중 정지·총 조회 수, 수집 중 `probe` 거부, `probe` 중 CP 없음.
@@ -1876,9 +1876,9 @@ QuestieDB l10n 과 wago 값은 덮어쓰지 않고 `disagree`(충돌)로 셉니�
 2. 시작: `/wask npc start` 로 안내 문구를 보고 60초 안에 `/wask npc yes` 를 입력합니다.
 채팅창에 `서비스에 대상 id 를 묻습니다` 가 나오고 서비스 로그에 `[NPC 이름] 대상 N개`, `묶음 전송: id 500개` 가 나오는지 봅니다.
 3. 진행률: `/wask npc` 로 `이번 묶음 x/500, 이름 a, 못 읽음 b, 남은 약 c개` 를 봅니다.
-서비스 쪽은 `python -X utf8 tools/wowf_ask/npc_names.py` 로 `names_added`, `ids_left`, `ids_failed` 를 봅니다.
+서비스 쪽은 `python -X utf8 -m wask.npc_names` 로 `names_added`, `ids_left`, `ids_failed` 를 봅니다.
 첫 묶음이 끝났는데 이름이 0 이면 `/wask npc stop` 으로 멈추고 알려 주세요.
-그 묶음의 id 는 실패로 기록되어 다시 요청되지 않으므로, 원인을 고친 뒤 서비스를 끄고 `python -X utf8 tools/wowf_ask/npc_names.py --reset-failed` 로 비웁니다.
+그 묶음의 id 는 실패로 기록되어 다시 요청되지 않으므로, 원인을 고친 뒤 서비스를 끄고 `python -X utf8 -m wask.npc_names --reset-failed` 로 비웁니다.
 4. 끊김: 첫 묶음 동안 화면 끊김, 프레임 저하, 연결 끊김이 있는지 봅니다.
 문제가 있으면 `/wask npc stop` 뒤 `/wask npc rate 1` 로 낮춥니다.
 5. 일시 중지: 전투에 들어가면 진행이 멈추고(`/wask npc` 에 `일시 중지: combat`) 전투가 끝나면 이어지는지, 질문을 하나 하면 그동안 멈추는지 봅니다.
@@ -1904,7 +1904,7 @@ QuestieDB l10n 과 wago 값은 덮어쓰지 않고 `disagree`(충돌)로 셉니�
 - 와스크 창을 닫아도 수집은 멈추지 않습니다. 멈추려면 `/wask npc stop` 을 씁니다.
 - 승인은 개발 애드온의 계정 단위 SavedVariables(`WowAskDevToolsDB.npcNames`)에 저장되고 만료가 없습니다. 한 번 `yes` 하면 `stop` 하기 전까지 같은 계정의 모든 캐릭터에서 켜져 있고, `/reload`·재접속 뒤 자동 수집 확인(약 14초 뒤)에서 수집을 이어 갑니다. `start` 안내 문구에 이 내용이 있습니다.
 - 이름이 40자를 넘는 NPC 는 보내지 않아 실패로 남습니다. DB 의 한국어 NPC 이름 최대 길이는 39자입니다 `[관찰]`.
-- 한 번 실패로 기록된 id 는 다시 요청하지 않습니다. 다시 받으려면 서비스를 끄고 `npc_names.py --reset-failed` 를 실행합니다.
+- 한 번 실패로 기록된 id 는 다시 요청하지 않습니다. 다시 받으려면 서비스를 끄고 `python -X utf8 -m wask.npc_names --reset-failed` 를 실행합니다.
 - 서비스가 묶음 끝(QS done)을 받지 못하면 그 묶음의 남은 id 는 다음 CP 에서 다시 줍니다.
 - 서비스가 사이드카를 쓰는 동안 `build --npc-names`(캐시 학습)를 동시에 돌리면 한쪽 쓰기가 사라질 수 있습니다. 수집 중에는 캐시 학습을 돌리지 않습니다.
 

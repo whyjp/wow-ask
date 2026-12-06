@@ -22,7 +22,7 @@
 | `docs/` | 설계, 계약, 조사 문서. 시작은 [`docs/index.md`](docs/index.md) |
 
 응답 전달용 슬롯 애드온 256개(`dev/WowAskSlots/`)는 실행 중 내용이 바뀌므로 저장소에 넣지 않는다.  
-`python -X utf8 tools\wowf_ask\slots.py init`으로 만든다.
+`python -X utf8 -m wask.slots init`으로 만든다.
 
 통신 방식은 다음과 같다.
 - 질문은 `C_Log`로 `Logs\General.log`에 쓴다.
@@ -31,7 +31,7 @@
 
 근거와 측정은 [`docs/08`](docs/08-beyond-wow-ai-architecture.md), 요약은 [`docs/html/wow-ipc-research.html`](docs/html/wow-ipc-research.html)에 있다.
 
-서비스 옵션과 가짜 응답으로 확인하는 방법(`service.py --no-claude --fake-delay 3`)은 [`tools/wowf_ask/README.md`](tools/wowf_ask/README.md), 애드온 동작은 [`dev/WowAsk/README.md`](dev/WowAsk/README.md)에 있다.
+서비스 옵션과 가짜 응답으로 확인하는 방법(`wask serve --no-claude --fake-delay 3`)은 [`tools/wowf_ask/README.md`](tools/wowf_ask/README.md), 애드온 동작은 [`dev/WowAsk/README.md`](dev/WowAsk/README.md)에 있다.
 
 ## 테스트
 

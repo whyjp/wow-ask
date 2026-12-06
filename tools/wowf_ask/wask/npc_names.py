@@ -361,7 +361,7 @@ def reset_failed(status_path: Path) -> int:
 
 
 def main(argv=None) -> int:
-    """상태 보기: python -X utf8 tools/wowf_ask/npc_names.py [--repo PATH] [--reset-failed]
+    """상태 보기: python -X utf8 -m wask.npc_names [--repo PATH] [--reset-failed]   (tools/wowf_ask 폴더에서)
     --reset-failed: 실패한 id 를 다시 요청하게 비운다(서비스를 끈 뒤에 실행)."""
     import argparse
     ap = argparse.ArgumentParser()

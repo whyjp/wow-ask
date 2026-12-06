@@ -8,6 +8,7 @@
 - 두 인스턴스 모두 0 으로 끝나고, 각자 허용한 폴더 밖에 쓰기 계열 호출이 0건(감사 훅, 상대 폴더 포함)
 - 대시보드 포트가 서로 다르고 8777 이 아니다
 - 게임 폴더(로그)는 바뀌지 않는다
+- 서비스 진입은 `python -m wask.service`(코드 폴더 tools/wowf_ask, test_installed_layout.run_service)
 - 정식 짝 서비스는 정식 애드온의 질의(WFA)만 처리하고 dev 애드온의 질의(WFD)는 처리하지 않는다
 dev 짝 서비스가 WFD 만 읽는 것(반대 방향)은 서비스 단계(36c 14.5)의 변경이라 그때까지 건너뛴다.
 """
@@ -81,7 +82,7 @@ class ServicePairTest(unittest.TestCase):
         def run(name):
             i = cls.inst[name]
             results[name] = til.run_service(
-                i["root"], WOWF / "service.py",
+                i["root"], WOWF,
                 ["--fake", "--fake-delay", "0", "--from-start", "--game-root", str(cls.game), "--repo", str(i["repo"]),
                  "--dashboard-port", "0", "--no-wowdb", "--no-local", "--no-collect", "--max-seconds", "8"],
                 allowed=[i["repo"]])

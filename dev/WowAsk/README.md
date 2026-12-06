@@ -14,7 +14,7 @@
 
 ## 슬롯 폴더 표시
 
-애드온 목록에서 슬롯 256개는 와스크와 별개의 최상위 항목으로 보인다. 클라이언트는 `AddOns/<폴더>/<폴더>.toc` 를 최상위 한 단계만 찾으므로 슬롯 폴더를 `WowAsk` 안으로 넣으면 발견되지 않아 답 전달이 끊긴다(그래서 중첩하지 않는다). 대신 슬롯 TOC 에 읽기 좋은 표시를 넣었다: `## Title: Wask Slot NNN`/`Title-koKR: 와스크 슬롯 NNN`, `Notes`(와스크가 답을 전달하는 데이터 슬롯, 끄지 말 것), `IconTexture`(와스크 로고), 그리고 목록 그룹화용 `## Group: 와스크`/`## Category: 와스크`. Group/Category 는 이 클라이언트가 지원하는지 `[미검증]`이며 시험용이다(지원하지 않으면 무시된다). `## Dependencies: WowAsk` 는 목록에서 슬롯을 와스크 아래로 묶는 효과가 있을 수 있으나, LoadOnDemand 로드 조건이 바뀔 위험이 있어 적용하지 않았다. TOC 변경은 `python -X utf8 tools/wowf_ask/slots.py init` 을 다시 실행해야 반영되고(TOC 는 내용이 다를 때만 다시 쓰고 기존 `Data.lua` 는 건드리지 않는다), 클라이언트 재시작이 필요하다.
+애드온 목록에서 슬롯 256개는 와스크와 별개의 최상위 항목으로 보인다. 클라이언트는 `AddOns/<폴더>/<폴더>.toc` 를 최상위 한 단계만 찾으므로 슬롯 폴더를 `WowAsk` 안으로 넣으면 발견되지 않아 답 전달이 끊긴다(그래서 중첩하지 않는다). 대신 슬롯 TOC 에 읽기 좋은 표시를 넣었다: `## Title: Wask Slot NNN`/`Title-koKR: 와스크 슬롯 NNN`, `Notes`(와스크가 답을 전달하는 데이터 슬롯, 끄지 말 것), `IconTexture`(와스크 로고), 그리고 목록 그룹화용 `## Group: 와스크`/`## Category: 와스크`. Group/Category 는 이 클라이언트가 지원하는지 `[미검증]`이며 시험용이다(지원하지 않으면 무시된다). `## Dependencies: WowAsk` 는 목록에서 슬롯을 와스크 아래로 묶는 효과가 있을 수 있으나, LoadOnDemand 로드 조건이 바뀔 위험이 있어 적용하지 않았다. TOC 변경은 `python -X utf8 -m wask.slots init` 을 다시 실행해야 반영되고(TOC 는 내용이 다를 때만 다시 쓰고 기존 `Data.lua` 는 건드리지 않는다), 클라이언트 재시작이 필요하다.
 
 ## 폴더 구조
 
@@ -142,7 +142,7 @@ TOC 로드 순서는 `Core, Theme, Meta, Query, Chat, Refs, State, RpcDeny, Rpc,
 
 | 설치 탭의 준비 중 항목 | `docs/33` 항목 | 지금 대신 되는 방법 |
 |---|---|---|
-| `uv tool install` 로 서비스 설치 | R2 패키징(`pyproject.toml` 의 `packages = []` 정리) | 저장소 폴더에서 `python -X utf8 tools\wowf_ask\service.py` |
+| `uv tool install` 로 서비스 설치 | R2 패키징(`pyproject.toml` 의 `packages = []` 정리) | `tools\wowf_ask` 폴더에서 `python -X utf8 -m wask serve` |
 | `wask` 명령으로 실행 | R4 설치 명령(`wask install`), R6 FE 창(`wask app`). 명령 이름은 가칭 | 위와 같음 |
 | 바탕화면 바로가기(권장) | R4(바로가기 만들기까지 `wask install` 이 맡을 예정) | 서비스 실행 명령의 바로가기를 직접 만든다 |
 | 데이터 팩 내려받기 | R3 | `python -X utf8 tools\wowf_db\build.py build`(gh 필요) |
@@ -292,7 +292,7 @@ Q 메타(위 목록)에는 캐릭터명, 서버명, 길드, 파티원 이름, �
   - 블리자드 `UIPanelScrollFrameTemplate`(갓존슨이 사용)은 스크롤 프레임 자체를 템플릿으로 바꿔야 해서, 수동 스크롤과 층 규칙을 유지하려고 직접 만들었다.
 
 ## 로컬 DB 값 표시 (계약 19.4)
-- 애드온은 데이터 패키지를 읽지 않는다. 로컬 DB 값은 서비스가 슬롯에 쓰기 직전 refs 의 빈칸에 채운다(`tools/wowf_ask/service.py` `_addon_fields`). HELLO `caps` 에 `db` 항목은 없다.
+- 애드온은 데이터 패키지를 읽지 않는다. 로컬 DB 값은 서비스가 슬롯에 쓰기 직전 refs 의 빈칸에 채운다(`tools/wowf_ask/wask/service.py` `_addon_fields`). HELLO `caps` 에 `db` 항목은 없다.
 - **이름 순서**: 한국어 로케일은 `refs.ko` → 이름 사전 → 클라이언트 API(스캔 툴팁, GetItemNameByID 등) → `refs.lk`(서비스가 채운 로컬 한국어, 같은 id 를 세션 동안 기억) → `refs.n`(영어) 순이다. 영어 로케일은 `lk`를 쓰지 않는다. `lk`는 NAMES로 보내지 않는다.
 - **NPC 좌표**: 서비스가 refs 에 `x/y`가 없을 때 로컬 대표 좌표 묶음(`map, x, y`)을 채운다. 애드온은 refs 값만 쓴다(`A.RefCoords`).
 - **퀘스트 시작 NPC**: 퀘스트 ref 의 `st = { id, n?, lk?, ds?, map?, x?, y?, dx? }`(목표 좌표가 없을 때만 온다). 툴팁 `시작:` 줄과 클릭 지도 이동에 쓴다.

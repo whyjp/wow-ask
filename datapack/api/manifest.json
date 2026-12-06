@@ -1,0 +1,27 @@
+{
+ "format": "wowf-apipack/1",
+ "generator": "tools/wowf_db/packer.py",
+ "source": {
+  "repo": "Gethe/wow-ui-source",
+  "ref": "forever",
+  "sha": "d9c22e32cb240afb82bb2ecefbb78ef935333f59",
+  "version": 1
+ },
+ "counts": {
+  "functions": 5147,
+  "events": 1816,
+  "tables": 1759
+ },
+ "files": [
+  {
+   "file": "catalog.json",
+   "sha256": "a2b6a0636a5942f58b9369976e5064e365f07a83134a76819bfeb0ca0a0a8256",
+   "bytes": 2872191
+  },
+  {
+   "file": "deny_extra.json",
+   "sha256": "39eb9d3a4cf332f72e56a71e023980bc8ae8d61d54cfdc2cf6b0d2385f509645",
+   "bytes": 4554
+  }
+ ]
+}

@@ -685,13 +685,15 @@ class RealSiteCase(unittest.TestCase):
         self.assertIn('requires-python = ">=3.10"', pyproject)
         self.assertIn("3.10", by["python"]["ko"]["title"])
         self.assertIn("3.10", by["python"]["en"]["title"])
-        # 지금 되는 명령은 README 와 같고, 아직 없는 명령(uv tool, wask)은 명령 칸에 쓰지 않는다
+        # 지금 되는 명령은 README 와 같고, 아직 없는 명령(uv tool, 설치 환경의 `wask` 명령)은 명령 칸에 쓰지 않는다.
+        # 저장소 체크아웃의 `wask` 는 tools\wowf_ask 폴더에서 모듈로 실행한다(`python -X utf8 -m wask …`)
         readme = (pp.REPO_ROOT / "README.md").read_text(encoding="utf-8")
-        for k in ("slots", "db"):
+        for k in ("slots", "db", "run"):
             self.assertIn(cmd[k], readme, k)
         self.assertIn("tools\\wowf_ask\\install.ps1", cmd["link"])
-        self.assertTrue(cmd["run"].startswith("python -X utf8 tools\\wowf_ask\\service.py --game-root"))
-        self.assertFalse([c for c in cmd.values() if c and ("uv tool" in c or re.search(r"\bwask\b", c))])
+        self.assertTrue(cmd["run"].startswith("pushd tools\\wowf_ask; python -X utf8 -m wask serve --game-root"))
+        self.assertTrue(cmd["slots"].startswith("pushd tools\\wowf_ask; python -X utf8 -m wask.slots init"))
+        self.assertFalse([c for c in cmd.values() if c and ("uv tool" in c or re.search(r"(^|;\s*)wask\b", c))])
         # 설치 탭에 있던 문구 검사: uv 는 선택, 바로가기는 준비 중이고 바탕화면과 wask install 을 말하며, 저장소 받기는 git 설치처를 안내한다
         self.assertIn("선택", by["uv"]["ko"]["title"])
         self.assertIn("optional", by["uv"]["en"]["title"])

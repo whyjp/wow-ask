@@ -17,7 +17,7 @@ Wow Ask(와스크, 저장소 `wow-ask`)의 코드는 GPL-3.0으로 배포한다(
 | [forever-db](https://github.com/foreverfraddons/forever-db) (ForeverDB) | 드롭 확률, 처치당 골드, 판매처·관측 가격, 이동망, 포에버 전용 행(병합 DB 릴리스) | 원천별 라이선스 사본(`licenses/ForeverDB-*.txt`), 그리고 압축 데이터 팩(`datapack/local.sqlite.xz`)에 가공한 값이 들어간다 | GPL-3.0(forever-db 표기, 병합 데이터 전체. QuestieDB 유래분 단서는 QuestieDB 행, Drop Tables 는 CC BY-SA 4.0 유지. 원천: QuestieDB, VMaNGOS GPL-2.0+, cMaNGOS GPL-3.0, AllTheThings MIT, pfQuest MIT, LegacyForever·Shortest Path Forever GPL-3.0+, Drop Tables CC BY-SA 4.0) |
 | [Leatrix Maps](https://www.curseforge.com/wow/addons/leatrix-maps) (작성자 Leatrix) | 지역 레벨과 지도 지점(던전/레이드 입구, 영혼의 치유사, 포털, 이동 수단) 최소 추출 | **추출 값을 포함해 배포함**(`tools/wowf_db/vendor/leatrix/`, 압축 데이터 팩에도 포함). 코드, 번역, 그림은 없음 | **All Rights Reserved**(CurseForge 표기). **저작자 허락 미확인** |
 | [wago.tools](https://wago.tools) DB2 내보내기 | 로컬 DB 생성 원천 | 고지문(`licenses/Blizzard-WagoDB2.txt`), 그리고 압축 데이터 팩(`datapack/local.sqlite.xz`)에 가공한 값이 들어간다. 재배포 허락은 확인하지 못했다 `[미검증]` | 오픈소스 라이선스 없음(Blizzard 게임 데이터) |
-| Blizzard UI 소스 미러([Gethe/wow-ui-source](https://github.com/Gethe/wow-ui-source) `forever` 브랜치), [Warcraft Wiki](https://warcraft.wiki.gg) | API 문서 참고, 실행 시 API 목록 내려받기 | 파생 상수 1개(`dev/WowAsk/Query/RpcDeny.lua`, API 이름 목록). 테스트 표본은 손으로 쓴 모양 흉내 | Blizzard 권리. 위키 라이선스는 각 페이지 표기 참고 |
+| Blizzard UI 소스 미러([Gethe/wow-ui-source](https://github.com/Gethe/wow-ui-source) `forever` 브랜치), [Warcraft Wiki](https://warcraft.wiki.gg) | API 문서 참고, 게임 API 사전 배포(`datapack/api/`) | 게임 API 사전(`datapack/api/catalog.json`, 함수·이벤트·표의 이름과 인자·반환 형식), 파생 상수 1개(`dev/WowAsk/Query/RpcDeny.lua`, API 이름 목록). 테스트 표본은 손으로 쓴 모양 흉내 | Blizzard 권리. 위키 라이선스는 각 페이지 표기 참고 |
 | [azeroth.wiki](https://azeroth.wiki)(구 wowdb.wiki) | 질문 단위 실시간 조회 | 없음(대량 수집 안 함) | 데이터 라이선스 없음 |
 | [wowf.io](https://wowf.io/ko) (비공식 팬 사이트) | 질문 단위 소량 조회(`wowf_io_lookup`, 허용 경로만), 위키 포에버 차이 항목의 출처 | 없음(사실 몇 줄과 URL 을 출처로 인용. 대량 수집·복제 안 함) | 라이선스 고지 없음. 이용약관은 출처를 밝힌 인용 허용, 통째 복제·자동 대량 수집 금지 |
 | 비공식센터(begchi.com) 탈것 가격 글(2026-11-15) | 위키 `forever-mount-costs` 의 훈련비·할인 사실 출처(사용자 제공) | 없음(수치 사실만 인용, 문장·구성은 옮기지 않음) | CC BY-NC-ND(저작자 표시, 비영리, 변경 금지). 출처를 밝히고 사실만 쓴다 |
@@ -185,7 +185,8 @@ SOFTWARE.
 
 ## Blizzard UI 문서와 API
 
-- `tools/wowf_ask/wask/api_catalog.py`는 실행할 때 `gh api`로 Gethe/wow-ui-source `forever` 브랜치의 `Blizzard_APIDocumentationGenerated` 문서를 내려받아 로컬에서 허용 API 목록을 만든다. 받은 파일은 저장소에 넣지 않는다.
+- 게임 API 사전(`datapack/api/catalog.json`과 `deny_extra.json`)은 `tools/wowf_ask/wask/api_catalog.py`가 Gethe/wow-ui-source `forever` 브랜치(커밋은 `datapack/api/manifest.json`의 `source.sha`)의 `Blizzard_APIDocumentationGenerated` 문서에서 만든 목록이고, 저장소와 wheel(`wask/resources/data/api/`)에 포함한다. 원본 Lua 문서는 넣지 않는다. 배포는 저장소 관리자의 판단이고, 원천의 별도 라이선스 문구는 확인하지 못했으며 재배포 허락을 확인한 사실은 없다. 권리자가 요청하면 해당 내용을 뺀 새 버전을 낸다. 고지 원문은 `datapack/api/NOTICE.txt`.
+- 사전을 새로 만드는 것은 선택이다: `api_catalog.py build`가 `gh api`로 문서를 내려받아 `data/ask/api/`에 만들고, `python -X utf8 tools/wowf_db/build.py pack-api`가 `datapack/api/`로 옮긴다.
 - `tools/wowf_ask/testdata/api_sample*.lua`는 그 문서의 모양을 손으로 흉내 낸 테스트 표본이다(파일 첫 줄에 명시).
 - `dev/WowAsk/Query/RpcDeny.lua`는 그 목록에서 `tools/wowf_ask/gen_rpc_deny.py`가 뽑은 거부 API 이름 상수다. 함수 이름만 담고 문서 본문은 담지 않는다.
 - 문서의 API 설명은 공개 문서(Warcraft Wiki, UI 소스 미러)를 읽고 요약한 것이다.
