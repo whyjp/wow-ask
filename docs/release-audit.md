@@ -76,7 +76,7 @@
 - **wow-ai**: `tools/`, `dev/`, `wiki/`에서 wow-ai 식별자(`WoWAI`, `WoWAI_S`, `Fletcher`, `0xC7`)를 찾지 못했다. `POLL_SCHEDULE`은 우리 `BASE_POLL_SCHEDULE`, `RPC_POLL_SCHEDULE`(`service.py`, `rpc_bridge.py`)에 이름만 부분 일치하고 값이 다르다. `docs/07` 2절은 프로토콜 분석, `docs/08` 9절은 우리 측정 결과다. 관계는 "영감과 설계 참고"이고 코드는 복사하지 않았다. 저장소의 마지막 push는 2026-11-04이며 보관(archived) 상태는 아니다(GitHub API, 2026-12-03).
 - **wow-forever-codex**: GitHub API 기준 라이선스 파일이 없다. 문서만 읽었고 코드나 자료는 없다.
 - **갓존슨**: `docs/03`은 설치된 애드온의 구조, TOC 메타데이터, 라이선스 표기를 요약한다. 긴 코드 블록(15줄 이상)이나 데이터 사본은 없다. 문서 이미지 16개 중 갓존슨 UI 캡처라고 설명된 것은 없다(캡션 기준). 인게임 캡처에 갓존슨 UI 요소가 함께 찍혔는지는 4절 확인 항목에 포함했다.
-- **QuestieDB / wago DB2**: 생성 데이터(`Data_*.lua`, `data/db/`)는 제외 대상이다. `dev/WowfAskData/`(데이터 생성기 출력과 고지 원천 폴더, 게임 AddOns 에는 연결하지 않음)에서는 TOC, 로더 `Data.lua`(678B, 데이터 없음), `Licenses/` 7개만 커밋 대상이다. 테스트 표본은 원본 형식을 흉내 낸 몇 줄이다.
+- **QuestieDB / wago DB2**: 생성 데이터(`data/db/`)는 제외 대상이다. 데이터 고지와 라이선스 사본은 저장소 루트 `licenses/`에 커밋한다. 테스트 표본은 원본 형식을 흉내 낸 몇 줄이다.
 - **Blizzard API 문서**: `tools/wowf_ask/testdata/api_sample*.lua` 3개(합계 294줄)는 첫 줄에 "손으로 흉내냄"이라고 적힌 표본이다. 실행 시 내려받는 원본은 `data/ask/api/`(제외 대상)에 저장된다. 커밋 대상 중 파생물은 `dev/WowfAsk/Query/RpcDeny.lua`(거부 API 이름 상수)뿐이며 NOTICE에 적었다.
 - **평가 세트**: `tools/wowf_ask/eval_grounding/questions.json`(74문항, 60KB)은 로컬 DB에서 뽑은 이름, ID, 좌표 일부를 정답 조건으로 담는다. 소량 파생이라 NOTICE에 예외로 적었다.
 - **Warcraft Wiki**: 문서와 위키 페이지가 사실 출처로 인용한다. 페이지 문장 복사 여부와 사이트 라이선스 조건은 확인하지 않았다 `[미검증]`.
@@ -121,18 +121,17 @@
     - **사용자 결정 2026-12-05: 표기 후 포함, 허락 미확보.** 저작자 표기와 함께 공개 데이터 팩(`docs/33` R3의 `local.sqlite`)에도 그대로 넣는다. 허락을 포함 조건으로 두지 않았고, 사용 사실을 알리며 허락과 이의 여부를 묻는 협조 메일을 보낸다(초안은 저장소 밖, 발송은 사용자). 이 결정은 허락을 대신하지 않는다. 그래서 이 항목은 해결된 것이 아니다.
     - 남은 위험: (a) 권리자 이의. All Rights Reserved 자료를 허락 없이 공개 배포하므로 이의가 오면 즉시 빼야 한다. (b) 노출 제한. 저장소와 데이터 팩은 공개라 누구나 받을 수 있고, 표기만으로 사용 범위를 줄이지 못한다. (c) PyPI 영구 게시. 데이터 팩이나 wheel 에 들어간 파일은 PyPI 에서 삭제하거나 숨길(yank) 수 있어도 이미 받은 사본과 미러는 회수할 수 없다 `[추정]`. 같은 파일 이름·버전은 다시 올릴 수 없다 `[미검증: PyPI 문서에서 이 문장을 직접 확인하지 못함]`.
     - 지우는 조건은 저작자나 권리자의 요청이다(2026-12-05 결정. 제거 절차는 그 폴더의 `README.md`, 문안 `docs/results/leatrix-permission-request.md` 는 "설치본을 읽는 방식으로 바꾼다"는 대안을 담고 있고, 그 대안은 2026-12-05 결정과 맞지 않는다).
-    - 아직 남은 불일치: 애드온 데이터 패키지 생성기(`tools/wowf_db/export_lua.py` 의 `EXCLUDED_SPECS`, `openmap@%` 필터)는 Leatrix 지점을 배포 후보에서 뺀다. 결정이 데이터 팩(`local.sqlite`)만인지 애드온 데이터 패키지까지인지는 사용자가 정한다.
     확인 명령(검증):
     - `git ls-files tools/wowf_db/vendor/leatrix` (추출 파일과 README/NOTICE가 같이 있는지, 뺄 때는 비어야 한다)
-    - `git ls-files dev/WowfAskData/Licenses/Leatrix-NOTICE.txt` (데이터 고지 사본. 뺄 때는 이 파일도 지워 비어야 한다. 생성기는 오래된 고지 파일을 지우지 않는다)
+    - `git ls-files licenses/Leatrix-NOTICE.txt` (데이터 고지 사본. 뺄 때는 이 파일도 지워 비어야 한다. 생성기는 오래된 고지 파일을 지우지 않는다)
     - `python -X utf8 -m unittest tools/wowf_db/test_leatrix.py` (`test_leatrix_attribution`: `_attribution` 필수 필드, README, NOTICE 항목 확인. 폴더를 지우면 이 시험은 건너뛴다)
     - `git grep -n "Leatrix" -- . ':!tools/wowf_db/vendor' ':!docs'`로 코드와 고지 외에 Leatrix 값이 퍼지지 않았는지 본다.
 12. **공개 전환 전 확인: 델타(Wowhead 유래) 사용.** 로컬 DB 는 QuestieDB `src/corrections/Forever/`의 델타(Base/Traces/Fixes)를 받아 `quests`/`npcs`/`items`/`objects`에 반영한다(`origin` 열, docs/14 16절). 델타 항목에는 Wowhead Forever 주석이 붙어 있고 재배포 권리는 정리되지 않았다(`NOTICE.md` QuestieDB 항목). **저장소에는 델타 데이터가 없다**(코드 `tools/wowf_db/delta.py`, 합성 Lua 시험, 고지만). 공개 전환 전에 확인할 것: (a) `git grep -n "wowhead.com/forever/" -- tools dev`가 비어 있다(원본 주석이 코드, 시험, 애드온에 복사되지 않았다. 조사 문서 `docs/results/`에는 URL 형식 설명이 있다), (b) 도구가 델타 유래 항목에 `status: community`를 붙이는지(`python -X utf8 -m unittest tools/wowf_ask/test_zone_quests.py`), (c) 공개 후 배포 시 Wowhead 유래 데이터의 허용 여부를 사용자가 판단했는지. 문제가 되면 `tools/wowf_db/delta.py`의 계층 목록(`LAYERS`)을 비워 델타 없이 빌드할 수 있다(기본 DB 만 남는다).
 
-13. **데이터 팩의 수집·학습값(사용자 결정 2026-12-05).** 클라이언트 캐시(`creaturecache.wdb`)에서 학습한 값과 게임 안에서 수집한 값(NPC 한국어 이름, 퀘스트 제목)은 로컬 UI 에서 확인한 값의 수기 기록으로 보고 데이터 팩에 포함한다. 데이터 팩을 만들 때 거르는 단계를 두지 않는다(`docs/14` 41.5, `docs/25` 6절, `docs/33` R3). 이 값들은 Blizzard 게임 클라이언트 데이터에서 온다. 와스크는 패키징된 DB 에 대한 데이터 권리를 주장하지 않는다. 포함 여부의 권리 판단은 사용자가 내렸고 근거 문서는 없다 `[미검증]`. 이 결정은 11항(Leatrix 허락), 12항(델타), QuestieDB 혼재, wago 권리 점검을 대신하지 않는다.
+13. **데이터 팩의 수집·학습값(사용자 결정 2026-12-05).** 클라이언트 캐시(`creaturecache.wdb`)에서 학습한 값과 게임 안에서 수집한 값(NPC 한국어 이름, 퀘스트 제목)은 로컬 UI 에서 확인한 값의 수기 기록으로 보고 데이터 팩에 포함한다. 데이터 팩을 만들 때 거르는 단계를 두지 않는다(`docs/14` 41.5, `docs/33` R3). 이 값들은 Blizzard 게임 클라이언트 데이터에서 온다. 와스크는 패키징된 DB 에 대한 데이터 권리를 주장하지 않는다. 포함 여부의 권리 판단은 사용자가 내렸고 근거 문서는 없다 `[미검증]`. 이 결정은 11항(Leatrix 허락), 12항(델타), QuestieDB 혼재, wago 권리 점검을 대신하지 않는다.
 
 14. **QuestieDB 혼재와 GPL-3.0 범위(2026-12-05 점검, 해결 아님).** 와스크 코드는 GPL-3.0이고 forever-db 병합 데이터도 GPL-3.0이라 데이터 팩을 GPL-3.0 조건(고지, 사본, 생성기 소스)으로 낸다. 그러나 QuestieDB `LICENSE.md` 는 과거 기여분을 "의심스러우면(when in doubt) all rights reserved"로 보라고 적으므로, GPL-3.0 조건을 지킨다고 그 부분의 권리가 정리되지는 않는다. forever-db 안의 Drop Tables 자료는 CC BY-SA 4.0이고, Creative Commons 는 BY-SA 4.0 에서 GPLv3 로 한 방향 호환을 인정한다(https://creativecommons.org/share-your-work/licensing-considerations/compatible-licenses/ , 2026-12-05 확인). 데이터 팩 전체를 어느 라이선스로 표기할지(예: "각 원천 라이선스를 따름"과 GPL-3.0 의 관계)는 사용자가 정한다.
-15. **데이터 팩 고지 동봉(2026-12-05).** `dev/WowfAskData/Licenses/THIRD_PARTY.txt`(생성기 `tools/wowf_db/build.py` `license_files`)가 QuestieDB, wago, wowsims 외에 forever-db, OpenMap, What's Training, Leatrix, 게임 클라이언트에서 확인한 한국어 이름, 교차 검증 기록을 적고, 고지 사본(`ForeverDB-LICENSE-*.txt`, `OpenMap-MIT.txt`, `WhatsTraining-MIT.txt`, `Leatrix-NOTICE.txt`)을 같은 폴더에 둔다. R3 데이터 팩(`local.sqlite` xz) 생성기는 아직 없다. 만들 때 이 `Licenses/` 폴더를 함께 넣어야 한다. `Blizzard-WagoDB2.txt`, 랜딩 `license.41`, wago 요청 User-Agent 의 "개인 사용 목적" 문구는 공개 데이터 팩과 맞지 않으므로 공개 전에 사용자가 문구를 정한다.
+15. **데이터 팩 고지 동봉(2026-12-05).** `licenses/THIRD_PARTY.txt`(생성기 `tools/wowf_db/build.py` `license_files`)가 QuestieDB, wago, wowsims 외에 forever-db, OpenMap, What's Training, Leatrix, 게임 클라이언트에서 확인한 한국어 이름, 교차 검증 기록을 적고, 고지 사본(`ForeverDB-LICENSE-*.txt`, `OpenMap-MIT.txt`, `WhatsTraining-MIT.txt`, `Leatrix-NOTICE.txt`)을 같은 폴더에 둔다. R3 데이터 팩(`local.sqlite` xz) 생성기는 아직 없다. 만들 때 이 `licenses/` 폴더를 함께 넣어야 한다. `Blizzard-WagoDB2.txt`, 랜딩 `license.41`, wago 요청 User-Agent 의 "개인 사용 목적" 문구는 공개 데이터 팩과 맞지 않으므로 공개 전에 사용자가 문구를 정한다.
 16. **갓존슨 비교 값과 랜딩 문구의 모순(2026-12-05, 사용자 결정 대기).** 빌드한 PC 에 갓존슨 통합 애드온이 있으면 로컬 DB `value_conflicts` 표에 그 `ItemCatalogData`(wago DB2 변환본) 값 중 우리 값과 다른 것이 비교 값으로 남고(`tools/wowf_db/validate.py` `chk_gj_item_catalog`), 이 표는 데이터 팩(`local.sqlite`)에 들어간다. 랜딩 `license.31`("데이터로 포함하지 않음")과 `license.33`("견주는 데만 씁니다")은 이와 맞지 않는다. 데이터 팩에 이 값을 남길지(남기면 랜딩 문구를 고친다), R3 에서 뺄지는 사용자가 정한다.
 
 ## 5. `CLAUDE.md`를 공개할 때의 문제와 일반화 안 (제안, 수정하지 않음)
@@ -165,7 +164,7 @@
 - 게임/CurseForge 폴더는 읽기 전용. 쓰기는 `install.ps1`의 junction뿐. WoW 실행 중 WTF 수정 금지.
 - 다른 애드온 파일을 저장소에 복사하지 않는다.
 - 개인정보 커밋 금지: 계정 번호(WTF 하위 폴더명), 캐릭터명, 서버명, 길드명, GUID, 채팅, SavedVariables 값, 사용자 홈 경로.
-- 생성 데이터 커밋 금지: `data/`, `dev/WowfAskData/Data_*.lua`, `dev/WowfAskSlots/`, `docs/generated/`.
+- 생성 데이터 커밋 금지: `data/`, `dev/WowfAskSlots/`, `docs/generated/`.
 - 문서의 사실은 `[관찰]` / `[미검증]`으로 구분한다.
 - 커밋은 사용자가 요청할 때만.
 - 파이썬은 `python -X utf8`로 실행한다(콘솔 코드 페이지 때문에 한글이 깨짐).
@@ -191,9 +190,9 @@ python -X utf8 dev/WowfAsk/tests/run_tests.py
 | 임시 파일 | 점검 초기에 루트의 `tmp_t.txt`가 후보에 있었으나 점검 중 사라졌다. `tmp_*` 규칙 추가 |
 | PoC 잔재 | `dev/WowfProbe`, `tools/wowf_poc`, `data/poc/`는 작업 트리에 없음. 문서의 언급(`docs/09`, `docs/10` 92행, `docs/index.md` 15행, `docs/results/poc-*`, `dev/WowfAsk/tests/mock_wow.py` 1행)은 "저장소 밖 보관"을 밝힌 이력 서술이라 그대로 둔다 |
 | 죽은 코드 | 명확한 미사용 모듈은 찾지 못함. `tools/wowf_ask/eval_*.py`, `eval_grounding/`, `dashboard/dev_mock.py`는 평가·개발 도구로 문서에서 쓰임 |
-| 중복 문서 | README와 `docs/html/project-overview.html`이 구조 설명을 일부 겹쳐 담는다(README는 요약, 개요 HTML이 정본). 제3자 고지 내용은 NOTICE, `docs/14`, `dev/WowfAskData/Licenses/THIRD_PARTY.txt`에 나뉘어 있고 NOTICE가 나머지를 가리킨다. 지울 중복은 없음 |
+| 중복 문서 | README와 `docs/html/project-overview.html`이 구조 설명을 일부 겹쳐 담는다(README는 요약, 개요 HTML이 정본). 제3자 고지 내용은 NOTICE, `docs/14`, `licenses/THIRD_PARTY.txt`에 나뉘어 있고 NOTICE가 나머지를 가리킨다. 지울 중복은 없음 |
 | 옛 안내 | `tools/wowf_ask/README.md` 259행이 "커밋 전에 `slots.py reset`"을 안내한다. 슬롯 풀을 제외했으므로 이 줄은 더 이상 필요 없다(수정 제안). 같은 파일 10행의 "001..064"도 256개로 바뀐 사실과 다르다 |
-| `.gitignore` 동작 | `git check-ignore -v`로 `data/ask`, `data/addons.json`, `dev/WowfAskSlots`, `docs/generated`, `dev/WowfAskData/Data_q1.lua`, `__pycache__`, `eval_grounding/runs`가 의도한 규칙에 걸리는 것을 확인 |
+| `.gitignore` 동작 | `git check-ignore -v`로 `data/ask`, `data/addons.json`, `dev/WowfAskSlots`, `docs/generated`, `__pycache__`, `eval_grounding/runs`가 의도한 규칙에 걸리는 것을 확인 |
 | 작업 중 변화 | 점검 중 다른 작업자가 `docs/21-providers.md`, `docs/results/providers/`, `tools/wowf_ask/bench/`(작성 시점 `_common.py` 1개, 비밀·경로 검사 통과)를 만들었다 |
 | 한글 파일명 | 없음 |
 | 인코딩 | 모두 UTF-8. BOM 1개(`docs/results/ontology/competency_questions.csv`, 엑셀 호환용으로 보임) |
@@ -300,7 +299,7 @@ git ls-files -z | xargs -0 du -k | sort -rn | head -5 # 1MB 넘는 파일 없음
 git grep -nIE 'sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_|AKIA[0-9A-Z]{12}|-----BEGIN' -- ':!docs/release-audit.md' ; echo "exit=$?"
 git grep -nIE 'Users[\\/]+[^<\\/]+[\\/]AppData|scratchpad[\\/]' ; echo "exit=$?"
 git grep -nIE 'Player-[0-9]+-[0-9A-F]{8}' -- ':!dev/WowfAsk/tests' ':!tools/wowf_ask/test_*'   # 테스트 밖 실제 GUID 없음
-git check-ignore -v data/ask dev/WowfAskSlots docs/generated dev/WowfAskData/Data_q1.lua
+git check-ignore -v data/ask dev/WowfAskSlots docs/generated
 ```
 
 캐릭터명, 서버명, 길드명, 계정 번호는 값을 저장소에 적을 수 없으므로 위 목록에 없다. 커밋 뒤 터미널에서 직접 `git grep -n "<값>"`으로 확인한다.

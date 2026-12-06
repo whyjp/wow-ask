@@ -9,50 +9,6 @@
   "t": "2026-12-03T04:56:03"
  },
  "results": {
-  "data_addon": {
-   "files": {
-    "Data.lua": {
-     "bytes": 678,
-     "lines": 15,
-     "entries": 0
-    },
-    "Data_i1.lua": {
-     "bytes": 1299427,
-     "lines": 28757,
-     "entries": 28749
-    },
-    "Data_meta.lua": {
-     "bytes": 899,
-     "lines": 7,
-     "entries": 0
-    },
-    "Data_n1.lua": {
-     "bytes": 474371,
-     "lines": 9201,
-     "entries": 9193
-    },
-    "Data_o1.lua": {
-     "bytes": 172971,
-     "lines": 4853,
-     "entries": 4845
-    },
-    "Data_q1.lua": {
-     "bytes": 233619,
-     "lines": 4265,
-     "entries": 4257
-    },
-    "Data_s1.lua": {
-     "bytes": 168800,
-     "lines": 3516,
-     "entries": 3508
-    }
-   },
-   "total_bytes": 2350765,
-   "load_on_demand": true,
-   "entries_total": 50552,
-   "load_trigger": "Chat/Refs.lua A.LoadLocalDB(): 첫 LocalDB() 호출 때 1회(refs 렌더·이름 표시). 실패해도 기존 경로 [관찰]",
-   "estimate": "[추정] Lua 5.1 파서·테이블 생성 기준 수십~200ms 한 번 프레임 정지, Lua 메모리 수 MB~10MB. 인게임 실측 [미검증]"
-  },
   "slots": {
    "final_typical_bytes": 3198,
    "final_max_bytes": 12782,
@@ -105,9 +61,6 @@
     "total_bytes": 409600
    },
    "note": "SavedVariables 는 로그아웃/리로드 때 쓰고 로그인 때 실행(파싱)한다. 이 크기는 계약 상한 근처의 합성 최악값 [추정]"
-  },
-  "lupa": {
-   "skipped": "lupa 미설치(설치 금지). Lua 적재 시간은 [미검증]"
   },
   "addon_lua_bytes": {
    "Chat/Chat.lua": 17471,

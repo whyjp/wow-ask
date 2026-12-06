@@ -1,4 +1,4 @@
-"""데이터 애드온(WowfAskData) 대체: 서비스가 슬롯 refs 에 채우는 한국어 이름, NPC 좌표, 퀘스트 시작 NPC(st), 택일(alt).
+"""서비스가 슬롯 refs 에 채우는 한국어 이름, NPC 좌표, 퀘스트 시작 NPC(st), 택일(alt).
 임시 SQLite 픽스처(네트워크 없음). 판정 원천은 build.py 와 같은 tools/wowf_db/quest_alts.py 다."""
 import json
 import os

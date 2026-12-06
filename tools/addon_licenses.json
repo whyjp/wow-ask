@@ -18,7 +18,7 @@
       "tip": "와스크의 코드는 GPL-3.0으로 배포합니다. 병합 데이터(forever-db)가 GPL-3.0이라 와스크 배포도 GPL-3.0으로 엽니다(프로젝트 결정). Leatrix Maps 같은 일부 원천은 허락이나 조건이 다르니 아래 항목을 참고하세요.",
       "files": [
         "LICENSE",
-        "dev/WowfAskData/Licenses/GPL-3.0.md"
+        "licenses/GPL-3.0.md"
       ],
       "section": "머리말",
       "terms": [
@@ -58,10 +58,10 @@
       "src": "https://github.com/Questie/QuestieDB",
       "tip": "로컬 DB 생성 원천입니다. QuestieDB 는 과거 기여자 100여 명의 동의를 다 받지 못해 데이터를 GPL-3.0으로 확정하지 않습니다. 포에버 델타의 항목에는 Wowhead 페이지 주석이 붙어 있어 Wowhead 유래 데이터의 재배포 권리를 확인해야 합니다. Questie 이름과 로고는 쓰지 않습니다.",
       "files": [
-        "dev/WowfAskData/Licenses/QuestieDB-LICENSE.md",
-        "dev/WowfAskData/Licenses/Questie-LICENSE.md",
-        "dev/WowfAskData/Licenses/CHANGES.txt",
-        "dev/WowfAskData/Licenses/THIRD_PARTY.txt"
+        "licenses/QuestieDB-LICENSE.md",
+        "licenses/Questie-LICENSE.md",
+        "licenses/CHANGES.txt",
+        "licenses/THIRD_PARTY.txt"
       ],
       "section": "QuestieDB와 Questie",
       "terms": [
@@ -83,7 +83,7 @@
       "src": "https://wago.tools",
       "tip": "wago.tools 의 DB2 공개 CSV 내보내기(제품 wowf, 빌드 1.60.1.71139)로 로컬 DB를 만듭니다. Blizzard Entertainment 게임 데이터이며 오픈소스 라이선스를 주장하지 않고, 저장소에는 생성 데이터를 올리지 않습니다. 고지 전문에는 개인 사용 목적이라고 적혀 있습니다. 와스크를 GPL-3.0으로 공개 배포할 때 Blizzard 데이터를 다시 배포해도 되는지는 확인하지 못했습니다.",
       "files": [
-        "dev/WowfAskData/Licenses/Blizzard-WagoDB2.txt"
+        "licenses/Blizzard-WagoDB2.txt"
       ],
       "section": "wago.tools DB2 (Blizzard 게임 데이터)",
       "terms": [
@@ -106,7 +106,7 @@
       "src": "https://github.com/openmap-world/openmap",
       "tip": "Copyright (c) 2026 OpenMap contributors, MIT. 라이선스는 OpenMap 의 코드, 데이터 표, 도구에 적용되고 Blizzard 아트로 만든 텍스처와 지도 아트는 제외이며 와스크는 그것을 쓰지 않습니다. 레벨대와 보스 위치 값이 옮겨 온 상류 자료(Warcraft Wiki 표, 모험 안내서, 플레이어 제보)의 라이선스는 확인하지 못했습니다.",
       "files": [
-        "tools/wowf_db/licenses/OpenMap-MIT.txt"
+        "licenses/OpenMap-MIT.txt"
       ],
       "section": "OpenMap (지역 레벨대와 던전 입구)",
       "terms": [
@@ -126,7 +126,7 @@
       "src": "https://github.com/wowsims/forever",
       "tip": "Copyright (c) 2022 wowsims team, MIT. 아이템 데이터 파일과 능력치 이름 정의만 받아 값을 읽었고, wowsims 자체 판단 값은 쓰지 않습니다.",
       "files": [
-        "tools/wowf_db/licenses/wowsims-forever-MIT.txt"
+        "licenses/wowsims-forever-MIT.txt"
       ],
       "section": "wowsims/forever (아이템 능력치와 무기 피해)",
       "terms": [
@@ -143,7 +143,7 @@
       "src": "https://github.com/fusionpit/WhatsTraining",
       "tip": "Copyright (c) 2019, MIT. 직업 교관 주문의 배우는 레벨과 훈련 비용, 퀘스트로 배우는 직업 주문, 전문기술 숙련 단계와 제조법 데이터(포에버 Camelot)를 읽었습니다.",
       "files": [
-        "tools/wowf_db/licenses/WhatsTraining-MIT.txt"
+        "licenses/WhatsTraining-MIT.txt"
       ],
       "section": "What's Training (직업 교관 훈련 비용)",
       "terms": [
@@ -160,10 +160,10 @@
       "src": "https://github.com/foreverfraddons/forever-db",
       "tip": "forever-db 는 병합 데이터 전체를 GPL-3.0으로 배포한다고 표기합니다. 원천은 QuestieDB, VMaNGOS, cMaNGOS, AllTheThings(MIT), pfQuest(MIT), LegacyForever, Shortest Path Forever, Drop Tables(CC BY-SA 4.0) 등입니다. QuestieDB 유래분의 단서는 QuestieDB 항목과 같고, Drop Tables 자료는 CC BY-SA 4.0 그대로 Forever Drop Tables contributors 로 표기합니다. Wowhead 유래 부분을 포함한 것으로 추정되어 확인이 필요합니다.",
       "files": [
-        "tools/wowf_db/licenses/ForeverDB-LICENSE-DATA.txt",
-        "tools/wowf_db/licenses/ForeverDB-LICENSE-AllTheThings.txt",
-        "tools/wowf_db/licenses/ForeverDB-LICENSE-pfQuest.txt",
-        "tools/wowf_db/licenses/ForeverDB-LICENSE-DropTables.txt"
+        "licenses/ForeverDB-LICENSE-DATA.txt",
+        "licenses/ForeverDB-LICENSE-AllTheThings.txt",
+        "licenses/ForeverDB-LICENSE-pfQuest.txt",
+        "licenses/ForeverDB-LICENSE-DropTables.txt"
       ],
       "section": "forever-db (ForeverDB 병합 DB)",
       "terms": [

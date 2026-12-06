@@ -65,7 +65,7 @@ GodJohnson 애드온 폴더 크기: GoldBorder 395MB, BiSData 13MB, ProfessionDa
 | refaim/LibCrafts-1.0 | MIT | 2025-12-21 | 없음(Classic + Turtle) | 참고용, 포에버 보정 필요 |
 | Hoizame/AtlasLootClassic | GPL-2.0 | 2024-06-05 | 없음(클래식) | 참고용, 포에버 보정 필요. GPL-2.0 사본을 받으면 우리 산출물에도 GPL-2.0 조건이 붙는다 |
 | nanderson11/Atlas | GPL-2.0 | 2026-11-18 | `Atlas_Camelot.toc`(Interface 16001)는 있지만 `Data/`에 Forever 전용 파일이 없다. 어떤 데이터를 로드하는지는 `[미검증]` | 던전 지도 그림·보스 목록 참고용 |
-| openmap-world/openmap `OpenMap/Data/Forever/*.lua` (`Levels.lua`, `Places.lua` **사용 중**. `DungeonBosses.lua`, `FlightData.lua`, `Fishing.lua` 등은 아직 안 씀) | `LICENSE`는 MIT(© 2026 OpenMap contributors). gh는 NOASSERTION으로 판정(덧붙인 문구 때문): "does not cover the textures made from World of Warcraft's own art". 사본 `tools/wowf_db/licenses/OpenMap-MIT.txt` | 2026-11-29 | `Data/Forever` 폴더 | **포에버**. **사용 중(2026-12-03)**: 고정 `0c8c8127…`, `zone_levels`/`dungeon_entrances`(docs/14 14절). 상류 `[인용]`: `Levels.lua`는 Warcraft Wiki "Zones by level (original)"를 손으로 옮김(위키 문서 라이선스는 `[미검증]`). `Places.lua`는 클라이언트 1.60.1.70245/70888에서 생성(이 PC 71139와 다름) |
+| openmap-world/openmap `OpenMap/Data/Forever/*.lua` (`Levels.lua`, `Places.lua` **사용 중**. `DungeonBosses.lua`, `FlightData.lua`, `Fishing.lua` 등은 아직 안 씀) | `LICENSE`는 MIT(© 2026 OpenMap contributors). gh는 NOASSERTION으로 판정(덧붙인 문구 때문): "does not cover the textures made from World of Warcraft's own art". 사본 `licenses/OpenMap-MIT.txt` | 2026-11-29 | `Data/Forever` 폴더 | **포에버**. **사용 중(2026-12-03)**: 고정 `0c8c8127…`, `zone_levels`/`dungeon_entrances`(docs/14 14절). 상류 `[인용]`: `Levels.lua`는 Warcraft Wiki "Zones by level (original)"를 손으로 옮김(위키 문서 라이선스는 `[미검증]`). `Places.lua`는 클라이언트 1.60.1.70245/70888에서 생성(이 PC 71139와 다름) |
 | cjber/tweaks-forever | GPL-3.0 | 2026-12-02 | 이름에 forever | 던전 입구 참고. GPL-3.0 전파 |
 | TylerAkins/forever-quest-markers | GPL-3.0 | 2026-12-02 | 이름에 forever, `ATTRIBUTION.md` 있음 | 퀘스트 표식. QuestieDB와 겹침 |
 | Checkov23/ForeverDungeonRoutes | MIT | 2026-12-02 | 이름에 forever | 던전 경로 참고 |
@@ -205,7 +205,7 @@ GodJohnson 애드온 폴더 크기: GoldBorder 395MB, BiSData 13MB, ProfessionDa
 
 ## 6. 출처·라이선스 표기 문구 초안
 
-데이터 파일 머리말과 `dev/WowfAskData/Licenses/THIRD_PARTY.txt`에 넣을 문구(초안, 채택 시 수정).
+`licenses/THIRD_PARTY.txt`에 넣을 문구(초안, 채택 시 수정).
 
 ```
 [Blizzard 게임 데이터 / wago.tools]

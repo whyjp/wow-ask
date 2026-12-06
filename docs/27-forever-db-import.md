@@ -48,7 +48,7 @@
   - Drop Tables: CC BY-SA 4.0(Blackthornes Farmer MIT, Efficient Games CC BY 4.0, Everloot CC BY-SA 4.0 포함)
   - 클라이언트 표: Blizzard 게임 데이터
   - 플레이어 녹화
-- 같은 커밋의 라이선스 파일 4개(`ForeverDB/LICENSE-DATA.txt`, `-AllTheThings`, `-pfQuest`, `-DropTables`)를 잠금 `sources`에 고정하고 `tools/wowf_db/licenses/ForeverDB-*.txt`로 사본을 둔다(blob 일치). GPL 전문은 저장소 `LICENSE`와 같다.
+- 같은 커밋의 라이선스 파일 4개(`ForeverDB/LICENSE-DATA.txt`, `-AllTheThings`, `-pfQuest`, `-DropTables`)를 잠금 `sources`에 고정하고 `licenses/ForeverDB-*.txt`로 사본을 둔다(blob 일치). GPL 전문은 저장소 `LICENSE`와 같다.
 - **Wowhead 유래 부분**: README는 QuestieDB의 generated delta-base를 Questie 팀이 Wowhead 포에버 페이지로 만들었다고 적고, 저장소 변수 `QUESTIE_GENERATED=off`로 뺄 수 있다고 한다. 이번 릴리스는 이 부분을 **포함한 것으로 본다** `[추정]`. 근거는 QuestieDB에만 있는 NPC가 5,190개로, 우리 잠금 QuestieDB의 델타 NPC 규모(5,452개)와 비슷하다는 점이다. 우리 잠금 QuestieDB(e1850586)도 같은 델타 계층을 이미 쓰고 NOTICE에 Wowhead 유래 주석으로 적었다. 그래서 새로 생기는 노출은 없다. forever-db 쪽 QuestieDB는 더 새 커밋 `cec048b`(2026-12-03)이다.
 - 빠진 것(forever-db 판단): MaNGOS Zero(CC BY-NC-SA), 라이선스 없는 애드온·사이트(Blackthornes Farmer 애드온, GatherMate2, metaforge 등). Wowhead를 직접 긁지 않는다.
 

@@ -19,6 +19,6 @@ python -X utf8 tools/wowf_db/build.py build --leatrix               # 추출 파
 ## 제거 (저작자나 권리자가 요청할 때, 사용자 결정 2026-12-05)
 1. 이 폴더(`tools/wowf_db/vendor/leatrix/`)를 지운다. 코드는 파일이 없으면 Leatrix 행 없이 정상 동작한다.
 2. `python -X utf8 tools/wowf_db/build.py build --leatrix` (또는 `build --no-leatrix`)로 DB의 Leatrix 행(`zone_levels`의 `leatrix@…`, `map_pois`)을 지운다.
-3. 데이터 고지에서 Leatrix 를 뺀다: `dev/WowfAskData/Licenses/Leatrix-NOTICE.txt` 를 지운다(생성기는 오래된 고지 파일을 지우지 않는다). `THIRD_PARTY.txt` 의 Leatrix 항목은 1번 뒤 고지를 다시 만들면 빠진다(`build.py build` 의 애드온 단계).
+3. 데이터 고지에서 Leatrix 를 뺀다: `licenses/Leatrix-NOTICE.txt` 를 지운다(생성기는 오래된 고지 파일을 지우지 않는다). `THIRD_PARTY.txt` 의 Leatrix 항목은 1번 뒤 고지를 다시 만들면 빠진다(`build.py build --only notices`).
 4. 인게임 라이선스 탭 항목(`tools/addon_licenses.json` 의 `leatrix`, `python -X utf8 tools/gen_addon_licenses.py`)과 랜딩 `tools/site/i18n/*.json` 의 Leatrix 절을 정리한다.
 5. `NOTICE.md`의 Leatrix 항목과 `docs/14-local-db.md` 15절, `docs/results/data-source-matrix.md`의 Leatrix 줄을 되돌린다(`docs/release-audit.md`의 확인 항목 참고).

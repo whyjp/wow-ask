@@ -2,9 +2,9 @@
 
 ## 문서 정보
 - 상위 문서: [36-public-beta-plan](36-public-beta-plan.md) 5절. 작성 2026-12-05. 상태: **일부 확정(25/31), 열린 항목은 36 의 7.3**. 이 문서는 고지 파일과 코드를 바꾸지 않는다.
-- 근거: `NOTICE.md`, `docs/release-audit.md`, `docs/25-addon-data-pack.md` 6절, `docs/14-local-db.md` 41.5절, 패키징 조사 보고서(이하 PK) E3, 구독 로그인 재조사 보고서(이하 LG). 보고서 위치는 36의 9절.
+- 근거: `NOTICE.md`, `docs/release-audit.md`, `docs/14-local-db.md` 41.5절, 패키징 조사 보고서(이하 PK) E3, 구독 로그인 재조사 보고서(이하 LG). 보고서 위치는 36의 9절.
 - 표기: `[관찰]`, `[인용 PK]`, `[인용 LG]`, `[추정]`, `[미검증]`, `[설계 판단]`. 이 문서의 라이선스·약관 서술은 사실 정리와 필자 해석이며 **법률 자문이 아니다**.
-- 데이터 고지의 현재 위치: `NOTICE.md`, `dev/WowfAskData/Licenses/`(`THIRD_PARTY.txt`, `ForeverDB-LICENSE-*.txt`, `Leatrix-NOTICE.txt`, `OpenMap-MIT.txt`, `WhatsTraining-MIT.txt` 등), `tools/wowf_db/licenses/`, `docs/release-audit.md` 11·14·15항, `tools/wowf_db/build.py` 의 고지 파일 목록. 모두 main 에 있다 `[관찰]`.
+- 데이터 고지의 현재 위치: `NOTICE.md`, `licenses/`(`THIRD_PARTY.txt`, `ForeverDB-LICENSE-*.txt`, `Leatrix-NOTICE.txt`, `OpenMap-MIT.txt`, `WhatsTraining-MIT.txt` 등), `docs/release-audit.md` 11·14·15항, `tools/wowf_db/build.py` 의 고지 파일 목록. 모두 main 에 있다 `[관찰]`.
 - 확정 전제(사용자 결정 2026-12-05·2026-12-06, 36의 1.3절): Leatrix Maps 추출 데이터는 저작자 표기와 함께 공개 데이터 팩(`local.sqlite`)에 그대로 넣는다(허락 미확보, 결정 6). 수집·학습값은 거르지 않고 "로컬 UI 에서 확인한 수기 기록"으로 넣는다. 코드와 데이터는 단일 패키지 `wow-ask` 의 한 wheel 로 낸다(결정 11, C3). DB 데이터의 권리를 주장하지 않는다. NPC 이름 수집 애드온 기능은 개발 전용이라 배포물에 없다. 데이터 애드온(`WowfAskData`)은 배포하지 않고, 출처 줄은 서비스의 DB 출처 필드로 유지하며, 라이선스 탭의 전문 위치는 저장소 경로로 표기한다(결정 9).
 
 ## 1. 데이터 원천별 표기 요건
@@ -16,7 +16,7 @@ wheel 의 데이터 폴더에 들어가는 것을 기준으로 한다(단일 패
 | QuestieDB, Questie | 퀘스트, NPC, 아이템, 오브젝트, 한국어 이름, 좌표, 포에버 델타 | GPLv3 의도, 과거 기여분의 라이선스가 고르지 않다 | 라이선스 사본(`QuestieDB-LICENSE.md`, `Questie-LICENSE.md`, `GPL-3.0.md`), 변경 고지(`CHANGES.txt`), 고정 커밋, 생성기 소스 제공(3절) | 혼재 단서와 델타 계층의 Wowhead 유래 주석의 재배포 권리가 정리돼 있지 않다(`release-audit` 12항, 14항) |
 | forever-db(ForeverDB) | 드롭 확률, 판매처·가격, 이동망, 포에버 전용 행 | 병합 데이터 전체 GPL-3.0. 원천별로 MIT, CC BY-SA 4.0 등 | `ForeverDB-LICENSE-DATA.txt`, `-AllTheThings.txt`, `-pfQuest.txt`, `-DropTables.txt`, 릴리스 버전과 해시 | Wowhead 유래 부분을 포함한 것으로 본다 `[추정 NOTICE]` |
 | wago.tools DB2 | 주문, 특성, 제작법, 지역 이름, 아이템 속성 등 | 오픈소스 라이선스 없음. Blizzard 게임 데이터 | 고지문 `Blizzard-WagoDB2.txt`, 제품과 빌드 번호 | 고지문이 "개인 사용 목적"이라고 적는다. 공개 배포에 맞는지 `[미검증 NOTICE]`(`release-audit` 15항) |
-| OpenMap | 지역 레벨대, 던전 입구, 보스 위치 | MIT(Blizzard 아트 제외) | `OpenMap-MIT.txt` | 레벨 표가 Warcraft Wiki 표를 옮긴 것일 수 있다 `[미검증 docs/25]` |
+| OpenMap | 지역 레벨대, 던전 입구, 보스 위치 | MIT(Blizzard 아트 제외) | `OpenMap-MIT.txt` | 레벨 표가 Warcraft Wiki 표를 옮긴 것일 수 있다 `[미검증 docs/results/data-source-matrix.md]` |
 | wowsims/forever | 아이템 능력치, 무기 피해 | MIT | `wowsims-forever-MIT.txt` | `sources`·`phase` 필드는 쓰지 않는다(상류 라이선스 혼합) |
 | What's Training | 교관 주문의 레벨·비용, 전문기술 | MIT | `WhatsTraining-MIT.txt` | |
 | **Leatrix Maps** | 지역 레벨, 던전·레이드 입구, 영혼의 치유사, 포털, 이동 수단(값만) | **All Rights Reserved. 저작자 허락 미확보** | `Leatrix-NOTICE.txt`, 추출 파일의 `_attribution`, 답의 출처 줄 `리트릭스맵 (Leatrix)` | 4절 |
@@ -29,8 +29,8 @@ wheel 의 데이터 폴더에 들어가는 것을 기준으로 한다(단일 패
 
 배치 규칙 `[설계 판단]`:
 
-- wheel 의 데이터 폴더 안 `licenses/` 한 폴더에 위 사본을 모으고, 원천·버전·해시를 `manifest.json` 과 `THIRD_PARTY.txt` 에 적는다. 원본은 `tools/wowf_db/licenses/` 와 `dev/WowfAskData/Licenses/` 에 있다 `[관찰]`.
-- 데이터 애드온은 배포하지 않는다(결정 9). 인게임 라이선스 탭은 `dev/WowfAskData/Licenses/…` 의 전문 위치를 "전문 위치(저장소 경로, 게임 폴더에는 없음)" 로 표기한다(`tools/gen_addon_licenses.py` `split_files`).
+- wheel 의 데이터 폴더 안 `licenses/` 한 폴더에 위 사본을 모으고, 원천·버전·해시를 `manifest.json` 과 `THIRD_PARTY.txt` 에 적는다. 원본은 저장소 루트 `licenses/` 한 폴더에 있다 `[관찰]`.
+- 데이터 애드온은 배포하지 않는다(결정 9). 인게임 라이선스 탭은 `licenses/…` 의 전문 위치를 "전문 위치(저장소 경로, 게임 폴더에는 없음)" 로 표기한다(`tools/gen_addon_licenses.py` `split_files`).
 - **열린 항목**: 애드온 폴더(`dev/WowfAsk`)에는 와스크 자체 라이선스(GPL-3.0) 전문 사본이 없다(폰트 `Fonts/OFL.txt` 만 있다). 애드온 폴더만 따로 배포(CurseForge 등)할 때 GPL 전문을 함께 넣을지는 정하지 않았다. 탭의 출처 표기와 말풍선의 출처 줄은 유지한다. 답에 보이는 값의 원천이기 때문이다. 출처 줄의 값은 서비스가 DB 출처 필드로 싣는다(36c 6.2).
 - 시험: wheel 을 만들 때 표의 "넣을 표기" 파일이 모두 있는지, `THIRD_PARTY.txt` 가 DB 의 원천 목록(`source` 접두)과 맞는지 검사한다.
 
@@ -120,7 +120,7 @@ LGPL-3.0 4절(결합 저작물)의 요구 `[인용 PK E3]`: (a) 라이브러리�
 | 권리자의 이의 | All Rights Reserved 자료의 값을 허락 없이 공개 배포한다. 표기는 허락이 아니다. 이의가 오면 빼야 한다 |
 | 노출 제한 | 같은 표를 쓰던 다른 애드온이 표기 없이 쓰다가 CurseForge 노출이 제한됐고 표기 뒤 풀렸다는 사례가 있다(사용자 제보, 2026-12-03). 그 사례는 허락의 범위를 알려 주지 않는다. 와스크가 쓰는 배포 채널(PyPI, GitHub)에서 같은 조치가 있을 수 있다 `[추정]` |
 | PyPI 게시의 영구성 | yank 한 릴리스도 `==` 로 설치된다. 삭제해도 이미 받은 사본, uv 캐시, 미러는 회수할 수 없다. 같은 파일 이름은 다시 올릴 수 없다 `[인용 PK 9]` |
-| 나가는 곳 | 데이터 애드온을 배포하지 않으므로(결정 9) Leatrix 값이 배포물로 나가는 곳은 `local.sqlite` 하나다. 애드온 데이터 생성기(`tools/wowf_db/export_lua.py`)의 Leatrix 제외 필터는 개발 체크아웃용 생성물에만 해당한다 |
+| 나가는 곳 | 데이터 애드온을 배포하지 않으므로(결정 9) Leatrix 값이 배포물로 나가는 곳은 `local.sqlite` 하나다 |
 
 이의가 왔을 때의 절차(C24 확정. 단일 패키지(C3)에 적용한 절차 `[설계 판단]`):
 
@@ -134,7 +134,7 @@ LGPL-3.0 4절(결합 저작물)의 요구 `[인용 PK E3]`: (a) 라이브러리�
 
 - 대상(docs/14 41.5절): `npcs` 에서 `ko_source` 가 `client-wdb@…` 또는 `addon-tooltip@…` 인 행의 한국어 이름, 같은 id 의 `names_ko`, `value_fills` 의 `policy_id='ko_fill_client_wdb'` 행, 표 `client_wdb_prev` 와 `meta.client_wdb_report`, 퀘스트 제목 사이드카의 값.
 - 취급(사용자 결정 2026-12-05): 로컬 UI 에서 확인한 값의 수기 기록으로 보고 데이터 팩에 그대로 넣는다. 거르는 단계를 만들지 않는다. 값의 품질 검사(id 존재, 마크업 거부, 다른 원천과 어긋나는 값의 분리)는 유지한다.
-- 표기: `THIRD_PARTY.txt` 의 [8] 항목(게임 클라이언트에서 얻은 한국어 이름, 수기 기록으로 취급)과 맺음 문장(소유권이나 독점 권리를 주장하지 않는다)이 이 취급을 적는다 `[관찰 dev/WowfAskData/Licenses/THIRD_PARTY.txt:186-199]`. 그 항목의 "`Data_*.lua` 에 들어간다"는 구절은 결정 9 에 맞춰 고친다.
+- 표기: `THIRD_PARTY.txt` 의 [8] 항목(게임 클라이언트에서 얻은 한국어 이름, 수기 기록으로 취급)과 맺음 문장(소유권이나 독점 권리를 주장하지 않는다)이 이 취급을 적는다 `[관찰 licenses/THIRD_PARTY.txt:186-199]`.
 - 이 결정의 권리 판단은 사용자가 내렸고 근거 문서는 없다 `[미검증 release-audit 13항]`.
 - 수집 **기능**은 배포하지 않는다. 개발 전용 애드온(`dev/WowfAskDev`)과 서비스의 로컬 스위치로만 돌고, README·랜딩·인게임 도움말에 설명하지 않는다. wheel 파일 목록 골든이 이 폴더가 들어가지 않았음을 검사한다(36c 3.2).
 

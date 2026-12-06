@@ -1,6 +1,6 @@
-WowfAskData 제3자 데이터 고지 (THIRD_PARTY.txt)
+와스크 제3자 데이터 고지 (THIRD_PARTY.txt)
 ========================================================
-이 폴더의 데이터 파일(Data_*.lua)과 백엔드 data/db/local.sqlite 는 아래 원천에서 생성되었다.
+로컬 DB data/db/local.sqlite(공개 데이터 팩에 들어가는 파일)는 아래 원천에서 생성되었다.
 
 [1] QuestieDB  https://github.com/Questie/QuestieDB
     커밋: e1850586952b2968cfe17bc2382eb7ece3cdb5af (2026-12-02T23:30:40Z)
@@ -152,13 +152,14 @@ WowfAskData 제3자 데이터 고지 (THIRD_PARTY.txt)
 
 [3] wowsims/forever  https://github.com/wowsims/forever
     커밋: 6d9f826e21a1a0f5b0a93c79e26f63917aa77cf9 (2026-12-03T08:41:14Z), 취득일 2026-12-03
-    쓰는 값: 아이템 품질(wago ItemSparse 에 없는 아이템만). 능력치·무기 피해는 백엔드 DB 에만 둔다.
+    쓰는 값: 아이템 품질(wago ItemSparse 에 없는 아이템만), 아이템 능력치, 무기 피해, random_suffix, item_set_name
+    (local.sqlite).
     라이선스: MIT, Copyright (c) 2022 wowsims team (사본: wowsims-forever-MIT.txt)
 
 [4] forever-db (ForeverDB 병합 DB)  https://github.com/foreverfraddons/forever-db
     릴리스 2026.12.03.70 (커밋 32fba96fb55e7a7ee32d6416b37a616e225eec97), 자산 forever.json.gz sha256 19d9e3482d689dee, 취득일 2026-12-03
     쓰는 값: 드롭 확률, 처치당 골드, 판매처와 관측 가격, 이동망, 비행 조련사(local.sqlite), 우리 DB 에 없던
-    npc/object/item/quest 행(local.sqlite 와 이 폴더의 Data_*.lua).
+    npc/object/item/quest 행(local.sqlite).
     라이선스: forever-db 는 병합 데이터 전체를 GPL-3.0 으로 배포한다고 표기한다. QuestieDB 유래분의 혼재 단서는 [1] 과 같고,
     Drop Tables 자료는 CC BY-SA 4.0 을 유지한다. 원천별 고지 사본: ForeverDB-LICENSE-DATA.txt, ForeverDB-LICENSE-AllTheThings.txt(MIT),
     ForeverDB-LICENSE-pfQuest.txt(MIT), ForeverDB-LICENSE-DropTables.txt(CC BY-SA 4.0). 원천 목록(QuestieDB, VMaNGOS, cMaNGOS 등)은
@@ -168,27 +169,27 @@ WowfAskData 제3자 데이터 고지 (THIRD_PARTY.txt)
 
 [5] OpenMap  https://github.com/openmap-world/openmap
     커밋: 0c8c81273e454ae2a0079c9cdbe444fcf054d9c0 (2026-11-29T16:57:52Z), 취득일 2026-12-03
-    쓰는 값: 지역 레벨대, 던전 입구, 던전 보스 위치(local.sqlite 만).
+    쓰는 값: 지역 레벨대, 던전 입구, 던전 보스 위치(local.sqlite).
     라이선스: MIT, Copyright (c) 2026 OpenMap contributors. Blizzard 아트로 만든 텍스처와 지도 아트는 라이선스
     범위 밖이며 쓰지 않는다(사본: OpenMap-MIT.txt).
 
 [6] What's Training  https://github.com/fusionpit/WhatsTraining
     커밋: 59763c2105428ccf99926919824c23d850bfbaa4 (2026-11-26T14:56:35Z), 취득일 2026-12-04
-    쓰는 값: 직업 교관 주문의 배우는 레벨·훈련 비용, 퀘스트로 배우는 직업 주문, 전문기술 숙련 단계와 제조법(local.sqlite 만).
+    쓰는 값: 직업 교관 주문의 배우는 레벨·훈련 비용, 퀘스트로 배우는 직업 주문, 전문기술 숙련 단계와 제조법(local.sqlite).
     라이선스: MIT, Copyright (c) 2019 (사본: WhatsTraining-MIT.txt)
 
 [7] Leatrix Maps (작성자 Leatrix)  https://www.curseforge.com/wow/addons/leatrix-maps
-    쓰는 값: 지역 레벨, 던전/레이드 입구, 영혼의 치유사, 포털, 이동 수단 지점의 값만(local.sqlite 만, 행 출처 leatrix@<버전>).
+    쓰는 값: 지역 레벨, 던전/레이드 입구, 영혼의 치유사, 포털, 이동 수단 지점의 값만(local.sqlite, 행 출처 leatrix@<버전>).
     코드, 주석, 번역, 그림은 없다.
     라이선스: All Rights Reserved(CurseForge 표기). 저작자 허락은 확인하지 못했다. 저작자나 권리자가 요청하면 제거한다.
     고지: Leatrix-NOTICE.txt
 
 [8] 게임 클라이언트에서 얻은 한국어 이름(Blizzard 게임 데이터)
     쓰는 값(그 기록이 있는 빌드): 원천 표에 한국어가 비어 있던 NPC 이름과 퀘스트 제목 일부. 로컬 UI 에서 확인한 값의
-    수기 기록으로 취급한다(사용자 결정 2026-12-05). local.sqlite 와 이 폴더의 Data_*.lua 에 들어간다.
+    수기 기록으로 취급한다(사용자 결정 2026-12-05). local.sqlite 에 들어간다.
     값의 권리는 Blizzard Entertainment 에 있다.
 
-[9] 교차 검증 기록과 저장소 위키 메모(local.sqlite 만)
+[9] 교차 검증 기록과 저장소 위키 메모(local.sqlite)
     value_conflicts 표: 원천끼리 값이 다른 항목의 비교 기록. 빌드한 PC 에 갓존슨 통합 애드온이 설치돼 있으면
     그 ItemCatalogData(wago DB2 변환본, Blizzard 게임 데이터) 값 중 우리 값과 다른 것이 비교 값으로 남는다.
     갓존슨이 직접 쓴 안내와 좌표는 남기지 않는다.
@@ -197,4 +198,4 @@ WowfAskData 제3자 데이터 고지 (THIRD_PARTY.txt)
 
 위 목록 밖의 원천은 쓰지 않는다.
 와스크는 이 데이터에 대한 소유권이나 독점 권리를 주장하지 않는다. 권리는 위 각 원천의 권리자에게 있다.
-이 폴더(Licenses/)의 고지 파일: Blizzard-WagoDB2.txt, CHANGES.txt, ForeverDB-LICENSE-AllTheThings.txt, ForeverDB-LICENSE-DATA.txt, ForeverDB-LICENSE-DropTables.txt, ForeverDB-LICENSE-pfQuest.txt, GPL-3.0.md, Leatrix-NOTICE.txt, OpenMap-MIT.txt, PROVENANCE-summary.txt, Questie-LICENSE.md, QuestieDB-LICENSE.md, THIRD_PARTY.txt, WhatsTraining-MIT.txt, wowsims-forever-MIT.txt
+이 폴더(licenses/)의 고지 파일: Blizzard-WagoDB2.txt, CHANGES.txt, ForeverDB-LICENSE-AllTheThings.txt, ForeverDB-LICENSE-DATA.txt, ForeverDB-LICENSE-DropTables.txt, ForeverDB-LICENSE-pfQuest.txt, GPL-3.0.md, Leatrix-NOTICE.txt, OpenMap-MIT.txt, PROVENANCE-summary.txt, Questie-LICENSE.md, QuestieDB-LICENSE.md, THIRD_PARTY.txt, WhatsTraining-MIT.txt, wowsims-forever-MIT.txt

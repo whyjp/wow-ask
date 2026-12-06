@@ -375,7 +375,7 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:v
       <tr><td>게임 프로세스 · 엔진</td><td class="k">(클라이언트 내장)</td><td>-</td><td>로그 기록기(<code>C_Log</code>), <code>LoadAddOn</code> 로더, SavedVariables 저장기, 클라이언트 API. 애드온은 이 API로만 파일과 게임 상태에 닿는다</td></tr>
       <tr><td>게임 프로세스 · 애드온</td><td class="k"><code>dev/WowfAsk/</code></td><td>Lua</td><td>인게임 애드온. <code>Core</code>(프레임, pump, 층 표 <code>A.Z</code>), <code>Meta</code>(질의 수집, 미리보기), <code>Query</code>(슬롯 폴링, 타임아웃), <code>Chat</code>(스레드), <code>Refs</code>(토큰 치환, 이름 해석), <code>State</code>(상태 카테고리), <code>Rpc</code>/<code>RpcDeny</code>(게임 API 실행기), <code>UI</code>, <code>Main</code></td></tr>
       <tr><td>디스크 · 게임 파일</td><td class="k"><code>dev/WowfAskSlots/</code></td><td>Lua(생성)</td><td>응답 전달용 LoD 슬롯 256개. 서비스가 <code>Data.lua</code>만 다시 쓴다</td></tr>
-      <tr><td>디스크 · 게임 파일</td><td class="k"><code>dev/WowfAskData/</code></td><td>Lua(생성)</td><td>데이터 생성기 출력(약 2.4MB)과 고지 원천. 게임 AddOns 에는 연결하지 않는다. 데이터 파일은 커밋하지 않고 <code>Licenses/</code>만 커밋</td></tr>
+      <tr><td>저장소 · 고지</td><td class="k"><code>licenses/</code></td><td>텍스트</td><td>데이터 고지(<code>THIRD_PARTY.txt</code>, <code>CHANGES.txt</code> 등, 생성기가 다시 씀)와 제3자 라이선스 전문 사본. 게임 AddOns 에는 연결하지 않는다</td></tr>
       <tr><td>백엔드 프로세스</td><td class="k"><code>tools/wowf_ask/service.py</code></td><td>Python</td><td>로그 tail, 프레임 처리, 캐시, 프로필, 슬롯 쓰기, 대시보드 이벤트</td></tr>
       <tr><td>백엔드 프로세스</td><td class="k"><code>tools/wowf_ask/claude_runner.py</code></td><td>Python</td><td>격리 <code>claude -p</code> 호출, 프롬프트, 스트림 이벤트, watchdog 연결, 토큰 확정(<code>finalize_refs</code>), 신뢰도 강등</td></tr>
       <tr><td>MCP 서버 프로세스</td><td class="k"><code>local_mcp.py</code> · <code>wiki_mcp.py</code> · <code>state_mcp.py</code> · <code>game_mcp.py</code></td><td>Python</td><td>stdio MCP 서버 <code>wowlocal</code>, <code>wowwiki</code>, <code>wowfstate</code>, <code>wowgame</code>. 줄 단위 JSON-RPC 2.0, 네트워크 없음, 응답 12KB 상한</td></tr>
@@ -520,7 +520,7 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:v
       <tr><td class="k">chains · chain_steps</td><td class="n">1 · 14</td><td>확인된 것만</td><td>C</td><td>침낭 체인 진영별 7단계</td></tr>
     </tbody>
   </table></div>
-  <p class="note">SQLite 47.1MB, 전체 빌드 약 16초(캐시 사용 시). 생성기 출력 <code>dev/WowfAskData</code>는 한 개, 2.40MB다. 원천 자체가 없는 것: 이동 경로 그래프, 던전 레벨대와 입구, 평판 보상, 훈련 비용, 주문 수치(재사용 대기시간 등), 퀘스트 경험치, 서버 개방 상태.</p>
+  <p class="note">SQLite 47.1MB, 전체 빌드 약 16초(캐시 사용 시). 원천 자체가 없는 것: 이동 경로 그래프, 던전 레벨대와 입구, 평판 보상, 훈련 비용, 주문 수치(재사용 대기시간 등), 퀘스트 경험치, 서버 개방 상태.</p>
 
   <div class="grid g2" style="margin-top:14px">
     <div class="card">
@@ -867,7 +867,7 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:v
   <h3 class="h">설치와 실행</h3>
 <pre class="tree">powershell -ExecutionPolicy Bypass -File tools\wowf_ask\install.ps1
     # 게임 종료 상태에서. AddOns 에 junction 257개(WowfAsk, 슬롯 256) 연결. 파일 복사 없음
-python -X utf8 tools\wowf_db\build.py build            # 로컬 DB와 생성기 출력 dev/WowfAskData 생성(잠긴 sha, wago 캐시)
+python -X utf8 tools\wowf_db\build.py build            # 로컬 DB와 데이터 고지(licenses/) 생성(잠긴 sha, wago 캐시)
 python -X utf8 tools\wowf_ask\service.py --game-root "C:\World of Warcraft\_forever_"
     # 대시보드 http://127.0.0.1:8777  (?view=report | console | queries | stats | memory)
 python -X utf8 tools\wowf_ask\service.py --forget &lt;pid|all&gt;   # 저장된 상태와 메모 삭제</pre>
@@ -877,13 +877,13 @@ python -X utf8 tools\wowf_ask\service.py --forget &lt;pid|all&gt;   # 저장된 
 <pre class="tree">wow-f/
 ├─ dev/
 │  ├─ WowfAsk/          애드온(Lua) + tests/(mock_wow.py, fake_backend.py, run_tests.py)
-│  ├─ WowfAskData/      생성기 출력(Data_*.lua, git 제외) + 고지 원천 Licenses/. AddOns 에 연결하지 않음
 │  └─ WowfAskSlots/     WowfAskSlot001..256 (응답 슬롯)
 ├─ tools/
 │  ├─ wowf_ask/         서비스, 러너, MCP 서버 4종, prefetch, autolink, grounding, watchdog,
 │  │                    dashboard/, eval_grounding/, README·PROFILES·GAME_MCP·API_RULES
 │  ├─ wowf_db/          build.py, wago.py, wago_transform.py, curated.py, SOURCES.lock.json
 │  └─ scan_addons.py
+├─ licenses/            데이터 고지와 제3자 라이선스 전문 사본
 ├─ wiki/                README.md, _plan.md, guides/cozy-bedroll*.md
 ├─ docs/                01~21, results/, html/, img/, generated/ (로컬 생성, 저장소에는 없음)
 └─ data/                addons.json(커밋), db/·ask/(git 제외: SQLite, 캐시, 프로필, 아이콘)</pre>

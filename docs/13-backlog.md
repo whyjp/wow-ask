@@ -187,7 +187,7 @@
   - 목표: `required_reputation`을 알터랙 등 평판 상점에 채우거나, 채울 수 없으면 도구가 '평판 요구 데이터 없음'을 명시하게 한다.
   - 후보 출처와 라이선스 `[미검증]` (이 조사에서 웹을 보지 않았다):
     1. forever-db 다음 릴리스의 `fdb_vendor_items.requirements`가 채워지는지(현재 34행, 알터랙 0). GPL-3.0, 이미 병합 중인 출처라 고지 추가 없음. 확인은 `docs/30` 갱신 절차의 새 릴리스 체크리스트로.
-    2. wowsims/forever(MIT, `dev/WowfAskData/Licenses/wowsims-forever-MIT.txt`)에 아이템별 평판 요구가 있는지 `raw/wowsims_forever` 확인.
+    2. wowsims/forever(MIT, `licenses/wowsims-forever-MIT.txt`)에 아이템별 평판 요구가 있는지 `raw/wowsims_forever` 확인.
     3. 손으로 관리하는 소형 표(알터랙 스톰파이크·서리늑대 보상 약 70행)를 `tools/wowf_db`에 두는 안: 출처가 사용자 확인 또는 공개 DB 인용이어야 하고 라이선스 확인 전에는 넣지 않는다. 포에버가 클래식 대비 바꿨는지도 확인되지 않았다.
   - 데이터가 없을 때(원격 유지) 근거 `[관찰]`: 클라이언트 `ItemSparse.MinFactionID`와 `ItemExtendedCost.MinFactionID`가 알터랙 보상에서 0이라 로컬로는 단계를 알 수 없다. 이 경우 평판 단계는 wowdb/웹(원격)에서 확인하고 `sells_note`에 '평판 요구 단계는 로컬 데이터에 없음'을 적어, 모델이 `no_standing_guess`를 지키며 원격으로 갈 수 있게 한다.
   - 완료 기준: (데이터 채움 시) `local_npc{id:13216}.sells`에서 19030의 `required_reputation.standing_ko`가 값이 있고 `test_wago`·`lookup_golden` 통과, 병합 출처 고지(`docs/30` 표)와 일치. (공백 유지 시) `sells_note`에 문구가 있고 `local_item{19030}`도 같은 문구 시험.

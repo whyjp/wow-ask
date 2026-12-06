@@ -14,9 +14,9 @@
 | 경로 | 내용 |
 |---|---|
 | `dev/WowfAsk/` | 인게임 애드온(Lua), 오프라인 mock 테스트 포함 |
-| `dev/WowfAskData/` | 데이터 생성기 출력과 고지 원천 폴더. 게임 AddOns 에는 연결하지 않는다. 저장소에는 TOC, 로더, `Licenses/`만 있고 데이터 파일(`Data_*.lua`)은 생성한다 |
 | `tools/wowf_ask/` | 백엔드 서비스, 격리 `claude -p` 호출기, MCP 서버, 대시보드 서버와 화면 |
-| `tools/wowf_db/` | 로컬 DB 생성기(QuestieDB, wago DB2, 위키 체인) |
+| `tools/wowf_db/` | 로컬 DB 생성기(QuestieDB, wago DB2, 위키 연퀘) |
+| `licenses/` | 데이터 고지(`THIRD_PARTY.txt`, `CHANGES.txt` 등, 생성기가 다시 쓴다)와 제3자 라이선스 전문 사본 |
 | `wiki/` | 에이전트가 읽는 LLM 위키(Markdown) |
 | `tools/scan_addons.py` | 설치된 애드온 스캐너(읽기 전용) |
 | `docs/` | 설계, 계약, 조사 문서. 시작은 [`docs/index.md`](docs/index.md) |
@@ -47,7 +47,7 @@ PR 전에 세 가지를 모두 돌린다. 게임, 네트워크, `claude`를 부�
 
 - **게임 폴더와 CurseForge 폴더는 읽기 전용이다.** 코드가 게임 폴더에 쓰는 것은 `install.ps1`의 junction 생성뿐이다. WoW 실행 중에는 `WTF` 파일을 고치지 않는다(종료할 때 덮어쓴다).
 - **개인정보를 커밋하지 않는다.** 계정 번호(WTF 하위 폴더명), 캐릭터명, 서버명, 길드명, GUID(`Player-...`), 채팅, SavedVariables 값, 사용자 홈 경로가 들어간 파일, 스크린숏, 로그를 올리지 않는다. 문서에는 구조와 키 이름만 적고, 경로는 상대 경로나 `<USER_HOME>`으로 쓴다.
-- **생성 데이터를 커밋하지 않는다.** `data/`, `dev/WowfAskData/Data_*.lua`, `dev/WowfAskSlots/`, `docs/generated/`, `*.sqlite`는 `.gitignore`에 있다. 다른 애드온 파일을 저장소에 복사하지 않는다.
+- **생성 데이터를 커밋하지 않는다.** `data/`, `dev/WowfAskSlots/`, `docs/generated/`, `*.sqlite`는 `.gitignore`에 있다. 다른 애드온 파일을 저장소에 복사하지 않는다.
 - **출처와 라이선스를 적는다.** 외부 자료를 쓰면 출처 URL과 라이선스를 문서에 남기고, 새 데이터 원천은 [`NOTICE.md`](NOTICE.md)와 `docs/14-local-db.md`에 추가한다. 공략 글은 사실만 자기 표현으로 요약하고 원문 문장을 옮기지 않는다([`wiki/README.md`](wiki/README.md)). 라이선스가 없는 저장소의 코드는 복사하지 않는다.
 - 문서의 사실은 `[관찰]`(직접 확인)과 `[미검증]`(추정, 외부 확인 필요)으로 구분한다.
 - 애드온 ↔ 백엔드 형식을 바꾸면 `docs/11-mvp-contract.md`에 계약 개정으로 적는다.

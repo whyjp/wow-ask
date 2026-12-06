@@ -4,13 +4,15 @@
 생성기: tools/wowf_db/build.py (wow-f 저장소)
 
 원본에 가한 변환:
-1. 필드 선택: 퀘스트(한국어 이름, 레벨, 최소 레벨, 시작/종료 주체 종류와 ID), NPC(한국어 이름, 레벨 범위,
-   대표 좌표), 오브젝트(한국어 이름, 대표 좌표), 아이템(한국어 이름)만 남겼다. 나머지 필드는 버렸다.
-2. 압축: 엔티티 하나를 한 줄 Lua 위치 표 `[id]={...}` 로 다시 썼다(뒤쪽 nil 생략, 좌표 소수 둘째 자리).
+1. 필드 선택: 퀘스트, NPC, 오브젝트, 아이템 원본 표의 필드를 로컬 DB 의 표와 열(quests, npcs, objects, items,
+   names_ko, locations, quest_objective_npcs, waypoints, roaming, sources; 와스크 저장소 docs/14-local-db.md 4절)로 옮겼다.
+2. 재구성: 엔티티를 SQLite 표(data/db/local.sqlite)의 행으로 다시 썼다.
 3. 한국어 이름 병합: l10n/Forever/lookup*/koKR.lua 와 lookupOverrides.lua(koKR) 의 이름을 같은 행에 합쳤다.
    한국어 이름이 없으면 비워 두었다(영어로 대체하지 않음).
 4. 좌표: 원본 spawn 의 지역(AreaTable) ID 를 support/Forever/Zones/areaIdToUiMapId.lua 로 uiMapId 로 바꾸고,
-   엔티티마다 대표 좌표 1개를 골랐다. 좌표 값 자체는 재투영하지 않았다(원본이 이미 Forever 변환본).
+   spawn 점과 퀘스트 trigger 점마다 locations 표에 한 행으로 남겼다(소수 둘째 자리). 좌표 값 자체는 재투영하지 않았다
+   (원본이 이미 Forever 변환본). {-1,-1} 은 좌표 없이 status=instance 로 남겼다. 순찰 경로(waypoints 필드)는 연속 중복점을
+   줄이고 경로당 100점으로 솎아 waypoints 표에 남겼다.
 5. 원본의 보정 중 포에버 델타 계층(src/corrections/Forever 의 generated 델타 베이스, 트레이스, forever*Fixes)과
    legacy/classicQuestFixes.lua(클래식 퀘스트 보정, 선택적 브레드크럼 포함)만 적용했다. 나머지 클래식 보정(legacy/ 의 다른 파일)과
    진영별 동적 보정(LoadDynamic)은 적용하지 않았다(동적 트레이스의 시작/종료 주체는 양 진영 합집합으로 더했다). 델타에는 Wowhead 유래 주석과 플레이어 트레이스 집계가 섞여 있다(NOTICE.md).
@@ -19,8 +21,10 @@
 [wago.tools DB2, 빌드 1.60.1.71139, 취득 2026-12-03] 변환:
 1. 필드 선택: 주문(이름, 랭크 표기, 설명 원문, 아이콘 fileID, 레벨), 직업/종족 기술, 특성(Talent/TalentTab,
    Trait 계열은 원본 행 그대로), 제작법(재료, 결과 아이템, 도안), 마법부여, 업적, 평판, 종족, 직업, 던전,
-   지역 이름, 아이템 품질/아이콘/레벨, 주문 수치(재사용 대기시간, 지속시간, 사거리, 비용, 시전 시간, 효과 값)를
+   지역 이름, 아이템 품질/아이콘/레벨, 아이템 속성(판매가, 귀속, 착용 부위, 중첩 등), 던전 조율 레벨
+   (ContentTuning, MapDifficulty), 비행 지점과 경로(TaxiNodes, TaxiPath), 클라이언트 NPC·고정 오브젝트 이름
+   (Creature, GameObjects: 빈 한국어 이름 채우기), 아이템 세트 구성품과 세트 효과(ItemSet, ItemSetSpell),
+   주문 수치(재사용 대기시간, 지속시간, 사거리, 비용, 시전 시간, 효과 값과 설명 변수 정의)를
    남겼다. 설명의 $ 변수는 같은 빌드 DB2 값으로 푼 사본을 따로 둔다(풀 수 없는 변수는 원문 유지). 원문도 남긴다.
 2. 걸러내기: OLD/TEST/DND 등 개발용 이름, 주문 이름이 없는 기술 행, ExpansionID<0 아이템, 시험용 전문기술.
 3. 병합: QuestieDB 아이템 행은 값을 보존하고 비어 있는 칸(품질, 아이콘, 레벨, 한국어 이름)만 채웠다.
-4. 애드온에는 직업/종족 기술과 특성 주문의 이름·아이콘·랭크·습득 레벨과 아이템 품질·아이콘만 싣는다.

@@ -10,10 +10,10 @@
 |---|---|---|---|
 | QuestieDB `github.com/Questie/QuestieDB` | (16절: 델타 `src/corrections/Forever/{generated,traces}/*`, `forever*Fixes.lua`, `src/corrections/enum/*` 추가) `data/Forever/forever{Quest,Npc,Item,Object}DB.lua`, `data/Forever/conversion.json`, `l10n/Forever/lookup{Quests,Npcs,Items,Objects}/koKR.lua`, `l10n/Forever/lookupOverrides.lua`(koKR만), `src/meta/{quest,npc,item,object}Meta.lua`(필드 순서 검증), `support/Forever/Zones/areaIdToUiMapId.lua`(지역→지도), `LICENSE.md`, `gpl-3.0.md`, `PROVENANCE.md` | `e1850586952b2968cfe17bc2382eb7ece3cdb5af` (2026-12-02T23:30:40Z, 취득 2026-12-03; 이전 `08d2eaa6`) | 아래 3절. "GPL-3.0"으로 단정할 수 없음 |
 | Questie `github.com/Questie/Questie` (라이선스 참고용, 데이터 원천 아님) | `LICENSE.md` | `6c70af1cc283ad4821a5a7b5e9d10f061c343754` (취득 2026-12-03; 이전 `70646dc`, `LICENSE.md` blob sha 동일) | QuestieDB LICENSE.md가 "Questie에서 가져온 부분은 Questie 라이선스를 따른다"고 해서 함께 보관 |
-| OpenMap `github.com/openmap-world/openmap` (MIT, 14절) | `OpenMap/Data/Forever/Levels.lua`(지역 레벨대), `OpenMap/Data/Forever/Places.lua`(던전 입구와 레벨), 루트 `LICENSE` | `0c8c81273e454ae2a0079c9cdbe444fcf054d9c0` (2026-11-29T16:57:52Z, 취득 2026-12-03) | MIT, 사본 `tools/wowf_db/licenses/OpenMap-MIT.txt`. Blizzard 아트는 제외 |
-| wowsims/forever `github.com/wowsims/forever` (MIT, 18절) | `assets/database/db.json`, `assets/database/leftover_db.json`(아이템 능력치·무기 피해), `proto/common.proto`(능력치 번호), 루트 `LICENSE` | `6d9f826e21a1a0f5b0a93c79e26f63917aa77cf9` (2026-12-03T08:41:14Z, 취득 2026-12-03) | MIT, 사본 `tools/wowf_db/licenses/wowsims-forever-MIT.txt` |
-| What's Training `github.com/fusionpit/WhatsTraining` (MIT, 21절) | `Classes/Camelot/<직업>.lua` 9개, `Classes/Camelot/QuestSpells.lua`, 루트 `LICENSE` | `59763c2105428ccf99926919824c23d850bfbaa4` (2026-11-26T14:56:35Z, 취득 2026-12-03) | MIT, 사본 `tools/wowf_db/licenses/WhatsTraining-MIT.txt` |
-| forever-db `github.com/foreverfraddons/forever-db` (GPL-3.0, 22절, `docs/27`) | 릴리스 `latest`의 `forever.json.gz` + 같은 커밋의 `ForeverDB/LICENSE-*.txt` 4개 | 버전 `2026.12.03.70`, 커밋 `32fba96f…`, sha256 `19d9e348…`(취득 2026-12-03) | GPL-3.0(원천별 고지 사본 `tools/wowf_db/licenses/ForeverDB-*.txt`) |
+| OpenMap `github.com/openmap-world/openmap` (MIT, 14절) | `OpenMap/Data/Forever/Levels.lua`(지역 레벨대), `OpenMap/Data/Forever/Places.lua`(던전 입구와 레벨), 루트 `LICENSE` | `0c8c81273e454ae2a0079c9cdbe444fcf054d9c0` (2026-11-29T16:57:52Z, 취득 2026-12-03) | MIT, 사본 `licenses/OpenMap-MIT.txt`. Blizzard 아트는 제외 |
+| wowsims/forever `github.com/wowsims/forever` (MIT, 18절) | `assets/database/db.json`, `assets/database/leftover_db.json`(아이템 능력치·무기 피해), `proto/common.proto`(능력치 번호), 루트 `LICENSE` | `6d9f826e21a1a0f5b0a93c79e26f63917aa77cf9` (2026-12-03T08:41:14Z, 취득 2026-12-03) | MIT, 사본 `licenses/wowsims-forever-MIT.txt` |
+| What's Training `github.com/fusionpit/WhatsTraining` (MIT, 21절) | `Classes/Camelot/<직업>.lua` 9개, `Classes/Camelot/QuestSpells.lua`, 루트 `LICENSE` | `59763c2105428ccf99926919824c23d850bfbaa4` (2026-11-26T14:56:35Z, 취득 2026-12-03) | MIT, 사본 `licenses/WhatsTraining-MIT.txt` |
+| forever-db `github.com/foreverfraddons/forever-db` (GPL-3.0, 22절, `docs/27`) | 릴리스 `latest`의 `forever.json.gz` + 같은 커밋의 `ForeverDB/LICENSE-*.txt` 4개 | 버전 `2026.12.03.70`, 커밋 `32fba96f…`, sha256 `19d9e348…`(취득 2026-12-03) | GPL-3.0(원천별 고지 사본 `licenses/ForeverDB-*.txt`) |
 | wago.tools DB2 공개 CSV(제품 `wowf`) | 주문, 직업 기술, 특성, 제작법, 마법부여, 업적, 평판, 종족, 직업, 던전, 지역 이름, 아이템 품질/아이콘/속성, 던전 조율 레벨 (11절, 18절) | 빌드 `1.60.1.71139`, 파일 72개 SHA-256 고정(취득 2026-12-03. 이 문서 작성 뒤 ContentTuning·MapDifficulty·ItemExtendedCost, 주문 수치 표, TaxiNodes·TaxiPath 추가) | 오픈소스 라이선스 없음. Blizzard 게임 데이터. 계약 19.6 예외로 사용 |
 
 - 파일별 blob sha와 크기는 [`tools/wowf_db/SOURCES.lock.json`](../tools/wowf_db/SOURCES.lock.json)에 있다. 빌드는 그 sha의 파일만 받고(`gh api .../contents/<path>?ref=<sha>`, 순차), 받은 바이트의 git blob sha를 잠금과 대조한다. 다르면 중단한다.
@@ -23,10 +23,11 @@
 ## 2. 재생성
 
 ```
-python -X utf8 tools/wowf_db/build.py build              # 잠긴 sha로 SQLite + 애드온 데이터
+python -X utf8 tools/wowf_db/build.py build              # 잠긴 sha로 SQLite + 데이터 고지(licenses/)
 python -X utf8 tools/wowf_db/build.py build --only sqlite
+python -X utf8 tools/wowf_db/build.py build --only notices  # 기존 SQLite 와 잠금으로 데이터 고지만
 python -X utf8 tools/wowf_db/build.py build --update     # QuestieDB HEAD로 잠금 갱신 후 빌드
-python -X utf8 tools/wowf_db/build.py check              # 잠금 sha = 원본 캐시 = SQLite meta = 애드온 Data_meta 인지
+python -X utf8 tools/wowf_db/build.py check              # 잠금 sha = 원본 캐시 = SQLite meta = 데이터 고지(THIRD_PARTY.txt)의 커밋인지
 python -X utf8 tools/wowf_db/build.py stats
 python -X utf8 -m unittest discover -s tools/wowf_db -p "test_*.py"
 ```
@@ -35,9 +36,9 @@ python -X utf8 -m unittest discover -s tools/wowf_db -p "test_*.py"
 
 - 원본 캐시: `data/db/raw/<owner_repo>/<sha>/<path>` (gitignore).
 - 크기와 압축: `local.sqlite`는 압축하지 않은 일반 SQLite(약 85.5MB, 2026-12-05 [관찰])이고 빌드와 질의 모두 압축을 쓰지 않는다. 배포용 데이터 팩만 xz로 압축해 약 10.8MB로 줄이고 설치 때 한 번 푼다. 방식과 측정은 [33](33-distribution-and-fe-shell.md)의 R3.
-- 커밋 대상: 생성기, 테스트, `SOURCES.lock.json`, `dev/WowfAskData/WowfAskData.toc`, `dev/WowfAskData/Data.lua`(로더), `dev/WowfAskData/Licenses/*`. 커밋하지 않는 것: `data/db/`, `dev/WowfAskData*/Data_*.lua`(데이터). TOC와 Licenses의 날짜는 잠금의 취득일에서 오므로 같은 sha로 다시 빌드해도 git 변경이 생기지 않는다.
+- 커밋 대상: 생성기, 테스트, `SOURCES.lock.json`, 데이터 고지 `licenses/*`(5절). 커밋하지 않는 것: `data/db/`. 고지의 날짜는 잠금의 취득일에서 오므로 같은 sha로 다시 빌드해도 git 변경이 생기지 않는다.
 - 게임 폴더에는 쓰지 않는다. `meta.build`에 넣는 클라이언트 빌드는 `C:\World of Warcraft\.build.info`를 읽기만 해서 얻는다.
-- `dev/WowfAskData` 는 AddOns 에 연결하지 않는다. `tools/wowf_ask/install.ps1` 은 `WowfAsk` 와 슬롯 256개만 연결한다.
+- `tools/wowf_ask/install.ps1` 은 `WowfAsk` 와 슬롯 256개만 AddOns 에 연결한다.
 
 ## 3. 라이선스 단서 (가장 중요)
 
@@ -55,10 +56,10 @@ QuestieDB `LICENSE.md`(고정 sha) 원문 인용:
 
 요약:
 - 우리가 쓰는 `data/`와 `l10n/`은 PROVENANCE.md상 **Questie에서 가져온 부분**이고, 그 부분은 Questie 자체 라이선스를 따른다. Questie `LICENSE.md`도 같은 구조다. 과거 기여자 100여 명의 동의를 다 받지 못했으니 의심스러우면 "all rights reserved"로 보라고 하고, GPLv3로 동의한 기여자 명단(QuestieDB 7명, Questie 10명)을 따로 적어 둔다.
-- Questie 팀은 GPLv3 조건의 포크/복사를 **용인**한다. 다만 모든 기여자를 대신해 약속할 수는 없다고 밝힌다. 그래서 우리 산출물 어디에도 "License: GPL-3.0"이라고 단정해 쓰지 않는다. `sources.license`와 애드온 메타에는 `GPLv3 intent; mixed historic contributor licensing (see QuestieDB LICENSE.md)`라고 적는다.
+- Questie 팀은 GPLv3 조건의 포크/복사를 **용인**한다. 다만 모든 기여자를 대신해 약속할 수는 없다고 밝힌다. 그래서 우리 산출물 어디에도 "License: GPL-3.0"이라고 단정해 쓰지 않는다. `sources.license`에는 `GPLv3 intent; mixed historic contributor licensing (see QuestieDB LICENSE.md)`라고 적는다.
 - Questie의 이름과 로고는 쓰지 않는다. 출처 줄의 "자료: QuestieDB"는 출처 표시로만 쓴다.
 - `[관찰]` PROVENANCE의 이관 기준 커밋 `454b9d0…` 시점에는 Questie 저장소 루트에 라이선스 파일이 없었다(루트 목록 확인). `LICENSE.md`는 2026-10-21 커밋 `023895b`("Added licensing information")에서 처음 추가되었다. 즉 데이터를 가져온 시점에는 라이선스가 없었고, 라이선스 문서는 나중에 붙었다. 사본은 Questie master `70646dc…`의 것이다.
-- 우리가 하는 일: 고정 sha, GPL-3.0 전문 사본, 두 LICENSE.md 사본, PROVENANCE 요약, 변경 고지(`CHANGES.txt`: 날짜, 필드 선택, 압축, 한국어 이름 병합, 좌표 대표점, 보정 미적용), `THIRD_PARTY.txt`를 `dev/WowfAskData/Licenses/`에 둔다. 모든 데이터 파일 머리말에 출처 URL, 전체 sha, 취득일, 변경 요약, 라이선스 단서 한 줄을 넣는다.
+- 우리가 하는 일: 고정 sha, GPL-3.0 전문 사본, 두 LICENSE.md 사본, PROVENANCE 요약, 변경 고지(`CHANGES.txt`: 날짜, 4절 표와 열로 옮긴 필드, SQLite 행으로 재구성, 한국어 이름 병합, 지역 ID→uiMapId 변환과 spawn·trigger 점마다 `locations` 한 행, 순찰 경로 솎기(29절), 보정 미적용), `THIRD_PARTY.txt`를 `licenses/`에 둔다. `sources` 표에 행마다 원천 경로, sha, 라이선스 단서를 넣는다.
 - 배포하려면 GPLv3 조건에 맞게 생성기 소스(이 저장소의 `tools/wowf_db/`)를 함께 제공한다. 그래도 위 단서 때문에 법적 위험이 0이 되지는 않는다.
 
 ## 4. SQLite 스키마 (`data/db/local.sqlite`)
@@ -85,36 +86,13 @@ QuestieDB `LICENSE.md`(고정 sha) 원문 인용:
 - QuestieDB 보정 중 **포에버 델타 계층(Base/Traces/Fixes)과 `src/corrections/Forever/legacy/classicQuestFixes.lua`(퀘스트 보정 하나)만** 16절대로 적용한다(`origin`, `layers` 열; legacy 는 맨 앞 계층이라 `layers` 가 `base,legacy,...` 로 남고 `origin` 은 `base` 그대로다). 나머지 legacy 5개와 동적 보정은 적용하지 않는다.
 - 선택적 브레드크럼(건너뛰어도 되는 소개 퀘스트): `quests.breadcrumb_for`(INTEGER, 이 퀘스트가 이어지는 퀘스트 ID)와 `quests.breadcrumbs`(TEXT, 이 퀘스트로 이어지는 브레드크럼 ID 의 JSON 정수 배열). 값이 없으면 둘 다 NULL 이다(`pre_quest_single` 의 `[]` 와 다르다). QuestieDB 키 `breadcrumbForQuestId`·`breadcrumbs` 에서 온다. 두 방향이 서로 맞지 않는 원천 항목이 있으므로(예: 8415↔8414, 1200←1198) 소비하는 쪽이 양쪽을 합쳐 읽어야 한다 `[관찰]`. 예: 165 은둔자 → 148 다크샤이어로부터의 보급품(`breadcrumb_for=148`, 148 의 `breadcrumbs=[165]`, 148 의 `pre_quest_single=[]`). 보정은 Forever/legacy 에서만 이 사실을 준다. 클래식(`Era/classicQuestFixes.lua`) 파일과 (퀘스트 ID, 필드) 단위로 비교하면 71곳이 다르고(항목 ID 15개는 Era 에만, 2개는 legacy 에만 있다) 브레드크럼 쌍 6개(165→148 등)는 모두 같다 `[관찰]`. 포에버 클라이언트용 데이터가 상속하는 쪽은 `Forever/legacy/`(README: 변환된 클래식 기준선, 계속 활성)다.
 
-## 5. 생성기 출력 데이터 스키마 (`dev/WowfAskData/`)
+## 5. 데이터 고지 (`licenses/`)
 
-- `dev/WowfAskData` 는 데이터 생성기 출력과 고지 원천 폴더다. 게임 AddOns 에는 연결하지 않고, 애드온은 이 표를 읽지 않는다. 애드온이 쓰는 값은 서비스가 같은 로컬 DB 로 refs 에 채운다(계약 19.4).
-- 폴더/TOC: 생성기가 WoW 애드온 형식(`WowfAskData.toc`, `## Interface: 16001`, `## LoadOnDemand: 1`, `## Dependencies` 없음)으로 만든다. 용량이 24MB를 넘으면 `WowfAskData2`, `WowfAskData3` …으로 나뉜다. 현재 빌드(QuestieDB + wago)는 **한 개, 2.40MB**(Licenses 포함)다. lupa(Lua 5.1) 전체 로드는 약 290ms다 `[관찰]`.
-- 파일 구성: `Data_meta.lua`, `Data_q1.lua`, `Data_n1.lua`, `Data_o1.lua`, `Data_i1.lua`, `Data_s1.lua`(wago 단계가 있을 때, 고유 상수 12만 개마다 `q2`, `n2` …로 나뉨), 마지막에 로더 `Data.lua`. 데이터 파일은 `local _, T = ...` 다음에 `T.<키><번호> = { [id]={...}, ... }` 리터럴 하나만 있다. `_G`, `C_*` 접근이나 함수는 없다. 로더가 이를 `WowfAskData.q/n/o/i/s`로 합치고 `T`의 조각을 지운다.
-
-```
-WowfAskData = {
-  meta  = { source="QuestieDB", source_sha="<40자>", acquired="YYYY-MM-DD", license="GPLv3 intent; ...", schema=1,
-            wago_build="1.60.1.71139", wago_acquired="YYYY-MM-DD" },   -- wago 항목은 wago 단계가 있을 때만
-  parts = { meta, ... },          -- 분할 애드온마다 하나씩
-  q = { [questId]  = { name_ko, level, min_level, starter_kind, starter_id, ender_kind, ender_id, alt_quests } },   -- alt_quests: 같은 목표의 택일 퀘스트 ID 목록(없으면 nil), 28절
-  n = { [npcId]    = { name_ko, level_min, level_max, ui_map_id, x, y } },
-  o = { [objectId] = { name_ko, ui_map_id, x, y } },
-  i = { [itemId]   = { name_ko, quality, icon_file_id } },   -- quality/icon 은 wago(없으면 nil)
-  s = { [spellId]  = { name_ko, icon_file_id, rank_ko, learn_level } },   -- wago: 직업/종족 기술과 특성 주문만
-}
-```
-
-| 필드 | 뜻 |
-|---|---|
-| `name_ko` | 한국어 이름, 없으면 `nil`(영어 대체 없음) |
-| `starter_kind`, `ender_kind` | `1`=NPC(`n`에서 찾기), `2`=오브젝트(`o`), `3`=아이템(`i`, 시작만), `nil`=없음 |
-| `ui_map_id, x, y` | 대표 좌표 1개. `C_Map`용 uiMapId, x/y는 0~100 백분율(소수 둘째 자리). 없으면 `nil` |
-| `level`, `min_level` | 퀘스트 레벨, 수락 최소 레벨 |
-
-- 뒤쪽 `nil`은 생략되므로 `row[4]`가 없을 수 있다. 위치 인덱스로 읽고 `nil`을 허용할 것.
-- 포함 기준: 퀘스트 전부(4,244), 한국어 이름이나 좌표가 있는 NPC(9,112)와 오브젝트(4,727), 한국어 이름이 있는 아이템(14,344). 여기에 **한국어 표에만 있고 엔티티 데이터에는 없는 ID**(퀘스트 13, NPC 81, 오브젝트 118, 아이템 8,342)를 `{ name_ko }` 한 칸짜리 행으로 더했다. ID로만 찾으므로 다른 엔티티로 잘못 풀릴 일은 없지만, 그 ID가 이 클라이언트에 실제로 있는지는 확인되지 않았다 `[미검증]`. 최종 건수는 q 4,257, n 9,193, o 4,845, i 22,686이었고, wago 병합 뒤에는 i 28,749(한국어 이름 또는 아이콘이 있는 아이템), s 3,508이다. `i` 의 `quality`(0~7, `OverallQualityID`)와 `icon_file_id`(`Item.IconFileDataID`)는 wago 값이며 없으면 nil이다. `s` 의 `rank_ko`는 "1 레벨"처럼 한국어 클라이언트 표기 그대로다.
-- 애드온의 자료 줄은 서비스가 DB 필드(`ko_source`, `locations.origin`, `meta`)로 만든 출처를 쓴다(계약 19.4 표).
-- 필드 순서를 바꾸면 `build.py`의 `ADDON_FIELDS`, `addon_rows`, 이 절을 같이 고친다(`meta.schema` 증가).
+- 저장소 루트 `licenses/` 한 폴더에 데이터 고지와 제3자 라이선스 전문 사본을 둔다. 공개 데이터 팩(`local.sqlite`)과 함께 나가는 고지가 이 폴더다(`docs/33` R3).
+- 생성 고지: `THIRD_PARTY.txt`(원천 목록, 커밋 sha, 쓰는 값, 라이선스 단서, 마지막 줄에 폴더의 파일 목록), `CHANGES.txt`(변경 고지), `PROVENANCE-summary.txt`, `Blizzard-WagoDB2.txt`. `build.py build`(또는 `build --only notices`)의 `license_files`가 잠금 파일과 원본 캐시로 다시 쓴다. 손으로 고치지 않는다. 문구를 바꾸려면 생성기를 고치고 다시 만든다. 시험 `TestCommittedThirdParty`(`tools/wowf_db/test_build.py`)는 커밋된 `THIRD_PARTY.txt`가 잠금의 원천을 모두 적는지, [4] 이후 원천 절이 생성기 문구(`other_sources_section`)와 같은지, 마지막 줄의 파일 목록이 폴더와 같은지, 전문 사본의 git blob sha 가 잠금의 상류 파일과 같은지 본다. `CHANGES.txt`와 THIRD_PARTY [1]~[3] 절은 대조하지 않는다.
+- 전문 사본: `GPL-3.0.md`, `QuestieDB-LICENSE.md`, `Questie-LICENSE.md`(원본 캐시에서 쓴다), `ForeverDB-LICENSE-*.txt`, `OpenMap-MIT.txt`, `WhatsTraining-MIT.txt`, `wowsims-forever-MIT.txt`(상류 파일 바이트 그대로, 이 폴더가 원본), `Leatrix-NOTICE.txt`(원본 `tools/wowf_db/vendor/leatrix/NOTICE.txt`).
+- `build.py check`는 `THIRD_PARTY.txt`의 QuestieDB 커밋이 잠금 sha 와 같은지 본다.
+- 인게임 라이선스 탭은 이 폴더의 파일을 "전문 위치(저장소 경로, 게임 폴더에는 없음)"로 보인다(`tools/addon_licenses.json`, 계약 39절).
 
 ## 6. 좌표 변환과 한계
 
@@ -310,10 +288,8 @@ python -X utf8 tools/wowf_ask/local_mcp.py --db data/db/local.sqlite
 
 - id로 직접 조회하면 빼지 않고 `opposite_faction`만 표기한다. 이름 검색에서 빠진 건수는 `faction_filtered`, `race_filtered`, `class_filtered`에 센다.
 
-### 11.7 애드온과 라이선스
-- 애드온에는 소형 표만 싣는다. `s`(직업/종족 기술과 특성 주문 3,508개: 이름, 아이콘, 랭크, 습득 레벨)와 `i`의 품질/아이콘이다. 나머지는 SQLite 전용이다.
-- 데이터 파일 머리말에 "출처2: Blizzard 게임 데이터, wago.tools DB2 공개 CSV(제품 wowf, 빌드, 취득일). 오픈소스 라이선스 주장 없음" 줄을 넣는다.
-- `Licenses/Blizzard-WagoDB2.txt`(계약 19.6-3 문구)를 만든다. `THIRD_PARTY.txt` [2]에는 테이블별 SHA-256을, `CHANGES.txt`에는 wago 변환 내역을 적는다.
+### 11.7 라이선스
+- `licenses/Blizzard-WagoDB2.txt`(계약 19.6-3 문구)를 만든다. `THIRD_PARTY.txt` [2]에는 테이블별 SHA-256을, `CHANGES.txt`에는 wago 변환 내역을 적는다.
 - wowdb는 대량 수집하지 않는다(`docs/results/data-source-wowdb.md`). guide와 camp/legacy는 원천이 없으므로 wowdb 질의를 유지한다.
 
 ### 11.8 특성 트리 평탄화와 `local_talent` (Trait 계열)
@@ -475,7 +451,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 
 ### 14.1 원천 `[관찰]`/`[인용]`
 - 저장소 `openmap-world/openmap`, 고정 커밋 `0c8c81273e454ae2a0079c9cdbe444fcf054d9c0`(2026-11-29T16:57:52Z). `gh api`로 파일 단위만 받았다(저장소 클론·대량 조회 없음, 요청에 개인정보 없음). 잠금 파일(`SOURCES.lock.json`)의 세 번째 `sources` 항목이고 파일은 3개다.
-  - `LICENSE`(blob `a448949f…`, 1573 B): MIT, `Copyright (c) 2026 OpenMap contributors`. 끝에 "이 라이선스는 OpenMap의 코드, 데이터 표, 도구에 적용되고 Blizzard 아트(텍스처, `art/edits/`)는 제외하며, 묶인 라이브러리는 각자의 라이선스를 따른다"는 단락이 붙는다. 사본은 `tools/wowf_db/licenses/OpenMap-MIT.txt`(바이트 그대로, blob sha 일치).
+  - `LICENSE`(blob `a448949f…`, 1573 B): MIT, `Copyright (c) 2026 OpenMap contributors`. 끝에 "이 라이선스는 OpenMap의 코드, 데이터 표, 도구에 적용되고 Blizzard 아트(텍스처, `art/edits/`)는 제외하며, 묶인 라이브러리는 각자의 라이선스를 따른다"는 단락이 붙는다. 사본은 `licenses/OpenMap-MIT.txt`(바이트 그대로, blob sha 일치).
   - `OpenMap/Data/Forever/Levels.lua`(2312 B): `ns.MapLevels[uiMapID] = {min, max}` 42개.
   - `OpenMap/Data/Forever/Places.lua`(14797 B): `ns.MapPlaces.instances`(입구 그룹 31개, 항목 40개), `unplaced`(0개). 수송·보스·항로는 읽지 않는다.
   - `OpenMap/Data/Forever/DungeonBosses.lua`(12198 B, 2026-12-04 같은 sha 에서 추가): 보스 위치 → 표 `dungeon_boss_places`(32.2절).
@@ -554,7 +530,6 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - `quest_titles_ko(quest_id, title_ko, collected_at)`: 한국어 제목 사이드카 `data/db/collected/quest_titles_ko.json`(형식 `{"_meta":{"build","collected_at"},"titles":{"<questID>":"제목"}}`, 게임에서 수집하는 별도 작업이 만든다)를 빌드 끝에서(`build --titles`로 단독 병합도 가능) 합친다. 우선순위는 **기존 l10n koKR > 사이드카**: `quests.name_ko`/`names_ko.name_ko`가 NULL 일 때만 채우고, 이전 사이드카 값으로 채운 것은 새 값으로 바꾼다. 파일이 없으면 건너뛴다. 도구(`local_zone_quests`)는 `quests.name_ko`가 NULL 이어도 이 표로 한 번 더 채운다.
 - `locations`에도 `origin` 열(그 좌표의 엔티티 행이 생긴 계층)이 있다.
 - 좌표: 신규 NPC/오브젝트의 `spawns`는 `locations`로 들어가고(`area_id` → `areaIdToUiMapId`, 강물터 16591 → uiMap 2548), `quests.triggerEnd`는 `role='trigger'`. `quests.zone_id`는 델타의 `zoneOrSort` 그대로(양수 = AreaTable, 음수 = QuestSort).
-- 생성기 출력 `Data_*.lua` 도 이 DB 에서 만들므로 델타 행이 들어간다(데이터 파일은 gitignore 라 커밋되지 않는다).
 
 ### 16.4 도구 `local_zone_quests(zone | ui_map_id, level?, limit?, faction?)`
 - 하위 지역을 합쳐(`areas.parent_id` 재귀) `quests.zone_id`가 그 지역들인 퀘스트를 모은다. 마을처럼 퀘스트가 직접 붙지 않은 하위 지역(아우버다인, 골드샤이어)은 최상위 지역 기준으로 다시 보고 `zone_scope`(requested/used/note)에 그렇다고 적는다. `level`을 생략하면 서버 인자 `--level`(선택, 기본 없음)을 쓴다. 서비스가 이 인자를 넘기게 하는 일(`service.py`)은 이 작업 범위 밖이라 하지 않았다(모델이 도구 인자로 level 을 준다. 사전 조회는 질문 컨텍스트의 level 을 쓴다). 음수 `zone_id`(QuestSort: 직업/이벤트)는 지역이 아니라서 뺀다. 진영/종족/직업 필터는 기존 서버 필터를 그대로 쓴다.
@@ -620,7 +595,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 | + ItemSparse 걸러낸 행으로 보정 | 7,039 (57 보정) |
 | + wowsims | 1,803 (5,236 보정) |
 - 남은 1,803개는 ItemSparse 와 wowsims 에 모두 없다. 1차 원천이 없으므로 NULL 로 둔다.
-- 애드온 데이터(`Data_i*.lua`)의 아이템 품질도 같이 채워진다(능력치·무기 피해·F1 속성은 넣지 않음, D6). 그래서 애드온 `Licenses/`에 `wowsims-forever-MIT.txt`와 `THIRD_PARTY.txt` [3] 항목을 넣는다.
+- wowsims 값이 DB 에 들어가므로 `licenses/`에 `wowsims-forever-MIT.txt`와 `THIRD_PARTY.txt` [3] 항목을 넣는다.
 
 ### 18.4 던전 지도와 레벨 연결
 - `[관찰]` 이 빌드의 `LFGDungeons.MapID`는 76행 모두 0 이다. 그래서 지도는 이름으로만 잇고 있었고, 철자가 다른 3행(Stormwind Stockades ↔ Stockade, Zul'Farak ↔ Zul'Farrak, Onyxia ↔ Onyxia's Lair)과 날개 행(검은바위 첨탑 하층/상층, 혈투의 전장 3개), Hall of Thanes 가 `map_id` 없이 남았다.
@@ -637,7 +612,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - `local_dungeon`: `instance_kind`, `content_tuning_level`, `entry_level`, `client_levels_note`. 날개 행은 자기 입구만 묶는다(하층에 상층 범위를 섞지 않음). 지역 찾기 행은 빌드가 이은 `zone_levels` 범위를 쓰고, 이름만 걸린 다른 입구(예: 저습지 ↔ 발굴 현장: 저습지)로 대신하지 않는다.
 
 ### 18.6 크기·시간 `[관찰]` (작업 폴더 새 빌드, `--only sqlite`)
-- SQLite 60,944,384 B → 63,623,168~63,631,360 B (+2.68~2.69 MB, 빌드마다 페이지 배치 차이). 전체 빌드 22.0 초 → 19.6~24.8 초(네 번 측정, 차이는 측정 잡음 범위). 단계별: wago 4.6 초, wowsims 1.2 초. 애드온 데이터는 2,665,050 B → 2,655,370 B(품질 `nil`이 숫자로 바뀌어 조금 줄었다).
+- SQLite 60,944,384 B → 63,623,168~63,631,360 B (+2.68~2.69 MB, 빌드마다 페이지 배치 차이). 전체 빌드 22.0 초 → 19.6~24.8 초(네 번 측정, 차이는 측정 잡음 범위). 단계별: wago 4.6 초, wowsims 1.2 초.
 - 시험: `tools/wowf_db/test_db_items.py`, `tools/wowf_db/test_wowsims.py`, `tools/wowf_ask/test_local_items.py`.
 
 ## 19. override 정책과 감사 표 `value_overrides` (사용자 결정 2026-12-03)
@@ -815,7 +790,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - 324 ↔ 526: 기본 표 두 행의 필드 16은 nil이다. 관계는 보정 파일 `src/corrections/Forever/foreverQuestFixes.lua`가 준다(`[324]` 103~105행 `[questKeys.exclusiveTo] = {526}`, `[526]` 180~184행 `exclusiveTo = {324}`). 이 두 행의 `layers`는 `base,fixes`다 `[관찰]`.
 - 의미(Questie 와 같음): 배열의 퀘스트를 받았거나 끝냈으면 이 퀘스트는 받을 수 없다. 포에버 클라이언트에서 둘 중 하나만 실제로 열리는지는 `[미검증]`.
 - `local_quest.exclusive_with`(맨 끝 키, 이름 참조 목록)와 `local_zone_quests` 행의 `exclusive_with`(맨 끝 키, ID 최대 4개)로 노출한다. 두 퀘스트가 같은 목표면 하나만 소개하고 다른 하나는 택일이라고 말한다.
-- 애드온 데이터 팩 `q[id][8]`(`alt_quests`)에는 택일 중 **같은 목표**인 쌍만 싣는다(`build.same_goal_exclusive`). 같은 목표 = (가) 충분히 구체적인 목표 문장이 같다(글자·숫자만 남긴 길이 20 이상, 그 문장을 가진 퀘스트가 전체에서 2개 이하) 또는 (나) 이름, 완료 NPC, 한국어 목표 문장이 모두 같다. 이름만 같은 종족·직업 변형(대지의 부름 1516/1519/92466/94373)과 목표가 다른 택일(994 ↔ 995), 일반 문구('Speak to Dendrite.' 98731/98738/98739)는 싣지 않는다. 링크 버튼이 로그에 있는 쪽 퀘스트의 상태·목표를 대신 보이는 데만 쓴다(`dev/WowfAsk/UI/Refs.lua` `A.QuestLogId`). 기존 데이터 팩(8번째 값 없음)에서는 예전처럼 동작한다.
+- 서비스가 refs 에 채우는 택일 `alt`(애드온 링크 버튼)에는 택일 중 **같은 목표**인 쌍만 싣는다(`tools/wowf_db/quest_alts.py` `same_goal_exclusive`). 같은 목표 = (가) 충분히 구체적인 목표 문장이 같다(글자·숫자만 남긴 길이 20 이상, 그 문장을 가진 퀘스트가 전체에서 2개 이하) 또는 (나) 이름, 완료 NPC, 한국어 목표 문장이 모두 같다. 이름만 같은 종족·직업 변형(대지의 부름 1516/1519/92466/94373)과 목표가 다른 택일(994 ↔ 995), 일반 문구('Speak to Dendrite.' 98731/98738/98739)는 싣지 않는다. 링크 버튼이 로그에 있는 쪽 퀘스트의 상태·목표를 대신 보이는 데만 쓴다(`dev/WowfAsk/UI/Refs.lua` `A.QuestLogId`).
 
 ## 29. 순찰(로밍) NPC 경로 `waypoints`, `roaming`과 출처 간 정합성 (사용자 지시 2026-12-04)
 
@@ -831,9 +806,8 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 | 안 | 장점 | 단점 |
 |---|---|---|
 | (채택) 새 표 `waypoints`(점) + `roaming`(요약) | `locations` 소비 코드에 영향 없음 | 표 두 개 추가 |
-| `locations`에 `role='waypoint'` 행 | 표 추가 없음 | `local_mcp`의 `locations` 조회 중 role 필터가 없는 곳이 있다(NPC `location_count`, 거리 계산 `_pos` 등)과 `build.best_points`·`export_lua`·`localdb.py`가 영향을 받는다. 점이 17,639개라 행이 2.1배 |
+| `locations`에 `role='waypoint'` 행 | 표 추가 없음 | `local_mcp`의 `locations` 조회 중 role 필터가 없는 곳이 있다(NPC `location_count`, 거리 계산 `_pos` 등)과 `localdb.py`가 영향을 받는다. 점이 17,639개라 행이 2.1배 |
 
-- 애드온 데이터 팩(`export_lua`)은 `locations`의 `role='spawn'`만 읽으므로 **경로를 싣지 않는다**(`Data*.lua`와 애드온 시험 불변).
 - 필드 읽기: `delta.USED`에 `waypoints`를 더했다. 포에버 보정 계층(fixes > traces > delta > 기본)이 같은 필드를 바꾸면 따른다. 현재 fixes가 기본 경로를 **비우는** NPC가 9개(예: 464 경비병 파커), 기본 경로를 **다른 경로로 교체하는** NPC가 2개(10880, 14842)다. 비움 보정은 spawns를 한 점으로 고치는 것과 함께 오는 경우가 있다. 오브젝트 필드 7(`waypoints`)은 원본에 값이 없다 `[관찰]`.
 - 점 수 `[관찰]`(보정 계층 반영 후, 검수 재현): 원본 경로 23,184점 → 연속 중복 제거 22,822점 → 경로당 100점 상한 적용 후 **20,378점 저장**(`waypoints` 행, NPC 496명, 경로 579개). 보정 계층을 빼고 기본 표만 세면 22,934 → 22,570 → 20,389다.
 - 연속 중복점 제거: 좌표를 소수 둘째 자리로 맞추고 연속 같은 점을 하나로(경로 모양·순서 유지, 단순화 알고리즘 없음). 효과는 작다(1.6%). 저장 상한은 경로당 **100점**(균등 간격, 처음·끝 유지): 100점은 그대로, 101점부터 100점으로 솎는다(시험으로 고정). 크기 보호용이고 도구 응답은 대표 점 4개만 낸다.
@@ -1605,7 +1579,6 @@ NFD 로 들어온 한글도 NFC 로 바꾼 뒤 판정합니다.
 - `names_ko` 에서 같은 NPC id 의 `name_ko`.
 - `value_fills` 에서 `policy_id='ko_fill_client_wdb'` 인 행.
 - 표 `client_wdb_prev` 와 `meta.client_wdb_report`.
-- 생성기 출력 `dev/WowfAskData*/Data_*.lua`(`build.addon_rows_db` 가 `npcs`, `names_ko` 에서 만듦).
 - 퀘스트 제목 사이드카 값(`quest_titles_ko` 표와 그 값으로 바뀐 `quests.name_ko`, `names_ko`).
 
 ### 41.6 현재 데이터 `[관찰]` (2026-12-05, 메인 DB 복사본에 적용)
