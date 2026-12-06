@@ -1,4 +1,4 @@
-"""정식·dev 서비스 동시 실행 시험(docs/36c 14.6). 임시 폴더와 OS 가 고른 임시 포트만 쓴다(:8777 은 쓰지 않는다).
+"""정식·dev 서비스 동시 실행 시험(docs/36c 14.6). 임시 폴더와 OS 가 고른 임시 포트만 쓴다(떠 있는 실제 서비스의 포트는 쓰지 않는다).
 
     python -X utf8 -m unittest tools.test_service_pair
     (임시 루트는 환경 변수 WASK_TEST_TMP 가 있으면 그 아래)
@@ -6,11 +6,12 @@
 같은 게임 로그(General.log) 하나에 정식 애드온 프레임(WFA|1|)과 dev 애드온 프레임(WFD|1|)이 섞여 있고,
 서비스 두 개(--fake)가 각자의 저장소 루트·슬롯·쓰기 폴더·대시보드 포트로 동시에 돈다. 단언:
 - 두 인스턴스 모두 0 으로 끝나고, 각자 허용한 폴더 밖에 쓰기 계열 호출이 0건(감사 훅, 상대 폴더 포함)
-- 대시보드 포트가 서로 다르고 8777 이 아니다
+- 대시보드 포트가 서로 다르다
 - 게임 폴더(로그)는 바뀌지 않는다
 - 서비스 진입은 `python -m wask.service`(코드 폴더 tools/wowf_ask, test_installed_layout.run_service)
-- 정식 짝 서비스는 정식 애드온의 질의(WFA)만 처리하고 dev 애드온의 질의(WFD)는 처리하지 않는다
-dev 짝 서비스가 WFD 만 읽는 것(반대 방향)은 서비스 단계(36c 14.5)의 변경이라 그때까지 건너뛴다.
+- 정식 짝 서비스(--variant prod)는 정식 애드온의 질의(WFA)만 처리하고 dev 애드온의 질의(WFD)는 처리하지 않는다
+- dev 짝 서비스(개발 체크아웃의 기본 변형)는 반대로 WFD 만 처리하고 dev 슬롯(WowAskDevSlot)에만 쓴다
+서비스 쪽의 더 넓은 시험(락, 경로 분리, 설정 해석)은 tools/wowf_ask/test_service_variant.py 다.
 """
 from __future__ import annotations
 
@@ -75,16 +76,20 @@ class ServicePairTest(unittest.TestCase):
             r = root / name
             repo = r / "repo"
             repo.mkdir(parents=True)
-            sl.SlotStore(repo / "dev" / "WowAskSlots").init()
+            if name == "dev":
+                sl.SlotStore(repo / "dev" / "WowAskDevSlots", variant="dev").init()
+            else:
+                sl.SlotStore(repo / "dev" / "WowAskSlots").init()
             cls.inst[name] = {"root": r, "repo": repo}
         results = {}
 
         def run(name):
             i = cls.inst[name]
+            variant = ["--variant", "prod"] if name == "prod" else []     # 개발 체크아웃의 기본 변형은 dev
             results[name] = til.run_service(
                 i["root"], WOWF,
                 ["--fake", "--fake-delay", "0", "--from-start", "--game-root", str(cls.game), "--repo", str(i["repo"]),
-                 "--dashboard-port", "0", "--no-wowdb", "--no-local", "--no-collect", "--max-seconds", "8"],
+                 "--dashboard-port", "0", "--no-wowdb", "--no-local", "--no-collect", "--max-seconds", "8", *variant],
                 allowed=[i["repo"]])
         ts = [threading.Thread(target=run, args=(n,)) for n in cls.inst]
         for t in ts:
@@ -113,7 +118,6 @@ class ServicePairTest(unittest.TestCase):
             self.assertIsNotNone(m, (name, r.out[-1500:]))
             ports[name] = int(m.group(1))
         self.assertNotEqual(ports["prod"], ports["dev"])
-        self.assertNotIn(8777, ports.values())
 
     def test_prod_service_handles_only_prod_addon(self):
         got = qids(self.inst["prod"]["repo"] / "data" / "ask" / "costs.jsonl")
@@ -123,7 +127,12 @@ class ServicePairTest(unittest.TestCase):
         self.assertNotIn(DEV_QC, data)
 
     def test_dev_service_handles_only_dev_addon(self):
-        self.skipTest("서비스 단계(docs/36c 14.5): dev 서비스가 WFD 표지와 dev 슬롯(WowAskDevSlot)을 쓰는 변경 전")
+        got = qids(self.inst["dev"]["repo"] / "data" / "ask" / "costs.jsonl")
+        self.assertEqual(got, [f"{DEV_QC}-001", f"{DEV_QC}-002"])
+        data = (self.inst["dev"]["repo"] / "dev" / "WowAskDevSlots" / "WowAskDevSlot001" / "Data.lua").read_text(encoding="utf-8")
+        self.assertIn(f'qid = "{DEV_QC}-001"', data)
+        self.assertIn("WowAskDevSlotData", data)
+        self.assertNotIn(PROD_QC, data)
 
 
 if __name__ == "__main__":

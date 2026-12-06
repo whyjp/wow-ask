@@ -1,11 +1,13 @@
-"""WowAsk 백엔드 서비스 (docs/11 7절). 표준 라이브러리만.
+"""WowAskService(정식) / WowAskService-dev(dev) 백엔드 서비스 (docs/11 7절). 표준 라이브러리만.
 
-    wask serve --game-root "C:\\World of Warcraft\\_forever_"                 # 설치 환경
-    python -X utf8 -m wask serve --game-root "C:\\World of Warcraft\\_forever_"  # 개발 체크아웃(tools/wowf_ask 폴더에서)
+    wask serve --game-root "C:\\World of Warcraft\\_forever_"                 # 설치 환경(기본 변형 prod)
+    python -X utf8 -m wask serve --game-root "C:\\World of Warcraft\\_forever_"  # 개발 체크아웃(tools/wowf_ask 폴더에서, 기본 변형 dev)
     python -X utf8 -m wask serve --no-claude --fake-delay 3                   # 가짜 runner
+    python -X utf8 -m wask serve --variant prod ...                           # 개발 체크아웃에서 정식 이름(WowAsk, WFA)으로 돌리기
 
-General.log tail → WFA 프레임 → HELLO(슬롯 리셋) / Q(검증→캐시→claude_runner.ask, 작업 스레드 1개) / GIVEUP.
-응답은 슬롯 윈도우 12개(`start..min(start+11, 256)`)에 원자적으로 쓴다.
+General.log tail → 이 변형의 프레임(정식 WFA, dev WFD) → HELLO(슬롯 리셋) / Q(검증→캐시→claude_runner.ask, 작업 스레드 1개) / GIVEUP.
+응답은 이 변형의 슬롯 윈도우 12개(`start..min(start+11, 256)`)에 원자적으로 쓴다. 정식과 dev 는 표지·슬롯·쓰기 위치·락·포트가 달라 같은 PC 에서
+함께 떠도 서로의 프레임을 읽지 않고 서로의 폴더에 쓰지 않는다(docs/36c 14.6).
 """
 from __future__ import annotations
 
@@ -29,6 +31,9 @@ import wask.wask_paths as wask_paths  # noqa: E402  (경로 계층: 읽기 자�
 import wask.claude_runner as claude_runner  # noqa: E402  (완성본, 수정 금지)
 from wask.slots import WINDOW, SlotStore, N_SLOTS  # noqa: E402
 import wask.circuit as circuit  # noqa: E402
+import wask.single_instance as single_instance  # noqa: E402  (변형별 단일 실행 락, docs/36c 14.6)
+import wask.ports as ports  # noqa: E402  (대시보드 포트: 18000 부터 비어 있는 첫 포트, docs/36c 14.8)
+import wask.service_info as service_info  # noqa: E402  (FE 가 포트를 아는 상태 파일 service.json)
 import wask.rpc_bridge as rpc_bridge  # noqa: E402
 import wask.autolink as autolink  # noqa: E402
 import wask.term_yeonque as term_yeonque  # noqa: E402  (용어 '연퀘' 결정적 후처리, docs/14 40절)
@@ -77,7 +82,13 @@ except ImportError:  # pragma: no cover
 
 REPO = wask_paths.DEV_REPO                       # 개발 체크아웃의 저장소 루트(호환 이름. 경로 계산은 wask_paths.Paths)
 DEFAULT_GAME_ROOT = wask_paths.DEFAULT_GAME_ROOT
-MARKER = "WFA|1|"
+MARKERS = {v: info["marker"] for v, info in wask_paths.VARIANTS.items()}   # 변형별 프레임 표지(정식 WFA, dev WFD). 서비스는 자기 변형의 표지만 읽는다(docs/36c 14.6)
+FOREIGN_GRACE_S = 30          # 상대 변형의 표지만 이만큼 보이면 경고(양쪽 애드온이 함께 떠 있으면 자기 표지가 그 안에 온다)
+EXIT_ALREADY_RUNNING = 3      # 같은 쓰기 위치에서 같은 서비스가 이미 실행 중
+EXIT_FORGET_BUSY = 4          # --forget / --forget-thread 인데 서비스가 실행 중(서비스를 끈 뒤 실행)
+EXIT_LOCK_UNAVAILABLE = 5     # 락 파일을 열 수 없다(읽기 전용 위치, 권한)
+EXIT_PORT_UNAVAILABLE = 6     # 대시보드 포트를 얻지 못했다(고정 포트 사용 중, 자동 범위 소진)
+MARKER = MARKERS["prod"]                         # 정식 변형의 표지(호환 이름)
 KINDS = ("HELLO", "Q", "GIVEUP", "PUMP", "RESET", "NAMES", "STATE", "RPC", "THREAD", "CP", "QT", "QS", "PERSONA")   # CP/QT/QS: 계약 27
 PID_RE = re.compile(r"^[0-9a-f]{8}$")      # 계약 17.2: UnitGUID 의 8자리 16진 해시
 CAT_RE = re.compile(r"^[a-z_]{1,20}$")
@@ -138,9 +149,9 @@ def unescape_value(s: str) -> str:
     return _UNESC_RE.sub(lambda m: _UNESC["%" + m.group(1).upper()], s)
 
 
-def encode_frame(sid: str, seq: int, kind: str, fields: dict) -> str:
+def encode_frame(sid: str, seq: int, kind: str, fields: dict, variant: str = "prod") -> str:
     pl = ";".join(f"{escape_value(str(k))}={escape_value(str(v))}" for k, v in fields.items())
-    return f"{MARKER}{sid}|{seq}|{kind}|{pl}"
+    return f"{MARKERS[variant]}{sid}|{seq}|{kind}|{pl}"
 
 
 @dataclass
@@ -152,12 +163,13 @@ class Frame:
     raw_len: int = 0
 
 
-def parse_frame(line: str) -> Frame | None:
-    """줄 안의 `WFA|1|`을 find로 찾아 파싱(로그 접두 무시). 형식이 틀리면 None."""
-    i = line.find(MARKER)
+def parse_frame(line: str, variant: str = "prod") -> Frame | None:
+    """줄 안의 이 변형의 표지(정식 `WFA|1|`, dev `WFD|1|`)를 find로 찾아 파싱(로그 접두 무시). 상대 변형의 표지는 찾지 않는다. 형식이 틀리면 None."""
+    marker = MARKERS[variant]
+    i = line.find(marker)
     if i < 0:
         return None
-    rest = line[i + len(MARKER):].rstrip("\r\n")
+    rest = line[i + len(marker):].rstrip("\r\n")
     parts = rest.split("|", 3)
     if len(parts) < 3:
         return None
@@ -176,7 +188,7 @@ def parse_frame(line: str) -> Frame | None:
                 payload[unescape_value(k)] = unescape_value(v)
             elif part:
                 payload.setdefault("_bare", []).append(unescape_value(part))
-    return Frame(sid, seq, kind, payload, len(MARKER) + len(rest))
+    return Frame(sid, seq, kind, payload, len(marker) + len(rest))
 
 
 META_KEYS = ("zone", "subzone", "mapid", "x", "y", "xp", "xpc", "xpm", "talents", "group", "combat", "spec")
@@ -362,6 +374,9 @@ EPOCH_EXCLUDED = {
     "wask/datapack.py": "데이터 팩 해제와 스키마 검사. 풀린 DB 의 바이트는 DB 재료(크기·수정 시각)로 따로 들어간다",
     "wask/wask_paths.py": "경로 계산(Paths). 어느 파일을 읽고 쓰는지만 정하고 답의 내용을 만들지 않는다",
     "wask/slots.py": "슬롯 파일 쓰기",
+    "wask/single_instance.py": "단일 실행 락(같은 쓰기 위치의 서비스 하나만 실행)",
+    "wask/ports.py": "대시보드 포트 선택(18000 부터 비어 있는 첫 포트)",
+    "wask/service_info.py": "서비스 상태 파일 service.json(FE 가 포트를 아는 계약)",
     "wask/qhistory.py": "질의 기록",
     "wask/retention.py": "보관 기간 정리",
     "wask/collect.py": "퀘스트 제목 수집",
@@ -1546,6 +1561,13 @@ class AskService:
         # 페르소나(docs/11 38절): 백엔드 저장소 하나가 유일한 원천이다. 대시보드 API 와 게임의 PERSONA 프레임이 같은 setter 를 쓴다
         self.persona = persona if persona is not None else persona_mod.PersonaStore(None)
         slots.decorate = self._decorate
+        # 변형(docs/36c 14.6): 슬롯 이름의 변형이 곧 프레임 표지의 변형이다. 서비스는 자기 변형의 프레임만 읽고 자기 변형의 슬롯에만 쓴다
+        self.variant = getattr(slots, "variant", "prod")
+        self.service_name = wask_paths.service_name(self.variant)
+        self._foreign_marker_warned = False
+        self.dashboard_port: int | None = None      # 대시보드를 연 포트(서비스를 시작할 때 정해진다). 없으면 None
+        self._first_foreign_t: float | None = None
+        self._foreign_variant = ""
         self.cache_epoch = cache_epoch      # None 이면 지문 검사를 하지 않는다(시험, 구버전 호환)
         # 답 캐시 서명의 앞부분(경로|모델, docs/36a 8절). 다른 경로·모델이 만든 답을 돌려주지 않는다. 빈 값은 '-'
         self.cache_route = cache_route(route_id, model)
@@ -1687,7 +1709,7 @@ class AskService:
         with self.lock:
             running = 1 if self.current else 0
         age = None if self.last_frame_t is None else round(now - self.last_frame_t, 1)
-        return {"version": VERSION, "started_at": self.started_at, "uptime_s": round(now - self.started_at, 1),
+        return {"version": VERSION, "service": self.service_name, "variant": self.variant, "dashboard_port": self.dashboard_port, "started_at": self.started_at, "uptime_s": round(now - self.started_at, 1),
                 "session": dict(self.session),
                 "queue": {"running": running, "pending": self.jobs.qsize()},
                 "cost": {"today_usd": round(self.costs.spent_today(), 6), "total_usd": round(self.costs.total, 6),
@@ -1947,7 +1969,7 @@ class AskService:
         live = self.logring.find((rec.get("qid"),), since=rec.get("t_recv"))
         costs = report.cost_rows(self.costs.path, rec.get("qid"), rec.get("t_recv"), rec.get("t_done"))
         return report.build_report(rec, costs, live or rec.get("log") or [],
-                                   service={"stale_rejected": self.cache.stale}, port=port or report.DEFAULT_PORT)
+                                   service={"stale_rejected": self.cache.stale}, port=port or self.dashboard_port)
 
     def _new_record(self, qid, sid, p, q, key, slot, t_recv) -> dict:
         n = qid.rsplit("-", 1)[-1]   # 대화 안 일련번호
@@ -2050,11 +2072,13 @@ class AskService:
             except Exception as e:  # 한 줄 오류로 서비스가 죽지 않게
                 self.stats["errors"] += 1
                 self._say(f"오류: 줄 처리 실패 {type(e).__name__}: {e}")
+        self._check_foreign_marker()
         return n
 
     def handle_line(self, line: str) -> bool:
-        fr = parse_frame(line)
+        fr = parse_frame(line, self.variant)
         if fr is None:
+            self._note_foreign_marker(line)
             return False
         if (fr.sid, fr.seq) in self.seen:
             self.stats["dup"] += 1
@@ -2070,6 +2094,29 @@ class AskService:
          "RPC": self.on_rpc, "THREAD": self.on_thread,
          "CP": self.on_cp, "QT": self.on_qt, "QS": self.on_qs, "PERSONA": self.on_persona}[fr.kind](fr)
         return True
+
+    def _note_foreign_marker(self, line: str) -> None:
+        """상대 변형의 표지만 보이는 줄이 처음 나온 때를 적는다(`_check_foreign_marker` 가 쓴다). 프레임은 처리하지 않는다."""
+        if self._first_foreign_t is not None or self.stats["frames"] > 0:
+            return
+        mine = MARKERS[self.variant]
+        for v, m in MARKERS.items():
+            if v != self.variant and m in line and mine not in line:
+                self._first_foreign_t, self._foreign_variant = time.time(), v
+                return
+
+    def _check_foreign_marker(self) -> None:
+        """이 서비스의 프레임을 한 번도 못 받은 채 상대 변형의 표지만 FOREIGN_GRACE_S 초 넘게 보였으면 한 번만 경고한다(변형이 어긋난 서비스는
+        답을 조용히 놓친다). 정식·dev 애드온이 둘 다 떠 있으면 자기 표지가 그 안에 오므로 경고하지 않는다."""
+        if self._first_foreign_t is None or self._foreign_marker_warned or self.stats["frames"] > 0:
+            return
+        if time.time() - self._first_foreign_t < FOREIGN_GRACE_S:
+            return
+        self._foreign_marker_warned = True
+        v, mine = self._foreign_variant, MARKERS[self.variant]
+        self._say(f"경고: {MARKERS[v].split('|')[0]} 프레임만 보이고 {mine.split('|')[0]} 프레임은 없습니다. 이 서비스는 {self.service_name} 라서 "
+                  f"{wask_paths.VARIANTS[v]['service']} 짝의 프레임은 처리하지 않습니다. 짝이 맞는 서비스(--variant {v})를 쓰세요", level="warn",
+                  pub=f"경고: {v} 변형의 프레임만 보입니다(처리하지 않음)")
 
     def on_hello(self, fr: Frame):
         self.stats["hello"] += 1
@@ -3409,7 +3456,8 @@ class AskService:
     def run(self, max_seconds: float | None = None):
         self.start()
         t0 = time.monotonic()
-        self._say(f"서비스 시작: {self.tail.path} tail (슬롯 {self.slots.root})", pub="서비스 시작")
+        self._say(f"서비스 시작: {self.service_name}, {MARKERS[self.variant]} 프레임, {self.tail.path} tail (슬롯 {self.slots.root})",
+                  pub=f"서비스 시작: {self.service_name}")
         try:
             while not self.stop_event.is_set():
                 mono = time.monotonic()
@@ -3524,15 +3572,19 @@ def main(argv=None) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     """서비스 옵션 파서. `wask serve`(wask.cli)가 데이터를 풀기 전에 같은 파서로 인자를 먼저 검사한다."""
-    ap = argparse.ArgumentParser(description="WowAsk 백엔드 서비스", allow_abbrev=False)   # 약어 옵션 금지: wask serve 가 옵션 이름 그대로 읽는다
+    ap = argparse.ArgumentParser(description="WowAskService(정식) / WowAskService-dev(dev) 백엔드 서비스", allow_abbrev=False)   # 약어 옵션 금지: wask serve 가 옵션 이름 그대로 읽는다
     ap.add_argument("--game-root", default=None,
                     help="읽기 전용: Logs\\General.log 위치. 기본은 환경 변수 WOWF_GAME_ROOT, 없으면 " + DEFAULT_GAME_ROOT)
+    ap.add_argument("--variant", choices=sorted(wask_paths.VARIANTS), default=None,
+                    help="서비스 변형: prod=WowAskService(애드온 WowAsk, 프레임 WFA), dev=WowAskService-dev(애드온 WowAsk-dev, 프레임 WFD). "
+                         "기본은 환경 변수 WASK_VARIANT, 없으면 설치 환경 배치는 prod, 개발 체크아웃 배치는 dev. 변형마다 슬롯·쓰기 위치·락이 달라 둘이 함께 떠도 겹치지 않는다")
     ap.add_argument("--repo", default=str(REPO), help="개발 체크아웃의 저장소 루트(위치 규칙은 wask_paths.Paths.dev)")
     ap.add_argument("--resource-dir", default=None,
                     help="설치 환경 배치: 읽기 자원(패키지) 폴더. 기본은 환경 변수 WASK_RESOURCE_DIR, 없으면 개발 체크아웃 배치(wask_paths.Paths.installed)")
     ap.add_argument("--data-dir", default=None,
                     help="쓰기 데이터 폴더(사용자 데이터 폴더). 기본은 환경 변수 WASK_DATA_DIR, 없으면 개발 배치는 --repo 아래, 설치 환경 배치는 OS 의 사용자 폴더")
-    ap.add_argument("--slots-root", default=None, help="기본 <repo>/dev/WowAskSlots(설치 환경 배치는 <쓰기 폴더>/slots)")
+    ap.add_argument("--slots-root", default=None,
+                    help="기본 <repo>/dev/WowAskDevSlots(개발 체크아웃 dev), <repo>/dev/WowAskSlots(개발 체크아웃 prod), <쓰기 폴더>/slots(설치 환경 배치)")
     ap.add_argument("--cache", default=None, help="기본 data/ask/cache.json. 상대 경로는 --repo(설치 환경 배치는 쓰기 폴더) 기준")
     ap.add_argument("--costs", default=None, help="기본 data/ask/costs.jsonl")
     ap.add_argument("--persona", default=None, help="페르소나(호칭·말투) 저장 파일(기본 data/ask/persona.json, 상대 경로는 --repo 기준, git 제외)")
@@ -3577,7 +3629,9 @@ def build_parser() -> argparse.ArgumentParser:
                          "깊은 답에서 웹 검색, 웹 문서 읽기, wowdb 도구를 빼서 느린 원격 호출을 만들지 않는다. 기본은 꺼짐")
     ap.add_argument("--fake-wowdb", action="store_true", help="--fake 에서도 실제 wowdb 이름 해석 사용")
     ap.add_argument("--max-seconds", type=float, default=None)
-    ap.add_argument("--dashboard-port", type=int, default=wask_paths.DEFAULT_DASHBOARD_PORT)
+    ap.add_argument("--dashboard-port", type=ports.parse_port_arg, default=ports.AUTO, metavar="auto|N",
+                    help="대시보드(FE 전용) 포트. 기본 auto: 127.0.0.1 의 18000 부터 1씩 올리며 비어 있는 첫 포트(18000번대가 모두 점유되면 19000번대로, 19999 까지. 실행마다 바뀌는 것이 정상. "
+                         "주소는 시작 로그·wask doctor·service.json). N>0 은 고정(사용 중이면 오류), 0 은 OS 가 고르는 임시 포트(시험용)")
     ap.add_argument("--no-dashboard", action="store_true")
     ap.add_argument("--no-icon-fetch", action="store_true", help="대시보드 아이콘(?f=)을 받지 않고 디스크 캐시만 사용")
     ap.add_argument("--no-query-records", action="store_true",
@@ -3596,12 +3650,94 @@ def _main(argv=None) -> int:
         claude_runner.PREFETCH_ENABLED = False
     if a.local_first:
         claude_runner.LOCAL_FIRST = True
-    paths = wask_paths.Paths.from_options(repo=a.repo, resource_dir=a.resource_dir, data_dir=a.data_dir)
+    try:
+        paths = wask_paths.Paths.from_options(repo=a.repo, resource_dir=a.resource_dir, data_dir=a.data_dir, variant=a.variant)
+        layout_default = wask_paths.resolve_variant(None, paths.mode, {})
+        _, source = wask_paths.variant_source(a.variant, paths.mode)
+    except ValueError as ex:             # 환경 변수 WASK_VARIANT 의 잘못된 값
+        print(f"[ask] 오류: {ex}")
+        return 2
+    variant_note = ""
+    if source == "env" and paths.variant != layout_default:      # 환경 변수가 배치의 기본을 뒤집은 것은 눈에 띄게 적는다
+        variant_note = f" [변형: 환경 변수 {wask_paths.ENV_VARIANT}, 이 배치의 기본 {layout_default} 와 다름]"
     wask_paths.activate(paths)           # 인자를 받을 수 없는 곳(실행기의 작업 폴더 등)이 같은 배치를 쓴다
+    forgetting = bool(a.forget or a.forget_thread)
+    lock = single_instance.InstanceLock(paths.lock, paths.service_name, paths.variant)    # 삭제 실행도 같은 락을 잡는다(실행 중인 서비스가 지운 것을 되살린다)
+    try:
+        lock.acquire()
+    except single_instance.AlreadyRunning as ex:
+        if forgetting:
+            pid = ex.info.get("pid")
+            print(f"[ask] 오류: {ex.holder} 가 실행 중입니다{f'(pid {pid})' if pid else ''}. "
+                  "서비스를 끈 뒤 --forget / --forget-thread 를 실행하세요(실행 중인 서비스가 지운 것을 다시 저장합니다)")
+            return EXIT_FORGET_BUSY
+        print(f"[ask] 오류: {ex}")
+        return EXIT_ALREADY_RUNNING
+    except single_instance.LockUnavailable as ex:
+        print(f"[ask] 오류: 락 파일을 열 수 없습니다(쓰기 위치 {paths.write_root}): {ex.cause}")
+        return EXIT_LOCK_UNAVAILABLE
+    _set_console_title(paths.service_name, not forgetting)
+    dash_sock = None
+    try:
+        if not forgetting and not a.no_dashboard:       # 비어 있는 포트를 bind 한 소켓을 그대로 대시보드에 넘긴다(검사 뒤 bind 하는 경합이 없다)
+            try:
+                dash_sock = ports.acquire(a.dashboard_port)
+            except ports.PortUnavailable as ex:
+                print(f"[ask] 오류: {ex}")
+                return EXIT_PORT_UNAVAILABLE
+        return _serve(a, paths, variant_note, dash_sock, lock.started)
+    finally:
+        if dash_sock is not None:
+            dash_sock.close()
+        lock.release()
+
+
+def _coexistence_warnings(paths) -> list:
+    """개발 체크아웃 서비스가 같은 변형의 설치 환경 서비스와 함께 떠 있으면 알린다(거부하지 않는다). 둘은 같은 게임 로그의 같은 표지를 처리해
+    한 질의에 답이 두 번 나올 수 있다. 설치 환경 서비스의 락을 O_CREAT 없이 열어 잠금을 시도해 판단한다(`single_instance.held_by`)."""
+    if paths.mode != "dev":
+        return []
+    try:
+        other = wask_paths.user_data_root(variant=paths.variant) / "service.lock"
+    except NotImplementedError:
+        return []
+    if other == paths.lock:
+        return []
+    info = single_instance.held_by(other)
+    if info is None:
+        return []
+    pid = info.get("pid")
+    return [f"같은 변형({paths.variant})의 설치 환경 {wask_paths.service_name(paths.variant)} 가 실행 중입니다{f'(pid {pid})' if pid else ''}. "
+            f"{wask_paths.marker(paths.variant)} 프레임을 둘 다 처리해 답이 두 번 나올 수 있습니다. 둘 중 하나를 끄거나 다른 변형(--variant)으로 띄우세요 ({other})"]
+
+
+def _attached_to_console() -> bool:
+    """표준 출력이나 표준 오류가 콘솔(tty)에 붙어 있는가. 파이프·파일로 돌리는 실행(시험, --fake 점검, 자식 프로세스)은 아니다."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            if stream is not None and stream.isatty():
+                return True
+        except (OSError, ValueError, AttributeError):
+            continue
+    return False
+
+
+def _set_console_title(name: str, serving: bool) -> None:
+    """콘솔 창 제목을 서비스 이름으로(Windows 콘솔에 붙어 있을 때만. 프로세스의 이미지 이름은 python.exe 그대로다).
+    콘솔이 아니면 ctypes 를 불러오지 않는다: 네이티브 DLL 로드는 시험의 쓰기 감사 훅이 위반으로 보는 호출이다."""
+    if serving and os.name == "nt" and _attached_to_console():
+        try:
+            import ctypes
+            ctypes.windll.kernel32.SetConsoleTitleW(name)
+        except (OSError, AttributeError):
+            pass
+
+
+def _serve(a, paths, variant_note: str = "", dash_sock=None, started=None) -> int:
     game_root = wask_paths.resolve_game_root(a.game_root)
-    store = SlotStore(paths.resolve(a.slots_root, paths.slots_root))
+    store = SlotStore(paths.resolve(a.slots_root, paths.slots_root), variant=paths.variant)
     if not store.root.is_dir():
-        print(f"[ask] 경고: 슬롯 폴더 없음 {store.root} — 설치 환경은 `wask install`, 개발 체크아웃은 `python -X utf8 -m wask.slots init`(tools/wowf_ask 폴더에서) 필요")
+        print(f"[ask] 경고: 슬롯 폴더 없음 {store.root} — 설치 환경은 `wask install`, 개발 체크아웃은 `python -X utf8 -m wask.slots init --variant {paths.variant} --root {store.root}`(tools/wowf_ask 폴더에서) 필요")
     if a.fake:
         ask_fn = make_fake_ask(a.fake_delay, a.fake_conf, a.fake_fail, mix=a.fake_mix, long=not a.fake_short,
                                fast_delay=a.fake_fast_delay)
@@ -3654,6 +3790,9 @@ def _main(argv=None) -> int:
         print(f"[ask] 삭제: 프로필 {n}개, 스레드 메모리 {nt}개, 게임 호출 캐시 {nr}건"
               + ("" if profiles is not None else " (프로필 저장소 없음)"))
         return 0
+    print(f"[ask] {paths.service_name}: 변형 {paths.variant}, 프레임 {MARKERS[paths.variant]}, 쓰기 위치 {paths.write_root}{variant_note}")
+    for note in _coexistence_warnings(paths):
+        print(f"[ask] 경고: {note}")
     threads = None
     if a.thread_memory != "off":
         threads = memory.ThreadStore(threads_root, mode=a.thread_memory)
@@ -3700,9 +3839,10 @@ def _main(argv=None) -> int:
     if not a.no_dashboard:
         import wask.dashboard_server as dashboard_server
         try:
-            server = dashboard_server.start(svc, a.dashboard_port, icons_dir=paths.icons_dir, icon_fetch=not a.no_icon_fetch,
+            server = dashboard_server.start(svc, sock=dash_sock, icons_dir=paths.icons_dir, icon_fetch=not a.no_icon_fetch,
                                             static_dir=paths.dashboard_dir, css_dir=paths.css_dir)
-            print(f"[ask] 대시보드: http://127.0.0.1:{server.server_address[1]}/")
+            svc.dashboard_port = server.server_address[1]
+            print(f"[ask] 대시보드: {service_info.url_for(svc.dashboard_port)} (FE 전용 포트, 실행마다 바뀔 수 있다)")
         except OSError as e:
             print(f"[ask] 경고: 대시보드를 열지 못함 ({e}) — 서비스는 계속")
     if not a.no_collect and not paths.collect_enabled:
@@ -3722,9 +3862,13 @@ def _main(argv=None) -> int:
                   f"이름 사전에서 옮김 새 {dev[1].get('added', 0)})")
     svc.salvage_enabled = not a.no_salvage
     signal.signal(signal.SIGINT, lambda *_: svc.stop_event.set())
+    if started is not None:      # FE 가 읽는 상태 파일: 락을 쥔 동안만 유효하고 정상 종료하면 지운다
+        service_info.write(paths, started=started, port=svc.dashboard_port, version=VERSION)
     try:
         svc.run(a.max_seconds)
     finally:
+        if started is not None:
+            service_info.remove(paths, started)
         if server:
             dashboard_server.stop(server)
     return 0

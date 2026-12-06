@@ -31,7 +31,7 @@ class DevLayoutTest(unittest.TestCase):
         self.assertEqual(wp.DEV_REPO, REPO)
 
     def test_default_positions_match_current_code(self):
-        p = wp.Paths.dev()
+        p = wp.Paths.dev(variant="prod")        # 개발 체크아웃에서 정식 변형(--variant prod)의 위치는 `data/ask` 와 `dev/WowAskSlots` 다. dev 변형은 test_service_variant
         self.assertEqual(p.mode, "dev")
         self.assertEqual(p.base_dir, REPO)
         self.assertEqual(p.code_dir, HERE)
@@ -71,7 +71,7 @@ class DevLayoutTest(unittest.TestCase):
     def test_custom_repo_moves_data_but_not_code_resources(self):
         """--repo 는 데이터·위키·슬롯의 기준이고, css·애드온은 코드와 같이 오므로 이 파일 기준이다(지금 동작)."""
         with tempfile.TemporaryDirectory() as d:
-            p = wp.Paths.dev(d)
+            p = wp.Paths.dev(d, variant="prod")
             self.assertEqual(p.cache, Path(d) / "data" / "ask" / "cache.json")
             self.assertEqual(p.wiki_dir, Path(d) / "wiki")
             self.assertEqual(p.slots_root, Path(d) / "dev" / "WowAskSlots")
@@ -152,7 +152,7 @@ class InstalledLayoutTest(unittest.TestCase):
     def test_every_field_is_classified(self):
         """새 경로 필드를 만들면 읽기·쓰기 중 한 곳에 분류해야 한다(이 시험을 고쳐 넣는다)."""
         names = {f.name for f in dataclasses.fields(wp.Paths)}
-        known = set(READ_FIELDS) | set(WRITE_FIELDS) | {"mode", "base_dir", "collect_dir", "collected_dir"}
+        known = set(READ_FIELDS) | set(WRITE_FIELDS) | {"mode", "variant", "base_dir", "collect_dir", "collected_dir", "lock"}
         self.assertEqual(names, known)
 
     def test_wowf_io_args_in_installed(self):
@@ -310,8 +310,13 @@ class ActiveTest(unittest.TestCase):
     def tearDown(self):
         wp.activate(None)
 
-    def test_default_is_dev_and_activate_overrides(self):
-        self.assertEqual(wp.active(), wp.Paths.dev())
+    def test_default_is_the_old_checkout_layout_and_activate_overrides(self):
+        """서비스를 시작하지 않은 프로세스(평가·하네스)의 기본은 변형 도입 전과 같다: 정식 슬롯 폴더, 이전 위치의 빈 작업 폴더."""
+        a = wp.active()
+        self.assertEqual(a.variant, "prod")
+        self.assertEqual(a.slots_root, wp.DEV_REPO / "dev" / "WowAskSlots")
+        self.assertEqual(a.sandbox_dir, wp.legacy_sandbox_dir())
+        self.assertEqual(a.ask_dir, wp.DEV_REPO / "data" / "ask")
         with tempfile.TemporaryDirectory() as d:
             p = wp.Paths.installed(d, Path(d) / "u")
             wp.activate(p)

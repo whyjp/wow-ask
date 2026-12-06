@@ -158,12 +158,26 @@ class DeployTest(unittest.TestCase):
 
     def test_main_refuses_running_game(self):
         orig = ad.subprocess.run
-        ad.subprocess.run = lambda *a, **k: type("R", (), {"stdout": "Wow.exe  1234 Console"})()
+        ad.subprocess.run = lambda *a, **k: type("R", (), {"stdout": b"Wow.exe  1234 Console"})()
         try:
             if os.name == "nt":
                 self.assertTrue(ad.game_running())
                 self.assertEqual(ad.main(["--variant", "dev", "--addons", str(self.addons), "--no-slots"]), 2)
                 self.assertFalse((self.addons / "WowAsk-dev").exists())
+        finally:
+            ad.subprocess.run = orig
+
+    def test_game_running_reads_localized_tasklist_output_as_bytes(self):
+        """한국어 Windows 의 tasklist 는 cp949 로 출력한다(UTF-8 모드의 text=True 는 이를 읽다 실패했다)."""
+        orig = ad.subprocess.run
+        try:
+            if os.name == "nt":
+                ad.subprocess.run = lambda *a, **k: type("R", (), {"stdout": "정보: 지정한 조건".encode("cp949")})()
+                self.assertFalse(ad.game_running())
+                ad.subprocess.run = lambda *a, **k: type("R", (), {"stdout": "정보 Wow.exe 1 ".encode("cp949")})()
+                self.assertTrue(ad.game_running())
+                ad.subprocess.run = lambda *a, **k: type("R", (), {"stdout": None})()
+                self.assertFalse(ad.game_running())
         finally:
             ad.subprocess.run = orig
 

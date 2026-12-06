@@ -117,7 +117,7 @@
    "id": "slots",
    "group": 2,
    "state": "now",
-   "cmd": "pushd tools\\wowf_ask; python -X utf8 -m wask.slots init; popd",
+   "cmd": "pushd tools\\wowf_ask; python -X utf8 -m wask.slots init --variant dev; popd",
    "ko": {
     "title": "3-1. 슬롯 만들기",
     "desc": "저장소 폴더에서 실행합니다. 명령은 tools\\wowf_ask 폴더로 옮겨 슬롯 모듈을 실행하고 돌아옵니다. 응답 전달용 슬롯 256개를 만듭니다."
@@ -148,11 +148,11 @@
    "cmd": "powershell -ExecutionPolicy Bypass -File tools\\wowf_ask\\install.ps1",
    "ko": {
     "title": "3-3. 애드온 연결 (게임을 끈 상태)",
-    "desc": "AddOns 폴더에 연결 257개를 만듭니다(복사 없음). 게임 폴더가 기본 경로가 아니면 끝에 -GameRoot <경로> 를 붙입니다."
+    "desc": "AddOns 폴더에 항목 257개(WowAsk-dev 폴더 1개와 슬롯 연결 256개)를 만듭니다(복사 없음). AddOns에 이 저장소가 만든 정식 이름 연결(WowAsk, WowAskSlot*)이 있으면 제거 1을 먼저 실행합니다(WowAsk나 WowAskSlot001이 있으면 알려 줍니다). 게임 폴더가 기본 경로가 아니면 끝에 -GameRoot <경로> 를 붙입니다."
    },
    "en": {
     "title": "3-3. Link the addon (with the game closed)",
-    "desc": "Creates 257 links in the AddOns folder (no copying). If the game folder is not the default, append -GameRoot <path>."
+    "desc": "Creates 257 entries in the AddOns folder (the WowAsk-dev folder and 256 slot links; no copying). If AddOns holds release-name links made by this repository (WowAsk, WowAskSlot*), run Uninstall 1 first (a note appears if WowAsk or WowAskSlot001 is present). If the game folder is not the default, append -GameRoot <path>."
    }
   },
   {
@@ -162,11 +162,11 @@
    "cmd": "pushd tools\\wowf_ask; python -X utf8 -m wask serve --game-root \"C:\\World of Warcraft\\_forever_\"",
    "ko": {
     "title": "4. 서비스 실행",
-    "desc": "저장소 폴더에서 실행합니다. 명령은 tools\\wowf_ask 폴더로 옮겨 서비스(wask serve)를 시작합니다. 게임 폴더가 다르면 경로를 바꿉니다. 실행 중 대시보드는 http://127.0.0.1:8777 에서 봅니다."
+    "desc": "저장소 폴더에서 실행합니다. 명령은 tools\\wowf_ask 폴더로 옮겨 서비스(wask serve)를 시작합니다. 게임 폴더가 다르면 경로를 바꿉니다. 실행 중 대시보드 주소는 서비스를 시작할 때 출력됩니다(포트는 실행마다 바뀝니다)."
    },
    "en": {
     "title": "4. Run the service",
-    "desc": "Run in the repository folder. The command moves into tools\\wowf_ask and starts the service (wask serve). Change the path if your game folder differs. While the service runs, the dashboard is at http://127.0.0.1:8777."
+    "desc": "Run in the repository folder. The command moves into tools\\wowf_ask and starts the service (wask serve). Change the path if your game folder differs. While the service runs, the dashboard address is printed when the service starts (the port changes between runs)."
    }
   },
   {
@@ -215,11 +215,11 @@
    "cmd": "powershell -ExecutionPolicy Bypass -File tools\\wowf_ask\\uninstall.ps1",
    "ko": {
     "title": "제거 1. 연결 끊기 (게임을 끈 상태)",
-    "desc": "AddOns 의 와스크 연결 257개를 제거합니다. 저장소 원본은 지우지 않습니다. 게임 폴더가 다르면 끝에 -GameRoot <경로> 를 붙입니다."
+    "desc": "AddOns 의 와스크 항목 257개(WowAsk-dev 폴더와 슬롯 연결 256개)를 제거합니다. 저장소 원본은 지우지 않습니다. 게임 폴더가 다르면 끝에 -GameRoot <경로> 를 붙입니다."
    },
    "en": {
     "title": "Uninstall 1. Remove the links (with the game closed)",
-    "desc": "Removes the 257 addon links in AddOns. The repository itself is not deleted. If the game folder differs, append -GameRoot <path>."
+    "desc": "Removes the 257 addon entries in AddOns (the WowAsk-dev folder and 256 slot links). The repository itself is not deleted. If the game folder differs, append -GameRoot <path>."
    }
   },
   {

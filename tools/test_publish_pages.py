@@ -710,7 +710,9 @@ class RealSiteCase(unittest.TestCase):
         self.assertEqual(cmd["uninstall"], "powershell -ExecutionPolicy Bypass -File tools\\wowf_ask\\uninstall.ps1")
         for src in (ins, unins):
             self.assertIn("[string]$GameRoot", src)
-        self.assertTrue("1..256" in ins and "'WowAsk'" in ins and "WowfAskData" not in ins)
+        # install.ps1 은 tools/addon_deploy.py 로 dev 변형(WowAsk-dev + WowAskDevSlot001..256 = 257)을 놓는다. 정식 이름(-Variant prod)도 고를 수 있다
+        self.assertTrue("addon_deploy.py" in ins and "'dev'" in ins and "ValidateSet('dev', 'prod')" in ins and "WowfAskData" not in ins)
+        self.assertTrue("1..256" in unins and "'WowAsk-dev'" in unins and "'WowAsk'" in unins and "WowAskDevSlot{0:D3}" in unins)
         self.assertIn("'WowfAskData'", unins)   # 남아 있는 데이터 폴더 연결은 제거 스크립트가 지운다
         for k in ("link", "uninstall", "remove"):
             for lang in ("ko", "en"):

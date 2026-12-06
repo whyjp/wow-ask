@@ -86,7 +86,7 @@ text{font-family:"Wanted Sans","Malgun Gothic","Apple SD Gothic Neo","Noto Sans 
 <text x="488" y="716" class="bs mono">data/ask/</text>
 <rect x="694" y="640" width="186" height="110" rx="4" class="sbox"/>
 <text x="706" y="668" class="bt" style="font-size:15px">Dashboard</text>
-<text x="706" y="692" class="bl" style="font-size:12px">127.0.0.1:8777</text>
+<text x="706" y="692" class="bl" style="font-size:12px">127.0.0.1:port</text>
 <text x="706" y="716" class="bs mono">opens on this PC only</text>
 <path d="M537 522 V596" class="gline"/>
 <path d="M772 522 V596" class="gline"/>

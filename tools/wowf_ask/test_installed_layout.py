@@ -314,7 +314,8 @@ class InstalledRunTest(LayoutRunBase):
 
 
 class DevRunTest(LayoutRunBase):
-    """개발 배치: 쓰기가 지금 위치(<repo>/data/ask/…, <repo>/dev/WowAskSlots)에 생긴다. 읽기 자원은 이 저장소의 것이다."""
+    """개발 배치: 쓰기가 지금 위치(<repo>/data/ask/…, 정식 변형은 <repo>/dev/WowAskSlots)에 생긴다. 읽기 자원은 이 저장소의 것이다.
+    이 시험은 정식 변형(--variant prod, 프레임 WFA)으로 돈다. dev 변형(기본)은 test_service_variant 가 본다."""
 
     def test_dev_layout_keeps_current_positions(self):
         repo = self.root / "repo"
@@ -322,7 +323,7 @@ class DevRunTest(LayoutRunBase):
         sl.SlotStore(repo / "dev" / "WowAskSlots").init()
         res = run_service(self.root, HERE,
                           ["--fake", "--fake-delay", "0", "--from-start", "--game-root", str(self.game),
-                           "--repo", str(repo), "--dashboard-port", "0", "--no-wowdb", "--no-local", "--max-seconds", "6"],
+                           "--repo", str(repo), "--variant", "prod", "--dashboard-port", "0", "--no-wowdb", "--no-local", "--max-seconds", "6"],
                           allowed=[repo])
         self.assertEqual(res.code, 0, res.out[-3000:])
         self.assertEqual(res.violations, [], "저장소 루트(--repo) 밖에 쓰기 계열 호출이 있다")
@@ -338,7 +339,7 @@ class DevRunTest(LayoutRunBase):
         sl.SlotStore(udata / "slots").init()
         res = run_service(self.root, HERE,
                           ["--fake", "--fake-delay", "0", "--from-start", "--game-root", str(self.game),
-                           "--data-dir", str(udata), "--dashboard-port", "0", "--no-wowdb", "--no-local", "--max-seconds", "6"],
+                           "--data-dir", str(udata), "--variant", "prod", "--dashboard-port", "0", "--no-wowdb", "--no-local", "--max-seconds", "6"],
                           allowed=[udata])
         self.assertEqual(res.code, 0, res.out[-3000:])
         self.assertEqual(res.violations, [])

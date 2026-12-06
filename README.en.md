@@ -47,7 +47,7 @@ Quests are yellow links, and the NPCs who give them are orange links.*
 3. The agent uses the local DB (`wowlocal`), the LLM wiki (`wowwiki`), your character state (`wowfstate`), game API lookups (`wowgame`) and web search tools.
 4. The service checks the references in the answer, turns them into links and writes them to `Data.lua` of 256 pre-made slot addons.
 5. The addon reads it with `LoadAddOn` and shows it as a bubble with links.
-6. Long summaries, evidence, history and statistics are in the local dashboard (`http://127.0.0.1:8777`).
+6. Long summaries, evidence, history and statistics are in the local dashboard. Its address is printed when the service starts (the `대시보드: http://127.0.0.1:<port>/` line) and shown by `wask doctor`; the port is the first free one from 18000, so it changes between runs by design.
 
 The basis and measurements of the channel are in [`docs/08`](docs/08-beyond-wow-ai-architecture.md) and [`docs/html/wow-ipc-research.html`](docs/html/wow-ipc-research.html) (Korean).
 
@@ -108,19 +108,20 @@ cd wow-ask
 **2. Prepare (game closed, PowerShell in the repository folder)**
 
 ```
-pushd tools\wowf_ask; python -X utf8 -m wask.slots init; popd
+pushd tools\wowf_ask; python -X utf8 -m wask.slots init --variant dev; popd
 python -X utf8 tools\wowf_db\build.py build
 python -X utf8 tools\wowf_db\build.py build --wago
 powershell -ExecutionPolicy Bypass -File tools\wowf_ask\install.ps1
 ```
 
-- `wask.slots init` creates the 256 slots used to deliver answers (it moves into `tools\wowf_ask`, runs, and comes back).
+- `wask.slots init --variant dev` creates the 256 slots used to deliver answers (`dev/WowAskDevSlots`; it moves into `tools\wowf_ask`, runs, and comes back).
 - `build.py build` builds the local DB (about 85MB).  
   It needs a `gh` login.  
   Downloading a prebuilt data pack is in preparation.
 - `build.py build --wago` adds the wago.tools DB2 tables (spells, talents, achievements and so on).  
   See [`docs/14`](docs/14-local-db.md) section 11.
-- `install.ps1` creates 257 links in the AddOns folder (1 addon, 256 slots).  
+- `install.ps1` creates 257 entries in the AddOns folder: the development addon folder `WowAsk-dev` (it writes the TOC and a marker file `.wowask-deploy.json` and links the subfolders) and 256 slot links (the pair of the service `WowAskService-dev`).  
+  If AddOns holds release-name links made by this repository (`WowAsk`, `WowAskSlot*`), run `uninstall.ps1` first. `install.ps1` notes it when `WowAsk` or `WowAskSlot001` is present (the release and dev addons load together; if it is the release addon installed from CurseForge, just confirm it is intended).  
   It copies no files and does not overwrite an existing folder.  
   If the game folder is not at the default path, add `-GameRoot <path>` at the end.
 
@@ -148,7 +149,7 @@ After an update that adds a new TOC file, fully restart the client.
 powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1
 ```
 
-With the game closed, this removes the 257 addon links in AddOns.  
+With the game closed, this removes the 257 addon entries in AddOns (the `WowAsk-dev` folder and 256 slot links).  
 It does not delete the repository itself.  
 Then stop the service and delete the repository folder and the DB file (`data/db/local.sqlite`).
 
@@ -278,12 +279,12 @@ The question record (`data/ask/queries.jsonl`) keeps the question text (up to 20
 
 **How to delete.**  
 Delete conversations with the `모든 대화 삭제` (delete all conversations) button at the bottom of the conversation list, or with `/wask clearall`.  
-Delete service-side stored information with `wask serve --forget <character number|all>`.  
+Stop the service, then delete service-side stored information with `wask serve --forget <character number|all>` (it is refused while the service runs).  
 To delete the question record, stop the service and delete `data/ask/queries.jsonl`.
 
 **Other security.**  
 The dashboard is a mostly read-only page that opens on `127.0.0.1` only.  
-The game folder is read-only, and the only write the code makes there is creating links in `install.ps1`.  
+The game folder is read-only, and the only writes the code makes there are the `WowAsk-dev` folder that `install.ps1` creates (`WowAsk-dev.toc`, `.wowask-deploy.json`, subfolder links) and the slot links.  
 It does not read memory, synthesize input or inject code, and uses only documented addon APIs.  
 Report vulnerabilities or personal-data exposure through the path in [`SECURITY.md`](SECURITY.md), not in a public issue.
 

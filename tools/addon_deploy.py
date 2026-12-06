@@ -120,8 +120,10 @@ def game_running() -> bool:
     """Wow.exe 가 실행 중이면 True(Windows). 대상 폴더와 무관하게 본다."""
     if os.name != "nt":
         return False
-    r = subprocess.run(["tasklist", "/FI", "IMAGENAME eq Wow.exe", "/NH"], capture_output=True, text=True)
-    return "Wow.exe" in r.stdout
+    # tasklist 는 콘솔 코드 페이지(한국어 Windows 는 cp949)로 출력한다. 파이썬이 UTF-8 모드(-X utf8)면 text=True 가 그 출력을 읽다 실패하므로
+    # 바이트로 받아 이미지 이름(ASCII)만 찾는다
+    r = subprocess.run(["tasklist", "/FI", "IMAGENAME eq Wow.exe", "/NH"], capture_output=True)
+    return b"Wow.exe" in (r.stdout or b"")
 
 
 def _owned(dst: Path, variant: str, src: Path) -> bool:

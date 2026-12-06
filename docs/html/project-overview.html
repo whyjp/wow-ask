@@ -305,7 +305,7 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:v
       <text x="1022" y="46" font-size="14" class="ttl">브라우저</text>
       <rect class="box" x="1022" y="72" width="168" height="92" rx="10"/>
       <text x="1036" y="96" font-size="14" class="ttl">대시보드</text>
-      <text x="1036" y="116" font-size="12" class="mut">127.0.0.1:8777</text>
+      <text x="1036" y="116" font-size="12" class="mut">127.0.0.1:포트</text>
       <text x="1036" y="136" font-size="12" class="mut">보기 5종, 읽기 전용</text>
       <path class="ln ln-in" d="M958 118 H1020" marker-end="url(#aIn)"/>
       <rect class="lbg" x="974.5" y="93" width="33.0" height="20" rx="4"/>
@@ -624,7 +624,7 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:v
     </tbody>
   </table></div>
 
-  <h3 class="h">대시보드 (<code>http://127.0.0.1:8777</code>)</h3>
+  <h3 class="h">대시보드 (<code>http://127.0.0.1:&lt;포트&gt;</code>)</h3>
   <div class="tw"><table>
     <thead><tr><th>보기</th><th>내용</th><th>상태</th></tr></thead>
     <tbody>
@@ -635,7 +635,7 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:v
       <tr><td class="k"><code>?view=memory</code></td><td>플레이어 메모리(읽기 전용): 카테고리 상태, 메모, 레코드 표. 삭제는 CLI <code>--forget</code></td><td><span class="badge b-test">오프라인 테스트</span></td></tr>
     </tbody>
   </table></div>
-  <p class="note">대시보드 화면은 <code>dev_mock.py</code>와 <code>test_dashboard.py</code>로 확인했다(2026-12-03 03:45 재실행에서 <code>test_dashboard</code> 12개 중 1개 실패, 수정 진행 중). 라이브 서비스가 8777에서 응답하는 것은 확인했으나 <span class="tag t-obs">관찰</span>, 보기별 화면을 실제 질의로 대조한 기록은 없다.</p>
+  <p class="note">대시보드 화면은 <code>dev_mock.py</code>와 <code>test_dashboard.py</code>로 확인했다(2026-12-03 03:45 재실행에서 <code>test_dashboard</code> 12개 중 1개 실패, 수정 진행 중). 라이브 서비스가 응답하는 것은 확인했으나 <span class="tag t-obs">관찰</span>, 보기별 화면을 실제 질의로 대조한 기록은 없다.</p>
 
   <h3 class="h">로컬 DB와 MCP 도구</h3>
   <div class="tw"><table>
@@ -869,7 +869,7 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:v
     # 게임 종료 상태에서. AddOns 에 junction 257개(WowAsk, 슬롯 256) 연결. 파일 복사 없음
 python -X utf8 tools\wowf_db\build.py build            # 로컬 DB와 데이터 고지(licenses/) 생성(잠긴 sha, wago 캐시)
 python -X utf8 -m wask serve --game-root "C:\World of Warcraft\_forever_"
-    # 대시보드 http://127.0.0.1:8777  (?view=report | console | queries | stats | memory)
+    # 대시보드 http://127.0.0.1:<포트>  (시작 로그에 나온다) (?view=report | console | queries | stats | memory)
 python -X utf8 -m wask serve --forget &lt;pid|all&gt;   # 저장된 상태와 메모 삭제</pre>
   <p class="note">게임은 Battle.net에서 와우 포에버 Play로 실행하고, 월드에서 <code>/wask</code>(별칭 <code>/wfa</code>)로 창을 연다. 주요 서비스 옵션: <code>--hard-cap</code>, <code>--no-salvage</code>, <code>--no-prefetch</code>, <code>--no-grounding</code>, <code>--grounding-slot</code>, <code>--fast-answer</code>, <code>--no-rpc</code>, <code>--no-wowdb</code>, <code>--no-icon-fetch</code>, <code>--keep-history</code>, <code>--fake</code>.</p>
 

@@ -376,7 +376,7 @@ K5 가 넘겨받은 항목의 처리는 3.3.6 이다.
 | 아이콘 미리 받기 | | `python -X utf8 -m wask.iconstore warm …` |
 | NPC 이름 수집 상태(개발 전용) | | `python -X utf8 -m wask.npc_names` |
 
-- README 두 개와 랜딩(`tools/site/install_steps.json` 에서 `build_site.py` 로 만드는 `site/`)은 저장소 폴더에서 한 줄로 실행하도록 `pushd tools\wowf_ask; python -X utf8 -m wask.slots init; popd`, `pushd tools\wowf_ask; python -X utf8 -m wask serve --game-root "…"` 로 적는다. 다른 단계(`tools\wowf_db\build.py`, `install.ps1`, `uninstall.ps1`)의 명령은 저장소 폴더 기준 그대로다. 설치 환경의 `wask` 명령(`uv tool install` 뒤)은 패키지가 색인에 없어 랜딩의 명령 칸에 쓰지 않는다(`test_publish_pages`).
+- README 두 개와 랜딩(`tools/site/install_steps.json` 에서 `build_site.py` 로 만드는 `site/`)은 저장소 폴더에서 한 줄로 실행하도록 `pushd tools\wowf_ask; python -X utf8 -m wask.slots init --variant dev; popd`, `pushd tools\wowf_ask; python -X utf8 -m wask serve --game-root "…"` 로 적는다. 다른 단계(`tools\wowf_db\build.py`, `install.ps1`, `uninstall.ps1`)의 명령은 저장소 폴더 기준 그대로다. 설치 환경의 `wask` 명령(`uv tool install` 뒤)은 패키지가 색인에 없어 랜딩의 명령 칸에 쓰지 않는다(`test_publish_pages`).
 - 서비스가 찍는 재현 명령(`wask.report.repro`)과 슬롯 폴더가 없을 때의 경고, 대시보드의 스레드 삭제 안내, 모듈 머리글의 사용 예는 위 명령이다.
 - 시험: `test_wask_package.EntryCommandTest` 가 시험이 아닌 최상위 파일이 평가·개발 도구 5개뿐임, 최상위 이름(`service` 등)으로 가져오는 곳이 없음, `wask serve --help` 와 `python -m wask.service --help` 의 인자 목록이 같음, 다섯 모듈의 `python -m wask.<이름> --help` 가 뜸을 본다. 설치 환경 시험(`test_installed_layout`)은 감사 훅 아래에서 `wask.service` 모듈을 실행한다(`python -m wask.service` 와 같다).
 - 서비스 재시작 절차: 서비스를 끈 뒤(Ctrl+C) 저장소 폴더에서 `pushd tools\wowf_ask; python -X utf8 -m wask serve <이전과 같은 옵션>` 으로 다시 띄운다. 답 캐시 epoch 는 바뀌지 않는다(docs/11 45절 릴리스 메모).
@@ -497,8 +497,9 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 | 엔티티 캐시, 이름 사전 | `entities_cache`, `names_ko` | `data/ask/entities_cache.json`, `names_ko.json` | `ask\` |
 | 질의 기록(질문 원문 포함), 이력(기본 꺼짐) | `queries`, `history` | `data/ask/queries.jsonl`, `history.jsonl` | `ask\` |
 | 아이콘 캐시 | `icons_dir` | `data/ask/icons/` | `ask\icons\` |
-| 슬롯 256개(실행 중 `Data.lua` 를 다시 쓴다) | `slots_root` | `dev/WowAskSlots/` | `slots\`(패키지 폴더 안에 두면 안 된다, 1절) |
-| 빈 작업 폴더 | `sandbox_dir` | `%LOCALAPPDATA%\wowf_ask\sandbox`(`LOCALAPPDATA` 가 없으면 `TEMP`) | `sandbox\`(폴더 이름 하나) |
+| 슬롯 256개(실행 중 `Data.lua` 를 다시 쓴다) | `slots_root` | dev 변형(기본) `dev/WowAskDevSlots/`, 정식 변형(`--variant prod`) `dev/WowAskSlots/` | `slots\`(패키지 폴더 안에 두면 안 된다, 1절) |
+| 빈 작업 폴더 | `sandbox_dir` | dev 변형(기본) `%LOCALAPPDATA%\wask-dev\sandbox-<쓰기 루트 해시 8자>`, 정식 변형 `%LOCALAPPDATA%\wowf_ask\sandbox-<쓰기 루트 해시 8자>`(`LOCALAPPDATA` 가 없으면 `TEMP`). 14.8 | `sandbox\`(폴더 이름 하나) |
+| 단일 실행 락 | `lock` | `data/ask/service.lock`(`--data-dir` 를 주면 그 폴더의 `service.lock`) | `service.lock`(쓰기 루트 바로 아래). 14.8 |
 | wowf.io 질문별 조회 캐시 `[이 표에 없던 항목, 코드를 읽어 보탰다]` | `wowf_io_cache` | `data/cache/wowf_io/` | `cache\wowf_io\` |
 | 수집(개발 전용): 요청·상태 파일, 사이드카 | `collect_dir`, `collected_dir` | `data/ask/collect/`, `data/db/collected/` | **없음(`None`)**. 서비스는 제목 수집과 NPC 이름 수집을 붙이지 않는다 |
 | 설정, 감사 로그, 창 저장소, 창 크기·위치, 로그, vault | 아직 없음 | 없음 | P4·P5 가 만든다(`ask\settings.json`, `audit.jsonl`, `webview\`, `window.json`, `logs\`, `vault\`) |
@@ -635,7 +636,7 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 | `wask uninstall` | 우리 원본을 가리키는 junction 만 지운다(지금 `uninstall.ps1` 과 같은 판정). 바로가기를 지운다. `--purge` 를 주면 물어본 뒤 사용자 데이터 폴더를 지운다. 끝에 `uv tool uninstall <이름>` 을 안내한다(실행 중인 환경이 자신을 지울 수 없다) |
 | `wask doctor` | 읽기 전용 점검: 프로그램·데이터 버전과 스키마, 풀린 DB, junction 상태(끊긴 것 포함), WebView2, 포트, 벤더 CLI 설치 여부. 문제마다 고치는 명령을 보여 준다 |
 | `wask update` | 9절 |
-| `wask serve` | 콘솔에서 서비스를 실행한다(진단용. 지금의 `service.py` 옵션을 그대로 받는다) |
+| `wask serve` | 콘솔에서 서비스를 실행한다(진단용. 지금의 `service.py` 옵션을 그대로 받고, `--variant prod|dev` 로 정식 `WowAskService` 와 dev `WowAskService-dev` 를 고른다. 14.8) |
 | `waskw`(= `wask app`) | 트레이와 서비스를 띄우고 창을 연다(10, 11절) |
 
 `wask install` 절차 `[설계 판단]`(지금의 `install.ps1` 을 옮긴 것이고 판정 규칙은 같다):
@@ -706,12 +707,12 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 | 항목 | 설계 | 근거 |
 |---|---|---|
 | 창 | pywebview 창이 `http://127.0.0.1:<포트>/` 를 연다. `private_mode=False`, `storage_path=%LOCALAPPDATA%\wask\webview`, 아이콘은 `.ico` | `[시험 PK 4.1]` |
-| 포트 | 8777 고정. 포트가 바뀌면 출처가 달라져 `localStorage`(테마 등)가 비워진다. 다른 프로그램이 쓰고 있으면 임의 포트로 옮기지 않고 알린다(옵션으로 바꿀 수 있다) | `[시험 PK 4.1]`, `[관찰 service.py:3292]` |
+| 포트 | FE 전용 포트이고 고정이 아니다: `127.0.0.1` 의 18000 부터 1씩 올리며 bind 에 성공한 첫 포트(18000번대가 모두 점유되면 19000번대로 이어서 19999 까지, `--dashboard-port auto` 가 기본)라서 실행마다 바뀌는 것이 정상이다. 정식과 dev 가 같은 규칙이다. 숫자 N>0 은 고정(사용 중이면 오류), 0 은 OS 가 고르는 임시 포트(시험용). 포트가 바뀌면 출처가 달라져 `localStorage`(테마 등)가 비워진다. FE 는 포트를 가정하지 않고 상태 파일 `service.json` 이나 시작 로그의 주소로 안다(14.8) | `[시험 PK 4.1]`, `[관찰 service.py:3292]` |
 | WebView2 | pywebview 를 부르기 **전에** 레지스트리의 WebView2 버전 값(`pv`)을 확인한다. 없으면 pywebview 가 MSHTML 로 내려가므로 `[인용 PK 4.2]` 우리가 먼저 폴백으로 간다. 설치는 대신 하지 않고 Microsoft 의 설치 프로그램 주소를 안내한다 | `[인용 PK 4.3]` |
 | 폴백 | `msedge --app=<주소> --user-data-dir=<전용 폴더> --no-first-run`. Edge 도 없으면 기본 브라우저 탭 | `[시험 PK 4.4]` |
 | 창 크기·위치 | 닫을 때 `window.json` 에 저장하고 열 때 복원한다 | pywebview 에 기억 기능이 없다 `[인용 PK 4.2]` |
 | 팝업 | 대시보드는 `window.open` 을 두 곳에서 쓴다(`app.js` 988, 2180). pywebview 에서는 기본 브라우저로 열린다. 처리 방법은 둘이다: 그대로 둔다(`app.js` 수정 0줄, 창과 팝업의 테마 저장이 따로 논다), 또는 셸이 주입하는 짧은 스크립트로 `window.open` 을 가로채 pywebview 창을 하나 더 연다 | `[관찰]`, `[시험 PK 4.1]`. P4 에서 화면으로 보고 고른다. `app.js` 는 고치지 않는 것이 목표다(docs/33 D3) |
-| 단일 인스턴스 | 서비스: 고정 포트가 곧 잠금이다. 포트가 사용 중이고 그곳의 상태 응답이 와스크면 새 서비스를 띄우지 않는다. 창: 이름 있는 뮤텍스(`ctypes`)로 하나만 두고, 두 번째 실행은 기존 창을 앞으로 가져온 뒤 끝난다 | pywebview 6.2.1 에 기능이 없다 `[인용 PK 4.2]`. `[설계 판단]` |
+| 단일 인스턴스 | 서비스: 쓰기 위치의 락 파일(`Paths.lock`)이 잠금이다(변형마다 위치가 달라 정식과 dev 는 서로 막지 않는다, 14.8). 포트가 사용 중이고 그곳의 상태 응답이 와스크면 새 서비스를 띄우지 않는다. 창: 이름 있는 뮤텍스(`ctypes`)로 하나만 두고, 두 번째 실행은 기존 창을 앞으로 가져온 뒤 끝난다 | pywebview 6.2.1 에 기능이 없다 `[인용 PK 4.2]`. `[설계 판단]` |
 | 콘솔 창 | 창 없는 프로세스에서 벤더 CLI 와 MCP 자식을 띄울 때 콘솔 창이 깜박이지 않게 프로세스 생성 플래그를 준다 | 지금은 콘솔에서 실행해 드러나지 않는 문제다 `[추정]`. P4 화면 확인 항목 `[미검증]` |
 | 표준 입출력과 로그 | 창 없는 시작 파일로 뜬 프로세스에는 표준 입출력 핸들이 없다. 서비스의 `print` 로그는 파일 로그(`logs\`)로 보내고, 자식 CLI 를 띄울 때 `stdin` 을 명시한다(현재 구현의 호출은 `stdout`·`stderr` 만 준다, `claude_runner.py` 1894-1895) | `[관찰]` 호출 형태. 창 없는 프로세스에서의 실제 동작은 `[미검증]`(36의 R14). P4 의 수용 기준: 창 없는 시작 파일에서 질문 한 건이 끝까지 처리된다 |
 | 로그인 페이지 | 제공자 로그인은 이 창에서 열지 않는다. 터미널(기본 경로) 또는 시스템 브라우저(실험 경로)다 | 36b 5절, 9.1 E4 |
@@ -855,56 +856,54 @@ NPC 이름 수집용 개발 전용 애드온(배포하지 않음)은 `WowAskDevT
 | 변형 | 방법 |
 |---|---|
 | dev | `python -X utf8 tools/addon_deploy.py --variant dev --addons <AddOns 폴더>`. `<AddOns>/WowAsk-dev/` 에 `WowAsk-dev.toc` 를 쓰고, 소스의 하위 폴더(`Core`, `UI` 등, `tests` 제외)를 junction 으로 연결한다(`--mode copy` 는 복사). 소스를 고치고 `/reload` 하면 바로 반영된다. 슬롯은 `--slots-root`(기본 `dev/WowAskDevSlots`)에 `WowAskDevSlot001`~`256` 을 만들고 같은 AddOns 에 연결한다. `--remove` 는 이 스크립트가 놓은 것만 지운다(링크는 대상이 소스나 슬롯 원본 폴더 아래일 때만 링크만 지운다, `uninstall.ps1` 과 같은 기준). `--addons` 는 이름이 `AddOns` 인 폴더만 받고, `Wow.exe` 가 실행 중이면 대상과 무관하게 멈춘다 |
-| 정식 | wheel 설치 뒤 `wask install`(P3b·P4). 체크아웃에서 정식 이름으로 시험할 때는 `--variant prod`(폴더 `WowAsk`, 저장소의 `WowAsk.toc` 그대로) |
+| 정식 | wheel 설치 뒤 `wask install`(P3b·P4). 체크아웃에서 정식 이름으로 시험할 때는 `--variant prod`(폴더 `WowAsk`, 저장소의 `WowAsk.toc` 그대로)이고 `install.ps1 -Variant prod` 가 이를 부른다 |
 
 - 클라이언트가 하위 폴더 junction 으로 이루어진 `WowAsk-dev` 를 읽는지는 게임에서 확인하지 않았다 `[미검증]`. 읽지 못하면 `--mode copy` 를 쓴다.
-- 체크아웃을 가리키는 정식 이름 연결(`install.ps1`, `--variant prod --mode link`)에는 소스 TOC 의 `## X-Curse-Project-ID` 가 그대로 보인다. CurseForge 앱이 이 폴더를 자기 프로젝트로 보고 갱신하면 저장소의 `dev/WowAsk` 에 쓸 수 있다 `[미검증]`. 체크아웃 연결을 둔 동안에는 CurseForge 앱이 `WowAsk` 를 관리하지 않게 한다(앱에서 이 애드온을 설치·갱신하지 않는다).
+- 체크아웃을 가리키는 정식 이름 연결(`install.ps1 -Variant prod`, `--variant prod --mode link`)에는 소스 TOC 의 `## X-Curse-Project-ID` 가 그대로 보인다. CurseForge 앱이 이 폴더를 자기 프로젝트로 보고 갱신하면 저장소의 `dev/WowAsk` 에 쓸 수 있다 `[미검증]`. 체크아웃 연결을 둔 동안에는 CurseForge 앱이 `WowAsk` 를 관리하지 않게 한다(앱에서 이 애드온을 설치·갱신하지 않는다).
 - 같은 이름의 폴더가 다른 대상(다른 junction, 일반 폴더)으로 이미 있으면 덮어쓰지 않고 멈춘다. 두 변형은 폴더·TOC·전역·저장 변수·슬래시·슬롯 이름이 모두 달라 같은 AddOns 에 둘 다 있어도 서로 덮어쓰지 않는다(시험 `tools/test_addon_deploy.py`).
 - 게임 폴더에 쓰는 것은 사용자가 이 스크립트를 직접 실행했을 때뿐이다.
-- `tools/wowf_ask/install.ps1`·`uninstall.ps1` 은 체크아웃을 정식 이름 `WowAsk` 로 연결하는 현재의 개발 흐름이다. `uninstall.ps1` 은 옛 이름의 연결(`WowfAsk`, `WowfAskSlot001`~`256`, 대상이 없어진 연결 포함)도 지운다. 14.5 의 서비스 단계에서 dev 서비스가 `WFD` 표지와 dev 슬롯을 쓰게 되면 체크아웃의 기본 배포는 `WowAsk-dev` 로 바뀐다.
+- `tools/wowf_ask/install.ps1`·`uninstall.ps1` 은 체크아웃의 개발 흐름이고 기본 배포가 `WowAsk-dev` 다(14.8). `uninstall.ps1` 은 옛 이름의 연결(`WowfAsk`, `WowfAskSlot001`~`256`, 대상이 없어진 연결 포함)도 지운다.
 
-### 14.5 서비스 단계(P3b 병합 뒤)로 넘기는 것
+### 14.5 서비스가 변형별로 정하는 것
 
 | 항목 | 내용 |
 |---|---|
 | 프레임 표지 | 서비스의 `MARKER`(`WFA\|1\|`)를 변형별로 고른다(정식 `WFA`, dev `WFD`) |
-| 슬롯 이름과 폴더 | 서비스가 슬롯을 쓸 때 변형별 접두(`WowAskSlot`/`WowAskDevSlot`)와 전역 표 이름을 쓴다. dev 슬롯 폴더 후보 `dev/WowAskDevSlots` |
+| 슬롯 이름과 폴더 | 서비스가 슬롯을 쓸 때 변형별 접두(`WowAskSlot`/`WowAskDevSlot`)와 전역 표 이름을 쓴다. dev 슬롯 폴더 `dev/WowAskDevSlots` |
 | 서비스 이름과 시작 명령 | `WowAskService`, `WowAskService-dev`. wheel 이름·명령(`wow-ask`/`wask`)과의 관계 |
-| 대시보드 포트 | 정식 8777, dev 8778(14.7) |
+| 대시보드 포트 | 변형과 무관하게 18000 부터 비어 있는 첫 포트(18000번대가 모두 점유되면 19000번대, FE 전용, 14.8) |
 
-그 전까지 `WowAsk-dev` 는 설치와 공존은 되지만 서비스와 대화하지 않는다(서비스가 `WFD` 프레임을 읽지 않는다). 체크아웃의 개발 흐름은 정식 이름 `WowAsk` 로 이어진다.
+서비스는 위 값을 변형 하나로 정한다. `WowAsk-dev` 는 `WowAskService-dev` 와, 정식 `WowAsk` 는 `WowAskService` 와만 대화한다(14.6, 14.8).
 
 ### 14.6 정식·dev 동시 실행 (필수 요구)
 
-**짝을 정하는 규칙.** 애드온과 서비스의 짝은 이름 규칙 하나로 정한다. 정식 애드온 `WowAsk` 는 `WFA|1|` 표지로 쓰고 `WowAskSlot001`~`256` 을 읽는다. dev 애드온 `WowAsk-dev` 는 `WFD|1|` 로 쓰고 `WowAskDevSlot001`~`256` 을 읽는다. 정식 서비스는 `WFA` 프레임만 읽고 `WowAskSlot*` 에만 쓰며, dev 서비스는 `WFD` 프레임만 읽고 `WowAskDevSlot*` 에만 쓴다. 두 서비스가 같은 `Logs\General.log` 를 읽어도 상대 애드온의 프레임은 표지가 달라 무시되고, 답은 상대 애드온이 읽지 않는 슬롯 폴더에만 간다. 이 규칙이 서비스 단계까지 구현되면, 개발자가 정식 애드온으로 게임을 하는 동안 dev 서비스가 떠 있어도 정식 서비스만 답한다.
-
-현재 한계(서비스 단계 전): 요구 3 의 반대 방향은 충족되지 않는다. dev 서비스가 정식 질의(`WFA`)도 처리해 모델 호출이 중복된다. 그때까지 정식으로 게임할 때 dev 서비스를 띄우지 않는다.
+**짝을 정하는 규칙.** 애드온과 서비스의 짝은 이름 규칙 하나로 정한다. 정식 애드온 `WowAsk` 는 `WFA|1|` 표지로 쓰고 `WowAskSlot001`~`256` 을 읽는다. dev 애드온 `WowAsk-dev` 는 `WFD|1|` 로 쓰고 `WowAskDevSlot001`~`256` 을 읽는다. 정식 서비스는 `WFA` 프레임만 읽고 `WowAskSlot*` 에만 쓰며, dev 서비스는 `WFD` 프레임만 읽고 `WowAskDevSlot*` 에만 쓴다. 두 서비스가 같은 `Logs\General.log` 를 읽어도 상대 애드온의 프레임은 표지가 달라 무시되고, 답은 상대 애드온이 읽지 않는 슬롯 폴더에만 간다. 개발자가 정식 애드온으로 게임을 하는 동안 dev 서비스가 떠 있어도 정식 서비스만 답한다(14.8).
 
 | 분리할 것 | 정식(`WowAskService`) | dev(`WowAskService-dev`) | 지금 상태 |
 |---|---|---|---|
 | 애드온 폴더·TOC·전역·SavedVariables·슬래시·프레임 이름 | 14.2 정식 열 | 14.2 dev 열 | 애드온 구현됨, 시험 `tools/test_addon_deploy.py` |
-| 로그 프레임 표지 | 읽기 `WFA\|1\|` | 읽기 `WFD\|1\|` | 애드온은 구현됨. 서비스는 `WFA` 만 읽는다(정식 방향은 이미 맞다). dev 서비스의 표지 선택은 서비스 단계 |
-| 슬롯 폴더와 이름 | `<쓰기 루트>\slots\WowAskSlot*` | 저장소 `dev/WowAskDevSlots/WowAskDevSlot*` | `wask.slots` 에 `variant` 가 있다. 서비스가 dev 에서 `variant="dev"` 를 넘기는 것은 서비스 단계 |
+| 로그 프레임 표지 | 읽기 `WFA\|1\|` | 읽기 `WFD\|1\|` | 서비스가 자기 변형의 표지만 읽는다(`wask.service.MARKERS`, `parse_frame(line, variant)`) |
+| 슬롯 폴더와 이름 | `<쓰기 루트>\slots\WowAskSlot*` | 저장소 `dev/WowAskDevSlots/WowAskDevSlot*` | `SlotStore(variant=…)` 가 서비스의 변형을 정한다. `wask.slots` 명령의 기본 폴더도 변형을 따른다(`--variant dev` 는 `dev/WowAskDevSlots`) |
 | 게임 호출 왕복(RPC)·수집 폴더 | `<쓰기 루트>\ask\rpc\` | 저장소 `data/ask/rpc/`(수집 `data/ask/collect/`) | 배치(5.2)가 이미 다르다 |
 | 답 캐시·비용·질의 기록·프로필·스레드·아이콘 캐시 | `<쓰기 루트>\ask\` | 저장소 `data/ask/` | 배치가 이미 다르다 |
 | 로컬 DB | `<쓰기 루트>\db\<버전>\local.sqlite`(읽기 전용 연결) | 저장소 `data/db/local.sqlite` | 둘 다 `mode=ro` 로만 연다 |
-| 빈 작업 폴더(sandbox) | `<쓰기 루트>\sandbox` | `%LOCALAPPDATA%\wowf_ask\sandbox` | 다르다. dev 인스턴스 두 개를 함께 띄우면 같은 폴더를 쓴다(서비스 단계에서 dev 도 쓰기 루트 아래로 옮길지 정한다) |
-| 대시보드 포트 | 8777 | 8778 `[설계 판단]` | `--dashboard-port` 가 있다. dev 기본값 변경은 서비스 단계 |
+| 빈 작업 폴더(sandbox) | 설치 환경 `<쓰기 루트>\sandbox`, 체크아웃에서 정식을 돌리면 `%LOCALAPPDATA%\wowf_ask\sandbox-<쓰기 루트 해시>` | `%LOCALAPPDATA%\wask-dev\sandbox-<쓰기 루트 해시>` | 쓰기 루트마다 다르다(14.8) |
+| 대시보드 포트 | 18000 부터 비어 있는 첫 포트(18000번대가 모두 점유되면 19000번대) | 같은 규칙 | FE 전용, 실행마다 바뀐다(14.8) |
 | 로그·설정·창 저장소·vault | `<쓰기 루트>\…`(P4·P5) | 저장소 `data/ask/…` | 만들 때 이 표의 규칙을 따른다 |
-| 단일 실행 락·pid 파일 | `<쓰기 루트>\service.lock` | 저장소 `data/ask/service.lock` | 지금은 없다. 서비스 단계에서 변형별 쓰기 루트 아래에 둔다(같은 변형을 두 번 띄우는 것만 막고, 정식과 dev 는 서로 막지 않는다) |
-| 프로세스·창·트레이 이름 | `WowAskService` | `WowAskService-dev` | 서비스 단계(P4 의 창·트레이 제목 포함) |
-| 시작 명령 | 설치 환경의 `wask`/`waskw` | 체크아웃의 모듈 실행 | P3b 의 시작 파일 정리 뒤 서비스 단계에서 정한다 |
+| 단일 실행 락·pid 파일 | `<쓰기 루트>\service.lock` | 저장소 `data/ask/service.lock` | 같은 쓰기 위치의 서비스는 하나만 뜬다(`wask/single_instance.py`). 정식과 dev 는 서로 막지 않는다(14.8) |
+| 프로세스·창·트레이 이름 | `WowAskService` | `WowAskService-dev` | 콘솔 제목·로그·`wask doctor`·대시보드 `state()` 에 보인다(P4 의 창·트레이 제목은 그 단계에서 같은 이름을 쓴다) |
+| 시작 명령 | 설치 환경의 `wask`/`waskw` | 체크아웃의 모듈 실행 | 체크아웃은 `tools/wowf_ask` 에서 `python -X utf8 -m wask serve`(기본 dev, 정식 이름은 `--variant prod`). 설치 환경은 `wask serve` |
 
 **서로 다른 버전.** 정식은 wheel 설치본(설치 환경 배치, 읽기는 패키지 폴더), dev 는 체크아웃(개발 배치)이라 코드·자원·쓰기 위치가 처음부터 다르다. 애드온도 정식은 패키지 안 애드온 폴더로, dev 는 체크아웃 소스로 연결되므로 두 버전이 함께 있을 수 있다.
 
-**서비스 단계에서 할 변경(목록).**
+**서비스의 변형 구현(목록).**
 1. 서비스에 변형 선택을 둔다(설치 환경 배치는 정식, 개발 배치는 dev 가 기본). 변형이 프레임 표지(`MARKER`), 슬롯 `SlotStore(variant=…)`, 슬롯 폴더 기본값, 대시보드 기본 포트, 프로세스·창 이름을 정한다.
 2. `parse_frame` 이 변형의 표지만 받는다(dev 서비스가 `WFA` 를 무시).
 3. 변형별 쓰기 루트 아래 단일 실행 락.
-4. dev 의 sandbox 를 쓰기 위치 아래로 옮길지 결정.
-5. 체크아웃의 기본 배포를 `WowAsk-dev` 로 바꾸고(`install.ps1` 정리), `tools/test_service_pair.py` 의 건너뛴 시험(dev 서비스가 dev 애드온만 처리)을 켠다.
+4. sandbox 는 쓰기 위치마다 따로 둔다.
+5. 체크아웃의 기본 배포는 `WowAsk-dev`(`install.ps1`)이고 `tools/test_service_pair.py` 의 dev 서비스 시험(dev 서비스가 dev 애드온만 처리)이 켜져 있다.
 
-**시험 `tools/test_service_pair.py`.** 같은 `General.log` 하나에 정식(`WFA`)과 dev(`WFD`) 애드온 프레임을 섞어 두고, `--fake` 서비스 두 개를 각자의 임시 저장소 루트와 OS 가 고른 임시 포트로 동시에 띄운다(:8777 은 쓰지 않는다). 단언: 둘 다 정상 종료, 같은 프로세스 안 Python 쓰기 계열 호출(감사 훅)이 각자 허용한 폴더 밖(상대 인스턴스 폴더 포함) 0건이고 자식 프로세스 실행·네이티브 라이브러리 로드(`subprocess.Popen`, `os.system`, `os.startfile`, `ctypes.dlopen` 등, 훅을 우회할 수 있는 통로)도 0건, 포트가 서로 다르고 8777 이 아님, 게임 폴더 바뀌지 않음, 정식 짝 서비스가 정식 질의만 처리(`costs.jsonl` 의 질의 ID 와 슬롯 `Data.lua`). dev 짝 서비스가 dev 질의만 처리하는 시험은 위 변경 1·2 전이라 건너뛴다. 지금 코드를 dev 자리에 띄우면 정식 질의를 처리한다 `[관찰]`. 그래서 이 시험이 지금 증명하는 것은 루트가 다른 정식 서비스 두 개의 격리(파일·포트)와 정식 서비스가 dev 프레임을 무시하는 것까지다. 변형 간 격리 전체는 서비스 단계의 시험으로 증명한다.
+**시험 `tools/test_service_pair.py`.** 같은 `General.log` 하나에 정식(`WFA`)과 dev(`WFD`) 애드온 프레임을 섞어 두고, `--fake` 서비스 두 개를 각자의 임시 저장소 루트와 OS 가 고른 임시 포트로 동시에 띄운다(떠 있는 실제 서비스의 포트는 쓰지 않는다). 단언: 둘 다 정상 종료, 같은 프로세스 안 Python 쓰기 계열 호출(감사 훅)이 각자 허용한 폴더 밖(상대 인스턴스 폴더 포함) 0건이고 자식 프로세스 실행·네이티브 라이브러리 로드(`subprocess.Popen`, `os.system`, `os.startfile`, `ctypes.dlopen` 등, 훅을 우회할 수 있는 통로)도 0건, 포트가 서로 다름, 게임 폴더 바뀌지 않음, 정식 짝 서비스가 정식 질의만 처리(`costs.jsonl` 의 질의 ID 와 슬롯 `Data.lua`). dev 짝 서비스도 dev 질의만 처리한다. 서비스는 정식 짝을 `--variant prod` 로, dev 짝을 기본 변형으로 띄운다.
 
 ### 14.7 확정한 것 (사용자 결정 2026-12-06)
 
@@ -912,5 +911,31 @@ NPC 이름 수집용 개발 전용 애드온(배포하지 않음)은 `WowAskDevT
 |---|---|
 | SavedVariables 이전 | 하지 않는다. WoW 는 저장 변수를 애드온 폴더 이름별 파일(`WTF\Account\<계정>\SavedVariables\<폴더>.lua`)로 둔다고 알려져 있어(포에버에서 확인하지 않았다 `[미검증]`) 폴더 이름이 바뀌면 이전 파일을 읽지 않는다. 0.0.1 사용자는 대화 기록과 설정이 새로 시작한다. 이전하려면 WTF 파일을 옮겨야 하는데 이 저장소는 WTF 에 쓰지 않는다 |
 | 슬래시 명령 | dev `/waskdev`, `/wfd`. 정식은 `/wask`, `/wfa`, `/와스크` 와 함께 `/wowfask` 별칭을 유지한다 |
-| dev 대시보드 포트 | 8778 |
 | GPL-3.0 전문의 위치 | CurseForge zip 은 `WowAsk/LICENSE.txt` 를 담지만 저장소의 `dev/WowAsk` 와 체크아웃 연결에는 없다. 라이선스 탭은 와스크 항목의 전문을 저장소 경로(`LICENSE`)로 보인다. 이 차이를 받아들인다: 전문은 CurseForge zip 에만 넣고 저장소의 애드온 폴더에는 두지 않는다 |
+
+### 14.8 서비스 변형 구현
+
+14.5 와 14.6 목록의 내용(변형 선택, 표지, 슬롯, 포트, 락, sandbox, 이름, 체크아웃 기본 배포)이 모두 구현된 상태다.
+
+**변형 선택.** 서비스는 변형(`prod` 정식 `WowAskService`, `dev` `WowAskService-dev`)을 하나 갖는다. 고르는 순서: `--variant`(`wask serve`, `wask doctor`, `wask install`, `python -m wask.report`) → 환경 변수 `WASK_VARIANT` → 배치의 기본(설치 환경 배치는 `prod`, 개발 체크아웃 배치는 `dev`). 잘못된 값은 오류다(서비스는 종료 코드 2). 변형이 정하는 값의 표는 `wask/wask_paths.py` 의 `VARIANTS` 한 곳이고, 값이 애드온 쪽(`wask.slots.VARIANTS`, `tools/addon_deploy.py`, `Core.lua` 의 `A.MARKER`)과 같은지는 `test_service_variant.VariantTableTest` 가 대조한다.
+
+| 변형이 정하는 것 | 정식 `WowAskService` | dev `WowAskService-dev` |
+|---|---|---|
+| 읽는 프레임 표지(`wask.service.MARKERS`) | `WFA\|1\|` | `WFD\|1\|` |
+| 슬롯 이름과 전역 표(`SlotStore(variant=…)`) | `WowAskSlotNNN`, `WowAskSlotData` | `WowAskDevSlotNNN`, `WowAskDevSlotData` |
+| 슬롯 폴더 기본값 | 설치 환경 `<쓰기 루트>\slots`, 개발 체크아웃에서 정식을 돌릴 때 `dev/WowAskSlots`(`wask.slots init` 의 기본, `SlotStore()` 의 기본) | 개발 체크아웃 `dev/WowAskDevSlots`(`wask.slots init --variant dev` 의 기본), 설치 환경에서 dev 를 돌릴 때 `<쓰기 루트>\slots` |
+| 설치 환경의 쓰기 루트 | `%LOCALAPPDATA%\wask` | `%LOCALAPPDATA%\wask-dev` |
+| 단일 실행 락 파일(`Paths.lock`) | 설치 환경 `<쓰기 루트>\service.lock` | 개발 체크아웃 `data/ask/service.lock` |
+
+- **프레임.** `parse_frame(line, variant)` 와 `encode_frame(..., variant)` 는 변형의 표지만 다룬다(기본 `prod`, 시험과 호환). `AskService` 의 변형은 받은 `SlotStore` 의 변형이다. 슬롯 이름과 표지가 따로 어긋날 수 없다(14.6 의 짝 규칙을 코드 한 곳으로 만들었다). `AskService.variant`, `service_name`, 대시보드 `state()` 의 `service`·`variant` 로 읽을 수 있다.
+- **대시보드 포트는 FE 전용이고 실행마다 바뀐다**(`wask/ports.py`, `wask/service_info.py`). 서비스와 FE(대시보드·창·트레이)만 이 포트로 연결한다. 애드온·게임과 서비스는 포트가 아니라 로그 프레임과 슬롯 폴더로 통신한다. 기본(`--dashboard-port auto`)은 `127.0.0.1` 에서 18000, 18001, … 순서로 실제 bind 를 시도해 처음 성공한 **소켓을 그대로 대시보드에 넘긴다**(검사 뒤 bind 하는 경합이 없다. 18000~18999 를 먼저, 모두 점유면 19000~19999 로 이어서 시도하고 상한은 19999). 정식과 dev 는 변형별 번호가 없이 같은 규칙이라 함께 뜨면 서로 다른 포트를 얻는다. 8xxx 같은 4자리 고정 포트는 다른 프로그램이 점유할 가능성이 높아 쓰지 않는다. 숫자 N>0 은 고정이고 사용 중이면 오류, 0 은 OS 가 고르는 임시 포트(시험용)다. 포트를 얻지 못하면(고정 포트 사용 중, 18000~19999 소진) 종료 코드 6 으로 끝난다. **고정 포트를 가정하지 않는다**(북마크·고정 URL 안내 금지): 주소는 시작 로그의 `[ask] 대시보드: http://127.0.0.1:<포트>/`, `wask doctor`, `/api/state` 의 `dashboard_port`, 상태 파일로 안다.
+- **콘솔 제목.** 서비스는 표준 출력이나 표준 오류가 콘솔(tty)에 붙어 있을 때만 창 제목을 서비스 이름으로 바꾼다(`SetConsoleTitleW`). 파이프·파일로 돌리는 실행(시험, `--fake` 점검, 자식 프로세스)은 ctypes 를 불러오지 않는다. 서비스가 상시 쓰는 네이티브 호출은 이것 하나뿐이고(`single_instance.pid_alive` 의 OpenProcess 는 시험에서만 쓴다), 실제 `claude` 실행 때의 CPU 측정(`claude_cli._cpu_times`, GetSystemTimes)은 시험 경로에서 실행되지 않는다.
+- **상태 파일(발견 계약).** 서비스는 준비를 마치면 `<쓰기 루트>/service.json`(개발 체크아웃 `data/ask/service.json`, 락 파일 옆. `Paths.info_file`)에 `schema`, `service`, `variant`, `pid`, `started`, `version`, `port`, `url` 을 임시 파일 후 교체로 원자적으로 쓰고 정상 종료하면 지운다(대시보드를 끄면 `port`·`url` 은 null). 강제 종료로 남은 낡은 파일은 락으로 무효 판정한다: 락을 쥔 서비스가 있고 파일의 `started` 가 락 정보의 `started` 와 같을 때만 유효하다(pid 를 비교하지 않는다). 읽는 쪽은 `wask.service_info.read(paths)` 하나이고 `wask doctor`(`대시보드 포트` 줄), `wask.report`(`--port` 를 주지 않았을 때)가 쓴다. P4 의 창·트레이도 같은 계약으로 읽는다(`service.json` 이 없거나 `read` 가 None 이면 서비스가 떠 있지 않은 것이다).
+- **개발 체크아웃의 기본이 dev 다.** 체크아웃에서 `python -X utf8 -m wask serve` 를 그냥 돌리면 `WowAskService-dev` 가 뜨고 `WFD` 프레임과 `WowAskDevSlot*` 를 쓴다. `install.ps1` 의 기본 배포가 `WowAsk-dev` 이므로 기본값 그대로 짝이 맞는다. 체크아웃을 정식 이름 `WowAsk`(`WFA`)로 쓰려면 `install.ps1 -Variant prod` 로 연결하고 서비스에 `--variant prod` 를 붙인다. 같은 저장소의 두 변형은 같은 `data/ask` 를 쓰므로 같은 락을 쓴다(함께 뜨지 않는다). 정식과 dev 를 동시에 돌리려면 정식은 설치 환경(wheel), dev 는 체크아웃이다(쓰기 위치가 처음부터 다르다).
+- **어긋남을 알린다.** (1) 서비스가 자기 표지의 프레임은 한 번도 못 받고 상대 변형의 표지만 30초(`FOREIGN_GRACE_S`) 넘게 보면 한 번만 경고한다(`경고: WFD 프레임만 보이고 WFA 프레임은 없습니다 …`). 정식·dev 애드온이 함께 떠 있으면 자기 표지가 곧 오므로 경고하지 않고, 상대 프레임은 처리하지 않는다. (2) 변형이 환경 변수 `WASK_VARIANT` 에서 왔고 그 배치의 기본과 다르면 시작 줄 끝에 `[변형: 환경 변수 WASK_VARIANT, 이 배치의 기본 dev 와 다름]` 을 적는다(`wask_paths.variant_source`). (3) 개발 체크아웃 서비스가 같은 변형의 설치 환경 서비스(`%LOCALAPPDATA%\wask\service.lock` 또는 `wask-dev`)와 함께 뜨면 `경고: 같은 변형(prod)의 설치 환경 WowAskService 가 실행 중입니다 …` 를 시작 때 보인다(거부하지 않는다. 둘이 같은 표지를 처리해 답이 두 번 나올 수 있다). 판단은 그 락 파일을 읽기 전용으로 열어 잠금을 시도하고 푸는 것이다(`single_instance.held_by`, 쓰기 계열 호출이 없다).
+- **단일 실행 락**(`wask/single_instance.py`). 같은 변형의 서비스를 같은 쓰기 위치에서 두 번 띄우면 두 번째는 `<락을 쥔 서비스의 이름> 가 이미 실행 중입니다(pid …)` 를 보이고 종료 코드 3 으로 끝난다. 정식과 dev 는 락 파일이 달라 서로 막지 않는다. 방식은 락 파일을 열어 둔 채 OS 의 파일 잠금(Windows `msvcrt.locking`, 그 밖 `fcntl.flock`)을 프로세스가 끝날 때까지 쥐는 것이다. 프로세스가 죽으면(강제 종료 포함) OS 가 잠금을 풀어 주므로 낡은 락 파일을 따로 회수하지 않고 pid 재사용도 문제가 되지 않는다. pid 로 살아 있는지를 묻는 방식은 쓰지 않았다(Windows 에서 `os.kill(pid, 0)` 은 그 프로세스를 끝낸다). 락 파일에는 안내용 정보(pid, 이름, 변형, 시작 시각)만 적고, 정상 종료하면 pid 를 비운다. 락 파일은 지우지 않는다. `wask doctor` 의 `서비스` 줄은 락 파일을 읽기 전용으로 열어 잠금을 시도하고 곧바로 푸는 방식(`single_instance.held_by`)으로 실행 중인지 판단하고, 락 정보의 이름·변형·pid 를 보인다(같은 저장소의 정식이 돌고 있으면 그 이름과 변형이 보이고 점검의 변형과 다르다는 말을 덧붙인다). pid 로 묻지 않는다. `--forget`·`--forget-thread` 실행도 같은 락을 잡는다: 서비스가 떠 있으면 `서비스를 끈 뒤 --forget / --forget-thread 를 실행하세요` 를 보이고 종료 코드 4 로 거부한다(실행 중인 서비스가 지운 것을 다시 저장해 되살리기 때문이다). 락 파일을 열 수 없으면(읽기 전용 위치, 권한, 락 자리에 폴더) traceback 없이 `락 파일을 열 수 없습니다(쓰기 위치 …)` 를 보이고 종료 코드 5 로 끝난다. **락 확인은 서비스 시작을 막지 않는다**(`held_by`, `wask doctor`·`wask.report`·`service_info.read`·시작 때 설치 환경 서비스 확인): Windows 는 잠금 구간(파일 첫 바이트)을 읽어 보아 다른 핸들의 잠금을 알므로 잠금을 잡지 않고 판정한다. 비잡금 질의가 없는 그 밖의 OS 는 공유 잠금을 잠깐 시도하므로 `acquire` 가 충돌하면 50ms 간격으로 3회 다시 시도한다(진짜 이중 시작은 최대 150ms 늦게 종료 코드 3 이 된다). 시험은 확인을 반복하는 프로세스와 시작·해제를 반복하는 프로세스를 함께 돌려 거짓 충돌 0건을 본다. 종료 코드: 2 옵션 오류, 3 이미 실행 중, 4 삭제 실행이 서비스와 겹침, 5 락 파일을 열 수 없음, 6 대시보드 포트를 얻지 못함.
+- **sandbox 위치 결정.** dev 변형의 빈 작업 폴더는 `%LOCALAPPDATA%\wask-dev\sandbox-<쓰기 루트(저장소 또는 `--data-dir`)의 sha1 앞 8자>` 다(`wask_paths.checkout_sandbox_dir`). 이유: (1) 폴더 하나를 모든 인스턴스가 같이 쓰면(`%LOCALAPPDATA%\wowf_ask\sandbox`, 정식 변형의 위치) dev 인스턴스 둘이 같은 폴더를 쓴다. 쓰기 루트마다 폴더가 다르면 겹치지 않는다. (2) 저장소 아래(`data/ask/sandbox`)에 두면 안 된다: claude CLI 는 작업 폴더의 상위 폴더에서도 `CLAUDE.md` 와 `.claude` 를 읽으므로 폴더가 비어 있다는 전제(`claude_runner` 의 설명)가 깨진다. 개발 체크아웃에서 정식 변형을 돌릴 때도 쓰기 루트마다 다르다: `%LOCALAPPDATA%\wowf_ask\sandbox-<해시>`(워크트리 둘이 같은 폴더를 쓰지 않는다. 함수는 `wask_paths.checkout_sandbox_dir`). 서비스를 시작하지 않은 프로세스(평가·하네스)의 `wask_paths.active()` 기본은 정식 배치(슬롯 `dev/WowAskSlots`, sandbox `%LOCALAPPDATA%\wowf_ask\sandbox`)다. 설치 환경은 이미 쓰기 루트 아래 `sandbox\` 라서 변형별 루트(`wask`, `wask-dev`)가 곧 변형별 sandbox 다. `sandbox_dir()` 는 `claude_runner` 가 `wask_paths.active()` 에서 읽으므로 답 캐시 재료 파일(`EPOCH_FILES`)이 아니다.
+- **이름 표기.** 서비스 시작 때 `[ask] WowAskService-dev: 변형 dev, 프레임 WFD|1|, 쓰기 위치 …` 를 찍고, `서비스 시작: WowAskService-dev, WFD|1| 프레임, …` 를 로그와 대시보드 로그에 보인다. Windows 콘솔이 있으면 콘솔 창 제목을 서비스 이름으로 한다(`SetConsoleTitleW`, 콘솔이 없는 실행에서는 아무 일도 하지 않는다. 화면에서 확인하지 않았다 `[미검증]`). 프로세스의 이미지 이름은 `python.exe` 그대로다(서비스 이름은 창 제목, 로그, `wask doctor`, 대시보드 `state()` 에 보인다). `wask doctor` 는 `서비스` 줄(이름, 변형, 표지, 쓰기 위치, 실행 중 여부)과 변형의 기본 포트·슬롯 이름·애드온 폴더(`WowAsk-dev` 는 폴더와 `WowAsk-dev.toc` 가 있는지)를 점검한다. `wask install` 은 변형의 슬롯을 만든다. 제품 화면 문구 "와스크"/"Wask" 와 패키지·명령 이름(`wow-ask`, `wask`)은 바꾸지 않았다.
+- **시험.** `tools/wowf_ask/test_service_variant.py`: 변형 표 대조, 표지별 `parse_frame`, `AskService` 가 자기 변형의 프레임만 처리, 경로 분리(슬롯·쓰기 위치·락·sandbox·포트), 락(같은 위치 이중 실행 거부, 정식·dev 동시 허용, 낡은 락 파일·강제 종료된 프로세스의 락 회수, 정상 종료 뒤 재획득, 삭제 실행의 거부와 락을 열 수 없을 때의 한 줄 오류, 락 판정 `held_by`), 슬롯 기본 폴더와 이름 접두가 같은 변형(`SlotStore()`, `wask.slots` 명령), 변형 출처 표시, 상대 표지 경고, 설치 환경 서비스 동시 실행 경고, `wask doctor` 의 서비스·대시보드 포트 줄, 대시보드 포트(18000 부터 점유를 건너뛰며 오름, 소켓을 쥔 채 넘김, 고정 포트 사용 중·범위 소진 오류, 정식·dev 가 서로 다른 포트), 상태 파일(원자적 쓰기, 정상 종료 때 삭제, 락으로 낡은 파일 무효), 실제 서비스 프로세스 둘이 한 `General.log` 로 동시에 돌아 각자의 질의만 각자의 슬롯과 `costs.jsonl` 에 남김(감사 훅으로 쓰기 계열 호출이 각자 허용한 폴더 밖 0건, 포트 서로 다름, 게임 폴더 불변). 환경 변수 `LOCALAPPDATA`·`TEMP` 와 포트를 모두 임시로 돌린다. `tools/test_service_pair.py` 는 정식 서비스를 `--variant prod` 로, dev 서비스를 기본 변형으로 돌려 양쪽(정식은 정식 질의만, dev 는 dev 질의만)을 단언한다. 정식 위치(`WFA`, `dev/WowAskSlots`)를 보는 `test_installed_layout.DevRunTest` 두 개와 `test_wask_paths` 의 기본 위치 단언은 정식 변형(`--variant prod`, `variant="prod"`)으로 돈다.
+- **체크아웃의 기본 배포(`install.ps1`, `uninstall.ps1`).** `install.ps1` 은 `Wow` 가 실행 중이면 멈추고, 기본(`-Variant dev`)으로 `tools/addon_deploy.py --variant dev --addons <게임>\Interface\AddOns` 를 불러 `WowAsk-dev`(소스 하위 폴더 연결과 `WowAsk-dev.toc`)와 `WowAskDevSlot001`~`256`(원본 `dev/WowAskDevSlots`, 배포 도구가 `SlotStore(variant="dev").init()` 으로 먼저 만든다)을 놓는다. 슬롯은 `install.ps1` 이 직접 만든다. `python -X utf8 -m wask.slots init --variant dev` 도 같은 폴더 `dev/WowAskDevSlots` 를 기본으로 쓴다. 같은 이름의 다른 것이 있으면 덮어쓰지 않고 멈춘다. `-Variant prod` 는 정식 이름 `WowAsk`(소스 폴더 통째 연결)와 `WowAskSlot*` 를 놓는다. `-Mode copy` 와 `-WhatIf` 가 있다. `uninstall.ps1` 은 `WowAsk-dev`, `WowAsk`, `WowAskDevSlot*`, `WowAskSlot*`, 옛 이름(`WowfAsk`, `WowfAskSlot*`, `WowfAskData`)만 지운다. 연결은 대상이 이 저장소의 `dev\` 또는 `data\` 폴더 안일 때만(경로 경계까지 맞아야 한다: 접두만 같은 형제 폴더는 아니다) 연결만 지우고, 배포 폴더는 표시 파일(`.wowask-deploy.json`)의 소스가 그 안일 때만 안의 링크는 링크만 지운 뒤 폴더를 지운다. `install.ps1`(dev)은 정식 이름 연결(`WowAsk`, `WowAskSlot001`)이 남아 있으면 경고한다(막지 않는다. 정식·dev 애드온이 함께 로드되므로 `uninstall.ps1` 을 먼저 실행한다). 그 밖을 가리키는 연결(저장소 밖, 저장소 안의 `tools\` 등)과 표시 없는 폴더는 경고하고 둔다. 시험(`test_service_variant.InstallScriptsTest`)은 임시 저장소 사본과 이름이 `Interface\AddOns` 인 임시 폴더에서만 돌고 실제 게임 폴더는 쓰지 않는다. `wask doctor` 의 dev 애드온 안내도 `install.ps1` 을 먼저 보인다. 대시보드의 `Server` 헤더는 서비스 이름(`WowAskService`, `WowAskService-dev`)이다. `dashboard_server.py` 는 `EPOCH_EXCLUDED` 라서 답 캐시 재료가 아니다(앵커 불변).
+- **한계 `[미검증]`.** (1) 콘솔 창 제목(`SetConsoleTitleW`)은 화면에서 확인하지 않았다. (2) 정식·dev 두 서비스를 실제 게임과 같은 PC 에서 오래 동시에 돌린 것은 확인하지 않았다(시험은 `--fake` 서비스와 합성 로그다). (3) 설치 환경에서 dev 변형(`%LOCALAPPDATA%\wask-dev`)을 wheel 로 돌리는 경로는 단위 시험까지만 봤다. (4) 락의 네트워크 드라이브와 macOS 동작은 확인하지 않았다. (5) `install.ps1` 은 실제 게임 폴더에서 돌려 보지 않았다(임시 `AddOns` 에서만). (6) 실제 `claude` 실행 때의 CPU 측정(`claude_cli._cpu_times`, `ctypes.windll.kernel32.GetSystemTimes`)은 시험의 쓰기 감사 훅 아래에서 실행해 보지 않았다(`--fake` 시험은 이 경로를 지나지 않는다). 그 경로를 훅 아래에서 돌리면 `ctypes.dlopen` 위반으로 기록될 수 있다.

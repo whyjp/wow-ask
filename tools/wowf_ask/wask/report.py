@@ -25,7 +25,6 @@ import wask.qhistory as qhistory  # noqa: E402
 import wask.wask_paths as wask_paths  # noqa: E402
 
 REPO = wask_paths.DEV_REPO
-DEFAULT_PORT = 8777
 SHORT_LOG = 8
 SHORT_CALLS = 6
 
@@ -77,7 +76,7 @@ def _problems(rec: dict) -> dict:
 
 
 def build_report(rec: dict, costs: list | None = None, log: list | None = None,
-                 service: dict | None = None, port: int = DEFAULT_PORT) -> dict:
+                 service: dict | None = None, port: int | None = None) -> dict:
     """레코드(서비스 원본 또는 영구 기록) → 리포트. 화이트리스트로만 만든다(좌표·이름·맥락 문장 없음)."""
     qid = rec.get("qid")
     calls = [{k: c.get(k) for k in ("name", "tier", "t0", "t1", "ok", "pf", "bytes") if c.get(k) is not None}
@@ -116,10 +115,10 @@ def build_report(rec: dict, costs: list | None = None, log: list | None = None,
     return rep
 
 
-def repro(rec: dict, port: int = DEFAULT_PORT) -> list[str]:
+def repro(rec: dict, port: int | None = None) -> list[str]:
     qid = rec.get("qid") or "<ID>"
     out = [f"python -X utf8 -m wask.report {qid} --full   # tools/wowf_ask 폴더에서",
-           f"curl -s http://127.0.0.1:{port}/api/query/{qid}/report?format=md"]
+           f"curl -s http://127.0.0.1:{port or '<대시보드 포트>'}/api/query/{qid}/report?format=md"]
     if rec.get("intent") == "ask":
         out.append('python -X utf8 tools/wowf_ask/bench/trace_latency.py --text "<질문>" --tag repro   '
                    '# 같은 질문 재실행(구독 사용량 듦)')
@@ -228,7 +227,7 @@ def offline_report(key: str, repo: Path = REPO) -> dict | None:
     return build_report(rec, costs, None)
 
 
-def fetch_report(key: str, port: int = DEFAULT_PORT, timeout: float = 3.0):
+def fetch_report(key: str, port: int, timeout: float = 3.0):
     """실행 중인 서비스에 묻는다. (리포트|None, 서비스가 응답했는지)."""
     from urllib.parse import quote
     url = f"http://127.0.0.1:{port}/api/query/{quote(key, safe='')}/report"
@@ -241,19 +240,36 @@ def fetch_report(key: str, port: int = DEFAULT_PORT, timeout: float = 3.0):
         return None, False
 
 
+def running_port(variant: str, repo: str | Path) -> int | None:
+    """지금 떠 있는 서비스의 대시보드 포트(상태 파일 service.json). 서비스가 없거나 대시보드가 꺼져 있으면 None."""
+    import wask.service_info as service_info
+    paths = wask_paths.Paths.from_options(repo=repo, resource_dir=wask_paths.packaged_resource_dir(), variant=variant)
+    info = service_info.read(paths)
+    return (info or {}).get("port") or None
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="질의 ID 디버깅 리포트")
     ap.add_argument("id", help="대시보드·게임에 보이는 질의 ID (예: K7R4XQ-003)")
     ap.add_argument("--full", action="store_true", help="구간·호출·로그 전부")
     ap.add_argument("--json", action="store_true", help="JSON 출력")
-    ap.add_argument("--port", type=int, default=DEFAULT_PORT, help="서비스 대시보드 포트")
+    ap.add_argument("--variant", choices=sorted(wask_paths.VARIANTS), default=None,
+                    help="묻을 서비스의 변형(기본: 환경 변수 WASK_VARIANT, 없으면 설치 환경은 prod=WowAskService, 개발 체크아웃은 dev=WowAskService-dev)")
+    ap.add_argument("--port", type=int, default=None, help="서비스 대시보드 포트(기본: 서비스 상태 파일 service.json 에서 읽는다. 포트는 실행마다 바뀐다)")
     ap.add_argument("--offline", action="store_true", help="서비스에 묻지 않고 data/ask 파일만 읽기")
     ap.add_argument("--repo", default=str(REPO))
     a = ap.parse_args(argv)
     if not qhistory.valid_id(a.id):
         print("질의 ID 형식이 아닙니다 (<대문자·숫자 6~7자>-<3자리 이상 번호>, 예: K7R4XQ-003)", file=sys.stderr)
         return 2
-    rep, live = (None, False) if a.offline else fetch_report(a.id, a.port)
+    layout = "installed" if wask_paths.packaged_resource_dir() is not None else "dev"
+    try:
+        variant = wask_paths.resolve_variant(a.variant, layout)
+    except ValueError as ex:
+        print(str(ex), file=sys.stderr)
+        return 2
+    port = a.port if a.port is not None else running_port(variant, a.repo)
+    rep, live = (None, False) if a.offline or not port else fetch_report(a.id, port)
     src = "서비스" if rep else None
     if rep is None:
         rep = offline_report(a.id, Path(a.repo))

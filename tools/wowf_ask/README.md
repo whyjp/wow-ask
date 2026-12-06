@@ -25,9 +25,10 @@ B가 소유하는 파일은 `wask/service.py`, `wask/slots.py`, `test_service.py
 
 ## 사용법(`tools/wowf_ask` 폴더에서)
 ```
-python -X utf8 -m wask.slots init      # dev/WowAskSlots/WowAskSlot001..256 (멱등, 게임 시작 전에)
+powershell -File tools\wowf_ask\install.ps1   # 저장소 폴더에서: WowAsk-dev 와 dev/WowAskDevSlots 의 슬롯 256개를 AddOns 에 연결(멱등, 게임 종료 상태에서). 정식 이름은 -Variant prod
 python -X utf8 -m wask serve --game-root "C:\World of Warcraft\_forever_"
 python -X utf8 -m wask serve --no-claude --fake-delay 3          # 가짜 runner (claude 실행 안 함)
+# 체크아웃의 기본은 dev 변형(WowAskService-dev, 프레임 WFD). 정식 이름으로 돌리면 --variant prod (WowAskService, WFA). 대시보드 포트는 변형과 무관하게 18000 부터 비어 있는 첫 포트(--dashboard-port auto, 기본)
 python -X utf8 -m unittest discover -s . -p "test_*.py"   # 전체 시험. 아래 환경 변수를 먼저 정한다
 ```
 전체 시험의 환경 변수: `WASK_TEST_TMP`(시험 임시 폴더, C: 가 아닌 곳)와 `UV_CACHE_DIR`(wheel 빌드 캐시)를 정한다. 예: PowerShell `$env:WASK_TEST_TMP = "D:/work-github/tmp/<이름>"; $env:UV_CACHE_DIR = "D:/work-github/tmp/<이름>/uv-cache"`. `WASK_TEST_TMP` 가 없으면 저장소가 C: 가 아닐 때 gitignore 폴더 `local/test-tmp/` 를 쓰고, 저장소가 C: 에 있으면 설치 환경 wheel 시험(가상환경과 풀린 DB 85MB)을 건너뛰고 그 이유를 skip 메시지로 남긴다(`test_wheel`).
@@ -266,7 +267,7 @@ service 옵션:
 - **러너 입력:** ask 질의에 `q["thread"]={turns(최근 4), digest, entities, unresolved}`를 넣는다(애드온은 이전 대화를 보내지 않는다). 다른 캐릭터(pid4 다름)의 턴은 `other=1`. thread가 붙은 질의는 캐시하지 않는다. ask_fn이 `thread` 인자를 이름으로 선언했을 때만 키워드로도 넘긴다.
 - **기록:** 답을 슬롯에 쓴 뒤 기록한다(모델 호출 없음). 로그에는 tid와 건수만 남긴다. 슬롯에는 선택 필드 `noted`(문자열 또는 목록)를 둔다. 2단계 노트에서 채운다.
 - **보관 정리:** 서비스 시작 시 1회, 6시간마다, 스레드 기록 직후(스레드만) 실행한다. 스레드는 30일(`--retention-days`)이 지나면 지운다. 최근 사용한 15개 상한(`memory.THREADS_MAX`, 애드온 `A.THREAD_MAX` 와 같은 값. LRU: 질문에 쓰일 때 `updated`가 갱신되고, 16개 이상이면 가장 오래 사용하지 않은 것부터 지운다. 진행 중 질의의 스레드는 지우지 않는다. 애드온이 `THREAD del`로 먼저 정리하므로 서비스 쪽은 안전망이다. 애드온의 `모든 대화 삭제`도 스레드마다 같은 `THREAD del` 을 보낸다)과 4MB 상한도 지킨다. 응답 캐시와 게임 호출 캐시는 만료 항목을 지운다. 프로필은 180일 동안 갱신이 없으면, `history.jsonl`은 30일이 지나면 지운다. `--no-retention`으로 끈다.
-- **삭제 CLI:** `--forget <pid|all>`은 프로필, 그 pid가 낀 스레드, 게임 호출 캐시를 지운다. `--forget-thread <tid>`는 스레드 하나를 지운다(`tid` = 스레드 코드, 계약 28절). `--forget all` 은 스레드 코드 모양이 아닌 이름의 스레드 파일도 지운다.
+- **삭제 CLI:** `--forget <pid|all>`은 프로필, 그 pid가 낀 스레드, 게임 호출 캐시를 지운다. `--forget-thread <tid>`는 스레드 하나를 지운다(`tid` = 스레드 코드, 계약 28절). `--forget all` 은 스레드 코드 모양이 아닌 이름의 스레드 파일도 지운다. 두 명령 모두 서비스와 같은 락을 잡으므로 서비스가 떠 있으면 거부하고(종료 코드 4) 서비스를 끈 뒤 실행해야 한다.
 - **대시보드(읽기 전용):** `/api/threads`(`lru_rank` 1=가장 최근 포함), `/api/thread/<tid>`, `/api/thread/<tid>/prompt-preview`(`{text, chars, max_chars}`, max_chars는 러너의 4턴 기준 블록 상한), `/api/state.retention`(`{last_run, enabled, size_bytes, deleted:{threads,cache,rpc,profiles,history}}`), `/api/state.memory`.
 - **원격 업로드 없음:** 메모리와 보관 모듈은 네트워크 코드를 쓰지 않는다. 밖으로 나가는 것은 Anthropic 프롬프트에 들어가는 맥락 블록뿐이다.
 
@@ -274,7 +275,7 @@ service 옵션:
 ## 퀘스트 한국어 제목 수집 (계약 27, `collect.py`, `rpc_bridge.CollectChannel`)
 게임 클라이언트만 한국어 퀘스트 제목을 준다. 애드온 `Query/Collect.lua` 의 고정 루틴을 백엔드가 `COLLECT` 슬롯 레코드로 시작시키고 결과(`QT`/`QS` 프레임)를 받아 사이드카에 병합한다. 일반 RPC 허용 규칙은 바뀌지 않았다.
 - 시작: `python -X utf8 -m wask serve --collect quests` 로 서비스를 시작한 뒤 게임을 `/reload`(또는 접속)하면 첫 HELLO 에서 기본 지도 목록(강물터 2548 우선)으로 한 번 시작한다. 지도에 보이지 않는 퀘스트는 `--collect ids`(한국어 제목이 없는 퀘스트 ID 를 100개씩 직접 조회, 계약 27.8a)로 받는다. 또는 서비스가 떠 있는 동안 `data/ask/collect/request.json` 을 만든다: `{"kind":"quest_titles","maps":[2548],"force":false}` 또는 `{"kind":"quest_titles","ids":"missing"}`(`maps`, `force` 생략 가능; 처리하면 `request.done.json` 으로 바뀜). 서비스는 게임 로그의 새 줄만 읽으므로 **서비스를 먼저 시작하고 나서 `/reload`** 해야 HELLO 를 본다. 끄기: `--no-collect`.
-- 진행 확인: `data/ask/collect/status.json`(`state`, `maps_done/maps_total`, `titles_received`, `pending_count`, `last_error`), 또는 `http://127.0.0.1:8777/api/collect/status`(읽기 전용). 서비스 콘솔에 `[수집] …` 줄도 나온다.
+- 진행 확인: `data/ask/collect/status.json`(`state`, `maps_done/maps_total`, `titles_received`, `pending_count`, `last_error`), 또는 서비스가 출력한 대시보드 주소의 `/api/collect/status`(읽기 전용. 주소는 시작 로그나 `wask doctor` 에 나오고 포트는 실행마다 바뀐다). 서비스 콘솔에 `[수집] …` 줄도 나온다.
 - 결과: `data/db/collected/quest_titles_ko.json` = `{"_meta":{"build","collected_at","source":"game-client"},"titles":{"<questID>":"제목"}}`. 기존 파일과 병합(기존 제목 유지, 값이 다르면 최신으로 교체하고 `titles_changed` 에 셈), 원자적 쓰기, `data/` 는 gitignore. 부가로 `quest_lines_ko.json`(퀘스트라인 이름과 questID → [uiMapID, questLineID]).
 - 질문이 우선이다: 질문 처리 중이면 수집 요청 레코드를 쓰지 않고 보류 응답을 준다. 애드온도 질문·전투·로딩 중에는 호출하지 않는다. 슬롯 소비는 요청 1건(지도 ≤40개)당 1~2칸이다.
 - 개인정보: 받는 항목은 questID, 제목, uiMapID, questLineID, 퀘스트라인 이름, 빌드, 시각뿐이다(퀘스트 진행·완료는 애드온이 읽지 않으며 백엔드 파서도 그 밖의 항목을 버린다).

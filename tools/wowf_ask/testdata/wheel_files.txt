@@ -32,6 +32,7 @@ wask/localdb.py
 wask/memory.py
 wask/npc_names.py
 wask/persona.py
+wask/ports.py
 wask/prefetch.py
 wask/profiles.py
 wask/progress.py
@@ -120,6 +121,8 @@ wask/retention.py
 wask/routing_geo.py
 wask/rpc_bridge.py
 wask/service.py
+wask/service_info.py
+wask/single_instance.py
 wask/slots.py
 wask/stat_effects.py
 wask/state_mcp.py

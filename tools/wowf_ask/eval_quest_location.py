@@ -4,7 +4,7 @@
         [--port 8795] [--keep] [--out result.json]
 
 unittest 스위트에 넣지 않는다(실행 시에만 돈다, 시나리오마다 claude fast+deep 1회씩 비용 발생).
-라이브 서비스(8777)와 라이브 data/ask/ 는 건드리지 않는다: 서비스를 이 프로세스 안에서 임시 게임 루트, 임시 슬롯,
+라이브 서비스와 라이브 data/ask/ 는 건드리지 않는다: 서비스를 이 프로세스 안에서 임시 게임 루트, 임시 슬롯,
 임시 캐시/프로필/rpc 폴더로 띄우고, 읽기만 하는 것은 API 카탈로그(data/ask/api/catalog.json)와 로컬 DB(data/db/local.sqlite)뿐이다.
 
 가짜 애드온 응답기: 윈도우 슬롯의 status="call" 레코드를 읽어 Query/Rpc.lua 와 같은 모양(반환값 목록 JSON 배열, nil → null)의
@@ -384,13 +384,11 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="퀘스트 위치 질문 통합 평가 (실제 claude)")
     ap.add_argument("--scenarios", default="waypoint,rpc_off,general")
     ap.add_argument("--model", default=claude_runner.MODEL)
-    ap.add_argument("--port", type=int, default=8795, help="임시 대시보드 포트(0이면 끔). 8777 금지")
+    ap.add_argument("--port", type=int, default=8795, help="임시 대시보드 포트(0이면 끔)")
     ap.add_argument("--keep", action="store_true", help="임시 폴더를 남긴다")
     ap.add_argument("--out", default=None, help="결과 JSON 경로")
     ap.add_argument("--fake", action="store_true", help="claude 없이 배관(서비스, 브리지, 가짜 애드온)만 점검")
     a = ap.parse_args(argv)
-    if a.port == 8777:
-        ap.error("8777 은 라이브 서비스 포트다")
     if not CATALOG.is_file():
         print("API 카탈로그가 없다: tools/wowf_ask 폴더에서 python -X utf8 -m wask.api_catalog build")
         return 2

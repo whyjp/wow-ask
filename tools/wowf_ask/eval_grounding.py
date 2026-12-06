@@ -7,7 +7,7 @@
 unittest 에 넣지 않는다(실행 시 질문당 claude 1회). 서비스를 띄우지 않고 claude_runner.ask(tier="deep", on_event=…)를
 직접 부른다. MCP 구성은 service.py 와 같게 한다: wowdb(원격), wowlocal(local.sqlite 읽기 전용, --faction/--race/--class),
 wowwiki(wiki/ 읽기 전용). 프로필이 없으므로 wowfstate 는 붙이지 않고(서비스도 프로필이 없으면 안 붙임), 게임 RPC 가 없으므로
-wowgame 도 붙이지 않는다(rpc_off 와 같은 상태). 라이브 8777 과 data/ask/ 는 건드리지 않는다.
+wowgame 도 붙이지 않는다(rpc_off 와 같은 상태). 떠 있는 서비스와 data/ask/ 는 건드리지 않는다.
 결과 JSON 은 tools/wowf_ask/eval_grounding/runs/ (gitignore). 도구 결과 본문을 담으므로 커밋하지 않는다.
 """
 from __future__ import annotations
