@@ -13,7 +13,7 @@
 | 상태 | 등록됨, 실험(Experimental) 프로젝트, 파일 없음, 모더레이션 전 `[관찰 2026-12-06, Aside 보고]` |
 | 실험 프로젝트의 제약 | 파일이 CurseForge 네트워크(앱 포함)로 동기화되지 않는다. 첫 파일을 올린 뒤 프로젝트 페이지의 "Submit for approval as non-experimental" 을 눌러야 한다 `[Aside 보고]` |
 | 게임 버전 | WoW Forever `1.60.1` = 게임 버전 id `17053`(apiVersion `16001`). TOC `## Interface: 16001` 과 맞는다 `[Aside 보고]` |
-| 프로젝트 이름·슬러그 | 이름 `WowAsk`, 슬러그 `wowask`(이전 `wask-wow-ask` 는 새 주소로 넘겨준다) `[관찰 2026-12-06, Aside 보고]` |
+| 프로젝트 이름·슬러그 | 이름 `WowAsk`, 슬러그 `wowask` 로 변경 완료(이전 `wask-wow-ask` 는 새 주소로 넘겨준다). Project ID 는 그대로 `[관찰 2026-12-06, Aside 보고]` |
 | 공개 주소 | `https://www.curseforge.com/wow/addons/wowask`. 모더레이션 승인 전이라 지금은 404 다 |
 | 첫 업로드 시점 | 애드온과 서비스의 이름 변경(서비스 단계, 36c 14.5)이 끝난 뒤 |
 | 등록 문안 | [curseforge-listing](curseforge-listing.md)(영어) |

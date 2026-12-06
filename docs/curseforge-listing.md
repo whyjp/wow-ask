@@ -10,8 +10,8 @@ CurseForge 의 제목·요약·설명은 영어로 쓴다. 이 파일이 원본�
 | 칸 | 값 |
 |---|---|
 | Game | World of Warcraft (WoW Forever, game version 1.60.1, id 17053) |
-| Name | `WowAsk` |
-| Slug | `wowask`. 이전 슬러그 `wask-wow-ask` 는 새 주소로 넘겨준다 |
+| Name | `WowAsk`(변경 완료) |
+| Slug | `wowask`(변경 완료). 이전 슬러그 `wask-wow-ask` 는 새 주소로 넘겨준다 |
 | 공개 주소 | `https://www.curseforge.com/wow/addons/wowask`. 모더레이션 승인 전이라 지금은 404 다 `[관찰 2026-12-06, Aside 보고]` |
 | Project ID | `1855158`(바뀌지 않는다) |
 | 주 분류 | Chat & Communication |
