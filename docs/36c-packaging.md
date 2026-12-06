@@ -133,6 +133,31 @@
 
 `[관찰]` 검증: `uv build --wheel` 을 임시 폴더에 만들어 파일 목록(`wask/` 4개 파일, 메타데이터, 진입점 `wask = wask.cli:main`)을 보고, 임시 가상 환경에 설치해 `wask --version`, `python -I -m wask --version` 이 `wask 0.0.1` 을 출력한다. 전역 환경에는 설치하지 않았고 업로드하지 않았다. 새 시험은 `test_wask_package`(버전, `python -m wask --version`, pyproject 대응, 의존 방향).
 
+#### 3.3.3 K2 잎 모듈: 묶음 계획 `[관찰]` `[설계 판단]`
+
+`tools/wowf_ask/*.py` 의 import 그래프를 AST 로 뽑았다(함수 안 import 포함, K1 뒤 최상위에 남은 시험이 아닌 모듈 52개). 다른 우리 모듈을 import 하지 않는 잎은 `prompts`, `persona`, `lines_clean`, `term_yeonque`, `attribution`, `qhistory`, `circuit`, `watchdog`, `stat_effects`, `rep_standing`, `routing_geo`, `leveling_route`, `xp_estimate`, `zone_xp`, `wowf_io`, `wiki`, `grounding`, `iconstore_blp` 이고(그 밖에 MCP 자식 `wowdb_proxy_mcp` 와 시험 자료 `persona_cases`), 그 위에 한두 단계 쌓인 모듈이 있다. 한 묶음은 한 커밋이고, 묶음 안 모듈은 앞 묶음에서 옮긴 모듈과 표준 라이브러리만 import 한다. 괄호의 두 수는 그 모듈을 import 하는 런타임·도구 파일 수와 시험 파일 수다(저장소의 `tools/`, `dev/` 전체, 모듈 자신 제외).
+
+| 묶음 | 옮길 모듈(런타임/시험 파일 수) | 의존 |
+|---|---|---|
+| B1 문구·후처리·판정 잎 | `prompts`(4/0), `persona`(3/2), `lines_clean`(4/2), `term_yeonque`(1/1), `attribution`(1/1), `qhistory`(4/2), `circuit`(1/1), `watchdog`(1/2) | `prompts` 는 도구 정의 존재 확인을 위해 `local_mcp.py` 원문을 읽으므로 `wask_paths.CODE_DIR` 를 쓴다 |
+| B2 계산·조회 잎 | `stat_effects`(4/1), `rep_standing`(2/2), `routing_geo`(1/4), `leveling_route`(1/1), `xp_estimate`(1/1), `zone_xp`(1/2), `wowf_io`(1/1), `wiki`(5/3), `grounding`(8/7), `iconstore_blp`(1/1) | 없음 |
+| B3 글 정리 파이프라인 | `answer_clean`(3/0), `autolink`(3/10), `harness_events`(2/1), `categories`(4/18), `thread_policy`(1/1) | B1 `lines_clean`·`prompts`, B2 `stat_effects` |
+| B4 데이터 사용 모듈 | `profiles`(6/8), `collect`(2/3), `localdb`(3/7) | B2 `rep_standing`, K1 `wask_paths` |
+| B5 하네스 조립 | `entities`(2/0), `harness_run`(1/0) | B1 `lines_clean`·`prompts`, B3 `answer_clean`·`autolink`·`harness_events` |
+
+옮기지 않는 것과 이유:
+
+| 모듈 | 이유 |
+|---|---|
+| `slots`, `api_catalog`, `report`, `iconstore`, `npc_names` | 명령줄 진입(`__main__`)이 있고 README·랜딩(`site/`, `tools/site/install_steps.json`)이 `python -X utf8 tools\wowf_ask\slots.py init`, `api_catalog.py build` 같은 명령으로 안내한다. 옮기면 그 명령과 랜딩·시험이 함께 바뀌므로 문서와 같이 다루는 단계(K5)로 미룬다. `rpc_bridge` 는 `api_catalog` 를 import 하므로 같이 미룬다 |
+| `local_mcp`, `game_mcp`, `wiki_mcp`, `state_mcp`, `wowdb_proxy_mcp` | MCP 자식. 실행 방식을 스크립트에서 모듈 실행으로 바꾸는 K3 |
+| `claude_runner`, `executors/`, `service`, `dashboard_server`, `memory`, `retention`, `wowdb`, `progress`, `prefetch`, `dashboard/` | K4. `prefetch` 는 MCP 자식 모듈을 import 하므로 K3 뒤다 |
+| 평가·개발 도구(`eval_*`, `bench/`, `eval_grounding/`, `gen_rpc_deny.py`), 시험 자료 `persona_cases.py` | 패키지 밖에 남는 것(K5) |
+
+MCP 자식 5개는 스크립트 경로 실행을 유지한다. 옮긴 모듈은 `tools/wowf_ask/wask/` 에 있어서, 자식 스크립트가 시작하면 스크립트 폴더(`sys.path[0]`)에서 `wask` 패키지를 찾는다. 그래서 자식이 import 하는 잎 모듈(`stat_effects`, `rep_standing`, `routing_geo`, `leveling_route`, `xp_estimate`, `zone_xp`, `wowf_io`, `wiki`, `profiles`)도 K2 에서 옮길 수 있다(K3 로 미룬 모듈 없음).
+
+문서의 `tools/wowf_ask/<이름>.py` 표기는 옮긴 모듈에서 `tools/wowf_ask/wask/<이름>.py` 로 읽는다. 일괄 갱신은 K5 에서 한다(`docs/14`, `docs/18` 은 다른 브랜치가 고치는 중이다).
+
 ### 3.4 `pyproject.toml` 목표 형태 (스케치)
 
 ```toml
