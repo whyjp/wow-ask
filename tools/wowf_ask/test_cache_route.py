@@ -36,11 +36,13 @@ class RouteSigTest(unittest.TestCase):
         unset = sv.cache_route(CLAUDE, None)
         self.assertEqual(unset, f"{CLAUDE}|-")
         self.assertEqual(unset, sv.cache_route(CLAUDE, ""))
-        self.assertEqual(unset, sv.cache_route(CLAUDE, "   "))
         # 빈 모델은 기본 모델 이름으로 바꾸지 않는다(`--model ""` 은 `--model haiku` 와 다른 호출이다)
         self.assertNotEqual(unset, sv.cache_route(CLAUDE, cr.MODEL))
         self.assertEqual(sv.cache_route(None, None), "-|-")
-        self.assertEqual(sv.cache_route(" claude_cli ", " haiku "), sv.cache_route(CLAUDE, "haiku"))
+        # 값은 자르지 않는다: `--model " haiku "` 는 그대로 넘어가므로 "haiku" 와 다른 서명이다. 공백만인 값도 '-' 가 아니다
+        self.assertNotEqual(sv.cache_route(CLAUDE, " haiku "), sv.cache_route(CLAUDE, "haiku"))
+        self.assertEqual(sv.cache_route(CLAUDE, " haiku "), f"{CLAUDE}| haiku ")
+        self.assertNotEqual(sv.cache_route(CLAUDE, "   "), unset)
 
     def test_pipe_is_rejected(self):
         with self.assertRaises(ValueError):
@@ -101,12 +103,12 @@ class ServiceCachePathTest(unittest.TestCase):
         self.assertEqual(self.ask(CLAUDE, cr.MODEL), 2)
 
     def test_old_format_entry_misses(self):
-        """경로|모델 없이 저장된 옛 항목은 epoch 가 같아도 새 서명에서 적중하지 않는다."""
+        """경로|모델 없이 저장된 이전 서명 형식의 항목은 epoch 가 같아도 새 서명에서 적중하지 않는다."""
         q = q_of()
-        self.e.cache.put(cr.cache_key(q), {"lines": ["옛 답"], "conf": "high"}, 1, sig=cr.cache_sig(q), epoch="E")
+        self.e.cache.put(cr.cache_key(q), {"lines": ["이전 형식 답"], "conf": "high"}, 1, sig=cr.cache_sig(q), epoch="E")
         self.assertEqual(self.ask(CLAUDE, "haiku"), 1)
         self.assertEqual(self.e.cache.stale, 1)
-        self.assertNotIn("옛 답", read_slot(self.e.store.root, 1))
+        self.assertNotIn("이전 형식 답", read_slot(self.e.store.root, 1))
         self.assertEqual(self.ask(CLAUDE, "haiku"), 1)            # 새 서명으로 다시 저장됐으므로 적중
 
     def test_fast_deep_path_stores_route_sig(self):
@@ -136,15 +138,26 @@ class ServiceCachePathTest(unittest.TestCase):
 # 재료 모듈이 import 하지만 재료가 아닌 모듈. 이 집합을 바꾸려면 service.EPOCH_EXCLUDED 의 이유와 함께 여기서도 고친다(이중 확인).
 REACHABLE_NOT_MATERIAL = {"executors/__init__.py", "executors/base.py", "watchdog.py", "thread_policy.py",
                           "api_catalog.py"}
-# 반드시 재료인 모듈(docs/36a 8절이 이름으로 든 것)
+# 반드시 재료인 모듈: docs/36a 8절이 이름으로 든 것, 그리고 service.py 의 저장 전 경로가 쓰는 모듈(폐포 시험은 service.py 에서
+# 출발하지 않으므로 여기서 고정한다): progress(확인된 사실의 참조 → _on_lines 엔티티), localdb, wowdb, attribution
 CORE_MATERIAL = {"claude_runner.py", "prompts.py", "categories.py", "local_mcp.py", "wiki_mcp.py",
-                 "executors/claude_cli.py", "answer_clean.py", "entities.py", "term_yeonque.py", "autolink.py"}
+                 "executors/claude_cli.py", "answer_clean.py", "entities.py", "term_yeonque.py", "autolink.py",
+                 "progress.py", "localdb.py", "wowdb.py", "attribution.py"}
 
 
-def package_modules() -> set:
-    """하네스 패키지(tools/wowf_ask, executors)의 시험이 아닌 .py 파일. 하위 폴더(bench, dashboard 등)는 개발 도구라 뺀다."""
-    out = {p.name for p in HERE.glob("*.py") if not p.name.startswith("test_")}
-    out |= {f"executors/{p.name}" for p in (HERE / "executors").glob("*.py") if not p.name.startswith("test_")}
+# .py 가 있어도 분류하지 않는 하위 폴더: 개발·평가 도구(답 경로가 import 하지 않는다. import 하면 폐포 시험이 잡는다)
+DEV_DIRS = {"bench", "dashboard", "eval_grounding"}
+
+
+def package_modules(root: Path = HERE) -> set:
+    """하네스 패키지의 시험이 아닌 .py 파일(최상위, executors/, 그 밖의 하위 폴더). DEV_DIRS 아래는 뺀다.
+    하위 폴더는 `폴더/…/이름.py` 로 돌려주므로 분류 시험이 모르는 하위 패키지를 놓치지 않는다."""
+    out = set()
+    for p in root.rglob("*.py"):
+        rel = p.relative_to(root)
+        if p.name.startswith("test_") or "__pycache__" in rel.parts or (len(rel.parts) > 1 and rel.parts[0] in DEV_DIRS):
+            continue
+        out.add(rel.as_posix())
     return out
 
 
@@ -155,10 +168,13 @@ def local_imports(rel: str, mods: set) -> set:
 
     def add(dotted: str):
         parts = dotted.split(".")
-        if parts[0] == "executors":
-            out.add("executors/__init__.py")
-            if len(parts) > 1 and f"executors/{parts[1]}.py" in mods:
-                out.add(f"executors/{parts[1]}.py")
+        if (HERE / parts[0]).is_dir():               # 하위 패키지(executors 등): 패키지 표시와 하위 모듈
+            if f"{parts[0]}/__init__.py" in mods:
+                out.add(f"{parts[0]}/__init__.py")
+            if len(parts) > 1 and f"{parts[0]}/{parts[1]}.py" in mods:
+                out.add(f"{parts[0]}/{parts[1]}.py")
+            elif len(parts) > 1 and (HERE / parts[0] / f"{parts[1]}.py").is_file():
+                out.add(f"{parts[0]}/{parts[1]}.py")  # DEV_DIRS 아래 모듈도 경로로 돌려준다(재료 목록에 없으면 실패)
         elif f"{parts[0]}.py" in mods:
             out.add(f"{parts[0]}.py")
 
@@ -206,6 +222,24 @@ class EpochMaterialTest(unittest.TestCase):
         self.assertEqual(REACHABLE_NOT_MATERIAL - set(sv.EPOCH_EXCLUDED), set())
         self.assertEqual(REACHABLE_NOT_MATERIAL - seen, set(), "더 이상 도달하지 않는 예외는 지운다")
 
+    def test_service_imports_are_classified(self):
+        """service.py 가 직접 import 하는 패키지 모듈은 재료 목록이나 제외 목록에 있어야 한다(service.py 자체는 제외 목록)."""
+        mods = package_modules()
+        imp = local_imports("service.py", mods) - {"service.py"}
+        self.assertEqual(imp - set(sv.EPOCH_FILES) - set(sv.EPOCH_EXCLUDED), set())
+        self.assertIn("service.py", sv.EPOCH_EXCLUDED)
+
+    def test_unknown_subpackage_is_not_classified(self):
+        """모르는 하위 폴더의 .py 는 분류 대상에 잡힌다(분류 시험이 실패하게)."""
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "zzpkg").mkdir()
+            (root / "zzpkg" / "post.py").write_text("X = 1\n", encoding="utf-8")
+            (root / "bench").mkdir()
+            (root / "bench" / "tool.py").write_text("X = 1\n", encoding="utf-8")
+            (root / "top.py").write_text("X = 1\n", encoding="utf-8")
+            self.assertEqual(package_modules(root), {"zzpkg/post.py", "top.py"})
+
     def test_import_scanner_sees_function_level_and_package_imports(self):
         """누락 시험이 쓰는 스캐너 자체의 확인(함수 안 import, executors 하위 모듈)."""
         mods = package_modules()
@@ -234,8 +268,53 @@ class EpochMaterialTest(unittest.TestCase):
             (src / "unlisted_helper.py").write_text("X = 1\n", encoding="utf-8")   # 목록 밖 파일은 지문에 안 든다
             self.assertEqual(base, sv.compute_cache_epoch(Path(d), None, src_dir=src))
 
+    def test_service_names_exist(self):
+        """EPOCH_SERVICE_NAMES 의 모든 이름이 service.py 에 있다(이름이 바뀌면 실패)."""
+        parts = sv.service_name_sources((HERE / "service.py").read_text(encoding="utf-8"))
+        self.assertEqual([n for n, v in parts.items() if not v], [])
+        self.assertEqual(len(set(sv.EPOCH_SERVICE_NAMES)), len(sv.EPOCH_SERVICE_NAMES))
+        for n in ("AskService._finalize", "AskService._apply_local", "AskService._attribute", "AskService._on_lines",
+                  "AskService._keep_quest_ids", "strip_ko", "_drop_empty_parens"):
+            self.assertIn(n, sv.EPOCH_SERVICE_NAMES)
+
+    def _service_copy_epoch(self, d: Path, edit=None) -> str:
+        src = d / "src"
+        src.mkdir(exist_ok=True)
+        text = (HERE / "service.py").read_text(encoding="utf-8")
+        if edit:
+            text = edit(text)
+        (src / "service.py").write_text(text, encoding="utf-8")
+        return sv.compute_cache_epoch(d, None, src_dir=src)
+
+    def test_service_postprocess_body_changes_the_epoch(self):
+        """목록의 후처리 함수 본문을 바꾸면 지문이 바뀐다(임시 사본)."""
+        anchors = {
+            "AskService._apply_local": '"""빈 값만 채운다.',
+            "AskService._finalize": '"""이름 토큰을 wowdb로 병렬 해석',
+            "strip_ko": '"""계약 15.3: koKR 이 아니면',
+            "DeepProgress._add_facts": "    def _add_facts(self, new) -> bool:\n",
+        }
+        with tempfile.TemporaryDirectory() as d:
+            base = self._service_copy_epoch(Path(d))
+            self.assertEqual(base, self._service_copy_epoch(Path(d)))
+            for name, anchor in anchors.items():
+                def edit(t, a=anchor):
+                    self.assertEqual(t.count(a), 1, a)
+                    return t.replace(a, a + "  # 변경" if a.endswith("\n") is False else a + "        _x = 1\n")
+                self.assertNotEqual(base, self._service_copy_epoch(Path(d), edit), f"{name} 본문을 바꿔도 지문이 그대로")
+
+    def test_service_other_code_does_not_change_the_epoch(self):
+        """목록 밖 함수(대시보드 상태, 슬롯 출력 보강)만 바뀌면 지문이 그대로다."""
+        with tempfile.TemporaryDirectory() as d:
+            base = self._service_copy_epoch(Path(d))
+            for anchor in ('"""슬롯에 쓰기 직전 마지막 보강', "def apply_locale(res: dict, locale: str"):
+                def edit(t, a=anchor):
+                    self.assertEqual(t.count(a), 1, a)
+                    return t.replace(a, a + "  # 변경" if a.startswith('"""') else "# 변경\n" + a)
+                self.assertEqual(base, self._service_copy_epoch(Path(d), edit), anchor)
+
     def test_schema_bump_changes_the_epoch(self):
-        """CACHE_SCHEMA 를 올리면 같은 재료라도 지문이 달라진다(서명이 바뀌는 릴리스에서 옛 캐시가 한 번 전부 무효)."""
+        """CACHE_SCHEMA 를 올리면 같은 재료라도 지문이 달라진다(서명이 바뀌는 릴리스에서 이전 지문의 항목이 한 번 전부 무효)."""
         self.assertGreaterEqual(sv.CACHE_SCHEMA, 2)
         with tempfile.TemporaryDirectory() as d:
             cur = sv.compute_cache_epoch(Path(d), None)

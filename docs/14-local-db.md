@@ -1509,8 +1509,8 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
 - 굵게 표시 뒤의 조사는 고치지 못합니다(`**연작**을`→`**연퀘**을`). 낱말과 조사 사이에 기호가 있기 때문입니다.
 - 스킴 없는 주소(`www.`로 시작)는 보호하지 않습니다. `http://`, `https://` 주소만 보호합니다.
 - 사용자가 따옴표 없이 `연작이 뭐야`라고 물으면 그 낱말을 설명하는 답도 `연퀘`로 바뀝니다. 따옴표 인용은 질문에 쓴 모양 그대로 되풀이할 때만 보호합니다.
-- 캐시에서 꺼낸 답도 `_finish` 에서 이 후처리를 거칩니다. `term_yeonque.py` 는 답 캐시 epoch 의 재료(`service.EPOCH_FILES`, `docs/11` 45절)라서 이 파일을 고치면 옛 답 캐시를 쓰지 않습니다.
-  `service.py` 는 재료가 아니므로 `_finalize` 의 호출 순서를 바꿀 때는 `CACHE_SCHEMA` 를 올립니다.
+- 캐시에서 꺼낸 답도 `_finish` 에서 이 후처리를 거칩니다. `term_yeonque.py` 는 답 캐시 epoch 의 재료(`service.EPOCH_FILES`, `docs/11` 45절)라서 이 파일을 고치면 이전 지문으로 저장된 답 캐시 항목을 쓰지 않습니다.
+  `service.py` 의 `_finalize`, `_term_yeonque` 본문도 지문에 들어갑니다(`service.EPOCH_SERVICE_NAMES`). 호출 순서·조립을 바꿀 때는 `CACHE_SCHEMA` 를 올립니다.
 - 진행 기록(`_write_progress_record`)은 후처리 대상이 아닙니다. 도구 결과 템플릿이 만든 문장이라 지금은 이 낱말이 없습니다.
   `chain_steps` 본문은 위키에서 오므로 DB 를 다시 빌드할 때 낱말이 들어올 수 있고, 그 경우 도구 결과를 읽는 모델이 옮겨 쓴 답만 후처리로 바뀝니다.
 
