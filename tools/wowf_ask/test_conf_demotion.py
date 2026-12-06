@@ -10,7 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import wask.claude_runner as cr  # noqa: E402
-import service as sv  # noqa: E402
+import wask.service as sv  # noqa: E402
 from test_progress_svc import ASK, QC, fake_facts, slot  # noqa: E402
 from test_service import Env, LuaRuntime, read_slot  # noqa: E402
 

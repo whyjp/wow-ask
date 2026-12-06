@@ -92,7 +92,7 @@ class CommandTest(unittest.TestCase):
 class FlagTest(unittest.TestCase):
     def test_off_by_default_and_service_flag_exists(self):
         self.assertFalse(cr.LOCAL_FIRST)
-        src = (HERE / "service.py").read_text(encoding="utf-8")
+        src = (HERE / "wask" / "service.py").read_text(encoding="utf-8")
         self.assertIn('"--local-first"', src)
         self.assertIn("claude_runner.LOCAL_FIRST = True", src)
 

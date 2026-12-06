@@ -12,7 +12,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import wask.claude_runner as cr  # noqa: E402
-import service as sv  # noqa: E402
+import wask.service as sv  # noqa: E402
 from wask.executors.claude_cli import ClaudeCliExecutor  # noqa: E402
 from test_service import BASE_Q, QC, Env, read_slot  # noqa: E402
 
@@ -65,7 +65,7 @@ class RouteSigTest(unittest.TestCase):
             svc2 = sv.AskService(Path(d) / "game", sv.SlotStore(Path(d) / "slots"), sv.Cache(None), sv.CostLog(None),
                                  ask_fn=sv.make_fake_ask(0), log=lambda *_: None)
             self.assertEqual(svc2.cache_route, "-|-")                 # 지정하지 않으면 '-'
-        src = (HERE / "service.py").read_text(encoding="utf-8")
+        src = (HERE / "wask" / "service.py").read_text(encoding="utf-8")
         # 실제 실행은 Claude CLI 경로 id 와 --model 값, 가짜 runner 는 별도 경로
         self.assertIn("route_id=FAKE_ROUTE_ID if a.fake else ClaudeCliExecutor.route_id, model=a.model", src)
         self.assertNotEqual(sv.FAKE_ROUTE_ID, CLAUDE)
@@ -233,9 +233,9 @@ class EpochMaterialTest(unittest.TestCase):
     def test_service_imports_are_classified(self):
         """service.py 가 직접 import 하는 패키지 모듈은 재료 목록이나 제외 목록에 있어야 한다(service.py 자체는 제외 목록)."""
         mods = package_modules()
-        imp = local_imports("service.py", mods) - {"service.py"}
+        imp = local_imports("wask/service.py", mods) - {"wask/service.py"}
         self.assertEqual(imp - set(sv.EPOCH_FILES) - set(sv.EPOCH_EXCLUDED), set())
-        self.assertIn("service.py", sv.EPOCH_EXCLUDED)
+        self.assertIn("wask/service.py", sv.EPOCH_EXCLUDED)
 
     def test_unknown_subpackage_is_not_classified(self):
         """모르는 하위 폴더의 .py 는 분류 대상에 잡힌다(분류 시험이 실패하게)."""
@@ -278,7 +278,7 @@ class EpochMaterialTest(unittest.TestCase):
 
     def test_service_names_exist(self):
         """EPOCH_SERVICE_NAMES 의 모든 이름이 service.py 에 있다(이름이 바뀌면 실패)."""
-        parts = sv.service_name_sources((HERE / "service.py").read_text(encoding="utf-8"))
+        parts = sv.service_name_sources((HERE / "wask" / "service.py").read_text(encoding="utf-8"))
         self.assertEqual([n for n, v in parts.items() if not v], [])
         self.assertEqual(len(set(sv.EPOCH_SERVICE_NAMES)), len(sv.EPOCH_SERVICE_NAMES))
         for n in ("AskService._finalize", "AskService._apply_local", "AskService._attribute", "AskService._on_lines",
@@ -288,7 +288,7 @@ class EpochMaterialTest(unittest.TestCase):
     def test_service_names_close_over_their_references(self):
         """목록 함수가 참조하는 service.py 의 최상위 상수·함수와 같은 클래스의 메서드는 목록에 있거나, 답에 영향이 없다는
         이유와 함께 SERVICE_REF_NOT_MATERIAL 에 있어야 한다. 목록 함수가 쓰는 import 모듈(패키지 모듈)은 EPOCH_FILES 에 있어야 한다."""
-        tree = ast.parse((HERE / "service.py").read_text(encoding="utf-8"))
+        tree = ast.parse((HERE / "wask" / "service.py").read_text(encoding="utf-8"))
         top, methods, imported = set(), {}, {}
         for n in tree.body:
             if isinstance(n, (ast.Assign, ast.AnnAssign)):
@@ -335,10 +335,11 @@ class EpochMaterialTest(unittest.TestCase):
     def _service_copy_epoch(self, d: Path, edit=None) -> str:
         src = d / "src"
         src.mkdir(exist_ok=True)
-        text = (HERE / "service.py").read_text(encoding="utf-8")
+        text = (HERE / "wask" / "service.py").read_text(encoding="utf-8")
         if edit:
             text = edit(text)
-        (src / "service.py").write_text(text, encoding="utf-8")
+        (src / "wask").mkdir(exist_ok=True)
+        (src / "wask" / "service.py").write_text(text, encoding="utf-8")
         return sv.compute_cache_epoch(d, None, src_dir=src)
 
     def test_service_postprocess_body_changes_the_epoch(self):

@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import wask.memory as memory  # noqa: E402
 import wask.retention as retention  # noqa: E402
 import wask.rpc_bridge as rpc_bridge  # noqa: E402
-import service as sv  # noqa: E402
+import wask.service as sv  # noqa: E402
 from test_service import BASE_Q, SID, QC, Env, read_slot  # noqa: E402
 
 ASK = {**BASE_Q, "intent": "ask"}

@@ -9,7 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import wask.rpc_bridge as rb  # noqa: E402
-import service as sv  # noqa: E402
+import wask.service as sv  # noqa: E402
 from test_service import BASE_Q, SID, QC, Env, LuaRuntime, lua_load  # noqa: E402
 
 PID = "1a2b3c4d"

@@ -38,7 +38,7 @@ import wask.api_catalog as api_catalog  # noqa: E402
 import wask.claude_runner as claude_runner  # noqa: E402
 import wask.wask_paths as wask_paths  # noqa: E402
 import wask.rpc_bridge as rpc_bridge  # noqa: E402
-import service  # noqa: E402
+import wask.service as service  # noqa: E402
 
 QID_QUEST = 79192
 MAP = 1442            # 돌발톱 산맥(가정)

@@ -14,7 +14,7 @@ import wask.categories as K  # noqa: E402
 import wask.claude_runner as cr  # noqa: E402
 import wask.dashboard_server as ds  # noqa: E402
 import wask.persona as P  # noqa: E402
-import service as sv  # noqa: E402
+import wask.service as sv  # noqa: E402
 import slots as sl  # noqa: E402
 
 SID = "PeRs0n12"

@@ -162,7 +162,7 @@ class WiringTest(unittest.TestCase):
         self.assertIn('res["plan"] = categories.plan_for', src)
 
     def test_service_records_plan_and_dashboard_shows_it(self):
-        svc = (Path(__file__).resolve().parent / "service.py").read_text(encoding="utf-8")
+        svc = (Path(__file__).resolve().parent / "wask" / "service.py").read_text(encoding="utf-8")
         self.assertIn('rec["plan"] = dict(res["plan"])', svc)
         self.assertIn('"local_only", "plan", "marks")', svc)
         js = (DASH / "app.js").read_text(encoding="utf-8")

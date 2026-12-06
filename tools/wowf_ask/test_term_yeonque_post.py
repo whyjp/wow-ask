@@ -16,7 +16,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import wask.claude_runner as cr  # noqa: E402
-import service as sv  # noqa: E402
+import wask.service as sv  # noqa: E402
 import wask.term_yeonque as ty  # noqa: E402
 from test_service import BASE_Q, SID, QC, Env, read_slot  # noqa: E402
 
@@ -408,7 +408,7 @@ class ServicePathTest(unittest.TestCase):
 class WiringTest(unittest.TestCase):
     """호출 지점이 service.py 에 있는지(변이 시험이 잡는 자리)와 불변 조건."""
 
-    SRC = (HERE / "service.py").read_text(encoding="utf-8")
+    SRC = (HERE / "wask" / "service.py").read_text(encoding="utf-8")
 
     def test_call_sites_exist(self):
         s = self.SRC

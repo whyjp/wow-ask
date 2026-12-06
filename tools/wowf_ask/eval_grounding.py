@@ -37,7 +37,7 @@ RUNS = EVAL_DIR / "runs"
 LOCAL_DB = REPO / "data" / "db" / "local.sqlite"
 DEEP_TIMEOUT = 55          # service.DEEP_TIMEOUT 과 같게
 BODY_CAP = 40_000          # 저장용 본문 상한(재채점에 충분)
-WATCH = ("wask/claude_runner.py", "wask/local_mcp.py", "wask/progress.py", "service.py", "wask/autolink.py")
+WATCH = ("wask/claude_runner.py", "wask/local_mcp.py", "wask/progress.py", "wask/service.py", "wask/autolink.py")
 CAT_ORDER = ("place", "npc", "quest", "item", "ability", "recipe", "chain", "rcf", "trap", "oos", "general")
 CAT_KO = {"place": "지명/도시", "npc": "NPC", "quest": "퀘스트", "item": "아이템", "ability": "기술·랭크·특성",
           "recipe": "제작법", "chain": "인기 체인", "rcf": "종족·진영·직업", "trap": "유도/함정", "oos": "범위 밖",

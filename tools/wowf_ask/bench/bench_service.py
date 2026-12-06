@@ -29,7 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _common as C  # noqa: E402
 
 import wask.claude_runner as claude_runner  # noqa: E402
-import service  # noqa: E402
+import wask.service as service  # noqa: E402
 import wask.wask_paths as wask_paths  # noqa: E402
 from slots import SlotStore, render_data, fit_record  # noqa: E402
 

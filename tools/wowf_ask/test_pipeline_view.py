@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import service as sv  # noqa: E402
+import wask.service as sv  # noqa: E402
 import test_dashboard as td  # noqa: E402
 
 DASH = Path(__file__).resolve().parent / "dashboard"
@@ -271,7 +271,7 @@ class MarksTest(unittest.TestCase):
             e.close()
 
     def test_single_run_path_records_a_tier_run(self):
-        src = (Path(__file__).resolve().parent / "service.py").read_text(encoding="utf-8")
+        src = (Path(__file__).resolve().parent / "wask" / "service.py").read_text(encoding="utf-8")
         self.assertIn('if rec is not None and not rec.get("tier_runs"):', src)
         self.assertIn('"single": True', src)
 

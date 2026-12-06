@@ -183,7 +183,7 @@ class PathSourceTest(unittest.TestCase):
         self.assertEqual([h[2] for h in hits], ["--db", "--other", None])
         rest = unallowed_hits("wask/local_mcp.py", hits)
         self.assertEqual([h[0] for h in rest], [2, 3])
-        self.assertEqual(unallowed_hits("service.py", hits), hits)
+        self.assertEqual(unallowed_hits("wask/service.py", hits), hits)
 
     def test_game_root_literal_only_in_paths_layer(self):
         """게임 폴더 기본 경로 문자열은 wask_paths 한 곳(36c 5.3). 다른 런타임·도구 파일은 resolve_game_root 를 부른다."""

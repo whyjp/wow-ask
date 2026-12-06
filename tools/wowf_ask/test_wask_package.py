@@ -85,6 +85,9 @@ def _imports(path: Path) -> list:
 # 명령줄 진입(`python tools\wowf_ask\<이름>.py …`)을 문서와 랜딩이 안내해서 K5 에서 안내와 함께 옮기는 모듈(36c 3.3.3). 그때까지는
 # 패키지 안 모듈이 최상위 이름으로 가져오는 것을 허용한다. 이 모듈들은 우리 다른 모듈을 최상위 이름으로 가져오지 않는 잎이어야 한다(아래 시험).
 SCRIPT_MODULES_KEPT_FOR_K5 = {"slots", "report", "iconstore", "npc_names"}
+# 서비스 시작 파일: 문서·랜딩·설치 안내의 시작 명령(`python -X utf8 tools\wowf_ask\service.py …`)이 가리키는 한 줄 진입. 호환 층 금지의 유일한 예외이고
+# 모양을 LauncherTest 가 고정한다(36c 3.3.4). 시작 명령을 `-m wask.service` 나 `wask` 명령으로 바꾸는 단계(K5, P3b)에서 지운다.
+LAUNCHERS = {"service.py"}
 
 
 class PackageBoundaryTest(unittest.TestCase):
@@ -121,9 +124,32 @@ class PackageBoundaryTest(unittest.TestCase):
         """옛 최상위 이름으로 패키지 모듈을 다시 내보내는 얇은 별칭 파일을 두지 않는다(전면 이전이 목표)."""
         shim = re.compile(r"^\s*(from\s+wask\b|import\s+wask\b)", re.M)
         names = {f.stem for f in pkg_files()}
-        bad = [p.name for p in HERE.glob("*.py") if p.stem in names and not p.name.startswith("test_")
+        bad = [p.name for p in HERE.glob("*.py") if p.stem in names and not p.name.startswith("test_") and p.name not in LAUNCHERS
                and len(p.read_text(encoding="utf-8").strip().splitlines()) < 12 and shim.search(p.read_text(encoding="utf-8"))]
         self.assertEqual(bad, [])
+
+
+EXPECTED_LAUNCHER = "\n".join(["import sys", "from wask.service import main", "if __name__ == '__main__':", "    sys.exit(main())", ""])
+
+
+class LauncherTest(unittest.TestCase):
+    def test_launcher_is_one_line_entry(self):
+        """시작 파일은 `from wask.service import main` 과 `sys.exit(main())` 뿐이다(논리·경로 조작이 없다)."""
+        tree = ast.parse((HERE / "service.py").read_text(encoding="utf-8"))
+        body = [n for n in tree.body if not (isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant))]
+        self.assertEqual(ast.dump(ast.Module(body=body, type_ignores=[])),
+                         ast.dump(ast.parse(EXPECTED_LAUNCHER)))
+
+    def test_launcher_and_module_run_start_the_same_main(self):
+        """다른 작업 폴더에서 시작 파일로, 코드 폴더에서 `-m wask.service` 로 같은 인자 도움말이 나온다."""
+        outs = []
+        for cmd, cwd in (([sys.executable, "-B", "-X", "utf8", str(HERE / "service.py"), "--help"], str(REPO)),
+                         ([sys.executable, "-B", "-X", "utf8", "-m", "wask.service", "--help"], str(HERE))):
+            r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(r.returncode, 0, r.stderr[-800:])
+            outs.append(r.stdout.replace("service.py", "<prog>").replace("python -m wask.service", "<prog>").replace("__main__.py", "<prog>"))
+        self.assertIn("--game-root", outs[0])
+        self.assertEqual(outs[0].split("options:")[1:], outs[1].split("options:")[1:])
 
 
 if __name__ == "__main__":

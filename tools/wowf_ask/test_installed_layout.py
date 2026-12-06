@@ -25,7 +25,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import service as sv  # noqa: E402
+import wask.service as sv  # noqa: E402
 import slots as sl  # noqa: E402
 import wask.wask_paths as wp  # noqa: E402
 

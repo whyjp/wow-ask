@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import wask.dashboard_server as ds  # noqa: E402
 import iconstore as ist  # noqa: E402
-import service as sv  # noqa: E402
+import wask.service as sv  # noqa: E402
 from test_iconstore import FakeClock, blp_dxt1  # noqa: E402
 
 
@@ -170,7 +170,7 @@ class ServiceOptionTest(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
     def test_service_flag_passed(self):
-        src = (Path(__file__).resolve().parent / "service.py").read_text(encoding="utf-8")
+        src = (Path(__file__).resolve().parent / "wask" / "service.py").read_text(encoding="utf-8")
         self.assertIn('"--no-icon-fetch"', src)
         self.assertIn("icon_fetch=not a.no_icon_fetch", src)
 

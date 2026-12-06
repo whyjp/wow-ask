@@ -41,7 +41,7 @@ DEFAULT_JUDGE_USD = 0.02
 def service_hard_cap() -> int:
     """service.py 의 HARD_CAP(깊은 답 하드 상한). 서비스를 import 하지 않고 소스에서 읽는다."""
     try:
-        m = re.search(r"^HARD_CAP\s*=\s*(\d+)", (ASK / "service.py").read_text(encoding="utf-8"), re.M)
+        m = re.search(r"^HARD_CAP\s*=\s*(\d+)", (ASK / "wask" / "service.py").read_text(encoding="utf-8"), re.M)
         return int(m.group(1)) if m else 180
     except OSError:
         return 180

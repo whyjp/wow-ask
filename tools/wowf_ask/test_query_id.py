@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import wask.qhistory as qhistory  # noqa: E402
 import report  # noqa: E402
-import service as sv  # noqa: E402
+import wask.service as sv  # noqa: E402
 from test_dashboard import Env, Q  # noqa: E402
 from test_service import read_slot  # noqa: E402
 
@@ -300,7 +300,7 @@ class RestoredQuestionTest(unittest.TestCase):
         """소스 배선 단언: service.main 이 질의 기록기를 경로 계층의 queries 로 만들고(개발 배치의 그 값은 repo 의 data/ask/queries.jsonl),
         .gitignore 가 data/ 를 제외한다. (기록기가 받은 경로에만 쓰는 것은 이 클래스의 다른 시험이 임시 디렉터리에서 확인한다.)"""
         root = Path(__file__).resolve().parents[2]
-        src = (Path(__file__).resolve().parent / "service.py").read_text(encoding="utf-8")
+        src = (Path(__file__).resolve().parent / "wask" / "service.py").read_text(encoding="utf-8")
         self.assertIn('qhistory.RecordFile(paths.queries)', src)
         import wask.wask_paths as wask_paths
         self.assertEqual(wask_paths.Paths.dev().queries, root / "data" / "ask" / "queries.jsonl")
@@ -420,7 +420,7 @@ class RecordFileTest(unittest.TestCase):
 
     def test_no_other_id_systems(self):
         # 질의 ID 외의 ID 계통(로그 ID, 접미사 붙은 표시 ID, 별도 표시 필드, sid 기반 번호)이 코드에 남아 있지 않다
-        for name in ("service.py", "wask/qhistory.py", "report.py", "dashboard/app.js", "wask/dashboard_server.py"):
+        for name in ("wask/service.py", "wask/qhistory.py", "report.py", "dashboard/app.js", "wask/dashboard_server.py"):
             src = (HERE / name).read_text(encoding="utf-8")
             for word in ("log_id", "base_id", "_display_id", "anon_qid", "qref", "also_matched", "sid 앞 6자"):
                 self.assertNotIn(word, src, f"{name}: {word}")
