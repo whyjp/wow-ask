@@ -594,6 +594,96 @@ class ServicePairRunTest(unittest.TestCase):
             self.assertTrue((self.inst[name]["repo"] / "data" / "ask" / "service.lock").is_file(), name)
 
 
+@unittest.skipUnless(os.name == "nt" and shutil.which("powershell"), "Windows PowerShell 이 있어야 한다")
+class InstallScriptsTest(unittest.TestCase):
+    """install.ps1 / uninstall.ps1: 임시 저장소 사본과 임시 게임 폴더(`Interface/AddOns`)에서만 돈다. 실제 게임 폴더와 이 저장소의 슬롯은 건드리지 않는다."""
+
+    def setUp(self):
+        self.td = Path(tmp_root("wask_ps_"))
+        self.addCleanup(lambda: shutil.rmtree(self.td, onerror=til._rm_readonly))
+        self.repo = self.td / "repo"
+        (self.repo / "tools" / "wowf_ask").mkdir(parents=True)
+        for f in ("install.ps1", "uninstall.ps1"):
+            shutil.copy2(HERE / f, self.repo / "tools" / "wowf_ask" / f)
+        shutil.copy2(TOOLS / "addon_deploy.py", self.repo / "tools" / "addon_deploy.py")
+        (self.repo / "tools" / "wowf_ask" / "wask").mkdir()
+        for f in ("__init__.py", "slots.py", "wask_paths.py"):
+            shutil.copy2(HERE / "wask" / f, self.repo / "tools" / "wowf_ask" / "wask" / f)
+        shutil.copytree(REPO / "dev" / "WowAsk", self.repo / "dev" / "WowAsk", ignore=shutil.ignore_patterns("tests", "__pycache__"))
+        self.game = self.td / "game"
+        self.addons = self.game / "Interface" / "AddOns"
+        self.addons.mkdir(parents=True)
+
+    def ps(self, script, *args):
+        r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(self.repo / "tools" / "wowf_ask" / script),
+                            "-GameRoot", str(self.game), *args], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
+        return r
+
+    def test_default_installs_the_dev_variant_and_uninstall_removes_only_ours(self):
+        r = self.ps("install.ps1")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue((self.addons / "WowAsk-dev" / "WowAsk-dev.toc").is_file())
+        self.assertFalse((self.addons / "WowAsk").exists())
+        self.assertEqual(len([p for p in self.addons.iterdir() if p.name.startswith("WowAskDevSlot")]), 256)
+        self.assertTrue((self.repo / "dev" / "WowAskDevSlots" / "WowAskDevSlot001" / "Data.lua").is_file())
+        self.assertFalse((self.repo / "dev" / "WowAskSlots").exists())
+        self.assertIn("python -X utf8 -m wask serve", r.stdout)
+        self.assertNotIn("--variant prod", r.stdout)
+        # 남의 것: 저장소 밖을 가리키는 연결과 표시 없는 폴더
+        foreign = self.td / "foreign"
+        foreign.mkdir()
+        shutil.rmtree(self.addons / "WowAskDevSlot200") if not (self.addons / "WowAskDevSlot200").is_symlink() and not os.path.isjunction(self.addons / "WowAskDevSlot200") else os.rmdir(self.addons / "WowAskDevSlot200")
+        import _winapi
+        _winapi.CreateJunction(str(foreign), str(self.addons / "WowAskDevSlot200"))
+        (self.addons / "WowfAsk").mkdir()
+        (self.addons / "WowfAsk" / "keep.txt").write_text("x", encoding="utf-8")
+        u = self.ps("uninstall.ps1")
+        self.assertEqual(u.returncode, 0, u.stdout + u.stderr)
+        left = sorted(p.name for p in self.addons.iterdir())
+        self.assertEqual(left, ["WowAskDevSlot200", "WowfAsk"])
+        self.assertTrue(foreign.is_dir())
+        self.assertTrue((self.addons / "WowfAsk" / "keep.txt").is_file())
+        self.assertTrue((self.repo / "dev" / "WowAsk" / "WowAsk.toc").is_file())            # 원본은 그대로
+        self.assertTrue((self.repo / "dev" / "WowAskDevSlots" / "WowAskDevSlot001" / "Data.lua").is_file())
+
+    def test_prod_variant_links_the_checkout_as_WowAsk(self):
+        r = self.ps("install.ps1", "-Variant", "prod")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue((self.addons / "WowAsk" / "WowAsk.toc").is_file())
+        self.assertTrue((self.addons / "WowAskSlot001").exists())
+        self.assertFalse((self.addons / "WowAsk-dev").exists())
+        self.assertIn("--variant prod", r.stdout)
+        u = self.ps("uninstall.ps1")
+        self.assertEqual(u.returncode, 0, u.stdout + u.stderr)
+        self.assertEqual(list(self.addons.iterdir()), [])
+
+    def test_whatif_writes_nothing(self):
+        r = self.ps("install.ps1", "-WhatIf")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(list(self.addons.iterdir()), [])
+        self.assertFalse((self.repo / "dev" / "WowAskDevSlots").exists())
+
+    def test_existing_foreign_folder_is_not_overwritten(self):
+        (self.addons / "WowAsk-dev").mkdir()
+        (self.addons / "WowAsk-dev" / "mine.txt").write_text("x", encoding="utf-8")
+        r = self.ps("install.ps1")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertTrue((self.addons / "WowAsk-dev" / "mine.txt").is_file())
+
+
+class ServerHeaderTest(unittest.TestCase):
+    def test_server_header_is_the_service_name(self):
+        import types
+        from wask import dashboard_server as ds
+        for name in ("WowAskService", "WowAskService-dev"):
+            h = object.__new__(ds.Handler)
+            h.server = types.SimpleNamespace(svc=types.SimpleNamespace(service_name=name))
+            self.assertEqual(h.version_string(), name)
+        h = object.__new__(ds.Handler)
+        h.server = types.SimpleNamespace(svc=object())
+        self.assertEqual(h.version_string(), "WowAskService")
+
+
 class CliVariantTest(unittest.TestCase):
     """wask doctor / install 의 변형 표기(프로세스 없이)."""
 

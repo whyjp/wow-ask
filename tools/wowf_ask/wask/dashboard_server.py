@@ -105,8 +105,11 @@ class DashboardServer(ThreadingHTTPServer):
 class Handler(BaseHTTPRequestHandler):
     server: DashboardServer
     protocol_version = "HTTP/1.1"
-    server_version = "WowAsk"
+    server_version = "WowAskService"
     sys_version = ""
+
+    def version_string(self) -> str:   # Server 헤더: 서비스 이름(WowAskService / WowAskService-dev). 답 캐시 재료가 아니다
+        return getattr(getattr(self.server, "svc", None), "service_name", None) or self.server_version
 
     def log_message(self, fmt, *args):  # 콘솔을 어지럽히지 않는다
         pass

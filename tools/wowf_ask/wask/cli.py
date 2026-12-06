@@ -264,7 +264,7 @@ def doctor_checks(a) -> list:
                 _check(out, "애드온 연결", OK, f"배포됨({folder})")
             else:
                 _check(out, "애드온 연결", WARN, f"WowAsk-dev 없음({folder})",
-                       'python -X utf8 tools/addon_deploy.py --variant dev --addons "<AddOns 폴더>"')
+                       'powershell -File tools/wowf_ask/install.ps1 (또는 python -X utf8 tools/addon_deploy.py --variant dev --addons "<AddOns 폴더>")')
         else:
             st, detail = _addon_link_state(addons / paths.addon_dir.name, paths.addon_dir)
             _check(out, "애드온 연결", st, detail, None if st == OK else "애드온 연결은 아직 wask install 에 없습니다(docs/36c 7절)")
