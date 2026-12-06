@@ -212,7 +212,8 @@ Creates 256 slots for delivering answers.</p><div class="cmd"><pre tabindex="0">
     <div class="step" id="step-db"><div class="who">Get the repository and install the service</div><h3>3-2. Build the local DB</h3><p><span class="badge b-ok">Available now</span> Run in the same folder.<br>
 You must be logged in to gh.<br>
 Downloading a prebuilt data pack is in preparation.</p><div class="cmd"><pre tabindex="0"><code id="cmd-db">python -X utf8 tools\wowf_db\build.py build</code></pre><button type="button" class="cmd-copy" data-for="cmd-db" aria-label="Copy command: 3-2. Build the local DB"></button></div></div>
-    <div class="step" id="step-link"><div class="who">Get the repository and install the service</div><h3>3-3. Link the addon (with the game closed)</h3><p><span class="badge b-ok">Available now</span> Creates 257 links in the AddOns folder (no copying).<br>
+    <div class="step" id="step-link"><div class="who">Get the repository and install the service</div><h3>3-3. Link the addon (with the game closed)</h3><p><span class="badge b-ok">Available now</span> Creates 257 entries in the AddOns folder (the WowAsk-dev folder and 256 slot links; no copying).<br>
+If you once made release-name links, run Uninstall 1 first (a warning appears if they remain).<br>
 If the game folder is not the default, append -GameRoot &lt;path&gt;.</p><div class="cmd"><pre tabindex="0"><code id="cmd-link">powershell -ExecutionPolicy Bypass -File tools\wowf_ask\install.ps1</code></pre><button type="button" class="cmd-copy" data-for="cmd-link" aria-label="Copy command: 3-3. Link the addon (with the game closed)"></button></div></div>
     <div class="step" id="step-run"><div class="who">Get the repository and install the service</div><h3>4. Run the service</h3><p><span class="badge b-ok">Available now</span> Run in the repository folder.<br>
 The command moves into tools\wowf_ask and starts the service (wask serve).<br>
@@ -233,7 +234,7 @@ Creating the shortcut is planned for wask install (in preparation).</p></div>
   <h3 class="h">Uninstall</h3>
   <p class="sub" style="margin-top:0">Remove the links first, then delete the folder and the DB file.</p>
   <div class="flow flow-cmd">
-    <div class="step" id="step-uninstall"><div class="who">Uninstall</div><h3>Uninstall 1. Remove the links (with the game closed)</h3><p><span class="badge b-ok">Available now</span> Removes the 257 addon links in AddOns.<br>
+    <div class="step" id="step-uninstall"><div class="who">Uninstall</div><h3>Uninstall 1. Remove the links (with the game closed)</h3><p><span class="badge b-ok">Available now</span> Removes the 257 addon entries in AddOns (the WowAsk-dev folder and 256 slot links).<br>
 The repository itself is not deleted.<br>
 If the game folder differs, append -GameRoot &lt;path&gt;.</p><div class="cmd"><pre tabindex="0"><code id="cmd-uninstall">powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1</code></pre><button type="button" class="cmd-copy" data-for="cmd-uninstall" aria-label="Copy command: Uninstall 1. Remove the links (with the game closed)"></button></div></div>
     <div class="step" id="step-remove"><div class="who">Uninstall</div><h3>Uninstall 2. Delete the folder and the DB file</h3><p><span class="badge b-ok">Available now</span> Stop the service, remove the links with Uninstall 1, then delete the wow-ask folder you cloned.<br>

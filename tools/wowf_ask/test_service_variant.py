@@ -698,11 +698,24 @@ class InstallScriptsTest(unittest.TestCase):
         _winapi.CreateJunction(str(foreign), str(self.addons / "WowAskDevSlot200"))
         (self.addons / "WowfAsk").mkdir()
         (self.addons / "WowfAsk" / "keep.txt").write_text("x", encoding="utf-8")
+        # 저장소 경로를 접두로 갖는 형제 폴더(`repo2`)와 저장소 안이지만 dev·data 밖(`tools`)을 가리키는 연결도 지우지 않는다
+        sibling = self.td / "repo2" / "x"
+        sibling.mkdir(parents=True)
+        dev2 = self.repo / "dev2" / "x"                     # 접두만 같은 형제(`dev2`)
+        dev2.mkdir(parents=True)
+        for name, target in (("WowAskDevSlot201", sibling), ("WowAskDevSlot202", self.repo / "tools" / "wowf_ask"), ("WowAskDevSlot203", dev2)):
+            for old in (self.addons / name,):
+                if os.path.isjunction(old):
+                    os.rmdir(old)
+                elif old.exists():
+                    shutil.rmtree(old)
+            _winapi.CreateJunction(str(target), str(self.addons / name))
         u = self.ps("uninstall.ps1")
         self.assertEqual(u.returncode, 0, u.stdout + u.stderr)
         left = sorted(p.name for p in self.addons.iterdir())
-        self.assertEqual(left, ["WowAskDevSlot200", "WowfAsk"])
-        self.assertTrue(foreign.is_dir())
+        self.assertEqual(left, ["WowAskDevSlot200", "WowAskDevSlot201", "WowAskDevSlot202", "WowAskDevSlot203", "WowfAsk"])
+        self.assertTrue(foreign.is_dir() and sibling.is_dir())
+        self.assertTrue((self.repo / "tools" / "wowf_ask" / "uninstall.ps1").is_file())
         self.assertTrue((self.addons / "WowfAsk" / "keep.txt").is_file())
         self.assertTrue((self.repo / "dev" / "WowAsk" / "WowAsk.toc").is_file())            # 원본은 그대로
         self.assertTrue((self.repo / "dev" / "WowAskDevSlots" / "WowAskDevSlot001" / "Data.lua").is_file())
@@ -714,6 +727,17 @@ class InstallScriptsTest(unittest.TestCase):
         self.assertTrue((self.addons / "WowAskSlot001").exists())
         self.assertFalse((self.addons / "WowAsk-dev").exists())
         self.assertIn("--variant prod", r.stdout)
+        u = self.ps("uninstall.ps1")
+        self.assertEqual(u.returncode, 0, u.stdout + u.stderr)
+        self.assertEqual(list(self.addons.iterdir()), [])
+
+    def test_install_warns_but_does_not_block_when_the_old_release_links_remain(self):
+        import _winapi
+        _winapi.CreateJunction(str(self.repo / "dev" / "WowAsk"), str(self.addons / "WowAsk"))
+        r = self.ps("install.ps1")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("uninstall.ps1", r.stdout + r.stderr)                     # 경고가 uninstall.ps1 을 가리킨다(콘솔 인코딩 때문에 한글 대신 이름으로 확인)
+        self.assertTrue((self.addons / "WowAsk-dev" / "WowAsk-dev.toc").is_file())
         u = self.ps("uninstall.ps1")
         self.assertEqual(u.returncode, 0, u.stdout + u.stderr)
         self.assertEqual(list(self.addons.iterdir()), [])

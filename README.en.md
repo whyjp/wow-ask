@@ -120,7 +120,8 @@ powershell -ExecutionPolicy Bypass -File tools\wowf_ask\install.ps1
   Downloading a prebuilt data pack is in preparation.
 - `build.py build --wago` adds the wago.tools DB2 tables (spells, talents, achievements and so on).  
   See [`docs/14`](docs/14-local-db.md) section 11.
-- `install.ps1` creates 257 links in the AddOns folder: the development addon `WowAsk-dev` and 256 slots (the pair of the service `WowAskService-dev`).  
+- `install.ps1` creates 257 entries in the AddOns folder: the development addon folder `WowAsk-dev` (it writes the TOC and a marker file `.wowask-deploy.json` and links the subfolders) and 256 slot links (the pair of the service `WowAskService-dev`).  
+  If you once made the release-name links (`WowAsk`, `WowAskSlot*`), run `uninstall.ps1` first. `install.ps1` warns when they remain (the release and dev addons would load together).  
   It copies no files and does not overwrite an existing folder.  
   If the game folder is not at the default path, add `-GameRoot <path>` at the end.
 
@@ -148,7 +149,7 @@ After an update that adds a new TOC file, fully restart the client.
 powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1
 ```
 
-With the game closed, this removes the 257 addon links in AddOns.  
+With the game closed, this removes the 257 addon entries in AddOns (the `WowAsk-dev` folder and 256 slot links).  
 It does not delete the repository itself.  
 Then stop the service and delete the repository folder and the DB file (`data/db/local.sqlite`).
 
@@ -283,7 +284,7 @@ To delete the question record, stop the service and delete `data/ask/queries.jso
 
 **Other security.**  
 The dashboard is a mostly read-only page that opens on `127.0.0.1` only.  
-The game folder is read-only, and the only write the code makes there is creating links in `install.ps1`.  
+The game folder is read-only, and the only writes the code makes there are the `WowAsk-dev` folder that `install.ps1` creates (`WowAsk-dev.toc`, `.wowask-deploy.json`, subfolder links) and the slot links.  
 It does not read memory, synthesize input or inject code, and uses only documented addon APIs.  
 Report vulnerabilities or personal-data exposure through the path in [`SECURITY.md`](SECURITY.md), not in a public issue.
 

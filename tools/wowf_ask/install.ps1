@@ -14,6 +14,10 @@ $addons = Join-Path $GameRoot 'Interface\AddOns'
 if (-not (Test-Path $addons)) { throw "AddOns 폴더가 없습니다: $addons" }
 if (Get-Process -Name 'Wow' -ErrorAction SilentlyContinue) { throw 'Wow.exe 가 실행 중입니다. 새 애드온 폴더는 클라이언트 종료 상태에서만 설치합니다.' }
 $names = if ($Variant -eq 'dev') { 'WowAsk-dev, WowAskDevSlot001~256(원본 dev\WowAskDevSlots)' } else { 'WowAsk, WowAskSlot001~256(원본 dev\WowAskSlots)' }
+if ($Variant -eq 'dev') {   # 옛 정식 연결이 남아 있으면 정식·dev 애드온이 함께 로드된다(막지는 않는다)
+  $old = 'WowAsk', 'WowAskSlot001' | Where-Object { Get-Item -LiteralPath (Join-Path $addons $_) -Force -ErrorAction SilentlyContinue }
+  if ($old) { Write-Warning "정식 이름 연결이 남아 있습니다($($old -join ', ')). 정식·dev 애드온이 함께 로드됩니다. 먼저 tools\wowf_ask\uninstall.ps1 로 제거하세요." }
+}
 if ($WhatIf) { Write-Host "[WhatIf] $addons 에 $Variant 변형 연결($Mode): $names"; return }
 & python -X utf8 (Join-Path $repo 'tools\addon_deploy.py') --variant $Variant --addons $addons --mode $Mode
 if ($LASTEXITCODE -ne 0) { throw "addon_deploy 실패(종료 코드 $LASTEXITCODE)" }
