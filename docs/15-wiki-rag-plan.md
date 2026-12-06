@@ -17,7 +17,7 @@
   - 체인 진행 스냅숏(어떤 체인을 어디까지 했는지, `local_chain` 결과 요약)
 - 쓰기는 백엔드 에이전트(별도 프로세스)만 한다. `wowwiki`는 계속 읽기 전용이고, 질의 에이전트에는 쓰기 도구를 주지 않는다.
 - 동의: 기능을 켜는 서비스 인자(예: `--user-wiki`)가 있을 때만 쓴다. 기본은 끔.
-- 삭제: `service.py --forget <pid>|all`이 프로필과 함께 `wiki_user/<pid>/`와 그 임베딩도 지운다.
+- 삭제: `wask serve --forget <pid>|all`이 프로필과 함께 `wiki_user/<pid>/`와 그 임베딩도 지운다.
 
 ## 3. 임베딩 저장소 (선택)
 - `data/ask/wiki_index/`(gitignore): 청크 id(`path#heading`), 본문 해시, 벡터, 모델 이름. 본문 해시가 바뀐 청크만 다시 계산한다.

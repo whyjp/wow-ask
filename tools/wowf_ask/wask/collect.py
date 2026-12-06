@@ -7,7 +7,7 @@
 보내는 필드는 questID, 제목, uiMapID, questLineID, 퀘스트라인 이름, 빌드, 수집 시각뿐이다. 이 모듈은 그 밖의 값을 저장하지 않는다
 (진행·완료·로그 값은 프레임에 있어도 파서가 읽지 않는다). 모든 파일은 `data/` 아래(gitignore)이고 원격으로 보내지 않는다.
 
-    python -X utf8 tools/wowf_ask/service.py --collect quests        # 서비스 시작 뒤 첫 HELLO 에서 한 번 시작
+    python -X utf8 -m wask serve --collect quests        # tools/wowf_ask 폴더에서. 서비스 시작 뒤 첫 HELLO 에서 한 번 시작
     echo {"kind":"quest_titles"} > data/ask/collect/request.json      # 서비스가 감시(2초)
 """
 from __future__ import annotations

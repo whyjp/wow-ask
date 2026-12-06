@@ -2,7 +2,7 @@
 
 스냅샷: 2026-11-21 (갱신: `tools/scan_addons.py`). 태그: `[관찰]` 이 PC에서 직접 확인 · `[미검증]` 추정/외부 확인 필요.
 
-모듈 경로: 문서에 접두 없이 적힌 서비스 모듈 이름(`claude_runner.py`, `executors/` 등)은 `tools/wowf_ask/wask/` 아래 파일로 읽는다(시작 파일 5개 `service.py`, `slots.py`, `report.py`, `iconstore.py`, `npc_names.py` 는 `tools/wowf_ask/` 바로 아래).
+모듈 경로: 문서에 접두 없이 적힌 서비스 모듈 이름(`claude_runner.py`, `executors/` 등)은 `tools/wowf_ask/wask/` 아래 파일로 읽는다명령: 설치 환경은 `wask <하위 명령>`(`serve`, `install`, `doctor`), 개발 체크아웃은 `tools/wowf_ask` 폴더에서 `python -X utf8 -m wask serve`, `python -X utf8 -m wask.<이름>`(`slots`, `report`, `iconstore`, `npc_names`)으로 적는다.
 
 | 페이지 | 내용 |
 |---|---|

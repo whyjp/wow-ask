@@ -207,14 +207,17 @@ After getting the repository, run the commands in PowerShell inside the download
 If git is missing, install it from git-scm.com.<br>
 Run the following steps in PowerShell inside the downloaded wow-ask folder.</p><div class="cmd"><pre tabindex="0"><code id="cmd-repo">git clone https://github.com/whyjp/wow-ask.git</code></pre><button type="button" class="cmd-copy" data-for="cmd-repo" aria-label="Copy command: 3-0. Get the repository"></button></div></div>
     <div class="step" id="step-slots"><div class="who">Get the repository and install the service</div><h3>3-1. Create slots</h3><p><span class="badge b-ok">Available now</span> Run in the repository folder.<br>
-Creates 256 slots for delivering answers.</p><div class="cmd"><pre tabindex="0"><code id="cmd-slots">python -X utf8 tools\wowf_ask\slots.py init</code></pre><button type="button" class="cmd-copy" data-for="cmd-slots" aria-label="Copy command: 3-1. Create slots"></button></div></div>
+The command moves into tools\wowf_ask, runs the slot module and comes back.<br>
+Creates 256 slots for delivering answers.</p><div class="cmd"><pre tabindex="0"><code id="cmd-slots">pushd tools\wowf_ask; python -X utf8 -m wask.slots init; popd</code></pre><button type="button" class="cmd-copy" data-for="cmd-slots" aria-label="Copy command: 3-1. Create slots"></button></div></div>
     <div class="step" id="step-db"><div class="who">Get the repository and install the service</div><h3>3-2. Build the local DB</h3><p><span class="badge b-ok">Available now</span> Run in the same folder.<br>
 You must be logged in to gh.<br>
 Downloading a prebuilt data pack is in preparation.</p><div class="cmd"><pre tabindex="0"><code id="cmd-db">python -X utf8 tools\wowf_db\build.py build</code></pre><button type="button" class="cmd-copy" data-for="cmd-db" aria-label="Copy command: 3-2. Build the local DB"></button></div></div>
     <div class="step" id="step-link"><div class="who">Get the repository and install the service</div><h3>3-3. Link the addon (with the game closed)</h3><p><span class="badge b-ok">Available now</span> Creates 257 links in the AddOns folder (no copying).<br>
 If the game folder is not the default, append -GameRoot &lt;path&gt;.</p><div class="cmd"><pre tabindex="0"><code id="cmd-link">powershell -ExecutionPolicy Bypass -File tools\wowf_ask\install.ps1</code></pre><button type="button" class="cmd-copy" data-for="cmd-link" aria-label="Copy command: 3-3. Link the addon (with the game closed)"></button></div></div>
-    <div class="step" id="step-run"><div class="who">Get the repository and install the service</div><h3>4. Run the service</h3><p><span class="badge b-ok">Available now</span> Change the path if your game folder differs.<br>
-While the service runs, the dashboard is at http://127.0.0.1:8777.</p><div class="cmd"><pre tabindex="0"><code id="cmd-run">python -X utf8 tools\wowf_ask\service.py --game-root "C:\World of Warcraft\_forever_"</code></pre><button type="button" class="cmd-copy" data-for="cmd-run" aria-label="Copy command: 4. Run the service"></button></div></div>
+    <div class="step" id="step-run"><div class="who">Get the repository and install the service</div><h3>4. Run the service</h3><p><span class="badge b-ok">Available now</span> Run in the repository folder.<br>
+The command moves into tools\wowf_ask and starts the service (wask serve).<br>
+Change the path if your game folder differs.<br>
+While the service runs, the dashboard is at http://127.0.0.1:8777.</p><div class="cmd"><pre tabindex="0"><code id="cmd-run">pushd tools\wowf_ask; python -X utf8 -m wask serve --game-root "C:\World of Warcraft\_forever_"</code></pre><button type="button" class="cmd-copy" data-for="cmd-run" aria-label="Copy command: 4. Run the service"></button></div></div>
   </div>
   <h3 class="h">Methods in preparation</h3>
   <p class="sub" style="margin-top:0">Their commands are not decided yet, so they cannot be used.<br>
@@ -654,10 +657,9 @@ If you turn it off, every question starts fresh.</td></tr>
       <tr><td class="k">대화 구분 전송 (Send conversation number)</td><td>-</td><td>It also sends the conversation number so the service can keep the context for each conversation separately.</td></tr>
       <tr><td class="k">게임 API 호출 허용 (Allow game API calls)</td><td>On</td><td>If it is on, Wask looks up read-only values directly from the game and reflects them in the answer.<br>
 It does not run during combat.<br>
-It works only when the service has the game API list file (<code>data/ask/api/catalog.json</code>); without it, the setting has no effect even when it is on.<br>
-You build the list in the <code>tools/wowf_ask</code> folder with <code>python -X utf8 -m wask.api_catalog build</code>.<br>
-This command needs a <code>gh</code> login and downloads the documentation from the Blizzard UI source on GitHub (Gethe/wow-ui-source).<br>
-The install steps do not include this command.</td></tr>
+The game API list the service uses is included with Wask (<code>datapack/api/catalog.json</code> in the repository).<br>
+Rebuilding the list is optional; you do it in the <code>tools/wowf_ask</code> folder with <code>python -X utf8 -m wask.api_catalog build</code>.<br>
+This command needs a <code>gh</code> login and downloads the documentation from the Blizzard UI source on GitHub (Gethe/wow-ui-source).</td></tr>
       <tr><td class="k">State categories</td><td>All 22 on (each can be turned off)</td><td>You choose, item by item, which information is sent to the service (section 9).</td></tr>
       <tr><td class="k">지금 모두 보내기 (Send all now)</td><td>-</td><td>It sends the current values of all the items that are turned on, at once.<br>
 The button cannot be clicked during combat.</td></tr>
@@ -789,7 +791,7 @@ The location and state metadata cannot be turned off.</td></tr>
       <tr><td class="k">wowf.io</td><td>Lookups of allowed paths only (no query string, at most 2 per question)</td><td>When the model calls it in a detailed answer</td><td>There is no dedicated option.</td></tr>
       <tr><td class="k">wago.tools</td><td>File numbers of dashboard icons</td><td>When the dashboard opens icons</td><td><code>--no-icon-fetch</code></td></tr>
       <tr><td class="k">GitHub(<code>gh</code>), wago.tools</td><td>Downloading source files when you build the local DB or the game API list (only request addresses, none of your data)</td><td>Only when you build the DB or the game API list</td><td>Nothing is sent if you do not build them.<br>
-The game API list is made by <code>tools/wowf_ask/wask/api_catalog.py build</code>, which queries Gethe/wow-ui-source through <code>gh api</code>, and the requests are made with your <code>gh</code> login.</td></tr>
+The game API list is included with Wask; only when you rebuild it, <code>tools/wowf_ask/wask/api_catalog.py build</code> queries Gethe/wow-ui-source through <code>gh api</code>, and the requests are made with your <code>gh</code> login.</td></tr>
     </tbody>
   </table></div>
   <p class="note">The server on the other side of every request can see your PC's IP address.<br>
@@ -1013,8 +1015,9 @@ The data license is not stated.</td></tr>
       <tr><td class="k">Warcraft Wiki, community guides</td><td>Reference material for the curated wiki summaries</td><td>Wask does not copy the original text.<br>
 It summarizes in its own words and cites the source.<br>
 The rights belong to each author.</td></tr>
-      <tr><td class="k">Blizzard UI source mirror (Gethe/wow-ui-source)</td><td>Reference for API documentation.<br>
-When you run <code>api_catalog.py build</code>, it downloads the documentation through <code>gh api</code> and builds the allowed-API list.</td><td>Only one derived constant (the list of API names) is in the repository.<br>
+      <tr><td class="k">Blizzard UI source mirror (Gethe/wow-ui-source)</td><td>Wask includes a game API list built from the API documentation (<code>datapack/api/</code>, notice in <code>NOTICE.txt</code>).<br>
+No separate license text was found.<br>
+You can rebuild the list with <code>api_catalog.py build</code>.</td><td>Only one derived constant (the list of API names) is in the repository.<br>
 The rights belong to Blizzard.</td></tr>
       <tr><td class="k">wowf.io (unofficial fan site)</td><td>Small per-question lookups, and source citations for wiki entries</td><td>No license notice is given.<br>
 Its terms of use allow quotation with the source named, and prohibit wholesale copying and automated bulk collection.<br>

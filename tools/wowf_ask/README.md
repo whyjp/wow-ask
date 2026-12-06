@@ -15,21 +15,23 @@ B가 소유하는 파일은 `wask/service.py`, `wask/slots.py`, `test_service.py
 - 데이터 사용: `profiles`, `collect`, `localdb`
 - 하네스 조립: `entities`, `claude_runner`(파사드), `harness_run`, `watchdog`, `prefetch`, `executors/`(실행기 어댑터, `wask.executors`)
 - 서비스와 대시보드: `service`, `dashboard_server`, `memory`, `retention`, `wowdb`, `progress`, `rpc_bridge`
-- 명령줄 도구: `slots`, `report`, `iconstore`, `npc_names`(아래 시작 파일이 부른다)
+- 명령줄 도구: `slots`, `report`, `iconstore`, `npc_names`(`python -X utf8 -m wask.<이름>`), 명령 진입 `cli`(`wask`, `python -m wask`), 데이터 팩 해제 `datapack`
 - 게임 API 카탈로그: `api_catalog`(+ `api_deny_ident.json`)
 - MCP 자식 5개(`python -m wask.<이름>` 으로 실행): `local_mcp`, `wiki_mcp`, `state_mcp`, `game_mcp`, `wowdb_proxy_mcp`(+ `wowdb_tools.json`)
 
-패키지 밖(`tools/wowf_ask` 바로 아래)에 남은 것: 시작 파일 5개(`service.py`, `slots.py`, `report.py`, `iconstore.py`, `npc_names.py`. 각각 `wask/<이름>.py` 의 main 을 부르는 한 줄 진입이라 문서·랜딩의 시작 명령이 그대로다), 평가·개발 도구(`eval_*`, `gen_rpc_deny`, `persona_cases`, `bench/`, `eval_grounding/`), 대시보드 정적 파일(`dashboard/`), 시험(`test_*.py`). 이유와 묶음 표는 docs/36c 3.3.3·3.3.5.
+패키지 밖(`tools/wowf_ask` 바로 아래)에 남은 것: 평가·개발 도구(`eval_*`, `gen_rpc_deny`, `persona_cases`, `bench/`, `eval_grounding/`), 대시보드 정적 파일(`dashboard/`), 시험(`test_*.py`). 시작 파일은 없다. 이유와 묶음 표는 docs/36c 3.3.3·3.3.5·3.3.7.
 
-버전 확인: `tools/wowf_ask` 에서 `python -m wask --version`(설치한 환경에서는 `wask --version`). 패키지 안 모듈은 최상위 모듈(시작 파일 포함)을 import 하지 않는다(`test_wask_package`).
+명령은 `tools/wowf_ask` 폴더에서 `python -X utf8 -m wask …`(설치한 환경에서는 `wask …`)로 실행한다. 코드 폴더가 모듈 경로에 있어야 `wask` 를 찾으므로 다른 폴더에서는 `PYTHONPATH` 에 이 폴더를 둔다. 버전 확인은 `python -m wask --version`. 패키지 안 모듈은 최상위 모듈을 import 하지 않는다(`test_wask_package`).
 
-## 사용법
+## 사용법(`tools/wowf_ask` 폴더에서)
 ```
-python -X utf8 tools/wowf_ask/slots.py init      # dev/WowfAskSlots/WowfAskSlot001..256 (멱등, 게임 시작 전에)
-python -X utf8 tools/wowf_ask/service.py --game-root "C:\World of Warcraft\_forever_"
-python -X utf8 tools/wowf_ask/service.py --no-claude --fake-delay 3          # 가짜 runner (claude 실행 안 함)
-python -X utf8 -m unittest discover -s tools/wowf_ask -p "test_*.py"
+python -X utf8 -m wask.slots init      # dev/WowfAskSlots/WowfAskSlot001..256 (멱등, 게임 시작 전에)
+python -X utf8 -m wask serve --game-root "C:\World of Warcraft\_forever_"
+python -X utf8 -m wask serve --no-claude --fake-delay 3          # 가짜 runner (claude 실행 안 함)
+python -X utf8 -m unittest discover -s . -p "test_*.py"   # 전체 시험. 아래 환경 변수를 먼저 정한다
 ```
+전체 시험의 환경 변수: `WASK_TEST_TMP`(시험 임시 폴더, C: 가 아닌 곳)와 `UV_CACHE_DIR`(wheel 빌드 캐시)를 정한다. 예: PowerShell `$env:WASK_TEST_TMP = "D:/work-github/tmp/<이름>"; $env:UV_CACHE_DIR = "D:/work-github/tmp/<이름>/uv-cache"`. `WASK_TEST_TMP` 가 없으면 저장소가 C: 가 아닐 때 gitignore 폴더 `local/test-tmp/` 를 쓰고, 저장소가 C: 에 있으면 설치 환경 wheel 시험(가상환경과 풀린 DB 85MB)을 건너뛰고 그 이유를 skip 메시지로 남긴다(`test_wheel`).
+
 service 옵션:
 - 경로: `--cache data/ask/cache.json`, `--costs data/ask/costs.jsonl`, `--persona data/ask/persona.json`(페르소나 호칭·말투 한 벌, 상대 경로는 `--repo` 기준, git 제외; 계약 `docs/11` 38절), `--slots-root`, `--from-start`
 - 비용·호출: `--daily-usd`, `--budget`(요청당 `--max-budget-usd`), `--model`, `--timeout 120`
@@ -47,7 +49,7 @@ service 옵션:
 - 시험: `test_wask_paths`(경로 표), `test_installed_layout`(읽기 전용 패키지 사본에서 `--fake` 서비스를 별도 프로세스로 돌려 쓰기 호출을 감사 훅으로 기록, 사용자 데이터 폴더 밖 0건), `test_path_sources`.
 - macOS: 사용자 데이터 폴더 함수가 `NotImplementedError` 를 낸다(인터페이스만, 후보 위치는 `[미검증]`). 개발 배치는 그 함수를 부르지 않는다.
 
-슬롯 TOC 표시: 애드온 목록에서 슬롯 256개는 와스크와 별개의 최상위 항목으로 보인다. 클라이언트는 `AddOns/<폴더>/<폴더>.toc` 를 최상위 한 단계만 찾으므로 슬롯 폴더를 `WowfAsk` 안으로 넣으면 발견되지 않아 답 전달이 끊긴다(그래서 중첩하지 않는다). 대신 슬롯 TOC 에 읽기 좋은 표시를 넣었다: `## Title: Wask Slot NNN`/`Title-koKR: 와스크 슬롯 NNN`, `Notes`(와스크가 답을 전달하는 데이터 슬롯, 끄지 말 것), `IconTexture`(와스크 로고), 그리고 목록 그룹화용 `## Group: 와스크`/`## Category: 와스크`. Group/Category 는 이 클라이언트가 지원하는지 `[미검증]`이며 시험용이다(지원하지 않으면 무시된다). `## Dependencies: WowfAsk` 는 목록에서 슬롯을 와스크 아래로 묶는 효과가 있을 수 있으나, LoadOnDemand 로드 조건이 바뀔 위험이 있어 적용하지 않았다. TOC 변경은 `python -X utf8 tools/wowf_ask/slots.py init` 을 다시 실행해야 반영되고(TOC 는 내용이 다를 때만 다시 쓰고 기존 `Data.lua` 는 건드리지 않는다), 클라이언트 재시작이 필요하다.
+슬롯 TOC 표시: 애드온 목록에서 슬롯 256개는 와스크와 별개의 최상위 항목으로 보인다. 클라이언트는 `AddOns/<폴더>/<폴더>.toc` 를 최상위 한 단계만 찾으므로 슬롯 폴더를 `WowfAsk` 안으로 넣으면 발견되지 않아 답 전달이 끊긴다(그래서 중첩하지 않는다). 대신 슬롯 TOC 에 읽기 좋은 표시를 넣었다: `## Title: Wask Slot NNN`/`Title-koKR: 와스크 슬롯 NNN`, `Notes`(와스크가 답을 전달하는 데이터 슬롯, 끄지 말 것), `IconTexture`(와스크 로고), 그리고 목록 그룹화용 `## Group: 와스크`/`## Category: 와스크`. Group/Category 는 이 클라이언트가 지원하는지 `[미검증]`이며 시험용이다(지원하지 않으면 무시된다). `## Dependencies: WowfAsk` 는 목록에서 슬롯을 와스크 아래로 묶는 효과가 있을 수 있으나, LoadOnDemand 로드 조건이 바뀔 위험이 있어 적용하지 않았다. TOC 변경은 `python -X utf8 -m wask.slots init` 을 다시 실행해야 반영되고(TOC 는 내용이 다를 때만 다시 쓰고 기존 `Data.lua` 는 건드리지 않는다), 클라이언트 재시작이 필요하다.
 
 ## 동작
 - **tail**: 20ms마다 stat → 열기 → 읽기 → 닫기를 한다. 시작은 파일 끝에서 한다.
@@ -177,7 +179,7 @@ service 옵션:
   - 질의가 끝나면 rpc 폴더를 지운다.
   - 대시보드 상세의 `rpc`: `[{api, args(요약 60자), ok, ms, bytes, cached, err}]`.
   - SSE `rpc` 이벤트를 보내고, 로그에는 `게임 호출 N건(캐시 M건) 완료`처럼 건수만 남긴다.
-- **슬롯 풀:** 256개다(`slots.N_SLOTS`). `python -X utf8 tools/wowf_ask/slots.py init`으로 `dev/WowfAskSlots/WowfAskSlot001..256`을 만든다.
+- **슬롯 풀:** 256개다(`slots.N_SLOTS`). `python -X utf8 -m wask.slots init`으로 `dev/WowfAskSlots/WowfAskSlot001..256`을 만든다.
 
 ## 1Q-N답: fast/deep 병렬 (계약 20, v8.0)
 - **적용 범위:** 자유 질문(`intent=ask`)이고 `ask_fn`이 `tier`를 받을 때만 `fast`와 `deep`을 스레드 두 개로 동시에 시작한다. 프리셋, 응답 캐시 적중, `--no-fast`는 기존 단일 답이다.
@@ -271,7 +273,7 @@ service 옵션:
 
 ## 퀘스트 한국어 제목 수집 (계약 27, `collect.py`, `rpc_bridge.CollectChannel`)
 게임 클라이언트만 한국어 퀘스트 제목을 준다. 애드온 `Query/Collect.lua` 의 고정 루틴을 백엔드가 `COLLECT` 슬롯 레코드로 시작시키고 결과(`QT`/`QS` 프레임)를 받아 사이드카에 병합한다. 일반 RPC 허용 규칙은 바뀌지 않았다.
-- 시작: `python -X utf8 tools/wowf_ask/service.py --collect quests` 로 서비스를 시작한 뒤 게임을 `/reload`(또는 접속)하면 첫 HELLO 에서 기본 지도 목록(강물터 2548 우선)으로 한 번 시작한다. 지도에 보이지 않는 퀘스트는 `--collect ids`(한국어 제목이 없는 퀘스트 ID 를 100개씩 직접 조회, 계약 27.8a)로 받는다. 또는 서비스가 떠 있는 동안 `data/ask/collect/request.json` 을 만든다: `{"kind":"quest_titles","maps":[2548],"force":false}` 또는 `{"kind":"quest_titles","ids":"missing"}`(`maps`, `force` 생략 가능; 처리하면 `request.done.json` 으로 바뀜). 서비스는 게임 로그의 새 줄만 읽으므로 **서비스를 먼저 시작하고 나서 `/reload`** 해야 HELLO 를 본다. 끄기: `--no-collect`.
+- 시작: `python -X utf8 -m wask serve --collect quests` 로 서비스를 시작한 뒤 게임을 `/reload`(또는 접속)하면 첫 HELLO 에서 기본 지도 목록(강물터 2548 우선)으로 한 번 시작한다. 지도에 보이지 않는 퀘스트는 `--collect ids`(한국어 제목이 없는 퀘스트 ID 를 100개씩 직접 조회, 계약 27.8a)로 받는다. 또는 서비스가 떠 있는 동안 `data/ask/collect/request.json` 을 만든다: `{"kind":"quest_titles","maps":[2548],"force":false}` 또는 `{"kind":"quest_titles","ids":"missing"}`(`maps`, `force` 생략 가능; 처리하면 `request.done.json` 으로 바뀜). 서비스는 게임 로그의 새 줄만 읽으므로 **서비스를 먼저 시작하고 나서 `/reload`** 해야 HELLO 를 본다. 끄기: `--no-collect`.
 - 진행 확인: `data/ask/collect/status.json`(`state`, `maps_done/maps_total`, `titles_received`, `pending_count`, `last_error`), 또는 `http://127.0.0.1:8777/api/collect/status`(읽기 전용). 서비스 콘솔에 `[수집] …` 줄도 나온다.
 - 결과: `data/db/collected/quest_titles_ko.json` = `{"_meta":{"build","collected_at","source":"game-client"},"titles":{"<questID>":"제목"}}`. 기존 파일과 병합(기존 제목 유지, 값이 다르면 최신으로 교체하고 `titles_changed` 에 셈), 원자적 쓰기, `data/` 는 gitignore. 부가로 `quest_lines_ko.json`(퀘스트라인 이름과 questID → [uiMapID, questLineID]).
 - 질문이 우선이다: 질문 처리 중이면 수집 요청 레코드를 쓰지 않고 보류 응답을 준다. 애드온도 질문·전투·로딩 중에는 호출하지 않는다. 슬롯 소비는 요청 1건(지도 ≤40개)당 1~2칸이다.
@@ -281,8 +283,8 @@ service 옵션:
 질의마다 ID `<스레드 코드>-<일련번호>`(예: `K7R4XQ-003`, docs/11 28절)가 붙는다. 같은 대화의 질의는 앞의 코드가 같고 번호만 001, 002, … 로 늘어난다. 애드온이 보내는 `qid`, 서비스 내부 키, 대시보드, `queries.jsonl`, `costs.jsonl`, 로그가 모두 이 값 하나를 쓴다. 게임 답변 말풍선 아래 줄 끝(`… · ID K7R4XQ-003`)과 대시보드 질문 상세 머리, 이력 표에 보이고 대시보드에서는 눌러서 복사한다. 조회는 대소문자를 가리지 않는다.
 문제가 있으면 "ID `K7R4XQ-003` 봐 줘"라고만 알려 주면 된다. 담당자는 다음 한 번으로 결과, 구간 시간, 호출, 비용, 캐시, 오류, 로그 줄, 재현 방법을 본다.
 ```
-python -X utf8 tools/wowf_ask/report.py K7R4XQ-003        # 한 화면 요약
-python -X utf8 tools/wowf_ask/report.py K7R4XQ-003 --full # 전부 (--json, --offline)
+python -X utf8 -m wask.report K7R4XQ-003        # 한 화면 요약
+python -X utf8 -m wask.report K7R4XQ-003 --full # 전부 (--json, --offline)
 ```
 같은 내용이 `GET /api/query/<ID>/report`(JSON, `?format=md`)로도 나온다. 서비스를 재시작해도 끝난 질의 최근 200건은 `data/ask/queries.jsonl`에 남아 ID로 다시 열린다(질문 원문은 200자 이하로 남기고, 좌표·맥락 문장·게임 호출 결과는 남기지 않음, `--no-query-records`로 끔). 리포트의 질문 원문은 레코드에 있으면 보인다. 질문 필드가 없는 기록은 원문을 보충하지 않는다.
 
@@ -341,6 +343,6 @@ python -X utf8 tools/wowf_ask/report.py K7R4XQ-003 --full # 전부 (--json, --of
 2. 슬롯 레코드의 `ms`는 Q 수신부터 슬롯 쓰기까지 걸린 시간이다. 캐시 적중이면 거의 0이다. costs의 `ms`는 claude 호출 시간이다.
 3. 캐시 적중, 검증 실패, 일일 상한 초과는 작업 스레드를 거치지 않고 프레임을 처리하는 스레드에서 바로 슬롯에 쓴다.
 4. 형식이 잘못된 `qid`(영숫자, `-`, `_`, 1~40자가 아님)나 범위 밖 `slot`이 오면 응답을 쓸 곳이 없으므로 버리고 로그만 남긴다.
-5. 슬롯 폴더가 없으면 만들지 않는다. 실행 중 새로 만든 폴더는 클라이언트가 인식하지 못하므로 오류 로그만 남긴다. 폴더 생성은 `slots.py init`만 한다.
-6. 슬롯 폴더 `dev/WowfAskSlots/`는 gitignore 대상이라 저장소에 없고, 런타임 응답이 그 안의 `Data.lua`를 바꿔도 작업 트리는 dirty해지지 않는다. 새 환경에서는 `slots.py init`으로 다시 만든다.
-7. `slots.py init`은 TOC는 내용이 다를 때만, `Data.lua`는 없을 때만 쓴다. `reset`은 내용이 다른 `Data.lua`만 다시 쓴다.
+5. 슬롯 폴더가 없으면 만들지 않는다. 실행 중 새로 만든 폴더는 클라이언트가 인식하지 못하므로 오류 로그만 남긴다. 폴더 생성은 `wask.slots init`만 한다.
+6. 슬롯 폴더 `dev/WowfAskSlots/`는 gitignore 대상이라 저장소에 없고, 런타임 응답이 그 안의 `Data.lua`를 바꿔도 작업 트리는 dirty해지지 않는다. 새 환경에서는 `wask.slots init`으로 다시 만든다.
+7. `wask.slots init`은 TOC는 내용이 다를 때만, `Data.lua`는 없을 때만 쓴다. `reset`은 내용이 다른 `Data.lua`만 다시 쓴다.

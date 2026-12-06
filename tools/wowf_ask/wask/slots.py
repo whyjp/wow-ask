@@ -1,7 +1,7 @@
 """WowfAsk LoD 슬롯 풀 (docs/11 1·4절). 표준 라이브러리만.
 
-    python -X utf8 tools/wowf_ask/slots.py init    # dev/WowfAskSlots/WowfAskSlot001..256 생성 (멱등)
-    python -X utf8 tools/wowf_ask/slots.py reset   # Data.lua 전부 status="empty"
+    python -X utf8 -m wask.slots init    # dev/WowfAskSlots/WowfAskSlot001..256 생성 (멱등, tools/wowf_ask 폴더에서. 설치 환경은 wask install)
+    python -X utf8 -m wask.slots reset   # Data.lua 전부 status="empty"
 """
 from __future__ import annotations
 

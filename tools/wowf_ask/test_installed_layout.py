@@ -1,7 +1,7 @@
 """설치 환경 배치(wask_paths.Paths.installed)와 개발 배치의 실제 서비스 실행 시험(docs/36c 5.7, P2).
 
-`service.py --fake` 를 별도 프로세스로 돌린다(모델 호출 없음, 대시보드는 임시 포트).
-- 설치 환경 배치: 코드와 읽기 자원을 임시 "패키지 사본"에 복사하고 파일을 읽기 전용으로 만든 뒤 그 사본의 service.py 를 돈다.
+서비스(`python -m wask.service --fake`)를 별도 프로세스로 돌린다(모델 호출 없음, 대시보드는 임시 포트).
+- 설치 환경 배치: 코드와 읽기 자원을 임시 "패키지 사본"에 복사하고 파일을 읽기 전용으로 만든 뒤 그 사본의 `wask.service` 를 돈다.
   프로세스 안에서 쓰기 계열 호출을 감사 훅으로 전부 기록해 사용자 데이터 폴더 밖의 쓰기가 0건인지 본다. 기록하는 호출: 파일 열기(쓰기 모드),
   mkdir, rename, remove, rmdir, truncate, chmod, utime, symlink, link, shutil 의 복사·이동·삭제, sqlite3.connect(읽기 전용 URI 가 아니면 위치와 무관하게).
   실행 전후 패키지 사본과 임시 루트의 (경로, 크기, 수정 시각) 목록도 같아야 한다.
@@ -34,7 +34,7 @@ SID = "AbCd1234"
 QC = "K7R4XQ"
 BASE_Q = {"race": "Human", "faction": "Alliance", "class": "HUNTER", "level": "12", "locale": "koKR"}
 
-# 감사 훅을 걸고 service.py 를 돌리는 래퍼. 허용한 폴더 밖의 쓰기 계열 호출을 로그 파일에 한 줄씩 남긴다.
+# 감사 훅을 걸고 서비스 모듈(wask.service)을 돌리는 래퍼. 허용한 폴더 밖의 쓰기 계열 호출을 로그 파일에 한 줄씩 남긴다.
 WRAPPER = r'''
 import json, os, runpy, sys, threading
 cfg = json.loads(os.environ["WASK_AUDIT_CFG"])
@@ -97,10 +97,9 @@ def hook(ev, args):
         busy.on = False
 
 sys.addaudithook(hook)
-svc = cfg["service"]
-sys.argv = [svc] + cfg["args"]
-sys.path.insert(0, os.path.dirname(svc))
-runpy.run_path(svc, run_name="__main__")
+sys.argv = ["wask.service"] + cfg["args"]
+sys.path.insert(0, cfg["code"])           # 코드 폴더(그 아래 wask/). `python -m wask.service` 와 같다
+runpy.run_module("wask.service", run_name="__main__", alter_sys=True)
 '''
 
 
@@ -172,7 +171,8 @@ class RunResult:
         self.code, self.out, self.violations, self.http = code, out, violations, http or {}
 
 
-def run_service(root: Path, service: Path, args: list, allowed: list, env_extra: dict | None = None, timeout=240) -> RunResult:
+def run_service(root: Path, code: Path, args: list, allowed: list, env_extra: dict | None = None, timeout=240) -> RunResult:
+    """code(그 아래 wask/ 패키지가 있는 폴더)의 wask.service 를 감사 훅 아래에서 돌린다."""
     scripts = root / "scripts"
     scripts.mkdir(exist_ok=True)
     wrapper = scripts / "audit_run.py"
@@ -183,7 +183,7 @@ def run_service(root: Path, service: Path, args: list, allowed: list, env_extra:
     env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1",
            "LOCALAPPDATA": str(root / "fake_local"), "TEMP": str(root / "fake_temp"), "TMP": str(root / "fake_temp"),
            "WASK_AUDIT_CFG": json.dumps({"allowed": [str(p) for p in allowed] + [str(scripts), str(root / "fake_temp")],
-                                         "log": str(log), "service": str(service), "args": args}),
+                                         "log": str(log), "code": str(code), "args": args}),
            **(env_extra or {})}
     for k in ("WASK_RESOURCE_DIR", "WASK_DATA_DIR", "WOWF_GAME_ROOT", "SSLKEYLOGFILE"):   # SSLKEYLOGFILE: ssl 모듈이 키 로그를 여는 환경 변수
         env.pop(k, None)
@@ -239,7 +239,9 @@ class InstalledRunTest(LayoutRunBase):
         pkg = self.root / "pkg"
         code = pkg / "code"
         shutil.copytree(HERE, code, ignore=shutil.ignore_patterns(
-            "test_*", "__pycache__", "bench", "eval_*", "testdata", "*.md", "*.ps1", "dev_mock.py", "check_layout_stability.py"))
+            "test_*", "__pycache__", "bench", "eval_*", "testdata", "*.md", "*.ps1", "dashboard"))
+        shutil.copytree(HERE / "dashboard", pkg / "dashboard", ignore=shutil.ignore_patterns(    # wheel 과 같이 읽기 자원 아래(wask/resources/dashboard)
+            "__pycache__", "*.md", "dev_mock.py", "check_layout_stability.py"))
         shutil.copytree(REPO / "css", pkg / "css")
         shutil.copytree(REPO / "wiki", pkg / "data" / "wiki")
         cat = REPO / "data" / "ask" / "api" / "catalog.json"
@@ -274,7 +276,7 @@ class InstalledRunTest(LayoutRunBase):
             local_args = ["--no-local"]
         before_pkg, before_game = snapshot(pkg), snapshot(self.game)
         before_root = {k for k in snapshot(self.root) if k.split("/")[0] in ("pkg", "game")}
-        res = run_service(self.root, pkg / "code" / "service.py",
+        res = run_service(self.root, pkg / "code",
                           ["--fake", "--fake-delay", "0", "--from-start", "--game-root", str(self.game),
                            "--resource-dir", str(pkg), "--data-dir", str(udata), "--dashboard-port", "0",
                            "--no-wowdb", "--max-seconds", "6", *local_args],
@@ -315,7 +317,7 @@ class DevRunTest(LayoutRunBase):
         repo = self.root / "repo"
         repo.mkdir()
         sl.SlotStore(repo / "dev" / "WowfAskSlots").init()
-        res = run_service(self.root, HERE / "service.py",
+        res = run_service(self.root, HERE,
                           ["--fake", "--fake-delay", "0", "--from-start", "--game-root", str(self.game),
                            "--repo", str(repo), "--dashboard-port", "0", "--no-wowdb", "--no-local", "--max-seconds", "6"],
                           allowed=[repo])
@@ -331,7 +333,7 @@ class DevRunTest(LayoutRunBase):
     def test_data_dir_option_moves_only_writes(self):
         udata = self.root / "udata"
         sl.SlotStore(udata / "slots").init()
-        res = run_service(self.root, HERE / "service.py",
+        res = run_service(self.root, HERE,
                           ["--fake", "--fake-delay", "0", "--from-start", "--game-root", str(self.game),
                            "--data-dir", str(udata), "--dashboard-port", "0", "--no-wowdb", "--no-local", "--max-seconds", "6"],
                           allowed=[udata])

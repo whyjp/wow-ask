@@ -117,14 +117,14 @@
    "id": "slots",
    "group": 2,
    "state": "now",
-   "cmd": "python -X utf8 tools\\wowf_ask\\slots.py init",
+   "cmd": "pushd tools\\wowf_ask; python -X utf8 -m wask.slots init; popd",
    "ko": {
     "title": "3-1. 슬롯 만들기",
-    "desc": "저장소 폴더에서 실행합니다. 응답 전달용 슬롯 256개를 만듭니다."
+    "desc": "저장소 폴더에서 실행합니다. 명령은 tools\\wowf_ask 폴더로 옮겨 슬롯 모듈을 실행하고 돌아옵니다. 응답 전달용 슬롯 256개를 만듭니다."
    },
    "en": {
     "title": "3-1. Create slots",
-    "desc": "Run in the repository folder. Creates 256 slots for delivering answers."
+    "desc": "Run in the repository folder. The command moves into tools\\wowf_ask, runs the slot module and comes back. Creates 256 slots for delivering answers."
    }
   },
   {
@@ -159,14 +159,14 @@
    "id": "run",
    "group": 2,
    "state": "now",
-   "cmd": "python -X utf8 tools\\wowf_ask\\service.py --game-root \"C:\\World of Warcraft\\_forever_\"",
+   "cmd": "pushd tools\\wowf_ask; python -X utf8 -m wask serve --game-root \"C:\\World of Warcraft\\_forever_\"",
    "ko": {
     "title": "4. 서비스 실행",
-    "desc": "게임 폴더가 다르면 경로를 바꿉니다. 실행 중 대시보드는 http://127.0.0.1:8777 에서 봅니다."
+    "desc": "저장소 폴더에서 실행합니다. 명령은 tools\\wowf_ask 폴더로 옮겨 서비스(wask serve)를 시작합니다. 게임 폴더가 다르면 경로를 바꿉니다. 실행 중 대시보드는 http://127.0.0.1:8777 에서 봅니다."
    },
    "en": {
     "title": "4. Run the service",
-    "desc": "Change the path if your game folder differs. While the service runs, the dashboard is at http://127.0.0.1:8777."
+    "desc": "Run in the repository folder. The command moves into tools\\wowf_ask and starts the service (wask serve). Change the path if your game folder differs. While the service runs, the dashboard is at http://127.0.0.1:8777."
    }
   },
   {

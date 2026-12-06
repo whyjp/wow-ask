@@ -198,13 +198,16 @@ PowerShell 에 한 줄입니다.</p><div class="cmd"><pre tabindex="0"><code id=
     <div class="step" id="step-repo"><div class="who">저장소 받기와 서비스 설치</div><h3>3-0. 저장소 받기</h3><p><span class="badge b-ok">지금 가능</span>저장소를 받습니다. git 이 없으면 git-scm.com 에서 설치합니다.<br>
 받은 wow-ask 폴더의 PowerShell 에서 아래 단계를 합니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-repo">git clone https://github.com/whyjp/wow-ask.git</code></pre><button type="button" class="cmd-copy" data-for="cmd-repo" aria-label="명령 복사: 3-0. 저장소 받기"></button></div></div>
     <div class="step" id="step-slots"><div class="who">저장소 받기와 서비스 설치</div><h3>3-1. 슬롯 만들기</h3><p><span class="badge b-ok">지금 가능</span>저장소 폴더에서 실행합니다.<br>
-응답 전달용 슬롯 256개를 만듭니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-slots">python -X utf8 tools\wowf_ask\slots.py init</code></pre><button type="button" class="cmd-copy" data-for="cmd-slots" aria-label="명령 복사: 3-1. 슬롯 만들기"></button></div></div>
+명령은 tools\wowf_ask 폴더로 옮겨 슬롯 모듈을 실행하고 돌아옵니다.<br>
+응답 전달용 슬롯 256개를 만듭니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-slots">pushd tools\wowf_ask; python -X utf8 -m wask.slots init; popd</code></pre><button type="button" class="cmd-copy" data-for="cmd-slots" aria-label="명령 복사: 3-1. 슬롯 만들기"></button></div></div>
     <div class="step" id="step-db"><div class="who">저장소 받기와 서비스 설치</div><h3>3-2. 로컬 DB 만들기</h3><p><span class="badge b-ok">지금 가능</span>같은 폴더에서 실행합니다. gh 로그인이 되어 있어야 합니다.<br>
 데이터 팩 내려받기는 준비 중입니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-db">python -X utf8 tools\wowf_db\build.py build</code></pre><button type="button" class="cmd-copy" data-for="cmd-db" aria-label="명령 복사: 3-2. 로컬 DB 만들기"></button></div></div>
     <div class="step" id="step-link"><div class="who">저장소 받기와 서비스 설치</div><h3>3-3. 애드온 연결 (게임을 끈 상태)</h3><p><span class="badge b-ok">지금 가능</span>AddOns 폴더에 연결 257개를 만듭니다(복사 없음).<br>
 게임 폴더가 기본 경로가 아니면 끝에 -GameRoot &lt;경로&gt; 를 붙입니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-link">powershell -ExecutionPolicy Bypass -File tools\wowf_ask\install.ps1</code></pre><button type="button" class="cmd-copy" data-for="cmd-link" aria-label="명령 복사: 3-3. 애드온 연결 (게임을 끈 상태)"></button></div></div>
-    <div class="step" id="step-run"><div class="who">저장소 받기와 서비스 설치</div><h3>4. 서비스 실행</h3><p><span class="badge b-ok">지금 가능</span>게임 폴더가 다르면 경로를 바꿉니다.<br>
-실행 중 대시보드는 http://127.0.0.1:8777 에서 봅니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-run">python -X utf8 tools\wowf_ask\service.py --game-root "C:\World of Warcraft\_forever_"</code></pre><button type="button" class="cmd-copy" data-for="cmd-run" aria-label="명령 복사: 4. 서비스 실행"></button></div></div>
+    <div class="step" id="step-run"><div class="who">저장소 받기와 서비스 설치</div><h3>4. 서비스 실행</h3><p><span class="badge b-ok">지금 가능</span>저장소 폴더에서 실행합니다.<br>
+명령은 tools\wowf_ask 폴더로 옮겨 서비스(wask serve)를 시작합니다.<br>
+게임 폴더가 다르면 경로를 바꿉니다.<br>
+실행 중 대시보드는 http://127.0.0.1:8777 에서 봅니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-run">pushd tools\wowf_ask; python -X utf8 -m wask serve --game-root "C:\World of Warcraft\_forever_"</code></pre><button type="button" class="cmd-copy" data-for="cmd-run" aria-label="명령 복사: 4. 서비스 실행"></button></div></div>
   </div>
   <h3 class="h">준비 중인 방식</h3>
   <p class="sub" style="margin-top:0">아직 명령이 정해지지 않아 쓸 수 없습니다.<br>
@@ -628,10 +631,9 @@ PowerShell 에 한 줄입니다.</p><div class="cmd"><pre tabindex="0"><code id=
       <tr><td class="k">대화 구분 전송</td><td>-</td><td>대화 번호를 함께 보내 서비스가 대화별로 맥락을 이어 가게 합니다.</td></tr>
       <tr><td class="k">게임 API 호출 허용</td><td>켜짐</td><td>켜 두면 와스크가 게임에서 읽기 전용 값을 직접 조회해 답에 반영합니다.<br>
 전투 중에는 실행하지 않습니다.<br>
-서비스 쪽에 게임 API 목록 파일(<code>data/ask/api/catalog.json</code>)이 있어야 동작하고, 없으면 켜 두어도 쓰이지 않습니다.<br>
-목록은 <code>tools/wowf_ask</code> 폴더에서 <code>python -X utf8 -m wask.api_catalog build</code>로 만듭니다.<br>
-이 명령은 <code>gh</code> 로그인이 필요하고 GitHub의 Blizzard UI 소스(Gethe/wow-ui-source)에서 문서를 받습니다.<br>
-설치 단계에는 이 명령이 들어 있지 않습니다.</td></tr>
+서비스가 쓰는 게임 API 목록은 와스크에 포함되어 있습니다(저장소의 <code>datapack/api/catalog.json</code>).<br>
+목록을 새로 만드는 것은 선택이고, <code>tools/wowf_ask</code> 폴더에서 <code>python -X utf8 -m wask.api_catalog build</code>로 합니다.<br>
+이 명령은 <code>gh</code> 로그인이 필요하고 GitHub의 Blizzard UI 소스(Gethe/wow-ui-source)에서 문서를 받습니다.</td></tr>
       <tr><td class="k">상태 카테고리</td><td>22개 모두 켜짐(항목별로 끌 수 있음)</td><td>어떤 정보를 서비스에 보낼지 항목별로 고릅니다(9절).</td></tr>
       <tr><td class="k">지금 모두 보내기</td><td>-</td><td>켜진 항목의 현재 값을 한 번에 보냅니다.<br>
 전투 중에는 눌러지지 않습니다.</td></tr>
@@ -763,7 +765,7 @@ PowerShell 에 한 줄입니다.</p><div class="cmd"><pre tabindex="0"><code id=
       <tr><td class="k">wowf.io</td><td>허용된 경로 조회(쿼리 없음, 질문당 2회 이하)</td><td>자세한 답에서 모델이 부를 때</td><td>전용 옵션이 없습니다.</td></tr>
       <tr><td class="k">wago.tools</td><td>대시보드 아이콘의 파일 번호</td><td>대시보드가 아이콘을 열 때</td><td><code>--no-icon-fetch</code></td></tr>
       <tr><td class="k">GitHub(<code>gh</code>), wago.tools</td><td>로컬 DB나 게임 API 목록을 만들 때 원천 파일 받기(요청 주소뿐, 내 데이터 없음)</td><td>DB나 게임 API 목록을 만들 때만</td><td>만들지 않으면 없습니다.<br>
-게임 API 목록은 <code>tools/wowf_ask/wask/api_catalog.py build</code>가 <code>gh api</code>로 Gethe/wow-ui-source를 조회해 만들고, 요청은 <code>gh</code> 로그인 계정으로 갑니다.</td></tr>
+게임 API 목록은 와스크에 포함되어 있고, 새로 만들 때만 <code>tools/wowf_ask/wask/api_catalog.py build</code>가 <code>gh api</code>로 Gethe/wow-ui-source를 조회해 만들고, 요청은 <code>gh</code> 로그인 계정으로 갑니다.</td></tr>
     </tbody>
   </table></div>
   <p class="note">모든 요청은 내 PC의 IP 주소가 상대 서버에 보입니다.<br>
@@ -981,7 +983,9 @@ Blizzard 아트로 만든 텍스처는 제외되며 쓰지 않습니다.<br>
 데이터 라이선스는 밝혀져 있지 않습니다.</td></tr>
       <tr><td class="k">Warcraft Wiki, 커뮤니티 공략 글</td><td>정리해 둔 위키 요약의 참고 자료</td><td>원문을 옮기지 않고 자기 표현으로 요약하며 출처를 적습니다.<br>
 권리는 각 작성자에게 있습니다.</td></tr>
-      <tr><td class="k">Blizzard UI 소스 미러(Gethe/wow-ui-source)</td><td>API 문서 참고. <code>api_catalog.py build</code>를 실행할 때 <code>gh api</code>로 문서를 받아 허용 API 목록을 만듭니다.</td><td>파생 상수 1개(API 이름 목록)만 저장소에 있습니다.<br>
+      <tr><td class="k">Blizzard UI 소스 미러(Gethe/wow-ui-source)</td><td>API 문서에서 만든 게임 API 목록을 와스크에 포함합니다(<code>datapack/api/</code>, 고지는 <code>NOTICE.txt</code>).<br>
+별도 라이선스 문구는 확인하지 못했습니다.<br>
+<code>api_catalog.py build</code>로 목록을 새로 만들 수 있습니다.</td><td>파생 상수 1개(API 이름 목록)만 저장소에 있습니다.<br>
 Blizzard 권리입니다.</td></tr>
       <tr><td class="k">wowf.io (비공식 팬 사이트)</td><td>질문 단위 소량 조회, 위키 항목의 출처 인용</td><td>라이선스 고지는 없습니다.<br>
 이용약관은 출처를 밝힌 인용을 허용하고 통째 복제와 자동 대량 수집을 금지합니다.<br>

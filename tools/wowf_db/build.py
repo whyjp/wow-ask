@@ -3,6 +3,7 @@
     python -X utf8 tools/wowf_db/build.py build [--update] [--only sqlite|notices]
     python -X utf8 tools/wowf_db/build.py check
     python -X utf8 tools/wowf_db/build.py pack [--check] [--forbid 문자열]
+    python -X utf8 tools/wowf_db/build.py pack-api [--check]          # 게임 API 사전 data/ask/api -> datapack/api(커밋·배포 대상)
     python -X utf8 tools/wowf_db/build.py stats
 
 - 데이터 원천은 QuestieDB(github.com/Questie/QuestieDB)의 고정 커밋(`SOURCES.lock.json`), wago.tools DB2, 그리고
@@ -1751,6 +1752,8 @@ def main(argv=None) -> int:
     pk = sub.add_parser("pack", help="data/db/local.sqlite 를 xz 로 압축해 datapack/local.sqlite.xz + manifest.json 을 만든다(DB 는 읽기만)")
     pk.add_argument("--check", action="store_true", help="만들지 않고 팩이 manifest·licenses/·잠금 파일·현재 DB 와 맞는지만 검사")
     pk.add_argument("--forbid", action="append", default=[], help="DB 에 있으면 안 되는 개인 문자열(캐릭터 이름 등, 반복 가능. 저장소에 쓰지 말고 명령줄로만)")
+    pa = sub.add_parser("pack-api", help="data/ask/api 의 게임 API 사전(catalog.json, deny_extra.json)을 datapack/api/ 로 복사하고 manifest.json 을 만든다")
+    pa.add_argument("--check", action="store_true", help="만들지 않고 datapack/api 가 manifest·개인 정보 검사·data/ask/api(있으면)와 맞는지만 검사")
     sub.add_parser("validate", help="교차 검증(value_conflicts) 다시 계산해 규칙별 상태와 예시 출력(DB 를 쓰지 않음)")
     sub.add_parser("overrides", help="override 감사 표 요약, 정책 검사, 의심 목록(suspect_client_value) 상위 20")
     sub.add_parser("stats")
@@ -1779,6 +1782,12 @@ def main(argv=None) -> int:
                 return 0 if pok else 1
             man = PK.cmd_pack(DB_PATH, DATAPACK_DIR, LICENSES_DIR, LOCK_PATH, forbid=a.forbid)
             print(json.dumps(man, ensure_ascii=False, indent=1))
+        elif a.cmd == "pack-api":
+            if a.check:
+                aok, amsgs = PK.check_api_pack()
+                print("\n".join(amsgs))
+                return 0 if aok else 1
+            print(json.dumps(PK.cmd_pack_api(), ensure_ascii=False, indent=1))
         elif a.cmd == "check":
             ok, msgs = cmd_check(pack_dir=DATAPACK_DIR)
             print("\n".join(msgs))

@@ -198,8 +198,8 @@ class QueryIdTest(unittest.TestCase):
         self.q()
         repo = self.e.tmp / "repo"
         (repo / "data" / "ask").mkdir(parents=True)
-        cli = [sys.executable, "-X", "utf8", str(Path(report.__file__).parent.parent / "report.py"), "--repo", str(repo)]
-        run = lambda *a: subprocess.run(cli + list(a), capture_output=True, timeout=30)  # noqa: E731
+        cli = [sys.executable, "-X", "utf8", "-m", "wask.report", "--repo", str(repo)]
+        run = lambda *a: subprocess.run(cli + list(a), capture_output=True, timeout=30, cwd=str(Path(report.__file__).parent.parent))  # noqa: E731
         r = run("k7r4xq-001", "--port", str(self.e.port))
         self.assertEqual(r.returncode, 0, r.stderr)
         out = r.stdout.decode("utf-8")

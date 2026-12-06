@@ -105,8 +105,8 @@ ok, lines[≤3], src, conf("high"|"mid"|"low"), report{title, headline, sections
 - **서버 `GET /api/icon`**: 쿼리 키는 `p`, `f`, `i`, `s` 중 정확히 하나, 값 하나(아니면 400). `f/i/s` 값은 `^[1-9][0-9]{0,7}$`이고 10,000,000 이하(아니면 400). Host 검사(421), GET 전용(405), CSP는 기존과 같다. 성공 `200 image/png`, `Cache-Control: max-age=31536000, immutable`. 실패·대기 초과·fileID 없음은 `404`(`no-store`).
 - **저장소 `tools/wowf_ask/wask/iconstore.py`**: 디스크 캐시 `data/ask/icons/f<fileID>.png`(영구, 있으면 네트워크 없음). 없으면 `https://wago.tools/api/casc/<fileID>?version=1.60.1.71139`(계약 19.6 조건 준용: 허용된 `/api/` 경로, UA `wowf-db/1.0 (personal use)`, 순차, 간격 ≥ 1.25초, 같은 호스트 리다이렉트만, 응답 512KB 상한, `BLP2`/PNG 매직 검사). 작업자 스레드 하나가 직렬 큐(최대 64건, 같은 fileID는 합침)로 처리하고, HTTP 스레드는 최대 10초만 기다린다(초과는 실패가 아니며 받기는 계속되어 디스크에 남는다). 실패는 10분 음성 캐시.
 - **BLP → PNG**: Pillow가 있으면 Pillow, 없으면 `iconstore_blp.py`(순수 파이썬 BLP2: 팔레트+알파 0/1/4/8, DXT1/3/5, BGRA). 두 경로는 RGB565 확장 방식 차이로 채널당 최대 7 다르다. JPEG BLP는 지원하지 않는다(실패 → 음성 캐시).
-- **옵션** `service.py --no-icon-fetch`: 네트워크 없이 디스크 캐시만.
-- **프리페치 없음**. 선택 기능 `python -X utf8 tools/wowf_ask/iconstore.py warm --from-profile <pid> [--max 60] [--dry-run]`은 사용자가 실행할 때만 장비/가방/기술 아이콘을 순차로 받는다.
+- **옵션** `wask serve --no-icon-fetch`: 네트워크 없이 디스크 캐시만.
+- **프리페치 없음**. 선택 기능 `python -X utf8 -m wask.iconstore warm --from-profile <pid> [--max 60] [--dry-run]`은 사용자가 실행할 때만 장비/가방/기술 아이콘을 순차로 받는다.
 - **고지**: 아이콘 이미지 권리는 Blizzard Entertainment에 있다. 개인 PC 로컬 캐시이며 배포·커밋하지 않는다(`data/ask/`는 gitignore). `[관찰]` 2026-12-03 `/api/casc` 응답은 `application/octet-stream` BLP2(64x64 DXT1, 3,916바이트)였다. `/apis/` 문서는 JS로 그려지는 페이지라 인자 목록과 PNG 변환 옵션 유무는 `[미검증]`(문서 번들 `/build/` 경로는 robots 비허용이라 받지 않았다).
 
 ## 4.4 NPC 종류 아이콘 (docs/11 33절, 2026-12-04)
@@ -142,4 +142,4 @@ ok, lines[≤3], src, conf("high"|"mid"|"low"), report{title, headline, sections
 - **상세 추가 필드**: `race`, `faction`, `log`(이 ID가 든 서비스 로그 줄, 최대 40), `restored`(재시작 전 기록), `rpc_n`.
 - **영구 기록**: 서비스는 끝난 질의를 `data/ask/queries.jsonl`(gitignore)에 최근 200건 남기고(기간 제한 없음, 줄 수가 400을 넘으면 최근 200건으로 다시 씀, 한 줄 32KB 이하) 시작할 때 다시 읽는다. 화이트리스트 필드만 쓴다. 질문 원문(`question`, 200자 이하)은 쓴다(사용자 결정: 데이터는 이 PC 로컬에만 저장하고, 게임 데이터의 LLM 질의는 동의한 것으로 간주한다). 맥락 문장(좌표 포함), 게임 호출 결과, 근거 문장, 사실 본문, 보고서 본문은 쓰지 않는다. `--no-query-records`로 끈다. 스레드 삭제·`--forget`·`nomem` 은 이 파일을 지우지 않는다(2.2).
 - **리포트 모양**: `{id, restored, status, intent, conf, cached, err, t_recv_utc, t_done_utc, ms, question:{has_text, chars, text(레코드에 있을 때, 없으면 null), turn, history_turns}, context:{race, faction, class, level, zone}, plan, marks, timing, stages, tier_runs, ttfa_ms, ttff_ms, tools, calls, progress_log, lines, headline, answers, grounding(수치 요약), cost:{usd, rows(costs.jsonl)}, cache:{hit, key_hash, stale_rejected_service_total}, problems:{err, failed_calls, unfinished_calls, failed_tier_runs, stall_events, rpc_denied, contradicted, demoted, salvaged, link_conflict}, rpc_calls, log, repro}`. 좌표, 하위 지역, 캐릭터 이름, sid 8자 원문은 넣지 않는다. 질의 ID의 스레드 코드는 대화마다 만드는 무작위 값이고 계정·sid 와 무관하다. `costs.jsonl` 에도 sid 는 없다(docs/11 7절). `stale_rejected`는 서비스 전체 누계다(질의별 값 없음).
-- CLI: `python -X utf8 tools/wowf_ask/report.py <ID> [--full] [--json] [--offline]`. 서비스(`--port`, 기본 8777)에 먼저 묻고, 응답이 없으면 `data/ask/queries.jsonl`과 `costs.jsonl`을 읽는다.
+- CLI: `python -X utf8 -m wask.report <ID> [--full] [--json] [--offline]`. 서비스(`--port`, 기본 8777)에 먼저 묻고, 응답이 없으면 `data/ask/queries.jsonl`과 `costs.jsonl`을 읽는다.

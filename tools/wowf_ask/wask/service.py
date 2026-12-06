@@ -1,7 +1,8 @@
 """WowfAsk 백엔드 서비스 (docs/11 7절). 표준 라이브러리만.
 
-    python -X utf8 tools/wowf_ask/service.py --game-root "C:\\World of Warcraft\\_forever_"
-    python -X utf8 tools/wowf_ask/service.py --no-claude --fake-delay 3   # 가짜 runner
+    wask serve --game-root "C:\\World of Warcraft\\_forever_"                 # 설치 환경
+    python -X utf8 -m wask serve --game-root "C:\\World of Warcraft\\_forever_"  # 개발 체크아웃(tools/wowf_ask 폴더에서)
+    python -X utf8 -m wask serve --no-claude --fake-delay 3                   # 가짜 runner
 
 General.log tail → WFA 프레임 → HELLO(슬롯 리셋) / Q(검증→캐시→claude_runner.ask, 작업 스레드 1개) / GIVEUP.
 응답은 슬롯 윈도우 12개(`start..min(start+11, 256)`)에 원자적으로 쓴다.
@@ -343,7 +344,6 @@ EPOCH_SERVICE_NAMES = (
 
 # 재료가 아닌 모듈과 이유. 답 저장본을 바꾸지 않거나, 캐시하지 않는 경로에만 쓰이거나, 꺼낼 때 다시 적용된다.
 EPOCH_EXCLUDED = {
-    "service.py": "서비스 시작 파일(wask.service 의 main 을 부르는 한 줄 진입). 답과 무관하다",
     "wask/service.py": "파일 전체는 넣지 않는다(접수·큐·슬롯·대시보드처럼 답과 무관한 변경이 잦다). 저장 전 후처리 함수 본문은 "
                   "EPOCH_SERVICE_NAMES 로 해시되고, 호출 순서·조립이 바뀌면 CACHE_SCHEMA 를 올린다",
     "wask/executors/__init__.py": "빈 패키지 표시",
@@ -358,19 +358,16 @@ EPOCH_EXCLUDED = {
     "wask/circuit.py": "wowdb 차단 상태 판정(시간·실패 수)",
     "wask/__init__.py": "패키지 표시와 버전 문자열(다른 우리 모듈을 import 하지 않는다)",
     "wask/__main__.py": "`python -m wask` 진입점(답 경로가 import 하지 않는다)",
-    "wask/cli.py": "`wask` 명령 진입점(지금은 --version 만. 답 경로가 import 하지 않는다)",
+    "wask/cli.py": "`wask` 명령 진입점(doctor, install, serve). 답 경로가 import 하지 않는다",
+    "wask/datapack.py": "데이터 팩 해제와 스키마 검사. 풀린 DB 의 바이트는 DB 재료(크기·수정 시각)로 따로 들어간다",
     "wask/wask_paths.py": "경로 계산(Paths). 어느 파일을 읽고 쓰는지만 정하고 답의 내용을 만들지 않는다",
-    "slots.py": "슬롯 파일 쓰기의 시작 파일(한 줄 진입). 답과 무관하다",
     "wask/slots.py": "슬롯 파일 쓰기",
     "wask/qhistory.py": "질의 기록",
     "wask/retention.py": "보관 기간 정리",
     "wask/collect.py": "퀘스트 제목 수집",
-    "npc_names.py": "NPC 이름 수집(개발 전용)의 시작 파일(한 줄 진입). 답과 무관하다",
     "wask/npc_names.py": "NPC 이름 수집(개발 전용)",
-    "report.py": "디버깅 리포트의 시작 파일(한 줄 진입). 답과 무관하다",
     "wask/report.py": "디버깅 리포트",
     "wask/dashboard_server.py": "대시보드",
-    "iconstore.py": "아이콘 저장소(대시보드)의 시작 파일(한 줄 진입). 답과 무관하다",
     "wask/iconstore.py": "아이콘 저장소(대시보드)",
     "wask/iconstore_blp.py": "아이콘 변환(대시보드)",
     "persona_cases.py": "시험 자료",
@@ -3525,8 +3522,9 @@ def main(argv=None) -> int:
         wask_paths.activate(None)       # 이 프로세스의 현재 배치는 main 이 도는 동안만 정한다(시험에서 main 을 여러 번 불러도 새지 않는다)
 
 
-def _main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="WowfAsk 백엔드 서비스")
+def build_parser() -> argparse.ArgumentParser:
+    """서비스 옵션 파서. `wask serve`(wask.cli)가 데이터를 풀기 전에 같은 파서로 인자를 먼저 검사한다."""
+    ap = argparse.ArgumentParser(description="WowfAsk 백엔드 서비스", allow_abbrev=False)   # 약어 옵션 금지: wask serve 가 옵션 이름 그대로 읽는다
     ap.add_argument("--game-root", default=None,
                     help="읽기 전용: Logs\\General.log 위치. 기본은 환경 변수 WOWF_GAME_ROOT, 없으면 " + DEFAULT_GAME_ROOT)
     ap.add_argument("--repo", default=str(REPO), help="개발 체크아웃의 저장소 루트(위치 규칙은 wask_paths.Paths.dev)")
@@ -3579,13 +3577,18 @@ def _main(argv=None) -> int:
                          "깊은 답에서 웹 검색, 웹 문서 읽기, wowdb 도구를 빼서 느린 원격 호출을 만들지 않는다. 기본은 꺼짐")
     ap.add_argument("--fake-wowdb", action="store_true", help="--fake 에서도 실제 wowdb 이름 해석 사용")
     ap.add_argument("--max-seconds", type=float, default=None)
-    ap.add_argument("--dashboard-port", type=int, default=8777)
+    ap.add_argument("--dashboard-port", type=int, default=wask_paths.DEFAULT_DASHBOARD_PORT)
     ap.add_argument("--no-dashboard", action="store_true")
     ap.add_argument("--no-icon-fetch", action="store_true", help="대시보드 아이콘(?f=)을 받지 않고 디스크 캐시만 사용")
     ap.add_argument("--no-query-records", action="store_true",
                     help="data/ask/queries.jsonl(끝난 질의 최근 200건, 질문 원문 포함, 이 PC 로컬) 기록 끔")
     ap.add_argument("--keep-history", action="store_true",
                     help="data/ask/history.jsonl에 질문·컨텍스트·report 보관 (기본 꺼짐)")
+    return ap
+
+
+def _main(argv=None) -> int:
+    ap = build_parser()
     a = ap.parse_args(argv)
     if a.timeout is None:
         a.timeout = a.hard_cap   # 계약 25: 깊은 답은 하드 상한만(단계별 멈춤은 러너 watchdog)
@@ -3598,7 +3601,7 @@ def _main(argv=None) -> int:
     game_root = wask_paths.resolve_game_root(a.game_root)
     store = SlotStore(paths.resolve(a.slots_root, paths.slots_root))
     if not store.root.is_dir():
-        print(f"[ask] 경고: 슬롯 폴더 없음 {store.root} — `python tools/wowf_ask/slots.py init` 필요")
+        print(f"[ask] 경고: 슬롯 폴더 없음 {store.root} — 설치 환경은 `wask install`, 개발 체크아웃은 `python -X utf8 -m wask.slots init`(tools/wowf_ask 폴더에서) 필요")
     if a.fake:
         ask_fn = make_fake_ask(a.fake_delay, a.fake_conf, a.fake_fail, mix=a.fake_mix, long=not a.fake_short,
                                fast_delay=a.fake_fast_delay)

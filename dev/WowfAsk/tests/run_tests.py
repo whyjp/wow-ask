@@ -2881,7 +2881,7 @@ def sc_window():
 
 # ---------------------------------------------------------------------------- 로컬 DB 값 표시 (계약 19.4)
 # 애드온은 데이터 패키지를 읽지 않는다. 로컬 DB 값(이름 lk, 좌표, 시작 NPC st, 택일 alt, 출처 ds/dx)은 서비스가 refs 에 채운다
-# (tools/wowf_ask/service.py AskService._addon_fields, 서비스 쪽 시험은 tools/wowf_ask/test_addon_fields.py).
+# (tools/wowf_ask/wask/service.py AskService._addon_fields, 서비스 쪽 시험은 tools/wowf_ask/test_addon_fields.py).
 # 아래 MOCK_LOCAL 은 write_local_db 의 모의 WowfAskData 표와 같은 내용이고, backend_fill 은 그 표로 백엔드 보강을 흉내 낸다.
 LOCAL_SHA = "08d2eaa0123456789abcdef0123456789abcdef0"
 MOCK_LOCAL = {
