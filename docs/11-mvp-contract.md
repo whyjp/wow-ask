@@ -580,7 +580,7 @@ claude -p ──stdio MCP "wowgame"──▶ 파일 IPC ──▶ 서비스 ─�
 - 생성기 `tools/wowf_db/build.py`(표준 라이브러리만, `gh`/urllib 사용, **Lua 데이터는 실행하지 않고 자체 파서**, 18.6의 `api_catalog.py` 파서 방식 재사용 가능): 고정 sha에서 받은 원본을 `data/db/raw/`(gitignore)에 캐시하고 아래 둘을 만든다.
   1. 백엔드용 SQLite `data/db/local.sqlite`(gitignore): 테이블 `quests, npcs, items, objects, names_ko, locations, sources`, 색인 이름(LIKE, 접두), `meta(build, source_sha, generated_at)`.
   2. 데이터 고지 `licenses/`(저장소 루트): GPL-3.0 전문, QuestieDB LICENSE.md 사본, PROVENANCE 요약, 변경 고지(`CHANGES.txt`), 출처 고지(`THIRD_PARTY.txt`)와 다른 원천의 라이선스 사본.
-- **생성 데이터(`local.sqlite`)는 커밋하지 않는다**(재생성 가능, 용량). 생성기, 고정 sha 파일(`tools/wowf_db/SOURCES.lock.json`), 데이터 고지 `licenses/*`는 커밋 대상. 사용자가 배포를 원할 때는 같은 생성기로 소스를 함께 제공한다.
+- **원본 `local.sqlite` 와 생성기 출력(`data/`)은 커밋하지 않는다**(용량). `local.sqlite` 를 xz 로 압축한 데이터 팩 `datapack/local.sqlite.xz` 와 `datapack/manifest.json` 은 커밋·배포한다(사용자 결정 2026-12-06, 생성 `tools/wowf_db/build.py pack`, 규칙은 `docs/14-local-db.md` "데이터 팩" 절). 생성기, 고정 sha 파일(`tools/wowf_db/SOURCES.lock.json`), 데이터 고지 `licenses/*` 도 커밋 대상이다. 배포할 때는 같은 생성기 소스를 함께 제공한다.
 - `README.md` 에 `제3자 데이터와 라이선스` 절 추가: 출처, sha, 라이선스, 변경 고지, 단서 문구.
 ### 19.3 백엔드 MCP `wowlocal` (`tools/wowf_ask/local_mcp.py`, stdio, 네트워크 없음)
 - 도구: `local_search(query, kind?)`(한국어, 영어 이름 접두/부분 일치), `local_get(kind, id)`, `local_quest(id|name)`(시작/종료 NPC, 좌표, 보상, 선행), `local_npc(id|name)`(위치, 퀘스트), `local_item(id|name)`(드롭 출처가 있으면). 결과에 `source: "QuestieDB@<sha7>"` 필드.
@@ -656,9 +656,9 @@ claude -p ──stdio MCP "wowgame"──▶ 파일 IPC ──▶ 서비스 ─�
 
 ### 19.6 예외: wago.tools DB2 (결정 2026-12-03)
 19.1 의 "라이선스를 확인하지 못하면 쓰지 않는다"에 대한 **명시적 예외**. 사용자 결정: 갓존슨이 하는 방식(출처와 권리 고지 명시)으로 wago.tools DB2 공개 내보내기를 포에버 빌드 기준으로 쓴다. 근거 문서 `docs/results/data-source-matrix.md`(wago `robots.txt`/`llms.txt`: CSV 내보내기는 허용된 예외, 같은 테이블을 반복 요청하지 말고 재사용). 조건:
-1. **CSV 경로만**(`/db2/<Table>/csv?...`), HTML 페이지(`/db2`) 요청 금지. 테이블·로케일당 1회, 순차, 요청 간격 ≥ 1.2초, 식별 가능한 사용자 에이전트(`wowf-db/1.0 (personal use)`), 받은 파일은 캐시를 재사용.
+1. **CSV 경로만**(`/db2/<Table>/csv?...`), HTML 페이지(`/db2`) 요청 금지. 테이블·로케일당 1회, 순차, 요청 간격 ≥ 1.2초, 식별 가능한 사용자 에이전트(`wowf-db/1.0 (open-source data build)`; 잠금의 `user_agent` 는 그 파일을 받을 때 실제로 보낸 값), 받은 파일은 캐시를 재사용.
 2. 빌드 `1.60.1.71139`(제품 `wowf`) 고정, 파일별 SHA-256 잠금(`SOURCES.lock.json`), 열 이름 검증(기대 열이 없으면 실패하고 값을 추측하지 않는다).
-3. 생성 데이터는 커밋·배포하지 않는다(`data/db/` 는 gitignore). `licenses/`에 `Blizzard-WagoDB2.txt`: `Blizzard Entertainment 게임 데이터. wago.tools DB2 공개 내보내기(빌드, 취득일). 오픈소스 라이선스를 주장하지 않으며 권리는 각 권리자에게 있다. 개인 사용 목적.`
+3. 원본 `local.sqlite` 와 생성기 출력(`data/db/`)은 gitignore 이고, 압축 데이터 팩 `datapack/local.sqlite.xz` 는 커밋·배포한다(19.2). `licenses/`에 `Blizzard-WagoDB2.txt`: `Blizzard Entertainment 게임 데이터. wago.tools DB2 공개 내보내기(빌드, 취득일). 오픈소스 라이선스를 주장하지 않으며 권리는 각 권리자에게 있다. 이 데이터는 wago.tools 의 공개 DB2 CSV 내보내기에서 받아 가공해 데이터 팩에 포함해 배포한다. wago.tools 나 Blizzard Entertainment 가 재배포를 허락했는지는 확인하지 못했다. 권리자가 요청하면 해당 내용을 뺀 새 버전을 낸다.` 재배포 허락 확인은 열린 항목이다(`docs/release-audit.md` 15항).
 4. 값이 없으면 NULL 로 두고 추측하지 않는다(`ItemSparse` 누락이 많음). OLD/TEST 행과 클래식 잔존 행을 걸러내는 규칙을 문서화하고 `[미검증]` 표시.
 5. wowdb 는 대량 수집 금지(이용 약관 §4, `docs/results/data-source-wowdb.md`): 가져오지 않는다. guide, camp/legacy 종류는 원천이 없어 wowdb 질의 유지.
 
@@ -1564,7 +1564,7 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 
 - 항목은 `NOTICE.md` 의 `##` 절마다 하나씩 12개다: 와스크(GPL-3.0), Wanted Sans(SIL OFL 1.1), QuestieDB·Questie, wago.tools DB2, OpenMap, wowsims/forever, What's Training, forever-db, Leatrix Maps, Blizzard UI 문서·API, azeroth.wiki, wowf.io. 각 항목은 이름, 쓰는 곳, 라이선스, 조건 한 줄, 출처(이름 또는 URL), 자세한 설명(툴팁), 전문 파일 위치를 가진다.
 - 사실은 `NOTICE.md` 와 `licenses/` 파일에서만 가져온다. 확인하지 못한 것은 조건 줄에 `확인 필요` 로 쓰고 경고색으로 칠한다(Leatrix Maps 의 All Rights Reserved, QuestieDB 와 OpenMap, forever-db 의 라이선스 확인 대기, wago.tools 의 재배포 허락).
-- wago.tools(Blizzard 게임 데이터): 저장소에는 생성 데이터가 없고 이 데이터로 사용자 PC 에서 로컬 DB 를 만들며, 고지 전문에 `개인 사용 목적`이 적혀 있으며, 와스크를 GPL-3.0으로 공개 배포할 때 Blizzard 데이터 재배포 허락은 확인하지 못했다(`NOTICE.md` 의 `[미검증]`).
+- wago.tools(Blizzard 게임 데이터): 이 데이터를 가공한 값이 압축 데이터 팩에 들어가 배포되며, 고지 전문은 오픈소스 라이선스를 주장하지 않고 권리자가 요청하면 해당 내용을 뺀 새 버전을 낸다고 적는다. wago.tools 나 Blizzard 의 재배포 허락은 확인하지 못했다(`NOTICE.md` 의 `[미검증]`, 조건 줄 `확인 필요`).
 - 와스크 항목은 GPL-3.0 배포만 말하고 단정하지 않는다: Leatrix Maps 같은 일부 원천은 허락이나 조건이 달라 아래 항목을 보게 한다. NOTICE.md 는 Leatrix 추출 값(`tools/wowf_db/vendor/leatrix/`, 저작자 허락 미확인)이 저장소에 있다고 적고 코드도 그렇다(`git ls-files`, 빌드의 Leatrix 단계). `docs/27` 의 서술은 이에 맞춰 고쳤다.
 - wowf.io(NOTICE.md 의 자체 절)는 별도 항목이다: 질문에 필요할 때만 소량 조회(`wowf_io_lookup`), 사실만 출처와 함께 쓰고, 통째 복제와 대량 수집은 하지 않는다. 문구는 NOTICE 절과 같은 `terms` 로 묶는다.
 - 사용자 문구에는 문서용 표기(`[미검증]`, `[추정]`, `[관찰]`)를 쓰지 않는다.
@@ -1924,4 +1924,5 @@ NPC 한국어 이름 수집은 로컬 개발자 전용 디버그 모드이며 �
   - 재료가 아닌 모듈은 `service.EPOCH_EXCLUDED` 에 이유와 함께 둔다. 캐시하지 않는 경로에만 쓰이는 모듈(스레드, 게임 호출, 멈춤 판정), 기록·대시보드·평가 도구가 여기 있다.
 - 시험 `test_cache_route`: 경로·모델별 서명, 빈 모델, 서비스의 조회·저장 경로(가짜 runner)에서 다른 경로·모델의 답을 쓰지 않음, 경로·모델이 없는 이전 서명 형식의 항목이 적중하지 않음, 패키지의 모든 모듈(하위 폴더 포함)이 두 목록 중 한 곳에만 있음, 재료 모듈과 `service.py` 가 import 하는 모듈이 분류돼 있음, 목록의 파일마다 지문이 바뀜, 목록의 `service.py` 함수 본문을 바꾸면 지문이 바뀌고 목록 밖 함수만 바꾸면 그대로임, 목록 함수가 참조하는 `service.py` 상수·함수·메서드가 목록에 있거나 이유를 단 예외이고 그 함수가 쓰는 모듈이 재료 목록에 있음, `CACHE_SCHEMA` 가 지문을 바꿈.
 - **릴리스 메모**: 이 개정이 든 서비스를 처음 실행하면 기존 답 캐시가 한 번 비워진다(서명 형식과 `CACHE_SCHEMA` 가 달라 이전 서명 형식의 항목이 모두 적중하지 않는다). 따로 옮기는 작업은 없다. 이전 서명 형식의 항목은 같은 키로 새 답이 저장될 때 덮이고, 나머지는 TTL(최대 7일)이 지나 보관 정리에서 지워진다. 비워진 직후에는 캐시 적중이 없어 응답이 느리다.
+- **릴리스 메모(위키·DB 재료)**: 위키 frontmatter 에서 작성자 닉네임(`author`)을 지우면 위키 `.md` 파일의 수정 시각이 바뀌고, 데이터 팩의 DB 를 다시 만들면 DB 파일의 크기·수정 시각이 바뀐다. 둘 다 지문 재료(`compute_cache_epoch` 의 DB 파일과 위키 최신 수정 시각)라서 이 변경을 처음 실행하면 답 캐시 지문이 한 번 바뀌어 이전 항목이 적중하지 않는다. 지문 재료의 목록·후처리 로직은 바뀌지 않으므로 `CACHE_SCHEMA` 는 올리지 않는다.
 - 프롬프트 접두 캐시(시스템 프롬프트, 도구 정의, 스키마)는 이 개정과 별개이고 바이트가 같다(`test_prompt_hashes`, 인자 골든).

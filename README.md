@@ -325,7 +325,7 @@ Copyright (C) 2026 whyjp.
 
 **제3자 고지.**  
 제3자 데이터와 참고 프로젝트(QuestieDB, wago.tools DB2, Blizzard UI 문서 등)는 [`NOTICE.md`](NOTICE.md)에 정리했습니다.  
-생성 데이터(로컬 DB)는 저장소에 넣지 않습니다.  
+원본 로컬 DB(`local.sqlite`)와 생성기 출력(`data/`)은 저장소에 넣지 않고, 압축한 데이터 팩(`datapack/local.sqlite.xz`)만 커밋합니다.  
 QuestieDB 데이터의 라이선스 단서와 Blizzard 게임 데이터 고지는 [`docs/14-local-db.md`](docs/14-local-db.md)와 [`licenses/`](licenses/)에 있습니다.  
 LLM 위키(`wiki/`)는 공략 글의 사실만 자기 표현으로 요약하고 페이지마다 출처를 적습니다([`wiki/README.md`](wiki/README.md)).
 

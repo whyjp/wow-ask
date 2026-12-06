@@ -58,3 +58,8 @@ desktop.ini
 
 # PyPI 배포 토큰 (절대 커밋 금지)
 .pypi/
+
+# 압축 데이터 팩(local.sqlite.xz + manifest.json)은 커밋한다(docs/14 44절). 위의 data/ 와 *.sqlite 규칙에 걸리지 않지만 의도를 적어 둔다
+!datapack/
+!datapack/local.sqlite.xz
+!datapack/manifest.json

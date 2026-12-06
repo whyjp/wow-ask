@@ -1,7 +1,8 @@
 """계약 19.6: wago.tools DB2 공개 CSV 내보내기(포에버 빌드 고정) 받기와 잠금.
 
 - CSV 경로만(`/db2/<Table>/csv?build=...&locale=...`). HTML(`/db2`) 은 요청하지 않는다.
-- 테이블·로케일당 1회, 순차, 요청 간격 >= 1.2초, UA `wowf-db/1.0 (personal use)`. 받은 파일은 캐시를 재사용한다.
+- 테이블·로케일당 1회, 순차, 요청 간격 >= 1.2초, UA `wowf-db/1.0 (open-source data build)`. 받은 파일은 캐시를 재사용한다.
+  잠금의 `user_agent` 는 그 파일들을 실제로 받을 때 보낸 값이다(이미 받은 파일을 캐시로만 읽을 때는 바꾸지 않는다).
 - 파일별 SHA-256 을 SOURCES.lock.json 의 `wago.files` 에 고정한다. 잠금과 다르면 실패한다.
 - 표준 라이브러리만 쓴다. 변환은 wago_transform.py.
 """
@@ -18,7 +19,8 @@ from pathlib import Path
 WAGO_BUILD = "1.60.1.71139"
 WAGO_PRODUCT = "wowf"
 WAGO_BASE = "https://wago.tools/db2/{table}/csv"
-USER_AGENT = "wowf-db/1.0 (personal use)"
+# 데이터 팩을 만들 때 보내는 요청의 식별 문자열(사실 기반). 사용자 PC 의 아이콘 캐시(iconstore.py)는 따로 쓴다.
+USER_AGENT = "wowf-db/1.0 (open-source data build)"
 MIN_INTERVAL = 1.25
 WAGO_LICENSE = "Blizzard Entertainment game data via wago.tools DB2 export; no open-source license claimed"
 
@@ -135,6 +137,18 @@ class Fetcher:
         return data
 
 
+def recorded_user_agent(prev: str | None, requested: int, update: bool) -> str:
+    """잠금에 적을 UA. 요청을 보내지 않았으면 기록된 값을 그대로 둔다(이미 보낸 요청의 기록을 바꾸지 않는다).
+    새로 받았으면 지금 값. 이전 값과 지금 값으로 받은 파일이 섞이면 둘 다 적는다(update 는 전부 다시 받으므로 지금 값만)."""
+    if not requested and prev:
+        return prev
+    if update or not prev:
+        return USER_AGENT
+    if USER_AGENT in prev.split("; "):            # 이미 둘 다 적힌 기록에 같은 값을 또 붙이지 않는다
+        return prev
+    return f"{prev}; {USER_AGENT}"
+
+
 def fetch_tables(lock_wago: dict, raw_dir: Path, update: bool = False, fetch=None, log=print,
                  tables=WAGO_TABLES) -> dict:
     """잠금(`lock_wago['files']`)에 맞춰 캐시를 채운다. 반환: 갱신된 lock_wago 와 통계.
@@ -177,7 +191,8 @@ def fetch_tables(lock_wago: dict, raw_dir: Path, update: bool = False, fetch=Non
                         "size": len(data), "lines": rows})
     new = dict(lock_wago)
     new.update({"product": WAGO_PRODUCT, "build": build, "used": True, "files": out,
-                "user_agent": USER_AGENT, "min_interval_s": MIN_INTERVAL})
+                "user_agent": recorded_user_agent(lock_wago.get("user_agent"), stats["requested"], update),
+                "min_interval_s": MIN_INTERVAL})
     if update or "acquired" not in new:
         new["acquired"] = time.strftime("%Y-%m-%d")
     for k in ("reason", "build_listed", "csv_endpoint", "client_build"):
