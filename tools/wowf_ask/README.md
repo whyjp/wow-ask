@@ -30,7 +30,7 @@ service 옵션:
 - **Q 처리 순서**:
   1. `query_input`으로 payload를 `validate_query` 입력 형태로 바꾼다. 메타 필드를 읽고, `profs`는 `이름:숙련도` 쉼표 분리, `quests`는 `~` 분리다.
   2. `claude_runner.validate_query`로 검증한다. 실패하면 `err="bad_query"` 응답을 쓴다.
-  3. `cache_key`로 캐시를 조회한다. TTL은 프리셋 7일, ask 1일, `conf=low` 1시간이다.
+  3. `cache_key`로 캐시를 조회한다. 항목의 서명(`경로|모델|cache_sig`, `service.answer_sig`)과 지문(`compute_cache_epoch`, 재료는 `service.EPOCH_FILES`)이 지금 값과 같을 때만 적중한다(docs/11 45절). TTL은 프리셋 7일, ask 1일, `conf=low` 1시간이다.
   4. 일일 상한을 확인한다. 넘었으면 `err="daily_budget"`.
   5. 큐에 넣으면 작업 스레드 1개가 `claude_runner.ask`를 실행한다.
   6. 결과를 슬롯 `slot..min(slot+11, 64)`에 쓴다. 임시 파일 → `os.replace`로 쓰고, PermissionError면 약 0.5초 재시도한다.

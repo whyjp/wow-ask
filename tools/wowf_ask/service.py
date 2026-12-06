@@ -41,6 +41,7 @@ import collect as collect_mod  # noqa: E402  (계약 27 퀘스트 제목 수집)
 import npc_names as npcn_mod  # noqa: E402  (계약 43 NPC 한국어 이름 수집, 로컬 개발 스위치일 때만)
 import qhistory  # noqa: E402  (질의 ID: 영구 기록, 로그 링, ID 해석)
 import persona as persona_mod  # noqa: E402  (페르소나 검수·저장, docs/11 38절)
+from executors.claude_cli import ClaudeCliExecutor  # noqa: E402  (답 캐시 서명의 경로 id)
 
 try:  # 진행 단계·확인된 사실 (계약 22, Q 소유 progress.py). 없으면 같은 시그니처의 최소 스텁
     from progress import StageTracker, facts_from_tool_result  # noqa: E402
@@ -288,19 +289,86 @@ def _atomic_json(path: Path, obj) -> None:
     os.replace(tmp, path)
 
 
-CACHE_SCHEMA = 1
+# 답 캐시 형식 번호. 조회·저장 서명의 모양이나 저장 전 답 조립 순서(service._finalize)가 바뀌면 올린다.
+# 2: 서명 앞에 `경로|모델|` 을 붙이고 epoch 재료를 EPOCH_FILES 로 명시(docs/36a 8절, P1b).
+CACHE_SCHEMA = 2
+
+# 답 재료 목록(epoch 재료, docs/36a 8절, HN 6.5). 기준: 같은 캐시 키에서 새로 만든 답이 **저장되는 모양**을 바꿀 수 있는 파일.
+# 이 파일들의 이름과 바이트가 epoch 에 들어가므로 하나라도 바뀌면 옛 답 캐시를 쓰지 않는다.
+# 새 모듈을 만들면 이 목록이나 EPOCH_EXCLUDED 중 한 곳에 넣어야 한다(test_cache_route.EpochMaterialTest 가 검사).
+EPOCH_FILES = (
+    # 프롬프트와 질의 해석
+    "claude_runner.py",         # 사용자 프롬프트 조립, 질의 검증, 참조 확정(finalize_refs), 파사드
+    "prompts.py",               # 시스템 프롬프트·스키마 상수
+    "categories.py",            # 범주 하네스 문구와 범주 판정
+    "persona.py",               # 페르소나 블록 문구와 검수(통과한 값만 프롬프트에 들어간다)
+    "prefetch.py",              # 사전 조회: 결과가 프롬프트에 들어간다
+    "grounding.py",             # 사전 조회 계획(prefetch.plan)이 쓰는 이름 사전·일치 규칙
+    # 실행기와 결과 조립
+    "executors/claude_cli.py",  # 인자 조립(모델·시스템 프롬프트·스키마·허용 도구)과 최종 결과 해석
+    "harness_run.py",           # 결과 조립(줄 자르기, 거부된 답 채택)
+    "harness_events.py",        # 도구 결과 이벤트의 이름 변환: 출처 표시와 참조 수집이 읽는다
+    "answer_clean.py",          # 답 정리
+    "entities.py",              # 참조 수집과 확정
+    "lines_clean.py",           # 줄 정리, 참조 중복 제거
+    # 도구(MCP 서버와 그 계산 모듈): 도구 정의와 결과 문장이 답을 바꾼다
+    "local_mcp.py", "rep_standing.py", "stat_effects.py", "xp_estimate.py", "zone_xp.py", "routing_geo.py",
+    "leveling_route.py", "wowf_io.py", "profiles.py",
+    "wiki_mcp.py", "wiki.py",
+    "state_mcp.py",
+    "game_mcp.py",              # 도구 정의가 요청에 붙는다(게임 값을 실제로 쓴 답은 캐시하지 않는다)
+    "wowdb_proxy_mcp.py", "wowdb_tools.json",
+    # 저장 전 결정적 후처리(service._finalize, _attribute 가 부른다. 저장본에 그대로 남는다)
+    "wowdb.py",                 # 이름 토큰 해석
+    "localdb.py",               # 빈 값 채우기(_apply_local)
+    "autolink.py",              # 자동 링크(저장 때는 도구 결과에서 모은 이름을 쓴다. 꺼낼 때 다시 돌리는 것과 입력이 다르다)
+    "term_yeonque.py",          # 용어 '연퀘' 후처리
+    "attribution.py",           # 출처 표시
+)
+
+# 재료가 아닌 모듈과 이유. 답 저장본을 바꾸지 않거나, 캐시하지 않는 경로에만 쓰이거나, 꺼낼 때 다시 적용된다.
+EPOCH_EXCLUDED = {
+    "service.py": "접수·큐·슬롯·대시보드처럼 답과 무관한 변경이 잦다. 저장 전 후처리는 재료 모듈에 있고, "
+                  "조립 순서를 바꾸면 CACHE_SCHEMA 를 올린다",
+    "executors/__init__.py": "빈 패키지 표시",
+    "executors/base.py": "요청·결과 형식 정의. 값은 claude_runner 가 채운다",
+    "watchdog.py": "멈춤 판정. 멈춘 답은 salvage 로 가고 캐시하지 않는다",
+    "thread_policy.py": "스레드 맥락 정책. 스레드·이력이 있는 질의는 캐시하지 않는다",
+    "memory.py": "스레드 메모리 저장소. 맥락 의존 질의는 캐시하지 않는다",
+    "api_catalog.py": "게임 API 목록. 게임 호출을 쓴 답은 캐시하지 않는다",
+    "rpc_bridge.py": "게임 호출 통로. 게임 호출을 쓴 답은 캐시하지 않는다",
+    "gen_rpc_deny.py": "게임 API 거부 목록 생성 도구(개발용)",
+    "circuit.py": "wowdb 차단 상태 판정(시간·실패 수)",
+    "slots.py": "슬롯 파일 쓰기",
+    "progress.py": "진행 표시",
+    "qhistory.py": "질의 기록",
+    "retention.py": "보관 기간 정리",
+    "collect.py": "퀘스트 제목 수집",
+    "npc_names.py": "NPC 이름 수집(개발 전용)",
+    "report.py": "디버깅 리포트",
+    "dashboard_server.py": "대시보드",
+    "iconstore.py": "아이콘 저장소(대시보드)",
+    "iconstore_blp.py": "아이콘 변환(대시보드)",
+    "persona_cases.py": "시험 자료",
+    "eval_grounding.py": "평가 도구",
+    "eval_place_knowledge.py": "평가 도구",
+    "eval_quest_location.py": "평가 도구",
+}
 
 
-def compute_cache_epoch(repo: Path, db_path: Path | None = None) -> str:
-    """캐시 지문. 답을 만드는 재료(프롬프트와 도구 코드, 로컬 DB, 위키)가 바뀌면 달라져서 옛 캐시가 자동으로 무효가 된다.
-    claude_runner.py(프롬프트), local_mcp.py(도구), autolink.py 의 내용, DB 파일 크기와 수정 시각, 위키 페이지 최신 수정 시각."""
+def compute_cache_epoch(repo: Path, db_path: Path | None = None, src_dir: Path | None = None) -> str:
+    """캐시 지문. 답을 만드는 재료가 바뀌면 달라져서 옛 캐시가 자동으로 무효가 된다.
+    재료: CACHE_SCHEMA, EPOCH_FILES 의 이름과 바이트(src_dir 기준, 기본은 이 폴더), DB 파일 크기와 수정 시각, 위키 페이지 최신 수정 시각."""
     import hashlib
+    src = Path(src_dir) if src_dir is not None else HERE
     h = hashlib.sha1(f"schema{CACHE_SCHEMA}".encode())
-    for name in ("claude_runner.py", "local_mcp.py", "wiki_mcp.py"):
+    for name in sorted(EPOCH_FILES):     # 목록 순서를 바꿔도 지문은 같다
+        h.update(name.encode("utf-8") + b"\0")
         try:
-            h.update((HERE / name).read_bytes())
+            h.update((src / name).read_bytes())
         except OSError:
             h.update(b"-")
+        h.update(b"\0")
     try:
         st = Path(db_path).stat() if db_path else None
         h.update(f"db{st.st_size}:{st.st_mtime_ns}".encode() if st else b"db-")
@@ -312,6 +380,28 @@ def compute_cache_epoch(repo: Path, db_path: Path | None = None) -> str:
         wiki = 0
     h.update(f"wiki{wiki}".encode())
     return h.hexdigest()[:12]
+
+
+FAKE_ROUTE_ID = "fake"   # --fake 가짜 runner 의 경로 id(실제 경로와 캐시를 나눈다)
+ROUTE_UNSET = "-"      # 경로나 모델을 지정하지 않음(None, 빈 문자열, 공백)
+
+
+def cache_route(route_id: str | None, model: str | None) -> str:
+    """답 캐시 조회·저장 서명의 앞부분 `경로|모델`.
+    빈 모델(None, "", 공백)은 '-' 하나로 모은다. 실제 호출은 `--model ""` 처럼 이름 있는 모델과 다르게 나가므로 기본 모델 이름으로 바꾸지 않는다.
+    '|' 가 든 값은 서명 구분이 모호해지므로 받지 않는다."""
+    out = []
+    for what, v in (("route_id", route_id), ("model", model)):
+        s = str(v).strip() if v is not None else ""
+        if "|" in s:
+            raise ValueError(f"{what} 에 '|' 를 쓸 수 없다")
+        out.append(s or ROUTE_UNSET)
+    return "|".join(out)
+
+
+def answer_sig(route: str, q: dict) -> str:
+    """답 캐시 서명: `경로|모델|` + 개인 상태 서명(claude_runner.cache_sig). cache_key() 의 반환값은 그대로 두고 여기서 더한다."""
+    return f"{route}|{claude_runner.cache_sig(q)}"
 
 
 class Cache:
@@ -1402,11 +1492,14 @@ class AskService:
                  wiki_mcp: dict | None = None, lexicon=None, grounding_slot: bool = False,
                  threads: "memory.ThreadStore | None" = None, retention: "retention_mod.Retention | None" = None,
                  collect: "collect_mod.CollectManager | None" = None, cache_epoch: str | None = None,
-                 records: "qhistory.RecordFile | None" = None, persona: "persona_mod.PersonaStore | None" = None):
+                 records: "qhistory.RecordFile | None" = None, persona: "persona_mod.PersonaStore | None" = None,
+                 route_id: str | None = None, model: str | None = None):
         # 페르소나(docs/11 38절): 백엔드 저장소 하나가 유일한 원천이다. 대시보드 API 와 게임의 PERSONA 프레임이 같은 setter 를 쓴다
         self.persona = persona if persona is not None else persona_mod.PersonaStore(None)
         slots.decorate = self._decorate
         self.cache_epoch = cache_epoch      # None 이면 지문 검사를 하지 않는다(시험, 구버전 호환)
+        # 답 캐시 서명의 앞부분(경로|모델, docs/36a 8절). 다른 경로·모델이 만든 답을 돌려주지 않는다. 빈 값은 '-'
+        self.cache_route = cache_route(route_id, model)
         # 계약 27: 퀘스트 제목 수집(없으면 CP/QT/QS 프레임을 무시)
         self.collect = collect
         # 계약 43: NPC 한국어 이름 수집(없으면 CP 의 nn=1 을 무시하고, NAMES 의 g<id> 는 사이드카에 넣지 않는다)
@@ -2292,7 +2385,7 @@ class AskService:
             (q["intent"] == "ask" and bool(q.get("state_index")))
         if ctx_dep:
             self._nocache.add(qid)
-        hit = None if ctx_dep else self.cache.get(key, sig=claude_runner.cache_sig(q), epoch=self.cache_epoch)
+        hit = None if ctx_dep else self.cache.get(key, sig=answer_sig(self.cache_route, q), epoch=self.cache_epoch)
         if hit:
             self.stats["cache_hit"] += 1
             res = apply_locale({"ok": True, "lines": hit["lines"], "src": hit.get("src", ""),
@@ -2459,7 +2552,7 @@ class AskService:
                 if res.get("salvaged"):
                     self._nocache.add(job.qid)
                 if res.get("ok") and job.qid not in self._nocache:
-                    self.cache.put(job.key, res, ms, sig=claude_runner.cache_sig(job.q), epoch=self.cache_epoch)
+                    self.cache.put(job.key, res, ms, sig=answer_sig(self.cache_route, job.q), epoch=self.cache_epoch)
                 if res.get("salvaged"):  # 구조 답은 conf 최대 mid, 캐시하지 않음
                     if res.get("conf") == "high":
                         res["conf"] = "mid"
@@ -2695,7 +2788,7 @@ class AskService:
                     self._say(f"자세한 답 도착 ({sec}초)")
                     if job.qid not in self._nocache and not (self.rpc and (self.rpc.get(job.qid) or None)
                                                              and self.rpc.get(job.qid).n_calls):
-                        self.cache.put(job.key, res, ms, sig=claude_runner.cache_sig(job.q),
+                        self.cache.put(job.key, res, ms, sig=answer_sig(self.cache_route, job.q),
                                        epoch=self.cache_epoch)  # 응답 캐시에는 최종(deep) 답만
                     self._publish_part(job, rec, st, ms, cost=(res.get("meta") or {}).get("total_cost_usd"), final=True)
                     self._multi_final(job, st, res, None)
@@ -3515,7 +3608,9 @@ def main(argv=None) -> int:
                      grounding_slot=a.grounding_slot, threads=threads,
                      cache_epoch=compute_cache_epoch(repo, db_path if not a.no_local else None),
                      records=None if a.no_query_records else qhistory.RecordFile(repo / "data" / "ask" / "queries.jsonl"),
-                     persona=persona_mod.PersonaStore(_resolve(a.persona, repo)))
+                     persona=persona_mod.PersonaStore(_resolve(a.persona, repo)),
+                     # 답 캐시 서명의 경로와 모델: 실제 호출에 쓰는 값. 가짜 runner 의 답은 별도 경로라 실제 실행에서 재사용되지 않는다
+                     route_id=FAKE_ROUTE_ID if a.fake else ClaudeCliExecutor.route_id, model=a.model)
     svc.retention = retention_mod.Retention(
         threads=threads, cache=svc.cache, rpc_cache=svc.rpc.cache if svc.rpc is not None else None,
         profiles_dir=repo / "data" / "ask" / "profiles", history_path=repo / "data" / "ask" / "history.jsonl",
