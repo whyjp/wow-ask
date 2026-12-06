@@ -47,7 +47,7 @@
 3. 에이전트는 로컬 DB(`wowlocal`), LLM 위키(`wowwiki`), 내 캐릭터 상태(`wowfstate`), 게임 API 조회(`wowgame`), 웹 검색 도구를 씁니다.
 4. 서비스가 답의 참조를 검증하고 링크로 바꿔, 미리 만들어 둔 슬롯 애드온 256개의 `Data.lua`에 씁니다.
 5. 애드온이 `LoadAddOn`으로 읽어 말풍선과 링크로 보여 줍니다.
-6. 긴 정리와 근거, 이력, 통계는 로컬 대시보드(`http://127.0.0.1:8777`)에서 봅니다.
+6. 긴 정리와 근거, 이력, 통계는 로컬 대시보드에서 봅니다(체크아웃에서 시작한 서비스는 `http://127.0.0.1:8778`, 설치형 정식 서비스는 8777).
 
 통신 방식의 근거와 측정은 [`docs/08`](docs/08-beyond-wow-ai-architecture.md)과 [`docs/html/wow-ipc-research.html`](docs/html/wow-ipc-research.html)에 있습니다.
 
@@ -113,18 +113,18 @@ cd wow-ask
 **2. 준비 (게임을 끈 상태, 저장소 폴더의 PowerShell)**
 
 ```
-pushd tools\wowf_ask; python -X utf8 -m wask.slots init; popd
+pushd tools\wowf_ask; python -X utf8 -m wask.slots init --variant dev; popd
 python -X utf8 tools\wowf_db\build.py build
 python -X utf8 tools\wowf_db\build.py build --wago
 powershell -ExecutionPolicy Bypass -File tools\wowf_ask\install.ps1
 ```
 
-- `wask.slots init`은 응답 전달용 슬롯 256개를 만듭니다(`tools\wowf_ask` 폴더로 옮겨 실행하고 돌아옵니다).
+- `wask.slots init --variant dev`는 응답 전달용 슬롯 256개(`dev/WowAskDevSlots`)를 만듭니다(`tools\wowf_ask` 폴더로 옮겨 실행하고 돌아옵니다).
 - `build.py build`는 로컬 DB(약 85MB)를 만듭니다.  
   `gh` 로그인이 필요합니다.  
   데이터 팩 내려받기는 준비 중입니다.
 - `build.py build --wago`는 wago.tools DB2 표(주문, 특성, 업적 등)를 추가합니다([`docs/14`](docs/14-local-db.md) 11절).
-- `install.ps1`은 AddOns 폴더에 연결 257개(애드온 1, 슬롯 256)를 만듭니다.  
+- `install.ps1`은 AddOns 폴더에 개발용 애드온 `WowAsk-dev`와 슬롯 256개, 연결 257개를 만듭니다(서비스 `WowAskService-dev`의 짝).  
   파일을 복사하지 않고, 이미 다른 폴더가 있으면 덮어쓰지 않습니다.  
   게임 폴더가 기본 경로가 아니면 끝에 `-GameRoot <경로>`를 붙입니다.
 

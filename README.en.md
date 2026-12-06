@@ -47,7 +47,7 @@ Quests are yellow links, and the NPCs who give them are orange links.*
 3. The agent uses the local DB (`wowlocal`), the LLM wiki (`wowwiki`), your character state (`wowfstate`), game API lookups (`wowgame`) and web search tools.
 4. The service checks the references in the answer, turns them into links and writes them to `Data.lua` of 256 pre-made slot addons.
 5. The addon reads it with `LoadAddOn` and shows it as a bubble with links.
-6. Long summaries, evidence, history and statistics are in the local dashboard (`http://127.0.0.1:8777`).
+6. Long summaries, evidence, history and statistics are in the local dashboard (a service started from the checkout uses `http://127.0.0.1:8778`; the installed release service uses 8777).
 
 The basis and measurements of the channel are in [`docs/08`](docs/08-beyond-wow-ai-architecture.md) and [`docs/html/wow-ipc-research.html`](docs/html/wow-ipc-research.html) (Korean).
 
@@ -108,19 +108,19 @@ cd wow-ask
 **2. Prepare (game closed, PowerShell in the repository folder)**
 
 ```
-pushd tools\wowf_ask; python -X utf8 -m wask.slots init; popd
+pushd tools\wowf_ask; python -X utf8 -m wask.slots init --variant dev; popd
 python -X utf8 tools\wowf_db\build.py build
 python -X utf8 tools\wowf_db\build.py build --wago
 powershell -ExecutionPolicy Bypass -File tools\wowf_ask\install.ps1
 ```
 
-- `wask.slots init` creates the 256 slots used to deliver answers (it moves into `tools\wowf_ask`, runs, and comes back).
+- `wask.slots init --variant dev` creates the 256 slots used to deliver answers (`dev/WowAskDevSlots`; it moves into `tools\wowf_ask`, runs, and comes back).
 - `build.py build` builds the local DB (about 85MB).  
   It needs a `gh` login.  
   Downloading a prebuilt data pack is in preparation.
 - `build.py build --wago` adds the wago.tools DB2 tables (spells, talents, achievements and so on).  
   See [`docs/14`](docs/14-local-db.md) section 11.
-- `install.ps1` creates 257 links in the AddOns folder (1 addon, 256 slots).  
+- `install.ps1` creates 257 links in the AddOns folder: the development addon `WowAsk-dev` and 256 slots (the pair of the service `WowAskService-dev`).  
   It copies no files and does not overwrite an existing folder.  
   If the game folder is not at the default path, add `-GameRoot <path>` at the end.
 

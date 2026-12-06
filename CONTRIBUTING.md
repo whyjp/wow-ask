@@ -21,8 +21,8 @@
 | `tools/scan_addons.py` | 설치된 애드온 스캐너(읽기 전용) |
 | `docs/` | 설계, 계약, 조사 문서. 시작은 [`docs/index.md`](docs/index.md) |
 
-응답 전달용 슬롯 애드온 256개(`dev/WowAskSlots/`)는 실행 중 내용이 바뀌므로 저장소에 넣지 않는다.  
-`python -X utf8 -m wask.slots init`으로 만든다.
+응답 전달용 슬롯 애드온 256개(`dev/WowAskDevSlots/`, 정식 이름으로 시험할 때는 `dev/WowAskSlots/`)는 실행 중 내용이 바뀌므로 저장소에 넣지 않는다.  
+`python -X utf8 -m wask.slots init --variant dev`로 만든다(`install.ps1`도 만든다).
 
 통신 방식은 다음과 같다.
 - 질문은 `C_Log`로 `Logs\General.log`에 쓴다.
