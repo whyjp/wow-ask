@@ -27,7 +27,16 @@ function A.Lang()
 end
 
 -- 번역. A.L("원문") -> 문자열, A.L("원문 %s", x) -> string.format 결과(번역문이 형식을 못 맞추면 번역하지 않은 원문으로 만든다)
-function A.L(s, ...)
+-- 안내 문구의 슬래시 명령을 지금 변형의 명령으로(docs/36c 14.2). 정식은 그대로, dev 는 /wask -> /waskdev, /wfa -> /wfd.
+-- 번역 키(한국어 원문)는 정식 명령으로 두고 보일 때만 바꾼다.
+function A.SlashText(s)
+  if A.VARIANT ~= "dev" or type(s) ~= "string" then return s end
+  s = string.gsub(s, "/wask", A.SLASH_CMDS[1])
+  s = string.gsub(s, "/wfa", A.SLASH_CMDS[2])
+  return s
+end
+
+local function lookup(s, ...)
   local out = s
   if A.Lang() == "en" then
     local e = A.EN[s]
@@ -40,6 +49,10 @@ function A.L(s, ...)
     if ok then return r end
   end
   return out
+end
+
+function A.L(s, ...)
+  return A.SlashText(lookup(s, ...))
 end
 
 -- 번역 대상 표시(gettext 의 noop): 모듈 수준 표에 원문을 담을 때 쓰고, 화면에 낼 때 A.L(값) 으로 바꾼다. 원문을 그대로 돌려준다.

@@ -52,7 +52,7 @@ class CoreVariantTest(unittest.TestCase):
     def test_sources_have_no_literal_names(self):
         """이름은 Core.lua 한 곳에서 정한다: 다른 Lua 코드 줄(주석 제외)에 전역·저장 변수·표지 이름 글자가 없다.
         LicenseData.lua(생성 자료)의 전문 위치는 정식 폴더 기준 경로를 그대로 보인다(docs/36c 14.2)."""
-        bad = re.compile(r'WowAsk|"WFA\|')
+        bad = re.compile(r'WowAsk|"WF[AD]\|')
         for p in sorted(ADDON.rglob("*.lua")):
             if p.parent.name == "Core" and p.name in ("Core.lua", "LicenseData.lua"):
                 continue

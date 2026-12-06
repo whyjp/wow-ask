@@ -53,7 +53,11 @@ local function settings()
   return WowAskDevToolsDB
 end
 
-local function say(msg) A.Print("[dev] " .. tostring(msg)) end
+local function say(msg)   -- 안내의 /wask 는 붙은 쪽(dev 면 /waskdev)의 명령으로 보인다
+  local t = tostring(msg)
+  if type(A.SlashText) == "function" then t = A.SlashText(t) end
+  A.Print("[dev] " .. t)
+end
 
 -- 중지 규칙(와스크 COLLECT 27절과 같다): 질문 중, 전투 중, 로딩 중(월드 진입 직후 포함)
 function D.Gate()
