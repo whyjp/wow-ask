@@ -343,6 +343,7 @@ K5 가 넘기는 것(P3b).
 | `tools/wowf_db/quest_alts.py` 한 파일을 `wask/resources/wowf_db/` 로 싣고 `wask_paths.wowf_db_dir()` 가 그 폴더를 먼저 찾는다 | 5.5 의 택일 퀘스트가 설치 환경에서 조용히 비는 문제를 막는다. 대안(판정 결과를 DB 에 싣기)은 DB 를 다시 만들어야 한다. 이 파일은 표준 라이브러리만 쓰는 판정 함수다. `localdb.py`(답 캐시 재료)의 바이트는 그대로다 |
 | 라이선스 표기는 `license = "GPL-3.0-only AND LicenseRef-wask-mixed-data"`, `license-files = ["LICENSE", "NOTICE.md", "licenses/*"]`, `hatchling>=1.27` | 36d 3.2 의 서식 후보(Q14). hatchling 1.27 부터 SPDX 식과 `license-files` 를 받고, `LicenseRef-` 를 담은 식이 메타데이터 `License-Expression` 에 그대로 들어간다 `[관찰]`. PyPI 가 이 식을 받는지는 게시 전이라 `[미검증]`. 서식은 법률 검토 전까지 후보이고 검토 전에는 게시하지 않는다. `license-files` 를 적으면 hatchling 의 기본 목록이 바뀌므로 `NOTICE.md` 도 적는다 |
 | `requires-python` 과 의존은 그대로(`>=3.10`, 없음) | `>=3.11` 과 GUI 의존(pywebview, pystray, Pillow)은 그 코드가 생기는 P4 에서 바꾼다(3.4) |
+| sdist 는 구성하지 않았다. wheel 은 `uv build --wheel` 로만 만든다 | 36d 3절의 sdist(코드, 데이터 생성기 `tools/wowf_db/`, 원천 잠금 파일, 고지. 85MB DB 제외)는 hatchling 의 sdist 설정이 따로 필요하다. 옵션 없는 `uv build` 는 hatchling 기본 sdist 도 만들므로, 게시 전에 sdist 구성을 정하기 전까지 `dist/*` 를 통째로 올리지 않는다 |
 
 **명령(`wask/cli.py`).** 콘솔 명령 `wask`(`[project.scripts]`)와 `python -m wask` 가 같은 진입점이다. 배치는 읽기 자원으로 정한다: `--resource-dir` → 환경 변수 `WASK_RESOURCE_DIR` → wheel 의 `wask/resources`(매니페스트가 있을 때) 순이고, 셋 다 없으면 개발 체크아웃이다.
 
@@ -372,7 +373,7 @@ K5 가 넘기는 것(P3b).
 | 개인정보 0건 | 글 파일 전부에서 윈도 사용자 폴더(`X:\Users\` 다음의 실제 이름), 유닉스 홈, 게임 계정 폴더(`WTF/Account/` 다음의 값), 이메일, 이 PC 의 사용자 이름(환경 변수, 실행 때만 읽는다), 저장소 금지 값 목록(`tools/wowf_db/forbidden.py`)을 찾는다. 자리 표시(`<이름>`, `%LOCALAPPDATA%`)는 통과한다. 허용은 (파일, 값의 sha256 앞 16자) 쌍으로만 두고 지금은 애드온 정보 탭의 개발자 연락처(`Core/Info.lua` 의 `A.INFO.developer`) 하나다. 심어 둔 값을 찾는지 보는 변이 시험이 함께 있다 |
 | 데이터 팩 | wheel 의 `local.sqlite.xz`, `manifest.json` 이 저장소 `datapack/` 와 바이트가 같고, 매니페스트가 적은 고지 사본의 해시가 맞다. 압축본의 개인정보 감사는 팩을 만들 때 한다(`build.py pack`, docs/14) |
 | 라이선스 메타데이터 | `License-Expression`, `License-File`(LICENSE, NOTICE.md, licenses/*), 진입점 `wask = wask.cli:main` |
-| 설치 환경(1) | 임시 가상환경에 색인 없이 설치(`uv pip install --offline --no-index`)하고, utf8 모드 없이 `wask.exe` 로 `--version`, `install`(데이터 해제와 슬롯), `doctor --json`, `serve --fake`(질의 3건, 임의 포트의 대시보드 `/`, `/static/wow.css`, `/static/app.js` 200, `로컬 DB: 연결`, `제목 수집: 끔`) |
+| 설치 환경(1) | (`WASK_TEST_TMP` 가 있을 때만. 가상환경과 풀린 DB 85MB 를 그 아래에 만든다) 임시 가상환경에 색인 없이 설치(`uv pip install --offline --no-index`)하고, utf8 모드 없이 `wask.exe` 로 `--version`, `install`(데이터 해제와 슬롯), `doctor --json`, `serve --fake`(질의 3건, 임의 포트의 대시보드 `/`, `/static/wow.css`, `/static/app.js` 200, `로컬 DB: 연결`, `제목 수집: 끔`) |
 | 모듈 이름(6) | 설치 환경에서 `wask` 와 하위 모듈 전부가 그 환경 site-packages 의 `wask/` 안 파일로 풀리고, 코드 폴더는 site-packages, 읽기 자원은 `wask/resources`, `wowf_db_dir()` 는 `wask/resources/wowf_db` 다 |
 | MCP 자식(6a) | 설치 환경의 `mcp_command` 에 `env` 가 없고 인터프리터는 가상환경의 것이다. 빈 작업 폴더에서 5개를 띄운 `tools/list` 의 도구 수·정의 해시가 3.3.4 의 표(`wowlocal` 29 `33037393562d`, `wowwiki` 3 `bffae6763ca8`, `wowfstate` 6 `ddfd1ac29da1`, `wowgame` 4 `46f4b133f8ef`, `wowdb-proxy` 3 `4d8c61012818`)와 개발 배치의 실행 결과와 같다 `[관찰]` |
 

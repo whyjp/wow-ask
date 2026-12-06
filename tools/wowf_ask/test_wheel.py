@@ -7,7 +7,8 @@
 - WheelInstallTest: 그 wheel 을 임시 가상환경에 색인 없이 설치하고
   (1) `wask --version`, `wask install`, `wask doctor`, `wask serve --fake` 와 대시보드 응답,
   (6) 우리 모듈 이름이 설치한 파일로 풀린다, (6a) MCP 자식 5개가 env 없이 `python -m wask.<이름>` 으로 떠 도구 수·정의 해시가 개발 배치와 같다.
-uv 가 없으면 건너뛴다. 임시 폴더는 WASK_TEST_TMP 아래(없으면 시스템 임시 폴더). 실제 게임 폴더·포트 8777 은 쓰지 않는다.
+uv 가 없으면 건너뛴다. 임시 폴더는 WASK_TEST_TMP 아래(없으면 시스템 임시 폴더이고, 이때 설치 환경 시험은 건너뛴다).
+uv 캐시 위치는 UV_CACHE_DIR 로 정한다. 실제 게임 폴더·포트 8777 은 쓰지 않는다.
 
 골든 갱신(파일을 더하거나 뺀 커밋에서):  python -X utf8 tools/wowf_ask/test_wheel.py --update-golden
 """
@@ -205,6 +206,8 @@ def free_port() -> int:
 
 @unittest.skipUnless(UV, "uv 가 없어 wheel 을 만들지 못한다")
 @unittest.skipUnless(sys.platform == "win32", "설치 환경 시험은 Windows 만(36 의 Q9)")
+@unittest.skipUnless(os.environ.get("WASK_TEST_TMP"), "설치 환경 시험은 가상환경과 풀린 DB(약 85MB)를 만든다. "
+                     "임시 폴더를 정하려면 WASK_TEST_TMP 를 준다(시스템 임시 폴더에 쓰지 않으려고 없으면 건너뛴다)")
 class WheelInstallTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
