@@ -733,7 +733,7 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 
 ### 14.1 원칙: 이름은 애드온 폴더 이름 한 곳에서 정한다
 
-소스는 `dev/WowAsk/` 하나다. 소스 안에는 변형별 사본이나 분기 파일이 없다. 모든 Lua 파일은 WoW 가 애드온마다 따로 주는 이름 공간(`local ADDON, A = ...`)을 쓰고, 첫 파일 `Core/Core.lua` 가 폴더 이름 `ADDON` 으로 변형을 정해 변형별 값(14.2)을 `A` 에 둔다. 이름 끝이 `-dev` 이면 dev, 아니면 정식이다. 그래서 dev 배포는 **TOC 하나만 새로 쓰고** 나머지 파일은 소스 그대로 쓴다.
+소스는 `dev/WowAsk/` 하나다. 소스 안에는 변형별 사본이나 분기 파일이 없다. 모든 Lua 파일은 WoW 가 애드온마다 따로 주는 이름 공간(`local ADDON, A = ...`)을 쓰고(포에버 클라이언트가 이 이름 공간을 주는지는 mock 시험까지만 확인했다 `[미검증]`), 첫 파일 `Core/Core.lua` 가 폴더 이름 `ADDON` 으로 변형을 정해 변형별 값(14.2)을 `A` 에 둔다. 이름 끝이 `-dev` 이면 dev, 아니면 정식이다. 그래서 dev 배포는 **TOC 하나만 새로 쓰고** 나머지 파일은 소스 그대로 쓴다.
 
 | 대안 | 택하지 않은 이유 |
 |---|---|
@@ -771,6 +771,8 @@ NPC 이름 수집용 개발 전용 애드온(배포하지 않음)은 `WowAskDevT
 | dev | `python -X utf8 tools/addon_deploy.py --variant dev --addons <AddOns 폴더>`. `<AddOns>/WowAsk-dev/` 에 `WowAsk-dev.toc` 를 쓰고, 소스의 하위 폴더(`Core`, `UI` 등, `tests` 제외)를 junction 으로 연결한다(`--mode copy` 는 복사). 소스를 고치고 `/reload` 하면 바로 반영된다. 슬롯은 `--slots-root`(기본 `dev/WowAskDevSlots`)에 `WowAskDevSlot001`~`256` 을 만들고 같은 AddOns 에 연결한다. `--remove` 는 이 스크립트가 놓은 것만 지운다 |
 | 정식 | wheel 설치 뒤 `wask install`(P3b·P4). 체크아웃에서 정식 이름으로 시험할 때는 `--variant prod`(폴더 `WowAsk`, 저장소의 `WowAsk.toc` 그대로) |
 
+- 클라이언트가 하위 폴더 junction 으로 이루어진 `WowAsk-dev` 를 읽는지는 게임에서 확인하지 않았다 `[미검증]`. 읽지 못하면 `--mode copy` 를 쓴다.
+- 체크아웃을 가리키는 정식 이름 연결(`install.ps1`, `--variant prod --mode link`)에는 소스 TOC 의 `## X-Curse-Project-ID` 가 그대로 보인다. CurseForge 앱이 이 폴더를 자기 프로젝트로 보고 갱신하면 저장소의 `dev/WowAsk` 에 쓸 수 있다 `[미검증]`. 체크아웃 연결을 둔 동안에는 CurseForge 앱이 `WowAsk` 를 관리하지 않게 한다(앱에서 이 애드온을 설치·갱신하지 않는다).
 - 같은 이름의 폴더가 다른 대상(다른 junction, 일반 폴더)으로 이미 있으면 덮어쓰지 않고 멈춘다. 두 변형은 폴더·TOC·전역·저장 변수·슬래시·슬롯 이름이 모두 달라 같은 AddOns 에 둘 다 있어도 서로 덮어쓰지 않는다(시험 `tools/test_addon_deploy.py`).
 - 게임 폴더에 쓰는 것은 사용자가 이 스크립트를 직접 실행했을 때뿐이다. 게임이 실행 중이면 멈춘다.
 - `tools/wowf_ask/install.ps1`·`uninstall.ps1` 은 체크아웃을 정식 이름 `WowAsk` 로 연결하는 현재의 개발 흐름이다. `uninstall.ps1` 은 옛 이름의 연결(`WowfAsk`, `WowfAskSlot001`~`256`, 대상이 없어진 연결 포함)도 지운다. 14.5 의 서비스 단계에서 dev 서비스가 `WFD` 표지와 dev 슬롯을 쓰게 되면 체크아웃의 기본 배포는 `WowAsk-dev` 로 바뀐다.
@@ -790,7 +792,8 @@ NPC 이름 수집용 개발 전용 애드온(배포하지 않음)은 `WowAskDevT
 
 | 항목 | 기본값 `[설계 판단]` |
 |---|---|
-| SavedVariables 이전 | 하지 않는다. WoW 는 저장 변수를 애드온 폴더 이름별 파일(`WTF\Account\<계정>\SavedVariables\<폴더>.lua`)로 두므로 폴더 이름이 바뀌면 이전 파일을 읽지 않는다. 0.0.1 사용자는 대화 기록과 설정이 새로 시작한다. 이전하려면 WTF 파일을 옮겨야 하는데 이 저장소는 WTF 에 쓰지 않는다 |
+| SavedVariables 이전 | 하지 않는다. WoW 는 저장 변수를 애드온 폴더 이름별 파일(`WTF\Account\<계정>\SavedVariables\<폴더>.lua`)로 둔다고 알려져 있어(포에버에서 확인하지 않았다 `[미검증]`) 폴더 이름이 바뀌면 이전 파일을 읽지 않는다. 0.0.1 사용자는 대화 기록과 설정이 새로 시작한다. 이전하려면 WTF 파일을 옮겨야 하는데 이 저장소는 WTF 에 쓰지 않는다 |
 | dev 슬래시 명령 | `/waskdev`, `/wfd` |
 | dev 대시보드 포트 | 8778 |
 | 화면 문구의 제품 이름 | "와스크"/"Wask" 는 그대로 둔다(정식 표기 WowAsk 와의 관계는 별도 확인) |
+| GPL-3.0 전문의 위치 | CurseForge zip 은 `WowAsk/LICENSE.txt` 를 담지만 저장소의 `dev/WowAsk` 와 체크아웃 연결에는 없다. 라이선스 탭은 와스크 항목의 전문을 저장소 경로(`LICENSE`)로 보인다. 두 안: (가) `dev/WowAsk/LICENSE.txt` 를 저장소에 두어 모든 설치에 같게 하고 라이선스 탭 자료와 시험을 고친다, (나) 차이를 받아들인다. 기본은 (나) |

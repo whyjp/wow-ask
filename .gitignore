@@ -66,3 +66,8 @@ desktop.ini
 !datapack/manifest.json
 # CurseForge zip 빌드 결과(tools/build_addon_zip.py)
 /dist/
+
+# CurseForge 업로드 토큰 (절대 커밋 금지)
+.curseforge/token
+.curseforge/*.token
+.curseforge/.env

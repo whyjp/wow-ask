@@ -30,7 +30,7 @@ In-game AI chat for WoW Forever. Ask about your current character and get checke
 - Works well together with the GodJohnson addon suite, Questie and Leatrix Maps (all optional).
 
 **Requirements**
-- WoW Forever (Interface 16001).
+- WoW Forever (Interface 16001). The Korean client (koKR) is the main target: answers are written in Korean, and English answers are not confirmed yet [미검증].
 - Windows PC.
 - The WowAsk local service and an AI subscription login on your PC (Claude; other providers are planned) [미검증]. The service talks to the addon only through files on your PC and serves its dashboard on localhost. There is no developer server.
 

@@ -203,8 +203,19 @@ class CoexistMockTest(unittest.TestCase):
         self.assertEqual(self.U(self.m.g.WowAsk.SlotName(1)), "WowAskSlot001")
         self.assertEqual(self.U(self.m.g.WowAskDev.SlotName(1)), "WowAskDevSlot001")
 
-    def test_devtools_loads_with_both(self):
-        self.assertIsNotNone(self.m.g.WowAskDevTools)   # 오류 없이 로드(test_no_lua_errors), 붙는 쪽은 WowAskDev
+    def test_devtools_attaches_to_dev(self):
+        """둘 다 있으면 개발 도구는 dev(WowAskDev)에 붙는다: dev 슬래시의 `npc` 는 개발 도구가 받고, 정식 슬래시의 `npc` 는 사용법 줄만."""
+        self.assertIsNotNone(self.m.g.WowAskDevTools)
+        n = len(self.m.chat)
+        self.m.mock.Slash("npc", "WOWASKDEV")
+        dev_out = self.m.chat[n:]
+        self.assertTrue(any("NPC 이름 수집" in c for c in dev_out), dev_out)
+        n = len(self.m.chat)
+        self.m.slash("npc")
+        prod_out = self.m.chat[n:]
+        self.assertFalse(any("NPC 이름 수집" in c for c in prod_out), prod_out)
+        self.assertTrue(any("사용법" in c for c in prod_out), prod_out)
+        self.assertEqual(self.m.lua_errors, [])
 
 
 if __name__ == "__main__":

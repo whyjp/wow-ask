@@ -51,6 +51,8 @@ zip 크기는 1,190,988 바이트다(버전 0.0.1, 2026-12-06) `[관찰]`. zip �
 
 공개 베타 동안 `releaseType` 은 `alpha` 와 `beta` 만 쓴다 `[설계 판단]`.
 
+알려진 차이: zip 의 `WowAsk/LICENSE.txt` 는 CurseForge 설치에만 있다. 인게임 라이선스 탭은 와스크 항목의 전문을 저장소 경로(`LICENSE`)로 보인다. 맞추는 방법은 사용자 확정 대상이다(36c 14.6).
+
 ## 4. 릴리스 절차
 
 1. TOC `## Version` 을 올린다(예 `0.0.2`). `python -X utf8 tools/gen_build_info.py` 로 `Core/BuildInfo.lua` 를 다시 만든다(빌드 해시가 TOC 를 포함한다).
