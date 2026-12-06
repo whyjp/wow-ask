@@ -385,4 +385,6 @@ def check_api_pack(pack_dir: Path = API_PACK_DIR, src_dir: Path | None = API_SRC
             msgs.append(f"API 사전 팩이 data/ask/api 와 다름: {', '.join(diff)}(pack-api 로 다시 만든다)")
         else:
             msgs.append("API 사전 팩이 data/ask/api 와 일치")
+    elif src_dir is not None:
+        msgs.append("data/ask/api 에 사전이 없어 그것과의 대조는 건너뛴다(추적본 manifest 만 검증했다)")
     return ok, msgs
