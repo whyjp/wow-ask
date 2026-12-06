@@ -59,7 +59,7 @@ QuestieDB `LICENSE.md`(고정 sha) 원문 인용:
 - Questie 팀은 GPLv3 조건의 포크/복사를 **용인**한다. 다만 모든 기여자를 대신해 약속할 수는 없다고 밝힌다. 그래서 우리 산출물 어디에도 "License: GPL-3.0"이라고 단정해 쓰지 않는다. `sources.license`에는 `GPLv3 intent; mixed historic contributor licensing (see QuestieDB LICENSE.md)`라고 적는다.
 - Questie의 이름과 로고는 쓰지 않는다. 출처 줄의 "자료: QuestieDB"는 출처 표시로만 쓴다.
 - `[관찰]` PROVENANCE의 이관 기준 커밋 `454b9d0…` 시점에는 Questie 저장소 루트에 라이선스 파일이 없었다(루트 목록 확인). `LICENSE.md`는 2026-10-21 커밋 `023895b`("Added licensing information")에서 처음 추가되었다. 즉 데이터를 가져온 시점에는 라이선스가 없었고, 라이선스 문서는 나중에 붙었다. 사본은 Questie master `70646dc…`의 것이다.
-- 우리가 하는 일: 고정 sha, GPL-3.0 전문 사본, 두 LICENSE.md 사본, PROVENANCE 요약, 변경 고지(`CHANGES.txt`: 날짜, 필드 선택, SQLite 행으로 재구성, 한국어 이름 병합, 좌표 변환, 보정 미적용), `THIRD_PARTY.txt`를 `licenses/`에 둔다. `sources` 표에 행마다 원천 경로, sha, 라이선스 단서를 넣는다.
+- 우리가 하는 일: 고정 sha, GPL-3.0 전문 사본, 두 LICENSE.md 사본, PROVENANCE 요약, 변경 고지(`CHANGES.txt`: 날짜, 4절 표와 열로 옮긴 필드, SQLite 행으로 재구성, 한국어 이름 병합, 지역 ID→uiMapId 변환과 spawn·trigger 점마다 `locations` 한 행, 순찰 경로 솎기(29절), 보정 미적용), `THIRD_PARTY.txt`를 `licenses/`에 둔다. `sources` 표에 행마다 원천 경로, sha, 라이선스 단서를 넣는다.
 - 배포하려면 GPLv3 조건에 맞게 생성기 소스(이 저장소의 `tools/wowf_db/`)를 함께 제공한다. 그래도 위 단서 때문에 법적 위험이 0이 되지는 않는다.
 
 ## 4. SQLite 스키마 (`data/db/local.sqlite`)
@@ -89,7 +89,7 @@ QuestieDB `LICENSE.md`(고정 sha) 원문 인용:
 ## 5. 데이터 고지 (`licenses/`)
 
 - 저장소 루트 `licenses/` 한 폴더에 데이터 고지와 제3자 라이선스 전문 사본을 둔다. 공개 데이터 팩(`local.sqlite`)과 함께 나가는 고지가 이 폴더다(`docs/33` R3).
-- 생성 고지: `THIRD_PARTY.txt`(원천 목록, 커밋 sha, 쓰는 값, 라이선스 단서, 마지막 줄에 폴더의 파일 목록), `CHANGES.txt`(변경 고지), `PROVENANCE-summary.txt`, `Blizzard-WagoDB2.txt`. `build.py build`(또는 `build --only notices`)의 `license_files`가 잠금 파일과 원본 캐시로 다시 쓴다. 손으로 고치지 않는다. 문구를 바꾸려면 생성기를 고치고 다시 만든다(시험 `TestCommittedThirdParty`가 커밋된 파일과 생성기 문구를 대조한다).
+- 생성 고지: `THIRD_PARTY.txt`(원천 목록, 커밋 sha, 쓰는 값, 라이선스 단서, 마지막 줄에 폴더의 파일 목록), `CHANGES.txt`(변경 고지), `PROVENANCE-summary.txt`, `Blizzard-WagoDB2.txt`. `build.py build`(또는 `build --only notices`)의 `license_files`가 잠금 파일과 원본 캐시로 다시 쓴다. 손으로 고치지 않는다. 문구를 바꾸려면 생성기를 고치고 다시 만든다. 시험 `TestCommittedThirdParty`(`tools/wowf_db/test_build.py`)는 커밋된 `THIRD_PARTY.txt`가 잠금의 원천을 모두 적는지, [4] 이후 원천 절이 생성기 문구(`other_sources_section`)와 같은지, 마지막 줄의 파일 목록이 폴더와 같은지, 전문 사본의 git blob sha 가 잠금의 상류 파일과 같은지 본다. `CHANGES.txt`와 THIRD_PARTY [1]~[3] 절은 대조하지 않는다.
 - 전문 사본: `GPL-3.0.md`, `QuestieDB-LICENSE.md`, `Questie-LICENSE.md`(원본 캐시에서 쓴다), `ForeverDB-LICENSE-*.txt`, `OpenMap-MIT.txt`, `WhatsTraining-MIT.txt`, `wowsims-forever-MIT.txt`(상류 파일 바이트 그대로, 이 폴더가 원본), `Leatrix-NOTICE.txt`(원본 `tools/wowf_db/vendor/leatrix/NOTICE.txt`).
 - `build.py check`는 `THIRD_PARTY.txt`의 QuestieDB 커밋이 잠금 sha 와 같은지 본다.
 - 인게임 라이선스 탭은 이 폴더의 파일을 "전문 위치(저장소 경로, 게임 폴더에는 없음)"로 보인다(`tools/addon_licenses.json`, 계약 39절).
@@ -806,7 +806,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 | 안 | 장점 | 단점 |
 |---|---|---|
 | (채택) 새 표 `waypoints`(점) + `roaming`(요약) | `locations` 소비 코드에 영향 없음 | 표 두 개 추가 |
-| `locations`에 `role='waypoint'` 행 | 표 추가 없음 | `local_mcp`의 `locations` 조회 중 role 필터가 없는 곳이 있다(NPC `location_count`, 거리 계산 `_pos` 등)과 `build.best_points`·`localdb.py`가 영향을 받는다. 점이 17,639개라 행이 2.1배 |
+| `locations`에 `role='waypoint'` 행 | 표 추가 없음 | `local_mcp`의 `locations` 조회 중 role 필터가 없는 곳이 있다(NPC `location_count`, 거리 계산 `_pos` 등)과 `localdb.py`가 영향을 받는다. 점이 17,639개라 행이 2.1배 |
 
 - 필드 읽기: `delta.USED`에 `waypoints`를 더했다. 포에버 보정 계층(fixes > traces > delta > 기본)이 같은 필드를 바꾸면 따른다. 현재 fixes가 기본 경로를 **비우는** NPC가 9개(예: 464 경비병 파커), 기본 경로를 **다른 경로로 교체하는** NPC가 2개(10880, 14842)다. 비움 보정은 spawns를 한 점으로 고치는 것과 함께 오는 경우가 있다. 오브젝트 필드 7(`waypoints`)은 원본에 값이 없다 `[관찰]`.
 - 점 수 `[관찰]`(보정 계층 반영 후, 검수 재현): 원본 경로 23,184점 → 연속 중복 제거 22,822점 → 경로당 100점 상한 적용 후 **20,378점 저장**(`waypoints` 행, NPC 496명, 경로 579개). 보정 계층을 빼고 기본 표만 세면 22,934 → 22,570 → 20,389다.

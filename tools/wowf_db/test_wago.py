@@ -521,7 +521,7 @@ class TestMergeAndNotices(unittest.TestCase):
         self.assertIn("source_sha", meta)
         con.close()
 
-    def test_notices_and_addon_rows(self):
+    def test_notices(self):
         d = self.dir / "licenses"
         lic = (d / "Blizzard-WagoDB2.txt").read_text(encoding="utf-8")
         self.assertIn("Blizzard Entertainment 게임 데이터. wago.tools DB2 공개 내보내기(빌드 1.60.1.71139", lic)
@@ -529,10 +529,6 @@ class TestMergeAndNotices(unittest.TestCase):
         third = (d / "THIRD_PARTY.txt").read_text(encoding="utf-8")
         self.assertIn("wago.tools DB2 공개 CSV", third)
         self.assertIn("wago.tools DB2", (d / "CHANGES.txt").read_text(encoding="utf-8"))
-        rows = {k: dict(v) for k, v in B.addon_rows_db(self.db).items()}   # compare_nodata.py 의 기준 데이터 행
-        self.assertEqual(rows["s"][116], ["얼음 화살", 135846, "1 레벨", 4])
-        self.assertIn(11070, rows["s"])                               # 특성 주문
-        self.assertEqual(rows["i"][2589], ["리넨 옷감", 1, 132889])
 
     def test_questie_rebuild_reapplies_wago_offline(self):
         lock = self.dir / "SOURCES.lock.json"

@@ -658,7 +658,7 @@ claude -p ──stdio MCP "wowgame"──▶ 파일 IPC ──▶ 서비스 ─�
 19.1 의 "라이선스를 확인하지 못하면 쓰지 않는다"에 대한 **명시적 예외**. 사용자 결정: 갓존슨이 하는 방식(출처와 권리 고지 명시)으로 wago.tools DB2 공개 내보내기를 포에버 빌드 기준으로 쓴다. 근거 문서 `docs/results/data-source-matrix.md`(wago `robots.txt`/`llms.txt`: CSV 내보내기는 허용된 예외, 같은 테이블을 반복 요청하지 말고 재사용). 조건:
 1. **CSV 경로만**(`/db2/<Table>/csv?...`), HTML 페이지(`/db2`) 요청 금지. 테이블·로케일당 1회, 순차, 요청 간격 ≥ 1.2초, 식별 가능한 사용자 에이전트(`wowf-db/1.0 (personal use)`), 받은 파일은 캐시를 재사용.
 2. 빌드 `1.60.1.71139`(제품 `wowf`) 고정, 파일별 SHA-256 잠금(`SOURCES.lock.json`), 열 이름 검증(기대 열이 없으면 실패하고 값을 추측하지 않는다).
-3. 생성 데이터는 커밋하지 않는다(`data/db/` 는 gitignore). `licenses/`에 `Blizzard-WagoDB2.txt`: `Blizzard Entertainment 게임 데이터. wago.tools DB2 공개 내보내기(빌드, 취득일). 오픈소스 라이선스를 주장하지 않으며 권리는 각 권리자에게 있다. 개인 사용 목적.`
+3. 생성 데이터는 커밋·배포하지 않는다(`data/db/` 는 gitignore). `licenses/`에 `Blizzard-WagoDB2.txt`: `Blizzard Entertainment 게임 데이터. wago.tools DB2 공개 내보내기(빌드, 취득일). 오픈소스 라이선스를 주장하지 않으며 권리는 각 권리자에게 있다. 개인 사용 목적.`
 4. 값이 없으면 NULL 로 두고 추측하지 않는다(`ItemSparse` 누락이 많음). OLD/TEST 행과 클래식 잔존 행을 걸러내는 규칙을 문서화하고 `[미검증]` 표시.
 5. wowdb 는 대량 수집 금지(이용 약관 §4, `docs/results/data-source-wowdb.md`): 가져오지 않는다. guide, camp/legacy 종류는 원천이 없어 wowdb 질의 유지.
 

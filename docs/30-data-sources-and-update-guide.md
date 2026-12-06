@@ -135,7 +135,7 @@
   - 골든 실패 메시지에는 항목 id, 함정(trap), 실제 값이 나온다. 기대값이 바뀐 것인지 회귀인지 이걸로 가른다.
   - 교차 검증의 `disagree` 수가 크게 늘면 그 규칙의 `examples`(`meta.validation_report`)부터 본다.
 
-- [ ] **순찰 경로(2026-12-04, docs/14 29절):** 전체 빌드가 QuestieDB 필드 `waypoints`를 읽어 `waypoints`, `roaming` 표를 만든다(포에버 보정 계층 반영). 새 QuestieDB sha 로 바꾼 뒤에는 `python -X utf8 tools/wowf_db/consistency.py`(출처 간 위치·판매 쌍 어긋남 측정)와 관찰 좌표 확인 `python -X utf8 tools/wowf_db/roaming.py check <npc> <x> <y>`로 순찰 NPC 가 경로 위인지 본다. `data/db/local.sqlite`가 바뀌므로 서비스(wowlocal) 재시작이 필요하고, 애드온 데이터 팩은 바뀌지 않아 `/reload`는 필요 없다.
+- [ ] **순찰 경로(2026-12-04, docs/14 29절):** 전체 빌드가 QuestieDB 필드 `waypoints`를 읽어 `waypoints`, `roaming` 표를 만든다(포에버 보정 계층 반영). 새 QuestieDB sha 로 바꾼 뒤에는 `python -X utf8 tools/wowf_db/consistency.py`(출처 간 위치·판매 쌍 어긋남 측정)와 관찰 좌표 확인 `python -X utf8 tools/wowf_db/roaming.py check <npc> <x> <y>`로 순찰 NPC 가 경로 위인지 본다. `data/db/local.sqlite`가 바뀌므로 서비스(wowlocal) 재시작이 필요하다. 애드온은 DB 를 읽지 않으므로(서비스가 refs 에 채운다, 계약 19.4) `/reload`는 필요 없다.
 
 ### 3.2 다른 출처를 갱신할 때
 

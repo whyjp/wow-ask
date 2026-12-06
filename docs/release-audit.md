@@ -257,12 +257,12 @@ python -X utf8 dev/WowfAsk/tests/run_tests.py
 | 1 | 저장소 기본 파일 | `.gitignore LICENSE NOTICE.md README.md CONTRIBUTING.md SECURITY.md pyproject.toml .github` | 10 | 67KB |
 | 2 | 문서 | `docs` | 53 | 2.9MB(PNG 2.0MB 포함) |
 | 3 | 백엔드 | `tools/wowf_ask tools/scan_addons.py ':!tools/wowf_ask/dashboard' ':!tools/wowf_ask/dashboard_server.py' ':!tools/wowf_ask/test_dashboard.py'` | 72 | 1.3MB |
-| 4 | 위키와 로컬 DB 생성기 | `wiki tools/wowf_db licenses` | 22 | 270KB |
+| 4 | 위키와 로컬 DB 생성기 | `wiki tools/wowf_db dev/WowfAskData` | 22 | 270KB |
 | 5 | 애드온 | `dev/WowfAsk` | 15 | 514KB |
 | 6 | 대시보드 | `tools/wowf_ask/dashboard tools/wowf_ask/dashboard_server.py tools/wowf_ask/test_dashboard.py` | 7 | 252KB |
 | 7 | 에이전트 지침(조건부) | `CLAUDE.md` (5절 일반화 후) | 1 | 3KB |
 
-합계 180개(이 문서 포함). 백엔드 묶음에는 점검 막바지에 생긴 `tools/wowf_ask/bench/`가 들어 있다. 커밋 직전에 `git add -n`으로 다시 센다.
+합계 180개(이 문서 포함). 백엔드 묶음에는 점검 막바지에 생긴 `tools/wowf_ask/bench/`가 들어 있다. 커밋 직전에 `git add -n`으로 다시 센다. `dev/WowfAsk`는 경로 경계로 매칭되므로 `dev/WowfAskData`를 포함하지 않는다.
 
 커밋 메시지 초안:
 

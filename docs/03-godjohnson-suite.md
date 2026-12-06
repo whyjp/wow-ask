@@ -42,6 +42,23 @@ FontChoice_damage_N / world_N   (독립, LoD, 엔진의 StartupBit 와 연동)
 - 클라이언트에 없는 지식(공략, 드롭 확률, 동선)은 API로 얻을 수 없어서 갓존슨은 이를 정적 데이터 파일로 **동봉**한다. 위 표의 정적 배포 데이터가 이에 해당한다.
 - 사용 가능한 API 목록/차이는 Forever 클라이언트 기준 확인 필요 (`06` TODO).
 
+## 2-2. LoD 데이터 애드온 구조 `[관찰]`
+
+열람 범위: 데이터 애드온 5개의 TOC, 파일 크기, 데이터 파일 첫 몇 줄의 머리말 주석, `*-sources.txt` 첫 부분, 본체의 `LoadAddOn` 호출 줄. 데이터 값은 repo 에 옮기지 않는다. 생성기(`tools/wowf_db`)는 갓존슨 폴더를 읽지 않는다(계약 19.5). 이 열람에서 본 TOC 버전은 **6.0.1**이다(머리말의 v5.278 보다 새 버전) `[관찰]`.
+
+| 애드온 | 폴더 크기 | 큰 파일 | 머리말에 적힌 출처·성격 `[관찰]` |
+|---|---:|---|---|
+| `GodJohnsonBiSData` | 12,816,159 B | `ItemCatalogData315.lua` 8,544,757 B(행 51,409), `BiSItemFacts315` 2.27MB | "factual Blizzard client registration, build 1.60.1.71037 … public DB2 exports via wago.tools", "Not proof of release …" |
+| `GodJohnsonProfessionData` | 7,022,312 B | `ProfessionData472` 6.3MB(8줄, 공유 좌표 배열) | wago DB2 + QuestieDB(고정 커밋) + 공개 사이트 사실. `*-sources.txt` 4개 |
+| `GodJohnsonHunterPetData` | 4,026,817 B | `Data4114` 3.8MB | "coordinates are original observations, never invented", `SOURCES.txt`(확인일, URL) |
+| `GodJohnsonRewardData` | 2,469,715 B | `Data416` 1.8MB | `checkedAt`, `build`, `sources{name,url}`를 표 안에 둠 |
+| `GodJohnsonAtlasData` | 735,927 B | `TerrainHeights219` 383KB | 출처 해시, `Licenses/GatherHeatmap411.txt` |
+
+- **형식**: `local C=GJCompanion` 후 `C.<이름><번호>={...}` 리터럴. 키 이름이 있는 행(`["id"]=17,["classID"]=4,...`)을 쓰고, 반복되는 좌표 레코드는 파일 앞 `local P={...}`에 두고 공유한다. 파일 이름 끝 숫자는 기능/릴리스 번호다.
+- **로드**: 모두 `## LoadOnDemand: 1`, `## Dependencies: GodJohnsonGoldBorder`. 본체가 화면을 열 때 `C.Safe(C_AddOns and C_AddOns.LoadAddOn or LoadAddOn, '<이름>')`로 부른다. 도감 빌드 코드는 첫 로딩 문구가 그려진 뒤 `LoadAddOn`을 부르고, 모듈마다 다른 프레임에서 부르며, 색인만 시간 분할(coroutine)하고, **전투 중에는 기다린다**.
+- **표기**: 데이터 파일 머리말 1~5줄(빌드, 원천, "증명이 아님" 단서), 본체 `Licenses/`에 데이터별 `*-sources.txt`(확인일, 빌드, 원천 URL, 건수, 하지 않은 추정). 본체 TOC 라이선스 문구는 `GPL-3.0 (original code); third-party materials under their respective terms`.
+- 우리 애드온에 적용할 점과 적용하지 않을 점은 `docs/05` 의 LoD 데이터 애드온 규약에 있다.
+
 ## 3. SavedVariables (이름만) `[관찰]`
 - 계정: `GodJohnsonGoldBorderDB, GodJohnsonCompanionDB, GodJohnsonLootDB, GodJohnsonAuctionDB, GodJohnsonAltDB, GodJohnsonErrorCaptureDB, GodJohnsonStartupFontDB`
 - 캐릭터: `GodJohnsonChatHistoryDB, GodJohnsonBankDB, GodJohnsonStartupFontLegacyDB`

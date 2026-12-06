@@ -84,8 +84,6 @@ LICENSE_NOTE = ("QuestieDB: GPLv3 의도이나 Questie 에서 가져온 과거 �
                 "(LICENSE.md: when in doubt 'all rights reserved'). Questie 이름/로고 제외.")
 LICENSE_SHORT = "GPLv3 intent; mixed historic contributor licensing (see QuestieDB LICENSE.md)"
 
-KIND_CODE = {"npc": 1, "object": 2, "item": 3}
-
 
 class BuildError(RuntimeError):
     pass
@@ -773,71 +771,7 @@ def write_sqlite(t: dict, meta: dict, path: Path = DB_PATH) -> None:
         tmp.unlink()
 
 
-# ---------------------------------------------------------------- Lua 값 표기, 애드온 행(대조 시험 dev/WowfAsk/tests/compare_nodata.py 가 쓴다)
-
-def lua_str(s: str) -> str:
-    out = ['"']
-    for ch in s:
-        o = ord(ch)
-        if ch == '"':
-            out.append('\\"')
-        elif ch == "\\":
-            out.append("\\\\")
-        elif ch == "\n":
-            out.append("\\n")
-        elif o < 32 or o == 127:
-            out.append(f"\\{o:03d}")
-        else:
-            out.append(ch)
-    out.append('"')
-    return "".join(out)
-
-
-def lua_val(v) -> str:
-    if v is None:
-        return "nil"
-    if isinstance(v, bool):
-        return "true" if v else "false"
-    if isinstance(v, int):
-        return str(v)
-    if isinstance(v, float):
-        return str(int(v)) if v.is_integer() else repr(round(v, 2))
-    if isinstance(v, str):
-        return lua_str(v)
-    if isinstance(v, (list, tuple)):          # 정수 목록(예: 택일 퀘스트 ID)
-        return "{" + ",".join(lua_val(x) for x in v) + "}"
-    raise TypeError(type(v))
-
-
-def lua_row(vals: list) -> str:
-    while vals and vals[-1] is None:     # 뒤쪽 nil 생략
-        vals = vals[:-1]
-    return "{" + ",".join(lua_val(v) for v in vals) + "}"
-
-
-# 애드온 행의 필드 순서(compare_nodata.py 의 기준 데이터 표)
-ADDON_FIELDS = {
-    "q": ["name_ko", "level", "min_level", "starter_kind", "starter_id", "ender_kind", "ender_id", "alt_quests"],
-    "n": ["name_ko", "level_min", "level_max", "ui_map_id", "x", "y"],
-    "o": ["name_ko", "ui_map_id", "x", "y"],
-    "i": ["name_ko", "quality", "icon_file_id"],
-    "s": ["name_ko", "icon_file_id", "rank_ko", "learn_level"],
-}
-ADDON_KEYS = ("q", "n", "o", "i", "s")
-
-
-def best_points(locations) -> dict[tuple[str, int], tuple]:
-    """엔티티별 대표 좌표 1개: 상태 ok 를 ancestor 보다 먼저, 같은 상태면 원본 순서의 첫 점."""
-    best: dict[tuple[str, int], tuple] = {}
-    rank = {"ok": 0, "ancestor": 1}
-    for (kind, eid, role, _a, ui, x, y, _z, st) in locations:
-        if role != "spawn" or ui is None or x is None or st not in rank:
-            continue
-        cur = best.get((kind, eid))
-        if cur is None or rank[st] < cur[0]:
-            best[(kind, eid)] = (rank[st], ui, x, y)
-    return {k: v[1:] for k, v in best.items()}
-
+# ---------------------------------------------------------------- SQLite 도움 함수
 
 def _has_table(con, name: str) -> bool:
     return con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone() is not None
@@ -845,50 +779,6 @@ def _has_table(con, name: str) -> bool:
 
 def _has_col(con, table: str, col: str) -> bool:
     return any(r[1] == col for r in con.execute(f"PRAGMA table_info({table})"))
-
-
-from quest_alts import GOAL_MAX_SHARE, GOAL_MIN_LEN, _goal_key, same_goal_exclusive  # noqa: E402,F401  (백엔드와 같은 판정, 한 곳)
-
-
-def addon_rows_db(db_path: Path = DB_PATH) -> dict[str, list[tuple[int, list]]]:
-    """애드온 행을 SQLite(QuestieDB 단계 + 있으면 wago 단계)에서 만든다. 소비자: dev/WowfAsk/tests/compare_nodata.py."""
-    con = sqlite3.connect(f"file:{Path(db_path).resolve().as_posix()}?mode=ro", uri=True)
-    try:
-        pts = best_points(con.execute("SELECT kind, id, role, area_id, ui_map_id, x, y, zone_name_ko, status "
-                                      "FROM locations ORDER BY rowid"))
-        out: dict[str, list] = {k: [] for k in ADDON_KEYS}
-        alts = same_goal_exclusive(con) if _has_col(con, "quests", "exclusive_to") else {}
-        for (qid, nk, lv, ml, sk, sid, ek, eid) in con.execute(
-                "SELECT id, name_ko, level, min_level, starter_kind, starter_id, ender_kind, ender_id FROM quests"):
-            out["q"].append((qid, [nk, lv, ml, KIND_CODE.get(sk), sid, KIND_CODE.get(ek), eid, alts.get(qid)]))
-        for (nid, nk, lo, hi) in con.execute("SELECT id, name_ko, level_min, level_max FROM npcs"):
-            ui, x, y = pts.get(("npc", nid), (None, None, None))
-            if nk is not None or ui is not None:
-                out["n"].append((nid, [nk, lo, hi, ui, x, y]))
-        for (oid, nk) in con.execute("SELECT id, name_ko FROM objects"):
-            ui, x, y = pts.get(("object", oid), (None, None, None))
-            if nk is not None or ui is not None:
-                out["o"].append((oid, [nk, ui, x, y]))
-        for (iid, nk, q, ic) in con.execute("SELECT id, name_ko, quality, icon_file_id FROM items"):
-            if nk or ic:
-                out["i"].append((iid, [nk, q, ic]))
-        short = {"quest": "q", "npc": "n", "object": "o", "item": "i"}
-        have = {k: {e for e, _ in v} for k, v in out.items()}
-        for (kind, eid, nk) in con.execute(
-                "SELECT kind, id, name_ko FROM names_ko WHERE in_data=0 AND name_ko IS NOT NULL"):
-            k = short.get(kind)
-            if k and eid not in have[k]:          # 한국어 표에만 있는 ID: 이름만
-                out[k].append((eid, [nk]))
-        if _has_table(con, "spells"):             # wago: 직업/종족 기술과 특성 주문만(소형)
-            for (sid, nk, ic, rk, lv) in con.execute(
-                    "SELECT s.id, s.name_ko, s.icon_file_id, s.rank_ko, s.base_level FROM spells s WHERE s.id IN "
-                    "(SELECT spell_id FROM abilities UNION SELECT value FROM talents, json_each(talents.ranks))"):
-                out["s"].append((sid, [nk, ic, rk, lv]))
-    finally:
-        con.close()
-    for k in out:
-        out[k].sort(key=lambda e: e[0])
-    return out
 
 
 # ---------------------------------------------------------------- 라이선스 문서
@@ -941,13 +831,15 @@ def license_files(raw: dict, questie_license: str, lock: dict, wago: dict) -> di
 생성기: tools/wowf_db/build.py (wow-f 저장소)
 
 원본에 가한 변환:
-1. 필드 선택: 퀘스트(한국어 이름, 레벨, 최소 레벨, 시작/종료 주체 종류와 ID), NPC(한국어 이름, 레벨 범위,
-   대표 좌표), 오브젝트(한국어 이름, 대표 좌표), 아이템(한국어 이름)만 남겼다. 나머지 필드는 버렸다.
-2. 재구성: 엔티티를 SQLite 표(data/db/local.sqlite)의 행으로 다시 썼다(좌표 소수 둘째 자리).
+1. 필드 선택: 퀘스트, NPC, 오브젝트, 아이템 원본 표의 필드를 로컬 DB 의 표와 열(quests, npcs, objects, items,
+   names_ko, locations, quest_objective_npcs, waypoints, roaming, sources; 와스크 저장소 docs/14-local-db.md 4절)로 옮겼다.
+2. 재구성: 엔티티를 SQLite 표(data/db/local.sqlite)의 행으로 다시 썼다.
 3. 한국어 이름 병합: l10n/Forever/lookup*/koKR.lua 와 lookupOverrides.lua(koKR) 의 이름을 같은 행에 합쳤다.
    한국어 이름이 없으면 비워 두었다(영어로 대체하지 않음).
 4. 좌표: 원본 spawn 의 지역(AreaTable) ID 를 support/Forever/Zones/areaIdToUiMapId.lua 로 uiMapId 로 바꾸고,
-   엔티티마다 대표 좌표 1개를 골랐다. 좌표 값 자체는 재투영하지 않았다(원본이 이미 Forever 변환본).
+   spawn 점과 퀘스트 trigger 점마다 locations 표에 한 행으로 남겼다(소수 둘째 자리). 좌표 값 자체는 재투영하지 않았다
+   (원본이 이미 Forever 변환본). {{-1,-1}} 은 좌표 없이 status=instance 로 남겼다. 순찰 경로(waypoints 필드)는 연속 중복점을
+   줄이고 경로당 100점으로 솎아 waypoints 표에 남겼다.
 5. 원본의 보정 중 포에버 델타 계층(src/corrections/Forever 의 generated 델타 베이스, 트레이스, forever*Fixes)과
    legacy/classicQuestFixes.lua(클래식 퀘스트 보정, 선택적 브레드크럼 포함)만 적용했다. 나머지 클래식 보정(legacy/ 의 다른 파일)과
    진영별 동적 보정(LoadDynamic)은 적용하지 않았다(동적 트레이스의 시작/종료 주체는 양 진영 합집합으로 더했다). 델타에는 Wowhead 유래 주석과 플레이어 트레이스 집계가 섞여 있다(NOTICE.md).
@@ -1036,7 +928,7 @@ def other_sources_section(lock: dict) -> str:
         parts.append(
             f"[{n}] OpenMap  https://github.com/{om['repo']}\n"
             f"    커밋: {om['sha']} ({om.get('commit_date', '')}), 취득일 {om.get('acquired', '')}\n"
-            "    쓰는 값: 지역 레벨대, 던전 입구, 던전 보스 위치(local.sqlite 만).\n"
+            "    쓰는 값: 지역 레벨대, 던전 입구, 던전 보스 위치(local.sqlite).\n"
             "    라이선스: MIT, Copyright (c) 2026 OpenMap contributors. Blizzard 아트로 만든 텍스처와 지도 아트는 라이선스\n"
             "    범위 밖이며 쓰지 않는다(사본: OpenMap-MIT.txt).\n")
         n += 1
@@ -1045,13 +937,13 @@ def other_sources_section(lock: dict) -> str:
         parts.append(
             f"[{n}] What's Training  https://github.com/{tr['repo']}\n"
             f"    커밋: {tr['sha']} ({tr.get('commit_date', '')}), 취득일 {tr.get('acquired', '')}\n"
-            "    쓰는 값: 직업 교관 주문의 배우는 레벨·훈련 비용, 퀘스트로 배우는 직업 주문, 전문기술 숙련 단계와 제조법(local.sqlite 만).\n"
+            "    쓰는 값: 직업 교관 주문의 배우는 레벨·훈련 비용, 퀘스트로 배우는 직업 주문, 전문기술 숙련 단계와 제조법(local.sqlite).\n"
             "    라이선스: MIT, Copyright (c) 2019 (사본: WhatsTraining-MIT.txt)\n")
         n += 1
     if LEATRIX_NOTICE.is_file():
         parts.append(
             f"[{n}] Leatrix Maps (작성자 Leatrix)  https://www.curseforge.com/wow/addons/leatrix-maps\n"
-            "    쓰는 값: 지역 레벨, 던전/레이드 입구, 영혼의 치유사, 포털, 이동 수단 지점의 값만(local.sqlite 만, 행 출처 leatrix@<버전>).\n"
+            "    쓰는 값: 지역 레벨, 던전/레이드 입구, 영혼의 치유사, 포털, 이동 수단 지점의 값만(local.sqlite, 행 출처 leatrix@<버전>).\n"
             "    코드, 주석, 번역, 그림은 없다.\n"
             "    라이선스: All Rights Reserved(CurseForge 표기). 저작자 허락은 확인하지 못했다. 저작자나 권리자가 요청하면 제거한다.\n"
             "    고지: Leatrix-NOTICE.txt\n")
@@ -1063,7 +955,7 @@ def other_sources_section(lock: dict) -> str:
         "    값의 권리는 Blizzard Entertainment 에 있다.\n")
     n += 1
     parts.append(
-        f"[{n}] 교차 검증 기록과 저장소 위키 메모(local.sqlite 만)\n"
+        f"[{n}] 교차 검증 기록과 저장소 위키 메모(local.sqlite)\n"
         "    value_conflicts 표: 원천끼리 값이 다른 항목의 비교 기록. 빌드한 PC 에 갓존슨 통합 애드온이 설치돼 있으면\n"
         "    그 ItemCatalogData(wago DB2 변환본, Blizzard 게임 데이터) 값 중 우리 값과 다른 것이 비교 값으로 남는다.\n"
         "    갓존슨이 직접 쓴 안내와 좌표는 남기지 않는다.\n"
@@ -1078,7 +970,8 @@ def wowsims_section(lock: dict) -> str:
         return ""
     return (f"[3] wowsims/forever  https://github.com/{ws['repo']}\n"
             f"    커밋: {ws['sha']} ({ws.get('commit_date', '')}), 취득일 {ws.get('acquired', '')}\n"
-            "    쓰는 값: 아이템 품질(wago ItemSparse 에 없는 아이템만), 아이템 능력치와 무기 피해(local.sqlite).\n"
+            "    쓰는 값: 아이템 품질(wago ItemSparse 에 없는 아이템만), 아이템 능력치, 무기 피해, random_suffix, item_set_name\n"
+            "    (local.sqlite).\n"
             "    라이선스: MIT, Copyright (c) 2022 wowsims team (사본: wowsims-forever-MIT.txt)\n\n")
 
 
@@ -1108,7 +1001,10 @@ def wago_changes(w: dict) -> str:
     return (f"\n[wago.tools DB2, 빌드 {w['build']}, 취득 {w['acquired']}] 변환:\n"
             "1. 필드 선택: 주문(이름, 랭크 표기, 설명 원문, 아이콘 fileID, 레벨), 직업/종족 기술, 특성(Talent/TalentTab,\n"
             "   Trait 계열은 원본 행 그대로), 제작법(재료, 결과 아이템, 도안), 마법부여, 업적, 평판, 종족, 직업, 던전,\n"
-            "   지역 이름, 아이템 품질/아이콘/레벨, 주문 수치(재사용 대기시간, 지속시간, 사거리, 비용, 시전 시간, 효과 값)를\n"
+            "   지역 이름, 아이템 품질/아이콘/레벨, 아이템 속성(판매가, 귀속, 착용 부위, 중첩 등), 던전 조율 레벨\n"
+            "   (ContentTuning, MapDifficulty), 비행 지점과 경로(TaxiNodes, TaxiPath), 클라이언트 NPC·고정 오브젝트 이름\n"
+            "   (Creature, GameObjects: 빈 한국어 이름 채우기), 아이템 세트 구성품과 세트 효과(ItemSet, ItemSetSpell),\n"
+            "   주문 수치(재사용 대기시간, 지속시간, 사거리, 비용, 시전 시간, 효과 값과 설명 변수 정의)를\n"
             "   남겼다. 설명의 $ 변수는 같은 빌드 DB2 값으로 푼 사본을 따로 둔다(풀 수 없는 변수는 원문 유지). 원문도 남긴다.\n"
             "2. 걸러내기: OLD/TEST/DND 등 개발용 이름, 주문 이름이 없는 기술 행, ExpansionID<0 아이템, 시험용 전문기술.\n"
             "3. 병합: QuestieDB 아이템 행은 값을 보존하고 비어 있는 칸(품질, 아이콘, 레벨, 한국어 이름)만 채웠다.\n")
@@ -1471,7 +1367,7 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
       전체 build, build --wago, build --foreverdb 는 캐시를 읽지 않고 사이드카만 적용한다(docs/14 41절).
     build --npc-names-apply: 사이드카(캐시 학습분과 애드온 툴팁 수집분, docs/14 43절)만 기존 SQLite 에 적용한다. 캐시를 읽지 않는다
       (배포 후에도 쓰는 경로). 사이드카가 깨졌으면 짧은 오류와 종료 코드 2.
-    build --only notices: 기존 SQLite 와 잠금 파일로 데이터 고지(licenses/)만 다시 만든다."""
+    build --only notices: 잠금 파일과 원본 캐시로 데이터 고지(licenses/)만 다시 만든다(SQLite 를 읽지 않는다)."""
     t0 = time.time()
     out: dict = {}
     if curated:
@@ -1593,8 +1489,6 @@ def cmd_build(update: bool, only: str | None, raw_dir: Path = RAW_DIR, db_path: 
     else:
         lock = load_lock(lock_path)
     if only != "sqlite":
-        if not Path(db_path).is_file():
-            raise BuildError("local.sqlite 가 없다. 먼저 build 를 실행하라")
         fetch_sources(lock, raw_dir, log, fetch)                      # 라이선스 원문(대개 캐시)
         raw, questie_lic = load_raw(lock, raw_dir)
         w = lock.get("wago") or WAGO_DEFAULT
@@ -1700,11 +1594,13 @@ def cmd_check(raw_dir: Path = RAW_DIR, db_path: Path = DB_PATH, licenses_dir: Pa
     if not tp.is_file():
         msgs.append("데이터 고지 없음(licenses/THIRD_PARTY.txt)")
         ok = False
-    elif f"커밋: {sha}" not in tp.read_text(encoding="utf-8"):
-        msgs.append(f"데이터 고지의 QuestieDB 커밋 != 잠금 {sha}(build --only notices)")
-        ok = False
     else:
-        msgs.append(f"데이터 고지 일치 ({sha[:7]})")
+        m = re.search(r"\[1\] QuestieDB.*?커밋: ([0-9a-f]{40})", tp.read_text(encoding="utf-8"), re.S)
+        if not m or m.group(1) != sha:
+            msgs.append(f"데이터 고지의 QuestieDB 커밋 {m.group(1) if m else '?'} != 잠금 {sha}(build --only notices)")
+            ok = False
+        else:
+            msgs.append(f"데이터 고지 일치 ({sha[:7]})")
     if Path(db_path).is_file():
         ook, omsgs, _ = check_overrides(raw_dir, db_path, lock_path)
         vok, vmsgs, _ = check_validation(raw_dir, db_path, lock_path)

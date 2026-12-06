@@ -15,6 +15,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import build as B  # noqa: E402
+import quest_alts as QA  # noqa: E402
 from api_catalog import git_blob_sha  # noqa: E402
 
 QUEST_DB = """-- AUTO GENERATED FILE! DO NOT EDIT!
@@ -214,9 +215,8 @@ class TestParsers(unittest.TestCase):
         self.assertEqual(zr.resolve(123456), (None, "unmapped"))
         self.assertEqual(zr.resolve(-366), (None, "unmapped"))   # 음수 = QuestSort, 지도 아님
 
-    def test_lua_str_escapes(self):
-        s = 'a"b\\c\nd\x01'
-        self.assertEqual(B.parse_value(B.lua_str(s)), s)
+    def test_parse_value_string_escapes(self):
+        self.assertEqual(B.parse_value(r'"a\"b\\c\nd\001"'), 'a"b\\c\nd\x01')
 
 
 class TestTransform(unittest.TestCase):
@@ -257,11 +257,6 @@ class TestTransform(unittest.TestCase):
         self.assertEqual(json.loads(self.row("quest", 8)["exclusive_to"]), [7])
         self.assertEqual(json.loads(self.row("quest", 7)["exclusive_to"]), [8])
 
-    def test_lua_val_list_and_addon_exclusive_field(self):
-        self.assertEqual(B.lua_val([324, 526]), "{324,526}")
-        self.assertEqual(B.lua_row(["이름", None, None, None, None, None, None, [526]]), '{"이름",nil,nil,nil,nil,nil,nil,{526}}')
-        self.assertEqual(B.ADDON_FIELDS["q"][-1], "alt_quests")
-
     def test_same_goal_exclusive_specific_goal_or_name_ender_goal(self):
         con = sqlite3.connect(":memory:")
         con.execute("CREATE TABLE quests(id INTEGER, name_ko TEXT, name_en TEXT, objectives_ko TEXT, objectives_en TEXT, "
@@ -281,7 +276,7 @@ class TestTransform(unittest.TestCase):
             (1519, "대지의 부름", "Call B", '["나"]', '["Go B"]', "npc", 11, "[1516]"),
             (1, "무관", "None", None, None, None, None, "[]")]
         con.executemany("INSERT INTO quests VALUES(?,?,?,?,?,?,?,?)", rows)
-        self.assertEqual(B.same_goal_exclusive(con), {324: [526], 526: [324], 1000: [1004], 1004: [1000]})
+        self.assertEqual(QA.same_goal_exclusive(con), {324: [526], 526: [324], 1000: [1004], 1004: [1000]})
 
     def test_locations(self):
         locs = [l for l in self.t["locations"] if l[0] == "npc"]
@@ -293,11 +288,6 @@ class TestTransform(unittest.TestCase):
         self.assertEqual(by[(301, 99999)][8], "unmapped")
         self.assertIn(("quest", 8, "trigger", 12, 1429, 50.5, 60.25, None, "ok"), self.t["locations"])
         self.assertTrue(all(l[7] is None for l in self.t["locations"]))   # zone_name_ko 원천 없음
-
-    def test_best_points_prefers_ok(self):
-        pts = B.best_points(self.t["locations"])
-        self.assertEqual(pts[("npc", 197)], (1429, 1.0, 2.0))        # ok(12) 가 ancestor(9) 보다 우선
-        self.assertNotIn(("npc", 300), pts)
 
 
 class TestOutputs(unittest.TestCase):
@@ -366,6 +356,25 @@ class TestOutputs(unittest.TestCase):
         ok, msgs = B.cmd_check(self.raw, self.db, self.lic, self.lock)
         self.assertFalse(ok)
 
+    def test_only_notices_needs_no_sqlite(self):
+        out = self.build(only="notices")
+        self.assertFalse(self.db.exists())                                 # SQLite 를 읽지도 만들지도 않는다
+        self.assertEqual(out["notices"]["files"], len(list(self.lic.iterdir())))
+        self.assertIn(SHA, (self.lic / "THIRD_PARTY.txt").read_text(encoding="utf-8"))
+
+    def test_check_reports_missing_or_mismatched_notice(self):
+        self.build()
+        tp = self.lic / "THIRD_PARTY.txt"
+        text = tp.read_text(encoding="utf-8")
+        tp.unlink()
+        ok, msgs = B.cmd_check(self.raw, self.db, self.lic, self.lock)
+        self.assertFalse(ok)
+        self.assertTrue(any(m.startswith("데이터 고지 없음") for m in msgs), msgs)
+        tp.write_text(text.replace(SHA, "d" * 40), encoding="utf-8")
+        ok, msgs = B.cmd_check(self.raw, self.db, self.lic, self.lock)
+        self.assertFalse(ok)
+        self.assertTrue(any("d" * 40 in m and SHA in m for m in msgs if m.startswith("데이터 고지의")), msgs)
+
     def test_missing_lock_message(self):
         self.lock.unlink()
         with self.assertRaises(B.BuildError):
@@ -396,12 +405,30 @@ class TestCommittedThirdParty(unittest.TestCase):
             self.assertIn("All Rights Reserved", self.third)
         self.assertIn("게임 클라이언트에서 얻은 한국어 이름", self.third)
 
-    def test_notice_copies_are_bundled_byte_for_byte(self):
-        copies = B.other_license_copies(self.lock)
-        self.assertTrue(copies)
-        for name, src in copies.items():
-            self.assertEqual((self.LIC / name).read_text(encoding="utf-8"), src.read_text(encoding="utf-8"), name)
+    # licenses/ 의 전문 사본 -> 잠금 파일의 (저장소, 상류 경로). 사본이 상류 파일과 바이트 그대로인지 git blob sha 로 본다
+    UPSTREAM = {
+        "GPL-3.0.md": ("Questie/QuestieDB", "gpl-3.0.md"),
+        "QuestieDB-LICENSE.md": ("Questie/QuestieDB", "LICENSE.md"),
+        "Questie-LICENSE.md": ("Questie/Questie", "LICENSE.md"),
+        "OpenMap-MIT.txt": ("openmap-world/openmap", "LICENSE"),
+        "wowsims-forever-MIT.txt": ("wowsims/forever", "LICENSE"),
+        "WhatsTraining-MIT.txt": ("fusionpit/WhatsTraining", "LICENSE"),
+        "ForeverDB-LICENSE-DATA.txt": ("foreverfraddons/forever-db", "ForeverDB/LICENSE-DATA.txt"),
+        "ForeverDB-LICENSE-AllTheThings.txt": ("foreverfraddons/forever-db", "ForeverDB/LICENSE-AllTheThings.txt"),
+        "ForeverDB-LICENSE-pfQuest.txt": ("foreverfraddons/forever-db", "ForeverDB/LICENSE-pfQuest.txt"),
+        "ForeverDB-LICENSE-DropTables.txt": ("foreverfraddons/forever-db", "ForeverDB/LICENSE-DropTables.txt"),
+    }
+
+    def test_license_copies_match_locked_upstream_blobs(self):
+        locked = {(s["repo"], f["path"]): f["blob_sha"] for s in self.lock["sources"] for f in s["files"]}
+        for name, key in self.UPSTREAM.items():
+            self.assertIn(key, locked, name)
+            self.assertEqual(git_blob_sha((self.LIC / name).read_bytes()), locked[key], name)
             self.assertIn(name, self.third, name)
+        copies = B.other_license_copies(self.lock)                         # 생성기가 동봉 목록에 넣는 사본
+        self.assertTrue(set(copies) - {"Leatrix-NOTICE.txt"} <= set(self.UPSTREAM), sorted(copies))
+        if B.LEATRIX_NOTICE.is_file():                                      # Leatrix 고지는 상류 파일이 아니라 vendor 원본과 같다
+            self.assertEqual((self.LIC / "Leatrix-NOTICE.txt").read_bytes(), B.LEATRIX_NOTICE.read_bytes())
 
     # 고지 파일 이름 꼴: <원천>-LICENSE*, <원천>-MIT, <원천>-NOTICE, Blizzard-WagoDB2, GPL-3.0.md. 상류 파일 이름(LICENSE.md, LICENSE-GPL.txt)은 해당 없음
     NAME_RX = re.compile(r"(?<![\w./-])(?:[A-Za-z][\w.]*-(?:LICENSE[\w-]*|MIT|NOTICE|WagoDB2)\.(?:txt|md)|GPL-3\.0\.md)(?![\w])")
