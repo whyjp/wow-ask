@@ -1,8 +1,8 @@
 # 36a. 하네스 코어와 실행기 어댑터 분리 설계 (36 부록)
 
 ## 문서 정보
-- 상위 문서: [36-public-beta-plan](36-public-beta-plan.md) 2절. 작성 2026-12-05. 상태: **설계안, 컨펌 대기**. 코드 변경 없음.
-- 근거: 하네스 결합도 분석 보고서(이하 HN, 36의 9절에 위치), `docs/21-providers.md`, `docs/results/providers/event-mapping.md`, 코드 직접 확인(기준은 36 과 같은 main `9a8bd59`. `claude_runner.py` 의 줄 번호는 이 커밋의 것이고 `[관찰]`, `service.py` 의 줄 번호는 P0 착수 때 맞춘다 `[미검증]`).
+- 상위 문서: [36-public-beta-plan](36-public-beta-plan.md) 2절. 작성 2026-12-05. 상태: **P1 부분(경계 1, 12절의 S0~S6)은 이 설계로 구현돼 main `3533c7e` 에 병합됐다(2026-12-06).** P1b(8절)와 실험 경로용 `ToolLoop`(P6)는 설계안이다. 이 문서는 코드를 바꾸지 않는다.
+- 근거: 하네스 결합도 분석 보고서(이하 HN, 36의 9절에 위치), `docs/21-providers.md`, `docs/results/providers/event-mapping.md`, 코드 직접 확인(줄 번호는 P1 전의 main `9a8bd59` 에서 확인한 것이다 `[관찰]`. P1 병합 뒤(main `3533c7e`) 러너 코드의 일부가 `executors/` 와 하네스 모듈로 옮겨졌으므로, 이 문서의 `claude_runner.py`·`service.py` 줄 번호는 P1 전의 위치를 가리킨다).
 - 표기: `[관찰]` 이 문서 작성 중 코드나 명령으로 확인, `[관찰 HN]` 보고서가 확인, `[인용]` 문서 근거, `[추정]`, `[미검증]`, `[설계 판단]` 근거 자료 없이 내린 설계 선택.
 - 이 부록이 답하는 질문: 로그인 방식과 모델 제공자가 늘어도 하네스 로직을 한 벌로 유지하려면 경계를 어디에 두고, 어떤 순서로 옮기며, 무엇으로 동작 불변을 증명하는가.
 
@@ -199,7 +199,7 @@ class Executor(Protocol):
 1. 위로 새는 차이는 `Capabilities`(6절)로만 표현한다. 하네스가 경로 이름으로 분기하는 코드는 두지 않는다.
 2. Claude CLI 가 암묵적으로 해 주는 일(병렬 도구 호출, 턴 상한, 스키마 재시도, 부분 JSON, 접두 캐시)을 `ToolLoop` 가 다시 구현해야 한다. 같은 평가 세트(docs/21 6.2)로 동등성을 확인하기 전에는 그 경로를 "실험"으로 표시한다.
 3. 프로세스 안 디스패치의 범위: `prefetch._server()` 는 `wowlocal`, `wowwiki`, `wowfstate` 만 만든다 `[관찰 prefetch.py:757-769]`. `game_mcp.GameServer`, `wowdb_proxy_mcp.ProxyServer` 에도 `handle` 이 있으나 `[관찰]` 프로세스 안에서 만들어 부르는 경로는 확인하지 않았다 `[미검증]`. P6 의 선행 확인 항목이다.
-4. Antigravity 약관은 하니스를 외부 에이전트 루프의 모델 프록시로 쓰는 것을 금지한다(36b 6.3). 그래서 `gemini.agy` 는 `LoopExecutor` 의 전송 계층으로 쓰지 않고 CLI 소유 루프로만 쓴다(36의 C14).
+4. Antigravity 약관은 하니스를 외부 에이전트 루프의 모델 프록시로 쓰는 것을 금지한다(36b 6.3). 그래서 `gemini.agy` 는 `LoopExecutor` 의 전송 계층으로 쓰지 않고 CLI 소유 루프로만 쓰는 것을 권한다(권고이며 C14 는 열림, 36 의 7.3 Q3).
 
 ## 6. Capabilities 와 하네스 쪽 처리
 
@@ -268,7 +268,7 @@ docs/21 4.2 는 11개 필드다. 하네스가 실제로 분기하는 7개만 남
 - epoch 입력을 "답 재료 목록"으로 명시한다: 프롬프트 상수 모듈, `categories.py`, `local_mcp.py`, `wiki_mcp.py`, 결정적 후처리 모듈. 설치 환경의 DB 는 수정 시각 대신 데이터 매니페스트의 `sha256`(36c 4절), 개발 체크아웃은 지금처럼 크기와 수정 시각.
 - 누락을 막는 시험: 하네스 패키지의 모듈 가운데 "재료 목록"에도 "제외 목록"에도 없는 파일이 있으면 실패한다. 새 파일을 만든 사람이 둘 중 하나에 넣도록 강제한다.
 - 영향: 서명이 바뀌는 릴리스에서 기존 캐시가 한 번 전부 무효가 된다(`CACHE_SCHEMA` 를 올린다). 틀린 답을 재사용하지 않는 쪽이라 받아들인다.
-- **이 변경은 P1 이 아니다.** 겉으로 달라지는 것(캐시가 한 번 비워진다)이 있는 의도한 동작 변경이라 별도 게이트 P1b 다(36의 6절, C30). 두 번째 제공자를 싣기 전에 끝낸다.
+- **이 변경은 P1 이 아니다.** 겉으로 달라지는 것(캐시가 한 번 비워진다)이 있는 의도한 동작 변경이라 별도 게이트 P1b 다(36의 6절, C30 은 2026-12-06 권고대로 확정, 시작은 별도 사용자 지시). 두 번째 제공자를 싣기 전에 끝낸다.
 
 답 캐시와 프롬프트 접두 캐시는 별개다. 이 절은 답 캐시만 다룬다.
 
@@ -290,7 +290,7 @@ docs/21 4.2 는 11개 필드다. 하네스가 실제로 분기하는 7개만 남
 
 지키는 방법:
 
-1. **선행 작업(P1 의 첫 커밋)**: `test_prompt_hashes.py` 를 추가한다. 이 시험이 들어가기 전에는 상수를 옮기지 않는다. 고정할 대상 `[관찰: 상수 이름은 코드에서 확인]`:
+1. **선행 작업(P1 의 첫 커밋, main 에 있다)**: `test_prompt_hashes.py`. 이 시험 없이는 상수를 옮기지 않는다. 고정할 대상 `[관찰: 상수 이름은 코드에서 확인]`:
    - `claude_runner` 의 프롬프트 상수 전부: `SYSTEM_PROMPT`, `DEEP_POLICY_PROMPT`, `EVIDENCE_PROMPT`, `MEMORY_PROMPT`, `PREFETCH_PROMPT`, `WIKI_PROMPT`, `LOCAL_PROMPT`(`CHAIN_PROMPT` 포함), `STATE_PROMPT`, `GAME_PROMPT`, `TONE_PROMPT`, `PERSONA_PROMPT`, 빠른 답의 `FAST_PROMPT`·`FAST_STATE_PROMPT`·`FAST_LOCAL_PROMPT`·`FAST_WIKI_PROMPT`, `SALVAGE_PROMPT`, `VERIFY_PROMPT`, 접미 `WOWDB_DOWN_PROMPT`·`LOCAL_ONLY_PROMPT`.
    - 스키마: `SCHEMA`, `FAST_SCHEMA`, `SALVAGE_SCHEMA`, `VERIFY_SCHEMA`(직렬화한 문자열의 해시. `--json-schema` 로 그대로 나간다).
    - `categories.HARNESS` 의 범주 하네스 7종 전체와 조건부 꼬리(`*_NOTICE`) 전부. 지금은 `QUEST_HARNESS` 의 길이 상한과 `ZONE_QUEST_NOTICE` 의 길이만 검사한다.
