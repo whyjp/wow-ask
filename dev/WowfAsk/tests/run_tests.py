@@ -6412,7 +6412,7 @@ def lead_spaces(s):
 def sc_indent():
     print("[indent] 하위 항목 들여쓰기: 백엔드 표준형('>' 접두) -> 슬롯 -> 말풍선, 걸이식 줄바꿈, 폭 상한, 토큰 보존")
     import wask.claude_runner as cr
-    import slots as slotmod
+    import wask.slots as slotmod
     m, lines = indent_mock("indent")
     check("indent: 백엔드 표준형 ('>' 접두, 표지 정규화)", lines[2:7] == [
         INDENT_RAW[2], ">· 재료는 {i:2589} 를 모으고 남는 것은 경매장에 팔아 다음 지역에서 쓸 금화를 마련해 두면 좋습니다",

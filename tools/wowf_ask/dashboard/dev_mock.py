@@ -1179,7 +1179,7 @@ class Handler(BaseHTTPRequestHandler):
         if p.startswith("/api/query/") and p.endswith("/report"):   # 질의 ID 리포트(합성 레코드로 같은 모양)
             import sys
             sys.path.insert(0, str(HERE.parent))
-            import report
+            import wask.report as report
             r = MOCK.records.get(p[len("/api/query/"):-len("/report")])
             if not r:
                 return self._json({"error": "not found"}, 404)

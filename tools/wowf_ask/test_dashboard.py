@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import wask.dashboard_server as ds  # noqa: E402
 import wask.service as sv  # noqa: E402
-import slots as sl  # noqa: E402
+import wask.slots as sl  # noqa: E402
 
 SID = "AbCd1234"
 QC = "K7R4XQ"   # 질의 ID 스레드 코드(계약 28절): 시험 질의 ID 는 f"{QC}-001" 모양

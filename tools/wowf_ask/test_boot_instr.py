@@ -464,7 +464,7 @@ class OldConsumerTest(unittest.TestCase):
             got = {r["qid"]: r for r in rf.load()}
         self.assertEqual(got["K7R4XQ-001"]["timing"]["init_ms"], 1200)
         self.assertEqual(got["K7R4XQ-002"]["timing"], {"lines_ms": 1, "done_ms": 2})
-        import report
+        import wask.report as report
         rep = report.build_report(got["K7R4XQ-001"])
         self.assertEqual(rep["timing"]["init_ms"], 1200)
         self.assertEqual(rep["timing"]["exit"]["wait_ms"], 800)

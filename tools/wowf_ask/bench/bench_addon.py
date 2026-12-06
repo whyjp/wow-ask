@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _common as C  # noqa: E402
 
 import wask.service as service  # noqa: E402
-from slots import render_data, fit_record, DATA_MAX_BYTES  # noqa: E402
+from wask.slots import render_data, fit_record, DATA_MAX_BYTES  # noqa: E402
 
 ADDON = C.REPO / "dev" / "WowfAsk"
 
