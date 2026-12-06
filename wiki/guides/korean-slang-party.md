@@ -6,8 +6,8 @@ factions: [Alliance, Horde]
 tags: [은어, 속어, 줄임말, 파티 은어, 분배, 입찰, 주특입, 선입, 차비, 선입차비, 선입팟, 올차비, 풀퀘팟, 귀족, 파장, 도핑, 적중, 방숙, 파템, 몰이, 앵벌, 골팟, 와린이, 와포, 확고팟]
 sources:
   - {"url": "https://gall.dcinside.com/", "title": "디시인사이드 포에버 마이너 갤러리 (2026-12-03 조사, 개별 글 번호는 적지 않음)", "accessed": "2026-12-03"}
-  - {"url": "https://www.inven.co.kr/board/wow/6567/14466", "title": "GPT한테 정리시킨 와우 용어 모음 (작성자가 생성형 AI 목록이며 미검증이라고 밝힘)", "date": "2026-10-31", "accessed": "2026-12-03"}
-  - {"url": "https://www.inven.co.kr/board/wow/6567/32094", "title": "주특입 에 의미", "date": "2026-12-03", "accessed": "2026-12-03"}
+  - {"url": "local:third-party-public-guide-e", "title": "제3자 공개 용어 모음 글 1편(인벤 포에버 게시판, 작성자가 생성형 AI 목록이며 미검증이라고 밝힘, 식별 정보 생략)", "accessed": "2026-12-03"}
+  - {"url": "local:third-party-public-guide-f", "title": "제3자 공개 질문 글 1편(인벤 포에버 게시판, 파티 분배 용어 뜻 질문, 식별 정보 생략)", "accessed": "2026-12-03"}
 status: unverified
 updated: 2026-12-03
 game_build: 1.60.1.71139
@@ -75,6 +75,6 @@ WoW Forever(와우 포에버). community. 출처 [0].
 ## 출처
 
 - [0] 디시인사이드 포에버 마이너 갤러리 조사 노트(2026-12-03, 공개 글 본문과 댓글 40건과 목록). 글 번호와 본문은 옮기지 않았다
-- [1] 인벤 포에버 게시판 용어 모음, 2026-10-31. 생성형 AI 목록(작성자 밝힘)
-- [2] 인벤 포에버 게시판 질문 글, 2026-12-03
+- [1] 제3자 공개 용어 모음 글 1편(인벤 포에버 게시판, 식별 정보 생략). local:third-party-public-guide-e (접근 2026-12-03). 생성형 AI 목록(작성자 밝힘)
+- [2] 제3자 공개 질문 글 1편(인벤 포에버 게시판, 식별 정보 생략). local:third-party-public-guide-f (접근 2026-12-03)
 - 이 정리 문장은 이 저장소의 것이다. 게임 이름과 데이터의 권리는 Blizzard Entertainment에 있고, 원 글의 권리는 각 작성자에게 있다. 개인 사용 목적

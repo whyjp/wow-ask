@@ -5,7 +5,7 @@ kind: guide
 factions: [Alliance, Horde]
 tags: [포에버 차이, NPC 없음, NPC 부재, NPC 가 없다, 팔란다르, Palandar, 야전 지휘관 팔란다르, Field Captain Palandar, 221471, 그늘숲 임무, Duskwood Mission, 그늘숲, Duskwood, 81730]
 sources:
-  - {"url": "https://us.forums.blizzard.com/en/wow/t/field-captain-palandar-isnt-showing-up-in-emerald-grove-duskwood/2411402", "title": "블리자드 US 포럼 버그 보고 글: 야전 지휘관 팔란다르가 나타나지 않는다(플레이어 3명, 2026-11-11~21, 운영진 답변 없음)", "accessed": "2026-12-05"}
+  - {"url": "local:third-party-public-guide-i", "title": "제3자 공개 버그 보고 글 1편(블리자드 US 포럼, 플레이어 3명, 운영진 답변 없음, 식별 정보 생략)", "accessed": "2026-12-05"}
   - {"url": "local:user-observation-2026-12-05", "title": "사용자 인게임 관찰 한 건(2026-12-05): 그늘숲 DB 좌표에서 야전 지휘관 팔란다르를 보지 못했다", "accessed": "2026-12-05"}
   - {"url": "local:data/db/local.sqlite", "title": "로컬 DB npcs 221471(origin delta, 스폰 좌표 4곳), quests 81730~81747(전부 delta 층)", "accessed": "2026-12-05"}
 status: community
@@ -59,7 +59,7 @@ game_build: 1.60.1.71139
 
 ## 출처
 
-- 블리자드 US 포럼 버그 보고 글(2026-12-05 접근, 사실만 정리, 작성자 표기 안 함).
+- 제3자 공개 버그 보고 글 1편(블리자드 US 포럼, 식별 정보 생략). local:third-party-public-guide-i (접근 2026-12-05, 사실만 정리).
 - 사용자 인게임 관찰(2026-12-05, 한 건).
 - 로컬 DB `data/db/local.sqlite`(빌드 1.60.1.71139).
 

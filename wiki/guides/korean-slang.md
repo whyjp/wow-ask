@@ -5,11 +5,11 @@ kind: glossary
 factions: [Alliance, Horde]
 tags: [은어, 속어, 줄임말, 별칭, 용어, 은어 사전, 확고, 천골마, 딜야드, 주특입, 나락, 강물터, 뜻, 무슨 말]
 sources:
-  - {"url": "https://www.inven.co.kr/board/wow/6567/31713", "title": "알터렉 확고 찍었는데 무기랑 반지부터 살까 천골마 살까..?", "date": "2026-12-02", "accessed": "2026-12-03"}
+  - {"url": "local:third-party-public-guide-d", "title": "제3자 공개 질문 글 1편(인벤 포에버 게시판, 평판 보상 구매 순서 질문, 식별 정보 생략)", "accessed": "2026-12-03"}
   - {"url": "https://www.gamemeca.com/view.php?gid=35821", "title": "흑마법사의 꿈 에픽 공포마를 타보자", "date": "2005-04-22", "accessed": "2026-12-03"}
   - {"url": "https://www.gamemeca.com/view.php?gid=36965", "title": "최고의 야드가 되기 위한 지름길! 탱&딜 야드 세부 공략!", "date": "2010-03-04", "accessed": "2026-12-03"}
-  - {"url": "https://www.inven.co.kr/board/wow/6567/32094", "title": "주특입 에 의미", "date": "2026-12-03", "accessed": "2026-12-03"}
-  - {"url": "https://www.inven.co.kr/board/wow/6567/14466", "title": "GPT한테 정리시킨 와우 용어 모음 (작성자가 생성형 AI 목록이며 미검증이라고 밝힘)", "date": "2026-10-31", "accessed": "2026-12-03"}
+  - {"url": "local:third-party-public-guide-f", "title": "제3자 공개 질문 글 1편(인벤 포에버 게시판, 파티 분배 용어 뜻 질문, 식별 정보 생략)", "accessed": "2026-12-03"}
+  - {"url": "local:third-party-public-guide-e", "title": "제3자 공개 용어 모음 글 1편(인벤 포에버 게시판, 작성자가 생성형 AI 목록이며 미검증이라고 밝힘, 식별 정보 생략)", "accessed": "2026-12-03"}
   - {"url": "https://gall.dcinside.com/", "title": "디시인사이드 포에버 마이너 갤러리 (2026-12-03 조사, 개별 글 번호는 적지 않음)", "accessed": "2026-12-03"}
 status: unverified
 updated: 2026-12-03
@@ -65,11 +65,11 @@ game_build: 1.60.1.71139
 
 ## 출처
 
-- [0] 인벤 포에버 게시판 질문 글, 2026-12-02
+- [0] 제3자 공개 질문 글 1편(인벤 포에버 게시판, 식별 정보 생략). local:third-party-public-guide-d (접근 2026-12-03)
 - [1] 게임메카 흑마법사 공포마 기사, 2005-04-22
 - [2] 게임메카 야드 공략, 2010-03-04
-- [3] 인벤 포에버 게시판 질문 글, 2026-12-03
-- [4] 인벤 포에버 게시판 용어 모음, 2026-10-31. 생성형 AI 목록(작성자 밝힘)
+- [3] 제3자 공개 질문 글 1편(인벤 포에버 게시판, 식별 정보 생략). local:third-party-public-guide-f (접근 2026-12-03)
+- [4] 제3자 공개 용어 모음 글 1편(인벤 포에버 게시판, 식별 정보 생략). local:third-party-public-guide-e (접근 2026-12-03). 생성형 AI 목록(작성자 밝힘)
 - [5] 디시인사이드 포에버 마이너 갤러리 조사 노트(2026-12-03). 등급은 커뮤니티 글 기준이고 글 번호와 본문은 옮기지 않았다
 - 나머지 근거는 분류별 페이지의 출처와 로컬 DB, 설치 애드온 `[관찰]` 기록을 본다
 - 이 정리 문장은 이 저장소의 것이다. 게임 이름과 데이터의 권리는 Blizzard Entertainment에 있고, 원 글의 권리는 각 작성자에게 있다. 개인 사용 목적

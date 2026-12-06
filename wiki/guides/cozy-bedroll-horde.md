@@ -59,7 +59,7 @@ chain: cozy-bedroll
 - 할 일: 돌발톱 산맥 해바위 야영지 근처 산 위의 작은 캠프로 올라가 휴대용 쓰레기통을 클릭해 완료한다.
 - 조건: 1단계 완료
 - 보상: 경험치, 12칸 가방 낡은 연장통(아이템 221498은 로컬 DB로 확인, 보상 단계는 공략 글 기준)
-- 참고: 얼라이언스 2단계와 같다. 충돌: 캠프 방향(인벤 북서쪽, 위키 북동쪽), 레벨(wowdb 24, 위키 40).
+- 참고: 얼라이언스 2단계와 같다. 충돌: 캠프 방향(공개 공략 글 북서쪽, 위키 북동쪽), 레벨(wowdb 24, 위키 40).
 
 ### 3. 허겁지겁 (Scramble)
 
@@ -68,7 +68,7 @@ chain: cozy-bedroll
 - 목표 지점: 돌발톱 산맥 39.6, 49.8
 - 할 일: 캠프 북쪽 언덕을 점프로 올라가 꼭대기의 흙무더기를 찾는다.
 - 조건: 디딤돌 완료
-- 참고: 퀘스트 ID 79980은 wowdb와 위키 기준(wowdb 레벨 24, 최소 14). 한국어 이름 허겁지겁은 티스토리 1편 한 건 기준이며 좌표 39.63, 49.88이 위키의 종료 지점(39.6, 49.9)과 맞는다(community). wow.gg 한국어판은 경계 태세로 적었으나 같은 글의 다른 단계명도 클라이언트 표기와 달라 기계 번역으로 보고 채택하지 않았다 [미검증].
+- 참고: 퀘스트 ID 79980은 wowdb와 위키 기준(wowdb 레벨 24, 최소 14). 한국어 이름 허겁지겁은 공개 후기 글 한 편 기준이며 좌표 39.63, 49.88이 위키의 종료 지점(39.6, 49.9)과 맞는다(community). wow.gg 한국어판은 경계 태세로 적었으나 같은 글의 다른 단계명도 클라이언트 표기와 달라 기계 번역으로 보고 채택하지 않았다 [미검증].
 
 ### 4. (한국어 이름 미확인) (Rekindle)
 
@@ -99,7 +99,7 @@ chain: cozy-bedroll
 - 할 일: 소라딘의 성벽 위 작은 방까지 올라가 배낭을 클릭해 완료한다.
 - 조건: 손 더럽히는 일 완료
 - 보상: 경험치
-- 참고: 얼라이언스 6단계와 같다(경로 충돌 포함). 티스토리의 메네실 항구 경로는 얼라이언스 기준이다.
+- 참고: 얼라이언스 6단계와 같다(경로 충돌 포함). 공개 후기 글의 메네실 항구 경로는 얼라이언스 기준이다.
 
 ### 7. 여기가 분명해 (This Must Be The Place)
 
@@ -131,11 +131,11 @@ chain: cozy-bedroll
   "chain": "cozy-bedroll", "name_ko": "아늑한 침낭", "name_en": "Cozy Sleeping Bag", "faction": "Horde",
   "steps": [
     {"ordinal": 1, "segment": "faction", "quest_id": 79007, "name_ko": "...그때 찾은 그 기록", "name_en": "...and that note you found", "giver": {"kind": "object", "id": null, "name": "불타버린 잔해 (불모의 땅 타우라조 야영지 남쪽, 46.4, 73.9)"}, "location": {"zone": "서부 몰락지대", "map_id": 1436, "x": 37.5, "y": 50.7}, "objective": "타우라조 야영지 남쪽 잔해에서 받은 쪽지가 말하는 '쌍둥이 땅'을 찾아, 서부 몰락지대 알렉스턴 농장의 불타버린 잔해를 클릭해 완료한다.", "requires": "레벨 14 이상", "rewards": "경험치와 소량의 은화, 물약류(위키 기준)", "notes": "호드는 불모의 땅에서 받고 서부 몰락지대에서 완료한다(얼라이언스는 반대). 퀘스트 ID 79007은 위키 기준.", "status": "community", "source_idx": 0},
-    {"ordinal": 2, "segment": "common", "quest_id": 79192, "name_ko": "디딤돌", "name_en": "Stepping Stones", "giver": {"kind": "object", "id": null, "name": "불타버린 잔해 (1단계 완료 지점, 서부 몰락지대 37.5, 50.7)"}, "location": {"zone": "돌발톱 산맥", "map_id": 1442, "x": 40.8, "y": 52.6}, "objective": "돌발톱 산맥 해바위 야영지 근처 산 위의 작은 캠프로 올라가 휴대용 쓰레기통을 클릭해 완료한다.", "requires": "1단계 완료", "rewards": "경험치, 12칸 가방 낡은 연장통(아이템 221498은 로컬 DB로 확인, 보상 단계는 공략 글 기준)", "notes": "얼라이언스 2단계와 같다. 충돌: 캠프 방향(인벤 북서쪽, 위키 북동쪽), 레벨(wowdb 24, 위키 40).", "status": "conflict", "source_idx": 0},
-    {"ordinal": 3, "segment": "common", "quest_id": 79980, "name_ko": "허겁지겁", "name_en": "Scramble", "giver": {"kind": "object", "id": null, "name": "휴대용 쓰레기통 (돌발톱 산맥 캠프)"}, "location": {"zone": "돌발톱 산맥", "map_id": 1442, "x": 39.6, "y": 49.8}, "objective": "캠프 북쪽 언덕을 점프로 올라가 꼭대기의 흙무더기를 찾는다.", "requires": "디딤돌 완료", "rewards": "", "notes": "퀘스트 ID 79980은 wowdb와 위키 기준(wowdb 레벨 24, 최소 14). 한국어 이름 허겁지겁은 티스토리 1편 한 건 기준이며 좌표 39.63, 49.88이 위키의 종료 지점(39.6, 49.9)과 맞는다(community). wow.gg 한국어판은 경계 태세로 적었으나 같은 글의 다른 단계명도 클라이언트 표기와 달라 기계 번역으로 보고 채택하지 않았다 [미검증].", "status": "community", "source_idx": 0},
+    {"ordinal": 2, "segment": "common", "quest_id": 79192, "name_ko": "디딤돌", "name_en": "Stepping Stones", "giver": {"kind": "object", "id": null, "name": "불타버린 잔해 (1단계 완료 지점, 서부 몰락지대 37.5, 50.7)"}, "location": {"zone": "돌발톱 산맥", "map_id": 1442, "x": 40.8, "y": 52.6}, "objective": "돌발톱 산맥 해바위 야영지 근처 산 위의 작은 캠프로 올라가 휴대용 쓰레기통을 클릭해 완료한다.", "requires": "1단계 완료", "rewards": "경험치, 12칸 가방 낡은 연장통(아이템 221498은 로컬 DB로 확인, 보상 단계는 공략 글 기준)", "notes": "얼라이언스 2단계와 같다. 충돌: 캠프 방향(공개 공략 글 북서쪽, 위키 북동쪽), 레벨(wowdb 24, 위키 40).", "status": "conflict", "source_idx": 0},
+    {"ordinal": 3, "segment": "common", "quest_id": 79980, "name_ko": "허겁지겁", "name_en": "Scramble", "giver": {"kind": "object", "id": null, "name": "휴대용 쓰레기통 (돌발톱 산맥 캠프)"}, "location": {"zone": "돌발톱 산맥", "map_id": 1442, "x": 39.6, "y": 49.8}, "objective": "캠프 북쪽 언덕을 점프로 올라가 꼭대기의 흙무더기를 찾는다.", "requires": "디딤돌 완료", "rewards": "", "notes": "퀘스트 ID 79980은 wowdb와 위키 기준(wowdb 레벨 24, 최소 14). 한국어 이름 허겁지겁은 공개 후기 글 한 편 기준이며 좌표 39.63, 49.88이 위키의 종료 지점(39.6, 49.9)과 맞는다(community). wow.gg 한국어판은 경계 태세로 적었으나 같은 글의 다른 단계명도 클라이언트 표기와 달라 기계 번역으로 보고 채택하지 않았다 [미검증].", "status": "community", "source_idx": 0},
     {"ordinal": 4, "segment": "common", "quest_id": 80001, "name_ko": null, "name_en": "Rekindle", "giver": {"kind": "none", "id": null, "name": "돌발톱 산맥 캠프"}, "location": {"zone": "돌발톱 산맥", "map_id": 1442, "x": null, "y": null}, "objective": "캠프에서 모닥불을 다시 피우는 선택 퀘스트.", "requires": "디딤돌 완료", "rewards": "", "notes": "선택 단계. 퀘스트 ID 80001은 wowdb와 위키 기준(위키: 시작·종료 모두 모닥불 터, 보상 Flint and Tinder). 한국어 이름은 찾지 못해 미확인.", "status": "community", "source_idx": 0, "branches": {"kind": "optional", "note": "하지 않아도 다음 단계로 진행된다"}},
     {"ordinal": 5, "segment": "common", "quest_id": 79974, "name_ko": "손 더럽히는 일", "name_en": "Wet Job", "giver": {"kind": "object", "id": null, "name": "흙무더기 (돌발톱 산맥 북쪽 언덕)"}, "location": {"zone": "모단 호수", "map_id": 1432, "x": 49.5, "y": 12.8}, "objective": "모단 호수 북쪽 돌다지 댐의 독수리 조각상을 클릭한다.", "requires": "이전 단계 완료", "rewards": "경험치와 은화", "notes": "얼라이언스 5단계와 같다.", "status": "community", "source_idx": 0},
-    {"ordinal": 6, "segment": "common", "quest_id": 79975, "name_ko": "독수리의 주먹", "name_en": "Eagle's Fist", "giver": {"kind": "object", "id": null, "name": "독수리 조각상 (모단 호수 돌다지 댐)"}, "location": {"zone": "아라시 고원", "map_id": 1417, "x": 22.5, "y": 24.2}, "objective": "소라딘의 성벽 위 작은 방까지 올라가 배낭을 클릭해 완료한다.", "requires": "손 더럽히는 일 완료", "rewards": "경험치", "notes": "얼라이언스 6단계와 같다(경로 충돌 포함). 티스토리의 메네실 항구 경로는 얼라이언스 기준이다.", "status": "conflict", "source_idx": 0, "alt_locations": [{"zone": "힐스브래드 구릉지", "map_id": 1424, "x": 87.3, "y": 49.6, "label": "성벽으로 오르는 수레(점프 시작점)", "source_idx": 0}]},
+    {"ordinal": 6, "segment": "common", "quest_id": 79975, "name_ko": "독수리의 주먹", "name_en": "Eagle's Fist", "giver": {"kind": "object", "id": null, "name": "독수리 조각상 (모단 호수 돌다지 댐)"}, "location": {"zone": "아라시 고원", "map_id": 1417, "x": 22.5, "y": 24.2}, "objective": "소라딘의 성벽 위 작은 방까지 올라가 배낭을 클릭해 완료한다.", "requires": "손 더럽히는 일 완료", "rewards": "경험치", "notes": "얼라이언스 6단계와 같다(경로 충돌 포함). 공개 후기 글의 메네실 항구 경로는 얼라이언스 기준이다.", "status": "conflict", "source_idx": 0, "alt_locations": [{"zone": "힐스브래드 구릉지", "map_id": 1424, "x": 87.3, "y": 49.6, "label": "성벽으로 오르는 수레(점프 시작점)", "source_idx": 0}]},
     {"ordinal": 7, "segment": "common", "quest_id": 79976, "name_ko": "여기가 분명해", "name_en": "This Must Be The Place", "giver": {"kind": "object", "id": null, "name": "배낭(소라딘의 성벽 위 방)"}, "location": {"zone": "아라시 고원", "map_id": 1417, "x": 22.5, "y": 24.2}, "objective": "같은 방 아래의 황급히 만 주머니를 클릭해 완료한다.", "requires": "독수리의 주먹 완료", "rewards": "아늑한 침낭(아이템 211527)", "notes": "얼라이언스 7단계와 같다.", "status": "community", "source_idx": 0}
   ]
 }

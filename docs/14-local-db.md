@@ -1153,7 +1153,7 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
 
 ### 35.8 NPC 가 자리에 없다는 보고: 야전 지휘관 팔란다르(221471) (사용자 보고 2026-12-05, `feat/palandar-absent`)
 - 항목 `npc-221471-not-spawned`(`wiki/guides/forever-npc-spawns.md`, 등급 `community`)가 NPC 221471 과 퀘스트 81730 에 붙는다. 로컬 DB 는 이 NPC 를 그늘숲(ui_map 1431) 좌표 4곳에 두고 퀘스트 81730~81747(그늘숲 임무 I~XVIII, 18개)의 시작·완료 NPC 로 둔다. 전부 `origin` 이 `delta` 이고 이 PC 에서 게임으로 확인된 적이 없다 `[관찰: 로컬 DB]`.
-- 근거: 사용자 인게임 관찰 한 건과 블리자드 US 포럼 버그 보고 글의 플레이어 3명(2026-11-11~21, 운영진 답변 없음, 좌표·퀘스트 이름·조건 언급 없음)이다. 포럼 글은 `[관찰: 2026-12-05 접근]`, 원인과 조건은 `[미검증]`. 포럼 글 제목의 지명 Emerald Grove 는 로컬 DB 에 같은 이름이 없다(`areas` 의 에메랄드 숲 1397 은 Emerald Forest 다).
+- 근거: 사용자 인게임 관찰 한 건과 블리자드 US 포럼 버그 보고 글의 플레이어 3명(운영진 답변 없음, 좌표·퀘스트 이름·조건 언급 없음)이다. 포럼 글은 `[관찰: 2026-12-05 접근]`, 원인과 조건은 `[미검증]`. 포럼 글 제목의 지명 Emerald Grove 는 로컬 DB 에 같은 이름이 없다(`areas` 의 에메랄드 숲 1397 은 Emerald Forest 다).
 - 등급: 원천 확인이 없는 커뮤니티 보고라 `community` 로 했다. 사용자 관찰 한 건만이면 `unverified`(위키 README 등급 기준)이나, 포럼 보고 3명이 같은 내용이라 `community` 기준(커뮤니티에만 있는 사실)에 맞다. 원인과 조건은 항목 문장에서 단정하지 않는다.
 - 대상: 퀘스트 18개를 모두 넣지 않고 NPC 와 첫 퀘스트만 넣었다. `refs` 는 12개가 상한이고, 응답에 나온 NPC 참조(중첩 포함)에도 메모가 붙어 `local_quest(81747)` 도 `about: npc 221471` 로 받는다 `[관찰: 로컬 DB 복사본]`.
 - 페이지를 나눈 이유: `forever-differences.md` 는 본문이 한도(`wiki_read` 는 12KB 에서 2KB 를 뺀 10,220바이트)에 가까워 새 절을 더할 수 없다. 탈것 비용(`forever-mount-costs.md`)과 같이 주제별 페이지로 나누고 `forever-differences.md` 비교 현황 표에는 한 행으로 연결했다.
@@ -1981,5 +1981,5 @@ DB 가 없는 환경(복제 직후, 배포 점검)에서는 1~5 만 본다. 다�
 - Leatrix 추출 값(허락 미확보, `docs/36d` 4절)과 QuestieDB 델타 계층의 Wowhead 유래 주석(`docs/release-audit.md` 12·14항)도 이 팩에 들어 있다.
 - 커밋한 팩은 git 이력에 남는다. 한 번 올린 팩은 이력에서 지워도 이미 받은 사본을 회수할 수 없다. 팩을 다시 만들어 커밋할 때마다 git 이력이 약 11MB 늘어난다.
 - wago 값만 팩에서 빼는 빌드 옵션은 아직 없다(`build --no-leatrix` 는 Leatrix 전용). 필요해지면 만든다 `[미검증]`.
-- 제3자 공개 글의 작성자 닉네임, 글 제목, 주소는 팩과 위키·문서에 넣지 않는다. 위키 frontmatter 의 `author` 는 쓰지 않고(`wiki/README.md`), `curated.py` 가 `chains.sources_json` 에 `url, title, date, accessed` 만 옮긴다(`SOURCE_KEYS`, 시험 `test_curated`). 해당 글은 `local:third-party-public-guide-<구분 글자>` 중립 항목으로 표기한다. 개인 공개 글을 근거로 한 위키 문장과 단계의 `status`(community, conflict)는 그대로이고 근거 줄만 중립 표기다 `[관찰]`. `guides/korean-slang*.md` 의 용례 출처는 개인 게시글의 제목과 주소를 쓰고(작성자 닉네임은 없음), 이 팩의 `chains` 에는 들어가지 않는다 `[관찰]`. 닉네임이 없어도 제목과 주소로 글과 작성자를 특정할 수 있다. 이 5개 파일은 이번 범위에 포함하지 않았다 `[관찰]`.
+- 제3자 공개 글의 작성자 닉네임, 글 제목, 주소는 팩과 위키·문서에 넣지 않는다. 위키 frontmatter 의 `author` 는 쓰지 않고(`wiki/README.md`), `curated.py` 가 `chains.sources_json` 에 `url, title, date, accessed` 만 옮긴다(`SOURCE_KEYS`, 시험 `test_curated`). 해당 글은 `local:third-party-public-guide-<구분 글자>` 중립 항목으로 표기한다. 개인 공개 글을 근거로 한 위키 문장과 단계의 `status`(community, conflict)는 그대로이고 근거 줄만 중립 표기다 `[관찰]`. `guides/korean-slang*.md` 의 용례 출처와 `forever-npc-spawns.md` 의 포럼 플레이어 글도 같은 중립 항목이고, 연퀘 단계 메모(`chain_steps.notes`)는 그런 글을 플랫폼 이름이나 연재 번호 대신 "공개 공략 글", "공개 후기 글"로 가리킨다 `[관찰]`. 공략 사이트, 언론 기사, 데이터베이스 사이트의 주소와 제목은 위키·문서에 있다 `[관찰]`.
 - 원격 `origin/main` 과 `v0.0.1` 태그(둘 다 같은 이력에 속한다)에는 이미 올라간 위키·문서의 식별 값이 있다. 이 저장소의 변경으로 회수되지 않고, 로컬 이력에도 이전 팩 blob 이 남을 수 있다 `[관찰 git ls-remote, git grep]`.

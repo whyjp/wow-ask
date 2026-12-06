@@ -5,11 +5,11 @@ kind: glossary
 factions: [Alliance, Horde]
 tags: [은어, 속어, 줄임말, 연퀘, 퀘스트 체인, 확고, 확고한 동맹, 평판, 알방, 천골마, 공포마, 에픽 탈것, 1000골드 탈것, 0.5티어, 0.5 티어, 던전 세트 2, 업글퀘, 안티온, 안시온, 안시온 하몬, 이중특성, 이중 특성, 유산, 유산 점수, 유산점수, 유산 포인트, 퀘스트핀, 신관배선, 신관 배선]
 sources:
-  - {"url": "https://www.inven.co.kr/board/wow/6567/31713", "title": "알터렉 확고 찍었는데 무기랑 반지부터 살까 천골마 살까..?", "date": "2026-12-02", "accessed": "2026-12-03"}
+  - {"url": "local:third-party-public-guide-d", "title": "제3자 공개 질문 글 1편(인벤 포에버 게시판, 평판 보상 구매 순서 질문, 식별 정보 생략)", "accessed": "2026-12-03"}
   - {"url": "https://www.gamemeca.com/view.php?gid=35821", "title": "흑마법사의 꿈 에픽 공포마를 타보자", "date": "2005-04-22", "accessed": "2026-12-03"}
   - {"url": "https://wow.gg/ko/guides/wow-forever-dual-specialization", "title": "와우 포에버 이중 특성 가이드", "accessed": "2026-12-03"}
   - {"url": "https://news.blizzard.com/ko-kr/article/24307383/", "title": "월드 오브 워크래프트: 포에버의 유산 시스템 소개", "accessed": "2026-12-03"}
-  - {"url": "https://www.inven.co.kr/board/wow/6567/14466", "title": "GPT한테 정리시킨 와우 용어 모음 (작성자가 생성형 AI 목록이며 미검증이라고 밝힘)", "date": "2026-10-31", "accessed": "2026-12-03"}
+  - {"url": "local:third-party-public-guide-e", "title": "제3자 공개 용어 모음 글 1편(인벤 포에버 게시판, 작성자가 생성형 AI 목록이며 미검증이라고 밝힘, 식별 정보 생략)", "accessed": "2026-12-03"}
   - {"url": "https://www.warcrafttavern.com/forever/guides/dungeon-set-2-quests/", "title": "Tier 0.5 Quests Guide (WoW Forever, 검색 결과 스니펫만)", "accessed": "2026-12-03"}
   - {"url": "local:third-party-public-guide-b", "title": "제3자 공개 후기 글 1편(티스토리 연재 2편 중 한 편, 식별 정보 생략)", "accessed": "2026-12-03"}
   - {"url": "https://gall.dcinside.com/", "title": "디시인사이드 포에버 마이너 갤러리 (2026-12-03 조사, 개별 글 번호는 적지 않음)", "accessed": "2026-12-03"}
@@ -62,11 +62,11 @@ conflict. 두 설명이 다르다. A: 2005년 게임메카 기사[1]는 흑마�
 
 ## 출처
 
-- [0] 인벤 포에버 게시판 질문 글, 2026-12-02. 본문만 확인, 댓글 미확인
+- [0] 제3자 공개 질문 글 1편(인벤 포에버 게시판, 식별 정보 생략). local:third-party-public-guide-d (접근 2026-12-03). 본문만 확인, 댓글 미확인
 - [1] 게임메카 흑마법사 공포마 기사, 2005-04-22. '천골 에픽마' 표기
 - [2] wow.gg 와우 포에버 이중 특성 가이드
 - [3] 블리자드 공식 뉴스, 포에버 유산 시스템 소개
-- [4] 인벤 포에버 게시판 용어 모음, 2026-10-31. 생성형 AI 목록(작성자 밝힘). 이 페이지에서는 쓰는 항목이 없고 파티 은어 페이지로 옮겼다
+- [4] 제3자 공개 용어 모음 글 1편(인벤 포에버 게시판, 식별 정보 생략). local:third-party-public-guide-e (접근 2026-12-03). 생성형 AI 목록(작성자 밝힘). 이 페이지에서는 쓰는 항목이 없고 파티 은어 페이지로 옮겼다
 - [5] Warcraft Tavern 포에버 0.5티어 가이드. 검색 스니펫만
 - [6] 제3자 공개 후기 글 1편(티스토리 연재 2편 중 한 편, 식별 정보 생략). 제목 용례
 - [7] 디시인사이드 포에버 마이너 갤러리 조사 노트(2026-12-03). 등급은 커뮤니티 글 기준이고 글 번호와 본문은 옮기지 않았다
