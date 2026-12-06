@@ -8,7 +8,7 @@
 | [02-curseforge](02-curseforge.md) | CurseForge 인스턴스 인식 방식, 프로젝트/파일 매핑, 갱신 절차 |
 | [03-godjohnson-suite](03-godjohnson-suite.md) | 설치된 애드온 21개 전체 정리, 로드 구조, 기능 카테고리, 데이터/미디어, 라이선스 |
 | [04-wtf-savedvariables](04-wtf-savedvariables.md) | WTF 레이아웃, SavedVariables, 캐릭터별 활성 상태 해석 주의점 |
-| [05-dev-conventions](05-dev-conventions.md) | 개발용 애드온 작업 규약 (TOC, Interface 번호, 배포, 테스트) |
+| [05-dev-conventions](05-dev-conventions.md) | 개발용 애드온 작업 규약 (TOC, Interface 번호, 배포, 테스트), 서비스 코드의 경로 규약(`Paths`) |
 | [06-known-issues-and-todos](06-known-issues-and-todos.md) | 확인된 이슈, 모순점, 다음 조사 TODO |
 | [07-lua-external-ipc-research](07-lua-external-ipc-research.md) | Lua 애드온 ↔ 외부 프로세스 통신(IPC) 조사: 채널 카탈로그, wow-ai 프로토콜, 권고 아키텍처, 실험 계획 |
 | [08-beyond-wow-ai-architecture](08-beyond-wow-ai-architecture.md) | wow-ai를 넘는 준실시간 채널 연구: C_Log→General.log tail, 글꼴 이름 풀, 실험 X0~X4 |
@@ -28,7 +28,7 @@
 | [34-rpc-api-dictionary](34-rpc-api-dictionary.md) | RPC API 사전 설계와 현황 감사: 허용·거부 판정 집계(5147개), 오판 표본(`Cancel*`·`Unit*` 쓰기 허용, 카탈로그 밖 908개 통과), 정보원 비교(Blizzard 문서·Ketho·위키), 두 계층 위협 모델(L1 애드온 내부 / L2 서비스 RPC)과 규칙 번호, 식별자 변환·솔트 해시, 사전 버전 핸드셰이크, 기본 허용 + 블랙리스트 운영(잔여 위험과 완화책, 갱신 주기), LLM 검수 파이프라인, PR 단계 |
 | [33-distribution-and-fe-shell](33-distribution-and-fe-shell.md) | 배포·FE 형태 결정(2026-12-05): 일반 플레이어 대상, uv tool 배포(Python 서비스 유지), PyPI 공개, FE는 pywebview 창과 트레이(폴백은 `--app` 창), Rust 전환·npm 배포·Tauri는 보류와 재검토 조건, 구현 전 할 일(패키징, 데이터 팩, 설치·갱신 명령), 랜딩페이지 문구 수정안 |
 | [35-css-package](35-css-package.md) | 와스크 CSS 패키지(`css/`): 대시보드·랜딩 CSS 현황 조사 표, 한 폴더 통합 구조, 서빙·빌드 경로, MIT·OFL·GPL 이중 구조, 비제휴·비영리 고지, 블리자드 자산 점검, 시험 |
-| [36-public-beta-plan](36-public-beta-plan.md) | 공개 베타 설계와 구현 계획(일부 확정 25/31, 열린 항목은 7.3): 사용자 결정 1~11, 컨펌 항목 31개(C1~C32, C7 번호 없음) 중 2026-12-06 에 25개 확정·열린 6개, 사용자 결정이 필요한 사항 모음(7.3, 열린 항목과 확정 항목의 열린 세부), 단계 P0~P7 과 게이트(패키지는 단일 `wow-ask`, 단계적 패키지화), 위험 대장, 개정 대상 문서 목록, 새 세션 인계. 부록 [36a](36a-harness-executor.md) 하네스·실행기 분리, [36b](36b-login.md) 로그인·자격 증명(기본 CLI 경로와 실험 OAuth 경로), [36c](36c-packaging.md) 패키징·설치·갱신·앱 창과 트레이, [36d](36d-licenses-notices.md) 라이선스·약관 이행·고지 문구. docs/21, 22, 33 과 어긋나는 곳은 이 문서가 우선 |
+| [36-public-beta-plan](36-public-beta-plan.md) | 공개 베타 설계와 구현 계획(일부 확정 25/31, 열린 항목은 7.3): 사용자 결정 1~11, 컨펌 항목 31개(C1~C32, C7 번호 없음) 중 2026-12-06 에 25개 확정·열린 6개, 사용자 결정이 필요한 사항 모음(7.3, 열린 항목과 확정 항목의 열린 세부), 단계 P0~P7 과 게이트(패키지는 단일 `wow-ask`, 단계적 패키지화), 위험 대장, 개정 대상 문서 목록, 새 세션 인계. 부록 [36a](36a-harness-executor.md) 하네스·실행기 분리, [36b](36b-login.md) 로그인·자격 증명(기본 CLI 경로와 실험 OAuth 경로), [36c](36c-packaging.md) 패키징·설치·갱신·앱 창과 트레이(5절은 구현된 경로 계층 `Paths` 의 위치 표와 P2 수용 기준 증거), [36d](36d-licenses-notices.md) 라이선스·약관 이행·고지 문구. docs/21, 22, 33 과 어긋나는 곳은 이 문서가 우선 |
 | [32-agent-session-and-boot-cost-research](32-agent-session-and-boot-cost-research.md) | 에이전트 세션 유지와 CLI 기동 비용 조사: 질의 시간 분해(기동·모델·도구·종료 대기), 세션 방식 후보 비교(예비 프로세스, 상주 다중 턴, SDK 재검토), 구독 로그인 제공자별 상주 프로토콜, Supervisor 설계안, 파일럿 실험 계획 |
 | [23-question-categories-harness](23-question-categories-harness.md) | 질문 범주 분류와 범주별 하네스, 선행 퀘스트(gate), 좌표 비표시 정책, 파이프라인 화면과 로컬 우선 모드, 두 세대 기억 |
 | [24-remote-data-gap](24-remote-data-gap.md) | 원격 wowdb 대 로컬 DB 공백 분석, 1차 출처 채움 계획(승인 전), 원격 호출 줄이기 설계 |
