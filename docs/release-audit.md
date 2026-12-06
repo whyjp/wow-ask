@@ -90,7 +90,7 @@
 - 백엔드가 실행 중 `Data.lua`를 다시 쓰므로 커밋해 두면 작업 트리가 항상 더러워지고, 응답 내용이 실수로 커밋될 수 있다.
 - `python -X utf8 -m wask.slots init`(`tools/wowf_ask` 폴더에서)은 빈 폴더에서 256개 폴더, TOC, 빈 `Data.lua`를 만든다(멱등). README 설치 절차의 첫 줄에 넣었다.
 - 영향: `install.ps1`은 슬롯 폴더가 없으면 경고하고 건너뛴다. 그래서 `wask.slots init`을 먼저 실행해야 한다. `test_service.RepoSlotsTest`는 슬롯 폴더가 없으면 건너뛴다.
-- 되돌리려면 `.gitignore`의 `dev/WowfAskSlots/` 줄을 지우고 `slots.py reset`으로 비운 뒤 커밋한다.
+- 되돌리려면 `.gitignore`의 `dev/WowfAskSlots/` 줄을 지우고 `python -X utf8 -m wask.slots reset`으로 비운 뒤 커밋한다.
 
 ## 4. 사용자 확인이 필요한 항목
 
@@ -156,7 +156,7 @@
 ## 경로 (저장소 밖, 기본값)
 | 대상 | 기본 경로 | 바꾸는 법 |
 |---|---|---|
-| 클라이언트 루트 | `C:\World of Warcraft\_forever_` | `service.py --game-root`, `install.ps1 -GameRoot`, `WOWF_GAME_ROOT` |
+| 클라이언트 루트 | `C:\World of Warcraft\_forever_` | `wask serve --game-root`, `install.ps1 -GameRoot`, `WOWF_GAME_ROOT` |
 | 설정/SavedVariables | `<클라이언트 루트>\WTF` | - |
 | CurseForge 앱 데이터 | `%APPDATA%\CurseForge\agent\GameInstances\AddonGameInstance.json` | - |
 
@@ -191,7 +191,7 @@ python -X utf8 dev/WowfAsk/tests/run_tests.py
 | PoC 잔재 | `dev/WowfProbe`, `tools/wowf_poc`, `data/poc/`는 작업 트리에 없음. 문서의 언급(`docs/09`, `docs/10` 92행, `docs/index.md` 15행, `docs/results/poc-*`, `dev/WowfAsk/tests/mock_wow.py` 1행)은 "저장소 밖 보관"을 밝힌 이력 서술이라 그대로 둔다 |
 | 죽은 코드 | 명확한 미사용 모듈은 찾지 못함. `tools/wowf_ask/eval_*.py`, `eval_grounding/`, `dashboard/dev_mock.py`는 평가·개발 도구로 문서에서 쓰임 |
 | 중복 문서 | README와 `docs/html/project-overview.html`이 구조 설명을 일부 겹쳐 담는다(README는 요약, 개요 HTML이 정본). 제3자 고지 내용은 NOTICE, `docs/14`, `licenses/THIRD_PARTY.txt`에 나뉘어 있고 NOTICE가 나머지를 가리킨다. 지울 중복은 없음 |
-| 옛 안내 | `tools/wowf_ask/README.md` 259행이 "커밋 전에 `slots.py reset`"을 안내한다. 슬롯 풀을 제외했으므로 이 줄은 더 이상 필요 없다(수정 제안). 같은 파일 10행의 "001..064"도 256개로 바뀐 사실과 다르다 |
+| 옛 안내 | `tools/wowf_ask/README.md` 259행이 "커밋 전에 `python -X utf8 -m wask.slots reset`"을 안내한다. 슬롯 풀을 제외했으므로 이 줄은 더 이상 필요 없다(수정 제안). 같은 파일 10행의 "001..064"도 256개로 바뀐 사실과 다르다 |
 | `.gitignore` 동작 | `git check-ignore -v`로 `data/ask`, `data/addons.json`, `dev/WowfAskSlots`, `docs/generated`, `__pycache__`, `eval_grounding/runs`가 의도한 규칙에 걸리는 것을 확인 |
 | 작업 중 변화 | 점검 중 다른 작업자가 `docs/21-providers.md`, `docs/results/providers/`, `tools/wowf_ask/bench/`(작성 시점 `_common.py` 1개, 비밀·경로 검사 통과)를 만들었다 |
 | 한글 파일명 | 없음 |

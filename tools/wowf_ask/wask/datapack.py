@@ -143,6 +143,8 @@ def _unpack(pack: Path, man: dict, dst: Path) -> None:
                 out = dec.decompress(chunk)
                 h.update(out)
                 n += len(out)
+                if n > man["db"]["bytes"]:          # 매니페스트보다 커지면 바로 멈춘다(디스크를 채우지 않는다)
+                    raise DataPackError("풀린 데이터가 매니페스트의 크기보다 큽니다")
                 fo.write(out)
         if not dec.eof:
             raise DataPackError("압축 데이터가 중간에 끊겨 있습니다")
@@ -186,15 +188,19 @@ def ensure_db(resource_dir, write_root) -> Unpacked:
     db_root = Path(write_root) / "db"
     folder = db_root / ver
     dst = folder / DB_FILE
-    folder.mkdir(parents=True, exist_ok=True)
-    _remove_stale_tmp(folder)
-    if dst.is_file() and dst.stat().st_size == man["db"]["bytes"]:
-        action = "present"
-    else:
-        _unpack(data_dir(resource_dir) / man["pack"]["file"], man, dst)
-        action = "unpacked"
-    os.utime(folder)                     # 최근에 쓴 버전 표시(이전 버전 정리의 순서)
-    return Unpacked(dst, ver, action, prune_versions(db_root, ver))
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        _remove_stale_tmp(folder)
+        if dst.is_file() and dst.stat().st_size == man["db"]["bytes"]:
+            action = "present"
+        else:
+            _unpack(data_dir(resource_dir) / man["pack"]["file"], man, dst)
+            action = "unpacked"
+        os.utime(folder)                 # 최근에 쓴 버전 표시(이전 버전 정리의 순서)
+        removed = prune_versions(db_root, ver)
+    except OSError as ex:                # 디스크 가득, 폴더 자리에 파일이 있음, 교체 실패(다른 프로세스가 연 파일) 등
+        raise DataPackError(f"데이터 폴더({folder})에 풀지 못했습니다({type(ex).__name__}: {ex})") from None
+    return Unpacked(dst, ver, action, removed)
 
 
 def verify_db(db_path, man: dict) -> list:

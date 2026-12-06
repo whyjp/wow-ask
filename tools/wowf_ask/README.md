@@ -28,8 +28,10 @@ B가 소유하는 파일은 `wask/service.py`, `wask/slots.py`, `test_service.py
 python -X utf8 -m wask.slots init      # dev/WowfAskSlots/WowfAskSlot001..256 (멱등, 게임 시작 전에)
 python -X utf8 -m wask serve --game-root "C:\World of Warcraft\_forever_"
 python -X utf8 -m wask serve --no-claude --fake-delay 3          # 가짜 runner (claude 실행 안 함)
-python -X utf8 -m unittest discover -s . -p "test_*.py"
+python -X utf8 -m unittest discover -s . -p "test_*.py"   # 전체 시험. 아래 환경 변수를 먼저 정한다
 ```
+전체 시험의 환경 변수: `WASK_TEST_TMP`(시험 임시 폴더, C: 가 아닌 곳)와 `UV_CACHE_DIR`(wheel 빌드 캐시)를 정한다. 예: PowerShell `$env:WASK_TEST_TMP = "D:/work-github/tmp/<이름>"; $env:UV_CACHE_DIR = "D:/work-github/tmp/<이름>/uv-cache"`. `WASK_TEST_TMP` 가 없으면 저장소가 C: 가 아닐 때 gitignore 폴더 `local/test-tmp/` 를 쓰고, 저장소가 C: 에 있으면 설치 환경 wheel 시험(가상환경과 풀린 DB 85MB)을 건너뛰고 그 이유를 skip 메시지로 남긴다(`test_wheel`).
+
 service 옵션:
 - 경로: `--cache data/ask/cache.json`, `--costs data/ask/costs.jsonl`, `--persona data/ask/persona.json`(페르소나 호칭·말투 한 벌, 상대 경로는 `--repo` 기준, git 제외; 계약 `docs/11` 38절), `--slots-root`, `--from-start`
 - 비용·호출: `--daily-usd`, `--budget`(요청당 `--max-budget-usd`), `--model`, `--timeout 120`

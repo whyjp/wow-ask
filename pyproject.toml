@@ -65,3 +65,13 @@ exclude = [
 "datapack" = "wask/resources/data"
 "licenses" = "wask/resources/data/licenses"
 "tools/wowf_db" = "wask/resources/wowf_db"
+
+[tool.hatch.build.targets.sdist]
+# 소스 배포(docs/36d 3절): 코드, wheel 이 담는 읽기 자원, 압축 데이터 팩과 API 사전, 데이터 생성기(tools/wowf_db), 고지.
+# 원본 DB(85MB)와 내려받은 원천 파일(data/, gitignore)은 넣지 않는다. 이 sdist 로 같은 wheel 을 다시 만들 수 있다(test_wheel).
+only-include = [
+  "pyproject.toml", "README.md", "README.en.md", "LICENSE", "NOTICE.md",
+  "licenses", "datapack", "css", "wiki", "dev/WowfAsk",
+  "tools/wowf_ask/wask", "tools/wowf_ask/dashboard", "tools/wowf_db",
+]
+exclude = ["__pycache__", "*.pyc"]

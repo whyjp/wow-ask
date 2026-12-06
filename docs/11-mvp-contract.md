@@ -150,7 +150,7 @@ mock 애드온(A의 mock) + B의 서비스(가짜 runner) + 로그 버퍼링 모
 `claude -p`(Anthropic API)로 전달될 수 있는 정보가 늘었다. 아래는 설정이 켜져 있을 때(모두 기본 켜짐, 기억 탭에서 끌 수 있음), **에이전트가 질문에 필요하다고 판단해 도구로 조회한 만큼만** 나간다(한 질문에 전부 나가지 않는다).
 - **저장된 플레이어 상태**(`docs/11` 17절): 진행 중 퀘스트와 목표, 완료한 퀘스트 ID, 열린 비행 경로, 기술, 특성, 장비(아이템 ID), 능력치, 평판, 전문기술, 파티 직업 구성, 버프, 가방 아이템, 소지금, 화폐, 제작법, 귀속 던전, 탈것, 애완동물 수, 업적 점수, 탐험, 귀환석 위치. 22개 카테고리 모두 기본 켜짐이고(사용자 동의 간주, 사용자 결정), 기억 탭에서 끈 카테고리는 보내지 않는다. 캐릭터는 이름이 아니라 GUID 해시(`pid`)로만 구분한다.
 - **게임 API 호출 결과**(18절, 설정 `게임 API 호출 허용`, 기본 켜짐): 허용된 읽기 전용 API의 반환값. 18.2의 차단 목록(이름, GUID, 렐름, 길드, 친구, 우편, 채팅·채널, 경매, 계정, 공격대·전리품·소환·청원·누구·차단 목록의 플레이어 이름, 매크로 본문, 툴팁)과 허용 목록 밖의 CVar는 거부되고, 다른 유닛(`target`, `party1`, `raid1`, `mouseover`, GUID 문자열 등)을 인자로 받는 호출도 거부된다. 조회 함수 이름에 식별 낱말(`Guild`, `Realm`, `Leader`, `Roster`, `Applicant`, `Owner`, `Author`, `Sender`, `Petition`, `Neighborhood`, `AutoComplete`, `Inspect`)이 있는 호출과 카탈로그 반환 필드가 식별 계통인 함수(생성 목록)도 거부한다(18.2). **한계**: 차단은 목록과 낱말 방식이라 새로 발견되는 식별 API가 통과할 수 있다. 목록은 카탈로그 반환 필드 기준으로 만들었고 `[관찰]`, 실제 클라이언트가 돌려주는 값은 `[미검증]`이다. 새로 발견되면 목록에 추가한다.
-- **에이전트 메모**: 에이전트가 `remember`로 남긴 문장(플레이어의 목표, 선호)이 다음 질문 때 다시 전달된다. 대시보드 `?view=memory`에서 확인하고, 삭제는 `service.py --forget <pid|all>`.
+- **에이전트 메모**: 에이전트가 `remember`로 남긴 문장(플레이어의 목표, 선호)이 다음 질문 때 다시 전달된다. 대시보드 `?view=memory`에서 확인하고, 삭제는 `wask serve --forget <pid|all>`.
 - 이 정보는 이 PC의 `data/ask/profiles/`에만 저장되고 저장소에는 커밋되지 않는다.
 
 ---
@@ -866,7 +866,7 @@ Q: 러너(`ask_stream` watchdog, 단계별 한도, 이벤트 훅, salvage 프롬
 
 ### 26.3 쓰기·모순·삭제
 - 턴/엔티티는 답을 슬롯에 쓴 뒤 서비스가 기록(수 ms, 응답 경로 모델 호출 추가 없음). 노트는 내용 필터(URL, 연락처 꼴, 지시문 꼴), 웹 도구 결과 뒤의 `remember` 는 질문에 없는 내용어가 많으면 `pending` 격리. 같은 key 의 새 노트가 옛 노트 유효 구간을 닫음, 게임 상태(fresh)가 노트를 닫음.
-- 삭제: `THREAD del` = 해당 스레드 파일 즉시 삭제, `RESET tid` = 스레드 비우기, `service.py --forget <pid|all>` = 프로필·메모리·그 pid 가 낀 스레드까지, `--forget-thread <tid>`, `--forget-note <id>`.
+- 삭제: `THREAD del` = 해당 스레드 파일 즉시 삭제, `RESET tid` = 스레드 비우기, `wask serve --forget <pid|all>` = 프로필·메모리·그 pid 가 낀 스레드까지, `--forget-thread <tid>`, `--forget-note <id>`.
 
 ### 26.4 보관 정책(retention) — 필수 (결정 D1)
 | 데이터 | 위치 | 보관 | 비고 |
@@ -954,7 +954,7 @@ Q: 러너(`ask_stream` watchdog, 단계별 한도, 이벤트 훅, salvage 프롬
 - 기존 프레임·슬롯 형식은 바뀌지 않는다. 슬롯 레코드에 선택 키 `cid`, `kind`, `maps`, `more`, `again` 이 추가됐다(`slots.py` 출력 순서).
 
 ### 27.8 백엔드 (`tools/wowf_ask/wask/collect.py`, `rpc_bridge.CollectChannel`)
-- 시작: `service.py --collect quests`(서비스 시작 뒤 **첫 HELLO** 에서 한 번 기본 지도 목록으로 요청) 또는 `data/ask/collect/request.json`(서비스가 2초마다 감시; 처리하면 `request.done.json` 으로 바꿈, 형식 오류는 `request.bad.json`). 파일 형식 `{"kind":"quest_titles","maps":[2548,...],"force":false}`(`maps`, `force` 선택). 대시보드 버튼은 쓰기 API 보안 조건(`docs/22` W1~W7)이 없어 만들지 않았다.
+- 시작: `wask serve --collect quests`(서비스 시작 뒤 **첫 HELLO** 에서 한 번 기본 지도 목록으로 요청) 또는 `data/ask/collect/request.json`(서비스가 2초마다 감시; 처리하면 `request.done.json` 으로 바꿈, 형식 오류는 `request.bad.json`). 파일 형식 `{"kind":"quest_titles","maps":[2548,...],"force":false}`(`maps`, `force` 선택). 대시보드 버튼은 쓰기 API 보안 조건(`docs/22` W1~W7)이 없어 만들지 않았다.
 - 대상 지도(`maps` 없을 때): 강물터 `2548` 먼저, 로컬 DB(`data/db/local.sqlite`, 읽기 전용)의 델타(`id>9665`) 신규 퀘스트가 많은 `ui_map_id`, 그다음 `zone_levels` 의 지역 지도(레벨대가 있는 큰 지역; mapType 3 은 DB 에 없어 근사), 마지막으로 `areas kind='uimap'`. DB 가 없으면 작은 기본 목록. 완료한 지도는 `force` 가 아니면 제외한다.
 - 질문 우선: `CollectChannel.question_active()` 가 질문 RPC 세션이나 대기 질문을 보면 응답을 `idle(again=30)` 으로 돌려 수집 레코드를 쓰지 않는다. 쓰기 실패하면 지도는 큐에 남는다.
 - 상태 `data/ask/collect/status.json`(원자적, 1초 이상 간격): `state`(`idle`/`waiting_hello`/`queued`/`running`/`done`/`error`), 지도 수(`maps_total`, `maps_done`, `maps_failed`, `maps_pending`), `titles_received`, `titles_added`, `titles_changed`, `titles_total`, `pending_count`, `pending_ids`(≤200), `chunks_received`, `chunks_missing`, `last_error`, `build`, `done_maps`(재요청 방지 메모). 같은 내용을 `GET /api/collect/status`(읽기 전용, 제목 내용 없음)로 본다.
@@ -965,7 +965,7 @@ Q: 러너(`ask_stream` watchdog, 단계별 한도, 이벤트 훅, salvage 프롬
 지도 순회는 클라이언트가 지도에 보여 주는 퀘스트만 준다. `[관찰]` 지도 60곳을 돌아 제목 24건을 받았고 새 이름은 6건이었다. 그래서 한국어 제목이 없는 퀘스트 ID 를 직접 조회하는 모드를 추가했다. 새 API 는 없고 27.3 의 `GetTitleForQuestID`, `RequestLoadQuestByID` 두 개만 쓴다.
 - 요청 레코드: `maps=[99999]`(가상 지도 번호 `IDS_MARK`)와 `ids=[questID…]`(1~**100개**, 정수 1..99999999). `maps` 가 `[99999]` 하나가 아니거나 `ids` 가 비었거나 범위를 벗어나면 `why=bad`(API 호출 없음). 지도 API(`RequestQuestLinesForMap`, `GetAvailableQuestLines`, `GetQuestLineQuests`, `GetQuestsOnMap`)는 부르지 않는다.
 - 처리: 각 ID 를 `GetTitleForQuestID` 로 확인하고 비어 있으면 `RequestLoadQuestByID` 를 최대 3회(2.5초 간격) 시도한다. 한도와 질문 우선 규칙은 27.4 와 같다. 보내는 항목은 `T,<questID>,99999,0,<제목>` 이고 `QS map` 은 `m=99999`, `p`(못 찾은 수), `pi`(앞 30개)를 싣는다.
-- 백엔드: `submit_ids`(로컬 DB 의 한국어 이름이 없는 퀘스트, 델타 신규 먼저, 이미 받은 제목과 실패한 ID 제외), `service.py --collect ids` 또는 `request.json` 의 `"ids": "missing"|true|[정수…]`. 묶음이 끝나면 ID 별로 센다. 제목이 왔으면 `ids_done`, 끝까지 돌았는데 없으면 시도 +1(2회 넘으면 `failed_ids`, `force=true` 로 초기화), 오류·한도·조각 누락으로 끝까지 못 돈 경우는 횟수 없이 대기열 뒤로 되돌린다. 가상 지도 번호는 `done_maps`에 올리지 않고 `quest_map`에도 넣지 않는다.
+- 백엔드: `submit_ids`(로컬 DB 의 한국어 이름이 없는 퀘스트, 델타 신규 먼저, 이미 받은 제목과 실패한 ID 제외), `wask serve --collect ids` 또는 `request.json` 의 `"ids": "missing"|true|[정수…]`. 묶음이 끝나면 ID 별로 센다. 제목이 왔으면 `ids_done`, 끝까지 돌았는데 없으면 시도 +1(2회 넘으면 `failed_ids`, `force=true` 로 초기화), 오류·한도·조각 누락으로 끝까지 못 돈 경우는 횟수 없이 대기열 뒤로 되돌린다. 가상 지도 번호는 `done_maps`에 올리지 않고 `quest_map`에도 넣지 않는다.
 - 상태: `ids_total`, `ids_done`, `ids_pending`, `ids_failed`(`status.json`에는 실패 ID 목록 `failed_ids`가 있고 API 응답에서는 뺀다).
 - `[미검증]` 지도에 나오지 않은 임의의 questID 에 `RequestLoadQuestByID` 가 이 클라이언트에서 제목을 돌려주는지는 첫 실행 결과로 확인한다.
 

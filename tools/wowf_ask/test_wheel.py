@@ -7,7 +7,8 @@
 - WheelInstallTest: 그 wheel 을 임시 가상환경에 색인 없이 설치하고
   (1) `wask --version`, `wask install`, `wask doctor`, `wask serve --fake` 와 대시보드 응답,
   (6) 우리 모듈 이름이 설치한 파일로 풀린다, (6a) MCP 자식 5개가 env 없이 `python -m wask.<이름>` 으로 떠 도구 수·정의 해시가 개발 배치와 같다.
-uv 가 없으면 건너뛴다. 임시 폴더는 WASK_TEST_TMP 아래(없으면 시스템 임시 폴더이고, 이때 설치 환경 시험은 건너뛴다).
+uv 가 없으면 건너뛴다. 임시 폴더는 WASK_TEST_TMP 아래이고, 없으면 저장소의 gitignore 폴더 `local/test-tmp/`(저장소가 C: 가 아닐 때)다.
+저장소가 C: 에 있고 WASK_TEST_TMP 도 없으면 C: 에 85MB 를 풀지 않으려고 설치 환경 시험을 건너뛰고 그 이유를 skip 메시지로 남긴다.
 uv 캐시 위치는 UV_CACHE_DIR 로 정한다. 실제 게임 폴더·포트 8777 은 쓰지 않는다.
 
 골든 갱신(파일을 더하거나 뺀 커밋에서):  python -X utf8 tools/wowf_ask/test_wheel.py --update-golden
@@ -101,23 +102,39 @@ def folder_rule(name: str, rules: dict) -> bool:
 
 
 def tmp_root() -> Path:
-    return Path(tempfile.mkdtemp(prefix="wask_wheel_", dir=os.environ.get("WASK_TEST_TMP") or None))
+    base = tmp_base()
+    if base is not None:
+        base.mkdir(parents=True, exist_ok=True)
+    return Path(tempfile.mkdtemp(prefix="wask_wheel_", dir=str(base) if base is not None else None))
+
+
+def tmp_base():
+    """시험 임시 폴더의 뿌리: WASK_TEST_TMP → 저장소가 C: 가 아니면 저장소의 gitignore 폴더 local/test-tmp → 없음(None)."""
+    env = os.environ.get("WASK_TEST_TMP")
+    if env:
+        return Path(env)
+    if os.path.splitdrive(str(REPO))[0].upper() != "C:":
+        return REPO / "local" / "test-tmp"
+    return None
 
 
 def build_wheel() -> Path:
-    """저장소에서 wheel 을 한 번 만든다(시험 모듈 안에서 공유)."""
+    """저장소에서 sdist 와 wheel 을 한 번 만든다(시험 모듈 안에서 공유). 옵션 없는 `uv build` 는 sdist 를 먼저 만들고
+    그 sdist 에서 wheel 을 만들므로, 아래 wheel 시험은 sdist 만으로 같은 wheel 이 나오는지도 함께 본다."""
     if "path" in _built:
         return _built["path"]
     root = tmp_root()
     _built["root"] = root
     out = root / "dist"
-    r = subprocess.run([UV, "build", "--wheel", "--no-progress", "-o", str(out)], cwd=str(REPO), capture_output=True, text=True,
+    r = subprocess.run([UV, "build", "--no-progress", "-o", str(out)], cwd=str(REPO), capture_output=True, text=True,
                        encoding="utf-8", errors="replace", timeout=600)
     if r.returncode != 0:
         raise AssertionError("uv build 실패: " + r.stderr[-2000:])
     whl = sorted(out.glob("*.whl"))
-    assert len(whl) == 1, whl
+    sdist = sorted(out.glob("*.tar.gz"))
+    assert len(whl) == 1 and len(sdist) == 1, (whl, sdist)
     _built["path"] = whl[0]
+    _built["sdist"] = sdist[0]
     return whl[0]
 
 
@@ -230,6 +247,33 @@ class WheelContentsTest(unittest.TestCase):
         self.assertEqual(pkg - set(self.names), set())
 
 
+@unittest.skipUnless(UV, "uv 가 없어 sdist 를 만들지 못한다")
+class SdistTest(unittest.TestCase):
+    """소스 배포(docs/36d 3절): pyproject 의 sdist only-include 로 고른 git 추적 파일만 담는다."""
+
+    @classmethod
+    def setUpClass(cls):
+        build_wheel()
+        import tarfile
+        with tarfile.open(_built["sdist"]) as t:
+            names = [m.name for m in t.getmembers() if m.isfile()]
+        top = f"{DIST}/"
+        assert all(n.startswith(top) for n in names), names[:3]
+        cls.files = sorted(n[len(top):] for n in names)
+
+    def test_only_tracked_files_and_the_generator(self):
+        r = subprocess.run(["git", "-C", str(REPO), "ls-files", "-z"], capture_output=True)
+        if r.returncode != 0:
+            self.skipTest("git 저장소가 아니다")
+        tracked = set(r.stdout.decode("utf-8").split(chr(0)))
+        self.assertEqual([n for n in self.files if n not in tracked and n != "PKG-INFO"], [])     # 추적하지 않는 파일(.curseforge/ 등)이 없다
+        for must in ("pyproject.toml", "LICENSE", "NOTICE.md", "datapack/local.sqlite.xz", "datapack/manifest.json",
+                     "datapack/api/catalog.json", "tools/wowf_db/build.py", "tools/wowf_db/packer.py", "tools/wowf_db/SOURCES.lock.json"):
+            self.assertIn(must, self.files)
+        self.assertFalse([n for n in self.files if n.startswith(("data/", "docs/", "site/", "dev/WowfAskDev/")) or "/_user/" in n
+                          or n.endswith(".sqlite")])
+
+
 SMOKE = r'''
 import importlib.util, json, pkgutil, sys, sysconfig
 from pathlib import Path
@@ -258,8 +302,8 @@ def free_port() -> int:
 
 @unittest.skipUnless(UV, "uv 가 없어 wheel 을 만들지 못한다")
 @unittest.skipUnless(sys.platform == "win32", "설치 환경 시험은 Windows 만(36 의 Q9)")
-@unittest.skipUnless(os.environ.get("WASK_TEST_TMP"), "설치 환경 시험은 가상환경과 풀린 DB(약 85MB)를 만든다. "
-                     "임시 폴더를 정하려면 WASK_TEST_TMP 를 준다(시스템 임시 폴더에 쓰지 않으려고 없으면 건너뛴다)")
+@unittest.skipUnless(tmp_base() is not None, "설치 환경 시험(수용 기준 (1)(6)(6a))을 건너뛴다: 가상환경과 풀린 DB(약 85MB)를 만드는데 "
+                     "저장소가 C: 에 있고 WASK_TEST_TMP 가 없다. C: 가 아닌 폴더를 WASK_TEST_TMP 로 주고 다시 돌린다")
 class WheelInstallTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

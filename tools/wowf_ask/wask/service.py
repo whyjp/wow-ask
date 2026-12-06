@@ -3523,7 +3523,7 @@ def main(argv=None) -> int:
 
 
 def _main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="WowfAsk 백엔드 서비스")
+    ap = argparse.ArgumentParser(description="WowfAsk 백엔드 서비스", allow_abbrev=False)   # 약어 옵션 금지: wask serve 가 옵션 이름 그대로 읽는다
     ap.add_argument("--game-root", default=None,
                     help="읽기 전용: Logs\\General.log 위치. 기본은 환경 변수 WOWF_GAME_ROOT, 없으면 " + DEFAULT_GAME_ROOT)
     ap.add_argument("--repo", default=str(REPO), help="개발 체크아웃의 저장소 루트(위치 규칙은 wask_paths.Paths.dev)")

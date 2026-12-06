@@ -115,7 +115,7 @@ def cmd_serve(rest: list) -> int:
     if res is not None and explicit_res is None and not os.environ.get(wask_paths.ENV_RESOURCE_DIR) \
             and _opt_value(rest, "--repo") is None:
         rest = ["--resource-dir", str(res), *rest]
-    if "--no-local" not in rest:
+    if "--no-local" not in rest and not any(x.startswith("--forget") for x in rest):   # 삭제만 하는 실행은 데이터를 풀지 않는다
         data = _opt_value(rest, "--data-dir") or os.environ.get(wask_paths.ENV_DATA_DIR) or None
         problem = None
         if res is not None:
@@ -258,4 +258,5 @@ def cmd_doctor(a) -> int:
     else:
         for c in out:
             print(f"{MARK[c['state']]} {c['name']}: {c['detail']}" + (f"\n     고치기: {c['fix']}" if c.get("fix") else ""))
+        print("(이 출력에는 사용자 폴더 경로가 들어 있을 수 있습니다. 다른 곳에 붙여 넣기 전에 확인하세요)")
     return 1 if any(c["state"] == FAIL for c in out) else 0

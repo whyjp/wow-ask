@@ -174,12 +174,27 @@ class EnsureDbTest(TmpCase):
             raise OSError("디스크 가득 흉내")
         dp.os.replace = boom
         try:
-            with self.assertRaises(OSError):
+            with self.assertRaises(dp.DataPackError) as cm:          # OSError 는 안내할 수 있는 DataPackError 로 바뀐다
                 dp.ensure_db(res, self.user)
+            self.assertIn("디스크 가득 흉내", str(cm.exception))
         finally:
             dp.os.replace = orig
         folder = self.user / "db" / wp.resource_data_version(res)
         self.assertEqual(list(folder.iterdir()), [])
+
+    def test_data_dir_that_is_a_file_becomes_a_datapack_error(self):
+        res = make_resource(self.root)
+        self.user.write_text("not a folder", encoding="utf-8")
+        with self.assertRaises(dp.DataPackError) as cm:
+            dp.ensure_db(res, self.user)
+        self.assertIn("풀지 못했습니다", str(cm.exception))
+
+    def test_oversized_stream_stops_early(self):
+        res = make_resource(self.root)
+        man = manifest(res)
+        man["db"]["bytes"] = 100                                     # 실제보다 작게: 해제 도중 멈춘다
+        write_manifest(res, man)
+        self._assert_refused(res, "크기보다 큽니다")
 
     def test_missing_or_malformed_manifest(self):
         res = make_resource(self.root)
@@ -299,6 +314,26 @@ class CliTest(TmpCase):
         self.assertIn("압축 데이터가 매니페스트와 다릅니다", out)
         self.assertIn("로컬 DB 기능을 끄고 시작합니다", out)
         self.assertNotIn("로컬 DB: 연결", out)
+
+    def test_serve_with_unwritable_data_dir_falls_back_to_no_local(self):
+        """--data-dir 자리에 파일이 있어도 트레이스백 없이 안내 후 --no-local 로 시작한다(36c 4절)."""
+        res = make_resource(self.root)
+        self.user.write_text("x", encoding="utf-8")
+        r = run_cli(["serve", "--fake", "--fake-delay", "0", "--game-root", str(self.game), "--resource-dir", str(res),
+                     "--data-dir", str(self.user / "sub"), "--no-dashboard", "--no-wowdb", "--max-seconds", "1",
+                     "--no-profiles", "--thread-memory", "off", "--no-query-records"], cwd=self.cwd)
+        out = text(r.stdout) + text(r.stderr)
+        self.assertIn("풀지 못했습니다", out)
+        self.assertIn("로컬 DB 기능을 끄고 시작합니다", out)
+        self.assertNotIn("Traceback (most recent call last)", out.split("풀지 못했습니다")[0])
+
+    def test_serve_forget_skips_unpacking(self):
+        res = make_resource(self.root)
+        r = run_cli(["serve", "--forget", "all", "--resource-dir", str(res), "--data-dir", str(self.user)], cwd=self.cwd)
+        out = text(r.stdout) + text(r.stderr)
+        self.assertEqual(r.returncode, 0, out[-1500:])
+        self.assertNotIn("를 풀었습니다", out)
+        self.assertFalse((self.user / "db").exists())
 
     def test_serve_help_is_the_service_help(self):
         a = run_cli(["serve", "--help"])

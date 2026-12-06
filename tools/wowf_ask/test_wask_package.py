@@ -91,6 +91,30 @@ def _imports(path: Path) -> list:
 MODULE_ENTRIES = ("service", "slots", "report", "iconstore", "npc_names")
 
 
+ENTRY_MODULES = ("wask.cli", "wask.__main__")
+
+
+def imports_command_entry(src: str, pkg: str) -> list:
+    """src(패키지 pkg 안 모듈의 원문)에서 명령 진입 모듈(ENTRY_MODULES)을 가져오는 줄 번호. 상대 import 는 pkg 기준으로 푼다."""
+    out = []
+    for n in ast.walk(ast.parse(src)):
+        if isinstance(n, ast.Import):
+            targets = [a.name for a in n.names]
+        elif isinstance(n, ast.ImportFrom):
+            if n.level:
+                parts = pkg.split(".")
+                base_parts = parts[:len(parts) - (n.level - 1)] if n.level - 1 < len(parts) else []
+                base = ".".join(base_parts + ([n.module] if n.module else []))
+            else:
+                base = n.module or ""
+            targets = [base] + [f"{base}.{a.name}" for a in n.names]
+        else:
+            continue
+        if any(t == e or t.startswith(e + ".") for t in targets for e in ENTRY_MODULES):
+            out.append(n.lineno)
+    return out
+
+
 class PackageBoundaryTest(unittest.TestCase):
     def test_package_modules_do_not_import_script_modules(self):
         """패키지 안 모듈은 아직 옮기지 않은 최상위 모듈(tools/wowf_ask/*.py)을 import 하지 않는다(의존 방향: 옮긴 쪽이 안쪽).
@@ -128,10 +152,24 @@ class PackageBoundaryTest(unittest.TestCase):
         self.assertEqual(bad, [])
 
     def test_service_does_not_import_the_command_entry(self):
-        """의존 방향: 명령 진입점(`wask.cli`, `wask.__main__`)을 가져오는 패키지 모듈이 없다(cli 가 바깥쪽)."""
-        bad = [(f.name, line) for f in pkg_files() if f.name not in ("cli.py", "__main__.py")
-               for line, name, _lv in _imports(f) if name == "wask" and "wask.cli" in f.read_text(encoding="utf-8")]
+        """의존 방향: 명령 진입점(`wask.cli`, `wask.__main__`)을 가져오는 패키지 모듈이 없다(cli 가 바깥쪽).
+        import 문을 AST 로 풀어 판정한다(`import wask.cli`, `from wask.cli import x`, `from wask import cli`, `from . import cli`)."""
+        bad = []
+        for f in pkg_files():
+            if f.parent == PKG and f.name in ("cli.py", "__main__.py"):
+                continue
+            pkg = ".".join(("wask",) + f.relative_to(PKG).parent.parts)
+            bad += [(f.name, line) for line in imports_command_entry(f.read_text(encoding="utf-8"), pkg)]
         self.assertEqual(bad, [])
+
+    def test_command_entry_detector_catches_every_form(self):
+        """변이: 네 가지 가져오기 모양을 모두 잡고, 주석·문자열 속 이름은 잡지 않는다."""
+        for src, pkg in (("import wask.cli", "wask"), ("from wask.cli import main", "wask"), ("from wask import cli", "wask"),
+                         ("from . import cli", "wask"), ("from .. import __main__", "wask.executors"), ("import wask.__main__", "wask")):
+            self.assertEqual(imports_command_entry(src, pkg), [1], src)
+        for src, pkg in (("# wask.cli 를 가져오지 않는다\nx = 'wask.cli'", "wask"), ("from . import client", "wask"),
+                         ("import wask.wask_paths", "wask"), ("from .executors import cli", "wask")):
+            self.assertEqual(imports_command_entry(src, pkg), [], src)
 
     def test_package_marker_has_no_imports(self):
         """`wask/__init__.py` 는 버전만 갖는다(어느 모듈에서든 먼저 가져와도 순환이 없다)."""

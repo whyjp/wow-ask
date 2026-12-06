@@ -105,7 +105,7 @@ ok, lines[≤3], src, conf("high"|"mid"|"low"), report{title, headline, sections
 - **서버 `GET /api/icon`**: 쿼리 키는 `p`, `f`, `i`, `s` 중 정확히 하나, 값 하나(아니면 400). `f/i/s` 값은 `^[1-9][0-9]{0,7}$`이고 10,000,000 이하(아니면 400). Host 검사(421), GET 전용(405), CSP는 기존과 같다. 성공 `200 image/png`, `Cache-Control: max-age=31536000, immutable`. 실패·대기 초과·fileID 없음은 `404`(`no-store`).
 - **저장소 `tools/wowf_ask/wask/iconstore.py`**: 디스크 캐시 `data/ask/icons/f<fileID>.png`(영구, 있으면 네트워크 없음). 없으면 `https://wago.tools/api/casc/<fileID>?version=1.60.1.71139`(계약 19.6 조건 준용: 허용된 `/api/` 경로, UA `wowf-db/1.0 (personal use)`, 순차, 간격 ≥ 1.25초, 같은 호스트 리다이렉트만, 응답 512KB 상한, `BLP2`/PNG 매직 검사). 작업자 스레드 하나가 직렬 큐(최대 64건, 같은 fileID는 합침)로 처리하고, HTTP 스레드는 최대 10초만 기다린다(초과는 실패가 아니며 받기는 계속되어 디스크에 남는다). 실패는 10분 음성 캐시.
 - **BLP → PNG**: Pillow가 있으면 Pillow, 없으면 `iconstore_blp.py`(순수 파이썬 BLP2: 팔레트+알파 0/1/4/8, DXT1/3/5, BGRA). 두 경로는 RGB565 확장 방식 차이로 채널당 최대 7 다르다. JPEG BLP는 지원하지 않는다(실패 → 음성 캐시).
-- **옵션** `service.py --no-icon-fetch`: 네트워크 없이 디스크 캐시만.
+- **옵션** `wask serve --no-icon-fetch`: 네트워크 없이 디스크 캐시만.
 - **프리페치 없음**. 선택 기능 `python -X utf8 -m wask.iconstore warm --from-profile <pid> [--max 60] [--dry-run]`은 사용자가 실행할 때만 장비/가방/기술 아이콘을 순차로 받는다.
 - **고지**: 아이콘 이미지 권리는 Blizzard Entertainment에 있다. 개인 PC 로컬 캐시이며 배포·커밋하지 않는다(`data/ask/`는 gitignore). `[관찰]` 2026-12-03 `/api/casc` 응답은 `application/octet-stream` BLP2(64x64 DXT1, 3,916바이트)였다. `/apis/` 문서는 JS로 그려지는 페이지라 인자 목록과 PNG 변환 옵션 유무는 `[미검증]`(문서 번들 `/build/` 경로는 robots 비허용이라 받지 않았다).
 
