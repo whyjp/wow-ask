@@ -867,7 +867,7 @@ For now, only the current and previous values of the state items are kept, with 
   <h2>11. Frequently asked questions</h2>
   <div class="grid g2">
     <div class="card"><h3>I sent a question but no answer comes</h3><p>First, check whether the Wask service is running on your PC.<br>
-If you open the address printed when the service starts (<code>http://127.0.0.1:&lt;port&gt;/</code>; the port changes between runs) or the one shown by <code>wask doctor</code> in a browser and see the dashboard, it is running.<br>
+If you open the address printed when the service starts (<code>http://127.0.0.1:PORT/</code>; the port changes between runs) or the one shown by <code>wask doctor</code> in a browser and see the dashboard, it is running.<br>
 If it is off, turn the service on and send again any question you already sent.<br>
 If it is running but still no answer comes, check your remaining slots with <code>/wask status</code>.</p></div>
     <div class="card"><h3>I see "슬롯이 소진되었습니다" (Slots are used up)</h3><p>It means the channels (slots) that receive answers are full.<br>
@@ -893,7 +893,7 @@ If the same question keeps getting a wrong answer, tell the developer the query 
     <img src="../img/dash-stats-live.png" loading="lazy" width="1270" height="1249"
       alt="The Wask dashboard statistics view. It shows today's cost, the number of questions, an average response of 22.7 seconds, 17.5 seconds to the first answer, a median of 20.0 seconds for detailed answers, 0% timeouts, and 256 slots.">
     <figcaption><b>The dashboard while the service is running (statistics view).</b><br>
-Its address is printed when the service starts (<code>http://127.0.0.1:&lt;port&gt;/</code>; the port changes between runs).<br>
+Its address is printed when the service starts (<code>http://127.0.0.1:PORT/</code>; the port changes between runs).<br>
 It opens only on this PC and is read-only.<br>
 In the screen above, the average response was 22.7 seconds and the median for detailed answers was 20.0 seconds (2026-12-04, actual records from this PC).</figcaption>
   </figure>
