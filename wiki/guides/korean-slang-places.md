@@ -5,9 +5,9 @@ kind: glossary
 factions: [Alliance, Horde]
 tags: [은어, 속어, 줄임말, 던전 줄임말, 지역, 나락, 검은바위 나락, 검은심연 나락, 검바나락, 심연나락, 검심, 검나, 강물터, 크롤도크, 크롤도크 보루, 그송, 송곳니, 성불, 불협, 통곡, 폐광, 가우리, 가구릉, 마라, 첨탑, 검상, 검하, 혈장, 혈투, 스칼, 솔름, 화심, 검둥, 낙스, 스톰감옥, 지하감옥, 구체자 정원, 검은아귀요새, 로데론, 알방, 알터랙 계곡, 릿산직, 투앵아릿, 상층, 하층, 4대인던]
 sources:
-  - {"url": "local:third-party-public-guide-e", "title": "제3자 공개 용어 모음 글 1편(인벤 포에버 게시판, 작성자가 생성형 AI 목록이며 미검증이라고 밝힘, 식별 정보 생략)", "accessed": "2026-12-03"}
+  - {"url": "local:third-party-public-guide-e", "title": "제3자 공개 용어 모음 글 1편(작성자가 생성형 AI 목록이며 미검증이라고 밝힘, 식별 정보 생략)", "accessed": "2026-12-03"}
   - {"url": "https://www.gamemeca.com/view.php?gid=35769", "title": "검은바위 나락 공략 가이드 (검색 결과 스니펫만)", "accessed": "2026-12-03"}
-  - {"url": "local:third-party-public-guide-g", "title": "제3자 공개 질문 글 1편(인벤 포에버 게시판, 던전 적정 레벨 질문, 목록 제목만, 식별 정보 생략)", "accessed": "2026-12-03"}
+  - {"url": "local:third-party-public-guide-g", "title": "제3자 공개 질문 글 1편(목록 제목만, 식별 정보 생략)", "accessed": "2026-12-03"}
   - {"url": "https://gall.dcinside.com/", "title": "디시인사이드 포에버 마이너 갤러리 (2026-12-03 조사, 개별 글 번호는 적지 않음)", "accessed": "2026-12-03"}
 status: unverified
 updated: 2026-12-03
@@ -111,9 +111,9 @@ game_build: 1.60.1.71139
 
 ## 출처
 
-- [0] 제3자 공개 용어 모음 글 1편(인벤 포에버 게시판, 식별 정보 생략). local:third-party-public-guide-e (접근 2026-12-03). 작성자가 생성형 AI 목록이며 미검증이라고 밝혔다
+- [0] 제3자 공개 용어 모음 글 1편(식별 정보 생략). local:third-party-public-guide-e (접근 2026-12-03). 작성자가 생성형 AI 목록이며 미검증이라고 밝혔다
 - [1] 게임메카 검은바위 나락 공략 가이드. 검색 결과 스니펫("나락 1인" 용례)만 보았다
-- [2] 제3자 공개 질문 글 1편(인벤 포에버 게시판, 식별 정보 생략). local:third-party-public-guide-g (접근 2026-12-03). 목록 제목만 보았고 본문은 읽지 않았다
+- [2] 제3자 공개 질문 글 1편(식별 정보 생략). local:third-party-public-guide-g (접근 2026-12-03). 목록 제목만 보았고 본문은 읽지 않았다
 - [3] 디시인사이드 포에버 마이너 갤러리 조사 노트(2026-12-03). 등급은 커뮤니티 글 기준이고 글 번호와 본문은 옮기지 않았다
 - `[관찰]` 이 PC의 설치 애드온(읽기 전용 조회, 2026-12-03): 갓존슨 스위트 파티 찾기의 던전 별칭표, 같은 스위트에 들어 있는 Atlas 한국어 문자열(MC=화심, BWL=검둥, DM=혈장), 던전 안내 문자열의 '나락' 용례. 문장은 옮기지 않았다
 - 던전, 지역 ID와 레벨: 로컬 DB `dungeons`, `areas`, `zone_levels`, `dungeon_entrances`, `map_pois`(wago DB2 71139, OpenMap, Leatrix) 조회, 2026-12-03

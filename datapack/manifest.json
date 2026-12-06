@@ -10,13 +10,13 @@
  },
  "db": {
   "file": "local.sqlite",
-  "sha256": "d6b4f781bd59a852cd924ece6e4ebe1fee5a21e646c6f5559f43d0318298744b",
+  "sha256": "7b1e434982ee9c6c0ee1da6380b632ffaa16e2f17e15031a371ddba23ec56b5f",
   "bytes": 85958656
  },
  "pack": {
   "file": "local.sqlite.xz",
-  "sha256": "5e12fc547e969960e91e725a40b971cca52667c50cadfb6bd9df831e224e2a76",
-  "bytes": 10906832
+  "sha256": "21f6facc44c4fc1f0825ef71e8071d2cbf8cb7787db87e6042dfd37ea7f97506",
+  "bytes": 10907028
  },
  "schema": {
   "meta_schema": "1",

@@ -102,6 +102,8 @@ class CommittedListTest(unittest.TestCase):
                     if d["url"].startswith("local:third-party-"):
                         self.assertIn("식별 정보 생략", d["title"], p.name)
                         self.assertNotIn("date", d, p.name)
+                        # 플랫폼 이름과 연재 번호는 검색 단서라 중립 제목에 쓰지 않는다(wiki/README.md 출처와 저작권)
+                        self.assertIsNone(re.search(r"인벤|티스토리|디시|포럼|연재|\d+편 중", d["title"]), f"{p.name}: {d['url']}")
 
 
 class CliExitCodeTest(unittest.TestCase):
@@ -142,7 +144,7 @@ class PackAuditTest(unittest.TestCase):
 
     def test_audit_passes_neutral_sources(self):
         self._db(json.dumps({"Alliance": [{"url": "local:third-party-public-guide-a",
-                                           "title": "제3자 공개 공략 글(인벤 게시판, 식별 정보 생략)", "accessed": "2026-12-03"}]},
+                                           "title": "제3자 공개 공략 글 1편(식별 정보 생략)", "accessed": "2026-12-03"}]},
                             ensure_ascii=False))
         self.assertEqual(PK.audit_privacy(self.db), [])
 

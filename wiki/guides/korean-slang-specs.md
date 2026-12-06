@@ -6,10 +6,10 @@ factions: [Alliance, Horde]
 tags: [은어, 속어, 줄임말, 직업 은어, 전문화, 딜야드, 야드, 야딜, 야탱, 전탱, 방전, 복술, 악흑, 보기, 징기, 주특, 주특성, 부특성, 주특입, 곰탱, 고술, 암사, 냉법, 화법, 비법, 조드, 회드, 야성 드루이드, 방어 전사, 복원 주술사, 악마 흑마법사, 보호 성기사, 징벌 성기사]
 sources:
   - {"url": "https://www.gamemeca.com/view.php?gid=36965", "title": "최고의 야드가 되기 위한 지름길! 탱&딜 야드 세부 공략!", "date": "2010-03-04", "accessed": "2026-12-03"}
-  - {"url": "local:third-party-public-guide-e", "title": "제3자 공개 용어 모음 글 1편(인벤 포에버 게시판, 작성자가 생성형 AI 목록이며 미검증이라고 밝힘, 식별 정보 생략)", "accessed": "2026-12-03"}
-  - {"url": "local:third-party-public-guide-f", "title": "제3자 공개 질문 글 1편(인벤 포에버 게시판, 파티 분배 용어 뜻 질문, 식별 정보 생략)", "accessed": "2026-12-03"}
-  - {"url": "local:third-party-public-guide-g", "title": "제3자 공개 질문 글 1편(인벤 포에버 게시판, 던전 적정 레벨 질문, 목록 제목만, 식별 정보 생략)", "accessed": "2026-12-03"}
-  - {"url": "local:third-party-public-guide-h", "title": "제3자 공개 질문 글 1편(인벤 포에버 게시판, 퀘스트 보상 반지 선택 질문, 목록 제목만, 식별 정보 생략)", "accessed": "2026-12-03"}
+  - {"url": "local:third-party-public-guide-e", "title": "제3자 공개 용어 모음 글 1편(작성자가 생성형 AI 목록이며 미검증이라고 밝힘, 식별 정보 생략)", "accessed": "2026-12-03"}
+  - {"url": "local:third-party-public-guide-f", "title": "제3자 공개 질문 글 1편(식별 정보 생략)", "accessed": "2026-12-03"}
+  - {"url": "local:third-party-public-guide-g", "title": "제3자 공개 질문 글 1편(목록 제목만, 식별 정보 생략)", "accessed": "2026-12-03"}
+  - {"url": "local:third-party-public-guide-h", "title": "제3자 공개 질문 글 1편(목록 제목만, 식별 정보 생략)", "accessed": "2026-12-03"}
   - {"url": "https://gall.dcinside.com/", "title": "디시인사이드 포에버 마이너 갤러리 (2026-12-03 조사, 개별 글 번호는 적지 않음)", "accessed": "2026-12-03"}
 status: unverified
 updated: 2026-12-03
@@ -85,10 +85,10 @@ game_build: 1.60.1.71139
 ## 출처
 
 - [0] 게임메카 공략, 2010-03-04. 딜 야드, 탱 야드 구분 용례
-- [1] 제3자 공개 용어 모음 글 1편(인벤 포에버 게시판, 식별 정보 생략). local:third-party-public-guide-e (접근 2026-12-03). 작성자가 생성형 AI로 만든 미검증 목록이라고 밝혔다. 다른 근거가 없으면 이 출처만으로는 unverified로 둔다
-- [2] 제3자 공개 질문 글 1편(인벤 포에버 게시판, 식별 정보 생략). local:third-party-public-guide-f (접근 2026-12-03). 본문만 확인
-- [3] 제3자 공개 질문 글 1편(인벤 포에버 게시판, 식별 정보 생략). local:third-party-public-guide-g (접근 2026-12-03). 목록 제목 용례만 보았고 본문은 읽지 않았다
-- [4] 제3자 공개 질문 글 1편(인벤 포에버 게시판, 식별 정보 생략). local:third-party-public-guide-h (접근 2026-12-03). 목록 제목 용례만 보았고 본문은 읽지 않았다
+- [1] 제3자 공개 용어 모음 글 1편(식별 정보 생략). local:third-party-public-guide-e (접근 2026-12-03). 작성자가 생성형 AI로 만든 미검증 목록이라고 밝혔다. 다른 근거가 없으면 이 출처만으로는 unverified로 둔다
+- [2] 제3자 공개 질문 글 1편(식별 정보 생략). local:third-party-public-guide-f (접근 2026-12-03). 본문만 확인
+- [3] 제3자 공개 질문 글 1편(식별 정보 생략). local:third-party-public-guide-g (접근 2026-12-03). 목록 제목 용례만 보았고 본문은 읽지 않았다
+- [4] 제3자 공개 질문 글 1편(식별 정보 생략). local:third-party-public-guide-h (접근 2026-12-03). 목록 제목 용례만 보았고 본문은 읽지 않았다
 - [5] 디시인사이드 포에버 마이너 갤러리 조사 노트(2026-12-03). 등급은 커뮤니티 글 기준이고 글 번호와 본문은 옮기지 않았다
 - 전문화 이름과 탭 ID: 로컬 DB `talent_trees`(wago DB2 71139) 조회, 2026-12-03
 - 이 정리 문장은 이 저장소의 것이다. 게임 이름과 데이터의 권리는 Blizzard Entertainment에 있고, 원 글의 권리는 각 작성자에게 있다. 개인 사용 목적
