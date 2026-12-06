@@ -336,6 +336,8 @@ EPOCH_FILES = (
 # 만들거나 바꾸는 것. 꺼낼 때 다시 적용되는 것(apply_locale·refill_ko, _addon_fields, _finish)은 넣지 않는다.
 EPOCH_SERVICE_NAMES = (
     "detokenize", "_drop_empty_parens", "strip_ko", "KO_ONLY_FIELDS", "REFS_MAX",
+    "FACTS_MAX",                                   # 확인된 사실 수 상한(_add_facts): factrefs 개수
+    "EVIDENCE_ITEM_MAX", "EVIDENCE_TOTAL_MAX",     # 증거 보관 상한(_keep_evidence): _attribute 가 읽는 도구 결과
     "DeepProgress.feed", "DeepProgress._harvest", "DeepProgress._keep_evidence", "DeepProgress._add_facts",
     "AskService._attribute", "AskService._on_lines", "AskService._finalize", "AskService._keep_quest_ids",
     "AskService._log_quests", "AskService._link_sources", "AskService._gear", "AskService._map_index",

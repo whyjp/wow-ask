@@ -145,6 +145,17 @@ CORE_MATERIAL = {"claude_runner.py", "prompts.py", "categories.py", "local_mcp.p
                  "progress.py", "localdb.py", "wowdb.py", "attribution.py"}
 
 
+# EPOCH_SERVICE_NAMES 의 함수가 참조하지만 저장되는 답을 바꾸지 않는 service.py 이름과 이유
+SERVICE_REF_NOT_MATERIAL = {
+    "AskService._say": "로그·대시보드 알림",
+    "AskService._ground": "근거 검증(관찰 모드): 답·신뢰도를 바꾸지 않는다",
+    "AskService._slot_refs": "슬롯 쓰기 직전 사본(저장본 아님, 적중 때 다시 실행)",
+    "summary": "대시보드 요약",
+    "stall_source": "도구 호출 수 집계·멈춤 표시 라벨",
+    "DeepProgress._mark": "진행 레코드 쓰기",
+    "WINDOW_MULTI": "슬롯 윈도우 크기",
+}
+
 # .py 가 있어도 분류하지 않는 하위 폴더: 개발·평가 도구(답 경로가 import 하지 않는다. import 하면 폐포 시험이 잡는다)
 DEV_DIRS = {"bench", "dashboard", "eval_grounding"}
 
@@ -276,6 +287,53 @@ class EpochMaterialTest(unittest.TestCase):
         for n in ("AskService._finalize", "AskService._apply_local", "AskService._attribute", "AskService._on_lines",
                   "AskService._keep_quest_ids", "strip_ko", "_drop_empty_parens"):
             self.assertIn(n, sv.EPOCH_SERVICE_NAMES)
+
+    def test_service_names_close_over_their_references(self):
+        """목록 함수가 참조하는 service.py 의 최상위 상수·함수와 같은 클래스의 메서드는 목록에 있거나, 답에 영향이 없다는
+        이유와 함께 SERVICE_REF_NOT_MATERIAL 에 있어야 한다. 목록 함수가 쓰는 import 모듈(패키지 모듈)은 EPOCH_FILES 에 있어야 한다."""
+        tree = ast.parse((HERE / "service.py").read_text(encoding="utf-8"))
+        top, methods, imported = set(), {}, {}
+        for n in tree.body:
+            if isinstance(n, (ast.Assign, ast.AnnAssign)):
+                for tg in (n.targets if isinstance(n, ast.Assign) else [n.target]):
+                    if isinstance(tg, ast.Name):
+                        top.add(tg.id)
+            elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                top.add(n.name)
+            elif isinstance(n, ast.ClassDef):
+                for sub in n.body:
+                    if isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        methods[f"{n.name}.{sub.name}"] = sub
+        for n in ast.walk(tree):                      # 이름 → 패키지 모듈 파일(표준 라이브러리는 빠진다)
+            if isinstance(n, ast.Import):
+                for a in n.names:
+                    imported[a.asname or a.name.split(".")[0]] = a.name.replace(".", "/") + ".py"
+            elif isinstance(n, ast.ImportFrom) and n.module and n.level == 0:
+                for a in n.names:
+                    imported[a.asname or a.name] = n.module.replace(".", "/") + ".py"
+        imported = {k: v for k, v in imported.items() if (HERE / v).is_file()}
+        nodes = {n.name: n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+        nodes.update(methods)
+        missing, mods = set(), set()
+        for name in sv.EPOCH_SERVICE_NAMES:
+            node = nodes.get(name)
+            if node is None:
+                continue                              # 상수
+            cls = name.split(".")[0] if "." in name else None
+            for x in ast.walk(node):
+                if isinstance(x, ast.Name):
+                    if x.id in top and x.id not in sv.EPOCH_SERVICE_NAMES:
+                        missing.add(x.id)
+                    if x.id in imported:
+                        mods.add(imported[x.id])
+                elif cls and isinstance(x, ast.Attribute) and isinstance(x.value, ast.Name) and x.value.id == "self":
+                    m = f"{cls}.{x.attr}"
+                    if m in methods and m not in sv.EPOCH_SERVICE_NAMES:
+                        missing.add(m)
+        self.assertEqual(missing - set(SERVICE_REF_NOT_MATERIAL), set(), "목록 함수가 참조하는데 목록에 없는 이름")
+        self.assertEqual(set(SERVICE_REF_NOT_MATERIAL) - missing, set(), "더 이상 참조하지 않는 예외는 지운다")
+        self.assertIn("progress.py", mods)            # facts_from_tool_result 처럼 from-import 한 이름도 잡는다
+        self.assertEqual(mods - set(sv.EPOCH_FILES), set(), "목록 함수가 쓰는 모듈이 재료 목록에 없다")
 
     def _service_copy_epoch(self, d: Path, edit=None) -> str:
         src = d / "src"
