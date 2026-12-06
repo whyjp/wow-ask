@@ -11,7 +11,7 @@
 | 주제 | 사실 | 근거 |
 |---|---|---|
 | PyPI 한도 | 파일당 100MB, 프로젝트 총 10GB. 상향은 한도 안의 릴리스를 먼저 올린 뒤 신청한다. yank 는 용량을 줄이지 않고 삭제는 영구다 | `[인용 PK 1.1]` |
-| 크기 | `local.sqlite` 85,958,656 B → xz(프리셋 6) 10,907,364 B(10.9MB). 풀기 0.57초. 코드와 데이터를 합친 단일 wheel 약 15MB: 코드 쪽 약 2.8MB(`css`·`dashboard`·`dev/WowfAsk`·`tools/wowf_ask/*.py` 의 zip 크기 합), 데이터 쪽 약 11.8MB(`local.sqlite.xz` 10.9 + `wiki`·`data/ask/api` 의 zip 크기 합) | `[시험 PK 1.2]`, 풀기 시간은 `[관찰 docs/33 R3]`, wheel 크기는 아래 묶음별 크기를 필자가 합산한 `[추정]` 이다(새 모듈과 고지 파일은 빠져 있다) |
+| 크기 | `local.sqlite` 85,958,656 B → xz(프리셋 6) 10,907,072 B(10.9MB). 풀기 0.57초. 코드와 데이터를 합친 단일 wheel 약 15MB: 코드 쪽 약 2.8MB(`css`·`dashboard`·`dev/WowfAsk`·`tools/wowf_ask/*.py` 의 zip 크기 합), 데이터 쪽 약 11.8MB(`local.sqlite.xz` 10.9 + `wiki`·`data/ask/api` 의 zip 크기 합) | `[시험 PK 1.2]`, 풀기 시간은 `[관찰 docs/33 R3]`, wheel 크기는 아래 묶음별 크기를 필자가 합산한 `[추정]` 이다(새 모듈과 고지 파일은 빠져 있다) |
 | 묶음별 zip 크기 | `css` 0.63MB, `dashboard` 0.10, `wiki` 0.05, `dev/WowfAsk` 1.41, `dev/WowfAskData` 0.82, `tools/wowf_ask/*.py` 0.70, `data/ask/api` 0.89 | `[시험 PK 1.2]` |
 | 갱신과 롤백 | `uv tool upgrade` 가 새 버전으로 올리고, 고정 버전 재설치(`uv tool install "<이름>==<버전>"`)로 되돌아간다. 보고서는 코드·데이터 두 패키지 구성으로 시험했다. 와스크는 단일 패키지(C3)라 두 패키지 사이의 의존 처리는 쓰지 않는다 | `[시험 PK 1.3]`(로컬 폴더 인덱스) |
 | 패키지 안 파일 | `importlib.resources.files()` 는 site-packages 안의 일반 파일 경로를 준다. uv 는 캐시에서 하드링크로 설치하므로 패키지 폴더 안 파일을 고쳐 쓰면 캐시 사본도 바뀐다 | `[시험]`, 하드링크의 영향은 `[추정 PK 1.3]` |

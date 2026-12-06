@@ -11,7 +11,7 @@ sources:
   - {"url": "https://news.blizzard.com/ko-kr/article/24307383/", "title": "월드 오브 워크래프트: 포에버의 유산 시스템 소개", "accessed": "2026-12-03"}
   - {"url": "https://www.inven.co.kr/board/wow/6567/14466", "title": "GPT한테 정리시킨 와우 용어 모음 (작성자가 생성형 AI 목록이며 미검증이라고 밝힘)", "date": "2026-10-31", "accessed": "2026-12-03"}
   - {"url": "https://www.warcrafttavern.com/forever/guides/dungeon-set-2-quests/", "title": "Tier 0.5 Quests Guide (WoW Forever, 검색 결과 스니펫만)", "accessed": "2026-12-03"}
-  - {"url": "https://green909.tistory.com/1833", "title": "와우 포에버 침낭 퀘스트 후기 (제목의 '침낭퀘2' 용례)", "date": "2026-11-07", "accessed": "2026-12-03"}
+  - {"url": "local:third-party-public-guide-b", "title": "제3자 공개 후기 글 1편(티스토리 연재 2편 중 한 편, 식별 정보 생략)", "accessed": "2026-12-03"}
   - {"url": "https://gall.dcinside.com/", "title": "디시인사이드 포에버 마이너 갤러리 (2026-12-03 조사, 개별 글 번호는 적지 않음)", "accessed": "2026-12-03"}
 status: unverified
 updated: 2026-12-03
@@ -68,7 +68,7 @@ conflict. 두 설명이 다르다. A: 2005년 게임메카 기사[1]는 흑마�
 - [3] 블리자드 공식 뉴스, 포에버 유산 시스템 소개
 - [4] 인벤 포에버 게시판 용어 모음, 2026-10-31. 생성형 AI 목록(작성자 밝힘). 이 페이지에서는 쓰는 항목이 없고 파티 은어 페이지로 옮겼다
 - [5] Warcraft Tavern 포에버 0.5티어 가이드. 검색 스니펫만
-- [6] 티스토리 침낭 퀘스트 후기, 2026-11-07. 제목 용례
+- [6] 제3자 공개 후기 글 1편(티스토리 연재 2편 중 한 편, 식별 정보 생략). 제목 용례
 - [7] 디시인사이드 포에버 마이너 갤러리 조사 노트(2026-12-03). 등급은 커뮤니티 글 기준이고 글 번호와 본문은 옮기지 않았다
 - ID: 로컬 DB `factions`, `achievements`, `npcs`, `quests`, `items`, `spells`, `chains` 조회, 2026-12-03
 - 이 정리 문장은 이 저장소의 것이다. 게임 이름과 데이터의 권리는 Blizzard Entertainment에 있고, 원 글의 권리는 각 작성자에게 있다. 개인 사용 목적

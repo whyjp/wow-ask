@@ -112,5 +112,5 @@ robots.txt는 사이트당 1회 가져왔다 `[관찰]`. warcraft.wiki.gg API는
 | 위키 규칙 | `wiki/README.md` | 신뢰 등급, 출처 표기, 사실만 자기 표현으로 정리 |
 | 데이터 원천 매트릭스 | `docs/results/data-source-matrix.md` | wowhead 대량 조회 금지 등 원천 정책 |
 | 실측 | `docs/results/web-search/benchmark.md` | 이번 실측(8절: 이 세션 도구로 확인한 `allowed_domains`, `site:`, `-`, inven/tistory 열람) |
-| inven 포에버 침낭 가이드 (열람 시험) | https://www.inven.co.kr/board/wow/1896/52219 | WebFetch 성공. 디딤돌 `/way 40.8 52.6` `[관찰]` |
-| tistory 침낭 후기 (열람 시험) | https://green909.tistory.com/1833 | WebFetch 성공. 숫자 좌표 없음 `[관찰]` |
+| 인벤 포에버 게시판의 제3자 공개 공략 글 1건 (열람 시험, 식별 정보 생략) | (주소 생략) | WebFetch 성공. 디딤돌 `/way 40.8 52.6` `[관찰]` |
+| 티스토리의 제3자 공개 후기 글 1건 (열람 시험, 식별 정보 생략) | (주소 생략) | WebFetch 성공. 숫자 좌표 없음 `[관찰]` |
