@@ -629,7 +629,7 @@ PowerShell 에 한 줄입니다.</p><div class="cmd"><pre tabindex="0"><code id=
       <tr><td class="k">게임 API 호출 허용</td><td>켜짐</td><td>켜 두면 와스크가 게임에서 읽기 전용 값을 직접 조회해 답에 반영합니다.<br>
 전투 중에는 실행하지 않습니다.<br>
 서비스 쪽에 게임 API 목록 파일(<code>data/ask/api/catalog.json</code>)이 있어야 동작하고, 없으면 켜 두어도 쓰이지 않습니다.<br>
-목록은 저장소 폴더에서 <code>python -X utf8 tools/wowf_ask/api_catalog.py build</code>로 만듭니다.<br>
+목록은 <code>tools/wowf_ask</code> 폴더에서 <code>python -X utf8 -m wask.api_catalog build</code>로 만듭니다.<br>
 이 명령은 <code>gh</code> 로그인이 필요하고 GitHub의 Blizzard UI 소스(Gethe/wow-ui-source)에서 문서를 받습니다.<br>
 설치 단계에는 이 명령이 들어 있지 않습니다.</td></tr>
       <tr><td class="k">상태 카테고리</td><td>22개 모두 켜짐(항목별로 끌 수 있음)</td><td>어떤 정보를 서비스에 보낼지 항목별로 고릅니다(9절).</td></tr>
@@ -763,7 +763,7 @@ PowerShell 에 한 줄입니다.</p><div class="cmd"><pre tabindex="0"><code id=
       <tr><td class="k">wowf.io</td><td>허용된 경로 조회(쿼리 없음, 질문당 2회 이하)</td><td>자세한 답에서 모델이 부를 때</td><td>전용 옵션이 없습니다.</td></tr>
       <tr><td class="k">wago.tools</td><td>대시보드 아이콘의 파일 번호</td><td>대시보드가 아이콘을 열 때</td><td><code>--no-icon-fetch</code></td></tr>
       <tr><td class="k">GitHub(<code>gh</code>), wago.tools</td><td>로컬 DB나 게임 API 목록을 만들 때 원천 파일 받기(요청 주소뿐, 내 데이터 없음)</td><td>DB나 게임 API 목록을 만들 때만</td><td>만들지 않으면 없습니다.<br>
-게임 API 목록은 <code>tools/wowf_ask/api_catalog.py build</code>가 <code>gh api</code>로 Gethe/wow-ui-source를 조회해 만들고, 요청은 <code>gh</code> 로그인 계정으로 갑니다.</td></tr>
+게임 API 목록은 <code>tools/wowf_ask/wask/api_catalog.py build</code>가 <code>gh api</code>로 Gethe/wow-ui-source를 조회해 만들고, 요청은 <code>gh</code> 로그인 계정으로 갑니다.</td></tr>
     </tbody>
   </table></div>
   <p class="note">모든 요청은 내 PC의 IP 주소가 상대 서버에 보입니다.<br>

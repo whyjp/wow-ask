@@ -16,7 +16,7 @@ sys.path.insert(0, str(HERE))
 
 import build as B  # noqa: E402
 import quest_alts as QA  # noqa: E402
-from api_catalog import git_blob_sha  # noqa: E402
+from wask.api_catalog import git_blob_sha  # noqa: E402
 
 QUEST_DB = """-- AUTO GENERATED FILE! DO NOT EDIT!
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB");

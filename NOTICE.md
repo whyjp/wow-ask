@@ -185,7 +185,7 @@ SOFTWARE.
 
 ## Blizzard UI 문서와 API
 
-- `tools/wowf_ask/api_catalog.py`는 실행할 때 `gh api`로 Gethe/wow-ui-source `forever` 브랜치의 `Blizzard_APIDocumentationGenerated` 문서를 내려받아 로컬에서 허용 API 목록을 만든다. 받은 파일은 저장소에 넣지 않는다.
+- `tools/wowf_ask/wask/api_catalog.py`는 실행할 때 `gh api`로 Gethe/wow-ui-source `forever` 브랜치의 `Blizzard_APIDocumentationGenerated` 문서를 내려받아 로컬에서 허용 API 목록을 만든다. 받은 파일은 저장소에 넣지 않는다.
 - `tools/wowf_ask/testdata/api_sample*.lua`는 그 문서의 모양을 손으로 흉내 낸 테스트 표본이다(파일 첫 줄에 명시).
 - `dev/WowfAsk/Query/RpcDeny.lua`는 그 목록에서 `tools/wowf_ask/gen_rpc_deny.py`가 뽑은 거부 API 이름 상수다. 함수 이름만 담고 문서 본문은 담지 않는다.
 - 문서의 API 설명은 공개 문서(Warcraft Wiki, UI 소스 미러)를 읽고 요약한 것이다.

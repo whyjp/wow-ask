@@ -1,8 +1,9 @@
 """계약 18.6: WoW 게임 API 카탈로그 (빌드 / 허용 판정 / 검색 / 갓존슨 대조).
 
-    python -X utf8 tools/wowf_ask/api_catalog.py build [--ref forever] [--out data/ask/api]
-    python -X utf8 tools/wowf_ask/api_catalog.py coverage --godjohnson <AddOns 폴더>
-    python -X utf8 tools/wowf_ask/api_catalog.py search <질의> [--ns C_Map]
+(tools/wowf_ask 폴더에서 실행한다)
+    python -X utf8 -m wask.api_catalog build [--ref forever] [--out data/ask/api]
+    python -X utf8 -m wask.api_catalog coverage --godjohnson <AddOns 폴더>
+    python -X utf8 -m wask.api_catalog search <질의> [--ns C_Map]
 
 표준 라이브러리만 쓴다. 다운로드는 외부 CLI `gh`를 subprocess로 호출한다.
 받은 문서 파일은 신뢰할 수 없는 데이터다. Lua로 실행하지 않고 아래의 자체 파서(리터럴 전용)로 읽는다.

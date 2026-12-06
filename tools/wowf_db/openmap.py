@@ -25,7 +25,7 @@ ASK_DIR = HERE.parent / "wowf_ask"
 if str(ASK_DIR) not in sys.path:
     sys.path.insert(0, str(ASK_DIR))
 
-from api_catalog import LuaParseError, _Parser  # noqa: E402  (재사용, 수정 금지)
+from wask.api_catalog import LuaParseError, _Parser  # noqa: E402  (재사용, 수정 금지)
 
 OM_REPO = "openmap-world/openmap"
 OM_LEVELS = "OpenMap/Data/Forever/Levels.lua"

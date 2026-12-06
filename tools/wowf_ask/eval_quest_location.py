@@ -34,7 +34,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 
-import api_catalog  # noqa: E402
+import wask.api_catalog as api_catalog  # noqa: E402
 import claude_runner  # noqa: E402
 import rpc_bridge  # noqa: E402
 import service  # noqa: E402
@@ -391,7 +391,7 @@ def main(argv=None) -> int:
     if a.port == 8777:
         ap.error("8777 은 라이브 서비스 포트다")
     if not CATALOG.is_file():
-        print("API 카탈로그가 없다: python -X utf8 tools/wowf_ask/api_catalog.py build")
+        print("API 카탈로그가 없다: tools/wowf_ask 폴더에서 python -X utf8 -m wask.api_catalog build")
         return 2
     results = []
     for name in [x.strip() for x in a.scenarios.split(",") if x.strip()]:

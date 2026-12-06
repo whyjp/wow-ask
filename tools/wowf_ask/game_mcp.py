@@ -19,7 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import api_catalog as ac  # noqa: E402
+import wask.api_catalog as ac  # noqa: E402
 
 PROTOCOL = "2025-03-26"
 SERVER_INFO = {"name": "wowgame", "version": "0.0.1"}

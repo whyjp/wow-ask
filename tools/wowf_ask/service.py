@@ -354,7 +354,7 @@ EPOCH_EXCLUDED = {
     "watchdog.py": "멈춤 판정. 멈춘 답은 salvage 로 가고 캐시하지 않는다",
     "wask/thread_policy.py": "스레드 맥락 정책. 스레드·이력이 있는 질의는 캐시하지 않는다",
     "memory.py": "스레드 메모리 저장소. 맥락 의존 질의는 캐시하지 않는다",
-    "api_catalog.py": "게임 API 목록. 게임 호출을 쓴 답은 캐시하지 않는다",
+    "wask/api_catalog.py": "게임 API 목록. 게임 호출을 쓴 답은 캐시하지 않는다",
     "rpc_bridge.py": "게임 호출 통로. 게임 호출을 쓴 답은 캐시하지 않는다",
     "gen_rpc_deny.py": "게임 API 거부 목록 생성 도구(개발용)",
     "wask/circuit.py": "wowdb 차단 상태 판정(시간·실패 수)",
@@ -3447,7 +3447,7 @@ def make_rpc(repo: "Path | wask_paths.Paths") -> "rpc_bridge.RpcBridge":
     cat = paths.catalog
     check = None
     try:
-        import api_catalog
+        import wask.api_catalog as api_catalog
         check = lambda api, entry, args: api_catalog.is_allowed(api, entry, args)  # noqa: E731  (사전 검사)
     except Exception:
         pass
