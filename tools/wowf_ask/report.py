@@ -26,8 +26,9 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 import qhistory  # noqa: E402
+import wask_paths  # noqa: E402
 
-REPO = HERE.parents[1]
+REPO = wask_paths.DEV_REPO
 DEFAULT_PORT = 8777
 SHORT_LOG = 8
 SHORT_CALLS = 6
@@ -220,13 +221,14 @@ def render_md(rep: dict, full: bool = False) -> str:
 
 # ---------------------------------------------------------------- 오프라인 조회 (서비스가 꺼져 있을 때)
 def offline_report(key: str, repo: Path = REPO) -> dict | None:
-    rf = qhistory.RecordFile(repo / "data" / "ask" / "queries.jsonl")
+    paths = wask_paths.Paths.dev(repo)
+    rf = qhistory.RecordFile(paths.queries)
     recs = rf.load()
     hit = qhistory.resolve(recs, key)
     if hit is None:
         return None
     rec = dict(hit, restored=True)
-    costs = cost_rows(repo / "data" / "ask" / "costs.jsonl", rec.get("qid"), rec.get("t_recv"), rec.get("t_done"))
+    costs = cost_rows(paths.costs, rec.get("qid"), rec.get("t_recv"), rec.get("t_done"))
     return build_report(rec, costs, None)
 
 

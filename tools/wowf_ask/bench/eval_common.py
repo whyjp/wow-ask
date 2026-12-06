@@ -10,6 +10,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -17,11 +18,15 @@ from pathlib import Path
 BENCH = Path(__file__).resolve().parent
 ASK = BENCH.parent
 REPO = ASK.parent.parent
+if str(ASK) not in sys.path:
+    sys.path.insert(0, str(ASK))
+
+import wask_paths  # noqa: E402
 SET_DEFAULT = BENCH / "eval_capability.json"
 SET_SAMPLE = BENCH / "eval_capability.sample.json"
 DOCS_EVAL = REPO / "docs" / "results" / "eval"
 SCORER_VERSION = "3"     # 3: 체크 설명 속 부정·대비 문맥의 도구 이름('~는 ~를 빼므로' 등)을 필수 호출로 읽지 않음. 2: needs 의 player_state:quests_done 대안에 local_level_route 추가. 판이 다르면 점수 비교 불가
-GAME_ROOT = Path(os.environ.get("WOWF_GAME_ROOT", r"C:\World of Warcraft\_forever_"))
+GAME_ROOT = Path(wask_paths.resolve_game_root())      # 명시 → WOWF_GAME_ROOT → 기본 경로(36c 5.3)
 
 
 class EvalWriteError(RuntimeError):

@@ -18,7 +18,16 @@ service 옵션:
 - 가짜 runner: `--no-claude`/`--fake`, `--fake-delay`, `--fake-conf`, `--fake-fail <err>`
 - 테스트용: `--max-seconds`
 
-`--game-root`는 `Logs\General.log`를 읽는 데만 쓴다. 서비스가 쓰는 위치는 슬롯 폴더와 `data/ask/`뿐이다.
+`--game-root`는 `Logs\General.log`를 읽는 데만 쓴다. 기본값은 환경 변수 `WOWF_GAME_ROOT`, 없으면 `C:\World of Warcraft\_forever_` 이고 한 함수(`wask_paths.resolve_game_root`)가 계산한다. 서비스가 쓰는 위치는 슬롯 폴더와 `data/ask/`뿐이다(개발 배치. 아래 경로 계층).
+
+## 경로 계층 (`wask_paths.py`, docs/36c 5절)
+서비스와 MCP 자식이 읽고 쓰는 경로는 `wask_paths.Paths` 한 곳에서 계산한다. 읽기 자원(css, 대시보드 정적 파일, 위키, 게임 API 사전, 로컬 DB, 애드온 소스)과 쓰기 데이터(캐시, 비용, 프로필, 스레드 메모리, 질의 기록, 아이콘, 슬롯, 작업 폴더, wowf.io 조회 캐시)가 필드로 갈라져 있다.
+- 개발 체크아웃(기본): 위치는 `--repo` 기준 그대로다(`data/ask/…`, `dev/WowfAskSlots`, `data/db/local.sqlite`). `--repo` 로 저장소를 바꾼다.
+- 설치 환경: `--resource-dir <패키지 폴더>`(또는 `WASK_RESOURCE_DIR`)를 주면 읽기는 그 폴더에서, 쓰기는 사용자 데이터 폴더(Windows `%LOCALAPPDATA%\wask\`)에서 한다. 제목 수집과 NPC 이름 수집은 붙이지 않는다. 패키지 안의 폴더 이름(`css/`, `data/wiki/`, `data/api/`, `addon/WowfAsk/`)은 K1 에서 확정한다(`[설계 판단]`).
+- `--data-dir <폴더>`(또는 `WASK_DATA_DIR`): 쓰기 폴더만 옮긴다(`ask/`, `slots/`, `sandbox/`, `cache/wowf_io/`). 개발 배치와 함께 쓰면 읽기는 저장소에서 한다.
+- 새 경로가 필요하면 `Paths` 에 필드를 두고 읽기·쓰기 중 한쪽에 분류한다(`test_wask_paths.test_every_field_is_classified`). 런타임 모듈에서 `repo / "data"`, `.parent.parent` 같은 조합을 쓰면 `test_path_sources` 가 실패한다.
+- 시험: `test_wask_paths`(경로 표), `test_installed_layout`(읽기 전용 패키지 사본에서 `--fake` 서비스를 별도 프로세스로 돌려 쓰기 호출을 감사 훅으로 기록, 사용자 데이터 폴더 밖 0건), `test_path_sources`.
+- macOS: 사용자 데이터 폴더 함수가 `NotImplementedError` 를 낸다(인터페이스만, 후보 위치는 `[미검증]`). 개발 배치는 그 함수를 부르지 않는다.
 
 슬롯 TOC 표시: 애드온 목록에서 슬롯 256개는 와스크와 별개의 최상위 항목으로 보인다. 클라이언트는 `AddOns/<폴더>/<폴더>.toc` 를 최상위 한 단계만 찾으므로 슬롯 폴더를 `WowfAsk` 안으로 넣으면 발견되지 않아 답 전달이 끊긴다(그래서 중첩하지 않는다). 대신 슬롯 TOC 에 읽기 좋은 표시를 넣었다: `## Title: Wask Slot NNN`/`Title-koKR: 와스크 슬롯 NNN`, `Notes`(와스크가 답을 전달하는 데이터 슬롯, 끄지 말 것), `IconTexture`(와스크 로고), 그리고 목록 그룹화용 `## Group: 와스크`/`## Category: 와스크`. Group/Category 는 이 클라이언트가 지원하는지 `[미검증]`이며 시험용이다(지원하지 않으면 무시된다). `## Dependencies: WowfAsk` 는 목록에서 슬롯을 와스크 아래로 묶는 효과가 있을 수 있으나, LoadOnDemand 로드 조건이 바뀔 위험이 있어 적용하지 않았다. TOC 변경은 `python -X utf8 tools/wowf_ask/slots.py init` 을 다시 실행해야 반영되고(TOC 는 내용이 다를 때만 다시 쓰고 기존 `Data.lua` 는 건드리지 않는다), 클라이언트 재시작이 필요하다.
 

@@ -52,7 +52,7 @@
 |---|---|---|---|
 | `tools/wowf_ask/service.py` `DEFAULT_GAME_ROOT` | `C:\World of Warcraft\_forever_` | `--game-root` | 그대로 둬도 됨. 선택: 환경 변수(`WOWF_GAME_ROOT`)도 읽기 |
 | `tools/wowf_ask/install.ps1`, `uninstall.ps1` | 같은 경로 | `-GameRoot` | 그대로 |
-| `tools/scan_addons.py` | 같은 경로 | 환경 변수 `WOW_ROOT` | 변수 이름을 위와 맞추면 좋음 |
+| `tools/scan_addons.py` | 같은 경로 | 환경 변수 `WOWF_GAME_ROOT` | 그대로 |
 | `tools/wowf_db/build.py` `DEFAULT_BUILD_INFO` | `C:\World of Warcraft\.build.info` | 인자 없음. 파일이 없으면 빌드 번호만 빈 값 | 선택: 같은 환경 변수에서 유도 |
 | `tools/wowf_ask/claude_runner.py` | `%LOCALAPPDATA%\wowf_ask\sandbox` | 환경 변수 | 문제 없음 |
 
@@ -156,7 +156,7 @@
 ## 경로 (저장소 밖, 기본값)
 | 대상 | 기본 경로 | 바꾸는 법 |
 |---|---|---|
-| 클라이언트 루트 | `C:\World of Warcraft\_forever_` | `service.py --game-root`, `install.ps1 -GameRoot`, `WOW_ROOT` |
+| 클라이언트 루트 | `C:\World of Warcraft\_forever_` | `service.py --game-root`, `install.ps1 -GameRoot`, `WOWF_GAME_ROOT` |
 | 설정/SavedVariables | `<클라이언트 루트>\WTF` | - |
 | CurseForge 앱 데이터 | `%APPDATA%\CurseForge\agent\GameInstances\AddonGameInstance.json` | - |
 

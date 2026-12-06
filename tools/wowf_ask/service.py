@@ -28,6 +28,7 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
+import wask_paths  # noqa: E402  (경로 계층: 읽기 자원과 쓰기 데이터의 위치는 여기서만 계산한다, docs/36c 5절)
 import claude_runner  # noqa: E402  (완성본, 수정 금지)
 from slots import WINDOW, SlotStore, N_SLOTS  # noqa: E402
 import circuit  # noqa: E402
@@ -77,8 +78,8 @@ except ImportError:  # pragma: no cover
     def facts_from_tool_result(tool_name, body_text, ctx):
         return []
 
-REPO = HERE.parent.parent
-DEFAULT_GAME_ROOT = r"C:\World of Warcraft\_forever_"
+REPO = wask_paths.DEV_REPO                       # 개발 체크아웃의 저장소 루트(호환 이름. 경로 계산은 wask_paths.Paths)
+DEFAULT_GAME_ROOT = wask_paths.DEFAULT_GAME_ROOT
 MARKER = "WFA|1|"
 KINDS = ("HELLO", "Q", "GIVEUP", "PUMP", "RESET", "NAMES", "STATE", "RPC", "THREAD", "CP", "QT", "QS", "PERSONA")   # CP/QT/QS: 계약 27
 PID_RE = re.compile(r"^[0-9a-f]{8}$")      # 계약 17.2: UnitGUID 의 8자리 16진 해시
@@ -357,6 +358,7 @@ EPOCH_EXCLUDED = {
     "rpc_bridge.py": "게임 호출 통로. 게임 호출을 쓴 답은 캐시하지 않는다",
     "gen_rpc_deny.py": "게임 API 거부 목록 생성 도구(개발용)",
     "circuit.py": "wowdb 차단 상태 판정(시간·실패 수)",
+    "wask_paths.py": "경로 계산(Paths). 어느 파일을 읽고 쓰는지만 정하고 답의 내용을 만들지 않는다",
     "slots.py": "슬롯 파일 쓰기",
     "qhistory.py": "질의 기록",
     "retention.py": "보관 기간 정리",
@@ -392,10 +394,11 @@ def service_name_sources(src_text: str, names=EPOCH_SERVICE_NAMES) -> dict:
     return {n: (ast.get_source_segment(src_text, found[n]) if n in found else None) for n in names}
 
 
-def compute_cache_epoch(repo: Path, db_path: Path | None = None, src_dir: Path | None = None) -> str:
+def compute_cache_epoch(repo: Path, db_path: Path | None = None, src_dir: Path | None = None,
+                        wiki_dir: Path | None = None) -> str:
     """캐시 지문. 답을 만드는 재료가 바뀌면 달라져서 이전 지문으로 저장된 항목은 적중하지 않는다.
     재료: CACHE_SCHEMA, EPOCH_FILES 의 이름과 바이트, service.py 의 EPOCH_SERVICE_NAMES 원문(src_dir 기준, 기본은 이 폴더),
-    DB 파일 크기와 수정 시각, 위키 페이지 최신 수정 시각."""
+    DB 파일 크기와 수정 시각, 위키 페이지 최신 수정 시각(wiki_dir 기본은 repo/wiki)."""
     import hashlib
     src = Path(src_dir) if src_dir is not None else HERE
     h = hashlib.sha1(f"schema{CACHE_SCHEMA}".encode())
@@ -418,7 +421,8 @@ def compute_cache_epoch(repo: Path, db_path: Path | None = None, src_dir: Path |
     except OSError:
         h.update(b"db-")
     try:
-        wiki = max((f.stat().st_mtime_ns for f in (Path(repo) / "wiki").rglob("*.md")), default=0)
+        wiki = max((f.stat().st_mtime_ns for f in (Path(wiki_dir) if wiki_dir is not None else wask_paths.Paths.dev(repo).wiki_dir).rglob("*.md")),
+                   default=0)
     except OSError:
         wiki = 0
     h.update(f"wiki{wiki}".encode())
@@ -856,9 +860,8 @@ class ProfileLink:
         return self.root / f"{pid}.wants.json"
 
     def state_mcp(self, pid) -> dict:
-        return {"command": sys.executable,
-                "args": [str(HERE / "state_mcp.py"), "--profile", str(self.profile_path(pid)),
-                         "--wants", str(self.wants_path(pid))]}
+        return wask_paths.mcp_command("state_mcp", "--profile", str(self.profile_path(pid)),
+                                      "--wants", str(self.wants_path(pid)))
 
 
 def _drop_keys(o, keys: set):
@@ -1613,7 +1616,7 @@ class AskService:
         self._pass_local = _accepts(self.ask_fn, "local_mcp")
         # local_mcp.py 가 --faction 인자를 아는지(G 반영 전에는 붙이지 않아 서버 시작 실패를 피한다)
         try:
-            src = (HERE / "local_mcp.py").read_text(encoding="utf-8")
+            src = wask_paths.mcp_script("local_mcp").read_text(encoding="utf-8")
         except OSError:
             src = ""
         self._local_faction_ok = "--faction" in src
@@ -2449,11 +2452,9 @@ class AskService:
                          has_text="text" in q)
             return
         if self.rpc is not None and self.catalog_path and self.catalog_path.is_file() \
-                and (HERE / "game_mcp.py").is_file():
+                and wask_paths.mcp_script("game_mcp").is_file():
             d = self.rpc.open(qid, fr.sid, pid, slot, rpc_on=p.get("rpc") == "1")
-            self._game_by_qid[qid] = {"command": sys.executable,
-                                      "args": [str(HERE / "game_mcp.py"), "--rpc-dir", str(d),
-                                               "--catalog", str(self.catalog_path)]}
+            self._game_by_qid[qid] = wask_paths.mcp_command("game_mcp", "--rpc-dir", str(d), "--catalog", str(self.catalog_path))
         if q["intent"] == "ask":  # 계약 22: 질의 시작 즉시(첫 폴링 전) '질문 분석' 진행 레코드, 윈도우 WINDOW_MULTI칸
             self._win_by_qid[qid] = WINDOW_MULTI
             self._beats[qid] = HeartBeat(self, qid, q["intent"], slot, t_recv, rec)   # 즉시 plan 레코드 + 3초 하트비트
@@ -3433,15 +3434,21 @@ class AskService:
             self._say(f"서비스 종료: {json.dumps(self.stats, ensure_ascii=False)}")
 
 
-def make_rpc(repo: Path) -> "rpc_bridge.RpcBridge":
-    cat = repo / "data" / "ask" / "api" / "catalog.json"
+def _as_paths(repo_or_paths) -> "wask_paths.Paths":
+    """저장소 폴더(개발 체크아웃) 또는 Paths. 저장소 폴더면 개발 배치로 본다(기존 호출 호환)."""
+    return repo_or_paths if isinstance(repo_or_paths, wask_paths.Paths) else wask_paths.Paths.dev(repo_or_paths)
+
+
+def make_rpc(repo: "Path | wask_paths.Paths") -> "rpc_bridge.RpcBridge":
+    paths = _as_paths(repo)
+    cat = paths.catalog
     check = None
     try:
         import api_catalog
         check = lambda api, entry, args: api_catalog.is_allowed(api, entry, args)  # noqa: E731  (사전 검사)
     except Exception:
         pass
-    return rpc_bridge.RpcBridge(repo / "data" / "ask" / "rpc", rpc_bridge.RpcCache(repo / "data" / "ask" / "rpc_cache.json"),
+    return rpc_bridge.RpcBridge(paths.rpc_dir, rpc_bridge.RpcCache(paths.rpc_cache),
                                 write_calls=lambda s, r: None, catalog=str(cat) if cat.is_file() else None, check=check)
 
 
@@ -3487,12 +3494,17 @@ def chain_counts(db_path) -> dict:
     return out
 
 
-def wiki_mcp_config(repo: Path) -> dict | None:
+def local_mcp_config(paths: "wask_paths.Paths", db_path: Path) -> dict:
+    """로컬 DB MCP(wowlocal) 실행 설정. 설치 환경 배치에서는 쓰기 캐시 위치(--wowf-io-cache)를 인자로 준다(개발 배치는 인자가 같다)."""
+    return paths.mcp_command("local_mcp", "--db", str(db_path), *paths.wowf_io_args())
+
+
+def wiki_mcp_config(repo: "Path | wask_paths.Paths") -> dict | None:
     """LLM 위키 MCP(wowwiki) 실행 설정. 위키 폴더와 서버 파일이 있을 때만."""
-    wiki_dir = Path(repo) / "wiki"
-    if not (wiki_dir.is_dir() and (HERE / "wiki_mcp.py").is_file()):
+    wiki_dir = _as_paths(repo).wiki_dir
+    if not (wiki_dir.is_dir() and wask_paths.mcp_script("wiki_mcp").is_file()):
         return None
-    return {"command": sys.executable, "args": [str(HERE / "wiki_mcp.py"), "--wiki-dir", str(wiki_dir)]}
+    return wask_paths.mcp_command("wiki_mcp", "--wiki-dir", str(wiki_dir))
 
 
 def _resolve(p: str | None, base: Path) -> Path | None:
@@ -3503,13 +3515,25 @@ def _resolve(p: str | None, base: Path) -> Path | None:
 
 
 def main(argv=None) -> int:
+    try:
+        return _main(argv)
+    finally:
+        wask_paths.activate(None)       # 이 프로세스의 현재 배치는 main 이 도는 동안만 정한다(시험에서 main 을 여러 번 불러도 새지 않는다)
+
+
+def _main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="WowfAsk 백엔드 서비스")
-    ap.add_argument("--game-root", default=DEFAULT_GAME_ROOT, help="읽기 전용: Logs\\General.log 위치")
-    ap.add_argument("--repo", default=str(REPO))
-    ap.add_argument("--slots-root", default=None, help="기본 <repo>/dev/WowfAskSlots")
-    ap.add_argument("--cache", default="data/ask/cache.json", help="상대 경로는 --repo 기준")
-    ap.add_argument("--costs", default="data/ask/costs.jsonl")
-    ap.add_argument("--persona", default="data/ask/persona.json", help="페르소나(호칭·말투) 저장 파일(상대 경로는 --repo 기준, git 제외)")
+    ap.add_argument("--game-root", default=None,
+                    help="읽기 전용: Logs\\General.log 위치. 기본은 환경 변수 WOWF_GAME_ROOT, 없으면 " + DEFAULT_GAME_ROOT)
+    ap.add_argument("--repo", default=str(REPO), help="개발 체크아웃의 저장소 루트(위치 규칙은 wask_paths.Paths.dev)")
+    ap.add_argument("--resource-dir", default=None,
+                    help="설치 환경 배치: 읽기 자원(패키지) 폴더. 기본은 환경 변수 WASK_RESOURCE_DIR, 없으면 개발 체크아웃 배치(wask_paths.Paths.installed)")
+    ap.add_argument("--data-dir", default=None,
+                    help="쓰기 데이터 폴더(사용자 데이터 폴더). 기본은 환경 변수 WASK_DATA_DIR, 없으면 개발 배치는 --repo 아래, 설치 환경 배치는 OS 의 사용자 폴더")
+    ap.add_argument("--slots-root", default=None, help="기본 <repo>/dev/WowfAskSlots(설치 환경 배치는 <쓰기 폴더>/slots)")
+    ap.add_argument("--cache", default=None, help="기본 data/ask/cache.json. 상대 경로는 --repo(설치 환경 배치는 쓰기 폴더) 기준")
+    ap.add_argument("--costs", default=None, help="기본 data/ask/costs.jsonl")
+    ap.add_argument("--persona", default=None, help="페르소나(호칭·말투) 저장 파일(기본 data/ask/persona.json, 상대 경로는 --repo 기준, git 제외)")
     ap.add_argument("--from-start", action="store_true")
     ap.add_argument("--daily-usd", type=float, default=None)
     ap.add_argument("--budget", type=float, default=None, help="요청당 --max-budget-usd (기본 없음)")
@@ -3565,8 +3589,10 @@ def main(argv=None) -> int:
         claude_runner.PREFETCH_ENABLED = False
     if a.local_first:
         claude_runner.LOCAL_FIRST = True
-    repo = Path(a.repo)
-    store = SlotStore(_resolve(a.slots_root, repo) or repo / "dev" / "WowfAskSlots")
+    paths = wask_paths.Paths.from_options(repo=a.repo, resource_dir=a.resource_dir, data_dir=a.data_dir)
+    wask_paths.activate(paths)           # 인자를 받을 수 없는 곳(실행기의 작업 폴더 등)이 같은 배치를 쓴다
+    game_root = wask_paths.resolve_game_root(a.game_root)
+    store = SlotStore(paths.resolve(a.slots_root, paths.slots_root))
     if not store.root.is_dir():
         print(f"[ask] 경고: 슬롯 폴더 없음 {store.root} — `python tools/wowf_ask/slots.py init` 필요")
     if a.fake:
@@ -3592,8 +3618,8 @@ def main(argv=None) -> int:
                                      on_event=on_event, state_mcp=state_mcp, game_mcp=game_mcp, tier=tier,
                                      proc_holder=proc_holder, local_mcp=local_mcp, wowdb=wowdb, wiki_mcp=wiki_mcp,
                                      **extra)
-    profiles = None if a.no_profiles else load_profiles(repo / "data" / "ask" / "profiles")
-    threads_root = repo / "data" / "ask" / "threads"
+    profiles = None if a.no_profiles else load_profiles(paths.profiles_dir)
+    threads_root = paths.threads_dir
     if a.forget_thread:
         tid = memory.norm_tid(a.forget_thread)
         if not tid:
@@ -3610,7 +3636,7 @@ def main(argv=None) -> int:
         n = profiles._call("forget", None if target == "all" else target, default=0) if profiles is not None else 0
         ts = memory.ThreadStore(threads_root)
         nt = ts.forget_all() if target == "all" else ts.forget_pid(target)
-        rc = rpc_bridge.RpcCache(repo / "data" / "ask" / "rpc_cache.json")
+        rc = rpc_bridge.RpcCache(paths.rpc_cache)
         if target == "all":
             nr = len(rc.data)
             rc.data.clear()
@@ -3625,39 +3651,40 @@ def main(argv=None) -> int:
     if a.thread_memory != "off":
         threads = memory.ThreadStore(threads_root, mode=a.thread_memory)
     local, local_cfg = None, None
-    db_path = repo / "data" / "db" / "local.sqlite"
+    db_path = paths.db_path
     if not a.no_local:
         import localdb
         local = localdb.LocalDb.open(db_path)
-        if local is not None and (HERE / "local_mcp.py").is_file():
-            local_cfg = {"command": sys.executable, "args": [str(HERE / "local_mcp.py"), "--db", str(db_path)]}
+        if local is not None and wask_paths.mcp_script("local_mcp").is_file():
+            local_cfg = local_mcp_config(paths, db_path)
         print(f"[ask] 로컬 DB: {'연결' if local else '없음'}{', wowlocal MCP' if local_cfg else ''}")
-    wiki_cfg = wiki_mcp_config(repo)
+    wiki_cfg = wiki_mcp_config(paths)
     print(f"[ask] LLM 위키: {'wowwiki MCP' if wiki_cfg else '없음'}")
     resolver = None
     if not a.no_wowdb or local is not None:
         import wowdb
         offline = a.no_wowdb or (a.fake and not a.fake_wowdb)  # 원격 wowdb 를 쓰지 않는 모드: 로컬+캐시만
         resolver = wowdb.Resolver(client=wowdb.OfflineClient() if offline else None,
-                                  cache=wowdb.EntityCache(repo / "data" / "ask" / "entities_cache.json"), local=local)
-    svc = AskService(a.game_root, store, Cache(_resolve(a.cache, repo)), CostLog(_resolve(a.costs, repo)),
+                                  cache=wowdb.EntityCache(paths.entities_cache), local=local)
+    svc = AskService(game_root, store, Cache(paths.resolve(a.cache, paths.cache)), CostLog(paths.resolve(a.costs, paths.costs)),
                      ask_fn=ask_fn, daily_usd=a.daily_usd, from_start=a.from_start,
-                     history_path=repo / "data" / "ask" / "history.jsonl" if a.keep_history else None,
-                     names=NamesKo(repo / "data" / "ask" / "names_ko.json"), resolver=resolver,
-                     profiles=profiles, rpc=None if a.no_rpc else make_rpc(repo),
-                     catalog_path=repo / "data" / "ask" / "api" / "catalog.json",
+                     history_path=paths.history if a.keep_history else None,
+                     names=NamesKo(paths.names_ko), resolver=resolver,
+                     profiles=profiles, rpc=None if a.no_rpc else make_rpc(paths),
+                     catalog_path=paths.catalog,
                      fast=a.fast_answer and not a.no_fast, fast_timeout=a.fast_timeout, deep_timeout=a.timeout,
                      local=local, local_mcp=local_cfg, wiki_mcp=wiki_cfg,
                      lexicon=load_lexicon(db_path) if (local is not None and not a.no_grounding) else None,
                      grounding_slot=a.grounding_slot, threads=threads,
-                     cache_epoch=compute_cache_epoch(repo, db_path if not a.no_local else None),
-                     records=None if a.no_query_records else qhistory.RecordFile(repo / "data" / "ask" / "queries.jsonl"),
-                     persona=persona_mod.PersonaStore(_resolve(a.persona, repo)),
+                     cache_epoch=compute_cache_epoch(paths.base_dir, db_path if not a.no_local else None,
+                                                     src_dir=paths.code_dir, wiki_dir=paths.wiki_dir),
+                     records=None if a.no_query_records else qhistory.RecordFile(paths.queries),
+                     persona=persona_mod.PersonaStore(paths.resolve(a.persona, paths.persona)),
                      # 답 캐시 서명의 경로와 모델: 실제 호출에 쓰는 값. 가짜 runner 의 답은 별도 경로라 실제 실행에서 재사용되지 않는다
                      route_id=FAKE_ROUTE_ID if a.fake else ClaudeCliExecutor.route_id, model=a.model)
     svc.retention = retention_mod.Retention(
         threads=threads, cache=svc.cache, rpc_cache=svc.rpc.cache if svc.rpc is not None else None,
-        profiles_dir=repo / "data" / "ask" / "profiles", history_path=repo / "data" / "ask" / "history.jsonl",
+        profiles_dir=paths.profiles_dir, history_path=paths.history,
         days=a.retention_days, enabled=not a.no_retention)
     svc.retention.busy = svc.busy_tids
     print(f"[ask] 스레드 메모리: {a.thread_memory}, 보관 정리: "
@@ -3666,21 +3693,23 @@ def main(argv=None) -> int:
     if not a.no_dashboard:
         import dashboard_server
         try:
-            server = dashboard_server.start(svc, a.dashboard_port, icons_dir=repo / "data" / "ask" / "icons",
-                                            icon_fetch=not a.no_icon_fetch)
+            server = dashboard_server.start(svc, a.dashboard_port, icons_dir=paths.icons_dir, icon_fetch=not a.no_icon_fetch,
+                                            static_dir=paths.dashboard_dir, css_dir=paths.css_dir)
             print(f"[ask] 대시보드: http://127.0.0.1:{server.server_address[1]}/")
         except OSError as e:
             print(f"[ask] 경고: 대시보드를 열지 못함 ({e}) — 서비스는 계속")
-    if not a.no_collect:
+    if not a.no_collect and not paths.collect_enabled:
+        print("[ask] 제목 수집: 끔 (설치 환경 배치는 수집값을 쓰지 않는다, docs/36c 5.2)")
+    if not a.no_collect and paths.collect_enabled:
         mgr = collect_mod.CollectManager(
-            repo, channel=rpc_bridge.CollectChannel(svc.rpc, lambda s, c, r: svc.slots.write_window(s, c, r), svc.collect_busy),
+            paths, channel=rpc_bridge.CollectChannel(svc.rpc, lambda s, c, r: svc.slots.write_window(s, c, r), svc.collect_busy),
             say=lambda m: svc._say(m), db_path=db_path)
         svc.collect = mgr
         if a.collect in ("quests", "ids"):
             mgr.request_auto(ids=a.collect == "ids")
         print(f"[ask] 제목 수집: {f'--collect {a.collect} (첫 HELLO 에서 시작)' if a.collect else '요청 파일 감시'} "
               f"(data/ask/collect/, 사이드카 data/db/collected/quest_titles_ko.json)")
-        dev = npcn_mod.attach(svc, repo, mgr.channel, db_path)   # 로컬 개발 스위치(WASK_DEV=1)일 때만. 기본 꺼짐
+        dev = npcn_mod.attach(svc, paths, mgr.channel, db_path)   # 로컬 개발 스위치(WASK_DEV=1)일 때만. 기본 꺼짐
         if dev is not None:
             print(f"[ask] 개발 모드: NPC 이름 수집 (사이드카 data/db/collected/npc_names_ko.json, "
                   f"이름 사전에서 옮김 새 {dev[1].get('added', 0)})")

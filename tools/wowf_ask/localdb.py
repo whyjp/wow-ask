@@ -12,6 +12,8 @@ import sqlite3
 import threading
 from pathlib import Path
 
+import wask_paths
+
 KINDS = {"q": "quests", "g": "npcs", "i": "items"}
 # NPC 역할 아이콘 종류와 npc_flags 비트(QuestieDB 값, local_mcp.PLACE_FLAGS 와 같다. test_npc_kind 가 어긋남을 잡는다).
 # 위에서부터 먼저 맞는 것: 여관주인은 상인 비트(4)도 갖고 있어 inn 이 vendor 보다 앞이다.
@@ -694,7 +696,7 @@ class LocalDb:
 def _quest_alts_module():
     """tools/wowf_db/quest_alts.py 를 sys.path 를 바꾸지 않고 읽는다(npc_names.py 의 client_wdb 와 같은 방식)."""
     name = "wowf_db_quest_alts"
-    spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parent.parent / "wowf_db" / "quest_alts.py")
+    spec = importlib.util.spec_from_file_location(name, wask_paths.wowf_db_dir() / "quest_alts.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod

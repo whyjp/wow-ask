@@ -7,10 +7,13 @@ Writes: data/addons.json, docs/generated/inventory.md
 Never writes outside this repo. Never copies addon files. Never emits account IDs,
 character names, chat history or SavedVariables *values* (structure/key names only).
 """
-import json, os, re, datetime, hashlib
+import json, os, re, sys, datetime, hashlib
 from pathlib import Path
 
-GAME = Path(os.environ.get("WOW_ROOT", r"C:\World of Warcraft\_forever_"))
+sys.path.insert(0, str(Path(__file__).resolve().parent / "wowf_ask"))
+import wask_paths  # 게임 폴더 기본값과 환경 변수 WOWF_GAME_ROOT 를 한 곳에서 계산한다(docs/36c 5.3)
+
+GAME = Path(wask_paths.resolve_game_root())
 LAUNCHER_ROOT = GAME.parent
 CF_INSTANCES = Path(os.environ.get("APPDATA", "")) / "CurseForge" / "agent" / "GameInstances" / "AddonGameInstance.json"
 ADDONS = GAME / "Interface" / "AddOns"

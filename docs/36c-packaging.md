@@ -160,56 +160,103 @@ wheel 의 데이터 폴더(패키지 안 위치와 이름은 3.3 의 K1 에서 �
 5. 이전 버전의 풀린 DB 는 하나만 남기고 지운다(롤백용).
 6. 답 캐시의 epoch 는 DB 수정 시각 대신 매니페스트의 sha256 을 쓴다(36a 8절).
 
-서비스가 실행 중에 `local.sqlite` 에 쓰는 경로가 없는지는 P2 에서 확인한다 `[미검증]`. MCP 서버는 읽기 전용으로 연다 `[관찰 docs/21 7.1]`.
+서비스는 실행 중에 `local.sqlite` 에 쓰지 않는다. 런타임 코드의 `sqlite3.connect` 는 모두 읽기 전용(`mode=ro`)이다 `[관찰, 5.5절]`.
 
-## 5. 저장소 경로 의존 이관
+## 5. 저장소 경로 의존 이관 (P2 구현: `tools/wowf_ask/wask_paths.py`)
 
-이 절의 `service.py` 줄 번호는 현재 main(20b1970)과 맞지 않는다. 착수 때 함수·상수 이름으로 다시 찾는다 `[미검증]`.
+경로는 `wask_paths.Paths` 한 곳에서 계산한다 `[관찰]`. 읽기 자원(코드와 같이 오는 것)과 쓰기 데이터(실행 중 바뀌는 것)가 필드로 갈라져 있고, 서비스와 MCP 자식은 이 필드만 쓴다. 배치(layout)는 둘이다. docs/22 5.5 의 OS 추상화 규칙을 따른다.
 
-지금은 읽기 자원과 쓰기 데이터가 `--repo` 하나(`service.py:79` 의 `REPO = HERE.parent.parent`)에 묶여 있다 `[관찰]`. 경로를 한 곳(`Paths`)에 모으고 두 가지 방식으로 만든다: **개발 체크아웃**(`--repo`, 지금과 같은 위치. 기존 시험이 그대로 돈다)과 **설치 환경**(읽기는 패키지, 쓰기는 `%LOCALAPPDATA%\wask\`). docs/22 5.5 의 OS 추상화 규칙을 따른다.
+| 배치 | 만드는 법 | 읽기 | 쓰기 |
+|---|---|---|---|
+| 개발 체크아웃(기본) | `Paths.dev(repo=None, data_dir=None)` | 저장소 | 저장소 아래 `data/ask/…`, `dev/WowfAskSlots`. 위치는 `--repo` 기준 그대로다 |
+| 설치 환경 | `Paths.installed(resource_dir, data_dir=None, data_version="current")` | `resource_dir`(패키지 폴더) | 사용자 데이터 폴더(Windows `%LOCALAPPDATA%\wask\`) |
+
+서비스 옵션: `--resource-dir`(또는 환경 변수 `WASK_RESOURCE_DIR`)가 있으면 설치 환경, 없으면 개발 체크아웃(`--repo`, 기본은 이 저장소). `--data-dir`(또는 `WASK_DATA_DIR`)는 쓰기 폴더만 옮긴다. 개발 배치에 `--data-dir` 를 주면 읽기는 저장소에서, 쓰기는 그 폴더에서 하고 제목 수집은 끈다. 옵션이 환경 변수보다 앞선다. `--cache`, `--costs`, `--persona`, `--slots-root` 는 그대로 개별 덮어쓰기이고, 상대 경로는 `Paths.base_dir`(개발은 저장소, 설치 환경은 쓰기 폴더) 기준이다.
 
 ### 5.1 읽기 자원
 
-| 항목 | 지금(근거) | 설치 환경의 위치 |
-|---|---|---|
-| 대시보드 정적 파일 | `dashboard_server.py:22`, 모듈 상대 | 패키지(모듈 상대 유지) |
-| 와스크 CSS | `dashboard_server.py:23`, `HERE.parent.parent / "css"`. **패키지 밖 저장소 루트** | 패키지 안의 `css/`. `Paths.css_dir` 로만 참조한다 |
-| MCP 자식 스크립트 5개(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`) | `service.py:697, 2293-2296, 3231-3233, 3370-3371`, `claude_runner.py:52`. `sys.executable <스크립트 경로>` | 패키지 안의 모듈(3.3 의 K3). 명령은 `Paths.mcp_command(이름)` 한 곳에서 만든다. 인터프리터는 `sys.executable` 이 아니라 환경의 `python.exe` 를 명시한다(아래) |
-| `local_mcp.py` 원문 읽기, epoch 재료 | `AskService.__init__`(`--faction` 인자 검사를 위한 읽기), `compute_cache_epoch` 와 `EPOCH_FILES` | 패키지 |
-| LLM 위키 | `service.py:310, 3230-3233`, `repo/wiki` | wheel 의 데이터 폴더 |
-| 게임 API 사전 | `service.py:3175, 3386`, `data/ask/api/catalog.json` | wheel 의 데이터 폴더 |
-| 로컬 DB | `service.py:3366`, `iconstore.py:331`, `npc_names.py:96`, `collect.py:239` | wheel 의 데이터 폴더에서 풀어 `%LOCALAPPDATA%\wask\db\<버전>\` |
+| 항목 | `Paths` 필드 | 개발 배치 | 설치 환경 배치 `[설계 판단]`(폴더 이름은 K1 에서 확정) |
+|---|---|---|---|
+| 코드 폴더 | `code_dir` | `tools/wowf_ask/` | 모듈이 있는 폴더. 서비스는 `mcp_script("local_mcp")` 원문을 읽어 `--faction` 지원 여부를 검사하고(`AskService.__init__`), 답 캐시 epoch 은 코드 폴더의 재료 파일(`compute_cache_epoch` 와 `EPOCH_FILES`)을 읽는다 |
+| 대시보드 정적 파일 | `dashboard_dir` | `<코드 폴더>/dashboard` | 같음 |
+| 와스크 CSS | `css_dir` | `<저장소>/css`(코드와 같이 오는 것은 이 파일 기준이라 `--repo` 와 무관) | `<resource>/css` |
+| LLM 위키 | `wiki_dir` | `<repo>/wiki` | `<resource>/data/wiki` |
+| 애드온 소스(junction 대상, P4) | `addon_dir` | `<저장소>/dev/WowfAsk` | `<resource>/addon/WowfAsk` |
+| 게임 API 사전 | `api_dir`, `catalog` | `<repo>/data/ask/api/catalog.json` | `<resource>/data/api/catalog.json` |
+| 로컬 DB | `db_path` | `<repo>/data/db/local.sqlite` | `<쓰기 루트>/db/<data_version>/local.sqlite`(패키지 밖에 풀어 둔 것. 풀기와 검사는 P3, 4절) |
+| MCP 자식 5개 | `mcp_command(이름, *인자)` | `{"command": 인터프리터, "args": [<코드 폴더>/<이름>.py, …]}` | 같음. 모듈 실행으로 바꾸는 것은 K3 이고 바뀌는 곳은 `mcp_script` 한 함수다 |
 
-MCP 자식의 인터프리터: GUI 시작 파일로 뜬 프로세스에서 `sys.executable` 이 창 없는 인터프리터(`pythonw.exe`)일 수 있고, 그 인터프리터로 stdio MCP 서버를 띄웠을 때의 동작을 확인하지 못했다 `[미검증]`. docs/22 5.5 도 "MCP 서버는 CLI 가 stdio 로 띄우므로 GUI 서브시스템 실행 파일은 피한다"고 적는다. 그래서 환경의 `python.exe` 를 계산해 쓴다.
+MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)의 명령은 `wask_paths.mcp_command` 한 곳에서 만든다 `[관찰]`. 인터프리터는 `sys.executable` 문자열 그대로이고, `pythonw.exe` 이면서 옆에 `python.exe` 가 있으면 그것으로 바꾼다. GUI 서브시스템 인터프리터로 stdio MCP 서버를 띄우면 어떻게 되는지는 확인하지 못했다 `[미검증]`(docs/22 5.5).
 
 ### 5.2 쓰기 데이터
 
-| 항목 | 지금(근거, `service.py` 줄) | 설치 환경의 위치(`%LOCALAPPDATA%\wask\` 아래) |
+| 항목 | `Paths` 필드 | 개발 배치(기본, `--repo` 기준 그대로) | 설치 환경 배치(`<쓰기 루트>` = `%LOCALAPPDATA%\wask\` 또는 `--data-dir`) |
+|---|---|---|---|
+| 답 캐시, 비용, 페르소나 | `cache`, `costs`, `persona` | `data/ask/cache.json`, `costs.jsonl`, `persona.json` | `ask\` |
+| 게임 호출 왕복과 캐시 | `rpc_dir`, `rpc_cache` | `data/ask/rpc/`, `rpc_cache.json` | `ask\` |
+| 플레이어 프로필(개인정보) | `profiles_dir` | `data/ask/profiles/` | `ask\profiles\` |
+| 스레드 메모리 | `threads_dir` | `data/ask/threads/` | `ask\threads\` |
+| 엔티티 캐시, 이름 사전 | `entities_cache`, `names_ko` | `data/ask/entities_cache.json`, `names_ko.json` | `ask\` |
+| 질의 기록(질문 원문 포함), 이력(기본 꺼짐) | `queries`, `history` | `data/ask/queries.jsonl`, `history.jsonl` | `ask\` |
+| 아이콘 캐시 | `icons_dir` | `data/ask/icons/` | `ask\icons\` |
+| 슬롯 256개(실행 중 `Data.lua` 를 다시 쓴다) | `slots_root` | `dev/WowfAskSlots/` | `slots\`(패키지 폴더 안에 두면 안 된다, 1절) |
+| 빈 작업 폴더 | `sandbox_dir` | `%LOCALAPPDATA%\wowf_ask\sandbox`(`LOCALAPPDATA` 가 없으면 `TEMP`) | `sandbox\`(폴더 이름 하나) |
+| wowf.io 질문별 조회 캐시 `[이 표에 없던 항목, 코드를 읽어 보탰다]` | `wowf_io_cache` | `data/cache/wowf_io/` | `cache\wowf_io\` |
+| 수집(개발 전용): 요청·상태 파일, 사이드카 | `collect_dir`, `collected_dir` | `data/ask/collect/`, `data/db/collected/` | **없음(`None`)**. 서비스는 제목 수집과 NPC 이름 수집을 붙이지 않는다 |
+| 설정, 감사 로그, 창 저장소, 창 크기·위치, 로그, vault | 아직 없음 | 없음 | P4·P5 가 만든다(`ask\settings.json`, `audit.jsonl`, `webview\`, `window.json`, `logs\`, `vault\`) |
+
+- 샌드박스는 하네스(`claude_runner.py`)가 `RunRequest.workdir` 에 `sandbox_dir()` 를 담아 실행기에 준다. 실행기(`executors/`)는 경로 계층을 import 하지 않는다(P1 경계). 실행기의 마지막 기본값(`workdir` 없이 부를 때)은 개발 위치와 같은 값이다.
+- `local_mcp` 자식은 캐시 위치가 개발 기본(이 체크아웃의 `data/cache/wowf_io`)과 다를 때 `--wowf-io-cache <폴더>` 를 받는다. 설치 환경 배치에서는 항상 붙고, 개발 배치에서는 `--repo` 가 이 체크아웃과 다르거나 `--data-dir` 를 줬을 때 붙는다(`Paths.wowf_io_args`). 환경 변수가 MCP 자식에게 닿는다고 가정하지 않고 인자로 준다.
+- 질문 원문이 든 `queries.jsonl`, 프로필, 스레드 메모리는 쓰기 폴더에만 있다.
+
+### 5.3 중복된 기본 경로(게임 폴더)
+
+`wask_paths.resolve_game_root(explicit, saved, environ)` 한 함수다: 명시한 값 → 설정에 저장된 값(설치 때 확인한 것. 설정 파일은 P4 에서 생기므로 자리만 있다) → 환경 변수 `WOWF_GAME_ROOT` → 기본 `C:\World of Warcraft\_forever_`. 빈 값은 건너뛴다. 게임 폴더는 읽기 전용이다.
+
+| 곳 | 상태 `[관찰]` |
+|---|---|
+| `service.py --game-root` | 한 함수를 부른다(옵션 기본값 없음) |
+| `bench/_common.py`, `bench/eval_common.py` | 한 함수를 부른다 |
+| `tools/scan_addons.py` | 한 함수를 부른다. 환경 변수는 `WOWF_GAME_ROOT` 다 |
+| `install.ps1`, `uninstall.ps1` | 같은 환경 변수 `WOWF_GAME_ROOT` 를 기본값으로 읽는다(junction 대상과 만드는 방식은 그대로, 36 의 Q10) |
+| `tools/wowf_db/` 의 `client_wdb.py`, `godjohnson.py`, `leatrix.py`, `build.py` | **보류**: 각자 기본 경로 문자열을 갖고 환경 변수 이름은 이미 `WOWF_GAME_ROOT` 다. 데이터 생성기라 wheel 에 싣지 않고(3.2), 서비스 쪽 모듈을 import 하게 하면 의존 방향이 거꾸로다. 공용 잎 모듈은 K1 에서 둔다 |
+
+### 5.4 OS 경계
+
+사용자 데이터 폴더 계산은 `wask_paths.user_data_root()` 한 함수 뒤에 있다. Windows 는 `%LOCALAPPDATA%\wask`(없으면 `~/AppData/Local/wask`)이고, 그 밖의 OS 는 `NotImplementedError` 다. macOS 후보 `~/Library/Application Support/wask` 는 구현하지 않았고 `[미검증]` 이다(36 의 Q9: 베타는 Windows 구현·시험만). 개발 배치는 이 함수를 부르지 않는다(시험이 막는다). 샌드박스와 junction, `.lnk`, DPAPI 같은 OS 동작은 6.1 의 표대로 경계 뒤에 두는 것이고 P2 는 사용자 데이터 폴더만 다룬다.
+
+### 5.5 P2 에서 새로 찾은 의존(P3 가 이어받는다)
+
+| 의존 `[관찰]` | 영향 | P3 에서 할 일 |
 |---|---|---|
-| 답 캐시, 비용, 페르소나 | `--cache`(3248), `--costs`(3249), `--persona`(3250). 기본값 `data/ask/…` | `ask\` |
-| 게임 호출 왕복과 캐시 | `data/ask/rpc/`, `rpc_cache.json`(3182, 3351) | `ask\` |
-| 플레이어 프로필(개인정보) | `data/ask/profiles/`(3333, 3396) | `ask\profiles\` |
-| 스레드 메모리 | `data/ask/threads/`(3334) | `ask\threads\` |
-| 엔티티 캐시, 이름 사전 | `entities_cache.json`(3380), `names_ko.json`(3384) | `ask\` |
-| 질의 기록(질문 원문 포함), 이력(기본 꺼짐) | `queries.jsonl`(3392), `history.jsonl`(3383) | `ask\` |
-| 아이콘 캐시 | `data/ask/icons/`(3405, `iconstore.py:332`) | `ask\icons\` |
-| 설정, 감사 로그(새로 생김) | docs/22 4.2, 4.7 의 `data/ask/settings.json`, `audit.jsonl` | `ask\` |
-| 슬롯 256개(실행 중 `Data.lua` 를 다시 쓴다) | `dev/WowfAskSlots/`(3307, `slots.py:16-17`) | `slots\`. 패키지 폴더 안에 두면 안 된다(하드링크와 잠금, 1절) |
-| 빈 작업 폴더 | `%LOCALAPPDATA%\wowf_ask\sandbox`(`claude_runner.py:348`) | `sandbox\`(폴더 이름을 하나로 맞춘다) |
-| 창 저장소, 창 크기·위치, 로그, vault | 없음 | `webview\`, `window.json`, `logs\`, `vault\`(실험 경로) |
-| 수집(개발 전용) | `data/ask/collect/`(`npc_names.py:98, 355`, `collect.py:236`), `data/db/collected/*.json`(`collect.py:240-241`) | 설치 환경에서는 쓰지 않는다. NPC 이름 수집은 개발 전용이고 서비스는 `WASK_DEV=1` 일 때만 붙인다(결정 6, `service.py:3419`). 퀘스트 제목 수집(계약 27절)은 수집값이 DB 를 다시 만들 때만 쓰이므로 `[추정]` 설치 환경에서는 끄는 것을 권하고 P2 에서 확정한다 |
+| `localdb.quest_alts` 가 `tools/wowf_db/quest_alts.py` 를 파일 경로로 읽는다. 읽지 못하면 `OSError` 를 삼켜 빈 목록이 된다 | 설치 환경(3.2 가 `tools/wowf_db` 를 wheel 에서 뺀다)에서는 택일 퀘스트(`alt`)가 조용히 비어 나온다 | `quest_alts.py` 를 wheel 에 넣거나 그 결과를 DB 에 싣는 쪽을 정한다. 경로는 `wask_paths.wowf_db_dir()` 한 곳이다 |
+| `game_mcp.py` 가 맨 위에서 `import api_catalog as ac` 한다. 3.2 는 `api_catalog.py` 를 wheel 에서 뺀다 | 설치 환경에서 `game_mcp` 자식이 시작하지 못해 **게임 호출이 통째로 꺼진다**(검사 없이 나가지 않는다). 요청 파일(`c<번호>.req.json`)을 쓰는 것은 `game_mcp` 뿐이고(평가 도구 `eval_quest_location.py` 는 wheel 에 들어가지 않는다) 쓰기 전에 `ac.is_allowed` 를 스스로 부른다(`GameServer._prepare`). `service.make_rpc` 는 `import api_catalog` 에 실패하면 `check=None` 으로 브리지를 만들지만(`rpc_bridge` 는 `check` 가 `None` 이면 검사를 건너뛴다) 그 앞에서 요청이 만들어지지 않는다. 자식이 시작하지 못할 때 `claude` CLI 가 MCP 도구 없이 답을 이어 가는지는 `[미검증]` | `api_catalog.py` 를 wheel 에 넣는다(런타임 모듈로 분류) |
+| `api_catalog._load_ident_deny` 가 같은 폴더의 `api_deny_ident.json` 을 읽고, 없으면 오류 없이 빈 집합이 된다. 3.2 의 제외 목록은 이 파일을 적지 않았다 | `api_catalog.py` 만 싣고 이 파일을 빼면 식별 필드 거부 목록이 조용히 비어 있다. 개인정보 거부의 한 층(백엔드 `IDENT_DENY`, `api_catalog._load_ident_deny`)이 꺼진다. 카탈로그 `flags.identityFields` 검사(`api_catalog.is_allowed`)와 애드온 `RPC_DENY_IDENT` 는 남는다 | `api_deny_ident.json` 을 `api_catalog.py` 와 같이 wheel 에 넣는다 |
+| `service.query_report` 와 `dashboard_server` 의 `format=md` 경로가 호출할 때 `import report` 한다. 3.2 는 `report.py` 를 wheel 에서 뺀다 | 설치 환경에서 대시보드의 질의 리포트(`/api/query/<ID>/report`)가 import 실패로 오류가 난다. 서비스 시작과 질의 처리는 막히지 않는다 | `report.py` 를 wheel 에 넣는다(`report.py` 는 `qhistory`, `wask_paths` 만 쓴다) |
+| `gen_rpc_deny.py` 는 런타임 모듈이 import 하지 않는다(`service.py` 의 설명 표에 이름만 있다) | 3.2 의 제외가 맞다. 이 도구가 만드는 `api_deny_ident.json` 은 위의 런타임 입력이다 | 없음 |
+| `npc_names.py` 가 `tools/wowf_db/client_wdb.py` 를 읽는다 | import 때 읽으면 설치 환경에서 서비스 import 가 실패한다 | **처음 쓸 때 읽는다**(`_LazyModule`. 수집은 개발 전용이라 설치 환경에서는 쓰지 않는다) |
+| `local_mcp` 가 wowf.io 조회 캐시를 저장소 아래에 쓴다(5.2 표에 없던 항목) | 설치 환경에서 패키지 폴더에 쓰려 한다 | **`--wowf-io-cache` 인자로 쓰기 폴더를 받는다** |
+| 서비스가 실행 중에 `local.sqlite` 에 쓰는가 | 4절의 `[미검증]` | **쓰지 않는다**: 런타임 코드의 `sqlite3.connect` 는 모두 `mode=ro` URI 다(`service.chain_counts`, `localdb`, `local_mcp`, `prefetch`, `grounding`, `collect`, `npc_names`, `iconstore`). 수집 사이드카는 DB 가 아니라 별도 JSON 이다 |
 
-`cache.json`, `costs.jsonl`, `persona.json`, 수집 사이드카는 PK 10.2 표에 없던 항목이고 코드를 읽어 보탰다 `[관찰]`.
+3.2 의 제외 목록(`api_catalog.py`, `report.py`, `gen_rpc_deny.py`)은 위 세 줄에서 보듯 코드 의존과 맞지 않는다. P3 가 wheel 구성을 만들 때 이 목록을 코드 의존에 맞춰 다시 정한다. `InstalledRunTest` 는 `tools/wowf_ask` 를 통째로 복사하는 시험이라 `api_catalog.py`, `report.py`, `gen_rpc_deny.py` 도 패키지 사본에 들어간다. 3.2 의 wheel 구성을 재현하지 않으므로 이 의존들은 그 시험에 걸리지 않는다 `[관찰]`. wheel 구성을 만드는 P3 가 구성 시험을 더한다.
 
-### 5.3 중복된 기본 경로
+### 5.6 P2 의 결정과 설계 판단
 
-`DEFAULT_GAME_ROOT`(`C:\World of Warcraft\_forever_`)가 `service.py:80`, `install.ps1`, `uninstall.ps1`, `tools/scan_addons.py` 에 따로 박혀 있다 `[관찰, release-audit 1.3]`. 한 함수로 모은다: 설치 때 확인해 설정에 저장한 값 → 환경 변수 → 기본 경로. 변수 이름도 하나로 맞춘다.
+- 개발 배치의 쓰기 위치는 바꾸지 않는다 `[설계 판단]`. 개발자가 위치를 옮기려면 `--data-dir` 를 준다. 쓰기 기본 위치를 `%LOCALAPPDATA%` 로 바꾸는 것은 개발 흐름(대시보드, 평가 도구, 이 PC 의 실행 중 서비스)을 건드리므로 하지 않았다.
+- 설치 환경에서는 제목 수집(계약 27)과 NPC 이름 수집을 끈다(5.2 의 권고를 확정). 수집값은 DB 를 다시 만들 때만 쓰이고 DB 는 미리 빌드해 싣는다.
+- 경로를 받을 수 없는 곳(실행기의 작업 폴더 등)만 `wask_paths.active()` 를 읽는다. 서비스가 시작할 때 `activate(paths)` 로 한 번 정하고, 정하지 않으면 개발 배치다. 숨은 전역이므로 쓰는 곳을 늘리지 않는다(지금은 `claude_runner.sandbox_dir` 하나).
+- 개발 배치에서도 `--repo` 가 이 파일의 저장소와 다르면 데이터·위키·슬롯은 그 `--repo` 를 따르고, css 와 애드온 소스는 코드와 같이 오는 것이라 이 파일의 저장소를 따른다(`--repo` 의 의미는 그대로다).
+- 답 캐시 epoch: 재료 파일(`claude_runner.py`, `local_mcp.py`, `localdb.py`)의 바이트가 바뀌어 새 코드의 첫 실행에서 기존 답 캐시가 한 번 비워진다. 저장 전 후처리 함수 본문(`EPOCH_SERVICE_NAMES`)과 `CACHE_SCHEMA` 는 바꾸지 않았다. 새 모듈 `wask_paths.py` 는 `EPOCH_EXCLUDED` 에 있다(경로 계산뿐).
 
-### 5.4 수용 기준 (P2)
+### 5.7 수용 기준 (P2)와 증거
 
-- 개발 체크아웃 방식에서 기존 시험이 전부 통과한다.
-- 설치 환경 방식으로 `--fake` 서비스를 돌렸을 때, 읽기 전용으로 만든 패키지 사본 아래에 쓰기가 0건이다.
-- 런타임 코드에서 `repo / "data"`, `HERE.parent.parent` 같은 직접 조합이 0건이다(`git grep` 으로 검사).
+| 수용 기준 | 증거 `[관찰]` |
+|---|---|
+| 개발 체크아웃 방식에서 기존 시험이 전부 통과한다 | 서비스는 기준선 2048건(실패 1건: `test_npc_absent.test_repository_json_strings_have_no_signal`)에서 새 시험 47건을 더한 2095건이고 같은 1건만 실패한다. 애드온 mock 3226/3226(애드온 영문 UI 를 병합한 main 96958e5 를 합친 뒤의 수), `tools/wowf_db` 335건 통과(데이터 팩 시험을 병합한 main 8c11deb 기준), 문서 시험(`test_site_sync`, `test_publish_pages`, `test_css_package` 103건, `build_site.py --check`) 통과. 기준선은 P2 이전 main `20b1970` 을 별도 워크트리에서 같은 DB 사본으로 쟀다. 전체 실행에서 `test_rpc.test_timeout_and_window_exhausted` 가 한 번 시간 초과로 실패했고 단독 재실행 3회는 통과한다(부하에 민감, 기준선 main 도 단독 통과) `[관찰]`. 개발 배치의 위치 시험 `test_wask_paths.DevLayoutTest` 와 실행 시험 `test_installed_layout.DevRunTest` |
+| 설치 환경 방식으로 `--fake` 서비스를 돌렸을 때 읽기 전용 패키지 사본 아래 쓰기 0건 | `test_installed_layout.InstalledRunTest`: 코드와 읽기 자원을 임시 사본에 복사해 파일을 읽기 전용으로 만들고, 그 사본의 `service.py --fake --resource-dir … --data-dir …` 를 별도 프로세스로 돌린다(작업 폴더는 빈 폴더, 질의 3건. `data/db/local.sqlite` 가 있으면 그 스키마와 `meta` 표만 담은 작은 DB 를 `db/current/` 에 만들어 로컬 DB 를 켠 채로 돈다(이 시험은 DB 가 없으면 건너뜀으로 표시된다). `--no-local` 실행은 별도 시험(`test_fake_service_without_local_db`)이고 항상 돈다. 85MB 사본을 임시 폴더에 복사하지 않는다. 임시 루트는 환경 변수 `WASK_TEST_TMP` 가 있으면 그 아래다). 감사 훅이 쓰기 계열 호출(쓰기 모드 열기, mkdir, rename, remove, rmdir, truncate, chmod, utime, symlink, link, shutil 의 복사·이동·삭제, 읽기 전용 URI 가 아닌 `sqlite3.connect`)을 기록해 **사용자 데이터 폴더 밖 0건**(`sqlite3.connect` 는 위치와 무관하게 0건), 실행 전후 패키지 사본과 게임 폴더의 (경로, 크기, 수정 시각) 같음, 임시 루트에 `data/`·`dev/` 가 생기지 않음. 같은 실행에서 대시보드 `/`, `/static/wow.css`, `/static/app.js` 가 200 |
+| 런타임 코드에서 `repo / "data"`, `HERE.parent.parent` 같은 직접 조합이 0건 | `test_path_sources`: AST 로 `X / "data"|"dev"|"css"|"wiki"|"docs"|"tools"|"wowf_db"`, `.parent.parent`, `.parents[n]`, `os.path.dirname(os.path.dirname(…))`, `os.path.join(…, "data"|…|"..")`, `"../../data"` 같은 `..` 구간을 품은 문자열, `LOCALAPPDATA`·`World of Warcraft` 문자열, 저장소 상대 argparse 기본값을 찾는다. 허용은 이유를 달아 두 단위로 둔다. 파일 단위: 경로 계층, 실행기의 마지막 기본값, 개발·평가 도구(`bench/`, `eval_*`, `eval_grounding/`, `gen_rpc_deny.py`, `dashboard/dev_mock.py`). 옵션 단위: `local_mcp.py` 의 `--db` 기본값과 `wiki_mcp.py` 의 `--wiki-dir` 기본값(직접 실행용. 그 파일의 다른 곳이나 다른 옵션은 걸린다). 허용 목록에서 더 이상 걸리지 않는 항목은 시험이 실패한다 |
+
+변이 확인(원복함): 설치 환경 배치의 `cache` 를 `resource_dir` 아래로 바꾸면 쓰기 0건 시험이 실패하고, 개발 배치의 `cache` 파일 이름을 바꾸면 위치 시험 4건이 실패하고, 런타임 모듈에 `.parent.parent / "data"` 를 넣거나 `os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", …)` 를 넣으면 소스 검사가 실패하고, `local_mcp.py` 에 `/ "data"` 를 더하거나 `wiki_mcp.py` 에 다른 옵션의 저장소 상대 기본값을 더해도 실패하며(옵션 단위 허용), 설치 환경 실행의 서비스 코드에서 `os.chmod`, `os.utime`, `os.symlink`, `os.link`, 읽기 전용이 아닌 `sqlite3.connect` 를 부르면 실행 시험이 각각 그 호출을 위반으로 보고하며 실패한다(`mode=ro` 연결은 통과한다). 소스 검사에 `"../../data/x.json"` 문자열을 더해도 실패한다.
 
 ## 6. 애드온 배포
 

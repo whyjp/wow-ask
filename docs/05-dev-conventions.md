@@ -33,6 +33,11 @@
 - 게임 내 `/reload`. 오류는 `Errors\` 덤프 및 `/gjerrors`(갓존슨 오류 포착). Lua 정적 검사: `luacheck` 도입 여부 결정 `[미검증]`.
 - 변경 후 `python -X utf8 tools/scan_addons.py` 로 TOC 파일목록-디스크 일치(누락 0) 확인.
 
+## 경로 (서비스·MCP 코드)
+- 서비스가 읽고 쓰는 경로는 `tools/wowf_ask/wask_paths.py` 의 `Paths` 한 곳에서 계산한다. 런타임 모듈에서 저장소 루트를 위로 찾아 올라가거나(`.parent.parent`, `.parents[n]`) 저장소 하위 폴더(`data`, `dev`, `css`, `wiki`)를 직접 조합하지 않는다. `test_path_sources` 가 AST 로 검사하고, 허용은 파일 단위로 이유와 함께 둔다.
+- 읽기 자원(코드와 같이 오는 것)과 쓰기 데이터(실행 중 바뀌는 것)를 가른다. 새 경로는 `Paths` 에 필드로 두고 둘 중 하나로 분류한다. 읽기 자원 폴더는 읽기 전용이어도 서비스가 돌아야 한다(`test_installed_layout`).
+- MCP 자식 명령은 `wask_paths.mcp_command(이름, *인자)` 로만 만든다. 게임 폴더 기본 경로는 `wask_paths.resolve_game_root()`(환경 변수 `WOWF_GAME_ROOT`)만 쓴다. 자세한 위치 표는 `docs/36c-packaging.md` 5절.
+
 ## 원칙
 KISS, 모듈 분리, 데이터와 로직 분리, 외부 코드 복사 시 라이선스 파일 동봉(갓존슨 `Licenses/` 방식 참고).
 하네스(프롬프트, 범주, 답 정리)와 실행기(`tools/wowf_ask/executors/`, CLI 인자·프로세스·원시 이벤트)는 가른다: 실행기는 하네스 모듈을 import 하지 않고, 프롬프트 접두 바이트를 바꾸는 변경은 해시 시험과 인자 골든 갱신 이유를 커밋 메시지에 적는다(`docs/11` 44절). `tools/wowf_ask` 에 모듈을 새로 만들면 답 캐시 epoch 의 재료 목록(`service.EPOCH_FILES`)이나 제외 목록(`service.EPOCH_EXCLUDED`, 이유 포함) 중 한 곳에 넣는다. `service.py` 에 저장 전 답을 바꾸는 함수를 더하면 `service.EPOCH_SERVICE_NAMES` 에 넣고, 저장 전 호출 순서·조립을 바꾸면 `CACHE_SCHEMA` 를 올린다(`docs/11` 45절, `test_cache_route`).

@@ -22,6 +22,8 @@ import threading
 import time
 from pathlib import Path
 
+import wask_paths
+
 KIND = "quest_titles"
 BATCH_MAPS = 40            # 애드온 상한(A.COLLECT.MAX_MAPS)과 같다
 AGAIN_BUSY = 30            # 질문 중이라 보류할 때 애드온이 다시 묻기까지(초)
@@ -227,18 +229,22 @@ def default_ids(db_path: Path | None, have=(), failed=(), limit: int = 20000) ->
 # ---------------------------------------------------------------- 관리자
 
 class CollectManager:
-    def __init__(self, repo: Path | str, channel=None, say=print, clock=time.time, db_path: Path | None = None,
-                 mono=time.monotonic, enabled: bool = True):
-        """channel: rpc_bridge.CollectChannel (None 이면 전송 불가: 요청만 쌓임)."""
-        self.repo = Path(repo)
+    def __init__(self, repo: "Path | str | wask_paths.Paths", channel=None, say=print, clock=time.time,
+                 db_path: Path | None = None, mono=time.monotonic, enabled: bool = True):
+        """repo: 개발 체크아웃 폴더 또는 Paths. channel: rpc_bridge.CollectChannel (None 이면 전송 불가: 요청만 쌓임).
+        수집은 개발 배치에서만 쓴다(Paths.collect_dir 이 None 인 설치 환경 배치에서는 만들 수 없다, docs/36c 5.2)."""
+        paths = repo if isinstance(repo, wask_paths.Paths) else wask_paths.Paths.dev(repo)
+        if paths.collect_dir is None or paths.collected_dir is None:
+            raise ValueError("이 배치에서는 제목 수집을 쓰지 않는다(Paths.collect_dir 없음)")
+        self.repo = paths.write_root
         self.channel, self.say, self.clock, self.mono = channel, say, clock, mono
         self.enabled = enabled
-        self.dir = self.repo / "data" / "ask" / "collect"
+        self.dir = paths.collect_dir
         self.request_path = self.dir / "request.json"
         self.status_path = self.dir / "status.json"
-        self.db_path = Path(db_path) if db_path else self.repo / "data" / "db" / "local.sqlite"
-        self.titles = TitleSidecar(self.repo / "data" / "db" / "collected" / "quest_titles_ko.json")
-        self.lines_path = self.repo / "data" / "db" / "collected" / "quest_lines_ko.json"
+        self.db_path = Path(db_path) if db_path else paths.db_path
+        self.titles = TitleSidecar(paths.collected_dir / "quest_titles_ko.json")
+        self.lines_path = paths.collected_dir / "quest_lines_ko.json"
         self.lock = threading.RLock()
         self.sid: str | None = None
         self.addon_col = False

@@ -24,11 +24,14 @@ DB = REPO / "data" / "db" / "local.sqlite"
 WIKI = REPO / "wiki"
 CATALOG = REPO / "data" / "ask" / "api" / "catalog.json"
 OUT_DEFAULT = REPO / "docs" / "results" / "performance"
-GAME_ROOT = Path(os.environ.get("WOWF_GAME_ROOT", r"C:\World of Warcraft\_forever_"))
-FORBIDDEN = [REPO / "data", REPO / "dev", GAME_ROOT]
 
 if str(ASK) not in sys.path:
     sys.path.insert(0, str(ASK))
+
+import wask_paths  # noqa: E402
+
+GAME_ROOT = Path(wask_paths.resolve_game_root())      # 명시 → WOWF_GAME_ROOT → 기본 경로(36c 5.3)
+FORBIDDEN = [REPO / "data", REPO / "dev", GAME_ROOT]
 
 
 class WriteGuardError(RuntimeError):

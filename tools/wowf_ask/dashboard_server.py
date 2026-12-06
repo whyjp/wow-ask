@@ -18,9 +18,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
+import wask_paths
+
 HERE = Path(__file__).resolve().parent
-STATIC_DIR = HERE / "dashboard"
-CSS_DIR = HERE.parent.parent / "css"   # 와스크 CSS 원천(대시보드와 랜딩이 함께 쓴다, docs/35)
+_DEV = wask_paths.Paths.dev()          # 기본값은 개발 체크아웃 배치. 서비스는 start(static_dir=, css_dir=) 로 Paths 의 값을 넘긴다
+STATIC_DIR = _DEV.dashboard_dir
+CSS_DIR = _DEV.css_dir                 # 와스크 CSS 원천(대시보드와 랜딩이 함께 쓴다, docs/35)
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; "
        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 CTYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
