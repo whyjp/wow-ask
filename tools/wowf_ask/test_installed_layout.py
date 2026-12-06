@@ -2,8 +2,9 @@
 
 `service.py --fake` 를 별도 프로세스로 돌린다(모델 호출 없음, 대시보드는 임시 포트).
 - 설치 환경 배치: 코드와 읽기 자원을 임시 "패키지 사본"에 복사하고 파일을 읽기 전용으로 만든 뒤 그 사본의 service.py 를 돈다.
-  프로세스 안에서 쓰기 계열 호출(파일 열기 쓰기 모드, mkdir, rename, remove, rmdir, copyfile)을 감사 훅으로 전부 기록해
-  사용자 데이터 폴더 밖의 쓰기가 0건인지 본다. 실행 전후 패키지 사본과 임시 루트의 (경로, 크기, 수정 시각) 목록도 같아야 한다.
+  프로세스 안에서 쓰기 계열 호출을 감사 훅으로 전부 기록해 사용자 데이터 폴더 밖의 쓰기가 0건인지 본다. 기록하는 호출: 파일 열기(쓰기 모드),
+  mkdir, rename, remove, rmdir, truncate, chmod, utime, symlink, link, shutil 의 복사·이동·삭제, sqlite3.connect(읽기 전용 URI 가 아니면 위치와 무관하게).
+  실행 전후 패키지 사본과 임시 루트의 (경로, 크기, 수정 시각) 목록도 같아야 한다.
   작업 폴더는 빈 폴더다(상대 경로 기본값에 기대는 코드가 있으면 드러난다).
 - 개발 배치: 임시 저장소 루트(--repo)를 주고, 쓰기가 지금 위치(data/ask/…, dev/WowfAskSlots)에 생기는지 본다.
 """
@@ -11,6 +12,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import stat
 import subprocess
 import sys
@@ -57,6 +59,18 @@ def note(ev, p):
     except Exception:
         pass
 
+def note_sqlite(db):
+    """sqlite3.connect: 읽기 전용(mode=ro) URI 가 아니면 위치와 상관없이 기록한다(로컬 DB 는 실행 중에 쓰지 않는다. 36c 4절)."""
+    try:
+        if isinstance(db, bytes):
+            db = os.fsdecode(db)
+        db = str(db)
+        if db == ":memory:" or (db.startswith("file:") and "mode=ro" in db) or "mode=memory" in db:
+            return
+        os.write(fd, ("sqlite3.connect\t" + db + "\n").encode("utf-8"))
+    except Exception:
+        pass
+
 def hook(ev, args):
     if getattr(busy, "on", False):
         return
@@ -69,10 +83,14 @@ def hook(ev, args):
             w = any(c in (mode or "") for c in "wax+") or (isinstance(flags, int) and flags & WRITE_FLAGS)
             if w:
                 note(ev, path)
-        elif ev in ("os.mkdir", "os.remove", "os.rmdir", "os.truncate", "shutil.rmtree"):
+        elif ev == "sqlite3.connect":
+            note_sqlite(args[0])
+        elif ev in ("os.mkdir", "os.remove", "os.rmdir", "os.truncate", "shutil.rmtree", "os.chmod", "os.utime"):
             note(ev, args[0])
         elif ev == "os.rename":
             note(ev, args[0]); note(ev, args[1])
+        elif ev in ("os.symlink", "os.link"):          # 만들어지는 쪽(두 번째 인자)
+            note(ev, args[1])
         elif ev in ("shutil.copyfile", "shutil.copy2", "shutil.copymode", "shutil.move"):
             note(ev, args[1])
     finally:
@@ -111,6 +129,26 @@ def _rm_readonly(func, path, exc):
         func(path)
     except OSError:
         pass
+
+
+def make_small_db(src: Path, dst: Path) -> None:
+    """실제 DB 의 스키마(표·인덱스)와 meta 표만 담은 작은 DB 를 만든다(85MB 사본을 임시 폴더에 복사하지 않는다).
+    서비스가 DB 를 읽기 전용으로 여는 경로를 그대로 지나가게 하는 용도이고, 값이 필요한 질의는 이 시험의 대상이 아니다."""
+    ro = sqlite3.connect(f"file:{src.as_posix()}?mode=ro", uri=True)
+    try:
+        out = sqlite3.connect(str(dst))
+        try:
+            for (sql,) in ro.execute("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' "
+                                     "ORDER BY CASE type WHEN 'table' THEN 0 ELSE 1 END, rowid"):
+                out.execute(sql)
+            rows = ro.execute("SELECT * FROM meta").fetchall()
+            if rows:
+                out.executemany(f"INSERT INTO meta VALUES ({','.join('?' * len(rows[0]))})", rows)
+            out.commit()
+        finally:
+            out.close()
+    finally:
+        ro.close()
 
 
 def write_frames(log: Path):
@@ -186,7 +224,8 @@ def run_service(root: Path, service: Path, args: list, allowed: list, env_extra:
 
 class LayoutRunBase(unittest.TestCase):
     def setUp(self):
-        self.td = tempfile.mkdtemp(prefix="wask_layout_")
+        # 임시 루트는 환경 변수 WASK_TEST_TMP 가 있으면 그 아래(C: 용량이 모자랄 때 다른 드라이브로 옮긴다), 없으면 시스템 임시 폴더다
+        self.td = tempfile.mkdtemp(prefix="wask_layout_", dir=os.environ.get("WASK_TEST_TMP") or None)
         self.root = Path(self.td)
         self.addCleanup(lambda: shutil.rmtree(self.td, onerror=_rm_readonly))
         self.game = self.root / "game"
@@ -220,7 +259,7 @@ class InstalledRunTest(LayoutRunBase):
         local_args = []
         if real_db.is_file():
             (udata / "db" / "current").mkdir(parents=True)
-            shutil.copyfile(real_db, udata / "db" / "current" / "local.sqlite")
+            make_small_db(real_db, udata / "db" / "current" / "local.sqlite")       # 스키마만(전체 사본은 85MB)
         else:
             local_args = ["--no-local"]
         before_pkg, before_game = snapshot(pkg), snapshot(self.game)
@@ -245,6 +284,8 @@ class InstalledRunTest(LayoutRunBase):
         self.assertEqual(sorted(c["qid"] for c in costs), [f"{QC}-00{i}" for i in (1, 2, 3)])    # 세 질의가 모두 처리돼 비용 기록이 남았다
         self.assertIn(f'qid = "{QC}-001"', (udata / "slots" / "WowfAskSlot001" / "Data.lua").read_text(encoding="utf-8"))
         self.assertIn("제목 수집: 끔", res.out)
+        if not local_args:
+            self.assertIn("로컬 DB: 연결, wowlocal MCP", res.out)         # 스키마만 있는 DB 로도 읽기 전용 연결 경로를 지난다
         for path in ("/", "/static/wow.css", "/static/app.js"):       # 대시보드가 패키지 사본의 정적 파일과 CSS 를 읽는다
             self.assertEqual(res.http.get(path, (None, 0))[0], 200, (path, res.http))
             self.assertGreater(res.http[path][1], 100)
