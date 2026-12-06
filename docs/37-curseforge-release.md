@@ -13,7 +13,9 @@
 | 상태 | 등록됨, 실험(Experimental) 프로젝트, 파일 없음, 모더레이션 전 `[관찰 2026-12-06, Aside 보고]` |
 | 실험 프로젝트의 제약 | 파일이 CurseForge 네트워크(앱 포함)로 동기화되지 않는다. 첫 파일을 올린 뒤 프로젝트 페이지의 "Submit for approval as non-experimental" 을 눌러야 한다 `[Aside 보고]` |
 | 게임 버전 | WoW Forever `1.60.1` = 게임 버전 id `17053`(apiVersion `16001`). TOC `## Interface: 16001` 과 맞는다 `[Aside 보고]` |
-| 프로젝트 이름·슬러그 | 등록 때의 이름은 `Wask (Wow Ask)`, 슬러그 `wask-wow-ask` 다. 이름을 `WowAsk` 로 바꾸는 일은 Aside·사용자가 한다(6절) |
+| 프로젝트 이름·슬러그 | 이름 `WowAsk`, 슬러그 `wowask`(이전 `wask-wow-ask` 는 새 주소로 넘겨준다) `[관찰 2026-12-06, Aside 보고]` |
+| 공개 주소 | `https://www.curseforge.com/wow/addons/wowask`. 모더레이션 승인 전이라 지금은 404 다 |
+| 첫 업로드 시점 | 애드온과 서비스의 이름 변경(서비스 단계, 36c 14.5)이 끝난 뒤 |
 | 등록 문안 | [curseforge-listing](curseforge-listing.md)(영어) |
 
 ## 2. 묶는 방식: 저장소 안 스크립트 `[설계 판단]`
@@ -34,7 +36,7 @@ zip 크기는 1,190,988 바이트다(버전 0.0.1, 2026-12-06) `[관찰]`. zip �
 |---|---|
 | `WowAsk/` 아래 TOC 와 TOC 가 적재하는 Lua, `Media/`, `Fonts/`(글꼴, `OFL.txt`, `NOTICE.txt`), 저장소의 GPL-3.0 전문을 복사한 `WowAsk/LICENSE.txt` | `tests/`, `README.md`, `__pycache__`, `*.py`, `*.pyc`, 슬롯 애드온, `WowAsk-dev`, `WowAskDevTools` |
 
-검사(`tools/test_addon_zip.py`): 최상위가 `WowAsk/` 하나, `WowAsk/WowAsk.toc` 있음, TOC 가 적재하는 파일 전부 있음, 제외 대상과 실행 파일(`.exe`, `.dll`, `.py`, `.bat`, `.ps1` 등) 없음, 크기 3,000,000 바이트 이하, `LICENSE.txt` 가 GPL-3.0 전문, `Fonts/OFL.txt`·`Fonts/NOTICE.txt` 있음, 개인정보 패턴(사용자 홈 경로, 계정 폴더 이름이 든 WTF 경로, 이메일 주소)과 `tools/wowf_db/forbidden.py` 의 금지 값 0건(예외는 정보 탭의 개발자 연락처 한 줄 `Core/Info.lua` 의 `developer`. 사용자가 표시하라고 정한 공개 연락처다, docs/11 41절), TOC 의 Project ID 가 숫자, Interface 가 알려진 게임 버전 id 로 대응됨.
+검사(`tools/test_addon_zip.py`): 최상위가 `WowAsk/` 하나, `WowAsk/WowAsk.toc` 있음, TOC 가 적재하는 파일 전부 있음, 제외 대상과 실행 파일(`.exe`, `.dll`, `.py`, `.bat`, `.ps1` 등) 없음, 크기 3,000,000 바이트 이하, `LICENSE.txt` 가 GPL-3.0 전문, `Fonts/OFL.txt`·`Fonts/NOTICE.txt` 있음, 개인정보 패턴(사용자 홈 경로, 계정 폴더 이름이 든 WTF 경로, 이메일 주소)과 `tools/wowf_db/forbidden.py` 의 금지 값 0건(예외는 사용자가 공개해도 된다고 정한 정보 탭의 개발자 연락처 하나다. 시험에는 값이 아니라 zip 안 경로와 sha256 으로 둔다, docs/11 41절), TOC 의 Project ID 가 숫자, Interface 가 알려진 게임 버전 id 로 대응됨.
 
 ## 3. 워크플로 `.github/workflows/curseforge.yml`
 
@@ -51,12 +53,14 @@ zip 크기는 1,190,988 바이트다(버전 0.0.1, 2026-12-06) `[관찰]`. zip �
 
 공개 베타 동안 `releaseType` 은 `alpha` 와 `beta` 만 쓴다 `[설계 판단]`.
 
-알려진 차이: zip 의 `WowAsk/LICENSE.txt` 는 CurseForge 설치에만 있다. 인게임 라이선스 탭은 와스크 항목의 전문을 저장소 경로(`LICENSE`)로 보인다. 맞추는 방법은 사용자 확정 대상이다(36c 14.6).
+워크플로는 파일만 올린다. 프로젝트 이름, 요약, 설명, 분류는 바꾸지 않고, 그 변경은 Aside 나 사용자가 CurseForge 화면에서 한다.
+
+알려진 차이: zip 의 `WowAsk/LICENSE.txt` 는 CurseForge 설치에만 있다. 인게임 라이선스 탭은 와스크 항목의 전문을 저장소 경로(`LICENSE`)로 보인다. 맞추는 방법은 사용자 확정 대상이다(36c 14.7).
 
 ## 4. 릴리스 절차
 
 1. TOC `## Version` 을 올린다(예 `0.0.2`). `python -X utf8 tools/gen_build_info.py` 로 `Core/BuildInfo.lua` 를 다시 만든다(빌드 해시가 TOC 를 포함한다).
-2. 로컬 확인: `python -X utf8 tools/build_addon_zip.py` 와 `python -X utf8 -m unittest tools.test_addon_zip tools.test_curseforge_upload`.
+2. 로컬 확인: `python -X utf8 tools/build_addon_zip.py` 와 `python -X utf8 -m unittest tools.test_addon_zip`.
 3. main 에 병합한 뒤 수동 실행(`dry_run` 그대로 `true`)으로 아티팩트의 zip 을 받아 내용을 본다.
 4. 주석 태그를 만든다. 태그 이름은 `v<TOC Version>` 이고 단계 꼬리 `-alpha`, `-alpha.N`, `-beta`, `-beta.N` 을 붙일 수 있다(예 `v0.0.2-beta`). 태그 메시지가 변경 이력(changelog)이 된다. 태그의 버전 부분과 TOC `## Version` 이 다르면 워크플로가 업로드 전에 실패한다.
 5. 태그를 푸시하면 워크플로가 올린다. 태그 푸시는 사용자가 한다.
@@ -72,6 +76,5 @@ zip 크기는 1,190,988 바이트다(버전 0.0.1, 2026-12-06) `[관찰]`. zip �
 | 일 | 하는 사람 |
 |---|---|
 | 잘못 올린 파일 | 고친 다음 버전을 먼저 올린다. 파일 삭제나 보관(archive)은 Aside 또는 사용자가 CurseForge 화면에서 한다 |
-| 프로젝트 이름을 `WowAsk` 로, 슬러그를 `wowask` 로 바꾸기 | Aside·사용자(슬러그 변경이 가능한지와 옛 주소의 전달은 `[미검증]`) |
-| 등록 문안 반영 | [curseforge-listing](curseforge-listing.md) 의 영어 문안을 Aside 가 프로젝트 설명에 넣는다 |
+| 등록 문안 반영 | [curseforge-listing](curseforge-listing.md) 의 영어 문안을 Aside 가 프로젝트 설명에 넣는다. 설명의 최종 갱신은 서비스 설치 가이드와 PyPI 게시가 끝난 뒤다 |
 | 시크릿 등록, 태그 푸시 | 사용자 |

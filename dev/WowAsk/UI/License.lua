@@ -33,7 +33,11 @@ local function showTip(row)
   call(g, "SetText", L(e.name))   -- 항목 문구(생성 파일 A.LICENSES 의 한국어 원문)는 그릴 때 화면 언어로
   call(g, "AddLine", L(e.tip), 1, 1, 1, true)
   -- 전문 위치: 설치한 AddOns 폴더 안의 파일과 저장소에만 있는 파일을 구분해 적는다(저장소 경로는 게임 폴더에 없다)
-  if #e.files > 0 then call(g, "AddLine", L("전문 위치(AddOns 폴더 안): %s", table.concat(e.files, ", ")), 0.5, 0.8, 1, true) end
+  if #e.files > 0 then   -- 생성 자료의 첫 폴더(정식 폴더 이름)를 지금 로드된 애드온 폴더 이름으로 보인다(WowAsk-dev 에서도 맞게)
+    local shown = {}
+    for i, f in ipairs(e.files) do shown[i] = (string.gsub(f, "^[^/]+/", A.ADDON .. "/")) end
+    call(g, "AddLine", L("전문 위치(AddOns 폴더 안): %s", table.concat(shown, ", ")), 0.5, 0.8, 1, true)
+  end
   local repo = (#e.repo > 0) and table.concat(e.repo, ", ") or ((#e.files == 0) and "NOTICE.md" or nil)
   if repo then call(g, "AddLine", L("전문 위치(저장소 경로, 게임 폴더에는 없음): %s", repo), 0.5, 0.8, 1, true) end
   call(g, "Show")

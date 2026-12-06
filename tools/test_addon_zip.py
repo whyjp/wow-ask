@@ -28,6 +28,8 @@ PERSONAL = [
     re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"),   # 이메일 주소
     re.compile(r"WTF[\\/]+Account[\\/]+[^\\/<\s]+[\\/]"),     # 계정 폴더 이름이 든 WTF 경로
 ]
+# 공개해도 된다고 사용자가 정한 값(zip 안 경로, 값의 sha256). 값은 저장소 시험에 쓰지 않는다.
+ALLOWED_PUBLIC = {("WowAsk/Core/Info.lua", "6848cfbb6d778a6723cfdee8717cf45db707921ca9e0c80b606f0cd3dea97561")}   # 정보 탭 개발자 연락처
 
 
 class ZipTest(unittest.TestCase):
@@ -90,18 +92,13 @@ class ZipTest(unittest.TestCase):
                 yield n, self.z.read(n).decode("utf-8").replace("\r", "")
 
     def test_no_personal_patterns(self):
-        """예외 하나: 정보 탭의 개발자 연락처(`Core/Info.lua` 의 `developer = "…"` 한 줄)는 사용자가 표시하라고 정한
-        공개 연락처다(docs/11 41절). 그 줄 밖의 이메일, 홈 경로, 계정 폴더 경로는 0건."""
-        contact = re.compile(r'(?m)^\s*developer = "[^"\n]+",?\s*$')
-        seen_contact = 0
+        """허용 목록(값이 아니라 sha256): 정보 탭의 개발자 연락처는 사용자가 공개해도 된다고 정한 값이다(docs/11 41절).
+        그 밖의 이메일, 홈 경로, 계정 폴더 경로는 0건. 허용한 값이 바뀌면 시험이 실패한다(조용히 넓어지지 않는다)."""
         for n, s in self._texts():
-            if n == "WowAsk/Core/Info.lua":
-                seen_contact += len(contact.findall(s))
-                s = contact.sub("", s)
             for rx in PERSONAL:
-                m = rx.search(s)
-                self.assertIsNone(m, f"{n}: {m.group(0) if m else ''}")
-        self.assertLessEqual(seen_contact, 1)
+                for m in rx.finditer(s):
+                    h = hashlib.sha256(m.group(0).encode("utf-8")).hexdigest()
+                    self.assertIn((n, h), ALLOWED_PUBLIC, f"{n}: 허용 목록에 없는 개인정보 형태")
 
     def test_no_forbidden_values(self):
         import forbidden
