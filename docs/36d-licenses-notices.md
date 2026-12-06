@@ -1,7 +1,7 @@
 # 36d. 라이선스·권리·약관 이행과 사용자 고지 (36 부록)
 
 ## 문서 정보
-- 상위 문서: [36-public-beta-plan](36-public-beta-plan.md) 5절. 작성 2026-12-05. 상태: **일부 확정(29/31), 열린 항목은 36 의 7.3**. 이 문서는 고지 파일과 코드를 바꾸지 않는다.
+- 상위 문서: [36-public-beta-plan](36-public-beta-plan.md) 5절. 작성 2026-12-05. 상태: **일부 확정(29/31), 열린 항목 2개와 열린 질문은 36 의 7.3**. 이 문서는 고지 파일과 코드를 바꾸지 않는다.
 - 근거: `NOTICE.md`, `docs/release-audit.md`, `docs/14-local-db.md` 41.5절, 패키징 조사 보고서(이하 PK) E3, 구독 로그인 재조사 보고서(이하 LG). 보고서 위치는 36의 9절.
 - 표기: `[관찰]`, `[인용 PK]`, `[인용 LG]`, `[추정]`, `[미검증]`, `[설계 판단]`. 이 문서의 라이선스·약관 서술은 사실 정리와 필자 해석이며 **법률 자문이 아니다**.
 - 데이터 고지의 현재 위치: `NOTICE.md`, `licenses/`(`THIRD_PARTY.txt`, `ForeverDB-LICENSE-*.txt`, `Leatrix-NOTICE.txt`, `OpenMap-MIT.txt`, `WhatsTraining-MIT.txt` 등), `docs/release-audit.md` 11·14·15항, `tools/wowf_db/build.py` 의 고지 파일 목록. 모두 main 에 있다 `[관찰]`.
@@ -31,7 +31,7 @@ wheel 의 데이터 폴더에 들어가는 것을 기준으로 한다(단일 패
 
 - wheel 의 데이터 폴더 안 `licenses/` 한 폴더에 위 사본을 모으고, 원천·버전·해시를 `manifest.json` 과 `THIRD_PARTY.txt` 에 적는다. 원본은 저장소 루트 `licenses/` 한 폴더에 있다 `[관찰]`.
 - 데이터 애드온은 배포하지 않는다(결정 9). 인게임 라이선스 탭은 `licenses/…` 의 전문 위치를 "전문 위치(저장소 경로, 게임 폴더에는 없음)" 로 표기한다(`tools/gen_addon_licenses.py` `split_files`).
-- **열린 항목**: 애드온 폴더(`dev/WowfAsk`)에는 와스크 자체 라이선스(GPL-3.0) 전문 사본이 없다(폰트 `Fonts/OFL.txt` 만 있다). 애드온 폴더만 따로 배포(CurseForge 등)할 때 GPL 전문을 함께 넣을지는 정하지 않았다. 탭의 출처 표기와 말풍선의 출처 줄은 유지한다. 답에 보이는 값의 원천이기 때문이다. 출처 줄의 값은 서비스가 DB 출처 필드로 싣는다(36c 6.2).
+- **열린 항목**: 애드온 폴더(`dev/WowfAsk`)에는 와스크 자체 라이선스(GPL-3.0) 전문 사본이 없다(폰트 `Fonts/OFL.txt` 만 있다). 애드온 폴더만 따로 배포(CurseForge 등)할 때는 GPL 전문 사본(한 파일)을 함께 넣는다(36 의 Q17, 권고대로 확정). 지금 계획의 배포는 wheel 하나라 당장 필요하지 않다. 탭의 출처 표기와 말풍선의 출처 줄은 유지한다. 답에 보이는 값의 원천이기 때문이다. 출처 줄의 값은 서비스가 DB 출처 필드로 싣는다(36c 6.2).
 - 시험: wheel 을 만들 때 표의 "넣을 표기" 파일이 모두 있는지, `THIRD_PARTY.txt` 가 DB 의 원천 목록(`source` 접두)과 맞는지 검사한다.
 
 ## 2. 의존성 라이선스
@@ -157,7 +157,7 @@ LGPL-3.0 4절(결합 저작물)의 요구 `[인용 PK E3]`: (a) 라이브러리�
 
 - "ordinary, individual usage"(Anthropic)의 범위에 게임 중 상시 대기 호출이 들어가는지. 기준이 없다 `[미검증]`.
 - Consumer Terms §3.7 의 자동화 조항과 기본 경로의 관계. 예외는 API 키와 명시적 허용뿐이다 `[인용 LG]`.
-- 공개 배포하는 앱이 Claude Code 를 실행할 때 Commercial Terms 동의가 필요한지 `[미검증]`. 공개 전에 문의할지는 36의 C25.
+- 공개 배포하는 앱이 Claude Code 를 실행할 때 Commercial Terms 동의가 필요한지 `[미검증]`. 공개 전 벤더 문의는 추후 진행한다(36 의 C25).
 - OpenAI ToU 의 자동 추출 금지와 Codex CLI 서브프로세스 호출의 관계 `[미검증]`.
 - 제공자의 보관·학습 정책 가운데 확인한 것은 Antigravity 의 Interactions 조항뿐이다. Anthropic 과 OpenAI 의 정책은 확인하지 못했다 `[미검증]`.
 
