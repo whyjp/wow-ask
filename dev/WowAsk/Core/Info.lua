@@ -2,7 +2,7 @@
 -- 설치와 제거 방법은 게임 안에 두지 않고 랜딩 페이지(landingUrl) 한 곳에서 관리한다. 설치 단계의 원천은 저장소 tools/site/install_steps.json 이다.
 -- 저장소 주소는 정해졌고 CurseForge 경로는 아직 없어 비워 둔다. 주소가 http 로 시작하는 문자열이면 화면이 복사용 입력칸으로 보이고, 아니면 저장소는 '준비 중', CurseForge 는 '아직 없음'으로 보인다.
 -- 개발자 연락처는 사용자가 정보 탭에 표시하라고 직접 지시한 공개 연락처다.
-local A = WowAsk
+local _, A = ...
 
 A.INFO = {
   name = A.N("와스크 (Wow Ask, Wask)"),   -- 화면은 A.L(name)

@@ -2,7 +2,7 @@
 -- 항목은 Core/LicenseData.lua(생성 파일, A.LICENSES)에서 온다: 이름, 쓰는 곳, 라이선스, 조건 한 줄, 출처, 마우스를 올리면 자세한 설명과 전문 위치(AddOns 폴더 안 경로와 저장소 경로를 나눠 적는다).
 -- 한 번에 LIC_ROWS 개를 보이고 마우스 휠(한 항목씩)이나 이전/다음 버튼(한 쪽씩)으로 넘긴다. 게임 안에서는 URL 을 누를 수 없어 출처는 읽기 전용 입력칸에 넣는다(눌러서 Ctrl+C).
 -- 설정 창이 만든 본문 프레임(body)에 채워 넣고 필요한 높이(닫기 줄 포함)를 돌려준다. 가림막, ESC, 닫기 버튼은 설정 창이 맡는다.
-local A = WowAsk
+local _, A = ...
 local L = A.L
 local U = A.ui
 local K = U.kit
@@ -102,10 +102,10 @@ function A.BuildLicenseTab(body)
   call(fn, "SetWordWrap", false)
   call(fn, "SetText", A.LICENSE_FOOTER and L(A.LICENSE_FOOTER) or "")
   -- 페이지 버튼과 위치(닫기 줄 왼쪽)
-  U.licPrev = makeButton(body, "WowAskLicensePrev", L("이전"), 60, 24)
+  U.licPrev = makeButton(body, A.GName("LicensePrev"), L("이전"), 60, 24)
   call(U.licPrev, "SetPoint", "BOTTOMLEFT", body, "BOTTOMLEFT", 12, 10)
   call(U.licPrev, "SetScript", "OnClick", function() A.LicenseScroll(-LIC_ROWS) end)
-  U.licNext = makeButton(body, "WowAskLicenseNext", L("다음"), 60, 24)
+  U.licNext = makeButton(body, A.GName("LicenseNext"), L("다음"), 60, 24)
   call(U.licNext, "SetPoint", "BOTTOMLEFT", body, "BOTTOMLEFT", 78, 10)
   call(U.licNext, "SetScript", "OnClick", function() A.LicenseScroll(LIC_ROWS) end)
   U.licPos = makeText(body, FONT_SMALL, "dim")

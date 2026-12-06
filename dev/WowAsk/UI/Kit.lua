@@ -2,7 +2,7 @@
 -- 말풍선 채팅 창(계약 12절), 실행 아이콘(11.2). 모든 위젯 호출은 pcall + 시크릿 필터.
 -- 위젯 근거(계약 10절): BackdropTemplate + Interface\Buttons\WHITE8X8, UIPanelButtonTemplate, InputBoxTemplate,
 -- UICheckButtonTemplate, UIPanelCloseButton. 레이아웃은 창 크기에서 직접 계산한 고정 좌표(겹침 없음).
-local A = WowAsk
+local _, A = ...
 
 A.ui = { bubbles = {} }
 local U = A.ui
@@ -23,7 +23,7 @@ A.SCALE_BTN_W, A.SCALE_BTN_GAP = 76, 6   -- 제목 줄 크기 단계 버튼 폭(
 local FONT, FONT_TITLE, FONT_SMALL = 16, 18, 13
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 -- 브랜드 아이콘 텍스처(경로 상수는 이 한 곳, 확장자 없음). 64x64 wask-icon.tga, 큰 것은 wask-icon-128.tga
-A.BRAND_ICON = "Interface\\AddOns\\WowAsk\\Media\\wask-icon"
+A.BRAND_ICON = A.ADDON_PATH .. "Media\\wask-icon"
 local HEADER_H = 64
 local SHIELD_TOP = 33   -- 설정 창 가림막의 위쪽 끝: 제목 줄(1 + 30)과 닫기 X(UIPanelCloseButton 기본 32px) 아래
 local PAD = 12
@@ -122,12 +122,12 @@ end
 -- 글꼴 결정은 이 구역 한 곳이다. 저장값 WowAskDB.font: 없음(기본, 게임 공통 글꼴: GameFontNormal 의 글꼴, 읽지 못하면 STANDARD_TEXT_FONT) | "wask"(대시보드와 같은 Wanted Sans, 계약 35절).
 -- 다른 UI 글꼴과 섞여 이질감이 없도록 기본은 게임 공통 글꼴이다. "wask" 만 와스크 글꼴이고 그 밖의 값은 모두 게임 공통 글꼴로 읽는다.
 -- Lua 에서는 글꼴 파일이 있는지 알 수 없으므로 후보 경로를 차례로 SetFont 해 보고, 모두 안 되면 글꼴 객체로 떨어진다.
-A.FONT_WASK = "Interface\\AddOns\\WowAsk\\Fonts\\WantedSans-Regular.ttf"
+A.FONT_WASK = A.ADDON_PATH .. "Fonts\\WantedSans-Regular.ttf"
 local fontUsed = nil          -- 마지막으로 적용된 단계: "wask" | "game" | "object" (설정 화면 상태 문구용)
 local fonts = setmetatable({}, { __mode = "k" })   -- 글꼴이 바뀌면 다시 적용할 글자 칸 표(약한 키): { size, fallback, symbol }
 
 local function fontSetting()
-  local db = A.G("WowAskDB")   -- 읽기만 한다(T.Setting 과 같음). 알 수 없는 값은 기본(game)
+  local db = A.G(A.SV)   -- 읽기만 한다(T.Setting 과 같음). 알 수 없는 값은 기본(game)
   if type(db) == "table" and db.font == "wask" then return "wask" end
   return "game"
 end

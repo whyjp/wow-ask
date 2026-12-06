@@ -1,5 +1,6 @@
 -- WowAsk Locale/En_UI: 영어 문구 표. 키 = 한국어 원문(소스의 A.L/A.N 인자와 글자 하나까지 같아야 한다), 값 = 영어. 자세한 규칙은 Core/Locale.lua.
-local E = WowAsk.EN
+local _, A = ...
+local E = A.EN
 
 -- UI/Kit.lua: 창 크기 단계 이름, 지난 시간, 글꼴 상태
 E["소"] = "S"

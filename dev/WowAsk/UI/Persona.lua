@@ -3,7 +3,7 @@
 -- "보냄 != 저장됨": 저장 버튼은 PERSONA 프레임을 보낼 뿐이다. 서버가 받았는지는 다음 질문의 답 레코드로 확인되므로,
 --   그 전에는 '전송함', 서버 값과 같아지면 '서버에 저장됨', 서버가 거부하면 거부 문구를 보여 준다(A.PersonaUnconfirmed / A.PersonaRejected).
 -- Settings.lua 가 U.buildPersonaTab(parent) 를 부르고(parent 폭 540, 내용 높이 상한 384), 설정을 열거나 거울이 바뀔 때마다 U.refreshPersonaTab() 을 부른다.
-local A = WowAsk
+local _, A = ...
 local L = A.L
 local U = A.ui
 local K = U.kit
@@ -170,19 +170,19 @@ function U.buildPersonaTab(parent)
   call(hint, "SetText", L("와스크가 플레이어를 부를 이름과 답변 말투입니다. 지시가 아니라 취향이며, 대시보드와 같은 값을 씁니다."))
 
   label(parent, Y_NAME_LABEL, L("호칭"))
-  U.personaName = makeEdit(parent, "WowAskPersonaName", PAD, Y_NAME_EDIT, NAME_W, A.PERSONA_NAME_MAX)
+  U.personaName = makeEdit(parent, A.GName("PersonaName"), PAD, Y_NAME_EDIT, NAME_W, A.PERSONA_NAME_MAX)
   U.personaNameCount = makeText(parent, FONT_SMALL, "dim")
   call(U.personaNameCount, "SetPoint", "TOPLEFT", parent, "TOPLEFT", PAD + NAME_W + 8, -(Y_NAME_EDIT + 4))
 
   label(parent, Y_STYLE_LABEL, L("말투"))
-  U.personaStyle = makeEdit(parent, "WowAskPersonaStyle", PAD, Y_STYLE_EDIT, STYLE_W, A.PERSONA_STYLE_MAX)
+  U.personaStyle = makeEdit(parent, A.GName("PersonaStyle"), PAD, Y_STYLE_EDIT, STYLE_W, A.PERSONA_STYLE_MAX)
   U.personaStyleCount = makeText(parent, FONT_SMALL, "dim")
   call(U.personaStyleCount, "SetPoint", "TOPLEFT", parent, "TOPLEFT", PAD + STYLE_W + 8, -(Y_STYLE_EDIT + 4))
 
-  U.personaSave = makeButton(parent, "WowAskPersonaSave", L("저장"), BTN_W, BTN_H)
+  U.personaSave = makeButton(parent, A.GName("PersonaSave"), L("저장"), BTN_W, BTN_H)
   call(U.personaSave, "SetPoint", "TOPLEFT", parent, "TOPLEFT", PAD, -Y_BTN)
   call(U.personaSave, "SetScript", "OnClick", onSave)
-  U.personaClear = makeButton(parent, "WowAskPersonaClear", L("초기화"), BTN_W, BTN_H)
+  U.personaClear = makeButton(parent, A.GName("PersonaClear"), L("초기화"), BTN_W, BTN_H)
   call(U.personaClear, "SetPoint", "TOPLEFT", parent, "TOPLEFT", PAD + BTN_W + BTN_GAP, -Y_BTN)
   call(U.personaClear, "SetScript", "OnClick", onClear)
 
@@ -202,7 +202,7 @@ function U.buildPersonaTab(parent)
     for i = 1, n do
       local sm = list[i]
       local col, row = (i - 1) % SAMPLE_COLS, math.floor((i - 1) / SAMPLE_COLS)
-      local b = makeButton(parent, "WowAskPersonaSample" .. i, sm.label and L(sm.label) or sm.name or "", SAMPLE_W, BTN_H)
+      local b = makeButton(parent, A.GName("PersonaSample") .. i, sm.label and L(sm.label) or sm.name or "", SAMPLE_W, BTN_H)
       call(b, "SetPoint", "TOPLEFT", parent, "TOPLEFT", PAD + col * (SAMPLE_W + BTN_GAP), -(top + row * SAMPLE_ROW_H))
       call(b, "SetScript", "OnClick", function() onSample(sm) end)
       U.personaSampleBtns[i] = b

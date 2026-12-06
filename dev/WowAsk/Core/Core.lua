@@ -1,10 +1,26 @@
 -- WowAsk Core: 안전 접근, 시계, 이스케이프, 프레임 전송(C_Log + pump), 타이머.
 -- 계약: docs/11-mvp-contract.md 2~3절. PoC 애드온에 의존하지 않는다.
-WowAsk = WowAsk or {}
-local A = WowAsk
+-- 이름(docs/36c 14절): 모든 파일은 WoW 가 애드온마다 주는 이름 공간(`local _, A = ...`)을 쓰고, 변형별 이름은 이 한 곳에서
+-- 애드온 폴더 이름으로 정한다. 폴더 이름 끝이 `-dev` 이면 dev(WowAsk-dev), 아니면 정식(WowAsk).
+local ADDON, A = ...
+if type(ADDON) ~= "string" then ADDON = "WowAsk" end   -- WoW 밖(생성 도구)에서 읽을 때
+if type(A) ~= "table" then A = {} end
+local DEV = string.sub(ADDON, -4) == "-dev"
+A.ADDON = ADDON
+A.VARIANT = DEV and "dev" or "prod"
+A.GLOBAL = DEV and "WowAskDev" or "WowAsk"        -- 전역 표 이름(하이픈은 Lua 식별자에 쓸 수 없다)
+A.SV = A.GLOBAL .. "DB"                            -- SavedVariables(TOC 의 ## SavedVariables 와 같아야 한다)
+A.SLOT_PREFIX = A.GLOBAL .. "Slot"                 -- 슬롯 애드온 WowAskSlot001.. / WowAskDevSlot001..
+A.SLOT_DATA = A.GLOBAL .. "SlotData"               -- 슬롯 Data.lua 가 채우는 전역 표
+A.MARKER = DEV and "WFD|1|" or "WFA|1|"            -- General.log 프레임 표지: 두 변형이 같은 로그에 쓰므로 갈라 읽는다
+A.SLASH_KEY = string.upper(A.GLOBAL)
+A.SLASH_CMDS = DEV and { "/waskdev", "/wfd" } or { "/wowfask", "/wask", "/wfa", "/와스크" }   -- 한글 별칭은 지원되는 클라이언트에서만
+A.ADDON_PATH = "Interface\\AddOns\\" .. ADDON .. "\\"
+function A.GName(suffix) return A.GLOBAL .. suffix end   -- 이름 붙은 프레임 등 전역 이름
+_G[A.GLOBAL] = A                                    -- 매크로·/dump·개발 도구가 찾는 공개 전역
 
 A.VERSION = "0.0.1"
-A.SLOT_COUNT = 256   -- 계약 18.1: 슬롯 풀 256 (WowAskSlot001..256)
+A.SLOT_COUNT = 256   -- 계약 18.1: 슬롯 풀 256 (A.SLOT_PREFIX .. 001..256)
 -- 슬롯 윈도우 (한 곳에서 관리): 백엔드가 응답을 쓰는 칸 수. 애드온은 크기를 가정하지 않고(empty/다른 qid 면 다음 칸)
 -- 다음 질의는 "읽은 가장 큰 슬롯 + 1" 부터 시작한다(잔여 칸 재사용). 상수는 문서·테스트 기준값.
 A.WINDOW_SINGLE = 12   -- 프리셋/캐시 적중 단일 답 (계약 4절)
@@ -180,7 +196,7 @@ end
 function A.Emit(kind, fields)
   A.EnsureSid()
   A.seq = A.seq + 1
-  local line = "WFA|1|" .. A.sid .. "|" .. A.seq .. "|" .. kind .. "|" .. A.BuildPayload(fields or {})
+  local line = A.MARKER .. A.sid .. "|" .. A.seq .. "|" .. kind .. "|" .. A.BuildPayload(fields or {})
   local ok, err = A.LogLine(line)
   if ok then A.sent.frames = A.sent.frames + 1 end
   return ok, err, line
@@ -194,7 +210,7 @@ function A.Pump()
     A.seq = A.seq + 1
     local head = "n=" .. i .. ";pad="
     local payload = head .. string.rep("x", A.PUMP_LEN - string.len(head))
-    local ok = A.LogLine("WFA|1|" .. A.sid .. "|" .. A.seq .. "|PUMP|" .. payload)
+    local ok = A.LogLine(A.MARKER .. A.sid .. "|" .. A.seq .. "|PUMP|" .. payload)
     if ok then n = n + 1 end
   end
   A.sent.pump = A.sent.pump + n
@@ -305,7 +321,7 @@ function A.ReportError(err)
   local e = tostring(err)
   A.errors[#A.errors+1] = e
   if #A.errors > 20 then table.remove(A.errors, 1) end
-  local db = A.G("WowAskDB")
+  local db = A.G(A.SV)
   if type(db) == "table" then db.lastError = e end
 end
 

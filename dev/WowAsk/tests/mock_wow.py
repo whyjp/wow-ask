@@ -732,12 +732,16 @@ end
 C_AddOns = { LoadAddOn = loadAddOn, IsAddOnLoaded = function(name) return MOCK.loaded[name] == true end }
 MOCK.loadAddOn = loadAddOn
 
+-- WoW 처럼 애드온마다 이름 공간 표 하나를 모든 파일의 `...` 두 번째 값으로 준다(docs/36c 14.1)
+MOCK.ns = {}
 function MOCK.LoadFile(src, chunkname, addon)
   local chunk, err = _loadstring(src, "@" .. chunkname)
   if not chunk then return false, err end
-  return _pcall(chunk, addon or "WowAsk", {})
+  addon = addon or "WowAsk"
+  MOCK.ns[addon] = MOCK.ns[addon] or {}
+  return _pcall(chunk, addon, MOCK.ns[addon])
 end
-function MOCK.Slash(msg) return SlashCmdList["WOWASK"](msg) end
+function MOCK.Slash(msg, key) return SlashCmdList[key or "WOWASK"](msg) end
 """
 
 STRIP = ["io", "os", "require", "dofile", "loadfile", "package", "debug"]
@@ -756,6 +760,7 @@ class MockWoW:
                  combat=False, log_path=None, collect_poll=False, extra_addons=()):
         # extra_addons: WowAsk 다음에 같은 세계에 로드할 애드온 폴더(폴더 이름 = 애드온 이름, <이름>.toc 의 순서대로)
         self.extra_addons = [os.path.abspath(d) for d in extra_addons]
+        self.addon_name = os.path.basename(os.path.abspath(addon_dir))   # 폴더 이름 = 애드온 이름(WowAsk, WowAsk-dev)
         self.collect_poll = collect_poll   # False: 애드온의 자동 CP(수집 확인) 시각을 비운다(기존 시나리오의 슬롯 번호 보존)
         self.addon_dir = os.path.abspath(addon_dir)
         self.work_dir = os.path.abspath(work_dir)
@@ -847,7 +852,7 @@ class MockWoW:
             return [ln.strip() for ln in f if ln.strip() and not ln.startswith("#")]
 
     def toc_files(self):
-        return self.read_toc(self.addon_dir, "WowAsk")
+        return self.read_toc(self.addon_dir, self.addon_name)
 
     def _load_dir(self, addon_dir, addon):
         for name in (self.toc_files() if addon_dir == self.addon_dir else self.read_toc(addon_dir, addon)):
@@ -862,15 +867,18 @@ class MockWoW:
     def load_addon(self, sv_source=None):
         if sv_source:
             self.lua.execute(L(sv_source))
-        self._load_dir(self.addon_dir, "WowAsk")
+        self._load_dir(self.addon_dir, self.addon_name)
         for d in self.extra_addons:
             self._load_dir(d, os.path.basename(d))
-        if not self.collect_poll and self.g.WowAsk is not None and self.g.WowAsk.COLLECT is not None:
-            self.g.WowAsk.COLLECT.CP_DELAYS = self.lua.table_from([])
+        if not self.collect_poll:
+            for name in [self.addon_name] + [os.path.basename(d) for d in self.extra_addons]:
+                ns = self.mock.ns[name]
+                if ns is not None and ns.COLLECT is not None:
+                    ns.COLLECT.CP_DELAYS = self.lua.table_from([])
 
     def boot(self, sv_source=None):
         self.load_addon(sv_source)
-        self.mock.Fire("ADDON_LOADED", "WowAsk")
+        self.mock.Fire("ADDON_LOADED", self.addon_name)
         for d in self.extra_addons:
             self.mock.Fire("ADDON_LOADED", os.path.basename(d))
         self.mock.Fire("PLAYER_ENTERING_WORLD", True, False)

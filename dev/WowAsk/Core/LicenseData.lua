@@ -1,6 +1,6 @@
 -- WowAsk Core/LicenseData: 설정 > 라이선스 탭의 항목 목록. 생성 파일이라 직접 고치지 않는다.
 -- files 는 설치한 AddOns 폴더 안 경로, repo 는 저장소에만 있는 경로. 원본 tools/addon_licenses.json, 사실의 근거 NOTICE.md. 다시 만들기: python -X utf8 tools/gen_addon_licenses.py (검사: --check). UI 는 UI/License.lua.
-local A = WowAsk
+local _, A = ...
 
 A.LICENSE_NOTE = "읽기 전용 목록입니다. 마우스 휠은 한 항목씩, 이전·다음 버튼은 한 쪽씩 넘깁니다. 출처 칸을 눌러 Ctrl+C 로 복사하세요."
 A.LICENSE_FOOTER = "법률 자문이 아닙니다. 항목에 마우스를 올리면 전문 위치가 나옵니다."

@@ -1,5 +1,5 @@
 -- WowAsk Query: HELLO, 질의(Q), 슬롯 윈도우 폴링, GIVEUP, 기록. (계약 3~4절, 6절)
-local A = WowAsk
+local _, A = ...
 local L = A.L
 
 A.state = {
@@ -28,7 +28,7 @@ A.RefreshSafe = refresh
 ---------------------------------------------------------------------------
 -- 슬롯 API
 ---------------------------------------------------------------------------
-function A.SlotName(n) return string.format("WowAskSlot%03d", n) end
+function A.SlotName(n) return string.format(A.SLOT_PREFIX .. "%03d", n) end
 function A.SlotKey(n) return string.format("%03d", n) end
 
 local function addonApi(name)
@@ -72,7 +72,7 @@ function A.LoadSlot(n)
     S.loadedCount = S.loadedCount + 1
     A.SaveReloadProbe()
   end
-  local data = A.G("WowAskSlotData")
+  local data = A.G(A.SLOT_DATA)
   local rec = nil
   stripAllSlotPaths(data)
   if type(data) == "table" then
@@ -266,10 +266,10 @@ function A.Record(intent, ms, used, ok)
 end
 
 function A.DB()
-  local db = A.G("WowAskDB")
+  local db = A.G(A.SV)
   if type(db) ~= "table" then
     db = {}
-    _G.WowAskDB = db
+    _G[A.SV] = db
   end
   return db
 end

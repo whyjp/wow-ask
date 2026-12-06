@@ -8,7 +8,7 @@
 -- 설치와 제거 방법은 게임 안에 두지 않는다: 기본 탭의 '설치 방법' 버튼이 랜딩 페이지 주소(A.INFO.landingUrl)를 복사용 입력칸에 보여 준다.
 -- 애드온이 없거나 꺼져 있어도 미리 설정할 수 있고, 나중에 애드온이 켜지면 그 설정이 적용된다.
 -- 보호 프레임이 아니므로 전투 중에도 열 수 있다. 외부 호출(감지)은 어댑터 안에서 pcall 로 격리된다.
-local A = WowAsk
+local _, A = ...
 local U = A.ui
 local K = U.kit
 local call, makeText, makeFrame, backdrop, makeButton, show, FONT, FONT_SMALL, HEADER_H = K.call, K.makeText, K.makeFrame, K.backdrop, K.makeButton, K.show, K.FONT, K.FONT_SMALL, K.HEADER_H
@@ -88,7 +88,7 @@ local function buildRaceTheme(body, y)
   U.themeBtnTop = y + 46
   U.themeBtns = {}
   for _, ch in ipairs(A.Theme.AllChoices()) do
-    local b = makeButton(body, "WowAskTheme_" .. ch.id, L(ch.label), THEME_BTN_W, 24)
+    local b = makeButton(body, A.GName("Theme_") .. ch.id, L(ch.label), THEME_BTN_W, 24)
     call(b, "SetScript", "OnClick", function() A.Theme.SetSetting(ch.id) end)   -- 바뀌면 Kit 이 창 전체를 다시 칠하고 이 화면도 갱신한다
     call(b, "SetScript", "OnEnter", function(self)
       local g = A.G("GameTooltip")
@@ -129,7 +129,7 @@ local function buildFont(body, y)
   call(U.fontStatus, "SetWordWrap", false)
   U.fontBtns = {}
   for i, ch in ipairs(FONT_CHOICES) do
-    local b = makeButton(body, "WowAskFont_" .. ch.id, L(ch.label), FONT_BTN_W, FONT_BTN_H)
+    local b = makeButton(body, A.GName("Font_") .. ch.id, L(ch.label), FONT_BTN_W, FONT_BTN_H)
     call(b, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -(y + 46 + (i - 1) * (FONT_BTN_H + FONT_BTN_GAP)))
     call(b, "SetScript", "OnClick", function() K.setFontSetting(ch.id) end)
     call(b, "SetScript", "OnEnter", function(self)
@@ -207,7 +207,7 @@ local function buildLang(body, y)
   local x = LANG_X0
   for _, ch in ipairs(LANG_CHOICES) do
     local w = ch.id == "auto" and LANG_AUTO_W or LANG_BTN_W
-    local b = makeButton(body, "WowAskLang_" .. ch.id, A.LangChoiceLabel(ch.id), w, 24)
+    local b = makeButton(body, A.GName("Lang_") .. ch.id, A.LangChoiceLabel(ch.id), w, 24)
     call(b, "SetPoint", "TOPLEFT", body, "TOPLEFT", x, -y)
     x = x + w + 4
     call(b, "SetScript", "OnClick", function() A.ChooseLang(ch.id) end)
@@ -222,7 +222,7 @@ local function buildLang(body, y)
     call(b, "SetScript", "OnLeave", function() call(A.G("GameTooltip"), "Hide") end)
     U.langBtns[ch.id] = b
   end
-  U.langReload = makeButton(body, "WowAskLangReload", L("지금 다시 불러오기"), LANG_RELOAD_W, 24)
+  U.langReload = makeButton(body, A.GName("LangReload"), L("지금 다시 불러오기"), LANG_RELOAD_W, 24)
   call(U.langReload, "SetPoint", "TOPLEFT", body, "TOPLEFT", x, -y)
   call(U.langReload, "SetScript", "OnClick", function() A.ReloadForLang() end)
   show(U.langReload, false)
@@ -286,7 +286,7 @@ local function buildService(body, y)
   call(U.svcStatus, "SetWidth", PW - 24)
   call(U.svcStatus, "SetWordWrap", true)
   local by = y + 56
-  U.svcBtn = makeButton(body, "WowAskInstallGuide", L("설치 방법"), SVC_BTN_W, 24)
+  U.svcBtn = makeButton(body, A.GName("InstallGuide"), L("설치 방법"), SVC_BTN_W, 24)
   call(U.svcBtn, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -by)
   call(U.svcBtn, "SetScript", "OnClick", function() A.ShowInstallUrl() end)
   call(U.svcBtn, "SetScript", "OnEnter", function(self)
@@ -519,7 +519,7 @@ function A.BuildSettings()
   if U.settings then return U.settings end
   if not U.frame or not A.Integrations then return nil end
   A.EnsureShield()
-  local p = makeFrame("Frame", "WowAskSettingsPanel", U.frame, { "BackdropTemplate" }, "overlay")
+  local p = makeFrame("Frame", A.GName("SettingsPanel"), U.frame, { "BackdropTemplate" }, "overlay")
   if not p then return nil end
   U.settings = p
   backdrop(p, "panelBg", "border")
@@ -534,15 +534,15 @@ function A.BuildSettings()
   end)
   call(p, "SetScript", "OnHide", function() show(U.memShield, false) end)
   local usf = A.G("UISpecialFrames")
-  if type(usf) == "table" then pcall(table.insert, usf, "WowAskSettingsPanel") end   -- ESC 로 닫힘
+  if type(usf) == "table" then pcall(table.insert, usf, A.GName("SettingsPanel")) end   -- ESC 로 닫힘
   U.setW = PW
   U.setTabs = {}
   for i, spec in ipairs(TAB_SPECS) do
     local tab = { id = spec.id, label = spec.label, index = i, refresh = spec.refresh }
-    tab.btn = makeButton(p, "WowAskSettingsTab_" .. spec.id, L(spec.label), TAB_BTN_W, TAB_BTN_H)
+    tab.btn = makeButton(p, A.GName("SettingsTab_") .. spec.id, L(spec.label), TAB_BTN_W, TAB_BTN_H)
     call(tab.btn, "SetPoint", "TOPLEFT", p, "TOPLEFT", 12 + (i - 1) * (TAB_BTN_W + TAB_GAP), -TAB_TOP)
     call(tab.btn, "SetScript", "OnClick", function() A.SelectSettingsTab(spec.id) end)
-    tab.body = makeFrame("Frame", "WowAskSettingsTab_" .. spec.id .. "_Body", p, {})
+    tab.body = makeFrame("Frame", A.GName("SettingsTab_") .. spec.id .. "_Body", p, {})
     call(tab.body, "SetPoint", "TOPLEFT", p, "TOPLEFT", 0, -TAB_H)
     tab.h = spec.build(tab.body) or TAB_FALLBACK_H
     call(tab.body, "SetSize", PW, tab.h)
@@ -552,7 +552,7 @@ function A.BuildSettings()
   U.setTabMark = makeFrame("Frame", nil, p, { "BackdropTemplate" })   -- 선택한 탭 아래 강조색 줄
   call(U.setTabMark, "SetSize", TAB_BTN_W, 3)
   backdrop(U.setTabMark, "accent", "accent")
-  U.setClose = makeButton(p, "WowAskSettingsClose", L("닫기"), 70, 24)
+  U.setClose = makeButton(p, A.GName("SettingsClose"), L("닫기"), 70, 24)
   call(U.setClose, "SetPoint", "BOTTOMRIGHT", p, "BOTTOMRIGHT", -12, 10)
   call(U.setClose, "SetScript", "OnClick", function() call(U.settings, "Hide") end)
   call(p, "SetPoint", "TOPRIGHT", U.frame, "TOPRIGHT", -PAD, -HEADER_H)

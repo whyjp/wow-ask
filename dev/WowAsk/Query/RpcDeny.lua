@@ -1,8 +1,8 @@
 -- WowAsk RpcDeny: 생성 파일. 직접 고치지 말 것.
 -- 생성: python -X utf8 tools/wowf_ask/gen_rpc_deny.py (입력 data/ask/api/deny_extra.json 119개, 카탈로그 반환 필드 15개)
 -- 계약 18.2 R10 대체: 카탈로그 없이 이 이름(full)들은 guid_or_player 로 거부한다(API_RULES.md).
-WowAsk = WowAsk or {}
-WowAsk.RPC_DENY = {
+local _, A = ...
+A.RPC_DENY = {
   ["C_CatalogShop.GetRefundableDecors"] = true,
   ["C_ChallengeMode.GetChallengeCompletionInfo"] = true,
   ["C_CraftingOrders.GetClaimedOrder"] = true,
@@ -124,7 +124,7 @@ WowAsk.RPC_DENY = {
   ["UnitTokenFromGUID"] = true,
 }
 -- R10b: 반환 필드가 식별 계통(이름·길드·렐름·파티장·소유자·파티원·설명 등)인 함수 -> identity_field
-WowAsk.RPC_DENY_IDENT = {
+A.RPC_DENY_IDENT = {
   ["C_ChallengeMode.GetChallengeCompletionInfo"] = true,
   ["C_CombatText.GetActiveUnit"] = true,
   ["C_EncounterWarnings.GetEditModeWarningInfo"] = true,

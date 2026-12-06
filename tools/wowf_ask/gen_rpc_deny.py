@@ -55,13 +55,13 @@ def render(names: list[str], src_rel: str, ident: list[str] | None = None) -> st
         "-- WowAsk RpcDeny: 생성 파일. 직접 고치지 말 것.",
         f"-- 생성: python -X utf8 tools/wowf_ask/gen_rpc_deny.py (입력 {src_rel} {len(names)}개, 카탈로그 반환 필드 {len(ident)}개)",
         "-- 계약 18.2 R10 대체: 카탈로그 없이 이 이름(full)들은 guid_or_player 로 거부한다(API_RULES.md).",
-        "WowAsk = WowAsk or {}",
-        "WowAsk.RPC_DENY = {",
+        "local _, A = ...",
+        "A.RPC_DENY = {",
     ]
     lines += [f'  ["{n}"] = true,' for n in names]
     lines.append("}")
     lines.append("-- R10b: 반환 필드가 식별 계통(이름·길드·렐름·파티장·소유자·파티원·설명 등)인 함수 -> identity_field")
-    lines.append("WowAsk.RPC_DENY_IDENT = {")
+    lines.append("A.RPC_DENY_IDENT = {")
     lines += [f'  ["{n}"] = true,' for n in ident]
     lines.append("}")
     return "\n".join(lines) + "\n"

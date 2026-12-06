@@ -1,5 +1,6 @@
 -- WowAsk Locale/En_Chat: 영어 문구 표. 키 = 한국어 원문(소스의 A.L/A.N 인자와 글자 하나까지 같아야 한다), 값 = 영어. 자세한 규칙은 Core/Locale.lua.
-local E = WowAsk.EN
+local _, A = ...
+local E = A.EN
 
 
 -- Chat/Chat.lua

@@ -2,7 +2,7 @@
 -- 이름(단일 언어): koKR 이면 refs.ko -> WowAskDB.names -> 클라이언트 API -> refs.lk -> refs.n, 그 외 로케일은 API -> refs.n
 -- 로컬 DB 값(로컬 한국어 이름 lk, NPC 좌표, 퀘스트 시작 NPC st, 택일 퀘스트 alt, 출처 ds/dx)은 서비스가 refs 에 채운다(계약 19.4)
 -- 아이콘: 클라이언트 API 가 1순위, 그다음 refs.ic, 끝까지 없으면 종류 글자(기/템/퀘) 자리 표시
-local A = WowAsk
+local _, A = ...
 local L = A.L
 
 A.NAMES_MAX = 300
@@ -228,7 +228,7 @@ end
 -- NPC 현지화 이름: 숨은 스캔 툴팁에 unit 하이퍼링크를 걸고 첫 줄을 읽는다 (16.3)
 function A.NpcName(id)
   if not A.scanTip then
-    local ok, tip = A.CallG("CreateFrame", "GameTooltip", "WowAskScanTip", nil, "GameTooltipTemplate")
+    local ok, tip = A.CallG("CreateFrame", "GameTooltip", A.GName("ScanTip"), nil, "GameTooltipTemplate")
     if not ok or not tip then return nil end
     A.scanTip = tip
   end
@@ -237,7 +237,7 @@ function A.NpcName(id)
   wcall(tip, "ClearLines")
   local ok = wcall(tip, "SetHyperlink", "unit:Creature-0-0-0-0-" .. id .. "-0")
   if not ok then return nil end
-  local line = A.G("WowAskScanTipTextLeft1")
+  local line = A.G(A.GName("ScanTipTextLeft1"))
   local okt, t = wcall(line, "GetText")
   wcall(tip, "Hide")
   if okt and str(t) then return t end

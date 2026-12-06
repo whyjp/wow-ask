@@ -1,5 +1,6 @@
 -- WowAsk Locale/En_Panels: 영어 문구 표. 키 = 한국어 원문(소스의 A.L/A.N 인자와 글자 하나까지 같아야 한다), 값 = 영어. 자세한 규칙은 Core/Locale.lua.
-local E = WowAsk.EN
+local _, A = ...
+local E = A.EN
 
 -- UI/Threads.lua: 대화 목록, 삭제 확인
 E["대화 목록 펼치기"] = "Expand chat list"

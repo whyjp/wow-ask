@@ -1,5 +1,5 @@
 -- WowAsk UI/Threads: 대화 스레드 패널, 접기 탭, 삭제 확인. 공용 도구(call, makeFrame, 색 표 등)는 UI/Kit.lua 가 A.ui.kit 으로 내놓는다.
-local A = WowAsk
+local _, A = ...
 local L = A.L
 local S = A.state
 local U = A.ui
@@ -23,7 +23,7 @@ local THR_ROW, THR_TOP, THR_BOTTOM = A.THR_ROW, A.THR_TOP, A.THR_BOTTOM
 -- 설정 창(기억 탭 포함)이 쓰는 가림막 (헤더 아래 창 전체, 마우스·휠 흡수)
 function A.EnsureShield()
   if U.memShield or not U.frame then return U.memShield end
-  local sh = makeFrame("Frame", "WowAskMemoryShield", U.frame, { "BackdropTemplate" }, "modal")
+  local sh = makeFrame("Frame", A.GName("MemoryShield"), U.frame, { "BackdropTemplate" }, "modal")
   if sh then
     call(sh, "SetBackdrop", { bgFile = WHITE })
     call(sh, "SetBackdropColor", C.shade[1], C.shade[2], C.shade[3], C.shade[4])
@@ -41,7 +41,7 @@ function A.ThreadsCollapsed() return A.DB().thrCollapsed == true end
 
 -- 패널 옆 접기 탭(세로 버튼 ◀/▶). 읽지 않은 다른 대화가 있고 패널이 접혀 있으면 주황 점
 function A.BuildThreadBar(parent)
-  U.thrToggle = makeFrame("Button", "WowAskThreadToggle", parent, { "BackdropTemplate" }, "controls", 1)
+  U.thrToggle = makeFrame("Button", A.GName("ThreadToggle"), parent, { "BackdropTemplate" }, "controls", 1)
   if not U.thrToggle then return end
   call(U.thrToggle, "SetSize", A.THR_TAB_W, 48)
   backdrop(U.thrToggle, "bar", "border")
@@ -69,7 +69,7 @@ local CLEAR_TIP_OFF = A.N("삭제할 대화가 없습니다")
 -- 좌측 패널: 새 채팅 버튼(위), 항목 최대 THREAD_MAX 개, 안내와 `모든 대화 삭제` 버튼(아래 고정)
 function A.BuildThreadPanel(f)
   if U.thr then return U.thr end
-  local p = makeFrame("Frame", "WowAskThreadPanel", f, { "BackdropTemplate" }, "controls")
+  local p = makeFrame("Frame", A.GName("ThreadPanel"), f, { "BackdropTemplate" }, "controls")
   if not p then return nil end
   U.thr = p
   backdrop(p, "chatBg", "chatBorder")
@@ -80,11 +80,11 @@ function A.BuildThreadPanel(f)
     A.RefreshThreads()
   end)
   local pw = A.THR_PW
-  U.thrNew = makeButton(p, "WowAskThreadNew", L("새 채팅"), pw - 8, 24)
+  U.thrNew = makeButton(p, A.GName("ThreadNew"), L("새 채팅"), pw - 8, 24)
   call(U.thrNew, "SetPoint", "TOPLEFT", p, "TOPLEFT", 4, -4)
   call(U.thrNew, "SetScript", "OnClick", function() A.NewChat() end)
   -- 맨 아래 고정: 목록을 휠로 넘겨도 항목 영역 밖이라 늘 보인다
-  U.thrClearAll = makeButton(p, "WowAskThreadClearAll", L("모든 대화 삭제"), pw - 8, A.THR_CLEAR_H)
+  U.thrClearAll = makeButton(p, A.GName("ThreadClearAll"), L("모든 대화 삭제"), pw - 8, A.THR_CLEAR_H)
   call(U.thrClearAll, "SetPoint", "BOTTOMLEFT", p, "BOTTOMLEFT", 4, 4)
   call(U.thrClearAll, "SetScript", "OnClick", function() A.OnClearAllClick() end)
   call(U.thrClearAll, "SetMotionScriptsWhileDisabled", true)   -- 꺼진(회색) 상태에서도 툴팁 `삭제할 대화가 없습니다` 를 띄운다
@@ -101,7 +101,7 @@ function A.BuildThreadPanel(f)
   call(U.thrHint, "SetPoint", "BOTTOMLEFT", p, "BOTTOMLEFT", 8, 4 + A.THR_CLEAR_H + 8)
   call(U.thrHint, "SetWidth", pw - 16)
   -- 이름 바꾸기 입력: 바꿀 항목 제목 자리에 겹쳐 놓는다 (Enter 저장, Esc 취소)
-  U.thrEdit = makeFrame("EditBox", "WowAskThreadRename", p, { "InputBoxTemplate", "BackdropTemplate" })
+  U.thrEdit = makeFrame("EditBox", A.GName("ThreadRename"), p, { "InputBoxTemplate", "BackdropTemplate" })
   if U.thrEdit then
     call(U.thrEdit, "SetAutoFocus", false)
     call(U.thrEdit, "SetMaxLetters", A.TITLE_MAX)
@@ -283,7 +283,7 @@ function A.BuildConfirm()
   if U.confirm then return U.confirm end
   if not U.frame then return nil end
   A.EnsureShield()
-  local p = makeFrame("Frame", "WowAskConfirm", U.frame, { "BackdropTemplate" }, "overlay", 5)
+  local p = makeFrame("Frame", A.GName("Confirm"), U.frame, { "BackdropTemplate" }, "overlay", 5)
   if not p then return nil end
   U.confirm = p
   backdrop(p, "panelBg", "border")
@@ -301,16 +301,16 @@ function A.BuildConfirm()
     if not (U.settings and select(2, call(U.settings, "IsShown")) == true) then show(U.memShield, false) end
   end)
   local usf = A.G("UISpecialFrames")
-  if type(usf) == "table" then pcall(table.insert, usf, "WowAskConfirm") end   -- ESC 로 취소
+  if type(usf) == "table" then pcall(table.insert, usf, A.GName("Confirm")) end   -- ESC 로 취소
   U.confirmText = makeText(p, FONT)
   call(U.confirmText, "SetPoint", "TOPLEFT", p, "TOPLEFT", 16, -16)
   call(U.confirmText, "SetWidth", CONFIRM_W - 32)
   call(U.confirmText, "SetWordWrap", true)
   call(U.confirmText, "SetJustifyV", "TOP")
-  U.confirmOk = makeButton(p, "WowAskConfirmOk", L("삭제"), 110, 26)
+  U.confirmOk = makeButton(p, A.GName("ConfirmOk"), L("삭제"), 110, 26)
   call(U.confirmOk, "SetPoint", "BOTTOMRIGHT", p, "BOTTOM", -8, 14)
   call(U.confirmOk, "SetScript", "OnClick", function() A.ConfirmDeleteAccept() end)
-  U.confirmCancel = makeButton(p, "WowAskConfirmCancel", L("취소"), 110, 26)
+  U.confirmCancel = makeButton(p, A.GName("ConfirmCancel"), L("취소"), 110, 26)
   call(U.confirmCancel, "SetPoint", "BOTTOMLEFT", p, "BOTTOM", 8, 14)
   call(U.confirmCancel, "SetScript", "OnClick", function() call(U.confirm, "Hide") end)
   call(p, "Hide")

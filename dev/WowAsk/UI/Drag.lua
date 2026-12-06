@@ -8,7 +8,7 @@
 --   (2) 움직임이 시작되기 전에 끝나는 드래그는 취소(원래 위치 복원)다. 움직인 뒤 버튼이 떼어진 것이 관측되면 정상 종료(저장).
 --   (3) 드래그 중 전역 마우스 이벤트(GLOBAL_MOUSE_DOWN/UP, 클라이언트가 지원할 때만): 다른 곳의 새 왼쪽 누름이 오면 취소·복원, 뗌이 오면 종료.
 -- 모든 호출은 call(pcall) 로 격리한다. 커서/스케일/사각형을 읽지 못하면 A.DragBegin 이 false 를 돌려주고 호출부가 엔진 폴백을 쓴다.
-local A = WowAsk
+local _, A = ...
 local U = A.ui
 local K = U.kit
 local L = A.L

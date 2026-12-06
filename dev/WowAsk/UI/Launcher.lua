@@ -1,5 +1,5 @@
 -- WowAsk UI/Launcher: 실행 아이콘. 공용 도구(call, makeFrame, 색 표 등)는 UI/Kit.lua 가 A.ui.kit 으로 내놓는다.
-local A = WowAsk
+local _, A = ...
 local U = A.ui
 local K = U.kit
 local L = A.L
@@ -14,7 +14,7 @@ A.LAUNCHER_MAX_JUMP = 150   -- 누른 지점에서 OnDragStart 시점의 커서�
 function A.BuildLauncher()
   if U.launcher then return U.launcher end
   local parent = A.G("UIParent")
-  local b = makeFrame("Button", "WowAskLauncher", parent, { "BackdropTemplate" }, "launcher")
+  local b = makeFrame("Button", A.GName("Launcher"), parent, { "BackdropTemplate" }, "launcher")
   if not b then return nil end
   U.launcher = b
   call(b, "SetSize", 40, 40)

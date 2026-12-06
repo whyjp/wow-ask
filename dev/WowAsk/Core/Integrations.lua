@@ -6,8 +6,7 @@
 --   followsQuest(퀘스트 추적을 스스로 따라가는 어댑터: 활성이면 다른 어댑터의 trackQuest 를 부르지 않는다),
 --   trackQuest(questID) -> true|false, noEffect(효과 없음 표기), desc, nofuncShort(설정 화면용), nofuncText, activeText }
 -- 우선순위는 등록 순서다: 갓존슨 > Questie > Leatrix.
-WowAsk = WowAsk or {}
-local A = WowAsk
+local _, A = ...
 local L = A.L
 
 local I = {}

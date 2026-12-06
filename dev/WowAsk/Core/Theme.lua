@@ -4,7 +4,7 @@
 --
 -- 색 표기: "#rrggbb" 또는 "#rrggbbaa". 종족 키는 UnitRace 두 번째 반환값(raceFile)과 같다(웹 data-race 속성도 같은 키).
 -- 의미 색(SEMANTIC)은 종족과 상관없이 같다: 오류/경고/품질/금액/참조 종류. 팔레트 표에는 두지 않는다.
-local A = WowAsk
+local _, A = ...
 
 local T = {}
 A.Theme = T
@@ -170,7 +170,7 @@ end
 -- "off"(끄기 버튼은 없다)는 읽을 때 플레이어 진영의 공통으로 해석한다(effective). 저장 키 이름은 바꾸지 않는다.
 -- 진영 제한은 여기서 보지 않는다(T.Allowed 가 읽을 때 건다: 저장값은 지우지 않고 무시만 한다).
 local function stored()
-  local db = A.G("WowAskDB")   -- A.DB() 는 SavedVariables 가 오기 전에 빈 표를 만들 수 있어 읽기만 한다
+  local db = A.G(A.SV)   -- A.DB() 는 SavedVariables 가 오기 전에 빈 표를 만들 수 있어 읽기만 한다
   local v = type(db) == "table" and db.raceTheme or nil
   if type(v) ~= "string" then return "auto" end
   if T.ALIAS[v] then v = T.ALIAS[v] end

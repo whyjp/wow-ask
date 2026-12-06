@@ -107,10 +107,10 @@ def over(fg: str, bg: str, alpha: float) -> str:
 
 def load_theme():
     lua = lua51.LuaRuntime(unpack_returned_tuples=True)
-    lua.execute("WowAsk = {}")
+    ns = lua.table()                      # 애드온 이름 공간: WoW 가 파일마다 `...` 의 두 번째 값으로 주는 표
     with open(THEME_LUA, encoding="utf-8") as fh:
-        lua.execute(fh.read())
-    return lua, lua.eval("WowAsk.Theme")
+        lua.execute(fh.read(), "WowAsk", ns)
+    return lua, ns.Theme
 
 
 def lua_list(t):

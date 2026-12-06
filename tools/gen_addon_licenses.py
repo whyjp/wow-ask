@@ -192,7 +192,7 @@ def render(data: dict) -> str:
     lines = [
         "-- WowAsk Core/LicenseData: 설정 > 라이선스 탭의 항목 목록. 생성 파일이라 직접 고치지 않는다.",
         "-- files 는 설치한 AddOns 폴더 안 경로, repo 는 저장소에만 있는 경로. 원본 tools/addon_licenses.json, 사실의 근거 NOTICE.md. 다시 만들기: python -X utf8 tools/gen_addon_licenses.py (검사: --check). UI 는 UI/License.lua.",
-        "local A = WowAsk",
+        "local _, A = ...",
         "",
         f"A.LICENSE_NOTE = {lua_str(data['listNote'])}",
         f"A.LICENSE_FOOTER = {lua_str(data['footer'])}",

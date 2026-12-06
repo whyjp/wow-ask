@@ -56,9 +56,11 @@ class AddonFontTest(unittest.TestCase):
 
     def test_kit_path_matches_file(self):
         kit = (ADDON / "UI" / "Kit.lua").read_text(encoding="utf-8")
-        m = re.search(r'A\.FONT_WASK = "([^"]+)"', kit)
+        m = re.search(r'A\.FONT_WASK = A\.ADDON_PATH \.\. "([^"]+)"', kit)   # 폴더 경로는 Core.lua 가 애드온 이름으로 정한다
         self.assertIsNotNone(m)
-        rel = m.group(1).replace("\\\\", "/")
+        core = (ADDON / "Core" / "Core.lua").read_text(encoding="utf-8")
+        self.assertIn('A.ADDON_PATH = "Interface\\\\AddOns\\\\" .. ADDON .. "\\\\"', core)
+        rel = ("Interface\\\\AddOns\\\\" + ADDON.name + "\\\\" + m.group(1)).replace("\\\\", "/")
         self.assertEqual(rel, "Interface/AddOns/WowAsk/Fonts/WantedSans-Regular.ttf")
         self.assertTrue((ADDON / rel.split("WowAsk/", 1)[1]).is_file())
 

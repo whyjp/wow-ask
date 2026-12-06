@@ -1,11 +1,10 @@
 -- WowAsk Main: 이벤트(ADDON_LOADED, PLAYER_ENTERING_WORLD), 슬래시 명령.
-local ADDON = ...
-if type(ADDON) ~= "string" then ADDON = "WowAsk" end
-local A = WowAsk
+local _, A = ...
+local ADDON = A.ADDON
 local S = A.state
 local L = A.L
 
-local ok, ev = A.CallG("CreateFrame", "Frame", "WowAskEventFrame")
+local ok, ev = A.CallG("CreateFrame", "Frame", A.GName("EventFrame"))
 if ok and ev then
   A.eventFrame = ev
   pcall(ev.RegisterEvent, ev, "ADDON_LOADED")
@@ -111,11 +110,8 @@ end
 do
   local scl = A.G("SlashCmdList")
   if type(scl) == "table" then
-    _G.SLASH_WOWASK1 = "/wowfask"
-    _G.SLASH_WOWASK2 = "/wask"
-    _G.SLASH_WOWASK3 = "/wfa"
-    _G.SLASH_WOWASK4 = "/와스크"   -- 한글 슬래시 별칭(지원되는 클라이언트에서만 동작)
-    scl["WOWASK"] = function(msg)
+    for i, cmd in ipairs(A.SLASH_CMDS) do _G["SLASH_" .. A.SLASH_KEY .. i] = cmd end   -- 변형별 명령(Core.lua)
+    scl[A.SLASH_KEY] = function(msg)
       local okc, err = pcall(A.Slash, msg)
       if not okc then A.ReportError(err) end
     end

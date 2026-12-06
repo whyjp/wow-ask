@@ -1,5 +1,5 @@
 -- WowAsk UI/Window: 창 골격(BuildWindow), 레이아웃(A.Layout/A.ChatRect), 표시 갱신(A.Refresh), 열기/전송 핸들러. 공용 도구(call, makeFrame, 색 표 등)는 UI/Kit.lua 가 A.ui.kit 으로 내놓는다.
-local A = WowAsk
+local _, A = ...
 local S = A.state
 local U = A.ui
 local K = U.kit
@@ -305,17 +305,17 @@ local function buildTitleBar(f)
   U.subtitle = makeText(bar or f, FONT_SMALL, "dim")
   call(U.subtitle, "SetPoint", "BOTTOMLEFT", U.title, "BOTTOMRIGHT", 6, 1)
   call(U.subtitle, "SetText", "Wow Ask")
-  U.closeX = makeFrame("Button", "WowAskCloseX", bar or f, { "UIPanelCloseButton" }, "header", 1)
+  U.closeX = makeFrame("Button", A.GName("CloseX"), bar or f, { "UIPanelCloseButton" }, "header", 1)
   call(U.closeX, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", 0, 0)
   call(U.closeX, "SetScript", "OnClick", function() call(U.frame, "Hide") end)
   -- 대화 스레드 (24.4): 목록 접기 탭(패널 옆, 창 직속; 목록 패널은 대화 영역 옆에서 만든다)
   A.BuildThreadBar(f)
   -- 설정 버튼: 설정 창(기본 탭)
-  U.setBtn = makeButton(bar or f, "WowAskSettingsButton", L("설정"), A.Lang() == "en" and 64 or 48, 22, "header", 1)   -- 영어 `Settings` 는 48 에 들어가지 않는다
+  U.setBtn = makeButton(bar or f, A.GName("SettingsButton"), L("설정"), A.Lang() == "en" and 64 or 48, 22, "header", 1)   -- 영어 `Settings` 는 48 에 들어가지 않는다
   call(U.setBtn, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", -36 - 84 - 4, -4)
   call(U.setBtn, "SetScript", "OnClick", function() A.ToggleSettings() end)
   -- 크기 단계 버튼: 설정 버튼 바로 왼쪽 6px(설정 버튼 기준 상대 앵커라 다른 제목 줄 버튼이 빠져도 따라간다). 누를 때마다 소 -> 중 -> 대 -> 소
-  U.scaleBtn = makeButton(bar or f, "WowAskScaleButton", scaleLabel(), A.SCALE_BTN_W, 22, "header", 1)
+  U.scaleBtn = makeButton(bar or f, A.GName("ScaleButton"), scaleLabel(), A.SCALE_BTN_W, 22, "header", 1)
   call(U.scaleBtn, "SetPoint", "TOPRIGHT", U.setBtn, "TOPLEFT", -A.SCALE_BTN_GAP, 0)
   call(U.scaleBtn, "SetScript", "OnClick", function() A.CycleScaleStep() end)
   call(U.scaleBtn, "SetScript", "OnEnter", function(self)
@@ -331,7 +331,7 @@ local function buildTitleBar(f)
   end)
   call(U.scaleBtn, "SetScript", "OnLeave", function() call(A.G("GameTooltip"), "Hide") end)
   -- 투명 모드(내부 이름 ghost) 켜기/해제: 제목 줄 버튼은 고스트 중에도 마우스가 켜져 있어 같은 버튼으로 해제한다
-  U.ghostBtn = makeButton(bar or f, "WowAskGhostButton", L("투명 모드"), 84, 22, "header", 1)
+  U.ghostBtn = makeButton(bar or f, A.GName("GhostButton"), L("투명 모드"), 84, 22, "header", 1)
   call(U.ghostBtn, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", -36, -4)
   call(U.ghostBtn, "SetScript", "OnClick", function() A.ToggleGhost() end)   -- 켜진 동안 라벨은 '투명 해제'
   call(U.ghostBtn, "SetScript", "OnEnter", function(self)
@@ -354,9 +354,9 @@ end
 
 -- 대화 영역(스크롤), 스레드 패널, 스크롤바, '새 답변' 버튼
 local function buildChatArea(f)
-  U.scroll = makeFrame("ScrollFrame", "WowAskScroll", f, { "BackdropTemplate" }, "chat")
+  U.scroll = makeFrame("ScrollFrame", A.GName("Scroll"), f, { "BackdropTemplate" }, "chat")
   backdrop(U.scroll, "chatBg", "chatBorder")
-  U.content = makeFrame("Frame", "WowAskScrollContent", U.scroll, {})
+  U.content = makeFrame("Frame", A.GName("ScrollContent"), U.scroll, {})
   call(U.scroll, "SetScrollChild", U.content)
   A.ApplyZ(U.content, "chat", 1)   -- SetScrollChild 가 level 을 바꿀 수 있어 다시 고정 (말풍선은 이 층의 +2)
   call(U.scroll, "EnableMouseWheel", true)
@@ -365,7 +365,7 @@ local function buildChatArea(f)
   A.BuildThreadPanel(f)   -- 좌측 세로 대화 목록 (controls 층)
   -- 스크롤바 (직접 만든 얇은 트랙 + 썸, controls 층: 말풍선 위, 설정 창/가림막 아래)
   A.BuildScrollBar(f)
-  U.newBtn = makeButton(f, "WowAskNewButton", L("↓ 새 답변"), 110, 22, "float")
+  U.newBtn = makeButton(f, A.GName("NewButton"), L("↓ 새 답변"), 110, 22, "float")
   call(U.newBtn, "SetScript", "OnClick", function() A.ScrollToBottom() end)
   call(U.newBtn, "Hide")
 end
@@ -380,7 +380,7 @@ local function buildChips(f)
     { key = "ex2", label = A.N("이 직업의 다음 목표"), w = 190, text = A.N("이 직업의 다음 목표"), example = true },
   }
   for _, c in ipairs(U.chipOrder) do
-    local b = makeButton(f, "WowAskChip_" .. c.key, L(c.label), c.w, ROW_CHIPS, "controls")
+    local b = makeButton(f, A.GName("Chip_") .. c.key, L(c.label), c.w, ROW_CHIPS, "controls")
     call(b, "SetScript", "OnClick", function() A.OnChip(c) end)
     U.chips[c.key] = b
   end
@@ -388,7 +388,7 @@ end
 
 -- 입력 줄과 옵션
 local function buildInputRow(f)
-  U.input = makeFrame("EditBox", "WowAskInput", f, { "InputBoxTemplate", "BackdropTemplate" }, "controls")
+  U.input = makeFrame("EditBox", A.GName("Input"), f, { "InputBoxTemplate", "BackdropTemplate" }, "controls")
   if U.input then
     call(U.input, "SetAutoFocus", false)
     call(U.input, "SetMaxLetters", A.INPUT_RAW_MAX)   -- 원문 상한(링크 이스케이프 포함). 질문 200자는 A.OnInputTextChanged 가 평문으로 센다
@@ -401,10 +401,10 @@ local function buildInputRow(f)
     call(U.input, "SetScript", "OnTextChanged", function() A.OnInputTextChanged() end)
   end
   qpCall("BuildQuestButton", f)   -- 입력 칸 왼쪽 `퀘스트` 버튼 (UI/QuestPicker.lua)
-  U.send = makeButton(f, "WowAskSendButton", L("전송"), 90, ROW_INPUT, "controls")
+  U.send = makeButton(f, A.GName("SendButton"), L("전송"), 90, ROW_INPUT, "controls")
   call(U.send, "SetScript", "OnClick", function() A.OnSendClick() end)
   U.count = makeText(f, FONT_SMALL, "dim")
-  U.info = makeButton(f, "WowAskInfoButton", "i", 26, 22, "controls")
+  U.info = makeButton(f, A.GName("InfoButton"), "i", 26, 22, "controls")
   call(U.info, "SetScript", "OnClick", function()
     U.previewOpen = not U.previewOpen
     A.Layout()
@@ -419,11 +419,11 @@ end
 local function buildStatusRow(f)
   U.slots = makeText(f, FONT_SMALL)
   U.notice = makeText(f, FONT_SMALL, "link")
-  U.recover = makeButton(f, "WowAskRecoverButton", L("리로드로 슬롯 복구"), 176, ROW_STATUS, "alert")
+  U.recover = makeButton(f, A.GName("RecoverButton"), L("리로드로 슬롯 복구"), 176, ROW_STATUS, "alert")
   call(U.recover, "SetScript", "OnClick", function() A.OnRecoverClick() end)
   call(U.recover, "Hide")
   -- 크기 조절 손잡이 (하단 오른쪽)
-  U.grip = makeFrame("Button", "WowAskResizeGrip", f, { "BackdropTemplate" }, "grip")
+  U.grip = makeFrame("Button", A.GName("ResizeGrip"), f, { "BackdropTemplate" }, "grip")
   if U.grip then
     call(U.grip, "SetSize", 16, 16)
     call(U.grip, "SetPoint", "BOTTOMRIGHT", f, "BOTTOMRIGHT", -2, 2)
@@ -438,7 +438,7 @@ end
 function A.BuildWindow()
   if U.frame then return U.frame end
   local parent = A.G("UIParent")
-  local f, tpl = makeFrame("Frame", "WowAskFrame", parent, { "BackdropTemplate" }, "window")
+  local f, tpl = makeFrame("Frame", A.GName("Frame"), parent, { "BackdropTemplate" }, "window")
   if not f then return nil end
   U.frame, U.template = f, tpl
   call(f, "SetScale", A.ScaleFactor())   -- 크기 단계: 저장 크기·위치(프레임 단위)와 최대 크기 계산보다 먼저
@@ -464,7 +464,7 @@ function A.BuildWindow()
   backdrop(f, "bg", "border")
   call(f, "Hide")
   local usf = A.G("UISpecialFrames")
-  if type(usf) == "table" then pcall(table.insert, usf, "WowAskFrame") end
+  if type(usf) == "table" then pcall(table.insert, usf, A.GName("Frame")) end
 
   buildTitleBar(f)
   buildChatArea(f)

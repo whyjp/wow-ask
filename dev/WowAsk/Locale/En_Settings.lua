@@ -1,5 +1,6 @@
 -- WowAsk Locale/En_Settings: 설정 창(UI/Settings.lua)과 슬래시(Core/Main.lua)의 영어 문구. 키 = 한국어 원문(소스의 A.L/A.N 인자와 같아야 한다).
-local E = WowAsk.EN
+local _, A = ...
+local E = A.EN
 
 -- 탭 이름(버튼 폭 70 에 들어가도록 짧게)
 E["기본"] = "General"

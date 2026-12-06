@@ -1,7 +1,7 @@
 -- WowAsk State: 플레이어 상태 기억 (계약 17절)
 -- pid, 카테고리 수집기, STATE 프레임(조각/묶음/pump), 이벤트 dirty/버전, 접속 시 밀기, 슬롯 want 처리, 비행 경로 누적.
 -- 수집하지 않는 것: 캐릭터명, 서버명, 길드, 파티원 이름, 친구, 채팅, 우편, 경매, 계정.
-local A = WowAsk
+local _, A = ...
 
 A.STATE_PART_RAW = 2800     -- 조각당 원문 바이트
 A.STATE_FRAME_MAX = 3500    -- 이스케이프 후 프레임 전체
@@ -1067,7 +1067,7 @@ function A.SendStateCat(name)
     if ch.lastData[name] == joined then return nil end
   end
   ch.lastData[name] = joined
-  local header = "WFA|1|" .. (A.sid or "XXXXXXXX") .. "|" .. (A.seq + 1000) .. "|STATE|pid=" .. pid .. ";cat=" .. name
+  local header = A.MARKER .. (A.sid or "XXXXXXXX") .. "|" .. (A.seq + 1000) .. "|STATE|pid=" .. pid .. ";cat=" .. name
     .. ";v=" .. v .. ";t=" .. t .. ";part=40/40;data="
   local chunks = A.StateChunks(recs, header)
   local n = #chunks
@@ -1423,7 +1423,7 @@ function A.StateOnEvent(event, arg1)
 end
 
 do
-  local ok, f = A.CallG("CreateFrame", "Frame", "WowAskStateFrame")
+  local ok, f = A.CallG("CreateFrame", "Frame", A.GName("StateFrame"))
   if ok and f then
     A.stateFrame = f
     local evs = { "TAXIMAP_OPENED", "TRADE_SKILL_SHOW", "UNIT_AURA", "PLAYER_REGEN_ENABLED", "ZONE_CHANGED_NEW_AREA", "NEW_WMO_CHUNK" }

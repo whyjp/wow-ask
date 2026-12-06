@@ -756,6 +756,7 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 | 로그 프레임 표지 | `WFA\|1\|` | `WFD\|1\|` | `A.MARKER`. 두 변형이 같은 `Logs\General.log` 에 쓰므로 표지로 갈라 읽는다 |
 | `## X-Curse-Project-ID` | 있다 | 없다(배포 스크립트가 지운다) | CurseForge 앱이 dev 폴더를 자기 프로젝트로 여기지 않게 한다 |
 | 빌드 리비전 `A.BUILD` | 소스 빌드 | 같은 값 | `Core/BuildInfo.lua` 는 소스의 `WowAsk.toc` 와 파일로 만든다. dev 는 같은 소스를 쓰므로 같은 빌드를 보인다 |
+| 라이선스 탭의 전문 위치 | `WowAsk/Fonts/OFL.txt` 등 | 같은 글(정식 폴더 기준) | 생성 자료 `Core/LicenseData.lua` 의 값을 그대로 보인다 |
 
 애드온과 서비스 사이의 통로가 섞이지 않는 방법: 애드온 → 서비스는 `General.log` 의 프레임이고 표지(`WFA`/`WFD`)로 가른다. 서비스 → 애드온은 슬롯 애드온이고 폴더 이름과 전역 표가 변형마다 달라 서로의 슬롯을 읽지 않는다. 게임 호출 왕복 파일(`rpc_dir`)과 답 캐시 같은 쓰기 데이터는 서비스마다 쓰기 폴더가 다르다(정식은 사용자 데이터 폴더, dev 는 저장소 `data/ask/`, 5.2).
 
@@ -772,7 +773,7 @@ NPC 이름 수집용 개발 전용 애드온(배포하지 않음)은 `WowAskDevT
 
 - 같은 이름의 폴더가 다른 대상(다른 junction, 일반 폴더)으로 이미 있으면 덮어쓰지 않고 멈춘다. 두 변형은 폴더·TOC·전역·저장 변수·슬래시·슬롯 이름이 모두 달라 같은 AddOns 에 둘 다 있어도 서로 덮어쓰지 않는다(시험 `tools/test_addon_deploy.py`).
 - 게임 폴더에 쓰는 것은 사용자가 이 스크립트를 직접 실행했을 때뿐이다. 게임이 실행 중이면 멈춘다.
-- `tools/wowf_ask/install.ps1`·`uninstall.ps1` 은 체크아웃을 정식 이름 `WowAsk` 로 연결하는 현재의 개발 흐름이다. 14.5 의 서비스 단계에서 dev 서비스가 `WFD` 표지와 dev 슬롯을 쓰게 되면 체크아웃의 기본 배포는 `WowAsk-dev` 로 바뀐다.
+- `tools/wowf_ask/install.ps1`·`uninstall.ps1` 은 체크아웃을 정식 이름 `WowAsk` 로 연결하는 현재의 개발 흐름이다. `uninstall.ps1` 은 옛 이름의 연결(`WowfAsk`, `WowfAskSlot001`~`256`, 대상이 없어진 연결 포함)도 지운다. 14.5 의 서비스 단계에서 dev 서비스가 `WFD` 표지와 dev 슬롯을 쓰게 되면 체크아웃의 기본 배포는 `WowAsk-dev` 로 바뀐다.
 
 ### 14.5 서비스 단계(P3b 병합 뒤)로 넘기는 것
 

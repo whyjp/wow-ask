@@ -1,7 +1,7 @@
 -- WowAsk Rpc: 게임 API 프록시 실행기 (계약 18절, 18.1/18.2/18.5)
 -- 슬롯 status="call" 의 calls 를 허용 규칙(18.2)으로 검사하고 읽기 전용 API 만 실행해 RPC 프레임으로 돌려준다.
 -- 규칙은 tools/wowf_ask/wask/api_catalog.py 의 is_allowed(entry=None) 와 같은 순서·같은 결과(reason 문자열 포함)로 옮겼다.
-local A = WowAsk
+local _, A = ...
 
 A.RPC_MAX_CALLS = 12
 A.RPC_FRAME_MS = 8          -- 한 프레임 실행 시간 한도
@@ -290,7 +290,7 @@ end
 
 local function emitOk(id, ms, json, trunc)
   local pid = A.Pid and A.Pid() or ""
-  local header = "WFA|1|" .. (A.sid or "XXXXXXXX") .. "|" .. (A.seq + 1000) .. "|RPC|pid=" .. pid .. ";id=" .. id
+  local header = A.MARKER .. (A.sid or "XXXXXXXX") .. "|" .. (A.seq + 1000) .. "|RPC|pid=" .. pid .. ";id=" .. id
     .. ";ok=1;ms=" .. ms .. (trunc and ";trunc=1" or "") .. ";part=40/40;data="
   local chunks = {}
   local rest = json

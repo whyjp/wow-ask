@@ -4,14 +4,14 @@
 -- 모듈 수준 표에는 한국어 원문(키)만 담고 만들 때/그릴 때 A.L() 로 바꾼다.
 -- 번역하는 것은 화면에 보이는 글뿐이다. 프레임 전송(A.Emit), 슬래시 낱말, intent id, 저장 키는 언어와 무관하다.
 -- A.IsKo()(Chat/Refs.lua)는 클라이언트 자료(이름)의 언어이고 이 설정을 따르지 않는다.
-local A = WowAsk
+local _, A = ...
 
 A.EN = A.EN or {}   -- { [한국어 원문] = 영어 }. 항목은 Locale/En*.lua 가 채운다.
 A.LANGS = { "ko", "en" }
 
 -- 저장값이 유효하면 그 값, 아니면 nil(자동)
 function A.LangSetting()
-  local db = A.G("WowAskDB")
+  local db = A.G(A.SV)
   if type(db) == "table" and (db.lang == "ko" or db.lang == "en") then return db.lang end
   return nil
 end

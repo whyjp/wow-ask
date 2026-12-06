@@ -3,7 +3,7 @@
 -- 결과(questID, 제목, uiMapID, questLineID, 퀘스트라인 이름, 빌드, 시각)만 QT 프레임으로 스트리밍한다.
 -- 퀘스트 로그·진행·완료 여부는 읽지도 보내지도 않는다(필드 허용 목록 밖은 접근하지 않는다).
 -- 일반 RPC 규칙(Rpc.lua 의 RpcAllowed, Request* 거부)은 건드리지 않는다. 이 파일은 RpcAllowed 를 쓰지 않는다.
-local A = WowAsk
+local _, A = ...
 
 A.COLLECT = {
   MAX_MAPS = 40,            -- 한 요청 지도 수 상한

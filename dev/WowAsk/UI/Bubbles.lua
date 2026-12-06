@@ -1,5 +1,5 @@
 -- WowAsk UI/Bubbles: 말풍선 생성·측정·배치(A.LayoutChat), 진행 말풍선. 공용 도구(call, makeFrame, 색 표 등)는 UI/Kit.lua 가 A.ui.kit 으로 내놓는다.
-local A = WowAsk
+local _, A = ...
 local S = A.state
 local U = A.ui
 local K = U.kit

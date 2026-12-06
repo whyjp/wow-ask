@@ -1,5 +1,5 @@
 -- WowAsk UI/QuestPicker: 입력줄 옆 `퀘스트` 버튼과 보유 퀘스트 고르기 팝업. 공용 도구(call, makeFrame, 색 표 등)는 UI/Kit.lua 가 A.ui.kit 으로 내놓는다.
-local A = WowAsk
+local _, A = ...
 local L = A.L
 local U = A.ui
 local K = U.kit
@@ -17,7 +17,7 @@ local POP_W, ROW_H, TITLE_H, POP_PAD = 340, 22, 26, 6
 local NOTE_H = 36                  -- 접힌 지역 안내(두 줄) 높이
 local NOTE_TEXT = A.N("접힌 지역이 있습니다. 퀘스트 일지에서 펼치면 더 보입니다")
 local MIN_ROWS = 3
-local SPECIAL_MAIN = "WowAskFrame"
+local SPECIAL_MAIN = A.GName("Frame")
 
 ---------------------------------------------------------------------------
 -- 순수 함수 (프레임 없음)
@@ -367,7 +367,7 @@ local function build()
   local f = U.frame
   if not f then return nil end
   -- 바깥 클릭 받이: 창 전체(제목 줄 아래)를 덮는 투명 버튼. 누르면 팝업이 닫힌다(그 클릭은 아래로 가지 않는다)
-  local catch = makeFrame("Button", "WowAskQuestPickerCatcher", f, {}, "picker", 0)
+  local catch = makeFrame("Button", A.GName("QuestPickerCatcher"), f, {}, "picker", 0)
   if not catch then return nil end
   U.qpCatch = catch
   call(catch, "EnableMouse", true)
@@ -375,7 +375,7 @@ local function build()
   call(catch, "SetScript", "OnMouseWheel", function() end)
   call(catch, "SetScript", "OnClick", function() A.CloseQuestPicker() end)
   call(catch, "Hide")
-  local p = makeFrame("Frame", "WowAskQuestPicker", f, { "BackdropTemplate" }, "picker", 1)
+  local p = makeFrame("Frame", A.GName("QuestPicker"), f, { "BackdropTemplate" }, "picker", 1)
   if not p then return nil end
   U.qpPop = p
   backdrop(p, "panelBg", "border")
@@ -399,7 +399,7 @@ local function build()
   call(U.qpNote, "Hide")
   call(p, "SetScript", "OnShow", function()
     specialRemove(SPECIAL_MAIN)
-    specialAdd("WowAskQuestPicker")
+    specialAdd(A.GName("QuestPicker"))
   end)
   call(p, "SetScript", "OnHide", function()
     call(U.qpCatch, "Hide")
@@ -458,7 +458,7 @@ end
 
 -- 입력줄 왼쪽 `퀘스트` 버튼 (Window.lua 의 입력 줄 만들기에서 부른다)
 function A.BuildQuestButton(f)
-  U.questBtn = K.makeButton(f, "WowAskQuestButton", L("퀘스트"), A.QBTN_W, ROW_INPUT, "controls")
+  U.questBtn = K.makeButton(f, A.GName("QuestButton"), L("퀘스트"), A.QBTN_W, ROW_INPUT, "controls")
   call(U.questBtn, "SetScript", "OnClick", function() A.ToggleQuestPicker() end)
   call(U.questBtn, "SetScript", "OnEnter", function(self)
     local tt = A.G("GameTooltip")

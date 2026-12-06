@@ -1,5 +1,5 @@
 -- WowAsk UI/Scroll: 대화 스크롤과 스크롤바, 대화 변경 알림. 공용 도구(call, makeFrame, 색 표 등)는 UI/Kit.lua 가 A.ui.kit 으로 내놓는다.
-local A = WowAsk
+local _, A = ...
 local U = A.ui
 local K = U.kit
 local call, makeFrame, show, WHITE = K.call, K.makeFrame, K.show, K.WHITE
@@ -22,7 +22,7 @@ local function cursorY(frame)
 end
 
 function A.BuildScrollBar(f)
-  local tr = makeFrame("Button", "WowAskScrollTrack", f, { "BackdropTemplate" }, "controls", 0)
+  local tr = makeFrame("Button", A.GName("ScrollTrack"), f, { "BackdropTemplate" }, "controls", 0)
   if not tr then return end
   U.sbTrack = tr
   call(tr, "SetBackdrop", { bgFile = WHITE })
@@ -41,7 +41,7 @@ function A.BuildScrollBar(f)
     end
     A.ScrollBy(dir * (U.chatH or 100))
   end)
-  local th = makeFrame("Button", "WowAskScrollThumb", tr, { "BackdropTemplate" })
+  local th = makeFrame("Button", A.GName("ScrollThumb"), tr, { "BackdropTemplate" })
   U.sbThumb = th
   call(th, "SetBackdrop", { bgFile = WHITE })
   K.skinBg(th, "sbThumb")

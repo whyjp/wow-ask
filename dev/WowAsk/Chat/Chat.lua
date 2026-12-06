@@ -5,7 +5,7 @@
 --         WowAskDB.order = { tid, ... } (최근 갱신 순), WowAskDB.activeTid.
 -- 메시지(세션)는 스레드별 목록 A.threadChat[tid] 에 있고, A.chat 은 활성 스레드 목록을 가리킨다.
 -- 저장은 턴 단위(화면 표시용 최근 A.THREAD_TURNS_SHOWN 턴), 스레드는 최근 사용한 A.THREAD_MAX 개(LRU). 캐릭터명·메타는 넣지 않는다. 저장 형식 버전(global.msgIdV)이 다른 대화 기록은 A.MsgIdStoreCheck 가 버린다(28절).
-local A = WowAsk
+local _, A = ...
 local L = A.L
 
 local CHAT_MEM = 60

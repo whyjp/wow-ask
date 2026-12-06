@@ -1,6 +1,6 @@
 -- WowAsk Meta: 질의 내용 수집 (계약 9.2). 미리보기와 Q 프레임이 같은 테이블을 쓴다.
 -- Q 메타로 읽지도 보내지도 않는 것: 캐릭터명, 렐름, 길드, 파티원 이름, 골드, 인벤토리/은행, 채팅, 우편, 계정, 친구.
-local A = WowAsk
+local _, A = ...
 local L = A.L
 
 A.FRAME_MAX = 3500
@@ -518,7 +518,7 @@ function A.QueryFields(info, qid, slot)
 end
 
 function A.QueryLine(info, qid, slot, seq)
-  return "WFA|1|" .. (A.sid or "XXXXXXXX") .. "|" .. seq .. "|Q|" .. A.BuildPayload(A.QueryFields(info, qid, slot))
+  return A.MARKER .. (A.sid or "XXXXXXXX") .. "|" .. seq .. "|Q|" .. A.BuildPayload(A.QueryFields(info, qid, slot))
 end
 
 -- 3500 바이트 이하가 되도록 items, quests 뒷부분, profs, text 순으로 줄인다(info 를 직접 수정)

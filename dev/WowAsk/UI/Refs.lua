@@ -1,5 +1,5 @@
 -- WowAsk UI/Refs: 참조 칩, 본문 링크, 툴팁, 퀘스트 상태·지도 바로가기. 공용 도구(call, makeFrame, 색 표 등)는 UI/Kit.lua 가 A.ui.kit 으로 내놓는다.
-local A = WowAsk
+local _, A = ...
 local U = A.ui
 local K = U.kit
 local L = A.L

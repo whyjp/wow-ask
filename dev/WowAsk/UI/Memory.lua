@@ -1,5 +1,5 @@
 -- WowAsk UI/Memory: 기억 탭(설정 창의 탭 본문). 공용 도구(call, makeFrame, 색 표 등)는 UI/Kit.lua 가 A.ui.kit 으로 내놓는다.
-local A = WowAsk
+local _, A = ...
 local L = A.L
 local U = A.ui
 local K = U.kit
@@ -47,14 +47,14 @@ function A.BuildMemoryTab(body)
     call(when, "SetWidth", 96)
     U.memRows[#U.memRows+1] = { cat = c, check = cb, label = lbl, when = when }
   end
-  U.memSend = makeButton(p, "WowAskMemorySend", L("지금 모두 보내기"), 150, 24)
+  U.memSend = makeButton(p, A.GName("MemorySend"), L("지금 모두 보내기"), 150, 24)
   call(U.memSend, "SetPoint", "BOTTOMLEFT", p, "BOTTOMLEFT", 12, 10)
   call(U.memSend, "SetScript", "OnClick", function()
     if not A.StateSendAll() then A.Notice(L("전투 중에는 보낼 수 없습니다")) else A.Notice(L("기억 정보를 보내는 중입니다")) end
     A.RefreshMemory()
   end)
   -- 게임 API 호출 허용 (18.5, 기본 켜짐)
-  U.rpcCheck = makeFrame("CheckButton", "WowAskRpcCheck", p, { "UICheckButtonTemplate" })
+  U.rpcCheck = makeFrame("CheckButton", A.GName("RpcCheck"), p, { "UICheckButtonTemplate" })
   call(U.rpcCheck, "SetSize", 22, 22)
   call(U.rpcCheck, "SetPoint", "BOTTOMLEFT", p, "BOTTOMLEFT", 172, 11)
   call(U.rpcCheck, "SetScript", "OnClick", function(self)
@@ -66,7 +66,7 @@ function A.BuildMemoryTab(body)
   call(U.rpcLabel, "SetPoint", "BOTTOMLEFT", p, "BOTTOMLEFT", 198, 15)
   call(U.rpcLabel, "SetText", L("게임 API 호출 허용"))
   -- 전체 설정(24.1/26): 대화 기억(기본 켜짐), 대화 구분 전송(기본 켜짐) + 보관 안내(9.7)
-  U.threadMemCheck = makeFrame("CheckButton", "WowAskThreadMemCheck", p, { "UICheckButtonTemplate" })
+  U.threadMemCheck = makeFrame("CheckButton", A.GName("ThreadMemCheck"), p, { "UICheckButtonTemplate" })
   call(U.threadMemCheck, "SetSize", 22, 22)
   call(U.threadMemCheck, "SetPoint", "BOTTOMLEFT", p, "BOTTOMLEFT", 12, 42)
   call(U.threadMemCheck, "SetScript", "OnClick", function(self)
@@ -77,7 +77,7 @@ function A.BuildMemoryTab(body)
   U.threadMemLabel = makeText(p, FONT_SMALL)
   call(U.threadMemLabel, "SetPoint", "BOTTOMLEFT", p, "BOTTOMLEFT", 38, 46)
   call(U.threadMemLabel, "SetText", L("대화 기억"))
-  U.sendTidCheck = makeFrame("CheckButton", "WowAskSendTidCheck", p, { "UICheckButtonTemplate" })
+  U.sendTidCheck = makeFrame("CheckButton", A.GName("SendTidCheck"), p, { "UICheckButtonTemplate" })
   call(U.sendTidCheck, "SetSize", 22, 22)
   call(U.sendTidCheck, "SetPoint", "BOTTOMLEFT", p, "BOTTOMLEFT", 172, 42)
   call(U.sendTidCheck, "SetScript", "OnClick", function(self)
