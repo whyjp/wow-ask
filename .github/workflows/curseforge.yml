@@ -1,7 +1,7 @@
 # 정식 애드온 WowAsk 를 CurseForge 에 올린다(docs/37-curseforge-release.md).
 # v* 태그 푸시: 빌드·검사 뒤 업로드. 수동 실행: dry_run(기본 true)이면 zip 을 실행 아티팩트로만 남기고 올리지 않는다.
 # 수동 실행으로 올리는 것은 main 에서 dry_run 을 끈 때뿐이다. 업로드 작업은 환경 curseforge 에서 돌고(필수 검토자는 사용자가 GitHub 에서 정한다),
-# 비밀은 그 작업의 업로드 단계에서만 쓰는 저장소 시크릿 CF_API_KEY 하나다(사용자가 gh secret set 으로 등록한다).
+# 비밀은 그 작업의 업로드 단계에서만 쓰는 환경(curseforge) 시크릿 CF_API_KEY 하나다(사용자가 gh secret set CF_API_KEY --env curseforge 로 등록한다).
 # 워크플로는 파일만 올린다. 프로젝트 이름·요약·설명은 바꾸지 않는다.
 name: curseforge
 

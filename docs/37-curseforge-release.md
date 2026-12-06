@@ -31,7 +31,7 @@
 | 업로드 | `tools/curseforge_upload.py`(표준 라이브러리, `--dry-run` 시험) | packager 가 직접 올린다 |
 | 서드파티 코드 | 없다 | 워크플로에 외부 액션 하나가 더 든다 |
 
-zip 크기는 1,190,988 바이트다(버전 0.0.1, 2026-12-06) `[관찰]`. zip 내용:
+zip 은 파일 45개, 1,191,336 바이트, sha256 `381cfd67814fba9247eca390545c0ed0fc37fdb5914077e2fb7e004ec7de65c2` 다(버전 0.0.1, 빌드 0e85d8a, 2026-12-07) `[관찰]`. 애드온 파일이 바뀌면 크기와 해시도 바뀐다. zip 내용:
 
 | 들어간다 | 빠진다 |
 |---|---|
@@ -47,8 +47,8 @@ zip 크기는 1,190,988 바이트다(버전 0.0.1, 2026-12-06) `[관찰]`. zip �
 |---|---|
 | 트리거 | `v*` 태그 푸시, 수동 실행(`workflow_dispatch`, 입력 `dry_run` 기본 `true`). 수동 실행으로 올리는 것은 main 에서 `dry_run` 을 끈 때뿐이다 |
 | 작업 | `package`: 체크아웃 → zip 빌드(sha256 기록) → zip 검사와 업로드 스크립트 시험 → 태그와 TOC 버전 대조(dry-run) → zip 을 실행 아티팩트로 보관. `upload`(`package` 뒤, 조건 `(push 이고 refs/tags/v…) 또는 (workflow_dispatch 이고 dry_run == false 이고 refs/heads/main)`): 같은 zip 을 다시 빌드해 sha256 이 `package` 와 같은지 대조 → 변경 이력 → 업로드 |
-| 권한 | `permissions: contents: read` 만. 체크아웃은 `persist-credentials: false`(작업 토큰을 git 설정에 남기지 않는다) |
-| 비밀과 승인 | 저장소 시크릿 `CF_API_KEY` 하나. `upload` 작업의 업로드 단계 환경 변수로만 받고 `::add-mask::` 로 가린다. 값을 출력하지 않는다. `upload` 작업은 환경 `curseforge` 에서 돈다. 필수 검토자(사람의 승인)는 사용자가 GitHub 저장소 Settings > Environments > curseforge 에서 정한다. 정하지 않으면 승인 없이 돈다 |
+| 권한 | `permissions: contents: read` 만. 체크아웃은 `persist-credentials: false`(작업 토큰을 git 설정에 남기지 않는다). `upload` 작업의 태그 다시 받기(`git fetch … refs/tags/<태그>`)가 자격 증명 없이 되는 것은 저장소가 공개라는 전제다 `[미검증]`. 저장소가 비공개로 바뀌면 `persist-credentials` 를 켜거나 토큰을 넘기는 방식을 다시 정한다 |
+| 비밀과 승인 | 환경 `curseforge` 의 시크릿 `CF_API_KEY` 하나(저장소 시크릿이 아니라 환경 시크릿이라 환경의 필수 검토자 승인 전에는 작업에 넘어가지 않는다). `upload` 작업의 업로드 단계 환경 변수로만 받고 `::add-mask::` 로 가린다. 값을 출력하지 않는다. `upload` 작업은 환경 `curseforge` 에서 돈다. 필수 검토자(사람의 승인)는 사용자가 GitHub 저장소 Settings > Environments > curseforge 에서 정한다. 정하지 않으면 승인 없이 돈다 |
 | 서드파티 액션 | `actions/checkout`, `actions/setup-python`, `actions/upload-artifact` 를 커밋 SHA 로 고정한다(주석에 태그). `upload-artifact` 의 SHA 와 태그의 대응은 이 PC 에서 네트워크로 확인하지 않았다 `[미검증]`. 첫 실행 전에 확인한다 |
 | 업로드 | `POST https://wow.curseforge.com/api/projects/1855158/upload-file`, 헤더 `X-Api-Token`, `multipart/form-data` 의 `metadata`(JSON)와 `file`(zip) |
 | `metadata` | `changelog`(주석 태그의 제목과 본문, `git tag -l --format='%(contents:subject)%0a%0a%(contents:body)'` 라 서명은 빠진다. 없으면 기본 문장), `changelogType` `markdown`, `displayName` `WowAsk <버전>`, `releaseType`(태그 이름에 `beta` 가 있으면 `beta`, 그 밖에는 `alpha`), `gameVersions` `[17053]` |
@@ -71,7 +71,7 @@ zip 크기는 1,190,988 바이트다(버전 0.0.1, 2026-12-06) `[관찰]`. zip �
 
 ## 5. 시크릿 등록과 토큰
 
-- 사용자가 등록한다: 로컬의 토큰 파일을 표준 입력으로 넘겨 `gh secret set CF_API_KEY < <토큰 파일>`(값을 명령줄 인자나 화면에 쓰지 않는다). 에이전트는 등록하지 않는다.
+- 사용자가 등록한다: 먼저 GitHub 저장소 Settings > Environments 에서 환경 `curseforge` 를 만들고 필수 검토자를 정한 뒤, 로컬의 토큰 파일을 표준 입력으로 넘겨 환경 시크릿으로 등록한다 `gh secret set CF_API_KEY --env curseforge < <토큰 파일>`(값을 명령줄 인자나 화면에 쓰지 않는다). 에이전트는 등록하지 않는다.
 - 토큰 재발급(노출 의심 때 즉시): Aside 에 요청해 CurseForge 의 API 토큰 화면에서 새 토큰을 만들고 이전 토큰을 지운다. 새 값으로 시크릿을 다시 등록한다.
 
 ## 6. 롤백과 사용자·Aside 의 몫
