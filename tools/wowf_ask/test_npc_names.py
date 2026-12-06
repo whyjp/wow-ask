@@ -15,7 +15,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import wask.collect as co  # noqa: E402
-import npc_names as nn  # noqa: E402
+import wask.npc_names as nn  # noqa: E402
 import wask.rpc_bridge as rpc_bridge  # noqa: E402
 import test_service as ts_  # noqa: E402
 

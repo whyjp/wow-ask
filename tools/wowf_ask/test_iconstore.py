@@ -16,7 +16,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import iconstore as ist  # noqa: E402
+import wask.iconstore as ist  # noqa: E402
 import wask.iconstore_blp as blp  # noqa: E402
 
 try:

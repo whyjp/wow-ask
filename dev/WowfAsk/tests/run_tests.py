@@ -2248,7 +2248,7 @@ def lua_arg(m, v):
 
 
 def sc_rpc_rules():
-    print("[rpc_rules] 허용 규칙 Lua 구현 == tools/wowf_ask/api_catalog.is_allowed (같은 입력 표)")
+    print("[rpc_rules] 허용 규칙 Lua 구현 == tools/wowf_ask/wask/api_catalog.is_allowed (같은 입력 표)")
     tools = os.path.join(os.path.dirname(os.path.dirname(ADDON)), "tools", "wowf_ask")
     if not os.path.exists(os.path.join(tools, "wask", "api_catalog.py")):
         print("  (wask/api_catalog.py 없음: 건너뜀)")
@@ -6412,7 +6412,7 @@ def lead_spaces(s):
 def sc_indent():
     print("[indent] 하위 항목 들여쓰기: 백엔드 표준형('>' 접두) -> 슬롯 -> 말풍선, 걸이식 줄바꿈, 폭 상한, 토큰 보존")
     import wask.claude_runner as cr
-    import slots as slotmod
+    import wask.slots as slotmod
     m, lines = indent_mock("indent")
     check("indent: 백엔드 표준형 ('>' 접두, 표지 정규화)", lines[2:7] == [
         INDENT_RAW[2], ">· 재료는 {i:2589} 를 모으고 남는 것은 경매장에 팔아 다음 지역에서 쓸 금화를 마련해 두면 좋습니다",

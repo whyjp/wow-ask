@@ -5,9 +5,9 @@
 ## 0. 소유권
 | 소유자 | 범위 |
 |---|---|
-| B (서버) | `tools/wowf_ask/dashboard_server.py`, `tools/wowf_ask/service.py` 연동(이벤트 버스, 레코드 저장), `--fake` 러너의 샘플 `report`, `test_dashboard.py` |
+| B (서버) | `tools/wowf_ask/wask/dashboard_server.py`, `tools/wowf_ask/wask/service.py` 연동(이벤트 버스, 레코드 저장), `--fake` 러너의 샘플 `report`, `test_dashboard.py` |
 | D (화면) | `tools/wowf_ask/dashboard/**` : `index.html`, `app.js`, `dev_mock.py`(서버 없이 화면을 개발하는 가짜 API), `README.md`. CSS·에셋·글꼴은 와스크 CSS 원천 `css/`(`fonts.css`, `wow.css`, `dashboard.css`, `faction-horde.css`, `assets/`, docs/35) |
-| 완성본 | `tools/wowf_ask/claude_runner.py`(수정 금지) |
+| 완성본 | `tools/wowf_ask/wask/claude_runner.py`(수정 금지) |
 
 게임 폴더에 쓰지 말 것. 커밋 금지. 테스트용 파이썬: `<VENV>\Scripts\python.exe`. 서버는 표준 라이브러리만(`http.server`), 화면은 프레임워크·CDN 없이 바닐라 JS/CSS.
 
@@ -103,7 +103,7 @@ ok, lines[≤3], src, conf("high"|"mid"|"low"), report{title, headline, sections
 - **화면 선택 순서**(기술 `s`, 아이템 `i`만): `ip`가 있으면 `/api/icon?p=<ip>`(기존 wowdb 프록시), 없고 `ic`가 정수 1~10,000,000이면 `/api/icon?f=<ic>`, 메모리 보기의 장비/기술 표는 엔티티가 없으면 `/api/icon?i=<itemID>`/`?s=<spellID>`(서버가 로컬 DB로 fileID를 찾는다). 퀘스트·NPC·지도는 요청하지 않고 CSS 기호를 유지한다.
 - **요청 절제**: 화면에 보이는 상자만(IntersectionObserver, 여백 64px) 동시 2개까지 순서대로 요청한다. 주소별 결과를 기억해 다시 그릴 때 재요청하지 않는다. `?f=/?i=/?s=` 실패는 8초 뒤 한 번만 다시 시도하고(서버가 받는 중일 수 있음) 그래도 실패하면 자리표시 글자. `?p=`는 재시도하지 않는다.
 - **서버 `GET /api/icon`**: 쿼리 키는 `p`, `f`, `i`, `s` 중 정확히 하나, 값 하나(아니면 400). `f/i/s` 값은 `^[1-9][0-9]{0,7}$`이고 10,000,000 이하(아니면 400). Host 검사(421), GET 전용(405), CSP는 기존과 같다. 성공 `200 image/png`, `Cache-Control: max-age=31536000, immutable`. 실패·대기 초과·fileID 없음은 `404`(`no-store`).
-- **저장소 `tools/wowf_ask/iconstore.py`**: 디스크 캐시 `data/ask/icons/f<fileID>.png`(영구, 있으면 네트워크 없음). 없으면 `https://wago.tools/api/casc/<fileID>?version=1.60.1.71139`(계약 19.6 조건 준용: 허용된 `/api/` 경로, UA `wowf-db/1.0 (personal use)`, 순차, 간격 ≥ 1.25초, 같은 호스트 리다이렉트만, 응답 512KB 상한, `BLP2`/PNG 매직 검사). 작업자 스레드 하나가 직렬 큐(최대 64건, 같은 fileID는 합침)로 처리하고, HTTP 스레드는 최대 10초만 기다린다(초과는 실패가 아니며 받기는 계속되어 디스크에 남는다). 실패는 10분 음성 캐시.
+- **저장소 `tools/wowf_ask/wask/iconstore.py`**: 디스크 캐시 `data/ask/icons/f<fileID>.png`(영구, 있으면 네트워크 없음). 없으면 `https://wago.tools/api/casc/<fileID>?version=1.60.1.71139`(계약 19.6 조건 준용: 허용된 `/api/` 경로, UA `wowf-db/1.0 (personal use)`, 순차, 간격 ≥ 1.25초, 같은 호스트 리다이렉트만, 응답 512KB 상한, `BLP2`/PNG 매직 검사). 작업자 스레드 하나가 직렬 큐(최대 64건, 같은 fileID는 합침)로 처리하고, HTTP 스레드는 최대 10초만 기다린다(초과는 실패가 아니며 받기는 계속되어 디스크에 남는다). 실패는 10분 음성 캐시.
 - **BLP → PNG**: Pillow가 있으면 Pillow, 없으면 `iconstore_blp.py`(순수 파이썬 BLP2: 팔레트+알파 0/1/4/8, DXT1/3/5, BGRA). 두 경로는 RGB565 확장 방식 차이로 채널당 최대 7 다르다. JPEG BLP는 지원하지 않는다(실패 → 음성 캐시).
 - **옵션** `service.py --no-icon-fetch`: 네트워크 없이 디스크 캐시만.
 - **프리페치 없음**. 선택 기능 `python -X utf8 tools/wowf_ask/iconstore.py warm --from-profile <pid> [--max 60] [--dry-run]`은 사용자가 실행할 때만 장비/가방/기술 아이콘을 순차로 받는다.

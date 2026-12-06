@@ -50,11 +50,11 @@
 
 | 위치 | 기본값 | 바꾸는 방법 | 제안 |
 |---|---|---|---|
-| `tools/wowf_ask/service.py` `DEFAULT_GAME_ROOT` | `C:\World of Warcraft\_forever_` | `--game-root` | 그대로 둬도 됨. 선택: 환경 변수(`WOWF_GAME_ROOT`)도 읽기 |
+| `tools/wowf_ask/wask/service.py` `DEFAULT_GAME_ROOT` | `C:\World of Warcraft\_forever_` | `--game-root` | 그대로 둬도 됨. 선택: 환경 변수(`WOWF_GAME_ROOT`)도 읽기 |
 | `tools/wowf_ask/install.ps1`, `uninstall.ps1` | 같은 경로 | `-GameRoot` | 그대로 |
 | `tools/scan_addons.py` | 같은 경로 | 환경 변수 `WOWF_GAME_ROOT` | 그대로 |
 | `tools/wowf_db/build.py` `DEFAULT_BUILD_INFO` | `C:\World of Warcraft\.build.info` | 인자 없음. 파일이 없으면 빌드 번호만 빈 값 | 선택: 같은 환경 변수에서 유도 |
-| `tools/wowf_ask/claude_runner.py` | `%LOCALAPPDATA%\wowf_ask\sandbox` | 환경 변수 | 문제 없음 |
+| `tools/wowf_ask/wask/claude_runner.py` | `%LOCALAPPDATA%\wowf_ask\sandbox` | 환경 변수 | 문제 없음 |
 
 기본값이 Windows 표준 설치 경로이고 모두 덮어쓸 수 있으므로 공개를 막는 문제는 아니다.
 
@@ -196,7 +196,7 @@ python -X utf8 dev/WowfAsk/tests/run_tests.py
 | 작업 중 변화 | 점검 중 다른 작업자가 `docs/21-providers.md`, `docs/results/providers/`, `tools/wowf_ask/bench/`(작성 시점 `_common.py` 1개, 비밀·경로 검사 통과)를 만들었다 |
 | 한글 파일명 | 없음 |
 | 인코딩 | 모두 UTF-8. BOM 1개(`docs/results/ontology/competency_questions.csv`, 엑셀 호환용으로 보임) |
-| 줄 끝 | `core.autocrlf=false`, `.gitattributes` 없음. CRLF 파일 20개: `docs/11-mvp-contract.md`, `docs/results/memory/comparison.md`, `docs/results/memory/sources.md`, `docs/results/ontology/competency_questions.csv`, `docs/results/poc-20261202-1.md`, `docs/results/poc-20261202-2.md`, `tools/wowf_ask/claude_runner.py`, `tools/wowf_ask/dashboard/style.css`, `tools/wowf_ask/eval_grounding.py`, `tools/wowf_ask/eval_grounding/questions.json`, `tools/wowf_ask/eval_quest_location.py`, `tools/wowf_ask/game_mcp.py`, `tools/wowf_ask/prefetch.py`, `tools/wowf_ask/progress.py`, `tools/wowf_ask/test_memory_prompt.py`, `tools/wowf_ask/test_prefetch.py`, `tools/wowf_ask/test_progress.py`, `tools/wowf_ask/test_quest_location.py`, `tools/wowf_ask/test_watchdog.py`, `tools/wowf_ask/watchdog.py`. 나머지는 LF |
+| 줄 끝 | `core.autocrlf=false`, `.gitattributes` 없음. CRLF 파일 20개: `docs/11-mvp-contract.md`, `docs/results/memory/comparison.md`, `docs/results/memory/sources.md`, `docs/results/ontology/competency_questions.csv`, `docs/results/poc-20261202-1.md`, `docs/results/poc-20261202-2.md`, `tools/wowf_ask/wask/claude_runner.py`, `tools/wowf_ask/dashboard/style.css`, `tools/wowf_ask/eval_grounding.py`, `tools/wowf_ask/eval_grounding/questions.json`, `tools/wowf_ask/eval_quest_location.py`, `tools/wowf_ask/wask/game_mcp.py`, `tools/wowf_ask/wask/prefetch.py`, `tools/wowf_ask/wask/progress.py`, `tools/wowf_ask/test_memory_prompt.py`, `tools/wowf_ask/test_prefetch.py`, `tools/wowf_ask/test_progress.py`, `tools/wowf_ask/test_quest_location.py`, `tools/wowf_ask/test_watchdog.py`, `tools/wowf_ask/wask/watchdog.py`. 나머지는 LF |
 
 `.gitattributes` 제안(첫 커밋 전에 추가하면 저장소에는 LF로 들어간다):
 
@@ -256,10 +256,10 @@ python -X utf8 dev/WowfAsk/tests/run_tests.py
 |---|---|---|---:|---:|
 | 1 | 저장소 기본 파일 | `.gitignore LICENSE NOTICE.md README.md CONTRIBUTING.md SECURITY.md pyproject.toml .github` | 10 | 67KB |
 | 2 | 문서 | `docs` | 53 | 2.9MB(PNG 2.0MB 포함) |
-| 3 | 백엔드 | `tools/wowf_ask tools/scan_addons.py ':!tools/wowf_ask/dashboard' ':!tools/wowf_ask/dashboard_server.py' ':!tools/wowf_ask/test_dashboard.py'` | 72 | 1.3MB |
+| 3 | 백엔드 | `tools/wowf_ask tools/scan_addons.py ':!tools/wowf_ask/dashboard' ':!tools/wowf_ask/wask/dashboard_server.py' ':!tools/wowf_ask/test_dashboard.py'` | 72 | 1.3MB |
 | 4 | 위키와 로컬 DB 생성기 | `wiki tools/wowf_db dev/WowfAskData` | 22 | 270KB |
 | 5 | 애드온 | `dev/WowfAsk` | 15 | 514KB |
-| 6 | 대시보드 | `tools/wowf_ask/dashboard tools/wowf_ask/dashboard_server.py tools/wowf_ask/test_dashboard.py` | 7 | 252KB |
+| 6 | 대시보드 | `tools/wowf_ask/dashboard tools/wowf_ask/wask/dashboard_server.py tools/wowf_ask/test_dashboard.py` | 7 | 252KB |
 | 7 | 에이전트 지침(조건부) | `CLAUDE.md` (5절 일반화 후) | 1 | 3KB |
 
 합계 180개(이 문서 포함). 백엔드 묶음에는 점검 막바지에 생긴 `tools/wowf_ask/bench/`가 들어 있다. 커밋 직전에 `git add -n`으로 다시 센다. `dev/WowfAsk`는 경로 경계로 매칭되므로 `dev/WowfAskData`를 포함하지 않는다.

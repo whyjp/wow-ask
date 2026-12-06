@@ -1,12 +1,12 @@
 # tools/wowf_ask — WowfAsk 백엔드 (B)
 
 기준 문서: `docs/11-mvp-contract.md`(2~4, 7, 9절). 배경 설명: `docs/10-mvp-design.md`.
-B가 소유하는 파일은 `service.py`, `slots.py`, `test_service.py`, 이 README, 그리고 `dev/WowfAskSlots/**`다.
+B가 소유하는 파일은 `wask/service.py`, `wask/slots.py`, `test_service.py`, 이 README, 그리고 `dev/WowfAskSlots/**`다.
 `claude_runner.py`, `test_claude_runner.py`는 완성본이라 import만 한다. `install.ps1`, `uninstall.ps1`은 메인 소유다.
 모두 표준 라이브러리만 쓴다. tail과 이스케이프 코드는 초기 PoC(통신 방식 검증용, 코드는 저장소 밖 보관함으로 옮김)에서 가져와 단순화했다.
 
 ## 패키지 `wask/` (docs/36c 3.3)
-런타임 모듈은 단계(K1~K5)로 이 폴더의 하위 패키지 `wask/` 로 옮기고 있다. 옮긴 모듈은 `import wask.<이름> as <이름>` 또는 `from wask.<이름> import …` 로 가져온다(스크립트와 시험 모두 이 폴더가 모듈 경로에 있으면 된다). 이 README 와 다른 문서에 `tools/wowf_ask/<이름>.py` 로 적힌 모듈 가운데 아래 목록은 `tools/wowf_ask/wask/<이름>.py` 로 읽는다.
+런타임 모듈은 모두 이 폴더의 하위 패키지 `wask/` 에 있다. 모듈은 `import wask.<이름> as <이름>` 또는 `from wask.<이름> import …` 로 가져온다(스크립트와 시험 모두 이 폴더가 모듈 경로에 있으면 된다). 이 README 와 다른 문서에 접두 없이 `<이름>.py` 로 적힌 모듈(예: `claude_runner.py`, `executors/`)은 아래 목록에 있으면 `tools/wowf_ask/wask/<이름>.py` 로 읽는다.
 
 - 경로 계층: `wask_paths`
 - 프롬프트·후처리·판정: `prompts`, `persona`, `lines_clean`, `term_yeonque`, `attribution`, `qhistory`, `circuit`
@@ -15,12 +15,13 @@ B가 소유하는 파일은 `service.py`, `slots.py`, `test_service.py`, 이 REA
 - 데이터 사용: `profiles`, `collect`, `localdb`
 - 하네스 조립: `entities`, `claude_runner`(파사드), `harness_run`, `watchdog`, `prefetch`, `executors/`(실행기 어댑터, `wask.executors`)
 - 서비스와 대시보드: `service`, `dashboard_server`, `memory`, `retention`, `wowdb`, `progress`, `rpc_bridge`
+- 명령줄 도구: `slots`, `report`, `iconstore`, `npc_names`(아래 시작 파일이 부른다)
 - 게임 API 카탈로그: `api_catalog`(+ `api_deny_ident.json`)
 - MCP 자식 5개(`python -m wask.<이름>` 으로 실행): `local_mcp`, `wiki_mcp`, `state_mcp`, `game_mcp`, `wowdb_proxy_mcp`(+ `wowdb_tools.json`)
 
-옮기지 않은 것: 명령줄 진입이 있는 `slots`·`report`·`iconstore`·`npc_names`(문서의 명령이 그대로라 K5), 서비스 시작 파일 `service.py`(`wask/service.py` 의 main 을 부르는 한 줄 진입, K5), 평가·개발 도구(K5). 이유와 묶음 표는 docs/36c 3.3.3.
+패키지 밖(`tools/wowf_ask` 바로 아래)에 남은 것: 시작 파일 5개(`service.py`, `slots.py`, `report.py`, `iconstore.py`, `npc_names.py`. 각각 `wask/<이름>.py` 의 main 을 부르는 한 줄 진입이라 문서·랜딩의 시작 명령이 그대로다), 평가·개발 도구(`eval_*`, `gen_rpc_deny`, `persona_cases`, `bench/`, `eval_grounding/`), 대시보드 정적 파일(`dashboard/`), 시험(`test_*.py`). 이유와 묶음 표는 docs/36c 3.3.3·3.3.5.
 
-버전 확인: `tools/wowf_ask` 에서 `python -m wask --version`(설치한 환경에서는 `wask --version`). 패키지 안 모듈은 최상위 모듈을 import 하지 않는다. 예외는 위 K5 모듈 4개뿐이다(`test_wask_package`).
+버전 확인: `tools/wowf_ask` 에서 `python -m wask --version`(설치한 환경에서는 `wask --version`). 패키지 안 모듈은 최상위 모듈(시작 파일 포함)을 import 하지 않는다(`test_wask_package`).
 
 ## 사용법
 ```

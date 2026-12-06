@@ -40,7 +40,7 @@ WowfAskSlotData["NNN"] = { status = "empty" }
 | `GIVEUP` | 사용자가 취소하거나 타임아웃 | `qid`, `reason` |
 - `Q` 와 `HELLO` 직후에만 pump를 보낸다. 다른 프레임은 pump 없이 보내도 되나(`GIVEUP`은 즉시 필요 없음) 보내는 것은 이 셋뿐이다.
 - 질의 필드 값은 **게임 API에서만** 채운다. `race = select(2, UnitRace("player"))`, `faction = UnitFactionGroup("player")`(영어 토큰), `class = select(2, UnitClass("player"))`, `level = UnitLevel("player")`, `locale = GetLocale()`. **`UnitName`/캐릭터명, 길드명 등은 읽지도 보내지도 않는다.**
-- 백엔드는 `tools/wowf_ask/claude_runner.validate_query`로 화이트리스트 검증한다.
+- 백엔드는 `tools/wowf_ask/wask/claude_runner.validate_query`로 화이트리스트 검증한다.
 
 ## 4. 슬롯 응답 형식 (백엔드 → 애드온)
 `Data.lua`:
@@ -93,7 +93,7 @@ Lua 문자열 이스케이프는 백엔드가 `\ddd` 십진 이스케이프 + `\
   - 일일 비용 상한 옵션 `--daily-usd`(기본 없음). 상한 초과 시 `err="daily_budget"`.
   - 콘솔 로그는 한국어 한 줄 요약(질의 수신, 캐시 적중, 호출 시작, 완료, 오류).
   - `--no-claude`/`--fake`: 가짜 runner(지연·결과 주입)로 동작해 게임 없이 통합 테스트 가능.
-- `tools/wowf_ask/slots.py`: `init`(64개 슬롯 폴더·TOC·Data.lua 생성, 멱등), `reset`(Data.lua만 empty로), `write(slot, record)`, `write_window(start, count, record)`; 서비스가 import.
+- `tools/wowf_ask/wask/slots.py`: `init`(64개 슬롯 폴더·TOC·Data.lua 생성, 멱등), `reset`(Data.lua만 empty로), `write(slot, record)`, `write_window(start, count, record)`; 서비스가 import.
 - 테스트: `tools/wowf_ask/test_service.py`(unittest): 파서, 중복, 윈도우 쓰기(경계: start=60이면 60..64), 캐시 TTL, 가짜 runner로 Q → 슬롯 파일 내용 확인, HELLO 리셋, GIVEUP, 로그 재생성 처리, Lua 문자열 이스케이프를 lupa(있으면)로 load해 round-trip.
 
 ## 8. 통합 테스트(메인)
@@ -131,7 +131,7 @@ mock 애드온(A의 mock) + B의 서비스(가짜 runner) + 로그 버퍼링 모
 - 프리셋 버튼 2개(`추천 사냥터`, `다음 레벨 성장`)는 그대로, 메타를 포함해 보낸다.
 
 ### 9.4 백엔드 변경 (B)
-- `Q` 파서가 위 필드를 읽어 `claude_runner.validate_query`가 받는 dict로 만든다: `{intent, race, faction, class, level, locale, text, meta:{zone,subzone,mapid,x,y,xp,xpc,xpm,talents,group,combat,profs:[[name,skill],...],quests:[...]}}`. `profs`는 `이름:숙련도` 쉼표 분리, `quests`는 `~` 분리. 잘못된 필드는 무시(`validate_meta`가 정리). 이미 갱신된 `tools/wowf_ask/claude_runner.py`(수정 금지)의 `validate_query`, `cache_key`, `build_prompt`를 그대로 쓴다.
+- `Q` 파서가 위 필드를 읽어 `claude_runner.validate_query`가 받는 dict로 만든다: `{intent, race, faction, class, level, locale, text, meta:{zone,subzone,mapid,x,y,xp,xpc,xpm,talents,group,combat,profs:[[name,skill],...],quests:[...]}}`. `profs`는 `이름:숙련도` 쉼표 분리, `quests`는 `~` 분리. 잘못된 필드는 무시(`validate_meta`가 정리). 이미 갱신된 `tools/wowf_ask/wask/claude_runner.py`(수정 금지)의 `validate_query`, `cache_key`, `build_prompt`를 그대로 쓴다.
 - 캐시: `claude_runner.cache_key`가 지역(`zone`)과 자유 질문 해시를 포함한다. TTL: 프리셋 7일, `ask` 1일, `conf=low`는 1시간.
 - 응답 형식(슬롯)과 슬롯 윈도우는 변경 없음. `intent="ask"`일 때 슬롯 레코드의 `intent` 필드에 `ask`를 쓴다.
 - `costs.jsonl`에 `intent`와 `has_text`(불리언)만 기록한다. **질문 텍스트와 메타 내용은 기록하지 않는다**(콘솔 로그에는 글자 수만).
@@ -366,7 +366,7 @@ wowdb의 아이콘 파일 ID(`ic`)가 포에버 클라이언트의 파일 ID와 
 - 확정된 본문 토큰은 항상 `{k:숫자ID}`가 되므로 애드온은 숫자 토큰만 받는다(변경 없음).
 - `claude_runner.collect_name_tokens(res)`로 해석할 이름 목록을 얻어 **병렬로 미리 해석**한 뒤 dict 기반 resolver를 `finalize_refs`에 넘긴다.
 
-`resolver` 구현(`tools/wowf_ask/wowdb.py`, B):
+`resolver` 구현(`tools/wowf_ask/wask/wowdb.py`, B):
 - wowdb MCP를 직접 호출하는 작은 JSON-RPC 클라이언트(`https://azeroth.wiki/api/mcp`, `initialize` 없이 `tools/call`만 써도 동작하는 것을 확인했다. 일반 브라우저형 User-Agent 필수: 기본 urllib UA는 403).
 - `s`=`search(kind="ability")`, `i`=`search(kind="item")`, `q`=`search(kind="quest")`로 영어 이름을 검색해 이름이 같은(대소문자 무시) 항목을 우선, 없으면 해석 실패(None)로 둔다. 찾으면 `get_entity(path)` 결과를 `claude_runner.harvest_entities`로 엔티티로 만든다. 기술은 랭크가 여럿이므로 질의 `level` 이하에서 `lv`가 가장 높은 랭크, 없으면 가장 낮은 랭크를 쓴다.
 - 영구 캐시 `data/ask/entities_cache.json`(이름 → 엔티티, TTL 30일, 최대 5000개, 원자적 저장). 캐시 적중이면 네트워크를 쓰지 않는다. 실패(네트워크, 형식 불일치)도 10분 동안 캐시해 반복 호출을 막는다.
@@ -501,10 +501,10 @@ wowdb의 아이콘 파일 ID(`ic`)가 포에버 클라이언트의 파일 ID와 
 - 설정은 `WowfAskDB.state = { enabled = { quests = true, ... }, ver = ..., chars = { [pid] = {...} } }`.
 
 ### 17.7 백엔드 (B)
-- **STATE 파서와 프로필 저장소**: `tools/wowf_ask/profiles.py` — `data/ask/profiles/<pid>.json`: `{pid, created, updated, cats: {<cat>: {v, t, n, data: [레코드 목록(필드 사전)], received}}, notes: [{text, t}], wants: [카테고리...]}`. 조각 조립, 카테고리별 레코드 상한(위 표의 최대치), 원자적 쓰기, 한 프로필 최대 2MB. 파서는 카테고리별 필드 정의를 가진다(잘못된 레코드는 버림).
+- **STATE 파서와 프로필 저장소**: `tools/wowf_ask/wask/profiles.py` — `data/ask/profiles/<pid>.json`: `{pid, created, updated, cats: {<cat>: {v, t, n, data: [레코드 목록(필드 사전)], received}}, notes: [{text, t}], wants: [카테고리...]}`. 조각 조립, 카테고리별 레코드 상한(위 표의 최대치), 원자적 쓰기, 한 프로필 최대 2MB. 파서는 카테고리별 필드 정의를 가진다(잘못된 레코드는 버림).
 - **`want` 결정**: `Q`의 `pid`, `sv`와 저장 상태를 비교. 규칙: 저장된 적 없음, 저장 버전 < `sv`의 버전(또는 `sv`에만 있음), 또는 TTL 경과(`quests` 10분, `equipment`/`stats` 10분, `skills` 30분, 나머지 이벤트 기반만). 우선순위 상위 4개를 `want`에 싣는다. 에이전트가 `request_state`로 요청한 것도 합친다. 같은 카테고리를 30초 안에 반복 요청하지 않는다. `off=1` 응답은 해당 카테고리를 `disabled`로 표시.
 - **프롬프트 연동**: 질의마다 `state_index`(카테고리별 `이름 N건(갱신 시각)` 문자열 최대 40개)를 `claude_runner.validate_query` 입력에 넣는다(완료). 프로필이 있으면 `claude_runner.ask(..., state_mcp={"command": python, "args": [state_mcp.py, "--profile", 경로, "--wants", 요청 파일]})`.
-- **`tools/wowf_ask/state_mcp.py`**: 표준 라이브러리만 쓰는 stdio MCP 서버(JSON-RPC 2.0, 프로토콜 `2025-03-26`, `initialize`, `tools/list`, `tools/call`). 도구: `player_state_index()`, `player_state(category, contains?, limit?)`(레코드 최대 50개, 응답 12KB 이하로 자름), `player_notes()`, `remember(note)`(200자 이하, 제어문자 제거, 최대 50개, 중복 무시), `forget_note(index)`, `request_state(categories)`(카테고리 이름만 허용, 요청 파일에 추가). 서버는 **인자로 받은 프로필 한 개만** 읽고 쓰며 네트워크를 쓰지 않는다. 쓰기는 `notes`와 `wants`뿐이다.
+- **`tools/wowf_ask/wask/state_mcp.py`**: 표준 라이브러리만 쓰는 stdio MCP 서버(JSON-RPC 2.0, 프로토콜 `2025-03-26`, `initialize`, `tools/list`, `tools/call`). 도구: `player_state_index()`, `player_state(category, contains?, limit?)`(레코드 최대 50개, 응답 12KB 이하로 자름), `player_notes()`, `remember(note)`(200자 이하, 제어문자 제거, 최대 50개, 중복 무시), `forget_note(index)`, `request_state(categories)`(카테고리 이름만 허용, 요청 파일에 추가). 서버는 **인자로 받은 프로필 한 개만** 읽고 쓰며 네트워크를 쓰지 않는다. 쓰기는 `notes`와 `wants`뿐이다.
 - 질문 종류와 무관한 대화 이력, 캐시 정책은 그대로. `quests`가 바뀌면(`sv` 증가) 프리셋 캐시 키에 영향 없이 두되 ask 응답 캐시는 `state` 해시를 포함하지 않는다(ask는 이력/상태 의존이 크므로 `state_index`가 있는 ask는 캐시하지 않는다).
 - `--forget <pid|all>` CLI. 프로필 폴더는 `.gitignore`의 `data/ask/`에 이미 포함.
 - 대시보드 API(읽기 전용 GET): `/api/profiles`(목록: `pid4`, 갱신 시각, 카테고리 수), `/api/profile/<pid>`(카테고리 요약과 메모 목록, 데이터 본문 없음), `/api/profile/<pid>/<cat>?limit=50`(레코드 일부). `pid`는 8자리 16진만 허용.
@@ -540,7 +540,7 @@ claude -p ──stdio MCP "wowgame"──▶ 파일 IPC ──▶ 서비스 ─�
 5. **반환 직렬화**: 숫자, 문자열(`issecretvalue`이면 `"<secret>"`로 치환), 불리언, 테이블(깊이 4, 항목 300개까지, 순환 참조 방지), `nil`. 함수, 유저데이터, 스레드는 버린다(`"<function>"`). `ReadableValue`처럼 시크릿 검사를 통과한 값만 포함. JSON 문자열로 내보낸다.
 6. 호출은 `pcall`로 감싸고, 실행 시간이 8ms를 넘으면 이후 호출은 다음 프레임으로 미룬다(과부하 방지, 한 묶음 12개 안에서 프레임 분산).
 
-### 18.3 에이전트용 MCP 서버 `wowgame` (`tools/wowf_ask/game_mcp.py`)
+### 18.3 에이전트용 MCP 서버 `wowgame` (`tools/wowf_ask/wask/game_mcp.py`)
 `state_mcp.py`와 같은 stdio JSON-RPC(줄 단위). 인자: `--rpc-dir <경로>`(질의별 IPC 폴더), `--catalog <경로>`(API 카탈로그 JSON), `--max-rounds 2 --max-calls 24 --timeout 15`.
 - `wow_api_search(query, namespace?, limit?)`: 카탈로그에서 허용되는 함수를 이름, 설명 키워드로 검색(최대 20개, 서명 요약 한 줄: `C_QuestLog.GetInfo(questLogIndex) → info`).
 - `wow_api_info(api)`: 한 함수의 인자와 반환 필드 상세(문서 값), 호출 가능 여부와 이유.
@@ -562,8 +562,8 @@ claude -p ──stdio MCP "wowgame"──▶ 파일 IPC ──▶ 서비스 ─�
 - 폴링 스케줄 변경(RPC 모드)과 슬롯 256 반영(18.1).
 
 ### 18.6 API 카탈로그 (F)
-- `tools/wowf_ask/api_catalog.py`: Blizzard UI 소스의 `forever` 브랜치(`Gethe/wow-ui-source`)의 `Interface/AddOns/Blizzard_APIDocumentationGenerated/*Documentation.lua`(643개, 3.7MB)를 `gh api`로 받아(캐시 `data/ask/api/raw/`, 커밋 해시 기록) Lua 테이블 리터럴을 파싱해 `data/ask/api/catalog.json`을 만든다. 항목: `{ns, name, full, args:[{name,type,nilable}], returns:[{name,type,nilable}], flags:{restricted,secretArgs,secretReturns,environment}, doc, allowed: bool, reason, ttl_class}`. 허용 판정과 `ttl_class`(`static`/`character`/`volatile`)는 18.2 규칙과 이름 휴리스틱으로. 갱신 명령 `python -X utf8 -m wask.api_catalog build [--ref forever]`(`tools/wowf_ask` 폴더에서 실행한다).
-- 갓존슨이 실제로 쓰는 API 목록과 카탈로그를 대조하는 보고(`tools/wowf_ask/api_catalog.py coverage --godjohnson <AddOns 경로>`, 읽기 전용 grep): 갓존슨이 호출하는 `네임스페이스.함수`와 전역 함수 중 카탈로그에 있는 것, 허용되는 것, 거부되는 이유별 통계.
+- `tools/wowf_ask/wask/api_catalog.py`: Blizzard UI 소스의 `forever` 브랜치(`Gethe/wow-ui-source`)의 `Interface/AddOns/Blizzard_APIDocumentationGenerated/*Documentation.lua`(643개, 3.7MB)를 `gh api`로 받아(캐시 `data/ask/api/raw/`, 커밋 해시 기록) Lua 테이블 리터럴을 파싱해 `data/ask/api/catalog.json`을 만든다. 항목: `{ns, name, full, args:[{name,type,nilable}], returns:[{name,type,nilable}], flags:{restricted,secretArgs,secretReturns,environment}, doc, allowed: bool, reason, ttl_class}`. 허용 판정과 `ttl_class`(`static`/`character`/`volatile`)는 18.2 규칙과 이름 휴리스틱으로. 갱신 명령 `python -X utf8 -m wask.api_catalog build [--ref forever]`(`tools/wowf_ask` 폴더에서 실행한다).
+- 갓존슨이 실제로 쓰는 API 목록과 카탈로그를 대조하는 보고(`tools/wowf_ask/wask/api_catalog.py coverage --godjohnson <AddOns 경로>`, 읽기 전용 grep): 갓존슨이 호출하는 `네임스페이스.함수`와 전역 함수 중 카탈로그에 있는 것, 허용되는 것, 거부되는 이유별 통계.
 
 ---
 
@@ -582,17 +582,17 @@ claude -p ──stdio MCP "wowgame"──▶ 파일 IPC ──▶ 서비스 ─�
   2. 데이터 고지 `licenses/`(저장소 루트): GPL-3.0 전문, QuestieDB LICENSE.md 사본, PROVENANCE 요약, 변경 고지(`CHANGES.txt`), 출처 고지(`THIRD_PARTY.txt`)와 다른 원천의 라이선스 사본.
 - **원본 `local.sqlite` 와 생성기 출력(`data/`)은 커밋하지 않는다**(용량). `local.sqlite` 를 xz 로 압축한 데이터 팩 `datapack/local.sqlite.xz` 와 `datapack/manifest.json` 은 커밋·배포한다(사용자 결정 2026-12-06, 생성 `tools/wowf_db/build.py pack`, 규칙은 `docs/14-local-db.md` "데이터 팩" 절). 생성기, 고정 sha 파일(`tools/wowf_db/SOURCES.lock.json`), 데이터 고지 `licenses/*` 도 커밋 대상이다. 배포할 때는 같은 생성기 소스를 함께 제공한다.
 - `README.md` 에 `제3자 데이터와 라이선스` 절 추가: 출처, sha, 라이선스, 변경 고지, 단서 문구.
-### 19.3 백엔드 MCP `wowlocal` (`tools/wowf_ask/local_mcp.py`, stdio, 네트워크 없음)
+### 19.3 백엔드 MCP `wowlocal` (`tools/wowf_ask/wask/local_mcp.py`, stdio, 네트워크 없음)
 - 도구: `local_search(query, kind?)`(한국어, 영어 이름 접두/부분 일치), `local_get(kind, id)`, `local_quest(id|name)`(시작/종료 NPC, 좌표, 보상, 선행), `local_npc(id|name)`(위치, 퀘스트), `local_item(id|name)`(드롭 출처가 있으면). 결과에 `source: "QuestieDB@<sha7>"` 필드.
 - `claude_runner`: `local_mcp` 인자(`state_mcp`, `game_mcp`와 같은 방식)와 프롬프트 지침 "이 PC의 로컬 DB(wowlocal)를 먼저 쓰고 없을 때만 wowdb를 쓴다. 기술(주문) 랭크는 wowdb". DB 파일이 없으면 붙이지 않는다. 이름 해석기(`Resolver`)도 로컬 DB를 먼저 보고 없을 때만 wowdb.
 - 지역 퀘스트(`local_zone_quests`): `key_quests` 는 퀘스트 분류 지역(`zone_id`) 기준이고, 다른 지역에서 받아 이 지역 NPC에게서 목표·완료·시작하는 퀘스트는 `also_here` 에 따로 있다(필드와 규칙 `docs/14` 39절).
 ### 19.4 애드온 사용
-- 애드온은 로컬 DB 를 직접 읽지 않는다. 서비스가 슬롯에 쓰기 직전 refs 의 빈칸을 로컬 DB 로 채운다(`tools/wowf_ask/service.py` `_addon_fields`, 필드는 13.2). 새 답, 캐시 적중, 확인된 사실 폴백, 누적 답, 진행 레코드의 사실 버튼이 모두 이 단계를 지난다.
+- 애드온은 로컬 DB 를 직접 읽지 않는다. 서비스가 슬롯에 쓰기 직전 refs 의 빈칸을 로컬 DB 로 채운다(`tools/wowf_ask/wask/service.py` `_addon_fields`, 필드는 13.2). 새 답, 캐시 적중, 확인된 사실 폴백, 누적 답, 진행 레코드의 사실 버튼이 모두 이 단계를 지난다.
 - 이름 순서(koKR): `ko` → 이름 사전(`WowfAskDB.names`) → 클라이언트 API → `lk` → `n`. 영어 로케일은 `lk` 를 쓰지 않는다. 애드온은 받은 `lk`·`ds` 를 세션 동안 id 별로 기억해 refs 밖의 같은 id(택일 줄 등)에도 쓴다.
 - NAMES 는 애드온에서 서비스로 가는 단방향 프레임이다(13.4). 애드온은 클라이언트 API 로 새로 확인한 이름만 보내고 `lk` 는 보내지 않는다.
 - 좌표, 시작 NPC 지도 이동, 택일 상태(상태 아이콘, 툴팁의 택일 줄, 클릭 대상)는 refs 의 `map/x/y`, `st`, `alt` 만 쓴다.
 - **자료 줄**: 한 렌더에서 `ds` 가 있는 이름(`ko` 또는 `lk`)이나 `dx` 가 있는 좌표를 화면에 쓴 항목이 있으면 말풍선 메타 아래와 그 버튼 툴팁 끝에 `자료: <출처>` 한 줄을 붙인다. 출처는 처음 나온 순서의 고유 값을 `, ` 로 잇고 60자에서 자른다. 퀘스트 목표 위치 줄은 `loc="local"` 이면 `· 자료: <dx>` 를 붙인다. 이 줄은 `src`(근거 출처, `attribution.py` 의 Leatrix 라벨과 모델이 쓴 출처 문자열이 들어가는 칸)와 따로 있고, 출처 표기 값이 겹치지 않는다.
-- 출처 표기는 서비스가 DB 필드에서만 만든다(`tools/wowf_ask/localdb.py` `source_label`):
+- 출처 표기는 서비스가 DB 필드에서만 만든다(`tools/wowf_ask/wask/localdb.py` `source_label`):
 
 | DB 필드 | 값 | 표기 |
 |---|---|---|
@@ -696,7 +696,7 @@ claude -p ──stdio MCP "wowgame"──▶ 파일 IPC ──▶ 서비스 ─�
 - 단위: `tools/wowf_ask/test_quest_location.py`(프롬프트 문구·예산·허용 도구, 좌표 변환, 수집 우선순위, 주입 방지, refs, 인자 반향, 검색 동의어).
 - 통합(수동, 실제 claude): `python -X utf8 tools/wowf_ask/eval_quest_location.py [--scenarios waypoint,rpc_off,general[,rpc_error]] [--fake]`. 서비스를 프로세스 안에서 임시 폴더(게임 루트, 슬롯, 캐시, 프로필, rpc)와 임시 대시보드 포트로 띄우고, 가짜 애드온 응답기가 `call` 슬롯에 RPC 프레임으로 답한다(`GetNextWaypoint(79192)` → `1442, 0.437, 0.612`). 라이브 `data/ask/`와 8777은 쓰지 않는다(읽기: 카탈로그, 로컬 DB).
 
-### 21.5 wowdb 서킷 브레이커 (`tools/wowf_ask/circuit.py`)
+### 21.5 wowdb 서킷 브레이커 (`tools/wowf_ask/wask/circuit.py`)
 - 근거: 깊은 답의 `ask_stream`이 wowdb 도구 호출마다 `{ok, ms}`(답이 오기 전에 끝난 호출은 `pending`)를 결과 `wowdb`에 남긴다(시간 초과·실패로 끝나도). 내용은 남기지 않는다. 실패 = `is_error` 또는 지연 > 15초 또는 pending.
 - 상태: `closed` → 연속 실패 2회(한 질의 안의 2회 포함)면 `open` → 30초 뒤 다음 질의 하나가 `half`(시험) → 그 질의의 wowdb 호출이 성공하면 `closed`, 실패하면 다시 `open`. 시험 질의가 wowdb를 부르지 않았으면 `half`로 남아 다음 질의가 다시 시험한다.
 - `open` 동안(시험 질의 제외) 깊은 답은 `claude_runner.ask(..., wowdb=False)`: `--mcp-config`와 `--allowedTools`에서 wowdb를 빼고 시스템 프롬프트에 `wowdb 는 지금 응답하지 않는다. … wowlocal, 게임 API, 웹으로 답한다`를 덧붙인다. 이름 토큰의 원격 wowdb 해석(`_finalize remote`)도 하지 않는다. 빠른 답은 원래 wowdb를 쓰지 않으므로 영향 없음.
@@ -729,7 +729,7 @@ claude -p ──stdio MCP "wowgame"──▶ 파일 IPC ──▶ 서비스 ─�
 - 대시보드(D): 질의 상세에 단계 타임라인과 확인된 사실 카드, 빠른 답 카드는 `fast` 가 있을 때만.
 
 ### 22.4 러너·하네스 구현 (Q, 2026-12-03)
-- **`tools/wowf_ask/progress.py`**: `StageTracker(clock=None)` → `on_event(ev) -> bool`, 속성 `stage, label, n, steps`, `snapshot()`. `facts_from_tool_result(tool_name, body_text, ctx) -> list[{text, kind, src, ref?}]`. 누적용 `FactBook(ctx)`(`add`, `facts()`, `refs()`)와 둘을 묶은 `Progress(ctx)`(`on_event`, `snapshot() -> {progress, steps, facts, factrefs}`).
+- **`tools/wowf_ask/wask/progress.py`**: `StageTracker(clock=None)` → `on_event(ev) -> bool`, 속성 `stage, label, n, steps`, `snapshot()`. `facts_from_tool_result(tool_name, body_text, ctx) -> list[{text, kind, src, ref?}]`. 누적용 `FactBook(ctx)`(`add`, `facts()`, `refs()`)와 둘을 묶은 `Progress(ctx)`(`on_event`, `snapshot() -> {progress, steps, facts, factrefs}`).
   - 라벨 대상 이름은 로컬 DB 도구 인자 `name`만 쓴다. 검색어(`query`)는 질문 원문일 수 있어 쓰지 않는다.
   - 사실 템플릿: `local_place`(지명: 상위 지역의 <진영> 지역, 시설 종류. 진영이 `unknown`이면 진영을 말하지 않는다. 지명 자체의 진영은 필터하지 않는다), `local_npc`(지도 ID와 좌표), `local_quest`(레벨, 시작 NPC), `local_ability`/`local_spell`(랭크별 습득 레벨), `local_chain`(단계), `wow_batch`/`wow_call`의 `GetNextWaypoint`(게임 클라이언트 좌표). NPC와 퀘스트는 `opposite_faction`/`opposite_race`/`race_ok=false` 표기나 `ctx.faction`과 다른 진영이면 버린다. `player_state`, 웹, wowdb, 오류 결과는 사실로 만들지 않는다. 최대 6개, 각 160자, 중복 제거, 먼저 나온 사실을 유지한다.
 - **러너 이벤트**: `ask_stream`이 정규화한 `tool_result` 이벤트에 `name`(도구 이름)과 `body`(결과 본문)를 붙여 `on_event`로 넘긴다. 결과에 `tool_counts`(도구별 호출 수)를 싣는다.
@@ -776,7 +776,7 @@ WowfAskDB.order   = { tid, ... }   -- 최근 갱신 순
 WowfAskDB.activeTid
 WowfAskDB.chars[pid]  -- 기존(캐릭터 상태, 변경 없음)
 ```
-- **스레드는 최근 사용한 15개만 유지한다**(LRU, 사용자 정정 2026-12-03: 스레드를 열거나 질문할 때마다 우선순위가 올라가고, 새 스레드로 16개째가 되면 가장 오래 사용하지 않은 스레드를 지우고 알림 한 줄. 활성 스레드와 진행 중 질의의 스레드는 지우지 않는다. 삭제 때 `THREAD del`. 상수는 애드온 `Chat/Chat.lua` 의 `A.THREAD_MAX` 와 서비스 `tools/wowf_ask/memory.py` 의 `THREADS_MAX` 두 곳이고, `test_memory.py` 가 두 값이 같은지 확인한다). 한 턴의 영속 저장 용량: 답 줄 합 ≤ 3KB(초과분은 잘라 저장하고 UI 에는 `…`), refs ≤ 8. 스레드당 ≤ 40KB, 전체 ≤ 400KB(400KB 는 15 × 40KB 보다 작으므로 15개가 모두 40KB 가까이 차면 전체 상한이 먼저 걸려 오래된 턴부터 줄어든다).
+- **스레드는 최근 사용한 15개만 유지한다**(LRU, 사용자 정정 2026-12-03: 스레드를 열거나 질문할 때마다 우선순위가 올라가고, 새 스레드로 16개째가 되면 가장 오래 사용하지 않은 스레드를 지우고 알림 한 줄. 활성 스레드와 진행 중 질의의 스레드는 지우지 않는다. 삭제 때 `THREAD del`. 상수는 애드온 `Chat/Chat.lua` 의 `A.THREAD_MAX` 와 서비스 `tools/wowf_ask/wask/memory.py` 의 `THREADS_MAX` 두 곳이고, `test_memory.py` 가 두 값이 같은지 확인한다). 한 턴의 영속 저장 용량: 답 줄 합 ≤ 3KB(초과분은 잘라 저장하고 UI 에는 `…`), refs ≤ 8. 스레드당 ≤ 40KB, 전체 ≤ 400KB(400KB 는 15 × 40KB 보다 작으므로 15개가 모두 40KB 가까이 차면 전체 상한이 먼저 걸려 오래된 턴부터 줄어든다).
 - 저장 형식이 다른 대화 기록은 옮기지 않고 버린다(28.2 `msgIdV`).
 - 이전 대화(모델에 보내는 맥락)는 같은 스레드의 **최근 4턴**을 유지한다(기존 한도 그대로; 스레드 수 상한 15 는 턴 수가 아니다). 스레드 안의 화면 표시용 이력은 애드온이 최근 10턴까지 보관한다(영속 용량 한도 안; 사용자 지정이 없어 기존값을 유지하며 바꾸기 쉽게 상수 한 곳에 둔다).
 
@@ -953,7 +953,7 @@ Q: 러너(`ask_stream` watchdog, 단계별 한도, 이벤트 훅, salvage 프롬
 - 새 프레임 `CP`/`QT`/`QS` 를 모르는 **구버전 서비스**는 `parse_frame` 이 알 수 없는 종류의 줄을 버려 오류 없이 무시한다. 새 애드온은 CP 에 응답이 없으면 2칸 뒤 그 세션의 수집을 포기한다. 서비스를 `--no-collect` 로 시작해도 같다(프레임은 무시, 응답 없음).
 - 기존 프레임·슬롯 형식은 바뀌지 않는다. 슬롯 레코드에 선택 키 `cid`, `kind`, `maps`, `more`, `again` 이 추가됐다(`slots.py` 출력 순서).
 
-### 27.8 백엔드 (`tools/wowf_ask/collect.py`, `rpc_bridge.CollectChannel`)
+### 27.8 백엔드 (`tools/wowf_ask/wask/collect.py`, `rpc_bridge.CollectChannel`)
 - 시작: `service.py --collect quests`(서비스 시작 뒤 **첫 HELLO** 에서 한 번 기본 지도 목록으로 요청) 또는 `data/ask/collect/request.json`(서비스가 2초마다 감시; 처리하면 `request.done.json` 으로 바꿈, 형식 오류는 `request.bad.json`). 파일 형식 `{"kind":"quest_titles","maps":[2548,...],"force":false}`(`maps`, `force` 선택). 대시보드 버튼은 쓰기 API 보안 조건(`docs/22` W1~W7)이 없어 만들지 않았다.
 - 대상 지도(`maps` 없을 때): 강물터 `2548` 먼저, 로컬 DB(`data/db/local.sqlite`, 읽기 전용)의 델타(`id>9665`) 신규 퀘스트가 많은 `ui_map_id`, 그다음 `zone_levels` 의 지역 지도(레벨대가 있는 큰 지역; mapType 3 은 DB 에 없어 근사), 마지막으로 `areas kind='uimap'`. DB 가 없으면 작은 기본 목록. 완료한 지도는 `force` 가 아니면 제외한다.
 - 질문 우선: `CollectChannel.question_active()` 가 질문 RPC 세션이나 대기 질문을 보면 응답을 `idle(again=30)` 으로 돌려 수집 레코드를 쓰지 않는다. 쓰기 실패하면 지도는 큐에 남는다.
@@ -1458,7 +1458,7 @@ Wanted Sans 는 SIL Open Font License 1.1, 저작권 `Copyright 2024 The Wanted 
 | 호칭(`name`) | 와스크가 플레이어를 부르는 이름. 예: 형, 대장님 | `NAME_MAX` = 12자 |
 | 말투/성격(`style`) | 한 줄. 예: 차분하고 간결하게, 존댓말 | `STYLE_MAX` = 40자 |
 
-한도는 `tools/wowf_ask/persona.py` 의 상수 하나씩이고, 대시보드는 `GET /api/persona` 응답의 `limits` 로, 애드온은 `A.PERSONA_NAME_MAX`/`A.PERSONA_STYLE_MAX` 로 같은 값을 쓴다. 글자 수는 정규화(NFKC) 뒤 코드포인트로 센다. 줄바꿈은 허용하지 않는다. 둘 중 하나만 있어도 된다.
+한도는 `tools/wowf_ask/wask/persona.py` 의 상수 하나씩이고, 대시보드는 `GET /api/persona` 응답의 `limits` 로, 애드온은 `A.PERSONA_NAME_MAX`/`A.PERSONA_STYLE_MAX` 로 같은 값을 쓴다. 글자 수는 정규화(NFKC) 뒤 코드포인트로 센다. 줄바꿈은 허용하지 않는다. 둘 중 하나만 있어도 된다.
 
 ### 38.3 검수 규칙(`persona.check`, 결정적, 규칙 기반)
 LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이 되고, 구독 호출의 비용과 지연이 생긴다.
@@ -1873,7 +1873,7 @@ NPC 한국어 이름 수집은 로컬 개발자 전용 디버그 모드이며 �
 - 툴팁을 만들 수 없으면 `why=api`, 루틴 오류는 `A.ReportError` 뒤 `why=error` 로 그 묶음만 끝낸다. 게임 동작은 막지 않는다.
 - 새 전역은 `WowfAskNpcScanTip`, `WowfAskNpcScanTipTextLeft1` 뿐이다.
 
-### 43.4 서비스 (`tools/wowf_ask/npc_names.py`, `NpcNameCollector`, 개발 스위치가 켜졌을 때만)
+### 43.4 서비스 (`tools/wowf_ask/wask/npc_names.py`, `NpcNameCollector`, 개발 스위치가 켜졌을 때만)
 - 서비스 시작 때 `npc_names.attach` 가 개발 스위치를 보고 켜져 있을 때만 수집기를 만든다. 수집기도 스위치가 꺼져 있으면 모든 프레임을 무시한다.
 - `nn=1` CP 에만 답한다(없으면 제목 수집 관리자 차례). 대상은 첫 `nn=1` CP 때 로컬 DB(읽기 전용)에서 고른다(`docs/14` 43.5).
 - 묶음 500개(레코드 약 4KB, 슬롯 상한 24KB). 4,866개면 10묶음, 묶음마다 CP 슬롯 1~2칸이라 슬롯 20칸 안쪽이다(27.5절의 남은 64칸 예약은 그대로).
@@ -1930,3 +1930,4 @@ NPC 한국어 이름 수집은 로컬 개발자 전용 디버그 모드이며 �
 - **릴리스 메모(패키지 이전)**: 런타임 모듈을 `tools/wowf_ask/` 에서 하위 패키지 `tools/wowf_ask/wask/` 로 옮기는 단계(docs/36c 3.3, P3a K1~K2)에서 `EPOCH_FILES`·`EPOCH_EXCLUDED` 의 이름이 `wask/<이름>.py` 로 바뀌고 import 줄이 바뀐 모듈의 바이트가 달라진다. 이 변경을 처음 실행하면 기존 답 캐시가 한 번 비워진다. `CACHE_SCHEMA`(2)는 올리지 않는다(저장되는 답의 로직 변경이 아니다). `EPOCH_SERVICE_NAMES` 의 함수·상수 본문 해시와 프롬프트 접두 캐시 바이트는 같다(`test_prompt_hashes`, 인자 골든).
 - **릴리스 메모(MCP 자식 모듈 실행)**: MCP 자식 5개(`local_mcp`, `wiki_mcp`, `state_mcp`, `game_mcp`, `wowdb_proxy_mcp`)와 `api_catalog` 가 `wask/` 로 옮겨지고 자식이 `python -m wask.<이름>` 으로 뜬다(docs/36c 3.3.4). `EPOCH_FILES` 의 이름과 `executors/base.py`·`executors/claude_cli.py`·`claude_runner.py`·`service.py`·`prompts` 의 바이트가 바뀌어 이 변경을 처음 실행하면 기존 답 캐시가 한 번 비워진다. `CACHE_SCHEMA`(2)와 `EPOCH_SERVICE_NAMES` 본문 해시는 같고, 접두 캐시 바이트(시스템 프롬프트, 도구 정의, 스키마)도 같다. 클로드 CLI 에 주는 `--mcp-config` 의 `wowdb` 프록시 항목 형태만 달라진다(개발 체크아웃의 `args` 가 `-m wask.wowdb_proxy_mcp` 와 `env.PYTHONPATH`).
 - **릴리스 메모(하네스·서비스·대시보드 이동)**: `claude_runner`, `service`, `dashboard_server`, `executors/`, `harness_run`, `watchdog`, `prefetch`, `memory`, `retention`, `wowdb`, `progress`, `rpc_bridge` 가 `wask/` 로 옮겨졌다(docs/36c 3.3.5, P3a K4). `EPOCH_FILES` 의 이름(`wask/claude_runner.py`, `wask/executors/claude_cli.py`, `wask/prefetch.py`, `wask/harness_run.py`, `wask/progress.py`, `wask/wowdb.py`)이 바뀌고, 재료 기준 폴더가 서비스 파일이 있던 폴더에서 코드 폴더(`wask` 의 부모)가 되어 이 변경을 처음 실행하면 기존 답 캐시가 한 번 비워진다. `CACHE_SCHEMA`(2)와 `EPOCH_SERVICE_NAMES` 본문 해시(`2ecca5dae80e2413`)는 같고, 접두 캐시 바이트(시스템 프롬프트, 도구 정의, 스키마)와 `claude` 로 나가는 인자도 같다(argv 골든과 원시 루프 골든은 갱신하지 않았다). 서비스 시작 명령 `python -X utf8 tools\wowf_ask\service.py …` 은 그대로 동작한다(시작 파일이 `wask.service` 의 main 을 부른다).
+- **릴리스 메모(명령줄 도구 이동)**: `slots`, `report`, `iconstore`, `npc_names` 가 `wask/` 로 옮겨지고 `tools/wowf_ask/` 에는 같은 이름의 한 줄 시작 파일이 남는다(docs/36c 3.3.6). 시작 명령(`python -X utf8 tools\wowf_ask\slots.py init` 등)은 그대로다. `EPOCH_FILES` 의 이름과 바이트가 같아(`epoch` 값은 DB·위키를 뺀 재료만으로 이동 전과 같다) 답 캐시는 비워지지 않는다. `CACHE_SCHEMA`(2)와 `EPOCH_SERVICE_NAMES` 본문 해시도 같다. 애드온 Lua 주석의 경로 표기가 바뀌어 `BuildInfo` 의 빌드 표시가 `93615a9` 에서 `10add59` 로 바뀐다(동작 변경 없음).

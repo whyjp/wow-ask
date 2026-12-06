@@ -3,7 +3,7 @@
     python -X utf8 tools/wowf_db/curated.py check            # 위키 페이지 형식·표/chain 일치 검사
     python -X utf8 tools/wowf_db/curated.py apply [--db ...]  # 검사 통과한 페이지만 SQLite 에 다시 쓴다
 
-- 파싱과 검사는 `tools/wowf_ask/wiki.py` 하나로 한다(사람이 읽는 표와 진행 계산이 같은 파일에서 나온다).
+- 파싱과 검사는 `tools/wowf_ask/wask/wiki.py` 하나로 한다(사람이 읽는 표와 진행 계산이 같은 파일에서 나온다).
 - 오류가 있는 페이지는 통째로 건너뛰고 보고한다(빌드는 멈추지 않는다).
 - `build.py build` 는 SQLite 를 새로 만든 뒤 마지막 단계로 이것을 다시 적용한다.
 """

@@ -470,7 +470,7 @@ local_place(442): {...}
 | 위치 | 변경 | 비고 |
 |---|---|---|
 | 신규 `tools/wowf_ask/qanalysis.py` | `analyze(q, lexicon, aliases) -> Analysis`, 의도 규칙, 제약 추출, 전제 추출, 라우팅 표. 표준 라이브러리만 | `grounding`의 `Lexicon`, `norm`, `strip_josa`, `find_mentions`를 import. 사전 관련 코드가 커지면 `lexicon.py`로 빼서 두 모듈이 함께 쓴다(답 검증과 질문 분석이 같은 사전을 보게) |
-| `tools/wowf_ask/prefetch.py`(진행 중 작업과 합의 필요) | `run(analysis, db, profile) -> [{tool, args, body}]`. `local_mcp`의 조회 함수를 직접 호출, 건당 12KB, 합계 상한(예: 16KB), 실패는 건너뜀 | 인터페이스는 `[미검증]`. 분석 없이 돌던 선조회가 있다면 `analysis.plan.prefetch`를 입력으로 받게 맞춘다 |
+| `tools/wowf_ask/wask/prefetch.py`(진행 중 작업과 합의 필요) | `run(analysis, db, profile) -> [{tool, args, body}]`. `local_mcp`의 조회 함수를 직접 호출, 건당 12KB, 합계 상한(예: 16KB), 실패는 건너뜀 | 인터페이스는 `[미검증]`. 분석 없이 돌던 선조회가 있다면 `analysis.plan.prefetch`를 입력으로 받게 맞춘다 |
 | `claude_runner.build_prompt` | `q["analysis_block"]`, `q["prefetch_block"]`이 있으면 `[질문]` 앞에 붙인다 | 블록은 서비스가 만든 문자열. 러너는 형식만 안다 |
 | `claude_runner` 시스템 프롬프트 | `[질문 분석]`과 `[선조회 결과]`의 뜻과 한계 2~3문장 추가. 라우팅 표가 대신하는 산문 규칙(먼저/우선)은 평가로 확인한 뒤 줄인다 | 한 번에 줄이지 않는다 |
 | `service.py` 전처리 | `validate_query` 뒤, 깊은 답 시작 전에 `analyze` → `prefetch` → 진행 레코드에 `확인된 사실` 반영 → `ask`. 예외는 삼키고 기존 경로로 진행 | `Lexicon`은 근거 검증 2단계와 공유(시작 때 1회 적재) |

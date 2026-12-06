@@ -18,7 +18,7 @@
 
 - 파일별 blob sha와 크기는 [`tools/wowf_db/SOURCES.lock.json`](../tools/wowf_db/SOURCES.lock.json)에 있다. 빌드는 그 sha의 파일만 받고(`gh api .../contents/<path>?ref=<sha>`, 순차), 받은 바이트의 git blob sha를 잠금과 대조한다. 다르면 중단한다.
 - 새 sha로 올리는 것은 `build --update`일 때뿐이다. 올린 뒤에는 이 문서의 sha와 README 표도 고친다.
-- 받은 Lua는 **실행하지 않는다**. `tools/wowf_ask/api_catalog.py`의 리터럴 토크나이저와 값 파서(수정 없이 import)로 `[id] = {...}` 한 줄씩 읽는다. 이름 참조, 산술식, 함수 호출이 섞인 항목은 거부하고 건수를 보고한다(실제 빌드: 0건).
+- 받은 Lua는 **실행하지 않는다**. `tools/wowf_ask/wask/api_catalog.py`의 리터럴 토크나이저와 값 파서(수정 없이 import)로 `[id] = {...}` 한 줄씩 읽는다. 이름 참조, 산술식, 함수 호출이 섞인 항목은 거부하고 건수를 보고한다(실제 빌드: 0건).
 
 ## 2. 재생성
 
@@ -117,10 +117,10 @@ QuestieDB `LICENSE.md`(고정 sha) 원문 인용:
 - 그러나 이용 조건(terms, 자동 수집이나 재배포 허용 여부)을 찾지 못했다. wago.tools 첫 화면은 SPA라 약관 링크가 정적 HTML에 없고, `/terms`는 404였다. `wago.io/terms-of-service`는 스크립트로만 렌더되어 내용을 확인하지 못했다. 계약 19.1("각 원천의 라이선스를 확인하지 못하면 쓰지 않는다")에 따라 **구현하지 않았다**. 그 밖에는 요청하지 않았다(모두 순차, 총 6회: builds 1, 첫 화면 2(그중 1회는 403), 약관 페이지 2, CSV HEAD 1).
 - 추천: 이용 조건이 확인되면 아이템 품질(`ItemSparse`의 품질 열)과 아이콘 fileID(`Item`의 아이콘 열), 주문 이름(`SpellName`)만 `build=<클라이언트 빌드>`로 받아 `items.quality`, `items.icon_file_id`를 채우는 것이 가치가 크다. 표/열 이름과 한국어 로케일 파라미터는 `[미검증]`이다. 그때까지 주문 랭크, 아이템 품질, 아이콘은 wowdb 폴백을 쓴다.
 
-## 8. MCP `wowlocal` (`tools/wowf_ask/local_mcp.py`)
+## 8. MCP `wowlocal` (`tools/wowf_ask/wask/local_mcp.py`)
 
 ```
-python -X utf8 tools/wowf_ask/local_mcp.py --db data/db/local.sqlite
+python -X utf8 tools/wowf_ask/wask/local_mcp.py --db data/db/local.sqlite
 ```
 
 - 규약은 `state_mcp.py`와 같다(줄 단위 JSON-RPC 2.0, 프로토콜 2025-03-26, 배치 미지원). 네트워크를 쓰지 않는다.
@@ -503,7 +503,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
   - `local_dungeon`: `leatrix[]`(이름이 같은 Leatrix 지점의 위치, 레벨), `level_range.sources`에 Leatrix 값 추가.
   - `local_poi(ui_map_id | name, kind?)`: 영혼의 치유사, 포털, 이동 수단, 던전 입구 목록(최대 30, 서버 진영 필터 적용, 대상 지도 이름).
   - Leatrix 파생 값이 들어간 결과에는 `Leatrix Maps (Leatrix) v<버전>` 문자열이 있다(결과 `source`와 항목별 `source`). 값이 없는 결과에는 이 문자열이 없다.
-- 출처 표시(`tools/wowf_ask/attribution.py`, 한 곳의 표): 서비스(`service.py`)는 질의 중 wowlocal 도구 결과(사전 조회 포함)에 위 문자열이 **실제로 있을 때만** 최종 답의 `src`(말풍선 하단 출처 줄)와 대시보드 `sources`에 `리트릭스맵 (Leatrix)`을 붙인다. `src` 60자 한도를 넘으면 모델이 쓴 앞부분을 줄이고 라벨은 자르지 않는다. 캐시에는 라벨이 붙은 `src`/`sources`가 저장되어 적중 때도 보존된다. 애드온(`Bubbles.lua`)은 `src`를 그대로 표시하므로 수정이 없고, 시험은 `dev/WowfAsk/tests/run_tests.py` `src_attrib`.
+- 출처 표시(`tools/wowf_ask/wask/attribution.py`, 한 곳의 표): 서비스(`service.py`)는 질의 중 wowlocal 도구 결과(사전 조회 포함)에 위 문자열이 **실제로 있을 때만** 최종 답의 `src`(말풍선 하단 출처 줄)와 대시보드 `sources`에 `리트릭스맵 (Leatrix)`을 붙인다. `src` 60자 한도를 넘으면 모델이 쓴 앞부분을 줄이고 라벨은 자르지 않는다. 캐시에는 라벨이 붙은 `src`/`sources`가 저장되어 적중 때도 보존된다. 애드온(`Bubbles.lua`)은 `src`를 그대로 표시하므로 수정이 없고, 시험은 `dev/WowfAsk/tests/run_tests.py` `src_attrib`.
 - 시험: `tools/wowf_db/test_leatrix.py`(합성 Lua로 파서와 추출/적용/제거, `test_leatrix_attribution`), `tools/wowf_ask/test_attribution.py`, `test_local_mcp.py`의 `TestLeatrixTools`.
 
 ### 15.1 현재 데이터 `[관찰]` (설치본 Leatrix Maps 1.60.39, 2026-12-03)
@@ -743,7 +743,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 ## 26. 거리·경로 `local_distance`, `local_route` (2026-12-04, `docs/29`)
 
 - 빌드 이동망 단계가 `ui_map_bounds`(클라이언트 `UiMapAssignment`의 지도 월드 경계, 55행)와 `travel_teleports`(forever-db `Teleports` 중 도착 좌표가 있는 7행)를 같이 만든다. `travel_links`에는 정박지·포털의 월드 좌표 열이 붙는다.
-- `tools/wowf_ask/routing_geo.py`: 지도 좌표 ↔ 월드 야드, 직선 거리, 다익스트라 경로. 속도 상수 `SPEEDS`(걷기 7.0, 60% 11.2, 100% 14.0, 클래식 규칙 `[미검증]`)는 이 파일 한 곳에만 둔다.
+- `tools/wowf_ask/wask/routing_geo.py`: 지도 좌표 ↔ 월드 야드, 직선 거리, 다익스트라 경로. 속도 상수 `SPEEDS`(걷기 7.0, 60% 11.2, 100% 14.0, 클래식 규칙 `[미검증]`)는 이 파일 한 곳에만 둔다.
 - 도구: `local_distance(from, to | nearest)`, `local_route(from, to, modes?, mount?)`. 선택 도구 허용 목록에 넣었고 `LOCAL_PROMPT`는 그대로다.
 - 2026-12-04 `fix/route-dup`: `{place}` 도착은 그 지역의 간선 있는 비행 지점들 중 총 시간 최소로 도착한다(`to.basis=zone_flight_node`, 프로필에 하나도 없으면 `zone_flight.known=false`). 비행 시간은 방향별 행을 먼저 쓴다. `nearest` 결과에 `map_name`, 점 이름에서 지도 번호 제거. 자세한 규칙은 `docs/29` 3.2절.
 
@@ -778,7 +778,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - 아이템 세트(2026-12-04, docs/26 2.2절): wago `ItemSet`(koKR·enUS)·`ItemSetSpell`을 받아 `item_sets`(545개, 구성품 ID 목록)·`item_set_spells`(1,505행, 필요 개수 → 효과 주문)를 만든다 `[관찰]`. `local_item.item_set`은 세트 이름, 구성품, 효과(필요 개수, 수치를 채운 주문 설명)를 준다. `items.item_set_id`가 비어 있어도 구성품 목록으로 찾는다(전에는 세트 164개만 연결).
 
 - 평판 단계 이름 규칙(2026-12-04, 사용자 요청 "평판의 단계를 숫자보다 인게임 용어로"; fix/rep-terms): 답변이 "단계 6", "존경", "약간 우호 시작"처럼 숫자와 모델이 임의로 쓴 이름을 섞었다. 평판 단계는 인게임 이름으로만 말한다.
-  - 단일 출처: `tools/wowf_ask/rep_standing.py` 의 `STANDING_KO`(standing 1~8). `local_mcp` 의 예전 0 기반 별도 표(`우호`, `약간 우호` 같은 줄임말)는 없앴다. `State.lua` 의 내장 표만 Lua 라 복제하고, 시험이 일치를 확인한다.
+  - 단일 출처: `tools/wowf_ask/wask/rep_standing.py` 의 `STANDING_KO`(standing 1~8). `local_mcp` 의 예전 0 기반 별도 표(`우호`, `약간 우호` 같은 줄임말)는 없앴다. `State.lua` 의 내장 표만 Lua 라 복제하고, 시험이 일치를 확인한다.
   - 이름표(standing → 이름): 1 매우 적대적, 2 적대적, 3 약간 적대적, 4 중립적, 5 약간 우호적, 6 우호적, 7 매우 우호적, 8 확고한 동맹. 근거의 강도가 다르다. `[관찰]` 5(약간 우호적)·6(우호적)만 포에버 koKR 퀘스트 본문·업적 문구(로컬 DB)에서 단계 이름으로 직접 확인했고 갓존슨 단계 표와 일치한다. 7·8 은 갓존슨 `RewardCatalog416.lua`·`ProfessionGuide472.lua` 의 단계 표 근거(간접)다 `[미검증]`. 4 는 퀘스트 본문의 단계 이름 용법이 '중립적 이상의 평판' 꼴이고 단독 '중립'은 나오지 않으며, 관찰된 5·6 이 '-적' 꼴이라는 일관성으로 '중립적'을 택했다(갓존슨 표는 '중립') `[미검증]`. 1~3 은 갓존슨 `RewardCatalog416.lua` 표 한 곳뿐이다 `[미검증]`. `FACTION_STANDING_LABELn` 전역 자체는 이 PC 에서 읽지 못했다(게임 실행 없음). 구 내장 표의 '증오'(1)는 갓존슨 데이터에서 아이템·지명으로만 나오고 단계 이름으로는 나오지 않아 '매우 적대적'으로 바꿨다.
   - 응답: `player_state(category=reputation)` 은 레코드마다 `grade`(게임 표기 이름)를 항상 채우고, 클라이언트 문자열이 아니라 내장 표로 채운 이름이면 `grade_src=fallback` 을 붙인다(애드온이 flags 에 `f` 를 붙이거나, 구형 애드온처럼 grade 가 비어 백엔드가 채운 경우). 최상위 `note` 에 "grade 가 인게임 단계 이름이고 standing 은 1~8 내부 비교용 번호", 단계 순서(낮음→높음)를 한 번 적는다. 저장된 레코드는 그대로이고 읽을 때만 채운다(구형 4필드 호환). `changes`·`which=old` 도 같다. 도구 정의(TOOLS)는 건드리지 않는다(docs/28 캐시 원칙).
   - `local_*`: 단계를 말하는 곳(`required_reputation.standing_ko`, `reward_items_by_standing`, `price_by_standing`·`cost_by_standing`·`discount_pct_by_standing` 의 키, `viewer_standing_ko`)은 모두 같은 이름이다. `viewer_standing_ko` 는 프로필 레코드의 `grade`(클라이언트 문자열)를 우선한다. 평판 요구는 이름(`standing_ko`)을 우선 주고, 0 기반 `min_reputation` 숫자는 TOOLS 정의 해시(docs/28 캐시 원칙) 때문에 설명을 못 바꾸므로 응답에 남기되 note 로 플레이어 standing(1 기반)과 섞이지 않게 한다.
@@ -1277,7 +1277,7 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
 - 선조회: 신호가 켜지면 `local_catalog {"kind":"mount"}` 를 먼저 부른다. 블록에는 `mounts`, `riding.use`(하네스 안내와 같음), 교관 영어 이름을 빼고 가격 묶음·기술·메모를 싣는다(약 2.6KB). `trainer_fee: null` 은 남기고, 할인 질문이면 `rep_discount` 도 남긴다.
 - 연퀘 시리즈 선조회(36절)와 함께: 시리즈 조회는 탈것 조회까지 포함한 목록을 보고 '퀘스트 하나만 조회할 때만' 붙으므로 탈것 비용 질문에서는 붙지 않는다. 붙을 때는 목록 맨 끝이다. 하네스 꼬리 순서는 연퀘 안내(`SERIES_NOTICE`) → 탈것 비용 안내(`MOUNT_COST_NOTICE`) → 범위 밖 고지(맨 끝)다.
 - 선조회 상한: 전체 6개(`MAX_CALLS`)를 넘으면 목록 뒤쪽(우선순위가 낮은 이름 조회·보조 조회)부터 버리고 `dropped` 에 센다(`prefetch._cap_calls`). 탈것 비용 조회는 맨 앞이라 가장 늦게 버린다.
-- wowf.io 조회 도구 `wowf_io_lookup(path)`: `TOOLS` 맨 끝에 붙였다. 구현은 `tools/wowf_ask/wowf_io.py`.
+- wowf.io 조회 도구 `wowf_io_lookup(path)`: `TOOLS` 맨 끝에 붙였다. 구현은 `tools/wowf_ask/wask/wowf_io.py`.
   - 코드가 보장하는 것: 허용 경로 목록만 열고 `/players/` 는 거부한다. 요청 간격 2초, 질문당 실제 요청 최대 2회(`MAX_FETCHES`, 도구 서버 한 번의 수명 기준, 캐시 적중은 세지 않음, 넘으면 도구 오류), 디스크 캐시(성공 24시간, 실패 10분: HTTP 오류·구조 오류·시간 초과·연결 실패, `data/cache/wowf_io/`), 시간 제한 4.5초(간격 대기와 합쳐 워치독 wowlocal 한도 8초 안). 도구 설명의 '질문당 한 번'은 모델 지시다.
   - 원격으로 센다: 힐클라임 지표(`eval_speed` 의 `remote_total`·`remote_wowf_io`), 출처 분류(`bench_sources`·`grounding` 의 `src_of` = `wowf.io`), 진행 단계 'wowf.io 확인'. wowlocal 접두라도 로컬 증거가 아니다.
   - 결과는 `<main>` 본문의 짧은 사실 줄(최대 3,000B, 잘리면 `facts_truncated`), `source: wowf.io`, 실제로 읽은 URL, 조회 시각, `status: community`, 인용 규칙(`use`)이다. 리다이렉트는 같은 호스트(https)의 허용 경로로만 따라간다. `<main>` 이 없거나 금액 표기를 읽지 못하면 파싱 실패 도구 오류다.
@@ -1294,7 +1294,7 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
 
 ## 38. 능력치(지능 등) 1포인트의 효과: `local_list` 응답의 `stat_effect` (사용자 보고 2026-12-05 D5DP5Y-002, `fix/int-stat-misread`)
 계기: "냉기 법사에게 지능 1포인트 차이는 스킬 데미지에 어떤 영향? (아이템 선택 참고용)"에 특성 포인트(얼음 파편, 산산조각) 이야기로 답했다. 원인은 낱말 규칙과 스레드 메모리 두 가지다(`docs/19` 5.9, `docs/23` 3.2).
-- **응답 필드(도구 정의는 그대로)**: `local_list(kind=gear, stat=지능|민첩성|정신력|힘|체력)` 응답에 `stat_effect` 를 더했다. `filters` 바로 뒤, `items` 앞에 둔다(사전 조회 블록이 뒤쪽을 자르므로). 도구 설명과 스키마는 바꾸지 않았다. 프롬프트 접두 캐시와 `TOOLS` 해시(`test_sells_list`)는 그대로다(응답 필드 추가). `stat` 인자가 5대 능력치가 아니면(방어도, 주문력 등) 필드가 없다. 구현: `tools/wowf_ask/stat_effects.py`.
+- **응답 필드(도구 정의는 그대로)**: `local_list(kind=gear, stat=지능|민첩성|정신력|힘|체력)` 응답에 `stat_effect` 를 더했다. `filters` 바로 뒤, `items` 앞에 둔다(사전 조회 블록이 뒤쪽을 자르므로). 도구 설명과 스키마는 바꾸지 않았다. 프롬프트 접두 캐시와 `TOOLS` 해시(`test_sells_list`)는 그대로다(응답 필드 추가). `stat` 인자가 5대 능력치가 아니면(방어도, 주문력 등) 필드가 없다. 구현: `tools/wowf_ask/wask/stat_effects.py`.
 - **지능(`Intellect`)**: `known=true`, `status="unverified"`.
   - `spell_power.direct=false`: 지능은 주문 공격력(스킬 피해 증가량)을 직접 올리지 않는다. `exceptions` 는 내 직업의 포에버 주문·특성 중 로컬 DB 설명에 '주문 공격력이 지능의 N%'가 있는 것이다(같은 이름은 하나, 직업별 최대 4개, 직업을 모르면 빈 목록이라 다른 직업의 주문을 보이지 않는다). 설명 `text` 는 '지능의'가 든 문장을 앞세워 문장 경계에서 자르고, 140자를 넘으면 마지막 쉼표나 공백에서 줄임표로 끝낸다. [관찰: 2026-12-05 `spells` 표에서 기민한 정신(30812), 비전 작렬(400574), 태우기, 충격과 공포 등]
   - `effects[max_mana]`: 지능 1당 최대 마나 15. `[미검증]` 출처 상태: 검색 결과 요약으로만 봤고(여러 가이드가 같은 값, 답 기록 92EP5N-001 도 인용) 직접 연 문서(warcraft.wiki.gg Intellect, Attributes_(pre-6.0))에는 마나 수치가 없었다. 응답의 `basis` 는 이 작성 과정을 적지 않고 '클래식 일반 규칙이다. 포에버에서는 확인하지 못했다' 로만 말하며, 상태 `status="unverified"` 는 그대로다. 치명타 54 의 `checked` 도 같은 방식으로 '포에버 마법사 가이드를 인용한 값이고 직접 확인하지 못함' 이다.
@@ -1451,7 +1451,7 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
 ### 40.6 모델이 낱말을 어겨도 서비스가 바꿉니다 `[관찰]` (사용자 지적 2026-12-05 `D4A66Y-001`)
 "설명 해줘" 같이 연퀘 낱말이 없는 질문에는 안내 꼬리가 붙지 않아 모델이 `연작`을 썼습니다(`[연작 순서]`, `'데피아즈단' 연작의 5단계`).
 프롬프트에 기대지 않고 서비스가 확정 단계에서 `연퀘`로 바꿉니다.
-- 함수: `tools/wowf_ask/term_yeonque.py` 의 `normalize(text, keep)`(문자열), `normalize_res(res, question)`(답 결과), `normalize_answers`(누적 답)입니다.
+- 함수: `tools/wowf_ask/wask/term_yeonque.py` 의 `normalize(text, keep)`(문자열), `normalize_res(res, question)`(답 결과), `normalize_answers`(누적 답)입니다.
   표준 라이브러리만 쓰는 순수 함수이고, 글자 수가 늘지 않으며(줄 700자·합계 한도에 영향이 없습니다), 두 번 적용해도 결과가 같습니다.
 - 적용 지점은 `service.py` 의 두 곳입니다.
   `AskService._finalize` 끝은 줄 먼저 쓰기(`_on_lines`), 빠른 답, 자세한 답, 살린 답이 모두 지나는 곳입니다.
@@ -1629,7 +1629,7 @@ NFD 로 들어온 한글도 NFC 로 바꾼 뒤 판정합니다.
 
 질문 예: "숲 속의 늑대인간은 어디서 하고 어떤 보상과 몹이 있나요?", "이 퀘스트 하면 레벨업 할 수 있어?".
 퀘스트 하나의 보상 경험치와 목표 몹 처치 경험치를 더해, 현재 경험치 기준으로 레벨 진행률과 레벨업 여부를 답에 싣습니다.
-계산은 `tools/wowf_ask/xp_estimate.py`(순수 함수)가 하고, 모델은 응답의 `summary` 문장을 인용합니다.
+계산은 `tools/wowf_ask/wask/xp_estimate.py`(순수 함수)가 하고, 모델은 응답의 `summary` 문장을 인용합니다.
 
 ### 42.1 붙는 조건
 - `local_quest` 응답에서 `forever_note*` 를 제외하면 맨 끝에 붙습니다.
@@ -1806,7 +1806,7 @@ build --npc-names-apply (또는 전체 build) → npcs.name_ko, names_ko, value_
 개발 애드온은 켜짐 여부(`WowfAskDevDB.npcNames`)와 속도(`WowfAskDevDB.npcRate`)만 저장합니다.
 
 ### 43.5 대상 id
-`tools/wowf_ask/npc_names.py` 의 `default_npc_ids`(로컬 DB 읽기 전용):
+`tools/wowf_ask/wask/npc_names.py` 의 `default_npc_ids`(로컬 DB 읽기 전용):
 - `npcs.name_ko` 가 NULL 이거나 빈 문자열인 id.
 - 사이드카에 이미 이름이 있는 id 와 실패한 id 는 뺍니다.
 - 순서는 퀘스트 시작·완료 NPC, 좌표가 있는 NPC, 나머지이고 안에서는 id 순입니다.

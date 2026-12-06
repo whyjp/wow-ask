@@ -301,12 +301,12 @@ Codex의 남은 위험: read-only 샌드박스는 **읽기를 막지 않는다**
     "wowlocal": {
       "type": "stdio",
       "command": "python",
-      "args": ["-X", "utf8", "<REPO>/tools/wowf_ask/local_mcp.py", "--db", "<REPO>/data/db/local.sqlite", "--faction", "Alliance"]
+      "args": ["-X", "utf8", "<REPO>/tools/wowf_ask/wask/local_mcp.py", "--db", "<REPO>/data/db/local.sqlite", "--faction", "Alliance"]
     },
     "wowwiki": {
       "type": "stdio",
       "command": "python",
-      "args": ["-X", "utf8", "<REPO>/tools/wowf_ask/wiki_mcp.py", "--wiki-dir", "<REPO>/wiki"]
+      "args": ["-X", "utf8", "<REPO>/tools/wowf_ask/wask/wiki_mcp.py", "--wiki-dir", "<REPO>/wiki"]
     }
   }
 }
@@ -342,7 +342,7 @@ codex mcp list
   "mcpServers": {
     "wowlocal": {
       "command": "python",
-      "args": ["-X", "utf8", "<REPO>/tools/wowf_ask/local_mcp.py", "--db", "<REPO>/data/db/local.sqlite"]
+      "args": ["-X", "utf8", "<REPO>/tools/wowf_ask/wask/local_mcp.py", "--db", "<REPO>/data/db/local.sqlite"]
     }
   }
 }
@@ -353,7 +353,7 @@ codex mcp list
 ```toml
 [mcp_servers.wowlocal]
 command = "python"
-args = ["-X", "utf8", "<REPO>/tools/wowf_ask/local_mcp.py", "--db", "<REPO>/data/db/local.sqlite"]
+args = ["-X", "utf8", "<REPO>/tools/wowf_ask/wask/local_mcp.py", "--db", "<REPO>/data/db/local.sqlite"]
 startup_timeout_sec = 30
 tool_timeout_sec = 18
 ```

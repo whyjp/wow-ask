@@ -31,7 +31,7 @@ import _common as C  # noqa: E402
 import wask.claude_runner as claude_runner  # noqa: E402
 import wask.service as service  # noqa: E402
 import wask.wask_paths as wask_paths  # noqa: E402
-from slots import SlotStore, render_data, fit_record  # noqa: E402
+from wask.slots import SlotStore, render_data, fit_record  # noqa: E402
 
 
 # ---------------------------------------------------------------- 공통 재료
