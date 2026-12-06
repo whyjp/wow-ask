@@ -3,7 +3,7 @@
 표준 라이브러리만. 다른 우리 모듈을 import 하지 않는다(어느 모듈에서든 가장 먼저 불러도 순환이 없다).
 
 두 가지 배치(layout)를 같은 필드 이름으로 낸다.
-- `Paths.dev(repo)`: 개발 체크아웃. 지금 위치 그대로(`<repo>/data/ask/…`, `<repo>/dev/WowAskSlots`). 기본값이고 값이 바뀌지 않는다.
+- `Paths.dev(repo)`: 개발 체크아웃(`<repo>/data/ask/…`). 변형 기본은 dev(슬롯 `<repo>/dev/WowAskDevSlots`)이고 정식 변형의 슬롯은 `<repo>/dev/WowAskSlots` 다.
 - `Paths.installed(resource_dir)`: 설치 환경. 읽기는 패키지 폴더(`resource_dir`), 쓰기는 사용자 데이터 폴더
   (Windows `%LOCALAPPDATA%\\wask\\`). 쓰기 폴더는 `data_dir` 로 바꿀 수 있다(시험, 이동식 설치).
   패키지 안의 위치와 DB 를 풀어 놓는 일은 P3(36c 4절)이고, 여기서는 위치 규칙만 정한다 `[설계 판단]`.
@@ -20,6 +20,7 @@ OS 에 묶인 계산(사용자 데이터 폴더)은 `user_data_root()` 한 함�
 """
 from __future__ import annotations
 
+import dataclasses
 import importlib.util
 import json
 import os
@@ -78,14 +79,19 @@ def check_variant(variant: str) -> str:
     return variant
 
 
-def resolve_variant(explicit: str | None = None, layout: str = "dev", environ=None) -> str:
-    """서비스 변형. 명시한 값(--variant) → 환경 변수 WASK_VARIANT → 배치의 기본(설치 환경 `installed` 는 정식, 개발 체크아웃 `dev` 는 dev).
-    비어 있는 값은 건너뛴다. 알 수 없는 값은 ValueError."""
+def variant_source(explicit: str | None = None, layout: str = "dev", environ=None) -> tuple:
+    """(서비스 변형, 출처). 명시한 값(--variant) → 환경 변수 WASK_VARIANT → 배치의 기본(설치 환경 `installed` 는 정식, 개발 체크아웃 `dev` 는 dev).
+    출처는 "option" | "env" | "default". 비어 있는 값은 건너뛴다. 알 수 없는 값은 ValueError."""
     env = os.environ if environ is None else environ
-    for v in (explicit, env.get(ENV_VARIANT)):
+    for v, src in ((explicit, "option"), (env.get(ENV_VARIANT), "env")):
         if v is not None and str(v).strip():
-            return check_variant(str(v).strip().lower())
-    return PROD if layout == "installed" else DEV
+            return check_variant(str(v).strip().lower()), src
+    return (PROD if layout == "installed" else DEV), "default"
+
+
+def resolve_variant(explicit: str | None = None, layout: str = "dev", environ=None) -> str:
+    """서비스 변형(`variant_source` 의 앞 값)."""
+    return variant_source(explicit, layout, environ)[0]
 
 
 def service_name(variant: str = PROD) -> str:
@@ -116,19 +122,21 @@ def user_data_root(platform: str | None = None, environ=None, variant: str = PRO
     raise NotImplementedError(f"사용자 데이터 폴더가 이 OS({plat})에는 아직 없습니다(Windows 만 구현, macOS 후보는 [미검증])")
 
 
-def dev_sandbox_dir(write_root: str | os.PathLike, variant: str = DEV, environ=None) -> Path:
-    """개발 체크아웃의 dev 변형이 쓰는 빈 작업 폴더: `%LOCALAPPDATA%\\wask-dev\\sandbox-<쓰기 루트 해시 8자>`(없으면 TEMP, 그것도 없으면 '.').
+def checkout_sandbox_dir(write_root: str | os.PathLike, variant: str = DEV, environ=None) -> Path:
+    """개발 체크아웃이 쓰는 빈 작업 폴더: dev 변형은 `%LOCALAPPDATA%\\wask-dev\\sandbox-<쓰기 루트 해시 8자>`, 정식 변형은
+    `%LOCALAPPDATA%\\wowf_ask\\sandbox-<해시>`(없으면 TEMP, 그것도 없으면 '.').
     저장소 안에 두지 않는다: claude CLI 는 작업 폴더의 상위 폴더에서도 CLAUDE.md 와 .claude 를 읽으므로 저장소 아래 폴더는 비어 있지 않다.
-    쓰기 루트(저장소 또는 --data-dir)마다 폴더가 달라 dev 인스턴스 둘이 같은 폴더를 쓰지 않는다. 계산만 하고 만들지 않는다."""
+    쓰기 루트(저장소 또는 --data-dir)마다 폴더가 달라 체크아웃(워크트리) 둘이 같은 폴더를 쓰지 않는다. 계산만 하고 만들지 않는다."""
     import hashlib
     env = os.environ if environ is None else environ
     base = env.get("LOCALAPPDATA") or env.get("TEMP") or "."
     tag = hashlib.sha1(os.path.normcase(os.path.abspath(str(write_root))).encode("utf-8", "replace")).hexdigest()[:8]
-    return Path(base) / VARIANTS[check_variant(variant)]["app_dir"] / f"sandbox-{tag}"
+    top = LEGACY_SANDBOX_DIR if check_variant(variant) == PROD else VARIANTS[variant]["app_dir"]
+    return Path(base) / top / f"sandbox-{tag}"
 
 
 def legacy_sandbox_dir(environ=None) -> Path:
-    """개발 체크아웃에서 정식 변형(--variant prod)을 돌릴 때의 빈 작업 폴더 위치(이전과 같다): `%LOCALAPPDATA%\\wowf_ask\\sandbox`(없으면 TEMP, 그것도 없으면 '.'). 계산만 하고 만들지 않는다."""
+    """서비스를 시작하지 않은 프로세스(평가·하네스)의 빈 작업 폴더(이전부터 같은 위치): `%LOCALAPPDATA%\\wowf_ask\\sandbox`(없으면 TEMP, 그것도 없으면 '.'). 계산만 하고 만들지 않는다."""
     env = os.environ if environ is None else environ
     base = env.get("LOCALAPPDATA") or env.get("TEMP") or "."
     return Path(base) / LEGACY_SANDBOX_DIR / "sandbox"
@@ -317,7 +325,7 @@ class Paths:
         if data_dir is not None:
             w = _user_write_layout(Path(data_dir))
             if variant == DEV:                           # 쓰기 폴더마다 다른 작업 폴더(저장소 밖). 정식은 쓰기 폴더 아래 sandbox 그대로
-                w["sandbox_dir"] = dev_sandbox_dir(Path(data_dir), variant)
+                w["sandbox_dir"] = checkout_sandbox_dir(Path(data_dir), variant)
             return Paths(mode="dev", variant=variant, base_dir=Path(data_dir), **read, **w)
         ask = r / "data" / "ask"
         write = dict(
@@ -326,7 +334,7 @@ class Paths:
             entities_cache=ask / "entities_cache.json", names_ko=ask / "names_ko.json", history=ask / "history.jsonl",
             queries=ask / "queries.jsonl", icons_dir=ask / "icons",
             slots_root=r / "dev" / ("WowAskDevSlots" if variant == DEV else "WowAskSlots"),
-            sandbox_dir=dev_sandbox_dir(r, variant) if variant == DEV else legacy_sandbox_dir(),
+            sandbox_dir=checkout_sandbox_dir(r, variant),
             wowf_io_cache=r / "data" / "cache" / "wowf_io",
             collect_dir=ask / "collect", collected_dir=r / "data" / "db" / "collected", lock=ask / "service.lock")
         return Paths(mode="dev", variant=variant, base_dir=r, **read, **write)
@@ -380,9 +388,11 @@ _active: Paths | None = None
 
 
 def active() -> Paths:
-    """이 프로세스의 현재 배치. 서비스가 시작할 때 `activate` 로 정하고, 정하지 않았으면 개발 체크아웃 배치다.
-    경로를 인자로 받을 수 없는 곳(실행기의 작업 폴더 등)만 쓴다."""
-    return _active if _active is not None else Paths.dev()
+    """이 프로세스의 현재 배치. 서비스가 시작할 때 `activate` 로 정한다. 정하지 않았으면(평가·하네스) 이전과 같은 개발 체크아웃 정식 배치다
+    (슬롯 `dev/WowAskSlots`, 빈 작업 폴더 `%LOCALAPPDATA%\\wowf_ask\\sandbox`). 경로를 인자로 받을 수 없는 곳(실행기의 작업 폴더 등)만 쓴다."""
+    if _active is not None:
+        return _active
+    return dataclasses.replace(Paths.dev(variant=PROD), sandbox_dir=legacy_sandbox_dir())
 
 
 def activate(paths: Paths | None) -> None:

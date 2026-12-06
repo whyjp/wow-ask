@@ -239,7 +239,9 @@ class VariantPathsTest(unittest.TestCase):
             self.assertEqual(prod.slots_root, Path(d) / "dev" / "WowAskSlots")
             self.assertEqual(dev.slots_root, Path(d) / "dev" / "WowAskDevSlots")
             self.assertNotEqual(prod.sandbox_dir, dev.sandbox_dir)
-            self.assertEqual(prod.sandbox_dir, wp.legacy_sandbox_dir())
+            self.assertEqual(prod.sandbox_dir, wp.checkout_sandbox_dir(d, "prod"))
+            self.assertEqual(prod.sandbox_dir.parent.name, "wowf_ask")        # 정식은 이전 폴더 이름 아래, 쓰기 루트 해시가 붙는다
+            self.assertEqual(dev.sandbox_dir.parent.name, "wask-dev")
             self.assertEqual(prod.service_name, "WowAskService")
             self.assertEqual(dev.service_name, "WowAskService-dev")
             self.assertEqual((prod.marker, dev.marker), ("WFA|1|", "WFD|1|"))
@@ -249,8 +251,8 @@ class VariantPathsTest(unittest.TestCase):
         self.assertEqual(wp.Paths.dev().variant, "dev")
         self.assertEqual(wp.Paths.installed("X", "Y").variant, "prod")
 
-    def test_dev_sandbox_is_outside_the_repo_and_per_write_root(self):
-        """저장소 안의 폴더는 CLAUDE.md 를 상위에서 읽으므로 쓰지 않는다. 쓰기 루트마다 폴더가 다르다."""
+    def test_checkout_sandbox_is_outside_the_repo_and_per_write_root(self):
+        """저장소 안의 폴더는 CLAUDE.md 를 상위에서 읽으므로 쓰지 않는다. 쓰기 루트마다 폴더가 다르다(정식·dev 모두. 워크트리 둘이 같은 폴더를 쓰지 않는다)."""
         with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b, tempfile.TemporaryDirectory() as la:
             with mock.patch.dict(os.environ, {"LOCALAPPDATA": la}):
                 pa, pb = wp.Paths.dev(a), wp.Paths.dev(b)
@@ -261,7 +263,13 @@ class VariantPathsTest(unittest.TestCase):
                 self.assertEqual(p.sandbox_dir.parent, Path(la) / "wask-dev")
             self.assertNotEqual(pa.sandbox_dir, pb.sandbox_dir)
             self.assertEqual(pb.sandbox_dir, pd.sandbox_dir)      # 같은 쓰기 루트는 같은 폴더(재시작해도 같은 곳)
-            self.assertEqual(wp.dev_sandbox_dir(a, environ={"LOCALAPPDATA": la}), pa.sandbox_dir)
+            self.assertEqual(wp.checkout_sandbox_dir(a, environ={"LOCALAPPDATA": la}), pa.sandbox_dir)
+            with mock.patch.dict(os.environ, {"LOCALAPPDATA": la}):
+                qa, qb = wp.Paths.dev(a, variant="prod"), wp.Paths.dev(b, variant="prod")
+            self.assertEqual(qa.sandbox_dir.parent, Path(la) / "wowf_ask")
+            self.assertNotEqual(qa.sandbox_dir, qb.sandbox_dir)
+            self.assertNotEqual(qa.sandbox_dir, pa.sandbox_dir)
+            self.assertFalse(str(qa.sandbox_dir).startswith(a))
 
     def test_installed_variants_use_separate_user_data_folders(self):
         with tempfile.TemporaryDirectory() as la:
@@ -397,13 +405,13 @@ def service_env(root: Path) -> dict:
 class LiveProc:
     """`python -m wask.service --fake ...` 를 띄우고 출력 줄을 모은다."""
 
-    def __init__(self, root: Path, game: Path, repo: Path, extra: list, max_seconds: float = 40):
+    def __init__(self, root: Path, game: Path, repo: Path, extra: list, max_seconds: float = 40, env_extra: dict | None = None):
         self.root = root
         self.lines: list = []
         args = [sys.executable, "-B", "-X", "utf8", "-m", "wask.service", "--fake", "--fake-delay", "0", "--game-root", str(game),
                 "--repo", str(repo), "--dashboard-port", "0", "--no-wowdb", "--no-local", "--no-collect", "--max-seconds", str(max_seconds), *extra]
         (root / "cwd").mkdir(parents=True, exist_ok=True)
-        self.proc = subprocess.Popen(args, cwd=str(root / "cwd"), env=service_env(root), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        self.proc = subprocess.Popen(args, cwd=str(root / "cwd"), env={**service_env(root), **(env_extra or {})}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                      text=True, encoding="utf-8", errors="replace")
         self._t = threading.Thread(target=self._read, daemon=True)
         self._t.start()
@@ -454,10 +462,10 @@ class SingleInstanceServiceTest(unittest.TestCase):
         for p in self.procs:
             p.stop()
 
-    def start(self, name: str, extra: list, repo: Path | None = None, root: Path | None = None) -> LiveProc:
+    def start(self, name: str, extra: list, repo: Path | None = None, root: Path | None = None, env_extra: dict | None = None) -> LiveProc:
         repo = repo or (self.td / name / "repo")
         repo.mkdir(parents=True, exist_ok=True)
-        p = LiveProc(root or (self.td / name), self.game, repo, extra)
+        p = LiveProc(root or (self.td / name), self.game, repo, extra, env_extra=env_extra)
         self.procs.append(p)
         return p
 
@@ -501,13 +509,59 @@ class SingleInstanceServiceTest(unittest.TestCase):
         b = self.start("dev_b", ["--max-seconds", "1"], repo=self.td / "dev_a" / "repo", root=self.td / "dev_b")
         self.assertEqual(b.proc.wait(timeout=60), 0, b.text()[-1500:])
 
-    def test_forget_does_not_take_the_lock(self):
-        """삭제만 하는 실행은 서비스가 아니라서 실행 중인 서비스와 함께 돌 수 있다."""
+    def test_forget_is_refused_while_the_service_runs_and_works_after(self):
+        """삭제 실행도 같은 락을 잡는다: 실행 중인 서비스가 지운 것을 되살리지 못하게 거부(종료 코드 4)하고, 서비스를 끄면 된다."""
         a = self.start("dev_a", [])
         self.assertTrue(a.wait_for("서비스 시작: WowAskService-dev"), a.text()[-1500:])
-        b = self.start("dev_f", ["--forget", "all"], repo=self.td / "dev_a" / "repo", root=self.td / "dev_f")
-        self.assertEqual(b.proc.wait(timeout=60), 0, b.text()[-1500:])
-        self.assertNotIn("이미 실행 중", b.text())
+        for opt in (["--forget", "all"], ["--forget-thread", "default"]):
+            b = self.start("dev_f", opt, repo=self.td / "dev_a" / "repo", root=self.td / "dev_f")
+            self.assertEqual(b.proc.wait(timeout=60), sv.EXIT_FORGET_BUSY, b.text()[-1500:])
+            self.assertIn("서비스를 끈 뒤", b.text())
+            self.assertIn(f"pid {a.proc.pid}", b.text())
+            self.assertNotIn("삭제:", b.text())
+        a.stop()
+        c = self.start("dev_f2", ["--forget", "all"], repo=self.td / "dev_a" / "repo", root=self.td / "dev_f2")
+        self.assertEqual(c.proc.wait(timeout=60), 0, c.text()[-1500:])
+        self.assertIn("삭제:", c.text())
+        self.assertIsNone(si.read_info(self.td / "dev_a" / "repo" / "data" / "ask" / "service.lock").get("pid"))   # 삭제 실행이 끝나면 락을 푼다
+
+    def test_variant_from_the_environment_is_shown_when_it_overrides_the_default(self):
+        a = self.start("env_a", [], env_extra={"WASK_VARIANT": "prod"})
+        self.assertTrue(a.wait_for("서비스 시작: WowAskService,"), a.text()[-1500:])
+        self.assertIn("[변형: 환경 변수 WASK_VARIANT, 이 배치의 기본 dev 와 다름]", a.text())
+        b = self.start("env_b", ["--variant", "prod"], env_extra={"WASK_VARIANT": "dev"})        # 옵션이 환경 변수보다 먼저다. 출처 표시는 환경 변수에서 온 것만
+        self.assertTrue(b.wait_for("서비스 시작: WowAskService,"), b.text()[-1500:])
+        self.assertNotIn("[변형:", b.text())
+        c = self.start("env_c", [], env_extra={"WASK_VARIANT": "dev"})                              # 환경 변수가 배치 기본과 같으면 조용하다
+        self.assertTrue(c.wait_for("서비스 시작: WowAskService-dev"), c.text()[-1500:])
+        self.assertNotIn("[변형:", c.text())
+
+    def test_warns_when_the_installed_service_of_the_same_variant_runs(self):
+        """체크아웃 서비스가 같은 변형의 설치 환경 서비스(%LOCALAPPDATA%\\wask\\service.lock)와 함께 뜨면 경고하고 시작 줄도 보인다(거부하지 않는다)."""
+        root = self.td / "co"
+        installed_lock = root / "fake_local" / "wask" / "service.lock"
+        with si.InstanceLock(installed_lock, "WowAskService", "prod"):
+            a = self.start("co", ["--variant", "prod"])
+            self.assertTrue(a.wait_for("서비스 시작: WowAskService,"), a.text()[-1500:])
+            self.assertIn("경고: 같은 변형(prod)의 설치 환경 WowAskService 가 실행 중입니다", a.text())
+            self.assertIn(f"pid {os.getpid()}", a.text())
+            self.assertIsNone(a.proc.poll())
+            d = self.start("co_dev", [], root=root, repo=self.td / "co_dev" / "repo")             # 다른 변형(dev)은 설치 환경 정식과 상관없다
+            self.assertTrue(d.wait_for("서비스 시작: WowAskService-dev"), d.text()[-1500:])
+            self.assertNotIn("설치 환경 WowAskService", d.text())
+        e = self.start("co_free", ["--variant", "prod"], root=root, repo=self.td / "co_free" / "repo")      # 설치 환경 서비스가 없으면 조용하다
+        self.assertTrue(e.wait_for("서비스 시작: WowAskService,"), e.text()[-1500:])
+        self.assertNotIn("설치 환경 WowAskService", e.text())
+
+    def test_unwritable_lock_location_is_a_clean_error(self):
+        """락 파일을 열 수 없으면 traceback 대신 한 줄 오류와 종료 코드 5."""
+        repo = self.td / "ro" / "repo"
+        (repo / "data" / "ask" / "service.lock").mkdir(parents=True)          # 락 파일 자리에 폴더가 있어 열 수 없다(읽기 전용 위치와 같은 OSError)
+        b = self.start("ro", [], repo=repo)
+        self.assertEqual(b.proc.wait(timeout=60), sv.EXIT_LOCK_UNAVAILABLE, b.text()[-1500:])
+        self.assertIn("락 파일을 열 수 없습니다", b.text())
+        self.assertIn(str(repo), b.text())
+        self.assertNotIn("Traceback", b.text())
 
 
 class ServicePairRunTest(unittest.TestCase):
@@ -684,6 +738,126 @@ class ServerHeaderTest(unittest.TestCase):
         self.assertEqual(h.version_string(), "WowAskService")
 
 
+class SlotsDefaultRootTest(unittest.TestCase):
+    """슬롯 기본 폴더와 슬롯 이름 접두가 항상 같은 변형이다(`SlotStore()`, `wask.slots` 명령)."""
+
+    def test_default_root_and_name_prefix_agree_for_both_variants(self):
+        import addon_deploy
+        for v in ("prod", "dev"):
+            store = sl.SlotStore(variant=v)
+            self.assertEqual(store.root, sl.default_root(v))
+            self.assertEqual(store.root.name, addon_deploy.names(v)["slots_dir"])
+            self.assertTrue(store.dir(1).name.startswith(addon_deploy.names(v)["slot_prefix"]), store.dir(1))
+        self.assertEqual(sl.SlotStore().root, sl.DEFAULT_ROOT)
+        self.assertEqual(sl.DEFAULT_ROOT.name, "WowAskSlots")
+        self.assertEqual(sl.SlotStore().dir(1).name, "WowAskSlot001")
+
+    def test_cli_default_root_follows_the_variant(self):
+        with tempfile.TemporaryDirectory() as d:
+            for v, folder, first in (("dev", "WowAskDevSlots", "WowAskDevSlot001"), ("prod", "WowAskSlots", "WowAskSlot001")):
+                fake = lambda variant, d=d: Path(d) / ("WowAskDevSlots" if variant == "dev" else "WowAskSlots")     # noqa: E731
+                with mock.patch.object(sl, "default_root", fake), contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(sl.main(["init", "--variant", v]), 0)
+                self.assertTrue((Path(d) / folder / first / "Data.lua").is_file(), (v, list(Path(d).iterdir())))
+            self.assertEqual(sorted(p.name for p in Path(d).iterdir()), ["WowAskDevSlots", "WowAskSlots"])
+            self.assertFalse((Path(d) / "WowAskDevSlots" / "WowAskSlot001").exists())      # dev 폴더에 정식 이름 슬롯이 생기지 않는다
+            self.assertFalse((Path(d) / "WowAskSlots" / "WowAskDevSlot001").exists())
+
+    def test_cli_default_variant_is_prod_and_root_is_not_forced(self):
+        with mock.patch.object(sl, "SlotStore") as store, contextlib.redirect_stdout(io.StringIO()):
+            sl.main(["init"])
+        store.assert_called_once_with(None, variant="prod")
+
+
+class VariantSourceTest(unittest.TestCase):
+    def test_source_of_the_variant(self):
+        self.assertEqual(wp.variant_source("prod", "dev", {"WASK_VARIANT": "dev"}), ("prod", "option"))
+        self.assertEqual(wp.variant_source(None, "dev", {"WASK_VARIANT": "prod"}), ("prod", "env"))
+        self.assertEqual(wp.variant_source(None, "dev", {}), ("dev", "default"))
+        self.assertEqual(wp.variant_source("", "installed", {"WASK_VARIANT": " "}), ("prod", "default"))
+        with self.assertRaises(ValueError):
+            wp.variant_source("beta", "dev", {})
+
+
+class HeldByTest(unittest.TestCase):
+    def test_probe_is_read_only_and_sees_the_holder(self):
+        with tempfile.TemporaryDirectory() as d:
+            lock = Path(d) / "x" / "service.lock"
+            self.assertIsNone(si.held_by(lock))
+            self.assertFalse(lock.parent.exists())                    # 만들지 않는다
+            with si.InstanceLock(lock, "WowAskService", "prod"):
+                info = si.held_by(lock)
+                self.assertEqual((info["name"], info["variant"], info["pid"]), ("WowAskService", "prod", os.getpid()))
+            self.assertIsNone(si.held_by(lock))                       # 푼 뒤에는 없다
+            before = lock.read_bytes()
+            si.held_by(lock)
+            self.assertEqual(lock.read_bytes(), before)               # 파일 내용을 바꾸지 않는다
+
+    def test_unopenable_location_raises_lock_unavailable(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "service.lock").mkdir()
+            with self.assertRaises(si.LockUnavailable) as cm:
+                si.InstanceLock(Path(d) / "service.lock", "WowAskService", "prod").acquire()
+            self.assertIn("service.lock", str(cm.exception))
+
+
+class ForeignMarkerWarningTest(unittest.TestCase):
+    """상대 변형의 프레임만 보이는 서비스는 한 번 경고한다. 양쪽 애드온이 함께 떠 있으면(자기 프레임도 온다) 경고하지 않는다."""
+
+    def make(self, variant):
+        td = Path(tmp_root("wask_foreign_"))
+        self.addCleanup(lambda: shutil.rmtree(td, onerror=til._rm_readonly))
+        game = td / "game"
+        (game / "Logs").mkdir(parents=True)
+        (game / "Logs" / "General.log").write_text("", encoding="utf-8")
+        store = sl.SlotStore(td / "s", variant=variant)
+        store.init()
+        out: list = []
+        svc = sv.AskService(game, store, sv.Cache(td / "c.json"), sv.CostLog(td / "k.jsonl"), ask_fn=sv.make_fake_ask(delay=0.0), log=out.append)
+        self.addCleanup(svc.stop)
+        return svc, out
+
+    @staticmethod
+    def frame(variant, n=1, kind="PUMP"):
+        return f"{til.ts()}  [N][Lua] {sv.encode_frame('Sid00001', n, kind, {'n': n} if kind == 'PUMP' else {}, variant=variant)}"
+
+    def test_warns_once_when_only_the_other_variants_frames_appear(self):
+        svc, out = self.make("prod")
+        svc.handle_line(self.frame("dev"))
+        svc._check_foreign_marker()
+        self.assertEqual([x for x in out if "경고" in x], [])        # 유예 시간 안에는 경고하지 않는다
+        svc._first_foreign_t -= sv.FOREIGN_GRACE_S + 1
+        svc._check_foreign_marker()
+        svc._check_foreign_marker()
+        warns = [x for x in out if "경고" in x]
+        self.assertEqual(len(warns), 1, out)
+        self.assertIn("WFD 프레임만 보이고 WFA 프레임은 없습니다", warns[0])
+        self.assertIn("WowAskService 라서", warns[0])
+        self.assertIn("--variant dev", warns[0])
+        self.assertEqual(svc.stats["frames"], 0)                      # 상대 프레임은 처리하지 않는다
+
+    def test_dev_service_warns_about_wfa_frames_too(self):
+        svc, out = self.make("dev")
+        svc.handle_line(self.frame("prod"))
+        svc._first_foreign_t -= sv.FOREIGN_GRACE_S + 1
+        svc._check_foreign_marker()
+        self.assertTrue(any("WFA 프레임만 보이고 WFD 프레임은 없습니다" in x for x in out), out)
+
+    def test_no_warning_when_own_frames_arrive(self):
+        svc, out = self.make("prod")
+        svc.handle_line(self.frame("dev"))
+        svc.handle_line(self.frame("prod", 1))
+        svc._first_foreign_t = (svc._first_foreign_t or time.time()) - sv.FOREIGN_GRACE_S - 1
+        svc._check_foreign_marker()
+        self.assertEqual([x for x in out if "경고" in x], [])
+        self.assertEqual(svc.stats["frames"], 1)
+
+    def test_a_line_with_both_markers_is_not_foreign(self):
+        svc, out = self.make("prod")
+        svc.handle_line(self.frame("dev") + " " + self.frame("prod", 2))
+        self.assertIsNone(svc._first_foreign_t)
+
+
 class CliVariantTest(unittest.TestCase):
     """wask doctor / install 의 변형 표기(프로세스 없이)."""
 
@@ -702,6 +876,22 @@ class CliVariantTest(unittest.TestCase):
             self.assertIn("8777", out["대시보드 포트"]["detail"])
             a.variant = "beta"
             self.assertEqual([c["state"] for c in cli.doctor_checks(a)], ["fail"])
+
+    def test_doctor_service_line_uses_the_lock_and_shows_the_holder(self):
+        import wask.cli as cli
+        import argparse
+        with tempfile.TemporaryDirectory() as d:
+            a = argparse.Namespace(resource_dir=None, data_dir=d, variant=None, game_root=str(Path(d) / "nogame"), port=None, json=False)
+            self.assertIn("실행 중 아님", {c["name"]: c for c in cli.doctor_checks(a)}["서비스"]["detail"])
+            with si.InstanceLock(Path(d) / "service.lock", "WowAskService", "prod"):          # 같은 쓰기 위치를 정식이 쥐고 있다
+                detail = {c["name"]: c for c in cli.doctor_checks(a)}["서비스"]["detail"]
+            self.assertIn("실행 중(WowAskService, 변형 prod", detail)
+            self.assertIn(f"pid {os.getpid()}", detail)
+            self.assertIn("점검의 변형(dev)과 다릅니다", detail)
+            a.variant = "prod"
+            with si.InstanceLock(Path(d) / "service.lock", "WowAskService", "prod"):
+                detail = {c["name"]: c for c in cli.doctor_checks(a)}["서비스"]["detail"]
+            self.assertNotIn("다릅니다", detail)
 
     def test_install_hint_in_a_checkout_names_the_variants_slots(self):
         import wask.cli as cli

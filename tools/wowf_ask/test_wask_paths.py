@@ -310,8 +310,13 @@ class ActiveTest(unittest.TestCase):
     def tearDown(self):
         wp.activate(None)
 
-    def test_default_is_dev_and_activate_overrides(self):
-        self.assertEqual(wp.active(), wp.Paths.dev())
+    def test_default_is_the_old_checkout_layout_and_activate_overrides(self):
+        """서비스를 시작하지 않은 프로세스(평가·하네스)의 기본은 변형 도입 전과 같다: 정식 슬롯 폴더, 이전 위치의 빈 작업 폴더."""
+        a = wp.active()
+        self.assertEqual(a.variant, "prod")
+        self.assertEqual(a.slots_root, wp.DEV_REPO / "dev" / "WowAskSlots")
+        self.assertEqual(a.sandbox_dir, wp.legacy_sandbox_dir())
+        self.assertEqual(a.ask_dir, wp.DEV_REPO / "data" / "ask")
         with tempfile.TemporaryDirectory() as d:
             p = wp.Paths.installed(d, Path(d) / "u")
             wp.activate(p)

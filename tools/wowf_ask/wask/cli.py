@@ -211,11 +211,16 @@ def doctor_checks(a) -> list:
         return out
     _check(out, "프로그램", OK, f"wask {__version__}, Python {sys.version.split()[0]}, {'설치 환경' if res is not None else '개발 체크아웃'} "
            f"({wask_paths.HERE})")
-    info = single_instance.read_info(paths.lock)
-    running = single_instance.pid_alive(info.get("pid"))
+    held = single_instance.held_by(paths.lock)         # 락 잠금을 시도해 판단한다(pid 로 묻지 않는다). 락 정보는 쥔 서비스가 적은 것이다
+    if held is None:
+        state = "실행 중 아님"
+    else:
+        who = f"{held.get('name') or '이름 모름'}, 변형 {held.get('variant') or '모름'}"
+        state = f"실행 중({who}{', pid ' + str(held['pid']) if held.get('pid') else ''})"
+        if held.get("variant") and held["variant"] != paths.variant:
+            state += f" - 이 점검의 변형({paths.variant})과 다릅니다. 같은 저장소의 변형은 같은 쓰기 위치와 락을 씁니다"
     _check(out, "서비스", OK,
-           f"{paths.service_name}(변형 {paths.variant}, 프레임 {paths.marker}, 쓰기 위치 {paths.write_root}), "
-           + (f"실행 중(pid {info.get('pid')})" if running else "실행 중 아님"))
+           f"{paths.service_name}(변형 {paths.variant}, 프레임 {paths.marker}, 쓰기 위치 {paths.write_root}), {state}")
     if res is not None:
         try:
             man = datapack.load_manifest(res)

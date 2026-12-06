@@ -29,6 +29,14 @@ class AlreadyRunning(RuntimeError):
                          f"(잠금 파일 {self.path})")
 
 
+class LockUnavailable(OSError):
+    """락 파일을 열거나 잠글 수 없다(읽기 전용 위치, 권한 없음 등). 다른 서비스가 쥔 것(AlreadyRunning)과 다르다."""
+
+    def __init__(self, path: Path, cause: OSError):
+        self.path, self.cause = Path(path), cause
+        super().__init__(f"락 파일을 열 수 없습니다({self.path}): {cause}")
+
+
 def read_info(path: str | os.PathLike) -> dict:
     """락 파일의 안내 정보. 없거나 비었거나 읽지 못하면 빈 dict. 잠금과 무관하게 읽는다(읽기 전용)."""
     try:
@@ -39,6 +47,23 @@ def read_info(path: str | os.PathLike) -> dict:
     except (OSError, ValueError):
         return {}
     return d if isinstance(d, dict) else {}
+
+
+def held_by(path: str | os.PathLike) -> dict | None:
+    """다른 프로세스가 이 락을 쥐고 있으면 그 프로세스가 적은 안내 정보(못 읽으면 빈 dict), 아니면 None(없거나 비어 있거나 열 수 없는 경우 포함).
+    락 파일을 만들지 않는다: O_CREAT 없이 열어 잠금을 시도하고 곧바로 푼다(wask doctor 와 시작 때 설치 환경 서비스 확인용).
+    이 프로세스가 쥔 락도 다른 파일 핸들로는 잠겨 있는 것으로 보인다."""
+    try:
+        fd = os.open(str(path), os.O_RDONLY | getattr(os, "O_BINARY", 0))     # 읽기 전용으로 연다(쓰기 계열 호출이 아니다. 잠금은 읽기 핸들로도 걸린다)
+    except OSError:
+        return None
+    try:
+        if _try_lock(fd):
+            _unlock(fd)
+            return None
+    finally:
+        os.close(fd)
+    return read_info(path)
 
 
 def pid_alive(pid) -> bool:
@@ -110,13 +135,20 @@ class InstanceLock:
     def acquire(self) -> "InstanceLock":
         if self._fd is not None:
             return self
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        fd = os.open(str(self.path), os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0), 0o644)
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            fd = os.open(str(self.path), os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0), 0o644)
+        except OSError as ex:
+            raise LockUnavailable(self.path, ex) from ex
         if not _try_lock(fd):
             os.close(fd)
             raise AlreadyRunning(self.path, self.name, read_info(self.path))
         self._fd = fd
-        self._write({"pid": os.getpid(), "name": self.name, "variant": self.variant, "started": round(time.time(), 3)})
+        try:
+            self._write({"pid": os.getpid(), "name": self.name, "variant": self.variant, "started": round(time.time(), 3)})
+        except OSError as ex:
+            self.release()
+            raise LockUnavailable(self.path, ex) from ex
         return self
 
     def _write(self, info: dict) -> None:

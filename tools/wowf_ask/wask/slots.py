@@ -1,6 +1,7 @@
 """WowAsk LoD 슬롯 풀 (docs/11 1·4절). 표준 라이브러리만.
 
-    python -X utf8 -m wask.slots init    # dev/WowAskSlots/WowAskSlot001..256 생성 (멱등, tools/wowf_ask 폴더에서. 설치 환경은 wask install)
+    python -X utf8 -m wask.slots init                   # dev/WowAskSlots/WowAskSlot001..256 생성 (멱등, tools/wowf_ask 폴더에서. 설치 환경은 wask install)
+    python -X utf8 -m wask.slots init --variant dev     # dev/WowAskDevSlots/WowAskDevSlot001..256
     python -X utf8 -m wask.slots reset   # Data.lua 전부 status="empty"
 """
 from __future__ import annotations
@@ -16,7 +17,13 @@ N_SLOTS = 256  # 계약 18.1: RPC 모드가 질의당 슬롯을 더 쓴다
 WINDOW = 12
 INTERFACE = 16001
 REPO = wask_paths.DEV_REPO
-DEFAULT_ROOT = wask_paths.Paths.dev().slots_root           # 개발 체크아웃의 슬롯 폴더(설치 환경 배치는 Paths.slots_root)
+DEFAULT_ROOT = wask_paths.Paths.dev(variant="prod").slots_root   # 개발 체크아웃의 정식 슬롯 폴더 dev/WowAskSlots. dev 변형은 default_root("dev")(설치 환경 배치는 Paths.slots_root)
+
+
+def default_root(variant: str = "prod") -> Path:
+    """개발 체크아웃에서 변형의 슬롯 폴더: 정식 `dev/WowAskSlots`, dev `dev/WowAskDevSlots`. 폴더와 슬롯 이름 접두가 같은 변형이다."""
+    return wask_paths.Paths.dev(variant=variant).slots_root
+
 
 # 레코드 키 출력 순서 (계약 4절)
 _KEYS = ("status", "qid", "intent", "cid", "kind", "maps", "more", "again", "lines", "refs", "want", "calls", "answers", "total_ms", "tiers_pending",
@@ -183,11 +190,11 @@ def _write_if_changed(path: Path, text: str) -> bool:
 
 
 class SlotStore:
-    def __init__(self, root: Path | str = DEFAULT_ROOT, n_slots: int = N_SLOTS, variant: str = "prod"):
-        self.root = Path(root)
-        self.n = n_slots
+    def __init__(self, root: Path | str | None = None, n_slots: int = N_SLOTS, variant: str = "prod"):
         if variant not in VARIANTS:
             raise ValueError(f"unknown variant: {variant!r}")
+        self.root = Path(root) if root is not None else default_root(variant)    # 폴더와 이름 접두가 항상 같은 변형이다
+        self.n = n_slots
         self.variant = variant   # 정식(prod) | dev, docs/36c 14.2
         self.decorate = None   # write_window 가 쓰기 직전에 적용하는 함수(record -> record). 없으면 그대로
 
@@ -246,7 +253,7 @@ def main(argv=None) -> int:
     import argparse
     ap = argparse.ArgumentParser(description="WowAsk 슬롯 풀")
     ap.add_argument("cmd", choices=["init", "reset"])
-    ap.add_argument("--root", default=str(DEFAULT_ROOT))
+    ap.add_argument("--root", default=None, help="슬롯 폴더. 기본은 변형의 폴더(정식 dev/WowAskSlots, dev dev/WowAskDevSlots)")
     ap.add_argument("--variant", choices=sorted(VARIANTS), default="prod", help="슬롯 이름의 변형(정식 WowAskSlot, dev WowAskDevSlot)")
     a = ap.parse_args(argv)
     s = SlotStore(a.root, variant=a.variant)

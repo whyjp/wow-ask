@@ -81,6 +81,10 @@ except ImportError:  # pragma: no cover
 REPO = wask_paths.DEV_REPO                       # 개발 체크아웃의 저장소 루트(호환 이름. 경로 계산은 wask_paths.Paths)
 DEFAULT_GAME_ROOT = wask_paths.DEFAULT_GAME_ROOT
 MARKERS = {v: info["marker"] for v, info in wask_paths.VARIANTS.items()}   # 변형별 프레임 표지(정식 WFA, dev WFD). 서비스는 자기 변형의 표지만 읽는다(docs/36c 14.6)
+FOREIGN_GRACE_S = 30          # 상대 변형의 표지만 이만큼 보이면 경고(양쪽 애드온이 함께 떠 있으면 자기 표지가 그 안에 온다)
+EXIT_ALREADY_RUNNING = 3      # 같은 쓰기 위치에서 같은 서비스가 이미 실행 중
+EXIT_FORGET_BUSY = 4          # --forget / --forget-thread 인데 서비스가 실행 중(서비스를 끈 뒤 실행)
+EXIT_LOCK_UNAVAILABLE = 5     # 락 파일을 열 수 없다(읽기 전용 위치, 권한)
 MARKER = MARKERS["prod"]                         # 정식 변형의 표지(호환 이름)
 KINDS = ("HELLO", "Q", "GIVEUP", "PUMP", "RESET", "NAMES", "STATE", "RPC", "THREAD", "CP", "QT", "QS", "PERSONA")   # CP/QT/QS: 계약 27
 PID_RE = re.compile(r"^[0-9a-f]{8}$")      # 계약 17.2: UnitGUID 의 8자리 16진 해시
@@ -1555,6 +1559,9 @@ class AskService:
         # 변형(docs/36c 14.6): 슬롯 이름의 변형이 곧 프레임 표지의 변형이다. 서비스는 자기 변형의 프레임만 읽고 자기 변형의 슬롯에만 쓴다
         self.variant = getattr(slots, "variant", "prod")
         self.service_name = wask_paths.service_name(self.variant)
+        self._foreign_marker_warned = False
+        self._first_foreign_t: float | None = None
+        self._foreign_variant = ""
         self.cache_epoch = cache_epoch      # None 이면 지문 검사를 하지 않는다(시험, 구버전 호환)
         # 답 캐시 서명의 앞부분(경로|모델, docs/36a 8절). 다른 경로·모델이 만든 답을 돌려주지 않는다. 빈 값은 '-'
         self.cache_route = cache_route(route_id, model)
@@ -2059,11 +2066,13 @@ class AskService:
             except Exception as e:  # 한 줄 오류로 서비스가 죽지 않게
                 self.stats["errors"] += 1
                 self._say(f"오류: 줄 처리 실패 {type(e).__name__}: {e}")
+        self._check_foreign_marker()
         return n
 
     def handle_line(self, line: str) -> bool:
         fr = parse_frame(line, self.variant)
         if fr is None:
+            self._note_foreign_marker(line)
             return False
         if (fr.sid, fr.seq) in self.seen:
             self.stats["dup"] += 1
@@ -2079,6 +2088,29 @@ class AskService:
          "RPC": self.on_rpc, "THREAD": self.on_thread,
          "CP": self.on_cp, "QT": self.on_qt, "QS": self.on_qs, "PERSONA": self.on_persona}[fr.kind](fr)
         return True
+
+    def _note_foreign_marker(self, line: str) -> None:
+        """상대 변형의 표지만 보이는 줄이 처음 나온 때를 적는다(`_check_foreign_marker` 가 쓴다). 프레임은 처리하지 않는다."""
+        if self._first_foreign_t is not None or self.stats["frames"] > 0:
+            return
+        mine = MARKERS[self.variant]
+        for v, m in MARKERS.items():
+            if v != self.variant and m in line and mine not in line:
+                self._first_foreign_t, self._foreign_variant = time.time(), v
+                return
+
+    def _check_foreign_marker(self) -> None:
+        """이 서비스의 프레임을 한 번도 못 받은 채 상대 변형의 표지만 FOREIGN_GRACE_S 초 넘게 보였으면 한 번만 경고한다(변형이 어긋난 서비스는
+        답을 조용히 놓친다). 정식·dev 애드온이 둘 다 떠 있으면 자기 표지가 그 안에 오므로 경고하지 않는다."""
+        if self._first_foreign_t is None or self._foreign_marker_warned or self.stats["frames"] > 0:
+            return
+        if time.time() - self._first_foreign_t < FOREIGN_GRACE_S:
+            return
+        self._foreign_marker_warned = True
+        v, mine = self._foreign_variant, MARKERS[self.variant]
+        self._say(f"경고: {MARKERS[v].split('|')[0]} 프레임만 보이고 {mine.split('|')[0]} 프레임은 없습니다. 이 서비스는 {self.service_name} 라서 "
+                  f"{wask_paths.VARIANTS[v]['service']} 짝의 프레임은 처리하지 않습니다. 짝이 맞는 서비스(--variant {v})를 쓰세요", level="warn",
+                  pub=f"경고: {v} 변형의 프레임만 보입니다(처리하지 않음)")
 
     def on_hello(self, fr: Frame):
         self.stats["hello"] += 1
@@ -3613,26 +3645,56 @@ def _main(argv=None) -> int:
         claude_runner.LOCAL_FIRST = True
     try:
         paths = wask_paths.Paths.from_options(repo=a.repo, resource_dir=a.resource_dir, data_dir=a.data_dir, variant=a.variant)
+        layout_default = wask_paths.resolve_variant(None, paths.mode, {})
+        _, source = wask_paths.variant_source(a.variant, paths.mode)
     except ValueError as ex:             # 환경 변수 WASK_VARIANT 의 잘못된 값
         print(f"[ask] 오류: {ex}")
         return 2
+    variant_note = ""
+    if source == "env" and paths.variant != layout_default:      # 환경 변수가 배치의 기본을 뒤집은 것은 눈에 띄게 적는다
+        variant_note = f" [변형: 환경 변수 {wask_paths.ENV_VARIANT}, 이 배치의 기본 {layout_default} 와 다름]"
     wask_paths.activate(paths)           # 인자를 받을 수 없는 곳(실행기의 작업 폴더 등)이 같은 배치를 쓴다
     if a.dashboard_port is None:
         a.dashboard_port = paths.default_port
-    lock = None
-    if not a.forget and not a.forget_thread:     # 삭제만 하는 실행은 서비스가 아니다
-        lock = single_instance.InstanceLock(paths.lock, paths.service_name, paths.variant)
-        try:
-            lock.acquire()
-        except single_instance.AlreadyRunning as ex:
-            print(f"[ask] 오류: {ex}")
-            return 3
-    _set_console_title(paths.service_name, lock is not None)
+    forgetting = bool(a.forget or a.forget_thread)
+    lock = single_instance.InstanceLock(paths.lock, paths.service_name, paths.variant)    # 삭제 실행도 같은 락을 잡는다(실행 중인 서비스가 지운 것을 되살린다)
     try:
-        return _serve(a, paths)
+        lock.acquire()
+    except single_instance.AlreadyRunning as ex:
+        if forgetting:
+            pid = ex.info.get("pid")
+            print(f"[ask] 오류: {paths.service_name} 가 실행 중입니다{f'(pid {pid})' if pid else ''}. "
+                  "서비스를 끈 뒤 --forget / --forget-thread 를 실행하세요(실행 중인 서비스가 지운 것을 다시 저장합니다)")
+            return EXIT_FORGET_BUSY
+        print(f"[ask] 오류: {ex}")
+        return EXIT_ALREADY_RUNNING
+    except single_instance.LockUnavailable as ex:
+        print(f"[ask] 오류: 락 파일을 열 수 없습니다(쓰기 위치 {paths.write_root}): {ex.cause}")
+        return EXIT_LOCK_UNAVAILABLE
+    _set_console_title(paths.service_name, not forgetting)
+    try:
+        return _serve(a, paths, variant_note)
     finally:
-        if lock is not None:
-            lock.release()
+        lock.release()
+
+
+def _coexistence_warnings(paths) -> list:
+    """개발 체크아웃 서비스가 같은 변형의 설치 환경 서비스와 함께 떠 있으면 알린다(거부하지 않는다). 둘은 같은 게임 로그의 같은 표지를 처리해
+    한 질의에 답이 두 번 나올 수 있다. 설치 환경 서비스의 락을 O_CREAT 없이 열어 잠금을 시도해 판단한다(`single_instance.held_by`)."""
+    if paths.mode != "dev":
+        return []
+    try:
+        other = wask_paths.user_data_root(variant=paths.variant) / "service.lock"
+    except NotImplementedError:
+        return []
+    if other == paths.lock:
+        return []
+    info = single_instance.held_by(other)
+    if info is None:
+        return []
+    pid = info.get("pid")
+    return [f"같은 변형({paths.variant})의 설치 환경 {wask_paths.service_name(paths.variant)} 가 실행 중입니다{f'(pid {pid})' if pid else ''}. "
+            f"{wask_paths.marker(paths.variant)} 프레임을 둘 다 처리해 답이 두 번 나올 수 있습니다. 둘 중 하나를 끄거나 다른 변형(--variant)으로 띄우세요 ({other})"]
 
 
 def _set_console_title(name: str, serving: bool) -> None:
@@ -3645,7 +3707,7 @@ def _set_console_title(name: str, serving: bool) -> None:
             pass
 
 
-def _serve(a, paths) -> int:
+def _serve(a, paths, variant_note: str = "") -> int:
     game_root = wask_paths.resolve_game_root(a.game_root)
     store = SlotStore(paths.resolve(a.slots_root, paths.slots_root), variant=paths.variant)
     if not store.root.is_dir():
@@ -3702,7 +3764,9 @@ def _serve(a, paths) -> int:
         print(f"[ask] 삭제: 프로필 {n}개, 스레드 메모리 {nt}개, 게임 호출 캐시 {nr}건"
               + ("" if profiles is not None else " (프로필 저장소 없음)"))
         return 0
-    print(f"[ask] {paths.service_name}: 변형 {paths.variant}, 프레임 {MARKERS[paths.variant]}, 쓰기 위치 {paths.write_root}")
+    print(f"[ask] {paths.service_name}: 변형 {paths.variant}, 프레임 {MARKERS[paths.variant]}, 쓰기 위치 {paths.write_root}{variant_note}")
+    for note in _coexistence_warnings(paths):
+        print(f"[ask] 경고: {note}")
     threads = None
     if a.thread_memory != "off":
         threads = memory.ThreadStore(threads_root, mode=a.thread_memory)

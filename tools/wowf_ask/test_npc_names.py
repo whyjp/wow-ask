@@ -439,7 +439,8 @@ class InstallIsolationTest(unittest.TestCase):
             self.assertNotIn("WowAskDevTools", txt, rel)
         txt = (self.REPO / "tools/wowf_ask/install.ps1").read_text(encoding="utf-8")
         names = set(re.findall(r"@\('([A-Za-z]+)'", txt))
-        self.assertEqual(names, {"WowAsk"})                         # 슬롯 256개는 WowAskSlot<번호> 로 따로 만든다
+        self.assertLessEqual(names, {"WowAsk"})                     # 이름을 직접 나열하지 않고 tools/addon_deploy.py 가 WowAsk-dev 와 슬롯만 놓는다
+        self.assertIn("addon_deploy.py", txt)
         self.assertNotIn("Get-ChildItem", txt)                         # dev 아래를 훑어 연결하지 않는다
 
 
