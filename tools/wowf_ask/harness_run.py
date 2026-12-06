@@ -8,16 +8,14 @@ from __future__ import annotations
 
 import threading
 
+from wask.answer_clean import FAST_MAX_LINES, PartialFields, accept_rejected, clamp_lines, flat_text, sanitize, strip_en_gloss
+from wask.entities import harvest_result
+from wask.harness_events import short, to_dashboard
 from wask.prompts import MCP_NAME
 
-from wask.answer_clean import FAST_MAX_LINES, PartialFields, accept_rejected, clamp_lines, flat_text, sanitize, strip_en_gloss
-from wask.harness_events import short, to_dashboard
-
 try:
-    from entities import harvest_result
     from executors.base import CANCEL_ANSWERED, CANCEL_HARD_CAP, CANCEL_STALLED
 except ImportError:  # pragma: no cover
-    from .entities import harvest_result
     from .executors.base import CANCEL_ANSWERED, CANCEL_HARD_CAP, CANCEL_STALLED
 
 

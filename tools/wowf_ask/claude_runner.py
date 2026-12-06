@@ -60,6 +60,39 @@ from wask.answer_clean import (  # noqa: F401
     lacks_evidence)
 from wask.harness_events import short as _short  # noqa: F401
 
+from wask.entities import (  # noqa: F401
+    _B_CLOSE,
+    _B_OPEN,
+    _harvest_local,
+    fit_refs,
+    REFS_LIMIT,
+    TOKEN_RE,
+    _ICON_RE,
+    _ICON_PATH_RE,
+    icon_path,
+    _icon_id,
+    _WOWDB_PATH_RE,
+    wowdb_path,
+    _ent,
+    harvest_entities,
+    GAME_LOC_FIELDS,
+    GAME_RESULT_TOOLS,
+    game_coord,
+    _game_point,
+    _put_game_loc,
+    harvest_game,
+    harvest_state_pois,
+    harvest_result,
+    _map_strings,
+    pick_rank,
+    collect_name_tokens,
+    _DROP,
+    _SEP,
+    _P_AFTER,
+    _DROP_RULES,
+    _tidy_drops,
+    finalize_refs)
+
 try:   # 실행기 어댑터(Claude CLI)와 정규 이벤트 → 화면 이벤트 파생
     from executors import claude_cli as _claude_cli
     from executors.base import CancelToken, McpServer, RunRequest
@@ -93,38 +126,6 @@ try:   # 실행기 어댑터(Claude CLI)와 정규 이벤트 → 화면 이벤�
         _kind_of,
         reject_kind)
     from harness_run import RunCollector, StallWatch
-    from entities import (  # noqa: F401
-        _B_CLOSE,
-        _B_OPEN,
-        _harvest_local,
-        fit_refs,
-        REFS_LIMIT,
-        TOKEN_RE,
-        _ICON_RE,
-        _ICON_PATH_RE,
-        icon_path,
-        _icon_id,
-        _WOWDB_PATH_RE,
-        wowdb_path,
-        _ent,
-        harvest_entities,
-        GAME_LOC_FIELDS,
-        GAME_RESULT_TOOLS,
-        game_coord,
-        _game_point,
-        _put_game_loc,
-        harvest_game,
-        harvest_state_pois,
-        harvest_result,
-        _map_strings,
-        pick_rank,
-        collect_name_tokens,
-        _DROP,
-        _SEP,
-        _P_AFTER,
-        _DROP_RULES,
-        _tidy_drops,
-        finalize_refs)
 except ImportError:  # pragma: no cover
     from .executors import claude_cli as _claude_cli
     from .executors.base import CancelToken, McpServer, RunRequest
@@ -158,38 +159,6 @@ except ImportError:  # pragma: no cover
         _kind_of,
         reject_kind)
     from .harness_run import RunCollector, StallWatch
-    from .entities import (  # noqa: F401
-        _B_CLOSE,
-        _B_OPEN,
-        _harvest_local,
-        fit_refs,
-        REFS_LIMIT,
-        TOKEN_RE,
-        _ICON_RE,
-        _ICON_PATH_RE,
-        icon_path,
-        _icon_id,
-        _WOWDB_PATH_RE,
-        wowdb_path,
-        _ent,
-        harvest_entities,
-        GAME_LOC_FIELDS,
-        GAME_RESULT_TOOLS,
-        game_coord,
-        _game_point,
-        _put_game_loc,
-        harvest_game,
-        harvest_state_pois,
-        harvest_result,
-        _map_strings,
-        pick_rank,
-        collect_name_tokens,
-        _DROP,
-        _SEP,
-        _P_AFTER,
-        _DROP_RULES,
-        _tidy_drops,
-        finalize_refs)
 
 MODEL = "haiku"
 # wowdb.wiki 는 https://azeroth.wiki/api/mcp 로 영구 이동(308)돼 있다(2026-12-02 확인, serverInfo wowdb-mcp 0.2.1).

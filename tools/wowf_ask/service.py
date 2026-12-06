@@ -313,7 +313,7 @@ EPOCH_FILES = (
     "harness_run.py",           # 결과 조립(줄 자르기, 거부된 답 채택)
     "wask/harness_events.py",        # 도구 결과 이벤트의 이름 변환: 출처 표시와 참조 수집이 읽는다
     "wask/answer_clean.py",          # 답 정리
-    "entities.py",              # 참조 수집과 확정
+    "wask/entities.py",              # 참조 수집과 확정
     "wask/lines_clean.py",           # 줄 정리, 참조 중복 제거
     "progress.py",              # 확인된 사실의 참조(facts_from_tool_result → DeepProgress.factrefs): 줄 먼저 쓰기(_on_lines)가
                                 # 엔티티로 넣어 finalize_refs 뒤 refs 에 남고, deep 실패 시 그 답이 최종으로 캐시된다
