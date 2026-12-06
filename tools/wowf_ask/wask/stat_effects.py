@@ -1,6 +1,6 @@
 """능력치(스탯) 낱말 판별과 능력치 1포인트의 효과 표. 표준 라이브러리만 쓴다. 모델 호출 없음.
 
-- 질문 분류(categories.py), 사전 조회(prefetch.py), 도구 응답(local_mcp.py)이 같은 낱말 규칙을 쓰도록 한 곳에 둔다.
+- 질문 분류(wask/categories.py), 사전 조회(wask/prefetch.py), 도구 응답(wask/local_mcp.py)이 같은 낱말 규칙을 쓰도록 한 곳에 둔다.
 - `stat_effect()` 는 local_list(kind=gear, stat=...) 응답의 `stat_effect` 필드 값이다. 확인한 것과 확인하지 못한 것을 나눠 돌려준다.
 
 데이터 출처와 검증 상태(2026-12-05 조회, 모두 [미검증]: 포에버 클라이언트에서 직접 확인하지 못함)

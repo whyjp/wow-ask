@@ -186,7 +186,7 @@ K2 가 끝난 때 MCP 자식 5개는 스크립트 경로로 실행됐다. 옮긴
 | 결정 `[설계 판단]` | 이유 |
 |---|---|
 | 모듈 실행(`-m`) + 설정의 `env` | 자식의 작업 폴더는 클로드의 빈 작업 폴더라 `wask` 를 찾을 곳이 없다. 설정의 `env` 로 모듈 경로를 주면 부모 프로세스 환경의 상속에 기대지 않는다. 스크립트 경로 실행(`<폴더>/wask/<이름>.py`)은 스크립트 폴더(`wask/`)가 `sys.path[0]` 가 돼 패키지 안 모듈 이름이 최상위로 보이므로 쓰지 않는다 |
-| 실행기에 `McpServer.env` 필드(기본 비어 있음) | `--mcp-config` JSON 은 `executors/claude_cli.mcp_config_json` 이 `McpServer` 에서 만든다. env 가 비면 JSON 은 이전과 같고 있을 때만 `"env"` 를 낸다. `executors/` 를 건드리는 유일한 변경이다 |
+| 실행기에 `McpServer.env` 필드(기본 비어 있음) | `--mcp-config` JSON 은 `wask/executors/claude_cli.mcp_config_json` 이 `McpServer` 에서 만든다. env 가 비면 JSON 은 이전과 같고 있을 때만 `"env"` 를 낸다. 실행기 패키지를 건드리는 유일한 K3 변경이다 |
 | 서버 파일 확인은 `mcp_available`(모듈 찾기), 서버 소스 원문은 `mcp_source`(모듈 로더의 `get_source`) | 코드 폴더의 `<이름>.py` 파일에 기대지 않는다. 같은 문자열 포함 검사(`prompts._local_has` 의 `"<도구>"`, 서비스의 `--faction` 등 인자 지원 확인)를 그대로 하되 원문을 모듈로 읽으므로 wheel 배치에서 값이 같다. `local_mcp` 를 import 해 `TOOLS` 를 보는 방식은 6.7천 줄 모듈을 프롬프트 import 때 실행하게 되고 판정 의미(원문 문자열)가 달라져 택하지 않았다 |
 | `mcp_script` 폐지 | 호출하는 쪽은 `mcp_command`·`mcp_available`·`mcp_source` 만 쓴다 |
 | `claude_runner.WOWDB_PROXY_SCRIPT` 이름 유지 | 파사드 골든(`runner_facade.json`)이 이름을 고정한다. 값은 프록시 모듈 파일 경로이고 쓰이지 않는다 |
@@ -203,10 +203,10 @@ K2 가 끝난 때 MCP 자식 5개는 스크립트 경로로 실행됐다. 옮긴
 
 - 실제 클로드 CLI(2.1.337)에 `--mcp-config` 로 `wowdb` 프록시와 `wowwiki` 를 주고 빈 작업 폴더에서 한 번 띄워 두 서버가 `connected` 로 시작하고 도구가 보이는 것을 확인했다 `[관찰]`(모델 호출 1회, 약 0.001달러). 서비스·게임은 쓰지 않았다.
 - 골든 변경(의도한 변경): `argv_golden.json` 과 `rawloop_golden.json` 은 `--mcp-config` 값의 `wowdb` 프록시 항목만 바뀐다. `"args": ["<TOOLS>\\wowdb_proxy_mcp.py", "--url", …]` 가 `"args": ["-m", "wask.wowdb_proxy_mcp", "--url", …], "env": {"PYTHONPATH": "<TOOLS>"}` 가 되어 인수 길이가 33자 늘어난다. 바뀐 인자는 argv 골든 82개(80개는 `--mcp-config` 값, 2개는 `mcp_config` 단독 사례)와 원시 루프 골든 14개이고 다른 인자는 같다.
-- 설치 환경 시험 `test_installed_layout.ModuleRunTest`: `wask/` 패키지 폴더만 복사한 폴더(wheel 의 site-packages 에 해당)를 모듈 경로로 하고 빈 작업 폴더에서 5개 자식을 `mcp_command` 가 만든 명령으로 띄운다. 도구 수와 정의 해시가 개발 체크아웃에서 띄운 것과 같고, 코드 폴더에 `local_mcp.py` 가 없어도 `prompts` 의 선택 도구(`LOCAL_TOOLS` 28개, `local_place` 포함, `NET_LOCAL_TOOLS` 1개)가 개발 체크아웃과 같다(K2 의 이월 항목이던 조용한 누락이 없다).
+- 설치 환경 시험 `test_installed_layout.ModuleRunTest`: `wask/` 패키지 폴더만 복사한 폴더(`site`)를 모듈 경로로 하고(부모 `PYTHONPATH` 는 없다) 빈 작업 폴더에서 5개 자식을 `mcp_command` 가 만든 명령으로 띄운다. 프로브의 `CODE_DIR`(`site`)가 이 인터프리터의 purelib·platlib·사용자 site 가 아니라서 `mcp_command` 는 5개 설정 모두에 `"env": {"PYTHONPATH": <site>}` 를 붙이고, 자식은 env 가 있는 상태로 뜬다. 이 시험이 보증하는 것: 코드 폴더에 `wask/` 외 파일이 없어도(`local_mcp.py` 등 스크립트와 `tools/wowf_ask` 의 다른 파일 없이) 자식 5개의 도구 수·정의 해시와 `prompts` 의 선택 도구(`LOCAL_TOOLS` 28개, `local_place` 포함, `NET_LOCAL_TOOLS` 1개)가 개발 배치와 같다(K2 의 이월 항목이던 조용한 누락이 없다). env 없는 분기(wheel 설치 환경에서 자식이 인터프리터 자신의 site 에서 `wask` 를 찾는 것)는 `test_wask_paths` 의 판정 단위 시험까지만 확인했고, 실제 설치 환경 end-to-end 는 P3b 의 wheel 설치 시험(가상환경 설치)이 맡는다 `[미검증]`.
 - `test_wask_paths` 에 모듈 존재 확인, 소스 읽기, site-packages 판정(env 없음)을 더했다.
 
-답 캐시 epoch 는 `EPOCH_FILES` 의 이름과 바이트가 바뀌어 달라지고(`wask/<이름>.py`, `wask/wowdb_tools.json`, `executors/base.py`, `executors/claude_cli.py`, `claude_runner.py`, `service.py`, `wask/prompts.py`), 처음 실행하면 답 캐시가 한 번 비워진다. `CACHE_SCHEMA`(2)와 `EPOCH_SERVICE_NAMES` 본문 해시는 같다.
+답 캐시 epoch 는 `EPOCH_FILES` 의 이름과 바이트가 바뀌어 달라지고(`wask/<이름>.py`, `wask/wowdb_tools.json`, `wask/executors/base.py`, `wask/executors/claude_cli.py`, `wask/claude_runner.py`, `wask/service.py`, `wask/prompts.py`; K3 시점의 경로 표기), 처음 실행하면 답 캐시가 한 번 비워진다. `CACHE_SCHEMA`(2)와 `EPOCH_SERVICE_NAMES` 본문 해시는 같다.
 
 K4 가 이어받은 항목(처리는 3.3.5).
 
@@ -259,7 +259,7 @@ K4 가 이어받은 항목(처리는 3.3.5).
 | 서비스 시작 파일 `tools/wowf_ask/service.py` 를 한 줄 진입(`from wask.service import main`, `sys.exit(main())`)으로 남긴다. 호환 층 금지의 유일한 예외다 | 시작 명령 `python -X utf8 tools\wowf_ask\service.py …` 가 README 두 개, 랜딩(`tools/site/install_steps.json`, `site/`)과 그 시험(`tools/test_publish_pages.py` 의 단언), 설치 안내, 서비스가 찍는 재현 명령(`report.py`)에 있다. 이 표기는 K5 에서 바꾸기로 했다. 시작 파일 없이는 개발 체크아웃에서 `python -m wask.service` 가 코드 폴더를 모듈 경로에 둬야 해서(`cd tools/wowf_ask` 또는 `PYTHONPATH`) 모든 안내와 실행 중 서비스의 시작 명령이 같이 바뀐다. 예외가 정당한 이유: ① 아무것도 다시 내보내지 않는 진입점이다. 옛 이름으로 패키지 모듈을 되살리는 호환 층(두 경로가 생기는 것)이 아니다. ② `import service` 하는 곳이 없고 시험이 이를 막는다. 서비스 모듈은 `wask.service` 하나라 `__main__` 로 두 번 가져와지지 않는다. ③ 모양(AST)과 `service.py --help` 가 `python -m wask.service --help` 와 같은 인자 목록을 내는지 `test_wask_package.LauncherTest` 가 고정한다. wheel 설치 환경에는 이 파일이 없다(콘솔 명령 `wask`, 3.3.2). |
 | 패키지 안 모듈은 K5 모듈 4개(`slots`, `report`, `iconstore`, `npc_names`)만 최상위 이름으로 가져와도 된다 | 4개는 명령줄 진입 안내가 걸려 있어 K4 에서 옮기지 않기로 했다. 안쪽이 바깥을 가져오는 방향은 예외 목록과 잎 확인 시험으로 한정한다. 서비스는 `python -m wask.service` 로 띄울 때도 코드 폴더가 모듈 경로에 있어야 이 4개를 찾는다(개발 체크아웃 한정이고 K5 가 이를 없앤다) |
 | 답 캐시 epoch 의 재료 기준 폴더는 코드 폴더(`wask_paths.CODE_DIR`)이고 `EPOCH_SERVICE_NAMES` 원문은 `<코드 폴더>/wask/service.py` 에서 읽는다 | 재료 이름이 모두 `wask/<이름>` 이라 기준은 `wask` 의 부모다. 서비스 모듈이 `wask/` 로 옮겨져 이전 기준(서비스 파일이 있는 폴더)이 `wask/` 가 되기 때문이다. 이름과 바이트가 바뀌어 epoch 는 바뀌지만, 함수 본문 해시는 파일 경로를 넣지 않아 같다 |
-| 실행기 경계 시험(`test_executor_boundary`)은 의미를 새 위치에서 같게 쓴다 | `wask/executors/` 가 `wask.executors` 밖의 우리 모듈(`wask.<이름>`)과 패키지 밖 최상위 모듈을 가져오지 않고, 실행기만 가져와도 그것들이 로드되지 않는다. K2 까지는 `wask.<이름>` 이 "하네스 모듈" 목록에 없어 `wask.*` 가져오기를 놓쳤다. 이제는 잡는다 |
+| 실행기 경계 시험(`test_executor_boundary`)은 새 위치에서 같은 규칙을 쓴다 | `wask/executors/` 가 `wask.executors` 밖의 우리 모듈(`wask.<이름>`)과 패키지 밖 최상위 모듈을 가져오지 않고, 실행기만 가져와도 그것들이 로드되지 않는다. 옮기면서 `wask.executors.*` 는 허용하도록 가져온 이름을 이름 단위로 세분화했고, 상대 import 는 수준 1 이상을 모두 금지로 강화했다. 한계 `[관찰]`: 이 시험은 정적 AST 라 `importlib.import_module` 같은 동적 import 는 잡지 못한다(실행 시점의 `sys.modules` 검사가 일부를 보완한다) |
 | `McpServer.env` 지원은 `Capabilities` 필드로 알리지 않는다(보류) | 비교. 안 A: `Capabilities.mcp_env` 를 더한다. 하네스가 분기할 코드가 없고(36a 6절은 하네스가 실제로 분기하는 것만 둔다) 쓰는 곳이 없는 필드가 된다. 안 B(채택): 계약으로만 둔다. `McpServer.env` 는 stdio 서버가 받을 환경이고, 어댑터는 stdio 서버를 띄울 때 이를 줘야 한다(Claude 어댑터는 설정 JSON 의 `"env"`). 두 번째 어댑터(P5)가 `env` 를 전달하지 못하면 그때 필드와 하네스 분기를 함께 더한다. 동작 변화 0 이다(36a 6절 참고) |
 | 패키지 안 `try/except ImportError` 상대 import 대체 경로를 한 줄 절대 import 로 합친다(`claude_cli`, `harness_run`, `watchdog`, `claude_runner`) | 패키지 안 상대 import 금지(`test_wask_package`). 대체 경로는 최상위 모듈 시절의 것이고 동작이 같다 |
 
@@ -271,7 +271,7 @@ K4 가 이어받은 항목(처리는 3.3.5).
 | 러너 직접 호출 | `python -X utf8 -m wask.claude_runner --intent … --show-cmd`(`report.py` 의 재현 문구) |
 | wowdb 한 건 조회 | `python -X utf8 -m wask.wowdb s "Frostbolt" --level 20` |
 
-**결과.** 서비스 시험 2107 → 2111(`test_wask_package` 의 시험 4개 추가: 예외 모듈이 잎임, 시작 파일의 모양, 시작 파일을 가져오는 곳 없음, 시작 파일과 모듈 실행의 인자 목록). 애드온 mock 3226, dev 155, `wowf_db` 351, 문서 106, css 18 은 그대로 통과한다. 기준 실패 1건(`test_npc_absent…test_repository_json_strings_have_no_signal`)은 K3 이전부터 같고, 병렬 샤드에서 `test_wowdb_proxy.test_failures_become_iserror`(시간 제한 단언)가 부하로 한 번 흔들린 적이 있으나 단독 실행은 통과한다 `[미검증: 원인]`. 앵커와 해시는 모든 묶음에서 같다: `SYSTEM_PROMPT 62daab772287`, `TOOLS 29 296982fd 33037393`, `QH 994`, `ZQN 220`, `deep 10320`, `EPOCH_SERVICE_NAMES` 본문 해시 `2ecca5dae80e2413`, `CACHE_SCHEMA 2`. argv 골든, 원시 루프 골든, 파사드 골든, 프롬프트 해시 골든은 갱신하지 않았다(고칠 변경이 없다).
+**결과.** 서비스 시험 2107 → 2111(`test_wask_package` 의 시험 4개 추가: 예외 모듈이 잎임, 시작 파일의 모양, 시작 파일을 가져오는 곳 없음, 시작 파일과 모듈 실행의 인자 목록). 애드온 mock 3226, dev 155, `wowf_db` 351, 문서 106, css 18 은 그대로 통과한다. 기준 실패 1건(`test_npc_absent…test_repository_json_strings_have_no_signal`)은 K3 이전부터 같고, 병렬 샤드에서 `test_wowdb_proxy.test_failures_become_iserror`(시간 제한 단언)가 부하로 한 번 흔들린 적이 있으나 단독 실행은 통과한다 `[미검증: 원인]`. 앵커와 해시는 모든 묶음에서 같다: `SYSTEM_PROMPT 62daab772287`, `TOOLS 29 296982fd 33037393`, `QH 994`, `ZQN 220`, `deep 10320`, `EPOCH_SERVICE_NAMES` 본문 해시 `2ecca5dae80e2413`, `CACHE_SCHEMA 2`. 본문 해시 산출: `tools/wowf_ask` 폴더에서 `python -B -X utf8 -c "import hashlib, pathlib, wask.service as sv; p = sv.service_name_sources(pathlib.Path('wask/service.py').read_text(encoding='utf-8')); h = hashlib.sha256(); [h.update(n.encode() + b'\0' + (p[n] or '-').encode() + b'\0') for n in sorted(p)]; print(h.hexdigest()[:16])"` (이름별 소스 구간을 이름 순으로 `이름 NUL 본문 NUL` 로 이어 sha256, 앞 16자. 없는 이름은 `-`). K3 가 끝난 `service.py` 에서도 같은 식이 같은 값을 낸다. argv 골든, 원시 루프 골든, 파사드 골든, 프롬프트 해시 골든은 갱신하지 않았다(고칠 변경이 없다).
 
 답 캐시 epoch 는 `EPOCH_FILES` 의 이름과 바이트가 바뀌는 묶음(K4-a 1·2, K4-b 1)에서 바뀌고, 재료가 아닌 모듈만 옮긴 묶음(K4-b 2 대시보드, K4-b 3 서비스. 본문 해시가 같다)에서는 바뀌지 않는다. 이 변경을 처음 실행하면 답 캐시가 한 번 비워진다(docs/11 45절). `epoch(no db)` 값(위키 수정 시각 포함)은 묶음 순서대로 `389e0af00865`, `19b4a51b3385`, `42486ba21b2b`, `42486ba21b2b`, `42486ba21b2b` 이다.
 
@@ -386,7 +386,7 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 | 수집(개발 전용): 요청·상태 파일, 사이드카 | `collect_dir`, `collected_dir` | `data/ask/collect/`, `data/db/collected/` | **없음(`None`)**. 서비스는 제목 수집과 NPC 이름 수집을 붙이지 않는다 |
 | 설정, 감사 로그, 창 저장소, 창 크기·위치, 로그, vault | 아직 없음 | 없음 | P4·P5 가 만든다(`ask\settings.json`, `audit.jsonl`, `webview\`, `window.json`, `logs\`, `vault\`) |
 
-- 샌드박스는 하네스(`claude_runner.py`)가 `RunRequest.workdir` 에 `sandbox_dir()` 를 담아 실행기에 준다. 실행기(`executors/`)는 경로 계층을 import 하지 않는다(P1 경계). 실행기의 마지막 기본값(`workdir` 없이 부를 때)은 개발 위치와 같은 값이다.
+- 샌드박스는 하네스(`wask/claude_runner.py`)가 `RunRequest.workdir` 에 `sandbox_dir()` 를 담아 실행기에 준다. 실행기(`wask/executors/`)는 경로 계층을 import 하지 않는다(P1 경계). 실행기의 마지막 기본값(`workdir` 없이 부를 때)은 개발 위치와 같은 값이다.
 - `local_mcp` 자식은 캐시 위치가 개발 기본(이 체크아웃의 `data/cache/wowf_io`)과 다를 때 `--wowf-io-cache <폴더>` 를 받는다. 설치 환경 배치에서는 항상 붙고, 개발 배치에서는 `--repo` 가 이 체크아웃과 다르거나 `--data-dir` 를 줬을 때 붙는다(`Paths.wowf_io_args`). 환경 변수가 MCP 자식에게 닿는다고 가정하지 않고 인자로 준다.
 - 질문 원문이 든 `queries.jsonl`, 프로필, 스레드 메모리는 쓰기 폴더에만 있다.
 
@@ -427,7 +427,7 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 - 설치 환경에서는 제목 수집(계약 27)과 NPC 이름 수집을 끈다(5.2 의 권고를 확정). 수집값은 DB 를 다시 만들 때만 쓰이고 DB 는 미리 빌드해 싣는다.
 - 경로를 받을 수 없는 곳(실행기의 작업 폴더 등)만 `wask_paths.active()` 를 읽는다. 서비스가 시작할 때 `activate(paths)` 로 한 번 정하고, 정하지 않으면 개발 배치다. 숨은 전역이므로 쓰는 곳을 늘리지 않는다(지금은 `claude_runner.sandbox_dir` 하나).
 - 개발 배치에서도 `--repo` 가 이 파일의 저장소와 다르면 데이터·위키·슬롯은 그 `--repo` 를 따르고, css 와 애드온 소스는 코드와 같이 오는 것이라 이 파일의 저장소를 따른다(`--repo` 의 의미는 그대로다).
-- 답 캐시 epoch: 재료 파일(`claude_runner.py`, `local_mcp.py`, `localdb.py`)의 바이트가 바뀌어 새 코드의 첫 실행에서 기존 답 캐시가 한 번 비워진다. 저장 전 후처리 함수 본문(`EPOCH_SERVICE_NAMES`)과 `CACHE_SCHEMA` 는 바꾸지 않았다. 새 모듈 `wask_paths.py` 는 `EPOCH_EXCLUDED` 에 있다(경로 계산뿐).
+- 답 캐시 epoch: 재료 파일(`wask/claude_runner.py`, `wask/local_mcp.py`, `wask/localdb.py`)의 바이트가 바뀌어 새 코드의 첫 실행에서 기존 답 캐시가 한 번 비워진다. 저장 전 후처리 함수 본문(`EPOCH_SERVICE_NAMES`)과 `CACHE_SCHEMA` 는 바꾸지 않았다. 새 모듈 `wask_paths.py` 는 `EPOCH_EXCLUDED` 에 있다(경로 계산뿐).
 
 ### 5.7 수용 기준 (P2)와 증거
 
@@ -497,7 +497,7 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 
 - NAMES 프레임은 애드온에서 서비스로 가는 단방향이다. 애드온이 클라이언트 API 로 새로 확인한 이름만 보낸다. 서비스가 채운 `lk` 는 보내지 않는다.
 - 게임 API 로는 이름만 일부 얻을 수 있고(캐시에 있을 때), 임의 NPC 의 위치, 퀘스트의 시작 NPC, 택일 관계는 얻을 수 없다 `[미검증]`.
-- `claude_runner.py`, `local_mcp.py`, `categories.py` 는 이 동작과 무관하고 접두 해시가 같다.
+- `wask/claude_runner.py`, `wask/local_mcp.py`, `wask/categories.py` 는 이 동작과 무관하고 접두 해시가 같다.
 - 배포에서 데이터 파일 2,868,134바이트가 빠지고, 접속 때 데이터 표를 올리지 않는다.
 - 슬롯 레코드가 커진다: 합성 표본에서 평균 +34~68%, 누적 답 3개 × 참조 16개가 최대 19,433B(상한 24,576B 의 79%). 상한을 넘을 때의 절단 순서는 docs/11 19.4.
 

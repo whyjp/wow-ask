@@ -1,6 +1,6 @@
 """정규 이벤트 → 대시보드·진행 표시 이벤트(하네스 쪽 파생).
 
-실행기는 정규 이벤트(executors/base.py)만 낸다. 대시보드, progress.py, grounding.py, service.py 와 시험이 읽는 모양
+실행기는 정규 이벤트(wask/executors/base.py)만 낸다. 대시보드, progress.py, grounding.py, service.py 와 시험이 읽는 모양
 (`init`, `tool_use`, `tool_result`, `text`, `thinking`, `result`, `mark`)은 여기서 한 번만 만든다.
 `wowdb.` 접두 변환 같은 화면 규칙도 이 파생 단계의 몫이다.
 """

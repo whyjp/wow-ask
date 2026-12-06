@@ -1,6 +1,7 @@
 # 36a. 하네스 코어와 실행기 어댑터 분리 설계 (36 부록)
 
 ## 문서 정보
+- 경로 표기: 이 문서의 `claude_runner.py`, `executors/…`, `watchdog.py`, `prefetch.py`, `harness_run.py`, `service.py` 같은 모듈 이름은 `tools/wowf_ask/wask/` 아래의 파일로 읽는다(P3a K2~K4 가 옮겼다). 줄 번호는 옮기기 전 `claude_runner.py` 기준의 관찰이다.
 - 상위 문서: [36-public-beta-plan](36-public-beta-plan.md) 2절. 작성 2026-12-05. 상태: **P1 부분(경계 1, 12절의 S0~S6)은 이 설계로 구현돼 main `3533c7e` 에 병합됐다(2026-12-06). P1b(8절)도 구현돼 main `20b1970` 에 병합됐다(2026-12-06).** 실험 경로용 `ToolLoop`(P6)는 설계안이다. 이 문서는 코드를 바꾸지 않는다.
 - 근거: 하네스 결합도 분석 보고서(이하 HN, 36의 9절에 위치), `docs/21-providers.md`, `docs/results/providers/event-mapping.md`, 코드 직접 확인(줄 번호는 P1 전의 main `9a8bd59` 에서 확인한 것이다 `[관찰]`. P1 병합 뒤(main `3533c7e`) 러너 코드의 일부가 `executors/` 와 하네스 모듈로 옮겨졌으므로, 이 문서의 `claude_runner.py`·`service.py` 줄 번호는 P1 전의 위치를 가리킨다).
 - 표기: `[관찰]` 이 문서 작성 중 코드나 명령으로 확인, `[관찰 HN]` 보고서가 확인, `[인용]` 문서 근거, `[추정]`, `[미검증]`, `[설계 판단]` 근거 자료 없이 내린 설계 선택.
@@ -54,7 +55,7 @@
 Python 스케치다. 이름과 필드는 구현 때 확정한다. docs/21 4.2 의 `AgentProvider.run` 을 출발점으로 하되 로그인을 떼고(36b), 필드를 실제로 쓰는 것만 남겼다.
 
 ```python
-# executors/base.py
+# wask/executors/base.py
 @dataclass(frozen=True)
 class McpServer:
     name: str                  # wowlocal, wowwiki, wowfstate, wowgame, wowdb

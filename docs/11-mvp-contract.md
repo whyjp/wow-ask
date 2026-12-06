@@ -746,7 +746,7 @@ claude -p ──stdio MCP "wowgame"──▶ 파일 IPC ──▶ 서비스 ─�
 
 실측 동기(대시보드 progress_log): 깊은 답 43초 = 시작·첫 계획 8.3초 + 순차 도구 3~6회 18~20초 + 최종 생성 17초(lines 와 report 를 한 번에).
 
-### 23.1 사전 병렬 조회 (`tools/wowf_ask/prefetch.py`)
+### 23.1 사전 병렬 조회 (`tools/wowf_ask/wask/prefetch.py`)
 - 모델을 띄우기 전에 질문에서 **확실히 일치하는** 이름(로컬 DB 사전 `grounding.Lexicon` + `find_mentions`, 체인 이름과 위키 태그)을 찾아 조회를 동시에 실행한다. 대상 도구는 `local_place/npc/quest/item/ability/recipe/dungeon/talent/chain`, `wiki_search`, `player_state`(프로필이 있을 때: 퀘스트 진행, 위치 질문이면 `quest_pois`)다. wowdb와 웹은 제외한다.
 - 조회는 각 MCP 서버 객체의 공개 디스패치 `handle(tools/call)`를 프로세스 안에서 부르므로 결과가 MCP 도구와 바이트까지 같고 필터(`--faction/--race/--class/--profile`)도 같다. 코드는 복제하지 않았다. 러너는 `local_mcp`/`wiki_mcp` 구성 인자에서 이 값을 읽는다.
 - 종류 판정: 지명+지도 → 지명, 아이템+기술 → 둘 다, 아이템+제작법 → 둘 다, 던전+지명 → 질문에 던전이라는 말이 있을 때만 던전이고 아니면 지명. 셋 이상이거나 모르는 조합은 모호로 보고 건너뛴다. 의도는 규칙으로 분류한다(chain > quest > place > talent > spell > npc > item > dungeon > general).
@@ -835,7 +835,7 @@ WowfAskDB.chars[pid]  -- 기존(캐릭터 상태, 변경 없음)
 Q: 러너(`ask_stream` watchdog, 단계별 한도, 이벤트 훅, salvage 프롬프트/tier), B: 서비스(하트비트 스레드, 윈도우 48, salvage 실행, 레코드 필드, 서킷 브레이커 연동, 통계), A: 애드온(무활동 타이머, 폴링/윈도우, 라벨), D: 대시보드.
 
 ### 25.7 러너 구현 (Q, 2026-12-03)
-- `tools/wowf_ask/watchdog.py`: `Watchdog(limits=None, hard_cap=180, clock=time.monotonic)`의 `on_raw(ev)`, `check() -> None|{tool, phase(tool|model|hard_cap), waited_s, limit_s}`, `candidate() -> None|{tool, waited_s, limit_s, label}`(한도의 절반을 넘으면 `wowdb 응답 대기 12초`), `merge_limits({"wowdb": 20, "model": 25, "web": 25, …})`.
+- `tools/wowf_ask/wask/watchdog.py`: `Watchdog(limits=None, hard_cap=180, clock=time.monotonic)`의 `on_raw(ev)`, `check() -> None|{tool, phase(tool|model|hard_cap), waited_s, limit_s}`, `candidate() -> None|{tool, waited_s, limit_s, label}`(한도의 절반을 넘으면 `wowdb 응답 대기 12초`), `merge_limits({"wowdb": 20, "model": 25, "web": 25, …})`.
 - **묶음 시계** [관찰]: 같은 assistant 메시지에서 시작한 도구들은 CLI가 차례로 실행할 수 있다. 실측에서 40초 지연 wowdb와 같은 턴의 로컬 조회가 8.4초에 8초 한도를 넘었다고 잘못 판정됐다. 그래서 묶음 하나를 시계 하나로 보고, 묶음 안 도구 중 가장 큰 한도를 쓰며, 원인 후보는 아직 끝나지 않은 도구 중 한도가 가장 큰 것으로 한다.
 - `claude_runner.ask_stream(..., timeout=180(하드 상한), stall_limits=None, watch_poll=0.5)`: 늘 `--include-partial-messages`를 쓴다(긴 최종 생성 중에도 이벤트가 와서 모델 멈춤을 잘못 판정하지 않는다). 멈추면 프로세스를 끝내고 `{"ok": False, "error": "stalled"|"timeout", "stalled": {...}, "tool_events": [...], "wowdb": [...pending]}`를 돌려준다. 진행 이벤트는 `{"type": "stall_candidate", label, …}`와 `{"type": "stall_clear"}`다. 결과에는 성공·실패와 관계없이 `tool_events=[{name, body, ok, ms, input}]`(사전 조회 포함)를 싣는다.
 - 2026-12-04: `result` 수신 시 즉시 반환과 반환 뒤 프로세스 정리, 계측 키는 30절.
@@ -1900,7 +1900,7 @@ NPC 한국어 이름 수집은 로컬 개발자 전용 디버그 모드이며 �
 
 ## 44. 개정 v13.19: 하네스와 실행기 경계 (2026-12-06, 프로토콜·슬롯 필드·답 캐시 키 변경 없음)
 
-백엔드 `tools/wowf_ask` 의 모델 호출은 두 층으로 갈라져 있다. 설계는 `docs/36a`, 파일별 구조는 `tools/wowf_ask/executors/README.md` 다.
+백엔드 `tools/wowf_ask` 의 모델 호출은 두 층으로 갈라져 있다. 설계는 `docs/36a`, 파일별 구조는 `tools/wowf_ask/wask/executors/README.md` 다.
 - 하네스가 정하는 것: 시스템 프롬프트와 범주 하네스, 스키마, 허용 도구와 붙일 MCP 서버, 턴·예산 상한, 사전 조회, 워치독 판정, 증거 수집, 답 정리, 신뢰도 강등.
 - 실행기가 하는 것: 그 요청(`RunRequest`)을 모델 호출 수단(현재 `claude -p`)으로 돌리고 정규 이벤트(session, tool_start, tool_end, text, thinking, partial, heartbeat, final, schema_reject, mark)로 되돌려 준다. 취소 요청(`CancelToken`)을 듣는다. 인자 조립, 프로세스, 원시 이벤트 형식, 기동 계측, 사용량 집계, 결과 뒤 정리가 여기 안에 있다.
 - 의존 방향은 하네스 → 실행기 한쪽이다. `executors/` 는 하네스 모듈을 import 하지 않는다(`test_executor_boundary`).
