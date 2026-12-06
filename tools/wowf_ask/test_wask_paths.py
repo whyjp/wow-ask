@@ -31,7 +31,7 @@ class DevLayoutTest(unittest.TestCase):
         self.assertEqual(wp.DEV_REPO, REPO)
 
     def test_default_positions_match_current_code(self):
-        p = wp.Paths.dev()
+        p = wp.Paths.dev(variant="prod")        # 개발 체크아웃에서 정식 변형(--variant prod)의 위치는 이전과 같다. dev 변형은 test_service_variant
         self.assertEqual(p.mode, "dev")
         self.assertEqual(p.base_dir, REPO)
         self.assertEqual(p.code_dir, HERE)
@@ -71,7 +71,7 @@ class DevLayoutTest(unittest.TestCase):
     def test_custom_repo_moves_data_but_not_code_resources(self):
         """--repo 는 데이터·위키·슬롯의 기준이고, css·애드온은 코드와 같이 오므로 이 파일 기준이다(지금 동작)."""
         with tempfile.TemporaryDirectory() as d:
-            p = wp.Paths.dev(d)
+            p = wp.Paths.dev(d, variant="prod")
             self.assertEqual(p.cache, Path(d) / "data" / "ask" / "cache.json")
             self.assertEqual(p.wiki_dir, Path(d) / "wiki")
             self.assertEqual(p.slots_root, Path(d) / "dev" / "WowAskSlots")
@@ -152,7 +152,7 @@ class InstalledLayoutTest(unittest.TestCase):
     def test_every_field_is_classified(self):
         """새 경로 필드를 만들면 읽기·쓰기 중 한 곳에 분류해야 한다(이 시험을 고쳐 넣는다)."""
         names = {f.name for f in dataclasses.fields(wp.Paths)}
-        known = set(READ_FIELDS) | set(WRITE_FIELDS) | {"mode", "base_dir", "collect_dir", "collected_dir"}
+        known = set(READ_FIELDS) | set(WRITE_FIELDS) | {"mode", "variant", "base_dir", "collect_dir", "collected_dir", "lock"}
         self.assertEqual(names, known)
 
     def test_wowf_io_args_in_installed(self):
