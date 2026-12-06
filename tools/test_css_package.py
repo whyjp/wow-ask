@@ -248,7 +248,7 @@ class DashboardServesSourceTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         sys.path.insert(0, str(REPO / "tools" / "wowf_ask"))
-        import dashboard_server as ds
+        import wask.dashboard_server as ds
         cls.ds = ds
         cls.srv = ds.start(object(), 0)
 

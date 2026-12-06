@@ -420,7 +420,7 @@ class RecordFileTest(unittest.TestCase):
 
     def test_no_other_id_systems(self):
         # 질의 ID 외의 ID 계통(로그 ID, 접미사 붙은 표시 ID, 별도 표시 필드, sid 기반 번호)이 코드에 남아 있지 않다
-        for name in ("service.py", "wask/qhistory.py", "report.py", "dashboard/app.js", "dashboard_server.py"):
+        for name in ("service.py", "wask/qhistory.py", "report.py", "dashboard/app.js", "wask/dashboard_server.py"):
             src = (HERE / name).read_text(encoding="utf-8")
             for word in ("log_id", "base_id", "_display_id", "anon_qid", "qref", "also_matched", "sid 앞 6자"):
                 self.assertNotIn(word, src, f"{name}: {word}")

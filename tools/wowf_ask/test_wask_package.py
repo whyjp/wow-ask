@@ -82,12 +82,18 @@ def _imports(path: Path) -> list:
     return out
 
 
+# 명령줄 진입(`python tools\wowf_ask\<이름>.py …`)을 문서와 랜딩이 안내해서 K5 에서 안내와 함께 옮기는 모듈(36c 3.3.3). 그때까지는
+# 패키지 안 모듈이 최상위 이름으로 가져오는 것을 허용한다. 이 모듈들은 우리 다른 모듈을 최상위 이름으로 가져오지 않는 잎이어야 한다(아래 시험).
+SCRIPT_MODULES_KEPT_FOR_K5 = {"slots", "report", "iconstore", "npc_names"}
+
+
 class PackageBoundaryTest(unittest.TestCase):
     def test_package_modules_do_not_import_script_modules(self):
         """패키지 안 모듈은 아직 옮기지 않은 최상위 모듈(tools/wowf_ask/*.py)을 import 하지 않는다(의존 방향: 옮긴 쪽이 안쪽).
         우리 모듈끼리는 절대 경로 `wask.<이름>` 으로만 가져온다(상대 import 와 이름 충돌을 피한다)."""
         top = {p.stem for p in HERE.glob("*.py")} | {p.name for p in HERE.iterdir() if p.is_dir() and (p / "__init__.py").exists()}
         top -= {"wask"}
+        top -= SCRIPT_MODULES_KEPT_FOR_K5          # K5 에서 옮기기 전까지 허용하는 잎 모듈(아래)
         bad = []
         for f in pkg_files():
             for line, name, level in _imports(f):
@@ -95,6 +101,16 @@ class PackageBoundaryTest(unittest.TestCase):
                     bad.append((f.name, line, "상대 import"))
                 elif name in top:
                     bad.append((f.name, line, f"최상위 모듈 {name}"))
+        self.assertEqual(bad, [])
+
+    def test_k5_pending_modules_are_leaves(self):
+        """허용한 최상위 모듈은 우리 모듈을 최상위 이름으로 가져오지 않는다(패키지 → 스크립트 → 패키지 되돌림이 없다)."""
+        top = {p.stem for p in HERE.glob("*.py") if not p.name.startswith("test_")} - SCRIPT_MODULES_KEPT_FOR_K5
+        bad = []
+        for name in sorted(SCRIPT_MODULES_KEPT_FOR_K5):
+            for line, root, level in _imports(HERE / f"{name}.py"):
+                if level or root in top or root in SCRIPT_MODULES_KEPT_FOR_K5:
+                    bad.append((name, line, root))
         self.assertEqual(bad, [])
 
     def test_package_marker_has_no_imports(self):

@@ -386,7 +386,7 @@ class ServiceMemoryTest(unittest.TestCase):
         st = self.e.svc.state()
         self.assertEqual(set(st["retention"]) >= {"last_run", "enabled", "size_bytes", "deleted"}, True)
         self.assertTrue(st["memory"]["enabled"])
-        import dashboard_server
+        import wask.dashboard_server as dashboard_server
         srv = dashboard_server.start(self.e.svc, 0)
         self.addCleanup(dashboard_server.stop, srv)
         port = srv.server_address[1]

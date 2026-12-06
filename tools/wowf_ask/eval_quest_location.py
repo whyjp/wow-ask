@@ -241,7 +241,7 @@ def build_service(root: Path, model: str, port: int | None, fake: bool = False):
                              rpc=rpc, catalog_path=CATALOG, local=local, local_mcp=local_cfg)
     server = None
     if port:
-        import dashboard_server
+        import wask.dashboard_server as dashboard_server
         server = dashboard_server.start(svc, port, icons_dir=root / "icons")
     return svc, server, logs
 
@@ -303,7 +303,7 @@ def run_scenario(name: str, model: str, port: int | None, keep: bool, fake: bool
     svc.stop_event.set()
     runner.join(5)
     if server:
-        import dashboard_server
+        import wask.dashboard_server as dashboard_server
         dashboard_server.stop(server)
     res = summarize(name, sc, det or {}, slot_txt, addon.calls, wall)
     if keep:

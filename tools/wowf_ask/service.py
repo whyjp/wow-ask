@@ -368,7 +368,7 @@ EPOCH_EXCLUDED = {
     "wask/collect.py": "퀘스트 제목 수집",
     "npc_names.py": "NPC 이름 수집(개발 전용)",
     "report.py": "디버깅 리포트",
-    "dashboard_server.py": "대시보드",
+    "wask/dashboard_server.py": "대시보드",
     "iconstore.py": "아이콘 저장소(대시보드)",
     "wask/iconstore_blp.py": "아이콘 변환(대시보드)",
     "persona_cases.py": "시험 자료",
@@ -3693,7 +3693,7 @@ def _main(argv=None) -> int:
           f"{'끔' if a.no_retention else f'{a.retention_days:g}일'}")
     server = None
     if not a.no_dashboard:
-        import dashboard_server
+        import wask.dashboard_server as dashboard_server
         try:
             server = dashboard_server.start(svc, a.dashboard_port, icons_dir=paths.icons_dir, icon_fetch=not a.no_icon_fetch,
                                             static_dir=paths.dashboard_dir, css_dir=paths.css_dir)
