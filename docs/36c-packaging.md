@@ -315,6 +315,35 @@ K5 가 넘기는 것(P3b).
 - 접두 없는 모듈 이름은 읽는 규칙으로 처리하므로 문서가 바뀔 때 접두를 붙이면 된다.
 - 애드온 파일의 바이트가 바뀌어 K5 에서 건드리지 않은 모듈 경로 표기(시작 파일 표기와 함께 일괄 정리): `dev/WowfAsk/README.md` 295행의 `tools/wowf_ask/service.py` `_addon_fields`, `dev/WowfAsk/tests/run_tests.py` 2884행 주석.
 
+#### 3.3.7 P3b 단일 wheel 구성 `[관찰]` `[설계 판단]`
+
+**wheel 의 모양.** `uv build --wheel` 이 만드는 `wow_ask-<버전>-py3-none-any.whl` 의 최상위 이름은 `wask` 와 `wow_ask-<버전>.dist-info` 둘뿐이다. 코드 밖 읽기 자원은 모두 `wask/resources/`(`wask_paths.RESOURCES_DIR`) 아래에 있다.
+
+| wheel 안 위치 | 저장소 원본 | 제외 |
+|---|---|---|
+| `wask/` | `tools/wowf_ask/wask/` | `__pycache__` |
+| `wask/resources/dashboard/` | `tools/wowf_ask/dashboard/` | `dev_mock.py`, `check_layout_stability.py` |
+| `wask/resources/css/` | `css/` | |
+| `wask/resources/addon/WowfAsk/` | `dev/WowfAsk/` | `tests/` |
+| `wask/resources/data/wiki/` | `wiki/` | `.gitignore` 가 막는 것(`wiki/_user/`) |
+| `wask/resources/data/local.sqlite.xz`, `manifest.json` | `datapack/` 두 파일(바이트 그대로) | |
+| `wask/resources/data/licenses/` | `licenses/` | |
+| `wask/resources/wowf_db/quest_alts.py` | `tools/wowf_db/quest_alts.py` | |
+| `wow_ask-<버전>.dist-info/licenses/` | `LICENSE`, `NOTICE.md`, `licenses/*`(`license-files`) | |
+
+`dev/WowfAskDev/`, 시험, 평가·개발 도구, `tools/wowf_db/` 의 나머지, `docs/`, `site/` 는 들어가지 않는다. 파일 목록은 골든(`tools/wowf_ask/testdata/wheel_files.txt`)으로 고정한다(P3b 수용 기준 (2), `test_wheel`).
+
+| 결정 `[설계 판단]` | 이유와 대안 |
+|---|---|
+| 담는 방식은 hatchling 의 `only-include` + `sources`(경로 앞부분 바꾸기) | `force-include` 는 `exclude` 와 `.gitignore` 를 적용하지 않는다 `[관찰: 임시 프로젝트로 시험]`. 그러면 `dev/WowfAsk/tests` 를 빼려면 하위 폴더를 하나씩 나열해야 하고, 작업 폴더에 남은 `wiki/_user/`(개인 노트, gitignore) 같은 것이 그대로 실린다. `sources` 는 일반 선택 규칙이라 둘 다 적용된다 |
+| 읽기 자원의 뿌리는 패키지 안 `wask/resources/` | 대안은 wheel 최상위에 `css/`, `dashboard/` 를 두는 것인데 site-packages 에 우리 것이 아닌 이름처럼 보이는 폴더가 생기고 다른 배포물과 부딪칠 수 있다. `Paths.installed` 의 `dashboard_dir` 는 코드 폴더(`wask` 의 부모, 설치 환경에서는 site-packages) 아래가 아니라 `<resource>/dashboard` 다 |
+| 데이터는 wheel 에 압축본(`local.sqlite.xz`)으로 싣고 `wask install`·`wask serve` 가 처음 쓸 때 사용자 데이터 폴더에 푼다(4절) | 4절의 설계 그대로다. 내려받기 없는 첫 실행 해제라 설치 뒤 네트워크가 필요 없다 |
+| 데이터 버전(풀어 두는 폴더 이름)은 풀린 DB 의 sha256 앞 12자(`wask_paths.resource_data_version`) | 대안은 매니페스트에 날짜 기반 버전 칸을 더하는 것(13절)인데 매니페스트는 생성기(`packer.py`)의 산출물이고 `pack --check` 가 지킨다. 칸을 더하려면 생성기와 빌드 훅을 바꿔야 한다. 내용 주소는 같은 데이터면 같은 폴더라 다시 풀지 않고, 다른 데이터는 다른 폴더라 섞이지 않는다. 사람이 읽는 날짜 버전은 필요해질 때 생성기에 더한다 |
+| `data/ask/api/catalog.json`(게임 API 사전)은 싣지 않는다 | 저장소에 없는 생성물(`data/` 는 gitignore)이라 깨끗한 체크아웃에서 같은 wheel 을 다시 만들 수 없고, Blizzard UI 문서의 파생물이라 재배포 검토(36d 1절)가 없다. 사전이 없으면 서비스는 `wowgame` MCP 자식을 붙이지 않는다(`catalog_path.is_file()` 검사) `[관찰]`. 그래서 설치 환경에서는 게임 API 호출이 꺼지고 `wask doctor` 가 그 사실을 알린다. 싣는지는 사용자 결정이다 |
+| `tools/wowf_db/quest_alts.py` 한 파일을 `wask/resources/wowf_db/` 로 싣고 `wask_paths.wowf_db_dir()` 가 그 폴더를 먼저 찾는다 | 5.5 의 택일 퀘스트가 설치 환경에서 조용히 비는 문제를 막는다. 대안(판정 결과를 DB 에 싣기)은 DB 를 다시 만들어야 한다. 이 파일은 표준 라이브러리만 쓰는 판정 함수다. `localdb.py`(답 캐시 재료)의 바이트는 그대로다 |
+| 라이선스 표기는 `license = "GPL-3.0-only AND LicenseRef-wask-mixed-data"`, `license-files = ["LICENSE", "NOTICE.md", "licenses/*"]`, `hatchling>=1.27` | 36d 3.2 의 서식 후보(Q14). hatchling 1.27 부터 SPDX 식과 `license-files` 를 받고, `LicenseRef-` 를 담은 식이 메타데이터 `License-Expression` 에 그대로 들어간다 `[관찰]`. PyPI 가 이 식을 받는지는 게시 전이라 `[미검증]`. 서식은 법률 검토 전까지 후보이고 검토 전에는 게시하지 않는다. `license-files` 를 적으면 hatchling 의 기본 목록이 바뀌므로 `NOTICE.md` 도 적는다 |
+| `requires-python` 과 의존은 그대로(`>=3.10`, 없음) | `>=3.11` 과 GUI 의존(pywebview, pystray, Pillow)은 그 코드가 생기는 P4 에서 바꾼다(3.4) |
+
 ### 3.4 `pyproject.toml` 목표 형태 (스케치)
 
 ```toml
@@ -389,10 +418,10 @@ wheel 의 데이터 폴더(패키지 안 위치와 이름은 3.3 의 K1 에서 �
 
 ### 5.1 읽기 자원
 
-| 항목 | `Paths` 필드 | 개발 배치 | 설치 환경 배치 `[설계 판단]`(폴더 이름은 K1 에서 확정) |
+| 항목 | `Paths` 필드 | 개발 배치 | 설치 환경 배치(`<resource>` 는 wheel 의 `wask/resources`, 3.3.7) |
 |---|---|---|---|
 | 코드 폴더 | `code_dir` | `tools/wowf_ask/` | 모듈이 있는 폴더. 서비스는 `mcp_source("local_mcp")` 원문(모듈 로더로 읽는다)에서 `--faction` 지원 여부를 검사하고(`AskService.__init__`), 답 캐시 epoch 은 코드 폴더의 재료 파일(`compute_cache_epoch` 와 `EPOCH_FILES`)을 읽는다 |
-| 대시보드 정적 파일 | `dashboard_dir` | `<코드 폴더>/dashboard` | 같음 |
+| 대시보드 정적 파일 | `dashboard_dir` | `<코드 폴더>/dashboard` | `<resource>/dashboard`(wheel 의 `wask/resources/dashboard`, 3.3.7) |
 | 와스크 CSS | `css_dir` | `<저장소>/css`(코드와 같이 오는 것은 이 파일 기준이라 `--repo` 와 무관) | `<resource>/css` |
 | LLM 위키 | `wiki_dir` | `<repo>/wiki` | `<resource>/data/wiki` |
 | 애드온 소스(junction 대상, P4) | `addon_dir` | `<저장소>/dev/WowfAsk` | `<resource>/addon/WowfAsk` |

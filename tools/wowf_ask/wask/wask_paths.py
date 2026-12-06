@@ -17,6 +17,7 @@ OS 에 묶인 계산(사용자 데이터 폴더)은 `user_data_root()` 한 함�
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import site
 import sys
@@ -36,7 +37,11 @@ ENV_GAME_ROOT = "WOWF_GAME_ROOT"                   # wowf_db·bench 가 이미 �
 ENV_DATA_DIR = "WASK_DATA_DIR"                     # 쓰기 데이터 폴더 덮어쓰기
 ENV_RESOURCE_DIR = "WASK_RESOURCE_DIR"             # 설치 환경 배치의 읽기 자원 폴더(없으면 개발 배치)
 
-DEFAULT_DATA_VERSION = "current"                   # 설치 환경의 db\<버전>\ 기본 폴더 이름(풀기는 P3)
+DEFAULT_DATA_VERSION = "current"                   # 매니페스트가 없는 읽기 자원(시험의 패키지 사본)일 때 db\<버전>\ 폴더 이름
+
+RESOURCES_DIR = HERE / "resources"                 # wheel 안 읽기 자원의 뿌리(pyproject 의 sources 가 css·대시보드·애드온·위키·데이터 팩을 여기로 옮긴다). 개발 체크아웃에는 없다
+MANIFEST_REL = Path("data") / "manifest.json"      # 읽기 자원 안 데이터 팩 매니페스트(36c 4절)
+DATA_VERSION_LEN = 12                              # 데이터 버전 = 풀린 DB 의 sha256 앞 12자(내용 주소, 36c 3.3.7)
 
 
 # ---------------------------------------------------------------- 게임 폴더(36c 5.3)
@@ -137,8 +142,28 @@ def mcp_command(name: str, *args) -> dict:
 
 
 def wowf_db_dir() -> Path:
-    """`tools/wowf_db/`(quest_alts 와 client_wdb 를 읽는다). 개발 체크아웃에만 있다. 설치 환경에 싣는지는 P3 에서 정한다 `[미검증]`(36c 3.2)."""
-    return CODE_DIR.parent / "wowf_db"
+    """`tools/wowf_db/` 의 파일을 경로로 읽는 곳(localdb 의 quest_alts, 개발 전용 npc_names 의 client_wdb). wheel 에는 `quest_alts.py`
+    하나만 `wask/resources/wowf_db/` 로 실린다(36c 3.3.7). 그 폴더가 있으면 그것, 없으면(개발 체크아웃) 저장소의 `tools/wowf_db/`."""
+    packaged = RESOURCES_DIR / "wowf_db"
+    return packaged if packaged.is_dir() else CODE_DIR.parent / "wowf_db"
+
+
+def packaged_resource_dir() -> Path | None:
+    """wheel 로 설치된 환경의 읽기 자원 폴더(`wask/resources`). 데이터 팩 매니페스트가 있어야 설치 환경으로 본다. 개발 체크아웃은 None."""
+    return RESOURCES_DIR if (RESOURCES_DIR / MANIFEST_REL).is_file() else None
+
+
+def resource_data_version(resource_dir: str | os.PathLike) -> str:
+    """읽기 자원의 데이터 버전: 매니페스트의 풀린 DB sha256 앞 12자. 매니페스트가 없거나 읽지 못하면 `current`.
+    같은 데이터는 같은 폴더 이름이 되어 다시 풀지 않고, 다른 데이터는 다른 폴더라 이전 버전과 섞이지 않는다."""
+    try:
+        man = json.loads((Path(resource_dir) / MANIFEST_REL).read_text(encoding="utf-8"))
+        sha = man["db"]["sha256"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return DEFAULT_DATA_VERSION
+    if isinstance(sha, str) and len(sha) >= DATA_VERSION_LEN and all(c in "0123456789abcdef" for c in sha[:DATA_VERSION_LEN]):
+        return sha[:DATA_VERSION_LEN]
+    return DEFAULT_DATA_VERSION
 
 
 # ---------------------------------------------------------------- Paths
@@ -227,16 +252,17 @@ class Paths:
 
     @staticmethod
     def installed(resource_dir: str | os.PathLike, data_dir: str | os.PathLike | None = None,
-                  data_version: str = DEFAULT_DATA_VERSION) -> "Paths":
-        """설치 환경 배치. 읽기: resource_dir 아래 `css/`, `addon/WowfAsk/`, `data/wiki/`, `data/api/`. 쓰기: data_dir(기본은 OS 의 사용자 데이터 폴더).
-        로컬 DB 는 패키지 밖 `<쓰기 루트>/db/<data_version>/local.sqlite` 에 풀어 둔 것을 읽는다(36c 4절, 풀기는 P3).
-        폴더 이름은 `[설계 판단]` 이고 K1 에서 확정한다."""
+                  data_version: str | None = None) -> "Paths":
+        """설치 환경 배치. 읽기: resource_dir 아래 `css/`, `dashboard/`, `addon/WowfAsk/`, `data/wiki/`, `data/api/`. 쓰기: data_dir(기본은 OS 의 사용자 데이터 폴더).
+        로컬 DB 는 패키지 밖 `<쓰기 루트>/db/<data_version>/local.sqlite` 에 풀어 둔 것을 읽는다(36c 4절, 풀기는 wask.datapack).
+        data_version 을 주지 않으면 resource_dir 의 매니페스트에서 정한다(`resource_data_version()`). wheel 의 resource_dir 은 `wask/resources` 다(36c 3.3.7)."""
         res = Path(resource_dir)
         root = Path(data_dir) if data_dir is not None else user_data_root()
+        ver = data_version if data_version is not None else resource_data_version(res)
         api = res / "data" / "api"
-        read = dict(code_dir=CODE_DIR, dashboard_dir=CODE_DIR / "dashboard", css_dir=res / "css", wiki_dir=res / "data" / "wiki",
+        read = dict(code_dir=CODE_DIR, dashboard_dir=res / "dashboard", css_dir=res / "css", wiki_dir=res / "data" / "wiki",
                     addon_dir=res / "addon" / "WowfAsk", api_dir=api, catalog=api / "catalog.json",
-                    db_path=root / "db" / data_version / "local.sqlite")
+                    db_path=root / "db" / ver / "local.sqlite")
         return Paths(mode="installed", base_dir=root, **read, **_user_write_layout(root))
 
     @staticmethod

@@ -67,8 +67,12 @@ class PyprojectTest(unittest.TestCase):
 
     def test_console_script_and_wheel_package(self):
         self.assertEqual(self.cfg["project"]["scripts"]["wask"], "wask.cli:main")
-        pk = self.cfg["tool"]["hatch"]["build"]["targets"]["wheel"]["packages"]
-        self.assertEqual([(REPO / p).resolve() for p in pk], [PKG.resolve()])
+        wheel = self.cfg["tool"]["hatch"]["build"]["targets"]["wheel"]
+        src = {(REPO / k).resolve(): v for k, v in wheel["sources"].items()}
+        self.assertEqual(src[PKG.resolve()], "wask")                           # 패키지 폴더가 wheel 의 `wask/` 다
+        self.assertIn("tools/wowf_ask/wask", wheel["only-include"])
+        # 나머지 대응은 모두 `wask/resources/` 아래다(wheel 의 최상위 이름은 wask 하나, wask_paths.RESOURCES_DIR)
+        self.assertTrue(all(v.startswith("wask/resources/") for k, v in src.items() if k != PKG.resolve()), src)
 
 
 def _imports(path: Path) -> list:

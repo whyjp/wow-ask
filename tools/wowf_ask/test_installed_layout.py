@@ -239,7 +239,9 @@ class InstalledRunTest(LayoutRunBase):
         pkg = self.root / "pkg"
         code = pkg / "code"
         shutil.copytree(HERE, code, ignore=shutil.ignore_patterns(
-            "test_*", "__pycache__", "bench", "eval_*", "testdata", "*.md", "*.ps1", "dev_mock.py", "check_layout_stability.py"))
+            "test_*", "__pycache__", "bench", "eval_*", "testdata", "*.md", "*.ps1", "dashboard"))
+        shutil.copytree(HERE / "dashboard", pkg / "dashboard", ignore=shutil.ignore_patterns(    # wheel 과 같이 읽기 자원 아래(wask/resources/dashboard)
+            "__pycache__", "*.md", "dev_mock.py", "check_layout_stability.py"))
         shutil.copytree(REPO / "css", pkg / "css")
         shutil.copytree(REPO / "wiki", pkg / "data" / "wiki")
         cat = REPO / "data" / "ask" / "api" / "catalog.json"
