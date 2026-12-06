@@ -562,7 +562,7 @@ claude -p ──stdio MCP "wowgame"──▶ 파일 IPC ──▶ 서비스 ─�
 - 폴링 스케줄 변경(RPC 모드)과 슬롯 256 반영(18.1).
 
 ### 18.6 API 카탈로그 (F)
-- `tools/wowf_ask/api_catalog.py`: Blizzard UI 소스의 `forever` 브랜치(`Gethe/wow-ui-source`)의 `Interface/AddOns/Blizzard_APIDocumentationGenerated/*Documentation.lua`(643개, 3.7MB)를 `gh api`로 받아(캐시 `data/ask/api/raw/`, 커밋 해시 기록) Lua 테이블 리터럴을 파싱해 `data/ask/api/catalog.json`을 만든다. 항목: `{ns, name, full, args:[{name,type,nilable}], returns:[{name,type,nilable}], flags:{restricted,secretArgs,secretReturns,environment}, doc, allowed: bool, reason, ttl_class}`. 허용 판정과 `ttl_class`(`static`/`character`/`volatile`)는 18.2 규칙과 이름 휴리스틱으로. 갱신 명령 `python -X utf8 tools/wowf_ask/api_catalog.py build [--ref forever]`.
+- `tools/wowf_ask/api_catalog.py`: Blizzard UI 소스의 `forever` 브랜치(`Gethe/wow-ui-source`)의 `Interface/AddOns/Blizzard_APIDocumentationGenerated/*Documentation.lua`(643개, 3.7MB)를 `gh api`로 받아(캐시 `data/ask/api/raw/`, 커밋 해시 기록) Lua 테이블 리터럴을 파싱해 `data/ask/api/catalog.json`을 만든다. 항목: `{ns, name, full, args:[{name,type,nilable}], returns:[{name,type,nilable}], flags:{restricted,secretArgs,secretReturns,environment}, doc, allowed: bool, reason, ttl_class}`. 허용 판정과 `ttl_class`(`static`/`character`/`volatile`)는 18.2 규칙과 이름 휴리스틱으로. 갱신 명령 `python -X utf8 -m wask.api_catalog build [--ref forever]`(`tools/wowf_ask` 폴더에서 실행한다).
 - 갓존슨이 실제로 쓰는 API 목록과 카탈로그를 대조하는 보고(`tools/wowf_ask/api_catalog.py coverage --godjohnson <AddOns 경로>`, 읽기 전용 grep): 갓존슨이 호출하는 `네임스페이스.함수`와 전역 함수 중 카탈로그에 있는 것, 허용되는 것, 거부되는 이유별 통계.
 
 ---

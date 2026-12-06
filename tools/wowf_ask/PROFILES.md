@@ -55,6 +55,6 @@
 조각 모음은 `(pid, cat)`마다 하나다. `v`, `n`, `t` 중 하나라도 다르면 새 전송으로 보고 이전 조각을 버린다. `v`가 더 낮은 조각은 버린다. `mark_wanted` 뒤 30초 안에는 같은 카테고리를 다시 싣지 않는다. 응답 없이 요청이 반복되면 간격을 30초에서 2배씩 늘려 최대 30분까지 둔다. 응답이 오면 간격이 초기화된다.
 
 ## MCP 서버
-`python -m wask.state_mcp --profile <파일> [--wants <파일>]`. 줄 단위 JSON-RPC 2.0, 프로토콜 `2025-03-26`.
+`python -m wask.state_mcp --profile <파일> [--wants <파일>]`(`tools/wowf_ask` 폴더에서 실행한다. 또는 `PYTHONPATH` 에 그 폴더를 둔다). 줄 단위 JSON-RPC 2.0, 프로토콜 `2025-03-26`.
 도구는 `player_state_index`, `player_state(category, contains?, limit?)`(최대 50개, 응답 12KB 이하, 넘으면 레코드 단위로 자르고 `truncated`·`shown` 표시. quests_done 범위 문자열은 `~` 경계에서 자르고 `contains` 사용을 안내), `player_notes`(0부터 번호), `remember(note)`, `forget_note(index)`, `request_state(categories)`(최대 8개)다.
 입력이 틀리면 `isError: true`로 답한다. 쓰기는 `notes`(와 `--wants`가 없을 때 `wants`)뿐이다.

@@ -149,7 +149,7 @@
 
 | 모듈 | 이유 | 갈 단계 |
 |---|---|---|
-| `slots`, `report`, `iconstore`, `npc_names` | 명령줄 진입(`__main__`)이 있고 README·랜딩(`site/`, `tools/site/install_steps.json`)이 `python -X utf8 tools\wowf_ask\slots.py init`, `api_catalog.py build` 같은 명령으로 안내한다. 옮기면 그 명령과 랜딩·시험이 함께 바뀌므로 문서와 같이 다룬다 | K5 |
+| `slots`, `report`, `iconstore`, `npc_names` | 명령줄 진입(`__main__`)이 있고 README·랜딩(`site/`, `tools/site/install_steps.json`)이 `python -X utf8 tools\wowf_ask\slots.py init` 같은 명령으로 안내한다. 옮기면 그 명령과 랜딩·시험이 함께 바뀌므로 문서와 같이 다룬다 | K5 |
 | `rpc_bridge` | 서비스의 게임 호출 채널이다. `api_catalog` 가 `wask/` 에 있어 표준 라이브러리와 `wask.api_catalog` 만 쓰는 잎이다 | K4 |
 | `watchdog` | 함수 안에서 `executors.claude_cli.RawEventParser` 를 import 한다(`executors/` 는 K4) | K4 |
 | `harness_run` | `executors.base` 를 import 한다 | K4 |
@@ -184,7 +184,7 @@ K2 가 끝난 때 MCP 자식 5개는 스크립트 경로로 실행됐다. 옮긴
 
 **범위.** `local_mcp`, `wiki_mcp`, `state_mcp`, `game_mcp`, `wowdb_proxy_mcp` 를 `wask/` 로 옮기고 자식 실행을 `python -m wask.<이름>` 으로 바꾼다. 5개 가운데 `game_mcp` 만 최상위 `api_catalog` 를 import 했다(K2 에서 명령줄 진입 때문에 미룬 모듈). 패키지 안 모듈은 최상위 모듈을 import 할 수 없고 wheel 에도 최상위 `api_catalog` 가 없으므로 `api_catalog` 와 그것이 같은 폴더에서 읽는 `api_deny_ident.json` 을 먼저 옮겼다(커밋 하나). 5개 가운데 `executors/` 를 참조하는 것은 없다. `wowdb_proxy_mcp` 가 같은 폴더에서 읽는 `wowdb_tools.json` 도 옮겼다(패키지 자료로 wheel 에 실린다). `api_catalog` 의 명령줄 안내는 `tools/wowf_ask` 폴더에서 `python -X utf8 -m wask.api_catalog build` 로 바뀌었다(NOTICE.md, `docs/privacy.md`, `docs/release-audit.md`, 랜딩 원천 `tools/site/i18n/*.json` 과 산출물 `site/` 의 해당 문장. 나머지 문서의 경로 표기는 K5).
 
-**실행 방식.** `wask_paths.mcp_command(이름, *인자)`(`Paths.mcp_command` 가 부른다) 한 곳이 `{"command": 인터프리터, "args": ["-m", "wask.<이름>", *인자]}` 를 만든다. 코드 폴더(`wask_paths.CODE_DIR`)가 이 인터프리터의 site-packages(`purelib`, `platlib`, 사용자 site)가 아니면 `"env": {"PYTHONPATH": <코드 폴더>}` 를 더한다. 개발 체크아웃이 이 경우이고, wheel 설치 환경은 env 가 없다. 자식 5개의 `sys.path` 삽입(`HERE`)은 없앴다.
+**실행 방식.** `wask_paths.mcp_command(이름, *인자)`(`Paths.mcp_command` 가 부른다) 한 곳이 `{"command": 인터프리터, "args": ["-m", "wask.<이름>", *인자]}` 를 만든다. 코드 폴더(`wask_paths.CODE_DIR`)가 이 인터프리터의 site-packages(`purelib`, `platlib`, 사용자 site)가 아니면 `"env": {"PYTHONPATH": <코드 폴더>}` 를 더한다. 개발 체크아웃이 이 경우이고, wheel 설치 환경은 env 가 없다. 자식 5개는 `sys.path` 에 `HERE` 를 삽입하지 않는다. `mcp_source` 가 소스를 읽지 못하면(바이트코드만 있는 설치 등) 예외 없이 `""` 를 돌려주어 선택 도구가 프롬프트에서 빠진다. 현재 구성의 hatchling wheel 은 `.py` 원문을 싣기 때문에 해당 없다 `[관찰]`.
 
 | 결정 `[설계 판단]` | 이유 |
 |---|---|
@@ -218,6 +218,8 @@ K4 가 알아야 할 것.
 - `prefetch.py`(K4)는 자식 설정의 `args` 를 이름으로 찾아 읽고(`_args_of`) 앞의 두 칸(`-m`, 모듈)과 무관하다. `service.local_mcp_for` 는 `env` 를 그대로 복사한다.
 - `rpc_bridge` 는 `api_catalog` 가 `wask/` 에 있어 잎이 됐다. `gen_rpc_deny`(K5)는 `wask/api_deny_ident.json` 을 쓴다.
 - 평가·개발 도구(`bench/`, `eval_*`)는 자식 설정을 `wask_paths.mcp_command` 로 만든다. `bench_spawn` 은 자식 환경에 `mcp_env()` 를 더한다.
+- K4 에서 `executors/` 를 옮길 때 `McpServer.env` 지원 여부를 `Capabilities`(36a 6절)로 알릴지 정한다 `[설계 판단]`.
+- K5 후보: `test_cache_route` 가 `.py` 외 데이터 파일(`wask/wowdb_tools.json` 등)의 `EPOCH_FILES` 등록도 감시하게 한다.
 - 자식은 `python -m` 이라 작업 폴더가 모듈 경로 맨 앞에 든다. 클로드가 주는 작업 폴더는 빈 폴더라 영향이 없지만, 다른 곳에서 자식을 띄울 때는 작업 폴더에 `wask` 이름의 폴더가 없게 한다.
 
 ### 3.4 `pyproject.toml` 목표 형태 (스케치)
