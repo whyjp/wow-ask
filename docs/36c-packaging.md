@@ -707,7 +707,7 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 | 항목 | 설계 | 근거 |
 |---|---|---|
 | 창 | pywebview 창이 `http://127.0.0.1:<포트>/` 를 연다. `private_mode=False`, `storage_path=%LOCALAPPDATA%\wask\webview`, 아이콘은 `.ico` | `[시험 PK 4.1]` |
-| 포트 | FE 전용 포트이고 고정이 아니다: `127.0.0.1` 의 18000 부터 1씩 올리며 bind 에 성공한 첫 포트(18999 까지, `--dashboard-port auto` 가 기본)라서 실행마다 바뀌는 것이 정상이다. 정식과 dev 가 같은 규칙이다. 숫자 N>0 은 고정(사용 중이면 오류), 0 은 OS 가 고르는 임시 포트(시험용). 포트가 바뀌면 출처가 달라져 `localStorage`(테마 등)가 비워진다. FE 는 포트를 가정하지 않고 상태 파일 `service.json` 이나 시작 로그의 주소로 안다(14.8) | `[시험 PK 4.1]`, `[관찰 service.py:3292]` |
+| 포트 | FE 전용 포트이고 고정이 아니다: `127.0.0.1` 의 18000 부터 1씩 올리며 bind 에 성공한 첫 포트(18000번대가 모두 점유되면 19000번대로 이어서 19999 까지, `--dashboard-port auto` 가 기본)라서 실행마다 바뀌는 것이 정상이다. 정식과 dev 가 같은 규칙이다. 숫자 N>0 은 고정(사용 중이면 오류), 0 은 OS 가 고르는 임시 포트(시험용). 포트가 바뀌면 출처가 달라져 `localStorage`(테마 등)가 비워진다. FE 는 포트를 가정하지 않고 상태 파일 `service.json` 이나 시작 로그의 주소로 안다(14.8) | `[시험 PK 4.1]`, `[관찰 service.py:3292]` |
 | WebView2 | pywebview 를 부르기 **전에** 레지스트리의 WebView2 버전 값(`pv`)을 확인한다. 없으면 pywebview 가 MSHTML 로 내려가므로 `[인용 PK 4.2]` 우리가 먼저 폴백으로 간다. 설치는 대신 하지 않고 Microsoft 의 설치 프로그램 주소를 안내한다 | `[인용 PK 4.3]` |
 | 폴백 | `msedge --app=<주소> --user-data-dir=<전용 폴더> --no-first-run`. Edge 도 없으면 기본 브라우저 탭 | `[시험 PK 4.4]` |
 | 창 크기·위치 | 닫을 때 `window.json` 에 저장하고 열 때 복원한다 | pywebview 에 기억 기능이 없다 `[인용 PK 4.2]` |
@@ -871,7 +871,7 @@ NPC 이름 수집용 개발 전용 애드온(배포하지 않음)은 `WowAskDevT
 | 프레임 표지 | 서비스의 `MARKER`(`WFA\|1\|`)를 변형별로 고른다(정식 `WFA`, dev `WFD`) |
 | 슬롯 이름과 폴더 | 서비스가 슬롯을 쓸 때 변형별 접두(`WowAskSlot`/`WowAskDevSlot`)와 전역 표 이름을 쓴다. dev 슬롯 폴더 후보 `dev/WowAskDevSlots` |
 | 서비스 이름과 시작 명령 | `WowAskService`, `WowAskService-dev`. wheel 이름·명령(`wow-ask`/`wask`)과의 관계 |
-| 대시보드 포트 | 변형과 무관하게 18000 부터 비어 있는 첫 포트(FE 전용, 14.8) |
+| 대시보드 포트 | 변형과 무관하게 18000 부터 비어 있는 첫 포트(18000번대가 모두 점유되면 19000번대, FE 전용, 14.8) |
 
 서비스는 위 값을 변형 하나로 정한다. `WowAsk-dev` 는 `WowAskService-dev` 와, 정식 `WowAsk` 는 `WowAskService` 와만 대화한다(14.6, 14.8).
 
@@ -888,7 +888,7 @@ NPC 이름 수집용 개발 전용 애드온(배포하지 않음)은 `WowAskDevT
 | 답 캐시·비용·질의 기록·프로필·스레드·아이콘 캐시 | `<쓰기 루트>\ask\` | 저장소 `data/ask/` | 배치가 이미 다르다 |
 | 로컬 DB | `<쓰기 루트>\db\<버전>\local.sqlite`(읽기 전용 연결) | 저장소 `data/db/local.sqlite` | 둘 다 `mode=ro` 로만 연다 |
 | 빈 작업 폴더(sandbox) | 설치 환경 `<쓰기 루트>\sandbox`, 체크아웃에서 정식을 돌리면 `%LOCALAPPDATA%\wowf_ask\sandbox-<쓰기 루트 해시>` | `%LOCALAPPDATA%\wask-dev\sandbox-<쓰기 루트 해시>` | 쓰기 루트마다 다르다(14.8) |
-| 대시보드 포트 | 18000 부터 비어 있는 첫 포트 | 같은 규칙 | FE 전용, 실행마다 바뀐다(14.8) |
+| 대시보드 포트 | 18000 부터 비어 있는 첫 포트(18000번대가 모두 점유되면 19000번대) | 같은 규칙 | FE 전용, 실행마다 바뀐다(14.8) |
 | 로그·설정·창 저장소·vault | `<쓰기 루트>\…`(P4·P5) | 저장소 `data/ask/…` | 만들 때 이 표의 규칙을 따른다 |
 | 단일 실행 락·pid 파일 | `<쓰기 루트>\service.lock` | 저장소 `data/ask/service.lock` | 같은 쓰기 위치의 서비스는 하나만 뜬다(`wask/single_instance.py`). 정식과 dev 는 서로 막지 않는다(14.8) |
 | 프로세스·창·트레이 이름 | `WowAskService` | `WowAskService-dev` | 콘솔 제목·로그·`wask doctor`·대시보드 `state()` 에 보인다(P4 의 창·트레이 제목은 그 단계에서 같은 이름을 쓴다) |
@@ -931,7 +931,7 @@ NPC 이름 수집용 개발 전용 애드온(배포하지 않음)은 `WowAskDevT
 | 단일 실행 락 파일(`Paths.lock`) | 설치 환경 `<쓰기 루트>\service.lock` | 개발 체크아웃 `data/ask/service.lock` |
 
 - **프레임.** `parse_frame(line, variant)` 와 `encode_frame(..., variant)` 는 변형의 표지만 다룬다(기본 `prod`, 시험과 호환). `AskService` 의 변형은 받은 `SlotStore` 의 변형이다. 슬롯 이름과 표지가 따로 어긋날 수 없다(14.6 의 짝 규칙을 코드 한 곳으로 만들었다). `AskService.variant`, `service_name`, 대시보드 `state()` 의 `service`·`variant` 로 읽을 수 있다.
-- **대시보드 포트는 FE 전용이고 실행마다 바뀐다**(`wask/ports.py`, `wask/service_info.py`). 서비스와 FE(대시보드·창·트레이)만 이 포트로 연결한다. 애드온·게임과 서비스는 포트가 아니라 로그 프레임과 슬롯 폴더로 통신한다. 기본(`--dashboard-port auto`)은 `127.0.0.1` 에서 18000, 18001, … 순서로 실제 bind 를 시도해 처음 성공한 **소켓을 그대로 대시보드에 넘긴다**(검사 뒤 bind 하는 경합이 없다. 상한 18999). 정식과 dev 는 변형별 번호가 없이 같은 규칙이라 함께 뜨면 서로 다른 포트를 얻는다. 8xxx 같은 4자리 고정 포트는 다른 프로그램이 점유할 가능성이 높아 쓰지 않는다. 숫자 N>0 은 고정이고 사용 중이면 오류, 0 은 OS 가 고르는 임시 포트(시험용)다. 포트를 얻지 못하면(고정 포트 사용 중, 18000~18999 소진) 종료 코드 6 으로 끝난다. **고정 포트를 가정하지 않는다**(북마크·고정 URL 안내 금지): 주소는 시작 로그의 `[ask] 대시보드: http://127.0.0.1:<포트>/`, `wask doctor`, `/api/state` 의 `dashboard_port`, 상태 파일로 안다.
+- **대시보드 포트는 FE 전용이고 실행마다 바뀐다**(`wask/ports.py`, `wask/service_info.py`). 서비스와 FE(대시보드·창·트레이)만 이 포트로 연결한다. 애드온·게임과 서비스는 포트가 아니라 로그 프레임과 슬롯 폴더로 통신한다. 기본(`--dashboard-port auto`)은 `127.0.0.1` 에서 18000, 18001, … 순서로 실제 bind 를 시도해 처음 성공한 **소켓을 그대로 대시보드에 넘긴다**(검사 뒤 bind 하는 경합이 없다. 18000~18999 를 먼저, 모두 점유면 19000~19999 로 이어서 시도하고 상한은 19999). 정식과 dev 는 변형별 번호가 없이 같은 규칙이라 함께 뜨면 서로 다른 포트를 얻는다. 8xxx 같은 4자리 고정 포트는 다른 프로그램이 점유할 가능성이 높아 쓰지 않는다. 숫자 N>0 은 고정이고 사용 중이면 오류, 0 은 OS 가 고르는 임시 포트(시험용)다. 포트를 얻지 못하면(고정 포트 사용 중, 18000~19999 소진) 종료 코드 6 으로 끝난다. **고정 포트를 가정하지 않는다**(북마크·고정 URL 안내 금지): 주소는 시작 로그의 `[ask] 대시보드: http://127.0.0.1:<포트>/`, `wask doctor`, `/api/state` 의 `dashboard_port`, 상태 파일로 안다.
 - **상태 파일(발견 계약).** 서비스는 준비를 마치면 `<쓰기 루트>/service.json`(개발 체크아웃 `data/ask/service.json`, 락 파일 옆. `Paths.info_file`)에 `schema`, `service`, `variant`, `pid`, `started`, `version`, `port`, `url` 을 임시 파일 후 교체로 원자적으로 쓰고 정상 종료하면 지운다(대시보드를 끄면 `port`·`url` 은 null). 강제 종료로 남은 낡은 파일은 락으로 무효 판정한다: 락을 쥔 서비스가 있고 파일의 `started` 가 락 정보의 `started` 와 같을 때만 유효하다(pid 를 비교하지 않는다). 읽는 쪽은 `wask.service_info.read(paths)` 하나이고 `wask doctor`(`대시보드 포트` 줄), `wask.report`(`--port` 를 주지 않았을 때)가 쓴다. P4 의 창·트레이도 같은 계약으로 읽는다(`service.json` 이 없거나 `read` 가 None 이면 서비스가 떠 있지 않은 것이다).
 - **개발 체크아웃의 기본이 dev 다.** 체크아웃에서 `python -X utf8 -m wask serve` 를 그냥 돌리면 `WowAskService-dev` 가 뜨고 `WFD` 프레임과 `WowAskDevSlot*` 를 쓴다. `install.ps1` 의 기본 배포가 `WowAsk-dev` 이므로 기본값 그대로 짝이 맞는다. 체크아웃을 정식 이름 `WowAsk`(`WFA`)로 쓰려면 `install.ps1 -Variant prod` 로 연결하고 서비스에 `--variant prod` 를 붙인다. 같은 저장소의 두 변형은 같은 `data/ask` 를 쓰므로 같은 락을 쓴다(함께 뜨지 않는다). 정식과 dev 를 동시에 돌리려면 정식은 설치 환경(wheel), dev 는 체크아웃이다(쓰기 위치가 처음부터 다르다).
 - **어긋남을 알린다.** (1) 서비스가 자기 표지의 프레임은 한 번도 못 받고 상대 변형의 표지만 30초(`FOREIGN_GRACE_S`) 넘게 보면 한 번만 경고한다(`경고: WFD 프레임만 보이고 WFA 프레임은 없습니다 …`). 정식·dev 애드온이 함께 떠 있으면 자기 표지가 곧 오므로 경고하지 않고, 상대 프레임은 처리하지 않는다. (2) 변형이 환경 변수 `WASK_VARIANT` 에서 왔고 그 배치의 기본과 다르면 시작 줄 끝에 `[변형: 환경 변수 WASK_VARIANT, 이 배치의 기본 dev 와 다름]` 을 적는다(`wask_paths.variant_source`). (3) 개발 체크아웃 서비스가 같은 변형의 설치 환경 서비스(`%LOCALAPPDATA%\wask\service.lock` 또는 `wask-dev`)와 함께 뜨면 `경고: 같은 변형(prod)의 설치 환경 WowAskService 가 실행 중입니다 …` 를 시작 때 보인다(거부하지 않는다. 둘이 같은 표지를 처리해 답이 두 번 나올 수 있다). 판단은 그 락 파일을 읽기 전용으로 열어 잠금을 시도하고 푸는 것이다(`single_instance.held_by`, 쓰기 계열 호출이 없다).

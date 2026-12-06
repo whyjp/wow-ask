@@ -21,7 +21,7 @@ ok, lines[≤3], src, conf("high"|"mid"|"low"), report{title, headline, sections
 - 캐시 적중 시에도 저장된 `report`, `sources`를 그대로 보여 준다(캐시 엔트리에 포함해서 저장).
 
 ## 2. HTTP API (읽기 전용 GET만)
-주소는 서비스를 시작할 때 출력된다(`대시보드: http://127.0.0.1:<포트>/`). 포트는 FE 전용이고 기본(`--dashboard-port auto`)은 18000 부터 1씩 올리며 비어 있는 첫 포트라 실행마다 바뀐다(docs/36c 14.8). 옵션 `--dashboard-port auto|N`(N>0 고정, 0 은 임시 포트), `--no-dashboard`. **127.0.0.1에만 바인딩**하고 `Host` 헤더가 `127.0.0.1:<port>` 또는 `localhost:<port>`가 아니면 421로 거부한다(DNS 리바인딩 방어). POST 등은 405.
+주소는 서비스를 시작할 때 출력된다(`대시보드: http://127.0.0.1:<포트>/`). 포트는 FE 전용이고 기본(`--dashboard-port auto`)은 18000 부터 1씩 올리며 비어 있는 첫 포트(18000번대가 모두 점유되면 19000번대)라 실행마다 바뀐다(docs/36c 14.8). 옵션 `--dashboard-port auto|N`(N>0 고정, 0 은 임시 포트), `--no-dashboard`. **127.0.0.1에만 바인딩**하고 `Host` 헤더가 `127.0.0.1:<port>` 또는 `localhost:<port>`가 아니면 421로 거부한다(DNS 리바인딩 방어). POST 등은 405.
 
 | 경로 | 내용 |
 |---|---|

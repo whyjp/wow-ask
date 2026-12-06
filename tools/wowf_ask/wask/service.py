@@ -3630,7 +3630,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--fake-wowdb", action="store_true", help="--fake 에서도 실제 wowdb 이름 해석 사용")
     ap.add_argument("--max-seconds", type=float, default=None)
     ap.add_argument("--dashboard-port", type=ports.parse_port_arg, default=ports.AUTO, metavar="auto|N",
-                    help="대시보드(FE 전용) 포트. 기본 auto: 127.0.0.1 의 18000 부터 1씩 올리며 비어 있는 첫 포트(18999 까지, 실행마다 바뀌는 것이 정상. "
+                    help="대시보드(FE 전용) 포트. 기본 auto: 127.0.0.1 의 18000 부터 1씩 올리며 비어 있는 첫 포트(18000번대가 모두 점유되면 19000번대로, 19999 까지. 실행마다 바뀌는 것이 정상. "
                          "주소는 시작 로그·wask doctor·service.json). N>0 은 고정(사용 중이면 오류), 0 은 OS 가 고르는 임시 포트(시험용)")
     ap.add_argument("--no-dashboard", action="store_true")
     ap.add_argument("--no-icon-fetch", action="store_true", help="대시보드 아이콘(?f=)을 받지 않고 디스크 캐시만 사용")

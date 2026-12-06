@@ -48,7 +48,7 @@ def build_parser() -> argparse.ArgumentParser:
     _layout_options(d)
     d.add_argument("--game-root", default=None, help="게임 클라이언트 루트(기본: 환경 변수 WOWF_GAME_ROOT, 그다음 기본 경로)")
     d.add_argument("--port", type=int, default=None,
-                   help="이 포트가 비어 있는지 점검한다(기본: 떠 있는 서비스의 포트를 service.json 에서 읽는다. 포트는 18000 부터 비어 있는 첫 포트라 실행마다 바뀐다)")
+                   help="이 포트가 비어 있는지 점검한다(기본: 떠 있는 서비스의 포트를 service.json 에서 읽는다. 포트는 18000 부터 비어 있는 첫 포트(18000번대가 모두 점유되면 19000번대)라 실행마다 바뀐다)")
     d.add_argument("--json", action="store_true", help="결과를 JSON 으로")
     i = sub.add_parser("install", help="데이터를 사용자 데이터 폴더에 풀고 슬롯 256개를 만든다")
     _layout_options(i)
@@ -285,7 +285,7 @@ def doctor_checks(a) -> list:
     elif live is not None:
         _check(out, "대시보드 포트", OK, f"{live.get('url') or '대시보드 꺼짐'} ({paths.service_name} 의 FE 전용 포트. 실행마다 바뀌는 것이 정상이다)")
     else:
-        _check(out, "대시보드 포트", OK, f"서비스가 떠 있지 않음. 시작하면 18000~18999 에서 비어 있는 첫 포트를 쓰고, 주소는 시작 로그와 이 점검에 나온다")
+        _check(out, "대시보드 포트", OK, f"서비스가 떠 있지 않음. 시작하면 18000 부터(18000번대가 모두 점유되면 19000번대) 비어 있는 첫 포트를 쓰고, 주소는 시작 로그와 이 점검에 나온다")
     exe = shutil.which("claude")
     _check(out, "Claude CLI", OK if exe else WARN, exe or "PATH 에 없음", None if exe else "Claude Code CLI 를 설치하고 로그인하세요")
     return out

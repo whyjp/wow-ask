@@ -564,7 +564,7 @@ class SingleInstanceServiceTest(unittest.TestCase):
         self.assertNotIn("설치 환경 WowAskService", e.text())
 
     def test_default_port_is_auto_and_the_state_file_follows_the_service(self):
-        """기본 포트는 18000~18999 의 비어 있는 첫 포트. 정식·dev 는 서로 다른 포트를 얻고, service.json·`/api/state`·시작 로그가 같은 포트를 말한다."""
+        """기본 포트는 18000 부터(18000번대가 모두 점유되면 19000번대) 비어 있는 첫 포트. 정식·dev 는 서로 다른 포트를 얻고, service.json·`/api/state`·시작 로그가 같은 포트를 말한다."""
         import urllib.request
         a = self.start("auto_a", ["--dashboard-port", "auto", "--max-seconds", "30"])
         b = self.start("auto_b", ["--variant", "prod", "--dashboard-port", "auto", "--max-seconds", "30"])
@@ -574,7 +574,7 @@ class SingleInstanceServiceTest(unittest.TestCase):
         for name, p, variant in (("auto_a", a, "dev"), ("auto_b", b, "prod")):
             m = re.search(r"대시보드: http://127\.0\.0\.1:(\d+)/", p.text())
             port = int(m.group(1))
-            self.assertTrue(18000 <= port <= 18999, port)
+            self.assertTrue(18000 <= port <= 19999, port)
             ports_.append(port)
             self.assertIn("FE 전용", p.text())
             paths = wp.Paths.dev(self.td / name / "repo", variant=variant)
@@ -588,9 +588,7 @@ class SingleInstanceServiceTest(unittest.TestCase):
             self.assertEqual(info["url"], f"http://127.0.0.1:{port}/")
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/state", timeout=5) as r:
                 self.assertEqual(json.loads(r.read().decode("utf-8"))["dashboard_port"], port)
-        self.assertEqual(len(set(ports_)), 2)
-        # 정식·dev 를 같은 규칙으로 서로 다른 포트에 둔다: 먼저 뜬 쪽이 더 낮다
-        self.assertLess(ports_[0], ports_[1])
+        self.assertEqual(len(set(ports_)), 2)          # 정식·dev 가 같은 규칙으로 서로 다른 포트를 얻는다(동시에 시작하므로 순서는 단언하지 않는다)
 
     def test_state_file_is_removed_on_clean_exit_and_stale_after_a_kill(self):
         a = self.start("exit_a", ["--max-seconds", "2"])
@@ -979,16 +977,49 @@ class PortsTest(unittest.TestCase):
     """대시보드(FE 전용) 포트: 18000 부터 비어 있는 첫 포트, bind 한 소켓을 그대로 넘긴다."""
 
     def test_range_constants(self):
-        self.assertEqual((wports.FIRST_PORT, wports.LAST_PORT), (18000, 18999))
+        self.assertEqual((wports.FIRST_PORT, wports.LAST_PORT), (18000, 19999))
 
-    def test_auto_takes_the_lowest_free_port_of_the_real_range(self):
+    def _scripted_bind(self, free_from):
+        """_bind 를 흉내 낸다: free_from 이상의 포트만 bind 에 성공한다. 이 PC 의 실제 18000번대 점유와 무관하게 탐색 순서를 단언한다."""
+        tried = []
+
+        def fake(port, host):
+            tried.append(port)
+            if port < free_from:
+                raise OSError("busy")
+            return mock.Mock(name=f"sock{port}")
+        return tried, fake
+
+    def test_search_goes_18000_then_19000_range_in_order(self):
+        tried, fake = self._scripted_bind(18000)
+        with mock.patch.object(wports, "_bind", fake):
+            wports.acquire()
+        self.assertEqual(tried, [18000])                                           # 비어 있으면 18000
+        tried, fake = self._scripted_bind(18003)
+        with mock.patch.object(wports, "_bind", fake):
+            wports.acquire()
+        self.assertEqual(tried, [18000, 18001, 18002, 18003])
+        tried, fake = self._scripted_bind(19000)                                  # 18000번대가 모두 점유되면 19000 으로 이어진다
+        with mock.patch.object(wports, "_bind", fake):
+            wports.acquire()
+        self.assertEqual(tried, list(range(18000, 19001)))
+        tried, fake = self._scripted_bind(19999)
+        with mock.patch.object(wports, "_bind", fake):
+            wports.acquire()
+        self.assertEqual(tried[-1], 19999)
+        self.assertEqual(tried, list(range(18000, 20000)))
+
+    def test_exhausting_both_ranges_errors_after_trying_every_port(self):
+        tried, fake = self._scripted_bind(20000)
+        with mock.patch.object(wports, "_bind", fake), self.assertRaises(wports.PortUnavailable) as cm:
+            wports.acquire()
+        self.assertEqual(tried, list(range(18000, 20000)))                         # 20000 은 시도하지 않는다
+        self.assertIn("18000~19999", str(cm.exception))
+
+    def test_real_auto_port_is_in_the_search_range(self):
         s = wports.acquire()
         try:
-            port = s.getsockname()[1]
-            self.assertTrue(18000 <= port <= 18999, port)
-            for lower in range(18000, port):                 # 더 낮은 포트는 모두 이미 쓸 수 없다
-                with self.assertRaises(OSError):
-                    wports._bind(lower, "127.0.0.1").close()
+            self.assertTrue(18000 <= s.getsockname()[1] <= 19999)
         finally:
             s.close()
 
