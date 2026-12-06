@@ -307,7 +307,7 @@ def check_pack(pack_dir: Path, licenses_dir: Path, lock_path: Path, db_path: Pat
 # 설치 뒤 풀기 단계가 없어 서비스가 읽는 위치(<resource>/data/api/catalog.json)가 그대로다.
 API_SRC_DIR = REPO_ROOT / "data" / "ask" / "api"          # 개발 체크아웃에서 `python -X utf8 -m wask.api_catalog build` 가 만드는 곳
 API_PACK_DIR = DATAPACK_DIR / "api"
-API_FILES = ("catalog.json", "deny_extra.json")
+API_FILES = ("catalog.json", "deny_extra.json")     # deny_extra.json 은 CRLF 줄바꿈이고 .gitattributes 의 `datapack/api/*.json -text` 가 바이트를 지킨다
 API_MANIFEST_FORMAT = "wowf-apipack/1"
 
 

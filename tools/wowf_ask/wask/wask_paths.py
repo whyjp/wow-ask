@@ -180,7 +180,7 @@ class Paths:
     wiki_dir: Path                     # LLM 위키
     addon_dir: Path                    # WowfAsk 애드온 소스(junction 대상, P4)
     api_dir: Path                      # 게임 API 사전 폴더
-    catalog: Path                      # api_dir/catalog.json
+    catalog: Path                      # 게임 API 사전. 설치 환경은 <resource>/data/api/catalog.json, 개발 배치는 api_dir/catalog.json(없으면 저장소의 datapack/api/catalog.json)
     db_path: Path                      # local.sqlite(서비스는 mode=ro 로만 연다)
     # ---- 쓰기 데이터
     write_root: Path                   # 쓰기 데이터의 루트(개발은 저장소 루트, 설치 환경은 사용자 데이터 폴더)

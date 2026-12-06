@@ -3522,7 +3522,8 @@ def main(argv=None) -> int:
         wask_paths.activate(None)       # 이 프로세스의 현재 배치는 main 이 도는 동안만 정한다(시험에서 main 을 여러 번 불러도 새지 않는다)
 
 
-def _main(argv=None) -> int:
+def build_parser() -> argparse.ArgumentParser:
+    """서비스 옵션 파서. `wask serve`(wask.cli)가 데이터를 풀기 전에 같은 파서로 인자를 먼저 검사한다."""
     ap = argparse.ArgumentParser(description="WowfAsk 백엔드 서비스", allow_abbrev=False)   # 약어 옵션 금지: wask serve 가 옵션 이름 그대로 읽는다
     ap.add_argument("--game-root", default=None,
                     help="읽기 전용: Logs\\General.log 위치. 기본은 환경 변수 WOWF_GAME_ROOT, 없으면 " + DEFAULT_GAME_ROOT)
@@ -3583,6 +3584,11 @@ def _main(argv=None) -> int:
                     help="data/ask/queries.jsonl(끝난 질의 최근 200건, 질문 원문 포함, 이 PC 로컬) 기록 끔")
     ap.add_argument("--keep-history", action="store_true",
                     help="data/ask/history.jsonl에 질문·컨텍스트·report 보관 (기본 꺼짐)")
+    return ap
+
+
+def _main(argv=None) -> int:
+    ap = build_parser()
     a = ap.parse_args(argv)
     if a.timeout is None:
         a.timeout = a.hard_cap   # 계약 25: 깊은 답은 하드 상한만(단계별 멈춤은 러너 watchdog)

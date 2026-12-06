@@ -44,11 +44,6 @@ class TestCommittedPack(unittest.TestCase):
         r = subprocess.run(["git", "check-ignore", "-q", "data/db/local.sqlite"], cwd=REPO)
         self.assertEqual(r.returncode, 0)    # 원본 DB 는 계속 제외
 
-
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TestCommittedApiPack(unittest.TestCase):
     """게임 API 사전 팩(datapack/api/, docs/36c 3.3.7): manifest 와 파일이 맞고, 개인 정보 검사를 통과하고, git 에 들어간다."""
 
@@ -86,3 +81,7 @@ class TestCommittedApiPack(unittest.TestCase):
         if r.returncode != 0:
             self.skipTest("git 없음")
         self.assertEqual(sorted(Path(x).name for x in r.stdout.split()), sorted([*PK.API_FILES, PK.MANIFEST_NAME, "NOTICE.txt"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

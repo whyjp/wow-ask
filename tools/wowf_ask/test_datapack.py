@@ -424,9 +424,16 @@ class CliTest(TmpCase):
         r = run_cli(["--version"])
         self.assertEqual(text(r.stdout).strip(), f"wask {cli.__version__}")
 
-    def test_option_value_helper(self):
-        self.assertEqual(cli._opt_value(["--data-dir", "A", "--x", "--data-dir=B"], "--data-dir"), "B")
-        self.assertIsNone(cli._opt_value(["--data-dir"], "--data-dir"))
+    def test_bad_arguments_fail_before_unpacking(self):
+        """약어·오타 옵션은 서비스 파서가 먼저 거부하고, 데이터 폴더를 만들거나 데이터를 풀지 않는다."""
+        res = make_resource(self.root)
+        for bad in (["--data", str(self.user)], ["--data-dir", str(self.user), "--no-such-option"]):
+            r = run_cli(["serve", "--resource-dir", str(res), *bad, "--fake"], cwd=self.cwd)
+            out = text(r.stdout) + text(r.stderr)
+            self.assertEqual(r.returncode, 2, out[-1500:])
+            self.assertIn("unrecognized arguments", out)
+            self.assertNotIn("를 풀었습니다", out)
+            self.assertFalse(self.user.exists(), bad)
 
 
 class DoctorInProcessTest(TmpCase):

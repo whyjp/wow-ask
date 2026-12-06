@@ -90,36 +90,25 @@ def _paths(resource_dir, data_dir) -> "wask_paths.Paths":
     return wask_paths.Paths.installed(res, data) if res is not None else wask_paths.Paths.dev(None, data)
 
 
-def _opt_value(argv: list, name: str) -> str | None:
-    """서비스 옵션 목록에서 `--name 값` / `--name=값` 의 값(마지막 것)."""
-    val = None
-    for i, x in enumerate(argv):
-        if x == name and i + 1 < len(argv):
-            val = argv[i + 1]
-        elif x.startswith(name + "="):
-            val = x[len(name) + 1:]
-    return val
-
-
 # ---------------------------------------------------------------- serve
 def cmd_serve(rest: list) -> int:
-    """서비스(wask.service.main)를 부른다. 설치 환경이면 `--resource-dir` 를 붙이고 데이터를 먼저 푼다.
-    데이터를 풀지 못하거나 스키마가 맞지 않으면 안내를 보이고 `--no-local` 로 시작한다(36c 4절)."""
+    """서비스(wask.service.main)를 부른다. 먼저 서비스 파서로 인자를 검사한다(잘못된 인자면 아무것도 풀지 않고 같은 오류로 끝난다).
+    설치 환경이면 `--resource-dir` 를 붙이고 데이터를 먼저 푼다. 풀지 못하거나 스키마가 맞지 않으면 안내를 보이고
+    `--no-local` 로 시작한다(36c 4절). 삭제만 하는 실행(`--forget*`)은 풀지 않는다."""
+    import wask.service as service
     rest = list(rest)
     sys.argv[0] = "wask serve"                       # 서비스 파서의 prog(도움말과 오류 문구)
-    if any(x in ("-h", "--help") for x in rest):
-        import wask.service as service
-        return service.main(rest)
-    explicit_res = _opt_value(rest, "--resource-dir")
+    a = service.build_parser().parse_args(rest)      # -h 는 도움말을 찍고, 잘못된 인자는 오류로 여기서 끝난다
+    explicit_res = a.resource_dir
+    explicit_repo = a.repo != str(service.REPO)
     res = _resource_dir(explicit_res)
-    if res is not None and explicit_res is None and not os.environ.get(wask_paths.ENV_RESOURCE_DIR) \
-            and _opt_value(rest, "--repo") is None:
+    if res is not None and explicit_res is None and not os.environ.get(wask_paths.ENV_RESOURCE_DIR) and not explicit_repo:
         rest = ["--resource-dir", str(res), *rest]
-    if "--no-local" not in rest and not any(x.startswith("--forget") for x in rest):   # 삭제만 하는 실행은 데이터를 풀지 않는다
-        data = _opt_value(rest, "--data-dir") or os.environ.get(wask_paths.ENV_DATA_DIR) or None
+    if not a.no_local and not a.forget and not a.forget_thread:
+        import wask.datapack as datapack
+        data = a.data_dir or os.environ.get(wask_paths.ENV_DATA_DIR) or None
         problem = None
         if res is not None:
-            import wask.datapack as datapack
             try:
                 u = datapack.ensure_db(res, Path(data) if data else wask_paths.user_data_root())
                 if u.action == "unpacked":
@@ -128,13 +117,10 @@ def cmd_serve(rest: list) -> int:
             except datapack.DataPackError as ex:
                 problem = f"{ex}. 로컬 DB 기능을 끄고 시작합니다. `wask doctor` 를 실행해 고칠 방법을 보세요"
         else:
-            import wask.datapack as datapack
-            repo = _opt_value(rest, "--repo")
-            problem = datapack.schema_problem(wask_paths.Paths.dev(repo, data).db_path)
+            problem = datapack.schema_problem(wask_paths.Paths.dev(a.repo, data).db_path)
         if problem:
             print(f"[wask] {problem}")
             rest.append("--no-local")
-    import wask.service as service
     return service.main(rest)
 
 
