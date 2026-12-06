@@ -613,6 +613,18 @@ class CliVariantTest(unittest.TestCase):
             a.variant = "beta"
             self.assertEqual([c["state"] for c in cli.doctor_checks(a)], ["fail"])
 
+    def test_install_hint_in_a_checkout_names_the_variants_slots(self):
+        import wask.cli as cli
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()) as out:
+            a = cli.build_parser().parse_args(["install", "--data-dir", d])
+            with mock.patch.object(cli.wask_paths, "packaged_resource_dir", return_value=None), mock.patch.dict(os.environ, {}, clear=False):
+                os.environ.pop(wp.ENV_RESOURCE_DIR, None)
+                self.assertEqual(cli.cmd_install(a), 2)
+        text = out.getvalue()
+        self.assertIn("WowAskService-dev", text)
+        self.assertIn("--variant dev", text)
+        self.assertIn(str(Path(d) / "slots"), text)
+
     def test_report_default_port_follows_variant(self):
         import wask.report as report
         self.assertEqual(report.DEFAULT_PORT, 8777)

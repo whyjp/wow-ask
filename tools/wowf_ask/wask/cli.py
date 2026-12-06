@@ -140,8 +140,13 @@ def cmd_serve(rest: list) -> int:
 def cmd_install(a) -> int:
     res = _resource_dir(a.resource_dir)
     if res is None:
+        try:
+            dev = _paths(None, a.data_dir, a.variant)
+        except ValueError as ex:
+            print(f"[wask] 오류: {ex}")
+            return 2
         print("[wask] 개발 체크아웃에는 풀 데이터 팩이 없습니다(로컬 DB 는 data/db/local.sqlite). "
-              "슬롯은 `python -X utf8 -m wask.slots init` 으로 만듭니다")
+              f"{dev.service_name} 의 슬롯은 `python -X utf8 -m wask.slots init --variant {dev.variant} --root {dev.slots_root}` 으로 만듭니다")
         return 2
     import wask.datapack as datapack
     import wask.slots as slots
