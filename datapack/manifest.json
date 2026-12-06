@@ -1,0 +1,95 @@
+{
+ "format": "wowf-datapack/1",
+ "generator": "tools/wowf_db/packer.py",
+ "generator_version": 1,
+ "compression": {
+  "format": "xz",
+  "filter": "lzma2",
+  "preset": 6,
+  "check": "crc64"
+ },
+ "db": {
+  "file": "local.sqlite",
+  "sha256": "bde59a3fcdbea827bbcc6e4f0b8b35c13edb981ebab6261510105c77346ebd56",
+  "bytes": 85958656
+ },
+ "pack": {
+  "file": "local.sqlite.xz",
+  "sha256": "927d4594ecbcefa4e557cb948711f353603cb829838ddd062e7be5900f3317bc",
+  "bytes": 10907072
+ },
+ "schema": {
+  "meta_schema": "1",
+  "user_version": 0
+ },
+ "sources_lock_sha256": "1dbb3cc898ce638fe08d6a903731283f51c9f250130d6c57b90489670cc564fe",
+ "meta": {
+  "schema": "1",
+  "source_sha": "e1850586952b2968cfe17bc2382eb7ece3cdb5af",
+  "build": "1.60.1.71309",
+  "wago_build": "1.60.1.71139",
+  "foreverdb_version": "2026.12.03.70"
+ },
+ "licenses": [
+  {
+   "file": "Blizzard-WagoDB2.txt",
+   "sha256": "d1614e6c882b91713ddf9cdd93c9eb3e47aab8df8858ae0d446ca6e75ce01604"
+  },
+  {
+   "file": "CHANGES.txt",
+   "sha256": "2b9245330946388a608841c0d259d4647a3be04c65f49dfc24457257a7627b7d"
+  },
+  {
+   "file": "ForeverDB-LICENSE-AllTheThings.txt",
+   "sha256": "955281b9174e0f66b08c8e83d31e0f38b2fcaa247ca3af92d1723d81a13cddfb"
+  },
+  {
+   "file": "ForeverDB-LICENSE-DATA.txt",
+   "sha256": "73af73e8a7e02cf6c7c58bb443162ae891977421be22f584635ec707bc1606c3"
+  },
+  {
+   "file": "ForeverDB-LICENSE-DropTables.txt",
+   "sha256": "9040904034456b98133cf7da358cf06abc4f6123d9c02f284ab43b2a3d306c45"
+  },
+  {
+   "file": "ForeverDB-LICENSE-pfQuest.txt",
+   "sha256": "7ee3c5402cd719de230f3bbc59a6506a3b2b65981d0d793f143fa5b08f926510"
+  },
+  {
+   "file": "GPL-3.0.md",
+   "sha256": "cc5470feed66192387f06ae93aed0bd4fefae5a5fd7c1e54a4acf4ea64f1028b"
+  },
+  {
+   "file": "Leatrix-NOTICE.txt",
+   "sha256": "17cc937953478ebc930abaaee83f90fbaf4517b5a814ab1cf83b9a256742ab24"
+  },
+  {
+   "file": "OpenMap-MIT.txt",
+   "sha256": "c15ae8c57041934fa5bccc6b5ee7fb5059aba6e25470d79e90b2037720181b30"
+  },
+  {
+   "file": "PROVENANCE-summary.txt",
+   "sha256": "a821e1a6f83ede357a7fd44a1097884091c8ff6c9197acdfc4947f38722d0e8e"
+  },
+  {
+   "file": "Questie-LICENSE.md",
+   "sha256": "5da67c21c33407cbe34ff36b359e64f13f4ca487b4ee7769c379212ab0d2f339"
+  },
+  {
+   "file": "QuestieDB-LICENSE.md",
+   "sha256": "d9937e385c401d234ef416b91f00290f8ea8e517f39ed4359aed99115770d8c9"
+  },
+  {
+   "file": "THIRD_PARTY.txt",
+   "sha256": "034f8b68de43720a93cd5316ed06faadace6d47387e2430719cb95619917c8b3"
+  },
+  {
+   "file": "WhatsTraining-MIT.txt",
+   "sha256": "64c4e54df59cc6516ddffd512abb053e7cee2e064d2af53ce5ada164be4a67fa"
+  },
+  {
+   "file": "wowsims-forever-MIT.txt",
+   "sha256": "3f15baa7d26d5ad9bb2284fbd826617dacecb17ab9ce304b12620f92f69978a7"
+  }
+ ]
+}
