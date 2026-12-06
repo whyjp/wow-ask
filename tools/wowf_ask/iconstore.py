@@ -325,7 +325,7 @@ def main(argv=None) -> int:
         print("pid 는 8자리 16진")
         return 2
     sys.path.insert(0, str(HERE))
-    import profiles as P
+    import wask.profiles as P
     prof = P.read_json(paths.profiles_dir / f"{pid}.json")
     if not isinstance(prof, dict):
         print("프로필 없음")

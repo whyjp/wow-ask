@@ -71,7 +71,7 @@ STATE_VIA_TOOL = {"talents": ("local_talent",),
 def _state_cats() -> set:
     global STATE_CATS
     if STATE_CATS is None:
-        import profiles as P
+        import wask.profiles as P
         STATE_CATS = set(P.CATEGORIES)
     return STATE_CATS
 

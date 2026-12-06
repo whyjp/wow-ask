@@ -14,7 +14,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import api_catalog  # noqa: E402
-import collect as co  # noqa: E402
+import wask.collect as co  # noqa: E402
 import rpc_bridge  # noqa: E402
 import service as sv  # noqa: E402
 import slots as sl  # noqa: E402

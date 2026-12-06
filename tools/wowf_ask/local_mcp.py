@@ -1745,7 +1745,7 @@ class LocalServer:
         if self.profile_path is None:
             return None
         try:
-            import profiles as P
+            import wask.profiles as P
             prof = P.ProfileFile(self.profile_path).load()
         except Exception:
             return None
@@ -2476,7 +2476,7 @@ class LocalServer:
         if self.profile_path is None:
             return out
         try:
-            import profiles as P
+            import wask.profiles as P
             prof = P.ProfileFile(self.profile_path).load()
         except Exception:
             prof = None
@@ -5008,7 +5008,7 @@ class LocalServer:
         if self.profile_path is None:
             return None
         try:
-            import profiles as P
+            import wask.profiles as P
             prof = P.ProfileFile(self.profile_path).load()
         except Exception:
             return None
@@ -5395,7 +5395,7 @@ class LocalServer:
         if self.profile_path is None:
             return None
         try:
-            import profiles as P
+            import wask.profiles as P
             prof = P.ProfileFile(self.profile_path).load()
         except Exception:
             return None

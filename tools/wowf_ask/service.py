@@ -38,7 +38,7 @@ import wask.term_yeonque as term_yeonque  # noqa: E402  (용어 '연퀘' 결정�
 import wask.attribution as attribution  # noqa: E402  (출처 하단 표시: 도구 결과에 Leatrix 값이 있을 때만)
 import memory  # noqa: E402  (계약 26 L1 스레드 메모리)
 import retention as retention_mod  # noqa: E402  (계약 26.4 보관 정리)
-import collect as collect_mod  # noqa: E402  (계약 27 퀘스트 제목 수집)
+import wask.collect as collect_mod  # noqa: E402  (계약 27 퀘스트 제목 수집)
 import npc_names as npcn_mod  # noqa: E402  (계약 43 NPC 한국어 이름 수집, 로컬 개발 스위치일 때만)
 import wask.qhistory as qhistory  # noqa: E402  (질의 ID: 영구 기록, 로그 링, ID 해석)
 import wask.persona as persona_mod  # noqa: E402  (페르소나 검수·저장, docs/11 38절)
@@ -319,14 +319,14 @@ EPOCH_FILES = (
                                 # 엔티티로 넣어 finalize_refs 뒤 refs 에 남고, deep 실패 시 그 답이 최종으로 캐시된다
     # 도구(MCP 서버와 그 계산 모듈): 도구 정의와 결과 문장이 답을 바꾼다
     "local_mcp.py", "wask/rep_standing.py", "wask/stat_effects.py", "wask/xp_estimate.py", "wask/zone_xp.py", "wask/routing_geo.py",
-    "wask/leveling_route.py", "wask/wowf_io.py", "profiles.py",
+    "wask/leveling_route.py", "wask/wowf_io.py", "wask/profiles.py",
     "wiki_mcp.py", "wask/wiki.py",
     "state_mcp.py",
     "game_mcp.py",              # 도구 정의가 요청에 붙는다(게임 값을 실제로 쓴 답은 캐시하지 않는다)
     "wowdb_proxy_mcp.py", "wowdb_tools.json",
     # 저장 전 결정적 후처리가 부르는 모듈(저장본에 그대로 남는다)
     "wowdb.py",                 # 이름 토큰 해석(_finalize 의 resolver)
-    "localdb.py",               # 로컬 DB 조회: _apply_local(빈 칸 채움), _keep_quest_ids, _link_sources 의 입력
+    "wask/localdb.py",               # 로컬 DB 조회: _apply_local(빈 칸 채움), _keep_quest_ids, _link_sources 의 입력
     "wask/autolink.py",              # 자동 링크(저장 때는 도구 결과에서 모은 이름을 쓴다. 꺼낼 때 다시 돌리는 것과 입력이 다르다)
     "wask/term_yeonque.py",          # 용어 '연퀘' 후처리
     "wask/attribution.py",           # 출처 표시
@@ -365,7 +365,7 @@ EPOCH_EXCLUDED = {
     "slots.py": "슬롯 파일 쓰기",
     "wask/qhistory.py": "질의 기록",
     "retention.py": "보관 기간 정리",
-    "collect.py": "퀘스트 제목 수집",
+    "wask/collect.py": "퀘스트 제목 수집",
     "npc_names.py": "NPC 이름 수집(개발 전용)",
     "report.py": "디버깅 리포트",
     "dashboard_server.py": "대시보드",
@@ -3471,7 +3471,7 @@ def load_lexicon(db_path: Path):
 def load_profiles(root: Path) -> "ProfileLink | None":
     """E 의 profiles.ProfileStore 를 연결한다. 없으면 상태 기억 기능을 끈다."""
     try:
-        import profiles as _profiles
+        import wask.profiles as _profiles
         return ProfileLink(_profiles.ProfileStore(root), root, module=_profiles)
     except Exception as e:  # 아직 없거나 생성 실패
         print(f"[ask] 경고: 플레이어 상태 기억 꺼짐 ({type(e).__name__}: {e})")
@@ -3656,7 +3656,7 @@ def _main(argv=None) -> int:
     local, local_cfg = None, None
     db_path = paths.db_path
     if not a.no_local:
-        import localdb
+        import wask.localdb as localdb
         local = localdb.LocalDb.open(db_path)
         if local is not None and wask_paths.mcp_script("local_mcp").is_file():
             local_cfg = local_mcp_config(paths, db_path)

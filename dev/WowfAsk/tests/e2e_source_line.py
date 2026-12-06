@@ -31,7 +31,7 @@ import lupa.lua51 as lua51  # noqa: E402
 import run_tests as R  # noqa: E402
 from mock_wow import L, U  # noqa: E402
 import claude_runner  # noqa: E402
-import localdb  # noqa: E402
+import wask.localdb as localdb  # noqa: E402
 import local_mcp  # noqa: E402
 import service as sv  # noqa: E402
 import wowdb as wd  # noqa: E402

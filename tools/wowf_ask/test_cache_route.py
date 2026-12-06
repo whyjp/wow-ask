@@ -142,7 +142,7 @@ REACHABLE_NOT_MATERIAL = {"executors/__init__.py", "executors/base.py", "watchdo
 # 출발하지 않으므로 여기서 고정한다): progress(확인된 사실의 참조 → _on_lines 엔티티), localdb, wowdb, attribution
 CORE_MATERIAL = {"claude_runner.py", "wask/prompts.py", "wask/categories.py", "local_mcp.py", "wiki_mcp.py",
                  "executors/claude_cli.py", "wask/answer_clean.py", "entities.py", "wask/term_yeonque.py", "wask/autolink.py",
-                 "progress.py", "localdb.py", "wowdb.py", "wask/attribution.py"}
+                 "progress.py", "wask/localdb.py", "wowdb.py", "wask/attribution.py"}
 
 
 # EPOCH_SERVICE_NAMES 의 함수가 참조하지만 저장되는 답을 바꾸지 않는 service.py 이름과 이유

@@ -13,7 +13,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import wask.autolink as al  # noqa: E402
-import localdb  # noqa: E402
+import wask.localdb as localdb  # noqa: E402
 import local_mcp  # noqa: E402
 import service as sv  # noqa: E402
 import slots  # noqa: E402

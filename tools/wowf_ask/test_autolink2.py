@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import wask.autolink as al  # noqa: E402
 import claude_runner as cr  # noqa: E402
-import localdb  # noqa: E402
+import wask.localdb as localdb  # noqa: E402
 import service as sv  # noqa: E402
 import slots as sl  # noqa: E402
 import wowdb as wd  # noqa: E402

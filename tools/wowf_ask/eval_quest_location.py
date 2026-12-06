@@ -224,7 +224,7 @@ def build_service(root: Path, model: str, port: int | None, fake: bool = False):
         ask_fn = fake_ask_fn  # noqa: F811
     profiles = service.load_profiles(root / "profiles")
     local, local_cfg = None, None
-    import localdb
+    import wask.localdb as localdb
     local = localdb.LocalDb.open(LOCAL_DB)
     if local is not None:
         local_cfg = {"command": sys.executable, "args": [str(HERE / "local_mcp.py"), "--db", str(LOCAL_DB)]}

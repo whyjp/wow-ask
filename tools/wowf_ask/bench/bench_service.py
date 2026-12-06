@@ -381,7 +381,7 @@ class Timed:
 
 
 def b_service_e2e(tmp: Path, qs: list[dict], n: int) -> dict:
-    import localdb
+    import wask.localdb as localdb
     import memory
     import wowdb
     (tmp / "game" / "Logs").mkdir(parents=True, exist_ok=True)

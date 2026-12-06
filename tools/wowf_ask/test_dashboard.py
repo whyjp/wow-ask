@@ -450,7 +450,7 @@ class DashboardTextTest(unittest.TestCase):
 
     def test_memory_category_names_cover_backend(self):
         import re
-        import profiles as pf
+        import wask.profiles as pf
         def keys(block):
             m = re.search(r"const %s = \{(.*?)\n  \};" % block, self.js, re.S)
             self.assertIsNotNone(m, block)
