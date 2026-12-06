@@ -6,7 +6,7 @@
     wask serve    [서비스 옵션 …]                                                         서비스 실행(옵션은 `wask serve --help`)
 
 서비스는 변형이 둘이다(docs/36c 14.6): 정식 `WowAskService`(애드온 WowAsk)와 dev `WowAskService-dev`(애드온 WowAsk-dev). 설치 환경 배치의 기본은 정식,
-개발 체크아웃 배치의 기본은 dev 이고 `--variant prod|dev` 또는 환경 변수 WASK_VARIANT 로 고른다. 둘은 슬롯·쓰기 위치·락·포트(8777/8778)가 달라 함께 뜰 수 있다.
+개발 체크아웃 배치의 기본은 dev 이고 `--variant prod|dev` 또는 환경 변수 WASK_VARIANT 로 고른다. 둘은 슬롯·쓰기 위치·락이 달라 함께 뜰 수 있다(대시보드 포트는 변형과 무관하게 18000 부터 비어 있는 첫 포트다).
 
 배치: wheel 로 설치한 환경은 읽기 자원(`wask/resources`)이 있어 설치 환경 배치이고, 개발 체크아웃(`tools/wowf_ask` 를 모듈 경로에 두고
 `python -X utf8 -m wask …`)은 개발 배치다(wask_paths). `serve` 는 설치 환경에서 데이터를 먼저 풀고 `--resource-dir` 를 붙여 서비스를 부른다.
@@ -48,7 +48,7 @@ def build_parser() -> argparse.ArgumentParser:
     _layout_options(d)
     d.add_argument("--game-root", default=None, help="게임 클라이언트 루트(기본: 환경 변수 WOWF_GAME_ROOT, 그다음 기본 경로)")
     d.add_argument("--port", type=int, default=None,
-                   help=f"대시보드 포트(기본: 변형의 기본값, 정식 {wask_paths.default_port('prod')}, dev {wask_paths.default_port('dev')})")
+                   help="이 포트가 비어 있는지 점검한다(기본: 떠 있는 서비스의 포트를 service.json 에서 읽는다. 포트는 18000 부터 비어 있는 첫 포트라 실행마다 바뀐다)")
     d.add_argument("--json", action="store_true", help="결과를 JSON 으로")
     i = sub.add_parser("install", help="데이터를 사용자 데이터 폴더에 풀고 슬롯 256개를 만든다")
     _layout_options(i)
@@ -211,7 +211,9 @@ def doctor_checks(a) -> list:
         return out
     _check(out, "프로그램", OK, f"wask {__version__}, Python {sys.version.split()[0]}, {'설치 환경' if res is not None else '개발 체크아웃'} "
            f"({wask_paths.HERE})")
+    import wask.service_info as service_info
     held = single_instance.held_by(paths.lock)         # 락 잠금을 시도해 판단한다(pid 로 묻지 않는다). 락 정보는 쥔 서비스가 적은 것이다
+    live = service_info.read(paths) if held is not None else None
     if held is None:
         state = "실행 중 아님"
     else:
@@ -274,13 +276,16 @@ def doctor_checks(a) -> list:
             st, detail = _addon_link_state(addons / paths.addon_dir.name, paths.addon_dir)
             _check(out, "애드온 연결", st, detail, None if st == OK else "애드온 연결은 아직 wask install 에 없습니다(docs/36c 7절)")
     port = getattr(a, "port", None)
-    if port is None:
-        port = paths.default_port
-    try:
-        with socket.create_connection(("127.0.0.1", port), timeout=0.5):
-            _check(out, "대시보드 포트", WARN, f"{port} 사용 중({paths.service_name} 가 이미 떠 있거나 다른 프로그램)")
-    except OSError:
-        _check(out, "대시보드 포트", OK, f"{port} 비어 있음")
+    if port is not None:       # 명시한 포트가 비어 있는지
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=0.5):
+                _check(out, "대시보드 포트", WARN, f"{port} 사용 중({paths.service_name} 가 이미 떠 있거나 다른 프로그램)")
+        except OSError:
+            _check(out, "대시보드 포트", OK, f"{port} 비어 있음")
+    elif live is not None:
+        _check(out, "대시보드 포트", OK, f"{live.get('url') or '대시보드 꺼짐'} ({paths.service_name} 의 FE 전용 포트. 실행마다 바뀌는 것이 정상이다)")
+    else:
+        _check(out, "대시보드 포트", OK, f"서비스가 떠 있지 않음. 시작하면 18000~18999 에서 비어 있는 첫 포트를 쓰고, 주소는 시작 로그와 이 점검에 나온다")
     exe = shutil.which("claude")
     _check(out, "Claude CLI", OK if exe else WARN, exe or "PATH 에 없음", None if exe else "Claude Code CLI 를 설치하고 로그인하세요")
     return out

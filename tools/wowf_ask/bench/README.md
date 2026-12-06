@@ -29,7 +29,7 @@ python -X utf8 tools/wowf_ask/bench/bench_service.py --only service_e2e,slots   
 ## 읽기 전용 보장
 - 쓰기는 `_common.scratch()`가 만든 시스템 TEMP 아래 `wowf_bench_*` 임시 폴더와 `--out` 폴더뿐이다. 실행이 끝나면 임시 폴더를 지운다.
 - `_common.guard_write()`가 저장소 `data/`, `dev/`, 게임 루트(`WOWF_GAME_ROOT` 또는 `C:\World of Warcraft\_forever_`) 아래 경로를 거부한다. 서비스·슬롯·캐시·스레드·프로필·RPC 경로를 모두 임시 폴더로 넘긴다(기본값 `SlotStore()`·`service.main()`·`make_rpc()`는 쓰지 않는다).
-- 로컬 DB는 `file:...?mode=ro`로만 연다. 실행 중인 서비스(8777)에는 접속하지 않는다.
+- 로컬 DB는 `file:...?mode=ro`로만 연다. 실행 중인 서비스에는 접속하지 않는다.
 - 테스트 대상 코드가 기본 경로로 쓰는 곳: `claude_runner.sandbox_dir()`가 `%LOCALAPPDATA%` 아래 `wowf_ask/sandbox` 빈 폴더를 만들거나 연다(서비스가 원래 쓰는 작업 폴더, 가짜 popen 은 아무것도 쓰지 않는다). 2026-12-03 실행 뒤 `data/` 아래 바뀐 파일은 0개였다.
 - 원격 wowdb 이름 해석은 스텁 클라이언트가 즉시 실패시킨다(네트워크 없음). claude 호출은 합성 stream-json을 재생하는 가짜 popen으로 대신한다.
 - 결과 JSON에는 저장소 상대 경로(`<TEMP>/…`로 바꿈)만 남기고, 질문 원문·캐릭터·계정 정보를 싣지 않는다. 평가 문항은 합성 질문이며 결과에는 집계만 남는다.
@@ -67,7 +67,7 @@ python -X utf8 tools/wowf_ask/bench/eval_report_html.py [--with-answers] [--base
 - **로컬 DB**: 워크트리에는 `data/`가 없으므로 기본으로 본 저장소 `data/db/local.sqlite`를 읽기 전용으로 쓴다. DB나 위키가 없으면 러너는 시작하지 않는다(wowlocal 없이 잰 기준선은 의미가 없다).
 
 ## 상태 주입과 격리
-- 문항·반복마다 시스템 TEMP 아래 `wowf_eval_*` 새 폴더를 만들고 `ProfileStore.apply_part`(애드온 STATE 조각과 같은 형식)로 `<pid>.json`을 쓴다. pid는 문항 id와 반복 번호의 해시. 끝나면 지운다. `data/ask/profiles`, SavedVariables, 서비스(8777)는 읽지도 쓰지도 않는다.
+- 문항·반복마다 시스템 TEMP 아래 `wowf_eval_*` 새 폴더를 만들고 `ProfileStore.apply_part`(애드온 STATE 조각과 같은 형식)로 `<pid>.json`을 쓴다. pid는 문항 id와 반복 번호의 해시. 끝나면 지운다. `data/ask/profiles`, SavedVariables, 서비스는 읽지도 쓰지도 않는다.
 - 서비스와 같은 연결: `wowfstate`(`--profile`, `--wants` 모두 임시), `wowlocal`(`--db --faction --race --class --profile`), `wowwiki`. 진행 중 퀘스트는 `meta.quests`(=`[진행 중 퀘스트]` 블록)에도, 미사용 특성 포인트와 트리는 `meta.talents`, `meta.spec`에도 넣는다. 전문기술은 `meta.profs`.
 - `<...러너가 채움>` 자리표시는 로컬 DB에서 고정 순서로 채운다: 퀘스트는 `local_zone_quests`(현재 지역, 레벨)의 주요 퀘스트 중 선행이 막히지 않은 것, 장비는 `items` 표에서 조건(요구 레벨대, 무기/방어구)에 맞는 가장 작은 id. 특성 요약(`spent`, `unused`)은 `local_talent` 노드에 위 줄부터 선행과 필요 포인트를 지키며 배분한다. 채우지 못하면 그 문항은 `state:` 사유로 건너뛴다(빈 상태로 돌리지 않는다). 채운 상태는 `results.json`의 `state`에 남는다.
 - 실행 전에 같은 프로필로 wowlocal을 프로세스 안에서 불러(비용 0) 특성 포인트와 완료 목록이 읽히는지 확인한다(`state_verify`).
@@ -174,5 +174,5 @@ python -X utf8 tools/wowf_ask/bench/eval_report_html.py [--with-answers] [--base
 ```
 python -X utf8 tools/wowf_ask/bench/eval_run.py --set tools/wowf_ask/bench/eval_int_stat.json --tag int-stat-01 --jobs 2 --budget-usd 1.5 --eval-root <임시 폴더> --db <local.sqlite 경로> --score
 ```
-`--eval-root` 를 임시 폴더로 주면 저장소 `data/` 를 쓰지 않는다(서비스 8777에도 접속하지 않는다).
+`--eval-root` 를 임시 폴더로 주면 저장소 `data/` 를 쓰지 않는다(서비스에도 접속하지 않는다).
 

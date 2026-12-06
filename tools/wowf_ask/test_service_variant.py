@@ -8,7 +8,7 @@
 - 단일 실행 락: 같은 위치의 이중 실행은 거부, 정식과 dev 는 동시 허용, 죽은 프로세스의 낡은 락은 회수된다
 - 실제 서비스 프로세스 둘(정식, dev)이 한 General.log 로 동시에 돌고 각자의 질의만 각자의 슬롯·비용 기록에 남긴다
 
-모든 경로·포트(`--dashboard-port 0`)·환경 변수(LOCALAPPDATA, TEMP)를 임시로 돌린다. 실제 :8777/:8778 서비스, 메인 `data/`, 게임 폴더는 건드리지 않는다.
+모든 경로·포트(`--dashboard-port 0`)·환경 변수(LOCALAPPDATA, TEMP)를 임시로 돌린다. 떠 있는 실제 서비스, 메인 `data/`, 게임 폴더는 건드리지 않는다.
 임시 루트는 환경 변수 WASK_TEST_TMP 가 있으면 그 아래다.
 
     python -X utf8 -m unittest test_service_variant      (tools/wowf_ask 폴더에서)
@@ -21,6 +21,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -36,7 +37,9 @@ REPO = TOOLS.parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(TOOLS))
 import test_installed_layout as til  # noqa: E402
+import wask.ports as wports  # noqa: E402
 import wask.service as sv  # noqa: E402
+import wask.service_info as service_info  # noqa: E402
 import wask.single_instance as si  # noqa: E402
 import wask.slots as sl  # noqa: E402
 import wask.wask_paths as wp  # noqa: E402
@@ -93,13 +96,14 @@ class VariantTableTest(unittest.TestCase):
         self.assertEqual((wp.marker("prod"), wp.marker("dev")), ("WFA|1|", "WFD|1|"))
         self.assertEqual(sv.MARKER, wp.marker("prod"))
 
-    def test_service_names_and_ports(self):
+    def test_service_names_and_no_fixed_port(self):
         self.assertEqual(wp.service_name("prod"), "WowAskService")
         self.assertEqual(wp.service_name("dev"), "WowAskService-dev")
-        self.assertEqual((wp.default_port("prod"), wp.default_port("dev")), (8777, 8778))
-        self.assertEqual(wp.DEFAULT_DASHBOARD_PORT, 8777)
         with self.assertRaises(ValueError):
-            wp.default_port("beta")
+            wp.service_name("beta")
+        for v in wp.VARIANTS.values():          # 변형별 고정 포트 번호는 없다(대시보드 포트는 wask.ports 가 비어 있는 첫 포트를 고른다)
+            self.assertNotIn("port", v)
+        self.assertFalse(hasattr(wp, "default_port") or hasattr(wp, "DEFAULT_DASHBOARD_PORT"))
 
     def test_dev_slots_folder_matches_addon_deploy(self):
         import addon_deploy
@@ -110,8 +114,8 @@ class VariantTableTest(unittest.TestCase):
             self.assertEqual(sl.slot_name(1, v), addon_deploy.names(v)["slot_prefix"] + "001")
 
     def test_names_are_all_different(self):
-        vals = [(i["service"], i["marker"], i["port"], i["app_dir"]) for i in wp.VARIANTS.values()]
-        for k in range(4):
+        vals = [(i["service"], i["marker"], i["app_dir"]) for i in wp.VARIANTS.values()]
+        for k in range(3):
             self.assertEqual(len({v[k] for v in vals}), len(vals), k)
 
 
@@ -245,7 +249,6 @@ class VariantPathsTest(unittest.TestCase):
             self.assertEqual(prod.service_name, "WowAskService")
             self.assertEqual(dev.service_name, "WowAskService-dev")
             self.assertEqual((prod.marker, dev.marker), ("WFA|1|", "WFD|1|"))
-            self.assertEqual((prod.default_port, dev.default_port), (8777, 8778))
 
     def test_dev_default_is_the_dev_variant(self):
         self.assertEqual(wp.Paths.dev().variant, "dev")
@@ -560,6 +563,68 @@ class SingleInstanceServiceTest(unittest.TestCase):
         self.assertTrue(e.wait_for("서비스 시작: WowAskService,"), e.text()[-1500:])
         self.assertNotIn("설치 환경 WowAskService", e.text())
 
+    def test_default_port_is_auto_and_the_state_file_follows_the_service(self):
+        """기본 포트는 18000~18999 의 비어 있는 첫 포트. 정식·dev 는 서로 다른 포트를 얻고, service.json·`/api/state`·시작 로그가 같은 포트를 말한다."""
+        import urllib.request
+        a = self.start("auto_a", ["--dashboard-port", "auto", "--max-seconds", "30"])
+        b = self.start("auto_b", ["--variant", "prod", "--dashboard-port", "auto", "--max-seconds", "30"])
+        for p in (a, b):
+            self.assertTrue(p.wait_for("[ask] 대시보드: http://127.0.0.1:"), p.text()[-1500:])
+        ports_ = []
+        for name, p, variant in (("auto_a", a, "dev"), ("auto_b", b, "prod")):
+            m = re.search(r"대시보드: http://127\.0\.0\.1:(\d+)/", p.text())
+            port = int(m.group(1))
+            self.assertTrue(18000 <= port <= 18999, port)
+            ports_.append(port)
+            self.assertIn("FE 전용", p.text())
+            paths = wp.Paths.dev(self.td / name / "repo", variant=variant)
+            end = time.time() + 30
+            info = None
+            while info is None and time.time() < end:                 # 상태 파일은 서비스가 준비된 뒤 쓴다
+                info = service_info.read(paths)
+                time.sleep(0.2)
+            self.assertIsNotNone(info, p.text()[-1500:])
+            self.assertEqual((info["port"], info["variant"], info["pid"]), (port, variant, p.proc.pid))
+            self.assertEqual(info["url"], f"http://127.0.0.1:{port}/")
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/state", timeout=5) as r:
+                self.assertEqual(json.loads(r.read().decode("utf-8"))["dashboard_port"], port)
+        self.assertEqual(len(set(ports_)), 2)
+        # 정식·dev 를 같은 규칙으로 서로 다른 포트에 둔다: 먼저 뜬 쪽이 더 낮다
+        self.assertLess(ports_[0], ports_[1])
+
+    def test_state_file_is_removed_on_clean_exit_and_stale_after_a_kill(self):
+        a = self.start("exit_a", ["--max-seconds", "2"])
+        repo = self.td / "exit_a" / "repo"
+        paths = wp.Paths.dev(repo, variant="dev")
+        self.assertTrue(a.wait_for("서비스 시작: WowAskService-dev"), a.text()[-1500:])
+        self.assertEqual(a.proc.wait(timeout=60), 0, a.text()[-1500:])
+        self.assertFalse(service_info.info_path(paths).exists())              # 정상 종료하면 지운다
+        k = self.start("kill_a", [], repo=repo, root=self.td / "kill_a")
+        end = time.time() + 30
+        while service_info.read(paths) is None and time.time() < end:
+            time.sleep(0.2)
+        self.assertIsNotNone(service_info.read(paths), k.text()[-1500:])
+        k.stop(kill=True)                                                      # 강제 종료: 파일은 남지만
+        self.assertTrue(service_info.info_path(paths).is_file())
+        self.assertIsNone(service_info.read(paths))                           # 락이 풀려 있어 낡은 파일로 본다
+
+    def test_fixed_port_in_use_is_an_error_and_no_dashboard_has_no_port(self):
+        busy = socket.socket()
+        busy.bind(("127.0.0.1", 0))
+        try:
+            b = self.start("busy", ["--dashboard-port", str(busy.getsockname()[1])])
+            self.assertEqual(b.proc.wait(timeout=60), sv.EXIT_PORT_UNAVAILABLE, b.text()[-1500:])
+            self.assertIn("를 쓸 수 없습니다", b.text())
+            self.assertNotIn("Traceback", b.text())
+        finally:
+            busy.close()
+        n = self.start("nodash", ["--no-dashboard"])
+        paths = wp.Paths.dev(self.td / "nodash" / "repo", variant="dev")
+        end = time.time() + 30
+        while service_info.read(paths) is None and time.time() < end:
+            time.sleep(0.2)
+        self.assertIsNone(service_info.read(paths)["port"])
+
     def test_unwritable_lock_location_is_a_clean_error(self):
         """락 파일을 열 수 없으면 traceback 대신 한 줄 오류와 종료 코드 5."""
         repo = self.td / "ro" / "repo"
@@ -630,7 +695,6 @@ class ServicePairRunTest(unittest.TestCase):
             self.assertIsNotNone(m, (name, r.out[-1500:]))
             ports[name] = int(m.group(1))
         self.assertNotEqual(ports["prod"], ports["dev"])
-        self.assertTrue(set(ports.values()).isdisjoint({8777, 8778}))
 
     def test_each_service_handles_only_its_own_addon(self):
         for name, qc, other in (("prod", PROD_QC, DEV_QC), ("dev", DEV_QC, PROD_QC)):
@@ -889,6 +953,186 @@ class ForeignMarkerWarningTest(unittest.TestCase):
         self.assertIsNone(svc._first_foreign_t)
 
 
+def _free_run(n: int) -> int:
+    """연속한 빈 포트 n 개의 시작 번호(시험용 범위)."""
+    for _ in range(50):
+        probe = socket.socket()
+        probe.bind(("127.0.0.1", 0))
+        base = probe.getsockname()[1]
+        probe.close()
+        held = []
+        try:
+            for k in range(n):
+                s = socket.socket()
+                s.bind(("127.0.0.1", base + k))
+                held.append(s)
+        except OSError:
+            continue
+        finally:
+            for s in held:
+                s.close()
+        return base
+    raise unittest.SkipTest("연속한 빈 포트를 찾지 못했다")
+
+
+class PortsTest(unittest.TestCase):
+    """대시보드(FE 전용) 포트: 18000 부터 비어 있는 첫 포트, bind 한 소켓을 그대로 넘긴다."""
+
+    def test_range_constants(self):
+        self.assertEqual((wports.FIRST_PORT, wports.LAST_PORT), (18000, 18999))
+
+    def test_auto_takes_the_lowest_free_port_of_the_real_range(self):
+        s = wports.acquire()
+        try:
+            port = s.getsockname()[1]
+            self.assertTrue(18000 <= port <= 18999, port)
+            for lower in range(18000, port):                 # 더 낮은 포트는 모두 이미 쓸 수 없다
+                with self.assertRaises(OSError):
+                    wports._bind(lower, "127.0.0.1").close()
+        finally:
+            s.close()
+
+    def test_auto_skips_occupied_ports_in_order(self):
+        base = _free_run(4)
+        a = wports.acquire("auto", first=base, last=base + 3)
+        b = wports.acquire("auto", first=base, last=base + 3)
+        try:
+            self.assertEqual((a.getsockname()[1], b.getsockname()[1]), (base, base + 1))      # 앞 포트가 점유되어 있으면 다음 포트
+            c = wports.acquire("auto", first=base, last=base + 3)
+            self.assertEqual(c.getsockname()[1], base + 2)
+            c.close()
+            a.close()                                                                          # 비워지면 다시 가장 낮은 포트
+            d = wports.acquire("auto", first=base, last=base + 3)
+            self.assertEqual(d.getsockname()[1], base)
+            d.close()
+        finally:
+            a.close()
+            b.close()
+
+    def test_the_returned_socket_holds_the_port(self):
+        """검사 뒤 bind 하는 경합이 없다: 받은 소켓이 포트를 쥐고 있어 다른 시도가 그 포트를 얻지 못한다."""
+        base = _free_run(2)
+        s = wports.acquire("auto", first=base, last=base)
+        try:
+            with self.assertRaises(wports.PortUnavailable):
+                wports.acquire(base)
+            with self.assertRaises(wports.PortUnavailable) as cm:
+                wports.acquire("auto", first=base, last=base)
+            self.assertIn("모두 사용 중", str(cm.exception))        # 상한까지 모두 점유면 명확한 오류
+        finally:
+            s.close()
+
+    def test_fixed_port_errors_when_busy_and_zero_is_ephemeral(self):
+        busy = socket.socket()
+        busy.bind(("127.0.0.1", 0))
+        try:
+            with self.assertRaises(wports.PortUnavailable) as cm:
+                wports.acquire(busy.getsockname()[1])
+            self.assertIn(str(busy.getsockname()[1]), str(cm.exception))
+        finally:
+            busy.close()
+        s = wports.acquire(0)
+        try:
+            self.assertGreater(s.getsockname()[1], 0)
+        finally:
+            s.close()
+
+    def test_parse(self):
+        self.assertEqual(wports.parse_port_arg("auto"), "auto")
+        self.assertEqual(wports.parse_port_arg(" AUTO "), "auto")
+        self.assertEqual((wports.parse_port_arg("0"), wports.parse_port_arg("18500"), wports.parse_port_arg(7)), (0, 18500, 7))
+        for bad in ("abc", "-1", "65536", "", "1.5"):
+            with self.assertRaises(ValueError):
+                wports.parse_port_arg(bad)
+
+    def test_dashboard_server_takes_the_bound_socket(self):
+        import types
+        import urllib.request
+        import wask.dashboard_server as ds
+        sock = wports.acquire(0)
+        port = sock.getsockname()[1]
+        svc = types.SimpleNamespace(state=lambda: {"ok": 1}, service_name="WowAskService")
+        srv = ds.start(svc, sock=sock)
+        try:
+            self.assertEqual(srv.server_address[1], port)
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/state", timeout=5) as r:
+                self.assertEqual(json.loads(r.read().decode("utf-8")), {"ok": 1})
+                self.assertEqual(r.headers["Server"], "WowAskService")
+        finally:
+            ds.stop(srv)
+
+    def test_exhausted_range_is_a_clean_exit_code(self):
+        base = _free_run(1)
+        held = wports.acquire("auto", first=base, last=base)
+        try:
+            with tempfile.TemporaryDirectory() as d, mock.patch.object(wports, "FIRST_PORT", base), mock.patch.object(wports, "LAST_PORT", base), \
+                    contextlib.redirect_stdout(io.StringIO()) as out:
+                code = sv.main(["--fake", "--repo", d, "--game-root", d, "--no-wowdb", "--no-local", "--no-collect"])
+            self.assertEqual(code, sv.EXIT_PORT_UNAVAILABLE)
+            self.assertIn("모두 사용 중", out.getvalue())
+        finally:
+            held.close()
+
+
+class ServiceInfoTest(unittest.TestCase):
+    """service.json: FE 가 실행마다 바뀌는 포트를 아는 계약. 락을 쥔 동안만 유효하다."""
+
+    def setUp(self):
+        self.td = tempfile.TemporaryDirectory()
+        self.addCleanup(self.td.cleanup)
+        self.paths = wp.Paths.dev(self.td.name, variant="dev")
+        self.paths.lock.parent.mkdir(parents=True)
+
+    def test_location_is_next_to_the_lock(self):
+        self.assertEqual(service_info.info_path(self.paths), self.paths.lock.with_name("service.json"))
+        self.assertEqual(self.paths.info_file, service_info.info_path(self.paths))
+        inst = wp.Paths.installed("R", Path(self.td.name) / "u")
+        self.assertEqual(inst.info_file, Path(self.td.name) / "u" / "service.json")
+
+    def test_write_read_remove(self):
+        self.assertIsNone(service_info.read(self.paths))
+        with si.InstanceLock(self.paths.lock, "WowAskService-dev", "dev") as lock:
+            self.assertIsNone(service_info.read(self.paths))                   # 아직 쓰기 전
+            service_info.write(self.paths, started=lock.started, port=18007, version="1.2")
+            d = service_info.read(self.paths)
+            self.assertEqual((d["service"], d["variant"], d["port"], d["url"], d["pid"], d["version"]),
+                             ("WowAskService-dev", "dev", 18007, "http://127.0.0.1:18007/", os.getpid(), "1.2"))
+            self.assertEqual(d["started"], lock.started)
+            self.assertEqual(sorted(p.name for p in self.paths.lock.parent.iterdir() if p.name != "service.lock"), ["service.json"])   # 임시 파일이 남지 않는다
+            service_info.remove(self.paths, started=lock.started + 1)           # 다른 실행의 파일은 지우지 않는다
+            self.assertIsNotNone(service_info.read(self.paths))
+            service_info.remove(self.paths, lock.started)
+            self.assertIsNone(service_info.read(self.paths))
+            self.assertFalse(service_info.info_path(self.paths).exists())
+
+    def test_stale_file_is_invalid_by_lock_not_by_pid(self):
+        with si.InstanceLock(self.paths.lock, "WowAskService-dev", "dev") as lock:
+            service_info.write(self.paths, started=lock.started, port=18007, version="1")
+        # 서비스가 강제 종료되어 파일이 남았다: 락이 풀려 있으면 무효
+        self.assertTrue(service_info.info_path(self.paths).is_file())
+        self.assertIsNone(service_info.read(self.paths))
+        # 새 서비스가 락을 쥐었지만 아직 쓰기 전이면 이전 실행의 파일은 무효(started 가 다르다)
+        with si.InstanceLock(self.paths.lock, "WowAskService-dev", "dev") as lock2:
+            self.assertNotEqual(lock2.started, json.loads(service_info.info_path(self.paths).read_text(encoding="utf-8"))["started"])
+            self.assertIsNone(service_info.read(self.paths))
+
+    def test_dashboard_off_has_no_port(self):
+        with si.InstanceLock(self.paths.lock, "WowAskService-dev", "dev") as lock:
+            service_info.write(self.paths, started=lock.started, port=None, version="1")
+            d = service_info.read(self.paths)
+            self.assertIsNone(d["port"])
+            self.assertIsNone(d["url"])
+
+    def test_write_is_atomic(self):
+        with si.InstanceLock(self.paths.lock, "WowAskService-dev", "dev") as lock:
+            service_info.write(self.paths, started=lock.started, port=18001, version="1")
+            with mock.patch.object(service_info.os, "replace", side_effect=OSError("disk")):
+                with self.assertRaises(OSError):
+                    service_info.write(self.paths, started=lock.started, port=18002, version="1")
+            self.assertEqual(service_info.read(self.paths)["port"], 18001)       # 쓰다 실패해도 이전 파일은 온전하다
+            self.assertEqual(sorted(p.name for p in self.paths.lock.parent.iterdir() if p.name != "service.lock"), ["service.json"])
+
+
 class CliVariantTest(unittest.TestCase):
     """wask doctor / install 의 변형 표기(프로세스 없이)."""
 
@@ -899,12 +1143,12 @@ class CliVariantTest(unittest.TestCase):
             a = argparse.Namespace(resource_dir=None, data_dir=d, variant=None, game_root=str(Path(d) / "nogame"), port=None, json=False)
             out = {c["name"]: c for c in cli.doctor_checks(a)}
             self.assertIn("WowAskService-dev", out["서비스"]["detail"])
-            self.assertIn("8778", out["대시보드 포트"]["detail"])
+            self.assertIn("18000", out["대시보드 포트"]["detail"])        # 서비스가 없으면 자동 범위를 안내한다
             self.assertIn("--variant dev", out["슬롯"]["fix"])
             a.variant = "prod"
             out = {c["name"]: c for c in cli.doctor_checks(a)}
             self.assertIn("WowAskService(", out["서비스"]["detail"])
-            self.assertIn("8777", out["대시보드 포트"]["detail"])
+            self.assertIn("18000", out["대시보드 포트"]["detail"])
             a.variant = "beta"
             self.assertEqual([c["state"] for c in cli.doctor_checks(a)], ["fail"])
 
@@ -936,16 +1180,27 @@ class CliVariantTest(unittest.TestCase):
         self.assertIn("--variant dev", text)
         self.assertIn(str(Path(d) / "slots"), text)
 
-    def test_report_default_port_follows_variant(self):
+    def test_report_has_no_fixed_port_and_finds_the_running_service(self):
         import wask.report as report
-        self.assertEqual(report.DEFAULT_PORT, 8777)
-        self.assertEqual(wp.default_port("dev"), 8778)
+        self.assertFalse(hasattr(report, "DEFAULT_PORT"))
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIsNone(report.running_port("dev", d))                    # 서비스가 없다
+            paths = wp.Paths.dev(d, variant="dev")
+            with si.InstanceLock(paths.lock, paths.service_name, "dev") as lock:
+                self.assertIsNone(report.running_port("dev", d))                # 락만 있고 상태 파일은 아직 없다
+                service_info.write(paths, started=lock.started, port=18123, version="x")
+                self.assertEqual(report.running_port("dev", d), 18123)
+            self.assertIsNone(report.running_port("dev", d))                    # 서비스가 끝나면(락이 풀리면) 남은 파일은 낡은 것이다
+        self.assertIn("<대시보드 포트>", " ".join(report.repro({"qid": "AAAAAA-001"})))
 
     def test_serve_parser_has_variant_and_port_defaults(self):
         a = sv.build_parser().parse_args([])
         self.assertIsNone(a.variant)
-        self.assertIsNone(a.dashboard_port)
+        self.assertEqual(a.dashboard_port, "auto")
         self.assertEqual(sv.build_parser().parse_args(["--variant", "prod", "--dashboard-port", "0"]).dashboard_port, 0)
+        self.assertEqual(sv.build_parser().parse_args(["--dashboard-port", "18500"]).dashboard_port, 18500)
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            sv.build_parser().parse_args(["--dashboard-port", "abc"])
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             sv.build_parser().parse_args(["--variant", "beta"])
         self.assertIn("WowAskService-dev", sv.build_parser().format_help())

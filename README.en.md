@@ -47,7 +47,7 @@ Quests are yellow links, and the NPCs who give them are orange links.*
 3. The agent uses the local DB (`wowlocal`), the LLM wiki (`wowwiki`), your character state (`wowfstate`), game API lookups (`wowgame`) and web search tools.
 4. The service checks the references in the answer, turns them into links and writes them to `Data.lua` of 256 pre-made slot addons.
 5. The addon reads it with `LoadAddOn` and shows it as a bubble with links.
-6. Long summaries, evidence, history and statistics are in the local dashboard (a service started from the checkout uses `http://127.0.0.1:8778`; the installed release service uses 8777).
+6. Long summaries, evidence, history and statistics are in the local dashboard. Its address is printed when the service starts (the `대시보드: http://127.0.0.1:<port>/` line) and shown by `wask doctor`; the port is the first free one from 18000, so it changes between runs by design.
 
 The basis and measurements of the channel are in [`docs/08`](docs/08-beyond-wow-ai-architecture.md) and [`docs/html/wow-ipc-research.html`](docs/html/wow-ipc-research.html) (Korean).
 

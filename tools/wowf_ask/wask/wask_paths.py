@@ -37,7 +37,6 @@ DEV_REPO = CODE_DIR.parent.parent                  # 개발 체크아웃의 저�
 LEGACY_SANDBOX_DIR = "wowf_ask"                    # 개발 체크아웃 정식 변형의 샌드박스 폴더 이름(%LOCALAPPDATA% 아래)
 
 DEFAULT_GAME_ROOT = r"C:\World of Warcraft\_forever_"
-DEFAULT_DASHBOARD_PORT = 8777                      # 정식 변형의 대시보드 고정 포트(36c 10절). 변형별 기본값은 default_port()
 ENV_GAME_ROOT = "WOWF_GAME_ROOT"                   # wowf_db·bench 가 이미 쓰는 이름. 하나로 맞춘다(36c 5.3)
 ENV_DATA_DIR = "WASK_DATA_DIR"                     # 쓰기 데이터 폴더 덮어쓰기
 ENV_RESOURCE_DIR = "WASK_RESOURCE_DIR"             # 설치 환경 배치의 읽기 자원 폴더(없으면 개발 배치)
@@ -47,10 +46,10 @@ ENV_VARIANT = "WASK_VARIANT"                       # 변형(prod|dev) 덮어쓰�
 PROD, DEV = "prod", "dev"
 # 변형이 정하는 값의 표. 애드온 쪽 값(`wask.slots.VARIANTS`, 애드온 Core.lua)과 키가 같아야 하고 test_service_variant 가 대조한다.
 #   service: 프로세스·콘솔 제목·로그에 보이는 이름. marker: 애드온이 General.log 에 쓰는 프레임 표지(서비스는 자기 표지만 읽는다).
-#   port: 대시보드 기본 포트. app_dir: 설치 환경의 사용자 데이터 폴더 이름(%LOCALAPPDATA% 아래).
+#   app_dir: 설치 환경의 사용자 데이터 폴더 이름(%LOCALAPPDATA% 아래). 대시보드 포트는 변형별 번호가 없다(`wask.ports`: 18000 부터 비어 있는 첫 포트).
 VARIANTS = {
-    PROD: {"service": "WowAskService", "marker": "WFA|1|", "port": 8777, "app_dir": "wask"},
-    DEV: {"service": "WowAskService-dev", "marker": "WFD|1|", "port": 8778, "app_dir": "wask-dev"},
+    PROD: {"service": "WowAskService", "marker": "WFA|1|", "app_dir": "wask"},
+    DEV: {"service": "WowAskService-dev", "marker": "WFD|1|", "app_dir": "wask-dev"},
 }
 
 DEFAULT_DATA_VERSION = "current"                   # 매니페스트가 없는 읽기 자원(시험의 패키지 사본)일 때 db\<버전>\ 폴더 이름
@@ -102,11 +101,6 @@ def service_name(variant: str = PROD) -> str:
 def marker(variant: str = PROD) -> str:
     """이 변형이 읽는 프레임 표지(`WFA|1|`, `WFD|1|`). 상대 변형의 표지는 읽지 않는다."""
     return VARIANTS[check_variant(variant)]["marker"]
-
-
-def default_port(variant: str = PROD) -> int:
-    """대시보드 기본 포트(정식 8777, dev 8778). 0 은 OS 가 고르는 임시 포트."""
-    return VARIANTS[check_variant(variant)]["port"]
 
 
 # ---------------------------------------------------------------- OS 경계
@@ -280,8 +274,9 @@ class Paths:
         return marker(self.variant)
 
     @property
-    def default_port(self) -> int:
-        return default_port(self.variant)
+    def info_file(self) -> Path:
+        """서비스 상태 파일(`wask.service_info`): 락 파일 옆의 service.json. FE 가 실행마다 바뀌는 대시보드 포트를 여기서 읽는다."""
+        return self.lock.with_name("service.json")
 
     @property
     def collect_enabled(self) -> bool:

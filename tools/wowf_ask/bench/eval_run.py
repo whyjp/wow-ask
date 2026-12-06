@@ -3,7 +3,7 @@
     python -X utf8 tools/wowf_ask/bench/eval_run.py --tag base-01 --split dev --jobs 2 --budget-usd 1.0 --note "기준선"
     python -X utf8 tools/wowf_ask/bench/eval_run.py --dry-run                 # 비용·시간 추정만(claude 0회)
 
-- 서비스(8777)를 거치지 않고 러너를 직접 부른다(eval_grounding.py 와 같은 방식). 그래서 service.py 의 salvage, 근거 기반 conf 강등,
+- 서비스를 거치지 않고 러너를 직접 부른다(eval_grounding.py 와 같은 방식). 그래서 service.py 의 salvage, 근거 기반 conf 강등,
   autolink 는 점수에 들어가지 않는다.
 - 상태는 eval_state 가 문항·반복마다 만드는 임시 프로필로 넣는다. 캐시는 쓰지 않는다(러너 직접 호출이라 캐시 계층이 없다).
 - 결과: <평가 루트>/<tag>/results.json (도구 결과 본문 포함, 커밋하지 않는다). 채점은 eval_score.py.

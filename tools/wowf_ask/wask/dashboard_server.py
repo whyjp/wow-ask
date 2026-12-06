@@ -72,7 +72,7 @@ class DashboardServer(ThreadingHTTPServer):
     def __init__(self, svc, port: int = 8765, static_dir: Path | None = None, css_dir: Path | None = None, clock=time.monotonic,
                  keepalive_s: float = KEEPALIVE_EVERY, state_s: float = STATE_EVERY, tick: float = TICK,
                  icons_dir: Path | None = None, fetcher=default_fetcher, icon_fetch: bool = True,
-                 icon_store=None, local=None):
+                 icon_store=None, local=None, sock=None):
         self.svc = svc
         self.static_dir = Path(static_dir) if static_dir else STATIC_DIR
         self.css_dir = Path(css_dir) if css_dir else CSS_DIR
@@ -91,7 +91,15 @@ class DashboardServer(ThreadingHTTPServer):
             icon_store = iconstore.IconStore(self.icons_dir, network=icon_fetch)
         self.icon_store = icon_store
         self.local = local  # ?i=/?s= 를 fileID 로 바꾸는 LocalDb. 없으면 svc.local
-        super().__init__(("127.0.0.1", port), Handler)  # 127.0.0.1 전용
+        if sock is None:
+            super().__init__(("127.0.0.1", port), Handler)  # 127.0.0.1 전용
+        else:       # 이미 bind 에 성공한 소켓을 그대로 쓴다(포트를 검사하고 나중에 bind 하는 경합이 없다. wask.ports.acquire)
+            super().__init__(("127.0.0.1", 0), Handler, bind_and_activate=False)
+            self.socket.close()
+            self.socket = sock
+            self.server_address = sock.getsockname()
+            self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
+            self.server_activate()
         self.port = self.server_address[1]
         self.allowed_hosts = {f"127.0.0.1:{self.port}", f"localhost:{self.port}"}
 

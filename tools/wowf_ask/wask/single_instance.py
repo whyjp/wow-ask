@@ -133,6 +133,7 @@ class InstanceLock:
     def __init__(self, path: str | os.PathLike, name: str, variant: str):
         self.path, self.name, self.variant = Path(path), name, variant
         self._fd: int | None = None
+        self.started: float | None = None      # 락 정보의 시작 시각(상태 파일 service.json 과 짝이다)
 
     def acquire(self) -> "InstanceLock":
         if self._fd is not None:
@@ -146,8 +147,9 @@ class InstanceLock:
             os.close(fd)
             raise AlreadyRunning(self.path, self.name, read_info(self.path))
         self._fd = fd
+        self.started = round(time.time(), 3)
         try:
-            self._write({"pid": os.getpid(), "name": self.name, "variant": self.variant, "started": round(time.time(), 3)})
+            self._write({"pid": os.getpid(), "name": self.name, "variant": self.variant, "started": self.started})
         except OSError as ex:
             self.release()
             raise LockUnavailable(self.path, ex) from ex

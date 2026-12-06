@@ -28,7 +28,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 서비스 | `python -X utf8 -m wask serve --game-root <경로>` 한 프로세스. 대시보드는 같은 프로세스의 `ThreadingHTTPServer`(`dashboard_server.py`), 기본 포트 8777, `127.0.0.1` 바인딩. |
+| 서비스 | `python -X utf8 -m wask serve --game-root <경로>` 한 프로세스. 대시보드는 같은 프로세스의 `ThreadingHTTPServer`(`dashboard_server.py`), `127.0.0.1` 바인딩, 포트는 18000 부터 비어 있는 첫 포트(실행마다 바뀌고 FE 는 상태 파일 `service.json` 로 안다). |
 | 게임 연동 | `Logs/General.log`를 tail해 질문을 읽고, 답은 슬롯 애드온 256개의 `Data.lua`에 쓴다. 서비스는 게임이 꺼져 있어도 떠 있을 수 있다. |
 | 설치 절차 | README: 저장소 clone, `wask.slots init`, `build.py build`(QuestieDB 때문에 `gh` 필요), `install.ps1`(AddOns에 junction 257개). 파일 복사는 없다. |
 | 런타임 의존 | Python 3.10 이상, `claude` CLI. 지금은 외부 패키지 없이 표준 라이브러리만으로 돈다(이 원칙은 D8로 폐기했고, 이미 있는 모듈을 다시 쓰자는 뜻은 아니다). `pyproject.toml`은 "설치형 패키지가 아니라 스크립트 모음"이고 `packages = []`다. |

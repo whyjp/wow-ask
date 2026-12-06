@@ -9,7 +9,7 @@
   (6) 우리 모듈 이름이 설치한 파일로 풀린다, (6a) MCP 자식 5개가 env 없이 `python -m wask.<이름>` 으로 떠 도구 수·정의 해시가 개발 배치와 같다.
 uv 가 없으면 건너뛴다. 임시 폴더는 WASK_TEST_TMP 아래이고, 없으면 저장소의 gitignore 폴더 `local/test-tmp/`(저장소가 C: 가 아닐 때)다.
 저장소가 C: 에 있고 WASK_TEST_TMP 도 없으면 C: 에 85MB 를 풀지 않으려고 설치 환경 시험을 건너뛰고 그 이유를 skip 메시지로 남긴다.
-uv 캐시 위치는 UV_CACHE_DIR 로 정한다. 실제 게임 폴더·포트 8777 은 쓰지 않는다.
+uv 캐시 위치는 UV_CACHE_DIR 로 정한다. 실제 게임 폴더와 떠 있는 서비스의 포트는 쓰지 않는다.
 
 골든 갱신(파일을 더하거나 뺀 커밋에서):  python -X utf8 tools/wowf_ask/test_wheel.py --update-golden
 """

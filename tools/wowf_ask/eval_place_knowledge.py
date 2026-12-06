@@ -4,7 +4,7 @@
         [--parallel 4] [--model haiku] [--out result.json]
 
 unittest 스위트에 넣지 않는다(실행 시에만, 질문당 claude 1회). 서비스를 띄우지 않고 claude_runner.ask(tier="deep")를
-직접 부른다. 붙이는 도구: wowdb(원격), wowlocal(data/db/local.sqlite 읽기 전용, --faction/--race/--class). 라이브 8777 과
+직접 부른다. 붙이는 도구: wowdb(원격), wowlocal(data/db/local.sqlite 읽기 전용, --faction/--race/--class). 떠 있는 서비스와
 data/ask/ 는 건드리지 않는다. 확인된 사실은 progress.Progress 가 스트림 이벤트(tool_body)에서 템플릿으로 만든다.
 
 오답 키워드는 '그 문장이 나오면 사람이 확인해야 하는' 신호다(부정문 '호드 수도가 아니다'도 걸린다 → 표에 문장을 함께 남긴다).

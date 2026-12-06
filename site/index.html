@@ -208,7 +208,7 @@ PowerShell 에 한 줄입니다.</p><div class="cmd"><pre tabindex="0"><code id=
     <div class="step" id="step-run"><div class="who">저장소 받기와 서비스 설치</div><h3>4. 서비스 실행</h3><p><span class="badge b-ok">지금 가능</span>저장소 폴더에서 실행합니다.<br>
 명령은 tools\wowf_ask 폴더로 옮겨 서비스(wask serve)를 시작합니다.<br>
 게임 폴더가 다르면 경로를 바꿉니다.<br>
-실행 중 대시보드는 http://127.0.0.1:8778 에서 봅니다.</p><div class="cmd"><pre tabindex="0"><code id="cmd-run">pushd tools\wowf_ask; python -X utf8 -m wask serve --game-root "C:\World of Warcraft\_forever_"</code></pre><button type="button" class="cmd-copy" data-for="cmd-run" aria-label="명령 복사: 4. 서비스 실행"></button></div></div>
+실행 중 대시보드 주소는 서비스를 시작할 때 출력됩니다(포트는 실행마다 바뀝니다).</p><div class="cmd"><pre tabindex="0"><code id="cmd-run">pushd tools\wowf_ask; python -X utf8 -m wask serve --game-root "C:\World of Warcraft\_forever_"</code></pre><button type="button" class="cmd-copy" data-for="cmd-run" aria-label="명령 복사: 4. 서비스 실행"></button></div></div>
   </div>
   <h3 class="h">준비 중인 방식</h3>
   <p class="sub" style="margin-top:0">아직 명령이 정해지지 않아 쓸 수 없습니다.<br>
@@ -774,7 +774,7 @@ Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며 �
 <code>claude</code> 프로그램 자체의 통신(로그인, 업데이트, 텔레메트리)은 와스크 코드 밖이라 확인하지 못했습니다 <span class="tag t-unk">미검증</span>.<br>
 와스크 쪽에는 업데이트 확인, 오류 보고, 사용 통계를 보내는 코드가 없습니다(코드 검색으로 확인).<br>
 이 안내 페이지는 분석 스크립트와 외부 요청이 없고, 언어와 테마 선택은 이 브라우저(localStorage)에만 저장되며 서버로 보내지 않습니다.<br>
-대시보드(<code>127.0.0.1:8777</code>)는 이 PC에서만 열리고 외부 글꼴과 스크립트를 쓰지 않습니다.<br>
+대시보드(<code>127.0.0.1</code>의 로컬 포트)는 이 PC에서만 열리고 외부 글꼴과 스크립트를 쓰지 않습니다.<br>
 근거와 전체 표는 저장소의 <a href="https://github.com/whyjp/wow-ask/blob/main/docs/privacy.md" rel="noopener">docs/privacy.md</a>에 있습니다.</p>
   <div class="grid g2">
     <div class="card">
@@ -843,7 +843,7 @@ Anthropic에서의 보관과 학습 정책은 Anthropic의 약관을 따르며 �
   <h2>11. 자주 묻는 질문</h2>
   <div class="grid g2">
     <div class="card"><h3>질문을 보냈는데 답이 안 와요</h3><p>먼저 와스크 서비스가 PC에서 켜져 있는지 봅니다.<br>
-브라우저에서 <code>http://127.0.0.1:8777</code>를 열었을 때 대시보드가 보이면 켜져 있는 것입니다.<br>
+서비스를 켤 때 출력되는 <code>http://127.0.0.1:&lt;포트&gt;/</code> 주소(포트는 실행마다 바뀝니다)나 <code>wask doctor</code>가 보여 주는 주소를 브라우저에서 열었을 때 대시보드가 보이면 켜져 있는 것입니다.<br>
 꺼져 있으면 서비스를 켜고, 이미 보낸 질문은 다시 보내 주세요.<br>
 켜져 있는데도 안 오면 <code>/wask status</code>로 남은 슬롯을 확인합니다.</p></div>
     <div class="card"><h3>"슬롯이 소진되었습니다"가 떠요</h3><p>답을 받는 통로(슬롯)가 다 찼다는 뜻입니다.<br>
@@ -868,7 +868,7 @@ API 키도 필요 없고 구독 로그인만 씁니다.</p></div>
   <figure class="shot" style="margin-top:18px">
     <img src="img/dash-stats-live.png" loading="lazy" width="1270" height="1249"
       alt="와스크 대시보드 통계 보기. 오늘 비용, 질문 수, 평균 응답 22.7초, 첫 답까지 17.5초, 자세한 답 중앙값 20.0초, 시간 초과 0%, 슬롯 256칸이 표시된다.">
-    <figcaption><b>서비스가 켜져 있을 때의 대시보드(통계 보기).</b> 주소는 <code>http://127.0.0.1:8777</code>입니다.<br>
+    <figcaption><b>서비스가 켜져 있을 때의 대시보드(통계 보기).</b> 주소는 서비스를 켤 때 출력되는 <code>http://127.0.0.1:&lt;포트&gt;/</code>입니다(포트는 실행마다 바뀝니다).<br>
 이 PC 안에서만 열리고 읽기 전용입니다.<br>
 위 화면 기준 평균 응답은 22.7초, 자세한 답의 중앙값은 20.0초였습니다(2026-12-04, 이 PC의 실제 기록).</figcaption>
   </figure>

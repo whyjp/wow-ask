@@ -49,7 +49,7 @@
 | 스크립트 | `tools/wowf_ask/bench/`의 `bench_service.py`(A·E), `bench_spawn.py`(A), `bench_db.py`(B), `bench_addon.py`(C), `bench_sources.py`(D), `run_all.py` |
 | 반복 | 마이크로 연산 300~3,000회, 도구 호출 60회, 프로세스 기동 10~30회, 서비스 e2e 40회. 표의 값은 p50(괄호 안 p95) |
 | 서비스 e2e | 임시 폴더에 `AskService`를 띄우고(게임 루트·슬롯 256칸·캐시·비용·스레드 메모리 모두 임시), 러너는 진짜 `claude_runner.ask`를 쓰되 `popen`만 가짜로 바꿔 **합성 stream-json(도구 결과 1건 + 부분 메시지 약 40조각 + 결과)을 즉시 재생**했다. 그래서 사전 조회·명령 구성·스트림 처리·lines 선전달·`_finalize`·근거 검증·슬롯 쓰기·스레드 기록이 실제 코드로 돈다. 원격 wowdb 이름 해석은 네트워크 없이 즉시 실패하는 스텁 |
-| 읽기 전용 | 쓰기는 TEMP 아래 임시 폴더와 `docs/results/performance/`뿐. `_common.guard_write`가 `data/`, `dev/`, 게임 루트 쓰기를 거부한다. 로컬 DB는 `mode=ro`. bench는 실행 중인 서비스(8777)에 접속하지 않는다(조사 단계에서 `GET /api/state` 읽기 1회, 막 재시작돼 통계가 비어 있었다). 실행 뒤 `data/` 아래 바뀐 파일 0개 [관찰]. 러너의 `sandbox_dir()`(`%LOCALAPPDATA%` 아래 `wowf_ask/sandbox`, 서비스가 이미 쓰는 빈 작업 폴더)는 가짜 popen 경로에서도 열린다 |
+| 읽기 전용 | 쓰기는 TEMP 아래 임시 폴더와 `docs/results/performance/`뿐. `_common.guard_write`가 `data/`, `dev/`, 게임 루트 쓰기를 거부한다. 로컬 DB는 `mode=ro`. bench는 실행 중인 서비스에 접속하지 않는다(조사 단계에서 `GET /api/state` 읽기 1회, 막 재시작돼 통계가 비어 있었다). 실행 뒤 `data/` 아래 바뀐 파일 0개 [관찰]. 러너의 `sandbox_dir()`(`%LOCALAPPDATA%` 아래 `wowf_ask/sandbox`, 서비스가 이미 쓰는 빈 작업 폴더)는 가짜 popen 경로에서도 열린다 |
 | 한계 | 디스크 콜드 캐시는 못 쟀다(재부팅 필요, "새 프로세스 첫 호출"로 대신). 인게임 Lua 실측 불가(lupa 없음). CLI 내부(MCP 병렬 기동, 프롬프트 캐시)는 claude를 부르지 않아 [미검증] |
 
 ---

@@ -21,7 +21,7 @@ ok, lines[≤3], src, conf("high"|"mid"|"low"), report{title, headline, sections
 - 캐시 적중 시에도 저장된 `report`, `sources`를 그대로 보여 준다(캐시 엔트리에 포함해서 저장).
 
 ## 2. HTTP API (읽기 전용 GET만)
-기본 `http://127.0.0.1:8777`. 옵션 `--dashboard-port N`, `--no-dashboard`. **127.0.0.1에만 바인딩**하고 `Host` 헤더가 `127.0.0.1:<port>` 또는 `localhost:<port>`가 아니면 421로 거부한다(DNS 리바인딩 방어). POST 등은 405.
+주소는 서비스를 시작할 때 출력된다(`대시보드: http://127.0.0.1:<포트>/`). 포트는 FE 전용이고 기본(`--dashboard-port auto`)은 18000 부터 1씩 올리며 비어 있는 첫 포트라 실행마다 바뀐다(docs/36c 14.8). 옵션 `--dashboard-port auto|N`(N>0 고정, 0 은 임시 포트), `--no-dashboard`. **127.0.0.1에만 바인딩**하고 `Host` 헤더가 `127.0.0.1:<port>` 또는 `localhost:<port>`가 아니면 421로 거부한다(DNS 리바인딩 방어). POST 등은 405.
 
 | 경로 | 내용 |
 |---|---|
@@ -142,4 +142,4 @@ ok, lines[≤3], src, conf("high"|"mid"|"low"), report{title, headline, sections
 - **상세 추가 필드**: `race`, `faction`, `log`(이 ID가 든 서비스 로그 줄, 최대 40), `restored`(재시작 전 기록), `rpc_n`.
 - **영구 기록**: 서비스는 끝난 질의를 `data/ask/queries.jsonl`(gitignore)에 최근 200건 남기고(기간 제한 없음, 줄 수가 400을 넘으면 최근 200건으로 다시 씀, 한 줄 32KB 이하) 시작할 때 다시 읽는다. 화이트리스트 필드만 쓴다. 질문 원문(`question`, 200자 이하)은 쓴다(사용자 결정: 데이터는 이 PC 로컬에만 저장하고, 게임 데이터의 LLM 질의는 동의한 것으로 간주한다). 맥락 문장(좌표 포함), 게임 호출 결과, 근거 문장, 사실 본문, 보고서 본문은 쓰지 않는다. `--no-query-records`로 끈다. 스레드 삭제·`--forget`·`nomem` 은 이 파일을 지우지 않는다(2.2).
 - **리포트 모양**: `{id, restored, status, intent, conf, cached, err, t_recv_utc, t_done_utc, ms, question:{has_text, chars, text(레코드에 있을 때, 없으면 null), turn, history_turns}, context:{race, faction, class, level, zone}, plan, marks, timing, stages, tier_runs, ttfa_ms, ttff_ms, tools, calls, progress_log, lines, headline, answers, grounding(수치 요약), cost:{usd, rows(costs.jsonl)}, cache:{hit, key_hash, stale_rejected_service_total}, problems:{err, failed_calls, unfinished_calls, failed_tier_runs, stall_events, rpc_denied, contradicted, demoted, salvaged, link_conflict}, rpc_calls, log, repro}`. 좌표, 하위 지역, 캐릭터 이름, sid 8자 원문은 넣지 않는다. 질의 ID의 스레드 코드는 대화마다 만드는 무작위 값이고 계정·sid 와 무관하다. `costs.jsonl` 에도 sid 는 없다(docs/11 7절). `stale_rejected`는 서비스 전체 누계다(질의별 값 없음).
-- CLI: `python -X utf8 -m wask.report <ID> [--full] [--json] [--offline]`. 서비스(`--port`, 기본 8777)에 먼저 묻고, 응답이 없으면 `data/ask/queries.jsonl`과 `costs.jsonl`을 읽는다.
+- CLI: `python -X utf8 -m wask.report <ID> [--full] [--json] [--offline]`. 서비스(`--port`, 기본은 상태 파일 `service.json` 의 포트)에 먼저 묻고, 응답이 없으면 `data/ask/queries.jsonl`과 `costs.jsonl`을 읽는다.
