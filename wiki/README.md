@@ -40,7 +40,7 @@ kind: guide
 factions: [Alliance, Horde]        # 해당 진영. 둘 다면 둘 다 적는다
 tags: [검색어, ...]
 sources:
-  - {"url": "...", "title": "...", "author": "...", "date": "YYYY-MM-DD", "accessed": "YYYY-MM-DD"}
+  - {"url": "...", "title": "...", "date": "YYYY-MM-DD", "accessed": "YYYY-MM-DD"}
 status: verified | community | conflict | unverified   # 페이지에서 가장 낮은 등급
 updated: YYYY-MM-DD
 game_build: 1.60.1.71139
@@ -75,7 +75,7 @@ chain: <chain id>                   # chain 블록이 있는 페이지만
 ## 출처와 저작권
 
 - 커뮤니티 공략 글의 문장을 옮기지 않는다. 퀘스트 이름, 순서, 위치, 좌표, 조건, 보상, 주의사항 같은 사실만 자기 표현으로 정리한다. 꼭 필요한 인용은 한 항목에 한 문장 이하.
-- 모든 페이지에 출처 URL, 제목, 작성자와 게시일(알면), 접근일을 적는다.
+- 모든 페이지에 출처 URL, 제목, 게시일(알면), 접근일을 적는다. 공개 글 작성자 닉네임은 frontmatter 에 쓰지 않는다(`author` 키 금지. 데이터 팩의 `chains.sources_json` 에도 들어가지 않는다, `docs/14` 44절).
 - 라이선스 문구: 이 위키의 정리 문장은 이 저장소의 것이고, 게임 이름과 데이터의 권리는 Blizzard Entertainment에 있다. 원 공략 글의 권리는 각 작성자에게 있으며 여기에는 사실 요약만 있다. 개인 사용 목적.
 
 ## 포에버 차이 항목 작성법

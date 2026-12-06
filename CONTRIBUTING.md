@@ -47,7 +47,7 @@ PR 전에 세 가지를 모두 돌린다. 게임, 네트워크, `claude`를 부�
 
 - **게임 폴더와 CurseForge 폴더는 읽기 전용이다.** 코드가 게임 폴더에 쓰는 것은 `install.ps1`의 junction 생성뿐이다. WoW 실행 중에는 `WTF` 파일을 고치지 않는다(종료할 때 덮어쓴다).
 - **개인정보를 커밋하지 않는다.** 계정 번호(WTF 하위 폴더명), 캐릭터명, 서버명, 길드명, GUID(`Player-...`), 채팅, SavedVariables 값, 사용자 홈 경로가 들어간 파일, 스크린숏, 로그를 올리지 않는다. 문서에는 구조와 키 이름만 적고, 경로는 상대 경로나 `<USER_HOME>`으로 쓴다.
-- **생성 데이터를 커밋하지 않는다.** `data/`, `dev/WowfAskSlots/`, `docs/generated/`, `*.sqlite`는 `.gitignore`에 있다. 다른 애드온 파일을 저장소에 복사하지 않는다.
+- **생성 데이터를 커밋하지 않는다.** `data/`, `dev/WowfAskSlots/`, `docs/generated/`, `*.sqlite`는 `.gitignore`에 있다. 예외는 `local.sqlite`를 압축한 데이터 팩(`datapack/`)이고, 생성기 `python -X utf8 tools/wowf_db/build.py pack`으로만 만든다. 다른 애드온 파일을 저장소에 복사하지 않는다.
 - **출처와 라이선스를 적는다.** 외부 자료를 쓰면 출처 URL과 라이선스를 문서에 남기고, 새 데이터 원천은 [`NOTICE.md`](NOTICE.md)와 `docs/14-local-db.md`에 추가한다. 공략 글은 사실만 자기 표현으로 요약하고 원문 문장을 옮기지 않는다([`wiki/README.md`](wiki/README.md)). 라이선스가 없는 저장소의 코드는 복사하지 않는다.
 - 문서의 사실은 `[관찰]`(직접 확인)과 `[미검증]`(추정, 외부 확인 필요)으로 구분한다.
 - 애드온 ↔ 백엔드 형식을 바꾸면 `docs/11-mvp-contract.md`에 계약 개정으로 적는다.

@@ -325,7 +325,7 @@ There is no warranty of any kind.
 
 **Third-party notices.**  
 Third-party data and reference projects (QuestieDB, wago.tools DB2, Blizzard UI documentation and others) are listed in [`NOTICE.md`](NOTICE.md).  
-Generated data (the local DB) is not committed to the repository.  
+The original local DB (`local.sqlite`) and the builder output (`data/`) are not committed. Only the compressed data pack (`datapack/local.sqlite.xz`) is.  
 The license caveat for QuestieDB data and the Blizzard game data notice are in [`docs/14-local-db.md`](docs/14-local-db.md) and [`licenses/`](licenses/).  
 The LLM wiki (`wiki/`) summarizes only the facts of guide articles in its own words and lists sources on every page ([`wiki/README.md`](wiki/README.md)).
 

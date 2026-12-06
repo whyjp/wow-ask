@@ -104,8 +104,8 @@ E["로컬 DB 생성 원천입니다. QuestieDB 는 과거 기여자 100여 명�
 -- wago
 E["주문, 아이템, 지역, 종족 등 게임 데이터"] = "Game data such as spells, items, zones and races"
 E["Blizzard 게임 데이터"] = "Blizzard game data"
-E["Blizzard 데이터, 개인 사용 목적, 재배포 확인 필요"] = "Blizzard data, for personal use; redistribution needs checking"
-E["wago.tools 의 DB2 공개 CSV 내보내기(제품 wowf, 빌드 1.60.1.71139)로 로컬 DB를 만듭니다. Blizzard Entertainment 게임 데이터이며 오픈소스 라이선스를 주장하지 않고, 저장소에는 생성 데이터를 올리지 않습니다. 고지 전문에는 개인 사용 목적이라고 적혀 있습니다. 와스크를 GPL-3.0으로 공개 배포할 때 Blizzard 데이터를 다시 배포해도 되는지는 확인하지 못했습니다."] = "The local DB is built from the public DB2 CSV exports of wago.tools (product wowf, build 1.60.1.71139). This is Blizzard Entertainment game data; no open-source license is claimed, and generated data is not committed to the repository. The full notice states it is for personal use. Whether Blizzard data may be redistributed when Wask is publicly released under GPL-3.0 has not been confirmed."
+E["Blizzard 데이터, 재배포 허락 확인 필요"] = "Blizzard data, redistribution permission needs checking"
+E["wago.tools 의 DB2 공개 CSV 내보내기(제품 wowf, 빌드 1.60.1.71139)에서 받아 가공해 데이터 팩에 포함해 배포합니다. Blizzard Entertainment 게임 데이터이며 오픈소스 라이선스를 주장하지 않고 권리는 각 권리자에게 있습니다. wago.tools 나 Blizzard 의 재배포 허락은 확인하지 못했습니다. 권리자가 요청하면 해당 내용을 뺀 새 버전을 냅니다."] = "Downloaded from the public DB2 CSV exports of wago.tools (product wowf, build 1.60.1.71139), processed, and shipped in the data pack. This is Blizzard Entertainment game data; no open-source license is claimed and the rights belong to their respective owners. Permission from wago.tools or Blizzard to redistribute it was not confirmed. If a rights holder asks, a new version without that content is released."
 -- openmap
 E["지역 레벨대, 던전 입구, 보스 위치"] = "Zone level ranges, dungeon entrances, boss locations"
 E["MIT(Blizzard 아트 제외)"] = "MIT (excluding Blizzard art)"

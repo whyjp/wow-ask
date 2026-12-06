@@ -179,14 +179,16 @@ class AddonLicensesTest(unittest.TestCase):
         self.assertIn("[미검증]", body)
         self.assertTrue(self.by["wago"]["check"])
         self.assertIn("확인 필요", self.by["wago"]["cond"])
-        self.assertIn("개인 사용 목적", self.by["wago"]["cond"] + self.by["wago"]["tip"])
+        self.assertNotIn("개인 사용", self.by["wago"]["cond"] + self.by["wago"]["tip"])
+        self.assertIn("재배포 허락은 확인하지 못했", self.by["wago"]["tip"])      # 허락을 받았다고 쓰지 않는다
+        self.assertIn("데이터 팩에 포함해 배포", self.by["wago"]["tip"])
         errs = self.errs(notice=NOTICE.replace("- 배포 단서 `[미검증]`:", "- 배포 단서:"))
         self.assertTrue(any(x.startswith("wago:") for x in errs), errs)
 
     def test_wago_and_wask_facts(self):
         wago = self.by["wago"]
         self.assertNotIn("저장소에 없음", wago["cond"])
-        self.assertIn("로컬 DB", wago["tip"])
+        self.assertIn("데이터 팩", wago["tip"])
         self.assertNotIn("Data_*.lua", wago["tip"])   # 게임 AddOns 에 데이터 파일을 두지 않는다
         self.assertIn("Leatrix", self.by["wask"]["tip"])
         self.assertIn("아래 항목", self.by["wask"]["cond"])

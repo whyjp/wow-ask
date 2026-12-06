@@ -8623,9 +8623,10 @@ def sc_license_tab():
           "아래 항목" in U(wk.cond) and "Leatrix" in U(wk.tip) and "2026-12-03" not in U(wk.tip) and "사용자 결정" not in U(wk.tip) and U(wk.tip) == U(wk.tip).strip()
           and list(map(U, lua_list(wk.repo))) == ["LICENSE", "licenses/GPL-3.0.md"] and list(map(U, lua_list(wk.files))) == [])
     wg = by["wago"]
-    check("license_tab: wago 항목은 개인 사용 목적과 재배포 허락 미확인을 '확인 필요' 경고로 알림(저장소에 생성 데이터 없음, 로컬 DB 를 만든다는 사실)",
-          wg.check is True and "확인 필요" in U(wg.cond) and "개인 사용 목적" in U(wg.cond) and "개인 사용 목적" in U(wg.tip) and "로컬 DB" in U(wg.tip) and "Data_*.lua" not in U(wg.tip) and "저장소에는 생성 데이터를 올리지 않" in U(wg.tip)
-          and "저장소에 없음" not in U(wg.cond), U(wg.cond))
+    check("license_tab: wago 항목은 재배포 허락 미확인을 '확인 필요' 경고로 알림(데이터 팩에 포함해 배포한다는 사실, 개인 사용 목적이라는 단언 없음)",
+          wg.check is True and "확인 필요" in U(wg.cond) and "재배포 허락" in U(wg.cond) and "개인 사용" not in U(wg.cond) and "개인 사용" not in U(wg.tip)
+          and "데이터 팩에 포함해 배포" in U(wg.tip) and "재배포 허락은 확인하지 못했" in U(wg.tip) and "권리자가 요청하면 해당 내용을 뺀 새 버전을 냅니다" in U(wg.tip)
+          and "Data_*.lua" not in U(wg.tip) and "저장소에 없음" not in U(wg.cond), U(wg.cond))
     # 슬래시와 별칭
     u.settings.Hide(u.settings)
     m.slash("설정 라이센스")

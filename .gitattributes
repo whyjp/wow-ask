@@ -6,3 +6,6 @@
 *.blp binary
 *.ico binary
 *.ttf binary
+
+# 압축 데이터 팩(바이너리, LFS 안 씀)
+*.xz binary

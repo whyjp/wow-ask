@@ -5,12 +5,12 @@ kind: guide
 factions: [Alliance, Horde]
 tags: [침낭, 아늑한 침낭, cozy sleeping bag, 퀘스트 체인, 연퀘, 디딤돌, 경험치 버프, FAQ]
 sources:
-  - {"url": "https://www.inven.co.kr/board/wow/1896/52219", "title": "포에버 아늑한 침낭 가이드 - 추가 경험치 버프를 얻으십시오.", "author": "장미저택", "date": "2026-11-09", "accessed": "2026-12-03"}
-  - {"url": "https://green909.tistory.com/1833", "title": "와우 포에버 침낭 퀘스트 '손 더럽히는 일' 연퀘 진행 후 '아늑한 침낭' 획득하고 사용해본 후기!(얼라이언스로 진행한 침낭퀘2)", "author": "노움짱짱", "date": "2026-11-07", "accessed": "2026-12-03"}
+  - {"url": "https://www.inven.co.kr/board/wow/1896/52219", "title": "포에버 아늑한 침낭 가이드 - 추가 경험치 버프를 얻으십시오.", "date": "2026-11-09", "accessed": "2026-12-03"}
+  - {"url": "https://green909.tistory.com/1833", "title": "와우 포에버 침낭 퀘스트 '손 더럽히는 일' 연퀘 진행 후 '아늑한 침낭' 획득하고 사용해본 후기!(얼라이언스로 진행한 침낭퀘2)", "date": "2026-11-07", "accessed": "2026-12-03"}
   - {"url": "https://warcraft.wiki.gg/wiki/Cozy_Sleeping_Bag", "title": "Cozy Sleeping Bag - Warcraft Wiki", "accessed": "2026-12-03"}
   - {"url": "https://warcraft.wiki.gg/wiki/This_Must_Be_The_Place", "title": "This Must Be The Place - Warcraft Wiki", "accessed": "2026-12-03"}
   - {"url": "https://warcraft.wiki.gg/wiki/...and_that_note_you_found", "title": "...and that note you found - Warcraft Wiki", "accessed": "2026-12-03"}
-  - {"url": "https://green909.tistory.com/1832", "title": "와우 포에버 12칸 가방 퀘스트 '...그때 찾은 그 기록' 연퀘 진행 후 '낡은 연장통' 획득한 후기!(얼라이언스로 진행한 침낭퀘1)", "author": "노움짱짱", "date": "2026-11-07", "accessed": "2026-12-03"}
+  - {"url": "https://green909.tistory.com/1832", "title": "와우 포에버 12칸 가방 퀘스트 '...그때 찾은 그 기록' 연퀘 진행 후 '낡은 연장통' 획득한 후기!(얼라이언스로 진행한 침낭퀘1)", "date": "2026-11-07", "accessed": "2026-12-03"}
 status: conflict
 updated: 2026-12-03
 game_build: 1.60.1.71139

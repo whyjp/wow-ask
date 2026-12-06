@@ -1,6 +1,6 @@
 와스크 제3자 데이터 고지 (THIRD_PARTY.txt)
 ========================================================
-로컬 DB data/db/local.sqlite(공개 데이터 팩에 들어가는 파일)는 아래 원천에서 생성되었다.
+로컬 DB data/db/local.sqlite 는 아래 원천에서 생성되었고, 압축한 사본(datapack/local.sqlite.xz)을 공개 데이터 팩으로 배포한다.
 
 [1] QuestieDB  https://github.com/Questie/QuestieDB
     커밋: e1850586952b2968cfe17bc2382eb7ece3cdb5af (2026-12-02T23:30:40Z)
@@ -147,6 +147,8 @@
   ItemSetSpell.enUS  sha256 5249b13157f5cce2  33,535 B
     게임의 이름·텍스트·데이터에 대한 권리는 Blizzard Entertainment 에 있다. wago.tools 의 웹 UI·코드는
     쓰지 않았고 공개 CSV 의 사실 값만 변환했다. 이 데이터에 오픈소스 라이선스가 부여됐다고 주장하지 않는다.
+    가공한 값은 데이터 팩(datapack/local.sqlite.xz)에 포함해 배포한다. wago.tools 나 Blizzard Entertainment 가
+    재배포를 허락했는지는 확인하지 못했다(미검증). 권리자가 요청하면 해당 내용을 뺀 새 버전을 낸다.
     클라이언트에 등록된 항목이라고 해서 현재 서버에서 개방되었거나 획득 가능하다는 뜻은 아니다.
     고지 전문: Blizzard-WagoDB2.txt
 

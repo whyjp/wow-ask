@@ -82,6 +82,36 @@ class TestCurated(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.dir, ignore_errors=True)
 
+    def test_sources_json_never_carries_author(self):
+        """위키 frontmatter 에 author 가 있어도 chains.sources_json 에는 허용 키(url, title, date, accessed)만 들어간다."""
+        src = [{"url": "https://example.invalid/a", "title": "글", "author": "닉네임표본", "date": "2026-11-01", "accessed": "2026-12-03",
+                "extra": "x"}]
+        text = (self.wiki / "guides" / "test-chain-alliance.md").read_text(encoding="utf-8")
+        old = "  - " + json.dumps(SOURCES[0], ensure_ascii=False)
+        self.assertIn(old, text)
+        (self.wiki / "guides" / "test-chain-alliance.md").write_text(
+            text.replace(old, "  - " + json.dumps(src[0], ensure_ascii=False)), encoding="utf-8")
+        CU.apply(self.db, self.wiki, log=lambda *a: None)
+        con = sqlite3.connect(self.db)
+        raw = con.execute("SELECT sources_json FROM chains").fetchone()[0]
+        con.close()
+        self.assertNotIn("author", raw)
+        self.assertNotIn("닉네임표본", raw)
+        got = json.loads(raw)["Alliance"][0]
+        self.assertEqual(got, {"url": "https://example.invalid/a", "title": "글", "date": "2026-11-01", "accessed": "2026-12-03"})
+        self.assertEqual(CU.SOURCE_KEYS, ("url", "title", "date", "accessed"))
+
+    def test_committed_wiki_front_matter_has_no_author(self):
+        """저장소 위키의 frontmatter sources 에 author 키가 없다(공개 글 작성자 닉네임은 쓰지 않는다)."""
+        wiki = Path(__file__).resolve().parents[2] / "wiki"
+        pages = list(wiki.rglob("*.md"))
+        self.assertTrue(pages)
+        for p in pages:
+            text = p.read_text(encoding="utf-8")
+            if text.startswith("---\n"):
+                fm = text[4:text.index("\n---\n", 3)]
+                self.assertNotIn('"author"', fm, p.name)
+
     def test_apply_and_rows(self):
         res = CU.apply(self.db, self.wiki, log=lambda *a: None)
         self.assertEqual((res["chains"], res["chain_steps"], res["pages_skipped"]), (1, 10, 0))
