@@ -579,8 +579,8 @@ claude -p ──stdio MCP "wowgame"──▶ 파일 IPC ──▶ 서비스 ─�
 ### 19.2 산출물과 커밋 정책
 - 생성기 `tools/wowf_db/build.py`(표준 라이브러리만, `gh`/urllib 사용, **Lua 데이터는 실행하지 않고 자체 파서**, 18.6의 `api_catalog.py` 파서 방식 재사용 가능): 고정 sha에서 받은 원본을 `data/db/raw/`(gitignore)에 캐시하고 아래 둘을 만든다.
   1. 백엔드용 SQLite `data/db/local.sqlite`(gitignore): 테이블 `quests, npcs, items, objects, names_ko, locations, sources`, 색인 이름(LIKE, 접두), `meta(build, source_sha, generated_at)`.
-  2. 생성기 출력 폴더 `dev/WowfAskData/`: 데이터 Lua 표(`Data_*.lua`, 한국어 이름, 좌표, 아이콘 fileID, 레벨, 시작 NPC 등을 압축한 표, 스키마 `docs/14` 5절)와 고지 원천 `Licenses/`. 게임 AddOns 에는 연결하지 않고, 애드온은 이 표를 읽지 않는다.
-- **생성 산출물 중 데이터 파일은 커밋하지 않는다**(재생성 가능, 용량). 생성기, 고정 sha 파일(`tools/wowf_db/SOURCES.lock.json`), 라이선스 사본 `dev/WowfAskData/Licenses/*`(생성기가 채움: GPL-3.0 전문, QuestieDB LICENSE.md, PROVENANCE 요약, 변경 고지, THIRD_PARTY.txt)는 커밋 대상. 사용자가 배포를 원할 때는 같은 생성기로 소스를 함께 제공한다.
+  2. 데이터 고지 `licenses/`(저장소 루트): GPL-3.0 전문, QuestieDB LICENSE.md 사본, PROVENANCE 요약, 변경 고지(`CHANGES.txt`), 출처 고지(`THIRD_PARTY.txt`)와 다른 원천의 라이선스 사본.
+- **생성 데이터(`local.sqlite`)는 커밋하지 않는다**(재생성 가능, 용량). 생성기, 고정 sha 파일(`tools/wowf_db/SOURCES.lock.json`), 데이터 고지 `licenses/*`는 커밋 대상. 사용자가 배포를 원할 때는 같은 생성기로 소스를 함께 제공한다.
 - `README.md` 에 `제3자 데이터와 라이선스` 절 추가: 출처, sha, 라이선스, 변경 고지, 단서 문구.
 ### 19.3 백엔드 MCP `wowlocal` (`tools/wowf_ask/local_mcp.py`, stdio, 네트워크 없음)
 - 도구: `local_search(query, kind?)`(한국어, 영어 이름 접두/부분 일치), `local_get(kind, id)`, `local_quest(id|name)`(시작/종료 NPC, 좌표, 보상, 선행), `local_npc(id|name)`(위치, 퀘스트), `local_item(id|name)`(드롭 출처가 있으면). 결과에 `source: "QuestieDB@<sha7>"` 필드.
@@ -658,7 +658,7 @@ claude -p ──stdio MCP "wowgame"──▶ 파일 IPC ──▶ 서비스 ─�
 19.1 의 "라이선스를 확인하지 못하면 쓰지 않는다"에 대한 **명시적 예외**. 사용자 결정: 갓존슨이 하는 방식(출처와 권리 고지 명시)으로 wago.tools DB2 공개 내보내기를 포에버 빌드 기준으로 쓴다. 근거 문서 `docs/results/data-source-matrix.md`(wago `robots.txt`/`llms.txt`: CSV 내보내기는 허용된 예외, 같은 테이블을 반복 요청하지 말고 재사용). 조건:
 1. **CSV 경로만**(`/db2/<Table>/csv?...`), HTML 페이지(`/db2`) 요청 금지. 테이블·로케일당 1회, 순차, 요청 간격 ≥ 1.2초, 식별 가능한 사용자 에이전트(`wowf-db/1.0 (personal use)`), 받은 파일은 캐시를 재사용.
 2. 빌드 `1.60.1.71139`(제품 `wowf`) 고정, 파일별 SHA-256 잠금(`SOURCES.lock.json`), 열 이름 검증(기대 열이 없으면 실패하고 값을 추측하지 않는다).
-3. 생성 데이터는 커밋·배포하지 않는다(`data/db/`, 생성기 출력 Data_*.lua 는 gitignore). `Licenses/`에 `Blizzard-WagoDB2.txt`: `Blizzard Entertainment 게임 데이터. wago.tools DB2 공개 내보내기(빌드, 취득일). 오픈소스 라이선스를 주장하지 않으며 권리는 각 권리자에게 있다. 개인 사용 목적.`
+3. 생성 데이터는 커밋하지 않는다(`data/db/` 는 gitignore). `licenses/`에 `Blizzard-WagoDB2.txt`: `Blizzard Entertainment 게임 데이터. wago.tools DB2 공개 내보내기(빌드, 취득일). 오픈소스 라이선스를 주장하지 않으며 권리는 각 권리자에게 있다. 개인 사용 목적.`
 4. 값이 없으면 NULL 로 두고 추측하지 않는다(`ItemSparse` 누락이 많음). OLD/TEST 행과 클래식 잔존 행을 걸러내는 규칙을 문서화하고 `[미검증]` 표시.
 5. wowdb 는 대량 수집 금지(이용 약관 §4, `docs/results/data-source-wowdb.md`): 가져오지 않는다. guide, camp/legacy 종류는 원천이 없어 wowdb 질의 유지.
 
@@ -1563,7 +1563,7 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 ### 39.1 항목과 근거
 
 - 항목은 `NOTICE.md` 의 `##` 절마다 하나씩 12개다: 와스크(GPL-3.0), Wanted Sans(SIL OFL 1.1), QuestieDB·Questie, wago.tools DB2, OpenMap, wowsims/forever, What's Training, forever-db, Leatrix Maps, Blizzard UI 문서·API, azeroth.wiki, wowf.io. 각 항목은 이름, 쓰는 곳, 라이선스, 조건 한 줄, 출처(이름 또는 URL), 자세한 설명(툴팁), 전문 파일 위치를 가진다.
-- 사실은 `NOTICE.md` 와 `dev/WowfAskData/Licenses/` 파일에서만 가져온다. 확인하지 못한 것은 조건 줄에 `확인 필요` 로 쓰고 경고색으로 칠한다(Leatrix Maps 의 All Rights Reserved, QuestieDB 와 OpenMap, forever-db 의 라이선스 확인 대기, wago.tools 의 재배포 허락).
+- 사실은 `NOTICE.md` 와 `licenses/` 파일에서만 가져온다. 확인하지 못한 것은 조건 줄에 `확인 필요` 로 쓰고 경고색으로 칠한다(Leatrix Maps 의 All Rights Reserved, QuestieDB 와 OpenMap, forever-db 의 라이선스 확인 대기, wago.tools 의 재배포 허락).
 - wago.tools(Blizzard 게임 데이터): 저장소에는 생성 데이터가 없고 이 데이터로 사용자 PC 에서 로컬 DB 를 만들며, 고지 전문에 `개인 사용 목적`이 적혀 있으며, 와스크를 GPL-3.0으로 공개 배포할 때 Blizzard 데이터 재배포 허락은 확인하지 못했다(`NOTICE.md` 의 `[미검증]`).
 - 와스크 항목은 GPL-3.0 배포만 말하고 단정하지 않는다: Leatrix Maps 같은 일부 원천은 허락이나 조건이 달라 아래 항목을 보게 한다. NOTICE.md 는 Leatrix 추출 값(`tools/wowf_db/vendor/leatrix/`, 저작자 허락 미확인)이 저장소에 있다고 적고 코드도 그렇다(`git ls-files`, 빌드의 Leatrix 단계). `docs/27` 의 서술은 이에 맞춰 고쳤다.
 - wowf.io(NOTICE.md 의 자체 절)는 별도 항목이다: 질문에 필요할 때만 소량 조회(`wowf_io_lookup`), 사실만 출처와 함께 쓰고, 통째 복제와 대량 수집은 하지 않는다. 문구는 NOTICE 절과 같은 `terms` 로 묶는다.
@@ -1572,7 +1572,7 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 
 ### 39.2 단일 원천과 검사
 
-- 원본은 `tools/addon_licenses.json`(`data/` 는 gitignore 대상이라 `tools/` 에 둔다)이고 `python -X utf8 tools/gen_addon_licenses.py` 가 `dev/WowfAsk/Core/LicenseData.lua` 를 만든다(`--check` 는 검증과 최신 여부만 본다, `--notice <파일>` 은 시험이 고친 NOTICE 사본을 대조할 때 쓴다). 생성 파일은 직접 고치지 않는다. 전문 파일 경로는 설치한 AddOns 폴더 안 경로(`dev/WowfAsk/`, `dev/WowfAskData/` 의 파일, `dev/` 를 뗀 `files`)와 저장소에만 있는 경로(`repo`)로 나눠 생성한다.
+- 원본은 `tools/addon_licenses.json`(`data/` 는 gitignore 대상이라 `tools/` 에 둔다)이고 `python -X utf8 tools/gen_addon_licenses.py` 가 `dev/WowfAsk/Core/LicenseData.lua` 를 만든다(`--check` 는 검증과 최신 여부만 본다, `--notice <파일>` 은 시험이 고친 NOTICE 사본을 대조할 때 쓴다). 생성 파일은 직접 고치지 않는다. 전문 파일 경로는 설치한 AddOns 폴더 안 경로(`dev/WowfAsk/` 의 파일, `dev/` 를 뗀 `files`)와 저장소에만 있는 경로(`repo`)로 나눠 생성한다.
 - 인게임 문구는 좁은 칸에 맞게 줄여 써야 하므로 `NOTICE.md` 를 그대로 옮기지 않는다. 대신 JSON 항목마다 `section`(NOTICE 의 `##` 제목)과 `terms`(그 절에 그대로 있어야 하는 문구)를 적고, 생성기가 다음을 검사한다. NOTICE 의 모든 `##` 절(요약과 한계 제외)에 항목이 있다. `terms` 가 해당 절의 한 줄 안에 있다(절 안의 다른 줄, 예를 들어 MIT 전문에 우연히 있는 같은 낱말은 인정하지 않는다). 항목의 `licenseLine` 이 해당 절의 `- 라이선스:` 줄, 요약 표의 해당 행, 머리말 줄 중 한 줄 안에 있고, 표시용 `license` 의 라이선스 이름(MIT, GPL-2.0/3.0, All Rights Reserved, OFL, CC, Apache, BSD)이 그 줄에 있다. `check` 항목의 NOTICE 절에는 `[미검증]`/`미확인`/`[추정]` 단서가 있다. 출처 URL 이 NOTICE 에 있다. 전문 파일이 실제로 있다. `check` 표시와 조건의 `확인 필요` 가 맞는다. 칸 폭 예산(이름 17em, 라이선스 14em, 쓰는 곳과 조건 38em, 출처 34em)을 넘지 않는다. `|` 와 `--` 를 쓰지 않는다. 필수 항목(Wanted Sans, Leatrix, QuestieDB, wago, 와스크)이 있다.
 - 생성 파일의 글자는 와스크 글꼴 서브셋에 있어야 한다(애드온 시험 `font` 의 글자 포함 검사가 코드 안의 비 ASCII 글자를 훑는다).
 
@@ -1580,7 +1580,7 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 
 - 파일: `UI/License.lua`(`A.BuildLicenseTab(body)`, `A.RefreshLicense()`, `A.LicenseScroll(d)`), 데이터 `Core/LicenseData.lua`. TOC 에서 `Core\LicenseData.lua` 는 `Core\Integrations.lua` 뒤, `UI\License.lua` 는 `UI\Settings.lua` 앞이다(TOC 변경이라 클라이언트를 다시 시작해야 반영). 설정 창은 `A.BuildLicenseTab` 을 전용 상자(host)에서 pcall 로 부르고, 오류면 상자를 숨기고 `A.ReportError` 로 보고한 뒤 안내 한 줄(`라이선스 목록을 불러오지 못했습니다. NOTICE.md 에서 확인하세요.`, 높이 120)만 보인다. 라이선스 탭의 코드 오류가 설정 창 전체를 못 만들게 하지 않는다.
 - 한 번에 4항목(높이 74, 간격 76)을 보이고, 마우스 휠은 한 항목씩, `이전`/`다음` 버튼은 4항목(한 쪽)씩 넘긴다. 위치는 `1-4 / 12` 으로 보인다. 휠은 목록 항목과 본문 모두에서 받는다. 탭 본문 높이는 안내문 2줄(8) + 목록 304(44부터) + 아래 한 줄 + 닫기 줄 36 = 408 이하이고 창 높이 = 36 + 본문 이라 `64 + 36 + 본문 <= 520`(최소 창), 본문 `<= 420` 을 지킨다.
-- 항목 한 칸: 이름(크기 16, 왼쪽)과 라이선스(크기 13, 오른쪽)가 첫 줄, 쓰는 곳과 조건이 다음 두 줄(줄바꿈 없음), 마지막 줄에 `출처` 라벨과 읽기 전용 입력칸. 게임 안에서는 링크를 누를 수 없으므로 출처는 입력칸에 넣어 눌러서 전체 선택 후 복사(Ctrl+C)하게 한다. 입력칸은 사용자가 고쳐도 원래 문구로 되돌린다(`OnTextChanged` 의 사용자 입력 플래그와 재진입 방지). 칸에 마우스를 올리면 툴팁에 자세한 설명과 전문 위치를 보인다. 전문 위치는 `전문 위치(AddOns 폴더 안)`(예 `WowfAsk/Fonts/OFL.txt`)와 `전문 위치(저장소 경로, 게임 폴더에는 없음)`(예 `dev/WowfAskData/Licenses/…`, `tools/wowf_db/licenses/…`, `docs/…`, `NOTICE.md`, `LICENSE`)를 나눠 적는다.
+- 항목 한 칸: 이름(크기 16, 왼쪽)과 라이선스(크기 13, 오른쪽)가 첫 줄, 쓰는 곳과 조건이 다음 두 줄(줄바꿈 없음), 마지막 줄에 `출처` 라벨과 읽기 전용 입력칸. 게임 안에서는 링크를 누를 수 없으므로 출처는 입력칸에 넣어 눌러서 전체 선택 후 복사(Ctrl+C)하게 한다. 입력칸은 사용자가 고쳐도 원래 문구로 되돌린다(`OnTextChanged` 의 사용자 입력 플래그와 재진입 방지). 칸에 마우스를 올리면 툴팁에 자세한 설명과 전문 위치를 보인다. 전문 위치는 `전문 위치(AddOns 폴더 안)`(예 `WowfAsk/Fonts/OFL.txt`)와 `전문 위치(저장소 경로, 게임 폴더에는 없음)`(예 `licenses/…`, `docs/…`, `NOTICE.md`, `LICENSE`)를 나눠 적는다.
 - 열기: 탭 버튼, `/wfa 설정 라이선스`(별칭 `라이센스`, `license`, `licenses`). 알 수 없는 탭 안내에 `라이선스` 가 들어간다.
 
 ### 39.4 시험과 확인

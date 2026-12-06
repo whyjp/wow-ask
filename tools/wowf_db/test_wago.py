@@ -301,9 +301,9 @@ def make_wago_db(tmp: Path) -> Path:
     """QuestieDB 표본 + wago 표본으로 완성된 SQLite 를 만든다(test_local_mcp 에서도 씀)."""
     lock = tmp / "SOURCES.lock.json"
     B.write_json(lock, TB.make_lock())
-    raw, db, dev = tmp / "raw", tmp / "local.sqlite", tmp / "dev"
-    B.cmd_build(False, "sqlite", raw, db, dev, lock, log=lambda *a: None, fetch=TB.fake_fetch([]))
-    B.cmd_build(False, None, raw, db, dev, lock, log=lambda *a: None, fetch=TB.fake_fetch([]), wago=True,
+    raw, db, lic = tmp / "raw", tmp / "local.sqlite", tmp / "licenses"
+    B.cmd_build(False, "sqlite", raw, db, lic, lock, log=lambda *a: None, fetch=TB.fake_fetch([]))
+    B.cmd_build(False, None, raw, db, lic, lock, log=lambda *a: None, fetch=TB.fake_fetch([]), wago=True,
                 wago_fetch=fake_wago([]))
     return db
 
@@ -497,7 +497,7 @@ class TestTransformWago(unittest.TestCase):
             p.write_bytes(old)
 
 
-class TestMergeAndAddon(unittest.TestCase):
+class TestMergeAndNotices(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.dir = Path(tempfile.mkdtemp(prefix="wowf_wago_m_"))
@@ -521,33 +521,23 @@ class TestMergeAndAddon(unittest.TestCase):
         self.assertIn("source_sha", meta)
         con.close()
 
-    def test_addon_and_licenses(self):
-        d = self.dir / "dev" / "WowfAskData"
-        lic = (d / "Licenses" / "Blizzard-WagoDB2.txt").read_text(encoding="utf-8")
+    def test_notices_and_addon_rows(self):
+        d = self.dir / "licenses"
+        lic = (d / "Blizzard-WagoDB2.txt").read_text(encoding="utf-8")
         self.assertIn("Blizzard Entertainment 게임 데이터. wago.tools DB2 공개 내보내기(빌드 1.60.1.71139", lic)
         self.assertIn("오픈소스 라이선스를 주장하지 않으며 권리는 각 권리자에게 있다. 개인 사용 목적.", lic)
-        third = (d / "Licenses" / "THIRD_PARTY.txt").read_text(encoding="utf-8")
+        third = (d / "THIRD_PARTY.txt").read_text(encoding="utf-8")
         self.assertIn("wago.tools DB2 공개 CSV", third)
-        self.assertIn("wago.tools DB2", (d / "Licenses" / "CHANGES.txt").read_text(encoding="utf-8"))
-        parsed = {}
-        for f in d.glob("Data_*.lua"):
-            text = f.read_text(encoding="utf-8")
-            if f.name == "Data_meta.lua":
-                self.assertIn('wago_build="1.60.1.71139"', text)
-                continue
-            self.assertIn("wago.tools", text)                         # 머리말 출처2
-            k, v = TB.parse_addon_file(text)
-            parsed[k] = v
-        self.assertEqual(parsed["s1"]["116"], ["얼음 화살", 135846, "1 레벨", 4])
-        self.assertIn("11070", parsed["s1"])                          # 특성 주문
-        self.assertEqual(parsed["i1"]["2589"], ["리넨 옷감", 1, 132889])
-        self.assertIn("Data.lua", (d / "WowfAskData.toc").read_text(encoding="utf-8"))
-        self.assertIn('"^([qnois])%d+$"', (d / "Data.lua").read_text(encoding="utf-8"))
+        self.assertIn("wago.tools DB2", (d / "CHANGES.txt").read_text(encoding="utf-8"))
+        rows = {k: dict(v) for k, v in B.addon_rows_db(self.db).items()}   # compare_nodata.py 의 기준 데이터 행
+        self.assertEqual(rows["s"][116], ["얼음 화살", 135846, "1 레벨", 4])
+        self.assertIn(11070, rows["s"])                               # 특성 주문
+        self.assertEqual(rows["i"][2589], ["리넨 옷감", 1, 132889])
 
     def test_questie_rebuild_reapplies_wago_offline(self):
         lock = self.dir / "SOURCES.lock.json"
         calls = []
-        out = B.cmd_build(False, "sqlite", self.dir / "raw", self.db, self.dir / "dev", lock, log=lambda *a: None,
+        out = B.cmd_build(False, "sqlite", self.dir / "raw", self.db, self.dir / "licenses", lock, log=lambda *a: None,
                           fetch=TB.fake_fetch([]), wago_fetch=fake_wago(calls))
         self.assertEqual(calls, [])
         self.assertEqual(out["wago"]["fetch"]["requested"], 0)

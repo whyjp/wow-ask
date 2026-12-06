@@ -60,7 +60,7 @@ class AddonLicensesTest(unittest.TestCase):
         self.assertIn("All Rights Reserved", self.by["leatrix"]["license"])
         self.assertTrue(self.by["leatrix"]["check"] and "확인 필요" in self.by["leatrix"]["cond"])
         self.assertIn("GPL", self.by["wask"]["license"])
-        self.assertIn("BLIZZARD", (ROOT / "dev/WowfAskData/Licenses/Blizzard-WagoDB2.txt").read_text(encoding="utf-8").upper())
+        self.assertIn("BLIZZARD", (ROOT / "licenses/Blizzard-WagoDB2.txt").read_text(encoding="utf-8").upper())
         self.assertEqual(len(self.by), len(self.data["entries"]))
         self.assertEqual(len(self.data["entries"]), 12)   # NOTICE.md 의 `##` 절(요약, 한계 제외) 하나에 항목 하나
 
@@ -193,12 +193,12 @@ class AddonLicensesTest(unittest.TestCase):
         self.assertIn("Leatrix", NOTICE)
 
     def test_split_files(self):
-        inst, repo = GEN.split_files(["LICENSE", "dev/WowfAsk/Fonts/OFL.txt", "dev/WowfAskData/Licenses/GPL-3.0.md", "tools/wowf_db/licenses/x.txt", "docs/a.md"])
-        self.assertEqual(inst, ["WowfAsk/Fonts/OFL.txt"])   # dev/WowfAskData 는 게임 AddOns 에 연결하지 않는다: 저장소 경로
-        self.assertEqual(repo, ["LICENSE", "dev/WowfAskData/Licenses/GPL-3.0.md", "tools/wowf_db/licenses/x.txt", "docs/a.md"])
+        inst, repo = GEN.split_files(["LICENSE", "dev/WowfAsk/Fonts/OFL.txt", "licenses/GPL-3.0.md", "licenses/x.txt", "docs/a.md"])
+        self.assertEqual(inst, ["WowfAsk/Fonts/OFL.txt"])   # licenses/ 는 게임 AddOns 에 연결하지 않는다: 저장소 경로
+        self.assertEqual(repo, ["LICENSE", "licenses/GPL-3.0.md", "licenses/x.txt", "docs/a.md"])
         lua = (ADDON / "Core" / "LicenseData.lua").read_text(encoding="utf-8")
         self.assertNotIn('"dev/WowfAsk/', lua)               # 게임 폴더 안 파일은 dev/ 를 뗀 경로
-        self.assertNotIn('"WowfAskData/', lua)               # 데이터 폴더는 AddOns 에 없다: 저장소 경로로만
+        self.assertIn('repo = { "licenses/', lua)           # 데이터 고지 전문은 저장소 경로로만
 
     def test_leatrix_docs_agree_with_the_repository(self):
         # NOTICE.md 는 추출 값을 저장소에 포함한다고 적는다: 실제 파일이 있어야 하고 docs/27 이 '제외'로 말하지 않는다

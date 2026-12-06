@@ -439,7 +439,7 @@ class InstallIsolationTest(unittest.TestCase):
             self.assertNotIn("WowfAskDev", txt, rel)
         txt = (self.REPO / "tools/wowf_ask/install.ps1").read_text(encoding="utf-8")
         names = set(re.findall(r"@\('([A-Za-z]+)'", txt))
-        self.assertEqual(names, {"WowfAsk"})                         # 슬롯 256개는 WowfAskSlot<번호> 로 따로 만든다. dev/WowfAskData 는 연결하지 않는다
+        self.assertEqual(names, {"WowfAsk"})                         # 슬롯 256개는 WowfAskSlot<번호> 로 따로 만든다
         self.assertNotIn("Get-ChildItem", txt)                         # dev 아래를 훑어 연결하지 않는다
 
 

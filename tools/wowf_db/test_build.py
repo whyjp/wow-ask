@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import build as B  # noqa: E402
-from api_catalog import _Parser, git_blob_sha  # noqa: E402
+from api_catalog import git_blob_sha  # noqa: E402
 
 QUEST_DB = """-- AUTO GENERATED FILE! DO NOT EDIT!
 local QuestieDB = QuestieLoader:ImportModule("QuestieDB");
@@ -171,16 +171,6 @@ def fake_fetch(calls):
     return fetch
 
 
-def parse_addon_file(text: str) -> tuple[str, dict]:
-    """생성된 Data_*.lua 를 같은 리터럴 파서로 다시 읽는다(실행하지 않음)."""
-    m = re.search(r"^local _, T = \.\.\.\nT\.(\w+) = ", text, re.M)
-    assert m, "형식이 다르다"
-    p = _Parser(text[m.end():])
-    v = p.value()
-    assert p.peek()[0] == "eof"
-    return m.group(1), v
-
-
 class TestParsers(unittest.TestCase):
     def test_parse_entries_literals_and_failures(self):
         body = B._long_string(QUEST_DB, "questData")
@@ -315,14 +305,14 @@ class TestOutputs(unittest.TestCase):
         self.dir = Path(tempfile.mkdtemp(prefix="wowf_db_"))
         self.lock = self.dir / "SOURCES.lock.json"
         B.write_json(self.lock, make_lock())
-        self.raw, self.db, self.dev = self.dir / "raw", self.dir / "local.sqlite", self.dir / "dev"
+        self.raw, self.db, self.lic = self.dir / "raw", self.dir / "local.sqlite", self.dir / "licenses"
         self.calls = []
 
     def tearDown(self):
         shutil.rmtree(self.dir, ignore_errors=True)
 
     def build(self, **kw):
-        return B.cmd_build(False, kw.get("only"), self.raw, self.db, self.dev, self.lock,
+        return B.cmd_build(False, kw.get("only"), self.raw, self.db, self.lic, self.lock,
                            log=lambda *a: None, fetch=fake_fetch(self.calls))
 
     def test_full_build_offline(self):
@@ -346,41 +336,19 @@ class TestOutputs(unittest.TestCase):
         self.assertTrue({"names_ko_ko", "names_ko_en", "locations_kid"} <= idx)
         con.close()
 
-        d = self.dev / "WowfAskData"
-        toc = (d / "WowfAskData.toc").read_text(encoding="utf-8")
-        self.assertIn("## LoadOnDemand: 1", toc)
-        self.assertIn("## Interface: 16001", toc)
-        self.assertNotIn("Dependencies", toc)
-        self.assertTrue(toc.rstrip().endswith("Data.lua"))
+        d = self.lic
         for f in ("GPL-3.0.md", "QuestieDB-LICENSE.md", "Questie-LICENSE.md", "PROVENANCE-summary.txt",
                   "CHANGES.txt", "THIRD_PARTY.txt"):
-            self.assertTrue((d / "Licenses" / f).is_file(), f)
-        self.assertIn("2026-12-02", (d / "Licenses" / "CHANGES.txt").read_text(encoding="utf-8"))
-        third = (d / "Licenses" / "THIRD_PARTY.txt").read_text(encoding="utf-8")
+            self.assertTrue((d / f).is_file(), f)
+        self.assertIn("2026-12-02", (d / "CHANGES.txt").read_text(encoding="utf-8"))
+        third = (d / "THIRD_PARTY.txt").read_text(encoding="utf-8")
         self.assertIn("all rights reserved", third)
         self.assertIn(SHA, third)
+        self.assertNotIn("Data_", third)                                   # 고지는 local.sqlite 만 설명한다
 
-        parsed = {}
-        for f in sorted(d.glob("Data_*.lua")):
-            text = f.read_text(encoding="utf-8")
-            self.assertNotRegex(text, r"\b(_G|C_\w+|loadstring|function|setfenv|getfenv|require)\b")
-            self.assertIn(SHA, text)                                       # 파일마다 출처 머리말
-            if f.name == "Data_meta.lua":
-                continue
-            key, tbl = parse_addon_file(text)
-            self.assertFalse(B._has_nonliteral(tbl))
-            parsed[key] = tbl
-        self.assertEqual(parsed["q1"]["7"], ["코볼트 소탕", 2, 1, 1, 197, 1, 197])
-        self.assertEqual(parsed["q1"]["8"], [None, 5, 1, 2, 31, 2, 32])
-        self.assertEqual(parsed["q1"]["555"], ["데이터 없는 퀘스트"])      # 한국어 표에만 있는 ID: 이름만
-        self.assertEqual(parsed["n1"]["240"], ["치안대장 더그한", 25, 25, 1429, 42.11, 65.93])
-        self.assertNotIn("300", parsed["n1"])                             # 이름도 좌표도 없는 NPC 제외
-        self.assertEqual(parsed["i1"], {"2589": ["리넨 옷감"], "3825": ["하급 인내의 비약"]})
-        self.assertEqual(parsed["o1"]["32"], [None, 1426, 36.43, 54.66])
-
-        ok, msgs = B.cmd_check(self.raw, self.db, self.dev, self.lock)
+        ok, msgs = B.cmd_check(self.raw, self.db, self.lic, self.lock)
         self.assertTrue(ok, msgs)
-        st = B.cmd_stats(self.db, self.dev)
+        st = B.cmd_stats(self.db)
         self.assertEqual(st["npcs"], 4)
 
     def test_blob_mismatch_raises(self):
@@ -395,7 +363,7 @@ class TestOutputs(unittest.TestCase):
         lock = make_lock()
         lock["sources"][0]["sha"] = "c" * 40
         B.write_json(self.lock, lock)
-        ok, msgs = B.cmd_check(self.raw, self.db, self.dev, self.lock)
+        ok, msgs = B.cmd_check(self.raw, self.db, self.lic, self.lock)
         self.assertFalse(ok)
 
     def test_missing_lock_message(self):
@@ -403,31 +371,11 @@ class TestOutputs(unittest.TestCase):
         with self.assertRaises(B.BuildError):
             self.build()
 
-    def test_split_by_constants_and_addon_size(self):
-        self.build(only="sqlite")                                 # --only addon 은 기존 SQLite 에서 만든다
-        old = (B.MAX_CONSTANTS_PER_FILE, B.MAX_ADDON_BYTES)
-        try:
-            B.MAX_CONSTANTS_PER_FILE, B.MAX_ADDON_BYTES = 8, 900
-            self.build(only="addon")
-            dirs = sorted(p.name for p in self.dev.iterdir())
-            self.assertGreater(len(dirs), 1)
-            for name in dirs:
-                toc = (self.dev / name / f"{name}.toc").read_text(encoding="utf-8")
-                self.assertIn("## LoadOnDemand: 1", toc)
-                self.assertNotIn("Dependencies", toc)
-                self.assertTrue((self.dev / name / "Data.lua").is_file())
-            self.assertGreater(len(list(self.dev.glob("*/Data_n*.lua"))), 1)
-        finally:
-            B.MAX_CONSTANTS_PER_FILE, B.MAX_ADDON_BYTES = old
-        self.build(only="addon")                                  # 다시 합쳐지면 남은 분할 데이터가 없어야
-        self.assertEqual(list(self.dev.glob("WowfAskData2/Data_*.lua")), [])
-        self.assertFalse((self.dev / "WowfAskData2" / "WowfAskData2.toc").exists())
-
 
 class TestCommittedThirdParty(unittest.TestCase):
-    """커밋된 데이터 고지(dev/WowfAskData/Licenses)가 잠금 파일의 원천을 모두 적고 고지 사본을 함께 두는지(데이터 없이 검사)."""
+    """커밋된 데이터 고지(licenses/)가 잠금 파일의 원천을 모두 적고 고지 사본을 함께 두는지(데이터 없이 검사)."""
 
-    LIC = HERE.parent.parent / "dev" / "WowfAskData" / "Licenses"
+    LIC = B.LICENSES_DIR
 
     def setUp(self):
         self.lock = json.loads((HERE / "SOURCES.lock.json").read_text(encoding="utf-8"))
@@ -462,15 +410,15 @@ class TestCommittedThirdParty(unittest.TestCase):
         named = set(self.NAME_RX.findall(self.third))
         self.assertTrue(named)
         missing = sorted(n for n in named if not (self.LIC / n).is_file())
-        self.assertEqual(missing, [], "THIRD_PARTY.txt 가 가리키는데 Licenses/ 에 없는 고지 파일")
+        self.assertEqual(missing, [], "THIRD_PARTY.txt 가 가리키는데 licenses/ 에 없는 고지 파일")
 
     def test_folder_matches_manifest_line(self):
-        line = next((ln for ln in self.third.splitlines() if ln.startswith("이 폴더(Licenses/)의 고지 파일: ")), None)
+        line = next((ln for ln in self.third.splitlines() if ln.startswith("이 폴더(licenses/)의 고지 파일: ")), None)
         self.assertIsNotNone(line, "THIRD_PARTY.txt 에 동봉 목록 줄이 없다")
         listed = set(line.split(": ", 1)[1].split(", "))
         actual = {p.name for p in self.LIC.iterdir() if p.is_file()}
-        self.assertEqual(sorted(actual - listed), [], "Licenses/ 에 THIRD_PARTY.txt 가 언급하지 않는 파일")
-        self.assertEqual(sorted(listed - actual), [], "동봉 목록에 있는데 Licenses/ 에 없는 파일")
+        self.assertEqual(sorted(actual - listed), [], "licenses/ 에 THIRD_PARTY.txt 가 언급하지 않는 파일")
+        self.assertEqual(sorted(listed - actual), [], "동봉 목록에 있는데 licenses/ 에 없는 파일")
         self.assertEqual(listed - {"THIRD_PARTY.txt"}, listed & actual - {"THIRD_PARTY.txt"})
 
 

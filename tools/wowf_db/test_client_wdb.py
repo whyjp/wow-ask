@@ -431,7 +431,7 @@ class BuildPathTest(unittest.TestCase):
         self.dir = Path(tempfile.mkdtemp(prefix="wowf_wdb_"))
         self.lock = self.dir / "SOURCES.lock.json"
         B.write_json(self.lock, make_lock())
-        self.raw, self.db, self.dev = self.dir / "raw", self.dir / "local.sqlite", self.dir / "dev"
+        self.raw, self.db, self.lic = self.dir / "raw", self.dir / "local.sqlite", self.dir / "licenses"
         self.root = self.dir / "game"
         (self.root / CW.CACHE_REL).parent.mkdir(parents=True)
 
@@ -439,7 +439,7 @@ class BuildPathTest(unittest.TestCase):
         shutil.rmtree(self.dir, ignore_errors=True)
 
     def build(self, **kw):
-        return B.cmd_build(False, kw.pop("only", None), self.raw, self.db, self.dev, self.lock,
+        return B.cmd_build(False, kw.pop("only", None), self.raw, self.db, self.lic, self.lock,
                            log=lambda *a: None, fetch=fake_fetch([]), **kw)
 
     def test_full_build_never_reads_cache(self):

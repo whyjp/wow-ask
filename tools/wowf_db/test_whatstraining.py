@@ -217,7 +217,7 @@ class TestBuildWiring(unittest.TestCase):
         self.assertIsNotNone(tr)
         self.assertEqual(tr["sha"], T.WT_PIN)
         self.assertEqual([f["path"] for f in tr["files"]], T.WT_FILES)
-        lic = (HERE / "licenses" / "WhatsTraining-MIT.txt").read_text(encoding="utf-8")
+        lic = (B.LICENSES_DIR / "WhatsTraining-MIT.txt").read_text(encoding="utf-8")
         self.assertIn("MIT License", lic)
 
 

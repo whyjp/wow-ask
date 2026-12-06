@@ -16,21 +16,21 @@
 
 | 출처 | 채우는 것(표·열) | 고정 방식 | 라이선스·고지 위치 |
 |---|---|---|---|
-| **wago.tools DB2**: 포에버 클라이언트 표, 빌드 `1.60.1.71139` | 한국어·영어 이름과 설명: `spells`, `abilities`, `skill_lines`, `recipes`, `talent_*`, `enchants`, `achievements`, `factions`, `faction_templates`, `races`, `classes`, `dungeons`, `areas` | `SOURCES.lock.json`의 `wago.files`에 79파일의 sha256이 있다 `[관찰]`. 빌드 번호는 `wago.WAGO_BUILD`와 잠금의 `wago.build` 두 곳에 있다 | `NOTICE.md` wago 절. 빌드 산출 고지는 `dev/WowfAskData/Licenses/Blizzard-WagoDB2.txt`와 `THIRD_PARTY.txt` |
+| **wago.tools DB2**: 포에버 클라이언트 표, 빌드 `1.60.1.71139` | 한국어·영어 이름과 설명: `spells`, `abilities`, `skill_lines`, `recipes`, `talent_*`, `enchants`, `achievements`, `factions`, `faction_templates`, `races`, `classes`, `dungeons`, `areas` | `SOURCES.lock.json`의 `wago.files`에 79파일의 sha256이 있다 `[관찰]`. 빌드 번호는 `wago.WAGO_BUILD`와 잠금의 `wago.build` 두 곳에 있다 | `NOTICE.md` wago 절. 빌드 산출 고지는 `licenses/Blizzard-WagoDB2.txt`와 `THIRD_PARTY.txt` |
 | 　(같은 wago 79파일 계속) | 아이템 속성: `items`의 품질, 템렙, 요구 레벨, 분류, 부위, 귀속, 판매가, 평판·명예 요구 | (위와 같음) | (위와 같음) |
 | 　 | 주문 수치와 풀린 설명: `spells`, `spell_effects` | | |
 | 　 | 이동과 지도: `taxi_nodes`, `taxi_paths`, `ui_map_bounds` | | |
 | 　 | 명예 계급 `pvp_ranks`(업적 문장에서 뽑음), 아이템 세트 `item_sets`·`item_set_spells` | | |
 | 　 | NPC·오브젝트의 빈 한국어 이름(`Creature`, `GameObjects`) | | |
-| **QuestieDB**(`Questie/QuestieDB`) | 기본 엔터티: `quests`, `npcs`, `objects`, `items`의 위치·드롭·판매·퀘스트 연결, `locations` | `e185058` 커밋의 38파일 `[관찰]` | GPL-3.0 의도, 과거 기여분은 섞여 있다. `dev/WowfAskData/Licenses/QuestieDB-LICENSE.md` |
+| **QuestieDB**(`Questie/QuestieDB`) | 기본 엔터티: `quests`, `npcs`, `objects`, `items`의 위치·드롭·판매·퀘스트 연결, `locations` | `e185058` 커밋의 38파일 `[관찰]` | GPL-3.0 의도, 과거 기여분은 섞여 있다. `licenses/QuestieDB-LICENSE.md` |
 | 　(같은 커밋 계속) | 포에버 델타 계층(delta, traces, fixes)과 감사 `delta_overrides` | (위와 같음) | (위와 같음) |
 | 　 | 한국어 l10n | | |
 | 　 | `npcs.faction_template` | | |
 | **Questie**(`Questie/Questie`) | 라이선스 참고용. 데이터는 쓰지 않는다 | `6c70af1`, 1파일 | `Questie-LICENSE.md` |
-| **OpenMap**(`openmap-world/openmap`) | `zone_levels`(지역 레벨대), `dungeon_entrances`(입구, 레벨대), `dungeon_boss_places`(보스가 던전 지도 그림 위 어느 층 어디인지) | `0c8c812`, 4파일(보스 위치 `DungeonBosses.lua`는 2026-12-04 같은 커밋에서 추가) | MIT. `tools/wowf_db/licenses/OpenMap-MIT.txt` |
-| **wowsims/forever** | `items.stats`(능력치), `weapon_*`(무기 피해·속도) | `6d9f826`, 4파일 | MIT. `tools/wowf_db/licenses/wowsims-forever-MIT.txt` |
-| **What's Training**(`fusionpit/WhatsTraining`) | `trainer_spells`(직업 교관 비용·레벨), `quest_spells`, `profession_spells`(전문기술 숙련 단계와 제조법의 요구 숙련도·비용·획득처) | `59763c2`, 23파일(직업 9, 퀘스트 1, 전문기술 12, LICENSE) | MIT. `tools/wowf_db/licenses/WhatsTraining-MIT.txt` |
-| **forever-db**(`foreverfraddons/forever-db` 릴리스) | 드롭 확률 `fdb_drop_rates`, 판매 `fdb_vendor_items`, 처치당 골드 `fdb_npc_gold` | 릴리스 `2026.12.03.70`, sha256 `19d9e348…`. 라이선스 참고 파일 4개는 `32fba96` | GPL-3.0. `tools/wowf_db/licenses/ForeverDB-LICENSE-*.txt`(4개) |
+| **OpenMap**(`openmap-world/openmap`) | `zone_levels`(지역 레벨대), `dungeon_entrances`(입구, 레벨대), `dungeon_boss_places`(보스가 던전 지도 그림 위 어느 층 어디인지) | `0c8c812`, 4파일(보스 위치 `DungeonBosses.lua`는 2026-12-04 같은 커밋에서 추가) | MIT. `licenses/OpenMap-MIT.txt` |
+| **wowsims/forever** | `items.stats`(능력치), `weapon_*`(무기 피해·속도) | `6d9f826`, 4파일 | MIT. `licenses/wowsims-forever-MIT.txt` |
+| **What's Training**(`fusionpit/WhatsTraining`) | `trainer_spells`(직업 교관 비용·레벨), `quest_spells`, `profession_spells`(전문기술 숙련 단계와 제조법의 요구 숙련도·비용·획득처) | `59763c2`, 23파일(직업 9, 퀘스트 1, 전문기술 12, LICENSE) | MIT. `licenses/WhatsTraining-MIT.txt` |
+| **forever-db**(`foreverfraddons/forever-db` 릴리스) | 드롭 확률 `fdb_drop_rates`, 판매 `fdb_vendor_items`, 처치당 골드 `fdb_npc_gold` | 릴리스 `2026.12.03.70`, sha256 `19d9e348…`. 라이선스 참고 파일 4개는 `32fba96` | GPL-3.0. `licenses/ForeverDB-LICENSE-*.txt`(4개) |
 | 　(같은 릴리스 계속) | 이동망 보강 `fdb_travel`, `fdb_taxi`, `travel_links`, `travel_teleports` | (위와 같음) | (위와 같음) |
 | 　 | 포에버 전용 행(`origin='foreverdb'`)과 델타 전용 id 의 한국어 | | |
 | **Leatrix Maps** | `zone_levels`의 leatrix 행, `map_pois` | repo 안 추출 파일 `tools/wowf_db/vendor/leatrix/leatrix_extract.json` | All Rights Reserved. 로컬 전용이고 허락은 확인하지 않았다(`docs/14` 15절) |
@@ -148,7 +148,7 @@
 | forever-db | `build --foreverdb --update` | 새 릴리스로 고정한다. 한국어 채움을 다시 판단한다 |
 | Leatrix | `build --leatrix --update`(설치본에서 다시 추출) | 로컬 전용 |
 | 사이드카 | `build --titles` | 제목만 병합한다 |
-| 수동 보상 연결 | `tools/wowf_db/quest_reward_links.json` 편집 후 `build --wago`(또는 `build`) | 사용자 승인 항목만(`decided_by: user`). 생성기 출력(`dev/WowfAskData` 와 `export_lua pack zones`)은 보상 열을 쓰지 않아 다시 만들 필요가 없다(`export_lua measure`의 측정 후보 `quests_link`·`items_source`에만 들어간다) |
+| 수동 보상 연결 | `tools/wowf_db/quest_reward_links.json` 편집 후 `build --wago`(또는 `build`) | 사용자 승인 항목만(`decided_by: user`) |
 
 `--update`는 고정을 옮기는 일이다. 커밋할 때 `SOURCES.lock.json`의 변경을 함께 올리고, 커밋 메시지에 이유를 적는다.
 
@@ -173,8 +173,8 @@
 - [ ] **잠금:** git 원천은 커밋 sha 와 파일별 blob sha 를, 릴리스·CSV 는 sha256 을 `SOURCES.lock.json`에 고정한다. 빌드는 잠긴 파일만 받는다.
 - [ ] **고지:**
   - `NOTICE.md`에 무엇을 쓰는지, 고정 커밋, 취득일, 라이선스를 적는다.
-  - 라이선스 사본을 `tools/wowf_db/licenses/`에 둔다.
-  - 빌드 산출 고지(`dev/WowfAskData/Licenses/`)는 빌드가 다시 쓴다. 그 변경도 커밋한다.
+  - 라이선스 사본을 `licenses/`에 둔다.
+  - 같은 폴더의 생성 고지(`THIRD_PARTY.txt`, `CHANGES.txt` 등)는 빌드가 다시 쓴다(`build --only notices`). 그 변경도 커밋한다.
   - 인게임 설정 > 라이선스 탭에도 같은 출처를 더한다: `tools/addon_licenses.json` 에 항목을 쓰고(`section` 은 NOTICE.md 의 `##` 제목) `python -X utf8 tools/gen_addon_licenses.py` 로 `dev/WowfAsk/Core/LicenseData.lua` 를 다시 만든다. NOTICE.md 의 모든 절에 항목이 있어야 `--check` 와 시험이 통과한다(계약 39절).
 - [ ] **정책:**
   - 저장값을 바꾸는 출처는 `override_policy.json`에 규칙을 더하고 `value_overrides`에 감사 행을 남긴다.

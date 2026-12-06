@@ -163,7 +163,7 @@ class TestRebuildKeepsCurated(unittest.TestCase):
         self.dir = Path(tempfile.mkdtemp(prefix="wowf_cur_b_"))
         self.lock = self.dir / "SOURCES.lock.json"
         B.write_json(self.lock, TB.make_lock())
-        self.raw, self.db, self.dev = self.dir / "raw", self.dir / "local.sqlite", self.dir / "dev"
+        self.raw, self.db, self.lic = self.dir / "raw", self.dir / "local.sqlite", self.dir / "licenses"
         self.wiki = good_wiki(self.dir / "wiki")
 
     def tearDown(self):
@@ -172,16 +172,16 @@ class TestRebuildKeepsCurated(unittest.TestCase):
     def test_build_reapplies(self):
         calls = []
         kw = dict(log=lambda *a: None, fetch=TB.fake_fetch(calls), wiki_dir=self.wiki)
-        out = B.cmd_build(False, "sqlite", self.raw, self.db, self.dev, self.lock, **kw)
+        out = B.cmd_build(False, "sqlite", self.raw, self.db, self.lic, self.lock, **kw)
         self.assertEqual(out["curated"]["chain_steps"], 10)
-        out = B.cmd_build(False, "sqlite", self.raw, self.db, self.dev, self.lock, **kw)   # 새로 만들어도 유지
+        out = B.cmd_build(False, "sqlite", self.raw, self.db, self.lic, self.lock, **kw)   # 새로 만들어도 유지
         con = sqlite3.connect(self.db)
         self.assertEqual(CU.counts(con), {"chains": 1, "chain_steps": 10})
         self.assertEqual(con.execute("SELECT COUNT(*) FROM quests").fetchone()[0], 2)
         con.close()
-        st = B.cmd_stats(self.db, self.dev)
+        st = B.cmd_stats(self.db)
         self.assertEqual((st["chains"], st["chain_steps"]), (1, 10))
-        out = B.cmd_build(False, None, self.raw, self.db, self.dev, self.lock, curated=True, **kw)
+        out = B.cmd_build(False, None, self.raw, self.db, self.lic, self.lock, curated=True, **kw)
         self.assertEqual(out["curated"]["chains"], 1)
 
 

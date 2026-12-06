@@ -8605,8 +8605,8 @@ def sc_license_tab():
     wrow = [r for r in rows if text(r.name) == "wago.tools DB2"][0]
     wrow.frame._scripts.OnEnter(wrow.frame)
     tt = [U(x) for x in lua_list(m.mock.tt)] if m.mock.tt is not None else []
-    check("license_tab: 항목에 마우스를 올리면 이름, 설명, 전문 위치(저장소 경로 dev/WowfAskData/Licenses/Blizzard-WagoDB2.txt, AddOns 폴더 줄 없음)",
-          any("text:wago.tools DB2" == x for x in tt) and any("전문 위치(저장소 경로, 게임 폴더에는 없음):" in x and "dev/WowfAskData/Licenses/Blizzard-WagoDB2.txt" in x for x in tt)
+    check("license_tab: 항목에 마우스를 올리면 이름, 설명, 전문 위치(저장소 경로 licenses/Blizzard-WagoDB2.txt, AddOns 폴더 줄 없음)",
+          any("text:wago.tools DB2" == x for x in tt) and any("전문 위치(저장소 경로, 게임 폴더에는 없음):" in x and "licenses/Blizzard-WagoDB2.txt" in x for x in tt)
           and not any("AddOns 폴더 안" in x for x in tt), str(tt[:4]))
     # 저장소에만 있는 전문(tools/...)은 '저장소 경로, 게임 폴더에는 없음' 으로 구분하고, 같은 항목 안에 둘이 섞이면 둘 다 적는다
     ws = [r for r in rows if text(r.name) == "wowsims/forever"]
@@ -8616,12 +8616,12 @@ def sc_license_tab():
         ws = [r for r in rows if text(r.name) == "wowsims/forever"]
     ws[0].frame._scripts.OnEnter(ws[0].frame)
     tt2 = [U(x) for x in lua_list(m.mock.tt)]
-    check("license_tab: 저장소에만 있는 전문은 '전문 위치(저장소 경로, 게임 폴더에는 없음)' 로 구분", any("전문 위치(저장소 경로, 게임 폴더에는 없음):" in x and "tools/wowf_db/licenses/wowsims-forever-MIT.txt" in x for x in tt2)
+    check("license_tab: 저장소에만 있는 전문은 '전문 위치(저장소 경로, 게임 폴더에는 없음)' 로 구분", any("전문 위치(저장소 경로, 게임 폴더에는 없음):" in x and "licenses/wowsims-forever-MIT.txt" in x for x in tt2)
           and not any("AddOns 폴더 안" in x for x in tt2), str(tt2))
     wk = by["wask"]
-    check("license_tab: 와스크 항목은 Leatrix 등 일부 원천이 아래 항목에 있음을 알리고 날짜 있는 사용자 결정 표현 없음, 끝 공백 없음, 전문 위치는 저장소 경로 둘(LICENSE, dev/WowfAskData/Licenses/GPL-3.0.md)",
+    check("license_tab: 와스크 항목은 Leatrix 등 일부 원천이 아래 항목에 있음을 알리고 날짜 있는 사용자 결정 표현 없음, 끝 공백 없음, 전문 위치는 저장소 경로 둘(LICENSE, licenses/GPL-3.0.md)",
           "아래 항목" in U(wk.cond) and "Leatrix" in U(wk.tip) and "2026-12-03" not in U(wk.tip) and "사용자 결정" not in U(wk.tip) and U(wk.tip) == U(wk.tip).strip()
-          and list(map(U, lua_list(wk.repo))) == ["LICENSE", "dev/WowfAskData/Licenses/GPL-3.0.md"] and list(map(U, lua_list(wk.files))) == [])
+          and list(map(U, lua_list(wk.repo))) == ["LICENSE", "licenses/GPL-3.0.md"] and list(map(U, lua_list(wk.files))) == [])
     wg = by["wago"]
     check("license_tab: wago 항목은 개인 사용 목적과 재배포 허락 미확인을 '확인 필요' 경고로 알림(저장소에 생성 데이터 없음, 로컬 DB 를 만든다는 사실)",
           wg.check is True and "확인 필요" in U(wg.cond) and "개인 사용 목적" in U(wg.cond) and "개인 사용 목적" in U(wg.tip) and "로컬 DB" in U(wg.tip) and "Data_*.lua" not in U(wg.tip) and "저장소에는 생성 데이터를 올리지 않" in U(wg.tip)

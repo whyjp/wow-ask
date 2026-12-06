@@ -573,7 +573,7 @@ class LocalDb:
     _ALT_COLS = ("exclusive_to", "objectives_ko", "objectives_en", "ender_kind", "ender_id", "name_en")
 
     def quest_alts(self, qid: int) -> list[int]:
-        """같은 목표의 택일 퀘스트 id 목록(build.py 애드온 q[id][8] 과 같은 판정, tools/wowf_db/quest_alts.py). 처음 한 번 전체를
+        """같은 목표의 택일 퀘스트 id 목록(판정 원천 tools/wowf_db/quest_alts.py). 처음 한 번 전체를
         계산해 둔다(퀘스트 약 6천 건). 필요한 열이 없는 DB(열이 적은 스키마, 시험용 최소 스키마)는 빈 목록."""
         if self._alts is None:
             alts: dict = {}

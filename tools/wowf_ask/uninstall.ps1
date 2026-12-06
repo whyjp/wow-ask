@@ -1,4 +1,4 @@
-# WowfAsk / WowfAskSlot* junction 제거(WowfAskData junction 이 남아 있으면 그것도). repo 원본은 지우지 않는다(`cmd /c rmdir` 로 연결만 제거).
+# WowfAsk / WowfAskSlot* junction 제거. 남아 있는 데이터 폴더 연결(WowfAskData)이 있으면 그것도 지운다. repo 원본은 지우지 않는다(`cmd /c rmdir` 로 연결만 제거).
 param([string]$GameRoot = 'C:\World of Warcraft\_forever_')
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path

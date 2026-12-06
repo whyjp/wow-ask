@@ -22,9 +22,6 @@ data/
 *.sqlite-wal
 *.sqlite-shm
 
-# 데이터 생성기 출력 파일(계약 19.2). dev/WowfAskData*/ 의 TOC, 로더 Data.lua, Licenses/ 는 커밋 대상이다.
-dev/WowfAskData*/Data_*.lua
-
 # 응답 전달용 LoD 슬롯 풀: 실행 중 백엔드가 Data.lua 를 다시 쓰므로 커밋하지 않는다.
 # 새 환경에서는 `python -X utf8 tools/wowf_ask/slots.py init` 으로 만든다.
 dev/WowfAskSlots/

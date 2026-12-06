@@ -71,7 +71,7 @@
 | `data/db/local.sqlite` | wheel 의 데이터 폴더에 `local.sqlite.xz` | 미리 빌드한다. 사용자는 만들 수 없다(`gh` 와 원천이 필요, docs/33 R3) |
 | `wiki/` | wheel(데이터) | DB 의 `forever_notes` 가 위키에서 만들어지므로 같은 커밋의 것을 함께 싣는다 `[설계 판단]` |
 | `data/ask/api/catalog.json` 등 런타임이 읽는 생성물 | wheel(데이터. 범위는 P3 에서 확정) | `api_catalog.py` 가 Blizzard UI 문서에서 만든 파생물이다. 현재 구현은 사용자의 PC 에서 내려받아 만든다(`gh` 필요). 배포물에 싣는 범위(허용 API 이름 목록까지인지, 문서 본문의 파생까지인지)와 런타임이 읽는 파일은 P3 에서 확정하고 36d 1절의 같은 행과 맞춘다 `[미검증]` |
-| `dev/WowfAskData/`(TOC, 로더, `Data_*.lua`, `Licenses/`) | **배포하지 않는다**(결정 9, 6.2절) | `Licenses/` 의 사본은 wheel 의 `licenses/` 로 모은다. 이 폴더가 저장소에서 개발 체크아웃용 생성물의 자리다 |
+| `licenses/`(데이터 고지, 라이선스 사본) | wheel 의 `licenses/` 로 담는다 | 저장소 루트의 이 한 폴더가 원본이다(36d 1절) |
 | 고지·라이선스 파일 | wheel | 36d |
 | `dev/WowfAskSlots/` | 배포하지 않는다 | 설치 때 사용자 데이터 폴더에 만든다 |
 | `tools/wowf_db/`, `tools/brand/`, `tools/site/`, `build_site.py`, `publish_pages.py`, `scan_addons.py`, `docs/`, `site/` | wheel 에 넣지 않는다 | 데이터의 생성기 소스(`tools/wowf_db/`)는 sdist 에 넣는다(36d 3절) |
@@ -246,7 +246,7 @@ MCP 자식의 인터프리터: GUI 시작 파일로 뜬 프로세스에서 `sys.
 
 **사용자 결정 2026-12-05**: 데이터 애드온(`WowfAskData`, `Data_*.lua`)을 배포하지 않는다. 출처 줄은 서비스가 DB 출처 필드로 올려 보내 표시한다. 인게임 라이선스 탭의 전문 위치는 저장소 경로로 표기한다. 갱신 직후 저장된 대화 기록의 일시적 표시 저하를 받아들인다.
 
-`dev/WowfAskData` 는 데이터 생성기 출력과 고지 원천 폴더다. 게임 AddOns 에는 연결하지 않는다.
+데이터 고지와 라이선스 사본은 저장소 루트 `licenses/` 에 있다. 게임 AddOns 에는 연결하지 않는다.
 
 구현(동작의 정본은 docs/11 13.2·19.4, docs/14 5절):
 
@@ -259,7 +259,7 @@ MCP 자식의 인터프리터: GUI 시작 파일로 뜬 프로세스에서 `sys.
 | 퀘스트 시작 NPC, 택일 퀘스트 | 참조의 `st`, `alt`(같은 목표의 택일만, 생성기와 같은 판정 `tools/wowf_db/quest_alts.py`) |
 | 출처 줄 `자료: …` | 서비스가 DB 필드(이름: 행의 `ko_source`·`origin`·퀘스트 제목 사이드카, 좌표: `locations.origin`, 원천 이름과 버전: `meta`)로 `ds`/`dx` 를 싣고, 애드온이 그 값으로 말풍선 메타 아래와 버튼 툴팁 끝에 표시한다 |
 | HELLO | `caps` 에 `db` 항목이 없다. 애드온 빌드 리비전 `bld` 를 보내고 서비스는 `/api/state` 의 `game.addon_build` 로 보인다 |
-| 인게임 라이선스 탭의 전문 위치 | `dev/WowfAskData/Licenses/…` 를 "전문 위치(저장소 경로, 게임 폴더에는 없음)" 로 표기한다 |
+| 인게임 라이선스 탭의 전문 위치 | `licenses/…` 를 "전문 위치(저장소 경로, 게임 폴더에는 없음)" 로 표기한다 |
 | 연결 | `install.ps1` 은 257개(`WowfAsk`, 슬롯 256)를 만들고, `uninstall.ps1` 은 AddOns 에 `WowfAskData` 연결이 남아 있으면 그것도 지운다 |
 | 개발 전용 NPC 이름 수집의 후보 | `dev/WowfAskDev/NpcNames.lua` 는 로컬 표(`A.LocalDB`)에서 후보를 고르는데 그 표가 없어 id 를 주지 않으면 후보가 빈 목록이다(가드로 오류는 없다). 후보의 원천은 개발 쪽에서 따로 둔다. 배포와 무관하다 |
 

@@ -1,6 +1,6 @@
 # tools/wowf_ask/bench — LLM 제외 성능 측정
 
-`docs/20-performance.md`의 근거 수치를 만드는 측정 스크립트다. 표준 라이브러리만 쓴다(선택: `lupa`가 있으면 Lua 적재 시간도 잰다). **claude CLI를 부르지 않고, 네트워크를 쓰지 않으며, 게임 폴더·`data/`·`dev/`에 쓰지 않는다.**
+`docs/20-performance.md`의 근거 수치를 만드는 측정 스크립트다. 표준 라이브러리만 쓴다. **claude CLI를 부르지 않고, 네트워크를 쓰지 않으며, 게임 폴더·`data/`·`dev/`에 쓰지 않는다.**
 
 ## 실행
 ```
@@ -15,7 +15,7 @@ python -X utf8 tools/wowf_ask/bench/bench_service.py --only service_e2e,slots   
 | `bench_service.py` | A, E | 프레임 파서, 로그 tail 폴링, 질의 수신→spawn 직전(검증·캐시 키·사전 조회·명령 구성), 합성 stream-json 처리, **서비스 e2e**(가짜 popen, LLM 0초), `_finalize`·근거 검증·슬롯 쓰기·캐시 쓰기·스레드 기록 구간, SSE 직렬화, JSON |
 | `bench_spawn.py` | A, 2 | `python -c pass`, `node -e 0`(CLI 런타임 하한 대리), MCP 서버 4종 기동→initialize→tools/list→tools/call, 4개 병렬 기동, 상주 stdio 왕복 vs 프로세스 안 `handle()` |
 | `bench_db.py` | B, 4 | wowlocal 대표 호출 20종(웜 p50/p95, 실행 SQL 수, `EXPLAIN QUERY PLAN`의 SCAN/SEARCH), 새 프로세스 첫 호출, 연결 비용, FTS5 trigram vs LIKE, 어휘 적재 vs pickle/marshal, 위키 BM25 합성 1k/10k 청크, 위키 서명(stat) 비용 |
-| `bench_addon.py` | C | 생성기 출력 `dev/WowfAskData` 파일 크기·항목 수(게임 적재 없음), 슬롯 Data.lua 크기, 폴링 스케줄과 슬롯 소비, 질의당 로그 바이트(pump), `WowfAskDB` 합성 크기, lupa 있으면 Lua 실행 시간 |
+| `bench_addon.py` | C | 슬롯 Data.lua 크기, 폴링 스케줄과 슬롯 소비, 질의당 로그 바이트(pump), `WowfAskDB` 합성 크기, 애드온 Lua 파일 크기 |
 | `bench_sources.py` | D, 5 | 평가 기록의 도구별 호출 수·출처 비율·경로별 e2e, CQ 198개 coverage·원천, `costs.jsonl` 집계(질의 원문 없음) |
 | `run_all.py` | — | 위 다섯 개를 별도 프로세스로 실행, `summary.json` |
 
@@ -31,7 +31,6 @@ python -X utf8 tools/wowf_ask/bench/bench_service.py --only service_e2e,slots   
 - `_common.guard_write()`가 저장소 `data/`, `dev/`, 게임 루트(`WOWF_GAME_ROOT` 또는 `C:\World of Warcraft\_forever_`) 아래 경로를 거부한다. 서비스·슬롯·캐시·스레드·프로필·RPC 경로를 모두 임시 폴더로 넘긴다(기본값 `SlotStore()`·`service.main()`·`make_rpc()`는 쓰지 않는다).
 - 로컬 DB는 `file:...?mode=ro`로만 연다. 실행 중인 서비스(8777)에는 접속하지 않는다.
 - 테스트 대상 코드가 기본 경로로 쓰는 곳: `claude_runner.sandbox_dir()`가 `%LOCALAPPDATA%` 아래 `wowf_ask/sandbox` 빈 폴더를 만들거나 연다(서비스가 원래 쓰는 작업 폴더, 가짜 popen 은 아무것도 쓰지 않는다). 2026-12-03 실행 뒤 `data/` 아래 바뀐 파일은 0개였다.
-- `lupa`는 `pyproject.toml`의 `dev` 선택 의존성이다. 이 PC의 Python 3.13·3.11(uv)에는 없어 `bench_addon.lupa`는 `skipped`다.
 - 원격 wowdb 이름 해석은 스텁 클라이언트가 즉시 실패시킨다(네트워크 없음). claude 호출은 합성 stream-json을 재생하는 가짜 popen으로 대신한다.
 - 결과 JSON에는 저장소 상대 경로(`<TEMP>/…`로 바꿈)만 남기고, 질문 원문·캐릭터·계정 정보를 싣지 않는다. 평가 문항은 합성 질문이며 결과에는 집계만 남는다.
 

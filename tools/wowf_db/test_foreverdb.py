@@ -294,7 +294,7 @@ class TestFetchAndPin(unittest.TestCase):
         self.assertEqual([f["path"] for f in src["files"]], FDB.FDB_LICENSE_FILES)
         for name in ("ForeverDB-LICENSE-DATA.txt", "ForeverDB-LICENSE-AllTheThings.txt", "ForeverDB-LICENSE-pfQuest.txt",
                      "ForeverDB-LICENSE-DropTables.txt"):
-            self.assertTrue((HERE / "licenses" / name).is_file(), name)
+            self.assertTrue((B.LICENSES_DIR / name).is_file(), name)
 
     def test_skip_without_pin(self):
         d = Path(tempfile.mkdtemp(prefix="wowf_fdb_s_"))
