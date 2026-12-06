@@ -20,7 +20,7 @@ def slot(e, n=1):
     for _ in range(50):
         try:
             if LuaRuntime:
-                return lua_load(e.store.root / f"WowfAskSlot{n:03d}" / "Data.lua", f"{n:03d}")
+                return lua_load(e.store.root / f"WowAskSlot{n:03d}" / "Data.lua", f"{n:03d}")
             txt = read_slot(e.store.root, n)
             return {"status": txt.split('status = "', 1)[1].split('"', 1)[0], "_raw": txt}
         except PermissionError:

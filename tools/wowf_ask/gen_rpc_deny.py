@@ -1,4 +1,4 @@
-"""data/ask/api/deny_extra.json + catalog.json -> dev/WowfAsk/Query/RpcDeny.lua, tools/wowf_ask/wask/api_deny_ident.json
+"""data/ask/api/deny_extra.json + catalog.json -> dev/WowAsk/Query/RpcDeny.lua, tools/wowf_ask/wask/api_deny_ident.json
 (애드온 정적 상수와 백엔드 목록, 계약 18.2 R10/R10b 대체).
 
 애드온은 카탈로그가 없으므로 두 목록을 해시 테이블 상수로 넣는다(API_RULES.md).
@@ -8,7 +8,7 @@
 카탈로그를 다시 빌드하면 이 스크립트도 다시 돌린다. 표준 라이브러리만 쓴다. 입력 파일은 읽기만 한다.
 
 사용: python -X utf8 tools/wowf_ask/gen_rpc_deny.py [--src data/ask/api/deny_extra.json] [--catalog data/ask/api/catalog.json]
-        [--out dev/WowfAsk/Query/RpcDeny.lua] [--ident-out tools/wowf_ask/wask/api_deny_ident.json] [--check]
+        [--out dev/WowAsk/Query/RpcDeny.lua] [--ident-out tools/wowf_ask/wask/api_deny_ident.json] [--check]
   --check: 파일을 쓰지 않고 현재 출력이 입력과 같은지만 확인(다르면 종료 코드 1).
 """
 from __future__ import annotations
@@ -24,7 +24,7 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 SRC = os.path.join(REPO, "data", "ask", "api", "deny_extra.json")
 CATALOG = os.path.join(REPO, "data", "ask", "api", "catalog.json")
 PACKED = os.path.join(REPO, "datapack", "api")      # 저장소에 추적하는 사전(build.py pack-api). data/ask/api 가 없는 깨끗한 클론에서 읽는다
-OUT = os.path.join(REPO, "dev", "WowfAsk", "Query", "RpcDeny.lua")
+OUT = os.path.join(REPO, "dev", "WowAsk", "Query", "RpcDeny.lua")
 IDENT_OUT = os.path.join(HERE, "wask", "api_deny_ident.json")
 FORMAT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?$")
 
@@ -53,16 +53,16 @@ def load_ident(catalog_path: str) -> list[str]:
 def render(names: list[str], src_rel: str, ident: list[str] | None = None) -> str:
     ident = ident or []
     lines = [
-        "-- WowfAsk RpcDeny: 생성 파일. 직접 고치지 말 것.",
+        "-- WowAsk RpcDeny: 생성 파일. 직접 고치지 말 것.",
         f"-- 생성: python -X utf8 tools/wowf_ask/gen_rpc_deny.py (입력 {src_rel} {len(names)}개, 카탈로그 반환 필드 {len(ident)}개)",
         "-- 계약 18.2 R10 대체: 카탈로그 없이 이 이름(full)들은 guid_or_player 로 거부한다(API_RULES.md).",
-        "WowfAsk = WowfAsk or {}",
-        "WowfAsk.RPC_DENY = {",
+        "local _, A = ...",
+        "A.RPC_DENY = {",
     ]
     lines += [f'  ["{n}"] = true,' for n in names]
     lines.append("}")
     lines.append("-- R10b: 반환 필드가 식별 계통(이름·길드·렐름·파티장·소유자·파티원·설명 등)인 함수 -> identity_field")
-    lines.append("WowfAsk.RPC_DENY_IDENT = {")
+    lines.append("A.RPC_DENY_IDENT = {")
     lines += [f'  ["{n}"] = true,' for n in ident]
     lines.append("}")
     return "\n".join(lines) + "\n"

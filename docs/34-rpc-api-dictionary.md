@@ -53,10 +53,10 @@ Battle.net 웹 API는 범위 밖입니다(사용자 확인 2026-12-05).
 | 흐름 | `docs/11-mvp-contract.md` 18절 | 모델 → `wowgame` MCP(`game_mcp.py`) → `rpc_bridge.py` → 슬롯 `status="call"` → 애드온 `Query/Rpc.lua` → `RPC` 프레임 → 서비스 → 모델. 한 번에 12호출, 결과 6000바이트 상한, 질문당 2라운드 24호출 |
 | 서비스 규칙 | `tools/wowf_ask/wask/api_catalog.py`(약 940줄) `is_allowed(full, entry, args)` | R1 형식, R2 금지 경로, R3 이름 접두, R4 차단 접두(`BLOCK_PREFIXES` 63개), R5 `Unit*Name*`, R5b 식별 낱말(정확 일치 예외 `IDENT_NAME_EXCEPT` 4개), R5c CVar 허용 목록(25개), R10b 반환 필드 식별(`api_deny_ident.json` 15개 + 카탈로그 플래그), R6 restricted, R7 environment, R10 GUID·플레이어(카탈로그 플래그), R8 인자 형식, R9a/b/c 다른 유닛 거부 |
 | 서비스 검사 지점 | `game_mcp.py` `GameServer._prepare`(`wow_call`, `wow_batch` 실행 경로), `rpc_bridge.py` `RpcBridge._scan`(`service.py` `make_rpc`가 넣은 `check`, 같은 `is_allowed`), `GameServer.t_info`(`wow_api_info`, 보고용) | 실행 경로 두 곳(MCP 서버 쪽 `_prepare`, 브리지 쪽 `_scan`)이 같은 `is_allowed(full, entry, args)`를 부릅니다. 평가 스크립트 `eval_quest_location.py`도 같은 `check`로 자기 브리지를 만듭니다(평가 전용). `make_rpc`는 `api_catalog`를 불러오지 못하면 브리지의 `check`를 `None`으로 두고, 그러면 브리지 단계에는 `API_RE`와 `FORBIDDEN_PARTS`(14개)만 남습니다. MCP 서버 쪽 `_prepare`와 애드온 `RpcAllowed`는 그대로 거부합니다 `[관찰]`. `local_mcp.py`, `state_mcp.py`, `prefetch.py`는 `RpcBridge`, `status="call"`, `is_allowed`를 쓰지 않습니다(`collect.py`는 `CollectChannel`을 통한 별도 고정 동사) |
-| 애드온 규칙 | `dev/WowfAsk/Query/Rpc.lua`(약 390줄) `A.RpcAllowed(full, args, n)` | 같은 순서의 Lua 이중 구현(R5b 예외는 `A.RPC_IDENT_NAME_EXCEPT`). 카탈로그가 없어 R6, R7, R9b는 생략하고 R10은 생성 상수 `Query/RpcDeny.lua`(`RPC_DENY` 119개, `RPC_DENY_IDENT` 15개, 7KB)로 대신합니다. 통과하면 항상 `ok:uncataloged` |
+| 애드온 규칙 | `dev/WowAsk/Query/Rpc.lua`(약 390줄) `A.RpcAllowed(full, args, n)` | 같은 순서의 Lua 이중 구현(R5b 예외는 `A.RPC_IDENT_NAME_EXCEPT`). 카탈로그가 없어 R6, R7, R9b는 생략하고 R10은 생성 상수 `Query/RpcDeny.lua`(`RPC_DENY` 119개, `RPC_DENY_IDENT` 15개, 7KB)로 대신합니다. 통과하면 항상 `ok:uncataloged` |
 | 생성 | `gen_rpc_deny.py` | `deny_extra.json`(카탈로그 빌드 산출, 비커밋) + 카탈로그 → `RpcDeny.lua` + `api_deny_ident.json` |
 | 규칙 표 | `API_RULES.md` | 판정 순서와 reason 코드 |
-| 시험 | `test_api_catalog.py`(약 470줄, CASES 109 + BLOCK_EXAMPLES 63 + IDENT_REPRO 19), `test_rpc.py`, `test_game_mcp.py`, `dev/WowfAsk/tests/run_tests.py`(lupa로 `RpcAllowed`를 Python과 대조하는 `rpc_rules` 시나리오, 전체 3048개 통과) | |
+| 시험 | `test_api_catalog.py`(약 470줄, CASES 109 + BLOCK_EXAMPLES 63 + IDENT_REPRO 19), `test_rpc.py`, `test_game_mcp.py`, `dev/WowAsk/tests/run_tests.py`(lupa로 `RpcAllowed`를 Python과 대조하는 `rpc_rules` 시나리오, 전체 3048개 통과) | |
 | 설정 | `UI/Memory.lua`(기억 탭), `Query/Rpc.lua` `A.RpcEnabled` | `게임 API 호출 허용`은 기본 켜짐이고 사용자가 끈 값(`false`)만 끕니다. 꺼져 있으면 `call` 슬롯의 모든 호출에 `err=denied`로 답합니다 |
 | 카탈로그 | `data/ask/api/catalog.json`(로컬 생성, 2.9MB). 저장소와 wheel 에 싣는 사본은 `datapack/api/catalog.json`(docs/36c 3.3.7) | 원천 `Gethe/wow-ui-source@forever` sha `d9c22e32cb24…`(2026-12-02) 문서 파일 642개(`raw/`, 파싱 실패 0). 함수 5147, 이벤트 1816, 구조체 1759 |
 
@@ -158,7 +158,7 @@ Ketho 목록(`bac27281…`)과 위키 호환 표(페이지 머리말 기준 2026
 
 사용자가 든 예시의 존재 여부: Ketho 포에버 목록에서 `GetQuestLogLeaderBoard` 있음, `GetSpellInfo`·`GetItemInfo`·`GetQuestLogTitle` 없음.
 그러나 `GetItemInfo`가 우리 애드온 코드(폴백 경로)에 쓰이고 `GetCVar`가 목록에 없는 점으로 **목록이 클라이언트 `_G`와 일치한다고 단정할 수 없습니다** `[관찰]`.
-애드온 소스(`dev/WowfAsk/**`)에서 `A.CallG`, `A.CallP`, `A.G`, `fexists`의 문자열 인자로 호출 이름을 뽑으면(정규식에 따라 ±1개가 나옵니다) 161개(프레임·상수·SavedVariables 이름 포함)이고, 114개가 Ketho 포에버 목록에, 94개가 카탈로그에 있습니다.
+애드온 소스(`dev/WowAsk/**`)에서 `A.CallG`, `A.CallP`, `A.G`, `fexists`의 문자열 인자로 호출 이름을 뽑으면(정규식에 따라 ±1개가 나옵니다) 161개(프레임·상수·SavedVariables 이름 포함)이고, 114개가 Ketho 포에버 목록에, 94개가 카탈로그에 있습니다.
 목록에 없는 실제 API는 28개 안팎입니다(`GetFactionInfo`, `GetNumFactions`, `GetSpellInfo`, `GetQuestLogTitle`, `GetNumQuestLogEntries`, `GetSkillLineInfo`, `GetSpellBookItemInfo`, `GetSpellTexture`, `GetItemInfo`, `GetUnspentTalentPoints`, `GetCVar` 등).
 `A.CallG`와 `A.CallP`는 없는 함수를 `missing`으로 돌려주므로(`Core/Core.lua`) 목록에 없어도 호출이 깨지지 않습니다 `[관찰]`.
 
@@ -230,7 +230,7 @@ D3은 위키 호환 표를 판정 입력으로 쓰는 것을 허용했을 뿐 �
 
 | 계층 | 호출 주체 | 데이터 경로 | 막을 것 | 허용 폭 |
 |---|---|---|---|---|
-| **L1 애드온 내부** | 애드온 코드(`dev/WowfAsk/**`)가 자기 로직으로 호출 | 게임 프로세스 안 → (변환 후) 로그 프레임·SavedVariables → 서비스 | 원본 식별자가 로그·서비스 DB로 새는 것(방출 시점 변환). 호출 자체는 막지 않습니다 | **제한 없음**(결정 2026-12-05). 클라이언트가 거부하는 함수는 어차피 실패하므로 표시만 합니다 |
+| **L1 애드온 내부** | 애드온 코드(`dev/WowAsk/**`)가 자기 로직으로 호출 | 게임 프로세스 안 → (변환 후) 로그 프레임·SavedVariables → 서비스 | 원본 식별자가 로그·서비스 DB로 새는 것(방출 시점 변환). 호출 자체는 막지 않습니다 | **제한 없음**(결정 2026-12-05). 클라이언트가 거부하는 함수는 어차피 실패하므로 표시만 합니다 |
 | **L2 서비스 요청(RPC)** | 모델이 `wow_call`/`wow_batch`로 요청 | 모델 → 서비스 → 슬롯 → 애드온 실행 → 결과 → **모델 입력** | 모델 API로 나가는 모든 것: 식별자, 사회·통신, 계정·결제, 쓰기, 비용 | **기본 허용 + 블랙리스트**(결정 2026-12-05). 거부 목록에 없고 읽기 구조 규칙을 통과한 호출만 허용 |
 
 원칙:
@@ -371,7 +371,7 @@ CREATE INDEX api_review_full ON api_review_log(full);
 | 원천 사본·카탈로그 | `data/ask/api/` | 아니오 | 지금과 같음(고정 sha로 재생성) |
 | DB | `data/db/local.sqlite` | 아니오 | 위 표 전체 |
 | **서비스 산출물** | `tools/wowf_ask/api_dict.json`(JSON, 이름 → `[verdict, rule, reason, cond, drop]`) | 예(생성물이지만 서비스·애드온 일치 시험을 위해) | `gen_api_dict.py --check`로 신선도 검증 |
-| **애드온 산출물** | `dev/WowfAsk/Query/ApiDict.lua` | 예 | 아래 4.7 |
+| **애드온 산출물** | `dev/WowAsk/Query/ApiDict.lua` | 예 | 아래 4.7 |
 
 생성물을 커밋하는 이유: 지금의 `RpcDeny.lua`, `api_deny_ident.json`과 같습니다.
 데이터(`data/`)가 없는 새 환경에서도 테스트가 돕니다.
@@ -400,10 +400,10 @@ CREATE INDEX api_review_full ON api_review_log(full);
 |---|---|
 | 입력 | `UnitGUID("player")` 문자열 그대로(예 `Player-<서버>-<16진>`). 이름은 쓰지 않습니다(개명·이전으로 바뀜). 도메인 접두를 넣어 키 용도 간 값이 겹치지 않게 합니다 |
 | 함수 | `HMAC-SHA256(pc_salt, "wowf-id|v1|" + domain + "|" + raw)`의 앞 12바이트를 소문자 base32(20자) + 도메인 한 글자 접두(`c_`, `a_`). 96비트라 충돌은 현실적으로 없습니다 |
-| 솔트 `pc_salt` | 서비스가 최초 실행 때 `secrets.token_bytes(32)`로 생성(`data/ask/` 아래, 커밋 금지), 핸드셰이크(§4.5)로 애드온에 한 번 전달하고 애드온은 `WowfAskDB`(SavedVariables)에 저장. **솔트는 PC 밖으로 나가지 않고 로그 프레임에도 싣지 않습니다.** 사용자가 `--rotate-salt`로 교체할 수 있고 교체하면 모든 구분 키가 바뀝니다(연속성 끊김, 문서화) |
+| 솔트 `pc_salt` | 서비스가 최초 실행 때 `secrets.token_bytes(32)`로 생성(`data/ask/` 아래, 커밋 금지), 핸드셰이크(§4.5)로 애드온에 한 번 전달하고 애드온은 `WowAskDB`(SavedVariables)에 저장. **솔트는 PC 밖으로 나가지 않고 로그 프레임에도 싣지 않습니다.** 사용자가 `--rotate-salt`로 교체할 수 있고 교체하면 모든 구분 키가 바뀝니다(연속성 끊김, 문서화) |
 | 재현성 | 같은 PC·같은 솔트·같은 GUID → 같은 키(결정적). 다른 PC는 다른 솔트라 키가 다릅니다 |
 | 역추적 불가 | GUID 공간(서버 번호 × 순번)은 작아 **솔트 없는 해시는 전수 대입으로 복원됩니다**(현 `pid` FNV-1a 32비트가 그렇습니다 §3.6). 솔트가 비밀이면 HMAC은 복원할 수 없습니다 `[추정, 표준 성질]`. 솔트가 해시와 함께 유출되면 대입이 가능하므로 솔트 비유출이 안전의 전제입니다 |
-| 계정 키 `ak` | 계정 식별 API 없이도 구분 가능: **계정 단위 SavedVariables(`WowfAskDB`는 `WTF/Account/<계정>/SavedVariables`에 저장됨 `[인용: docs/04-wtf-savedvariables.md 계정 공용 SavedVariables]`)에 첫 로드 때 난수 `acct_nonce`를 만들어 저장**합니다. 같은 계정의 캐릭터는 같은 파일을 보므로 같은 `acct_nonce`를 얻습니다. 해시할 원본 식별자가 없고 API도 필요 없습니다. 계정 이름·BattleTag·이메일은 어떤 경로로도 읽지 않습니다 |
+| 계정 키 `ak` | 계정 식별 API 없이도 구분 가능: **계정 단위 SavedVariables(`WowAskDB`는 `WTF/Account/<계정>/SavedVariables`에 저장됨 `[인용: docs/04-wtf-savedvariables.md 계정 공용 SavedVariables]`)에 첫 로드 때 난수 `acct_nonce`를 만들어 저장**합니다. 같은 계정의 캐릭터는 같은 파일을 보므로 같은 `acct_nonce`를 얻습니다. 해시할 원본 식별자가 없고 API도 필요 없습니다. 계정 이름·BattleTag·이메일은 어떤 경로로도 읽지 않습니다 |
 | 계정 키 한계 | SavedVariables를 삭제·이전하면 키가 바뀝니다 `[미검증: 계정 폴더 이동 시 동작]`. 안정성이 더 필요하면 서비스가 `acct_nonce`를 DB에 저장해 두었다가 재설치 때 되돌려 보냅니다(핸드셰이크 필드 `an`) |
 | 구현 | WoW Lua 5.1에는 SHA-256이 내장되어 있지 않습니다 `[미검증]`. `bit` 라이브러리로 순수 Lua 구현(약 100줄)을 `Core/Hash.lua`에 두고 서비스 Python `hmac`과의 일치를 대조 시험합니다. 호출은 로그인·`HELLO` 때 1회이고 캐릭터당 값이 하나라 성능 영향은 작습니다 `[추정, 인게임 측정 필요]` |
 | 기존 `pid` | 호환을 위해 병행합니다. 새 필드 `ck`를 `HELLO`·`Q`·`STATE`에 추가하고, 서비스가 `pid`→`ck` 매핑을 한 번 만든 뒤 `pid`를 제거합니다(P6) |
@@ -424,7 +424,7 @@ CREATE INDEX api_review_full ON api_review_log(full);
 
 **애드온의 분기 방식(코드 구현 때)**: 사전 항목에는 `api_impl.l1_state`가 있습니다.
 애드온 코드가 새 API를 쓰려면 (1) 사전 오버라이드에 L1 항목과 필드 `xform`을 추가하고 (2) 생성 시험이 통과해야 합니다.
-코드 검사 시험(§4.8-f)이 `dev/WowfAsk/**`의 호출 이름을 뽑아 사전의 L1 표시를 대조합니다: `blocked_client` 호출이 폴백 없이 있으면 실패, `ok_xform` 항목의 반환값이 `A.Xform` 없이 방출되면 실패, `write_verb` 태그 호출은 **목록 보고만 합니다(실패 아님)**.
+코드 검사 시험(§4.8-f)이 `dev/WowAsk/**`의 호출 이름을 뽑아 사전의 L1 표시를 대조합니다: `blocked_client` 호출이 폴백 없이 있으면 실패, `ok_xform` 항목의 반환값이 `A.Xform` 없이 방출되면 실패, `write_verb` 태그 호출은 **목록 보고만 합니다(실패 아님)**.
 런타임 분기는 `ApiDict.l1[full]`(상태 코드 1글자)로 합니다: `blocked_client`면 호출을 생략하고 폴백을 씁니다(지금의 `fexists` 폴백과 같은 역할을 사전이 설명).
 사전 미적용 구버전 애드온은 `legacy`로 취급합니다.
 
@@ -506,7 +506,7 @@ RR4는 M5, C04의 `free_text_unknown` 거부, LLM 검수의 `identity_risk`로 �
   전수 인덱스(이름 → `[verdict, rule, reason, tags, cond, drop]`) 약 7170개, 약 0.5MB.
 서비스가 `is_allowed`를 이 조회 + 구조 규칙으로 바꿉니다.
   `search`용 서명·설명은 계속 카탈로그(`data/ask/api`)에서 읽습니다.
-- **애드온**: `dev/WowfAsk/Query/ApiDict.lua` 생성 파일 하나(`RpcDeny.lua`를 대체).
+- **애드온**: `dev/WowAsk/Query/ApiDict.lua` 생성 파일 하나(`RpcDeny.lua`를 대체).
   내용은 **거부 항목(정확 이름, 이유 코드 1~2글자), 차단 접두, 조건부 항목(`API_COND`, `API_DROP`), 구조 규칙 상수(읽기·쓰기 동사, 식별 낱말, 정확 일치 예외)**입니다.
   허용 항목은 싣지 않습니다(허용이 기본이므로).
   거부 이름은 네임스페이스 접두(`C_Club`, `C_AuctionHouse` 등)로 덮이는 것이 많아 정확 이름 목록은 줄어듭니다.
@@ -572,7 +572,7 @@ RR4는 M5, C04의 `free_text_unknown` 거부, LLM 검수의 `identity_risk`로 �
 규칙을 바꾸면 `rules_version`이 오르고 `--check`가 낡은 산출물을 거부합니다.
 
 **(f) 코드 검사 시험(L1)**.
-`dev/WowfAsk/**`(시험 제외)의 `A.CallG/CallP/G`, `C_*.` 호출 이름을 정규식으로 뽑아 사전의 L1 표시를 확인합니다: 폴백 없는 `blocked_client` 호출은 실패, `ok_xform` 항목의 반환값이 `A.Xform` 없이 `A.Emit`/SavedVariables로 가면 실패(정적 근사, 완전하지는 않음 `[미검증]`).
+`dev/WowAsk/**`(시험 제외)의 `A.CallG/CallP/G`, `C_*.` 호출 이름을 정규식으로 뽑아 사전의 L1 표시를 확인합니다: 폴백 없는 `blocked_client` 호출은 실패, `ok_xform` 항목의 반환값이 `A.Xform` 없이 `A.Emit`/SavedVariables로 가면 실패(정적 근사, 완전하지는 않음 `[미검증]`).
 `write_verb` 태그 호출은 **목록으로만 보고하고 실패시키지 않습니다**(L1은 제한 없음).
 
 ### 4.9 클라이언트 census (존재 확정)
@@ -605,7 +605,7 @@ L1 인덱스는 "애드온이 실제로 쓰는 API"에서 시작합니다: 우�
 | P3 | **LLM 검수**(구조 규칙 통과 약 3350~3470개, 2회 독립, 상한 약 180호출)와 사람 큐 처리, `review/*.json` 커밋, 불일치·불명 항목은 `pending` 임시 거부 | `tools/wowf_ask/api_dict/review/`, `review_run.py`(구독 CLI 호출) | 스키마 검증, 불일치 항목이 `pending` 거부로 남는지, `input_hash` 재현 | 표본 100개를 사람이 감사 |
 | P4 | 산출물 생성(`gen_api_dict.py` → `api_dict.json`, `ApiDict.lua`), 서비스 `game_mcp.py`(`_prepare`, `t_info`)/`service.py`(`make_rpc`의 `check`)/`api_catalog.search`가 새 판정을 쓰도록 변경, 애드온 `RpcAllowed`에 X03~X09 추가, **`shadow` 모드**(새 판정과 구규칙 동시 계산, 실행은 구규칙), `unindexed_allow` 로그 | `gen_api_dict.py`, `api_catalog.py`(읽기 경로만), `Rpc.lua`, `game_mcp.py`, `rpc_bridge.py`, `service.py`, `run_tests.py` | 일치 시험(인덱스 + 합성 이름 × 인자 10종), `shadow` 불일치가 P2 diff 보고와 일치(의도 차이 외 0건), 크기·로드 시간 측정 | 서비스·애드온을 각각 다른 에이전트가 검수 |
 | P5 | 핸드셰이크 §4.5(`HELLO dv/dh`, 슬롯 `dict`), `legacy`/`addon_old` 합집합 거부 규칙, 계약 절 추가, 운영 절차 §4.6.3(거부 목록 핫픽스 경로) | `Query/Query.lua`(`A.SendHello`), `service.py`(`on_hello`), `docs/11` | 구버전 애드온 가짜 HELLO 시험, 핫픽스 파일 변경이 재시작 없이 반영되는지 | 호환 시나리오 검수 |
-| P6 | L1 변환 계층: `Core/Hash.lua`(HMAC-SHA256), `A.Xform`, `ck`/`ak`, `pid` 병행 후 제거, 결과 안전망 M6, 코드 검사 시험 §4.8-f | `dev/WowfAsk/Core/*`, `State/State.lua`, `tools/wowf_ask/wask/profiles.py` | HMAC 일치(Python), 변환별 시험, 이름 문자열이 프레임에 없는지 | 개인정보 관점 별도 검수 |
+| P6 | L1 변환 계층: `Core/Hash.lua`(HMAC-SHA256), `A.Xform`, `ck`/`ak`, `pid` 병행 후 제거, 결과 안전망 M6, 코드 검사 시험 §4.8-f | `dev/WowAsk/Core/*`, `State/State.lua`, `tools/wowf_ask/wask/profiles.py` | HMAC 일치(Python), 변환별 시험, 이름 문자열이 프레임에 없는지 | 개인정보 관점 별도 검수 |
 | P7 | **`enforce` 전환**(새 판정이 실제 결정, 새 거부 약 100~120개는 사람이 한 번 승인), 구규칙 정리(`BLOCK_PREFIXES` 등은 `rules.json`으로 이관, `RpcDeny.lua`와 `api_deny_ident.json` 삭제), census 동사 §4.9(사용자가 직접 또는 사전 승인 후 실행), 정기 갱신 절차와 `--check` CI | `api_catalog.py`, `Rpc.lua`, `API_RULES.md` | 전체 시험, 골든 | 최종 검수 |
 
 **R5b 예외와의 순서**: 현행 `IDENT_NAME_EXCEPT` 4개는 P2가 S4의 `name_except`로 옮기고, `rpc_rules`의 예외 시험(예외 이름 통과, 예외 + `X` 거부)이 같은 결과를 확인합니다.

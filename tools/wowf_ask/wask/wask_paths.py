@@ -3,7 +3,7 @@
 표준 라이브러리만. 다른 우리 모듈을 import 하지 않는다(어느 모듈에서든 가장 먼저 불러도 순환이 없다).
 
 두 가지 배치(layout)를 같은 필드 이름으로 낸다.
-- `Paths.dev(repo)`: 개발 체크아웃. 지금 위치 그대로(`<repo>/data/ask/…`, `<repo>/dev/WowfAskSlots`). 기본값이고 값이 바뀌지 않는다.
+- `Paths.dev(repo)`: 개발 체크아웃. 지금 위치 그대로(`<repo>/data/ask/…`, `<repo>/dev/WowAskSlots`). 기본값이고 값이 바뀌지 않는다.
 - `Paths.installed(resource_dir)`: 설치 환경. 읽기는 패키지 폴더(`resource_dir`), 쓰기는 사용자 데이터 폴더
   (Windows `%LOCALAPPDATA%\\wask\\`). 쓰기 폴더는 `data_dir` 로 바꿀 수 있다(시험, 이동식 설치).
   패키지 안의 위치와 DB 를 풀어 놓는 일은 P3(36c 4절)이고, 여기서는 위치 규칙만 정한다 `[설계 판단]`.
@@ -178,7 +178,7 @@ class Paths:
     dashboard_dir: Path                # 대시보드 정적 파일
     css_dir: Path                      # 와스크 CSS(docs/35)
     wiki_dir: Path                     # LLM 위키
-    addon_dir: Path                    # WowfAsk 애드온 소스(junction 대상, P4)
+    addon_dir: Path                    # WowAsk 애드온 소스(junction 대상, P4)
     api_dir: Path                      # 게임 API 사전 폴더
     catalog: Path                      # 게임 API 사전. 설치 환경은 <resource>/data/api/catalog.json, 개발 배치는 api_dir/catalog.json(없으면 저장소의 datapack/api/catalog.json)
     db_path: Path                      # local.sqlite(서비스는 mode=ro 로만 연다)
@@ -240,7 +240,7 @@ class Paths:
         built = api / "catalog.json"               # 개발 체크아웃에서 api_catalog build 로 만든 사전(갱신용). 없으면 저장소에 추적하는 사전(wheel 과 같은 것)
         catalog = built if built.is_file() else code_root / "datapack" / "api" / "catalog.json"
         read = dict(code_dir=CODE_DIR, dashboard_dir=CODE_DIR / "dashboard", css_dir=code_root / "css", wiki_dir=r / "wiki",
-                    addon_dir=code_root / "dev" / "WowfAsk", api_dir=api, catalog=catalog, db_path=db)
+                    addon_dir=code_root / "dev" / "WowAsk", api_dir=api, catalog=catalog, db_path=db)
         if data_dir is not None:
             return Paths(mode="dev", base_dir=Path(data_dir), **read, **_user_write_layout(Path(data_dir)))
         ask = r / "data" / "ask"
@@ -248,7 +248,7 @@ class Paths:
             write_root=r, ask_dir=ask, cache=ask / "cache.json", costs=ask / "costs.jsonl", persona=ask / "persona.json",
             rpc_dir=ask / "rpc", rpc_cache=ask / "rpc_cache.json", profiles_dir=ask / "profiles", threads_dir=ask / "threads",
             entities_cache=ask / "entities_cache.json", names_ko=ask / "names_ko.json", history=ask / "history.jsonl",
-            queries=ask / "queries.jsonl", icons_dir=ask / "icons", slots_root=r / "dev" / "WowfAskSlots",
+            queries=ask / "queries.jsonl", icons_dir=ask / "icons", slots_root=r / "dev" / "WowAskSlots",
             sandbox_dir=legacy_sandbox_dir(), wowf_io_cache=r / "data" / "cache" / "wowf_io",
             collect_dir=ask / "collect", collected_dir=r / "data" / "db" / "collected")
         return Paths(mode="dev", base_dir=r, **read, **write)
@@ -256,7 +256,7 @@ class Paths:
     @staticmethod
     def installed(resource_dir: str | os.PathLike, data_dir: str | os.PathLike | None = None,
                   data_version: str | None = None) -> "Paths":
-        """설치 환경 배치. 읽기: resource_dir 아래 `css/`, `dashboard/`, `addon/WowfAsk/`, `data/wiki/`, `data/api/`. 쓰기: data_dir(기본은 OS 의 사용자 데이터 폴더).
+        """설치 환경 배치. 읽기: resource_dir 아래 `css/`, `dashboard/`, `addon/WowAsk/`, `data/wiki/`, `data/api/`. 쓰기: data_dir(기본은 OS 의 사용자 데이터 폴더).
         로컬 DB 는 패키지 밖 `<쓰기 루트>/db/<data_version>/local.sqlite` 에 풀어 둔 것을 읽는다(36c 4절, 풀기는 wask.datapack).
         data_version 을 주지 않으면 resource_dir 의 매니페스트에서 정한다(`resource_data_version()`). wheel 의 resource_dir 은 `wask/resources` 다(36c 3.3.7)."""
         res = Path(resource_dir)
@@ -264,7 +264,7 @@ class Paths:
         ver = data_version if data_version is not None else resource_data_version(res)
         api = res / "data" / "api"
         read = dict(code_dir=CODE_DIR, dashboard_dir=res / "dashboard", css_dir=res / "css", wiki_dir=res / "data" / "wiki",
-                    addon_dir=res / "addon" / "WowfAsk", api_dir=api, catalog=api / "catalog.json",
+                    addon_dir=res / "addon" / "WowAsk", api_dir=api, catalog=api / "catalog.json",
                     db_path=root / "db" / ver / "local.sqlite")
         return Paths(mode="installed", base_dir=root, **read, **_user_write_layout(root))
 

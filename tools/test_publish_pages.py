@@ -710,7 +710,7 @@ class RealSiteCase(unittest.TestCase):
         self.assertEqual(cmd["uninstall"], "powershell -ExecutionPolicy Bypass -File tools\\wowf_ask\\uninstall.ps1")
         for src in (ins, unins):
             self.assertIn("[string]$GameRoot", src)
-        self.assertTrue("1..256" in ins and "'WowfAsk'" in ins and "WowfAskData" not in ins)
+        self.assertTrue("1..256" in ins and "'WowAsk'" in ins and "WowfAskData" not in ins)
         self.assertIn("'WowfAskData'", unins)   # 남아 있는 데이터 폴더 연결은 제거 스크립트가 지운다
         for k in ("link", "uninstall", "remove"):
             for lang in ("ko", "en"):

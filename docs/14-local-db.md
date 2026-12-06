@@ -39,7 +39,7 @@ python -X utf8 -m unittest discover -s tools/wowf_db -p "test_*.py"
 - 크기와 압축: `local.sqlite`는 압축하지 않은 일반 SQLite(약 85.5MB, 2026-12-05 [관찰])이고 빌드와 질의 모두 압축을 쓰지 않는다. 배포용 데이터 팩만 xz로 압축해 약 10.9MB로 줄이고 설치 때 한 번 푼다. 생성과 검사는 44절, 방식과 측정은 [33](33-distribution-and-fe-shell.md)의 R3.
 - 커밋 대상: 생성기, 테스트, `SOURCES.lock.json`, 데이터 고지 `licenses/*`(5절), 압축 데이터 팩 `datapack/`(44절). 커밋하지 않는 것: `data/db/`(원본 `local.sqlite`와 원본 캐시). 고지의 날짜는 잠금의 취득일에서 오므로 같은 sha로 다시 빌드해도 git 변경이 생기지 않는다.
 - 게임 폴더에는 쓰지 않는다. `meta.build`에 넣는 클라이언트 빌드는 `C:\World of Warcraft\.build.info`를 읽기만 해서 얻는다.
-- `tools/wowf_ask/install.ps1` 은 `WowfAsk` 와 슬롯 256개만 AddOns 에 연결한다.
+- `tools/wowf_ask/install.ps1` 은 `WowAsk` 와 슬롯 256개만 AddOns 에 연결한다.
 
 ## 3. 라이선스 단서 (가장 중요)
 
@@ -503,7 +503,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
   - `local_dungeon`: `leatrix[]`(이름이 같은 Leatrix 지점의 위치, 레벨), `level_range.sources`에 Leatrix 값 추가.
   - `local_poi(ui_map_id | name, kind?)`: 영혼의 치유사, 포털, 이동 수단, 던전 입구 목록(최대 30, 서버 진영 필터 적용, 대상 지도 이름).
   - Leatrix 파생 값이 들어간 결과에는 `Leatrix Maps (Leatrix) v<버전>` 문자열이 있다(결과 `source`와 항목별 `source`). 값이 없는 결과에는 이 문자열이 없다.
-- 출처 표시(`tools/wowf_ask/wask/attribution.py`, 한 곳의 표): 서비스(`service.py`)는 질의 중 wowlocal 도구 결과(사전 조회 포함)에 위 문자열이 **실제로 있을 때만** 최종 답의 `src`(말풍선 하단 출처 줄)와 대시보드 `sources`에 `리트릭스맵 (Leatrix)`을 붙인다. `src` 60자 한도를 넘으면 모델이 쓴 앞부분을 줄이고 라벨은 자르지 않는다. 캐시에는 라벨이 붙은 `src`/`sources`가 저장되어 적중 때도 보존된다. 애드온(`Bubbles.lua`)은 `src`를 그대로 표시하므로 수정이 없고, 시험은 `dev/WowfAsk/tests/run_tests.py` `src_attrib`.
+- 출처 표시(`tools/wowf_ask/wask/attribution.py`, 한 곳의 표): 서비스(`service.py`)는 질의 중 wowlocal 도구 결과(사전 조회 포함)에 위 문자열이 **실제로 있을 때만** 최종 답의 `src`(말풍선 하단 출처 줄)와 대시보드 `sources`에 `리트릭스맵 (Leatrix)`을 붙인다. `src` 60자 한도를 넘으면 모델이 쓴 앞부분을 줄이고 라벨은 자르지 않는다. 캐시에는 라벨이 붙은 `src`/`sources`가 저장되어 적중 때도 보존된다. 애드온(`Bubbles.lua`)은 `src`를 그대로 표시하므로 수정이 없고, 시험은 `dev/WowAsk/tests/run_tests.py` `src_attrib`.
 - 시험: `tools/wowf_db/test_leatrix.py`(합성 Lua로 파서와 추출/적용/제거, `test_leatrix_attribution`), `tools/wowf_ask/test_attribution.py`, `test_local_mcp.py`의 `TestLeatrixTools`.
 
 ### 15.1 현재 데이터 `[관찰]` (설치본 Leatrix Maps 1.60.39, 2026-12-03)
@@ -791,7 +791,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - 324 ↔ 526: 기본 표 두 행의 필드 16은 nil이다. 관계는 보정 파일 `src/corrections/Forever/foreverQuestFixes.lua`가 준다(`[324]` 103~105행 `[questKeys.exclusiveTo] = {526}`, `[526]` 180~184행 `exclusiveTo = {324}`). 이 두 행의 `layers`는 `base,fixes`다 `[관찰]`.
 - 의미(Questie 와 같음): 배열의 퀘스트를 받았거나 끝냈으면 이 퀘스트는 받을 수 없다. 포에버 클라이언트에서 둘 중 하나만 실제로 열리는지는 `[미검증]`.
 - `local_quest.exclusive_with`(맨 끝 키, 이름 참조 목록)와 `local_zone_quests` 행의 `exclusive_with`(맨 끝 키, ID 최대 4개)로 노출한다. 두 퀘스트가 같은 목표면 하나만 소개하고 다른 하나는 택일이라고 말한다.
-- 서비스가 refs 에 채우는 택일 `alt`(애드온 링크 버튼)에는 택일 중 **같은 목표**인 쌍만 싣는다(`tools/wowf_db/quest_alts.py` `same_goal_exclusive`). 같은 목표 = (가) 충분히 구체적인 목표 문장이 같다(글자·숫자만 남긴 길이 20 이상, 그 문장을 가진 퀘스트가 전체에서 2개 이하) 또는 (나) 이름, 완료 NPC, 한국어 목표 문장이 모두 같다. 이름만 같은 종족·직업 변형(대지의 부름 1516/1519/92466/94373)과 목표가 다른 택일(994 ↔ 995), 일반 문구('Speak to Dendrite.' 98731/98738/98739)는 싣지 않는다. 링크 버튼이 로그에 있는 쪽 퀘스트의 상태·목표를 대신 보이는 데만 쓴다(`dev/WowfAsk/UI/Refs.lua` `A.QuestLogId`).
+- 서비스가 refs 에 채우는 택일 `alt`(애드온 링크 버튼)에는 택일 중 **같은 목표**인 쌍만 싣는다(`tools/wowf_db/quest_alts.py` `same_goal_exclusive`). 같은 목표 = (가) 충분히 구체적인 목표 문장이 같다(글자·숫자만 남긴 길이 20 이상, 그 문장을 가진 퀘스트가 전체에서 2개 이하) 또는 (나) 이름, 완료 NPC, 한국어 목표 문장이 모두 같다. 이름만 같은 종족·직업 변형(대지의 부름 1516/1519/92466/94373)과 목표가 다른 택일(994 ↔ 995), 일반 문구('Speak to Dendrite.' 98731/98738/98739)는 싣지 않는다. 링크 버튼이 로그에 있는 쪽 퀘스트의 상태·목표를 대신 보이는 데만 쓴다(`dev/WowAsk/UI/Refs.lua` `A.QuestLogId`).
 
 ## 29. 순찰(로밍) NPC 경로 `waypoints`, `roaming`과 출처 간 정합성 (사용자 지시 2026-12-04)
 
@@ -1013,7 +1013,7 @@ wiki/guides/*.md 의 ```chain 블록 ─ tools/wowf_db/curated.py(검사: 스키
 - `TOOLS` 정의: 맨 끝에 붙여 앞 도구 정의 바이트는 그대로다(앞 두 해시 `7442b79b…`, `bb2f8c4f…` 불변, 전체 해시 `28f08881…`). `test_sells_list`가 세 해시를 고정한다. 새 도구가 늘면 해시 상수와 `TOOLS[-1]`을 확인하는 시험 5곳(`test_sells_list`, `test_roaming_tools`, `test_pvp_rank`, `test_tool_output`, `test_zone_xp`)을 함께 고친다. 배포 뒤 첫 질의 1회는 도구 블록 접두 캐시가 무효화된다(docs/28).
 - 하네스: 범주 모듈(`QUEST_HARNESS` 994/1000자)은 건드리지 않았다. `categories.npc_absent_signal`이 켜질 때만 `ABSENT_NOTICE`(약 300자)를 `harness_for` 끝에 붙인다. 신호는 부재 표현(자리를 비웠다·어디 갔다/간·안 보인다·안 나타난다·사라졌다·~이/가 없다)과 **주어가 NPC로 읽힐 때**의 조합이다: ① 질문에 NPC·에게/한테·말 걸기·대화 낱말, ② 부재 표현 앞에 직함(상인, 길드장, 장군 등), ③ 주격 조사나 '어디 갔다' 앞에 낱말 둘 이상의 이름(마커스 조나단이). 주어가 아이템·보상·목록·창·캐릭터 같은 물건이거나 친구·파티원이면 켜지 않는다. 호칭만 있는 사용자 문장("장군 마커스 조나단이 없어요")도 켜지고, 위치 질문("마커스 조나단 어디 있어?")과 평가 문항 156개·일상 문장 40개는 켜지지 않는다(시험이 고정). 범위 밖 고지가 함께 있으면 그 앞에 오고 `SCOPE_NOTICE`가 계속 맨 끝이다. 물품·장소·시스템 낱말 끝말 목록(`_NOT_NPC`: 물약·광맥·입구·포인트·광역기·정령·던전·재료·길·장소·상자 등), 내 소유 표지(우리·내·제), 앞 낱말이 물품·몬스터인 명사구(해골 기사, 마나 물약)는 제외한다. 질문에 NPC가 명시돼 있으면 "사람" 같은 일반 사람 낱말은 제외어에서 뺀다. "~이 없어요"는 문장 끝일 때만 센다(설명문 오탐 방지). 저장소 json 한국어 문장 2천여 개, 평가 문항 156개, 일상 문장 40개에서 켜지는 것은 0건이다(시험). `[한계]` 목록 기반 휴리스틱이라 완전하지 않다. 미탐: 한 단어 이름 + 퀘스트 낱말 없음("렉사르가 자리를 비웠어요")은 물건·사람과 가를 근거가 없어 켜지지 않고, "~이 없어요" 뒤에 말이 더 붙은 문장("장군 마커스 조나단이 없어요 어떡하죠")도 켜지지 않는다. 낱말 목록에 없는 물품·장소 명사구("은빛 열매가 안 보여요" 류)는 낱말 둘 이상 이름으로 읽혀 오탐이 될 수 있다. 신호가 틀려도 비용은 하네스 문장 300자 추가뿐이고 도구 호출은 모델이 정한다. 러너 허용 목록(`OPTIONAL_LOCAL_TOOLS`)에 이름을 더했다.
 - 응답 세부: 순찰 자료가 없는 NPC에는 `general_causes`의 순찰 항목을 내지 않는다. 이름이 여러 NPC에 맞아 하나를 골랐으면(`candidates` 있음) `must_state` 앞에 "여러 NPC가 이름에 일치해 하나를 골랐다. 이름이 맞는지 확인한다."를 붙인다. 진영은 `local_npc` 와 같은 규약이다: id 로 부른 반대 진영 NPC도 제외하지 않고 `npc.faction`·`npc.opposite_faction` 으로 표기하며(`_mark`), 시작·완료 퀘스트와 대체 NPC 는 반대 진영 전용이면 뺀다.
-- 애드온(`dev/WowfAsk`)·대시보드 서식은 바꾸지 않았다.
+- 애드온(`dev/WowAsk`)·대시보드 서식은 바꾸지 않았다.
 
 ### 33.5 답 구조와 예(마커스 조나단, 도구 응답이 위 33.1과 같을 때)
 확인된 것 / 일반론 / 모르는 것을 나눈다.
@@ -1421,8 +1421,8 @@ python -X utf8 tools/wowf_db/forever_notes.py check       # 형식 검사와 항
   `claude_runner.py`, `memory.py`, `prefetch.py` 는 이 문장을 읽지 않아 접두(TOOLS, 시스템 프롬프트)에 들어가지 않고 사용자 화면에 보입니다.
   폴백 최종 답이 스레드에 저장되면 다음 턴의 이전 답 요약으로만 들어갈 수 있습니다(재질문이면 숨김).
 - 사용자 화면에 노출되는 "체인"을 `git grep` 으로 전수 확인했습니다.
-  대시보드 정적 파일(`tools/wowf_ask/dashboard`)과 애드온 UI(`dev/WowfAsk`)에는 없습니다.
-  `dev/WowfAsk/UI/Drag.lua`, `tests/mock_wow.py` 의 "부모 체인"은 프레임 상속 설명 주석이고, `tests/run_tests.py` 의 한 줄은 진행 말풍선 폭 시험용 가짜 라벨이라 둡니다.
+  대시보드 정적 파일(`tools/wowf_ask/dashboard`)과 애드온 UI(`dev/WowAsk`)에는 없습니다.
+  `dev/WowAsk/UI/Drag.lua`, `tests/mock_wow.py` 의 "부모 체인"은 프레임 상속 설명 주석이고, `tests/run_tests.py` 의 한 줄은 진행 말풍선 폭 시험용 가짜 라벨이라 둡니다.
 - 식별자, 주석, 정규식(`categories.py` 의 신호 낱말), 질문 분류 이름, 평가 범주 이름 "인기 체인", 개발 문서(`docs/`, `README.md`, `docs/html/project-overview.html`)의 `chains`·`chain_steps` 표와 위키 chain 블록 이름은 기능 이름과 맞물려 있어 바꾸지 않습니다.
 - `wiki/guides/*.md`(침낭 3페이지, 별 관측, 은어 페이지, 차이 페이지)의 "퀘스트 체인", "체인"은 모델이 `wiki_search` 와 사전 조회로 읽습니다.
   `local_chain` 단계 본문(`chain_steps` 의 설명)도 위키에서 오므로 바꾸려면 로컬 DB 를 다시 빌드해야 합니다.
@@ -1722,16 +1722,16 @@ NFD 로 들어온 한글도 NFC 로 바꾼 뒤 판정합니다.
 
 ### 43.0 개발 전용 디버그 모드
 이 수집은 로컬 개발자 전용 디버그 모드이며 배포하지 않고 사용자에게 설명하지 않습니다(사용자 결정 2026-12-05).
-- 애드온 코드는 개발 전용 애드온 `dev/WowfAskDev`(`WowfAskDev.toc`, `## Dependencies: WowfAsk`, SavedVariables `WowfAskDevDB`)에만 있습니다.
-배포 애드온 `dev/WowfAsk` 는 바꾸지 않습니다. 개발 애드온이 공개 전역 `WowfAsk` 의 함수(`Slash`, `CollectPoll`, `CollectSchedule`, `CollectStart`, `Emit`, `NoteService`)를 감싸서 붙습니다.
+- 애드온 코드는 개발 전용 애드온 `dev/WowAskDevTools`(`WowAskDevTools.toc`, `## OptionalDeps: WowAsk-dev, WowAsk`, dev 빌드가 있으면 `WowAskDev` 에 붙고 없으면 `WowAsk` 에 붙는다, SavedVariables `WowAskDevToolsDB`)에만 있습니다.
+배포 애드온 `dev/WowAsk` 는 바꾸지 않습니다. 개발 애드온이 공개 전역 `WowAsk` 의 함수(`Slash`, `CollectPoll`, `CollectSchedule`, `CollectStart`, `Emit`, `NoteService`)를 감싸서 붙습니다.
 - 서비스 쪽은 환경변수 `WASK_DEV=1` 인 서비스에서만 동작합니다(기본 꺼짐, 값이 정확히 `1` 일 때만).
 꺼져 있으면 CP 의 `nn` 을 무시하고, 학습 NAMES 의 `g<id>` 를 사이드카에 쓰지 않고, 서비스 시작 때 이름 사전 이관(`import_names_ko`)을 하지 않고, `nnd` 응답과 상태 파일도 없습니다.
 스위치는 파일을 남기지 않는 환경변수 하나로 두었습니다(저장소·`data/` 에 흔적이 없고 셸을 닫으면 꺼집니다).
 - 설치 스크립트 `tools/wowf_ask/install.ps1`·`uninstall.ps1` 은 개발 애드온을 연결하지 않습니다. 패키징 규칙은 `docs/33` R2 에 있습니다.
 - 개발자가 직접 하는 준비(게임 폴더는 읽기 전용이라 이 저장소의 작업은 실행하지 않습니다):
   1. 게임 클라이언트를 끈 상태에서 개발 애드온을 연결합니다(PowerShell, `<repo>` 는 저장소 경로):
-  `New-Item -ItemType Junction -Path 'C:\World of Warcraft\_forever_\Interface\AddOns\WowfAskDev' -Target '<repo>\dev\WowfAskDev'`
-  연결을 지울 때는 `cmd /c rmdir "C:\World of Warcraft\_forever_\Interface\AddOns\WowfAskDev"` 입니다(원본은 지워지지 않습니다).
+  `New-Item -ItemType Junction -Path 'C:\World of Warcraft\_forever_\Interface\AddOns\WowAskDevTools' -Target '<repo>\dev\WowAskDevTools'`
+  연결을 지울 때는 `cmd /c rmdir "C:\World of Warcraft\_forever_\Interface\AddOns\WowAskDevTools"` 입니다(원본은 지워지지 않습니다).
   2. 서비스를 띄울 셸에서 `$env:WASK_DEV = '1'` 을 설정한 뒤 서비스를 시작합니다. 시작 로그에 `[ask] 개발 모드: NPC 이름 수집` 줄이 나옵니다.
   3. 새 애드온 폴더라 `/reload` 가 아니라 게임 클라이언트를 다시 시작합니다.
 - 게임 안 메시지는 `[dev]` 접두의 개발자용 문구입니다. 개발 애드온이 없으면 `/wask npc …` 는 알 수 없는 명령(사용법 줄)입니다.
@@ -1793,8 +1793,8 @@ NFD 로 들어온 한글도 NFC 로 바꾼 뒤 판정합니다.
 
 ### 43.4 전송 경로(새 채널 없음)
 ```
-/wask npc start → /wask npc yes (개발 애드온, WowfAskDevDB 에 저장. 서비스는 WASK_DEV=1)
-애드온 CP(nn=1) ─▶ 서비스 npc_names.py ─ 슬롯 n..n+2(status="collect", kind="npc_names", ids=[≤500], more, left) ─▶ 개발 애드온 WowfAskDev/NpcNames.lua
+/wask npc start → /wask npc yes (개발 애드온, WowAskDevToolsDB 에 저장. 서비스는 WASK_DEV=1)
+애드온 CP(nn=1) ─▶ 서비스 npc_names.py ─ 슬롯 n..n+2(status="collect", kind="npc_names", ids=[≤500], more, left) ─▶ 개발 애드온 WowAskDevTools/NpcNames.lua
 애드온 ─ NAMES(nc=<cid>, g<id>=이름 ≤8개) · QS(start/pause/resume/done) ─▶ 서비스 → 사이드카(src addon-tooltip)
 build --npc-names-apply (또는 전체 build) → npcs.name_ko, names_ko, value_fills
 ```
@@ -1803,7 +1803,7 @@ build --npc-names-apply (또는 전체 build) → npcs.name_ko, names_ko, value_
 - 애드온→서비스는 13.4절의 `NAMES` 와 27절의 `QS` 를 그대로 씁니다.
 수집 프레임은 `nc` 필드로 구분합니다.
 - 진행 상태(남은 id, 실패한 id)는 서비스 쪽 `data/ask/collect/npc_names_status.json` 에만 둡니다.
-개발 애드온은 켜짐 여부(`WowfAskDevDB.npcNames`)와 속도(`WowfAskDevDB.npcRate`)만 저장합니다.
+개발 애드온은 켜짐 여부(`WowAskDevToolsDB.npcNames`)와 속도(`WowAskDevToolsDB.npcRate`)만 저장합니다.
 
 ### 43.5 대상 id
 `tools/wowf_ask/wask/npc_names.py` 의 `default_npc_ids`(로컬 DB 읽기 전용):
@@ -1851,8 +1851,8 @@ QuestieDB l10n 과 wago 값은 덮어쓰지 않고 `disagree`(충돌)로 셉니�
 - 진행 보기: `python -X utf8 -m wask.npc_names`(상태 파일 요약), 대시보드 `GET /api/collect/status` 의 `npc_names`(개발 스위치가 켜진 서비스에서만 있습니다).
 
 ### 43.7 시험
-- 개발 애드온 `python -X utf8 dev/WowfAskDev/tests/run_dev_tests.py`(배포 애드온 시험 하네스 `dev/WowfAsk/tests` 로 두 애드온을 같은 mock 세계에 로드합니다). `dev_toc`: TOC 의 의존·SavedVariables·로컬 디버그 표시. `dev_off`: 로드했지만 켜지 않았으면 CP 가 정확히 `cpid`·`slot`·`cv=1` 이고 제목 수집을 끄면 CP 가 없음, `npc` 명령만 개발 애드온이 받음. `npc_names`: 승인 전 CP 에 `nn` 없음, 승인 전 묶음 거부(`off`)와 조회 없음, `start` 없는 `yes` 와 60초 지난 `yes` 무효, 지연 이름(2회째 도착), 자리표시·영어·긴 이름·마크업·없는 id 를 보내지 않음과 시도 횟수, 이름 규칙(마크업·이모지·기호 거부, DB 에 있는 기호 모양 허용, 40자), 틱당 조회 상한(기본 2, `rate 1` 이면 1, 저장값 `npcRate=100` 이면 기본값), 다음 묶음 자동 이어받기와 다시 준 id 재조회(`skip=0`), 수집 루틴 오류가 `why=error` 로 묶음만 끝냄, 제목 수집을 끈 채 NPC 수집만 켠 CP(`nn=1`, `qc=0`)와 이름 전송, 수집 NAMES 뒤에 pump 없음, 새 전역은 스캔 툴팁 둘뿐, 전투·질문 중 정지와 재개, `stop` 중지와 다시 켜서 재개, `/reload` 뒤 켜짐 유지와 자동 CP 의 `nn=1`, 묶음 형식 검증(빈 목록, 0, 소수, 501개, 범위 밖), 툴팁을 만들 수 없을 때 `why=api`, 한국어 클라이언트가 아니면 `why=locale`, 서비스 무응답으로 CP 가 멈춘 세션에서도 `yes` 가 다시 묻기, `probe` 가 보내지 않음, `probe` 의 틱당 상한·전투·질문 중 정지·총 조회 수, 수집 중 `probe` 거부, `probe` 중 CP 없음.
-- 애드온 `run_tests.py --only dev_isolation`: 배포 TOC 가 개발 전용 파일을 가리키지 않음, `dev/WowfAsk` 의 소스·문서에 `npc start`·`NpcNames`·`npcNames`·`addon-tooltip`·`WowfAskDev` 가 없음(허용 목록은 `dev/WowfAsk/tests` 뿐), 배포 애드온만 로드하면 전역 `WowfAskDev` 없음, CP 필드가 정확히 `cpid`·`slot`·`cv=1`, 제목 수집을 끄면 CP 없음, `nnd=1` 응답에 반응 없음, `/wask npc …` 는 사용법 줄만, `npc_names` 레코드는 `why=kind`.
+- 개발 애드온 `python -X utf8 dev/WowAskDevTools/tests/run_dev_tests.py`(배포 애드온 시험 하네스 `dev/WowAsk/tests` 로 두 애드온을 같은 mock 세계에 로드합니다). `dev_toc`: TOC 의 의존·SavedVariables·로컬 디버그 표시. `dev_off`: 로드했지만 켜지 않았으면 CP 가 정확히 `cpid`·`slot`·`cv=1` 이고 제목 수집을 끄면 CP 가 없음, `npc` 명령만 개발 애드온이 받음. `npc_names`: 승인 전 CP 에 `nn` 없음, 승인 전 묶음 거부(`off`)와 조회 없음, `start` 없는 `yes` 와 60초 지난 `yes` 무효, 지연 이름(2회째 도착), 자리표시·영어·긴 이름·마크업·없는 id 를 보내지 않음과 시도 횟수, 이름 규칙(마크업·이모지·기호 거부, DB 에 있는 기호 모양 허용, 40자), 틱당 조회 상한(기본 2, `rate 1` 이면 1, 저장값 `npcRate=100` 이면 기본값), 다음 묶음 자동 이어받기와 다시 준 id 재조회(`skip=0`), 수집 루틴 오류가 `why=error` 로 묶음만 끝냄, 제목 수집을 끈 채 NPC 수집만 켠 CP(`nn=1`, `qc=0`)와 이름 전송, 수집 NAMES 뒤에 pump 없음, 새 전역은 스캔 툴팁 둘뿐, 전투·질문 중 정지와 재개, `stop` 중지와 다시 켜서 재개, `/reload` 뒤 켜짐 유지와 자동 CP 의 `nn=1`, 묶음 형식 검증(빈 목록, 0, 소수, 501개, 범위 밖), 툴팁을 만들 수 없을 때 `why=api`, 한국어 클라이언트가 아니면 `why=locale`, 서비스 무응답으로 CP 가 멈춘 세션에서도 `yes` 가 다시 묻기, `probe` 가 보내지 않음, `probe` 의 틱당 상한·전투·질문 중 정지·총 조회 수, 수집 중 `probe` 거부, `probe` 중 CP 없음.
+- 애드온 `run_tests.py --only dev_isolation`: 배포 TOC 가 개발 전용 파일을 가리키지 않음, `dev/WowAsk` 의 소스·문서에 `npc start`·`NpcNames`·`npcNames`·`addon-tooltip`·`WowAskDevTools` 가 없음(허용 목록은 `dev/WowAsk/tests` 뿐), 배포 애드온만 로드하면 전역 `WowAskDevTools` 없음, CP 필드가 정확히 `cpid`·`slot`·`cv=1`, 제목 수집을 끄면 CP 없음, `nnd=1` 응답에 반응 없음, `/wask npc …` 는 사용법 줄만, `npc_names` 레코드는 `why=kind`.
 - 서비스 `tools/wowf_ask/test_npc_names.py` `DevSwitchTest`·`InstallIsolationTest`: 스위치 값(정확히 `1` 만 켜짐), 꺼짐이면 `attach` 가 수집기를 만들지 않고 이관하지 않음, 꺼짐이면 `nn=1` CP 응답이 `nn` 없는 CP 와 같고 사이드카·상태 파일이 없고 학습 이름은 이름 사전에만 들어감, `attach` 를 거치지 않은 수집기도 꺼짐이면 모든 프레임 무시, 켜짐이면 수집기와 이관, 설치 스크립트와 설치 안내가 개발 애드온을 연결·언급하지 않음.
 - 서비스 `tools/wowf_ask/test_npc_names.py`(그 밖, 스위치를 켠 상태): 대상 순서, `nn` 없는 CP 무응답, 500개 묶음과 질문 우선, 이름 검증과 사이드카 반영, 실패 id 기록, 중간에 멈춘 묶음과 빠진 프레임의 되돌림, 리로드와 잃은 done, 깨진 사이드카 보존, 이름 사전 옮기기(사이드카에 없는 id 만, 29자), 실패 id 비우기(`--reset-failed`), 로그·상태 파일에 이름 없음, 서비스 통합(CP → 슬롯, 수집 NAMES 는 이름 사전 제외, `qc=0` 이면 제목 요청 없음), `skip` 이 있는 묶음을 실패로 세지 않음, DB 가 없거나 깨졌을 때 `nnd` 없이 다시 묻게 함, 학습·수집 프레임의 길이 상한, id 상한.
 - `tools/wowf_db/test_client_wdb.py` `VerifyTest`: 검증 보고의 항목별 판정(통과, 동일, l10n·wago 충돌, `alt` 충돌, 없는 id, 이름 규칙 거부), DB·사이드카를 바꾸지 않음, 목록의 id 순 정렬, 같은 입력으로 다시 적용했을 때 행 해시 동일, 규칙을 어긴 툴팁 항목을 `apply` 가 반영하지 않음.
@@ -1902,7 +1902,7 @@ QuestieDB l10n 과 wago 값은 덮어쓰지 않고 `disagree`(충돌)로 셉니�
 - 한국어 클라이언트(`GetLocale() == "koKR"`)가 아니면 묶음을 `why=locale` 로 거부합니다.
 - 대상 DB(`data/db/local.sqlite`)가 없거나 읽지 못하면 서비스는 `nnd` 없이 `again=30` 으로 답하고 상태 파일 `last_error` 에 사유를 남깁니다. 애드온 수집은 켜진 채로 남고 다음 수집 확인에서 다시 묻습니다.
 - 와스크 창을 닫아도 수집은 멈추지 않습니다. 멈추려면 `/wask npc stop` 을 씁니다.
-- 승인은 개발 애드온의 계정 단위 SavedVariables(`WowfAskDevDB.npcNames`)에 저장되고 만료가 없습니다. 한 번 `yes` 하면 `stop` 하기 전까지 같은 계정의 모든 캐릭터에서 켜져 있고, `/reload`·재접속 뒤 자동 수집 확인(약 14초 뒤)에서 수집을 이어 갑니다. `start` 안내 문구에 이 내용이 있습니다.
+- 승인은 개발 애드온의 계정 단위 SavedVariables(`WowAskDevToolsDB.npcNames`)에 저장되고 만료가 없습니다. 한 번 `yes` 하면 `stop` 하기 전까지 같은 계정의 모든 캐릭터에서 켜져 있고, `/reload`·재접속 뒤 자동 수집 확인(약 14초 뒤)에서 수집을 이어 갑니다. `start` 안내 문구에 이 내용이 있습니다.
 - 이름이 40자를 넘는 NPC 는 보내지 않아 실패로 남습니다. DB 의 한국어 NPC 이름 최대 길이는 39자입니다 `[관찰]`.
 - 한 번 실패로 기록된 id 는 다시 요청하지 않습니다. 다시 받으려면 서비스를 끄고 `python -X utf8 -m wask.npc_names --reset-failed` 를 실행합니다.
 - 서비스가 묶음 끝(QS done)을 받지 못하면 그 묶음의 남은 id 는 다음 CP 에서 다시 줍니다.

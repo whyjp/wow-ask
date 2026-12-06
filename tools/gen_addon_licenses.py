@@ -1,4 +1,4 @@
-"""인게임 설정 > 라이선스 탭의 항목 데이터(dev/WowfAsk/Core/LicenseData.lua) 생성과 검사.
+"""인게임 설정 > 라이선스 탭의 항목 데이터(dev/WowAsk/Core/LicenseData.lua) 생성과 검사.
 
     python -X utf8 tools/gen_addon_licenses.py            # LicenseData.lua 를 다시 쓴다
     python -X utf8 tools/gen_addon_licenses.py --check    # 쓰지 않고 검증 + 커밋된 파일이 최신인지만 확인(다르면 종료 코드 1)
@@ -21,7 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "tools" / "addon_licenses.json"
 NOTICE = ROOT / "NOTICE.md"
-OUT = ROOT / "dev" / "WowfAsk" / "Core" / "LicenseData.lua"
+OUT = ROOT / "dev" / "WowAsk" / "Core" / "LicenseData.lua"
 
 PREAMBLE = "머리말"
 META_SECTIONS = {"요약", "한계"}   # 요약은 항목 전체의 표, 한계는 footer 가 맡는다
@@ -178,10 +178,10 @@ def lua_str(s: str) -> str:
 
 
 def split_files(files: list[str]) -> tuple[list[str], list[str]]:
-    """전문 파일을 (설치한 AddOns 폴더 안 경로, 저장소 경로)로 나눈다. dev/WowfAsk/ 만 AddOns 폴더에 연결되므로 dev/ 를 뗀 경로로 보이고, 나머지(licenses/ 의 데이터 고지, docs/, tools/, NOTICE.md, LICENSE)는 게임 폴더에 없다."""
+    """전문 파일을 (설치한 AddOns 폴더 안 경로, 저장소 경로)로 나눈다. dev/WowAsk/ 만 AddOns 폴더에 연결되므로 dev/ 를 뗀 경로로 보이고, 나머지(licenses/ 의 데이터 고지, docs/, tools/, NOTICE.md, LICENSE)는 게임 폴더에 없다."""
     inst, repo = [], []
     for f in files:
-        if f.startswith("dev/WowfAsk/"):
+        if f.startswith("dev/WowAsk/"):
             inst.append(f[len("dev/"):])
         else:
             repo.append(f)
@@ -190,9 +190,9 @@ def split_files(files: list[str]) -> tuple[list[str], list[str]]:
 
 def render(data: dict) -> str:
     lines = [
-        "-- WowfAsk Core/LicenseData: 설정 > 라이선스 탭의 항목 목록. 생성 파일이라 직접 고치지 않는다.",
+        "-- WowAsk Core/LicenseData: 설정 > 라이선스 탭의 항목 목록. 생성 파일이라 직접 고치지 않는다.",
         "-- files 는 설치한 AddOns 폴더 안 경로, repo 는 저장소에만 있는 경로. 원본 tools/addon_licenses.json, 사실의 근거 NOTICE.md. 다시 만들기: python -X utf8 tools/gen_addon_licenses.py (검사: --check). UI 는 UI/License.lua.",
-        "local A = WowfAsk",
+        "local _, A = ...",
         "",
         f"A.LICENSE_NOTE = {lua_str(data['listNote'])}",
         f"A.LICENSE_FOOTER = {lua_str(data['footer'])}",

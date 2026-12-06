@@ -355,7 +355,7 @@ class CliTest(TmpCase):
         self.assertEqual(r.returncode, 0, out + text(r.stderr))
         self.assertIn("로컬 DB: 풀었습니다", out)
         self.assertTrue(wp.Paths.installed(res, self.user).db_path.is_file())
-        self.assertEqual(len(list((self.user / "slots").glob("WowfAskSlot*/Data.lua"))), 256)
+        self.assertEqual(len(list((self.user / "slots").glob("WowAskSlot*/Data.lua"))), 256)
         again = run_cli(["install", "--resource-dir", str(res), "--data-dir", str(self.user)])
         self.assertIn("로컬 DB: 이미 있습니다", text(again.stdout))
 
@@ -404,13 +404,13 @@ class CliTest(TmpCase):
         addons.mkdir(parents=True)
         code, c = self.doctor(res)
         self.assertEqual(c["애드온 연결"]["state"], "warn")
-        target = res / "addon" / "WowfAsk"
+        target = res / "addon" / "WowAsk"
         target.mkdir(parents=True)
         if sys.platform == "win32":
-            made = subprocess.run(["cmd", "/c", "mklink", "/J", str(addons / "WowfAsk"), str(target)], capture_output=True)
+            made = subprocess.run(["cmd", "/c", "mklink", "/J", str(addons / "WowAsk"), str(target)], capture_output=True)
             self.assertEqual(made.returncode, 0, made.stderr)
         else:
-            os.symlink(target, addons / "WowfAsk")
+            os.symlink(target, addons / "WowAsk")
         before = sorted(p.name for p in addons.iterdir())
         code, c = self.doctor(res)
         self.assertEqual(c["애드온 연결"]["state"], "ok", c["애드온 연결"])

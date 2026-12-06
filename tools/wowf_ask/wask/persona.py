@@ -24,7 +24,7 @@ RAW_MAX = 200      # 정규화 전 원문 상한(처리 비용을 묶는다)
 BODY_MAX = 1024    # 요청 본문 상한(바이트)
 
 # 샘플 버튼(docs/11 38.9): 누르면 입력칸만 채우고 저장은 사용자가 한다. 항목 {"label", "name", "style"}.
-# 애드온의 A.PERSONA_SAMPLES(dev/WowfAsk/Core/Meta.lua)와 같은 내용을 두 곳에 둔다(test_persona 가 일치와 검수 통과를 확인한다).
+# 애드온의 A.PERSONA_SAMPLES(dev/WowAsk/Core/Meta.lua)와 같은 내용을 두 곳에 둔다(test_persona 가 일치와 검수 통과를 확인한다).
 # 비어 있으면 화면에 샘플 줄이 없다.
 PERSONA_SAMPLES: tuple = ()
 

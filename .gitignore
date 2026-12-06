@@ -24,6 +24,9 @@ data/
 
 # 응답 전달용 LoD 슬롯 풀: 실행 중 백엔드가 Data.lua 를 다시 쓰므로 커밋하지 않는다.
 # 새 환경에서는 `python -X utf8 -m wask.slots init` 으로 만든다.
+dev/WowAskSlots/
+dev/WowAskDevSlots/
+# 옛 이름의 슬롯 폴더(개명 전 체크아웃에 남아 있을 수 있다)
 dev/WowfAskSlots/
 
 # 스캐너 산출물(이 PC의 CurseForge 인스턴스 GUID, 설치 시각, 애드온 활성 상태). `tools/scan_addons.py` 로 재생성한다.
@@ -63,3 +66,8 @@ desktop.ini
 !datapack/
 !datapack/local.sqlite.xz
 !datapack/manifest.json
+# CurseForge zip 빌드 결과(tools/build_addon_zip.py)
+/dist/
+
+# CurseForge 협업 폴더(업로드 토큰, 계정 정보가 든 메모). 추적 문서는 docs/curseforge-listing.md 와 docs/37
+.curseforge/

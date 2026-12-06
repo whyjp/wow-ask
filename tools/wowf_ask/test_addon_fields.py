@@ -107,7 +107,7 @@ class AddonFieldsTest(unittest.TestCase):
                           "QuestieDB@08d2eaa"])
         self.assertEqual(L.source_label("addon-tooltip@2026-12-05"), "게임 클라이언트@2026-12-05")
         self.assertEqual([L.coord_source("g", i) for i in (1217, 240)], ["QuestieDB@08d2eaa", "foreverdb@2026.12.03.70"])
-        for bad in ("addon-tooltip", "client-wdb", "NPC 이름 수집", "WowfAskDev"):
+        for bad in ("addon-tooltip", "client-wdb", "NPC 이름 수집", "WowAskDevTools"):
             self.assertNotIn(bad, L.source_label("addon-tooltip@x") + L.source_label("client-wdb@1"))
 
     def test_no_meta_no_label(self):
@@ -170,7 +170,7 @@ class AddonFieldsTest(unittest.TestCase):
                                             "meta": {}, "entities": {}}
         self.e.frame("Q", **BASE_Q, qid=f"{QC}-001", slot="1")
         self.e.settle()
-        txt = (self.e.store.root / "WowfAskSlot001" / "Data.lua").read_text(encoding="utf-8")
+        txt = (self.e.store.root / "WowAskSlot001" / "Data.lua").read_text(encoding="utf-8")
         self.assertIn('alt = { { id = 324, ds = "QuestieDB@08d2eaa", lk = "사라진 주괴" } }', txt)
         self.assertIn("st = { id = 1217", txt)
 
@@ -182,7 +182,7 @@ class AddonFieldsTest(unittest.TestCase):
 
         def ask_fn(q, on_event=None, on_lines=None, **_kw):
             on_lines(["{q:526} 확인"], "high", "로컬 DB")
-            seen["early"] = (self.e.store.root / "WowfAskSlot001" / "Data.lua").read_text(encoding="utf-8")
+            seen["early"] = (self.e.store.root / "WowAskSlot001" / "Data.lua").read_text(encoding="utf-8")
             return {"ok": True, "lines": ["{q:526} 확인"], "conf": "high", "src": "로컬 DB", "timing": {}}
         self.e.svc.ask_fn = ask_fn
         self.e.frame("Q", **{**BASE_Q, "intent": "ask"}, text="질문", qid=f"{QC}-001", slot="1")
@@ -244,7 +244,7 @@ class AddonFieldsTest(unittest.TestCase):
         e.settle()
 
     def slot_text(self, n):
-        return (self.e.store.root / f"WowfAskSlot{n:03d}" / "Data.lua").read_text(encoding="utf-8")
+        return (self.e.store.root / f"WowAskSlot{n:03d}" / "Data.lua").read_text(encoding="utf-8")
 
     def test_answers_path_carries_fields(self):
         """누적 답(20.2)의 각 답 refs 도 보강된다(_finish 의 answers 경로). 최상위 refs 는 비워 이 경로만 본다."""

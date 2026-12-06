@@ -181,7 +181,7 @@ button.theme{position:fixed;right:14px;bottom:14px;z-index:9;font:inherit;font-s
         <marker id="aAck" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--log)"/></marker>
       </defs>
       <rect class="boxA" x="14" y="30" width="240" height="370" rx="14"/>
-      <text x="134" y="58" text-anchor="middle" font-weight="700">WoW 애드온 WowfAsk</text>
+      <text x="134" y="58" text-anchor="middle" font-weight="700">WoW 애드온 WowAsk</text>
       <text x="134" y="78" text-anchor="middle" class="mut" font-size="12">Lua, 게임 안</text>
       <rect class="box" x="34" y="98" width="200" height="56" rx="10"/><text x="134" y="120" text-anchor="middle" font-size="14">UI: 버튼 2개 + 질문 입력</text><text x="134" y="138" text-anchor="middle" class="mut" font-size="12">현재 상태 자동 수집</text>
       <rect class="box" x="34" y="176" width="200" height="56" rx="10"/><text x="134" y="198" text-anchor="middle" font-size="14">전송: C_Log + pump</text><text x="134" y="216" text-anchor="middle" class="mut" font-size="12">14줄 × 3900바이트</text>
@@ -192,7 +192,7 @@ button.theme{position:fixed;right:14px;bottom:14px;z-index:9;font:inherit;font-s
       <text x="475" y="58" text-anchor="middle" font-weight="700">디스크</text>
       <text x="475" y="78" text-anchor="middle" class="mut" font-size="12">클라이언트 로그 · 슬롯 폴더</text>
       <rect class="box" x="380" y="110" width="190" height="62" rx="10" style="stroke:var(--out)"/><text x="475" y="134" text-anchor="middle" font-size="13">Logs\General.log</text><text x="475" y="152" text-anchor="middle" class="mut" font-size="12">약 50KB 단위 기록</text>
-      <rect class="box" x="380" y="250" width="190" height="104" rx="10" style="stroke:var(--in)"/><text x="475" y="274" text-anchor="middle" font-size="13">WowfAskSlot001..064</text><text x="475" y="292" text-anchor="middle" class="mut" font-size="12">폴더마다 Data.lua</text><text x="475" y="312" text-anchor="middle" class="mut" font-size="12">1회용, 윈도우 12개에</text><text x="475" y="330" text-anchor="middle" class="mut" font-size="12">같은 응답을 쓴다</text>
+      <rect class="box" x="380" y="250" width="190" height="104" rx="10" style="stroke:var(--in)"/><text x="475" y="274" text-anchor="middle" font-size="13">WowAskSlot001..064</text><text x="475" y="292" text-anchor="middle" class="mut" font-size="12">폴더마다 Data.lua</text><text x="475" y="312" text-anchor="middle" class="mut" font-size="12">1회용, 윈도우 12개에</text><text x="475" y="330" text-anchor="middle" class="mut" font-size="12">같은 응답을 쓴다</text>
 
       <rect class="boxA" x="696" y="30" width="250" height="370" rx="14"/>
       <text x="821" y="58" text-anchor="middle" font-weight="700">백엔드 서비스</text>
@@ -308,9 +308,9 @@ button.theme{position:fixed;right:14px;bottom:14px;z-index:9;font:inherit;font-s
     <figcaption>인게임 애드온 UI의 대화형 초안. 사용자 질문은 오른쪽, 도우미 답은 왼쪽 말풍선이고, 아래에 전송될 상태 미리보기와 남은 슬롯 수가 보인다. 아직 개발 중인 화면이다. 창 밖과 다른 플레이어의 채팅이 비치는 부분은 가렸다.</figcaption>
   </figure>
   <div class="flow">
-    <div class="step"><div class="who">애드온 · dev/WowfAsk</div><h3>UI와 전송</h3><p>버튼 2개(추천 사냥터, 다음 레벨 성장), 질문 입력 칸, 현재 상태 자동 수집, 전송 미리보기, 슬롯 폴링, 결과 표시.</p></div>
+    <div class="step"><div class="who">애드온 · dev/WowAsk</div><h3>UI와 전송</h3><p>버튼 2개(추천 사냥터, 다음 레벨 성장), 질문 입력 칸, 현재 상태 자동 수집, 전송 미리보기, 슬롯 폴링, 결과 표시.</p></div>
     <div class="step"><div class="who">백엔드 · tools/wowf_ask</div><h3>서비스</h3><p>로그 tail, 프레임 검증, 캐시, 격리 <code>claude -p</code> 호출, 슬롯 윈도우 쓰기, 비용 기록.</p></div>
-    <div class="step"><div class="who">슬롯 · dev/WowfAskSlots</div><h3>64개 폴더</h3><p>폴더마다 TOC와 <code>Data.lua</code>. 새 폴더는 게임 재시작이 필요해서 미리 만들어 둔다.</p></div>
+    <div class="step"><div class="who">슬롯 · dev/WowAskSlots</div><h3>64개 폴더</h3><p>폴더마다 TOC와 <code>Data.lua</code>. 새 폴더는 게임 재시작이 필요해서 미리 만들어 둔다.</p></div>
   </div>
   <div class="grid g2" style="margin-top:14px">
     <div class="card"><h3>자동 수집하는 상태</h3><p>지역, 하위 지역, 맵 좌표, 경험치 %, 미사용 특성 포인트, 혼자/파티/공격대, 전투 여부, 전문기술과 숙련도, 진행 중 퀘스트 제목(최대 8개). 모든 항목은 선택이고 API가 없으면 생략한다.</p></div>

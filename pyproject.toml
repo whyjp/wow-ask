@@ -22,7 +22,7 @@ dependencies = []
 wask = "wask.cli:main"
 
 [project.optional-dependencies]
-# lupa: 애드온 오프라인 mock 테스트(dev/WowfAsk/tests)와 슬롯 Lua 왕복 테스트. lupa.lua51 모듈이 필요하다(2.x).
+# lupa: 애드온 오프라인 mock 테스트(dev/WowAsk/tests)와 슬롯 Lua 왕복 테스트. lupa.lua51 모듈이 필요하다(2.x).
 # Pillow: 대시보드 아이콘 변환의 빠른 경로(없으면 순수 파이썬 경로로 동작).
 # fonttools: 애드온 글꼴 생성·검사(tools/gen_addon_fonts.py)와 그 시험(test_addon_fonts, 없으면 건너뜀).
 dev = ["lupa>=2.0", "Pillow>=9", "fonttools>=4.40"]
@@ -38,7 +38,7 @@ only-include = [
   "tools/wowf_ask/wask",
   "tools/wowf_ask/dashboard",
   "css",
-  "dev/WowfAsk",
+  "dev/WowAsk",
   "wiki",
   "datapack/local.sqlite.xz",
   "datapack/manifest.json",
@@ -51,7 +51,7 @@ only-include = [
 exclude = [
   "__pycache__",
   "*.pyc",
-  "dev/WowfAsk/tests",                                # 애드온 mock 시험
+  "dev/WowAsk/tests",                                # 애드온 mock 시험
   "tools/wowf_ask/dashboard/dev_mock.py",            # 대시보드 개발 도구
   "tools/wowf_ask/dashboard/check_layout_stability.py",
 ]
@@ -60,7 +60,7 @@ exclude = [
 "tools/wowf_ask/wask" = "wask"
 "tools/wowf_ask/dashboard" = "wask/resources/dashboard"
 "css" = "wask/resources/css"
-"dev/WowfAsk" = "wask/resources/addon/WowfAsk"
+"dev/WowAsk" = "wask/resources/addon/WowAsk"
 "wiki" = "wask/resources/data/wiki"
 "datapack" = "wask/resources/data"
 "licenses" = "wask/resources/data/licenses"
@@ -71,7 +71,7 @@ exclude = [
 # 원본 DB(85MB)와 내려받은 원천 파일(data/, gitignore)은 넣지 않는다. 이 sdist 로 같은 wheel 을 다시 만들 수 있다(test_wheel).
 only-include = [
   "pyproject.toml", "README.md", "README.en.md", "LICENSE", "NOTICE.md",
-  "licenses", "datapack", "css", "wiki", "dev/WowfAsk",
+  "licenses", "datapack", "css", "wiki", "dev/WowAsk",
   "tools/wowf_ask/wask", "tools/wowf_ask/dashboard", "tools/wowf_db",
 ]
 exclude = ["__pycache__", "*.pyc"]

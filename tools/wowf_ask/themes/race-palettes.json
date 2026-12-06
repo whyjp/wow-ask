@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "source": "dev/WowfAsk/Core/Theme.lua",
+  "source": "dev/WowAsk/Core/Theme.lua",
   "generator": "tools/gen_race_palettes.py",
   "note": "값은 Lua 표에서 생성한다. 직접 고치지 말고 Theme.lua 를 고친 뒤 생성기를 다시 돌린다. 종족 키는 UnitRace 의 raceFile 과 같다(웹 data-race 속성).",
   "colorFormat": "tokens 는 #rrggbb(불투명 부분), 알파는 alpha 에 따로(없으면 1). barLine 은 제목 줄 아래 선 색(없으면 null).",

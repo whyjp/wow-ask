@@ -26,7 +26,7 @@
 - MCP: `player_state`에 `which`(current|old)가 생겼고 응답에 `now_utc`가 있다. `player_state_index`의 끝줄은 `현재 시각(UTC) …`다. 프로필이 2MB를 넘으면 `old`부터 비운다.
 - `[미검증]` 이전 세대는 한 단계 전뿐이라 오래 전 변화나 시간대별 추이는 알 수 없다. 더 긴 이력이 필요하면 별도 이력 저장소가 필요하다.
 
-## 레코드 형식 (애드온 `dev/WowfAsk/README.md` 표 기준)
+## 레코드 형식 (애드온 `dev/WowAsk/README.md` 표 기준)
 `CATEGORIES[cat]["fields"]`에 정의돼 있다. 숫자 필드는 정수로 바꾸고, 바꿀 수 없거나 필수 필드가 비어 있으면 그 레코드를 버린다. 스키마보다 많은 필드는 무시한다.
 특수 형식:
 - `talents`: `t,<트리>,<미사용>` → `meta.tree`/`meta.unused`, `n,<nodeID>,<rank>` → 레코드

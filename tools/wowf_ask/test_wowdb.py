@@ -219,7 +219,7 @@ class ServiceResolveTest(unittest.TestCase):
             self.assertIn('ko = "서리 화살"', txt)
             self.assertIn('ko = "디딤돌"', txt)
             if LuaRuntime:
-                refs = lua_load(e.store.root / "WowfAskSlot013" / "Data.lua", "013")["refs"]
+                refs = lua_load(e.store.root / "WowAskSlot013" / "Data.lua", "013")["refs"]
                 self.assertEqual(refs[0]["ko"], "서리 화살")
             e.frame("Q", **{**BASE_Q, "locale": "enUS", "level": "13"}, qid=f"{QC}-003", slot="25")  # enUS 캐시 적중
             e.settle()

@@ -12,8 +12,8 @@
 
 GitHub 저장소 설명 문구 초안(제안만, 실제 변경은 하지 않았다): `Wow Ask (Wask) - ask questions in-game about your WoW Forever character. Lua addon + local claude -p backend.`
 
-## 금지: 내부 이름은 바꾸지 않는다
-폴더 `WowfAsk`, SavedVariables `WowfAskDB`, 슬롯 애드온 `WowfAskSlotNNN`, 프로토콜 `WFA`, 슬래시 `/wask` `/wfa` `/wowfask` `/와스크`, 저장소 이름 `wow-ask`. 인용된 이력 문장과 사용자 정정 날짜 기록도 그대로 둔다(`docs/11` 의 v1 계약 본문에 남은 `포에버 도우미` 는 당시 명세 인용이다).
+## 화면 이름과 내부 이름
+화면에 보이는 제품 이름은 브랜딩대로 `와스크`/`Wask` 다. 폴더·식별자·패키지 이름은 `WowAsk` 계열이다: 정식 애드온 폴더 `WowAsk`(SavedVariables `WowAskDB`, 슬롯 애드온 `WowAskSlotNNN`, 로그 표지 `WFA`), dev 빌드 `WowAsk-dev`(`WowAskDevDB`, `WowAskDevSlotNNN`, `WFD`), 개발 도구 애드온 `WowAskDevTools`, 저장소·PyPI 이름 `wow-ask`, 명령 `wask`. 슬래시는 정식 `/wask` `/wfa` `/wowfask` `/와스크`, dev `/waskdev` `/wfd`(docs/36c 14절). CurseForge 프로젝트 이름은 `WowAsk`(슬러그 `wowask`)이고 검색어로 `Wask`, `Wow Ask`, `와스크` 를 함께 적는다(docs/curseforge-listing.md). 인용된 이력 문장과 사용자 정정 날짜 기록도 그대로 둔다(`docs/11` 의 v1 계약 본문에 남은 `포에버 도우미` 는 당시 명세 인용이다).
 
 ## 로고 파일 (`docs/brand/`)
 | 파일 | 용도 |
@@ -22,7 +22,7 @@ GitHub 저장소 설명 문구 초안(제안만, 실제 변경은 하지 않았�
 | `wask-icon-mono.svg` | 단색(검정, W 와 ? 는 투명으로 뚫림). 인쇄, 한 색 배경 |
 | `wask-logo.svg`, `wask-logo.png` | 가로 워드마크: 아이콘 + `Wask`(글자는 직접 그린 path, 글꼴 의존 없음) |
 | `wask-icon-512.png` | 래스터 마스터 |
-| `../../dev/WowfAsk/Media/wask-icon.tga` (64x64), `wask-icon-128.tga` | 게임 텍스처(32비트 비압축 TGA, 알파, 하단 원점) |
+| `../../dev/WowAsk/Media/wask-icon.tga` (64x64), `wask-icon-128.tga` | 게임 텍스처(32비트 비압축 TGA, 알파, 하단 원점) |
 | `wask-icon-horde.svg` | 호드 변형 마스터(같은 도형, 색만 다름. 아래 "호드 변형") |
 | `../../tools/wowf_ask/dashboard/wask-icon.svg`, `wask-icon-horde.svg` | 대시보드 파비콘/헤더(마스터 사본, 진영 색에 따라 바뀜) |
 
@@ -43,7 +43,7 @@ GitHub 저장소 설명 문구 초안(제안만, 실제 변경은 하지 않았�
 | 워드마크 글자 / 외곽선 | `#f6d77f` / `#14224a` (어두운 UI 와 밝은 배경 모두에서 읽히도록 외곽선을 둔다) |
 
 ## UI 팔레트 (대시보드와 랜딩, 와스크 CSS `css/wow.css`)
-대시보드는 애드온 UI 의 어휘를 따른다: 어두운 가죽 면, 바깥 검정 선 + 안쪽 금선의 이중 테두리, 모서리 장식, 금색 구분선, 툴팁(어두운 면 + 얇은 회색 테두리 + 금색 제목), 빨간 베벨 버튼. 값의 근거는 애드온 `dev/WowfAsk/UI/Kit.lua`, `Chat/Refs.lua` 의 색 상수와 위 로고 팔레트다. 모든 색은 `wow.css` 의 CSS 변수에서만 정하고, 다크가 기본(`:root`)이며 라이트는 `prefers-color-scheme: light` 또는 수동 선택(`data-theme="light"`)일 때만 덮어쓴다.
+대시보드는 애드온 UI 의 어휘를 따른다: 어두운 가죽 면, 바깥 검정 선 + 안쪽 금선의 이중 테두리, 모서리 장식, 금색 구분선, 툴팁(어두운 면 + 얇은 회색 테두리 + 금색 제목), 빨간 베벨 버튼. 값의 근거는 애드온 `dev/WowAsk/UI/Kit.lua`, `Chat/Refs.lua` 의 색 상수와 위 로고 팔레트다. 모든 색은 `wow.css` 의 CSS 변수에서만 정하고, 다크가 기본(`:root`)이며 라이트는 `prefers-color-scheme: light` 또는 수동 선택(`data-theme="light"`)일 때만 덮어쓴다.
 
 | 토큰 | 다크 | 라이트(양피지) | 쓰임 |
 |---|---|---|---|
@@ -105,7 +105,7 @@ GitHub 저장소 설명 문구 초안(제안만, 실제 변경은 하지 않았�
 ### 타이포그래피 (자체 호스팅, 외부 글꼴·CDN 금지)
 선정 글꼴은 **Wanted Sans**(OFL 1.1, 서브셋 woff2 자체 호스팅, 출처와 해시는 `NOTICE.md`). 세리프(Batang)는 쓰지 않는다. 인게임 설정 > 라이선스 탭에도 Wanted Sans 의 라이선스(SIL OFL 1.1)와 출처가 표기된다(계약 39절).
 
-인게임 애드온의 기본은 게임 전역 글꼴(전체 공통 글꼴)이다. 와스크 글꼴이 다른 UI 글꼴과 섞여 보이는 이질감을 피하려는 선택이다. 설정에서 같은 Wanted Sans(Regular 한 웨이트)로 바꿀 수 있고, WoW 가 woff2 를 읽지 못해 TrueType(.ttf)으로 변환한 `dev/WowfAsk/Fonts/WantedSans-Regular.ttf` 를 쓴다(`docs/11-mvp-contract.md` 35절). 인게임에서는 굵기를 쓰지 않으므로 위 웨이트 표는 대시보드에만 적용된다.
+인게임 애드온의 기본은 게임 전역 글꼴(전체 공통 글꼴)이다. 와스크 글꼴이 다른 UI 글꼴과 섞여 보이는 이질감을 피하려는 선택이다. 설정에서 같은 Wanted Sans(Regular 한 웨이트)로 바꿀 수 있고, WoW 가 woff2 를 읽지 못해 TrueType(.ttf)으로 변환한 `dev/WowAsk/Fonts/WantedSans-Regular.ttf` 를 쓴다(`docs/11-mvp-contract.md` 35절). 인게임에서는 굵기를 쓰지 않으므로 위 웨이트 표는 대시보드에만 적용된다.
 
 | 용도 | 웨이트 | 비고 |
 |---|---|---|

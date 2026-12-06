@@ -158,7 +158,7 @@ pub trait AgentProvider: Send + Sync {
 |---|---|---|---|---|
 | 0. 준비 | (코드 이식 없음) | docs/21 1단계 리팩터링 완료, 동결 태그, **골든 벡터 추출**(MCP 도구 입출력, 슬롯 직렬화, grounding/autolink 입출력, 대시보드 JSON, stream-json 녹화) | 골든 벡터가 파이썬에서 100% 통과, 파이썬 테스트 528+39 통과 | 해당 없음 |
 | 1. MCP 서버 4종 | `mcp-local`, `mcp-wiki`(읽기 전용, 상태 없음, 이식 위험 최소) -> 이어서 `mcp-state`, `mcp-game` | `mcp_config()` command 한 줄 교체, 플래그 `--mcp-impl python|rust` | 도구 호출 응답 JSON이 골든과 바이트 동일, `test_local_mcp`·`test_wiki`·`test_state_mcp`·`test_game_mcp` 대응 벡터 100%, 74문항 평가 grounded 95% 이상·wrong 0%(파이썬 기준선 이하로 떨어지지 않음), 도구 호출 p50 지연이 파이썬 이하 | 플래그를 `python`으로(재시작만) |
-| 2. 슬롯·RPC I/O | `slots`, `rpc_bridge` | 라이브러리 형태로 두지 않고 `slots init|reset` 같은 CLI와 서비스 안 모듈 | 슬롯 파일이 파이썬 생성물과 바이트 동일(Lua 이스케이프 골든), 애드온 오프라인 테스트 934건(`dev/WowfAsk/tests`)이 Rust 생성 슬롯로 통과 | 파이썬 `slots.py` 사용 |
+| 2. 슬롯·RPC I/O | `slots`, `rpc_bridge` | 라이브러리 형태로 두지 않고 `slots init|reset` 같은 CLI와 서비스 안 모듈 | 슬롯 파일이 파이썬 생성물과 바이트 동일(Lua 이스케이프 골든), 애드온 오프라인 테스트 934건(`dev/WowAsk/tests`)이 Rust 생성 슬롯로 통과 | 파이썬 `slots.py` 사용 |
 | 3. 계산 모듈 | `grounding`, `autolink`, `prefetch`, `progress` | 서비스(파이썬)가 하위 프로세스(`wowf-ask eval-text` 같은 stdio 호출)로 부르거나, 3단계는 건너뛰고 4단계와 합침(프로세스 호출 오버헤드 대 이식 안전성 `[추정]`) | 패턴별 입출력 벡터 100%, `eval_grounding --rescore` 결과 동일, 불일치 0 | 파이썬 모듈 사용 |
 | 4. 서비스 루프 + 러너 | `service`, `claude_runner`(+ `providers`), `watchdog`, `circuit`, `memory`, `retention` | 이 단계에서 전환 완료. 파이썬 서비스와 Rust 서비스는 **동시 구동 금지**(슬롯 쓰기 경합) | `bench_service`와 같은 합성 stream-json 재생에서 e2e p50 199ms 이하, 실제 claude 질의 1건 스모크, 74문항 평가 통과, 서비스 메모리 상시값이 파이썬 이하 | 파이썬 서비스로 복귀(데이터 파일 포맷이 같으므로 이전 상태 유지) |
 | 5. 대시보드 API | `dashboard_server` + 정적 임베드 + 쓰기 API | 4단계와 같은 프로세스 | `test_dashboard`·`test_icon_endpoint` 대응 벡터, CSP·Host 검사 유지, 쓰기 API는 Origin·토큰 검사 통과·거부 시험 | 파이썬 서버 |

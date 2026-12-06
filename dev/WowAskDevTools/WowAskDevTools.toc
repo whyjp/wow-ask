@@ -1,0 +1,11 @@
+## Interface: 16001
+## Title: Wow Ask Dev (local debug)
+## Title-koKR: 와스크 개발용 (로컬 디버그)
+## Notes: Local developer-only debug addon for Wow Ask. Not distributed. (docs/14-local-db.md section 43)
+## Notes-koKR: 와스크 로컬 개발자 전용 디버그 애드온. 배포하지 않는다. (docs/14-local-db.md 43절)
+## Author: wow-f
+## Version: 0.0.1-dev
+## OptionalDeps: WowAsk-dev, WowAsk
+## SavedVariables: WowAskDevToolsDB
+
+NpcNames.lua

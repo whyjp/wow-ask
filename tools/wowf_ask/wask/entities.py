@@ -12,7 +12,7 @@ from wask.prompts import GAME_NAME
 
 from wask.answer_clean import _num, clamp_lines, clean_name, clean_text
 
-REFS_LIMIT = 16   # 애드온 A.REF_MAX(dev/WowfAsk/Chat/Refs.lua)와 같다
+REFS_LIMIT = 16   # 애드온 A.REF_MAX(dev/WowAsk/Chat/Refs.lua)와 같다
 from wask.autolink import harvest_local as _harvest_local, fit_refs
 
 TOKEN_RE = re.compile(r"\{([siqgm]):([^{}|\n]{1,60})\}")  # m = 지도 지점 {m:이름@x,y} (서비스 autolink 가 refs 생성)

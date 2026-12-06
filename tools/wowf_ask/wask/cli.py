@@ -164,7 +164,7 @@ def _check(out: list, name: str, state: str, detail: str, fix: str | None = None
 
 
 def _addon_link_state(link: Path, want: Path) -> tuple:
-    """AddOns 의 WowfAsk 연결 상태(읽기만 한다)."""
+    """AddOns 의 WowAsk 연결 상태(읽기만 한다)."""
     if not os.path.lexists(link):
         return WARN, f"연결 없음({link})"
     is_link = link.is_symlink() or bool(getattr(link, "is_junction", lambda: False)())

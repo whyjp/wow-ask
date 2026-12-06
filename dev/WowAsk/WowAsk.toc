@@ -1,0 +1,50 @@
+## Interface: 16001
+## Title: Wow Ask
+## Title-koKR: 와스크
+## Notes: Wask (Wow Ask) - ask questions about your current character in-game. Optimized to work together with the GodJohnson addon. (docs/11-mvp-contract.md)
+## Notes-koKR: 와우 애스크(와스크, Wask) - 현재 캐릭터 기준 질문/추천, 여러 대화. 이 애드온은 갓존슨 애드온과 연동에 최적화되어 있습니다. (docs/11-mvp-contract.md)
+## IconTexture: Interface\AddOns\WowAsk\Media\wask-icon
+## Author: wow-f
+## Version: 0.0.1
+## OptionalDeps: GodJohnsonGoldBorder, Questie, Leatrix_Maps
+## SavedVariables: WowAskDB
+## X-Curse-Project-ID: 1855158
+
+Core\Core.lua
+Core\BuildInfo.lua
+Core\Locale.lua
+Locale\En_Core.lua
+Locale\En_Chat.lua
+Locale\En_UI.lua
+Locale\En_Panels.lua
+Locale\En_Settings.lua
+Core\Theme.lua
+Core\Meta.lua
+Core\Integrations.lua
+Core\Info.lua
+Core\LicenseData.lua
+Query\Query.lua
+Chat\Chat.lua
+Chat\MsgId.lua
+Chat\Refs.lua
+State\State.lua
+Query\RpcDeny.lua
+Query\Rpc.lua
+Query\Collect.lua
+UI\Kit.lua
+UI\Drag.lua
+UI\Window.lua
+UI\Wrap.lua
+UI\Bubbles.lua
+UI\Refs.lua
+UI\Scroll.lua
+UI\Launcher.lua
+UI\Memory.lua
+UI\Persona.lua
+UI\License.lua
+UI\InfoTab.lua
+UI\Settings.lua
+UI\Ghost.lua
+UI\Threads.lua
+UI\QuestPicker.lua
+Core\Main.lua

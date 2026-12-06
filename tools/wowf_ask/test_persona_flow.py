@@ -202,7 +202,7 @@ class Env:
         return r, out
 
     def slot_text(self, n):
-        return (self.store.root / f"WowfAskSlot{n:03d}" / "Data.lua").read_text(encoding="utf-8")
+        return (self.store.root / f"WowAskSlot{n:03d}" / "Data.lua").read_text(encoding="utf-8")
 
     def close(self):
         ds.stop(self.srv)

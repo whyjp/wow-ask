@@ -44,7 +44,7 @@
 |---|---|---|
 | `data/addons.json` | 이 PC의 게임 경로, CurseForge 인스턴스 GUID, 설치 시각, 애드온 목록 | `.gitignore`에 `data/` 전체 추가 |
 | `docs/generated/inventory.md` | 같은 정보와 캐릭터 단위 애드온 활성 상태 | `.gitignore`에 `docs/generated/` 추가(재생성 가능) |
-| `dev/WowfAskSlots/*/Data.lua` (256개 슬롯, 512파일) | 실행 중 백엔드가 쓴 응답 레코드(질의 id, 시각, 오류 코드). 질문·답 본문이 들어갈 수 있음 | `.gitignore`에 `dev/WowfAskSlots/` 추가 `[결정]`(3.2) |
+| `dev/WowAskSlots/*/Data.lua` (256개 슬롯, 512파일) | 실행 중 백엔드가 쓴 응답 레코드(질의 id, 시각, 오류 코드). 질문·답 본문이 들어갈 수 있음 | `.gitignore`에 `dev/WowAskSlots/` 추가 `[결정]`(3.2) |
 
 ### 1.3 코드의 기본 경로 (수정하지 않음, 제안)
 
@@ -62,7 +62,7 @@
 
 | 파일 | 변경 |
 |---|---|
-| `.gitignore` | 보강: `data/` 전체, `*.sqlite*`, `dev/WowfAskSlots/`, `docs/generated/`, `wiki/_user/`, `*.py[cod]`, `tmp_*`, `*.tmp`, `*.log`, `.playwright-mcp/`, `.pytest_cache/`, `.venv/`, `venv/`, `.env`, 편집기·OS 부산물, `.claude/settings.local.json` |
+| `.gitignore` | 보강: `data/` 전체, `*.sqlite*`, `dev/WowAskSlots/`, `docs/generated/`, `wiki/_user/`, `*.py[cod]`, `tmp_*`, `*.tmp`, `*.log`, `.playwright-mcp/`, `.pytest_cache/`, `.venv/`, `venv/`, `.env`, 편집기·OS 부산물, `.claude/settings.local.json` |
 | `docs/09-poc-contract.md` 13행, `docs/11-mvp-contract.md` 12행, `docs/12-dashboard-contract.md` 12행 | 스크래치패드 venv 절대 경로(사용자 홈 포함) → `<VENV>\Scripts\python.exe`. 줄 끝은 원래대로 유지 |
 | `docs/02-curseforge.md` 4행 | CurseForge 인스턴스 GUID → `<INSTANCE_GUID>` |
 | 새 파일 | `LICENSE`(GPL-3.0 전문, `gh api licenses/gpl-3.0`), `NOTICE.md`, `README.md`(전면 재작성), `CONTRIBUTING.md`, `SECURITY.md`, `.github/ISSUE_TEMPLATE/bug.md`, `.github/ISSUE_TEMPLATE/feature.md`, `.github/PULL_REQUEST_TEMPLATE.md`, `pyproject.toml`, 이 문서 |
@@ -77,7 +77,7 @@
 - **wow-forever-codex**: GitHub API 기준 라이선스 파일이 없다. 문서만 읽었고 코드나 자료는 없다.
 - **갓존슨**: `docs/03`은 설치된 애드온의 구조, TOC 메타데이터, 라이선스 표기를 요약한다. 긴 코드 블록(15줄 이상)이나 데이터 사본은 없다. 문서 이미지 16개 중 갓존슨 UI 캡처라고 설명된 것은 없다(캡션 기준). 인게임 캡처에 갓존슨 UI 요소가 함께 찍혔는지는 4절 확인 항목에 포함했다.
 - **QuestieDB / wago DB2**: 원본 `local.sqlite` 와 생성기 출력(`data/db/`)은 제외 대상이다. 압축 데이터 팩 `datapack/`(15항)과 데이터 고지·라이선스 사본(저장소 루트 `licenses/`)은 커밋한다. 테스트 표본은 원본 형식을 흉내 낸 몇 줄이다.
-- **Blizzard API 문서**: `tools/wowf_ask/testdata/api_sample*.lua` 3개(합계 294줄)는 첫 줄에 "손으로 흉내냄"이라고 적힌 표본이다. 실행 시 내려받는 원본은 `data/ask/api/`(제외 대상)에 저장된다. 커밋 대상 중 파생물은 `dev/WowfAsk/Query/RpcDeny.lua`(거부 API 이름 상수)뿐이며 NOTICE에 적었다.
+- **Blizzard API 문서**: `tools/wowf_ask/testdata/api_sample*.lua` 3개(합계 294줄)는 첫 줄에 "손으로 흉내냄"이라고 적힌 표본이다. 실행 시 내려받는 원본은 `data/ask/api/`(제외 대상)에 저장된다. 커밋 대상 중 파생물은 `dev/WowAsk/Query/RpcDeny.lua`(거부 API 이름 상수)뿐이며 NOTICE에 적었다.
 - **평가 세트**: `tools/wowf_ask/eval_grounding/questions.json`(74문항, 60KB)은 로컬 DB에서 뽑은 이름, ID, 좌표 일부를 정답 조건으로 담는다. 소량 파생이라 NOTICE에 예외로 적었다.
 - **Warcraft Wiki**: 문서와 위키 페이지가 사실 출처로 인용한다. 페이지 문장 복사 여부와 사이트 라이선스 조건은 확인하지 않았다 `[미검증]`.
 - **azeroth.wiki(wowdb)**: 대량 복제물 없음. `docs/results/data-source-wowdb.md`가 약관 검토와 "질문 단위 조회만" 결정을 기록한다. `tools/wowf_ask/test_wowdb.py`는 `FakeClient`(손으로 쓴 몇 건)만 쓴다(파일 머리말과 코드로 확인).
@@ -90,7 +90,7 @@
 - 백엔드가 실행 중 `Data.lua`를 다시 쓰므로 커밋해 두면 작업 트리가 항상 더러워지고, 응답 내용이 실수로 커밋될 수 있다.
 - `python -X utf8 -m wask.slots init`(`tools/wowf_ask` 폴더에서)은 빈 폴더에서 256개 폴더, TOC, 빈 `Data.lua`를 만든다(멱등). README 설치 절차의 첫 줄에 넣었다.
 - 영향: `install.ps1`은 슬롯 폴더가 없으면 경고하고 건너뛴다. 그래서 `wask.slots init`을 먼저 실행해야 한다. `test_service.RepoSlotsTest`는 슬롯 폴더가 없으면 건너뛴다.
-- 되돌리려면 `.gitignore`의 `dev/WowfAskSlots/` 줄을 지우고 `python -X utf8 -m wask.slots reset`으로 비운 뒤 커밋한다.
+- 되돌리려면 `.gitignore`의 `dev/WowAskSlots/` 줄을 지우고 `python -X utf8 -m wask.slots reset`으로 비운 뒤 커밋한다.
 
 ## 4. 사용자 확인이 필요한 항목
 
@@ -164,7 +164,7 @@
 - 게임/CurseForge 폴더는 읽기 전용. 쓰기는 `install.ps1`의 junction뿐. WoW 실행 중 WTF 수정 금지.
 - 다른 애드온 파일을 저장소에 복사하지 않는다.
 - 개인정보 커밋 금지: 계정 번호(WTF 하위 폴더명), 캐릭터명, 서버명, 길드명, GUID, 채팅, SavedVariables 값, 사용자 홈 경로.
-- 생성 데이터 커밋 금지: `data/`, `dev/WowfAskSlots/`, `docs/generated/`.
+- 생성 데이터 커밋 금지: `data/`, `dev/WowAskSlots/`, `docs/generated/`.
 - 문서의 사실은 `[관찰]` / `[미검증]`으로 구분한다.
 - 커밋은 사용자가 요청할 때만.
 - 파이썬은 `python -X utf8`로 실행한다(콘솔 코드 페이지 때문에 한글이 깨짐).
@@ -174,7 +174,7 @@
 python -X utf8 -m wask.slots init
 python -X utf8 tools/scan_addons.py          # 로컬 인벤토리(저장소에 커밋하지 않음)
 python -X utf8 -m unittest discover -s tools/wowf_ask -p "test_*.py"
-python -X utf8 dev/WowfAsk/tests/run_tests.py
+python -X utf8 dev/WowAsk/tests/run_tests.py
 ```
 
 개인 규칙(`rtk`, D: 워크트리, Battle.net 실행 루트, 테스트 캐릭터)은 공개 저장소 밖의 사용자 전역 설정(`~/.claude/CLAUDE.md`)이나 커밋하지 않는 `CLAUDE.local.md`로 옮기는 것을 권한다.
@@ -188,11 +188,11 @@ python -X utf8 dev/WowfAsk/tests/run_tests.py
 | `__pycache__` | 디스크에 3곳 있으나 이미 제외됨 |
 | `.playwright-mcp`, `*.bak`, `.omc`, `local/` | 작업 트리에 없음. 제외 규칙 있음 |
 | 임시 파일 | 점검 초기에 루트의 `tmp_t.txt`가 후보에 있었으나 점검 중 사라졌다. `tmp_*` 규칙 추가 |
-| PoC 잔재 | `dev/WowfProbe`, `tools/wowf_poc`, `data/poc/`는 작업 트리에 없음. 문서의 언급(`docs/09`, `docs/10` 92행, `docs/index.md` 15행, `docs/results/poc-*`, `dev/WowfAsk/tests/mock_wow.py` 1행)은 "저장소 밖 보관"을 밝힌 이력 서술이라 그대로 둔다 |
+| PoC 잔재 | `dev/WowfProbe`, `tools/wowf_poc`, `data/poc/`는 작업 트리에 없음. 문서의 언급(`docs/09`, `docs/10` 92행, `docs/index.md` 15행, `docs/results/poc-*`, `dev/WowAsk/tests/mock_wow.py` 1행)은 "저장소 밖 보관"을 밝힌 이력 서술이라 그대로 둔다 |
 | 죽은 코드 | 명확한 미사용 모듈은 찾지 못함. `tools/wowf_ask/eval_*.py`, `eval_grounding/`, `dashboard/dev_mock.py`는 평가·개발 도구로 문서에서 쓰임 |
 | 중복 문서 | README와 `docs/html/project-overview.html`이 구조 설명을 일부 겹쳐 담는다(README는 요약, 개요 HTML이 정본). 제3자 고지 내용은 NOTICE, `docs/14`, `licenses/THIRD_PARTY.txt`에 나뉘어 있고 NOTICE가 나머지를 가리킨다. 지울 중복은 없음 |
 | 옛 안내 | `tools/wowf_ask/README.md` 259행이 "커밋 전에 `python -X utf8 -m wask.slots reset`"을 안내한다. 슬롯 풀을 제외했으므로 이 줄은 더 이상 필요 없다(수정 제안). 같은 파일 10행의 "001..064"도 256개로 바뀐 사실과 다르다 |
-| `.gitignore` 동작 | `git check-ignore -v`로 `data/ask`, `data/addons.json`, `dev/WowfAskSlots`, `docs/generated`, `__pycache__`, `eval_grounding/runs`가 의도한 규칙에 걸리는 것을 확인 |
+| `.gitignore` 동작 | `git check-ignore -v`로 `data/ask`, `data/addons.json`, `dev/WowAskSlots`, `docs/generated`, `__pycache__`, `eval_grounding/runs`가 의도한 규칙에 걸리는 것을 확인 |
 | 작업 중 변화 | 점검 중 다른 작업자가 `docs/21-providers.md`, `docs/results/providers/`, `tools/wowf_ask/bench/`(작성 시점 `_common.py` 1개, 비밀·경로 검사 통과)를 만들었다 |
 | 한글 파일명 | 없음 |
 | 인코딩 | 모두 UTF-8. BOM 1개(`docs/results/ontology/competency_questions.csv`, 엑셀 호환용으로 보임) |
@@ -221,7 +221,7 @@ python -X utf8 dev/WowfAsk/tests/run_tests.py
 | `python -X utf8 -m unittest discover -s tools/wowf_ask -p "test_*.py"` | 표준(lupa 없음, Pillow 있음) | 528개 통과, 14개 건너뜀 |
 | 같음 | lupa 2.8 + Pillow | 528개 통과, 8개 건너뜀 |
 | `python -X utf8 -m unittest discover -s tools/wowf_db -p "test_*.py"` | lupa 2.8 | 39개 통과, 건너뜀 없음 |
-| `python -X utf8 dev/WowfAsk/tests/run_tests.py` | 표준(lupa 없음) | 시작 실패: `import lupa.lua51` (lupa 필수) |
+| `python -X utf8 dev/WowAsk/tests/run_tests.py` | 표준(lupa 없음) | 시작 실패: `import lupa.lua51` (lupa 필수) |
 | 같음 | lupa 2.8 | **1150/1151**. `rpc_rules` 1건 실패 |
 | 같음(비교: 실제 작업 트리, `data/` 있음) | lupa 2.8 | 1151/1151 |
 
@@ -237,9 +237,9 @@ python -X utf8 dev/WowfAsk/tests/run_tests.py
 
 ### 7.3 실패 원인과 최소 수정 제안
 
-- 테스트: `dev/WowfAsk/tests/run_tests.py`의 `sc_rpc_rules`
-- 원인: 기대값을 만들 때 실행 데이터 `data/ask/api/deny_extra.json`을 읽는다. 파일이 없으면 거부 목록을 빈 집합으로 둔다. 그런데 애드온 쪽은 저장소에 커밋된 생성물 `dev/WowfAsk/Query/RpcDeny.lua`(그 JSON에서 생성)를 그대로 쓰므로, 목록에 있는 API(예: `CanInspect`)에서 기대값과 실제값이 어긋난다.
-- 최소 수정 제안: `deny_extra.json`이 없으면 애드온이 로드한 `WowfAsk.RPC_DENY` 상수(=`Query/RpcDeny.lua`)를 거부 목록으로 쓴다. 즉 기준을 커밋된 파일로 바꾼다. `tools/wowf_ask/gen_rpc_deny.py --check`로 두 값의 일치는 따로 검사한다.
+- 테스트: `dev/WowAsk/tests/run_tests.py`의 `sc_rpc_rules`
+- 원인: 기대값을 만들 때 실행 데이터 `data/ask/api/deny_extra.json`을 읽는다. 파일이 없으면 거부 목록을 빈 집합으로 둔다. 그런데 애드온 쪽은 저장소에 커밋된 생성물 `dev/WowAsk/Query/RpcDeny.lua`(그 JSON에서 생성)를 그대로 쓰므로, 목록에 있는 API(예: `CanInspect`)에서 기대값과 실제값이 어긋난다.
+- 최소 수정 제안: `deny_extra.json`이 없으면 애드온이 로드한 `WowAsk.RPC_DENY` 상수(=`Query/RpcDeny.lua`)를 거부 목록으로 쓴다. 즉 기준을 커밋된 파일로 바꾼다. `tools/wowf_ask/gen_rpc_deny.py --check`로 두 값의 일치는 따로 검사한다.
 - 선택: `test_service.RepoSlotsTest`는 슬롯을 커밋하지 않기로 했으므로 임시 폴더에 `SlotStore.init()`을 돌려 검사하도록 바꾸거나 테스트를 지운다.
 
 ### 7.4 의존성
@@ -258,11 +258,11 @@ python -X utf8 dev/WowfAsk/tests/run_tests.py
 | 2 | 문서 | `docs` | 53 | 2.9MB(PNG 2.0MB 포함) |
 | 3 | 백엔드 | `tools/wowf_ask tools/scan_addons.py ':!tools/wowf_ask/dashboard' ':!tools/wowf_ask/wask/dashboard_server.py' ':!tools/wowf_ask/test_dashboard.py'` | 72 | 1.3MB |
 | 4 | 위키와 로컬 DB 생성기 | `wiki tools/wowf_db dev/WowfAskData` | 22 | 270KB |
-| 5 | 애드온 | `dev/WowfAsk` | 15 | 514KB |
+| 5 | 애드온 | `dev/WowAsk` | 15 | 514KB |
 | 6 | 대시보드 | `tools/wowf_ask/dashboard tools/wowf_ask/wask/dashboard_server.py tools/wowf_ask/test_dashboard.py` | 7 | 252KB |
 | 7 | 에이전트 지침(조건부) | `CLAUDE.md` (5절 일반화 후) | 1 | 3KB |
 
-합계 180개(이 문서 포함). 백엔드 묶음에는 점검 막바지에 생긴 `tools/wowf_ask/bench/`가 들어 있다. 커밋 직전에 `git add -n`으로 다시 센다. `dev/WowfAsk`는 경로 경계로 매칭되므로 `dev/WowfAskData`를 포함하지 않는다.
+합계 180개(이 문서 포함). 백엔드 묶음에는 점검 막바지에 생긴 `tools/wowf_ask/bench/`가 들어 있다. 커밋 직전에 `git add -n`으로 다시 센다. `dev/WowAsk`는 경로 경계로 매칭되므로 `dev/WowfAskData`를 포함하지 않는다.
 
 커밋 메시지 초안:
 
@@ -274,7 +274,7 @@ python -X utf8 dev/WowfAsk/tests/run_tests.py
    본문: C_Log 로그 tail과 슬롯 쓰기, 캐시·비용·워치독, wowlocal·wowwiki·wowgame·상태 MCP, 근거 검증, 메모리와 보존 기간, 설치 스크립트, 애드온 스캐너, 단위 테스트(표준 라이브러리만).
 4. `로컬 DB와 LLM 위키: QuestieDB·wago 생성기, 위키 체인`
    본문: 고정 sha 잠금 파일, 리터럴 파서 기반 생성기, wago DB2 변환, 위키 체인 적용, 생성기 출력 로더와 라이선스 사본. 생성 데이터는 포함하지 않음.
-5. `애드온: WowfAsk 인게임 UI와 오프라인 mock 테스트`
+5. `애드온: WowAsk 인게임 UI와 오프라인 mock 테스트`
    본문: 질문·상태 수집, C_Log 프레임과 pump, 슬롯 폴링, 링크·아이콘, 대화 스레드, RPC 허용 규칙, lupa 기반 mock 테스트.
 6. `대시보드: 로컬 웹 화면과 서버`
    본문: 127.0.0.1 전용 읽기 서버, SSE, 정리·이력·통계·콘솔·메모리 보기, 개발용 모의 서버.
@@ -293,13 +293,13 @@ git add <경로> && git status --short  # 남은 파일 확인
 ```
 git status --short                                   # 비어 있어야 한다(7번을 미룬 경우 CLAUDE.md 1줄만)
 git ls-files | wc -l                                 # 180 (또는 7번을 미루면 179). 작성 뒤 파일이 늘었으면 그만큼 더한다
-git ls-files | grep -E '^(data/|docs/generated/|dev/WowfAskSlots/)|Data_[a-z0-9]+\.lua$|\.sqlite|__pycache__|\.bak$|\.omc/|^local/|tmp_' ; echo "exit=$? (1이면 제외 대상 없음)"
+git ls-files | grep -E '^(data/|docs/generated/|dev/WowAskSlots/)|Data_[a-z0-9]+\.lua$|\.sqlite|__pycache__|\.bak$|\.omc/|^local/|tmp_' ; echo "exit=$? (1이면 제외 대상 없음)"
 git ls-files '*.png' | grep -v '^docs/img/'          # 출력 없어야 한다
 git ls-files -z | xargs -0 du -k | sort -rn | head -5 # 1MB 넘는 파일 없음 확인
 git grep -nIE 'sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_|AKIA[0-9A-Z]{12}|-----BEGIN' -- ':!docs/release-audit.md' ; echo "exit=$?"
 git grep -nIE 'Users[\\/]+[^<\\/]+[\\/]AppData|scratchpad[\\/]' ; echo "exit=$?"
-git grep -nIE 'Player-[0-9]+-[0-9A-F]{8}' -- ':!dev/WowfAsk/tests' ':!tools/wowf_ask/test_*'   # 테스트 밖 실제 GUID 없음
-git check-ignore -v data/ask dev/WowfAskSlots docs/generated
+git grep -nIE 'Player-[0-9]+-[0-9A-F]{8}' -- ':!dev/WowAsk/tests' ':!tools/wowf_ask/test_*'   # 테스트 밖 실제 GUID 없음
+git check-ignore -v data/ask dev/WowAskSlots docs/generated
 ```
 
 캐릭터명, 서버명, 길드명, 계정 번호는 값을 저장소에 적을 수 없으므로 위 목록에 없다. 커밋 뒤 터미널에서 직접 `git grep -n "<값>"`으로 확인한다.

@@ -180,7 +180,7 @@ class ApiTest(unittest.TestCase):
         self.assertTrue(d["sources"][0]["url"].startswith("https://"))
         self.assertIn(ZONE, d["context"])
         # report/sources는 게임 슬롯에 들어가지 않는다
-        slot = (self.e.store.root / "WowfAskSlot007" / "Data.lua").read_text(encoding="utf-8")
+        slot = (self.e.store.root / "WowAskSlot007" / "Data.lua").read_text(encoding="utf-8")
         self.assertNotIn("headline", slot)
         self.assertNotIn("https://", slot)
         self.assertEqual(self.e.get("/api/query/nope-1")[0].status, 404)

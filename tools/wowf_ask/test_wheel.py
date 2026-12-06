@@ -1,7 +1,7 @@
 """단일 wheel(`wow-ask`)의 구성과 설치 환경 시험(docs/36c 3.3.7, P3b 수용 기준 (1)(2)(3)(6)(6a)).
 
 - WheelContentsTest: `uv build --wheel` 로 임시 폴더에 wheel 을 만들어
-  (2) 파일 목록이 골든(testdata/wheel_files.txt)과 같다(시험, 평가·개발 도구, dev/WowfAskDev 없음),
+  (2) 파일 목록이 골든(testdata/wheel_files.txt)과 같다(시험, 평가·개발 도구, dev/WowAskDevTools 없음),
   (3) 글 파일에 개인정보 패턴(사용자 홈 경로, 게임 계정 폴더 이름, 이메일, 이 PC 의 사용자 이름, 저장소 금지 값 목록)이 0건,
   데이터 팩이 저장소 datapack/ 와 바이트가 같다, 라이선스 메타데이터.
 - WheelInstallTest: 그 wheel 을 임시 가상환경에 색인 없이 설치하고
@@ -47,7 +47,7 @@ PRIVACY = {
 }
 # 일부러 공개한 값. (wheel 안 파일 이름, 값의 sha256 앞 16자) 쌍으로만 허용한다(값은 이 파일에 쓰지 않는다).
 PRIVACY_ALLOW = {
-    ("wask/resources/addon/WowfAsk/Core/Info.lua", "6848cfbb6d778a67"),   # 애드온 정보 탭의 개발자 연락처(A.INFO.developer)
+    ("wask/resources/addon/WowAsk/Core/Info.lua", "6848cfbb6d778a67"),   # 애드온 정보 탭의 개발자 연락처(A.INFO.developer)
 }
 BINARY_SUFFIXES = {".xz", ".ttf", ".tga", ".woff2", ".woff", ".png", ".ico", ".blp"}
 
@@ -192,7 +192,7 @@ class WheelContentsTest(unittest.TestCase):
 
     def test_nothing_dev_only(self):
         bad = [n for n in self.names if re.search(r"(^|/)(test_[^/]*\.py|tests/|testdata/|bench/|eval_[^/]*|__pycache__/|[^/]*\.pyc)$|"
-                                                   r"WowfAskDev|dev_mock\.py|check_layout_stability\.py|gen_rpc_deny\.py|"
+                                                   r"WowAskDevTools|dev_mock\.py|check_layout_stability\.py|gen_rpc_deny\.py|"
                                                    r"persona_cases\.py|install\.ps1|uninstall\.ps1|/_user/", n)]
         self.assertEqual(bad, [])
         tops = {n.split("/")[0] for n in self.names}
@@ -270,7 +270,7 @@ class SdistTest(unittest.TestCase):
         for must in ("pyproject.toml", "LICENSE", "NOTICE.md", "datapack/local.sqlite.xz", "datapack/manifest.json",
                      "datapack/api/catalog.json", "tools/wowf_db/build.py", "tools/wowf_db/packer.py", "tools/wowf_db/SOURCES.lock.json"):
             self.assertIn(must, self.files)
-        self.assertFalse([n for n in self.files if n.startswith(("data/", "docs/", "site/", "dev/WowfAskDev/")) or "/_user/" in n
+        self.assertFalse([n for n in self.files if n.startswith(("data/", "docs/", "site/", "dev/WowAskDevTools/")) or "/_user/" in n
                           or n.endswith(".sqlite")])
 
 

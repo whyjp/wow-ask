@@ -1,6 +1,6 @@
 """와스크 인게임 글꼴(Wanted Sans Regular, OFL 1.1) 생성과 검사.
 
-    python -X utf8 tools/gen_addon_fonts.py --src <WantedSans-Regular.otf>   # 변환 + 서브셋, dev/WowfAsk/Fonts 에 쓴다
+    python -X utf8 tools/gen_addon_fonts.py --src <WantedSans-Regular.otf>   # 변환 + 서브셋, dev/WowAsk/Fonts 에 쓴다
     python -X utf8 tools/gen_addon_fonts.py --check                          # 저장소에 커밋된 결과만 검사(원본 OTF 불필요)
 
 WoW 클라이언트는 woff2 를 읽지 못하고, CFF 윤곽 .otf 를 읽는지 확인하지 못했다(docs/11 35절).
@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT_DIR = ROOT / "dev" / "WowfAsk" / "Fonts"
+OUT_DIR = ROOT / "dev" / "WowAsk" / "Fonts"
 OFL_DEFAULT = ROOT / "css" / "assets" / "fonts" / "OFL.txt"
 TTF_NAME = "WantedSans-Regular.ttf"
 OFL_NAME = "OFL.txt"

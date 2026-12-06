@@ -306,7 +306,7 @@ powershell -ExecutionPolicy Bypass -File tools\wowf_ask\uninstall.ps1
 | [`docs/07`](docs/07-lua-external-ipc-research.md), [`docs/08`](docs/08-beyond-wow-ai-architecture.md) | 애드온과 외부 프로그램의 통신 연구, wow-ai 비교 |
 | [`docs/brand.md`](docs/brand.md) | 이름 표기, 로고, 색 |
 | [`docs/html/project-overview.html`](docs/html/project-overview.html) | 구조, 기능, 사례를 정리한 개요(저장소를 받아 브라우저로 엽니다) |
-| [`tools/wowf_ask/README.md`](tools/wowf_ask/README.md), [`dev/WowfAsk/README.md`](dev/WowfAsk/README.md) | 서비스 옵션, 애드온 동작 |
+| [`tools/wowf_ask/README.md`](tools/wowf_ask/README.md), [`dev/WowAsk/README.md`](dev/WowAsk/README.md) | 서비스 옵션, 애드온 동작 |
 | [`wiki/README.md`](wiki/README.md) | LLM 위키 규칙 |
 
 ## 기여, 라이선스, 고지

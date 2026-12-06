@@ -1,4 +1,4 @@
-"""WowfAsk 백엔드 서비스 (docs/11 7절). 표준 라이브러리만.
+"""WowAsk 백엔드 서비스 (docs/11 7절). 표준 라이브러리만.
 
     wask serve --game-root "C:\\World of Warcraft\\_forever_"                 # 설치 환경
     python -X utf8 -m wask serve --game-root "C:\\World of Warcraft\\_forever_"  # 개발 체크아웃(tools/wowf_ask 폴더에서)
@@ -3524,7 +3524,7 @@ def main(argv=None) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     """서비스 옵션 파서. `wask serve`(wask.cli)가 데이터를 풀기 전에 같은 파서로 인자를 먼저 검사한다."""
-    ap = argparse.ArgumentParser(description="WowfAsk 백엔드 서비스", allow_abbrev=False)   # 약어 옵션 금지: wask serve 가 옵션 이름 그대로 읽는다
+    ap = argparse.ArgumentParser(description="WowAsk 백엔드 서비스", allow_abbrev=False)   # 약어 옵션 금지: wask serve 가 옵션 이름 그대로 읽는다
     ap.add_argument("--game-root", default=None,
                     help="읽기 전용: Logs\\General.log 위치. 기본은 환경 변수 WOWF_GAME_ROOT, 없으면 " + DEFAULT_GAME_ROOT)
     ap.add_argument("--repo", default=str(REPO), help="개발 체크아웃의 저장소 루트(위치 규칙은 wask_paths.Paths.dev)")
@@ -3532,7 +3532,7 @@ def build_parser() -> argparse.ArgumentParser:
                     help="설치 환경 배치: 읽기 자원(패키지) 폴더. 기본은 환경 변수 WASK_RESOURCE_DIR, 없으면 개발 체크아웃 배치(wask_paths.Paths.installed)")
     ap.add_argument("--data-dir", default=None,
                     help="쓰기 데이터 폴더(사용자 데이터 폴더). 기본은 환경 변수 WASK_DATA_DIR, 없으면 개발 배치는 --repo 아래, 설치 환경 배치는 OS 의 사용자 폴더")
-    ap.add_argument("--slots-root", default=None, help="기본 <repo>/dev/WowfAskSlots(설치 환경 배치는 <쓰기 폴더>/slots)")
+    ap.add_argument("--slots-root", default=None, help="기본 <repo>/dev/WowAskSlots(설치 환경 배치는 <쓰기 폴더>/slots)")
     ap.add_argument("--cache", default=None, help="기본 data/ask/cache.json. 상대 경로는 --repo(설치 환경 배치는 쓰기 폴더) 기준")
     ap.add_argument("--costs", default=None, help="기본 data/ask/costs.jsonl")
     ap.add_argument("--persona", default=None, help="페르소나(호칭·말투) 저장 파일(기본 data/ask/persona.json, 상대 경로는 --repo 기준, git 제외)")
