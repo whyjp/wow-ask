@@ -564,7 +564,7 @@ git status --short && git branch -a && git worktree list
 git log --oneline -5 -- docs/36-public-beta-plan.md
 
 # 프롬프트 접두 해시(1.4절의 값과 같아야 한다). tools/wowf_ask 에서 실행
-python -B -X utf8 -c "import hashlib, json, claude_runner as cr, local_mcp as lm, categories as cat; d=lambda o,**k: hashlib.sha256(json.dumps(o, ensure_ascii=False, **k).encode()).hexdigest()[:8]; print(hashlib.sha256(cr.SYSTEM_PROMPT.encode()).hexdigest()[:12], len(lm.TOOLS), d(lm.TOOLS), d(lm.TOOLS, sort_keys=True), len(cat.QUEST_HARNESS), len(cat.ZONE_QUEST_NOTICE))"
+python -B -X utf8 -c "import hashlib, json, claude_runner as cr, local_mcp as lm, wask.categories as cat; d=lambda o,**k: hashlib.sha256(json.dumps(o, ensure_ascii=False, **k).encode()).hexdigest()[:8]; print(hashlib.sha256(cr.SYSTEM_PROMPT.encode()).hexdigest()[:12], len(lm.TOOLS), d(lm.TOOLS), d(lm.TOOLS, sort_keys=True), len(cat.QUEST_HARNESS), len(cat.ZONE_QUEST_NOTICE))"
 # 기대 출력: 62daab772287 29 296982fd 33037393 994 220
 
 # 시험(단계 시작 전의 기준선). 저장소 루트에서 실행

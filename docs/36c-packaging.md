@@ -121,7 +121,7 @@
 
 | 항목 | 결정 | 근거 |
 |---|---|---|
-| 패키지 위치 | `tools/wowf_ask/wask/`(저장소 루트의 `src/wask/` 가 아니다) | 스크립트(`service.py` 등), 시험 117개(`sys.path.insert` 148곳), MCP 자식 5개, 설치 환경 시험(`test_installed_layout` 이 `tools/wowf_ask` 를 통째로 복사한다)이 모두 `tools/wowf_ask` 를 모듈 경로의 기준으로 쓴다. 그 폴더 안의 패키지는 경로 줄을 하나도 더하지 않고 `import wask.<이름>` 이 된다. 루트 `src/` 는 위 파일 대부분에 경로 줄을 더하고 실행기 경계 시험(`harness_modules`)의 범위를 바꾼다. 패키지 밖에 남는 것(시험, 평가, `bench/`, `testdata/`)이 위치로 wheel 밖이 되어 3.2 의 제외가 목록이 아니라 구조로 정해진다. K5 에서 `src/` 가 낫다고 판단하면 폴더 이동 한 번이다. 단점: 저장소 루트에서 `python -m wask` 는 코드 폴더가 모듈 경로에 없어 실패한다(`tools/wowf_ask` 에서 실행하거나 `PYTHONPATH=tools/wowf_ask`). 설치한 환경에서는 해당 없다 |
+| 패키지 위치 | `tools/wowf_ask/wask/`(저장소 루트의 `src/wask/` 가 아니다) | 스크립트(`service.py` 등), 시험 121개(`sys.path` 가 나오는 줄 152곳), MCP 자식 5개, 설치 환경 시험(`test_installed_layout` 이 `tools/wowf_ask` 를 통째로 복사한다)이 모두 `tools/wowf_ask` 를 모듈 경로의 기준으로 쓴다. 그 폴더 안의 패키지는 경로 줄을 하나도 더하지 않고 `import wask.<이름>` 이 된다. 루트 `src/` 는 위 파일 대부분에 경로 줄을 더하고 실행기 경계 시험(`harness_modules`)의 범위를 바꾼다. 패키지 밖에 남는 것(시험, 평가, `bench/`, `testdata/`)이 위치로 wheel 밖이 되어 3.2 의 제외가 목록이 아니라 구조로 정해진다. K5 에서 `src/` 가 낫다고 판단하면 폴더 이동 한 번이다. 단점: 저장소 루트에서 `python -m wask` 는 코드 폴더가 모듈 경로에 없어 실패한다(`tools/wowf_ask` 에서 실행하거나 `PYTHONPATH=tools/wowf_ask`). 설치한 환경에서는 해당 없다 |
 | 이름 | import·명령·패키지 폴더 `wask`, PyPI 프로젝트 `wow-ask`(2절) | |
 | 빌드 백엔드 | hatchling | 3.2 가 요구하는 "저장소의 다른 폴더(`css/`, `dev/WowfAsk/`, `wiki/`, `datapack/`)를 패키지 안 경로로 대응시키고 일부(`tests/`)를 빼는" 일이 `force-include`·`exclude` 선언이다. setuptools 는 패키지 밖 폴더를 담으려면 심볼릭 링크나 `build_py` 확장이 필요하다. 같은 일을 setuptools 로 해 보고 비교하지는 않았다 `[미검증]` |
 | `pyproject.toml` 골격 | `[build-system] hatchling`, `[project] dynamic = ["version"]`, `[project.scripts] wask = "wask.cli:main"`, `[tool.hatch.build.targets.wheel] packages = ["tools/wowf_ask/wask"]`. 이름, 설명, `requires-python`(`>=3.10`), `dependencies`, 선택 의존성은 그대로 | css·애드온·데이터 폴더의 대응과 제외, 라이선스 표기, 의존 추가는 P3b 의 일이다 |
@@ -135,7 +135,7 @@
 
 #### 3.3.3 K2 잎 모듈 `[관찰]` `[설계 판단]`
 
-`tools/wowf_ask/*.py` 의 import 그래프를 AST 로 뽑았다(함수 안 import 와 `executors/` 하위 패키지 import 포함, K1 뒤 최상위에 남은 시험이 아닌 모듈 52개). 다른 우리 모듈을 import 하지 않는 잎에서 시작해 의존 순서대로 한 묶음씩 옮겼고, 묶음 하나가 커밋 하나다. 묶음 안 모듈은 앞 묶음에서 옮긴 모듈과 표준 라이브러리만 import 한다(`test_wask_package` 가 패키지 안 모듈의 최상위 모듈 import 와 상대 import 를 막는다). 괄호의 두 수는 그 모듈을 import 하는 런타임·도구 파일 수와 시험 파일 수다(`tools/`, `dev/` 전체, 옮기기 전 기준, 모듈 자신 제외).
+`tools/wowf_ask/*.py` 의 import 그래프를 AST 로 뽑았다(함수 안 import 와 `executors/` 하위 패키지 import 포함, K1 뒤 최상위에 있던 시험이 아닌 모듈 52개). 다른 우리 모듈을 import 하지 않는 잎에서 시작해 의존 순서대로 한 묶음씩 옮기고, 묶음 하나가 커밋 하나다. 묶음 안 모듈은 앞 묶음에서 옮긴 모듈과 표준 라이브러리만 import 한다(`test_wask_package` 가 패키지 안 모듈의 최상위 모듈 import 와 상대 import 를 막는다). 괄호의 두 수는 그 모듈을 import 하는 런타임·도구 파일 수와 시험 파일 수다(`tools/`, `dev/` 전체, 이동 전 기준, 모듈 자신 제외).
 
 | 묶음 | 옮긴 모듈(런타임/시험 파일 수) |
 |---|---|
@@ -157,16 +157,16 @@
 | `claude_runner`, `service`, `dashboard_server`, `memory`, `retention`, `wowdb`, `progress`, `prefetch`, `executors/`, `dashboard/` | 하네스·서비스·대시보드. `prefetch` 는 MCP 자식 모듈을 import 한다 | K4 |
 | `eval_grounding`, `eval_place_knowledge`, `eval_quest_location`, `gen_rpc_deny`, `persona_cases`, `bench/`, `eval_grounding/` | 평가·개발 도구와 시험 자료. 패키지 밖에 남는다 | K5 |
 
-MCP 자식 5개는 스크립트 경로 실행을 유지했다. 옮긴 모듈이 `tools/wowf_ask/wask/` 에 있어서 자식 스크립트가 시작하면 스크립트 폴더(`sys.path[0]`)에서 `wask` 패키지를 찾는다. 그래서 자식이 import 하는 잎(`stat_effects`, `rep_standing`, `routing_geo`, `leveling_route`, `xp_estimate`, `zone_xp`, `wowf_io`, `wiki`, `profiles`)도 옮길 수 있었고 K3 로 미룬 모듈은 없다. 각 묶음 뒤에 5개 자식을 `Paths.mcp_command` 로 띄워 `initialize` 와 `tools/list` 를 보내 도구 수(`wowlocal` 29, `wowwiki` 3, `wowfstate` 6, `wowgame` 4, `wowdb-proxy` 3)와 정의 해시가 이동 전과 같음을 확인했다.
+MCP 자식 5개는 스크립트 경로로 실행된다. 옮긴 모듈이 `tools/wowf_ask/wask/` 에 있어서 자식 스크립트가 시작하면 스크립트 폴더(`sys.path[0]`)에서 `wask` 패키지를 찾는다. 그래서 자식이 import 하는 잎(`stat_effects`, `rep_standing`, `routing_geo`, `leveling_route`, `xp_estimate`, `zone_xp`, `wowf_io`, `wiki`, `profiles`)도 옮길 수 있어서 K3 로 미룬 모듈은 없다. 각 묶음 뒤에 5개 자식을 `Paths.mcp_command` 로 띄워 `initialize` 와 `tools/list` 를 보내 확인한다. 도구 수는 `wowlocal` 29, `wowwiki` 3, `wowfstate` 6, `wowgame` 4, `wowdb-proxy` 3 이고 정의 해시는 이동 전과 같다 `[관찰]`.
 
-묶음 안에서 import 줄 말고 고친 곳은 다음뿐이다.
+묶음에서 import 줄 말고 달라진 곳은 다음뿐이다.
 
-- 이중 import 블록(`try: import X` / `except ImportError: from . import X`): 옮긴 모듈은 블록 밖의 일반 `import wask.X` 로 빼고 상대 import 사본을 지웠다. 옮기지 않은 모듈(`executors` 등)의 블록은 그대로다. `entities` 의 `autolink` 가져오기는 `except` 쪽에 stub 이 있었는데 `autolink` 가 같은 패키지에 항상 있으므로 지웠다.
-- `prompts._local_has` 가 `local_mcp.py` 원문을 읽는 경로를 `Path(__file__).parent` 에서 `wask_paths.CODE_DIR` 로 바꿨다. `local_mcp` 가 패키지로 옮겨지면(K3) 이 읽기를 다시 정해야 한다.
-- `service.EPOCH_FILES`·`EPOCH_EXCLUDED`, `test_cache_route` 의 `REACHABLE_NOT_MATERIAL`·`CORE_MATERIAL`: 이름을 `wask/<이름>.py` 로 고쳤다.
-- 시험의 단언·경로 다섯 곳: `test_cache_route` 의 import 스캐너 자체 시험 기대 문자열(`zone_xp.py` → `wask/zone_xp.py`), `test_term_yeonque_post` 의 `service.py` 원문 단언(`import term_yeonque` → `import wask.term_yeonque as term_yeonque`), `test_query_id`·`test_dup_evidence` 가 모듈 원문을 읽는 경로, `test_path_sources` 의 허용 목록 이름. 그 밖의 시험 파일은 import 줄만 바뀌었다.
+- 이중 import 블록(`try: import X` / `except ImportError: from . import X`): 옮긴 모듈은 블록 밖의 일반 `import wask.X` 이고 상대 import 사본은 없다. 옮기지 않은 모듈(`executors` 등)의 블록은 그대로다. `entities` 의 `autolink` 가져오기는 같은 패키지에 항상 있으므로 stub 없이 일반 import 다.
+- `prompts._local_has` 는 `local_mcp.py` 원문을 `wask_paths.CODE_DIR / "local_mcp.py"` 로 읽는다(`Path(__file__)` 기준이 아니다). 이 읽기는 아래 K3 이월 항목이다.
+- `service.EPOCH_FILES`·`EPOCH_EXCLUDED`, `test_cache_route` 의 `REACHABLE_NOT_MATERIAL`·`CORE_MATERIAL`: 이름이 `wask/<이름>.py` 다.
+- 시험의 단언·경로 다섯 곳: `test_cache_route` 의 import 스캐너 자체 시험 기대 문자열(`wask/zone_xp.py`), `test_term_yeonque_post` 의 `service.py` 원문 단언(`import wask.term_yeonque as term_yeonque`), `test_query_id`·`test_dup_evidence` 가 모듈 원문을 읽는 경로(`wask/…`), `test_path_sources` 의 허용 목록 이름. 그 밖의 시험 파일은 import 줄만 다르다.
 
-결과(묶음마다 별도 워크트리에서 전체를 다시 돌렸다):
+결과(묶음마다 별도 워크트리에서 전체를 돌린다):
 
 | 항목 | 값 |
 |---|---|
@@ -177,7 +177,13 @@ MCP 자식 5개는 스크립트 경로 실행을 유지했다. 옮긴 모듈이 
 | `CACHE_SCHEMA` | 2 그대로 |
 | `EPOCH_SERVICE_NAMES` 본문 해시 | 모든 묶음에서 같다(함수 본문 안에 옮긴 모듈의 import 줄이 없다) |
 
-답 캐시 epoch 는 `EPOCH_FILES` 의 이름과 바이트가 바뀌어 묶음마다 달라지고, 이 변경을 처음 실행하면 기존 답 캐시가 한 번 비워진다(docs/11 45절 릴리스 메모).
+답 캐시 epoch 는 `EPOCH_FILES` 의 이름과 바이트가 묶음마다 달라지고, 이 변경을 처음 실행하면 기존 답 캐시가 한 번 비워진다(docs/11 45절 릴리스 메모).
+
+K3 로 넘기는 항목 `[관찰]`:
+
+- `prompts._local_has` 는 `CODE_DIR / "local_mcp.py"` 가 있어야 원문에서 도구 이름을 찾는다. wheel 배치에는 이 파일이 없으면(K3 에서 `local_mcp` 가 패키지 모듈이 되거나 wheel 에서 빠지면) 예외 없이 `False` 를 돌려 선택 도구가 프롬프트에서 조용히 빠진다. K3 에서 읽는 대상을 패키지 안의 위치나 `local_mcp` 가 내놓는 도구 목록으로 바꾸고, 설치 배치 시험에 이 경로를 넣는다.
+- `Paths.mcp_script`(`mcp_command` 가 쓴다)는 코드 폴더의 `<이름>.py` 를 가리킨다. wheel 배치에서는 이 파일이 없으므로 K3 에서 `python -m wask.<모듈>` 형태로 바꾸고, 설치 배치 시험의 도구 목록 확인이 그 명령을 쓰게 한다.
+- K5 의 문서 경로 일괄 갱신은 배포 고지 `NOTICE.md`(204행의 `tools/wowf_ask/wowf_io.py`)를 가장 먼저 처리한다.
 
 문서의 `tools/wowf_ask/<이름>.py` 표기는 옮긴 모듈에서 `tools/wowf_ask/wask/<이름>.py` 로 읽는다(목록은 `tools/wowf_ask/README.md`). 일괄 갱신은 K5 에서 한다(`docs/14`, `docs/18` 은 다른 브랜치가 고치는 중이다).
 
