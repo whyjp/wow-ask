@@ -35,10 +35,10 @@ REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 
 import wask.api_catalog as api_catalog  # noqa: E402
-import claude_runner  # noqa: E402
+import wask.claude_runner as claude_runner  # noqa: E402
 import wask.wask_paths as wask_paths  # noqa: E402
-import rpc_bridge  # noqa: E402
-import service  # noqa: E402
+import wask.rpc_bridge as rpc_bridge  # noqa: E402
+import wask.service as service  # noqa: E402
 
 QID_QUEST = 79192
 MAP = 1442            # 돌발톱 산맥(가정)
@@ -229,7 +229,7 @@ def build_service(root: Path, model: str, port: int | None, fake: bool = False):
     local = localdb.LocalDb.open(LOCAL_DB)
     if local is not None:
         local_cfg = wask_paths.mcp_command("local_mcp", "--db", str(LOCAL_DB))
-    import wowdb
+    import wask.wowdb as wowdb
     resolver = wowdb.Resolver(client=None, cache=wowdb.EntityCache(root / "entities_cache.json"), local=local)
     rpc = rpc_bridge.RpcBridge(root / "rpc", rpc_bridge.RpcCache(root / "rpc_cache.json"), write_calls=lambda s, r: None,
                                catalog=str(CATALOG) if CATALOG.is_file() else None,
@@ -241,7 +241,7 @@ def build_service(root: Path, model: str, port: int | None, fake: bool = False):
                              rpc=rpc, catalog_path=CATALOG, local=local, local_mcp=local_cfg)
     server = None
     if port:
-        import dashboard_server
+        import wask.dashboard_server as dashboard_server
         server = dashboard_server.start(svc, port, icons_dir=root / "icons")
     return svc, server, logs
 
@@ -303,7 +303,7 @@ def run_scenario(name: str, model: str, port: int | None, keep: bool, fake: bool
     svc.stop_event.set()
     runner.join(5)
     if server:
-        import dashboard_server
+        import wask.dashboard_server as dashboard_server
         dashboard_server.stop(server)
     res = summarize(name, sc, det or {}, slot_txt, addon.calls, wall)
     if keep:

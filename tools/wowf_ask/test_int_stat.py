@@ -14,7 +14,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "wowf_db"))
 
 import wask.categories as C  # noqa: E402
-import claude_runner as cr  # noqa: E402
+import wask.claude_runner as cr  # noqa: E402
 import wask.stat_effects as SE  # noqa: E402
 import test_prefetch as tp  # noqa: E402
 import test_tool_output as tto  # noqa: E402

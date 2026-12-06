@@ -27,7 +27,7 @@ REL_DEFAULT = re.compile(r"^(data|dev|wiki|css)(/|\\|$)")
 # 파일(또는 `폴더/` 접두) → 허용 이유
 ALLOWED = {
     "wask/wask_paths.py": "경로 계층: 이 모듈이 경로를 계산하는 한 곳이다",
-    "executors/claude_cli.py": "실행기 계층은 경로 계층을 import 하지 않는다(test_executor_boundary). 작업 폴더는 하네스가 RunRequest.workdir 로 항상 주고, "
+    "wask/executors/claude_cli.py": "실행기 계층은 경로 계층을 import 하지 않는다(test_executor_boundary). 작업 폴더는 하네스가 RunRequest.workdir 로 항상 주고, "
                                "이 값은 workdir 없이 부르는 단독 사용의 마지막 기본값이다",
     "gen_rpc_deny.py": "게임 API 거부 목록 생성 도구(개발용, wheel 에 넣지 않는다. 36c 5.5). 저장소 루트 기준으로 동작한다",
     "bench/": "성능·평가 도구(개발 전용, wheel 에 넣지 않는다. 36c 3.2). 저장소 루트 기준으로 동작한다",
@@ -183,7 +183,7 @@ class PathSourceTest(unittest.TestCase):
         self.assertEqual([h[2] for h in hits], ["--db", "--other", None])
         rest = unallowed_hits("wask/local_mcp.py", hits)
         self.assertEqual([h[0] for h in rest], [2, 3])
-        self.assertEqual(unallowed_hits("service.py", hits), hits)
+        self.assertEqual(unallowed_hits("wask/service.py", hits), hits)
 
     def test_game_root_literal_only_in_paths_layer(self):
         """게임 폴더 기본 경로 문자열은 wask_paths 한 곳(36c 5.3). 다른 런타임·도구 파일은 resolve_game_root 를 부른다."""

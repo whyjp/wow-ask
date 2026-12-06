@@ -7,8 +7,8 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from executors.base import CANCEL_ANSWERED, CANCEL_STALLED, CancelToken, RunRequest  # noqa: E402
-from executors.claude_cli import ClaudeCliExecutor, build_argv, join_reapers  # noqa: E402
+from wask.executors.base import CANCEL_ANSWERED, CANCEL_STALLED, CancelToken, RunRequest  # noqa: E402
+from wask.executors.claude_cli import ClaudeCliExecutor, build_argv, join_reapers  # noqa: E402
 import test_rawloop_golden as RG  # noqa: E402
 
 REQ = RunRequest(system="SYS", prompt="질문", tools=("WebSearch",), schema={"type": "object"}, model="haiku", tier="deep")

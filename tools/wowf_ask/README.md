@@ -13,13 +13,14 @@ B가 소유하는 파일은 `service.py`, `slots.py`, `test_service.py`, 이 REA
 - 계산·조회: `stat_effects`, `rep_standing`, `routing_geo`, `leveling_route`, `xp_estimate`, `zone_xp`, `wowf_io`, `wiki`, `grounding`, `iconstore_blp`
 - 글 정리: `answer_clean`, `autolink`, `harness_events`, `categories`, `thread_policy`
 - 데이터 사용: `profiles`, `collect`, `localdb`
-- 하네스 조립: `entities`
+- 하네스 조립: `entities`, `claude_runner`(파사드), `harness_run`, `watchdog`, `prefetch`, `executors/`(실행기 어댑터, `wask.executors`)
+- 서비스와 대시보드: `service`, `dashboard_server`, `memory`, `retention`, `wowdb`, `progress`, `rpc_bridge`
 - 게임 API 카탈로그: `api_catalog`(+ `api_deny_ident.json`)
 - MCP 자식 5개(`python -m wask.<이름>` 으로 실행): `local_mcp`, `wiki_mcp`, `state_mcp`, `game_mcp`, `wowdb_proxy_mcp`(+ `wowdb_tools.json`)
 
-옮기지 않은 것: 명령줄 진입이 있는 `slots`·`report`·`iconstore`·`npc_names`(문서의 명령이 그대로라 K5), `executors/` 를 import 하는 `watchdog`·`harness_run`(K4), 서비스·하네스·대시보드(K4), 평가·개발 도구(K5). 이유와 묶음 표는 docs/36c 3.3.3.
+옮기지 않은 것: 명령줄 진입이 있는 `slots`·`report`·`iconstore`·`npc_names`(문서의 명령이 그대로라 K5), 서비스 시작 파일 `service.py`(`wask/service.py` 의 main 을 부르는 한 줄 진입, K5), 평가·개발 도구(K5). 이유와 묶음 표는 docs/36c 3.3.3.
 
-버전 확인: `tools/wowf_ask` 에서 `python -m wask --version`(설치한 환경에서는 `wask --version`). 패키지 안 모듈은 아직 옮기지 않은 최상위 모듈을 import 하지 않는다(`test_wask_package`).
+버전 확인: `tools/wowf_ask` 에서 `python -m wask --version`(설치한 환경에서는 `wask --version`). 패키지 안 모듈은 최상위 모듈을 import 하지 않는다. 예외는 위 K5 모듈 4개뿐이다(`test_wask_package`).
 
 ## 사용법
 ```
@@ -120,7 +121,7 @@ service 옵션:
 - **옵션:**
   - `--no-wowdb`: 이름 해석을 끈다.
   - `--fake`: 기본적으로 해석하지 않는다. `--fake-wowdb`를 주면 실제 wowdb를 쓴다.
-- **수동 확인:** `python -X utf8 tools/wowf_ask/wowdb.py s "Frostbolt" --level 20`.
+- **수동 확인:** `python -X utf8 -m wask.wowdb s "Frostbolt" --level 20`(`tools/wowf_ask` 폴더에서).
 
 ## 한도 상향과 NPC 위치 (계약 16, v4.0)
 - **한도:** `lines`는 최대 16줄, 줄당 700자, 합계 8000바이트다(`claude_runner`가 자른다). `refs`는 최대 16개다.

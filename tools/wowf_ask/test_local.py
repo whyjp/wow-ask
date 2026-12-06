@@ -10,8 +10,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import wask.localdb as localdb  # noqa: E402
-import service as sv  # noqa: E402
-import wowdb as wd  # noqa: E402
+import wask.service as sv  # noqa: E402
+import wask.wowdb as wd  # noqa: E402
 from test_service import BASE_Q, SID, QC, Env  # noqa: E402
 from test_wowdb import FakeClient  # noqa: E402
 
@@ -250,7 +250,7 @@ class FactionTest(unittest.TestCase):
             self.assertEqual(got[(tier, "Human")], ["--faction", "Alliance", "--race", "Human"] + ["--level", str(BASE_Q["level"])])
             self.assertEqual(got[(tier, "NightElf")], ["--faction", "Alliance", "--race", "NightElf"] + ["--level", str(BASE_Q["level"])])
             self.assertEqual(got[(tier, "Orc")], ["--faction", "Horde", "--race", "Orc"] + ["--level", str(BASE_Q["level"])])
-        import claude_runner as cr
+        import wask.claude_runner as cr
         self.assertIn("|Human|", cr.cache_key(cr.validate_query(BASE_Q)))      # 응답 캐시 키에 종족
 
     def test_race_filter_excludes_other_race(self):
@@ -286,7 +286,7 @@ class FactionTest(unittest.TestCase):
         r = wd.Resolver(self.client, wd.EntityCache(None), local=self.db)
         self.assertIsNone(r.resolve("q", "Horde Only Quest", 20, faction="Alliance"))
         self.assertEqual([a for t, a in self.client.calls if t == "search"], ["Horde Only Quest"])   # 폴백 시도
-        self.assertIn("Alliance", __import__("claude_runner").cache_key(__import__("claude_runner").validate_query(BASE_Q)))
+        self.assertIn("Alliance", sys.modules["wask.claude_runner"].cache_key(sys.modules["wask.claude_runner"].validate_query(BASE_Q)))
 
 
 @unittest.skipUnless(REAL_DB.is_file(), "data/db/local.sqlite 없음")

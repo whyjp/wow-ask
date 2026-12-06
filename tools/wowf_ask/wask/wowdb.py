@@ -2,7 +2,7 @@
 
 모델이 쓴 `{s:영어 이름}` 토큰을 숫자 ID 엔티티로 확정한다. 외부로는 게임 엔티티 이름만 보낸다(질문 텍스트 없음).
 
-    python -X utf8 tools/wowf_ask/wowdb.py s "Frostbolt" --level 20   # 실제 1건 조회(수동 확인용)
+    python -X utf8 -m wask.wowdb s "Frostbolt" --level 20   # 실제 1건 조회(수동 확인용, tools/wowf_ask 폴더에서)
 """
 from __future__ import annotations
 
@@ -15,11 +15,7 @@ import urllib.request
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
-    sys.path.insert(0, str(HERE))
-
-import claude_runner  # noqa: E402  (harvest_entities, pick_rank 사용)
+import wask.claude_runner as claude_runner  # noqa: E402  (harvest_entities, pick_rank 사용)
 
 MCP_URL = os.environ.get("WOWF_WOWDB_MCP_DIRECT", "https://azeroth.wiki/api/mcp")
 # 기본 python-urllib UA는 403 (2026-12-02 확인). 일반 UA를 쓴다.

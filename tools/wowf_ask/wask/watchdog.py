@@ -101,10 +101,7 @@ class Watchdog:
     def on_raw(self, ev: dict) -> None:
         """claude stream-json 원시 줄 하나(시험과 진단 도구용 호환 입구). 어댑터의 파서로 정규 이벤트로 바꿔 on_event 에 넘긴다."""
         if self._raw_parser is None:
-            try:
-                from executors.claude_cli import RawEventParser
-            except ImportError:  # pragma: no cover
-                from .executors.claude_cli import RawEventParser
+            from wask.executors.claude_cli import RawEventParser
             self._raw_parser = RawEventParser(trace=self.trace_on)
         for cev in self._raw_parser.feed(ev):
             self.on_event(cev)

@@ -15,7 +15,7 @@ REPO = Path(__file__).resolve().parents[3]
 OUT = REPO / "data" / "ask" / "bench"     # 결과 파일(원문 답 포함 가능)은 gitignore 대상 data/ 아래에만 쓴다
 OUT.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(REPO / "tools" / "wowf_ask"))
-import claude_runner as c  # noqa: E402
+import wask.claude_runner as c  # noqa: E402
 import wask.categories as categories  # noqa: E402
 import wask.wask_paths as wask_paths  # noqa: E402
 

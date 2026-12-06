@@ -15,8 +15,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-import claude_runner as cr  # noqa: E402
-import service as sv  # noqa: E402
+import wask.claude_runner as cr  # noqa: E402
+import wask.service as sv  # noqa: E402
 import wask.term_yeonque as ty  # noqa: E402
 from test_service import BASE_Q, SID, QC, Env, read_slot  # noqa: E402
 
@@ -408,7 +408,7 @@ class ServicePathTest(unittest.TestCase):
 class WiringTest(unittest.TestCase):
     """호출 지점이 service.py 에 있는지(변이 시험이 잡는 자리)와 불변 조건."""
 
-    SRC = (HERE / "service.py").read_text(encoding="utf-8")
+    SRC = (HERE / "wask" / "service.py").read_text(encoding="utf-8")
 
     def test_call_sites_exist(self):
         s = self.SRC
@@ -417,7 +417,7 @@ class WiringTest(unittest.TestCase):
         self.assertIn("term_yeonque.normalize_res(res, question)", s)
 
     def test_prompt_modules_untouched_by_this_feature(self):
-        for name in ("claude_runner.py", "wask/local_mcp.py"):
+        for name in ("wask/claude_runner.py", "wask/local_mcp.py"):
             self.assertNotIn("term_yeonque", (HERE / name).read_text(encoding="utf-8"))
 
 

@@ -20,7 +20,7 @@ sys.path.insert(0, str(HERE.parent / "wowf_db"))
 
 import wask.categories as C  # noqa: E402
 import wask.local_mcp as LM  # noqa: E402
-import prefetch as PF  # noqa: E402
+import wask.prefetch as PF  # noqa: E402
 import test_quest_series as TS  # noqa: E402
 
 # 합성 퀘스트: 4001 "혼자"(시작 가 NPC, 완료 가 NPC). 목표 4개 중 3개 완료 상태를 만든다.
@@ -174,8 +174,8 @@ class ProgressTest(unittest.TestCase):
 
     def test_notice_reaches_deep_tier_query_from_game_payload(self):
         """게임 Q 페이로드 -> service.query_input -> validate_query -> harness_for 로 이어져도 meta.quests 가 남아 꼬리 문장이 붙는다."""
-        import claude_runner as cr
-        import service as S
+        import wask.claude_runner as cr
+        import wask.service as S
         p = {"intent": "ask", "race": "Human", "faction": "Alliance", "class": "MAGE", "level": 28, "locale": "koKR",
              "text": "현재 혼자 가는 퀘스트를 마무리 하려면 어딜가야해? 가는방법은?",
              "quests": "174,25,0,별 관측~4001,13,0,혼자 가는 퀘스트"}

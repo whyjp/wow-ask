@@ -15,8 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import wask.api_catalog as api_catalog  # noqa: E402
 import wask.collect as co  # noqa: E402
-import rpc_bridge  # noqa: E402
-import service as sv  # noqa: E402
+import wask.rpc_bridge as rpc_bridge  # noqa: E402
+import wask.service as sv  # noqa: E402
 import slots as sl  # noqa: E402
 import test_service as ts_  # noqa: E402
 

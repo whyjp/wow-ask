@@ -6,7 +6,7 @@ import io
 import json
 import unittest
 
-import claude_runner as cr
+import wask.claude_runner as cr
 
 GOOD = {"intent": "hunt", "race": "Human", "faction": "Alliance", "class": "HUNTER", "level": 12, "locale": "koKR"}
 LIMIT_KEYS = ("maxItems", "maxLength", "minItems", "additionalProperties")
@@ -397,7 +397,7 @@ class ServiceIntegration(unittest.TestCase):
     """서비스 동시 실행 경로: 거부된 시도로 확정한 자세한 답의 tier_runs 와 비용 행."""
 
     def test_tier_runs_and_cost_rows(self):
-        import service as sv
+        import wask.service as sv
         from test_multi import ASK, wait
         from test_service import SID, QC, Env
         base = sv.make_fake_ask(delay=0.3, fast_delay=0.05, cost=0.02)
@@ -431,7 +431,7 @@ class ServiceIntegration(unittest.TestCase):
         self.assertTrue(d.get("cost_unknown") or d.get("cost_usd") is not None)
 
     def test_cost_fields(self):
-        import service as sv
+        import wask.service as sv
         self.assertEqual(sv.cost_fields(None, {"meta": {"cost_unknown": True}}), {"cost_usd": None, "cost_unknown": True})
         self.assertEqual(sv.cost_fields(0.001, {"meta": {"cost_estimated": True}}), {"cost_usd": 0.001, "cost_estimated": True})
         self.assertEqual(sv.cost_fields(None, {"meta": {}}), {"cost_usd": 0.0})     # 기존 동작(캐시 등)
@@ -458,7 +458,7 @@ class EvalCost(unittest.TestCase):
 
 class ServiceStats(unittest.TestCase):
     def test_schema_stats_for_tier_runs(self):
-        import service
+        import wask.service as service
         # 0도 기록한다(정상과 미기록 구분). 러너가 timing 을 주지 않은 결과는 미기록
         self.assertEqual(service.schema_stats({"timing": {"schema_rejects": 0, "schema_errors": []}}), {"schema_rejects": 0})
         self.assertEqual(service.schema_stats({"ok": False}), {})

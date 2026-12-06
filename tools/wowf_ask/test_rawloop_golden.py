@@ -15,8 +15,8 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import claude_runner as cr  # noqa: E402
-import prefetch  # noqa: E402
+import wask.claude_runner as cr  # noqa: E402
+import wask.prefetch as prefetch  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 GOLDEN = HERE / "testdata" / "rawloop_golden.json"

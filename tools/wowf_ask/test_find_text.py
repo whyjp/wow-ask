@@ -10,7 +10,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-import claude_runner as cr  # noqa: E402
+import wask.claude_runner as cr  # noqa: E402
 import wask.local_mcp as LM  # noqa: E402
 
 QUEST_COLS = ("id, name_ko, name_en, level, min_level, max_level, race_mask, class_mask, zone_id, ui_map_id, starter_kind, "

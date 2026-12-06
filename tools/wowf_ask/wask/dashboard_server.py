@@ -31,7 +31,7 @@ CTYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=
           ".json": "application/json; charset=utf-8", ".woff2": "font/woff2"}
 _STATIC_NAME = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,80}$")
 _PID_RE = re.compile(r"^[0-9a-f]{8}$")
-from memory import TID_RE as _TID_RE  # noqa: E402  대화 식별자(스레드 코드 또는 default)
+from wask.memory import TID_RE as _TID_RE  # noqa: E402  대화 식별자(스레드 코드 또는 default)
 _CAT_RE = re.compile(r"^[a-z_]{1,20}$")
 PERSONA_BODY_MAX = 1024   # PUT 본문 상한(바이트). 호칭 12자 + 말투 40자는 JSON 으로도 이보다 훨씬 작다
 SSE_SNAPSHOT = 30
@@ -343,7 +343,7 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---------- 아이콘 프록시 (계약 13.5) ----------
     def _icon(self, p: str):
-        import claude_runner
+        import wask.claude_runner as claude_runner
         srv = self.server
         path = claude_runner.icon_path(p)
         if not path:

@@ -157,7 +157,7 @@ class TestTalentTool(unittest.TestCase):
         t = {x["name"]: x for x in LM.TOOLS}["local_talent"]
         self.assertIn("local_ability 대신 이 도구를 먼저", t["description"])
         self.assertTrue({"spec", "tree", "name", "level", "class"} <= set(t["inputSchema"]["properties"]))
-        import claude_runner as CR
+        import wask.claude_runner as CR
         self.assertIn("local_talent", CR.LOCAL_PROMPT)                      # 러너 프롬프트의 특성 질문 안내
         self.assertIn("mcp__wowlocal__local_talent", CR.LOCAL_TOOLS)
         p = self.dir / "sp.json"

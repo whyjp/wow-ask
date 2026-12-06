@@ -10,7 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import wask.categories as K  # noqa: E402
-import claude_runner as cr  # noqa: E402
+import wask.claude_runner as cr  # noqa: E402
 
 # 2026-12-03 측정: deep_system_prompt(wowdb, wowlocal, wowwiki), 저장 상태와 하네스 없음
 BASE_SYSTEM_CHARS = 10114

@@ -8,7 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import wask.autolink as al  # noqa: E402
-import service as sv  # noqa: E402
+import wask.service as sv  # noqa: E402
 from test_service import BASE_Q, SID, QC, Env  # noqa: E402
 
 # 사용자 스크린샷 사례: 로그 퀘스트 2개, wowlocal(local_quest 301) 결과의 NPC 2명
@@ -142,7 +142,7 @@ class RefsOverflowTest(unittest.TestCase):
 
     def test_finalize_refs_also_limits(self):
         """finalize_refs 만 거치는 경로(먼저 쓰는 답)도 같은 규칙: 넘친 토큰은 평문, 상한 이하는 그대로."""
-        import claude_runner as cr
+        import wask.claude_runner as cr
         ents = {f"q:{i}": {"k": "q", "id": i, "ko": f"퀘스트{i}"} for i in range(20)}
         line = " ".join("{q:%d}" % i for i in range(20))
         r = cr.finalize_refs({"lines": [line], "entities": dict(ents)})
@@ -409,14 +409,14 @@ class RecipeHarvestTest(unittest.TestCase):
         self.assertEqual(sorted(st), ["i:1", "s:818"])                 # reagents[] 는 부모 키로 아이템(kind 없는 행 일반 규칙), product 는 recipe 응답에서만
 
     def test_finalize_keeps_harvested_tokens(self):
-        from claude_runner import finalize_refs
+        from wask.claude_runner import finalize_refs
         res = {"lines": ["제작법 {s:1257410}: 재료 {i:5498} 6개, 결과 {i:253969}."], "entities": harvest(RECIPE_ID)}
         out = finalize_refs(res)
         self.assertEqual(out["lines"], ["제작법 {s:1257410}: 재료 {i:5498} 6개, 결과 {i:253969}."])
         self.assertEqual([r["id"] for r in out["refs"]], [1257410, 5498, 253969])
 
     def test_unharvested_id_still_dropped_and_punct_tidied(self):
-        from claude_runner import finalize_refs
+        from wask.claude_runner import finalize_refs
         res = {"lines": ["재료는 진주 2개({i:5498}, {i:42}), 끝.", "( {i:42} ) 시작 {i:5498}", "그냥 문장, (괄호) 유지."],
                "entities": harvest(RECIPE_ID)}
         out = finalize_refs(res)
@@ -459,7 +459,7 @@ class RecipeExtraHarvestTest(unittest.TestCase):
         self.assertEqual(harvest({**DUNGEON, "kind": "place"}), {})                      # 다른 kind 는 불변
 
     def test_finalize_keeps_vendor_and_loot(self):
-        from claude_runner import finalize_refs
+        from wask.claude_runner import finalize_refs
         out = finalize_refs({"lines": ["{g:248202}에게서 {i:253970}을, 드롭은 {i:5187}"],
                              "entities": {**harvest(RECIPE_LEARN), **harvest(DUNGEON)}})
         self.assertEqual(out["lines"], ["{g:248202}에게서 {i:253970}을, 드롭은 {i:5187}"])
@@ -498,7 +498,7 @@ class RecipeNameCollisionTest(unittest.TestCase):
 
 class DropTidyTest(unittest.TestCase):
     def fin(self, *lines, ents=None):
-        from claude_runner import finalize_refs
+        from wask.claude_runner import finalize_refs
         return finalize_refs({"lines": list(lines), "entities": ents or {}})["lines"]
 
     def test_separators_around_dropped(self):
@@ -588,14 +588,14 @@ class CatalogMountHarvestTest(unittest.TestCase):
         self.assertNotIn("lv", st["i:18241"])             # required_level 은 아이템 레벨이 아니다
 
     def test_tokens_survive_finalize(self):
-        import claude_runner as cr
+        import wask.claude_runner as cr
         line = "[구매 조건] 판매 NPC는 {g:12783}입니다. 마구는 {i:18241}이며 가격은 100골드입니다."
         r = cr.finalize_refs({"lines": [line], "entities": kindless(CATALOG_MOUNT)})
         self.assertEqual(r["lines"], [line])
         self.assertEqual({(x["k"], x["id"]) for x in r["refs"]}, {("g", 12783), ("i", 18241)})
 
     def test_harvest_result_dispatch(self):
-        import claude_runner as cr
+        import wask.claude_runner as cr
         st = {}
         cr.harvest_result("mcp__wowlocal__local_catalog", json.dumps(CATALOG_MOUNT, ensure_ascii=False), st)
         self.assertIn("g:12783", st)
@@ -680,13 +680,13 @@ class KindlessRowsTest(unittest.TestCase):
 class KoNameTokenTest(unittest.TestCase):
     def test_korean_name_token_resolves_to_known_entity(self):
         """모델이 한글 이름 토큰({g:발굴조사단장 스톰파이크})을 써도 이미 아는 엔티티(한 개)면 원격 조회 없이 같은 ID 로 확정한다."""
-        import claude_runner as cr
+        import wask.claude_runner as cr
         r = cr.finalize_refs({"lines": ["끝내는 NPC는 {g:발굴조사단장 스톰파이크}입니다."], "entities": harvested()})
         self.assertEqual(r["lines"], ["끝내는 NPC는 {g:1356}입니다."])
 
     def test_same_korean_name_twice_stays_plain(self):
         """같은 한글 이름이 둘 이상이면 어느 것인지 모른다: 임의 링크 대신 평문(영어 이름의 기존 동작은 그대로)."""
-        import claude_runner as cr
+        import wask.claude_runner as cr
         ents = {"q:174": {"k": "q", "id": 174, "n": "Star Watching A", "ko": "별 관측"},
                 "q:175": {"k": "q", "id": 175, "n": "Star Watching B", "ko": "별 관측"},
                 "g:1": {"k": "g", "id": 1, "n": "Guard", "ko": "경비병", "lv": 10},
@@ -698,7 +698,7 @@ class KoNameTokenTest(unittest.TestCase):
 
     def test_service_known_counts_unique_korean_names_only(self):
         """_finalize 의 원격 해석 제외 목록: 한글 이름이 하나뿐일 때만 이미 아는 이름이다."""
-        import claude_runner as cr
+        import wask.claude_runner as cr
         seen = []
 
         class Svc(sv.AskService):
@@ -735,7 +735,7 @@ class KindlessRealDbTest(unittest.TestCase):
 
     def test_table_rows_all_collected(self):
         import wask.local_mcp as local_mcp
-        import claude_runner as cr
+        import wask.claude_runner as cr
         checked = 0
         for name, args in self.CALLS:
             srv = local_mcp.LocalServer(REAL, faction="Alliance", race="Skyborne", klass="MAGE", level=28)

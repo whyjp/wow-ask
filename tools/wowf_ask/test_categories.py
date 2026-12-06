@@ -8,7 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import wask.categories as C  # noqa: E402
-import claude_runner as cr  # noqa: E402
+import wask.claude_runner as cr  # noqa: E402
 
 DASH = Path(__file__).resolve().parent / "dashboard"
 
@@ -157,12 +157,12 @@ class WiringTest(unittest.TestCase):
         self.assertNotIn("퀘스트 하네스", f[f.index("--system-prompt") + 1])
 
     def test_runner_source_wires_harness_and_plan(self):
-        src = (Path(__file__).resolve().parent / "claude_runner.py").read_text(encoding="utf-8")
+        src = (Path(__file__).resolve().parent / "wask" / "claude_runner.py").read_text(encoding="utf-8")
         self.assertEqual(src.count("harness=categories.harness_for(q) if tier == \"deep\" else \"\""), 2)
         self.assertIn('res["plan"] = categories.plan_for', src)
 
     def test_service_records_plan_and_dashboard_shows_it(self):
-        svc = (Path(__file__).resolve().parent / "service.py").read_text(encoding="utf-8")
+        svc = (Path(__file__).resolve().parent / "wask" / "service.py").read_text(encoding="utf-8")
         self.assertIn('rec["plan"] = dict(res["plan"])', svc)
         self.assertIn('"local_only", "plan", "marks")', svc)
         js = (DASH / "app.js").read_text(encoding="utf-8")

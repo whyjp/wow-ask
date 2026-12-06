@@ -12,10 +12,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import memory  # noqa: E402
-import retention  # noqa: E402
-import rpc_bridge  # noqa: E402
-import service as sv  # noqa: E402
+import wask.memory as memory  # noqa: E402
+import wask.retention as retention  # noqa: E402
+import wask.rpc_bridge as rpc_bridge  # noqa: E402
+import wask.service as sv  # noqa: E402
 from test_service import BASE_Q, SID, QC, Env, read_slot  # noqa: E402
 
 ASK = {**BASE_Q, "intent": "ask"}
@@ -43,7 +43,7 @@ class ThreadStoreTest(unittest.TestCase):
         self.st = memory.ThreadStore(tmpdir() / "threads", clock=self.clock)
 
     def test_constants_follow_runner(self):
-        import claude_runner as cr
+        import wask.claude_runner as cr
         self.assertEqual(memory.TURNS_MAX, getattr(cr, "THREAD_TURNS", 4))
         self.assertEqual(memory.TURNS_MAX, 4)
         if hasattr(cr, "THREAD_BLOCK_MAX_CHARS"):
@@ -117,7 +117,7 @@ class ThreadStoreTest(unittest.TestCase):
         self.assertEqual(th["turns"][1]["other"], 1)
         self.assertEqual(th["turns"][1]["flag"], "uncertain")
         self.assertEqual(th["unresolved"], [{"q": "열쇠", "why": "deep_fail"}])
-        import claude_runner
+        import wask.claude_runner as claude_runner
         if hasattr(claude_runner, "validate_thread"):
             v = claude_runner.validate_thread(th)
             self.assertEqual(len(v["turns"]), 2)
@@ -376,8 +376,8 @@ class ServiceMemoryTest(unittest.TestCase):
         self.assertIn(SECRET_Q, (self.root / "threads" / f"{TID}.json").read_text(encoding="utf-8"))  # 로컬 L1 만
 
     def test_service_has_no_upload_code(self):
-        for name in ("memory.py", "retention.py"):
-            src = (Path(sv.__file__).parent / name).read_text(encoding="utf-8")
+        for mod in (memory, retention):
+            src = Path(mod.__file__).read_text(encoding="utf-8")
             for bad in ("urllib", "requests", "http.client", "socket"):
                 self.assertNotIn(bad, src)
 
@@ -386,7 +386,7 @@ class ServiceMemoryTest(unittest.TestCase):
         st = self.e.svc.state()
         self.assertEqual(set(st["retention"]) >= {"last_run", "enabled", "size_bytes", "deleted"}, True)
         self.assertTrue(st["memory"]["enabled"])
-        import dashboard_server
+        import wask.dashboard_server as dashboard_server
         srv = dashboard_server.start(self.e.svc, 0)
         self.addCleanup(dashboard_server.stop, srv)
         port = srv.server_address[1]

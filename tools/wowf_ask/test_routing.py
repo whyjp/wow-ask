@@ -15,7 +15,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE / "bench"))
 
 import wask.categories as C  # noqa: E402
-import claude_runner as R  # noqa: E402
+import wask.claude_runner as R  # noqa: E402
 
 CAP = HERE / "bench" / "eval_capability.json"
 
@@ -128,7 +128,7 @@ class TestPrefetchPlan(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         import eval_common as EC
-        import prefetch as P
+        import wask.prefetch as P
         db = EC.default_db()
         if not db.is_file():
             raise unittest.SkipTest(f"local.sqlite 없음: {db}")
@@ -165,13 +165,13 @@ class TestPrefetchPlan(unittest.TestCase):
         self.assertEqual(self.plan(q, None)[1], [])                      # 레벨을 모르면 하지 않는다
         self.assertEqual(self.plan("순간 치유 어떤 힐이야?", 20)[1][0][0], "local_ability")
         self.assertEqual(self.plan("순간 치유 어떤 힐이야?", 20)[1], [("local_ability", {"name": "순간 치유"})])  # 이름이 있으면 중복 없음
-        import prefetch as P
+        import wask.prefetch as P
         noclass = P.Prefetcher(self.pf.db, faction="Alliance", race="Human")
         self.assertEqual(noclass.plan(q, {"level": 20})[2], [])           # 직업을 모르면 하지 않는다
 
     def test_ability_list_is_not_truncated(self):
         """'다음에 배울 것'이 6KB 상한에 잘리면 안 된다: 직업과 레벨 조합 전수에서 잘림 표시가 없다."""
-        import prefetch as P
+        import wask.prefetch as P
         q = "새로 배울 기술 뭐야?"
         for klass in ("PRIEST", "DRUID", "WARRIOR", "MAGE", "ROGUE", "HUNTER", "WARLOCK", "SHAMAN", "PALADIN"):
             pf = P.Prefetcher(self.pf.db, faction="Alliance", race="Human", klass=klass)
@@ -185,7 +185,7 @@ class TestPrefetchPlan(unittest.TestCase):
         """보스별 드롭(loot)이 사전 조회 6KB 블록을 넘기지 않는다: 던전 표 전수(이름 조회)에서 잘림 없음, 보스 목록은 남는다."""
         import json as _json
         import sqlite3 as _sq
-        import prefetch as P
+        import wask.prefetch as P
         con = _sq.connect(f"file:{Path(self.pf.db).as_posix()}?mode=ro", uri=True)
         try:
             names = [r[0] for r in con.execute("SELECT coalesce(name_ko, name_en) FROM dungeons ORDER BY id")]
@@ -210,7 +210,7 @@ class TestPrefetchPlan(unittest.TestCase):
 
     def test_slang_topics_get_a_local_followup(self):
         """속칭(확고, 0.5티어, 보기)을 위키로만 풀고 끝내지 않고 로컬 후속 조회를 하나 붙인다(블록은 6KB 안)."""
-        import prefetch as P
+        import wask.prefetch as P
         import pathlib
         wiki = HERE.parents[1] / "wiki"
         if not wiki.is_dir():

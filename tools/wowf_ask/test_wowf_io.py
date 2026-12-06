@@ -11,7 +11,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-import claude_runner as cr  # noqa: E402
+import wask.claude_runner as cr  # noqa: E402
 import wask.local_mcp as LM  # noqa: E402
 import wask.wowf_io as W  # noqa: E402
 
@@ -221,7 +221,7 @@ class Fetching(unittest.TestCase):
         self.assertEqual(self.calls, [])
 
     def test_wait_plus_timeout_under_watchdog(self):
-        import watchdog
+        import wask.watchdog as watchdog
         self.assertLess(W.MIN_INTERVAL_S + W.TIMEOUT_S, watchdog.DEFAULT_LIMITS["mcp__wowlocal__"])   # 멈춤 처리 전에 도구 오류가 간다
 
     def test_user_agent_has_no_personal_data(self):

@@ -23,7 +23,7 @@ sys.path.insert(0, str(HERE))
 
 import wask.categories as C  # noqa: E402
 import wask.local_mcp as LM  # noqa: E402
-import prefetch as PF  # noqa: E402
+import wask.prefetch as PF  # noqa: E402
 import test_quest_progress as TQP  # noqa: E402
 import test_sells_list as TS  # noqa: E402
 

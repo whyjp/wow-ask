@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import wask.autolink as A  # noqa: E402
 import wask.categories as C  # noqa: E402
-import claude_runner as cr  # noqa: E402
+import wask.claude_runner as cr  # noqa: E402
 
 DASH = Path(__file__).resolve().parent / "dashboard"
 ZONE = "붉은마루 산맥"

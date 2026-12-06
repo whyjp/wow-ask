@@ -23,8 +23,8 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 
-import claude_runner as cr  # noqa: E402
-import progress as pg  # noqa: E402
+import wask.claude_runner as cr  # noqa: E402
+import wask.progress as pg  # noqa: E402
 import wask.wask_paths as wask_paths  # noqa: E402
 
 LOCAL_DB = REPO / "data" / "db" / "local.sqlite"

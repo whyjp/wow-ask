@@ -13,10 +13,7 @@ from wask.entities import harvest_result
 from wask.harness_events import short, to_dashboard
 from wask.prompts import MCP_NAME
 
-try:
-    from executors.base import CANCEL_ANSWERED, CANCEL_HARD_CAP, CANCEL_STALLED
-except ImportError:  # pragma: no cover
-    from .executors.base import CANCEL_ANSWERED, CANCEL_HARD_CAP, CANCEL_STALLED
+from wask.executors.base import CANCEL_ANSWERED, CANCEL_HARD_CAP, CANCEL_STALLED
 
 
 class RunCollector:

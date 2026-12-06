@@ -147,7 +147,7 @@ class GateTest(unittest.TestCase):
         self.assertEqual(LM.LocalServer._ids(None), [])
 
     def test_tool_description_and_runner_prompt_mention_gate(self):
-        import claude_runner as cr
+        import wask.claude_runner as cr
         d = [t for t in LM.TOOLS if t["name"] == "local_zone_quests"][0]["description"]
         self.assertIn("available", d)
         self.assertIn("선행", cr.LOCAL_PROMPT)

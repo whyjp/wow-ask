@@ -273,7 +273,7 @@ def _chain(o: dict, ctx: dict) -> list:
 def _game(body: str, ctx: dict, pins: bool = False) -> list:
     """게임 좌표 사실: GetQuestsOnMap/저장된 핀(quest_pois)과 GetNextWaypoint. 지도 핀 목록은 진행 중 퀘스트(ctx.quests)만
     사실로 만든다(지도에 다른 퀘스트 핀이 많다). ctx 에 퀘스트 로그가 없으면 Waypoint(질문한 퀘스트 1건)만."""
-    import claude_runner  # 순환 import 회피(러너가 이 모듈을 쓰지 않는다)
+    import wask.claude_runner as claude_runner  # 순환 import 회피(러너가 이 모듈을 쓰지 않는다)
     store: dict = {}
     (claude_runner.harvest_state_pois if pins else claude_runner.harvest_game)(body, store)
     titles = {q.get("id"): q.get("title") for q in (ctx or {}).get("quests") or [] if isinstance(q, dict)}

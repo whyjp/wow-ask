@@ -193,7 +193,7 @@ SOFTWARE.
 
 ## azeroth.wiki (구 wowdb.wiki)
 
-- 백엔드는 질문마다 필요한 엔티티 몇 건만 azeroth.wiki MCP로 조회한다(`tools/wowf_ask/wowdb.py`). 외부로는 게임 엔티티 이름만 보낸다.
+- 백엔드는 질문마다 필요한 엔티티 몇 건만 azeroth.wiki MCP로 조회한다(`tools/wowf_ask/wask/wowdb.py`). 외부로는 게임 엔티티 이름만 보낸다.
 - 약관 검토 결과 대량 수집과 재배포는 하지 않는다(`docs/results/data-source-wowdb.md`). 저장소에 그 사이트의 데이터 사본은 없다.
 
 ## wowf.io (와우 포에버 비공식 팬 사이트)

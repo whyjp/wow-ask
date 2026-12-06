@@ -10,11 +10,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import wask.autolink as al  # noqa: E402
-import claude_runner as cr  # noqa: E402
+import wask.claude_runner as cr  # noqa: E402
 import wask.localdb as localdb  # noqa: E402
-import service as sv  # noqa: E402
+import wask.service as sv  # noqa: E402
 import slots as sl  # noqa: E402
-import wowdb as wd  # noqa: E402
+import wask.wowdb as wd  # noqa: E402
 from test_service import BASE_Q, Env, LuaRuntime, lua_load  # noqa: E402
 from test_wowdb import FakeClient  # noqa: E402
 

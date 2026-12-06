@@ -11,7 +11,7 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE / "bench"))
-import claude_runner as cr  # noqa: E402
+import wask.claude_runner as cr  # noqa: E402
 import eval_run as R  # noqa: E402
 import eval_score as SC  # noqa: E402
 import test_rawloop_golden as RG  # noqa: E402
