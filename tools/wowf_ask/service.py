@@ -421,7 +421,7 @@ def compute_cache_epoch(repo: Path, db_path: Path | None = None, src_dir: Path |
     except OSError:
         h.update(b"db-")
     try:
-        wiki = max((f.stat().st_mtime_ns for f in (Path(wiki_dir) if wiki_dir is not None else Path(repo) / "wiki").rglob("*.md")),
+        wiki = max((f.stat().st_mtime_ns for f in (Path(wiki_dir) if wiki_dir is not None else wask_paths.Paths.dev(repo).wiki_dir).rglob("*.md")),
                    default=0)
     except OSError:
         wiki = 0
@@ -3494,6 +3494,11 @@ def chain_counts(db_path) -> dict:
     return out
 
 
+def local_mcp_config(paths: "wask_paths.Paths", db_path: Path) -> dict:
+    """로컬 DB MCP(wowlocal) 실행 설정. 설치 환경 배치에서는 쓰기 캐시 위치(--wowf-io-cache)를 인자로 준다(개발 배치는 인자가 같다)."""
+    return paths.mcp_command("local_mcp", "--db", str(db_path), *paths.wowf_io_args())
+
+
 def wiki_mcp_config(repo: "Path | wask_paths.Paths") -> dict | None:
     """LLM 위키 MCP(wowwiki) 실행 설정. 위키 폴더와 서버 파일이 있을 때만."""
     wiki_dir = _as_paths(repo).wiki_dir
@@ -3644,7 +3649,7 @@ def main(argv=None) -> int:
         import localdb
         local = localdb.LocalDb.open(db_path)
         if local is not None and wask_paths.mcp_script("local_mcp").is_file():
-            local_cfg = paths.mcp_command("local_mcp", "--db", str(db_path), *paths.wowf_io_args())
+            local_cfg = local_mcp_config(paths, db_path)
         print(f"[ask] 로컬 DB: {'연결' if local else '없음'}{', wowlocal MCP' if local_cfg else ''}")
     wiki_cfg = wiki_mcp_config(paths)
     print(f"[ask] LLM 위키: {'wowwiki MCP' if wiki_cfg else '없음'}")

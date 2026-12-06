@@ -40,7 +40,19 @@ def _load_client_wdb():
     return mod
 
 
-CW = _load_client_wdb()
+class _LazyModule:
+    """처음 쓸 때 읽는 모듈 자리. 수집은 개발 전용이라 tools/wowf_db 가 없는 설치 환경에서도 이 모듈의 import 는 실패하면 안 된다."""
+
+    def __init__(self, loader):
+        self._loader, self._mod = loader, None
+
+    def __getattr__(self, name):
+        if self._mod is None:
+            self._mod = self._loader()
+        return getattr(self._mod, name)
+
+
+CW = _LazyModule(_load_client_wdb)
 
 DEV_ENV = "WASK_DEV"       # 로컬 개발 스위치. "1" 일 때만 켜짐(기본 꺼짐)
 

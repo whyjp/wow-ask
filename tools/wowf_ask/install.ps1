@@ -1,7 +1,7 @@
 # WowfAsk 와 슬롯 256개를 AddOns 에 junction 으로 연결한다. 파일 복사 없음. GodJohnson* 은 건드리지 않는다.
 # 사용: powershell -ExecutionPolicy Bypass -File tools\wowf_ask\install.ps1 [-GameRoot <경로>] [-WhatIf]
 param(
-  [string]$GameRoot = 'C:\World of Warcraft\_forever_',
+  [string]$GameRoot = $(if ($env:WOWF_GAME_ROOT) { $env:WOWF_GAME_ROOT } else { 'C:\World of Warcraft\_forever_' }),
   [switch]$WhatIf
 )
 $ErrorActionPreference = 'Stop'
