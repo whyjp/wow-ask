@@ -918,7 +918,7 @@ NPC 이름 수집용 개발 전용 애드온(배포하지 않음)은 `WowAskDevT
 
 ### 14.8 서비스 단계 구현 결과 (feat/service-rename)
 
-14.5 와 14.6 목록 1~4, 이름 정리, 서비스 쪽 시험이 구현된 상태다. 체크아웃의 기본 배포를 `WowAsk-dev` 로 두는 일(`install.ps1`, 14.6 목록 5 의 앞부분)은 구현되어 있지 않다.
+14.5 와 14.6 목록 1~4, 이름 정리, 서비스 쪽 시험이 구현된 상태다. 체크아웃의 기본 배포를 `WowAsk-dev` 로 두는 일(`install.ps1`, 14.6 목록 5 의 앞부분)은 구현되어 있지 않다. 이 소절이 14.4~14.6 의 `지금 상태` 열과 `서비스 단계` 표기(서비스가 `WFD` 를 읽지 않는다, 락이 없다, dev 기본 포트와 sandbox 가 정해지지 않았다는 문장)를 대체한다.
 
 **변형 선택.** 서비스는 변형(`prod` 정식 `WowAskService`, `dev` `WowAskService-dev`)을 하나 갖는다. 고르는 순서: `--variant`(`wask serve`, `wask doctor`, `wask install`, `python -m wask.report`) → 환경 변수 `WASK_VARIANT` → 배치의 기본(설치 환경 배치는 `prod`, 개발 체크아웃 배치는 `dev`). 잘못된 값은 오류다(서비스는 종료 코드 2). 변형이 정하는 값의 표는 `wask/wask_paths.py` 의 `VARIANTS` 한 곳이고, 값이 애드온 쪽(`wask.slots.VARIANTS`, `tools/addon_deploy.py`, `Core.lua` 의 `A.MARKER`)과 같은지는 `test_service_variant.VariantTableTest` 가 대조한다.
 
