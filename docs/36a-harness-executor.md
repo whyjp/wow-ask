@@ -1,8 +1,8 @@
 # 36a. 하네스 코어와 실행기 어댑터 분리 설계 (36 부록)
 
 ## 문서 정보
-- 상위 문서: [36-public-beta-plan](36-public-beta-plan.md) 2절. 작성 2026-12-05. 상태: **설계안, 컨펌 대기**. 코드 변경 없음.
-- 근거: 하네스 결합도 분석 보고서(이하 HN, 36의 9절에 위치), `docs/21-providers.md`, `docs/results/providers/event-mapping.md`, 코드 직접 확인(기준은 36 과 같은 main `9a8bd59`. `claude_runner.py` 의 줄 번호는 이 커밋의 것이고 `[관찰]`, `service.py` 의 줄 번호는 P0 착수 때 맞춘다 `[미검증]`).
+- 상위 문서: [36-public-beta-plan](36-public-beta-plan.md) 2절. 작성 2026-12-05. 상태: **P1 부분(경계 1, 12절의 S0~S6)은 이 설계로 구현돼 main `3533c7e` 에 병합됐다(2026-12-06).** P1b(8절)와 실험 경로용 `ToolLoop`(P6)는 설계안이다. 이 문서는 코드를 바꾸지 않는다.
+- 근거: 하네스 결합도 분석 보고서(이하 HN, 36의 9절에 위치), `docs/21-providers.md`, `docs/results/providers/event-mapping.md`, 코드 직접 확인(줄 번호는 P1 전의 main `9a8bd59` 에서 확인한 것이다 `[관찰]`. P1 병합 뒤(main `3533c7e`) 러너 코드의 일부가 `executors/` 와 하네스 모듈로 옮겨졌으므로, 이 문서의 `claude_runner.py`·`service.py` 줄 번호는 P1 전의 위치를 가리킨다).
 - 표기: `[관찰]` 이 문서 작성 중 코드나 명령으로 확인, `[관찰 HN]` 보고서가 확인, `[인용]` 문서 근거, `[추정]`, `[미검증]`, `[설계 판단]` 근거 자료 없이 내린 설계 선택.
 - 이 부록이 답하는 질문: 로그인 방식과 모델 제공자가 늘어도 하네스 로직을 한 벌로 유지하려면 경계를 어디에 두고, 어떤 순서로 옮기며, 무엇으로 동작 불변을 증명하는가.
 
@@ -290,7 +290,7 @@ docs/21 4.2 는 11개 필드다. 하네스가 실제로 분기하는 7개만 남
 
 지키는 방법:
 
-1. **선행 작업(P1 의 첫 커밋)**: `test_prompt_hashes.py` 를 추가한다. 이 시험이 들어가기 전에는 상수를 옮기지 않는다. 고정할 대상 `[관찰: 상수 이름은 코드에서 확인]`:
+1. **선행 작업(P1 의 첫 커밋, main 에 있다)**: `test_prompt_hashes.py`. 이 시험 없이는 상수를 옮기지 않는다. 고정할 대상 `[관찰: 상수 이름은 코드에서 확인]`:
    - `claude_runner` 의 프롬프트 상수 전부: `SYSTEM_PROMPT`, `DEEP_POLICY_PROMPT`, `EVIDENCE_PROMPT`, `MEMORY_PROMPT`, `PREFETCH_PROMPT`, `WIKI_PROMPT`, `LOCAL_PROMPT`(`CHAIN_PROMPT` 포함), `STATE_PROMPT`, `GAME_PROMPT`, `TONE_PROMPT`, `PERSONA_PROMPT`, 빠른 답의 `FAST_PROMPT`·`FAST_STATE_PROMPT`·`FAST_LOCAL_PROMPT`·`FAST_WIKI_PROMPT`, `SALVAGE_PROMPT`, `VERIFY_PROMPT`, 접미 `WOWDB_DOWN_PROMPT`·`LOCAL_ONLY_PROMPT`.
    - 스키마: `SCHEMA`, `FAST_SCHEMA`, `SALVAGE_SCHEMA`, `VERIFY_SCHEMA`(직렬화한 문자열의 해시. `--json-schema` 로 그대로 나간다).
    - `categories.HARNESS` 의 범주 하네스 7종 전체와 조건부 꼬리(`*_NOTICE`) 전부. 지금은 `QUEST_HARNESS` 의 길이 상한과 `ZONE_QUEST_NOTICE` 의 길이만 검사한다.
