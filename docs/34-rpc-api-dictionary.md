@@ -58,7 +58,7 @@ Battle.net 웹 API는 범위 밖입니다(사용자 확인 2026-12-05).
 | 규칙 표 | `API_RULES.md` | 판정 순서와 reason 코드 |
 | 시험 | `test_api_catalog.py`(약 470줄, CASES 109 + BLOCK_EXAMPLES 63 + IDENT_REPRO 19), `test_rpc.py`, `test_game_mcp.py`, `dev/WowfAsk/tests/run_tests.py`(lupa로 `RpcAllowed`를 Python과 대조하는 `rpc_rules` 시나리오, 전체 3048개 통과) | |
 | 설정 | `UI/Memory.lua`(기억 탭), `Query/Rpc.lua` `A.RpcEnabled` | `게임 API 호출 허용`은 기본 켜짐이고 사용자가 끈 값(`false`)만 끕니다. 꺼져 있으면 `call` 슬롯의 모든 호출에 `err=denied`로 답합니다 |
-| 카탈로그 | `data/ask/api/catalog.json`(비커밋, 2.9MB) | 원천 `Gethe/wow-ui-source@forever` sha `d9c22e32cb24…`(2026-12-02) 문서 파일 642개(`raw/`, 파싱 실패 0). 함수 5147, 이벤트 1816, 구조체 1759 |
+| 카탈로그 | `data/ask/api/catalog.json`(로컬 생성, 2.9MB). 저장소와 wheel 에 싣는 사본은 `datapack/api/catalog.json`(docs/36c 3.3.7) | 원천 `Gethe/wow-ui-source@forever` sha `d9c22e32cb24…`(2026-12-02) 문서 파일 642개(`raw/`, 파싱 실패 0). 함수 5147, 이벤트 1816, 구조체 1759 |
 
 R5b의 정확 일치 예외 4개(`GetQuestLogLeaderBoard`, `GetNumQuestLeaderBoards`, `GetInspectSpecialization`, `C_SpecializationInfo.GetInspectSpecialization`)는 `api_catalog.IDENT_NAME_EXCEPT`와 애드온 `A.RPC_IDENT_NAME_EXCEPT`에 같은 목록으로 있습니다(`ac86187`) `[관찰]`.
 `run_tests.py`의 `rpc_rules`가 두 목록의 동일성과 예외·비예외 이름의 판정을 검사합니다.

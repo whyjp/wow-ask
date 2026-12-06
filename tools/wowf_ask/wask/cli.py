@@ -44,7 +44,8 @@ def build_parser() -> argparse.ArgumentParser:
     d = sub.add_parser("doctor", help="읽기 전용 점검(버전, 데이터, 스키마, 슬롯, 애드온 연결, 포트, Claude CLI)")
     _layout_options(d)
     d.add_argument("--game-root", default=None, help="게임 클라이언트 루트(기본: 환경 변수 WOWF_GAME_ROOT, 그다음 기본 경로)")
-    d.add_argument("--port", type=int, default=8777, help="대시보드 포트(기본 8777)")
+    d.add_argument("--port", type=int, default=wask_paths.DEFAULT_DASHBOARD_PORT,
+                   help=f"대시보드 포트(기본 {wask_paths.DEFAULT_DASHBOARD_PORT})")
     d.add_argument("--json", action="store_true", help="결과를 JSON 으로")
     i = sub.add_parser("install", help="데이터를 사용자 데이터 폴더에 풀고 슬롯 256개를 만든다")
     _layout_options(i)
@@ -229,18 +230,16 @@ def doctor_checks(a) -> list:
     n = sum(1 for k in range(1, slots.N_SLOTS + 1) if (paths.slots_root / slots.slot_name(k) / "Data.lua").is_file())
     _check(out, "슬롯", OK if n == slots.N_SLOTS else WARN, f"{n}/{slots.N_SLOTS} ({paths.slots_root})",
            None if n == slots.N_SLOTS else ("wask install" if res is not None else "python -X utf8 -m wask.slots init"))
-    if paths.catalog.is_file():
-        _check(out, "게임 API 사전", OK, str(paths.catalog))
-    else:
-        _check(out, "게임 API 사전", WARN, "없음: 게임 API 호출(wowgame)이 꺼집니다"
-               + (". 설치 환경의 배포물은 사전을 싣지 않습니다(docs/36c 3.3.7)" if res is not None else ""),
-               None if res is not None else "python -X utf8 -m wask.api_catalog build (tools/wowf_ask 에서, gh 필요)")
+    st, detail = datapack.api_catalog_status(paths.catalog)
+    fix_api = ("프로그램을 다시 설치하세요: uv tool install --force wow-ask" if res is not None else
+               "python -X utf8 -m wask.api_catalog build(tools/wowf_ask 에서, gh 필요) 또는 datapack/api/catalog.json 을 data/ask/api 로 복사")
+    _check(out, "게임 API 사전", {"ok": OK, "missing": WARN, "mismatch": FAIL}[st], detail, None if st == "ok" else fix_api)
     game = Path(wask_paths.resolve_game_root(a.game_root))
     addons = game / "Interface" / "AddOns"
     if not addons.is_dir():
         _check(out, "애드온 연결", WARN, f"AddOns 폴더 없음({addons})", "wask doctor --game-root <게임 폴더>")
     else:
-        st, detail = _addon_link_state(addons / "WowfAsk", paths.addon_dir)
+        st, detail = _addon_link_state(addons / paths.addon_dir.name, paths.addon_dir)
         _check(out, "애드온 연결", st, detail, None if st == OK else "애드온 연결은 아직 wask install 에 없습니다(docs/36c 7절)")
     try:
         with socket.create_connection(("127.0.0.1", a.port), timeout=0.5):

@@ -299,3 +299,90 @@ def check_pack(pack_dir: Path, licenses_dir: Path, lock_path: Path, db_path: Pat
         else:
             msgs.append("데이터 팩이 현재 local.sqlite 와 일치")
     return ok, msgs
+
+
+# ---------------------------------------------------------------- 게임 API 사전 팩(datapack/api/, docs/36c 3.3.7)
+# 사전(`catalog.json`)과 애드온·서비스 거부 목록 생성 입력(`deny_extra.json`)을 평문 그대로 추적 파일로 둔다. 원본 Lua(raw/)는 넣지 않는다.
+# wheel 은 catalog.json 과 manifest.json, NOTICE.txt 만 싣는다(pyproject). 평문인 이유: wheel 의 zip 압축과 xz 의 차이가 작고
+# 설치 뒤 풀기 단계가 없어 서비스가 읽는 위치(<resource>/data/api/catalog.json)가 그대로다.
+API_SRC_DIR = REPO_ROOT / "data" / "ask" / "api"          # 개발 체크아웃에서 `python -X utf8 -m wask.api_catalog build` 가 만드는 곳
+API_PACK_DIR = DATAPACK_DIR / "api"
+API_FILES = ("catalog.json", "deny_extra.json")
+API_MANIFEST_FORMAT = "wowf-apipack/1"
+
+
+def _api_audit(text: str, fb) -> list[str]:
+    hits = [why for why, rx in PRIVACY_PATTERNS.items() if rx.search(text)]
+    if fb and fb.count(text):
+        hits.append("금지 값(저장소 해시 목록)")
+    return hits
+
+
+def build_api_manifest(pack_dir: Path) -> dict:
+    pack_dir = Path(pack_dir)
+    cat = json.loads((pack_dir / "catalog.json").read_text(encoding="utf-8"))
+    return {
+        "format": API_MANIFEST_FORMAT,
+        "generator": GENERATOR,
+        "source": {k: cat.get(k) for k in ("repo", "ref", "sha", "version")},
+        "counts": {"functions": len(cat.get("functions", [])), "events": len(cat.get("events", [])), "tables": len(cat.get("tables", {}))},
+        "files": [{"file": n, "sha256": sha256_file(pack_dir / n), "bytes": (pack_dir / n).stat().st_size} for n in API_FILES],
+    }
+
+
+def cmd_pack_api(src_dir: Path = API_SRC_DIR, pack_dir: Path = API_PACK_DIR, log=print) -> dict:
+    """src_dir 의 사전 파일을 바이트 그대로 pack_dir 로 복사하고 manifest.json 을 쓴다. 개인 정보 의심 문자열이 있으면 만들지 않는다."""
+    src_dir, pack_dir = Path(src_dir), Path(pack_dir)
+    missing = [n for n in API_FILES if not (src_dir / n).is_file()]
+    if missing:
+        raise PackError(f"사전 파일이 없다: {', '.join(missing)} (`python -X utf8 -m wask.api_catalog build`, tools/wowf_ask 폴더에서)")
+    fb = FB.load()
+    for n in API_FILES:
+        hits = _api_audit((src_dir / n).read_text(encoding="utf-8"), fb)
+        if hits:
+            raise PackError(f"{n} 에 개인 정보 의심 문자열이 있어 팩을 만들지 않는다: {', '.join(hits)}")
+    pack_dir.mkdir(parents=True, exist_ok=True)
+    for n in API_FILES:
+        (pack_dir / n).write_bytes((src_dir / n).read_bytes())
+    man = build_api_manifest(pack_dir)
+    write_manifest(pack_dir / MANIFEST_NAME, man)
+    log(f"API 사전 팩: {man['source']['repo']}@{(man['source']['sha'] or '')[:12]}, 함수 {man['counts']['functions']}개")
+    return man
+
+
+def check_api_pack(pack_dir: Path = API_PACK_DIR, src_dir: Path | None = API_SRC_DIR) -> tuple[bool, list[str]]:
+    """사전 팩 일관성: manifest 와 파일 해시, 개인 정보 검사, 원천 칸. src_dir 에 사전이 있으면 그것과 같은지도 본다."""
+    pack_dir = Path(pack_dir)
+    mpath = pack_dir / MANIFEST_NAME
+    if not mpath.is_file():
+        return False, ["API 사전 팩 manifest 없음(pack-api 로 만든다)"]
+    try:
+        man = json.loads(mpath.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError) as ex:
+        return False, [f"API 사전 팩 manifest 를 읽지 못함: {ex}"]
+    if man.get("format") != API_MANIFEST_FORMAT:
+        return False, ["API 사전 팩 manifest 형식이 다름"]
+    ok, msgs = True, []
+    try:
+        cur = build_api_manifest(pack_dir)
+    except (OSError, ValueError) as ex:
+        return False, [f"API 사전 팩 파일을 읽지 못함: {ex}"]
+    if cur != man:
+        ok = False
+        msgs.append("API 사전 팩 파일이 manifest 와 다름(pack-api 로 다시 만든다)")
+    else:
+        msgs.append(f"API 사전 팩 manifest 일치({man['source']['sha'][:12]}, 함수 {man['counts']['functions']}개)")
+    fb = FB.load()
+    for n in API_FILES:
+        hits = _api_audit((pack_dir / n).read_text(encoding="utf-8"), fb)
+        if hits:
+            ok = False
+            msgs.append(f"{n}: 개인 정보 의심 문자열({', '.join(hits)})")
+    if src_dir is not None and all((Path(src_dir) / n).is_file() for n in API_FILES):
+        diff = [n for n in API_FILES if sha256_file(Path(src_dir) / n) != sha256_file(pack_dir / n)]
+        if diff:
+            ok = False
+            msgs.append(f"API 사전 팩이 data/ask/api 와 다름: {', '.join(diff)}(pack-api 로 다시 만든다)")
+        else:
+            msgs.append("API 사전 팩이 data/ask/api 와 일치")
+    return ok, msgs

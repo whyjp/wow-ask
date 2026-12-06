@@ -78,6 +78,28 @@ def forbidden_values():
 _built: dict = {}
 
 
+def pyproject() -> dict:
+    import tomllib
+    return tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))
+
+
+def read_golden() -> tuple:
+    """골든 파일: `@folder <접두> min=<최소 개수> ext=<확장자,…> must=<꼭 있는 파일,…>` 줄(폴더 규칙)과 나머지 정확한 파일 목록."""
+    exact, rules = [], {}
+    for line in GOLDEN.read_text(encoding="utf-8").splitlines():
+        if line.startswith("@folder "):
+            parts = line.split()
+            kv = dict(x.split("=", 1) for x in parts[2:])
+            rules[parts[1]] = {"min": int(kv["min"]), "ext": set(kv["ext"].split(",")), "must": [x for x in kv["must"].split(",") if x]}
+        elif line.strip():
+            exact.append(line.strip())
+    return exact, rules
+
+
+def folder_rule(name: str, rules: dict) -> bool:
+    return any(name.startswith(p) for p in rules)
+
+
 def tmp_root() -> Path:
     return Path(tempfile.mkdtemp(prefix="wask_wheel_", dir=os.environ.get("WASK_TEST_TMP") or None))
 
@@ -117,10 +139,39 @@ class WheelContentsTest(unittest.TestCase):
         cls.names = wheel_names(cls.whl)
 
     def test_file_list_matches_golden(self):
-        """(2) 목록에 없는 파일이 들어가거나 있던 파일이 빠지면 실패한다(갱신은 --update-golden)."""
-        want = GOLDEN.read_text(encoding="utf-8").split()
+        """(2) 목록에 없는 파일이 들어가거나 있던 파일이 빠지면 실패한다(갱신은 --update-golden).
+        대시보드 정적 파일과 애드온 폴더는 파일 이름이 아니라 폴더 규칙(확장자, 최소 개수, 꼭 있어야 할 파일)으로 본다
+        (번역 파일 같은 것이 더해져도 깨지지 않게). 개발 전용 파일이 없는지는 test_nothing_dev_only 가 따로 본다."""
+        exact, rules = read_golden()
         got = [n.replace(DIST, "wow_ask-<버전>") for n in self.names]
-        self.assertEqual(got, want)
+        self.assertEqual([n for n in got if not folder_rule(n, rules)], exact)
+        for prefix, r in rules.items():
+            with self.subTest(prefix):
+                inside = [n[len(prefix):] for n in got if n.startswith(prefix)]
+                self.assertGreaterEqual(len(inside), r["min"])
+                self.assertEqual(sorted({Path(n).suffix.lower() for n in inside} - r["ext"]), [], "허용하지 않은 확장자")
+                self.assertEqual(sorted(set(r["must"]) - set(inside)), [], "꼭 있어야 할 파일이 없다")
+
+    def test_every_input_is_a_tracked_file(self):
+        """깨끗한 클론에서도 같은 wheel 이 나온다: wheel 의 파일마다 저장소 원본(pyproject 의 sources 를 거꾸로 따라간 경로)이
+        git 추적 파일이다. gitignore 대상(data/, wiki/_user 등)이 빌드에 섞이면 실패한다."""
+        r = subprocess.run(["git", "-C", str(REPO), "ls-files", "-z"], capture_output=True)
+        if r.returncode != 0:
+            self.skipTest("git 저장소가 아니다")
+        tracked = set(r.stdout.decode("utf-8").split(chr(0)))
+        src_map = sorted(pyproject()["tool"]["hatch"]["build"]["targets"]["wheel"]["sources"].items(), key=lambda kv: -len(kv[1]))
+        lic = f"{DIST}.dist-info/licenses/"
+        bad = []
+        for n in self.names:
+            if n.startswith(f"{DIST}.dist-info/") and not n.startswith(lic):
+                continue                                                      # 빌드가 만드는 메타데이터
+            if n.startswith(lic):
+                src = n[len(lic):]
+            else:
+                src = next((k + n[len(v):] for k, v in src_map if n == v or n.startswith(v + "/")), None)
+            if src not in tracked:
+                bad.append((n, src))
+        self.assertEqual(bad, [])
 
     def test_nothing_dev_only(self):
         bad = [n for n in self.names if re.search(r"(^|/)(test_[^/]*\.py|tests/|testdata/|bench/|eval_[^/]*|__pycache__/|[^/]*\.pyc)$|"
@@ -190,7 +241,8 @@ args = json.loads(sys.argv[1])
 print(json.dumps({"site": str(site), "wask": str(Path(wask.__file__).resolve()), "code_dir": str(wp.CODE_DIR.resolve()),
                   "res": str(wp.packaged_resource_dir()), "origins": origins,
                   "cmds": {n: wp.mcp_command(n, *args[n]) for n in wp.MCP_SERVERS},
-                  "wowf_db": str(wp.wowf_db_dir())}))
+                  "wowf_db": str(wp.wowf_db_dir()),
+                  "catalog": str(wp.Paths.installed(wp.packaged_resource_dir(), site / "_unused").catalog)}))
 '''
 
 # 개발 배치의 도구 수와 정의 해시(36c 3.3.4 표)
@@ -265,7 +317,9 @@ class WheelInstallTest(unittest.TestCase):
         self.assertEqual({k: checks[k]["state"] for k in ("프로그램", "데이터 팩", "로컬 DB", "슬롯")},
                          {"프로그램": "ok", "데이터 팩": "ok", "로컬 DB": "ok", "슬롯": "ok"})
         self.assertIn("설치 환경", checks["프로그램"]["detail"])
-        self.assertEqual(checks["게임 API 사전"]["state"], "warn")
+        api_man = json.loads((REPO / "datapack" / "api" / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(checks["게임 API 사전"]["state"], "ok", checks["게임 API 사전"])     # 사전이 wheel 에 실려 게임 API 호출이 켜진다
+        self.assertIn(api_man["source"]["sha"][:12], checks["게임 API 사전"]["detail"])
         self.assertEqual(checks["대시보드 포트"]["state"], "ok")
         # serve --fake: 게임 로그에 질의 3건, 대시보드는 임의 포트
         sys.path.insert(0, str(HERE))
@@ -331,6 +385,10 @@ class WheelInstallTest(unittest.TestCase):
         self.assertEqual(Path(got["code_dir"]), site)
         self.assertEqual(Path(got["res"]), site / "wask" / "resources")
         self.assertEqual(Path(got["wowf_db"]), site / "wask" / "resources" / "wowf_db")
+        cat = Path(got["catalog"])                                            # 서비스(Paths.installed)가 읽는 사전 위치 = wheel 에 실린 사전
+        self.assertEqual(cat, site / "wask" / "resources" / "data" / "api" / "catalog.json")
+        self.assertEqual(hashlib.sha256(cat.read_bytes()).hexdigest(),
+                         hashlib.sha256((REPO / "datapack" / "api" / "catalog.json").read_bytes()).hexdigest())
         want = {"wask." + p.relative_to(HERE / "wask").with_suffix("").as_posix().replace("/", ".")
                 for p in (HERE / "wask").rglob("*.py") if p.name != "__init__.py" and "__pycache__" not in p.parts}
         want |= {"wask.executors"}
@@ -361,9 +419,15 @@ def update_golden() -> None:
     whl = build_wheel()
     try:
         names = [n.replace(DIST, "wow_ask-<버전>") for n in wheel_names(whl)]
-        GOLDEN.parent.mkdir(exist_ok=True)
-        GOLDEN.write_bytes(("\n".join(names) + "\n").encode("utf-8"))
-        print(f"{GOLDEN.relative_to(REPO)}: {len(names)}개, wheel {whl.stat().st_size} 바이트")
+        _exact, rules = read_golden()            # 폴더 규칙(`@folder` 줄)의 확장자·꼭 있는 파일은 손으로 정하고, 최소 개수만 지금 개수로 맞춘다
+        head = []
+        for prefix, r in rules.items():
+            r["min"] = sum(1 for n in names if n.startswith(prefix))
+            head.append(f"@folder {prefix} min={r['min']} ext={','.join(sorted(r['ext']))} must={','.join(r['must'])}")
+        body = [n for n in names if not folder_rule(n, rules)]
+        GOLDEN.write_bytes(("\n".join(head + body) + "\n").encode("utf-8"))
+        print(f"{GOLDEN.relative_to(REPO)}: 정확한 목록 {len(body)}개, 폴더 규칙 {len(rules)}개, 전체 {len(names)}개, "
+              f"wheel {whl.stat().st_size} 바이트")
     finally:
         tearDownModule()
 

@@ -70,7 +70,7 @@
 | 로그인·실험 경로 모듈(`connect/`, `executors/`, Claude 실험 경로의 두 어댑터) | wheel(코드, 포함) | 사용자 결정(결정 10, C19)으로 Claude 실험 경로를 **배포물에 넣고 기본 켬**이다(C32 i). 두 어댑터(공식 등록 경로·사례와 같은 방식)를 함께 싣는다. 식별자·헤더·접두·scope 같은 사칭 값은 소스·저장소에 두지 않는다(36b 13절). `connect/` 와 Claude 실험 경로 어댑터는 P5·P6 에서 만들어진다(`executors/` 는 P1 으로 있다). 그래서 그 전 단계(P3)의 wheel 과 골든은 그때까지 만들어진 만큼만 담는다. P6 은 P7 의 선행 조건이 아니라서, P7 시점에 P6 이 끝나지 않았으면 그때까지 만들어진 모듈만 배포물에 실린다 |
 | `data/db/local.sqlite` | wheel 의 데이터 폴더에 `local.sqlite.xz` | 미리 빌드해 저장소 `datapack/`(`local.sqlite.xz` + `manifest.json`)에 커밋해 둔 것을 그대로 담는다(`build.py pack`, docs/14 44절). 사용자는 만들 수 없다(`gh` 와 원천이 필요, docs/33 R3) |
 | `wiki/` | wheel(데이터) | DB 의 `forever_notes` 가 위키에서 만들어지므로 같은 커밋의 것을 함께 싣는다 `[설계 판단]` |
-| `data/ask/api/catalog.json` 등 런타임이 읽는 생성물 | wheel(데이터. 범위는 P3 에서 확정) | `api_catalog.py` 가 Blizzard UI 문서에서 만든 파생물이다. 현재 구현은 사용자의 PC 에서 내려받아 만든다(`gh` 필요). 배포물에 싣는 범위(허용 API 이름 목록까지인지, 문서 본문의 파생까지인지)와 런타임이 읽는 파일은 P3 에서 확정하고 36d 1절의 같은 행과 맞춘다 `[미검증]` |
+| `datapack/api/catalog.json`(게임 API 사전), `manifest.json`, `NOTICE.txt` | wheel 의 `data/api/` | `api_catalog.py` 가 Blizzard UI 문서에서 만든 파생물(함수·이벤트·표의 이름, 인자·반환 형식, 플래그)이다. 저장소에 추적하고(`build.py pack-api`) 그대로 싣는다(3.3.7). 원본 Lua 와 `deny_extra.json`(개발 도구 입력)은 싣지 않는다. 재배포 허락은 `[미검증]`(36d 1절) |
 | `licenses/`(데이터 고지, 라이선스 사본) | wheel 의 `licenses/` 로 담는다 | 저장소 루트의 이 한 폴더가 원본이다(36d 1절) |
 | 고지·라이선스 파일 | wheel | 36d |
 | `dev/WowfAskSlots/` | 배포하지 않는다 | 설치 때 사용자 데이터 폴더에 만든다 |
@@ -328,8 +328,9 @@ K5 가 넘기는 것(P3b).
 | `wask/resources/data/wiki/` | `wiki/` | `.gitignore` 가 막는 것(`wiki/_user/`) |
 | `wask/resources/data/local.sqlite.xz`, `manifest.json` | `datapack/` 두 파일(바이트 그대로) | |
 | `wask/resources/data/licenses/` | `licenses/` | |
+| `wask/resources/data/api/catalog.json`, `manifest.json`, `NOTICE.txt` | `datapack/api/` 세 파일(바이트 그대로) | `deny_extra.json`(개발 도구 입력) |
 | `wask/resources/wowf_db/quest_alts.py` | `tools/wowf_db/quest_alts.py` | |
-| `wow_ask-<버전>.dist-info/licenses/` | `LICENSE`, `NOTICE.md`, `licenses/*`(`license-files`) | |
+| `wow_ask-<버전>.dist-info/licenses/` | `LICENSE`, `NOTICE.md`, `licenses/*`, `datapack/api/NOTICE.txt`(`license-files`) | |
 
 `dev/WowfAskDev/`, 시험, 평가·개발 도구, `tools/wowf_db/` 의 나머지, `docs/`, `site/` 는 들어가지 않는다. 파일 목록은 골든(`tools/wowf_ask/testdata/wheel_files.txt`)으로 고정한다(P3b 수용 기준 (2), `test_wheel`).
 
@@ -339,7 +340,7 @@ K5 가 넘기는 것(P3b).
 | 읽기 자원의 뿌리는 패키지 안 `wask/resources/` | 대안은 wheel 최상위에 `css/`, `dashboard/` 를 두는 것인데 site-packages 에 우리 것이 아닌 이름처럼 보이는 폴더가 생기고 다른 배포물과 부딪칠 수 있다. `Paths.installed` 의 `dashboard_dir` 는 코드 폴더(`wask` 의 부모, 설치 환경에서는 site-packages) 아래가 아니라 `<resource>/dashboard` 다 |
 | 데이터는 wheel 에 압축본(`local.sqlite.xz`)으로 싣고 `wask install`·`wask serve` 가 처음 쓸 때 사용자 데이터 폴더에 푼다(4절) | 4절의 설계 그대로다. 내려받기 없는 첫 실행 해제라 설치 뒤 네트워크가 필요 없다 |
 | 데이터 버전(풀어 두는 폴더 이름)은 풀린 DB 의 sha256 앞 12자(`wask_paths.resource_data_version`) | 대안은 매니페스트에 날짜 기반 버전 칸을 더하는 것(13절)인데 매니페스트는 생성기(`packer.py`)의 산출물이고 `pack --check` 가 지킨다. 칸을 더하려면 생성기와 빌드 훅을 바꿔야 한다. 내용 주소는 같은 데이터면 같은 폴더라 다시 풀지 않고, 다른 데이터는 다른 폴더라 섞이지 않는다. 사람이 읽는 날짜 버전은 필요해질 때 생성기에 더한다 |
-| `data/ask/api/catalog.json`(게임 API 사전)은 싣지 않는다 | 저장소에 없는 생성물(`data/` 는 gitignore)이라 깨끗한 체크아웃에서 같은 wheel 을 다시 만들 수 없고, Blizzard UI 문서의 파생물이라 재배포 검토(36d 1절)가 없다. 사전이 없으면 서비스는 `wowgame` MCP 자식을 붙이지 않는다(`catalog_path.is_file()` 검사) `[관찰]`. 그래서 설치 환경에서는 게임 API 호출이 꺼지고 `wask doctor` 가 그 사실을 알린다. 싣는지는 사용자 결정이다 |
+| 게임 API 사전은 데이터 팩처럼 저장소에 추적하고(`datapack/api/`: `catalog.json`, `deny_extra.json`, `manifest.json`, `NOTICE.txt`) wheel 의 `data/api/` 에 `catalog.json`·`manifest.json`·`NOTICE.txt` 를 싣는다(사용자 결정 2026-12-06: 게임 API 호출 기능이 설치 환경에서 켜져야 한다). 압축하지 않은 평문이다 | 사전이 없으면 서비스는 `wowgame` MCP 자식을 붙이지 않는다(`catalog_path.is_file()`). 저장 형식 비교: xz 는 212,148 B, wheel 의 zip 압축(deflate)은 258,012 B 로 차이가 작고, 평문이면 설치 뒤 풀기 단계가 없어 서비스가 읽는 위치(`Paths.installed` 의 `<resource>/data/api/catalog.json`)와 코드가 그대로이며 갱신 차이를 읽을 수 있다. 생성·점검은 `python -X utf8 tools/wowf_db/build.py pack-api [--check]`(개인 정보 패턴과 금지 값 검사, manifest 의 sha256·크기·원천 커밋, 개발 체크아웃의 `data/ask/api` 와 일치). `deny_extra.json` 의 줄바꿈(CRLF)을 바이트 그대로 두려고 `.gitattributes` 에 `datapack/api/*.json -text` 가 있다. 개발 체크아웃은 `data/ask/api/catalog.json`(로컬에서 새로 만든 것)이 있으면 그것을, 없으면 `datapack/api/catalog.json` 을 읽는다(`Paths.dev`). 고지는 `licenses/` 가 아니라 `datapack/api/NOTICE.txt` 다: `licenses/` 는 DB 원천의 고지를 생성기(`build.py`)가 쓰고 데이터 팩 매니페스트가 그 해시를 고정해 파일을 더하면 데이터 팩을 다시 만들어야 한다. 원천의 별도 라이선스 문구는 확인하지 못했고 허락을 받았다고 쓰지 않는다 |
 | `tools/wowf_db/quest_alts.py` 한 파일을 `wask/resources/wowf_db/` 로 싣고 `wask_paths.wowf_db_dir()` 가 그 폴더를 먼저 찾는다 | 5.5 의 택일 퀘스트가 설치 환경에서 조용히 비는 문제를 막는다. 대안(판정 결과를 DB 에 싣기)은 DB 를 다시 만들어야 한다. 이 파일은 표준 라이브러리만 쓰는 판정 함수다. `localdb.py`(답 캐시 재료)의 바이트는 그대로다 |
 | 라이선스 표기는 `license = "GPL-3.0-only AND LicenseRef-wask-mixed-data"`, `license-files = ["LICENSE", "NOTICE.md", "licenses/*"]`, `hatchling>=1.27` | 36d 3.2 의 서식 후보(Q14). hatchling 1.27 부터 SPDX 식과 `license-files` 를 받고, `LicenseRef-` 를 담은 식이 메타데이터 `License-Expression` 에 그대로 들어간다 `[관찰]`. PyPI 가 이 식을 받는지는 게시 전이라 `[미검증]`. 서식은 법률 검토 전까지 후보이고 검토 전에는 게시하지 않는다. `license-files` 를 적으면 hatchling 의 기본 목록이 바뀌므로 `NOTICE.md` 도 적는다 |
 | `requires-python` 과 의존은 그대로(`>=3.10`, 없음) | `>=3.11` 과 GUI 의존(pywebview, pystray, Pillow)은 그 코드가 생기는 P4 에서 바꾼다(3.4) |
@@ -350,7 +351,7 @@ K5 가 넘기는 것(P3b).
 | 명령 | 하는 일 |
 |---|---|
 | `wask --version` | `wask <버전>` |
-| `wask doctor` | 읽기 전용 점검: 프로그램 버전과 배치, 데이터 팩(매니페스트 형식, 압축본 sha256), 풀린 DB(크기, sha256, 스키마), 슬롯 256개, 게임 API 사전, AddOns 의 `WowfAsk` 연결(없음, 우리 원본, 다른 곳, 끊김), 대시보드 포트, Claude CLI. 문제마다 고치는 명령을 보이고, 실패가 하나라도 있으면 종료 코드 1 이다. `--json`, `--game-root`, `--port` |
+| `wask doctor` | 읽기 전용 점검: 프로그램 버전과 배치, 데이터 팩(매니페스트 형식, 압축본 sha256), 풀린 DB(크기, sha256, 스키마), 슬롯 256개, 게임 API 사전(원천 커밋, 함수 수, 매니페스트와 sha256 대조. 다르면 실패, 없으면 경고), AddOns 의 `WowfAsk` 연결(없음, 우리 원본, 다른 곳, 끊김), 대시보드 포트, Claude CLI. 문제마다 고치는 명령을 보이고, 실패가 하나라도 있으면 종료 코드 1 이다. `--json`, `--game-root`, `--port` |
 | `wask install` | 데이터를 사용자 데이터 폴더(`--data-dir`, 기본 `%LOCALAPPDATA%\wask`)에 풀고 슬롯 256개를 만든다. `--dry-run` 은 할 일만 보인다. 게임 폴더의 연결과 바로가기는 이 명령에 없다(7절의 나머지는 P4). 개발 체크아웃에서는 안내만 하고 종료 코드 2 다 |
 | `wask serve` | 서비스(`wask.service.main`)의 옵션을 그대로 받는다(`wask serve --help` 는 서비스 도움말). 설치 환경이면 `--resource-dir` 를 붙이고 데이터를 먼저 푼다. 풀지 못하거나 스키마가 범위 밖이면 안내를 찍고 `--no-local` 로 시작한다. 개발 체크아웃에서는 `data/db/local.sqlite` 의 스키마만 본다 |
 
@@ -368,13 +369,14 @@ K5 가 넘기는 것(P3b).
 
 | 시험 | 보는 것 |
 |---|---|
-| 파일 목록 골든 | `testdata/wheel_files.txt` 와 같다(버전은 `<버전>` 으로 바꿔 비교). 갱신은 `python -X utf8 tools/wowf_ask/test_wheel.py --update-golden` |
+| 파일 목록 골든 | `testdata/wheel_files.txt` 와 같다(버전은 `<버전>` 으로 바꿔 비교). 대시보드 정적 파일(`wask/resources/dashboard/`)과 애드온(`wask/resources/addon/WowfAsk/`)은 파일 이름 대신 `@folder` 규칙(허용 확장자, 최소 개수, 꼭 있어야 할 파일)으로 고정해 번역·Locale 파일이 더해져도 골든이 깨지지 않는다. 갱신은 `python -X utf8 tools/wowf_ask/test_wheel.py --update-golden`(규칙 줄은 손으로 고치고 최소 개수만 다시 센다) |
+| 입력이 모두 추적 파일 | wheel 의 파일마다 `sources` 를 거꾸로 따라간 저장소 원본이 `git ls-files` 에 있다. gitignore 대상(`data/`, `wiki/_user/`)이 섞이면 실패한다. 깨끗한 클론에서 같은 wheel 이 나온다는 조건이다 |
 | 개발 전용 없음 | 시험, `testdata/`, `bench/`, `eval_*`, `__pycache__`, `WowfAskDev`, `dev_mock.py`, `check_layout_stability.py`, `gen_rpc_deny.py`, `persona_cases.py`, `install.ps1`, `uninstall.ps1`, `_user/` 가 없고, 최상위 이름은 `wask` 와 `.dist-info` 둘이다 |
 | 개인정보 0건 | 글 파일 전부에서 윈도 사용자 폴더(`X:\Users\` 다음의 실제 이름), 유닉스 홈, 게임 계정 폴더(`WTF/Account/` 다음의 값), 이메일, 이 PC 의 사용자 이름(환경 변수, 실행 때만 읽는다), 저장소 금지 값 목록(`tools/wowf_db/forbidden.py`)을 찾는다. 자리 표시(`<이름>`, `%LOCALAPPDATA%`)는 통과한다. 허용은 (파일, 값의 sha256 앞 16자) 쌍으로만 두고 지금은 애드온 정보 탭의 개발자 연락처(`Core/Info.lua` 의 `A.INFO.developer`) 하나다. 심어 둔 값을 찾는지 보는 변이 시험이 함께 있다 |
 | 데이터 팩 | wheel 의 `local.sqlite.xz`, `manifest.json` 이 저장소 `datapack/` 와 바이트가 같고, 매니페스트가 적은 고지 사본의 해시가 맞다. 압축본의 개인정보 감사는 팩을 만들 때 한다(`build.py pack`, docs/14) |
 | 라이선스 메타데이터 | `License-Expression`, `License-File`(LICENSE, NOTICE.md, licenses/*), 진입점 `wask = wask.cli:main` |
 | 설치 환경(1) | (`WASK_TEST_TMP` 가 있을 때만. 가상환경과 풀린 DB 85MB 를 그 아래에 만든다) 임시 가상환경에 색인 없이 설치(`uv pip install --offline --no-index`)하고, utf8 모드 없이 `wask.exe` 로 `--version`, `install`(데이터 해제와 슬롯), `doctor --json`, `serve --fake`(질의 3건, 임의 포트의 대시보드 `/`, `/static/wow.css`, `/static/app.js` 200, `로컬 DB: 연결`, `제목 수집: 끔`) |
-| 모듈 이름(6) | 설치 환경에서 `wask` 와 하위 모듈 전부가 그 환경 site-packages 의 `wask/` 안 파일로 풀리고, 코드 폴더는 site-packages, 읽기 자원은 `wask/resources`, `wowf_db_dir()` 는 `wask/resources/wowf_db` 다 |
+| 모듈 이름(6) | 설치 환경에서 `wask` 와 하위 모듈 전부가 그 환경 site-packages 의 `wask/` 안 파일로 풀리고, 코드 폴더는 site-packages, 읽기 자원은 `wask/resources`, `wowf_db_dir()` 는 `wask/resources/wowf_db`, 서비스가 읽는 사전(`Paths.installed(...).catalog`)은 wheel 에 실린 `wask/resources/data/api/catalog.json` 이고 바이트가 `datapack/api/catalog.json` 과 같다. `doctor` 의 게임 API 사전 점검이 `ok` 다 |
 | MCP 자식(6a) | 설치 환경의 `mcp_command` 에 `env` 가 없고 인터프리터는 가상환경의 것이다. 빈 작업 폴더에서 5개를 띄운 `tools/list` 의 도구 수·정의 해시가 3.3.4 의 표(`wowlocal` 29 `33037393562d`, `wowwiki` 3 `bffae6763ca8`, `wowfstate` 6 `ddfd1ac29da1`, `wowgame` 4 `46f4b133f8ef`, `wowdb-proxy` 3 `4d8c61012818`)와 개발 배치의 실행 결과와 같다 `[관찰]` |
 
 **시작 파일 제거(P3b 수용 기준 (8)) `[관찰]`.** `tools/wowf_ask` 바로 아래의 시작 파일 5개(`service.py`, `slots.py`, `report.py`, `iconstore.py`, `npc_names.py`)가 없다. 시작 명령은 다음과 같다.
@@ -392,7 +394,7 @@ K5 가 넘기는 것(P3b).
 - 시험: `test_wask_package.EntryCommandTest` 가 시험이 아닌 최상위 파일이 평가·개발 도구 5개뿐임, 최상위 이름(`service` 등)으로 가져오는 곳이 없음, `wask serve --help` 와 `python -m wask.service --help` 의 인자 목록이 같음, 다섯 모듈의 `python -m wask.<이름> --help` 가 뜸을 본다. 설치 환경 시험(`test_installed_layout`)은 감사 훅 아래에서 `wask.service` 모듈을 실행한다(`python -m wask.service` 와 같다).
 - 서비스 재시작 절차: 서비스를 끈 뒤(Ctrl+C) 저장소 폴더에서 `pushd tools\wowf_ask; python -X utf8 -m wask serve <이전과 같은 옵션>` 으로 다시 띄운다. 답 캐시 epoch 는 바뀌지 않는다(docs/11 45절 릴리스 메모).
 
-**결과 `[관찰]`.** wheel `wow_ask-0.0.1-py3-none-any.whl` 13,573,829 바이트, 파일 203개(데이터 팩 10,907,028 바이트 포함). 글 파일의 개인정보 패턴 0건(허용 1건). 풀린 DB 에 생성기의 개인정보 감사(`packer.audit_privacy`, `audit_file_bytes`, 금지 값 목록 포함)를 다시 돌려 0건. 정리 작업의 금지 값 목록(저장소 밖, 값은 어디에도 옮기지 않음) 177개로 wheel 의 글 파일과 풀린 DB 를 찾아 1개 값이 2곳에 나왔고, 그 값은 그 작업이 "일반 낱말이라 고쳐 쓰지 않는다"로 분류한 목록의 것이다.
+**결과 `[관찰]`.** wheel `wow_ask-0.0.1-py3-none-any.whl` 13,835,778 바이트, 파일 207개(데이터 팩 10,907,028 바이트, 게임 API 사전 2,872,191 바이트 포함). 글 파일의 개인정보 패턴 0건(허용 1건). 풀린 DB 에 생성기의 개인정보 감사(`packer.audit_privacy`, `audit_file_bytes`, 금지 값 목록 포함)를 다시 돌려 0건. 정리 작업의 금지 값 목록(저장소 밖, 값은 어디에도 옮기지 않음) 177개로 wheel 의 글 파일과 풀린 DB 를 찾아 1개 값이 2곳에 나왔고, 그 값은 그 작업이 "일반 낱말이라 고쳐 쓰지 않는다"로 분류한 목록의 것이다.
 
 **갱신과 롤백 `[관찰]`(수용 기준 (4)).** 로컬 폴더 색인(`--no-index --find-links <폴더>`)에 0.0.1 과, 저장소 사본에서 버전만 올려 만든 0.0.2 를 두고 도구·실행 파일·캐시 폴더를 임시 위치(`UV_TOOL_DIR`, `UV_TOOL_BIN_DIR`, `UV_CACHE_DIR`)로 돌려 시험했다.
 
@@ -486,7 +488,7 @@ wheel 의 데이터 폴더(패키지 안 위치와 이름은 3.3 의 K1 에서 �
 | 와스크 CSS | `css_dir` | `<저장소>/css`(코드와 같이 오는 것은 이 파일 기준이라 `--repo` 와 무관) | `<resource>/css` |
 | LLM 위키 | `wiki_dir` | `<repo>/wiki` | `<resource>/data/wiki` |
 | 애드온 소스(junction 대상, P4) | `addon_dir` | `<저장소>/dev/WowfAsk` | `<resource>/addon/WowfAsk` |
-| 게임 API 사전 | `api_dir`, `catalog` | `<repo>/data/ask/api/catalog.json` | `<resource>/data/api/catalog.json` |
+| 게임 API 사전 | `api_dir`, `catalog` | `<repo>/data/ask/api/catalog.json`(로컬에서 만든 것), 없으면 `<저장소>/datapack/api/catalog.json` | `<resource>/data/api/catalog.json`(wheel 에 실린 사전) |
 | 로컬 DB | `db_path` | `<repo>/data/db/local.sqlite` | `<쓰기 루트>/db/<data_version>/local.sqlite`(패키지 밖에 풀어 둔 것. 풀기와 검사는 P3, 4절) |
 | MCP 자식 5개 | `mcp_command(이름, *인자)` | `{"command": 인터프리터, "args": ["-m", "wask.<이름>", …], "env": {"PYTHONPATH": <코드 폴더>}}`(env 는 코드 폴더가 site-packages 가 아닐 때만) | `{"command": 인터프리터, "args": ["-m", "wask.<이름>", …]}`(wheel 설치 환경은 env 없음) |
 

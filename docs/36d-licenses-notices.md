@@ -20,7 +20,7 @@ wheel 의 데이터 폴더에 들어가는 것을 기준으로 한다(단일 패
 | wowsims/forever | 아이템 능력치, 무기 피해 | MIT | `wowsims-forever-MIT.txt` | `sources`·`phase` 필드는 쓰지 않는다(상류 라이선스 혼합) |
 | What's Training | 교관 주문의 레벨·비용, 전문기술 | MIT | `WhatsTraining-MIT.txt` | |
 | **Leatrix Maps** | 지역 레벨, 던전·레이드 입구, 영혼의 치유사, 포털, 이동 수단(값만) | **All Rights Reserved. 저작자 허락 미확보** | `Leatrix-NOTICE.txt`, 추출 파일의 `_attribution`, 답의 출처 줄 `리트릭스맵 (Leatrix)` | 4절 |
-| Blizzard UI 문서(Gethe/wow-ui-source) | 게임 API 사전(`api/catalog.json`), 거부 API 이름 상수 | Blizzard 권리 | NOTICE 의 해당 절 | 현재 구현은 사용자의 PC 에서 내려받아 만든다. 배포물에 싣는 범위(허용 API 이름 목록까지인지, 문서 본문의 파생까지인지)는 P3 에서 확정한다(36c 3.2 의 같은 행) `[미검증]` |
+| Blizzard UI 문서(Gethe/wow-ui-source) | 게임 API 사전(`api/catalog.json`), 거부 API 이름 상수 | Blizzard 권리 | NOTICE 의 해당 절 | 사전(`catalog.json`, 함수·이벤트·표의 이름과 인자·반환 형식·플래그)을 `datapack/api/` 에 추적하고 wheel 의 `data/api/` 에 싣는다(사용자 결정 2026-12-06). 원본 Lua 는 싣지 않는다. 고지는 `datapack/api/NOTICE.txt`(wheel 의 `data/api/` 와 `.dist-info/licenses/`)와 `NOTICE.md`. 원천의 별도 라이선스 문구는 확인하지 못했고 재배포 허락은 `[미검증]`. `licenses/` 는 DB 원천의 고지(생성기 `build.py` 가 쓰고 데이터 팩 매니페스트가 해시를 고정한다)라 사전 고지는 그 폴더에 넣지 않는다(36c 3.3.7) |
 | LLM 위키(`wiki/`) | 위키 페이지 | 페이지마다 출처 표기(frontmatter) | 그대로 | 원문과의 문장 대조를 하지 않았다 `[미검증 release-audit 4절 3항]` |
 | 수집·학습값 | 클라이언트 캐시와 애드온 툴팁에서 얻은 NPC 한국어 이름, 퀘스트 제목 | Blizzard 게임 클라이언트에서 읽은 값 | 5절 | 5절 |
 | azeroth.wiki, wowf.io | **들어가지 않는다**(질문 단위 조회만) | 대량 복제 금지 | 해당 없음 | 데이터 빌드에 섞이지 않았는지 검사를 둔다 `[설계 판단]` |

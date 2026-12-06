@@ -3576,7 +3576,7 @@ def _main(argv=None) -> int:
                          "깊은 답에서 웹 검색, 웹 문서 읽기, wowdb 도구를 빼서 느린 원격 호출을 만들지 않는다. 기본은 꺼짐")
     ap.add_argument("--fake-wowdb", action="store_true", help="--fake 에서도 실제 wowdb 이름 해석 사용")
     ap.add_argument("--max-seconds", type=float, default=None)
-    ap.add_argument("--dashboard-port", type=int, default=8777)
+    ap.add_argument("--dashboard-port", type=int, default=wask_paths.DEFAULT_DASHBOARD_PORT)
     ap.add_argument("--no-dashboard", action="store_true")
     ap.add_argument("--no-icon-fetch", action="store_true", help="대시보드 아이콘(?f=)을 받지 않고 디스크 캐시만 사용")
     ap.add_argument("--no-query-records", action="store_true",

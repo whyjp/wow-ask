@@ -341,7 +341,7 @@ class CliTest(TmpCase):
         self.assertEqual(code, 0)                                              # 아직 풀지 않음은 경고(고치는 명령을 보인다)
         self.assertEqual((c["로컬 DB"]["state"], c["로컬 DB"]["fix"]), ("warn", "wask install"))
         self.assertEqual(c["데이터 팩"]["state"], "ok")
-        self.assertEqual(c["게임 API 사전"]["state"], "warn")                   # 설치 환경의 배포물은 사전을 싣지 않는다
+        self.assertEqual(c["게임 API 사전"]["state"], "warn")                   # 이 가짜 읽기 자원에는 사전이 없다(없음은 경고)
         run_cli(["install", "--resource-dir", str(res), "--data-dir", str(self.user)])
         code, c = self.doctor(res)
         self.assertEqual(code, 0)
@@ -405,3 +405,37 @@ class DoctorInProcessTest(TmpCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ApiCatalogStatusTest(TmpCase):
+    """게임 API 사전 점검(wask doctor): 매니페스트가 있으면 sha256·크기를 대조한다(docs/36c 3.3.7)."""
+
+    def make(self, body=b'{"repo": "r/x", "sha": "' + b"a" * 40 + b'", "functions": [1, 2]}'):
+        api = self.root / "api"
+        api.mkdir(parents=True, exist_ok=True)
+        (api / "catalog.json").write_bytes(body)
+        man = {"format": dp.API_MANIFEST_FORMAT, "source": {"repo": "r/x", "sha": "a" * 40}, "counts": {"functions": 2},
+               "files": [{"file": "catalog.json", "sha256": hashlib.sha256(body).hexdigest(), "bytes": len(body)}]}
+        (api / "manifest.json").write_text(json.dumps(man), encoding="utf-8")
+        return api / "catalog.json"
+
+    def test_ok_missing_mismatch(self):
+        cat = self.make()
+        st, detail = dp.api_catalog_status(cat)
+        self.assertEqual(st, "ok")
+        self.assertIn("r/x@aaaaaaaaaaaa", detail)
+        cat.write_bytes(cat.read_bytes().replace(b"[1, 2]", b"[1, 3]"))
+        self.assertEqual(dp.api_catalog_status(cat)[0], "mismatch")
+        cat.unlink()
+        self.assertEqual(dp.api_catalog_status(cat)[0], "missing")
+
+    def test_without_manifest_reads_the_catalog_header(self):
+        cat = self.make()
+        (cat.parent / "manifest.json").unlink()
+        st, detail = dp.api_catalog_status(cat)
+        self.assertEqual(st, "ok")
+        self.assertIn("함수 2개", detail)
+
+    def test_repository_api_pack_is_ok(self):
+        st, detail = dp.api_catalog_status(REPO / "datapack" / "api" / "catalog.json")
+        self.assertEqual(st, "ok", detail)

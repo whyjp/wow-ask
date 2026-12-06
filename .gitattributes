@@ -9,3 +9,6 @@
 
 # 압축 데이터 팩(바이너리, LFS 안 씀)
 *.xz binary
+
+# 게임 API 사전 팩: 생성기가 만든 바이트 그대로(manifest 의 sha256 이 그 바이트다, docs/36c 3.3.7)
+datapack/api/*.json -text

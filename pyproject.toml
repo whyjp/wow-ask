@@ -14,7 +14,7 @@ readme = "README.md"
 # 코드는 GPL-3.0-only, 데이터는 원천이 섞여 있어 LicenseRef 로 적고 조건은 licenses/ 의 원천별 사본으로 밝힌다(docs/36d 3.2).
 # 이 서식은 후보이고 법률 검토 전에는 게시하지 않는다(docs/36 Q14).
 license = "GPL-3.0-only AND LicenseRef-wask-mixed-data"
-license-files = ["LICENSE", "NOTICE.md", "licenses/*"]
+license-files = ["LICENSE", "NOTICE.md", "licenses/*", "datapack/api/NOTICE.txt"]
 requires-python = ">=3.10"
 dependencies = []
 
@@ -42,6 +42,9 @@ only-include = [
   "wiki",
   "datapack/local.sqlite.xz",
   "datapack/manifest.json",
+  "datapack/api/catalog.json",                       # 게임 API 사전(평문, wask/resources/data/api/). deny_extra.json 은 개발 도구 입력이라 싣지 않는다
+  "datapack/api/manifest.json",
+  "datapack/api/NOTICE.txt",
   "licenses",
   "tools/wowf_db/quest_alts.py",
 ]

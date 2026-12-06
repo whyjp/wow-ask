@@ -211,3 +211,36 @@ def verify_db(db_path, man: dict) -> list:
     if prob:
         out.append(prob)
     return out
+
+
+# ---------------------------------------------------------------- 게임 API 사전(<resource>/data/api, 36c 3.3.7)
+API_MANIFEST_FORMAT = "wowf-apipack/1"     # tools/wowf_db/packer.py 의 API_MANIFEST_FORMAT
+CATALOG_FILE = "catalog.json"
+
+
+def api_catalog_status(catalog: Path) -> tuple:
+    """게임 API 사전 상태 ("ok"|"missing"|"mismatch", 설명). 같은 폴더에 매니페스트(wheel 의 data/api/manifest.json)가 있으면
+    사전 파일의 sha256·크기를 대조하고 원천 커밋과 함수 수를 보인다. 없으면(개발 체크아웃) 사전 머리의 원천 칸을 보인다."""
+    catalog = Path(catalog)
+    if not catalog.is_file():
+        return "missing", f"없음({catalog}): 게임 API 호출(wowgame)이 꺼집니다"
+    sha = sha256_file(catalog)
+    man_path = catalog.parent / "manifest.json"
+    if man_path.is_file():
+        try:
+            man = json.loads(man_path.read_text(encoding="utf-8"))
+            want = next(f for f in man["files"] if f["file"] == CATALOG_FILE)
+            src, counts = man["source"], man["counts"]
+            if man.get("format") != API_MANIFEST_FORMAT:
+                raise ValueError("format")
+        except (OSError, ValueError, KeyError, TypeError, StopIteration):
+            return "mismatch", "사전 매니페스트를 읽지 못했습니다"
+        if catalog.stat().st_size != want["bytes"] or sha != want["sha256"]:
+            return "mismatch", f"사전이 매니페스트와 다릅니다(sha256 {sha[:12]} != {str(want['sha256'])[:12]})"
+        return "ok", f"원천 {src.get('repo')}@{str(src.get('sha'))[:12]}, 함수 {counts.get('functions')}개, sha256 {sha[:12]}"
+    try:
+        cat = json.loads(catalog.read_text(encoding="utf-8"))
+        src = f"{cat.get('repo')}@{str(cat.get('sha'))[:12]}, 함수 {len(cat.get('functions', []))}개"
+    except (OSError, ValueError):
+        return "mismatch", "사전을 읽지 못했습니다"
+    return "ok", f"원천 {src}, sha256 {sha[:12]}"

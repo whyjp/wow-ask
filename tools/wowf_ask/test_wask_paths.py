@@ -39,7 +39,9 @@ class DevLayoutTest(unittest.TestCase):
         self.assertEqual(p.css_dir, REPO / "css")
         self.assertEqual(p.wiki_dir, REPO / "wiki")
         self.assertEqual(p.addon_dir, REPO / "dev" / "WowfAsk")
-        self.assertEqual(p.catalog, REPO / "data" / "ask" / "api" / "catalog.json")
+        built = REPO / "data" / "ask" / "api" / "catalog.json"       # 로컬에서 만든 사전이 있으면 그것, 없으면 저장소의 사전(datapack/api)
+        self.assertEqual(p.catalog, built if built.is_file() else REPO / "datapack" / "api" / "catalog.json")
+        self.assertEqual(p.api_dir, REPO / "data" / "ask" / "api")      # api_catalog build 의 출력 폴더는 그대로
         self.assertEqual(p.db_path, REPO / "data" / "db" / "local.sqlite")
         ask = REPO / "data" / "ask"
         self.assertEqual(p.cache, ask / "cache.json")
@@ -169,6 +171,18 @@ class InstalledLayoutTest(unittest.TestCase):
             self.assertEqual(wp.Paths.installed(self.pkg).cache, self.data / "ask" / "cache.json")
         finally:
             wp.user_data_root = orig
+
+
+class DevCatalogFallbackTest(unittest.TestCase):
+    def test_repo_catalog_is_used_when_nothing_was_built(self):
+        """--repo 에 data/ask/api/catalog.json 이 없으면 저장소에 추적하는 사전(datapack/api/catalog.json)을 읽는다."""
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(wp.Paths.dev(d).catalog, REPO / "datapack" / "api" / "catalog.json")
+            self.assertTrue(wp.Paths.dev(d).catalog.is_file())
+            built = Path(d) / "data" / "ask" / "api" / "catalog.json"
+            built.parent.mkdir(parents=True)
+            built.write_text("{}", encoding="utf-8")
+            self.assertEqual(wp.Paths.dev(d).catalog, built)
 
 
 class PackagedResourceTest(unittest.TestCase):

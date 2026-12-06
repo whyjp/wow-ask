@@ -33,6 +33,7 @@ APP_DIR = "wask"                                   # 사용자 데이터 폴더 
 LEGACY_SANDBOX_DIR = "wowf_ask"                    # 개발 배치의 샌드박스 폴더 이름(지금 위치를 바꾸지 않는다)
 
 DEFAULT_GAME_ROOT = r"C:\World of Warcraft\_forever_"
+DEFAULT_DASHBOARD_PORT = 8777                      # 대시보드 고정 포트(36c 10절). 서비스 옵션과 wask doctor 가 이 값을 쓴다
 ENV_GAME_ROOT = "WOWF_GAME_ROOT"                   # wowf_db·bench 가 이미 쓰는 이름. 하나로 맞춘다(36c 5.3)
 ENV_DATA_DIR = "WASK_DATA_DIR"                     # 쓰기 데이터 폴더 덮어쓰기
 ENV_RESOURCE_DIR = "WASK_RESOURCE_DIR"             # 설치 환경 배치의 읽기 자원 폴더(없으면 개발 배치)
@@ -236,8 +237,10 @@ class Paths:
         r = Path(repo) if repo is not None else DEV_REPO
         api = r / "data" / "ask" / "api"
         db = r / "data" / "db" / "local.sqlite"
+        built = api / "catalog.json"               # 개발 체크아웃에서 api_catalog build 로 만든 사전(갱신용). 없으면 저장소에 추적하는 사전(wheel 과 같은 것)
+        catalog = built if built.is_file() else code_root / "datapack" / "api" / "catalog.json"
         read = dict(code_dir=CODE_DIR, dashboard_dir=CODE_DIR / "dashboard", css_dir=code_root / "css", wiki_dir=r / "wiki",
-                    addon_dir=code_root / "dev" / "WowfAsk", api_dir=api, catalog=api / "catalog.json", db_path=db)
+                    addon_dir=code_root / "dev" / "WowfAsk", api_dir=api, catalog=catalog, db_path=db)
         if data_dir is not None:
             return Paths(mode="dev", base_dir=Path(data_dir), **read, **_user_write_layout(Path(data_dir)))
         ask = r / "data" / "ask"
