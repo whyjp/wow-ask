@@ -109,9 +109,13 @@ class PackageBoundaryTest(unittest.TestCase):
 
     def test_no_module_in_the_package_imports_service(self):
         """`wask/` 안 어떤 모듈(함수 안 lazy import 포함)도 `wask.service` 나 최상위 `service` 를 가져오지 않는다.
-        `python -m wask.service` 로 뜬 `__main__` 과 가져온 `wask.service` 가 둘이 되는 이중 import 를 막는다."""
+        `python -m wask.service` 로 뜬 `__main__` 과 가져온 `wask.service` 가 둘이 되는 이중 import 를 막는다.
+        예외는 명령 진입점 `cli.py`(`wask serve`) 하나다: 그 프로세스의 `__main__` 은 `wask`(또는 콘솔 시작 파일)이고 서비스는
+        `wask.service` 로 한 번만 가져와진다. 서비스는 `cli` 를 가져오지 않는다(아래 시험)."""
         bad = []
         for f in pkg_files():
+            if f == PKG / "cli.py":
+                continue
             for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
                 if isinstance(node, ast.Import):
                     names = [a.name for a in node.names]
@@ -122,6 +126,12 @@ class PackageBoundaryTest(unittest.TestCase):
                     continue
                 if any(n in ("service", "wask.service") or n.lstrip(".") == "service" for n in names):
                     bad.append((f.name, node.lineno))
+        self.assertEqual(bad, [])
+
+    def test_service_does_not_import_the_command_entry(self):
+        """의존 방향: 명령 진입점(`wask.cli`, `wask.__main__`)을 가져오는 패키지 모듈이 없다(cli 가 바깥쪽)."""
+        bad = [(f.name, line) for f in pkg_files() if f.name not in ("cli.py", "__main__.py")
+               for line, name, _lv in _imports(f) if name == "wask" and "wask.cli" in f.read_text(encoding="utf-8")]
         self.assertEqual(bad, [])
 
     def test_package_marker_has_no_imports(self):

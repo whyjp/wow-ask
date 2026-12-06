@@ -344,6 +344,25 @@ K5 가 넘기는 것(P3b).
 | 라이선스 표기는 `license = "GPL-3.0-only AND LicenseRef-wask-mixed-data"`, `license-files = ["LICENSE", "NOTICE.md", "licenses/*"]`, `hatchling>=1.27` | 36d 3.2 의 서식 후보(Q14). hatchling 1.27 부터 SPDX 식과 `license-files` 를 받고, `LicenseRef-` 를 담은 식이 메타데이터 `License-Expression` 에 그대로 들어간다 `[관찰]`. PyPI 가 이 식을 받는지는 게시 전이라 `[미검증]`. 서식은 법률 검토 전까지 후보이고 검토 전에는 게시하지 않는다. `license-files` 를 적으면 hatchling 의 기본 목록이 바뀌므로 `NOTICE.md` 도 적는다 |
 | `requires-python` 과 의존은 그대로(`>=3.10`, 없음) | `>=3.11` 과 GUI 의존(pywebview, pystray, Pillow)은 그 코드가 생기는 P4 에서 바꾼다(3.4) |
 
+**명령(`wask/cli.py`).** 콘솔 명령 `wask`(`[project.scripts]`)와 `python -m wask` 가 같은 진입점이다. 배치는 읽기 자원으로 정한다: `--resource-dir` → 환경 변수 `WASK_RESOURCE_DIR` → wheel 의 `wask/resources`(매니페스트가 있을 때) 순이고, 셋 다 없으면 개발 체크아웃이다.
+
+| 명령 | 하는 일 |
+|---|---|
+| `wask --version` | `wask <버전>` |
+| `wask doctor` | 읽기 전용 점검: 프로그램 버전과 배치, 데이터 팩(매니페스트 형식, 압축본 sha256), 풀린 DB(크기, sha256, 스키마), 슬롯 256개, 게임 API 사전, AddOns 의 `WowfAsk` 연결(없음, 우리 원본, 다른 곳, 끊김), 대시보드 포트, Claude CLI. 문제마다 고치는 명령을 보이고, 실패가 하나라도 있으면 종료 코드 1 이다. `--json`, `--game-root`, `--port` |
+| `wask install` | 데이터를 사용자 데이터 폴더(`--data-dir`, 기본 `%LOCALAPPDATA%\wask`)에 풀고 슬롯 256개를 만든다. `--dry-run` 은 할 일만 보인다. 게임 폴더의 연결과 바로가기는 이 명령에 없다(7절의 나머지는 P4). 개발 체크아웃에서는 안내만 하고 종료 코드 2 다 |
+| `wask serve` | 서비스(`wask.service.main`)의 옵션을 그대로 받는다(`wask serve --help` 는 서비스 도움말). 설치 환경이면 `--resource-dir` 를 붙이고 데이터를 먼저 푼다. 풀지 못하거나 스키마가 범위 밖이면 안내를 찍고 `--no-local` 로 시작한다. 개발 체크아웃에서는 `data/db/local.sqlite` 의 스키마만 본다 |
+
+| 결정 `[설계 판단]` | 이유와 대안 |
+|---|---|
+| 해제와 스키마 검사는 명령(`serve`, `install`, `doctor`)이 하고 서비스 모듈은 바꾸지 않는다 | 서비스는 DB 가 없으면 로컬 DB 없이 돈다. 서비스의 시작 배선을 그대로 두어 답 캐시 재료(`EPOCH_SERVICE_NAMES`)와 서비스 시험이 바뀌지 않는다. 대안(서비스 `main` 에서 풀기)은 같은 일을 하지만 서비스 시작 배선과 그 시험을 바꾼다. `python -m wask.service --resource-dir …` 를 직접 실행하면 풀린 DB 가 있을 때만 로컬 DB 가 켜진다 |
+| 해제 모듈 `wask/datapack.py`: 같은 폴더의 임시 파일(`.unpack-<pid>-<임의>.tmp`)에 풀며 sha256 을 계산하고, 압축본 sha256·크기와 풀린 sha256·크기가 매니페스트와 같을 때만 `os.replace` 로 놓는다 | 손상·잘림·매니페스트 해시 변이는 거부되고 대상 파일이 생기지 않는다. 남은 임시 파일은 다음 실행이 지운다(중단 뒤 재실행) `[관찰 test_datapack]` |
+| 이미 풀린 파일은 크기만 비교하고(빠른 경로) 바이트 전체 대조는 `wask doctor` 가 한다 | 4절 2번의 설계 그대로다. 85MB 의 sha256 은 이 PC 에서 0.08초라 비용 때문은 아니다. 실행 중인 서비스가 DB 를 연 채로 다른 `serve` 가 다시 풀려 하면 Windows 에서 교체가 실패하므로, 크기가 같으면 손대지 않는다 |
+| 이전 데이터 버전은 가장 최근 것 하나만 남긴다(데이터 버전 모양인 16진 12자 폴더만 지운다) | 4절 5번. 롤백(고정 버전 재설치)하면 그 버전의 폴더를 다시 쓴다 |
+| 스키마 범위는 `datapack.DB_SCHEMAS`(지금 `"1"`)이고, 매니페스트의 `schema.meta_schema` 와 풀린 DB 의 `meta.schema` 를 둘 다 본다 | 안내 문구는 "데이터가 프로그램과 맞지 않습니다(DB 스키마 …, 이 버전이 읽는 스키마 …). 로컬 DB 기능을 끄고 시작합니다. `wask doctor` 를 실행해 고칠 방법을 보세요"다. 4절의 `wask update` 는 아직 없어(P4) 안내하지 않는다. 저장소 데이터 팩의 스키마가 범위 안인지는 시험이 본다 |
+| 명령은 표준 출력·오류를 UTF-8(`errors="replace"`)로 다시 설정한다 | `wask.exe` 는 `-X utf8` 없이 뜬다. 파이프나 파일로 보낼 때 시스템 코드 페이지로 쓰다 멈추는 것을 막고, 로그 파일을 지금처럼 UTF-8 로 둔다. 런타임 코드의 파일 입출력과 자식 프로세스 입출력은 모두 인코딩을 명시한다 `[관찰: grep]` |
+| 패키지 안에서 `wask.service` 를 가져오는 곳은 `cli.py` 하나다(`test_wask_package` 의 예외) | 그 프로세스의 `__main__` 은 `wask` 이고 서비스는 한 번만 가져와진다. 서비스를 포함한 다른 패키지 모듈은 `wask.cli` 를 가져오지 않는다 |
+
 ### 3.4 `pyproject.toml` 목표 형태 (스케치)
 
 ```toml
@@ -396,12 +415,12 @@ wheel 의 데이터 폴더(패키지 안 위치와 이름은 3.3 의 K1 에서 �
 
 해제와 검사 `[설계 판단]`:
 
-1. 서비스 시작(또는 `wask install`) 때 `manifest.json` 을 읽는다. `importlib.metadata.version()` 은 깨진 환경에서 `None` 을 줄 수 있으므로 `[시험 PK 2.4]` 패키지 메타데이터가 아니라 이 파일을 기준으로 삼는다.
+1. `wask serve`(또는 `wask install`) 때 `manifest.json` 을 읽는다. `importlib.metadata.version()` 은 깨진 환경에서 `None` 을 줄 수 있으므로 `[시험 PK 2.4]` 패키지 메타데이터가 아니라 이 파일을 기준으로 삼는다.
 2. `%LOCALAPPDATA%\wask\db\<데이터 버전>\local.sqlite` 가 있고 크기가 매니페스트와 같으면 그대로 쓴다. 없으면 임시 파일로 풀고 sha256 을 확인한 뒤 `os.replace` 로 놓는다. 한 번이고 1초 안쪽이다.
 3. 패키지 폴더 밖에 푸는 이유: 패키지 폴더가 갱신 때 교체되고 캐시와 하드링크로 묶여 있으며, 서비스가 DB 를 연 채로는 갱신이 실패한다(1절).
-4. 스키마 검사: 코드와 데이터가 한 wheel 이라 둘의 버전은 어긋나지 않는다. 그래도 코드는 자신이 읽을 수 있는 스키마 번호 범위를 상수로 갖고, 풀린 DB 의 번호가 범위 밖이면(손상, 개발 체크아웃의 다른 DB) DB 기능을 켜지 않고 "데이터가 프로그램과 맞지 않습니다. `wask update` 또는 `wask doctor` 를 실행하세요"를 보인다. 빌드 때 같은 검사를 시험으로 건다 `[설계 판단]`.
+4. 스키마 검사: 코드와 데이터가 한 wheel 이라 둘의 버전은 어긋나지 않는다. 그래도 코드는 자신이 읽을 수 있는 스키마 번호 범위를 상수(`datapack.DB_SCHEMAS`)로 갖고, 매니페스트나 풀린 DB 의 번호가 범위 밖이면(손상, 개발 체크아웃의 다른 DB) DB 기능을 켜지 않고 안내를 보인다(문구는 3.3.7). 저장소 데이터 팩의 스키마가 범위 안인지를 시험으로 건다.
 5. 이전 버전의 풀린 DB 는 하나만 남기고 지운다(롤백용).
-6. 답 캐시의 epoch 는 DB 수정 시각 대신 매니페스트의 sha256 을 쓴다(36a 8절).
+6. 답 캐시의 epoch 는 DB 의 크기와 수정 시각을 쓴다(`compute_cache_epoch`). 풀 때마다 수정 시각이 바뀌므로 같은 데이터를 다시 풀면(폴더를 지운 뒤 등) 답 캐시가 한 번 비워진다. 매니페스트의 sha256 으로 바꾸는 것(36a 8절)은 서비스의 epoch 계산을 바꾸는 일이라 P3b 에서 하지 않았다.
 
 서비스는 실행 중에 `local.sqlite` 에 쓰지 않는다. 런타임 코드의 `sqlite3.connect` 는 모두 읽기 전용(`mode=ro`)이다 `[관찰, 5.5절]`.
 
