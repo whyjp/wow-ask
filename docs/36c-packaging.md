@@ -752,7 +752,7 @@ MCP 자식(`state_mcp`, `local_mcp`, `game_mcp`, `wiki_mcp`, `wowdb_proxy_mcp`)�
 | 슬래시 명령 | `/wask`, `/wowfask`, `/wfa`, `/와스크`(키 `WOWASK`) | `/waskdev`, `/wfd`(키 `WOWASKDEV`) | `Core.lua` 의 변형 표. 두 변형이 함께 켜져도 명령과 키가 겹치지 않는다 |
 | 아이콘·글꼴 경로 | `Interface\AddOns\WowAsk\Media\…`, `…\WowAsk\Fonts\…` | `Interface\AddOns\WowAsk-dev\Media\…` | `"Interface\\AddOns\\" .. ADDON .. …`. TOC 의 `## IconTexture` 는 배포 스크립트가 폴더 이름으로 쓴다 |
 | 로케일 | `Locale/En_*.lua` | 같은 파일 | 변형과 무관하다 |
-| 슬롯 애드온(256개) | `WowAskSlot001`~`256`, 전역 `WowAskSlotData` | `WowAskDevSlot001`~`256`, 전역 `WowAskDevSlotData` | 애드온은 `A.SLOT_PREFIX`, `A.SLOT_DATA` 로 읽는다. 슬롯 폴더는 `slots.py init`(정식 이름)과 `tools/addon_deploy.py --variant dev`(dev 이름)가 만든다 |
+| 슬롯 애드온(256개) | `WowAskSlot001`~`256`, 전역 `WowAskSlotData` | `WowAskDevSlot001`~`256`, 전역 `WowAskDevSlotData` | 애드온은 `A.SLOT_PREFIX`, `A.SLOT_DATA` 로 읽는다. 슬롯 폴더는 `slots.py init [--variant dev]` 와 `tools/addon_deploy.py`(배포 때 그 변형의 슬롯을 만들고 연결한다)가 만든다. 이름 표는 `wask.slots.VARIANTS` 와 `tools/addon_deploy.VARIANTS` 에 있고 `tools/test_addon_deploy.py` 가 `Core.lua` 의 값과 대조한다 |
 | 로그 프레임 표지 | `WFA\|1\|` | `WFD\|1\|` | `A.MARKER`. 두 변형이 같은 `Logs\General.log` 에 쓰므로 표지로 갈라 읽는다 |
 | `## X-Curse-Project-ID` | 있다 | 없다(배포 스크립트가 지운다) | CurseForge 앱이 dev 폴더를 자기 프로젝트로 여기지 않게 한다 |
 | 빌드 리비전 `A.BUILD` | 소스 빌드 | 같은 값 | `Core/BuildInfo.lua` 는 소스의 `WowAsk.toc` 와 파일로 만든다. dev 는 같은 소스를 쓰므로 같은 빌드를 보인다 |
@@ -768,7 +768,7 @@ NPC 이름 수집용 개발 전용 애드온(배포하지 않음)은 `WowAskDevT
 
 | 변형 | 방법 |
 |---|---|
-| dev | `python -X utf8 tools/addon_deploy.py --variant dev --addons <AddOns 폴더>`. `<AddOns>/WowAsk-dev/` 에 `WowAsk-dev.toc` 를 쓰고, 소스의 하위 폴더(`Core`, `UI` 등, `tests` 제외)를 junction 으로 연결한다(`--mode copy` 는 복사). 소스를 고치고 `/reload` 하면 바로 반영된다. 슬롯은 `--slots-root` 에 `WowAskDevSlot001`~`256` 을 만들고 같은 AddOns 에 연결한다 |
+| dev | `python -X utf8 tools/addon_deploy.py --variant dev --addons <AddOns 폴더>`. `<AddOns>/WowAsk-dev/` 에 `WowAsk-dev.toc` 를 쓰고, 소스의 하위 폴더(`Core`, `UI` 등, `tests` 제외)를 junction 으로 연결한다(`--mode copy` 는 복사). 소스를 고치고 `/reload` 하면 바로 반영된다. 슬롯은 `--slots-root`(기본 `dev/WowAskDevSlots`)에 `WowAskDevSlot001`~`256` 을 만들고 같은 AddOns 에 연결한다. `--remove` 는 이 스크립트가 놓은 것만 지운다 |
 | 정식 | wheel 설치 뒤 `wask install`(P3b·P4). 체크아웃에서 정식 이름으로 시험할 때는 `--variant prod`(폴더 `WowAsk`, 저장소의 `WowAsk.toc` 그대로) |
 
 - 같은 이름의 폴더가 다른 대상(다른 junction, 일반 폴더)으로 이미 있으면 덮어쓰지 않고 멈춘다. 두 변형은 폴더·TOC·전역·저장 변수·슬래시·슬롯 이름이 모두 달라 같은 AddOns 에 둘 다 있어도 서로 덮어쓰지 않는다(시험 `tools/test_addon_deploy.py`).

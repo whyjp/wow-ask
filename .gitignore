@@ -25,6 +25,7 @@ data/
 # 응답 전달용 LoD 슬롯 풀: 실행 중 백엔드가 Data.lua 를 다시 쓰므로 커밋하지 않는다.
 # 새 환경에서는 `python -X utf8 tools/wowf_ask/slots.py init` 으로 만든다.
 dev/WowAskSlots/
+dev/WowAskDevSlots/
 
 # 스캐너 산출물(이 PC의 CurseForge 인스턴스 GUID, 설치 시각, 애드온 활성 상태). `tools/scan_addons.py` 로 재생성한다.
 docs/generated/
@@ -63,3 +64,5 @@ desktop.ini
 !datapack/
 !datapack/local.sqlite.xz
 !datapack/manifest.json
+# CurseForge zip 빌드 결과(tools/build_addon_zip.py)
+/dist/

@@ -25,6 +25,10 @@ _KEYS = ("status", "qid", "intent", "cid", "kind", "maps", "more", "again", "lin
 _REF_KEYS = ("k", "id", "api", "args", "n", "tier", "lines", "refs", "conf", "ms",
              "lv", "min", "ic", "rk", "map", "x", "y", "zone", "ko", "loc", "nk", "cl", "lx", "sub", "dg", "dk")
 DATA_MAX_BYTES = 24 * 1024  # 계약 16.1: Data.lua 전체 상한
+# 변형(docs/36c 14.2): 슬롯 폴더 <전역>SlotNNN, Data.lua 의 전역 표 <전역>SlotData, TOC 아이콘은 그 변형의 애드온 폴더.
+# 애드온 Core.lua 의 A.GLOBAL·A.SLOT_PREFIX·A.SLOT_DATA 와 같아야 한다(tools/test_addon_deploy.py 가 대조한다).
+VARIANTS = {"prod": {"global": "WowAsk", "addon": "WowAsk", "label": ""},
+            "dev": {"global": "WowAskDev", "addon": "WowAsk-dev", "label": " (dev)"}}
 
 
 class SlotError(OSError):
@@ -37,8 +41,8 @@ def slot_key(n: int) -> str:
     return f"{n:03d}"
 
 
-def slot_name(n: int) -> str:
-    return f"WowAskSlot{slot_key(n)}"
+def slot_name(n: int, variant: str = "prod") -> str:
+    return f"{VARIANTS[variant]['global']}Slot{slot_key(n)}"
 
 
 def lua_str(s) -> str:
@@ -80,22 +84,23 @@ def _lua_val(v) -> str:
     return lua_str(str(v))
 
 
-def render_data(n: int, record: dict | None = None) -> str:
+def render_data(n: int, record: dict | None = None, variant: str = "prod") -> str:
     key = slot_key(n)
     rec = record or {"status": "empty"}
-    head = "WowAskSlotData = WowAskSlotData or {}\n"
+    g = VARIANTS[variant]["global"] + "SlotData"
+    head = f"{g} = {g} or {{}}\n"
     if set(rec) == {"status"}:
-        return head + f'WowAskSlotData["{key}"] = {{ status = {lua_str(rec["status"])} }}\n'
+        return head + f'{g}["{key}"] = {{ status = {lua_str(rec["status"])} }}\n'
     keys = [k for k in _KEYS if k in rec and rec[k] is not None] + \
         sorted(k for k in rec if k not in _KEYS and rec[k] is not None and str(k).isidentifier())
     body = "".join(f"  {k} = {_lua_val(rec[k])},\n" for k in keys)
-    return head + f'WowAskSlotData["{key}"] = {{\n{body}}}\n'
+    return head + f'{g}["{key}"] = {{\n{body}}}\n'
 
 
-def fit_record(n: int, record: dict, limit: int = DATA_MAX_BYTES) -> dict:
+def fit_record(n: int, record: dict, limit: int = DATA_MAX_BYTES, variant: str = "prod") -> dict:
     """Data.lua 가 limit 바이트를 넘으면 refs 를 뒤에서부터, 그다음 뒤쪽 lines 를 줄인다(16.1)."""
     rec = dict(record)
-    size = lambda r: len(render_data(n, r).encode("utf-8"))  # noqa: E731
+    size = lambda r: len(render_data(n, r, variant).encode("utf-8"))  # noqa: E731
     if size(rec) <= limit:
         return rec
     if rec.get("answers"):  # 20.2: 앞선 답부터 refs → 줄 순으로 줄인다. 최신 답은 그대로
@@ -132,18 +137,20 @@ def fit_record(n: int, record: dict, limit: int = DATA_MAX_BYTES) -> dict:
     return rec
 
 
-def render_toc(n: int) -> str:
+def render_toc(n: int, variant: str = "prod") -> str:
     """슬롯 TOC. 폴더 이름(WowAskSlotNNN)과 프로토콜은 그대로 두고, 애드온 목록에 보이는 이름·설명·아이콘만 읽기 좋게 한다.
     Group/Category 는 목록 그룹화를 지원하는 클라이언트용이며, 지원하지 않으면 무시된다([미검증])."""
     num = slot_key(n)
+    v = VARIANTS[variant]
+    lb = v["label"]
     return (f"## Interface: {INTERFACE}\n"
-            f"## Title: Wask Slot {num}\n"
-            f"## Title-koKR: 와스크 슬롯 {num}\n"
+            f"## Title: Wask Slot {num}{lb}\n"
+            f"## Title-koKR: 와스크 슬롯 {num}{lb}\n"
             f"## Notes: Data slot Wask uses to deliver answers. Do not disable.\n"
             f"## Notes-koKR: 와스크가 답을 전달하는 데이터 슬롯입니다. 끄지 마세요.\n"
-            f"## IconTexture: Interface\\AddOns\\WowAsk\\Media\\wask-icon\n"
-            f"## Group: 와스크\n"
-            f"## Category: 와스크\n"
+            f"## IconTexture: Interface\\AddOns\\{v['addon']}\\Media\\wask-icon\n"
+            f"## Group: 와스크{lb}\n"
+            f"## Category: 와스크{lb}\n"
             f"## LoadOnDemand: 1\nData.lua\n")
 
 
@@ -176,13 +183,16 @@ def _write_if_changed(path: Path, text: str) -> bool:
 
 
 class SlotStore:
-    def __init__(self, root: Path | str = DEFAULT_ROOT, n_slots: int = N_SLOTS):
+    def __init__(self, root: Path | str = DEFAULT_ROOT, n_slots: int = N_SLOTS, variant: str = "prod"):
         self.root = Path(root)
         self.n = n_slots
+        if variant not in VARIANTS:
+            raise ValueError(f"unknown variant: {variant!r}")
+        self.variant = variant   # 정식(prod) | dev, docs/36c 14.2
         self.decorate = None   # write_window 가 쓰기 직전에 적용하는 함수(record -> record). 없으면 그대로
 
     def dir(self, n: int) -> Path:
-        return self.root / slot_name(n)
+        return self.root / slot_name(n, self.variant)
 
     def init(self) -> int:
         """슬롯 폴더·TOC·Data.lua 를 만든다. 멱등: TOC는 내용이 다를 때만, Data.lua는 없을 때만 쓴다. 쓴 파일 수 반환."""
@@ -190,9 +200,9 @@ class SlotStore:
         for n in range(1, self.n + 1):
             d = self.dir(n)
             d.mkdir(parents=True, exist_ok=True)
-            changed += _write_if_changed(d / f"{slot_name(n)}.toc", render_toc(n))
+            changed += _write_if_changed(d / f"{slot_name(n, self.variant)}.toc", render_toc(n, self.variant))
             if not (d / "Data.lua").exists():
-                _write_atomic(d / "Data.lua", render_data(n))
+                _write_atomic(d / "Data.lua", render_data(n, variant=self.variant))
                 changed += 1
         return changed
 
@@ -202,15 +212,15 @@ class SlotStore:
         for n in range(1, self.n + 1):
             d = self.dir(n)
             if d.is_dir():
-                changed += _write_if_changed(d / "Data.lua", render_data(n))
+                changed += _write_if_changed(d / "Data.lua", render_data(n, variant=self.variant))
         return changed
 
     def write(self, n: int, record: dict) -> Path:
         d = self.dir(n)
         if not d.is_dir():  # 실행 중 새 폴더는 클라이언트가 모른다. 만들지 않는다
-            raise SlotError(f"slot folder missing: {slot_name(n)}")
+            raise SlotError(f"slot folder missing: {slot_name(n, self.variant)}")
         p = d / "Data.lua"
-        _write_atomic(p, render_data(n, fit_record(n, record)))
+        _write_atomic(p, render_data(n, fit_record(n, record, variant=self.variant), self.variant))
         return p
 
     def window(self, start: int, count: int = WINDOW) -> list[int]:
@@ -228,7 +238,7 @@ class SlotStore:
                 self.write(n, record)
                 ok.append(n)
             except OSError as e:
-                errs.append(f"{slot_name(n)}: {e}")
+                errs.append(f"{slot_name(n, self.variant)}: {e}")
         return ok, errs
 
 
@@ -237,8 +247,9 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="WowAsk 슬롯 풀")
     ap.add_argument("cmd", choices=["init", "reset"])
     ap.add_argument("--root", default=str(DEFAULT_ROOT))
+    ap.add_argument("--variant", choices=sorted(VARIANTS), default="prod", help="슬롯 이름의 변형(정식 WowAskSlot, dev WowAskDevSlot)")
     a = ap.parse_args(argv)
-    s = SlotStore(a.root)
+    s = SlotStore(a.root, variant=a.variant)
     n = s.init() if a.cmd == "init" else s.reset()
     print(f"[slots] {a.cmd}: {n}개 파일 변경 ({s.root})")
     return 0
