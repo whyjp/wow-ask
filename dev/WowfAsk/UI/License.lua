@@ -3,6 +3,7 @@
 -- 한 번에 LIC_ROWS 개를 보이고 마우스 휠(한 항목씩)이나 이전/다음 버튼(한 쪽씩)으로 넘긴다. 게임 안에서는 URL 을 누를 수 없어 출처는 읽기 전용 입력칸에 넣는다(눌러서 Ctrl+C).
 -- 설정 창이 만든 본문 프레임(body)에 채워 넣고 필요한 높이(닫기 줄 포함)를 돌려준다. 가림막, ESC, 닫기 버튼은 설정 창이 맡는다.
 local A = WowfAsk
+local L = A.L
 local U = A.ui
 local K = U.kit
 local call, makeText, makeFrame, backdrop, makeButton, setEnabled, show = K.call, K.makeText, K.makeFrame, K.backdrop, K.makeButton, K.setEnabled, K.show
@@ -29,12 +30,12 @@ local function showTip(row)
   local g = A.G("GameTooltip")
   if not e or not g then return end
   call(g, "SetOwner", row, "ANCHOR_TOP")
-  call(g, "SetText", e.name)
-  call(g, "AddLine", e.tip, 1, 1, 1, true)
+  call(g, "SetText", L(e.name))   -- 항목 문구(생성 파일 A.LICENSES 의 한국어 원문)는 그릴 때 화면 언어로
+  call(g, "AddLine", L(e.tip), 1, 1, 1, true)
   -- 전문 위치: 설치한 AddOns 폴더 안의 파일과 저장소에만 있는 파일을 구분해 적는다(저장소 경로는 게임 폴더에 없다)
-  if #e.files > 0 then call(g, "AddLine", "전문 위치(AddOns 폴더 안): " .. table.concat(e.files, ", "), 0.5, 0.8, 1, true) end
+  if #e.files > 0 then call(g, "AddLine", L("전문 위치(AddOns 폴더 안): %s", table.concat(e.files, ", ")), 0.5, 0.8, 1, true) end
   local repo = (#e.repo > 0) and table.concat(e.repo, ", ") or ((#e.files == 0) and "NOTICE.md" or nil)
-  if repo then call(g, "AddLine", "전문 위치(저장소 경로, 게임 폴더에는 없음): " .. repo, 0.5, 0.8, 1, true) end
+  if repo then call(g, "AddLine", L("전문 위치(저장소 경로, 게임 폴더에는 없음): %s", repo), 0.5, 0.8, 1, true) end
   call(g, "Show")
 end
 
@@ -56,7 +57,7 @@ function A.BuildLicenseTab(body)
   call(note, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -NOTE_Y)
   call(note, "SetWidth", ROW_W)
   call(note, "SetWordWrap", true)
-  call(note, "SetText", A.LICENSE_NOTE or "")
+  call(note, "SetText", A.LICENSE_NOTE and L(A.LICENSE_NOTE) or "")
   U.licRows = {}
   for i = 1, LIC_ROWS do
     local row = makeFrame("Button", nil, body, { "BackdropTemplate" })
@@ -88,7 +89,7 @@ function A.BuildLicenseTab(body)
     call(r.cond, "SetWordWrap", false)
     r.srcLabel = makeText(row, FONT_SMALL, "dim")
     call(r.srcLabel, "SetPoint", "TOPLEFT", row, "TOPLEFT", 8, -58)
-    call(r.srcLabel, "SetText", "출처")
+    call(r.srcLabel, "SetText", L("출처"))
     r.src = makeFrame("EditBox", nil, row, { "InputBoxTemplate", "BackdropTemplate" })
     call(r.src, "SetSize", SRC_W, 18)
     call(r.src, "SetPoint", "TOPLEFT", row, "TOPLEFT", SRC_X, -54)
@@ -99,12 +100,12 @@ function A.BuildLicenseTab(body)
   call(fn, "SetPoint", "TOPLEFT", body, "TOPLEFT", 12, -FOOT_NOTE_Y)
   call(fn, "SetWidth", ROW_W)
   call(fn, "SetWordWrap", false)
-  call(fn, "SetText", A.LICENSE_FOOTER or "")
+  call(fn, "SetText", A.LICENSE_FOOTER and L(A.LICENSE_FOOTER) or "")
   -- 페이지 버튼과 위치(닫기 줄 왼쪽)
-  U.licPrev = makeButton(body, "WowfAskLicensePrev", "이전", 60, 24)
+  U.licPrev = makeButton(body, "WowfAskLicensePrev", L("이전"), 60, 24)
   call(U.licPrev, "SetPoint", "BOTTOMLEFT", body, "BOTTOMLEFT", 12, 10)
   call(U.licPrev, "SetScript", "OnClick", function() A.LicenseScroll(-LIC_ROWS) end)
-  U.licNext = makeButton(body, "WowfAskLicenseNext", "다음", 60, 24)
+  U.licNext = makeButton(body, "WowfAskLicenseNext", L("다음"), 60, 24)
   call(U.licNext, "SetPoint", "BOTTOMLEFT", body, "BOTTOMLEFT", 78, 10)
   call(U.licNext, "SetScript", "OnClick", function() A.LicenseScroll(LIC_ROWS) end)
   U.licPos = makeText(body, FONT_SMALL, "dim")
@@ -123,13 +124,13 @@ function A.RefreshLicense()
     local e = list[first + i]
     r.frame.waEntry = e
     if e then
-      call(r.name, "SetText", e.name)
-      call(r.lic, "SetText", e.license)
-      call(r.use, "SetText", e.use)
-      call(r.cond, "SetText", e.cond)
+      call(r.name, "SetText", L(e.name))
+      call(r.lic, "SetText", L(e.license))
+      call(r.use, "SetText", L(e.use))
+      call(r.cond, "SetText", L(e.cond))
       local c = e.check and C.warn or C.text   -- 확인이 필요한 항목은 색과 함께 문구('확인 필요')로도 알린다
       call(r.cond, "SetTextColor", c[1], c[2], c[3])
-      setSrc(r.src, e.src)
+      setSrc(r.src, L(e.src))
     end
     show(r.frame, e ~= nil)
   end

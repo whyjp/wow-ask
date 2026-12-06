@@ -543,13 +543,16 @@ end
 
 -- 상태 한 줄 (/wfa collect status)
 function A.CollectStatusText()
-  local en = A.CollectEnabled() and "켜짐" or "꺼짐"
+  local L = A.L
+  local en = A.CollectEnabled() and L("켜짐") or L("꺼짐")
   local st = C.state
   if st == "running" then
-    return string.format("수집 %s · 진행 중 지도 %d/%d, 제목 %d%s", en, C.mi or 0, C.maps and #C.maps or 0, C.nTitles or 0,
-      C.paused and (" (일시 중지: " .. C.paused .. ")") or "")
+    return L("수집 %s · 진행 중 지도 %d/%d, 제목 %d%s", en, C.mi or 0, C.maps and #C.maps or 0, C.nTitles or 0,
+      C.paused and L(" (일시 중지: %s)", C.paused) or "")
   end
-  return "수집 " .. en .. " · 대기 중 (이번 세션 제목 " .. (function() local n = 0 for _ in pairs(C.sent) do n = n + 1 end return n end)() .. "개)"
+  local n = 0
+  for _ in pairs(C.sent) do n = n + 1 end
+  return L("수집 %s · 대기 중 (이번 세션 제목 %s개)", en, n)
 end
 
 function A.CollectSetEnabled(on)

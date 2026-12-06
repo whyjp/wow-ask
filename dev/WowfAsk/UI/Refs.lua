@@ -2,6 +2,7 @@
 local A = WowfAsk
 local U = A.ui
 local K = U.kit
+local L = A.L
 local call, makeText, makeFrame, backdrop, show, FONT_SMALL, C, CHIP = K.call, K.makeText, K.makeFrame, K.backdrop, K.show, K.FONT_SMALL, K.C, K.CHIP
 
 -- 참조 칩 (24x24 아이콘 버튼 + 툴팁, 13.3)
@@ -23,7 +24,7 @@ function A.MakeRefChip(r)
   if r.k == "i" and r.eq then   -- 장비: 아이콘 아래쪽에 작은 '착용' 글자
     c.waEq = makeText(c, 9, "text")
     call(c.waEq, "SetPoint", "BOTTOM", c, "BOTTOM", 0, 1)
-    call(c.waEq, "SetText", "착용")
+    call(c.waEq, "SetText", L("착용"))
   end
   A.UpdateRefChip(c)
   -- 왼쪽 = 기본 동작(퀘스트 보기 등), 오른쪽 또는 Shift+왼쪽 = 지도 (좌표가 있는 퀘스트)
@@ -51,7 +52,7 @@ function A.UpdateRefChip(c)
     call(c.waLetter, "SetText", "")   -- 종류별 아이콘이 서로 달라 글자 겹침은 쓰지 않는다
   else
     show(c.waTex, false)
-    call(c.waLetter, "SetText", A.KIND_LETTER[r.k] or "?")
+    call(c.waLetter, "SetText", A.KIND_LETTER[r.k] and L(A.KIND_LETTER[r.k]) or "?")
   end
   c.waIcon = icon
 end
@@ -81,7 +82,7 @@ end
 -- 칩/본문 링크 공통: 퀘스트에 좌표가 있으면 오른쪽 또는 Shift+왼쪽 = 지도, 그 밖은 기본 동작
 function A.OnRefActivate(r, button)
   if r.k == "q" and r.map and r.x and r.y and (button == "RightButton" or shiftDown()) then
-    if A.InCombat() then A.Notice("전투 중에는 사용할 수 없습니다"); return end
+    if A.InCombat() then A.Notice(L("전투 중에는 사용할 수 없습니다")); return end
     return A.MapToRef(r)
   end
   if button == "RightButton" then return end
@@ -91,11 +92,11 @@ end
 -- 퀘스트 목표 위치 줄: "목표 위치: 지역 (x, y) · 출처"
 function A.QuestTargetLine(r)
   if not (r.map and r.x and r.y) then return nil end
-  local zone = A.MapName(r.map) or (r.zone and tostring(r.zone)) or ("지도 " .. r.map)
-  local line = "목표 위치: " .. zone .. " (" .. string.format("%.1f", r.x) .. ", " .. string.format("%.1f", r.y) .. ")"
-  if r.loc == "game" then line = line .. " · 출처: 게임 클라이언트"
-  elseif r.loc == "local" and r.dx then line = line .. " · 자료: " .. r.dx
-  elseif r.loc == "wowdb" then line = line .. " · 출처: wowdb" end
+  local zone = A.MapName(r.map) or (r.zone and tostring(r.zone)) or L("지도 %s", r.map)
+  local line = L("목표 위치: %s (%s, %s)", zone, string.format("%.1f", r.x), string.format("%.1f", r.y))
+  if r.loc == "game" then line = line .. " · " .. L("출처: 게임 클라이언트")
+  elseif r.loc == "local" and r.dx then line = line .. " · " .. L("자료: %s", r.dx)
+  elseif r.loc == "wowdb" then line = line .. " · " .. L("출처: wowdb") end
   return line
 end
 
@@ -121,10 +122,10 @@ function A.ShowRefTooltip(owner, r)
   end
   if r.k == "m" then
     local xy = (r.x and r.y) and (" (" .. string.format("%.1f", r.x) .. ", " .. string.format("%.1f", r.y) .. ")") or ""
-    call(tt, "SetText", head((A.RefName(r) or "지도 지점") .. xy), 0.31, 0.85, 0.78)
+    call(tt, "SetText", head((A.RefName(r) or L("지도 지점")) .. xy), 0.31, 0.85, 0.78)
     local zone = A.MapName(r.map)
     if zone then call(tt, "AddLine", zone, 1, 1, 1) end
-    call(tt, "AddLine", "클릭: 지도에 표시", 0.5, 0.8, 1)
+    call(tt, "AddLine", L("클릭: 지도에 표시"), 0.5, 0.8, 1)
   elseif r.k == "g" then
     call(tt, "SetText", head(A.RefName(r) or ("NPC " .. r.id)), A.NpcTipTitleColor(r))
     -- 직책, 레벨·등급, 소속 던전, 위치: A.NPC_TIP_ROWS (필드가 없으면 그 줄은 없다). 한 줄이 실패해도 나머지는 보인다.
@@ -135,8 +136,8 @@ function A.ShowRefTooltip(owner, r)
     -- 지도 클릭 안내는 지도 좌표(또는 지도)가 있을 때만: 좌표가 없는 던전 보스에는 약속하지 않는다
     local mapId, cx, cy = A.RefCoords(r)
     if mapId or (cx and cy) then
-      if A.Caps().wp or A.Caps().owm then call(tt, "AddLine", "클릭하면 지도에 표시합니다", 0.5, 0.8, 1)
-      else call(tt, "AddLine", "이 클라이언트에서는 좌표만 표시합니다", 0.7, 0.7, 0.7) end
+      if A.Caps().wp or A.Caps().owm then call(tt, "AddLine", L("클릭하면 지도에 표시합니다"), 0.5, 0.8, 1)
+      else call(tt, "AddLine", L("이 클라이언트에서는 좌표만 표시합니다"), 0.7, 0.7, 0.7) end
     end
   elseif r.k == "s" then
     call(tt, "SetSpellByID", r.id)
@@ -147,13 +148,13 @@ function A.ShowRefTooltip(owner, r)
       local okI, cur = A.CallG("GetInventoryItemID", "player", r.slot)
       if okI and cur == r.id then
         shown = call(tt, "SetInventoryItem", "player", r.slot) and true or false
-        if shown then call(tt, "AddLine", "착용 중", 0.4, 1, 0.4) end
+        if shown then call(tt, "AddLine", L("착용 중"), 0.4, 1, 0.4) end
       end
     end
     if not shown then
       local ok = call(tt, "SetItemByID", r.id)
       if not ok then call(tt, "SetHyperlink", "item:" .. r.id) end
-      if r.bag then call(tt, "AddLine", "가방에 있음", 0.8, 0.8, 0.8) end
+      if r.bag then call(tt, "AddLine", L("가방에 있음"), 0.8, 0.8, 0.8) end
       -- Shift: 기본 UI 의 장비 비교(있을 때만)
       local okS, sh = A.CallG("IsShiftKeyDown")
       if okS and sh == true and type(A.G("GameTooltip_ShowCompareItem")) == "function" then
@@ -161,23 +162,23 @@ function A.ShowRefTooltip(owner, r)
       end
     end
   else
-    local name = A.RefName(r) or ("퀘스트 " .. r.id)
+    local name = A.RefName(r) or L("퀘스트 %s", r.id)
     local src = A.QuestLogId(r.id)               -- 로그에 있는 쪽 퀘스트 (자신 또는 택일)
     local inLog = src ~= nil
     local doneId = (not inLog) and A.QuestDoneId(r.id) or nil
     local done = doneId ~= nil
-    local function altLine(prefix, id, r, g, b)     -- 택일 퀘스트가 기준일 때 어느 퀘스트인지 밝힘
-      local an = A.RefName({ k = "q", id = id }) or ("퀘스트 " .. id)
-      call(tt, "AddLine", prefix .. an .. " (같은 목표의 택일 퀘스트)", r, g, b)
+    local function altLine(key, id, r, g, b)     -- 택일 퀘스트가 기준일 때 어느 퀘스트인지 밝힘. key = 번역 원문(%s = 퀘스트 이름)
+      local an = A.RefName({ k = "q", id = id }) or L("퀘스트 %s", id)
+      call(tt, "AddLine", L(key, an), r, g, b)
     end
-    call(tt, "SetText", head(name .. (inLog and "" or (done and " (완료)" or " (진행 중 아님)"))), 1, 0.82, 0)
-    if done then call(tt, "AddLine", "완료한 퀘스트", 0.4, 1, 0.4) end
-    if done and doneId ~= r.id then altLine("완료: ", doneId, 0.4, 1, 0.4) end
+    call(tt, "SetText", head(inLog and name or (done and L("%s (완료)", name) or L("%s (진행 중 아님)", name))), 1, 0.82, 0)
+    if done then call(tt, "AddLine", L("완료한 퀘스트"), 0.4, 1, 0.4) end
+    if done and doneId ~= r.id then altLine(A.N("완료: %s (같은 목표의 택일 퀘스트)"), doneId, 0.4, 1, 0.4) end
     if r.lv then
-      call(tt, "AddLine", "레벨 " .. r.lv .. (r.min and (" (최소 레벨 " .. r.min .. ")") or ""), 1, 1, 1)
+      call(tt, "AddLine", r.min and L("레벨 %s (최소 레벨 %s)", r.lv, r.min) or L("레벨 %s", r.lv), 1, 1, 1)
     end
     if inLog then
-      if src ~= r.id then altLine("진행 중: ", src, 1, 0.82, 0) end
+      if src ~= r.id then altLine(A.N("진행 중: %s (같은 목표의 택일 퀘스트)"), src, 1, 0.82, 0) end
       local qp = A.QuestProgress(src)
       if qp then
         call(tt, "AddLine", qp.status, qp.sr, qp.sg, qp.sb)
@@ -190,16 +191,17 @@ function A.ShowRefTooltip(owner, r)
     local target = A.QuestTargetLine(r)
     if target then call(tt, "AddLine", target, 1, 1, 1) end
     if inLog then
-      call(tt, "AddLine", "클릭: 퀘스트 보기 (로그 열기 + 추적)", 0.5, 0.8, 1)
-      if target then call(tt, "AddLine", "오른쪽 클릭 또는 Shift+클릭: 목표 위치를 지도에 표시", 0.5, 0.8, 1) end
+      call(tt, "AddLine", L("클릭: 퀘스트 보기 (로그 열기 + 추적)"), 0.5, 0.8, 1)
+      if target then call(tt, "AddLine", L("오른쪽 클릭 또는 Shift+클릭: 목표 위치를 지도에 표시"), 0.5, 0.8, 1) end
     elseif target then
-      call(tt, "AddLine", "클릭: 목표 위치를 지도에 표시", 0.5, 0.8, 1)
+      call(tt, "AddLine", L("클릭: 목표 위치를 지도에 표시"), 0.5, 0.8, 1)
     else
       local st = A.QuestStarterRef(r)
       local where = st and A.RefPlace(st)
       if st then
-        call(tt, "AddLine", "시작: " .. (A.RefName(st) or ("NPC " .. st.id)) .. (where and (" (" .. where .. ")") or ""), 1, 1, 1)
-        if where then call(tt, "AddLine", "클릭: 시작 위치를 지도에 표시", 0.5, 0.8, 1) end
+        local sn = A.RefName(st) or ("NPC " .. st.id)
+        call(tt, "AddLine", where and L("시작: %s (%s)", sn, where) or L("시작: %s", sn), 1, 1, 1)
+        if where then call(tt, "AddLine", L("클릭: 시작 위치를 지도에 표시"), 0.5, 0.8, 1) end
       end
     end
   end
@@ -295,15 +297,15 @@ function A.QuestProgress(id)
   objs = objs or {}
   local all = #objs > 0
   for _, o in ipairs(objs) do if not o.done then all = false end end
-  local status, r, g, b = "진행 중", 1, 0.82, 0
-  if failed == true then status, r, g, b = "실패", 1, 0.3, 0.3
-  elseif comp == true or (okc == false and okf == false and all) then status, r, g, b = "완료 (제출 가능)", 0.4, 1, 0.4 end
+  local status, r, g, b = L("진행 중"), 1, 0.82, 0
+  if failed == true then status, r, g, b = L("실패"), 1, 0.3, 0.3
+  elseif comp == true or (okc == false and okf == false and all) then status, r, g, b = L("완료 (제출 가능)"), 0.4, 1, 0.4 end
   local max = A.QUEST_TIP_MAX
   local lines = {}
   if #objs <= max then lines = objs
   else
     for i = 1, max - 1 do lines[i] = objs[i] end
-    lines[max] = { text = "… 외 " .. (#objs - (max - 1)) .. "개", done = false }
+    lines[max] = { text = L("… 외 %s개", #objs - (max - 1)), done = false }
   end
   return { status = status, sr = r, sg = g, sb = b, lines = lines }
 end
@@ -336,22 +338,22 @@ function A.OpenQuestView(r)
   if caps.sq then tracked = A.CallP("C_SuperTrack.SetSuperTrackedQuestID", r.id) and true or false end
   -- 표준 동작 뒤의 연동: 갓존슨이 활성이면 아무것도 안 하고(훅이 따라감), 아니면 Questie 가 따라오도록 추적 목록에 추가
   local used, already = A.Integrations.TrackQuest(r.id)
-  local tail = used and (" · " .. table.concat(used, ", ") .. (already and " 추적 중" or " 추적 연동")) or ""
-  if opened then A.Notice("퀘스트 보기: " .. name .. tail)
-  elseif tracked then A.Notice("퀘스트를 추적합니다: " .. name .. tail)
-  else A.Notice("이 클라이언트에서는 퀘스트를 열 수 없습니다: " .. name .. tail) end
+  local tail = used and (" · " .. (already and L("%s 추적 중", table.concat(used, ", ")) or L("%s 추적 연동", table.concat(used, ", ")))) or ""
+  if opened then A.Notice(L("퀘스트 보기: %s", name) .. tail)
+  elseif tracked then A.Notice(L("퀘스트를 추적합니다: %s", name) .. tail)
+  else A.Notice(L("이 클라이언트에서는 퀘스트를 열 수 없습니다: %s", name) .. tail) end
 end
 
 function A.OnRefChipClick(r)
   if r.k ~= "g" and r.k ~= "q" and r.k ~= "m" then return end   -- 기술/아이템은 툴팁(마우스 올림)만
-  if A.InCombat() then A.Notice("전투 중에는 사용할 수 없습니다"); return end
+  if A.InCombat() then A.Notice(L("전투 중에는 사용할 수 없습니다")); return end
   if r.k == "q" then
     local src = A.QuestLogId(r.id)
     if src then return A.OpenQuestView(src == r.id and r or { k = "q", id = src }) end
     if r.map and r.x and r.y then return A.MapToRef(r) end   -- 진행 중 아님 + 목표 좌표: 지도
     local st = A.QuestStarterRef(r)
     if st and A.RefCoords(st) then return A.OnRefChipClick(st) end   -- 진행 중 아님: 시작 NPC 위치로 지도 바로가기
-    A.Notice((A.QuestDone(r.id) and "완료한 퀘스트입니다: " or "진행 중이 아닌 퀘스트입니다: ") .. (A.RefName(r) or r.id))
+    A.Notice(A.QuestDone(r.id) and L("완료한 퀘스트입니다: %s", A.RefName(r) or r.id) or L("진행 중이 아닌 퀘스트입니다: %s", A.RefName(r) or r.id))
     return
   end
   return A.MapToRef(r)
@@ -364,7 +366,7 @@ function A.MapToRef(r)
   local caps = A.Caps()
   local map, x, y = A.RefCoords(r)
   if where == "" and not map then   -- 위치를 전혀 모르는 NPC(좌표 없는 던전 보스 등): 빈 지도 안내를 내지 않는다
-    A.Notice("위치 정보가 없습니다: " .. (A.RefName(r) or tostring(r.id)))
+    A.Notice(L("위치 정보가 없습니다: %s", A.RefName(r) or tostring(r.id)))
     return
   end
   local msg
@@ -375,19 +377,19 @@ function A.MapToRef(r)
       local okw = A.CallP("C_Map.SetUserWaypoint", point)
       if okw then
         A.CallP("C_SuperTrack.SetSuperTrackedUserWaypoint", true)
-        msg = (ent and "던전 입구를 지도에 표시했습니다: " or "지도에 표시했습니다: ") .. where
+        msg = ent and L("던전 입구를 지도에 표시했습니다: %s", where) or L("지도에 표시했습니다: %s", where)
       end
     end
   end
   if not msg and caps.owm and map then
     local oko = A.CallG("OpenWorldMap", map)
-    if oko then msg = (ent and "던전 입구 지도를 열었습니다: " or "지도를 열었습니다: ") .. where end
+    if oko then msg = ent and L("던전 입구 지도를 열었습니다: %s", where) or L("지도를 열었습니다: %s", where) end
   end
   local used = (map and x and y) and A.Integrations.NavigateMap(map, x, y, A.RefName(r)) or nil
-  local tail = used and (" · " .. table.concat(used, ", ") .. " 길안내 연동") or ""
+  local tail = used and (" · " .. L("%s 길안내 연동", table.concat(used, ", "))) or ""
   if msg then A.Notice(msg .. tail); return end
   A.Print(where)
-  A.Notice((ent and "던전 입구 좌표만 표시합니다: " or "좌표만 표시합니다: ") .. where .. tail)
+  A.Notice((ent and L("던전 입구 좌표만 표시합니다: %s", where) or L("좌표만 표시합니다: %s", where)) .. tail)
 end
 
 -- 비동기 이름 도착: 다시 그린다(맨 아래였으면 유지)

@@ -1,5 +1,6 @@
 -- WowfAsk UI/Memory: 기억 탭(설정 창의 탭 본문). 공용 도구(call, makeFrame, 색 표 등)는 UI/Kit.lua 가 A.ui.kit 으로 내놓는다.
 local A = WowfAsk
+local L = A.L
 local U = A.ui
 local K = U.kit
 local call, makeText, makeFrame, makeButton, setEnabled, ago, FONT_SMALL = K.call, K.makeText, K.makeFrame, K.makeButton, K.setEnabled, K.ago, K.FONT_SMALL
@@ -24,7 +25,7 @@ function A.BuildMemoryTab(body)
   call(note, "SetPoint", "TOPLEFT", p, "TOPLEFT", 12, -8)
   call(note, "SetWidth", pw - 24)
   call(note, "SetWordWrap", true)
-  call(note, "SetText", "선택한 정보만 이 PC의 백엔드에 저장되어 AI 답변에 쓰입니다.\n비행 경로는 비행 관리인에게 말을 걸면 갱신됩니다.")
+  call(note, "SetText", L("선택한 정보만 이 PC의 백엔드에 저장되어 AI 답변에 쓰입니다.\n비행 경로는 비행 관리인에게 말을 걸면 갱신됩니다."))
   U.memRows = {}
   for i, c in ipairs(A.STATE_CATS) do
     local col = (i <= half) and 0 or 1
@@ -40,16 +41,16 @@ function A.BuildMemoryTab(body)
     end)
     local lbl = makeText(p, FONT_SMALL)
     call(lbl, "SetPoint", "TOPLEFT", p, "TOPLEFT", x + 26, y - 4)
-    call(lbl, "SetText", c.ko)
+    call(lbl, "SetText", L(c.ko))   -- 카테고리 이름(State/State.lua 의 한국어 원문)을 화면 언어로
     local when = makeText(p, FONT_SMALL, "dim")
     call(when, "SetPoint", "TOPLEFT", p, "TOPLEFT", x + 160, y - 4)
     call(when, "SetWidth", 96)
     U.memRows[#U.memRows+1] = { cat = c, check = cb, label = lbl, when = when }
   end
-  U.memSend = makeButton(p, "WowfAskMemorySend", "지금 모두 보내기", 150, 24)
+  U.memSend = makeButton(p, "WowfAskMemorySend", L("지금 모두 보내기"), 150, 24)
   call(U.memSend, "SetPoint", "BOTTOMLEFT", p, "BOTTOMLEFT", 12, 10)
   call(U.memSend, "SetScript", "OnClick", function()
-    if not A.StateSendAll() then A.Notice("전투 중에는 보낼 수 없습니다") else A.Notice("기억 정보를 보내는 중입니다") end
+    if not A.StateSendAll() then A.Notice(L("전투 중에는 보낼 수 없습니다")) else A.Notice(L("기억 정보를 보내는 중입니다")) end
     A.RefreshMemory()
   end)
   -- 게임 API 호출 허용 (18.5, 기본 켜짐)
@@ -63,7 +64,7 @@ function A.BuildMemoryTab(body)
   end)
   U.rpcLabel = makeText(p, FONT_SMALL)
   call(U.rpcLabel, "SetPoint", "BOTTOMLEFT", p, "BOTTOMLEFT", 198, 15)
-  call(U.rpcLabel, "SetText", "게임 API 호출 허용")
+  call(U.rpcLabel, "SetText", L("게임 API 호출 허용"))
   -- 전체 설정(24.1/26): 대화 기억(기본 켜짐), 대화 구분 전송(기본 켜짐) + 보관 안내(9.7)
   U.threadMemCheck = makeFrame("CheckButton", "WowfAskThreadMemCheck", p, { "UICheckButtonTemplate" })
   call(U.threadMemCheck, "SetSize", 22, 22)
@@ -75,7 +76,7 @@ function A.BuildMemoryTab(body)
   end)
   U.threadMemLabel = makeText(p, FONT_SMALL)
   call(U.threadMemLabel, "SetPoint", "BOTTOMLEFT", p, "BOTTOMLEFT", 38, 46)
-  call(U.threadMemLabel, "SetText", "대화 기억")
+  call(U.threadMemLabel, "SetText", L("대화 기억"))
   U.sendTidCheck = makeFrame("CheckButton", "WowfAskSendTidCheck", p, { "UICheckButtonTemplate" })
   call(U.sendTidCheck, "SetSize", 22, 22)
   call(U.sendTidCheck, "SetPoint", "BOTTOMLEFT", p, "BOTTOMLEFT", 172, 42)
@@ -86,12 +87,12 @@ function A.BuildMemoryTab(body)
   end)
   U.sendTidLabel = makeText(p, FONT_SMALL)
   call(U.sendTidLabel, "SetPoint", "BOTTOMLEFT", p, "BOTTOMLEFT", 198, 46)
-  call(U.sendTidLabel, "SetText", "대화 구분 전송")
+  call(U.sendTidLabel, "SetText", L("대화 구분 전송"))
   U.threadMemNote = makeText(p, FONT_SMALL, "dim")
   call(U.threadMemNote, "SetPoint", "BOTTOMLEFT", p, "BOTTOMLEFT", 12, 70)
   call(U.threadMemNote, "SetWidth", pw - 24)
   call(U.threadMemNote, "SetWordWrap", true)
-  call(U.threadMemNote, "SetText", "켜면 같은 대화의 최근 4턴(질문은 앞 200자, 답은 앞 400자까지 자른 원문)과 더 앞선 턴의 요지(질문 앞 60자씩, 최대 10줄), 언급된 대상 목록, 답하지 못한 질문이 답변 생성을 위해 전송되고, 대화는 최근 사용한 " .. A.THREAD_MAX .. "개만 이 PC에 최대 30일 저장됩니다. 원격 저장소로 올리지 않습니다.")
+  call(U.threadMemNote, "SetText", L("켜면 같은 대화의 최근 4턴(질문은 앞 200자, 답은 앞 400자까지 자른 원문)과 더 앞선 턴의 요지(질문 앞 60자씩, 최대 10줄), 언급된 대상 목록, 답하지 못한 질문이 답변 생성을 위해 전송되고, 대화는 최근 사용한 %d개만 이 PC에 최대 30일 저장됩니다. 원격 저장소로 올리지 않습니다.", A.THREAD_MAX))
   return ph
 end
 

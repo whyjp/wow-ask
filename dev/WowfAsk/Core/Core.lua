@@ -312,6 +312,7 @@ end
 function A.Print(msg)
   local cf = A.G("DEFAULT_CHAT_FRAME")
   if cf and type(cf.AddMessage) == "function" then
-    pcall(cf.AddMessage, cf, "|cff66ccff와스크|r " .. tostring(msg))
+    local name = type(A.L) == "function" and A.L("와스크") or "와스크"   -- Core 는 Locale 보다 먼저 로드된다(호출 때 찾는다)
+    pcall(cf.AddMessage, cf, "|cff66ccff" .. name .. "|r " .. tostring(msg))
   end
 end

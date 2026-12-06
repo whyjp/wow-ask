@@ -1072,7 +1072,7 @@ def sc_refs_priority():
                                                     "refs": [{"k": "s", "id": 116, "n": "Frostbolt", "ko": "KO이름"},
                                                              {"k": "s", "id": 120, "n": "Cone of Cold"},
                                                              {"k": "i", "id": 2589, "n": "Linen Cloth"}]}))
-    m.lua.execute(L('WowfAskDB = { names = { s120 = "사전 이름" }, namesOrder = { "s120" } }'))
+    m.lua.execute(L('WowfAskDB = { lang = "ko", names = { s120 = "사전 이름" }, namesOrder = { "s120" } }'))
     m.mock.S["itemname2589"] = "secret"
     boot(m)
     m.slash("")
@@ -1143,7 +1143,7 @@ def sc_locale_en():
             {"k": "s", "id": 120, "n": "Cone of Cold"}]
     m = new_mock("locale_en", Backend(default={"delay": 0.5, "lines": ["{s:116} {q:7777} {s:120}"], "refs": refs}))
     m.lua.execute(L('MOCK.locale = "enUS"; MOCK.spellKo = { [116] = "Frost Bolt (client)" }; '
-                    'WowfAskDB = { names = { s120 = "사전 이름" }, namesOrder = { "s120" } }'))
+                    'WowfAskDB = { lang = "ko", names = { s120 = "사전 이름" }, namesOrder = { "s120" } }'))
     boot(m)
     m.slash("")
     ask_click(m, "hunt")
@@ -3009,7 +3009,7 @@ def sc_localdb():
 
     # 영어 로케일: 백엔드가 lk 를 싣지 않고, 실려 와도 쓰지 않는다
     m = new_mock("localdb_en", Backend(default={"delay": 0.5, "lines": ["{i:7000}"], "refs": [{"k": "i", "id": 7000, "n": "Local Item EN", "lk": "로컬 아이템"}]}))
-    m.lua.execute(L('MOCK.locale = "enUS"'))
+    m.lua.execute(L('MOCK.locale = "enUS"; WowfAskDB = { lang = "ko" }'))
     boot(m)
     m.slash("")
     ask_click(m, "hunt")
@@ -7689,8 +7689,8 @@ def sc_font():
     # 설정 창은 탭 구조이고 글꼴 구역은 기본 탭 안에 있다: 기본 창과 최소 창(640x520) 모두 HEADER_H(64)를 포함해 창 안에 들어간다.
     check("font: 설정 창(기본 탭, 글꼴 구역 포함)이 기본 창 크기에서 HEADER_H(64)를 포함해 창 안에 들어간다", u.h >= 720 and 64 + u.setH <= u.h and u.settings._shown is True and u.setTab == "basic", f"{u.setH} {u.h}")
     check("font: 최소 창(520)에서도 넘치지 않는다(64 + 창 높이 <= 520, 모든 탭)", 64 + u.setH <= A(m).MIN_H and all(64 + 36 + t.h <= A(m).MIN_H for t in lua_list(u.setTabs)), f"{u.setH} {A(m).MIN_H} {[t.h for t in lua_list(u.setTabs)]}")
-    # 안내 줄을 뺀 높이: 글꼴 구역 106(제목·상태 46 + 버튼 2 x 30), 서비스 연결 구역 80(제목·상태 56 + 버튼 24, 간격 14), 기본 탭 본문 370, 창 406 (계약 36.1, 42절)
-    check("font: 기본 탭 본문 370, 설정 창 406(글꼴 구역 106, 서비스 연결 구역 80, 안내 줄 없음)", lua_list(u.setTabs)[0].h == 370 and u.setH == 406, f"{lua_list(u.setTabs)[0].h} {u.setH}")
+    # 안내 줄을 뺀 높이: 글꼴 구역 106(제목·상태 46 + 버튼 2 x 30), 언어 구역 28(한 줄), 서비스 연결 구역 80(제목·상태 56 + 버튼 24, 간격 14), 기본 탭 본문 412, 창 448 (계약 36.1, 42절)
+    check("font: 기본 탭 본문 412, 설정 창 448(글꼴 구역 106, 언어 구역 28, 서비스 연결 구역 80, 안내 줄 없음)", lua_list(u.setTabs)[0].h == 412 and u.setH == 448, f"{lua_list(u.setTabs)[0].h} {u.setH}")
     # 글꼴 버튼 문구는 버튼 폭 안(크기 13 기준, 양쪽 여백 20): 세로로 쌓아 전체 폭을 쓴다
     # 버튼 글자 폭은 버튼의 _text(선택되면 대괄호 포함)로 잰다. 두 글꼴 선택 상태(대괄호가 어느 쪽에 붙는지)를 모두 본다.
     fws = {}
@@ -9218,6 +9218,218 @@ def sc_quest_tag():
     wait_idle(m)
     common("quest_tag", m)
 
+HANGUL_RE = re.compile("[ᄀ-ᇿ㄰-㆏가-힣]")
+
+
+def hangul_leaks(m, hover=True):
+    """영어 화면에 남은 한글을 모은다: 글자 칸·버튼·입력줄 글, 말풍선 안 글, 마우스를 올려 뜨는 툴팁, 채팅창 출력. 반환: 한글이 든 문구 목록."""
+    texts = []
+    for f in lua_list(m.mock.fstrings):
+        texts.append(text(f))
+    for f in lua_list(m.mock.frames):
+        t = f._text
+        if t is not None:
+            texts.append(U(t))
+    if hover:
+        # 모든 프레임의 OnEnter 를 한 번씩 불러 툴팁을 모은다(오류는 삼킨다: 여기서는 문구만 본다)
+        m.lua.execute(L("""
+          MOCK.ttall = {}
+          for i = 1, #MOCK.frames do
+            local f = MOCK.frames[i]
+            local h = f._scripts and f._scripts.OnEnter
+            if h then
+              MOCK.tt = {}
+              pcall(h, f)
+              for _, x in pairs(MOCK.tt) do MOCK.ttall[#MOCK.ttall + 1] = x end
+            end
+          end"""))
+        texts += [U(x) for x in lua_list(m.mock.ttall)]
+    texts += list(m.chat)
+    # 허용: 언어 이름 버튼(그 언어로 쓴다), 모의 클라이언트가 한국어로 돌려주는 종족·직업·지역 이름(클라이언트 자료)
+    ok_names = set()
+    return sorted({t for t in texts if HANGUL_RE.search(t) and t not in ok_names and " · Level " not in t})
+
+
+def locale_sweep_run(name, be, setup, tag):
+    """setup(Lua 문장)을 boot 앞에 실행한 mock 으로 창, 설정 창의 모든 탭, 슬래시 출력을 훑어 한글이 남지 않았는지 본다."""
+    m = new_mock(name, be)
+    m.lua.execute(L(setup))
+    boot(m)
+    m.slash("")
+    ask_click(m, "hunt")
+    wait_idle(m)
+    m.slash("설정")
+    for t in lua_list(A(m).ui.setTabs):
+        t.btn.Click(t.btn)
+        m.advance(0.2)
+    for cmd in ("status", "poi", "collect", "collect on", "collect off", "theme", "theme x", "font", "font x", "scale", "scale x", "ghost", "ghost",
+                "cancel", "new", "clearall", "gj", "questie", "leatrix", "settings zz", "lang", "lang zz", "help", "unknown"):
+        m.slash(cmd)
+    m.advance(0.5)
+    leaks = hangul_leaks(m)
+    check(f"{tag}: 한글 없음(글자 칸·버튼·툴팁·채팅 출력)", not leaks, str(leaks[:12]))
+    common(tag, m)
+    return m
+
+
+def sc_locale_sweep():
+    print("[locale_sweep] 영어 화면: 영어 클라이언트(자동)와 한국 클라이언트에 저장한 영어 설정 모두 한글이 남지 않는다")
+    be = lambda: Backend(default={"delay": 0.5, "lines": ["answer line"], "refs": []})
+    locale_sweep_run("locale_sweep_auto", be(), 'MOCK.locale = "enUS"', "locale_sweep(enUS 자동)")
+    locale_sweep_run("locale_sweep_saved", be(), 'WowfAskDB = { lang = "en" }', "locale_sweep(koKR + 저장 en)")
+    # 오류·무응답·삭제 확인 팝업·투명 모드: 성공 경로 밖의 문구도 영어여야 한다
+    for code in ("budget", "daily_budget", "timeout", "invalid", "claude CLI not found"):
+        m = new_mock("locale_sweep_err", Backend(default={"delay": 1.0, "status": "error", "err": code}))
+        m.lua.execute(L('WowfAskDB = { lang = "en" }'))
+        boot(m)
+        m.slash("")
+        ask_click(m, "growth")
+        wait_idle(m)
+        leaks = hangul_leaks(m, hover=False)
+        check(f"locale_sweep(오류 {code}): 한글 없음", not leaks and U(S(m).statusText).startswith("Error"), str((leaks[:5], U(S(m).statusText))))
+        common("locale_sweep(오류)", m)
+    m = new_mock("locale_sweep_idle", Backend(default={"none": True}))
+    m.lua.execute(L('WowfAskDB = { lang = "en" }'))
+    boot(m)
+    rpc_off(m)
+    m.slash("")
+    ask_click(m, "hunt")
+    wait_idle(m, 120)
+    leaks = hangul_leaks(m)
+    check("locale_sweep(무응답): 한글 없음", not leaks, str(leaks[:5]))
+    u = A(m).ui
+    u.thrClearAll.Click(u.thrClearAll)       # 모든 대화 삭제 확인 팝업
+    leaks = hangul_leaks(m)
+    check("locale_sweep(삭제 확인 팝업): 한글 없음", not leaks and u.confirm is not None, str(leaks[:5]))
+    u.confirmCancel.Click(u.confirmCancel)
+    m.slash("ghost")                         # 투명 모드
+    m.advance(0.3)
+    leaks = hangul_leaks(m)
+    check("locale_sweep(투명 모드): 한글 없음", not leaks, str(leaks[:5]))
+    common("locale_sweep(무응답)", m)
+
+
+LUA_STR_ESC = {"n": "\n", "t": "\t", "r": "\r", "\\": "\\", '"': '"', "'": "'"}
+KEY_CALL_RE = re.compile(r"""(?<![\w.:])(?:A\.)?[LN]\(\s*(?:"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)')""")
+PLACEHOLDER_RE = re.compile(r"%[-+ #0]*\d*(?:\.\d+)?[a-zA-Z%]")
+
+
+def lua_unescape(s):
+    return re.sub(r"\\(.)", lambda mo: LUA_STR_ESC.get(mo.group(1), mo.group(1)), s)
+
+
+def sc_locale_keys():
+    print("[locale_keys] 영어 표: 소스의 A.L/A.N 원문이 모두 표에 있고, 값이 비어 있지 않고, % 자리표시가 원문과 같다")
+    keys = {}
+    for path in addon_lua_files():
+        rel = path.replace("\\", "/")
+        if rel.startswith("Locale/") or rel == "Core/Locale.lua":
+            continue
+        with open(os.path.join(ADDON, *rel.split("/")), encoding="utf-8") as f:
+            src = f.read()
+        for mo in KEY_CALL_RE.finditer(src):
+            k = lua_unescape(mo.group(1) if mo.group(1) is not None else mo.group(2))
+            if HANGUL_RE.search(k):
+                keys.setdefault(k, rel)
+    m = new_mock("locale_keys")
+    boot(m)
+    en = m.to_py(A(m).EN)
+    missing = [f"{rel}: {k[:40]}" for k, rel in keys.items() if k not in en]
+    check(f"locale_keys: 소스의 번역 원문 {len(keys)}개가 영어 표에 모두 있다", len(keys) > 0 and not missing, str(missing[:10]) + f" (+{len(missing)})")
+    empty = [k[:40] for k, v in en.items() if not isinstance(v, str) or not v.strip()]
+    check("locale_keys: 영어 값이 비어 있지 않다", not empty, str(empty[:10]))
+    bad = [k[:40] for k, v in en.items() if isinstance(v, str) and PLACEHOLDER_RE.findall(k) != PLACEHOLDER_RE.findall(v)]
+    check("locale_keys: % 자리표시(종류와 순서)가 원문과 같다", not bad, str(bad[:10]))
+    hang = [k[:40] for k, v in en.items() if isinstance(v, str) and HANGUL_RE.search(v) and k not in KEEP_HANGUL_IN_EN]
+    check("locale_keys: 영어 값에 한글이 없다(고유 이름은 KEEP_HANGUL_IN_EN)", not hang, str(hang[:10]))
+
+
+KEEP_HANGUL_IN_EN = set()   # 영어 값에 한글을 일부러 남기는 키(예: 한글 슬래시 낱말을 안내하는 문구)
+
+
+def frame_sig(m):
+    """전송 프레임을 sid/qid/시각을 뺀 서명으로 만든다(언어가 달라도 서비스가 보는 것이 같은지 비교)."""
+    out = []
+    for f in frames(m):
+        if f["kind"] == "PUMP":
+            continue
+        fields = {k: v for k, v in f["fields"].items() if k not in ("sid", "qid", "ts", "t", "tid", "epoch", "at", "bld")}
+        out.append((f["kind"], tuple(sorted(fields.items()))))
+    return out
+
+
+def sc_locale_setting():
+    print("[locale_setting] 화면 언어 설정: 자동은 로케일 따름, 저장 ko/en 우선, 슬래시, 설정 버튼, 다시 불러오기 대기, 서비스 프레임은 언어와 무관")
+    # 자동: koKR -> ko, enUS -> en, 로케일을 읽을 수 없으면 ko
+    m = new_mock("locale_set_auto")
+    boot(m)
+    check("locale_setting: koKR 자동은 한국어", U(A(m).Lang()) == "ko" and A(m).LangSetting() is None and U(A(m).L(L("닫기"))) == "닫기")
+    m.lua.execute(L('MOCK.locale = "enUS"'))
+    check("locale_setting: enUS 자동은 영어(영어 표에 없는 원문은 한국어 그대로)", U(A(m).Lang()) == "en" and U(A(m).L(L("닫기"))) == "Close" and U(A(m).L(L("표에 없는 문장"))) == "표에 없는 문장")
+    check("locale_setting: 자리표시 있는 번역은 format 한다", U(A(m).L(L("지금: %s"), "x")) == "Current: x")
+    m.lua.execute(L('MOCK.locale = nil; GetLocale = nil'))
+    check("locale_setting: 로케일을 읽을 수 없으면 한국어", U(A(m).Lang()) == "ko")
+    m.lua.execute(L('GetLocale = function() return "enUS" end'))
+    # 슬래시와 저장
+    m.slash("lang en")
+    db = m.to_py(m.g.WowfAskDB)
+    check("locale_setting: /wask lang en 은 WowfAskDB.lang 에 저장", db.get("lang") == "en" and U(A(m).Lang()) == "en", str(db.get("lang")))
+    m.slash("lang ko")
+    check("locale_setting: /wask lang ko 는 한국어로 고정(영어 로케일에서도)", U(A(m).Lang()) == "ko" and m.to_py(m.g.WowfAskDB).get("lang") == "ko")
+    m.slash("언어 auto")
+    check("locale_setting: auto 는 저장값을 지운다", m.to_py(m.g.WowfAskDB).get("lang") is None and A(m).LangSetting() is None)
+    m.slash("lang zz")
+    check("locale_setting: 알 수 없는 값은 거절하고 저장하지 않는다", m.to_py(m.g.WowfAskDB).get("lang") is None and "zz" in m.chat[-1])
+    m.slash("lang en")
+    check("locale_setting: 영어 화면의 언어 버튼은 한글 없이 Korean / English", U(A(m).LangChoiceLabel("ko")) == "Korean" and U(A(m).LangChoiceLabel("en")) == "English")
+    m.slash("lang auto")
+    common("locale_setting(자동)", m)
+
+    # 설정 창 버튼과 다시 불러오기: 이번 접속의 언어(langLoaded)와 다르면 버튼이 보이고, 누르면 ReloadUI 한 번
+    m = new_mock("locale_set_ui")
+    boot(m)
+    m.slash("설정")
+    u = A(m).ui
+    check("locale_setting: 설정 > 기본에 언어 버튼 셋(자동/한국어/English), 현재 선택은 대괄호", sorted(u.langBtns.keys()) == ["auto", "en", "ko"]
+          and text(u.langBtns.auto) == "[자동(와우 로케일)]" and text(u.langBtns.ko) == "한국어" and text(u.langBtns.en) == "English", str([text(b) for b in lua_list(u.langBtns)]))
+    check("locale_setting: 처음에는 다시 불러오기 버튼이 숨겨져 있다", u.langReload._shown is False)
+    u.langBtns.en.Click(u.langBtns.en)
+    check("locale_setting: English 버튼은 저장하고, 이번 접속은 그대로 한국어, 다시 불러오기 버튼이 나타난다", m.to_py(m.g.WowfAskDB).get("lang") == "en"
+          and A(m).langLoaded == "ko" and u.langReload._shown is True and text(u.langBtns.en) == "[English]", str((u.langReload._shown, text(u.langBtns.en))))
+    before = m.mock.reloads
+    u.langReload.Click(u.langReload)
+    check("locale_setting: 다시 불러오기 버튼은 ReloadUI 를 한 번 부른다(사용자가 눌렀을 때만)", m.mock.reloads == before + 1, str((before, m.mock.reloads)))
+    u.langBtns.ko.Click(u.langBtns.ko)
+    check("locale_setting: 접속 언어로 되돌리면 다시 불러오기 버튼이 다시 숨겨진다", u.langReload._shown is False)
+    common("locale_setting(설정 창)", m)
+
+    # 서비스가 보는 것은 언어와 무관: 같은 시나리오를 ko, en 로 돌려 전송 프레임을 비교한다
+    sigs = {}
+    for lang in ("ko", "en"):
+        m = new_mock("locale_set_frames_" + lang, Backend(default={"delay": 0.5, "lines": ["answer"], "refs": []}))
+        m.lua.execute(L('WowfAskDB = { lang = "%s" }' % lang))
+        boot(m)
+        m.slash("")
+        ask_click(m, "hunt")
+        wait_idle(m)
+        ask_click(m, "growth")
+        wait_idle(m)
+        sigs[lang] = frame_sig(m)
+        common("locale_setting(프레임 " + lang + ")", m)
+    # 예시 질문 버튼(ex1)은 질문 글을 보낸다: 영어 화면에서는 영어 문구가 간다(유일하게 언어에 따라 서비스가 받는 글이 다른 곳)
+    m = new_mock("locale_set_ex1", Backend(default={"delay": 0.5, "lines": ["answer"], "refs": []}))
+    m.lua.execute(L('WowfAskDB = { lang = "en" }'))
+    boot(m)
+    m.slash("")
+    ask_click(m, "ex1")
+    wait_idle(m)
+    qs = frames(m, "Q")
+    check("locale_setting: 영어 화면의 예시 질문 버튼은 영어 질문 글을 보낸다", len(qs) == 1 and qs[0]["fields"].get("text") == "Quests to do here", str([q["fields"].get("text") for q in qs]))
+    common("locale_setting(예시 질문)", m)
+    check("locale_setting: ko 와 en 의 전송 프레임(HELLO/Q/…)이 같다", len(sigs["ko"]) >= 3 and sigs["ko"] == sigs["en"],
+          str([(a, b) for a, b in zip(sigs["ko"], sigs["en"]) if a != b][:2]))
+
+
 SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt_growth), ("cache", sc_cache),
              ("timeout", sc_timeout), ("error", sc_error), ("exhaust", sc_exhaust), ("reload", sc_reload),
              ("combat", sc_combat), ("api_missing", sc_api_missing), ("ask", sc_ask), ("meta_always", sc_meta_always),
@@ -9238,7 +9450,7 @@ SCENARIOS = [("syntax", sc_syntax), ("hello", sc_hello), ("hunt_growth", sc_hunt
              ("thread_memory", sc_thread_memory), ("activity", sc_activity), ("poi_scan", sc_poi_scan),
              ("src_attrib", sc_src_attrib), ("collect", sc_collect), ("collect_ids", sc_collect_ids), ("collect_rules", sc_collect_rules), ("dev_isolation", sc_dev_isolation),
              ("indent", sc_indent), ("indent_plain", sc_indent_plain), ("indent_guard", sc_indent_guard),
-             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step), ("license_tab", sc_license_tab), ("quest_picker", sc_quest_picker), ("quest_tag", sc_quest_tag), ("info_guide", sc_info_guide), ("build_info", sc_build_info)]
+             ("format", sc_format), ("format_edge", sc_format_edge), ("format_growth", sc_format_growth), ("format_status", sc_format_status), ("race_theme", sc_race_theme), ("settings_tabs", sc_settings_tabs), ("race_faction", sc_race_faction), ("font", sc_font), ("persona", sc_persona), ("persona_tab", sc_persona_tab), ("msg_id", sc_msg_id), ("scale_step", sc_scale_step), ("license_tab", sc_license_tab), ("quest_picker", sc_quest_picker), ("quest_tag", sc_quest_tag), ("info_guide", sc_info_guide), ("build_info", sc_build_info), ("locale_sweep", sc_locale_sweep), ("locale_keys", sc_locale_keys), ("locale_setting", sc_locale_setting)]
 
 
 def main():

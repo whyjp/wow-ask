@@ -3,6 +3,7 @@ local A = WowfAsk
 local S = A.state
 local U = A.ui
 local K = U.kit
+local L = A.L
 local call, has, makeText, makeFrame, backdrop, makeButton, setEnabled, show, num, FONT = K.call, K.has, K.makeText, K.makeFrame, K.backdrop, K.makeButton, K.setEnabled, K.show, K.num, K.FONT
 local FONT_TITLE, FONT_SMALL, WHITE, HEADER_H, SHIELD_TOP, PAD, Y_STATUS, Y_INPUT, Y_CHIPS = K.FONT_TITLE, K.FONT_SMALL, K.WHITE, K.HEADER_H, K.SHIELD_TOP, K.PAD, K.Y_STATUS, K.Y_INPUT, K.Y_CHIPS
 local Y_PREVIEW, ROW_STATUS, ROW_INPUT, ROW_CHIPS, ROW_PREVIEW, C = K.Y_PREVIEW, K.ROW_STATUS, K.ROW_INPUT, K.ROW_CHIPS, K.ROW_PREVIEW, K.C
@@ -115,7 +116,7 @@ function A.ApplyScale()
   end
 end
 
-local function scaleLabel() return "크기: " .. A.ScaleStepInfo().label end
+local function scaleLabel() return L("크기: %s", L(A.ScaleStepInfo().label)) end
 
 -- 단계 지정(저장 + 즉시 반영). 잘못된 값이면 false. 창이 아직 없어도 저장해 두면 창을 만들 때 적용된다.
 function A.SetScaleStep(id)
@@ -132,7 +133,7 @@ local function pct(st) return math.floor(st.factor * 100 + 0.5) .. "%" end
 
 function A.ScaleStatusText()
   local st = A.ScaleStepInfo()
-  return st.label .. " (" .. pct(st) .. ")"
+  return L(st.label) .. " (" .. pct(st) .. ")"
 end
 
 -- 슬래시 입력 -> 단계 id | "next" | nil
@@ -145,13 +146,13 @@ end
 -- /wask 크기 [소|중|대|다음]: 값이 없으면 상태와 사용법
 function A.ScaleSlash(arg)
   if arg == nil or arg == "" then
-    A.Print("창 크기 - " .. A.ScaleStatusText() .. " | 사용법: /wask 크기 소 | 중 | 대 | 다음 (제목 줄 `크기` 버튼과 같음, 소 90% · 중 100% · 대 125%)")
+    A.Print(L("창 크기 - %s | 사용법: /wask 크기 소 | 중 | 대 | 다음 (제목 줄 `크기` 버튼과 같음, 소 90%% · 중 100%% · 대 125%%)", A.ScaleStatusText()))
     return
   end
   local v = A.ParseScaleChoice(arg)
-  if not v then A.Print("알 수 없는 값입니다: " .. arg .. " (소, 중, 대, 다음)"); return end
+  if not v then A.Print(L("알 수 없는 값입니다: %s (소, 중, 대, 다음)", arg)); return end
   if v == "next" then A.CycleScaleStep() else A.SetScaleStep(v) end
-  A.Print("창 크기 - " .. A.ScaleStatusText())
+  A.Print(L("창 크기 - %s", A.ScaleStatusText()))
 end
 
 function A.ClampSize(w, h)
@@ -212,7 +213,7 @@ function A.DragStart(soft, who)
   call(f, "SetClampedToScreen", true)   -- 폴백(엔진 이동)은 예전처럼 엔진 클램프를 쓴다
   normalizeAnchor(f)
   call(f, "StartMoving")
-  if hasDrag() then A.DragDebugNote("move 폴백(StartMoving)", f) end
+  if hasDrag() then A.DragDebugNote(L("move 폴백(StartMoving)"), f) end
 end
 
 function A.DragStop()
@@ -231,7 +232,7 @@ function A.SizeStart()
   U.dragging, U.engineDrag = true, true
   call(f, "SetClampedToScreen", true)
   call(f, "StartSizing", "BOTTOMRIGHT")
-  if hasDrag() then A.DragDebugNote("size 폴백(StartSizing)", f) end
+  if hasDrag() then A.DragDebugNote(L("size 폴백(StartSizing)"), f) end
 end
 
 function A.SizeStop()
@@ -299,7 +300,7 @@ local function buildTitleBar(f)
   end
   U.title = makeText(bar or f, FONT_TITLE, "title")
   call(U.title, "SetPoint", "TOPLEFT", f, "TOPLEFT", PAD + 2 + 24 + 4, -7)
-  call(U.title, "SetText", "와스크")
+  call(U.title, "SetText", L("와스크"))
   -- 부제 (24.4): 작은 글씨 Wow Ask
   U.subtitle = makeText(bar or f, FONT_SMALL, "dim")
   call(U.subtitle, "SetPoint", "BOTTOMLEFT", U.title, "BOTTOMRIGHT", 6, 1)
@@ -310,7 +311,7 @@ local function buildTitleBar(f)
   -- 대화 스레드 (24.4): 목록 접기 탭(패널 옆, 창 직속; 목록 패널은 대화 영역 옆에서 만든다)
   A.BuildThreadBar(f)
   -- 설정 버튼: 설정 창(기본 탭)
-  U.setBtn = makeButton(bar or f, "WowfAskSettingsButton", "설정", 48, 22, "header", 1)
+  U.setBtn = makeButton(bar or f, "WowfAskSettingsButton", L("설정"), A.Lang() == "en" and 64 or 48, 22, "header", 1)   -- 영어 `Settings` 는 48 에 들어가지 않는다
   call(U.setBtn, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", -36 - 84 - 4, -4)
   call(U.setBtn, "SetScript", "OnClick", function() A.ToggleSettings() end)
   -- 크기 단계 버튼: 설정 버튼 바로 왼쪽 6px(설정 버튼 기준 상대 앵커라 다른 제목 줄 버튼이 빠져도 따라간다). 누를 때마다 소 -> 중 -> 대 -> 소
@@ -322,15 +323,15 @@ local function buildTitleBar(f)
     if tt then
       local nxt = A.ScaleStepInfo(A.NextScaleStep())
       call(tt, "SetOwner", self, "ANCHOR_BOTTOM")
-      call(tt, "SetText", "창 크기: " .. A.ScaleStatusText())
-      call(tt, "AddLine", "누르면 " .. nxt.label .. "(" .. pct(nxt) .. ")로 바뀝니다. 소 -> 중 -> 대 순서로 돕니다.", 1, 1, 1, true)
-      call(tt, "AddLine", "와스크 창 전체(설정 창, 대화 목록 포함)를 키우거나 줄입니다. /wask 크기 소|중|대", 0.5, 0.8, 1, true)
+      call(tt, "SetText", L("창 크기: %s", A.ScaleStatusText()))
+      call(tt, "AddLine", L("누르면 %s(%s)로 바뀝니다. 소 -> 중 -> 대 순서로 돕니다.", L(nxt.label), pct(nxt)), 1, 1, 1, true)
+      call(tt, "AddLine", L("와스크 창 전체(설정 창, 대화 목록 포함)를 키우거나 줄입니다. /wask 크기 소|중|대"), 0.5, 0.8, 1, true)
       call(tt, "Show")
     end
   end)
   call(U.scaleBtn, "SetScript", "OnLeave", function() call(A.G("GameTooltip"), "Hide") end)
   -- 투명 모드(내부 이름 ghost) 켜기/해제: 제목 줄 버튼은 고스트 중에도 마우스가 켜져 있어 같은 버튼으로 해제한다
-  U.ghostBtn = makeButton(bar or f, "WowfAskGhostButton", "투명 모드", 84, 22, "header", 1)
+  U.ghostBtn = makeButton(bar or f, "WowfAskGhostButton", L("투명 모드"), 84, 22, "header", 1)
   call(U.ghostBtn, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", -36, -4)
   call(U.ghostBtn, "SetScript", "OnClick", function() A.ToggleGhost() end)   -- 켜진 동안 라벨은 '투명 해제'
   call(U.ghostBtn, "SetScript", "OnEnter", function(self)
@@ -338,10 +339,10 @@ local function buildTitleBar(f)
     if tt then
       call(tt, "SetOwner", self, "ANCHOR_BOTTOM")
       if U.ghost then
-        call(tt, "SetText", "투명 모드 해제")
+        call(tt, "SetText", L("투명 모드 해제"))
       else
-        call(tt, "SetText", "창을 반투명하게 하고 클릭이 창을 통과합니다. 이동하며 글을 읽을 때 쓰세요.")
-        call(tt, "AddLine", "해제: 이 버튼(제목 줄) 또는 /wfa ghost", 0.5, 0.8, 1)
+        call(tt, "SetText", L("창을 반투명하게 하고 클릭이 창을 통과합니다. 이동하며 글을 읽을 때 쓰세요."))
+        call(tt, "AddLine", L("해제: 이 버튼(제목 줄) 또는 /wfa ghost"), 0.5, 0.8, 1)
       end
       call(tt, "Show")
     end
@@ -364,7 +365,7 @@ local function buildChatArea(f)
   A.BuildThreadPanel(f)   -- 좌측 세로 대화 목록 (controls 층)
   -- 스크롤바 (직접 만든 얇은 트랙 + 썸, controls 층: 말풍선 위, 설정 창/가림막 아래)
   A.BuildScrollBar(f)
-  U.newBtn = makeButton(f, "WowfAskNewButton", "↓ 새 답변", 110, 22, "float")
+  U.newBtn = makeButton(f, "WowfAskNewButton", L("↓ 새 답변"), 110, 22, "float")
   call(U.newBtn, "SetScript", "OnClick", function() A.ScrollToBottom() end)
   call(U.newBtn, "Hide")
 end
@@ -373,13 +374,13 @@ end
 local function buildChips(f)
   U.chips = {}
   U.chipOrder = {
-    { key = "hunt", label = "추천 사냥터", w = 130, intent = "hunt" },
-    { key = "growth", label = "다음 레벨 성장", w = 150, intent = "growth" },
-    { key = "ex1", label = "지금 위치에서 할 퀘스트", w = 210, text = "지금 위치에서 할 퀘스트", example = true },
-    { key = "ex2", label = "이 직업의 다음 목표", w = 190, text = "이 직업의 다음 목표", example = true },
+    { key = "hunt", label = A.N("추천 사냥터"), w = 130, intent = "hunt" },
+    { key = "growth", label = A.N("다음 레벨 성장"), w = 150, intent = "growth" },
+    { key = "ex1", label = A.N("지금 위치에서 할 퀘스트"), w = 210, text = A.N("지금 위치에서 할 퀘스트"), example = true },
+    { key = "ex2", label = A.N("이 직업의 다음 목표"), w = 190, text = A.N("이 직업의 다음 목표"), example = true },
   }
   for _, c in ipairs(U.chipOrder) do
-    local b = makeButton(f, "WowfAskChip_" .. c.key, c.label, c.w, ROW_CHIPS, "controls")
+    local b = makeButton(f, "WowfAskChip_" .. c.key, L(c.label), c.w, ROW_CHIPS, "controls")
     call(b, "SetScript", "OnClick", function() A.OnChip(c) end)
     U.chips[c.key] = b
   end
@@ -400,7 +401,7 @@ local function buildInputRow(f)
     call(U.input, "SetScript", "OnTextChanged", function() A.OnInputTextChanged() end)
   end
   qpCall("BuildQuestButton", f)   -- 입력 칸 왼쪽 `퀘스트` 버튼 (UI/QuestPicker.lua)
-  U.send = makeButton(f, "WowfAskSendButton", "전송", 90, ROW_INPUT, "controls")
+  U.send = makeButton(f, "WowfAskSendButton", L("전송"), 90, ROW_INPUT, "controls")
   call(U.send, "SetScript", "OnClick", function() A.OnSendClick() end)
   U.count = makeText(f, FONT_SMALL, "dim")
   U.info = makeButton(f, "WowfAskInfoButton", "i", 26, 22, "controls")
@@ -418,7 +419,7 @@ end
 local function buildStatusRow(f)
   U.slots = makeText(f, FONT_SMALL)
   U.notice = makeText(f, FONT_SMALL, "link")
-  U.recover = makeButton(f, "WowfAskRecoverButton", "리로드로 슬롯 복구", 176, ROW_STATUS, "alert")
+  U.recover = makeButton(f, "WowfAskRecoverButton", L("리로드로 슬롯 복구"), 176, ROW_STATUS, "alert")
   call(U.recover, "SetScript", "OnClick", function() A.OnRecoverClick() end)
   call(U.recover, "Hide")
   -- 크기 조절 손잡이 (하단 오른쪽)
@@ -660,8 +661,10 @@ function A.Refresh()
   local loc = locationText()
   call(U.char, "SetText", loc and (who .. " · " .. loc) or who)
   local left = A.SlotsLeft()
-  local st = "슬롯 남음 " .. left .. "/" .. A.SLOT_COUNT
-  if left == 0 then st = st .. " (/reload 필요)" elseif left <= A.SLOT_WARN then st = st .. " (부족)" end
+  local st
+  if left == 0 then st = L("슬롯 남음 %s/%s (/reload 필요)", left, A.SLOT_COUNT)
+  elseif left <= A.SLOT_WARN then st = L("슬롯 남음 %s/%s (부족)", left, A.SLOT_COUNT)
+  else st = L("슬롯 남음 %s/%s", left, A.SLOT_COUNT) end
   call(U.slots, "SetText", st)
   if left <= A.SLOT_WARN then call(U.slots, "SetTextColor", C.hot[1], C.hot[2], C.hot[3])
   else call(U.slots, "SetTextColor", C.dim[1], C.dim[2], C.dim[3]) end
@@ -682,21 +685,21 @@ function A.Refresh()
     else
       local intent = (A.CleanText(text) ~= "") and "ask" or "hunt"
       local okp, info = pcall(A.PreviewQuery, intent, text)
-      if okp and info then pv, pt = A.PreviewText(info), info.text else pv = "전송: (미리보기 오류)" end
+      if okp and info then pv, pt = A.PreviewText(info), info.text else pv = L("전송: (미리보기 오류)") end
     end
-    call(U.preview, "SetText", (pv or "") .. (pt and ("\n질문: " .. pt) or ""))
+    call(U.preview, "SetText", (pv or "") .. (pt and ("\n" .. L("질문: %s", pt)) or ""))
   end
 end
 
 function A.Toggle()
   local f = A.BuildWindow()
-  if not f then A.Print("창을 만들 수 없습니다"); return end
+  if not f then A.Print(L("창을 만들 수 없습니다")); return end
   local ok, shown = call(f, "IsShown")
   if ok and shown then call(f, "Hide") else call(f, "Show"); A.RefreshSafe() end
 end
 
 function A.OnChip(c)
-  if c.intent then A.Ask(c.intent) else A.Ask("ask", c.text) end
+  if c.intent then A.Ask(c.intent) else A.Ask("ask", L(c.text)) end
   A.RefreshSafe()
 end
 
@@ -709,17 +712,17 @@ function A.OnSendClick()
     call(U.input, "SetText", "")
     call(U.input, "ClearFocus")
   elseif why == "busy" then
-    A.Print("이미 조회 중입니다")
+    A.Print(L("이미 조회 중입니다"))
   end
   A.RefreshSafe()
 end
 
 -- 사용자가 클릭했을 때만 리로드한다 (자동 리로드 금지)
 function A.OnRecoverClick()
-  if A.InCombat() then A.Print("전투 중에는 리로드할 수 없습니다"); return end
+  if A.InCombat() then A.Print(L("전투 중에는 리로드할 수 없습니다")); return end
   if A.SlotsLeft() > 0 then return end
   A.SaveReloadProbe()
   local ok = A.CallG("ReloadUI")
-  if not ok then A.Print("ReloadUI 를 쓸 수 없습니다. /reload 를 입력하세요") end
+  if not ok then A.Print(L("ReloadUI 를 쓸 수 없습니다. /reload 를 입력하세요")) end
 end
 

@@ -2,6 +2,7 @@
 local A = WowfAsk
 local U = A.ui
 local K = U.kit
+local L = A.L
 local call, show, C = K.call, K.show, K.C
 
 ---------------------------------------------------------------------------
@@ -66,7 +67,7 @@ function A.GhostSweep()
 end
 
 local function ghostLabel()
-  local b, text = U.ghostBtn, U.ghost and "투명 해제" or "투명 모드"
+  local b, text = U.ghostBtn, U.ghost and L("투명 해제") or L("투명 모드")
   if b and b.waLabel then call(b.waLabel, "SetText", text) else call(b, "SetText", text) end
 end
 
@@ -94,8 +95,8 @@ function A.SetGhost(on, quiet)
     A.GhostSweep()
     ghostLabel()
     if not quiet then
-      A.Print("투명 모드: 제목 줄의 `투명 해제` 버튼 또는 /wfa ghost 로 해제")
-      A.Notice("투명 모드: 제목 줄의 `투명 해제` 버튼 또는 /wfa ghost 로 해제")
+      A.Print(L("투명 모드: 제목 줄의 `투명 해제` 버튼 또는 /wfa ghost 로 해제"))
+      A.Notice(L("투명 모드: 제목 줄의 `투명 해제` 버튼 또는 /wfa ghost 로 해제"))
     end
   else
     local wasBottom = A.AtBottom()
@@ -116,7 +117,7 @@ function A.SetGhost(on, quiet)
     A.Layout()   -- 칩/미리보기/패널(접힘 저장값대로)/대화 영역 폭을 원래대로
     if wasBottom then A.ScrollToBottom() end
     A.RefreshSafe()
-    if not quiet then A.Notice("투명 모드를 해제했습니다") end
+    if not quiet then A.Notice(L("투명 모드를 해제했습니다")) end
   end
   return on
 end
@@ -130,10 +131,10 @@ function A.GhostSlash(arg)
   if arg == "on" then return A.SetGhost(true) end
   if arg == "off" then return A.SetGhost(false) end
   local v = tonumber(arg)
-  if not v then A.Print("사용법: /wfa ghost 또는 /wfa 투명 [on|off|0.2~0.8]  (투명 모드)"); return end
+  if not v then A.Print(L("사용법: /wfa ghost 또는 /wfa 투명 [on|off|0.2~0.8]  (투명 모드)")); return end
   if v > 1 then v = v / 100 end
   A.DB().ghostAlpha = A.ClampGhostAlpha(v)
-  if U.ghost then A.GhostApplyAlpha(); A.Notice("투명 모드 투명도 " .. A.GhostAlpha())
+  if U.ghost then A.GhostApplyAlpha(); A.Notice(L("투명 모드 투명도 %s", A.GhostAlpha()))
   else A.SetGhost(true) end
 end
 

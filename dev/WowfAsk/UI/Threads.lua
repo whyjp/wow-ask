@@ -1,5 +1,6 @@
 -- WowfAsk UI/Threads: 대화 스레드 패널, 접기 탭, 삭제 확인. 공용 도구(call, makeFrame, 색 표 등)는 UI/Kit.lua 가 A.ui.kit 으로 내놓는다.
 local A = WowfAsk
+local L = A.L
 local S = A.state
 local U = A.ui
 local K = U.kit
@@ -53,7 +54,7 @@ function A.BuildThreadBar(parent)
     local tt = A.G("GameTooltip")
     if tt then
       call(tt, "SetOwner", self, "ANCHOR_RIGHT")
-      call(tt, "SetText", A.ThreadsCollapsed() and "대화 목록 펼치기" or "대화 목록 접기")
+      call(tt, "SetText", L(A.ThreadsCollapsed() and "대화 목록 펼치기" or "대화 목록 접기"))
       call(tt, "Show")
     end
   end)
@@ -62,8 +63,8 @@ function A.BuildThreadBar(parent)
   call(U.thrDot, "SetPoint", "TOP", U.thrToggle, "TOP", 0, -3)
 end
 
-local CLEAR_TIP_ON = "대화 목록의 모든 대화만 삭제합니다.\n설정, 페르소나, 기억 탭의 정보는 그대로 둡니다."
-local CLEAR_TIP_OFF = "삭제할 대화가 없습니다"
+local CLEAR_TIP_ON = A.N("대화 목록의 모든 대화만 삭제합니다.\n설정, 페르소나, 기억 탭의 정보는 그대로 둡니다.")
+local CLEAR_TIP_OFF = A.N("삭제할 대화가 없습니다")
 
 -- 좌측 패널: 새 채팅 버튼(위), 항목 최대 THREAD_MAX 개, 안내와 `모든 대화 삭제` 버튼(아래 고정)
 function A.BuildThreadPanel(f)
@@ -79,11 +80,11 @@ function A.BuildThreadPanel(f)
     A.RefreshThreads()
   end)
   local pw = A.THR_PW
-  U.thrNew = makeButton(p, "WowfAskThreadNew", "새 채팅", pw - 8, 24)
+  U.thrNew = makeButton(p, "WowfAskThreadNew", L("새 채팅"), pw - 8, 24)
   call(U.thrNew, "SetPoint", "TOPLEFT", p, "TOPLEFT", 4, -4)
   call(U.thrNew, "SetScript", "OnClick", function() A.NewChat() end)
   -- 맨 아래 고정: 목록을 휠로 넘겨도 항목 영역 밖이라 늘 보인다
-  U.thrClearAll = makeButton(p, "WowfAskThreadClearAll", "모든 대화 삭제", pw - 8, A.THR_CLEAR_H)
+  U.thrClearAll = makeButton(p, "WowfAskThreadClearAll", L("모든 대화 삭제"), pw - 8, A.THR_CLEAR_H)
   call(U.thrClearAll, "SetPoint", "BOTTOMLEFT", p, "BOTTOMLEFT", 4, 4)
   call(U.thrClearAll, "SetScript", "OnClick", function() A.OnClearAllClick() end)
   call(U.thrClearAll, "SetMotionScriptsWhileDisabled", true)   -- 꺼진(회색) 상태에서도 툴팁 `삭제할 대화가 없습니다` 를 띄운다
@@ -91,7 +92,7 @@ function A.BuildThreadPanel(f)
     local tt = A.G("GameTooltip")
     if tt then
       call(tt, "SetOwner", self, "ANCHOR_RIGHT")
-      call(tt, "SetText", A.ThreadsHaveContent() and CLEAR_TIP_ON or CLEAR_TIP_OFF)
+      call(tt, "SetText", L(A.ThreadsHaveContent() and CLEAR_TIP_ON or CLEAR_TIP_OFF))
       call(tt, "Show")
     end
   end)
@@ -130,7 +131,7 @@ function A.BuildThreadPanel(f)
       r.when = makeText(row, 11, "dim")
       call(r.when, "SetPoint", "BOTTOMLEFT", row, "BOTTOMLEFT", 14, 5)
       call(r.when, "SetWidth", 60)
-      r.del = makeButton(row, nil, "삭제", 40, 18)
+      r.del = makeButton(row, nil, L("삭제"), 40, 18)
       call(r.del, "SetPoint", "BOTTOMRIGHT", row, "BOTTOMRIGHT", -2, 2)
       call(row, "SetScript", "OnClick", function(_, button)
         if not r.tid then return end
@@ -141,7 +142,7 @@ function A.BuildThreadPanel(f)
         local tt = A.G("GameTooltip")
         if tt then
           call(tt, "SetOwner", self, "ANCHOR_RIGHT")
-          call(tt, "SetText", "클릭: 열기 · 오른쪽 클릭 또는 더블클릭: 이름 바꾸기")
+          call(tt, "SetText", L("클릭: 열기 · 오른쪽 클릭 또는 더블클릭: 이름 바꾸기"))
           call(tt, "Show")
         end
       end)
@@ -242,7 +243,7 @@ function A.RefreshThreads()
     if t then
       call(r.frame, "ClearAllPoints")
       call(r.frame, "SetPoint", "TOPLEFT", U.thr, "TOPLEFT", 4, -(THR_TOP + (i - 1) * THR_ROW))
-      call(r.title, "SetText", t.title or A.NEW_TITLE)
+      call(r.title, "SetText", A.ThreadTitle(t))   -- 기본 제목만 화면 언어로 (사용자·자동 제목은 그대로)
       call(r.when, "SetText", ago(t.updated))
       show(r.dot, t.unread and tid ~= A.activeTid)
       local active = (tid == A.activeTid)
@@ -266,7 +267,7 @@ function A.RefreshThreads()
       show(U.thrEdit, false)   -- 넘긴 항목이라 화면에 없음
     end
   end
-  call(U.thrHint, "SetText", "최근 사용 순 " .. #order .. "/" .. A.THREAD_MAX .. ((maxOff > 0) and " · 휠" or ""))
+  call(U.thrHint, "SetText", (maxOff > 0) and L("최근 사용 순 %d/%d · 휠", #order, A.THREAD_MAX) or L("최근 사용 순 %d/%d", #order, A.THREAD_MAX))
   setEnabled(U.thrClearAll, A.ThreadsHaveContent())
 end
 
@@ -306,10 +307,10 @@ function A.BuildConfirm()
   call(U.confirmText, "SetWidth", CONFIRM_W - 32)
   call(U.confirmText, "SetWordWrap", true)
   call(U.confirmText, "SetJustifyV", "TOP")
-  U.confirmOk = makeButton(p, "WowfAskConfirmOk", "삭제", 110, 26)
+  U.confirmOk = makeButton(p, "WowfAskConfirmOk", L("삭제"), 110, 26)
   call(U.confirmOk, "SetPoint", "BOTTOMRIGHT", p, "BOTTOM", -8, 14)
   call(U.confirmOk, "SetScript", "OnClick", function() A.ConfirmDeleteAccept() end)
-  U.confirmCancel = makeButton(p, "WowfAskConfirmCancel", "취소", 110, 26)
+  U.confirmCancel = makeButton(p, "WowfAskConfirmCancel", L("취소"), 110, 26)
   call(U.confirmCancel, "SetPoint", "BOTTOMLEFT", p, "BOTTOM", 8, 14)
   call(U.confirmCancel, "SetScript", "OnClick", function() call(U.confirm, "Hide") end)
   call(p, "Hide")
@@ -325,10 +326,10 @@ function A.ConfirmDeleteThread(tid)
   U.confirmAll = nil
   U.confirmTid = tid
   local named = (t.auto == false) and t.title and t.title ~= "" and t.title ~= A.NEW_TITLE
-  local head = named and ("'" .. A.Utf8Truncate(t.title, 14) .. "' 대화를 삭제할까요?") or "이 대화를 삭제할까요?"
-  call(U.confirmText, "SetText", head .. "\n삭제하면 되돌릴 수 없습니다.")
+  local head = named and L("'%s' 대화를 삭제할까요?", A.Utf8Truncate(t.title, 14)) or L("이 대화를 삭제할까요?")
+  call(U.confirmText, "SetText", head .. "\n" .. L("삭제하면 되돌릴 수 없습니다."))
   call(p, "SetSize", CONFIRM_W, CONFIRM_H)
-  setBtnText(U.confirmOk, "삭제")
+  setBtnText(U.confirmOk, L("삭제"))
   call(p, "Show")
 end
 
@@ -356,14 +357,14 @@ function A.ConfirmDeleteAll()
   A.EndRename()
   U.confirmTid = nil
   U.confirmAll = true
-  local lines = { "정말 지울까요? 대화 " .. A.ThreadsContentCount() .. "개를 모두 삭제합니다.",
-                  "설정, 페르소나, 기억 탭 정보는 그대로 둡니다." }
-  if S.busy then lines[#lines+1] = "진행 중인 질문은 취소됩니다." end
-  lines[#lines+1] = "삭제하면 되돌릴 수 없습니다."
+  local lines = { L("정말 지울까요? 대화 %d개를 모두 삭제합니다.", A.ThreadsContentCount()),
+                  L("설정, 페르소나, 기억 탭 정보는 그대로 둡니다.") }
+  if S.busy then lines[#lines+1] = L("진행 중인 질문은 취소됩니다.") end
+  lines[#lines+1] = L("삭제하면 되돌릴 수 없습니다.")
   call(U.confirmText, "SetText", table.concat(lines, "\n"))
   local ok, th = call(U.confirmText, "GetStringHeight")
   call(p, "SetSize", CONFIRM_W, A.ConfirmHeightFor(#lines, ok and th or nil))
-  setBtnText(U.confirmOk, "모두 삭제")
+  setBtnText(U.confirmOk, L("모두 삭제"))
   call(p, "Show")
 end
 
@@ -414,7 +415,7 @@ end
 -- 새 채팅: 지금 대화가 비어 있으면 그대로 쓴다(빈 대화가 쌓이지 않게)
 function A.NewChat()
   if threadEmpty(A.activeTid) then
-    A.Notice("새 채팅입니다")
+    A.Notice(L("새 채팅입니다"))
   else
     A.SwitchThread(A.ThreadCreate(nil, true))
   end
@@ -431,7 +432,7 @@ function A.ClearAllThreads()
   U.scrollByTid = {}
   S.status = "idle"
   S.statusText = "대기"
-  A.Notice(n > 0 and ("대화 " .. n .. "개를 삭제했습니다.") or "삭제할 대화가 없습니다")
+  A.Notice(n > 0 and L("대화 %d개를 삭제했습니다.", n) or L("삭제할 대화가 없습니다"))
   A.RefreshSafe()
   return n
 end
