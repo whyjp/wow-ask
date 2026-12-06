@@ -17,7 +17,7 @@ sys.path.insert(0, str(HERE))
 
 import wask.api_catalog as ac  # noqa: E402
 import claude_runner as cr  # noqa: E402
-import game_mcp as gm  # noqa: E402
+import wask.game_mcp as gm  # noqa: E402
 
 QID = 79192
 GOOD = {"intent": "ask", "race": "Human", "faction": "Alliance", "class": "MAGE", "level": 25, "locale": "koKR",
@@ -135,7 +135,7 @@ class LocalWagoToolsTest(unittest.TestCase):
            "local_faction", "local_race", "local_dungeon")
 
     def test_tool_list_matches_server(self):
-        import local_mcp
+        import wask.local_mcp as local_mcp
         served = {t["name"] for t in local_mcp.TOOLS}
         mine = {t.split("__")[-1] for t in cr.LOCAL_TOOLS + cr.NET_LOCAL_TOOLS}   # NET: 원격 허용 깊은 답에서만 여는 wowf_io_lookup
         self.assertEqual(mine, served)

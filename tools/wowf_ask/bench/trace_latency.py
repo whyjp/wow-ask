@@ -17,6 +17,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(REPO / "tools" / "wowf_ask"))
 import claude_runner as c  # noqa: E402
 import wask.categories as categories  # noqa: E402
+import wask.wask_paths as wask_paths  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--kill-at-init", action="store_true")
@@ -32,8 +33,7 @@ ap.add_argument("--sys-add", default="")
 a = ap.parse_args()
 
 db = REPO / "data" / "db" / "local.sqlite"
-local = None if a.no_mcp else {"command": sys.executable, "args": [str(REPO / "tools" / "wowf_ask" / "local_mcp.py"), "--db", str(db),
-                                                                  "--faction", "Alliance", "--race", "Human", "--class", "MAGE"]}
+local = None if a.no_mcp else wask_paths.mcp_command("local_mcp", "--db", str(db), "--faction", "Alliance", "--race", "Human", "--class", "MAGE")
 q = c.validate_query({"intent": "ask", "race": "Human", "faction": "Alliance", "class": "MAGE", "level": 26, "locale": "koKR",
                       "text": a.text, "meta": {"zone": "붉은마루 산맥"}})
 prompt, pf = c.prompt_with_prefetch(q, "deep", local, None, not a.no_prefetch)

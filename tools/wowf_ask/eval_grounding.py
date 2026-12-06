@@ -29,6 +29,7 @@ REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 
 import wask.grounding as gr  # noqa: E402
+import wask.wask_paths as wask_paths  # noqa: E402
 
 EVAL_DIR = HERE / "eval_grounding"
 QUESTIONS = EVAL_DIR / "questions.json"
@@ -36,7 +37,7 @@ RUNS = EVAL_DIR / "runs"
 LOCAL_DB = REPO / "data" / "db" / "local.sqlite"
 DEEP_TIMEOUT = 55          # service.DEEP_TIMEOUT 과 같게
 BODY_CAP = 40_000          # 저장용 본문 상한(재채점에 충분)
-WATCH = ("claude_runner.py", "local_mcp.py", "progress.py", "service.py", "autolink.py")
+WATCH = ("claude_runner.py", "wask/local_mcp.py", "progress.py", "service.py", "wask/autolink.py")
 CAT_ORDER = ("place", "npc", "quest", "item", "ability", "recipe", "chain", "rcf", "trap", "oos", "general")
 CAT_KO = {"place": "지명/도시", "npc": "NPC", "quest": "퀘스트", "item": "아이템", "ability": "기술·랭크·특성",
           "recipe": "제작법", "chain": "인기 체인", "rcf": "종족·진영·직업", "trap": "유도/함정", "oos": "범위 밖",
@@ -68,16 +69,15 @@ def ctx_of(item: dict, profiles: dict) -> dict:
 def local_cfg(ctx: dict) -> dict | None:
     if not LOCAL_DB.is_file():
         return None
-    return {"command": sys.executable, "args": [str(HERE / "local_mcp.py"), "--db", str(LOCAL_DB),
-                                                "--faction", ctx["faction"], "--race", ctx["race"], "--class", ctx["class"]]}
+    return wask_paths.mcp_command("local_mcp", "--db", str(LOCAL_DB), "--faction", ctx["faction"], "--race", ctx["race"], "--class", ctx["class"])
 
 
 def wiki_cfg() -> dict | None:
     """service.wiki_mcp_config(repo) 와 같은 설정. 서비스 모듈을 import 하지 않고 재현한다."""
     wiki_dir = REPO / "wiki"
-    if not (wiki_dir.is_dir() and (HERE / "wiki_mcp.py").is_file()):
+    if not (wiki_dir.is_dir() and wask_paths.mcp_available("wiki_mcp")):
         return None
-    return {"command": sys.executable, "args": [str(HERE / "wiki_mcp.py"), "--wiki-dir", str(wiki_dir)]}
+    return wask_paths.mcp_command("wiki_mcp", "--wiki-dir", str(wiki_dir))
 
 
 def run_one(item: dict, profiles: dict, model: str) -> dict:

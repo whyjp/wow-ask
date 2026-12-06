@@ -11,7 +11,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-import local_mcp as LM  # noqa: E402
+import wask.local_mcp as LM  # noqa: E402
 
 # 아이템: 100 청동관형(귀속 없음, 제작, 상점, 드롭) / 101 퀘스트 아이템(귀속 4) / 102 획득 시 귀속 / 103 퀘스트 분류인데 귀속 0 /
 # 104 귀속 모름(NULL) + 드롭만 / 105 착용 시 귀속 + 드롭만 / 106 목표 아님(장비)

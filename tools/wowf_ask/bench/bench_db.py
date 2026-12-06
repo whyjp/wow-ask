@@ -103,7 +103,7 @@ def cases(p: dict) -> list[tuple[str, str, dict]]:
 
 
 def b_tools(n: int) -> dict:
-    import local_mcp
+    import wask.local_mcp as local_mcp
     p = picks()
     srv = local_mcp.LocalServer(C.DB, faction="Alliance", race="Human", klass="MAGE")
     con = srv.db.con()

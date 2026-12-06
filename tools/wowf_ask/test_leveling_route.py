@@ -13,7 +13,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "wowf_db"))
 import wask.leveling_route as R  # noqa: E402
-import local_mcp as M  # noqa: E402
+import wask.local_mcp as M  # noqa: E402
 import travel as taxi  # noqa: E402
 
 ALL = lambda row: True  # noqa: E731

@@ -14,7 +14,7 @@ sys.path.insert(0, str(DB_TOOLS))
 
 import build as B  # noqa: E402
 import delta as D  # noqa: E402
-import local_mcp as LM  # noqa: E402
+import wask.local_mcp as LM  # noqa: E402
 import test_build as TB  # noqa: E402
 import test_delta as TD  # noqa: E402
 

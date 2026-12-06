@@ -15,10 +15,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import wask.categories as cat  # noqa: E402
 import claude_runner as cr  # noqa: E402
-import game_mcp  # noqa: E402
-import local_mcp  # noqa: E402
-import state_mcp  # noqa: E402
-import wiki_mcp  # noqa: E402
+import wask.game_mcp as game_mcp  # noqa: E402
+import wask.local_mcp as local_mcp  # noqa: E402
+import wask.state_mcp as state_mcp  # noqa: E402
+import wask.wiki_mcp as wiki_mcp  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 
@@ -75,7 +75,7 @@ def observed() -> dict:
         out[f"tools.{name}.count"] = str(len(mod.TOOLS))
         out[f"tools.{name}.unsorted"] = h64(jdump(mod.TOOLS))
         out[f"tools.{name}.sorted"] = h64(jdump(mod.TOOLS, sort_keys=True))
-    raw = (HERE / "wowdb_tools.json").read_bytes()    # 줄바꿈 변환에 흔들리지 않게 파싱한 값을 해시한다
+    raw = (HERE / "wask" / "wowdb_tools.json").read_bytes()    # 줄바꿈 변환에 흔들리지 않게 파싱한 값을 해시한다
     out["tools.wowdb.parsed"] = h64(jdump(json.loads(raw.decode("utf-8")), sort_keys=True))
     out["tools.wowdb.unsorted"] = h64(jdump(json.loads(raw.decode("utf-8"))))
     for name, kw in SYSTEM_COMBOS.items():

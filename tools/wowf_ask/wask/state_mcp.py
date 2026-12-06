@@ -1,6 +1,6 @@
 """플레이어 상태 기억 stdio MCP 서버 (계약 17.7). 표준 라이브러리만 쓴다.
 
-    python state_mcp.py --profile <프로필 JSON 경로> [--wants <요청 파일 경로>]
+    python -m wask.state_mcp --profile <프로필 JSON 경로> [--wants <요청 파일 경로>]
 
 - 전송: 줄 단위 JSON-RPC 2.0(Content-Length 헤더 없음), 프로토콜 2025-03-26.
 - 인자로 받은 프로필 파일 하나만 읽고, 쓰기는 그 파일의 notes/wants(또는 --wants 요청 파일)뿐이다. 네트워크를 쓰지 않는다.
@@ -13,10 +13,6 @@ import json
 import sys
 import time
 from pathlib import Path
-
-HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
-    sys.path.insert(0, str(HERE))
 
 import wask.profiles as pf  # noqa: E402
 

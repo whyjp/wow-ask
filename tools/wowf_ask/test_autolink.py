@@ -521,7 +521,7 @@ REAL_DB = Path(os.environ.get("WOWF_REAL_DB") or Path(__file__).resolve().parent
 @unittest.skipUnless(REAL_DB.is_file(), "data/db/local.sqlite(또는 WOWF_REAL_DB) 없음")
 class RecipeRealDbTest(unittest.TestCase):
     def test_pearly_gown_three_modes(self):
-        import local_mcp
+        import wask.local_mcp as local_mcp
         srv = local_mcp.LocalServer(REAL_DB)
         try:
             for args in ({"id": 1257410}, {"name": "진줏빛 화장복"}, {"profession": "재봉술"}):
@@ -541,7 +541,7 @@ class RecipeRealDbTest(unittest.TestCase):
 @unittest.skipUnless(REAL_DB.is_file(), "data/db/local.sqlite(또는 WOWF_REAL_DB) 없음")
 class ExtraRealDbTest(unittest.TestCase):
     def test_dungeon_loot_and_vendors(self):
-        import local_mcp
+        import wask.local_mcp as local_mcp
         srv = local_mcp.LocalServer(REAL_DB)
         st = harvest(json.loads(srv.local_dungeon({"name": "죽음의 폐광"})))
         self.assertIn("i:5187", st)
@@ -734,7 +734,7 @@ class KindlessRealDbTest(unittest.TestCase):
              ("local_quest", {"id": 396}), ("local_zone_quests", {"zone": "그늘숲"})]
 
     def test_table_rows_all_collected(self):
-        import local_mcp
+        import wask.local_mcp as local_mcp
         import claude_runner as cr
         checked = 0
         for name, args in self.CALLS:

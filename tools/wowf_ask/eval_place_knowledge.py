@@ -25,6 +25,7 @@ sys.path.insert(0, str(HERE))
 
 import claude_runner as cr  # noqa: E402
 import progress as pg  # noqa: E402
+import wask.wask_paths as wask_paths  # noqa: E402
 
 LOCAL_DB = REPO / "data" / "db" / "local.sqlite"
 ALLY = {"race": "Human", "faction": "Alliance", "class": "MAGE", "level": 25, "locale": "koKR",
@@ -58,8 +59,7 @@ def bad_hits(case: str, lines: list) -> tuple[list, list]:
 def local_cfg(ch: dict) -> dict | None:
     if not LOCAL_DB.is_file():
         return None
-    return {"command": sys.executable, "args": [str(HERE / "local_mcp.py"), "--db", str(LOCAL_DB),
-                                                "--faction", ch["faction"], "--race", ch["race"], "--class", ch["class"]]}
+    return wask_paths.mcp_command("local_mcp", "--db", str(LOCAL_DB), "--faction", ch["faction"], "--race", ch["race"], "--class", ch["class"])
 
 
 def run_case(name: str, model: str, max_turns) -> dict:

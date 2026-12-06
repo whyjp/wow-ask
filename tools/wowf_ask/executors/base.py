@@ -38,6 +38,7 @@ class McpServer:
     command: str = ""
     args: tuple = ()
     url: str = ""
+    env: tuple = ()                # 자식 프로세스에 줄 환경 변수 (이름, 값) 쌍(stdio 만, 비어 있으면 설정에 넣지 않는다)
 
 
 @dataclass(frozen=True)

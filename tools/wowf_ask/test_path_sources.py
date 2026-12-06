@@ -40,8 +40,8 @@ ALLOWED = {
 
 # 파일 안의 argparse 옵션 하나만 허용한다(그 파일의 다른 곳에서 같은 조합이 생기면 걸린다) → 이유
 ALLOWED_OPTIONS = {
-    ("local_mcp.py", "--db"): "MCP 자식을 직접 실행할 때의 --db 기본값. 서비스는 항상 Paths 의 값을 인자로 준다",
-    ("wiki_mcp.py", "--wiki-dir"): "MCP 자식을 직접 실행할 때의 --wiki-dir 기본값. 서비스는 항상 Paths 의 값을 인자로 준다",
+    ("wask/local_mcp.py", "--db"): "MCP 자식을 직접 실행할 때의 --db 기본값. 서비스는 항상 Paths 의 값을 인자로 준다",
+    ("wask/wiki_mcp.py", "--wiki-dir"): "MCP 자식을 직접 실행할 때의 --wiki-dir 기본값. 서비스는 항상 Paths 의 값을 인자로 준다",
 }
 
 
@@ -181,7 +181,7 @@ class PathSourceTest(unittest.TestCase):
                'p = repo / "data"\n')
         hits = scan_source(src)
         self.assertEqual([h[2] for h in hits], ["--db", "--other", None])
-        rest = unallowed_hits("local_mcp.py", hits)
+        rest = unallowed_hits("wask/local_mcp.py", hits)
         self.assertEqual([h[0] for h in rest], [2, 3])
         self.assertEqual(unallowed_hits("service.py", hits), hits)
 

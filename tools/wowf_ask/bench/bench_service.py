@@ -30,17 +30,17 @@ import _common as C  # noqa: E402
 
 import claude_runner  # noqa: E402
 import service  # noqa: E402
+import wask.wask_paths as wask_paths  # noqa: E402
 from slots import SlotStore, render_data, fit_record  # noqa: E402
 
 
 # ---------------------------------------------------------------- 공통 재료
 def local_cfg():
-    return {"command": sys.executable, "args": [str(C.ASK / "local_mcp.py"), "--db", str(C.DB), "--faction", "Alliance",
-                                                "--race", "Human", "--class", "MAGE"]}
+    return wask_paths.mcp_command("local_mcp", "--db", str(C.DB), "--faction", "Alliance", "--race", "Human", "--class", "MAGE")
 
 
 def wiki_cfg():
-    return {"command": sys.executable, "args": [str(C.ASK / "wiki_mcp.py"), "--wiki-dir", str(C.WIKI)]}
+    return wask_paths.mcp_command("wiki_mcp", "--wiki-dir", str(C.WIKI))
 
 
 def q_frame_fields(text: str, slot: int = 1, qid: str = "BENCHQ-001", tid: str | None = None) -> dict:
@@ -216,10 +216,10 @@ COLD_SNIPPET = r"""
 import sys, time, json
 t0 = time.perf_counter()
 sys.path.insert(0, sys.argv[1])
-import claude_runner, prefetch, grounding, local_mcp, wiki_mcp
+import claude_runner, prefetch, wask.grounding, wask.local_mcp, wask.wiki_mcp, wask.wask_paths as wask_paths
 t1 = time.perf_counter()
-lc = {"command": sys.executable, "args": ["local_mcp.py", "--db", sys.argv[2], "--faction", "Alliance"]}
-wc = {"command": sys.executable, "args": ["wiki_mcp.py", "--wiki-dir", sys.argv[3]]}
+lc = wask_paths.mcp_command("local_mcp", "--db", sys.argv[2], "--faction", "Alliance")
+wc = wask_paths.mcp_command("wiki_mcp", "--wiki-dir", sys.argv[3])
 q = claude_runner.validate_query({"intent": "ask", "race": "Human", "faction": "Alliance", "class": "MAGE", "level": 25,
                                   "locale": "koKR", "text": sys.argv[4], "meta": {}})
 t2 = time.perf_counter()
@@ -393,7 +393,7 @@ def b_service_e2e(tmp: Path, qs: list[dict], n: int) -> dict:
     st = SlotStore(slots_root)
     st.init()
     local = localdb.LocalDb.open(C.DB)
-    lc = {"command": sys.executable, "args": [str(C.ASK / "local_mcp.py"), "--db", str(C.DB)]}
+    lc = wask_paths.mcp_command("local_mcp", "--db", str(C.DB))
     lex = service.load_lexicon(C.DB)
     streams = {}
     for item in qs:

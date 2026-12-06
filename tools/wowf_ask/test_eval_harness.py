@@ -1,5 +1,6 @@
 """역량 질문 평가 하네스(bench/eval_*.py) 시험. 실제 claude -p 없이 가짜 ask_fn, 가짜 심사로 돈다."""
 import json
+import os
 import shutil
 import sys
 import tempfile
@@ -173,7 +174,8 @@ class StateTest(unittest.TestCase):
                     {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
                      "params": {"name": "player_state", "arguments": {"category": "skills"}}}]
             cp = subprocess.run([b.state_mcp["command"], *b.state_mcp["args"]], input="".join(json.dumps(m) + "\n" for m in msgs),
-                                capture_output=True, text=True, encoding="utf-8", timeout=30)
+                                capture_output=True, text=True, encoding="utf-8", timeout=30,
+                                env={**os.environ, **b.state_mcp.get("env", {})})
             out = {d.get("id"): d for d in (json.loads(x) for x in cp.stdout.splitlines() if x.strip())}
             idx = json.dumps(out[2]["result"], ensure_ascii=False)
             self.assertIn("quests_done", idx)

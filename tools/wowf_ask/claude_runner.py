@@ -164,10 +164,10 @@ MODEL = "haiku"
 # wowdb.wiki 는 https://azeroth.wiki/api/mcp 로 영구 이동(308)돼 있다(2026-12-02 확인, serverInfo wowdb-mcp 0.2.1).
 # 환경변수 WOWF_WOWDB_MCP 로 바꿀 수 있다. 리다이렉트 왕복을 줄이려고 이동한 주소를 직접 쓴다.
 WOWDB_URL = os.environ.get("WOWF_WOWDB_MCP", "https://azeroth.wiki/api/mcp")
-# 기본은 로컬 stdio 프록시(wowdb_proxy_mcp.py): CLI 기동 때 원격 접속을 기다리지 않고 도구 호출 때만 원격에 간다.
+# 기본은 로컬 stdio 프록시(wask/wowdb_proxy_mcp.py): CLI 기동 때 원격 접속을 기다리지 않고 도구 호출 때만 원격에 간다.
 # WOWF_WOWDB_PROXY=0 이면 예전처럼 CLI 가 원격 HTTP MCP 에 직접 붙는다(되돌리기, 지연 비교용)
 WOWDB_PROXY = os.environ.get("WOWF_WOWDB_PROXY", "1") != "0"
-WOWDB_PROXY_SCRIPT = wask_paths.mcp_script("wowdb_proxy_mcp")
+WOWDB_PROXY_SCRIPT = wask_paths.HERE / "wowdb_proxy_mcp.py"      # 프록시 모듈 파일(참고용. 자식은 `python -m wask.wowdb_proxy_mcp` 로 뜬다)
 # 프롬프트 상수와 조립 함수는 prompts.py 로 옮겼고 여기서 다시 내보낸다(기존 import 경로 유지)
 from wask.prompts import (  # noqa: F401
     MCP_NAME,
@@ -653,15 +653,22 @@ def wowdb_server() -> dict:
     return {"type": "http", "url": WOWDB_URL}
 
 
+def _env_pairs(cfg: dict) -> tuple:
+    """MCP 실행 설정의 env(이름 → 값)를 실행기의 McpServer.env(쌍의 튜플)로."""
+    return tuple((str(k), str(v)) for k, v in (cfg.get("env") or {}).items())
+
+
 def _mcp_servers(state_mcp, game_mcp, local_mcp, wiki_mcp, wowdb) -> tuple:
     """붙일 MCP 서버(하네스의 결정): wowdb, 상태, 게임, 로컬 DB, 위키 순. JSON 형식은 어댑터(mcp_config_json)가 만든다."""
     out = []
     if wowdb:
         w = wowdb_server()
-        out.append(McpServer(MCP_NAME, command=w.get("command", ""), args=tuple(w.get("args", ())), url=w.get("url", "")))
+        out.append(McpServer(MCP_NAME, command=w.get("command", ""), args=tuple(w.get("args", ())), url=w.get("url", ""),
+                             env=_env_pairs(w)))
     for name, cfg in ((STATE_NAME, state_mcp), (GAME_NAME, game_mcp), (LOCAL_NAME, local_mcp), (WIKI_NAME, wiki_mcp)):
         if cfg:
-            out.append(McpServer(name, command=str(cfg["command"]), args=tuple(str(a) for a in cfg.get("args", []))))
+            out.append(McpServer(name, command=str(cfg["command"]), args=tuple(str(a) for a in cfg.get("args", [])),
+                                 env=_env_pairs(cfg)))
     return tuple(out)
 
 

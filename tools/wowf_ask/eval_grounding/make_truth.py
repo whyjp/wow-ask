@@ -176,7 +176,7 @@ class Db:
         if not r:
             raise KeyError(f"race {token}")
         # 종족 특성은 local_race 와 같은 기준(abilities 의 종족 기술 라인)으로 뽑기 어렵다 → 이름 목록은 local_mcp 로
-        import local_mcp
+        import wask.local_mcp as local_mcp
         s = local_mcp.LocalServer(REPO / "data" / "db" / "local.sqlite")
         o = json.loads(s.local_race({"token": token}))
         return [a.get("name_ko") for a in o.get("racial_abilities") or [] if a.get("name_ko")

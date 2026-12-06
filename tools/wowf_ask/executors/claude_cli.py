@@ -494,6 +494,8 @@ def mcp_config_json(servers) -> str:
             out[s.name] = {"type": "http", "url": s.url}
         else:
             out[s.name] = {"type": "stdio", "command": str(s.command), "args": [str(a) for a in s.args]}
+            if s.env:
+                out[s.name]["env"] = {str(k): str(v) for k, v in s.env}
     return json.dumps({"mcpServers": out})
 
 

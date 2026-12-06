@@ -150,9 +150,9 @@ class RpcFlowTest(unittest.TestCase):
         self.assertEqual(res[0]["ms"], 3)
         gm = self.kw[-1]
         self.assertEqual(gm["command"], sys.executable)
-        self.assertTrue(gm["args"][0].endswith("game_mcp.py"))
-        self.assertEqual(gm["args"][3:], ["--catalog", str(self.e.tmp / "catalog.json")])
-        self.assertFalse(Path(gm["args"][2]).exists())               # 질의 완료 후 정리
+        self.assertEqual(gm["args"][:2], ["-m", "wask.game_mcp"])
+        self.assertEqual(gm["args"][4:], ["--catalog", str(self.e.tmp / "catalog.json")])
+        self.assertFalse(Path(gm["args"][3]).exists())               # 질의 완료 후 정리
         final = lua_load(self.e.store.root / "WowfAskSlot002" / "Data.lua", "002")
         self.assertEqual(final["status"], "ok")                      # 남은 윈도우 슬롯에 최종 답
         d = self.e.svc.get_query("K7R4XQ-001")

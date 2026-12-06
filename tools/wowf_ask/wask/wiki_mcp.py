@@ -1,6 +1,6 @@
 """LLM 위키 stdio MCP 서버 `wowwiki` (읽기 전용, 네트워크 없음). 표준 라이브러리만 쓴다.
 
-    python wiki_mcp.py --wiki-dir wiki
+    python -m wask.wiki_mcp --wiki-dir wiki
 
 - 전송: 줄 단위 JSON-RPC 2.0, 프로토콜 2025-03-26(local_mcp 와 같은 규약).
 - 도구: wiki_search(query, faction?, limit?), wiki_read(page, heading?), wiki_list(tag?). 쓰기 도구는 없다.
@@ -13,10 +13,6 @@ import argparse
 import json
 import sys
 from pathlib import Path
-
-HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
-    sys.path.insert(0, str(HERE))
 
 import wask.wiki as W  # noqa: E402
 

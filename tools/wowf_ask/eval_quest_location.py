@@ -36,6 +36,7 @@ sys.path.insert(0, str(HERE))
 
 import wask.api_catalog as api_catalog  # noqa: E402
 import claude_runner  # noqa: E402
+import wask.wask_paths as wask_paths  # noqa: E402
 import rpc_bridge  # noqa: E402
 import service  # noqa: E402
 
@@ -227,7 +228,7 @@ def build_service(root: Path, model: str, port: int | None, fake: bool = False):
     import wask.localdb as localdb
     local = localdb.LocalDb.open(LOCAL_DB)
     if local is not None:
-        local_cfg = {"command": sys.executable, "args": [str(HERE / "local_mcp.py"), "--db", str(LOCAL_DB)]}
+        local_cfg = wask_paths.mcp_command("local_mcp", "--db", str(LOCAL_DB))
     import wowdb
     resolver = wowdb.Resolver(client=None, cache=wowdb.EntityCache(root / "entities_cache.json"), local=local)
     rpc = rpc_bridge.RpcBridge(root / "rpc", rpc_bridge.RpcCache(root / "rpc_cache.json"), write_calls=lambda s, r: None,

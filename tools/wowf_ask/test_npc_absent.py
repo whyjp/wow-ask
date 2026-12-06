@@ -19,7 +19,7 @@ sys.path.insert(0, str(HERE.parent / "wowf_db"))
 
 import wask.categories as C  # noqa: E402
 import claude_runner as cr  # noqa: E402
-import local_mcp as LM  # noqa: E402
+import wask.local_mcp as LM  # noqa: E402
 import test_roaming_tools as TRT  # noqa: E402
 
 REAL_DB = HERE.parents[1] / "data" / "db" / "local.sqlite"

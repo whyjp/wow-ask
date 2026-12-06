@@ -588,7 +588,7 @@ class Prefetcher:
         if any(c is not qs[0] and not c.tool.endswith("__player_state") for c in calls):
             return None
         try:
-            import local_mcp
+            import wask.local_mcp as local_mcp
             srv = local_mcp.LocalServer(self.db, faction=self.faction, race=self.race, klass=self.klass,
                                         profile=self.profile, level=self.level)
             srv._begin({})
@@ -756,15 +756,15 @@ class Prefetcher:
     # ---------------------------------------------------------------- 실행
     def _server(self, tool: str):
         if tool.startswith("mcp__wowlocal__"):
-            import local_mcp
+            import wask.local_mcp as local_mcp
             return local_mcp.LocalServer(self.db, faction=self.faction, race=self.race, klass=self.klass,
                                          profile=self.profile, level=self.level,
                                          xp_cur=getattr(self, "xp_cur", None), xp_max=getattr(self, "xp_max", None))
         if tool.startswith("mcp__wowwiki__"):
-            import wiki_mcp
+            import wask.wiki_mcp as wiki_mcp
             return wiki_mcp.WikiServer(self.wiki_root)
         if tool.startswith("mcp__wowfstate__"):
-            import state_mcp
+            import wask.state_mcp as state_mcp
             return state_mcp.StateServer(self.profile)
         raise ValueError(tool)
 

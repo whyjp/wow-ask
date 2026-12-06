@@ -18,7 +18,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "wowf_db"))
 
 import wask.categories as C  # noqa: E402
-import local_mcp as LM  # noqa: E402
+import wask.local_mcp as LM  # noqa: E402
 import test_local_chain as TLC  # noqa: E402
 import test_reward_zone_chain as TRZ  # noqa: E402
 import test_zone_quests as TZ  # noqa: E402

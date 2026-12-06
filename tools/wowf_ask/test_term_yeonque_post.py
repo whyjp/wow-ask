@@ -417,7 +417,7 @@ class WiringTest(unittest.TestCase):
         self.assertIn("term_yeonque.normalize_res(res, question)", s)
 
     def test_prompt_modules_untouched_by_this_feature(self):
-        for name in ("claude_runner.py", "local_mcp.py"):
+        for name in ("claude_runner.py", "wask/local_mcp.py"):
             self.assertNotIn("term_yeonque", (HERE / name).read_text(encoding="utf-8"))
 
 

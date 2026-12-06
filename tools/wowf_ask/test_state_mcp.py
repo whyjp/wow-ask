@@ -12,14 +12,14 @@ sys.path.insert(0, str(HERE))
 import wask.profiles as pf  # noqa: E402
 
 PID = "3fa9c2d1"
-SERVER = HERE / "state_mcp.py"
+SERVER = ["-m", "wask.state_mcp"]          # 자식은 모듈로 실행한다(작업 폴더가 코드 폴더이면 wask 를 찾는다)
 
 
 def run_server(args, messages, timeout=20):
     """서버를 실제로 띄워 메시지를 한 번에 보내고(EOF로 종료) 응답 목록을 id 순 사전으로 돌려준다."""
     payload = "".join((m if isinstance(m, str) else json.dumps(m, ensure_ascii=False)) + "\n" for m in messages)
-    p = subprocess.run([sys.executable, "-X", "utf8", str(SERVER), *args], input=payload.encode("utf-8"),
-                       capture_output=True, timeout=timeout)
+    p = subprocess.run([sys.executable, "-X", "utf8", *SERVER, *args], input=payload.encode("utf-8"),
+                       capture_output=True, timeout=timeout, cwd=str(HERE))
     lines = [json.loads(x) for x in p.stdout.decode("utf-8").splitlines() if x.strip()]
     return p.returncode, lines
 
