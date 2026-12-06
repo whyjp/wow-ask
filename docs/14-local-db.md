@@ -1722,7 +1722,7 @@ NFD 로 들어온 한글도 NFC 로 바꾼 뒤 판정합니다.
 
 ### 43.0 개발 전용 디버그 모드
 이 수집은 로컬 개발자 전용 디버그 모드이며 배포하지 않고 사용자에게 설명하지 않습니다(사용자 결정 2026-12-05).
-- 애드온 코드는 개발 전용 애드온 `dev/WowAskDevTools`(`WowAskDevTools.toc`, `## Dependencies: WowAsk`, SavedVariables `WowAskDevToolsDB`)에만 있습니다.
+- 애드온 코드는 개발 전용 애드온 `dev/WowAskDevTools`(`WowAskDevTools.toc`, `## OptionalDeps: WowAsk-dev, WowAsk`, dev 빌드가 있으면 `WowAskDev` 에 붙고 없으면 `WowAsk` 에 붙는다, SavedVariables `WowAskDevToolsDB`)에만 있습니다.
 배포 애드온 `dev/WowAsk` 는 바꾸지 않습니다. 개발 애드온이 공개 전역 `WowAsk` 의 함수(`Slash`, `CollectPoll`, `CollectSchedule`, `CollectStart`, `Emit`, `NoteService`)를 감싸서 붙습니다.
 - 서비스 쪽은 환경변수 `WASK_DEV=1` 인 서비스에서만 동작합니다(기본 꺼짐, 값이 정확히 `1` 일 때만).
 꺼져 있으면 CP 의 `nn` 을 무시하고, 학습 NAMES 의 `g<id>` 를 사이드카에 쓰지 않고, 서비스 시작 때 이름 사전 이관(`import_names_ko`)을 하지 않고, `nnd` 응답과 상태 파일도 없습니다.

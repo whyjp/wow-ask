@@ -6,7 +6,7 @@
 -- 한국어 이름이 빈 NPC id 묶음을 주면 숨은 스캔 툴팁에 `unit:Creature-0-0-0-0-<id>-0` 을 걸고 첫 줄(이름)만 읽어
 -- 기존 NAMES 프레임(`nc=<cid>`, `g<id>=이름`)으로 보낸다. 진행은 기존 QS 프레임으로 알린다.
 -- 읽는 것은 툴팁 첫 줄 하나뿐이다. 플레이어·대상·파티·위치 정보는 읽지도 보내지도 않는다.
-local A = WowAsk
+local A = WowAskDev or WowAsk   -- dev 빌드(WowAsk-dev)가 있으면 그것에, 없으면 정식(WowAsk)에 붙는다(docs/36c 14.3)
 if type(A) ~= "table" then return end   -- 와스크가 없으면 아무것도 하지 않는다
 local D = {}
 WowAskDevTools = D

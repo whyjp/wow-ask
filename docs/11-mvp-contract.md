@@ -1826,7 +1826,7 @@ LLM 으로 검수하지 않는다: 검수기도 프롬프트 주입의 대상이
 
 **이 절은 배포 애드온의 계약이 아니라 로컬 개발자 전용 디버그 모드의 계약이다.**
 NPC 한국어 이름 수집은 로컬 개발자 전용 디버그 모드이며 배포하지 않고 사용자에게 설명하지 않는다(사용자 결정 2026-12-05).
-- 수집 코드는 개발 전용 애드온 `dev/WowAskDevTools`(`WowAskDevTools.toc`, `## Dependencies: WowAsk`, SavedVariables `WowAskDevToolsDB`)에만 있다.
+- 수집 코드는 개발 전용 애드온 `dev/WowAskDevTools`(`WowAskDevTools.toc`, `## OptionalDeps: WowAsk-dev, WowAsk`, dev 빌드가 있으면 `WowAskDev` 에 붙고 없으면 `WowAsk` 에 붙는다, SavedVariables `WowAskDevToolsDB`)에만 있다.
 설치 스크립트(`tools/wowf_ask/install.ps1`)는 이 폴더를 연결하지 않고, 개발자가 직접 연결한다(`docs/14` 43절).
 - 배포 애드온 `dev/WowAsk` 에는 이 기능의 코드·문구·확장 지점이 없다. 개발 애드온은 공개 전역 `WowAsk` 의 함수(`Slash`, `CollectPoll`, `CollectSchedule`, `CollectStart`, `Emit`, `NoteService`)를 감싸서 붙는다.
 - 배포 애드온만 로드하면 CP 는 27.2절 그대로 `cpid`, `slot`, `cv=1` 뿐이고(`nn`·`qc` 없음), 제목 수집을 끄면 CP 를 보내지 않으며, `/wask npc …` 는 알 수 없는 명령(사용법 줄)이고, `kind="npc_names"` 레코드는 27.7절대로 `why=kind`(제목 수집이 꺼져 있으면 `why=off`)로 거부한다.

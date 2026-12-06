@@ -30,11 +30,11 @@ def sv_source(m):
 
 
 def sc_dev_toc():
-    print("[dev_toc] 개발 애드온 TOC: WowAsk 의존, 자체 SavedVariables, 배포하지 않음 표시")
+    print("[dev_toc] 개발 애드온 TOC: WowAsk-dev·WowAsk 뒤에 로드(선택 의존), 자체 SavedVariables, 배포하지 않음 표시")
     with open(os.path.join(DEV_ADDON, "WowAskDevTools.toc"), encoding="utf-8") as f:
         dtoc = f.read()
-    check("dev_toc: Dependencies WowAsk, SavedVariables WowAskDevToolsDB, 로컬 디버그 표시",
-          "## Dependencies: WowAsk" in dtoc and "## SavedVariables: WowAskDevToolsDB" in dtoc and "local debug" in dtoc)
+    check("dev_toc: OptionalDeps WowAsk-dev, WowAsk, SavedVariables WowAskDevToolsDB, 로컬 디버그 표시",
+          "## OptionalDeps: WowAsk-dev, WowAsk\n" in dtoc and "## Dependencies" not in dtoc and "## SavedVariables: WowAskDevToolsDB" in dtoc and "local debug" in dtoc)
 
 
 def sc_dev_off():

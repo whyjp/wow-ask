@@ -5,7 +5,7 @@
 ## Notes-koKR: 와스크 로컬 개발자 전용 디버그 애드온. 배포하지 않는다. (docs/14-local-db.md 43절)
 ## Author: wow-f
 ## Version: 0.0.1-dev
-## Dependencies: WowAsk
+## OptionalDeps: WowAsk-dev, WowAsk
 ## SavedVariables: WowAskDevToolsDB
 
 NpcNames.lua
